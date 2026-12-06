@@ -23,7 +23,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True  # no __pycache__ beside the tests
 import golden  # noqa: E402
-from cli_kit import run  # noqa: E402
+from cli_kit import gave_up, run  # noqa: E402
 
 IGNORED = {"core"}
 OPTIONS = ["--year", "2019", "--name", "Example car",
@@ -36,12 +36,10 @@ def convert(cli, fixture, golden_lines, golden_file, rewrite):
         code, rows, err = run(cli, ["signals", "import", "obdb", fixture,
                                     "--out", str(out)] + OPTIONS)
         if code != 0:
-            print(f"FAIL  exit {code}\n{err}")
-            return 1
+            return gave_up(f"exit {code}\n{err}")
         left = sorted(p.name for p in Path(root).iterdir())
         if left != ["converted.json"]:
-            print(f"FAIL  the folder holds {left}, not the file alone")
-            return 1
+            return gave_up(f"the folder holds {left}, not the file alone")
         written = out.read_bytes()
         if rewrite:
             Path(golden_lines).write_text(golden.golden_text(rows, IGNORED),
@@ -56,12 +54,10 @@ def convert(cli, fixture, golden_lines, golden_file, rewrite):
         # The file is LF on every platform; a Windows checkout may give the
         # golden CRLF
         if b"\r" in written:
-            print("FAIL  the file written holds a CR")
-            return 1
+            return gave_up("the file written holds a CR")
         if written != Path(golden_file).read_bytes().replace(b"\r\n", b"\n"):
-            print(f"FAIL  the file written differs from {golden_file}"
+            return gave_up(f"the file written differs from {golden_file}"
                   " (rewrite it from this run with --update)")
-            return 1
         print(f"ok    the lines and the file match {golden_file}")
         return 0
 
@@ -113,8 +109,7 @@ def unwritable(cli, fixture):
                                    "permission denied", [folder, locked]):
                     return 1
                 if locked.read_bytes() != b"the user's":
-                    print("FAIL  the read-only file changed")
-                    return 1
+                    return gave_up("the read-only file changed")
             finally:
                 os.chmod(locked, stat.S_IREAD | stat.S_IWRITE)
         print("ok    an --out that can't be written says why and writes nothing")

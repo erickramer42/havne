@@ -24,7 +24,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True  # no __pycache__ beside the tests
 import golden  # noqa: E402
-from cli_kit import the_folder  # noqa: E402
+from cli_kit import gave_up, the_folder  # noqa: E402
 import recording_compare  # noqa: E402
 
 IGNORED = {"core", "folder"}
@@ -42,17 +42,14 @@ def replay(cli, fixture, golden_lines, golden_folder, rewrite):
         code, rows, err = run(cli, ["stream", uri, "--record", root,
                                     "--label", "golden"])
         if code != 0:
-            print(f"FAIL  exit {code}\n{err}")
-            return 1
+            return gave_up(f"exit {code}\n{err}")
         own = [r for r in rows if r.get("type") not in ("frame", "values")]
         folder = the_folder(root)
         if not folder.name.endswith(" golden"):
-            print(f"FAIL  the folder's name {folder.name!r} has no label")
-            return 1
+            return gave_up(f"the folder's name {folder.name!r} has no label")
         started = [r for r in own if r.get("type") == "recording"]
         if not started or Path(started[0]["folder"]).name != folder.name:
-            print("FAIL  the recording line doesn't name the folder")
-            return 1
+            return gave_up("the recording line doesn't name the folder")
         if rewrite:
             Path(golden_lines).write_text(golden.golden_text(own, IGNORED),
                                           encoding="utf-8", newline="\n")
@@ -81,28 +78,23 @@ def marks(cli):
         code, rows, err = run(cli, ["stream", "mock://marks", "--count", "30",
                                     "--record", root], typed)
         if code != 0:
-            print(f"FAIL  exit {code}\n{err}")
-            return 1
+            return gave_up(f"exit {code}\n{err}")
         want = ["lap 1", "", "second lap", "\xf8l"]
         got = [r["label"] for r in rows if r.get("type") == "mark"]
         if got != want:
-            print(f"FAIL  mark lines {got!r}, want {want!r}")
-            return 1
+            return gave_up(f"mark lines {got!r}, want {want!r}")
         text = (the_folder(root) / "markers.csv").read_bytes().decode("utf-8")
         labels = [line.split(",", 1)[1] for line in text.splitlines()[1:]]
         if labels != want:
-            print(f"FAIL  markers.csv's labels {labels!r}, want {want!r}")
-            return 1
+            return gave_up(f"markers.csv's labels {labels!r}, want {want!r}")
         closed = [r for r in rows if r.get("type") == "recording"
                   and r.get("state") == "closed"]
         if closed != [{"type": "recording", "state": "closed", "whole": True}]:
-            print(f"FAIL  the closing line {closed!r}")
-            return 1
+            return gave_up(f"the closing line {closed!r}")
         end = json.dumps(rows[-1], separators=(",", ":"))
         events = (the_folder(root) / "events.log").read_bytes().decode("utf-8")
         if f"  note  {end}" not in events:
-            print(f"FAIL  events.log has no note of the end line {end}")
-            return 1
+            return gave_up(f"events.log has no note of the end line {end}")
     print("ok    each line typed is a marker")
     return 0
 
@@ -148,8 +140,7 @@ def hang(cli, dll):
             p.kill()
             p.wait()
             out, err = ended()
-            print(f"FAIL  no frame in 30 s\n{out.decode()[-400:]}\n{err.decode()[-400:]}")
-            return 1
+            return gave_up(f"no frame in 30 s\n{out.decode()[-400:]}\n{err.decode()[-400:]}")
         try:
             p.send_signal(signal.CTRL_BREAK_EVENT)
         except OSError as e:
@@ -164,22 +155,18 @@ def hang(cli, dll):
             p.kill()
             p.wait()
             ended()
-            print("FAIL  still running 20 s after Ctrl+Break")
-            return 1
+            return gave_up("still running 20 s after Ctrl+Break")
         out, err = ended()
         rows = golden.parse(out.decode("utf-8"), "stdout")
         own = [r for r in rows if r.get("type") not in ("frame", "values")]
         types = [(r.get("type"), r.get("state")) for r in own]
         if p.returncode != 0 or not own or own[-1].get("reason") != "interrupted":
-            print(f"FAIL  exit {p.returncode}, lines {types}\n{err.decode()}")
-            return 1
+            return gave_up(f"exit {p.returncode}, lines {types}\n{err.decode()}")
         if ("recording", "closed") not in types:
-            print(f"FAIL  no closing recording line: {types}")
-            return 1
+            return gave_up(f"no closing recording line: {types}")
         events = (the_folder(root) / "events.log").read_bytes().decode("utf-8")
         if "  end  interrupted: the session's close didn't finish: " not in events:
-            print(f"FAIL  events.log's summary:\n{events[-400:]}")
-            return 1
+            return gave_up(f"events.log's summary:\n{events[-400:]}")
     print("ok    an interrupted close that hangs still ends the recording whole")
     return 0
 

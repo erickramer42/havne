@@ -38,7 +38,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True  # no __pycache__ beside the tests
 import golden  # noqa: E402
-from cli_kit import run  # noqa: E402
+from cli_kit import gave_up, run  # noqa: E402
 
 IGNORED = {"core"}
 OBDB = ["--name", "Example car", "--url", "https://example.org/obdb/Example-Car",
@@ -113,8 +113,7 @@ def golden_run(cli, signals, obdb, gold, rewrite):
         for name, args, out, kept in steps:
             code, rows, err = run(cli, args)
             if code != 0:
-                print(f"FAIL  {name}: exit {code}\n{err}")
-                return 1
+                return gave_up(f"{name}: exit {code}\n{err}")
             written = (r / out).read_bytes()
             if not check_step(name, rows, written if kept else None, gold,
                               rewrite):
@@ -184,8 +183,7 @@ def refused(cli, signals):
         code, _, err = run(cli, ["plugins", "wrap", r / "extras.json",
                                  "--out", r / "a.json"])
         if code != 0:
-            print(f"FAIL  the wrap: exit {code}\n{err}")
-            return 1
+            return gave_up(f"the wrap: exit {code}\n{err}")
         (r / "folder").mkdir()
         before = sorted(p.name for p in r.rglob("*"))
         ok = all([
@@ -267,8 +265,7 @@ def vcan(cli, signals):
     why = vcan_why()
     if why is not None:
         if os.environ.get("ECUIO_VCAN_REQUIRED") == "1":
-            print(f"FAIL  {why}, and ECUIO_VCAN_REQUIRED=1")
-            return 1
+            return gave_up(f"{why}, and ECUIO_VCAN_REQUIRED=1")
         print(f"skipped: {why}")
         return 77
     iface = os.environ.get("ECUIO_VCAN_IF", "vcan0")
@@ -278,8 +275,7 @@ def vcan(cli, signals):
         code, _, err = run(cli, ["plugins", "wrap", r / "modules.json",
                                  "--out", r / "m.json"])
         if code != 0:
-            print(f"FAIL  the wrap: exit {code}\n{err}")
-            return 1
+            return gave_up(f"the wrap: exit {code}\n{err}")
         names = {"Gear Held", "Oil Pressure Desk"}
         variant = "plugin.desk-modules.base"
         results = {}
@@ -306,13 +302,11 @@ def vcan(cli, signals):
             if results[label] is None:
                 return 1
         if set(results["the plugin"]) != names:
-            print(f"FAIL  the plugin's variant decoded {results['the plugin']}"
+            return gave_up(f"the plugin's variant decoded {results['the plugin']}"
                   f", not each of {sorted(names)}")
-            return 1
         if results["the plugin"] != results["the file"]:
-            print(f"FAIL  the plugin decoded {results['the plugin']}, the file "
+            return gave_up(f"the plugin decoded {results['the plugin']}, the file "
                   f"alone {results['the file']}")
-            return 1
         print(f"ok    the wrapped plugin decodes as the file: "
               f"{results['the plugin']}")
         return 0

@@ -51,7 +51,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True  # no __pycache__ beside the tests
 import golden  # noqa: E402
-from cli_kit import Emulator, header_lines, run, the_folder  # noqa: E402
+from cli_kit import Emulator, gave_up, header_lines, run, the_folder  # noqa: E402
 
 PICKS = ["Vehicle Speed", "RPM"]
 
@@ -147,46 +147,38 @@ def armed(cli, fixture):
         code, rows, err = run(cli, ["log", uri, str(root), "--conditions", str(sets),
                                     "--armed", "--seconds", "20"])
         if code != 0:
-            print(f"FAIL  exit {code}\n{err}")
-            return 1
+            return gave_up(f"exit {code}\n{err}")
         recording = [r for r in rows if r.get("type") == "recording"]
         if recording[0] != {"type": "recording", "state": "armed", "windows": 0}:
-            print(f"FAIL  the first recording line {json.dumps(recording[0])}")
-            return 1
+            return gave_up(f"the first recording line {json.dumps(recording[0])}")
         windows = [r for r in recording if r.get("state") == "window"]
         counts = [r["window"] for r in windows]
         if not windows or counts != sorted(set(counts)) or counts[-1] != 2:
-            print(f"FAIL  the window lines {counts!r}")
-            return 1
+            return gave_up(f"the window lines {counts!r}")
         for w in windows:
             if not Path(w["folder"]).is_dir():
-                print(f"FAIL  a window line's folder isn't there: {w['folder']!r}")
-                return 1
+                return gave_up(f"a window line's folder isn't there: {w['folder']!r}")
         closed = recording[-1]
         if closed.get("state") != "closed" or not closed.get("whole") or \
                 closed.get("windows") != 2:
-            print(f"FAIL  the closed line {json.dumps(closed)}")
-            return 1
+            return gave_up(f"the closed line {json.dumps(closed)}")
         end = rows[-1]
         folders = sorted(p for p in root.iterdir())
         if end.get("windows") != 2 or len(folders) != 2 or \
                 Path(end.get("folder", "")) != folders[-1]:
-            print(f"FAIL  the end line {json.dumps(end)}, folders {folders!r}")
-            return 1
+            return gave_up(f"the end line {json.dumps(end)}, folders {folders!r}")
         for folder in folders:
             if not whole(folder, "the window ended"):
                 return 1
             text = (folder / "events.log").read_text(encoding="utf-8")
             if "\ntrigger  high,2000 ms\n" not in text:
-                print(f"FAIL  {folder.name} has no trigger line")
-                return 1
+                return gave_up(f"{folder.name} has no trigger line")
             fired = [l for l in text.splitlines() if "  cond  high,on,fired," in l]
             t_fired = int(fired[0].split(",")[-1])
             with open(folder / "frames.csv", encoding="utf-8") as f:
                 first = int(f.read().splitlines()[1].split(",")[1])
             if not t_fired - 2000000 <= first < t_fired:
-                print(f"FAIL  {folder.name}'s first frame {first}, fired {t_fired}")
-                return 1
+                return gave_up(f"{folder.name}'s first frame {first}, fired {t_fired}")
 
         sets.write_text(MARKED, encoding="utf-8")
         refused = Path(base) / "refused"
@@ -196,11 +188,9 @@ def armed(cli, fixture):
         line = failed[-1] if failed else {}
         if code != 1 or line.get("state") != "failed" or \
                 not line.get("reason", "").startswith("no condition records"):
-            print(f"FAIL  a set that records nothing: exit {code}, {json.dumps(line)}")
-            return 1
+            return gave_up(f"a set that records nothing: exit {code}, {json.dumps(line)}")
         if refused.exists() and any(refused.iterdir()):
-            print("FAIL  a refused armed log made a folder")
-            return 1
+            return gave_up("a refused armed log made a folder")
     print("ok    an armed log writes a folder per window and names each")
     return 0
 
@@ -233,18 +223,15 @@ def interrupt(cli):
         except subprocess.TimeoutExpired:
             p.kill()
             p.communicate()
-            print("FAIL  still running 15 s after the interrupt")
-            return 1
+            return gave_up("still running 15 s after the interrupt")
         rows = without_summary(lines_of(out))
         if p.returncode != 0 or not rows or rows[-1].get("type") != "end" or \
                 rows[-1].get("reason") != "interrupted":
-            print(f"FAIL  exit {p.returncode}, last line {rows[-1:] !r}\n"
+            return gave_up(f"exit {p.returncode}, last line {rows[-1:] !r}\n"
                   f"{err.decode('utf-8', 'replace')}")
-            return 1
         closed = rows[-2]
         if closed.get("type") != "recording" or closed.get("whole") is not True:
-            print(f"FAIL  the closing line {json.dumps(closed)}")
-            return 1
+            return gave_up(f"the closing line {json.dumps(closed)}")
         folder = the_folder(root)
         if not whole(folder, "havne-cli: interrupted"):
             return 1
@@ -254,8 +241,7 @@ def interrupt(cli):
                                      "--format", "csv", "--layout", "long"])
         exported = [r for r in erows if r.get("type") == "exported"]
         if code != 0 or not exported or exported[0].get("values", 0) <= 0:
-            print(f"FAIL  the recording doesn't read back: exit {code}\n{err}")
-            return 1
+            return gave_up(f"the recording doesn't read back: exit {code}\n{err}")
     print("ok    an interrupt ends the log whole and it reads back")
     return 0
 
@@ -278,20 +264,17 @@ def closed_pipe(cli):
                     not second.startswith(b'{"type":"session"'):
                 p.kill()
                 p.communicate()
-                print(f"FAIL  {name}: the first lines {first!r} {second!r}")
-                return 1
+                return gave_up(f"{name}: the first lines {first!r} {second!r}")
             p.stdout.close()
             try:
                 p.wait(timeout=15)
             except subprocess.TimeoutExpired:
                 p.kill()
                 p.communicate()
-                print(f"FAIL  {name}: still running 15 s after its reader left")
-                return 1
+                return gave_up(f"{name}: still running 15 s after its reader left")
             err = p.stderr.read().decode("utf-8", "replace")
             if p.returncode != 0:
-                print(f"FAIL  {name}: exit {p.returncode} with the pipe closed\n{err}")
-                return 1
+                return gave_up(f"{name}: exit {p.returncode} with the pipe closed\n{err}")
             folder = the_folder(Path(base) / ("log" if name == "log" else "stream"))
             if not whole(folder, "havne-cli: output-failed"):
                 return 1
@@ -306,14 +289,11 @@ def focus_refused(cli, dll):
                                     "--seconds", "5"])
         types = [r.get("type") for r in rows]
         if code != 3 or types != ["start", "session", "error"]:
-            print(f"FAIL  exit {code}, lines {types!r}\n{err}")
-            return 1
+            return gave_up(f"exit {code}, lines {types!r}\n{err}")
         if "focus" not in json.dumps(rows[2]):
-            print(f"FAIL  the error line {json.dumps(rows[2])}")
-            return 1
+            return gave_up(f"the error line {json.dumps(rows[2])}")
         if any(Path(root).iterdir()):
-            print("FAIL  a recording was made")
-            return 1
+            return gave_up("a recording was made")
     print("ok    a focus the session can't ask is an error line, exit 3")
     return 0
 
@@ -327,30 +307,25 @@ def session_line(cli, dll, golden_file, update):
         code, rows, err = run(cli, ["log", uri, root, "--signal", "DID 1E1C",
                                     "--seconds", "3"])
     if code != 0:
-        print(f"FAIL  exit {code}: {err}")
-        return 1
+        return gave_up(f"exit {code}: {err}")
     # A module's session line is the one carrying ecu: the opening session
     # line (backend, profile, channels) shares its type
     types = [r.get("type") for r in rows]
     opening = [r for r in rows if r.get("type") == "session" and "ecu" not in r]
     if len(opening) != 1 or "backend" not in opening[0] or \
             types.index("session") != rows.index(opening[0]):
-        print(f"FAIL  the opening session line: {opening!r}")
-        return 1
+        return gave_up(f"the opening session line: {opening!r}")
     sessions = [i for i, r in enumerate(rows)
                 if r.get("type") == "session" and "ecu" in r]
     if not sessions:
-        print("FAIL  no module's session line")
-        return 1
+        return gave_up("no module's session line")
     last = rows[sessions[-1]]
     if sessions[0] < rows.index(opening[0]) or rows[-1].get("type") != "end":
-        print(f"FAIL  the order of the lines {types!r}")
-        return 1
+        return gave_up(f"the order of the lines {types!r}")
     # The session line is the log's own: written before the end line, never
     # after it
     if types.index("end") < sessions[-1]:
-        print("FAIL  a session line after the end")
-        return 1
+        return gave_up("a session line after the end")
     if update:
         Path(golden_file).write_text(golden.golden_text([last], set()),
                                      encoding="utf-8", newline="\n")
@@ -406,12 +381,10 @@ def pick_cases(cli, elm):
     names = [s["name"] for s in (focus or {}).get("signals", [])]
     if code != 0 or focus is None or focus.get("pick") != "ranked" or \
             len(names) != 15 or names[:len(OBD2_PICK)] != OBD2_PICK:
-        print(f"FAIL  the pick's focus line {focus}, exit {code}\n{err}")
-        return 1
+        return gave_up(f"the pick's focus line {focus}, exit {code}\n{err}")
     if len(header["pick"]) != 1 or header["focus"] or \
             not header["pick"][0].startswith("pick  " + ",".join(OBD2_PICK_KEYS)):
-        print(f"FAIL  the header's pick {header!r}")
-        return 1
+        return gave_up(f"the header's pick {header!r}")
 
     # A profile that ranks none: the names alone, a log's focus with its
     # minimum; with no names the whole set, which takes no minimum
@@ -423,22 +396,18 @@ def pick_cases(cli, elm):
     if code != 0 or "ranks no signal" not in err or focus is None or \
             [s["name"] for s in focus["signals"]] != ["DID 1E1C"] or \
             "pick" in focus or focus.get("min_sweep_ms") != 250:
-        print(f"FAIL  the unranked names' focus {focus}, exit {code}, {err!r}")
-        return 1
+        return gave_up(f"the unranked names' focus {focus}, exit {code}, {err!r}")
     if header["pick"] or len(header["focus"]) != 1:
-        print(f"FAIL  the unranked names' header {header!r}")
-        return 1
+        return gave_up(f"the unranked names' header {header!r}")
     code, rows, err, header = pick_run(cli, [
         "log", uds, "<root>", "--seconds", "1", "--pick", "ranked",
         "--min-sweep", "250"])
     focus = focus_of(rows)
     if code != 0 or "ranks no signal" not in err or focus is None or \
             focus["signals"] != [] or "pick" in focus or "min_sweep_ms" in focus:
-        print(f"FAIL  the unranked whole set's focus {focus}, exit {code}, {err!r}")
-        return 1
+        return gave_up(f"the unranked whole set's focus {focus}, exit {code}, {err!r}")
     if header["pick"] or header["focus"]:
-        print(f"FAIL  a set asked whole names a pick or a focus {header!r}")
-        return 1
+        return gave_up(f"a set asked whole names a pick or a focus {header!r}")
 
     # The mock asks nothing: no pick, the names an ordinary focus
     code, rows, err, header = pick_run(cli, [
@@ -448,15 +417,13 @@ def pick_cases(cli, elm):
     if code != 0 or "asks no signal" not in err or focus is None or \
             [s["name"] for s in focus["signals"]] != ["Fuel Level"] or \
             "pick" in focus or header["pick"]:
-        print(f"FAIL  the mock's log {focus} {header!r}, exit {code}, {err!r}")
-        return 1
+        return gave_up(f"the mock's log {focus} {header!r}, exit {code}, {err!r}")
     code, rows, err, header = pick_run(cli, [
         "stream", "mock://demo?profile=obd2", "--count", "3", "--pick",
         "ranked", "--record", "<root>"])
     if code != 0 or "asks no signal" not in err or focus_of(rows) is not None \
             or header["pick"]:
-        print(f"FAIL  the mock's stream {header!r}, exit {code}, {err!r}")
-        return 1
+        return gave_up(f"the mock's stream {header!r}, exit {code}, {err!r}")
 
     # stream on a session that asks: the ranked signals, a pick
     code, rows, err, header = pick_run(cli, [
@@ -466,12 +433,10 @@ def pick_cases(cli, elm):
     focus = focus_of(rows)
     if code != 0 or focus is None or len(focus["signals"]) != 14 or \
             types.index("focus") != types.index("session") + 1:
-        print(f"FAIL  stream's lines {types!r}, exit {code}\n{err}")
-        return 1
+        return gave_up(f"stream's lines {types!r}, exit {code}\n{err}")
     if len(header["pick"]) != 1 or \
             not header["pick"][0].startswith("pick  " + OBD2_PICK_KEYS[0] + ","):
-        print(f"FAIL  stream's recording names {header!r}")
-        return 1
+        return gave_up(f"stream's recording names {header!r}")
 
     # Through a signal file a signal the file keys itself (the later of two
     # at one address) has that key on the line, the others their address
@@ -483,9 +448,8 @@ def pick_cases(cli, elm):
             for s in (focus_of(rows) or {}).get("signals", [])}
     if code != 0 or keys.get("Road Speed") != "road_speed" or \
             keys.get("RPM") != OBD2_PICK_KEYS[2]:
-        print(f"FAIL  stream's keys through a signal file {keys!r}, "
+        return gave_up(f"stream's keys through a signal file {keys!r}, "
               f"exit {code}\n{err}")
-        return 1
 
     # A pick core refuses (?poll= asks none of the ranked ones) leaves the
     # whole set asked, as in the app, and the run goes on
@@ -494,8 +458,7 @@ def pick_cases(cli, elm):
         "stream", polled, "--seconds", "1", "--pick", "ranked"])
     if code != 0 or "asking every signal: the focus leaves nothing" not in err \
             or focus_of(rows) is not None:
-        print(f"FAIL  a refused pick: exit {code}, {err!r}")
-        return 1
+        return gave_up(f"a refused pick: exit {code}, {err!r}")
     print("ok    --pick ranked asks the ranked signals and names them a pick")
     return 0
 
@@ -544,13 +507,11 @@ def pick_only_cases(cli, elm):
             "stream", uri_plain, "--seconds", "1"] + plain)
         info = [r for r in rows if r.get("type") == "session"]
         if len(info) != 1 or info[0].get("pick_only") is not True:
-            print(f"FAIL  the session line names no pick_only: {info}")
-            return 1
+            return gave_up(f"the session line names no pick_only: {info}")
         if code != 0 or focus_of(rows) is not None or \
                 "nothing is asked (--pick ranked, or log --signal)" not in err:
-            print(f"FAIL  a pick-only stream with no pick: exit {code}, "
+            return gave_up(f"a pick-only stream with no pick: exit {code}, "
                   f"{err!r}")
-            return 1
 
         code, rows, err, _ = pick_run(cli, [
             "stream", uri_plain, "--seconds", "1", "--pick", "ranked"] + plain)
@@ -558,8 +519,7 @@ def pick_only_cases(cli, elm):
                 "the profile ranks no signal and is asked only what is " \
                 "picked: --pick ranked asks none" not in err or \
                 "every" in err:
-            print(f"FAIL  an unranked pick-only stream: exit {code}, {err!r}")
-            return 1
+            return gave_up(f"an unranked pick-only stream: exit {code}, {err!r}")
 
         code, rows, err, _ = pick_run(cli, [
             "stream", uri_ranked, "--seconds", "1", "--pick", "ranked"]
@@ -568,8 +528,7 @@ def pick_only_cases(cli, elm):
                 "asking no signal: " not in err or \
                 "a session asks 1024 at a time" not in err or \
                 "every" in err:
-            print(f"FAIL  a refused pick-only pick: exit {code}, {err!r}")
-            return 1
+            return gave_up(f"a refused pick-only pick: exit {code}, {err!r}")
 
         with tempfile.TemporaryDirectory(prefix="havne-cli-car-log-") as root:
             code, rows, err = run(cli, [
@@ -579,9 +538,8 @@ def pick_only_cases(cli, elm):
             if code != 3 or made or len(errors) != 1 or \
                     "name signals with --signal or attach conditions with " \
                     "--conditions" not in err:
-                print(f"FAIL  a pick-only log with no names: exit {code}, "
+                return gave_up(f"a pick-only log with no names: exit {code}, "
                       f"{err!r}, made {made}, {errors}")
-                return 1
 
             # Attached conditions are asked by core: a log with no names
             # but a condition file isn't refused
@@ -598,9 +556,8 @@ def pick_only_cases(cli, elm):
             ends = [r for r in rows if r.get("type") == "end"]
             if code != 0 or "asked only what is picked" in err or \
                     len(ends) != 1:
-                print(f"FAIL  a pick-only log with conditions: exit {code}, "
+                return gave_up(f"a pick-only log with conditions: exit {code}, "
                       f"{err!r}, {rows[-3:]}")
-                return 1
 
         code, rows, err, header = pick_run(cli, [
             "log", uri_plain, "<root>", "--seconds", "1", "--signal",
@@ -609,9 +566,8 @@ def pick_only_cases(cli, elm):
         if code != 0 or focus is None or \
                 [s["name"] for s in focus["signals"]] != ["Sig A 7"] or \
                 "pick" in focus or len(header["focus"]) != 1:
-            print(f"FAIL  a pick-only log of one name: {focus}, exit {code}, "
+            return gave_up(f"a pick-only log of one name: {focus}, exit {code}, "
                   f"{err!r}, {header!r}")
-            return 1
 
         code, rows, err, header = pick_run(cli, [
             "log", uri_plain, "<root>", "--seconds", "1", "--pick",
@@ -622,9 +578,8 @@ def pick_only_cases(cli, elm):
                 "--pick ranked adds none" not in err or \
                 len(header["pick"]) != 1 or \
                 not header["pick"][0].startswith("pick  7E8:621007:3.0:8"):
-            print(f"FAIL  a pick-only log with --pick ranked: {focus}, "
+            return gave_up(f"a pick-only log with --pick ranked: {focus}, "
                   f"exit {code}, {err!r}, {header!r}")
-            return 1
     print("ok    a pick-only session says nothing is asked and is asked "
           "only its picks")
     return 0

@@ -26,7 +26,7 @@ import sys
 import tempfile
 
 sys.dont_write_bytecode = True  # no __pycache__ beside the tests
-from cli_kit import of_type  # noqa: E402
+from cli_kit import gave_up, of_type  # noqa: E402
 
 
 def run(args):
@@ -53,15 +53,13 @@ def main():
                        "--signals", signals, "--values", "--record", root])
         folders = os.listdir(root)
         if r.returncode != 0 or len(folders) != 1:
-            print(f"FAIL  the recording: exit {r.returncode}, "
+            return gave_up(f"the recording: exit {r.returncode}, "
                   f"{len(folders)} folders, {r.stderr.decode(errors='replace')}")
-            return 1
         folder = os.path.join(root, folders[0]).replace("\\", "/")
         recorded = profile(made)
         want = values(made)
         if not want:
-            print("FAIL  the recording run gave no values lines")
-            return 1
+            return gave_up("the recording run gave no values lines")
 
         # No profile=: the recorded one, the copy's values
         r, lines = run([cli, "stream", f"replay://{folder}?speed=max",
