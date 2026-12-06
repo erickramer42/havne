@@ -110,6 +110,10 @@ void recording_export::head_line(const std::string& line)
                 std::strcmp(copy.second, rows::kSignalFileName) == 0
                     ? signals_copy_
                     : conditions_copy_;
+            if (!c.present) {
+                ++events_left_;
+                return;
+            }
             if (!rows::parse_named_file(p + k, n - k, copy.second, &hex)) {
                 ++events_left_;
             } else if (c.masks > 0 && hex == c.source_sha) {

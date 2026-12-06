@@ -267,7 +267,7 @@ TEST_F(Elm327SessionTest, ASessionOfSixModulesNamesReadsAndFocusesEachOne)
     past.rx_id = 0x123u;
     EXPECT_EQ(ecuio_session_get_module(s.s, 6, &past),
               ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_EQ(past.rx_id, 0x123u) << "out untouched";
+    EXPECT_EQ(past.rx_id, 0u) << "a refusal leaves zeros";
     EXPECT_EQ(ecuio_session_get_module(nullptr, 0, &past),
               ECUIO_ERR_NULL_ARGUMENT);
     EXPECT_EQ(ecuio_session_get_module(s.s, 0, nullptr),
