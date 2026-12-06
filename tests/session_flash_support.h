@@ -117,7 +117,14 @@ inline Bytes leave_of(const Bench& b)
 {
     EXPECT_GE(b.sent.size(), 2u);
     EXPECT_EQ(b.sent.back(), kCodesRead) << "the codes after the leave";
-    return b.sent.size() < 2 ? Bytes{} : b.sent[b.sent.size() - 2];
+    const Bytes wake = {0x10, 0x01};
+    size_t at = b.sent.size() < 2 ? 0 : b.sent.size() - 2;
+    while (at > 0 && b.sent[at] == wake && b.sent[at - 1] == wake) {
+        --at;
+    }
+    const bool reset =
+        at > 0 && b.sent[at] == wake && b.sent[at - 1] == Bytes{0x11, 0x01};
+    return b.sent.size() < 2 ? Bytes{} : b.sent[reset ? at - 1 : at];
 }
 
 /* The flash's plan reading the sim's hardware DID and one it lacks */

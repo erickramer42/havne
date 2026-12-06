@@ -38,17 +38,6 @@ inline void aside_kept(const ecuio_session_t* s, session_run& o,
     o.kept_out = true;
 }
 
-inline bool routine_leaves(const session_run& o)
-{
-    return o.p->leave == ECUIO_OPERATION_LEAVE_ROUTINE;
-}
-
-inline bool beside_held(const session_run& o, int64_t now_us)
-{
-    return o.kept_out || (o.kept_last_us != 0 &&
-                          now_us - o.kept_last_us < ECUIO_ENGINE_S3_US);
-}
-
 /* A line for the transport's own log; one past the slot's room is lost */
 inline char* log_slot(ecuio_session_t* s)
 {
@@ -63,27 +52,14 @@ static_assert(ECUIO_PLUGIN_CLOSING_REQUEST_MAX <= ECUIO_ENGINE_PDU_SINGLE,
               "a closing step fits one frame, an ELM327's too");
 
 constexpr int64_t kClosingVisitUs = 2000000;
-constexpr int64_t kClosingWaitDefaultUs = 30000000;
-constexpr int64_t kClosingS3FloorUs = 16000000;
-constexpr int64_t kClosingReadFloorUs = 1000000;
+constexpr int64_t kClosingWaitUs = 30000000;
 constexpr int64_t kClosingAgainUs = 500000;
-constexpr int64_t kClosingAfterObdUs = 2000000;
-constexpr int64_t kClosingLookBudgetUs = 10000000;
-constexpr uint8_t kClosingClearsMost = 3;
-constexpr uint8_t kClosingGonePolls = 2;
-constexpr uint8_t kClosingCleanReads = 2;
-
-inline bool return_owed(const session_run& o)
-{
-    return o.closing_restarted_us != 0 && o.burst_sent && !o.closing_returned;
-}
+constexpr int64_t kCodesWaitUs = 10000000;
 
 inline bool closing_done(const session_run& o)
 {
     return o.closing_at >= o.p->closing.size() && !o.closing_aside &&
-           !return_owed(o) && !o.closing_out &&
-           (o.p->closing_hold_ms == 0 || o.closing_hold_done) &&
-           (!o.left_by_routine || o.closing_woken);
+           !o.closing_out && o.closing_returned;
 }
 
 inline ecuio_talk_offer offer_talk_to(session_run& o, ecuio_request_engine* e,
@@ -142,7 +118,6 @@ inline bool closing_routine(session_run& o, ecuio_request_engine* e,
     if (offer_closing(o, e, o.p->closing[o.closing_at], now_us) !=
         ecuio_talk_offer::taken) {
         o.closing_stopped = true;
-        o.routine_answered = false;
         return false;
     }
     return true;
@@ -189,10 +164,6 @@ inline const char* closing_skip(const ecuio_session_t* s, const session_run& o,
                                 const closing_step& c)
 {
     const ecuio_engine_channel& ch = e->chans[o.channel];
-    if (sweeps(c)) {
-        return o.closing_stopped ? "skipped: a closing request wasn't sent"
-                                 : nullptr;
-    }
     if (module_held(o, e) ||
         (s->part_written.load() & (1u << o.channel)) != 0) {
         return "skipped: the module was left part-written";

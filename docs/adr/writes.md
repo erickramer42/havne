@@ -172,21 +172,20 @@ the simulated ECU, whose seeds, keys, bootloader and flash are fictional, before
 - **Closing steps.** A plan may declare steps sent once when the run ends, saved or not: `31 01` plus a routine
   (never `FF00` or `FF01`), `04` and `14 FF FF FF` (one frame, 4 bytes, at most
   `ECUIO_PLUGIN_MAX_CLOSING_STEPS`), never to a part-written module; answers are logged, never judged. A clear
-  needs `ECUIO_OPERATION_MAY_CLEAR`. `"leave": "routine"` makes the routine's positive answer the leave; the run's
-  module is then polled with `10 01` every 0.5 s and counts as restarted only after two unanswered polls in a row
-  (else `ECUIO_OPERATION_CHECK_NOT_RESTARTED`); the modules beside get one physical `10 01` only at that restart,
-  and otherwise leave by S3, since a `10 01` while the run's module is silent leaves them monitoring a silent
-  powertrain. Clears go one module at a time after a read (`19 02 AF`), a functional `04` and a 2 s floor.
-  A module clear (`14 FF FF FF`, confirmation `ECUIO_CONFIRM_CLEAR_MODULES` 0x1000) takes at most three clears
-  and ends clean after two reads in a row with no code, 1 s apart. The timing block
-  (`ecuio_plugin_operation_timing_t`, 48 bytes) holds `closing_settle_ms` at 28 and `closing_hold_ms` at 32,
-  each 0 to 60,000: the settle is one ceiling on the closing's waits from the leave (0 is 30,000 ms), and a
-  module that never answers is cleared no sooner than 16 s after the last functional `3E 80`
-  (`kClosingS3FloorUs`, the S3 the test car showed), so a closing lasts at most the longer of the two, plus
-  about 3 s a module; the hold polls the run's module with `10 01` every 0.5 s for that long after the last
-  closing step, outside the ceiling. `ecuio_plugin_operation_closing_t` is 40 bytes.
-- **Caused codes.** Every dump and flash reads each module's codes before and after; a new code is recorded in the
-  run's code list, then the module gets a whole `14 FF FF FF` and a read back, only with
+  needs `ECUIO_OPERATION_MAY_CLEAR`. The routine goes before the leave, the clears after it.
+- **The closing.** A programming plan leaves by `"default"` (`10 01`) or `"reset"` (`11 01`; a flash always). Each
+  step waits for the module's answer; a time is only a give-up ceiling. After a reset, or a leave left unanswered,
+  the run's module is asked `10 01` again at each unanswered one until it answers or 30 s pass. Only at that
+  answer do the modules a functional `10 82` held get one physical `10 01` each, a canceled run's too, never while
+  the run's module is silent. A module silent past the ceiling stops the closing: nothing is read or cleared and
+  the end words say to turn the ignition off and on. `"leave": "routine"`, a closing step's `"modules"`,
+  `ECUIO_OPERATION_CHECK_NOT_RESTARTED`, `ECUIO_CONFIRM_CLEAR_MODULES`, `ECUIO_CONSENT_LINE_CLEAR_MODULES` and
+  `ECUIO_OPERATION_CLOSING_MODULES` are unused since v0.9.1; `ecuio_plugin_operation_timing_t` (48 bytes) keeps
+  `reserved[5]` at 28, whose first two words held `closing_settle_ms` and `closing_hold_ms`, read and ignored.
+  `ecuio_plugin_operation_closing_t` is 40 bytes.
+- **Caused codes.** Every dump and flash reads each module's codes (`19 02 AF`) before the run and, after the
+  closing, again on each module read before; a new code is recorded in the run's code list, then the module gets
+  one whole `14 FF FF FF` and one read back (none after a clear that never reached it), only with
   `ECUIO_OPERATION_MAY_CLEAR_CAUSED` (0x80; `ECUIO_OPERATION_MAY_CLEAR` is 0x40). A dump's low-voltage sag
   warning is `ECUIO_OPERATION_CHECK_VOLTS_SAG` (0x100). A module whose codes do not all fit (16 a read, 64 a run) is not cleared.
 - **The journal** (`<reply ID>.havnejournal`, format 1, in `backups/`) is a module's, not a car's. It names the
@@ -223,6 +222,16 @@ user, so a signature would add a crypto dependency for display only. Refused: wa
 (not on iOS), tier 2 carrying the flash, a generic ELM327 for writes, a forced dump before a flash (the restore
 is recommended and recorded), a journal bound to a car (one backups folder serves every car, and the flash file
 usually is the restore), and one ADR per gate.
+
+**Note (2026-12-06):** the closing became the reset rule above (owner: the dump and flash code took safety steps
+commercial tools don't). Gone: the routine leave and its two missed polls, the 16 s S3 floor and the burst's hold,
+`closing_hold_ms`, the modules clear with its three clears and two clean reads, the reads before the clear, the
+2 s floor after a functional `04`, and the caused clear's re-read and retries. Kept, each for a fault the test car
+showed: the return of the modules beside only at the run's module's answer (they came back to default against a
+silent powertrain and latched codes no clear took); the explicit `11 01` in place of a routine trusted to restart
+the module (the module never did the restart its routine asked for); the stop when the run's module stays silent
+(a closing that read and cleared through a silent powertrain); the keep-alive and burst stopping at the leave
+(a `3E 80` after the leave held the modules beside in the burst's session).
 
 ## ADR-0068: A model-checked spec of the flash journal and its recovery
 

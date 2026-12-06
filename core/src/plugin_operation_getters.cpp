@@ -205,8 +205,6 @@ ecuio_plugin_operation_timing(const ecuio_plugin_t* plugin, uint32_t operation,
     t.unlock_pause_ms = p->unlock_pause_ms;
     t.step_pause_ms = p->step_pause_ms;
     t.retry_ms = p->retry_ms;
-    t.closing_settle_ms = p->closing_settle_ms;
-    t.closing_hold_ms = p->closing_hold_ms;
     *out = t;
     return ECUIO_OK;
 }
@@ -227,9 +225,7 @@ ecuio_plugin_operation_closing(const ecuio_plugin_t* plugin, uint32_t operation,
     const ecuio_operation::closing_step& c = p->closing[index];
     ecuio_plugin_operation_closing_t r{};
     r.struct_size = sizeof r;
-    r.flags =
-        (c.functional ? ECUIO_OPERATION_CLOSING_FUNCTIONAL : 0u) |
-        (ecuio_operation::sweeps(c) ? ECUIO_OPERATION_CLOSING_MODULES : 0u);
+    r.flags = c.functional ? ECUIO_OPERATION_CLOSING_FUNCTIONAL : 0u;
     r.length = c.len;
     std::memcpy(r.request, c.bytes, c.len);
     *out = r;

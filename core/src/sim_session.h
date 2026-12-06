@@ -135,18 +135,10 @@ inline uint32_t ecuio_sim_restart_answer(ecuio_sim_session& s, int64_t now_us,
     }
     *handled = true;
     s.heard_us = now_us;
-    if (s.security.unlocked == 0) {
-        out[0] = 0x7F;
-        out[1] = 0x31;
-        out[2] = ECUIO_SIM_NRC_DENIED;
-        return 3;
-    }
     ecuio_sim_restart_begin(r, now_us);
-    out[0] = 0x71;
+    out[0] = 0x51;
     out[1] = 0x01;
-    out[2] = req[2];
-    out[3] = req[3];
-    return 4;
+    return 2;
 }
 
 /* A functional request a node with memory (programs) takes, unanswered:

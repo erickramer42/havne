@@ -430,8 +430,8 @@
         },
         "leave": {
           "title": "Leave",
-          "description": "How a programming plan's run leaves its session: \"default\" (10 01, when left out), \"reset\" (11 01) or \"routine\" (the closing routine's positive answer, 10 01 when it gets none; the closing lists exactly one routine, and a kernel read lists no identifiers). An extended plan takes none: its session stays after the run.",
-          "enum": ["default", "reset", "routine"]
+          "description": "How a programming plan's run leaves its session: \"default\" (10 01, when left out) or \"reset\" (11 01, after which the closing waits for the module's answer). An extended plan takes none: its session stays after the run.",
+          "enum": ["default", "reset"]
         },
         "entry_wait_ms": {
           "title": "Entry wait",
@@ -456,17 +456,13 @@
         },
         "closing_settle_ms": {
           "title": "Closing ceiling",
-          "description": "The longest wait in milliseconds from the leave, 0 to 60000 (0: 30000), for every module's answer to its 10 01 and for a clear asked again; each module goes on at its own answer, and one that never answers is cleared no sooner than 16000 after the last keep-alive. Only with \"closing\".",
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 60000
+          "description": "Unused since v0.9.1: read and ignored.",
+          "type": "integer"
         },
         "closing_hold_ms": {
           "title": "Closing hold",
-          "description": "How long in milliseconds, 0 to 60000 (0: none), the plan's module is still asked 10 01 every 500 ms after the closing, before the session's reads go on, so none restarts on a module still settling. Only on a programming plan with \"closing\".",
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 60000
+          "description": "Unused since v0.9.1: read and ignored.",
+          "type": "integer"
         },
         "retry_ms": {
           "title": "Retry",
@@ -976,10 +972,6 @@
           "description": "Sent to every module: a clear's alone.",
           "type": "boolean"
         },
-        "modules": {
-          "description": "Sent to each of the session's modules in turn, the plan's own included: a physical \"14 FF FF FF\" alone, at most one such step.",
-          "const": "all"
-        },
         "notes": {"$ref": "signal-file.schema.json#/$defs/notes"}
       },
       "patternProperties": {"^x-": {"$ref": "signal-file.schema.json#/$defs/tool"}},
@@ -987,12 +979,6 @@
         {
           "if": {"properties": {"request": {"pattern": "^31"}}},
           "then": {"properties": {"functional": {"const": false}}}
-        },
-        {
-          "if": {"required": ["modules"]},
-          "then": {
-            "properties": {"request": {"const": "14 FF FF FF"}, "functional": {"const": false}}
-          }
         }
       ]
     },
