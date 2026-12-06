@@ -1,5 +1,3 @@
-// File/layer: tests/test_bridge_conditions_alloc.cpp | GTest + QtCore/Network, app-layer tests
-// Testing: BRIDGE: BridgeTest (test_bridge)
 
 #include "test_bridge_conditions_support.h"
 
@@ -9,14 +7,10 @@ TEST(BridgeTest, TheConditionEventsAndThePlayerAllocateNothing)
 {
     {
         SettingsDirScope dir;
-        ASSERT_TRUE(dir.valid());
         SessionBridge bridge;
-        QStringList log;
-        QObject::connect(&bridge, &SessionBridge::logMessage,
-                         [&log](const QString& line) { log << line; });
-        ASSERT_TRUE(bridge.saveConditions(QString::fromUtf8(mockConditions()))
-                        .value(QStringLiteral("ok"))
-                        .toBool());
+        LogTap log(bridge);
+        ASSERT_TRUE(
+            isOk(bridge.saveConditions(QString::fromUtf8(mockConditions()))));
         ASSERT_TRUE(
             bridge.connectSession(QStringLiteral("mock://news")).isEmpty());
         ASSERT_TRUE(rowReads(bridge, 0, "on"));
@@ -32,7 +26,6 @@ TEST(BridgeTest, TheConditionEventsAndThePlayerAllocateNothing)
             bridge.dispatchConditionsForTesting(events, 3);
         }
         EXPECT_EQ(new_counter::on_this_thread() - before, 0ul);
-        // Each landed: no tick ran between them, and the mock never moves
         EXPECT_TRUE(spinUntil(
             [&log]() {
                 return log.contains(
@@ -41,9 +34,8 @@ TEST(BridgeTest, TheConditionEventsAndThePlayerAllocateNothing)
             5000))
             << log.join(u'\n').toStdString();
 
-        ASSERT_TRUE(bridge.saveConditions(QString::fromUtf8(otherConditions()))
-                        .value(QStringLiteral("ok"))
-                        .toBool());
+        ASSERT_TRUE(
+            isOk(bridge.saveConditions(QString::fromUtf8(otherConditions()))));
         ASSERT_EQ(bridge.conditionsGenerationForTesting(), g + 1);
         bridge.dispatchConditionsForTesting(events, 3);
         const unsigned long late = new_counter::on_this_thread();

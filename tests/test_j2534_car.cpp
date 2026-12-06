@@ -1,11 +1,3 @@
-// File/layer: tests/test_j2534_car.cpp | GTest, HARNESS tier
-// Testing: HARNESS: J2534CarTest (test_j2534_health); Cross-arch
-//
-// A car-sized session on the fake DLL (ADR-0065): 18 modules,
-// each a 29-bit ECU of the fake's module table, read through the
-// surrogate with the fake's filter gating on, so a module whose filter
-// the fake didn't keep never answers. The table holds more rows than a
-// page knob carries, so it reaches the child through the environment.
 
 #include <gtest/gtest.h>
 
@@ -24,7 +16,6 @@
 #include "j2534_backend_fixture.h"
 
 namespace {
-
 constexpr int kModules = 18;
 constexpr uint32_t kFirstEcu = 0x40; /* made up: ECUs 0x40 to 0x51 */
 constexpr uint16_t kDid = 0x4A00;
@@ -34,7 +25,6 @@ uint32_t reply_id(int i)
     return 0x18DAF100u | (kFirstEcu + static_cast<uint32_t>(i));
 }
 
-/* Each module's answer: twelve bytes of text, longer than a frame */
 std::string text_of(int i)
 {
     char t[16];
@@ -42,7 +32,6 @@ std::string text_of(int i)
     return t;
 }
 
-/* The fake's table: "18DAF140:4A00=<hex>;..." */
 std::string module_spec()
 {
     std::string spec;
@@ -59,7 +48,6 @@ std::string module_spec()
     return spec;
 }
 
-/* The session's did list: each module's DID as text */
 std::string module_query()
 {
     std::string q = "?profile=uds-generic&identify=0&diagnose=0&did=";
@@ -72,7 +60,6 @@ std::string module_query()
     return q;
 }
 
-/* The reply IDs whose answer was the module's own text */
 struct Answered {
     std::mutex mutex;
     std::set<uint32_t> ids;
@@ -122,10 +109,6 @@ protected:
 
 } // namespace
 
-/* 18 modules on one channel's filters, with the fake dropping whatever
- * no filter it kept matches: live data holds J2534's budget of them open
- * (ADR-0065), the first in channel order, each answering its own
- * DID; the rest wait with no room and are asked nothing */
 TEST_F(J2534CarTest, EighteenModulesEachAnswerThroughTheSurrogate)
 {
     const std::string spec = module_spec();

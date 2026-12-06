@@ -132,8 +132,9 @@ int run_enhanced_codes(const EnhancedCodesArgs& args)
     std::vector<char> text(cli::kEnhancedCodesLineBytes);
     Tally t;
     bool first = true;
+    bool held = false;
     for (const uint32_t c : channels) {
-        if (g_interrupted.load()) {
+        if (enhanced_codes_interrupted(&held) != 0) {
             ecuio_session_destroy(session);
             return ended_interrupted(out);
         }

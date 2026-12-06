@@ -1,10 +1,6 @@
 // File/layer: tests/test_recording_import.cpp | GoogleTest, Qt6 Core, bridge tier
 // Testing: BRIDGE: BridgeTest (test_bridge)
 //
-// The Recordings page's Import (app/recordingimport.{h,cpp}): a candump log
-// or a CSV through its column map made a recording by core's
-// ecuio_import_with, on a thread of its own, in a folder named as a
-// recording is; the importer's destruction stops one under way.
 
 #include "test_recording_import_support.h"
 
@@ -17,7 +13,6 @@
 
 namespace {
 
-// Two buses, can0 three frames over 0.5 s and can1 two
 const QByteArray kTwoBuses = "\n"
                              "(1700000000.000000) can0 7E0#0201050000000000\n"
                              "(1700000000.010000) can1 123#11\n"
@@ -99,7 +94,6 @@ TEST(BridgeTest, ImportRefusesInWordsAndCopiesAFileItCantReadInPlace)
         RecordingImport im([root] { return root; });
         im.setCopyLocalFilesForTesting(true);
         {
-            // Not TempDirScope: test_bridge.cpp keeps that scope to itself
             QTemporaryDir temp;
             const QByteArray was = qgetenv("TMP");
             const QByteArray wasTemp = qgetenv("TEMP");
@@ -403,7 +397,6 @@ TEST(BridgeTest, ImportStoppedOrCanceledLeavesNoRecording)
         expectCanceled("held before core's call");
         im.setHoldForTesting(0);
 
-        // Core's seam holds the import once its partial folder is made
         {
             ImportHold hold;
             const int was = ends;

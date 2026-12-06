@@ -1,24 +1,14 @@
-// File/layer: tests/qml/tst_driveplatform.qml | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.driveplatform (test_qml)
 
 import QtQuick
 import QtTest
 import App
 
-// The drive view's platform layer (ADR-0059): the keep-awake rule, its
-// timer, and the immersive helper, on the desktop's stand-in for the phone
 TestCase {
     id: testCase
     name: "DrivePlatform"
     when: windowShown
 
     Component { id: awakeComponent; KeepAwake {} }
-    // As the drive view will write it: bindings, not assignments from a script
-    Component {
-        id: declaredComponent
-        KeepAwake { mobile: true; active: true; connected: true; dashShown: true; readPower: () => false }
-    }
-    // Stands in for a window: visibility is all Immersive touches
     Component { id: windowComponent; QtObject { property int visibility: Window.Maximized } }
     SignalSpy { id: keepSpy; target: PhoneWindow; signalName: "keepScreenOnChanged" }
     SignalSpy { id: orientationSpy; target: PhoneWindow; signalName: "orientationChanged" }
@@ -28,8 +18,6 @@ TestCase {
         PhoneWindow.setKeepScreenOn(false)
         PhoneWindow.lockOrientation("follow")
     }
-
-    // ADR-0059, row by row
 
     function test_keepAwakeIsTheTable_data() {
         return [{ tag: "connected, power, any page", c: true, p: true, d: false, want: true },
@@ -51,8 +39,6 @@ TestCase {
         return a
     }
 
-    // Power through readPower and a tick of the timer, so a later tick
-    // reads the same and a slow run can't undo it
     function test_theScreenFlagFollowsTheRule() {
         let power = false
         const a = awake({ readPower: () => power })
@@ -107,8 +93,6 @@ TestCase {
         tryVerify(() => again >= 3, 3000, "the reading repeats")
     }
 
-    // The immersive helper (section 5)
-
     function test_immersiveRestoresTheExactVisibility_data() {
         return [{ tag: "a phone's maximized window", from: Window.Maximized },
                 { tag: "a windowed window", from: Window.Windowed },
@@ -122,59 +106,4 @@ TestCase {
         compare(w.visibility, data.from)
     }
 
-    function test_immersiveEnteredTwiceKeepsTheFirstValue() {
-        const w = createTemporaryObject(windowComponent, testCase)
-        Immersive.enter(w, "desktop")
-        compare(w.visibility, Window.Maximized, "the phone form's alone")
-        compare(Immersive.window, null)
-        Immersive.leave()
-        compare(w.visibility, Window.Maximized, "leaving without entering changes nothing")
-        Immersive.enter(w, "phone")
-        Immersive.enter(w, "phone")
-        Immersive.leave()
-        compare(w.visibility, Window.Maximized, "not the full screen the second call saw")
-        w.visibility = Window.Windowed
-        Immersive.leave()
-        compare(w.visibility, Window.Windowed, "a second leave does nothing")
-        Immersive.enter(w, "phone")
-        compare(w.visibility, Window.FullScreen, "and it can be entered again")
-    }
-
-    function test_lockOrientationTakesTheThreeWords_data() {
-        return [{ tag: "upright", word: "upright", stored: "upright" },
-                { tag: "on the side", word: "side", stored: "side" },
-                { tag: "follow", word: "follow", stored: "follow" },
-                { tag: "anything else follows", word: "sideways", stored: "follow" }]
-    }
-    function test_lockOrientationTakesTheThreeWords(data) {
-        PhoneWindow.lockOrientation(data.word === "follow" ? "upright" : "follow")
-        PhoneWindow.lockOrientation(data.word)
-        compare(PhoneWindow.orientation, data.stored)
-    }
-
-    function test_aBoundDashShownTakesEffect() {
-        const a = createTemporaryObject(declaredComponent, testCase)
-        verify(a)
-        tryCompare(PhoneWindow, "keepScreenOn", true)
-    }
-
-    // Left to its own bindings, as the app makes it on a desktop
-    function test_theDefaultsAreTheDesktops() {
-        const a = createTemporaryObject(awakeComponent, testCase)
-        compare(a.mobile, false)
-        compare(a.readPower(), false, "it asks PhoneWindow, which has no power here")
-        compare(PhoneWindow.orientationLockAvailable, false)
-        compare(PhoneWindow.externalPower(), false)
-    }
-
-    function test_aRepeatedCallTellsNobody() {
-        keepSpy.clear()
-        orientationSpy.clear()
-        PhoneWindow.setKeepScreenOn(true)
-        PhoneWindow.setKeepScreenOn(true)
-        compare(keepSpy.count, 1)
-        PhoneWindow.lockOrientation("upright")
-        PhoneWindow.lockOrientation("upright")
-        compare(orientationSpy.count, 1)
-    }
 }

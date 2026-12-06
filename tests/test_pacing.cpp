@@ -20,7 +20,6 @@
 
 namespace {
 
-// The 2026-11-03 tap's engine ECU at idle
 pacing::sim_timing car_idle()
 {
     pacing::sim_timing t;
@@ -31,7 +30,6 @@ pacing::sim_timing car_idle()
     return t;
 }
 
-// The 2026-11-18 car's engine ECU on the bus, its 0x22 replies
 pacing::sim_timing car_1118()
 {
     pacing::sim_timing t = car_idle();
@@ -73,7 +71,6 @@ pacing::bench_config one_pid(pacing::adapter kind)
     cfg.seconds = 30;
     return cfg;
 }
-
 } // namespace
 
 pacing::bench_config one_pid_elm(const pacing::adapter_model& m)
@@ -83,10 +80,6 @@ pacing::bench_config one_pid_elm(const pacing::adapter_model& m)
     return cfg;
 }
 
-/* The VX in ELM mode on firmware 1.1.12.447 against the simulated car on
- * the desk bus: a
- * six-PID pack's prompt at a median 2.7 ms after its write, at the count
- * digit, with no late prompt */
 TEST(PacingTest, TheVxInElmModePromptsAPackAsFirmware447Did)
 {
     pacing::bench_config cfg = one_pid_elm(pacing::vx_elm_mode());
@@ -102,10 +95,6 @@ TEST(PacingTest, TheVxInElmModePromptsAPackAsFirmware447Did)
     EXPECT_EQ(r.cuts, 0u);
 }
 
-/* The VX's old firmware, before 1.1.10.426, prompted late after a reply
- * of more than one frame: Single Frame packs end at the count digit's
- * prompt, about 2.2 values each 22 ms floor against 7.0 each 117 ms late
- * prompt */
 TEST(PacingTest, OneFramePacksSpareTheVxInElmModeItsLatePrompt)
 {
     pacing::bench_config cfg = one_pid_elm(pacing::vx_elm_mode());
@@ -143,9 +132,6 @@ ecuio_signal_def_t did_word(uint16_t id, uint32_t rx, uint16_t did,
     return d;
 }
 
-// Two modules' DIDs, each a word in one Single Frame, registered for the
-// session and the simulated car alike (which answers each module from
-// the set); the registry keeps the pointers, so static storage
 struct TwoModules {
     TwoModules()
     {
@@ -173,8 +159,6 @@ struct TwoModules {
     static constexpr const char* kName = "pacing-two";
 };
 
-// TwoModules with the engine ECU's second DID a 16-byte text, whose reply
-// takes three frames
 struct TwoModulesOneLong {
     TwoModulesOneLong()
     {
@@ -208,8 +192,6 @@ struct TwoModulesOneLong {
     static constexpr const char* kName = "pacing-two-long";
 };
 
-// The engine ECU's segmented DID (a 10-byte text, two frames) and a
-// second module's one-frame DID (a byte), registered as TwoModules is
 struct TwoDids {
     TwoDids()
     {
@@ -239,9 +221,6 @@ struct TwoDids {
     static constexpr const char* kName = "pacing-two-dids";
 };
 
-// A car run's model; a J2534 one checked to be the same run with
-// ?hold=0, one module's channel, which the hold leaves alone. The
-// ELM327 model never reads the hold, so its rerun would prove nothing.
 pacing::bench_result car_run(pacing::bench_config cfg)
 {
     cfg.seconds = 60;
@@ -255,8 +234,6 @@ pacing::bench_result car_run(pacing::bench_config cfg)
     return r;
 }
 
-// The car's figure, replies a second, and the model's within a share of
-// it, 10% unless a case says why
 void near_the_car(const pacing::bench_result& r, double car,
                   double within = 0.1)
 {
@@ -273,15 +250,10 @@ pacing::bench_config the_car(pacing::adapter_model model)
     cfg.supported = pacing::test_car_pids();
     return cfg;
 }
-
 } // namespace
 
-/* The car's D1 and D3, and T6
- * (2026-11-30): slowest P50 318 ms over ELM, 311 over J2534. D4 (?gap=0)
- * has no pin: the model's reply timing doesn't follow the pace */
 TEST(PacingTest, PackedRunsKeepTheCarsPaceAndTiers)
 {
-    /* at 10% a character or command time a step off (6% each) would pass */
     near_the_car(car_run(the_car(pacing::elm327_bluetooth())), 40.9, 0.05);
     const pacing::bench_result j2534 = car_run(the_car({}));
     near_the_car(j2534, 58.7);
@@ -293,14 +265,6 @@ TEST(PacingTest, PackedRunsKeepTheCarsPaceAndTiers)
     }
 }
 
-/* D11, two modules through the VX with ?hold=0, as the car ran it: the
- * engine ECU's segmented DID and a second module's one-frame DID, Known
- * Issue #42's loss under lost_under_segments. The car: 0x7E8 answered
- * 83.7 a second; 0x7E9 asked 18.0 and answered 0.551 of them. The model
- * gives one timing to every module, where the car's second module
- * answered faster than the engine ECU, so the model's replies land under
- * the segments more often: its share runs about 10 points under the
- * car's, pinned within 0.15. With the knob off nothing is lost */
 TEST(PacingTest, TwoModulesThroughTheVxLoseAsTheCarDid)
 {
     const TwoDids profile;
@@ -323,7 +287,6 @@ TEST(PacingTest, TwoModulesThroughTheVxLoseAsTheCarDid)
     EXPECT_NEAR(asked, 18.0, 1.8);
     EXPECT_NEAR(share, 0.551, 0.15);
     EXPECT_GT(r.lost, 0u);
-    /* each loss is a wait run out, the last perhaps after the run's end */
     EXPECT_LE(r.timeouts, r.lost);
     EXPECT_GE(r.timeouts + 1, r.lost);
 }
@@ -331,97 +294,112 @@ TEST(PacingTest, TwoModulesThroughTheVxLoseAsTheCarDid)
 TEST(PacingTest, TheHoldsPredictionForTwoModulesThroughTheVx)
 {
     {
-        SCOPED_TRACE("the holds prediction for two modules through the vx");
-        const TwoDids profile;
-        pacing::bench_config cfg = one_pid(pacing::adapter::j2534);
-        cfg.profile = TwoDids::kName;
-        cfg.picks.clear();
-        cfg.seconds = 60;
-        cfg.model.lost_under_segments = true;
-        const pacing::bench_result held = run(cfg);
-        cfg.model.hold = false;
-        const pacing::bench_result plain = run(cfg);
-        EXPECT_EQ(held.lost, 0u);
-        EXPECT_GT(static_cast<double>(held.answered[1]),
-                  0.99 * static_cast<double>(held.asked[1]));
-        const double kept = static_cast<double>(held.answered[0]) /
-                            static_cast<double>(plain.answered[0]);
-        EXPECT_GT(kept, 0.55);
-        EXPECT_LT(kept, 0.75);
-    }
-    {
-        SCOPED_TRACE("the hold takes turns between two modules");
-        const TwoDids profile;
-        pacing::bench_config cfg = one_pid(pacing::adapter::j2534);
-        cfg.profile = TwoDids::kName;
-        cfg.picks.clear();
-        cfg.seconds = 60;
-        cfg.model.lost_under_segments = true;
-        const pacing::bench_result held = run(cfg);
-        cfg.model.hold = false;
-        const pacing::bench_result plain = run(cfg);
-        EXPECT_EQ(held.lost, 0u);
-        EXPECT_GE(static_cast<double>(held.answered[1]),
-                  4.0 * static_cast<double>(plain.answered[1]))
-            << held.answered[1] << " held, " << plain.answered[1]
-            << " with ?hold=0";
+        {
+            SCOPED_TRACE("the holds prediction for two modules through the vx");
+            const TwoDids profile;
+            pacing::bench_config cfg = one_pid(pacing::adapter::j2534);
+            cfg.profile = TwoDids::kName;
+            cfg.picks.clear();
+            cfg.seconds = 60;
+            cfg.model.lost_under_segments = true;
+            const pacing::bench_result held = run(cfg);
+            cfg.model.hold = false;
+            const pacing::bench_result plain = run(cfg);
+            EXPECT_EQ(held.lost, 0u);
+            EXPECT_GT(static_cast<double>(held.answered[1]),
+                      0.99 * static_cast<double>(held.asked[1]));
+            const double kept = static_cast<double>(held.answered[0]) /
+                                static_cast<double>(plain.answered[0]);
+            EXPECT_GT(kept, 0.55);
+            EXPECT_LT(kept, 0.75);
+        }
+        {
+            SCOPED_TRACE("the hold takes turns between two modules");
+            const TwoDids profile;
+            pacing::bench_config cfg = one_pid(pacing::adapter::j2534);
+            cfg.profile = TwoDids::kName;
+            cfg.picks.clear();
+            cfg.seconds = 60;
+            cfg.model.lost_under_segments = true;
+            const pacing::bench_result held = run(cfg);
+            cfg.model.hold = false;
+            const pacing::bench_result plain = run(cfg);
+            EXPECT_EQ(held.lost, 0u);
+            EXPECT_GE(static_cast<double>(held.answered[1]),
+                      4.0 * static_cast<double>(plain.answered[1]))
+                << held.answered[1] << " held, " << plain.answered[1]
+                << " with ?hold=0";
 
-        ASSERT_EQ(held.sent_chan.size(), held.sent_us.size());
-        ASSERT_FALSE(held.sent_us.empty());
-        const int64_t from = held.sent_us.front();
-        std::vector<uint32_t> asked(static_cast<size_t>(cfg.seconds), 0u);
-        for (size_t i = 0; i < held.sent_us.size(); ++i) {
-            const auto s =
-                static_cast<size_t>((held.sent_us[i] - from) / 1000000);
-            if (s < asked.size()) {
-                asked[s] |= 1u << held.sent_chan[i];
+            ASSERT_EQ(held.sent_chan.size(), held.sent_us.size());
+            ASSERT_FALSE(held.sent_us.empty());
+            const int64_t from = held.sent_us.front();
+            std::vector<uint32_t> asked(static_cast<size_t>(cfg.seconds), 0u);
+            for (size_t i = 0; i < held.sent_us.size(); ++i) {
+                const auto s =
+                    static_cast<size_t>((held.sent_us[i] - from) / 1000000);
+                if (s < asked.size()) {
+                    asked[s] |= 1u << held.sent_chan[i];
+                }
+            }
+            for (size_t s = 0; s + 1 < asked.size(); ++s) {
+                EXPECT_EQ(asked[s], 3u) << "second " << s;
             }
         }
-        for (size_t s = 0; s + 1 < asked.size(); ++s) {
-            EXPECT_EQ(asked[s], 3u) << "second " << s;
+    }
+    {
+        {
+            SCOPED_TRACE("the hold changes nothing without a segmented reply");
+            const TwoModules profile;
+            pacing::bench_config cfg = one_pid(pacing::adapter::j2534);
+            cfg.profile = TwoModules::kName;
+            cfg.params.identify = false;
+            cfg.params.diagnose = false;
+            cfg.picks.clear();
+            cfg.model.lost_under_segments = true;
+            const pacing::bench_result held = run(cfg);
+            cfg.model.hold = false;
+            const pacing::bench_result plain = run(cfg);
+            ASSERT_GT(held.sent_us.size(), 1000u);
+            EXPECT_EQ(held.sent_us, plain.sent_us);
+            EXPECT_EQ(held.sent_chan, plain.sent_chan);
+            EXPECT_EQ(held.lost + plain.lost, 0u);
+            EXPECT_EQ(held.timeouts + plain.timeouts, 0u);
+        }
+        {
+            SCOPED_TRACE("j2534 takes turns around a long reply by default");
+            const TwoModulesOneLong profile;
+            pacing::bench_config cfg = one_pid(pacing::adapter::j2534);
+            cfg.profile = TwoModulesOneLong::kName;
+            cfg.params.identify = false;
+            cfg.params.diagnose = false;
+            cfg.picks.clear();
+            const pacing::bench_result held = run(cfg);
+            cfg.model.hold = false;
+            const pacing::bench_result plain = run(cfg);
+            const cli::SummaryFigures f = cli::summary_figures(held.tally, {});
+            EXPECT_EQ(f.signals, 4u);
+            EXPECT_EQ(held.timeouts + plain.timeouts, 0u);
+            ASSERT_GT(plain.requests_per_s(), 0.0);
+            EXPECT_LT(held.requests_per_s(), 0.75 * plain.requests_per_s())
+                << held.requests_per_s() << " held, " << plain.requests_per_s()
+                << " with ?hold=0";
         }
     }
 }
 
-TEST(PacingTest, J2534TakesTurnsAroundALongReplyByDefault)
+TEST(PacingTest, AnElm327TakesBackAPendedDid)
 {
-    {
-        SCOPED_TRACE("the hold changes nothing without a segmented reply");
-        const TwoModules profile;
-        pacing::bench_config cfg = one_pid(pacing::adapter::j2534);
-        cfg.profile = TwoModules::kName;
-        cfg.params.identify = false;
-        cfg.params.diagnose = false;
-        cfg.picks.clear();
-        cfg.model.lost_under_segments = true;
-        const pacing::bench_result held = run(cfg);
-        cfg.model.hold = false;
-        const pacing::bench_result plain = run(cfg);
-        ASSERT_GT(held.sent_us.size(), 1000u);
-        EXPECT_EQ(held.sent_us, plain.sent_us);
-        EXPECT_EQ(held.sent_chan, plain.sent_chan);
-        EXPECT_EQ(held.lost + plain.lost, 0u);
-        EXPECT_EQ(held.timeouts + plain.timeouts, 0u);
-    }
-    {
-        SCOPED_TRACE("j2534 takes turns around a long reply by default");
-        const TwoModulesOneLong profile;
-        pacing::bench_config cfg = one_pid(pacing::adapter::j2534);
-        cfg.profile = TwoModulesOneLong::kName;
-        cfg.params.identify = false;
-        cfg.params.diagnose = false;
-        cfg.picks.clear();
-        const pacing::bench_result held = run(cfg);
-        cfg.model.hold = false;
-        const pacing::bench_result plain = run(cfg);
-        const cli::SummaryFigures f = cli::summary_figures(held.tally, {});
-        EXPECT_EQ(f.signals, 4u);
-        EXPECT_EQ(held.timeouts + plain.timeouts, 0u);
-        ASSERT_GT(plain.requests_per_s(), 0.0);
-        EXPECT_LT(held.requests_per_s(), 0.75 * plain.requests_per_s())
-            << held.requests_per_s() << " held, " << plain.requests_per_s()
-            << " with ?hold=0";
-    }
+    pacing::bench_config cfg = one_pid_elm(pacing::elm327_bluetooth());
+    cfg.profile = "uds-generic&did=7E9:D101:u8";
+    cfg.sim_keys = "modules=2&faults=pending:1@7E9";
+    cfg.params.identify = false;
+    cfg.params.diagnose = false;
+    cfg.picks.clear();
+    cfg.seconds = 10;
+    const pacing::bench_result r = run(cfg);
+    ASSERT_GE(r.sent_us.size(), 2u);
+    EXPECT_LT(r.sent_us[1] - r.sent_us[0], 100000)
+        << "the pended DID waited " << (r.sent_us[1] - r.sent_us[0]) << " us";
 }
 
 TEST(PacingTest, TheDrawIsTheSimulatedCarsOwn)
@@ -491,4 +469,3 @@ TEST(PacingTest, TheDrawIsTheSimulatedCarsOwn)
                   (std::vector<int64_t>{2689, 6248, 4034, 5173, 2489}));
     }
 }
-

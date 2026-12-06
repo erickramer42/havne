@@ -5,10 +5,10 @@
 //
 // Public headers only. --unlock names the word: the manifest's ECU and a
 // level the plugin declares for it, so no --yes. The security store
-// (--security-store, else security.json beside the consent store) is
-// named before start; the word goes once, when the module's conversation
-// is talking, against its report's generation, and never again once core
-// took it or refused it.
+// (--security-store, else the app's security.json, whatever --consent-store
+// names) is named before start; the word goes once, when the module's
+// conversation is talking, against its report's generation, and never again
+// once core took it or refused it.
 
 #include "conversation_lines.h"
 #include "settings_home.h"

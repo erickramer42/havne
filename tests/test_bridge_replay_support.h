@@ -1,5 +1,3 @@
-// File/layer: tests/test_bridge_replay_support.h | GTest + QtCore/Network, app-layer tests
-// Testing: BRIDGE: the helpers of test_bridge_replay*.cpp (test_bridge)
 
 #pragma once
 
@@ -23,14 +21,6 @@
 #include <thread>
 
 #include "carryover.h"
-#include "sessionbridge.h"   // SessionBridge + FrameListModel
-#include <ecuio/profile.h>
-#include <ecuio/signals.h>
-#include <ecuio/version.h>
-#include <ecuio/serial.h>
-#include <ecuio/signal_sets.h>
-#include "ecuio/internal.h" // core's recorder seams (a failed write)
-#include <ecuio/obdb.h> // ECUIO_OBDB_MAX_BYTES
 
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -45,9 +35,6 @@
 #include "bridge_support.h"
 
 namespace {
-
-/* The replay URI that decodes a recording as it was decoded live: the
- * recorded URI's profile and DIDs, or its scheme's default profile */
 inline QString replayUriFor(const QString& folder)
 {
     QString uri;

@@ -3,11 +3,9 @@ import subprocess
 import threading
 from pathlib import Path
 
-
 def header_lines(folder, word):
     lines = (folder / "events.log").read_text("utf-8").splitlines()
     return [l for l in lines if l.startswith(word + "  ")]
-
 
 def the_folder(root):
     found = [p for p in Path(root).iterdir() if p.is_dir()]
@@ -15,17 +13,14 @@ def the_folder(root):
         raise SystemExit(f"FAIL  {len(found)} folders in the recordings' root")
     return found[0]
 
-
 def run_text(cli, args, env=None, timeout=180):
     p = subprocess.run([cli] + [str(a) for a in args], capture_output=True, text=True,
                        encoding="utf-8", errors="replace", env=env,
                        stdin=subprocess.DEVNULL, timeout=timeout)
     return p.returncode, p.stdout, p.stderr
 
-
 def rows_of(text):
     return [json.loads(line) for line in text.splitlines() if line.strip()]
-
 
 def fingerprint_of(cli, package):
     code, out, err = run_text(cli, ["plugins", "terms", package, "--json"])
@@ -34,13 +29,11 @@ def fingerprint_of(cli, package):
         raise SystemExit(f"FAIL  plugins terms --json: exit {code} {err!r}")
     return terms[0]["fingerprint"]
 
-
 def give_consent(cli, package, store):
     code, _, err = run_text(cli, ["plugins", "consent", package, "--consent-store", store,
                                   "--give", fingerprint_of(cli, package)])
     if code != 0:
         raise SystemExit(f"FAIL  --give: exit {code} {err!r}")
-
 
 def run(cli, args, env=None, timeout=None):
     done = subprocess.run([cli] + [str(a) for a in args], capture_output=True,
@@ -49,13 +42,10 @@ def run(cli, args, env=None, timeout=None):
             if l.strip()]
     return done.returncode, rows, done.stderr.decode("utf-8", "replace")
 
-
 def of_type(rows, kind):
     return [r for r in rows if r.get("type") == kind]
 
-
 class Emulator:
-    # Lines are read on a thread: a full pipe (4 KiB on Windows) holds the sim up
 
     def __init__(self, cli, uri="mock://sim?values=canned", seconds=60,
                  extra=()):
@@ -93,6 +83,17 @@ class Emulator:
         return [j for j in self.end()
                 if j.get("type") == "client" and j.get("event") == "connected"]
 
+def gave_up(what):
+    print(f"FAIL  {what}")
+    return 1
+
+class Fails:
+    def __init__(self):
+        self.bad = 0
+
+    def __call__(self, what):
+        print(f"FAIL  {what}")
+        self.bad += 1
 
 def run_modes(modes, spec):
     names = spec.split(",")

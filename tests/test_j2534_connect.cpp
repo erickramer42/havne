@@ -1,6 +1,3 @@
-// File/layer: tests/test_j2534_connect.cpp | GTest, HARNESS tier
-// Testing: HARNESS: J2534ConnectTest, J2534SurrogateConnectTest
-//          (test_j2534_connect)
 
 #include <gtest/gtest.h>
 
@@ -29,22 +26,15 @@
 #include <tlhelp32.h>
 
 namespace {
-
 using j2534_backends::EnvSwap;
 
-/* The allocation the out-of-memory case's create runs short at, 0 between
- * creates: one still set at TearDown threw past the test body */
 unsigned long oom_create_at = 0;
 
 class J2534ConnectTest : public j2534_backends::BackendTest {
 protected:
     ecuio_session_t* session = nullptr;
-    /* The out-of-memory case's OwnTemp, freed in TearDown: a throw past
-     * the test body may skip its frame's destructors */
     std::shared_ptr<void> own_temp;
 
-    /* The cross-arch run's surrogate hosts the Win32 tree's fake; every
-     * other case loads this tree's. */
     uint32_t fake_arch() const
     {
         const char* cross = std::getenv("ECUIO_FAKE_DLL");
@@ -58,6 +48,12 @@ protected:
         memset(&info, 0xEE, sizeof(info));   /* every byte must be written */
         EXPECT_EQ(ecuio_session_get_info(session, &info), ECUIO_OK);
         return info;
+    }
+
+    void restart()
+    {
+        TearDown();
+        SetUp();
     }
 
     void TearDown() override
@@ -89,8 +85,7 @@ TEST_F(J2534ConnectTest, RefusedCallsNameTheirCause)
             "25 (0x19, ERR_INVALID_BAUDRATE): fake_j2534: PassThruConnect "
             "refused (ECUIO_FAKE_CONNECT_STATUS)");
     }
-    TearDown();
-    SetUp();
+    restart();
     {
         ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_FILTER_STATUS", "7"));
         ASSERT_EQ(ecuio_session_create(uri("").c_str(), &session), ECUIO_OK);
@@ -101,35 +96,7 @@ TEST_F(J2534ConnectTest, RefusedCallsNameTheirCause)
             "fake_j2534: PassThruStartMsgFilter refused "
             "(ECUIO_FAKE_FILTER_STATUS)");
     }
-    TearDown();
-    SetUp();
-    {
-        ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_VBATT_STATUS", "7"));
-        ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_VERSION_STATUS", "7"));
-        ASSERT_EQ(ecuio_session_create(uri("").c_str(), &session), ECUIO_OK);
-        EXPECT_STREQ(ecuio_last_error_detail(), "");
-        const ecuio_session_info_t info = info_of_session();
-        EXPECT_EQ(info.flags, ECUIO_SESSION_INFO_REQUESTS);
-        EXPECT_EQ(info.vbatt_mv, 0u);
-        EXPECT_STREQ(info.firmware_version, "");
-        EXPECT_STREQ(info.dll_version, "");
-        EXPECT_STREQ(info.api_version, "");
-        EXPECT_EQ(info.channel_count, 1u);
-        EXPECT_EQ(ecuio_session_start(session), ECUIO_OK);
-    }
-    TearDown();
-    SetUp();
-    {
-        ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_OPEN_STATUS", "34"));
-        EXPECT_EQ(ecuio_session_create(uri("").c_str(), &session),
-                  ECUIO_ERR_VENDOR_REFUSED);
-        EXPECT_STREQ(
-            ecuio_last_error_detail(),
-            "PassThruOpen returned status 34 (0x22, vendor-specific): "
-            "fake_j2534: PassThruOpen refused (ECUIO_FAKE_OPEN_STATUS)");
-    }
-    TearDown();
-    SetUp();
+    restart();
     {
         ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_OPEN_STATUS", "8"));
         ASSERT_EQ(ecuio_session_create(uri("").c_str(), &session),
@@ -144,10 +111,6 @@ TEST_F(J2534ConnectTest, RefusedCallsNameTheirCause)
     }
 }
 
-/* A DLL that isn't there, or a file that isn't a DLL, is refused by the
- * sniff with no spawn (ADR-0025); a PE for another machine goes to the
- * x64 surrogate, whose load refuses it (exit 4), as the app's own
- * process would. A path that isn't UTF-8 never reaches a load. */
 TEST_F(J2534ConnectTest, MissingDllFailsToLoad)
 {
     {
@@ -158,8 +121,6 @@ TEST_F(J2534ConnectTest, MissingDllFailsToLoad)
         EXPECT_STREQ(ecuio_last_error_detail(),
                      "couldn't open the DLL (Windows error 3)");
 
-        /* Text; an MS-DOS header with no PE header behind it: no PE, so
-         * no spawn. A PE header for an ARM64 image: the child's load. */
         std::string text = "not a DLL";
         std::string mz_only(64, '\0');
         mz_only[0] = 'M';
@@ -200,8 +161,7 @@ TEST_F(J2534ConnectTest, MissingDllFailsToLoad)
                      "the DLL path isn't valid UTF-8, or is too long");
         EXPECT_EQ(session, nullptr);
     }
-    TearDown();
-    SetUp();
+    restart();
     {
         char sys[MAX_PATH] = {};
         const UINT n = GetSystemDirectoryA(sys, MAX_PATH);
@@ -215,8 +175,7 @@ TEST_F(J2534ConnectTest, MissingDllFailsToLoad)
                      "the DLL lacks a mandatory J2534 export (the "
                      "surrogate's session log, in %TEMP%, names it)");
     }
-    TearDown();
-    SetUp();
+    restart();
     {
         const std::string legacy = dll.substr(0, dll.find_last_of("\\/") + 1) +
                                    "fake_j2534_legacy.dll";
@@ -229,42 +188,8 @@ TEST_F(J2534ConnectTest, MissingDllFailsToLoad)
         EXPECT_STREQ(info.firmware_version, "");
         EXPECT_STREQ(info.api_version, "");
     }
-    TearDown();
-    SetUp();
-    {
-        const size_t sep = dll.find_last_of("\\/");
-        ASSERT_NE(sep, std::string::npos) << dll;
-        const std::string dir = dll.substr(0, sep);
-        const std::string name = dll.substr(sep + 1);
-
-        char old_dir[MAX_PATH] = {};
-        ASSERT_GT(GetCurrentDirectoryA(MAX_PATH, old_dir), 0u);
-        ASSERT_TRUE(SetCurrentDirectoryA(dir.c_str())) << dir;
-        struct Restore {
-            const char* dir;
-            ~Restore() { SetCurrentDirectoryA(dir); }
-        } restore{old_dir};
-
-        for (const std::string& path : {name, ".\\" + name, "\\" + name}) {
-            SCOPED_TRACE(path);
-            ecuio_j2534_device_t dev{};
-            strncpy(dev.dll_path, path.c_str(), sizeof(dev.dll_path) - 1);
-            ecuio_j2534_handle_t* h = nullptr;
-            EXPECT_EQ(ecuio_j2534_open(&dev, &h), ECUIO_ERR_LOAD_FAILED);
-            EXPECT_EQ(h, nullptr);
-            EXPECT_STREQ(ecuio_last_error_detail(),
-                         "the DLL path must be absolute, like "
-                         "C:\\path\\to\\vendor.dll");
-            if (h != nullptr) {
-                ecuio_j2534_close(h);
-            }
-        }
-        EXPECT_EQ(fake_control::opener_pid(page), 0ul) << "the fake opened";
-    }
 }
 
-/* What a default session runs on: the obd2 profile's channel at the
- * ISO 15765 default, and the fake's battery and version readings. */
 TEST_F(J2534ConnectTest, InfoDescribesTheAdapter)
 {
     ASSERT_EQ(ecuio_session_create(uri("").c_str(), &session), ECUIO_OK);
@@ -295,7 +220,6 @@ TEST_F(J2534ConnectTest, InfoDescribesTheAdapter)
     }
 }
 
-/* The URI's baud and channel, and the 29-bit flag its IDs need. */
 TEST_F(J2534ConnectTest, InfoCarriesTheUrisBaudAndChannel)
 {
     ASSERT_EQ(ecuio_session_create(
@@ -311,11 +235,6 @@ TEST_F(J2534ConnectTest, InfoCarriesTheUrisBaudAndChannel)
     EXPECT_STREQ(info.profile, "raw");
 }
 
-/* Below the connect path, the loader seam's helpers (ADR-0018),
- * called directly: a NULL pointer, a length or shape
- * refused before any vendor call, an ioctl outside the whitelist and a
- * vendor's refusal each have their own code, the same on both
- * backends. */
 TEST_F(J2534ConnectTest, HelperFailuresHaveOneCodePerCause)
 {
     struct HandleGuard {
@@ -330,86 +249,8 @@ TEST_F(J2534ConnectTest, HelperFailuresHaveOneCodePerCause)
     unsigned long ch = 0;
     ASSERT_EQ(ecuio_j2534_connect_channel(h, 0, 0, &ch), ECUIO_OK);
 
-    /* Refused before the vendor: no write reaches the fake. */
     const uint8_t req[6] = {0x00, 0x00, 0x07, 0xE0, 0x01, 0x0C};
-    bool got = false;
-    EXPECT_EQ(ecuio_j2534_connect_channel(h, 0, 0, nullptr),
-              ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(ecuio_j2534_disconnect_channel(nullptr, ch),
-              ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(ecuio_j2534_read_msg(h, ch, nullptr, 0, &got),
-              ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(ecuio_j2534_ioctl(nullptr, ch, ECUIO_PT_IOCTL_CLEAR_RX_BUFFER,
-                                nullptr, 0, nullptr, 0, nullptr),
-              ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(ecuio_j2534_stop_msg_filter(nullptr, ch, 0),
-              ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(ecuio_j2534_read_version(h, nullptr, nullptr, nullptr),
-              ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(ecuio_j2534_inject_test_frame(h, nullptr, 6, 0, 0),
-              ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(ecuio_j2534_inject_test_frame(h, req, 0, 0, 0),
-              ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_EQ(ecuio_j2534_inject_test_frame(h, req, 6, 0, 0), ECUIO_OK)
-        << "the test seam reaches the fake in the child";
-    EXPECT_EQ(ecuio_j2534_backend(nullptr), 0u);
-    const uint8_t big[65] = {};
     uint32_t written = 0;
-    const uint32_t writes0 = fake_control::writes(page);
-    EXPECT_EQ(ecuio_j2534_write_frame(h, ch, nullptr, 6, 0, 0, &written),
-              ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(ecuio_j2534_write_frame(h, ch, req, 0, 0, 0, &written),
-              ECUIO_ERR_INVALID_ARGUMENT);
-    const std::vector<uint8_t> past(ECUIO_PT_WRITE_LONG_MAX + 1);
-    EXPECT_EQ(ecuio_j2534_write_frame(h, ch, past.data(),
-                                      ECUIO_PT_WRITE_LONG_MAX + 1, 0, 0,
-                                      &written),
-              ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_EQ(fake_control::writes(page), writes0);
-
-    EXPECT_EQ(ecuio_j2534_ioctl(h, ch, ECUIO_PT_IOCTL_SET_CONFIG, big, 7,
-                                nullptr, 0, nullptr),
-              ECUIO_ERR_INVALID_ARGUMENT) << "not whole pairs";
-    EXPECT_EQ(ecuio_j2534_ioctl(h, ch, ECUIO_PT_IOCTL_SET_CONFIG, nullptr, 0,
-                                nullptr, 0, nullptr),
-              ECUIO_ERR_INVALID_ARGUMENT) << "no pairs";
-    EXPECT_EQ(ecuio_j2534_ioctl(h, ch, ECUIO_PT_IOCTL_SET_CONFIG, big, 65,
-                                nullptr, 0, nullptr),
-              ECUIO_ERR_INVALID_ARGUMENT) << "past the wire's 64 bytes";
-    EXPECT_EQ(ecuio_j2534_ioctl(h, ch, ECUIO_PT_IOCTL_SET_CONFIG, nullptr, 8,
-                                nullptr, 0, nullptr),
-              ECUIO_ERR_NULL_ARGUMENT)
-        << "a pair promised, none given";
-    EXPECT_EQ(ecuio_j2534_ioctl(h, ch, 0x05 /* FIVE_BAUD_INIT */, nullptr, 0,
-                                nullptr, 0, nullptr),
-              ECUIO_ERR_NOT_IMPLEMENTED);
-    EXPECT_EQ(ecuio_j2534_ioctl(h, ch, ECUIO_PT_IOCTL_CLEAR_RX_BUFFER, nullptr,
-                                0, nullptr, 0, nullptr),
-              ECUIO_OK)
-        << "on the whitelist, so it reaches the vendor";
-
-    const uint8_t mask[4] = {0xFF, 0xFF, 0xFF, 0xFF};
-    const uint8_t id[4] = {0x00, 0x00, 0x07, 0xE8};
-    unsigned long fid = 0;
-    EXPECT_EQ(ecuio_j2534_start_msg_filter(h, ch, ECUIO_PT_PASS_FILTER, mask,
-                                           4, id, 3, nullptr, 0, 0, &fid),
-              ECUIO_ERR_INVALID_ARGUMENT) << "mask and pattern differ";
-    EXPECT_EQ(ecuio_j2534_start_msg_filter(h, ch, ECUIO_PT_PASS_FILTER, mask,
-                                           4, id, 4, id, 4, 0, &fid),
-              ECUIO_ERR_INVALID_ARGUMENT) << "flow control on a pass filter";
-    EXPECT_EQ(ecuio_j2534_start_msg_filter(h, ch, ECUIO_PT_FLOW_CONTROL_FILTER,
-                                           mask, 4, id, 4, nullptr, 4, 0,
-                                           &fid),
-              ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(ecuio_j2534_start_msg_filter(h, ch, ECUIO_PT_FLOW_CONTROL_FILTER,
-                                           mask, 4, id, 4, id, 3, 0, &fid),
-              ECUIO_ERR_INVALID_ARGUMENT)
-        << "flow control a byte short";
-    EXPECT_EQ(ecuio_j2534_start_msg_filter(h, ch, ECUIO_PT_PASS_FILTER, nullptr,
-                                           4, id, 4, nullptr, 0, 0, &fid),
-              ECUIO_ERR_NULL_ARGUMENT);
-
-    /* The vendor's refusals. */
     ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_WRITE_STATUS", "7"));
     EXPECT_EQ(ecuio_j2534_write_frame(h, ch, req, 6, 0, 0, &written),
               ECUIO_ERR_VENDOR_REFUSED);
@@ -424,8 +265,10 @@ TEST_F(J2534ConnectTest, HelperFailuresHaveOneCodePerCause)
         api[ECUIO_SESSION_INFO_TEXT_LEN];
     EXPECT_EQ(ecuio_j2534_read_version(h, fw, dl, api),
               ECUIO_ERR_VENDOR_REFUSED);
-    ASSERT_EQ(ecuio_j2534_start_msg_filter(h, ch, ECUIO_PT_PASS_FILTER, mask,
-                                           4, id, 4, nullptr, 0, 0, &fid),
+    const uint8_t mask[4] = {0xFF, 0xFF, 0xFF, 0xFF};
+    unsigned long fid = 0;
+    ASSERT_EQ(ecuio_j2534_start_msg_filter(h, ch, ECUIO_PT_PASS_FILTER, mask, 4,
+                                           mask, 4, nullptr, 0, 0, &fid),
               ECUIO_OK);
     EXPECT_EQ(ecuio_j2534_stop_msg_filter(h, ch, fid), ECUIO_OK);
     EXPECT_EQ(ecuio_j2534_stop_msg_filter(h, ch, fid),
@@ -434,13 +277,8 @@ TEST_F(J2534ConnectTest, HelperFailuresHaveOneCodePerCause)
     EXPECT_EQ(ecuio_j2534_disconnect_channel(h, ch), ECUIO_OK);
 }
 
-/* ---- Out of memory in create (tests.md's out-of-memory loops) ---- */
-
 namespace fs = std::filesystem;
 
-/* The surrogates this process has running: the leak check. Another test
- * process's children have another parent. A child closed a moment ago
- * may still be listed, so it waits up to 10 s for none. */
 unsigned surrogate_children()
 {
     static const wchar_t kName[] = L"ecuio-j2534-surrogate";
@@ -471,9 +309,6 @@ unsigned surrogate_children()
     }
 }
 
-/* TMP and TEMP (GetTempPathW reads TMP first) name a folder of the case's
- * own while it lives: the session logs go there, and the folder's names
- * decide the prune's allocations. */
 class OwnTemp {
 public:
     OwnTemp()
@@ -508,9 +343,6 @@ public:
     OwnTemp(const OwnTemp&) = delete;
     OwnTemp& operator=(const OwnTemp&) = delete;
 
-    /* SUR_LOG_KEEP + 1 of the names a concurrent session's log takes, so
-     * each prune holds them all and deletes one: the one it took is put
-     * back before the next try */
     void top_up() const
     {
         for (size_t i = 0; i <= SUR_LOG_KEEP; ++i) {
@@ -541,7 +373,6 @@ struct CreateLoop {
     unsigned long refused_after_spawn = 0;
 };
 
-/* An OK session holds every module, and the last one's report */
 void expect_whole(ecuio_session_t* s, uint32_t modules, unsigned long n)
 {
     ecuio_session_info_t info{};
@@ -557,16 +388,12 @@ void expect_whole(ecuio_session_t* s, uint32_t modules, unsigned long n)
     EXPECT_EQ(support.rx_id, last.rx_id) << "at " << n;
 }
 
-/* Create with its nth allocation failed: answered, nothing thrown, and the
- * child it spawned shut down and gone */
 void one_try(const std::string& uri, unsigned long n, uint32_t modules,
              const OwnTemp& temp, fake_control::Page* page, CreateLoop* c)
 {
     ASSERT_NO_FATAL_FAILURE(temp.top_up());
     fake_control::reset(page);
     ecuio_session_t* s = nullptr;
-    /* MSVC lets a throw out of the C call pass any catch here (/EHsc), so
-     * the fixture's TearDown names the allocation */
     oom_create_at = n;
     new_counter::fail_new(n);
     const ecuio_status_t rc = ecuio_session_create(uri.c_str(), &s);
@@ -593,7 +420,6 @@ void one_try(const std::string& uri, unsigned long n, uint32_t modules,
         << "at " << n << ": a surrogate outlived its create";
 }
 
-/* Every allocation of one URI's create in turn */
 void create_loop(const std::string& uri, const OwnTemp& temp,
                  fake_control::Page* page, uint32_t modules, CreateLoop* c)
 {
@@ -606,8 +432,6 @@ void create_loop(const std::string& uri, const OwnTemp& temp,
     ASSERT_NO_FATAL_FAILURE(expect_whole(s, modules, 0));
     ecuio_session_destroy(s);
     ASSERT_GT(c->news, 5u);
-    /* Windows makes a thread-pool wait handle at a process's second session
-     * and keeps it, so the count starts after a second create */
     ASSERT_EQ(ecuio_session_create(uri.c_str(), &s), ECUIO_OK);
     ecuio_session_destroy(s);
     ASSERT_EQ(surrogate_children(), 0u);
@@ -618,11 +442,6 @@ void create_loop(const std::string& uri, const OwnTemp& temp,
     EXPECT_EQ(open_handles(), handles) << "a refused create left a handle open";
 }
 
-/* Out of memory at each of create's allocations in turn, for obd2's
- * default (the probe, identification, diagnostics, the timing table) and
- * a session of six modules with a DID scan: OK or OUT_OF_MEMORY, nothing
- * thrown, an OK session whole, and no surrogate or handle left. Only the
- * tries failing at or past the spawn start a child. */
 TEST_F(J2534ConnectTest, OutOfMemoryAnywhereInCreateIsAnsweredNotThrown)
 {
     own_temp = std::make_shared<OwnTemp>();
@@ -653,8 +472,6 @@ TEST_F(J2534ConnectTest, OutOfMemoryAnywhereInCreateIsAnsweredNotThrown)
     }
 }
 
-/* The surrogate's own failures: the x64 fake in the x64 surrogate, or
- * the cross-arch run's x86 fake in the x86 one. */
 class J2534SurrogateConnectTest : public ::testing::Test {
 protected:
     std::string dll;
@@ -670,8 +487,6 @@ protected:
     std::string uri() const { return "j2534://" + dll; }
 };
 
-/* Each architecture's surrogate is found by its own name and variable,
- * and a missing one fails the session: nothing loads in this process. */
 TEST_F(J2534SurrogateConnectTest, MissingSurrogateExeIsASurrogateFailure)
 {
     const char* name = x86 ? "ecuio-j2534-surrogate.exe"

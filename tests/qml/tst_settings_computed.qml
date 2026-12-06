@@ -363,6 +363,14 @@ TestCase {
         const note = find(page, "formReplaces")
         verify(note.visible, "Boost is obd2's")
         compare(note.text, "obd2 has a signal named Boost: this one replaces it by name. Put this one on a gauge to show it.")
+        const picked = () => page.picksPart.picks.indexOf("obd2") >= 0
+        const was = picked()
+        page.picksPart.togglePick("obd2")
+        tryVerify(() => picked() !== was, 2000, "obd2 is picked or unpicked")
+        verify(note.visible, "the note holds whether the vehicle reads obd2 or not")
+        compare(note.text, "obd2 has a signal named Boost: this one replaces it by name. Put this one on a gauge to show it.")
+        page.picksPart.togglePick("obd2")
+        tryVerify(() => picked() === was, 2000, "obd2 is as it was")
         find(page, "formName").text = "Boost gauge"
         verify(!note.visible, "another name replaces nothing")
         find(page, "formName").text = "Boost"
@@ -373,6 +381,19 @@ TestCase {
         typeComputed(page, "Boost", "obd2.map")
         verify(find(page, "formComputed").visible, "the form is open")
         verify(!find(page, "formReplaces").visible, "the vehicle's own Boost is not obd2's")
+    }
+
+    // With obd2 unpicked the vehicle reads none of obd2's signals: the note
+    // says the name is replaced, never that the vehicle reads both
+    function test_theReplacesNoteWithObd2UnpickedNeverSaysBothAreRead() {
+        const page = ownForm()
+        page.saveVehicles(VehicleBook.setPicks(page.vehicles, []))
+        compare(page.picksPart.picks.indexOf("obd2"), -1, "obd2 is unpicked")
+        typeComputed(page, "Boost", "obd2.map - obd2.baro")
+        const note = find(page, "formReplaces")
+        verify(note.visible)
+        compare(note.text.indexOf("reads both"), -1)
+        verify(note.text.indexOf("replaces it by name") >= 0, note.text)
     }
 
     // The computed form at the narrowest phone: nothing past the column's

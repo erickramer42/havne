@@ -162,6 +162,26 @@ TestCase {
         compare(page.panesPart.paneOf(e9), "own:1", "the other keeps its pane")
     }
 
+    // A pane pick the view can't keep says why on the page
+    function test_aRefusedPanePickIsSaidOnThePage() {
+        const page = createPage()
+        page.openPart.open(keyedRecording("note-panes"))
+        tryVerify(() => find(page, "signalRows").visible, 10000, "it opens")
+        const rpm = page.recording.signalList.find(s => s.name === "RPM")
+        const assign = {}
+        for (let i = 0; i < ChartViews.viewsMaxSignals; ++i)
+            assign["other:" + i] = "own:1"
+        page.panesPart.writeView({ assign: assign })
+        compare(page.paneNote, "")
+        page.panesPart.openPaneMenu(rpm.index, find(page, "chart"))
+        page.panesPart.choosePane("own:1")
+        verify(find(page, "paneNote").visible, "the refusal is shown")
+        verify(page.paneNote.indexOf(String(ChartViews.viewsMaxSignals)) >= 0, page.paneNote)
+        page.panesPart.openPaneMenu(rpm.index, find(page, "chart"))
+        page.panesPart.choosePane("")
+        compare(page.paneNote, "", "a pick that is kept clears it")
+    }
+
     // The 65th kept signal is refused, so a view written is a view read back
     function test_aMoveBeyondTheKeptBoundIsRefused() {
         const page = createPage()
@@ -175,6 +195,10 @@ TestCase {
         compare(Object.keys(page.viewAssign).length, ChartViews.viewsMaxSignals)
         verify(!page.panesPart.setPaneOf(rpm, "own:2"), "the 65th is refused")
         compare(Object.keys(page.viewAssign).length, ChartViews.viewsMaxSignals)
+        page.paneMenuSignal = { key: rpm.key, name: rpm.name }
+        page.panesPart.choosePane("own:2")
+        compare(find(page, "paneNote").text, "That signal can't join a pane: a view keeps at most "
+                                             + ChartViews.viewsMaxSignals + " signals")
         // The kept ones survive a write and a read
         tryVerify(() => {
             const kept = ChartViews.viewsParse(storedViews())[page.viewName]

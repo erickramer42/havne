@@ -7,7 +7,6 @@ TEST(BridgeTest, OneStoreAWrapsFactsReachTheIndexAndLeaveWithItsVehicle)
 {
     {
         SettingsDir dir;
-        ASSERT_TRUE(dir.valid());
         const QString name = QStringLiteral("Daily driver OBDb");
         const QString v1 = QStringLiteral("v1");
         const QString v2 = QStringLiteral("v2");
@@ -133,7 +132,6 @@ TEST(BridgeTest, OneStoreAWrapsFactsReachTheIndexAndLeaveWithItsVehicle)
     }
     {
         SettingsDir dir;
-        ASSERT_TRUE(dir.valid());
         const QByteArray file = signalFile(QStringLiteral("Cut short"));
         const QString id = QStringLiteral("cut-short");
         const PluginStore::Wrap forV4{QStringLiteral("v4"), {}};
@@ -267,7 +265,6 @@ TEST(BridgeTest, OneStoreAVariantsFileCopyAndExportCarryItsSource)
 {
     {
         SettingsDir dir;
-        ASSERT_TRUE(dir.valid());
         QTemporaryDir out;
         Logged b;
         QVariantMap r = b.bridge.keepSignalText(
@@ -349,7 +346,6 @@ TEST(BridgeTest, OneStoreAVariantsFileCopyAndExportCarryItsSource)
     }
     {
         SettingsDir dir;
-        ASSERT_TRUE(dir.valid());
         QTemporaryDir out;
         Logged b;
         const QByteArray file = licensedFile(QStringLiteral("Their car"),
@@ -488,7 +484,6 @@ TEST(BridgeTest, OneStoreAVariantsFileCopyAndExportCarryItsSource)
     }
     {
         SettingsDir dir;
-        ASSERT_TRUE(dir.valid());
         Logged b;
         QVariantMap r = b.bridge.keepSignalText(
             QString::fromUtf8(signalFile(QStringLiteral("Mixed"))), QString(),

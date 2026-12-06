@@ -1,23 +1,3 @@
-# File/layer: tests/cli_plugin_conversation.py | test-only, Python 3.8+
-# Testing: HARNESS (ctest CliPluginConversationTest.AFolderReadsAsItsPackedForm):
-#          havne-cli as a child, on a folder this test writes
-#
-#   python3 tests/cli_plugin_conversation.py <havne-cli> <packed plugin>
-#
-# A plugin with the conversation tier (ADR-0066, "havne_plugin" 2) through
-# havne-cli in both forms. The packed fixture is unpacked into a folder
-# (its manifest without "files", each data file as JSON, each binary file
-# as its bytes), and:
-# - plugins check writes the same conversation line for both, after the
-#   plugin line, with the module's size and SHA-256;
-# - each security level's "ecu" is its manifest id, one of the line's ecus;
-# - plugins list writes it too;
-# - a folder whose module lost a byte is refused at the hash, exit 3;
-# - plugins put and plugins drop refuse the packed file, exit 3, and
-#   write no output file;
-# - a plugin at every bound (32 ECUs with ids of 31 characters, 14
-#   sub-functions, 32 security levels at their largest numbers) still
-#   gets its line whole.
 
 import base64
 import hashlib
@@ -27,7 +7,6 @@ import subprocess
 import sys
 import tempfile
 
-
 def run(cli, *args):
     r = subprocess.run([cli] + list(args), capture_output=True, timeout=60)
     lines = []
@@ -36,9 +15,7 @@ def run(cli, *args):
             lines.append(json.loads(line))
     return r.returncode, lines
 
-
 def unpack(packed, folder):
-    """The packed plugin as a folder; the module's path in it"""
     manifest = {k: v for k, v in packed.items() if k != "files"}
     module = None
     for path, entry in packed["files"].items():
@@ -54,7 +31,6 @@ def unpack(packed, folder):
     with open(os.path.join(folder, "manifest.json"), "w", encoding="utf-8", newline="\n") as f:
         json.dump(manifest, f, indent=1)
     return module
-
 
 def main():
     if len(sys.argv) != 3:
@@ -106,7 +82,6 @@ def main():
         check(code_l == 0 and [l.get("package") for l in listed] == [0, 1],
               f"plugins list: exit {code_l}, conversation lines {listed}")
 
-        # A module that isn't the one the manifest names
         with open(module, "wb") as f:
             f.write(code[:-1])
         code_b, lines_b = run(cli, "plugins", "check", folder)
@@ -115,7 +90,6 @@ def main():
               and errors[0]["detail"].startswith("manifest.json, line "),
               f"a changed module: exit {code_b}, {errors}")
 
-        # Neither a put nor a drop carries a module over
         signals = os.path.join(scratch, "extra.json")
         with open(signals, "w", encoding="utf-8", newline="\n") as f:
             json.dump({"havne_signals": 1, "name": "Extra", "source": {"name": "t"},
@@ -133,7 +107,6 @@ def main():
                   f"{' '.join(args[:2])}: exit {code_w}, {errors}")
             check(not os.path.exists(out), f"{' '.join(args[:2])} wrote a file")
 
-        # The widest declaration plugin.h takes: its line is written whole
         wide = json.loads(json.dumps(packed))
         wide["ecus"] = [{"id": ("e%d" % n).ljust(31, "x"), "rx": "%X" % (0x700 + n),
                          "tx": "%X" % (0x600 + n)}
@@ -167,7 +140,6 @@ def main():
         return 1
     print("ok  packed and folder read alike; the hash, put and drop refuse; the widest fits")
     return 0
-
 
 if __name__ == "__main__":
     sys.exit(main())

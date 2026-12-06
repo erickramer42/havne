@@ -1,32 +1,3 @@
-# File/layer: tests/cli_keys.py | test-only, Python 3.8+, no packages
-# Testing: HARNESS (ctest CliKeysRunTest.*): havne-cli names a signal by
-#          its key or by a name one signal has (ADR-0065)
-#
-#   python tests/cli_keys.py recording <havne-cli>
-#   python tests/cli_keys.py log <havne-cli>
-#   python tests/cli_keys.py file <havne-cli>
-#   python tests/cli_keys.py delta <havne-cli>
-#
-# recording: a format 4 recording written here, two signals named RPM on
-# two modules and one under its author's key. view shows a signal named by
-# its key or by a name one signal has, each line that names it giving its
-# key; a name two signals have is usage (exit 2, nothing on stdout) in
-# core's words with the recording's place. export takes a column by its
-# key, counts only a text no signal has as missing, and refuses the name
-# two signals have. log: a mock session logged by a signal's key and by
-# another's name asks those two, its focus line and the recording's focus
-# line give their keys, and the key and name of one signal are a pick
-# named twice. file: the replay fixture logged through
-# tests/fixtures/signals/extras.json takes a computed signal, and the
-# later of two signals at one address, by their author's keys, and view
-# --frames gives those keys for the recording's own signals.json and for
-# a --signals file; a mock session logged through plugins/example-sim
-# takes its computed signal by key, and view --frames --plugin gives it.
-# delta: view's delta pairs a signal across recordings by its key, else
-# by a name each recording has once (cli/signal_pairs.h): two modules'
-# RPM each with its own, none with an older recording's one RPM, an
-# address another recording has under another key by its name, an
-# "id:<n>" never by its number, and a number never from a text.
 
 import json
 import sys
@@ -34,12 +5,11 @@ import tempfile
 from pathlib import Path
 
 sys.dont_write_bytecode = True  # no __pycache__ beside the tests
-from cli_kit import header_lines, run  # noqa: E402
+from cli_kit import Fails, header_lines, run  # noqa: E402
 
 RPM1 = "7E8:410C:2.0:16"
 RPM2 = "7E9:410C:2.0:16"
 SEVERAL = (f"2 signals are named 'RPM': name one by its key ({RPM1}, {RPM2})")
-
 
 def write_recording(folder):
     folder.mkdir()
@@ -61,21 +31,14 @@ def write_recording(folder):
         + f"2000000,{RPM1},810,rpm\n2000000,{RPM2},910,rpm\n".encode()
         + b"2000000,boost,13,kPa\n")
 
-
 def recording(cli):
-    bad = 0
-
-    def fail(what):
-        nonlocal bad
-        print(f"FAIL  {what}")
-        bad += 1
+    fail = Fails()
 
     with tempfile.TemporaryDirectory(prefix="havne-cli-keys-") as root:
         folder = Path(root) / "rec"
         write_recording(folder)
         rec = str(folder)
 
-        # Every signal line gives its key; a pick by key shows that signal
         code, rows, err = run(cli, ["view", rec, "--signal", RPM2,
                                     "--signal", "Boost", "--columns", "2",
                                     "--span", "0:3"])
@@ -92,13 +55,11 @@ def recording(cli):
         if stats != [("RPM", RPM2, 910), ("Boost", "boost", 13)]:
             fail(f"view's stats by key and by name: {stats}")
 
-        # An author's key and the name are one signal
         by_key = run(cli, ["view", rec, "--signal", "boost", "--columns", "2"])
         by_name = run(cli, ["view", rec, "--signal", "Boost", "--columns", "2"])
         if by_key[0] != 0 or by_key[1] != by_name[1]:
             fail(f"view by an author's key: {by_key}")
 
-        # A name two signals have: usage, in core's words
         for args in (["--signal", "RPM"],
                      ["--signal", RPM1, "--align-on", "rise:RPM:805"],
                      ["--stretches", "pulls", "--role", "rpm=RPM"]):
@@ -115,7 +76,6 @@ def recording(cli):
         if code != 2 or rows or "no recording has a signal 'Nothing'" not in err:
             fail(f"view of a text no signal has: exit {code}, {err!r}")
 
-        # export: a column by its key; only a text no signal has is missing
         out = str(Path(root) / "by-key.csv")
         code, rows, err = run(cli, ["export", rec, out, "--format", "csv",
                                     "--signal", RPM2, "--signal", "Boost",
@@ -133,16 +93,10 @@ def recording(cli):
         if code == 0 or len(errors) != 1 or SEVERAL not in json.dumps(errors) \
                 or Path(refused).exists():
             fail(f"export of a name two signals have: exit {code}, {rows}")
-    return 1 if bad else 0
-
+    return 1 if fail.bad else 0
 
 def log(cli):
-    bad = 0
-
-    def fail(what):
-        nonlocal bad
-        print(f"FAIL  {what}")
-        bad += 1
+    fail = Fails()
 
     rpm, speed = "0C0::0.0:16", "0C0::3.0:8"
     with tempfile.TemporaryDirectory(prefix="havne-cli-keys-") as root:
@@ -170,30 +124,19 @@ def log(cli):
             if code != 2 or rows or words not in err or \
                     any(Path(root).iterdir()):
                 fail(f"log {' '.join(names)}: exit {code}, {rows}, {err!r}")
-    return 1 if bad else 0
-
+    return 1 if fail.bad else 0
 
 def file_keys(rows):
-    """The signal lines' keys for the two signals the file keys itself"""
     return [r["key"] for r in rows if r["type"] == "signal"
             and r["name"] in ("Road Speed", "RPM in Thousands")]
 
-
 def file(cli):
-    bad = 0
-
-    def fail(what):
-        nonlocal bad
-        print(f"FAIL  {what}")
-        bad += 1
+    fail = Fails()
 
     here = Path(__file__).resolve().parent
     replay = (here / "fixtures" / "replay" / "2026-10-25-engine-start").as_posix()
     extras = str(here / "fixtures" / "signals" / "extras.json")
     with tempfile.TemporaryDirectory(prefix="havne-cli-keys-") as root:
-        # A computed signal, and the later of two at one address, are
-        # picked by their author's keys, which the focus line and the
-        # recording's focus line give
         code, rows, err = run(cli, ["log", f"replay://{replay}?speed=max", root,
                                     "--signals", extras, "--signal",
                                     "road_speed", "--signal", "krpm",
@@ -210,8 +153,6 @@ def file(cli):
         if header_lines(folders[0], "focus") != [f"focus  road_speed,krpm,{RPM1}"]:
             fail(f"its focus line: {header_lines(folders[0], 'focus')}")
 
-        # Through its frames a recording's signals have the file's keys:
-        # its own signals.json, and a --signals file over a replay
         code, rows, err = run(cli, ["view", str(folders[0]), "--frames",
                                     "--signal", "road_speed", "--signal",
                                     "krpm", "--columns", "2"])
@@ -225,9 +166,6 @@ def file(cli):
             fail(f"view --frames --signals: exit {code}, "
                  f"{file_keys(rows)}, {err!r}")
 
-        # A --plugin variant's file gives its keys too: a mock session
-        # logged through the example plugin, then viewed through the
-        # plugin with the recording's own signals.json taken away
         plugin = str(here.parent / "plugins" / "example-sim")
         base = "plugin.example-sim.base"
         made = Path(root) / "plugin"
@@ -250,13 +188,9 @@ def file(cli):
                 if r["type"] == "signal" and r["name"] == "Boost"]
         if code != 0 or keys != ["boost"]:
             fail(f"view --frames --plugin: exit {code}, {keys}, {err!r}")
-    return 1 if bad else 0
-
+    return 1 if fail.bad else 0
 
 def write_values(folder, fmt, signals):
-    """A recording of signals (key, name, unit, first, second) at 1 s and
-    2 s, in format 4 (by key) or 3 (by name, no keys); the unit "text"
-    makes a text signal"""
     folder.mkdir()
     lines = [f"ecuio session recording, format {fmt} (ADR-0049)",
              "started  2026-11-05 12:00:00.000 (local time)",
@@ -276,14 +210,8 @@ def write_values(folder, fmt, signals):
                         f"{sig[place]},{'' if sig[2] == 'text' else sig[2]}")
     (folder / "signals.csv").write_bytes(("\n".join(rows) + "\n").encode())
 
-
 def delta(cli):
-    bad = 0
-
-    def fail(what):
-        nonlocal bad
-        print(f"FAIL  {what}")
-        bad += 1
+    fail = Fails()
 
     def deltas(folders, names):
         args = [a for n in names for a in ("--signal", n)]
@@ -320,7 +248,6 @@ def delta(cli):
         if got != want:
             fail(f"two format 4 recordings by key: {got}, not {want}")
 
-        # No --signal: each shows its ranked signals, every one here
         got = deltas([here, older], [])
         want = {"Boost": (0, -2.5), "RPM": (None, None), "Gear": (None, None)}
         if got != want:
@@ -334,10 +261,9 @@ def delta(cli):
         got = deltas([other, one], ["RPM"])
         if got != {RPM1: (0, 50)}:
             fail(f"one RPM each under two keys: {got}")
-    if bad == 0:
+    if fail.bad == 0:
         print("ok    a delta pairs by key, else by a name each has once")
-    return 1 if bad else 0
-
+    return 1 if fail.bad else 0
 
 def main(argv):
     modes = {"recording": recording, "log": log, "file": file,
@@ -347,7 +273,6 @@ def main(argv):
               file=sys.stderr)
         return 2
     return modes[argv[1]](argv[2])
-
 
 if __name__ == "__main__":
     sys.exit(main(sys.argv))

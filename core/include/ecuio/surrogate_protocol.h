@@ -71,7 +71,9 @@
  *   INJECT        u.inject. Test-only: hands the frame to the loaded
  *                 DLL's InjectFrame export (the fake's). STATUS_FAILED
  *                 when the DLL has none.
- *   START_FILTER  u.start_filter. PassThruStartMsgFilter.
+ *   START_FILTER  u.start_filter. PassThruStartMsgFilter, once the
+ *                 lengths pass ecuio_sur_filter_lengths_ok (below):
+ *                 the loader and the child judge them alike.
  *                 Reply: handle_or_channel = the filter ID.
  *   STOP_FILTER   u.stop_filter. PassThruStopMsgFilter. Reply: status
  *                 only.
@@ -132,6 +134,22 @@ typedef struct ecuio_sur_request {
         struct { uint32_t channel_id; uint32_t filter_id; } stop_filter;
     } u;
 } ecuio_sur_request_t;
+
+/* 1 when a filter's lengths are ones a vendor may be handed: mask and
+ * pattern of one length, 1 to ECUIO_SUR_FILTER_PATTERN_MAX bytes, and a
+ * flow-control message of that length on a FLOW_CONTROL filter alone */
+static inline int ecuio_sur_filter_lengths_ok(uint32_t filter_type,
+                                              uint32_t mask_len,
+                                              uint32_t pattern_len,
+                                              uint32_t fc_len)
+{
+    if (mask_len < 1 || mask_len > ECUIO_SUR_FILTER_PATTERN_MAX ||
+        mask_len != pattern_len) {
+        return 0;
+    }
+    return filter_type == ECUIO_PT_FLOW_CONTROL_FILTER ? fc_len == mask_len
+                                                       : fc_len == 0;
+}
 
 /* Every reply is one ecuio_sur_response_t followed by num_frames
  * ecuio_pt_rx_t (j2534_ptypes.h): the vendor's messages whole, CAN ID

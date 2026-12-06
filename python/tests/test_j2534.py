@@ -1,13 +1,3 @@
-# File/layer: python/tests/test_j2534.py | pytest
-# Testing: HARNESS, PythonTest.test_j2534 (Windows): the in-tree fake
-#          J2534 DLL through the x64 surrogate, from Python
-#
-# Under Python the running executable is python.exe, so core finds its
-# surrogate through ECUIO_SURROGATE_X64_EXE, or ECUIO_SURROGATE_EXE for
-# build-win32's x86 fake under a 32-bit Python (ADR-0053):
-# ctest sets the tree's one, as a wheel's package sets both from its own
-# folder. The fake's ECU answers obd2 (j2534's default profile) and its
-# identification.
 
 import os
 import struct
@@ -22,9 +12,7 @@ if sys.platform != "win32":
     pytest.skip("J2534 needs Windows", allow_module_level=True)
 
 FAKE = os.environ.get("HAVNE_FAKE_J2534_DLL", "")
-# the fake is the tree's own arch, and so is its surrogate
 SURROGATE = "ECUIO_SURROGATE_X64_EXE" if struct.calcsize("P") == 8 else "ECUIO_SURROGATE_EXE"
-
 
 def test_the_fake_dll_through_the_surrogate():
     assert FAKE and os.path.isfile(FAKE), "ctest names the fake DLL"
@@ -43,11 +31,7 @@ def test_the_fake_dll_through_the_surrogate():
         assert rpm, "the fake's ECU answered 01 0C"
         assert s.vin(0) == "FAKEJ2534VIN00001"
 
-
 def test_the_vin_comes_while_the_rest_of_the_identification_is_out(monkeypatch):
-    """ADR-0027: 09 02's answer is the VIN at once. The fake
-    holds every 0x22 request (7F 22 78, no answer), so the list's DIDs stay
-    out about 5 s each while the VIN is read"""
     monkeypatch.setenv("ECUIO_FAKE_HELD_SERVICE", "22")
     with havne.Session("j2534://" + FAKE.replace("\\", "/")) as s:
         s.start()
@@ -60,8 +44,6 @@ def test_the_vin_comes_while_the_rest_of_the_identification_is_out(monkeypatch):
         assert not ident.flags & havne.c.ECUIO_IDENTITY_COMPLETE
 
 def test_a_scan_in_the_extended_session_reports_its_session():
-    """ADR-0060: the fake's ECU answers D200 only in its extended session,
-    so the range's one find and the report's session say it was entered"""
     uri = ("j2534://" + FAKE.replace("\\", "/") +
            "?profile=uds-generic&did=1E1C&did=D200-D203&session=03"
            "&identify=0&diagnose=0")
@@ -81,11 +63,7 @@ def test_a_scan_in_the_extended_session_reports_its_session():
         assert report.session_entries == 1
         assert report.scan_found == 1, "D200, answered in the session alone"
 
-
-
 def test_session_state_says_the_session_in_havne_clis_words():
-    """ADR-0060: the module's session as words, the fields of the session
-    line havne-cli stream writes for the same URI; none without ?session=03"""
     from conftest import cli
     uri = ("j2534://" + FAKE.replace("\\", "/") +
            "?profile=uds-generic&did=1E1C&did=D200-D203&session=03"

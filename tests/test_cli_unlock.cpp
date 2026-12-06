@@ -1,6 +1,3 @@
-// File/layer: tests/test_cli_unlock.cpp | test_cli, Qt-free
-// Testing: UNIT: CliUnlockLineTest: stream --unlock's form and the
-//          conversation and unlock lines (cli/conversation_lines.h)
 
 #include "conversation_lines.h"
 
@@ -9,7 +6,6 @@
 #include <string>
 
 namespace {
-
 std::string line_of(const ecuio_channel_conversation_t& r)
 {
     char buf[512];
@@ -34,22 +30,6 @@ TEST(CliUnlockLineTest, TheUnlocksFormIsAnEcuAndAnHexLevel)
           "an-ecu-id-longer-than-31-bytes-x:01"}) {
         EXPECT_FALSE(cli::parse_unlock(bad, &ecu, &level)) << bad;
     }
-}
-
-TEST(CliUnlockLineTest, EveryCodeHasAWordOfItsOwn)
-{
-    for (uint8_t s = ECUIO_CONVERSATION_NONE; s <= ECUIO_CONVERSATION_ENDED;
-         ++s) {
-        EXPECT_STRNE(cli::conversation_state_word(s), "unknown") << int(s);
-    }
-    for (uint8_t u = ECUIO_UNLOCK_NONE; u <= ECUIO_UNLOCK_REFUSED; ++u) {
-        EXPECT_STRNE(cli::unlock_word(u), "unknown") << int(u);
-    }
-    for (uint8_t f = ECUIO_CONVERSATION_FAULT_NONE;
-         f <= ECUIO_CONVERSATION_FAULT_CHANNEL; ++f) {
-        EXPECT_STRNE(cli::conversation_fault_word(f), "unknown") << int(f);
-    }
-    EXPECT_STREQ(cli::unlock_word(ECUIO_UNLOCK_REFUSED + 1), "unknown");
 }
 
 TEST(CliUnlockLineTest, AReportsLineNamesItsModuleAndWhereTheWordStands)

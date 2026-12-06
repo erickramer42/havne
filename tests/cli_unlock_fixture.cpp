@@ -1,14 +1,3 @@
-// File/layer: tests/cli_unlock_fixture.cpp | test-only, Qt-free
-// Testing: HARNESS: CliConsentRunTest.AnUnlockOpensTheGatedLevelOnce
-//          (tests/cli_consent.py unlock) runs it first
-//
-// Writes the two packed plugins the unlock run reads, built from the
-// guest test_core's conversation cases run (conversation_session_support.h),
-// so no committed bytes go stale: <right> computes the simulated ECU's key
-// for level 01 on 7E0/7E8, <wrong> the same key off by one bit, with a
-// minute's delay after a refused key, so a second run falls inside it.
-//
-//   cli_unlock_fixture <right.json> <wrong.json>
 
 #include "conversation_session_support.h"
 
@@ -16,7 +5,6 @@
 #include <string>
 
 namespace {
-
 bool write_text(const char* path, const std::string& text)
 {
     FILE* f = std::fopen(path, "wb");

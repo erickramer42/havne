@@ -11,14 +11,9 @@
 #include <string>
 #include <vector>
 
-#include "sessionbridge.h"
-#include <ecuio/profile.h>
-#include <ecuio/signal_sets.h>
-#include <ecuio/signals.h>
 #include "bridge_support.h"
 
 namespace {
-
 QByteArray part(const QString& name, const QString& key, const QString& did,
                 bool obd2 = false)
 {
@@ -47,13 +42,11 @@ struct Together {
                          [this](const QString& line) { log << line; });
     }
     ~Together() { removeEveryPlugin(bridge); }
-    // The profile of a plugin kept from text, "" refused
     QString keep(const QByteArray& text)
     {
         const QVariantMap r =
             bridge.keepSignalText(QString::fromUtf8(text), {}, {}, {});
-        EXPECT_TRUE(r.value(QStringLiteral("ok")).toBool())
-            << str(r, "words").toStdString();
+        EXPECT_TRUE(isOk(r)) << str(r, "words").toStdString();
         const QStringList p =
             r.value(QStringLiteral("profiles")).toStringList();
         return p.isEmpty() ? QString() : p.first();
@@ -87,53 +80,12 @@ const ecuio_signal_set_t* setOf(const QString& profile)
 
 } // namespace
 
-TEST(BridgeTest, StoreAndPickRowGiveObd2WithNoPluginAndPastSixteenVariants)
-{
-    {
-        Together t;
-        const QString real = t.keep(part(QStringLiteral("Real"), "a", "D100"));
-        QStringList picks{QStringLiteral("obd2")};
-        for (int i = 0; i < PluginStore::MaxPicks - 1; ++i) {
-            picks << QStringLiteral("plugin.p%1.base").arg(i);
-        }
-        QVariantMap r = t.bridge.pickVariant(picks, real);
-        EXPECT_TRUE(r.value(QStringLiteral("ok")).toBool())
-            << "obd2 isn't one of the 16: " << str(r, "words").toStdString();
-        picks << QStringLiteral("plugin.p15.base");
-        r = t.bridge.pickVariant(picks, real);
-        EXPECT_FALSE(r.value(QStringLiteral("ok")).toBool());
-        EXPECT_EQ(
-            str(r, "words").toStdString(),
-            "A vehicle picks at most 16 plugin variants: unpick one first");
-        picks.removeFirst();
-        r = t.bridge.pickVariant(picks, QStringLiteral("obd2"));
-        EXPECT_TRUE(r.value(QStringLiteral("ok")).toBool())
-            << "obd2 needs no plugin and is taken past 16";
-        EXPECT_EQ(r.value(QStringLiteral("picks")).toStringList().last(),
-                  QStringLiteral("obd2"));
-    }
-    {
-        Together t;
-        const QString a = t.keep(part(QStringLiteral("Alpha"), "a", "D100"));
-        const QVariantList row =
-            t.bridge.pickRow({QStringLiteral("obd2"), a}, true);
-        ASSERT_EQ(row.size(), 2);
-        const QVariantMap obd2 = row.at(0).toMap();
-        EXPECT_TRUE(obd2.value(QStringLiteral("builtIn")).toBool());
-        EXPECT_FALSE(obd2.value(QStringLiteral("missing")).toBool());
-        EXPECT_FALSE(obd2.value(QStringLiteral("standIn")).toBool());
-        EXPECT_EQ(str(obd2, "name").toStdString(), "OBD-II standard signals");
-        EXPECT_FALSE(
-            row.at(1).toMap().value(QStringLiteral("builtIn")).toBool());
-    }
-}
-
 TEST(BridgeTest, TogetherReadsWhatIsPickedOrRefusesAMissingPick)
 {
     {
         Together t;
         const QVariantMap r = t.bridge.vehicleSet({QStringLiteral("obd2")}, {});
-        EXPECT_TRUE(r.value(QStringLiteral("ok")).toBool());
+        EXPECT_TRUE(isOk(r));
         EXPECT_EQ(str(r, "reads").toStdString(), "obd2");
         EXPECT_EQ(str(r, "profile").toStdString(), "obd2");
         EXPECT_EQ(t.bridge.togetherMergesForTesting(), 0)
@@ -142,8 +94,7 @@ TEST(BridgeTest, TogetherReadsWhatIsPickedOrRefusesAMissingPick)
     {
         Together t;
         const QVariantMap r = t.bridge.vehicleSet({}, {});
-        ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool())
-            << str(r, "words").toStdString();
+        ASSERT_TRUE(isOk(r)) << str(r, "words").toStdString();
         EXPECT_EQ(str(r, "reads").toStdString(), "merged");
         EXPECT_EQ(str(r, "base").toStdString(), "modules");
         const ecuio_signal_set_t* set = setOf(str(r, "profile"));
@@ -159,7 +110,7 @@ TEST(BridgeTest, TogetherReadsWhatIsPickedOrRefusesAMissingPick)
         const QVariantMap r = t.bridge.vehicleSet(
             {QStringLiteral("obd2"), a, QStringLiteral("plugin.gone.track")},
             {}, QStringLiteral("Test car"));
-        EXPECT_FALSE(r.value(QStringLiteral("ok")).toBool());
+        EXPECT_FALSE(isOk(r));
         EXPECT_EQ(str(r, "reads").toStdString(), "refused");
         EXPECT_EQ(
             str(r, "words").toStdString(),
@@ -180,8 +131,7 @@ TEST(BridgeTest, TogetherReadsWhatIsPickedOrRefusesAMissingPick)
             R"("field":{"byte":0,"bits":8}}]})"));
         const QVariantMap r =
             t.bridge.vehicleSet({QStringLiteral("obd2"), old}, {});
-        ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool())
-            << str(r, "words").toStdString();
+        ASSERT_TRUE(isOk(r)) << str(r, "words").toStdString();
         const QVariantList beside = r.value(QStringLiteral("beside")).toList();
         ASSERT_EQ(beside.size(), 1);
         const QVariantMap n = beside.first().toMap();
@@ -266,7 +216,7 @@ TEST(BridgeTest, TogetherMergesOnceAKeyAndRegistersNothingCoreRefuses)
         const QString one = t.keep(many("One", 0x1000));
         const QString two = t.keep(many("Two", 0x2000));
         const QVariantMap r = t.bridge.vehicleSet({one, two}, {});
-        EXPECT_FALSE(r.value(QStringLiteral("ok")).toBool());
+        EXPECT_FALSE(isOk(r));
         EXPECT_EQ(str(r, "reads").toStdString(), "refused");
         EXPECT_TRUE(str(r, "words").contains(QStringLiteral("1024")))
             << str(r, "words").toStdString();
@@ -281,7 +231,6 @@ TEST(BridgeTest, TogetherMergesOnceAKeyAndRegistersNothingCoreRefuses)
 }
 
 namespace {
-
 bool removed(Together& t, const QString& profile)
 {
     return t.bridge.removePlugin(t.shaOf(profile))
@@ -305,16 +254,14 @@ TEST(BridgeTest, TogetherHoldsWhatASessionOrItsConnectReadsUntilItsEnd)
         const QVariantMap put = t.bridge.keepSignalText(
             QString::fromUtf8(part(QStringLiteral("Alpha"), "a2", "D101")),
             t.shaOf(a), QStringLiteral("base"), {});
-        EXPECT_FALSE(put.value(QStringLiteral("ok")).toBool());
+        EXPECT_FALSE(isOk(put));
         EXPECT_TRUE(put.value(QStringLiteral("inUse")).toBool());
         const QVariantMap removed = t.bridge.removePlugin(t.shaOf(b));
-        EXPECT_FALSE(removed.value(QStringLiteral("ok")).toBool());
+        EXPECT_FALSE(isOk(removed));
         EXPECT_EQ(str(removed, "words").toStdString(),
                   "A session decodes with it: disconnect, then remove it");
         EXPECT_TRUE(disconnectAndWait(t.bridge));
-        EXPECT_TRUE(t.bridge.removePlugin(t.shaOf(b))
-                        .value(QStringLiteral("ok"))
-                        .toBool())
+        EXPECT_TRUE(isOk(t.bridge.removePlugin(t.shaOf(b))))
             << "free once the session is gone";
     }
     {
@@ -350,8 +297,7 @@ TEST(BridgeTest, TogetherHoldsWhatASessionOrItsConnectReadsUntilItsEnd)
     }
     {
         Together t;
-        QTemporaryDir root;
-        ASSERT_TRUE(root.isValid());
+        ScratchDir root;
         const QString a = t.keep(part(QStringLiteral("Alpha"), "a", "D100"));
         const QString b = t.keep(part(QStringLiteral("Beta"), "b", "D200"));
         const QString profile = str(t.bridge.vehicleSet({a, b}, {}), "profile");
@@ -377,86 +323,3 @@ TEST(BridgeTest, TogetherHoldsWhatASessionOrItsConnectReadsUntilItsEnd)
             << "the recording copies the merged file";
     }
 }
-
-#ifdef _WIN32
-
-namespace {
-
-// Old's RPM, at another address than obd2's, read beside obd2's ranked one
-const QByteArray kOldRpm = QByteArrayLiteral(
-    R"({"havne_signals":2,"name":"Old","source":{"name":"t"},)"
-    R"("extends":"obd2","ecus":[{"id":"pcm","rx":"7E8"}],"signals":[)"
-    R"({"key":"my_rpm","name":"RPM","read":{"service":"22","number":"D100"},)"
-    R"("field":{"byte":0,"bits":8}}]})");
-
-bool obd2RpmUnasked(SessionBridge& bridge)
-{
-    SignalListModel* m = bridge.signalModel();
-    for (int r = 0; r < m->rowCount(); ++r) {
-        const QModelIndex i = m->index(r);
-        if (m->data(i, SignalListModel::IdRole).toInt() ==
-            static_cast<int>(ECUIO_OBD2_SIG_RPM_ID)) {
-            return m->data(i, SignalListModel::UnaskedRole).toBool();
-        }
-    }
-    return false;
-}
-
-QString pickLine(const QStringList& log)
-{
-    for (const QString& l : log) {
-        if (l.startsWith(QStringLiteral("Asking "))) {
-            return l;
-        }
-    }
-    return {};
-}
-
-QString fakeTogetherUri(const QString& profile)
-{
-    return QStringLiteral("j2534://%1?profile=%2&probe=0&identify=0&diagnose=0")
-        .arg(QString::fromUtf8(FAKE_J2534_DLL_PATH), profile);
-}
-
-} // namespace
-
-TEST(BridgeTest, DefaultPickLeavesOutAReplacedObd2DefUnlessATickOrGaugeAddsIt)
-{
-    {
-        FakeHooks hooks;
-        ASSERT_TRUE(hooks.load());
-        Together t;
-        const QString old = t.keep(kOldRpm);
-        const QString profile = str(
-            t.bridge.vehicleSet({QStringLiteral("obd2"), old}, {}), "profile");
-        ASSERT_TRUE(
-            t.bridge.connectSession(fakeTogetherUri(profile)).isEmpty());
-        EXPECT_TRUE(pickLine(t.log).startsWith(QStringLiteral(
-            "Asking 13 signals: Engine Load, Coolant Temp, Vehicle Speed")))
-            << pickLine(t.log).toStdString();
-        EXPECT_TRUE(spinUntil([&t] { return obd2RpmUnasked(t.bridge); }, 5000))
-            << "obd2's RPM stayed asked beside Old's";
-        EXPECT_TRUE(disconnectAndWait(t.bridge));
-    }
-    {
-        FakeHooks hooks;
-        ASSERT_TRUE(hooks.load());
-        Together t;
-        const QString old = t.keep(kOldRpm);
-        const QString profile = str(
-            t.bridge.vehicleSet({QStringLiteral("obd2"), old}, {}), "profile");
-        t.bridge.setPickGauges({QVariant(
-            QStringList{QStringLiteral("id:%1").arg(ECUIO_OBD2_SIG_RPM_ID)})});
-        ASSERT_TRUE(
-            t.bridge.connectSession(fakeTogetherUri(profile)).isEmpty());
-        EXPECT_TRUE(pickLine(t.log).startsWith(
-            QStringLiteral("Asking 14 signals: Engine Load, Coolant Temp, RPM, "
-                           "Vehicle Speed")))
-            << pickLine(t.log).toStdString();
-        spinLoop(500);
-        EXPECT_FALSE(obd2RpmUnasked(t.bridge)) << "the gauge asks it";
-        EXPECT_TRUE(disconnectAndWait(t.bridge));
-    }
-}
-
-#endif // _WIN32

@@ -30,7 +30,6 @@ TEST(BridgeTest, OneStoreMigrationWritesEachCorpusBookAsItsFormat2)
     ASSERT_GE(cases.size(), 6);
     for (const QString& name : cases) {
         OldState old;
-        ASSERT_TRUE(old.valid());
         const QString text = corpusText(name + QStringLiteral(".json"));
         keepCorpusSignals(old, text);
         old.set(kOldBook, text);
@@ -52,7 +51,6 @@ TEST(BridgeTest, OneStoreMigrationStoppedAfterEachStepEndsTheSame)
     QString wholeBook;
     {
         OldState old;
-        ASSERT_TRUE(old.valid());
         stageWithUnmigrated(old);
         const Report r = old.start();
         ASSERT_TRUE(r.marked) << said(r);
@@ -81,7 +79,6 @@ TEST(BridgeTest, OneStoreMigrationStoppedAfterEachStepEndsTheSame)
                                std::to_string(static_cast<int>(stop.step)) +
                                ", file " + std::to_string(stop.file);
         OldState old;
-        ASSERT_TRUE(old.valid());
         stageWithUnmigrated(old);
         const QString uriBefore = old.text(kUri);
         StoreMigration::stopAfterForTesting(stop.step, stop.file);
@@ -113,7 +110,6 @@ TEST(BridgeTest, OneStoreMigrationStoppedAfterEachStepEndsTheSame)
 TEST(BridgeTest, OneStoreMigrationNeverWritesOverABookThatIsThere)
 {
     OldState old;
-    ASSERT_TRUE(old.valid());
     keepCorpusSignals(old);
     old.set(kOldBook, corpusText(QStringLiteral("two-vehicles.json")));
     const QString planted = QStringLiteral(
@@ -129,7 +125,6 @@ TEST(BridgeTest, OneStoreMigrationNeverWritesOverABookThatIsThere)
 
     // A value there that isn't text counts as a book too
     OldState other;
-    ASSERT_TRUE(other.valid());
     keepCorpusSignals(other);
     other.set(kOldBook, corpusText(QStringLiteral("two-vehicles.json")));
     other.set(kBook, QStringList{QStringLiteral("a"), QStringLiteral("b")});
@@ -158,7 +153,6 @@ TEST(BridgeTest, OneStoreMigrationAFileThatDidntMoveIsSavedAndRemoved)
     const QString changed = sha256Of("as it was kept");
     {
         OldState old;
-        ASSERT_TRUE(old.valid());
         writeBytes(old.copyOf(changed), "changed since");
         old.set(kOldBook,
                 bookOf({vehicle(QStringLiteral("v1"), QString(),
@@ -229,7 +223,6 @@ TEST(BridgeTest, OneStoreMigrationAFileThatDidntMoveIsSavedAndRemoved)
 
     // Bytes the move couldn't keep (kept false): the earlier folder's copy
     OldState blocked;
-    ASSERT_TRUE(blocked.valid());
     const QString big = sha256Of("big");
     writeBytes(blocked.copyOf(changed), "changed since");
     writeBytes(blocked.copyOf(big), "x");
