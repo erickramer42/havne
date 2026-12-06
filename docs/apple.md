@@ -1,7 +1,7 @@
 # Havne on iOS and macOS
 
-Both Apple apps are unvalidated ([Known Issue #2](../README.md) for iOS,
-[#50](../README.md) for macOS), and neither is notarized or on a store.
+Both Apple apps are unvalidated (no person has run the macOS app on a Mac,
+and no test runs on an iPhone), and neither is notarized or on a store.
 An install is a test of its own, and what it shows is worth reporting,
 whatever it is.
 
@@ -13,7 +13,8 @@ whatever it is.
 | Validated | Simulator; launched on one iPhone with no adapter | CI launches it on a runner and connects `mock://demo`; no person has run it on a Mac |
 
 Intel Macs are not supported: the app and its Qt libraries are arm64
-only. The file is on the
+only. The iOS simulator smoke runs on Intel macOS runners, which GitHub ends
+in Fall 2027 ([ci.md](ci.md)). The file is on the
 [latest release](https://github.com/erickramer42/havne/releases/latest);
 a CI run's `havne-ios-arm64-unsigned` or `havne-macos-arm64` artifact
 (Actions, a CI run, Artifacts; a GitHub login is needed) is the same app
