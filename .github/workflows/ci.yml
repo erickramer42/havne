@@ -150,7 +150,6 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
-      pull-requests: write
     outputs:
       docs_only: ${{ steps.scope.outputs.docs_only }}
       core: ${{ steps.scope.outputs.core }}
@@ -250,15 +249,10 @@ jobs:
             exit 1
           fi
 
-      - name: Label a pull request whose tests grew past main's merge base
+      - name: Report test growth past main's merge base
         id: growth
         if: ${{ steps.scope.outputs.docs_only != 'true' && !inputs.smoke_only && ((github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main') || github.event_name == 'pull_request') }}
         shell: bash
-        env:
-          ALLOW: ${{ inputs.test_growth || contains(github.event.pull_request.labels.*.name, 'test-growth') }}
-          EVENT: ${{ github.event_name }}
-          PR: ${{ github.event.pull_request.number }}
-          GH_TOKEN: ${{ github.token }}
         run: |
           python3 -P scripts/test_size.py selftest
           base=$(git merge-base origin/main HEAD)
@@ -267,17 +261,10 @@ jobs:
           echo "$out"
           { echo "### Test size over main's merge base"; echo '```'; echo "$out"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           echo "status=$status" >> "$GITHUB_OUTPUT"
-          case "$(python3 -P scripts/test_size.py verdict "$status" "$ALLOW")" in
+          case "$(python3 -P scripts/test_size.py verdict "$status")" in
             ok) ;;
-            allowed|label)
-              if [ "$EVENT" = pull_request ]; then
-                gh label create tests-grew --description "the test suite grew past main's merge base" --color FBCA04 || true
-                if gh pr edit "$PR" --add-label tests-grew; then
-                  echo "::warning::the test suite grew; labeled tests-grew"
-                else
-                  echo "::warning::the test suite grew and the tests-grew label could not be set"
-                fi
-              fi ;;
+            grew)
+              echo "::warning::the test suite grew; test_growth or the test-growth label lets it pass" ;;
             *) exit "$status" ;;
           esac
 

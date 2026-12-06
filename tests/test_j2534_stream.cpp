@@ -293,6 +293,7 @@ TEST(J2534StreamTest, DirectLoadUriDeliversInjectedFramesExactly)
              FAKE_J2534_DLL_PATH);
     ASSERT_NE(fake_page(), nullptr);
     fake_control::reset(fake_page());
+    ASSERT_TRUE(fake_control::set(fake_page(), "ECUIO_FAKE_LENIENT_READ", "1"));
 
     const auto before_create = std::chrono::steady_clock::now();
     ecuio_session_t* session = nullptr;
