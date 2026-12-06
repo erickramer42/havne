@@ -32,6 +32,8 @@ import sys
 import tempfile
 import time
 
+from cli_kit import Emulator
+
 SIM_VIN = "ZZZFAKE11M0000001"
 
 
@@ -63,25 +65,12 @@ def on_emulator(cli, sim_uri, uri, out, extra=()):
     """havne-cli health over sim <sim_uri> --elm327 tcp:0, PORT in uri the
     emulator's port, extra after its arguments: health's lines, its stdout
     and how long it took"""
-    sim = subprocess.Popen([cli, "sim", sim_uri, "--elm327", "tcp:0",
-                            "--seconds", "100"], stdout=subprocess.PIPE,
-                           text=True)
+    emulator = Emulator(cli, sim_uri, seconds=100)
     try:
-        port = None
-        for line in sim.stdout:
-            j = json.loads(line)
-            if j["type"] == "elm327":
-                port = j["listen"].rsplit(":", 1)[1]
-                break
-            if j["type"] == "error":
-                raise SystemExit(f"FAIL  the emulator didn't start: {j}")
-        if port is None:
-            raise SystemExit("FAIL  the emulator wrote no elm327 line")
-        return run(cli, ["health", uri.replace("PORT", port), out,
+        return run(cli, ["health", uri.replace("PORT", str(emulator.port)), out,
                          "--format", "json"] + list(extra))
     finally:
-        sim.terminate()
-        sim.communicate(timeout=60)
+        emulator.end()
 
 
 def session(cli):
