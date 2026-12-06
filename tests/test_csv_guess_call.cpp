@@ -1,19 +1,13 @@
-// File/layer: tests/test_csv_guess_call.cpp | test_core, Qt-free, C++17
-// Testing: UNIT: CsvGuessTest (test_core)
 
 #include "temp_folder.h"
 #include "test_csv_guess_support.h"
 #include "test_paths.h"
 
 namespace {
-
-/* ---- ecuio_import_csv_guess ---- */
-
 struct Folder : TempFolder {
     Folder() : TempFolder("ecuio-csv-guess") {}
 };
 
-/* The call with room to spare: its text, report and detail */
 struct Called {
     ecuio_status_t rc = ECUIO_ERR_NOT_IMPLEMENTED;
     std::string text;
@@ -70,10 +64,6 @@ TEST(CsvGuessTest, AFileThatCantBeGuessedSaysWhyWithoutItsPath)
         << numbers.detail;
 }
 
-/* A file past what the guess reads, its header near the search's end so
- * that the read's end falls inside its sample's last row (*whole the rows
- * before it), then more rows. A wide header and a long last row reach it
- * within the bounds: the search's 1 MiB, the sample's 64 KiB, a row's */
 std::string near_the_reads_end(bool quoted, uint32_t* whole)
 {
     std::string text;
@@ -89,8 +79,6 @@ std::string near_the_reads_end(bool quoted, uint32_t* whole)
         text += std::to_string(i++) + "," + note + ",800\n";
     }
     *whole = i;
-    /* The note in the middle, so the row cut short has fewer fields; or
-     * quoted, with line feeds, so the cut lands inside the quote */
     std::string last_note;
     if (quoted) {
         last_note = "\"";
@@ -111,8 +99,6 @@ std::string near_the_reads_end(bool quoted, uint32_t* whole)
     return text;
 }
 
-/* The C call reads a byte past what the guess reads and cuts at the last
- * line feed before it: a row the cut leaves open is no row */
 TEST(CsvGuessTest, ALongFileIsCutAtALineFeed)
 {
     Folder f;
@@ -122,19 +108,15 @@ TEST(CsvGuessTest, ALongFileIsCutAtALineFeed)
     EXPECT_EQ(plain.report.rows_read, whole);
     EXPECT_EQ(plain.text.find("another number of fields"), std::string::npos)
         << plain.text;
-    /* Cut inside a quoted field: the read's end, so the sample ends there */
     const Called quoted(
         f.write("quoted.csv", near_the_reads_end(true, &whole)));
     ASSERT_EQ(quoted.rc, ECUIO_OK) << quoted.detail;
     EXPECT_EQ(quoted.report.rows_read, whole);
-    /* No line end in all the read holds: said so, not "empty" */
     const Called one_line(
         f.write("one-line.csv", std::string(guess::kReadMax + 1, 'a')));
     EXPECT_EQ(one_line.rc, ECUIO_ERR_LOAD_FAILED);
     EXPECT_EQ(one_line.detail, "the file's first 1152 KiB hold no line end");
 }
-
-/* ---- the made-up loggers ---- */
 
 std::string read_file(const fs::path& p)
 {
@@ -144,7 +126,6 @@ std::string read_file(const fs::path& p)
     return s.str();
 }
 
-/* A committed text file, CRs gone (a checkout may add them) */
 std::string read_text(const fs::path& p)
 {
     std::string t = read_file(p);
@@ -152,9 +133,6 @@ std::string read_text(const fs::path& p)
     return t;
 }
 
-/* Each guessed as its own map reads it, and imported; its map's slice is
- * guessed-map.json byte for byte, which `havne-cli import csv --print-map`
- * prints (CliTransferRunTest.csv-guess) */
 TEST(CsvGuessTest, TheMadeUpLoggersAreGuessedAndImported)
 {
     const fs::path dir = fs::u8path(ECUIO_IMPORT_FIXTURES) / "csv";
@@ -186,7 +164,6 @@ TEST(CsvGuessTest, TheMadeUpLoggersAreGuessedAndImported)
                   read_text(dir / "logger-a" / "guessed-map.json"));
         Imported imp(in, f.utf8("rec"), c.map());
         ASSERT_EQ(imp.rc, ECUIO_OK) << imp.detail;
-        /* the fixture map's 22 values, and Note's three */
         EXPECT_EQ(imp.report.values, 25u);
         EXPECT_EQ(imp.report.columns_ignored, 0u);
     }
@@ -213,8 +190,6 @@ TEST(CsvGuessTest, TheMadeUpLoggersAreGuessedAndImported)
         EXPECT_EQ(imp.report.utc_start_us, 1793883802250000u);
     }
     {
-        /* A tuner log's shape: "Name (Unit)", a space after each comma, a
-         * trailing comma, a bare ms Time, a sparse counter of " " blanks */
         SCOPED_TRACE("logger-c");
         const std::string in =
             (dir / "logger-c" / "log.csv").generic_u8string();
@@ -249,14 +224,11 @@ TEST(CsvGuessTest, TheMadeUpLoggersAreGuessedAndImported)
                   read_text(dir / "logger-c" / "guessed-map.json"));
         Imported imp(in, f.utf8("rec"), c.map());
         ASSERT_EQ(imp.rc, ECUIO_OK) << imp.detail;
-        /* 420 rows of 14 full columns, and the counter's 6 values */
         EXPECT_EQ(imp.report.values, 420u * 14u + 6u);
         EXPECT_EQ(imp.report.columns_ignored, 1u);
         EXPECT_EQ(imp.report.duration_us, 121521000u);
     }
     {
-        /* A row with no time in the middle, holding values, and a last
-         * row of padding alone: left out by the import, said by the guess */
         SCOPED_TRACE("logger-d");
         const std::string in =
             (dir / "logger-d" / "log.csv").generic_u8string();
@@ -279,7 +251,6 @@ TEST(CsvGuessTest, TheMadeUpLoggersAreGuessedAndImported)
         ASSERT_EQ(imp.rc, ECUIO_OK) << imp.detail;
         EXPECT_EQ(imp.report.rows_no_time, 2u);
         EXPECT_EQ(imp.report.lines, 11u);
-        /* 8 rows with a time, 3 columns each */
         EXPECT_EQ(imp.report.values, 8u * 3u);
         EXPECT_EQ(imp.report.duration_us, 1740000u);
         const std::string events = read_file(f.path / "rec" / "events.log");
@@ -289,8 +260,6 @@ TEST(CsvGuessTest, TheMadeUpLoggersAreGuessedAndImported)
             << events;
     }
     {
-        /* Three columns, a row with no time and a text among the rows
-         * the header is judged by */
         SCOPED_TRACE("logger-e");
         const std::string in =
             (dir / "logger-e" / "log.csv").generic_u8string();
@@ -311,14 +280,11 @@ TEST(CsvGuessTest, TheMadeUpLoggersAreGuessedAndImported)
         Imported imp(in, f.utf8("rec"), c.map());
         ASSERT_EQ(imp.rc, ECUIO_OK) << imp.detail;
         EXPECT_EQ(imp.report.rows_no_time, 1u);
-        /* 6 rows with a time, 2 columns each */
         EXPECT_EQ(imp.report.values, 6u * 2u);
         EXPECT_EQ(imp.report.duration_us, 2500000u);
     }
 }
 
-/* Out of memory at each of the guess's allocations in turn: every one
- * returns OK or OUT_OF_MEMORY */
 TEST(CsvGuessTest, OutOfMemoryAnywhereReturns)
 {
     Folder f;
@@ -342,5 +308,4 @@ TEST(CsvGuessTest, OutOfMemoryAnywhereReturns)
     }
     EXPECT_GT(refused_count, 0u);
 }
-
 } // namespace

@@ -1,12 +1,3 @@
-// File/layer: tests/test_vcan_turns.cpp | test-only, C++17, Qt-free, Linux only
-// Testing: HARNESS: SocketCanTurnsTest (test_vcan)
-//
-// A busy ECU's pace on SocketCAN doesn't wait on another ECU's: the worker
-// sends one request at a time but waits only for its echo, not its reply,
-// so each channel's one outstanding request overlaps the others' and the
-// channels' order (next_chan) decides only which of two due requests is
-// written first. An adapter that asks one channel at a time (ELM327) takes
-// turns instead (request_turns.h).
 
 #include "ecuio/core.h"
 #include "fake_ecus.h"
@@ -26,23 +17,18 @@
 #include <vector>
 
 namespace {
-
 using namespace std::chrono_literals;
 using Clock = std::chrono::steady_clock;
 
 class SocketCanTurnsTest : public vcan_bus::RequireBus
 {};
 
-/* What went on the bus: a request (on 0x7E0 or 0x7E1) or a reply */
 struct Event {
     uint32_t id;
     bool request;
     Clock::time_point at;
 };
 
-/* Two ECUs played on one raw socket, each answering a Single Frame
- * 22 <DID> with 62 <DID> 2A delay later: the engine ECU (0x7E0 to 0x7E8)
- * and a module (0x7E1 to 0x7E9). Everything is logged in bus order. */
 class SlowEcus
 {
 public:
@@ -128,13 +114,8 @@ private:
     std::mutex mutex_;
     std::vector<Event> log_;
 };
-
 } // namespace
 
-/* Six DIDs on the engine ECU and one on a module, each ECU answering
- * 30 ms late: the module's requests go out while one of the engine ECU's
- * is out, so neither waits for the other's reply (taking turns, none
- * would overlap and each would wait both replies) */
 TEST_F(SocketCanTurnsTest, AOneRequestEcuDoesntSlowABusyOne)
 {
     SlowEcus ecus(30ms);

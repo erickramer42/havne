@@ -10,7 +10,6 @@
 #include <vector>
 
 namespace {
-
 using namespace session_operation;
 using engine_talk_test::kMs;
 using kernel_test::Kernel;
@@ -18,7 +17,7 @@ using kernel_test::Kernel;
 constexpr uint32_t kBytes = 0x4000;
 constexpr uint16_t kBlock = 0x22;
 constexpr int64_t kHeldUs = 6000 * kMs;
-constexpr int64_t kBurstUs = 150 * kMs; /* a block's reply streaming in */
+constexpr int64_t kBurstUs = 150 * kMs;
 constexpr int64_t kEveryUs = 2000 * kMs;
 const std::vector<size_t> kHeldAt = {100, 250, 400};
 const char kNoKeepAlive[] = R"([{"request": "10 82"}])";
@@ -48,7 +47,6 @@ bool is_block_ask(const Bytes& q)
     return q.size() == 2 && q[0] == 0x36;
 }
 
-/* The module's answer is fixed at the ask, as its S3 counts from it */
 void hold_blocks(Bench& b, std::vector<int64_t>* asked_at)
 {
     b.steps_while_out = true;
@@ -90,7 +88,6 @@ ecuio_status_t start_read(Bench& b)
     const ecuio_operation_request_t q = request(ECUIO_OPERATION_MAY_UNLOCK);
     return ecuio_session_operation_start(b.s, &q, b.folder.str().c_str());
 }
-
 } // namespace
 
 TEST(SessionOperationTest,

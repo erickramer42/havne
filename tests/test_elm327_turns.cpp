@@ -1,12 +1,3 @@
-// File/layer: tests/test_elm327_turns.cpp | GTest, HARNESS tier, headless
-//             CI job (every platform)
-// Testing: HARNESS: Elm327TurnsTest (test_elm327)
-//
-// Which ECU an ELM327 session asks next (request_turns.h), against the
-// fake ELM327 (fake_elm327.h): the adapter asks one channel at a time, so
-// a channel keeps the turn until it has asked each of its rows, and a
-// walking channel until its walk ends. Judged on the fake's command
-// record (the first 96 commands), not on counts in a wall-clock window.
 
 #include <gtest/gtest.h>
 
@@ -24,7 +15,6 @@
 #include <vector>
 
 namespace {
-
 #ifdef _WIN32
 constexpr char kPort[] = "COM7";
 #else
@@ -44,7 +34,6 @@ template <typename Done> bool wait_for(Done done, int ms)
     return true;
 }
 
-/* The fake's knob and module table for a scope */
 struct Fake {
     explicit Fake(uint32_t delay_ms, const char* modules, uint32_t absent = 0)
     {
@@ -74,8 +63,6 @@ struct Session {
     }
 };
 
-/* A def of one byte read from a reply keyed key (two or three bytes) on
- * rx, its value after the key */
 ecuio_signal_def_t def_of(uint16_t id, uint32_t rx, uint32_t key, uint8_t len)
 {
     ecuio_signal_def_t d{};
@@ -91,16 +78,8 @@ ecuio_signal_def_t def_of(uint16_t id, uint32_t rx, uint32_t key, uint8_t len)
     std::snprintf(d.name, sizeof d.name, "turns %u", unsigned{id});
     return d;
 }
-
 } // namespace
 
-/* The test car's pick, with more modules: the engine ECU's Service 01
- * PIDs after five modules (four answering a DID, one absent), each with
- * identification, each request 40 ms. The engine ECU's walk reaches the
- * fake's last bitmap (0xA0), the walk keeping the turn and its second its
- * own, and its PIDs then pack. Its six bitmaps take about 240 ms of its
- * second; taken channel by channel, each bitmap waits five other
- * exchanges, so no more than five fit in the second. */
 TEST(Elm327TurnsTest, TheWalkEndsWithSixChannelsOneSilent)
 {
     Fake fake(40, "7E9:D801=01;7EB:D803=03;7EC:D804=04;7ED:D805=05", 0x7EA);

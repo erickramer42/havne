@@ -1,11 +1,7 @@
-// File/layer: tests/test_recording_hour.cpp | test_core, Qt-free, C++17
-// Testing: UNIT: RecordingTest, RecordingRowsTest (test_core)
 
 #include "test_recording_support.h"
 
 namespace {
-
-/* events_v3's events.log with these activity lines before its end line */
 std::string events_with(const std::vector<std::string>& header_lines,
                         const std::string& activity)
 {
@@ -21,12 +17,8 @@ std::string cond_at(unsigned second, const std::string& text)
                   second);
     return stamp + std::string("cond  ") + text + "\n";
 }
-
 } // namespace
 
-/* Each cond line in the file's order with its seven fields; a flag word
- * the reader doesn't know and fields after the seventh passed by; a line
- * that doesn't parse skipped and counted, the rest read as before */
 TEST(RecordingTest, CondLinesAreReadInOrderAndABadOneIsSkippedAndCounted)
 {
     const std::string good =
@@ -118,7 +110,6 @@ TEST(RecordingTest, CondLinesAreReadInOrderAndABadOneIsSkippedAndCounted)
     EXPECT_EQ(ecuio_recording_get_condition_event(nullptr, 0, &past),
               ECUIO_ERR_NULL_ARGUMENT);
 
-    /* The same recording with no cond lines reads the same otherwise */
     Folder plain("-plain");
     plain.write("events.log", events_v3({"signal  RPM,number,rpm,0,1"}));
     plain.write("signals.csv", rows);
@@ -138,8 +129,6 @@ TEST(RecordingTest, CondLinesAreReadInOrderAndABadOneIsSkippedAndCounted)
     EXPECT_EQ(std::memcmp(&a, &b, sizeof a), 0);
 }
 
-/* Past ECUIO_RECORDING_MAX_CONDITION_EVENTS the first that many are kept
- * and every line is counted */
 TEST(RecordingTest, CondLinesPastTheCapAreCountedAndTheFirstKept)
 {
     const uint64_t cap = ECUIO_RECORDING_MAX_CONDITION_EVENTS;
@@ -165,7 +154,6 @@ TEST(RecordingTest, CondLinesPastTheCapAreCountedAndTheFirstKept)
     EXPECT_EQ(ecuio_recording_get_condition_event(r.r, cap, &e),
               ECUIO_ERR_INVALID_ARGUMENT);
 
-    /* At the cap exactly, nothing is cut */
     for (int k = 0; k < 2; ++k) {
         activity.resize(activity.rfind("12:00:00.000"));
     }
@@ -178,9 +166,6 @@ TEST(RecordingTest, CondLinesPastTheCapAreCountedAndTheFirstKept)
     EXPECT_EQ(s.info().flags & ECUIO_RECORDING_INFO_CONDITIONS_CUT, 0u);
 }
 
-/* A set holds at most ECUIO_CONDITION_MAX_CONDITIONS keys: a line naming
- * one more is none a writer makes, skipped and counted, and the keys
- * already held go on being read */
 TEST(RecordingTest, CondLinesPastASetsKeysAreSkippedAndCounted)
 {
     const uint32_t most = ECUIO_CONDITION_MAX_CONDITIONS;
@@ -210,9 +195,6 @@ TEST(RecordingTest, CondLinesPastASetsKeysAreSkippedAndCounted)
     }
 }
 
-/* A crash's torn last line and a line past the longest row are no lines a
- * reader takes: a cond line among them is counted as one that doesn't
- * parse, and a line of another kind isn't */
 TEST(RecordingTest, ATornOrOverLongCondLineIsSkippedAndCounted)
 {
     const std::string head = std::string(rows::kSignalsHeader) + "\n";
@@ -239,8 +221,6 @@ TEST(RecordingTest, ATornOrOverLongCondLineIsSkippedAndCounted)
     EXPECT_EQ(conditions_of(note.utf8()).lines_skipped, 0u);
 }
 
-/* A copy no loader takes (past ECUIO_CONDITION_FILE_MAX_BYTES) is present
- * and never MATCH, its own hash named or not; one at the bound matches */
 TEST(RecordingTest, AConditionsCopyPastTheLoadersBoundNeverMatches)
 {
     const std::string head = std::string(rows::kSignalsHeader) + "\n";
@@ -264,9 +244,6 @@ TEST(RecordingTest, AConditionsCopyPastTheLoadersBoundNeverMatches)
     }
 }
 
-/* A long events.log is asked through too: every 4 MiB of it, bytes_read
- * 0 and bytes_total the data file's, so an open stops there, through
- * signals.csv and through frames.csv alike */
 TEST(RecordingTest, ALongEventsLogIsAskedThroughAndStopsTheOpen)
 {
     Folder f;
@@ -422,11 +399,6 @@ TEST(RecordingTest, TheReaderRefusesWhatItMust)
     ecuio_recording_close(nullptr);
 }
 
-// A number is the double nearest it, as strtod gives: a 17-digit text
-// (a tool's shortest for its double, or "%.17g") lands on that double,
-// not a unit off as a second rounding would, and so does every one of
-// many random doubles; a fraction's leading zeros count however many,
-// and a German locale's comma changes nothing
 TEST(RecordingRowsTest, ANumberIsTheDoubleNearestIt)
 {
     double v = 0;
@@ -437,7 +409,7 @@ TEST(RecordingRowsTest, ANumberIsTheDoubleNearestIt)
     uint64_t bits = 0x9E3779B97F4A7C15u;
     int misses = 0;
     for (int i = 0; i < 100000; ++i) {
-        bits ^= bits << 13; /* xorshift64 */
+        bits ^= bits << 13;
         bits ^= bits >> 7;
         bits ^= bits << 17;
         double x = 0;

@@ -1,5 +1,3 @@
-// File/layer: tests/test_vcan_socketcan.cpp | test-only, C++17, Qt-free, Linux only
-// Testing: HARNESS: SocketCanBusTest (test_vcan)
 
 #include "ecuio/core.h"
 #include "ecuio/profile.h"
@@ -30,10 +28,8 @@
 #include <unistd.h>
 
 namespace {
-
 using namespace std::chrono_literals;
 
-/* A frame as the tests compare it, without the 4 KB payload */
 struct Seen {
     uint32_t id;
     uint32_t flags;
@@ -41,16 +37,15 @@ struct Seen {
     std::vector<uint8_t> data;
 };
 
-/* What a session delivered, filled on its worker */
 struct Collector {
     std::mutex mutex;
     std::vector<Seen> frames;
-    std::vector<std::vector<double>> values; /* each batch's numbers */
-    std::atomic<bool> hold_first{false}; /* the first frame waits on a gate */
+    std::vector<std::vector<double>> values;
+    std::atomic<bool> hold_first{false};
     std::atomic<bool> gate_open{false};
     std::atomic<unsigned long> news_at_10{0}, news_at_200{0};
     std::atomic<int> count{0};
-    std::atomic<int> overflow_at{0}; /* the first frame flagged, 1-based */
+    std::atomic<int> overflow_at{0};
 
     static void on_frame(const ecuio_frame_t* f, void* user)
     {
@@ -67,7 +62,7 @@ struct Collector {
             c->overflow_at.load() == 0) {
             c->overflow_at = n;
         }
-        if (n <= 10) { /* the first ten kept; past them only counted */
+        if (n <= 10) {
             std::lock_guard<std::mutex> lock(c->mutex);
             c->frames.push_back(
                 {f->arbitration_id, f->flags, f->timestamp_us,
@@ -98,7 +93,6 @@ struct Collector {
     }
 };
 
-/* A started session on the bus, closed and destroyed when it goes */
 class Session
 {
 public:
@@ -142,7 +136,6 @@ private:
     std::string detail_;
 };
 
-/* A raw socket that writes classic and FD frames */
 vcan_bus::Fd writer()
 {
     vcan_bus::Fd fd = vcan_bus::open_raw();
@@ -169,8 +162,6 @@ bool send(int fd, canid_t id, const std::vector<uint8_t>& data,
     can_frame f{};
     f.can_id = id;
     f.len = static_cast<uint8_t>(data.size());
-    // An RTR frame has no data, and an empty vector's data() may be null,
-    // which memcpy mustn't get even for no bytes (UBSan's nonnull check)
     if (!data.empty()) {
         std::memcpy(f.data, data.data(), data.size());
     }
@@ -192,19 +183,16 @@ bool wait_for(Pred pred, std::chrono::milliseconds limit = 3000ms)
 
 class SocketCanBusTest : public vcan_bus::RequireBus
 {};
-
 } // namespace
 
 TEST_F(SocketCanBusTest, FramesLostToAFullSocketAreFlagged)
 {
     Collector c;
-    c.hold_first = true; /* the worker stops reading until the flood is over */
+    c.hold_first = true;
     Session s("?filter=0x5A6", &c);
     ASSERT_EQ(s.status(), ECUIO_OK) << s.detail();
     vcan_bus::Fd w = writer();
     std::this_thread::sleep_for(50ms);
-    /* The worker must be inside the gate before the flood: a read made
-     * mid-flood frees a slot, and the next frame queued carries the loss */
     ASSERT_TRUE(send(w.get(), 0x5A6, {0, 0}));
     ASSERT_TRUE(wait_for([&] { return c.count.load() >= 1; }));
     constexpr int kSent = 5000;
@@ -212,13 +200,11 @@ TEST_F(SocketCanBusTest, FramesLostToAFullSocketAreFlagged)
         const uint8_t b0 = static_cast<uint8_t>(i),
                       b1 = static_cast<uint8_t>(i >> 8);
         if (!send(w.get(), 0x5A6, {b0, b1})) {
-            std::this_thread::sleep_for(
-                1ms); /* ENOBUFS: the writer's own queue */
+            std::this_thread::sleep_for(1ms);
             --i;
         }
     }
     c.gate_open = true;
-    /* Drained: the count holds still for a while */
     int before = -1;
     ASSERT_TRUE(wait_for([&] {
         const int n = c.count.load();
@@ -231,8 +217,6 @@ TEST_F(SocketCanBusTest, FramesLostToAFullSocketAreFlagged)
         << "the socket held the whole flood: make it bigger";
     EXPECT_EQ(c.overflow_at.load(), 0)
         << "flagged before any frame queued after the loss";
-    /* The kernel stamps a frame with the drop count when it queues it, so
-     * the first one queued after the loss carries it */
     ASSERT_TRUE(send(w.get(), 0x5A6, {0xFF, 0xFF}));
     ASSERT_TRUE(wait_for([&] { return c.count.load() > before; }));
     EXPECT_EQ(c.overflow_at.load(), before + 1)
@@ -258,9 +242,6 @@ TEST_F(SocketCanBusTest, TheWorkerAllocatesNothingPerFrame)
         << "operator new on the worker between frames 10 and 200";
 }
 
-/* Needs CAP_NET_ADMIN to set the interface down: CI's linux-build runs it
- * again with sudo and ECUIO_VCAN_ROOT_REQUIRED=1, which makes a skip a
- * failure */
 TEST_F(SocketCanBusTest, TheInterfaceGoingDownIsAHardFailureThatRecovers)
 {
     if (::geteuid() != 0) {
@@ -280,7 +261,6 @@ TEST_F(SocketCanBusTest, TheInterfaceGoingDownIsAHardFailureThatRecovers)
         wait_for([&] { return s.state() == ECUIO_ERR_TRANSPORT_HARD_FAILURE; });
     ASSERT_EQ(std::system(("ip link set " + name + " up").c_str()), 0);
     EXPECT_TRUE(failed) << "state " << s.state();
-    /* Back up: the worker reopens on its backoff, and a frame is heard */
     vcan_bus::Fd w = writer();
     ASSERT_TRUE(wait_for(
         [&] {
@@ -296,9 +276,6 @@ TEST_F(SocketCanBusTest, TheInterfaceGoingDownIsAHardFailureThatRecovers)
 }
 
 namespace {
-
-/* One listener with a recorder, its steps apart by the waits given, so a
- * zero or a UTC start taken at the wrong step shows as their difference */
 struct RecordedListener {
     ecuio_session_t* session = nullptr;
     ecuio_recorder_t* recorder = nullptr;
@@ -322,7 +299,6 @@ struct RecordedListener {
         ASSERT_EQ(ecuio_session_start(session), ECUIO_OK);
     }
 
-    /* The folder, once the files are closed */
     std::string close()
     {
         char folder[1024] = {};
@@ -343,15 +319,13 @@ struct RecordedListener {
     ~RecordedListener() { close(); }
 };
 
-/* frames.csv's host_us by the frame's first byte */
 std::vector<int64_t> host_us_by_first_byte(const std::string& folder, size_t n)
 {
     std::vector<int64_t> out(n, -1);
     std::ifstream in(folder + "/frames.csv");
     std::string line;
-    std::getline(in, line); /* the header */
+    std::getline(in, line);
     while (std::getline(in, line)) {
-        /* host_us,timestamp_us,id,flags,data */
         std::vector<std::string> cols;
         std::stringstream ss(line);
         for (std::string col; std::getline(ss, col, ',');) {
@@ -368,14 +342,8 @@ std::vector<int64_t> host_us_by_first_byte(const std::string& folder, size_t n)
     }
     return out;
 }
-
 } // namespace
 
-/* ADR-0049: two recordings stamped by one machine's clock line
- * up on their UTC starts to about a millisecond. Two listeners record the
- * same frames, started apart and each with its own waits between the
- * recorder's open, the attach and the start; each frame's UTC time (the
- * recording's UTC start plus the row's host_us) must agree between them */
 TEST_F(SocketCanBusTest, TwoRecordingsOfOneBusLineUpOnTheirUtcStarts)
 {
     const char* tmp = std::getenv("TMPDIR");
@@ -438,16 +406,11 @@ TEST_F(SocketCanBusTest, TwoRecordingsOfOneBusLineUpOnTheirUtcStarts)
         std::max(std::abs(diff.front()), std::abs(diff.back()));
     std::printf("[ utc ] a - b per frame: median %lld us, worst %lld us\n",
                 static_cast<long long>(median), static_cast<long long>(worst));
-    /* Each UTC start is kept to the millisecond, so the two differ by up
-     * to 1 ms from that alone; the rest is each worker's dispatch */
     EXPECT_LE(std::abs(median), 1500) << "median " << median << " us";
     EXPECT_LE(worst, 20000) << "worst " << worst << " us";
     std::filesystem::remove_all(root);
 }
 
-/* Out of memory at each of create's allocations in turn, for a session
- * that asks six modules on the bus: OK or OUT_OF_MEMORY, nothing thrown,
- * a session handed back only with OK, every module in it */
 TEST_F(SocketCanBusTest,
        OutOfMemoryAnywhereInARequestingCreateIsAnsweredNotThrown)
 {

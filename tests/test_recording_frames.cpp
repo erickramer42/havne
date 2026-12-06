@@ -1,9 +1,3 @@
-// File/layer: tests/test_recording_frames.cpp | test_core, Qt-free, C++17
-// Testing: UNIT: RecordingFramesTest (test_core)
-//
-// The reader opening a recording through its frames
-// (ecuio_recording_open_frames). Each case writes into a folder of its own
-// under TEMP/TMPDIR, removed at the end.
 
 #include <gtest/gtest.h>
 
@@ -32,7 +26,6 @@
 namespace fs = std::filesystem;
 
 namespace {
-
 template <typename Predicate> bool eventually(Predicate pred, int timeout_ms)
 {
     const auto end = std::chrono::steady_clock::now() +
@@ -179,7 +172,7 @@ void expect_same(const std::string& folder, const ecuio_signal_set_t* set)
     EXPECT_EQ(fi.format, ri.format);
     EXPECT_EQ(fi.utc_start_us, ri.utc_start_us);
     EXPECT_EQ(fi.marker_count, ri.marker_count);
-    std::vector<std::pair<uint32_t, uint32_t>> pairs; /* rows, frames */
+    std::vector<std::pair<uint32_t, uint32_t>> pairs;
     for (uint32_t k = 0; k < ri.signal_count; ++k) {
         const ecuio_recording_signal_t s = rows.signal(k);
         const uint32_t f = frames.find(s.name);
@@ -290,7 +283,6 @@ void expect_same(const std::string& folder, const ecuio_signal_set_t* set)
             << i;
     }
 }
-
 } // namespace
 
 TEST(RecordingFramesTest, AChainsRecordingDecodesFromItsFramesAlike)
@@ -347,11 +339,11 @@ TEST(RecordingFramesTest, AValueThatIsntFiniteIsNoSample)
     ASSERT_EQ(ecuio_validate_signal_set(&set, nullptr), 0);
     Folder f;
     std::string csv = kFramesHeader;
-    csv += row(100000, 0x123, {0x7F, 0x80, 0x00, 0x00}); /* +inf */
-    csv += row(200000, 0x123, {0xFF, 0x80, 0x00, 0x00}); /* -inf */
-    csv += row(300000, 0x123, {0x7F, 0xC0, 0x00, 0x00}); /* NaN */
-    csv += row(400000, 0x123, {0xFF, 0xC0, 0x00, 0x00}); /* -NaN */
-    csv += row(500000, 0x123, {0x3F, 0x80, 0x00, 0x00}); /* 1.0 */
+    csv += row(100000, 0x123, {0x7F, 0x80, 0x00, 0x00});
+    csv += row(200000, 0x123, {0xFF, 0x80, 0x00, 0x00});
+    csv += row(300000, 0x123, {0x7F, 0xC0, 0x00, 0x00});
+    csv += row(400000, 0x123, {0xFF, 0xC0, 0x00, 0x00});
+    csv += row(500000, 0x123, {0x3F, 0x80, 0x00, 0x00});
     f.write("frames.csv", csv);
     Opened r(f.utf8(), &set);
     ASSERT_EQ(r.rc, ECUIO_OK) << ecuio_last_error_detail();
@@ -459,7 +451,7 @@ TEST(RecordingFramesTest, AMessageAcrossASecondDecodesWhenItsSecondIsReadAgain)
     const uint32_t rpm = r.find("RPM");
     ASSERT_NE(rpm, UINT32_MAX);
     EXPECT_EQ(r.signal(rpm).samples, 6u);
-    ecuio_recording_test_set_cache_limit(r.r, 0); /* every query reads */
+    ecuio_recording_test_set_cache_limit(r.r, 0);
     for (uint64_t s = 1; s <= 6; ++s) {
         const uint64_t t = s * 1000000;
         const auto c = r.columns(rpm, t, t + 1000000, 20);
@@ -502,7 +494,7 @@ TEST(RecordingFramesTest, ASecondReadAgainDecodesFromItsMark)
     f.write("frames.csv", csv);
     {
         Opened r(f.utf8(), ecuio_signal_file_set(sf));
-        ecuio_signal_file_free(sf); /* the reader keeps its own copy */
+        ecuio_signal_file_free(sf);
         ASSERT_EQ(r.rc, ECUIO_OK) << ecuio_last_error_detail();
         const uint32_t d = r.find("A less B");
         ASSERT_NE(d, UINT32_MAX);

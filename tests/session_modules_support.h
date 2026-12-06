@@ -10,7 +10,6 @@
 #include <string>
 
 namespace session_modules {
-
 using engine_talk_test::Bytes;
 using session_operation::Beside;
 using session_operation::sim_kernel;
@@ -69,7 +68,6 @@ inline std::string heard_of(const Beside& m)
     }
     return out;
 }
-
 } // namespace session_modules
 
 #endif

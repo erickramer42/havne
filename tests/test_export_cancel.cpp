@@ -1,13 +1,7 @@
-// File/layer: tests/test_export_cancel.cpp | test_core, Qt-free, C++17
-// Testing: UNIT: ExportCancelTest, ExportTest (test_core)
 
 #include "test_export_support.h"
 
 namespace {
-
-/* A stop at each ask in turn: CANCELED with its words, no ask after the
- * one that stopped it, and nothing at the name or beside it (each pass's
- * first ask and each file of a copy among them) */
 TEST(ExportCancelTest, AStopAtEachAskInTurnLeavesNothingBehind)
 {
     Folder f;
@@ -47,7 +41,6 @@ TEST(ExportCancelTest, AStopAtEachAskInTurnLeavesNothingBehind)
     }
 }
 
-/* What another thread's stop reaches: the export it asks */
 struct ThreadStop {
     std::atomic<bool> stop{false};
     std::atomic<unsigned long> asks{0};
@@ -60,8 +53,6 @@ int thread_ask(void* user)
     return s->stop.load() ? 1 : 0;
 }
 
-/* A stop set from another thread mid-export: the export returns
- * CANCELED soon after, short of its whole run, nothing left behind */
 TEST(ExportCancelTest, AStopFromAnotherThreadEndsALongExport)
 {
     Folder f;
@@ -106,5 +97,4 @@ TEST(ExportCancelTest, AStopFromAnotherThreadEndsALongExport)
     EXPECT_FALSE(fs::exists(f.path / "stopped"));
     EXPECT_FALSE(partial_left(f.path, "stopped"));
 }
-
 } // namespace

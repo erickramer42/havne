@@ -1,5 +1,3 @@
-// File/layer: tests/test_csv_guess_support.h | test_core, Qt-free, C++17
-// Testing: UNIT: the helpers of test_csv_guess*.cpp (test_core)
 
 #pragma once
 
@@ -21,7 +19,6 @@
 #include "ecuio/recording.h"
 #include "temp_name.h"
 
-/* test_core.cpp's, around tests/new_counter.h (included there alone) */
 unsigned long news_on_this_thread();
 void fail_new_on_this_thread(unsigned long n);
 
@@ -31,10 +28,6 @@ namespace guess = ecuio_map_guess;
 namespace json = ecuio_json;
 
 namespace {
-
-/* ---- in memory ---- */
-
-/* The guess over text, its JSON parsed */
 struct Guessed {
     bool ok = false;
     std::string why;
@@ -58,7 +51,6 @@ struct Guessed {
     {
         return r.text.substr(r.map_offset, r.map_length);
     }
-    /* A map key's text, or "" */
     std::string key(const char* k) const
     {
         const json::Value* x = map().find(k);
@@ -80,7 +72,6 @@ struct Guessed {
     {
         return map().find("signals")->items;
     }
-    /* A signal's key by its column, or "-" for no signal, "" for none */
     std::string sig(const std::string& column, const char* k) const
     {
         for (const json::Value& s : signals()) {
@@ -105,7 +96,6 @@ struct Guessed {
         }
         return out;
     }
-    /* The columns list's why for a header text, "used" when used */
     std::string column(const std::string& c) const
     {
         for (const json::Value& x : v.find("columns")->items) {
@@ -155,5 +145,4 @@ const std::string kSimple = "Time (s),Speed (km/h),Gear\n"
                             "0,0.0,N\n"
                             "0.5,1.25,1\n"
                             "1.0,2.5,1\n";
-
 } // namespace

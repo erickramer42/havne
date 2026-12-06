@@ -1,14 +1,8 @@
-// File/layer: tests/test_engine_talk.cpp | test_obd2, Qt-free
-// Testing: UNIT: EngineTalkTest (a talk through the request engine's
-//          one-shot, ADR-0066, with the time passed in: the
-//          door, its turn and its settle)
 
 #include "engine_talk_support.h"
 
 using namespace engine_talk_test;
 
-/* A 27 leaves core only as a seed or as a key inside a window, however
- * its caller named it: the sandbox's bound doesn't rest on the label. */
 TEST(EngineTalkTest, A27IsTakenOnlyAsASeedOrAKey)
 {
     const Bytes seed = {0x27, 0x01};
@@ -31,13 +25,10 @@ TEST(EngineTalkTest, A27IsTakenOnlyAsASeedOrAKey)
     const ecuio_talk_kind plain = ecuio_talk_kind::plain;
     const ecuio_talk_kind as_seed = ecuio_talk_kind::seed;
     const ecuio_talk_kind as_key = ecuio_talk_kind::key;
-    /* plain: never a 27, with a window open or none */
     EXPECT_TRUE(refused(seed, 2, plain, 0, 0, 0));
     EXPECT_TRUE(refused(key, 2, plain, 0, 0, 0));
     EXPECT_TRUE(refused(key, 2, plain, 0, 1000, 0)) << "a window is open";
     EXPECT_FALSE(refused(read, 3, plain, 0, 0, 0));
-    /* a seed: 27 and an odd sub-function, nothing more, its window in
-     * bounds */
     EXPECT_FALSE(refused(seed, 2, as_seed, kWindow, 0, 0));
     EXPECT_TRUE(refused(read, 3, as_seed, kWindow, 0, 0)) << "a read";
     EXPECT_TRUE(refused({0x10, 0x03}, 2, as_seed, kWindow, 0, 0))
@@ -52,8 +43,6 @@ TEST(EngineTalkTest, A27IsTakenOnlyAsASeedOrAKey)
     EXPECT_TRUE(refused(seed, 2, as_seed, ECUIO_KEY_WINDOW_MAX_US + 1, 0, 0));
     EXPECT_EQ(ECUIO_KEY_WINDOW_MIN_US, 50 * kMs);
     EXPECT_EQ(ECUIO_KEY_WINDOW_MAX_US, 4000 * kMs);
-    /* a key: 27 and the sub-function after its seed's (01 here), while
-     * the window is open */
     EXPECT_FALSE(refused(key, 2, as_key, 0, 1000, 999));
     EXPECT_TRUE(refused(key, 2, as_key, 0, 1000, 1000)) << "at its end";
     EXPECT_TRUE(refused(key, 2, as_key, 0, 0, 0)) << "no window";
@@ -69,8 +58,6 @@ TEST(EngineTalkTest, A27IsTakenOnlyAsASeedOrAKey)
 
 TEST(EngineTalkTest, AnOfferNeedsARequestAnEchoAndItsSubFunction)
 {
-    /* Each probe is a guest's own service, so the rule named is the one
-     * that refuses it; its twin beside it is taken */
     const Bytes read = {0x22, 0xD2, 0x10};
     const Bytes dtc = {0x19, 0x02};
     const auto ask = [](const uint8_t* pdu, uint32_t len, uint8_t echo) {
@@ -97,8 +84,6 @@ TEST(EngineTalkTest, AnOfferNeedsARequestAnEchoAndItsSubFunction)
     EXPECT_EQ(ask(dtc.data(), 2, 3), refused)
         << "echo past len: the third byte would be another talk's";
     EXPECT_EQ(ask(read.data(), 2, 3), refused) << "echo past len, a read";
-    /* a service that splits by sub-function, with none: 2C alone would
-     * be judged as 2C 00 (the guest's list refuses that too) */
     const uint8_t define[1] = {0x2C};
     EXPECT_EQ(ask(define, 1, 1), refused);
     ecuio_engine_talk_state t;
@@ -113,8 +98,6 @@ TEST(EngineTalkTest, AnOfferNeedsARequestAnEchoAndItsSubFunction)
         << "the offer keeps the request";
 }
 
-/* A reply is matched on the echo bytes, so too few would let another
- * request's reply settle the talk: any 62 a read, any 67 a key */
 TEST(EngineTalkTest, AnEchoIsNeverShorterThanItsServicesOwn)
 {
     struct Row {
@@ -143,11 +126,9 @@ TEST(EngineTalkTest, AnEchoIsNeverShorterThanItsServicesOwn)
         }
         EXPECT_EQ(ecuio_talk_echo_min(row.pdu[0]), row.least);
     }
-    /* and the services no plain talk carries keep the rule */
     EXPECT_EQ(ecuio_talk_echo_min(0x10), 2);
     EXPECT_EQ(ecuio_talk_echo_min(0x3E), 2);
     EXPECT_EQ(ecuio_talk_echo_min(0x2A), 1);
-    /* a 22 with no whole DID has no echo of three */
     ecuio_engine_talk_state t;
     ecuio_key_window w;
     EXPECT_EQ(door(t, w, {0x22, 0xD2}, 2), ecuio_talk_offer::refused);
@@ -175,7 +156,6 @@ TEST(EngineTalkTest, ARequestPastTheTransportsBoundIsTooLong)
     t = ecuio_engine_talk_state{};
     EXPECT_EQ(ask(60, ECUIO_ENGINE_PDU_MAX), ecuio_talk_offer::taken);
     EXPECT_EQ(t.len, 60);
-    /* the engine starts at a single frame's bound until attach raises it */
     static ecuio_request_engine e;
     ASSERT_TRUE(ecuio_engine_init(&e, 1));
     EXPECT_EQ(e.pdu_max, ECUIO_ENGINE_PDU_SINGLE);
@@ -197,7 +177,6 @@ TEST(EngineTalkTest, OneTalkAtATimeAndItsSettleIsTakenOnce)
     EXPECT_EQ(taken(&e), ecuio_talk_end::none) << "there is none";
     ASSERT_EQ(offer(&e, a, 3), ecuio_talk_offer::taken);
     EXPECT_EQ(offer(&e, b, 3), ecuio_talk_offer::busy) << "one is offered";
-    /* out: sent and awaiting its reply */
     const int32_t r = next_once(&e, &now, &ecu);
     ASSERT_EQ(r, ECUIO_ENGINE_ONCE);
     EXPECT_EQ(wire(&e, 0, r), a);
@@ -240,7 +219,6 @@ TEST(EngineTalkTest, OnlyAReplyEchoingItsFirstBytesAnswersIt)
     EXPECT_EQ(frame({0x67}), ecuio_reply::none) << "shorter than its echo";
     EXPECT_EQ(frame({0x62, 0x04}), ecuio_reply::none);
     EXPECT_EQ(taken(&e), ecuio_talk_end::none);
-    /* 78: the wait runs on to the pending bound */
     EXPECT_EQ(frame({0x7F, 0x27, 0x78}), ecuio_reply::pending);
     EXPECT_FALSE(ecuio_engine_expire(&e, 0, now + ECUIO_ENGINE_WAIT_US + kMs));
     EXPECT_EQ(frame({0x67, 0x04}), ecuio_reply::positive);
@@ -257,8 +235,6 @@ TEST(EngineTalkTest, A7FStraightAfterTheEntryIsTheTalksOwnAnswer)
     ASSERT_TRUE(ecuio_engine_session(&e, 0x03, ECUIO_ENGINE_KEEPALIVE_US));
     EXPECT_EQ(step(&e, 0, &now, std::ref(ecu)), kEnter);
     ASSERT_TRUE(e.chans[0].session_fresh);
-    /* An ECU that keeps 27 to another session answers 7F at once: no
-     * session was lost, and nothing is entered again */
     const Bytes seed = {0x27, 0x01};
     const Responder kept = [&](const Bytes& q) -> Bytes {
         return q == seed ? Bytes{0x7F, 0x27, 0x7F} : ecu(q);
@@ -303,7 +279,6 @@ TEST(EngineTalkTest, TheWireBytesAreTheTalksOnlyWhileItIsTheOneShot)
     ecu.now = &now;
     ASSERT_TRUE(ecuio_engine_scan_add(&e, 0, 0xD310));
     const Bytes talk = long_read();
-    /* a row and a scanned DID: their own bytes, a talk offered or not */
     EXPECT_EQ(wire(&e, 0, 0), kRow);
     ASSERT_EQ(offer(&e, talk, 2), ecuio_talk_offer::taken);
     EXPECT_EQ(wire(&e, 0, 0), kRow);
@@ -331,7 +306,6 @@ TEST(EngineTalkTest, TheWireBytesAreTheTalksOnlyWhileItIsTheOneShot)
     EXPECT_EQ(wire(&e, 0, s), (Bytes{0x22, 0xD3, 0x10}))
         << "the next one-shot's are its own";
 
-    /* a talk's one-shot is its own channel's */
     static ecuio_request_engine two;
     ASSERT_TRUE(ecuio_engine_init(&two, 2));
     two.pdu_max = ECUIO_ENGINE_PDU_MAX;

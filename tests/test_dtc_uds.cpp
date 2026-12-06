@@ -10,7 +10,6 @@
 #include <vector>
 
 namespace {
-
 std::string format_uds(uint32_t code, uint8_t format)
 {
     char out[ECUIO_DTC_UDS_TEXT_LEN];
@@ -25,7 +24,6 @@ void put_record(std::vector<uint8_t>& reply, uint32_t code, uint8_t status)
     reply.push_back(static_cast<uint8_t>(code));
     reply.push_back(status);
 }
-
 } // namespace
 
 TEST(DtcUdsTest, AJ2012CodeReadsAsItsLetterDigitsAndFailureType)

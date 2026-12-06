@@ -1,36 +1,21 @@
-// File/layer: tests/test_obd2_focus.cpp | GTest, UNIT tier, headless, all
-//             platforms (pure data + decoder + request engine: no
-//             transport)
-// Testing: UNIT (test_obd2): this file's suites
 
 #include "test_obd2_support.h"
 
 namespace {
-
-/* Starts channel 0's clock over, for a helper that counts time from 0
- * (rotation_of, packing_turns) run again on an engine that has run:
- * nothing is out, so only the floor stands in the way */
 void clock_over(ecuio_request_engine* e)
 {
     ASSERT_EQ(e->chans[0].outstanding, ECUIO_ENGINE_NONE);
     e->chans[0].next_send_us = 0;
     e->chans[0].deadline_us = 0;
 }
-
 } // namespace
 
 namespace {
-
-/* One request out on channel 0: when, and what it asked */
 struct Asked {
     int64_t at;
     Bytes request;
 };
 
-/* Channel 0's rotation up to until_us on the engine's own clock, each
- * request answered 4 ms later through respond, the clock stepped by
- * ecuio_engine_next_event_us alone: a wait it doesn't report fails here,
- * where a worker would spin */
 std::vector<Asked> paced_run(ecuio_request_engine* e, int64_t until_us,
                              const Responder& respond)
 {
@@ -64,7 +49,6 @@ std::vector<Asked> paced_run(ecuio_request_engine* e, int64_t until_us,
     return out;
 }
 
-/* Keeps every row of a table one_channel_of made */
 void focus_all(ecuio_request_engine* e, int64_t min_sweep_us)
 {
     uint8_t keep[ECUIO_PROFILE_MAX_REQUESTS] = {};
@@ -73,13 +57,8 @@ void focus_all(ecuio_request_engine* e, int64_t min_sweep_us)
     }
     ecuio_engine_focus(e, keep, min_sweep_us);
 }
-
 } // namespace
 
-/* Eight picks at six PIDs a pack: a sweep is two requests, whose rows
- * run past the eight, and the count starts over, so every sweep asks
- * every pick, sweeps start a floor apart and the wait falls only
- * between requests */
 TEST(RequestEngineTest, AMinimumTimeCountsAPacksRowsAndEveryPickIsAsked)
 {
     ecuio_request_engine e;
@@ -112,10 +91,6 @@ TEST(RequestEngineTest, AMinimumTimeCountsAPacksRowsAndEveryPickIsAsked)
     }
 }
 
-/* A pick refused and dropped after it was asked still leaves the sweep
- * to ask every pick left, and the next sweep counts from the first
- * request's time; one refused 33 and brought back by an unlock in the
- * same sweep counts as asked once */
 TEST(RequestEngineTest, APickDroppedInASweepStillLeavesTheRestAsked)
 {
     struct Row {
@@ -127,7 +102,7 @@ TEST(RequestEngineTest, APickDroppedInASweepStillLeavesTheRestAsked)
         SCOPED_TRACE(row.code);
         ecuio_request_engine e;
         ASSERT_NO_FATAL_FAILURE(one_channel_of(&e, {0x0C, 0x0D, 0x0F}));
-        e.probe = true; /* an explicit refusal drops its request */
+        e.probe = true;
         focus_all(&e, 500 * kMs);
         EXPECT_EQ(ecuio_engine_due(&e, 0, 0), 0);
         ecuio_engine_sent(&e, 0, 0, true, 0);

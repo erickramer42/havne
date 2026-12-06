@@ -1,16 +1,8 @@
-// File/layer: tests/test_obd2_sim_ask.cpp | GTest, UNIT tier, headless, all
-//             platforms (pure data + decoder + request engine: no
-//             transport)
-// Testing: UNIT (test_obd2): this file's suites
 
 #include "test_obd2_support.h"
 #include "test_paths.h"
 
-/* ---------- The unbound sim (ADR-0055) ---------- */
-
 namespace {
-
-/* An unbound sim, destroyed at the end */
 struct Unbound {
     ecuio_sim_t* sim = nullptr;
     explicit Unbound(const char* uri)
@@ -29,7 +21,6 @@ struct Unbound {
         return s;
     }
 };
-
 } // namespace
 
 TEST(SimAskTest, TheContracts)

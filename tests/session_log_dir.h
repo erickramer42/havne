@@ -11,7 +11,6 @@
 
 inline std::atomic<unsigned> session_log_dirs{0};
 
-/* TMP and TEMP name a fresh folder while it lives, so a case reads its own session logs */
 class SessionLogDir
 {
 public:

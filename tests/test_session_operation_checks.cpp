@@ -10,7 +10,6 @@
 #include <vector>
 
 namespace {
-
 using engine_talk_test::Bytes;
 using session_operation::Answer;
 using session_operation::Bench;
@@ -20,8 +19,6 @@ const Bytes kKmh = {0x01, 0x0D};
 constexpr uint32_t kSpeeds =
     ECUIO_OPERATION_CHECK_RPM | ECUIO_OPERATION_CHECK_KMH;
 
-/* The run's requests from from on: the rotation's row and the keep-alive
- * left out */
 std::vector<Bytes> run_sent(const Bench& b, size_t from)
 {
     std::vector<Bytes> out;
@@ -34,7 +31,6 @@ std::vector<Bytes> run_sent(const Bench& b, size_t from)
     return out;
 }
 
-/* A node that answers q with reply, and the rest as the node does */
 Bench::Script answering(const Bytes& q, const Bytes& reply)
 {
     return [q, reply](const Bytes& asked, size_t, Answer* a) {
@@ -186,5 +182,4 @@ TEST(SessionOperationTest, TheChecksJudgeTheSpeedsBeforeAnythingIsRead)
 {
     CASE_ROWS_RUN(checks_judge);
 }
-
 } // namespace

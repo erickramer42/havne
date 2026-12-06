@@ -8,7 +8,6 @@
 #include <vector>
 
 namespace {
-
 using ecuio_operation::check_begin;
 using ecuio_operation::check_end;
 using ecuio_operation::check_next;
@@ -19,7 +18,6 @@ using ecuio_operation::checks;
 
 using Bytes = std::vector<uint8_t>;
 
-/* The request next, as module and PID; 0xFF for none */
 std::pair<uint32_t, uint8_t> next_of(const checks& k)
 {
     check_request q;
@@ -216,7 +214,6 @@ TEST(OperationChecksTest, TheEngineModuleIsAskedBeforeTheTarget)
 {
     CASE_ROWS_RUN(engine_module);
 }
-
 } // namespace
 
 TEST(OperationChecksTest, AKernelReadsBatteryIsJudgedAsADumpsAtItsStart)

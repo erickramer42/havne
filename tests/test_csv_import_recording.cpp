@@ -1,16 +1,10 @@
-// File/layer: tests/test_csv_import_recording.cpp | test_core, Qt-free, C++17
-// Testing: UNIT: CsvImportTest (test_core)
 
 #include "temp_folder.h"
 #include "test_csv_import_support.h"
 
-/* test_core.cpp's, around tests/new_counter.h (included there alone) */
 unsigned long news_on_this_thread();
 
 namespace {
-
-/* ---- the import ---- */
-
 struct Folder : TempFolder {
     Folder() : TempFolder("ecuio-csv-import") {}
 };
@@ -133,7 +127,6 @@ TEST(CsvImportTest, RowsWithNoTimeAreCountedAndNamedInTheLog)
     }
 }
 
-/* Writes its text over the file between the import's passes */
 struct Rewritten {
     fs::path file;
     std::string text;
@@ -144,7 +137,6 @@ struct Rewritten {
     }
 };
 
-/* The seam set for a scope */
 struct BetweenPasses {
     explicit BetweenPasses(Rewritten* r)
     {
@@ -228,11 +220,6 @@ TEST(CsvImportTest, AFileThatChangesBetweenItsPassesIsRefused)
         }
     }
 }
-
-/* ---- the made-up loggers ---- */
-
-/* Out of memory at each of the CSV import's allocations in turn: every
- * one returns, and none leaves its folder or a partial */
 TEST(CsvImportTest, OutOfMemoryAnywhereLeavesNoFolderBehind)
 {
     Folder f;

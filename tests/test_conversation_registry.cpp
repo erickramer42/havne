@@ -1,9 +1,3 @@
-// File/layer: tests/test_conversation_registry.cpp | test, C++17, Qt-free
-// Testing: UNIT: ConversationRegistryTest (test_core)
-//
-// A plugin's conversation part kept beside its registered set
-// (conversation_registry.h): kept at register, held by a session from
-// create, forgotten at the plugin's free while a session's copy lives on.
 
 #include "case_rows.h"
 #include "core_test_support.h"
@@ -18,7 +12,6 @@
 #include <string>
 
 namespace {
-
 using conversation_test::load_packed;
 using conversation_test::Made;
 using conversation_test::Plugin;
@@ -153,7 +146,6 @@ CASE_ROW(session_holds,
     EXPECT_EQ(s->conversation, nullptr);
     ecuio_session_destroy(s);
 }
-
 } // namespace
 
 TEST(ConversationRegistryTest, ASessionHoldsThePartAndFreeWaitsForIt)
@@ -161,10 +153,6 @@ TEST(ConversationRegistryTest, ASessionHoldsThePartAndFreeWaitsForIt)
     CASE_ROWS_RUN(session_holds);
 }
 
-/* Out of memory at each of register's allocations, then of create's over
- * the registered set: each answers OK or OUT_OF_MEMORY with nothing
- * thrown; a refused register keeps no part and no name, and a session
- * create hands back holds the part */
 TEST(ConversationRegistryTest, OutOfMemoryAnywhereInRegisterOrCreateIsAnswered)
 {
     const size_t before = ecuio_conversation_kept();

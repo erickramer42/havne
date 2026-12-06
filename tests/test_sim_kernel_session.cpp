@@ -8,7 +8,6 @@
 #include <string>
 
 namespace {
-
 using sim_memory_test::Bytes;
 using sim_memory_test::Node;
 using sim_memory_test::nrc;
@@ -36,7 +35,6 @@ Bytes download_of(uint32_t address, uint32_t size)
             static_cast<uint8_t>(size)};
 }
 
-/* A node in programming, unlocked, wanting a helper */
 Node kernel_node(const ecuio_sim_kernel_faults& f = {})
 {
     Node n;
@@ -65,7 +63,6 @@ template <typename Ask> void start_helper(Ask&& ask, uint32_t size = 2000)
     ASSERT_EQ(ask(kStart), kStarted);
 }
 
-/* An upload of the code region's first bytes, whole: 35, one 36, 37 */
 void upload_code(Node& n)
 {
     ASSERT_EQ(n.ask(upload_of(kCode, 16)), (Bytes{0x75, 0x20, 0x04, 0x02}));
@@ -74,7 +71,6 @@ void upload_code(Node& n)
     EXPECT_EQ(block[0], 0x76);
     ASSERT_EQ(n.ask({0x37}), (Bytes{0x77}));
 }
-
 } // namespace
 
 TEST(SimKernelTest, ABareReadOfTheCodeWaitsForTheHelper)

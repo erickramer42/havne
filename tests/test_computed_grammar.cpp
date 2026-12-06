@@ -1,10 +1,3 @@
-// File/layer: tests/test_computed_grammar.cpp | C++17, Qt-free, every platform
-// Testing: UNIT: SignalFileTest (test_signals)
-//
-// The computed grammar (ADR-0062): format 2's calls, comparisons and if()
-// compiled from a signal file, each refusal with its place, a format 1
-// file held to format 1 and compiling to the programs it always did, and
-// random expression trees run against a walk of the tree.
 
 #include <gtest/gtest.h>
 #include <ecuio/signals.h>
@@ -22,10 +15,8 @@
 #include <vector>
 
 namespace {
-
 const double kNone = std::numeric_limits<double>::quiet_NaN();
 
-/* Four numbers, a to d, then each expr a computed signal: e, then e1... */
 std::string exprs_file(int format, const std::vector<std::string>& exprs,
                        const std::string& extra = "")
 {
@@ -52,7 +43,6 @@ std::string exprs_file(int format, const std::vector<std::string>& exprs,
     return s + "]}";
 }
 
-/* The loader's words for an expr, or "" when it loads */
 std::string words_of(int format, const std::string& expr)
 {
     File f = load(exprs_file(format, {expr}));
@@ -68,7 +58,6 @@ std::string bits(double v)
                   static_cast<unsigned long long>(b));
     return text;
 }
-
 } // namespace
 
 TEST(SignalFileTest, AFormat1FileRefusesEachFormat2Form)
@@ -174,16 +163,12 @@ TEST(SignalFileTest, TheFormatAndEachExpressionReadBack)
 }
 
 namespace {
-
-/* A random expression tree, its text, and a walk of it by ADR-0062's
- * rules written apart from core: no value passes through a step, if()
- * ignores the branch it doesn't take, all() and any() settle first */
 struct Node {
     enum Kind { leaf, constant, binary, negate, call, compare } kind = leaf;
-    int index = 0;    /* leaf: a to d */
-    double value = 0; /* constant */
-    char op = '+';    /* binary */
-    std::string name; /* call; compare's operator */
+    int index = 0;
+    double value = 0;
+    char op = '+';
+    std::string name;
     std::vector<Node> parts;
     bool truth = false;
 };
@@ -341,7 +326,6 @@ Value walk(const Node& n, const double leaves[4])
                                           : a.v / b.v);
     }
     case Node::negate: {
-        /* Compiled as 0 - x: -0 of +0 is +0 */
         const Value x = walk(n.parts[0], leaves);
         return x.has ? number_value(0.0 - x.v) : Value{};
     }
@@ -429,11 +413,8 @@ Value walk(const Node& n, const double leaves[4])
     }
     return number_value(std::ceil(x.v));
 }
-
 } // namespace
 
-// Seeded random trees of every form, compiled and run, against the walk:
-// the same value to the bit, or no value for both
 TEST(SignalFileTest, RandomTreesComputeAsAWalkOfThem)
 {
     const double inf = std::numeric_limits<double>::infinity();
@@ -451,8 +432,6 @@ TEST(SignalFileTest, RandomTreesComputeAsAWalkOfThem)
         const std::string expr = text_of(tree);
         File f = load(exprs_file(2, {expr}));
         if (!f) {
-            /* Only the program's bounds, and clamp()'s constants, may
-             * refuse a tree */
             const std::string why = ecuio_last_error_detail();
             const bool bound =
                 why.find("33 steps") != std::string::npos ||
@@ -490,19 +469,13 @@ TEST(SignalFileTest, RandomTreesComputeAsAWalkOfThem)
 }
 
 namespace {
-
-/* line 1, column C: the place of expr's value in a one-line file */
 std::string at_expr(const std::string& text, const std::string& expr)
 {
     const size_t at = text.find("\"expr\":\"" + expr + "\"");
     return "line 1, column " + std::to_string(at + 8) + ": ";
 }
-
 } // namespace
 
-/* ADR-0062: a computed signal reads another in format 2; a circle, a
- * chain past 8 deep and an age bound on a computed input are refused at
- * the first signal of each in the file's order, at its expr */
 TEST(SignalFileTest, AChainLoadsAndItsRefusalsNameTheSignal)
 {
     const std::string chain = exprs_file(2, {"a + 1", "e * 2", "e1 + b"});
@@ -531,14 +504,12 @@ TEST(SignalFileTest, AChainLoadsAndItsRefusalsNameTheSignal)
               at_expr(text, "e + 1") +
                   "signal 'e' reads 'e': computed signals can't read in a "
                   "circle");
-    /* e reads the circle e1, e2, e3 without being on it: e1 is named */
     text = exprs_file(2, {"e1 + a", "e2 + 1", "e3 * 2", "e1 - 1"});
     EXPECT_EQ(refused(text),
               at_expr(text, "e2 + 1") +
                   "signal 'e1' reads 'e2', which reads 'e3', which reads "
                   "'e1': computed signals can't read in a circle");
 
-    /* 8 deep loads; 9 deep is refused at the signal 9 deep */
     std::vector<std::string> deep = {"a + 1"};
     for (int k = 1; k < 8; ++k) {
         deep.push_back(
@@ -552,7 +523,6 @@ TEST(SignalFileTest, AChainLoadsAndItsRefusalsNameTheSignal)
                   "signal 'e8' sits 9 computed signals deep: a chain goes 8 "
                   "deep at most");
 
-    /* A computed input's ages are its own inputs' */
     text =
         exprs_file(2, {"a + 1"},
                    R"({"key":"p","name":"P","kind":"computed","expr":"e + a",)"

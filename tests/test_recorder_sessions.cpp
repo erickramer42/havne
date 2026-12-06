@@ -9,7 +9,6 @@
 #include <cstdio>
 
 namespace {
-
 struct SessionsRecorded {
     struct Profile {
         Profile()
@@ -146,7 +145,6 @@ TEST(RecorderSessionTest, TheHeaderNamesEachModuleAskedAtTheAttach)
 }
 
 namespace {
-
 const char kDeclared[] =
     R"({"havne_signals": 1, "name": "Declared", "source": {"name": "t"},)"
     R"( "ecus": [{"id": "tcm", "rx": "7E9", "session": "extended"}],)"

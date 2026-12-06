@@ -17,7 +17,6 @@
 #include <string>
 
 namespace {
-
 using namespace session_operation;
 using namespace session_flash;
 namespace fs = std::filesystem;

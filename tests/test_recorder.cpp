@@ -1,13 +1,6 @@
-// File/layer: tests/test_recorder.cpp | test_core, Qt-free, C++17
-// Testing: UNIT: RecorderTest (test_core)
-//
-// Each case records into a folder of its own under TEMP/TMPDIR, removed
-// at the end.
 
 #include "test_recorder_support.h"
 
-/* Open makes <root>/<stamp>[ <label>] with the three files; the label is
- * reduced to what a folder's name may hold, and the folder is absolute */
 TEST(RecorderTest, OpenMakesTheFolderAndItsFiles)
 {
     Root root;
@@ -34,7 +27,6 @@ TEST(RecorderTest, OpenMakesTheFolderAndItsFiles)
     EXPECT_FALSE(fs::exists(folder / "markers.csv"));
     EXPECT_FALSE(fs::exists(folder / "latency.csv"));
 
-    /* A cut folder name says how long it is */
     char small[8];
     ASSERT_EQ(ecuio_recorder_get_folder(rec, small, sizeof small, &len),
               ECUIO_OK);
@@ -43,11 +35,6 @@ TEST(RecorderTest, OpenMakesTheFolderAndItsFiles)
     EXPECT_EQ(ecuio_recorder_close(rec, nullptr), ECUIO_OK);
 }
 
-/* The folder is the root as the caller spelled it, made absolute: a
- * relative root joins the working directory, "." and ".." go, and a
- * link in it stays (macOS's temporary directory is one, /var to
- * /private/var, and the app shows the folder relative to the root it
- * named) */
 TEST(RecorderTest, TheFolderKeepsTheRootAsTheCallerSpelledIt)
 {
     Root root;
@@ -78,16 +65,12 @@ TEST(RecorderTest, TheFolderKeepsTheRootAsTheCallerSpelledIt)
     fs::remove_all(cwd / relative, ec);
 
 #ifndef _WIN32
-    /* Making a link on Windows needs a privilege; GetFullPathNameW never
-     * follows one */
     fs::create_directory_symlink(root.path / "real", root.path / "link", ec);
     ASSERT_FALSE(ec) << ec.message();
     EXPECT_EQ(parent_of_folder(root.utf8() + "/link"), root.path / "link");
 #endif
 }
 
-/* No out, header lines missing for their count, an empty root: each
- * refused before anything is made, the root left as it was */
 TEST(RecorderTest, OpenRefusesEachBadArgument)
 {
     Root root;
@@ -106,7 +89,6 @@ TEST(RecorderTest, OpenRefusesEachBadArgument)
     EXPECT_FALSE(fs::exists(root.path)) << "nothing made";
 }
 
-/* What open and attach refuse */
 TEST(RecorderTest, OpenAndAttachRefuseWhatTheyMust)
 {
     Root root;
@@ -123,7 +105,6 @@ TEST(RecorderTest, OpenAndAttachRefuseWhatTheyMust)
     o.reserved[2] = 0;
     EXPECT_EQ(rec, nullptr);
 
-    /* A root that can't be a folder: a file stands where it would go */
     fs::create_directories(root.path);
     {
         std::ofstream(root.path / "a-file") << "x";
@@ -140,12 +121,9 @@ TEST(RecorderTest, OpenAndAttachRefuseWhatTheyMust)
 
     o.root_utf8 = r.c_str();
     ASSERT_EQ(ecuio_recorder_open(&o, &rec), ECUIO_OK);
-    /* Notes and marks before a session attaches have no zero */
     EXPECT_EQ(ecuio_recorder_note(rec, "early"), ECUIO_ERR_INVALID_ARGUMENT);
     EXPECT_EQ(ecuio_recorder_mark(rec, "early"), ECUIO_ERR_INVALID_ARGUMENT);
 
-    /* A started session takes a recorder (ADR-0056); a
-     * recorder that has had a session takes no other */
     ecuio_session_t* started = nullptr;
     ASSERT_EQ(ecuio_session_create("mock://started", &started), ECUIO_OK);
     ASSERT_EQ(ecuio_session_start(started), ECUIO_OK);
@@ -164,8 +142,6 @@ TEST(RecorderTest, OpenAndAttachRefuseWhatTheyMust)
     EXPECT_EQ(ecuio_session_record(s, fresh), ECUIO_OK);
     EXPECT_EQ(ecuio_session_record(s, fresh), ECUIO_ERR_INVALID_ARGUMENT);
 
-    /* One recorder holds one session; a session holds one recorder at a
-     * time */
     ecuio_session_t* other = nullptr;
     ASSERT_EQ(ecuio_session_create("mock://other", &other), ECUIO_OK);
     EXPECT_EQ(ecuio_session_record(other, fresh), ECUIO_ERR_INVALID_ARGUMENT);
@@ -180,9 +156,6 @@ TEST(RecorderTest, OpenAndAttachRefuseWhatTheyMust)
     EXPECT_EQ(ecuio_recorder_close(fresh, nullptr), ECUIO_OK);
     EXPECT_EQ(ecuio_recorder_close(rec, nullptr), ECUIO_OK);
 
-    /* An armed recorder (ADR-0063) needs a condition that
-     * records: none attached, or a set whose only record is switched off,
-     * is refused with the words, the recorder left for a later try */
     ecuio_record_options_t armed{};
     armed.root_utf8 = r.c_str();
     armed.flags = ECUIO_RECORD_ARMED;
@@ -232,68 +205,6 @@ TEST(RecorderTest, OpenAndAttachRefuseWhatTheyMust)
     EXPECT_EQ(ecuio_recorder_close(waiting, nullptr), ECUIO_OK);
 }
 
-/* Format 3 (ADR-0049): an enum's raw number in
- * signals.csv and its labels on label lines after its signal line, read
- * back through the reader. A label's comma and quotes are CSV-quoted, a
- * line break in one is a space; only the first def of a name writes
- * labels (the reader keeps that one's signal line), and an enum with no
- * entries or a number writes none. */
-constexpr uint32_t kEnumId = 0x110;
-ecuio_signal_def_t kEnumDefs[4];
-ecuio_enum_entry_t kEnumEntries[4];
-ecuio_signal_set_t kEnumSet;
-
-ecuio_enum_entry_t entry(uint32_t raw, const char* label)
-{
-    ecuio_enum_entry_t e{};
-    e.raw = raw;
-    std::strcpy(e.label, label);
-    return e;
-}
-
-void register_enum_profile()
-{
-    static bool done = false;
-    if (done)
-        return;
-    std::memset(kEnumDefs, 0, sizeof kEnumDefs);
-    for (int i = 0; i < 4; ++i) {
-        ecuio_signal_def_t& d = kEnumDefs[i];
-        d.id = static_cast<uint16_t>(i + 1);
-        d.message_id = kEnumId + static_cast<uint32_t>(i);
-        d.kind = ECUIO_VALUE_ENUM;
-        d.bit_length = 8;
-        d.scale = 1.0;
-    }
-    std::strcpy(kEnumDefs[0].name, "Fuel, System");
-    kEnumDefs[0].table_first = 0;
-    kEnumDefs[0].table_count = 3;
-    kEnumDefs[0].plot_rank = 1;
-    kEnumDefs[0].group = ECUIO_SIGNAL_GROUP_FUEL;
-    std::strcpy(kEnumDefs[1].name, "Fuel, Spare");
-    kEnumDefs[1].table_first = 3;
-    kEnumDefs[1].table_count = 1;
-    std::strcpy(kEnumDefs[2].name, "Mode"); /* no entries */
-    kEnumDefs[3].kind = ECUIO_VALUE_UINT;
-    std::strcpy(kEnumDefs[3].name, "Count");
-    kEnumEntries[0] = entry(1, "Open loop, cold");
-    kEnumEntries[1] = entry(2, "Closed \"loop\"");
-    kEnumEntries[2] = entry(4294967295u, "Two\nlines");
-    kEnumEntries[3] = entry(9, "Other");
-    kEnumSet = ecuio_signal_set_t{};
-    kEnumSet.layout_version = ECUIO_SIGNAL_SET_LAYOUT;
-    kEnumSet.count = 4;
-    kEnumSet.defs = kEnumDefs;
-    kEnumSet.enum_count = 4;
-    kEnumSet.enums = kEnumEntries;
-    ecuio_validation_t why{};
-    ASSERT_EQ(ecuio_profile_register("rec-enum", &kEnumSet, &why), ECUIO_OK)
-        << "code " << why.code << " at " << why.index;
-    done = true;
-}
-
-/* Notes after the session is destroyed still reach events.log; a note's
- * newlines are spaces, so it is one note line whatever it holds */
 TEST(RecorderTest, NotesOutliveTheSessionAndStayOneLine)
 {
     Root root;
@@ -317,8 +228,6 @@ TEST(RecorderTest, NotesOutliveTheSessionAndStayOneLine)
     EXPECT_EQ(events.find("\nlink  forged"), std::string::npos) << events;
 }
 
-/* A failed write stops the recording, not the session: the state says
- * why, notes are refused, and close reports it but frees the handle */
 TEST(RecorderTest, AFailedWriteStopsTheRecordingNotTheSession)
 {
     register_profile();
@@ -338,7 +247,6 @@ TEST(RecorderTest, AFailedWriteStopsTheRecordingNotTheSession)
               ECUIO_ERR_RECORDING_FAILED);
     EXPECT_EQ(ecuio_recorder_mark(rec.recorder, "late"),
               ECUIO_ERR_RECORDING_FAILED);
-    /* The session takes frames as before */
     for (int i = 0; i < 50; ++i) {
         dispatch(rec.session, kNumberId, std::string("\x02", 1));
     }

@@ -1,8 +1,3 @@
-// File/layer: tests/conversation_support.h | test_obd2, Qt-free
-// Testing: UNIT: what ConversationTest's files share: a module's table
-//          scripted by the case (Guest), and a bench (Bench) that steps
-//          the engine, the simulated ECU's security access and one
-//          module's conversation together with the time passed in
 
 #ifndef ECUIO_TESTS_CONVERSATION_SUPPORT_H
 #define ECUIO_TESTS_CONVERSATION_SUPPORT_H
@@ -16,35 +11,31 @@
 #include <memory>
 
 namespace conversation_run {
-
 using engine_talk_test::Bytes;
 using engine_talk_test::Ecu;
 using engine_talk_test::kMs;
 
 constexpr uint32_t kRx = 0x7E8;
 constexpr uint32_t kTx = 0x7E0;
-inline const Bytes kRow = engine_talk_test::kRow;     /* the rotation's read */
-inline const Bytes kGated = engine_talk_test::kGated; /* D210, once unlocked */
+inline const Bytes kRow = engine_talk_test::kRow;
+inline const Bytes kGated = engine_talk_test::kGated;
 
-/* A Guest's key_len for a key as long as its seed */
 constexpr int32_t kSeedsOwn = INT32_MIN;
 
-/* A module's code, scripted: what each export answers, and what it was
- * handed */
 struct Guest {
-    uint32_t rx = kRx; /* the IDs begin expects */
+    uint32_t rx = kRx;
     uint32_t tx = kTx;
     int32_t begin_answer = 3;
     ecuio_guest_fault begin_fault = ecuio_guest_fault::none;
-    std::deque<Bytes> requests; /* next_request's, one a call; none: 0 */
-    bool raw = false;           /* answer raw_length once, nothing written */
+    std::deque<Bytes> requests;
+    bool raw = false;
     int32_t raw_length = 0;
-    ecuio_guest_fault next_fault = ecuio_guest_fault::none; /* once */
-    int32_t fault_kind = 0; /* accept of this kind faults with accept_fault */
+    ecuio_guest_fault next_fault = ecuio_guest_fault::none;
+    int32_t fault_kind = 0;
     ecuio_guest_fault accept_fault = ecuio_guest_fault::none;
-    int32_t key_len = kSeedsOwn;   /* the key's length to answer */
-    bool wrong_key = false;        /* the key's first byte changed */
-    std::function<void()> on_seed; /* the module's time with the seed */
+    int32_t key_len = kSeedsOwn;
+    bool wrong_key = false;
+    std::function<void()> on_seed;
 
     struct Accepted {
         int32_t kind;
@@ -55,7 +46,6 @@ struct Guest {
     int polls = 0;
     int ends = 0;
 
-    /* What accept of kind was handed, in order */
     std::vector<Bytes> of_kind(int32_t kind) const
     {
         std::vector<Bytes> out;
@@ -174,9 +164,6 @@ inline ecuio_plugin_security_level_t level(uint8_t lvl, uint8_t bytes,
     return l;
 }
 
-/* The manifest's part a case takes unless it says otherwise: 22 whole,
- * 19 02 and 2C 01 by sub-function, 27 with the simulated ECU's levels
- * (01 of 4 bytes, 03 of 16) */
 inline std::vector<ecuio_plugin_service_t> default_services()
 {
     return {service(0x22, {}), service(0x19, {0x02}), service(0x2C, {0x01}),
@@ -188,8 +175,6 @@ inline std::vector<ecuio_plugin_security_level_t> default_levels()
     return {level(0x01, 4), level(0x03, 16)};
 }
 
-/* The engine (one channel, kRow in its rotation, ISO-TP whole), the
- * strict simulated ECU and one module's conversation on channel 0 */
 struct Bench {
     std::unique_ptr<ecuio_request_engine> e =
         std::make_unique<ecuio_request_engine>();
@@ -198,14 +183,13 @@ struct Bench {
     Guest guest;
     Ecu ecu;
     int64_t now = 0;
-    std::vector<Bytes> sent; /* every request on the wire, in order */
-    Bytes lose_on;    /* answered 7F <sid> 7F once: the session is lost */
-    Bytes pending_on; /* answered 7F <sid> 78 first, then its reply */
-    Bytes fail_on;    /* its write fails */
+    std::vector<Bytes> sent;
+    Bytes lose_on;
+    Bytes pending_on;
+    Bytes fail_on;
     std::vector<ecuio_plugin_service_t> services = default_services();
     std::vector<ecuio_plugin_security_level_t> levels = default_levels();
 
-    /* Made and begun; with begin 3 until the session is entered */
     void start()
     {
         ASSERT_NO_FATAL_FAILURE(engine_talk_test::engine(e.get()));
@@ -226,12 +210,11 @@ struct Bench {
             pass();
         }
         ASSERT_EQ(e->chans[0].session_step, ECUIO_SESSION_STATE_ENTERED);
-        passes(2); /* past the entry: a 7F now is a lost session */
+        passes(2);
         sent.clear();
         ecu.heard.clear();
     }
 
-    /* The ECU's answer to q, with the case's faults */
     Bytes answer(const Bytes& q)
     {
         if (!lose_on.empty() && q == lose_on) {
@@ -242,7 +225,6 @@ struct Bench {
         return ecu(q);
     }
 
-    /* A frame on channel 0, to the engine and the conversation */
     void frame(const Bytes& b)
     {
         (void)ecuio_engine_on_frame(e.get(), 0, b.data(),
@@ -252,8 +234,6 @@ struct Bench {
                                  static_cast<uint32_t>(b.size()));
     }
 
-    /* One pass, as a worker's: the conversation's step, channel 0's next
-     * request sent and answered, the step again. The bytes sent, or none. */
     Bytes pass()
     {
         ecuio_conversation_step(v.get(), e.get(), now);
@@ -294,8 +274,6 @@ struct Bench {
         }
     }
 
-    /* Steps until the module's next request is offered, at most a second
-     * on: the poll is paced while it had nothing */
     void until_offered()
     {
         for (int i = 0; i < 100 && !e->chans[0].talk.offered; ++i) {
@@ -312,7 +290,6 @@ struct Bench {
         }
     }
 
-    /* Passes until a fault ends the conversation, at most n */
     void until_faulted(int n = 20)
     {
         for (int i = 0;
@@ -322,7 +299,6 @@ struct Bench {
         }
     }
 
-    /* Passes until the word's attempt has ended, at most n */
     void until_word_ended(int n = 40)
     {
         const uint32_t before = v->report.words_ended;
@@ -337,12 +313,10 @@ struct Bench {
     }
 };
 
-/* How often q went on the wire */
 inline size_t heard(const Bench& b, const Bytes& q)
 {
     return engine_talk_test::count_of(b.sent, q);
 }
-
 } // namespace conversation_run
 
 #endif /* ECUIO_TESTS_CONVERSATION_SUPPORT_H */

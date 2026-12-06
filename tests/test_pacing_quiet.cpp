@@ -1,13 +1,3 @@
-// File/layer: tests/test_pacing_quiet.cpp | test_pacing, Qt-free, C++17
-// Testing: UNIT: PacingTest (test_pacing)
-//
-// Modules that answer nothing (off, asleep, not fitted) beside modules
-// that answer, on the pacing bench (tests/pacing_bench.h), judged by the
-// answering signals' update intervals (cli/summary_lines.h's tally, its
-// P50 read at an eighth octave's top). Each pin is a bound the engine's
-// quiet module rule (core/src/request_engine_quiet.h) meets: without it,
-// through the MX+ model each silent row costs every lap its NO DATA, and
-// under the J2534 hold an absent module's probes hold the segmented rows.
 
 #include "pacing_bench.h"
 
@@ -20,7 +10,6 @@
 #include <vector>
 
 namespace {
-
 pacing::sim_timing car_idle()
 {
     pacing::sim_timing t;

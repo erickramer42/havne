@@ -1,20 +1,10 @@
-// File/layer: tests/test_health_baseline.cpp | test_core, Qt-free, C++17
-// Testing: UNIT: HealthTest, HealthCancelTest (test_core)
 
 #include "test_health_support.h"
 #include "test_paths.h"
 
 namespace {
-
-// ---- The vehicle's baseline (ADR-0049 "a vehicle's
-// baseline") ----
-
-/* A baseline's folder, named as the app names a recording's: its stamp
- * and the vehicle's label, which no report may hold */
 const char* const kBaseline = "20261101-090000 Daily driver";
 
-/* A baseline's events.log, all the report reads of it: started 2026-11-01
- * at 09:00 UTC, 312.4 s long, an ELM327 session's under obd2 */
 std::string baseline_log(const std::string& before = std::string(),
                          const std::string& after = std::string())
 {
@@ -37,10 +27,6 @@ const char* const kBaselineLine =
     "\nBaseline: the vehicle's baseline recording, started "
     "2026-11-01T09:00:00Z, 312.400 s (elm327), profile obd2\n";
 
-/* The report names the baseline by its start, length, backend and
- * profile, in both formats; nothing else in the report changes, and
- * neither its folder's name, its label nor its URI's port is written. A
- * baseline of "" is none, as NULL is. */
 TEST(HealthTest, AReportNamesTheBaselineByItsStartNeverItsFolder)
 {
     Folder f;
@@ -78,7 +64,6 @@ TEST(HealthTest, AReportNamesTheBaselineByItsStartNeverItsFolder)
         EXPECT_EQ(out.find("COM4"), std::string::npos);
     }
 
-    /* Without one, null and no line; the rest the same bytes */
     const Reported plain_json(f, rec, ECUIO_HEALTH_JSON);
     const Reported plain_text(f, rec, ECUIO_HEALTH_TEXT, 0, 0, "");
     ASSERT_EQ(plain_text.status, ECUIO_OK) << plain_text.detail;
@@ -92,8 +77,6 @@ TEST(HealthTest, AReportNamesTheBaselineByItsStartNeverItsFolder)
     EXPECT_EQ(without, plain_text.bytes);
 }
 
-/* The report's own recording as its baseline is said to be it, and so is
- * a copy of it (the same start); a session's report never is */
 TEST(HealthTest, TheReportsOwnRecordingAsItsBaselineIsSaidToBeIt)
 {
     Folder f;
@@ -132,8 +115,6 @@ TEST(HealthTest, TheReportsOwnRecordingAsItsBaselineIsSaidToBeIt)
     ecuio_session_destroy(s);
 }
 
-/* A baseline that can't be read says why in both formats, never its
- * path, and the report is still written */
 TEST(HealthTest, ABaselineThatCantBeReadSaysWhyAndTheReportIsWritten)
 {
     Folder f;
@@ -175,11 +156,6 @@ TEST(HealthTest, ABaselineThatCantBeReadSaysWhyAndTheReportIsWritten)
     }
 }
 
-/* events.log is taken as the reader takes it: a byte order mark skipped,
- * format 1 by its first line's ending; a baseline with no utc line has
- * no start, one with no timed line no length; and a line past the
- * reader's room is one line, its rest never read as a timed line of its
- * own */
 TEST(HealthTest, ABaselinesEventsLogIsReadAsTheReadersIs)
 {
     Folder f;
@@ -187,8 +163,6 @@ TEST(HealthTest, ABaselinesEventsLogIsReadAsTheReadersIs)
     const std::string old_header = "Havne 0.3.2 session recording (ADR-0017)\n"
                                    "profile  obd2\n"
                                    "\n";
-    /* the reader's room is kRowMax + 1 bytes a read: the line's rest
-     * starts with a timed line's shape */
     const std::string note = "09:00:02.000  +2.000  note  ";
     const std::string long_line =
         note +
@@ -224,9 +198,6 @@ TEST(HealthTest, ABaselinesEventsLogIsReadAsTheReadersIs)
     EXPECT_EQ(b->find("backend")->text, "unknown");
 }
 
-// ---- a cancel (ecuio_health_export_with) ----
-
-/* Counts its asks and stops the report at the stop_at-th (0: never) */
 struct Asks {
     unsigned long count = 0;
     unsigned long stop_at = 0;
@@ -239,8 +210,6 @@ int ask(void* user)
     return a->stop_at != 0 && a->count >= a->stop_at ? 1 : 0;
 }
 
-/* f's <folder> reported as JSON to <name>, through
- * ecuio_health_export_with with asks (NULL: a NULL cancel) */
 ecuio_status_t report_with(const Folder& f, const std::string& folder,
                            const std::string& name, Asks* asks,
                            ecuio_health_report_t* r = nullptr)
@@ -257,7 +226,6 @@ ecuio_status_t report_with(const Folder& f, const std::string& folder,
                                     r);
 }
 
-/* The replay fixture's frames under obd2, at <name> */
 void fixture_recording(const Folder& f, const std::string& name)
 {
     std::error_code ec;
@@ -272,9 +240,6 @@ void fixture_recording(const Folder& f, const std::string& name)
             "\n");
 }
 
-/* A stop at each ask in turn: CANCELED with its words and the report
- * zeroed, no ask after the one that stopped it, and no file at the name
- * or beside it */
 TEST(HealthCancelTest, AStopAtEachAskInTurnWritesNothing)
 {
     Folder f;
@@ -305,5 +270,4 @@ TEST(HealthCancelTest, AStopAtEachAskInTurnWritesNothing)
         }
     }
 }
-
 } // namespace

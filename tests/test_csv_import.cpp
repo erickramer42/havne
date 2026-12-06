@@ -1,19 +1,8 @@
-// File/layer: tests/test_csv_import.cpp | test_core, Qt-free, C++17
-// Testing: UNIT: CsvImportTest (test_core)
-//
-// csv_import.h's column map, RFC 4180 reader and pass over bytes in
-// memory (Pass), and ecuio_import's CSV in as a recording (Imported):
-// its signals.csv and events.log read back through ecuio_recording_open,
-// the report, each refusal at its line, each bound at its edge, and the
-// two made-up loggers' files in tests/fixtures/import/csv/
-// (ECUIO_IMPORT_FIXTURES, a compile definition). Each import case writes
-// into a folder of its own under TEMP/TMPDIR, removed at the end.
 
 #include "test_csv_import_support.h"
 #include "test_paths.h"
 
 namespace {
-
 std::string refused_map(const std::string& map_json)
 {
     csv::column_map m;
@@ -50,7 +39,7 @@ TEST(CsvImportTest, AMapReadsEachKey)
     EXPECT_EQ(m.time_column, "Time (s)");
     EXPECT_EQ(m.unit, csv::time_unit::s);
     ASSERT_TRUE(m.has_start);
-    EXPECT_EQ(m.start_us, int64_t{1793883802125000}); /* 13:03:22.125Z */
+    EXPECT_EQ(m.start_us, int64_t{1793883802125000});
     EXPECT_EQ(m.missing, (std::vector<std::string>{"---", "NaN"}));
     ASSERT_EQ(m.signals.size(), 3u);
     EXPECT_EQ(m.signals[0].name, "RPM");
@@ -58,10 +47,10 @@ TEST(CsvImportTest, AMapReadsEachKey)
     EXPECT_EQ(m.signals[0].rank, 4u);
     EXPECT_EQ(m.signals[0].group, 1u);
     EXPECT_TRUE(m.signals[1].text);
-    EXPECT_EQ(m.signals[1].rank, 0u); /* a text never plots */
+    EXPECT_EQ(m.signals[1].rank, 0u);
     EXPECT_EQ(m.signals[1].decimals, 0u);
     EXPECT_EQ(m.signals[2].decimals, 2u);
-    EXPECT_EQ(m.signals[2].rank, 3u); /* the map's order */
+    EXPECT_EQ(m.signals[2].rank, 3u);
 }
 
 TEST(CsvImportTest, EveryMapRefusalSaysWhy)
@@ -75,8 +64,7 @@ TEST(CsvImportTest, EveryMapRefusalSaysWhy)
         {map_of("t", "s", kRpm, "\"shade\": 1"), "unknown key 'shade'"},
         {R"({"time": {"column": "t", "unit": "s"}, "signals": [{"column": "a", "name": "A"}]})",
          "\"havne_column_map\": 1"},
-        {map_of("t", "s", kRpm, "\"havne_column_map\": 2"),
-         "line 1"}, /* a key twice */
+        {map_of("t", "s", kRpm, "\"havne_column_map\": 2"), "line 1"},
         {R"({"havne_column_map": 2, "time": {"column": "t", "unit": "s"}, "signals": [{"column": "a", "name": "A"}]})",
          "reads version 1 only"},
         {map_of("t", "minutes", kRpm), "\"unit\" in time"},
@@ -162,7 +150,7 @@ TEST(CsvImportTest, QuotedFieldsKeepDelimitersQuotesAndLineBreaks)
     EXPECT_EQ(p.got[3].value, "say \"2\"");
     EXPECT_EQ(p.got[5].value, "two\nlines");
     EXPECT_EQ(p.got[4].us, 1000000u);
-    EXPECT_EQ(p.out.lines, 5u); /* the quoted line break counts */
+    EXPECT_EQ(p.out.lines, 5u);
     EXPECT_EQ(p.out.rows, 3u);
     EXPECT_EQ(p.out.values, 6u);
 }
@@ -230,7 +218,7 @@ TEST(CsvImportTest, ATimeALittleBackTakesTheRowBeforesTime)
     ASSERT_TRUE(p.ok) << p.why;
     ASSERT_EQ(p.got.size(), 4u);
     EXPECT_EQ(p.got[1].us, 0u);
-    EXPECT_EQ(p.got[2].us, 0u); /* 99.5 ms back from 1000: still 1000 */
+    EXPECT_EQ(p.got[2].us, 0u);
     EXPECT_EQ(p.got[3].us, 200000u);
     EXPECT_TRUE(
         Pass(map_of("Time", "us", kRpm), "Time,Engine Speed\n100000,1\n0,2\n")
@@ -245,14 +233,14 @@ TEST(CsvImportTest, EachTimeFormReadsToItsMicroseconds)
     Pass s(map_of("t", "s", kRpm), "t,Engine Speed\n-1.5,1\n0.000001,2\n");
     ASSERT_TRUE(s.ok) << s.why;
     EXPECT_EQ(s.got[1].us, 1500001u);
-    EXPECT_FALSE(s.out.has_utc); /* no start: no UTC time */
+    EXPECT_FALSE(s.out.has_utc);
 
     Pass start(
         map_of("t", "s", kRpm, "\"start\": \"2026-11-05T22:03:22.125+09:00\""),
         "t,Engine Speed\n12.5,1\n13.5,2\n");
     ASSERT_TRUE(start.ok) << start.why;
     EXPECT_TRUE(start.out.has_utc);
-    EXPECT_EQ(start.out.utc_start_us, 1793883802125000u); /* the first row's */
+    EXPECT_EQ(start.out.utc_start_us, 1793883802125000u);
     EXPECT_EQ(start.out.duration_us, 1000000u);
 
     Pass iso(map_of("t", "iso8601", kRpm),
@@ -386,5 +374,4 @@ TEST(CsvImportTest, TheReadersBoundsHoldAtTheirEdges)
     EXPECT_FALSE(
         Pass(mt, head + "0," + std::string(csv::kTextMax + 1, 'c') + "\n").ok);
 }
-
 } // namespace

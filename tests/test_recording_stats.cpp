@@ -1,10 +1,7 @@
-// File/layer: tests/test_recording_stats.cpp | test_core, Qt-free, C++17
-// Testing: UNIT: RecordingStatsTest (test_core)
 
 #include "test_recording_support.h"
 
 namespace {
-
 constexpr uint64_t kNone = ECUIO_RECORDING_NONE;
 
 ecuio_recording_stats_t stats_of(const Reader& r, uint32_t signal, uint64_t t0,
@@ -27,7 +24,7 @@ struct RawStats {
     uint64_t samples = 0;
     uint64_t valued = 0;
     double sum = 0.0;
-    double magnitude = 0.0; /* the sum of |x|, for the mean's bound */
+    double magnitude = 0.0;
     double lowest = NAN;
     double highest = NAN;
     uint64_t lowest_us = kNone;

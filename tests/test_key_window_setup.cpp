@@ -1,8 +1,3 @@
-// File/layer: tests/test_key_window_setup.cpp | test_core, Qt-free, C++17
-// Testing: UNIT: KeyWindowSetupTest (what a requesting transport's setup
-//          gives the key's window, core/src/request_setup.h: the channels
-//          marked functional from their tx IDs, and every window ended
-//          while the link isn't OK)
 
 #include <gtest/gtest.h>
 
@@ -16,8 +11,6 @@
 #include <memory>
 
 namespace {
-
-/* A seed sent and answered on channel c at now_us: its window is open */
 void open_window(ecuio_request_engine* e, uint32_t c, int64_t now_us)
 {
     const uint8_t seed[2] = {0x27, 0x01};
@@ -97,5 +90,4 @@ TEST(KeyWindowSetupTest, AChannelIsFunctionalByItsRequestId)
 {
     CASE_ROWS_RUN(channel_functional);
 }
-
 } // namespace

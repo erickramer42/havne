@@ -1,16 +1,7 @@
-// File/layer: tests/test_signal_file_format3.cpp | C++17, Qt-free, every platform
-// Testing: UNIT: SignalFileFormat3Test (test_signals)
-//
-// Signal-file format 3 (ADR-0065): a name that repeats, a
-// signal named as a base def read beside it, one address for one signal;
-// an ECU's name, which any format takes, and the module getter.
 
 #include "test_signal_file_support.h"
 
 namespace {
-
-/* A file of the given format around its signals' JSON; head is any
- * member more, ending in a comma */
 std::string
 file_of(unsigned format, const std::string& signals,
         const std::string& head = R"("ecus":[{"id":"pcm","rx":"7E8"}],)")
@@ -20,7 +11,6 @@ file_of(unsigned format, const std::string& signals,
            signals + "]}";
 }
 
-/* A number signal read by DID, one byte at the given place */
 std::string did(const std::string& key, const std::string& name,
                 const std::string& number, unsigned byte = 0,
                 const std::string& more = "")
@@ -43,7 +33,6 @@ ecuio_signal_module_t module_at(const ecuio_signal_file_t* f, uint32_t index,
     }
     return m;
 }
-
 } // namespace
 
 TEST(SignalFileFormat3Test, AnEcusSessionIsReadInAnyFormat)
@@ -68,7 +57,6 @@ TEST(SignalFileFormat3Test, AnEcusSessionIsReadInAnyFormat)
     ASSERT_NE(d, nullptr) << ecuio_last_error_detail();
     EXPECT_EQ(module_at(d.get(), 1).session, ECUIO_CHANNEL_SESSION_DEFAULT);
 
-    /* An entry at the base's engine ECU declares the base channel's */
     File base = load(file_of(3, did("a", "A", "D100"),
                              R"("extends":"obd2","ecus":[{"id":"pcm",)"
                              R"("rx":"7E8","session":"extended"}],)"));
@@ -153,7 +141,6 @@ TEST(SignalFileFormat3Test, TheModuleGetterFollowsItsContract)
     EXPECT_STREQ(ecuio_last_error_detail(),
                  "the module needs a file and a struct to fill");
 
-    /* A struct smaller than this core's is refused, untouched */
     m.struct_size = sizeof m - 1;
     ecuio_signal_module_t small = m;
     EXPECT_EQ(ecuio_signal_file_module(f.get(), 0, &m),
@@ -162,7 +149,6 @@ TEST(SignalFileFormat3Test, TheModuleGetterFollowsItsContract)
     EXPECT_STREQ(ecuio_last_error_detail(),
                  "the module's struct_size is 135, under its 136 bytes");
 
-    /* At the count and past it: refused, out untouched */
     m = untouched;
     m.struct_size = sizeof m;
     const ecuio_signal_module_t sized = m;
@@ -174,7 +160,6 @@ TEST(SignalFileFormat3Test, TheModuleGetterFollowsItsContract)
               ECUIO_ERR_INVALID_ARGUMENT);
     EXPECT_EQ(std::memcmp(&m, &sized, sizeof m), 0);
 
-    /* A larger struct is filled to this core's size, the rest kept */
     struct Wide {
         ecuio_signal_module_t m;
         uint32_t after;
@@ -185,7 +170,6 @@ TEST(SignalFileFormat3Test, TheModuleGetterFollowsItsContract)
     EXPECT_EQ(wide.m.struct_size, sizeof(ecuio_signal_module_t));
     EXPECT_EQ(wide.after, 0x5A5A5A5Au);
     EXPECT_STREQ(wide.m.id, "pcm");
-    /* Every byte past each text is zero */
     for (size_t i = std::strlen(wide.m.id); i < sizeof wide.m.id; ++i) {
         EXPECT_EQ(wide.m.id[i], '\0');
     }

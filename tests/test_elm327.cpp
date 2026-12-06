@@ -1,6 +1,3 @@
-// File/layer: tests/test_elm327.cpp | GTest, UNIT tier, headless CI job
-// Testing: UNIT: Elm327ProtocolTest (test_elm327); HARNESS: Elm327TcpTest
-//          (test_elm327)
 
 #include <gtest/gtest.h>
 
@@ -16,7 +13,6 @@
 #include "request_engine.h"  /* core/src: replies reaching the engine */
 
 namespace {
-
 std::vector<std::string> events_of(elm327_reader& r, const std::string& bytes)
 {
     std::vector<std::string> out;
@@ -65,7 +61,7 @@ Reassembled reassemble(const std::string& bytes,
                        const std::vector<size_t>& chunks)
 {
     elm327_reader r;
-    static isotp_rx iso; /* too big for a stack (isotp.h) */
+    static isotp_rx iso;
     iso = isotp_rx();
     Reassembled out;
     size_t at = 0;
@@ -270,7 +266,6 @@ TEST(Elm327ProtocolTest, FrameLinesFollowTheAddressingMode)
 }
 
 namespace {
-
 isotp_result take(isotp_rx& iso, const char* line, isotp_message* m,
                   bool ext29 = false)
 {
@@ -478,7 +473,6 @@ TEST(Elm327ProtocolTest, VersionStringsAndEchoesAreRecognized)
 }
 
 namespace {
-
 ecuio_signal_def_t pid_def(uint8_t pid, uint16_t start_byte, uint8_t bytes)
 {
     ecuio_signal_def_t d{};
@@ -506,19 +500,13 @@ ecuio_signal_set_t set_of(const ecuio_signal_def_t* defs, uint32_t n)
 TEST(Elm327ProtocolTest, TheCountDigitGoesToPidsWhoseDefsFitOneFrame)
 {
     ecuio_signal_def_t defs[9] = {
-        pid_def(0x0C, 2, 2), /* rpm: ends at 4 */
-        pid_def(0x42, 2, 2),
-        pid_def(0x7F, 3, 4), /* the first field of a long reply: ends at 7 */
-        pid_def(0x81, 3, 4), /* fits, but the next def doesn't */
-        pid_def(0x81, 7, 4), /* ends at 11 */
-        pid_def(0x01, 2, 1),
-        pid_def(0x02, 2, 1),
-        pid_def(0x68, 2, 1), /* ends at 3, but J1979's record is 7 bytes */
-        pid_def(0xB5, 3, 4), /* a PID J1979's table doesn't define */
+        pid_def(0x0C, 2, 2), pid_def(0x42, 2, 2), pid_def(0x7F, 3, 4),
+        pid_def(0x81, 3, 4), pid_def(0x81, 7, 4), pid_def(0x01, 2, 1),
+        pid_def(0x02, 2, 1), pid_def(0x68, 2, 1), pid_def(0xB5, 3, 4),
     };
-    defs[5].kind = ECUIO_VALUE_TEXT; /* to the end of the payload */
+    defs[5].kind = ECUIO_VALUE_TEXT;
     defs[5].bit_length = 0;
-    defs[6].kind = ECUIO_VALUE_HEX; /* 2 to 7 */
+    defs[6].kind = ECUIO_VALUE_HEX;
     defs[6].bit_length = 0;
     defs[6].byte_length = 5;
     const ecuio_signal_set_t set = set_of(defs, 9);
@@ -692,26 +680,26 @@ TEST(Elm327TcpTest, AddressesAreADottedIpv4AndAPort)
         EXPECT_EQ(port, g.port) << g.name;
     }
     const char* const bad[] = {
-        "192.168.4.1",       /* no port */
-        "192.168.4.1:",      /* an empty port */
-        "192.168.4.1:0",     /* port 0 */
-        "192.168.4.1:65536", /* past 65535 */
-        "192.168.4.1:023",   /* a leading zero */
-        "192.168.4.1:2a",    /* not digits */
-        "192.168.4.1:23:1",  /* two colons */
-        "192.168.4:23",      /* three octets */
-        "192.168.4.1.5:23",  /* five */
-        "192.168.4.256:23",  /* an octet past 255 */
-        "192.168.04.1:23",   /* a leading zero in an octet */
-        "192.168..1:23",     /* an empty octet */
-        ".192.168.4.1:23",   /* a stray dot */
+        "192.168.4.1",
+        "192.168.4.1:",
+        "192.168.4.1:0",
+        "192.168.4.1:65536",
+        "192.168.4.1:023",
+        "192.168.4.1:2a",
+        "192.168.4.1:23:1",
+        "192.168.4:23",
+        "192.168.4.1.5:23",
+        "192.168.4.256:23",
+        "192.168.04.1:23",
+        "192.168..1:23",
+        ".192.168.4.1:23",
         "192.168.4.1.:23",
         "-1.168.4.1:23",
-        " 192.168.4.1:23", /* a space */
-        "obdx.local:23",   /* a host name */
-        "[::1]:23",        /* IPv6 */
+        " 192.168.4.1:23",
+        "obdx.local:23",
+        "[::1]:23",
         "::1",
-        "COM5", /* serial ports */
+        "COM5",
         "/dev/ttyUSB0",
         "",
     };

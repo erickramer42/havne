@@ -1,14 +1,9 @@
-// File/layer: tests/test_core_replay.cpp | GTest, UNIT tier, headless CI job
-// Testing: UNIT: CoreTest (test_core)
 
 #include "core_test_support.h"
 
 using namespace core_test;
 
 namespace {
-
-/* The DID replies the mock answers with, kept whole: at most kMax, each
- * one a frame (4 KB) on the heap. */
 struct DidCapture {
     static constexpr size_t kMax = 24;
     std::vector<ecuio_frame_t> frames;
@@ -24,12 +19,8 @@ void capture_did_cb(const ecuio_frame_t* frame, void* user_data)
         cap->count.fetch_add(1);
     }
 }
-
 } // namespace
 
-/* Under uds-generic the mock answers each of the session's DIDs every
- * tick, from the ECU the def names, so the app shows the profile with no
- * hardware: a number that counts the ticks and a text naming the DID. */
 TEST(CoreTest, MockAnswersTheSessionsDids) {
     ecuio_session_t* session = nullptr;
     ASSERT_EQ(ecuio_session_create(
@@ -43,7 +34,7 @@ TEST(CoreTest, MockAnswersTheSessionsDids) {
               ECUIO_OK);
     ASSERT_EQ(ecuio_session_start(session), ECUIO_OK);
     wait_for([&cap]() { return cap.count.load() >= 9; }, 5000);
-    EXPECT_EQ(ecuio_session_close(session), ECUIO_OK);   /* joins the worker */
+    EXPECT_EQ(ecuio_session_close(session), ECUIO_OK);
 
     ASSERT_GE(cap.count.load(), size_t{9}) << "three DIDs over three ticks";
     size_t seen[3] = {0, 0, 0};
@@ -85,8 +76,6 @@ TEST(CoreTest, MockAnswersTheSessionsDids) {
     }
     ecuio_session_destroy(session);
 }
-
-// ---- replay:// (ADR-0023) ----
 
 TEST(CoreTest, WorkersAllocateNothingPerFrame)
 {
@@ -273,9 +262,6 @@ TEST(CoreTest, ReplaySendsTheRecordedFramesAtTheirRebasedTimes)
     }
 }
 
-/* Six rows a second apart by host_us, their adapter stamps 7 s ahead and
- * 0.25 s apart, so a stretch chosen by host_us and timed by timestamp_us
- * shows which clock does which; row i carries 41 0D i */
 std::string stretch_rows()
 {
     std::string text = kFramesHeader;
@@ -643,8 +629,4 @@ TEST(CoreTest, ReplayStopsAtARowThatTurnedBadAfterAttach)
                      "couldn't open the recording's frames.csv");
     }
 }
-
-/* The path must be absolute; a folder means its frames.csv; speed, loop
- * and unknown keys are judged before the file is read */
-/* ---- Fault injection on a replay (ADR-0041) ---- */
 

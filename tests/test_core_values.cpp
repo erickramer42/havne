@@ -1,27 +1,18 @@
-// File/layer: tests/test_core_values.cpp | GTest, UNIT tier, headless CI job
-// Testing: UNIT: CoreTest (test_core)
 
 #include "core_test_support.h"
 
 using namespace core_test;
 
 namespace {
-
-/* The frame callbacks' count when each values callback ran, and a
- * values callback the first frame callback registers */
 struct OrderCtx {
     ecuio_session_t* session = nullptr;
     int frames = 0;
     std::vector<int> frames_at_values;
     int late_batches = 0;
 };
-
 } // namespace
 
 namespace {
-
-/* The first values callback unregisters the second and registers a
- * third, on the first batch only */
 struct ValuesSwap {
     ecuio_session_t* session = nullptr;
     int removed = 0;
@@ -48,7 +39,6 @@ void values_swapping_cb(const ecuio_value_batch_t*, void* user_data)
         ecuio_register_values_callback(c->session, values_added_cb, c);
     }
 }
-
 } // namespace
 
 TEST(CoreTest, ValuesReachTheListAsItStoodWhenTheFrameArrived)
@@ -192,8 +182,9 @@ TEST(CoreTest, ValuesReachTheListAsItStoodWhenTheFrameArrived)
     }
 }
 
-/* Computing allocates nothing on the worker, as decoding doesn't
- * (CoreTest.WorkersAllocateNothingPerFrame's rule) */
+namespace {
+} // namespace
+
 TEST(CoreTest, ComputingValuesAllocatesNothing)
 {
     static ComputedSet s;
@@ -217,8 +208,3 @@ TEST(CoreTest, ComputingValuesAllocatesNothing)
     ecuio_session_destroy(session);
     EXPECT_EQ(ecuio_profile_unregister("test-computed-new"), ECUIO_OK);
 }
-
-namespace {
-
-} // namespace
-

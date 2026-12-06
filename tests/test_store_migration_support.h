@@ -1,5 +1,3 @@
-// File/layer: tests/test_store_migration_support.h | GTest + QtCore, app-layer tests
-// Testing: BRIDGE: the helpers of test_store_migration*.cpp (test_bridge)
 
 #pragma once
 

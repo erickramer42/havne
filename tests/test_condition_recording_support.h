@@ -1,5 +1,3 @@
-// File/layer: tests/test_condition_recording_support.h | test_core, Qt-free, C++17
-// Testing: UNIT: the helpers of test_condition_recording*.cpp (test_core)
 
 #pragma once
 
@@ -27,11 +25,9 @@
 #include <thread>
 #include <vector>
 
-/* test_core.cpp's: operator new's calls on this thread */
 unsigned long news_on_this_thread();
 
 namespace {
-
 namespace fs = std::filesystem;
 
 struct Session {
@@ -46,13 +42,11 @@ struct Session {
     Session& operator=(const Session&) = delete;
 };
 
-/* A set file of the conditions' JSON */
 inline std::string set_of(const std::string& conditions)
 {
     return R"({"havne_conditions":1,"conditions":[)" + conditions + "]}";
 }
 
-/* One condition on engine speed: its key, its test and anything after */
 inline std::string on_rpm(const std::string& key, const std::string& test,
                    const std::string& rest = "")
 {
@@ -72,8 +66,6 @@ inline ecuio_status_t attach_json(ecuio_session_t* s, const std::string& json)
     return st;
 }
 
-/* Engine speed (PID 0C, a quarter of a turn per count) on 0x7E8 at a session
- * time, dispatched as the worker would */
 inline void engine_speed(ecuio_session_t* s, uint64_t t_us, unsigned turns)
 {
     static ecuio_frame_t f;
@@ -89,7 +81,6 @@ inline void engine_speed(ecuio_session_t* s, uint64_t t_us, unsigned turns)
     ecuio_session_dispatch_callbacks(s, &f);
 }
 
-/* The session's events, as its conditions callback gave them */
 struct Events {
     std::mutex m;
     std::vector<ecuio_condition_event_t> all;
@@ -102,7 +93,6 @@ struct Events {
     }
 };
 
-/* A scratch folder of the case's own, removed at the end */
 struct Root {
     fs::path path;
     Root()
@@ -145,7 +135,6 @@ inline fs::path folder_of(const ecuio_recorder_t* recorder)
     return fs::u8path(buf);
 }
 
-/* A file's bytes as they are */
 inline std::string read_bytes(const fs::path& p)
 {
     std::ifstream f(p, std::ios::binary);
@@ -154,7 +143,6 @@ inline std::string read_bytes(const fs::path& p)
     return ss.str();
 }
 
-/* A text file's lines, carriage returns dropped */
 inline std::vector<std::string> lines_of(const fs::path& p)
 {
     std::vector<std::string> lines;
@@ -169,7 +157,6 @@ inline std::vector<std::string> lines_of(const fs::path& p)
     return lines;
 }
 
-/* events.log's lines of a kind ("cond", "drop"): what follows the kind */
 inline std::vector<std::string> kind_lines(const fs::path& folder, const char* kind)
 {
     const std::string key = std::string("  ") + kind + "  ";
@@ -183,7 +170,6 @@ inline std::vector<std::string> kind_lines(const fs::path& folder, const char* k
     return out;
 }
 
-/* A cond line's seven fields */
 struct Cond {
     std::string key, state, flags, value;
     uint64_t term = 0, host_us = 0, t_us = 0;
@@ -209,7 +195,6 @@ inline std::vector<Cond> cond_lines(const fs::path& folder)
     return out;
 }
 
-/* A recording made by hand: set attached, recorder attached, closed */
 struct Recorded {
     Root root;
     Session session{"mock://x?profile=obd2"};
@@ -236,8 +221,6 @@ struct Recorded {
         ASSERT_EQ(ecuio_session_record(session.s, recorder), ECUIO_OK)
             << ecuio_last_error_detail();
     }
-    /* Until the writer drained what the ring held: a wake counts itself
-     * before it reads the hold, so the second wake follows a drain */
     void drained() const
     {
         const uint64_t from = ecuio_recorder_test_wakes(recorder);
@@ -266,5 +249,4 @@ struct Recorded {
     }
     ~Recorded() { close(); }
 };
-
 } // namespace

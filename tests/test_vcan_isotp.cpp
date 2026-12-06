@@ -1,5 +1,3 @@
-// File/layer: tests/test_vcan_isotp.cpp | test-only, C++17, Qt-free, Linux only
-// Testing: HARNESS: IsoTpConformanceTest (test_vcan)
 
 #include "isotp.h"
 #include "test_vcan_fixture_support.h"
@@ -17,13 +15,11 @@
 #include <vector>
 
 namespace {
-
 using namespace std::chrono_literals;
 using steady = std::chrono::steady_clock;
 
-/* IDs of the tests' own, apart from the ECU's 0x7E0/0x7E8 */
-constexpr uint32_t kTester = 0x6A0; /* core's side sends on this */
-constexpr uint32_t kPeer = 0x6A8;   /* the kernel's side sends on this */
+constexpr uint32_t kTester = 0x6A0;
+constexpr uint32_t kPeer = 0x6A8;
 
 int64_t us_since(steady::time_point t0)
 {
@@ -50,7 +46,6 @@ bool write_can(int fd, const isotp_can& f)
     return ::write(fd, &cf, sizeof cf) == static_cast<ssize_t>(sizeof cf);
 }
 
-/* The next frame on id within ms, as core takes one */
 bool read_can(int fd, uint32_t id, int ms, isotp_can* out)
 {
     const auto end = steady::now() + std::chrono::milliseconds(ms);
@@ -75,8 +70,6 @@ bool read_can(int fd, uint32_t id, int ms, isotp_can* out)
     return false;
 }
 
-/* The kernel's ISO-TP socket on the peer's side, with its receiver's Flow
- * Control and, when frame_txtime_ns is set, its sender's pace forced */
 vcan_bus::Fd peer(uint8_t bs = 0, uint8_t stmin = 0,
                   uint32_t frame_txtime_ns = 0)
 {
@@ -111,7 +104,6 @@ vcan_bus::Fd peer(uint8_t bs = 0, uint8_t stmin = 0,
     return s;
 }
 
-/* A raw socket on the tester's side that hears only the peer */
 vcan_bus::Fd tester()
 {
     vcan_bus::Fd s = vcan_bus::open_raw();
@@ -124,9 +116,6 @@ vcan_bus::Fd tester()
     return s;
 }
 
-/* Core's receiver takes what the kernel sends: each frame as it comes,
- * Flow Control written on its First Frame, until the message is whole or
- * nothing comes for a second. The message, or empty. */
 std::vector<uint8_t> receive_from_kernel(int raw, isotp_rx& rx,
                                          steady::time_point t0)
 {
@@ -147,12 +136,6 @@ std::vector<uint8_t> receive_from_kernel(int raw, isotp_rx& rx,
     return {};
 }
 
-/* Core's sender to the kernel's receiver, in real time: the first frame,
- * then each Flow Control read and each Consecutive Frame written when
- * isotp_tx_next says. The time each Consecutive Frame was due, in us (the
- * time the sender was asked at: a write's own latency isn't the
- * sender's), with a block's start marked by a negative time. False if the
- * send didn't end. */
 bool send_to_kernel(int raw, const std::vector<uint8_t>& msg,
                     std::vector<int64_t>* sent_at)
 {
@@ -196,7 +179,6 @@ bool send_to_kernel(int raw, const std::vector<uint8_t>& msg,
 class IsoTpConformanceTest : public vcan_bus::RequireBus
 {};
 
-/* Too big for a stack (isotp.h): kept off it */
 isotp_rx& fresh_rx()
 {
     static isotp_rx r;
@@ -204,12 +186,8 @@ isotp_rx& fresh_rx()
     r.timed = true;
     return r;
 }
-
 } // namespace
 
-/* Every length the kernel can send to core: a Single Frame's longest, the
- * shortest First Frame, one and two Consecutive Frames, across the
- * sequence's wrap, and ISO-TP's longest */
 TEST_F(IsoTpConformanceTest, CoresReceiverTakesWhatTheKernelSends)
 {
     vcan_bus::Fd k = peer();
@@ -228,7 +206,6 @@ TEST_F(IsoTpConformanceTest, CoresReceiverTakesWhatTheKernelSends)
         EXPECT_EQ(rx.malformed, 0u) << n;
     }
     {
-        /* slower than N_Cr (150 ms): dropped */
         vcan_bus::Fd k = peer(0, 0, 200u * 1000u * 1000u);
         vcan_bus::Fd raw = tester();
         ASSERT_TRUE(k.ok() && raw.ok());
@@ -243,14 +220,12 @@ TEST_F(IsoTpConformanceTest, CoresReceiverTakesWhatTheKernelSends)
     }
 }
 
-/* The kernel's receiver asks for blocks and a separation time; core's
- * sender keeps both, and the kernel gets the message whole */
 TEST_F(IsoTpConformanceTest, CoresSenderKeepsTheKernelsBlockSizeAndStmin)
 {
     struct Case {
         uint8_t bs;
         uint8_t stmin;
-        int64_t gap_us; /* the least time between two frames of a block */
+        int64_t gap_us;
     };
     for (const Case c : {Case{0, 0, 0}, Case{4, 5, 5000}, Case{1, 0xF5, 0},
                          Case{8, 0xF9, 900}}) {
@@ -273,7 +248,7 @@ TEST_F(IsoTpConformanceTest, CoresSenderKeepsTheKernelsBlockSizeAndStmin)
         for (size_t i = 0; i < at.size(); ++i) {
             if (at[i] < 0) {
                 ++blocks;
-                continue; /* a block's first frame goes at once */
+                continue;
             }
             const int64_t prev = at[i - 1] < 0 ? -at[i - 1] - 1 : at[i - 1];
             EXPECT_GE(at[i] - prev, c.gap_us) << "frame " << i;

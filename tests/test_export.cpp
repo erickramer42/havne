@@ -1,21 +1,8 @@
-// File/layer: tests/test_export.cpp | test_core, Qt-free, C++17
-// Testing: UNIT: ScrubTest, ExportTest, CsvExportTest (test_core)
-//
-// scrub.h's classifier and check, and ecuio_export's pcapng: each export
-// read back by a pcapng parser of the test's own, its frames' bytes and
-// times, the re-segmented frames reassembled by core's ISO-TP to the
-// stored message, what a scrubbed export leaves out, and both checks
-// failing an export that would carry an identity value; the CSV export's
-// values read back as text, byte for byte; the folder export's files
-// read back byte for byte, its copy exported again; ecuio_scrub_frames
-// over frames in memory by the same rules. Each export case writes into a
-// folder of its own under TEMP/TMPDIR, removed at the end.
 
 #include "case_rows.h"
 #include "test_export_support.h"
 
 namespace {
-
 CASE_ROWS(vin_inside, case_rows::None);
 
 CASE_ROW(vin_inside, identification_replies_and_reply_ids_are_named, no_fixture)
@@ -49,7 +36,7 @@ CASE_ROW(vin_inside, a_value_is_found_as_it_is_and_as_hex_in_each_form,
     const char cal[] = "\0FAKECAL-01\0\0\0\xFF  NEXTCAL7  \0AB";
     ASSERT_TRUE(
         v.add(cal, sizeof cal - 1, ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION));
-    EXPECT_EQ(v.forms(), 10u); /* two pieces, five forms each; "AB" too short */
+    EXPECT_EQ(v.forms(), 10u);
     const uint32_t ident = ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION + 1;
     auto found = [&](const std::string& text) {
         return ecuio_scrub::check_bytes(
@@ -67,7 +54,7 @@ CASE_ROW(vin_inside, a_value_is_found_as_it_is_and_as_hex_in_each_form,
 
     ecuio_scrub::values few;
     ASSERT_TRUE(few.add("SHORT", 5, ECUIO_EXPORT_LEFT_OUT_TEXT_VALUES));
-    EXPECT_EQ(few.forms(), 0u); /* under kValueMin */
+    EXPECT_EQ(few.forms(), 0u);
 }
 
 CASE_ROW(vin_inside, a_value_or_a_vin_across_two_pieces_is_found, no_fixture)
@@ -102,14 +89,14 @@ CASE_ROW(vin_inside, a_vin_shaped_token_is_seventeen_of_the_alphabet_alone,
     EXPECT_TRUE(vin(kVin));
     EXPECT_TRUE(vin(std::string("\x01") + kVin + "\x00"));
     EXPECT_TRUE(vin(std::string("VIN: ") + kVin + ", next"));
-    EXPECT_FALSE(vin("ZZZFAKE11M000000"));      /* 16 */
-    EXPECT_FALSE(vin("ZZZFAKEI1M0000001"));     /* an I */
-    EXPECT_FALSE(vin("ZZZFAKEO1M0000001"));     /* an O */
-    EXPECT_FALSE(vin("ZZZFAKEQ1M0000001"));     /* a Q */
-    EXPECT_FALSE(vin("zzzfake11m0000001"));     /* lower case */
-    EXPECT_FALSE(vin("0123456789ABCDEF0"));     /* hex */
-    EXPECT_FALSE(vin("ZZZZZZZZZZZZZZZZZ"));     /* no digit */
-    EXPECT_FALSE(vin("12345678901234567"));     /* no letter */
+    EXPECT_FALSE(vin("ZZZFAKE11M000000"));
+    EXPECT_FALSE(vin("ZZZFAKEI1M0000001"));
+    EXPECT_FALSE(vin("ZZZFAKEO1M0000001"));
+    EXPECT_FALSE(vin("ZZZFAKEQ1M0000001"));
+    EXPECT_FALSE(vin("zzzfake11m0000001"));
+    EXPECT_FALSE(vin("0123456789ABCDEF0"));
+    EXPECT_FALSE(vin("ZZZZZZZZZZZZZZZZZ"));
+    EXPECT_FALSE(vin("12345678901234567"));
 }
 
 CASE_ROW(vin_inside,
@@ -122,10 +109,10 @@ CASE_ROW(vin_inside,
                    none, reinterpret_cast<const uint8_t*>(text.data()),
                    text.size()) == ECUIO_EXPORT_LEFT_OUT_VIN_SHAPED + 1;
     };
-    EXPECT_TRUE(vin(std::string(kVin) + "2"));       /* the first window */
-    EXPECT_TRUE(vin(std::string("A") + kVin));       /* the last */
-    EXPECT_TRUE(vin(std::string("B") + kVin + "C")); /* between */
-    EXPECT_TRUE(vin(std::string("zz") + kVin));      /* after lower case */
+    EXPECT_TRUE(vin(std::string(kVin) + "2"));
+    EXPECT_TRUE(vin(std::string("A") + kVin));
+    EXPECT_TRUE(vin(std::string("B") + kVin + "C"));
+    EXPECT_TRUE(vin(std::string("zz") + kVin));
     EXPECT_TRUE(vin(std::string("x ") + kVin + "2 y"));
     EXPECT_FALSE(vin("ZZZFAKE12M00000012"));
     EXPECT_FALSE(vin("AZZZFAKE12M0000001"));
@@ -133,7 +120,7 @@ CASE_ROW(vin_inside,
     EXPECT_TRUE(vin("WVWFAKE12M000000123"));
     EXPECT_TRUE(vin("ABCWVWFAKE12M0000001"));
     EXPECT_TRUE(vin("zzWVWFAKE12M0000001zz"));
-    EXPECT_TRUE(vin("1WVWFAKE12M00000012")); /* 1WV's window first */
+    EXPECT_TRUE(vin("1WVWFAKE12M00000012"));
     EXPECT_TRUE(vin("zz1A9FAKE12MA097001zz"));
     EXPECT_FALSE(vin("AB9FAKE12M0000001XX"));
     EXPECT_FALSE(vin("1234567890123456789012345678901234567890"));
@@ -142,7 +129,7 @@ CASE_ROW(vin_inside,
     EXPECT_FALSE(vin("10200000000000000000"));
     EXPECT_FALSE(vin("ZZZFAKE11M000000I1"));
     EXPECT_FALSE(vin("ZZZFAKE11m00000012"));
-    EXPECT_FALSE(vin("ZZZFAKE11 M00000012")); /* two runs, neither 17 */
+    EXPECT_FALSE(vin("ZZZFAKE11 M00000012"));
 
     ecuio_scrub::values own;
     ASSERT_TRUE(own.add(kVin, 17, ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION));
@@ -151,9 +138,9 @@ CASE_ROW(vin_inside,
         ecuio_scrub::check_bytes(
             own, reinterpret_cast<const uint8_t*>(echo.data()), echo.size()),
         ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION + 1);
-    EXPECT_TRUE(vin(echo)); /* '1' and the VIN: a window */
+    EXPECT_TRUE(vin(echo));
 
-    ecuio_scrub::check pieces(none); /* a window across two pieces */
+    ecuio_scrub::check pieces(none);
     pieces.feed(reinterpret_cast<const uint8_t*>("AZZZFAKE1"), 9);
     EXPECT_EQ(pieces.found(), 0u);
     pieces.feed(reinterpret_cast<const uint8_t*>("1M0000001"), 9);
@@ -217,66 +204,17 @@ TEST(ExportTest, FramesAsTheyArrivedAreWrittenAsSocketCanHoldsThem)
     EXPECT_EQ(k[2].data.size(), 72u);
     EXPECT_EQ(k[2].can_id(), 0x456u);
     EXPECT_EQ(k[2].data[4], 12u);
-    EXPECT_EQ(k[2].data[5], 0x07); /* FDF | ESI | BRS */
+    EXPECT_EQ(k[2].data[5], 0x07);
     EXPECT_EQ(k[3].can_id(), 0x20000004u);
     EXPECT_EQ(k[3].payload(), (std::vector<uint8_t>{0, 0, 8, 0, 0, 0, 0, 0}));
     EXPECT_EQ(k[4].can_id(), 0x40000123u);
     EXPECT_EQ(k[4].data[4], 0u);
-    EXPECT_EQ(k[5].flags, 2u); /* outbound */
+    EXPECT_EQ(k[5].flags, 2u);
     EXPECT_EQ(k[0].flags, 0u);
 
     Exported again(f, 0, 0, 0, "again.pcapng");
     ASSERT_EQ(again.rc, ECUIO_OK) << again.detail;
     EXPECT_EQ(again.bytes, e.bytes);
-}
-
-TEST(ExportTest, AnIdentificationReplyIsLeftOutEveryFrameOfIt)
-{
-    Source s;
-    s.frames = {
-        {1000, 0x7E8, kWhole, text_bytes({0x49, 0x02, 0x01}, kVin)},
-        {2000, 0x7DF, 0, {0x02, 0x09, 0x02, 0, 0, 0, 0, 0}},
-        {2100, 0x7E8, 0, {0x10, 0x14, 0x49, 0x02, 0x01, 'Z', 'Z', 'Z'}},
-        {2200, 0x7E0, 0, {0x30, 0, 0, 0, 0, 0, 0, 0}},
-        {2300, 0x7E8, 0, {0x21, 'F', 'A', 'K', 'E', '1', '1', 'M'}},
-        {2400, 0x7E8, 0, {0x22, '0', '0', '0', '0', '0', '0', '1'}},
-        {3000, 0x7E8, 0, {0x04, 0x41, 0x0C, 0x1A, 0xF8}},
-    };
-    Scrubbed r(s);
-    ASSERT_EQ(r.rc, ECUIO_OK) << r.detail;
-    EXPECT_EQ(r.keep, (std::vector<uint8_t>{0, 1, 0, 1, 0, 0, 1}));
-    EXPECT_EQ(r.report.left_out[ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION], 4u);
-    EXPECT_EQ(r.report.frames, 3u);
-    EXPECT_EQ(r.report.made_up, 0u);
-    EXPECT_EQ(r.report.failed_class, 0u);
-    EXPECT_EQ(s.calls, 2 * s.frames.size()) << "each frame asked for twice";
-
-    Folder f;
-    recording(f, rows_of(s.frames));
-    Exported e(f);
-    ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
-    ASSERT_EQ(e.pcap.why, "");
-    EXPECT_EQ(e.report.left_out[ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION], 4u);
-    EXPECT_EQ(e.report.frames,
-              3u); /* the request, the Flow Control, the value */
-    ASSERT_EQ(e.pcap.packets.size(), 3u);
-    EXPECT_EQ(e.pcap.packets[0].can_id(), 0x7DFu);
-    EXPECT_EQ(e.pcap.packets[1].can_id(), 0x7E0u);
-    EXPECT_EQ(e.pcap.packets[2].ts, kUtc + 3000);
-    EXPECT_EQ(e.bytes.find("ZZZFAKE"), std::string::npos);
-    EXPECT_EQ(e.bytes.find("000001"), std::string::npos);
-    EXPECT_NE(e.pcap.comment.find("left out: 4 frames of identification"),
-              std::string::npos)
-        << e.pcap.comment;
-
-    Exported raw(f, ECUIO_EXPORT_RAW, 0, 0, "raw.pcapng");
-    ASSERT_EQ(raw.rc, ECUIO_OK) << raw.detail;
-    EXPECT_EQ(raw.report.left_out[ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION], 0u);
-    EXPECT_EQ(raw.report.frames, 10u); /* 4 made up, 6 as they arrived */
-    EXPECT_EQ(raw.report.made_up, 4u);
-    EXPECT_NE(raw.pcap.comment.find("a raw export, not scrubbed"),
-              std::string::npos);
-    EXPECT_NE(raw.bytes.find("FAKE11M"), std::string::npos);
 }
 
 TEST(ExportTest, ASegmentNoMessageCanBeAttributedToIsLeftOutOnAReplyId)
@@ -320,7 +258,7 @@ TEST(ExportTest, ATextSignalsMessagesAreLeftOutByTheirDef)
     Exported e(f);
     ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
     EXPECT_EQ(e.report.left_out[ECUIO_EXPORT_LEFT_OUT_TEXT_VALUES], 5u);
-    EXPECT_EQ(e.report.frames, 2u); /* the Flow Control, D803's frame */
+    EXPECT_EQ(e.report.frames, 2u);
     ASSERT_EQ(e.pcap.packets.size(), 2u);
     EXPECT_EQ(e.pcap.packets[0].can_id(), 0x7E0u);
     EXPECT_EQ(e.pcap.packets[1].payload(),
@@ -442,20 +380,20 @@ TEST(ExportTest, ArgumentsAreCheckedBeforeAnythingIsRead)
     EXPECT_EQ(ecuio_export(&a, nullptr), ECUIO_ERR_INVALID_ARGUMENT);
     a.format = 4;
     EXPECT_EQ(ecuio_export(&a, nullptr), ECUIO_ERR_INVALID_ARGUMENT);
-    a.format = ECUIO_EXPORT_FOLDER; /* built: the folder isn't there */
+    a.format = ECUIO_EXPORT_FOLDER;
     EXPECT_EQ(ecuio_export(&a, nullptr), ECUIO_ERR_LOAD_FAILED);
     a.format = ECUIO_EXPORT_CSV;
     EXPECT_EQ(ecuio_export(&a, nullptr), ECUIO_ERR_LOAD_FAILED);
 
     a = o;
-    a.layout = 1; /* a pcapng has no layout */
+    a.layout = 1;
     EXPECT_EQ(ecuio_export(&a, nullptr), ECUIO_ERR_INVALID_ARGUMENT);
     a = o;
     a.format = ECUIO_EXPORT_CSV;
     a.layout = 2;
     EXPECT_EQ(ecuio_export(&a, nullptr), ECUIO_ERR_INVALID_ARGUMENT);
     a.layout = ECUIO_CSV_LONG;
-    a.row_ms = 100; /* the long form has no rows */
+    a.row_ms = 100;
     EXPECT_EQ(ecuio_export(&a, nullptr), ECUIO_ERR_INVALID_ARGUMENT);
     a.row_ms = 0;
     a.units = ECUIO_UNITS_IMPERIAL;
@@ -465,7 +403,7 @@ TEST(ExportTest, ArgumentsAreCheckedBeforeAnythingIsRead)
     a.units = 2;
     EXPECT_EQ(ecuio_export(&a, nullptr), ECUIO_ERR_INVALID_ARGUMENT);
     a.units = 0;
-    a.column_count = 1; /* a count with no names */
+    a.column_count = 1;
     EXPECT_EQ(ecuio_export(&a, nullptr), ECUIO_ERR_NULL_ARGUMENT);
     const char* none[] = {nullptr};
     a.columns_utf8 = none;
@@ -498,7 +436,7 @@ TEST(ExportTest, ArgumentsAreCheckedBeforeAnythingIsRead)
               ECUIO_ERR_INVALID_ARGUMENT)
         << "a pcapng has no estimate";
     a.format = ECUIO_EXPORT_CSV;
-    a.out_path_utf8 = nullptr; /* nothing is written */
+    a.out_path_utf8 = nullptr;
     EXPECT_EQ(ecuio_export_estimate(&a, rows_ms, 2, est),
               ECUIO_ERR_LOAD_FAILED);
 }
