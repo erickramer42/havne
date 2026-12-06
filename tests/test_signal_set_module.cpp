@@ -1,9 +1,3 @@
-// File/layer: tests/test_signal_set_module.cpp | C++17, Qt-free, every platform
-// Testing: UNIT: SignalSetModuleTest (test_signals)
-//
-// The module a def of a set is read on (ecuio_signal_set_def_module):
-// enrolment's channel for a def a session asks, the reply ID for one
-// nothing asks, a computed def's leaves when they share one.
 
 #include <gtest/gtest.h>
 #include <ecuio/signal_sets.h>
@@ -12,10 +6,8 @@
 #include <vector>
 
 namespace {
-
 constexpr uint32_t kNone = ECUIO_SIGNAL_MODULE_NONE;
 
-/* A number def at rx asked by 22 <did> (a 62 <did> key) */
 ecuio_signal_def_t did_def(uint16_t id, uint32_t rx, uint16_t did)
 {
     ecuio_signal_def_t d{};
@@ -31,7 +23,6 @@ ecuio_signal_def_t did_def(uint16_t id, uint32_t rx, uint16_t did)
     return d;
 }
 
-/* A def nothing asks: a frame at rx with no key */
 ecuio_signal_def_t heard_def(uint16_t id, uint32_t rx)
 {
     ecuio_signal_def_t d = did_def(id, rx, 0);
@@ -40,7 +31,6 @@ ecuio_signal_def_t heard_def(uint16_t id, uint32_t rx)
     return d;
 }
 
-/* A computed def whose program is computed[program] */
 ecuio_signal_def_t calc_def(uint16_t id, uint16_t program)
 {
     ecuio_signal_def_t d{};
@@ -52,7 +42,6 @@ ecuio_signal_def_t calc_def(uint16_t id, uint16_t program)
     return d;
 }
 
-/* A program reading the given def IDs */
 ecuio_computed_t reads(std::vector<uint16_t> ids)
 {
     ecuio_computed_t p{};
@@ -68,7 +57,6 @@ ecuio_computed_t reads(std::vector<uint16_t> ids)
     return p;
 }
 
-/* Engine at 7E8 (asked on 7E0), body at 7EA */
 const ecuio_channel_decl_t kTwo[] = {{0x7E8, 0x7E0, 0, 0, {}},
                                      {0x7EA, 0x7E2, 0, 0, {}}};
 
@@ -94,11 +82,8 @@ struct Set {
         return ecuio_signal_set_def_module(&set, &defs[i]);
     }
 };
-
 } // namespace
 
-// A requested def on no declared reply is asked on channel 0, so it is
-// read there; one nothing asks is read only where its reply ID is
 TEST(SignalSetModuleTest, ADefOnNoDeclaredReplyIsChannelZerosAsEnrolmentHasIt)
 {
     const Set s({did_def(30000, 0x7EC, 0xF40C), heard_def(30001, 0x7EA),
@@ -108,8 +93,6 @@ TEST(SignalSetModuleTest, ADefOnNoDeclaredReplyIsChannelZerosAsEnrolmentHasIt)
     EXPECT_EQ(s.module(2), kNone);
 }
 
-// obd2's Boost (MAP less baro, both 7E8) reads as the engine's; a chain
-// whose leaves are all the body's reads as the body's
 TEST(SignalSetModuleTest, AComputedDefTakesItsLeavesModuleWhenTheyShareOne)
 {
     const ecuio_signal_set_t* obd2 = ecuio_obd2_signal_set();
@@ -121,7 +104,6 @@ TEST(SignalSetModuleTest, AComputedDefTakesItsLeavesModuleWhenTheyShareOne)
         }
     }
     EXPECT_TRUE(found);
-    /* d2 reads d1 and a body DID; d1 reads two body DIDs */
     const Set s({did_def(30000, 0x7E8, 0xF40C), did_def(30001, 0x7EA, 0x1E1C),
                  did_def(30002, 0x7EA, 0x1E1D), calc_def(30003, 0),
                  calc_def(30004, 1)},
@@ -130,7 +112,6 @@ TEST(SignalSetModuleTest, AComputedDefTakesItsLeavesModuleWhenTheyShareOne)
     EXPECT_EQ(s.module(4), 1u);
 }
 
-// Leaves on two modules, or one on none, give a computed def no module
 TEST(SignalSetModuleTest, AComputedDefOnTwoModulesHasNone)
 {
     const Set s({did_def(30000, 0x7E8, 0xF40C), did_def(30001, 0x7EA, 0x1E1C),
@@ -142,7 +123,6 @@ TEST(SignalSetModuleTest, AComputedDefOnTwoModulesHasNone)
     EXPECT_EQ(s.module(5), kNone);
 }
 
-// A def that isn't the set's, a set with no channel and NULLs have none
 TEST(SignalSetModuleTest, AForeignDefHasNone)
 {
     Set s({did_def(30000, 0x7E8, 0xF40C), did_def(30001, 0x7EA, 0x1E1C)});

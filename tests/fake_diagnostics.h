@@ -1,8 +1,3 @@
-// File/layer: tests/fake_diagnostics.h | test-only, C++17, Qt-free,
-//             header-only
-// Testing: UNIT: DiagnosticsTest (test_obd2); CoreTest (test_core); HARNESS:
-//          J2534AdoptionTest (test_j2534_stream); J2534HealthTest
-//          (test_j2534_health); Elm327SessionTest (test_elm327); Cross-arch
 
 #ifndef ECUIO_TESTS_FAKE_DIAGNOSTICS_H
 #define ECUIO_TESTS_FAKE_DIAGNOSTICS_H
@@ -18,13 +13,8 @@
 #include <vector>
 
 namespace fake_diagnostics {
-
-/* The items the fake's report takes: readiness, this drive cycle's
- * (PID 41), the three lists, the freeze frame's bitmap and code, and its
- * four values (04 05 0C 0D) */
 constexpr uint32_t kItems = 11;
 
-/* The obd2 set's def reading Service 01 PID pid */
 inline uint32_t obd2_def_id(uint8_t pid)
 {
     const ecuio_signal_set_t* set = ecuio_obd2_signal_set();
@@ -37,7 +27,6 @@ inline uint32_t obd2_def_id(uint8_t pid)
     return 0;
 }
 
-/* The freeze-frame value of def id, or NaN */
 inline double freeze_value(const ecuio_channel_diagnostics_t& d, uint32_t id)
 {
     for (uint32_t i = 0; i < d.freeze_count; ++i) {
@@ -48,14 +37,8 @@ inline double freeze_value(const ecuio_channel_diagnostics_t& d, uint32_t id)
     return std::nan("");
 }
 
-/* What a clear read on its way (the engine's and the vehicle's speeds),
- * which a clear's own test checks: not the ECU's report */
 constexpr uint32_t kClearReadings = ECUIO_DIAG_CLEAR_RPM | ECUIO_DIAG_CLEAR_KMH;
 
-/* The fake's whole report before a clear: the MIL on, three stored
- * codes, three pending, one permanent, every monitor complete, enabled
- * and complete this drive cycle too, and a freeze frame stored by P0301
- * at 3000 rpm */
 inline void expect_report(const ecuio_channel_diagnostics_t& d)
 {
     EXPECT_EQ(d.flags & ~kClearReadings,
@@ -92,7 +75,6 @@ inline void expect_report(const ecuio_channel_diagnostics_t& d)
     EXPECT_EQ(freeze_value(d, obd2_def_id(0x0D)), 80.0);
 }
 
-/* The fake engine ECU's codes under mask, in its order */
 inline void expect_module_codes(const ecuio_module_codes_t& r, uint8_t mask)
 {
     EXPECT_NE(r.flags & ECUIO_MODULE_CODES_COMPLETE, 0u);
@@ -114,10 +96,6 @@ inline void expect_module_codes(const ecuio_module_codes_t& r, uint8_t mask)
     }
 }
 
-/* The fake's report read again after its clear (ADR-0038): the MIL off,
- * no stored or pending codes, P0420 still permanent, no freeze frame,
- * and byte C's monitors incomplete again, byte B's complete, since the
- * clear and this drive cycle alike, every one enabled */
 inline void expect_cleared_report(const ecuio_channel_diagnostics_t& d)
 {
     EXPECT_EQ(d.flags & ~kClearReadings,
@@ -144,7 +122,6 @@ inline void expect_cleared_report(const ecuio_channel_diagnostics_t& d)
     EXPECT_EQ(d.freeze_dtc, 0u);
     EXPECT_EQ(d.freeze_count, 0u);
 }
-
 } // namespace fake_diagnostics
 
 #endif /* ECUIO_TESTS_FAKE_DIAGNOSTICS_H */

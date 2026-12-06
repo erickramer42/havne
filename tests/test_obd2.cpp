@@ -1,7 +1,3 @@
-// File/layer: tests/test_obd2.cpp | GTest, UNIT tier, headless, all
-//             platforms (pure data + decoder + request engine: no
-//             transport)
-// Testing: UNIT (test_obd2): this file's suites
 
 #include "test_obd2_support.h"
 #include "test_paths.h"
@@ -27,7 +23,6 @@ TEST(Obd2SetTest, EachBuiltInSetNamesEachSignalOnce)
 }
 
 namespace {
-
 struct PidRow {
     int line = 0;
     unsigned pid = 0;
@@ -294,7 +289,6 @@ protected:
 
     std::vector<PidRow> rows_;
 };
-
 } // namespace
 
 TEST_F(Obd2TableTest, EveryObd2DefMatchesItsRow)

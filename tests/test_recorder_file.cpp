@@ -1,11 +1,7 @@
-// File/layer: tests/test_recorder_file.cpp | test_core, Qt-free, C++17
-// Testing: UNIT: RecorderTest (test_core)
 
 #include "test_recorder_support.h"
 #include "test_paths.h"
 
-/* The writer syncs its files to the storage every 2 s, so a power cut
- * loses at most that */
 TEST(RecorderTest, TheWriterSyncsEveryTwoSeconds)
 {
     Root root;
@@ -17,8 +13,6 @@ TEST(RecorderTest, TheWriterSyncsEveryTwoSeconds)
 }
 
 namespace {
-
-/* A file's bytes as they are */
 std::string read_bytes(const fs::path& p)
 {
     std::ifstream f(p, std::ios::binary);
@@ -27,8 +21,6 @@ std::string read_bytes(const fs::path& p)
     return ss.str();
 }
 
-/* The signal-file fixture loaded and registered as its profile,
- * unregistered and freed at the end */
 struct LoadedFile {
     std::string bytes;
     ecuio_signal_file_t* file = nullptr;
@@ -66,9 +58,6 @@ inline std::string extras()
     return ECUIO_SIGNAL_FIXTURES + "/extras.json";
 }
 
-/* A recorder opened under root and given file (ecuio_recorder_signal_file)
- * before the session on uri attaches; with no file, set alone, as a set
- * no one file holds */
 struct FileRecording {
     ecuio_session_t* session = nullptr;
     ecuio_recorder_t* recorder = nullptr;
@@ -114,7 +103,6 @@ struct FileRecording {
     fs::path path(const char* name) const { return fs::u8path(folder) / name; }
 };
 
-/* signals.csv's rows without their host_us: what was decoded, in order */
 std::vector<std::string> decoded_rows(const fs::path& csv)
 {
     std::vector<std::string> out;
@@ -124,11 +112,8 @@ std::vector<std::string> decoded_rows(const fs::path& csv)
     }
     return out;
 }
-
 } // namespace
 
-/* The file is taken once, before attach, and only for the session it
- * decodes: one whose set the session doesn't use refuses the attach */
 TEST(RecorderTest, AFileIsTakenOnlyForTheSessionItDecodes)
 {
     register_profile();
@@ -178,8 +163,6 @@ TEST(RecorderTest, AFileIsTakenOnlyForTheSessionItDecodes)
     EXPECT_EQ(ecuio_recorder_close(r, nullptr), ECUIO_OK);
 }
 
-/* A signals.json that can't be written fails the recording as any write
- * does */
 TEST(RecorderTest, ASignalFileThatCantBeWrittenFailsTheRecording)
 {
     LoadedFile f(extras());
@@ -209,9 +192,6 @@ TEST(RecorderTest, ASignalFileThatCantBeWrittenFailsTheRecording)
 }
 
 namespace {
-
-/* The example plugin read from the repository's plugins/, freed at the
- * end; variant 1 (my2019) registered as its profile */
 struct ExamplePlugin {
     std::map<std::string, std::string> files;
     ecuio_plugin_t* plugin = nullptr;
@@ -253,13 +233,9 @@ struct ExamplePlugin {
         return ecuio_plugin_variant_file(plugin, 1);
     }
 };
-
 } // namespace
 
 namespace {
-
-/* A one-ECU signal file of signals, recorded on the mock and opened: the
- * reader's words when it can't open it, else its events.log */
 std::string recorded_header(const std::string& name, const std::string& signals)
 {
     const std::string text = R"({"havne_signals":1,"name":")" + name +
@@ -293,11 +269,8 @@ std::string recorded_header(const std::string& name, const std::string& signals)
     ecuio_signal_file_free(f);
     return out;
 }
-
 } // namespace
 
-// A line break in a name or unit is a space on the header and in the
-// rows, which no line may break
 TEST(RecorderTest, ALineBreakInANameOrUnitIsASpace)
 {
     const std::string events = recorded_header(
@@ -308,12 +281,6 @@ TEST(RecorderTest, ALineBreakInANameOrUnitIsASpace)
         << events;
 }
 
-/* A merged set's recording (ADR-0065): the merged text as
- * signals.json, past a written file's megabyte too, and a plugin line
- * for each part that is a plugin's variant, in merge order, none for a
- * file loaded alone. A replay through the copy decodes the same values
- * under the same profile, a replaced key still finds its signal, and a
- * scrubbed copy of the folder keeps every plugin line. */
 TEST(RecorderTest, AMergedSetsRecordingNamesEachPartsPlugin)
 {
     const auto count_of = [](const std::string& text, const char* what) {
@@ -326,9 +293,6 @@ TEST(RecorderTest, AMergedSetsRecordingNamesEachPartsPlugin)
     };
     ExamplePlugin p;
     ASSERT_NE(p.plugin, nullptr);
-    /* A file of the user's own after the plugin's two variants: its signal
-     * reads the address of the plugin's trans_temp, and its notes take
-     * the set past a megabyte */
     const std::string own =
         R"({"havne_signals":3,"name":"Own","source":{"name":"Havne's tests"},)"
         R"("ecus":[{"id":"trans","rx":"7E9"}],"signals":[{"key":"fluid",)"
@@ -384,7 +348,6 @@ TEST(RecorderTest, AMergedSetsRecordingNamesEachPartsPlugin)
               std::string::npos)
         << "the last part's signal, at scale 1";
 
-    /* The copy read back is the same set under the same profile */
     ecuio_signal_file_t* copy = nullptr;
     ASSERT_EQ(ecuio_signal_file_load_with(json.data(), json.size(),
                                           ECUIO_SIGNAL_FILE_LOAD_SET, &copy),
@@ -423,7 +386,6 @@ TEST(RecorderTest, AMergedSetsRecordingNamesEachPartsPlugin)
                        "\nplugin  example-sim,1.0.0,"),
               2u);
 
-    /* A scrubbed copy of the folder keeps both lines */
     const std::string shared = (root.path / "shared").u8string();
     ecuio_export_options_t o{};
     o.format = ECUIO_EXPORT_FOLDER;

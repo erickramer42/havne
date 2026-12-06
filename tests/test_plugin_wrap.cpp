@@ -256,8 +256,8 @@ TEST(PluginWrapTest, EveryRefusalSaysWhy)
         EXPECT_EQ(refused(put(one, bad, file_b())), why) << bad;
     }
     o = options();
-    o.id = "abcdefghijabcdefghijabcdefghija"; /* 31: the most */
-    o.variant = "abcdefghijabcdefghijabcd";   /* 24: the most */
+    o.id = "abcdefghijabcdefghijabcdefghija";
+    o.variant = "abcdefghijabcdefghijabcd";
     EXPECT_FALSE(ok(wrap(a, &o)).empty());
 
     for (int which = 0; which < 2; ++which) {

@@ -1,12 +1,9 @@
 #include "test_obd2_support.h"
 
 namespace {
-
 class DiagnosticsChannelTest : public DiagnosticsTest
 {};
 
-/* Every channel's due request sent and answered through the fake until
- * nothing is left; what each channel sent */
 std::vector<std::vector<Bytes>> drive_all(ecuio_request_engine* e, int64_t* now)
 {
     std::vector<std::vector<Bytes>> sent(e->chan_count);
@@ -53,7 +50,6 @@ size_t count_of(const std::vector<Bytes>& v, const Bytes& b)
     }
     return n;
 }
-
 } // namespace
 
 TEST_F(DiagnosticsChannelTest, ACallDuringAReadLeavesItToEnd)

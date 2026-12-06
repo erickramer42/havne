@@ -1,14 +1,3 @@
-// File/layer: tests/test_pick_only.cpp | test_core, Qt-free, C++17
-// Testing: UNIT: PickOnlyTest (a session whose set derives more requests
-//          than a rotation holds, ADR-0065: the table
-//          attach builds, the focus and the conditions through it, the
-//          rotation's refusals, the timing rows published); ReplyTimingTest
-//          (a scan-only session's timing, ADR-0042)
-//
-// Each case creates a mock session on car_sized_set.h's set (two modules
-// asked their most), builds its requests as a requesting attach does
-// (ecuio_build_requests) and is the worker itself (ecuio_take_focus,
-// ecuio_publish_timing), so nothing waits on a thread.
 
 #include <gtest/gtest.h>
 #include <ecuio/conditions.h>
@@ -32,7 +21,6 @@ unsigned long news_on_this_thread();
 void fail_new_on_this_thread(unsigned long n);
 
 namespace {
-
 using car_sized::id_of;
 using car_sized::kMost;
 constexpr uint32_t kPool = ECUIO_PROFILE_MAX_REQUESTS;

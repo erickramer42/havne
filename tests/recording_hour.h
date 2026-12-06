@@ -1,12 +1,3 @@
-// File/layer: tests/recording_hour.h | test-only, C++17, Qt-free,
-//             header-only, no gtest
-// Testing: HARNESS: RecordingTest's hour (tests/test_recording_hour.cpp), which
-//          checks every query against these samples; bench_recording times
-//          the reader's open on the folder it writes
-//
-// An hour of the replay fixture's own values at their own times, written as
-// the recorder writes a folder: events.log in format 2 with a summary, and
-// signals.csv. Shared so the bench opens the same hour the tests check.
 
 #pragma once
 
@@ -29,10 +20,8 @@
 #include "recording_rows.h" /* core/src */
 
 namespace recording_hour {
-
 const char* const kBom = "\xEF\xBB\xBF";
 
-/* events.log in format 2 with these signal lines, and a summary */
 inline std::string
 events_v2(const std::vector<std::string>& signal_lines,
           const char* end = "12:00:10.000  +10.000  end  the test ended: 0 "
@@ -59,16 +48,12 @@ inline void write_file(const std::filesystem::path& p, const std::string& text)
     f << text;
 }
 
-/* A sample as the test wrote it: its row's value, read back from the text
- * it wrote, as the reader reads it */
 struct Sample {
     uint64_t us;
     uint32_t signal;
     double value;
 };
 
-/* The replay fixture's session replayed under obd2, each batch at its
- * frame's session time, the 297 s pass laid down twelve times 300 s apart */
 struct Hour {
     struct Def {
         std::string name;
@@ -81,7 +66,6 @@ struct Hour {
     std::vector<Sample> samples;
     size_t values_per_pass = 0;
 
-    /* fixture: the folder holding frames.csv. False with why on a failure */
     static bool make(const std::string& fixture, Hour& h, std::string& why)
     {
         const std::string uri =
@@ -134,7 +118,7 @@ struct Hour {
             std::this_thread::sleep_for(std::chrono::milliseconds(10));
         }
         ok = ok && pass.frames.load() >= info.replay_frames;
-        ecuio_session_destroy(session); /* joins the worker */
+        ecuio_session_destroy(session);
         if (!ok) {
             why = "the replay didn't run to its last frame";
             return false;
@@ -151,7 +135,6 @@ struct Hour {
         return true;
     }
 
-    /* The folder: events.log's header and summary, signals.csv */
     void write(const std::filesystem::path& dir) const
     {
         std::vector<std::string> lines;
@@ -177,5 +160,4 @@ struct Hour {
         write_file(dir / "signals.csv", csv);
     }
 };
-
 } // namespace recording_hour

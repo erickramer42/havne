@@ -17,9 +17,8 @@ using conversation_session::make_session;
 using conversation_session::Store;
 
 namespace {
-
-constexpr uint64_t kUtc = 1795132800;   /* a made-up second in 2026 */
-constexpr uint64_t kLater = 1795219200; /* a day after */
+constexpr uint64_t kUtc = 1795132800;
+constexpr uint64_t kLater = 1795219200;
 constexpr uint32_t kConv = ECUIO_CONSENT_SET_CONVERSATION;
 constexpr uint32_t kRead = ECUIO_CONSENT_SET_READ;
 constexpr uint32_t kWrite = ECUIO_CONSENT_SET_WRITE;
@@ -56,7 +55,6 @@ const uint8_t* print_of(const ecuio_plugin_t* p, ecuio_plugin_fingerprint_t* f)
     return f->fingerprint;
 }
 
-/* The store's one record rewritten by hand, its last keys extra */
 void write_record(const Store& s, const ecuio_consent_record_t& r,
                   const std::string& extra)
 {
@@ -233,7 +231,6 @@ CASE_ROW(give_keeps, a_record_with_one_of_the_two_keys_doesnt_read, no_fixture)
             << ecuio_last_error_detail();
     }
 }
-
 } // namespace
 
 TEST(ConsentAgainTest, AGiveKeepsTheTextVersionAndTheSetItShowed)

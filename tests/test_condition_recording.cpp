@@ -1,19 +1,7 @@
-// File/layer: tests/test_condition_recording.cpp | test_core, Qt-free, C++17
-// Testing: UNIT: ConditionRecordingTest (test_core)
-//
-// A session's conditions and its recording (ADR-0063): the set
-// copied beside the recording, a cond line for each event, the states held
-// when a recording begins mid-session, the carry past a full ring, the
-// markers, a set that never changes under a recorder that is attaching
-// or attached, the reader giving the events back and a folder export
-// keeping them. Sessions are never started, so each case is the worker
-// and every session time its own.
 
 #include "test_condition_recording_support.h"
 
 namespace {
-
-/* A set of one condition on engine speed, keyed key */
 ecuio_status_t attach(ecuio_session_t* s, const std::string& key)
 {
     return attach_json(s, set_of(on_rpm(key, R"("above":2000)")));
@@ -29,9 +17,6 @@ uint32_t generation_of(ecuio_session_t* s)
     return state.generation;
 }
 
-/* frames.csv's host_us by each row's session time */
-
-/* ecuio_session_test_before_record_attach for a scope */
 struct BeforeAttach {
     BeforeAttach(void (*hook)(void*), void* user)
     {
@@ -45,7 +30,6 @@ struct BeforeAttach {
     BeforeAttach& operator=(const BeforeAttach&) = delete;
 };
 
-/* ecuio_session_test_after_dispatch_takes for a scope */
 struct AfterTakes {
     AfterTakes(void (*hook)(void*), void* user)
     {
@@ -56,7 +40,6 @@ struct AfterTakes {
     AfterTakes& operator=(const AfterTakes&) = delete;
 };
 
-/* A set attached from another thread while the recorder attaches */
 struct Rival {
     ecuio_session_t* session = nullptr;
     std::thread thread;
@@ -68,13 +51,9 @@ void attach_from_a_rival(void* user)
 {
     Rival* r = static_cast<Rival*>(user);
     r->thread = std::thread([r] { r->rc.store(attach(r->session, "b")); });
-    /* Long enough for an attach that doesn't wait to return many times
-     * over; one that waits for the link's mutex is still waiting. A check
-     * that nothing happens can't poll: under load the mutant may pass. */
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
     r->returned_in_the_hook.store(r->rc.load() != -1);
 }
-
 } // namespace
 
 TEST(ConditionRecordingTest, ASetAttachedDuringARecordersAttachIsRefused)
@@ -105,8 +84,6 @@ TEST(ConditionRecordingTest, ASetAttachedDuringARecordersAttachIsRefused)
 }
 
 namespace {
-
-/* Attaches set b and a recorder from inside a frame that took set a */
 struct Overtaken {
     ecuio_session_t* session = nullptr;
     ecuio_recorder_t* recorder = nullptr;
@@ -125,7 +102,6 @@ void attach_b_and_a_recorder(void* user)
     o->set_rc = attach(o->session, "b");
     o->record_rc = ecuio_session_record(o->session, o->recorder);
 }
-
 } // namespace
 
 TEST(ConditionRecordingTest,

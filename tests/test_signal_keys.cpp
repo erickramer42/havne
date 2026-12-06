@@ -1,7 +1,3 @@
-// File/layer: tests/test_signal_keys.cpp | C++17, Qt-free, every platform
-// Testing: UNIT: SignalKeysTest (test_signals): a signal's key (ADR-0065),
-//          the address key's text, a set's keys and the def
-//          a person's text names
 
 #include <gtest/gtest.h>
 #include <ecuio/core.h>
@@ -18,7 +14,6 @@
 #include <vector>
 
 namespace {
-
 struct FileFree {
     void operator()(ecuio_signal_file_t* f) const { ecuio_signal_file_free(f); }
 };
@@ -32,7 +27,6 @@ File load(const std::string& json)
     return File(f);
 }
 
-/* A number def: its ID, its key's bytes at an offset, its field */
 ecuio_signal_def_t number(uint32_t message_id, uint8_t mux_length,
                           uint32_t mux_key, uint16_t start_byte,
                           uint8_t bit_offset, uint8_t bit_length,
@@ -52,7 +46,6 @@ ecuio_signal_def_t number(uint32_t message_id, uint8_t mux_length,
     return d;
 }
 
-/* A text def: its ID, its key's bytes, its bytes from start_byte */
 ecuio_signal_def_t text(uint32_t message_id, uint8_t mux_length,
                         uint32_t mux_key, uint16_t start_byte,
                         uint16_t byte_length, uint8_t kind = ECUIO_VALUE_TEXT)
@@ -69,7 +62,6 @@ std::string address(const ecuio_signal_def_t& d, ecuio_status_t want = ECUIO_OK)
     ecuio_signal_key_t k;
     std::memset(&k, 0x5A, sizeof k);
     EXPECT_EQ(ecuio_signal_address_key(&d, &k), want);
-    /* Terminated, and zero from the NUL to the end */
     const size_t n = strnlen(k.text, sizeof k.text);
     EXPECT_LT(n, sizeof k.text);
     for (size_t i = n; i < sizeof k.text; ++i) {
@@ -78,7 +70,6 @@ std::string address(const ecuio_signal_def_t& d, ecuio_status_t want = ECUIO_OK)
     return std::string(k.text, n);
 }
 
-/* The set's keys, every one */
 std::vector<std::string> keys_of(const ecuio_signal_set_t* set,
                                  const ecuio_signal_file_t* file)
 {
@@ -92,7 +83,6 @@ std::vector<std::string> keys_of(const ecuio_signal_set_t* set,
     EXPECT_EQ(again, count);
     std::vector<std::string> out;
     for (const ecuio_signal_key_t& k : keys) {
-        /* Terminated, and zero from the NUL to the end */
         const size_t n = strnlen(k.text, sizeof k.text);
         EXPECT_LT(n, sizeof k.text);
         for (size_t i = n; i < sizeof k.text; ++i) {
@@ -124,7 +114,6 @@ bool author_key(const std::string& k)
     }
     return true;
 }
-
 } // namespace
 
 TEST(SignalKeysTest, ABuiltInSetsKeysAreAddressesAndAComputedDefsItsId)

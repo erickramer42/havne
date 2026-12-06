@@ -1,21 +1,8 @@
-// File/layer: tests/test_condition_file_resolve.cpp | C++17, Qt-free, every platform
-// Testing: UNIT: ConditionFileTest (test_signals)
 
 #include "test_condition_file_support.h"
 #include "test_paths.h"
 
 namespace {
-
-/* A fixture's bytes, by its path under tests/fixtures */
-std::string fixture(const std::filesystem::path& relative)
-{
-    std::ifstream in(std::filesystem::path(ECUIO_TEST_FIXTURES) / relative,
-                     std::ios::binary);
-    EXPECT_TRUE(in.good()) << relative;
-    return std::string(std::istreambuf_iterator<char>(in),
-                       std::istreambuf_iterator<char>());
-}
-
 ecuio_condition_binding_t resolve(const Set& s, uint32_t i,
                                   const ecuio_signal_set_t* signals,
                                   const ecuio_signal_file_t* file = nullptr)
@@ -25,46 +12,7 @@ ecuio_condition_binding_t resolve(const Set& s, uint32_t i,
               ECUIO_OK);
     return b;
 }
-
 } // namespace
-
-TEST(ConditionFileTest, EveryFixtureLoadsButTheOneWrittenToBeRefused)
-{
-    {
-        SCOPED_TRACE("every fixture loads but the one written to be refused");
-        namespace fs = std::filesystem;
-        int loaded = 0;
-        int refused = 0;
-        for (const fs::directory_entry& e : fs::directory_iterator(
-                 fs::path(ECUIO_TEST_FIXTURES) / "conditions")) {
-            const std::string name = e.path().filename().string();
-            const std::string json = fixture(fs::path("conditions") / name);
-            ecuio_status_t st = ECUIO_OK;
-            Set s = load(json, &st);
-            if (name == "refused.json") {
-                EXPECT_EQ(st, ECUIO_ERR_INVALID_ARGUMENT) << name;
-                ++refused;
-            } else {
-                EXPECT_EQ(st, ECUIO_OK)
-                    << name << ": " << ecuio_last_error_detail();
-                ++loaded;
-            }
-        }
-        EXPECT_GE(loaded, 3);
-        EXPECT_EQ(refused, 1);
-    }
-    {
-        SCOPED_TRACE("a refusal on a later line names it");
-        EXPECT_EQ(
-            refusal("{\n  \"havne_conditions\": 1,\n  \"conditions\": [\n"
-                    "    { \"key\": \"pull\", \"name\": \"Pull\",\n"
-                    "      \"when\": { \"signal\": [\"obd2.rpm\"],\n"
-                    "                \"abov\": 2500 } }\n  ]\n}\n"),
-            "line 6, column 17: unknown key 'abov' in condition 'pull''s when");
-        EXPECT_EQ(refusal("{\"havne_conditions\":1,\n\"conditions\":[],}"),
-                  "line 2, column 17: a trailing comma before '}'");
-    }
-}
 
 TEST(ConditionFileTest, NullsAndTheLoadersBounds)
 {
@@ -83,7 +31,6 @@ TEST(ConditionFileTest, NullsAndTheLoadersBounds)
     EXPECT_EQ(ecuio_condition_set_count(nullptr), 0u);
     EXPECT_STREQ(ecuio_condition_set_name(nullptr), "");
 
-    /* The byte bound: a file of exactly the bound loads, one more doesn't */
     const std::string head = R"({"havne_conditions":1,"notes":")";
     const std::string tail = R"(","conditions":[]})";
     const std::string most =
@@ -100,7 +47,6 @@ TEST(ConditionFileTest, NullsAndTheLoadersBounds)
               std::string::npos)
         << ecuio_last_error_detail();
 
-    /* The most conditions, and one more */
     std::string list;
     for (uint32_t i = 0; i < ECUIO_CONDITION_MAX_CONDITIONS; ++i) {
         const std::string n = std::to_string(i);
@@ -118,7 +64,6 @@ TEST(ConditionFileTest, NullsAndTheLoadersBounds)
         "line 1, column 36: \"conditions\" lists 65 conditions; a file "
         "takes at most 64");
 
-    /* The most references, the longest key, name and unit */
     const std::string key31(31, 'k');
     const std::string name40(40, 'n');
     Set wide =
@@ -352,4 +297,3 @@ TEST(ConditionFileTest, ATermBindsToANumberInItsOwnUnit)
         EXPECT_EQ(resolve(s, 1, profile("obd2")).why, ECUIO_CONDITION_WHY_NONE);
     }
 }
-

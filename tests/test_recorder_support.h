@@ -1,5 +1,3 @@
-// File/layer: tests/test_recorder_support.h | test_core, Qt-free, C++17
-// Testing: UNIT: the helpers of test_recorder*.cpp (test_core)
 
 #pragma once
 
@@ -33,14 +31,12 @@
 #include "sha256.h"      /* core/src: the file's hash */
 #include "temp_name.h"
 
-/* test_core.cpp's, around tests/new_counter.h (included there alone) */
 unsigned long news_on_this_thread();
 void fail_new_on_this_thread(unsigned long n);
 
 namespace fs = std::filesystem;
 
 namespace {
-
 template <typename Predicate> bool eventually(Predicate pred, int timeout_ms)
 {
     const auto end = std::chrono::steady_clock::now() +
@@ -53,7 +49,6 @@ template <typename Predicate> bool eventually(Predicate pred, int timeout_ms)
     return pred();
 }
 
-/* A recordings root of the case's own, removed at the end */
 struct Root {
     fs::path path;
     Root()
@@ -74,7 +69,6 @@ struct Root {
     std::string utf8() const { return path.generic_u8string(); }
 };
 
-/* A file's text, carriage returns dropped (the files are text mode) */
 inline std::string read_text(const fs::path& p)
 {
     std::ifstream f(p, std::ios::binary);
@@ -99,7 +93,6 @@ inline std::vector<std::string> lines_of(const std::string& text)
     return out;
 }
 
-/* The case's profile: a number at half a count a bit, and a text value */
 ecuio_signal_def_t kDefs[2];
 ecuio_signal_set_t kSet;
 constexpr uint32_t kNumberId = 0x100;
@@ -186,7 +179,6 @@ struct Recording {
             << ecuio_last_error_detail();
     }
 
-    /* The session destroyed, then the recorder closed, as the app does */
     ecuio_status_t finish(const char* why = "the test ended")
     {
         ecuio_session_destroy(session);
@@ -208,8 +200,6 @@ struct Recording {
     }
 };
 
-/* events.log's lines of one kind: their text, and their seconds since
- * the start in ms */
 struct EventLine {
     uint64_t ms;
     std::string text;
@@ -235,12 +225,6 @@ inline std::vector<EventLine> events_of(const std::string& events, const char* k
     return out;
 }
 
-/* The writer held and parked at its check. A wake counts itself, then
- * reads the hold, so a loop that read it before the hold went in can
- * still drain, however long it was held up first: the frames the case
- * puts in next would make room. A second wake after the hold starts a
- * loop that begins wholly after it (two, not one: the hold and the count
- * are separate atomics). A wake comes every 10 ms busy, 100 ms idle */
 inline void hold_writer(ecuio_recorder_t* r)
 {
     ecuio_recorder_test_hold(r, 1);
@@ -250,5 +234,4 @@ inline void hold_writer(ecuio_recorder_t* r)
         << "the writer woke " << ecuio_recorder_test_wakes(r) - from
         << " times in 10 s after the hold, not twice";
 }
-
 } // namespace

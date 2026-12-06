@@ -10,7 +10,6 @@
 #include <vector>
 
 namespace {
-
 using sim_memory_test::Bytes;
 using sim_memory_test::Node;
 using sim_memory_test::upload_of;
@@ -371,5 +370,4 @@ TEST(SimFlashTest, AnErasedSectorLeftUnwrittenFailsTheCheck)
 {
     CASE_ROWS_RUN(erased_sector);
 }
-
 } // namespace

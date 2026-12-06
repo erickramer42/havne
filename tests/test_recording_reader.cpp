@@ -1,10 +1,7 @@
-// File/layer: tests/test_recording_reader.cpp | test_core, Qt-free, C++17
-// Testing: UNIT: RecordingTest (test_core)
 
 #include "test_recording_support.h"
 
 namespace {
-
 std::string open_detail(const std::string& folder, ecuio_status_t want)
 {
     ecuio_recording_t* r = reinterpret_cast<ecuio_recording_t*>(&want);
@@ -13,10 +10,8 @@ std::string open_detail(const std::string& folder, ecuio_status_t want)
     ecuio_recording_close(r);
     return ecuio_last_error_detail();
 }
-
 } // namespace
 
-/* An engine start takes no signal, direction, level or hysteresis */
 TEST(RecordingTest, AnEngineStartRefusesWhatItDoesntTake)
 {
     Folder f;
@@ -70,7 +65,6 @@ TEST(RecordingTest, ConcurrentQueriesOnOneHandleAgree)
     Reader r(f.utf8());
     ASSERT_EQ(r.rc, ECUIO_OK);
     const uint32_t rpm = r.index_of("RPM");
-    /* Pans across the hour, narrow and wide, worked out once alone */
     struct Q {
         uint64_t t0, t1;
         std::vector<ecuio_recording_column_t> want;
@@ -82,7 +76,7 @@ TEST(RecordingTest, ConcurrentQueriesOnOneHandleAgree)
         qs.push_back(
             Q{t0, t0 + span, scan_columns(h.samples, rpm, t0, t0 + span, 300)});
     }
-    ecuio_recording_test_set_cache_limit(r.r, 64 << 10); /* evicts often */
+    ecuio_recording_test_set_cache_limit(r.r, 64 << 10);
     std::atomic<int> bad{0};
     std::vector<std::thread> threads;
     for (int t = 0; t < 4; ++t) {
@@ -155,7 +149,6 @@ TEST(RecordingTest, TextAtGivesTheValueInForce)
     EXPECT_EQ(at, 1200000u);
     EXPECT_EQ(r.text_at(volts, 5100000, &at), "13.25");
 
-    /* A text signal's columns carry counts alone */
     ecuio_recording_column_t cols[3];
     ASSERT_EQ(ecuio_recording_query(r.r, &vin, 1, 0, 3000000, cols, 3),
               ECUIO_OK);
@@ -285,8 +278,6 @@ TEST(RecordingTest, ABadRowIsRefusedWithItsLineNumber)
               "markers.csv line 2: host_us isn't a decimal count");
 }
 
-/* Format 3 (ADR-0049): an enum reads as a number
- * with its labels beside it; a format 2 recording still reads as one */
 TEST(RecordingTest, AFormat3EnumHasItsLabelsAndFormat2StillReads)
 {
     Folder f;
@@ -317,7 +308,6 @@ TEST(RecordingTest, AFormat3EnumHasItsLabelsAndFormat2StillReads)
     EXPECT_EQ(r.signal(rpm).flags, 0u);
     EXPECT_EQ(r.signal(vin).flags, ECUIO_RECORDING_SIGNAL_TEXT);
 
-    /* The serial ports' contract: all counted, the first capacity copied */
     uint32_t count = 99;
     ASSERT_EQ(ecuio_recording_get_labels(r.r, fuel, nullptr, 0, &count),
               ECUIO_OK);
@@ -356,7 +346,6 @@ TEST(RecordingTest, AFormat3EnumHasItsLabelsAndFormat2StillReads)
     EXPECT_EQ(ecuio_recording_enum_label(r.r, 4, 1), nullptr);
     EXPECT_EQ(ecuio_recording_enum_label(nullptr, fuel, 1), nullptr);
 
-    /* The same recording in format 2, with no enum: its kinds as before */
     Folder older("-v2");
     older.write("events.log", events_v2({"Fuel,number,,0,1,3",
                                          "RPM,number,rpm,0,2,1",
@@ -374,8 +363,6 @@ TEST(RecordingTest, AFormat3EnumHasItsLabelsAndFormat2StillReads)
     EXPECT_EQ(count, 0u);
 }
 
-/* A label line a writer never makes is refused with its line, as a bad
- * signal line is; format 2 has neither enum signals nor label lines */
 TEST(RecordingTest, ALabelLineIsRefusedWithItsLineNumber)
 {
     const std::string head = std::string(kBom) + rows::kSignalsHeader + "\n";
@@ -413,7 +400,6 @@ TEST(RecordingTest, ALabelLineIsRefusedWithItsLineNumber)
         f.write("signals.csv", head);
         EXPECT_EQ(open_detail(f.utf8(), ECUIO_ERR_LOAD_FAILED), c.detail);
     }
-    /* 256 labels, a def's most, open */
     many.pop_back();
     Folder full;
     full.write("events.log", events_v3(many));
@@ -430,7 +416,6 @@ TEST(RecordingTest, ALabelLineIsRefusedWithItsLineNumber)
     v2.write("signals.csv", head);
     EXPECT_EQ(open_detail(v2.utf8(), ECUIO_ERR_LOAD_FAILED),
               "events.log line 8: format 2 has no enum signals");
-    /* A label line in format 2 is a header line it doesn't know: read past */
     std::string unknown = events_v2({"Fuel,number,,0,0,0"});
     const std::string cols = "columns  ";
     unknown.insert(unknown.find(cols), "label  Fuel,1,a\n");
@@ -444,9 +429,6 @@ TEST(RecordingTest, ALabelLineIsRefusedWithItsLineNumber)
     EXPECT_EQ(count, 0u);
 }
 
-/* Format 3's signal file line names signals.json's hash; one that isn't
- * that is refused with its line, and format 2 reads past it as a line it
- * doesn't know. signals.json is looked at whatever the header says. */
 TEST(RecordingTest, ASignalFileLineIsReadInFormat3Only)
 {
     const std::string head = std::string(kBom) + rows::kSignalsHeader + "\n";
@@ -471,7 +453,6 @@ TEST(RecordingTest, ASignalFileLineIsReadInFormat3Only)
     EXPECT_EQ(s.length, json.size());
     EXPECT_EQ(std::string(s.sha256), sha);
 
-    /* Another file's hash: present, not the bytes named */
     Folder other("-other");
     other.write("events.log", events_v3({"signal file  signals.json," +
                                          std::string(64, '0')}));
@@ -481,7 +462,6 @@ TEST(RecordingTest, ASignalFileLineIsReadInFormat3Only)
     EXPECT_EQ(s.flags,
               ECUIO_RECORDING_SIGNALS_NAMED | ECUIO_RECORDING_SIGNALS_PRESENT);
 
-    /* No line: a file there is present, named by nothing */
     Folder unnamed("-unnamed");
     unnamed.write("events.log", events_v3({}));
     unnamed.write("signals.csv", head);

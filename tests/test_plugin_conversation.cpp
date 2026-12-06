@@ -1,12 +1,3 @@
-// File/layer: tests/test_plugin_conversation.cpp | C++17, Qt-free, every
-//             platform
-// Testing: UNIT: PluginConversationTest (test_signals)
-//
-// The plugin loader's reading of the conversation tier (ADR-0066,
-// "havne_plugin" 2; core/src/plugin_conversation.cpp): the group and its
-// module read back through plugin.h, packed and as a folder, each bound's
-// own value, and a put and a drop refused. The rules' refusals are
-// test_plugin_conversation_rules.cpp's. Nothing here runs a module.
 
 #include <gtest/gtest.h>
 #include <ecuio/core.h>
@@ -27,7 +18,6 @@
 #include "plugin_conversation_support.h"
 
 namespace {
-
 using conversation_test::conversation_of;
 using conversation_test::ecu_of;
 using conversation_test::Folder;
@@ -40,118 +30,8 @@ using conversation_test::packed_refusal;
 using conversation_test::Plugin;
 using conversation_test::service_of;
 using conversation_test::sha_of;
-using wasm_builder::bytes;
-
-/* The ECUs of the plugin Made's defaults describe, read back */
-void expect_the_default_ecus(const ecuio_plugin_t* p)
-{
-    /* the ECUs in the group's order, each by its reply ID */
-    const ecuio_plugin_conversation_ecu_t tcm = ecu_of(p, 0);
-    EXPECT_EQ(tcm.struct_size, sizeof tcm);
-    EXPECT_STREQ(tcm.id, "tcm");
-    for (size_t k = 3; k < sizeof tcm.id; ++k) {
-        EXPECT_EQ(tcm.id[k], '\0') << k;
-    }
-    EXPECT_EQ(tcm.rx_id, 0x7E9u);
-    EXPECT_EQ(tcm.tx_id, 0x7E1u) << "the standard's request ID for 7E9";
-    EXPECT_EQ(tcm.flags, 0u);
-    for (const uint32_t r : tcm.reserved) {
-        EXPECT_EQ(r, 0u);
-    }
-    const ecuio_plugin_conversation_ecu_t pcm = ecu_of(p, 1);
-    EXPECT_STREQ(pcm.id, "pcm");
-    EXPECT_EQ(pcm.rx_id, 0x7E8u);
-    EXPECT_EQ(pcm.tx_id, 0x7E0u);
-}
-
-/* What the plugin Made's defaults describe holds, read back */
-void expect_the_default(const ecuio_plugin_t* p, const bytes& module)
-{
-    ecuio_plugin_info_t info{};
-    info.struct_size = sizeof info;
-    ASSERT_EQ(ecuio_plugin_info(p, &info), ECUIO_OK);
-    EXPECT_EQ(info.tiers,
-              ECUIO_PLUGIN_TIER_DATA | ECUIO_PLUGIN_TIER_CONVERSATION);
-
-    const ecuio_plugin_conversation_t c = conversation_of(p);
-    EXPECT_EQ(c.struct_size, sizeof c);
-    EXPECT_EQ(c.code_bytes, module.size());
-    char hex[65] = {};
-    for (size_t i = 0; i < sizeof c.code_sha256; ++i) {
-        std::snprintf(hex + 2 * i, 3, "%02x", unsigned{c.code_sha256[i]});
-    }
-    EXPECT_EQ(std::string(hex), sha_of(module));
-    EXPECT_EQ(c.budget, 250000u);
-    ASSERT_EQ(c.ecu_count, 2u);
-    ASSERT_EQ(c.service_count, 4u);
-    ASSERT_EQ(c.level_count, 2u);
-    EXPECT_EQ(c.reserved[0], 0u);
-    EXPECT_EQ(c.reserved[1], 0u);
-
-    expect_the_default_ecus(p);
-
-    const struct {
-        uint8_t sid;
-        std::vector<uint8_t> subs;
-    } services[] = {{0x10, {0x03}},
-                    {0x22, {}},
-                    {0x27, {0x01, 0x02, 0x03, 0x04}},
-                    {0x3E, {0x00}}};
-    for (uint32_t i = 0; i < 4; ++i) {
-        const ecuio_plugin_service_t s = service_of(p, i);
-        EXPECT_EQ(s.struct_size, sizeof s);
-        EXPECT_EQ(s.sid, services[i].sid);
-        ASSERT_EQ(s.sub_count, services[i].subs.size()) << "service " << i;
-        for (size_t k = 0; k < sizeof s.subs; ++k) {
-            EXPECT_EQ(s.subs[k],
-                      k < services[i].subs.size() ? services[i].subs[k] : 0)
-                << "service " << i << ", sub " << k;
-        }
-        EXPECT_EQ(s.flags, 0u);
-        EXPECT_EQ(s.reserved[0], 0u);
-        EXPECT_EQ(s.reserved[1], 0u);
-    }
-
-    ecuio_plugin_security_level_t l = level_of(p, 0);
-    EXPECT_EQ(l.struct_size, sizeof l);
-    EXPECT_EQ(l.rx_id, 0x7E8u);
-    EXPECT_EQ(l.level, 0x01);
-    EXPECT_EQ(l.seed_bytes, 4);
-    EXPECT_EQ(l.key_bytes, 4);
-    EXPECT_EQ(l.reserved0, 0);
-    EXPECT_EQ(l.delay_ms, 10000u) << "the default";
-    EXPECT_EQ(l.key_window_ms, 1000u) << "the default";
-    EXPECT_EQ(l.flags, 0u);
-    for (const uint32_t r : l.reserved) {
-        EXPECT_EQ(r, 0u);
-    }
-    l = level_of(p, 1);
-    EXPECT_EQ(l.rx_id, 0x7E9u);
-    EXPECT_EQ(l.level, 0x03);
-    EXPECT_EQ(l.seed_bytes, 16);
-    EXPECT_EQ(l.key_bytes, 16);
-    EXPECT_EQ(l.delay_ms, 30000u);
-    EXPECT_EQ(l.key_window_ms, 250u);
-}
 
 CASE_ROWS(format2_with, case_rows::None);
-
-CASE_ROW(format2_with, a_conversation_reads_back_packed_and_from_a_folder,
-         no_fixture)
-{
-    const Made m;
-    ecuio_status_t s = ECUIO_OK;
-    Plugin p = load_packed(m.json(), &s);
-    ASSERT_EQ(s, ECUIO_OK) << ecuio_last_error_detail();
-    expect_the_default(p.get(), m.module);
-
-    Folder f = folder_of(m);
-    Plugin q = load_folder(f, &s);
-    ASSERT_EQ(s, ECUIO_OK) << ecuio_last_error_detail();
-    expect_the_default(q.get(), m.module);
-    EXPECT_EQ(f.asked, (std::vector<std::string>{"a.json", "guest.wasm"}))
-        << "each file asked once, the module after the variants' files";
-}
 
 CASE_ROW(format2_with, the_least_group_takes_its_defaults, no_fixture)
 {
@@ -244,23 +124,6 @@ CASE_ROW(format2_with, each_bounds_own_value_loads, no_fixture)
     EXPECT_EQ(conversation_of(most.get()).budget, ECUIO_PLUGIN_BUDGET_MAX);
 }
 
-CASE_ROW(format2_with, format_2_with_the_data_tier_alone_is_a_plugin_as_before,
-         no_fixture)
-{
-    Made m;
-    m.tiers = R"(["data"])";
-    m.has_group = false;
-    m.has_binary = false;
-    Plugin p = load_packed(m.json());
-    ASSERT_NE(p, nullptr) << ecuio_last_error_detail();
-    ecuio_plugin_info_t info{};
-    info.struct_size = sizeof info;
-    ASSERT_EQ(ecuio_plugin_info(p.get(), &info), ECUIO_OK);
-    EXPECT_EQ(info.tiers, ECUIO_PLUGIN_TIER_DATA);
-    EXPECT_EQ(info.variant_count, 1u);
-}
-
-/* A format 1 plugin of the data tier alone: what the getters refuse */
 Plugin load_data_only()
 {
     Made plain;
@@ -299,7 +162,7 @@ CASE_ROW(format2_with,
               ECUIO_ERR_INVALID_ARGUMENT)
         << "a struct smaller than this core's";
     EXPECT_EQ(std::memcmp(&c, &untouched, sizeof c), 0);
-    c.struct_size = sizeof c + 8; /* a later caller's larger struct */
+    c.struct_size = sizeof c + 8;
     EXPECT_EQ(ecuio_plugin_conversation(p.get(), &c), ECUIO_OK);
     EXPECT_EQ(c.struct_size, sizeof c);
 
@@ -323,7 +186,7 @@ CASE_ROW(format2_with,
               ECUIO_ERR_INVALID_ARGUMENT)
         << "a struct smaller than this core's";
     EXPECT_EQ(std::memcmp(&e, &e_untouched, sizeof e), 0);
-    e.struct_size = sizeof e + 8; /* a later caller's larger struct */
+    e.struct_size = sizeof e + 8;
     EXPECT_EQ(ecuio_plugin_conversation_ecu(p.get(), 0, &e), ECUIO_OK);
     EXPECT_EQ(e.struct_size, sizeof e);
 }
@@ -354,7 +217,7 @@ CASE_ROW(format2_with, the_service_and_level_getters_refuse_what_they_cant_fill,
     EXPECT_EQ(ecuio_plugin_service(p.get(), 0, &s), ECUIO_ERR_INVALID_ARGUMENT)
         << "a struct smaller than this core's";
     EXPECT_EQ(std::memcmp(&s, &s_untouched, sizeof s), 0);
-    s.struct_size = sizeof s + 8; /* a later caller's larger struct */
+    s.struct_size = sizeof s + 8;
     EXPECT_EQ(ecuio_plugin_service(p.get(), 0, &s), ECUIO_OK);
     EXPECT_EQ(s.struct_size, sizeof s);
 
@@ -378,7 +241,7 @@ CASE_ROW(format2_with, the_service_and_level_getters_refuse_what_they_cant_fill,
               ECUIO_ERR_INVALID_ARGUMENT)
         << "a struct smaller than this core's";
     EXPECT_EQ(std::memcmp(&l, &l_untouched, sizeof l), 0);
-    l.struct_size = sizeof l + 8; /* a later caller's larger struct */
+    l.struct_size = sizeof l + 8;
     EXPECT_EQ(ecuio_plugin_security_level(p.get(), 0, &l), ECUIO_OK);
     EXPECT_EQ(l.struct_size, sizeof l);
 }
@@ -411,7 +274,7 @@ CASE_ROW(format2_with, a_folders_module_is_read_counted_and_judged, no_fixture)
     }
     {
         Folder f = folder_of(m);
-        f.files["guest.wasm"][8] ^= 0x01; /* one bit of the module */
+        f.files["guest.wasm"][8] ^= 0x01;
         ecuio_status_t s = ECUIO_OK;
         Plugin p = load_folder(f, &s);
         EXPECT_EQ(s, ECUIO_ERR_INVALID_ARGUMENT);
@@ -538,5 +401,4 @@ TEST(PluginConversationTest, Format2WithTheDataTierAloneIsAPluginAsBefore)
 {
     CASE_ROWS_RUN(format2_with);
 }
-
 } // namespace

@@ -1,8 +1,3 @@
-// File/layer: tests/test_key_window.cpp | test_obd2, Qt-free
-// Testing: UNIT: KeyWindowTest (the key's window, core/src/request_talk.h
-//          and the request engine's parts, ADR-0066, with the
-//          time passed in: what a channel sends between a seed and its
-//          key, and each way the window ends)
 
 #include "case_rows.h"
 #include "engine_talk_support.h"
@@ -12,7 +7,6 @@
 using namespace engine_talk_test;
 
 namespace {
-
 CASE_ROWS(nothing_goes, case_rows::None);
 
 CASE_ROW(nothing_goes, nothing_goes_between_a_seed_and_its_key, no_fixture)
@@ -21,9 +15,8 @@ CASE_ROW(nothing_goes, nothing_goes_between_a_seed_and_its_key, no_fixture)
     Ecu ecu;
     int64_t now = 0;
     entered(&e, &ecu, &now);
-    const uint8_t pid[2] = {0x01, 0x0C}; /* a Service 01 row: a probe walks */
+    const uint8_t pid[2] = {0x01, 0x0C};
     ASSERT_EQ(ecuio_engine_add(&e, 0, pid, 2), ecuio_engine_add_result::added);
-    /* a diagnostics report read to its end, so a clear can start */
     ecuio_engine_diagnose(&e, ecuio_obd2_signal_set());
     (void)steps(&e, &now, std::ref(ecu), 24);
     ecuio_channel_diagnostics_t report;
@@ -32,7 +25,6 @@ CASE_ROW(nothing_goes, nothing_goes_between_a_seed_and_its_key, no_fixture)
 
     seeded(&e, &ecu, &now, 0x03, ECUIO_KEY_WINDOW_MAX_US);
     const int64_t until = e.chans[0].key.until_us;
-    /* everything the channel could send falls due inside the window */
     ecuio_engine_probe(&e);
     ASSERT_TRUE(e.chans[0].walking);
     ecuio_engine_identify(&e);
@@ -58,7 +50,6 @@ CASE_ROW(nothing_goes, nothing_goes_between_a_seed_and_its_key, no_fixture)
     EXPECT_EQ(ecu.security.unlocked, 0x03) << "the strict ECU heard no other";
     EXPECT_FALSE(ecuio_engine_key_awaited(&e, e.chans[0], now));
 
-    /* and then each of them, the key having kept the session */
     const std::vector<Bytes> after = steps(&e, &now, std::ref(ecu), 60);
     EXPECT_NE(after[0], kKeep)
         << "the key was a request: the session needs no other yet";
@@ -103,8 +94,8 @@ CASE_ROW(seed_stands,
     const Bytes seed_reply = {0x67, 0x03, 0x11, 0x92, 0x23, 0xA4};
     struct Row {
         int64_t window_us;
-        int64_t reply_after_us; /* with 7F 27 78 first when over the wait */
-        int64_t until_after_send_us; /* 0: closed at the reply */
+        int64_t reply_after_us;
+        int64_t until_after_send_us;
     };
     const Row rows[] = {
         {50 * kMs, 4 * kMs, 54 * kMs},
@@ -158,7 +149,7 @@ CASE_ROW(seed_stands, a_seed_refused_unanswered_or_unsent_opens_no_window,
     const Bytes seed = {0x27, 0x03};
     const Bytes key = key_for(0x03);
     {
-        static ecuio_request_engine e; /* refused: a lockout's delay runs */
+        static ecuio_request_engine e;
         Ecu ecu;
         int64_t now = 0;
         entered(&e, &ecu, &now);
@@ -175,7 +166,7 @@ CASE_ROW(seed_stands, a_seed_refused_unanswered_or_unsent_opens_no_window,
         EXPECT_EQ(step(&e, 0, &now, std::ref(ecu)), kRow) << "it reads on";
     }
     {
-        static ecuio_request_engine e; /* unanswered */
+        static ecuio_request_engine e;
         Ecu ecu;
         int64_t now = 0;
         entered(&e, &ecu, &now);
@@ -188,7 +179,7 @@ CASE_ROW(seed_stands, a_seed_refused_unanswered_or_unsent_opens_no_window,
         EXPECT_EQ(step(&e, 0, &now, std::ref(ecu)), kRow);
     }
     {
-        static ecuio_request_engine e; /* its write failed */
+        static ecuio_request_engine e;
         engine(&e, 0);
         int64_t now = 0;
         ASSERT_EQ(offer_seed(&e, now), ecuio_talk_offer::taken);
@@ -199,8 +190,6 @@ CASE_ROW(seed_stands, a_seed_refused_unanswered_or_unsent_opens_no_window,
         EXPECT_EQ(offer_key(&e, now, key), ecuio_talk_offer::refused);
     }
     {
-        /* sent, then taken back (SocketCAN's unechoed frame): the window
-         * its first write opened ends with it */
         static ecuio_request_engine e;
         engine(&e, 0);
         int64_t now = 0;
@@ -223,7 +212,7 @@ CASE_ROW(key_goes, a_keys_send_ends_the_window_whatever_becomes_of_it,
     Bytes wrong = key;
     wrong[5] ^= 0x01;
     {
-        static ecuio_request_engine e; /* refused: a wrong key */
+        static ecuio_request_engine e;
         Ecu ecu;
         int64_t now = 0;
         entered(&e, &ecu, &now);
@@ -248,7 +237,7 @@ CASE_ROW(key_goes, a_keys_send_ends_the_window_whatever_becomes_of_it,
         EXPECT_EQ(count_of(ecu.heard, wrong), 1u);
     }
     {
-        static ecuio_request_engine e; /* unanswered */
+        static ecuio_request_engine e;
         Ecu ecu;
         int64_t now = 0;
         entered(&e, &ecu, &now);
@@ -260,7 +249,7 @@ CASE_ROW(key_goes, a_keys_send_ends_the_window_whatever_becomes_of_it,
         EXPECT_EQ(offer_key(&e, now, key), ecuio_talk_offer::refused);
     }
     {
-        static ecuio_request_engine e; /* its write failed */
+        static ecuio_request_engine e;
         Ecu ecu;
         int64_t now = 0;
         entered(&e, &ecu, &now);
@@ -282,7 +271,6 @@ CASE_ROW(seed_stands, a_session_entered_again_ends_the_window, no_fixture)
 {
     const Bytes key = key_for(0x03);
     {
-        /* a link's recovery asks 10 03 again (ecuio_engine_rescan) */
         static ecuio_request_engine e;
         Ecu ecu;
         int64_t now = 0;
@@ -300,7 +288,6 @@ CASE_ROW(seed_stands, a_session_entered_again_ends_the_window, no_fixture)
         EXPECT_EQ(count_of(ecu.heard, key), 0u);
     }
     {
-        /* the seed itself answered 7F: the ECU had left the session */
         static ecuio_request_engine e;
         Ecu ecu;
         int64_t now = 0;
@@ -316,7 +303,6 @@ CASE_ROW(seed_stands, a_session_entered_again_ends_the_window, no_fixture)
         EXPECT_EQ(offer_key(&e, now, key), ecuio_talk_offer::refused);
     }
     {
-        /* every step but entered ends it, and entered leaves it */
         ecuio_engine_channel ch;
         const std::initializer_list<uint8_t> others = {
             ECUIO_SESSION_STATE_NOT_ASKED, ECUIO_SESSION_STATE_ENTERING,
@@ -396,7 +382,6 @@ CASE_ROW(key_goes, a_key_offered_in_time_and_late_to_its_turn_lapses,
     EXPECT_EQ(wire(&e, 0, r), kRow);
     EXPECT_EQ(taken(&e), ecuio_talk_end::lapsed);
     EXPECT_EQ(e.chans[0].key.until_us, 0);
-    /* one microsecond earlier it goes */
     static ecuio_request_engine f;
     Ecu other;
     int64_t at = 0;
@@ -432,7 +417,6 @@ CASE_ROW(key_goes, a_key_is_its_own_seeds_or_refused, no_fixture)
     EXPECT_EQ(taken(&e), ecuio_talk_end::answered);
     EXPECT_EQ(ecu.security.unlocked, 0x01);
 
-    /* and a level 03 seed takes 27 04 alone */
     seeded(&e, &ecu, &now, 0x03);
     EXPECT_EQ(e.chans[0].key.seed, 0x03);
     EXPECT_EQ(offer_key(&e, now, key_for(0x01)), ecuio_talk_offer::refused);
@@ -461,7 +445,6 @@ CASE_ROW(nothing_goes,
               ecuio_talk_offer::refused);
     EXPECT_EQ(offer(&both, kRow, 3, 0), ecuio_talk_offer::taken)
         << "a plain talk is no seed";
-    /* entered, refused or given up: asked into one all the same */
     for (const auto state :
          {ECUIO_SESSION_STATE_ENTERED, ECUIO_SESSION_STATE_REFUSED,
           ECUIO_SESSION_STATE_UNANSWERED, ECUIO_SESSION_STATE_ABANDONED}) {
@@ -494,7 +477,6 @@ CASE_ROW(key_goes, a_new_seed_ends_the_window_before_and_opens_its_own_once,
     ASSERT_EQ(offer_seed(&e, now, 0x01, 300 * kMs), ecuio_talk_offer::taken);
     EXPECT_EQ(e.chans[0].key.until_us, 0) << "no key follows the first seed";
     EXPECT_EQ(offer_key(&e, now, key_for(0x03)), ecuio_talk_offer::refused);
-    /* the seed at its own turn, with the rotation */
     const std::vector<Bytes> sent = until_settled(&e, &now, std::ref(ecu));
     ASSERT_FALSE(sent.empty());
     EXPECT_EQ(sent.back(), (Bytes{0x27, 0x01}));
@@ -504,7 +486,6 @@ CASE_ROW(key_goes, a_new_seed_ends_the_window_before_and_opens_its_own_once,
     EXPECT_EQ(step(&e, 0, &now, std::ref(ecu)), key_for(0x01));
     EXPECT_EQ(ecu.security.unlocked, 0x01);
 
-    /* a seed's write counted twice opens the window once */
     static ecuio_request_engine f;
     engine(&f, 0);
     ASSERT_EQ(offer_seed(&f, 0), ecuio_talk_offer::taken);
@@ -566,7 +547,6 @@ CASE_ROW(nothing_goes, a_functional_channel_waits_out_every_window, no_fixture)
     EXPECT_GE(ecuio_engine_due(&e, 0, first), 0) << "the module reads on";
     EXPECT_EQ(ecuio_engine_due(&e, 1, last), 1) << "and it reads on";
 
-    /* what a functional channel is offered */
     const Bytes seven = {0x22, 0xD3, 0x01, 0xD3, 0x02, 0xD3, 0x03};
     Bytes eight = seven;
     eight.push_back(0xD3);
@@ -575,11 +555,10 @@ CASE_ROW(nothing_goes, a_functional_channel_waits_out_every_window, no_fixture)
         << "a module's own address takes it";
     EXPECT_EQ(offer_seed(&e, last, 0x01, kWindow, 1),
               ecuio_talk_offer::refused);
-    e.chans[1].key.until_us = last + kWindow; /* however one came to be */
+    e.chans[1].key.until_us = last + kWindow;
     EXPECT_EQ(offer_key(&e, last, key_for(0x01), 1), ecuio_talk_offer::refused);
     e.chans[1].key.until_us = 0;
     EXPECT_EQ(offer(&e, seven, 3, 1), ecuio_talk_offer::taken);
-    /* on a transport of single frames the bound is the same 7 */
     e.pdu_max = ECUIO_ENGINE_PDU_SINGLE;
     e.chans[1].talk = ecuio_engine_talk_state{};
     EXPECT_EQ(offer(&e, eight, 3, 1), ecuio_talk_offer::too_long);
@@ -631,7 +610,7 @@ CASE_ROW(nothing_goes, a_clear_never_comes_between_a_seed_and_its_key,
         uint32_t generation = 0;
         ASSERT_NO_FATAL_FAILURE(diagnosed(&e, &ecu, &now, &generation));
         seeded(&e, &ecu, &now);
-        e.rpm_module = 0; /* the engine module */
+        e.rpm_module = 0;
         ASSERT_TRUE(ecuio_engine_clear(&e, 0, generation));
         for (int i = 0; i < 6; ++i) {
             ASSERT_EQ(step(&e, 0, &now, std::ref(ecu)), Bytes{}) << i;
@@ -649,7 +628,7 @@ CASE_ROW(nothing_goes, a_clear_never_comes_between_a_seed_and_its_key,
         int64_t now = 0;
         uint32_t generation = 0;
         ASSERT_NO_FATAL_FAILURE(diagnosed(&e, &ecu, &now, &generation));
-        e.rpm_module = 0; /* the engine module */
+        e.rpm_module = 0;
         ASSERT_TRUE(ecuio_engine_clear(&e, 0, generation));
         ASSERT_EQ(offer_seed(&e, now), ecuio_talk_offer::taken);
         const std::vector<Bytes> sent =
@@ -700,10 +679,8 @@ CASE_ROW(key_goes, a_key_goes_ahead_of_the_walk_and_a_plain_talk_behind_it,
     EXPECT_EQ(wire(&e, 0, ECUIO_ENGINE_ONCE), (Bytes{0x01, 0x00}))
         << "then the walk";
 
-    /* A plain talk: the walk's bitmap goes before it, in the keep-alive's
-     * place */
     now += e.keepalive_us;
-    ecuio_engine_probe(&e); /* the walk's budget again */
+    ecuio_engine_probe(&e);
     ASSERT_TRUE(e.chans[0].walking);
     const Bytes read = {0x22, 0xD3, 0x01};
     ASSERT_EQ(offer(&e, read, 3), ecuio_talk_offer::taken);
@@ -728,7 +705,7 @@ CASE_ROW(nothing_goes, a_window_holds_the_channel_with_no_session_too,
     Ecu ecu;
     int64_t now = 0;
     ecu.now = &now;
-    ecu.extended = true; /* entered by another's hand */
+    ecu.extended = true;
     ecu.security.strict = true;
     seeded(&e, &ecu, &now, 0x01, 500 * kMs);
     for (int i = 0; i < 8; ++i) {
@@ -759,8 +736,6 @@ CASE_ROW(seed_stands, a_seed_stands_behind_a_session_entry_that_is_due,
     EXPECT_EQ(step(&e, 0, &now, std::ref(ecu)), kEnter) << "not yet entered";
     EXPECT_EQ(step(&e, 0, &now, std::ref(ecu)), (Bytes{0x27, 0x01}));
     EXPECT_EQ(taken(&e), ecuio_talk_end::answered);
-    /* S3 has passed with nothing sent: the session is gone, and the
-     * window with it long before */
     now += ECUIO_ENGINE_S3_US;
     EXPECT_EQ(offer_key(&e, now, key_for(0x01)), ecuio_talk_offer::refused);
     ASSERT_EQ(offer_seed(&e, now, 0x01), ecuio_talk_offer::taken);
@@ -771,7 +746,6 @@ CASE_ROW(seed_stands, a_seed_stands_behind_a_session_entry_that_is_due,
 CASE_ROW(seed_stands,
          the_next_event_inside_a_window_is_its_end_or_a_key_offered, no_fixture)
 {
-    /* in the session, with a row to ask */
     static ecuio_request_engine f;
     Ecu ecu;
     int64_t at = 0;
@@ -791,7 +765,6 @@ CASE_ROW(seed_stands,
         << "and a key whose window ended is settled at once";
     EXPECT_EQ(step(&f, 0, &at, std::ref(ecu)), kRow);
 
-    /* no session and one row: the row waits for the window's end */
     static ecuio_request_engine g;
     engine(&g);
     Ecu other;
@@ -800,9 +773,6 @@ CASE_ROW(seed_stands,
     other.extended = true;
     seeded(&g, &other, &t, 0x01, 400 * kMs);
     EXPECT_EQ(ecuio_engine_next_event_us(&g, t), g.chans[0].key.until_us - t);
-    /* and with nothing at all to ask after it, the window's end still:
-     * a driver counts quiet reads only when nothing is next, and a link
-     * judged silent would end the window. Past the end, nothing. */
     static ecuio_request_engine h;
     engine(&h, 0);
     Ecu third;
@@ -848,5 +818,4 @@ TEST(KeyWindowTest, ASeedStandsBehindASessionEntryThatIsDue)
 {
     CASE_ROWS_RUN(seed_stands);
 }
-
 } // namespace

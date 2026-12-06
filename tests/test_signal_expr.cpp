@@ -1,14 +1,7 @@
-// File/layer: tests/test_signal_expr.cpp | C++17, Qt-free, every platform
-// Testing: UNIT: SignalExprTest (test_signals)
-//
-// An expression against a loaded file (ADR-0062): the check an editor
-// runs and the name an expression reads a def by, each held to what a
-// load of the file with the expression in it says.
 
 #include "test_signal_expr_support.h"
 
 namespace {
-
 std::string as_checked(const std::string& words, uint32_t* at)
 {
     const size_t open = words.find("expr '");

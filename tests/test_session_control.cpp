@@ -1,6 +1,3 @@
-// File/layer: tests/test_session_control.cpp | test_obd2, Qt-free
-// Testing: UNIT: SessionControlTest (the request engine's session step,
-//          ADR-0060, with the time passed in)
 
 #include <gtest/gtest.h>
 
@@ -15,22 +12,17 @@
 #include <vector>
 
 namespace {
-
 using Bytes = std::vector<uint8_t>;
 constexpr int64_t kMs = 1000;
 
-constexpr uint16_t kDid = 0x1E1C;    /* answered in either session */
-constexpr uint16_t kExtDid = 0xD100; /* answered in the extended one only */
+constexpr uint16_t kDid = 0x1E1C;
+constexpr uint16_t kExtDid = 0xD100;
 
-/* An ECU with an extended session, or none: 10 03 entered or refused with
- * refuse_nrc (silent: no answer at all), 10 01 left, 3E 00 answered;
- * kDid always, kExtDid only in the extended session (7F 22 31 in the
- * default one, as an ECU that keeps a DID to a session answers) */
 struct Ecu {
     bool has_extended = true;
     uint8_t refuse_nrc = 0x12;
     bool silent_session = false;
-    bool pending_first = false; /* 10 03 answered 7F 10 78 once first */
+    bool pending_first = false;
     bool extended = false;
     int entries = 0;
 
@@ -70,9 +62,6 @@ struct Ecu {
 
 using Responder = std::function<Bytes(const Bytes&)>;
 
-/* Sends channel c's next request at *now and answers it through respond
- * (silence waits the wait out); the bytes sent, or none when nothing was
- * due (the time then moves on a floor's gap) */
 Bytes step(ecuio_request_engine* e, uint32_t c, int64_t* now,
            const Responder& respond)
 {
@@ -98,7 +87,6 @@ Bytes step(ecuio_request_engine* e, uint32_t c, int64_t* now,
     return sent;
 }
 
-/* n requests (or idle steps) of channel c, what went out in order */
 std::vector<Bytes> steps(ecuio_request_engine* e, uint32_t c, int64_t* now,
                          const Responder& respond, int n)
 {
@@ -127,7 +115,6 @@ size_t count_of(const std::vector<Bytes>& v,
     return n;
 }
 
-/* One channel: kDid in the rotation, kExtDid scanned */
 void uds_engine(ecuio_request_engine* e, uint32_t channels = 1)
 {
     ecuio_engine_init(e, channels);
@@ -159,7 +146,7 @@ CASE_ROW(several_held, the_engine_never_sends_a_session_its_list_refuses,
 {
     static ecuio_request_engine e;
     uds_engine(&e);
-    e.chans[0].session_asked = 0x02; /* as a bad caller might */
+    e.chans[0].session_asked = 0x02;
     e.chans[0].session_step = ECUIO_SESSION_STATE_ENTERING;
     Ecu ecu;
     int64_t now = 0;
@@ -218,7 +205,7 @@ CASE_ROW(several_held, a_scanned_did_refused_for_a_lost_session_is_asked_again,
     Ecu ecu;
     int64_t now = 0;
     ASSERT_TRUE(is(step(&e, 0, &now, std::ref(ecu)), {0x10, 0x03}));
-    e.chans[0].session_fresh = false; /* as after another positive reply */
+    e.chans[0].session_fresh = false;
     bool lost = true;
     const Responder fell_back = [&](const Bytes& q) -> Bytes {
         if (lost && q.size() == 3 && q[0] == 0x22) {
@@ -271,7 +258,6 @@ CASE_ROW(several_held,
         << "the bound, whatever the 78 says";
 }
 
-/* ecuio_request_param over one key=value */
 bool param(const char* text, request_params* p, const char** wanted)
 {
     ecuio_uri::param q{};
@@ -329,18 +315,18 @@ CASE_ROW(several_held, losses_further_apart_than_the_window_never_abandon_it,
     const uint8_t lost[3] = {0x7F, 0x22, 0x7F};
     for (uint32_t i = 0; i < 2 * ECUIO_SESSION_LOSSES_MAX; ++i) {
         now += ECUIO_ENGINE_LOSS_WINDOW_US / 2 + kMs;
-        e.chans[0].last_sent_us = now; /* a keepalive kept it meanwhile */
+        e.chans[0].last_sent_us = now;
         (void)steps(&e, 0, &now, std::ref(ecu), 3);
         int32_t r = ECUIO_ENGINE_NONE;
         for (int k = 0; k < 10 && r == ECUIO_ENGINE_NONE; ++k) {
             r = ecuio_engine_due(&e, 0, now);
             now += (r == ECUIO_ENGINE_NONE) ? ECUIO_ENGINE_GAP_US : 0;
         }
-        ASSERT_GE(r, 0) << i; /* a read of the rotation */
+        ASSERT_GE(r, 0) << i;
         ecuio_engine_sent(&e, 0, r, true, now);
         (void)ecuio_engine_on_frame(&e, 0, lost, 3, now + kMs, nullptr);
         now += ECUIO_ENGINE_GAP_US;
-        (void)steps(&e, 0, &now, std::ref(ecu), 1); /* 10 03 */
+        (void)steps(&e, 0, &now, std::ref(ecu), 1);
         ASSERT_EQ(e.chans[0].session_step, ECUIO_SESSION_STATE_ENTERED) << i;
     }
     EXPECT_EQ(e.chans[0].session_lost, 2 * ECUIO_SESSION_LOSSES_MAX);
@@ -358,7 +344,7 @@ CASE_ROW(several_held, the_counts_stop_at_65535, no_fixture)
     (void)steps(&e, 0, &now, std::ref(ecu), 1);
     EXPECT_EQ(e.chans[0].session_entries, 65535);
     for (int i = 0; i < 2; ++i) {
-        ecuio_engine_rescan(&e); /* a recovery: entered again */
+        ecuio_engine_rescan(&e);
         (void)steps(&e, 0, &now, std::ref(ecu), 1);
     }
     EXPECT_EQ(e.chans[0].session_entries, 65535);
@@ -407,10 +393,8 @@ CASE_ROW(several_held, the_report_names_each_channels_session, no_fixture)
     EXPECT_EQ(s.flags & ECUIO_SUPPORT_EXTENDED, 0u);
 }
 
-/* D1A0 to D1AF: refused 7F 22 7F in either session */
 constexpr uint16_t kHeldDid = 0xD1A0;
 
-/* One channel, no scan: a rotation of each DID given, in order */
 void rotation_engine(ecuio_request_engine* e,
                      std::initializer_list<uint16_t> dids)
 {
@@ -422,8 +406,6 @@ void rotation_engine(ecuio_request_engine* e,
     }
 }
 
-/* Ecu, but the held DIDs are kept to a session core never enters, and
- * D110 to D11F answer in either session */
 Bytes holds_back(Ecu& ecu, const Bytes& q)
 {
     if (q.size() == 3 && q[0] == 0x22 && q[1] == 0xD1) {
@@ -536,8 +518,6 @@ CASE_ROW(did_refused,
     EXPECT_EQ(e.chans[0].session_lost, 0u);
     EXPECT_GE(count_of(sent, {0x22, kHeldDid >> 8, kHeldDid & 0xFF}), 10u);
     EXPECT_EQ(e.requests[index_of(e, kHeldDid)].dropped, 0);
-    /* a real loss (S3 run out) counts, and the DID's next refusals take
-     * nothing from it */
     now = e.chans[0].last_sent_us + ECUIO_ENGINE_S3_US;
     sent = steps(&e, 0, &now, respond, 20);
     EXPECT_EQ(count_of(sent, {0x10, 0x03}), 1u);
@@ -597,14 +577,14 @@ CASE_ROW(did_refused,
         return holds_back(ecu, q);
     };
     int64_t now = 0;
-    std::vector<Bytes> sent = steps(&e, 0, &now, respond, 4); /* one sweep */
+    std::vector<Bytes> sent = steps(&e, 0, &now, respond, 4);
     ASSERT_EQ(sent.size(), 4u);
     ASSERT_TRUE(is(sent[0], {0x10, 0x03}));
-    now = e.chans[0].next_sweep_us; /* the next sweep's time */
+    now = e.chans[0].next_sweep_us;
     sent = steps(&e, 0, &now, respond, 1);
     ASSERT_EQ(sent.size(), 1u);
     ASSERT_TRUE(is(sent[0], {0x22, 0xD1, 0x10}));
-    lost = true; /* the ECU leaves the session before the second read */
+    lost = true;
     sent = steps(&e, 0, &now, respond, 4);
     ASSERT_EQ(sent.size(), 4u);
     EXPECT_TRUE(is(sent[0], {0x22, 0xD1, 0x11}));
@@ -618,5 +598,4 @@ TEST(SessionControlTest, ADidRefusedInTheSessionIsDroppedAlone)
 {
     CASE_ROWS_RUN(did_refused);
 }
-
 } // namespace

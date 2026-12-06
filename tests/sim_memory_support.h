@@ -1,10 +1,3 @@
-// File/layer: tests/sim_memory_support.h | test-only, C++17, Qt-free, every
-//             platform; header-only
-// Testing: UNIT: SimMemoryTest, FakeMemoryTest (test_obd2)
-//
-// What the simulated memory's cases share (core/src/sim_memory.h): a
-// read's request and its expected bytes, one ECU's memory by itself, a
-// node in its session, the unbound sim and the fakes' ECU.
 
 #ifndef ECUIO_TESTS_SIM_MEMORY_SUPPORT_H
 #define ECUIO_TESTS_SIM_MEMORY_SUPPORT_H
@@ -23,14 +16,12 @@
 #include <vector>
 
 namespace sim_memory_test {
-
 using Bytes = std::vector<uint8_t>;
 
 inline constexpr uint32_t kBase = ECUIO_SIM_MEMORY_ADDRESS;
 inline constexpr uint32_t kSize = ECUIO_SIM_MEMORY_BYTES;
 inline constexpr uint32_t kVinAt = ECUIO_SIM_MEMORY_VIN_ADDRESS;
 
-/* 23 <ALFID> <address> <size>, the address in a bytes and the size in s */
 inline Bytes read_of(uint64_t address, uint64_t size, int a = 4, int s = 2)
 {
     Bytes req = {0x23, static_cast<uint8_t>((s << 4) | a)};
@@ -43,7 +34,6 @@ inline Bytes read_of(uint64_t address, uint64_t size, int a = 4, int s = 2)
     return req;
 }
 
-/* 35 00 <ALFID> <address> <size>, four bytes each unless a case says */
 inline Bytes upload_of(uint64_t address, uint64_t size, int a = 4, int s = 4)
 {
     Bytes req = read_of(address, size, a, s);
@@ -52,8 +42,6 @@ inline Bytes upload_of(uint64_t address, uint64_t size, int a = 4, int s = 4)
     return req;
 }
 
-/* What a read of size bytes at address answers with no fault: 63 and
- * the region's bytes, vin at its place */
 inline Bytes data_of(uint32_t address, uint32_t size, const char* vin)
 {
     ecuio_sim_memory m;
@@ -79,7 +67,6 @@ inline Bytes nrc(uint8_t service, uint8_t code)
     return Bytes{0x7F, service, code};
 }
 
-/* One ECU's memory, unlocked in the extended session unless a case says */
 struct Ecu {
     ecuio_sim_memory m;
     ecuio_sim_security s;
@@ -116,8 +103,6 @@ inline Bytes ident_of(uint16_t did, const char* text)
     return want;
 }
 
-/* A node's session and the engine ECU behind it, as sim.cpp's node
- * answers: the session's services first, then the engine ECU's */
 struct Node {
     ecuio_sim_ecu ecu;
     ecuio_sim_session s;
@@ -169,7 +154,6 @@ struct Unbound {
     Unbound(const Unbound&) = delete;
     Unbound& operator=(const Unbound&) = delete;
 
-    /* The one reply to req on id at the case's time, empty for none */
     Bytes ask(uint32_t id, const Bytes& req, uint32_t* flags = nullptr)
     {
         std::vector<ecuio_sim_reply_t> r(ECUIO_SIM_MAX_REPLIES);
@@ -194,7 +178,6 @@ struct Unbound {
     }
 };
 
-/* The fakes' state is the process's: each case starts and ends clean */
 struct FakeMemoryTest : ::testing::Test {
     void SetUp() override { clean(); }
     void TearDown() override { clean(); }
@@ -218,7 +201,6 @@ struct FakeMemoryTest : ::testing::Test {
         return Bytes(out.begin(), out.begin() + static_cast<long>(n));
     }
 };
-
 } // namespace sim_memory_test
 
 #endif /* ECUIO_TESTS_SIM_MEMORY_SUPPORT_H */

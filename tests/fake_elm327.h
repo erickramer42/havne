@@ -1,25 +1,3 @@
-// File/layer: tests/fake_elm327.h | test-only, C++17, Qt-free, no
-//             platform headers; header-only
-// Testing: HARNESS: Elm327SessionTest, Elm327PortTest (test_elm327)
-//
-// An ELM327 as its datasheet and the OBDLink manual describe it, bytes
-// in and bytes out: the AT settings it keeps (echo, linefeeds, spaces,
-// headers, the DLC digit, the protocol, the header and the receive
-// filter), its replies ended by a blank line and the '>' prompt, an
-// STN's ST commands, and requests answered by the fake J2534 DLL's ECU
-// (tests/fake_ecu.h) as the CAN frames an ISO 15765 ECU sends, one line
-// each, at most a request's response-count digit of them (the
-// datasheet's adapter returns after that many lines). It records the commands it was sent, so a test can pin the
-// setup and show what was never sent. Nothing allocates: the transport's
-// worker calls it, and its per-frame allocation is counted.
-//
-// Knobs: tests/fake_elm327_knobs.h.
-//
-// AT MA monitors (ADR-0026): the
-// messages bus() puts on the bus print, one ISO-TP frame a line, while
-// they pass the receive filter; any byte from the host stops it,
-// discarded, with STOPPED and the prompt. buffer_full() and
-// end_monitor() are the monitor's other ends.
 
 #ifndef ECUIO_TESTS_FAKE_ELM327_H
 #define ECUIO_TESTS_FAKE_ELM327_H
@@ -37,12 +15,8 @@
 #include <mutex>
 
 namespace fake_elm327 {
-
-/* The fake's STN firmware string: an STN chip's shape, a version no chip
- * has. */
 constexpr char kStnVersion[] = "STN2255 v9.9.9";
 constexpr uint32_t kVbattMv = 13800;
-/* How late a reset answers after stale_banner */
 constexpr int64_t kLateResetMs = 300;
 
 inline int64_t steady_us()
@@ -58,33 +32,27 @@ class adapter
 public:
     knobs k;
 
-    /* What it has been sent since clear(): every command and request,
-     * without its CR, spaces dropped and in upper case (the first
-     * kRecordDepth), and counts. */
     static constexpr uint32_t kRecordDepth = 96;
     char recorded[kRecordDepth][24] = {};
-    int64_t request_us[kRecordDepth] = {}; /* the first requests' steady_us */
+    int64_t request_us[kRecordDepth] = {};
     uint32_t commands = 0;
     uint32_t requests = 0;
     uint32_t battery_reads = 0;
-    uint32_t packs = 0;    /* Service 01 requests of two or more PIDs */
-    uint32_t resets = 0;   /* AT Z */
-    uint32_t bare_crs = 0; /* a CR alone, which repeats a command */
-    /* Past kRecordDepth too: commands starting 04, those exactly 04 (no
-     * count digit), and the 010C-prefixed ones before the first 04 */
+    uint32_t packs = 0;
+    uint32_t resets = 0;
+    uint32_t bare_crs = 0;
     uint32_t service04 = 0;
     uint32_t exact04 = 0;
     uint32_t speed_before_04 = 0;
-    uint32_t stops = 0;    /* bytes that stopped a monitor */
-    uint8_t last_stop = 0; /* the last of them */
-    uint32_t interrupts = 0; /* replies a byte stopped (input_stops) */
-    int64_t monitor_us = 0; /* when the last AT MA came, steady_us */
-    int64_t stop_us = 0;    /* when the last stop came */
-    int64_t first_stop_us = 0;         /* when the first stop came */
-    int64_t monitor_after_stop_us = 0; /* the first AT MA after it */
-    int64_t second_stop_us = 0;        /* when the second stop came */
+    uint32_t stops = 0;
+    uint8_t last_stop = 0;
+    uint32_t interrupts = 0;
+    int64_t monitor_us = 0;
+    int64_t stop_us = 0;
+    int64_t first_stop_us = 0;
+    int64_t monitor_after_stop_us = 0;
+    int64_t second_stop_us = 0;
 
-    /* Back to power-on: settings, output and the record. */
     void clear()
     {
         settings_defaults();
@@ -98,14 +66,12 @@ public:
         monitor_us = stop_us = first_stop_us = monitor_after_stop_us = 0;
         second_stop_us = 0;
         held_ = late_reset_ = false;
-        busy_until_ = 0; /* no cut reply still under way */
+        busy_until_ = 0;
         k = knobs{};
     }
 
     bool monitoring() const { return monitoring_; }
 
-    /* A message on the bus at now_us, from CAN ID id: printed while
-     * monitoring, if the receive filter passes it. */
     void bus(uint32_t id, const uint8_t* m, size_t len, int64_t now_us)
     {
         if (monitoring_ && !k.hung && passes(id)) {
@@ -113,8 +79,6 @@ public:
         }
     }
 
-    /* A line printed as it is while monitoring: a flow control's FC:, a
-     * frame with <DATA ERROR beside it. */
     void monitor_line(const char* text, int64_t now_us)
     {
         if (monitoring_ && !k.hung) {
@@ -122,8 +86,6 @@ public:
         }
     }
 
-    /* The adapter's buffer overflowed while monitoring: BUFFER FULL, and
-     * with full_ends_monitor the prompt after it. */
     void buffer_full(int64_t now_us)
     {
         if (!monitoring_ || k.hung) {
@@ -137,8 +99,6 @@ public:
         }
     }
 
-    /* The monitor ends with no stop sent: word (CAN ERROR, STOPPED, or
-     * nullptr for the prompt alone), then the prompt. */
     void end_monitor(const char* word, int64_t now_us)
     {
         if (!monitoring_) {
@@ -152,13 +112,11 @@ public:
         prompt(now_us);
     }
 
-    /* The command index i (0-based) as recorded, or "" past the end. */
     const char* command(uint32_t i) const
     {
         return (i < commands && i < kRecordDepth) ? recorded[i] : "";
     }
 
-    /* How many recorded commands start with prefix. */
     uint32_t count(const char* prefix) const
     {
         uint32_t n = 0;
@@ -169,10 +127,6 @@ public:
         return n;
     }
 
-    /* A link opened at now_us: with stale_banner, a reset's answer is
-     * already on it, held until the host's first byte (so a drain
-     * before the first command can't take it), and the link's first
-     * reset answers late. */
     void link_opened(int64_t now_us)
     {
         (void)now_us;
@@ -185,7 +139,6 @@ public:
         late_reset_ = true;
     }
 
-    /* Bytes from the host, at now_us. */
     void from_host(const uint8_t* data, size_t n, int64_t now_us)
     {
         if (held_) {
@@ -199,7 +152,6 @@ public:
         for (size_t i = 0; i < n; ++i) {
             const char c = static_cast<char>(data[i]);
             if (monitoring_) {
-                /* Any byte stops the monitor and is discarded */
                 ++stops;
                 last_stop = data[i];
                 stop_us = now_us;
@@ -242,7 +194,6 @@ public:
         }
     }
 
-    /* Bytes for the host that are due by now_us, up to cap. */
     size_t to_host(uint8_t* out, size_t cap, int64_t now_us)
     {
         size_t n = 0;
@@ -253,18 +204,13 @@ public:
         return n;
     }
 
-    /* When the next byte for the host is due; INT64_MAX when none is
-     * queued. */
     int64_t next_due_us() const
     {
         return (head_ != tail_) ? due_[head_] : INT64_MAX;
     }
 
-    /* Drops what's queued for the host (a link that dropped loses it). */
     void drop_output() { head_ = tail_ = 0; }
 
-    /* A reset nobody asked for (a supply dip): the settings go, and the
-     * version banner arrives unsolicited. */
     void spontaneous_reset(int64_t now_us)
     {
         settings_defaults();
@@ -277,9 +223,9 @@ public:
 
 private:
     static constexpr size_t kOutDepth = 1u << 16;
-    static constexpr int64_t kHeld = INT64_MAX - 1; /* due on a release */
-    bool held_ = false;       /* stale_banner's bytes wait for the host */
-    bool late_reset_ = false; /* the link's first reset answers late */
+    static constexpr int64_t kHeld = INT64_MAX - 1;
+    bool held_ = false;
+    bool late_reset_ = false;
     uint8_t out_[kOutDepth] = {};
     int64_t due_[kOutDepth] = {};
     size_t head_ = 0;
@@ -293,25 +239,20 @@ private:
     bool spaces_ = true;
     bool headers_ = false;
     bool dlc_ = false;
-    bool cfc_ = true; /* AT CFC: flow control after a First Frame */
+    bool cfc_ = true;
     char protocol_ = '0';
-    uint32_t sh_ = 0x7DF; /* AT SH: 11-bit, or a 29-bit ID's low 24 */
-    uint8_t cp_ = 0x18;   /* AT CP: a 29-bit ID's top five bits */
+    uint32_t sh_ = 0x7DF;
+    uint8_t cp_ = 0x18;
     bool cra_set_ = false;
     uint32_t cra_ = 0;
     bool cfm_set_ = false;
     uint32_t cf_ = 0;
     uint32_t cm_ = 0;
     bool monitoring_ = false;
-    /* cut_gap_ms: the ECU sends a cut reply's rest until then */
     int64_t busy_until_ = 0;
-    /* The frame lines a reply may still print: its response count, or
-     * kNoCount */
     static constexpr uint32_t kNoCount = UINT32_MAX;
     uint32_t lines_left_ = kNoCount;
 
-    /* Whether the reply's response count leaves room for one more line,
-     * which it takes */
     bool line_room()
     {
         if (lines_left_ == kNoCount) {
@@ -342,13 +283,11 @@ private:
 
     static size_t before(size_t i) { return (i + kOutDepth - 1) % kOutDepth; }
 
-    /* Whether a reply is still being printed: its last byte not yet due */
     bool reply_due(int64_t now_us) const
     {
         return head_ != tail_ && due_[before(tail_)] > now_us;
     }
 
-    /* Whether the receive filter passes CAN ID id */
     bool passes(uint32_t id) const
     {
         return !cra_set_ ? (!cfm_set_ || (id & cm_) == (cf_ & cm_))
@@ -361,7 +300,7 @@ private:
         for (size_t i = 0; i < n; ++i) {
             const size_t next = (tail_ + 1) % kOutDepth;
             if (next == head_) {
-                return; /* full: the rest is lost, as BUFFER FULL's is */
+                return;
             }
             out_[tail_] = b[i];
             due_[tail_] = at;
@@ -385,7 +324,6 @@ private:
 
     void prompt(int64_t at) { put(">", 1, at); }
 
-    /* A battery reading's answer: the knobs' over the fake's own */
     const char* battery(const char* own)
     {
         ++battery_reads;
@@ -396,7 +334,6 @@ private:
         return k.vbatt != nullptr ? k.vbatt : own;
     }
 
-    /* A reply: its lines, then a blank line and the prompt. */
     void reply(const char* text, int64_t at)
     {
         text_line(text, at);
@@ -423,8 +360,6 @@ private:
         return n > 0;
     }
 
-    /* The hex value of s (n digits, at most 8), or -1 when it isn't
-     * hex. */
     static long long hex_value(const char* s, size_t n)
     {
         if (n == 0) {
@@ -450,7 +385,6 @@ private:
             ++speed_before_04;
         }
         if (commands < kRecordDepth) {
-            /* Cut to the slot: a longer command is kept by its start */
             char* out = recorded[commands];
             size_t i = 0;
             for (; cmd[i] != '\0' && i + 1 < sizeof(recorded[commands]); ++i) {
@@ -530,7 +464,7 @@ private:
             return;
         }
         if (is("MA")) {
-            monitoring_ = true; /* no answer until it's stopped */
+            monitoring_ = true;
             monitor_us = now;
             if (first_stop_us != 0 && monitor_after_stop_us == 0) {
                 monitor_after_stop_us = now;
@@ -611,8 +545,6 @@ private:
         }
     }
 
-    /* One CAN frame's line: the ID as the settings print it, then the
-     * eight data bytes. */
     void frame_line(uint32_t id, const uint8_t* d, int64_t at)
     {
         char line[64];
@@ -642,11 +574,6 @@ private:
         text_line(line, at);
     }
 
-    /* A message as an ISO 15765-2 ECU sends it: a Single Frame, or a
-     * First Frame and Consecutive Frames, padded to eight bytes. With
-     * headers off the adapter strips the PCI bytes (the datasheet's
-     * multi-line form for a long message). first_only prints a long
-     * message's First Frame alone. */
     void message(uint32_t id, const uint8_t* m, size_t len, int64_t at,
                  bool first_only = false)
     {
@@ -728,10 +655,6 @@ private:
             request_us[requests] = now;
         }
         ++requests;
-        /* An odd digit at the end is the response count: the adapter
-         * returns after that many lines (the datasheet's "09 02 1" loses
-         * the VIN), so the rest of a longer reply never prints. 0 is no
-         * count */
         const size_t digits = (n % 2 == 1) ? n - 1 : n;
         const int count_digit = (n % 2 == 1) ? hex(cmd[n - 1]) : 0;
         if (digits >= 6 && cmd[0] == '0' && cmd[1] == '1') {
@@ -761,7 +684,6 @@ private:
         }
         const int64_t at = now + int64_t{k.reply_delay_ms} * 1000;
         if (now < busy_until_) {
-            /* still sending a cut reply: the request goes unheard */
             reply("NO DATA", at);
             return;
         }
@@ -798,10 +720,6 @@ private:
                         now + int64_t{i} * k.pending_gap_ms * 1000);
             }
         }
-        /* By default a 7F xx 78 isn't counted: the datasheet doesn't say
-         * whether it is, and the transport's pending tests take it that
-         * an adapter waiting past one (parameter 2A) waits for the
-         * answer; pending_counted is the other reading */
         if (!k.pending || !k.pending_counted) {
             lines_left_ = lines;
         }
@@ -816,8 +734,6 @@ private:
             busy_until_ =
                 at + (int64_t{frames} - count_digit) * k.cut_gap_ms * 1000;
         }
-        /* The VX in ELM mode on its old firmware: a reply of more than
-         * one frame ends its prompt late, whatever the count digit */
         const int64_t end =
             frames > 1 ? at + int64_t{k.multi_frame_prompt_ms} * 1000 : at;
         if (k.banner_in_reply != nullptr &&
@@ -834,9 +750,6 @@ private:
     }
 };
 
-/* The fake behind the transport's port opener: one adapter, its lock,
- * and what the opener saw. The worker blocks in read() until a byte is
- * due or its timeout ends. */
 struct port_state {
     std::mutex lock;
     std::condition_variable changed;
@@ -853,7 +766,6 @@ inline port_state& state()
     return s;
 }
 
-/* Runs fn(adapter&) under the port's lock, and wakes a waiting read. */
 template <typename Fn> void with(Fn&& fn)
 {
     port_state& s = state();
@@ -913,7 +825,6 @@ inline void port_close(void*)
 
 const ecuio_elm327_port_ops_t kPortOps = {port_write, port_read, port_close};
 
-/* ecuio_elm327_port_open_t: the fake, unless its link is down. */
 inline ecuio_status_t port_open(const char* name, uint32_t serial_baud,
                                 ecuio_elm327_port_t* out, char* why,
                                 uint32_t why_cap)
@@ -935,8 +846,6 @@ inline ecuio_status_t port_open(const char* name, uint32_t serial_baud,
     return ECUIO_OK;
 }
 
-/* Puts the fake behind the opener for a scope, cleared, with the OS's
- * ports back after it. */
 struct installed {
     installed()
     {
@@ -952,7 +861,6 @@ struct installed {
     installed(const installed&) = delete;
     installed& operator=(const installed&) = delete;
 };
-
 } // namespace fake_elm327
 
 #endif /* ECUIO_TESTS_FAKE_ELM327_H */

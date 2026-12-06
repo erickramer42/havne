@@ -20,7 +20,6 @@
 #include <vector>
 
 namespace {
-
 using namespace session_operation;
 using namespace session_flash;
 
@@ -546,5 +545,4 @@ TEST(SessionOperationTest, AModuleLostPastTheFloorNeedsTheFlashAgain)
 {
     CASE_ROWS_RUN(module_lost);
 }
-
 } // namespace

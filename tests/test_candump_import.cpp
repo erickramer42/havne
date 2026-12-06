@@ -1,10 +1,3 @@
-// File/layer: tests/test_candump_import.cpp | test_core, Qt-free, C++17
-// Testing: UNIT: CandumpTest, ImportTest, ImportCancelTest (test_core)
-//
-// candump.h's line parser, and ecuio_import's candump log in as a
-// recording: its frames.csv and events.log, the report, each refusal, and
-// the folder replay and the reader take. Each import case writes into a
-// folder of its own under TEMP/TMPDIR, removed at the end.
 
 #include <gtest/gtest.h>
 
@@ -37,7 +30,6 @@ void fail_new_on_this_thread(unsigned long n);
 namespace fs = std::filesystem;
 
 namespace {
-
 struct Parsed {
     std::string text;
     bool ok = false;
@@ -293,7 +285,6 @@ TEST(ImportTest, ALastLineWithNoLineEndIsLeftOut)
 }
 
 namespace {
-
 struct Appended {
     fs::path log;
     std::string text;
@@ -314,7 +305,6 @@ struct BetweenPasses {
     BetweenPasses(const BetweenPasses&) = delete;
     BetweenPasses& operator=(const BetweenPasses&) = delete;
 };
-
 } // namespace
 
 TEST(ImportTest, ALogThatChangesBetweenItsPassesIsRefused)
@@ -427,7 +417,7 @@ TEST(ImportTest, ArgumentsAreCheckedBeforeAnythingIsRead)
     ecuio_import_report_t r{};
     r.lines = 7;
     EXPECT_EQ(ecuio_import(nullptr, &r), ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(r.lines, 0u); /* zeroed first */
+    EXPECT_EQ(r.lines, 0u);
     ecuio_import_options_t a = o;
     a.in_path_utf8 = nullptr;
     EXPECT_EQ(ecuio_import(&a, nullptr), ECUIO_ERR_NULL_ARGUMENT);
@@ -581,5 +571,4 @@ TEST(ImportCancelTest, AStopAtEachAskInTurnLeavesNothingBehind)
         }
     }
 }
-
 } // namespace

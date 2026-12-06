@@ -16,7 +16,6 @@
 #include <vector>
 
 namespace {
-
 using Getter = ecuio_status_t (*)(uint32_t, uint32_t, ecuio_consent_line_t*);
 
 std::vector<ecuio_consent_line_t> lines_of(uint32_t set,
@@ -140,7 +139,6 @@ std::vector<ecuio_consent_line_t> confirm_lines()
     return out;
 }
 
-/* What a consent screen shows, a confirmation's own lines left out */
 std::vector<ecuio_consent_line_t> consent_lines()
 {
     std::vector<ecuio_consent_line_t> out;
@@ -504,8 +502,6 @@ CASE_ROW(words_move, a_plugins_set_follows_its_tier_and_its_plans_classes,
 
 CASE_ROW(words_move, every_line_is_plain_keyboard_text, no_fixture)
 {
-    /* The docs lint's British spellings that could reach these words,
-     * split so the lint passes this list by */
     const char* british[] = {"co"
                              "lour",
                              "be"
@@ -617,7 +613,6 @@ CASE_ROW(words_move, the_words_move_only_with_their_text_version, no_fixture)
         "5b1e54987490b7cd14086ae05e4b3b9ad1c99b78f384089db807054607763da9")
         << "a confirmation's own words";
 }
-
 } // namespace
 
 TEST(ConsentLinesTest, TheWordsMoveOnlyWithTheirTextVersion)

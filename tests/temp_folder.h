@@ -1,4 +1,3 @@
-// File/layer: tests/temp_folder.h | test-only, C++17, Qt-free
 
 #ifndef ECUIO_TESTS_TEMP_FOLDER_H
 #define ECUIO_TESTS_TEMP_FOLDER_H

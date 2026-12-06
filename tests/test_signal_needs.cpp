@@ -1,19 +1,9 @@
-// File/layer: tests/test_signal_needs.cpp | C++17, Qt-free, every platform
-// Testing: UNIT: SignalNeedsTest (test_signals)
-//
-// A signal file's "needs" (ADR-0065, format 3): the keys its
-// expressions read that another file provides. Loaded alone, a computed
-// signal reading one is judged whole and then left out with a note, and
-// so is each signal computed from it.
 
 #include "test_signal_file_support.h"
 
 #include <vector>
 
 namespace {
-
-/* A format 3 file of numbers a to d (named A to D), then the signals
- * given; needs is the list's inside, "" for no "needs" */
 std::string needing(const std::string& needs,
                     const std::vector<std::string>& signals,
                     unsigned format = 3)
@@ -84,8 +74,6 @@ TEST(SignalNeedsTest, EachNeedIsAKeyAnotherFileGivesAndThisOneReads)
         << ecuio_last_error_detail();
 }
 
-// A signal that waits is still read whole, so what is wrong with it is
-// said when its file is loaded, not when another file meets its need
 TEST(SignalNeedsTest, AWaitingSignalIsStillJudgedWhole)
 {
     const struct {
@@ -113,15 +101,12 @@ TEST(SignalNeedsTest, AWaitingSignalIsStillJudgedWhole)
             << c.words << "\n  got: " << words;
     }
 
-    /* A circle through a waiting signal is the file's own fault */
     EXPECT_NE(refusal(needing(R"("x")",
                               {computed("w", "e + x"), computed("e", "w + 1")}))
                   .find("computed signals can't read in a circle"),
               std::string::npos)
         << ecuio_last_error_detail();
 
-    /* An age bound on a needed key is taken: the other file's signal
-     * is judged when the two are read together */
     File aged = load(
         needing(R"("x")", {computed("w", "a + x", R"(,"max_age":{"x":5})")}));
     EXPECT_NE(aged, nullptr) << ecuio_last_error_detail();
@@ -132,7 +117,6 @@ TEST(SignalNeedsTest, TheGettersFollowTheirContracts)
     File f = load(needing(R"("x", "yy")", {computed("w", "a + x + yy")}));
     ASSERT_NE(f, nullptr) << ecuio_last_error_detail();
 
-    /* Needs: the serial ports' contract */
     uint32_t count = 99;
     EXPECT_EQ(ecuio_signal_file_needs(f.get(), nullptr, 0, &count), ECUIO_OK);
     EXPECT_EQ(count, 2u);
@@ -156,7 +140,6 @@ TEST(SignalNeedsTest, TheGettersFollowTheirContracts)
     EXPECT_EQ(ecuio_signal_file_needs(f.get(), nullptr, 3, &count),
               ECUIO_ERR_NULL_ARGUMENT);
 
-    /* Notes: a getter by index over a sized struct */
     EXPECT_EQ(ecuio_signal_file_note_count(nullptr), 0u);
     ASSERT_EQ(ecuio_signal_file_note_count(f.get()), 1u);
     ecuio_signal_note_t note;

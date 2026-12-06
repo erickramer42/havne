@@ -1,12 +1,3 @@
-// File/layer: tests/test_consent_store.cpp | test-only, C++17, Qt-free
-// Testing: UNIT: ConsentStoreTest (test_core)
-//
-// The consent store (consent_store.{h,cpp}, consent_store_api.cpp): a
-// record made from the plugin, the first second kept, a withdraw of one
-// or all, the newest of an id, the file's refusals in words that name no
-// path, two opens sharing one owner, a merge with another writer and
-// with a removed file, each call reading a file another program
-// changed, each failing step of a save, and the out-of-memory loop.
 
 #include "case_rows.h"
 #include "consent_store.h"
@@ -32,13 +23,10 @@ unsigned long news_on_this_thread();
 void fail_new_on_this_thread(unsigned long n);
 
 namespace {
-
 using security_store_test::Folder;
 
-constexpr uint64_t kUtc = 1795132800; /* a made-up second in 2026 */
+constexpr uint64_t kUtc = 1795132800;
 
-/* A format 3 data plugin naming its publisher: version moves the
- * fingerprint; publisher "" names none (format 2) */
 std::string plugin_text(const std::string& version,
                         const std::string& id = "talker", bool publisher = true)
 {
@@ -138,7 +126,6 @@ void write_text(const std::string& path, const std::string& text)
     out << text;
 }
 
-/* A record's text, its fields as given */
 std::string record_text(const std::string& fingerprint,
                         const std::string& publisher = "P",
                         const std::string& extra = "")
@@ -169,7 +156,6 @@ std::string store_with(const std::string& records)
     return R"({"havne_consent_store": 1, "entries": [)" + records + "]}";
 }
 
-/* The refusal open gives for text, which must name no path */
 std::string open_refusal(const Folder& f, const std::string& text)
 {
     write_text(path_in(f), text);
@@ -555,7 +541,6 @@ CASE_ROW(call_reads, a_file_removed_between_two_saves_brings_nothing_back, f)
     EXPECT_EQ(s.records.size(), 1u) << "the store holds what it wrote";
 }
 
-/* The file as another program writes it, holding records */
 void others_write(const std::string& path,
                   std::vector<ecuio_consent::record> records)
 {
@@ -569,7 +554,6 @@ void others_write(const std::string& path,
         << why;
 }
 
-/* r with another fingerprint, version and second */
 ecuio_consent::record record_as(const ecuio_consent::record& r,
                                 const std::string& print,
                                 const std::string& version, uint64_t utc)
@@ -668,7 +652,7 @@ CASE_ROW(call_reads, each_call_reads_a_file_another_program_changed, f)
     ecuio_consent::record swapped = them.records[1];
     std::memcpy(swapped.fingerprint, bytes_of(print_of(other.get())), 32);
     swapped.id = "other";
-    them.records[1] = swapped; /* v2 out, other in */
+    them.records[1] = swapped;
     ASSERT_EQ(ecuio_consent::store_save(path, &them, &why),
               ecuio_consent::store_io::ok)
         << why;
@@ -709,14 +693,12 @@ TEST(ConsentStoreTest, EachFailingStepOfASaveLeavesTheStoreAsItWas)
         EXPECT_EQ(count_of(s.get()), 1u) << step;
         EXPECT_FALSE(partial_left(f.path, "consent.json")) << step;
     }
-    /* The folder's flush after the replace: the new file stands */
     ecuio_consent::store_test_fail_at = 4;
     EXPECT_EQ(ecuio_consent_store_give(s.get(), v2.get(), kUtc),
               ECUIO_ERR_LOAD_FAILED);
     EXPECT_EQ(count_of(s.get()), 2u);
     EXPECT_NE(read_text(path), before);
 
-    /* Another holding the lock past the wait */
     ecuio_files::file_lock held;
     std::string words;
     ASSERT_EQ(ecuio_files::lock_file(path + ".lock", 0, &held, &words),
@@ -742,7 +724,7 @@ TEST(ConsentStoreTest, OutOfMemoryAnywhereIsAnsweredNotThrown)
         ASSERT_EQ(ecuio_consent_store_give(s.get(), v1.get(), kUtc), ECUIO_OK);
     }
     const std::string one = read_text(path);
-    const std::string print1 = print_of(v1.get()); /* allocated outside */
+    const std::string print1 = print_of(v1.get());
     unsigned long refused = 0;
     for (unsigned long n = 1;; ++n) {
         write_text(path, one);
@@ -771,7 +753,6 @@ TEST(ConsentStoreTest, OutOfMemoryAnywhereIsAnsweredNotThrown)
         if (open == ECUIO_OK) {
             const uint32_t count = count_of(s);
             EXPECT_EQ(ecuio_consent_store_close(s), ECUIO_OK);
-            /* Whole either way: a refused step changed nothing */
             ecuio_consent::store back;
             std::string why;
             ASSERT_EQ(ecuio_consent::store_load(path, &back, &why),
@@ -790,5 +771,4 @@ TEST(ConsentStoreTest, OutOfMemoryAnywhereIsAnsweredNotThrown)
     }
     EXPECT_GT(refused, 3u);
 }
-
 } // namespace

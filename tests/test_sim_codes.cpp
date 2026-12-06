@@ -5,7 +5,6 @@
 #include <string>
 
 namespace {
-
 struct Sim {
     ecuio_sim_t* sim = nullptr;
     explicit Sim(const char* uri)
@@ -17,7 +16,6 @@ struct Sim {
     Sim(const Sim&) = delete;
     Sim& operator=(const Sim&) = delete;
 
-    /* the whole reply to req on id, {} for none */
     Bytes ask(uint32_t id, const Bytes& req)
     {
         std::vector<ecuio_sim_reply_t> out(ECUIO_SIM_MAX_REPLIES);
@@ -40,7 +38,6 @@ struct Sim {
 };
 
 const Bytes kListAf = {0x19, 0x02, 0xAF};
-
 } // namespace
 
 TEST(SimAskTest, TheCodesKeyAimsAtOneModule)
@@ -91,10 +88,6 @@ TEST(SimAskTest, AModuleReadsItsCodesOnlyInTheSessionUnderExtended)
     EXPECT_EQ(s.ask(0x7E0, kListAf).size(), 3u + 4 * 4);
 }
 
-/* A 14 to a node: FF FF FF takes every code (the engine ECU's J1979
- * codes too), a code's value that code, another group 7F 14 31; codes=
- * refuses it as 19, keeps answers 7F 14 22; a functional 14 clears and
- * answers nothing */
 TEST(SimAskTest, AFourteenTakesTheNodesCodes)
 {
     struct Row {

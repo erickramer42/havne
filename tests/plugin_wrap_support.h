@@ -1,10 +1,3 @@
-// File/layer: tests/plugin_wrap_support.h | test-only, C++17, Qt-free,
-//             header-only
-// Testing: UNIT: PluginWrapTest (test_signals)
-//
-// PluginWrapTest's helpers, shared by test_plugin_wrap.cpp and
-// test_plugin_put.cpp: the calls' answers, a plugin loaded and read, and
-// the signal files and hand-written packages the cases build.
 
 #ifndef ECUIO_TESTS_PLUGIN_WRAP_SUPPORT_H
 #define ECUIO_TESTS_PLUGIN_WRAP_SUPPORT_H
@@ -25,15 +18,13 @@
 #include "signal_file_build.h" /* core/src: a variant's bytes */
 
 namespace plugin_wrap_test {
-
 using ecuio_json::Value;
 
-/* A call's answer: the status, the text (freed here) and the detail */
 struct Answer {
     ecuio_status_t status = ECUIO_OK;
     std::string text;
     std::string detail;
-    bool gave = false; /* *out was set */
+    bool gave = false;
 };
 
 inline Answer taken(ecuio_status_t status, char* out, size_t length)
@@ -82,7 +73,6 @@ inline Answer drop(const std::string& packed, const char* variant)
     return taken(s, out, length);
 }
 
-/* The text of a call that must succeed */
 inline std::string ok(const Answer& a)
 {
     EXPECT_EQ(a.status, ECUIO_OK) << a.detail;
@@ -90,7 +80,6 @@ inline std::string ok(const Answer& a)
     return a.text;
 }
 
-/* The words of a call that must be refused, with no text given */
 inline std::string refused(const Answer& a)
 {
     EXPECT_EQ(a.status, ECUIO_ERR_INVALID_ARGUMENT) << a.text.substr(0, 200);
@@ -158,7 +147,6 @@ inline std::string core_version()
            std::to_string(v[2]);
 }
 
-/* The response ID variant index's signal key is read from, 0 with none */
 inline uint32_t rx_of(const ecuio_plugin_t* p, uint32_t index, const char* key)
 {
     const ecuio_signal_def_t* d = ecuio_plugin_variant_find(p, index, key);
@@ -166,7 +154,6 @@ inline uint32_t rx_of(const ecuio_plugin_t* p, uint32_t index, const char* key)
     return d != nullptr ? d->message_id : 0;
 }
 
-/* Variant index's signal file as a recording copies it */
 inline std::string written(const ecuio_plugin_t* p, uint32_t index)
 {
     const ecuio_signal_file_t* f = ecuio_plugin_variant_file(p, index);
@@ -186,7 +173,6 @@ inline Value parsed(const std::string& text)
     return root;
 }
 
-/* A written manifest's ECU ids, in order, each as "<id>@<rx>[/<tx>]" */
 inline std::vector<std::string> ecus_of(const std::string& packed)
 {
     std::vector<std::string> out;
@@ -224,7 +210,6 @@ inline std::string slurp(const std::string& path)
 
 using Strings = std::vector<std::string>;
 
-/* A signal read by DID from ecu ("" names none) */
 inline std::string sig(const std::string& key, const std::string& did,
                        const std::string& ecu)
 {
@@ -234,8 +219,6 @@ inline std::string sig(const std::string& key, const std::string& did,
            "\"}, \"field\": {\"byte\": 0}}";
 }
 
-/* A signal file: ecus and signals as JSON lists' insides, head for any
- * member more ("extends", "notes") */
 inline std::string file(const std::string& name, const std::string& source,
                         const std::string& ecus, const std::string& signals,
                         const std::string& head = "")
@@ -250,7 +233,6 @@ inline std::string file(const std::string& name, const std::string& source,
 const char kPcm[] = R"({"id": "pcm", "rx": "7E8"})";
 const char kTcm[] = R"({"id": "tcm", "rx": "7E9"})";
 
-/* One ECU, one signal: what most cases start from */
 inline std::string file_a()
 {
     return file("Daily driver extras", "By hand", kPcm,
@@ -262,7 +244,6 @@ inline std::string file_b()
     return file("Track day", "From a forum", kPcm, sig("egt", "F40E", "pcm"));
 }
 
-/* A packed plugin written by hand: its ECUs, variants and files */
 inline std::string packed(const std::string& ecus, const std::string& variants,
                           const std::string& files,
                           const std::string& version = "1.0.0",
@@ -276,26 +257,11 @@ inline std::string packed(const std::string& ecus, const std::string& variants,
            "\"variants\": [" + variants + "], \"files\": {" + files + "}}";
 }
 
-/* A data file of a hand-written package */
 inline std::string data(const std::string& signals,
                         const std::string& head = "")
 {
     return "{\"havne_signals\": 1, " + head + (head.empty() ? "" : ", ") +
            "\"signals\": [" + signals + "]}";
-}
-
-inline bool same_sets(const ecuio_signal_set_t& a, const ecuio_signal_set_t& b)
-{
-    auto same = [](const void* x, const void* y, size_t n) {
-        return n == 0 || std::memcmp(x, y, n) == 0;
-    };
-    return a.count == b.count && a.channel_count == b.channel_count &&
-           a.enum_count == b.enum_count &&
-           a.computed_count == b.computed_count &&
-           same(a.defs, b.defs, sizeof *a.defs * a.count) &&
-           same(a.channels, b.channels, sizeof *a.channels * a.channel_count) &&
-           same(a.enums, b.enums, sizeof *a.enums * a.enum_count) &&
-           same(a.computed, b.computed, sizeof *a.computed * a.computed_count);
 }
 
 inline ecuio_plugin_wrap_options_t options()
@@ -309,7 +275,6 @@ inline bool has(const std::string& text, const std::string& part)
 {
     return text.find(part) != std::string::npos;
 }
-
 } // namespace plugin_wrap_test
 
 #endif /* ECUIO_TESTS_PLUGIN_WRAP_SUPPORT_H */

@@ -16,7 +16,6 @@
 #include <vector>
 
 namespace vcan_bus {
-
 class Sim
 {
 public:
@@ -50,7 +49,6 @@ private:
     std::string detail_;
 };
 
-/* {} for no whole reply within ms */
 inline std::vector<uint8_t> ask_on(const Fd& s, const std::vector<uint8_t>& req,
                                    int ms = 500)
 {
@@ -76,7 +74,6 @@ bool wait_for(Pred pred, std::chrono::milliseconds limit)
     }
     return true;
 }
-
 } // namespace vcan_bus
 
 #endif /* ECUIO_TESTS_VCAN_SIM_H */

@@ -18,7 +18,6 @@
 #include <string>
 
 namespace {
-
 using namespace session_operation;
 using namespace session_flash;
 
@@ -30,8 +29,6 @@ std::vector<uint8_t> text_bytes(const char* t)
     return std::vector<uint8_t>(t, t + std::strlen(t));
 }
 
-/* The sim's hardware DID as a record holds it, and its software DID as
- * another flash left it */
 ecuio_dump_file::record sim_record()
 {
     ecuio_dump_file::record r = dump_file_test::record_of();
@@ -68,7 +65,6 @@ identified_restore(const char* idents = R"({"did": "D220", )"
     return flash_made(f);
 }
 
-/* The session's identification of the car: a VIN, or 09 02's outcome */
 void identified(Bench& b, const char* vin,
                 uint8_t outcome = ECUIO_IDENTITY_REFUSED)
 {
@@ -97,7 +93,6 @@ bool erased(const Bench& b)
 {
     return count_routine(b, 0xFF00) != 0;
 }
-
 } // namespace
 
 CASE_ROWS(only_what, Bench);

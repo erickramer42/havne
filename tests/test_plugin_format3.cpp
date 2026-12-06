@@ -13,7 +13,6 @@
 using namespace plugin_wrap_test;
 
 namespace {
-
 const char kNamedPcm[] = R"({"id": "pcm", "rx": "7E8", "name": "Engine"})";
 const char kOneFile[] = R"({"id": "base", "files": ["a.json"]})";
 const char kTwoFiles[] = R"({"id": "base", "files": ["a.json", "b.json"]})";
@@ -64,7 +63,6 @@ std::string manifest_name(const std::string& packed_text, const std::string& id)
     }
     return "no such ecu";
 }
-
 } // namespace
 
 TEST(PluginTest, AFormat3FileMakesItsVariantAFormat3Set)
@@ -194,7 +192,6 @@ TEST(PluginWrapTest, AWrapAndAPutCarryAnEcusReadsFalse)
 }
 
 namespace {
-
 std::vector<std::string> needs_of(const ecuio_signal_file_t* f)
 {
     uint32_t count = 0;
@@ -211,7 +208,6 @@ std::vector<std::string> needs_of(const ecuio_signal_file_t* f)
 const char kMargin[] =
     R"({"key": "margin", "name": "Oil margin", "kind": "computed", )"
     R"("expr": "130 - oil_t"})";
-
 } // namespace
 
 TEST(PluginTest, AVariantsFilesMeetEachOthersNeeds)

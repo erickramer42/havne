@@ -1,11 +1,7 @@
-// File/layer: tests/test_csv_guess_rows.cpp | test_core, Qt-free, C++17
-// Testing: UNIT: CsvGuessTest (test_core)
 
 #include "test_csv_guess_support.h"
 
 namespace {
-
-/* The guess's map over the same bytes, as the import runs it */
 struct Ran {
     bool ok = false;
     std::string why;
@@ -24,12 +20,8 @@ struct Ran {
     }
 };
 
-/* A row with no time: the import leaves it out, so the guess says how
- * many of the rows it read are such, decides every signal without them,
- * and its map imports the file with the same rows left out */
 TEST(CsvGuessTest, ARowWithNoTimeIsNotedAndDecidesNoSignal)
 {
-    /* A's text, S's two values and all of E's are in rows with no time */
     const std::string six = "time (s),A,B,S,E\n0,1,a,,\n1,2,b,7,\n2,3,c,,\n"
                             "3,4,d,,\n4,5,e,8,\n";
     const std::string text = six + ",x,f,9,1\n5,6,g,,\n , , ,9 , 2\n";
@@ -41,7 +33,6 @@ TEST(CsvGuessTest, ARowWithNoTimeIsNotedAndDecidesNoSignal)
         << notes_of(g);
     EXPECT_EQ(g.sig("A", "kind"), "number");
     EXPECT_EQ(g.sig("B", "kind"), "text");
-    /* Past the drop a count is of the rows with a time, and says so */
     EXPECT_TRUE(g.noted("'S' holds a value in 2 of the 6 rows with a time: a "
                         "wide export by sweep follows its rate; pick a row "
                         "interval"))
@@ -63,20 +54,17 @@ TEST(CsvGuessTest, ARowWithNoTimeIsNotedAndDecidesNoSignal)
     EXPECT_EQ(ran.out.first_no_time, 7u);
     EXPECT_EQ(ran.out.values, 6u * 2u + 2u);
 
-    /* One row: its line */
     Guessed one(six + ",9,z,,\n");
     ASSERT_TRUE(one.ok) << one.why;
     EXPECT_TRUE(one.noted("1 of the 6 rows read has no time (line 7): the "
                           "import leaves it out"))
         << notes_of(one);
-    /* None: no note, and the counts are of the rows read */
     Guessed none(six);
     ASSERT_TRUE(none.ok) << none.why;
     EXPECT_FALSE(none.noted("no time")) << notes_of(none);
     EXPECT_TRUE(none.noted("'S' holds a value in 2 of 5 rows read: "))
         << notes_of(none);
     EXPECT_EQ(none.column("E"), "it is empty in every row");
-    /* "Rows read" is every row read, one of another field count too */
     Guessed mixed(six + "9,9,9,9,9,9\n,9,z,,\n");
     ASSERT_TRUE(mixed.ok) << mixed.why;
     EXPECT_EQ(mixed.r.rows_read, 7u);
@@ -86,8 +74,6 @@ TEST(CsvGuessTest, ARowWithNoTimeIsNotedAndDecidesNoSignal)
     EXPECT_TRUE(mixed.noted("'S' holds a value in 2 of the 5 rows with a time"))
         << notes_of(mixed);
 
-    /* A first column that rises around an empty cell is the time; one
-     * that falls across it is none */
     const std::string clock = "Clock,RPM\n0,800\n,850\n1,900\n";
     Guessed first(clock, "s");
     ASSERT_TRUE(first.ok) << first.why;
@@ -100,22 +86,17 @@ TEST(CsvGuessTest, ARowWithNoTimeIsNotedAndDecidesNoSignal)
     EXPECT_NE(refused("Clock,RPM\n1,800\n,850\n0,900\n")
                   .find("no column reads as the time"),
               std::string::npos);
-    /* A first column filled in half the rows or fewer is a sparse counter,
-     * not the time: taking it would leave half the file out */
     EXPECT_NE(refused("Counter,RPM\n1,800\n,810\n,820\n2,830\n")
                   .find("no column reads as the time"),
               std::string::npos);
     Guessed most("Counter,RPM\n1,800\n,810\n2,820\n,830\n3,840\n", "s");
     ASSERT_TRUE(most.ok) << most.why;
     EXPECT_EQ(most.time("column"), "Counter");
-    /* A column named as the time is the time however sparse, and noted */
     Guessed named("time,RPM\n1,800\n,810\n,820\n2,830\n");
     ASSERT_TRUE(named.ok) << named.why;
     EXPECT_TRUE(named.noted("2 of the 4 rows read have no time"))
         << notes_of(named);
 
-    /* No row with a time: the import's refusal when the sample is the
-     * whole file, a note when the file goes on past it */
     const std::string empty = "time,rpm\n,800\n,900\n";
     EXPECT_EQ(refused(empty), "no row below the header has a time");
     Guessed more(empty, nullptr, true);
@@ -124,26 +105,20 @@ TEST(CsvGuessTest, ARowWithNoTimeIsNotedAndDecidesNoSignal)
         << notes_of(more);
     EXPECT_FALSE(more.noted("the import leaves")) << notes_of(more);
     EXPECT_EQ(more.sig("rpm", "kind"), "number");
-    /* None named and the first column empty throughout: no time to name */
     EXPECT_NE(
         refused("Clock,rpm\n,800\n,900\n").find("no column reads as the time"),
         std::string::npos);
 }
 
-/* Each row below a header holds mostly numbers, so a preamble line of the
- * data's field count is never taken for it */
 TEST(CsvGuessTest, APreambleLineOfTheDatasShapeIsNoHeader)
 {
     Guessed g("Logger,X1\ntime,rpm\n0,800\n1,900\n");
     ASSERT_TRUE(g.ok) << g.why;
     EXPECT_EQ(g.number("header_row"), 2);
     EXPECT_EQ(g.time("column"), "time");
-    /* A row of empty cells says nothing either way */
     Guessed blank("time,rpm\n,\n0,800\n1,900\n");
     ASSERT_TRUE(blank.ok) << blank.why;
     EXPECT_EQ(blank.number("header_row"), 1);
-    /* A line of which exactly half the cells are numbers isn't a header
-     * (more than half must not be) */
     EXPECT_FALSE(refused("2024,Notes\n0,800\n1,900\n").empty());
 }
 
@@ -153,7 +128,6 @@ TEST(CsvGuessTest, AQuoteTheReadsEndCutShortEndsTheSample)
     Guessed cut(text, nullptr, true);
     ASSERT_TRUE(cut.ok) << cut.why;
     EXPECT_EQ(cut.r.rows_read, 1u);
-    /* The whole file: the reader's refusal, at its line */
     EXPECT_EQ(refused(text), "line 3: a quoted field is never closed");
 }
 
@@ -172,14 +146,11 @@ TEST(CsvGuessTest, EachRefusalSaysWhy)
     EXPECT_NE(
         refused("A,B,C\nx,1,2\ny,2,3\n").find("no column reads as the time"),
         std::string::npos);
-    /* A header past the 1000th line isn't looked for */
     std::string far(1000, '\n');
     EXPECT_EQ(refused(far + "time (s),A\n0,1\n1,2\n"), no_header);
     Guessed near(std::string(999, '\n') + "time (s),A\n0,1\n1,2\n");
     ASSERT_TRUE(near.ok) << near.why;
     EXPECT_EQ(near.number("header_row"), 1000);
-    /* A preamble line the import refuses: in the import's words, as a map
-     * with that header_row gets them */
     const std::string rows = "time (s),A\n0,1\n1,2\n";
     EXPECT_EQ(refused(std::string(70000, 'p') + "\n" + rows),
               "line 1: the row is longer than 64 KiB");
@@ -187,11 +158,8 @@ TEST(CsvGuessTest, EachRefusalSaysWhy)
               "line 2: the file holds a NUL byte");
 }
 
-/* Rows that run past the header check's 64 KiB window: the row the window
- * ends inside isn't one of another shape */
 TEST(CsvGuessTest, RowsPastTheCheckWindowKeepTheirHeader)
 {
-    /* A wide text cell in the middle, so the cut row has fewer fields */
     std::string wide = "time,Note,rpm\n";
     for (int i = 0; i < 10; ++i) {
         wide += std::to_string(i) + "," + std::string(15000, 'n') + ",800\n";
@@ -199,7 +167,6 @@ TEST(CsvGuessTest, RowsPastTheCheckWindowKeepTheirHeader)
     Guessed g(wide);
     ASSERT_TRUE(g.ok) << g.why;
     EXPECT_EQ(g.number("header_row"), 1);
-    /* A thousand columns of numbers */
     std::string many = "time";
     for (int c = 1; c < 1000; ++c) {
         many += ",c" + std::to_string(c);
@@ -215,7 +182,6 @@ TEST(CsvGuessTest, RowsPastTheCheckWindowKeepTheirHeader)
     Guessed m(many);
     ASSERT_TRUE(m.ok) << m.why;
     EXPECT_EQ(m.number("header_row"), 1);
-    /* A row whose line feed is the window's last byte is whole */
     const std::string head = "time,Note,rpm\n";
     const std::string exact =
         head + "0," +
@@ -225,7 +191,6 @@ TEST(CsvGuessTest, RowsPastTheCheckWindowKeepTheirHeader)
     Guessed at_end(exact + "1,x,900\n");
     ASSERT_TRUE(at_end.ok) << at_end.why;
     EXPECT_EQ(at_end.number("header_row"), 1);
-    /* The window ending inside the first row leaves no row to judge by */
     EXPECT_EQ(refused("time," + std::string(40000, 'N') + ",rpm\n0," +
                       std::string(30000, 'n') + ",800\n1,x,900\n"),
               "no row within the file's first 1000 reads as a header with "
@@ -233,7 +198,6 @@ TEST(CsvGuessTest, RowsPastTheCheckWindowKeepTheirHeader)
               "tab");
 }
 
-/* A guessed map the import takes, its slice imported over the same bytes */
 TEST(CsvGuessTest, EveryGuessedMapImportsItsOwnBytes)
 {
     const std::string texts[] = {
@@ -259,5 +223,4 @@ TEST(CsvGuessTest, EveryGuessedMapImportsItsOwnBytes)
         EXPECT_GT(out.values, 0u);
     }
 }
-
 } // namespace

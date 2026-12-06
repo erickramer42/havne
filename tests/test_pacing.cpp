@@ -1,11 +1,3 @@
-// File/layer: tests/test_pacing.cpp | test_pacing, Qt-free, C++17
-// Testing: UNIT: PacingTest (test_pacing)
-//
-// tests/pacing_bench.h: the request engine on a simulated clock against
-// the simulated car, and the draw it takes from core/src/sim_timing.h.
-// The bounds pin the engine's pacing against the model's timing, so a
-// change to the floor or the rotation moves them; the car pins hold the
-// model within 10% of the car's runs.
 
 #include "pacing_bench.h"
 
@@ -19,7 +11,6 @@
 #include <vector>
 
 namespace {
-
 pacing::sim_timing car_idle()
 {
     pacing::sim_timing t;
@@ -114,7 +105,6 @@ TEST(PacingTest, OneFramePacksSpareTheVxInElmModeItsLatePrompt)
 }
 
 namespace {
-
 ecuio_signal_def_t did_word(uint16_t id, uint32_t rx, uint16_t did,
                             const char* name)
 {

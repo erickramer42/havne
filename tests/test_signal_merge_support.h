@@ -1,5 +1,3 @@
-// File/layer: tests/test_signal_merge_support.h | C++17, Qt-free, every platform
-// Testing: UNIT: the helpers of test_signal_merge*.cpp (test_signals)
 
 #pragma once
 
@@ -10,8 +8,6 @@
 #include <vector>
 
 namespace {
-
-/* A number read by DID; name "N <key>" unless given, more goes into it */
 inline std::string num(const std::string& key, const std::string& did,
                        const std::string& more = "",
                        const std::string& name = "")
@@ -22,7 +18,6 @@ inline std::string num(const std::string& key, const std::string& did,
            "\"},\"field\":{\"byte\":0}" + more + "}";
 }
 
-/* A computed signal named "C <key>" */
 inline std::string calc(const std::string& key, const std::string& expr,
                         const std::string& more = "")
 {
@@ -32,8 +27,6 @@ inline std::string calc(const std::string& key, const std::string& expr,
 
 const char* const kPcm = R"([{"id":"pcm","rx":"7E8"}])";
 
-/* A signal file named name: head is any member more, ending in a comma;
- * ecus "" for a file that lists none */
 inline std::string doc(const std::string& name, const std::string& signals,
                        const std::string& head = "", unsigned format = 3,
                        const std::string& ecus = kPcm)
@@ -44,7 +37,6 @@ inline std::string doc(const std::string& name, const std::string& signals,
            signals + "]}";
 }
 
-/* A file read at a set's bounds, as a variant's copy or a big part is */
 inline File load_set(const std::string& json)
 {
     ecuio_signal_file_t* f = nullptr;
@@ -82,7 +74,6 @@ inline Merged merge(std::initializer_list<const ecuio_signal_file_t*> parts,
     return m;
 }
 
-/* The file's own signals' keys, in the set's order */
 inline std::vector<std::string> keys_of(const ecuio_signal_file_t* f)
 {
     std::vector<std::string> out;
@@ -132,7 +123,6 @@ inline std::vector<ecuio_signal_note_t> notes_of(const ecuio_signal_file_t* f)
     return out;
 }
 
-/* The sentences of the file's notes, each "<kind>: <text>" */
 inline std::vector<std::string> sentences(const ecuio_signal_file_t* f)
 {
     std::vector<std::string> out;
@@ -142,7 +132,6 @@ inline std::vector<std::string> sentences(const ecuio_signal_file_t* f)
     return out;
 }
 
-/* The def's place in the file's set */
 inline uint32_t place_of(const ecuio_signal_file_t* f, const char* key)
 {
     const ecuio_signal_def_t* def = ecuio_signal_file_find(f, key);
@@ -153,5 +142,4 @@ inline uint32_t place_of(const ecuio_signal_file_t* f, const char* key)
 }
 
 using Words = std::vector<std::string>;
-
 } // namespace

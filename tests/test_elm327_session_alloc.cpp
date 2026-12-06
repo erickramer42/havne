@@ -1,17 +1,8 @@
-// File/layer: tests/test_elm327_session_alloc.cpp | GTest, HARNESS tier,
-//             headless CI job (every platform)
-// Testing: HARNESS: Elm327SessionTest, Elm327LogTest (test_elm327)
 
 #include "test_elm327_support.h"
 
 #include "new_counter.h"
 
-/* Out of memory at each of create's allocations in turn, for a session
- * of six modules on the adapter: OK or OUT_OF_MEMORY, nothing thrown,
- * a session handed back only with OK, every module in it, and no
- * refused create's wire log left open. Each create
- * finds the log folder empty: a wire log's open lists it, so logs left
- * there would move every later allocation's place. */
 TEST_F(Elm327SessionTest, OutOfMemoryAnywhereInCreateIsAnsweredNotThrown)
 {
     SixModules modules;
@@ -30,7 +21,7 @@ TEST_F(Elm327SessionTest, OutOfMemoryAnywhereInCreateIsAnsweredNotThrown)
     const unsigned long news = new_counter::on_this_thread() - before;
     ecuio_session_destroy(s);
     ASSERT_GT(news, 5u);
-    const uint32_t count = 6; /* SixModules, the engine ECU among them */
+    const uint32_t count = 6;
     const unsigned long handles = open_handles();
     unsigned long refused = 0;
     for (unsigned long n = 1; n <= news; ++n) {
@@ -66,11 +57,6 @@ TEST_F(Elm327SessionTest, OutOfMemoryAnywhereInCreateIsAnsweredNotThrown)
     EXPECT_EQ(open_handles(), handles) << "a refused create left a file open";
 }
 
-/* Out of memory at each of a log's opens' allocations in turn: the open
- * catches it and opens no log, and the listing it prunes by is closed
- * whatever the throw, no handle left behind. The folder starts empty: an
- * open that fails after its file is made prunes nothing, so a run's logs
- * would add to the next run's listing */
 TEST(Elm327LogTest, OutOfMemoryInAnOpenLeavesNoHandleOpen)
 {
     LogDir dir("out-of-memory");
@@ -99,12 +85,7 @@ TEST(Elm327LogTest, OutOfMemoryInAnOpenLeavesNoHandleOpen)
     EXPECT_EQ(open_handles(), handles) << "a listing left open";
 }
 
-/* What a frame costs the worker: no operator new between two frames once
- * the session runs, for its frames and its values (ADR-0026), with
- * the wire log taking every request and reply too */
-
 namespace {
-
 struct WorkerNews {
     static constexpr int kFrom = 8;
     int to = 40;
@@ -129,7 +110,6 @@ void worker_news_values_cb(const ecuio_value_batch_t*, void* user)
 {
     ++static_cast<WorkerNews*>(user)->batches;
 }
-
 } // namespace
 
 TEST_F(Elm327SessionTest, TheWorkerAllocatesNothingPerFrame)
@@ -159,9 +139,6 @@ TEST_F(Elm327SessionTest, TheWorkerAllocatesNothingPerFrame)
 }
 
 namespace {
-
-/* A worker's operator new calls between frame from and frame to, set
- * once the link has come back */
 struct LinkNews {
     std::atomic<int> frames{0};
     std::atomic<int> to{INT32_MAX};
@@ -170,5 +147,4 @@ struct LinkNews {
     std::atomic<bool> reached{false};
     std::atomic<uint32_t> events{0};
 };
-
 } // namespace

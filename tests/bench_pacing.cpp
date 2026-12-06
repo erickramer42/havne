@@ -1,12 +1,3 @@
-// File/layer: tests/bench_pacing.cpp | bench_pacing, Qt-free, C++17
-// Testing: BENCH (not in ctest): the figures for docs/performance.md
-//
-// The pacing bench's tables (tests/pacing_bench.h): each pick through
-// each adapter model at each setting, with log's summary figures, on the
-// simulated car's timing; then the car's runs, each
-// against its model.
-//
-//   build/tests/Release/bench_pacing.exe [seconds, default 70]
 
 #include "pacing_bench.h"
 
@@ -18,11 +9,10 @@
 #include <vector>
 
 namespace {
-
 pacing::sim_timing car_idle()
 {
     pacing::sim_timing t;
-    t.p50_us = 3460; /* the 2026-11-03 tap, the engine ECU at idle */
+    t.p50_us = 3460;
     t.p99_us = 10930;
     t.fc_us = 4800;
     t.cf_us = 5300;
@@ -32,7 +22,7 @@ pacing::sim_timing car_idle()
 pacing::sim_timing car_1118()
 {
     pacing::sim_timing t = car_idle();
-    t.p50_us = 3800; /* the 2026-11-18 car's 0x22 replies on the bus */
+    t.p50_us = 3800;
     t.p99_us = 12500;
     return t;
 }
@@ -64,8 +54,6 @@ pacing::adapter_model socketcan()
     return m;
 }
 
-// A constructor, not an aggregate: a row may leave the last two out, which
-// Clang's -Wmissing-field-initializers refuses in an aggregate's braces
 struct row {
     row(const char* l, const pacing::adapter_model& m, int64_t gap, bool p,
         std::vector<uint16_t> pk, uint8_t frames = 0,
@@ -75,11 +63,11 @@ struct row {
     {}
     const char* label;
     pacing::adapter_model model;
-    int64_t gap_ms; /* -1: the transport's */
+    int64_t gap_ms;
     bool pack;
     std::vector<uint16_t> picks;
-    uint8_t pack_frames;            /* ?packframes=, 0 none */
-    std::vector<uint8_t> supported; /* none: the simulated car's own */
+    uint8_t pack_frames;
+    std::vector<uint8_t> supported;
 };
 
 pacing::bench_config config_of(const row& r, int64_t seconds)
@@ -113,12 +101,6 @@ void print(const row& r, int64_t seconds)
                 static_cast<unsigned long long>(res.timeouts));
 }
 
-// Four modules shaped like the throughput milestone's P3 (the car's four
-// with the most DIDs; the car's counts wait on its sweeps): 40 words on
-// 0x7E8 (Single Frames), 20 10-byte texts on 0x7E9 (two frames), 8
-// 16-byte texts on 0x7EA (three frames), 4 bytes on 0x7EB; with mixed,
-// 0x7E9's first 10 are words. Registered for the session and the
-// simulated car alike, which answers each module from the set
 class four_modules
 {
 public:
@@ -148,7 +130,6 @@ public:
     static constexpr const char* kName = "pacing-four";
 
 private:
-    // DID D2<m><k>'s def on the module at rx: a word, a byte, or text
     ecuio_signal_def_t did_def(uint32_t rx, uint32_t k, uint16_t text,
                                bool byte)
     {
@@ -176,8 +157,6 @@ private:
     bool m_ok = false;
 };
 
-// The VX through four_modules, Known Issue #42's loss on (lost replies
-// time out), identification and diagnostics off, at seed
 pacing::bench_config four_config(int64_t seconds, uint64_t seed)
 {
     pacing::bench_config cfg;
@@ -211,7 +190,6 @@ void print_four(const char* label, bool mixed, int64_t seconds)
                 static_cast<unsigned long long>(res.timeouts));
 }
 
-// A car run's shape and its replies a second on the car
 struct car_row {
     row shape;
     double car;
@@ -233,7 +211,6 @@ void print_car(const car_row& c)
                 c.car, 100.0 * (model - c.car) / c.car,
                 cli::summary_figures(res.tally, {}).worst_p50_us / 1000.0);
 }
-
 } // namespace
 
 int main(int argc, char** argv)
@@ -280,7 +257,6 @@ int main(int argc, char** argv)
     print_four("VX J2534, four modules, unequal", false, seconds);
     print_four("VX J2534, four modules, mixed", true, seconds);
 
-    /* D9-D11 ask one DID a module, registered sets: PacingTest's pins */
     const std::vector<uint16_t> eight = {id_of("RPM"),
                                          id_of("Engine Load"),
                                          id_of("Coolant Temp"),

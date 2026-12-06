@@ -1,5 +1,3 @@
-// File/layer: tests/test_condition_file.cpp | C++17, Qt-free, every platform
-// Testing: UNIT: ConditionFileTest (test_signals)
 
 #include "test_condition_file_support.h"
 
@@ -13,7 +11,6 @@ TEST(ConditionFileTest, EveryRefusalSaysWhereAndWhy)
     const std::string eight =
         R"("id:1","id:2","id:3","id:4","id:5","id:6","id:7","id:8")";
     const Case cases[] = {
-        /* The file */
         {"", "line 1, column 1: expected a value, found the end of the file"},
         {"[]", "line 1, column 1: the file is a list, not an object"},
         {R"({"conditions":[]})",
@@ -51,7 +48,6 @@ TEST(ConditionFileTest, EveryRefusalSaysWhereAndWhy)
          "line 1, column 30: \"name\" holds a NUL character"},
         {R"({"havne_conditions":1,"conditions":[],"conditions":[]})",
          "line 1, column 39: duplicate key 'conditions'"},
-        /* checks */
         {R"({"havne_conditions":1,"checks":[],"conditions":[]})",
          "line 1, column 32: \"checks\" is a list, not an object"},
         {R"({"havne_conditions":1,"checks":{"gaps":1},"conditions":[]})",
@@ -91,7 +87,6 @@ TEST(ConditionFileTest, EveryRefusalSaysWhereAndWhy)
         {R"({"havne_conditions":1,"checks":{"rate_drop":true},"conditions":[]})",
          "line 1, column 45: \"checks\"'s rate_drop is true or false, not a "
          "number"},
-        /* A condition */
         {file_of("7"),
          "line 1, column 37: a condition is a number, not an object"},
         {file_of(R"({"name":"C","when":{"link":"not_ok"}})"),
@@ -149,7 +144,6 @@ TEST(ConditionFileTest, EveryRefusalSaysWhereAndWhy)
         {file_of(c + R"(,"clear_for":-1})"),
          "line 1, column 96: condition 'c''s clear_for takes 0 to 600 "
          "seconds"},
-        /* The uses */
         {file_of(c + R"(,"alert":true})"),
          "line 1, column 92: condition 'c''s alert is true or false, not an "
          "object"},
@@ -196,7 +190,6 @@ TEST(ConditionFileTest, EveryRefusalSaysWhereAndWhy)
         {file_of(c + R"(,"mark":"yes"})"),
          "line 1, column 91: condition 'c''s mark is a string, not true or "
          "false"},
-        /* when and its join */
         {when("[]"),
          "line 1, column 66: condition 'c''s when is a list, not an object"},
         {when("{}"),
@@ -230,7 +223,6 @@ TEST(ConditionFileTest, EveryRefusalSaysWhereAndWhy)
         {when(R"({"all":[7]})"),
          "line 1, column 74: condition 'c''s term 1 is a number, not an "
          "object"},
-        /* A term's kind */
         {when(R"({"link":"not_ok","check":"gap"})"),
          "line 1, column 66: condition 'c''s when takes one of \"signal\", "
          "\"link\" and \"check\", not two"},
@@ -261,7 +253,6 @@ TEST(ConditionFileTest, EveryRefusalSaysWhereAndWhy)
         {when(R"({"any":[{"link":"not_ok"},{"check":"asleep"}]})"),
          "line 1, column 101: condition 'c''s term 2's check 'asleep' isn't "
          "gap, rate_drop, late_id, overflow or isotp"},
-        /* A signal term's references */
         {when(R"({"signal":"id:1","equals":1})"),
          "line 1, column 76: condition 'c''s when's signal is a string, not "
          "a list"},
@@ -348,7 +339,6 @@ TEST(ConditionFileTest, EveryRefusalSaysWhereAndWhy)
         {when(R"({"signal":["id:7003","obd2.rpm"],"equals":1})"),
          "line 1, column 87: condition 'c''s when's reference 'obd2.rpm' "
          "names the signal 'id:7003' named before it"},
-        /* Its comparison */
         {when(R"({"signal":["id:1"]})"),
          "line 1, column 66: condition 'c''s when needs one of \"above\", "
          "\"below\", \"equals\" and \"differs\""},

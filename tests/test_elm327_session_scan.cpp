@@ -1,11 +1,7 @@
-// File/layer: tests/test_elm327_session_scan.cpp | GTest, HARNESS tier,
-//             headless CI job (every platform)
-// Testing: HARNESS: Elm327SessionTest (test_elm327)
 
 #include "test_elm327_support.h"
 
 namespace {
-
 void scan_to_its_end(Session& s, const char* dids, ecuio_channel_support_t* sup,
                      int ms = 3000)
 {
@@ -84,7 +80,7 @@ TEST_F(Elm327SessionTest, ACutDidIsAskedAgainOnceTheEcuHasSentTheRest)
         int gap_ms;
         const char* dids;
         uint32_t refused;
-        uint32_t asked; /* 22F1A0 at least, the digit's ask among them */
+        uint32_t asked;
     } rows[] = {{8, "F19E-F1A0", 2, 1}, {15, "F19F-F1A0", 1, 2}};
     for (const auto& r : rows) {
         SCOPED_TRACE(r.gap_ms);
@@ -221,7 +217,6 @@ TEST_F(Elm327SessionTest, CanErrorIsRequestsFailingUntilTheBusAnswers)
 }
 
 namespace {
-
 uint32_t fake_resets()
 {
     return on_fake<uint32_t>([](fake_elm327::adapter& a) { return a.resets; });
@@ -443,7 +438,7 @@ TEST_F(Elm327SessionTest, ListeningDeliversTheChannelsMessages)
     Session s;
     listen_on(s);
     on_bus(0x7E8, {0x41, 0x0C, 0x1A, 0xF8});
-    on_bus(0x7E9, {0x41, 0x0D, 0x20}); /* the receive filter's to stop */
+    on_bus(0x7E9, {0x41, 0x0D, 0x20});
     on_bus(0x7E8, kVinReply);
     fake_elm327::with([](fake_elm327::adapter& a) {
         const int64_t now = fake_elm327::steady_us();
