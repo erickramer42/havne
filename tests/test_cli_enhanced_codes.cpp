@@ -33,7 +33,6 @@ ecuio_module_codes_t answered()
     r.codes[1] = {0x030100, 0x08, {}};
     return r;
 }
-
 } // namespace
 
 TEST(CliEnhancedCodesTest, ACodeInTheStandardListIsMarkedNotHidden)

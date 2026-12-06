@@ -8,6 +8,15 @@
 #include <vector>
 
 namespace {
+std::string export_why(std::vector<std::string> w)
+{
+    Args a(std::move(w));
+    cli::ExportArgs ex;
+    std::string why;
+    EXPECT_FALSE(cli::parse_export(a.argc(), a.argv.data(), ex, &why));
+    return why;
+}
+
 std::string import_why(std::vector<std::string> w)
 {
     Args a(std::move(w));
@@ -119,6 +128,101 @@ TEST(CliTransferTest, ImportTakesACandumpLogOrACsvAFolderAndTheirOptions)
                               "m.json", "--interface", "can0"}),
                   "unexpected '--interface'");
     }
+}
+
+TEST(CliTransferTest, ExportsBadFormsAreUsage)
+{
+    const std::string rows =
+        "--rows takes sweep or a number of milliseconds, 1 to 86400000";
+    const std::string csvOnly =
+        "--layout, --rows, --units and --signal go with --format csv";
+    const std::string wideOnly =
+        "--rows, --units and --signal go with the wide layout";
+    const std::string estimate =
+        "--estimate sizes the wide CSV: --format csv, no --layout long";
+    const struct {
+        std::vector<std::string> args;
+        std::string why;
+    } bad[] = {
+        {{"rec"}, "export needs a recording's folder and the file to write"},
+        {{"rec", "out"}, "export needs --format"},
+        {{"rec", "out", "--format", "blf"},
+         "--format takes folder, csv or pcapng"},
+        {{"rec", "out", "x", "--format", "csv"},
+         "export takes one recording and one file"},
+        {{"rec", "out", "--format", "csv", "--from", "-1"},
+         "--from takes seconds, 0 or more"},
+        {{"rec", "out", "--format", "csv", "--to", "0"},
+         "--to takes seconds after 0"},
+        {{"rec", "out", "--format", "csv", "--from", "5", "--to", "5"},
+         "--to comes after --from"},
+        {{"rec", "out", "--format", "csv", "--scrub"}, "unexpected '--scrub'"},
+        {{"rec", "out", "--format", "csv", "--layout", "tall"},
+         "--layout takes wide or long"},
+        {{"rec", "out", "--format", "csv", "--rows", "0"}, rows},
+        {{"rec", "out", "--format", "csv", "--rows", "86400001"}, rows},
+        {{"rec", "out", "--format", "csv", "--rows", "ms"}, rows},
+        {{"rec", "out", "--format", "csv", "--units", "si"},
+         "--units takes metric or imperial"},
+        {{"rec", "out", "--format", "csv", "--signal", ""},
+         "--signal takes a signal's name"},
+        {{"rec", "out", "--format", "pcapng", "--rows", "100"}, csvOnly},
+        {{"rec", "out", "--layout", "wide", "--format", "folder"}, csvOnly},
+        {{"rec", "out", "--format", "csv", "--layout", "long", "--signal",
+          "RPM"},
+         wideOnly},
+        {{"rec", "out", "--format", "csv", "--layout", "long", "--units",
+          "metric"},
+         wideOnly},
+        {{"rec", "out", "--format", "csv", "--estimate"},
+         "--estimate writes no file: give no file to write"},
+        {{"rec", "--format", "pcapng", "--estimate"}, estimate},
+        {{"rec", "--format", "csv", "--layout", "long", "--estimate"},
+         estimate},
+        {{"rec", "--format", "csv"},
+         "export needs a recording's folder and the file to write"},
+    };
+    for (const auto& row : bad) {
+        std::vector<std::string> w{"havne-cli", "export"};
+        w.insert(w.end(), row.args.begin(), row.args.end());
+        EXPECT_EQ(export_why(w), row.why) << row.args.back();
+    }
+}
+
+TEST(CliTransferTest, LongPathsFitTheirLines)
+{
+    const std::string path(4000, '\x01');
+    std::string escaped;
+    for (size_t i = 0; i < path.size(); ++i) {
+        escaped += "\\u0001";
+    }
+    const auto text = [](const cli::Line& l) {
+        return std::string(l.data(), l.size());
+    };
+    cli::ExportArgs ex;
+    ex.folder = "rec";
+    ex.out = path.c_str();
+    ex.format_word = "folder";
+    ex.options.format = ECUIO_EXPORT_FOLDER;
+    ecuio_export_report_t r{};
+    std::vector<char> eb(cli::exported_line_bytes(ex));
+    cli::Line e(eb.data(), eb.size());
+    cli::exported_line(e, ex, r);
+    ASSERT_TRUE(e.finish());
+    EXPECT_NE(text(e).find("\"file\":\"" + escaped + "\""), std::string::npos);
+
+    cli::ImportArgs im;
+    im.folder = path.c_str();
+    im.interface_name = path.c_str();
+    im.options.format = ECUIO_IMPORT_CANDUMP;
+    ecuio_import_report_t ir{};
+    std::vector<char> ib(cli::imported_line_bytes(im));
+    cli::Line i(ib.data(), ib.size());
+    cli::imported_line(i, im, ir);
+    ASSERT_TRUE(i.finish());
+    EXPECT_NE(text(i).find("\"folder\":\"" + escaped + "\",\"interface\":\"" +
+                           escaped + "\""),
+              std::string::npos);
 }
 
 } // namespace

@@ -152,6 +152,21 @@ TestCase {
         compare(VehicleBook.parse(JSON.stringify(d)).picked, "", "an id that's gone")
     }
 
+    function test_aFormatThatIsNoNumberIsNotRead_data() {
+        return [{ tag: "digits as text", format: "3" }, { tag: "a word", format: "next" },
+                { tag: "null", format: null }, { tag: "true", format: true },
+                { tag: "a later number", format: 3 }]
+    }
+    function test_aFormatThatIsNoNumberIsNotRead(data) {
+        verify(!VehicleBook.isLater(VehicleBook.parse(JSON.stringify(book()))))
+        const d = book()
+        d.format = data.format
+        const read = VehicleBook.parse(JSON.stringify(d))
+        verify(VehicleBook.isLater(read))
+        compare(read.list, [])
+        compare(read.format, data.format)
+    }
+
     function test_whatIsNoBookReadsAsEmpty_data() {
         return [
             { tag: "not JSON", text: "{vehicles" },

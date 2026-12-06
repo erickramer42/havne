@@ -162,6 +162,14 @@ DashboardBookKit {
         verify(DashboardBook.presetPage(data.key, data.form) !== null)
     }
 
+    function test_thePresetsComeFromTheResourcesAndOnlyThose() {
+        verify(Bridge.presetLayoutText("standard", "phone").length > 0)
+        for (const [name, form] of [["../standard", "phone"], ["standard", "../phone"], ["nope", "phone"],
+                                    ["standard", "tablet"], ["../desktop/standard", "phone"], ["", ""], ["standard.json", "desktop"]])
+            compare(Bridge.presetLayoutText(name, form), "", name + " " + form)
+        compare(DashboardBook.presetPage("../standard", "phone"), null)
+    }
+
     function test_insertPagesPutsThemAfterThePlace() {
         const d = book()
         const page = { name: "New", cells: [cell("N")] }

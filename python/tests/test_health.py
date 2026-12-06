@@ -128,6 +128,13 @@ def drained(stream):
     for _ in stream:
         pass
 
+def test_a_mock_sessions_report_names_neither_its_label_nor_a_path(tmp_path):
+    with havne.Session("mock://Weekend car?profile=obd2") as s:
+        got = s.health_report(tmp_path / "m.json", "json")
+        body = (tmp_path / "m.json").read_text(encoding="utf-8")
+        assert "Weekend car" not in body and "Weekend car" not in repr(got)
+        assert "mock://<label>?profile=obd2" in body
+
 def test_a_sessions_report_has_no_key_values_until_a_stream_has_read_some(tmp_path):
     with replayed() as s:
         values = s.values(capacity=65536)

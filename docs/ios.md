@@ -8,7 +8,7 @@ Apple ID. The file holds no signature and no device's ID, so anyone can
 use the same one.
 
 The iOS app is unvalidated
-([Known Issue #2](../STATUS.md#known-issues-and-technical-debt)): it
+([Known Issue #2](../README.md)): it
 has run on the Simulator and has launched on one iPhone (sideloaded,
 with no adapter, so no session was tried). An install is a test of its
 own, and what it shows is worth reporting, whatever it is.

@@ -322,4 +322,24 @@ SettingsKit {
         compare(page.rowActionsPart.unmigratedRows.map(r => r.name), ["Loose"])
     }
 
+    function test_aBookFromALaterHavneIsLeftAsItIs() {
+        const later = JSON.stringify({ format: 3, salt: "s", picked: "v1",
+                                       list: [{ id: "v1", label: "Daily driver", shape: "new" }] })
+        storedVehicles.setValue("book", later)
+        storedVehicles.sync()
+        const page = createPage()
+        verify(page.bookLater)
+        compare(page.pickedVehicle, null)
+        page.open("vehicle")
+        verify(find(page, "vehicleBookLater").visible)
+        verify(!find(page, "vehicleNew").enabled)
+        page.saveVehicles(VehicleBook.add(VehicleBook.empty(), "Mine"))
+        compare(page.pickedVehicle, null, "no vehicle is made over it")
+        verify(importFile(page, "extras.json", "Extras"), "the store works without the book")
+        page.destroy()
+        wait(10)
+        storedVehicles.sync()
+        compare(storedVehicles.value("book"), later, "the stored book is as it was")
+    }
+
 }

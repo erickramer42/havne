@@ -201,7 +201,7 @@ def meets_the_cancel(run, at=1, interrupt_at=None, thread_asks=1, left=lambda na
     for name, when, exc in (("raised", at, RuntimeError("the caller's own")),
                             ("interrupted", interrupt_at or at, KeyboardInterrupt())):
         asks = Asks(when, exc)
-        with pytest.raises(type(exc)):
+        with pytest.raises(type(exc), match=str(exc) or None):
             run(asks, name)
         assert asks.asked == when and left(name)
     during = []

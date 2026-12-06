@@ -17,9 +17,6 @@
 
 using namespace plugin_wrap_test;
 
-// A variant whose id is a Windows device name keeps the id, and its data
-// file takes the next number, so the package laid out as a folder opens
-// no device; a plugin already holding such a path still loads and puts
 TEST(PluginWrapTest, ADataFileNeverTakesAWindowsDeviceName)
 {
     ecuio_plugin_wrap_options_t o = options();
@@ -46,15 +43,10 @@ TEST(PluginWrapTest, ADataFileNeverTakesAWindowsDeviceName)
               Strings{"data/aux-2.json"});
 }
 
-// The file's ECUs join the manifest's by their addresses: one the
-// manifest has is that ECU whatever its id, any other is added, renamed
-// when the manifest has its id elsewhere, and the user is told
 TEST(PluginWrapTest, APutsEcusJoinTheManifestsByAddress)
 {
     const std::string one = ok(wrap(file_a())); /* pcm@7E8 */
 
-    /* The manifest's ECU under another id: its signals name the
-     * manifest's id */
     const Answer alias = put(one, "v",
                              file("V", "S", R"({"id": "ecm", "rx": "7E8"})",
                                   sig("egt", "F40E", "ecm")));
@@ -65,7 +57,6 @@ TEST(PluginWrapTest, APutsEcusJoinTheManifestsByAddress)
     ASSERT_TRUE(a);
     EXPECT_EQ(rx_of(a.get(), 1, "egt"), 0x7E8u);
 
-    /* The manifest's id at other addresses: renamed, its signals with it */
     const Answer clash = put(one, "v",
                              file("V", "S", R"({"id": "pcm", "rx": "7E9"})",
                                   sig("egt", "F40E", "pcm")));
@@ -78,16 +69,12 @@ TEST(PluginWrapTest, APutsEcusJoinTheManifestsByAddress)
     EXPECT_EQ(rx_of(r.get(), 0, "oil"), 0x7E8u);
     EXPECT_EQ(rx_of(r.get(), 1, "egt"), 0x7E9u);
 
-    /* The same file again, as another variant: pcm_2 is found by its
-     * addresses, and no pcm_3 is made */
     const Answer again = put(renamed, "w",
                              file("W", "S", R"({"id": "pcm", "rx": "7E9"})",
                                   sig("egt", "F40E", "pcm")));
     EXPECT_EQ(ecus_of(ok(again)), (Strings{"pcm@7E8", "pcm_2@7E9"}));
     EXPECT_EQ(again.detail, "the file's ecu 'pcm' is the plugin's 'pcm_2'");
 
-    /* The same rx with another tx is another ECU, which the loader then
-     * refuses beside the first */
     const std::string other_tx =
         refused(put(one, "v",
                     file("V", "S", R"({"id": "ecm", "rx": "7E8", "tx": "7E1"})",
@@ -95,8 +82,6 @@ TEST(PluginWrapTest, APutsEcusJoinTheManifestsByAddress)
     EXPECT_EQ(other_tx, "ecu 'ecm' shares its rx with another ECU but not its "
                         "tx; the file can be a plugin of its own");
 
-    /* The same tx with another rx is another ECU too, added under its
-     * own id */
     const Answer other_rx =
         put(one, "v",
             file("V", "S", R"({"id": "aux", "rx": "7EC", "tx": "7E0"})",
@@ -107,7 +92,6 @@ TEST(PluginWrapTest, APutsEcusJoinTheManifestsByAddress)
     ASSERT_TRUE(x);
     EXPECT_EQ(rx_of(x.get(), 1, "egt"), 0x7ECu);
 
-    /* A tx written out and one left to the standard are one address */
     const Answer spelled =
         put(one, "v",
             file("V", "S", R"({"id": "pcm", "rx": "7e8", "tx": "7E0"})",
@@ -115,8 +99,6 @@ TEST(PluginWrapTest, APutsEcusJoinTheManifestsByAddress)
     EXPECT_EQ(ecus_of(ok(spelled)), Strings{"pcm@7E8"});
     EXPECT_EQ(spelled.detail, "");
 
-    /* Two of the file's at once: each takes its own way, and a new id
-     * the manifest lacks is kept */
     const Answer both = put(
         one, "v",
         file(
@@ -134,7 +116,6 @@ TEST(PluginWrapTest, APutsEcusJoinTheManifestsByAddress)
     EXPECT_EQ(rx_of(m.get(), 1, "egt"), 0x7EAu);
     EXPECT_EQ(rx_of(m.get(), 1, "tft"), 0x7E9u);
 
-    /* The next free number, and an id cut so its 31 bytes hold it */
     const std::string long_id(31, 'e');
     const std::string crowded = ok(
         put(ok(wrap(file(
@@ -156,7 +137,6 @@ TEST(PluginWrapTest, APutsEcusJoinTheManifestsByAddress)
     EXPECT_EQ(ecus_of(ok(cut)).back(), std::string(29, 'e') + "_2@7EB");
 }
 
-// Notes past what the detail holds end "and N more", never cut mid-note
 TEST(PluginWrapTest, PutsNotesPastTheDetailEndWithHowManyMore)
 {
     const std::string a(31, 'a');
@@ -170,7 +150,6 @@ TEST(PluginWrapTest, PutsNotesPastTheDetailEndWithHowManyMore)
         ok(wrap(file("P", "S", ecu(a, "7E8") + ", " + ecu(b, "7E9"),
                      sig("oil", "F40D", a) + ", " + sig("egt", "F40E", b))));
 
-    /* c and d at the plugin's addresses, a and b at others: four notes */
     const Answer full =
         put(plugin, "v",
             file("V", "S",
@@ -195,12 +174,8 @@ TEST(PluginWrapTest, PutsNotesPastTheDetailEndWithHowManyMore)
               notes[0] + "; " + notes[1] + "; " + notes[2] + "; and 1 more");
 }
 
-// A signal that names no ECU reads the file's first; in a plugin it
-// would fall to the manifest's first, so a put names its ECU whenever
-// that is another one
 TEST(PluginWrapTest, ASignalNamingNoEcuKeepsTheEcuItRead)
 {
-    /* The file's first ECU isn't the manifest's first */
     const std::string one = ok(wrap(file_a())); /* pcm@7E8 */
     const std::string named = ok(
         put(one, "v",
@@ -212,7 +187,6 @@ TEST(PluginWrapTest, ASignalNamingNoEcuKeepsTheEcuItRead)
     EXPECT_EQ(rx_of(p.get(), 1, "gear"), 0x7E9u);
     EXPECT_EQ(rx_of(p.get(), 0, "oil"), 0x7E8u);
 
-    /* The file's first ECU is the manifest's first: nothing to write */
     const std::string plain =
         ok(put(one, "v", file("V", "S", kPcm, sig("egt", "F40E", ""))));
     const Value plain_doc = parsed(plain);
@@ -226,9 +200,6 @@ TEST(PluginWrapTest, ASignalNamingNoEcuKeepsTheEcuItRead)
     ASSERT_TRUE(q);
     EXPECT_EQ(rx_of(q.get(), 1, "egt"), 0x7E8u);
 
-    /* A file with no ECUs reads the set it extends; in a manifest whose
-     * first ECU is another, its signals name that set's ECU, added as
-     * "obd2" */
     const std::string tcm_first =
         ok(wrap(file("T", "S", kTcm, sig("tft", "1E1C", "tcm"))));
     const std::string bare =
@@ -240,7 +211,6 @@ TEST(PluginWrapTest, ASignalNamingNoEcuKeepsTheEcuItRead)
     EXPECT_EQ(rx_of(j.get(), 1, "egt"), 0x7E8u);
     EXPECT_EQ(rx_of(j.get(), 0, "tft"), 0x7E9u);
 
-    /* The manifest has that ECU under an id of its own, not first */
     const std::string with_pcm = ok(wrap(file(
         "T", "S", std::string(kTcm) + ", " + kPcm, sig("tft", "1E1C", "tcm"))));
     const std::string reused = ok(put(with_pcm, "v", bare));
@@ -249,16 +219,12 @@ TEST(PluginWrapTest, ASignalNamingNoEcuKeepsTheEcuItRead)
     ASSERT_TRUE(u);
     EXPECT_EQ(rx_of(u.get(), 1, "egt"), 0x7E8u);
 
-    /* The manifest has "obd2" for another ECU: the next free id */
     const std::string taken_id =
         ok(wrap(file("T", "S", R"({"id": "obd2", "rx": "7E9"})",
                      sig("tft", "1E1C", "obd2"))));
     EXPECT_EQ(ecus_of(ok(put(taken_id, "v", bare))),
               (Strings{"obd2@7E9", "obd2_2@7E8/7E0"}));
 
-    /* A plugin with no ECUs whose signals read the set it extends, and
-     * a file that brings the manifest its first ECU: the plugin's own
-     * signals are named too */
     const std::string no_ecus = ok(wrap(bare));
     ASSERT_TRUE(ecus_of(no_ecus).empty());
     const std::string grown =
@@ -269,12 +235,10 @@ TEST(PluginWrapTest, ASignalNamingNoEcuKeepsTheEcuItRead)
     EXPECT_EQ(rx_of(g.get(), 0, "egt"), 0x7E8u);
     EXPECT_EQ(rx_of(g.get(), 1, "tft"), 0x7E9u);
 
-    /* Neither has an ECU: nothing is added */
     const std::string still_none = ok(put(no_ecus, "v", bare));
     EXPECT_TRUE(ecus_of(still_none).empty());
     EXPECT_EQ(parsed(still_none).find("ecus"), nullptr);
 
-    /* A computed signal names no ECU and is given none */
     const std::string computed = ok(put(
         one, "v",
         file(
@@ -290,14 +254,10 @@ TEST(PluginWrapTest, ASignalNamingNoEcuKeepsTheEcuItRead)
     EXPECT_EQ(c.find("ecu"), nullptr);
 }
 
-// A put and a drop keep the plugin's pages as they were: a page is never
-// a variant's file, so neither moves nor reads it
 TEST(PluginWrapTest, APutAndADropKeepThePages)
 {
     const std::string page =
         R"({"format": 2, "form": "phone", "pages": [{"name": "Engine", "cells": []}]})";
-    /* The page sits where the put's file would go, so the file takes the
-     * next name */
     const std::string base =
         packed(kPcm, R"({"id": "base", "files": ["a.json"]})",
                "\"a.json\": " + data(sig("oil", "F40D", "pcm")) +
@@ -324,8 +284,6 @@ TEST(PluginWrapTest, APutAndADropKeepThePages)
     EXPECT_EQ(files_of(replaced),
               (Strings{"data/track.json", "data/base.json"}));
 
-    /* A file bringing the manifest its first ECU names the plugin's own
-     * signals that named none, and leaves the page alone */
     const std::string no_ecus = packed(
         "", R"({"id": "base", "files": ["a.json"]})",
         "\"a.json\": " + data(sig("egt", "F40E", ""), R"("extends": "obd2")") +

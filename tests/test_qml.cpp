@@ -42,7 +42,6 @@
 #include "refusing_network.h"
 #include "recordingview.h"
 #include "storemigration.h"
-#include "windowtheme.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -187,13 +186,12 @@ public:
                             stampMs + 1);
     }
 
-    Q_INVOKABLE bool pressBack(QObject* window, bool autoRepeat = false)
+    Q_INVOKABLE bool pressBack(QObject* window)
     {
         auto* target = qobject_cast<QWindow*>(window);
         if (!target)
             return false;
-        QKeyEvent press(QEvent::KeyPress, Qt::Key_Back, Qt::NoModifier,
-                        QString(), autoRepeat);
+        QKeyEvent press(QEvent::KeyPress, Qt::Key_Back, Qt::NoModifier);
         QCoreApplication::sendEvent(target, &press);
         QKeyEvent release(QEvent::KeyRelease, Qt::Key_Back, Qt::NoModifier);
         QCoreApplication::sendEvent(target, &release);
@@ -244,16 +242,6 @@ public:
         if (auto* i = qobject_cast<RecordingImport*>(importer)) {
             i->setHoldForTesting(ms);
         }
-    }
-
-    Q_INVOKABLE int colorSchemeFollowing(QObject* theme)
-    {
-        QQuickWindow window;
-        const WindowTheme follower(theme, &window);
-        const int scheme =
-            static_cast<int>(QGuiApplication::styleHints()->colorScheme());
-        QGuiApplication::styleHints()->setColorScheme(Qt::ColorScheme::Unknown);
-        return scheme;
     }
 
     Q_INVOKABLE bool writeSavedConditions(const QString& text)

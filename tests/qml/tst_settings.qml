@@ -11,7 +11,7 @@ SettingsKit {
     id: testCase
     name: "Settings"
 
-    // A phone's width (docs/bench-sessions/2026-10-28-android.md): the
+    // A phone's width: the
     // page scrolls only up and down, so every item lies inside its
     // column, Connect among them. 320 px is the narrowest phone, where
     // the URI field's natural 200 px and Connect don't fit side by side
@@ -183,6 +183,19 @@ SettingsKit {
         logSpy.clear()
         tap(show)
         compare(logSpy.count, 1, "the Log asked for")
+    }
+
+    function test_enterInTheAddressFieldConnectsNothingBesideARelay() {
+        const page = createPage()
+        find(page, "uriField").text = "mock://demo"
+        compare(Relay.start("elm327://bt:00:11:22:33:44:55", 0), "", "the relay starts")
+        try {
+            find(page, "uriField").accepted()
+            verify(!Bridge.connecting && !Bridge.connected, "no connect was asked")
+            compare(find(page, "errorLabel").text, "The relay is running: stop it before connecting")
+        } finally {
+            Relay.stop()
+        }
     }
 
     // A URI isn't prose: no capital first letter, no predicted words

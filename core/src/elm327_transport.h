@@ -352,7 +352,7 @@ elm327_io command(transport* t, const char* cmd, bool watch_reset,
     t->slept_at = slept_us();
     if (!t->port.ops->write(t->port.impl, reinterpret_cast<const uint8_t*>(cmd),
                             static_cast<uint32_t>(strlen(cmd)))) {
-        elm327_log_write(t->log, "the port failed (writing %s)", sent);
+        elm327_log_write(t->log, "the port failed (writing %s)", said(t, sent));
         return elm327_io::failed;
     }
     return reply_to(t, sent, on_line);

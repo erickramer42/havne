@@ -105,6 +105,16 @@ TEST_F(J2534HealthTest, WriteFailureLatchesRequestFailedAndClears)
     EXPECT_TRUE(wait_for_state(session, ECUIO_OK, 12000, le, ec))
         << "successful write never cleared (was " << le << ")";
     EXPECT_EQ(ec, 1u) << "recovery added an episode";
+
+    const uint32_t wc0 = fake_control::writes(page);
+    ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_WRITE_ZERO_COUNT", "1"));
+    EXPECT_TRUE(wait_for_state(session, ECUIO_ERR_REQUEST_FAILED, 5000, le, ec))
+        << "an unsent write passed as sent (was " << le << ")";
+    EXPECT_EQ(ec, 2u);
+    EXPECT_EQ(fake_control::writes(page), wc0);
+    ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_WRITE_ZERO_COUNT", nullptr));
+    EXPECT_TRUE(wait_for_state(session, ECUIO_OK, 12000, le, ec))
+        << "a sent write never cleared it (was " << le << ")";
 }
 
 TEST_F(J2534HealthTest, CleanReadsWhileWritesFailStepDownToRequestsFailing)

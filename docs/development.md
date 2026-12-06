@@ -259,8 +259,7 @@ the x64 to x86 path. Only the surrogate and vendor DLLs are ever x86.
 Both fakes compile the same source and differ only in their `.def`
 export surface. Together they pin the loader's resolution of the ioctl
 export, which the spec spells `PassThruIoctl` and some vendors ship as
-`PassThruIoCtl` ([engineering log](engineering-log.md), "Lessons
-learned"):
+`PassThruIoCtl`:
 
 | Target | Exports | Pins |
 |---|---|---|
@@ -410,7 +409,7 @@ ctest --test-dir build -C Release -R "J2534Routing|J2534Surrogate|J2534Adoption|
 
 `gtest_discover_tests` registers each case with ctest as
 `Suite.Case`. Anchor `-R` on the suite name, because `-R Signal` also
-matches `BridgeTest.SignalRoleNamesMatchQmlBindings`. The suites and what
+matches `BridgeTest.ProfileSignalsGivesTheProfilesRows`. The suites and what
 each one covers are listed in [testing.md](testing.md).
 
 A test finds its fixtures and fake binaries through environment variables
@@ -814,3 +813,8 @@ rejects them; use constructor helpers such as `mk()` in
 `signal_sets.cpp`); `strncpy_s` and the rest of Annex K are MSVC-only
 (use a bounded copy such as `copy_str()`); and an implicit int to enum
 conversion fails on MSVC with C2664.
+
+- Run `git diff --cached --check` before committing after a merge or stash pop, because committed conflict markers fail every build that compiles the file while the Qt-free jobs stay green.
+- Build an edit inside an `#ifdef` on the other side too (the WSL tree) before it goes up, because the development compiler never sees that branch.
+- Check every PID and DID def against a public J1979 or vendor table, never memory, because the def, the fake's reply and the decode test share one mistake and stay green.
+- A script that runs `havne-cli stream --record` gets `/dev/null` on standard input, because the command reads each input line as a marker and takes the script's own lines.

@@ -33,7 +33,7 @@ platform:
 
 On Linux and Android, a sleep therefore vanishes from session time. The
 phone run behind ADR-0029's appendix
-([2026-10-28-android-9](../bench-sessions/2026-10-28-android-9.md))
+(2026-10-28-android-9)
 saw it. The CPU slept about 100 s of a 118 s screen-off, and Live and
 the recording joined the values on either side with no gap. Only the
 activity log's wall-clock column, read against its session seconds,
@@ -219,7 +219,7 @@ line, so they never add up to one.
 
 ## Appendix: 2026-10-29, the phone's sleeps
 
-[2026-10-29-android-2](../bench-sessions/2026-10-29-android-2.md), the
+2026-10-29-android-2, the
 build of `27592cf` on the test phone under `mock://`:
 
 - **On USB** (charging, `adb` attached) the CPU never slept; the gaps
@@ -235,7 +235,7 @@ build of `27592cf` on the test phone under `mock://`:
 
 ## Appendix: 2026-11-21, a Windows laptop's sleep inside a reply's wait
 
-[2026-11-18-session-close-car](../bench-sessions/2026-11-18-session-close-car.md)'s
+2026-11-18-session-close-car's
 B10 is section 3 on a real machine: a laptop on its power plan's idle
 timer slept with an ELM327 read half answered.
 

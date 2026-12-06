@@ -4,6 +4,23 @@
 
 #include "fake_j2534_state.h"
 
+namespace {
+
+bool head_matches_a_filter_locked()
+{
+    for (unsigned long i = 0; i < FAKE_FILTER_DEPTH; ++i) {
+        if (fake_j2534::g_filters[i].filter_id != 0 &&
+            fake_j2534::filter_matches(fake_j2534::g_queue[0].data,
+                                       fake_j2534::g_queue[0].size,
+                                       fake_j2534::g_filters[i])) {
+            return true;
+        }
+    }
+    return false;
+}
+
+} // namespace
+
 extern "C" __declspec(dllexport)
 long __stdcall PassThruReadMsgs(unsigned long ChannelID,
                                 PASSTHRU_MSG* pMsg,
@@ -75,8 +92,8 @@ long __stdcall PassThruReadMsgs(unsigned long ChannelID,
      * message array: the caller's request count stays DIRTY and its
      * buffer keeps whatever the caller put there (zeros, or the
      * surrogate child's previous batch contents). Mirrors the VX,
-     * which reports "status 7, written 1" on a failed write
-     * (docs/bench-sessions/2026-10-20.md). Re-read per call: the
+     * which reports "status 7, written 1" on a failed write.
+     * Re-read per call: the
      * surrogate child sees the spawn-time value unless the control
      * page sets it. */
     {
@@ -192,6 +209,10 @@ long __stdcall PassThruReadMsgs(unsigned long ChannelID,
             fake_j2534::now_us() + 1000LL * static_cast<long long>(Timeout);
         for (;;) {
             const long long now = fake_j2534::now_us();
+            while (fake_j2534::arrived_locked(now) > 0 &&
+                   !head_matches_a_filter_locked()) {
+                fake_j2534::pop_front_locked(1);
+            }
             if (fake_j2534::arrived_locked(now) > 0 || now >= deadline) {
                 break;
             }

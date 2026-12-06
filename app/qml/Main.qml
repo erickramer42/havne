@@ -13,7 +13,7 @@ ApplicationWindow {
     id: root
     // A phone's window fills the screen, and follows it when the phone
     // turns: a size short of the screen leaves bands at the right and the
-    // bottom (docs/bench-sessions/2026-10-28-android-4.md). A desktop's
+    // bottom. A desktop's
     // opens at 1280 x 800, or less so it fits the screen (a 1080p laptop
     // at 150 % scaling has 1280 x 720, the taskbar included), and keeps
     // it: Component.onCompleted ends the binding, which would resize the
