@@ -35,6 +35,7 @@ TEST(J2534SurrogateTest, ReadPumpIsGatedOnConnect)
      * arrives only after CONNECT: the fake's InjectFrame and ReadMsgs
      * share one queue,
      * so parking is real, not an artifact of separate containers. */
+    EnvArm lenient("ECUIO_FAKE_LENIENT_READ", "1");
     ecuio_j2534_sur_handle_t* h = nullptr;
     ASSERT_EQ(ecuio_j2534_sur_open(fake_dll_path(), fake_dll_arch(), &h), ECUIO_OK);
 
@@ -71,6 +72,8 @@ TEST(J2534SurrogateTest, ReadPumpIsGatedOnConnect)
  * device 0 as it shuts down. */
 TEST(J2534SurrogateTest, OpenConnectFilterAndWriteRoundTrip)
 {
+    EnvArm lenient_read("ECUIO_FAKE_LENIENT_READ", "1");
+    EnvArm lenient_write("ECUIO_FAKE_LENIENT_WRITE", "1");
     {
         fake_control::Page* page = fake_control::create_for_this_process();
         ASSERT_NE(page, nullptr);
@@ -80,6 +83,7 @@ TEST(J2534SurrogateTest, OpenConnectFilterAndWriteRoundTrip)
             ~PageReset() { fake_control::reset(p); }
         } page_reset{page};
         ASSERT_TRUE(fake_control::set(page, "ECUIO_FAKE_ZERO_IDS", "1"));
+        ASSERT_TRUE(fake_control::set(page, "ECUIO_FAKE_LENIENT_READ", "1"));
 
         ecuio_j2534_sur_handle_t* h = nullptr;
         ASSERT_EQ(ecuio_j2534_sur_open(fake_dll_path(), fake_dll_arch(), &h),

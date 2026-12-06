@@ -148,7 +148,7 @@ Pane {
                 Item { Layout.fillWidth: true }
 
                 // The whole activity log to the clipboard: a phone can't
-                // select it (docs/bench-sessions/2026-10-28-android-2.md)
+                // select it
                 ThemedButton {
                     objectName: "copyLog"
                     visible: !page.showingFrames

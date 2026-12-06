@@ -32,8 +32,7 @@
 //                due stops it, as the datasheet's adapter does: what's
 //                left of the reply is dropped, the byte and the rest of
 //                its write discarded (an assumption: the MX+ never ran
-//                the command typed into its reply,
-//                docs/bench-sessions/2026-11-11-ext-session-car.md), and
+//                the command typed into its reply), and
 //                STOPPED and the prompt follow; counted in interrupts
 //   stopped_once one command, without its CR ("1001"), answered STOPPED
 //                once and not run
@@ -50,18 +49,14 @@
 //                already on it, which arrive ahead of the first
 //                command's answer, and that link's first reset answers
 //                kLateResetMs late, after anything sent meanwhile was
-//                taken (the MX+ over a new Bluetooth link,
-//                docs/bench-sessions/2026-10-29-android.md); one link
+//                taken (the MX+ over a new Bluetooth link); one link
 //   cut_gap_ms   a reply the count digit cut goes on on the bus, one
 //                Consecutive Frame this often, and the ECU answers no
 //                request until it's sent (NO DATA): an ECU the adapter
-//                sent flow control (the test car's engine ECU, 8 ms;
-//                docs/bench-sessions/2026-11-01-android.md); 0 none
+//                sent flow control (the test car's engine ECU, 8 ms); 0 none
 //   monitor_eats_cfs  while monitoring, a message's First Frame prints
 //                and its Consecutive Frames don't, under AT CFC1 or
 //                CFC0, as the MX+'s STN2255 does
-//                (docs/bench-sessions/2026-11-04-two-ecu-car.md,
-//                docs/bench-sessions/2026-11-05-two-ecu-car-rerun.md)
 //   longer_pid   a Service 01 PID (-1 none) whose positive reply the ECU
 //                pads with zeros to 13 data bytes, a First Frame and two
 //                Consecutive Frames: an ECU answering longer than J1979's
@@ -71,8 +66,7 @@
 //                VX in ELM mode on its old firmware, before 1.1.10.426
 //                (ADR-0056's appendix of 2026-11-08, a pack 100-113 ms
 //                against 21 ms for one PID); 0 none, as 1.1.12.447
-//                (a pack's prompt 2.7 ms after it,
-//                docs/bench-sessions/2026-12-04-desk-vx-fw447.md)
+//                (a pack's prompt 2.7 ms after it)
 //   banner_in_reply  one request, without its CR ("010C1"), whose reply
 //                ends with a reset's banner ahead of its prompt, the
 //                settings gone, once: a reset as the adapter answered
