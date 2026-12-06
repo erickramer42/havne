@@ -104,6 +104,13 @@ the simulated ECU, whose seeds, keys, bootloader and flash are fictional, before
   the worker's loop, so a gated DID never goes out ahead of `10 03`. A bound channel takes no built-in session
   step, and at close each module's `end` comes while its session stands. A recording says which module talked
   (`conversation` header line). An unlock brings back every module's rows refused `33`, asked once more.
+- **Section 2.4, an unlock's refusal carries its own reason.** A host that words the no-name refusal its own way
+  (the app names the picked vehicle, not the CLI's label) can't learn the cause from a read after the call: a link
+  recovery may ask `22 F18C` or `09 02` again in between and move the module's identity. So
+  `ecuio_session_security_unlock_ex` fills an `ecuio_unlock_answer_t` as it refuses, its flags'
+  `ECUIO_UNLOCK_REFUSED_NO_NAME` set by core's judge at that moment, and `ecuio_session_security_unlock` stays the
+  same call without the answer. Additive: a new function, struct and flag.
+  `BridgeTest.AnUnlocksWordsFollowItsRefusalNotTheIdentityAfter`.
 - **Section 4, gate 1, the dump.** A dump is a first-class tier-3 read operation: no flash planned, started from
   the app or `havne-cli`, after a confirmed `27`/`67` unlock. It reads by `23` or `35`/`36`/`37` as the plan names
   and never sends `31`. It stops on engine running, vehicle moving, module silent, no consent or no parked

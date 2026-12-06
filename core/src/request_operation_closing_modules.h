@@ -848,6 +848,12 @@ inline bool closing_due(ecuio_session_t* s, session_run& o,
             return true;
         }
         o.closing_aside = false;
+        if (e->aside_len == 0) {
+            o.closing_stopped = true;
+            log_closing(s, o, "unsent");
+            ++o.closing_at;
+            continue;
+        }
         o.closing_floor_us = c.bytes[0] == 0x04 ? now_us + kClosingAfterObdUs
                                                 : o.closing_floor_us;
         log_closing(s, o, "sent to every module");
