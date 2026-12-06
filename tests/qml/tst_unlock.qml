@@ -164,6 +164,28 @@ TestCase {
         verify(!find(page, "unlockDialog").visible)
     }
 
+    function test_aNewQuestionStartsAtTheFirstLevel() {
+        const page = createTemporaryObject(pageMaker, testCase.parent)
+        verify(page)
+        const two = [{ level: 1, delayMs: 0 }, { level: 3, delayMs: 0 }]
+        page.conversations = [entry({ levels: two }), entry({ channel: 1, rx: 0x7E9, levels: two })]
+        page.unlockOpen(page.conversations[0])
+        find(page, "unlockLevel_3").clicked()
+        verify(find(page, "unlockLevel_3").checked)
+        find(page, "unlockCancel").clicked()
+        page.unlockOpen(page.conversations[1])
+        verify(find(page, "unlockLevel_1").checked, "the earlier pick is not carried over")
+    }
+
+    function test_aReconnectClearsTheLastUnlockAnswer() {
+        const page = createTemporaryObject(pageMaker, testCase.parent)
+        verify(page)
+        Bridge.consent.unlockAnswered(0, false, "Unlock refused: busy")
+        compare(page.unlockText(entry({})), "Unlock refused: busy")
+        compare(Bridge.connectSession("mock://demo"), "")
+        compare(page.unlockText(entry({})), "")
+    }
+
     // The question closes by itself when its module stops talking
     function test_theQuestionClosesWhenTheModuleStopsTalking() {
         const page = createTemporaryObject(pageMaker, testCase.parent)

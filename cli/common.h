@@ -146,6 +146,7 @@ int export_interrupted(void* user);
 int import_interrupted(void* user);
 int health_interrupted(void* user);
 int interval_interrupted(void* user);
+int enhanced_codes_interrupted(void* user);
 int open_interrupted(uint64_t, uint64_t, void* user);
 int view_interrupted(void* user);
 int view_second_interrupted(void* user);

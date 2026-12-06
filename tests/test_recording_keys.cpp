@@ -224,7 +224,6 @@ struct Loaded {
                             : std::string();
     }
 };
-
 } // namespace
 
 TEST(RecordingKeysTest, FindTakesAKeyThenANameOneSignalHas)
@@ -572,4 +571,3 @@ TEST(RecordingKeysTest, AFormulaInANameOrAKeyStopsTheCsv)
         EXPECT_TRUE(key.lines.empty()) << layout;
     }
 }
-

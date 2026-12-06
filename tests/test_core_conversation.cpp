@@ -81,7 +81,6 @@ std::string hex16(uint64_t v)
     return b;
 }
 
-/* Channel 0's identity report holding one item */
 void identity_item(ecuio_session_t* s, const uint8_t (&request)[3],
                    uint8_t length, uint8_t outcome, const char* text)
 {
@@ -97,7 +96,6 @@ void identity_item(ecuio_session_t* s, const uint8_t (&request)[3],
 const uint8_t kSerial[3] = {0x22, 0xF1, 0x8C};
 const uint8_t kVin[3] = {0x09, 0x02, 0x00};
 
-/* A bound session, its bench past begin, with a store at path and label */
 void bound_with_store(Bound* b, Bench* bench, const GuestShape& shape,
                       const std::string& path, const char* label)
 {
@@ -158,12 +156,14 @@ CASE_ROW(consent_taken2, the_unlock_call_unlocks_and_the_report_says_so,
     Bound b;
     Bench bench;
     ASSERT_NO_FATAL_FAILURE(bound_with_store(&b, &bench, {}, "", nullptr));
+    identity_item(b.session.get(), kSerial, 3, ECUIO_IDENTITY_REFUSED, "");
     ecuio_channel_conversation_t c{};
     ASSERT_EQ(ecuio_session_get_channel_conversation(b.session.get(), 0, &c),
               ECUIO_OK);
     EXPECT_EQ(c.state, ECUIO_CONVERSATION_TALKING);
     EXPECT_EQ(c.session, 3);
-    EXPECT_EQ(c.flags, ECUIO_CONVERSATION_NOT_KEPT);
+    EXPECT_EQ(c.flags, ECUIO_CONVERSATION_NOT_KEPT)
+        << "no store: a module with no name unlocks";
     ecuio_channel_support_t sup{};
     ASSERT_EQ(ecuio_session_get_channel_support(b.session.get(), 0, &sup),
               ECUIO_OK);
@@ -234,6 +234,11 @@ CASE_ROW(consent_taken2, too_soon_tells_the_identity_from_the_delay_by_its_time,
     EXPECT_STREQ(ecuio_last_error_detail(),
                  "the module's identity is still being read: ask again "
                  "shortly");
+    EXPECT_EQ(ecuio_session_security_unlock(b.session.get(), 0, 0x03,
+                                            generation_of(b.session.get()),
+                                            &wait),
+              ECUIO_ERR_TOO_SOON)
+        << "the identity's refusals come before the undeclared level's";
 
     b.session->identity[0].list[0].outcome = ECUIO_IDENTITY_REFUSED;
     const uint32_t before = generation_of(b.session.get());
@@ -298,14 +303,27 @@ CASE_ROW(consent_taken2,
             identity_item(b.session.get(), kVin, 2, ECUIO_IDENTITY_ANSWERED,
                           row.vin);
         }
-        const ecuio_status_t rc = ecuio_session_security_unlock(
-            b.session.get(), 0, 0x01, generation_of(b.session.get()), nullptr);
+        ecuio_unlock_answer_t answer{};
+        answer.flags = ~0u;
+        const ecuio_status_t rc = ecuio_session_security_unlock_ex(
+            b.session.get(), 0, 0x01, generation_of(b.session.get()), &answer);
+        EXPECT_EQ(answer.flags,
+                  row.identity == nullptr ? ECUIO_UNLOCK_REFUSED_NO_NAME : 0u);
         if (row.identity == nullptr) {
+            const char* noName =
+                "the security store names a module by its serial, the car's "
+                "VIN or a label: this module gave no serial, the car no VIN, "
+                "and no label was given";
             EXPECT_EQ(rc, ECUIO_ERR_INVALID_ARGUMENT);
-            EXPECT_STREQ(ecuio_last_error_detail(),
-                         "the security store names a module by its serial, "
-                         "the car's VIN or a label: this module gave no "
-                         "serial, the car no VIN, and no label was given");
+            EXPECT_STREQ(ecuio_last_error_detail(), noName);
+            answer = ecuio_unlock_answer_t{};
+            EXPECT_EQ(ecuio_session_security_unlock_ex(
+                          b.session.get(), 0, 0x03,
+                          generation_of(b.session.get()), &answer),
+                      ECUIO_ERR_INVALID_ARGUMENT);
+            EXPECT_STREQ(ecuio_last_error_detail(), noName)
+                << "before the undeclared level's refusal";
+            EXPECT_EQ(answer.flags, ECUIO_UNLOCK_REFUSED_NO_NAME);
             continue;
         }
         ASSERT_EQ(rc, ECUIO_OK) << ecuio_last_error_detail();
@@ -314,6 +332,29 @@ CASE_ROW(consent_taken2,
                   std::string::npos)
             << text_of(file.path);
     }
+}
+
+CASE_ROW(consent_taken2, a_conversation_not_talking_is_refused_before_its_name,
+         fixture)
+{
+    TempStore file("core_conversation_not_talking.json");
+    Bound b;
+    Bench bench;
+    ASSERT_NO_FATAL_FAILURE(bound_with_store(&b, &bench, {}, file.path, ""));
+    identity_item(b.session.get(), kSerial, 3, ECUIO_IDENTITY_REFUSED, "");
+    ecuio_session_talk& t = *b.session->talk;
+    {
+        const std::lock_guard<std::mutex> lock(b.session->support_mutex);
+        t.bound[0].published.state = ecuio_conversation_state::faulted;
+    }
+    ecuio_unlock_answer_t answer{};
+    EXPECT_EQ(ecuio_session_security_unlock_ex(b.session.get(), 0, 0x01,
+                                               generation_of(b.session.get()),
+                                               &answer),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_STREQ(ecuio_last_error_detail(),
+                 "the module's code isn't talking on this channel");
+    EXPECT_EQ(answer.flags, 0u);
 }
 
 CASE_ROW(consent_taken, the_store_is_named_before_start_and_read_there,
@@ -528,8 +569,6 @@ CASE_ROW(recording_names,
     fs::remove_all(root);
 }
 
-/* frames.csv and events.log of a recording of b's session, which is
- * handed each of frames on 0x7E8 and then destroyed */
 void recorded(Bound& b, const char* name,
               const std::vector<std::vector<uint8_t>>& frames,
               std::string* rows, std::string* events)
@@ -628,7 +667,6 @@ CASE_ROW(recording_names, a_memory_reads_answer_is_cut_from_the_recording,
     EXPECT_EQ(rows.find("11 22 33 44"), std::string::npos) << rows;
     EXPECT_NE(rows.find(",0x7E8,0x100,7F 23 31\n"), std::string::npos);
     EXPECT_NE(rows.find(",0x7E8,0x100,75 20 01 02\n"), std::string::npos);
-    /* the length alone: a short chunk's SHA-256 would give its bytes */
     EXPECT_NE(events.find("  cut  0x7E8 63: 4 bytes cut\n"), std::string::npos)
         << events;
     EXPECT_NE(events.find("  cut  0x7E8 76 01: 4 bytes cut\n"),
@@ -650,5 +688,4 @@ TEST(CoreConversationTest, ARecordingNamesThePartThatTalked)
 {
     CASE_ROWS_RUN(recording_names);
 }
-
 } // namespace

@@ -548,5 +548,4 @@ TEST(ExportTest, OutOfMemoryAnywhereLeavesNoFileBehind)
             << format << ": a handle left open (a folder's listing)";
     }
 }
-
 } // namespace

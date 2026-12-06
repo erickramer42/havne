@@ -122,7 +122,6 @@ const std::vector<std::string> kInterleavedMessages = {
     "7E8: 49 04 01 35 36 30 32 38 39 34 39 41 43 00 00 00 00 00 00",
     "7E9: 49 04 01 35 36 30 32 38 39 35 34 41 43 00 00 00 00 00 00",
 };
-
 } // namespace
 
 TEST(Elm327ProtocolTest, LinesEndAtCrAndThePromptStandsAlone)
@@ -279,7 +278,6 @@ isotp_result take(isotp_rx& iso, const char* line, isotp_message* m,
     f = frame_of(line, ext29);
     return isotp_take(iso, f, 0, m);
 }
-
 } // namespace
 
 TEST(Elm327ProtocolTest, SingleFramesTakeThePciLength)
@@ -503,7 +501,6 @@ ecuio_signal_set_t set_of(const ecuio_signal_def_t* defs, uint32_t n)
     set.defs = defs;
     return set;
 }
-
 } // namespace
 
 TEST(Elm327ProtocolTest, TheCountDigitGoesToPidsWhoseDefsFitOneFrame)

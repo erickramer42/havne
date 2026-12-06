@@ -22,7 +22,6 @@ void scan_to_its_end(Session& s, const char* dids, ecuio_channel_support_t* sup,
         ms))
         << "scan: " << sup->scan_done << " done of " << sup->scan_total;
 }
-
 } // namespace
 
 TEST_F(Elm327SessionTest, NoDataGoesQuietWithoutAnEpisode)
@@ -227,7 +226,6 @@ uint32_t fake_resets()
 {
     return on_fake<uint32_t>([](fake_elm327::adapter& a) { return a.resets; });
 }
-
 } // namespace
 
 TEST_F(Elm327SessionTest, AResetInsideAReplyGetsItsSetupAgain)

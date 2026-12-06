@@ -21,7 +21,6 @@ std::string as_checked(const std::string& words, uint32_t* at)
     *at = static_cast<uint32_t>(std::stoul(words.substr(place + 15)));
     return "the expression " + words.substr(close + 2, place - close - 2);
 }
-
 } // namespace
 
 TEST(SignalExprTest, ARefusedExpressionSaysWhatALoadOfItSays)
