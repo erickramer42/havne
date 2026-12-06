@@ -1,19 +1,6 @@
-// File/layer: tests/test_bridge_signalfiles.cpp | GTest + QtCore/Network, app-layer tests
-// Testing: BRIDGE: BridgeTest (test_bridge)
-//
-// Cases for signal files, plugins, refs and ranges, layout files and the pickers.
 
 #include "test_bridge_signalfiles_support.h"
 
-// ---------------------------------------------------------------------------
-// The vehicles' signal files (ADR-0051), kept as plugins (ADR-0064): each
-// case's store in a HAVNE_SETTINGS_DIR of its own.
-// ---------------------------------------------------------------------------
-
-/* A format 2 file (ADR-0062) is kept and used as any: its chain counts
- * among its signals, its profile registers, and a format 1 file using a
- * call or a file of a format this core doesn't read is refused in the
- * loader's words */
 TEST(BridgeTest, AFormat2SignalFileImportsAndIsUsedAsAny)
 {
     SettingsDirScope dir;
@@ -53,7 +40,6 @@ TEST(BridgeTest, AFormat2SignalFileImportsAndIsUsedAsAny)
         << r.value(QStringLiteral("words")).toString().toStdString();
     EXPECT_EQ(bridge.plugins().size(), 1);
 
-    /* Format 3 (ADR-0065 section 9) is kept as formats 1 and 2 are */
     r = keep("3", "a");
     ASSERT_TRUE(isOk(r))
         << r.value(QStringLiteral("words")).toString().toStdString();
@@ -62,11 +48,7 @@ TEST(BridgeTest, AFormat2SignalFileImportsAndIsUsedAsAny)
     EXPECT_TRUE(registered(third.constData())) << third.constData();
 }
 
-// ---- ADR-0057's refs and ranges: the model's rows and profileSignals ----
-
 namespace {
-
-// The rows of the bridge's signal model, each a map of its role names
 QVariantList modelRows(SessionBridge& bridge)
 {
     SignalListModel* model = bridge.signalModel();
@@ -83,7 +65,6 @@ QVariantList modelRows(SessionBridge& bridge)
     return rows;
 }
 
-// The row named name, an empty map if none
 QVariantMap rowNamed(const QVariantList& rows, const QString& name)
 {
     for (const QVariant& r : rows) {
@@ -103,7 +84,6 @@ QStringList refsOf(const QVariantList& rows)
     return refs;
 }
 
-// Keeps bytes as a plugin of the user's own; its variant's profile
 QString useFile(SessionBridge& bridge, const QByteArray& bytes)
 {
     const QVariantMap r = bridge.keepSignalText(
@@ -113,9 +93,6 @@ QString useFile(SessionBridge& bridge, const QByteArray& bytes)
     return r.value(QStringLiteral("profiles")).toStringList().value(0);
 }
 
-// A signal file extending obd2: an 8-bit temperature at -40 and one at
-// -50 (whose low end differs between the unit systems), an enum, a
-// text, and a computed signal over the temperature
 QByteArray rangesFile()
 {
     return QByteArray(
@@ -134,8 +111,6 @@ QByteArray rangesFile()
 
 } // namespace
 
-/* The mock's and obd2's rows are theirs by core's def ID; a row's ref
- * is the same in the model and in profileSignals */
 TEST(BridgeTest, ABuiltInSetsRowsAreReferencedByTheirIds)
 {
     SessionBridge bridge;
@@ -173,8 +148,6 @@ TEST(BridgeTest, ABuiltInSetsRowsAreReferencedByTheirIds)
     ASSERT_TRUE(disconnectAndWait(bridge));
 }
 
-/* uds-generic's rows and a set registered with no signal file (the
- * mock's, copied) have no ref, though they carry IDs */
 TEST(BridgeTest, ASetWithNoFileHasNoRefs)
 {
     SessionBridge bridge;
@@ -189,7 +162,6 @@ TEST(BridgeTest, ASetWithNoFileHasNoRefs)
     }
     ASSERT_TRUE(disconnectAndWait(bridge));
 
-    // The registry keeps the set's pointer until it's unregistered
     static std::vector<ecuio_signal_def_t> defs;
     static ecuio_signal_set_t copy{};
     const ecuio_signal_set_t* mock = ecuio_mock_signal_set();
@@ -222,8 +194,6 @@ TEST(BridgeTest, ASetWithNoFileHasNoRefs)
 TEST(BridgeTest, ASignalFilesRowsAreReferencedByTheirKeys)
 {
     {
-        /* A signal file's own defs are theirs by key, its extends base's by
-     * the base's ID; a file extending nothing has keys alone */
         SettingsDirScope dir;
         SessionBridge bridge;
         QByteArray extending = signalFile(QStringLiteral("Extending"));
@@ -245,8 +215,6 @@ TEST(BridgeTest, ASignalFilesRowsAreReferencedByTheirKeys)
 
         ASSERT_TRUE(disconnectAndWait(bridge));
 
-        // The plugin removed: its profile is gone from the registry, so
-        // profileSignals gives []
         ASSERT_EQ(removeEveryPlugin(bridge), 1);
         EXPECT_TRUE(bridge.profileSignals(uri).isEmpty());
 
@@ -258,9 +226,6 @@ TEST(BridgeTest, ASignalFilesRowsAreReferencedByTheirKeys)
                   QStringList{QStringLiteral("key:a")});
     }
     {
-        /* The Dashboard starts a dial from the file's gauge: profileSignals' row
-     * carries its range and levels in the decoded unit, and {} for a signal
-     * with none or a level the file leaves out */
         SettingsDirScope dir;
         SessionBridge bridge;
         QByteArray gauged = signalFile(QStringLiteral("Gauged"));
@@ -306,13 +271,6 @@ TEST(BridgeTest, ASignalFilesRowsAreReferencedByTheirKeys)
     }
 }
 
-/* The mock answers Service 01 from its drive cycle and says what it
- * doesn't send: under a signal file that extends obd2, the PIDs its ECU
- * lacks (the file's own among them) and what is computed from one are
- * hidden as not sent by the ECU (ADR-0039 section 6), so a Dashboard cell
- * reads "not sent by this ECU", never "waiting for data" for good; obd2's
- * engine speed and Boost, the file's DID and what is computed from it
- * have values. The ECU's line is logged once. */
 TEST(BridgeTest, TheMockSendsTheDemoCarsPidsAndHidesTheRest)
 {
     SettingsDirScope dir;
@@ -375,9 +333,6 @@ TEST(BridgeTest, TheMockSendsTheDemoCarsPidsAndHidesTheRest)
         },
         3000));
 
-    // obd2's rows the ECU doesn't send are hidden, the rest shown in Live:
-    // each field of a PID the demo car doesn't answer (sim_ecu.h's drive
-    // PIDs and its diagnostics' readiness and counts since a clear)
     static const uint8_t kDemoPids[] = {
         0x01, 0x04, 0x05, 0x0B, 0x0C, 0x0D, 0x0F, 0x10, 0x11, 0x1F, 0x21,
         0x24, 0x30, 0x31, 0x33, 0x41, 0x42, 0x44, 0x46, 0x4D, 0x4E, 0x5C};
@@ -428,7 +383,6 @@ TEST(BridgeTest, TheMockSendsTheDemoCarsPidsAndHidesTheRest)
         << ecu.first().toStdString();
     ASSERT_TRUE(disconnectAndWait(bridge));
 
-    // The mock's own profile: nothing hidden, no ECU line
     log.clear();
     ASSERT_TRUE(bridge.connectSession(QStringLiteral("mock://demo")).isEmpty());
     spinLoop(400);
@@ -437,8 +391,6 @@ TEST(BridgeTest, TheMockSendsTheDemoCarsPidsAndHidesTheRest)
     ASSERT_TRUE(disconnectAndWait(bridge));
 }
 
-/* A plugin variant's rows have refs, its file being the plugin
- * store's, in profileSignals and in a session's model alike */
 TEST(BridgeTest, APluginVariantsRowsHaveRefs)
 {
     SettingsDirScope dir;
@@ -460,9 +412,6 @@ TEST(BridgeTest, APluginVariantsRowsHaveRefs)
     ASSERT_TRUE(disconnectAndWait(bridge));
 }
 
-/* A def's range follows the unit system in the model and in
- * profileSignals; an enum's is scaled as the decoder scales it, and a
- * text or computed def has none (NaN) */
 TEST(BridgeTest, ARowsRangeIsShownInTheUnitSystem)
 {
     SettingsDirScope dir;
@@ -521,8 +470,6 @@ TEST(BridgeTest, ARowsRangeIsShownInTheUnitSystem)
                         metric ? 255.0 : 255.0 / 1.609344, 1e-3);
         }
 
-        // profileSignals also gives the def's own unit and range, the
-        // same in every unit system
         const QVariantList rows = bridge.profileSignals(uri);
         const QVariantMap temp = rowNamed(rows, QStringLiteral("Temp"));
         EXPECT_EQ(temp.value(QStringLiteral("decodedUnit")).toString(),
@@ -547,12 +494,6 @@ TEST(BridgeTest, ARowsRangeIsShownInTheUnitSystem)
     ASSERT_TRUE(disconnectAndWait(bridge));
 }
 
-/* A range whose end isn't a finite number (a 32-bit field at scale
- * 1e300), whose ends are one number (a byte at offset 1e300, past the
- * double's precision), whose end converts past a double (deg C near
- * DBL_MAX, times 1.8 in deg F), or whose ends meet once converted (a bit
- * at 1.75 km/h and one ulp more, one number in mph) is no range, NaN, in
- * the model and in profileSignals */
 TEST(BridgeTest, ARangeOfAnEndPastADoubleIsNoRange)
 {
     SettingsDirScope dir;
@@ -588,7 +529,6 @@ TEST(BridgeTest, ARangeOfAnEndPastADoubleIsNoRange)
                     row.value(QStringLiteral("rangeHigh")).toDouble()))
                     << name;
             }
-            // About 1.499e308 in deg C; deg F's 2.698e308 is inf
             const QVariantMap edge = rowNamed(rows, QStringLiteral("Edge"));
             ASSERT_FALSE(edge.isEmpty());
             const double lo = edge.value(QStringLiteral("rangeLow")).toDouble();
@@ -602,7 +542,6 @@ TEST(BridgeTest, ARangeOfAnEndPastADoubleIsNoRange)
                 EXPECT_TRUE(std::isnan(lo)) << lo;
                 EXPECT_TRUE(std::isnan(hi)) << hi;
             }
-            // 1.75 and 1.75 + 2^-52 km/h are both 1.0873995864153345 mph
             const QVariantMap meet = rowNamed(rows, QStringLiteral("Meet"));
             ASSERT_FALSE(meet.isEmpty());
             const double mlo =
@@ -622,8 +561,6 @@ TEST(BridgeTest, ARangeOfAnEndPastADoubleIsNoRange)
     ASSERT_TRUE(disconnectAndWait(bridge));
 }
 
-/* profileSignals gives the rows of the profile a URI selects, and []
- * for one with no rows to bind or none registered */
 TEST(BridgeTest, ProfileSignalsGivesTheProfilesRows)
 {
     SessionBridge bridge;
@@ -653,8 +590,6 @@ TEST(BridgeTest, ProfileSignalsGivesTheProfilesRows)
     }
 }
 
-/* A replay's own signals.json is registered when it connects, so its
- * profile has no rows before and the file's after */
 TEST(BridgeTest, ProfileSignalsOfAReplaysOwnFileFollowTheConnect)
 {
     SettingsDirScope dir;

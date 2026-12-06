@@ -1,4 +1,3 @@
-// Core's internal headers before Qt's: they name members slots and signal
 #include "fake_elm327.h"
 
 #include <ecuio/plugin.h>
@@ -14,7 +13,6 @@
 #include <string>
 
 namespace {
-
 const std::string kDeclaring =
     R"({"havne_signals": 1, "name": "Declaring", "source": {"name": "t"},)"
     R"( "ecus": [{"id": "pcm", "rx": "7E8", "session": "extended"}],)"

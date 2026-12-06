@@ -1,14 +1,7 @@
-// File/layer: tests/test_bridge_conditions_firing.cpp | GTest + QtCore/Network, app-layer tests
-// Testing: BRIDGE: BridgeTest (test_bridge)
 
 #include "test_bridge_conditions_support.h"
 
 namespace {
-
-// The session's worker parked in a frame of the mock's telemetry: it has
-// taken the set it judges the frame by and has not judged it yet
-// (tests/worker_hold.h's hold, on one ID and from one frame to the next).
-// Declared before the bridge, with a Release after it
 struct TelemetryHold {
     std::mutex m;
     std::condition_variable cv;
@@ -30,8 +23,6 @@ struct TelemetryHold {
         h->cv.notify_all();
         h->cv.wait(lock, [h, mine] { return !h->armed || h->passed >= mine; });
     }
-    // True once the worker is parked in a telemetry frame, within ms: its
-    // next, or with one parked already the one after it
     bool hold(int ms)
     {
         std::unique_lock<std::mutex> lock(m);
@@ -59,8 +50,6 @@ struct TelemetryHold {
     };
 };
 
-// One alert, true through the mock's KeyOn: it fires at the first
-// telemetry frame judged by it
 QByteArray stoppedConditions()
 {
     return QByteArray(
@@ -70,8 +59,6 @@ QByteArray stoppedConditions()
         R"("alert":{"level":"danger","sound":true}}]})");
 }
 
-// A session whose worker is parked in the frame that fires
-// stoppedConditions (generation 1), which it has taken and not judged
 struct HeldFiring {
     SettingsDirScope dir;
     TelemetryHold hold;
@@ -88,7 +75,6 @@ struct HeldFiring {
             ecuio_register_frame_callback(bridge.sessionForTesting(),
                                           &TelemetryHold::onFrame,
                                           &hold) != ECUIO_OK ||
-            // Parked with no set: the attach is whole before the next frame
             !hold.hold(5000) ||
             !bridge.saveConditions(QString::fromUtf8(stoppedConditions()))
                  .value(QStringLiteral("ok"))
@@ -96,7 +82,6 @@ struct HeldFiring {
             bridge.conditionsGenerationForTesting() != 1u) {
             return false;
         }
-        // The next telemetry frame: the first the set judges, taken with it
         return hold.hold(5000);
     }
     bool fired() const
@@ -185,7 +170,6 @@ TEST(BridgeTest, AReplacedSetKeepsItsFiringAndAnEditWaitsForARecordingsEnd)
                   mockConditions())
             << "the recording kept its set";
 
-        // A disconnect ends a recording's wait: the saved set, offline
         ASSERT_TRUE(bridge.startLog());
         saved = bridge.saveConditions(QString::fromUtf8(mockConditions()));
         EXPECT_FALSE(
@@ -248,7 +232,6 @@ TEST(BridgeTest, AReplacedSetKeepsItsFiringAndAnEditWaitsForARecordingsEnd)
         EXPECT_EQ(bridge.conditionModel()->rowCount(), 1)
             << "the saved set's rows";
 
-        // A copy changed since the recording: the saved set, and a line
         {
             QFile copy(folder + QStringLiteral("/conditions.json"));
             ASSERT_TRUE(copy.open(QIODevice::Append));
@@ -271,7 +254,6 @@ TEST(BridgeTest, AReplacedSetKeepsItsFiringAndAnEditWaitsForARecordingsEnd)
         EXPECT_EQ(bridge.conditionModel()->rowCount(), 1);
         ASSERT_TRUE(disconnectAndWait(bridge));
 
-        // With no saved set, the line says none is judged
         {
             SettingsDirScope none;
             RootedBridge fresh(root);
@@ -289,7 +271,6 @@ TEST(BridgeTest, AReplacedSetKeepsItsFiringAndAnEditWaitsForARecordingsEnd)
             ASSERT_TRUE(disconnectAndWait(fresh));
         }
 
-        // A copy that matches but isn't judged: the saved set in its place
         {
             QFile copy(folder + QStringLiteral("/conditions.json"));
             ASSERT_TRUE(copy.open(QIODevice::ReadWrite));

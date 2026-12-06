@@ -1,9 +1,3 @@
-// File/layer: tests/test_bridge_expr.cpp | GTest + QtCore, app-layer tests
-// Testing: BRIDGE: BridgeTest.Expr* (test_bridge)
-//
-// The signal form's computed-signal editor (app/exprcheck.h): core's
-// answers marshalled to plain values. Session-free; the judgments
-// themselves are core's (SignalExprTest).
 
 #include <gtest/gtest.h>
 
@@ -18,9 +12,6 @@
 #include "bridge_support.h"
 
 namespace {
-
-// A file extending obd2 with a number, a text, a computed signal over
-// the number and a number whose key starts with a digit
 const char kFile[] =
     R"({"havne_signals":2,"name":"Expr","extends":"obd2",
         "source":{"name":"t"},"ecus":[{"id":"pcm","rx":"7E8"}],
@@ -67,7 +58,6 @@ TEST(BridgeTest, ExprJudgesNamesAndEvaluatesAgainstItsFile)
         ExprEditor e;
         loaded(e);
         {
-            // A circle through the signal being edited is refused; as a new one it isn't
             EXPECT_FALSE(isOk(
                 e.check(QStringLiteral("twice"), QStringLiteral("twice + 1"))));
             EXPECT_TRUE(isOk(e.check(QString(), QStringLiteral("twice + 1"))));
@@ -115,7 +105,6 @@ TEST(BridgeTest, ExprJudgesNamesAndEvaluatesAgainstItsFile)
         }
         {
             ASSERT_TRUE(isOk(e.check(QString(), QStringLiteral("oil + 1"))));
-            // An unknown ref is passed by; a NaN or infinite value is left out, so oil is missing
             EXPECT_EQ(e.evaluate({value("nope", 1), value("oil", std::nan(""))})
                           .value(QStringLiteral("why"))
                           .toString(),
@@ -167,8 +156,6 @@ TEST(BridgeTest, ExprJudgesNamesAndEvaluatesAgainstItsFile)
         }
     }
     {
-        // Against the vehicle's set, an expression reads another part's key and
-        // the Insert list holds every part's signals; "" goes back to the own file
         SettingsDirScope dir;
         SessionBridge bridge;
         const auto keep = [&bridge](const char* name, const char* key,

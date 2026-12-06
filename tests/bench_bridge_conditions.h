@@ -1,6 +1,3 @@
-// File/layer: tests/bench_bridge_conditions.h | Qt6 Core, benchmark, C++17
-// Testing: none of its own; part of bench_bridge (tests/bench_bridge.cpp)
-// The two condition sets the load and decode runs judge, and their attach.
 
 #pragma once
 
@@ -10,9 +7,6 @@
 #include "ecuio/internal.h"
 
 namespace {
-
-// A typical set: 8 conditions, 12 terms on obd2's signals, with clears
-// and holds
 std::string typicalConditions()
 {
     return R"({"havne_conditions":1,"conditions":[
@@ -34,8 +28,6 @@ std::string typicalConditions()
    {"signal":["obd2.throttle"],"unit":"%","above":50}]},"clear_for":1}]})";
 }
 
-// The largest set: 64 conditions of 4 terms, on engine speed, throttle and
-// load, which the fixture carries, with levels the run crosses
 std::string largestConditions()
 {
     std::string all = R"({"havne_conditions":1,"conditions":[)";
@@ -54,7 +46,6 @@ std::string largestConditions()
     return all + "]}";
 }
 
-// Attaches a condition file's JSON to the session
 void attachConditions(ecuio_session_t* session, const std::string& json)
 {
     ecuio_condition_set_t* set = nullptr;

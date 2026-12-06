@@ -1,8 +1,3 @@
-// File/layer: tests/test_bridge_plugincopies.cpp | GTest + QtCore, app-layer tests
-// Testing: BRIDGE: BridgeTest.PluginCopyThatNoLongerLoadsSaysSo (test_bridge)
-//
-// A plugin's kept copy read again at the store's first list
-// (PluginStore::all): one core no longer loads is refused in its words.
 
 #include <gtest/gtest.h>
 
@@ -18,9 +13,6 @@
 #include "pluginstore.h"
 #include "bridge_support.h"
 
-/* A copy named by its own hash whose bytes core no longer loads (a format
- * past this Havne's) is refused at the first list in the loader's words,
- * registers nothing, and Remove deletes it */
 TEST(BridgeTest, PluginCopyThatNoLongerLoadsSaysSo)
 {
     SettingsDirScope dir;

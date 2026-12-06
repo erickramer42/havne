@@ -1,13 +1,7 @@
-// File/layer: tests/test_bridge_frames_filter.cpp | GTest + QtCore/Network, app-layer tests
-// Testing: BRIDGE: FrameFilterTest, BridgeTest (test_bridge)
 
 #include "test_bridge_frames_support.h"
 
-// ---- The Log page's filter and By ID view (framefilter.h) ----
-
 namespace {
-
-// A frame for the model: its ID, flags, time and payload
 struct FrameMaker {
     std::unique_ptr<ecuio_frame_t> frame = std::make_unique<ecuio_frame_t>();
     FrameMaker() { *frame = ecuio_frame_t{}; }
@@ -26,8 +20,6 @@ struct FrameMaker {
     }
 };
 
-// Counts rows as the model's signals say, so a view that trusts them
-// sees what rowCount says
 struct RowMirror {
     int rows = 0;
     explicit RowMirror(QAbstractItemModel& m)
@@ -308,9 +300,6 @@ TEST(FrameFilterTest,
     }
 }
 
-/* An ID under a mask, candump's can_id:can_mask: the ID's bits where
- * the mask has ones. A value or mask past 0x7FF is an extended frame's;
- * "/" is refused with the ":" form named */
 TEST(FrameFilterTest, TheIdFieldTakesAMaskAsCandumpWritesIt)
 {
     std::vector<FrameFilter::IdRange> r;
@@ -354,7 +343,6 @@ TEST(FrameFilterTest, TheIdFieldTakesAMaskAsCandumpWritesIt)
                        0x18DAF1E8, {0x01}, ECUIO_FRAME_FLAG_EXTENDED));
     EXPECT_FALSE(passes(QStringLiteral("18DAF100:1FFFFF00"), QString(),
                         0x18DAF2E8, {0x01}, ECUIO_FRAME_FLAG_EXTENDED));
-    // Past 0x7FF, the value or the mask: an extended frame's alone
     EXPECT_FALSE(
         passes(QStringLiteral("7E0:1FFFFFF8"), QString(), 0x7E0, {0x01}));
     EXPECT_TRUE(passes(QStringLiteral("7E0:1FFFFFF8"), QString(), 0x7E0, {0x01},
@@ -392,7 +380,6 @@ TEST(BridgeTest, TheTableShowsWhatItsFilterPassesAndItsFlagsInWords)
                   QStringLiteral("41 05"))
             << "newest first";
 
-        // A frame the filter passes is a row; one it doesn't isn't
         m.add(model, 0x7E8, {0x41, 6}, ++t);
         EXPECT_EQ(mirror.rows, 3);
         m.add(model, 0x7E9, {0x41, 7}, ++t);
@@ -401,7 +388,6 @@ TEST(BridgeTest, TheTableShowsWhatItsFilterPassesAndItsFlagsInWords)
                       .toString(),
                   QStringLiteral("41 07"));
 
-        // A field that doesn't parse keeps its part in force and says why
         words = model.setFilter(QStringLiteral("7E9,"), QStringLiteral("^41"),
                                 0, 0);
         EXPECT_EQ(words.value(QStringLiteral("ids")).toString().toStdString(),
@@ -409,7 +395,6 @@ TEST(BridgeTest, TheTableShowsWhatItsFilterPassesAndItsFlagsInWords)
         EXPECT_EQ(model.filterTerms(), 2);
         EXPECT_EQ(model.count(), 4);
 
-        // Oldest first, then no filter: every frame again
         model.setNewestFirst(false);
         EXPECT_EQ(model.data(model.index(0, 0), FrameListModel::PayloadRole)
                       .toString(),
@@ -423,7 +408,6 @@ TEST(BridgeTest, TheTableShowsWhatItsFilterPassesAndItsFlagsInWords)
         FrameListModel model;
         RowMirror mirror(model);
         FrameMaker m;
-        // A frame a second for 10 s, its length 1 + i % 3
         for (int i = 0; i < 10; ++i) {
             const quint64 t = static_cast<quint64>(i) * 1000000;
             if (i % 3 == 0) {
@@ -454,7 +438,6 @@ TEST(BridgeTest, TheTableShowsWhatItsFilterPassesAndItsFlagsInWords)
                   5000000u)
             << "both ends in the range";
 
-        // A field that doesn't parse keeps its part in force and says why
         words = model.setFilter(QString(), QString(), 0, 0,
                                 QStringLiteral("2-"), QStringLiteral("5"));
         EXPECT_EQ(
@@ -470,14 +453,12 @@ TEST(BridgeTest, TheTableShowsWhatItsFilterPassesAndItsFlagsInWords)
         EXPECT_EQ(model.filterTerms(), 2);
         EXPECT_EQ(model.count(), 3);
 
-        // Only the time: from 7 s on
         model.setFilter(QString(), QString(), 0, 0, QString(),
                         QStringLiteral("7-"));
         EXPECT_EQ(model.filterTerms(), 1);
         EXPECT_EQ(model.count(), 3);
         EXPECT_EQ(mirror.rows, 3);
 
-        // The four-argument call: no length and no time
         model.setFilter(QStringLiteral("7E8"), QString(), 0, 0);
         EXPECT_EQ(model.filterTerms(), 1);
         EXPECT_EQ(model.count(), 10);
@@ -512,8 +493,6 @@ TEST(BridgeTest, TheTableShowsWhatItsFilterPassesAndItsFlagsInWords)
     }
 }
 
-/* At the cap, the oldest frame leaves the view only when the view shows
- * it; the selection stays on its frames and lets go at a filter change */
 TEST(BridgeTest, FrameFilterHoldsAsTheRingWraps)
 {
     FrameListModel model;
@@ -529,8 +508,6 @@ TEST(BridgeTest, FrameFilterHoldsAsTheRingWraps)
     model.toggleSelected(0);   // the newest 0x100 frame
     const QString selected = model.selectedText();
 
-    // The oldest frame, a 0x100, leaves; the next ones (0x200) leave the
-    // ring unseen
     m.add(model, 0x200, {0xAA}, ++t);
     EXPECT_EQ(model.count(), FrameListModel::MaxFrames / 10 - 1);
     EXPECT_EQ(mirror.rows, model.count());
@@ -538,7 +515,6 @@ TEST(BridgeTest, FrameFilterHoldsAsTheRingWraps)
         m.add(model, 0x200, {0xAA}, ++t);
     }
     EXPECT_EQ(model.count(), FrameListModel::MaxFrames / 10 - 1);
-    // A 0x100 comes as the next 0x100 leaves
     m.add(model, 0x100, {0xBB}, ++t);
     EXPECT_EQ(model.count(), FrameListModel::MaxFrames / 10 - 1);
     EXPECT_EQ(mirror.rows, model.count());
@@ -563,8 +539,6 @@ TEST(BridgeTest, FrameIdsCountRateNewestPayloadAndTheBytesThatChanged)
         FrameIdModel ids(&frames);
         RowMirror mirror(ids);
         FrameMaker m;
-        // 0x7E8 every 100 ms for 20 s; 0x7E9 every second; a 29-bit 0x7E8
-        // once
         for (int i = 0; i < 200; ++i) {
             const quint64 t = static_cast<quint64>(i) * 100000;
             m.add(frames, 0x7E8, {0x41, static_cast<uint8_t>(i)}, t);
@@ -591,7 +565,6 @@ TEST(BridgeTest, FrameIdsCountRateNewestPayloadAndTheBytesThatChanged)
         EXPECT_TRUE(at(2, FrameIdModel::ExtendedRole).toBool())
             << "29-bit sorts after";
 
-        // The filter narrows it; a new ID is inserted in its place
         frames.setFilter(QStringLiteral("7E9-7EA"), QString(), 0, 0);
         ids.refresh();
         EXPECT_EQ(ids.count(), 1);
@@ -608,7 +581,6 @@ TEST(BridgeTest, FrameIdsCountRateNewestPayloadAndTheBytesThatChanged)
         EXPECT_EQ(at(1, FrameIdModel::RateRole).toDouble(), 0.1)
             << "one frame in the 10 s window";
 
-        // One frame alone has no span to rate over
         FrameListModel lone;
         FrameIdModel loneIds(&lone);
         m.add(lone, 0x123, {0x01}, 5);
@@ -667,7 +639,6 @@ TEST(BridgeTest, FrameIdsCountRateNewestPayloadAndTheBytesThatChanged)
         EXPECT_EQ(changed(0), QList<int>{1})
             << "shorter: its own bytes that differ";
 
-        // The frame before among those shown: one the filter hides doesn't count
         m.add(frames, 0x100, {0xFF, 0x23}, 7);
         m.add(frames, 0x100, {0x01, 0x24}, 8);
         frames.setFilter(QString(), QStringLiteral("^01"), 0, 0);
@@ -679,10 +650,6 @@ TEST(BridgeTest, FrameIdsCountRateNewestPayloadAndTheBytesThatChanged)
     }
 }
 
-// ---- Export CSV (ADR-0054's appendix "frames in memory") ----
-
-// The VIN reply delivered whole, a value, another ECU's value, the
-// tester's own request, then a text signal's DID
 void heldForExport(FrameListModel& model, FrameMaker& m)
 {
     m.add(model, 0x7E8, {0x49, 0x02, 0x01, 'Z', 'Z', 'Z', 'F', 'A', 'K', 'E',
@@ -712,9 +679,6 @@ std::string csvHead(int written, const char* filter, int held, int ident,
     return line;
 }
 
-// Core's scrub leaves the identification reply out, a text def of a
-// session's set leaves its message out (the set noted, the session long
-// gone), and the filter picks among the frames kept
 TEST(BridgeTest, FrameCsvLeavesIdentificationOutAndWritesWhatTheFilterShows)
 {
     FrameListModel model;
@@ -755,7 +719,6 @@ TEST(BridgeTest, FrameCsvLeavesIdentificationOutAndWritesWhatTheFilterShows)
                   "0.002000,0x7E8,0,rx,5,,04 41 0C 1A F8\n");
     EXPECT_EQ(csv.textValues, 1u);
 
-    // A message holding a VIN inside a longer run is left out and counted
     FrameListModel glued;
     m.add(glued, 0x7E8, {0x62, 0xD8, 0x01, 'a', 'Z', 'Z', 'Z', 'F', 'A', 'K',
                          'E',  '1',  '1',  'M', '0', '0', '0', '0', '0', '0',
@@ -769,7 +732,6 @@ TEST(BridgeTest, FrameCsvLeavesIdentificationOutAndWritesWhatTheFilterShows)
                   "0.002000,0x7E8,0,rx,5,,04 41 0C 1A F8\n");
     EXPECT_EQ(csv.vinShaped, 1u);
 
-    // A frame echoing the VIN fails the check: no bytes, the class alone
     FrameListModel echo;
     m.add(echo, 0x7E8, {0x62, 0xD8, 0x01, 'Z', 'Z', 'Z', 'F', 'A', 'K', 'E',
                         '1',  '1',  'M',  '0', '0', '0', '0', '0', '0', '1'},
@@ -782,9 +744,6 @@ TEST(BridgeTest, FrameCsvLeavesIdentificationOutAndWritesWhatTheFilterShows)
               "write: nothing was written");
 }
 
-// The bridge writes the file whole, answers with the counts and logs one
-// line naming no path; a failed check or a target it can't write leaves
-// what was there
 TEST(BridgeTest, ExportFramesWritesTheFileAndLogsOneLine)
 {
     ScratchDir out;
@@ -813,7 +772,6 @@ TEST(BridgeTest, ExportFramesWritesTheFileAndLogsOneLine)
               "Frames exported: 4 written, 1 left out (identification, text "
               "signals and VIN-shaped messages), 0 segments unattributed");
 
-    // A message holding a VIN inside a longer run joins the count
     m.add(*bridge.model(), 0x7E8,
           {0x62, 0xD8, 0x01, 'a', 'Z', 'Z', 'Z', 'F', 'A', 'K', 'E',
            '1',  '3',  'M',  '0', '0', '0', '0', '0', '0', '2'},
@@ -829,7 +787,6 @@ TEST(BridgeTest, ExportFramesWritesTheFileAndLogsOneLine)
               "Frames exported: 4 written, 2 left out (identification, text "
               "signals and VIN-shaped messages), 0 segments unattributed");
 
-    // A frame echoing the VIN: nothing written, the file as it was
     m.add(*bridge.model(), 0x7E8,
           {0x62, 0xD8, 0x01, 'Z', 'Z', 'Z', 'F', 'A', 'K', 'E',
            '1',  '1',  'M',  '0', '0', '0', '0', '0', '0', '1'},
@@ -846,7 +803,6 @@ TEST(BridgeTest, ExportFramesWritesTheFileAndLogsOneLine)
         QStringLiteral("Frames not exported: The check found")))
         << lines[0].toStdString();
 
-    // A folder isn't a file it can write
     bridge.model()->clear();
     heldForExport(*bridge.model(), m);
     const QVariantMap folder =
@@ -859,10 +815,6 @@ TEST(BridgeTest, ExportFramesWritesTheFileAndLogsOneLine)
     }
 }
 
-// The frames CSV through a provider (a non-file QUrl stands in, as in
-// ARefusedSaveThroughAProviderRemovesOnlyAnEmptyDocument): a refused export
-// removes the picker's empty document and leaves one that held bytes, and a
-// good one writes into the empty document
 TEST(BridgeTest, ARefusedFramesExportThroughAProviderRemovesOnlyAnEmptyDocument)
 {
     ScratchDir dir;
@@ -882,7 +834,6 @@ TEST(BridgeTest, ARefusedFramesExportThroughAProviderRemovesOnlyAnEmptyDocument)
         ASSERT_TRUE(f.open(QIODevice::WriteOnly));
         f.write(bytes);
     };
-    // A good export fills the picker's empty document
     const QUrl fresh = provider(QStringLiteral("fresh.csv"));
     make(fresh, QByteArray());
     EXPECT_TRUE(isOk(bridge.exportFrames(fresh)));
@@ -891,7 +842,6 @@ TEST(BridgeTest, ARefusedFramesExportThroughAProviderRemovesOnlyAnEmptyDocument)
         ASSERT_TRUE(f.open(QIODevice::ReadOnly));
         EXPECT_FALSE(f.readAll().isEmpty());
     }
-    // A frame echoing the VIN: the check refuses
     m.add(*bridge.model(), 0x7E8,
           {0x62, 0xD8, 0x01, 'Z', 'Z', 'Z', 'F', 'A', 'K', 'E',
            '1',  '1',  'M',  '0', '0', '0', '0', '0', '0', '1'},

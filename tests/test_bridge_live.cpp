@@ -1,7 +1,3 @@
-// File/layer: tests/test_bridge_live.cpp | GTest + QtCore/Network, app-layer tests
-// Testing: BRIDGE: BridgeTest: Live (hidden, refused and unasked rows, the filter, the gauges' pick) (test_bridge)
-//
-// Cases for what Live shows and hides.
 
 #include <gtest/gtest.h>
 
@@ -72,11 +68,9 @@ TEST(BridgeTest, ARowSaysWhenItIsUntickedUnaskedOrHidden)
         EXPECT_EQ(model.unaskedCount(), 2);
         EXPECT_EQ(counted, 1);
 
-        /* A hidden row isn't Live's to count */
         model.applyUnsupported({ECUIO_OBD2_SIG_FUEL_LEVEL_ID});
         EXPECT_EQ(model.unaskedCount(), 1);
 
-        /* Each call judges afresh */
         model.applyUnasked({ECUIO_OBD2_SIG_RPM_ID});
         EXPECT_FALSE(
             model.data(throttle, SignalListModel::UnaskedRole).toBool());
@@ -110,9 +104,6 @@ TEST(BridgeTest, ARowSaysWhenItIsUntickedUnaskedOrHidden)
         EXPECT_EQ(why(b3), QStringLiteral("absent"));
         EXPECT_EQ(why(coolant), QStringLiteral("absent"));
 
-        /* A car that supports every PID in 0x01-0x20 but 0x05: only the coolant
-         * row's reason changes (absent, then unsupported, first), and it stays
-         * hidden, so what is notified is that one row and nothing wider */
         std::vector<std::pair<int, int>> spans;
         QObject::connect(
             &model, &SignalListModel::dataChanged, &model,
@@ -171,8 +162,6 @@ TEST(BridgeTest,
                         nullptr, nullptr, cells({{QStringLiteral("id:7003")}}))
                         .empty());
 
-        /* A file's RPM replaces obd2's and keeps its id; its own signal has
-         * a key alone */
         const QByteArray text =
             R"({"havne_signals":1,"name":"Pick","source":{"name":"t"},)"
             R"("extends":"obd2","ecus":[{"id":"pcm","rx":"7E8"}],"signals":[)"
@@ -283,7 +272,6 @@ TEST(BridgeTest, ARefusalIsNamedCountedAndShownUntilItEnds)
         EXPECT_EQ(changed, QList<int>{1}) << "the same words change nothing";
         model.applyRefused({});
         EXPECT_EQ(refused(1), QString());
-        // The reply's bytes come with the words, for a row too narrow for them
         const auto code = [&model](int row) {
             return model
                 .data(model.index(row, 0), SignalListModel::RefusedCodeRole)
@@ -411,7 +399,6 @@ TEST(BridgeTest, LiveListFollowsAFilterOfWordsPlottedRowsAndGroups)
         EXPECT_EQ(live.shownCount(), rows) << "the count before the filter";
         live.filter()->clear();
 
-        /* obd2's Diagnostics rows hidden by core: no choice, not counted */
         model.setSignalSet(ecuio_obd2_signal_set());
         const ecuio_signal_set_t* set = ecuio_obd2_signal_set();
         std::vector<uint16_t> diag;
@@ -429,8 +416,6 @@ TEST(BridgeTest, LiveListFollowsAFilterOfWordsPlottedRowsAndGroups)
     }
 }
 
-/* The bridge reads core's absent signals on its tick: a replay of the
- * test car's one-byte PID 55 replies hides bank 3's row, and only it */
 TEST(BridgeTest, LiveHidesAFieldTheRepliesComeWithout)
 {
     ScratchDir dir;

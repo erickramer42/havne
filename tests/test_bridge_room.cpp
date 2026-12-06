@@ -2,8 +2,6 @@
 #ifdef _WIN32
 
 namespace {
-
-// Six modules at 7E9 to 7EE; s1 to s3 ranked, the rest asked when held
 const char kRoomFile[] =
     R"({"havne_signals":1,"name":"Room","source":{"name":"t"},"ecus":[)"
     R"({"id":"m1","rx":"7E9","name":"M1"},{"id":"m2","rx":"7EA","name":"M2"},)"
@@ -114,7 +112,6 @@ struct RoomCase {
         }
         return names;
     }
-    // Waits for the room the adapter gives to settle on `count` modules
     QVariantMap waitNoRoom(int count, const QVariantList& pages = {})
     {
         QVariantMap r;
@@ -139,8 +136,6 @@ const QVariantList kPages{
                               QStringList{QStringLiteral("key:s2b")},
                               QStringList{QStringLiteral("key:s1b")}}}}};
 
-// The room case at four filters: s1 to s3 ranked and s5 ticked hold all
-// four, and s4's tick finds none
 void fourHeldAndDoorWaiting(RoomCase& t)
 {
     ASSERT_TRUE(t.connect());
@@ -155,8 +150,6 @@ void fourHeldAndDoorWaiting(RoomCase& t)
 
 } // namespace
 
-// The adapter holds two: a ranked row whose module waits reads "room",
-// counted apart from "Not asked", and an unheld row there reads "pick"
 TEST(BridgeTest, NoRoomIsAHeldRowOnANoRoomModuleCountedApart)
 {
     RoomCase t("2");

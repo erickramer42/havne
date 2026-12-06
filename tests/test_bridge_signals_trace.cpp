@@ -1,5 +1,3 @@
-// File/layer: tests/test_bridge_signals_trace.cpp | GTest + QtCore/Network, app-layer tests
-// Testing: BRIDGE: BridgeTest (test_bridge)
 
 #include <cmath>
 #include <gtest/gtest.h>
@@ -17,18 +15,8 @@
 
 #include "bridge_support.h"
 
-// ---------------------------------------------------------------------------
-// ADR-0013: the bridge renders the SESSION's profile, not a hardcoded
-// set
-// ---------------------------------------------------------------------------
-
 TEST(BridgeTest, RawProfileLeavesSignalModelEmpty)
 {
-    /* A raw session after a mock session must CLEAR the signal model.
-     * Failure shape guarded: a setSignalSet that early-returns on NULL
-     * without clearing leaves a raw session displaying the PREVIOUS
-     * session's rows with no live updates: stale data posing as live.
-     * Frames still flow to the Log page; decode alone is silenced. */
     SessionBridge bridge;
     ASSERT_TRUE(bridge.connectSession("mock://profile-then-raw").isEmpty());
     ASSERT_TRUE(spinUntil(
@@ -39,8 +27,6 @@ TEST(BridgeTest, RawProfileLeavesSignalModelEmpty)
 
     ASSERT_TRUE(bridge.connectSession("mock://profile-raw-stage2?profile=raw")
                     .isEmpty());
-    /* Frames keep arriving (mock streams regardless of profile):
-     * the Log page stays live while LiveView stays empty. */
     ASSERT_TRUE(spinUntil(
         [&bridge]() { return bridge.frameCount() > 0; }, 5000));
     EXPECT_EQ(bridge.signalModel()->rowCount(), 0);
@@ -50,19 +36,12 @@ TEST(BridgeTest, RawProfileLeavesSignalModelEmpty)
 
 TEST(BridgeTest, AgeMsRoleEmittedAndRefreshesWhileStalled)
 {
-    /* Freshness contract: (a) updateValues emits dataChanged carrying
-     * AgeMsRole; (b) refreshAges emits over all rows for AgeMsRole
-     * ONLY: the stalled-row dimming path; (c) ageMs is -1 before the
-     * first sample and a sane clock delta after. ageMs's wall-clock
-     * basis is nondeterministic by nature, so assert ranges, not
-     * exact values. */
     SignalListModel model;
     ecuio_signal_def_t defs[2];
     ecuio_signal_set_t set;
     buildTestSignalSet(defs, set);
     model.setSignalSet(&set);
 
-    // -1 before any sample
     EXPECT_EQ(model.data(model.index(0, 0),
                          SignalListModel::AgeMsRole).toInt(), -1);
 
@@ -91,14 +70,6 @@ TEST(BridgeTest, AgeMsRoleEmittedAndRefreshesWhileStalled)
     empty.refreshAges();   // no rows: silent, no crash
 }
 
-/* ADR-0027 section 1: a vehicle's plotted signals are the rows ticked
- * past the default and unticked from it, read and set by name. The
- * mock's set ranks none, so every numeric row is its default. */
-/* The chart's window (LiveViewPage's 10 to 120 s): chartData keeps the
- * samples of the last windowMs before the newest plotted one, and with
- * columns, each slice's lowest and highest in time order and the newest
- * sample, never more than two a slice plus it. Slices are counted from
- * time 0, so the window's first may be partial */
 TEST(BridgeTest, ChartDataKeepsTheWindowAndEachSlicesExtremes)
 {
     SignalListModel model;
@@ -106,7 +77,6 @@ TEST(BridgeTest, ChartDataKeepsTheWindowAndEachSlicesExtremes)
     ecuio_signal_set_t set;
     buildTestSignalSet(defs, set);
     model.setSignalSet(&set);
-    /* 1001 rises and falls every second; 2001 tracks the time */
     for (qint64 t = 0; t < 20000; t += 10) {
         const double wave = static_cast<double>((t / 10) % 100 < 50 ? (t / 10) % 50
                                                                     : 50 - (t / 10) % 50);
@@ -136,8 +106,6 @@ TEST(BridgeTest, ChartDataKeepsTheWindowAndEachSlicesExtremes)
         }
         EXPECT_EQ(c.at(c.size() - 2).toDouble(), 19990.0) << "the newest kept";
     }
-    /* Each slice of the wave keeps its own lowest and highest, as the
-     * whole window's samples show them */
     const QVariantList full = samples(model.chartData(5000), 0);
     const QVariantList wave = samples(cut, 0);
     const double slice = 5000.0 / columns;
@@ -304,7 +272,6 @@ TEST(BridgeTest, ATraceSlicesAnyNumericRowInTheUnitSystemAndBreaksOnlyAtAStall)
             model.updateValues({{uint16_t(1001), 9.0}}, 1200);
             model.updateValues({{uint16_t(1001), 5.0}}, 1300);
             model.updateValues({{uint16_t(1001), 4.0}}, 1400);
-            /* one slice of 5 s holds them all */
             const QList<double> t = model.trace(1001, 5000, 1);
             QList<double> numbers;
             int breaks = 0;
@@ -323,8 +290,6 @@ TEST(BridgeTest, ATraceSlicesAnyNumericRowInTheUnitSystemAndBreaksOnlyAtAStall)
         }
     }
     {
-        /* Two minutes of windows, each with its lowest, highest and newest apart
-     * (three points for each window), fit the ring: the longest trace is whole */
         SignalListModel model;
         ecuio_signal_def_t defs[2];
         ecuio_signal_set_t set;
@@ -351,8 +316,6 @@ TEST(BridgeTest, ATraceSlicesAnyNumericRowInTheUnitSystemAndBreaksOnlyAtAStall)
 }
 
 namespace {
-
-/* The names of the rows the chart plots, in set order */
 QStringList plottedRows(const SignalListModel& model)
 {
     QStringList names;
@@ -368,10 +331,6 @@ QStringList plottedRows(const SignalListModel& model)
 
 } // namespace
 
-/* A refused row never has a value to draw: it gives its place among the
- * default plotted rows to the next, as a hidden one does, and takes it
- * back once it isn't refused; a tick still plots it. In a set that ranks
- * none, it is no default either */
 TEST(BridgeTest, ARefusedRowGivesItsDefaultPlotToTheNext)
 {
     SignalListModel model;
@@ -421,10 +380,6 @@ TEST(BridgeTest, ARefusedRowGivesItsDefaultPlotToTheNext)
     EXPECT_EQ(plain.subscribedCount(), 1);
 }
 
-/* The chart keeps a peak (ADR-0005's appendix): the vehicle fixture's
- * engine start peaks at 1,261 rpm, and replayed at 100x under obd2,
- * ten seconds of the recording to a window, the chart reaches it. Each
- * sample sits at its frame's time in the recording, in order */
 TEST(BridgeTest, TheChartKeepsTheFixturesPeak)
 {
     const QString uri =

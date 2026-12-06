@@ -1,5 +1,3 @@
-// File/layer: tests/test_bridge_session.cpp | GTest + QtCore/Network, app-layer tests
-// Testing: BRIDGE: BridgeTest (test_bridge)
 
 #include <gtest/gtest.h>
 
@@ -55,7 +53,6 @@ TEST(BridgeTest, SessionLineNamesTheAdapterOrTheReplay)
         EXPECT_EQ(SessionBridge::versionsText(vx).toStdString(),
                   "firmware 1.2.3, DLL 4.5, API 04.04");
 
-        /* More modules than the info lists itself: its four, and how many more */
         ecuio_session_info_t car = vx;
         car.module_count = 6;
         car.channel_count = ECUIO_SESSION_INFO_MAX_CHANNELS;
@@ -89,7 +86,6 @@ TEST(BridgeTest, SessionLineNamesTheAdapterOrTheReplay)
                   "no battery reading; no version reading");
         EXPECT_TRUE(SessionBridge::versionsText(bare).isEmpty());
 
-        /* An ELM327 on an STN chip, its port in the "Connected:" line */
         ecuio_session_info_t elm{};
         elm.backend = ECUIO_BACKEND_ELM327;
         elm.protocol_id = 6;
@@ -110,7 +106,6 @@ TEST(BridgeTest, SessionLineNamesTheAdapterOrTheReplay)
         EXPECT_EQ(SessionBridge::versionsText(elm).toStdString(),
                   "ELM327 v1.4b, STN2255 v9.9.9");
 
-        /* Set not to wait past a pending reply, and no readings */
         elm.flags = ECUIO_SESSION_INFO_PENDING_OFF;
         elm.baud = 250000;
         EXPECT_EQ(SessionBridge::sessionInfoText(elm).toStdString(),
@@ -121,8 +116,6 @@ TEST(BridgeTest, SessionLineNamesTheAdapterOrTheReplay)
                   "reply's answer is lost");
         EXPECT_TRUE(SessionBridge::versionsText(elm).isEmpty());
 
-        /* SocketCAN (ADR-0032, ADR-0040): a listen-only controller, vcan,
-         * and a requesting profile on a controller and on vcan */
         ecuio_session_info_t can{};
         can.backend = ECUIO_BACKEND_SOCKETCAN;
         can.baud = 500000;
@@ -259,7 +252,6 @@ TEST(BridgeTest, ChannelTextSaysEachSessionStateAndWhatTheEcuDropped)
         s.session_state = 9; /* a state this build doesn't know */
         EXPECT_TRUE(SessionBridge::channelSessionText(s).isEmpty());
 
-        /* Disconnect's line: only for a module that entered */
         ecuio_channel_support_t r{};
         r.rx_id = 0x7E9;
         r.session_asked = 0x03;
@@ -270,8 +262,6 @@ TEST(BridgeTest, ChannelTextSaysEachSessionStateAndWhatTheEcuDropped)
         r.session_asked = 0;
         EXPECT_TRUE(SessionBridge::sessionReturnedText(r).isEmpty());
 
-        /* The support line's last part, and its access refusal's words in
-         * the extended session */
         ecuio_channel_support_t u{};
         u.rx_id = 0x7E8;
         u.requests = 1;
@@ -327,7 +317,6 @@ TEST(BridgeTest, ChannelTextSaysEachSessionStateAndWhatTheEcuDropped)
         EXPECT_EQ(SessionBridge::channelSupportText(all).toStdString(),
                   "ECU 0x18DAF110: supports 2 PIDs; 1 request, none dropped");
 
-        /* Packing (ADR-0039 Appendix A): answered, then given up */
         ecuio_channel_support_t packed = all;
         packed.flags |= ECUIO_SUPPORT_PACKED;
         EXPECT_EQ(SessionBridge::channelSupportText(packed).toStdString(),
@@ -374,9 +363,6 @@ TEST(BridgeTest, ChannelTextSaysEachSessionStateAndWhatTheEcuDropped)
             "22 40 06 (service not supported: 7F 22 11), "
             "22 40 07 (service not supported: 7F 22 11), and 2 more");
 
-        /* A DID scan (ADR-0020): the fake's 1E18-1E20 range, answered to its
-         * end; then one still running whose table filled before every found
-         * DID could join the rotation. */
         ecuio_channel_support_t scan{};
         scan.flags = ECUIO_SUPPORT_SCAN_COMPLETE;
         scan.rx_id = 0x7E8;
@@ -405,7 +391,6 @@ TEST(BridgeTest, ChannelTextSaysEachSessionStateAndWhatTheEcuDropped)
     }
 }
 
-/* ADR-0027 section 2: a label as a recording folder may take it */
 TEST(BridgeTest, FolderLabelKeepsWhatAFolderNameMay)
 {
     const auto f = [](const char* label) {

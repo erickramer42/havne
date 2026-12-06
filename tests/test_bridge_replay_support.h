@@ -1,5 +1,3 @@
-// File/layer: tests/test_bridge_replay_support.h | GTest + QtCore/Network, app-layer tests
-// Testing: BRIDGE: the helpers of test_bridge_replay*.cpp (test_bridge)
 
 #pragma once
 
@@ -37,9 +35,6 @@
 #include "bridge_support.h"
 
 namespace {
-
-/* The replay URI that decodes a recording as it was decoded live: the
- * recorded URI's profile and DIDs, or its scheme's default profile */
 inline QString replayUriFor(const QString& folder)
 {
     QString uri;

@@ -1,7 +1,3 @@
-// File/layer: tests/test_bridge_health.cpp | GTest + QtCore/Network, app-layer tests
-// Testing: BRIDGE: BridgeTest.Health*, HeldValues*, WindowTheme* (test_bridge)
-//
-// Cases for the health report and the window theme.
 
 #include <gtest/gtest.h>
 
@@ -22,12 +18,6 @@
 #include "windowtheme.h"
 #include "bridge_support.h"
 
-// ---- The health report, Diagnostics' Save report (ADR-0054's appendix
-// "the health report as built") ----------------------------------------
-
-/* The temporary folder core writes the report in: TMP, TEMP and TMPDIR
- * pointed at a folder of the test's own while it lives, so a case can
- * see the report's own folder go */
 struct TempDirScope {
     EnvRestore tmp{"TMP"};
     EnvRestore temp{"TEMP"};
@@ -60,7 +50,6 @@ TEST(BridgeTest, HealthFormatIsTheFiltersOrTheNames)
     EXPECT_EQ(healthFormatFor(content, -1), ECUIO_HEALTH_TEXT);
 }
 
-/* Each count's noun as the count wants it: one, none and many */
 TEST(BridgeTest, HealthReportWordsEachCount)
 {
     ecuio_health_report_t one{};
@@ -86,9 +75,6 @@ TEST(BridgeTest, HealthReportWordsEachCount)
               "identification items left out)");
 }
 
-/* A live session's report names the picked vehicle's baseline it's
- * given, by its start and never its folder: read, gone (the report still
- * saved, baselineRead false) and none ("") */
 TEST(BridgeTest, HealthReportNamesTheBaselineItIsGiven)
 {
     ScratchDir out;
@@ -135,9 +121,6 @@ TEST(BridgeTest, HealthReportNamesTheBaselineItIsGiven)
     ASSERT_TRUE(disconnectAndWait(bridge));
 }
 
-/* The mock's report written where the user chose: text, then JSON by
- * the filter or the name, over a file that exists; its label never in
- * the file or the lines; core's temporary folder gone each time */
 TEST(BridgeTest, HealthReportOfTheMockIsWrittenWhereChosen)
 {
     ScratchDir out;
@@ -190,8 +173,6 @@ TEST(BridgeTest, HealthReportOfTheMockIsWrittenWhereChosen)
         r.value(QStringLiteral("summary")).toString(),
         QStringLiteral("1 ECU, %1 trouble codes, 0 key values").arg(codes));
 
-    // JSON by the dialog's filter, a .txt name notwithstanding, and by the
-    // name alone
     const QVariantMap byFilter =
         bridge.saveHealthReport(QUrl::fromLocalFile(target), 1);
     ASSERT_TRUE(isOk(byFilter));
@@ -204,7 +185,6 @@ TEST(BridgeTest, HealthReportOfTheMockIsWrittenWhereChosen)
     EXPECT_TRUE(QJsonDocument::fromJson(readFile(named)).isObject());
     EXPECT_TRUE(temp.left().isEmpty()) << temp.left().join(' ').toStdString();
 
-    // A folder isn't a file it can write: nothing there, the words plain
     lines.clear();
     const QVariantMap folder =
         bridge.saveHealthReport(QUrl::fromLocalFile(out.path()), 0);
@@ -221,9 +201,6 @@ TEST(BridgeTest, HealthReportOfTheMockIsWrittenWhereChosen)
     }
 }
 
-/* Live's rows hold each value as core decoded it, in the def's unit:
- * the display's conversion never reaches the report, which converts for
- * itself; each value aged from the window that brought it */
 TEST(BridgeTest, HeldValuesAreCoresInTheDefsUnit)
 {
     SignalListModel model;
@@ -247,8 +224,6 @@ TEST(BridgeTest, HeldValuesAreCoresInTheDefsUnit)
     EXPECT_EQ(held[0].reserved, 0u);
 }
 
-/* A replay under obd2: Live's ranked values are the report's key values,
- * shown in the app's units (core converts them for the file) */
 TEST(BridgeTest, HealthReportCarriesLivesValuesInTheAppsUnits)
 {
     ScratchDir out;
@@ -284,7 +259,6 @@ TEST(BridgeTest, HealthReportCarriesLivesValuesInTheAppsUnits)
 }
 
 namespace {
-
 QStringList g_themeWarnings;
 
 void collectWarnings(QtMsgType type, const QMessageLogContext&,
@@ -342,8 +316,6 @@ TEST(BridgeTest, WindowThemeAsksTheLooksSchemeAndWarnsOfAColorItCannotFollow)
             << "a property that never notifies: "
             << g_themeWarnings[1].toStdString();
     }
-    // A light look's page gets dark bar icons and the Light scheme; Dark and
-    // the night palettes keep light ones. The line is HSL lightness 0.5
     for (const char* dark : {"#141416", "#0d0a07", "#080404", "#7f7f7f"}) {
         EXPECT_FALSE(WindowTheme::lightBars(QColor(QLatin1String(dark))))
             << dark;

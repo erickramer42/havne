@@ -1,7 +1,3 @@
-// File/layer: tests/test_bridge_fake.cpp | GTest + QtCore/Network, app-layer tests
-// Testing: BRIDGE: BridgeTest (test_bridge)
-//
-// Cases for sessions against the fake J2534 DLL: async open, teardown, VIN, the clear (one request over the ECUs too), withheld PIDs, the default pick.
 
 #include "test_bridge_fake_support.h"
 #include "worker_hold.h" // the worker parked in a frame
@@ -9,15 +5,6 @@
 #include <functional>
 #ifdef _WIN32
 
-// ---------------------------------------------------------------------------
-// Connect and disconnect threads, against the fake J2534 DLL: its delay
-// knobs stall the vendor call, so a call made on the GUI thread would
-// block it, and its control page counts the teardown's calls.
-// ---------------------------------------------------------------------------
-
-/* An async connect makes the slow vendor open on its own thread: with
- * PassThruOpen stalled, connectSessionAsync returns at once, so the
- * open didn't run on this (GUI) thread. */
 TEST(BridgeTest, AsyncConnectOpensOffGuiThread)
 {
     FakeHooks hooks;
@@ -66,7 +53,6 @@ TEST(BridgeTest, ATeardownRunsOffTheGuiThreadAndARefusedStartLeavesNoSession)
         EXPECT_EQ(bridge.linkState(), QStringLiteral("disconnected"));
         EXPECT_TRUE(bridge.currentUri().isEmpty());
 
-        // No connect while the adapter is still closing
         EXPECT_FALSE(bridge.connectSession(fakeUri()).isEmpty());
         bridge.connectSessionAsync(fakeUri());
         EXPECT_FALSE(bridge.connecting());
@@ -84,7 +70,6 @@ TEST(BridgeTest, ATeardownRunsOffTheGuiThreadAndARefusedStartLeavesNoSession)
             log.at(log.size() - 2).startsWith(QStringLiteral("Delivery: ")));
         EXPECT_TRUE(log.last().startsWith(QStringLiteral("Disconnected: ")));
 
-        // The adapter is free again once the teardown has ended
         ASSERT_TRUE(bridge.connectSession(fakeUri()).isEmpty());
         ASSERT_TRUE(disconnectAndWait(bridge));
     }
@@ -140,7 +125,6 @@ TEST(BridgeTest, ConnectLogsTheAdapterWhatTheEcusSupportAndEachModulesSession)
                   "500000 baud; "
                   "profile raw, channel 0x7E8/0x7E0 (rx/tx); battery 13.8 V; "
                   "firmware fake-fw 1.0, DLL fake_j2534 0.3, API 04.04");
-        /* What Settings keeps for the device, and none past the session */
         EXPECT_EQ(bridge.adapterVersions().toStdString(),
                   "firmware fake-fw 1.0, DLL fake_j2534 0.3, API 04.04");
         ASSERT_TRUE(disconnectAndWait(bridge));
@@ -166,8 +150,6 @@ TEST(BridgeTest, ConnectLogsTheAdapterWhatTheEcusSupportAndEachModulesSession)
                   "ECU 0x7E8: supports 95 PIDs; 92 requests, none dropped; "
                   "several PIDs per request");
 
-        /* Identification (ADR-0021) logs one line once every item has an
-         * outcome: the fake's FAKE values, and the two DIDs it refuses. */
         const auto identity_lines = [&log]() {
             return log.filter(QStringLiteral("ECU 0x7E8 identity:"));
         };
@@ -186,8 +168,6 @@ TEST(BridgeTest, ConnectLogsTheAdapterWhatTheEcusSupportAndEachModulesSession)
             "VIN (F190) FAKEJ2534VIN00001; hardware number FAKE-HW-01; "
             "2 refused: 22 F1 94 (7F 22 31), 22 F1 95 (7F 22 31)");
 
-        /* Diagnostics (ADR-0037) log one line once the list has settled:
-         * the fake ECU's codes, readiness and freeze frame */
         const auto diagnostics_lines = [&log]() {
             return log.filter(QStringLiteral("ECU 0x7E8 diagnostics:"));
         };
@@ -203,8 +183,6 @@ TEST(BridgeTest, ConnectLogsTheAdapterWhatTheEcusSupportAndEachModulesSession)
     }
     {
         FakeEnvArm module("ECUIO_FAKE_MODULE_DIDS", "7E9:D801=00 12");
-        /* Paced by its replies, the range's scan spans two ticks or more
-         * only when each reply takes a while (well under the 100 ms wait) */
         FakeEnvArm slow("ECUIO_FAKE_REPLY_DELAY_MS", "40");
         ScratchDir root;
         RootedBridge bridge(root);
@@ -239,7 +217,6 @@ TEST(BridgeTest, ConnectLogsTheAdapterWhatTheEcusSupportAndEachModulesSession)
         };
         ASSERT_FALSE(support(QStringLiteral("ECU 0x7E8: ")).isEmpty());
         ASSERT_FALSE(support(QStringLiteral("ECU 0x7E9: ")).isEmpty());
-        /* the range's steps report after the entry, so a repeat would show */
         EXPECT_GE(log.mid(log.indexOf(entered))
                       .filter(QStringLiteral("ECU 0x7E8: "))
                       .size(),
@@ -338,9 +315,6 @@ TEST(BridgeTest, ConnectLogsTheAdapterWhatTheEcusSupportAndEachModulesSession)
     }
 }
 
-/* ADR-0027 section 3: the fake's VIN reaches QML only as a salted SHA-256, once
- * a session, and nothing is left of it after the disconnect. A bare URI
- * runs obd2, whose rotation asks the identity. */
 TEST(BridgeTest, AConnectsVinReachesQmlOnlyAsASaltedHash)
 {
     SessionBridge bridge;
@@ -364,7 +338,6 @@ TEST(BridgeTest, AConnectsVinReachesQmlOnlyAsASaltedHash)
         << "the salt is in the key";
     spinLoop(300);
     EXPECT_EQ(identified, 1) << "once a session";
-    // ADR-0043: its decode is logged once too; the fake's has an I
     EXPECT_EQ(log.filter(QRegularExpression(QStringLiteral("^VIN: "))),
               QStringList{QStringLiteral(
                   "VIN: not a VIN: 49 CFR 565 takes 17 digits and capital "
@@ -373,10 +346,6 @@ TEST(BridgeTest, AConnectsVinReachesQmlOnlyAsASaltedHash)
     EXPECT_TRUE(bridge.vinKey(QStringLiteral("salt")).isEmpty());
 }
 
-/* ADR-0027 section 3: the vehicle is known once 09 02 has answered, while
- * the rest of the identification is still out. The fake holds every
- * Service 0x22 request (7F 22 78, no answer), so the list's DIDs stay out
- * about 5 s each and no identity line comes within the wait. */
 TEST(BridgeTest, TheVinIsTakenWhileTheRestOfTheIdentificationIsOut)
 {
     FakeEnvArm hold("ECUIO_FAKE_HELD_SERVICE", "22");
@@ -385,7 +354,6 @@ TEST(BridgeTest, TheVinIsTakenWhileTheRestOfTheIdentificationIsOut)
     QObject::connect(&bridge, &SessionBridge::vehicleIdentified,
                      [&identified]() { ++identified; });
     LogTap log(bridge);
-    // A bare URI runs obd2, which identifies
     ASSERT_TRUE(
         bridge
             .connectSession(QStringLiteral("j2534://%1")
@@ -412,8 +380,6 @@ TEST(BridgeTest, TheVinIsTakenWhileTheRestOfTheIdentificationIsOut)
     EXPECT_TRUE(bridge.vinKey(QStringLiteral("salt")).isEmpty());
 }
 
-/* ADR-0043: the "VIN:" line and Settings' lookup, one summary. The VINs
- * are made up around FAKE, their check digits by 49 CFR 565.15 */
 TEST(BridgeTest, AVinSummarySaysItsYearMakeAndCheckDigit)
 {
     EXPECT_EQ(
@@ -444,8 +410,6 @@ TEST(BridgeTest, AVinSummarySaysItsYearMakeAndCheckDigit)
         bridge.vinSource().startsWith(QStringLiteral("vPICList_lite_")));
 }
 
-/* ADR-0027 section 2: an adapter session's recording folder names the picked
- * vehicle, as a folder name may take it; a mock session's doesn't. */
 TEST(BridgeTest, RecordingFolderNamesThePickedVehicleForAnAdapterOnly)
 {
     ScratchDir root;
@@ -470,11 +434,6 @@ TEST(BridgeTest, RecordingFolderNamesThePickedVehicleForAnAdapterOnly)
         << folders.join(',').toStdString();
 }
 
-/* ADR-0038 through the fake J2534 DLL, whose engine turns (2000 rpm)
- * and refuses to clear running (ECUIO_FAKE_CLEAR_NRC 0x22, J1979's
- * conditionsNotCorrect): the refusal is one line that says why, and the
- * generations the clear moved log no second diagnostics line; a Read
- * again after it logs its read */
 TEST(BridgeTest, AClearTheEngineRefusesLogsOneLineAndNoRead)
 {
     FakeHooks hooks;
@@ -514,9 +473,6 @@ TEST(BridgeTest, AClearTheEngineRefusesLogsOneLineAndNoRead)
     ASSERT_TRUE(disconnectAndWait(bridge));
 }
 
-/* The user's word on the engine (ADR-0038's appendix of 2026-11-01): the
- * fake's engine turns (2000 rpm) and its car stands, so the clear goes
- * through, its line naming both speeds */
 TEST(BridgeTest, AClearAtTheFakesRunningEngineGoesThrough)
 {
     FakeHooks hooks;
@@ -544,10 +500,6 @@ TEST(BridgeTest, AClearAtTheFakesRunningEngineGoesThrough)
     ASSERT_TRUE(disconnectAndWait(bridge));
 }
 
-/* Moving (ECUIO_FAKE_SPEED_KMH 48), the word on the engine isn't enough:
- * the clear ends unsent and clearMoving names the ECU and the speed, in
- * the unit system, the log's lines too; the word on a moving vehicle
- * clears it, with no second file. Canceled instead, nothing more is sent */
 TEST(BridgeTest, AClearWhileMovingAsksOnceMore)
 {
     FakeHooks hooks;
@@ -623,10 +575,6 @@ TEST(BridgeTest, AClearWhileMovingAsksOnceMore)
 TEST(BridgeTest, AClearAskedAgainEndsOnlyWithItsOwnOutcome)
 {
     {
-        /* A clear asked again over a report holding the last clear's outcome:
-     * until the worker takes the request, the poll reads that old MOVING
-     * at the generation asked, which is no end of the new clear. The worker
-     * is parked in a frame while the ticks run, so the poll comes first */
         FakeHooks hooks;
         FakeEnvArm moving("ECUIO_FAKE_SPEED_KMH", "48");
         ScratchDir root;
@@ -654,7 +602,6 @@ TEST(BridgeTest, AClearAskedAgainEndsOnlyWithItsOwnOutcome)
             spinUntil([&]() { return !bridge.clearMoving().isEmpty(); }, 5000))
             << log.join('\n').toStdString();
 
-        /* Asked again, then the moving word, each while the worker is parked */
         const auto parked = [&](const std::function<void()>& ask) {
             const qsizetype before = clear_lines().size();
             ASSERT_TRUE(hold.hold(5000)) << "the worker parks in a frame";
@@ -684,10 +631,6 @@ TEST(BridgeTest, AClearAskedAgainEndsOnlyWithItsOwnOutcome)
         ASSERT_TRUE(disconnectAndWait(bridge));
     }
     {
-        /* Clear codes over two ECUs is one clear request (ADR-0038): the fake's
-     * engine ECU (7E8) clears, and 7E9, the fake's module table, which
-     * answers no OBD service, ends as no emissions module; neither is
-     * refused because the other's request was running */
         FakeHooks hooks;
         FakeEnvArm modules("ECUIO_FAKE_MODULE_DIDS", "7E9:1000=11");
         ScratchDir root;
@@ -724,9 +667,6 @@ TEST(BridgeTest, AClearAskedAgainEndsOnlyWithItsOwnOutcome)
     }
 }
 
-/* With the fake's engine stopped the clear goes through: its line, then
- * the read after it, once, though the report passes through an
- * incomplete read on the way; an adapter's file names the vehicle */
 TEST(BridgeTest, AClearAtTheFakesStoppedEngineLogsTheReadAfter)
 {
     FakeHooks hooks;
@@ -766,9 +706,6 @@ TEST(BridgeTest, AClearAtTheFakesStoppedEngineLogsTheReadAfter)
     ASSERT_TRUE(disconnectAndWait(bridge));
 }
 
-/* Live leaves out what the fake ECU withholds from its bitmaps, and
- * only that: the bridge reads the session's support report (ADR-0039
- * section 6) */
 TEST(BridgeTest, LiveHidesThePidsTheFakeEcuWithholds)
 {
     FakeHooks hooks;
@@ -788,7 +725,6 @@ TEST(BridgeTest, LiveHidesThePidsTheFakeEcuWithholds)
             hidden << model->data(i, SignalListModel::NameRole).toString();
         }
     }
-    /* In set order: the ten first, then the table's */
     EXPECT_EQ(hidden, (QStringList{QStringLiteral("Engine Oil Temp"),
                                    QStringLiteral("Fuel Pressure")}));
     EXPECT_EQ(bridge.liveSignalModel()->rowCount(), model->rowCount() - 2);

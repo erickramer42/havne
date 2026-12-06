@@ -1,14 +1,7 @@
-// File/layer: tests/test_bridge_recorder.cpp | GTest + QtCore/Network, app-layer tests
-// Testing: BRIDGE: BridgeTest (test_bridge)
-//
-// Cases for the recorder: Record sessions, the log, marks, the armed recorder.
 
 #include "test_bridge_recorder_support.h"
 
 namespace {
-
-/* What the surrogate child would inherit: the OS environment block, not
- * just the C runtime's copy. */
 QByteArray osEnv(const char* name)
 {
 #ifdef _WIN32
@@ -76,7 +69,6 @@ TEST(BridgeTest, RecordSessionsWritesAFolderOnlyWhileOnAndEndsItWithTheSession)
         EXPECT_FALSE(events.contains("Marked:"))
             << "markers.csv holds them, not notes";
 
-        // A new recording counts from one
         ASSERT_TRUE(bridge.connectSession("mock://marks-again").isEmpty());
         EXPECT_EQ(bridge.markCount(), 0);
         EXPECT_TRUE(bridge.mark());
@@ -160,8 +152,6 @@ TEST(BridgeTest, RecordSessionsWritesAFolderOnlyWhileOnAndEndsItWithTheSession)
 }
 
 namespace {
-
-/* A folder's files' sizes summed */
 qint64 folderBytes(const QString& folder)
 {
     qint64 bytes = 0;
@@ -174,10 +164,6 @@ qint64 folderBytes(const QString& folder)
 
 } // namespace
 
-/* Start log is refused, with its reason in the activity log and no
- * folder made: while not connected, while Record sessions' recorder is
- * live (one recorder a session), with no row plotted, and on a replay,
- * which plays a recording already. */
 TEST(BridgeTest, StartLogIsRefusedWithItsReason)
 {
     ScratchDir root;
@@ -287,7 +273,6 @@ TEST(BridgeTest, ALogSaysWhyItIsRefusedOrEndsAndTakesItsMinimumTime)
         bridge.clearLogNotice();
         EXPECT_EQ(changes, 2) << "clearing nothing is no change";
 
-        // The recorder's refusal, the root a file: openRecorder's reason
         const QString file = root.path() + QStringLiteral("/not-a-folder");
         {
             QFile f(file);
@@ -307,7 +292,6 @@ TEST(BridgeTest, ALogSaysWhyItIsRefusedOrEndsAndTakesItsMinimumTime)
             << "once, not twice";
         bridge.setRecordingsRootForTesting(root.path());
 
-        // A log that starts clears it; a failed write ends it, told
         ASSERT_TRUE(bridge.startLog()) << log.join('\n').toStdString();
         EXPECT_EQ(bridge.logNotice(), QString());
         ASSERT_NE(bridge.recorderForTesting(), nullptr);
@@ -318,7 +302,6 @@ TEST(BridgeTest, ALogSaysWhyItIsRefusedOrEndsAndTakesItsMinimumTime)
                   QStringLiteral("Log ended: the disk is full"))
             << "the recorder's own words, not the end note's";
 
-        // Stop log's end says nothing: the viewer opens on it
         ASSERT_TRUE(bridge.startLog()) << log.join('\n').toStdString();
         EXPECT_EQ(bridge.logNotice(), QString());
         const int before = changes;
@@ -327,8 +310,6 @@ TEST(BridgeTest, ALogSaysWhyItIsRefusedOrEndsAndTakesItsMinimumTime)
         EXPECT_EQ(bridge.logNotice(), QString());
         EXPECT_EQ(changes, before);
 
-        // The user's Disconnect closes a running log: "Log ended" on the
-        // Dashboard, "disconnected" in the recording's end note
         ASSERT_TRUE(bridge.startLog()) << log.join('\n').toStdString();
         const QString folder = bridge.recordingFolder();
         ASSERT_TRUE(disconnectAndWait(bridge));
@@ -396,9 +377,6 @@ TEST(BridgeTest, ALogSaysWhyItIsRefusedOrEndsAndTakesItsMinimumTime)
     }
 }
 
-/* A start the session refuses after its focus took (a recorder of the
- * test's own holds the session's one slot): the whole set is asked
- * again, and the folder the start made, holding no frame, is gone. */
 TEST(BridgeTest, AStartLogTheSessionRefusesLeavesNoFolderAndNoFocus)
 {
     QTemporaryDir root;
@@ -431,7 +409,6 @@ TEST(BridgeTest, AStartLogTheSessionRefusesLeavesNoFolderAndNoFocus)
         << recordingFolders(root.path()).join(',').toStdString();
     (void)ecuio_recorder_close(holder, "the test's");
 
-    // A recorder attached now writes the focus it finds: none
     ecuio_recorder_t* probe = attach();
     char folder[4096];
     uint32_t length = 0;
@@ -446,9 +423,6 @@ TEST(BridgeTest, AStartLogTheSessionRefusesLeavesNoFolderAndNoFocus)
     ASSERT_TRUE(disconnectAndWait(bridge));
 }
 
-/* A write that fails during a log ends it as it ends a Record sessions
- * recording: "Recording stopped: ..." in the activity log, logStopped
- * not the user's, the session running on. */
 TEST(BridgeTest, AFailedWriteEndsALogNotAsTheUsers)
 {
     ScratchDir root;
@@ -472,9 +446,6 @@ TEST(BridgeTest, AFailedWriteEndsALogNotAsTheUsers)
     EXPECT_EQ(byUser, QList<bool>{false}) << "once";
 }
 
-/* A connect started from disconnectingChanged's end (as a QML handler
- * may) finds the last session's recording closed: that one ends with
- * the teardown, and the new session's runs on. */
 TEST(BridgeTest, AConnectAtTheTeardownsEndFindsTheRecordingClosed)
 {
     ScratchDir root;
@@ -507,11 +478,6 @@ TEST(BridgeTest, AConnectAtTheTeardownsEndFindsTheRecordingClosed)
                     .contains("  end  disconnected: "));
 }
 
-/* A log on a running session (ADR-0056 section 1): its own folder, the
- * plotted rows its focus line, a readout that counts the folder's bytes
- * and its time, Stop log's folder in logStopped as the user's; a second
- * log in the same session, which the session's end closes and reports
- * with its folder, not as the user's. */
 TEST(BridgeTest, ALogRecordsTheRunningSessionUntilStopped)
 {
     ScratchDir root;
@@ -552,7 +518,6 @@ TEST(BridgeTest, ALogRecordsTheRunningSessionUntilStopped)
     EXPECT_TRUE(log.contains(
         QStringLiteral("Log not started: a log is running already")));
 
-    // The readout's second: the folder's bytes and the time so far
     ASSERT_TRUE(spinUntil(
         [&bridge]() {
             return bridge.logBytes() > 0 && bridge.logElapsedMs() >= 1000;
@@ -584,7 +549,6 @@ TEST(BridgeTest, ALogRecordsTheRunningSessionUntilStopped)
             << events.toStdString();
     }
 
-    // The slot is free again, and the session's end closes the next
     ASSERT_TRUE(bridge.startLog()) << log.join('\n').toStdString();
     const QString second = bridge.recordingFolderUrl().toLocalFile();
     EXPECT_NE(second, first);
@@ -598,8 +562,6 @@ TEST(BridgeTest, ALogRecordsTheRunningSessionUntilStopped)
     EXPECT_EQ(recordingFolders(root.path()).size(), 2);
 }
 
-/* The switch holds while a session is up, so a recording covers a whole
- * session; each connect gets its own folder. */
 TEST(BridgeTest, RecordingSwitchHoldsDuringASession)
 {
     ScratchDir root;
@@ -621,4 +583,3 @@ TEST(BridgeTest, RecordingSwitchHoldsDuringASession)
     }
     EXPECT_EQ(recordingFolders(root.path()).size(), 2);
 }
-

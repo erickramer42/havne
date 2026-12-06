@@ -14,7 +14,6 @@
 #include "bridge_support.h"
 
 namespace {
-
 QByteArray part(const QString& name, const QString& key, const QString& did,
                 bool obd2 = false)
 {
@@ -43,7 +42,6 @@ struct Together {
                          [this](const QString& line) { log << line; });
     }
     ~Together() { removeEveryPlugin(bridge); }
-    // The profile of a plugin kept from text, "" refused
     QString keep(const QByteArray& text)
     {
         const QVariantMap r =
@@ -273,7 +271,6 @@ TEST(BridgeTest, TogetherMergesOnceAKeyAndRegistersNothingCoreRefuses)
 }
 
 namespace {
-
 bool removed(Together& t, const QString& profile)
 {
     return t.bridge.removePlugin(t.shaOf(profile))
@@ -370,8 +367,6 @@ TEST(BridgeTest, TogetherHoldsWhatASessionOrItsConnectReadsUntilItsEnd)
 #ifdef _WIN32
 
 namespace {
-
-// Old's RPM, at another address than obd2's, read beside obd2's ranked one
 const QByteArray kOldRpm = QByteArrayLiteral(
     R"({"havne_signals":2,"name":"Old","source":{"name":"t"},)"
     R"("extends":"obd2","ecus":[{"id":"pcm","rx":"7E8"}],"signals":[)"

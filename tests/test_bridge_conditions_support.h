@@ -1,5 +1,3 @@
-// File/layer: tests/test_bridge_conditions_support.h | GTest + QtCore/Network, app-layer tests
-// Testing: BRIDGE: the helpers of test_bridge_conditions*.cpp (test_bridge)
 
 #pragma once
 
@@ -25,20 +23,9 @@
 #include <map>
 #include <vector>
 
-
 #include "bridge_support.h"
 
-// ---------------------------------------------------------------------------
-// The conditions (ADR-0063 section 9): the app's saved set
-// (app/conditionstore.h), its rows (app/conditionmodel.h) and the bridge's
-// attach, callback and tick. The mock's first 15 s are its KeyOn (0 rpm),
-// so a condition true there fires at the first frame and stays ON.
-// ---------------------------------------------------------------------------
-
 namespace {
-
-// One condition, so a set told from mockConditions by its count; of two
-// terms, on two units
 inline QByteArray otherConditions()
 {
     return QByteArray(R"({"havne_conditions":1,"conditions":[)"
@@ -48,7 +35,6 @@ inline QByteArray otherConditions()
                       R"("alert":{"level":"warning"}}]})");
 }
 
-// The model's rows, each a map by role name
 inline QVariantList conditionRows(const ConditionModel* model)
 {
     QVariantList rows;
@@ -69,7 +55,6 @@ inline QVariantMap conditionRow(const ConditionModel* model, int r)
     return conditionRows(model).value(r).toMap();
 }
 
-// Whether row r reads live and in that state, within 5 s
 inline bool rowReads(const SessionBridge& bridge, int r, const char* state)
 {
     return spinUntil(
@@ -82,7 +67,6 @@ inline bool rowReads(const SessionBridge& bridge, int r, const char* state)
         5000);
 }
 
-// An event as core's worker gives it
 inline ecuio_condition_event_t conditionEvent(uint32_t condition, uint32_t generation,
                                        uint32_t flags, double value,
                                        uint64_t at_us = 1000000,
@@ -100,7 +84,6 @@ inline ecuio_condition_event_t conditionEvent(uint32_t condition, uint32_t gener
     return e;
 }
 
-// The lines of log starting with prefix
 inline QStringList linesStarting(const QStringList& log, const QString& prefix)
 {
     QStringList lines;
@@ -111,9 +94,6 @@ inline QStringList linesStarting(const QStringList& log, const QString& prefix)
     return lines;
 }
 
-// Three alerts on an engine speed the mock never reaches, so only the
-// events a case dispatches fire: two that sound, at each level, and one
-// that doesn't
 inline QByteArray toneConditions()
 {
     return QByteArray(
@@ -129,7 +109,6 @@ inline QByteArray toneConditions()
         R"("alert":{"level":"danger","banner":true}}]})");
 }
 
-// A session of mock://demo judging toneConditions, its log kept
 struct ToneRun {
     SettingsDirScope dir;
     SessionBridge bridge;
@@ -151,7 +130,6 @@ struct ToneRun {
         generation = bridge.conditionsGenerationForTesting();
         return true;
     }
-    // Each condition fired in one window, then the tick that writes it
     bool fire(std::initializer_list<uint32_t> conditions)
     {
         std::vector<ecuio_condition_event_t> events;
@@ -183,8 +161,6 @@ struct ToneRun {
     }
 };
 
-// A tone maker standing in for Android's: each call recorded in a state
-// the case keeps after the player is gone
 struct FakeTones : AlertTone::Backend {
     struct State {
         std::mutex mutex;
@@ -239,7 +215,6 @@ struct FakeTones : AlertTone::Backend {
     }
 };
 
-// Waits up to ms for pred over the state, under its lock
 template <typename Pred> bool toneState(FakeTones::State& s, int ms, Pred pred)
 {
     std::unique_lock<std::mutex> lock(s.mutex);

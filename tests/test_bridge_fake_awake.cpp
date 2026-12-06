@@ -1,12 +1,3 @@
-// File/layer: tests/test_bridge_fake_awake.cpp | GTest + QtCore/Network,
-//             app-layer tests
-// Testing: BRIDGE: BridgeTest's keep-awake cases (test_bridge)
-//
-// Keep-awake (ADR-0033's appendix "the host kept awake while a session
-// reads"), through core's seam: a live connect holds only with the switch
-// on, the switch off releases at once (also when it goes off during the
-// connect), a refusal is one log line, and the mock holds nothing. The
-// live cases run against the fake J2534 DLL, so on Windows only.
 
 #include "test_bridge_fake_support.h"
 #include "awake_seam.h"
@@ -61,9 +52,6 @@ TEST(BridgeTest, UntickingReleasesAtOnce)
     EXPECT_EQ(AwakeSeam::releases.load(), 1);
 }
 
-/* The switch off after the connect thread took the hold and before the
- * queued apply ran (no event is processed while the case waits for the
- * take): released at the apply */
 TEST(BridgeTest, UntickedWhileConnectingReleasesAtTheApply)
 {
     AwakeSeam seam;

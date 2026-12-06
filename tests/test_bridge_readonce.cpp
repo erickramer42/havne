@@ -1,7 +1,3 @@
-// File/layer: tests/test_bridge_readonce.cpp | GTest + QtCore/Network, app-layer tests
-// Testing: BRIDGE: ReadOnceTest, BridgeTest.ReadOnce* (test_bridge)
-//
-// Cases for Read once: the draft, the request, the reply, and a read against the fake ECU.
 
 #include <gtest/gtest.h>
 
@@ -26,13 +22,7 @@
 #endif
 #include "bridge_support.h"
 
-// ---------------------------------------------------------------------------
-// Read once (ADR-0051's form, app/readonce.h): the draft into a request
-// and a def, the URI that asks for it, and what a reply says. Session-free.
-// ---------------------------------------------------------------------------
 namespace {
-
-// A DID read as a signal file holds it, the module the engine ECU
 QVariantMap didSignal(const QString& did, const QVariantMap& field,
                       const QVariantMap& more = {})
 {
@@ -131,7 +121,6 @@ TEST(ReadOnceTest, ADraftBecomesTheRequestAndUriOrItsMistakesAreNamed)
             "socketcan://"
             "can0?baud=500000&profile=obd2&poll=0x0C&filter=0x7B8&txid=0x7B0"
             "&probe=0");
-        // uds-generic's own rule addresses an 11-bit module off the default
         const ReadOnce::Request bodyDid =
             request(didSignal(QStringLiteral("D101"), field(0, 8)),
                     {{QStringLiteral("rx"), QStringLiteral("7B8")},
@@ -165,7 +154,6 @@ TEST(ReadOnceTest, ADraftBecomesTheRequestAndUriOrItsMistakesAreNamed)
                                      did, &why)
                         .isEmpty());
 
-        // A DID's module off uds-generic's rule: it has no way to address it
         const ReadOnce::Request off =
             request(didSignal(QStringLiteral("1E1C"), field(0, 16)),
                     {{QStringLiteral("rx"), QStringLiteral("7E8")},
@@ -357,7 +345,6 @@ TEST(ReadOnceTest, OnlyItsOwnReplyAnswersAndDecodesThroughTheDraft)
                    "value"),
             "34");
 
-        // A raw value with no label shows as its number
         const ReadOnce::Request gear = request(didSignal(
             QStringLiteral("D101"), field(0, 8),
             {{QStringLiteral("kind"), QStringLiteral("enum")},
@@ -442,8 +429,6 @@ TEST(BridgeTest, ReadOnceRefusesWhatItCantAsk)
 #ifdef _WIN32
 
 namespace {
-
-// Read once against the fake DLL's ECU: the result, once it comes
 struct ReadOnceRun {
     explicit ReadOnceRun(SessionBridge& b) : bridge(b)
     {
@@ -460,7 +445,6 @@ struct ReadOnceRun {
         return spinUntil([this]() { return done; }, 15000, 10);
     }
 
-    // The connections end with the run
     QObject context;
     SessionBridge& bridge;
     QVariantMap result;

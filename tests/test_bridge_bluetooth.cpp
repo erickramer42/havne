@@ -1,7 +1,3 @@
-// File/layer: tests/test_bridge_bluetooth.cpp | GTest + QtCore/Network, app-layer tests
-// Testing: BRIDGE: BridgeTest.BlePicker*, BtConnect*, BtRetire*, Relay* (test_bridge)
-//
-// Cases for the Bluetooth picker, connect rules, socket retirement and the adapter relay.
 
 #include <gtest/gtest.h>
 
@@ -24,7 +20,6 @@
 #include "bridge_support.h"
 
 namespace {
-
 BleCharacteristic bleChar(const QString& uuid, bool write, bool noResponse,
                           bool notify, bool indicate = false)
 {
@@ -45,8 +40,6 @@ BleService bleService(const QString& uuid, std::vector<BleCharacteristic> chars)
     return s;
 }
 
-// What the generic access service and a device-information service look
-// like: never the adapter's text
 std::vector<BleService> bleStandardServices()
 {
     return {bleService("1800", {bleChar("2a00", false, false, false)}),
@@ -178,10 +171,8 @@ TEST(BridgeTest, BtConnectAnswersEachLinkEvent)
 }
 
 namespace {
-
 using BtState = FakeBtSocket::SocketState;
 
-/* Runs the deletions deleteLater posted, and for ms the timers too */
 void runDeletions(int ms = 0)
 {
     QElapsedTimer t;
@@ -220,11 +211,7 @@ TEST(BridgeTest, BtRetireDeletesASocketOnceItSaysUnconnected)
     }
 }
 
-// ---- The adapter relay (ADR-0047): a fake adapter, real loopback TCP ----
 namespace {
-
-// What the relay did to its adapter, kept past the adapter, which the
-// relay owns and deletes at stop
 struct RelayFakeState {
     int opens = 0;
     int closes = 0;
@@ -249,8 +236,6 @@ private:
     std::shared_ptr<RelayFakeState> m_s;
 };
 
-// A relay whose factory makes fake adapters, listening on a port the
-// system picks
 struct RelayFixture {
     std::shared_ptr<RelayFakeState> s = std::make_shared<RelayFakeState>();
     QString address;
@@ -269,8 +254,6 @@ struct RelayFixture {
     void adapterFails(const QString& why) { s->live->failed(why); }
 };
 
-// A computer: a socket to the relay's port, connected once the relay
-// has taken it
 std::unique_ptr<QTcpSocket> computerOn(AdapterRelay& relay)
 {
     auto c = std::make_unique<QTcpSocket>();
@@ -399,12 +382,6 @@ TEST(BridgeTest, RelayCarriesOneComputerAndEndsWithItsAdapter)
         EXPECT_EQ(f.s->closes, 1);
         EXPECT_EQ(f.s->live, nullptr) << "the adapter goes with the relay";
         EXPECT_TRUE(closedFromTheFarSide(*c));
-        // On loopback the kernel can give the client the old port as its own
-        // source port, and the connect then reaches itself (TCP's
-        // simultaneous open): that too says nothing listens. A connect the
-        // kernel took for the listener as it closed is reset at once (macOS
-        // has read its far side's port as 0 by then); only one that stays
-        // connected means something still listens
         QTcpSocket late;
         late.connectToHost(QHostAddress::LocalHost, static_cast<quint16>(port));
         if (late.waitForConnected(500) && late.localPort() != late.peerPort()) {
@@ -442,9 +419,6 @@ TEST(BridgeTest, RelayCarriesOneComputerAndEndsWithItsAdapter)
     }
 }
 
-// A computer that connects before the adapter is open: its bytes wait for
-// the open and then go in order; a computer sending past what a setup
-// would is disconnected
 TEST(BridgeTest, RelayHoldsAComputersBytesUntilTheAdapterOpens)
 {
     RelayFixture f;
@@ -470,4 +444,3 @@ TEST(BridgeTest, RelayHoldsAComputersBytesUntilTheAdapterOpens)
     EXPECT_FALSE(g.relay.computerConnected());
     EXPECT_TRUE(g.s->written.isEmpty());
 }
-

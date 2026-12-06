@@ -1,13 +1,7 @@
-// File/layer: tests/test_bridge_signalfiles_plugin.cpp | GTest + QtCore/Network, app-layer tests
-// Testing: BRIDGE: BridgeTest (test_bridge)
 
 #include "test_bridge_signalfiles_support.h"
 
-// ---- The app's plugins (ADR-0052, PluginStore): the example plugin
-// packed, as a phone imports it ----
-
 namespace {
-
 QStringList pluginCopies()
 {
     return QDir(PluginStore::root()).entryList(QDir::Files, QDir::Name);
@@ -131,16 +125,12 @@ TEST(BridgeTest, PluginImportKeepsALoadableCopyAndRefusesWhatItCantReplace)
             }
             EXPECT_TRUE(names.contains(QStringLiteral("Oil Temp")))
                 << names.join(',').toStdString();
-            // The mock answers each of the variant's DIDs with its frame count,
-            // so Oil Temp reads a whole raw number less the variant's offset, 40,
-            // and moves on frame by frame
             const int oil =
                 static_cast<int>(names.indexOf(QStringLiteral("Oil Temp")));
             ASSERT_GE(oil, 0);
             const auto oilValue = [m, oil]() {
                 return m->data(m->index(oil), SignalListModel::ValueRole);
             };
-            // ValueRole reads 0 before any value: wait for HasValueRole
             ASSERT_TRUE(spinUntil(
                 [m, oil]() {
                     return m->data(m->index(oil), SignalListModel::HasValueRole)
@@ -211,9 +201,6 @@ TEST(BridgeTest, PluginImportKeepsALoadableCopyAndRefusesWhatItCantReplace)
         }
     }
     {
-        /* The VIN proposes variants (ADR-0052 section 5): the example matches
-     * ZZZ from 2015 to 2030, its my2019 variant from 2019; a typed VIN or,
-     * with none typed, the session's; no VIN, no match */
         SettingsDirScope dir;
         QTemporaryDir from;
         SessionBridge bridge;
@@ -226,7 +213,6 @@ TEST(BridgeTest, PluginImportKeepsALoadableCopyAndRefusesWhatItCantReplace)
             }
             return out;
         };
-        /* Model year 2021: M, on the later cycle (a letter at position 7) */
         EXPECT_EQ(variants(QStringLiteral("ZZZFAKE11M0000001")),
                   (QStringList{QStringLiteral("plugin.example-sim.base"),
                                QStringLiteral("plugin.example-sim.my2019")}));

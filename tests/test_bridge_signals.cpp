@@ -1,7 +1,3 @@
-// File/layer: tests/test_bridge_signals.cpp | GTest + QtCore/Network, app-layer tests
-// Testing: BRIDGE: BridgeTest (test_bridge)
-//
-// Cases for the signal model.
 
 #include <cmath>
 #include <gtest/gtest.h>
@@ -140,7 +136,6 @@ TEST(BridgeTest, TheBridgeShowsAWindowsEnvelopeAndRecordsDecodedUnits)
         const QByteArray signalsCsv =
             readFile(root.path() + QStringLiteral("/") + folders.first() +
                      QStringLiteral("/signals.csv"));
-        // Vehicle Speed, kept under its key: 0x0C0's fourth byte
         EXPECT_TRUE(signalsCsv.contains(",0C0::3.0:8,"))
             << signalsCsv.left(400).toStdString();
         EXPECT_TRUE(signalsCsv.contains(",km/h"))
@@ -149,10 +144,6 @@ TEST(BridgeTest, TheBridgeShowsAWindowsEnvelopeAndRecordsDecodedUnits)
             << "the recording followed the display";
     }
 }
-
-// ---------------------------------------------------------------------------
-// Strip chart: per-signal rolling history ring in SignalListModel
-// ---------------------------------------------------------------------------
 
 TEST(BridgeTest, TheModelChartsPlottedRowsShowsTextAndLabelsAndConvertsUnits)
 {
@@ -176,29 +167,23 @@ TEST(BridgeTest, TheModelChartsPlottedRowsShowsTextAndLabelsAndConvertsUnits)
         }
         ASSERT_EQ(emissions, 5); // one per non-empty batch, per contract
 
-        // Empty batch = silent: no dataChanged, no valuesUpdated
         model.updateValues({}, 999);
         EXPECT_EQ(emissions, 5);
 
-        // Unknown IDs = silent too (defensive: staging should never send them)
         batch.clear();
         batch.emplace_back(uint16_t(9999), 1.0);
         model.updateValues(batch, 1000);
         EXPECT_EQ(emissions, 5);
         EXPECT_EQ(model.chartData().size(), 2);
 
-        // Unsubscribe signal 0: excluded from chartData
         model.toggleSubscribed(0);
         const QVariantList data = model.chartData();
         ASSERT_EQ(data.size(), 1);
         EXPECT_EQ(data.at(0).toMap().value("id").toInt(), 2001);
-        // `row` is the model row, not the position in chartData(), so the
-        // trace keeps its color when a signal before it is unsubscribed
         EXPECT_EQ(data.at(0).toMap().value("row").toInt(), 1);
         EXPECT_EQ(data.at(0).toMap().value("samples").toList().size(),
                   10); // still 5 samples
 
-        // Resubscribed signal keeps its accumulated history (non-destructive)
         model.toggleSubscribed(0);
         EXPECT_EQ(model.chartData().size(), 2);
         EXPECT_EQ(
@@ -221,8 +206,6 @@ TEST(BridgeTest, TheModelChartsPlottedRowsShowsTextAndLabelsAndConvertsUnits)
         EXPECT_FALSE(
             model.data(row1, SignalListModel::SubscribedRole).toBool());
         EXPECT_EQ(model.subscribedCount(), 1);
-        /* A text row's tick asks it (the default pick and a log take it) and
-         * never plots: the count and the chart leave it out */
         int ticks = 0;
         QObject::connect(&model, &SignalListModel::ticksChanged,
                          [&ticks]() { ++ticks; });
@@ -262,14 +245,11 @@ TEST(BridgeTest, TheModelChartsPlottedRowsShowsTextAndLabelsAndConvertsUnits)
         EXPECT_TRUE(notified.contains(SignalListModel::AgeMsRole));
         EXPECT_TRUE(model.chartData().isEmpty()) << "a text row was plotted";
 
-        /* A numeric row ignores a text batch */
         model.updateTexts({{uint16_t(1001), QStringLiteral("no")}}, 11);
         EXPECT_FALSE(model.data(row0, SignalListModel::HasValueRole).toBool());
         EXPECT_EQ(model.data(row0, SignalListModel::TextRole).toString(),
                   QString());
 
-        /* A vehicle's choices tick it again; an untick is never kept for it,
-         * its default being unticked */
         model.toggleSubscribed(1);
         EXPECT_FALSE(
             model.data(row1, SignalListModel::SubscribedRole).toBool());
@@ -281,7 +261,6 @@ TEST(BridgeTest, TheModelChartsPlottedRowsShowsTextAndLabelsAndConvertsUnits)
         EXPECT_FALSE(
             model.data(row1, SignalListModel::SubscribedRole).toBool());
         EXPECT_TRUE(model.unplottedKeys().isEmpty());
-        // A row in both lists is unplotted, a text row never: it stays ticked
         model.setPlotChoices({textName}, {textName});
         EXPECT_TRUE(model.data(row1, SignalListModel::SubscribedRole).toBool());
         EXPECT_EQ(model.tickedCount(), 2);
@@ -323,7 +302,6 @@ TEST(BridgeTest, TheModelChartsPlottedRowsShowsTextAndLabelsAndConvertsUnits)
         model.updateValues({{uint16_t(2001), 7.0}}, 11);
         EXPECT_EQ(model.data(row1, SignalListModel::LabelRole).toString(),
                   QStringLiteral("Low"));
-        /* Park is the set's, but not the def's: past its table_first */
         model.updateValues({{uint16_t(2001), 0.0}}, 12);
         EXPECT_EQ(model.data(row1, SignalListModel::LabelRole).toString(),
                   QString());
@@ -407,9 +385,6 @@ TEST(BridgeTest, TheModelChartsPlottedRowsShowsTextAndLabelsAndConvertsUnits)
     }
 }
 
-/* LiveView's delegate and SignalHub's Entry take these roles as
- * required properties, by NAME. A missing name isn't a build error: the
- * delegate fails at creation and its row never shows. */
 TEST(BridgeTest, SignalRoleNamesMatchQmlBindings)
 {
     SignalListModel model;
@@ -435,7 +410,6 @@ TEST(BridgeTest, SignalRoleNamesMatchQmlBindings)
     EXPECT_EQ(roles.value(SignalListModel::HiddenWhyRole),
               QByteArray("hiddenWhy"));
 
-    // A row answers only its roles, and only rows that exist answer
     ecuio_signal_def_t defs[2];
     ecuio_signal_set_t set;
     buildTestSignalSet(defs, set);

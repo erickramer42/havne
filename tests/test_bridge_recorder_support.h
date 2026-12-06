@@ -1,5 +1,3 @@
-// File/layer: tests/test_bridge_recorder_support.h | GTest + QtCore/Network, app-layer tests
-// Testing: BRIDGE: the helpers of test_bridge_recorder*.cpp (test_bridge)
 
 #pragma once
 
@@ -19,7 +17,6 @@
 #include <cstdlib>
 #include <thread>
 #include <vector>
-
 
 #ifdef _WIN32
 #ifndef NOMINMAX

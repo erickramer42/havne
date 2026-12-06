@@ -1,5 +1,3 @@
-// File/layer: tests/test_bridge_conditions_stale.cpp | GTest + QtCore/Network, app-layer tests
-// Testing: BRIDGE: BridgeTest (test_bridge)
 
 #include "test_bridge_conditions_support.h"
 
@@ -275,4 +273,3 @@ TEST(BridgeTest, TheConditionModelJudgesEachRowOfTheSetItHolds)
         }
     }
 }
-

@@ -1,7 +1,3 @@
-// File/layer: tests/test_bridge_conditions.cpp | GTest + QtCore/Network, app-layer tests
-// Testing: BRIDGE: BridgeTest (test_bridge)
-//
-// Cases for the saved conditions, their model, the bridge's attach and tick, and the tone.
 
 #include "test_bridge_conditions_support.h"
 
@@ -53,7 +49,6 @@ TEST(BridgeTest, TheStoreKeepsOnlyAFileCoreTakesAndSetsAsideOneItCantRead)
         EXPECT_EQ(again.bytes(), mockConditions());
         EXPECT_EQ(ecuio_condition_set_count(again.set()), 3u);
 
-        // A file core refuses, put there by hand: read as no set, with words
         {
             QFile f(ConditionStore::path());
             ASSERT_TRUE(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
@@ -108,7 +103,6 @@ TEST(BridgeTest, TheStoreKeepsOnlyAFileCoreTakesAndSetsAsideOneItCantRead)
                            "conditions.json.bad-1")))
             << log.join(u'\n').toStdString();
 
-        // A second save has nothing unreadable to keep
         ASSERT_TRUE(
             isOk(bridge.saveConditions(QString::fromUtf8(otherConditions()))));
         EXPECT_FALSE(
@@ -135,7 +129,6 @@ TEST(BridgeTest, TheStoreKeepsOnlyAFileCoreTakesAndSetsAsideOneItCantRead)
             << said.toStdString();
         EXPECT_EQ(readFile(ConditionStore::path() + QStringLiteral(".bad-1")),
                   big);
-        // With nothing moved aside the words are the plain ones
         QFile::remove(ConditionStore::path() + QStringLiteral(".bad-1"));
         ConditionStore plain;
         plain.failNextWriteForTesting();
@@ -281,7 +274,6 @@ TEST(BridgeTest, AnImportedOrExportedConditionFileIsTheSavedOne)
             << r.value(QStringLiteral("words")).toString().toStdString();
         EXPECT_EQ(readFile(target.toLocalFile()), typo);
 
-        // Read again as at the start: a file core takes clears the problem
         {
             QFile file(ConditionStore::path());
             ASSERT_TRUE(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
@@ -293,8 +285,6 @@ TEST(BridgeTest, AnImportedOrExportedConditionFileIsTheSavedOne)
     }
 }
 
-// A level typed in the display unit back in the def's: the inverse of
-// displayValue in either unit system, and a unit no system converts as typed
 TEST(BridgeTest, ADecodedValueIsTheDisplayValuesInverse)
 {
     SessionBridge bridge;
@@ -400,8 +390,6 @@ TEST(BridgeTest, AConditionsEventsReachTheModelOnTheTickOfTheirOwnSet)
             log.indexOf(QStringLiteral("Connected: mock://conditions")));
         const int judging = static_cast<int>(
             log.indexOf(QStringLiteral("Alerts: judging 3 conditions")));
-        // The states come from core's getter, the line from the event the worker
-        // posts: a row can read on a tick before its firing reaches the log
         ASSERT_TRUE(spinUntil(
             [&]() {
                 return log.contains(
@@ -453,7 +441,6 @@ TEST(BridgeTest, AConditionsEventsReachTheModelOnTheTickOfTheirOwnSet)
                 if (!saved) {
                     saved = true;
                     bridge.saveConditions(QString::fromUtf8(setOf("cc", "dd")));
-                    // Queued: it runs once the tick that is calling us has returned
                     QTimer::singleShot(
                         0, [&]() { mark = static_cast<int>(seen.size()); });
                 }
@@ -476,7 +463,6 @@ TEST(BridgeTest, AConditionsEventsReachTheModelOnTheTickOfTheirOwnSet)
         ASSERT_TRUE(rowReads(bridge, 0, "on"));
         EXPECT_EQ(bridge.conditionsGenerationForTesting(), 1u);
 
-        // A firing of the set before, still in the window: written, not lost
         const ecuio_condition_event_t staged =
             conditionEvent(0, 1, ECUIO_CONDITION_FIRED, 777);
         bridge.dispatchConditionsForTesting(&staged, 1);
@@ -529,11 +515,9 @@ TEST(BridgeTest, AConditionsEventsReachTheModelOnTheTickOfTheirOwnSet)
                 .isEmpty())
             << "the two weren't counted together";
 
-        // An index the set attached doesn't hold
         const ecuio_condition_event_t past =
             conditionEvent(5, 2, ECUIO_CONDITION_FIRED, 99);
         bridge.dispatchConditionsForTesting(&past, 1);
-        // And one the set before doesn't hold
         const ecuio_condition_event_t pastBefore =
             conditionEvent(5, 1, ECUIO_CONDITION_FIRED, 81234);
         bridge.dispatchConditionsForTesting(&pastBefore, 1);
@@ -545,7 +529,6 @@ TEST(BridgeTest, AConditionsEventsReachTheModelOnTheTickOfTheirOwnSet)
         EXPECT_EQ(log.filter(QStringLiteral(", 4321 ")).size(), 1)
             << "written once, whatever the ticks since";
 
-        // A third set: the first is no longer the set before
         ASSERT_TRUE(
             isOk(bridge.saveConditions(QString::fromUtf8(mockConditions()))));
         ASSERT_EQ(bridge.conditionsGenerationForTesting(), 3u);
@@ -566,7 +549,6 @@ TEST(BridgeTest, AConditionsEventsReachTheModelOnTheTickOfTheirOwnSet)
         EXPECT_TRUE(log.filter(QStringLiteral(", 555")).isEmpty())
             << "two sets back: " << log.join(u'\n').toStdString();
 
-        // One the disconnect finds in the window, with no tick since
         const ecuio_condition_event_t last =
             conditionEvent(0, 2, ECUIO_CONDITION_FIRED, 888, 3000000, 1);
         bridge.dispatchConditionsForTesting(&last, 1);
@@ -619,4 +601,3 @@ TEST(BridgeTest, AConditionsEventsReachTheModelOnTheTickOfTheirOwnSet)
         ASSERT_TRUE(disconnectAndWait(bridge));
     }
 }
-

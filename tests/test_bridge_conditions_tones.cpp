@@ -1,5 +1,3 @@
-// File/layer: tests/test_bridge_conditions_tones.cpp | GTest + QtCore/Network, app-layer tests
-// Testing: BRIDGE: BridgeTest (test_bridge)
 
 #include "test_bridge_conditions_support.h"
 
@@ -17,7 +15,6 @@ TEST(BridgeTest, AFiringSoundsOnceInFiveSecondsAtTheLevelTheSetAttachedGives)
 
             ASSERT_TRUE(run.fire({0}));
             EXPECT_EQ(run.danger(), 1u) << "a second firing at once";
-            // 3 s added leaves the ticks' own time 2 s of margin
             run.bridge.addToneTimeForTesting(3000000);
             ASSERT_TRUE(run.fire({0}));
             EXPECT_EQ(run.danger(), 1u) << "within 5 s of the tone";
@@ -30,7 +27,6 @@ TEST(BridgeTest, AFiringSoundsOnceInFiveSecondsAtTheLevelTheSetAttachedGives)
         {
             ToneRun run;
             ASSERT_TRUE(run.start()) << run.log.join(u'\n').toStdString();
-            // A fourth condition that sounds, for the edit to turn off
             QByteArray four = toneConditions();
             four.replace(
                 R"(]})",
@@ -41,8 +37,6 @@ TEST(BridgeTest, AFiringSoundsOnceInFiveSecondsAtTheLevelTheSetAttachedGives)
                 isOk(run.bridge.saveConditions(QString::fromUtf8(four))));
             ASSERT_EQ(run.bridge.conditionModel()->rowCount(), 4);
             const uint32_t before = run.bridge.conditionsGenerationForTesting();
-            // Hot a warning, Warm without its sound, Quiet with one, and Off turned
-            // off with its alert as it was
             const QByteArray edited(
                 R"({"havne_conditions":1,"conditions":[)"
                 R"({"key":"hot","name":"Hot","when":{"signal":["id:1001"],)"
@@ -89,7 +83,6 @@ TEST(BridgeTest, AFiringSoundsOnceInFiveSecondsAtTheLevelTheSetAttachedGives)
             const std::shared_ptr<FakeTones::State> s = fake->s;
             s->failMakes = 1;
             AlertTone tone(std::move(fake), {50, 5000, 400});
-            // Asks every 50 ms until the backend sees n makes
             const auto askUntilMade = [&](uint32_t level, int n) {
                 for (int i = 0; i < 100; ++i) {
                     tone.play(level);
@@ -114,7 +107,6 @@ TEST(BridgeTest, AFiringSoundsOnceInFiveSecondsAtTheLevelTheSetAttachedGives)
                 s->failStarts = 1;
             }
 
-            // A start that fails releases the generator; a later ask makes another
             ASSERT_TRUE(askUntilMade(ECUIO_ALERT_DANGER, 3));
             ASSERT_TRUE(toneState(*s, 2000, [](FakeTones::State& t) {
                 return t.starts.size() == 2;
@@ -162,7 +154,6 @@ TEST(BridgeTest, AFiringSoundsOnceInFiveSecondsAtTheLevelTheSetAttachedGives)
             ASSERT_TRUE(isOk(
                 bridge.saveConditions(QString::fromUtf8(otherConditions()))));
             ASSERT_EQ(bridge.conditionsGenerationForTesting(), 2u);
-            // The mock's own firing of the second set first: one line, not a count
             ASSERT_TRUE(spinUntil(
                 [&log]() {
                     return !linesStarting(log,
@@ -171,7 +162,6 @@ TEST(BridgeTest, AFiringSoundsOnceInFiveSecondsAtTheLevelTheSetAttachedGives)
                 },
                 5000));
 
-            // The set before's firing, given while the attach is being refused
             const ecuio_condition_event_t during =
                 conditionEvent(2, 1, ECUIO_CONDITION_FIRED, 6, 500000);
             bridge.failConditionsAttachesForTesting(1, [&bridge, &during]() {

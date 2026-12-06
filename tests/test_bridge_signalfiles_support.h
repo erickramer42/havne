@@ -1,5 +1,3 @@
-// File/layer: tests/test_bridge_signalfiles_support.h | GTest + QtCore/Network, app-layer tests
-// Testing: BRIDGE: the helpers of test_bridge_signalfiles*.cpp (test_bridge)
 
 #pragma once
 

@@ -1,11 +1,3 @@
-// File/layer: tests/test_bridge_gate.cpp | GTest + QtCore, app-layer tests
-// Testing: BRIDGE: BridgeTest.AConversationPluginImportedAndConnectedStartsNoRuntime
-//          (test_bridge)
-//
-// The release gate for the conversation tier on the app's side: a plugin
-// that carries the tier imports through the store and decodes a session as
-// data alone (ADR-0066, tier 2 ships inert). core's sandbox counters show
-// no instance was made. The core half is PluginConversationTest.
 
 #include <gtest/gtest.h>
 
@@ -26,8 +18,6 @@ TEST(BridgeTest, AConversationPluginImportedAndConnectedStartsNoRuntime)
     const QByteArray text =
         QByteArray::fromStdString(conversation_test::Made{}.json());
     {
-        /* The store doesn't report a plugin's tiers: core reads the same
-         * bytes, so the package does carry the group */
         const auto loaded = conversation_test::load_packed(text.toStdString());
         ASSERT_NE(loaded, nullptr) << ecuio_last_error_detail();
         EXPECT_GT(conversation_test::conversation_of(loaded.get()).budget, 0u);

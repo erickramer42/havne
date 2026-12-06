@@ -1,11 +1,3 @@
-// File/layer: tests/test_bridge_pluginpages.cpp | GTest + QtCore, app-layer tests
-// Testing: BRIDGE: BridgeTest.OneStoreKeepsAPluginsPages, .OneStoreAPutKeepsThePages,
-//          .OneStoreAnUnknownPageIsEmpty (test_bridge)
-//
-// The Dashboard pages a plugin carries (ADR-0052's appendix on pages), as
-// the store lists them (plugins()' pages) and hands out their text
-// (pluginPageText): core's text, through an import, a later start, a put
-// and a drop.
 
 #include <gtest/gtest.h>
 
@@ -23,7 +15,6 @@
 #include "bridge_support.h"
 
 namespace {
-
 const QString kId = QStringLiteral("paged");
 
 QByteArray page(const char* form, const char* name)
@@ -34,7 +25,6 @@ QByteArray page(const char* form, const char* name)
            R"( "refs": ["key:oil"]}]}]})";
 }
 
-/* A packed plugin of one variant with a phone page, then a desktop one */
 QByteArray paged()
 {
     return QByteArray(
@@ -50,7 +40,6 @@ QByteArray paged()
            page("desktop", "Engine desk") + "}}";
 }
 
-/* Core's own text of each page of bytes */
 QStringList coresTexts(const QByteArray& bytes)
 {
     ecuio_plugin_t* p = nullptr;

@@ -1,16 +1,7 @@
-// File/layer: tests/test_bridge_replay_carryover.cpp | GTest + QtCore/Network, app-layer tests
-// Testing: BRIDGE: BridgeTest (test_bridge)
 
 #include "test_bridge_replay_support.h"
 
-/* The list's URI connects as it stands, uds-generic's DIDs and all */
-// ---- What the product's earlier name left (ADR-0001's appendix of
-// 2026-10-28): its preferences copied once, its recordings read --------
-
 namespace {
-
-// QSettings' default format and the user scope's ini path, pointed at a
-// scratch directory for one test, then back to the native format
 struct ScratchSettings {
     QTemporaryDir dir;
     ScratchSettings()
@@ -59,14 +50,12 @@ TEST(BridgeTest, TheEarlierNamesPreferencesAreCopiedOnceAndItsRecordingsListed)
         EXPECT_EQ(storedValue("New", "New", "vehicles/document").toString(),
                   QStringLiteral("{\"list\":[]}"));
 
-        // Once: a later change to the earlier store isn't copied again
         storeValue("Old", "Old", "ui/zoom", 2.0);
         EXPECT_EQ(
             carryOverSettings(QStringLiteral("Old"), QStringLiteral("Old"),
                               QStringLiteral("New"), QStringLiteral("New")),
             0);
         EXPECT_EQ(storedValue("New", "New", "ui/zoom").toDouble(), 1.25);
-        // and the earlier store is left as it was, for an older build
         EXPECT_EQ(storedValue("Old", "Old", "session/uri").toString(),
                   QStringLiteral("mock://demo"));
     }
@@ -97,7 +86,6 @@ TEST(BridgeTest, TheEarlierNamesPreferencesAreCopiedOnceAndItsRecordingsListed)
                 .toString()
                 .toStdString();
         };
-        // Newest first across the two, each replaying from its own folder
         EXPECT_EQ(uri(0), "replay://" + earlier.path().toStdString() +
                               "/20261030-080000 Weekend car?profile=raw");
         EXPECT_EQ(uri(1), "replay://" + current.path().toStdString() +
@@ -123,7 +111,6 @@ TEST(BridgeTest, CarryOverNeverWritesOverAStoreThatHasPreferences)
     EXPECT_EQ(storedValue("New", "New", "ui/zoom").toDouble(), 1.5);
     EXPECT_FALSE(storedValue("New", "New", "session/uri").isValid());
 
-    // The same name, or nothing to carry: nothing happens
     EXPECT_EQ(carryOverSettings(QStringLiteral("Old"), QStringLiteral("Old"),
                                 QStringLiteral("Old"), QStringLiteral("Old")),
               0);
@@ -203,7 +190,6 @@ TEST(BridgeTest, AReplayDecodesUnderTheRecordingsOwnProfileAndSignalFile)
         ASSERT_FALSE(copy.isEmpty());
         const QString own = QStringLiteral("rec.") + sha256Of(copy).left(16);
 
-        /* The same variant in the store: the copy, under its own name */
         ASSERT_TRUE(registered("plugin.recorded.base"));
         ASSERT_TRUE(replayFolder(bridge, folder).isEmpty());
         EXPECT_TRUE(bridge.currentUri().endsWith(
@@ -217,8 +203,6 @@ TEST(BridgeTest, AReplayDecodesUnderTheRecordingsOwnProfileAndSignalFile)
             << log.join(QLatin1Char('\n')).toStdString();
         ASSERT_TRUE(disconnectAndWait(bridge));
 
-        /* The plugin removed: the copy again, and a replay of the replay holds
-         * the copy as its own signals.json */
         EXPECT_EQ(removeEveryPlugin(bridge), 1);
         ASSERT_FALSE(registered("plugin.recorded.base"));
         ScratchDir again;
@@ -236,7 +220,6 @@ TEST(BridgeTest, AReplayDecodesUnderTheRecordingsOwnProfileAndSignalFile)
                            QStringLiteral("/signals.json")),
                   copy);
 
-        /* Its own name, as the URI the last replay left in the field */
         bridge.setRecording(false);
         const QString err = bridge.connectSession(
             QStringLiteral("replay://") + QDir::fromNativeSeparators(folder) +
@@ -247,9 +230,6 @@ TEST(BridgeTest, AReplayDecodesUnderTheRecordingsOwnProfileAndSignalFile)
 }
 
 namespace {
-
-/* A recording's signals.csv rows past the header, each without its
- * host_us column: signal, value, unit */
 QList<QByteArray> signalRows(const QString& folder)
 {
     QList<QByteArray> out;
@@ -265,13 +245,6 @@ QList<QByteArray> signalRows(const QString& folder)
 
 } // namespace
 
-/* Local only: ECUIO_BENCH_RAW names a folder of real-car recordings
- * (kept out of the repository by the bench-session rules). Each recording's frames.csv, replayed through the bridge
- * under the profile its URI chose, records the values its own
- * signals.csv holds, row for row: the decode on the worker against the
- * one that ran on the GUI thread in the car. A mismatch names the
- * recording, the row and the signal, never a value, which can be a
- * vehicle's identity. */
 TEST(BridgeTest, VehicleRecordingsReplayToTheirOwnValues)
 {
     const QString root = qEnvironmentVariable("ECUIO_BENCH_RAW");
@@ -307,7 +280,6 @@ TEST(BridgeTest, VehicleRecordingsReplayToTheirOwnValues)
         ScratchDir out;
         RootedBridge bridge(out);
         bridge.setRecording(true);
-        // A replay, compared with its source
         bridge.setRecordReplaysForTesting(true);
         bridge.setValueSampleLimitForTesting(1 << 20);
         const QString err = bridge.connectSession(uri);
@@ -342,8 +314,6 @@ TEST(BridgeTest, VehicleRecordingsReplayToTheirOwnValues)
                 static_cast<long long>(folders.size()));
 }
 
-/* A copy that no longer matches the hash its recording names isn't
- * loaded: the replay decodes with the profile as loaded now, and says so */
 TEST(BridgeTest, ReplayOfAChangedSignalFileCopyDecodesAsLoaded)
 {
     SettingsDirScope dir;

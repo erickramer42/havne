@@ -1,14 +1,6 @@
-// File/layer: tests/test_bridge_replay.cpp | GTest + QtCore/Network, app-layer tests
-// Testing: BRIDGE: BridgeTest (test_bridge)
-//
-// Cases for replays, the recordings' list and the earlier name's carry-over.
 
 #include "test_bridge_replay_support.h"
 
-/* A replay whose recording changes under it stops, and the bridge says
- * why: the "stopped" state and one log line with the frames sent, never
- * "Replay finished". The file is rewritten while it loops, so the next
- * pass (or the one under way) meets a row it can't read. */
 TEST(BridgeTest, ReplayThatStopsEarlySaysSo)
 {
     ScratchDir dir;
@@ -49,19 +41,12 @@ TEST(BridgeTest, ReplayThatStopsEarlySaysSo)
     ASSERT_TRUE(disconnectAndWait(bridge));
 }
 
-/* ADR-0023's round trip: a recorded mock session, replayed at full speed
- * under its profile, delivers every frame (the first included, though a
- * replay sends it the moment the session starts) and decodes every value
- * the recording holds; the replay's own recording matches the first one
- * row for row, its times rebased to the first frame. The end of the file
- * is logged once. */
 TEST(BridgeTest, ReplayOfAMockRecordingDecodesWhatWasRecorded)
 {
     QTemporaryDir first, second;
     ASSERT_TRUE(first.isValid() && second.isValid());
     SessionBridge bridge;
     bridge.setRecording(true);
-    // A replay, compared with its source
     bridge.setRecordReplaysForTesting(true);
     bridge.setRecordingsRootForTesting(first.path());
     ASSERT_TRUE(bridge.connectSession("mock://roundtrip").isEmpty());
@@ -120,7 +105,6 @@ TEST(BridgeTest, ReplayOfAMockRecordingDecodesWhatWasRecorded)
         ASSERT_EQ(rb.at(4), ra.at(4)) << "row " << i;
     }
 
-    // Each decoded value, signal by signal in order (host_us aside)
     const auto values = [](const QString& dir) {
         QList<QByteArray> out;
         const QList<QByteArray> rows =
@@ -135,13 +119,6 @@ TEST(BridgeTest, ReplayOfAMockRecordingDecodesWhatWasRecorded)
     EXPECT_EQ(values(b), valuesA);
 }
 
-/* A replay with faults injected (ADR-0041) still finishes, and says what
- * the faults did; the Session line says they were injected; the
- * recording holds the frames delivered, row for row, and the overflows
- * the bridge counts are the frames flagged in it. Seed 3 over the engine
- * start: the CLI's golden, replay-faults.jsonl, has the same counts.
- * Paced at 100x: at full speed the worker can outrun the GUI thread,
- * and frames dropped at the bridge's gate would leave rows out. */
 TEST(BridgeTest, AFaultedReplayFinishesAndRecordsWhatItDelivered)
 {
     ScratchDir root;
@@ -250,7 +227,6 @@ TEST(BridgeTest, RecentRecordingsListTheNewestFirstEachRowReadFromItsHeader)
             focus += (i == 0 ? "\"" : ",\"") + pad +
                      (i % 2 == 0 ? "columns, x" : "signal  y, z") + "\"";
         }
-        // The case's premise: parts of 1099 or 1100 bytes both start with them
         for (const int part : {1099, 1100}) {
             int words = 0;
             for (int at = part; at < focus.size(); at += part) {
@@ -342,8 +318,6 @@ TEST(BridgeTest, RecentRecordingsListTheNewestFirstEachRowReadFromItsHeader)
 
 #ifdef _WIN32
 
-// A read that fails before the file's end (its bytes locked by another
-// handle) ends the header's read: the row comes back, no signal counted
 TEST(BridgeTest, ARecordingsRowEndsAtAReadThatFails)
 {
     ScratchDir root;
@@ -374,7 +348,6 @@ TEST(BridgeTest, ARecordingsRowEndsAtAReadThatFails)
                            LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY,
                            0, MAXDWORD, MAXDWORD, &whole));
     {
-        // What the row's read meets: nothing read, and not at the end
         QFile probe(path);
         ASSERT_TRUE(probe.open(QIODevice::ReadOnly | QIODevice::Text));
         EXPECT_TRUE(probe.readLine(1100).isEmpty());
@@ -395,7 +368,6 @@ TEST(BridgeTest, ARecordingsRowEndsAtAReadThatFails)
         QThread::msleep(10);
     }
     if (!done) {
-        // The read spins on: nothing can stop it, so the process ends here
         ADD_FAILURE() << "the header's read never ended";
         std::fflush(stdout);
         std::_Exit(1);
@@ -408,10 +380,6 @@ TEST(BridgeTest, ARecordingsRowEndsAtAReadThatFails)
 
 #endif
 
-/* The list takes what the viewer opens, the rule recordingRow keeps: a
- * folder holding a signals.csv (a CSV import's values alone, ADR-0054's
- * appendix "the CSV import as built") or a frames.csv; each row says
- * whether it has frames to replay */
 TEST(BridgeTest, TheRecordingsListTakesAFolderOfValuesAlone)
 {
     ScratchDir root;
@@ -452,9 +420,6 @@ TEST(BridgeTest, TheRecordingsListTakesAFolderOfValuesAlone)
             .isEmpty());
 }
 
-/* A vehicle's baseline (ADR-0049's appendix of 2026-11-06): one folder's
- * row, its title and URI as the list gives them, its folder as stored,
- * while it holds a signals.csv or a frames.csv; nothing once it's gone */
 TEST(BridgeTest, ARecordingRowIsTheListsRowWhileItsFolderHoldsItsValues)
 {
     ScratchDir root;

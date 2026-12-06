@@ -1,7 +1,3 @@
-// File/layer: tests/test_bridge_obdb.cpp | GTest + QtCore/Network, app-layer tests
-// Testing: BRIDGE: ObdbImportTest, BridgeTest.Obdb* (test_bridge)
-//
-// Cases for an OBDb set imported in the app.
 
 #include <gtest/gtest.h>
 
@@ -14,9 +10,7 @@
 #include "obdbimport.h"
 #include "bridge_support.h"
 
-// ---- An OBDb set imported in the app (ADR-0051's appendix of 2026-11-06)
 namespace {
-
 QByteArray obdbFixture()
 {
     return readFile(QString::fromStdString(ECUIO_OBDB_FIXTURE));
@@ -69,8 +63,6 @@ TEST(ObdbImportTest, AConversionIsKnownByItsSourceBlockAndNotASetIsRefused)
         }
     }
     {
-        /* ADR-0043's year: a typed VIN's, spaces dropped and upper-cased; none
-     * for a position 10 that isn't a year code or a text that isn't a VIN */
         EXPECT_EQ(
             ObdbImport::modelYear(QStringLiteral("1FAFAKE10M0000001"), 2027),
             2021);
@@ -127,7 +119,6 @@ TEST(BridgeTest, ObdbPreviewKeepsNothingUntilKeptAndARefusalNamesNoPath)
                                "(plugin.daily-driver-obdb.base)")))
                 << log.join(QLatin1Char('\n')).toStdString();
 
-            // Kept once: a second keep, or one after a drop, has nothing to keep
             r = bridge.keepObdbPlugin(QString(), false);
             EXPECT_FALSE(isOk(r));
             EXPECT_EQ(r.value(QStringLiteral("words")).toString().toStdString(),
@@ -136,7 +127,6 @@ TEST(BridgeTest, ObdbPreviewKeepsNothingUntilKeptAndARefusalNamesNoPath)
                                                 QStringLiteral("Other OBDb"))));
             bridge.dropObdb();
             EXPECT_FALSE(isOk(bridge.keepObdbPlugin(QString(), false)));
-            // A refused preview leaves none pending either
             ASSERT_TRUE(isOk(bridge.previewObdb(obdbUrl(), 2019,
                                                 QStringLiteral("Other OBDb"))));
             QTemporaryDir from;
@@ -175,7 +165,6 @@ TEST(BridgeTest, ObdbPreviewKeepsNothingUntilKeptAndARefusalNamesNoPath)
         }
     }
     {
-        /* The bridge's year: the typed VIN's, or with "" the session's */
         SessionBridge bridge;
         EXPECT_EQ(bridge.vinModelYear(QString()), 0);
         EXPECT_EQ(bridge.vinModelYear(QStringLiteral("1FAFAKE10M0000001")),

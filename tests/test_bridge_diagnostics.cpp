@@ -1,7 +1,3 @@
-// File/layer: tests/test_bridge_diagnostics.cpp | GTest + QtCore/Network, app-layer tests
-// Testing: BRIDGE: BridgeTest.Channel*Text, Diagnostics*, InspectionEntry* (test_bridge)
-//
-// Cases for Diagnostics: identity, codes, the clear on the mock.
 
 #include <gtest/gtest.h>
 
@@ -20,9 +16,6 @@
 
 #include "bridge_support.h"
 
-/* The identity line (ADR-0021): each answered item by name, the refused
- * requests with their codes, the unanswered count; a request outside the
- * list is named by its bytes, an empty answer says so. */
 TEST(BridgeTest, ChannelIdentityTextNamesWhatTheEcuSaid)
 {
     const auto item = [](std::initializer_list<uint8_t> request, uint8_t outcome,
@@ -182,7 +175,6 @@ TEST(BridgeTest, ADiagnosticsReportReadsAsItsLineItsEntryAndItsFile)
             EXPECT_EQ(list.value("outcome").toString(),
                       QStringLiteral("answered"));
             EXPECT_EQ(list.value("codes").toStringList(), codes.at(l));
-            // Each code's title beside it, "" with none (ADR-0044)
             const QStringList listed = list.value("titles").toStringList();
             ASSERT_EQ(listed.size(), codes.at(l).size());
             for (int i = 0; i < listed.size(); ++i) {
@@ -238,7 +230,6 @@ TEST(BridgeTest, ADiagnosticsReportReadsAsItsLineItsEntryAndItsFile)
         EXPECT_EQ(value(freeze, 3).value("unit").toString(),
                   QStringLiteral("km/h"));
 
-        /* The same report in imperial units: the values convert, as Live's do */
         const QVariantMap us =
             SessionBridge::diagnosticsEntry(d, ECUIO_UNITS_IMPERIAL)
                 .value("freeze")
@@ -251,7 +242,6 @@ TEST(BridgeTest, ADiagnosticsReportReadsAsItsLineItsEntryAndItsFile)
         EXPECT_NEAR(value(us, 3).value("value").toDouble(), 80.0 / 1.609344,
                     1e-9);
 
-        /* Refusals carry their reply; an unasked report says so */
         ecuio_channel_diagnostics_t old{};
         old.flags = ECUIO_DIAG_ASKED | ECUIO_DIAG_COMPLETE;
         old.rx_id = 0x7E9;
@@ -524,9 +514,6 @@ TEST(BridgeTest, AClearIsSavedFirstSendsNothingUnsavedAndNamesEachOutcome)
     }
 }
 
-/* A clear with nothing to erase still goes out (a reset after a repair
- * is a use), and the confirmation says so: only what the ECU answered
- * counts as empty */
 TEST(BridgeTest, NothingStoredIsWhatTheEcuAnsweredEmpty)
 {
     ecuio_channel_diagnostics_t r{};
@@ -564,9 +551,6 @@ TEST(BridgeTest, NothingStoredIsWhatTheEcuAnsweredEmpty)
 }
 
 namespace {
-
-// A read report whose PID 01 answered, the first `incomplete` of the
-// monitors incomplete
 ecuio_channel_diagnostics_t readinessReport(std::initializer_list<uint8_t> ids,
                                             uint32_t incomplete,
                                             bool mil = false)
@@ -612,7 +596,6 @@ TEST(BridgeTest, DiagnosticsFollowTheSessionJudgeTheInspectionAndDescribeACode)
                 .toString();
         };
         EXPECT_EQ(speedUnit(), QStringLiteral("km/h"));
-        // the mock's light is on: the car's verdict (ADR-0045)
         EXPECT_EQ(bridge.inspection().value("verdict").toString(),
                   QStringLiteral("mil_on"));
         bridge.setUnitSystem(ECUIO_UNITS_IMPERIAL);

@@ -1,10 +1,3 @@
-// File/layer: tests/bridge_support.h | test-only, GTest + QtCore, SessionBridge
-// Testing: the helpers more than one test_bridge file uses (test_bridge)
-//
-// What the BridgeTest files share: waiting on the GUI thread, files and
-// folders, the fake J2534 DLL's control page, and the settings' scratch
-// folders. Each is inline, so every file that includes this keeps its own
-// copy and an unused one costs nothing.
 
 #pragma once
 
@@ -48,8 +41,6 @@
 #include "fake_control.h"   // the fake J2534 DLL's control page
 #endif
 
-/* The obd2 set's signals core judges unsupported against reports: what
- * ecuio_session_get_unsupported_signals hands the bridge */
 inline std::vector<uint16_t> unsupportedIds(const ecuio_channel_support_t* reports,
                                      uint32_t n)
 {
@@ -60,8 +51,6 @@ inline std::vector<uint16_t> unsupportedIds(const ecuio_channel_support_t* repor
     return ids;
 }
 
-/* Spin the GUI event loop for `ms`, letting queued invocations drain.
- * Without this, worker-posted lambdas never execute. */
 inline void spinLoop(int ms)
 {
     QEventLoop loop;
@@ -69,13 +58,6 @@ inline void spinLoop(int ms)
     loop.exec();
 }
 
-/* Poll-until-predicate with deadline, event-loop flavored. The mock's
- * 50ms cadence is a LOCAL expectation, not a CI-runner guarantee:
- * a starved macOS VM can deliver 2 frames in 200+ ms of wall clock.
- * Polling keeps the asserted CONTRACT (the
- * condition eventually holds on a healthy stream) and drops the
- * coincidence (any particular wall-clock duration). The event loop
- * must keep turning while polling: worker lambdas drain through it. */
 template <typename Predicate>
 bool spinUntil(Predicate pred, int timeout_ms, int step_ms = 50)
 {
@@ -90,9 +72,6 @@ bool spinUntil(Predicate pred, int timeout_ms, int step_ms = 50)
     return true;
 }
 
-/* Disconnect is async: connected drops at once and the teardown ends on
- * a worker thread. A test that connects again waits for it, as the UI
- * does (Connect stays disabled while disconnecting). */
 inline bool disconnectAndWait(SessionBridge& bridge, int timeout_ms = 5000)
 {
     bridge.disconnectSession();
@@ -115,7 +94,6 @@ struct RootedBridge : SessionBridge {
     }
 };
 
-/* The bridge's activity log lines, as they come */
 struct LogTap : QStringList {
     explicit LogTap(SessionBridge& bridge)
     {
@@ -132,8 +110,6 @@ inline QByteArray readFile(const QString& path)
     return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
 }
 
-/* Lines without their line ends (the recorder writes text mode, CRLF
- * on Windows). */
 inline QList<QByteArray> fileLines(const QString& path)
 {
     QList<QByteArray> lines;
@@ -149,7 +125,6 @@ inline QStringList recordingFolders(const QString& root)
     return QDir(root).entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
 }
 
-/* Restores an environment variable as it was, set or not. */
 struct EnvRestore {
     const char* name;
     bool had;
@@ -161,15 +136,11 @@ struct EnvRestore {
     EnvRestore& operator=(const EnvRestore&) = delete;
 };
 
-/* The fake ECU's diagnostics as the activity log words them (ADR-0037):
- * the fake J2534 DLL's and the mock's alike (core/src/mock_ecu.h) */
 inline const char* const kFakeEcuDiagnosticsLine =
     "ECU 0x7E8 diagnostics: MIL on; stored P0301 P0420 U0100; pending P0171 "
     "C0035 B1001; permanent P0420; readiness 8 of 8 complete; freeze frame "
     "for P0301";
 
-/* Live's plot: the rows with these ids ticked and every other numeric
- * row unticked, as a vehicle's choices set them */
 inline void plotOnly(SignalListModel* model, const std::vector<uint16_t>& ids)
 {
     QStringList plotted;
@@ -189,7 +160,6 @@ inline void plotOnly(SignalListModel* model, const std::vector<uint16_t>& ids)
     model->setPlotChoices(plotted, unplotted);
 }
 
-/* The names of the model's rows with these ids, in the model's order */
 inline QStringList namesOf(SignalListModel* model, const std::vector<uint16_t>& ids)
 {
     QStringList names;
@@ -204,9 +174,6 @@ inline QStringList namesOf(SignalListModel* model, const std::vector<uint16_t>& 
     return names;
 }
 
-/* The keys a recording of the bridge's connected session keeps the model's
- * rows with these ids under, in the model's order: core's keys for the
- * session's set, which has no signal file */
 inline QStringList keysOf(SessionBridge& bridge, SignalListModel* model,
                           const std::vector<uint16_t>& ids)
 {
@@ -238,9 +205,6 @@ inline QStringList keysOf(SessionBridge& bridge, SignalListModel* model,
     return keys;
 }
 
-/* Minimal two-signal set, built test-side. Plain assignments only:
-   designated initializers are C++20, and MSVC accepts them where GCC
-   rejects them. */
 inline void buildTestSignalSet(ecuio_signal_def_t (&defs)[2], ecuio_signal_set_t& set)
 {
     ecuio_signal_def_t& rpm = defs[0];
@@ -265,16 +229,11 @@ inline void buildTestSignalSet(ecuio_signal_def_t (&defs)[2], ecuio_signal_set_t
 
 #ifdef _WIN32
 
-/* The fake's control page; created before any session opens, so a
- * surrogate child takes its name at spawn. */
 inline fake_control::Page* fakePage()
 {
     return fake_control::create_for_this_process();
 }
 
-/* Sets one of the fake's knobs for one test, on its page (which the
- * fake in the child reads on every call), and clears it on exit,
- * so a failing ASSERT can't leak it into the next case. */
 class FakeEnvArm
 {
 public:
@@ -290,7 +249,6 @@ private:
     const char* m_name;
 };
 
-/* What the fake publishes on its page, reset for one test. */
 struct FakeHooks
 {
     FakeHooks() { EXPECT_TRUE(load()); }
@@ -311,8 +269,6 @@ struct FakeHooks
     }
 };
 
-/* A passive raw session: no requests, so the vendor calls under test
- * are the open, the engine ECU's filter and the teardown. */
 inline QString fakeUri()
 {
     return QStringLiteral("j2534://%1?profile=raw")
@@ -321,7 +277,6 @@ inline QString fakeUri()
 
 #endif  // _WIN32
 
-/* The obd2 set's row for signal id, or -1 */
 inline int obd2RowOf(uint16_t id)
 {
     const ecuio_signal_set_t* set = ecuio_obd2_signal_set();
@@ -332,7 +287,6 @@ inline int obd2RowOf(uint16_t id)
     return -1;
 }
 
-// HAVNE_SETTINGS_DIR at a scratch folder for one case, put back after
 class SettingsDirScope
 {
 public:
@@ -352,7 +306,6 @@ private:
     QByteArray m_before;
 };
 
-// A signal file of one DID on the engine ECU, named name
 inline QByteArray signalFile(const QString& name,
                       const QString& did = QStringLiteral("D100"))
 {
@@ -387,16 +340,12 @@ inline bool registered(const char* profile)
     return ecuio_profile_lookup(profile, &set) == ECUIO_OK;
 }
 
-/* The value Live shows for the signal named name, NaN with no row or no
- * value yet */
 inline double liveValue(SessionBridge& bridge, const QString& name)
 {
     SignalListModel* model = bridge.signalModel();
     for (int r = 0; r < model->rowCount(); ++r) {
         const QModelIndex i = model->index(r, 0);
         if (model->data(i, SignalListModel::NameRole).toString() == name) {
-            // ValueRole reads 0 before any value: HasValueRole says whether
-            // one came
             if (!model->data(i, SignalListModel::HasValueRole).toBool()) {
                 return std::nan("");
             }
@@ -406,10 +355,6 @@ inline double liveValue(SessionBridge& bridge, const QString& name)
     return std::nan("");
 }
 
-/* A mock session decoded by `bytes` (a file named "Recorded") kept as a
- * plugin of the user's own, profile plugin.recorded.base, recorded under
- * root until signal A has a value; the recording's folder, whose
- * signals.json is the variant's written file */
 inline QString recordWithSignalFile(SessionBridge& bridge, const QString& root,
                              const QByteArray& bytes)
 {
@@ -437,7 +382,6 @@ inline QString recordWithSignalFile(SessionBridge& bridge, const QString& root,
                              : root + QLatin1Char('/') + folders.first();
 }
 
-/* Every plugin the store keeps removed, as Remove does: how many went */
 inline int removeEveryPlugin(SessionBridge& bridge)
 {
     int gone = 0;
@@ -453,8 +397,6 @@ inline int removeEveryPlugin(SessionBridge& bridge)
     return gone;
 }
 
-/* The app's Replay of folder, at max speed: connected, and signal A
- * given a value, or the connect's error */
 inline QString replayFolder(SessionBridge& bridge, const QString& folder,
                      bool expectValue = true)
 {
@@ -474,8 +416,6 @@ inline QString replayFolder(SessionBridge& bridge, const QString& folder,
     return err;
 }
 
-// Three conditions on the mock's set: an alert ON from the first frame,
-// a danger alert ON with it, and a mark-only one that stays OFF
 inline QByteArray mockConditions()
 {
     return QByteArray(

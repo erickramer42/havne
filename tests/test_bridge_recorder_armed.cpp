@@ -1,16 +1,6 @@
-// File/layer: tests/test_bridge_recorder_armed.cpp | GTest + QtCore/Network, app-layer tests
-// Testing: BRIDGE: BridgeTest (test_bridge)
 
 #include "test_bridge_recorder_support.h"
 
-/* Settings' recordings list: a recording replays under the profile it
- * was recorded with, so a tap leaves nothing to type */
-/* A sleep while connected (ADR-0033 section 6) is one activity line saying how
- * long; a rise under a second, one before the connect, or one after the
- * disconnect says nothing. The line is never a note in the recording:
- * core writes its own asleep line (ADR-0049 section 2,
- * RecorderTest.ASleepIsAnAsleepLineWithItsLength). No runner can sleep,
- * so the seam adds to the count the bridge's tick reads */
 TEST(BridgeTest, ASleepWhileConnectedIsLoggedWithItsLength)
 {
     ScratchDir root;
@@ -19,7 +9,6 @@ TEST(BridgeTest, ASleepWhileConnectedIsLoggedWithItsLength)
     bridge.setRecordingsRootForTesting(root.path());
     LogTap log(bridge);
 
-    // Before the connect: not this session's
     bridge.addSleptForTesting(5000000);
     ASSERT_TRUE(bridge.connectSession("mock://asleep").isEmpty());
     spinLoop(300);
@@ -56,8 +45,6 @@ TEST(BridgeTest, ASleepWhileConnectedIsLoggedWithItsLength)
 
 #ifdef _WIN32
 
-/* A log on a session that asks takes the minimum, and its line and its
- * header say so (ADR-0056 section 4) */
 TEST(BridgeTest, ALogOnARequestingSessionNamesItsMinimumTime)
 {
     FakeHooks hooks;
@@ -99,12 +86,6 @@ TEST(BridgeTest, ALogOnARequestingSessionNamesItsMinimumTime)
     ASSERT_TRUE(disconnectAndWait(bridge));
 }
 
-/* A recording of a requesting session holds latency.csv (ADR-0042
- * section 3), which core writes (ADR-0049): its header is
- * ECUIO_TIMING_COLUMNS, then the worker's final snapshot at the
- * teardown, a row per request on the engine's ECU, the intervals on the
- * fake's own clock (core's 10 s snapshots, RecorderTest); the activity
- * log names the timing at the disconnect */
 TEST(BridgeTest, ARecordingKeepsReplyTimingsSnapshots)
 {
     FakeHooks hooks;
@@ -151,9 +132,6 @@ TEST(BridgeTest, ARecordingKeepsReplyTimingsSnapshots)
 #endif // _WIN32
 
 namespace {
-
-/* n rows of 0x7E8 RPM replies, 10 ms of session time apart; row i reads
- * 1000 + i rpm (41 0C, a quarter rpm a count) */
 QString writeRpmRows(const QString& folder, int n)
 {
     QByteArray text = "host_us,timestamp_us,id,flags,data\n";
@@ -171,7 +149,6 @@ QString writeRpmRows(const QString& folder, int n)
     return QStringLiteral("replay://%1?profile=obd2&speed=max").arg(folder);
 }
 
-/* signals.csv's RPM values, in order: obd2's RPM is kept under its key */
 std::vector<double> recordedRpm(const QString& root)
 {
     std::vector<double> out;
@@ -190,10 +167,6 @@ std::vector<double> recordedRpm(const QString& root)
 
 } // namespace
 
-/* One window holds a bounded number of samples, so the worker never
- * allocates: past the limit a value goes untimed and the Delivery line
- * counts it, while the row still shows the newest value and the
- * recording, which core writes (ADR-0049), holds every one */
 TEST(BridgeTest, ValuesPastTheWindowsLimitAreCountedAndLogged)
 {
     constexpr int kRows = 3000;
@@ -206,11 +179,9 @@ TEST(BridgeTest, ValuesPastTheWindowsLimitAreCountedAndLogged)
     LogTap log(bridge);
     bridge.setRecordingsRootForTesting(root.path());
     bridge.setRecording(true);
-    // A replay, compared with its source
     bridge.setRecordReplaysForTesting(true);
     bridge.setValueSampleLimitForTesting(kLimit);
     ASSERT_TRUE(bridge.connectSession(uri).isEmpty());
-    // Held, so the whole replay lands in one window
     std::this_thread::sleep_for(std::chrono::milliseconds(1500));
     ASSERT_TRUE(spinUntil(
         [&bridge]() {
@@ -241,20 +212,9 @@ TEST(BridgeTest, ValuesPastTheWindowsLimitAreCountedAndLogged)
         << delivery.first().toStdString();
 }
 
-// ---------------------------------------------------------------------------
-// Armed (ADR-0063 section 7, step 7e): the app's armed recorder, opened
-// through the log's openRecorder with ECUIO_RECORD_ARMED. The mock's speed
-// reads 0 until its first pull, well past a slow runner's first seconds, so a
-// record condition on speed below 1 km/h is ON from the first frame (a window
-// opens at once) and one above 90000 never fires.
-// ---------------------------------------------------------------------------
-
 namespace {
-
 QByteArray armedConditions(bool fires)
 {
-    // Speed below 1 km/h holds until the mock's first pull, well past a
-    // slow runner's first seconds (rpm would hold for the key-on's 15 s)
     const QByteArray bound = fires ? R"("below":1)" : R"("above":90000)";
     return QByteArray(
                R"({"havne_conditions":1,"name":"Armed test","conditions":[)"
@@ -268,7 +228,6 @@ QStringList windowFolders(const QString& root)
     return QDir(root).entryList(QDir::Dirs | QDir::NoDotAndDotDot);
 }
 
-// A bridge on the mock with an armed-test set saved and its log kept
 struct ArmedRig {
     SettingsDirScope dir;
     QTemporaryDir root;
@@ -412,8 +371,6 @@ TEST(BridgeTest, ArmedOpensAWindowOnAFiringAndIsRefusedWhereItCantArm)
         EXPECT_TRUE(windowFolders(rig.root.path()).isEmpty());
     }
     {
-        // A failed write ends Armed with the recorder's own words in the log and
-        // the Dashboard's notice, as a log's does
         ArmedRig rig(armedConditions(true));
         ASSERT_TRUE(rig.connectMock());
         ASSERT_TRUE(rig.bridge.startArmed());

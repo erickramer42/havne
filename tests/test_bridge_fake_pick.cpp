@@ -1,18 +1,12 @@
-// File/layer: tests/test_bridge_fake_pick.cpp | GTest + QtCore/Network, app-layer tests
-// Testing: BRIDGE: BridgeTest (test_bridge)
 
 #include "test_bridge_fake_support.h"
 #include "start_probe_seam.h"
 #ifdef _WIN32
 
 namespace {
-
-/* The bridge's fake-DLL cases pin the fake's first writes: the start's
- * probe is off for the binary (J2534ProbeTest has it on) */
 [[maybe_unused]] ::testing::Environment* const kStartProbeOff =
     ::testing::AddGlobalTestEnvironment(new StartProbeOff);
 
-/* The obd2 set's id for Service 01 PID pid */
 uint16_t obd2IdOf(uint8_t pid)
 {
     const ecuio_signal_set_t* set = ecuio_obd2_signal_set();
@@ -27,9 +21,6 @@ uint16_t obd2IdOf(uint8_t pid)
     return 0;
 }
 
-/* The next 16 writes after a reset of the fake's page, as the Service 01
- * PIDs they ask; empty when they don't come or one isn't a Service 01
- * request */
 std::vector<uint8_t> nextPids()
 {
     fake_control::reset(fakePage());
@@ -58,7 +49,6 @@ bool onlyThese(const std::vector<uint8_t>& pids,
            });
 }
 
-/* obd2's ranked PIDs (kPlotOrder): its default pick with nothing added */
 const std::vector<uint8_t> kRankedPids = {0x0C, 0x05, 0x0F, 0x10, 0x5C,
                                           0x0D, 0x04, 0x0E, 0x06, 0x07,
                                           0x0B, 0x42, 0x49, 0x44};
@@ -97,7 +87,6 @@ bool unaskedRow(SignalListModel* model, uint16_t id)
                .toBool();
 }
 
-/* The first line starting with prefix, or -1 */
 int lineStarting(const QStringList& log, const QString& prefix)
 {
     for (int i = 0; i < log.size(); ++i) {
@@ -115,8 +104,6 @@ QString fakeObd2PickUri()
         .arg(QString::fromUtf8(FAKE_J2534_DLL_PATH));
 }
 
-/* A set past a rotation (tests/car_sized_set.h), asked only its picks
- * (ADR-0065): unranked, and a copy that ranks every def */
 const char* const kCarSet = "bridge-car";
 const char* const kCarRanked = "bridge-car-ranked";
 
@@ -204,7 +191,6 @@ TEST(BridgeTest, ThePickAsksTheProbesAnswererTheRankedRowsTheGaugesAndTheTicks)
             FakeHooks hooks;
             SessionBridge bridge;
             LogTap log(bridge);
-            // Set while disconnected: Throttle Position, which obd2 doesn't rank
             bridge.setPickGauges({QVariant(QStringList{
                 QStringLiteral("id:9"), QStringLiteral("id:7006")})});
             ASSERT_TRUE(bridge.connectSession(fakeObd2PickUri()).isEmpty());
@@ -235,7 +221,6 @@ TEST(BridgeTest, ThePickAsksTheProbesAnswererTheRankedRowsTheGaugesAndTheTicks)
             EXPECT_FALSE(unaskedRow(model, ECUIO_OBD2_SIG_RPM_ID));
             EXPECT_GT(model->unaskedCount(), 0);
 
-            // A tick asks the row
             model->toggleSubscribed(
                 modelRowOf(model, ECUIO_OBD2_SIG_FUEL_LEVEL_ID));
             ASSERT_TRUE(spinUntil(
@@ -257,7 +242,6 @@ TEST(BridgeTest, ThePickAsksTheProbesAnswererTheRankedRowsTheGaugesAndTheTicks)
                 15000, 10))
                 << "Fuel Level's PID never went out";
 
-            // A gauge taken away stops asking its signal
             bridge.setPickGauges({});
             ASSERT_TRUE(spinUntil(
                 [&]() { return unaskedRow(model, ECUIO_OBD2_SIG_THROTTLE_ID); },
@@ -291,7 +275,6 @@ TEST(BridgeTest, ThePickAsksTheProbesAnswererTheRankedRowsTheGaugesAndTheTicks)
             const QString folder = root.path() + QLatin1Char('/') + folders[0];
             const QByteArray events =
                 readFile(folder + QStringLiteral("/events.log"));
-            // Picks go by key: Engine Load, Coolant Temp, RPM, then Fuel Level
             EXPECT_TRUE(events.contains(
                 "\npick  7E8:4104:2.0:8,7E8:4105:2.0:8,7E8:410C:2.0:16,"))
                 << events.toStdString();
@@ -327,7 +310,6 @@ TEST(BridgeTest, ThePickAsksTheProbesAnswererTheRankedRowsTheGaugesAndTheTicks)
                 const auto writes = [] {
                     return fake_control::writes(fakePage());
                 };
-                // a request chosen before a change may still go out: still for 300 ms first
                 const auto stillWrites = [&]() -> uint32_t {
                     uint32_t last = writes();
                     QElapsedTimer still;
@@ -433,10 +415,6 @@ TEST(BridgeTest, ThePickAsksTheProbesAnswererTheRankedRowsTheGaugesAndTheTicks)
     }
 }
 
-/* Start log over the fake ECU (ADR-0056 sections 2 and 3): the session
- * asks the plotted PIDs alone, ticks on Live meanwhile leave that so,
- * the recording's time starts at Start (not at the connect), and Stop
- * asks the default pick again, saying so. */
 TEST(BridgeTest, ALogAsksThePlottedPidsAlone)
 {
     FakeHooks hooks;
@@ -458,7 +436,6 @@ TEST(BridgeTest, ALogAsksThePlottedPidsAlone)
     plotOnly(model, picks);
     ASSERT_EQ(model->subscribedCount(), 2);
     const QStringList pickKeys = keysOf(bridge, model, picks);
-    // A session old enough that a recording timed from its start shows it
     ASSERT_TRUE(spinUntil([&]() { return age.elapsed() >= 2000; }, 10000));
     const std::vector<uint8_t> before = nextPids();
     ASSERT_FALSE(before.empty());
@@ -472,7 +449,6 @@ TEST(BridgeTest, ALogAsksThePlottedPidsAlone)
                           15000, 10))
         << "the rotation never narrowed to 0C and 0D";
 
-    // A tick meanwhile plots the row and leaves the focus as it was
     plotOnly(model, {picks[0], picks[1], obd2IdOf(0x05)});
     ASSERT_EQ(model->subscribedCount(), 3);
     for (int round = 0; round < 2; ++round) {
@@ -483,7 +459,6 @@ TEST(BridgeTest, ALogAsksThePlottedPidsAlone)
     LogTap log(bridge);
     bridge.stopLog();
     ASSERT_EQ(stopped, QStringList{folder});
-    // The ticked rows are ranked ones: the pick is obd2's ranked PIDs
     EXPECT_GT(lineStarting(log, QStringLiteral("Asking 14 signals: ")),
               lineStarting(log, QStringLiteral("Log stopped: ")))
         << log.join('\n').toStdString();
@@ -509,9 +484,6 @@ TEST(BridgeTest, ALogAsksThePlottedPidsAlone)
         << events.toStdString();
 }
 
-/* A focus core refuses (under ?poll=0x0C, 0D alone leaves nothing to
- * ask) refuses Start log with core's words and opens no folder; the
- * polled PID's is taken. */
 TEST(BridgeTest, AFocusCoreRefusesStartsNoLog)
 {
     FakeHooks hooks;
@@ -646,8 +618,6 @@ TEST(BridgeTest, APickSaysItsMinimumTimeOrGivesWayToTheWholeSet)
     }
     {
         FakeHooks hooks;
-        // Past the page's 31 characters: the environment, which the surrogate
-        // child takes at its spawn
         EnvRestore restore("ECUIO_FAKE_WITHHELD_PIDS");
         qputenv("ECUIO_FAKE_WITHHELD_PIDS",
                 "0C,05,0F,10,5C,0D,04,0E,06,07,0B,42,49,44");
@@ -742,8 +712,6 @@ TEST(BridgeTest, LiveNamesAndCountsTheFakeEcusRefusalsForEachSession)
         QObject::connect(&bridge, &SessionBridge::refusedUnnamedChanged,
                          [&changed]() { ++changed; });
         ASSERT_TRUE(bridge.connectSession(uri).isEmpty());
-        // The two refusals past the list can land on either side of a 100 ms
-        // tick, so the text may read "1 more request" first: wait for both
         const QString both =
             QStringLiteral("ECU 0x7E8 refused 2 more requests");
         ASSERT_TRUE(

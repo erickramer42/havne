@@ -1,5 +1,3 @@
-// File/layer: tests/test_bridge_signalfiles_picks.cpp | GTest + QtCore/Network, app-layer tests
-// Testing: BRIDGE: BridgeTest (test_bridge)
 
 #include "test_bridge_signalfiles_support.h"
 
@@ -83,7 +81,6 @@ TEST(BridgeTest, AFileIsReadAndSavedWithinItsBoundsAndNamesNoPath)
             EXPECT_EQ(f.readAll(), before)
                 << "an existing file is never touched";
         };
-        // Past the bound: refused before anything is opened
         QVariantMap r = bridge.saveLayoutFile(
             QString(SessionBridge::layoutFileMaxBytes + 1, QLatin1Char('x')),
             target);
@@ -91,14 +88,11 @@ TEST(BridgeTest, AFileIsReadAndSavedWithinItsBoundsAndNamesNoPath)
         EXPECT_EQ(r.value(QStringLiteral("words")).toString().toStdString(),
                   "The layout is over 82400 bytes, a layout file's most");
         unchanged();
-        // Nothing to save
         r = bridge.saveLayoutFile(QString(), target);
         EXPECT_FALSE(isOk(r));
         EXPECT_EQ(r.value(QStringLiteral("words")).toString().toStdString(),
                   "There is no layout to save");
         unchanged();
-        // A target that can't take a file: a folder stays a folder, nothing
-        // is removed, and the words name no path
         r = bridge.saveLayoutFile(QStringLiteral("{}"),
                                   QUrl::fromLocalFile(dir.path()));
         EXPECT_FALSE(isOk(r));
@@ -119,9 +113,6 @@ TEST(BridgeTest, AFileIsReadAndSavedWithinItsBoundsAndNamesNoPath)
 TEST(BridgeTest, APickersUriOpensByTheTextItCameAs)
 {
     {
-        // Android's document picker hands back a URI's text, encoded: the URL made of
-        // it opens by that same text, so the content resolver is asked for the
-        // document picked, its escapes and parentheses as they came
         for (const char* uri : {
                  "content://com.android.externalstorage.documents/document/"
                  "primary%3ADownload%2Fname%20(1).json",

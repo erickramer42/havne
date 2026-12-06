@@ -1,5 +1,3 @@
-// File/layer: tests/test_bridge_conditions_alloc.cpp | GTest + QtCore/Network, app-layer tests
-// Testing: BRIDGE: BridgeTest (test_bridge)
 
 #include "test_bridge_conditions_support.h"
 
@@ -28,7 +26,6 @@ TEST(BridgeTest, TheConditionEventsAndThePlayerAllocateNothing)
             bridge.dispatchConditionsForTesting(events, 3);
         }
         EXPECT_EQ(new_counter::on_this_thread() - before, 0ul);
-        // Each landed: no tick ran between them, and the mock never moves
         EXPECT_TRUE(spinUntil(
             [&log]() {
                 return log.contains(

@@ -1,5 +1,3 @@
-// File/layer: tests/test_bridge_fake_support.h | GTest + QtCore/Network, app-layer tests
-// Testing: BRIDGE: the helpers of test_bridge_fake*.cpp (test_bridge)
 
 #pragma once
 
@@ -19,7 +17,6 @@
 #include <initializer_list>
 #include <memory>
 #include <vector>
-
 
 #ifdef _WIN32
 #ifndef NOMINMAX
