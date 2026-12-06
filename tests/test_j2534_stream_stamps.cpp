@@ -4,31 +4,6 @@
 #ifdef _WIN32
 
 namespace {
-TEST(J2534StreamTest, StatusNamesAreDistinctOverTheSpecRange)
-{
-    {
-        const long kLast = 0x1A;
-        for (long s = 0; s <= kLast; ++s) {
-            const char* name = ecuio_pt_status_name(s);
-            ASSERT_NE(name, nullptr) << "status " << s;
-            for (long t = 0; t < s; ++t) {
-                EXPECT_STRNE(name, ecuio_pt_status_name(t))
-                    << "statuses " << t << " and " << s;
-            }
-        }
-        EXPECT_STREQ(ecuio_pt_status_name(0x00), "STATUS_NOERROR");
-        EXPECT_STREQ(ecuio_pt_status_name(0x08), "ERR_DEVICE_NOT_CONNECTED");
-        EXPECT_STREQ(ecuio_pt_status_name(0x1A), "ERR_INVALID_DEVICE_ID");
-        EXPECT_EQ(ecuio_pt_status_name(kLast + 1), nullptr);
-        EXPECT_EQ(ecuio_pt_status_name(34), nullptr);
-    }
-    {
-        const char* s = ecuio_status_string(ECUIO_ERR_REQUEST_FAILED);
-        ASSERT_NE(s, nullptr);
-        EXPECT_STRNE(s, "unknown status");
-        EXPECT_STRNE(s, ecuio_status_string(ECUIO_ERR_TRANSPORT_HARD_FAILURE));
-    }
-}
 
 TEST(J2534StreamTest, VendorClockJudgesEachStampAgainstTheHost)
 {

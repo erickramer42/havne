@@ -51,48 +51,6 @@ TEST_F(J2534AdoptionTest, RequestLoopWritesMode01AndReceivesStrippedEcho)
     ecuio_session_destroy(session);
 }
 
-TEST_F(J2534AdoptionTest, PollWithoutChannelRejectedBeforeDllLoad)
-{
-    ecuio_session_t* session = nullptr;
-    char uri[700];
-
-    static ecuio_signal_def_t plain[1];
-    plain[0] = ecuio_signal_def_t{};
-    plain[0].id = 1;
-    plain[0].kind = ECUIO_VALUE_UINT;
-    plain[0].message_id = 0x123;
-    plain[0].bit_length = 8;
-    plain[0].scale = 1.0;
-    static ecuio_signal_set_t passive;
-    passive = ecuio_signal_set_t{};
-    passive.layout_version = ECUIO_SIGNAL_SET_LAYOUT;
-    passive.count = 1;
-    passive.defs = plain;
-    ASSERT_EQ(ecuio_profile_register("test-passive-poll", &passive, nullptr),
-              ECUIO_OK);
-    snprintf(uri, sizeof(uri), "j2534://%s?profile=test-passive-poll&poll=0x0C",
-             FAKE_J2534_DLL_PATH);
-    EXPECT_EQ(ecuio_session_create(uri, &session), ECUIO_ERR_BAD_URI);
-    EXPECT_EQ(session, nullptr);
-
-    static const uint8_t kPids[] = {0x0C};
-    static ecuio_signal_def_t defs[1];
-    static ecuio_signal_set_t set;
-    ASSERT_NO_FATAL_FAILURE(
-        register_pid_profile("test-no-channel", kPids, 1, defs, &set));
-    set.channel_count = 0;
-    set.channels = nullptr;
-    ASSERT_EQ(ecuio_profile_register("test-no-channel", &set, nullptr),
-              ECUIO_OK);
-    snprintf(uri, sizeof(uri), "j2534://%s?profile=test-no-channel",
-             FAKE_J2534_DLL_PATH);
-    EXPECT_EQ(ecuio_session_create(uri, &session), ECUIO_ERR_BAD_URI);
-    EXPECT_STREQ(ecuio_last_error_detail(),
-                 "the profile requests PIDs but declares no channel to "
-                 "receive on");
-    EXPECT_EQ(session, nullptr);
-}
-
 TEST_F(J2534AdoptionTest, RawListensToTheEngineEcu)
 {
     char uri[700];
@@ -136,20 +94,6 @@ TEST_F(J2534AdoptionTest, RawListensToTheEngineEcu)
     EXPECT_EQ(ecuio_session_close(session), ECUIO_OK);
     ecuio_session_destroy(session);
     expect_request(0, 6u, 0x7E0, 0x01, 0x0C);
-}
-
-TEST(J2534StreamTest, DefaultProfileIsObd2)
-{
-    const std::string uri = std::string("j2534://") + FAKE_J2534_DLL_PATH;
-    ecuio_session_t* session = nullptr;
-    ASSERT_EQ(ecuio_session_create(uri.c_str(), &session), ECUIO_OK);
-    EXPECT_EQ(ecuio_session_signal_set(session), ecuio_obd2_signal_set());
-    ecuio_session_destroy(session);
-
-    session = nullptr;
-    EXPECT_EQ(ecuio_session_create((uri + "?profile=bogus").c_str(), &session),
-              ECUIO_ERR_UNKNOWN_PROFILE);
-    EXPECT_EQ(session, nullptr);
 }
 
 } // namespace

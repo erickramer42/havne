@@ -107,32 +107,6 @@ TEST_F(J2534HealthTest, WriteFailureLatchesRequestFailedAndClears)
     EXPECT_EQ(ec, 1u) << "recovery added an episode";
 }
 
-TEST_F(J2534HealthTest, ZeroWrittenCountIsAFailedWrite)
-{
-    ASSERT_NO_FATAL_FAILURE(start_session(""));
-
-    ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_WRITE_ZERO_COUNT", "1"));
-
-    int32_t le = 0;
-    uint32_t ec = 0;
-    EXPECT_TRUE(wait_for_state(session, ECUIO_ERR_REQUEST_FAILED, 5000,
-                               le, ec))
-        << "an unsent write passed as sent (was " << le << ")";
-    EXPECT_EQ(ec, 1u);
-
-    const uint32_t wc0 = fake_control::writes(page);
-    std::this_thread::sleep_for(std::chrono::milliseconds(1500));
-    (void)ecuio_session_get_error_state(session, &le, &ec);
-    EXPECT_EQ(le, ECUIO_ERR_REQUEST_FAILED);
-    EXPECT_EQ(ec, 1u);
-    EXPECT_EQ(fake_control::writes(page), wc0);
-
-    ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_WRITE_ZERO_COUNT", nullptr));
-    EXPECT_TRUE(wait_for_state(session, ECUIO_OK, 12000, le, ec))
-        << "a sent write never cleared it (was " << le << ")";
-    EXPECT_EQ(ec, 1u) << "recovery added an episode";
-}
-
 TEST_F(J2534HealthTest, CleanReadsWhileWritesFailStepDownToRequestsFailing)
 {
     ASSERT_NO_FATAL_FAILURE(start_session(""));

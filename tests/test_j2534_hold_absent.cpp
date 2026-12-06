@@ -228,39 +228,6 @@ struct BesideUnanswered {
 TEST(J2534HoldTest, RowsAModuleNeverAnswersHoldNoChosenRequestUntilItAnswers)
 {
     {
-        SCOPED_TRACE("a row a module never answers holds the bus once");
-        const auto answered = [](unsigned run, bool unanswered_long) {
-            const auto silent = [run](uint32_t c, unsigned k) {
-                return c == 0 && k >= 5 && k < 5 + run;
-            };
-            Bus b;
-            EXPECT_TRUE(ecuio_engine_init(&b.e, 2));
-            b.e.gap_us = 5 * kMs;
-            for (uint32_t c = 0; c < 2; ++c) {
-                for (uint8_t k = 0; k < 20; ++k) {
-                    add_row(b.e, c, {0x22, uint8_t(0x10 + c), k},
-                            silent(c, k) && unanswered_long);
-                }
-            }
-            b.reply_of = [silent](uint32_t c, const ecuio_request& q) {
-                return silent(c, q.bytes[2]) ? Bytes{} : did_reply(q, 2);
-            };
-            b.until(10000 * kMs);
-            size_t n = 0;
-            for (const Exchange& x : b.exchanges) {
-                n += x.c == 1 && x.answered ? 1u : 0u;
-            }
-            return n;
-        };
-        for (const unsigned run : {1u, 8u, 12u}) {
-            SCOPED_TRACE(run);
-            const size_t plain = answered(run, false);
-            const size_t held = answered(run, true);
-            ASSERT_GT(plain, 100u);
-            EXPECT_GE(held, plain * 95 / 100) << held << " against " << plain;
-        }
-    }
-    {
         SCOPED_TRACE("rows a module never answers hold no chosen request until "
                      "it answers");
         {

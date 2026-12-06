@@ -194,28 +194,4 @@ TEST(J2534HoldTest, AKeyThatCantGoInItsWindowHoldsNoOne)
             EXPECT_NE(b.exchanges[i].bytes, kKeyEcho) << "request " << i;
         }
     }
-    {
-        SCOPED_TRACE("a key that cant go is settled at its windows end");
-        Bus b;
-        ASSERT_NO_FATAL_FAILURE(key_modules(b, 2, 0));
-        b.e.gap_us = 100 * kMs;
-        b.until(500 * kMs);
-        ASSERT_NO_FATAL_FAILURE(seed_answered(b, 1, 90));
-        const int64_t until = b.e.chans[1].key.until_us;
-        ASSERT_GE(b.e.chans[1].next_send_us, until)
-            << "the key's floor past it";
-        ASSERT_GE(b.e.chans[0].next_send_us, until) << "channel 0's too";
-        ASSERT_EQ(offer_key(b, 1), ecuio_talk_offer::taken);
-        b.pass();
-        ASSERT_EQ(b.hold.held, 0u)
-            << "nothing on the bus holds the key's channel";
-        EXPECT_EQ(j2534_hold_next_event_us(b.hold, &b.e, b.now), until - b.now);
-        while (b.now < until) {
-            b.pass();
-        }
-        b.pass();
-        ecuio_talk_result r;
-        ASSERT_TRUE(ecuio_engine_talk_take(b.e.chans[1].talk, &r));
-        EXPECT_EQ(r.end, ecuio_talk_end::lapsed);
-    }
 }

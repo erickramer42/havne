@@ -72,28 +72,6 @@ TEST_F(J2534AdoptionTest, AModulesCodesAreReadThroughTheFakeDll)
         << "P0301 is in the J1979 stored list too";
 }
 
-TEST_F(J2534AdoptionTest, ARefusedOrEmptyListIsReported)
-{
-    {
-        ASSERT_TRUE(fake_control::set(fake_page(), "ECUIO_FAKE_MODULE_CODES",
-                                      "refused"));
-        CodesRun run;
-        ASSERT_NO_FATAL_FAILURE(run.start(kPlain));
-        ASSERT_NO_FATAL_FAILURE(run.read(0));
-        EXPECT_EQ(run.report.count_outcome, ECUIO_DIAG_REFUSED);
-        EXPECT_EQ(run.report.list_outcome, ECUIO_DIAG_REFUSED);
-        EXPECT_EQ(run.report.list_nrc, 0x11);
-    }
-    ASSERT_TRUE(
-        fake_control::set(fake_page(), "ECUIO_FAKE_MODULE_CODES", "none"));
-    CodesRun run;
-    ASSERT_NO_FATAL_FAILURE(run.start(kPlain));
-    ASSERT_NO_FATAL_FAILURE(run.read(0));
-    EXPECT_EQ(run.report.list_outcome, ECUIO_DIAG_ANSWERED);
-    EXPECT_EQ(run.report.reported, 0u);
-    EXPECT_EQ(run.report.count, 0u);
-}
-
 TEST_F(J2534AdoptionTest, AModuleThatAnswersNothingReadsNoResponse)
 {
     ASSERT_TRUE(

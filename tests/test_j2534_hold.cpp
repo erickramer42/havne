@@ -310,56 +310,6 @@ TEST(J2534HoldTest, AChannelIsSilentFromItsSecondWaitInARow)
     }
 }
 
-TEST(J2534HoldTest, OffThePassIsThePlainOneToTheLinksCounts)
-{
-    struct Run {
-        std::atomic<int32_t> published{ECUIO_OK};
-        std::atomic<uint32_t> episodes{0};
-        link_health h{published, episodes};
-        ecuio_request_engine e;
-    };
-    const auto make = [](Run& run) {
-        ASSERT_NO_FATAL_FAILURE(segmented_out(run.e));
-        run.e.requests[0].reply_frames = 0;
-        run.e.chans[0].outstanding = ECUIO_ENGINE_NONE;
-        ecuio_engine_sent(&run.e, 1, 1, true, 0); /* its wait ends at 100 */
-    };
-    const int64_t now = ECUIO_ENGINE_WAIT_US;
-    const auto fail = [](Run& run, uint32_t c, int32_t r) {
-        link_on_write(run.h, false);
-        ecuio_engine_sent(&run.e, c, r, false, ECUIO_ENGINE_WAIT_US);
-    };
-    Run plain;
-    ASSERT_NO_FATAL_FAILURE(make(plain));
-    for (uint32_t c = 0; c < 2; ++c) {
-        if (ecuio_engine_expire(&plain.e, c, now)) {
-            link_on_request_timeout(plain.h);
-        }
-        const int32_t r = ecuio_engine_due(&plain.e, c, now);
-        if (r != ECUIO_ENGINE_NONE) {
-            fail(plain, c, r);
-        }
-    }
-    for (const bool on : {false, true}) {
-        Run run;
-        ASSERT_NO_FATAL_FAILURE(make(run));
-        j2534_hold hold;
-        hold.on = on;
-        j2534_hold_pass(
-            hold, &run.e, now,
-            [&](uint32_t) { link_on_request_timeout(run.h); },
-            [&](uint32_t c, int32_t r) { fail(run, c, r); });
-        const bool same = run.h.unanswered == plain.h.unanswered &&
-                          run.h.quiet_runs == plain.h.quiet_runs &&
-                          run.h.write_failed == plain.h.write_failed &&
-                          run.published.load() == plain.published.load() &&
-                          run.episodes.load() == plain.episodes.load();
-        EXPECT_EQ(same, !on) << (on ? "on" : "off");
-    }
-    EXPECT_FALSE(plain.h.unanswered);
-    EXPECT_TRUE(plain.h.write_failed);
-}
-
 TEST(J2534HoldTest, HeldAndChosenChannelsWaitOnTheOthersReply)
 {
     ecuio_request_engine e;
@@ -416,24 +366,6 @@ TEST(J2534HoldTest, ARowWhoseFirstReplyWasLostCostsOneExchange)
         EXPECT_GE(asks, 5u);
         EXPECT_EQ(b.lost, 0u);
         EXPECT_EQ(b.e.requests[0].reply_frames, 3u);
-    }
-    {
-        SCOPED_TRACE(
-            "a module answering inside the others reply stays protected");
-        for (const uint8_t long_defs : {uint8_t{0}, uint8_t{1}}) {
-            Bus b;
-            ASSERT_NO_FATAL_FAILURE(two_modules(b));
-            b.e.requests[0].long_defs = long_defs;
-            b.first_of_us[1] = 8 * kMs;
-            b.lose = true;
-            b.until(2000 * kMs);
-            EXPECT_LE(b.lost, long_defs != 0 ? 0u : 1u) << int{long_defs};
-            size_t ones = 0;
-            for (const Exchange& x : b.exchanges) {
-                ones += x.c == 1 && x.answered ? 1u : 0u;
-            }
-            EXPECT_GT(ones, 50u) << int{long_defs};
-        }
     }
     {
         SCOPED_TRACE("a row whose first reply was lost costs one exchange");

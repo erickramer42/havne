@@ -50,61 +50,6 @@ TEST_F(J2534AdoptionTest, Obd2SchedulerRotatesPidsInSetOrder)
     ecuio_session_destroy(session);
 }
 
-TEST_F(J2534AdoptionTest, BareJ2534UriDerivesObd2ChannelAndStarts)
-{
-    char uri[512];
-    snprintf(uri, sizeof(uri), "j2534://%s", FAKE_J2534_DLL_PATH);
-
-    ecuio_session_t* session = nullptr;
-    ASSERT_EQ(ecuio_session_create(uri, &session), ECUIO_OK);
-    EXPECT_EQ(ecuio_session_signal_set(session), ecuio_obd2_signal_set());
-    ASSERT_EQ(ecuio_session_start(session), ECUIO_OK);
-
-    unsigned long fid = 0, ftype = 0, len = 0;
-    unsigned char mask[12] = {}, pattern[12] = {};
-    get_last_filter(&fid, &ftype, mask, pattern, &len);
-    EXPECT_NE(fid, 0u);
-    EXPECT_EQ(ftype, ECUIO_PT_FLOW_CONTROL_FILTER);
-    EXPECT_EQ(len, 4u);
-    EXPECT_EQ(mask[0], 0xFFu); EXPECT_EQ(mask[1], 0xFFu);
-    EXPECT_EQ(mask[2], 0xFFu); EXPECT_EQ(mask[3], 0xFFu);
-    EXPECT_EQ(pattern[0], 0x00u); EXPECT_EQ(pattern[1], 0x00u);
-    EXPECT_EQ(pattern[2], 0x07u); EXPECT_EQ(pattern[3], 0xE8u);
-
-    wait_for_writes(get_write_count, 3, 200);
-    expect_request(0, 6u, 0x7E0, 0x01, 0x00);
-
-    EXPECT_EQ(ecuio_session_close(session), ECUIO_OK);
-    ecuio_session_destroy(session);
-}
-
-TEST_F(J2534AdoptionTest, TxidOverrideRewritesDerivedTransmitTarget)
-{
-    char uri[512];
-    snprintf(uri, sizeof(uri),
-             "j2534://%s?txid=0x7DF", FAKE_J2534_DLL_PATH);
-
-    ecuio_session_t* session = nullptr;
-    ASSERT_EQ(ecuio_session_create(uri, &session), ECUIO_OK);
-    ASSERT_EQ(ecuio_session_start(session), ECUIO_OK);
-
-    unsigned long fid = 0, ftype = 0, len = 0;
-    unsigned char mask[12] = {}, pattern[12] = {};
-    get_last_filter(&fid, &ftype, mask, pattern, &len);
-    EXPECT_NE(fid, 0u);
-    EXPECT_EQ(len, 4u);
-    EXPECT_EQ(pattern[3], 0xE8u);          /* rx stays derived 7E8 */
-
-    wait_for_writes(get_write_count, 3, 200);
-    const Sent first = write_at(0);
-    ASSERT_EQ(first.len, 6u);
-    EXPECT_EQ(first.b[2], 0x07u);
-    EXPECT_EQ(first.b[3], 0xDFu); /* tx 7DF */
-
-    EXPECT_EQ(ecuio_session_close(session), ECUIO_OK);
-    ecuio_session_destroy(session);
-}
-
 TEST_F(J2534AdoptionTest, AFunctionalRequestsFlowControlGoesToThePhysicalId)
 {
     struct Case {

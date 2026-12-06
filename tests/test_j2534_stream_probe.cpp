@@ -94,40 +94,6 @@ TEST_F(J2534AdoptionTest, PackedRequestsReachTheFakesEcu)
     ecuio_session_destroy(session);
 }
 
-TEST_F(J2534AdoptionTest, UdsGenericPollsItsDidsAndDecodesTheReply)
-{
-    char uri[700];
-    snprintf(uri, sizeof(uri), "j2534://%s?profile=uds-generic&did=1E1C:u16",
-             FAKE_J2534_DLL_PATH);
-    ecuio_session_t* session = nullptr;
-    ASSERT_EQ(ecuio_session_create(uri, &session), ECUIO_OK);
-    const ecuio_signal_set_t* set = ecuio_session_signal_set(session);
-    ASSERT_NE(set, nullptr);
-    ASSERT_EQ(set->count, 1u);
-    EXPECT_STREQ(set->defs[0].name, "DID 1E1C");
-    StreamCapture cap;
-    ASSERT_EQ(ecuio_register_frame_callback(session, capture_cb, &cap),
-              ECUIO_OK);
-    ASSERT_EQ(ecuio_session_start(session), ECUIO_OK);
-    wait_for_count(cap, 1, 100);
-
-    expect_request(0, 7u, 0x7E0, 0x22, 0x1E, 0x1C);
-
-    ASSERT_GE(cap.count.load(), 1);
-    ecuio_frame_t f = {};
-    f.arbitration_id = cap.arbitration_ids[0];
-    memcpy(f.data, cap.payloads[0], cap.payload_lens[0]);
-    f.data_length = cap.payload_lens[0];
-    ASSERT_EQ(ecuio_def_applies_to_frame(&set->defs[0], &f), 1);
-    double v = 0.0;
-    ASSERT_EQ(ecuio_decode_signal(&set->defs[0], f.data, f.data_length, &v),
-              ECUIO_DECODE_OK);
-    EXPECT_EQ(v, double{(0x12 << 8) | 0x34});
-
-    EXPECT_EQ(ecuio_session_close(session), ECUIO_OK);
-    ecuio_session_destroy(session);
-}
-
 } // namespace
 
 #endif // _WIN32

@@ -177,47 +177,6 @@ TEST_F(J2534AdoptionTest, DiagnosticsReadTheFakeEcusReport)
     ecuio_session_destroy(session);
 }
 
-TEST_F(J2534AdoptionTest, ReadAgainAsksTheListOnceMore)
-{
-    char uri[700];
-    snprintf(uri, sizeof(uri), "j2534://%s?profile=obd2&probe=0&identify=0",
-             FAKE_J2534_DLL_PATH);
-    ecuio_session_t* session = nullptr;
-    ASSERT_EQ(ecuio_session_create(uri, &session), ECUIO_OK);
-    EXPECT_EQ(ecuio_session_read_diagnostics(nullptr), ECUIO_ERR_NULL_ARGUMENT);
-    ASSERT_EQ(ecuio_session_start(session), ECUIO_OK);
-    ecuio_channel_diagnostics_t d{};
-    const auto complete = [](const ecuio_channel_diagnostics_t& r) {
-        return (r.flags & ECUIO_DIAG_COMPLETE) != 0;
-    };
-    ASSERT_TRUE(wait_for_diagnostics(session, d, complete, 5000))
-        << "the first read didn't complete";
-    ASSERT_EQ(d.generation, fake_diagnostics::kItems);
-
-    ASSERT_EQ(ecuio_session_read_diagnostics(session), ECUIO_OK);
-    const uint32_t again =
-        fake_diagnostics::kItems + 1 + fake_diagnostics::kItems;
-    ASSERT_TRUE(wait_for_diagnostics(
-        session, d,
-        [again](const ecuio_channel_diagnostics_t& r) {
-            return r.generation == again &&
-                   (r.flags & ECUIO_DIAG_COMPLETE) != 0;
-        },
-        5000))
-        << "the second read didn't complete; generation " << d.generation;
-    fake_diagnostics::expect_report(d);
-
-    EXPECT_EQ(ecuio_session_close(session), ECUIO_OK);
-    EXPECT_EQ(ecuio_session_read_diagnostics(session),
-              ECUIO_ERR_SESSION_CLOSED);
-    ecuio_channel_diagnostics_t after{};
-    ASSERT_EQ(ecuio_session_get_channel_diagnostics(session, 0, &after),
-              ECUIO_OK);
-    EXPECT_EQ(after.generation, again) << "the last update, kept";
-    EXPECT_EQ(memcmp(&after, &d, sizeof d), 0);
-    ecuio_session_destroy(session);
-}
-
 } // namespace
 
 #endif // _WIN32

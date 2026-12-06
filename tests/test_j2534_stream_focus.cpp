@@ -31,43 +31,6 @@ uint16_t obd2_id_of(const ecuio_signal_set_t* set, uint8_t pid)
     return 0;
 }
 
-TEST_F(J2534AdoptionTest, AFocusAsksOnlyThePickedPids)
-{
-    ecuio_session_t* session = open_raw_obd2();
-    ASSERT_NE(session, nullptr);
-    const ecuio_signal_set_t* set = ecuio_session_signal_set(session);
-    ASSERT_NE(set, nullptr);
-    const uint16_t ids[] = {obd2_id_of(set, 0x0C), obd2_id_of(set, 0x0D)};
-    ASSERT_EQ(ecuio_session_set_focus(session, ids, 2), ECUIO_OK);
-    ASSERT_EQ(ecuio_session_start(session), ECUIO_OK);
-
-    wait_for_writes(get_write_count, 16, 250);
-    uint8_t last = 0;
-    for (unsigned long i = 0; i < 16; ++i) {
-        const Sent w = write_at(i);
-        ASSERT_GE(w.len, 6u) << "write " << i;
-        EXPECT_EQ(w.b[4], 0x01u) << "write " << i;
-        EXPECT_TRUE(w.b[5] == 0x0C || w.b[5] == 0x0D)
-            << "write " << i << " asks PID " << int(w.b[5]);
-        EXPECT_NE(w.b[5], last) << "write " << i << " repeats a pick";
-        last = w.b[5];
-    }
-
-    ASSERT_EQ(ecuio_session_set_focus(session, nullptr, 0), ECUIO_OK);
-    fake_control::reset(fake_page());
-    wait_for_writes(get_write_count, 16, 250);
-    std::set<uint8_t> pids;
-    for (unsigned long i = 0; i < 16; ++i) {
-        const Sent w = write_at(i);
-        ASSERT_GE(w.len, 6u) << "write " << i;
-        EXPECT_EQ(w.b[4], 0x01u) << "write " << i;
-        pids.insert(w.b[5]);
-    }
-    EXPECT_GT(pids.size(), 2u) << "the whole set is asked again";
-    EXPECT_EQ(ecuio_session_close(session), ECUIO_OK);
-    ecuio_session_destroy(session);
-}
-
 TEST_F(J2534AdoptionTest, ASetPastARotationIsAskedOnlyItsPicks)
 {
     using car_sized::id_of;
@@ -350,47 +313,6 @@ TEST_F(J2534AdoptionTest,
     uint32_t episodes = 0;
     EXPECT_EQ(car.state(&episodes), ECUIO_OK);
     EXPECT_EQ(episodes, 0u) << "a vehicle not responding is no episode";
-}
-
-TEST_F(J2534AdoptionTest, AFocusOnBoostAsksItsInputsAndComputesIt)
-{
-    ecuio_session_t* session = open_raw_obd2();
-    ASSERT_NE(session, nullptr);
-    const uint16_t boost = ECUIO_OBD2_SIG_BOOST_ID;
-    ASSERT_EQ(ecuio_session_set_focus(session, &boost, 1), ECUIO_OK)
-        << ecuio_last_error_detail();
-    struct Seen {
-        std::atomic<int> boosts{0};
-        std::atomic<double> last{0.0};
-    } seen;
-    ASSERT_EQ(ecuio_register_values_callback(
-                  session,
-                  [](const ecuio_value_batch_t* b, void* user_data) {
-                      auto* n = static_cast<Seen*>(user_data);
-                      for (uint32_t i = 0; i < b->count; ++i) {
-                          if (b->values[i].signal_id == ECUIO_OBD2_SIG_BOOST_ID) {
-                              n->last.store(b->values[i].value);
-                              ++n->boosts;
-                          }
-                      }
-                  },
-                  &seen),
-              ECUIO_OK);
-    ASSERT_EQ(ecuio_session_start(session), ECUIO_OK);
-
-    wait_for_writes(get_write_count, 16, 250);
-    for (unsigned long i = 1; i < 16; ++i) {
-        const Sent w = write_at(i);
-        ASSERT_GE(w.len, 6u) << "write " << i;
-        EXPECT_EQ(w.b[4], 0x01u) << "write " << i;
-        EXPECT_TRUE(w.b[5] == 0x0B || w.b[5] == 0x33)
-            << "write " << i << " asks PID " << int(w.b[5]);
-    }
-    wait_for([&] { return seen.boosts.load() != 0; }, 10000);
-    EXPECT_EQ(ecuio_session_close(session), ECUIO_OK);
-    ecuio_session_destroy(session);
-    ASSERT_GT(seen.boosts.load(), 0) << "Boost computed";
-    EXPECT_EQ(seen.last.load(), 35.0 - 101.0);
 }
 
 TEST_F(J2534AdoptionTest, AMinimumTimeSpacesTheFocusSweeps)

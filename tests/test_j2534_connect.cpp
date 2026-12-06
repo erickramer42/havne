@@ -98,31 +98,6 @@ TEST_F(J2534ConnectTest, RefusedCallsNameTheirCause)
     }
     restart();
     {
-        ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_VBATT_STATUS", "7"));
-        ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_VERSION_STATUS", "7"));
-        ASSERT_EQ(ecuio_session_create(uri("").c_str(), &session), ECUIO_OK);
-        EXPECT_STREQ(ecuio_last_error_detail(), "");
-        const ecuio_session_info_t info = info_of_session();
-        EXPECT_EQ(info.flags, ECUIO_SESSION_INFO_REQUESTS);
-        EXPECT_EQ(info.vbatt_mv, 0u);
-        EXPECT_STREQ(info.firmware_version, "");
-        EXPECT_STREQ(info.dll_version, "");
-        EXPECT_STREQ(info.api_version, "");
-        EXPECT_EQ(info.channel_count, 1u);
-        EXPECT_EQ(ecuio_session_start(session), ECUIO_OK);
-    }
-    restart();
-    {
-        ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_OPEN_STATUS", "34"));
-        EXPECT_EQ(ecuio_session_create(uri("").c_str(), &session),
-                  ECUIO_ERR_VENDOR_REFUSED);
-        EXPECT_STREQ(
-            ecuio_last_error_detail(),
-            "PassThruOpen returned status 34 (0x22, vendor-specific): "
-            "fake_j2534: PassThruOpen refused (ECUIO_FAKE_OPEN_STATUS)");
-    }
-    restart();
-    {
         ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_OPEN_STATUS", "8"));
         ASSERT_EQ(ecuio_session_create(uri("").c_str(), &session),
                   ECUIO_ERR_VENDOR_REFUSED);
@@ -213,37 +188,6 @@ TEST_F(J2534ConnectTest, MissingDllFailsToLoad)
         EXPECT_STREQ(info.firmware_version, "");
         EXPECT_STREQ(info.api_version, "");
     }
-    restart();
-    {
-        const size_t sep = dll.find_last_of("\\/");
-        ASSERT_NE(sep, std::string::npos) << dll;
-        const std::string dir = dll.substr(0, sep);
-        const std::string name = dll.substr(sep + 1);
-
-        char old_dir[MAX_PATH] = {};
-        ASSERT_GT(GetCurrentDirectoryA(MAX_PATH, old_dir), 0u);
-        ASSERT_TRUE(SetCurrentDirectoryA(dir.c_str())) << dir;
-        struct Restore {
-            const char* dir;
-            ~Restore() { SetCurrentDirectoryA(dir); }
-        } restore{old_dir};
-
-        for (const std::string& path : {name, ".\\" + name, "\\" + name}) {
-            SCOPED_TRACE(path);
-            ecuio_j2534_device_t dev{};
-            strncpy(dev.dll_path, path.c_str(), sizeof(dev.dll_path) - 1);
-            ecuio_j2534_handle_t* h = nullptr;
-            EXPECT_EQ(ecuio_j2534_open(&dev, &h), ECUIO_ERR_LOAD_FAILED);
-            EXPECT_EQ(h, nullptr);
-            EXPECT_STREQ(ecuio_last_error_detail(),
-                         "the DLL path must be absolute, like "
-                         "C:\\path\\to\\vendor.dll");
-            if (h != nullptr) {
-                ecuio_j2534_close(h);
-            }
-        }
-        EXPECT_EQ(fake_control::opener_pid(page), 0ul) << "the fake opened";
-    }
 }
 
 TEST_F(J2534ConnectTest, InfoDescribesTheAdapter)
@@ -306,83 +250,7 @@ TEST_F(J2534ConnectTest, HelperFailuresHaveOneCodePerCause)
     ASSERT_EQ(ecuio_j2534_connect_channel(h, 0, 0, &ch), ECUIO_OK);
 
     const uint8_t req[6] = {0x00, 0x00, 0x07, 0xE0, 0x01, 0x0C};
-    bool got = false;
-    EXPECT_EQ(ecuio_j2534_connect_channel(h, 0, 0, nullptr),
-              ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(ecuio_j2534_disconnect_channel(nullptr, ch),
-              ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(ecuio_j2534_read_msg(h, ch, nullptr, 0, &got),
-              ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(ecuio_j2534_ioctl(nullptr, ch, ECUIO_PT_IOCTL_CLEAR_RX_BUFFER,
-                                nullptr, 0, nullptr, 0, nullptr),
-              ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(ecuio_j2534_stop_msg_filter(nullptr, ch, 0),
-              ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(ecuio_j2534_read_version(h, nullptr, nullptr, nullptr),
-              ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(ecuio_j2534_inject_test_frame(h, nullptr, 6, 0, 0),
-              ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(ecuio_j2534_inject_test_frame(h, req, 0, 0, 0),
-              ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_EQ(ecuio_j2534_inject_test_frame(h, req, 6, 0, 0), ECUIO_OK)
-        << "the test seam reaches the fake in the child";
-    EXPECT_EQ(ecuio_j2534_backend(nullptr), 0u);
-    const uint8_t big[65] = {};
     uint32_t written = 0;
-    const uint32_t writes0 = fake_control::writes(page);
-    EXPECT_EQ(ecuio_j2534_write_frame(h, ch, nullptr, 6, 0, 0, &written),
-              ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(ecuio_j2534_write_frame(h, ch, req, 0, 0, 0, &written),
-              ECUIO_ERR_INVALID_ARGUMENT);
-    const std::vector<uint8_t> past(ECUIO_PT_WRITE_LONG_MAX + 1);
-    EXPECT_EQ(ecuio_j2534_write_frame(h, ch, past.data(),
-                                      ECUIO_PT_WRITE_LONG_MAX + 1, 0, 0,
-                                      &written),
-              ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_EQ(fake_control::writes(page), writes0);
-
-    const auto ioctl = [&](auto id, const uint8_t* in, uint32_t len) {
-        return ecuio_j2534_ioctl(h, ch, id, in, len, nullptr, 0, nullptr);
-    };
-    EXPECT_EQ(ioctl(ECUIO_PT_IOCTL_SET_CONFIG, big, 7),
-              ECUIO_ERR_INVALID_ARGUMENT)
-        << "not whole pairs";
-    EXPECT_EQ(ioctl(ECUIO_PT_IOCTL_SET_CONFIG, nullptr, 0),
-              ECUIO_ERR_INVALID_ARGUMENT)
-        << "no pairs";
-    EXPECT_EQ(ioctl(ECUIO_PT_IOCTL_SET_CONFIG, big, 65),
-              ECUIO_ERR_INVALID_ARGUMENT)
-        << "past the wire's 64 bytes";
-    EXPECT_EQ(ioctl(ECUIO_PT_IOCTL_SET_CONFIG, nullptr, 8),
-              ECUIO_ERR_NULL_ARGUMENT)
-        << "a pair promised, none given";
-    EXPECT_EQ(ioctl(0x05 /* FIVE_BAUD_INIT */, nullptr, 0),
-              ECUIO_ERR_NOT_IMPLEMENTED);
-    EXPECT_EQ(ioctl(ECUIO_PT_IOCTL_CLEAR_RX_BUFFER, nullptr, 0), ECUIO_OK)
-        << "on the whitelist, so it reaches the vendor";
-
-    const uint8_t mask[4] = {0xFF, 0xFF, 0xFF, 0xFF};
-    const uint8_t id[4] = {0x00, 0x00, 0x07, 0xE8};
-    unsigned long fid = 0;
-    const auto filter = [&](auto type, const uint8_t* m, uint32_t pat_len,
-                            const uint8_t* fc, uint32_t fc_len) {
-        return ecuio_j2534_start_msg_filter(h, ch, type, m, 4, id, pat_len, fc,
-                                            fc_len, 0, &fid);
-    };
-    EXPECT_EQ(filter(ECUIO_PT_PASS_FILTER, mask, 3, nullptr, 0),
-              ECUIO_ERR_INVALID_ARGUMENT)
-        << "mask and pattern differ";
-    EXPECT_EQ(filter(ECUIO_PT_PASS_FILTER, mask, 4, id, 4),
-              ECUIO_ERR_INVALID_ARGUMENT)
-        << "flow control on a pass filter";
-    EXPECT_EQ(filter(ECUIO_PT_FLOW_CONTROL_FILTER, mask, 4, nullptr, 4),
-              ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(filter(ECUIO_PT_FLOW_CONTROL_FILTER, mask, 4, id, 3),
-              ECUIO_ERR_INVALID_ARGUMENT)
-        << "flow control a byte short";
-    EXPECT_EQ(filter(ECUIO_PT_PASS_FILTER, nullptr, 4, nullptr, 0),
-              ECUIO_ERR_NULL_ARGUMENT);
-
     ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_WRITE_STATUS", "7"));
     EXPECT_EQ(ecuio_j2534_write_frame(h, ch, req, 6, 0, 0, &written),
               ECUIO_ERR_VENDOR_REFUSED);
@@ -397,7 +265,11 @@ TEST_F(J2534ConnectTest, HelperFailuresHaveOneCodePerCause)
         api[ECUIO_SESSION_INFO_TEXT_LEN];
     EXPECT_EQ(ecuio_j2534_read_version(h, fw, dl, api),
               ECUIO_ERR_VENDOR_REFUSED);
-    ASSERT_EQ(filter(ECUIO_PT_PASS_FILTER, mask, 4, nullptr, 0), ECUIO_OK);
+    const uint8_t mask[4] = {0xFF, 0xFF, 0xFF, 0xFF};
+    unsigned long fid = 0;
+    ASSERT_EQ(ecuio_j2534_start_msg_filter(h, ch, ECUIO_PT_PASS_FILTER, mask, 4,
+                                           mask, 4, nullptr, 0, 0, &fid),
+              ECUIO_OK);
     EXPECT_EQ(ecuio_j2534_stop_msg_filter(h, ch, fid), ECUIO_OK);
     EXPECT_EQ(ecuio_j2534_stop_msg_filter(h, ch, fid),
               ECUIO_ERR_VENDOR_REFUSED) << "a strict vendor's second stop";

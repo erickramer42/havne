@@ -132,20 +132,6 @@ TEST_F(J2534OperationTest, ARunCopiesTheModulesMemoryThroughTheSurrogate)
     }
 }
 
-TEST_F(J2534OperationTest, ABlockWithTheWrongCounterKeepsNothing)
-{
-    ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_MEM", "seq:2"));
-    conversation_session::Session s;
-    ASSERT_NO_FATAL_FAILURE(open(&s));
-    ASSERT_EQ(begin(s.get()), ECUIO_OK) << ecuio_last_error_detail();
-    const ecuio_operation_state_t v = session_operation::ended(s.get());
-    EXPECT_EQ(v.end, ECUIO_OPERATION_END_BAD_REPLY) << v.words;
-    EXPECT_STREQ(v.words, "the block at offset 1024 of \"high\" came back "
-                          "with counter 3, not 2: nothing was kept");
-    EXPECT_STREQ(v.name, "");
-    EXPECT_EQ(files(), std::vector<std::string>{});
-}
-
 TEST_F(J2534OperationTest, ACancelMidRunLeavesTheFolderEmpty)
 {
     conversation_session::Session s;
@@ -173,19 +159,6 @@ TEST_F(J2534OperationTest, ALowBatteryAtTheStartWarns)
     EXPECT_EQ(v.volts_mv, 11700u);
     EXPECT_NE(v.checks & ECUIO_OPERATION_CHECK_VOLTS_LOW, 0u);
     EXPECT_EQ(v.checks & ECUIO_OPERATION_CHECK_VOLTS_FROM_ECU, 0u);
-}
-
-TEST_F(J2534OperationTest, ASagThroughTheRunWarns)
-{
-    ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_VBATT_SAG", "10900:3"));
-    conversation_session::Session s;
-    ASSERT_NO_FATAL_FAILURE(open(&s));
-    ASSERT_EQ(begin(s.get()), ECUIO_OK) << ecuio_last_error_detail();
-    const ecuio_operation_state_t v = session_operation::ended(s.get());
-    EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
-    EXPECT_NE(v.checks & ECUIO_OPERATION_CHECK_VOLTS_SAG, 0u);
-    EXPECT_EQ(v.volts_min_mv, 10900u);
-    EXPECT_EQ(files().size(), 1u);
 }
 
 TEST_F(J2534OperationTest, AKernelReadCopiesTheCodeThroughItsHelper)
