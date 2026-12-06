@@ -473,3 +473,25 @@ TEST(SimRecordingTest, TheLoadersRefusals)
     EXPECT_EQ(rask(capped, 0, {0x01, 0x0D}), (Bytes{0x41, 0x0D, 10}));
     EXPECT_EQ(rask(capped, 0, {0x01, 0x05}), (Bytes{0x7F, 0x01, 0x12}));
 }
+
+TEST(SimRecordingTest, AReplayEcuAnswersA19FromItsRecordingNotTheMocksCodes)
+{
+    ScratchCsv csv("sim-19", "host_us,timestamp_us,id,flags,data\n"
+                             "1,1,0x7E8,0x0,41 0C 1A F8\n");
+    std::string where = csv.path;
+    std::replace(where.begin(), where.end(), '\\', '/');
+    const std::string uri = "replay://" + where;
+    ecuio_sim_t* sim = nullptr;
+    ASSERT_EQ(ecuio_sim_create_unbound(uri.c_str(), 0, &sim), ECUIO_OK)
+        << ecuio_last_error_detail();
+    const uint8_t q[3] = {0x19, 0x02, 0xFF};
+    ecuio_sim_reply_t out[ECUIO_SIM_MAX_REPLIES];
+    uint32_t n = 0;
+    ASSERT_EQ(ecuio_sim_ask(sim, 0x7E0, q, 3, 100000, out,
+                            ECUIO_SIM_MAX_REPLIES, &n),
+              ECUIO_OK);
+    ASSERT_GE(n, 1u);
+    EXPECT_EQ(out[0].data[0], 0x7F) << "the recording holds no 19 reply";
+    EXPECT_EQ(out[0].data[1], 0x19);
+    ecuio_sim_destroy(sim);
+}
