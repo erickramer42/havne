@@ -315,6 +315,20 @@ TEST_F(SocketCanRequestTest, AReplyOnTimeSurvivesAWorkerHeldUpMidMessage)
     EXPECT_EQ(r.text, fake_ecu::kVin);
 }
 
+TEST_F(SocketCanRequestTest, AReplyInTheSocketWhenThePassBeginsIsOnTime)
+{
+    HeldWorkerRun r;
+    for (int run = 0; run < 3 && !(r.on_time && r.in_order); ++run) {
+        BurstGate gate;
+        r = run_held_worker(&gate);
+    }
+    EXPECT_TRUE(r.segmented) << "the Consecutive Frames never went";
+    ASSERT_TRUE(r.on_time) << "the ECU's thread was late in three runs";
+    ASSERT_TRUE(r.in_order) << "the bus reordered the VIN in three runs";
+    EXPECT_EQ(r.outcome, ECUIO_IDENTITY_ANSWERED);
+    EXPECT_EQ(r.text, fake_ecu::kVin);
+}
+
 /* On the wire: every request is a Single Frame of 8 bytes to 0x7E0, and
  * each First Frame from 0x7E8 gets exactly one Flow Control frame, Clear
  * To Send with block size 0 and STmin 0, before its Consecutive Frames */

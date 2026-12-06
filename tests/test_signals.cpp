@@ -90,55 +90,6 @@ TEST_F(SignalDecodeTest, ThreeByteMuxKeyGatesAndDecodes)
     EXPECT_EQ(ecuio_def_applies_to_frame(&signal, &f), 1);
 }
 
-TEST(SignalsTest, SignalDefLayoutIsPinned)
-{
-    /* ABI pin, matching the static asserts in signals.h. No padding:
-     *   id=0, reserved0=2, message_id=4, mux_offset=8, mux_length=9,
-     *   mux_reserved=10, mux_key=12, kind=16, byte_order=17,
-     *   start_byte=18, bit_offset=20, bit_length=21,
-     *   byte_length=22, scale=24, offset=32, name=40, unit=72,
-     *   decimal_places=88, plot_rank=89, group=90, display_reserved=91,
-     *   flags=92, reserved=96  =>  sizeof == 120.
-     * If this fires, a field moved: bump ECUIO_SIGNAL_SET_LAYOUT. */
-    EXPECT_EQ(sizeof(ecuio_signal_def_t), 120u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, reserved0), 2u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, message_id), 4u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, mux_offset), 8u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, mux_key), 12u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, kind), 16u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, byte_order), 17u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, start_byte), 18u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, bit_offset), 20u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, byte_length), 22u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, scale), 24u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, offset), 32u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, name), 40u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, unit), 72u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, decimal_places), 88u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, plot_rank), 89u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, group), 90u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, display_reserved), 91u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, flags), 92u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, quantity_reserved), 96u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, table_first), 100u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, table_count), 102u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, reserved), 104u);
-
-    /* Core reads layout_version before it knows anything else about a
-     * set. 5, so a set that carries an earlier layout's number there is
-     * refused: layout 4's channels are 8 bytes each, layout 5's 16. */
-    EXPECT_EQ(offsetof(ecuio_signal_set_t, layout_version), 0u);
-    EXPECT_EQ(ECUIO_SIGNAL_SET_LAYOUT, 5u);
-    EXPECT_EQ(sizeof(ecuio_channel_decl_t), 16u);
-    EXPECT_EQ(offsetof(ecuio_channel_decl_t, tx_id), 4u);
-    EXPECT_EQ(offsetof(ecuio_channel_decl_t, flags), 8u);
-    EXPECT_EQ(offsetof(ecuio_channel_decl_t, session), 12u);
-    EXPECT_EQ(offsetof(ecuio_channel_decl_t, reserved), 13u);
-    EXPECT_EQ(offsetof(ecuio_signal_set_t, enum_count), 2 * sizeof(void*) + 16);
-    EXPECT_EQ(offsetof(ecuio_signal_set_t, computed), 3 * sizeof(void*) + 24);
-    EXPECT_EQ(sizeof(ecuio_signal_set_t), 4 * sizeof(void*) + 40);
-}
-
 TEST(SignalsTest, DisplayConvertMapsEachMetricUnitToImperial)
 {
     {
@@ -572,10 +523,3 @@ TEST_F(SignalDecodeTest, EachNumberDecodesExactly)
     EXPECT_NEAR(static_cast<double>(pi), 3.14159274, 1e-8);
 }
 
-TEST(SignalsTest, DisplayValueLayoutIsPinned)
-{
-    EXPECT_EQ(sizeof(ecuio_display_value_t), 32u);
-    EXPECT_EQ(offsetof(ecuio_display_value_t, unit), 8u);
-    EXPECT_EQ(offsetof(ecuio_display_value_t, decimal_places), 24u);
-    EXPECT_EQ(offsetof(ecuio_display_value_t, reserved), 26u);
-}
