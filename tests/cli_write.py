@@ -153,9 +153,8 @@ def chain_case(c):
             or w.get("sectors") != 2 or w.get("sectors_done") != 2
             or w.get("recovery") != "none" or "copy_other_version" in checks
             or "ident_matched" not in checks or "clear-module" not in lines
-            or len(closing) != 2
-            or "7E8  19 02 AF  before the clear: " not in closing[0]
-            or "7E8  14 FF FF FF  answered" not in closing[1]):
+            or len(closing) != 1
+            or "7E8  14 FF FF FF  answered" not in closing[0]):
         return (f"chain, restore: exit {code} {w!r} {checks!r} {lines!r} "
                 f"{closing!r} {err!r}")
     return None

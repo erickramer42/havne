@@ -8,7 +8,7 @@
 // bytes into manifest.json and the files the loader asks for in turn.
 // What follows (the packed file's 0x1E, or the first piece the folder's
 // loader didn't ask for) is a fixture file read against the plugin
-// loaded. fuzz/README.md lists what each input must hold to.
+// loaded. docs/testing.md lists what each input must hold to.
 
 #include <ecuio/core.h>
 #include <ecuio/dump.h>
@@ -476,22 +476,6 @@ void check_kernel(const ecuio_plugin_t* a, const ecuio_plugin_t* b, uint32_t op,
     }
 }
 
-uint32_t closing_routines(const ecuio_plugin_t* a, uint32_t op, uint32_t count)
-{
-    uint32_t n = 0;
-    for (uint32_t i = 0; i < count; ++i) {
-        ecuio_plugin_operation_closing_t c{};
-        c.struct_size = sizeof c;
-        check(ecuio_plugin_operation_closing(a, op, i, &c) == ECUIO_OK);
-        n += c.length == 4 && c.request[0] == 0x31 && c.request[1] == 0x01 &&
-                     !(c.request[2] == 0xFF &&
-                       (c.request[3] == 0x00 || c.request[3] == 0x01))
-                 ? 1u
-                 : 0u;
-    }
-    return n;
-}
-
 void check_idents(const ecuio_plugin_t* a, uint32_t op, uint32_t count,
                   uint32_t services, bool flash)
 {
@@ -712,7 +696,8 @@ void check_operations(const ecuio_plugin_t* a, const ecuio_plugin_t* b,
         check(ecuio_plugin_operation(a, i, &op) == ECUIO_OK);
         check(ecuio_plugin_operation(b, i, &same) == ECUIO_OK);
         check(memcmp(&op, &same, sizeof op) == 0);
-        check(op.struct_size == sizeof op && op.flags == 0);
+        check(op.struct_size == sizeof op &&
+              (op.flags & ~ECUIO_OPERATION_CLOSING_IGNORED) == 0);
         const bool kernel = op.kind == ECUIO_OPERATION_KIND_KERNEL_READ;
         const bool flash = op.kind == ECUIO_OPERATION_KIND_FLASH;
         check(op.kind == ECUIO_OPERATION_KIND_DUMP || kernel || flash);
@@ -736,12 +721,8 @@ void check_operations(const ecuio_plugin_t* a, const ecuio_plugin_t* b,
         check(flash ? op.leave == ECUIO_OPERATION_LEAVE_RESET
               : session == ECUIO_STEP_SESSION_PROGRAMMING
                   ? op.leave == ECUIO_OPERATION_LEAVE_DEFAULT ||
-                        op.leave == ECUIO_OPERATION_LEAVE_RESET ||
-                        op.leave == ECUIO_OPERATION_LEAVE_ROUTINE
+                        op.leave == ECUIO_OPERATION_LEAVE_RESET
                   : op.leave == 0);
-        check(op.leave != ECUIO_OPERATION_LEAVE_ROUTINE ||
-              (closing_routines(a, i, op.closing_count) == 1 &&
-               (!kernel || op.ident_count == 0)));
         check_kernel(a, b, i, op.step_count, kernel);
         check_flash(a, b, i, op, declared_steps(root, i));
         check(op.image_bytes <= ECUIO_DUMP_IMAGE_MAX);
