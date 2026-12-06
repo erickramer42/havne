@@ -2,12 +2,11 @@ import codecs
 import csv
 import os
 import signal
-import threading
 
 import pytest
 
 import havne
-from conftest import FINDINGS, Asks, cli, line_of, nothing_made, partials
+from conftest import FINDINGS, Asks, cli, line_of, meets_the_cancel, nothing_made, partials
 
 CLASSES = ("identification", "unattributable", "text_values", "activity", "vin_shaped",
            "vin_masked")
@@ -440,41 +439,9 @@ def test_a_stop_at_each_ask_in_turn_leaves_nothing(tmp_path, run):
         assert not [n for n in os.listdir(tmp_path) if ".partial-" in n]
 
 
-def test_an_exception_in_the_cancel_reaches_the_caller(tmp_path, run):
-    asks = Asks(1, RuntimeError("the caller's own"))
-    with pytest.raises(RuntimeError, match="the caller's own"):
-        run(tmp_path, "raised", asks)
-    assert asks.asked == 1 and nothing_made(tmp_path, "raised")
-    asks = Asks(2, KeyboardInterrupt())
-    with pytest.raises(KeyboardInterrupt):
-        run(tmp_path, "interrupted", asks)
-    assert asks.asked == 2 and nothing_made(tmp_path, "interrupted")
-
-
-def test_a_ctrl_c_stops_the_call_at_its_next_ask(tmp_path, run):
-    during = []
-
-    def ctrl_c():
-        during.append(signal.getsignal(signal.SIGINT))
-        signal.raise_signal(signal.SIGINT)
-        return False
-
-    asks = Asks(1, ctrl_c)
-    with pytest.raises(KeyboardInterrupt):
-        run(tmp_path, "ctrl-c", asks)
-    assert asks.asked == 1 and nothing_made(tmp_path, "ctrl-c")
-    assert during[0] is not signal.default_int_handler
-    assert signal.getsignal(signal.SIGINT) is signal.default_int_handler
-
-
-def test_a_call_off_the_main_thread_leaves_the_handler_alone(tmp_path, run):
-    got = []
-    asks = Asks()
-    thread = threading.Thread(target=lambda: got.append(run(tmp_path, "thread", asks)))
-    thread.start()
-    thread.join()
-    assert len(got) == 1 and asks.asked >= 2
-    assert signal.getsignal(signal.SIGINT) is signal.default_int_handler
+def test_an_exception_a_ctrl_c_and_another_thread_meet_the_cancel_as_they_should(tmp_path, run):
+    meets_the_cancel(lambda cancel: run(tmp_path, "x", cancel))
+    assert not [n for n in os.listdir(tmp_path) if ".partial-" in n]
 
 
 def test_a_stop_during_the_readers_open_writes_nothing(tmp_path, car):

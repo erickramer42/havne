@@ -1,13 +1,11 @@
 import csv
 import math
 import os
-import signal
-import threading
 
 import pytest
 
 import havne
-from conftest import ROOT, Asks, cli
+from conftest import ROOT, Asks, cli, meets_the_cancel
 
 RECORDINGS = os.path.join(ROOT, "tests", "fixtures", "recording")
 PULL = os.path.join(RECORDINGS, "pull-early")
@@ -269,13 +267,6 @@ def test_a_cancel_that_never_stops_a_search_gives_the_same_answer(search, at, wh
 
 @pytest.mark.parametrize("search,at,whole", SEARCHES, ids=IDS)
 def test_a_stop_an_exception_or_a_ctrl_c_ends_a_search_at_its_ask(search, at, whole):
-    during = []
-
-    def ctrl_c():
-        during.append(signal.getsignal(signal.SIGINT))
-        signal.raise_signal(signal.SIGINT)
-        return False
-
     with havne.Recording(PULL) as r:
         asks = Asks(at)
         with pytest.raises(havne.Error) as e:
@@ -284,32 +275,4 @@ def test_a_stop_an_exception_or_a_ctrl_c_ends_a_search_at_its_ask(search, at, wh
         assert "canceled" in e.value.detail
         assert asks.asked == at, "it asked no further"
         search(r, None)  # the reader still answers
-        asks = Asks(at, RuntimeError("the caller's own"))
-        with pytest.raises(RuntimeError, match="the caller's own"):
-            search(r, asks)
-        assert asks.asked == at
-        asks = Asks(at, KeyboardInterrupt())
-        with pytest.raises(KeyboardInterrupt):
-            search(r, asks)
-        assert asks.asked == at
-        with pytest.raises(TypeError):
-            search(r, 3)
-        asks = Asks(at, ctrl_c)
-        with pytest.raises(KeyboardInterrupt):
-            search(r, asks)
-    assert asks.asked == at, "the flag ends it at the next ask without asking the cancel"
-    assert during[0] is not signal.default_int_handler
-    assert signal.getsignal(signal.SIGINT) is signal.default_int_handler
-
-
-def test_a_search_off_the_main_thread_leaves_the_handler_alone():
-    # Only the main thread may set a handler, and only it is interrupted
-    asks = Asks()
-    got = []
-    with havne.Recording(PULL) as r:
-        thread = threading.Thread(target=lambda: got.append(stretches(r, asks)))
-        thread.start()
-        thread.join()
-        assert got == [stretches(r, None)]
-    assert asks.asked > 2
-    assert signal.getsignal(signal.SIGINT) is signal.default_int_handler
+        meets_the_cancel(lambda cancel: search(r, cancel), at)

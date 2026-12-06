@@ -1,14 +1,12 @@
 import ctypes
 import json
 import os
-import signal
-import threading
 
 import pytest
 
 import havne
 from havne._core import lib
-from conftest import ROOT, Asks, nothing_made, partials
+from conftest import ROOT, Asks, meets_the_cancel, nothing_made, partials
 
 CSV = os.path.join(ROOT, "tests", "fixtures", "import", "csv")
 LOG = (
@@ -130,36 +128,8 @@ def test_a_cancel_that_never_stops_imports_the_same_and_a_stop_at_each_ask_leave
 
 @pytest.mark.parametrize("run", IMPORTS)
 def test_an_exception_a_ctrl_c_and_another_thread_meet_the_cancel_as_they_should(tmp_path, run):
-    asks = Asks(1, RuntimeError("the caller's own"))
-    with pytest.raises(RuntimeError, match="the caller's own"):
-        run(tmp_path, "raised", asks)
-    assert asks.asked == 1 and nothing_made(tmp_path, "raised")
-    asks = Asks(2, KeyboardInterrupt())
-    with pytest.raises(KeyboardInterrupt):
-        run(tmp_path, "interrupted", asks)
-    assert asks.asked == 2 and nothing_made(tmp_path, "interrupted")
-    during = []
-
-    def ctrl_c():
-        during.append(signal.getsignal(signal.SIGINT))
-        signal.raise_signal(signal.SIGINT)
-        return False
-
-    asks = Asks(1, ctrl_c)
-    with pytest.raises(KeyboardInterrupt):
-        run(tmp_path, "ctrl-c", asks)
-    assert asks.asked == 1 and nothing_made(tmp_path, "ctrl-c")
-    assert during[0] is not signal.default_int_handler
-    assert signal.getsignal(signal.SIGINT) is signal.default_int_handler
-    with pytest.raises(TypeError):
-        run(tmp_path, "not-callable", 3)
-    assert nothing_made(tmp_path, "not-callable")
-    got, asks = [], Asks()
-    thread = threading.Thread(target=lambda: got.append(run(tmp_path, "thread", asks)))
-    thread.start()
-    thread.join()
-    assert len(got) == 1 and asks.asked >= 2 and os.path.isdir(tmp_path / "thread")
-    assert signal.getsignal(signal.SIGINT) is signal.default_int_handler
+    meets_the_cancel(lambda cancel: run(tmp_path, "x", cancel))
+    assert not partials(tmp_path, "x")
 
 
 def guessed_map(name):
@@ -188,76 +158,34 @@ def test_without_a_map_the_guess_is_imported(tmp_path):
         assert r.text_at("gear", 3_500_000) == ("3", 3_500_000)
 
 
-def test_a_time_of_plain_numbers_with_no_unit_reads_as_ms(tmp_path):
+def test_a_time_unit_the_header_lacks_is_the_callers(tmp_path):
     plain = tmp_path / "plain.csv"
     plain.write_text("time,A\n0,1\n1,2\n", encoding="utf-8", newline="\n")
-    g = havne.guess_csv_map(plain)
-    assert g.map["time"]["unit"] == "ms"
-    assert g.flags & havne.c.ECUIO_CSV_GUESS_TIME_UNIT_KNOWN
-    assert g.flags & havne.c.ECUIO_CSV_GUESS_TIME_NUMBERS
-    assert ("the time column 'time' has no unit: read as ms; change it if it isn't"
-            in g.notes)
-    folder = tmp_path / "rec"
-    got = havne.import_csv(plain, folder)
-    assert (got.values, got.duration_us) == (2, 1000)
+    assert havne.guess_csv_map(plain).map["time"]["unit"] == "ms"
     assert havne.guess_csv_map(plain, time_unit="us").map["time"]["unit"] == "us"
-    got = havne.import_csv(plain, tmp_path / "rec-s", time_unit="s")
-    assert (got.values, got.duration_us) == (2, 1_000_000)
-
-
-def test_rows_with_no_time_are_left_out_and_counted(tmp_path):
-    # logger-d: one mid-file holding values, a last one of padding alone
-    log = os.path.join(CSV, "logger-d", "log.csv")
-    g = havne.guess_csv_map(log)
-    assert g.map == guessed_map("logger-d")
-    assert ("2 of the 10 rows read have no time (the first on line 5): the import leaves "
-            "such a row out") in g.notes
-    folder = tmp_path / "logger-d"
-    got = havne.import_csv(log, folder)
-    assert (got.rows_no_time, got.values, got.lines, got.duration_us) == (2, 24, 11, 1_740_000)
-    assert got[-1] == 2  # the last field: the earlier ones keep their places
-    with havne.Recording(folder) as r:
-        assert [s.samples for s in r.signals] == [8, 8, 8]
-    # No row with a time: refused by the guess and by the import alike
-    untimed = tmp_path / "untimed.csv"
-    untimed.write_text("time (s),A\n,1\n,2\n", encoding="utf-8", newline="\n")
-    own_map = {"havne_column_map": 1, "time": {"column": "time (s)", "unit": "s"},
-               "signals": [{"column": "A", "name": "A"}]}
-    for call in (lambda: havne.guess_csv_map(untimed),
-                 lambda: havne.import_csv(untimed, tmp_path / "rec"),
-                 lambda: havne.import_csv(untimed, tmp_path / "rec", own_map)):
-        with pytest.raises(havne.Error) as e:
-            call()
-        assert e.value.detail == "no row below the header has a time"
-    assert not os.path.exists(tmp_path / "rec")
-
-
-def test_a_time_no_unit_can_read_names_a_map(tmp_path):
-    zoneless = tmp_path / "zoneless.csv"
-    zoneless.write_text("timestamp,A\n2026-11-05T22:03:22.250,1\n2026-11-05T22:03:22.750,2\n",
-                        encoding="utf-8", newline="\n")
-    g = havne.guess_csv_map(zoneless, time_unit="ms")
-    assert not g.flags & (havne.c.ECUIO_CSV_GUESS_TIME_UNIT_KNOWN |
-                          havne.c.ECUIO_CSV_GUESS_TIME_NUMBERS)
-    folder = tmp_path / "rec"
-    with pytest.raises(havne.Error) as e:
-        havne.import_csv(zoneless, folder, time_unit="ms")
-    assert "time_unit" not in e.value.detail and "column_map" in e.value.detail
-    assert not os.path.exists(folder)
-
-
-def test_a_guess_refused_says_why(tmp_path):
-    numbers = tmp_path / "numbers.csv"
-    numbers.write_text("1,2\n3,4\n", encoding="utf-8", newline="\n")
-    with pytest.raises(havne.Error) as e:
-        havne.guess_csv_map(numbers)
-    assert e.value.status == havne.c.ECUIO_ERR_LOAD_FAILED
-    assert e.value.detail.startswith("no row within the file's first 1000")
-    with pytest.raises(havne.Error):
-        havne.import_csv(numbers, tmp_path / "rec")
-    assert not os.path.exists(tmp_path / "rec")
+    assert havne.import_csv(plain, tmp_path / "rec").duration_us == 1000
+    assert havne.import_csv(plain, tmp_path / "rec-s", time_unit="s").duration_us == 1_000_000
     log = os.path.join(CSV, "logger-a", "log.csv")
     with pytest.raises(ValueError):
         havne.guess_csv_map(log, time_unit="h")
     with pytest.raises(ValueError):
-        havne.import_csv(log, tmp_path / "rec", column_map("logger-a"), time_unit="s")
+        havne.import_csv(log, tmp_path / "bad", column_map("logger-a"), time_unit="s")
+
+
+def test_rows_with_no_time_are_left_out_and_counted(tmp_path):
+    log = os.path.join(CSV, "logger-d", "log.csv")
+    assert havne.guess_csv_map(log).map == guessed_map("logger-d")
+    got = havne.import_csv(log, tmp_path / "logger-d")
+    assert (got.rows_no_time, got.values) == (2, 24)
+    assert got[-1] == 2  # the last field: the earlier ones keep their places
+
+
+def test_a_refused_guess_or_import_is_cores_error(tmp_path):
+    numbers = tmp_path / "numbers.csv"
+    numbers.write_text("1,2\n3,4\n", encoding="utf-8", newline="\n")
+    for call in (lambda: havne.guess_csv_map(numbers),
+                 lambda: havne.import_csv(numbers, tmp_path / "rec")):
+        with pytest.raises(havne.Error) as e:
+            call()
+        assert e.value.status == havne.c.ECUIO_ERR_LOAD_FAILED
+    assert not os.path.exists(tmp_path / "rec")

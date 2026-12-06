@@ -1,13 +1,11 @@
 import datetime
 import json
 import os
-import signal
-import threading
 
 import pytest
 
 import havne
-from conftest import FINDINGS, Asks, cli, line_of, nothing_made, partials, replay_uri
+from conftest import FINDINGS, Asks, cli, line_of, meets_the_cancel, nothing_made, partials, replay_uri
 from havne import health
 
 NO_SUCH = "no-such-baseline"
@@ -216,36 +214,9 @@ def test_a_cancel_that_never_stops_gives_the_same_report_and_a_stop_at_each_ask_
         assert asks.asked == at and nothing_made(tmp_path, f"stop-{at}.json")
 
 
-def test_an_exception_and_a_ctrl_c_reach_the_caller(tmp_path, run):
-    asks = Asks(1, RuntimeError("the caller's own"))
-    with pytest.raises(RuntimeError, match="the caller's own"):
-        run(tmp_path, "raised.json", asks)
-    assert nothing_made(tmp_path, "raised.json")
-    asks = Asks(2, KeyboardInterrupt())
-    with pytest.raises(KeyboardInterrupt):
-        run(tmp_path, "interrupted.json", asks)
-    assert nothing_made(tmp_path, "interrupted.json")
-    during = []
-
-    def ctrl_c():
-        during.append(signal.getsignal(signal.SIGINT))
-        signal.raise_signal(signal.SIGINT)
-        return False
-
-    with pytest.raises(KeyboardInterrupt):
-        run(tmp_path, "ctrl-c.json", Asks(1, ctrl_c))
-    assert nothing_made(tmp_path, "ctrl-c.json")
-    assert during[0] is not signal.default_int_handler
-    assert signal.getsignal(signal.SIGINT) is signal.default_int_handler
-
-
-def test_a_report_off_the_main_thread_leaves_the_handler_alone(tmp_path, run):
-    got, asks = [], Asks()
-    thread = threading.Thread(target=lambda: got.append(run(tmp_path, "thread.json", asks)))
-    thread.start()
-    thread.join()
-    assert len(got) == 1 and asks.asked >= 2
-    assert signal.getsignal(signal.SIGINT) is signal.default_int_handler
+def test_an_exception_a_ctrl_c_and_another_thread_meet_the_cancel_as_they_should(tmp_path, run):
+    meets_the_cancel(lambda cancel: run(tmp_path, "x.json", cancel))
+    assert not partials(tmp_path, "x.json")
 
 
 # --- a connected session ------------------------------------------------

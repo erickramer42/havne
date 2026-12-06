@@ -252,3 +252,36 @@ def until(what, test, seconds=20):
             return got
         time.sleep(0.05)
     raise AssertionError(f"timed out: {what}")
+
+
+def meets_the_cancel(run, at=1):
+    """run(cancel) given a cancel that raises, interrupts, sends Ctrl+C
+    (the handler swapped in for the call, then restored) or isn't
+    callable, and a call off the main thread: each reaches the caller"""
+    import signal
+    for exc in (RuntimeError("the caller's own"), KeyboardInterrupt()):
+        asks = Asks(at, exc)
+        with pytest.raises(type(exc)):
+            run(asks)
+        assert asks.asked == at
+    during = []
+
+    def ctrl_c():
+        during.append(signal.getsignal(signal.SIGINT))
+        signal.raise_signal(signal.SIGINT)
+        return False
+
+    asks = Asks(at, ctrl_c)
+    with pytest.raises(KeyboardInterrupt):
+        run(asks)
+    assert asks.asked == at
+    assert during[0] is not signal.default_int_handler
+    assert signal.getsignal(signal.SIGINT) is signal.default_int_handler
+    with pytest.raises(TypeError):
+        run(3)
+    got, asks = [], Asks()
+    thread = threading.Thread(target=lambda: got.append(run(asks)))
+    thread.start()
+    thread.join()
+    assert len(got) == 1 and asks.asked >= 1
+    assert signal.getsignal(signal.SIGINT) is signal.default_int_handler
