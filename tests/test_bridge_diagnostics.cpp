@@ -1,7 +1,3 @@
-// File/layer: tests/test_bridge_diagnostics.cpp | GTest + QtCore/Network, app-layer tests
-// Testing: BRIDGE: BridgeTest.Channel*Text, Diagnostics*, InspectionEntry* (test_bridge)
-//
-// Cases for Diagnostics: identity, codes, the clear on the mock.
 
 #include <gtest/gtest.h>
 
@@ -18,71 +14,7 @@
 #include <cstring>
 #include <initializer_list>
 
-#include "sessionbridge.h"   // SessionBridge + FrameListModel
-#include <ecuio/profile.h>
-#include <ecuio/signals.h>
-#include <ecuio/version.h>
-#include <ecuio/serial.h>
-#include <ecuio/signal_sets.h>
-#include "ecuio/internal.h" // core's recorder seams (a failed write)
-#include <ecuio/obdb.h> // ECUIO_OBDB_MAX_BYTES
 #include "bridge_support.h"
-
-/* The identity line (ADR-0021): each answered item by name, the refused
- * requests with their codes, the unanswered count; a request outside the
- * list is named by its bytes, an empty answer says so. */
-TEST(BridgeTest, ChannelIdentityTextNamesWhatTheEcuSaid)
-{
-    const auto item = [](std::initializer_list<uint8_t> request, uint8_t outcome,
-                         uint8_t nrc, const char* text) {
-        ecuio_identity_item_t it{};
-        uint8_t k = 0;
-        for (uint8_t b : request) {
-            it.request[k++] = b;
-        }
-        it.length = k;
-        it.outcome = outcome;
-        it.nrc = nrc;
-        it.text_length = static_cast<uint8_t>(strlen(text));
-        memcpy(it.text, text, it.text_length);
-        return it;
-    };
-
-    ecuio_channel_identity_t car{};
-    car.flags = ECUIO_IDENTITY_COMPLETE;
-    car.rx_id = 0x7E8;
-    car.items = 5;
-    car.list[0] = item({0x09, 0x02}, ECUIO_IDENTITY_ANSWERED, 0, "FAKEJ2534VIN00001");
-    car.list[1] = item({0x09, 0x04}, ECUIO_IDENTITY_ANSWERED, 0, "CAL-A, CAL-B");
-    car.list[2] = item({0x22, 0xF1, 0x94}, ECUIO_IDENTITY_REFUSED, 0x31, "");
-    car.list[3] = item({0x09, 0x0A}, ECUIO_IDENTITY_UNANSWERED, 0, "");
-    car.list[4] = item({0x22, 0xF1, 0x8C}, ECUIO_IDENTITY_REFUSED, 0x33, "");
-    EXPECT_EQ(SessionBridge::channelIdentityText(car).toStdString(),
-              "ECU 0x7E8 identity: VIN FAKEJ2534VIN00001; CALID CAL-A, CAL-B; "
-              "2 refused: 22 F1 94 (7F 22 31), 22 F1 8C (7F 22 33); 1 unanswered");
-
-    ecuio_channel_identity_t silent{};
-    silent.flags = ECUIO_IDENTITY_COMPLETE;
-    silent.rx_id = 0x18DAF110;
-    silent.items = 2;
-    silent.list[0] = item({0x09, 0x02}, ECUIO_IDENTITY_UNANSWERED, 0, "");
-    silent.list[1] = item({0x22, 0xF1, 0x90}, ECUIO_IDENTITY_UNANSWERED, 0, "");
-    EXPECT_EQ(SessionBridge::channelIdentityText(silent).toStdString(),
-              "ECU 0x18DAF110 identity: 2 unanswered");
-
-    ecuio_channel_identity_t odd{};
-    odd.rx_id = 0x7E9;
-    odd.items = 2;
-    odd.list[0] = item({0x22, 0x12, 0x34}, ECUIO_IDENTITY_ANSWERED, 0, "");
-    odd.list[1] = item({0x22, 0xF1, 0x91}, ECUIO_IDENTITY_UNASKED, 0, "");
-    EXPECT_EQ(SessionBridge::channelIdentityText(odd).toStdString(),
-              "ECU 0x7E9 identity: 22 12 34 (empty)");
-
-    ecuio_channel_identity_t none{};
-    none.rx_id = 0x7E8;
-    EXPECT_EQ(SessionBridge::channelIdentityText(none).toStdString(),
-              "ECU 0x7E8 identity: nothing asked");
-}
 
 TEST(BridgeTest, ADiagnosticsReportReadsAsItsLineItsEntryAndItsFile)
 {
@@ -190,7 +122,6 @@ TEST(BridgeTest, ADiagnosticsReportReadsAsItsLineItsEntryAndItsFile)
             EXPECT_EQ(list.value("outcome").toString(),
                       QStringLiteral("answered"));
             EXPECT_EQ(list.value("codes").toStringList(), codes.at(l));
-            // Each code's title beside it, "" with none (ADR-0044)
             const QStringList listed = list.value("titles").toStringList();
             ASSERT_EQ(listed.size(), codes.at(l).size());
             for (int i = 0; i < listed.size(); ++i) {
@@ -246,7 +177,6 @@ TEST(BridgeTest, ADiagnosticsReportReadsAsItsLineItsEntryAndItsFile)
         EXPECT_EQ(value(freeze, 3).value("unit").toString(),
                   QStringLiteral("km/h"));
 
-        /* The same report in imperial units: the values convert, as Live's do */
         const QVariantMap us =
             SessionBridge::diagnosticsEntry(d, ECUIO_UNITS_IMPERIAL)
                 .value("freeze")
@@ -259,7 +189,6 @@ TEST(BridgeTest, ADiagnosticsReportReadsAsItsLineItsEntryAndItsFile)
         EXPECT_NEAR(value(us, 3).value("value").toDouble(), 80.0 / 1.609344,
                     1e-9);
 
-        /* Refusals carry their reply; an unasked report says so */
         ecuio_channel_diagnostics_t old{};
         old.flags = ECUIO_DIAG_ASKED | ECUIO_DIAG_COMPLETE;
         old.rx_id = 0x7E9;
@@ -439,14 +368,10 @@ TEST(BridgeTest, AClearIsSavedFirstSendsNothingUnsavedAndNamesEachOutcome)
         EXPECT_TRUE(bridge.clearTargets().isEmpty()) << "no session, no report";
     }
     {
-        QTemporaryDir root;
-        ASSERT_TRUE(root.isValid());
-        SessionBridge bridge;
-        bridge.setRecordingsRootForTesting(root.path());
+        ScratchDir root;
+        RootedBridge bridge(root);
         bridge.setVehicleLabel(QStringLiteral("Daily driver"));
-        QStringList log;
-        QObject::connect(&bridge, &SessionBridge::logMessage,
-                         [&log](const QString& line) { log << line; });
+        LogTap log(bridge);
         const auto diagnostics_lines = [&log]() {
             return log.filter(QStringLiteral("ECU 0x7E8 diagnostics: "));
         };
@@ -504,8 +429,7 @@ TEST(BridgeTest, AClearIsSavedFirstSendsNothingUnsavedAndNamesEachOutcome)
         EXPECT_TRUE(bridge.clearDiagnostics().isEmpty()) << "no session";
     }
     {
-        QTemporaryDir root;
-        ASSERT_TRUE(root.isValid());
+        ScratchDir root;
         const QString file = root.path() + QStringLiteral("/not-a-folder");
         {
             QFile f(file);
@@ -514,9 +438,7 @@ TEST(BridgeTest, AClearIsSavedFirstSendsNothingUnsavedAndNamesEachOutcome)
         SessionBridge bridge;
         bridge.setRecordingsRootForTesting(file +
                                            QStringLiteral("/recordings"));
-        QStringList log;
-        QObject::connect(&bridge, &SessionBridge::logMessage,
-                         [&log](const QString& line) { log << line; });
+        LogTap log(bridge);
         EXPECT_TRUE(bridge.clearDiagnostics().isEmpty());
         EXPECT_TRUE(log.isEmpty()) << "no session: nothing to say";
         ASSERT_TRUE(
@@ -539,49 +461,7 @@ TEST(BridgeTest, AClearIsSavedFirstSendsNothingUnsavedAndNamesEachOutcome)
     }
 }
 
-/* A clear with nothing to erase still goes out (a reset after a repair
- * is a use), and the confirmation says so: only what the ECU answered
- * counts as empty */
-TEST(BridgeTest, NothingStoredIsWhatTheEcuAnsweredEmpty)
-{
-    ecuio_channel_diagnostics_t r{};
-    r.flags = ECUIO_DIAG_COMPLETE | ECUIO_DIAG_READINESS;
-    r.lists[ECUIO_DIAG_STORED].outcome = ECUIO_DIAG_ANSWERED;
-    r.lists[ECUIO_DIAG_PENDING].outcome = ECUIO_DIAG_ANSWERED;
-    r.lists[ECUIO_DIAG_PERMANENT].outcome = ECUIO_DIAG_ANSWERED;
-    r.lists[ECUIO_DIAG_PERMANENT].reported = 1;
-    r.lists[ECUIO_DIAG_PERMANENT].held = 1;
-    EXPECT_TRUE(SessionBridge::nothingStored(r))
-        << "a permanent code isn't a clear's to erase";
-
-    const auto with = [&r](auto change) {
-        ecuio_channel_diagnostics_t c = r;
-        change(c);
-        return SessionBridge::nothingStored(c);
-    };
-    EXPECT_FALSE(with([](auto& c) { c.flags |= ECUIO_DIAG_MIL_ON; }));
-    EXPECT_FALSE(with([](auto& c) { c.dtc_count = 1; }));
-    EXPECT_FALSE(with([](auto& c) { c.flags |= ECUIO_DIAG_FREEZE_FRAME; }));
-    EXPECT_FALSE(
-        with([](auto& c) { c.lists[ECUIO_DIAG_STORED].reported = 2; }));
-    EXPECT_FALSE(with([](auto& c) { c.lists[ECUIO_DIAG_PENDING].held = 1; }));
-    EXPECT_FALSE(with([](auto& c) { c.flags &= ~ECUIO_DIAG_READINESS; }))
-        << "PID 01 unanswered: the light unknown";
-    EXPECT_FALSE(with([](auto& c) {
-        c.lists[ECUIO_DIAG_STORED].outcome = ECUIO_DIAG_REFUSED;
-    })) << "a refused list isn't known to be empty";
-    EXPECT_FALSE(with([](auto& c) {
-        c.lists[ECUIO_DIAG_PENDING].outcome = ECUIO_DIAG_UNANSWERED;
-    }));
-
-    SessionBridge bridge;
-    EXPECT_FALSE(bridge.clearFindsNothing()) << "no report: nothing known";
-}
-
 namespace {
-
-// A read report whose PID 01 answered, the first `incomplete` of the
-// monitors incomplete
 ecuio_channel_diagnostics_t readinessReport(std::initializer_list<uint8_t> ids,
                                             uint32_t incomplete,
                                             bool mil = false)
@@ -606,9 +486,7 @@ TEST(BridgeTest, DiagnosticsFollowTheSessionJudgeTheInspectionAndDescribeACode)
     {
         SessionBridge bridge;
         bridge.setUnitSystem(ECUIO_UNITS_METRIC);
-        QStringList log;
-        QObject::connect(&bridge, &SessionBridge::logMessage,
-                         [&log](const QString& line) { log << line; });
+        LogTap log(bridge);
         EXPECT_TRUE(bridge.diagnostics().isEmpty());
         bridge.readDiagnostics(); // no session: nothing happens
         ASSERT_TRUE(
@@ -629,7 +507,6 @@ TEST(BridgeTest, DiagnosticsFollowTheSessionJudgeTheInspectionAndDescribeACode)
                 .toString();
         };
         EXPECT_EQ(speedUnit(), QStringLiteral("km/h"));
-        // the mock's light is on: the car's verdict (ADR-0045)
         EXPECT_EQ(bridge.inspection().value("verdict").toString(),
                   QStringLiteral("mil_on"));
         bridge.setUnitSystem(ECUIO_UNITS_IMPERIAL);

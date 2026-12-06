@@ -1,25 +1,17 @@
-// File/layer: tests/test_j2534_surrogate_open.cpp | GTest, HARNESS tier
-// Testing: HARNESS: J2534SurrogateTest (test_j2534_surrogate)
 
 #include "test_j2534_surrogate_support.h"
 
 #ifdef _WIN32
 
+#include "j2534_backend_fixture.h"
 #include "session_log_dir.h"
 
 #include <fcntl.h>
 #include <io.h>
 
-/* A vendor PassThruOpen that blocks (adapter absent) must
- * fail at the open's timeout with the child ALIVE, not wedge and
- * not require process-death to detect. The child inherits the parent's
- * environment, so arming the fake-side sleep from here works in the
- * cross-arch configuration too (x64 test -> x86 child). */
 TEST(J2534SurrogateTest, BlockedVendorOpenFailsAtHandshakeTimeout)
 {
     SetEnvironmentVariableA("ECUIO_FAKE_OPEN_DELAY_MS", "60000");
-    /* The open's window only: the child's startup keeps its 8 s, so a
-     * loaded machine's slow start isn't taken for the blocked vendor */
     SetEnvironmentVariableA("ECUIO_SUR_OPEN_MS", "2000");
     const auto t0 = std::chrono::steady_clock::now();
 
@@ -32,39 +24,26 @@ TEST(J2534SurrogateTest, BlockedVendorOpenFailsAtHandshakeTimeout)
     const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
         std::chrono::steady_clock::now() - t0).count();
 
-    /* Restore BEFORE assertions: a failing EXPECT would otherwise leak
-     * the knobs into later tests in this process (sequential runs). */
     SetEnvironmentVariableA("ECUIO_FAKE_OPEN_DELAY_MS", nullptr);
     SetEnvironmentVariableA("ECUIO_SUR_OPEN_MS", nullptr);
 
-    /* The vendor's call never returned: the driver's doing, not the
-     * surrogate's. */
     EXPECT_EQ(rc, ECUIO_ERR_VENDOR_REFUSED);
     EXPECT_EQ(detail, "PassThruOpen didn't return within 2000 ms; the "
                       "driver may be waiting for its adapter");
     EXPECT_EQ(h, nullptr);
-    /* Each window is judged by the client's own lines, which name the
-     * value each wait used, not by the wall clock, which load stretches:
-     * the startup kept its 8 s, the open took the knob's 2 s */
     EXPECT_NE(log.find("waiting up to 8000 ms for its pipe"), std::string::npos)
         << log;
     EXPECT_NE(log.find("no reply to OP_OPEN after 2000 ms, child alive"),
               std::string::npos)
         << log;
-    /* A floor holds under load: the open was waited out, not cut short */
     EXPECT_GE(elapsed, 2000);
 }
 
-/* The client's own lines go into the session log beside the child's, so a GUI launch (no stderr) keeps
- * both halves in one file. Each side writes whole lines, so every line
- * starts "[sur" ("[sur ..." from the client, "[surrogate ..." from the
- * child). */
 TEST(J2534SurrogateTest, ClientAndChildLinesShareTheSessionLog)
 {
     ecuio_j2534_sur_handle_t* h = nullptr;
     ASSERT_EQ(ecuio_j2534_sur_open(fake_dll_path(), fake_dll_arch(), &h), ECUIO_OK);
     const std::string path = ecuio_j2534_sur_log_path(h);
-    /* Close first: the child exits, so the file is complete. */
     ASSERT_EQ(ecuio_j2534_sur_close(h), ECUIO_OK);
     ASSERT_FALSE(path.empty()) << "the session ran without a log";
 
@@ -119,31 +98,8 @@ TEST(J2534SurrogateTest, TheClientsLinesNeverReachTheHostsStderr)
     EXPECT_EQ(err.find("[sur "), std::string::npos) << err;
 }
 
-namespace {
+using j2534_backends::EnvSwap;
 
-/* Replaces a variable for one scope and puts the previous value back:
- * the cross-arch run sets ECUIO_SURROGATE_EXE itself. */
-struct EnvSwap {
-    const char* name;
-    bool had = false;
-    char old[1024] = {};
-    EnvSwap(const char* n, const char* v) : name(n)
-    {
-        const DWORD k = GetEnvironmentVariableA(n, old, sizeof(old));
-        had = k > 0 && k < sizeof(old);
-        SetEnvironmentVariableA(n, v);
-    }
-    ~EnvSwap() { SetEnvironmentVariableA(name, had ? old : nullptr); }
-    EnvSwap(const EnvSwap&) = delete;
-    EnvSwap& operator=(const EnvSwap&) = delete;
-};
-
-} // namespace
-
-/* A surrogate that exits before it opens the pipe: the client sees the
- * process end during the handshake and names its exit code. Not ours:
- * whoami.exe under the surrogate's name, which refuses the surrogate's
- * two arguments and exits with 1. */
 TEST(J2534SurrogateTest, SurrogateExitingAtStartupNamesItsExitCode)
 {
     char sys[MAX_PATH] = {};
@@ -175,12 +131,6 @@ TEST(J2534SurrogateTest, SurrogateExitingAtStartupNamesItsExitCode)
     EXPECT_EQ(h, nullptr);
 }
 
-/* The client and the child each carry a fingerprint of the shared
- * headers, so trees built from different headers refuse each other at
- * OP_OPEN. ECUIO_SUR_TEST_FINGERPRINT stands in for a child from
- * another build. The refusal comes before the vendor is called: the
- * fake's open is armed to block for 60 s, so a child that called
- * PassThruOpen would hold the open until the 8 s handshake deadline. */
 TEST(J2534SurrogateTest, TheSurrogateIsTheOneItWasBuiltAndNamedFor)
 {
     {

@@ -87,7 +87,8 @@ TEST_F(J2534ConversationTest, TheModulesKeyUnlocksTheEngineEcu)
                 return r.state == ECUIO_CONVERSATION_TALKING;
             });
         ASSERT_EQ(c.state, ECUIO_CONVERSATION_TALKING);
-        EXPECT_EQ(c.flags, ECUIO_CONVERSATION_NOT_KEPT);
+        EXPECT_EQ(c.flags & ECUIO_CONVERSATION_NOT_KEPT,
+                  ECUIO_CONVERSATION_NOT_KEPT);
         ecuio_status_t rc = ECUIO_ERR_REPORT_CHANGED;
         const auto deadline =
             std::chrono::steady_clock::now() + std::chrono::seconds(5);

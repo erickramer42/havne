@@ -5,6 +5,8 @@
 #include "elm327_port.h"
 #include "elm327_tcp.h"
 
+#include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <new>
@@ -218,16 +220,27 @@ struct posix_port {
     int fd = -1;
 };
 
-/* Waits up to timeout_ms for events on fd: the revents, 0 on a timeout
- * (or a signal), -1 on an error. */
+/* Waits up to timeout_ms for events on fd, a signal not ending it early:
+ * the revents, 0 on a timeout, -1 on an error. */
 int wait_for(int fd, short events, uint32_t timeout_ms)
 {
     pollfd p{};
     p.fd = fd;
     p.events = events;
-    const int r = poll(&p, 1, static_cast<int>(timeout_ms));
+    const auto deadline = std::chrono::steady_clock::now() +
+                          std::chrono::milliseconds(timeout_ms);
+    int r = 0;
+    for (;;) {
+        const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(
+            deadline - std::chrono::steady_clock::now());
+        r = poll(&p, 1,
+                 static_cast<int>((std::max<long long>)(left.count(), 0)));
+        if (r >= 0 || errno != EINTR) {
+            break;
+        }
+    }
     if (r < 0) {
-        return (errno == EINTR) ? 0 : -1;
+        return -1;
     }
     return (r == 0) ? 0 : p.revents;
 }
@@ -337,6 +350,10 @@ bool elm327_port_name_ok(const char* name, size_t n)
         if (static_cast<unsigned char>(name[i]) < 0x20 || name[i] == 0x7F) {
             return false;
         }
+        if (name[i] == '/' && i + 2 < n && name[i + 1] == '.' &&
+            name[i + 2] == '.' && (i + 3 == n || name[i + 3] == '/')) {
+            return false;
+        }
     }
     return true;
 }
@@ -430,6 +447,10 @@ ecuio_status_t elm327_port_open_os(const char* name, uint32_t serial_baud,
     /* A WiFi adapter's address (ADR-0026) */
     if (elm327_tcp_address(name, strlen(name), nullptr, nullptr)) {
         return elm327_tcp_open(name, out, why, why_cap);
+    }
+    if (!elm327_port_name_ok(name, strlen(name))) {
+        set_why(why, why_cap, "not a serial port name");
+        return ECUIO_ERR_LOAD_FAILED;
     }
     return serial_open(name, serial_baud, out, why, why_cap);
 }

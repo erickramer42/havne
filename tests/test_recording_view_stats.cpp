@@ -44,8 +44,7 @@ TEST(RecordingViewTest, AStatsOrStepAskReadsTheSpanOrTheNextSample)
     {
         RecordingView v;
         EXPECT_EQ(v.stats({0}, 0, 1000), 0) << "not open";
-        v.open(fixture("pull-early"));
-        ASSERT_TRUE(waitFor([&] { return settled(v); }));
+        ASSERT_TRUE(openSettled(v, fixture("pull-early")));
         const int rpm =
             signalNamed(v, "RPM").value(QStringLiteral("index")).toInt();
         const int vin =
@@ -87,8 +86,7 @@ TEST(RecordingViewTest, AStatsOrStepAskReadsTheSpanOrTheNextSample)
     {
         RecordingView v;
         EXPECT_EQ(v.step(0, 100, true), 0) << "not open";
-        v.open(fixture("pull-early"));
-        ASSERT_TRUE(waitFor([&] { return settled(v); }));
+        ASSERT_TRUE(openSettled(v, fixture("pull-early")));
         const QVariantMap rpm = signalNamed(v, "RPM");
         const int i = rpm.value(QStringLiteral("index")).toInt();
         const double last = rpm.value(QStringLiteral("lastMs")).toDouble();
@@ -109,8 +107,7 @@ TEST(RecordingViewTest, ColumnMeansAreEachColumnsOwnSpansEmptyBeforeTheStart)
     {
         RecordingView v;
         EXPECT_EQ(v.columnMeans({0}, 0, 1000, 1), 0) << "not open";
-        v.open(fixture("pull-early"));
-        ASSERT_TRUE(waitFor([&] { return settled(v); }));
+        ASSERT_TRUE(openSettled(v, fixture("pull-early")));
         const int rpm =
             signalNamed(v, "RPM").value(QStringLiteral("index")).toInt();
         const int vin =
@@ -155,8 +152,7 @@ TEST(RecordingViewTest, ColumnMeansAreEachColumnsOwnSpansEmptyBeforeTheStart)
     }
     {
         RecordingView v;
-        v.open(fixture("pull-early"));
-        ASSERT_TRUE(waitFor([&] { return settled(v); }));
+        ASSERT_TRUE(openSettled(v, fixture("pull-early")));
         const int rpm =
             signalNamed(v, "RPM").value(QStringLiteral("index")).toInt();
         const std::vector<QList<double>> got =
@@ -176,8 +172,7 @@ TEST(RecordingViewTest, ALaterAskReplacesAnEarlierOneAndACloseDropsIt)
 {
     {
         RecordingView v;
-        v.open(fixture("pull-early"));
-        ASSERT_TRUE(waitFor([&] { return settled(v); }));
+        ASSERT_TRUE(openSettled(v, fixture("pull-early")));
         const int rpm =
             signalNamed(v, "RPM").value(QStringLiteral("index")).toInt();
         std::vector<int> answered;
@@ -231,8 +226,7 @@ TEST(RecordingViewTest, ALaterAskReplacesAnEarlierOneAndACloseDropsIt)
     }
     {
         RecordingView v;
-        v.open(fixture("pull-early"));
-        ASSERT_TRUE(waitFor([&] { return settled(v); }));
+        ASSERT_TRUE(openSettled(v, fixture("pull-early")));
         const int rpm =
             signalNamed(v, "RPM").value(QStringLiteral("index")).toInt();
         std::vector<int> statsAnswered;
@@ -264,8 +258,7 @@ TEST(RecordingViewTest, ALaterAskReplacesAnEarlierOneAndACloseDropsIt)
     }
     {
         RecordingView v;
-        v.open(fixture("pull-early"));
-        ASSERT_TRUE(waitFor([&] { return settled(v); }));
+        ASSERT_TRUE(openSettled(v, fixture("pull-early")));
         const int rpm =
             signalNamed(v, "RPM").value(QStringLiteral("index")).toInt();
         int answers = 0;
@@ -287,8 +280,7 @@ TEST(RecordingViewTest, ALaterAskReplacesAnEarlierOneAndACloseDropsIt)
         QObject::disconnect(c);
         QObject::disconnect(cs);
 
-        v.open(fixture("pull-early"));
-        ASSERT_TRUE(waitFor([&] { return settled(v); }));
+        ASSERT_TRUE(openSettled(v, fixture("pull-early")));
         EXPECT_EQ(askedStats(v, {rpm}, 1000, 3000).size(), 1);
     }
 }
@@ -297,8 +289,7 @@ TEST(RecordingViewTest, AnAskTheTaskCantAnswerSaysSoAndTheNextAnswers)
 {
     {
         RecordingView v;
-        v.open(fixture("pull-early"));
-        ASSERT_TRUE(waitFor([&] { return settled(v); }));
+        ASSERT_TRUE(openSettled(v, fixture("pull-early")));
         const int rpm =
             signalNamed(v, "RPM").value(QStringLiteral("index")).toInt();
         v.setLoseMeansForTesting(true);
@@ -310,8 +301,7 @@ TEST(RecordingViewTest, AnAskTheTaskCantAnswerSaysSoAndTheNextAnswers)
     }
     {
         RecordingView v;
-        v.open(fixture("pull-early"));
-        ASSERT_TRUE(waitFor([&] { return settled(v); }));
+        ASSERT_TRUE(openSettled(v, fixture("pull-early")));
         const int rpm =
             signalNamed(v, "RPM").value(QStringLiteral("index")).toInt();
         int answers = 0;
@@ -333,16 +323,14 @@ TEST(RecordingViewTest, AnAskTheTaskCantAnswerSaysSoAndTheNextAnswers)
         QObject::disconnect(cs);
     }
     {
-        QTemporaryDir dir;
-        ASSERT_TRUE(dir.isValid());
+        ScratchDir dir;
         writeRecording(dir.path(), {{"RPM", 0}});
         QFile rows(dir.filePath(QStringLiteral("signals.csv")));
         ASSERT_TRUE(rows.open(QIODevice::Append));
         rows.write("1100000,RPM,2000,rpm\n1900000,RPM,3000,rpm\n");
         rows.close();
         RecordingView v;
-        v.open(dir.path());
-        ASSERT_TRUE(waitFor([&] { return settled(v); }));
+        ASSERT_TRUE(openSettled(v, dir.path()));
         ASSERT_EQ(v.state(), RecordingView::Open);
         const int i =
             signalNamed(v, "RPM").value(QStringLiteral("index")).toInt();

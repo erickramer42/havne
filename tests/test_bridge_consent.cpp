@@ -21,6 +21,13 @@
 #include <QThread>
 #include <QUrl>
 
+#include <atomic>
+#include <cstdio>
+#include <cstring>
+#include <future>
+#include <thread>
+
+#include "consent_words.h"
 #include "sessionbridge.h"
 #include "settings_home.h" // cli/: the CLI's store paths
 #include "bridge_support.h"
@@ -166,6 +173,113 @@ TEST(BridgeTest, ConsentStoresAreTheClisAndItsScreenAndUnlockNeedNoCar)
                   QStringLiteral("No such module"));
     }
 }
+
+// The connect's apply is a job on the consent worker, behind the jobs posted
+// before it
+TEST(BridgeTest, TheConnectsConsentApplyRunsOnTheWorkerInOrder)
+{
+    SessionBridge bridge;
+    std::promise<void> gate;
+    const std::shared_future<void> open = gate.get_future().share();
+    std::atomic<bool> ran{false};
+    bridge.consent()->runJob(
+        [open, &ran]() {
+            open.wait();
+            ran = true;
+            return QVariantMap{};
+        },
+        [](const QVariantMap&) {});
+    bool aheadRan = false;
+    std::thread connect([&]() {
+        bridge.consent()->applyFound(nullptr, ConsentNeed{});
+        aheadRan = ran;
+    });
+    gate.set_value();
+    connect.join();
+    EXPECT_TRUE(aheadRan);
+}
+
+// The connect thread's apply and a GUI-thread job start the worker together
+// on a fresh flow: one worker starts, both jobs run
+TEST(BridgeTest, TwoThreadsPostingFirstStartOneConsentWorker)
+{
+    PluginStore store;
+    for (int round = 0; round < 50; ++round) {
+        ConsentFlow flow(&store);
+        std::atomic<int> ready{0};
+        std::atomic<bool> ran{false};
+        std::thread connect([&]() {
+            ++ready;
+            while (ready.load() < 2) {
+            }
+            flow.applyFound(nullptr, ConsentNeed{});
+        });
+        ++ready;
+        while (ready.load() < 2) {
+        }
+        flow.runJob(
+            [&ran]() {
+                ran = true;
+                return QVariantMap{};
+            },
+            [](const QVariantMap&) {});
+        connect.join();
+        flow.drain();
+        ASSERT_TRUE(ran.load()) << "round " << round;
+    }
+}
+
+#if defined(_WIN32) || defined(__linux__)
+
+// The words follow the refusal's own reason: a module's identity that moves
+// after core refused (a link recovery reading 22 F18C again) changes neither
+TEST(BridgeTest, AnUnlocksWordsFollowItsRefusalNotTheIdentityAfter)
+{
+    QTemporaryDir folder;
+    ASSERT_TRUE(folder.isValid());
+    const std::string path =
+        folder.filePath(QStringLiteral("store.json")).toStdString();
+    const conversation_session::DoorOpen door;
+    conversation_session::Bound b;
+    conversation_session::Bench bench;
+    ASSERT_NO_FATAL_FAILURE(
+        conversation_session::make_session(&b, conversation_session::made()));
+    ecuio_session_t* s = b.session.get();
+    ASSERT_EQ(ecuio_session_security_store(s, path.c_str(), ""), ECUIO_OK);
+    ASSERT_EQ(ecuio_conversation_bind(s), ECUIO_OK);
+    ASSERT_NO_FATAL_FAILURE(bench.start(s));
+    bench.passes(8);
+    ecuio_identity_item_t& serial = s->identity[0].list[s->identity[0].items++];
+    serial.request[0] = 0x22;
+    serial.request[1] = 0xF1;
+    serial.request[2] = 0x8C;
+    serial.length = 3;
+    const auto said = [&](uint8_t level) {
+        ecuio_channel_conversation_t r{};
+        EXPECT_EQ(ecuio_session_get_channel_conversation(s, 0, &r), ECUIO_OK);
+        ecuio_unlock_answer_t answer{};
+        const ecuio_status_t rc = ecuio_session_security_unlock_ex(
+            s, 0, level, r.generation, &answer);
+        const QString why = QString::fromUtf8(ecuio_last_error_detail());
+        const bool named = serial.outcome == ECUIO_IDENTITY_ANSWERED;
+        serial.outcome =
+            named ? ECUIO_IDENTITY_REFUSED : ECUIO_IDENTITY_ANSWERED;
+        std::snprintf(serial.text, sizeof serial.text, "%s",
+                      named ? "" : "SN1");
+        serial.text_length = static_cast<uint8_t>(std::strlen(serial.text));
+        EXPECT_EQ(rc, ECUIO_ERR_INVALID_ARGUMENT);
+        return consentwords::unlock(rc, answer, why).toStdString();
+    };
+    serial.outcome = ECUIO_IDENTITY_REFUSED;
+    const std::string noName = said(0x01);
+    EXPECT_NE(noName.find("Settings, Vehicle"), std::string::npos) << noName;
+    EXPECT_EQ(noName.find("no label was given"), std::string::npos) << noName;
+    EXPECT_EQ(said(0x03),
+              "Unlock refused: the plugin declares no security level 03 for "
+              "this module");
+}
+
+#endif
 
 #ifdef _WIN32
 
@@ -352,6 +466,47 @@ TEST(BridgeTest, AnUnlockIsAskedOnceOffTheGuiThread)
     EXPECT_TRUE(row.value(QStringLiteral("kept")).toBool());
     EXPECT_EQ(row.value(QStringLiteral("ecu")).toString(), QStringLiteral("pcm"));
     EXPECT_TRUE(disconnectAndWait(bridge));
+}
+
+// An unlock posted behind a held job and ended by a disconnect never reaches
+// the module, and the page waiting on it is told so
+TEST(BridgeTest, AnUnlockQueuedBeforeADisconnectIsNeverAsked)
+{
+    ConsentCase k;
+    SessionBridge bridge;
+    ASSERT_TRUE(k.setUp(bridge));
+    bridge.setVehicleLabel(QStringLiteral("Bench car"));
+    ASSERT_TRUE(answersConsent(bridge, k.uri(), true));
+    ASSERT_TRUE(talks(bridge, 10000));
+    std::promise<void> gate;
+    const std::shared_future<void> open = gate.get_future().share();
+    bridge.consent()->runJob(
+        [open]() {
+            open.wait();
+            return QVariantMap{};
+        },
+        [](const QVariantMap&) {});
+    int answers = 0;
+    bool ok = true;
+    QString words;
+    QObject::connect(bridge.consent(), &ConsentFlow::unlockAnswered,
+                     [&](int channel, bool o, const QString& w) {
+                         EXPECT_EQ(channel, 0);
+                         ++answers;
+                         ok = o;
+                         words = w;
+                     });
+    EXPECT_TRUE(
+        bridge.consent()->unlock(0, 1).value(QStringLiteral("ok")).toBool());
+    bridge.disconnectSession();
+    gate.set_value();
+    ASSERT_TRUE(spinUntil(
+        [&]() { return !bridge.disconnecting() && answers > 0; }, 5000, 10));
+    EXPECT_EQ(bridge.consent()->unlockThreadForTesting(), nullptr);
+    EXPECT_EQ(answers, 1);
+    EXPECT_FALSE(ok);
+    EXPECT_EQ(words.toStdString(), "Unlock not asked: the session ended first");
+    EXPECT_FALSE(bridge.consent()->busy());
 }
 
 // No VIN read and no vehicle named: core's refusal is put in the app's

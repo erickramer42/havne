@@ -1,13 +1,5 @@
-// File/layer: tests/test_j2534_pack.cpp | GTest, HARNESS tier, Windows
-//             only (test_j2534_stream)
-// Testing: HARNESS: J2534PackTest (test_j2534_stream)
-//
-// Service 01 packs sized by their reply's CAN frames (?packframes=,
-// ADR-0039) through the surrogate and the fake vendor DLL:
-// the adapter frames the reply, so the transport sends the same request
-// either way, and every reply the session delivers fits the limit.
 
-#include <gtest/gtest.h>
+#include "test_j2534_stream_support.h"
 
 #include "ecuio/core.h"
 #include "ecuio/profile.h"
@@ -21,8 +13,6 @@
 #include "test_paths.h"
 
 namespace {
-
-/* Service 01 positive replies delivered, and the packs among them */
 struct Replies {
     std::mutex m;
     uint32_t replies = 0;
@@ -30,8 +20,6 @@ struct Replies {
     uint32_t longest_packed = 0;
 };
 
-/* A reply of two or more records, each at J1979's length (the fakes'
- * ECU answers so), filling it exactly: a pack's */
 bool a_pack(const uint8_t* d, uint32_t len)
 {
     uint32_t at = 1;
@@ -63,21 +51,6 @@ void on_frame(const ecuio_frame_t* f, void* user)
     }
 }
 
-template <typename Done> bool wait_for(Done done, int ms)
-{
-    const auto until =
-        std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);
-    while (!done()) {
-        if (std::chrono::steady_clock::now() >= until) {
-            return false;
-        }
-        std::this_thread::sleep_for(std::chrono::milliseconds(10));
-    }
-    return true;
-}
-
-/* The longest pack's reply a session on query delivers once packed,
- * over its next 200 Service 01 replies; *packed the packs among them */
 uint32_t longest_reply(const char* query, uint32_t* packed)
 {
     char uri[700];
@@ -117,10 +90,6 @@ uint32_t longest_reply(const char* query, uint32_t* packed)
 
 } // namespace
 
-/* With no limit some packs' replies take a First Frame and more; under
- * packframes=1 none passes one Single Frame (7 bytes), under 2 none
- * passes a First Frame and one Consecutive Frame (13), and packs still
- * go out */
 TEST(J2534PackTest, EveryReplyFitsTheLimitThroughTheFake)
 {
     uint32_t packed = 0;

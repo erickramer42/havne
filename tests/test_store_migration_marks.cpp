@@ -38,7 +38,6 @@ TEST(BridgeTest,
         const int changed = 3;
 
         OldState old;
-        ASSERT_TRUE(old.valid());
         old.keep(moved);
         const QByteArray nameless =
             signalFile(QStringLiteral("Q"), QStringLiteral("D101"));
@@ -88,7 +87,6 @@ TEST(BridgeTest,
               QStringLiteral("{\"0\":\"elm327://COM5?profile=user.p\"}"),
               QStringLiteral("[\"elm327://COM5?profile=user.p\"")}) {
             OldState other;
-            ASSERT_TRUE(other.valid());
             other.keep(moved);
             other.set(kOldBook, bookOf({vehicle(QStringLiteral("v1"), QString(),
                                                 {listed(moved)})}));
@@ -117,7 +115,6 @@ TEST(BridgeTest,
               QStringLiteral("{\"salt\":\"s\",\"list\":["),
               QStringLiteral("[]")}) {
             OldState old;
-            ASSERT_TRUE(old.valid());
             old.keep(one);
             old.keep(two);
             const QString badSha = old.keep(bad);
@@ -185,7 +182,6 @@ TEST(BridgeTest,
 
         // A start that only finishes the addresses reads the copies again
         OldState old;
-        ASSERT_TRUE(old.valid());
         old.keep(one);
         old.set(kOldBook, QStringLiteral("[]"));
         old.set(kUri, address);
@@ -203,7 +199,6 @@ TEST(BridgeTest, OneStoreMigrationSetsTheMarkOnlyOnceTheIndexAndBookAreWritten)
 {
     {
         OldState old;
-        ASSERT_TRUE(old.valid());
         const Report r = old.start();
         EXPECT_TRUE(r.ran);
         EXPECT_TRUE(r.marked);
@@ -222,7 +217,6 @@ TEST(BridgeTest, OneStoreMigrationSetsTheMarkOnlyOnceTheIndexAndBookAreWritten)
 
         // An empty book beside copies whose delete never finished
         OldState strays;
-        ASSERT_TRUE(strays.valid());
         strays.keep(signalFile(QStringLiteral("Stray")));
         strays.keep(
             signalFile(QStringLiteral("Other"), QStringLiteral("D101")));
@@ -257,7 +251,6 @@ TEST(BridgeTest, OneStoreMigrationSetsTheMarkOnlyOnceTheIndexAndBookAreWritten)
     }
     {
         OldState old;
-        ASSERT_TRUE(old.valid());
         const QByteArray file = signalFile(QStringLiteral("One"));
         old.keep(file);
         old.set(kOldBook, bookOf({vehicle(QStringLiteral("v1"), QString(),
@@ -287,7 +280,6 @@ TEST(BridgeTest, OneStoreMigrationSetsTheMarkOnlyOnceTheIndexAndBookAreWritten)
     }
     {
         OldState old;
-        ASSERT_TRUE(old.valid());
         const QByteArray file = signalFile(QStringLiteral("One"));
         old.keep(file);
         old.set(kOldBook, bookOf({vehicle(QStringLiteral("v1"), QString(),
@@ -324,7 +316,6 @@ TEST(BridgeTest,
 {
     {
         OldState old;
-        ASSERT_TRUE(old.valid());
         const QByteArray own = signalFile(QStringLiteral("Second own"));
         const QString sha = old.keep(own);
         const QJsonArray files{listed(own)};
@@ -353,7 +344,6 @@ TEST(BridgeTest,
     }
     {
         OldState old;
-        ASSERT_TRUE(old.valid());
         const QByteArray good = signalFile(QStringLiteral("Good"));
         old.keep(good);
         const QString gone = sha256Of("never kept");
@@ -402,7 +392,6 @@ TEST(BridgeTest,
     }
     {
         OldState old;
-        ASSERT_TRUE(old.valid());
         stageTwoVehicles(old);
         StoreMigration::stopAfterForTesting(Step::Book);
         ASSERT_TRUE(old.start().stopped);

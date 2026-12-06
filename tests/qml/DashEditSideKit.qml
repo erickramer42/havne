@@ -1,18 +1,13 @@
-// File/layer: tests/qml/DashEditSideKit.qml | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.dashedit_gesture (tst_dashedit_gesture.qml; test_qml)
 
 import QtQuick
 import QtTest
 import App
 import AppTest
 
-// The edit panel's side column on a wide desktop page: where it stands, the
-// width it takes from the cells, and its own scrolling
 DashEditKit {
     id: testCase
     name: "DashboardEditSide"
 
-    // A page of four cells at this width, the first one's panel open
     function opened(width) {
         const page = pageOf({ width: width, height: 800 },
                             docOf([cellOf("A"), cellOf("B"), cellOf("C"), cellOf("D")]))
@@ -39,7 +34,6 @@ DashEditKit {
             verify(at(page, name).x + item.width <= page.width, name + " inside the page")
         }
 
-        // A tall panel scrolls in its column and leaves the grid where it was
         const side = find(page, "dashSidePanel")
         verify(side.contentHeight > side.height, "the panel is taller than the page: " + side.contentHeight)
         const y = at(page, "dashCell_0_0").y
@@ -72,7 +66,6 @@ DashEditKit {
         verify(!find(page, "dashPage_0").sideColumn)
     }
 
-    // The column opens where the cells it leaves are at least sideCellMinWidth, on both sides of the equality
     function test_theColumnNeedsTheCellsItLeavesToBeWideEnough() {
         const page = opened(1280)
         const view = find(page, "dashPage_0")
@@ -87,5 +80,4 @@ DashEditKit {
         verify(at(stacked, "dashCell_0_0").y >= at(stacked, "dashPanel").y + find(stacked, "dashPanel").height,
                "grid under the panel")
     }
-
 }

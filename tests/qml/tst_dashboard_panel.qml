@@ -1,5 +1,3 @@
-// File/layer: tests/qml/tst_dashboard_panel.qml | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.dashboard_panel (test_qml)
 
 import QtCore
 import QtQuick
@@ -12,8 +10,6 @@ DashboardKit {
     id: testCase
     name: "Dashboard"
 
-    // A danger alert on the demo's RPM, saved as the app's conditions
-    // (cleanup() empties them)
     function saveRpmDanger() {
         const saved = Bridge.saveConditions(
             '{"havne_conditions":1,"conditions":[{"key":"rpm","name":"Engine on",' +
@@ -22,10 +18,6 @@ DashboardKit {
         verify(saved.ok, saved.words)
     }
 
-    // ---- The Night switch (ADR-0058)
-
-    // The switch: one per page, at the end of the desktop's link state or
-    // of the phone's tool row
     function nightSwitchOf(page) {
         return findChild(page, "nightSwitch")
     }
@@ -58,7 +50,6 @@ DashboardKit {
         compare(sw.Accessible.name, "Night is off until 19:00. Turn it on")
     }
 
-    // The desktop's switch ends its link state; the phone's the tool row
     function test_theSwitchSitsAtTheEndOfItsRow_data() {
         return [
             { tag: "desktop", form: "desktop", short: false, shown: "linkInRow",
@@ -91,8 +82,6 @@ DashboardKit {
         verify(!findChild(page, data.empty).active, "the other place is empty")
     }
 
-    // ---- The phone's tool row and joined panel (ADR-0057)
-
     function test_thePhonesToolRow_data() {
         return [{ tag: "upright", short: false }, { tag: "on its side", short: true }]
     }
@@ -106,7 +95,6 @@ DashboardKit {
         const reset = findChild(page, "resetPeaks"), edit = findChild(page, "dashEdit")
         const night = nightSwitchOf(page), start = findChild(page, "toolRowStart")
         const row = reset.parent
-        // The session's shorter Drive words lay the row out again
         settleToolRow(row)
         verify(!row.children[0].visible, "no title: the tab bar names the page")
         verify(!findChild(page, "linkLabel"), "no link state: the top bar has it")
@@ -121,7 +109,6 @@ DashboardKit {
         verify(!edit.flat && !edit.highlighted, "Edit is secondary")
         verify(night.checkable, "Night is a state")
         fuzzyCompare(row.height, Theme.touchTarget, 0.5, "one touch target tall")
-        // Editing replaces Edit with its bar; the rest of the row stays
         page.startEditing()
         verify(!edit.visible, "Edit hides while editing")
         verify(reset.visible && night.visible, "the rest stay")
@@ -173,7 +160,6 @@ DashboardKit {
         compare(Qt.colorEqual(c.color, "transparent"), true, "put back")
     }
 
-    // The phone's panel's checks, for either form
     function checkOnePanel(page) {
         const view = findChild(page, "dashPage_0")
         tryVerify(() => view.width > 0, 3000, "laid out")
@@ -196,7 +182,6 @@ DashboardKit {
         fuzzyCompare(a.x + a.width, b.x, 1e-6, "neighbors meet across")
         const c2 = findChild(page, "dashCell_0_2")
         fuzzyCompare(a.y + a.height, c2.y, 1e-6, "neighbors meet down")
-        // One line per seam, the book's, on the boundary between the cells
         const lines = seamsOf(page)
         const seams = DashboardBook.seams(view.placed, view.boxes, view.columns)
         compare(lines.length, seams.length, "a line for each seam")
@@ -212,7 +197,6 @@ DashboardKit {
         }
     }
 
-    // The desktop's gauges are one panel too, as the phone's
     function test_theDesktopIsOnePanelToo() {
         const page = pageOf({ form: "desktop", width: 1280, height: 800 }, jointDoc(), true)
         checkOnePanel(page)
@@ -221,8 +205,6 @@ DashboardKit {
         compare(edit.horizontalPadding, 8, "Edit keeps a button's padding")
     }
 
-    // Unequal heights in a row: outside edit mode the shorter cell fills
-    // the empty squares under it, and the stored layout stays
     function fitDoc(columns, blankUnder) {
         const cell = (w, h, kind, label) => ({
             kind: kind, w: w, h: h, label: label, refs: ["id:1001"], unit: "RPM",
@@ -267,7 +249,6 @@ DashboardKit {
         compare(page.doc.pages[0].cells[0].h, 6, "the layout is unchanged")
     }
 
-    // The squares a page's boxes cover and a dial or ring drawn past its own
     function emptySquaresOf(view) {
         const covered = {}
         let rows = 0
@@ -291,9 +272,6 @@ DashboardKit {
                                                || view.boxes[i].h !== own[i].h)).length
     }
 
-    // The built-in layout leaves no empty square at any desktop width from 5
-    // to 8 columns, and its dials and rings keep their own boxes; the same
-    // cells saved are drawn as before, gaps and all
     function test_theBuiltInLayoutIsDrawnWithNoEmptySquare_data() {
         return [{ tag: "5 columns", w: 1100, columns: 5 },
                 { tag: "6 columns", w: 1280, columns: 6 },
@@ -318,8 +296,6 @@ DashboardKit {
                                                     data.columns), "a saved layout is drawn as before")
     }
 
-    // After Reset the built-in layout is drawn as at first run: no empty
-    // squares, no stretched dial
     function test_theBuiltInLayoutAfterResetIsDrawnAsAtFirstRun() {
         const page = createTemporaryObject(pageComponent, testCase,
                                            { form: "desktop", width: 1100, height: 1400 })
@@ -336,8 +312,6 @@ DashboardKit {
         compare(stretchedRound(view), 0, "no dial or ring stretched after Reset")
     }
 
-    // The desktop's short cell fills the empty squares under it too, and
-    // the stored layout stays
     function test_theDesktopStretchesAShortCellToo() {
         const page = pageOf({ form: "desktop", width: 1280, height: 800 }, fitDoc(6, false), true)
         const view = findChild(page, "dashPage_0")
@@ -354,9 +328,6 @@ DashboardKit {
         page.stopEditing()
     }
 
-    // The strip's shown tab meets the panel: the panel's top at the
-    // strip's foot, the tab's sheet a hairline over it, the strip painted
-    // over the pages; an edit panel open sits a gap lower
     function test_thePanelMeetsTheStrip() {
         const page = pageOf({ form: "desktop", width: 1280, height: 800 }, pagesDoc(2), true)
         const surface = findChild(page, "dashPanelSurface")
@@ -399,8 +370,6 @@ DashboardKit {
         compare(page.gridTop, page.topGap, "one page: the header's gap")
     }
 
-    // A row of tabs wider than the strip scrolls to the shown one, and the
-    // wheel moves it
     function test_aLongStripScrollsToTheShownTab() {
         const page = pageOf({ form: "desktop", width: 560, height: 760 }, pagesDoc(10), true)
         const view = findChild(page, "dashPageStripView")
@@ -413,12 +382,9 @@ DashboardKit {
                   2000, "the shown tab scrolled into view")
         page.goTo(0)
         tryCompare(view, "contentX", 0, 2000, "and back")
-        // Near the strip's start: the test window is narrower than the page
         mouseWheel(view, 20, view.height / 2, 0, -120)
         tryVerify(() => view.contentX > 0, 1000, "the wheel moves the row")
 
-        // Tabs at their widest keep the row's width when the shown one turns
-        // bold, so the page change alone brings the tab into view
         const d = pagesDoc(10)
         for (let i = 0; i < d.pages.length; ++i)
             d.pages[i].name = "A page name long enough to be cut " + i
@@ -434,7 +400,6 @@ DashboardKit {
         compare(view.contentWidth, width, "the row kept its width")
     }
 
-    // A long name is cut at the tab's widest and read whole
     function test_aLongNameElidesAndIsReadWhole() {
         const d = pagesDoc(2)
         const name = "A page name thirty-four chars long"
@@ -448,7 +413,6 @@ DashboardKit {
         verify(findChild(page, "dashPageTab_0").width >= 64, "a short name keeps the least width")
     }
 
-    // A Digits card counts from its range; its own option wins
     function test_aDigitsCardsCountComesFromItsRange_data() {
         return [{ tag: "from the range", options: { from: 0, to: 100 }, count: 3 },
                 { tag: "the option wins", options: { from: 0, to: 100, digits: 6 }, count: 6 }]
@@ -463,7 +427,6 @@ DashboardKit {
         compare(loaders(page)[0].item.count, data.count)
     }
 
-    // Each hairline is a whole number of the display's pixels, and sits on them
     function test_aHairlineIsWholePixels_data() {
         const rows = []
         for (const form of ["phone", "desktop"])
@@ -500,9 +463,6 @@ DashboardKit {
 
     Component { id: metricsComponent; TextMetrics {} }
 
-    // The desktop's link state drops the address where its row leaves it
-    // no room (a narrow window): the header carries the address. Under 60
-    // px the dot and the label fade rather than read "L...e"
     function test_theLinkStateDropsTheAddressInANarrowRow() {
         const page = pageOf({ form: "desktop", width: 1000, height: 600 }, null, true)
         connect("mock://demo?profile=mock")
@@ -511,8 +471,6 @@ DashboardKit {
         const label = findChild(page, "linkLabel")
         tryCompare(label, "text", "Live · mock://demo", 5000)
         verify(label.roomForAddress)
-        // The label takes what the title and the tools leave: widen from
-        // 380 until it holds a word but not the address
         let w = 360
         do {
             page.width = (w += 20)
@@ -531,9 +489,6 @@ DashboardKit {
         compare(label.opacity, 1)
     }
 
-    // A plugin's session adds the vehicle's and plugin's names after the
-    // address, eliding them before the address; no room for the address
-    // whole, none added
     function test_theLinkStateNamesTheVehicleAndPluginAfterTheAddress() {
         const page = pageOf({ form: "desktop", width: 1000, height: 600,
                               profileNames: { "mock": "Daily driver extras" } }, null, true)
@@ -543,7 +498,6 @@ DashboardKit {
         const label = findChild(page, "linkLabel")
         tryCompare(label, "text", "Live · mock://demo · Project car · Daily driver extras", 5000)
         compare(label.elide, Text.ElideRight)
-        // Narrower: the names elide, the address stays
         let w = 1000
         do {
             page.width = (w -= 20)
@@ -551,15 +505,12 @@ DashboardKit {
         } while (w > 400 && !label.truncated)
         verify(label.truncated, "the names run out of room at " + w)
         verify(label.text.startsWith("Live · mock://demo · "), label.text)
-        // Wide again: whole; without a vehicle, the plugin alone
         page.width = 1000
         tryCompare(label, "text", "Live · mock://demo · Project car · Daily driver extras", 3000)
         Bridge.vehicleLabel = ""
         tryCompare(label, "text", "Live · mock://demo · Daily driver extras", 3000)
     }
 
-    // An address that doesn't fit whole in a row past the room for one
-    // takes no names
     function test_theLinkStateAddsNoNamesWhereTheAddressIsCut() {
         const page = pageOf({ form: "desktop", width: 1000, height: 600,
                               profileNames: { "mock": "Daily driver extras" } }, null, true)
@@ -587,9 +538,6 @@ DashboardKit {
                   "the tool row laid out")
     }
 
-    // At every width around the one where Reset peaks gives way, the row
-    // ends inside its bar and keeps Reset peaks while it fits, whatever
-    // the font's widths
     function test_theToolRowFitsItsBarAtEveryWidth_data() {
         return [{ tag: "no session", uri: "" }, { tag: "a session", uri: "mock://demo" }]
     }
@@ -613,7 +561,6 @@ DashboardKit {
             if (reset.visible) {
                 ++shown
             } else {
-                // and gives way only when it wouldn't fit
                 const need = row.implicitWidth + row.spacing + Math.ceil(reset.implicitWidth)
                 verify(need > bar.width + 0.5, "at " + w + " Reset peaks fits: " + need + " of " + bar.width)
                 ++dropped
@@ -622,11 +569,7 @@ DashboardKit {
         verify(shown > 0 && dropped > 0, "the sweep crosses the width: " + shown + " shown, " + dropped + " dropped")
     }
 
-    // A row too narrow for every tool drops Reset peaks, and edit mode's
-    // Pages row offers it at its end, whole and inside the page
     function test_aNarrowToolRowMovesResetPeaksIntoThePagesRow() {
-        // The phone form: the desktop's Pages flow keeps its unwrapped
-        // width in a page made alone this narrow
         const page = pageOf({ form: "phone", width: 1000, height: 600 }, null, true)
         const reset = findChild(page, "resetPeaks"), inRow = findChild(page, "moreResetPeaks")
         const bar = reset.parent.parent
@@ -659,8 +602,6 @@ DashboardKit {
         compare(spy.count, 1, "and it resets the peaks")
     }
 
-    // A stored accent of "info" (an older layout's blue) draws as the
-    // value's own color; "success" keeps its green. No document changes
     function test_aStoredInfoAccentDrawsAsTheValueColor() {
         const cell = (label, accent) => ({ kind: "digital", w: 2, h: 4, label: label,
                                            refs: refsOf("Engine speed"), unit: "RPM",
@@ -696,8 +637,6 @@ DashboardKit {
         Theme.night = "off"
     }
 
-    // An alert ON on a cell's signal colors that gauge's value in the
-    // level's role; a cell no alert reads keeps its own
     function test_anAlertColorsTheGaugeItsSignalIs_data() {
         return Theme.paletteNames.map(p => ({ tag: p, palette: p }))
     }
@@ -725,8 +664,6 @@ DashboardKit {
         verify(Qt.colorEqual(tach.valueColor, Theme.alertWarnFill), "in the warning's role")
     }
 
-    // The page's levels follow the bridge's: a saved alert on the demo's RPM
-    // reaches the tach through Bridge.alertLevels, not a level set by hand
     function test_theBridgesAlertReachesTheGaugeItReads() {
         saveRpmDanger()
         const page = createTemporaryObject(pageComponent, testCase)

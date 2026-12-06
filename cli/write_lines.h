@@ -165,6 +165,10 @@ inline ImageCheck check_plan_images(const std::vector<std::string>& want,
 
 inline bool car_link_uri(const char* uri, bool vcan_as_can)
 {
+    if (std::strncmp(uri, "mock://", 7) == 0 ||
+        std::strncmp(uri, "replay://", 9) == 0) {
+        return false;
+    }
     return std::strncmp(uri, "socketcan://vcan", 16) != 0 || vcan_as_can;
 }
 

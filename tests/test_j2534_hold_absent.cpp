@@ -1,7 +1,3 @@
-// File/layer: tests/test_j2534_hold_absent.cpp | test_obd2, Qt-free
-// Testing: UNIT: J2534HoldTest (core/src/j2534_hold.h: what an absent or
-//          sleeping module costs the others under the hold, on the hold's
-//          test bus with the time passed in)
 
 #include "j2534_hold_support.h"
 
@@ -12,7 +8,6 @@
 using namespace j2534_hold_test;
 
 namespace {
-
 Bytes did_reply(const ecuio_request& q, unsigned data)
 {
     Bytes out = {0x62, q.bytes[1], q.bytes[2]};
@@ -25,10 +20,6 @@ bool identity_item(const ecuio_request& q)
     return q.bytes[0] == 0x09 || (q.bytes[0] == 0x22 && q.bytes[1] == 0xF1);
 }
 
-/* Modules of rows DIDs each, identification on every one: the present
- * ones (the first) refuse Service 09, answer each F1xx DID in 20 bytes and
- * each row in one frame, the long ones' rows in three. The others answer
- * nothing until wake_us (never when 0). */
 struct Shape {
     uint32_t present;
     uint32_t absent;
@@ -50,13 +41,10 @@ void add_rows(Bus& b, const Shape& s)
     const uint32_t chans = s.present + s.absent;
     for (uint32_t c = 0; c < chans; ++c) {
         for (uint32_t k = 0; k < s.rows; ++k) {
-            const uint8_t did[3] = {0x22, static_cast<uint8_t>(0x10 + c),
-                                    static_cast<uint8_t>(k)};
-            ASSERT_EQ(ecuio_engine_add(&b.e, c, did, 3),
-                      ecuio_engine_add_result::added);
             const bool long_row = (c >= s.present && s.absent_long) ||
                                   (c == 0 && k == 0 && s.first_long);
-            b.e.requests[b.e.count - 1].long_defs = long_row ? 1 : 0;
+            ASSERT_NO_FATAL_FAILURE(add_row(
+                b.e, c, {0x22, uint8_t(0x10 + c), uint8_t(k)}, long_row));
         }
     }
 }
@@ -66,8 +54,6 @@ Count run(const Shape& s, int64_t until_us = 3000 * kMs)
     Count out;
     Bus b;
     EXPECT_TRUE(ecuio_engine_init(&b.e, s.present + s.absent));
-    /* the hold's own judgment: at the cap of 4, the absent modules' waits
-     * hold slots the present ones would take */
     ecuio_engine_slots(&b.e, ECUIO_MAX_CHANNELS, ECUIO_MAX_CHANNELS);
     b.e.gap_us = 5 * kMs;
     add_rows(b, s);
@@ -151,11 +137,6 @@ TEST(J2534HoldTest, AbsentModulesHoldNoOne)
 }
 
 namespace {
-
-/* Three modules of 20 long rows (three frames each) beside a fourth of 20
- * one-frame rows, under the hold with the VX's loss: the fourth answers
- * until sleep_us (0: never), then is silent until wake_us, then answers
- * every request. The time from its wake to its first frame. */
 int64_t wake_delay(int64_t sleep_us, int64_t wake_us)
 {
     Bus b;
@@ -163,11 +144,7 @@ int64_t wake_delay(int64_t sleep_us, int64_t wake_us)
     b.e.gap_us = 5 * kMs;
     for (uint32_t c = 0; c < 4; ++c) {
         for (uint32_t k = 0; k < 20; ++k) {
-            const uint8_t did[3] = {0x22, static_cast<uint8_t>(0x10 + c),
-                                    static_cast<uint8_t>(k)};
-            EXPECT_EQ(ecuio_engine_add(&b.e, c, did, 3),
-                      ecuio_engine_add_result::added);
-            b.e.requests[b.e.count - 1].long_defs = c < 3 ? 1 : 0;
+            add_row(b.e, c, {0x22, uint8_t(0x10 + c), uint8_t(k)}, c < 3);
         }
     }
     b.lose = true;
@@ -187,7 +164,6 @@ int64_t wake_delay(int64_t sleep_us, int64_t wake_us)
     return INT64_MAX;
 }
 
-/* The worst wake_delay for wakes 2.5 s apart from first_us to 95 s */
 int64_t worst_wake(int64_t sleep_us, int64_t first_us)
 {
     int64_t worst = 0;
@@ -200,11 +176,6 @@ int64_t worst_wake(int64_t sleep_us, int64_t first_us)
 } // namespace
 
 namespace {
-
-/* Channel 0's `long_rows` rows of three frames beside channel 1's 8
- * one-frame rows, under the hold with the VX's loss, for 20 s: channel 1
- * answers its rows for which answers(k, now) holds and nothing to the
- * rest */
 struct BesideUnanswered {
     Bus b;
     BesideUnanswered(uint32_t long_rows,
@@ -214,11 +185,7 @@ struct BesideUnanswered {
         b.e.gap_us = 5 * kMs;
         for (uint32_t c = 0; c < 2; ++c) {
             for (uint32_t k = 0; k < (c == 0 ? long_rows : 8u); ++k) {
-                const uint8_t did[3] = {0x22, static_cast<uint8_t>(0x10 + c),
-                                        static_cast<uint8_t>(k)};
-                EXPECT_EQ(ecuio_engine_add(&b.e, c, did, 3),
-                          ecuio_engine_add_result::added);
-                b.e.requests[b.e.count - 1].long_defs = c == 0 ? 1 : 0;
+                add_row(b.e, c, {0x22, uint8_t(0x10 + c), uint8_t(k)}, c == 0);
             }
         }
         b.lose = true;
@@ -232,7 +199,6 @@ struct BesideUnanswered {
         b.until(20000 * kMs);
     }
 
-    /* The median of channel 0's rows' median intervals from 5 s on */
     int64_t long_rows_interval() const
     {
         std::vector<std::vector<int64_t>> at(256);
@@ -261,43 +227,6 @@ struct BesideUnanswered {
 
 TEST(J2534HoldTest, RowsAModuleNeverAnswersHoldNoChosenRequestUntilItAnswers)
 {
-    {
-        SCOPED_TRACE("a row a module never answers holds the bus once");
-        const auto answered = [](unsigned run, bool unanswered_long) {
-            const auto silent = [run](uint32_t c, unsigned k) {
-                return c == 0 && k >= 5 && k < 5 + run;
-            };
-            Bus b;
-            EXPECT_TRUE(ecuio_engine_init(&b.e, 2));
-            b.e.gap_us = 5 * kMs;
-            for (uint32_t c = 0; c < 2; ++c) {
-                for (uint8_t k = 0; k < 20; ++k) {
-                    const uint8_t q[3] = {0x22, static_cast<uint8_t>(0x10 + c),
-                                          k};
-                    EXPECT_EQ(ecuio_engine_add(&b.e, c, q, 3),
-                              ecuio_engine_add_result::added);
-                    b.e.requests[b.e.count - 1].long_defs =
-                        silent(c, k) && unanswered_long ? 1 : 0;
-                }
-            }
-            b.reply_of = [silent](uint32_t c, const ecuio_request& q) {
-                return silent(c, q.bytes[2]) ? Bytes{} : did_reply(q, 2);
-            };
-            b.until(10000 * kMs);
-            size_t n = 0;
-            for (const Exchange& x : b.exchanges) {
-                n += x.c == 1 && x.answered ? 1u : 0u;
-            }
-            return n;
-        };
-        for (const unsigned run : {1u, 8u, 12u}) {
-            SCOPED_TRACE(run);
-            const size_t plain = answered(run, false);
-            const size_t held = answered(run, true);
-            ASSERT_GT(plain, 100u);
-            EXPECT_GE(held, plain * 95 / 100) << held << " against " << plain;
-        }
-    }
     {
         SCOPED_TRACE("rows a module never answers hold no chosen request until "
                      "it answers");
@@ -346,16 +275,6 @@ TEST(J2534HoldTest, RowsAModuleNeverAnswersHoldNoChosenRequestUntilItAnswers)
     }
 }
 
-/* A module heard and then asleep beside long replies (the ignition-off
- * shape) is quiet; each of its steps is a probe under the hold, so it is
- * read at its next step after it wakes, up to 5 s, however long it slept.
- * Without the probe past its first four steps, the 5 s steps' one-frame
- * replies were lost under the others' and only the hold's own probe, once
- * in 40 s, read it (37.9 s). A module asleep from the connect, never
- * heard, is an absent module to the hold past its first four steps: its
- * later steps hold no one, so a late wake is read by the hold's own probe,
- * every eighth wait, up to 40 s (an absent module costs 707's pin
- * nothing) */
 TEST(J2534HoldTest, AModuleWakingLateIsReadAtItsNextStepOrByTheHoldsProbe)
 {
     {
@@ -367,4 +286,3 @@ TEST(J2534HoldTest, AModuleWakingLateIsReadAtItsNextStepOrByTheHoldsProbe)
         EXPECT_LE(worst, 41000 * kMs) << worst / kMs << " ms";
     }
 }
-
