@@ -1,13 +1,5 @@
 // File/layer: tests/test_j2534_surrogate.cpp | GTest, HARNESS tier
 // Testing: HARNESS: J2534SurrogateTest (test_j2534_surrogate)
-//
-// ARCH note: in the x64 configure this is all-x64 (CI-valid IPC test);
-// the true cross-arch case (x64 test process -> x86 surrogate -> x86
-// fake) runs when ECUIO_SURROGATE_EXE points at Win32-tree artifacts.
-// The write/ioctl/filter assertions are deliberately observable
-// through RETURN VALUES and frames read back over the pipe alone (no
-// fake-instance hooks) so they hold in BOTH architectures unchanged:
-// an x64 test cannot reach into the x86 child's fake instance.
 
 #include "test_j2534_surrogate_support.h"
 #ifdef _WIN32
@@ -338,9 +330,9 @@ TEST(J2534SurrogateTest, MalformedRequestsAreRefusedAtBothEnds)
             SCOPED_TRACE(::testing::Message()
                          << "type " << s.type << ", lengths " << s.mask << "/"
                          << s.pattern << "/" << s.fc);
-            EXPECT_EQ(
-                ecuio_sur_filter_lengths_ok(s.type, s.mask, s.pattern, s.fc) != 0,
-                s.ok);
+            EXPECT_EQ(ecuio_sur_filter_lengths_ok(s.type, s.mask, s.pattern,
+                                                  s.fc) != 0,
+                      s.ok);
             ecuio_sur_request_t req = {};
             req.request_id = h->next_request_id++;
             req.opcode = ECUIO_SUR_OP_START_FILTER;
@@ -349,13 +341,17 @@ TEST(J2534SurrogateTest, MalformedRequestsAreRefusedAtBothEnds)
             req.u.start_filter.mask_len = s.mask;
             req.u.start_filter.pattern_len = s.pattern;
             req.u.start_filter.fc_len = s.fc;
-            memset(req.u.start_filter.mask, 0xFF, sizeof req.u.start_filter.mask);
+            memset(req.u.start_filter.mask, 0xFF,
+                   sizeof req.u.start_filter.mask);
             const uint32_t before = fake_control::filters_started(page);
             ecuio_sur_response_t resp = {};
-            ASSERT_TRUE(ecuio_sur_client::transact(h, req, &resp, h->transact_ms));
-            EXPECT_EQ(resp.status == static_cast<int32_t>(ECUIO_PT_STATUS_NOERROR),
+            ASSERT_TRUE(
+                ecuio_sur_client::transact(h, req, &resp, h->transact_ms));
+            EXPECT_EQ(resp.status ==
+                          static_cast<int32_t>(ECUIO_PT_STATUS_NOERROR),
                       s.ok);
-            EXPECT_EQ(fake_control::filters_started(page) - before, s.ok ? 1u : 0u)
+            EXPECT_EQ(fake_control::filters_started(page) - before,
+                      s.ok ? 1u : 0u)
                 << "the vendor was handed the filter";
         }
 
