@@ -113,15 +113,13 @@
 //    ECUIO_FAKE_EXIT_ON_READ=1 ends a surrogate's process at its next
 //    read (a vendor DLL that crashes); ECUIO_FAKE_EXIT_ON_CLOSE=1 at
 //    PassThruClose, with exit code 11.
-//  * ECUIO_FAKE_VX=1 models the OBDX Pro VX as measured
-//    (docs/bench-sessions/2026-10-22.md and its vehicle sheet): batch
+//  * ECUIO_FAKE_VX=1 models the OBDX Pro VX as measured: batch
 //    reads held for their timeout, a short batch with STATUS_NOERROR
 //    and an empty read with ERR_BUFFER_EMPTY; after each accepted
 //    write a TX indication (RxStatus 0x09, the 4-byte CAN ID), and the
 //    reply 4 ms later; a read with a timeout of 0 held 50 ms, as a
-//    50 ms timeout would (docs/bench-sessions/2026-11-04-two-ecu-car.md),
-//    and one asked to wait less than 10 ms held 10 ms
-//    (docs/bench-sessions/2026-11-05-two-ecu-car-rerun.md). ECUIO_FAKE_NO_ACK=1
+//    50 ms timeout would,
+//    and one asked to wait less than 10 ms held 10 ms. ECUIO_FAKE_NO_ACK=1
 //    adds the bus with no other node: three writes accepted per connect, then each blocks about
 //    500 ms and fails ERR_FAILED, echoed with RxStatus 0x201.
 //  * A queued message has an arrival time; reads see only those that
@@ -175,11 +173,12 @@ extern "C" __declspec(dllexport)
 long __stdcall PassThruClose(unsigned long DeviceID)
 {
     std::lock_guard<std::mutex> lk(fake_j2534::g_lock);
+    if (DeviceID != fake_j2534::g_device_id) {
+        return 0x1A; /* ERR_INVALID_DEVICE_ID: the device stays open */
+    }
     fake_j2534::g_handle = 0;
-    if (DeviceID == fake_j2534::g_device_id) {
-        if (fake_control::Page* page = fake_control::attach()) {
-            InterlockedIncrement(&page->closes);
-        }
+    if (fake_control::Page* page = fake_control::attach()) {
+        InterlockedIncrement(&page->closes);
     }
     if (fake_j2534::knob_on("ECUIO_FAKE_EXIT_ON_CLOSE") &&
         fake_j2534::in_a_surrogate()) {
@@ -338,12 +337,6 @@ long __stdcall PassThruStopMsgFilter(unsigned long ChannelID,
         return STATUS_FAILED;
     }
     std::lock_guard<std::mutex> lk(fake_j2534::g_lock);
-    /* Published for the detach-ordering tests; the page's lock is taken
-     * under the fake's, as the writes' record takes it */
-    if (fake_control::Page* page = fake_control::attach()) {
-        fake_control::record_filter_stop(
-            page, FilterID, static_cast<uint32_t>(fake_j2534::g_queue_len));
-    }
     unsigned long active = 0;
     bool found = false;
     for (fake_j2534::FilterRecord& f : fake_j2534::g_filters) {
@@ -355,9 +348,21 @@ long __stdcall PassThruStopMsgFilter(unsigned long ChannelID,
         }
     }
     if (!found) {
-        return STATUS_FAILED; /* unknown/already-stopped: strict vendor */
+        return 0x16; /* ERR_INVALID_FILTER_ID: nothing counted */
     }
+    if (fake_j2534::g_last_filter.filter_id == FilterID) {
+        fake_j2534::g_last_filter = fake_j2534::FilterRecord{};
+        for (const fake_j2534::FilterRecord& f : fake_j2534::g_filters) {
+            if (f.filter_id > fake_j2534::g_last_filter.filter_id) {
+                fake_j2534::g_last_filter = f;
+            }
+        }
+    }
+    /* Published for the detach-ordering tests; the page's lock is taken
+     * under the fake's, as the writes' record takes it */
     if (fake_control::Page* page = fake_control::attach()) {
+        fake_control::record_filter_stop(
+            page, FilterID, static_cast<uint32_t>(fake_j2534::g_queue_len));
         fake_control::record_filters_active(page,
                                             static_cast<uint32_t>(active));
     }
@@ -410,11 +415,11 @@ long __stdcall PassThruGetLastError(char* pErrorDescription)
 /* ================= Test hooks (TEST_HOOKS_ENABLED only) ============== */
 #if defined(TEST_HOOKS_ENABLED) || defined(_DEBUG)
 
-extern "C" __declspec(dllexport)
-void InjectFrame(const unsigned char* data, unsigned long size,
-                 unsigned long timestamp_us,
-                 unsigned long is_extended,
-                 unsigned long channel_id)
+extern "C" __declspec(dllexport) void InjectFrame(const unsigned char* data,
+                                                  unsigned long size,
+                                                  unsigned long timestamp_us,
+                                                  unsigned long rx_flags,
+                                                  unsigned long channel_id)
 {
     (void)channel_id;
     if (data == nullptr || size == 0 || size > 64) {
@@ -422,8 +427,7 @@ void InjectFrame(const unsigned char* data, unsigned long size,
     }
 
     std::lock_guard<std::mutex> lk(fake_j2534::g_lock);
-    fake_j2534::enqueue_rx_locked(data, size, timestamp_us,
-                                  is_extended ? ECUIO_PT_CAN_29BIT_ID : 0ul);
+    fake_j2534::enqueue_rx_locked(data, size, timestamp_us, rx_flags);
 }
 
 #endif // TEST_HOOKS_ENABLED || _DEBUG

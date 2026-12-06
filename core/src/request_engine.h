@@ -57,7 +57,7 @@
  * at a time through the channel's one-shot slot, and its rotation starts
  * when the walk ends. A bitmap whose wait ends with nothing is the
  * walk's end; one whose wait ends after a reply naming another PID
- * (an answer that came late, docs/bench-sessions/2026-10-29-android.md)
+ * (an answer that came late)
  * is asked once more, within the walk's budget. While the probe is
  * on, a request leaves the
  * rotation only on an explicit answer: its PID's bit clear in an answered

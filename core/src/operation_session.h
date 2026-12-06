@@ -312,7 +312,7 @@ inline bool flash_past_floor(const session_run& o)
 inline bool flash_journal_goes_back(const session_run& o)
 {
     return o.recover && o.p != nullptr && o.p->has_flash &&
-           !flash_erase_out(o.f);
+           !flash_erase_out(o.f) && !flash_whole(o);
 }
 
 inline bool flash_held_now(const session_run& o)

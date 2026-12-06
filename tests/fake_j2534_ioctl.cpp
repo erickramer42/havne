@@ -126,8 +126,18 @@ long __stdcall PassThruIoctl(unsigned long ChannelID,
         }
         return STATUS_NOERROR;
     case ECUIO_PT_IOCTL_CLEAR_TX_BUFFER:
+        return STATUS_NOERROR; /* a write leaves at once: nothing queued */
     case ECUIO_PT_IOCTL_CLEAR_RX_BUFFER:
+        fake_j2534::g_queue_len = 0;
+        return STATUS_NOERROR;
     case ECUIO_PT_IOCTL_CLEAR_MSG_FILTERS:
+        for (fake_j2534::FilterRecord& f : fake_j2534::g_filters) {
+            f.filter_id = 0;
+        }
+        fake_j2534::g_last_filter = fake_j2534::FilterRecord{};
+        if (fake_control::Page* page = fake_control::attach()) {
+            fake_control::record_filters_active(page, 0);
+        }
         return STATUS_NOERROR;
     default:
         return STATUS_FAILED;   /* strict vendor: unknown = failure */

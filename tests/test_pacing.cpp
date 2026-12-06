@@ -20,7 +20,7 @@
 
 namespace {
 
-// The 2026-11-03 tap's engine ECU at idle (docs/bench-sessions/2026-11-03-socketcan-car.md)
+// The 2026-11-03 tap's engine ECU at idle
 pacing::sim_timing car_idle()
 {
     pacing::sim_timing t;
@@ -32,7 +32,6 @@ pacing::sim_timing car_idle()
 }
 
 // The 2026-11-18 car's engine ECU on the bus, its 0x22 replies
-// (docs/bench-sessions/2026-11-18-pacing-car.md)
 pacing::sim_timing car_1118()
 {
     pacing::sim_timing t = car_idle();
@@ -85,7 +84,7 @@ pacing::bench_config one_pid_elm(const pacing::adapter_model& m)
 }
 
 /* The VX in ELM mode on firmware 1.1.12.447 against the simulated car on
- * the desk bus (docs/bench-sessions/2026-12-04-desk-vx-fw447.md): a
+ * the desk bus: a
  * six-PID pack's prompt at a median 2.7 ms after its write, at the count
  * digit, with no late prompt */
 TEST(PacingTest, TheVxInElmModePromptsAPackAsFirmware447Did)
@@ -277,7 +276,7 @@ pacing::bench_config the_car(pacing::adapter_model model)
 
 } // namespace
 
-/* docs/bench-sessions/2026-11-18-pacing-car.md's D1 and D3, and T6
+/* The car's D1 and D3, and T6
  * (2026-11-30): slowest P50 318 ms over ELM, 311 over J2534. D4 (?gap=0)
  * has no pin: the model's reply timing doesn't follow the pace */
 TEST(PacingTest, PackedRunsKeepTheCarsPaceAndTiers)

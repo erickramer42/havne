@@ -3,8 +3,8 @@
 - **Status:** Accepted. Built on 2026-10-31 and verified through each
   transport against the fakes (J2534 through the surrogate, ELM327,
   SocketCAN on `vcan0`), and on the test car through the VX and the
-  MX+ ([2026-11-01-vehicle](../bench-sessions/2026-11-01-vehicle.md),
-  [2026-11-01-android](../bench-sessions/2026-11-01-android.md)), and
+  MX+ (2026-11-01-vehicle,
+  2026-11-01-android), and
   beside a listener on the bus (the appendix of 2026-11-03).
 - **Date:** 2026-10-31.
 - **Builds on:** [ADR-0015](0015-request-engine.md) (the request engine:
@@ -222,7 +222,7 @@ waits for the VX on the bench. What a real VX's replies read comes
 from the car run's `latency.csv`.
 
 *Amended 2026-11-01 (the car):* on the test car through the VX
-([2026-11-01-vehicle](../bench-sessions/2026-11-01-vehicle.md)),
+(2026-11-01-vehicle),
 `?pack=0` for 45 s four times, alternating a surrogate built without
 the `timeBeginPeriod` call and the build's own: 1,185 and 1,251
 replies without the 1 ms timer, 1,519 and 1,601 with it (28 % more);
@@ -254,7 +254,7 @@ pace is the VX's read hold, the bench item under "Left" above.
 
 On the test car, a listen-only SocketCAN controller beside the VX timed
 the VX's requests on the wire, on the kernel's receive stamps
-([2026-11-03-socketcan-car](../bench-sessions/2026-11-03-socketcan-car.md)):
+(2026-11-03-socketcan-car):
 the request to its reply's first frame, a median of 3.46 ms, and to its
 last, 13.9 ms, nearly every request a six-PID pack whose reply is
 segmented. The VX's Flow Control followed each First Frame by 0.17 ms
@@ -272,7 +272,7 @@ it measures here, the delivery after the last frame. Neither changes
 what's built.
 
 **Note, 2026-11-04: the 52 ms was the surrogate's.** The VX's frame log
-on the test car ([2026-11-04-two-ecu-car](../bench-sessions/2026-11-04-two-ecu-car.md))
+on the test car (2026-11-04-two-ecu-car)
 puts the cause in the surrogate, not the adapter. A reply that came
 after the first read's 10 ms reached the worker about 50 ms after it
 arrived, with no empty read between. The child, finding only the TX
@@ -288,7 +288,7 @@ both cases. The adapter's own delivery after the last frame is what
 remains of the gap; the car measures it again.
 
 **Note, 2026-11-05: no call for the rest of a batch.** The re-run on the
-test car ([2026-11-05-two-ecu-car-rerun](../bench-sessions/2026-11-05-two-ecu-car-rerun.md))
+test car (2026-11-05-two-ecu-car-rerun)
 had no reply 50 ms late, but the VX held the 1 ms call for the rest of
 a batch a median 9.8 ms, and only 12 of 3,337 such calls brought a
 message: packed requests read a median 24.6 ms against the bus's
