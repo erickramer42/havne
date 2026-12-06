@@ -23,7 +23,6 @@
 #include "bridge_support.h"
 #include "recording_frameset.h"
 #include "recordingview.h"
-#include "sessionbridge.h"
 
 #include "ecuio/profile.h"
 #include "ecuio/signals.h"

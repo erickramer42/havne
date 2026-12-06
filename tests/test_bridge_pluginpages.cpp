@@ -20,7 +20,6 @@
 
 #include "packed_plugin.h"
 #include "pluginstore.h"
-#include "sessionbridge.h"
 #include "bridge_support.h"
 
 namespace {

@@ -14,10 +14,7 @@
 #include <functional>
 #include <vector>
 
-#include "sessionbridge.h"
 #include "variantshape.h"
-#include <ecuio/profile.h>
-#include <ecuio/signals.h>
 #include "bridge_support.h"
 
 namespace {

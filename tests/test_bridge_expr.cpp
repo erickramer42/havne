@@ -15,7 +15,6 @@
 #include <limits>
 
 #include "exprcheck.h"
-#include "sessionbridge.h"
 #include "bridge_support.h"
 
 namespace {

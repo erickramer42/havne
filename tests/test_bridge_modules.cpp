@@ -9,8 +9,6 @@
 #include <string>
 #include <vector>
 
-#include "sessionbridge.h"
-#include <ecuio/signals.h>
 #include "bridge_support.h"
 
 namespace {

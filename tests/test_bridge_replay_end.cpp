@@ -11,7 +11,6 @@
 #include <QTemporaryDir>
 
 #include "bridge_support.h"
-#include "sessionbridge.h"
 
 namespace {
 

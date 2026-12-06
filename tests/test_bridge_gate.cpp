@@ -14,7 +14,6 @@
 #include <QTemporaryDir>
 
 #include "plugin_conversation_support.h"
-#include "sessionbridge.h"
 #include "bridge_support.h"
 #include "wasm_sandbox.h" /* core/src: runtime_allocations */
 

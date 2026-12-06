@@ -2,15 +2,12 @@
 #include "fake_elm327.h"
 
 #include <ecuio/plugin.h>
-#include <ecuio/profile.h>
-#include <ecuio/signals.h>
 
 #include <gtest/gtest.h>
 
 #include <QDir>
 #include <QStringList>
 
-#include "sessionbridge.h"
 #include "bridge_support.h"
 
 #include <algorithm>

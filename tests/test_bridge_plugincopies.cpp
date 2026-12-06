@@ -16,7 +16,6 @@
 
 #include "packed_plugin.h"
 #include "pluginstore.h"
-#include "sessionbridge.h"
 #include "bridge_support.h"
 
 /* A copy named by its own hash whose bytes core no longer loads (a format

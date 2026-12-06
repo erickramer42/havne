@@ -15,10 +15,6 @@
 #include <string>
 #include <vector>
 
-#include "sessionbridge.h"
-#include <ecuio/profile.h>
-#include <ecuio/signal_sets.h>
-#include <ecuio/signals.h>
 #include "bridge_support.h"
 #include "choicerows.h"
 

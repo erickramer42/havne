@@ -12,14 +12,6 @@
 #include <cstdio>
 
 #include "obdbimport.h"
-#include "sessionbridge.h"   // SessionBridge + FrameListModel
-#include <ecuio/profile.h>
-#include <ecuio/signals.h>
-#include <ecuio/version.h>
-#include <ecuio/serial.h>
-#include <ecuio/signal_sets.h>
-#include "ecuio/internal.h" // core's recorder seams (a failed write)
-#include <ecuio/obdb.h> // ECUIO_OBDB_MAX_BYTES
 #include "bridge_support.h"
 
 // ---- An OBDb set imported in the app (ADR-0051's appendix of 2026-11-06)

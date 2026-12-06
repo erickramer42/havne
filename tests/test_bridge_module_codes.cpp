@@ -5,7 +5,6 @@
 #include <QStringList>
 #include <QTemporaryDir>
 
-#include "sessionbridge.h"
 #include "bridge_support.h"
 
 TEST(BridgeTest, TheMocksModuleCodesAreReadClearedAndSavedFirst)
