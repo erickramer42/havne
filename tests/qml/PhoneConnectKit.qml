@@ -246,7 +246,7 @@ PhoneKit {
         mouseClick(third)
         tryVerify(() => third.checked && !first.checked, 2000, "a tap chooses the row")
         mouseClick(third)
-        wait(0)
+        verify(waitForPolish(main))
         verify(third.checked, "a second tap keeps it chosen")
 
         mouseClick(find(list, "connectGo"))
@@ -313,7 +313,7 @@ PhoneKit {
         const main = phoneMain()
         const list = connectListOn(main, [])
         compare(Relay.start("elm327://bt:00:11:22:33:44:55", 0), "", "the relay starts")
-        wait(0)
+        tryCompare(Relay, "running", true)
         verify(find(list, "connectOther").enabled, "Other address... still opens Settings")
     }
 
@@ -358,7 +358,7 @@ PhoneKit {
         tryVerify(() => rowIs(list, 0, "elm327://COM1"), 2000, "the tap stands")
         compare(list.chosen, "elm327://COM1")
         settings.vehicles = vehicleWith("Weekend car", "elm327://COM2")
-        wait(0)
+        verify(waitForPolish(main))
         verify(rowIs(list, 0, "elm327://COM1"), "the same address changes nothing")
         settings.vehicles = vehicleWith("Other car", "elm327://COM3")
         tryVerify(() => rowIs(list, 2, "elm327://COM3"), 2000, "another vehicle's address replaces the tap")
