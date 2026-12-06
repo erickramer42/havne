@@ -117,8 +117,9 @@ Beside them: the Windows PDBs and `havne-cli`'s Linux debug info, an SPDX SBOM o
 **To release:**
 
 1. In one commit, set `project(Havne VERSION X.Y.Z)` in the root `CMakeLists.txt` and `__version__`
-   in `python/havne/_version.py` (`PythonTest.test_version` holds them together), move
-   CHANGELOG.md's "Unreleased" entries under `## [X.Y.Z] - <date>` (and add its compare link), and
+   in `python/havne/_version.py` (`PythonTest.test_version` holds them together), run
+   `python3 scripts/changelog.py fold` (it merges the `changelog.d/` fragments into CHANGELOG.md's
+   "Unreleased" and deletes them), move CHANGELOG.md's "Unreleased" entries under `## [X.Y.Z] - <date>` (and add its compare link), and
    add `docs/releases/vX.Y.Z.md`, the release notes. Open with a Downloads table linking the file
    each platform wants. Say what's new and what's verified at which tier ([testing.md](testing.md)),
    including what hasn't run on hardware, and give the release key's certificate fingerprint. The

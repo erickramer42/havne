@@ -235,6 +235,12 @@ jobs:
           python3 -P scripts/docs_size.py selftest
           python3 -P scripts/docs_size.py check || { echo "::error::merge or cut Markdown: each failure names the file (scripts/docs_size.py)"; exit 1; }
 
+      - name: Check the changelog.d fragments
+        shell: bash
+        run: |
+          python3 -P scripts/changelog.py selftest
+          python3 -P scripts/changelog.py check || { echo "::error::each changelog.d fragment is ### sections of '- ' bullets (scripts/changelog.py)"; exit 1; }
+
       - name: Refuse a snprintf return added to an offset in core and cli
         if: ${{ steps.scope.outputs.docs_only != 'true' && !inputs.smoke_only && ((github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main') || github.event_name == 'pull_request') }}
         shell: bash
