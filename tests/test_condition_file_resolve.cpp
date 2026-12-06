@@ -3,15 +3,6 @@
 #include "test_paths.h"
 
 namespace {
-std::string fixture(const std::filesystem::path& relative)
-{
-    std::ifstream in(std::filesystem::path(ECUIO_TEST_FIXTURES) / relative,
-                     std::ios::binary);
-    EXPECT_TRUE(in.good()) << relative;
-    return std::string(std::istreambuf_iterator<char>(in),
-                       std::istreambuf_iterator<char>());
-}
-
 ecuio_condition_binding_t resolve(const Set& s, uint32_t i,
                                   const ecuio_signal_set_t* signals,
                                   const ecuio_signal_file_t* file = nullptr)
