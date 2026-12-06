@@ -15,8 +15,6 @@ namespace {
 using Bytes = std::vector<uint8_t>;
 constexpr int64_t kMs = 1000;
 
-/* refuse: 10 03 refused; quiet: 3E 00 unanswered; quiet_entry: the first
- * 10 03 unanswered; did_nrc: the 22 refused with it */
 struct Ecu {
     bool refuse = false;
     bool quiet = false;
@@ -48,7 +46,6 @@ struct Ecu {
     }
 };
 
-/* Sends channel c's next request at *now and answers it through ecu */
 void step(ecuio_request_engine* e, uint32_t c, int64_t* now, Ecu* ecu)
 {
     const int32_t r = ecuio_engine_due(e, c, *now);
@@ -72,7 +69,6 @@ void step(ecuio_request_engine* e, uint32_t c, int64_t* now, Ecu* ecu)
     *now += ECUIO_ENGINE_GAP_US;
 }
 
-/* Channels with a DID each in the rotation (22 1E 1C, 22 1E 1D, ...) */
 void engine(ecuio_request_engine* e, uint32_t channels)
 {
     ASSERT_TRUE(ecuio_engine_init(e, channels));
@@ -91,84 +87,77 @@ size_t count_of(const std::vector<Bytes>& v, const Bytes& want)
     }
     return n;
 }
-
 } // namespace
 
-/* A run's own session: kept by 3E 00, never entered again however long
- * the channel is quiet, left by the close's 10 01, and back in default
- * once returned */
 TEST(SessionControlTest, ARunsOwnSessionIsKeptAndNeverEnteredAgain)
 {
-    static ecuio_request_engine e;
-    ASSERT_NO_FATAL_FAILURE(engine(&e, 1));
-    for (uint32_t r = 0; r < e.count; ++r) {
-        e.requests[r].parked = 1;
-    }
-    ecuio_engine_recount(&e);
-    int64_t now = kMs;
-    const uint16_t handed = e.chans[0].session_handed;
-    ecuio_engine_session_handed(&e, 0, now);
-    EXPECT_EQ(e.chans[0].session_step, ECUIO_SESSION_STATE_ENTERED);
-    EXPECT_NE(e.chans[0].session_handed, handed);
-    Ecu ecu;
-    const int64_t until = now + 3 * ECUIO_ENGINE_KEEPALIVE_US;
-    while (now < until) {
-        step(&e, 0, &now, &ecu);
-    }
-    EXPECT_GE(count_of(ecu.heard, {0x3E, 0x00}), 2u);
-    now += ECUIO_ENGINE_S3_US;
-    for (int i = 0; i < 20; ++i) {
-        step(&e, 0, &now, &ecu);
-    }
-    EXPECT_EQ(count_of(ecu.heard, {0x10, 0x03}), 0u)
-        << "a quiet past S3 enters nothing of the engine's";
-    EXPECT_EQ(e.chans[0].session_step, ECUIO_SESSION_STATE_ENTERED);
-    e.requests[0].parked = 0;
-    ecuio_engine_recount(&e);
-    const int32_t r = ecuio_engine_due(&e, 0, now);
-    ASSERT_NE(r, ECUIO_ENGINE_NONE);
-    ecuio_engine_sent(&e, 0, r, true, now);
-    e.chans[0].session_fresh = false;
-    EXPECT_FALSE(ecuio_engine_session_reenter(&e, 0, r, 0x7F, now))
-        << "a 7F in a run's session is the run's to judge";
+    {
+        static ecuio_request_engine e;
+        ASSERT_NO_FATAL_FAILURE(engine(&e, 1));
+        for (uint32_t r = 0; r < e.count; ++r) {
+            e.requests[r].parked = 1;
+        }
+        ecuio_engine_recount(&e);
+        int64_t now = kMs;
+        const uint16_t handed = e.chans[0].session_handed;
+        ecuio_engine_session_handed(&e, 0, now);
+        EXPECT_EQ(e.chans[0].session_step, ECUIO_SESSION_STATE_ENTERED);
+        EXPECT_NE(e.chans[0].session_handed, handed);
+        Ecu ecu;
+        const int64_t until = now + 3 * ECUIO_ENGINE_KEEPALIVE_US;
+        while (now < until) {
+            step(&e, 0, &now, &ecu);
+        }
+        EXPECT_GE(count_of(ecu.heard, {0x3E, 0x00}), 2u);
+        now += ECUIO_ENGINE_S3_US;
+        for (int i = 0; i < 20; ++i) {
+            step(&e, 0, &now, &ecu);
+        }
+        EXPECT_EQ(count_of(ecu.heard, {0x10, 0x03}), 0u)
+            << "a quiet past S3 enters nothing of the engine's";
+        EXPECT_EQ(e.chans[0].session_step, ECUIO_SESSION_STATE_ENTERED);
+        e.requests[0].parked = 0;
+        ecuio_engine_recount(&e);
+        const int32_t r = ecuio_engine_due(&e, 0, now);
+        ASSERT_NE(r, ECUIO_ENGINE_NONE);
+        ecuio_engine_sent(&e, 0, r, true, now);
+        e.chans[0].session_fresh = false;
+        EXPECT_FALSE(ecuio_engine_session_reenter(&e, 0, r, 0x7F, now))
+            << "a 7F in a run's session is the run's to judge";
 
-    ecuio_request leave;
-    e.chans[0].part_written = true;
-    EXPECT_FALSE(ecuio_engine_session_leave(&e, 0, &leave))
-        << "a part-written module is asked nothing, 10 01 included";
-    e.chans[0].part_written = false;
-    ASSERT_TRUE(ecuio_engine_session_leave(&e, 0, &leave));
-    EXPECT_EQ(Bytes(leave.bytes, leave.bytes + leave.len), (Bytes{0x10, 0x01}));
-    ecuio_engine_session_returned(&e, 0);
-    EXPECT_EQ(e.chans[0].session_step, ECUIO_SESSION_STATE_NOT_ASKED);
-    EXPECT_FALSE(e.chans[0].handed);
+        ecuio_request leave;
+        e.chans[0].part_written = true;
+        EXPECT_FALSE(ecuio_engine_session_leave(&e, 0, &leave))
+            << "a part-written module is asked nothing, 10 01 included";
+        e.chans[0].part_written = false;
+        ASSERT_TRUE(ecuio_engine_session_leave(&e, 0, &leave));
+        EXPECT_EQ(Bytes(leave.bytes, leave.bytes + leave.len),
+                  (Bytes{0x10, 0x01}));
+        ecuio_engine_session_returned(&e, 0);
+        EXPECT_EQ(e.chans[0].session_step, ECUIO_SESSION_STATE_NOT_ASKED);
+        EXPECT_FALSE(e.chans[0].handed);
+    }
+    {
+        static ecuio_request_engine e;
+        ASSERT_NO_FATAL_FAILURE(engine(&e, 1));
+        for (uint32_t r = 0; r < e.count; ++r) {
+            e.requests[r].parked = 1;
+        }
+        ecuio_engine_recount(&e);
+        int64_t now = kMs;
+        ecuio_engine_session_handed(&e, 0, now);
+        Ecu ecu;
+        ecu.quiet = true;
+        const int64_t until = now + 3 * ECUIO_ENGINE_KEEPALIVE_US;
+        while (now < until) {
+            step(&e, 0, &now, &ecu);
+        }
+        EXPECT_GE(count_of(ecu.heard, {0x3E, 0x00}), 1u);
+        EXPECT_EQ(count_of(ecu.heard, {0x10, 0x03}), 0u);
+        EXPECT_EQ(e.chans[0].session_step, ECUIO_SESSION_STATE_UNANSWERED);
+    }
 }
 
-/* A run's session whose keep-alive goes unanswered may be gone: it reads
- * unanswered, and the engine enters nothing in its place */
-TEST(SessionControlTest, ARunsSessionUnansweredIsNotEnteredAgain)
-{
-    static ecuio_request_engine e;
-    ASSERT_NO_FATAL_FAILURE(engine(&e, 1));
-    for (uint32_t r = 0; r < e.count; ++r) {
-        e.requests[r].parked = 1;
-    }
-    ecuio_engine_recount(&e);
-    int64_t now = kMs;
-    ecuio_engine_session_handed(&e, 0, now);
-    Ecu ecu;
-    ecu.quiet = true;
-    const int64_t until = now + 3 * ECUIO_ENGINE_KEEPALIVE_US;
-    while (now < until) {
-        step(&e, 0, &now, &ecu);
-    }
-    EXPECT_GE(count_of(ecu.heard, {0x3E, 0x00}), 1u);
-    EXPECT_EQ(count_of(ecu.heard, {0x10, 0x03}), 0u);
-    EXPECT_EQ(e.chans[0].session_step, ECUIO_SESSION_STATE_UNANSWERED);
-}
-
-/* A channel ?session=03 asked already keeps its step and its keep-alive:
- * a refusal stands, an entered session isn't entered again */
 TEST(SessionControlTest, EnteringAChannelAskedAlreadyChangesNothing)
 {
     static ecuio_request_engine e;
@@ -201,8 +190,6 @@ TEST(SessionControlTest, EnteringAChannelAskedAlreadyChangesNothing)
     EXPECT_EQ(count_of(entered.heard, {0x10, 0x03}), 0u);
 }
 
-/* A functional channel is never entered alone (its 10 03 reaches every
- * module), nor a channel the engine lacks; neither starts a session */
 TEST(SessionControlTest, AFunctionalChannelIsNeverEnteredAlone)
 {
     static ecuio_request_engine e;
@@ -217,9 +204,6 @@ TEST(SessionControlTest, AFunctionalChannelIsNeverEnteredAlone)
     EXPECT_FALSE(ecuio_engine_functional_session(&e));
 }
 
-/* A lost session is entered again on its channel alone, the read asked
- * again; a 31 does it once, and the read's second 31 drops it, as it drops
- * a read that never answered in the session at once */
 TEST(SessionControlTest, ASessionEnteredAloneIsEnteredAgainWhenLost)
 {
     struct Row {

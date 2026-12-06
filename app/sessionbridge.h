@@ -543,6 +543,10 @@ public:
     QString linkState() const;
     /* A direct-load DLL or replay path cut to its last name, a Bluetooth address to its last two octets */
     Q_INVOKABLE static QString uriLabelFor(const QString& uri);
+    // The session notification's words: a relay's adapter or the connected
+    // address, each as uriLabelFor shows it
+    static QString sessionNotice(bool relaying, const QString& adapterUri,
+                                 const QString& connectedLabel, bool recording);
 
     // A session's delivery so far: what the worker handed the bridge,
     // what the in-flight cap dropped, and how long each frame took to

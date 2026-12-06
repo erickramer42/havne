@@ -188,8 +188,23 @@ TEST(BridgeTest, AHeldWriteIsRecoveredAndAskedBeforeADisconnect)
     FakeEnvArm engine("ECUIO_FAKE_ENGINE_OFF", "1");
     auto silent = std::make_unique<FakeEnvArm>("ECUIO_FAKE_FLASH", "silent");
     bool askedWriting = false;
+    bool startSeen = false;
     QObject scope;
+    bool shown = false;
+    bool startedSeen = false;
+    QObject::connect(r.op(), &OperationFlow::stateChanged, &scope,
+                     [&]() { shown = r.op()->writing(); });
+    QObject::connect(r.op(), &OperationFlow::started, &scope,
+                     [&](bool ok, const QString&) {
+                         startedSeen = ok;
+                         EXPECT_EQ(shown, r.op()->writing())
+                             << "writing() changed without a stateChanged";
+                     });
     QObject::connect(r.op(), &OperationFlow::stateChanged, &scope, [&]() {
+        if (!startSeen && r.op()->running()) {
+            startSeen = true;
+            EXPECT_TRUE(r.op()->writing()) << "a flash's start asks first";
+        }
         // ERASING shows before the first erase closes core's clean-cancel gate
         if (!askedWriting && r.op()->state().value("phase").toString() ==
                                  QLatin1String("writing")) {
@@ -203,6 +218,8 @@ TEST(BridgeTest, AHeldWriteIsRecoveredAndAskedBeforeADisconnect)
     });
     EXPECT_EQ(r.endOf(r.ask(QStringLiteral("flash"))).toStdString(),
               "recovery_needed");
+    EXPECT_TRUE(startSeen);
+    EXPECT_TRUE(startedSeen) << "the start answered ok";
     EXPECT_TRUE(askedWriting);
     ASSERT_EQ(r.op()->held().size(), 1);
     EXPECT_EQ(r.op()->held().first().toMap().value("state").toString(),
@@ -235,7 +252,15 @@ TEST(BridgeTest, ACancelBeforeTheFloorEndsTheRunCanceled)
                              EXPECT_TRUE(r.op()->cancel().value("ok").toBool());
                          }
                      });
+    bool startSeen = false;
+    QObject::connect(r.op(), &OperationFlow::stateChanged, &scope, [&]() {
+        if (!startSeen && r.op()->running()) {
+            startSeen = true;
+            EXPECT_FALSE(r.op()->writing()) << "a dump's start writes nothing";
+        }
+    });
     EXPECT_EQ(r.endOf(r.ask(QStringLiteral("dump"))).toStdString(), "canceled");
+    EXPECT_TRUE(startSeen);
     EXPECT_FALSE(r.op()->cancel().value("ok").toBool()) << "nothing runs";
 }
 

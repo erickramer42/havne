@@ -315,6 +315,13 @@ TEST(BridgeTest, UriLabelCutsADirectLoadPathToItsFileName)
                       QString::fromLatin1(uri));
         }
 
+        // The relay's notification keeps a Bluetooth adapter's last two octets
+        EXPECT_EQ(SessionBridge::sessionNotice(
+                      true, QStringLiteral("elm327://bt:00:11:22:33:44:55"),
+                      QString(), false),
+                  QStringLiteral("Relaying elm327://bt:") + dots +
+                      QStringLiteral(":44:55 to a computer"));
+
         // The property follows currentUri
         SessionBridge bridge;
         EXPECT_TRUE(bridge.uriLabel().isEmpty());

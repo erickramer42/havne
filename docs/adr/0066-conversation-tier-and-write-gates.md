@@ -2074,6 +2074,19 @@ once. `ConversationTest.TwoModulesConversationsShareOnlyTheRejoin`,
 `ConversationSessionTest.AGatewaysUnlockBringsBackTheModuleBehindIt`,
 `RequestEngineTest.APickDroppedInASweepStillLeavesTheRestAsked`.
 
+**Note (2026-12-05): an unlock's refusal carries its own reason.** A
+host that words the no-name refusal its own way (the app names the
+picked vehicle, not the CLI's label) can't learn the cause from a read
+after the call: a link recovery may ask `22 F18C` or `09 02` again in
+between and move the module's identity. So `ecuio_session_security_unlock_ex`
+fills an `ecuio_unlock_answer_t` as it refuses, its flags'
+`ECUIO_UNLOCK_REFUSED_NO_NAME` set by core's judge at that moment, and
+`ecuio_session_security_unlock` stays as it was, the same call without
+the answer. Additive: a new function, struct and flag. The report's
+no-name flag, added and dropped within the same unreleased change, is
+not part of any release, so its removal breaks nothing.
+`BridgeTest.AnUnlocksWordsFollowItsRefusalNotTheIdentityAfter`.
+
 ### Appendix: the public build, consent and the plugin's publisher (2026-11-23)
 
 This settles the first item of "What stays open" and sets what a plugin
