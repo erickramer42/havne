@@ -210,10 +210,10 @@ the simulated ECU, whose seeds, keys, bootloader and flash are fictional, before
   file being flashed by what it is (plan images and raw files by SHA-256, a copy by name; a raw file's path stays
   in the journal only). After a failed flash the module stays held in every later session that names the folder
   and is asked nothing, its VIN included. A recovery may resend the journal's own file over the sectors the
-  journal names, the own restore file the flash journaled, or any other flashable file over every sector. A raw
-  file holds the plan's ranges exactly; a copy must verify, be this module's and plugin's, and match the hardware
-  ids; a file that cannot be held to ids is written with `ECUIO_OPERATION_CHECK_IDENT_UNCHECKED`. A run that ends
-  clean and wrote its journal removes it as the writer closes (`journal_writer::close`). One claim a module
+  journal names, the pinned copy or own file, or any other flashable file over every sector. A raw file holds the
+  plan's ranges exactly; a copy must verify, be this module's and plugin's, and match the hardware ids; a file
+  that cannot be held to ids is written with `ECUIO_OPERATION_CHECK_IDENT_UNCHECKED`. The last whole flash is a
+  `flashed` second that never moves back, and a journal that carries one is never removed. One claim a module
   (`.havnejournal.lock`) is taken before the journal is read. `ECUIO_RECOVERY_FILE_AT_HAND` is set only as a
   session starts, from size and last write; a raw file is never looked up then. In `havne-cli` only `flash`,
   `restore` and `recover` need the journal folder: they make it and are refused without one. A clear, a dump, an
@@ -257,6 +257,12 @@ ids before the floor; a journal that pins a copy still recovers by it. The journ
 **Note (2026-12-06):** recovery by a pinned copy is cut, since a flash takes no copy to pin. Core journals `"copy"`
 as null (a journal of before that names one still reads, the name unused), never sets `ECUIO_RECOVERY_COPY_PINNED`
 (kept in the header, append-only), and a copy named for a recovery goes over every sector of the plan.
+
+**Note (2026-12-06):** the journal's removal is `journal_writer::close(remove)`, which deletes the file only when
+`remove` is set and no unfinished journal of the module was found at the start. A flash or restore asks for it at
+its end only before its first erase was offered (canceled clean, or refused after the journal was written); a run
+past that point, a recovery and a clean write all keep the file, state `done` once the run ended written or
+recovered. The `flashed` second is cut, so a kept journal no longer owes that to it.
 
 **Note, 2026-12-06 (v0.9.1):** Sections 4, 5 and 7 are amended by the owner's rule of 2026-11-26 (a dump's only
 hard stop is diagnostic mode: engine off, ignition on; everything else warns) and the cuts of 2026-12-06. A dump
