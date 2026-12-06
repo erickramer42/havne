@@ -192,9 +192,6 @@ TEST_F(Elm327ConversationTest, TheModulesKeyUnlocksTheEngineEcu)
         << log;
 }
 
-/* A key the ECU never answers, or whose write the port fails: every log
- * line naming it keeps it cut, the timeout's or the failed write's and
- * the close's as well as the echo */
 static void a_key_stays_cut_in_the_log(bool unwritten)
 {
     conversation_session::DoorOpen open;
@@ -263,12 +260,8 @@ static void a_key_stays_cut_in_the_log(bool unwritten)
         << log;
 }
 
-TEST_F(Elm327ConversationTest, AnUnansweredKeyStaysCutInTheLog)
+TEST_F(Elm327ConversationTest, AnUnansweredOrUnwrittenKeyStaysCutInTheLog)
 {
     a_key_stays_cut_in_the_log(false);
-}
-
-TEST_F(Elm327ConversationTest, AKeyThePortFailsToWriteStaysCutInTheLog)
-{
     a_key_stays_cut_in_the_log(true);
 }
