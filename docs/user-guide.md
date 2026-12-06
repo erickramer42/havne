@@ -275,7 +275,7 @@ test, Export's raw frames and the adapter relay.
 
 On a phone, **Drive** on Dash shows the gauges with every bar hidden and keeps the screen on. Tap the gauges
 to bring the controls up (Start log or Stop log, Armed, Mark, Disconnect, Reset peaks, Night and **Exit
-drive**); they slide away by themselves. An alert whose condition has a banner shows over the gauges, and
+drive**); they slide away by themselves. On gesture navigation a back swipe doesn't leave the view: tap the gauges, then **Exit drive**. An alert whose condition has a banner shows over the gauges, and
 the status line stays. Left on, the view comes back at the next connect made from Dash. **Settings,
 Display** has **Hide the drive view's bars after** and **Drive view orientation**.
 
