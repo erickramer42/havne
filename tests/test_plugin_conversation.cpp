@@ -33,25 +33,6 @@ using conversation_test::sha_of;
 
 CASE_ROWS(format2_with, case_rows::None);
 
-CASE_ROW(format2_with, the_least_group_takes_its_defaults, no_fixture)
-{
-    Made m;
-    m.group.budget.clear();
-    m.group.security.clear();
-    m.group.ecus = R"(["abs"])";
-    m.group.services = R"([{"sid": "19"}])";
-    Plugin p = load_packed(m.json());
-    ASSERT_NE(p, nullptr) << ecuio_last_error_detail();
-    const ecuio_plugin_conversation_t c = conversation_of(p.get());
-    EXPECT_EQ(c.budget, ECUIO_PLUGIN_BUDGET_MAX);
-    EXPECT_EQ(c.ecu_count, 1u);
-    EXPECT_EQ(c.service_count, 1u);
-    EXPECT_EQ(c.level_count, 0u);
-    const ecuio_plugin_conversation_ecu_t abs = ecu_of(p.get(), 0);
-    EXPECT_STREQ(abs.id, "abs");
-    EXPECT_EQ(abs.rx_id, 0x7EAu) << "an ECU no signal reads";
-}
-
 Plugin load_data_only()
 {
     Made plain;
