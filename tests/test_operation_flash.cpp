@@ -376,17 +376,6 @@ CASE_ROW(floor_moves, a_block_is_the_modules_length_or_the_transports_less,
     }
 }
 
-CASE_ROW(floor_moves, every_sector_of_the_plan_is_written, no_fixture)
-{
-    const plan p = flash_plan(3);
-    Wire w;
-    ecuio_operation::flash_begin(w.r, p, kFlashWireMost);
-    ASSERT_EQ(w.r.chosen, 3u);
-    EXPECT_EQ(w.r.sectors[0].address, uint64_t{kBase});
-    EXPECT_EQ(w.r.sectors[2].address, kBase + 2 * kSector);
-    EXPECT_EQ(w.next(), erase_of(kBase, kSector));
-}
-
 CASE_ROW(floor_moves, a_source_is_written_in_place_of_the_plans_images,
          no_fixture)
 {

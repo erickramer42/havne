@@ -583,7 +583,9 @@ inline void ecuio_publish_timing(ecuio_session_t* session,
 }
 
 /* Hands what channel c's ECU has said it is to the session, for
- * ecuio_session_get_channel_identity, when an item has settled. */
+ * ecuio_session_get_channel_identity, when an item has settled, and
+ * judges each held module's journal by it (a held module is asked
+ * nothing, so its own items never settle). */
 inline void ecuio_publish_identity(ecuio_session_t* session,
                                    ecuio_request_engine& e, uint32_t c,
                                    uint32_t rx_id, uint32_t& published)
@@ -601,8 +603,10 @@ inline void ecuio_publish_identity(ecuio_session_t* session,
             session->identity[c] = s;
         }
     }
-    if (ecuio_recovery_judge(session, c)) {
-        e.chans[c].part_written = false;
+    for (uint32_t k = 0; k < e.chan_count; ++k) {
+        if (e.chans[k].part_written && ecuio_recovery_judge(session, k)) {
+            e.chans[k].part_written = false;
+        }
     }
 }
 

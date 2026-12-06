@@ -122,7 +122,7 @@ identity_is identity_of(const ecuio_session_t* s, uint32_t c, std::string* out)
     if (serial == nullptr) {
         return identity_is::unsettled;
     }
-    if (serial[0] != '\0') {
+    if (ecuio_operation::serial_given(serial)) {
         *out = std::string("serial:") + serial;
         return identity_is::found;
     }

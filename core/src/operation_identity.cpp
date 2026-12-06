@@ -27,16 +27,6 @@ bool record_vin(const char* text)
     return n == 17;
 }
 
-bool serial_given(const char* text)
-{
-    for (const char* c = text; *c != '\0'; ++c) {
-        if (*c != '0' && *c != ' ') {
-            return true;
-        }
-    }
-    return false;
-}
-
 bool held_locked(const ecuio_session* s, uint32_t rx)
 {
     for (uint32_t k = 0; k < s->support_count; ++k) {
@@ -49,11 +39,22 @@ bool held_locked(const ecuio_session* s, uint32_t rx)
 
 } // namespace
 
+bool serial_given(const char* text)
+{
+    for (const char* c = text; *c != '\0'; ++c) {
+        if (*c != '0' && *c != ' ') {
+            return true;
+        }
+    }
+    return false;
+}
+
 car_vin car_vin_locked(const ecuio_session* s)
 {
     car_vin out;
     bool asked = false;
     bool refused = true;
+    bool open = false;
     for (uint32_t k = 0; k < s->support_count; ++k) {
         const ecuio_channel_identity_t& id = s->identity[k];
         const ecuio_ident_vin v = ecuio_identity_vin_of(id);
@@ -68,11 +69,14 @@ car_vin car_vin_locked(const ecuio_session* s)
         for (uint32_t i = 0; i < items; ++i) {
             if (ecuio_ident_item_is_vin(id.list[i])) {
                 asked = true;
-                refused =
-                    refused && id.list[i].outcome == ECUIO_IDENTITY_REFUSED;
+                const uint8_t o = id.list[i].outcome;
+                refused = refused && o == ECUIO_IDENTITY_REFUSED;
+                open = open || o == ECUIO_IDENTITY_UNASKED ||
+                       o == ECUIO_IDENTITY_UNANSWERED;
             }
         }
     }
+    out.settled = asked && !open;
     out.state = asked && refused ? vin_state::none : vin_state::unread;
     return out;
 }
@@ -169,7 +173,7 @@ ecuio_status_t journal_car_of(const ecuio_session* s, uint32_t rx,
 {
     const std::lock_guard<std::mutex> lock(s->support_mutex);
     const car_vin car = car_vin_locked(s);
-    if (car.state == vin_state::none) {
+    if (car.state != vin_state::in && car.settled) {
         *why = "the car answers no VIN, so a flash can't be kept against "
                "it: the journal that lets a half-written module be "
                "recovered names the car";

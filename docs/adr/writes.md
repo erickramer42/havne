@@ -243,9 +243,13 @@ serial (a serial with a zero prefix is real). A flash that cannot name
 the VIN is refused before it writes, with words: `ECUIO_ERR_TOO_SOON`
 while the identification still reads it, so the app and `havne-cli` wait
 as they do for an unlock's identity, and `ECUIO_ERR_NOT_IMPLEMENTED` for
-a car that answers none. A journal of another VIN
-or serial is judged when the session's identification settles, and holds
-nothing: the module is asked, cleared and flashed as usual. A recovery
+a car that answers none, or whose VIN items have all settled with none
+that reads as a VIN. A journal of another VIN is judged as any module's
+identification settles, and holds nothing: the module is asked, cleared
+and flashed as usual. The held module is asked nothing, so its serial is
+never read: a module swapped in on the same car keeps the hold, and the
+journal's serial keys the security store (an all-zero serial is none
+there too). A recovery
 refuses it in words, and refuses a journal it can't yet match to the car
 (`ECUIO_ERR_TOO_SOON`).
 A journal that names no car (written before this) holds as it did. This

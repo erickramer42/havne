@@ -13,7 +13,7 @@ struct ecuio_session;
 void ecuio_recovery_open(ecuio_session* s) noexcept;
 
 /* Once the identification has settled: a held journal begun on another
- * car or module holds nothing. True when module c's hold was lifted now */
+ * car holds nothing. True when module c's hold was lifted now */
 bool ecuio_recovery_judge(ecuio_session* s, uint32_t channel) noexcept;
 
 /* What the report says of an unfinished journal, under support_mutex;

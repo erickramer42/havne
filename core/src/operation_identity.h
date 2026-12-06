@@ -26,12 +26,15 @@ enum class vin_state : uint8_t { unread, none, in };
 struct car_vin {
     vin_state state = vin_state::unread;
     std::string text;
+    bool settled = false; /* each VIN item refused or answered */
 };
 
 car_vin car_vin_of(const ecuio_session* s);
 car_vin car_vin_locked(const ecuio_session* s); /* under support_mutex */
 
 /* A module's 22 F18C: all zero bytes count as none */
+bool serial_given(const char* text);
+
 enum class serial_state : uint8_t { none, in, unasked };
 
 struct module_serial {

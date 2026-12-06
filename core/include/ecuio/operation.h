@@ -353,7 +353,7 @@ ecuio_session_operation_start(ecuio_session_t* session,
  *     file for a plan that is no flash, or not the images' size; a
  *     transport whose writes can't carry the flash's requests.
  *   ECUIO_ERR_NOT_IMPLEMENTED, with words: a copy named; the car answers
- *     no VIN.
+ *     no VIN, or every VIN item has settled with none that reads as one.
  *   ECUIO_ERR_TOO_SOON, with words: the car's VIN or the module's serial
  *     is still being read; with ECUIO_OPERATION_RECOVER, the car's VIN
  *     that a journal naming a car is held to, while a module not held
@@ -367,8 +367,8 @@ ecuio_status_t ecuio_session_operation_start_from(
     ecuio_session_t* session, const ecuio_operation_request_t* request,
     const char* folder_utf8, const char* copy_utf8);
 /* ECUIO_OPERATION_RECOVER: the folder's journal of the module must name
- * this plugin and plan, and the car and module the session has (another
- * car's or serial's is refused with words). The held module is asked
+ * this plugin and plan, and the car the session has (another car's is
+ * refused with words). The held module is asked
  * nothing, so the car's VIN comes from the session's other modules, and
  * its serial isn't checked; where no module is left to give the VIN (a
  * one-module car, or none answers), the person's confirm is the check and
