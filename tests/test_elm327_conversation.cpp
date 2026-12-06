@@ -246,8 +246,7 @@ static void a_key_stays_cut_in_the_log(bool unwritten)
     ASSERT_NE(echo, std::string::npos) << log;
     EXPECT_NE(log.find("2702 (4 bytes cut)", echo + 1), std::string::npos)
         << "the timeout's or the failed write's line doesn't name the key "
-           "cut:
-"
+           "cut:\n"
         << log;
 }
 
