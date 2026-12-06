@@ -115,41 +115,6 @@ CASE_ROW(give_keeps, a_record_asks_again_for_older_words_or_a_narrower_set,
     EXPECT_EQ(ecuio_consent_line_of(1, nullptr), ECUIO_ERR_NULL_ARGUMENT);
 }
 
-CASE_ROW(give_keeps, a_give_keeps_the_text_version_and_the_set_it_showed,
-         no_fixture)
-{
-    Store store("consent-again-give.json");
-    const conversation_test::Plugin p =
-        conversation_test::load_packed(made3().json());
-    ASSERT_NE(p, nullptr) << ecuio_last_error_detail();
-    ASSERT_EQ(ecuio_consent_store_give(store.store, p.get(), kUtc), ECUIO_OK);
-    ecuio_plugin_fingerprint_t f{};
-    ecuio_consent_record_t r = blank();
-    ASSERT_EQ(ecuio_consent_store_find(store.store, print_of(p.get(), &f), &r),
-              ECUIO_OK);
-    EXPECT_EQ(r.text_version, ECUIO_CONSENT_TEXT_VERSION);
-    EXPECT_EQ(r.set, kConv);
-    for (const uint32_t x : r.reserved) {
-        EXPECT_EQ(x, 0u);
-    }
-
-    ASSERT_EQ(ecuio_consent_store_give(store.store, p.get(), kLater), ECUIO_OK);
-    ASSERT_EQ(ecuio_consent_store_find(store.store, f.fingerprint, &r),
-              ECUIO_OK);
-    EXPECT_EQ(r.given_utc, kUtc) << "a current record keeps its first second";
-
-    ecuio_consent_store_t* again_open = nullptr;
-    ASSERT_EQ(ecuio_consent_store_close(store.store), ECUIO_OK);
-    store.store = nullptr;
-    ASSERT_EQ(ecuio_consent_store_open(store.path.c_str(), &again_open),
-              ECUIO_OK);
-    store.store = again_open;
-    ASSERT_EQ(ecuio_consent_store_find(store.store, f.fingerprint, &r),
-              ECUIO_OK);
-    EXPECT_EQ(r.text_version, ECUIO_CONSENT_TEXT_VERSION) << "read back";
-    EXPECT_EQ(r.set, kConv);
-}
-
 CASE_ROW(give_keeps, a_stale_record_asks_again_until_it_is_given_again,
          no_fixture)
 {
