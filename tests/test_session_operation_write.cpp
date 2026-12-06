@@ -112,9 +112,7 @@ CASE_ROW(write_needs, a_dump_needs_no_battery_support_nor_the_parked_word, b)
     const ecuio_operation_request_t r = request(0, false);
     EXPECT_EQ(ecuio_session_operation_start(k.s, &r, k.folder.str().c_str()),
               ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_NE(std::string(ecuio_last_error_detail()).find("parked"),
-              std::string::npos)
-        << "a kernel read is write-class: parked is a refusal";
+    EXPECT_NE(std::string(ecuio_last_error_detail()).find("parked"), -1u);
 }
 
 CASE_ROW(write_needs, a_writes_battery_is_judged_once_at_its_start, fixture)
