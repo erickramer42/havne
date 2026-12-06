@@ -171,7 +171,7 @@ Rectangle {
         ThemedCheckBox {
             id: parkedBox
             objectName: "operationParked"
-            visible: !root.running
+            visible: !root.running && root.kind !== "dump"
             Layout.fillWidth: true
             text: qsTr("The vehicle is parked, its engine off and the ignition on")
         }

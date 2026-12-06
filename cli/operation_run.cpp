@@ -334,7 +334,7 @@ bool ask_run(OperationArgs* a, bool write)
     if ((a->parked || !write) && a->yes) {
         return true;
     }
-    if (!a->parked) {
+    if (write && !a->parked) {
         std::fprintf(stderr, "havne-cli: %s.\n", kParkedWords);
     }
     if (!battery) {
@@ -343,7 +343,7 @@ bool ask_run(OperationArgs* a, bool write)
     if (!said_yes("Type yes to go on: ")) {
         return false;
     }
-    a->parked = true;
+    a->parked = a->parked || write;
     a->battery = a->battery || write;
     a->yes = true;
     return true;

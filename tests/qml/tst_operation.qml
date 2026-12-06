@@ -190,6 +190,7 @@ TestCase {
         find(open, "operationClose").clicked()
         find(card, "opDump_copy").clicked()
         compare(open.kind, "dump")
+        verify(!parked.visible, "a dump does not ask parked")
         verify(!parked.checked, "another question asks parked again")
         verify(!battery.checked)
         verify(start.enabled, "a dump only warns when it is not parked")

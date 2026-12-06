@@ -149,8 +149,10 @@ inline std::string dump_warning_words(uint32_t bit,
         return "the vehicle was not said to be parked: park it, ignition on, "
                "engine off by the key";
     case ECUIO_OPERATION_CHECK_MOVING:
-        return "the vehicle is moving (" + std::to_string(s.kmh) +
-               " km/h): a dump belongs on a parked vehicle";
+        return "the vehicle is moving (" + std::to_string(s.kmh) + " km/h)" +
+               (s.end == ECUIO_OPERATION_END_MOVING
+                    ? ""
+                    : ": a dump belongs on a parked vehicle");
     case ECUIO_OPERATION_CHECK_NO_BATTERY_SUPPORT:
         return "no battery support was confirmed: connect a charger in its "
                "power-supply mode";

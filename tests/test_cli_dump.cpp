@@ -87,6 +87,18 @@ TEST(CliDumpLineTest, EveryPhaseAndEndHasItsWord)
     }
 }
 
+TEST(CliDumpLineTest, AWriteStoppedMovingDoesNotSayDump)
+{
+    ecuio_operation_state_t s = state();
+    s.kmh = 12;
+    EXPECT_EQ(cli::dump_warning_words(ECUIO_OPERATION_CHECK_MOVING, s),
+              "the vehicle is moving (12 km/h): a dump belongs on a parked "
+              "vehicle");
+    s.end = ECUIO_OPERATION_END_MOVING;
+    EXPECT_EQ(cli::dump_warning_words(ECUIO_OPERATION_CHECK_MOVING, s),
+              "the vehicle is moving (12 km/h)");
+}
+
 TEST(CliDumpLineTest, EachWarningSaysItsReading)
 {
     ecuio_operation_state_t s = state();
@@ -142,4 +154,4 @@ TEST(CliDumpLineTest, ASavedCopyNamesItsFileAndChecksum)
     EXPECT_EQ(cli::dump_name_hash("short.havnedump"), "");
     EXPECT_EQ(cli::dump_name_hash((name + "x").c_str()), "");
 }
-
+

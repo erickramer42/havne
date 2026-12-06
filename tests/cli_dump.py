@@ -245,6 +245,8 @@ def clear_case(cli, writer, d):
     wire = wire_of(logs)
     if (code != 0 or len(dumps) != 1 or dumps[0].get("end") != "saved"
             or "clear-module" not in lines or "allowed" not in err
+            or "confirm the vehicle is parked" in err
+            or not any(r.get("check") == "not_parked" for r in of_type(rows, "warning"))
             or "run closing  7E8  04  answered" not in wire):
         closing = [x for x in wire.splitlines() if "run closing" in x]
         return f"cleared: exit {code} {dumps!r} {lines!r} {closing!r} {err!r}"

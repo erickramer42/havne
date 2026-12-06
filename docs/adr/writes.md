@@ -244,7 +244,7 @@ cuts of 2026-12-06. A dump no longer stops on a moving vehicle or for want of th
 warns (`ECUIO_OPERATION_CHECK_MOVING`, `ECUIO_OPERATION_CHECK_NOT_PARKED`) and reads on; a write keeps both
 refusals. A write without battery support confirmed, with the host's battery under 10%, or with the keep-awake hold
 refused, now warns (`ECUIO_OPERATION_CHECK_NO_BATTERY_SUPPORT`, `ECUIO_OPERATION_CHECK_ON_BATTERY`,
-`ECUIO_OPERATION_CHECK_NOT_HELD_AWAKE`); `ECUIO_OPERATION_BATTERY_SUPPORT` stays defined and is ignored. The 11.5 V
+`ECUIO_OPERATION_CHECK_NOT_HELD_AWAKE`); `ECUIO_OPERATION_BATTERY_SUPPORT` stays defined (corrected 2026-12-06: core reads it to leave out the NO_BATTERY_SUPPORT warning, as `operation.h` says). The 11.5 V
 floor, the 16 V ceiling and the engine-running stop stand. The dry-run bullet above is dropped as a rule: core never
 enforced it, a plan's dry run is a test the plugin's author runs against the simulator, and no write waits for one.
 `ECUIO_CONSENT_LINE_DRY_RUN_LIMITS`'s text is unchanged.
