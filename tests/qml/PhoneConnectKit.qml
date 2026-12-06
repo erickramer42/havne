@@ -313,7 +313,7 @@ PhoneKit {
         const main = phoneMain()
         const list = connectListOn(main, [])
         compare(Relay.start("elm327://bt:00:11:22:33:44:55", 0), "", "the relay starts")
-        wait(0)
+        tryCompare(Relay, "running", true)
         verify(find(list, "connectOther").enabled, "Other address... still opens Settings")
     }
 

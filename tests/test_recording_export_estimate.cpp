@@ -14,7 +14,6 @@ QVariantList asked(std::initializer_list<int> ms)
     return out;
 }
 
-// One estimate to its end
 QVariantMap sized(RecordingExport& e, const QString& folder,
                   std::initializer_list<int> ms, quint32 units = 0,
                   const QStringList& columns = {})
@@ -138,7 +137,6 @@ TEST(RecordingExportTest, AnEstimateTakesItsOptionsAndOnlyTheNewestAnswers)
         QObject context;
         QObject::connect(&e, &RecordingExport::estimated, &context,
                          [&](const QVariantMap& r) { answers << r; });
-        // No event runs between the calls, so the first is still running
         ASSERT_TRUE(e.estimate(fixture("pull-early"), asked({10}), 0, {}));
         ASSERT_TRUE(e.estimate(fixture("pull-early"), asked({20}), 0, {}));
         ASSERT_TRUE(e.estimate(fixture("pull-early"), asked({30}), 0, {}));
@@ -171,12 +169,10 @@ TEST(RecordingExportTest, AnEstimateTakesItsOptionsAndOnlyTheNewestAnswers)
     }
 }
 
-// Longer than any wait a stop reaching the workers takes
 constexpr int kHoldMs = 20000;
 
 using Hold = RecordingExport::HoldForTesting;
 
-// Every finished() an export says
 struct Finished {
     QList<QVariantMap> results;
     QObject context;

@@ -8,7 +8,7 @@
 # and the recording fixtures; the ELM327 emulator's, the conversations its
 # hosts open with;
 # candump's, a log's lines in each form; and the CSV import's, each
-# made-up logger's map on one line before its file. Each seed is in the harness's own form (fuzz/README.md): the
+# made-up logger's map on one line before its file. Each seed is in the harness's own form (docs/testing.md): the
 # JSON harness's first byte picks its bounds, the OBDb harness's its
 # options, the plugin harness's its form, the recording and export
 # harnesses' a folder ('F', or '3' or '4' for that format's first line), with the
