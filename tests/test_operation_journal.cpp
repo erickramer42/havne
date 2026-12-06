@@ -485,16 +485,14 @@ CASE_ROW(own_restore, the_car_and_file_stamp_read_back_and_an_odd_one_doesnt, f)
                 << odd;
         }
     };
-    refuses("\"car\": ",
-            {"\"car\": 7", "\"car\": {}", "\"car\": {\"vin\": 7}",
-             "\"car\": {\"vin\": \"\"}",
-             "\"car\": {\"vin\": \"A\", \"serial\": \"\"}",
-             "\"car\": {\"vin\": \"A\", \"x\": \"B\"}"});
-    refuses("\"file\": ",
-            {"\"file\": 3", "\"file\": {}",
-             "\"file\": {\"bytes\": 0, \"modified_us\": 1}",
-             "\"file\": {\"bytes\": 1}",
-             "\"file\": {\"bytes\": \"a\", \"modified_us\": 1}"});
+    refuses("\"car\": ", {"\"car\": 7", "\"car\": {}", "\"car\": {\"vin\": 7}",
+                          "\"car\": {\"vin\": \"\"}",
+                          "\"car\": {\"vin\": \"A\", \"serial\": \"\"}",
+                          "\"car\": {\"vin\": \"A\", \"x\": \"B\"}"});
+    refuses("\"file\": ", {"\"file\": 3", "\"file\": {}",
+                           "\"file\": {\"bytes\": 0, \"modified_us\": 1}",
+                           "\"file\": {\"bytes\": 1}",
+                           "\"file\": {\"bytes\": \"a\", \"modified_us\": 1}"});
 }
 
 CASE_ROW(own_restore, the_raw_files_path_reads_back, f)

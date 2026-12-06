@@ -56,9 +56,9 @@ void identify(Bench& b, uint32_t c, const char* vin)
     const uint8_t outcome =
         vin != nullptr ? ECUIO_IDENTITY_ANSWERED : ECUIO_IDENTITY_UNASKED;
     Bench::item(id.list[0], {0x09, 0x02}, outcome, vin != nullptr ? vin : "");
-    Bench::item(id.list[1], {0x22, 0xF1, 0x8C},
-                vin != nullptr ? ECUIO_IDENTITY_REFUSED : ECUIO_IDENTITY_UNASKED,
-                "");
+    Bench::item(
+        id.list[1], {0x22, 0xF1, 0x8C},
+        vin != nullptr ? ECUIO_IDENTITY_REFUSED : ECUIO_IDENTITY_UNASKED, "");
 }
 
 void held(Bench& first, Bench& next, const char* beside_vin,
