@@ -67,6 +67,17 @@ DriveViewKit {
         compare(s.dash.drivePart.driving, false, "and nothing else enters it")
     }
 
+    function test_aPartWrittenModuleIsSaidInTheDriveView() {
+        const s = driven()
+        const band = find(s.main.contentItem, "heldBand")
+        band.held = [{ channel: 0, ecu: "0x7E8", state: "needed", restore: false, image: "", words: "" }]
+        enterOn(s)
+        verify(band.shown)
+        verify(band.visible, "the one view made for driving says it")
+        band.held = []
+        verify(!band.visible)
+    }
+
     function test_enterHidesTheBarsAndKeepsTheStatusLine() {
         const s = driven()
         const b = bars(s)
