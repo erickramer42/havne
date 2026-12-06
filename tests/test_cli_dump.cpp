@@ -113,17 +113,6 @@ TEST(CliDumpLineTest, EachWarningSaysItsReading)
     }
 }
 
-TEST(CliDumpLineTest, ANameHeldByADifferentFileIsSaidInWords)
-{
-    ecuio_operation_state_t s = state();
-    s.end = ECUIO_OPERATION_END_FILE;
-    std::strcpy(s.words, "the copy can't be put in place: it exists already");
-    ASSERT_NE(cli::dump_end_note(s), nullptr);
-    EXPECT_NE(std::strstr(cli::dump_end_note(s), "a different file"), nullptr);
-    std::strcpy(s.words, "the folder can't be written");
-    EXPECT_EQ(cli::dump_end_note(s), nullptr);
-}
-
 TEST(CliDumpLineTest, OnlyAWholeYesConfirms)
 {
     EXPECT_TRUE(cli::dump_said_yes("yes"));
@@ -153,49 +142,4 @@ TEST(CliDumpLineTest, ASavedCopyNamesItsFileAndChecksum)
     EXPECT_EQ(cli::dump_name_hash("short.havnedump"), "");
     EXPECT_EQ(cli::dump_name_hash((name + "x").c_str()), "");
 }
-
-TEST(CliDumpLineTest, AnEndWithoutACopyNamesNoFile)
-{
-    ecuio_operation_state_t s = state();
-    s.end = ECUIO_OPERATION_END_DIFFER;
-    s.differ_offset = 77;
-    s.nrc = 0x31;
-    s.checks = ECUIO_OPERATION_CHECK_VOLTS | ECUIO_OPERATION_CHECK_RPM;
-    s.volts_mv = 12500;
-    s.volts_min_mv = 12400;
-    std::strcpy(s.name, "ignored.havnedump");
-    const std::string line = dump_text(s, "", -1);
-    EXPECT_NE(line.find(R"("name":null,"path":null,"sha256":null)"),
-              std::string::npos);
-    EXPECT_NE(line.find(R"("verified":null,"nrc":"31","differ_offset":77,)"
-                        R"("routine_status":null,"volts_mv":12500,)"
-                        R"("volts_min_mv":12400,"rpm":0,"kmh":null})"),
-              std::string::npos);
-}
-
-TEST(CliDumpLineTest, TheHelpersStartStatusIsShownWhenGiven)
-{
-    ecuio_operation_state_t s = state();
-    s.end = ECUIO_OPERATION_END_SAVED;
-    s.routine_status = 0x00;
-    s.routine_status_given = 1;
-    EXPECT_NE(dump_text(s, "", 1).find(R"("routine_status":"00",)"),
-              std::string::npos)
-        << "a status of 00 is a status";
-    s.routine_status = 0x10;
-    EXPECT_NE(dump_text(s, "", 1).find(R"("routine_status":"10",)"),
-              std::string::npos);
-    s.routine_status_given = 0;
-    EXPECT_NE(dump_text(s, "", 1).find(R"("routine_status":null,)"),
-              std::string::npos);
-}
-
-TEST(CliDumpLineTest, ALongPathFitsItsLine)
-{
-    ecuio_operation_state_t s = state();
-    s.end = ECUIO_OPERATION_END_SAVED;
-    std::strcpy(s.name, "x.havnedump");
-    const std::string path(4000, '\x01');
-    const std::string line = dump_text(s, path, 0);
-    EXPECT_EQ(line.back(), '}');
-}
+

@@ -1,6 +1,3 @@
-// File/layer: tests/bench_bridge_common.h | Qt6 Core, benchmark, C++17
-// Testing: none of its own; part of bench_bridge (tests/bench_bridge.cpp)
-// Shared by the parts: the profile's defs, the median, the event-pumping wait.
 
 #pragma once
 
@@ -12,7 +9,6 @@
 #include "ecuio/signals.h"
 
 namespace {
-
 constexpr int kDefsPerId = 4;
 constexpr uint32_t kFirstId = 0x100;
 constexpr int kRuns = 3;

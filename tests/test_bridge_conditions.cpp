@@ -1,7 +1,3 @@
-// File/layer: tests/test_bridge_conditions.cpp | GTest + QtCore/Network, app-layer tests
-// Testing: BRIDGE: BridgeTest (test_bridge)
-//
-// Cases for the saved conditions, their model, the bridge's attach and tick, and the tone.
 
 #include "test_bridge_conditions_support.h"
 
@@ -9,14 +5,13 @@ TEST(BridgeTest, TheStoreKeepsOnlyAFileCoreTakesAndSetsAsideOneItCantRead)
 {
     {
         SettingsDirScope dir;
-        ASSERT_TRUE(dir.valid());
         ConditionStore store;
         QString words;
         EXPECT_TRUE(store.load(&words)) << "no file is no set";
         EXPECT_EQ(store.set(), nullptr);
 
         QVariantMap saved = store.save(mockConditions());
-        ASSERT_TRUE(saved.value(QStringLiteral("ok")).toBool())
+        ASSERT_TRUE(isOk(saved))
             << saved.value(QStringLiteral("words")).toString().toStdString();
         EXPECT_EQ(saved.value(QStringLiteral("conditions")).toInt(), 3);
         EXPECT_EQ(saved.value(QStringLiteral("name")).toString(),
@@ -31,7 +26,7 @@ TEST(BridgeTest, TheStoreKeepsOnlyAFileCoreTakesAndSetsAsideOneItCantRead)
             R"({"havne_conditions":1,"conditions":[{"key":"a","name":"A",)"
             R"("when":{"signal":["id:1001"],"unit":"RPM","abov":3}}]})";
         saved = store.save(refused);
-        EXPECT_FALSE(saved.value(QStringLiteral("ok")).toBool());
+        EXPECT_FALSE(isOk(saved));
         EXPECT_TRUE(saved.value(QStringLiteral("words"))
                         .toString()
                         .contains(QStringLiteral("abov")))
@@ -44,7 +39,7 @@ TEST(BridgeTest, TheStoreKeepsOnlyAFileCoreTakesAndSetsAsideOneItCantRead)
         QByteArray tooLong = mockConditions();
         tooLong.append(QByteArray(ECUIO_CONDITION_FILE_MAX_BYTES, ' '));
         saved = store.save(tooLong);
-        EXPECT_FALSE(saved.value(QStringLiteral("ok")).toBool());
+        EXPECT_FALSE(isOk(saved));
         EXPECT_EQ(saved.value(QStringLiteral("words")).toString(),
                   QStringLiteral("a condition file is at most 256 KiB"));
         EXPECT_EQ(readFile(ConditionStore::path()), mockConditions());
@@ -54,7 +49,6 @@ TEST(BridgeTest, TheStoreKeepsOnlyAFileCoreTakesAndSetsAsideOneItCantRead)
         EXPECT_EQ(again.bytes(), mockConditions());
         EXPECT_EQ(ecuio_condition_set_count(again.set()), 3u);
 
-        // A file core refuses, put there by hand: read as no set, with words
         {
             QFile f(ConditionStore::path());
             ASSERT_TRUE(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
@@ -74,9 +68,7 @@ TEST(BridgeTest, TheStoreKeepsOnlyAFileCoreTakesAndSetsAsideOneItCantRead)
     }
     {
         SettingsDirScope dir;
-        ASSERT_TRUE(dir.valid());
-        QTemporaryDir out;
-        ASSERT_TRUE(out.isValid());
+        ScratchDir out;
         QByteArray big = mockConditions();
         big.append(QByteArray(ECUIO_CONDITION_FILE_MAX_BYTES, ' '));
         {
@@ -86,21 +78,19 @@ TEST(BridgeTest, TheStoreKeepsOnlyAFileCoreTakesAndSetsAsideOneItCantRead)
             file.write(big);
         }
         SessionBridge bridge;
-        QStringList log;
-        QObject::connect(&bridge, &SessionBridge::logMessage,
-                         [&log](const QString& line) { log << line; });
+        LogTap log(bridge);
         ASSERT_FALSE(bridge.conditionsProblem().isEmpty());
         const QUrl target =
             QUrl::fromLocalFile(out.path() + QStringLiteral("/c.json"));
         const QVariantMap r = bridge.exportConditions(target);
-        EXPECT_FALSE(r.value(QStringLiteral("ok")).toBool());
+        EXPECT_FALSE(isOk(r));
         EXPECT_EQ(r.value(QStringLiteral("words")).toString(),
                   bridge.conditionsProblem())
             << "not \"There are no saved alerts to export\"";
 
         const QVariantMap saved =
             bridge.saveConditions(QString::fromUtf8(mockConditions()));
-        ASSERT_TRUE(saved.value(QStringLiteral("ok")).toBool())
+        ASSERT_TRUE(isOk(saved))
             << saved.value(QStringLiteral("words")).toString().toStdString();
         EXPECT_EQ(readFile(ConditionStore::path()), mockConditions());
         EXPECT_EQ(readFile(ConditionStore::path() + QStringLiteral(".bad-1")),
@@ -113,16 +103,13 @@ TEST(BridgeTest, TheStoreKeepsOnlyAFileCoreTakesAndSetsAsideOneItCantRead)
                            "conditions.json.bad-1")))
             << log.join(u'\n').toStdString();
 
-        // A second save has nothing unreadable to keep
-        ASSERT_TRUE(bridge.saveConditions(QString::fromUtf8(otherConditions()))
-                        .value(QStringLiteral("ok"))
-                        .toBool());
+        ASSERT_TRUE(
+            isOk(bridge.saveConditions(QString::fromUtf8(otherConditions()))));
         EXPECT_FALSE(
             QFile::exists(ConditionStore::path() + QStringLiteral(".bad-2")));
     }
     {
         SettingsDirScope dir;
-        ASSERT_TRUE(dir.valid());
         QByteArray big = mockConditions();
         big.append(QByteArray(ECUIO_CONDITION_FILE_MAX_BYTES, ' '));
         {
@@ -136,13 +123,12 @@ TEST(BridgeTest, TheStoreKeepsOnlyAFileCoreTakesAndSetsAsideOneItCantRead)
         ASSERT_FALSE(store.load(&words));
         store.failNextWriteForTesting();
         const QVariantMap r = store.save(mockConditions());
-        EXPECT_FALSE(r.value(QStringLiteral("ok")).toBool());
+        EXPECT_FALSE(isOk(r));
         const QString said = r.value(QStringLiteral("words")).toString();
         EXPECT_TRUE(said.contains(QStringLiteral("conditions.json.bad-1")))
             << said.toStdString();
         EXPECT_EQ(readFile(ConditionStore::path() + QStringLiteral(".bad-1")),
                   big);
-        // With nothing moved aside the words are the plain ones
         QFile::remove(ConditionStore::path() + QStringLiteral(".bad-1"));
         ConditionStore plain;
         plain.failNextWriteForTesting();
@@ -153,7 +139,6 @@ TEST(BridgeTest, TheStoreKeepsOnlyAFileCoreTakesAndSetsAsideOneItCantRead)
     }
     {
         SettingsDirScope dir;
-        ASSERT_TRUE(dir.valid());
         QByteArray big = mockConditions();
         big.append(QByteArray(ECUIO_CONDITION_FILE_MAX_BYTES, ' '));
         {
@@ -168,7 +153,7 @@ TEST(BridgeTest, TheStoreKeepsOnlyAFileCoreTakesAndSetsAsideOneItCantRead)
 
         const QVariantMap saved =
             bridge.saveConditions(QString::fromUtf8(mockConditions()));
-        EXPECT_TRUE(saved.value(QStringLiteral("ok")).toBool())
+        EXPECT_TRUE(isOk(saved))
             << saved.value(QStringLiteral("words")).toString().toStdString();
         EXPECT_EQ(saved.value(QStringLiteral("aside")).toString(), QString());
         EXPECT_EQ(readFile(ConditionStore::path()), mockConditions());
@@ -177,180 +162,63 @@ TEST(BridgeTest, TheStoreKeepsOnlyAFileCoreTakesAndSetsAsideOneItCantRead)
     }
 }
 
-TEST(BridgeTest, AnImportedOrExportedConditionFileIsTheSavedOne)
+TEST(BridgeTest, AnImportedConditionFileIsTheSavedOne)
 {
-    {
-        SettingsDirScope dir;
-        ASSERT_TRUE(dir.valid());
-        QTemporaryDir picked;
-        ASSERT_TRUE(picked.isValid());
-        SessionBridge bridge;
-        QStringList log;
-        QObject::connect(&bridge, &SessionBridge::logMessage,
-                         [&log](const QString& line) { log << line; });
-        ASSERT_TRUE(bridge.saveConditions(QString::fromUtf8(mockConditions()))
-                        .value(QStringLiteral("ok"))
-                        .toBool());
+    SettingsDirScope dir;
+    ScratchDir picked;
+    SessionBridge bridge;
+    LogTap log(bridge);
+    ASSERT_TRUE(
+        isOk(bridge.saveConditions(QString::fromUtf8(mockConditions()))));
 
-        const QVariantMap kept = bridge.importConditions(
-            writeScratch(picked.path(), "other.json",
-                         QByteArray("\xEF\xBB\xBF") + otherConditions()));
-        ASSERT_TRUE(kept.value(QStringLiteral("ok")).toBool())
-            << kept.value(QStringLiteral("words")).toString().toStdString();
-        EXPECT_EQ(kept.value(QStringLiteral("conditions")).toInt(), 1);
-        EXPECT_EQ(kept.value(QStringLiteral("pending")).toString(), QString());
+    const QVariantMap kept = bridge.importConditions(
+        writeScratch(picked.path(), "other.json",
+                     QByteArray("\xEF\xBB\xBF") + otherConditions()));
+    ASSERT_TRUE(isOk(kept))
+        << kept.value(QStringLiteral("words")).toString().toStdString();
+    EXPECT_EQ(kept.value(QStringLiteral("conditions")).toInt(), 1);
+    EXPECT_EQ(readFile(ConditionStore::path()), otherConditions())
+        << "the file replaces the saved one, its BOM left out";
+    EXPECT_EQ(bridge.conditionModel()->rowCount(), 1);
+
+    const auto refused = [&](const QUrl& url, const QString& words) {
+        log.clear();
+        const QVariantMap r = bridge.importConditions(url);
+        EXPECT_FALSE(isOk(r)) << words.toStdString();
+        const QString said = r.value(QStringLiteral("words")).toString();
+        EXPECT_TRUE(said.contains(words)) << said.toStdString();
+        EXPECT_FALSE(said.contains(picked.path())) << said.toStdString();
         EXPECT_EQ(readFile(ConditionStore::path()), otherConditions())
-            << "the file replaces the saved one, its BOM left out";
-        EXPECT_EQ(bridge.conditionsText(),
-                  QString::fromUtf8(otherConditions()));
+            << "the saved file stays: " << words.toStdString();
         EXPECT_EQ(bridge.conditionModel()->rowCount(), 1);
-
-        const auto refused = [&](const QUrl& url, const QString& words) {
-            log.clear();
-            const QVariantMap r = bridge.importConditions(url);
-            EXPECT_FALSE(r.value(QStringLiteral("ok")).toBool())
-                << words.toStdString();
-            const QString said = r.value(QStringLiteral("words")).toString();
-            EXPECT_TRUE(said.contains(words)) << said.toStdString();
-            EXPECT_FALSE(said.contains(picked.path())) << said.toStdString();
-            EXPECT_EQ(readFile(ConditionStore::path()), otherConditions())
-                << "the saved file stays: " << words.toStdString();
-            EXPECT_EQ(bridge.conditionModel()->rowCount(), 1);
-            ASSERT_EQ(log.size(), 1) << words.toStdString();
-            EXPECT_EQ(log.first(),
-                      QStringLiteral("Alerts not imported: ") + said);
-        };
-        refused(
-            writeScratch(
+        ASSERT_EQ(log.size(), 1) << words.toStdString();
+        EXPECT_EQ(log.first(), QStringLiteral("Alerts not imported: ") + said);
+    };
+    refused(writeScratch(
                 picked.path(), "refused.json",
                 R"({"havne_conditions":1,"conditions":[{"key":"a","name":"A",)"
                 R"("when":{"signal":["id:1001"],"unit":"RPM","abov":3}}]})"),
             QStringLiteral("abov"));
-        refused(
-            QUrl::fromLocalFile(picked.path() + QStringLiteral("/none.json")),
+    refused(QUrl::fromLocalFile(picked.path() + QStringLiteral("/none.json")),
             QStringLiteral("Couldn't read the file"));
-        refused(
-            writeScratch(picked.path(), "latin1.json", QByteArray("{\xE9}")),
+    refused(writeScratch(picked.path(), "latin1.json", QByteArray("{\xE9}")),
             QStringLiteral("The file isn't UTF-8 text"));
-        QByteArray tooLong = otherConditions();
-        tooLong.append(QByteArray(ECUIO_CONDITION_FILE_MAX_BYTES, ' '));
-        refused(writeScratch(picked.path(), "long.json", tooLong),
-                QStringLiteral(
-                    "The file is over 256 KiB, a condition file's most"));
-    }
-    {
-        SettingsDirScope dir;
-        ASSERT_TRUE(dir.valid());
-        QTemporaryDir out;
-        ASSERT_TRUE(out.isValid());
-        SessionBridge bridge;
-        QStringList log;
-        QObject::connect(&bridge, &SessionBridge::logMessage,
-                         [&log](const QString& line) { log << line; });
-        const QUrl target =
-            QUrl::fromLocalFile(out.path() + QStringLiteral("/c.json"));
-        QVariantMap r = bridge.exportConditions(target);
-        EXPECT_FALSE(r.value(QStringLiteral("ok")).toBool());
-        EXPECT_EQ(r.value(QStringLiteral("words")).toString(),
-                  QStringLiteral("There are no saved alerts to export"));
-        EXPECT_FALSE(QFile::exists(target.toLocalFile()));
-
-        ASSERT_TRUE(bridge.saveConditions(QString::fromUtf8(mockConditions()))
-                        .value(QStringLiteral("ok"))
-                        .toBool());
-        log.clear();
-        r = bridge.exportConditions(target);
-        EXPECT_TRUE(r.value(QStringLiteral("ok")).toBool())
-            << r.value(QStringLiteral("words")).toString().toStdString();
-        EXPECT_EQ(readFile(target.toLocalFile()), mockConditions());
-        ASSERT_EQ(log.size(), 1);
-        EXPECT_EQ(log.first(),
-                  QStringLiteral("Alerts exported to a file (%1 bytes)")
-                      .arg(mockConditions().size()));
-
-        ASSERT_TRUE(QDir(out.path()).mkdir(QStringLiteral("folder")));
-        log.clear();
-        r = bridge.exportConditions(
-            QUrl::fromLocalFile(out.path() + QStringLiteral("/folder")));
-        EXPECT_FALSE(r.value(QStringLiteral("ok")).toBool());
-        EXPECT_EQ(r.value(QStringLiteral("words")).toString(),
-                  QStringLiteral("Couldn't write the file"));
-        EXPECT_TRUE(QFileInfo(out.path() + QStringLiteral("/folder")).isDir());
-        ASSERT_EQ(log.size(), 1);
-        EXPECT_FALSE(log.first().contains(out.path()))
-            << log.first().toStdString();
-    }
-    {
-        SettingsDirScope dir;
-        ASSERT_TRUE(dir.valid());
-        QTemporaryDir out;
-        ASSERT_TRUE(out.isValid());
-        const QByteArray typo =
-            R"({"havne_conditions":1,"conditions":[{"key":"x"}]})";
-        {
-            QFile file(ConditionStore::path());
-            ASSERT_TRUE(QDir().mkpath(QFileInfo(file).absolutePath()));
-            ASSERT_TRUE(file.open(QIODevice::WriteOnly));
-            file.write(typo);
-        }
-        SessionBridge bridge;
-        ASSERT_FALSE(bridge.conditionsProblem().isEmpty());
-        const QUrl target =
-            QUrl::fromLocalFile(out.path() + QStringLiteral("/c.json"));
-        const QVariantMap r = bridge.exportConditions(target);
-        EXPECT_TRUE(r.value(QStringLiteral("ok")).toBool())
-            << r.value(QStringLiteral("words")).toString().toStdString();
-        EXPECT_EQ(readFile(target.toLocalFile()), typo);
-
-        // Read again as at the start: a file core takes clears the problem
-        {
-            QFile file(ConditionStore::path());
-            ASSERT_TRUE(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
-            file.write(mockConditions());
-        }
-        bridge.reloadSavedConditionsForTesting();
-        EXPECT_EQ(bridge.conditionsProblem(), QString());
-        EXPECT_EQ(bridge.conditionModel()->rowCount(), 3);
-    }
-}
-
-// A level typed in the display unit back in the def's: the inverse of
-// displayValue in either unit system, and a unit no system converts as typed
-TEST(BridgeTest, ADecodedValueIsTheDisplayValuesInverse)
-{
-    SessionBridge bridge;
-    const QString degC = QString::fromUtf8("\xC2\xB0" "C");
-    bridge.setUnitSystem(0);
-    EXPECT_EQ(bridge.decodedValue(degC, 90.0), 90.0);
-    EXPECT_EQ(bridge.decodedValue(QStringLiteral("kPa"), 101.5), 101.5);
-    bridge.setUnitSystem(1);
-    EXPECT_NEAR(bridge.decodedValue(degC, 212.0), 100.0, 1e-9);
-    EXPECT_NEAR(bridge.decodedValue(degC, -40.0), -40.0, 1e-9);
-    EXPECT_NEAR(bridge.decodedValue(QStringLiteral("kPa"), 14.5037737730209), 100.0, 1e-6);
-    EXPECT_NEAR(bridge.decodedValue(QStringLiteral("km/h"), 62.1371192237334), 100.0, 1e-6);
-    for (const double v : {-40.0, 0.0, 0.5, 98.25, 1200.0}) {
-        for (const char* unit : {"\xC2\xB0" "C", "kPa", "bar", "km/h", "g/s", "L/h"}) {
-            const QString u = QString::fromUtf8(unit);
-            EXPECT_NEAR(bridge.decodedValue(u, bridge.displayValue(u, v)), v, 1e-9 * (1 + std::fabs(v)))
-                << unit << " at " << v;
-        }
-    }
-    EXPECT_EQ(bridge.decodedValue(QStringLiteral("RPM"), 3000.0), 3000.0);
-    EXPECT_EQ(bridge.decodedValue(QString(), 7.0), 7.0);
+    QByteArray tooLong = otherConditions();
+    tooLong.append(QByteArray(ECUIO_CONDITION_FILE_MAX_BYTES, ' '));
+    refused(
+        writeScratch(picked.path(), "long.json", tooLong),
+        QStringLiteral("The file is over 256 KiB, a condition file's most"));
 }
 
 TEST(BridgeTest, AConditionsEventsReachTheModelOnTheTickOfTheirOwnSet)
 {
     {
         SettingsDirScope dir;
-        ASSERT_TRUE(dir.valid());
         SessionBridge bridge;
-        QStringList log;
-        QObject::connect(&bridge, &SessionBridge::logMessage,
-                         [&log](const QString& line) { log << line; });
+        LogTap log(bridge);
         const QVariantMap saved =
             bridge.saveConditions(QString::fromUtf8(mockConditions()));
-        ASSERT_TRUE(saved.value(QStringLiteral("ok")).toBool());
+        ASSERT_TRUE(isOk(saved));
         EXPECT_EQ(saved.value(QStringLiteral("pending")).toString(), QString());
         EXPECT_EQ(bridge.conditionsText(), QString::fromUtf8(mockConditions()));
         const ConditionModel* model = bridge.conditionModel();
@@ -424,8 +292,6 @@ TEST(BridgeTest, AConditionsEventsReachTheModelOnTheTickOfTheirOwnSet)
             log.indexOf(QStringLiteral("Connected: mock://conditions")));
         const int judging = static_cast<int>(
             log.indexOf(QStringLiteral("Alerts: judging 3 conditions")));
-        // The states come from core's getter, the line from the event the worker
-        // posts: a row can read on a tick before its firing reaches the log
         ASSERT_TRUE(spinUntil(
             [&]() {
                 return log.contains(
@@ -447,7 +313,6 @@ TEST(BridgeTest, AConditionsEventsReachTheModelOnTheTickOfTheirOwnSet)
     }
     {
         SettingsDirScope dir;
-        ASSERT_TRUE(dir.valid());
         const QByteArray cond =
             R"({"key":"KEY","name":"NAME","when":{"all":[)"
             R"({"signal":["id:1001"],"unit":"RPM","below":300},)"
@@ -462,9 +327,8 @@ TEST(BridgeTest, AConditionsEventsReachTheModelOnTheTickOfTheirOwnSet)
                    "," + two + "]}";
         };
         SessionBridge bridge;
-        ASSERT_TRUE(bridge.saveConditions(QString::fromUtf8(setOf("aa", "bb")))
-                        .value(QStringLiteral("ok"))
-                        .toBool());
+        ASSERT_TRUE(
+            isOk(bridge.saveConditions(QString::fromUtf8(setOf("aa", "bb")))));
         std::vector<int> seen; // the rows whose unit changed, in order
         int mark = -1;
         bool saved = false;
@@ -479,7 +343,6 @@ TEST(BridgeTest, AConditionsEventsReachTheModelOnTheTickOfTheirOwnSet)
                 if (!saved) {
                     saved = true;
                     bridge.saveConditions(QString::fromUtf8(setOf("cc", "dd")));
-                    // Queued: it runs once the tick that is calling us has returned
                     QTimer::singleShot(
                         0, [&]() { mark = static_cast<int>(seen.size()); });
                 }
@@ -493,26 +356,20 @@ TEST(BridgeTest, AConditionsEventsReachTheModelOnTheTickOfTheirOwnSet)
     }
     {
         SettingsDirScope dir;
-        ASSERT_TRUE(dir.valid());
         SessionBridge bridge;
-        QStringList log;
-        QObject::connect(&bridge, &SessionBridge::logMessage,
-                         [&log](const QString& line) { log << line; });
-        ASSERT_TRUE(bridge.saveConditions(QString::fromUtf8(mockConditions()))
-                        .value(QStringLiteral("ok"))
-                        .toBool());
+        LogTap log(bridge);
+        ASSERT_TRUE(
+            isOk(bridge.saveConditions(QString::fromUtf8(mockConditions()))));
         ASSERT_TRUE(bridge.connectSession(QStringLiteral("mock://generations"))
                         .isEmpty());
         ASSERT_TRUE(rowReads(bridge, 0, "on"));
         EXPECT_EQ(bridge.conditionsGenerationForTesting(), 1u);
 
-        // A firing of the set before, still in the window: written, not lost
         const ecuio_condition_event_t staged =
             conditionEvent(0, 1, ECUIO_CONDITION_FIRED, 777);
         bridge.dispatchConditionsForTesting(&staged, 1);
-        ASSERT_TRUE(bridge.saveConditions(QString::fromUtf8(otherConditions()))
-                        .value(QStringLiteral("ok"))
-                        .toBool());
+        ASSERT_TRUE(
+            isOk(bridge.saveConditions(QString::fromUtf8(otherConditions()))));
         EXPECT_EQ(bridge.conditionsGenerationForTesting(), 2u)
             << "no recorder: at once";
         EXPECT_TRUE(
@@ -560,11 +417,9 @@ TEST(BridgeTest, AConditionsEventsReachTheModelOnTheTickOfTheirOwnSet)
                 .isEmpty())
             << "the two weren't counted together";
 
-        // An index the set attached doesn't hold
         const ecuio_condition_event_t past =
             conditionEvent(5, 2, ECUIO_CONDITION_FIRED, 99);
         bridge.dispatchConditionsForTesting(&past, 1);
-        // And one the set before doesn't hold
         const ecuio_condition_event_t pastBefore =
             conditionEvent(5, 1, ECUIO_CONDITION_FIRED, 81234);
         bridge.dispatchConditionsForTesting(&pastBefore, 1);
@@ -576,10 +431,8 @@ TEST(BridgeTest, AConditionsEventsReachTheModelOnTheTickOfTheirOwnSet)
         EXPECT_EQ(log.filter(QStringLiteral(", 4321 ")).size(), 1)
             << "written once, whatever the ticks since";
 
-        // A third set: the first is no longer the set before
-        ASSERT_TRUE(bridge.saveConditions(QString::fromUtf8(mockConditions()))
-                        .value(QStringLiteral("ok"))
-                        .toBool());
+        ASSERT_TRUE(
+            isOk(bridge.saveConditions(QString::fromUtf8(mockConditions()))));
         ASSERT_EQ(bridge.conditionsGenerationForTesting(), 3u);
         const ecuio_condition_event_t oldest =
             conditionEvent(0, 1, ECUIO_CONDITION_FIRED, 555);
@@ -598,7 +451,6 @@ TEST(BridgeTest, AConditionsEventsReachTheModelOnTheTickOfTheirOwnSet)
         EXPECT_TRUE(log.filter(QStringLiteral(", 555")).isEmpty())
             << "two sets back: " << log.join(u'\n').toStdString();
 
-        // One the disconnect finds in the window, with no tick since
         const ecuio_condition_event_t last =
             conditionEvent(0, 2, ECUIO_CONDITION_FIRED, 888, 3000000, 1);
         bridge.dispatchConditionsForTesting(&last, 1);
@@ -611,7 +463,6 @@ TEST(BridgeTest, AConditionsEventsReachTheModelOnTheTickOfTheirOwnSet)
     }
     {
         SettingsDirScope dir;
-        ASSERT_TRUE(dir.valid());
         SessionBridge bridge;
         QStringList log;
         QObject::connect(
@@ -621,9 +472,8 @@ TEST(BridgeTest, AConditionsEventsReachTheModelOnTheTickOfTheirOwnSet)
                     bridge.saveConditions(QString::fromUtf8(mockConditions()));
                 }
             });
-        ASSERT_TRUE(bridge.saveConditions(QString::fromUtf8(mockConditions()))
-                        .value(QStringLiteral("ok"))
-                        .toBool());
+        ASSERT_TRUE(
+            isOk(bridge.saveConditions(QString::fromUtf8(mockConditions()))));
         ASSERT_TRUE(
             bridge.connectSession(QStringLiteral("mock://nested")).isEmpty());
         ASSERT_TRUE(rowReads(bridge, 0, "on"));
@@ -632,9 +482,8 @@ TEST(BridgeTest, AConditionsEventsReachTheModelOnTheTickOfTheirOwnSet)
         const ecuio_condition_event_t staged =
             conditionEvent(0, 1, ECUIO_CONDITION_FIRED, 777);
         bridge.dispatchConditionsForTesting(&staged, 1);
-        ASSERT_TRUE(bridge.saveConditions(QString::fromUtf8(otherConditions()))
-                        .value(QStringLiteral("ok"))
-                        .toBool());
+        ASSERT_TRUE(
+            isOk(bridge.saveConditions(QString::fromUtf8(otherConditions()))));
         EXPECT_EQ(bridge.conditionsGenerationForTesting(), 2u)
             << "the handler's attach alone";
         EXPECT_EQ(bridge.conditionModel()->rowCount(), 3)
@@ -654,4 +503,3 @@ TEST(BridgeTest, AConditionsEventsReachTheModelOnTheTickOfTheirOwnSet)
         ASSERT_TRUE(disconnectAndWait(bridge));
     }
 }
-

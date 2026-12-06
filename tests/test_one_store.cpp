@@ -41,7 +41,6 @@ TEST(BridgeTest, OneStoreAnImportIsToldByItsFirstKeyAndKeptOnceUnderAFreeId)
 {
     {
         SettingsDir dir;
-        ASSERT_TRUE(dir.valid());
         SessionBridge bridge;
         const auto keep = [&bridge](const QByteArray& file) {
             return bridge.keepSignalText(QString::fromUtf8(file), QString(),
@@ -114,7 +113,6 @@ TEST(BridgeTest, OneStoreAnImportIsToldByItsFirstKeyAndKeptOnceUnderAFreeId)
     }
     {
         SettingsDir dir;
-        ASSERT_TRUE(dir.valid());
         QTemporaryDir from;
         Logged b;
         const QString only = QStringLiteral("signals");
@@ -148,7 +146,6 @@ TEST(BridgeTest, OneStoreAnImportIsToldByItsFirstKeyAndKeptOnceUnderAFreeId)
     }
     {
         SettingsDir dir;
-        ASSERT_TRUE(dir.valid());
         QTemporaryDir from;
         Logged b;
         const auto read = [&](const char* name, const QByteArray& bytes) {
@@ -330,7 +327,6 @@ TEST(BridgeTest, OneStoreAConversionOrVariantChangesOnlyAPluginOfTheUsersOwn)
 {
     {
         SettingsDir dir;
-        ASSERT_TRUE(dir.valid());
         Logged b;
         QVariantMap r =
             keepObdb(b.bridge, 2019, QStringLiteral("Daily driver OBDb"),
@@ -369,7 +365,6 @@ TEST(BridgeTest, OneStoreAConversionOrVariantChangesOnlyAPluginOfTheUsersOwn)
     }
     {
         SettingsDir dir;
-        ASSERT_TRUE(dir.valid());
         Logged b;
         const QString name = QStringLiteral("Daily driver OBDb");
         const QString v1 = QStringLiteral("v1");
@@ -490,7 +485,6 @@ TEST(BridgeTest, OneStoreAConversionOrVariantChangesOnlyAPluginOfTheUsersOwn)
     }
     {
         SettingsDir dir;
-        ASSERT_TRUE(dir.valid());
         QTemporaryDir from;
         Logged b;
         QVariantMap r = b.bridge.readImport(writeScratch(

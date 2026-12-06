@@ -1,12 +1,9 @@
-// File/layer: tests/test_j2534_health_overflow.cpp | GTest, HARNESS tier
-// Testing: HARNESS: J2534HealthTest (test_j2534_health); Cross-arch
 
 #include "test_j2534_health_support.h"
 
 #ifdef _WIN32
 
 namespace {
-
 struct LongReplies {
     std::atomic<int> count{0};
     uint16_t length[3] = {};
@@ -61,12 +58,7 @@ TEST_F(J2534HealthTest, LongRepliesArriveWhole)
     ASSERT_NO_FATAL_FAILURE(start_session("?profile=test-long-dids"));
     EXPECT_EQ(ecuio_register_frame_callback(session, long_reply_cb, &replies),
               ECUIO_OK);
-    const auto deadline = std::chrono::steady_clock::now() +
-                          std::chrono::seconds(5);
-    while (replies.count.load() < 6 &&
-           std::chrono::steady_clock::now() < deadline) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
-    }
+    wait_for([&] { return replies.count.load() >= 6; }, 5000);
     ASSERT_NO_FATAL_FAILURE(close_session());
 
     ASSERT_GE(replies.count.load(), 6) << "the long replies didn't arrive";
@@ -176,57 +168,57 @@ TEST_F(J2534HealthTest, ALossCarriedIntoAFailedReadLetsTheFailureThrough)
 
 TEST_F(J2534HealthTest, AReconnectedChannelStartsWithNoLoss)
 {
-    {
-        ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_VX", "1"));
-        ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_OVER_REPORT", "1"));
-        SeamHandle s;
-        ecuio_j2534_device_t dev = {};
-        strncpy_s(dev.dll_path, sizeof(dev.dll_path), dll.c_str(), _TRUNCATE);
-        ASSERT_EQ(ecuio_j2534_open(&dev, &s.h), ECUIO_OK);
-        ASSERT_EQ(ecuio_j2534_connect_channel(s.h, 0, 0, &s.ch), ECUIO_OK);
-        ASSERT_TRUE(post_reply(page, 1));
-        ASSERT_TRUE(post_reply(page, 2));
-        ecuio_pt_rx_t f = {};
-        bool got = false;
-        ASSERT_EQ(ecuio_j2534_read_msg(s.h, s.ch, &f, 500, &got), ECUIO_OK);
-        ASSERT_TRUE(got);
-        EXPECT_EQ(f.data[6], 1u);
-        ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_OVER_REPORT", "0"));
+    ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_VX", "1"));
+    ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_OVER_REPORT", "1"));
+    SeamHandle s;
+    ecuio_j2534_device_t dev = {};
+    strncpy_s(dev.dll_path, sizeof(dev.dll_path), dll.c_str(), _TRUNCATE);
+    ASSERT_EQ(ecuio_j2534_open(&dev, &s.h), ECUIO_OK);
+    ASSERT_EQ(ecuio_j2534_connect_channel(s.h, 0, 0, &s.ch), ECUIO_OK);
+    ASSERT_TRUE(post_reply(page, 1));
+    ASSERT_TRUE(post_reply(page, 2));
+    ecuio_pt_rx_t f = {};
+    bool got = false;
+    ASSERT_EQ(ecuio_j2534_read_msg(s.h, s.ch, &f, 500, &got), ECUIO_OK);
+    ASSERT_TRUE(got);
+    EXPECT_EQ(f.data[6], 1u);
+    ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_OVER_REPORT", "0"));
 
-        ASSERT_EQ(ecuio_j2534_disconnect_channel(s.h, s.ch), ECUIO_OK);
-        ASSERT_EQ(ecuio_j2534_connect_channel(s.h, 0, 0, &s.ch), ECUIO_OK);
-        ASSERT_TRUE(post_reply(page, 3));
-        got = false;
-        ASSERT_EQ(ecuio_j2534_read_msg(s.h, s.ch, &f, 500, &got), ECUIO_OK);
-        ASSERT_TRUE(got);
-        EXPECT_EQ(f.data[6], 3u);
-        EXPECT_EQ(f.rx_status & ECUIO_PT_BUFFER_OVERFLOW, 0u)
-            << "the last channel's loss flagged the new channel's first frame";
+    ASSERT_EQ(ecuio_j2534_disconnect_channel(s.h, s.ch), ECUIO_OK);
+    ASSERT_EQ(ecuio_j2534_connect_channel(s.h, 0, 0, &s.ch), ECUIO_OK);
+    ASSERT_TRUE(post_reply(page, 3));
+    got = false;
+    ASSERT_EQ(ecuio_j2534_read_msg(s.h, s.ch, &f, 500, &got), ECUIO_OK);
+    ASSERT_TRUE(got);
+    EXPECT_EQ(f.data[6], 3u);
+    EXPECT_EQ(f.rx_status & ECUIO_PT_BUFFER_OVERFLOW, 0u)
+        << "the last channel's loss flagged the new channel's first frame";
+}
+
+TEST_F(J2534HealthTest, AVendorThatReturnsMoreThanAskedFlagsTheLoss)
+{
+    ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_VX", "1"));
+    ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_OVER_REPORT", "1"));
+    SeamHandle s;
+    ecuio_j2534_device_t dev = {};
+    strncpy_s(dev.dll_path, sizeof(dev.dll_path), dll.c_str(), _TRUNCATE);
+    ASSERT_EQ(ecuio_j2534_open(&dev, &s.h), ECUIO_OK);
+    ASSERT_EQ(ecuio_j2534_connect_channel(s.h, 0, 0, &s.ch), ECUIO_OK);
+    for (uint8_t i = 1; i <= 3; ++i) {
+        ASSERT_TRUE(post_reply(page, i));
     }
-    {
-        ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_VX", "1"));
-        ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_OVER_REPORT", "1"));
-        SeamHandle s;
-        ecuio_j2534_device_t dev = {};
-        strncpy_s(dev.dll_path, sizeof(dev.dll_path), dll.c_str(), _TRUNCATE);
-        ASSERT_EQ(ecuio_j2534_open(&dev, &s.h), ECUIO_OK);
-        ASSERT_EQ(ecuio_j2534_connect_channel(s.h, 0, 0, &s.ch), ECUIO_OK);
-        for (uint8_t i = 1; i <= 3; ++i) {
-            ASSERT_TRUE(post_reply(page, i));
-        }
-        ecuio_pt_rx_t f = {};
-        bool got = false;
-        ASSERT_EQ(ecuio_j2534_read_msg(s.h, s.ch, &f, 500, &got), ECUIO_OK);
-        ASSERT_TRUE(got);
-        EXPECT_EQ(f.data[6], 1u);
-        EXPECT_EQ(f.rx_status & ECUIO_PT_BUFFER_OVERFLOW, 0u);
-        got = false;
-        ASSERT_EQ(ecuio_j2534_read_msg(s.h, s.ch, &f, 500, &got), ECUIO_OK);
-        ASSERT_TRUE(got);
-        EXPECT_EQ(f.data[6], 3u) << "the message past the first call's count";
-        EXPECT_NE(f.rx_status & ECUIO_PT_BUFFER_OVERFLOW, 0u)
-            << "the message the clamp dropped went unflagged";
-    }
+    ecuio_pt_rx_t f = {};
+    bool got = false;
+    ASSERT_EQ(ecuio_j2534_read_msg(s.h, s.ch, &f, 500, &got), ECUIO_OK);
+    ASSERT_TRUE(got);
+    EXPECT_EQ(f.data[6], 1u);
+    EXPECT_EQ(f.rx_status & ECUIO_PT_BUFFER_OVERFLOW, 0u);
+    got = false;
+    ASSERT_EQ(ecuio_j2534_read_msg(s.h, s.ch, &f, 500, &got), ECUIO_OK);
+    ASSERT_TRUE(got);
+    EXPECT_EQ(f.data[6], 3u) << "the message past the first call's count";
+    EXPECT_NE(f.rx_status & ECUIO_PT_BUFFER_OVERFLOW, 0u)
+        << "the message the clamp dropped went unflagged";
 }
 
 TEST_F(J2534HealthTest, FramesUnderErrTimeoutAreDelivered)
@@ -250,6 +242,7 @@ TEST_F(J2534HealthTest, FramesUnderErrTimeoutAreDelivered)
         << "an empty batch under ERR_TIMEOUT";
     EXPECT_FALSE(got);
 }
+
 } // namespace
 
 #endif // _WIN32

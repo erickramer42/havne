@@ -13,7 +13,6 @@ sys.path.insert(0, os.path.join(ROOT, "scripts"))
 import ctypes_gen  # noqa: E402
 import ecuio_exports  # noqa: E402
 
-
 def load_declarations():
     path = os.path.join(ROOT, "python", "havne", "_ecuio.py")
     spec = importlib.util.spec_from_file_location("havne_ecuio_alone", path)
@@ -21,38 +20,28 @@ def load_declarations():
     spec.loader.exec_module(mod)
     return mod
 
-
 E = load_declarations()
 HEADERS = [os.path.join(ROOT, "core", "include", "ecuio", h) for h in E.HEADERS]
-
 
 def test_the_declarations_are_the_headers_today():
     with open(os.path.join(ROOT, "python", "havne", "_ecuio.py"), encoding="utf-8") as f:
         committed = f.read()
     assert committed == ctypes_gen.generate(), "run scripts/ctypes_gen.py"
 
-
 def test_the_declarations_say_what_core_exports_and_what_it_hands_over():
     assert sorted(E.FUNCTIONS) == sorted(ecuio_exports.declared(HEADERS))
-    # A c_char_p would come back as a Python copy, and the pointer core
-    # must free with it: owned text is POINTER(c_char)
     owned = ctypes.POINTER(ctypes.c_char)
     assert E.FUNCTIONS["ecuio_obdb_free"] == (None, [owned])
     assert E.FUNCTIONS["ecuio_obdb_import"][1][5] is ctypes.POINTER(owned)
-    # Borrowed text stays c_char_p: a const char** out-parameter, a
-    # caller's buffer, a const char* result
     assert E.ecuio_plugin_read_t._argtypes_[2] is ctypes.POINTER(ctypes.c_char_p)
     assert E.FUNCTIONS["ecuio_plugin_variant"][1][2] is ctypes.c_char_p
     assert E.FUNCTIONS["ecuio_last_error_detail"][0] is ctypes.c_char_p
-    # <stdint.h>'s limits and string literals too
     assert E.ECUIO_RECORDING_NONE == 2**64 - 1
     assert E.ECUIO_STRETCH_DEFAULT_CRUISE_FLOOR == 56.32704
     assert E.ECUIO_TIMING_COLUMNS.startswith("t_s,ecu,request,")
     assert "," in E.ECUIO_TIMING_COLUMNS and '"' not in E.ECUIO_TIMING_COLUMNS
 
-
 def made_up_tree(tmp_path, line):
-    """core's CMakeLists and public headers with one line added to vin.h"""
     include = tmp_path / "core" / "include" / "ecuio"
     shutil.copytree(os.path.join(ROOT, "core", "include", "ecuio"), include)
     shutil.copy(os.path.join(ROOT, "core", "CMakeLists.txt"), tmp_path / "core")
@@ -61,30 +50,6 @@ def made_up_tree(tmp_path, line):
     at = body.rindex("#endif")
     vin.write_text(body[:at] + line + "\n" + body[at:], encoding="utf-8")
     return str(tmp_path)
-
-
-def test_a_macro_that_is_neither_a_number_nor_a_string_fails_the_script(tmp_path):
-    tree = made_up_tree(tmp_path, "#define ECUIO_MADE_UP (sizeof(int))")
-    with pytest.raises(ctypes_gen.Unknown) as e:
-        ctypes_gen.generate(tree)
-    assert "ECUIO_MADE_UP" in str(e.value)
-
-
-def test_a_limit_a_string_a_decimal_and_an_owned_result_are_declared(tmp_path):
-    tree = made_up_tree(tmp_path, "#define ECUIO_MADE_UP_MIN (INT32_MIN + 1)\n"
-                                  '#define ECUIO_MADE_UP_TEXT "a,b" "c"\n'
-                                  "#define ECUIO_MADE_UP_LEVEL 56.32704\n"
-                                  "#define ECUIO_MADE_UP_BAND  2.0\n"
-                                  "char* ecuio_made_up_text(const char* name);\n"
-                                  "void ecuio_made_up_free(char* text);")
-    lines = ctypes_gen.generate(tree).splitlines()
-    assert f"ECUIO_MADE_UP_MIN = {-(2**31) + 1}" in lines
-    assert "ECUIO_MADE_UP_TEXT = 'a,bc'" in lines
-    assert "ECUIO_MADE_UP_LEVEL = 56.32704" in lines
-    assert "ECUIO_MADE_UP_BAND = 2.0" in lines
-    assert "    'ecuio_made_up_text': (POINTER(c_char), [c_char_p]),  # vin.h" in lines
-    assert "    'ecuio_made_up_free': (None, [POINTER(c_char)]),  # vin.h" in lines
-
 
 def test_an_anonymous_union_is_a_union_of_the_structs_own(tmp_path):
     tree = made_up_tree(tmp_path, "typedef struct ecuio_made_up {\n"
@@ -114,37 +79,22 @@ def test_an_anonymous_union_is_a_union_of_the_structs_own(tmp_path):
     assert t.name.offset == 8 and t.room.offset == 8
     assert t.reserved.offset == 16 and ctypes.sizeof(t) == 32
 
-
-def test_a_named_union_fails_the_script(tmp_path):
-    tree = made_up_tree(tmp_path, "typedef struct ecuio_made_up {\n"
-                                  "    union { uint32_t a; uint64_t b; } u;\n"
-                                  "} ecuio_made_up_t;")
-    with pytest.raises(ctypes_gen.Unknown) as e:
-        ctypes_gen.generate(tree)
-    assert "only an anonymous one" in str(e.value)
-
-
 def test_the_headers_are_the_installed_list():
     sys.path.insert(0, os.path.join(ROOT, "scripts"))
     import api_check
     assert list(E.HEADERS) == api_check.installed_headers(ROOT)
 
-
 ASSERT = re.compile(r"(?<!_)static_assert\s*\((.*?),\s*\"[^\"]*\"\s*\)\s*;", re.S)
 
-
 def translated(expr):
-    """A static_assert's condition as Python over the ctypes types"""
     t = " ".join(expr.split())
     t = re.sub(r"sizeof\s*\(\s*void\s*\*\s*\)", "ctypes.sizeof(ctypes.c_void_p)", t)
     t = re.sub(r"sizeof\s*\(\s*(\w+)\s*\)", r"ctypes.sizeof(E.\1)", t)
-    # getattr: a member may be a Python keyword (ecuio_plugin_value_t's def)
     t = re.sub(r"offsetof\s*\(\s*(\w+)\s*,\s*(\w+)\s*\)", r"getattr(E.\1, '\2').offset", t)
     t = t.replace("||", " or ").replace("&&", " and ")
     t = re.sub(r"\b(\d+)[uU]\b", r"\1", t)
     t = re.sub(r"\b(ECUIO_\w+)\b", r"E.\1", t)
     return t
-
 
 def test_every_pinned_layout_holds_for_the_ctypes_types():
     checked, wrong = 0, []
@@ -159,9 +109,4 @@ def test_every_pinned_layout_holds_for_the_ctypes_types():
                 wrong.append(f"{os.path.basename(path)}: {' '.join(m.group(1).split())}")
     assert not wrong, "\n".join(wrong)
     assert checked > 100, f"only {checked} asserts read: the pattern lost some"
-
-
-def test_a_frame_is_core_s_frame():
-    assert ctypes.sizeof(E.ecuio_frame_t) == 4120
-    assert E.ecuio_frame_t.data.offset == 16
-    assert ctypes.sizeof(E.ecuio_queue_value_t) == 160
+

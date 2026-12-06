@@ -1,17 +1,3 @@
-# File/layer: tests/cli_absent.py | test-only, Python 3.8+
-# Testing: HARNESS (ctest CliReplayTest.AnAbsentFieldIsNamed): havne-cli
-#          stream --values writes an absent line naming the signals the
-#          session's frames come without (ecuio_session_get_absent_signals,
-#          ADR-0039 section 6)
-#
-#   python tests/cli_absent.py <havne-cli>
-#
-# A scratch recording of the test car's PID 55 replies, bank 1's byte
-# alone, replays under
-# obd2 at full speed. The stream must exit 0 with one absent line naming
-# bank 3's field (11000 + 0x55 * 8 + 1) and nothing else, and its bank 1
-# values. Where the line falls among the frames depends on the main
-# thread's drain, so its place isn't checked.
 
 import json
 import os
@@ -23,7 +9,6 @@ ROWS = 6
 HEADER = "host_us,timestamp_us,id,flags,data\n"
 BANK1 = 11000 + 0x55 * 8
 BANK3 = BANK1 + 1
-
 
 def main():
     cli = sys.argv[1]
@@ -66,7 +51,6 @@ def main():
     if ok:
         print(f"ok    one absent line naming {BANK3}, bank 1 decoded")
     return 0 if ok else 1
-
 
 if __name__ == "__main__":
     sys.exit(main())

@@ -11,6 +11,8 @@
 
 #include <gtest/gtest.h>
 
+#include <stdexcept>
+
 #include <QCryptographicHash>
 #include <QDir>
 #include <QDirIterator>
@@ -191,6 +193,9 @@ class OldState
 public:
     OldState() : m_before(qgetenv("HAVNE_SETTINGS_DIR"))
     {
+        if (!m_dir.isValid()) {
+            throw std::runtime_error("no scratch folder");
+        }
         qputenv("HAVNE_SETTINGS_DIR", m_dir.path().toUtf8());
     }
     ~OldState()
