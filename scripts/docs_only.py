@@ -20,7 +20,7 @@
 # under docs/ (its logs and recordings too): local verify only skips steps,
 # while this list decides that CI runs none. Every path accepted here is
 # NONE there (the self-test checks it), never the other way round. Allowed:
-#   - README.md, STATUS.md, CHANGELOG.md, CONTRIBUTING.md, SECURITY.md and
+#   - README.md, CHANGELOG.md, CONTRIBUTING.md, SECURITY.md and
 #     CODE_OF_CONDUCT.md at the top. Not DISCLAIMER.md: the Windows zip
 #     ships it.
 #   - Markdown anywhere under docs/ (docs/releases/*.md included).
@@ -34,8 +34,8 @@ import re
 import subprocess
 import sys
 
-TOP_LEVEL = ("README.md", "STATUS.md", "CHANGELOG.md", "CONTRIBUTING.md",
-             "SECURITY.md", "CODE_OF_CONDUCT.md")
+TOP_LEVEL = ("README.md", "CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md",
+             "CODE_OF_CONDUCT.md")
 PART = r"[A-Za-z0-9_][A-Za-z0-9_. -]*"
 DOCS_MD = re.compile(r"docs(/" + PART + r")*/[A-Za-z0-9_][A-Za-z0-9_. -]*\.md")
 DOCS_IMAGE = re.compile(r"docs/images(/" + PART + r")*/[A-Za-z0-9_][A-Za-z0-9_. -]*\.(png|gif|jpe?g)")
@@ -151,11 +151,11 @@ def selftest():
         if got != want:
             fails.append(f"{what}: got {got!r}, want {want!r}")
 
-    docs = ["README.md", "STATUS.md", "CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md",
+    docs = ["README.md", "CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md",
             "CODE_OF_CONDUCT.md", "docs/ci.md", "docs/releases/v0.9.0.md", "docs/adr/0065-x.md",
             "docs/bench-sessions/2026-10-20/notes.md", "docs/images/live.png",
             "docs/images/sub/dash-1.gif", "docs/images/a.jpg", "docs/images/a.jpeg"]
-    other = ["DISCLAIMER.md", "LICENSE", "CMakeLists.txt", "docs/CMakeLists.txt", "docs/x.txt",
+    other = ["DISCLAIMER.md", "STATUS.md", "LICENSE", "CMakeLists.txt", "docs/CMakeLists.txt", "docs/x.txt",
              "docs/bench-sessions/2026-10-20/wire.log", "docs/images/a.svg", "docs/images/a.png.exe",
              "docs/.hidden.md", "docs/../core/a.md", "docs//a.md", "docs/a.md/b.py",
              "tests/fixtures/sample.md", "tests/README.md", "schema/README.md", "plugins/README.md",

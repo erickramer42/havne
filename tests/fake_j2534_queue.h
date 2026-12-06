@@ -96,8 +96,7 @@ inline void pop_front_locked(unsigned long n)
  * segmented reply (over 4 + 7 bytes) is on the bus from its First Frame
  * to its whole arrival, and a Single Frame reply from another ID arriving
  * then is lost, whichever was written first. Firmware 1.1.12.447 keeps
- * the rule: every such reply lost and no other
- * (docs/bench-sessions/2026-12-04-desk-vx-fw447.md). */
+ * the rule: every such reply lost and no other. */
 inline bool other_id(const FrameSlot& q, const unsigned char* data)
 {
     return q.size >= 4 && memcmp(q.data, data, 4) != 0;

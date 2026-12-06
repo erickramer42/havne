@@ -86,8 +86,8 @@ static inline const char* ecuio_pt_status_name(long status)
  * Some vendors leave pNumMsgs (and the caller's message buffer)
  * untouched when returning an error, so a nonzero count under a hard
  * error is not evidence any message was written. The OBDX Pro VX does
- * this: a failed write reports "status 7, written 1"
- * (docs/bench-sessions/2026-10-20.md). Trusting such a count on a read
+ * this: a failed write reports "status 7, written 1".
+ * Trusting such a count on a read
  * would dispatch stale or zeroed frames as live data and keep the link
  * looking healthy. Only these statuses carry a count the caller may
  * trust:

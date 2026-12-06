@@ -248,7 +248,7 @@ item records it as open.
 ## Appendix: 2026-10-28, the core stream (step 2)
 
 Step 1 closed with the sixth phone run
-([2026-10-28-android-6](../bench-sessions/2026-10-28-android-6.md)).
+(2026-10-28-android-6).
 Step 2 is built: `ecuio/stream.h`, `core/src/elm327_stream.{h,cpp}`, and
 the HARNESS cases of section 4 (`Elm327StreamTest`), with the strict-C check
 in `test_c_abi`. Building it settled five points that section 1 leaves open or
@@ -315,7 +315,7 @@ settled five points:
 
 **Note, 2026-10-28, on the phone.** Phase 6 of the phone's run sheet
 ran with no adapter
-([2026-10-28-android-7](../bench-sessions/2026-10-28-android-7.md)):
+(2026-10-28-android-7):
 the prompt came once, when Adapter opened; a pair of earbuds offered
 an SPP service and an LED light a BLE service none of section 2's list names
 (the last rule chose it); both links opened and carried `ATZ` out, and
@@ -325,7 +325,7 @@ closed. An adapter's answers wait for the MX+ (step 4).
 ## Appendix: 2026-10-28, the MX+ through the phone (step 4)
 
 Step 4 ran on the test car
-([2026-10-28-android-8](../bench-sessions/2026-10-28-android-8.md)):
+(2026-10-28-android-8):
 the MX+ over the phone's classic Bluetooth gave the readings, the ECU
 line and the identity it gives through the laptop, at about 36 replies
 a second (about 32 through the laptop), and a Bluetooth drop failed
@@ -376,7 +376,7 @@ socket, at the desk; Phase 7c2 of the phone run sheet (20 disconnects
 while replies arrive) is the car's check.
 
 *Amended 2026-11-01:* 7c2 ran on the test car through the MX+
-([2026-11-01-android](../bench-sessions/2026-11-01-android.md)): 20
+(2026-11-01-android): 20
 disconnects while Service 01 replies arrived, no crash, the app's
 process the same throughout, and every recording ending
 `end disconnected`.
