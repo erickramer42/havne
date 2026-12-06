@@ -130,6 +130,10 @@ constexpr line_row kLines[] = {
      "needs a plugin whose plan fits this module, and a module another tool "
      "has flashed since, or replaced, may not take it. Havne can't check "
      "that this plugin's plan restores this vehicle."},
+    {ECUIO_CONSENT_LINE_OWN_RESTORE, 0, kAction, "own-restore", "",
+     "A flash writes every sector of the module and Havne keeps no restore "
+     "for it: hold one before you start, a copy you made of this module or "
+     "a file of your own."},
     {ECUIO_CONSENT_LINE_RECOVERY, 0, kAction, "recovery", "",
      "The last write to this module stopped before it finished. This write "
      "sends the image again, or, where a saved copy exists, writes that copy "
@@ -249,6 +253,7 @@ constexpr confirm_row kConfirm[] = {
     {ECUIO_CONSENT_LINE_NO_UNDO, kWrites},
     {ECUIO_CONSENT_LINE_DRY_RUN_LIMITS, kWrites},
     {ECUIO_CONSENT_LINE_RESTORE_LIMITS, kDump | kWrites},
+    {ECUIO_CONSENT_LINE_OWN_RESTORE, at(ECUIO_CONFIRM_FLASH)},
     {ECUIO_CONSENT_LINE_RECOVERY, at(ECUIO_CONFIRM_RECOVERY)},
     {ECUIO_CONSENT_LINE_CLOSING_ROUTINE, kDump | kWrites,
      ECUIO_CONFIRM_ROUTINE},

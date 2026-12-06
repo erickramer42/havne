@@ -27,10 +27,6 @@ Rectangle {
 
     readonly property var sources: {
         const out = []
-        if (kind === "flash") {
-            out.push({ key: "own", name: "", label: qsTr("I hold a restore of this module: a copy in Backups or a file of my own") })
-            return out
-        }
         for (const c of copies) {
             if (c.copy && parseInt(c.ecu, 16) === parseInt(plan.ecu ?? "0", 16))
                 out.push({ key: "copy", name: c.name, label: c.name })
@@ -40,7 +36,7 @@ Rectangle {
         return out
     }
     readonly property var causedLine: lines.find(l => l.key === "clear-caused") ?? null
-    readonly property bool needsSource: kind === "flash" || kind === "restore"
+    readonly property bool needsSource: kind === "restore"
     readonly property var source: sourceBox.currentIndex >= 0 && sourceBox.currentIndex < sources.length
                                   ? sources[sourceBox.currentIndex] : null
     readonly property bool sourceReady: !needsSource || (source !== null
@@ -132,7 +128,7 @@ Rectangle {
                 textFormat: Text.PlainText
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
-                text: root.kind === "flash" ? qsTr("Every sector is written; the restore it can go back to") : qsTr("What to write back")
+                text: qsTr("What to write back")
                 color: Theme.textDim
                 font.pixelSize: Theme.fontCaption
             }

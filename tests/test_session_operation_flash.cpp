@@ -318,7 +318,7 @@ TEST(SessionOperationTest, AFlashErasesWritesChecksAndResets)
     CASE_ROWS_RUN(flash_erases);
 }
 
-TEST(SessionOperationTest, AFlashNeedsTheOwnRestoreConfirmedAndTakesNoCopy)
+TEST(SessionOperationTest, AFlashTakesNoCopyAndJournalsTheOwnRestore)
 {
     Bench b;
     arm(b);
@@ -329,10 +329,6 @@ TEST(SessionOperationTest, AFlashNeedsTheOwnRestoreConfirmedAndTakesNoCopy)
         return ecuio_session_operation_start_from(b.s, &q, folder.c_str(),
                                                   copy);
     };
-    EXPECT_EQ(from(0, nullptr), ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_STREQ(ecuio_last_error_detail(),
-                 "a flash needs your word that you hold a restore of the "
-                 "module: copy its memory first, or keep a file of your own");
     EXPECT_EQ(from(ECUIO_OPERATION_OWN_RESTORE, "copy.havnedump"),
               ECUIO_ERR_NOT_IMPLEMENTED)
         << "a copy's name, own restore or not";
@@ -365,6 +361,9 @@ TEST(SessionOperationTest, AFlashNeedsTheOwnRestoreConfirmedAndTakesNoCopy)
     EXPECT_NE(v.checks & ECUIO_OPERATION_CHECK_OWN_RESTORE, 0u);
     EXPECT_NE(at_erase.find(",\n  \"own\": {},"), std::string::npos)
         << at_erase;
+    ASSERT_EQ(from(0, nullptr), ECUIO_OK) << "the confirm's line is the word";
+    EXPECT_EQ(b.until_ended(20000).checks & ECUIO_OPERATION_CHECK_OWN_RESTORE,
+              0u);
 
     const Bytes mine = b.region(kCode, 2 * kSector);
     std::ofstream(raw, std::ios::binary)

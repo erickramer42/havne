@@ -40,12 +40,11 @@ def kit(tmp_path, monkeypatch):
 
 
 @contextlib.contextmanager
-def fake(kit, flash="1", identified=True, **knobs):
+def fake(kit, flash="1", **knobs):
     kit["env"].setenv("ECUIO_FAKE_FLASH", flash)
-    kit["env"].setenv("ECUIO_FAKE_VIN", "ZZZFAKE11M0000001")
     for knob, value in knobs.items():
         kit["env"].setenv(knob, value)
-    uri = f"j2534://{FAKE.replace(os.sep, '/')}?diagnose=0"
+    uri = f"j2534://{FAKE.replace(os.sep, '/')}?identify=0&diagnose=0"
     with havne.ConsentStore(kit["store"]) as store, \
             havne.Session(uri, plugin=kit["plugin"]) as s:
         s.apply_consent(store)
@@ -53,9 +52,6 @@ def fake(kit, flash="1", identified=True, **knobs):
         s.start()
         until("the module's conversation talks",
               lambda: s.conversation("pcm").state == "talking")
-        if identified:
-            until("the car's identification is in, as a flash needs",
-                  lambda: s.identity().flags & havne.c.ECUIO_IDENTITY_COMPLETE)
         yield s
 
 
@@ -79,7 +75,6 @@ CONFIRMATIONS = [
     ("parked", dict(WORDS, parked=False, own_restore=True), "parked"),
     ("battery support", dict(WORDS, battery_support=False, own_restore=True), "battery"),
     ("the unlock", dict(WORDS, may_unlock=False, own_restore=True), "start it with the unlock allowed"),
-    ("an own restore", WORDS, "needs your word that you hold a restore"),
 ]
 
 
@@ -125,7 +120,7 @@ def test_a_stopped_flash_holds_the_module_until_recovered(kit):
     with fake(kit, "silent") as s:
         stopped = s.flash(FLASH, kit["folder"], own_restore=True, **WORDS).wait(60)
         assert stopped.end == "recovery_needed", stopped.words
-    with fake(kit, identified=False) as s:
+    with fake(kit) as s:
         held = s.recoveries()[0]
         assert (held.state, held.image) == ("needed", ""), held
         assert held.flags & havne.c.ECUIO_RECOVERY_OWN_RESTORE
@@ -134,8 +129,6 @@ def test_a_stopped_flash_holds_the_module_until_recovered(kit):
         assert flashed.value.name == "IN_USE", flashed.value.detail
         recovered = s.recover(FLASH, kit["folder"], **WORDS).wait(60)
         assert recovered.end == "recovered", recovered.words
-        unchecked = havne.c.ECUIO_OPERATION_CHECK_IDENT_UNCHECKED
-        assert recovered.checks & unchecked, "the held module gave the VIN"
         assert s.recoveries()[0].state == "recovered"
 
 

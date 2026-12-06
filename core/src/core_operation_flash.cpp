@@ -165,30 +165,6 @@ ecuio_status_t recovery_pins(const ecuio_session* s, const plan& p,
     return ECUIO_OK;
 }
 
-/* With no module left to give the car's VIN, the person's confirmed
- * recovery goes on unchecked */
-ecuio_status_t recovery_car(const ecuio_session* s, const plan& p,
-                            const journal_head& h, uint32_t* checks)
-{
-    switch (journal_car_is(s, p.rx_id, h.vin, h.serial)) {
-    case car_is::unchecked:
-        *checks |= ECUIO_OPERATION_CHECK_IDENT_UNCHECKED;
-        return ECUIO_OK;
-    case car_is::other:
-        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
-                      "the unfinished flash in the folder was begun on "
-                      "another car or module: recover it where it was "
-                      "begun");
-    case car_is::unsettled:
-        return refuse(ECUIO_ERR_TOO_SOON,
-                      "the car's identification isn't in yet, so the "
-                      "unfinished flash can't be matched to this car: "
-                      "recover it once the car's VIN is read");
-    default:
-        return ECUIO_OK;
-    }
-}
-
 enum class recovery_by : uint8_t { same, pinned, other };
 
 recovery_by recovery_choice(const session_run& o, const journal_head& h,
@@ -239,7 +215,7 @@ ecuio_status_t recovery_image_judged(const ecuio_session* s,
     }
     *matched = false;
     if (o.restore && !o.src.raw && !o.src.ids.vin.empty() && car_link(s) &&
-        car_vin_of(s).state == vin_state::unread && vin_can_come(s)) {
+        car_vin_of(s).state == vin_state::unread) {
         return refuse(ECUIO_ERR_NOT_IMPLEMENTED,
                       "the car's VIN isn't read yet, so the copy " +
                           o.src.name +
@@ -334,7 +310,6 @@ ecuio_status_t flash_recovery_journal(const ecuio_session* s, session_run& o,
     std::vector<std::string> images = o.restore ? o.src.images : plan_images(p);
     const recovery_by by = recovery_choice(o, j.head, images);
     bool matched = false;
-    st = st == ECUIO_OK ? recovery_car(s, p, j.head, &o.src.checks) : st;
     st =
         st == ECUIO_OK ? recovery_image_judged(s, o, j.mark, by, &matched) : st;
     if (st != ECUIO_OK) {
@@ -421,12 +396,6 @@ ecuio_status_t flash_source_judged(const plan& p, uint32_t flags,
         return refuse(ECUIO_ERR_NOT_IMPLEMENTED,
                       "a flash writes every sector of its plan and takes no "
                       "copy: confirm you hold a restore of the module");
-    }
-    if (!own) {
-        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
-                      "a flash needs your word that you hold a restore of the "
-                      "module: copy its memory first, or keep a file of your "
-                      "own");
     }
     if (raw && copy == nullptr) {
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
@@ -533,12 +502,6 @@ ecuio_status_t flash_journal(const ecuio_session* s, session_run& o,
     flash_sector chosen[ECUIO_PLUGIN_MAX_SECTORS];
     const uint32_t n = flash_select(p, chosen);
     journal_head h;
-    const ecuio_status_t car =
-        journal_car_of(s, p.rx_id, &h.vin, &h.serial, &why);
-    if (car != ECUIO_OK) {
-        o.journal.close(false);
-        return refuse(car, why);
-    }
     h.operation = p.id;
     h.fingerprint = ecuio_sha256::hex(s->conversation->fingerprint);
     h.rx = p.rx_id;

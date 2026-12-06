@@ -39,8 +39,6 @@ struct journal_head {
     std::string path;
     uint64_t file_bytes = 0; /* the restore file's stamp; 0 none */
     int64_t file_modified = 0;
-    std::string vin;    /* the car's, as the session read it */
-    std::string serial; /* the module's 22 F18C; "" when it gave none */
 };
 
 enum class journal_state : uint8_t { ready, writing, done };

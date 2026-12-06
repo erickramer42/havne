@@ -207,13 +207,7 @@ int check_write_args(WriteArgs* a)
             a->kind = cli::WriteKind::restore_raw;
         }
     }
-    const int rc = check_images(*a);
-    if (rc >= 0 || a->kind != cli::WriteKind::flash || a->own) {
-        return rc;
-    }
-    return dump_usage("flash writes every sector and needs your word that "
-                      "you hold a restore of the module (--own-restore "
-                      "[<file>])");
+    return check_images(*a);
 }
 
 bool plan_fits(const WriteArgs& a, uint32_t index)

@@ -58,7 +58,7 @@ extern "C" {
 #define ECUIO_OPERATION_RECOVER 0x8u
 /* A restore's image is a file by its path: the plan's ranges end to end */
 #define ECUIO_OPERATION_RAW_IMAGE 0x10u
-/* The person's word that they hold a restore of the module: a flash needs it */
+/* The person holds a restore of the module, journaled for its recovery */
 #define ECUIO_OPERATION_OWN_RESTORE 0x20u
 /* The person confirmed the plan's closing clear of trouble codes */
 #define ECUIO_OPERATION_MAY_CLEAR 0x40u
@@ -334,30 +334,23 @@ ecuio_session_operation_start(ecuio_session_t* session,
 
 /*
  * A flash's start, as ecuio_session_operation_start's. Every sector of
- * the plan is written, so a flash takes no copy of the module: it needs
- * ECUIO_OPERATION_OWN_RESTORE, the person's word that they hold a restore
- * (a copy they made, or a file of their own). With
- * ECUIO_OPERATION_RAW_IMAGE too, copy_utf8 names that file by its path,
- * the plan's images in size, its SHA-256 journaled; otherwise copy_utf8
- * stays in the call and must be NULL: a name is refused
+ * the plan is written, so a flash takes no copy of the module; its
+ * confirm asks the person to hold a restore (ECUIO_CONSENT_LINE_OWN_RESTORE).
+ * ECUIO_OPERATION_OWN_RESTORE journals that they do; with
+ * ECUIO_OPERATION_RAW_IMAGE too, copy_utf8 names that restore's file by
+ * its path, the plan's images in size, its SHA-256 journaled. Otherwise
+ * copy_utf8 stays in the call and must be NULL: a name is refused
  * ECUIO_ERR_NOT_IMPLEMENTED, with words.
  * The journal (<reply ID>.havnejournal) is written in the folder before
- * the call returns: the module's, with the car's VIN and the module's
- * serial (22 F18C, none when it answers none or all zero bytes), the file
- * being flashed (a raw file by its path and SHA-256) and how far the
- * write got. The hardware ids the run reads from the module before the
- * floor go in the journal; a recovery holds the module to those the plan
- * says its bootloader answers.
+ * the call returns: the module's, with the file being flashed (a raw file
+ * by its path and SHA-256) and how far the write got. The hardware ids the
+ * run reads from the module before the floor go in the journal; a
+ * recovery holds the module to those the plan says its bootloader answers.
  * Beside the start's refusals:
- *   ECUIO_ERR_INVALID_ARGUMENT, with words: no own restore confirmed; a
- *     file for a plan that is no flash, or not the images' size; a
- *     transport whose writes can't carry the flash's requests.
- *   ECUIO_ERR_NOT_IMPLEMENTED, with words: a copy named; the car answers
- *     no VIN, or every VIN item has settled with none that reads as one.
- *   ECUIO_ERR_TOO_SOON, with words: the car's VIN or the module's serial
- *     is still being read; with ECUIO_OPERATION_RECOVER, the car's VIN
- *     that a journal naming a car is held to, while a module not held
- *     part-written may still give it.
+ *   ECUIO_ERR_INVALID_ARGUMENT, with words: a file for a plan that is no
+ *     flash, or not the images' size; a transport whose writes can't
+ *     carry the flash's requests.
+ *   ECUIO_ERR_NOT_IMPLEMENTED, with words: a copy named.
  *   ECUIO_ERR_IN_USE, with words: a journal says a flash of the module
  *     didn't finish, or can't be read; another session holds the module's
  *     claim.
@@ -367,13 +360,7 @@ ecuio_status_t ecuio_session_operation_start_from(
     ecuio_session_t* session, const ecuio_operation_request_t* request,
     const char* folder_utf8, const char* copy_utf8);
 /* ECUIO_OPERATION_RECOVER: the folder's journal of the module must name
- * this plugin and plan, and the car the session has (another car's is
- * refused with words). The held module is asked
- * nothing, so the car's VIN comes from the session's other modules, and
- * its serial isn't checked; where no module is left to give the VIN (a
- * one-module car, or none answers), the person's confirm is the check and
- * the state's checks carry ECUIO_OPERATION_CHECK_IDENT_UNCHECKED. The run
- * sends the plan's images. Where they are
+ * this plugin and plan; the run sends the plan's images. Where they are
  * what the journal's flash was writing, it goes over every sector the
  * journal names (overwrite-safe: those not yet written); where the journal
  * is a restore's, over every sector of the plan. Only

@@ -114,8 +114,8 @@ bool same(const journal_record& a, const journal_record& b)
               x.own_restore == y.own_restore && x.own == y.own &&
               x.utc == y.utc && x.recoveries == y.recoveries &&
               x.path == y.path && x.file_bytes == y.file_bytes &&
-              x.file_modified == y.file_modified && x.vin == y.vin &&
-              x.serial == y.serial && x.sectors.size() == y.sectors.size();
+              x.file_modified == y.file_modified &&
+              x.sectors.size() == y.sectors.size();
     for (size_t i = 0; ok && i < x.sectors.size(); ++i) {
         ok = x.sectors[i].address == y.sectors[i].address &&
              x.sectors[i].bytes == y.sectors[i].bytes;

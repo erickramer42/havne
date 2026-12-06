@@ -296,6 +296,7 @@ CASE_ROW(words_move, each_confirmation_shows_its_lines_in_order, no_fixture)
         return out;
     };
     const uint32_t monitors = ECUIO_CONSENT_LINE_MONITORS;
+    const uint32_t held = ECUIO_CONSENT_LINE_OWN_RESTORE;
     const uint32_t road = ECUIO_CONSENT_LINE_ROAD_USE;
     const uint32_t data = ECUIO_CONSENT_LINE_COPY_DATA;
 
@@ -307,8 +308,9 @@ CASE_ROW(words_move, each_confirmation_shows_its_lines_in_order, no_fixture)
                                ECUIO_CONSENT_LINE_RESTORE_LIMITS,
                                ECUIO_CONSENT_LINE_EMISSIONS_READ,
                                ECUIO_CONSENT_LINE_WARRANTY_READ, data, own}));
-    EXPECT_EQ(confirmed(ECUIO_CONFIRM_FLASH),
-              joined({write_actions, {monitors}, exposures, {road, own}}));
+    EXPECT_EQ(
+        confirmed(ECUIO_CONFIRM_FLASH),
+        joined({write_actions, {held, monitors}, exposures, {road, own}}));
     EXPECT_EQ(confirmed(ECUIO_CONFIRM_RESTORE_COPY),
               joined({write_actions, {monitors}, exposures, {data, own}}))
         << "no road-use for the module's own copy";
@@ -332,7 +334,7 @@ CASE_ROW(words_move, each_confirmation_shows_its_lines_in_order, no_fixture)
     EXPECT_EQ(confirmed(ECUIO_CONFIRM_FLASH | ECUIO_CONFIRM_CLEAR |
                         ECUIO_CONFIRM_CLEAR_EVERY),
               joined({write_actions,
-                      {ECUIO_CONSENT_LINE_CLEAR_EVERY, monitors},
+                      {held, ECUIO_CONSENT_LINE_CLEAR_EVERY, monitors},
                       exposures,
                       {road, own}}))
         << "every module's clear names the wider";
@@ -340,14 +342,14 @@ CASE_ROW(words_move, each_confirmation_shows_its_lines_in_order, no_fixture)
                         ECUIO_CONFIRM_CLEAR_EVERY |
                         ECUIO_CONFIRM_CLEAR_MODULES),
               joined({write_actions,
-                      {ECUIO_CONSENT_LINE_CLEAR_EVERY,
+                      {held, ECUIO_CONSENT_LINE_CLEAR_EVERY,
                        ECUIO_CONSENT_LINE_CLEAR_MODULES, monitors},
                       exposures,
                       {road, own}}))
         << "each module's clear covers the module's own";
     EXPECT_EQ(confirmed(ECUIO_CONFIRM_FLASH | ECUIO_CONFIRM_CLEAR_MODULES),
               joined({write_actions,
-                      {ECUIO_CONSENT_LINE_CLEAR_MODULES, monitors},
+                      {held, ECUIO_CONSENT_LINE_CLEAR_MODULES, monitors},
                       exposures,
                       {road, own}}));
     ecuio_consent_line_t none{};
@@ -378,7 +380,8 @@ CASE_ROW(words_move, a_repeat_flash_shows_its_action_lines_alone, no_fixture)
         ECUIO_CONSENT_LINE_LOCKOUT_COUNT,  ECUIO_CONSENT_LINE_POWER,
         ECUIO_CONSENT_LINE_BRICKED,        ECUIO_CONSENT_LINE_NO_UNDO,
         ECUIO_CONSENT_LINE_DRY_RUN_LIMITS, ECUIO_CONSENT_LINE_RESTORE_LIMITS,
-        ECUIO_CONSENT_LINE_MONITORS,       ECUIO_CONSENT_LINE_OWN_RISK};
+        ECUIO_CONSENT_LINE_OWN_RESTORE,    ECUIO_CONSENT_LINE_MONITORS,
+        ECUIO_CONSENT_LINE_OWN_RISK};
     EXPECT_EQ(confirmed(ECUIO_CONFIRM_FLASH | ECUIO_CONFIRM_REPEAT), repeat);
 
     std::map<uint32_t, uint32_t> flags;
@@ -611,7 +614,7 @@ CASE_ROW(words_move, the_words_move_only_with_their_text_version, no_fixture)
            "ECUIO_CONSENT_TEXT_VERSION together";
     EXPECT_EQ(
         hashed(confirm_lines(), shown),
-        "dee5b7d73cd9a64cbab201d3a47ef8e81cb1025304517f890756cc64969ae830")
+        "c7f38e96b7bd0413f2f0f72bf468df84aee4fe65c908f04dddce0935397e2746")
         << "a confirmation's own words";
 }
 

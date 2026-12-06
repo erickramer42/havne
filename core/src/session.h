@@ -68,14 +68,6 @@ struct ecuio_run_lines {
     char text[kMost][127] = {};
 };
 
-/* The car and module a held journal was begun on, until the session's
- * identification settles whether it is this one's */
-struct ecuio_journal_car {
-    std::string vin;
-    std::string serial;
-    bool pending = false;
-};
-
 struct ecuio_session_talk; /* conversation_bind.h */
 void ecuio_session_talk_free(ecuio_session_talk* t) noexcept;
 
@@ -332,7 +324,6 @@ struct ecuio_session {
     std::string journal_folder;
     /* each module's, under support_mutex */
     ecuio_module_recovery_t recovery[ECUIO_MAX_CHANNELS] = {};
-    ecuio_journal_car journal_car[ECUIO_MAX_CHANNELS];
     /* The URI create was given, for a recording's header */
     std::string uri;
     /* A replay's: its source's frame flags line (ADR-0049),

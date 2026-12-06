@@ -112,11 +112,6 @@ std::string journal_text(const journal_head& h, const journal_mark& m)
     if (m.state == journal_state::done && m.ended > 0) {
         t += ",\n  \"ended\": " + std::to_string(m.ended);
     }
-    if (!h.vin.empty()) {
-        t += ",\n  \"car\": {\"vin\": " + text(h.vin);
-        t += h.serial.empty() ? std::string("}")
-                              : ", \"serial\": " + text(h.serial) + "}";
-    }
     t += ",\n  \"erased\": " + std::to_string(m.erased);
     if (m.ident_count > 0) {
         t += idents_text(m);
@@ -328,24 +323,6 @@ bool own_of(const Value* v, journal_head* h)
     return true;
 }
 
-bool car_of(const Value* v, journal_head* h)
-{
-    if (v == nullptr) {
-        return true;
-    }
-    const Value* vin = v->type == Type::object ? v->find("vin") : nullptr;
-    const Value* serial = v->type == Type::object ? v->find("serial") : nullptr;
-    if (vin == nullptr || vin->type != Type::string || vin->text.empty() ||
-        v->members.size() != (serial == nullptr ? 1u : 2u) ||
-        (serial != nullptr &&
-         (serial->type != Type::string || serial->text.empty()))) {
-        return false;
-    }
-    h->vin = vin->text;
-    h->serial = serial != nullptr ? serial->text : "";
-    return true;
-}
-
 bool head_of(const Value& root, uint32_t rx, journal_record* out)
 {
     const Value* operation = root.find("operation");
@@ -377,7 +354,7 @@ bool head_of(const Value& root, uint32_t rx, journal_record* out)
     h.path = path != nullptr ? path->text : "";
     if (!restore_of(root.find("restore"), &h) ||
         !file_of(root.find("file"), &h) || !own_of(root.find("own"), &h) ||
-        !car_of(root.find("car"), &h) || !images_of(root.find("images"), &h) ||
+        !images_of(root.find("images"), &h) ||
         !sectors_of(root.find("sectors"), out) ||
         !idents_of(root.find("ident"), &out->mark)) {
         return false;

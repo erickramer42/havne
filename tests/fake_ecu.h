@@ -169,12 +169,6 @@ constexpr char kCalid[16] = "FAKECAL-01";
 constexpr unsigned char kCvn[4] = {0xDE, 0xAD, 0xBE, 0xEF};
 constexpr char kEcuName[20] = "FAKE-ECM";
 
-inline std::atomic<const char*>& vin_answer()
-{
-    static std::atomic<const char*> vin{kVin};
-    return vin;
-}
-
 /* The longest reply answer() writes: [62][DID] and 0xF1A2's data. */
 constexpr size_t kReplyMax = 3 + kOverlongDidLen;
 
@@ -415,7 +409,7 @@ inline const char* did_text(uint16_t did)
     case 0xF18C:
         return "FAKE-SERIAL-000001";
     case 0xF190:
-        return vin_answer().load();
+        return kVin;
     case 0xF191:
         return "FAKE-HW-01";
     default:
@@ -691,8 +685,8 @@ inline bool answer(const unsigned char* req, size_t req_len,
         size_t n = 0;
         switch (req[1]) {
         case 0x02:
-            data = reinterpret_cast<const unsigned char*>(vin_answer().load());
-            n = std::strlen(reinterpret_cast<const char*>(data));
+            data = reinterpret_cast<const unsigned char*>(kVin);
+            n = sizeof(kVin) - 1;
             break;
         case 0x04:
             data = reinterpret_cast<const unsigned char*>(kCalid);

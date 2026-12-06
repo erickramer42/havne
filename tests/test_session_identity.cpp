@@ -217,18 +217,16 @@ CASE_ROW(only_what, a_copy_from_another_car_is_refused_before_anything_is_sent,
     EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::none);
 
     ASSERT_NO_FATAL_FAILURE(identified(b, nullptr));
-    EXPECT_EQ(restore(b, copy), ECUIO_ERR_NOT_IMPLEMENTED)
-        << "a car that answers no VIN keeps no journal";
-    EXPECT_NE(
-        std::string(ecuio_last_error_detail()).find("the car answers no VIN"),
-        std::string::npos);
-    EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::none);
+    ASSERT_EQ(restore(b, copy), ECUIO_OK)
+        << "a car that answers no VIN: " << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = b.until_ended(20000);
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;
+    EXPECT_NE(v.checks & ECUIO_OPERATION_CHECK_IDENT_MATCHED, 0u);
 }
 
 CASE_ROW(only_what,
          a_copys_vin_unread_in_this_session_goes_only_where_no_car_is, b)
 {
-    b.car = nullptr;
     arm(b);
     ASSERT_NO_FATAL_FAILURE(b.start(identified_restore()));
     const std::string copy = copy_of(
@@ -248,13 +246,10 @@ CASE_ROW(only_what,
         EXPECT_EQ(b.sent.size(), sent);
         EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::none);
     }
-    EXPECT_EQ(restore(b, copy), ECUIO_ERR_TOO_SOON)
-        << "no car's link, and a flash is kept against its car all the same";
-    ASSERT_NO_FATAL_FAILURE(identified(b, kThisCar));
     ASSERT_EQ(restore(b, copy), ECUIO_OK) << ecuio_last_error_detail();
     const ecuio_operation_state_t v = b.until_ended(20000);
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;
-    EXPECT_NE(v.checks & ECUIO_OPERATION_CHECK_IDENT_MATCHED, 0u);
+    EXPECT_EQ(ident_of(v), ECUIO_OPERATION_CHECK_IDENT_UNCHECKED);
 }
 
 CASE_ROW(only_what, a_flash_journals_the_hardware_id_it_reads, b)
@@ -336,10 +331,9 @@ CASE_ROW(only_what, a_recovery_holds_a_copy_picked_to_the_journals_hardware_id,
     EXPECT_EQ(b.region(kCode, 2 * kSector), bytes);
 }
 
-CASE_ROW(only_what, a_recovery_with_another_cars_copy_is_held_to_the_cars_vin,
-         b)
+CASE_ROW(only_what,
+         a_recovery_with_another_cars_copy_and_no_vin_read_is_refused, b)
 {
-    b.car = kOtherCar;
     arm(b, silent());
     ASSERT_NO_FATAL_FAILURE(b.start(identified_restore()));
     ASSERT_EQ(restore(b, copy_of(b)), ECUIO_OK) << ecuio_last_error_detail();
@@ -352,6 +346,14 @@ CASE_ROW(only_what, a_recovery_with_another_cars_copy_is_held_to_the_cars_vin,
         b, [](ecuio_dump_file::record& r) { r.vin = kOtherCar; }, bytes);
     const uint32_t flags = kFlags | ECUIO_OPERATION_RECOVER;
     const CarLink car(b);
+    const size_t sent = b.sent.size();
+    EXPECT_EQ(restore(b, theirs, nullptr, flags), ECUIO_ERR_NOT_IMPLEMENTED);
+    EXPECT_EQ(std::string(ecuio_last_error_detail()),
+              "the car's VIN isn't read yet, so the copy " + theirs +
+                  " can't be matched to it: recover with the file the flash "
+                  "used, or once the car's identification is in");
+    EXPECT_EQ(b.sent.size(), sent);
+    EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::unfinished);
     ASSERT_NO_FATAL_FAILURE(identified(b, kOtherCar));
     ASSERT_EQ(restore(b, theirs, nullptr, flags), ECUIO_OK)
         << "its VIN is the car's once the car's is read: "

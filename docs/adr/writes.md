@@ -237,62 +237,26 @@ which stays in the call and is refused `ECUIO_ERR_NOT_IMPLEMENTED` when
 given. A flash that may become a delta again does so as an opt-in with a
 read-back check.
 
-The journal names its car and module: the VIN the session read and, when
-the module answers `22 F18C` with a value other than all zero bytes, that
-serial (a serial with a zero prefix is real). A flash that cannot name
-the VIN is refused before it writes, with words: `ECUIO_ERR_TOO_SOON`
-while the identification still reads it, so the app and `havne-cli` wait
-as they do for an unlock's identity, and `ECUIO_ERR_NOT_IMPLEMENTED` for
-a car that answers none, or whose VIN items have all settled with none
-that reads as a VIN. A journal of another VIN is judged as any module's
-identification settles, and holds nothing: the module is asked, cleared
-and flashed as usual. The held module is asked nothing, so its serial is
-never read: a module swapped in on the same car keeps the hold, and the
-journal's serial keys the security store (an all-zero serial is none
-there too). A recovery
-refuses it in words, and refuses a journal it can't yet match to the car
-(`ECUIO_ERR_TOO_SOON`).
-A journal that names no car (written before this) holds as it did. This
-replaces the 2026-12-03 note's choice that a journal is bound to no car;
-its file stays one a module, so another car's unfinished flash at the
-same reply ID in the same folder refuses a new flash there until it is
-recovered or moved. A recovery that ends before its floor sends the
-module no leave.
-
-Dated note, 2026-12-05 (later): a flash takes no copy. With every sector
-written there is nothing to compare a copy against, so `copy_utf8` of
+A flash takes no copy either: with every sector written there is nothing
+to compare a copy against, so `copy_utf8` of
 `ecuio_session_operation_start_from` names only the person's own restore
 file (with `ECUIO_OPERATION_OWN_RESTORE` and `ECUIO_OPERATION_RAW_IMAGE`);
 any other name is refused `ECUIO_ERR_NOT_IMPLEMENTED` with words, the
-field staying in the call. Section 4.5's restore check is now the
-person's word alone: `ECUIO_OPERATION_OWN_RESTORE` is required of every
-flash, and the restore it vouches for is a copy they made or a file of
-their own; core looks for no copy in `backups/`. The hardware ids a
-flash is held to come from the module itself: the run reads the plan's
-identifiers before the floor and journals them, and a recovery holds the
-bootloader to them. Nothing holds the first flash to an earlier record:
-the plan names identifiers, not values, and the session's own
-identification reads a fixed set of DIDs as text, so comparing the
-module to itself proves nothing the journal's VIN and serial don't
-already name. A journal that pins a copy still recovers by it, though no
-flash writes one now.
+field staying in the call. Section 4.5's restore check is a line of the
+flash's confirm (`ECUIO_CONSENT_LINE_OWN_RESTORE`): the person confirms
+they hold a restore, a copy they made or a file of their own, with the
+flash itself; `ECUIO_OPERATION_OWN_RESTORE` only journals it, and core
+looks for no copy in `backups/`. The hardware ids a flash is held to
+come from the module itself: the run reads the plan's identifiers before
+the floor and journals them, and a recovery holds the bootloader to them.
+A journal that pins a copy still recovers by it, though no flash writes
+one now.
 
-Dated note, 2026-12-05 (held module's identity): a module a flash left
-part-written is asked nothing, so where it is the car's VIN source the
-identity a recovery is held to never comes from it. A recovery takes the
-car's VIN from the session's other modules when one gives it: the same
-VIN as the journal's is a checked recovery (the held module's serial,
-which it can't answer, is not asked of it), another VIN refuses it in
-words. While another module may still give it (its VIN item unasked), the
-recovery answers `ECUIO_ERR_TOO_SOON`. With no module left to give it (a
-one-module car, or none answers), the recovery goes on only on the
-person's confirm (`ECUIO_OPERATION_RECOVER`) and carries
-`ECUIO_OPERATION_CHECK_IDENT_UNCHECKED`; a later VIN is still judged
-against the journal. The security store's key for the held module's
-first unlock is the one the flash's unlock took, from its journal: the
-serial it recorded, else its VIN, unless the car's VIN names another car.
-A recovery by another copy that holds a VIN is refused while the car's
-VIN may still come, and goes on unchecked when it can't.
+The journal stays bound to no car, as the 2026-12-03 note chose: it is
+the module's (reply ID, the file by path and SHA-256, progress), with no
+VIN or serial, no wait for the car's VIN and no hold judged against
+another car: a binding would make a flash wait on an identification that
+may never settle, and let one module's VIN decide another module's hold.
 
 ## ADR-0068: A model-checked spec of the flash journal and its recovery
 

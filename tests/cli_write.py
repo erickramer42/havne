@@ -44,8 +44,8 @@ class Case:
         return os.path.join(self.d, "consent.json")
 
     def uri(self):
-        """The car identified: a flash is kept against its VIN"""
-        return f"j2534://{self.dll}?profile=plugin.talker.base&diagnose=0"
+        return (f"j2534://{self.dll}?profile=plugin.talker.base"
+                "&identify=0&diagnose=0")
 
     def args(self, command, extra, folder=True, plugin=None):
         args = [command, self.uri(), "--plugin", plugin or self.plugin,
@@ -60,8 +60,7 @@ class Case:
         env = {k: v for k, v in os.environ.items()
                if not k.startswith("ECUIO_FAKE_")
                and k != "HAVNE_CLI_DUMP_CANCEL_AT"}
-        env.update({"ECUIO_FAKE_ENGINE_OFF": "1", "ECUIO_FAKE_FLASH": flash,
-                    "ECUIO_FAKE_VIN": "ZZZFAKE11M0000001"})
+        env.update({"ECUIO_FAKE_ENGINE_OFF": "1", "ECUIO_FAKE_FLASH": flash})
         env.update(env_extra or {})
         return env
 
@@ -100,6 +99,7 @@ def written_case(c):
     lines = [r.get("line") for r in of_type(rows, "confirm")]
     checks = [r.get("check") for r in of_type(rows, "warning")]
     if "lockout-count" not in lines or "road-use" not in lines \
+            or "own-restore" not in lines \
             or "own_restore" not in checks or "own_restore_file" in checks:
         return f"written: the warnings {lines!r} {checks!r}"
     journals = os.listdir(os.path.join(settings, "backups"))
@@ -244,12 +244,10 @@ def held_case(c):
     code, rows, err = c.write("recover", [])
     w = ended(rows)
     lines = [r.get("line") for r in of_type(rows, "confirm")]
-    checks = [r.get("check") for r in of_type(rows, "warning")]
     if code != 0 or w.get("kind") != "recover" or w.get("end") != \
             "recovered" or w.get("recovery") == "needed" \
-            or len(of_type(rows, "recovery")) != 1 or "recovery" not in lines \
-            or "ident_unchecked" not in checks:
-        return f"recover: exit {code} {w!r} {checks!r} {err!r}"
+            or len(of_type(rows, "recovery")) != 1 or "recovery" not in lines:
+        return f"recover: exit {code} {w!r} {err!r}"
     code, rows, err = c.write("recover", [])
     if code != 3 or "nothing to recover" not in \
             of_type(rows, "error")[0].get("detail", ""):

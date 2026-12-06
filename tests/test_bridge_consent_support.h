@@ -24,7 +24,6 @@ struct ConsentCase {
     QString profile;
     QString print; // 64 hex digits
     QStringList log;
-    bool identify = false; // the session asks the car's identification
 
     bool
     setUp(SessionBridge& bridge,
@@ -72,9 +71,9 @@ struct ConsentCase {
 
     QString uri() const
     {
-        return QStringLiteral("j2534://%1?profile=%2%3&diagnose=0&gap=150")
-            .arg(QString::fromUtf8(FAKE_J2534_DLL_PATH), profile,
-                 identify ? QString() : QStringLiteral("&identify=0"));
+        return QStringLiteral(
+                   "j2534://%1?profile=%2&identify=0&diagnose=0&gap=150")
+            .arg(QString::fromUtf8(FAKE_J2534_DLL_PATH), profile);
     }
 
     bool logged(const QString& start) const

@@ -28,16 +28,12 @@ std::string flashPackage()
 struct Running {
     ConsentCase k;
     SessionBridge bridge;
-    std::unique_ptr<FakeEnvArm> vin;
 
     bool up(const std::string& package)
     {
-        k.identify = true;
         if (!k.setUp(bridge, package)) {
             return false;
         }
-        vin =
-            std::make_unique<FakeEnvArm>("ECUIO_FAKE_VIN", "ZZZFAKE11M0000001");
         bridge.setVehicleLabel(QStringLiteral("bench"));
         bridge.connectSessionAsync(k.uri());
         if (!waitsForConsent(bridge)) {
@@ -62,6 +58,7 @@ struct Running {
     {
         return {{QStringLiteral("kind"), kind},
                 {QStringLiteral("index"), index},
+                {QStringLiteral("own"), true},
                 {QStringLiteral("parked"), true},
                 {QStringLiteral("battery"), true},
                 {QStringLiteral("confirmed"), true}};
@@ -230,9 +227,6 @@ TEST(BridgeTest, AHeldWriteIsRecoveredAndAskedBeforeADisconnect)
     r.bridge.connectSessionAsync(r.k.uri());
     ASSERT_TRUE(connects(r.bridge) && talks(r.bridge, 10000));
     EXPECT_EQ(r.op()->held().size(), 1) << "the journal holds it at connect";
-    EXPECT_TRUE(r.endOf(r.ask(QStringLiteral("flash")))
-                    .contains(QStringLiteral("left part-written")))
-        << "the held module, the car's VIN source, goes on only as a recovery";
     EXPECT_EQ(r.endOf(r.ask(QStringLiteral("recover"))).toStdString(),
               "recovered");
     EXPECT_TRUE(r.op()->held().isEmpty());

@@ -446,52 +446,35 @@ CASE_ROW(own_restore, a_finished_flashs_journal_is_removed_and_none_is_carried,
     EXPECT_EQ(journal_find(folder, 0x7E8, &why), journal_found::none);
 }
 
-CASE_ROW(own_restore, the_car_and_file_stamp_read_back_and_an_odd_one_doesnt, f)
+CASE_ROW(own_restore, the_file_stamp_reads_back_and_an_odd_one_doesnt, f)
 {
     const std::string folder = f.path.u8string();
     const std::string path = journal_path(folder, 0x7E8);
     journal_head h = head_of();
-    h.vin = "ZZZFAKE11M0000011";
-    h.serial = "00 00 12 34";
     h.file_bytes = 4096;
     h.file_modified = 1795000000;
-    put(path, ecuio_operation::journal_text(h, writing()));
-    journal_view v = ecuio_operation::journal_judge(folder, 0x7E8);
+    const std::string good = ecuio_operation::journal_text(h, writing());
+    put(path, good);
+    const journal_view v = ecuio_operation::journal_judge(folder, 0x7E8);
     ASSERT_EQ(v.found, journal_found::unfinished) << v.why;
-    EXPECT_EQ(v.record.head.vin, h.vin);
-    EXPECT_EQ(v.record.head.serial, h.serial);
     EXPECT_EQ(v.record.head.file_bytes, h.file_bytes);
     EXPECT_EQ(v.record.head.file_modified, h.file_modified);
 
-    h.serial.clear();
-    put(path, ecuio_operation::journal_text(h, writing()));
-    v = ecuio_operation::journal_judge(folder, 0x7E8);
-    ASSERT_EQ(v.found, journal_found::unfinished) << v.why;
-    EXPECT_TRUE(v.record.head.serial.empty());
-
-    const std::string good = ecuio_operation::journal_text(h, writing());
-    const auto refuses = [&](const char* key,
-                             std::initializer_list<const char*> odds) {
-        const size_t at = good.find(key);
-        ASSERT_NE(at, std::string::npos);
-        const size_t end = good.find(",\n", at);
-        for (const char* odd : odds) {
-            std::string text = good;
-            text.replace(at, end - at, odd);
-            put(path, text);
-            EXPECT_EQ(ecuio_operation::journal_judge(folder, 0x7E8).found,
-                      journal_found::failed)
-                << odd;
-        }
-    };
-    refuses("\"car\": ", {"\"car\": 7", "\"car\": {}", "\"car\": {\"vin\": 7}",
-                          "\"car\": {\"vin\": \"\"}",
-                          "\"car\": {\"vin\": \"A\", \"serial\": \"\"}",
-                          "\"car\": {\"vin\": \"A\", \"x\": \"B\"}"});
-    refuses("\"file\": ", {"\"file\": 3", "\"file\": {}",
-                           "\"file\": {\"bytes\": 0, \"modified_us\": 1}",
-                           "\"file\": {\"bytes\": 1}",
-                           "\"file\": {\"bytes\": \"a\", \"modified_us\": 1}"});
+    const size_t at = good.find("\"file\": ");
+    ASSERT_NE(at, std::string::npos);
+    const size_t end = good.find(",\n", at);
+    for (const char* odd :
+         {"\"file\": 3", "\"file\": {}",
+          "\"file\": {\"bytes\": 0, \"modified_us\": 1}",
+          "\"file\": {\"bytes\": 1}",
+          "\"file\": {\"bytes\": \"a\", \"modified_us\": 1}"}) {
+        std::string text = good;
+        text.replace(at, end - at, odd);
+        put(path, text);
+        EXPECT_EQ(ecuio_operation::journal_judge(folder, 0x7E8).found,
+                  journal_found::failed)
+            << odd;
+    }
 }
 
 CASE_ROW(own_restore, the_raw_files_path_reads_back, f)

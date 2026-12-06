@@ -30,7 +30,6 @@
 #include <atomic>
 #include <chrono>
 #include <cstdio>
-#include <cstring>
 #include <functional>
 #include <memory>
 #include <string>
@@ -117,7 +116,6 @@ struct Bench {
     int battery_held = 0; /* serves an ask only after this many tries */
     const char* uri = "j2534://bench";
     bool journals = false; /* the bench's folder named before start */
-    const char* car = "ZZZFAKE11M0000001"; /* the VIN the session has read */
     uint32_t write_max = ECUIO_ENGINE_WRITE_MAX;
     std::vector<std::pair<uint32_t, Bytes>> functional; /* to, request */
     std::vector<int64_t> functional_at;
@@ -171,42 +169,10 @@ struct Bench {
         node.s.security.strict = true;
         node.ecu.config.values = ecuio_sim_values::parked;
         if (!worker) {
-            if (car != nullptr) {
-                ASSERT_NO_FATAL_FAILURE(read_car(car, nullptr));
-            }
             return;
         }
         ecuio_conversations_start(s, e.get(), now);
         passes(8);
-        if (car != nullptr) {
-            ASSERT_NO_FATAL_FAILURE(read_car(car, nullptr));
-        }
-    }
-
-    static void item(ecuio_identity_item_t& it,
-                     std::initializer_list<uint8_t> request, uint8_t outcome,
-                     const char* text)
-    {
-        it = ecuio_identity_item_t{};
-        it.length = static_cast<uint8_t>(request.size());
-        std::copy(request.begin(), request.end(), it.request);
-        it.outcome = outcome;
-        std::snprintf(it.text, sizeof it.text, "%s", text);
-        it.text_length = static_cast<uint8_t>(std::strlen(it.text));
-    }
-
-    void read_car(const char* vin, const char* serial)
-    {
-        const std::lock_guard<std::mutex> lock(s->support_mutex);
-        ASSERT_GT(s->support_count, 0u);
-        ecuio_channel_identity_t& id = s->identity[0];
-        id.flags = ECUIO_IDENTITY_COMPLETE | ECUIO_IDENTITY_VIN;
-        id.items = serial != nullptr ? 2 : 1;
-        item(id.list[0], {0x09, 0x02}, ECUIO_IDENTITY_ANSWERED, vin);
-        if (serial != nullptr) {
-            item(id.list[1], {0x22, 0xF1, 0x8C}, ECUIO_IDENTITY_ANSWERED,
-                 serial);
-        }
     }
 
     Answer answer(const Bytes& q)
