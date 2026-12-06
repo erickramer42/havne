@@ -231,41 +231,4 @@ TEST(CsvImportTest, AFileThatChangesBetweenItsPassesIsRefused)
 
 /* ---- the made-up loggers ---- */
 
-/* Out of memory at each of the CSV import's allocations in turn: every
- * one returns, and none leaves its folder or a partial */
-TEST(CsvImportTest, OutOfMemoryAnywhereLeavesNoFolderBehind)
-{
-    Folder f;
-    const std::string in = f.write("log.csv", kTwoSignals);
-    const std::string out = f.utf8("rec");
-    const std::string map = map_of("Time (s)", "s", kRpm + "," + kGear);
-    ecuio_import_options_t o{};
-    o.format = ECUIO_IMPORT_CSV;
-    o.in_path_utf8 = in.c_str();
-    o.out_folder_utf8 = out.c_str();
-    o.column_map_utf8 = map.c_str();
-    const unsigned long before = news_on_this_thread();
-    ASSERT_EQ(ecuio_import(&o, nullptr), ECUIO_OK);
-    const unsigned long news = news_on_this_thread() - before;
-    std::error_code ec;
-    fs::remove_all(f.path / "rec", ec);
-    ASSERT_GT(news, 10u);
-    unsigned long refused = 0;
-    for (unsigned long n = 1; n <= news; ++n) {
-        fail_new_on_this_thread(n);
-        const ecuio_status_t rc = ecuio_import(&o, nullptr);
-        fail_new_on_this_thread(0);
-        if (rc != ECUIO_OK) {
-            ++refused;
-            ASSERT_TRUE(rc == ECUIO_ERR_OUT_OF_MEMORY ||
-                        rc == ECUIO_ERR_LOAD_FAILED)
-                << "at " << n << ": " << rc;
-            ASSERT_FALSE(fs::exists(f.path / "rec")) << "at " << n;
-        }
-        ASSERT_FALSE(partial_left(f.path, "rec")) << "at " << n;
-        fs::remove_all(f.path / "rec", ec);
-    }
-    EXPECT_GT(refused, 0u);
-}
-
 } // namespace

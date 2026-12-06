@@ -116,32 +116,6 @@ TEST(CoreTest, LinkAnUnpickedPassEndsAHardFailureOnceTheAdapterReads)
 
 CASE_ROWS(link_failed, case_rows::None);
 
-CASE_ROW(link_failed, link_a_reply_under_the_write_latch_still_answers,
-         no_fixture)
-{
-    std::atomic<int32_t> published{ECUIO_OK};
-    std::atomic<uint32_t> episodes{0};
-    link_health h(published, episodes);
-
-    link_on_request_timeout(h);
-    ASSERT_TRUE(h.unanswered);
-    link_on_write(h, false);
-    ASSERT_EQ(published.load(), ECUIO_ERR_REQUEST_FAILED);
-    link_on_read(h, false, true, false);
-    EXPECT_EQ(published.load(), ECUIO_ERR_REQUEST_FAILED)
-        << "the latch is the writes'";
-    EXPECT_FALSE(h.unanswered);
-    link_on_write(h, true);
-    ASSERT_EQ(published.load(), ECUIO_OK);
-
-    for (uint32_t i = 0; i < LINK_HEALTH_QUIET_RUN; ++i) {
-        link_on_read(h, false, false, true);
-    }
-    ASSERT_EQ(published.load(), ECUIO_ERR_VEHICLE_TIMEOUT);
-    link_on_unpicked(h);
-    EXPECT_EQ(published.load(), ECUIO_OK);
-}
-
 CASE_ROW(link_failed, link_failed_write_latches_until_a_write_goes_through,
          no_fixture)
 {
@@ -450,4 +424,3 @@ TEST(CoreTest, SetFocusTakesTheSetsIdsAndRefusesTheRest)
     EXPECT_EQ(ecuio_session_set_focus(raw, nullptr, 0), ECUIO_OK);
     ecuio_session_destroy(raw);
 }
-

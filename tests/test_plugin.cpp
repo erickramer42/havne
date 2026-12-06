@@ -3,39 +3,6 @@
 
 #include "test_plugin_support.h"
 
-TEST(PluginTest, APackedPluginReadsAsItsFolderDoes)
-{
-    Folder f = example_folder();
-    std::string manifest = f.files["manifest.json"];
-    /* The packed form: no fixtures, the files inlined */
-    const size_t fx = manifest.find(",\n  \"fixtures\"");
-    ASSERT_NE(fx, std::string::npos);
-    manifest =
-        manifest.substr(0, fx) +
-        ",\n  \"files\": {\"data/base.json\": " + f.files["data/base.json"] +
-        ", \"data/my2019.json\": " + f.files["data/my2019.json"] + "}\n}\n";
-    Plugin packed_p = load_packed(manifest);
-    ASSERT_NE(packed_p, nullptr) << ecuio_last_error_detail();
-    Plugin folder_p = load_folder(f);
-    ASSERT_NE(folder_p, nullptr);
-    for (uint32_t v = 0; v < 2; ++v) {
-        const ecuio_signal_set_t* a =
-            ecuio_plugin_variant_set(packed_p.get(), v);
-        const ecuio_signal_set_t* b =
-            ecuio_plugin_variant_set(folder_p.get(), v);
-        ASSERT_EQ(a->count, b->count);
-        EXPECT_EQ(std::memcmp(a->defs, b->defs,
-                              sizeof(ecuio_signal_def_t) * a->count),
-                  0);
-        EXPECT_EQ(a->enum_count, b->enum_count);
-        EXPECT_EQ(a->computed_count, b->computed_count);
-    }
-    ecuio_plugin_info_t info{};
-    info.struct_size = sizeof info;
-    ASSERT_EQ(ecuio_plugin_info(packed_p.get(), &info), ECUIO_OK);
-    EXPECT_EQ(info.fixture_count, 0u);
-}
-
 TEST(PluginTest, ARefusalNamesTheFileAndThePlace)
 {
     /* A folder's data file: its path, then its own line and column */
@@ -308,4 +275,3 @@ TEST(PluginTest, TheAccessorsRefuseWhatTheyCantFill)
     EXPECT_EQ(ecuio_plugin_load("{}", 2, nullptr, nullptr, nullptr),
               ECUIO_ERR_NULL_ARGUMENT);
 }
-

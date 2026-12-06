@@ -284,20 +284,6 @@ inline std::string data(const std::string& signals,
            "\"signals\": [" + signals + "]}";
 }
 
-inline bool same_sets(const ecuio_signal_set_t& a, const ecuio_signal_set_t& b)
-{
-    auto same = [](const void* x, const void* y, size_t n) {
-        return n == 0 || std::memcmp(x, y, n) == 0;
-    };
-    return a.count == b.count && a.channel_count == b.channel_count &&
-           a.enum_count == b.enum_count &&
-           a.computed_count == b.computed_count &&
-           same(a.defs, b.defs, sizeof *a.defs * a.count) &&
-           same(a.channels, b.channels, sizeof *a.channels * a.channel_count) &&
-           same(a.enums, b.enums, sizeof *a.enums * a.enum_count) &&
-           same(a.computed, b.computed, sizeof *a.computed * a.computed_count);
-}
-
 inline ecuio_plugin_wrap_options_t options()
 {
     ecuio_plugin_wrap_options_t o{};

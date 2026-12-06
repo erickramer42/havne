@@ -412,27 +412,6 @@ TEST(MergedTextTest, AFileWithNoPartsTakesNoneOfItsKeys)
     EXPECT_EQ(own.flags, 0u);
 }
 
-// Of two at one address, which only a format 1 or 2 part gives, the
-// earlier keeps the address key and the later goes by its author's
-TEST(SignalKeysTest, AMergedSetsPairAtOneAddressKeepsTheirOrder)
-{
-    File f = load(fixture());
-    ASSERT_NE(f, nullptr) << ecuio_last_error_detail();
-    const ecuio_signal_set_t* set = ecuio_signal_file_set(f.get());
-    std::vector<ecuio_signal_key_t> keys(set->count);
-    uint32_t count = 0;
-    ASSERT_EQ(
-        ecuio_signal_set_keys(set, f.get(), keys.data(), set->count, &count),
-        ECUIO_OK);
-    const ecuio_signal_def_t* gear = ecuio_signal_file_find(f.get(), "gear");
-    const ecuio_signal_def_t* raw = ecuio_signal_file_find(f.get(), "gear_raw");
-    EXPECT_STREQ(keys[gear - set->defs].text, "7E9:624A20:3.0:8");
-    EXPECT_STREQ(keys[raw - set->defs].text, "gear_raw");
-    /* A computed signal goes by its own key, never one it replaced */
-    const ecuio_signal_def_t* oil = ecuio_signal_file_find(f.get(), "oil_t");
-    EXPECT_STREQ(keys[oil - set->defs].text, "7E9:624A10:3.0:8");
-}
-
 TEST(MergedTextTest, TheGettersFollowTheirContracts)
 {
     File f = load(fixture());

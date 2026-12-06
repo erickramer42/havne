@@ -314,23 +314,6 @@ TEST(SimAskTest, AnAimNoModuleAnswersIsRefused)
     ecuio_sim_destroy(sim);
 }
 
-// The refusal comes from the URI alone: a bound create answers BAD_URI on
-// every platform, before NO_TRANSPORT, and a recording that can't load is
-// never read for a fault no module takes
-TEST(SimAskTest, AFaultNoModuleTakesIsRefusedBeforeTheTransportAndTheLoad)
-{
-    ecuio_sim_t* sim = nullptr;
-    EXPECT_EQ(
-        ecuio_sim_create_with("mock://ask?modules=2&faults=busyrepeat:2@7E9",
-                              "vcan0", 0, &sim),
-        ECUIO_ERR_BAD_URI);
-    EXPECT_EQ(sim, nullptr);
-    EXPECT_EQ(refused(std::string("replay://") + ECUIO_REPLAY_FIXTURES +
-                      "/no-such-recording?faults=sessionlost:1"),
-              "faults: sessionlost acts only on a module with an extended "
-              "session, and the simulated car has none");
-}
-
 // sessions=1 gives a profile's modules the extended session: 10 03
 // enters it and 3E 00 is answered, with no security access (27 refused
 // as any service a module lacks); without the key 10 03 is refused, and

@@ -547,32 +547,6 @@ CASE_ROW(module_lacking, the_code_is_its_files_bytes_hash_and_shape, no_fixture)
         << why;
 }
 
-CASE_ROW(module_lacking, a_module_lacking_an_export_of_the_guest_abi_is_refused,
-         no_fixture)
-{
-    for (size_t gone = 0; gone < 6; ++gone) {
-        wasm_builder::module g = guest();
-        const std::string name = g.funcs[gone].exported;
-        g.funcs[gone].exported = "other";
-        Made m;
-        m.module = g.build();
-        const std::string why = packed_refusal(m);
-        EXPECT_NE(why.find("isn't a module this Havne runs: "),
-                  std::string::npos)
-            << name << ": " << why;
-        EXPECT_NE(why.find(name), std::string::npos)
-            << "the refusal names the export: " << why;
-    }
-    wasm_builder::module g = guest();
-    g.funcs[2].params = {wasm_builder::I32};
-    Made m;
-    m.module = g.build();
-    const std::string why = packed_refusal(m);
-    EXPECT_NE(why.find("isn't a module this Havne runs: "), std::string::npos)
-        << why;
-    EXPECT_NE(why.find("begin"), std::string::npos) << why;
-}
-
 } // namespace
 
 TEST(PluginConversationTest, AModuleLackingAnExportOfTheGuestAbiIsRefused)

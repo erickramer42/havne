@@ -232,66 +232,6 @@ TEST(RecorderTest, OpenAndAttachRefuseWhatTheyMust)
     EXPECT_EQ(ecuio_recorder_close(waiting, nullptr), ECUIO_OK);
 }
 
-/* Format 3 (ADR-0049's appendix of 2026-11-05): an enum's raw number in
- * signals.csv and its labels on label lines after its signal line, read
- * back through the reader. A label's comma and quotes are CSV-quoted, a
- * line break in one is a space; only the first def of a name writes
- * labels (the reader keeps that one's signal line), and an enum with no
- * entries or a number writes none. */
-constexpr uint32_t kEnumId = 0x110;
-ecuio_signal_def_t kEnumDefs[4];
-ecuio_enum_entry_t kEnumEntries[4];
-ecuio_signal_set_t kEnumSet;
-
-ecuio_enum_entry_t entry(uint32_t raw, const char* label)
-{
-    ecuio_enum_entry_t e{};
-    e.raw = raw;
-    std::strcpy(e.label, label);
-    return e;
-}
-
-void register_enum_profile()
-{
-    static bool done = false;
-    if (done)
-        return;
-    std::memset(kEnumDefs, 0, sizeof kEnumDefs);
-    for (int i = 0; i < 4; ++i) {
-        ecuio_signal_def_t& d = kEnumDefs[i];
-        d.id = static_cast<uint16_t>(i + 1);
-        d.message_id = kEnumId + static_cast<uint32_t>(i);
-        d.kind = ECUIO_VALUE_ENUM;
-        d.bit_length = 8;
-        d.scale = 1.0;
-    }
-    std::strcpy(kEnumDefs[0].name, "Fuel, System");
-    kEnumDefs[0].table_first = 0;
-    kEnumDefs[0].table_count = 3;
-    kEnumDefs[0].plot_rank = 1;
-    kEnumDefs[0].group = ECUIO_SIGNAL_GROUP_FUEL;
-    std::strcpy(kEnumDefs[1].name, "Fuel, Spare");
-    kEnumDefs[1].table_first = 3;
-    kEnumDefs[1].table_count = 1;
-    std::strcpy(kEnumDefs[2].name, "Mode"); /* no entries */
-    kEnumDefs[3].kind = ECUIO_VALUE_UINT;
-    std::strcpy(kEnumDefs[3].name, "Count");
-    kEnumEntries[0] = entry(1, "Open loop, cold");
-    kEnumEntries[1] = entry(2, "Closed \"loop\"");
-    kEnumEntries[2] = entry(4294967295u, "Two\nlines");
-    kEnumEntries[3] = entry(9, "Other");
-    kEnumSet = ecuio_signal_set_t{};
-    kEnumSet.layout_version = ECUIO_SIGNAL_SET_LAYOUT;
-    kEnumSet.count = 4;
-    kEnumSet.defs = kEnumDefs;
-    kEnumSet.enum_count = 4;
-    kEnumSet.enums = kEnumEntries;
-    ecuio_validation_t why{};
-    ASSERT_EQ(ecuio_profile_register("rec-enum", &kEnumSet, &why), ECUIO_OK)
-        << "code " << why.code << " at " << why.index;
-    done = true;
-}
-
 /* Notes after the session is destroyed still reach events.log; a note's
  * newlines are spaces, so it is one note line whatever it holds */
 TEST(RecorderTest, NotesOutliveTheSessionAndStayOneLine)

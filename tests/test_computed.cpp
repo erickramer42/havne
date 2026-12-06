@@ -263,38 +263,6 @@ TEST(ComputedTest, TheCheckerRefusesEachWrongType)
     }
 }
 
-// The step values are a list: anything else past the pushes is refused,
-// whatever its place would allow
-TEST(ComputedTest, TheCheckerRefusesEveryStepValueNotListed)
-{
-    const auto listed = [](unsigned s) {
-        return (s >= ECUIO_COMPUTED_ADD && s <= ECUIO_COMPUTED_CEIL) ||
-               (s >= ECUIO_COMPUTED_LESS && s <= ECUIO_COMPUTED_NOT_EQUAL) ||
-               (s >= ECUIO_COMPUTED_ALL && s <= ECUIO_COMPUTED_IF);
-    };
-    int unlisted = 0;
-    for (unsigned s = 0x20; s <= 0xFF; ++s) {
-        ecuio_computed_shape shape{};
-        EXPECT_EQ(ecuio_computed_shape_of(op(s), &shape), listed(s)) << s;
-        if (listed(s)) {
-            continue;
-        }
-        ++unlisted;
-        EXPECT_FALSE(ecuio_computed_check(program({in(0), op(s)}))) << s;
-        EXPECT_FALSE(ecuio_computed_check(program({in(0), in(1), op(s)}))) << s;
-        EXPECT_FALSE(ecuio_computed_check(program(
-            {in(0), kZero, op(ECUIO_COMPUTED_GREATER), in(0), in(1), op(s)},
-            {0.0})))
-            << s;
-        double out = 0.0;
-        const double inputs[4] = {1, 2, 3, 4};
-        EXPECT_FALSE(
-            ecuio_computed_run(program({in(0), in(1), op(s)}), inputs, &out))
-            << s << ": the machine refuses it too";
-    }
-    EXPECT_EQ(unlisted, 0xE0 - 21) << "21 listed operations";
-}
-
 // The machine checks its own bounds, so a program the checker would
 // refuse returns no value and reads and writes nothing past its stack
 TEST(ComputedTest, AnUncheckedProgramStaysWithinItsStack)

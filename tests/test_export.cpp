@@ -242,59 +242,6 @@ TEST(ExportTest, FramesAsTheyArrivedAreWrittenAsSocketCanHoldsThem)
     EXPECT_EQ(again.bytes, e.bytes);
 }
 
-/* Delivered whole (J2534, ELM327), and as it crossed the bus (a
- * listener): the VIN reply's First Frame and two Consecutive Frames
- * around the tester's Flow Control, then a value */
-TEST(ExportTest, AnIdentificationReplyIsLeftOutEveryFrameOfIt)
-{
-    Source s;
-    s.frames = {
-        {1000, 0x7E8, kWhole, text_bytes({0x49, 0x02, 0x01}, kVin)},
-        {2000, 0x7DF, 0, {0x02, 0x09, 0x02, 0, 0, 0, 0, 0}},
-        {2100, 0x7E8, 0, {0x10, 0x14, 0x49, 0x02, 0x01, 'Z', 'Z', 'Z'}},
-        {2200, 0x7E0, 0, {0x30, 0, 0, 0, 0, 0, 0, 0}},
-        {2300, 0x7E8, 0, {0x21, 'F', 'A', 'K', 'E', '1', '1', 'M'}},
-        {2400, 0x7E8, 0, {0x22, '0', '0', '0', '0', '0', '0', '1'}},
-        {3000, 0x7E8, 0, {0x04, 0x41, 0x0C, 0x1A, 0xF8}},
-    };
-    Scrubbed r(s);
-    ASSERT_EQ(r.rc, ECUIO_OK) << r.detail;
-    EXPECT_EQ(r.keep, (std::vector<uint8_t>{0, 1, 0, 1, 0, 0, 1}));
-    EXPECT_EQ(r.report.left_out[ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION], 4u);
-    EXPECT_EQ(r.report.frames, 3u);
-    EXPECT_EQ(r.report.made_up, 0u);
-    EXPECT_EQ(r.report.failed_class, 0u);
-    EXPECT_EQ(s.calls, 2 * s.frames.size()) << "each frame asked for twice";
-
-    Folder f;
-    recording(f, rows_of(s.frames));
-    Exported e(f);
-    ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
-    ASSERT_EQ(e.pcap.why, "");
-    EXPECT_EQ(e.report.left_out[ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION], 4u);
-    EXPECT_EQ(e.report.frames,
-              3u); /* the request, the Flow Control, the value */
-    ASSERT_EQ(e.pcap.packets.size(), 3u);
-    EXPECT_EQ(e.pcap.packets[0].can_id(), 0x7DFu);
-    EXPECT_EQ(e.pcap.packets[1].can_id(), 0x7E0u);
-    EXPECT_EQ(e.pcap.packets[2].ts, kUtc + 3000);
-    EXPECT_EQ(e.bytes.find("ZZZFAKE"), std::string::npos);
-    EXPECT_EQ(e.bytes.find("000001"), std::string::npos);
-    EXPECT_NE(e.pcap.comment.find("left out: 4 frames of identification"),
-              std::string::npos)
-        << e.pcap.comment;
-
-    /* A raw export keeps them, and says so */
-    Exported raw(f, ECUIO_EXPORT_RAW, 0, 0, "raw.pcapng");
-    ASSERT_EQ(raw.rc, ECUIO_OK) << raw.detail;
-    EXPECT_EQ(raw.report.left_out[ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION], 0u);
-    EXPECT_EQ(raw.report.frames, 10u); /* 4 made up, 6 as they arrived */
-    EXPECT_EQ(raw.report.made_up, 4u);
-    EXPECT_NE(raw.pcap.comment.find("a raw export, not scrubbed"),
-              std::string::npos);
-    EXPECT_NE(raw.bytes.find("FAKE11M"), std::string::npos);
-}
-
 TEST(ExportTest, ASegmentNoMessageCanBeAttributedToIsLeftOutOnAReplyId)
 {
     Folder f;

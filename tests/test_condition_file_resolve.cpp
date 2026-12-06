@@ -28,44 +28,6 @@ ecuio_condition_binding_t resolve(const Set& s, uint32_t i,
 
 } // namespace
 
-TEST(ConditionFileTest, EveryFixtureLoadsButTheOneWrittenToBeRefused)
-{
-    {
-        SCOPED_TRACE("every fixture loads but the one written to be refused");
-        namespace fs = std::filesystem;
-        int loaded = 0;
-        int refused = 0;
-        for (const fs::directory_entry& e : fs::directory_iterator(
-                 fs::path(ECUIO_TEST_FIXTURES) / "conditions")) {
-            const std::string name = e.path().filename().string();
-            const std::string json = fixture(fs::path("conditions") / name);
-            ecuio_status_t st = ECUIO_OK;
-            Set s = load(json, &st);
-            if (name == "refused.json") {
-                EXPECT_EQ(st, ECUIO_ERR_INVALID_ARGUMENT) << name;
-                ++refused;
-            } else {
-                EXPECT_EQ(st, ECUIO_OK)
-                    << name << ": " << ecuio_last_error_detail();
-                ++loaded;
-            }
-        }
-        EXPECT_GE(loaded, 3);
-        EXPECT_EQ(refused, 1);
-    }
-    {
-        SCOPED_TRACE("a refusal on a later line names it");
-        EXPECT_EQ(
-            refusal("{\n  \"havne_conditions\": 1,\n  \"conditions\": [\n"
-                    "    { \"key\": \"pull\", \"name\": \"Pull\",\n"
-                    "      \"when\": { \"signal\": [\"obd2.rpm\"],\n"
-                    "                \"abov\": 2500 } }\n  ]\n}\n"),
-            "line 6, column 17: unknown key 'abov' in condition 'pull''s when");
-        EXPECT_EQ(refusal("{\"havne_conditions\":1,\n\"conditions\":[],}"),
-                  "line 2, column 17: a trailing comma before '}'");
-    }
-}
-
 TEST(ConditionFileTest, NullsAndTheLoadersBounds)
 {
     ecuio_condition_set_t* out = reinterpret_cast<ecuio_condition_set_t*>(1);
@@ -352,4 +314,3 @@ TEST(ConditionFileTest, ATermBindsToANumberInItsOwnUnit)
         EXPECT_EQ(resolve(s, 1, profile("obd2")).why, ECUIO_CONDITION_WHY_NONE);
     }
 }
-

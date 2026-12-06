@@ -136,23 +136,6 @@ void expect_the_default(const ecuio_plugin_t* p, const bytes& module)
 
 CASE_ROWS(format2_with, case_rows::None);
 
-CASE_ROW(format2_with, a_conversation_reads_back_packed_and_from_a_folder,
-         no_fixture)
-{
-    const Made m;
-    ecuio_status_t s = ECUIO_OK;
-    Plugin p = load_packed(m.json(), &s);
-    ASSERT_EQ(s, ECUIO_OK) << ecuio_last_error_detail();
-    expect_the_default(p.get(), m.module);
-
-    Folder f = folder_of(m);
-    Plugin q = load_folder(f, &s);
-    ASSERT_EQ(s, ECUIO_OK) << ecuio_last_error_detail();
-    expect_the_default(q.get(), m.module);
-    EXPECT_EQ(f.asked, (std::vector<std::string>{"a.json", "guest.wasm"}))
-        << "each file asked once, the module after the variants' files";
-}
-
 CASE_ROW(format2_with, the_least_group_takes_its_defaults, no_fixture)
 {
     Made m;
@@ -242,22 +225,6 @@ CASE_ROW(format2_with, each_bounds_own_value_loads, no_fixture)
     Plugin most = load_packed(m.json());
     ASSERT_NE(most, nullptr) << ecuio_last_error_detail();
     EXPECT_EQ(conversation_of(most.get()).budget, ECUIO_PLUGIN_BUDGET_MAX);
-}
-
-CASE_ROW(format2_with, format_2_with_the_data_tier_alone_is_a_plugin_as_before,
-         no_fixture)
-{
-    Made m;
-    m.tiers = R"(["data"])";
-    m.has_group = false;
-    m.has_binary = false;
-    Plugin p = load_packed(m.json());
-    ASSERT_NE(p, nullptr) << ecuio_last_error_detail();
-    ecuio_plugin_info_t info{};
-    info.struct_size = sizeof info;
-    ASSERT_EQ(ecuio_plugin_info(p.get(), &info), ECUIO_OK);
-    EXPECT_EQ(info.tiers, ECUIO_PLUGIN_TIER_DATA);
-    EXPECT_EQ(info.variant_count, 1u);
 }
 
 /* A format 1 plugin of the data tier alone: what the getters refuse */

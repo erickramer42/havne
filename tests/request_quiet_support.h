@@ -166,15 +166,6 @@ inline std::unique_ptr<Adapter> rowless(const Ecus& ecu1)
     return a;
 }
 
-/* Side by side, passes until channel 1 has a request out */
-inline void to_request_out(SideBySide& b)
-{
-    for (int i = 0; i < 100000 && b.e.chans[1].outstanding == ECUIO_ENGINE_NONE;
-         ++i) {
-        b.until(b.now + 1);
-    }
-}
-
 /* SocketCAN's pass: one request at a time, the first due from the channel
  * after the last asked. Channel 1's 4 rows are answered 10 ms after each
  * write; the others, 4 rows each, answer nothing. */

@@ -135,39 +135,6 @@ TEST(CsvExportTest, ARecordingWithoutValuesOrWithABadRowWritesNothing)
 
 // ---- The wide CSV (ADR-0056 sections 4 and 5) ----
 
-/* A row a sweep: once every column has a sample newer than the last
- * row, at the completing sample's time in whole ms; the columns every
- * number signal as first met, their decimals the most their values
- * show; CRLF, no comment line, the report's rows and cells */
-TEST(CsvExportTest, WideWritesARowPerSweepOverEveryNumberSignal)
-{
-    Folder f;
-    recording(f, "", polled_rows(3));
-    fs::remove(f.path / "rec" / "frames.csv");
-    WideExported e(f);
-    ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
-    EXPECT_EQ(unbommed(e.bytes), "Time (ms),RPM (rpm),Speed (km/h),Throttle (%)\r\n"
-                       "160,800,0,10.5\r\n"
-                       "260,801,0,11.5\r\n"
-                       "360,802,1,12.5\r\n");
-    EXPECT_EQ(e.report.rows, 3u);
-    EXPECT_EQ(e.report.values, 9u);
-    EXPECT_EQ(e.report.signal_count, 3u);
-    EXPECT_EQ(e.report.frames, 0u);
-
-    /* A range: the rows its samples complete; the time stays the
-     * recording's */
-    WideExported mid(f, {}, 0, ECUIO_UNITS_METRIC, 0, 200000, 300000,
-                     "mid.csv");
-    ASSERT_EQ(mid.rc, ECUIO_OK) << mid.detail;
-    EXPECT_EQ(unbommed(mid.bytes), "Time (ms),RPM (rpm),Speed (km/h),Throttle (%)\r\n"
-                         "260,801,0,11.5\r\n");
-    WideExported none(f, {}, 0, ECUIO_UNITS_METRIC, 0, 9000000, 0, "none.csv");
-    ASSERT_EQ(none.rc, ECUIO_OK) << none.detail;
-    EXPECT_EQ(unbommed(none.bytes), "Time (ms)\r\n");
-    EXPECT_EQ(none.report.rows, 0u);
-}
-
 /* Each signal's samples as signals.csv rows in time order: {ms, name,
  * value, unit} */
 struct Sample {

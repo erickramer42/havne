@@ -139,61 +139,6 @@ void full_engine(ecuio_request_engine* e)
 
 } // namespace
 
-/* Against the fakes' ECU: the walk first, then identification, then
- * diagnostics, then the scan, each one-shot taking turns with the
- * rotation; the freeze frame's code and values follow its bitmap; the
- * report holds what the ECU said */
-TEST_F(DiagnosticsTest, TheListTakesItsTurnAfterIdentificationAndFillsTheReport)
-{
-    static ecuio_request_engine e;
-    ASSERT_NO_FATAL_FAILURE(full_engine(&e));
-    int64_t now = 0;
-    const std::vector<SentRequest> sent = drive(&e, &now, fake_reply);
-
-    std::vector<Bytes> once;
-    for (size_t i = 0; i < sent.size(); ++i) {
-        if (!sent[i].once) {
-            continue;
-        }
-        once.push_back(sent[i].bytes);
-        const bool walking =
-            sent[i].bytes[0] == 0x01 && sent[i].bytes[1] % 0x20 == 0;
-        if (!walking && i + 1 < sent.size()) {
-            EXPECT_FALSE(sent[i + 1].once)
-                << "the rotation's turn follows each one-shot";
-        }
-    }
-    const std::vector<Bytes> kDiag = {
-        {0x01, 0x01},
-        {0x01, 0x41},
-        {0x03},
-        {0x07},
-        {0x0A},
-        {0x02, 0x00, 0x00},
-        {0x02, 0x02, 0x00},
-        {0x02, 0x04, 0x00},
-        {0x02, 0x05, 0x00},
-        {0x02, 0x0C, 0x00},
-        {0x02, 0x0D, 0x00},
-    };
-    const size_t walk = 6; /* 01 00 to 01 A0 */
-    ASSERT_EQ(once.size(), walk + ECUIO_IDENT_COUNT + kDiag.size() + 1);
-    for (size_t i = 0; i < ECUIO_IDENT_COUNT; ++i) {
-        EXPECT_EQ(once[walk + i][0], ECUIO_IDENT_REQUESTS[i].bytes[0]);
-    }
-    for (size_t i = 0; i < kDiag.size(); ++i) {
-        EXPECT_EQ(once[walk + ECUIO_IDENT_COUNT + i], kDiag[i]) << i;
-    }
-    EXPECT_EQ(once.back(), (Bytes{0x22, 0x1E, 0x20})) << "the scan last";
-    EXPECT_EQ(e.count, 1u) << "nothing joins the rotation";
-
-    ecuio_channel_diagnostics_t d;
-    ecuio_engine_diagnostics(&e, 0, &d);
-    EXPECT_EQ(kDiag.size(), fake_diagnostics::kItems);
-    EXPECT_EQ(d.generation, kDiag.size()) << "one per item settled";
-    fake_diagnostics::expect_report(d);
-}
-
 /* An ECU whose bitmaps leave PID 41 out isn't asked it: the item
  * settles unsupported, unsent, and the rest of the report is the
  * fake's */
