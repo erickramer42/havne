@@ -5,6 +5,7 @@
 
 #ifdef _WIN32
 
+#include "j2534_backend_fixture.h"
 #include "session_log_dir.h"
 
 #include <fcntl.h>
@@ -119,26 +120,7 @@ TEST(J2534SurrogateTest, TheClientsLinesNeverReachTheHostsStderr)
     EXPECT_EQ(err.find("[sur "), std::string::npos) << err;
 }
 
-namespace {
-
-/* Replaces a variable for one scope and puts the previous value back:
- * the cross-arch run sets ECUIO_SURROGATE_EXE itself. */
-struct EnvSwap {
-    const char* name;
-    bool had = false;
-    char old[1024] = {};
-    EnvSwap(const char* n, const char* v) : name(n)
-    {
-        const DWORD k = GetEnvironmentVariableA(n, old, sizeof(old));
-        had = k > 0 && k < sizeof(old);
-        SetEnvironmentVariableA(n, v);
-    }
-    ~EnvSwap() { SetEnvironmentVariableA(name, had ? old : nullptr); }
-    EnvSwap(const EnvSwap&) = delete;
-    EnvSwap& operator=(const EnvSwap&) = delete;
-};
-
-} // namespace
+using j2534_backends::EnvSwap;
 
 /* A surrogate that exits before it opens the pipe: the client sees the
  * process end during the handshake and names its exit code. Not ours:

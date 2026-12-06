@@ -7,19 +7,6 @@
 
 namespace {
 
-template <typename Predicate> bool wait_for(Predicate pred, int timeout_ms)
-{
-    const auto end = std::chrono::steady_clock::now() +
-                     std::chrono::milliseconds(timeout_ms);
-    while (std::chrono::steady_clock::now() < end) {
-        if (pred()) {
-            return true;
-        }
-        std::this_thread::sleep_for(std::chrono::milliseconds(10));
-    }
-    return pred();
-}
-
 struct CodesRun {
     ecuio_session_t* session = nullptr;
     ecuio_module_codes_t report{};

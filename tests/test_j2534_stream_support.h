@@ -66,6 +66,20 @@ inline fake_control::Page* fake_page()
     return fake_control::create_for_this_process();
 }
 
+/* Polls done() every 10 ms until it holds or ms pass */
+template <typename Done> bool wait_for(Done done, int ms)
+{
+    const auto until =
+        std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);
+    while (!done()) {
+        if (std::chrono::steady_clock::now() >= until) {
+            return false;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    return true;
+}
+
 /* A received message for the fake's next read; the 29-bit flag as the
  * RxStatus bit. The channel is the fake's one. */
 inline void page_inject(const unsigned char* data, unsigned long size,
@@ -194,65 +208,42 @@ protected:
         EXPECT_EQ(wbuf[5], key) << "write " << i;
     }
 
-    /* Polls channel 0's support report until done(report) holds or
-     * budget_ms passes; out keeps the last reading. */
+    /* Polls channel 0's report (support, identity or diagnostics) until
+     * done(report) holds or budget_ms passes; out keeps the last reading. */
+    template <typename Get, typename Report, typename Done>
+    static bool wait_for_report(Get get, ecuio_session_t* s, Report& out,
+                                Done done, int budget_ms)
+    {
+        return wait_for(
+            [&] { return get(s, 0, &out) == ECUIO_OK && done(out); },
+            budget_ms);
+    }
+
     template <typename Done>
     static bool wait_for_support(ecuio_session_t* s,
                                  ecuio_channel_support_t& out, Done done,
                                  int budget_ms)
     {
-        const auto deadline = std::chrono::steady_clock::now() +
-                              std::chrono::milliseconds(budget_ms);
-        for (;;) {
-            if (ecuio_session_get_channel_support(s, 0, &out) == ECUIO_OK &&
-                done(out)) {
-                return true;
-            }
-            if (std::chrono::steady_clock::now() >= deadline) {
-                return false;
-            }
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
-        }
+        return wait_for_report(ecuio_session_get_channel_support, s, out, done,
+                               budget_ms);
     }
 
-    /* The same for channel 0's identity report (ADR-0021). */
     template <typename Done>
     static bool wait_for_identity(ecuio_session_t* s,
                                   ecuio_channel_identity_t& out, Done done,
                                   int budget_ms)
     {
-        const auto deadline = std::chrono::steady_clock::now() +
-                              std::chrono::milliseconds(budget_ms);
-        for (;;) {
-            if (ecuio_session_get_channel_identity(s, 0, &out) == ECUIO_OK &&
-                done(out)) {
-                return true;
-            }
-            if (std::chrono::steady_clock::now() >= deadline) {
-                return false;
-            }
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
-        }
+        return wait_for_report(ecuio_session_get_channel_identity, s, out, done,
+                               budget_ms);
     }
 
-    /* The same for channel 0's diagnostics report (ADR-0037). */
     template <typename Done>
     static bool wait_for_diagnostics(ecuio_session_t* s,
                                      ecuio_channel_diagnostics_t& out,
                                      Done done, int budget_ms)
     {
-        const auto deadline = std::chrono::steady_clock::now() +
-                              std::chrono::milliseconds(budget_ms);
-        for (;;) {
-            if (ecuio_session_get_channel_diagnostics(s, 0, &out) == ECUIO_OK &&
-                done(out)) {
-                return true;
-            }
-            if (std::chrono::steady_clock::now() >= deadline) {
-                return false;
-            }
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
-        }
+        return wait_for_report(ecuio_session_get_channel_diagnostics, s, out,
+                               done, budget_ms);
     }
 
     /* A test-only profile asking the obd2 channel (0x7E8, requests to

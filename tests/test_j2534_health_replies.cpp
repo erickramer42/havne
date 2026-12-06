@@ -19,23 +19,21 @@ uint32_t median_reply_latency_us(ecuio_session_t* session, uint64_t want)
     std::vector<ecuio_request_timing_t> rows(ECUIO_PROFILE_MAX_REQUESTS);
     uint32_t count = 0;
     uint64_t answered = 0;
-    const auto deadline =
-        std::chrono::steady_clock::now() + std::chrono::seconds(10);
-    while (std::chrono::steady_clock::now() < deadline) {
-        if (ecuio_session_get_timing(session, &t, rows.data(),
-                                     static_cast<uint32_t>(rows.size()),
-                                     &count) != ECUIO_OK) {
-            return 0;
-        }
-        answered = 0;
-        for (uint32_t i = 0; i < count; ++i) {
-            answered += rows[i].answered;
-        }
-        if (answered >= want) {
-            break;
-        }
-        std::this_thread::sleep_for(std::chrono::milliseconds(50));
-    }
+    wait_for(
+        [&] {
+            if (ecuio_session_get_timing(session, &t, rows.data(),
+                                         static_cast<uint32_t>(rows.size()),
+                                         &count) != ECUIO_OK) {
+                count = 0;
+                return true;
+            }
+            answered = 0;
+            for (uint32_t i = 0; i < count; ++i) {
+                answered += rows[i].answered;
+            }
+            return answered >= want;
+        },
+        10000, 50);
     return (count == 1 && answered >= want) ? rows[0].latency_p50_us : 0;
 }
 
@@ -82,18 +80,15 @@ TEST_F(J2534HealthTest, AReplyInTheAdapterWhenItsWaitRunsOutAnswersIt)
     ecuio_session_timing_t t{};
     std::vector<ecuio_request_timing_t> rows(ECUIO_PROFILE_MAX_REQUESTS);
     uint32_t count = 0;
-    const auto deadline =
-        std::chrono::steady_clock::now() + std::chrono::seconds(10);
-    while (std::chrono::steady_clock::now() < deadline) {
-        ASSERT_EQ(ecuio_session_get_timing(session, &t, rows.data(),
-                                           static_cast<uint32_t>(rows.size()),
-                                           &count),
-                  ECUIO_OK);
-        if (count == 1 && rows[0].answered + rows[0].timeouts >= 8) {
-            break;
-        }
-        std::this_thread::sleep_for(std::chrono::milliseconds(50));
-    }
+    wait_for(
+        [&] {
+            EXPECT_EQ(ecuio_session_get_timing(
+                          session, &t, rows.data(),
+                          static_cast<uint32_t>(rows.size()), &count),
+                      ECUIO_OK);
+            return count == 1 && rows[0].answered + rows[0].timeouts >= 8;
+        },
+        10000, 50);
     ASSERT_EQ(count, 1u);
     EXPECT_GE(rows[0].answered, 8u);
     EXPECT_EQ(rows[0].timeouts, 0u) << "a reply in the adapter was lost";
@@ -110,13 +105,13 @@ TEST_F(J2534HealthTest, AScannedDidsLateLongReplyIsFound)
     ASSERT_NO_FATAL_FAILURE(start_session(
         "?profile=uds-generic&did=F19E-F1A0&identify=0&diagnose=0"));
     ecuio_channel_support_t s{};
-    const auto deadline =
-        std::chrono::steady_clock::now() + std::chrono::seconds(5);
-    while (std::chrono::steady_clock::now() < deadline &&
-           !(ecuio_session_get_channel_support(session, 0, &s) == ECUIO_OK &&
-             (s.flags & ECUIO_SUPPORT_SCAN_COMPLETE) != 0)) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
-    }
+    wait_for(
+        [&] {
+            return ecuio_session_get_channel_support(session, 0, &s) ==
+                       ECUIO_OK &&
+                   (s.flags & ECUIO_SUPPORT_SCAN_COMPLETE) != 0;
+        },
+        5000, 20);
     EXPECT_TRUE(s.flags & ECUIO_SUPPORT_SCAN_COMPLETE)
         << "the scan didn't end (done " << s.scan_done << ")";
     EXPECT_EQ(s.scan_found, 1u);
@@ -157,15 +152,8 @@ uint32_t fake_now_us()
 /* Waits for the fake's next write after `after` writes, up to 3 s */
 bool wait_for_write(fake_control::Page* page, uint32_t after)
 {
-    const auto deadline =
-        std::chrono::steady_clock::now() + std::chrono::seconds(3);
-    while (fake_control::writes(page) <= after) {
-        if (std::chrono::steady_clock::now() >= deadline) {
-            return false;
-        }
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
-    }
-    return true;
+    return wait_for([&] { return fake_control::writes(page) > after; }, 3000,
+                    1);
 }
 
 /* A request out when the close comes is answered before 10 01 goes: the
@@ -204,19 +192,9 @@ TEST_F(J2534HealthTest, APendingAnswerHoldsTheCloseNoLongerThanItsBound)
     ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_REPLY_DELAY_MS", "3000"));
     ASSERT_NO_FATAL_FAILURE(start_session(kExtendedSession));
     /* 10 03, its 50 03 after 3 s, then the read whose 78 comes at once */
-    const auto deadline =
-        std::chrono::steady_clock::now() + std::chrono::seconds(10);
-    while (fake_control::writes(page) < 2 &&
-           std::chrono::steady_clock::now() < deadline) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
-    }
+    wait_for([&] { return fake_control::writes(page) >= 2; }, 10000);
     ASSERT_EQ(fake_control::writes(page), 2u) << "the read never went out";
-    const auto t0 = std::chrono::steady_clock::now();
-    ASSERT_NO_FATAL_FAILURE(close_session());
-    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
-                        std::chrono::steady_clock::now() - t0)
-                        .count();
-    EXPECT_LT(ms, 1500) << "a 78 held the close past its bound";
+    EXPECT_LT(close_ms(), 1500) << "a 78 held the close past its bound";
     ASSERT_EQ(fake_control::writes(page), 3u);
     fake_control::Write last{};
     ASSERT_TRUE(fake_control::recorded_write(page, 2, &last));
@@ -233,19 +211,10 @@ TEST_F(J2534HealthTest, ACloseWithNoAnswerEndsWithinItsWaits)
     ASSERT_TRUE(wait_for_frames(3, 3000)) << "nothing arrived";
     const uint32_t before = fake_control::writes(page);
     ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_REPLY_DELAY_MS", "2000"));
-    const auto deadline =
-        std::chrono::steady_clock::now() + std::chrono::seconds(3);
-    while (fake_control::writes(page) < before + 2 &&
-           std::chrono::steady_clock::now() < deadline) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
-    }
+    wait_for([&] { return fake_control::writes(page) >= before + 2; }, 3000);
     ASSERT_GE(fake_control::writes(page), before + 2) << "no write went out";
-    const auto t0 = std::chrono::steady_clock::now();
-    ASSERT_NO_FATAL_FAILURE(close_session());
-    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
-                        std::chrono::steady_clock::now() - t0)
-                        .count();
-    EXPECT_LT(ms, 1000) << "the close waited for a reply past its waits";
+    EXPECT_LT(close_ms(), 1000)
+        << "the close waited for a reply past its waits";
 }
 
 /* A dead adapter (every read STATUS_FAILED) still closes at once */
@@ -258,12 +227,7 @@ TEST_F(J2534HealthTest, ACloseOnADeadLinkEndsPromptly)
     uint32_t ec = 0;
     ASSERT_TRUE(wait_for_state(session, ECUIO_ERR_TRANSPORT_HARD_FAILURE, 5000,
                                le, ec));
-    const auto t0 = std::chrono::steady_clock::now();
-    ASSERT_NO_FATAL_FAILURE(close_session());
-    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
-                        std::chrono::steady_clock::now() - t0)
-                        .count();
-    EXPECT_LT(ms, 1500) << "a dead link held the close";
+    EXPECT_LT(close_ms(), 1500) << "a dead link held the close";
 }
 
 } // namespace

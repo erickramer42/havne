@@ -87,13 +87,8 @@ protected:
     /* Waits up to budget_ms for at least n frames. */
     bool wait_for_frames(int n, int budget_ms)
     {
-        const auto deadline = std::chrono::steady_clock::now() +
-                              std::chrono::milliseconds(budget_ms);
-        while (frames.load() < n &&
-               std::chrono::steady_clock::now() < deadline) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
-        }
-        return frames.load() >= n;
+        return j2534_backends::wait_for([&] { return frames.load() >= n; },
+                                        budget_ms);
     }
 
     /* Waits up to budget_ms for the worker to make n more reads of the
@@ -102,13 +97,19 @@ protected:
     bool after_reads(uint32_t n, int budget_ms)
     {
         const uint32_t base = fake_control::reads(page);
-        const auto deadline = std::chrono::steady_clock::now() +
-                              std::chrono::milliseconds(budget_ms);
-        while (fake_control::reads(page) - base < n &&
-               std::chrono::steady_clock::now() < deadline) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(2));
-        }
-        return fake_control::reads(page) - base >= n;
+        return j2534_backends::wait_for(
+            [&] { return fake_control::reads(page) - base >= n; }, budget_ms,
+            2);
+    }
+
+    /* How long closing the session takes, in ms */
+    int64_t close_ms()
+    {
+        const auto t0 = std::chrono::steady_clock::now();
+        close_session();
+        return std::chrono::duration_cast<std::chrono::milliseconds>(
+                   std::chrono::steady_clock::now() - t0)
+            .count();
     }
 
     /* Closes the session, so what it delivered can be read. */

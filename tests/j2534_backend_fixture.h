@@ -20,15 +20,31 @@
 
 #include <windows.h>
 
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <memory>
 #include <string>
+#include <thread>
 
 #include "fake_control.h"
 #include "test_paths.h"
 
 namespace j2534_backends {
+
+/* Polls done() every step_ms until it holds or ms pass */
+template <typename Done> bool wait_for(Done done, int ms, int step_ms = 5)
+{
+    const auto until =
+        std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);
+    while (!done()) {
+        if (std::chrono::steady_clock::now() >= until) {
+            return false;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(step_ms));
+    }
+    return true;
+}
 
 /* Replaces a variable for one scope and puts the previous value back:
  * the cross-arch run sets ECUIO_SURROGATE_EXE itself. */

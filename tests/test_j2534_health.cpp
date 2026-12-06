@@ -27,21 +27,11 @@ TEST_F(J2534HealthTest, AVendorClockThatStaysFrozenIsCaughtUpToTheHost)
     const uint8_t a[5] = {0x00, 0x00, 0x07, 0xE8, 0xA1};
     const uint8_t b[5] = {0x00, 0x00, 0x07, 0xE8, 0xB2};
     ASSERT_TRUE(fake_control::post(page, a, sizeof(a), 5000u, 0));
-    const auto first_by =
-        std::chrono::steady_clock::now() + std::chrono::seconds(5);
-    while (delivered.count.load() < 1 &&
-           std::chrono::steady_clock::now() < first_by) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(10));
-    }
+    wait_for([&] { return delivered.count.load() >= 1; }, 5000, 10);
     ASSERT_EQ(delivered.count.load(), 1);
     std::this_thread::sleep_for(std::chrono::milliseconds(500));
     ASSERT_TRUE(fake_control::post(page, b, sizeof(b), 5000u, 0));
-    const auto second_by =
-        std::chrono::steady_clock::now() + std::chrono::seconds(5);
-    while (delivered.count.load() < 2 &&
-           std::chrono::steady_clock::now() < second_by) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(10));
-    }
+    wait_for([&] { return delivered.count.load() >= 2; }, 5000, 10);
     EXPECT_EQ(ecuio_session_close(session), ECUIO_OK);
     ecuio_session_destroy(session);
     session = nullptr;
@@ -231,12 +221,7 @@ TEST_F(J2534HealthTest, BackoffRestartsWhenHardReadsResume)
      * mean at least two clean reads have run. */
     ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_READ_STATUS", "9"));
     const uint32_t at_switch = fake_control::writes(page);
-    const auto deadline = std::chrono::steady_clock::now() +
-                          std::chrono::seconds(6);
-    while (fake_control::writes(page) < at_switch + 3 &&
-           std::chrono::steady_clock::now() < deadline) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
-    }
+    wait_for([&] { return fake_control::writes(page) >= at_switch + 3; }, 6000);
     ASSERT_GE(fake_control::writes(page), at_switch + 3)
         << "no cycle ran with clean reads";
     ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_READ_STATUS", "7"));

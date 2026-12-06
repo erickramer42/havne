@@ -72,12 +72,7 @@ TEST_F(J2534HealthTest, LongRepliesArriveWhole)
      * worker never writes into replies after it's gone. */
     EXPECT_EQ(ecuio_register_frame_callback(session, long_reply_cb, &replies),
               ECUIO_OK);
-    const auto deadline = std::chrono::steady_clock::now() +
-                          std::chrono::seconds(5);
-    while (replies.count.load() < 6 &&
-           std::chrono::steady_clock::now() < deadline) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
-    }
+    wait_for([&] { return replies.count.load() >= 6; }, 5000);
     ASSERT_NO_FATAL_FAILURE(close_session());
 
     ASSERT_GE(replies.count.load(), 6) << "the long replies didn't arrive";

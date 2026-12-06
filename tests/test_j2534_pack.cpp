@@ -7,7 +7,7 @@
 // the adapter frames the reply, so the transport sends the same request
 // either way, and every reply the session delivers fits the limit.
 
-#include <gtest/gtest.h>
+#include "test_j2534_stream_support.h"
 
 #include "ecuio/core.h"
 #include "ecuio/profile.h"
@@ -61,19 +61,6 @@ void on_frame(const ecuio_frame_t* f, void* user)
             r->longest_packed = f->data_length;
         }
     }
-}
-
-template <typename Done> bool wait_for(Done done, int ms)
-{
-    const auto until =
-        std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);
-    while (!done()) {
-        if (std::chrono::steady_clock::now() >= until) {
-            return false;
-        }
-        std::this_thread::sleep_for(std::chrono::milliseconds(10));
-    }
-    return true;
 }
 
 /* The longest pack's reply a session on query delivers once packed,

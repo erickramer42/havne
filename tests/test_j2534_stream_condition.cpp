@@ -57,19 +57,6 @@ struct ConditionEvents {
     }
 };
 
-bool wait_until(const std::function<bool()>& pred, int timeout_ms)
-{
-    const auto until = std::chrono::steady_clock::now() +
-                       std::chrono::milliseconds(timeout_ms);
-    while (!pred()) {
-        if (std::chrono::steady_clock::now() > until) {
-            return false;
-        }
-        std::this_thread::sleep_for(std::chrono::milliseconds(10));
-    }
-    return true;
-}
-
 std::vector<std::string> file_lines(const std::filesystem::path& p)
 {
     std::vector<std::string> out;
@@ -136,13 +123,13 @@ TEST_F(J2534ConditionTest, AQuietBusFiresALinkTermAndAnArmedWindowHoldsIt)
     ASSERT_EQ(ecuio_session_record(session, rec), ECUIO_OK)
         << ecuio_last_error_detail();
     ASSERT_EQ(ecuio_session_start(session), ECUIO_OK);
-    ASSERT_TRUE(wait_until([&] { return cap.count.load() >= 20; }, 5000));
+    ASSERT_TRUE(wait_for([&] { return cap.count.load() >= 20; }, 5000));
 
     ecuio_condition_event_t on{};
     {
         KnobGuard quiet("ECUIO_FAKE_REPLY_DELAY_MS", "60000");
         ASSERT_TRUE(
-            wait_until([&] { return ev.find(ECUIO_CONDITION_ON, &on); }, 5000))
+            wait_for([&] { return ev.find(ECUIO_CONDITION_ON, &on); }, 5000))
             << "no link event for the quiet bus";
         int32_t le = 0;
         uint32_t episodes = 0;
@@ -151,7 +138,7 @@ TEST_F(J2534ConditionTest, AQuietBusFiresALinkTermAndAnArmedWindowHoldsIt)
         EXPECT_EQ(le, ECUIO_ERR_VEHICLE_TIMEOUT);
         EXPECT_EQ(on.code, ECUIO_ERR_VEHICLE_TIMEOUT);
         EXPECT_NE(on.flags & ECUIO_CONDITION_FIRED, 0u);
-        EXPECT_TRUE(wait_until(
+        EXPECT_TRUE(wait_for(
             [&] {
                 ecuio_recorder_state_t st{};
                 return ecuio_recorder_get_state(rec, &st) == ECUIO_OK &&
@@ -161,7 +148,7 @@ TEST_F(J2534ConditionTest, AQuietBusFiresALinkTermAndAnArmedWindowHoldsIt)
             << "the window opens at the timeout, with the bus still quiet";
     }
     ecuio_condition_event_t off{};
-    ASSERT_TRUE(wait_until(
+    ASSERT_TRUE(wait_for(
         [&] { return ev.find(ECUIO_CONDITION_OFF, &off, on.timestamp_us); },
         10000))
         << "the link's return ends the condition";
@@ -169,7 +156,7 @@ TEST_F(J2534ConditionTest, AQuietBusFiresALinkTermAndAnArmedWindowHoldsIt)
     EXPECT_GT(off.timestamp_us, on.timestamp_us);
     const int at_return = cap.count.load();
     ASSERT_TRUE(
-        wait_until([&] { return cap.count.load() >= at_return + 20; }, 5000));
+        wait_for([&] { return cap.count.load() >= at_return + 20; }, 5000));
     EXPECT_EQ(ecuio_session_close(session), ECUIO_OK);
     ecuio_session_destroy(session);
     owned.s = nullptr;

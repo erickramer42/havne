@@ -180,45 +180,31 @@ protected:
                                     kind, window_ms) != ECUIO_OK) {
             return false;
         }
-        const auto deadline = std::chrono::steady_clock::now() +
-                              std::chrono::milliseconds(budget_ms);
-        while (std::chrono::steady_clock::now() < deadline) {
-            if (ecuio_session_test_talk_result(session, &out->offer, &out->end,
-                                               &out->nrc) == 1) {
-                return true;
-            }
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
-        }
-        return false;
+        return j2534_backends::wait_for(
+            [&] {
+                return ecuio_session_test_talk_result(
+                           session, &out->offer, &out->end, &out->nrc) == 1;
+            },
+            budget_ms);
     }
 
     bool wait_for_reply(const Bytes& want, int budget_ms = 3000)
     {
-        const auto deadline = std::chrono::steady_clock::now() +
-                              std::chrono::milliseconds(budget_ms);
-        while (std::chrono::steady_clock::now() < deadline) {
-            if (replies.has(want)) {
-                return true;
-            }
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
-        }
-        return false;
+        return j2534_backends::wait_for([&] { return replies.has(want); },
+                                        budget_ms);
     }
 
     /* The session's link state, once it is want or the budget is spent */
     int32_t state_after_waiting_for(int32_t want, int budget_ms)
     {
-        const auto deadline = std::chrono::steady_clock::now() +
-                              std::chrono::milliseconds(budget_ms);
         int32_t state = 0;
         uint32_t count = 0;
-        do {
-            (void)ecuio_session_get_error_state(session, &state, &count);
-            if (state == want) {
-                break;
-            }
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
-        } while (std::chrono::steady_clock::now() < deadline);
+        j2534_backends::wait_for(
+            [&] {
+                (void)ecuio_session_get_error_state(session, &state, &count);
+                return state == want;
+            },
+            budget_ms);
         return state;
     }
 
@@ -355,12 +341,9 @@ TEST_F(J2534TalkTest, AKeyAfterItsWindowIsRefusedAndItsRowFollows)
     fake_control::Write next;
     const int at = write_index({0x27, 0x01}, &seed);
     ASSERT_GE(at, 0) << writes_text();
-    const auto deadline =
-        std::chrono::steady_clock::now() + std::chrono::milliseconds(3000);
-    while (!fake_control::recorded_write(page, at + 1, &next) &&
-           std::chrono::steady_clock::now() < deadline) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
-    }
+    j2534_backends::wait_for(
+        [&] { return fake_control::recorded_write(page, at + 1, &next); },
+        3000);
     ASSERT_TRUE(fake_control::recorded_write(page, at + 1, &next))
         << writes_text();
     EXPECT_EQ(next.data[4], 0x22) << writes_text();
