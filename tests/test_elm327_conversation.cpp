@@ -1,14 +1,6 @@
 // File/layer: tests/test_elm327_conversation.cpp | GTest, HARNESS tier,
 //             headless CI job (every platform)
 // Testing: HARNESS: Elm327ConversationTest (test_elm327)
-//
-// A plugin's module bound to an ELM327 session behind the test door
-// (ADR-0066 section 2.4), end to end through the public calls against
-// the fake ELM327, whose engine ECU answers 27 as the simulated ECU does,
-// strict: the module's begin enters the extended session, the unlock
-// call's word asks the seed, the module's key is typed straight after
-// it under the ECU's physical ID, and the store counts under the label.
-// The wire log keeps the seed and the key out (access_cut.h).
 
 #include <gtest/gtest.h>
 
@@ -190,9 +182,7 @@ TEST_F(Elm327ConversationTest, TheModulesKeyUnlocksTheEngineEcu)
     EXPECT_EQ(log.find("SHA-256"), std::string::npos) << log;
 }
 
-/* A key the ECU never answers: every log line naming it keeps it cut,
- * the timeout's and the close's as well as the echo */
-TEST_F(Elm327ConversationTest, AnUnansweredKeyStaysCutInTheLog)
+static void a_key_stays_cut_in_the_log(bool unwritten)
 {
     conversation_session::DoorOpen open;
     conversation_test::Plugin plugin =
@@ -204,9 +194,12 @@ TEST_F(Elm327ConversationTest, AnUnansweredKeyStaysCutInTheLog)
     const std::string store = testing::TempDir() + temp_name("elm327_mute");
     std::remove(store.c_str());
     const EnvSet frame_logging("ECUIO_SUR_LOG_FRAMES", "1");
-    const LogDir logs("elm327-conversation-mute");
+    const LogDir logs(unwritten ? "elm327-conversation-unwritten"
+                                : "elm327-conversation-mute");
     const ShortTimeouts quick(300, 0);
-    set_knobs([](fake_elm327::knobs& k) { k.silent_on = "2702"; });
+    set_knobs([&](fake_elm327::knobs& k) {
+        (unwritten ? k.unwritten_on : k.silent_on) = "2702";
+    });
     {
         ecuio_session_t* raw = nullptr;
         const std::string uri = std::string("elm327://") + kPort +
@@ -241,7 +234,10 @@ TEST_F(Elm327ConversationTest, AnUnansweredKeyStaysCutInTheLog)
         EXPECT_NE(c.unlock, ECUIO_UNLOCK_UNLOCKED);
         ASSERT_EQ(ecuio_session_close(s.get()), ECUIO_OK);
     }
-    set_knobs([](fake_elm327::knobs& k) { k.silent_on = nullptr; });
+    set_knobs([](fake_elm327::knobs& k) {
+        k.silent_on = nullptr;
+        k.unwritten_on = nullptr;
+    });
     std::remove(store.c_str());
     std::remove((store + ".salt").c_str());
     const std::string log = logs.only_log();
@@ -249,6 +245,14 @@ TEST_F(Elm327ConversationTest, AnUnansweredKeyStaysCutInTheLog)
     const size_t echo = log.find("> 2702 (4 bytes cut)");
     ASSERT_NE(echo, std::string::npos) << log;
     EXPECT_NE(log.find("2702 (4 bytes cut)", echo + 1), std::string::npos)
-        << "the timeout's line doesn't name the key cut:\n"
+        << "the timeout's or the failed write's line doesn't name the key "
+           "cut:
+"
         << log;
+}
+
+TEST_F(Elm327ConversationTest, AnUnansweredOrUnwrittenKeyStaysCutInTheLog)
+{
+    a_key_stays_cut_in_the_log(false);
+    a_key_stays_cut_in_the_log(true);
 }

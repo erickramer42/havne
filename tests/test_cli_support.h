@@ -1,5 +1,3 @@
-// File/layer: tests/test_cli_support.h | havne-cli's line formatting and output ring (ADR-0031)
-// Testing: UNIT (test_cli): this file's suites
 
 #pragma once
 
@@ -39,7 +37,6 @@
 #include <vector>
 
 namespace {
-
 struct Args {
     std::vector<std::string> words;
     std::vector<char*> argv;
@@ -103,7 +100,6 @@ report(uint32_t rx, std::initializer_list<ecuio_dropped_request_t> drops)
     return s;
 }
 
-/* Each line's type, and the lines, as run_clear wrote them */
 struct Written {
     std::vector<std::string> lines;
     bool flush_ok = true;

@@ -1,5 +1,3 @@
-// File/layer: tests/test_j2534_stream_clear.cpp | GTest, HARNESS tier
-// Testing: HARNESS: J2534AdoptionTest (test_j2534_stream)
 
 #include "test_j2534_stream_support.h"
 
@@ -9,10 +7,6 @@
 #include "test_paths.h"
 
 namespace {
-
-/* ADR-0038 through the surrogate: with the fake's engine stopped, a clear
- * of the report the test saw sends 04, and the report read again holds
- * the fake's cleared state; the same generation again is refused */
 TEST_F(J2534AdoptionTest, AClearAtAStoppedEngineEmptiesTheReport)
 {
     KnobGuard off("ECUIO_FAKE_ENGINE_OFF", "1");
@@ -48,8 +42,6 @@ TEST_F(J2534AdoptionTest, AClearAtAStoppedEngineEmptiesTheReport)
     ecuio_session_destroy(session);
 }
 
-/* The fake's engine turns (2000 rpm): the clear ends unsent, saying so,
- * and the codes stay */
 TEST_F(J2534AdoptionTest, AClearWithTheEngineRunningSendsNo04)
 {
     char uri[700];
@@ -79,10 +71,6 @@ TEST_F(J2534AdoptionTest, AClearWithTheEngineRunningSendsNo04)
     ecuio_session_destroy(session);
 }
 
-/* The caller's word through the surrogate (ADR-0038's appendix of
- * 2026-11-01): the fake's running engine, its vehicle at 48 km/h
- * (ECUIO_FAKE_SPEED_KMH): the word on the engine stops at the speed,
- * nothing sent; the word on a moving vehicle too clears it */
 TEST_F(J2534AdoptionTest, AClearOfAMovingCarNeedsTheCallersWordOnIt)
 {
     KnobGuard moving("ECUIO_FAKE_SPEED_KMH", "48");
@@ -130,11 +118,6 @@ TEST_F(J2534AdoptionTest, AClearOfAMovingCarNeedsTheCallersWordOnIt)
     ecuio_session_destroy(session);
 }
 
-/* The worker's whole engine past start-up (the probe's walk, the
- * identification one-shots, the rotation) and the decode for a values
- * callback cost it no allocation per frame, so none can throw. Counts
- * core's operator new only: the fake DLL's own don't reach the
- * counter */
 TEST_F(J2534AdoptionTest, TheWorkerAllocatesNothingPerFrame)
 {
     struct News {
@@ -185,11 +168,6 @@ TEST_F(J2534AdoptionTest, TheWorkerAllocatesNothingPerFrame)
         << kTo;
 }
 
-/* A connect while the ECU answers nothing (reads bring no frame): the
- * walk's first bitmap times out, nothing is judged, and every PID stays
- * while the bus is quiet. Once replies flow the link is ok again, and
- * the walk resumes and drops what the bitmaps mark unsupported. The ECU
- * stays silent for an unsupported PID, so only the walk can drop 0x12. */
 TEST_F(J2534AdoptionTest, ProbeResumesWhenTheLinkRecovers)
 {
     static const uint8_t kPids[] = {0x12, 0x0C};

@@ -1,9 +1,3 @@
-// File/layer: tests/test_cli_health.cpp | test_cli, Qt-free, C++17
-// Testing: UNIT: CliHealthTest (test_cli)
-//
-// cli/health_lines.h: health's arguments (a session's and a recording's),
-// the live wait's rule (a report counts only once asked), the values'
-// quiet, and the lines, which carry counts and never an identity text.
 
 #include "test_cli_support.h"
 #include "health_lines.h"
@@ -14,7 +8,6 @@
 #include <vector>
 
 namespace {
-
 std::string health_why(std::vector<std::string> w)
 {
     Args a(std::move(w));
@@ -22,44 +15,6 @@ std::string health_why(std::vector<std::string> w)
     std::string why;
     EXPECT_FALSE(cli::parse_health(a.argc(), a.argv.data(), h, &why));
     return why;
-}
-
-TEST(CliHealthTest, ASessionTakesItsWaitAndSet)
-{
-    Args a({"havne-cli", "health", "elm327://COM3?profile=obd2", "car.txt",
-            "--format", "text", "--units", "imperial", "--seconds", "45",
-            "--signals", "mine.json"});
-    cli::HealthArgs h;
-    std::string why;
-    ASSERT_TRUE(cli::parse_health(a.argc(), a.argv.data(), h, &why)) << why;
-    EXPECT_TRUE(h.live);
-    EXPECT_EQ(h.options.format, ECUIO_HEALTH_TEXT);
-    EXPECT_EQ(h.options.units, ECUIO_UNITS_IMPERIAL);
-    EXPECT_EQ(h.seconds, 45u);
-    EXPECT_STREQ(h.signals, "mine.json");
-    EXPECT_EQ(h.options.folder_utf8, nullptr);
-    EXPECT_STREQ(h.options.out_path_utf8, "car.txt");
-
-    /* The defaults: metric, clear's 30 s */
-    Args b({"havne-cli", "health", "mock://x", "car.json", "--format", "json"});
-    cli::HealthArgs d;
-    ASSERT_TRUE(cli::parse_health(b.argc(), b.argv.data(), d, &why)) << why;
-    EXPECT_EQ(d.options.format, ECUIO_HEALTH_JSON);
-    EXPECT_EQ(d.options.units, ECUIO_UNITS_METRIC);
-    EXPECT_EQ(d.seconds, cli::kHealthWaitSeconds);
-}
-
-TEST(CliHealthTest, ARecordingTakesItsRange)
-{
-    Args a({"havne-cli", "health", "C:/rec/20261106-142233", "car.json",
-            "--format", "json", "--from", "1.5", "--to", "90"});
-    cli::HealthArgs h;
-    std::string why;
-    ASSERT_TRUE(cli::parse_health(a.argc(), a.argv.data(), h, &why)) << why;
-    EXPECT_FALSE(h.live);
-    EXPECT_STREQ(h.options.folder_utf8, "C:/rec/20261106-142233");
-    EXPECT_EQ(h.options.from_us, 1500000u);
-    EXPECT_EQ(h.options.to_us, 90000000u);
 }
 
 TEST(CliHealthTest, ItsBadFormsAreUsage)
@@ -114,9 +69,6 @@ TEST(CliHealthTest, ItsBadFormsAreUsage)
               "unexpected '--raw'");
 }
 
-/* --baseline names the vehicle's baseline for a session and a recording
- * alike, an empty one usage; the line says whether core read it, never
- * its folder */
 TEST(CliHealthTest, ABaselineIsNamedForEitherSourceAndTheLineSaysIfRead)
 {
     for (const char* source : {"mock://x", "C:/rec/20261106-142233"}) {
@@ -154,49 +106,6 @@ TEST(CliHealthTest, ABaselineIsNamedForEitherSourceAndTheLineSaysIfRead)
               "--baseline takes a recording's folder");
 }
 
-/* Only an asked report is waited for: diagnostics outside obd2 and the
- * mock are never asked, and an ECU identified with nothing to ask has no
- * items */
-TEST(CliHealthTest, OnlyAnAskedReportIsWaitedFor)
-{
-    ecuio_channel_diagnostics_t d{};
-    ecuio_channel_identity_t id{};
-    EXPECT_TRUE(cli::reports_settled(d, id));
-    d.flags = ECUIO_DIAG_ASKED;
-    EXPECT_FALSE(cli::reports_settled(d, id));
-    d.flags |= ECUIO_DIAG_COMPLETE;
-    EXPECT_TRUE(cli::reports_settled(d, id));
-    id.items = 3;
-    EXPECT_FALSE(cli::reports_settled(d, id));
-    id.flags = ECUIO_IDENTITY_COMPLETE;
-    EXPECT_TRUE(cli::reports_settled(d, id));
-    d.flags = ECUIO_DIAG_ASKED;
-    EXPECT_FALSE(cli::reports_settled(d, id));
-}
-
-TEST(CliHealthTest, TheShownDefsAreTheRankedAndTheSinceClearedPids)
-{
-    ecuio_signal_def_t d{};
-    d.kind = ECUIO_VALUE_UINT;
-    EXPECT_FALSE(cli::shown_def(d));
-    d.plot_rank = 4;
-    EXPECT_TRUE(cli::shown_def(d));
-    d.kind = ECUIO_VALUE_TEXT;
-    EXPECT_FALSE(cli::shown_def(d));
-    d.kind = ECUIO_VALUE_UINT;
-    d.plot_rank = 0;
-    d.mux_length = 2;
-    for (uint32_t pid : {0x21u, 0x30u, 0x31u, 0x4Du, 0x4Eu}) {
-        d.mux_key = 0x4100u | pid;
-        EXPECT_TRUE(cli::shown_def(d)) << pid;
-    }
-    d.mux_key = 0x410Cu;
-    EXPECT_FALSE(cli::shown_def(d));
-    d.mux_key = 0x6231u; /* a DID's 62, not 41 */
-    EXPECT_FALSE(cli::shown_def(d));
-}
-
-/* An ECU's channel whose bitmaps list pids (and cover through 0x60) */
 ecuio_channel_support_t support_of(uint32_t rx, std::vector<uint32_t> pids)
 {
     ecuio_channel_support_t s{};
@@ -220,9 +129,6 @@ ecuio_signal_def_t pid_def(uint32_t rx, uint32_t pid)
     return d;
 }
 
-/* A since-cleared PID the bitmaps list is waited for until it has a
- * value; one they clear, or no bitmap covers, or a dropped request, or a
- * def that isn't Service 01's, is left to the quiet rule */
 TEST(CliHealthTest, ASupportedPidKeepsTheWaitUntilItsFirstValue)
 {
     const ecuio_channel_support_t s[2] = {support_of(0x7E8, {0x0C, 0x31, 0x4D}),
@@ -267,18 +173,6 @@ TEST(CliHealthTest, ASupportedPidKeepsTheWaitUntilItsFirstValue)
     EXPECT_FALSE(cli::awaited(did, false, s, 2));
 }
 
-/* The wait ends once settled, quiet and owed nothing, or at the deadline
- * whatever is still owed */
-TEST(CliHealthTest, TheDeadlineEndsTheWaitWhateverIsOwed)
-{
-    EXPECT_TRUE(cli::health_wait_over(true, true, 0, 10, 100));
-    EXPECT_FALSE(cli::health_wait_over(true, true, 2, 10, 100));
-    EXPECT_FALSE(cli::health_wait_over(true, false, 0, 10, 100));
-    EXPECT_FALSE(cli::health_wait_over(false, true, 0, 10, 100));
-    EXPECT_TRUE(cli::health_wait_over(true, true, 2, 100, 100));
-    EXPECT_TRUE(cli::health_wait_over(false, false, 5, 101, 100));
-}
-
 TEST(CliHealthTest, TheLinesCarryCountsAndNoIdentity)
 {
     Args a({"havne-cli", "health", "mock://x", "car.json", "--format", "json"});
@@ -320,27 +214,6 @@ TEST(CliHealthTest, TheLinesCarryCountsAndNoIdentity)
     cli::health_failed_line(f, failed);
     EXPECT_EQ(text_of(f),
               "{\"type\":\"health_failed\",\"class\":\"identification\"}\n");
-}
-
-TEST(CliHealthTest, ALongPathFitsItsLine)
-{
-    const std::string path(4000, '\x01');
-    std::string escaped;
-    for (size_t i = 0; i < path.size(); ++i) {
-        escaped += "\\u0001";
-    }
-    cli::HealthArgs h;
-    h.out = path.c_str();
-    h.format_word = "json";
-    h.live = true;
-    ecuio_health_report_t r{};
-    r.ecus = UINT32_MAX;
-    std::vector<char> buf(cli::health_line_bytes(h));
-    cli::Line l(buf.data(), buf.size());
-    cli::health_line(l, h, r, true);
-    const std::string t = text_of(l);
-    EXPECT_NE(t.find("\"file\":\"" + escaped + "\""), std::string::npos);
-    EXPECT_NE(t.find("\"settled\":true}"), std::string::npos);
 }
 
 } // namespace

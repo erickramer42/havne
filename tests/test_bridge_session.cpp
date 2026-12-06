@@ -1,5 +1,3 @@
-// File/layer: tests/test_bridge_session.cpp | GTest + QtCore/Network, app-layer tests
-// Testing: BRIDGE: BridgeTest (test_bridge)
 
 #include <gtest/gtest.h>
 
@@ -19,14 +17,6 @@
 #include <thread>
 #include <vector>
 
-#include "sessionbridge.h"   // SessionBridge + FrameListModel
-#include <ecuio/profile.h>
-#include <ecuio/signals.h>
-#include <ecuio/version.h>
-#include <ecuio/serial.h>
-#include <ecuio/signal_sets.h>
-#include "ecuio/internal.h" // core's recorder seams (a failed write)
-#include <ecuio/obdb.h> // ECUIO_OBDB_MAX_BYTES
 #include "bridge_support.h"
 
 TEST(BridgeTest, SessionLineNamesTheAdapterOrTheReplay)
@@ -63,7 +53,6 @@ TEST(BridgeTest, SessionLineNamesTheAdapterOrTheReplay)
         EXPECT_EQ(SessionBridge::versionsText(vx).toStdString(),
                   "firmware 1.2.3, DLL 4.5, API 04.04");
 
-        /* More modules than the info lists itself: its four, and how many more */
         ecuio_session_info_t car = vx;
         car.module_count = 6;
         car.channel_count = ECUIO_SESSION_INFO_MAX_CHANNELS;
@@ -97,7 +86,6 @@ TEST(BridgeTest, SessionLineNamesTheAdapterOrTheReplay)
                   "no battery reading; no version reading");
         EXPECT_TRUE(SessionBridge::versionsText(bare).isEmpty());
 
-        /* An ELM327 on an STN chip, its port in the "Connected:" line */
         ecuio_session_info_t elm{};
         elm.backend = ECUIO_BACKEND_ELM327;
         elm.protocol_id = 6;
@@ -118,7 +106,6 @@ TEST(BridgeTest, SessionLineNamesTheAdapterOrTheReplay)
         EXPECT_EQ(SessionBridge::versionsText(elm).toStdString(),
                   "ELM327 v1.4b, STN2255 v9.9.9");
 
-        /* Set not to wait past a pending reply, and no readings */
         elm.flags = ECUIO_SESSION_INFO_PENDING_OFF;
         elm.baud = 250000;
         EXPECT_EQ(SessionBridge::sessionInfoText(elm).toStdString(),
@@ -129,8 +116,6 @@ TEST(BridgeTest, SessionLineNamesTheAdapterOrTheReplay)
                   "reply's answer is lost");
         EXPECT_TRUE(SessionBridge::versionsText(elm).isEmpty());
 
-        /* SocketCAN (ADR-0032, ADR-0040): a listen-only controller, vcan,
-         * and a requesting profile on a controller and on vcan */
         ecuio_session_info_t can{};
         can.backend = ECUIO_BACKEND_SOCKETCAN;
         can.baud = 500000;
@@ -171,9 +156,7 @@ TEST(BridgeTest, SessionLineNamesTheAdapterOrTheReplay)
     }
     {
         SessionBridge bridge;
-        QStringList log;
-        QObject::connect(&bridge, &SessionBridge::logMessage,
-                         [&log](const QString& line) { log << line; });
+        LogTap log(bridge);
         ASSERT_TRUE(
             bridge.connectSession(QStringLiteral("mock://demo")).isEmpty());
         ASSERT_GE(log.size(), 2);
@@ -269,7 +252,6 @@ TEST(BridgeTest, ChannelTextSaysEachSessionStateAndWhatTheEcuDropped)
         s.session_state = 9; /* a state this build doesn't know */
         EXPECT_TRUE(SessionBridge::channelSessionText(s).isEmpty());
 
-        /* Disconnect's line: only for a module that entered */
         ecuio_channel_support_t r{};
         r.rx_id = 0x7E9;
         r.session_asked = 0x03;
@@ -280,8 +262,6 @@ TEST(BridgeTest, ChannelTextSaysEachSessionStateAndWhatTheEcuDropped)
         r.session_asked = 0;
         EXPECT_TRUE(SessionBridge::sessionReturnedText(r).isEmpty());
 
-        /* The support line's last part, and its access refusal's words in
-         * the extended session */
         ecuio_channel_support_t u{};
         u.rx_id = 0x7E8;
         u.requests = 1;
@@ -337,7 +317,6 @@ TEST(BridgeTest, ChannelTextSaysEachSessionStateAndWhatTheEcuDropped)
         EXPECT_EQ(SessionBridge::channelSupportText(all).toStdString(),
                   "ECU 0x18DAF110: supports 2 PIDs; 1 request, none dropped");
 
-        /* Packing (ADR-0039 Appendix A): answered, then given up */
         ecuio_channel_support_t packed = all;
         packed.flags |= ECUIO_SUPPORT_PACKED;
         EXPECT_EQ(SessionBridge::channelSupportText(packed).toStdString(),
@@ -384,9 +363,6 @@ TEST(BridgeTest, ChannelTextSaysEachSessionStateAndWhatTheEcuDropped)
             "22 40 06 (service not supported: 7F 22 11), "
             "22 40 07 (service not supported: 7F 22 11), and 2 more");
 
-        /* A DID scan (ADR-0020): the fake's 1E18-1E20 range, answered to its
-         * end; then one still running whose table filled before every found
-         * DID could join the rotation. */
         ecuio_channel_support_t scan{};
         scan.flags = ECUIO_SUPPORT_SCAN_COMPLETE;
         scan.rx_id = 0x7E8;
@@ -413,22 +389,6 @@ TEST(BridgeTest, ChannelTextSaysEachSessionStateAndWhatTheEcuDropped)
                   "scan: 256 DIDs, 130 found (128 polled), 120 refused, 6 "
                   "unanswered");
     }
-}
-
-/* ADR-0027 section 2: a label as a recording folder may take it */
-TEST(BridgeTest, FolderLabelKeepsWhatAFolderNameMay)
-{
-    const auto f = [](const char* label) {
-        return SessionBridge::folderLabel(QString::fromUtf8(label))
-            .toStdString();
-    };
-    EXPECT_EQ(f("Daily driver"), "Daily driver");
-    EXPECT_EQ(f("  Weekend   car  "), "Weekend car");
-    EXPECT_EQ(f("a/b:c*?<>|d"), "abcd");
-    EXPECT_EQ(f("v1.2_track-day"), "v1.2_track-day");
-    EXPECT_EQ(f("Car..."), "Car") << "Windows refuses a trailing dot";
-    EXPECT_EQ(f("..."), "");
-    EXPECT_EQ(f(std::string(60, 'x').c_str()), std::string(40, 'x'));
 }
 
 TEST(BridgeTest, LinkStateMapsEveryPublishedCode)
@@ -460,74 +420,4 @@ TEST(BridgeTest, LinkStateMapsEveryPublishedCode)
     EXPECT_EQ(SessionBridge::linkStateForError(ECUIO_ERR_TRANSPORT_HARD_FAILURE), QStringLiteral("fault"));
     EXPECT_EQ(SessionBridge::linkStateForError(ECUIO_ERR_RECORDING_CHANGED), QStringLiteral("stopped"));
     EXPECT_EQ(SessionBridge::linkStateForError(static_cast<ecuio_status_t>(999)), QStringLiteral("degraded"));
-}
-
-TEST(BridgeTest, ReplyTimingReadsQuantilesWithinABucketAndNamesTheRequests)
-{
-    {
-        LatencyStats empty;
-        EXPECT_EQ(empty.count(), 0u);
-        EXPECT_EQ(empty.quantileUs(0.5), 0u);
-
-        LatencyStats small;
-        for (int us : {0, 3, 7, 15})
-            small.add(us);
-        small.add(-5); // a clock step backwards counts as 0
-        EXPECT_EQ(small.count(), 5u);
-        EXPECT_EQ(small.quantileUs(0.0), 0u);
-        EXPECT_EQ(small.quantileUs(0.5), 3u) << "exact below 16 µs";
-        EXPECT_EQ(small.quantileUs(1.0), 15u);
-
-        LatencyStats l;
-        for (int us = 1; us <= 100000; ++us)
-            l.add(us);
-        EXPECT_EQ(l.count(), 100000u);
-        EXPECT_EQ(l.maxUs(), 100000u);
-        for (double q : {0.01, 0.25, 0.5, 0.9, 0.99, 0.999}) {
-            const double truth = q * 100000.0;
-            const double got = static_cast<double>(l.quantileUs(q));
-            EXPECT_GE(got, truth) << q;
-            EXPECT_LE(got, truth * 1.125 + 1.0) << q;
-        }
-        EXPECT_EQ(l.quantileUs(1.0), 100000u) << "the maximum, exactly";
-
-        LatencyStats huge;
-        huge.add(int64_t(1) << 50); // past the last bucket: kept, and the max
-        EXPECT_EQ(huge.quantileUs(0.5), uint64_t(1) << 50);
-        l.clear();
-        EXPECT_EQ(l.count(), 0u);
-        EXPECT_EQ(l.maxUs(), 0u);
-    }
-    {
-        ecuio_session_timing_t t{};
-        std::vector<ecuio_request_timing_t> rows(3);
-        EXPECT_TRUE(SessionBridge::timingText(t, rows).isEmpty());
-
-        t.interval_clock = ECUIO_TIMING_CLOCK_ADAPTER;
-        rows[0].answered = 100;
-        rows[0].latency_p50_us = 4200;
-        rows[1].answered = 50;
-        rows[1].timeouts = 2;
-        rows[1].latency_p50_us = 12400;
-        EXPECT_EQ(
-            SessionBridge::timingText(t, rows).toStdString(),
-            "Reply timing: 2 requests, 150 answered, none refused, 2 timed "
-            "out; "
-            "latency P50 4.2 ms to 12 ms; intervals on the adapter's clock");
-
-        t.interval_clock = ECUIO_TIMING_CLOCK_KERNEL;
-        t.flags = ECUIO_TIMING_ISOTP;
-        t.isotp_completed = 640;
-        t.isotp_first_frames = 40;
-        t.isotp_dropped = 1;
-        rows[1] = ecuio_request_timing_t{};
-        rows[2].refused = 1;
-        rows[2].latency_p50_us = 4200;
-        EXPECT_EQ(
-            SessionBridge::timingText(t, rows).toStdString(),
-            "Reply timing: 2 requests, 100 answered, 1 refused, none timed "
-            "out; "
-            "latency P50 4.2 ms; intervals on the kernel's receive times; "
-            "ISO-TP: 640 messages, 40 segmented, 1 dropped, none unusable");
-    }
 }

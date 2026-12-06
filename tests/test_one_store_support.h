@@ -5,6 +5,8 @@
 
 #include <gtest/gtest.h>
 
+#include <stdexcept>
+
 #include <functional>
 
 #include <QCryptographicHash>
@@ -40,7 +42,13 @@ const QString kSuffix = QStringLiteral(".havne-plugin.json");
 class SettingsDir
 {
 public:
-    SettingsDir() : m_before(qgetenv("HAVNE_SETTINGS_DIR")) { enter(); }
+    SettingsDir() : m_before(qgetenv("HAVNE_SETTINGS_DIR"))
+    {
+        if (!m_dir.isValid()) {
+            throw std::runtime_error("no scratch folder");
+        }
+        enter();
+    }
     ~SettingsDir() { qputenv("HAVNE_SETTINGS_DIR", m_before); }
     SettingsDir(const SettingsDir&) = delete;
     SettingsDir& operator=(const SettingsDir&) = delete;
