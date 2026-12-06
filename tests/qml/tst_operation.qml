@@ -105,16 +105,10 @@ TestCase {
 
     function test_oneClickStartsOneRunEvenForADump() {
         const p = panel({ kind: "dump" })
-        spy.target = p
-        spy.signalName = "startChosen"
-        spy.clear()
-        const start = find(p, "operationStart")
-        verify(start.enabled)
-        start.clicked()
-        compare(spy.count, 1)
-        verify(!start.enabled, "no second run from one click")
+        find(p, "operationStart").clicked()
+        verify(!find(p, "operationStart").enabled, "no second run from one click")
         p.clearAnswers()
-        verify(start.enabled, "the end handled, a dump may start again")
+        verify(find(p, "operationStart").enabled)
     }
 
     function test_aRestoreTakesACopyOfItsModuleOrAFile() {

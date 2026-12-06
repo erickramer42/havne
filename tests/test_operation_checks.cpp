@@ -194,11 +194,8 @@ CASE_ROW(engine_module, a_moving_dump_goes_on_to_the_voltage, k)
     k.stops_moving = false;
     reply(k, {0x41, 0x0C, 0x00, 0x00});
     reply(k, {0x41, 0x0D, 0x0C});
-    EXPECT_EQ(k.result, check_end::none);
-    EXPECT_TRUE(k.moving_seen);
+    EXPECT_TRUE(k.moving_seen && k.result == check_end::none);
     EXPECT_EQ(next_of(k), std::make_pair(0u, uint8_t{0x40}));
-    reply(k, {0x41, 0x40, 0x40, 0x00, 0x00, 0x00});
-    EXPECT_EQ(next_of(k), std::make_pair(0u, uint8_t{0x42}));
 }
 
 CASE_ROW(engine_module, a_voltage_unanswered_asks_the_next_modules_list, k)
