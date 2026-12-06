@@ -73,7 +73,6 @@ def test_a_run_writes_every_sector(kit, what, start, checks):
 
 CONFIRMATIONS = [
     ("parked", dict(WORDS, parked=False, own_restore=True), "parked"),
-    ("battery support", dict(WORDS, battery_support=False, own_restore=True), "battery"),
     ("the unlock", dict(WORDS, may_unlock=False, own_restore=True), "start it with the unlock allowed"),
 ]
 

@@ -49,10 +49,13 @@ extern "C" {
  * Without it a locked level refuses the start. */
 #define ECUIO_OPERATION_MAY_UNLOCK 0x1u
 /* The person confirmed the vehicle parked: ignition on, engine off by the
- * key, in P or neutral with the parking brake on. Every run needs it. */
+ * key, in P or neutral with the parking brake on. A write needs it; a dump
+ * without it warns (ECUIO_OPERATION_CHECK_NOT_PARKED). */
 #define ECUIO_OPERATION_PARKED 0x2u
 /* The person confirmed battery support: a charger in its power-supply
- * mode. A write-class run needs it. */
+ * mode. Since v0.9.1 a write without it still starts and warns
+ * (ECUIO_OPERATION_CHECK_NO_BATTERY_SUPPORT); core reads the flag only to
+ * leave that warning out. */
 #define ECUIO_OPERATION_BATTERY_SUPPORT 0x4u
 /* The person confirmed a recovery: a flash's start with no copy */
 #define ECUIO_OPERATION_RECOVER 0x8u
@@ -146,6 +149,12 @@ extern "C" {
 #define ECUIO_OPERATION_CHECK_CODES_LEFT      0x10000u
 #define ECUIO_OPERATION_CHECK_CODES_UNREAD    0x20000u
 #define ECUIO_OPERATION_CHECK_NOT_RESTARTED   0x40000u /* unused since v0.9.1 */
+/* A dump's warnings, with the run going on: the person's parked word was
+ * not given; the vehicle answered over 0 km/h */
+#define ECUIO_OPERATION_CHECK_NOT_PARKED 0x80000u
+#define ECUIO_OPERATION_CHECK_MOVING     0x100000u
+/* A write's warning: no battery support confirmed */
+#define ECUIO_OPERATION_CHECK_NO_BATTERY_SUPPORT 0x200000u
 
 #define ECUIO_OPERATION_CODE_CLEARED      1u
 #define ECUIO_OPERATION_CODE_LEFT         2u
@@ -300,9 +309,7 @@ ecuio_status_t ecuio_session_get_module_recovery(const ecuio_session_t* session,
  *   ECUIO_ERR_SESSION_CLOSED: the session was closed.
  *   ECUIO_ERR_INVALID_ARGUMENT, with words: a struct_size smaller than
  *     the struct, an unknown flag, a reserved word not zero, no
- *     ECUIO_OPERATION_PARKED; a write-class plan without
- *     ECUIO_OPERATION_BATTERY_SUPPORT, or with the host off mains under
- *     10%; a session not
+ *     ECUIO_OPERATION_PARKED on a write; a session not
  *     started; no such operation, or a session whose plugin declares
  *     none; a transport that asks nothing (mock://, replay://, a
  *     listening session); the plan's module not one this session talks
@@ -312,8 +319,9 @@ ecuio_status_t ecuio_session_get_module_recovery(const ecuio_session_t* session,
  *     level NN first"); an unlock under way.
  *   ECUIO_ERR_CONSENT_REQUIRED: no consent was given to the plugin.
  *   A write-class plan also: ECUIO_ERR_NOT_IMPLEMENTED on an adapter that
- *     reads no battery voltage, and the keep-awake hold's own refusal
- *     (a read-class run warns of it in the state's checks).
+ *     reads no battery voltage. The keep-awake hold refused, the host's
+ *     battery low and a missing battery support warn in the state's
+ *     checks.
  *   ECUIO_ERR_IN_USE: a run is under way in this session.
  *   ECUIO_ERR_TOO_SOON, with words: the level's delay after a refused key
  *     runs, or the module's identity is still being read.

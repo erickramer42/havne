@@ -318,17 +318,6 @@ CASE_ROW(restore_writes, a_restore_runs_under_the_writes_envelope, b)
                  "confirm the vehicle is parked first: ignition on, not "
                  "Ready; engine off by the key, not by start-stop; in P or "
                  "neutral with the parking brake on");
-    EXPECT_EQ(restore(b, copy, nullptr, ECUIO_OPERATION_MAY_UNLOCK),
-              ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_STREQ(ecuio_last_error_detail(),
-                 "connect battery support (a charger in its power-supply "
-                 "mode) and confirm it first");
-    {
-        const HostPower power(9);
-        EXPECT_EQ(restore(b, copy), ECUIO_ERR_INVALID_ARGUMENT);
-        EXPECT_STREQ(ecuio_last_error_detail(),
-                     "plug the computer in: it runs on its battery at 9%");
-    }
     b.s->battery.source = false;
     b.battery_source = false;
     EXPECT_EQ(restore(b, copy), ECUIO_ERR_NOT_IMPLEMENTED);

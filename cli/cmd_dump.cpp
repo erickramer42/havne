@@ -208,7 +208,7 @@ int run_plan(Output& out, ecuio_session_t* session, DumpArgs& a,
     if (!g_interrupted.load()) {
         write_run_lines(out, session, a, channel, cli::Confirm::dump);
         out.flush();
-        if (!ask_run(&a, false)) {
+        if (!ask_run(&a, plan_loads_kernel(a.index))) {
             return kExitUsage;
         }
     }
@@ -265,7 +265,7 @@ int cmd_dump(int argc, char** argv)
     if (rc >= 0) {
         return rc;
     }
-    rc = check_run_words(a, false);
+    rc = check_run_words(a, plan_loads_kernel(a.index));
     if (rc >= 0) {
         return rc;
     }

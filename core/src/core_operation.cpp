@@ -291,7 +291,7 @@ ecuio_status_t judge_gates(const ecuio_session_t* s, uint32_t channel,
         return refuse(ECUIO_ERR_CONSENT_REQUIRED,
                       "no consent was given to the plugin whose plan this is");
     }
-    if ((flags & ECUIO_OPERATION_PARKED) == 0) {
+    if (write && (flags & ECUIO_OPERATION_PARKED) == 0) {
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
                       "confirm the vehicle is parked first: ignition on, not "
                       "Ready; engine off by the key, not by start-stop; in P "
@@ -299,11 +299,6 @@ ecuio_status_t judge_gates(const ecuio_session_t* s, uint32_t channel,
     }
     if (const ecuio_status_t c = judge_closing(s, p, flags); c != ECUIO_OK) {
         return c;
-    }
-    if (flash && (flags & ECUIO_OPERATION_BATTERY_SUPPORT) == 0) {
-        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
-                      "connect battery support (a charger in its "
-                      "power-supply mode) and confirm it first");
     }
     if (flash && !s->battery.source) {
         return refuse(ECUIO_ERR_NOT_IMPLEMENTED,
@@ -321,35 +316,22 @@ ecuio_status_t judge_gates(const ecuio_session_t* s, uint32_t channel,
 }
 
 /* The host's half of the envelope, last before the copy's file: its power
- * and core's keep-awake hold. A read-class run is warned of either in
- * *checks; a write stops on a hold refused or the host's battery under
- * host_power::kWriteStopPercent. */
-ecuio_status_t take_envelope(ecuio_session_t* s, bool write, uint32_t* checks,
-                             bool* held)
+ * and core's keep-awake hold. A run is warned of either in the checks,
+ * never refused. */
+uint32_t take_envelope(ecuio_session_t* s, bool* held)
 {
-    *checks = 0;
+    uint32_t checks = 0;
     *held = false;
-    const host_power::reading power = host_power::read();
-    if (write && host_power::write_stops(power)) {
-        ecuio_detail_set("plug the computer in: it runs on its battery at "
-                         "%d%%",
-                         power.percent);
-        return ECUIO_ERR_INVALID_ARGUMENT;
+    if (host_power::off_mains(host_power::read())) {
+        checks |= ECUIO_OPERATION_CHECK_ON_BATTERY;
     }
-    if (host_power::off_mains(power)) {
-        *checks |= ECUIO_OPERATION_CHECK_ON_BATTERY;
-    }
-    const ecuio_status_t st = ecuio_awake_core_hold(s, true);
-    if (st == ECUIO_OK) {
+    if (ecuio_awake_core_hold(s, true) == ECUIO_OK) {
         *held = true;
-        return ECUIO_OK;
+    } else {
+        ecuio_detail_clear();
+        checks |= ECUIO_OPERATION_CHECK_NOT_HELD_AWAKE;
     }
-    if (write) {
-        return st;
-    }
-    ecuio_detail_clear();
-    *checks |= ECUIO_OPERATION_CHECK_NOT_HELD_AWAKE;
-    return ECUIO_OK;
+    return checks;
 }
 
 /* Core's keep-awake claim, given back unless the run is armed with it */
@@ -727,12 +709,15 @@ ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& q,
     if (st != ECUIO_OK) {
         return st;
     }
-    uint32_t checks = 0;
     bool held = false;
-    st = take_envelope(s, write && !p->has_kernel, &checks, &held);
-    if (st != ECUIO_OK) {
-        return st;
-    }
+    uint32_t checks = take_envelope(s, &held);
+    checks |= !write && (q.flags & ECUIO_OPERATION_PARKED) == 0
+                  ? ECUIO_OPERATION_CHECK_NOT_PARKED
+                  : 0u;
+    checks |= write && !p->has_kernel &&
+                      (q.flags & ECUIO_OPERATION_BATTERY_SUPPORT) == 0
+                  ? ECUIO_OPERATION_CHECK_NO_BATTERY_SUPPORT
+                  : 0u;
     checks |= src.checks | ((q.flags & ECUIO_OPERATION_OWN_RESTORE) != 0
                                 ? ECUIO_OPERATION_CHECK_OWN_RESTORE
                                 : 0u);

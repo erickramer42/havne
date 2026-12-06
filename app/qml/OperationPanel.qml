@@ -8,10 +8,12 @@ Rectangle {
     id: root
     property var plan: ({})
     property string kind: ""
+    readonly property bool writes: kind !== "dump" || (plan && plan.writes === true)
     property var lines: []
     property var copies: []
     property var runState: ({})
     property bool running: false
+    property bool spent: false
     property bool fileOffered: true
     property string note: ""
     property string pickedFile: ""
@@ -61,6 +63,7 @@ Rectangle {
         }
     }
     function clearAnswers() {
+        spent = false
         parkedBox.checked = false
         batteryBox.checked = false
     }
@@ -165,7 +168,7 @@ Rectangle {
         ThemedCheckBox {
             id: parkedBox
             objectName: "operationParked"
-            visible: !root.running
+            visible: !root.running && root.writes
             Layout.fillWidth: true
             text: qsTr("The vehicle is parked, its engine off and the ignition on")
         }
@@ -208,6 +211,21 @@ Rectangle {
             text: root.running ? root.progressText() : ""
             color: Theme.text
         }
+        Repeater {
+            objectName: "operationWarnings"
+            model: root.runState.warnings ?? []
+            Label {
+                required property string modelData
+                required property int index
+                objectName: "operationWarning_" + index
+                textFormat: Text.PlainText
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                wrapMode: Text.Wrap
+                text: modelData
+                color: Theme.warning
+            }
+        }
         Label {
             textFormat: Text.PlainText
             objectName: "operationNote"
@@ -226,8 +244,8 @@ Rectangle {
                 visible: !root.running
                 highlighted: true
                 text: root.primaryWords()
-                enabled: parkedBox.checked && root.sourceReady
-                onClicked: root.startChosen(root.ask())
+                enabled: (parkedBox.checked || !root.writes) && root.sourceReady && !root.spent
+                onClicked: { root.spent = true; root.startChosen(root.ask()) }
             }
             ThemedButton {
                 objectName: "operationCancel"
