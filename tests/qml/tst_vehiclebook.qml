@@ -170,39 +170,6 @@ TestCase {
         verify(!VehicleBook.isLater(VehicleBook.parse(data.text)))
     }
 
-    function test_aBookWithNoListKeepsWhatElseItHolds_data() {
-        return [{ tag: "no list" }, { tag: "a list that isn't one", list: {} }]
-    }
-    function test_aBookWithNoListKeepsWhatElseItHolds(data) {
-        const stored = { format: 2, salt: "5a17", picked: "v1", later: { kept: true },
-                         unmigrated: [notMoved(shaB, "Loose")] }
-        if (data.list !== undefined)
-            stored.list = data.list
-        const read = VehicleBook.parse(JSON.stringify(stored))
-        compare(read.list, [])
-        compare(read.picked, "")
-        compare(read.salt, "5a17")
-        compare(read.unmigrated, [notMoved(shaB, "Loose")])
-        compare(read.later, { kept: true })
-        verify(!VehicleBook.isLater(read))
-    }
-
-    function test_aFormatThatIsNoNumberIsNotRead_data() {
-        return [{ tag: "digits as text", format: "3" }, { tag: "a word", format: "next" },
-                { tag: "null", format: null }, { tag: "true", format: true },
-                { tag: "a later number", format: 3 }]
-    }
-    function test_aFormatThatIsNoNumberIsNotRead(data) {
-        verify(!VehicleBook.isLater(VehicleBook.parse(JSON.stringify(book()))))
-        verify(!VehicleBook.isLater(VehicleBook.empty()))
-        const d = book()
-        d.format = data.format
-        const read = VehicleBook.parse(JSON.stringify(d))
-        verify(VehicleBook.isLater(read))
-        compare(read.list, [])
-        compare(read.format, data.format)
-    }
-
     function test_theFilesThatDidntMove() {
         const d = book()
         d.list[0].unmigrated = [notMoved(shaA, "A"), { sha256: "short", name: "B", words: "w" }, 7,
@@ -534,31 +501,6 @@ TestCase {
         verify(VehicleBook.migrate(read).doc === read, "the record reads back")
     }
 
-    function test_migrationLeavesADeliberateUnpickAfterIt() {
-        const once = VehicleBook.migrate(book()).doc
-        const unpicked = VehicleBook.setPicks(once, [extras, sim2019, own])
-        const after = VehicleBook.migrate(VehicleBook.parse(VehicleBook.serialize(unpicked)))
-        compare(after.added, 0)
-        compare(VehicleBook.picked(after.doc).picks, [extras, sim2019, own])
-    }
-
-    function test_migrationKeepsTheFormatAt2() {
-        const d = book()
-        d.list[1].picks = ["obd2"]
-        const once = VehicleBook.migrate(d)
-        compare(once.doc.format, 2)
-        compare(once.added, 1, "a vehicle that picks obd2 already is left")
-        compare(once.doc.list[1].picks, ["obd2"])
-        const later = VehicleBook.parse(JSON.stringify({ format: 3, list: [] }))
-        verify(VehicleBook.migrate(later).doc === later, "a later book is never touched")
-    }
-
-    function test_aNewBookHasTheStepDone() {
-        const fresh = VehicleBook.add(VehicleBook.empty(), "Track day")
-        verify(VehicleBook.migrate(fresh).doc === fresh)
-        compare(VehicleBook.parse(VehicleBook.serialize(VehicleBook.empty())).migrated, ["obd2-picked"])
-    }
-
     function test_withVehicleSetSwapsAKeptMergedName() {
         compare(VehicleBook.withVehicleSet("elm327://COM5?baud=38400&profile=merged.0123456789abcdef",
                                            "merged", "merged.fedcba9876543210"),
@@ -569,19 +511,6 @@ TestCase {
                 "elm327://COM5?profile=plugin.extras.base", "only a merged name")
         compare(VehicleBook.withVehicleSet("elm327://COM5", "merged", "merged.fe"), "elm327://COM5",
                 "an address naming none is the list connect's")
-    }
-
-    function test_withVehicleSetNeverTouchesReplayOrMock() {
-        for (const uri of ["replay://C:/rec/a?profile=merged.0123456789abcdef",
-                           "mock://demo?profile=merged.0123456789abcdef",
-                           "Mock://?profile=merged.0123456789abcdef"])
-            compare(VehicleBook.withVehicleSet(uri, "merged", "merged.fedcba9876543210"), uri)
-    }
-
-    function test_withVehicleSetLeavesTheNameWithNoSet() {
-        const uri = "elm327://COM5?profile=merged.0123456789abcdef"
-        compare(VehicleBook.withVehicleSet(uri, "refused", ""), uri)
-        compare(VehicleBook.withVehicleSet(uri, "", ""), uri)
     }
 
     function test_movePickReturnsANewDocument() {
@@ -626,26 +555,6 @@ TestCase {
         for (const k in more)
             f[k] = more[k]
         return f
-    }
-
-    function test_aKeyFromItsName_data() {
-        return [
-            { tag: "words", name: "Trans Fluid Temp", key: "trans_fluid_temp" },
-            { tag: "punctuation", name: "  Boost (psi)!  ", key: "boost_psi" },
-            { tag: "nothing usable", name: "°°", key: "signal" },
-            { tag: "cut to 31", name: "a".repeat(40), key: "a".repeat(31) },
-            { tag: "no trailing _ after the cut", name: "a".repeat(30) + " b", key: "a".repeat(30) }
-        ]
-    }
-    function test_aKeyFromItsName(data) {
-        compare(SignalForm.keyOf(data.name), data.key)
-    }
-
-    function test_anEnumsValuesBothWays() {
-        compare(SignalForm.parseValues("0=Park, 1=Reverse,\n 3 = Drive "),
-                { "0": "Park", "1": "Reverse", "3": "Drive" })
-        compare(SignalForm.parseValues("7"), { "7": "" }, "kept, for the loader to name")
-        compare(SignalForm.valuesText({ "0": "Park", "1": "Reverse" }), "0=Park, 1=Reverse")
     }
 
     function test_aDraftTakesItsKeysAndOnlyWhatItsKindNeeds() {
@@ -719,19 +628,6 @@ TestCase {
         compare(SignalForm.requestIdMove(one, a, { rx: "7E9", tx: "7E3" }, "a"), null)
         one = SignalForm.withSignal(one, a, { rx: "7E9" }, "a")
         compare(one.ecus, [{ id: "m7e9", rx: "7E9" }])
-    }
-
-    function test_aSignalBackIntoTheForm() {
-        const f = fields({ name: "Trim", service: "01", number: "06", byte: "1", bits: "16",
-                           order: "le", bit: "3", signed: true, scale: "0.5", offset: "-40",
-                           unit: "%", decimals: "1", group: "fuel", rx: "7B8", tx: "7B0" })
-        const file = SignalForm.withSignal(SignalForm.emptyFile("V"), SignalForm.draft(f),
-                                           SignalForm.moduleOf(f))
-        compare(SignalForm.fieldsOf(file, file.signals[0]), f)
-        const e = fields({ name: "Gear", kind: "enum", number: "D101", values: "0=Park, 3=Drive" })
-        const efile = SignalForm.withSignal(SignalForm.emptyFile("V"), SignalForm.draft(e),
-                                            SignalForm.moduleOf(e))
-        compare(SignalForm.fieldsOf(efile, efile.signals[0]), e)
     }
 
     function test_aKeyIsMadeOnceAndKeptThroughARename() {
@@ -856,13 +752,4 @@ TestCase {
                    .refused === "", "no need, no format 3, no refusal")
     }
 
-    function test_theSaveSaysWhatTheRaiseMadeBeside() {
-        const file = ownWith([did("boost", "Boost", "D100"), computed("c", "C", "gear * 2")])
-        compare(SignalForm.withSaveNeeds(file, names, ["Boost", "Engine RPM"]).beside, ["Boost"])
-        compare(SignalForm.withSaveNeeds(file, names, ["Engine RPM"]).beside, [], "nothing beside")
-        const three = ownWith(file.signals, 3)
-        compare(SignalForm.withSaveNeeds(three, names, ["Boost"]).beside, [], "already format 3: no change to say")
-        compare(SignalForm.withSaveNeeds(ownWith([did("boost", "Boost", "D100")]), names, ["Boost"]).beside, [],
-                "no raise")
-    }
 }

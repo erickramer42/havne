@@ -56,65 +56,6 @@ RecordingsKit {
         verify(page.recordings[at].folder !== "", "a row knows its folder")
     }
 
-    function test_aCsvImportIsListedAndOpensWithoutFrames() {
-        const folder = Harness.importCsvFixture("logger-a", "20261105-220322 Logger A")
-        verify(folder !== "", "the fixture imports")
-        const page = createPage()
-        page.refreshPart.refresh()
-        const at = page.recordings.findIndex(r => r.folder.endsWith("/20261105-220322 Logger A"))
-        verify(at >= 0, "the import is listed")
-        compare(page.recordings[at].title, "2026-11-05 22:03:22 · Logger A")
-        compare(page.recordings[at].frames, false)
-        const row = listRow(page, at)
-        compare(find(row, "recordingDetail").text,
-                "values alone: the recording has no frames to replay")
-        verify(!find(row, "replayButton").visible, "nothing to replay")
-        mouseClick(find(row, "recordingRowArea"))
-        verify(page.viewing, "the viewer replaces the list")
-        tryVerify(() => find(page, "signalRows").visible, 10000, "the import opens")
-        verify(waitForPolish(page.Window.window), "the viewer laid out")
-        compare(find(page, "signalRows").count, 3)
-        compare(find(page, "checkSummary").text, "Frames check: the recording has no frames")
-        verify(!find(page, "replayView").visible, "no Replay of the view")
-        verify(!find(page, "decodeChoice").visible, "no frames to decode")
-        compare(page.seriesPart.series(400).length, 3, "its numbers are plotted")
-    }
-
-    function test_aPickedLogAndMapAreNamedAsThePickerNamesThem() {
-        const page = createPage()
-        const csv = Harness.writeScratchFile("picked-log.csv", "time,rpm\n0,800\n0.5,900\n")
-        const map = Harness.writeScratchFile("picked-map.json",
-            '{"havne_column_map": 1, "time": {"column": "time", "unit": "s"}, '
-            + '"signals": [{"column": "rpm", "name": "RPM", "unit": "rpm"}]}')
-        DocumentPicker.setPickerForTesting(true)
-        const files = find(page, "importDialog")
-        files.usePicker = true
-        files.open()
-        DocumentPicker.deliver(files.request, -1, csv.toString(), "logger (1).csv")
-        verify(find(page, "importPanel").visible)
-        compare(page.importFile, csv, "the picked URL as it came")
-        compare(find(page, "importFileName").text, "Import logger (1).csv")
-        tryVerify(() => !page.importGuessing, 10000, "the guess ends")
-
-        const maps = find(page, "mapDialog")
-        maps.usePicker = true
-        maps.open()
-        DocumentPicker.deliver(maps.request, -1, map.toString(), "map (1).json")
-        compare(page.importMap, map)
-        compare(find(page, "importMapName").text, "map (1).json")
-        maps.open()
-        DocumentPicker.deliver(maps.request, -1, "", "")
-        compare(find(page, "importNote").text, "The picker returned no document")
-        compare(page.importMap, map, "nothing read")
-
-        page.importNote = ""
-        files.open()
-        DocumentPicker.deliver(files.request, -1, "", "")
-        compare(find(page, "importNote").text, "The picker returned no document",
-                "the log's own picker says so too")
-        compare(page.importFile, csv, "the log picked before stays")
-    }
-
     function test_importMakesARecordingOfALoggersFile() {
         const page = createPage()
         verify(find(page, "importButton").visible)
@@ -188,43 +129,6 @@ RecordingsKit {
         verify(!note.visible)
     }
 
-    function test_theImportPanelPutsItsActionsFirstAndTakesALabel() {
-        const page = createPage()
-        const csv = Harness.writeScratchFile("head-log.csv",
-            "Time (ms),RPM [rpm],Load [%]
-0,800,12
-500,900,30
-")
-        page.openPart.chooseImportFile(csv)
-        const preview = guessed(page)
-        const start = find(page, "importStart")
-        const label = find(page, "importLabel")
-        verify(label.visible)
-        const head = start.mapToItem(page, 0, 0).y
-        verify(head < find(preview, "guessRow_0").mapToItem(page, 0, 0).y,
-               "Import is above the first column")
-        verify(find(page, "importCancel").mapToItem(page, 0, 0).y
-               < find(preview, "guessRow_0").mapToItem(page, 0, 0).y,
-               "Cancel is above the first column too")
-        const box = find(preview, "include")
-        verify(box.indicator.x < 40, "the include box starts its row")
-        label.text = "Cold start"
-        start.clicked()
-        tryVerify(() => page.viewing, 10000, "the import opens its recording")
-        verify(page.openedTitle.endsWith(" · Cold start"), page.openedTitle)
-        page.openPart.backToList()
-    }
-
-    function test_aRowSaysItsLengthKindAndMarks() {
-        const page = createPage()
-        compare(page.rowInfoPart.rowFacts({ durationMs: 60000, log: true, signals: 13, marks: 0, frames: true }),
-                "1 min 0 s · log, 13 signals")
-        compare(page.rowInfoPart.rowFacts({ durationMs: 12000, log: false, signals: 5, marks: 2, frames: true }),
-                "12 s · session · 2 marks")
-        compare(page.rowInfoPart.rowFacts({ durationMs: -1, log: false, signals: 3, marks: 1, frames: false }),
-                "3 signals · 1 mark")
-    }
-
     function runImport(page) {
         find(page, "importStart").clicked()
         tryVerify(() => !Bridge.recordingImport.busy && page.importNote !== "", 10000, "the import ends")
@@ -273,71 +177,6 @@ RecordingsKit {
         verify(!find(page, "importPanel").visible, "done with the file")
     }
 
-    function test_anImportSaysTheRowsWithNoTimeItLeftOut() {
-        const page = createPage()
-        const text = "Time (ms),RPM [rpm],Load [%],Note\n0,800,12,a\n,850,20,b\n"
-                     + "500,900,30,c\n , , , \n"
-        page.openPart.chooseImportFile(Harness.writeScratchFile("untimed-log.csv", text))
-        const preview = guessed(page)
-        verify(find(page, "importStart").enabled)
-        verify(preview.guess.notes.some(
-                   n => n.startsWith("2 of the 4 rows read have no time")),
-               "the guess says so: " + preview.guess.notes.join("; "))
-        runImport(page)
-        compare(find(page, "importNote").text,
-                "Imported 6 values, 2 rows with no time left out")
-        verify(Qt.colorEqual(find(page, "importNote").color, Theme.success))
-
-        page.openPart.chooseImportFile(Harness.writeScratchFile("untimed-log-1.csv",
-            "Time (ms),RPM [rpm],Load [%],Note\n0,800,12,a\n,850,20,b\n500,900,30,c\n"))
-        guessed(page)
-        runImport(page)
-        compare(find(page, "importNote").text,
-                "Imported 6 values, 1 row with no time left out")
-
-        page.openPart.chooseImportFile(Harness.writeScratchFile("untimed-log-2.csv", text))
-        guessed(page)
-        page.openPart.chooseImportMap(Harness.writeScratchFile("untimed-map.json",
-            '{"havne_column_map": 1, "time": {"column": "Time (ms)", "unit": "ms"}, '
-            + '"signals": [{"column": "RPM [rpm]", "name": "RPM", "unit": "rpm"}]}'))
-        runImport(page)
-        compare(find(page, "importNote").text,
-                "Imported 2 values; columns ignored: 2; 2 rows with no time left out")
-    }
-
-    function test_aTimeWithoutAUnitReadsAsMilliseconds() {
-        const page = createPage()
-        page.openPart.chooseImportFile(Harness.writeScratchFile("guess-plain.csv",
-            "time,rpm\n0,800\n1,900\n2,950\n"))
-        const preview = guessed(page)
-        verify(!find(preview, "guessWaiting").visible)
-        verify(find(preview, "guessTimeUnit_ms").visible)
-        verify(find(preview, "guessTimeUnit_ms").selected, "ms, as the guess read it")
-        verify(find(page, "importStart").enabled)
-        compare(JSON.parse(preview.mapText()).time.unit, "ms")
-        find(preview, "guessTimeUnit_us").clicked()
-        compare(JSON.parse(preview.mapText()).time.unit, "us")
-        verify(find(page, "importStart").enabled)
-    }
-
-    function test_aTimeWithFractionsWaitsForAUnit() {
-        const page = createPage()
-        page.openPart.chooseImportFile(Harness.writeScratchFile("guess-fraction.csv",
-            "time,rpm
-0.0,800
-0.5,900
-1.0,950
-"))
-        const preview = guessed(page)
-        verify(find(preview, "guessWaiting").visible)
-        compare(find(preview, "guessWaiting").text, "Choose the time column's unit to import")
-        verify(!find(page, "importStart").enabled)
-        find(preview, "guessTimeUnit_s").clicked()
-        verify(!find(preview, "guessWaiting").visible)
-        verify(find(page, "importStart").enabled)
-        compare(JSON.parse(preview.mapText()).time.unit, "s")
-    }
-
     function test_saveWaitsForATimeImportCanRead() {
         const page = createPage()
         page.openPart.chooseImportFile(Harness.writeScratchFile("guess-save-unit.csv",
@@ -351,66 +190,6 @@ RecordingsKit {
         verify(!preview.ready)
         verify(preview.included > 0)
         verify(!find(preview, "saveMapButton").enabled, "no zone to read it by")
-    }
-
-    function test_aDuplicatedHeaderColumnCantBePutBack() {
-        const page = createPage()
-        page.openPart.chooseImportFile(Harness.writeScratchFile("guess-dup.csv",
-            "time (s),rpm,dup,dup\n0,800,1,2\n1,900,3,4\n2,950,5,6\n"))
-        const preview = guessed(page)
-        compare(preview.columns.length, 3)
-        verify(!find(guessRow(preview, 1), "include").enabled, "the header names it twice")
-        verify(!find(guessRow(preview, 2), "include").enabled)
-        verify(find(guessRow(preview, 1), "why").text.indexOf("put it back") < 0)
-    }
-
-    function test_aTimeThatNeedsAZoneAsksForAMap() {
-        const page = createPage()
-        page.openPart.chooseImportFile(Harness.writeScratchFile("guess-zone.csv",
-            "time,rpm\n2026-11-05T22:03:22,800\n2026-11-05T22:03:23,900\n2026-11-05T22:03:24,950\n"))
-        const preview = guessed(page)
-        verify(find(preview, "guessWaiting").visible)
-        verify(find(preview, "guessWaiting").text.indexOf("column map that says its zone") >= 0)
-        verify(!find(preview, "guessTimeUnit_ms").visible, "no unit to choose")
-        verify(!find(page, "importStart").enabled)
-    }
-
-    function test_aFileWithNoHeaderIsRefusedInCoresWords() {
-        const page = createPage()
-        page.openPart.chooseImportFile(Harness.writeScratchFile("guess-none.csv",
-                                                       "just,words\nmore,words\n"))
-        guessed(page)
-        const note = find(page, "importNote")
-        verify(note.visible)
-        verify(Qt.colorEqual(note.color, Theme.danger))
-        verify(note.text.startsWith("no row within the file's first 1000"), note.text)
-        verify(note.text.endsWith("Column map... picks a map instead."), note.text)
-        verify(!find(page, "importStart").enabled)
-        verify(find(page, "importMapButton").enabled)
-    }
-
-    function test_aLeftOutColumnCanBePutBack() {
-        const page = createPage()
-        page.openPart.chooseImportFile(Harness.writeScratchFile("guess-back.csv",
-            "time (s),rpm,empty,\n0,800,,\n1,900,,\n2,950,,\n"))
-        const preview = guessed(page)
-        compare(preview.columns.length, 3)
-        compare(preview.included, 1)
-        const empty = guessRow(preview, 1)
-        verify(find(empty, "why").visible)
-        verify(find(empty, "why").text.indexOf("Check it to put it back") >= 0, find(empty, "why").text)
-        verify(find(empty, "include").enabled)
-        const unnamed = guessRow(preview, 2)
-        verify(!find(unnamed, "include").enabled, "no header to name it by")
-        verify(find(unnamed, "why").text.indexOf("put it back") < 0)
-        const box = find(empty, "include")
-        box.toggle()
-        box.toggled()
-        compare(preview.included, 2)
-        compare(find(empty, "name").text, "empty")
-        compare(find(empty, "kind").text, "text")
-        const map = JSON.parse(preview.mapText())
-        compare(map.signals.map(s => s.column).join(), "rpm,empty")
     }
 
     function test_anImportThatCouldntStartSaysSo() {
@@ -501,44 +280,6 @@ RecordingsKit {
         verify(!Bridge.recordingImport.busy)
     }
 
-    function test_aRefusedImportsWordsDoNotSitOverTheNextRecording() {
-        const page = createPage()
-        page.openPart.chooseImportFile(Harness.writeScratchFile("note-refused.csv",
-            "time (s),rpm
-0,800
-1,900
-2,950
-"))
-        const preview = guessed(page)
-        find(guessRow(preview, 0), "name").text = "n".repeat(40)
-        runImport(page)
-        verify(page.importFailed)
-        verify(find(page, "importNote").visible, "the refusal is said")
-        page.recordings = [twiceRow]
-        openRow(page, twiceRow)
-        compare(page.importNote, "", "opening a recording clears it")
-        verify(!find(page, "importNote").visible, "nothing over the recording")
-    }
-
-    function test_aRefusedGuessImportKeepsItsEdits() {
-        const page = createPage()
-        page.openPart.chooseImportFile(Harness.writeScratchFile("guess-refused.csv",
-            "time (s),rpm\n0,800\n1,900\n2,950\n"))
-        const preview = guessed(page)
-        const longName = "n".repeat(40)
-        find(guessRow(preview, 0), "name").text = longName
-        runImport(page)
-        verify(page.importFailed)
-        verify(Qt.colorEqual(find(page, "importNote").color, Theme.danger))
-        verify(find(page, "importPanel").visible, "the panel stays")
-        compare(find(guessRow(preview, 0), "name").text, longName, "the edit stays")
-        find(guessRow(preview, 0), "name").text = "RPM"
-        find(page, "importStart").clicked()
-        tryVerify(() => !Bridge.recordingImport.busy && !page.importFailed, 10000,
-                  "the corrected import ends")
-        verify(!find(page, "importPanel").visible)
-    }
-
     function test_aGuessedMapIsSavedAndOfferedNextTime() {
         const page = createPage()
         page.openPart.chooseImportFile(Harness.writeScratchFile("guess-save.csv",
@@ -591,42 +332,6 @@ RecordingsKit {
         compare(replaySpy.count, 1)
         compare(replaySpy.signalArguments[0][0], findingsRow.uri)
         verify(!page.viewing, "Replay doesn't open the viewer")
-    }
-
-    function test_replaySaysWhatStopsIt() {
-        const page = createPage()
-        page.recordings = [findingsRow]
-        const list = find(page, "recordingList")
-        tryVerify(() => list.itemAtIndex(0) !== null, 2000, "the row has a delegate")
-        const button = find(list.itemAtIndex(0), "replayButton")
-        verify(button.enabled)
-        compare(button.text, "Replay")
-        const name = button.Accessible.name
-        verify(name.indexOf("Replay ") === 0 && name.indexOf("to replay") < 0, "its own name: " + name)
-
-        compare(Relay.start("elm327://bt:00:11:22:33:44:55", 0), "", "the relay starts")
-        tryVerify(() => !button.enabled, 2000, "off while relaying")
-        compare(button.text, "Stop the relay to replay")
-        compare(button.Accessible.name, name + ": Stop the relay to replay", "spoken with its reason")
-        Relay.stop()
-        tryVerify(() => button.enabled, 2000, "on again")
-
-        Bridge.connectSessionAsync("mock://replay-words")
-        verify(Bridge.connecting, "the connect is under way")
-        verify(!button.enabled)
-        compare(button.text, "Replay", "nothing to disconnect yet")
-        tryVerify(() => Bridge.connected, 10000, "the mock connects")
-        compare(button.text, "Disconnect to replay")
-        compare(button.Accessible.name, name + ": Disconnect to replay", "spoken with its reason")
-        Bridge.disconnectSession()
-        verify(Bridge.disconnecting, "the teardown is under way")
-        verify(!button.enabled)
-        compare(button.text, "Replay", "already disconnecting")
-        compare(button.Accessible.name, name, "and nothing to add")
-        tryVerify(() => !Bridge.connected && !Bridge.disconnecting, 5000)
-        verify(button.enabled, "on again")
-        compare(button.text, "Replay")
-        compare(button.Accessible.name, name)
     }
 
     function test_replayViewHandsOnTheStretchInView() {

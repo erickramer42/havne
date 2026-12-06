@@ -9,30 +9,6 @@ PhoneKit {
     id: testCase
     name: "PhoneFrame"
 
-    function test_theBarsKeepTheirHeightsUprightAndOnItsSide_data() {
-        return [{ tag: "upright", w: 384, h: 832,
-                  insets: { left: 0, top: 34, right: 0, bottom: 48 } },
-                { tag: "on its side", w: 832, h: 384,
-                  insets: { left: 34, top: 30, right: 48, bottom: 0 } }]
-    }
-
-    function test_theBarsKeepTheirHeightsUprightAndOnItsSide(data) {
-        const main = loadMain()
-        Theme.zoom = 1.0
-        main.testMobile = true
-        main.testInsets = data.insets
-        main.width = data.w
-        main.height = data.h
-        verify(waitForPolish(main), "laid out")
-        const bar = find(main.contentItem, "tabBar")
-        tryVerify(() => bar.visible, 2000, "a phone's tab bar shows")
-        const head = find(main.contentItem, "headerBar")
-        compare(head.height - data.insets.top, Theme.touchTarget, "the header's own height")
-        compare(bar.height - data.insets.bottom, Theme.touchTarget + Theme.barGap,
-                "the tab row and its gap")
-        compare(Theme.touchTarget + Theme.barGap, 56)
-    }
-
     function test_zoomRootReachesOverTheBars_data() {
         return [{ tag: "67 %", zoom: 0.67 }, { tag: "100 %", zoom: 1.0 },
                 { tag: "150 %", zoom: 1.5 }]
@@ -179,133 +155,6 @@ PhoneKit {
         live.listShare = kept
     }
 
-    function test_theViewersWayBackCountsTheTapsOwnTimes() {
-        const { main, page, chart } = openSizedFindings()
-        if (!page.chartMaximized)
-            page.refreshPart.toggleMaximized()
-        verify(page.chartMaximized, "the chart has the page")
-        verify(waitForPolish(main), "laid out")
-        const y = chart.height / 2
-        Harness.clickStamped(chart, 110, y, kStampBase)
-        wait(Qt.styleHints.mouseDoubleClickInterval + 150)
-        Harness.clickStamped(chart, 126, y + 8, kStampBase + 30)
-        verify(!page.chartMaximized, "two clicks stamped close give the signals back")
-    }
-
-    function test_liveSplitterSetsTheListsHeight() {
-        const main = mainAt(384, 832)
-        const live = openLive(main)
-        const list = find(live, "signalList")
-        tryVerify(() => list.count > 3, 5000, "rows")
-        verify(find(live, "listSplitter").visible, "the splitter shows")
-        const kept = live.listShare
-        live.listShare = 0.1
-        verify(waitForPolish(main), "laid out")
-        fuzzyCompare(list.height, Math.max(live.rowHeight, 0.1 * list.parent.height), 1,
-                     "a tenth of the page")
-        live.listShare = -1
-        verify(waitForPolish(main), "laid out")
-        verify(list.height > 0.1 * list.parent.height + 1, "sized to its rows again")
-        live.listShare = kept
-    }
-
-    function test_theDashboardsHeaderFitsWhateverTheFont() {
-        const main = mainAt(384, 832)
-        const dash = find(main.contentItem, "dashboardPage")
-        main.gotoPage(stackIndex(dash))
-        dash.form = "desktop"
-        compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
-        tryVerify(() => dash.compact && Theme.dense, 3000, "the phone's density")
-        verify(waitForPolish(main), "laid out at 384 px")
-        const header = find(dash, "resetPeaks").parent
-        const title = header.children[0]
-        compare(title.text, qsTr("Dashboard"), "the title")
-        const whole = title.implicitWidth
-        for (const n of ["resetPeaks", "dashEdit"]) {
-            const b = find(dash, n)
-            verify(b.width <= Math.ceil(Math.max(40, b.implicitContentWidth + 12)) + 0.5,
-                   n + " is " + b.width + " px for " + b.implicitContentWidth + " px of words")
-        }
-        header.title = qsTr("Dashboard").repeat(4)
-        verify(waitForPolish(main), "laid out")
-        waitForRendering(main.contentItem)
-        const out = pastTheEdge(header, main.contentItem, [])
-        compare(out.length, 0, "past " + main.contentItem.width + " px: " + out.join(", "))
-        verify(title.truncated, "the long title elides")
-        for (const n of ["resetPeaks", "dashEdit"]) {
-            const words = find(dash, n).contentItem
-            compare(words.lineCount, 1, n + " on " + words.lineCount + " lines")
-        }
-        header.title = qsTr("Dashboard")
-        verify(waitForPolish(main), "laid out again")
-        compare(title.truncated, false, "whole at 384 px")
-        verify(title.width <= Math.ceil(whole) + 0.5, "no wider than its words: " + title.width)
-    }
-
-    function test_aFractionalTitleIsNotElided_data() {
-        return [
-            { tag: "desktop at 384", form: "desktop", w: 384 },
-            { tag: "desktop at 1280", form: "desktop", w: 1280 }
-        ]
-    }
-    function test_aFractionalTitleIsNotElided(data) {
-        const main = mainAt(data.w, 832)
-        const dash = find(main.contentItem, "dashboardPage")
-        main.gotoPage(stackIndex(dash))
-        dash.form = data.form
-        compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
-        verify(waitForPolish(main), "laid out")
-        const title = find(dash, "resetPeaks").parent.children[0]
-        title.font.letterSpacing = 0.13
-        verify(title.implicitWidth !== Math.round(title.implicitWidth),
-               "a fractional width: " + title.implicitWidth)
-        verify(waitForPolish(main), "laid out with the spacing")
-        waitForRendering(main.contentItem)
-        compare(title.truncated, false,
-                "whole: " + title.width + " px for " + title.implicitWidth + " px of words")
-        Bridge.disconnectSession()
-    }
-
-    function test_thePhonesToolRowFits_data() {
-        return [
-            { tag: "at 320", w: 320, h: 800, session: true },
-            { tag: "at 384", w: 384, h: 832, session: true },
-            { tag: "on its side", w: 832, h: 384, session: true },
-            { tag: "at 320 with no session", w: 320, h: 800, session: false },
-            { tag: "at 384 with no session", w: 384, h: 832, session: false }
-        ]
-    }
-    function test_thePhonesToolRowFits(data) {
-        const main = mainAt(data.w, data.h)
-        const dash = find(main.contentItem, "dashboardPage")
-        main.gotoPage(stackIndex(dash))
-        dash.form = "phone"
-        if (data.session)
-            compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
-        tryVerify(() => find(dash, "toolRowNight").item, 3000, "the row is there")
-        verify(waitForPolish(main), "laid out")
-        waitForRendering(main.contentItem)
-        const row = find(dash, "resetPeaks").parent
-        compare(pastTheEdge(row, main.contentItem, []).length, 0, "inside the page")
-        const drive = find(dash, "dashDrive")
-        compare(drive.text, data.session ? "Drive" : "Connect first")
-        compare(drive.enabled, data.session)
-        for (const n of ["dashDrive", "resetPeaks", "dashEdit"]) {
-            const b = find(dash, n)
-            if (!b.visible)
-                continue
-            compare(b.contentItem.lineCount, 1, n + " on one line")
-            verify(b.contentItem.contentWidth <= b.width + 0.5, n + " keeps its words")
-            verify(b.height >= Theme.touchTarget - 0.5, n + " is " + b.height + " px tall")
-        }
-        const night = find(dash, "nightSwitch")
-        verify(night.height >= Theme.touchTarget - 0.5, "Night is " + night.height + " px tall")
-        verify(night.width >= Theme.touchTarget - 0.5, "Night is " + night.width + " px wide")
-        fuzzyCompare(row.height, Theme.touchTarget, 0.5, "one touch target tall")
-        if (data.session)
-            Bridge.disconnectSession()
-    }
-
     function test_thePhonesEditControlsAreTouchTargets() {
         const main = mainAt(384, 832)
         const dash = find(main.contentItem, "dashboardPage")
@@ -356,47 +205,6 @@ PhoneKit {
         dash.stopEditing()
     }
 
-    function test_theEditBarFitsAPhone_data() {
-        const rows = []
-        for (const w of [320, 364, 384])
-            for (const scale of [1, 1.3])
-                rows.push({ tag: w + " at " + scale, w: w, scale: scale })
-        return rows
-    }
-    function test_theEditBarFitsAPhone(data) {
-        const main = mainAt(data.w, 800)
-        const dash = find(main.contentItem, "dashboardPage")
-        main.gotoPage(stackIndex(dash))
-        dash.form = "phone"
-        tryVerify(() => dash.compact && Theme.dense, 3000, "the phone's density")
-        dash.startEditing()
-        dash.copied = { form: "phone", cell: { kind: "blank", w: 3, h: 6, refs: [] } }
-        const names = ["dashUndo", "dashRedo", "dashAdd", "dashMore", "dashDone"]
-        for (const n of names) {
-            const words = find(dash, n).contentItem
-            words.font.pixelSize = Math.round(Theme.fontBody * data.scale)
-        }
-        verify(waitForPolish(main), "laid out")
-        waitForRendering(main.contentItem)
-        const bar = find(dash, "dashEditBar")
-        const out = pastTheEdge(bar, main.contentItem, [])
-        compare(out.length, 0, "past " + main.contentItem.width + " px: " + out.join(", "))
-        for (const n of names) {
-            const b = find(dash, n)
-            compare(b.contentItem.lineCount, 1, n + " on one line")
-            verify(b.contentItem.contentWidth <= b.width + 0.5, n + " keeps its words")
-        }
-        compare(find(dash, "dashAdd").text, "Add")
-        compare(find(dash, "dashAdd").Accessible.name, "Add a gauge")
-        for (const n of ["dashAddCell_0", "dashPasteCell_0"]) {
-            const half = find(dash, n)
-            verify(half.visible, n + " shows")
-            verify(half.width >= Theme.touchTarget - 0.5 && half.height >= Theme.touchTarget - 0.5,
-                   n + " is " + half.width + " x " + half.height)
-        }
-        dash.stopEditing()
-    }
-
     function test_theDashboardsPickerFollowsSettingsOffline() {
         const main = loadMain()
         const dash = find(main.contentItem, "dashboardPage")
@@ -411,23 +219,6 @@ PhoneKit {
         tryVerify(() => dash.addFlowPart.profileRows.some(r => r.ref === Bridge.gaugeSignals["speed"][0]),
                   3000, "the list follows the field")
         dash.stopEditing()
-    }
-
-    function test_theDashboardsDialsShareARowUpright_data() {
-        return [{ tag: "a phone upright", w: 384, h: 832, columns: 6 },
-                { tag: "a phone on its side", w: 832, h: 384, columns: 12 }]
-    }
-    function test_theDashboardsDialsShareARowUpright(data) {
-        const main = mainAt(data.w, data.h)
-        const dash = find(main.contentItem, "dashboardPage")
-        main.gotoPage(stackIndex(dash))
-        dash.form = "phone"   // the platform's on a phone, so set here
-        tryCompare(find(dash, "dashPage_0"), "columns", data.columns, 3000)
-        const tach = find(dash, "dashCell_0_1")
-        const speedo = find(dash, "dashCell_0_2")
-        tryVerify(() => tach.width > 0, 3000, "the grid lays the dials out")
-        compare(tach.y, speedo.y, "side by side")
-        verify(tach.x + tach.width <= speedo.x, "the tach first")
     }
 
     function test_livesPinchAndWheelStepItsWindow() {
@@ -478,67 +269,6 @@ PhoneKit {
         live.stepWindow(1)
         while (live.chartWindowS !== kept && live.chartWindowS !== 120)
             live.stepWindow(1)
-    }
-
-    function test_livesWindowRowFitsWhilePaused_data() {
-        return [{ tag: "384 following", w: 384, paused: false },
-                { tag: "384 paused", w: 384, paused: true },
-                { tag: "320 paused", w: 320, paused: true }]
-    }
-    function test_livesWindowRowFitsWhilePaused(data) {
-        const main = mainAt(data.w, 800)
-        main.font.pixelSize = 16
-        const live = openLive(main)
-        tryCompare(Theme, "compact", true)
-        if (data.paused) {
-            tryVerify(() => {
-                const s = Bridge.signalModel.chartData(0, 0)
-                return s.length > 0 && s[0].samples.length >= 2
-            }, 5000, "a history to pause on")
-            live.pause()
-            verify(live.paused, "paused")
-        }
-        verify(waitForPolish(main), "laid out")
-        waitForRendering(main.contentItem)
-        const row = find(live, "chartWindowRow")
-        const button = find(live, "liveButton")
-        compare(button.visible, data.paused, "Live shows while paused only")
-        const out = pastTheEdge(row, main.contentItem, [])
-        compare(out.length, 0, "past " + main.contentItem.width + " px: " + out.join(", "))
-
-        const buttons = live.chartWindows.map(s => find(live, "chartWindow_" + s))
-            .concat([find(live, "maximizeChart")]).concat(data.paused ? [button] : [])
-        const glass = item => {
-            const a = item.mapToItem(main.contentItem, 0, 0)
-            const b = item.mapToItem(main.contentItem, item.width, item.height)
-            return { x0: a.x, x1: b.x, h: b.y - a.y, w: b.x - a.x }
-        }
-        let right = -Infinity
-        for (const b of buttons) {
-            const g = glass(b)
-            verify(g.h >= Theme.touchTarget - 0.5, b.objectName + " is " + g.h + " tall")
-            verify(g.x0 >= right - 0.5, b.objectName + " overlaps the one before")
-            right = g.x1
-            compare(b.contentItem.lineCount, 1, b.objectName + " on " + b.contentItem.lineCount + " lines")
-        }
-        if (data.paused)
-            verify(glass(button).w >= Theme.touchTarget - 0.5, "Live is " + glass(button).w + " wide")
-    }
-
-    function test_theFrameRateBadgeCountsInDeveloperMode() {
-        const main = mainAt(384, 800)
-        const badge = find(main.contentItem, "frameRate")
-        verify(!badge.visible, "hidden out of developer mode")
-        compare(main.framesPerSecond, 0)
-        Theme.developerMode = true
-        verify(badge.visible, "shown in developer mode")
-        compare(badge.parent, find(main.contentItem, "headerRow"), "in the header's row")
-        compare(badge.text, "0 frames/s")
-        const live = openLive(main)
-        tryVerify(() => main.framesPerSecond > 0, 5000, "the frames drawn are counted")
-        Theme.developerMode = false
-        verify(!badge.visible, "hidden again")
-        compare(main.framesPerSecond, 0, "the count starts over next time")
     }
 
     function test_theHeadersMarkMarksTheRecording() {

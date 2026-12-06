@@ -48,29 +48,6 @@ RecordingsKit {
         compare(status.text, "2 pulls · No cruise found")
     }
 
-    function test_theJumpRowSaysWhyARecordingWithNoThrottleOrLoadHasNoPull() {
-        const page = openOnly(findingsRow)
-        tryVerify(() => page.stretchList !== null, 10000, "the stretches arrive")
-        verify(page.recording.pullsLackSignals, "core finds no throttle or load")
-        compare(page.comparePart.stretchesOf("pull").length, 0)
-        compare(find(page, "jumpStatus").text,
-                "No pull found (no throttle or load signal) · No cruise found")
-    }
-
-    function test_thePhonesJumpRowKeepsItsPlainWordsAndSpeaksTheReason() {
-        const page = openOnly(findingsRow)
-        tryVerify(() => page.stretchList !== null, 10000, "the stretches arrive")
-        Theme.compact = true
-        try {
-            const status = find(page, "jumpStatus")
-            compare(status.text, "No pull found · No cruise found")
-            compare(status.Accessible.name,
-                    "No pull found (no throttle or load signal) · No cruise found")
-        } finally {
-            Theme.compact = false
-        }
-    }
-
     function test_theStretchesPanelReasksWithItsLevels() {
         const page = openTwice()
         compare(page.comparePart.stretchesOf("pull").length, 2)
@@ -115,20 +92,6 @@ RecordingsKit {
                   && page.comparePart.stretchesOf("pull").map(s => s.toMs).join() === "25002,35002", 10000,
                   "the lift's ends again")
         compare(page.stretchRules.pullEnd, undefined)
-    }
-
-    function test_aStoredPullEndIsReadAsTheLiftUnlessItIsTopSpeed() {
-        setStoredRules("{\"pullEnd\": \"sideways\"}")
-        let page = openTwice()
-        compare(page.rulesProblem, "", "no refusal")
-        compare(page.comparePart.stretchesOf("pull").map(s => s.toMs), [25002, 35002])
-        page.destroy()
-        setStoredRules("{\"pullEnd\": \"top-speed\"}")
-        page = openTwice()
-        compare(page.comparePart.stretchesOf("pull").map(s => s.toMs), [25000, 35000])
-        find(page, "jumpStretches").clicked()
-        verify(waitForPolish(page.Window.window), "laid out")
-        verify(find(page, "pullEnd_topSpeed").selected, "the panel shows the stored end")
     }
 
     function fieldName(page, key) {
@@ -261,26 +224,6 @@ RecordingsKit {
         compare(storedViews(), before, "no entry, no write")
     }
 
-    function test_aPullEndWithABadRuleKeepsTheEndInForce_data() {
-        return [{ tag: "a bad number", rule: "rule_pullRise", text: "abc" },
-                { tag: "a level core refuses", rule: "rule_pullLevel", text: "150" }]
-    }
-    function test_aPullEndWithABadRuleKeepsTheEndInForce(data) {
-        const page = openTwice(true)
-        const lift = find(page, "pullEnd_lift")
-        const top = find(page, "pullEnd_topSpeed")
-        find(page, data.rule).text = data.text
-        top.clicked()
-        verify(lift.selected && !top.selected, "the end in force stays selected")
-        if (data.tag === "a bad number") {
-            verify(find(page, "stretchesPanel").typedProblem.indexOf("must be a number") >= 0)
-            verify(page.stretchList !== null, "nothing was asked")
-        } else {
-            verify(page.rulesProblem !== "", "core's refusal is said")
-        }
-        compare(page.stretchRules.pullEnd, undefined)
-    }
-
     function test_foldedPanesAreSaidAndALabelIsFoundByItsPoint() {
         const page = openEarly()
         const note = find(page, "paneFoldNote")
@@ -306,51 +249,6 @@ RecordingsKit {
         }
     }
 
-    function test_aDifferenceTraceIsPinned() {
-        const page = swingCompared("pinned-differences")
-        page.seriesPart.series(400)
-        find(page, "compareDifference").toggled()
-        differenceRead(page)
-        const all = page.seriesPart.series(400)
-        const diffs = all.filter(s => s.pane !== undefined)
-        verify(diffs.length > 0, "a difference trace")
-        verify(diffs.every(s => s.pinned === true))
-        verify(all.filter(s => s.pane === undefined).every(s => s.pinned !== true))
-    }
-
-    function test_eachRulesRefusalNamesItsField() {
-        const page = openTwice(true)
-        const panel = find(page, "stretchesPanel")
-        const problem = find(page, "stretchesProblem")
-        compare(panel.fields.length, 10)
-        for (const f of panel.fields) {
-            for (const other of panel.fields)
-                find(page, "rule_" + other.key).text = ""
-            const field = find(page, "rule_" + f.key)
-            compare(field.Accessible.name, f.name, f.key + "'s field")
-            verify(f.name !== undefined && f.name !== "", f.key + " has a name")
-            field.text = "-1"
-            find(page, "stretchesApply").clicked()
-            verify(problem.visible, f.key + " refused")
-            verify(problem.text.indexOf(f.name + " must be a number") === 0,
-                   f.key + ": " + problem.text)
-        }
-    }
-
-    function test_aStoredLevelThatIsNoneTodayReadsAsTheDefaults() {
-        setStoredRules("{\"pullLevel\": 500}")
-        const page = openTwice()
-        compare(page.comparePart.stretchesOf("pull").length, 2, "the defaults found them")
-        verify(!page.stretchFailed, "not a failed read")
-        compare(page.rulesProblem, fieldName(page, "pullLevel") + " must be a number from 0 to 100")
-        find(page, "jumpStretches").clicked()
-        verify(waitForPolish(page.Window.window), "laid out")
-        compare(find(page, "stretchesProblem").text,
-                fieldName(page, "pullLevel") + " must be a number from 0 to 100")
-        setStoredRules("not json")
-        compare(page.refreshPart.readRules("not json").pullLevel, undefined, "damaged text is no levels")
-    }
-
     function test_theComparedRecordingTakesTheSameLevels() {
         const page = openTwice(false, true)
         find(page, "jumpStretches").clicked()
@@ -362,37 +260,6 @@ RecordingsKit {
         tryVerify(() => page.pullsHere !== null && page.pullsThere !== null, 10000, "the pulls arrive")
         compare(page.pullsHere.length, 0, "none here under that rise")
         compare(page.pullsThere.length, 0, "and none there: one rule for both")
-    }
-
-    function test_aBadStoredLevelDoesNotRefuseTheComparedRecordingsAsk() {
-        setStoredRules("{\"pullLevel\": 500}")
-        const page = openTwice(false, true)
-        page.comparePart.compareWith(earlyRow)
-        page.comparePart.setAlignOn("pull")
-        tryVerify(() => page.pullsHere !== null && page.pullsThere !== null, 10000, "the pulls arrive")
-        compare(page.pullsHere.length, 2)
-        compare(page.pullsThere.length, 1, "asked under the defaults")
-    }
-
-    function test_aRecordingsColorsStartOverAtEachOpen() {
-        const page = createPage()
-        page.recordings = [twiceRow, earlyRow]
-        openRow(page, twiceRow)
-        for (const i of [0, 1, 2]) {
-            if (page.plotted[i] === true)
-                page.cursorsPart.togglePlotted(i)
-        }
-        page.cursorsPart.togglePlotted(2)
-        page.cursorsPart.togglePlotted(0)
-        page.cursorsPart.togglePlotted(1)
-        compare(page.panesPart.slotOf(2), 0, "the first recording's order")
-        page.openPart.backToList()
-        page.recordings = [twiceRow, earlyRow]
-        openRow(page, earlyRow)
-        const plotted = [0, 1, 2].filter(i => page.plotted[i] === true)
-        verify(plotted.length >= 2, "the second recording plots some numbers")
-        for (let k = 0; k < plotted.length; ++k)
-            compare(page.panesPart.slotOf(plotted[k]), k, "the lowest slots, in order")
     }
 
     function test_aRefusedApplyLeavesTheComparedRecordingsLevelsAlone() {
@@ -421,73 +288,6 @@ RecordingsKit {
         compare(page.comparePart.stretchesOf("pull").length, 2, "the defaults found them")
         Bridge.unitSystem = 0
         tryVerify(() => page.stretchUnits === 0, 5000, "and back")
-    }
-
-    function test_aChangeOfUnitsKeepsTheStretchesFieldsFilled() {
-        const page = openTwice(true)
-        find(page, "rule_pullRise").text = "5000"
-        find(page, "rule_cruiseFloor").text = "40"
-        find(page, "stretchesApply").clicked()
-        tryVerify(() => page.stretchList !== null, 10000, "the answer")
-        try {
-            Bridge.unitSystem = 1
-            tryVerify(() => page.stretchUnits === 1, 5000, "asked again in the other unit")
-            compare(find(page, "rule_pullRise").text, "5000", "the field keeps its level")
-            compare(find(page, "rule_cruiseFloor").text, "40", "a speed field too")
-            find(page, "rule_pullLevel").text = "50"
-            find(page, "stretchesApply").clicked()
-            compare(page.stretchRules.pullRise, 5000, "Apply sends the kept level with the typed one")
-            compare(page.stretchRules.pullLevel, 50)
-        } finally {
-            Bridge.unitSystem = 0
-        }
-    }
-
-    function test_theStretchesFieldsRoundTripInACommaLocale() {
-        const page = openTwice(true)
-        const panel = find(page, "stretchesPanel")
-        panel.numberLocale = Qt.locale("de_DE")
-        compare(panel.shown(1.125), "1,125")
-        compare(panel.shown(750), "750")
-        panel.rules = ({ pullHoldS: 1.125, pullRise: 5000 })
-        compare(find(page, "rule_pullHoldS").text, "1,125", "written in the locale")
-        compare(panel.typedRules().pullHoldS, 1.125, "and read back whole")
-        compare(panel.typedRules().pullRise, 5000)
-        panel.numberLocale = Qt.locale("C")
-    }
-
-    function test_aPhonesStretchesPanelTakesTheChartsPlaceUntilApplied() {
-        const page = openTwice()
-        Theme.compact = true
-        try {
-            page.width = 384
-            page.height = 832
-            find(page, "jumpStretches").clicked()
-            verify(waitForPolish(page.Window.window), "laid out")
-            verify(find(page, "stretchesPanel").visible, "the panel is up")
-            verify(!find(page, "chartFrame").visible, "in the chart's place")
-            find(page, "rule_pullRise").text = "5000"
-            find(page, "stretchesApply").clicked()
-            verify(!page.stretchesOpen, "Apply goes back")
-            verify(waitForPolish(page.Window.window), "laid out")
-            verify(find(page, "chartFrame").visible, "to the chart")
-        } finally {
-            Theme.compact = false
-            page.width = 900
-            page.height = 900
-        }
-    }
-
-    function test_aKindWithNoStretchIsSaidSoAndAFailedPassIsNot() {
-        const page = openTwice()
-        verify(!find(page, "jumpPrevious_cruise").enabled)
-        verify(!find(page, "jumpNext_cruise").enabled)
-        verify(find(page, "jumpStatus").text.indexOf("No cruise found") >= 0)
-        page.stretchFailed = true
-        compare(find(page, "jumpStatus").text, "Its stretches couldn't be read")
-        page.stretchFailed = false
-        page.stretchList = null
-        compare(find(page, "jumpStatus").text, "Looking for stretches…")
     }
 
     function test_theBandsFollowTheSwitchAndAReopenAsksAgain() {

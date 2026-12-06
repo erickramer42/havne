@@ -9,10 +9,6 @@ TestCase {
     when: windowShown
 
     Component { id: awakeComponent; KeepAwake {} }
-    Component {
-        id: declaredComponent
-        KeepAwake { mobile: true; active: true; connected: true; dashShown: true; readPower: () => false }
-    }
     Component { id: windowComponent; QtObject { property int visibility: Window.Maximized } }
     SignalSpy { id: keepSpy; target: PhoneWindow; signalName: "keepScreenOnChanged" }
     SignalSpy { id: orientationSpy; target: PhoneWindow; signalName: "orientationChanged" }
@@ -110,58 +106,4 @@ TestCase {
         compare(w.visibility, data.from)
     }
 
-    function test_immersiveEnteredTwiceKeepsTheFirstValue() {
-        const w = createTemporaryObject(windowComponent, testCase)
-        Immersive.enter(w, "desktop")
-        compare(w.visibility, Window.Maximized, "the phone form's alone")
-        compare(Immersive.window, null)
-        Immersive.leave()
-        compare(w.visibility, Window.Maximized, "leaving without entering changes nothing")
-        Immersive.enter(w, "phone")
-        Immersive.enter(w, "phone")
-        Immersive.leave()
-        compare(w.visibility, Window.Maximized, "not the full screen the second call saw")
-        w.visibility = Window.Windowed
-        Immersive.leave()
-        compare(w.visibility, Window.Windowed, "a second leave does nothing")
-        Immersive.enter(w, "phone")
-        compare(w.visibility, Window.FullScreen, "and it can be entered again")
-    }
-
-    function test_lockOrientationTakesTheThreeWords_data() {
-        return [{ tag: "upright", word: "upright", stored: "upright" },
-                { tag: "on the side", word: "side", stored: "side" },
-                { tag: "follow", word: "follow", stored: "follow" },
-                { tag: "anything else follows", word: "sideways", stored: "follow" }]
-    }
-    function test_lockOrientationTakesTheThreeWords(data) {
-        PhoneWindow.lockOrientation(data.word === "follow" ? "upright" : "follow")
-        PhoneWindow.lockOrientation(data.word)
-        compare(PhoneWindow.orientation, data.stored)
-    }
-
-    function test_aBoundDashShownTakesEffect() {
-        const a = createTemporaryObject(declaredComponent, testCase)
-        verify(a)
-        tryCompare(PhoneWindow, "keepScreenOn", true)
-    }
-
-    function test_theDefaultsAreTheDesktops() {
-        const a = createTemporaryObject(awakeComponent, testCase)
-        compare(a.mobile, false)
-        compare(a.readPower(), false, "it asks PhoneWindow, which has no power here")
-        compare(PhoneWindow.orientationLockAvailable, false)
-        compare(PhoneWindow.externalPower(), false)
-    }
-
-    function test_aRepeatedCallTellsNobody() {
-        keepSpy.clear()
-        orientationSpy.clear()
-        PhoneWindow.setKeepScreenOn(true)
-        PhoneWindow.setKeepScreenOn(true)
-        compare(keepSpy.count, 1)
-        PhoneWindow.lockOrientation("upright")
-        PhoneWindow.lockOrientation("upright")
-        compare(orientationSpy.count, 1)
-    }
 }

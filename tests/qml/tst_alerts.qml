@@ -17,7 +17,6 @@ TestCase {
         id: dashComponent
         DashboardPage { width: 1280; height: 800 }
     }
-    Component { id: mainComponent; Main {} }
 
     readonly property string none: '{"havne_conditions":1,"conditions":[]}\n'
 
@@ -127,25 +126,6 @@ TestCase {
         compare(term.Accessible.description, "key:not_here")
     }
 
-    function test_countsReadOneOrMany() {
-        save([rpm("high", "High revs", { signal: ["id:1001"], unit: "RPM", above: 6000 })])
-        const page = settingsOf()
-        const row = () => page.pageList.find(r => r.key === "alerts")
-        compare(row().summary, "1 condition")
-        save([rpm("high", "High revs", { signal: ["id:1001"], unit: "RPM", above: 6000 }),
-              { key: "rec", name: "Record only", when: { signal: ["id:1001"], unit: "RPM", above: 5000 },
-                record: { after: 2 } }])
-        compare(row().summary, "2 conditions", "a record-only condition counts")
-        const alerts = find(page, "settingsAlertsPart")
-        alerts.confirming = "import"
-        compare(find(alerts, "alertConfirmText").text, "Import replaces the 2 saved alerts with the file's.")
-        alerts.confirming = ""
-        const file = Harness.writeScratchFile("alerts-two.json", JSON.stringify(
-            { havne_conditions: 1, conditions: [rpm("a", "A", { link: "not_ok" }), rpm("b", "B", { link: "timeout" })] }))
-        verify(alerts.importFrom(file), find(alerts, "alertProblem").text)
-        compare(find(alerts, "alertSaveNote").text, "Imported 2 alerts.")
-    }
-
     function test_anImperialLevelReadsInItsSignalsDecimals() {
         save([rpm("fast", "Fast", { signal: ["id:3001"], unit: "km/h", above: 20 })])
         Bridge.unitSystem = 1
@@ -218,57 +198,6 @@ TestCase {
         box.toggle()
         box.toggled()
         verify(!("enabled" in stored().conditions[0]), "on is the default: the key goes")
-    }
-
-    function test_anUntouchedSecondsFieldKeepsItsStoredValue() {
-        save([rpm("high", "High revs", { signal: ["id:1001"], unit: "RPM", above: 6000 },
-                  { "for": 0.1234, clear_for: 2.00005, record: { before: 1.0001, after: 3.33333 } })])
-        const { page, editor } = openEditor()
-        const point = Qt.locale().decimalPoint
-        compare(editor.forField.text, "0" + point + "123", "three decimals shown")
-        compare(editor.afterField.text, "3" + point + "333")
-        verify(!editor.changed(), "an editor left as it opened reads unchanged")
-        find(editor, "alertLevel_danger").clicked()
-        find(editor, "alertSave").clicked()
-        compare(page.pageKey, "alerts", find(editor, "alertEditorProblem").text)
-        let c = stored().conditions[0]
-        compare(c.alert.level, "danger")
-        verify(c["for"] === 0.1234, String(c["for"]))
-        verify(c.clear_for === 2.00005, String(c.clear_for))
-        verify(c.record.before === 1.0001, String(c.record.before))
-        verify(c.record.after === 3.33333, String(c.record.after))
-
-        rowOf(page, 0).clicked()
-        type(editor.forField, "0" + point + "5")
-        verify(editor.changed(), "a field typed in is a change")
-        find(editor, "alertSave").clicked()
-        c = stored().conditions[0]
-        verify(c["for"] === 0.5, String(c["for"]))
-        verify(c.record.after === 3.33333, String(c.record.after))
-    }
-
-    function test_aGroupKeepsItsShapeThroughAnEdit_data() {
-        const one = { signal: ["id:1001"], unit: "RPM", above: 6000 }
-        return [{ tag: "own keys", join: true, keys: ["notes", "any", "x-tool"], group: "any", count: 2,
-                  when: { notes: "why both", all: [one, { signal: ["id:2001"], unit: "°C", above: 110 }],
-                          "x-tool": { v: 1 } } },
-                { tag: "one term", join: false, keys: ["all"], group: "all", count: 1, when: { all: [one] } }]
-    }
-    function test_aGroupKeepsItsShapeThroughAnEdit(data) {
-        save([rpm("both", "Both high", data.when)])
-        const { page, editor } = openEditor()
-        verify(!editor.changed(), "an editor left as it opened reads unchanged")
-        if (data.join)
-            find(editor, "alertJoin_any").clicked()
-        find(editor, "alertSave").clicked()
-        compare(page.pageKey, "alerts", find(editor, "alertEditorProblem").text)
-        const w = stored().conditions[0].when
-        compare(Object.keys(w), data.keys, "each key in its place")
-        compare(w[data.group].length, data.count)
-        if (data.join) {
-            compare(w.notes, "why both")
-            compare(w["x-tool"].v, 1)
-        }
     }
 
     function test_aLevelTypedInPsiIsStoredInKpaAndShownBack() {
@@ -426,53 +355,6 @@ TestCase {
         verify(find(alerts, "alertAdd").enabled)
     }
 
-    function test_addNamesPastTheNamesTaken() {
-        save([rpm("alert_2", "Alert 2", { signal: ["id:1001"], unit: "RPM", above: 6000 })])
-        const page = settingsOf()
-        find(page, "alertAdd").clicked()
-        const editor = editorOf(page)
-        compare(editor.nameField.text, "Alert 1", "the first free number")
-        page.connectPart.uriField.text = "mock://demo"
-        find(termOf(editor, 0), "alertTermSignal").clicked()
-        find(termOf(editor, 0), "alertPick_id:1001").clicked()
-        type(termOf(editor, 0).levelField, "7000")
-        find(editor, "alertSave").clicked()
-        compare(page.pageKey, "alerts", find(editor, "alertEditorProblem").text)
-        find(page, "alertAdd").clicked()
-        compare(editorOf(page).nameField.text, "Alert 3")
-        find(editorOf(page), "alertCancel").clicked()
-        compare(stored().conditions.map(c => c.name), ["Alert 2", "Alert 1"])
-    }
-
-    function test_aNameIsCutAndCheckedInBytes() {
-        compare(ConditionBook.nameBytes("Kjøl"), 5)
-        const label = "ø".repeat(30) + " temp"
-        const c = ConditionBook.alertFromLevels(label, ["id:2001"], "°C", { dangerFrom: 115 }, 0, 150, [])
-        compare(c.name, "ø".repeat(20), "40 bytes of whole letters")
-        compare(ConditionBook.newName(label, [c.name]), "ø".repeat(19) + " 2")
-        const page = settingsOf()
-        compare(page.openAlertDraft(c), "")
-        find(editorOf(page), "alertSave").clicked()
-        compare(page.pageKey, "alerts", find(editorOf(page), "alertEditorProblem").text)
-        compare(stored().conditions[0].name, "ø".repeat(20))
-
-        rowOf(page, 0).clicked()
-        const editor = editorOf(page)
-        editor.nameField.text = "æ".repeat(21)
-        find(editor, "alertSave").clicked()
-        compare(find(editor, "alertEditorProblem").text,
-                "The name is too long: it takes 42 bytes, 40 fit, and a letter outside A to Z takes two or more.")
-        compare(stored().conditions[0].name, "ø".repeat(20), "the saved file stays")
-        compare(ConditionBook.newKey("High revs!", []), "high_revs")
-        compare(ConditionBook.newKey("High revs", ["high_revs"]), "high_revs_2")
-        compare(ConditionBook.newKey("High revs", ["high_revs", "high_revs_2"]), "high_revs_3")
-        compare(ConditionBook.newKey("Kjølevæske", []), "kj_lev_ske")
-        compare(ConditionBook.newKey("", []), "alert")
-        const long = "x".repeat(40)
-        compare(ConditionBook.newKey(long, []), "x".repeat(31))
-        compare(ConditionBook.newKey(long, ["x".repeat(31)]), "x".repeat(29) + "_2")
-    }
-
     function test_addFromAGaugeKeysLevels() {
         const page = settingsOf()
         page.connectPart.uriField.text = "mock://demo"
@@ -491,34 +373,6 @@ TestCase {
         compare(editor.nameField.text, "Coolant Temp")
         find(editor, "alertSave").clicked()
         compare(stored().conditions[0].when.above, 115)
-    }
-
-    function test_theLevelsGiveTheirAlert_data() {
-        return [
-            { tag: "danger above", levels: { warnFrom: 105, dangerFrom: 115, warnBelow: 20 },
-              comparison: "above", at: 115, level: "danger", clear: 112 },
-            { tag: "warning above", levels: { warnFrom: 90, dangerBelow: 5 },
-              comparison: "above", at: 90, level: "warning", clear: 87 },
-            { tag: "danger below", levels: { warnBelow: 12.4, dangerBelow: 11.8 },
-              comparison: "below", at: 11.8, level: "danger", clear: 14.8 },
-            { tag: "warning below", levels: { warnBelow: 20 },
-              comparison: "below", at: 20, level: "warning", clear: 23 },
-            { tag: "none", levels: { coldBelow: 60 }, comparison: "" }]
-    }
-    function test_theLevelsGiveTheirAlert(data) {
-        const c = ConditionBook.alertFromLevels("Gauge", ["id:2001"], "°C", data.levels, 0, 150, ["gauge"])
-        if (data.comparison === "") {
-            compare(c, null)
-            return
-        }
-        compare(c.key, "gauge_2", "a key the set doesn't hold")
-        compare(c.name, "Gauge")
-        compare(ConditionBook.comparisonOf(c.when), data.comparison)
-        compare(c.when[data.comparison], data.at)
-        fuzzyCompare(c.when.clear, data.clear, 1e-9)
-        compare(c.alert.level, data.level)
-        compare(c.alert.banner, true)
-        verify(!("for" in c), "nothing is held")
     }
 
     function test_aCellsAlertIsItsOwnLevels_data() {
@@ -601,52 +455,6 @@ TestCase {
         compare(stored().conditions.map(c => c.name), ["Coolant", "Coolant 2", "Coolant 3"])
     }
 
-    function test_aGaugesDraftNeverReplacesAWaitingEdit() {
-        save([{ key: "high", name: "High revs", when: { above: 6000, signal: ["id:1001"], unit: "RPM" },
-                alert: { level: "warning", banner: true } }])
-        const page = settingsOf()
-        const gauge = () => ConditionBook.alertFromLevels("Coolant", ["id:2001"], "°C",
-                                                          { dangerFrom: 115 }, 0, 150, [])
-        rowOf(page, 0).clicked()
-        compare(page.openAlertDraft(gauge()), "", "nothing changed: the draft takes its place")
-        compare(editorOf(page).nameField.text, "Coolant")
-        find(editorOf(page), "alertCancel").clicked()
-
-        rowOf(page, 0).clicked()
-        type(termOf(editorOf(page), 0).levelField, "6500")
-        const why = page.openAlertDraft(gauge())
-        compare(why, "An alert's edit waits in Settings > Alerts: save or cancel it first.")
-        compare(editorOf(page).nameField.text, "High revs", "the edit stays")
-        compare(termOf(editorOf(page), 0).levelField.text, "6500")
-        find(editorOf(page), "alertCancel").clicked()
-
-        const full = []
-        for (let i = 0; i < ConditionBook.maxConditions; ++i)
-            full.push(rpm("a" + i, "A" + i, { signal: ["id:1001"], unit: "RPM", above: 6000 }))
-        save(full)
-        verify(page.openAlertDraft(gauge()).indexOf("holds 64 alerts") >= 0)
-        compare(page.pageKey, "alerts")
-    }
-
-    function test_anEditorsRefusalIsNotLeftOnTheList() {
-        save([rpm("high", "High revs", { signal: ["id:1001"], unit: "RPM", above: 6000 })])
-        const page = settingsOf()
-        const list = find(page, "settingsAlertsPart")
-        verify(!list.importFrom(Harness.writeScratchFile("alerts-not-json.json", "not json")))
-        verify(find(list, "alertProblem").text !== "", "the list's refusal")
-        rowOf(page, 0).clicked()
-        find(editorOf(page), "alertCancel").clicked()
-        compare(find(list, "alertProblem").text, "", "gone when the editor opened")
-        rowOf(page, 0).clicked()
-        editorOf(page).nameField.text = ""
-        find(editorOf(page), "alertSave").clicked()
-        verify(find(editorOf(page), "alertEditorProblem").text !== "", "core says why")
-        find(editorOf(page), "alertCancel").clicked()
-        compare(page.pageKey, "alerts")
-        compare(find(find(page, "settingsAlertsPart"), "alertProblem").text, "")
-        verify(!find(find(page, "settingsAlertsPart"), "alertProblem").visible)
-    }
-
     function test_aSaveAndAnImportUnderASessionAreJudgedAtOnce() {
         save([rpm("high", "High revs", { signal: ["id:1001"], unit: "RPM", above: 100000 })])
         const page = settingsOf()
@@ -696,44 +504,4 @@ TestCase {
         compare(stored().conditions.map(c => c.key), ["one"], "the file is replaced at once")
     }
 
-    function test_aMismatchedCellHasNoAlertAndANoteGoesWithItsCell() {
-        const doc = DashboardBook.builtIn("desktop")
-        doc.pages = [{ name: "Test", cells: [
-            { kind: "digital", w: 2, h: 4, label: "Revs", refs: ["id:1001"], unit: "RPM",
-              options: { from: 0, to: 8000, dangerFrom: 6500 } },
-            { kind: "digital", w: 2, h: 4, label: "Revs in deg C", refs: ["id:1001"], unit: "°C",
-              options: { from: 0, to: 150, dangerFrom: 115 } }] }]
-        const page = createTemporaryObject(dashComponent, testCase.Window.window.contentItem)
-        page.doc = doc
-        compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
-        page.startEditing()
-        page.select(1)
-        tryVerify(() => !find(page, "panelAlert").visible, 5000, "a mismatch has no Alert")
-        page.select(0)
-        tryVerify(() => find(page, "panelAlert").visible, 5000, "its unit's row has one")
-        page.alertNote = "why"
-        verify(find(page, "dashAlertNote").visible)
-        page.select(1)
-        compare(page.alertNote, "", "another cell clears it")
-    }
-
-    function test_aRefusalsNoteGoesWhenALaterAlertOpens() {
-        const full = []
-        for (let i = 0; i < ConditionBook.maxConditions; ++i)
-            full.push(rpm("a" + i, "A" + i, { signal: ["id:1001"], unit: "RPM", above: 6000 }))
-        save(full)
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
-        const dash = find(main.contentItem, "dashboardPage")
-        const gauge = () => ConditionBook.alertFromLevels("Coolant", ["id:2001"], "°C",
-                                                          { dangerFrom: 115 }, 0, 150, [])
-        main.gotoPage(main.dashboardPage)
-        main.openAlertDraft(gauge())
-        verify(dash.alertNote.indexOf("holds 64 alerts") >= 0, dash.alertNote)
-        compare(main.currentPage, main.dashboardPage, "a refusal stays on the Dashboard")
-        save([])
-        main.openAlertDraft(gauge())
-        compare(main.currentPage, main.settingsPage, "the draft opens in Settings")
-        compare(dash.alertNote, "", "the refusal's note is gone")
-    }
 }

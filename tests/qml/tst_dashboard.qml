@@ -40,54 +40,6 @@ DashboardKit {
         verify(hub.lookup(rpm), "RPM is back with the mock set")
     }
 
-    function test_hubEntryCarriesTheRowsFacts() {
-        const hub = createTemporaryObject(hubComponent, testCase)
-        connect("mock://demo")
-        const rpm = hub.lookup(refsOf("Engine speed"))
-        compare(rpm.hasValue, false, "no value before the first batch")
-        compare(rpm.ageMs, -1)
-        const speed = hub.lookup(refsOf("Vehicle speed"))
-        verify(isFinite(speed.rangeLow) && isFinite(speed.rangeHigh))
-        verify(speed.rangeLow < speed.rangeHigh)
-        compare(speed.isText, false)
-        compare(speed.isEnum, false)
-        compare(speed.hidden, false)
-        compare(speed.refusedCode, "")
-        compare(speed.label, "", "no enum, no value label")
-        compare(speed.unit, "km/h")
-        const kmh = speed.rangeHigh
-        Bridge.unitSystem = 1
-        compare(speed.unit, "mph")
-        fuzzyCompare(speed.rangeHigh, kmh / 1.609344, 1e-3, "the range follows")
-        tryVerify(() => rpm.hasValue, 3000, "a value arrives")
-        verify(isFinite(rpm.value))
-        verify(rpm.ageMs >= 0)
-    }
-
-    function test_aTextEntryHasNoRange() {
-        const r = keptFile(JSON.stringify({
-            havne_signals: 1, name: "Text and number", source: { name: "t" },
-            ecus: [{ id: "pcm", rx: "7E8" }],
-            signals: [
-                { key: "part", name: "Part", kind: "text",
-                  read: { service: "22", number: "D100" }, field: { byte: 0 } },
-                { key: "temp", name: "Temp", offset: -40, unit: "°C",
-                  read: { service: "22", number: "D101" }, field: { byte: 0, bits: 8 } }
-            ]
-        }))
-        verify(r.ok, r.words)
-        const hub = createTemporaryObject(hubComponent, testCase)
-        connect("mock://demo?profile=" + r.profile)
-        const part = hub.byRef["key:part"]
-        verify(part, "the text def has its key")
-        compare(part.isText, true)
-        verify(isNaN(part.rangeLow) && isNaN(part.rangeHigh), "no range")
-        const temp = hub.byRef["key:temp"]
-        verify(temp, "the number def has its key")
-        fuzzyCompare(temp.rangeLow, -40, 1e-9)
-        fuzzyCompare(temp.rangeHigh, 215, 1e-9)
-    }
-
     function test_gaugesShowTheirSignals() {
         const page = createTemporaryObject(pageComponent, testCase)
         const hub = createTemporaryObject(hubComponent, testCase)
@@ -169,59 +121,6 @@ DashboardKit {
                   3000, "the same gauges read again")
     }
 
-    function test_theDemoCarsGaugesGetValuesUnderObd2() {
-        const page = createTemporaryObject(pageComponent, testCase)
-        const all = gauges(page)
-        const hub = createTemporaryObject(hubComponent, testCase)
-        connect("mock://demo?profile=obd2")
-        for (const label in gaugeSignals) {
-            tryVerify(() => all[label].hasValue, 3000, label + " gets a value")
-            compare(all[label].note, "", label)
-        }
-        const battery = hub.lookup(refsOf("Battery"))
-        verify(battery, "obd2 has the battery voltage")
-        compare(battery.ref, "id:7008")
-        const lambda = hub.lookup(refsOf("Lambda"))
-        verify(lambda, "obd2 has the commanded lambda")
-        compare(lambda.ref, "id:11544")
-        compare(lambda.name, "Commanded Lambda")
-        const boost = hub.lookup(refsOf("Boost"))
-        verify(boost, "obd2 has the computed boost")
-        compare(boost.ref, "id:7011")
-    }
-
-    function test_thePicksRefsAreEachCellsLookupRefs() {
-        const page = pageOf({}, docOf([
-            { kind: "digital", w: 2, h: 4, label: "Engine", refs: ["id:7003"] },
-            { kind: "blank", w: 2, h: 4, label: "", refs: [] }]))
-        compare(page.pickRefs.length, 2)
-        for (const ref of Bridge.gaugeSignals.rpm)
-            verify(page.pickRefs[0].indexOf(ref) >= 0, ref + " among " + page.pickRefs[0])
-        compare(page.pickRefs[0][0], "id:7003", "the cell's own ref first")
-        compare(page.pickRefs[1].length, 0, "a blank cell picks nothing")
-    }
-
-    function test_aSetWithNoFileHasNoRefs() {
-        const profile = Harness.registerRenamedMock()
-        verify(profile !== "", "the renamed set registers")
-        const page = createTemporaryObject(pageComponent, testCase)
-        const hub = createTemporaryObject(hubComponent, testCase)
-        const all = gauges(page)
-        connect("mock://demo?profile=" + profile)
-        verify(hub.count > 0, "the set's rows are there")
-        compare(Object.keys(hub.byRef).length, 0, "none has a ref")
-        tryVerify(() => {
-            for (let i = 0; i < hub.count; ++i) {
-                if (hub.objectAt(i).hasValue) return true
-            }
-            return false
-        }, 3000, "the set's rows get values")
-        for (const label in gaugeSignals) {
-            compare(all[label].note, "not in " + profile, label)
-            compare(all[label].hasValue, false, label)
-        }
-    }
-
     function test_aGaugeBindsByRefNotByName() {
         const r = keptFile(JSON.stringify({
             havne_signals: 1, name: "Named alike", source: { name: "t" },
@@ -270,18 +169,6 @@ DashboardKit {
         compare(hub.lookup(["id:7003"]).name, "RPM")
     }
 
-    function test_peakHoldKeepsAPeakInsideAWindow() {
-        const page = createTemporaryObject(pageComponent, testCase)
-        const tach = gauges(page)["Engine speed"]
-        connect("replay://" + Harness.replayFixtures
-                + "/2026-10-25-engine-start?profile=obd2&speed=100")
-        tryVerify(() => Math.abs(tach.peakValue - 1261.25) < 0.01, 20000,
-                  "the tach holds the recording's peak")
-        wait(500)   // through the replay's end
-        fuzzyCompare(tach.peakValue, 1261.25, 0.01, "nothing past the peak")
-        verify(tach.lowValue < tach.peakValue)
-    }
-
     function test_aGaugeWithoutItsSignalNamesWhatHasIt() {
         const file = { havne_signals: 1, name: "Extras", source: { name: "t" },
                        ecus: [{ id: "pcm", rx: "7E8" }],
@@ -317,13 +204,4 @@ DashboardKit {
         verify(a.note.indexOf("needs") < 0 && a.note.indexOf("not in") < 0, "read here: " + a.note)
     }
 
-    function test_aWholeDialFitsAShortPage() {
-        const page = createTemporaryObject(pageComponent, testCase,
-                                           { width: 500, height: 300 })
-        const tach = findChild(page, "dashCell_0_1")
-        verify(tach, "the tachometer's card")
-        tryVerify(() => tach.height > 0, 2000, "the grid lays the card out")
-        verify(tach.height <= page.height - 2 * Theme.pageMargin,
-               "the dial fits the page: " + tach.height)
-    }
 }

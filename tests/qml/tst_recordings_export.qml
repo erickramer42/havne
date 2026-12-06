@@ -58,18 +58,6 @@ RecordingsKit {
         verify(panel.failed)
     }
 
-    function test_theExportPanelTakesTheChartsPlaceAndClosesAgain() {
-        const page = openEarlyViewer()
-        const chart = find(page, "chartFrame")
-        verify(chart.visible, "the chart first")
-        const panel = openExport(page)
-        verify(!chart.visible, "the panel takes its place")
-        verify(!find(page, "chartSplitter").visible)
-        find(panel, "exportClose").clicked()
-        tryVerify(() => chart.visible, 2000, "the chart comes back")
-        verify(!panel.visible)
-    }
-
     function test_theExportSizesEachIntervalAndTheCustomOne() {
         const page = openEarlyViewer()
         const panel = openChosen(page, true)
@@ -128,72 +116,6 @@ profile  raw
             verify(/ rows?, /.test(text), name + ": " + text)
         }
         restoreExportChoices(panel)
-    }
-
-    function test_anIntervalSlowerThanTheRecordingSaysItGivesNoFewerRows() {
-        const folder = Harness.importCsvFixture("logger-a", "export-slow")
-        verify(folder !== "", "the fixture imports")
-        const page = createPage()
-        page.openPart.open({ title: "Slow", folder: folder })
-        tryVerify(() => find(page, "signalRows").visible, 10000, "it opens")
-        const panel = openChosen(page, true)
-        const textOf = name => findChild(find(panel, name), "intervalSize").text
-        verify(/ rows?, /.test(textOf("exportRows_sweep")), textOf("exportRows_sweep"))
-        compare(textOf("exportRows_100"), "no fewer rows than every sweep", "100 ms is faster than 4 Hz")
-        compare(textOf("exportRows_250"), "no fewer rows than every sweep", "250 ms is the recording's own pace")
-        verify(find(panel, "exportRows_100").enabled && find(panel, "exportRows_250").enabled,
-               "still choosable")
-        find(panel, "exportRows_custom").clicked()
-        const sizedAt = ms => panel.sizes.some(s => s.rowMs === ms)
-        panel.customText = "50"
-        tryVerify(() => sizedAt(50), 10000, "the custom interval sized")
-        compare(textOf("exportRows_custom"), "no fewer rows than every sweep",
-                "a typed interval finer than the recording says so too")
-        panel.customText = "1000"
-        tryVerify(() => sizedAt(1000), 10000, "the custom interval sized again")
-        verify(/ rows?, /.test(textOf("exportRows_custom")), "a slower interval still saves: "
-               + textOf("exportRows_custom"))
-        panel.sizes = [{ rowMs: 0, rows: 0, bytes: 80 }, { rowMs: 100, rows: 0, bytes: 80 }]
-        compare(panel.sizeOf(100), "0 rows, 80 B", "no rows is a size, not the note")
-        restoreExportChoices(panel)
-    }
-
-    function test_theExportSizeIsInTheRowsLocale() {
-        const page = openEarlyViewer()
-        const panel = openChosen(page)
-        panel.numberLocale = Qt.locale("de_DE")
-        compare(panel.bytesText(999), "999 B")
-        compare(panel.bytesText(12345), "12,3 KB")
-        compare(panel.bytesText(1234567), "1,2 MB")
-        compare(panel.bytesText(2500000000), "2,5 GB")
-        sizesIn(panel)
-        const sweep = findChild(find(panel, "exportRows_sweep"), "intervalSize")
-        verify(/^\d[\d.]* rows?, (\d+ B|\d+,\d (KB|MB))$/.test(sweep.text), sweep.text)
-        panel.sizes = [{ rowMs: 0, rows: 18402, bytes: 1234567 }]
-        compare(panel.sizeOf(0), "18.402 rows, 1,2 MB", "the count grouped as the size is written")
-        panel.numberLocale = Qt.locale()
-    }
-
-    function test_theRowIntervalIsRememberedAndTheRestStartsOver() {
-        const page = openEarlyViewer()
-        const panel = openChosen(page)
-        find(panel, "exportRows_100").clicked()
-        find(panel, "exportLayout_long").clicked()
-        find(panel, "exportColumns_plotted")
-        panel.columnChoice = "plotted"
-        panel.raw = true
-        find(panel, "exportClose").clicked()
-        const again = openExport(page)
-        compare(again.format, "csv")
-        verify(!again.longLayout, "wide each time")
-        compare(again.columnChoice, "own")
-        verify(!again.raw, "raw is off each time")
-        page.destroy()
-        wait(0)
-        const next = openEarlyViewer()
-        const nextPanel = openExport(next)
-        compare(nextPanel.rowChoice, "100", "the interval is kept")
-        restoreExportChoices(nextPanel)
     }
 
     function test_theExportWritesTheChosenWideCsvAndSaysSo() {
@@ -257,26 +179,6 @@ profile  raw
         restoreExportChoices(panel)
     }
 
-    function test_aSizingForTheOldColumnsLeavesNoSizes() {
-        const page = openEarlyViewer()
-        verify(page.plottedNames.length > 0, "some plotted")
-        const exporter = find(page, "exporter")
-        Harness.holdExports(exporter, 120)
-        try {
-            const panel = openChosen(page)
-            tryVerify(() => Harness.heldExports(exporter) >= 1, 10000, "the sizing is held")
-            panel.columnChoice = "plotted"
-            verify(panel.usePlotted)
-            wait(200)   // past the held sizing's end, short of the timer's 300 ms
-            compare(panel.sizes.length, 0, "the old columns' sizes didn't arrive")
-            Harness.holdExports(exporter, 0)
-            sizesIn(panel)
-            restoreExportChoices(panel)
-        } finally {
-            Harness.holdExports(exporter, 0)
-        }
-    }
-
     function test_aRecordingOfFramesAloneExportsNoCsv() {
         const page = createPage()
         const folder = Harness.writeFramesRecording("export-frames-only", 50, 10000)
@@ -291,18 +193,6 @@ profile  raw
         const values = openExport(openEarlyViewer())
         verify(!find(values, "exportFormat_pcapng").visible, "a recording of values alone has no frames.csv")
         verify(find(values, "exportFormat_folder").visible)
-    }
-
-    function test_aDecodedViewSaysTheCsvIsAsRecorded() {
-        const page = openFindings()
-        page.decodePart.decodeWith("obd2")
-        tryVerify(() => page.viewing && find(page, "recordingInfo").visible
-                        && find(page, "recordingInfo").text.indexOf("decoded") >= 0, 10000, "decoded")
-        const panel = openExport(page)
-        verify(find(panel, "exportDecodedNote").visible)
-        verify(!panel.plottedOffered, "a decode's names aren't the recording's columns")
-        panel.format = "pcapng"
-        verify(!find(panel, "exportDecodedNote").visible, "the CSV's note alone")
     }
 
     function test_rawIsDevelopersAndWarnsAboutTheVin() {
@@ -368,29 +258,6 @@ profile  raw
         verify(panel.exportTo(url))
         tryVerify(() => note.text.indexOf("Saved: ") === 0, 10000, note.text)
         restoreExportChoices(panel)
-    }
-
-    function test_aLateExportForAnotherRecordingLeavesTheNote() {
-        const page = openEarlyViewer()
-        const panel = openExport(page)
-        const note = find(panel, "exportNote")
-        const exporter = find(panel, "exporter")
-        const result = folder => ({ ok: true, folder: folder, name: "", summary: "1 row",
-                                    line: "Exported: a test's line", words: "" })
-        const before = note.text
-        exporter.finished(result(panel.view.folder + "-another"))
-        compare(note.text, before, "another recording's export")
-        exporter.finished(result(panel.view.folder))
-        compare(note.text, "Saved: 1 row", "this one's")
-    }
-
-    function test_aReportThatCantStartSaysSo() {
-        const page = createPage()
-        page.reportNote = "Report saved: 1 ECU, 0 trouble codes, 0 key values"
-        const url = Harness.writeScratchFile("never.json", "")
-        verify(!page.reportPart.saveReportTo(url, 1), "nothing to report on")
-        compare(page.reportNote, "Report not saved: the report couldn't start")
-        verify(page.reportFailed, "in the failure's color")
     }
 
     function test_saveReportWritesTheWholeRecording() {

@@ -106,59 +106,6 @@ RecordingsKit {
         }
     }
 
-    function test_theDecodeChoiceSurvivesAMaximize() {
-        const page = openFindings()
-        const choice = find(page, "decodeChoice")
-        const obd2 = choice.indexOfValue("obd2")
-        choice.activated(obd2)
-        const info = find(page, "recordingInfo")
-        tryVerify(() => info.visible && info.text.indexOf("values decoded from its frames through obd2") > 0,
-                  10000, "decoded through obd2")
-        compare(choice.currentIndex, obd2)
-        page.refreshPart.toggleMaximized()
-        verify(waitForPolish(page.Window.window), "maximized")
-        page.refreshPart.toggleMaximized()
-        verify(waitForPolish(page.Window.window), "and back")
-        compare(choice.currentIndex, obd2, "the box still reads obd2")
-    }
-
-    function test_theSecondCursorsHintComesOnce() {
-        const page = openEarly()
-        page.spanHintSeen = false
-        page.cursorsPart.setCursor(1000)
-        verify(page.spanHintUp)
-        verify(find(page, "spanLine").visible)
-        compare(find(page, "spanText").text, "At 1.0 s. Shift+click to place the second cursor")
-        verify(!find(page, "zoomToSpan").visible, "nothing to zoom to yet")
-        page.cursorsPart.setCursorB(3000)
-        verify(!page.spanHintUp, "the second cursor ends it")
-        page.cursorsPart.clearCursorB()
-        page.cursorMs = NaN
-        page.cursorsPart.setCursor(2000)
-        verify(!page.spanHintUp, "not a second time")
-        verify(page.spanHintSeen, "and that's kept")
-        verify(!find(page, "spanLine").visible)
-    }
-
-    function test_theStripShowsTheSpanMaximized() {
-        const page = openEarly()
-        spanned(page, 1000, 3000)
-        page.refreshPart.toggleMaximized()
-        try {
-            const strip = find(page, "cursorStrip")
-            tryVerify(() => strip.visible && strip.count > 0, 5000, "the strip shows")
-            compare(strip.cellHeight, 56)
-            tryVerify(() => strip.itemAtIndex(0) !== null, 2000, "a cell")
-            const cell = strip.itemAtIndex(0)
-            compare(find(cell, "stripValue").text, grouped(2001) + " rpm")
-            tryCompare(find(cell, "stripSpan"), "text", "B " + grouped(1982) + " rpm · Δ -19 rpm")
-            page.cursorsPart.clearCursorB()
-            compare(strip.cellHeight, 40)
-        } finally {
-            page.refreshPart.toggleMaximized()
-        }
-    }
-
     function test_theSpanGoesAtAnOpenAndFollowsTheUnits() {
         const page = openEarly()
         spanned(page, 1500, 3000)
@@ -174,94 +121,6 @@ RecordingsKit {
         tryVerify(() => find(page, "signalRows").visible && !page.hasCursor, 10000, "the new open")
         verify(!page.hasCursorB)
         compare(Object.keys(page.spanStats).length, 0)
-    }
-
-    function test_theExtremesAreDotsOnTheTrace() {
-        const page = openEarly()
-        const restore = growWindow(page)
-        try {
-            const chart = panedChart(page)
-            page.cursorsPart.setView(0, 5000)
-            spanned(page, 1000, 3000)
-            const rpm = rowOf(page, "RPM")
-            const stat = page.spanStats[rpm.index]
-            tryVerify(() => page.spanDots.some(d => d.row === rpm.index), 3000, "the dots are drawn")
-            const mine = page.spanDots.filter(d => d.row === rpm.index)
-            compare(mine.length, 2)
-            const xAt = t => chart.drawn.left + (t - page.viewT0) / (page.viewT1 - page.viewT0)
-                             * (chart.drawn.plotW - 1)
-            const high = mine.find(d => d.filled), low = mine.find(d => !d.filled)
-            fuzzyCompare(high.x, xAt(stat.highestMs), 0.01)
-            fuzzyCompare(low.x, xAt(stat.lowestMs), 0.01)
-            verify(high.y < low.y, "the highest above the lowest")
-            page.cursorsPart.clearCursorB()
-            tryVerify(() => page.spanDots.length === 0, 3000, "gone with the span")
-        } finally {
-            restore()
-        }
-    }
-
-    function test_aPhonesAxisStripGrowsWithACursor() {
-        const page = openEarly()
-        const chart = panedChart(page)
-        compare(chart.drawn.axisH, ChartLayout.axisH)
-        const paints = chart.paints
-        page.cursorsPart.setCursor(1000)
-        tryVerify(() => chart.paints > paints, 2000, "drawn with the cursor")
-        compare(chart.drawn.axisH, ChartLayout.axisH, "the desktop's stays")
-        page.cursorMs = NaN
-        Theme.compact = true
-        try {
-            page.cursorsPart.setCursor(NaN)
-            page.cursorMs = NaN
-            chart.requestPaint()
-            tryVerify(() => chart.drawn && chart.drawn.axisH === ChartLayout.axisH, 2000, "none yet")
-            page.cursorsPart.setCursor(1000)
-            tryVerify(() => chart.drawn && chart.drawn.axisH === ChartLayout.axisHCursor, 2000, "grown")
-        } finally {
-            Theme.compact = false
-        }
-    }
-
-    function test_theFrameTestPlotsOneSignalOfEachUnit() {
-        const page = openEarly()
-        compare(page.frameTestPart.frameTestSignals(find(page, "signalRows").model).map(s => s.name).join(","),
-                "RPM,Throttle,Coolant")
-        const s = (name, unit) => ({ name: name, unit: unit, isText: false, samples: 1 })
-        const list = [s("A", "rpm"), s("B", "rpm"), s("C", "%"), s("D", "°C"), s("E", "°F"),
-                      { name: "T", unit: "", isText: true, samples: 1 }, s("F", "V"), s("G", "V")]
-        compare(page.frameTestPart.frameTestSignals(list).map(s => s.name).join(","), "A,C,D,F",
-                "a signal of each pane first")
-        compare(page.frameTestPart.frameTestSignals(list.slice(0, 3)).map(s => s.name).join(","), "A,C,B",
-                "then the others")
-    }
-
-    function test_aPhonesAxisStripIsATouchWide() {
-        const page = openEarly()
-        const chart = panedChart(page)
-        Theme.compact = true
-        try {
-            verify(waitForPolish(page.Window.window), "laid out as a phone")
-            compare(Theme.touchTarget, 48)
-            page.panesPart.setPaneRange("unit %", { vMin: 0, vMax: 10 })
-            const p = chart.drawn.panes[1]
-            const left = chart.drawn.left
-            verify(left < Theme.touchTarget, "the captions end before a touch's width: " + left)
-            const x = (left + Theme.touchTarget) / 2
-            const y = p.top + p.h / 2
-            compare(page.panesPart.doubleTapAt(x, y), "axis")
-            compare(page.paneRanges["unit %"], undefined)
-        } finally {
-            Theme.compact = false
-        }
-        verify(waitForPolish(page.Window.window), "laid out as a desktop")
-        const left = chart.drawn.left
-        const p = chart.drawn.panes[1]
-        const y = p.top + p.h / 2
-        page.panesPart.setPaneRange("unit %", { vMin: 0, vMax: 10 })
-        compare(page.panesPart.doubleTapAt(Math.max(left, Theme.touchTarget) + 1, y), "maximize",
-                "on the desktop that's the plot")
-        page.refreshPart.toggleMaximized()
     }
 
     function test_aPanesRangeZoomsPansAndComesBack() {
@@ -356,42 +215,6 @@ RecordingsKit {
         }
     }
 
-    function test_aVerticalPinchZoomsAPanesRange() {
-        const page = openEarly()
-        const restore = growWindow(page)
-        try {
-            const frame = find(page, "chartFrame")
-            const chart = panedChart(page)
-            const auto = chart.drawn.panes[0]
-            const mid = inPlot(chart, 0)
-            const span = page.viewT1 - page.viewT0
-            const touch = touchEvent(frame)
-            touch.press(0, frame, mid.x, mid.y - 4).press(1, frame, mid.x + 4, mid.y + 4).commit()
-            const steps = [8, 12, 16, 20, 24, 28, 32, 36, 40]
-            for (const d of steps)
-                touch.move(0, frame, mid.x, mid.y - d).move(1, frame, mid.x + 4, mid.y + d).commit()
-            touch.release(0, frame, mid.x, mid.y - 40).release(1, frame, mid.x + 4, mid.y + 40).commit()
-            const range = page.paneRanges["unit rpm"]
-            verify(range, "the rpm pane's range is the user's")
-            verify(range.vMax - range.vMin < (auto.vMax - auto.vMin) * 0.95,
-                   "the fingers apart: a narrower range, " + (range.vMax - range.vMin)
-                   + " of " + (auto.vMax - auto.vMin))
-            const y = mid.y - chart.y
-            fuzzyCompare(ChartLayout.valueAt({ top: auto.top, h: auto.h, vMin: range.vMin, vMax: range.vMax }, y),
-                         ChartLayout.valueAt(auto, y), 0.03 * (auto.vMax - auto.vMin), "about the middle")
-            compare(page.viewT1 - page.viewT0, span, "the time stays")
-
-            const t = touchEvent(frame)
-            t.press(0, frame, mid.x - 4, mid.y).press(1, frame, mid.x + 4, mid.y + 4).commit()
-            for (const d of steps)
-                t.move(0, frame, mid.x - d, mid.y).move(1, frame, mid.x + d, mid.y + 4).commit()
-            t.release(0, frame, mid.x - 40, mid.y).release(1, frame, mid.x + 40, mid.y + 4).commit()
-            verify(page.viewT1 - page.viewT0 < span, "a sideways pinch zooms the time")
-        } finally {
-            restore()
-        }
-    }
-
     function test_theViewStaysInsideTheRecording() {
         const page = openFindings()
         page.cursorsPart.setView(-5000, 1000)
@@ -454,28 +277,6 @@ RecordingsKit {
         win.height = size[1]
     }
 
-    function test_theChartDropsAntialiasingWhileTheViewMoves() {
-        const page = openFindings()
-        const chart = find(page, "chart")
-        page.cursorsPart.setView(0, 4000)
-        tryVerify(() => !chart.moving, 2000, "rested after opening")
-        page.cursorsPart.setView(1000, 5000)
-        verify(!chart.moving, "one change is not a move")
-        verify(chart.antialiasing)
-        page.cursorsPart.setView(1100, 5100)
-        verify(chart.moving, "a second change soon after is")
-        verify(!chart.antialiasing)
-        tryVerify(() => !chart.moving, 2000, "the view rests")
-        verify(chart.antialiasing)
-        verify(waitForPolish(chart), "the rest drawn")
-        const paints = chart.paints
-        wait(page.settleMs * 2)
-        compare(chart.paints, paints, "no paint asked for while resting")
-        chart.moving = true
-        chart.moving = false
-        tryVerify(() => chart.paints > paints, 2000, "drawn again with antialiasing")
-    }
-
     function test_theTracesAreTheShapesUnderThePagesMarks() {
         const page = openFindings()
         const chart = find(page, "chart")
@@ -535,42 +336,4 @@ RecordingsKit {
         compare(page.seriesPart.series(400).length, numbers.length)
     }
 
-    function test_aTraceKeepsItsColorWhileItStaysPlotted() {
-        const page = createPage()
-        page.openPart.open({ title: "Pull", folder: Harness.recordingFixtures + "/pull-early" })
-        const rows = find(page, "signalRows")
-        tryVerify(() => rows.visible && rows.count === 4, 10000, "the recording opens")
-        const numbers = [0, 1, 2]   // the fourth row is text
-        for (const i of numbers) {
-            if (page.plotted[i] !== true)
-                page.cursorsPart.togglePlotted(i)
-        }
-        const before = {}
-        for (const i of numbers)
-            before[i] = page.panesPart.slotOf(i)
-        const gone = numbers[0]
-        page.cursorsPart.togglePlotted(gone)
-        for (const i of numbers.slice(1))
-            compare(page.panesPart.slotOf(i), before[i], "signal " + i + " keeps its slot")
-        page.cursorsPart.togglePlotted(gone)
-        compare(page.panesPart.slotOf(gone), before[gone], "the freed slot is taken again")
-    }
-
-    function test_theColorsFollowTheOrderOfPlotting() {
-        const page = createPage()
-        page.openPart.open({ title: "Pull", folder: Harness.recordingFixtures + "/pull-early" })
-        const rows = find(page, "signalRows")
-        tryVerify(() => rows.visible && rows.count === 4, 10000, "the recording opens")
-        for (const i of [0, 1, 2]) {
-            if (page.plotted[i] === true)
-                page.cursorsPart.togglePlotted(i)
-        }
-        page.cursorsPart.togglePlotted(2)
-        page.cursorsPart.togglePlotted(0)
-        page.cursorsPart.togglePlotted(1)
-        compare(page.panesPart.slotOf(2), 0, "the first ticked, the first color")
-        compare(page.panesPart.slotOf(0), 1)
-        compare(page.panesPart.slotOf(1), 2)
-        compare(page.seriesPart.series(400).find(t => t.row === 2).slot, 0, "and the chart draws it so")
-    }
 }

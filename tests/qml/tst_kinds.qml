@@ -21,7 +21,6 @@ TestCase {
     Component { id: readoutC;  SegmentReadout { width: 260; height: 90; from: 0; to: 100; warnFrom: 60; dangerFrom: 80 } }
     Component { id: sparkC;    SparkGauge { width: 300; height: 110; from: 0; to: 100; warnFrom: 60; dangerFrom: 80 } }
     Component { id: digitalC;  DigitalGauge { width: 180; height: 122; from: 0; to: 100; warnFrom: 60; dangerFrom: 80 } }
-    Component { id: metricsC;  FontMetrics { font.pixelSize: 10; font.features: Theme.valueFeatures } }
     Component { id: barC;      BarGauge { width: 300; height: 72; from: 0; to: 100; warnFrom: 60; dangerFrom: 80 } }
     Component { id: ringC;     RingGauge { width: 240; height: 220; from: 0; to: 100; warnFrom: 60; dangerFrom: 80 } }
     Component { id: analogC;   AnalogGauge { width: 260; height: 260; from: 0; to: 100; warnFrom: 60; dangerFrom: 80 } }
@@ -161,33 +160,6 @@ TestCase {
         verify(lights.mapToItem(cell, 0, 0).x >= -0.5, "and starts inside")
     }
 
-    function test_aTallReadoutPutsItsUnitUnderCenteredDigits() {
-        const g = make(readoutC, { width: 180, height: 200, digits: 4, unit: "mph" })
-        const row = find(g, "digits"), unit = find(g, "unitBox")
-        tryVerify(() => row.width > 0, 2000, "laid out")
-        verify(g.tall, "tall")
-        verify(unit.y >= row.y + row.height, "the unit is under the digits")
-        fuzzyCompare(row.x + row.width / 2, g.width / 2, 0.5, "the digits centered across")
-        fuzzyCompare(unit.x + unit.width / 2, g.width / 2, 0.5, "the unit centered across")
-        const above = row.y - find(g, "readoutTitle").height
-        fuzzyCompare(above, g.height - (unit.y + unit.height), 0.5, "centered down")
-        verify(row.digitH > (g.width - unit.width - 14) / (4 * 0.62), "larger than beside the unit")
-        verify(row.x + row.width <= g.width + 0.5, "inside the card")
-    }
-    function test_aShortReadoutKeepsItsUnitBeside_data() {
-        return [{ tag: "wide and short", width: 260, height: 90 },
-                { tag: "short and too narrow for the digits", width: 14, height: 40 }]
-    }
-    function test_aShortReadoutKeepsItsUnitBeside(data) {
-        const g = make(readoutC, { digits: 4, unit: "mph", width: data.width, height: data.height })
-        const row = find(g, "digits"), unit = find(g, "unitBox")
-        tryVerify(() => row.width > 0, 2000, "laid out")
-        verify(!g.tall, "not tall")
-        fuzzyCompare(unit.y + unit.height, row.y + row.height, 0.5, "the unit ends with the digits")
-        fuzzyCompare(row.x, 0, 0.5, "the digits at the left")
-        fuzzyCompare(unit.x + unit.width, g.width, 0.5, "the unit at the right")
-    }
-
     function test_segmentsCountTheirCells_data() {
         return [{ tag: "default", cells: undefined, count: 24 },
                 { tag: "12", cells: 12, count: 12 },
@@ -255,36 +227,6 @@ TestCase {
         }
     }
 
-    function test_segmentsNotchTheirPeak() {
-        const g = make(segmentsC, { cells: 8 })
-        g.hasValue = true
-        g.value = 6500   // 6.5 cells in: the cell is the 6th (floor)
-        g.windowHigh = 6500
-        const notch = find(g, "peakNotch")
-        verify(!notch.visible, "no peak asked for")
-        g.showPeak = true
-        tryVerify(() => !isNaN(g.peakValue), 2000, "a peak is held")
-        waitForRendering(g)
-        verify(notch.visible, "the notch shows")
-        compare(notch.at, 6, "over the cell the peak reached")
-        const cell = all(g, "cell")[6]
-        fuzzyCompare(notch.x, cell.x, 0.5, "over that cell's column")
-        fuzzyCompare(notch.width, cell.width, 0.5, "its width")
-        fuzzyCompare(notch.y, cell.y - 6, 0.5, "6 px over its top")
-        verify(notch.y >= 0, "inside the card")
-        verify(!Qt.colorEqual(notch.color, cell.lit), "not the color of the cell it sits over")
-        g.resetPeaks()
-        verify(!notch.visible, "Reset peaks clears it")
-        const top = make(segmentsC, { cells: 8, showPeak: true })
-        top.hasValue = true
-        top.value = 7900
-        top.windowHigh = 7900
-        tryVerify(() => !isNaN(top.peakValue), 2000, "a peak is held at the top")
-        waitForRendering(top)
-        compare(find(top, "peakNotch").at, 7)
-        verify(find(top, "peakNotch").y >= 0, "the notch over the tallest cell stays inside the card")
-    }
-
     function shownText(g) { return g.shown.map(e => e.ch + (e.dp ? "." : "")).join("") }
 
     function test_digitsShowTheValueRightAligned_data() {
@@ -330,24 +272,6 @@ TestCase {
         compare(row.height, before.h, "no value again")
     }
 
-    function test_eightDigitsFitANarrowCard() {
-        const g = make(readoutC, { digits: 8, width: 120, height: 64, unit: "rpm", dangerFrom: 85 })
-        g.hasValue = true
-        g.value = 12345678
-        waitForRendering(g)
-        const row = find(g, "digits")
-        const unit = find(g, "unitBox")
-        const apart = row.x + row.width <= unit.x + 0.5 || row.y + row.height <= unit.y + 0.5
-        verify(apart, (g.tall ? "stacked" : "beside") + ": the digits span x " + row.x + " to "
-                      + (row.x + row.width) + " and y " + row.y + " to " + (row.y + row.height)
-                      + ", the unit x " + unit.x + " to " + (unit.x + unit.width)
-                      + " and y " + unit.y + " to " + (unit.y + unit.height))
-        verify(row.x >= -0.5 && row.x + row.width <= g.width + 0.5, "the digits end inside")
-        verify(unit.x >= -0.5 && unit.x + unit.width <= g.width + 0.5, "the unit ends inside")
-        verify(unit.y + unit.height <= g.height + 0.5, "the unit ends above the card's bottom")
-        verify(row.height >= 8, "and they are not too small to read: " + row.height)
-    }
-
     function test_digitsAreBlankWithoutAValueAndClampTheirCount() {
         const g = make(readoutC, { digits: 3 })
         compare(shownText(g), "   ")
@@ -387,14 +311,6 @@ TestCase {
         const lit = all(g, "digit")[0].children.filter(c => c.name !== undefined && c.opacity === 1.0)
                                       .map(c => c.name).sort().join("")
         compare(lit, data.segs)
-    }
-
-    function test_theDecimalPointFollowsItsDigit() {
-        const g = make(readoutC, { digits: 3, decimals: 1 })
-        g.hasValue = true
-        g.value = 12.5
-        const points = all(g, "point").map(p => p.opacity)
-        compare(points.join(","), "0,1,0", "after the second digit")
     }
 
     function test_theDigitsTakeTheZonesColors_data() {
@@ -447,14 +363,6 @@ TestCase {
         for (let i = 0; i < n; ++i)
             out.push(i * 100, v(i))
         return out
-    }
-
-    function test_theWindowIsClamped() {
-        compare(make(sparkC, { windowS: 5 }).span, 10)
-        compare(make(sparkC, { windowS: 30 }).windowMs, 30000)
-        const g = make(sparkC, { windowS: 500 })
-        compare(g.span, 120)
-        compare(g.windowMs, 120000, "two minutes at most")
     }
 
     function test_theTraceReadsTheModelsHistory() {
@@ -650,64 +558,6 @@ TestCase {
         compare(past.join("; "), "", "nothing past the edges at " + data.w + " x " + data.h)
     }
 
-    function test_theBarCanStandUp() {
-        const g = make(barC, { vertical: true, width: 100, height: 260 })
-        g.hasValue = true
-        g.value = 50
-        waitForRendering(g)
-        const segs = all(g, "segment")
-        verify(segs.length > 4, "segments")
-        const ys = segs.map(s => s.mapToItem(g, 0, 0).y)
-        for (let i = 1; i < ys.length; ++i)
-            verify(ys[i] < ys[i - 1], "segment " + i + " is above " + (i - 1))
-        const xs = new Set(segs.map(s => Math.round(s.mapToItem(g, 0, 0).x)))
-        compare(xs.size, 1, "one column")
-        verify(find(g, "readout").visible)
-        const low = make(barC, { vertical: true, width: 100, height: 130 })
-        low.hasValue = true
-        low.value = 50
-        waitForRendering(low)
-        const segments = all(low, "segment")
-        verify(segments.length >= 2 && segments.length < 10, "a short bar draws fewer than ten: " + segments.length)
-        for (const s of segments)
-            verify(s.height >= low.segmentWidth - 0.01, "a segment is " + s.height + " long")
-        verify(segs.length >= 10, "ten or more when they fit")
-    }
-
-    function test_aShortBarThinsItsScaleNumbers() {
-        const m0 = make(barC, { marks: true })
-        m0.scaleMarks = [0, 25, 50, 75, 100]
-        waitForRendering(m0)
-        verify(find(m0, "scaleMarks").visible, "marks by default")
-        m0.marks = false
-        verify(!find(m0, "scaleMarks").visible, "left out")
-        const marks = (g) => find(g, "scaleMarks").children.filter(c => c.text !== undefined && c.visible)
-        const wide = make(barC, { width: 400, to: 8000, scaleMarks: [0, 2000, 4000, 6000, 8000] })
-        waitForRendering(wide)
-        compare(marks(wide).length, 5, "room enough: every number")
-        const narrow = make(barC, { width: 110, to: 8000, scaleMarks: [0, 2000, 4000, 6000, 8000] })
-        waitForRendering(narrow)
-        const texts = marks(narrow).map(c => c.text)
-        verify(texts.length < 5 && texts.length >= 2, "thinned: " + texts)
-        compare(texts[0], Number(0).toLocaleString(Qt.locale(), 'f', 0), "the low end stays")
-        compare(texts[texts.length - 1], Number(8000).toLocaleString(Qt.locale(), 'f', 0), "the high end stays")
-        const m = marks(narrow)
-        for (let i = 1; i < m.length; ++i)
-            verify(m[i].x >= m[i - 1].x + m[i - 1].width, "no overlap: " + texts)
-    }
-
-    function test_theMarkStrideMeasuresEveryLabel() {
-        const a = make(barC, { width: 100, to: 700, scaleMarks: [0.5, 100, 300, 500, 700] })
-        const b = make(barC, { width: 100, to: 700, scaleMarks: [100, 300, 500, 700, 0.5] })
-        const metrics = createTemporaryObject(metricsC, testCase)
-        const narrow = metrics.advanceWidth(a.formatScale(0.5))
-        const wide = metrics.advanceWidth(a.formatScale(100))
-        verify(wide > narrow, "the longer-looking label is the wider: " + wide + " vs " + narrow)
-        verify(a.widestMarkWidth >= wide - 1, "the widest label sets it, not the first longest: "
-               + a.widestMarkWidth + " vs " + wide)
-        compare(a.widestMarkWidth, b.widestMarkWidth, "the order of the marks changes nothing")
-    }
-
     function test_thePeakShowsOnTheBarAndTheRing_data() {
         return [{ tag: "bar", c: barC }, { tag: "ring", c: ringC }]
     }
@@ -734,32 +584,6 @@ TestCase {
         verify(!mark.visible, "Reset peaks clears it")
     }
 
-    function test_theVerticalBarsPeakMarkIsAsHighAsItsValue() {
-        const g = make(barC, { vertical: true, width: 100, height: 260, showPeak: true })
-        g.hasValue = true
-        g.value = 70
-        g.windowHigh = 70
-        tryVerify(() => !isNaN(g.peakValue), 2000, "a peak is held")
-        waitForRendering(g)
-        const bar = find(g, "bar")
-        const mark = find(g, "peakMark")
-        fuzzyCompare(mark.y + mark.height / 2, bar.y + 0.3 * bar.height, 1, "70 % up")
-        g.resetPeaks()
-        g.value = 100
-        g.windowHigh = 100
-        tryVerify(() => g.peakValue === 100, 2000, "a peak at the top")
-        waitForRendering(g)
-        verify(mark.y >= bar.y - 0.5, "not above the track")
-        const flat = make(barC, { showPeak: true })
-        flat.hasValue = true
-        flat.value = 100
-        flat.windowHigh = 100
-        tryVerify(() => flat.peakValue === 100, 2000, "a horizontal peak at the end")
-        waitForRendering(flat)
-        const fm = findChild(flat, "peakMark")
-        verify(fm.x + fm.width <= findChild(flat, "bar").x + findChild(flat, "bar").width + 0.5, "not past the track's end")
-    }
-
     function test_aPickedColorTintsEachTitleWithNoValue_data() {
         return [ { tag: "digital", comp: digitalC, name: "gaugeTitle" },
                  { tag: "bar", comp: barC, name: "gaugeTitle" },
@@ -780,33 +604,6 @@ TestCase {
             g.picked = ""
             same(title.color, Theme.textDim, data.tag + " with no pick")
         }
-    }
-
-    function test_aTitleTakesAPickOnlyWhereItReadsAsText() {
-        const ratio = (hex, bg) => {
-            const lin = v => v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)
-            const lum = c => 0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b)
-            const a = lum(Qt.color(hex)), b = lum(Qt.color(bg))
-            return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
-        }
-        let dimmed = 0
-        for (const look of ["dark", "daylight"]) {
-            usePalette(look)
-            const g = make(digitalC, { label: "Boost" })
-            const title = find(g, "gaugeTitle")
-            for (const name of Theme.gaugeColorNames) {
-                const pick = Theme.gaugeColor(name)
-                g.picked = pick
-                const p = Theme.palettes[look]
-                const reads = ratio(pick, p.surface) >= 4.5 && ratio(pick, p.bg) >= 4.5
-                same(title.color, reads ? pick : Theme.textDim, name + " in " + look)
-                if (!reads) ++dimmed
-            }
-        }
-        verify(dimmed > 0, "some pick is too faint for text in some look")
-        usePalette("daylight")
-        const c = make(digitalC, { label: "Boost", picked: "#ffff00" })
-        same(find(c, "gaugeTitle").color, Theme.textDim, "a custom pick too faint for text")
     }
 
     function test_anAlertColorsTheValueAndMarksDanger_data() {

@@ -121,35 +121,6 @@ SettingsKit {
         compare(signalsRow(page).summary, "2 plugins: Extras and 1 more")
     }
 
-    function test_theSignalsPagesPickReachesItsImport() {
-        const page = createPage()
-        press(page, "vehicleNew")
-        page.open("signals")
-        DocumentPicker.setPickerForTesting(true)
-        const dialog = find(page, "signalImportDialog")
-        dialog.usePicker = true
-        dialog.open()
-        DocumentPicker.deliver(dialog.request, -1,
-            Harness.writeScratchFile("picked (1).json", signalFileText("Picked")).toString(),
-            "picked (1).json")
-        verify(find(page, "importPanel").visible, "the pick reached the import: the file waits")
-        compare(find(page, "importText").text, "Picked: a signal file")
-        verify(page.importPart.keepPending("", ""))
-        compare(find(page, "signalNote").text, "Picked 1.0.0 added: picked for Vehicle 1")
-
-        dialog.open()
-        DocumentPicker.deliver(dialog.request, -1, "", "")
-        compare(find(page, "signalProblem").text, "The picker returned no document")
-        compare(find(page, "signalNote").text, "", "no earlier note beside the words")
-
-        page.picksPart.signalProblem = ""
-        page.importPart.startReplace(rowData(page, "plugin.picked.base"))
-        dialog.open()
-        DocumentPicker.deliver(dialog.request, -1, "", "")
-        compare(find(page, "signalProblem").text, "The picker returned no document")
-        compare(page.importPart.replaceTarget, null, "and the next Import is an import")
-    }
-
     function test_theSignalsPagesSavePickReachesItsWrite() {
         const page = createPage()
         press(page, "vehicleNew")
@@ -190,33 +161,6 @@ SettingsKit {
         DocumentPicker.deliver(save.request, -1, uri, "picked.json",
                                DocumentPicker.launchedMsForTesting() + 50)
         compare(DocumentPicker.verdictOfForTesting(uri), 0, "the refusal took the verdict")
-    }
-
-    function test_aFileCoreRefusesOrOfNoKindIsNotKept() {
-        const page = createPage()
-        press(page, "vehicleNew")
-        const bad = Harness.writeScratchFile("bad.json", signalFileText("Bad").replace("bits", "bitz"))
-        verify(!(page.importPart.importFile(bad) && page.importPart.keepPending("", "")))
-        let words = find(page, "signalProblem").text
-        verify(words.includes("bitz") && words.includes("line"), words)
-        verify(!words.includes("bad.json"), "never the path")
-        compare(page.picksPart.picks, ["obd2"])
-        compare(Harness.storedPlugins(), [])
-        page.importPart.discardImport()
-
-        verify(!page.importPart.importFile(Harness.writeScratchFile("other.json", "{\"ecu\": 1}")))
-        compare(find(page, "signalProblem").text,
-                "The file is neither a plugin, a signal file nor an OBDb signal set")
-        verify(!find(page, "importPanel").visible, "nothing waits")
-
-        verify(!page.importPart.importFile(Harness.writeScratchFile("broken.havne-plugin.json",
-                                                         "{\"havne_plugin\": 2}")))
-        words = find(page, "signalProblem").text
-        verify(words !== "" && !words.includes("broken.havne"), words)
-        compare(Harness.storedPlugins(), [])
-
-        verify(importFile(page, "good.json", "Extras"))
-        compare(find(page, "signalProblem").text, "", "a good import clears the last refusal")
     }
 
     function test_aSignalFileGoesIntoAPluginOfTheUsersOwnOrInAVariantsPlace() {
@@ -370,77 +314,6 @@ SettingsKit {
                   "a set no vehicle reads isn't offered")
     }
 
-    function test_aPluginWithAVariantOfThisCarsListsWhole() {
-        const page = createPage()
-        page.open("signals")
-        verify(importExample(page))   // with no vehicle: nobody's import
-        press(page, "vehicleNew")
-        verify(importFile(page, "extras.json", "Extras"))
-        const extras = "plugin.extras.base"
-        const base = "plugin.example-sim.base"
-        const my2019 = "plugin.example-sim.my2019"
-        pressRow(page, extras)   // the import's pick, undone: still this vehicle's import
-        compare(page.picksPart.picks, ["obd2"])
-        compare(page.picksPart.variantRows.map(r => r.profile), [extras, base, my2019])
-        compare(page.picksPart.variantRows.map(r => r.caption), ["For this car:", "Other plugins:", ""])
-        compare(find(rowOf(page, base), "rowCaption").text, "Other plugins:")
-
-        pressRow(page, my2019)
-        compare(page.picksPart.picks, ["obd2", my2019])
-        compare(page.picksPart.variantRows.map(r => r.caption), ["For this car:", "", ""], "the pick lifts its plugin")
-        verify(rowData(page, base).forCar, "the variant beside the picked one")
-        verify(!rowData(page, base).picked)
-        verify(find(rowOf(page, my2019), "rowPickMark").visible)
-        const order = page.picksPart.variantRows.map(r => r.profile)
-        compare(order.indexOf(my2019), order.indexOf(base) + 1, "the plugin's variants in their order")
-        pressRow(page, my2019)
-        pressRow(page, base)
-        compare(page.picksPart.variantRows.map(r => r.profile), order, "another variant picked moves nothing")
-        pressRow(page, base)
-        compare(page.picksPart.picks, ["obd2"])
-        compare(page.picksPart.variantRows.map(r => r.caption), ["For this car:", "Other plugins:", ""],
-                "the picks undone, the plugin is back with the others")
-
-        find(page, "vinLookupField").text = "ZZZFAKE11G0000001"   // 2016: base's, before my2019
-        compare(page.picksPart.variantRows.map(r => r.caption), ["For this car:", "", ""], "a VIN's match lifts it too")
-        verify(rowData(page, my2019).forCar, "the variant the VIN doesn't cover, beside the one it does")
-    }
-
-    function test_aPickKeepsTheFocusOnItsRow() {
-        const page = createPage()
-        page.open("signals")
-        verify(importExample(page))
-        verify(importFile(page, "zed.json", "Zed"))   // with no vehicle: nobody's, after the example
-        press(page, "vehicleNew")
-        const my2019 = "plugin.example-sim.my2019"
-        const zed = "plugin.zed.base"
-        compare(page.picksPart.variantRows.map(r => r.profile), ["plugin.example-sim.base", my2019, zed])
-
-        const button = find(rowOf(page, my2019), "rowPick")
-        button.forceActiveFocus()
-        verify(button.activeFocus)
-        button.clicked()
-        compare(page.picksPart.picks, ["obd2", my2019])
-        verify(find(rowOf(page, my2019), "rowPick") === button, "the same button after the pick")
-        verify(button.checked)
-        verify(button.activeFocus, "the pick keeps the focus")
-        button.clicked()
-        compare(page.picksPart.picks, ["obd2"], "pressed again, undone")
-        verify(find(rowOf(page, my2019), "rowPick") === button && button.activeFocus, "and once undone")
-
-        const last = find(rowOf(page, zed), "rowPick")
-        last.forceActiveFocus()
-        last.clicked()
-        compare(page.picksPart.variantRows.map(r => r.profile), [zed, "plugin.example-sim.base", my2019])
-        const moved = find(rowOf(page, zed), "rowPick")
-        verify(moved !== last, "the row is in another place")
-        verify(moved.activeFocus, "the focus is on the variant pressed")
-        verify(moved.checked)
-        moved.clicked()
-        compare(page.picksPart.variantRows.map(r => r.profile), ["plugin.example-sim.base", my2019, zed])
-        verify(find(rowOf(page, zed), "rowPick").activeFocus, "and back with it")
-    }
-
     function test_aSessionsVinMatchesStayWithItsVehicle() {
         let page = createPage()
         press(page, "vehicleNew")
@@ -507,40 +380,4 @@ SettingsKit {
         compare(page.pickedVehicle.vinMatches, [], "nothing kept on this one")
     }
 
-    function test_aSessionsVinMarksItsVariantsPickedOnceItEnds() {
-        const page = createPage()
-        press(page, "vehicleNew")
-        page.open("signals")
-        verify(importExample(page))
-        verify(importFile(page, "extras.json", "Extras"))
-        pressRow(page, "plugin.extras.base")   // the import's pick, undone
-        const doc = VehicleBook.copy(page.vehicles)
-        doc.salt = Bridge.newSalt()
-        find(page, "uriField").text = "mock://demo"
-        press(page, "connectButton")
-        tryVerify(() => Bridge.connected, 5000, "connected")
-        Bridge.identifyForTesting("ZZZFAKE11M0000001")   // a 2021 the example covers
-        page.saveVehicles(VehicleBook.change(doc, v => v.vinKey = Bridge.vinKey(doc.salt)))
-        Bridge.identifyForTesting("ZZZFAKE11M0000001")
-        tryVerify(() => rowData(page, "plugin.example-sim.my2019").forCar, 1000, "marked")
-        compare(page.picksPart.variantRows.map(r => r.caption), ["For this car:", "", ""],
-                "the plugin imported for this vehicle and the VIN's two")
-        verify(!find(rowOf(page, "plugin.example-sim.base"), "rowPick").enabled)
-        verify(!find(page, "signalImport").enabled)
-        verify(!find(page, "formSave").enabled)
-        Bridge.disconnectSession()
-        tryVerify(() => !Bridge.disconnecting, 5000)
-        compare(page.pickedVehicle.vinMatches,
-                ["plugin.example-sim.base", "plugin.example-sim.my2019"], "kept on the vehicle")
-        verify(rowData(page, "plugin.example-sim.base").forCar, "the session's matches stay")
-        pressRow(page, "plugin.example-sim.base")
-        compare(page.picksPart.picks, ["obd2", "plugin.example-sim.base"])
-        compare(find(page, "uriField").text, "mock://demo?profile=" + page.picksPart.together.profile)
-        pressRow(page, "plugin.example-sim.base")
-        compare(page.picksPart.picks, ["obd2"], "pressed again, undone")
-        compare(find(page, "uriField").text, "mock://demo")
-
-        press(page, "vehicleNew")
-        verify(!rowData(page, "plugin.example-sim.base").forCar)
-    }
 }

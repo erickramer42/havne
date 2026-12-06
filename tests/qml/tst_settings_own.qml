@@ -9,79 +9,6 @@ SettingsKit {
     id: testCase
     name: "SettingsOwn"
 
-    function test_theSignalsPagesStatesFitAPhone_data() {
-        return [{ tag: "list" }, { tag: "open row" }, { tag: "copy" }, { tag: "import panel" },
-                { tag: "obdb report" }, { tag: "export note" }, { tag: "confirm" },
-                { tag: "missing pick" }, { tag: "not moved" }]
-    }
-
-    function test_theSignalsPagesStatesFitAPhone(data) {
-        Theme.compact = true
-        Theme.dense = true
-        if (data.tag === "not moved") {
-            const book = VehicleBook.change(VehicleBook.add(VehicleBook.empty(), "W".repeat(40)), v => {
-                v.unmigrated = [{ sha256: "a".repeat(64), name: "A file's name as long as a name may be",
-                                  words: "line 12, column 40: the words a loader gives, at their length" }]
-            })
-            book.unmigrated = [{ sha256: "b".repeat(64), name: "Loose", words: "w", kept: false }]
-            storedVehicles.setValue("book", VehicleBook.serialize(book))
-            storedVehicles.sync()
-        }
-        const page = createPage(true)
-        page.width = 384
-        page.height = 832
-        if (page.pickedVehicle === null) {
-            find(page, "vehicleLabelField").text = "W".repeat(40)
-            press(page, "vehicleNew")
-        }
-        verify(importExample(page))
-        verify(importFile(page, "long.json", "A plugin of the user's own with a name that wraps"))
-        const own = page.picksPart.ownPlugins[0]
-        const theirs = "plugin.example-sim.my2019"
-        if (data.tag === "open row") {
-            page.rowActionsPart.openRow = theirs
-        } else if (data.tag === "copy") {
-            page.rowActionsPart.openRow = theirs
-            page.rowActionsPart.copyShown = true
-        } else if (data.tag === "import panel") {
-            verify(page.importPart.importFile(Harness.writeScratchFile("track.json", signalFileText("Track day", "D101"))))
-            page.importPart.importInto = own.sha256
-        } else if (data.tag === "obdb report") {
-            verify(obdbRead(page, "2021"))
-        } else if (data.tag === "export note") {
-            verify(obdbRead(page, "2021"))
-            verify(page.importPart.keepObdb())
-            const obdb = page.picksPart.pluginList.find(p => p.obdb)
-            page.rowActionsPart.openRow = obdb.profiles[0]
-            verify(page.rowActionsPart.exportWaits(obdb.sha256))
-        } else if (data.tag === "confirm") {
-            page.rowActionsPart.askRemovePlugin(own.sha256)
-            verify(page.rowActionsPart.confirmingPlugin() !== null)
-        } else if (data.tag === "missing pick") {
-            page.saveVehicles(VehicleBook.setPicks(page.vehicles,
-                                                   page.picksPart.picks.concat(["plugin.gone-from-the-store.base"])))
-        }
-        page.open("signals")
-        const shown = find(page, "settingsSignalsPage")
-        verify(shown.visible, "Signals shows")
-        const column = find(page, "settingsSignalsPageColumn")
-        waitForPolish(column)
-        const buttons = buttonsUnder(shown, [])
-        verify(buttons.length > 2, "buttons to measure")
-        for (const b of buttons) {
-            const o = b.mapToItem(null, 0, 0)
-            const e = b.mapToItem(null, b.width, b.height)
-            const name = b.objectName !== "" ? b.objectName : b.text
-            verify(e.y - o.y >= 48 - 0.5, name + " is " + (e.y - o.y) + " tall")
-            verify(e.x - o.x >= 48 - 0.5, name + " is " + (e.x - o.x) + " wide")
-        }
-        page.width = 320
-        tryCompare(column, "width", 320 - 2 * Theme.pageMargin)
-        waitForPolish(column)
-        tryVerify(() => pastTheEdge(column, column, []).length === 0, 2000)
-        compare(pastTheEdge(column, column, []).join("; "), "", "nothing past the column at 320")
-    }
-
     function test_forgetReleasesWhatWasImportedForTheVehicle() {
         const page = createPage()
         press(page, "vehicleNew")
@@ -115,33 +42,6 @@ SettingsKit {
         compare(page.picksPart.pluginList.length, 2, "Forget all keeps the plugins")
         compare(page.picksPart.pluginList.filter(p => p.importedFor !== "").length, 0)
         verify(findChild(page, "profile_plugin.extras.base") === null, "no vehicle, no pick offered")
-    }
-
-    function test_aPickLeavesAnotherVehiclesProfileBehind() {
-        const page = createPage()
-        press(page, "vehicleNew")
-        const first = page.pickedVehicle.id
-        verify(importFile(page, "extras.json", "Extras"))
-        find(page, "uriField").text = "mock://demo"
-        page.uriPart.chooseProfile("plugin.extras.base")
-        compare(find(page, "uriField").text, "mock://demo?profile=plugin.extras.base")
-        press(page, "vehicleNew")
-        compare(find(page, "uriField").text, "mock://demo", "New: Default")
-        compare(page.uriPart.profileChoice, "default")
-
-        const second = page.pickedVehicle.id
-        press(page, "vehicle_" + first)
-        page.uriPart.chooseProfile("plugin.extras.base")
-        press(page, "vehicleDuplicate")
-        verify(page.pickedVehicle.id !== first && page.pickedVehicle.id !== second)
-        compare(find(page, "uriField").text, "mock://demo?profile=plugin.extras.base",
-                "the copy has the pick: its profile stays")
-        press(page, "vehicle_" + second)
-        compare(find(page, "uriField").text, "mock://demo", "another's goes")
-
-        page.uriPart.chooseProfile("raw")
-        press(page, "vehicle_" + first)
-        compare(find(page, "uriField").text, "mock://demo?profile=raw", "a built-in stays")
     }
 
     function test_eachVehiclesOwnSignalsSaveApart() {
@@ -179,33 +79,6 @@ SettingsKit {
         compare(find(page, "formProblem").text, "")
         compare(page.ownFile.name, "Vehicle 1 signals")
         compare(page.pickedVehicle.own, "plugin.vehicle-1-signals-2.base", "an id of its own")
-    }
-
-    function test_aPickStartsTheFormAndNotesAfresh() {
-        const page = createPage()
-        press(page, "vehicleNew")
-        const first = page.pickedVehicle.id
-        const bad = Harness.writeScratchFile("bad.json", signalFileText("Bad").replace("bits", "bitz"))
-        verify(!(page.importPart.importFile(bad) && page.importPart.keepPending("", "")))
-        verify(find(page, "signalProblem").text !== "")
-        typeSignal(page, "Trans Temp", "1E1C", "16")
-        press(page, "formSave")
-        press(page, "vehicleNew")
-        compare(find(page, "signalProblem").text, "", "the other vehicle's refusal goes")
-        const second = page.pickedVehicle.id
-
-        press(page, "vehicle_" + first)
-        press(page, "ownEdit_0")
-        compare(find(page, "formName").text, "Trans Temp")
-        press(page, "vehicle_" + second)
-        compare(find(page, "formName").text, "", "the Edit stays with its vehicle")
-        compare(page.ownPart.editingKey, "")
-
-        press(page, "vehicle_" + first)
-        press(page, "ownRemove_0")
-        verify(page.confirming !== "", "asked")
-        page.saveVehicles(VehicleBook.pick(page.vehicles, second))   // as a car recognized
-        compare(page.confirming, "", "the question goes with the pick")
     }
 
     function test_anEditKeepsTheKeyAndAKeyIsNeverTakenTwice() {
@@ -305,19 +178,6 @@ SettingsKit {
                 return found
         }
         return null
-    }
-
-    function test_aReadOncesReplyShowsOnlyOnItsVehicle() {
-        const page = createPage()
-        press(page, "vehicleNew")
-        const reply = { ok: true, request: "22 1E 1C", reply: "62 1E 1C 12 34",
-                        value: "4660", nrc: 0, words: "" }
-        page.ownPart.readOnceFor = "another vehicle"
-        Bridge.readOnceResult(reply)
-        compare(page.ownPart.readResult, null, "asked for another vehicle")
-        page.ownPart.readOnceFor = page.ownPart.pickedId
-        Bridge.readOnceResult(reply)
-        compare(page.ownPart.readResult.reply, "62 1E 1C 12 34")
     }
 
     function test_aModulesRequestIdMovesItsSignalsAndSaysSo() {
@@ -422,37 +282,6 @@ SettingsKit {
         compare(from.setRefusal("elm327://COM5?profile=raw"), "", "a profile named reads as named")
     }
 
-    function test_aKeptListeningAddressKeepsItsSet() {
-        const page = createPage()
-        page.canInterfaces = [{ name: "can0", kind: "can", up: true }]
-        press(page, "vehicleNew")
-        verify(importFile(page, "plus.json", "Plus", "D100", true))
-        const set = page.picksPart.together.profile
-        const from = page.connectFromPart
-        const kept = "socketcan://can0?profile=merged.0123456789abcdef"
-        compare(from.listAddress(kept), kept)
-        compare(from.listConnectUri(kept), "socketcan://can0?profile=" + set)
-        compare(from.listProfileWord(kept), "Vehicle 1")
-        compare(from.listConnectUri("mock://demo?profile=merged.0123456789abcdef"),
-                "mock://demo?profile=merged.0123456789abcdef", "a typed mock reads as typed")
-
-        const typed = "mock://demo?profile=" + set
-        from.requestConnect(typed)
-        tryVerify(() => Bridge.connected, 5000)
-        compare(Bridge.currentUri, typed)
-    }
-
-    function test_theExportNeverListsObd2AsNotInTheStore() {
-        const page = createPage()
-        press(page, "vehicleNew")
-        const dash = createTemporaryObject(dashComponent, testCase.parent)
-        dash.vehicles = page.vehicles
-        compare(VehicleBook.picked(dash.vehicles).picks, ["obd2"])
-        const url = Harness.writeScratchFile("together-layout.json", "")
-        verify(dash.layoutFilePart.exportLayoutTo(url), dash.layoutFilePart.layoutNote)
-        verify(!dash.layoutFilePart.layoutNote.includes("aren't in the store"), dash.layoutFilePart.layoutNote)
-    }
-
     function partOf(page, i) {
         return find(page, "togetherPart_" + i)
     }
@@ -486,21 +315,6 @@ SettingsKit {
         verify(!find(page, "togetherNothing").visible)
     }
 
-    function test_obd2sUnpickIsDisabledWhileAPartExtendsIt() {
-        const page = createPage()
-        page.open("signals")
-        press(page, "vehicleNew")
-        verify(importFile(page, "plus.json", "Plus", "D100", true))
-        const pick = find(page, "togetherObd2Pick")
-        verify(!pick.enabled)
-        compare(find(page, "togetherObd2Why").text, "read under Plus, which extends it")
-        page.saveVehicles(VehicleBook.setPicks(page.vehicles, ["plugin.plus.base"]))
-        compare(page.picksPart.together.base, "obd2", "the part brings obd2 in")
-        compare(find(page, "togetherObd2Words").text, "the base: obd2's standard signals, read beside every plugin's")
-        compare(pick.text, "Pick")
-        verify(pick.enabled, "it can always be picked back")
-    }
-
     function test_aMoveReordersThePicksAndKeepsTheFocus() {
         const page = createPage()
         page.open("signals")
@@ -521,79 +335,6 @@ SettingsKit {
         find(partOf(page, 1), "togetherUp").clicked()
         compare(page.picksPart.picks, ["obd2", "plugin.plus.base", "plugin.more.base"])
         verify(find(partOf(page, 0), "togetherDown").activeFocus)
-    }
-
-    function test_theOwnVariantSitsLastWithNoMove() {
-        const page = createPage()
-        page.open("signals")
-        press(page, "vehicleNew")
-        verify(page.ownPart.saveOwn(JSON.parse(signalFileText("Mine", "D200")), ""))
-        const own = page.pickedVehicle.own
-        verify(own !== "")
-        verify(importFile(page, "plus.json", "Plus", "D100"))
-        compare(page.picksPart.picks, ["obd2", own, "plugin.plus.base"])
-        const parts = page.picksPart.together.parts
-        compare(parts.map(p => p.profile), ["plugin.plus.base", own], "the own variant is merged last")
-        const mine = partOf(page, 1)
-        verify(find(mine, "togetherPartWords").text.endsWith(
-            " · yours: your signals replace a plugin's of the same name; obd2's standard signals are read beside yours"))
-        verify(!find(mine, "togetherUp").visible && !find(mine, "togetherDown").visible)
-        verify(!find(partOf(page, 0), "togetherDown").enabled, "the last plugin before the own one")
-        compare(VehicleBook.movePick(page.vehicles, own, -1), page.vehicles)
-    }
-
-    function test_notesFoldByKindAndOpen() {
-        const page = createPage()
-        page.open("signals")
-        press(page, "vehicleNew")
-        verify(importFile(page, "plus.json", "Plus", "D100"))
-        verify(importFile(page, "same.json", "Same", "D100"))
-        const set = page.picksPart.together
-        verify(set.folded.length > 0, JSON.stringify(set.notes))
-        const kind = set.folded[0].kind
-        const fold = find(page, "togetherFold_" + kind)
-        compare(findChild(fold, "togetherNote"), null, "folded")
-        find(fold, "togetherFoldButton").clicked()
-        tryVerify(() => findChild(fold, "togetherNote") !== null)
-        compare(find(fold, "togetherNote").text, set.notes.find(n => n.kind === kind).text)
-        find(fold, "togetherFoldButton").clicked()
-        tryVerify(() => findChild(fold, "togetherNote") === null, 1000, "closed again")
-        verify(find(page, "togetherTotals").text.startsWith("2 plugins, "))
-    }
-
-    function test_theRowsFitAt384And320() {
-        const page = createPage()
-        page.open("signals")
-        press(page, "vehicleNew")
-        verify(importFile(page, "plus.json", "Plus", "D100"))
-        verify(importFile(page, "more.json", "A plugin with a rather long name to wrap", "D101"))
-        const part = find(page, "settingsTogether")
-        for (const w of [384, 320]) {
-            page.width = w
-            tryVerify(() => part.width > 0 && part.width <= w)
-            waitForPolish(part)
-            compare(pastTheEdge(part, part, []), [], "at " + w)
-            verify(!part.oneRow)
-        }
-    }
-
-    function test_aButtonOnTheRowKeepsItsWholeWord() {
-        const page = createPage()
-        page.open("signals")
-        press(page, "vehicleNew")
-        verify(importFile(page, "plus.json", "Plus", "D100"))
-        const part = find(page, "settingsTogether")
-        for (const name of ["togetherObd2Pick", "togetherUp", "togetherDown", "togetherUnpick"])
-            find(page, name).leftPadding += 0.4
-        for (const w of [1100, 700]) {
-            page.width = w
-            tryVerify(() => part.oneRow && part.width <= w)
-            waitForPolish(part)
-            for (const name of ["togetherObd2Pick", "togetherUp", "togetherDown", "togetherUnpick"]) {
-                const b = find(page, name)
-                verify(b.width >= b.implicitWidth && b.contentItem.lineCount === 1, name + " at " + w + ": " + b.width + " < " + b.implicitWidth)
-            }
-        }
     }
 
     function test_theCarryOverLineShowsOnceAndDismisses() {

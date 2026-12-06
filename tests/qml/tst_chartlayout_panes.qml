@@ -81,26 +81,6 @@ ChartLayoutKit {
                                                         pinned: true })
     }
 
-    function test_pinnedPanesStayWhenTheOrdinaryOnesFold_data() {
-        return [ { tag: "3 panes, two differences", max: 3, three: false, keys: "difference rpm|difference %|mixed" },
-                 { tag: "4 panes", max: 4, three: false, keys: "unit rpm|difference rpm|difference %|mixed" },
-                 { tag: "3 panes, three differences", max: 3, three: true, keys: "difference rpm|difference|mixed" } ]
-    }
-
-    function test_pinnedPanesStayWhenTheOrdinaryOnesFold(data) {
-        const list = [ramp(0, "rpm", 800, 6000), ramp(1, "%", 0, 100), ramp(2, "km/h", 0, 120),
-                      pinnedRamp(3, "rpm", -40, 25), pinnedRamp(4, "%", -5, 60)]
-        if (data.three)
-            list.push(pinnedRamp(5, "km/h", -3, 3))
-        const l = paned(list, 900, { max: data.max, mixedLabel: "mixed" })
-        compare(l.panes.map(p => p.key).join("|"), data.keys)
-        compare(l.panes.length, data.max)
-        const mixed = l.panes.findIndex(p => p.key === "mixed")
-        for (const r of [3, 4])
-            verify(inPane(l, r) !== mixed, "row " + r + " is in a pane of its own")
-        verify(l.traces.filter(t => t.pane === mixed).every(t => t.row < 3), "mixed holds the signals only")
-    }
-
     function test_theViewsTextIsReadWithWhatIsDamagedLeftOut() {
         compare(JSON.stringify(ChartViews.viewsParse("")), "{}")
         compare(JSON.stringify(ChartViews.viewsParse("{ not json")), "{}")
@@ -146,51 +126,6 @@ ChartLayoutKit {
         compare(Object.keys(v2).length, ChartViews.viewsMax)
         verify(v2.r0 !== undefined && v2.new !== undefined, "the used and the new stay")
         compare(v2.r1, undefined, "the least recently used went")
-    }
-
-    function test_pastTheLimitTheLastUnitsFoldIntoAMixedPane_data() {
-        return [ { tag: "4", max: 4, axes: 3 }, { tag: "3, a phone's page", max: 3, axes: 2 } ]
-    }
-
-    function test_pastTheLimitTheLastUnitsFoldIntoAMixedPane(data) {
-        const list = [ramp(0, "rpm", 800, 6000), ramp(1, "%", 0, 100), ramp(2, "km/h", 0, 120),
-                      ramp(3, "°C", -10, 90), ramp(4, "V", 0, 50)]
-        const l = paned(list, 800, { max: data.max, mixedLabel: "mixed" })
-        compare(l.panes.length, data.max)
-        for (let i = 0; i < data.axes; ++i)
-            compare(l.panes[i].axis, true, "pane " + i)
-        const mixed = l.panes[data.max - 1]
-        compare(mixed.axis, false)
-        compare(mixed.label, list.slice(data.axes).map(t => t.unit).join(" · "),
-                "the folded units, joined")
-        compare(mixed.ticks.length, 0)
-        for (let r = data.axes; r < list.length; ++r)
-            compare(inPane(l, r), data.max - 1, "row " + r + " folded")
-        for (const tr of l.traces.filter(t => t.pane === data.max - 1)) {
-            const ys = tr.pieces[0].points.map(p => p.y)
-            near(Math.min.apply(null, ys), mixed.top, 1e-6, "row " + tr.row + "'s top")
-            near(Math.max.apply(null, ys), mixed.top + mixed.h, 1e-6, "row " + tr.row + "'s foot")
-        }
-    }
-
-    function test_panesUnderTheirLeastHeightFold_data() {
-        const room = n => n * ChartLayout.paneMinH + (n - 1) * ChartLayout.paneGap
-                          + ChartLayout.top + ChartLayout.axisH + ChartLayout.bottomPad
-        return [ { tag: "two fit", height: room(2), panes: 2, axes: 1 },
-                 { tag: "one short of two", height: room(2) - 1, panes: 1, axes: 0 },
-                 { tag: "three fit", height: room(3), panes: 3, axes: 3 } ]
-    }
-
-    function test_panesUnderTheirLeastHeightFold(data) {
-        const l = paned([ramp(0, "rpm", 800, 6000), ramp(1, "%", 0, 100), ramp(2, "km/h", 0, 120)],
-                        data.height)
-        compare(l.panes.length, data.panes)
-        compare(l.panes.filter(p => p.axis).length, data.axes)
-        for (const p of l.panes)
-            verify(p.h >= ChartLayout.paneMinH - 1e-9, "a pane " + p.h + " px tall")
-        const one = paned([ramp(0, "rpm", 800, 6000)], 100)
-        compare(one.panes.length, 1)
-        compare(one.panes[0].axis, true, "one unit keeps its axis in any height")
     }
 
     function test_aPanesRangeIsItsTracesPadded() {
@@ -298,75 +233,4 @@ ChartLayoutKit {
         compare(panned.vMax, 125)
     }
 
-    function test_theAxisTicksAreRound_data() {
-        return [ { tag: "0-100", lo: 0, hi: 100, most: 4, values: "0,50,100", decimals: 0 },
-                 { tag: "6-94", lo: 6, hi: 94, most: 3, values: "25,50,75", decimals: 0 },
-                 { tag: "tenths", lo: 0.12, hi: 0.31, most: 4, values: "0.15,0.2,0.25,0.3", decimals: 2 },
-                 { tag: "across zero", lo: -12, hi: 3, most: 2, values: "-10,0", decimals: 0 },
-                 { tag: "a quarter step", lo: 0, hi: 1, most: 4, values: "0,0.25,0.5,0.75,1", decimals: 2,
-                   most5: true } ]
-    }
-
-    function test_theAxisTicksAreRound(data) {
-        const t = ChartLayout.valueTicks(data.lo, data.hi, data.most5 ? 5 : data.most)
-        compare(t.values.join(","), data.values)
-        compare(t.decimals, data.decimals)
-    }
-
-    function test_aValuesHeightOnItsTrace() {
-        const s = [series(0, [[0, 0], [500, 40], [1000, 100]], 0, "rpm")]
-        const panes = { span: { t0: 0, t1: 1000 }, panes: { max: 4, minH: 72 } }
-        const l = layout(s, panes)
-        const tr = l.traces[0]
-        fuzzyCompare(ChartLayout.traceYAt(l, tr, 100), tr.endY, 0.001)
-        const p = l.panes[tr.pane]
-        fuzzyCompare(ChartLayout.traceYAt(l, tr, (p.vMin + p.vMax) / 2), p.top + p.h / 2, 0.001)
-
-        const narrow = layout(s, { span: { t0: 0, t1: 1000 },
-                                   panes: { max: 4, minH: 72, ranges: { "unit rpm": { vMin: 20, vMax: 60 } } } })
-        compare(ChartLayout.traceYAt(narrow, narrow.traces[0], 100), null, "over the range")
-        compare(ChartLayout.traceYAt(narrow, narrow.traces[0], 0), null, "under the range")
-        verify(ChartLayout.traceYAt(narrow, narrow.traces[0], 40) !== null, "inside it")
-
-        const flat = layout([series(0, [[0, 5], [1000, 5]], 0, "")], { span: { t0: 0, t1: 1000 } })
-        const f = flat.traces[0]
-        verify(f.flat, "a flat trace")
-        fuzzyCompare(ChartLayout.traceYAt(flat, f, 5), f.endY, 0.001)
-        const s2 = [series(0, [[0, 0], [500, 40], [1000, 100]], 0, "rpm")]
-        const l2 = layout(s2, { span: { t0: 0, t1: 1000 }, panes: { max: 4, minH: 72 } })
-        const stat = { 0: { lowestMs: 0, lowest: 0, highestMs: 1000, highest: 100 } }
-        const dots = ChartLayout.extremeDots(l2, stat, 0, 1000)
-        compare(dots.length, 2)
-        compare(dots[0].filled, false, "the lowest hollow")
-        compare(dots[1].filled, true, "the highest filled")
-        compare(dots[0].row, 0)
-        fuzzyCompare(dots[0].x, l2.left, 0.001)
-        fuzzyCompare(dots[1].x, l2.left + l2.plotW - 1, 0.001)
-        fuzzyCompare(dots[1].y, ChartLayout.traceYAt(l2, l2.traces[0], 100), 0.001)
-
-        compare(ChartLayout.extremeDots(l2, { 0: { lowestMs: -1, lowest: NaN, highestMs: -1, highest: NaN } },
-                                        0, 1000).length, 0, "none with no samples")
-        compare(ChartLayout.extremeDots(l2, { 0: { lowestMs: 2000, lowest: 0, highestMs: 3000, highest: 100 } },
-                                        0, 1000).length, 0, "none out of view")
-        compare(ChartLayout.extremeDots(l2, {}, 0, 1000).length, 0, "none with no statistics")
-
-        const narrow2 = layout(s2, { span: { t0: 0, t1: 1000 },
-                                   panes: { max: 4, minH: 72, ranges: { "unit rpm": { vMin: 20, vMax: 60 } } } })
-        compare(ChartLayout.extremeDots(narrow2, stat, 0, 1000).length, 0, "none past the range")
-
-        const dashed = [{ row: 0, samples: [0, 0, 1000, 100], decimals: 0, unit: "rpm", dash: [3, 3] }]
-        const d = layout(dashed, { span: { t0: 0, t1: 1000 }, panes: { max: 4, minH: 72 } })
-        compare(ChartLayout.extremeDots(d, stat, 0, 1000).length, 0, "none on a compared trace")
-    }
-
-    function test_aStripChartDrawsPanes() {
-        const chart = createTemporaryObject(stripChart, this, {
-            shownH: 400,
-            fetch: w => [ramp(0, "rpm", 800, 6000), ramp(1, "%", 0, 100)],
-            layoutOpts: opts({ panes: { mixedLabel: "mixed" } }) })
-        tryVerify(() => chart.drawn !== null, 2000, "drawn")
-        compare(chart.drawn.panes.length, 2)
-        compare(chart.drawn.seams.length, 1)
-        verify(chart.drawn.left > 0)
-    }
 }

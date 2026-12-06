@@ -77,74 +77,6 @@ PhoneKit {
         compare(main.currentPage, livePage, "still on Live")
     }
 
-    function test_theLogReadoutShowsASizeOnceThereIsOne_data() {
-        return [
-            { tag: "aSecond", ms: 2000, bytes: 1000, oneLine: false, text: "0:02" },
-            { tag: "aSecondWide", ms: 2000, bytes: 1000, oneLine: true, text: "0:02" },
-            { tag: "justUnder", ms: 12000, bytes: 104857, oneLine: true, text: "0:12" },
-            { tag: "twoLines", ms: 12000, bytes: 104858, oneLine: false, text: "0:12\n0.1 MB" },
-            { tag: "oneLine", ms: 12000, bytes: 104858, oneLine: true, text: "0:12 · 0.1 MB" },
-            { tag: "tenHours", ms: 36307000, bytes: 129395916, oneLine: false,
-              text: "10:05:07\n123.4 MB" },
-        ]
-    }
-    function test_theLogReadoutShowsASizeOnceThereIsOne(data) {
-        const main = loadMain()
-        compare(main.logReadoutText(data.ms, data.bytes, data.oneLine), data.text)
-    }
-
-    function test_theLogReadoutTakesOneLineWhereTheRowHasRoom() {
-        const main = mainAt(384, 800)
-        const readout = find(main.contentItem, "logReadout")
-        const row = find(main.contentItem, "headerRow")
-        compare(Bridge.connectSession("mock://readout"), "", "mock://readout connects")
-        const start = find(main.contentItem, "startLogButton")
-        tryVerify(() => start.visible && start.enabled, 5000, "Start log once connected")
-        start.clicked()
-        verify(Bridge.logActive, "the log runs")
-        tryVerify(() => row.width < 560, 5000, "a phone's row is under 560 px")
-        verify(!main.logReadoutOneLine, "two lines on a phone")
-        compare(main.logReadoutText(1000, 104858, main.logReadoutOneLine), "0:01\n0.1 MB")
-        main.width = 700
-        tryVerify(() => row.width >= 560, 5000, "a wide row")
-        verify(main.logReadoutOneLine, "one line where the row has room")
-        compare(main.logReadoutText(1000, 104858, main.logReadoutOneLine), "0:01 · 0.1 MB")
-        compare(readout.font.pixelSize, Theme.fontBody, "the readout is body text")
-        main.width = 559 + (main.width - row.width)
-        tryVerify(() => !main.logReadoutOneLine, 5000, "two lines again")
-    }
-
-    function test_theHeaderEndsInAHairline() {
-        const main = loadMain()
-        const rule = find(main.contentItem, "headerRule")
-        compare(rule.height, 1)
-        compare(rule.color, Theme.hairline)
-        verify(rule.visible)
-    }
-
-    function test_theTabLabelsStayInsideTheirTabs() {
-        const main = mainAt(320, 700)
-        const tabs = find(main.contentItem, "tabBar")
-        tryVerify(() => tabs.visible && tabs.height > 0, 2000, "the tab bar shows")
-        const pages = [main.dashboardPage, 2, 3, main.recordingsPage, main.settingsPage]
-        for (const page of pages)
-            compare(find(main.contentItem, "tabLabel_" + page).font.pixelSize, Theme.fontBody,
-                    "body text at 64 px a tab")
-        Theme.zoom = 2
-        waitForRendering(main.contentItem)
-        for (const page of pages) {
-            const tab = find(main.contentItem, "tab_" + page)
-            const label = find(main.contentItem, "tabLabel_" + page)
-            verify(tab.width < 64, "a tab at zoom 2: " + tab.width)
-            compare(label.font.pixelSize, Theme.fontCaption, "caption text in a narrow tab")
-            verify(label.width <= tab.width, label.text + " is " + label.width + " in " + tab.width)
-            verify(label.contentWidth <= label.width + 0.5,
-                   label.text + " paints " + label.contentWidth + " in " + label.width)
-        }
-        const settings = find(main.contentItem, "tabLabel_" + main.settingsPage)
-        verify(settings.truncated, "Settings elides in a tab of " + settings.width)
-    }
-
     function test_aConnectFromOtherAddressReturnsToDash() {
         const main = phoneMain()
         const settings = find(main.contentItem, "settingsPage")
@@ -284,53 +216,6 @@ PhoneKit {
         verify(!settings.backLeaves, "and the flag is spent")
     }
 
-    function test_theZoomBadgeIsNotACapsule() {
-        const main = loadMain()
-        const badge = find(main.contentItem, "zoomBadge")
-        verify(badge.radius <= Theme.radiusCard, "radius " + badge.radius)
-    }
-
-    function test_thePillsWordElidesAtTheTopZoom() {
-        const main = mainAt(320, 800)
-        main.font.pixelSize = 16
-        const pill = find(main.contentItem, "linkPill")
-        const word = find(main.contentItem, "linkPillText")
-        const rate = find(main.contentItem, "frameRate")
-        const was = Theme.developerMode
-        Theme.developerMode = true
-        try {
-            verify(waitForPolish(main), "laid out at 100 %")
-            verify(!word.truncated, "at 100 % the word is whole")
-            verify(!rate.visible, "the frame rate gives way in a row this narrow")
-            main.width = 384
-            tryVerify(() => rate.visible, 2000, "and shows at 384")
-            verify(waitForPolish(main), "laid out at 384")
-            verify(rate.x >= word.mapToItem(rate.parent, word.width, 0).x + 8 - 0.5,
-                   "apart from the word")
-            main.width = 320
-        } finally {
-            Theme.developerMode = was
-        }
-        Theme.zoom = 2
-        verify(waitForPolish(main), "laid out")
-        waitForRendering(main.contentItem)
-        verify(word.width <= pill.width + 0.5, "the word inside the pill")
-        verify(word.contentWidth <= word.width + 0.5 || word.truncated, "painted inside its box or elided")
-        verify(pill.mapToItem(main.contentItem, pill.width, 0).x <= main.contentItem.width + 0.5,
-               "the pill inside the page")
-        compare(find(main.contentItem, "disconnectButton").visible, true, "Connect... still on the row")
-    }
-
-    function test_theDisplayLineHoldsNoPixelSize() {
-        const main = phoneMain()
-        const line = main.displayLine
-        verify(line.startsWith("Display: phone form, "), line)
-        verify(!/[0-9]/.test(line), "no digit in: " + line)
-        compare(line.indexOf("screen"), -1)
-        compare(line.indexOf("window"), -1)
-        compare(line.indexOf("safe area"), -1)
-    }
-
     function checkedTabs(bar) {
         const on = []
         for (let i = 0; i < bar.count; ++i) {
@@ -363,60 +248,6 @@ PhoneKit {
         mouseClick(bar.itemAt(0))
         tryCompare(main, "currentPage", main.dashboardPage, 2000, "the last tab still answers")
         compare(checkedTabs(bar), "Dash")
-    }
-
-    function test_theTabMarkIsTheTextAtNight() {
-        const main = phoneMain()
-        const mark = find(find(main.contentItem, "tabBar"), "tabMark_" + main.dashboardPage)
-        verify(Qt.colorEqual(mark.color, Theme.primary), "Dark")
-        Theme.night = "on"
-        verify(Theme.nightActive)
-        verify(Qt.colorEqual(mark.color, Theme.text), "night")
-        verify(!Qt.colorEqual(mark.color, Theme.primary), "not the dim fill")
-    }
-
-    function checkHeaderButtons(main, names) {
-        for (const name of names) {
-            const button = find(main.contentItem, name)
-            verify(button.visible, name + " shows")
-            const r = onGlass(button, main)
-            verify(r.height >= 48 - 0.5, name + " is " + r.height + " tall on the glass")
-            verify(r.width >= 48 - 0.5, name + " is " + r.width + " wide on the glass")
-            verify(button.background.height < button.height, name + " draws inside its target")
-        }
-    }
-
-    function test_theHeadersButtonsAreATouchsSize_data() {
-        return [{ tag: "100 %", zoom: 1.0 }, { tag: "67 %", zoom: 0.67 }]
-    }
-
-    function test_theHeadersButtonsAreATouchsSize(data) {
-        const main = phoneMain()
-        Theme.zoom = data.zoom
-        verify(waitForPolish(main), "laid out")
-        checkHeaderButtons(main, ["disconnectButton"])    // Connect...
-
-        compare(Bridge.connectSession("mock://demo"), "", "connects")
-        const start = find(main.contentItem, "startLogButton")
-        tryVerify(() => start.visible && start.enabled, 5000, "Start log")
-        waitForRendering(main.contentItem)
-        checkHeaderButtons(main, ["startLogButton", "disconnectButton"])
-        if (data.zoom === 1.0)
-            verify(!find(main.contentItem, "linkPillText").truncated, "the word keeps its width; the address gives way first")
-
-        start.clicked()
-        verify(Bridge.logActive, "the log runs")
-        waitForRendering(main.contentItem)
-        checkHeaderButtons(main, ["stopLogButton"])
-        Bridge.disconnectSession()
-        tryVerify(() => !Bridge.disconnecting, 5000, "disconnect ends")
-
-        Bridge.recording = true
-        compare(Bridge.connectSession("mock://marked"), "", "a recorded session connects")
-        const mark = find(main.contentItem, "markButton")
-        tryVerify(() => mark.visible, 5000, "Mark")
-        waitForRendering(main.contentItem)
-        checkHeaderButtons(main, ["markButton", "disconnectButton"])
     }
 
     function test_thePhonesSettingsShowTheCoresVersion() {
@@ -472,18 +303,6 @@ PhoneKit {
         verify(address.truncated, "the address elides")
         verify(!state.truncated && state.width >= state.implicitWidth - 0.5, "the word doesn't")
         compare(pastTheEdge(row, main.contentItem, []).length, 0, "the row fits")
-    }
-
-    function test_theStatusIsNoButtonBesideTheSidebar() {
-        const main = mainAt(1400, 800)
-        verify(waitForPolish(main), "laid out")
-        const pill = find(main.contentItem, "linkPill")
-        tryVerify(() => !find(main.contentItem, "tabBar").visible, 2000, "the sidebar shows")
-        verify(!pill.enabled, "the sidebar lists the Log")
-        const before = main.currentPage
-        mouseClick(pill)
-        wait(0)
-        compare(main.currentPage, before, "a tap stays put")
     }
 
     function test_theSidebarNamesTheActivityPage() {

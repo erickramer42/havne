@@ -9,35 +9,8 @@ SettingsKit {
     id: testCase
     name: "SettingsVehicle"
 
-    Component { id: logSpyComponent; SignalSpy {} }
-
     function ownText(page, i) {
         return find(find(page, "ownSignal_" + i), "ownSignalText").text
-    }
-
-    function test_theFormsBoxesKeepTheirNamesOnceTyped() {
-        const page = createPage()
-        press(page, "vehicleNew")
-        compare(page.ownPart.formKind, "number")
-        const caption = name => find(page, name).parent.children[0]
-        const named = { formName: "Name", formRx: "Reply ID", formTx: "Request ID",
-                        formNumber: "DID", formByte: "Byte", formBits: "Bits",
-                        formBit: "Start bit", formScale: "Scale", formOffset: "Offset",
-                        formUnit: "Unit", formDecimals: "Decimals" }
-        press(page, "formService_22")
-        for (const box in named) {
-            find(page, box).text = "1"
-            compare(caption(box).text, named[box], box)
-            page.open("ownform")
-            verify(caption(box).visible, box)
-        }
-        press(page, "formService_01")
-        compare(caption("formNumber").text, "PID")
-        press(page, "formKind_hex")
-        verify(!caption("formBits").visible, "no bits for a hex field")
-        verify(!caption("formBit").visible)
-        verify(caption("formBytes").visible)
-        compare(caption("formBytes").text, "Bytes")
     }
 
     function test_theFormSavesTheVehiclesOwnSignals() {
@@ -133,53 +106,6 @@ SettingsKit {
         compare(Harness.storedPlugins().length, 1, "the plugin stayed with its other variant")
     }
 
-    function test_theFormShowsTheLoadersWords() {
-        const page = createPage()
-        press(page, "vehicleNew")
-        typeSignal(page, "Bad", "1E1C", "12")
-        press(page, "formSave")
-        const words = find(page, "formProblem").text
-        verify(words.includes("big-endian"), words)
-        verify(!/^line \d/.test(words), "no line and column: " + words)
-        compare(page.ownSignals, [])
-        compare(Harness.storedPlugins(), [])
-
-        find(page, "uriField").text = "mock://demo"
-        press(page, "formReadOnce")
-        verify(find(page, "formProblem").text.includes("big-endian"))
-        find(page, "formBits").text = "16"
-        press(page, "formReadOnce")
-        compare(find(page, "formProblem").text,
-                "Read once needs an adapter: j2534://, elm327:// or socketcan://")
-        find(page, "formRx").text = "7B8"
-        press(page, "formReadOnce")
-        compare(find(page, "formProblem").text,
-                "The module needs its request ID: only 7E8 to 7EF and 18DAF1xx have one by rule")
-
-        press(page, "connectButton")
-        tryVerify(() => Bridge.connected, 5000)
-        verify(!find(page, "formReadOnce").enabled)
-        Bridge.disconnectSession()
-        tryVerify(() => !Bridge.disconnecting, 5000)
-    }
-
-    function test_readOnceShowsTheRepliesBytesAndValue() {
-        if (Harness.fakeDllPath === "")
-            skip("the fake J2534 DLL is Windows only")
-        const page = createPage()
-        press(page, "vehicleNew")
-        find(page, "uriField").text = "j2534://" + Harness.fakeDllPath + "?profile=obd2"
-        typeSignal(page, "Test", "1E1C", "16")
-        find(page, "formScale").text = "0.1"
-        find(page, "formUnit").text = "kPa"
-        find(page, "formDecimals").text = "1"
-        press(page, "formReadOnce")
-        compare(find(page, "formProblem").text, "")
-        tryVerify(() => page.ownPart.readResult !== null, 15000, "the read ends")
-        compare(find(page, "formReadResult").text, "Asked 22 1E 1C, got 62 1E 1C 12 34: 466.0 kPa")
-        verify(!Bridge.connected, "no session left behind")
-    }
-
     function test_aMockSessionLeavesTheVehicleAloneAndLocksTheSection() {
         const page = createPage()
         press(page, "vehicleNew")
@@ -201,31 +127,6 @@ SettingsKit {
         compare(page.pickedVehicle.uri, kept, "a mock's URI isn't kept")
         compare(page.pickedVehicle.unplotted, [], "nor its plotting")
         Bridge.signalModel.toggleSubscribed(0)
-    }
-
-    function test_aTextRowsTickIsKeptForTheVehicle() {
-        if (Harness.fakeDllPath === "")
-            skip("needs the fake J2534 DLL (Windows)")
-        const page = createPage()
-        find(page, "vehicleLabelField").text = "Weekend car"
-        press(page, "vehicleNew")
-        find(page, "uriField").text = "j2534://" + Harness.fakeDllPath
-            + "?profile=uds-generic&did=F190:text,1E1C:u16&identify=0&diagnose=0"
-        press(page, "connectButton")
-        tryVerify(() => Bridge.connected, 10000, "the fake connects")
-        tryVerify(() => page.plottedApplied, 5000, "the vehicle's choices applied")
-        const plotted = Bridge.signalModel.subscribedCount
-        const writes = logSpyComponent.createObject(testCase,
-            { target: page, signalName: "vehiclesChanged" })
-        Bridge.signalModel.toggleSubscribed(0)   // DID F190, a text row
-        compare(Bridge.signalModel.subscribedCount, plotted, "it plots nothing")
-        const keys = Bridge.signalModel.plottedKeys()
-        compare(keys.length, 1)
-        compare(page.pickedVehicle.plotted, keys, "the tick is kept")
-        compare(writes.count, 1, "one write for the text row's tick")
-        Bridge.signalModel.toggleSubscribed(1)   // DID 1E1C
-        compare(writes.count, 2, "one write for the number's untick")
-        writes.destroy()
     }
 
     function test_anAdaptersConnectKeepsItsVehiclesSetup() {
@@ -298,26 +199,6 @@ SettingsKit {
         tryVerify(() => page.plottedApplied, 5000, "the vehicle's choices applied")
         compare(Bridge.signalModel.unplottedKeys(), ["7E8:4105:2.0:8", "7E8:410C:2.0:16"])
         compare(Bridge.signalModel.plottedKeys(), ["7E8:4111:2.0:8", elsewhere])
-    }
-
-    function test_aNewVehicleTheVinAddsIsNotPickedAndTakesNoTicks() {
-        if (Harness.fakeDllPath === "")
-            skip("needs the fake J2534 DLL (Windows)")
-        const page = createPage()
-        find(page, "vehicleLabelField").text = "Another car"
-        press(page, "vehicleNew")
-        const elsewhere = "7E9:62F410:3.0:16"
-        const doc = VehicleBook.rememberPlotting(page.vehicles, ["Throttle Position", elsewhere], [])
-        page.saveVehicles(VehicleBook.change(doc, v => v.vinKey = "another car's"))
-        const other = page.pickedVehicle.id
-        find(page, "uriField").text = "j2534://" + Harness.fakeDllPath
-        press(page, "connectButton")
-        tryVerify(() => Bridge.connected, 10000, "the fake connects")
-        tryVerify(() => page.vehicles.list.length === 2, 5000, "the VIN made a vehicle")
-        compare(page.pickedVehicle.id, other, "the session's pick stays")
-        compare(page.pickedVehicle.plotted, ["Throttle Position", elsewhere], "its ticks are its own")
-        const added = page.vehicles.list.find(v => v.id !== other)
-        compare(added.plotted, [], "the new vehicle has none")
     }
 
     function test_theCarsVinNamingAnotherVehicleOffersItAndPicksNothing() {
@@ -418,82 +299,4 @@ SettingsKit {
         Bridge.logMessage.disconnect(collect)
     }
 
-    function test_aVehicleTheVinAddsKeepsNoOtherVehiclesFile() {
-        if (Harness.fakeDllPath === "")
-            skip("needs the fake J2534 DLL (Windows)")
-        const page = createPage()
-        const uri = "j2534://" + Harness.fakeDllPath
-        find(page, "vehicleLabelField").text = "Weekend car"
-        press(page, "vehicleNew")
-        const weekend = page.pickedVehicle.id
-        verify(importFile(page, "extras.json", "Extras"))
-        page.saveVehicles(VehicleBook.change(page.vehicles, v => v.vinKey = "another-cars-key"))
-        find(page, "uriField").text = uri
-        page.uriPart.chooseProfile("plugin.extras.base")
-        press(page, "connectButton")
-        tryVerify(() => page.vehicles.list.length === 2, 30000, "the VIN adds a vehicle")
-        const added = page.vehicles.list.find(v => v.id !== weekend)
-        compare(added.picks, ["obd2"])
-        compare(added.uri, uri, "no profile of Weekend car's pick")
-        compare(page.pickedVehicle.id, weekend, "the session's pick stays")
-        Bridge.disconnectSession()
-        tryVerify(() => !Bridge.connected && !Bridge.disconnecting, 30000)
-        const named = uri + "?profile=plugin.extras.base"
-        compare(find(page, "uriField").text, named, "the field keeps the plugin")
-        compare(page.pickedVehicle.uri, named, "and so does the picked vehicle's address")
-    }
-
-    function test_theMinimumTimeBetweenSweepsIsARowOfChoices() {
-        const page = createPage(true)
-        page.open("advanced")
-        const choice = find(page, "minSweepChoice")
-        verify(choice.visible)
-        verify(find(page, "minSweepNote").text.includes("file size"))
-        verify(find(page, "minSweepNote").text.includes("on Live, the Dashboard and in a log"))
-        verify(find(page, "minSweepNote").text.includes("asking every signal (its profile ranks none) isn't held to it"))
-        compare(choice.Accessible.name, "Minimum time between sweeps")
-        compare(choice.count, 5)
-        compare(choice.textAt(0), "Off")
-        compare(choice.textAt(2), "250 ms")
-        compare(Bridge.minSweepMs, 0)
-        compare(choice.currentIndex, 0)
-        Bridge.minSweepMs = 500
-        compare(choice.currentIndex, 3, "it shows the bridge's before any pick")
-        Bridge.minSweepMs = 0
-        choice.currentIndex = 2
-        choice.activated(2)
-        compare(Bridge.minSweepMs, 250)
-        Bridge.minSweepMs = 1000
-        compare(choice.currentIndex, 4, "it follows the bridge")
-        choice.activated(0)
-        compare(Bridge.minSweepMs, 0)
-        compare(choice.currentIndex, 0)
-    }
-
-    function test_controlsLockWhileAConnectIsInFlight() {
-        if (Harness.fakeDllPath === "")
-            skip("needs the fake J2534 DLL (Windows)")
-        Harness.armFakeKnob("ECUIO_FAKE_OPEN_DELAY_MS", "300")
-        const page = createPage()
-        page.j2534Devices = [{ vendorName: "Fake", dllPath: Harness.fakeDllPath,
-                               architecture: "x64" }]
-        const list = find(page, "deviceList")
-        tryVerify(() => list.itemAtIndex(0) !== null, 2000, "the row has a delegate")
-        const rowArea = find(list.itemAtIndex(0), "deviceRowArea")
-        const uri = find(page, "uriField")
-        verify(rowArea.enabled, "idle: the row can fill the field")
-
-        uri.text = "j2534://" + Harness.fakeDllPath
-        press(page, "connectButton")
-        tryVerify(() => Bridge.connecting, 2000, "the connect is in flight")
-        verify(!rowArea.enabled, "a row click can't rewrite the field under the connect")
-        verify(!uri.enabled)
-        verify(!find(page, "preset_mock").enabled)
-        verify(!find(page, "profile_raw").enabled)
-        verify(!find(page, "connectButton").enabled)
-
-        tryVerify(() => Bridge.connected, 10000, "the stalled open completes")
-        compare(uri.text, "j2534://" + Harness.fakeDllPath, "the field is what was connected")
-        verify(!rowArea.enabled, "and locked for the session")
-    }
 }

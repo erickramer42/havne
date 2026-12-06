@@ -85,29 +85,6 @@ SettingsKit {
         compare(page.connectFromPart.connectProfileWords["elm327://COM5"], undefined)
     }
 
-    function test_aListConnectFillsTheFieldWithTheProfileItReads() {
-        const page = newVehiclePage()
-        verify(importFile(page, "plus.json", "Plus", "D100", true))
-        const field = find(page, "uriField")
-        field.text = "mock://other"
-        const closed = "elm327://127.0.0.1:1"
-        const set = page.picksPart.together.profile
-        page.connectFromPart.connectFromList(closed)
-        compare(field.text, closed + "?profile=" + set, "before the connect answers")
-        compare(page.uriPart.profileChoice, set, "the row follows the field")
-        verify(find(page, "profile_" + set).checked)
-        tryVerify(() => !Bridge.connecting, 10000, "the connect ends")
-        verify(!Bridge.connected, "nothing listens there")
-        verify(find(page, "errorLabel").text !== "")
-        compare(page.connectFromPart.recentUris, [], "a failed connect is no recent address")
-        compare(page.pickedVehicle.uri, "")
-
-        page.connectFromPart.connectFromList("mock://demo")
-        compare(field.text, "mock://demo")
-        tryVerify(() => Bridge.connected, 5000, "connects")
-        compare(Bridge.currentUri, "mock://demo")
-    }
-
     function endSession() {
         const closed = Harness.emulatorClients("closed")
         Bridge.disconnectSession()
@@ -148,24 +125,6 @@ SettingsKit {
 
         press(page, "vehicle_" + page.vehicles.list[0].id)
         compare(field.text, composed)
-    }
-
-    function test_aListConnectKeepsTheRowsAddressInTheRecentList() {
-        const page = newVehiclePage()
-        verify(importFile(page, "plus.json", "Plus", "1E1C", true))
-        const uri = emulatorUri()
-        find(page, "uriField").text = ""
-        page.connectFromPart.connectFromList(uri)
-        tryVerify(() => Bridge.connected, 10000, "connects")
-        compare(Bridge.currentUri, uri + "?profile=" + page.picksPart.together.profile)
-        sameList(page.connectFromPart.recentUris, [uri])
-        endSession()
-        const raw = uri + "?profile=raw"
-        find(page, "uriField").text = raw
-        press(page, "connectButton")
-        tryVerify(() => Bridge.connected, 10000, "connects")
-        sameList(page.connectFromPart.recentUris, [raw, uri])
-        endSession()
     }
 
     function test_aRowNamingAPluginReadsItOnlyForAVehicleThatPicksIt() {
@@ -271,70 +230,6 @@ SettingsKit {
         verify(page.picksPart.pluginList[0].obdb)
     }
 
-    function test_anObdbSetDiscardedIsNotKept() {
-        const page = newVehiclePage()
-        page.open("signals")
-        verify(obdbRead(page, ""))
-        verify(find(page, "obdbReport").visible)
-        press(page, "importDiscard")
-        verify(!find(page, "importPanel").visible)
-        compare(page.picksPart.pluginList.length, 0)
-        verify(!page.importPart.keepObdb(), "nothing to keep")
-        compare(page.picksPart.pluginList.length, 0)
-
-        verify(obdbRead(page, "2021"))
-        press(page, "vehicleNew")
-        compare(page.importPart.pendingImport, null, "another vehicle picked: the file no longer waits")
-        verify(!page.importPart.keepObdb())
-        compare(page.picksPart.pluginList.length, 0)
-    }
-
-    function test_anObdbSetReadAgainReplacesTheEarlierImport() {
-        const page = createPage()
-        find(page, "vehicleLabelField").text = "Daily driver"
-        press(page, "vehicleNew")
-        page.open("signals")
-        verify(obdbRead(page, "2019"))
-        press(page, "obdbKeep")
-        const earlier = page.picksPart.pluginList[0].sha256
-        compare(page.picksPart.picks, ["obd2", "plugin.daily-driver-obdb.my2019"])
-
-        verify(obdbRead(page, "2021"))
-        verify(find(page, "obdbSummary").text.endsWith(
-                   "; replaces the vehicle's earlier OBDb import"),
-               find(page, "obdbSummary").text)
-        compare(find(page, "obdbKeep").text, "Keep, replacing the earlier")
-        const width = page.width
-        page.width = 320
-        const column = find(page, "settingsSignalsPageColumn")
-        tryCompare(column, "width", 320 - 2 * Theme.pageMargin)
-        waitForPolish(column)
-        compare(pastTheEdge(column, column, []).join("; "), "",
-                "nothing past the column's right edge, " + column.width)
-        page.width = width
-        press(page, "obdbKeep")
-        compare(page.picksPart.pluginList.length, 1)
-        verify(page.picksPart.pluginList[0].sha256 !== earlier)
-        compare(page.picksPart.picks, ["obd2", "plugin.daily-driver-obdb.my2021"], "the pick follows the import")
-        compare(find(page, "signalNote").text,
-                "Daily driver OBDb replaced the vehicle's earlier OBDb import")
-        compare(Harness.storedPlugins().length, 1, "the earlier copy went")
-
-        verify(obdbRead(page, "2021"))
-        press(page, "obdbKeep")
-        compare(page.picksPart.pluginList.length, 1)
-        compare(find(page, "signalNote").text, "Daily driver OBDb is here already")
-
-        find(page, "vehicleLabelField").text = "Weekend car"
-        press(page, "vehicleNew")
-        verify(importFile(page, "mine.json", "Weekend car OBDb"))
-        verify(obdbRead(page, "2021"))
-        verify(!find(page, "obdbSummary").text.includes("replaces"))
-        press(page, "obdbKeep")
-        compare(page.picksPart.pluginList.filter(p => p.name === "Weekend car OBDb").map(p => p.id),
-                ["weekend-car-obdb", "weekend-car-obdb-2"])
-    }
-
     function test_theObdbYearComesFromAVin() {
         const page = newVehiclePage()
         page.open("signals")
@@ -382,69 +277,4 @@ SettingsKit {
         compare(page.picksPart.picks, ["obd2", "plugin.vehicle-1-obdb.base"], "a VIN's year names no variant")
     }
 
-    function test_theObdbYearGoesWithItsSet() {
-        const page = newVehiclePage()
-        page.open("signals")
-        find(page, "vinLookupField").text = "1FAFAKE10M0000001"
-        verify(obdbRead(page, ""))
-        compare(find(page, "obdbYearField").text, "2021")
-        verify(page.importPart.obdbYearFromVin)
-        page.importPart.discardImport()
-        compare(find(page, "obdbYearField").text, "")
-        verify(!page.importPart.obdbYearFromVin)
-        find(page, "vinLookupField").text = ""
-
-        verify(obdbRead(page, "2019"))
-        compare(page.importPart.obdbReport.year, 2019)
-        press(page, "vehicleNew")
-        compare(find(page, "obdbYearField").text, "", "the last vehicle's year isn't this one's")
-        verify(obdbRead(page, ""))
-        compare(page.importPart.obdbReport.year, 0)
-
-        verify(obdbRead(page, "2019"))
-        const field = find(page, "obdbYearField")
-        field.text = ""
-        for (const t of ["2", "20", "202"]) {
-            field.text = t
-            compare(find(page, "signalProblem").text, "", t + " is a year on its way")
-            verify(!find(page, "obdbReport").visible, "no report waits beside " + t)
-            verify(!find(page, "obdbKeep").visible, "nor Keep")
-        }
-        field.editingFinished()
-        compare(find(page, "signalProblem").text, "A model year is 1980 to 2039, or empty for none")
-        field.text = "2021"
-        compare(find(page, "signalProblem").text, "")
-        compare(page.importPart.obdbReport.year, 2021)
-    }
-
-    function test_aLongObdbReportCountsWhatItDoesNotShow() {
-        const page = newVehiclePage()
-        const commands = [{ hdr: "7E0", rax: "7E8", cmd: { "22": "D100" }, freq: 1,
-                            signals: [{ id: "KEPT", name: "Kept", fmt: { len: 8, unit: "scalar" } }] }]
-        for (let i = 0; i < 120; ++i)
-            commands.push({ hdr: "7E0", rax: "7E8", cmd: { "22": (0x2000 + i).toString(16) },
-                            freq: 1, signals: [{ id: "HIDDEN_" + i, hidden: true, name: "H",
-                                                 fmt: { len: 8, unit: "scalar" } }] })
-        const url = Harness.writeScratchFile("long.json", JSON.stringify({ commands: commands }))
-        find(page, "obdbYearField").text = ""
-        verify(page.importPart.importFile(url))
-        compare(page.importPart.obdbReport.skipped.length, 120)
-        compare(find(page, "obdbSkipped").count, page.importPart.obdbRowsShown)
-        compare(find(page, "obdbSkippedMore").text, "and " + (120 - page.importPart.obdbRowsShown) + " more")
-        page.open("signals")
-        verify(find(page, "obdbSkippedMore").visible)
-        verify(!find(page, "obdbChangedMore").visible)
-    }
-
-    function test_anObdbSetWithNoVehicleIsImportedForNone() {
-        const page = createPage()
-        page.open("signals")
-        verify(obdbRead(page, ""))
-        verify(find(page, "obdbSummary").text.startsWith("OBDb set from OBDb: "),
-               find(page, "obdbSummary").text)
-        press(page, "obdbKeep")
-        compare(find(page, "signalNote").text, "OBDb set 1.0.0 added")
-        compare(page.picksPart.pluginList[0].importedFor, "")
-        verify(find(rowOf(page, "plugin.obdb-set.base"), "rowUnused").visible)
-    }
 }

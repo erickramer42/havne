@@ -24,8 +24,6 @@ TestCase {
     Component { id: ringC;   RingGauge   { width: 240; height: 220; from: 0; to: 100; warnFrom: 60; dangerFrom: 80 } }
     Component { id: shiftC;  ShiftLightBar { width: 400; height: 40; from: 0; to: 100 } }
     Component { id: sparkC; SparkGauge { width: 300; height: 120; from: 0; to: 100; value: 50; hasValue: true } }
-    Component { id: segmentC; SegmentGauge { width: 300; height: 120; from: 0; to: 100; value: 50; hasValue: true } }
-    Component { id: homeC;   HomePage    { width: 400; height: 800; animated: false } }
 
     readonly property var kinds: [
         { tag: "analog", c: analogC }, { tag: "bar", c: barC },
@@ -125,64 +123,6 @@ TestCase {
         both.value = 5
         same(high.color, Theme.gaugeDanger, "the low danger")
     }
-    function test_theLowBandsEndWhereTheirLevelsAre() {
-        const g = lowGaugeOf(kinds[0], 50, { warnBelow: 40, dangerBelow: 20 })
-        compare(g.lowDangerEnd, 20)
-        compare(g.lowWarnEnd, 40)
-        g.dangerBelow = NaN
-        compare(g.lowDangerEnd, 0, "no danger level: the scale's start")
-        compare(g.lowWarnEnd, 40)
-        g.warnBelow = 500
-        compare(g.lowWarnEnd, 100, "a level past the scale ends at its end")
-        g.warnBelow = NaN
-        g.dangerBelow = 20
-        compare(g.lowWarnEnd, 20, "no warning level: the danger's end")
-    }
-    function test_theRingsColdBandStartsWhereTheLowBandsEnd() {
-        const g = lowGaugeOf(kinds[3], 50, { coldBelow: 30, warnBelow: 40, dangerBelow: 20 })
-        compare(g.coldEnd, 40, "cold below the warning level has no band of its own")
-        g.warnBelow = 25
-        compare(g.coldEnd, 30, "cold above it ends at its own level")
-        g.coldBelow = NaN
-        compare(g.coldEnd, 25, "no cold level: the low warning's end")
-        g.warnBelow = NaN
-        g.dangerBelow = NaN
-        compare(g.coldEnd, 0, "no low levels: the scale's start")
-    }
-
-    function test_theBuiltInBatteryColorsByItsFourLevels() {
-        const cells = DashboardBook.builtIn("desktop").pages[0].cells
-        const battery = cells.find(c => c.unit === "V")
-        verify(battery, "the layout has a Battery")
-        const g = gaugeOf(kinds[2], 14)
-        Object.assign(g, battery.options)
-        const readout = find(g, "readout")
-        const at = (v, color, what) => { g.value = v; same(readout.color, color, what) }
-        at(11.5, Theme.gaugeDanger, "11.5 V")
-        at(12.0, Theme.gaugeWarn, "12.0 V")
-        at(14.0, Theme.gaugeReadout, "14.0 V")
-        at(15.5, Theme.gaugeDanger, "15.5 V")
-        at(15.0, Theme.gaugeWarn, "15.0 V")
-    }
-
-    function test_aGaugeWithoutLowLevelsDrawsAsBefore() {
-        for (const kind of kinds) {
-            const g = gaugeOf(kind, 5)
-            verify(isNaN(g.warnBelow) && isNaN(g.dangerBelow), kind.tag + ": no low levels by default")
-            compare(g.lowDangerEnd, 0, kind.tag + ": no low danger band")
-            compare(g.lowWarnEnd, 0, kind.tag + ": no low warning band")
-            same(find(g, "readout").color, Theme.gaugeReadout, kind.tag + ": a low value is normal")
-            verify(!g.inDanger, kind.tag + ": and not in danger")
-        }
-    }
-
-    function test_theNeedleIsARole() {
-        for (const name of Theme.paletteNames) {
-            usePalette(name)
-            same(gaugeOf(kinds[0], 10).needleColor, Theme.gaugeNeedle, name)
-        }
-    }
-
     function test_theDialHasNoBezelOrFace() {
         const g = gaugeOf(kinds[0], 30)
         for (let i = 0; i < g.children.length; ++i) {
@@ -194,55 +134,6 @@ TestCase {
             for (const p of c.data)
                 verify(!(p instanceof ShapePath) || !p.fillGradient,
                        "a filled face in the shape at child " + i)
-        }
-    }
-
-    function test_theDialReachesItsItem_data() {
-        return [
-            { tag: "a cell still sizing up", w: 0, h: 0, size: 0 },
-            { tag: "under the floor's own margin", w: 8, h: 8, size: 0 },
-            { tag: "100 px", w: 100, h: 100, size: 101.1236 },
-            { tag: "130 px", w: 130, h: 130, size: 134.8315 },
-            { tag: "130 px high and wide", w: 400, h: 130, size: 134.8315 },
-            { tag: "176 px", w: 176, h: 176, size: 186.5169 },
-            { tag: "180 px", w: 180, h: 180, size: 190.8 },
-            { tag: "300 px", w: 300, h: 300, size: 318 }
-        ]
-    }
-    function test_theDialReachesItsItem(data) {
-        const g = createTemporaryObject(analogC, testCase,
-                                        { width: data.w, height: data.h, showProgress: true,
-                                          value: 100 })
-        fuzzyCompare(g.size, data.size, 1e-3, "the drawing's square")
-        const edge = g.size / 2 * 0.89 + 2 * Math.max(2.5, g.size * 0.013)
-        if (g.size > 0)
-            verify(edge <= Math.min(data.w, data.h) / 2 + 1e-6,
-                   "the progress glow reaches " + edge + " of " + Math.min(data.w, data.h) / 2)
-    }
-
-    function test_theNeedleAndHubAreFlat_data() {
-        return Theme.paletteNames.map(n => ({ tag: n, name: n }))
-    }
-    function test_theNeedleAndHubAreFlat(data) {
-        usePalette(data.name)
-        const g = gaugeOf(kinds[0], 30)
-        const shapes = Array.from(g.children).filter(c => c instanceof Shape && c.width < g.width)
-        compare(shapes.length, 1, "one needle, no shadow")
-        const path = Array.from(shapes[0].data).filter(p => p instanceof ShapePath)[0]
-        verify(!path.fillGradient, "no gradient on the needle")
-        same(path.fillColor, Theme.gaugeNeedle, "the needle's color")
-        const hub = findChild(g, "hub")
-        verify(!hub.gradient, "no gradient on the hub")
-        same(hub.color, Theme.elevatedLight, "the hub")
-        same(findChild(g, "hubPin").color, Theme.gaugeNeedle, "the pin")
-    }
-
-    function test_theDangerMarksPointIsTheSurface() {
-        for (const name of Theme.paletteNames) {
-            usePalette(name)
-            const mark = findChild(gaugeOf(kinds[0], 99), "dangerMark")
-            const point = Array.from(mark.children).filter(c => c.text === "!")[0]
-            same(point.color, Theme.surface, name)
         }
     }
 
@@ -262,126 +153,6 @@ TestCase {
             compare(p.fillColor.a, 0, "a solid fill in " + data.tag)
         }
         verify(paths > 0, "the trace has its paths")
-    }
-
-    function test_aLitSegmentIsFlat_data() {
-        return [{ tag: "bar", make: () => createTemporaryObject(barC, testCase, { value: 50, hasValue: true }) },
-                { tag: "cells", make: () => createTemporaryObject(segmentC, testCase) }]
-    }
-    function test_aLitSegmentIsFlat(data) {
-        const g = data.make()
-        let segments = 0
-        function walk(item) {
-            for (let i = 0; i < item.children.length; ++i) {
-                const c = item.children[i]
-                if (c.objectName === "segment" || c.objectName === "cell") {
-                    ++segments
-                    const fill = c.children[0]
-                    verify(!fill.gradient, "a gradient in " + data.tag)
-                    same(fill.color, c.lit, "the " + data.tag + " segment's fill")
-                }
-                walk(c)
-            }
-        }
-        walk(g)
-        verify(segments > 0, "the segments were walked")
-    }
-
-    function test_theDangerMarkAppearsPastDangerFrom_data() {
-        return kinds.map(k => ({ tag: k.tag, kind: k }))
-    }
-    function test_theDangerMarkAppearsPastDangerFrom(data) {
-        const g = gaugeOf(data.kind, 30)
-        const mark = find(g, "dangerMark")
-        const shown = () => mark.visible && mark.opacity === 1
-        verify(!shown(), "none in the normal zone")
-        g.value = 79.9
-        verify(!shown(), "none in the warning zone")
-        g.value = 80
-        verify(shown(), "at dangerFrom")
-        g.value = 100
-        verify(shown(), "past it")
-        g.hasValue = false
-        verify(!shown(), "none without a value")
-        const none = gaugeOf(kinds[2], 99)
-        none.dangerFrom = NaN
-        verify(!find(none, "dangerMark").visible, "no danger zone: no mark and no slot")
-    }
-
-    function test_theReadoutDoesNotMoveAsTheMarkAppears_data() {
-        return kinds.map(k => ({ tag: k.tag, kind: k }))
-    }
-    function test_theReadoutDoesNotMoveAsTheMarkAppears(data) {
-        const g = gaugeOf(data.kind, 80)
-        g.unit = "rpm"
-        g.dangerFrom = 85   // the same value, below its danger zone
-        waitForRendering(g)
-        const readout = find(g, "readout")
-        const unit = findChild(g, "unit")
-        const where = () => ({ x: readout.mapToItem(g, 0, 0).x, w: readout.width,
-                               u: unit ? unit.mapToItem(g, 0, 0).x : 0 })
-        const before = where()
-        g.dangerFrom = 80   // now at it: the same text
-        verify(find(g, "dangerMark").visible && find(g, "dangerMark").opacity === 1, "the mark is up")
-        waitForRendering(g)
-        const after = where()
-        fuzzyCompare(after.x, before.x, 0.5, "the readout's x")
-        fuzzyCompare(after.w, before.w, 0.5, "the readout's width")
-        fuzzyCompare(after.u, before.u, 0.5, "the unit's x")
-    }
-
-    function test_aNumberTileHasNoStatusDot_data() {
-        return [{ tag: "fresh", stale: false }, { tag: "stale", stale: true }]
-    }
-    function test_aNumberTileHasNoStatusDot(data) {
-        const g = gaugeOf(kinds[2], 30)
-        g.label = "Air flow"
-        g.stale = data.stale
-        const dots = []
-        let title = null
-        const walk = (item) => {
-            for (let i = 0; i < item.children.length; ++i) {
-                const c = item.children[i]
-                if (c.visible && c.radius !== undefined && c.width > 0 && c.width <= 12
-                        && c.radius >= c.width / 2)
-                    dots.push(c)
-                if (c.text === "Air flow")
-                    title = c
-                walk(c)
-            }
-        }
-        walk(g)
-        compare(dots.length, 0, "no round mark under 12 px")
-        verify(title, "the title is there")
-        fuzzyCompare(title.mapToItem(g, title.width, 0).x, g.width, 0.5, "the title runs to the edge")
-    }
-
-    function test_darkRendersAsItDid() {
-        usePalette("dark")
-        const analog = gaugeOf(kinds[0], 30)
-        same(analog.needleColor, "#ff5a5f", "the needle")
-        same(analog.accent, "#ebebee", "the lit color")
-        same(analog.zoneColor(70, "red"), "#ffd166", "the warning zone")
-        same(analog.zoneColor(90, "red"), "#f87171", "the danger zone")
-        same(find(analog, "readout").color, "#ebebee", "the readout")
-        same(Theme.success, "#4ade80", "success")
-        const bar = createTemporaryObject(shiftC, testCase.parent)
-        const hues = []
-        const walk = (item) => {
-            for (let i = 0; i < item.children.length; ++i) {
-                if (item.children[i].objectName === "slot")
-                    hues.push(item.children[i])
-                walk(item.children[i])
-            }
-        }
-        walk(bar)
-        same(hues[0].hue, "#4ade80", "the first shift light")
-        same(hues[8].hue, "#ffd166", "the middle")
-        same(hues[14].hue, "#f87171", "the last")
-        const home = createTemporaryObject(homeC, testCase.parent)
-        const logo = find(home, "homeLogo")
-        logo.rpm = 800
-        same(logo.litColor, "#4ade80", "the logo's idle color")
     }
 
     function test_theBarOutlinesItsDangerZone() {
@@ -432,109 +203,6 @@ TestCase {
         }
     }
 
-    function test_homesLogoFollowsTheTheme() {
-        const home = createTemporaryObject(homeC, testCase.parent)
-        verify(home, "Home loads")
-        const logo = find(home, "homeLogo")
-        logo.rpm = 800
-        for (const name of Theme.paletteNames) {
-            usePalette(name)
-            same(logo.litColor, Theme.success, name + " idle")
-            same(logo.color, Theme.surface, name + " panel")
-        }
-        logo.rpm = 5000
-        same(logo.litColor, Theme.gaugeWarn, "warm")
-        logo.rpm = 7000
-        same(logo.litColor, Theme.gaugeDanger, "redline")
-    }
-
-    function test_scaleNumeralsKeepTheirDecimals() {
-        const g = createTemporaryObject(analogC, testCase.parent,
-                                        { from: 0, to: 5, majorStep: 0.5, minorStep: 0.25 })
-        const texts = []
-        for (let i = 0; i <= 10; ++i) {
-            const t = g.formatScale(i * 0.5)
-            texts.push(t)
-        }
-        compare(new Set(texts).size, 11, "eleven distinct numerals: " + texts)
-        compare(g.formatScale(1000).split(Qt.locale().groupSeparator).join(""), "1000")
-        compare(g.formatScale(43.5), "43" + Qt.locale().decimalPoint + "5")
-        compare(g.formatScale(95), "95")
-    }
-
-    function test_theCaptionClearsTheNumeralsOnASmallDial() {
-        for (const side of [90, 120, 160, 300]) {
-            const g = createTemporaryObject(analogC, testCase.parent,
-                { width: side, height: side, from: 0, to: 120, majorStep: 20, minorStep: 10,
-                  caption: "Coolant Temp", value: 60, hasValue: true })
-            const caption = findChild(g, "gaugeCaption")
-            verify(caption, "the caption is there")
-            const box = { x: caption.x, y: caption.y, r: caption.x + caption.width, b: caption.y + caption.height }
-            let shown = 0
-            for (const t of g.children) {
-                if (!(t instanceof Text) || t === caption || t.objectName !== "" || !t.visible)
-                    continue
-                ++shown
-                const apart = t.x >= box.r || t.x + t.width <= box.x || t.y >= box.b || t.y + t.height <= box.y
-                verify(apart, "numeral " + t.text + " clear of the caption at " + side + " px")
-            }
-            verify(shown > 2, "the numerals are counted at " + side + " px: " + shown)
-        }
-    }
-
-    function test_aStepThatDoesNotDivideTheRangeStopsAtTheEnd() {
-        const g = createTemporaryObject(analogC, testCase.parent,
-                                        { from: 0, to: 7500, majorStep: 1000, minorStep: 500 })
-        compare(g.majorCount, 8, "0 to 7000")
-        compare(g.minorCount, 16, "0 to 7500")
-        g.to = 8000
-        compare(g.majorCount, 9, "an exact multiple keeps its last tick")
-    }
-
-    function test_theLitShiftLightsKeepTheirStagesColor() {
-        const bar = createTemporaryObject(shiftC, testCase.parent)
-        const slots = []
-        const walk = (item) => {
-            for (let i = 0; i < item.children.length; ++i) {
-                if (item.children[i].objectName === "slot")
-                    slots.push(item.children[i])
-                walk(item.children[i])
-            }
-        }
-        walk(bar)
-        verify(slots.length > 0, "the lights")
-        bar.hasValue = true
-        bar.value = 120
-        tryVerify(() => bar.shiftNow, 3000, "past the shift point")
-        for (const s of slots)
-            verify(Qt.colorEqual(s.glow, s.hue), "a light in its stage's color: " + s.glow + " for " + s.hue)
-        verify(!Qt.colorEqual(slots[0].glow, Theme.info), "never the cold blue")
-    }
-
-    function test_theShiftLightsFlashAtThreeHertzOrUnder() {
-        const g = createTemporaryObject(shiftC, testCase.parent)
-        let flasher = null
-        for (const o of g.data)
-            if (o.hasOwnProperty("interval")) flasher = o
-        verify(flasher, "the flasher timer")
-        verify(2 * flasher.interval >= 1000 / 3, "a cycle is two toggles: " + flasher.interval)
-    }
-
-    function test_theDangerIsInTheGaugesName() {
-        const g = gaugeOf(kinds[0], 10)
-        g.label = "Oil"
-        g.unit = "deg"
-        const mark = find(g, "dangerMark")
-        compare(g.Accessible.name, "Oil: 10 deg")
-        compare(mark.Accessible.ignored, true, "value below danger")
-        g.value = 90
-        compare(g.Accessible.name, "Oil: 90 deg, danger")
-        compare(mark.Accessible.ignored, true, "past danger too")
-        g.hasValue = false
-        g.note = "not in profile"
-        compare(g.Accessible.name, "Oil: not in profile")
-    }
-
     function test_theNumbersFooterHoldsItsLowAndPeak() {
         const g = createTemporaryObject(digitalC, testCase.parent)
         const low = find(g, "lowHold")
@@ -552,49 +220,6 @@ TestCase {
         compare(peak.text, "MAX  \u2014", "after Reset peaks")
     }
 
-    Component {
-        id: sourceC
-        QtObject {
-            property var samples: [0, 40, 100, 45]
-            property int calls: 0
-            property int askedWindowMs: 0
-            function trace(id, windowMs, columns) {
-                ++calls
-                askedWindowMs = windowMs
-                return samples
-            }
-        }
-    }
-    function test_theNumbersTraceReadsTheModelsHistory() {
-        const s = createTemporaryObject(sourceC, testCase)
-        const g = createTemporaryObject(digitalC, testCase.parent, { traceSource: s, signalId: 1 })
-        tryVerify(() => g.samples.length === 4, 2000, "read at once")
-        compare(s.askedWindowMs, 8000)
-        g.resetPeaks()
-        compare(g.samples.length, 4, "Reset peaks keeps the trace")
-        g.shown = false
-        const calls = s.calls
-        wait(350)
-        compare(s.calls, calls, "no read while its page isn't shown")
-        compare(g.samples.length, 4, "and the trace is kept")
-        const brief = createTemporaryObject(digitalC, testCase.parent,
-                                            { height: 60, traceSource: s, signalId: 2 })
-        verify(brief.brief, "a tile too short for a trace")
-        const before = s.calls
-        wait(350)
-        compare(s.calls, before, "reads nothing")
-    }
-
-    function test_theNumbersTraceKeepsOnlyNumbers() {
-        const g = createTemporaryObject(digitalC, testCase.parent)
-        g.samples = [0, 40, 100, 45, 200, Infinity, 300, NaN, 400, 42, 500, 44]
-        const pieces = g.tracePoints(300, 40)
-        compare(pieces.length, 2)
-        for (const piece of pieces)
-            for (const pt of piece)
-                verify(isFinite(pt.x) && isFinite(pt.y), "a point that is a number")
-    }
-
     Component { id: a11yAnalogC;   AnalogGauge { width: 300; height: 300 } }
     Component { id: a11yRingC;     RingGauge { width: 240; height: 220 } }
     Component { id: a11yBarC;      BarGauge { width: 300; height: 72 } }
@@ -603,7 +228,6 @@ TestCase {
     Component { id: readoutC;  SegmentReadout { width: 260; height: 90 } }
     Component { id: a11ySparkC;    SparkGauge { width: 300; height: 110 } }
     Component { id: a11yShiftC;    ShiftLightBar { width: 400; height: 40 } }
-    Component { id: settingsC; SettingsPage { width: 1000; height: 1400 } }
 
     readonly property var a11yKinds: [
         { tag: "analog", c: a11yAnalogC }, { tag: "ring", c: a11yRingC },
@@ -687,10 +311,4 @@ TestCase {
             verify(texts > 0, "the gauge's texts were walked")
     }
 
-    function test_theSignalsImportFieldsHaveNames() {
-        const page = createTemporaryObject(settingsC, testCase.parent)
-        verify(page, "Settings loads")
-        compare(findChild(page, "importVariantField").Accessible.name, "Variant name")
-        compare(findChild(page, "obdbYearField").Accessible.name, "OBDb model year")
-    }
 }

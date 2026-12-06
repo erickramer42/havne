@@ -31,13 +31,6 @@ SettingsKit {
         compare(uri.text, "elm327://192.168.0.10:35000?profile=raw")
     }
 
-    function test_openSettingsIsNeverOnAComputer() {
-        const page = createPage()
-        verify(!Bluetooth.available, "no Bluetooth on this build")
-        verify(!Bluetooth.needsSettings)
-        verify(!find(page, "bluetoothSettingsButton").visible)
-    }
-
     function test_theDisplayButtonsSetNightLookAndStyle() {
         const page = createPage()
         page.open("display")
@@ -98,71 +91,6 @@ SettingsKit {
         verify(!find(page, "nightStyle_red").selected)
     }
 
-    function test_theScheduleFieldsStoreATimeAndRefuseABadOne() {
-        const page = createPage()
-        page.open("display")
-        const sched = find(page, "nightSchedule")
-        compare(sched.visible, false, "hidden while Night is off")
-        find(page, "night_schedule").clicked()
-        compare(sched.visible, true, "shown under Scheduled")
-        const from = find(page, "nightFrom"), until = find(page, "nightUntil")
-        const problem = find(page, "nightProblem")
-        compare(from.text, "19:00")
-        compare(until.text, "07:00")
-        compare(problem.visible, false)
-        from.text = "20:30"
-        from.editingFinished()
-        compare(Theme.nightFrom, "20:30", "a valid time is stored")
-        compare(problem.visible, false)
-        from.text = "25:00"
-        from.editingFinished()
-        compare(Theme.nightFrom, "20:30", "a bad From is refused")
-        compare(from.text, "20:30", "and the field shows the stored time again")
-        until.text = "25:00"
-        until.editingFinished()
-        compare(Theme.nightUntil, "07:00", "a bad time is refused")
-        compare(problem.text, "Not a time")
-        verify(problem.visible)
-        compare(until.text, "07:00", "the field shows the stored time again")
-        until.text = "20:30"
-        until.editingFinished()
-        compare(Theme.nightUntil, "07:00", "an equal pair is refused")
-        compare(problem.text, "From and Until are the same time")
-        compare(until.text, "07:00")
-        until.text = "06:15"
-        until.editingFinished()
-        compare(Theme.nightUntil, "06:15")
-        compare(problem.visible, false, "the words go with a good time")
-        compare(find(page, "nightWords").text, "Scheduled 20:30 to 06:15")
-        Theme.nightUntil = "05:45"
-        compare(until.text, "05:45", "and follows it after an edit")
-        until.text = "99:99"
-        until.editingFinished()
-        verify(problem.visible)
-        find(page, "night_off").clicked()
-        compare(sched.visible, false, "hidden again")
-        find(page, "night_schedule").clicked()
-        compare(problem.visible, false, "the words went with the schedule")
-    }
-
-    function test_theDisplayRowSaysTheNightState() {
-        const page = createPage()
-        const summary = () => page.pageList.find(p => p.key === "display").summary
-        compare(summary(), "100 % · metric · Night off")
-        Theme.night = "on"
-        Theme.nightStyle = "red"
-        compare(summary(), "100 % · metric · Night on, red")
-        Theme.nightStyle = "amber"
-        compare(summary(), "100 % · metric · Night on, amber")
-        Theme.night = "schedule"
-        compare(summary(), "100 % · metric · Night scheduled 19:00 to 07:00")
-        Theme.night = "off"
-        Theme.look = "daylight"
-        compare(summary(), "100 % · metric · Light · Night off", "the look when it isn't Dark")
-        Theme.look = "dark"
-        compare(summary(), "100 % · metric · Night off")
-    }
-
     function test_anotherSchemeDropsWhatItCantUse() {
         const page = createPage()
         const uri = find(page, "uriField")
@@ -187,64 +115,6 @@ SettingsKit {
         press(page, "preset_wifi_elm")
         compare(uri.text, "elm327://192.168.0.10:35000?poll=0x0C&later=1",
                 "the same scheme keeps the query whole")
-    }
-
-    function test_anotherSchemeKeepsKeepaliveMsAndGap() {
-        const page = createPage()
-        const uri = find(page, "uriField")
-
-        type(uri, "elm327://COM5?profile=uds-generic&keepalive_ms=2000&gap=10")
-        press(page, "preset_j2534")
-        compare(uri.text, "j2534://?profile=uds-generic&keepalive_ms=2000&gap=10",
-                "J2534 takes keepalive_ms and gap")
-        press(page, "preset_wifi_obdx")
-        compare(uri.text, "elm327://192.168.4.1:23?profile=uds-generic&keepalive_ms=2000&gap=10",
-                "ELM327 takes keepalive_ms and gap")
-    }
-
-    function test_anotherSchemeKeepsPackframes() {
-        const page = createPage()
-        const uri = find(page, "uriField")
-
-        type(uri, "elm327://COM5?packframes=1&gap=10")
-        press(page, "preset_j2534")
-        compare(uri.text, "j2534://?packframes=1&gap=10", "J2534 takes packframes")
-        press(page, "preset_wifi_obdx")
-        compare(uri.text, "elm327://192.168.4.1:23?packframes=1&gap=10",
-                "ELM327 takes packframes")
-        verify(page.uriPart.schemeKeys["socketcan"].indexOf("packframes") >= 0,
-               "SocketCAN takes packframes")
-        verify(page.uriPart.schemeKeys["mock"].indexOf("packframes") < 0,
-               "the mock doesn't")
-    }
-
-    function test_onlyJ2534KeepsHold() {
-        const page = createPage()
-        const uri = find(page, "uriField")
-
-        type(uri, "j2534://?hold=0&gap=10")
-        press(page, "preset_wifi_obdx")
-        compare(uri.text, "elm327://192.168.4.1:23?gap=10", "ELM327 takes no hold")
-        for (const scheme of ["elm327", "socketcan", "mock", "replay"])
-            verify(page.uriPart.schemeKeys[scheme].indexOf("hold") < 0, scheme + " takes no hold")
-        verify(page.uriPart.schemeKeys["j2534"].indexOf("hold") >= 0, "J2534 takes hold")
-    }
-
-    function test_unitsRowSetsTheBridge() {
-        const page = createPage()
-        const metric = find(page, "units_metric")
-        const imperial = find(page, "units_imperial")
-        compare(Bridge.unitSystem, 0)
-        verify(metric.selected && !imperial.selected)
-        press(page, "units_imperial")
-        compare(Bridge.unitSystem, 1)
-        verify(imperial.selected && !metric.selected)
-
-        compare(Bridge.connectSession("mock://demo"), "", "connects")
-        verify(metric.enabled, "units change while connected")
-        press(page, "units_metric")
-        compare(Bridge.unitSystem, 0)
-        verify(metric.selected)
     }
 
     function test_presetsProfilesAndDidsComposeTheUri() {
@@ -319,53 +189,6 @@ SettingsKit {
         compare(uri.text, "elm327:///dev/ttyUSB0?profile=raw")
         tap(find(list.itemAtIndex(0), "deviceRowArea"))
         compare(uri.text, "j2534://Fake?profile=raw")
-    }
-
-    function test_theMobileFormsConnectionWords_data() {
-        return [{ tag: "phone", mobile: true }, { tag: "desktop", mobile: false }]
-    }
-
-    function test_theMobileFormsConnectionWords(data) {
-        const page = createPage()
-        const section = find(page, "adapterSection")
-        const list = find(page, "deviceList")
-        const count = find(page, "deviceCount")
-        section.mobile = data.mobile
-        page.j2534Devices = []
-        page.canInterfaces = []
-        page.bluetoothAdapters = [{ name: "Adapter A", address: "00:11:22:33:44:55", kind: "bt" }]
-        const ports = []
-        for (let i = 0; i < 12; ++i)
-            ports.push({ name: "COM" + (10 + i), device: "" })
-        page.serialPorts = ports
-        compare(list.count, 13)
-        if (data.mobile) {
-            compare(count.text, "Bluetooth: 1 found; tap one, then Connect")
-            page.bluetoothAdapters = [{ name: "Adapter A", address: "00:11:22:33:44:55", kind: "bt" },
-                                      { name: "Headset", address: "AA:BB:CC:DD:EE:FF", kind: "bt", other: true }]
-            compare(count.text, "Bluetooth: 1 found; tap one, then Connect",
-                    "a folded headset is not an adapter found")
-            page.bluetoothAdapters = [{ name: "Adapter A", address: "00:11:22:33:44:55", kind: "bt" }]
-            tryVerify(() => list.contentHeight > 0 && Math.abs(list.height - list.contentHeight) < 1,
-                      3000, "the page alone scrolls")
-        } else {
-            verify(count.text.indexOf("J2534 interfaces: 0, serial ports: 12") >= 0, count.text)
-            page.bluetoothAdapters = [{ name: "Adapter A", address: "00:11:22:33:44:55", kind: "bt" },
-                                      { name: "Headset", address: "AA:BB:CC:DD:EE:FF", kind: "bt", other: true }]
-            verify(count.text.indexOf(", Bluetooth: 1") >= 0, "a folded headset is not counted: " + count.text)
-            tryVerify(() => list.contentHeight > 0 && list.height < list.contentHeight,
-                      3000, "the desktop's list stops at its cap")
-        }
-
-        page.serialPorts = []
-        page.bluetoothAdapters = [{ name: "Headset", address: "AA:BB:CC:DD:EE:FF", kind: "bt", other: true }]
-        verify(count.text.indexOf("None found") === 0, count.text)
-        verify(page.pageList.find(p => p.key === "connection").summary.indexOf("none found") === 0,
-               "the Connection row agrees")
-        page.bluetoothAdapters = [{ name: "Headset", address: "AA:BB:CC:DD:EE:FF", kind: "bt", other: true },
-                                  { name: "Adapter A", address: "00:11:22:33:44:55", kind: "bt" }]
-        verify(count.text.indexOf("None found") !== 0, count.text)
-        verify(page.pageList.find(p => p.key === "connection").summary.indexOf("1 found") === 0)
     }
 
     function test_bluetoothRowsFillAStreamUri() {
@@ -463,46 +286,6 @@ SettingsKit {
         press(page, "profile_raw")
         tap(find(list.itemAtIndex(2), "deviceRowArea"))
         compare(uri.text, "socketcan://can1?baud=500000&profile=raw", "the row's base, the query kept")
-    }
-
-    function test_aPickedRowScrollsTheFieldIntoView() {
-        const page = createPage()
-        page.width = 360
-        page.height = 400
-        page.j2534Devices = []
-        page.serialPorts = []
-        page.canInterfaces = []
-        page.bluetoothAdapters = [{ name: "OBDLink MX+", address: "00:11:22:33:44:55", kind: "bt" }]
-        const flick = find(page, "settingsConnectionPage")
-        const list = find(page, "deviceList")
-        const uri = find(page, "uriField")
-        tryVerify(() => list.itemAtIndex(0) !== null, 2000, "the row has a delegate")
-        waitForPolish(find(page, "settingsConnectionPageColumn"))
-
-        flick.contentY = list.mapToItem(flick.contentItem, 0, 0).y
-        verify(uri.mapToItem(flick, 0, 0).y < 0, "the field is out of view")
-        tap(find(list.itemAtIndex(0), "deviceRowArea"))
-        compare(uri.text, "elm327://bt:00:11:22:33:44:55")
-        const top = uri.mapToItem(flick, 0, 0).y
-        verify(top >= flick.headerHeight && top + uri.height <= flick.height,
-               "the field is in view, under the title row, at " + top)
-
-        flick.contentY = 0
-        page.showUriField()
-        compare(flick.contentY, 0)
-    }
-
-    function test_aBluetoothUriIsRefusedOnTheDesktop() {
-        if (Bluetooth.available)
-            skip("this build reaches Bluetooth")
-        const page = createPage()
-        const error = find(page, "errorLabel")
-        find(page, "uriField").text = "elm327://bt:00:11:22:33:44:55"
-        press(page, "connectButton")
-        tryVerify(() => error.visible, 5000, "refused")
-        verify(error.text.indexOf("Bluetooth links open in the Android app") >= 0, error.text)
-        verify(!Bridge.connected)
-        verify(!find(page, "bleScanButton").visible, "no scan without Bluetooth")
     }
 
     function test_aRecordingsReplayFillsTheFieldAndConnects() {

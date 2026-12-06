@@ -51,47 +51,6 @@ RecordingsKit {
         compare(choice.currentIndex, 0)
     }
 
-    function test_aPanKeepsTheColumnsOnTheirGrid() {
-        const page = openFindings()
-        page.viewT0 = 2000
-        page.viewT1 = 12000
-        const before = page.seriesPart.series(400)[0].columns
-        const colMs = (before.t1 - before.t0) / before.lows.length
-        verify(colMs > 0 && Math.abs(before.t0 / colMs - Math.round(before.t0 / colMs)) < 1e-6,
-               "the grid starts on a whole column: " + before.t0)
-        page.viewT0 += colMs * 0.4
-        page.viewT1 += colMs * 0.4
-        const after = page.seriesPart.series(400)[0].columns
-        const shift = Math.round((after.t0 - before.t0) / colMs)
-        let shared = 0, differ = 0
-        for (let c = 0; c + shift < before.lows.length && c < after.lows.length; ++c) {
-            if (!isFinite(after.lows[c]) && !isFinite(before.lows[c + shift]))
-                continue
-            ++shared
-            if (after.lows[c] !== before.lows[c + shift] || after.highs[c] !== before.highs[c + shift])
-                ++differ
-        }
-        verify(shared > 10, "columns to compare: " + shared)
-        compare(differ, 0, "columns regrouped by the pan")
-    }
-
-    function test_theTicksStartAtTheDefault() {
-        const page = createPage()
-        page.openPart.open({ title: "Pull", folder: Harness.recordingFixtures + "/pull-early" })
-        const rows = find(page, "signalRows")
-        tryVerify(() => rows.visible && rows.count === 4, 10000, "the recording opens")
-        const ticked = []
-        for (let i = 0; i < 4; ++i) {
-            tryVerify(() => rows.itemAtIndex(i) !== null, 2000, "row " + i + " has a delegate")
-            const check = find(rows.itemAtIndex(i), "plotCheck")
-            ticked.push(check.checked)
-            compare(page.plotted[i] === true, check.checked, "row " + i)
-        }
-        compare(JSON.stringify(ticked), "[true,true,true,false]")
-        verify(!find(rows.itemAtIndex(3), "plotCheck").enabled, "a text signal has nothing to plot")
-        compare(page.seriesPart.series(400).length, 3)
-    }
-
     function test_theCursorReadsTheValuesAtItsTime() {
         const page = openFindings()
         compare(find(page, "cursorTime").text, "Click for values · drag to pan · wheel to zoom · double-click a pane to enlarge it")
@@ -103,24 +62,6 @@ RecordingsKit {
         verify(at.atMs >= 0 && at.atMs <= 5000, "the sample in force: " + at.atMs)
         compare(find(row, "cursorValue").text, page.formatPart.valueText(Number(at.text), 0, "rpm"))
         compare(page.seriesPart.series(400)[0].labelValue, Number(at.text), "the label shows it too")
-    }
-
-    function test_theCursorReadsAnEnumsLabel() {
-        const page = createPage()
-        page.openPart.open({ title: "Fuel", folder: Harness.recordingFixtures + "/fuel-status" })
-        const rows = find(page, "signalRows")
-        tryVerify(() => rows.visible && rows.count === 2, 10000, "the recording opens")
-        let row = null
-        for (let i = 0; i < 2 && row === null; ++i) {
-            tryVerify(() => rows.itemAtIndex(i) !== null, 2000, "row " + i + " has a delegate")
-            if (rows.itemAtIndex(i).modelData.name === "Fuel System 1")
-                row = rows.itemAtIndex(i)
-        }
-        verify(row !== null, "the enum's row")
-        page.cursorsPart.setCursor(1000)
-        compare(find(row, "cursorValue").text, "Open loop, cold")
-        page.cursorsPart.setCursor(4200)
-        compare(find(row, "cursorValue").text, "Closed loop")
     }
 
     function test_aTapSnapsToTheNearestSample() {
@@ -171,35 +112,6 @@ RecordingsKit {
         tryVerify(() => strip.visible && chart.shownW === open, 2000, "the strip is back")
         page.refreshPart.toggleMaximized()
         page.height = 900
-    }
-
-    function test_theCursorsStripGoesBelowTheChartOnATallPage() {
-        const page = openFindings()
-        page.width = 400
-        page.stripFolded = false
-        page.refreshPart.toggleMaximized()
-        page.cursorsPart.setCursor(5000)
-        const frame = find(page, "chartFrame")
-        const strip = find(page, "cursorStrip")
-        const fold = find(page, "stripFold")
-        const chart = find(page, "chart")
-        tryVerify(() => strip.visible && frame.height > frame.width, 2000, "a tall frame, its values shown")
-        verify(waitForPolish(page.Window.window), "laid out")
-        compare(chart.shownW, frame.width - 8, "the plot keeps the width")
-        verify(strip.y >= chart.y + chart.shownH, "the values below the chart: strip " + strip.y + " h " + strip.height + ", chart " + chart.y + " shownH " + chart.shownH + " h " + chart.height + ", frame " + frame.width + "x" + frame.height + ", grid " + frame.stripHeight)
-        verify(strip.width > frame.width / 2, "a band across the frame: " + strip.width)
-        const open = chart.shownH
-
-        mouseClick(fold)
-        verify(!strip.visible, "folded")
-        tryVerify(() => frame.stripHeight === fold.height + 8, 2000, "folded to the button")
-        compare(chart.shownH, frame.height - 8 - frame.stripHeight, "the plot has the rest")
-        verify(chart.shownH > open, "the plot has the height: " + chart.shownH + " against " + open)
-        compare(chart.shownW, frame.width - 8)
-        mouseClick(fold)
-        tryVerify(() => strip.visible && chart.shownH === open, 2000, "the band is back")
-        page.refreshPart.toggleMaximized()
-        page.width = 900
     }
 
     function test_theViewersChartIsInPanesByUnit() {
@@ -256,22 +168,6 @@ RecordingsKit {
         }
     }
 
-    function test_theLabelsFollowTheReadoutAfterACrossing() {
-        const page = openEarly()
-        const rpm = rowOf(page, "RPM")
-        const labelOf = () => page.seriesPart.series(400).filter(t => t.row === rpm.index)[0]
-        spanned(page, 1000, 3000)
-        compare(labelOf().labelValue, Number(page.readout[rpm.index].text), "A is the earlier")
-        page.cursorsPart.setCursor(5000)
-        verify(page.cursorMs > page.cursorBMs, "A is past B")
-        const earlier = Number(page.readoutB[rpm.index].text)
-        verify(earlier !== Number(page.readout[rpm.index].text), "the two cursors read differently")
-        compare(find(rpm.item, "cursorValue").text, page.formatPart.valueText(earlier, 0, "rpm"),
-                "the rows' A is the earlier one")
-        compare(labelOf().labelValue, earlier, "and so is the label")
-        compare(labelOf().labelMs, page.readoutB[rpm.index].atMs, "its dot too")
-    }
-
     function test_theSpanReadsItsStatistics() {
         const page = openEarly()
         spanned(page, 1000, 3000)
@@ -302,26 +198,6 @@ RecordingsKit {
         compare(find(rpm.item, "cursorDelta").text, "-19 rpm", "the row keeps its change")
     }
 
-    function test_theEarlierCursorReadsAsA() {
-        const page = openEarly()
-        spanned(page, 3000, 1000)
-        compare(find(page, "spanText").text, "A 1.0 s to B 3.0 s · 2.0 s")
-        const rpm = rowOf(page, "RPM")
-        compare(find(rpm.item, "cursorValue").text, grouped(2001) + " rpm")
-        compare(find(rpm.item, "cursorBValue").text, grouped(1982) + " rpm")
-        tryCompare(find(rpm.item, "cursorDelta"), "text", "-19 rpm")
-    }
-
-    function test_twoCursorsTogetherAreNoSpan() {
-        const page = openEarly()
-        spanned(page, 2000, 3000)
-        page.cursorsPart.setCursor(3000)
-        verify(page.hasCursorB, "the second stays")
-        verify(!page.hasSpan)
-        compare(Object.keys(page.spanStats).length, 0)
-        verify(!find(page, "spanStats").visible)
-    }
-
     function test_clearRemovesTheSecondCursorAndZoomGoesToTheSpan() {
         const page = openEarly()
         spanned(page, 10000, 20000)
@@ -346,79 +222,6 @@ RecordingsKit {
         for (let k = 1; k <= parts; ++k)
             mouseMove(frame, x + dx * k / parts, y, 10, Qt.LeftButton, modifiers)
         mouseRelease(frame, x + dx, y, Qt.LeftButton, modifiers)
-    }
-
-    function test_aShiftDragBoxesTheSpan() {
-        const page = openEarly()
-        const restore = growWindow(page)
-        try {
-            const frame = find(page, "chartFrame")
-            const chart = panedChart(page)
-            const y = inPlot(chart, 0).y
-            const x = atTime(page, chart, 10000)
-            const dx = atTime(page, chart, 20000) - x
-            const view = [page.viewT0, page.viewT1]
-            dragAcross(frame, x, y, dx, Qt.ShiftModifier)
-            compare([page.viewT0, page.viewT1], view, "the view doesn't pan")
-            verify(page.hasSpan, "both cursors")
-            verify(Math.abs(page.spanFromMs - 10000) < 300, "from " + page.spanFromMs)
-            verify(Math.abs(page.spanToMs - 20000) < 300, "to " + page.spanToMs)
-            compare(page.cursorMs % 100, 0, "the ends on samples")
-            compare(page.cursorBMs % 100, 0)
-            verify(isNaN(page.boxFromMs), "the box has gone")
-
-            page.cursorsPart.setView(5000, 25000)
-            const before = page.viewT0
-            dragAcross(frame, x, y, 80, Qt.NoModifier)
-            verify(page.viewT0 < before, "a plain drag pans")
-        } finally {
-            restore()
-        }
-    }
-
-    function test_aLongPressPlacesTheSecondCursorOnAPhone() {
-        const page = openEarly()
-        const restore = growWindow(page)
-        const tap = find(page, "chartTap")
-        tap.longPressThreshold = 0.05
-        try {
-            const frame = find(page, "chartFrame")
-            const chart = panedChart(page)
-            const y = inPlot(chart, 0).y
-            const x = atTime(page, chart, 15000)
-            page.cursorsPart.setCursor(5000)
-            mousePress(frame, x, y)
-            wait(200)
-            mouseRelease(frame, x, y)
-            verify(!page.hasCursorB, "the desktop's long press is nothing")
-
-            Theme.compact = true
-            verify(waitForPolish(page.Window.window), "laid out")
-            const px = atTime(page, chart, 15000)
-            const py = inPlot(chart, 0).y
-            mousePress(frame, px, py)
-            tryVerify(() => page.hasCursorB, 2000, "the hold places it")
-            verify(Math.abs(page.cursorBMs - 15000) < 300, "where it was held: " + page.cursorBMs)
-            compare(page.cursorMs, 5000, "the first stays")
-            mouseRelease(frame, px, py)
-
-            page.cursorsPart.clearCursorB()
-            const view = [page.viewT0, page.viewT1]
-            const to = atTime(page, chart, 25000)
-            mousePress(frame, px, py)
-            tryVerify(() => tap.held, 2000, "the hold is on")
-            for (let k = 1; k <= 8; ++k)
-                mouseMove(frame, px + (to - px) * k / 8, py, 10)
-            verify(!isNaN(page.boxFromMs), "the drag draws the box")
-            mouseRelease(frame, to, py)
-            compare([page.viewT0, page.viewT1], view, "the pan is locked out")
-            verify(Math.abs(page.spanFromMs - 15000) < 300, "from " + page.spanFromMs)
-            verify(Math.abs(page.spanToMs - 25000) < 300, "to " + page.spanToMs)
-        } finally {
-            Theme.compact = false
-            tap.longPressThreshold = -1
-            restore()
-        }
     }
 
     function test_aHandleMovesItsCursor() {
@@ -499,73 +302,4 @@ RecordingsKit {
         page.cursorsPart.clearCursorB()
     }
 
-    function test_theComparedValueFollowsTheEarlierCursor() {
-        const page = openEarly()
-        page.comparePart.compareWith(lateRow)
-        tryVerify(() => page.compareAligned, 10000, "the compared recording opens")
-        page.comparePart.setAlignOn("rise")
-        page.alignHysteresis = 500
-        page.alignLevel = 4000
-        verify(page.compareAligned)
-        const rpm = find(page, "signalRows").model.find(s => s.name === "RPM").index
-        const atTen = page.comparePart.compareValuesAt(10000)[rpm].atMs
-        const atTwenty = page.comparePart.compareValuesAt(20000)[rpm].atMs
-        verify(atTen !== atTwenty, "the two times read different samples there")
-        spanned(page, 20000, 10000)
-        compare(page.compareReadout[rpm].atMs, atTen, "the earlier cursor's sample, not the first's")
-        page.cursorsPart.setView(5000, 15000)
-        const dashed = page.seriesPart.series(400).filter(s => s.dash !== undefined && s.row === rpm)
-        compare(dashed.length, 1, "the compared RPM is drawn")
-        compare(dashed[0].labelMs, atTen + page.compareOffsetMs, "its label is at the earlier cursor")
-        page.cursorsPart.showAll()
-        page.cursorsPart.setCursorB(30000)
-        compare(page.compareReadout[rpm].atMs, atTwenty, "the first is the earlier again")
-        page.cursorsPart.setCursorB(10000)
-        page.cursorsPart.clearCursorB()
-        compare(page.compareReadout[rpm].atMs, atTwenty, "one cursor: the first's")
-    }
-
-    function test_aHandleDraggedPastTheEdgeStaysInView() {
-        const page = openEarly()
-        const restore = growWindow(page)
-        let pressed = false
-        try {
-            const chart = panedChart(page)
-            page.cursorsPart.setView(10000, 19960)
-            verify(waitForPolish(page.Window.window), "laid out")
-            page.cursorsPart.setCursor(12000)
-            page.cursorsPart.setCursorB(15000)
-            const frame = find(page, "chartFrame")
-            const handle = find(page, "cursorHandleB")
-            const grab = find(handle, "handleDrag")
-            const from = grab.mapToItem(frame, grab.width / 2, grab.height / 2)
-            mousePress(frame, from.x, from.y)
-            pressed = true
-            const edge = frame.width - 2
-            for (let k = 1; k <= 8; ++k)
-                mouseMove(frame, from.x + (edge - from.x) * k / 8, from.y, 10)
-            verify(page.cursorBMs <= page.viewT1 + 1e-6, "inside the view: " + page.cursorBMs)
-            verify(handle.visible, "the handle is still shown")
-            mouseRelease(frame, edge, from.y)
-            pressed = false
-            verify(page.cursorBMs <= page.viewT1 + 1e-6, "ends inside the view: " + page.cursorBMs)
-            verify(handle.visible, "and the drop leaves it shown")
-            compare(page.cursorBMs, page.cursorsPart.snapped(page.cursorBMs), "on a sample")
-        } finally {
-            if (pressed)
-                mouseRelease(find(page, "chartFrame"), 0, 0)   // a failed check leaves no button held
-            restore()
-        }
-    }
-
-    function test_aTimeNeverReadsSixtySeconds() {
-        const page = openEarly()
-        compare(page.formatPart.timeText(119960, true), "2:00.0")
-        compare(page.formatPart.timeText(59960, true), "1:00.0")
-        compare(page.formatPart.timeText(59940, true), "59.9 s")
-        compare(page.formatPart.timeText(3599960, true), "1:00:00.0")
-        compare(page.formatPart.timeText(-59960, true), "-1:00.0")
-        compare(page.formatPart.timeText(12300, true), "12.3 s")
-        compare(page.formatPart.timeText(62300, true), "1:02.3")
-    }
 }

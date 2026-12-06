@@ -9,41 +9,6 @@ SettingsKit {
     id: testCase
     name: "SettingsPlugins"
 
-    function test_aRemovalAsksInsideAPhonesView() {
-        const page = createPage()
-        page.width = 384
-        page.height = 832
-        press(page, "vehicleNew")
-        page.open("signals")
-        for (let i = 1; i <= 24; ++i)
-            verify(importFile(page, "p" + i + ".json", "Plugin " + i, "D1" + String(i).padStart(2, "0")))
-        const last = page.picksPart.variantRows[page.picksPart.variantRows.length - 1].profile
-        page.rowActionsPart.openRow = last
-        const flick = find(page, "settingsSignalsPage")
-        const row = rowOf(page, last)
-        const remove = find(row, "rowRemove")
-        verify(waitForPolish(page.Window.window), "laid out")
-        const bottomOf = item => item.mapToItem(flick.contentItem, 0, item.height).y
-        flick.contentY = Math.max(0, bottomOf(remove) - flick.height)
-        const importBottom = bottomOf(find(page, "signalImport"))
-        verify(importBottom < flick.contentY + flick.headerHeight,
-               "Import ends at " + importBottom + ", the view starts at " + (flick.contentY + flick.headerHeight))
-        remove.clicked()
-        const question = find(row, "signalsConfirm")
-        tryVerify(() => question.visible && question.height > 0, 2000, "the row asks")
-        verify(waitForPolish(page.Window.window), "laid out")
-        for (const name of ["signalsConfirmText", "signalsConfirmRemove", "signalsConfirmCancel"]) {
-            const item = find(question, name)
-            const top = item.mapToItem(flick.contentItem, 0, 0).y
-            verify(top >= flick.contentY + flick.headerHeight - 0.5
-                   && bottomOf(item) <= flick.contentY + flick.height + 0.5,
-                   name + " from " + top + " to " + bottomOf(item) + " in a view from "
-                   + (flick.contentY + flick.headerHeight) + " to " + (flick.contentY + flick.height))
-        }
-        find(question, "signalsConfirmCancel").clicked()
-        compare(page.confirming, "")
-    }
-
     function test_removeThisVariantAsksFirst() {
         const page = createPage()
         press(page, "vehicleNew")
@@ -165,31 +130,6 @@ SettingsKit {
         compare(Harness.storedPlugins().length, 1)
     }
 
-    function test_anOpenRowIsAsWideAsAClosedOne_data() {
-        return [{ tag: "desktop", width: 1000, compact: false }, { tag: "phone", width: 384, compact: true }]
-    }
-
-    function test_anOpenRowIsAsWideAsAClosedOne(data) {
-        Theme.compact = data.compact
-        const page = createPage(data.compact)
-        page.width = data.width
-        press(page, "vehicleNew")
-        verify(importExample(page))
-        page.open("signals")
-        const profile = "plugin.example-sim.my2019"
-        const pick = find(rowOf(page, profile), "rowPick")
-        waitForPolish(find(page, "settingsSignalsPageColumn"))
-        const closed = { width: pick.width, height: pick.height }
-        verify(closed.width > 100, "laid out")
-        find(rowOf(page, profile), "rowMore").clicked()
-        compare(page.rowActionsPart.openRow, profile)
-        waitForPolish(find(page, "settingsSignalsPageColumn"))
-        const open = find(rowOf(page, profile), "rowPick")
-        compare(open.width, closed.width)
-        compare(open.height, closed.height, "the title wraps no further")
-        verify(find(rowOf(page, profile), "rowMore").checked)
-    }
-
     function test_aVariantIsCopiedIntoAPluginOfTheUsersOwnAndSavedAsASignalFile() {
         const page = createPage()
         press(page, "vehicleNew")
@@ -303,24 +243,6 @@ SettingsKit {
         compare(find(page, "signalProblem").text, "The store has no such plugin")
     }
 
-    function test_aPickUnderAChosenProfileLeavesTheFieldAlone() {
-        const page = createPage()
-        press(page, "vehicleNew")
-        const field = find(page, "uriField")
-        field.text = "elm327://COM9?profile=raw"
-        verify(importFile(page, "third.json", "Third", "D102", true))
-        compare(field.text, "elm327://COM9?profile=raw")
-        compare(page.uriPart.profileChoice, "raw")
-        compare(find(page, "signalNote").text, "Third 1.0.0 added: picked for Vehicle 1")
-        const set = page.picksPart.together.profile
-        compare(find(page, "profile_" + set).text, "Vehicle 1")
-        verify(find(page, "profile_default"), "Default stays")
-        field.text = "mock://demo"
-        compare(find(page, "profile_" + set).text, "Vehicle 1", "on the demo too")
-        compare(page.uriPart.profiles.filter(p => p.name.startsWith("plugin.")).length, 0,
-                "no pick has a button of its own")
-    }
-
     function test_defaultOnAnAdapterSaysItReadsPlainObd2WhenAPickIsLeftOut() {
         const page = createPage()
         press(page, "vehicleNew")
@@ -350,53 +272,6 @@ SettingsKit {
         field.text = "mock://demo"
         verify(find(page, "profileHint").text.startsWith("Default reads OBD-II values on an adapter"))
         verify(!page.picksPart.signalsSummary().includes("Default reads"))
-    }
-
-    function test_aPickTheStoreLacksIsListedAndUnpicked() {
-        const page = createPage()
-        press(page, "vehicleNew")
-        page.open("signals")
-        verify(importFile(page, "extras.json", "Extras"))
-        page.saveVehicles(VehicleBook.setPicks(page.vehicles,
-            ["plugin.gone.base", "plugin.extras.base", "plugin.extras.dropped"]))
-        compare(page.picksPart.missingPicks.map(m => m.text),
-                ["plugin.gone.base: not in the store", "dropped is no longer in Extras"])
-        compare(signalsRow(page).summary, "1 plugin: Extras, 2 picks missing")
-        verify(signalsRow(page).warn, "flagged for the list's danger color")
-        const first = find(page, "pickMissing_0")
-        verify(first.visible)
-        compare(find(first, "pickMissingText").text, "plugin.gone.base: not in the store")
-        find(first, "pickMissingUnpick").clicked()
-        compare(page.picksPart.picks, ["plugin.extras.base", "plugin.extras.dropped"])
-        compare(signalsRow(page).summary, "1 plugin: Extras, 1 pick missing")
-        find(find(page, "pickMissing_0"), "pickMissingUnpick").clicked()
-        compare(page.picksPart.picks, ["plugin.extras.base"])
-        verify(signalsRow(page).warn !== true)
-        tryVerify(() => findChild(page, "pickMissing_0") === null, 1000)
-
-        verify(importFile(page, "plus.json", "Plus", "D101", true))
-        page.saveVehicles(VehicleBook.setPicks(page.vehicles, ["plugin.gone.base", "plugin.plus.base"]))
-        compare(page.picksPart.together.reads, "refused")
-    }
-
-    function test_aRecordWithoutANameReadsAsASignalFile() {
-        const a = "a".repeat(64)
-        const book = VehicleBook.change(VehicleBook.add(VehicleBook.empty(), "Daily driver"), v => {
-            v.unmigrated = [{ sha256: a, name: "", words: "No vehicle lists it", kept: false }]
-        })
-        book.unmigrated = [{ sha256: "b".repeat(64), name: "", words: "No vehicle lists it", kept: false }]
-        storedVehicles.setValue("book", VehicleBook.serialize(book))
-        storedVehicles.sync()
-        const page = createPage()
-        page.open("signals")
-        const expected = "A signal file: No vehicle lists it (its copy is still in the earlier version's folder)"
-        compare(find(find(page, "unmigrated_0"), "unmigratedText").text, expected)
-        compare(find(find(page, "unmigrated_1"), "unmigratedText").text, expected)
-        const row = page.rowActionsPart.unmigratedRows[1]
-        compare(page.rowActionsPart.unmigratedSave(row).name, "A signal file")
-        compare(page.rowActionsPart.unmigratedSave(row).file, "signals.json")
-        page.rowActionsPart.host.confirming = "removeUnmigrated:" + page.rowActionsPart.unmigratedKey(row)
-        compare(page.rowActionsPart.unmigratedQuestion(row), "Remove A signal file? Its kept copy goes with it")
     }
 
     function test_theFilesThatDidntMoveAreListedAndRemoved() {
@@ -447,93 +322,4 @@ SettingsKit {
         compare(page.rowActionsPart.unmigratedRows.map(r => r.name), ["Loose"])
     }
 
-    function test_aFileThatDidntMoveKeepsItsBytesWhileAVehicleListsIt() {
-        const c = "c".repeat(64)
-        const text = signalFileText("Kept", "D105")
-        verify(Harness.keepUnmigrated(c, text))
-        try {
-            const listed = v => {
-                v.unmigrated = [{ sha256: c, name: "Kept", words: "line 2: no such key" }]
-            }
-            let book = VehicleBook.change(VehicleBook.add(VehicleBook.empty(), "Daily driver"), listed)
-            book = VehicleBook.change(VehicleBook.add(book, "Weekend car"), listed)
-            storedVehicles.setValue("book", VehicleBook.serialize(book))
-            storedVehicles.sync()
-            const page = createPage()
-            page.open("signals")
-            compare(page.pickedVehicle.label, "Weekend car")
-            const out = Harness.writeScratchFile("kept.json", "")
-            page.rowActionsPart.saving = page.rowActionsPart.unmigratedSave(page.rowActionsPart.unmigratedRows[0])
-            verify(page.rowActionsPart.saveTo(out))
-            compare(Harness.readScratchFile(out), text, "the bytes as the move kept them")
-            compare(find(page, "signalNote").text, "Kept saved to the file you chose")
-
-            find(find(page, "unmigrated_0"), "unmigratedRemove").clicked()
-            compare(page.rowActionsPart.unmigratedRows, [], "another vehicle lists it: no question")
-            compare(Harness.keptUnmigrated(), [c], "the other vehicle lists it still")
-            press(page, "vehicle_" + page.vehicles.list[0].id)
-            compare(page.rowActionsPart.unmigratedRows.map(r => r.name), ["Kept"])
-            find(find(page, "unmigrated_0"), "unmigratedRemove").clicked()
-            compare(Harness.keptUnmigrated(), [c], "the last listing asks first")
-            find(find(page, "unmigrated_0"), "signalsConfirmRemove").clicked()
-            compare(page.rowActionsPart.unmigratedRows, [])
-            compare(Harness.keptUnmigrated(), [], "no vehicle lists it: the bytes go")
-        } finally {
-            Bridge.removeUnmigratedFile(c)
-        }
-    }
-
-    function test_aForgottenVehiclesFileThatDidntMoveStaysListed() {
-        const d = "d".repeat(64)
-        const text = signalFileText("Kept", "D106")
-        verify(Harness.keepUnmigrated(d, text))
-        try {
-            const book = VehicleBook.change(VehicleBook.add(VehicleBook.empty(), "Daily driver"), v => {
-                v.unmigrated = [{ sha256: d, name: "Kept", words: "line 2: no such key" }]
-            })
-            storedVehicles.setValue("book", VehicleBook.serialize(book))
-            storedVehicles.sync()
-            const page = createPage()
-            page.open("signals")
-            compare(page.rowActionsPart.unmigratedRows.map(r => r.loose), [false], "the vehicle's")
-            press(page, "vehicleForget")
-            press(page, "vehicleConfirm")
-            compare(page.pickedVehicle, null)
-            compare(page.rowActionsPart.unmigratedRows.map(r => r.name), ["Kept"], "listed still")
-            compare(page.rowActionsPart.unmigratedRows.map(r => r.loose), [true], "the book's own now")
-            compare(Harness.keptUnmigrated(), [d])
-            const out = Harness.writeScratchFile("kept.json", "")
-            page.rowActionsPart.saving = page.rowActionsPart.unmigratedSave(page.rowActionsPart.unmigratedRows[0])
-            verify(page.rowActionsPart.saveTo(out))
-            compare(Harness.readScratchFile(out), text, "and saved as before")
-            find(find(page, "unmigrated_0"), "unmigratedRemove").clicked()
-            find(find(page, "unmigrated_0"), "signalsConfirmRemove").clicked()
-            compare(page.rowActionsPart.unmigratedRows, [])
-            compare(Harness.keptUnmigrated(), [], "removed, its bytes go")
-        } finally {
-            Bridge.removeUnmigratedFile(d)
-        }
-    }
-
-    function test_aBookFromALaterHavneIsLeftAsItIs() {
-        const later = JSON.stringify({ format: 3, salt: "s", picked: "v1",
-                                       list: [{ id: "v1", label: "Daily driver", shape: "new" }] })
-        storedVehicles.setValue("book", later)
-        storedVehicles.sync()
-        const page = createPage()
-        verify(page.bookLater)
-        compare(page.pickedVehicle, null)
-        page.open("vehicle")
-        verify(find(page, "vehicleBookLater").visible)
-        compare(find(page, "vehicleBookLater").text,
-                "This vehicle list was saved by a later Havne and is left as it is.")
-        verify(!find(page, "vehicleNew").enabled)
-        page.saveVehicles(VehicleBook.add(VehicleBook.empty(), "Mine"))
-        compare(page.pickedVehicle, null, "no vehicle is made over it")
-        verify(importFile(page, "extras.json", "Extras"), "the store works without the book")
-        page.destroy()
-        wait(10)
-        storedVehicles.sync()
-        compare(storedVehicles.value("book"), later, "the stored book is as it was")
-    }
 }

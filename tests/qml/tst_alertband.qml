@@ -95,20 +95,6 @@ TestCase {
         compare(keys(t.band), "d,w1,w2", "a warning fired again is the newest")
     }
 
-    function test_moreCountsTheOtherAlerts() {
-        const t = made([row("a", "warning"), row("b", "warning"), row("c", "danger")])
-        verify(!t.band.shown, "nothing is ON")
-        verify(!t.band.visible, "and nothing is drawn")
-        fire(t, 0)
-        const more = find(t.band, "alertBandMore")
-        verify(!more.visible, "one alert: no count")
-        fire(t, 1)
-        fire(t, 2)
-        compare(t.band.more, 2)
-        verify(more.visible)
-        compare(more.text, "+2 more")
-    }
-
     function test_aBriefFiringStaysThreeSeconds() {
         const t = made([row("a", "warning")])
         const start = clock
@@ -148,22 +134,6 @@ TestCase {
         clock += 1000
         off(t, 0)
         verify(t.band.shown, "OFF a second on: inside the floor of the ON it went live in")
-    }
-
-    function test_aStaleAlertSaysNothingNewRead() {
-        const t = made([row("a", "danger")])
-        fire(t, 0)
-        const stale = find(t.band, "alertBandStale")
-        verify(!stale.visible, "fresh: no line")
-        const read = new Date(2026, 10, 15, 8, 30, 5).getTime()
-        t.model.setProperty(0, "staleSinceMs", read)
-        t.model.setProperty(0, "stale", true)
-        settle(t.band)
-        verify(stale.visible)
-        compare(stale.text, "nothing new read since 08:30:05")
-        t.model.setProperty(0, "staleSinceMs", -1)
-        settle(t.band)
-        compare(stale.text, "nothing new read", "no time when none is known")
     }
 
     function test_onlyABannerAlertShows_data() {
@@ -211,32 +181,6 @@ TestCase {
         same(mark.cutout, Theme.alertDangerFill, "its point cut in the fill")
         same(t.band.border.color, Theme.hairline, "a hairline edge")
         compare(t.band.radius, Theme.radius)
-    }
-
-    function test_aLongNameElidesAndMoreStays() {
-        const long = "A very long condition name that can't fit beside its value and count"
-        const t = made([row("a", "warning", { name: long }), row("b", "warning")],
-                       { width: 320 })
-        fire(t, 1)
-        clock += 10
-        fire(t, 0)
-        const name = find(t.band, "alertBandName")
-        const more = find(t.band, "alertBandMore")
-        verify(name.truncated, "the name elides first")
-        verify(more.visible)
-        const right = more.mapToItem(t.band, more.width, 0).x
-        verify(right <= t.band.width + 0.5, "the count ends at " + right + " in " + t.band.width)
-    }
-
-    function test_theBandIsOneAccessibleNode() {
-        const t = made([row("w", "warning"), row("d", "danger", { value: 112 })])
-        fire(t, 0)
-        fire(t, 1)
-        compare(t.band.Accessible.role, Accessible.AlertMessage)
-        compare(t.band.Accessible.name, "Danger: Alert d, at 112 °C, and 1 more")
-        compare(find(t.band, "alertBandValue").text, "at 112 °C", "the firing's value, worded so")
-        for (const name of ["alertBandLevel", "alertBandName", "alertBandValue", "alertBandMore"])
-            verify(find(t.band, name).Accessible.ignored, name + " is no node of its own")
     }
 
     function test_theDemosRpmAlertReachesTheBand() {

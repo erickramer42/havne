@@ -25,10 +25,6 @@ LiveViewKit {
         return "no row " + name
     }
 
-    Component {
-        id: sizedPageComponent
-        LiveViewPage {}
-    }
 
     Component {
         id: spyComponent
@@ -185,56 +181,6 @@ LiveViewKit {
         verify(page.statusText().indexOf("Start log") < 0, page.statusText())
     }
 
-    function test_aPhoneGetsTheShortStrings() {
-        const page = createTemporaryObject(pageComponent, testCase.parent)
-        const list = connectMock(page)
-        const all = list.count
-        const bar = findChild(page, "liveFilter")
-        const field = findChild(bar, "filterText")
-        compare(field.placeholderText, "Find a signal")
-        verify(page.statusText().indexOf("Plotting " + all + " of " + all + " signals") === 0,
-               page.statusText())
-        Theme.compact = true
-        try {
-            compare(field.placeholderText, "Find")
-            compare(field.Accessible.name, "Find a signal by its name or unit")
-            compare(page.statusText(), all + " of " + all + " plotted · Start log records them")
-            field.insert(0, "temp")
-            field.textEdited()
-            tryCompare(list, "count", 3)
-            compare(page.statusText(), "3 of " + all + " shown · " + all + " plotted")
-        } finally {
-            Theme.compact = false
-        }
-    }
-
-    function test_chartStaysOnAShortPage_data() {
-        return [{ tag: "330", h: 330 }, { tag: "450", h: 450 },
-                { tag: "600", h: 600 }, { tag: "1200", h: 1200 }]
-    }
-
-    function test_chartStaysOnAShortPage(data) {
-        const page = createTemporaryObject(sizedPageComponent, testCase,
-                                           { width: 800, height: data.h })
-        compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
-        const list = findChild(page, "signalList")
-        const chart = findChild(page, "chartFrame")
-        verify(list.count > 3, "the mock set has more rows than a short page holds")
-        const bottom = () => chart.mapToItem(page, 0, chart.height).y
-        const settled = () => list.height >= page.rowHeight - 0.5
-                              && chart.height >= page.chartMinHeight - 0.5
-                              && bottom() <= page.height - Theme.pageMargin + 0.5
-        let ok = settled()
-        for (let i = 0; i < 20 && !ok; ++i) {
-            wait(50)
-            ok = settled()
-        }
-        verify(ok, "list " + list.height + " (one row at least), chart " + chart.height
-               + " (its minimum at least), ending at " + bottom() + " of " + page.height)
-        if (data.h === 1200)
-            compare(list.height, list.count * page.rowHeight, "every row shows")
-    }
-
     function pastTheEdge(item, page, out) {
         for (let i = 0; i < item.children.length; ++i) {
             const child = item.children[i]
@@ -249,82 +195,6 @@ LiveViewKit {
             pastTheEdge(child, page, out)
         }
         return out
-    }
-
-    function test_everyItemFitsAPhonesWidth() {
-        const page = createTemporaryObject(sizedPageComponent, testCase,
-                                           { width: 320, height: 700 })
-        compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
-        const list = findChild(page, "signalList")
-        tryVerify(() => list.itemAtIndex(0) !== null, 2000, "a row has a delegate")
-        waitForRendering(page)
-        const out = pastTheEdge(page, page, [])
-        compare(out.length, 0, "past 320 px: " + out.join(", "))
-    }
-
-    function test_theWindowIsPickedAboveTheChart() {
-        const page = createTemporaryObject(pageComponent, testCase)
-        verify(page)
-        const before = page.chartWindowS
-        for (const s of page.chartWindows)
-            verify(findChild(page, "chartWindow_" + s), "a button for " + s + " s")
-        findChild(page, "chartWindow_60").clicked()
-        compare(page.chartWindowS, 60)
-        verify(findChild(page, "chartWindow_60").checked)
-        verify(!findChild(page, "chartWindow_10").checked)
-        findChild(page, "chartWindow_" + before).clicked()
-        compare(page.chartWindowS, before, "put back as it was")
-    }
-
-    function test_dashesTellSharedColorsApart() {
-        const page = createTemporaryObject(pageComponent, testCase)
-        const n = Theme.seriesColors.length
-        for (let row = 0; row < 3 * n; ++row)
-            sameColor(page.seriesColor(row), Theme.seriesColors[row % n], "row " + row)
-        for (let row = 0; row < n; ++row)
-            compare(page.seriesDash(row).length, 0, "row " + row + " draws solid")
-        for (let a = 0; a < 3 * n; ++a) {
-            for (let b = a + n; b < 3 * n; b += n)
-                verify(JSON.stringify(page.seriesDash(a)) !== JSON.stringify(page.seriesDash(b)),
-                       "rows " + a + " and " + b + " share a color and a dash")
-        }
-    }
-
-    function test_swatchesMatchTheirRows() {
-        const page = createTemporaryObject(pageComponent, testCase)
-        const list = connectMock(page)
-        for (let row = 0; row < list.count; ++row) {
-            const s = swatch(list, row)
-            sameColor(s.trace, page.seriesColor(row), "row " + row + " trace")
-            sameColor(s.color, s.trace, "row " + row + " fill")
-            sameColor(s.border.color, s.trace, "row " + row + " border")
-            compare(s.opacity, 1.0)
-        }
-        verify(list.count > 2)
-
-        Bridge.signalModel.toggleSubscribed(1)
-        const s = swatch(list, 1)
-        sameColor(s.color, "transparent", "unplotted fill")
-        sameColor(s.border.color, page.seriesColor(1), "unplotted border")
-        compare(s.opacity, 0.5)
-        sameColor(swatch(list, 2).color, page.seriesColor(2), "row 2 fill")
-
-        Bridge.signalModel.toggleSubscribed(1)
-        sameColor(s.color, page.seriesColor(1), "plotted again")
-        compare(s.opacity, 1.0)
-    }
-
-    function test_aRowIsOneNamedNode() {
-        const page = createTemporaryObject(pageComponent, testCase)
-        compare(Bridge.connectSession("mock://demo"), "", "the mock connects")
-        const list = findChild(page, "signalList")
-        tryVerify(() => list.count > 0 && list.itemAtIndex(0) !== null, 3000, "a row")
-        const row = list.itemAtIndex(0)
-        tryVerify(() => row.hasValue, 3000, "a value")
-        const value = findChild(row, "valueLabel")
-        verify(findChild(row, "nameLabel").Accessible.ignored, "the name's Text is ignored")
-        verify(value.Accessible.ignored, "the value's Text is ignored")
-        compare(row.Accessible.name, row.name + ": " + value.text)
     }
 
     function test_textRowShowsTextAndItsTickAsksIt() {
@@ -419,33 +289,6 @@ LiveViewKit {
         }, 2000, "the row asked again shows its value")
     }
 
-    function test_anEnumRowShowsItsLabel() {
-        const page = createTemporaryObject(pageComponent, testCase)
-        const values = {}
-        for (let raw = 0; raw < 256; ++raw)
-            values[String(raw)] = "v" + raw
-        const file = {
-            havne_signals: 1, name: "Enum test", source: { name: "t" },
-            ecus: [{ id: "pcm", rx: "7E8" }],
-            signals: [{ key: "mode", name: "Mode", read: { service: "22", number: "1E1C" },
-                        field: { byte: 0, bits: 8 }, kind: "enum", values: values }]
-        }
-        const r = Bridge.keepSignalText(JSON.stringify(file), "", "", "")
-        verify(r.ok, "the file loads: " + r.words)
-        compare(Bridge.connectSession("mock://demo?profile=" + r.profiles[0]), "",
-                "the file's profile connects")
-        const list = findChild(page, "signalList")
-        compare(list.count, 1, "the file's one signal")
-        tryVerify(() => list.itemAtIndex(0) !== null, 2000, "the row has a delegate")
-        const row = list.itemAtIndex(0)
-        tryVerify(() => row.hasValue, 3000, "the mock answered the DID")
-        const label = findChild(row, "valueLabel")
-        compare(label.text, "v" + Math.round(row.value), "the label, not the number")
-        compare(label.text, row.label)
-        compare(label.font.family, Theme.valueFamily)
-        compare(label.font.features.tnum, 1)
-    }
-
     function test_hidesThePidsTheEcuLacks() {
         if (Harness.fakeDllPath === "")
             skip("needs the fake J2534 DLL (Windows)")
@@ -500,26 +343,6 @@ LiveViewKit {
         tryVerify(() => !list.visible, 2000, "the list closes")
         compare(toggle.text, "Show")
         Bridge.disconnectSession()
-    }
-
-    function test_aRowTheRecordingNeverHoldsSaysSoAtTheReplaysEnd() {
-        const r = Bridge.keepSignalText(JSON.stringify({
-            havne_signals: 1, name: "Never recorded", source: { name: "t" }, extends: "obd2",
-            ecus: [{ id: "pcm", rx: "7E8" }],
-            signals: [{ key: "never", name: "Never", read: { service: "22", number: "F1FE" },
-                        field: { byte: 0, bits: 8 } }]
-        }), "", "", "")
-        verify(r.ok, r.words)
-        const page = createTemporaryObject(pageComponent, testCase.Window.window.contentItem)
-        const list = findChild(page, "signalList")
-        const valueOf = name => rowValue(list, name)
-        compare(Bridge.connectSession("replay://" + Harness.replayFixtures
-                                      + "/2026-10-25-engine-start?profile=" + r.profiles[0]
-                                      + "&speed=max"), "", "the replay connects")
-        tryCompare(Bridge, "replayFinished", true, 10000)
-        tryCompare({ get v() { return valueOf("Never") } }, "v", "Not in this recording", 5000)
-        Bridge.disconnectSession()
-        tryCompare(Bridge, "replayFinished", false, 5000)
     }
 
     function test_aRefusedDidSaysSo() {

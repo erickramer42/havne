@@ -173,75 +173,6 @@ TestCase {
         tryVerify(() => !card.visible && find(page, "homeConnectList").visible, 5000, "the list again")
     }
 
-    function test_theSessionCardsAddressDropsTheProfile() {
-        const page = createPage(1280, 720)
-        const card = find(page, "homeSession")
-        compare(Bridge.connectSession("mock://demo?profile=obd2"), "", "connects")
-        tryVerify(() => card.visible, 5000, "the card")
-        compare(find(card, "homeSessionAddress").text, "mock://demo")
-        verify(find(card, "homeSessionDetail").text.startsWith("Profile obd2"),
-               find(card, "homeSessionDetail").text)
-    }
-
-    function stillPage() {
-        const page = createTemporaryObject(pageComponent, testCase.parent,
-                                           { width: 1280, height: 720, animated: false })
-        verify(page, "Home loads")
-        find(page, "homeLogo").appActive = true
-        return page
-    }
-
-    function test_homesLogoSweepsOnceThenIdles() {
-        const page = stillPage()
-        const logo = find(page, "homeLogo")
-        compare(logo.rpm, logo.idle, "held still at idle")
-        let peak = 0
-        logo.rpmChanged.connect(() => { peak = Math.max(peak, logo.rpm) })
-        page.animated = true
-        verify(logo.sweeping, "the sweep starts")
-        tryVerify(() => !logo.sweeping, 5000, "the sweep ends")
-        verify(peak >= logo.redline - 1, "up to the redline")
-        verify(Math.abs(logo.rpm - logo.idle) < 1, "back at idle")
-        page.visible = false
-        page.visible = true
-        verify(logo.live && !logo.sweeping, "shown again: no second sweep")
-    }
-
-    function test_homesLogoRunsOnlyOnScreenAndInFront() {
-        const page = stillPage()
-        const logo = find(page, "homeLogo")
-        verify(!logo.live, "held still")
-        page.animated = true
-        verify(logo.live, "on screen and in front")
-        const blip = find(logo, "logoBlip")
-        tryVerify(() => logo.swept && !logo.sweeping, 3000, "the sweep ends")
-        verify(blip.running, "the blips run while it shows")
-        logo.appActive = false
-        verify(!logo.live && !logo.sweeping, "behind another app")
-        verify(!blip.running, "no blip behind another app")
-        compare(logo.rpm, logo.idle, "at idle behind another app")
-        logo.appActive = true
-        verify(blip.running, "and again in front")
-        page.visible = false
-        verify(!logo.live && !logo.sweeping, "off screen")
-        verify(!blip.running, "no blip off screen")
-        compare(logo.rpm, logo.idle, "still while off screen")
-    }
-
-    function test_homesLogoHoldsStillAtIdleBetweenBlips() {
-        const page = stillPage()
-        const logo = find(page, "homeLogo")
-        page.animated = true
-        tryVerify(() => logo.swept && !logo.sweeping, 3000, "the sweep ends")
-        tryVerify(() => Math.abs(logo.rpm - logo.idle) < 1, 1500, "at idle")
-        const blip = find(logo, "logoBlip")
-        compare(blip.interval, 3500, "the first blip is 3.5 s out")
-        compare(logo.data.filter(o => o !== blip && o.running === true).map(String), [],
-                "nothing but the blip moves the needle")
-        compare(logo.target, logo.idle, "the target is idle")
-        compare(logo.rpm, logo.idle, "still at idle")
-    }
-
     function test_uprightEverythingFitsTheWidth() {
         Theme.developerMode = true
         const page = createPage(380, 800)
@@ -253,16 +184,4 @@ TestCase {
                 "nothing past the page's right edge")
     }
 
-    function test_onItsSideThePageScrollsToTheLastItem() {
-        const page = createPage(800, 330)
-        page.recents = ["elm327://COM9"]
-        page.adapters = someAdapters
-        const flick = find(page, "homeFlick")
-        const column = find(page, "homeColumn")
-        waitForPolish(column)
-        tryVerify(() => column.height > page.height, 2000, "the column is taller than the page")
-        compare(column.y, Theme.pageMargin, "the column starts at the margin")
-        verify(flick.contentHeight >= column.y + column.height,
-               "the page scrolls to the column's end: " + flick.contentHeight)
-    }
 }

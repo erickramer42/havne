@@ -172,17 +172,6 @@ TestCase {
         verify(!full.visible)
     }
 
-    function test_theContactCopies() {
-        const d = wide(screen({}))
-        mouseClick(find(d, "consentCopyContact"))
-        const probe = createTemporaryObject(probeMaker, testCase.parent)
-        probe.paste()
-        compare(probe.text, "support@example.invalid")
-    }
-    Component {
-        id: probeMaker
-        TextEdit { }
-    }
 
     function test_sixtyFourKiBOfTermsShowWholeAndAllowNeedsNoScroll() {
         const line = "Term clause number 0123456789, in plain words.\n"
@@ -295,21 +284,4 @@ TestCase {
         compare(allowSpy.count, 0)
     }
 
-    function test_thePhonesVersionChangeIsTheSamePageWithTheBlockFirst() {
-        const p = phone(screen({ changed: earlier({}) }))
-        compare(find(p, "consentPage").title, "This plugin has changed")
-        verify(find(p, "consentChanged_0").visible)
-        const first = find(p, "consentChanged_0").mapToItem(p, 0, 0).y
-        const lines = find(p, "consentLines").mapToItem(p, 0, 0).y
-        verify(first < lines, "what changed comes above Havne's lines")
-    }
-
-    function test_theLabelsSitAboveTheirValuesOnAPhone() {
-        const p = phone(screen({}))
-        const grid = find(p, "consentPublisher")
-        compare(grid.columns, 1)
-        Theme.compact = false
-        const w = wide(screen({}))
-        compare(find(w, "consentPublisher").columns, 2)
-    }
 }

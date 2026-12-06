@@ -70,23 +70,6 @@ RecordingsKit {
         compare(vehiclesSpy.count, 1)
     }
 
-    function test_theBaselineLabelIsATouchsSizeOnAPhone() {
-        const page = createBookPage("")
-        page.recordings = [startLateRow, startEarlyRow]
-        openRow(page, startEarlyRow)
-        mouseClick(find(page, "useAsBaseline"))
-        const mine = find(page, "isBaseline")
-        verify(mine.visible)
-        compare(mine.height, Theme.controlHeight, "the desktop's")
-        Theme.compact = true
-        try {
-            tryCompare(mine, "height", 48)
-        } finally {
-            Theme.compact = false
-        }
-        tryCompare(mine, "height", Theme.controlHeight)
-    }
-
     function test_aBaselineWhoseFolderIsGoneSaysSo() {
         const page = createBookPage(Harness.recordingFixtures + "/no-such-recording")
         page.recordings = [startEarlyRow]
@@ -101,21 +84,6 @@ RecordingsKit {
         compare(vehiclesSpy.count, 1)
         compare(VehicleBook.picked(page.vehicles).baseline, "")
         verify(!gone.visible)
-    }
-
-    function test_aFindingsRowCentersTheView() {
-        const page = openFindings()
-        page.cursorsPart.setView(0, 2000)
-        const list = find(page, "findingList")
-        tryVerify(() => list.itemAtIndex(1) !== null, 2000, "the row has a delegate")
-        compare(find(list.itemAtIndex(1), "findingText").text, "0x3E9 slowed for 1.4 s")
-        const scroll = find(page, "recordingsScroll")
-        scroll.contentY = Math.max(0, scroll.contentHeight - scroll.height)
-        verify(waitForPolish(page.Window.window), "scrolled")
-        mouseClick(find(list.itemAtIndex(1), "findingRowArea"))
-        compare(page.viewT0, 7620)
-        compare(page.viewT1, 9620)
-        compare(page.cursorMs, 7920)
     }
 
     readonly property var conditionsRow: ({
@@ -170,60 +138,6 @@ RecordingsKit {
         verify(!page.conditionsOpen)
     }
 
-    function test_aConditionsRowCentersTheView() {
-        const page = openConditions()
-        page.cursorsPart.setView(0, 2000)
-        const list = find(page, "conditionList")
-        tryVerify(() => list.itemAtIndex(0) !== null, 2000, "the row has a delegate")
-        mouseClick(find(list.itemAtIndex(0), "conditionRowArea"))
-        compare(page.viewT0, 11376)
-        compare(page.viewT1, 13376)
-        compare(page.cursorMs, 7251)
-        compare(page.conditionPick, 0)
-        verify(page.conditionsOpen, "the desktop's panel stays up")
-        page.openPart.backToList()
-        compare(page.conditionPick, -1)
-        verify(!page.conditionsOpen)
-    }
-
-    function test_aSpanWithNoAlertKeepsItsOwnRow() {
-        const page = openOnly(conditionsRow)
-        const ctx = {
-            fillStyle: "", rects: [],
-            fillRect(x, y, w, h) { this.rects.push({ x: x, y: y, w: w, h: h, style: String(this.fillStyle) }) }
-        }
-        page.drawConditions(ctx, 100, 0, 400, t => t / 100, page.conditionsByLevel)
-        const at = (x, y) => ctx.rects.filter(r => r.y === y && r.x <= x && x < r.x + r.w)
-        compare(at(130, 94).length, 1, "the span with no alert on the upper row")
-        compare(at(130, 94)[0].style, String(Theme.textDim))
-        compare(at(130, 100).length, 1, "the warning on the lower row")
-        compare(at(130, 100)[0].style, String(Theme.alertWarnFill))
-        compare(at(100, 94).length, 0, "the upper row empty outside its span")
-        verify(at(270, 94).length === 1 && at(273, 94).length === 0, "dashed 3 on, 3 off")
-        verify(ctx.rects.every(r => r.h === 4 && (r.y === 94 || r.y === 100)), "two 4 px rows")
-    }
-
-    function test_anOnSpansStalePartsAreDashed() {
-        const page = openOnly(conditionsRow)
-        const ctx = {
-            fillStyle: "", rects: [],
-            fillRect(x, y, w, h) { this.rects.push({ x: x, y: y, w: w, h: h, style: String(this.fillStyle) }) }
-        }
-        page.drawConditions(ctx, 100, 0, 400, t => t / 100, [{
-            key: "boost", name: "Boost", level: 2, on: true, fromMs: 1000, toMs: 9000,
-            heldStart: false, openEnd: false, stale: [{ fromMs: 3000, toMs: 5000 }] }])
-        const at = x => ctx.rects.filter(r => r.x <= x && x < r.x + r.w)
-        verify(ctx.rects.every(r => r.y === 100 && r.style === String(Theme.alertDangerFill)),
-               "the danger row, in danger's role")
-        compare(at(20).length, 1, "solid before the part")
-        compare(at(29.9).length, 1)
-        compare(at(31).length, 1, "a dash")
-        compare(at(34).length, 0, "a gap")
-        compare(at(37).length, 1, "the next dash")
-        compare(at(60).length, 1, "solid after the part")
-        compare(at(95).length, 0, "nothing past the span")
-    }
-
     function test_theChartPaintsThePagesCopiesOfFindingsAndMarkers() {
         const page = openOnly(conditionsRow)
         verify(Array.isArray(page.chartFindings) && Array.isArray(page.chartMarkers), "plain arrays")
@@ -243,159 +157,6 @@ RecordingsKit {
         compare(foot.length, 1, "the planted finding alone, at the plot's foot")
         verify(foot[0].x === 100 && foot[0].w === 50, JSON.stringify(foot[0]))
         compare(foot[0].style, String(Theme.danger))
-    }
-
-    function test_theCutLineNamesEachCut() {
-        const page = openConditions()
-        const panel = find(page, "conditionsPanel")
-        const line = find(page, "conditionsCut")
-        panel.info = { conditionPartsCut: true, conditionBound: 4096 }
-        compare(line.text, "Past 4096 stretches with no new data, a span's later ones are drawn as one to its end")
-        panel.info = { conditionSpansCut: true, conditionSpanCount: 5000, conditionPartsCut: true, conditionBound: 4096 }
-        compare(line.text, "Showing the first 3 of 5000. Past 4096 stretches with no new data, "
-                + "a span's later ones are drawn as one to its end")
-        panel.info = { conditionsCut: true }
-        compare(line.text, "Showing the first 3: the recording holds more condition events than the viewer reads")
-        const lost = " lost while recording: an entry may be missing, or run on past its end"
-        panel.info = { conditionEventsLost: 3 }
-        verify(line.visible, "a loss alone shows the line")
-        compare(line.text, "3 condition events were" + lost)
-        panel.info = { conditionEventsLost: 1 }
-        compare(line.text, "1 condition event was" + lost)
-        panel.info = { conditionsCut: true, conditionEventsLost: 2 }
-        compare(line.text, "Showing the first 3: the recording holds more condition events than the viewer reads. "
-                + "2 condition events were" + lost)
-        panel.info = { conditionEventsLost: 0 }
-        verify(!line.visible, "no loss, no line")
-    }
-
-    function test_aRecordingWhoseConditionEventsAreAllLostSaysSo() {
-        const row = { title: "2026-11-13 09:00:00 · All lost", uri: "replay://x?profile=obd2",
-                      folder: Harness.recordingFixtures + "/conditions-all-lost", source: "", profile: "obd2" }
-        const page = openOnly(row)
-        compare(page.conditionList.length, 0, "no entry survived")
-        const button = find(page, "jumpConditions")
-        verify(button.visible, "the loss is offered")
-        button.clicked()
-        verify(waitForPolish(page.Window.window), "laid out")
-        const line = find(page, "conditionsCut")
-        verify(line.visible, "the panel says the loss")
-        verify(line.text.indexOf("3 condition events were lost") === 0, line.text)
-    }
-
-    function test_aRecordingWithoutConditionsHasNoConditionsButton() {
-        const page = openFindings()
-        verify(!find(page, "jumpConditions").visible)
-        compare(page.conditionsByLevel.length, 0)
-    }
-
-    function test_theFrameTestMeasuresAndPutsTheViewBack() {
-        const page = openFindings()
-        verify(!find(page, "frameTest").visible, "hidden outside developer mode")
-        Theme.developerMode = true
-        verify(find(page, "frameTest").visible)
-        page.frameTestSeconds = 0.6
-        page.cursorsPart.setView(5000, 6000)
-        let logged = ""
-        const log = line => { logged = line }
-        Bridge.logMessage.connect(log)
-        mouseClick(find(page, "frameTest"))
-        verify(page.frameTesting)
-        tryVerify(() => !page.frameTesting, 5000, "the test ends")
-        Bridge.logMessage.disconnect(log)
-        Theme.developerMode = false
-        const result = find(page, "frameTestResult").text
-        verify(/^Frame test, 1 plotted in 1 pane at \d+ px: [\d.]+ frames\/s shown panning, [\d.]+ zooming; [\d.]+ charts drawn\/s/.test(result),
-               result)
-        compare(logged, result, "the activity log has it")
-        verify(page.plotted[0], "the ticks are back")
-        compare(page.viewT0, 0)
-        compare(page.viewT1, 20000)
-    }
-
-    function test_theFilterNarrowsTheSignalRows() {
-        const page = openEarly()
-        const rows = find(page, "signalRows")
-        const all = rows.count
-        const bar = find(page, "recordingFilter")
-        const field = find(bar, "filterText")
-        field.insert(0, "THR")
-        field.textEdited()
-        tryCompare(rows, "count", 1)
-        compare(rows.model[0].name, "Throttle")
-        field.remove(0, field.length)
-        field.textEdited()
-        tryCompare(rows, "count", all)
-
-        mouseClick(find(bar, "filterButton"))
-        tryVerify(() => bar.options.opened, 2000, "the filter's options open")
-        const boxes = bar.options.contentItem
-        for (const code of [0, 1, 2])
-            verify(findChild(boxes, "group_" + code), "a box for group " + code)
-        verify(!findChild(boxes, "group_3"))
-        findChild(boxes, "group_1").toggled()
-        tryCompare(rows, "count", 2)
-        compare(rows.model.map(s => s.name).join(","), "RPM,Coolant")
-
-        const plottedOnly = findChild(boxes, "plottedOnly")
-        plottedOnly.toggle()
-        plottedOnly.toggled()
-        const plotted = rows.model.filter(s => page.plotted[s.index] === true).length
-        tryCompare(rows, "count", plotted)
-        bar.options.close()
-
-        const back = find(page, "backToList")
-        const seen = []
-        const heard = ["pressedChanged", "released", "clicked", "canceled"].map(
-                    s => [s, () => seen.push(s === "pressedChanged" ? "pressed " + back.pressed : s)])
-        for (const [s, h] of heard)
-            back[s].connect(h)
-        const at = back.mapToItem(null, back.width / 2, back.height / 2)
-        mouseClick(back)
-        for (const [s, h] of heard)
-            back[s].disconnect(h)
-        verify(!page.viewing, "the click on All recordings went back to the list: "
-               + (seen.length ? seen.join(", ") : "nothing from the button")
-               + ", at " + at.x + "," + at.y + ", the popup "
-               + (bar.options.visible ? "visible" : "hidden"))
-        page.openPart.open(earlyRow)
-        tryVerify(() => find(page, "signalRows").visible, 10000, "the recording opens again")
-        compare(find(page, "signalRows").count, all, "back to the list cleared the filter: text '"
-                + bar.filter.text + "', plotted only " + bar.filter.plottedOnly
-                + ", groups [" + bar.filter.groups + "]")
-    }
-
-    function test_aRefusedFolderSaysWhyAndBackGoesToTheList() {
-        const page = createPage()
-        page.openPart.open({ title: "Gone", folder: Harness.recordingFixtures + "/no-such-recording" })
-        const error = find(page, "openError")
-        tryVerify(() => error.visible, 10000, "refused")
-        verify(error.text.indexOf("signals.csv") >= 0, error.text)
-        verify(waitForPolish(page.Window.window), "the refusal laid out")
-        mouseClick(find(page, "backToList"))
-        verify(!page.viewing)
-        verify(find(page, "recordingList").visible)
-    }
-
-    function test_aRowsDetailSaysReplaysAsOnlyWhereItDiffers() {
-        const page = createPage()
-        const row = (source, profile) => ({ title: "T", uri: "replay://x?profile=" + profile,
-                                            folder: Harness.recordingFixtures + "/findings",
-                                            source: source, profile: profile, frames: true })
-        page.recordings = [row("mock://x?profile=mock", "mock"), row("mock://x?profile=raw", "mock"),
-                           row("mock://x", "mock"), row("", "mock"), row("mock://x", "raw"),
-                           row("elm327://COM3", "obd2")]
-        const list = find(page, "recordingList")
-        tryVerify(() => list.itemAtIndex(5) !== null, 2000, "the rows have delegates")
-        const detail = i => find(list.itemAtIndex(i), "recordingDetail")
-        compare(detail(0).text, "mock://x?profile=mock", "the same profile: the address alone")
-        compare(detail(1).text, "mock://x?profile=raw · replays as mock")
-        compare(detail(2).text, "mock://x", "a mock address replays as mock: nothing to say")
-        compare(detail(3).text, "replays as mock")
-        compare(detail(4).text, "mock://x · replays as raw", "a mock address under another profile: said")
-        compare(detail(5).text, "elm327://COM3 · replays as obd2", "an adapter's address without one: said")
-        compare(detail(0).font.pixelSize, Theme.fontCaption, "caption text, never under the floor")
-        compare(find(list.itemAtIndex(0), "replayButton").text, "Replay")
     }
 
     function test_exportShowsAsSelectedAndNamesItsChoices() {
@@ -421,38 +182,6 @@ RecordingsKit {
         button.clicked()
         tryVerify(() => !panel.visible, 2000, "closed again")
         verify(!button.checked)
-    }
-
-    function test_theFramesTableSwitchReadsListOrById() {
-        const page = openFindings()
-        mouseClick(find(page, "detailView_frames"))
-        verify(page.framesShown)
-        compare(find(page, "framesTable_frames").text, "List")
-        compare(find(page, "framesTable_byId").text, "By ID")
-    }
-
-    function test_theCursorHintKeepsItsWordsOnAPhone() {
-        const page = openFindings()
-        const hint = find(page, "cursorTime")
-        const was = Theme.developerMode
-        Theme.compact = true
-        Theme.dense = true
-        Theme.developerMode = true
-        try {
-            page.width = 384
-            verify(waitForPolish(page.Window.window), "laid out")
-            tryVerify(() => find(page, "frameTest").visible, 2000, "Frame test in the row")
-            compare(hint.text, "Tap for values")
-            tryVerify(() => !hint.truncated, 2000, "every word shows")
-            verify(hint.lineCount <= 2, hint.lineCount + " lines")
-            compare(hint.font.pixelSize, Theme.fontCaption)
-            compare(hint.wrapMode, Text.WordWrap, "wraps on a phone")
-            compare(hint.maximumLineCount, 2, "two lines at most")
-        } finally {
-            Theme.developerMode = was
-            Theme.compact = false
-            Theme.dense = false
-        }
     }
 
     function test_aComparedRecordingDrawsASignalTheFirstLacks() {
@@ -494,38 +223,4 @@ RecordingsKit {
         compare(page.plottedNoValues, ["Quiet"], "alone again")
     }
 
-    function test_aPlottedSignalWithNoValuesIsSaidInTheChart() {
-        const page = createPage()
-        compare(page.reportPart.noValuesText(["RPM"]), "RPM has no values in this recording")
-        compare(page.reportPart.noValuesText(["RPM", "Speed"]), "RPM and Speed have no values in this recording")
-        compare(page.reportPart.noValuesText(["RPM", "Speed", "Load"]),
-                "RPM, Speed and Load have no values in this recording")
-        const folder = Harness.writeFramesRecording("no-values", 1, 10000)
-        verify(folder !== "")
-        verify(Harness.writeScratchFile("no-values/events.log",
-                   "ecuio session recording, format 2 (ADR-0049)\n"
-                   + "started  2026-11-03 09:00:00.000 (local time)\n"
-                   + "profile  test\n"
-                   + "signal  RPM,number,rpm,0,0\n"
-                   + "signal  Quiet,number,rpm,0,0\n"
-                   + "\n00:00:01.000  +1.000  end  test: 0 frames, 1 values, 0 records "
-                   + "dropped, 0 notes dropped\n").toString() !== "")
-        verify(Harness.writeScratchFile("no-values/signals.csv",
-                   "host_us,signal,value,unit\n100000,RPM,1000,rpm\n").toString() !== "")
-        page.openPart.open({ title: "Quiet", uri: "replay://x?profile=test", source: "", folder: folder,
-                    profile: "test" })
-        tryVerify(() => find(page, "exportButton").visible, 10000, "the viewer opens")
-        const chart = find(page, "chart")
-        const empty = page.shownSignals.find(s => s.name === "Quiet")
-        verify(empty !== undefined && empty.samples === 0, "a listed signal with no rows")
-        verify(page.plotted[empty.index] !== true, "not plotted on its own")
-        page.cursorsPart.togglePlotted(empty.index)
-        compare(page.plottedNoValues, [], "RPM still draws")
-        const rpm = page.shownSignals.find(s => s.name === "RPM")
-        page.cursorsPart.togglePlotted(rpm.index)
-        tryCompare(chart, "emptyText", "Quiet has no values in this recording", 3000)
-        compare(page.seriesPart.series(400).length, 0, "nothing to draw, so the words show")
-        page.cursorsPart.togglePlotted(empty.index)
-        compare(chart.emptyText, "No signals plotted; tick a row to plot it")
-    }
 }

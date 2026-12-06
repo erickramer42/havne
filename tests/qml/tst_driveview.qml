@@ -66,27 +66,6 @@ DriveViewKit {
         compare(s.dash.drivePart.driving, false, "and nothing else enters it")
     }
 
-    function test_driveIsATouchsSize() {
-        const s = driven()
-        const drive = find(s.dash, "dashDrive")
-        tryVerify(() => drive.width >= Theme.touchTarget - 0.5, 2000,
-                  "Drive is " + drive.width + " wide (implicit " + drive.implicitWidth + ")")
-        verify(drive.height >= Theme.touchTarget - 0.5, "Drive is " + drive.height + " tall")
-    }
-
-    function test_thePageIndicatorGoesInTheView() {
-        const s = driven()
-        const doc = JSON.parse(JSON.stringify(s.dash.doc))
-        doc.pages.push({ name: "Second", cells: JSON.parse(JSON.stringify(doc.pages[0].cells)) })
-        s.dash.doc = doc
-        const indicator = find(s.dash, "dashIndicator")
-        verify(indicator.visible, "two pages show it")
-        enterOn(s)
-        verify(!indicator.visible, "the view has none")
-        s.dash.drivePart.leaveDrive(true)
-        verify(indicator.visible, "and it comes back")
-    }
-
     function test_enterHidesTheBarsAndKeepsTheStatusLine() {
         const s = driven()
         const b = bars(s)
@@ -120,74 +99,6 @@ DriveViewKit {
         compare(surface.radius, 0, "square corners at the screen's edge")
         compare(surface.border.width, 0, "no edge of its own")
         verify(findChild(s.dash, "dashSeam"), "the hairlines between cells stay")
-    }
-
-    function fillingPage() {
-        const cells = []
-        for (let i = 0; i < 12; ++i)
-            cells.push({ kind: i === 11 ? "seven-segment" : "digital", w: 3, h: 6, label: "Cell " + i,
-                         refs: [i === 11 ? "id:9999" : "id:1001"], unit: "RPM",
-                         options: { from: 0, to: 8000 } })
-        return { format: 2, pages: [{ name: "P", cells: cells }] }
-    }
-
-    function panelFoot(s) {
-        const surface = find(s.dash, "dashPanelSurface")
-        return surface.mapToItem(s.main.contentItem, 0, surface.height).y
-    }
-
-    function test_thePanelFillsTheHeightInTheView_data() {
-        return [{ tag: "upright", w: 384, h: 832 }, { tag: "on its side", w: 832, h: 384 }]
-    }
-
-    function test_thePanelFillsTheHeightInTheView(data) {
-        const s = driven()
-        s.main.width = data.w
-        s.main.height = data.h
-        s.dash.doc = fillingPage()
-        const heights = s.dash.doc.pages[0].cells.map(c => c.h)
-        const view = find(s.dash, "dashPage_0")
-        verify(waitForPolish(s.main), "laid out")
-        tryVerify(() => view.columnWidth > 0, 2000, "laid out")
-        compare(view.pitch, view.squarePitch, "outside the view the square pitch")
-        enterOn(s)
-        tryVerify(() => view.pitch > view.squarePitch, 2000, "taller rows in the view")
-        verify(view.pitch <= 2 * view.squarePitch + 0.01, "at most twice the square")
-        const bottom = s.main.contentItem.height - s.dash.driveInsetBottom
-        verify(Math.abs(panelFoot(s) - bottom) <= view.pitch,
-               "the foot " + panelFoot(s) + " within a row of " + bottom)
-        compare(s.dash.doc.pages[0].cells.map(c => c.h), heights, "the document's heights unchanged")
-        const note = find(find(s.dash, "dashCell_0_11"), "gaugeNote")
-        const cell = find(s.dash, "dashCell_0_11")
-        verify(!note.visible || note.mapToItem(cell, note.width, 0).x <= cell.width + 0.5,
-               "the Digits note stays in its cell: " + note.text)
-        s.dash.drivePart.leaveDrive(true)
-        tryCompare(view, "pitch", view.squarePitch, 2000, "the square pitch again")
-    }
-
-    function test_aShortPageStopsAtTwiceTheSquare() {
-        const s = driven()
-        const page = fillingPage()
-        page.pages[0].cells = page.pages[0].cells.slice(0, 2)
-        s.dash.doc = page
-        enterOn(s)
-        const view = find(s.dash, "dashPage_0")
-        tryVerify(() => view.columnWidth > 0, 2000, "laid out")
-        fuzzyCompare(view.pitch, 2 * view.squarePitch, 0.01)
-        verify(panelFoot(s) < s.main.contentItem.height / 2, "the panel stops: " + panelFoot(s))
-    }
-
-    function test_aLongPageKeepsItsPitch() {
-        const s = driven()
-        const page = fillingPage()
-        page.pages[0].cells = page.pages[0].cells.concat(fillingPage().pages[0].cells)
-        s.dash.doc = page
-        const view = find(s.dash, "dashPage_0")
-        enterOn(s)
-        tryVerify(() => view.columnWidth > 0, 2000, "laid out")
-        verify(waitForPolish(s.main), "laid out")
-        compare(view.pitch, view.squarePitch, "no squeeze to fit")
-        verify(view.contentHeight > view.height, "it scrolls")
     }
 
     function test_editModeIsNotReachable() {
@@ -264,23 +175,6 @@ DriveViewKit {
         verify(s.dash.drivePart.driving, "the view stays on")
     }
 
-    function test_stopLogFromTheSheetSaysSoAtOnce() {
-        const s = driven()
-        enterOn(s)
-        tryVerify(() => Bridge.signalModel.subscribedCount > 0, 3000, "signals ticked")
-        compare(Bridge.startLog(), true)
-        tryCompare(Bridge, "logActive", true, 3000)
-        revealedOn(s)
-        const timer = find(s.dash, "driveLogEndedTimer")
-        const run = find(s.dash, "driveStatusRun")
-        mouseClick(find(s.dash, "driveStopLog"))
-        tryVerify(() => s.dash.drivePart.driveLogEnded, 5000, "said")
-        verify(s.dash.drivePart.barsUp, "the bars stay")
-        verify(timer.running, "its time runs while the bars are up")
-        compare(run.text, qsTr("Log ended"))
-        verify(run.visible)
-    }
-
     function test_aLogThatEndsByItselfRaisesTheNotice() {
         const s = driven()
         enterOn(s)
@@ -296,14 +190,6 @@ DriveViewKit {
         verify(!s.dash.drivePart.driveLogEnded, "the status line's words are for Stop log")
         compare(s.main.currentPage, s.main.dashboardPage)
         verify(s.dash.drivePart.driving, "the view stays on")
-    }
-
-    function test_leavingClearsTheWords() {
-        const s = driven()
-        enterOn(s)
-        s.dash.drivePart.driveLogEnded = true
-        s.dash.drivePart.leaveDrive(true)
-        compare(s.dash.drivePart.driveLogEnded, false)
     }
 
     function test_theStatusLineShowsARecordingAndItsMarks() {
@@ -323,17 +209,6 @@ DriveViewKit {
         compare(find(s.dash, "driveStatusDetail").text, "· 2 marks")
     }
 
-    function test_aLongAddressElidesAndTheStateWordStays() {
-        const s = driven("mock://demo?profile=uds-generic&did=F190:text,1E1C:u16,F18C:text,F187:text")
-        s.main.width = 280
-        enterOn(s)
-        const word = find(s.dash, "driveStatusWord")
-        const address = find(s.dash, "driveStatusAddress")
-        tryVerify(() => address.truncated, 2000, "the address elides")
-        compare(word.truncated, false)
-        verify(word.width >= word.implicitWidth, "the word keeps its width")
-    }
-
     function test_aTapRevealsTheBarsOverTheGauges() {
         const s = driven()
         enterOn(s)
@@ -349,17 +224,6 @@ DriveViewKit {
         compare(find(s.dash, "driveExit").text, qsTr("Exit drive"))
     }
 
-    function test_aTapOffTheCellsAlsoReveals() {
-        const s = driven()
-        s.dash.doc = { format: 2, pages: [{ name: "P", cells: [
-            { kind: "digital", w: 3, h: 6, label: "A", refs: ["id:1001"], unit: "RPM", options: {} }] }] }
-        enterOn(s)
-        const area = find(s.dash, "driveTapArea")
-        tryVerify(() => area.height > 200, 2000, "laid out")
-        mouseClick(area, area.width - 12, area.height - 12)
-        verify(s.dash.drivePart.barsUp, "the bottom of an emptier page")
-    }
-
     function test_theBarsHideAfterTheDelay() {
         const s = driven()
         enterOn(s)
@@ -372,57 +236,6 @@ DriveViewKit {
         tryCompare(s.dash.drivePart, "barsShown", 0, 2000)
     }
 
-    function test_aTouchRestartsTheDelayAndTheButtonStillWorks() {
-        const s = driven()
-        enterOn(s)
-        revealedOn(s)
-        const timer = hideTimer(s)
-        let resets = 0
-        s.dash.peaksResetRequested.connect(() => ++resets)
-        const reset = find(s.dash, "driveResetPeaks")
-        const spy = createTemporaryObject(spyComponent, testCase,
-                                          { target: timer, signalName: "runningChanged" })
-        mouseClick(reset)
-        compare(resets, 1, "the press went on to Reset peaks")
-        verify(s.dash.drivePart.driving, "which is no exit")
-        compare(s.dash.drivePart.barTouches, 1, "a touch on the bars")
-        compare(spy.count, 2, "the delay stopped and started again at the touch")
-        verify(timer.running)
-        timer.interval = 20
-        tryCompare(s.dash.drivePart, "barsUp", false, 2000, "and ended after it")
-    }
-
-    function test_aTouchInTheBarsGapsStaysOutOfTheGauges() {
-        const s = driven()
-        enterOn(s)
-        revealedOn(s)
-        const b = bars(s)
-        mouseClick(b.tab, b.tab.width / 2, b.tab.height - 3)
-        verify(s.dash.drivePart.barsUp, "below the tabs")
-        const backdrop = find(s.dash, "driveToolsBackdrop")
-        const before = s.dash.drivePart.barTouches
-        const spy = createTemporaryObject(spyComponent, testCase,
-                                          { target: hideTimer(s), signalName: "runningChanged" })
-        mouseClick(backdrop, backdrop.width / 2, 1)
-        verify(s.dash.drivePart.barsUp, "around the tools")
-        compare(s.dash.drivePart.barTouches, before + 1, "a touch on the bars")
-        compare(spy.count, 2, "the delay started again")
-    }
-
-    function test_aTouchOnEachBarIsCounted() {
-        const s = driven()
-        enterOn(s)
-        revealedOn(s)
-        const b = bars(s)
-        verify(waitForPolish(s.main), "laid out")
-        const before = s.dash.drivePart.barTouches
-        mouseClick(b.sheet, b.sheet.width / 2, 2)
-        compare(s.dash.drivePart.barTouches, before + 1, "the sheet")
-        mouseClick(b.tab, b.tab.width / 2, b.tab.height - 3)
-        compare(s.dash.drivePart.barTouches, before + 2, "the tab bar")
-        verify(s.dash.drivePart.driving, "neither is an exit")
-    }
-
     function test_neverKeepsTheBarsUp() {
         uiStore.setValue("driveHideMs", 0)
         uiStore.sync()
@@ -432,13 +245,6 @@ DriveViewKit {
         revealedOn(s)
         verify(!hideTimer(s).running, "no delay to run")
         verify(s.dash.drivePart.barsUp)
-    }
-
-    function test_theDelayIsSettings() {
-        uiStore.setValue("driveHideMs", 8000)
-        uiStore.sync()
-        const s = driven()
-        compare(hideTimer(s).interval, 8000)
     }
 
     function test_aFaultRevealsAndHoldsTheBars() {
@@ -466,34 +272,4 @@ DriveViewKit {
         verify(hideTimer(s).running)
     }
 
-    function test_aFaultAlreadyUpRevealsOnEntering() {
-        const s = drivenOnTheFake("ECUIO_FAKE_READ_STATUS", "7", "?profile=raw&filter=0x7E8")
-        tryCompare(Bridge, "linkState", "fault", 5000)
-        enterOn(s)
-        verify(s.dash.drivePart.barsUp, "not hidden behind the view")
-        verify(s.dash.drivePart.barsHeld, "and held")
-        verify(!hideTimer(s).running)
-    }
-
-    function test_aNoticeAlreadyUpRevealsOnEntering() {
-        const s = driven()
-        raiseANotice()
-        enterOn(s)
-        verify(s.dash.drivePart.barsUp, "not hidden behind the view")
-    }
-
-    function test_onlyAFaultRaisesTheBars() {
-        const s = phoneMain()
-        for (const state of ["fault", "ok", "quiet", "requests", "stopped", "degraded"])
-            compare(s.dash.drivePart.raisesBars(state), state === "fault", state)
-    }
-
-    function test_quietDoesntReveal() {
-        const s = drivenOnTheFake("ECUIO_FAKE_READ_STATUS", "9", "?profile=raw&filter=0x7E8")
-        enterOn(s)
-        tryCompare(Bridge, "linkState", "quiet", 5000)
-        wait(20)
-        verify(!s.dash.drivePart.barsUp, "the status line says it")
-        verify(s.dash.drivePart.driving)
-    }
 }

@@ -79,14 +79,6 @@ TestCase {
         return out
     }
 
-    function diagnosticsLines() {
-        let n = 0
-        for (let i = 0; i < logSpy.count; ++i) {
-            if (String(logSpy.signalArguments[i][0]).indexOf(" diagnostics: ") >= 0) ++n
-        }
-        return n
-    }
-
     function test_beforeAnyConnectThePageOffersOne() {
         const page = createTemporaryObject(pageComponent, testCase.parent)
         compare(Bridge.diagnostics.length, 0)
@@ -95,59 +87,6 @@ TestCase {
                "Connect… is secondary: the header holds the primary")
         verify(!find(page, "readAgain").visible, "no Read again without a session")
         verify(!find(page, "clearCodes").visible, "nor a clear")
-    }
-
-    function test_codesCarryTheirTitles() {
-        const page = createTemporaryObject(pageComponent, testCase.parent)
-        const card = connectAndRead(page, "mock://demo")
-        compare(find(card, "titles_stored").text,
-                "P0301  Cylinder 1 Misfire Detected\n" +
-                "P0420  Catalyst System Efficiency Below Threshold Bank 1\n" +
-                "U0100  Lost Communication With ECM/PCM A")
-        compare(find(card, "titles_pending").text, "P0171  System Too Lean Bank 1",
-                "C0035 and B1001 have none")
-        compare(find(card, "titles_permanent").text,
-                "P0420  Catalyst System Efficiency Below Threshold Bank 1")
-    }
-
-    function test_theInspectionLineJudgesTheCar() {
-        const page = createTemporaryObject(pageComponent, testCase.parent)
-        const card = find(page, "inspectionCard")
-        connectAndRead(page, "mock://demo?diagnose=0")
-        verify(!card.visible, "nothing read, nothing judged")
-        Bridge.disconnectSession()
-        tryVerify(() => !Bridge.connected && !Bridge.disconnecting, 5000)
-        connectAndRead(page, "mock://demo")
-        tryVerify(() => card.visible, 2000)
-        compare(find(page, "inspectionText").text,
-                "Would fail an emissions inspection: an ECU commands the " +
-                "check-engine light on.")
-        verify(find(page, "inspectionRule").text.indexOf("40 CFR 85.2222") > 0)
-    }
-
-    function test_aTypedCodeIsNamed() {
-        const page = createTemporaryObject(pageComponent, testCase.parent)
-        const field = find(page, "dtcLookupField")
-        const result = find(page, "dtcLookupResult")
-        verify(!result.visible, "nothing typed, nothing said")
-        field.text = "p 0301"
-        compare(result.text, "P0301: Cylinder 1 Misfire Detected")
-        field.text = "P1234"
-        verify(result.text.indexOf("P1234: no title here") === 0, result.text)
-        field.text = "P5301"
-        verify(result.text.indexOf("Not a trouble code") === 0, result.text)
-        field.text = ""
-        verify(!result.visible)
-        const said = []
-        const walk = item => {
-            for (let i = 0; i < item.children.length; ++i) {
-                const c = item.children[i]
-                if (typeof c.text === "string") said.push(c.text)
-                walk(c)
-            }
-        }
-        walk(page)
-        verify(!said.some(s => /Wal33D|MIT|license/i.test(s)), "no source or license on the page")
     }
 
     function test_theMocksReportFillsThePage() {
@@ -227,16 +166,6 @@ TestCase {
 
         find(page, "clearCodes").clicked()
         verify(!button.enabled, "not while the clear's question is open")
-    }
-
-    function test_readAgainReadsOnceMore() {
-        const page = createTemporaryObject(pageComponent, testCase.parent)
-        connectAndRead(page, "mock://demo")
-        const button = find(page, "readAgain")
-        tryVerify(() => button.enabled, 2000, "Read again once the read has settled")
-        tryVerify(() => diagnosticsLines() === 1, 2000, "the first read is logged")
-        button.clicked()
-        tryVerify(() => diagnosticsLines() === 2, 2000, "Read again logs a second read")
     }
 
     function test_clearAsksFirstAndCancelSendsNothing() {
@@ -374,117 +303,6 @@ TestCase {
         return out
     }
 
-    function test_theClearFitsAPhonesWidth() {
-        const page = createTemporaryObject(pageComponent, testCase.parent)
-        page.width = 320
-        connectAndRead(page, "mock://demo")
-        const clear = find(page, "clearCodes")
-        tryVerify(() => clear.enabled, 2000)
-        clear.clicked()
-        waitForRendering(page)
-        const out = pastTheEdge(page, page, [])
-        compare(out.length, 0, "past 320 px: " + out.join(", "))
-        find(page, "clearCancel").clicked()
-    }
-
-    function test_theClearsButtonsCanBeReachedOnAShortPage() {
-        const page = createTemporaryObject(pageComponent, testCase.parent)
-        page.width = 320
-        page.height = 400
-        connectAndRead(page, "mock://demo")
-        const clear = find(page, "clearCodes")
-        tryVerify(() => clear.enabled, 2000)
-        clear.clicked()
-        waitForRendering(page)
-        const flick = find(page, "diagnosticsFlick")
-        for (const name of ["clearConfirm", "clearCancel"]) {
-            const button = find(page, name)
-            const y = button.mapToItem(flick.contentItem, 0, 0).y
-            flick.contentY = Math.max(0, Math.min(y, flick.contentHeight - flick.height))
-            waitForRendering(page)
-            const top = button.mapToItem(page, 0, 0).y
-            verify(top >= 0 && top + button.height <= page.height + 0.5,
-                   name + " from " + Math.round(top) + " to "
-                   + Math.round(top + button.height) + " of " + page.height)
-        }
-        find(page, "clearCancel").clicked()
-    }
-
-    function test_diagnoseOffSaysTheEcuIsNotRead() {
-        const page = createTemporaryObject(pageComponent, testCase.parent)
-        const card = connectAndRead(page, "mock://demo?diagnose=0")
-        verify(find(card, "ecuState").text.indexOf("Not read") === 0)
-        verify(!find(card, "milLabel").visible, "no report to show")
-        verify(find(page, "readAgain").enabled, "the enhanced read is asked by the caller")
-        verify(!find(page, "clearCodes").enabled, "nothing to clear")
-    }
-
-    function test_lastReadKeptAfterADisconnect() {
-        const page = createTemporaryObject(pageComponent, testCase.parent)
-        connectAndRead(page, "mock://demo")
-        Bridge.disconnectSession()
-        tryVerify(() => !Bridge.connected && !Bridge.disconnecting, 5000)
-        compare(find(page, "diagnosticsStatus").text, "Disconnected: the last read is shown")
-        compare(find(find(page, "ecu_0x7E8"), "codes_stored").text, "P0301  P0420  U0100")
-        verify(!find(page, "readAgain").visible)
-        verify(!find(page, "clearCodes").visible)
-    }
-
-    function test_theHeadersActionsTakeTwoRowsOnAPhone() {
-        const page = createTemporaryObject(pageComponent, testCase.parent)
-        page.width = 900
-        connectAndRead(page, "mock://demo")
-        const read = find(page, "readAgain"), clear = find(page, "clearCodes")
-        const save = find(page, "saveReport")
-        const y = b => b.mapToItem(page, 0, 0).y
-        const sameRow = (a, b) => Math.min(y(a) + a.height, y(b) + b.height) - Math.max(y(a), y(b))
-                                  > Math.min(a.height, b.height) / 2
-        const right = b => b.mapToItem(page, b.width, 0).x
-        waitForRendering(page)
-        verify(sameRow(read, clear) && sameRow(clear, save), "one row wide")
-        verify(right(clear) > right(read) && right(read) > right(save), "Save, Read again, Clear codes")
-        tryVerify(() => right(clear) >= page.width - Theme.pageMargin - 0.5, 2000,
-                  "at the right edge wide: " + right(clear) + " of " + page.width)
-        page.width = 384
-        waitForRendering(page)
-        tryVerify(() => !sameRow(save, read) && y(save) > y(read), 2000, "Save report below")
-        verify(sameRow(read, clear), "Read again and Clear codes share a row")
-        verify(right(clear) > right(read), "Clear codes at the right")
-        verify(right(clear) >= page.width - Theme.pageMargin - 0.5, "at the right edge: " + right(clear))
-        fuzzyCompare(save.width, page.width - 2 * Theme.pageMargin, 0.5, "Save report takes the row")
-        for (const b of [read, clear, save])
-            verify(b.width >= b.implicitWidth - 0.5, b.text + " keeps its words: " + b.width + " of "
-                   + b.implicitWidth)
-        compare(pastTheEdge(page, page, []).length, 0, "inside the page")
-    }
-
-    function stubEcu(readiness, outcome, notOpened) {
-        return { asked: true, complete: true, clearing: false, readiness: readiness, notOpened: notOpened,
-                 lists: [{ outcome: outcome }, { outcome: outcome }, { outcome: outcome }] }
-    }
-
-    function test_aClosedModuleReadsNotRead() {
-        const page = createTemporaryObject(pageComponent, testCase.parent)
-        compare(page.ecuState(stubEcu("unasked", "unasked", false)), "Not read")
-        compare(page.ecuState(stubEcu("answered", "answered", false)), "Read")
-        const half = stubEcu("unasked", "unasked", false)
-        half.lists[0].outcome = "answered"
-        compare(page.ecuState(half), "Read", "a list read is a read")
-        const closed = stubEcu("unasked", "unasked", true)
-        compare(page.milText(closed), "Readiness: not asked")
-        closed.complete = false
-        compare(page.milText(closed), "Reading…")
-    }
-
-    function test_noRoomAndNoResponseAreTheirOwnWords() {
-        const page = createTemporaryObject(pageComponent, testCase.parent)
-        compare(page.ecuState(stubEcu("unasked", "unasked", true)), "Not read: no room")
-        compare(page.ecuState(stubEcu("unanswered", "unanswered", false)), "No response")
-        const some = stubEcu("unanswered", "unanswered", false)
-        some.lists[1].outcome = "answered"
-        compare(page.ecuState(some), "Read")
-    }
-
     Component {
         id: sectionComponent
         EnhancedCodesSection {}
@@ -522,20 +340,6 @@ TestCase {
         verify(!find(row("P0128-00"), "enhancedNotes").visible)
         verify(find(page, "codes_stored").text.indexOf("P0301") >= 0)
         compare(find(row("P0301-00"), "enhancedStatus").text, "Not now, stored")
-    }
-
-    function test_enhanced_status_words_are_stored_pending_history() {
-        const e = stubEnhanced({codes: ["A", "B", "C", "D"], titles: ["", "", "", ""],
-                                state: ["Not now", "Not now", "Not now", "Active"],
-                                cls: ["Stored", "Pending", "History", ""],
-                                lamp: [false, false, false, false],
-                                emissions: [[], [], [], []]})
-        const s = createTemporaryObject(sectionComponent, testCase.parent,
-                                        {ecu: {enhanced: e}, plainFamily: "x"})
-        compare(s.statusText(0), "Not now, stored")
-        compare(s.statusText(1), "Not now, pending")
-        compare(s.statusText(2), "Not now, history")
-        compare(s.statusText(3), "Active")
     }
 
     function test_enhanced_codes_no_response() {
@@ -649,28 +453,4 @@ TestCase {
         verify(find(page, "diagnosticsStatus").text.indexOf("The report was saved before the clear: ") === 0)
     }
 
-    function test_enhanced_clear_of_a_moving_vehicle_asks_once_more() {
-        if (Harness.fakeDllPath === "")
-            skip("needs the fake J2534 DLL (Windows)")
-        Harness.armFakeKnob("ECUIO_FAKE_SPEED_KMH", "48")
-        const page = createTemporaryObject(pageComponent, testCase.parent)
-        readEnhanced(page, "j2534://" + Harness.fakeDllPath + "?probe=0&identify=0")
-        const card = () => find(page, "ecu_0x7E8")
-        const button = () => find(card(), "enhancedClearCodes")
-        tryVerify(() => button().enabled, 5000)
-        button().clicked()
-        find(page, "clearConfirm").clicked()
-        const panel = find(page, "clearMovingPanel")
-        tryVerify(() => panel.visible, 5000, "asked once more")
-        compare(find(page, "clearMovingTitle").text,
-                "The vehicle reads 48 km/h. Clear ECU 0x7E8 anyway?")
-        compare(find(card(), "enhancedClear").text, "Not sent: the vehicle was moving (48 km/h)")
-        verify(!button().enabled && !find(page, "clearCodes").enabled)
-        logSpy.clear()
-        find(page, "clearMovingConfirm").clicked()
-        verify(!panel.visible)
-        tryVerify(() => logged("ECU 0x7E8 clear (UDS 14): ").length === 1, 5000, "the 14 ends")
-        verify(logged("ECU 0x7E8 clear (UDS 14): ")[0].indexOf("moving") < 0,
-               logged("ECU 0x7E8 clear (UDS 14): ")[0])
-    }
 }

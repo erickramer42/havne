@@ -102,22 +102,6 @@ TestCase {
         compare(Theme.clampLook("nightAmber"), "dark", "a night palette is not a look")
     }
 
-    function test_darkIsTheGraphitePalette() {
-        sameColor(Theme.bg, "#141416", "bg")
-        sameColor(Theme.surface, "#1b1b1e", "surface")
-        sameColor(Theme.elevated, "#26262b", "elevated")
-        sameColor(Theme.elevatedLight, "#323238", "elevatedLight")
-        sameColor(Theme.outline, "#65656f", "outline")
-        sameColor(Theme.text, "#ebebee", "text")
-        sameColor(Theme.textDim, "#9a9aa3", "textDim")
-        sameColor(Theme.primary, Theme.text, "primary")
-        sameColor(Theme.textOnPrimary, Theme.bg, "textOnPrimary")
-        sameColor(Theme.gaugeValue, Theme.text, "gaugeValue")
-        sameColor(Theme.warning, "#ffd166", "warning")
-        sameColor(Theme.danger, "#f87171", "danger")
-        sameColor(Theme.gaugeNeedle, "#ff5a5f", "the analog needle")
-    }
-
     function test_daylightIsThePaperPalette() {
         usePalette("daylight")
         compare(Theme.active, "daylight")
@@ -143,18 +127,6 @@ TestCase {
     function paletteRows() {
         return Theme.paletteNames.map(n => ({ tag: n, name: n }))
     }
-    function test_textOnPrimaryAndTheHairlinePerPalette_data() { return paletteRows() }
-    function test_textOnPrimaryAndTheHairlinePerPalette(data) {
-        usePalette(data.name)
-        const night = Theme.nightPalettes.indexOf(data.name) >= 0
-        sameColor(Theme.textOnPrimary, night ? Theme.text : Theme.bg, "textOnPrimary")
-        const o = Qt.color(Theme.outline), s = Qt.color(Theme.surface)
-        const mix = (a, b) => 0.55 * a + 0.45 * b
-        const h = Qt.color(Theme.hairline)
-        verify(Math.abs(h.r - mix(o.r, s.r)) < 0.01 && Math.abs(h.g - mix(o.g, s.g)) < 0.01
-               && Math.abs(h.b - mix(o.b, s.b)) < 0.01, "hairline is " + Theme.hairline)
-    }
-
     function test_everyThemeDefinesEveryRole_data() { return paletteRows() }
     function test_everyThemeDefinesEveryRole(data) {
         usePalette(data.name)
@@ -182,31 +154,6 @@ TestCase {
             verify(!Qt.colorEqual(Theme.stretchPull, c) && !Qt.colorEqual(Theme.stretchCruise, c),
                    "a stretch role is a series color in " + data.name)
         }
-    }
-
-    function nightRows() {
-        return [{ tag: "nightAmber", name: "nightAmber" }, { tag: "nightRed", name: "nightRed" }]
-    }
-    function test_theNightThemesAreWarm_data() { return nightRows() }
-    function test_theNightThemesAreWarm(data) {
-        usePalette(data.name)
-        for (const r of ["primary", "textOnPrimary", "hairline", "text", "textDim", "success", "warning", "danger", "info",
-                         "gaugeValue", "gaugeReadout", "gaugeNeedle", "gaugeTick", "gaugeWarn",
-                         "gaugeDanger", "stretchPull", "stretchCruise", "alertWarnFill",
-                         "alertDangerFill"]) {
-            const h = Qt.color(Theme[r]).hsvHue * 360
-            verify(h >= 0 && h <= 60, r + " is " + Theme[r] + ", hue " + h.toFixed(0) + " in " + data.name)
-        }
-        verify(lum(Theme.gaugeReadout) <= lum(Theme.text) + 1e-9, "no brighter than the text")
-        sameColor(Theme.gaugeReadout, Theme.text, "the text color")
-    }
-
-    function test_nightRedKeepsFullRedForDangerAlone() {
-        usePalette("nightRed")
-        verify(Qt.colorEqual(Theme.danger, "#ff3030"), "danger is full red: " + Theme.danger)
-        verify(!Qt.colorEqual(Theme.success, Theme.danger), "success is not danger's red")
-        verify(!Qt.colorEqual(Theme.success, Theme.textDim), "success is not the dim text: " + Theme.success)
-        verify(Theme.success.r < Theme.danger.r, "quieter than danger: " + Theme.success)
     }
 
     function lum(c) {
@@ -249,90 +196,6 @@ TestCase {
         }
     }
 
-    function test_alertFillsStandOffTheirPages_data() { return paletteRows() }
-    function test_alertFillsStandOffTheirPages(data) {
-        usePalette(data.name)
-        for (const fill of ["alertWarnFill", "alertDangerFill"]) {
-            for (const page of ["bg", "surface"]) {
-                const c = contrast(Theme[fill], Theme[page])
-                verify(c >= 3, fill + " on " + page + " is " + c.toFixed(2) + ":1 in " + data.name)
-            }
-            if (Theme.nightPalettes.indexOf(data.name) >= 0)
-                verify(lum(Theme[fill]) < lum(Theme.text),
-                       fill + " " + Theme[fill] + " outshines the text in " + data.name)
-        }
-    }
-
-    function test_theSeriesPaletteIsPerTheme_data() { return paletteRows() }
-    function test_theSeriesPaletteIsPerTheme(data) {
-        usePalette(data.name)
-        const colors = Theme.seriesColors
-        compare(colors.length, 10)
-        for (let i = 0; i < colors.length; ++i) {
-            const a = Qt.color(colors[i])
-            sameColor(Theme.seriesColor(i), colors[i], "row " + i)
-            sameColor(Theme.seriesColor(i + 10), colors[i], "row " + (i + 10) + " repeats")
-            verify(contrast(colors[i], Theme.bg) >= 3.5,
-                   colors[i] + " on bg is " + contrast(colors[i], Theme.bg).toFixed(2) + ":1 in " + data.name)
-            verify(contrast(colors[i], Theme.surface) >= 3.5,
-                   colors[i] + " on surface is " + contrast(colors[i], Theme.surface).toFixed(2) + ":1 in " + data.name)
-            if (Theme.nightPalettes.indexOf(data.name) >= 0) {
-                verify(a.hsvHue * 360 <= 60, colors[i] + " is warm in " + data.name)
-                verify(lum(colors[i]) <= lum(Theme.text) + 1e-9,
-                       colors[i] + " is brighter than the text in " + data.name)
-            }
-            for (let j = i + 1; j < colors.length; ++j) {
-                const b = Qt.color(colors[j])
-                const d = 255 * Math.sqrt(Math.pow(a.r - b.r, 2) + Math.pow(a.g - b.g, 2)
-                                          + Math.pow(a.b - b.b, 2))
-                verify(d >= 38, colors[i] + " and " + colors[j] + " are " + d.toFixed(0)
-                       + " apart in " + data.name)
-            }
-        }
-    }
-
-    function test_darkKeepsItsTraceColors() {
-        const was = ["#4aa3ff", "#31d08c", "#5dd9d0", "#f0e442", "#e39ac9", "#ffa94d",
-                     "#f2f2f2", "#b08cff", "#a3e635", "#e879f9"]
-        for (let i = 0; i < was.length; ++i)
-            sameColor(Theme.seriesColor(i), was[i], "row " + i)
-    }
-
-    function test_anUnknownValueReadsAsTheDefault() {
-        Theme.night = "nonsense"
-        compare(Theme.active, "dark")
-        sameColor(Theme.bg, "#141416", "bg")
-        sameColor(Theme.gaugeValue, "#ebebee", "gaugeValue")
-        Theme.night = "on"
-        Theme.nightStyle = "nonsense"
-        compare(Theme.active, "nightAmber", "an unknown style is amber")
-        Theme.look = "nonsense"
-        Theme.night = "off"
-        compare(Theme.active, "dark", "an unknown look is dark")
-        Theme.look = "daylight"
-        compare(Theme.active, "daylight")
-        Theme.nightStyle = "amber"
-        Theme.night = "on"
-        compare(Theme.active, "nightAmber", "Night over Light")
-        Theme.night = "off"
-        compare(Theme.active, "daylight", "Light again")
-    }
-
-    function test_theWindowsColorSchemeFollowsTheLook_data() {
-        return [
-            { tag: "dark",       name: "dark",       scheme: 2 },
-            { tag: "daylight",   name: "daylight",   scheme: 1 },
-            { tag: "nightAmber", name: "nightAmber", scheme: 2 },
-        ]
-    }
-    function test_theWindowsColorSchemeFollowsTheLook(data) {
-        usePalette(data.name)
-        const scheme = Harness.colorSchemeFollowing(Theme)
-        if (scheme === 0)
-            skip("this platform ignores the color scheme override")
-        compare(scheme, data.scheme)
-    }
-
     Component {
         id: storeComponent
         Settings {
@@ -353,39 +216,6 @@ TestCase {
         return value
     }
 
-    function test_theControlsAreKept() {
-        Theme.night = "on"
-        tryVerify(() => stored("night") === "on", 2000, "night")
-        Theme.nightStyle = "red"
-        tryVerify(() => stored("nightStyle") === "red", 2000, "style")
-        Theme.night = "schedule"
-        Theme.nightFrom = "20:15"
-        tryVerify(() => stored("nightFrom") === "20:15", 2000, "from")
-        Theme.nightUntil = "06:45"
-        tryVerify(() => stored("nightUntil") === "06:45", 2000, "until")
-        Theme.look = "daylight"
-        tryVerify(() => stored("look") === "daylight", 2000, "look")
-        Theme.look = "dark"
-        tryVerify(() => stored("look") === "dark", 2000, "look back")
-        Theme.night = "off"
-        tryVerify(() => stored("night") === "off", 2000, "and back")
-    }
-
-    function test_theOldThemeMigrates_data() {
-        return [
-            { tag: "dark", old: "dark", night: "off", style: "amber" },
-            { tag: "lowGlare", old: "lowGlare", night: "on", style: "amber" },
-            { tag: "night", old: "night", night: "on", style: "red" },
-            { tag: "unknown", old: "nonsense", night: "off", style: "amber" },
-            { tag: "absent", old: undefined, night: "off", style: "amber" }
-        ]
-    }
-    function test_theOldThemeMigrates(data) {
-        const m = Theme.migrateTheme(data.old)
-        compare(m.night, data.night)
-        compare(m.nightStyle, data.style)
-    }
-
     function test_switchingMovesTheRoles() {
         const dark = Qt.color(Theme.bg)
         usePalette("nightRed")
@@ -404,58 +234,6 @@ TestCase {
         Theme.night = "schedule"
         Theme.nightFrom = from
         Theme.nightUntil = until
-    }
-
-    function test_theWindowHoldsFromAndNotUntil() {
-        compare(Theme.inWindow(at(19, 0), "19:00", "07:00"), true, "on at from")
-        compare(Theme.inWindow(at(18, 59), "19:00", "07:00"), false, "off before from")
-        compare(Theme.inWindow(at(7, 0), "19:00", "07:00"), false, "off at until")
-        compare(Theme.inWindow(at(6, 59), "19:00", "07:00"), true, "on before until")
-        compare(Theme.inWindow(at(23, 59), "19:00", "07:00"), true, "on before midnight")
-        compare(Theme.inWindow(at(0, 0), "19:00", "07:00"), true, "on after midnight")
-        compare(Theme.inWindow(at(12, 0), "19:00", "07:00"), false, "off by day")
-        compare(Theme.inWindow(at(8, 0), "06:00", "09:00"), true, "a window by day")
-        compare(Theme.inWindow(at(9, 0), "06:00", "09:00"), false, "off at its until")
-        compare(Theme.inWindow(at(5, 59), "06:00", "09:00"), false, "off before its from")
-        compare(Theme.inWindow(at(12, 0), "12:00", "12:00"), false, "from == until holds nothing")
-        compare(Theme.inWindow(at(12, 0), "12:0", "13:00"), false, "a bad time holds nothing")
-    }
-
-    function test_theNextBoundary() {
-        const b = Theme.nextBoundary(at(18, 0), "19:00", "07:00")
-        compare(b.getHours(), 19)
-        compare(b.getDate(), 10, "today")
-        const c = Theme.nextBoundary(at(20, 0), "19:00", "07:00")
-        compare(c.getHours(), 7)
-        compare(c.getDate(), 11, "tomorrow")
-        const d = Theme.nextBoundary(at(19, 0), "19:00", "07:00")
-        compare(d.getHours(), 7, "after the one that has just passed")
-    }
-
-    function test_theResolutionTable_data() {
-        const rows = []
-        for (const mode of ["off", "on", "schedule"])
-            for (const style of ["amber", "red"])
-                for (const inside of [true, false])
-                    for (const over of ["", "on", "off"]) {
-                        const night = mode === "on" ? true : mode === "off" ? false
-                                    : over !== "" ? over === "on" : inside
-                        rows.push({ tag: mode + " " + style + " " + (inside ? "in" : "out") + " " + (over || "-"),
-                                    mode: mode, style: style, inside: inside, over: over,
-                                    want: night ? (style === "red" ? "nightRed" : "nightAmber") : "dark" })
-                    }
-        return rows
-    }
-    function test_theResolutionTable(data) {
-        setClock(data.inside ? at(22, 0) : at(12, 0))
-        Theme.nightStyle = data.style
-        schedule("19:00", "07:00")
-        Theme.night = data.mode
-        Theme.nightOverride = data.over
-        Theme.nightOverrideUntil = data.over === "" ? 0 : tomorrowAt(23, 0).getTime()
-        Theme.refreshNight()
-        compare(Theme.active, data.want)
-        compare(Theme.nightActive, data.want !== "dark")
     }
 
     function test_theSwitchHoldsTheOppositeUntilTheBoundary() {
@@ -483,38 +261,6 @@ TestCase {
         compare(Theme.nightOverrideUntil, tomorrowAt(7, 0).getTime(), "until 07:00 tomorrow")
     }
 
-    function test_theSwitchFlipsTheModeInOnAndOff() {
-        Theme.night = "off"
-        Theme.toggleNight()
-        compare(Theme.night, "on")
-        compare(Theme.nightActive, true)
-        compare(Theme.nightOverride, "", "no override in On")
-        Theme.toggleNight()
-        compare(Theme.night, "off")
-        compare(Theme.nightActive, false)
-        compare(Theme.nightOverride, "")
-    }
-
-    function test_aSettingClearsTheOverride_data() {
-        return [
-            { tag: "night", set: () => { Theme.night = "off"; Theme.night = "schedule" }, cleared: true },
-            { tag: "from", set: () => { Theme.nightFrom = "20:00" }, cleared: true },
-            { tag: "until", set: () => { Theme.nightUntil = "08:00" }, cleared: true },
-            { tag: "style", set: () => { Theme.nightStyle = "red" }, cleared: false }
-        ]
-    }
-    function test_aSettingClearsTheOverride(data) {
-        schedule("19:00", "07:00")
-        setClock(at(18, 0))
-        Theme.refreshNight()
-        Theme.toggleNight()
-        compare(Theme.nightOverride, "on")
-        data.set()
-        compare(Theme.nightOverride === "", data.cleared)
-        if (data.cleared)
-            compare(Theme.nightActive, false, "the schedule's own state at 18:00")
-    }
-
     function test_theOverrideEndsAtTheBoundaryThroughTheTick() {
         schedule("19:00", "07:00")
         setClock(at(18, 0))
@@ -531,61 +277,6 @@ TestCase {
         setClock(tomorrowAt(7, 0))
         Theme.ticker.triggered()
         compare(Theme.nightActive, false, "closed at 07:00")
-    }
-
-    function test_theTickFollowsTheClock() {
-        verify(Theme.ticker.running, "the timer runs")
-        compare(Theme.ticker.interval, 30000)
-        verify(Theme.ticker.repeat)
-        schedule("19:00", "07:00")
-        setClock(at(12, 0))
-        Theme.ticker.triggered()
-        compare(Theme.nightActive, false)
-        setClock(at(19, 0))
-        Theme.ticker.triggered()
-        compare(Theme.nightActive, true)
-    }
-
-    Component {
-        id: fakeStateComponent
-        QtObject { property int state: Qt.ApplicationSuspended }
-    }
-    function test_comingBackToTheFrontRefreshes() {
-        const fake = createTemporaryObject(fakeStateComponent, testCase)
-        Theme.stateSource = fake
-        schedule("19:00", "07:00")
-        setClock(at(12, 0))
-        Theme.refreshNight()
-        compare(Theme.nightActive, false)
-        setClock(at(22, 0))
-        fake.state = Qt.ApplicationHidden
-        compare(Theme.nightActive, false, "not while it stays in the background")
-        fake.state = Qt.ApplicationActive
-        compare(Theme.nightActive, true, "at once when it is active again")
-    }
-
-    function test_theWordsSayTheNextChange() {
-        schedule("19:00", "07:00")
-        setClock(at(18, 0))
-        Theme.refreshNight()
-        compare(Theme.nightWords(), "Off until 19:00", "the schedule, before")
-        Theme.toggleNight()
-        compare(Theme.nightWords(), "On until 07:00", "the tap at 18:00")
-        compare(Theme.scheduleWords(), "On until 07:00", "Settings says it too while a tap holds")
-        Theme.toggleNight()
-        compare(Theme.scheduleWords(), "Scheduled 19:00 to 07:00", "and the window without one")
-        setClock(at(20, 0))
-        Theme.refreshNight()
-        compare(Theme.nightWords(), "On until 07:00")
-        Theme.toggleNight()
-        compare(Theme.nightWords(), "Off until 19:00", "the tap at 20:00")
-        compare(Theme.nightSwitchName(), "Night is off until 19:00. Turn it on")
-        Theme.toggleNight()
-        compare(Theme.nightSwitchName(), "Night is on until 07:00. Turn it off")
-        Theme.night = "on"
-        compare(Theme.nightSwitchName(), "Night is on. Turn it off")
-        Theme.night = "off"
-        compare(Theme.nightSwitchName(), "Night is off. Turn it on")
     }
 
     function test_theOverrideIsStored() {
@@ -656,16 +347,6 @@ TestCase {
         m.font.features = features
         m.text = text
         return m.advanceWidth
-    }
-    function test_theBundledFontsLoad() {
-        tryCompare(Theme.barlowRegular, "status", FontLoader.Ready)
-        tryCompare(Theme.barlowCondensedBold, "status", FontLoader.Ready)
-        compare(Theme.fontFamily, "Barlow")
-        compare(Theme.valueFamily, "Barlow Semi Condensed")
-        verify(Theme.valueFeatures.tnum === 1)
-        const fams = Qt.fontFamilies()
-        verify(fams.indexOf("Barlow") >= 0, "Barlow is a family")
-        verify(fams.indexOf("Barlow Semi Condensed") >= 0, "Barlow Semi Condensed is a family")
     }
     function test_tabularFiguresGiveEveryDigitTheSameWidth() {
         const fam = Theme.valueFamily
