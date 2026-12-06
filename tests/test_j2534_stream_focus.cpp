@@ -9,12 +9,7 @@
 
 namespace {
 
-/* ADR-0056 section 2: a focus set before start narrows the rotation to
- * the picked PIDs from the worker's first request, and a count of 0
- * brings the whole set back. The page keeps 16 writes: the second run's
- * are read after a reset of the page, where the first few may still be
- * the picks'. */
-TEST_F(J2534AdoptionTest, AFocusAsksOnlyThePickedPids)
+ecuio_session_t* open_raw_obd2()
 {
     char uri[700];
     snprintf(
@@ -22,33 +17,49 @@ TEST_F(J2534AdoptionTest, AFocusAsksOnlyThePickedPids)
         "j2534://%s?profile=obd2&filter=0x7E8&probe=0&identify=0&diagnose=0",
         FAKE_J2534_DLL_PATH);
     ecuio_session_t* session = nullptr;
-    ASSERT_EQ(ecuio_session_create(uri, &session), ECUIO_OK);
-    const ecuio_signal_set_t* set = ecuio_session_signal_set(session);
-    ASSERT_NE(set, nullptr);
-    std::vector<uint16_t> ids;
+    EXPECT_EQ(ecuio_session_create(uri, &session), ECUIO_OK);
+    return session;
+}
+
+/* The obd2 set's id for Service 01 PID pid */
+uint16_t obd2_id_of(const ecuio_signal_set_t* set, uint8_t pid)
+{
     for (uint32_t i = 0; i < set->count; ++i) {
         const ecuio_signal_def_t& d = set->defs[i];
         if (d.mux_offset == 0 && d.mux_length == 2 &&
-            (d.mux_key == 0x410Cu || d.mux_key == 0x410Du)) {
-            ids.push_back(d.id);
+            d.mux_key == (0x4100u | pid)) {
+            return d.id;
         }
     }
-    ASSERT_EQ(ids.size(), 2u);
-    ASSERT_EQ(ecuio_session_set_focus(session, ids.data(), 2), ECUIO_OK);
+    ADD_FAILURE() << "no def reads PID " << int(pid);
+    return 0;
+}
+
+/* ADR-0056 section 2: a focus set before start narrows the rotation to
+ * the picked PIDs from the worker's first request, and a count of 0
+ * brings the whole set back. The page keeps 16 writes: the second run's
+ * are read after a reset of the page, where the first few may still be
+ * the picks'. */
+TEST_F(J2534AdoptionTest, AFocusAsksOnlyThePickedPids)
+{
+    ecuio_session_t* session = open_raw_obd2();
+    ASSERT_NE(session, nullptr);
+    const ecuio_signal_set_t* set = ecuio_session_signal_set(session);
+    ASSERT_NE(set, nullptr);
+    const uint16_t ids[] = {obd2_id_of(set, 0x0C), obd2_id_of(set, 0x0D)};
+    ASSERT_EQ(ecuio_session_set_focus(session, ids, 2), ECUIO_OK);
     ASSERT_EQ(ecuio_session_start(session), ECUIO_OK);
 
     wait_for_writes(get_write_count, 16, 250);
     uint8_t last = 0;
     for (unsigned long i = 0; i < 16; ++i) {
-        unsigned char wbuf[64] = {};
-        unsigned long wlen = 0, wflags = 0;
-        get_recorded_write(i, wbuf, &wlen, &wflags);
-        ASSERT_GE(wlen, 6u) << "write " << i;
-        EXPECT_EQ(wbuf[4], 0x01u) << "write " << i;
-        EXPECT_TRUE(wbuf[5] == 0x0C || wbuf[5] == 0x0D)
-            << "write " << i << " asks PID " << int(wbuf[5]);
-        EXPECT_NE(wbuf[5], last) << "write " << i << " repeats a pick";
-        last = wbuf[5];
+        const Sent w = write_at(i);
+        ASSERT_GE(w.len, 6u) << "write " << i;
+        EXPECT_EQ(w.b[4], 0x01u) << "write " << i;
+        EXPECT_TRUE(w.b[5] == 0x0C || w.b[5] == 0x0D)
+            << "write " << i << " asks PID " << int(w.b[5]);
+        EXPECT_NE(w.b[5], last) << "write " << i << " repeats a pick";
+        last = w.b[5];
     }
 
     ASSERT_EQ(ecuio_session_set_focus(session, nullptr, 0), ECUIO_OK);
@@ -56,12 +67,10 @@ TEST_F(J2534AdoptionTest, AFocusAsksOnlyThePickedPids)
     wait_for_writes(get_write_count, 16, 250);
     std::set<uint8_t> pids;
     for (unsigned long i = 0; i < 16; ++i) {
-        unsigned char wbuf[64] = {};
-        unsigned long wlen = 0, wflags = 0;
-        get_recorded_write(i, wbuf, &wlen, &wflags);
-        ASSERT_GE(wlen, 6u) << "write " << i;
-        EXPECT_EQ(wbuf[4], 0x01u) << "write " << i;
-        pids.insert(wbuf[5]);
+        const Sent w = write_at(i);
+        ASSERT_GE(w.len, 6u) << "write " << i;
+        EXPECT_EQ(w.b[4], 0x01u) << "write " << i;
+        pids.insert(w.b[5]);
     }
     EXPECT_GT(pids.size(), 2u) << "the whole set is asked again";
     EXPECT_EQ(ecuio_session_close(session), ECUIO_OK);
@@ -96,12 +105,7 @@ TEST_F(J2534AdoptionTest, ASetPastARotationIsAskedOnlyItsPicks)
         return last;
     };
     const auto reaches = [&](int32_t want) {
-        const auto end =
-            std::chrono::steady_clock::now() + std::chrono::seconds(5);
-        while (state() != want && std::chrono::steady_clock::now() < end) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
-        }
-        return state() == want;
+        return state_reaches(session, want, 5000);
     };
     ecuio_session_info_t info{};
     ASSERT_EQ(ecuio_session_get_info(session, &info), ECUIO_OK);
@@ -126,16 +130,14 @@ TEST_F(J2534AdoptionTest, ASetPastARotationIsAskedOnlyItsPicks)
     bool engine = false;
     bool other = false;
     for (unsigned long i = 0; i < 8; ++i) {
-        unsigned char wbuf[64] = {};
-        unsigned long wlen = 0, wflags = 0;
-        get_recorded_write(i, wbuf, &wlen, &wflags);
-        ASSERT_EQ(wlen, 7u) << "write " << i;
+        const Sent w = write_at(i);
+        ASSERT_EQ(w.len, 7u) << "write " << i;
         const unsigned char to_engine[7] = {0, 0, 0x07, 0xE0, 0x22, 0x10, 0x07};
         const unsigned char to_other[7] = {0, 0, 0x07, 0xE1, 0x22, 0x10, 0x03};
-        const bool a = memcmp(wbuf, to_engine, 7) == 0;
-        const bool b = memcmp(wbuf, to_other, 7) == 0;
-        EXPECT_TRUE(a || b) << "write " << i << " asks " << int(wbuf[5])
-                            << int(wbuf[6]) << " of " << int(wbuf[3]);
+        const bool a = memcmp(w.b, to_engine, 7) == 0;
+        const bool b = memcmp(w.b, to_other, 7) == 0;
+        EXPECT_TRUE(a || b) << "write " << i << " asks " << int(w.b[5])
+                            << int(w.b[6]) << " of " << int(w.b[3]);
         engine = engine || a;
         other = other || b;
     }
@@ -194,6 +196,18 @@ struct CarSession {
         }
         return last;
     }
+    /* Waits for settled() while the state stays want, in the failure's words */
+    void settle(int32_t want, const char* ended)
+    {
+        const auto by =
+            std::chrono::steady_clock::now() + std::chrono::milliseconds(12000);
+        while (!settled()) {
+            ASSERT_EQ(state(), want) << ended;
+            ASSERT_LT(std::chrono::steady_clock::now(), by)
+                << "identification and diagnostics never settled";
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+    }
     /* Whether each open module's identification and diagnostics have an
      * outcome for every item (a closed one is never asked) */
     bool settled() const
@@ -231,16 +245,6 @@ struct CheckEvery {
 };
 constexpr int64_t kCheckMs = 500;
 
-bool within(int ms, const std::function<bool()>& done)
-{
-    const auto end =
-        std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);
-    while (!done() && std::chrono::steady_clock::now() < end) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(10));
-    }
-    return done();
-}
-
 unsigned long writes_now()
 {
     unsigned long n = 0;
@@ -266,15 +270,8 @@ TEST_F(J2534AdoptionTest, AnUnpickedSessionWithOneSilentModuleStaysOk)
     ASSERT_NE(info.flags & ECUIO_SESSION_INFO_PICK_ONLY, 0u);
     ASSERT_EQ(ecuio_session_start(car.s), ECUIO_OK);
     /* The state is read all the while, so a timeout fails in its words */
-    const auto settle_by =
-        std::chrono::steady_clock::now() + std::chrono::milliseconds(12000);
-    while (!car.settled()) {
-        ASSERT_EQ(car.state(), ECUIO_OK)
-            << "one module's silence was taken for the vehicle's";
-        ASSERT_LT(std::chrono::steady_clock::now(), settle_by)
-            << "identification and diagnostics never settled";
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
-    }
+    ASSERT_NO_FATAL_FAILURE(car.settle(
+        ECUIO_OK, "one module's silence was taken for the vehicle's"));
     ecuio_channel_identity_t engine_ecu{};
     ASSERT_EQ(ecuio_session_get_channel_identity(car.s, 0, &engine_ecu),
               ECUIO_OK);
@@ -302,11 +299,10 @@ TEST_F(J2534AdoptionTest, AnUnpickedSessionWithOneSilentModuleStaysOk)
     const unsigned long before = writes_now();
     {
         KnobGuard dead("ECUIO_FAKE_READ_STATUS", "7");
-        ASSERT_TRUE(within(5000, [&] {
-            return car.state() == ECUIO_ERR_TRANSPORT_HARD_FAILURE;
-        }));
+        ASSERT_TRUE(
+            state_reaches(car.s, ECUIO_ERR_TRANSPORT_HARD_FAILURE, 5000));
     }
-    ASSERT_TRUE(within(10000, [&] { return car.state() == ECUIO_OK; }));
+    ASSERT_TRUE(state_reaches(car.s, ECUIO_OK, 10000));
     /* OK until the writes have stopped for 2 s. The check keeps its 5 s
      * here: one falling due before the failure ends would ask the engine
      * ECU a request it is silent on */
@@ -350,18 +346,10 @@ TEST_F(J2534AdoptionTest,
     StreamCapture cap;
     ASSERT_EQ(ecuio_register_frame_callback(car.s, capture_cb, &cap), ECUIO_OK);
     ASSERT_EQ(ecuio_session_start(car.s), ECUIO_OK);
-    ASSERT_TRUE(within(10000, [&] {
-        return car.state() == ECUIO_ERR_VEHICLE_TIMEOUT;
-    })) << "what it asked went unanswered";
-    const auto settle_by =
-        std::chrono::steady_clock::now() + std::chrono::milliseconds(12000);
-    while (!car.settled()) {
-        ASSERT_EQ(car.state(), ECUIO_ERR_VEHICLE_TIMEOUT)
-            << "the timeout ended with nothing answered";
-        ASSERT_LT(std::chrono::steady_clock::now(), settle_by)
-            << "identification and diagnostics never settled";
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
-    }
+    ASSERT_TRUE(state_reaches(car.s, ECUIO_ERR_VEHICLE_TIMEOUT, 10000))
+        << "what it asked went unanswered";
+    ASSERT_NO_FATAL_FAILURE(car.settle(
+        ECUIO_ERR_VEHICLE_TIMEOUT, "the timeout ended with nothing answered"));
     const auto settled_at = std::chrono::steady_clock::now();
     EXPECT_GT(writes_now(), 0u);
     /* The page keeps its first writes: count the checks from here. Its
@@ -385,12 +373,7 @@ TEST_F(J2534AdoptionTest,
      * late; PickOnlyTest pins the interval to the microsecond */
     EXPECT_GE(waited.count(), kCheckMs / 2)
         << "nothing is asked again before an interval has passed";
-    unsigned char wbuf[64] = {};
-    unsigned long wlen = 0, wflags = 0;
-    get_recorded_write(0, wbuf, &wlen, &wflags);
-    const unsigned char engine_first[7] = {0, 0, 0x07, 0xE0, 0x22, 0x10, 0x00};
-    ASSERT_EQ(wlen, 7u);
-    EXPECT_EQ(memcmp(wbuf, engine_first, 7), 0)
+    ASSERT_NO_FATAL_FAILURE(expect_request(0, 7u, 0x7E0, 0x22, 0x10, 0x00))
         << "the engine ECU's first request";
     std::this_thread::sleep_for(std::chrono::milliseconds(kCheckMs / 4));
     EXPECT_EQ(writes_now(), 1u) << "one request, once";
@@ -404,12 +387,10 @@ TEST_F(J2534AdoptionTest,
     KnobGuard module("ECUIO_FAKE_MODULE_DIDS", "7E9:1000=11");
     ASSERT_TRUE(
         fake_control::set(fake_page(), "ECUIO_FAKE_ABSENT_ECU", nullptr));
-    ASSERT_TRUE(within(8000, [&] { return car.state() == ECUIO_OK; }))
+    ASSERT_TRUE(state_reaches(car.s, ECUIO_OK, 8000))
         << "no check found the vehicle awake";
-    get_recorded_write(1, wbuf, &wlen, &wflags);
-    const unsigned char engine_next[7] = {0, 0, 0x07, 0xE0, 0x22, 0x10, 0x01};
-    ASSERT_EQ(wlen, 7u);
-    EXPECT_EQ(memcmp(wbuf, engine_next, 7), 0) << "the engine ECU's again";
+    ASSERT_NO_FATAL_FAILURE(expect_request(1, 7u, 0x7E0, 0x22, 0x10, 0x01))
+        << "the engine ECU's again";
     /* Its reply is a frame like any, the first this session got */
     ASSERT_GE(cap.count.load(), 1);
     EXPECT_EQ(cap.arbitration_ids[0], 0x7E8u);
@@ -418,11 +399,15 @@ TEST_F(J2534AdoptionTest,
     EXPECT_EQ(memcmp(cap.payloads[0], answer, 3), 0);
     /* The recovery: what went unanswered is asked again, and the engine
      * ECU's VIN is in */
-    ASSERT_TRUE(within(10000, [&] {
-        ecuio_channel_identity_t id{};
-        return ecuio_session_get_channel_identity(car.s, 0, &id) == ECUIO_OK &&
-               (id.flags & ECUIO_IDENTITY_VIN) != 0 && car.settled();
-    })) << "the identification was never read";
+    ASSERT_TRUE(wait_for(
+        [&] {
+            ecuio_channel_identity_t id{};
+            return ecuio_session_get_channel_identity(car.s, 0, &id) ==
+                       ECUIO_OK &&
+                   (id.flags & ECUIO_IDENTITY_VIN) != 0 && car.settled();
+        },
+        10000))
+        << "the identification was never read";
     /* Longer than an interval with no write: the checks ended */
     EXPECT_TRUE(goes_quiet(writes_now, kCheckMs * 3 / 2, 10000))
         << "with the link OK nothing is asked";
@@ -436,13 +421,8 @@ TEST_F(J2534AdoptionTest,
  * the fake ECU's 35 kPa and 101 kPa */
 TEST_F(J2534AdoptionTest, AFocusOnBoostAsksItsInputsAndComputesIt)
 {
-    char uri[700];
-    snprintf(
-        uri, sizeof(uri),
-        "j2534://%s?profile=obd2&filter=0x7E8&probe=0&identify=0&diagnose=0",
-        FAKE_J2534_DLL_PATH);
-    ecuio_session_t* session = nullptr;
-    ASSERT_EQ(ecuio_session_create(uri, &session), ECUIO_OK);
+    ecuio_session_t* session = open_raw_obd2();
+    ASSERT_NE(session, nullptr);
     const uint16_t boost = ECUIO_OBD2_SIG_BOOST_ID;
     ASSERT_EQ(ecuio_session_set_focus(session, &boost, 1), ECUIO_OK)
         << ecuio_last_error_detail();
@@ -467,20 +447,13 @@ TEST_F(J2534AdoptionTest, AFocusOnBoostAsksItsInputsAndComputesIt)
 
     wait_for_writes(get_write_count, 16, 250);
     for (unsigned long i = 1; i < 16; ++i) {
-        unsigned char wbuf[64] = {};
-        unsigned long wlen = 0, wflags = 0;
-        get_recorded_write(i, wbuf, &wlen, &wflags);
-        ASSERT_GE(wlen, 6u) << "write " << i;
-        EXPECT_EQ(wbuf[4], 0x01u) << "write " << i;
-        EXPECT_TRUE(wbuf[5] == 0x0B || wbuf[5] == 0x33)
-            << "write " << i << " asks PID " << int(wbuf[5]);
+        const Sent w = write_at(i);
+        ASSERT_GE(w.len, 6u) << "write " << i;
+        EXPECT_EQ(w.b[4], 0x01u) << "write " << i;
+        EXPECT_TRUE(w.b[5] == 0x0B || w.b[5] == 0x33)
+            << "write " << i << " asks PID " << int(w.b[5]);
     }
-    const auto deadline =
-        std::chrono::steady_clock::now() + std::chrono::seconds(10);
-    while (seen.boosts.load() == 0 &&
-           std::chrono::steady_clock::now() < deadline) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(10));
-    }
+    wait_for([&] { return seen.boosts.load() != 0; }, 10000);
     EXPECT_EQ(ecuio_session_close(session), ECUIO_OK);
     ecuio_session_destroy(session);
     ASSERT_GT(seen.boosts.load(), 0) << "Boost computed";
@@ -492,26 +465,12 @@ TEST_F(J2534AdoptionTest, AFocusOnBoostAsksItsInputsAndComputesIt)
  * median and each sweep's two requests together */
 TEST_F(J2534AdoptionTest, AMinimumTimeSpacesTheFocusSweeps)
 {
-    char uri[700];
-    snprintf(
-        uri, sizeof(uri),
-        "j2534://%s?profile=obd2&filter=0x7E8&probe=0&identify=0&diagnose=0",
-        FAKE_J2534_DLL_PATH);
-    ecuio_session_t* session = nullptr;
-    ASSERT_EQ(ecuio_session_create(uri, &session), ECUIO_OK);
+    ecuio_session_t* session = open_raw_obd2();
+    ASSERT_NE(session, nullptr);
     const ecuio_signal_set_t* set = ecuio_session_signal_set(session);
     ASSERT_NE(set, nullptr);
-    std::vector<uint16_t> ids;
-    for (uint32_t i = 0; i < set->count; ++i) {
-        const ecuio_signal_def_t& d = set->defs[i];
-        if (d.mux_offset == 0 && d.mux_length == 2 &&
-            (d.mux_key == 0x410Cu || d.mux_key == 0x410Du)) {
-            ids.push_back(d.id);
-        }
-    }
-    ASSERT_EQ(ids.size(), 2u);
-    ASSERT_EQ(ecuio_session_set_focus_with(session, ids.data(), 2, 200, 0),
-              ECUIO_OK);
+    const uint16_t ids[] = {obd2_id_of(set, 0x0C), obd2_id_of(set, 0x0D)};
+    ASSERT_EQ(ecuio_session_set_focus_with(session, ids, 2, 200, 0), ECUIO_OK);
     ASSERT_EQ(ecuio_session_start(session), ECUIO_OK);
 
     const unsigned long want = 12;
@@ -539,20 +498,6 @@ TEST_F(J2534AdoptionTest, AMinimumTimeSpacesTheFocusSweeps)
         << "a sweep's requests were spread over the gap";
     EXPECT_EQ(ecuio_session_close(session), ECUIO_OK);
     ecuio_session_destroy(session);
-}
-
-/* The obd2 set's id for Service 01 PID pid */
-uint16_t obd2_id_of(const ecuio_signal_set_t* set, uint8_t pid)
-{
-    for (uint32_t i = 0; i < set->count; ++i) {
-        const ecuio_signal_def_t& d = set->defs[i];
-        if (d.mux_offset == 0 && d.mux_length == 2 &&
-            d.mux_key == (0x4100u | pid)) {
-            return d.id;
-        }
-    }
-    ADD_FAILURE() << "no def reads PID " << int(pid);
-    return 0;
 }
 
 /* ?poll=0x0C asks that one request, so a focus on 0x0D alone would

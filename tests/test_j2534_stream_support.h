@@ -123,6 +123,18 @@ inline void page_last_filter(unsigned long* id, unsigned long* type,
     *len = f.len;
 }
 
+struct Sent {
+    unsigned char b[64]{};
+    unsigned long len = 0, flags = 0;
+};
+
+inline Sent write_at(unsigned long i)
+{
+    Sent s;
+    page_recorded_write(i, s.b, &s.len, &s.flags);
+    return s;
+}
+
 struct StreamCapture {
     std::atomic<int> count{0};
     unsigned char payloads[8][8]{};
@@ -200,12 +212,37 @@ protected:
     /* Write i (the page keeps the first 16) asked service for key. */
     void expect_write(unsigned long i, uint8_t service, uint8_t key)
     {
-        unsigned char wbuf[64] = {};
-        unsigned long wlen = 0, wflags = 0;
-        get_recorded_write(i, wbuf, &wlen, &wflags);
-        ASSERT_GE(wlen, 6u) << "write " << i;
-        EXPECT_EQ(wbuf[4], service) << "write " << i;
-        EXPECT_EQ(wbuf[5], key) << "write " << i;
+        const Sent w = write_at(i);
+        ASSERT_GE(w.len, 6u) << "write " << i;
+        EXPECT_EQ(w.b[4], service) << "write " << i;
+        EXPECT_EQ(w.b[5], key) << "write " << i;
+    }
+
+    /* Write i is len bytes to request ID id: service, then key (and a
+     * second key byte when len is 7) */
+    void expect_request(unsigned long i, unsigned long len, unsigned id,
+                        uint8_t service, uint8_t key, uint8_t key2 = 0)
+    {
+        const Sent w = write_at(i);
+        ASSERT_EQ(w.len, len) << "write " << i;
+        EXPECT_EQ((unsigned{w.b[2]} << 8) | w.b[3], id) << "write " << i;
+        EXPECT_EQ(w.b[4], service) << "write " << i;
+        EXPECT_EQ(w.b[5], key) << "write " << i;
+        if (len == 7u) {
+            EXPECT_EQ(w.b[6], key2) << "write " << i;
+        }
+    }
+
+    static bool state_reaches(ecuio_session_t* s, int32_t want, int ms)
+    {
+        const auto state = [&] {
+            int32_t last = -1;
+            uint32_t episodes = 0;
+            EXPECT_EQ(ecuio_session_get_error_state(s, &last, &episodes),
+                      ECUIO_OK);
+            return last;
+        };
+        return wait_for([&] { return state() == want; }, ms);
     }
 
     /* Polls channel 0's report (support, identity or diagnostics) until
