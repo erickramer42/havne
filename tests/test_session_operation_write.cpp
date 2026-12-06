@@ -106,16 +106,13 @@ CASE_ROW(write_needs, a_dump_needs_no_battery_support_nor_the_parked_word, b)
     const ecuio_operation_state_t v = b.until_ended();
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED);
     EXPECT_NE(v.checks & ECUIO_OPERATION_CHECK_NOT_PARKED, 0u);
-}
-
-CASE_ROW(write_needs, a_kernel_read_is_refused_without_the_parked_word, fixture)
-{
-    Bench b;
-    ASSERT_NO_FATAL_FAILURE(b.start(
+    Bench k;
+    ASSERT_NO_FATAL_FAILURE(k.start(
         session_operation::kernel_made(session_operation::sim_kernel())));
-    const ecuio_operation_request_t q = request(0, false);
-    EXPECT_EQ(ecuio_session_operation_start(b.s, &q, b.folder.str().c_str()),
-              ECUIO_ERR_INVALID_ARGUMENT);
+    const ecuio_operation_request_t r = request(0, false);
+    EXPECT_EQ(ecuio_session_operation_start(k.s, &r, k.folder.str().c_str()),
+              ECUIO_ERR_INVALID_ARGUMENT)
+        << "a kernel read is write-class: parked is a refusal";
 }
 
 CASE_ROW(write_needs, a_writes_battery_is_judged_once_at_its_start, fixture)

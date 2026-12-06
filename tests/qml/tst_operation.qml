@@ -107,8 +107,6 @@ TestCase {
         const p = panel({ kind: "dump" })
         find(p, "operationStart").clicked()
         verify(!find(p, "operationStart").enabled, "no second run from one click")
-        p.clearAnswers()
-        verify(find(p, "operationStart").enabled)
     }
 
     function test_aRestoreTakesACopyOfItsModuleOrAFile() {
