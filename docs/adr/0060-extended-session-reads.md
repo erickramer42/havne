@@ -292,7 +292,7 @@ URI.
 ## Appendix: the close waits for the module (2026-11-11)
 
 The car runs of 2026-11-11 found both closes short
-([2026-11-11-ext-session-car](../bench-sessions/2026-11-11-ext-session-car.md)).
+(2026-11-11-ext-session-car).
 Through an ELM327, a close during a read typed `1001` into the adapter's
 reply, which the adapter answered `STOPPED`, and `10 01` never went out.
 Through J2534 the `50 01` came after the disconnect and the module sent it

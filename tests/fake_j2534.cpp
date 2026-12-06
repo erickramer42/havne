@@ -113,15 +113,13 @@
 //    ECUIO_FAKE_EXIT_ON_READ=1 ends a surrogate's process at its next
 //    read (a vendor DLL that crashes); ECUIO_FAKE_EXIT_ON_CLOSE=1 at
 //    PassThruClose, with exit code 11.
-//  * ECUIO_FAKE_VX=1 models the OBDX Pro VX as measured
-//    (docs/bench-sessions/2026-10-22.md and its vehicle sheet): batch
+//  * ECUIO_FAKE_VX=1 models the OBDX Pro VX as measured: batch
 //    reads held for their timeout, a short batch with STATUS_NOERROR
 //    and an empty read with ERR_BUFFER_EMPTY; after each accepted
 //    write a TX indication (RxStatus 0x09, the 4-byte CAN ID), and the
 //    reply 4 ms later; a read with a timeout of 0 held 50 ms, as a
-//    50 ms timeout would (docs/bench-sessions/2026-11-04-two-ecu-car.md),
-//    and one asked to wait less than 10 ms held 10 ms
-//    (docs/bench-sessions/2026-11-05-two-ecu-car-rerun.md). ECUIO_FAKE_NO_ACK=1
+//    50 ms timeout would,
+//    and one asked to wait less than 10 ms held 10 ms. ECUIO_FAKE_NO_ACK=1
 //    adds the bus with no other node: three writes accepted per connect, then each blocks about
 //    500 ms and fails ERR_FAILED, echoed with RxStatus 0x201.
 //  * A queued message has an arrival time; reads see only those that

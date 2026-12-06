@@ -103,7 +103,6 @@ void BtLink::write(const QByteArray& bytes)
         // A failed write emits errorOccurred before it returns, and
         // classicFailed drops the socket then; with Bluetooth off that
         // leaves m_socket null here
-        // (docs/bench-sessions/2026-10-28-android-11.md)
         if (m_socket->write(bytes) != bytes.size() && m_socket != nullptr) {
             act(m_classic.lost(),
                 tr("the write failed: %1").arg(m_socket->errorString()));

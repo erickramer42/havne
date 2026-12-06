@@ -519,7 +519,7 @@ SettingsKit {
 
     // On a phone the field and Connect are scrolled out of view by the
     // time a device row is reached: picking one brings them back, so the
-    // pick doesn't seem to do nothing (docs/bench-sessions/2026-10-28-android-7.md)
+    // pick doesn't seem to do nothing
     function test_aPickedRowScrollsTheFieldIntoView() {
         const page = createPage()
         page.width = 360

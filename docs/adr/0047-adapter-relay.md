@@ -116,7 +116,7 @@ charges over the same USB cable.
 
 ## Appendix: 2026-11-01, the first run on the car
 
-[2026-11-01-android](../bench-sessions/2026-11-01-android.md) ran the
+2026-11-01-android ran the
 run sheet's Phase 9a on the test car through the MX+, and one 9b block:
 
 - Five `havne-cli` runs through `adb forward`, about 31 requests a

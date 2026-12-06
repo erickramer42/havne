@@ -47,7 +47,7 @@ Q_IMPORT_QML_PLUGIN(AppPlugin)
 // the window's surface as the screen goes off, then still delivers an expose
 // that draws; the draw waits for a new surface, which Android doesn't make
 // with the screen off, and the drawing thread stops until the screen comes
-// back (docs/bench-sessions/2026-10-28-android-10.md). With the basic render
+// back. With the basic render
 // loop every draw starts from these two events on the GUI thread; Qt sends
 // a new expose when the app is active again, so the page redraws then.
 class NoDrawWhileInactive : public QObject
@@ -91,7 +91,7 @@ int main(int argc, char *argv[])
 
     // Dark, the default look, for the first frame: a dark title bar on
     // Windows and Android's system bars drawn for a dark app, not over a
-    // white strip (docs/bench-sessions/2026-10-28-android-2.md);
+    // white strip;
     // WindowTheme follows the look from then on
     QGuiApplication::styleHints()->setColorScheme(Qt::ColorScheme::Dark);
 

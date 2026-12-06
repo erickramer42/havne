@@ -54,7 +54,7 @@ using ecuio_sim_timing::sim_timing_rng;
 enum class adapter { j2534, socketcan, elm327 };
 
 // An adapter model's constants. The J2534 ones are the OBDX Pro VX's,
-// fitted to the car (docs/bench-sessions/2026-11-18-pacing-car.md);
+// fitted to the car;
 // the rest are the 2026-11-09 baseline's and the 2026-11-03 tap's
 struct adapter_model {
     adapter kind = adapter::j2534;
@@ -65,8 +65,7 @@ struct adapter_model {
     /* J2534: Known Issue #42 through the VX, a Single Frame reply ending
      * while another module's segmented reply is on the bus (its First
      * Frame's end to its last Consecutive Frame's end) is lost, on
-     * firmware 1.1.12.447 as before it (docs/bench-sessions/
-     * 2026-12-04-desk-vx-fw447.md) */
+     * firmware 1.1.12.447 as before it */
     bool lost_under_segments = false;
     int64_t fc_turn_us = 170; /* the adapter's Flow Control after a FF */
     int64_t echo_us = 100;    /* SocketCAN: the request's echo */
@@ -86,10 +85,8 @@ struct adapter_model {
     int64_t late_prompt_us = 0;
 };
 
-// The MX+ over Bluetooth, fitted to the car (docs/bench-sessions/
-// 2026-11-18-pacing-car.md), and the VX in ELM mode over USB on firmware
-// 1.1.12.447, fitted to the simulated car on the desk bus
-// (docs/bench-sessions/2026-12-04-desk-vx-fw447.md)
+// The MX+ over Bluetooth, fitted to the car, and the VX in ELM mode over USB on
+// firmware 1.1.12.447, fitted to the simulated car on the desk bus
 inline adapter_model elm327_bluetooth()
 {
     adapter_model m;
@@ -199,7 +196,6 @@ inline void filter_bitmap(uint8_t* data, uint32_t len,
 }
 
 // The test car's engine ECU: the Service 01 PIDs its six bitmaps list
-// (docs/bench-sessions/2026-10-25-vehicle.md)
 inline std::vector<uint8_t> test_car_pids()
 {
     std::vector<uint8_t> pids;
