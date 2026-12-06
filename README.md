@@ -5,7 +5,7 @@ _From Norwegian *havn*, a harbor or port: Havne reaches a car through its ports.
 [![CI](https://github.com/erickramer42/havne/actions/workflows/ci.yml/badge.svg)](https://github.com/erickramer42/havne/actions/workflows/ci.yml) [![Coverage](https://codecov.io/gh/erickramer42/havne/graph/badge.svg)](https://codecov.io/gh/erickramer42/havne) [![Release](https://img.shields.io/github/v/release/erickramer42/havne)](https://github.com/erickramer42/havne/releases/latest)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/erickramer42/havne/badge)](https://scorecard.dev/viewer/?uri=github.com/erickramer42/havne) [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/15816/badge)](https://www.bestpractices.dev/projects/15816)
 
-Havne reads and logs a car's modules, clears codes and dumps a module's memory, from an app, `havne-cli` or Python. Flashing is close: proven on a simulated ECU, not a car.
+Havne reads and logs a car's modules, clears codes and dumps a module's memory, from an app, `havne-cli` or Python. It works through J2534, ELM327 or SocketCAN adapters on Windows, Linux, Android and Apple platforms.
 
 [Download](https://github.com/erickramer42/havne/releases/latest) | [Try it](#try-it)
 
