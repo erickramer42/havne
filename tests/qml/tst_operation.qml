@@ -90,7 +90,8 @@ TestCase {
         verify(ask.parked)
         verify(ask.confirmed)
         verify(!ask.ownRestore, "no own-restore word unless ticked")
-        compare(find(p, "operationOwnRestore").text, "An own restore is optional.")
+        compare(find(p, "operationOwnRestore").text, "This file is my own restore of this module")
+        compare(find(p, "operationOwnRestoreNote").text, "An own restore is optional.")
         verify(!findChild(p, "operationLine_own-restore"), "core's line is the tick's own")
         find(p, "operationOwnRestore").checked = true
         start.clicked()

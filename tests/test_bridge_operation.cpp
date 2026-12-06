@@ -5,8 +5,10 @@
 
 #include <gtest/gtest.h>
 
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QTemporaryDir>
 #include <QThread>
 
@@ -183,21 +185,23 @@ TEST(BridgeTest, AHeldWriteIsRecoveredAndAskedBeforeADisconnect)
     ASSERT_TRUE(r.up(flashPackage()));
     FakeEnvArm engine("ECUIO_FAKE_ENGINE_OFF", "1");
     auto silent = std::make_unique<FakeEnvArm>("ECUIO_FAKE_FLASH", "silent");
-    const auto journalWords = [] {
+    const auto journalWords = [](const QDateTime& since) {
         QString words;
         const QDir dir(OperationFlow::folder());
         for (const QString& n :
              dir.entryList({QStringLiteral("*.havnejournal")}, QDir::Files)) {
             QFile f(dir.filePath(n));
-            if (f.open(QIODevice::ReadOnly)) {
+            if (QFileInfo(f).lastModified() >= since &&
+                f.open(QIODevice::ReadOnly)) {
                 words += QString::fromUtf8(f.readAll());
             }
         }
         return words;
     };
+    const QDateTime start = QDateTime::currentDateTime();
     EXPECT_EQ(r.endOf(r.ask(QStringLiteral("flash"))).toStdString(),
               "recovery_needed");
-    EXPECT_FALSE(journalWords().contains(QStringLiteral("\"own\"")))
+    EXPECT_FALSE(journalWords(start).contains(QStringLiteral("\"own\"")))
         << "an untick records no own-restore word";
     silent.reset();
     {
@@ -212,6 +216,7 @@ TEST(BridgeTest, AHeldWriteIsRecoveredAndAskedBeforeADisconnect)
     ASSERT_TRUE(disconnectAndWait(r.bridge));
     r.bridge.connectSessionAsync(r.k.uri());
     ASSERT_TRUE(connects(r.bridge) && talks(r.bridge, 10000));
+    const QDateTime tickStart = QDateTime::currentDateTime();
     QVariantMap ticked = r.ask(QStringLiteral("flash"));
     ticked.insert(QStringLiteral("ownRestore"), true);
     bool askedWriting = false;
@@ -243,12 +248,11 @@ TEST(BridgeTest, AHeldWriteIsRecoveredAndAskedBeforeADisconnect)
                 QStringLiteral("past the point of no return")));
         }
     });
-    EXPECT_EQ(r.endOf(ticked).toStdString(),
-              "recovery_needed");
+    EXPECT_EQ(r.endOf(ticked).toStdString(), "recovery_needed");
     EXPECT_TRUE(startSeen);
     EXPECT_TRUE(startedSeen) << "the start answered ok";
     EXPECT_TRUE(askedWriting);
-    EXPECT_TRUE(journalWords().contains(QStringLiteral("\"own\"")))
+    EXPECT_TRUE(journalWords(tickStart).contains(QStringLiteral("\"own\": {")))
         << "a tick records the own-restore word";
     ASSERT_EQ(r.op()->held().size(), 1);
     EXPECT_EQ(r.op()->held().first().toMap().value("state").toString(),

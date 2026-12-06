@@ -181,7 +181,16 @@ Rectangle {
             objectName: "operationOwnRestore"
             visible: !root.running && root.ownRestoreLine !== null
             Layout.fillWidth: true
+            text: qsTr("This file is my own restore of this module")
+        }
+        Label {
+            textFormat: Text.PlainText
+            objectName: "operationOwnRestoreNote"
+            visible: ownRestoreBox.visible
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
             text: root.ownRestoreLine?.words ?? ""
+            color: Theme.text
         }
         ThemedCheckBox {
             id: clearCausedBox
