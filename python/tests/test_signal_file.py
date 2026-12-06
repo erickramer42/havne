@@ -7,7 +7,6 @@ import havne
 
 from conftest import REPLAY, SIGNALS, replay_uri
 
-
 def test_a_signal_file_decodes_a_session():
     extras = havne.SignalFile(path=os.path.join(SIGNALS, "extras.json"))
     assert extras.profile.startswith("user.") and extras.extends == "obd2"
@@ -26,7 +25,6 @@ def test_a_signal_file_decodes_a_session():
     with open(os.path.join(SIGNALS, "extras.json"), encoding="utf-8") as f:
         assert havne.SignalFile(f.read()).name == "Desk extras"
 
-
 def test_a_refused_file_says_where_and_what_to_fix():
     with pytest.raises(havne.Error) as e:
         havne.SignalFile('{"havne_signals": 1,\n "name": 7}')
@@ -43,10 +41,7 @@ def test_a_refused_file_says_where_and_what_to_fix():
     with pytest.raises(havne.Error, match="another unit"):
         havne.SignalFile(text)
 
-
 def test_a_recordings_copy_holds_more_signals_than_a_written_file():
-    # A session's whole set, as a recording keeps it: two ECUs, one
-    # signal more than a file a user writes may hold
     most = havne.c.ECUIO_SIGNAL_FILE_MAX_SIGNALS
     copy = json.dumps({
         "havne_signals": 1, "name": "A whole car", "source": {"name": "t"},
@@ -60,14 +55,10 @@ def test_a_recordings_copy_holds_more_signals_than_a_written_file():
     assert f"lists {most + 1}, more than {most}" in e.value.detail
     car = havne.SignalFile(copy, recorded=True)
     assert car.name == "A whole car"
-    # A written file reads the same either way
     path = os.path.join(SIGNALS, "extras.json")
     assert havne.SignalFile(path=path, recorded=True).profile ==         havne.SignalFile(path=path).profile
 
-
 def test_a_recording_opens_through_the_file_it_is_given():
-    # Two files of one name share a profile, and the registry keeps the
-    # later; the recording decodes through the one it's given
     path = os.path.join(SIGNALS, "extras.json")
     first = havne.SignalFile(path=path)
     with open(path, encoding="utf-8") as f:
@@ -75,7 +66,6 @@ def test_a_recording_opens_through_the_file_it_is_given():
     assert later.profile == first.profile
     with havne.Recording(REPLAY, signals=first) as r:
         names = [s.name for s in r.signals]
-        # Opened through the file, a computed signal goes by its author's key
         road = r.signal("Road Speed")
         assert road.key == "road_speed" and r.signal("road_speed") == road
         assert r.signal("RPM").key == "7E8:410C:2.0:16"
@@ -83,12 +73,10 @@ def test_a_recording_opens_through_the_file_it_is_given():
     with havne.Recording(REPLAY, signals=later) as r:
         assert "RPM in Kilos" in [s.name for s in r.signals]
 
-
 def test_a_recording_takes_a_profile_or_a_file_not_both():
     extras = havne.SignalFile(path=os.path.join(SIGNALS, "extras.json"))
     with pytest.raises(ValueError):
         havne.Recording(REPLAY, profile="obd2", signals=extras)
-
 
 def test_a_session_s_recording_holds_its_signal_file(tmp_path):
     extras = havne.SignalFile(path=os.path.join(SIGNALS, "extras.json"))
@@ -103,7 +91,6 @@ def test_a_session_s_recording_holds_its_signal_file(tmp_path):
         with open(os.path.join(SIGNALS, "extras.json"), "rb") as g:
             assert f.read() == g.read()
 
-
 def test_a_signal_file_says_each_signal_s_gauge():
     gauges = havne.SignalFile(path=os.path.join(SIGNALS, "gauges.json"))
     assert gauges.gauge("coolant") == havne.Gauge(40.0, 130.0, None, 110.0)
@@ -111,7 +98,6 @@ def test_a_signal_file_says_each_signal_s_gauge():
     assert gauges.gauge("half_volts") == havne.Gauge(5.0, 8.0, None, None)
     assert gauges.gauge("load") is None
     assert gauges.gauge("no_such_signal") is None
-
 
 def test_a_signal_file_says_its_format_and_each_expression():
     extras = havne.SignalFile(path=os.path.join(SIGNALS, "extras.json"))
@@ -125,7 +111,6 @@ def test_a_signal_file_says_its_format_and_each_expression():
     assert chain.expr("margin") == "clamp(130 - hottest, 0, 130)", "reads a computed signal"
     assert chain.expr("hot") == "if(margin < 20, 1, 0)"
     assert chain.expr("coolant") is None
-
 
 def test_a_signal_file_says_the_key_each_signal_is_kept_under():
     extras = havne.SignalFile(path=os.path.join(SIGNALS, "extras.json"))

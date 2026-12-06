@@ -15,7 +15,6 @@ from conftest import PLUGINS, ROOT, Emulator, havne_cli, skip_or_fail, until
 TALKER3 = os.path.join(ROOT, "tests", "fixtures", "plugins", "talker3.json")
 FORMAT2 = os.path.join(ROOT, "tests", "fixtures", "plugins", "conversation.json")
 
-
 def test_a_plugin_says_its_fingerprint_its_publisher_and_its_terms(tmp_path):
     p = havne.Plugin(TALKER3)
     assert len(p.fingerprint) == 64 and p.fingerprint == p.fingerprint.lower()
@@ -31,7 +30,6 @@ def test_a_plugin_says_its_fingerprint_its_publisher_and_its_terms(tmp_path):
         with pytest.raises(havne.Error):
             store.give(p, "")
         assert store.records() == []
-
 
 def test_give_is_refused_unless_it_is_shown_the_plugins_terms(tmp_path):
     p = havne.Plugin(TALKER3)
@@ -52,7 +50,6 @@ def test_give_is_refused_unless_it_is_shown_the_plugins_terms(tmp_path):
     closed.close()
     with pytest.raises(ValueError, match="closed"):
         closed.records()
-
 
 def test_the_store_gives_finds_lists_and_withdraws(tmp_path):
     p = havne.Plugin(TALKER3)
@@ -84,7 +81,6 @@ def test_the_store_gives_finds_lists_and_withdraws(tmp_path):
     with havne.ConsentStore(path) as last:
         assert last.records() == []
 
-
 def test_a_record_made_before_the_text_version_asks_again(tmp_path):
     p = havne.Plugin(TALKER3)
     path = tmp_path / "consent.json"
@@ -104,7 +100,6 @@ def test_a_record_made_before_the_text_version_asks_again(tmp_path):
         again = store.give(p, p.terms)
         assert again.given_utc > record.given_utc and store.asks_again(p) is None
 
-
 def test_a_store_that_doesnt_read_is_an_error_naming_no_path(tmp_path):
     path = tmp_path / "bad-consent.json"
     path.write_text("not a store", encoding="utf-8")
@@ -114,7 +109,6 @@ def test_a_store_that_doesnt_read_is_an_error_naming_no_path(tmp_path):
     assert "bad-consent" not in str(refused.value) and str(tmp_path) not in str(refused.value)
     assert path.read_text(encoding="utf-8") == "not a store", "the file is left as it was"
 
-
 def test_the_default_store_is_the_apps_in_the_settings_folder(tmp_path, monkeypatch):
     monkeypatch.setenv("HAVNE_SETTINGS_DIR", str(tmp_path / "home"))
     assert havne.consent_path() == os.path.join(str(tmp_path / "home"), "consent.json")
@@ -122,7 +116,6 @@ def test_the_default_store_is_the_apps_in_the_settings_folder(tmp_path, monkeypa
     with havne.ConsentStore() as store:
         store.give(p, p.terms)
     assert (tmp_path / "home" / "consent.json").is_file()
-
 
 def test_the_lines_are_cores_words_by_class():
     conversation = havne.consent_lines("conversation")
@@ -143,7 +136,6 @@ def test_the_lines_are_cores_words_by_class():
     assert havne.consent_title("write", "Talker", "1.0.0", allow=True) == \
         "Allow Talker 1.0.0 to unlock and write to your car's modules."
 
-
 def test_a_plugins_consent_shows_its_plans_classes(tmp_path):
     writer = os.environ.get("HAVNE_DUMP_FIXTURE")
     if not writer or not os.path.exists(writer):
@@ -162,7 +154,6 @@ def test_a_plugins_consent_shows_its_plans_classes(tmp_path):
     assert "emissions-read" in keys["dump"] and "emissions" not in keys["dump"]
     assert "emissions" in keys["flash"] and keys["flash"][-1] == "own-risk"
     assert not {"emissions", "emissions-read"} & set(keys["talker"])
-
 
 def test_each_confirmation_has_cores_lines():
     flash = havne.confirm_lines("flash", 2, 1)
@@ -187,7 +178,6 @@ def test_each_confirmation_has_cores_lines():
         with pytest.raises(ValueError):
             havne.confirm_lines(**{"confirm": "dump", "attempts": 2, "failed": 1, **bad})
 
-
 def test_every_line_reaches_a_screen_filled():
     count = [x.text for x in havne.confirm_lines("unlock", 12, 345) if x.key == "lockout-count"]
     assert count == ["This run will make 12 unlock attempts, one for each session it reads "
@@ -200,9 +190,6 @@ def test_every_line_reaches_a_screen_filled():
     assert havne.consent_fill("{name}{version}[K][N]{name}", "a{version}", "b", 0, 4294967295) \
         == "a{version}b04294967295a{version}"
 
-
-# The ELM327 emulator and a session over it ------------------------------
-
 @pytest.fixture
 def emulator():
     havne_cli()
@@ -210,12 +197,9 @@ def emulator():
     yield emu
     emu.close()
 
-
 def unlock_is(s, what):
-    """The pcm's conversation once its unlock reads what, else None"""
     c = s.conversation("pcm")
     return c if c.unlock == what else None
-
 
 def test_a_session_applies_a_consent_only_with_a_record(tmp_path, emulator):
     p = havne.Plugin(TALKER3)
@@ -241,13 +225,11 @@ def test_a_session_applies_a_consent_only_with_a_record(tmp_path, emulator):
                 pytest.raises(ValueError, match="plugin="):
             plain.apply_consent(store)
 
-
 DECLARING = (
     '{"havne_signals": 1, "name": "Declaring", "source": {"name": "t"}, '
     '"ecus": [{"id": "pcm", "rx": "7E8", "session": "extended"}], '
     '"signals": [{"key": "a", "name": "A", "ecu": "pcm", "read": '
     '{"service": "22", "number": "1E1C"}, "field": {"byte": 0, "bits": 16}}]}')
-
 
 def test_an_own_files_record_is_listed_and_withdrawn_without_an_id(tmp_path):
     print_ = hashlib.sha256(DECLARING.encode("utf-8")).hexdigest()
@@ -261,7 +243,6 @@ def test_an_own_files_record_is_listed_and_withdrawn_without_an_id(tmp_path):
         assert record.fingerprint == print_
         store.withdraw(None, print_)
         assert store.records() == []
-
 
 def test_a_declared_session_is_asked_only_with_its_files_record(tmp_path, emulator):
     print_ = hashlib.sha256(DECLARING.encode("utf-8")).hexdigest()
@@ -283,7 +264,6 @@ def test_a_declared_session_is_asked_only_with_its_files_record(tmp_path, emulat
             s.start()
             until("the declared session is asked", lambda: s.session_state() is not None)
 
-
 def test_an_ecu_is_named_by_the_plugins_id_or_a_channel_number(tmp_path, emulator):
     p = havne.Plugin(TALKER3)
     with havne.Session(emulator.uri(), plugin=p) as s:
@@ -296,9 +276,6 @@ def test_an_ecu_is_named_by_the_plugins_id_or_a_channel_number(tmp_path, emulato
             s.conversation(99)
         assert bad.value.name == "INVALID_ARGUMENT"
 
-
-# An unlock, on the plugins tests/cli_unlock_fixture writes ----------------
-
 def unlock_plugins(tmp_path):
     writer = os.environ.get("HAVNE_UNLOCK_FIXTURE")
     if not writer or not os.path.exists(writer):
@@ -308,10 +285,7 @@ def unlock_plugins(tmp_path):
     assert done.returncode == 0, done.stderr
     return havne.Plugin(str(right)), havne.Plugin(str(wrong))
 
-
 def word(session, ecu, level, seconds=20):
-    """The word given as soon as core can take it: the module's identity is
-    read first (TooSoon with no wait) and the report moves meanwhile"""
     end = time.time() + seconds
     while time.time() < end:
         try:
@@ -325,7 +299,6 @@ def word(session, ecu, level, seconds=20):
         time.sleep(0.05)
     raise AssertionError("the word was never taken")
 
-
 def session_with_consent(emu, plugin, tmp_path, name):
     store = havne.ConsentStore(tmp_path / f"{name}-consent.json")
     store.give(plugin, plugin.terms)
@@ -335,11 +308,9 @@ def session_with_consent(emu, plugin, tmp_path, name):
     store.close()
     return s
 
-
 def test_the_security_store_is_named_by_a_path_object(tmp_path):
     with havne.Session("mock://py") as s:
         s.security_store(tmp_path / "security.json", "bench")
-
 
 def test_each_conversation_state_of_the_header_has_its_word():
     with open(os.path.join(ROOT, "core", "include", "ecuio", "core.h"), encoding="utf-8") as f:
@@ -350,7 +321,6 @@ def test_each_conversation_state_of_the_header_has_its_word():
               for n, v in re.findall(r"#define ECUIO_CONVERSATION_(\w+)\s+(\d+)u", block)}
     assert len(states) == 6
     assert _conversation._STATES == states
-
 
 def test_the_right_key_opens_the_level_and_the_word_goes_once(tmp_path, emulator):
     right, _ = unlock_plugins(tmp_path)
@@ -366,7 +336,6 @@ def test_the_right_key_opens_the_level_and_the_word_goes_once(tmp_path, emulator
         again = until("already unlocked", lambda: unlock_is(s, "already_unlocked"))
         assert again.failed == 0
 
-
 def test_the_wrong_key_is_a_failed_attempt_and_the_delay_refuses_the_next(tmp_path, emulator):
     _, wrong = unlock_plugins(tmp_path)
     with session_with_consent(emulator, wrong, tmp_path, "wrong") as s:
@@ -378,7 +347,6 @@ def test_the_wrong_key_is_a_failed_attempt_and_the_delay_refuses_the_next(tmp_pa
         with pytest.raises(havne.TooSoon) as soon:
             s.unlock("pcm", 1)
         assert 0 < soon.value.wait_ms <= 60000
-
 
 def test_a_stale_generation_changes_nothing(tmp_path, emulator):
     right, _ = unlock_plugins(tmp_path)

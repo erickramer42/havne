@@ -11,9 +11,7 @@ from conftest import FINDINGS, Asks, cli, line_of, meets_the_cancel, nothing_mad
 CLASSES = ("identification", "unattributable", "text_values", "activity", "vin_shaped",
            "vin_masked")
 
-
 def tree(root):
-    """{relative path: bytes} of a folder, or of one file"""
     if os.path.isfile(root):
         with open(root, "rb") as f:
             return {"": f.read()}
@@ -25,13 +23,10 @@ def tree(root):
                 got[os.path.relpath(path, root).replace("\\", "/")] = f.read()
     return got
 
-
 def seconds(us):
     return f"{us / 1e6:.6f}"
 
-
 def middle(folder):
-    """(from_us, to_us): a whole-ms stretch inside the recording's values"""
     with havne.Recording(folder) as r:
         first = min(s.first_us for s in r.signals if s.first_us is not None)
         last = max(s.last_us for s in r.signals if s.last_us is not None)
@@ -40,14 +35,11 @@ def middle(folder):
     assert hi > lo
     return lo, hi
 
-
 def picks(folder):
-    """Two signals the recording has, in the reverse of its order"""
     with havne.Recording(folder) as r:
         names = [s.name for s in r.signals if s.kind == "number" and s.samples]
     assert len(names) >= 2
     return [names[1], names[0]]
-
 
 def same_counts(got, line):
     assert got.format == line["format"] and got.scrubbed == line["scrubbed"]
@@ -60,10 +52,7 @@ def same_counts(got, line):
     if "files" in line:
         assert (got.files, got.files_left_out) == (line["files"], line["files_left_out"])
 
-
 def both(tmp_path, folder, fmt, cli_args, call, **kw):
-    """havne-cli export and the package's call over folder: the files
-    byte for byte, the counts the line's"""
     ext = {"pcapng": ".pcapng", "csv": ".csv", "folder": ""}[fmt]
     os.makedirs(tmp_path, exist_ok=True)
     line = line_of(cli("export", folder, tmp_path / f"cli{ext}", "--format", fmt, *cli_args),
@@ -73,9 +62,6 @@ def both(tmp_path, folder, fmt, cli_args, call, **kw):
     assert tree(tmp_path / f"py{ext}") == tree(tmp_path / f"cli{ext}")
     same_counts(got, line)
     return got
-
-
-# --- pcapng -------------------------------------------------------------
 
 def test_a_pcapng_is_the_clis(tmp_path, car):
     got = both(tmp_path / "car", car, "pcapng", [], havne.export_pcapng)
@@ -95,10 +81,7 @@ def test_a_pcapng_is_the_clis(tmp_path, car):
     late = havne.export_pcapng(FINDINGS, tmp_path / "late.pcapng", from_us=hi)
     assert 0 < got.frames < whole and 0 < early.frames < whole and 0 < late.frames < whole
 
-
 def test_a_vin_shaped_name_is_masked_and_counted(tmp_path):
-    # A made-up VIN inside a signal's name: written as *, counted, the same
-    # through havne-cli
     rec = tmp_path / "rec"
     rec.mkdir()
     (rec / "events.log").write_bytes(
@@ -114,9 +97,6 @@ def test_a_vin_shaped_name_is_masked_and_counted(tmp_path):
         data = f.read()
     assert b"FAKE11M" not in data and b"PN_" + b"*" * 17 + b"x," in data
 
-
-# --- the folder copy ----------------------------------------------------
-
 def test_a_folder_copy_is_the_clis(tmp_path, car):
     got = both(tmp_path / "scrubbed", FINDINGS, "folder", [], havne.export_folder)
     assert got.files > 0 and got.format == "folder"
@@ -128,13 +108,9 @@ def test_a_folder_copy_is_the_clis(tmp_path, car):
     got = both(tmp_path / "raw", car, "folder", ["--raw"], havne.export_folder, raw=True)
     assert not got.scrubbed and got.left_out == (0,) * 6
 
-
-# --- the CSV ------------------------------------------------------------
-
 def test_a_wide_csv_of_the_recordings_own_columns_is_the_clis(tmp_path, car):
     got = both(tmp_path, car, "csv", [], havne.export_csv)
     assert got.rows > 0 and got.signal_count > 0 and got.missing == ()
-
 
 def test_a_wide_csv_of_named_columns_names_the_missing_one(tmp_path, car):
     names = picks(car) + ["No Such Signal"]
@@ -149,14 +125,12 @@ def test_a_wide_csv_of_named_columns_names_the_missing_one(tmp_path, car):
         head = f.readline().rstrip("\r\n").split(",")
     assert head[0] == "Time (ms)" and head[1].startswith(names[0])
     assert head[2].startswith(names[1]) and head[3].startswith("No Such Signal")
-    # Named by its key a column is the same column, and not a missing one
     with havne.Recording(car) as r:
         keys = [r.signal(n).key for n in picks(car)]
     assert all(keys)
     by_key = havne.export_csv(car, tmp_path / "key.csv", signals=keys + ["No Such Signal"])
     assert by_key.missing == ("No Such Signal",)
     assert tree(tmp_path / "key.csv") == tree(tmp_path / "py.csv")
-
 
 def test_a_csv_on_a_grid_in_imperial_is_the_clis(tmp_path, car):
     got = both(tmp_path, car, "csv", ["--rows", "1", "--units", "imperial"],
@@ -165,7 +139,6 @@ def test_a_csv_on_a_grid_in_imperial_is_the_clis(tmp_path, car):
     metric = havne.export_csv(car, tmp_path / "metric.csv", row_ms=1)
     assert (tmp_path / "metric.csv").read_bytes() != (tmp_path / "py.csv").read_bytes()
     assert metric.rows == got.rows
-
 
 def test_a_csv_over_a_range_is_the_clis(tmp_path):
     lo, hi = middle(FINDINGS)
@@ -179,7 +152,6 @@ def test_a_csv_over_a_range_is_the_clis(tmp_path):
                 havne.export_csv, row_ms=1000, from_us=lo)
     assert grid.rows > 0
 
-
 def test_the_long_csv_is_the_clis(tmp_path, car):
     got = both(tmp_path, car, "csv", ["--layout", "long"], havne.export_csv, layout="long")
     assert got.values > 0 and got.rows == 0
@@ -187,16 +159,12 @@ def test_the_long_csv_is_the_clis(tmp_path, car):
         f.readline()
         assert f.readline().rstrip("\r\n") == "time_s,signal,unit,value,key"
 
-
 def test_a_csv_starts_with_a_byte_order_mark_and_reads_as_the_docs_say(tmp_path, car):
-    # Excel reads a CSV with no byte order mark as ANSI: the units garble
     havne.export_csv(car, tmp_path / "long.csv", layout="long")
     havne.export_csv(car, tmp_path / "wide.csv")
     for name in ("long.csv", "wide.csv"):
         raw = (tmp_path / name).read_bytes()
         assert raw[:3] == codecs.BOM_UTF8 and raw[3:6] != codecs.BOM_UTF8
-    # the long one as pandas reads it, skiprows=1 and utf-8-sig, and the
-    # wide one by utf-8-sig: the first cell is the header's, whole
     with open(tmp_path / "long.csv", encoding="utf-8-sig", newline="") as f:
         f.readline()
         assert next(csv.reader(f))[:4] == ["time_s", "signal", "unit", "value"]
@@ -204,7 +172,6 @@ def test_a_csv_starts_with_a_byte_order_mark_and_reads_as_the_docs_say(tmp_path,
         assert next(csv.reader(f))[0] == "Time (ms)"
     with open(tmp_path / "wide.csv", encoding="utf-8", newline="") as f:
         assert next(csv.reader(f))[0] == chr(0xFEFF) + "Time (ms)"
-
 
 def test_a_text_signal_is_left_out_of_a_csv_and_refused_as_a_column(tmp_path, values_only):
     got = both(tmp_path, values_only, "csv", ["--layout", "long"], havne.export_csv,
@@ -216,12 +183,10 @@ def test_a_text_signal_is_left_out_of_a_csv_and_refused_as_a_column(tmp_path, va
     assert e.value.call == "ecuio_export_with"
     assert nothing_made(tmp_path, "text.csv")
 
-
 def test_a_recording_of_values_alone_exports_a_csv_and_refuses_frames(tmp_path, values_only):
     got = havne.export_csv(values_only, tmp_path / "v.csv")
     assert got.rows > 0
     assert havne.export_folder(values_only, tmp_path / "v").files >= 1
-
 
 def test_the_columns_stay_in_the_order_asked(tmp_path, car):
     a, b = picks(car)
@@ -232,9 +197,6 @@ def test_the_columns_stay_in_the_order_asked(tmp_path, car):
     one = (tmp_path / f"{a[:3]}-{b[:3]}.csv").read_bytes()
     two = (tmp_path / f"{b[:3]}-{a[:3]}.csv").read_bytes()
     assert one != two
-
-
-# --- the sizing ---------------------------------------------------------
 
 def test_the_sizing_is_the_clis_and_each_size_is_the_files(tmp_path, car):
     line = line_of(cli("export", car, "--format", "csv", "--estimate"), "estimate")
@@ -248,7 +210,6 @@ def test_the_sizing_is_the_clis_and_each_size_is_the_files(tmp_path, car):
         out = tmp_path / f"{s.row_ms}.csv"
         got = havne.export_csv(car, out, row_ms=s.row_ms)
         assert (got.rows, os.path.getsize(out)) == (s.rows, s.bytes)
-
 
 def test_the_sizing_takes_the_exports_keywords_and_names_the_missing(tmp_path, car):
     a, b = picks(car)
@@ -269,13 +230,9 @@ def test_the_sizing_takes_the_exports_keywords_and_names_the_missing(tmp_path, c
     assert got.missing == est.missing
     assert [s.row_ms for s in havne.estimate_csv(car, row_ms=250).sizes] == [250]
 
-
-# --- arguments ----------------------------------------------------------
-
 def refused(kind, call, *args, **kw):
     with pytest.raises(kind):
         call(*args, **kw)
-
 
 def test_a_wrong_argument_is_refused_before_core_is_called(tmp_path, car, monkeypatch):
     calls = []
@@ -327,7 +284,6 @@ def test_a_wrong_argument_is_refused_before_core_is_called(tmp_path, car, monkey
     assert calls == [], "core was never called"
     assert nothing_made(tmp_path, "x")
 
-
 def test_a_range_may_be_one_instant_paths_may_be_path_objects_and_a_recording_has_a_folder(tmp_path, car):
     lo = max(middle(car)[0], 1)   # to_us 0 is refused, and a recording can be short
     got = havne.export_pcapng(os.fspath(car), tmp_path / "one.pcapng", from_us=lo, to_us=lo)
@@ -337,9 +293,6 @@ def test_a_range_may_be_one_instant_paths_may_be_path_objects_and_a_recording_ha
     with havne.Recording(car) as r:
         assert r.folder == str(car)
         assert havne.export_csv(r.folder, tmp_path / "r.csv").rows > 0
-
-
-# --- core's refusals ----------------------------------------------------
 
 def test_core_refuses_what_it_refuses_and_leaves_what_was_there(tmp_path, car):
     out = tmp_path / "taken.csv"
@@ -364,7 +317,6 @@ def test_core_refuses_what_it_refuses_and_leaves_what_was_there(tmp_path, car):
         havne.export_csv(car, tmp_path / "dup.csv", signals=picks(car)[:1] * 2)
     assert e.value.status == havne.c.ECUIO_ERR_INVALID_ARGUMENT
 
-
 @pytest.mark.parametrize("call", [
     lambda f, o, **kw: havne.export_pcapng(f, o, **kw),
     lambda f, o, **kw: havne.export_folder(f, o, **kw),
@@ -382,15 +334,11 @@ def test_a_failed_check_is_check_failed_with_its_class_and_writes_nothing(
     raw = call(echoes_vin, tmp_path / "raw", raw=True)
     assert not raw.scrubbed
 
-
 def test_each_failed_class_has_its_word():
     from havne.export import class_word
     assert [class_word(i) for i in range(0, 8)] == \
         ["unknown", "identification", "unattributable", "text_values", "activity", "vin_shaped",
          "vin_masked", "unknown"]
-
-
-# --- the cancel ---------------------------------------------------------
 
 RUNS = {
     "pcapng": lambda f, out, cancel: havne.export_pcapng(f, out, cancel=cancel),
@@ -404,11 +352,9 @@ RUNS = {
                                                                 cancel=cancel),
 }
 
-
 @pytest.fixture(params=list(RUNS))
 def run(request, car):
     return lambda tmp_path, name, cancel: RUNS[request.param](car, tmp_path / name, cancel)
-
 
 def test_a_cancel_that_never_stops_gives_the_same_result(tmp_path, run):
     asks = Asks()
@@ -421,7 +367,6 @@ def test_a_cancel_that_never_stops_gives_the_same_result(tmp_path, run):
     else:
         assert with_cancel == without
 
-
 def test_a_stop_at_each_ask_in_turn_leaves_nothing(tmp_path, run):
     whole = Asks()
     run(tmp_path, "whole", whole)
@@ -430,7 +375,6 @@ def test_a_stop_at_each_ask_in_turn_leaves_nothing(tmp_path, run):
         with pytest.raises(havne.Error) as e:
             run(tmp_path, f"stop-{at}", asks)
         assert e.value.status == havne.c.ECUIO_ERR_CANCELED
-        # The reader's open says only its status's words; the export its own
         assert "canceled" in (e.value.detail or e.value.words)
         assert e.value.call in ("ecuio_recording_open", "ecuio_export_with",
                                 "ecuio_export_estimate_with")
@@ -438,16 +382,12 @@ def test_a_stop_at_each_ask_in_turn_leaves_nothing(tmp_path, run):
         assert nothing_made(tmp_path, f"stop-{at}")
         assert not [n for n in os.listdir(tmp_path) if ".partial-" in n]
 
-
 def test_an_exception_a_ctrl_c_and_another_thread_meet_the_cancel_as_they_should(tmp_path, run):
     meets_the_cancel(lambda cancel, name: run(tmp_path, name, cancel), interrupt_at=2, thread_asks=2,
                      left=lambda name: nothing_made(tmp_path, name))
     assert not [n for n in os.listdir(tmp_path) if ".partial-" in n]
 
-
 def test_a_stop_during_the_readers_open_writes_nothing(tmp_path, car):
-    # The first ask of a named wide CSV is the reader's open, which finds
-    # the missing columns first: the same cancel, the same handler
     asks = Asks(1)
     with pytest.raises(havne.Error) as e:
         havne.export_csv(car, tmp_path / "open.csv", signals=picks(car), cancel=asks)
@@ -456,17 +396,13 @@ def test_a_stop_during_the_readers_open_writes_nothing(tmp_path, car):
     asks = Asks(1, RuntimeError("in the open"))
     with pytest.raises(RuntimeError, match="in the open"):
         havne.estimate_csv(car, signals=picks(car), cancel=asks)
-    # Core asks again once the export itself begins
     whole = Asks()
     havne.export_csv(car, tmp_path / "w.csv", signals=picks(car), cancel=whole)
     plain = Asks()
     havne.export_csv(car, tmp_path / "p.csv", cancel=plain)
     assert whole.asked > plain.asked, "the open's asks come before the export's"
 
-
 def test_a_ctrl_c_with_no_cancel_at_all_still_stops_the_call(tmp_path, car):
-    # The handler is swapped in for every call, whether or not a cancel is
-    # given: a Ctrl+C just before core is entered is read at its first ask
     def interrupt(*_):
         signal.raise_signal(signal.SIGINT)
 
@@ -488,10 +424,7 @@ def test_a_ctrl_c_with_no_cancel_at_all_still_stops_the_call(tmp_path, car):
     assert state["n"] == 1 and nothing_made(tmp_path, "late.pcapng")
     assert signal.getsignal(signal.SIGINT) is signal.default_int_handler
 
-
 def test_the_columns_memory_outlives_the_call(tmp_path, car):
-    # The array of names is held across core's call: a collected one would
-    # give core garbage names (an empty or a wrong column)
     import gc
     gc.collect()
     got = havne.export_csv(car, tmp_path / "keep.csv", signals=picks(car))

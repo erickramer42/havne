@@ -15,10 +15,7 @@ LOG = (
     "(1700000000.350000) can1 7E8#04410C0FA0\n"
 )
 
-
 def test_an_obdb_import_through_the_declarations_is_freed_by_core():
-    # The converted file is core's to free: its pointer comes back as
-    # core gave it, and the text is read from it before the free
     with open(os.path.join(ROOT, "tests", "fixtures", "obdb", "example-car.json"), "rb") as f:
         data = f.read()
     out, length = ctypes.POINTER(ctypes.c_char)(), ctypes.c_size_t()
@@ -32,11 +29,9 @@ def test_an_obdb_import_through_the_declarations_is_freed_by_core():
     assert json.loads(converted)["havne_signals"] == 1
     havne.SignalFile(converted)
 
-
 def column_map(name):
     with open(os.path.join(CSV, name, "map.json"), encoding="utf-8") as f:
         return json.load(f)
-
 
 def test_a_loggers_csv_imports_by_its_map_and_reads_back(tmp_path):
     folder = tmp_path / "logger-a"
@@ -51,7 +46,6 @@ def test_a_loggers_csv_imports_by_its_map_and_reads_back(tmp_path):
         assert (rpm.samples, rpm.lowest, rpm.highest, rpm.unit) == (8, 780.5, 3420.25, "rpm")
         assert r.text_at("Lambda", 1_000_000) == ("0.86", 1_000_000)
 
-
 def test_a_map_as_json_text_and_iso_times_give_the_utc_start(tmp_path):
     folder = tmp_path / "logger-b"
     text = json.dumps(column_map("logger-b"))
@@ -61,7 +55,6 @@ def test_a_map_as_json_text_and_iso_times_give_the_utc_start(tmp_path):
         assert r.info.utc_start_us == 1793883802250000
         assert r.signal("Gear").kind == "text"
         assert r.text_at("Gear", 3_500_000) == ("3", 3_500_000)
-
 
 def test_a_refused_map_raises_cores_words_and_makes_nothing(tmp_path):
     folder = tmp_path / "refused"
@@ -74,7 +67,6 @@ def test_a_refused_map_raises_cores_words_and_makes_nothing(tmp_path):
     assert not partials(tmp_path, "refused")
     with pytest.raises(TypeError):
         havne.import_csv(os.path.join(CSV, "logger-a", "log.csv"), folder, 3)
-
 
 def test_a_candump_log_imports_and_decodes_through_obd2(tmp_path):
     log = tmp_path / "bus.log"
@@ -91,20 +83,16 @@ def test_a_candump_log_imports_and_decodes_through_obd2(tmp_path):
         rpm = r.signal("RPM")
         assert (rpm.samples, rpm.lowest) == (1, 1726.0)
 
-
 def candump_import(tmp_path, name, cancel):
     log = tmp_path / "bus.log"
     log.write_text(LOG, encoding="utf-8", newline="\n")
     return havne.import_candump(log, tmp_path / name, interface="can0", cancel=cancel)
 
-
 def csv_import(tmp_path, name, cancel):
     return havne.import_csv(os.path.join(CSV, "logger-a", "log.csv"), tmp_path / name,
                             column_map("logger-a"), cancel=cancel)
 
-
 IMPORTS = [candump_import, csv_import]
-
 
 @pytest.mark.parametrize("run", IMPORTS)
 def test_a_cancel_that_never_stops_imports_the_same_and_a_stop_at_each_ask_leaves_nothing(
@@ -125,18 +113,15 @@ def test_a_cancel_that_never_stops_imports_the_same_and_a_stop_at_each_ask_leave
         assert asks.asked == at
         assert nothing_made(tmp_path, f"stop-{at}")
 
-
 @pytest.mark.parametrize("run", IMPORTS)
 def test_an_exception_a_ctrl_c_and_another_thread_meet_the_cancel_as_they_should(tmp_path, run):
     meets_the_cancel(lambda cancel, name: run(tmp_path, name, cancel), interrupt_at=2, thread_asks=2,
                      left=lambda name: nothing_made(tmp_path, name))
     assert os.path.isdir(tmp_path / "thread")
 
-
 def guessed_map(name):
     with open(os.path.join(CSV, name, "guessed-map.json"), encoding="utf-8") as f:
         return json.load(f)
-
 
 def test_a_csvs_map_is_guessed_from_its_header():
     g = havne.guess_csv_map(os.path.join(CSV, "logger-a", "log.csv"))
@@ -149,7 +134,6 @@ def test_a_csvs_map_is_guessed_from_its_header():
                                                "Lambda", "Note"]
     assert all(c["used"] for c in g.columns)
 
-
 def test_without_a_map_the_guess_is_imported(tmp_path):
     folder = tmp_path / "logger-b"
     got = havne.import_csv(os.path.join(CSV, "logger-b", "log.csv"), folder)
@@ -157,7 +141,6 @@ def test_without_a_map_the_guess_is_imported(tmp_path):
     with havne.Recording(folder) as r:
         assert [s.name for s in r.signals] == ["speed_kmh", "gear", "throttle", "comment"]
         assert r.text_at("gear", 3_500_000) == ("3", 3_500_000)
-
 
 def test_a_time_unit_the_header_lacks_is_the_callers(tmp_path):
     plain = tmp_path / "plain.csv"
@@ -172,14 +155,12 @@ def test_a_time_unit_the_header_lacks_is_the_callers(tmp_path):
     with pytest.raises(ValueError):
         havne.import_csv(log, tmp_path / "bad", column_map("logger-a"), time_unit="s")
 
-
 def test_rows_with_no_time_are_left_out_and_counted(tmp_path):
     log = os.path.join(CSV, "logger-d", "log.csv")
     assert havne.guess_csv_map(log).map == guessed_map("logger-d")
     got = havne.import_csv(log, tmp_path / "logger-d")
     assert (got.rows_no_time, got.values) == (2, 24)
     assert got[-1] == 2  # the last field: the earlier ones keep their places
-
 
 def test_a_refused_guess_or_import_is_cores_error(tmp_path):
     numbers = tmp_path / "numbers.csv"

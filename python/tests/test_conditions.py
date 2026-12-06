@@ -19,7 +19,6 @@ CONDITIONS = os.path.join(ROOT, "tests", "fixtures", "conditions")
 EXAMPLE = os.path.join(CONDITIONS, "example.json")
 DESK = os.path.join(CONDITIONS, "desk.json")
 
-
 def test_the_example_reads_field_for_field():
     s = havne.ConditionSet(path=EXAMPLE)
     assert s.name == "Daily driver"
@@ -67,7 +66,6 @@ def test_the_example_reads_field_for_field():
         havne.ConditionSet("")
     assert e.value.name == "INVALID_ARGUMENT" and "line 1" in e.value.detail
 
-
 def test_a_file_past_cores_bound_is_read_no_further(tmp_path, monkeypatch):
     bound = havne._ecuio.ECUIO_CONDITION_FILE_MAX_BYTES
     empty = b'{"havne_conditions":1,"conditions":[]}'
@@ -93,7 +91,6 @@ def test_a_file_past_cores_bound_is_read_no_further(tmp_path, monkeypatch):
     assert e.value.name == "INVALID_ARGUMENT", e.value.detail
     assert asked == [(bound + 1,)]
 
-
 def test_the_example_resolves_against_a_profile():
     s = havne.ConditionSet(path=EXAMPLE)
     obd2 = s.resolve("obd2")
@@ -114,7 +111,6 @@ def test_the_example_resolves_against_a_profile():
     with pytest.raises(havne.Error) as e:
         s.resolve("obd3")
     assert e.value.name == "UNKNOWN_PROFILE"
-
 
 def test_resolving_is_havne_clis_own():
     cli = havne_cli()
@@ -142,7 +138,6 @@ def test_resolving_is_havne_clis_own():
             got = dt["resolved"]
             assert (got and (got["reference"], got["id"])) == (r and tuple(r))
 
-
 def test_a_set_is_freed_once_closed_or_collected(monkeypatch):
     gc.collect()  # the sets the cases before left behind
     frees = counted(monkeypatch, "ecuio_condition_set_free")
@@ -158,9 +153,7 @@ def test_a_set_is_freed_once_closed_or_collected(monkeypatch):
     gc.collect()
     assert len(frees) == 2
 
-
 REPLAY_SET = os.path.join(CONDITIONS, "replay.json")
-
 
 def test_a_replay_fires_its_conditions_as_havne_cli_says():
     with havne.Session(replay_uri("?profile=obd2&speed=max")) as s:
@@ -175,7 +168,6 @@ def test_a_replay_fires_its_conditions_as_havne_cli_says():
         ("running", "off", True, True, None), ("turning", "off", True, True, None),
         ("rpm_fresh", "off", True, True, None), ("link", "off", False, False, "no_link")]
     assert all(b.generation == 1 and b.fired == 0 for b in before)
-    # The first judgment, the engine's start, and the hold's end at its own time
     assert got[0] == havne.ConditionEvent(366063, "running", "off", False, False, 0.0, 0, 1, 0)
     fired = [e for e in got if e.fired]
     assert [e.key for e in fired[:3]] == ["rpm_fresh", "running", "turning"]
@@ -201,7 +193,6 @@ def test_a_replay_fires_its_conditions_as_havne_cli_says():
     assert [(c["key"], c["available"], c["why"]) for c in listed["conditions"]] == [
         (b.key, b.available, b.why) for b in before]
 
-
 def test_each_attach_is_a_generation_with_its_own_keys():
     with havne.Session("mock://conditions") as s:
         assert s.condition_states() == []
@@ -223,7 +214,6 @@ def test_each_attach_is_a_generation_with_its_own_keys():
             s.set_conditions(closed)
         assert s.condition_states()[0].generation == 3, "a refused attach changes nothing"
 
-
 def test_keys_bind_through_the_sessions_signal_file():
     extras = havne.SignalFile(path=os.path.join(SIGNALS, "extras.json"))
     with havne.Session(replay_uri("?speed=max"), signals=extras) as s:
@@ -233,7 +223,6 @@ def test_keys_bind_through_the_sessions_signal_file():
     assert states["wrong_unit"].why == "unit" and states["text"].why == "not_a_number"
     assert states["elsewhere"].why == "no_signal", "what the set settles comes first"
     assert states["off"].why == "disabled"
-
 
 def test_a_set_resolves_against_a_plugins_variant():
     plugin = havne.Plugin(os.path.join(PLUGINS, "example-sim"))
@@ -248,7 +237,6 @@ def test_a_set_resolves_against_a_plugins_variant():
     with pytest.raises(ValueError):
         s.resolve(plugin, "my2020")
 
-
 def test_an_attach_is_refused_while_a_recording_is_open(tmp_path):
     with havne.Session("mock://conditions") as s:
         s.set_conditions(havne.ConditionSet(path=REPLAY_SET))
@@ -262,14 +250,10 @@ def test_an_attach_is_refused_while_a_recording_is_open(tmp_path):
         s.set_conditions(None)
         assert s.condition_states() == []
 
-
 ONE = ('{"havne_conditions":1,"conditions":[{"key":"%s","name":"One",'
        '"when":{"signal":["id:1001"],"unit":"RPM","below":500}}]}')
 
-
 def test_an_attachs_keys_are_in_place_before_core_can_judge(monkeypatch):
-    """A reader on another thread may pop the attach's first event before
-    set_conditions returns: its key must be there by then"""
     from havne._core import lib
 
     real = lib.ecuio_session_set_conditions
@@ -284,7 +268,6 @@ def test_an_attachs_keys_are_in_place_before_core_can_judge(monkeypatch):
         s.set_conditions(havne.ConditionSet(ONE % "second"))
     assert seen == [{1: ("first",)}, {1: ("first",), 2: ("second",)}]
 
-
 def test_a_session_keeps_the_newest_attaches_keys_alone():
     with havne.Session("mock://conditions") as s:
         kept = s.KEPT_GENERATIONS
@@ -293,7 +276,6 @@ def test_a_session_keeps_the_newest_attaches_keys_alone():
         assert sorted(s._condition_keys) == list(range(4, kept + 4))
         state, = s.condition_states()
         assert (state.key, state.generation) == ("k%d" % (kept + 2), kept + 3)
-
 
 def test_the_states_are_whole_though_an_attach_grows_the_set_between_looks(monkeypatch):
     from havne._core import lib
@@ -316,10 +298,7 @@ def test_the_states_are_whole_though_an_attach_grows_the_set_between_looks(monke
     assert {c.generation for c in got} == {2}
     assert calls == [0, 1, 4], "asked again with room for what it was told"
 
-
 def test_an_interrupt_after_core_attached_keeps_the_attach(monkeypatch):
-    """Ctrl+C can land once core has answered and before the answer is
-    checked: the set is attached, so its keys and its count stay"""
     import havne.session
 
     real = havne.session.check
@@ -340,12 +319,9 @@ def test_an_interrupt_after_core_attached_keeps_the_attach(monkeypatch):
         state, = s.condition_states()
         assert (state.key, state.generation) == ("second", 2)
 
-
 RECORDED = os.path.join(ROOT, "tests", "fixtures", "recording", "conditions")
 
-
 def cond_lines(folder):
-    """events.log's cond lines by Python alone, in a RecordedConditionEvent's order"""
     out = []
     with open(os.path.join(folder, "events.log"), encoding="utf-8") as f:
         for line in f:
@@ -357,7 +333,6 @@ def cond_lines(folder):
             out.append((int(host_us), int(t_us), key, state, "fired" in words,
                         "stale" in words, "held" in words, float(value), int(term)))
     return out
-
 
 def test_a_recordings_set_and_events_are_read():
     with havne.Recording(RECORDED) as r:
@@ -382,7 +357,6 @@ def test_a_recordings_set_and_events_are_read():
              r["value"], r["term"]) for r in lines if r["type"] == "condition"]
     assert said == [tuple(ev) for ev in events]
 
-
 def test_a_cut_or_long_list_stops_at_cores_most(monkeypatch):
     real = lib.ecuio_recording_get_info
 
@@ -400,9 +374,7 @@ def test_a_cut_or_long_list_stops_at_cores_most(monkeypatch):
         assert r.conditions.events == 7
         assert [tuple(ev) for ev in r.condition_events()] == cond_lines(RECORDED)[:3]
 
-
 def test_the_events_a_recorder_lost_are_counted(tmp_path):
-    """The recorder's drop line for events it had no room for, summed"""
     with havne.Recording(RECORDED) as r:
         assert r.conditions.events_lost == 0
         assert r.conditions._fields[-1] == "events_lost"
@@ -418,9 +390,7 @@ def test_the_events_a_recorder_lost_are_counted(tmp_path):
         assert (r.conditions.events, r.conditions.events_lost) == (6, 3)
         assert r.conditions.lines_skipped == 0
 
-
 def test_a_range_opens_with_the_states_held(tmp_path):
-    """A folder export from 10 s holds coolant_high ON then as a held line"""
     out = tmp_path / "from-10s"
     havne.export_folder(RECORDED, str(out), from_us=10_000_000)
     with havne.Recording(out) as r:
@@ -428,7 +398,6 @@ def test_a_range_opens_with_the_states_held(tmp_path):
     assert events[0] == havne.RecordedConditionEvent(
         10000000, 9999000, "coolant_high", "on", False, False, True, 111.0, 0)
     assert [ev.held for ev in events].count(True) == 1
-
 
 def test_a_copy_that_changed_or_went_is_refused_and_none_is_none(tmp_path):
     changed = tmp_path / "changed"
@@ -462,9 +431,7 @@ def test_a_copy_that_changed_or_went_is_refused_and_none_is_none(tmp_path):
         with pytest.raises(ValueError, match="longer than a set of conditions can be"):
             r.condition_set()
 
-
 def copy_with_conditions(tmp_path, name, data):
-    """The fixture copied with conditions.json replaced and the header naming its hash"""
     folder = tmp_path / name
     shutil.copytree(RECORDED, folder)
     old = hashlib.sha256((folder / "conditions.json").read_bytes()).hexdigest()
@@ -475,11 +442,7 @@ def copy_with_conditions(tmp_path, name, data):
     log.write_bytes(text.replace(old, hashlib.sha256(data).hexdigest()).encode("utf-8"))
     return folder
 
-
 def test_a_recorded_replay_holds_the_events_the_session_gave(tmp_path):
-    """The replay test_a_replay_fires_its_conditions_as_havne_cli_says
-    judges, recorded: its cond lines are the session's events, the copy
-    is the set, and the recorder lost none"""
     with havne.Session(replay_uri("?profile=obd2&speed=max")) as s:
         events = s.conditions(capacity=havne.c.ECUIO_QUEUE_MAX_CONDITIONS)
         s.set_conditions(havne.ConditionSet(path=REPLAY_SET))
@@ -502,7 +465,6 @@ def test_a_recorded_replay_holds_the_events_the_session_gave(tmp_path):
     hosts = [ev.host_us for ev in recorded]
     assert hosts == sorted(hosts), "a replay at max writes no event before the frame before it"
     assert [c.key for c in loaded.conditions] == ["running", "turning", "rpm_fresh", "link"]
-
 
 def test_a_recorders_state_is_cores(tmp_path, monkeypatch):
     with havne.Session("mock://conditions") as s:
@@ -538,10 +500,7 @@ def test_a_recorders_state_is_cores(tmp_path, monkeypatch):
     with open(os.path.join(folder, "events.log"), encoding="utf-8") as f:
         assert "  end  done" in f.read()
 
-
 def poll_while_closed(recorder):
-    """Reads recorder.state() on a thread until close() returns, then once
-    more: the reads, any exception, and close()'s answer"""
     reads, failed, stop, started = [], [], threading.Event(), threading.Event()
 
     def poll():
@@ -563,7 +522,6 @@ def poll_while_closed(recorder):
     assert not t.is_alive()
     return reads, failed, closed
 
-
 def test_a_state_polled_while_another_thread_closes_is_whole(tmp_path):
     for run in range(20):
         with havne.Session("mock://conditions") as s:
@@ -572,10 +530,7 @@ def test_a_state_polled_while_another_thread_closes_is_whole(tmp_path):
         assert all(isinstance(st, havne.RecorderState) for st in reads)
         assert reads[-1] == closed, "after the close, the state it read"
 
-
 def test_a_close_waits_for_a_state_read_under_way(tmp_path, monkeypatch):
-    """A state read held 50 ms inside core: the close waits it out, so no
-    read meets the freed handle (each read checks, then calls core)"""
     real_state, real_close = lib.ecuio_recorder_get_state, lib.ecuio_recorder_close
     freed, met_freed = set(), []
 
@@ -602,21 +557,17 @@ def test_a_close_waits_for_a_state_read_under_way(tmp_path, monkeypatch):
         assert (met_freed, failed) == ([], [])
         assert reads[-1] == closed
 
-
 ARMED = ('{"havne_conditions":1,"conditions":[{"key":"high","name":"High",'
          '"when":{"signal":["obd2.rpm"],"unit":"RPM","above":1000},'
          '"record":{"before":2,"after":1}}]}')
 
-
 def _windows(root):
-    """Each window folder under root, by name, with its frames' session times"""
     out = []
     for name in sorted(os.listdir(root)):
         with open(os.path.join(root, name, "frames.csv"), encoding="utf-8") as f:
             rows = f.read().splitlines()[1:]
         out.append([int(r.split(",")[1]) for r in rows])
     return out
-
 
 def test_an_armed_recorder_writes_havne_clis_windows(tmp_path):
     root = tmp_path / "py"
@@ -634,7 +585,6 @@ def test_an_armed_recorder_writes_havne_clis_windows(tmp_path):
     assert state.frame_rows + state.frames_passed == 7074
     windows = _windows(root)
     assert [len(w) for w in windows] == [151, 99]
-    # Each window from its firing's before, in session time
     for w, e in zip(windows, fired):
         assert e.timestamp_us - 2000000 <= w[0] < e.timestamp_us
 
@@ -647,7 +597,6 @@ def test_an_armed_recorder_writes_havne_clis_windows(tmp_path):
     lines = [json.loads(line) for line in out.decode("utf-8").splitlines()]
     assert lines[-1]["windows"] == 2
     assert _windows(tmp_path / "cli") == windows
-
 
 def test_an_armed_recorder_needs_a_condition_that_records(tmp_path):
     with havne.Session("mock://armed") as s:
