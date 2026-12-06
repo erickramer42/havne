@@ -223,8 +223,7 @@ TEST(CliWriteLineTest, TheIdentityWarningsSayWhatWasChecked)
     EXPECT_TRUE(has(warned, "own_restore"));
     EXPECT_TRUE(has(warned, "codes_left"));
     EXPECT_EQ(cli::dump_warning_words(ECUIO_OPERATION_CHECK_OWN_RESTORE, s),
-              "no copy covers the flash and you hold your own restore: every "
-              "sector is written");
+              "you hold your own restore: every sector is written");
 }
 
 TEST(CliWriteLineTest, ACopysRestoreLeavesTheRoadUseLineOut)

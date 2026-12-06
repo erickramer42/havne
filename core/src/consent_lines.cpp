@@ -136,10 +136,9 @@ constexpr line_row kLines[] = {
      "a file of your own."},
     {ECUIO_CONSENT_LINE_RECOVERY, 0, kAction, "recovery", "",
      "The last write to this module stopped before it finished. This write "
-     "sends the image again, or, where a saved copy exists, writes that copy "
-     "back. Until it finishes, the module may not run and the vehicle may "
-     "not start. Where you skipped the copy, a recovery can only send the "
-     "image again."},
+     "writes back the file its journal names, or any other flashable file. "
+     "Until it finishes, the module may not run and the vehicle may not "
+     "start."},
     {ECUIO_CONSENT_LINE_CLOSING_ROUTINE, 0, kAction, "closing-routine", "",
      "This run ends by starting a routine on the module before it leaves "
      "the run's session: the plan's closing step names its number. Havne "

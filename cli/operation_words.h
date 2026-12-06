@@ -130,8 +130,7 @@ inline std::string dump_warning_words(uint32_t bit,
     case ECUIO_OPERATION_CHECK_IDENT_MATCHED:
         return "the module's identification matches the image's";
     case ECUIO_OPERATION_CHECK_OWN_RESTORE:
-        return "no copy covers the flash and you hold your own restore: "
-               "every sector is written";
+        return "you hold your own restore: every sector is written";
     case ECUIO_OPERATION_CHECK_CODES_CAUSED:
         return "the run set new trouble codes: the end names them";
     case ECUIO_OPERATION_CHECK_CODES_LEFT:
