@@ -387,9 +387,10 @@ def reads_case(c):
                          c.env(env_extra={"HAVNE_SETTINGS_DIR": bare}))
     if code != 0 or os.path.exists(os.path.join(bare, "backups")):
         return f"reads: a clear made the backups folder: {code} {err!r}"
-    code, rows, err = c.write("flash", ["--image", c.image, "--own-restore"])
-    if ended(rows).get("end") != "written":
-        return f"reads: a write naming its own folder: {code} {err!r}"
+    code, rows, err = c.write("flash", ["--image", c.image])
+    if ended(rows).get("end") != "written" or any(
+            r.get("check") == "own_restore" for r in of_type(rows, "warning")):
+        return f"reads: a flash without the word: {code} {err!r}"
     return None
 
 
