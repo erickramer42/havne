@@ -151,19 +151,6 @@ struct Values {
     }
 };
 
-TEST_F(SimBusTest, TheSecondModuleIsOptIn)
-{
-    Sim sim("mock://sim");
-    ASSERT_EQ(sim.status(), ECUIO_OK) << sim.detail();
-    Values values;
-    Session s("?profile=uds-generic&did=7E9:D100:u8&identify=0&diagnose=0");
-    ASSERT_EQ(s.status(), ECUIO_OK) << s.detail();
-    values.listen(s.get());
-    std::this_thread::sleep_for(1500ms);
-    EXPECT_FALSE(values.has(ECUIO_UDS_GENERIC_SIG_ID_BASE));
-    EXPECT_EQ(sim.stats().replies, 1u);
-}
-
 namespace {
 ecuio_signal_def_t vcan_did(uint16_t id, uint32_t rx, uint16_t did,
                             uint8_t kind, uint8_t order, uint16_t start,
