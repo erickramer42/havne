@@ -5,7 +5,6 @@
 // (tests/pacing_bench.h): several modules through an adapter's model,
 // judged by what the user saw, each picked signal's update interval
 // (cli/summary_lines.h's tally, its P50 read at an eighth octave's top).
-// docs/bench-sessions/2026-11-18-stall-fix-car.md is the car's run.
 
 #include "pacing_bench.h"
 #include "uds_generic.h"

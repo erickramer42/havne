@@ -6,7 +6,7 @@
 //
 // Known Issue #42: through the OBDX Pro VX a module's Single Frame reply
 // is lost while another module's segmented reply comes in, though the
-// bus carries it (docs/bench-sessions/2026-11-11-monitor-car.md). So
+// bus carries it. So
 // while one channel's reply is expected to take more than one frame
 // (ecuio_engine_reply_segmented), the channels take turns:
 //

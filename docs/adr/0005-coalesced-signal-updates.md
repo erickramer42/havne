@@ -120,7 +120,7 @@ With several PIDs per request
 signal refreshes every 0.1 s and a slow one every 0.7 s, so 360
 samples covered about 40 s of one and four minutes of another, and
 the chart's span depended on the adapter
-([2026-10-31-elm327-vehicle-2](../bench-sessions/2026-10-31-elm327-vehicle-2.md)).
+(2026-10-31-elm327-vehicle-2).
 Live now shows a window of 10, 30, 60 or 120 s (30 at first), picked
 above the chart and kept between runs; every trace covers that span
 before the newest plotted sample, and the time axis spans it whatever

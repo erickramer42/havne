@@ -18,7 +18,7 @@ that refused `PassThruOpen` all read "failed to load transport library"
 
 The bench and vehicle sessions met the third case: the OBDX Pro VT and
 VX refuse to open with status 34 when their adapter isn't attached
-([vehicle session](../bench-sessions/2026-10-22-vehicle.md)). The
+(vehicle session). The
 Settings error line said "failed to load transport library", and only
 the surrogate's session log held the status. The in-proc backend has no
 session log at all. Nothing fetched the vendor's own description of a
@@ -167,7 +167,7 @@ example in section 2 shows the earlier form. Pinned by
 it open: three refusals on the laptop each fell while another J2534
 program could have held it, and with nothing else using it eleven
 opens in a row worked
-([2026-11-02-vehicle](../bench-sessions/2026-11-02-vehicle.md)). The
+(2026-11-02-vehicle). The
 DLL gives no text with it, so the error line names the status only.
 
 *Amended 2026-11-02 (the hint):* a `PassThruOpen` refused with a status

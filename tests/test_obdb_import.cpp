@@ -129,7 +129,6 @@ std::string sig(const std::string& id, const std::string& fmt)
 }
 
 const char* const kByte = "{\"len\":8,\"max\":255,\"unit\":\"volts\"}";
-
 } // namespace
 
 TEST(ObdbImportTest, AModelYearTakesTheCommandsItsFilterNames)
@@ -622,61 +621,60 @@ TEST(ObdbImportTest, ARequestOrReplyIdOf0LeavesOutItsCommandAlone)
 
 TEST(ObdbImportTest, AFormulaStartAfterASpaceGoesToo)
 {
-    Imported im;
-    import(
-        im,
-        "{\"commands\":[" +
-            one("", "1235",
-                R"({"id":"V5","name":"+ +5V ref","fmt":{"len":8,"max":255,"unit":"volts"}},)"
-                R"({"id":"MODE","name":"Mode","fmt":{"len":8,"map":{"1":"= =y","2":"- @z"}}})") +
-            "]}");
-    ASSERT_EQ(im.status, ECUIO_OK) << im.detail;
-    const ecuio_signal_def_t* v5 = im.def("v5");
-    ASSERT_NE(v5, nullptr);
-    EXPECT_STREQ(v5->name, "5V ref");
-    const ecuio_signal_def_t* mode = im.def("mode");
-    ASSERT_NE(mode, nullptr);
-    EXPECT_EQ(labels_of(im.set(), *mode), "1=y;2=z;");
-}
+    {
+        Imported im;
+        import(
+            im,
+            "{\"commands\":[" +
+                one("", "1235",
+                    R"({"id":"V5","name":"+ +5V ref","fmt":{"len":8,"max":255,"unit":"volts"}},)"
+                    R"({"id":"MODE","name":"Mode","fmt":{"len":8,"map":{"1":"= =y","2":"- @z"}}})") +
+                "]}");
+        ASSERT_EQ(im.status, ECUIO_OK) << im.detail;
+        const ecuio_signal_def_t* v5 = im.def("v5");
+        ASSERT_NE(v5, nullptr);
+        EXPECT_STREQ(v5->name, "5V ref");
+        const ecuio_signal_def_t* mode = im.def("mode");
+        ASSERT_NE(mode, nullptr);
+        EXPECT_EQ(labels_of(im.set(), *mode), "1=y;2=z;");
+    }
+    {
+        Imported im;
+        import(im, "{\"commands\":[" +
+                       one("", "1235",
+                           sig("S16",
+                               R"({"len":16,"sign":true,"unit":"scalar"})")) +
+                       "]}");
+        ASSERT_EQ(im.status, ECUIO_OK) << im.detail;
+        const ecuio_signal_def_t* s = im.def("s16");
+        ASSERT_NE(s, nullptr);
+        EXPECT_EQ(s->kind, ECUIO_VALUE_INT);
+        EXPECT_NE(im.json.find("\"signed\":true"), std::string::npos)
+            << im.json;
+    }
+    {
+        Imported im;
+        import(
+            im,
+            "{\"commands\":[" +
+                one("", "1235",
+                    R"({"id":"H","name":"A\u202EB\u0085C","fmt":{"len":8,"max":255,"unit":"volts"}})") +
+                "]}");
+        ASSERT_EQ(im.status, ECUIO_OK) << im.detail;
+        const ecuio_signal_def_t* h = im.def("h");
+        ASSERT_NE(h, nullptr);
+        EXPECT_STREQ(h->name, "A B C");
 
-TEST(ObdbImportTest, ASignedFieldConvertsSigned)
-{
-    Imported im;
-    import(im,
-           "{\"commands\":[" +
-               one("", "1235",
-                   sig("S16", R"({"len":16,"sign":true,"unit":"scalar"})")) +
-               "]}");
-    ASSERT_EQ(im.status, ECUIO_OK) << im.detail;
-    const ecuio_signal_def_t* s = im.def("s16");
-    ASSERT_NE(s, nullptr);
-    EXPECT_EQ(s->kind, ECUIO_VALUE_INT);
-    EXPECT_NE(im.json.find("\"signed\":true"), std::string::npos) << im.json;
-}
-
-TEST(ObdbImportTest, AHiddenCharacterInANameIsASpace)
-{
-    Imported im;
-    import(
-        im,
-        "{\"commands\":[" +
-            one("", "1235",
-                R"({"id":"H","name":"A\u202EB\u0085C","fmt":{"len":8,"max":255,"unit":"volts"}})") +
-            "]}");
-    ASSERT_EQ(im.status, ECUIO_OK) << im.detail;
-    const ecuio_signal_def_t* h = im.def("h");
-    ASSERT_NE(h, nullptr);
-    EXPECT_STREQ(h->name, "A B C");
-
-    Imported zw;
-    import(
-        zw,
-        "{\"commands\":[" +
-            one("", "1236",
-                R"({"id":"Z","name":"A\u200BB\u061CC\uFEFFD","fmt":{"len":8,"max":255,"unit":"volts"}})") +
-            "]}");
-    ASSERT_EQ(zw.status, ECUIO_OK) << zw.detail;
-    const ecuio_signal_def_t* z = zw.def("z");
-    ASSERT_NE(z, nullptr);
-    EXPECT_STREQ(z->name, "A B C D");
+        Imported zw;
+        import(
+            zw,
+            "{\"commands\":[" +
+                one("", "1236",
+                    R"({"id":"Z","name":"A\u200BB\u061CC\uFEFFD","fmt":{"len":8,"max":255,"unit":"volts"}})") +
+                "]}");
+        ASSERT_EQ(zw.status, ECUIO_OK) << zw.detail;
+        const ecuio_signal_def_t* z = zw.def("z");
+        ASSERT_NE(z, nullptr);
+        EXPECT_STREQ(z->name, "A B C D");
+    }
 }

@@ -323,29 +323,29 @@ std::vector<Mem> serial_with_a_malformed_frame()
 
 TEST(ScrubFramesTest, AMalformedFrameInAMessageTearsAllOfIt)
 {
-    Source s;
-    s.frames = serial_with_a_malformed_frame();
-    Scrubbed r(s);
-    ASSERT_EQ(r.rc, ECUIO_OK) << r.detail;
-    EXPECT_EQ(r.keep, (std::vector<uint8_t>{0, 0, 0, 0, 0, 0, 1}));
-    EXPECT_EQ(r.report.left_out[ECUIO_EXPORT_LEFT_OUT_UNATTRIBUTABLE], 6u);
-    EXPECT_EQ(r.report.frames, 1u);
-}
-
-TEST(ScrubFramesTest, ATornSegmentOnAny18DaIdIsLeftOut)
-{
-    const uint32_t x = ECUIO_FRAME_FLAG_EXTENDED;
-    Source s;
-    s.frames = {
-        {1000, 0x18DAF910, x, text_bytes({0x21}, "FAKE11M")},
-        {2000, 0x18DAF910, x, text_bytes({0x22}, "0000001")},
-        {3000, 0x18DAF110, x, text_bytes({0x21}, "FAKE11M")},
-        {4000, 0x7E0, 0, {0x21, 0, 0, 0, 0, 0, 0, 0}},
-    };
-    Scrubbed r(s);
-    ASSERT_EQ(r.rc, ECUIO_OK) << r.detail;
-    EXPECT_EQ(r.keep, (std::vector<uint8_t>{0, 0, 0, 1}));
-    EXPECT_EQ(r.report.left_out[ECUIO_EXPORT_LEFT_OUT_UNATTRIBUTABLE], 3u);
+    {
+        Source s;
+        s.frames = serial_with_a_malformed_frame();
+        Scrubbed r(s);
+        ASSERT_EQ(r.rc, ECUIO_OK) << r.detail;
+        EXPECT_EQ(r.keep, (std::vector<uint8_t>{0, 0, 0, 0, 0, 0, 1}));
+        EXPECT_EQ(r.report.left_out[ECUIO_EXPORT_LEFT_OUT_UNATTRIBUTABLE], 6u);
+        EXPECT_EQ(r.report.frames, 1u);
+    }
+    {
+        const uint32_t x = ECUIO_FRAME_FLAG_EXTENDED;
+        Source s;
+        s.frames = {
+            {1000, 0x18DAF910, x, text_bytes({0x21}, "FAKE11M")},
+            {2000, 0x18DAF910, x, text_bytes({0x22}, "0000001")},
+            {3000, 0x18DAF110, x, text_bytes({0x21}, "FAKE11M")},
+            {4000, 0x7E0, 0, {0x21, 0, 0, 0, 0, 0, 0, 0}},
+        };
+        Scrubbed r(s);
+        ASSERT_EQ(r.rc, ECUIO_OK) << r.detail;
+        EXPECT_EQ(r.keep, (std::vector<uint8_t>{0, 0, 0, 1}));
+        EXPECT_EQ(r.report.left_out[ECUIO_EXPORT_LEFT_OUT_UNATTRIBUTABLE], 3u);
+    }
 }
 
 TEST(ScrubFramesTest, AnFdFrameOnAReplyIdIsLeftOut)
@@ -403,5 +403,4 @@ TEST(FolderExportTest, AHexValueIsSearchedAsItsBytes)
         EXPECT_EQ(e.report.failed_class, ECUIO_EXPORT_LEFT_OUT_TEXT_VALUES + 1);
     }
 }
-
 } // namespace

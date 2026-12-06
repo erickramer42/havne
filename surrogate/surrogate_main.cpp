@@ -257,16 +257,14 @@ static int handle_op_read(unsigned long channel, uint32_t timeout_ms,
 
     /* How a read calls ReadMsgs:
      *   - Never with a timeout of 0. J2534-1 reads that as "return at
-     *     once", but the OBDX Pro VX holds such a read about 50 ms
-     *     (docs/bench-sessions/2026-11-04-two-ecu-car.md), so every
+     *     once", but the OBDX Pro VX holds such a read about 50 ms, so every
      *     call waits at least 1 ms.
      *   - A call asks for one message, so a vendor that ends a read at
      *     its count (J2534-1 does, and the VX) returns when the reply
      *     arrives, not when the timeout ends a batch that never fills,
      *     and the read answers with it at once. No call follows for the
      *     rest of a batch: the VX holds any call asked to wait under
-     *     10 ms about 10 ms, and nearly always with nothing in it
-     *     (docs/bench-sessions/2026-11-05-two-ecu-car-rerun.md), so each
+     *     10 ms about 10 ms, and nearly always with nothing in it, so each
      *     reply would wait that long. Messages already queued come back
      *     in the next reads, each call returning at once.
      *   - An indication (ecuio_pt_is_indication) never ends a read: a
@@ -308,7 +306,7 @@ static int handle_op_read(unsigned long channel, uint32_t timeout_ms,
         /* Trust the count only under the status allowlist
            (ecuio_trusted_count). A vendor may leave pNumMsgs untouched
            on error; the VX reports "status 7, written 1" on a failed
-           write (docs/bench-sessions/2026-10-20.md). A dirty count is
+           write. A dirty count is
            doubly dangerous here: s_read_batch is static and never
            cleared, so it would replay the PREVIOUS read's frames as
            phantoms. */
@@ -834,9 +832,13 @@ int wmain(int argc, wchar_t* argv[])
             break;
         case ECUIO_SUR_OP_START_FILTER:
             /* Trust boundary: validate filter pattern lengths */
-            if (req.u.start_filter.mask_len > ECUIO_SUR_FILTER_PATTERN_MAX ||
-                req.u.start_filter.pattern_len > ECUIO_SUR_FILTER_PATTERN_MAX ||
+            if (req.u.start_filter.mask_len < 1 ||
+                req.u.start_filter.mask_len > ECUIO_SUR_FILTER_PATTERN_MAX ||
+                req.u.start_filter.pattern_len != req.u.start_filter.mask_len ||
                 req.u.start_filter.fc_len > ECUIO_SUR_FILTER_PATTERN_MAX ||
+                (req.u.start_filter.filter_type == ECUIO_PT_FLOW_CONTROL_FILTER
+                     ? req.u.start_filter.fc_len != req.u.start_filter.mask_len
+                     : req.u.start_filter.fc_len != 0) ||
                 refuse_before_open("OP_START_FILTER", true)) {
                 resp.status = ECUIO_PT_STATUS_FAILED;
                 break;

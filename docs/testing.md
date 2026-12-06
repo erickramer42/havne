@@ -1,6 +1,6 @@
 # Testing
 
-What is tested, how, and what isn't. The table below has a row for each area of the product and a column for each verification tier; the sections after it say what each tier is, list the suites and keep the coverage. The tests are the rows of what is verified, and the performance measurements in [performance.md](performance.md). For build and run commands, see [development.md](development.md#running-tests); for the current test count, [STATUS.md](../STATUS.md).
+What is tested, how, and what isn't. The table below has a row for each area of the product and a column for each verification tier; the sections after it say what each tier is, list the suites and keep the coverage. The tests are the rows of what is verified, and the performance measurements in [performance.md](performance.md). For build and run commands, see [development.md](development.md#running-tests); for the current test count, [README.md](../README.md).
 
 ## Areas against tiers
 
@@ -70,8 +70,8 @@ What isn't verified, and why it stays that way. Each line is the gap and the rea
 | **Fuzzing** | libFuzzer harnesses, one for each parser of input from outside and one stateful harness (a requesting session's engine and ISO-TP against an ECU on a simulated bus), all run under ASan (and UBSan with Clang) and checking their contracts on every input. Not ctest cases: a time-bounded fuzzer would make a green suite stop meaning green. [fuzz/README.md](../fuzz/README.md) lists each harness and what it checks | CI `fuzz` job (Linux, Clang), 60 s per harness (the JSON, signal-file, plugin and OBDb harnesses started from the seeds `fuzz/seeds.py` builds from the committed fixtures), crashing inputs uploaded; locally with MSVC's libFuzzer in a tree of its own |
 | **Simulator smoke** | The iOS app installs and launches on the iOS Simulator, QML loads, and the app is still running 45 s later. Nothing drives the UI. A pass doesn't prove the app drew anything, so look at the screenshots. | CI on request: a manual run with `ios_smoke` ticked (`smoke_only` instead skips the other platform jobs), or `[ios-smoke]` in the commit message (`ios-simulator-smoke`, Intel macOS runner) |
 | **Manual smoke** | Running the app: layout, Dashboard gauges, LiveView, strip chart, Settings picker against the live registry and the machine's serial ports | Dev machine |
-| **BENCH** | A real vendor DLL and adapter, no vehicle | Sessions on the laptop, the first complete on 2026-10-16 with a quiet bus; the sheets and what each confirmed are in [bench-prep.md](bench-sessions/bench-prep.md) |
-| **Vehicle** | A live vehicle session | Sessions on one car, its engine ECU on `0x7E8`, from 2026-10-22; the sheets are in [bench-prep.md](bench-sessions/bench-prep.md), and the run sheets are [vehicle-runsheet.md](bench-sessions/vehicle-runsheet.md) and [elm327-vehicle-runsheet.md](bench-sessions/elm327-vehicle-runsheet.md) |
+| **BENCH** | A real vendor DLL and adapter, no vehicle | Sessions on the laptop, the first complete on 2026-10-16 with a quiet bus; the sheets and what each confirmed are in [bench.md](bench.md) |
+| **Vehicle** | A live vehicle session | Sessions on one car, its engine ECU on `0x7E8`, from 2026-10-22; the sheets are in [bench.md](bench.md), and the run sheets are [bench.md](bench.md) and [bench.md](bench.md) |
 
 The smoke tiers earn their place: they have caught bugs no C++ test
 could see. A strip-chart indexing bug lived in QML paint code, and the
@@ -90,7 +90,7 @@ it inside that table.
 
 ## Suites
 
-`ctest -N` lists every case, and each test file names its suite and what it needs. The current total is in [STATUS.md](../STATUS.md).
+`ctest -N` lists every case, and each test file names its suite and what it needs. The current total is in [README.md](../README.md).
 
 ## Coverage
 
@@ -237,9 +237,9 @@ disconnect rows on 2026-10-20, and the requests and slow-teardown rows
 on 2026-10-21, with the quiet, fault and disconnect rows re-run against
 the current Home, Settings and Dashboard header. On real hardware the
 OBDX Pro VX has shown the fault state
-([bench-sessions/2026-10-20.md](bench-sessions/2026-10-20.md)) and the
+(bench-sessions/2026-10-20.md) and the
 requests and quiet states
-([bench-sessions/2026-10-22.md](bench-sessions/2026-10-22.md)).
+(bench-sessions/2026-10-22.md).
 
 ## Conventions
 
@@ -251,6 +251,13 @@ requests and quiet states
   the point you changed it.** For example,
   `DefaultConnectUsesIso15765At500k` was added alongside the query
   parameters.
+
+- Wait on a flag that says a value arrived, never on a field that already reads as the answer (a model's value role reads 0 before any value), because the wait ends at once and the test fails only under load.
+- Assert why a failure happened, not only that it did, because an input rejected by an earlier layer (a malformed URI before the rule under test) passes for the wrong reason.
+- Rerun a test's mutation when the code around it changes how a failure shows, and mutation-check every rate-dependent test (backpressure needs a slow reader), because a fast reader lets a dropping mutant pass.
+- A fake models the documented or recorded behavior of every argument it accepts, or refuses the argument, because a fake built from a fix's premise or from the spec alone passes the fix and then fails on the device.
+- Qt Quick Test runs a file's cases by name, not in written order, and a page made under the TestCase item is never visible, so each case sets up what it reads and builds its page in the test's window.
+- Run a widened scrub or parser rule over every recording on hand before merging, because a rule that fails closed can still drop a user's data in a way no unit test shows.
 
 ## Gaps in detail
 
@@ -302,7 +309,7 @@ requests and quiet states
 
 - **A sleep in session time has run on Android only.** No CI runner or
   WSL VM can sleep. The test phone's sleeps counted
-  ([2026-10-29-android-2](bench-sessions/2026-10-29-android-2.md));
+  (2026-10-29-android-2);
   a Linux machine's suspend hasn't run, and Windows and Apple rest on
   their documentation (BENCH prep #27).
 
@@ -352,7 +359,7 @@ requests and quiet states
   Pro VX through the surrogate; the ELM327 sessions ran the OBDLink MX+
   and the VX in ELM mode. The car's engine ECU answers on 11-bit
   `0x7E8`, and a second ECU on `0x7E9`
-  ([2026-11-01-vehicle](bench-sessions/2026-11-01-vehicle.md)). Still
+  (2026-11-01-vehicle). Still
   unverified against real hardware: 29-bit addressing, a second car,
   and any other vendor's J2534 statuses (the VX never returned
   `ERR_TIMEOUT`).
@@ -363,7 +370,7 @@ requests and quiet states
   DID each, ran through the VX (each ECU's requests waiting only for
   their own replies, about 32 a second each) and through the MX+ (the
   two taking turns, about 19 a second each)
-  ([2026-11-04-two-ecu-car](bench-sessions/2026-11-04-two-ecu-car.md)).
+  (2026-11-04-two-ecu-car).
   A "response pending" reply and a late negative reply are tested
   against the fake only: the car sent no `78` and refused only in step.
 - **The probe has met one car.** It walked six bitmaps there and
@@ -373,37 +380,37 @@ requests and quiet states
   seen.
 - **`uds-generic` has met one car's default sessions.** The scan of
   `F180-F1FF`, three text DIDs, two 1,024-DID blocks through the VX
-  ([2026-11-02-vehicle](bench-sessions/2026-11-02-vehicle.md)) and a
+  (2026-11-02-vehicle) and a
   sweep of the engine ECU's 64,509 remaining DIDs through the MX+
-  ([2026-11-01-android](bench-sessions/2026-11-01-android.md)) ran on
+  (2026-11-01-android) ran on
   the car; every refusal was `7F 22 31`. The second ECU refused F190
   the same way, and its scan of `F180-F1FF` and `D800-DFFF` through the
   VX found 16 DIDs, its values named by their `0x7E9` prefix
-  ([2026-11-04-two-ecu-car](bench-sessions/2026-11-04-two-ecu-car.md)).
+  (2026-11-04-two-ecu-car).
   Other refusal codes (`11`, `33`) are tested against the fake only.
 - **The extended session has met one module.** The test car's engine
   ECU answered `10 03` and read in the session through the VX and the
-  MX+ ([2026-11-11-ext-session-car](bench-sessions/2026-11-11-ext-session-car.md)).
+  MX+ (2026-11-11-ext-session-car).
   Tester present held it through quiet gaps
-  ([2026-11-11-quiet-session-car](bench-sessions/2026-11-11-quiet-session-car.md)),
+  (2026-11-11-quiet-session-car),
   but no module's session has been read back and no DID that exists
   only in the extended session has been read. The closes, through both
   adapters, left one `10 01` and one `50 01` each
-  ([2026-11-18-session-close-car](bench-sessions/2026-11-18-session-close-car.md);
+  (2026-11-18-session-close-car;
   BENCH prep #36 in
-  [bench-prep.md](bench-sessions/bench-prep.md)).
+  [bench.md](bench.md)).
 - **Listening to another tester has met two adapters.** The MX+'s
   `AT MA` beside the VX on a Y-splitter passed the engine ECU's replies,
   each matching the VX's in order and bytes, but printed a multi-frame
   reply's First Frame and none of its Consecutive Frames, under the
   setup's `AT CFC1`
-  ([2026-11-04-two-ecu-car](bench-sessions/2026-11-04-two-ecu-car.md))
+  (2026-11-04-two-ecu-car)
   and under `AT CFC0` and six more setups
-  ([2026-11-05-two-ecu-car-rerun](bench-sessions/2026-11-05-two-ecu-car-rerun.md),
+  (2026-11-05-two-ecu-car-rerun,
   BENCH prep #19, Known Issue #41). The VX in ELM mode, on USB, heard
   the MX+'s session's replies, every one of 1,258 paired in order by its
   bytes, all 1,195 segmented ones with them
-  ([2026-11-08-linux-car](bench-sessions/2026-11-08-linux-car.md)). The
+  (2026-11-08-linux-car). The
   fake ELM327 models the MX+'s monitor (`monitor_eats_cfs`: a First Frame
   prints and its Consecutive Frames don't, under either `AT CFC` setting).
 - **Identification has met one ECU.** On the car every item settled
@@ -414,7 +421,7 @@ requests and quiet states
 - **Trouble codes have met one ECU, with none stored.** Through both
   adapters the test car's empty lists, readiness and freeze-frame
   bitmap read as SAE J1979 says
-  ([2026-10-31-elm327-vehicle](bench-sessions/2026-10-31-elm327-vehicle.md));
+  (2026-10-31-elm327-vehicle);
   a stored code, a multi-frame list and the freeze frame's values are
   tested against the fakes' ECU and the simulated car only, and a
   second scan tool's reading beside Havne's is BENCH prep #28.
@@ -422,7 +429,7 @@ requests and quiet states
   the test car's engine ECU answered `04` with `44` with the engine off
   and running, and the read after showed its readiness monitors
   incomplete
-  ([2026-11-01-android](bench-sessions/2026-11-01-android.md)). A
+  (2026-11-01-android). A
   stored code erased, a permanent one kept, a clear through the VX and
   a second scan tool's reading are BENCH prep #29's rest; the fakes and
   the simulated car answer `01 0C` and `04` as the code reads SAE
@@ -444,8 +451,8 @@ requests and quiet states
     `NOERROR`, never `ERR_TIMEOUT`; with nothing acknowledging, three
     writes are accepted and the fourth fails `ERR_FAILED`, and on a
     vehicle every write succeeded
-    ([bench](bench-sessions/2026-10-22.md),
-    [vehicle](bench-sessions/2026-10-22-vehicle.md)).
+    (bench,
+    vehicle).
 - **The fake's default read model is simpler than J2534's.** By
   default its `ReadMsgs` returns one message per call whatever
   `NumMsgs` and the timeout ask for, and `STATUS_NOERROR` with zero
@@ -483,7 +490,7 @@ requests and quiet states
   it skips ordinary pushes. No tests run on either mobile platform,
   because cross builds set `BUILD_TESTING=OFF`. The Android app has
   run only on one phone, by hand
-  ([android-phone-runsheet.md](bench-sessions/android-phone-runsheet.md));
+  ([bench.md](bench.md));
   `test_qml` checks Settings and Home at a phone's sizes on the
   desktop. Its Bluetooth (ADR-0028) has run on the phone with no
   adapter and with the MX+ on the car; a BLE adapter has met only the
@@ -496,7 +503,7 @@ requests and quiet states
   FileDialog, and `QmlTest.documentpicker` and each page's case reach
   the routing through `deliver()`, the call the activity result makes.
   The Android run sheet's documents phase
-  ([android-phone-runsheet.md](bench-sessions/android-phone-runsheet.md),
+  ([bench.md](bench.md),
   Phase 10) is the check for any change to the picker, `urlwrite.h` or
   the folder export. Run by hand on the test phone (2026-11-13): each
   of the six dialogs with a file named "name (1)", a plain one and a

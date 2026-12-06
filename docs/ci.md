@@ -33,7 +33,7 @@ smoke unless asked: `-f ios_smoke=true` adds it to the whole run, and
 **A change to docs alone runs only the `scope` job.** `scope` diffs a
 pull request from its merge-base, a push from the commit it replaced,
 and a manual run on a topic branch from its merge-base with `main`, and asks `scripts/docs_only.py` whether every changed path is
-on its closed list: the top-level `README.md`, `STATUS.md`,
+on its closed list: the top-level `README.md`,
 `CHANGELOG.md`, `CONTRIBUTING.md`, `SECURITY.md` and
 `CODE_OF_CONDUCT.md`; Markdown anywhere under `docs/` (the release notes
 in `docs/releases/` included); and png, gif or jpg files under
@@ -397,6 +397,7 @@ same gate.
 can't wait: the owner (repo admin) adds a temporary bypass for the
 admin role to the `main` ruleset (Settings, Rules, or
 `gh api -X PUT repos/<owner>/<repo>/rulesets/<id>`), merges that one PR,
-removes the bypass at once, and adds a line to
-`docs/engineering-log.md` with the PR, the reason and the time the
-bypass was open. The PR gets its review once the account is back.
+removes the bypass at once, and names the reason and the time the
+bypass was open in the PR. The PR gets its review once the account is back.
+
+- A script committed from Windows has no executable bit, so CI calls every script through `bash` and a new one gets `git update-index --chmod=+x`.

@@ -12,7 +12,6 @@ std::string str(const char* s, size_t n = SIZE_MAX, size_t limit = SIZE_MAX)
     l.string(s, n, limit);
     return std::string(l.data(), l.size());
 }
-
 } // namespace
 
 TEST(CliLineTest, StringsEscapeQuotesBackslashesAndControlCharacters)
@@ -49,20 +48,14 @@ TEST(CliLineTest, ALimitCutsAStringAtAWholeCharacter)
 {
     char buf[64];
     cli::Line l(buf, sizeof buf);
-    // 8 output bytes: the quotes and 6 of content; the euro sign would
-    // take the 6th to 8th, so it's left out whole
     const char* s = "abcde\xE2\x82\xAC"
                     "f";
     EXPECT_EQ(l.string(s, SIZE_MAX, 8), 5u);
     EXPECT_EQ(std::string(l.data(), l.size()), "\"abcde\"");
     EXPECT_FALSE(l.full());
-    // An escape is never split either
     EXPECT_EQ(str("ab\"", SIZE_MAX, 4), "\"ab\"");
 }
 
-/* A compression engine's monitor by its own name, a list longer than
- * the codes held (reported says how long), and an answered freeze frame
- * with none stored (code null) */
 TEST(CliDiagnosticsTest, AnswersNameTheirCodesAndMonitors)
 {
     ecuio_channel_diagnostics_t d{};
@@ -104,8 +97,6 @@ TEST(CliDiagnosticsTest, AnswersNameTheirCodesAndMonitors)
         "\"freeze\":{\"outcome\":\"answered\",\"code\":null,\"values\":[]}}");
 }
 
-/* PID 41 answered: each monitor says whether this drive cycle enabled
- * it and whether it completed, beside PID 01's state since the clear */
 TEST(CliDiagnosticsTest, MonitorsCarryThisDriveCycle)
 {
     ecuio_channel_diagnostics_t d{};
@@ -174,7 +165,6 @@ TEST(CliRingTest, StopEndsAWaitAndDropsItsLine)
     worker.join();
     EXPECT_EQ(result.load(), 0);
     EXPECT_EQ(ring.dropped_values(), 1u);
-    // And later pushes no longer wait
     EXPECT_FALSE(ring.push(cli::LineKind::Frame, l.data(), l.size(), true));
 }
 
@@ -187,12 +177,6 @@ TEST(CliRingTest, ALineLongerThanTheRingIsDroppedEvenWhenWaiting)
     EXPECT_EQ(ring.dropped_frames(), 1u);
 }
 
-// A sleep is a rise of a second or more in one poll (ADR-0033 section 6), told
-// once; smaller rises are taken in, so they never add up to a line
-/* Standard input's bytes in the pieces a read gives them: a line split
- * across reads is one line, CRLF and LF both end one, an empty line is
- * one (an unlabeled marker), the last without a newline counts at the
- * end, and a line past kMax keeps its first kMax bytes */
 TEST(CliMarkLinesTest, TypedBytesBecomeLines)
 {
     cli::MarkLines split;
@@ -228,8 +212,6 @@ TEST(CliSleepTest, ARiseOfASecondInOnePollIsASleep)
     EXPECT_EQ(w.poll(5), 0u) << "a count that went back";
 }
 
-// ---- Reply timing (ADR-0042) ---------------------------------------------
-
 namespace {
 
 std::string timing_text(const ecuio_request_timing_t& r, uint32_t clock)
@@ -239,11 +221,8 @@ std::string timing_text(const ecuio_request_timing_t& r, uint32_t clock)
     cli::timing_line(l, 12345678, 0x7E8, r, clock);
     return std::string(l.data(), l.size());
 }
-
 } // namespace
 
-// The figures in frames.csv's forms; a quantile with too few samples, or
-// none at all, is null
 TEST(CliTimingTest, AQuantileWithTooFewSamplesIsNull)
 {
     ecuio_request_timing_t r{};
@@ -271,8 +250,6 @@ TEST(CliTimingTest, AQuantileWithTooFewSamplesIsNull)
     EXPECT_EQ(line.back(), '}');
 }
 
-// A snapshot every 10 s of session time, carrying the rows whose counts
-// changed since the one that last carried them
 TEST(CliTimingTest, ASnapshotCarriesTheRowsThatChanged)
 {
     cli::TimingSnapshots s;
@@ -293,7 +270,6 @@ TEST(CliTimingTest, ASnapshotCarriesTheRowsThatChanged)
     EXPECT_FALSE(s.changed(ECUIO_PROFILE_MAX_REQUESTS, r));
 }
 
-// A DID scan's progress, from the channel's support report
 TEST(CliScanTest, ALineCarriesTheScansCounts)
 {
     ecuio_channel_support_t s{};
@@ -313,9 +289,6 @@ TEST(CliScanTest, ALineCarriesTheScansCounts)
               "\"polled\":7,\"complete\":false}\n");
 }
 
-// While a scan runs, a change is written at most once a second; its end at
-// once, and every change on the stream's last read; a channel with no scan
-// never
 TEST(CliScanTest, AChangeIsWrittenOnceASecondAndTheEndAtOnce)
 {
     ecuio_channel_support_t s{};
@@ -341,8 +314,6 @@ TEST(CliScanTest, AChangeIsWrittenOnceASecondAndTheEndAtOnce)
     EXPECT_FALSE(cli::scan_due(none, none_seen, 0, true));
 }
 
-// --until-scanned ends once every channel with a scan has completed it;
-// with none scanning there is nothing to wait for
 TEST(CliScanTest, UntilScannedWaitsForEveryChannelThatScans)
 {
     ecuio_channel_support_t s[3] = {};
@@ -357,8 +328,6 @@ TEST(CliScanTest, UntilScannedWaitsForEveryChannelThatScans)
     EXPECT_TRUE(cli::scans_complete(s, 3)) << "the second has no scan";
 }
 
-// With ?session=03 the scan line names the session in force (ADR-0060);
-// without it, the line is as it was
 TEST(CliSessionTest, TheScanLineNamesTheSessionOnlyWhenOneWasAsked)
 {
     ecuio_channel_support_t s{};
@@ -440,8 +409,6 @@ TEST(CliSessionTest, ASessionLineSaysWhatTheModuleReadsIn)
     EXPECT_STREQ(cli::session_idle_word(8), "unknown");
 }
 
-// A line on each change of state, code or counts; none without a session
-// asked or before the channel's first report
 TEST(CliSessionTest, ALineIsWrittenOnEachChangeAndOnlyWithASession)
 {
     ecuio_channel_support_t s{};
@@ -466,9 +433,6 @@ TEST(CliSessionTest, ALineIsWrittenOnEachChangeAndOnlyWithASession)
     EXPECT_TRUE(cli::session_due(s, seen));
 }
 
-/* devices' can line (ADR-0040 section 2): what a connect is judged on,
- * in ip link's words; the driver's modes null when the kernel doesn't
- * say; a vcan's state null and its modes empty */
 TEST(CliCanTest, ALineSaysWhatAConnectIsJudgedOn)
 {
     ecuio_can_interface_t c{};
@@ -515,45 +479,41 @@ TEST(CliCanTest, ALineSaysWhatAConnectIsJudgedOn)
               "\"uri\":\"socketcan://vcan0\"}");
 }
 
-/* ADR-0043: a VIN's decode, field by field (the VINs made up around FAKE,
- * their check digits by 49 CFR 565.15) */
 TEST(CliVinTest, ADecodeCarriesEachField)
 {
-    char buf[512];
-    cli::Line l(buf, sizeof buf);
-    cli::vin_line(l, "1FAFAKE13Y0000001", 2027);
-    const std::string source = ecuio_vin_source();
-    EXPECT_EQ(
-        std::string(l.data(), l.size()),
-        "{\"type\":\"vin\",\"vin\":\"1FAFAKE13Y0000001\",\"decoded\":true,"
-        "\"model_year\":2000,\"year_earlier\":true,\"make\":\"Ford\","
-        "\"wmi\":\"1FA\",\"check_digit\":\"3\",\"check_matches\":true,"
-        "\"source\":\"" +
-            source + "\"}");
+    {
+        char buf[512];
+        cli::Line l(buf, sizeof buf);
+        cli::vin_line(l, "1FAFAKE13Y0000001", 2027);
+        const std::string source = ecuio_vin_source();
+        EXPECT_EQ(
+            std::string(l.data(), l.size()),
+            "{\"type\":\"vin\",\"vin\":\"1FAFAKE13Y0000001\",\"decoded\":true,"
+            "\"model_year\":2000,\"year_earlier\":true,\"make\":\"Ford\","
+            "\"wmi\":\"1FA\",\"check_digit\":\"3\",\"check_matches\":true,"
+            "\"source\":\"" +
+                source + "\"}");
 
-    cli::Line u(buf, sizeof buf);
-    cli::vin_line(u, "ZZZFAKE18U0000001", 0);
-    EXPECT_EQ(
-        std::string(u.data(), u.size()),
-        "{\"type\":\"vin\",\"vin\":\"ZZZFAKE18U0000001\",\"decoded\":true,"
-        "\"model_year\":null,\"year_earlier\":false,\"make\":null,"
-        "\"wmi\":\"ZZZ\",\"check_digit\":\"1\",\"check_matches\":false,"
-        "\"source\":\"" +
-            source + "\"}");
+        cli::Line u(buf, sizeof buf);
+        cli::vin_line(u, "ZZZFAKE18U0000001", 0);
+        EXPECT_EQ(
+            std::string(u.data(), u.size()),
+            "{\"type\":\"vin\",\"vin\":\"ZZZFAKE18U0000001\",\"decoded\":true,"
+            "\"model_year\":null,\"year_earlier\":false,\"make\":null,"
+            "\"wmi\":\"ZZZ\",\"check_digit\":\"1\",\"check_matches\":false,"
+            "\"source\":\"" +
+                source + "\"}");
+    }
+    {
+        char buf[512];
+        cli::Line l(buf, sizeof buf);
+        cli::vin_line(l, "FAKEJ2534VIN00001", 0);
+        EXPECT_EQ(std::string(l.data(), l.size()),
+                  "{\"type\":\"vin\",\"vin\":\"FAKEJ2534VIN00001\",\"decoded\":"
+                  "false}");
+    }
 }
 
-TEST(CliVinTest, NotAVinIsNotDecoded)
-{
-    char buf[512];
-    cli::Line l(buf, sizeof buf);
-    cli::vin_line(l, "FAKEJ2534VIN00001", 0);
-    EXPECT_EQ(
-        std::string(l.data(), l.size()),
-        "{\"type\":\"vin\",\"vin\":\"FAKEJ2534VIN00001\",\"decoded\":false}");
-}
-
-/* ADR-0021: the identity line names each item, its request and its
- * outcome, then the VIN core takes from it, decoded */
 TEST(CliVinTest, AnIdentityLineCarriesItsItemsAndVin)
 {
     ecuio_channel_identity_t id{};
@@ -592,15 +552,12 @@ TEST(CliVinTest, AnIdentityLineCarriesItsItemsAndVin)
         "\"wmi\":\"1FA\",\"check_digit\":\"0\",\"check_matches\":true");
     EXPECT_EQ(line.substr(line.size() - 2), "}}");
 
-    // With no VIN among the answers, "vin" is null
     id.list[0].outcome = ECUIO_IDENTITY_UNANSWERED;
     cli::Line n(buf, sizeof buf);
     cli::identity_line(n, id, 2027);
     const std::string none(n.data(), n.size());
     EXPECT_EQ(none.substr(none.size() - 12), ",\"vin\":null}");
 
-    /* ADR-0027 section 3: the vehicle line comes once core flags the VIN in,
-     * the rest of the list still out, and once per new VIN */
     {
         ecuio_channel_identity_t vid{};
         vid.rx_id = 0x7E8;
@@ -680,7 +637,6 @@ TEST(CliInspectionTest, TheVerdictNamesTheIncompleteMonitors)
               "\"model_year\":2015,"
               "\"incomplete\":[\"Catalyst\",\"Evaporative system\"],"
               "\"allowed\":1,\"reports\":1,\"rule\":\"40 CFR 85.2222\"}");
-    // no model year: both null; a compression-ignition engine's names
     i.verdict = ECUIO_INSPECTION_YEAR_NEEDED;
     i.diag_flags = ECUIO_DIAG_COMPRESSION;
     i.incomplete_ids = (1u << 8) | (1u << 11);
