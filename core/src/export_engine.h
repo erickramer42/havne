@@ -56,7 +56,7 @@ constexpr uint32_t kVinMasked = ECUIO_EXPORT_LEFT_OUT_VIN_MASKED;
 /* A folder copy's note on its masks, beside the files it explains */
 constexpr const char* kMaskNoteName = "masks.txt";
 constexpr const char* kUtf8Bom = "\xEF\xBB\xBF"; /* the user CSVs start with one */
-/* The wide CSV's silence (ADR-0056 section 4): a column with no sample
+/* The wide CSV's silence (ADR-0056): a column with no sample
  * for this long, or 3x its usual interval if longer, leaves the rule */
 /* The most columns a wide CSV has: past it no spreadsheet opens the
  * file, and every sample costs a step per column */
@@ -317,7 +317,7 @@ private:
      * message's start, judged by the classifier the frames go through */
     static bool identification_def(const ecuio_signal_def_t& d);
 
-    /* The recording's text and hex defs (ADR-0054 section 1): its own
+    /* The recording's text and hex defs (ADR-0054): its own
      * signals.json, else uds-generic's set from its URI's did= list, else
      * its profile by name. None found leaves the value search alone to
      * catch a text value. A signals.json that doesn't load refuses the
@@ -529,7 +529,7 @@ private:
     }
 
     /* A spreadsheet runs a cell starting with one of these as a formula
-     * (ADR-0049 section 8). A number is exempt: one parse_number takes
+     * (ADR-0049). A number is exempt: one parse_number takes
      * whole, such as -12.5, is read as a number. */
     static bool formula_start(const std::string& s);
 
@@ -569,7 +569,7 @@ private:
     /* The CSV's second pass */
     bool write_csv(const std::string& folder);
 
-    // ---- The wide CSV (ADR-0056 sections 4 and 5) ----
+    // ---- The wide CSV (ADR-0056) ----
 
     /* The refusal for a wide CSV with more columns than kWideColumnsMax,
      * given as soon as one past it is met */
@@ -651,7 +651,7 @@ private:
     static std::string clock_after(const std::string& clock, uint64_t ms);
 
     /* A range that starts after a cond line opens with a held line for
-     * each condition then ON (ADR-0063 section 8), at the range's start:
+     * each condition then ON (ADR-0063), at the range's start:
      * the state, stale and value the key's last line gave, the session
      * time and clock the latest line's carried on to the start (the clock
      * within a millisecond of the recorder's) */

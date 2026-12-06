@@ -52,7 +52,7 @@ static ecuio_signal_def_t mk(uint16_t id, const char* name,
     return d;
 }
 
-/* A computed def (ADR-0051 section 5): no frame of its own, its value
+/* A computed def (ADR-0051): no frame of its own, its value
  * worked out from other defs' by its program, kMockComputed[program].
  * The validator wants the decode block plain: message 0, UINT, LE,
  * every bit field 0, scale 1. */
@@ -95,7 +95,7 @@ static const ecuio_signal_def_t kMockDefs[] = {
      * like RPM), oil temp at byte 9. Centi-grams/s scale is the
      * same J1979 0x10 formula the obd2 set uses; oil is A - 40. The
      * 0.01 g/s resolution is shown to two decimals, the step of the PID
-     * (ADR-0056 section 5). */
+     * (ADR-0056). */
     mk(ECUIO_MOCK_SIG_MAF_ID,       "MAF",               ECUIO_VALUE_UINT, 7, 0, 16, 0.01,  0.0, "g/s",  2, ECUIO_SIGNAL_GROUP_AIR),
     mk(ECUIO_MOCK_SIG_OIL_ID,       "Engine Oil Temp",   ECUIO_VALUE_UINT, 9, 0, 8,   1.0, -40.0, DEG_C, 0, ECUIO_SIGNAL_GROUP_ENGINE),
     /* Wideband lambda at bytes 10-11, LE, scaled like J1979's
@@ -159,7 +159,7 @@ static bool label_like_formula(const char* text)
 
 /* An enum entry's label: 1 to ECUIO_ENUM_LABEL_MAX bytes, zero after
  * its NUL, and nothing a spreadsheet runs as a formula, since a
- * recording writes it (ADR-0049 section 8) */
+ * recording writes it (ADR-0049) */
 static bool label_ok(const ecuio_enum_entry_t& e)
 {
     const void* end = memchr(e.label, '\0', sizeof e.label);
@@ -371,8 +371,8 @@ static int check_set(const ecuio_signal_set_t* set, uint32_t* index)
         }
     }
     /* A name may repeat: a recording keeps a value under its key
-     * (ADR-0065 section 9) */
-    /* ADR-0013 section 4: channel declarations, bounded, legal CAN
+     * (ADR-0065) */
+    /* ADR-0013: channel declarations, bounded, legal CAN
      * ids, unique rx. Negative codes so they can't collide with
      * ecuio_validate_signal's per-def returns. */
     if (set->channel_count > 0) {

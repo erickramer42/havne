@@ -6,7 +6,7 @@
     static void onValues(const ecuio_value_batch_t* batch, void* user_data);
     // GUI thread, before the session starts: sizes the staging for set
     void prepareValueStaging(const ecuio_signal_set_t* set);
-    // Core's conditions callback (ADR-0063 section 6): WORKER thread, each
+    // Core's conditions callback (ADR-0063): WORKER thread, each
     // event into its condition's slot under m_conditionsMutex
     static void onConditions(const ecuio_condition_event_t* events,
                              uint32_t count, void* user_data);
@@ -128,7 +128,7 @@
     // A replay:// URI selecting the profile its recording names (or that
     // copy's own name, rec.<16 hex>), with the recording's signals.json
     // there and matching its hash: the URI that decodes with those bytes
-    // (ADR-0051 section 4): the copy's own, loaded and registered as
+    // (ADR-0051): the copy's own, loaded and registered as
     // rec.<16 hex> for the bridge's life. Any other URI,
     // or a copy missing, changed or refused, comes back as given, with a
     // log line saying why. GUI thread, before the connect.
@@ -144,7 +144,7 @@
     void pollLinkHealth();
     // What each channel's ECU said it supports, logged once per update
     void pollChannelSupport();
-    // The signals core reports its frames come without (ADR-0039 section 6):
+    // The signals core reports its frames come without (ADR-0039):
     // read each tick into m_absentRead (sized at connect), handed to the
     // model when they differ from m_absentIds
     void pollAbsentSignals();

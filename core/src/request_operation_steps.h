@@ -274,30 +274,15 @@ inline void own_settle(session_run& o, ecuio_request_engine* e, int64_t now_us)
 }
 
 /* The own session left at the run's end, whatever the end: the plan's
- * leave once nothing else is out, its answer not judged; a routine leave
- * is its routine's positive answer. True once nothing is left to leave. */
+ * routine, then its leave once nothing else is out, their answers not
+ * judged. True once nothing is left to leave. */
 inline bool own_leave(session_run& o, ecuio_request_engine* e, int64_t now_us)
 {
-    const bool routine = routine_leaves(o);
-    const bool whole =
-        !o.cancel.load(std::memory_order_relaxed) &&
-        (o.r.at != run_stage::done || o.r.result == run_end::complete);
-    if (o.own == own_step::entered && closing_routine_due(o, e)) {
-        if (routine && whole && beside_held(o, now_us)) {
-            return false;
-        }
-        if (closing_routine(o, e, now_us)) {
-            e->closing_quiet = e->closing_quiet || routine;
-            return false;
-        }
+    if (o.own == own_step::entered && closing_routine(o, e, now_us)) {
+        return false;
     }
-    if (o.own == own_step::entered && routine && o.routine_answered) {
-        o.own = own_step::leaving;
-        o.left_by_routine = true;
-        o.mods[o.channel].due_us = now_us + kClosingAgainUs;
-        e->closing_quiet = true;
-    } else if (o.own == own_step::entered || o.own == own_step::tried) {
-        const bool reset = o.p->leave == ECUIO_OPERATION_LEAVE_RESET;
+    const bool reset = o.p->leave == ECUIO_OPERATION_LEAVE_RESET;
+    if (o.own == own_step::entered || o.own == own_step::tried) {
         if (offer_own(o, e, reset ? kEcuReset : ECUIO_SESSION_CONTROL,
                       reset ? kHardReset : ECUIO_SESSION_DEFAULT, now_us)) {
             o.own = own_step::leaving;
@@ -308,6 +293,9 @@ inline bool own_leave(session_run& o, ecuio_request_engine* e, int64_t now_us)
     if (o.own == own_step::leaving) {
         ecuio_engine_session_returned(e, o.channel);
         o.own = own_step::left;
+        o.closing_restarting =
+            o.own_end.end == ecuio_talk_end::unanswered ||
+            (reset && o.own_end.end == ecuio_talk_end::answered);
     }
     return true;
 }
@@ -714,8 +702,7 @@ inline void finish(ecuio_session_t* s, session_run& o, ecuio_request_engine* e,
 {
     const bool word = word_waits(s, o, now_us);
     if ((o.own == own_step::none || o.own == own_step::left) &&
-        closing_done(o) && !closing_burst_held(o, now_us) && !word &&
-        codes_settled(o)) {
+        closing_done(o) && !word && codes_settled(o)) {
         e->operation_hold = false;
         e->closing_quiet = false;
     }
@@ -729,8 +716,8 @@ inline void finish(ecuio_session_t* s, session_run& o, ecuio_request_engine* e,
     if (o.closing_left_us == 0 && e->aside_due) {
         return;
     }
-    if (closing_due(s, o, e, now_us) || closing_burst_held(o, now_us) ||
-        codes_after(s, o, e, now_us) || word_owed(s, o)) {
+    if (closing_due(s, o, e, now_us) || codes_after(s, o, e, now_us) ||
+        word_owed(s, o)) {
         return;
     }
     ecuio_engine_session_returned(e, o.channel);
@@ -773,8 +760,7 @@ inline void finish(ecuio_session_t* s, session_run& o, ecuio_request_engine* e,
 }
 
 /* The quieter written settles the machine and starts the keep-alive,
- * which goes every keepalive_ms until the run's end, or with a routine
- * leave until the plan's last block */
+ * which goes every keepalive_ms until the run's end */
 inline void functional_step(const ecuio_session_t* s, session_run& o,
                             ecuio_request_engine* e, int64_t now_us)
 {
@@ -784,7 +770,6 @@ inline void functional_step(const ecuio_session_t* s, session_run& o,
     const int64_t settle_us = int64_t{o.p->settle_ms} * 1000;
     if (o.kept_out && !e->aside_due) {
         o.kept_out = false;
-        o.kept_last_us = now_us;
         o.burst_sent = o.burst_sent || e->aside[0] == ECUIO_SESSION_CONTROL;
     }
     const bool over = o.r.at == run_stage::done || o.own == own_step::leaving ||
@@ -811,7 +796,7 @@ inline void functional_step(const ecuio_session_t* s, session_run& o,
     }
     /* a frame sent while a block's reply streams in can be lost */
     const bool held = o.out && now_us - o.keep_at_us < every_us / 4;
-    if (over || (routine_leaves(o) && data_over(o.r))) {
+    if (over) {
         o.keep_at_us = 0;
     } else if (o.keep_at_us != 0 && now_us >= o.keep_at_us && !held &&
                !e->aside_due) {

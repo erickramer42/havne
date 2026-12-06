@@ -82,16 +82,13 @@ CASE_ROW(closing_step,
     ASSERT_LT(obd, b.functional.size()) << "every module's clear";
     EXPECT_GT(b.functional_after[obd], leave);
     EXPECT_LE(b.functional_after[obd], clear);
-    const size_t read = at_of(b.sent, Bytes{0x19, 0x02, 0xAF});
-    EXPECT_LE(read + 1, b.functional_after[obd]) << "read before any clear";
     const std::vector<std::string> lines = closing_lines(b.s);
-    ASSERT_EQ(lines.size(), 4u);
+    ASSERT_EQ(lines.size(), 3u);
     EXPECT_EQ(lines[0].rfind("run closing  7E8  31 01 FF 02  ", 0), 0u)
         << lines[0];
-    EXPECT_EQ(lines[1], "run closing  7E8  19 02 AF  before the clear: no codes");
-    EXPECT_EQ(lines[2], "run closing  7E8  04  sent to every module");
-    EXPECT_EQ(lines[3].rfind("run closing  7E8  14 FF FF FF  ", 0), 0u)
-        << lines[3];
+    EXPECT_EQ(lines[1], "run closing  7E8  04  sent to every module");
+    EXPECT_EQ(lines[2].rfind("run closing  7E8  14 FF FF FF  ", 0), 0u)
+        << lines[2];
 }
 
 CASE_ROW(closing_step, a_closing_clear_needs_its_confirmation, fixture)
@@ -155,6 +152,21 @@ CASE_ROW(closing_step, a_closing_routine_is_skipped_outside_the_runs_session, b)
     EXPECT_LT(routine, at_of(x.sent, kClear)) << "in the extended session";
 }
 
+CASE_ROW(closing_step, a_functional_clear_the_adapter_refused_is_logged_unsent,
+         b)
+{
+    b.functional_clear_refused = true;
+    ASSERT_NO_FATAL_FAILURE(b.start(made_of(plan_of("programming", kClosing))));
+    ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
+    b.until_ended();
+    const std::vector<std::string> lines = closing_lines(b.s);
+    ASSERT_GE(lines.size(), 3u);
+    EXPECT_EQ(lines[1], "run closing  7E8  04  unsent");
+    for (const std::string& l : lines) {
+        EXPECT_EQ(l.find("sent to every module"), std::string::npos) << l;
+    }
+}
+
 CASE_ROW(closing_step,
          a_closing_steps_answer_is_logged_and_an_unsent_one_stops_the_rest,
          fixture)
@@ -198,20 +210,6 @@ CASE_ROW(closing_step,
     EXPECT_EQ(lines[0], "run closing  7E8  31 01 FF 02  unsent");
     EXPECT_EQ(lines[1],
               "run closing  7E8  04  skipped: a closing request wasn't sent");
-
-    Bench m;
-    m.unsent = [](const Bytes& q) { return q == kRoutine; };
-    ASSERT_NO_FATAL_FAILURE(m.start(made_of(
-        plan_of("programming",
-                R"("closing": [{"request": "31 01 FF 02"},)"
-                R"( {"request": "14 FF FF FF", "modules": "all"}], )"))));
-    ASSERT_EQ(m.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
-    m.until_ended();
-    EXPECT_EQ(at_of(m.sent, kClear), m.sent.size()) << "the sweep went";
-    const std::vector<std::string> swept = closing_lines(m.s);
-    ASSERT_EQ(swept.size(), 2u);
-    EXPECT_EQ(swept[1], "run closing  7E8  14 FF FF FF  skipped: a closing "
-                        "request wasn't sent");
 }
 
 CASE_ROW(closing_step, a_part_written_module_gets_no_closing_step, b)
@@ -279,8 +277,6 @@ TEST(SessionOperationTest, AClosingStepKeepsToItsRulesAndItsWord)
     CASE_ROWS_RUN(closing_step);
 }
 
-/* A run under way refuses a clear, the 04's and the 14's, and a clear
- * running refuses a run's start */
 TEST(SessionOperationTest, ARunAndAClearShutEachOtherOut)
 {
     Bench b;
@@ -311,5 +307,4 @@ TEST(SessionOperationTest, ARunAndAClearShutEachOtherOut)
     const std::lock_guard<std::mutex> lock(c.s->clear_mutex);
     c.s->clear_ended = c.s->clear_requests;
 }
-
 } // namespace

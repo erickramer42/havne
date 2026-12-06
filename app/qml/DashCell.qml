@@ -190,7 +190,7 @@ GaugeCard {
     readonly property string caption: opt("caption", label)
     readonly property string peakLabel: opt("peakLabel", qsTr("Peak"))
     readonly property bool showPeak: opt("peak", false)
-    // The new kinds' own options (ADR-0057 section 1): the cells' count
+    // The new kinds' own options (ADR-0057): the cells' count
     // and curve, the digits, the sparkline's window, the bar standing up
     // and its ticks
     readonly property int cells: opt("cells", 24)

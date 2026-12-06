@@ -1,5 +1,5 @@
 // File/layer: core/src/pcapng.h | internal, C++17, Qt-free, pure; pcapng's
-//             blocks for a CAN export (ADR-0054 section 3)
+//             blocks for a CAN export (ADR-0054)
 // Testing: UNIT: ExportTest (test_core)
 //
 // The pcapng file format (IETF draft-ietf-opsawg-pcapng): a Section Header

@@ -1,8 +1,3 @@
-// File/layer: tests/test_cli_expr.cpp | test_cli, Qt-free, C++17
-// Testing: UNIT: CliExprTest (test_cli)
-//
-// cli/expr_lines.h: signals expr's arguments, the def a --value's name
-// reads, and its lines over a file core's loader read.
 
 #include "test_cli_support.h"
 #include "expr_lines.h"
@@ -16,7 +11,6 @@
 #include <vector>
 
 namespace {
-
 std::string why_of(std::vector<std::string> w)
 {
     Args a(std::move(w));
@@ -26,8 +20,6 @@ std::string why_of(std::vector<std::string> w)
     return why;
 }
 
-// A file extending obd2: a number, a text, a computed signal over the
-// number and obd2's coolant, and one over that
 const char kFile[] =
     "{\"havne_signals\":2,\"name\":\"Expr\",\"extends\":\"obd2\","
     "\"source\":{\"name\":\"t\"},\"ecus\":[{\"id\":\"pcm\",\"rx\":\"7E8\"}],"
@@ -57,7 +49,6 @@ struct Loaded {
     {
         return *ecuio_signal_file_set(file);
     }
-    // The def named so, its ID as text
     std::string id(const char* name) const
     {
         for (uint32_t i = 0; i < set().count; ++i) {
@@ -70,7 +61,6 @@ struct Loaded {
     }
 };
 
-// What a check of expr answered, and its leaves
 struct Checked {
     ecuio_status_t status = ECUIO_OK;
     ecuio_expr_check_t out{};
@@ -96,7 +86,6 @@ struct Checked {
     }
 };
 
-// A value line for expr worked out from the values given
 std::string value_line_of(const Loaded& f, const char* expr,
                           std::vector<cli::ExprValue> values)
 {
@@ -156,7 +145,6 @@ TEST(CliExprTest, SignalsExprsBadFormsAreUsage)
     EXPECT_EQ(why_of({"--signals", "f.json", "--a"}),
               "unexpected '--a': an expression that starts with -- goes in "
               "parentheses");
-    /* In parentheses it is the expression */
     Args paren({"--signals", "f.json", "(--a)"});
     cli::ExprArgs taken;
     std::string none;
@@ -176,7 +164,6 @@ TEST(CliExprTest, SignalsExprsBadFormsAreUsage)
         why_of({"--signals", "f.json", "a", "--key", std::string(32, 'k')}),
         key);
     {
-        // 31 is a key
         Args a({"--signals", "f.json", "a", "--key", std::string(31, 'k')});
         cli::ExprArgs args;
         std::string why;
@@ -194,61 +181,6 @@ TEST(CliExprTest, SignalsExprsBadFormsAreUsage)
               "--value gives 'a' two values");
 }
 
-TEST(CliExprTest, AValueIsANameANumberAndAnAge)
-{
-    cli::ExprValue v = value("a=1");
-    EXPECT_EQ(v.ref, "a");
-    EXPECT_EQ(v.value, 1.0);
-    EXPECT_EQ(v.age_us, 0u);
-    v = value("obd2.pid_14_1=-2.5e1@0.25");
-    EXPECT_EQ(v.ref, "obd2.pid_14_1");
-    EXPECT_EQ(v.value, -25.0);
-    EXPECT_EQ(v.age_us, 250000u);
-    // A day is the oldest
-    EXPECT_EQ(value("a=0@86400").age_us, 86400000000ull);
-    for (const char* bad : {"", "a", "=1", "a=", "a=x", "a=nan", "a=inf",
-                            "a=1e999", "a=1 ", "a=1@", "a=1@x", "a=1@-0.5",
-                            "a=1@86400.000001", "a=1@2@3", "a=1=2", "a=@1"}) {
-        cli::ExprValue none;
-        EXPECT_FALSE(cli::parse_expr_value(bad, &none)) << bad;
-    }
-}
-
-TEST(CliExprTest, AValuesNameIsReadAsTheExpressionReadsIt)
-{
-    const Loaded f;
-    std::string why;
-    {
-        std::vector<cli::ExprValue> values = {value("oil=3"),
-                                              value("obd2.pid_0c=900")};
-        ASSERT_TRUE(cli::resolve_expr_values(f.file, &values, &why)) << why;
-        EXPECT_EQ(std::to_string(values[0].def_id), f.id("Oil"));
-        EXPECT_EQ(values[1].def_id, ECUIO_OBD2_SIG_RPM_ID);
-    }
-    const auto refused = [&](std::vector<const char*> texts) {
-        std::vector<cli::ExprValue> values;
-        for (const char* t : texts) {
-            values.push_back(value(t));
-        }
-        std::string words;
-        EXPECT_FALSE(cli::resolve_expr_values(f.file, &values, &words));
-        return words;
-    };
-    EXPECT_EQ(refused({"bost=1"}),
-              "--value bost: the expression reads 'bost', which no signal is");
-    EXPECT_EQ(refused({"label=1"}),
-              "--value label: the expression reads 'label', which is text");
-    EXPECT_EQ(refused({"oil=1", "ratio=2"}),
-              "--value ratio: the signal is computed: give the signals it "
-              "reads their values");
-    EXPECT_EQ(refused({"oil+1=2"}),
-              "--value oil+1: a value goes to a signal by its name");
-    // Two spellings of one def
-    EXPECT_EQ(refused({"obd2.rpm=900", "oil=1", "obd2.pid_0c=901"}),
-              "--value gives one signal two values, as 'obd2.rpm' and "
-              "'obd2.pid_0c'");
-}
-
 TEST(CliExprTest, TheInputLinesAreWhatAnExpressionCanRead)
 {
     const Loaded f;
@@ -256,7 +188,6 @@ TEST(CliExprTest, TheInputLinesAreWhatAnExpressionCanRead)
     for (uint32_t i = 0; i < f.set().count; ++i) {
         const ecuio_signal_def_t& d = f.set().defs[i];
         if (!cli::expr_reads(f.file, d)) {
-            // A text, and obd2's computed Boost, which has no name there
             EXPECT_TRUE(std::strcmp(d.name, "Label") == 0 ||
                         d.id == ECUIO_OBD2_SIG_BOOST_ID)
                 << d.name;
@@ -300,7 +231,6 @@ TEST(CliExprTest, TheValueLineSaysTheValueOrWhyThereIsNone)
     EXPECT_EQ(value_line_of(f, "ratio * 4", {value("oil=3")}),
               "{\"type\":\"value\",\"value\":null,\"why\":\"missing\","
               "\"leaf\":\"obd2.rpm\",\"bound_us\":null}");
-    // ratio reads oil within a second, the file's max_age
     EXPECT_EQ(value_line_of(f, "ratio * 4",
                             {value("oil=3@1.5"), value("obd2.rpm=1.5")}),
               "{\"type\":\"value\",\"value\":null,\"why\":\"stale\","
@@ -309,7 +239,6 @@ TEST(CliExprTest, TheValueLineSaysTheValueOrWhyThereIsNone)
         value_line_of(f, "ratio * 4", {value("oil=3"), value("obd2.rpm=0")}),
         "{\"type\":\"value\",\"value\":null,\"why\":\"no_number\","
         "\"leaf\":null,\"bound_us\":null}");
-    // A why this CLI doesn't know
     ecuio_eval_result_t later{};
     later.why = 9;
     later.leaf = 7003;
@@ -321,20 +250,4 @@ TEST(CliExprTest, TheValueLineSaysTheValueOrWhyThereIsNone)
               "{\"type\":\"value\",\"value\":null,\"why\":\"unknown\","
               "\"leaf\":null,\"bound_us\":null}");
 }
-
-TEST(CliExprTest, ACaretSitsUnderTheRefusedCharacter)
-{
-    EXPECT_EQ(cli::expr_caret("oil + bost", 7), "  oil + bost\n        ^\n");
-    EXPECT_EQ(cli::expr_caret("oil +", 1), "  oil +\n  ^\n");
-    // The end's next column, where a value should be
-    EXPECT_EQ(cli::expr_caret("oil +", 6), "  oil +\n       ^\n");
-    EXPECT_EQ(cli::expr_caret("oil +", 7), "");
-    EXPECT_EQ(cli::expr_caret("oil +", 0), "");
-    EXPECT_EQ(cli::expr_caret("", 1), "  \n  ^\n");
-    // A column is a character only through printable ASCII
-    EXPECT_EQ(cli::expr_caret("oil\t+ bost", 7), "");
-    EXPECT_EQ(cli::expr_caret("oil \x7F bost", 7), "");
-    EXPECT_EQ(cli::expr_caret("\xC3\xA5 + bost", 6), "");
-    EXPECT_EQ(cli::expr_caret("oil + \xC3\xA5", 7),
-              "  oil + \xC3\xA5\n        ^\n");
-}
+

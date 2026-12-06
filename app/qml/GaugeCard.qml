@@ -5,8 +5,8 @@ import QtQuick
 
 // Panel behind each dashboard gauge: flat, one surface with a hairline
 // edge, no gradient and no shadow; `plain`, it paints none of them and
-// what's behind it does (the phone's joined panel, ADR-0057's appendix
-// section 3). The gauge fills the padded body, so the dashboard grid
+// what's behind it does (the phone's joined panel, ADR-0057).
+// The gauge fills the padded body, so the dashboard grid
 // sizes cards and never gauges.
 Rectangle {
     id: card

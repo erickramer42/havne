@@ -2,7 +2,7 @@
 // Testing: BRIDGE: BridgeTest (test_bridge), the player through a fake
 //          backend; Android's ToneGenerator on the phone (BENCH)
 //
-// The alert's tone (ADR-0063 section 9): one short tone, the two levels
+// The alert's tone (ADR-0063): one short tone, the two levels
 // told apart by their count of beeps. The bridge asks at most once a tick
 // and decides which firings sound; this plays them on a thread of its own,
 // since Android's startTone waits for the audio track's first callback (up

@@ -1,4 +1,4 @@
-// File/layer: cli/view_axis.h | havne-cli, `view`'s axis and columns (ADR-0049 section 5)
+// File/layer: cli/view_axis.h | havne-cli, `view`'s axis and columns (ADR-0049)
 // Testing: UNIT: CliViewTest (test_cli)
 //
 // The axis columns lie on, a recording's part of it (Window) and the column

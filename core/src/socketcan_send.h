@@ -3,7 +3,7 @@
 //          SocketCanTalkTest (test_vcan)
 //
 // A request on its way out of a requesting socketcan:// session (ADR-0040,
-// ADR-0066 section 2.4): isotp.h's sender paced by the bus. A request of
+// ADR-0066): isotp.h's sender paced by the bus. A request of
 // up to 7 bytes is one frame. A longer one is a First Frame, the ECU's
 // Flow Control, then Consecutive Frames at the pace it set, and while it
 // is under way the socket sends nothing else. Each frame waits for its

@@ -1,17 +1,11 @@
 // File/layer: tests/test_recording_export.cpp | GoogleTest, Qt6 Core, bridge tier
 // Testing: BRIDGE: RecordingExportTest (test_bridge)
 //
-// The Recordings viewer's Export (app/recordingexport.{h,cpp}): each file
-// compared byte for byte with what core's ecuio_export writes for the same
-// options, the sizes with core's, and what the class adds itself: the copy to
-// the place picked, a provider's document, a folder copy's name, and its
-// stops: a cancel, a sizing superseded or dropped, the object's end.
 
 #include "test_recording_export_support.h"
 
 namespace {
 
-// What core itself writes for the options, the file's bytes
 QByteArray coreBytes(const QString& folder, const Options& o,
                      const QString& out)
 {
@@ -257,8 +251,6 @@ TEST(RecordingExportTest, AnExportRemovesOnlyItsOwnLeftovers)
     }
 }
 
-// The summary counts a scrubbed export's masks and the frames of the
-// messages it left out for a VIN-shaped token (made up here)
 TEST(RecordingExportTest, TheSummaryCountsTheVinShapedMasksAndMessages)
 {
     QTemporaryDir dir;

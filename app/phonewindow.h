@@ -20,7 +20,7 @@ class PhoneWindow : public QObject
     QML_SINGLETON
     Q_PROPERTY(bool keepScreenOn READ keepScreenOn NOTIFY keepScreenOnChanged)
     Q_PROPERTY(QString orientation READ orientation NOTIFY orientationChanged)
-    // Whether lockOrientation does anything: Android only (ADR-0059 section 8)
+    // Whether lockOrientation does anything: Android only (ADR-0059)
     Q_PROPERTY(
         bool orientationLockAvailable READ orientationLockAvailable CONSTANT)
 
@@ -32,7 +32,7 @@ public:
     bool orientationLockAvailable() const;
 
     // Whether the phone has external power: plugged in, not "charging"
-    // (ADR-0059 section 6; a phone can be plugged in and not charging)
+    // (ADR-0059; a phone can be plugged in and not charging)
     Q_INVOKABLE bool externalPower() const;
     Q_INVOKABLE void setKeepScreenOn(bool on);
     // "follow", "upright" or "side"; anything else is "follow"

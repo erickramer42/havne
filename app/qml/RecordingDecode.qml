@@ -13,7 +13,7 @@ Item {
     required property RecordingsPage host
     visible: false
 
-    // Where the values can come from (ADR-0049's appendix of 2026-11-06):
+    // Where the values can come from (ADR-0049):
     // as recorded (signals.csv), or the frames decoded through the
     // recording's own signal file or a profile the app has loaded
     function decodeChoices() {

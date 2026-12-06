@@ -194,7 +194,7 @@ ecuio_status_t ecuio_session_create(
      * and the worker both run after this store. */
     s->active_signal_set = profile_set;
 
-    /* The decode's buffers (ADR-0024 section 4, section 6), sized once: the set never
+    /* The decode's buffers (ADR-0024), sized once: the set never
      * changes after this */
     try {
         s->decoder.prepare(profile_set, true);
@@ -308,7 +308,7 @@ ecuio_status_t ecuio_session_close(ecuio_session_t* session)
     /* After the detach, so the hold covers the close's 10 01 */
     ecuio_awake_release_all(session);
     /* The worker has stopped: the recorder takes no more frames, and its
-     * notes go on until the caller closes it (ADR-0049 section 1) */
+     * notes go on until the caller closes it (ADR-0049) */
     ecuio_record_detach(*session->record_link);
     /* So do the pull queues: what's waiting is still read, then their
      * reads end (ecuio/queue.h) */

@@ -1,5 +1,5 @@
 // File/layer: cli/cmd_consent.cpp | havne-cli, plugins terms and plugins
-//             consent (ADR-0066's appendix of 2026-11-23)
+//             consent (ADR-0066)
 // Testing: HARNESS: CliConsentTest (tests/cli_consent.py), CliUsageTest
 //          (ctest)
 //
@@ -575,9 +575,10 @@ ecuio_status_t apply_declared(ecuio_session_t* session)
 
 ecuio_status_t create_consented(Output& out, const char* uri,
                                 ecuio_session_t** session, std::string* detail,
-                                bool start_first)
+                                bool start_first, const JournalHold& hold)
 {
-    ecuio_status_t st = create_within(out, uri, session, detail, start_first);
+    ecuio_status_t st =
+        create_within(out, uri, session, detail, start_first, hold);
     uint32_t wants = 0;
     if (st == ECUIO_OK && g_after_create.armed &&
         ecuio_session_wants_consent(*session, &wants) == ECUIO_OK &&

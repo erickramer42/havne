@@ -16,27 +16,27 @@ Havne reads a car through J2534, ELM327 or SocketCAN adapters on Windows, Linux,
 
 ## Engineering highlights
 
-- **Vendor drivers run out of process.** Each J2534 DLL runs in a surrogate of its own architecture, so a crashing driver ends its process, not the app ([ADR-0025](docs/adr/0025-one-j2534-backend.md)).
+- **Vendor drivers run out of process.** Each J2534 DLL runs in a surrogate of its own architecture, so a crashing driver ends its process, not the app ([ADR-0025](docs/adr/j2534.md)).
 - **Fast paths, measured.** Decoding allocates nothing per frame; a recorded engine start replays at over 300,000 frames a second on the dev machine, and CI reruns it ([load test](docs/performance.md#load-test-the-replay-fixture-through-the-bridge)).
 - **Measured on a real car.** A second controller on its bus showed Havne's adapter read adding 52 ms; fixing it cut latency from 65.5-73.7 ms to 16.4 ms.
-- **Protocol logic with no I/O, fuzzed.** The request engine, ISO-TP and the ELM327 layer take no I/O or clock, so rules are unit tests; parsers run fuzzed in CI ([ADR-0015](docs/adr/0015-request-engine.md)).
-- **A user's signals are data.** Signal files are JSON that core reads from bytes and refuses at load with line and column, so every platform loads them alike ([ADR-0051](docs/adr/0051-signal-files.md)).
-- **Scrubbed by construction, then checked.** An export plans the file from ISO-TP reassembly, then searches every message for the car's VIN and writes nothing on a match ([ADR-0054](docs/adr/0054-exports-and-imports.md)).
-- **A stable C ABI.** Opaque handles, flat functions and POD structs with reserved room; CI compiles the headers as strict C and compares the ABI with the last release's ([ADR-0001](docs/adr/0001-qt-free-core-c-abi.md)).
-- **Tested in tiers, downloads checkable.** A harness tier drives the J2534 stack against a fake driver, 32-bit included; each release carries signed provenance and an SBOM ([testing.md](docs/testing.md), [ADR-0035](docs/adr/0035-linux-downloads-sbom-reproducible.md)).
+- **Protocol logic with no I/O, fuzzed.** The request engine, ISO-TP and the ELM327 layer take no I/O or clock, so rules are unit tests; parsers run fuzzed in CI ([ADR-0015](docs/adr/requests.md)).
+- **A user's signals are data.** Signal files are JSON that core reads from bytes and refuses at load with line and column, so every platform loads them alike ([ADR-0051](docs/adr/signals.md)).
+- **Scrubbed by construction, then checked.** An export plans the file from ISO-TP reassembly, then searches every message for the car's VIN and writes nothing on a match ([ADR-0054](docs/adr/exports.md)).
+- **A stable C ABI.** Opaque handles, flat functions and POD structs with reserved room; CI compiles the headers as strict C and compares the ABI with the last release's ([ADR-0001](docs/adr/core.md)).
+- **Tested in tiers, downloads checkable.** A harness tier drives the J2534 stack against a fake driver, 32-bit included; each release carries signed provenance and an SBOM ([testing.md](docs/testing.md), [ADR-0035](docs/adr/releases.md)).
 
 ## What it does
 
-- **Live data:** a Dashboard of eight gauge kinds, Live's table and chart, a Light look, Night in amber or red, optionally scheduled, and a phone's drive view ([ADR-0057](docs/adr/0057-dashboards.md), [ADR-0059](docs/adr/0059-drive-view.md)).
+- **Live data:** a Dashboard of eight gauge kinds, Live's table and chart, a Light look, Night in amber or red, optionally scheduled, and a phone's drive view ([ADR-0057](docs/adr/app.md), [ADR-0059](docs/adr/app.md)).
 - **Adapters:** J2534 on Windows; ELM327 over serial, Bluetooth or WiFi, kept running in the background on Android; SocketCAN on Linux, asking so far on a virtual bus ([docs/linux.md](docs/linux.md)).
-- **Diagnose:** each ECU's stored, pending and permanent codes with titles, readiness, the freeze frame and an inspection verdict; a clear asks first and saves the report ([ADR-0037](docs/adr/0037-reading-trouble-codes.md)).
-- **Profiles, chosen by the URI:** `obd2` polls every Service 01 reading the car supports, `uds-generic` the identifiers you name, `raw` logs frames ([ADR-0039](docs/adr/0039-full-service01-coverage.md)).
+- **Diagnose:** each ECU's stored, pending and permanent codes with titles, readiness, the freeze frame and an inspection verdict; a clear asks first and saves the report ([ADR-0037](docs/adr/diagnostics.md)).
+- **Profiles, chosen by the URI:** `obd2` polls every Service 01 reading the car supports, `uds-generic` the identifiers you name, `raw` logs frames ([ADR-0039](docs/adr/signals.md)).
 - **Your own signals:** signal files and plugins for Service 01 PIDs and Service 22 DIDs on up to 32 modules, written in Settings or imported from an OBDb set, all kept as plugins in one list ([signal-files.md](docs/signal-files.md)).
-- **Alerts and armed recording:** a condition file names a test of a signal or the link; the app shows an alert as a band, and an armed recorder records around each firing ([condition-files.md](docs/condition-files.md), [ADR-0063](docs/adr/0063-conditions.md)).
-- **Record and review:** every frame and value of a session; the Recordings page pans, zooms, overlays a second run and shows the frames; `replay://` plays one back ([ADR-0049](docs/adr/0049-recordings-in-core.md)).
-- **Analysis log:** Start log records the picked signals at the bus's own rate, and `havne-cli export` writes them as a wide CSV, a row a sweep ([ADR-0056](docs/adr/0056-analysis-log.md)).
-- **Share:** `havne-cli` and the app export a recording scrubbed as pcapng, CSV or a folder, save a health report, and import candump logs and other loggers' CSVs ([ADR-0054](docs/adr/0054-exports-and-imports.md)).
-- **`havne-cli` and Python:** any session as JSON lines or iterators, recordings viewed and exported offline, the simulated car served as an ELM327 adapter ([ADR-0031](docs/adr/0031-command-line-client.md), [ADR-0053](docs/adr/0053-python-bindings.md)).
+- **Alerts and armed recording:** a condition file names a test of a signal or the link; the app shows an alert as a band, and an armed recorder records around each firing ([condition-files.md](docs/condition-files.md), [ADR-0063](docs/adr/clients.md)).
+- **Record and review:** every frame and value of a session; the Recordings page pans, zooms, overlays a second run and shows the frames; `replay://` plays one back ([ADR-0049](docs/adr/recordings.md)).
+- **Analysis log:** Start log records the picked signals at the bus's own rate, and `havne-cli export` writes them as a wide CSV, a row a sweep ([ADR-0056](docs/adr/app.md)).
+- **Share:** `havne-cli` and the app export a recording scrubbed as pcapng, CSV or a folder, save a health report, and import candump logs and other loggers' CSVs ([ADR-0054](docs/adr/exports.md)).
+- **`havne-cli` and Python:** any session as JSON lines or iterators, recordings viewed and exported offline, the simulated car served as an ELM327 adapter ([ADR-0031](docs/adr/clients.md), [ADR-0053](docs/adr/clients.md)).
 - **A simulated vehicle:** a modeled car through a cold start, pulls onto the limiter and a quarter mile, so every page runs with no hardware.
 
 <table>
@@ -61,7 +61,7 @@ Havne reads a car through J2534, ELM327 or SocketCAN adapters on Windows, Linux,
 
 *A pull in the Recordings viewer: each unit in its own pane on one time axis, the cursor's values beside them, lambda going lean on the limiter's fuel cut.*
 
-Every page on a desktop or laptop and on the phone, in Dark and in Night's amber and red: [docs/screenshots.md](docs/screenshots.md).
+Every page on a desktop or laptop and on the phone, in Dark and in Night's amber and red: [docs/user-guide.md](docs/user-guide.md).
 
 ## Architecture
 
@@ -117,8 +117,8 @@ Download from the [latest release](https://github.com/erickramer42/havne/release
 - **Windows 10 or 11 (x64):** unzip and run `havne.exe`. It isn't code-signed, so SmartScreen may ask first (**More info**, then **Run anyway**).
 - **Android 12 or later:** open the APK on the phone; it's signed with Havne's release key, so each release installs over the last.
 - **Linux (x86_64 with glibc 2.35 or later, or 64-bit ARM with glibc 2.39 or later):** make the AppImage executable and run it ([docs/linux.md](docs/linux.md)).
-- **macOS (Apple silicon, macOS 14.4 or later):** unzip, move Havne to Applications and open it through System Settings > Privacy & Security > **Open Anyway** ([docs/macos.md](docs/macos.md)). Not notarized, and no person has run it on a Mac yet.
-- **iPhone (iOS 18 or later):** an unsigned `.ipa`, installed by sideloading it with your own Apple ID ([docs/ios.md](docs/ios.md)). It has launched on one iPhone.
+- **macOS (Apple silicon, macOS 14.4 or later):** unzip, move Havne to Applications and open it through System Settings > Privacy & Security > **Open Anyway** ([docs/apple.md](docs/apple.md)). Not notarized, and no person has run it on a Mac yet.
+- **iPhone (iOS 18 or later):** an unsigned `.ipa`, installed by sideloading it with your own Apple ID ([docs/apple.md](docs/apple.md)). It has launched on one iPhone.
 - **Python 3.11 or later:** `pip install` the wheel for your platform, then `python read_pids.py mock://demo` ([`read_pids.py`](python/examples/read_pids.py)) prints the simulated car's readings.
 
 Then press **Demo data** on Home (or `mock://demo` under **WiFi and other addresses** on Settings' Connection page) and **Connect**; with **Record sessions** on, each run opens afterward on the Recordings page.
@@ -148,20 +148,21 @@ v0.9.0 (2026-11-21) is the latest release. It reads only: nothing it sends chang
 These numbers are stable IDs that code and docs cite.
 
 - **#2. The iOS app is unvalidated, and no tests run on a phone.** It has launched on one iPhone, sideloaded, with no session tried; the Android app has run on one phone and one car over classic Bluetooth, and no BLE adapter has. Cross builds set `BUILD_TESTING=OFF`, so the phone is checked by its run sheet.
-- **#6. The session API is single-caller by contract.** Two front ends sharing one session would need more ([ADR-0031](docs/adr/0031-command-line-client.md)).
+- **#6. The session API is single-caller by contract.** Two front ends sharing one session would need more ([ADR-0031](docs/adr/clients.md)).
 - **#13. The picker treats one registry entry as one device.** Several adapters behind one vendor DLL can't be told apart; the loader passes `nullptr` as `PassThruOpen`'s `pName`.
 - **#20. Pointer-bearing ioctls (`FAST_INIT`, `FIVE_BAUD_INIT`) are out of contract** and refused at both ends. A device that needs them gets a dedicated wire form.
 - **#29. The iOS simulator smoke depends on Intel macOS runners.** Qt's iOS simulator libraries are x86_64 only, and GitHub is ending Intel macOS runners in Fall 2027.
 - **#41. Through the OBDLink MX+, a listening session hears Single Frame replies only.** Its monitor misses frames that follow another within about 1 ms, so a multi-frame reply is dropped. Listen with a SocketCAN controller in listen-only mode, or the VX in ELM mode.
-- **#42. Through the OBDX Pro VX, a second module's reply can be lost while the first module's segmented reply comes in.** With two or more modules, no other module is asked while one's reply arrives in segments (`?hold=0` switches it off, [ADR-0065](docs/adr/0065-car-sized-profile.md)), which lost none on the car; the issue stays open until a car run on firmware 1.1.12.447.
-- **#43. On a phone with gesture navigation, leaving the drive view takes three back swipes.** Tapping the gauges, then **Exit drive**, leaves at once ([ADR-0059](docs/adr/0059-drive-view.md)).
-- **#50. The macOS app is unvalidated.** CI builds, signs it ad hoc and launches it; no person has run it on a Mac, it is not notarized, and a USB serial or WiFi ELM327 is untried there ([docs/macos.md](docs/macos.md)).
+- **#42. Through the OBDX Pro VX, a second module's reply can be lost while the first module's segmented reply comes in.** With two or more modules, no other module is asked while one's reply arrives in segments (`?hold=0` switches it off, [ADR-0065](docs/adr/app.md)), which lost none on the car; the issue stays open until a car run on firmware 1.1.12.447.
+- **#43. On a phone with gesture navigation, leaving the drive view takes three back swipes.** Tapping the gauges, then **Exit drive**, leaves at once ([ADR-0059](docs/adr/app.md)).
+- **#50. The macOS app is unvalidated.** CI builds, signs it ad hoc and launches it; no person has run it on a Mac, it is not notarized, and a USB serial or WiFi ELM327 is untried there ([docs/apple.md](docs/apple.md)).
+- **#51. A module beside a restarting module that holds no filter is not sent its return.** The modules beside get one physical `10 01` after the run's module answers; one not opened within the 2 s visit (on J2534, no filter free) is skipped, never asked, and leaves its session by its own timeout ([ADR-0066](docs/adr/writes.md)). Only a car run can show what that costs; it is open until then.
 
 ## Roadmap
 
 | Version | Plan |
 |---|---|
-| v0.9.1 | A vehicle's plugins read together in one session, and the conversation tier (security access, the safety gates and the write mechanics behind them) ([ADR-0066](docs/adr/0066-conversation-tier-and-write-gates.md)) |
+| v0.9.1 | A vehicle's plugins read together in one session, and the conversation tier (security access, the safety gates and the write mechanics behind them) ([ADR-0066](docs/adr/writes.md)) |
 | v0.9.2-v0.11.0 | Writes over more transports; discovery of the whole bus; the scan tool |
 | 1.0.0 | The finished reader: frozen and hardened, full featured on Windows, Linux and Android |
 
@@ -180,9 +181,7 @@ These numbers are stable IDs that code and docs cite.
 | [plugins/README.md](plugins/README.md) | Plugins: the package, its variants, the example for the simulated car |
 | [docs/j2534.md](docs/j2534.md), [docs/surrogate.md](docs/surrogate.md), [docs/elm327.md](docs/elm327.md) | How each adapter transport works |
 | [docs/linux.md](docs/linux.md) | Havne on Linux: the AppImage, the core packages, adapters and permissions, SocketCAN, tracing |
-| [docs/macos.md](docs/macos.md) | Havne on a Mac: installing the unnotarized build past Gatekeeper |
-| [docs/ios.md](docs/ios.md) | Havne on iPhone: installing CI's unsigned build with your own Apple ID, what works there |
-| [docs/screenshots.md](docs/screenshots.md) | Every page on a desktop or laptop and on the phone, in Dark and in Night's amber and red |
+| [docs/apple.md](docs/apple.md) | Havne on a Mac and on iPhone: installing the unnotarized and unsigned builds, what works there |
 | [docs/development.md](docs/development.md) | Builds, tests, troubleshooting |
 | [docs/ci.md](docs/ci.md), [docs/mobile-build.md](docs/mobile-build.md), [docs/packaging.md](docs/packaging.md) | CI and the C ABI check; the Android and iOS builds; the Linux packages, the SBOM and releases |
 | docs/bench.md | Real-hardware sessions and what only hardware can confirm |

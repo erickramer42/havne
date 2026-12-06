@@ -102,66 +102,66 @@ TEST(RecordingStatsTest, ATextSignalCountsItsSamplesAlone)
 
 TEST(RecordingStatsTest, StatsRefuseWhatTheyCantAnswer)
 {
-    Folder f;
-    write_span_folder(f);
-    Reader r(f.utf8());
-    ASSERT_EQ(r.rc, ECUIO_OK) << ecuio_last_error_detail();
-    const uint32_t rpm = r.index_of("RPM");
-    const uint32_t past = r.info().signal_count;
-    ecuio_recording_stats_t st{};
-    EXPECT_EQ(ecuio_recording_stats(nullptr, &rpm, 1, 0, 1, &st),
-              ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(ecuio_recording_stats(r.r, nullptr, 1, 0, 1, &st),
-              ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(ecuio_recording_stats(r.r, &rpm, 1, 0, 1, nullptr),
-              ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(ecuio_recording_stats(r.r, &rpm, 0, 0, 1, &st),
-              ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_EQ(ecuio_recording_stats(r.r, &rpm, 1, 5, 5, &st),
-              ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_EQ(ecuio_recording_stats(r.r, &rpm, 1, 6, 5, &st),
-              ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_EQ(ecuio_recording_stats(r.r, &past, 1, 0, 1, &st),
-              ECUIO_ERR_INVALID_ARGUMENT);
-}
+    {
+        Folder f;
+        write_span_folder(f);
+        Reader r(f.utf8());
+        ASSERT_EQ(r.rc, ECUIO_OK) << ecuio_last_error_detail();
+        const uint32_t rpm = r.index_of("RPM");
+        const uint32_t past = r.info().signal_count;
+        ecuio_recording_stats_t st{};
+        EXPECT_EQ(ecuio_recording_stats(nullptr, &rpm, 1, 0, 1, &st),
+                  ECUIO_ERR_NULL_ARGUMENT);
+        EXPECT_EQ(ecuio_recording_stats(r.r, nullptr, 1, 0, 1, &st),
+                  ECUIO_ERR_NULL_ARGUMENT);
+        EXPECT_EQ(ecuio_recording_stats(r.r, &rpm, 1, 0, 1, nullptr),
+                  ECUIO_ERR_NULL_ARGUMENT);
+        EXPECT_EQ(ecuio_recording_stats(r.r, &rpm, 0, 0, 1, &st),
+                  ECUIO_ERR_INVALID_ARGUMENT);
+        EXPECT_EQ(ecuio_recording_stats(r.r, &rpm, 1, 5, 5, &st),
+                  ECUIO_ERR_INVALID_ARGUMENT);
+        EXPECT_EQ(ecuio_recording_stats(r.r, &rpm, 1, 6, 5, &st),
+                  ECUIO_ERR_INVALID_ARGUMENT);
+        EXPECT_EQ(ecuio_recording_stats(r.r, &past, 1, 0, 1, &st),
+                  ECUIO_ERR_INVALID_ARGUMENT);
+    }
+    {
+        Folder f;
+        write_span_folder(f);
+        Reader r(f.utf8());
+        ASSERT_EQ(r.rc, ECUIO_OK) << ecuio_last_error_detail();
+        const uint32_t rpm = r.index_of("RPM");
+        const uint32_t vin = r.index_of("VIN");
+        constexpr uint32_t fwd = ECUIO_RECORDING_STEP_FORWARD;
+        constexpr uint32_t back = ECUIO_RECORDING_STEP_BACKWARD;
+        EXPECT_EQ(step_of(r, rpm, 0, fwd), 500000u);
+        EXPECT_EQ(step_of(r, rpm, 500000, fwd), 1000000u) << "strictly after";
+        EXPECT_EQ(step_of(r, rpm, 1450000, fwd), 1900000u);
+        EXPECT_EQ(step_of(r, rpm, 1900000, fwd), 2000000u)
+            << "into the next second";
+        EXPECT_EQ(step_of(r, rpm, 4000000, fwd), 5500000u)
+            << "past an empty second";
+        EXPECT_EQ(step_of(r, rpm, 5500000, fwd), kNone);
+        EXPECT_EQ(step_of(r, rpm, 5500000, back), 4000000u);
+        EXPECT_EQ(step_of(r, rpm, 5200000, back), 4000000u)
+            << "t's second holds only a later sample";
+        EXPECT_EQ(step_of(r, rpm, 1000000, back), 500000u) << "strictly before";
+        EXPECT_EQ(step_of(r, rpm, 1400000, back), 1000000u);
+        EXPECT_EQ(step_of(r, rpm, 500000, back), kNone);
+        EXPECT_EQ(step_of(r, rpm, 99000000, back), 5500000u);
+        EXPECT_EQ(step_of(r, vin, 700000, fwd), 2600000u) << "a text signal's";
+        EXPECT_EQ(step_of(r, vin, 2600000, back), 700000u);
 
-TEST(RecordingStatsTest, AStepFindsTheNextOrTheLastSample)
-{
-    Folder f;
-    write_span_folder(f);
-    Reader r(f.utf8());
-    ASSERT_EQ(r.rc, ECUIO_OK) << ecuio_last_error_detail();
-    const uint32_t rpm = r.index_of("RPM");
-    const uint32_t vin = r.index_of("VIN");
-    constexpr uint32_t fwd = ECUIO_RECORDING_STEP_FORWARD;
-    constexpr uint32_t back = ECUIO_RECORDING_STEP_BACKWARD;
-    EXPECT_EQ(step_of(r, rpm, 0, fwd), 500000u);
-    EXPECT_EQ(step_of(r, rpm, 500000, fwd), 1000000u) << "strictly after";
-    EXPECT_EQ(step_of(r, rpm, 1450000, fwd), 1900000u);
-    EXPECT_EQ(step_of(r, rpm, 1900000, fwd), 2000000u)
-        << "into the next second";
-    EXPECT_EQ(step_of(r, rpm, 4000000, fwd), 5500000u)
-        << "past an empty second";
-    EXPECT_EQ(step_of(r, rpm, 5500000, fwd), kNone);
-    EXPECT_EQ(step_of(r, rpm, 5500000, back), 4000000u);
-    EXPECT_EQ(step_of(r, rpm, 5200000, back), 4000000u)
-        << "t's second holds only a later sample";
-    EXPECT_EQ(step_of(r, rpm, 1000000, back), 500000u) << "strictly before";
-    EXPECT_EQ(step_of(r, rpm, 1400000, back), 1000000u);
-    EXPECT_EQ(step_of(r, rpm, 500000, back), kNone);
-    EXPECT_EQ(step_of(r, rpm, 99000000, back), 5500000u);
-    EXPECT_EQ(step_of(r, vin, 700000, fwd), 2600000u) << "a text signal's";
-    EXPECT_EQ(step_of(r, vin, 2600000, back), 700000u);
-
-    uint64_t at = 0;
-    EXPECT_EQ(ecuio_recording_step(nullptr, rpm, 0, fwd, &at),
-              ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(ecuio_recording_step(r.r, rpm, 0, fwd, nullptr),
-              ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(ecuio_recording_step(r.r, rpm, 0, 0, &at),
-              ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_EQ(ecuio_recording_step(r.r, rpm, 0, 3, &at),
-              ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_EQ(ecuio_recording_step(r.r, r.info().signal_count, 0, fwd, &at),
-              ECUIO_ERR_INVALID_ARGUMENT);
+        uint64_t at = 0;
+        EXPECT_EQ(ecuio_recording_step(nullptr, rpm, 0, fwd, &at),
+                  ECUIO_ERR_NULL_ARGUMENT);
+        EXPECT_EQ(ecuio_recording_step(r.r, rpm, 0, fwd, nullptr),
+                  ECUIO_ERR_NULL_ARGUMENT);
+        EXPECT_EQ(ecuio_recording_step(r.r, rpm, 0, 0, &at),
+                  ECUIO_ERR_INVALID_ARGUMENT);
+        EXPECT_EQ(ecuio_recording_step(r.r, rpm, 0, 3, &at),
+                  ECUIO_ERR_INVALID_ARGUMENT);
+        EXPECT_EQ(ecuio_recording_step(r.r, r.info().signal_count, 0, fwd, &at),
+                  ECUIO_ERR_INVALID_ARGUMENT);
+    }
 }

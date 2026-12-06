@@ -27,20 +27,23 @@ Havne sends diagnostic reads: OBD-II Services 01 ("current data"), 02
 ("freeze frame data"), 03, 07 and 0A (the stored, pending and
 permanent trouble codes) and 09 ("vehicle information"), and UDS
 Service 0x22 ("read data by identifier")
-([ADR-0015](docs/adr/0015-request-engine.md),
-[ADR-0037](docs/adr/0037-reading-trouble-codes.md)).
+([ADR-0015](docs/adr/requests.md),
+[ADR-0037](docs/adr/diagnostics.md)).
 
 It can clear trouble codes with OBD-II Service 04 ("clear diagnostic
-information"), only from the Diagnostics page's **Clear
-codes**, after a confirmation
-([ADR-0038](docs/adr/0038-clearing-trouble-codes.md)). Before it,
+information") from the Codes page's **Clear codes**, and a module's own
+codes with UDS Service 0x14 from that module's **Clear codes...**, each
+after a confirmation ([ADR-0038](docs/adr/diagnostics.md)). A plugin's
+dump or write can also clear codes at its end, on the module or on every
+module (a functional `04` or `14 FF FF FF`), or the codes the run itself
+caused, only when you confirm it for that run. Before a clear,
 Havne saves the report to a file of its own in the recordings folder
 and sends nothing if it can't. The confirmation says a clear works best
 with the engine off and the ignition on; Havne then asks each ECU its
 engine and vehicle speeds and clears at any engine speed, but asks once
 more, naming the speed, before clearing one whose vehicle moves. Some
 ECUs refuse a clear while the engine runs, and a clear may also reset
-other values the manufacturer chose. It clears each ECU by its own
+other values the manufacturer chose. A clear from a page goes to each ECU by its own
 address, never every module at once. On an ECU that obeys, a clear
 erases the stored and pending codes and the freeze frame, turns the
 check-engine light off and sets the readiness monitors back to
@@ -55,8 +58,8 @@ that you allowed in the consent store, while a signal on it is read,
 Havne first asks the ECU to enter the extended diagnostic session (UDS
 `10 03`), keeps it there with tester present (`3E 00`) while it reads,
 and returns it to the default session (`10 01`) when the reading or the
-session ends ([ADR-0060](docs/adr/0060-extended-session-reads.md),
-[ADR-0067](docs/adr/0067-declared-sessions.md)). It sends no
+session ends ([ADR-0060](docs/adr/requests.md),
+[ADR-0067](docs/adr/requests.md)). It sends no
 write, routine or security-access request in that session. An ECU may
 refuse the session (Havne then reads it in the default one), and some
 behave differently while a tester holds them in it, so run it parked.

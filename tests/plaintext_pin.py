@@ -1,30 +1,11 @@
 #!/usr/bin/env python3
 # File/layer: tests/plaintext_pin.py | Python, source pin for app/qml
 # Testing: ctest-only: PlainTextPinTest.EveryTextSetsItsFormat scans app/qml,
-#          PlainTextPinTest.SelfTest runs the scanner on made-up files
-#
-# Every Text and Label in app/qml sets textFormat: Text.PlainText. A Text's
-# image tag (<img src="file://host/a">) is loaded without the engine's URL
-# interceptor or network manager being asked, so a text that draws a
-# string from outside (a file, an adapter's reply, core's error detail)
-# must be plain. An element that draws markup on purpose is in ALLOWED,
-# by file and objectName, with the one format it may use. The stock
-# controls draw AutoText: each needs a contentItem of its own, or a text,
-# title or model that is a string literal (qsTr) alone; a TextEdit or
-# TextArea keeps its plain default or says so.
-#
-# Strings end at a newline and an unterminated one is a finding, so a
-# regex literal holding a quote can't hide the rest of a file.
-#
-#   plaintext_pin.py <source root>      scan <root>/app/qml; exit 1 on a finding
-#   plaintext_pin.py --selftest
 
 import re
 import sys
 from pathlib import Path
 
-# (file, objectName): the format it may use instead of Text.PlainText.
-# idPayload: markedPayload wraps hex digits and spaces in <font><b>
 ALLOWED = {("FrameIdList.qml", "idPayload"): "Text.StyledText"}
 
 ELEMENT = re.compile(r"(?<![\w.])(Label|Text)\s*\{")
@@ -33,7 +14,6 @@ STOCK_NAMES = ("Switch|CheckBox|RadioButton|Button|ItemDelegate|MenuItem|ComboBo
                "SwitchDelegate|RadioDelegate|SwipeDelegate|GroupBox")
 STOCK = re.compile(r"(?<![\w.])(%s)\s*\{" % STOCK_NAMES)
 EDIT = re.compile(r"(?<![\w.])(TextEdit|TextArea)\s*\{")
-# a string body is blanked before a value is matched
 LITERAL = r'(?:qsTr\(\s*"[ ]*"\s*\)|"[ ]*")'
 
 
@@ -205,32 +185,24 @@ def selftest():
     good = ('Label { textFormat: Text.PlainText; text: x }\n'
             'Text {\n  textFormat: Text.PlainText\n  Label { textFormat: Text.PlainText }\n}\n')
     assert n(good) == 0, scan_text("a.qml", good)
-    # A child's format is not the parent's
     assert n('Label {\n  Text { textFormat: Text.PlainText }\n}\n') == 1
-    # Strings and comments hold no elements or formats
     tricky = 'Label {\n  text: "Text { textFormat: x }" // Label {\n  textFormat: Text.PlainText\n}\n'
     assert n(tricky) == 0
     assert n('component Tag: Label { color: "red" }\n') == 1
-    # PlainLabel, Text.PlainText and the like are not elements
     assert n("PlainLabel { }\nx: Text.Wrap\n") == 0
-    # Only PlainText passes: another value or a binding is a finding
     for fmt in ("Text.AutoText", "Text.StyledText", "Text.RichText", "Text.MarkdownText",
                 "rich ? Text.RichText : Text.PlainText"):
         assert n("Label { textFormat: %s }\n" % fmt) == 1, fmt
-    # ALLOWED names one format for one (file, objectName)
     ok = 'Text { objectName: "idPayload"; textFormat: Text.StyledText }\n'
     assert n(ok, "FrameIdList.qml") == 0
     assert n(ok, "Other.qml") == 1
     assert n('Text { objectName: "idPayload" }\n', "FrameIdList.qml") == 1
     assert n('Text { objectName: "idPayload"; textFormat: Text.AutoText }\n', "FrameIdList.qml") == 1
     assert n('Text { objectName: "idPayload"; textFormat: Text.PlainText }\n', "FrameIdList.qml") == 1
-    # objectName is the element's own: a child's doesn't exempt its parent
     assert n('Text {\n  Item { objectName: "idPayload" }\n}\n', "FrameIdList.qml") == 1
-    # A quote in a regex literal doesn't open a string past its line
     rx = 'function q(s) { return s.replace(/"/g, "") }\nLabel { text: m.name }\n'
     assert any("sets no textFormat" in f for f in scan_text("a.qml", rx)), scan_text("a.qml", rx)
     assert any("unterminated" in f for f in scan_text("a.qml", 'x: "abc\nLabel { }\n'))
-    # Stock controls: a contentItem of their own, or a literal text
     assert n("Switch { text: m.name }\n") == 1
     assert n('Switch { text: qsTr("On") }\n') == 0
     assert n("Switch { checked: true }\n") == 0
@@ -247,7 +219,6 @@ def selftest():
     assert n("Item { ToolTip.text: s.unit }\n") == 1
     assert n('Item { ToolTip.text: qsTr("Hi") }\n') == 0
     assert n("ToolTip { text: s.unit }\n") == 1
-    # TextEdit and TextArea default to plain; a rich format is a finding
     assert n("TextEdit { }\nTextArea { textFormat: TextEdit.PlainText }\n") == 0
     assert n("TextArea { textFormat: TextEdit.RichText }\n") == 1
     assert n("TextEdit { textFormat: TextEdit.AutoText }\n") == 1

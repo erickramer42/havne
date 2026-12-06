@@ -8,7 +8,7 @@
 # and the recording fixtures; the ELM327 emulator's, the conversations its
 # hosts open with;
 # candump's, a log's lines in each form; and the CSV import's, each
-# made-up logger's map on one line before its file. Each seed is in the harness's own form (fuzz/README.md): the
+# made-up logger's map on one line before its file. Each seed is in the harness's own form (docs/testing.md): the
 # JSON harness's first byte picks its bounds, the OBDb harness's its
 # options, the plugin harness's its form, the recording and export
 # harnesses' a folder ('F', or '3' or '4' for that format's first line), with the
@@ -221,7 +221,7 @@ def main(argv):
                   "x-expr": "obd2.map + x9"}
     write(out, "fuzz_signal_file", "digit_keys.json", json.dumps(digit_keys).encode())
 
-    # The merge (ADR-0065 section 9): a base byte (1 asks for obd2), then
+    # The merge (ADR-0065): a base byte (1 asks for obd2), then
     # up to four signal files cut at 0x1E. Each file alone with obd2 under
     # it, each ordered pair, the example plugins' variants as files of
     # their own in both orders, and after them a format 3 file of the
@@ -344,7 +344,7 @@ def main(argv):
     for name, data in conversation_seeds().items():
         write(out, "fuzz_plugin_manifest", name, data)
     talker = conversation_seeds()["packed_conversation"][1:]
-    # A page for each form (ADR-0052's appendix on pages): the folder's
+    # A page for each form (ADR-0052): the folder's
     # pieces in the loader's order, its pages before its data files
     pages_dir = "tests/fixtures/plugins/pages"
     pages_bytes = read(pages_dir + "/manifest.json")
@@ -440,7 +440,7 @@ def main(argv):
     # A session's conditions ('3', then a fifth part, conditions.json):
     # the header's conditions line with the copy's hash, a held line,
     # changes, an unknown flag word, an eighth field and a key the reader
-    # skips (ADR-0063 section 8)
+    # skips (ADR-0063)
     conditions = (b'{"havne_conditions":1,"conditions":[{"key":"high",'
                   b'"name":"High revs","mark":true,"when":{"signal":'
                   b'["obd2.rpm"],"unit":"RPM","above":2000}}]}')
@@ -589,7 +589,7 @@ def main(argv):
             write(out, "fuzz_elm327_emulator", "%s_mode%d" % (name, mode),
                   bytes([mode]) + text)
 
-    # candump -L's lines (ADR-0054 section 4), one of each form the parser
+    # candump -L's lines (ADR-0054), one of each form the parser
     # reads: classic, 29-bit, a DLC past 8, remote, CAN FD, an error
     # frame, candump -x's direction; and a request, its reply segmented,
     # the tester's Flow Control

@@ -1,5 +1,3 @@
-// File/layer: tests/qml/LiveViewKit.qml | Qt Quick Test, QML tier
-// Testing: QML: the base of the tst_liveview*.qml files (test_qml); not a test itself
 
 import QtCore
 import QtQuick
@@ -7,13 +5,10 @@ import QtTest
 import App
 import AppTest
 
-// The shared setup and helpers of tst_liveview*.qml: a file derives from it and sets its `name`;
-// `init` and `cleanup` are the kit's.
 TestCase {
     id: testCase
     property alias pageComponent: pageComponent
 
-    // A palette by its name: Dark is Night off, the others Night on in a style
     function usePalette(name) {
         const night = Theme.nightPalettes.indexOf(name) >= 0
         Theme.night = night ? "on" : "off"
@@ -27,16 +22,13 @@ TestCase {
 
     Component {
         id: pageComponent
-        // Tall enough that every mock row has a delegate
         LiveViewPage { width: 900; height: 1000 }
     }
 
-    // A binding error in the app's QML fails the test
     function init() {
         failOnWarning(/^qrc:\/qt\/qml\/App\//)
     }
 
-    // The test window's size before a case grew it, or null
     property var grownFrom: null
 
     function cleanup() {

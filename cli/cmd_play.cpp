@@ -1,4 +1,4 @@
-// File/layer: cli/cmd_play.cpp | havne-cli, play: Linux only (ADR-0032 section 8)
+// File/layer: cli/cmd_play.cpp | havne-cli, play: Linux only (ADR-0032)
 // Testing: UNIT: CliUsageTest (ctest); BENCH: by hand on vcan0
 //
 // Public headers only: what any program linking core can do.
@@ -27,7 +27,7 @@ namespace cmd {
 
 namespace {
 
-// play (ADR-0032 section 8): a session's frames written to a virtual CAN
+// play (ADR-0032): a session's frames written to a virtual CAN
 // interface as they arrive, so the mock's car (or a recording) drives on
 // a bus a socketcan:// session, or any SocketCAN tool, can listen to
 struct Player {

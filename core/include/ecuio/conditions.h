@@ -300,7 +300,7 @@ _Static_assert(offsetof(ecuio_condition_binding_t, signal_id) == 32, "binding si
 _Static_assert(offsetof(ecuio_condition_binding_t, reserved) == 48, "binding reserved offset is ABI");
 #endif
 
-/* ---- Conditions in a session (ADR-0063 sections 2, 3 and 6) ----
+/* ---- Conditions in a session (ADR-0063) ----
  * A set attached to a session is judged on its worker, frame by frame,
  * on the frames' own time: a term keeps the truth of its newest sample,
  * a sample older than the term's age bound can't be judged, and a
@@ -401,7 +401,7 @@ _Static_assert(offsetof(ecuio_condition_binding_t, reserved) == 48, "binding res
  * more than ECUIO_PROFILE_MAX_REQUESTS (profile.h), the counts in the
  * detail; ECUIO_ERR_IN_USE while a recorder
  * is attached, since a recording holds one set for its whole length
- * (ADR-0063 section 12's step 7 decides a change of set within one);
+ * (ADR-0063's step 7 decides a change of set within one);
  * ECUIO_ERR_OUT_OF_MEMORY. Nothing changes on a failure, and
  * ecuio_last_error_detail() says why. */
 ecuio_status_t ecuio_session_set_conditions(ecuio_session_t* session,
@@ -490,7 +490,7 @@ typedef struct ecuio_condition_state {
  * its signal stops. Judged at each call from the lists as they stand, so
  * availability can change after the attach (a scanned DID found, a
  * re-walk): read it again rather than keep it. A term's later references
- * are never tried (ADR-0063 section 2: the first the set provides is the
+ * are never tried (ADR-0063: the first the set provides is the
  * one read). */
 ecuio_status_t ecuio_session_get_condition_states(
     const ecuio_session_t* session, ecuio_condition_state_t* out,

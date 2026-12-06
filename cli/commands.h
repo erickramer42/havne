@@ -98,6 +98,7 @@ struct OperationArgs {
     const char* security_store = nullptr;
     const char* vehicle = nullptr;
     uint32_t index = 0;
+    std::string backups;
 };
 
 // cmd_dump.cpp
@@ -122,7 +123,6 @@ struct WriteArgs : OperationArgs {
     bool own = false;
     const char* own_file = nullptr;
     std::string own_sha;
-    std::string backups;
     std::string copy_name;
 };
 bool file_sha256(const char* path, std::string* hex, std::string* why);
@@ -208,7 +208,7 @@ bool write_made_file(Output& out, const char* path, const MadeText& m);
 void write_made_lines(Output& out, const MadeText& m, cli::Written action,
                       const std::string& variant);
 
-// plugins wrap, put and drop (ADR-0064 Q9): what each reads and names
+// plugins wrap, put and drop (ADR-0064): what each reads and names
 struct PluginMakeArgs {
     const char* package = nullptr; // put, drop: the packed plugin read
     const char* file = nullptr;    // wrap, put: the signal file read

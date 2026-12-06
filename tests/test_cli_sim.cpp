@@ -1,10 +1,3 @@
-// File/layer: tests/test_cli_sim.cpp | C++17, Qt-free, every desktop
-//             platform
-// Testing: UNIT: CliSimTest (test_cli)
-//
-// The URI the sim line and the emulator's elm327 line show
-// (cli/sim_line.h): the gateway's sa= seeds, keys and masks hidden,
-// every other key as given.
 
 #include "elm327_lines.h"
 #include "sim_line.h"

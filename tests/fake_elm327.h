@@ -781,7 +781,10 @@ inline bool port_write(void*, const uint8_t* data, uint32_t len)
     port_state& s = state();
     {
         std::lock_guard<std::mutex> g(s.lock);
-        if (s.a.k.dropped || !s.open) {
+        const char* fail = s.a.k.unwritten_on;
+        if (s.a.k.dropped || !s.open ||
+            (fail != nullptr && len >= strlen(fail) &&
+             memcmp(data, fail, strlen(fail)) == 0)) {
             return false;
         }
         s.a.from_host(data, len, steady_us());

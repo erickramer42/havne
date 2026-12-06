@@ -1,6 +1,6 @@
 // File/layer: tests/test_recorder_modules.cpp | test_core, Qt-free, C++17
-// Testing: UNIT: RecorderModulesTest (a recording's module lines, ADR-0065
-//          step 5: through ecuio_record_modules on a recorder attached to
+// Testing: UNIT: RecorderModulesTest (a recording's module lines, ADR-0065:
+//          through ecuio_record_modules on a recorder attached to
 //          an unstarted mock session, this thread standing in for its
 //          worker)
 
@@ -12,9 +12,6 @@
 
 namespace {
 
-/* The car-sized set's two modules, 0x7E8 and 0x7E9, on the mock, a
- * recorder attached before start: this thread is the one that puts
- * records. closed is what the worker's last take left (the header's) */
 struct ModulesRecorded {
     struct Profile {
         Profile()
@@ -50,8 +47,6 @@ struct ModulesRecorded {
         ecuio_record_modules(session.s->record_link.get(), closed, no_room,
                              reasons, 2);
     }
-    /* Until the writer drained what the ring held: a wake counts itself
-     * before it reads the hold, so the second wake follows a drain */
     void drained() const
     {
         const uint64_t from = ecuio_recorder_test_wakes(recorder);
@@ -77,7 +72,6 @@ struct ModulesRecorded {
     ModulesRecorded& operator=(const ModulesRecorded&) = delete;
 };
 
-/* events.log's header lines of the modules */
 std::vector<std::string> header_modules(const fs::path& folder)
 {
     std::vector<std::string> out;
@@ -92,7 +86,6 @@ std::vector<std::string> header_modules(const fs::path& folder)
 constexpr uint8_t kRange = ECUIO_MODULE_REASON_RANGE;
 constexpr uint8_t kRead = ECUIO_MODULE_REASON_READ;
 constexpr uint8_t kVisit = ECUIO_MODULE_REASON_VISIT;
-
 } // namespace
 
 namespace {
@@ -110,7 +103,6 @@ void run_line(ModulesRecorded& m, const char* id, uint32_t end)
     ecuio_record_operation(m.session.s->record_link.get(), id, 0x7E8, 6144,
                            end);
 }
-
 } // namespace
 
 TEST(RecorderModulesTest, AFullRingCarriesARunsStartBeforeItsEnd)
@@ -137,6 +129,8 @@ TEST(RecorderModulesTest, AFullRingCarriesARunsStartBeforeItsEnd)
         ModulesRecorded m(0, 4096);
         ASSERT_NE(m.recorder, nullptr);
         fill_the_ring(m);
+        ecuio_recorder_state_t before{};
+        ASSERT_EQ(ecuio_recorder_get_state(m.recorder, &before), ECUIO_OK);
         run_line(m, "first", ECUIO_OPERATION_END_NONE);
         run_line(m, "first", ECUIO_OPERATION_END_REFUSED);
         run_line(m, "second", ECUIO_OPERATION_END_NONE);
@@ -149,6 +143,10 @@ TEST(RecorderModulesTest, AFullRingCarriesARunsStartBeforeItsEnd)
         run_line(m, "fourth", ECUIO_OPERATION_END_CANCELED);
         run_line(m, "fifth", ECUIO_OPERATION_END_NONE);
         run_line(m, "fifth", ECUIO_OPERATION_END_SAVED);
+        ecuio_recorder_state_t after{};
+        ASSERT_EQ(ecuio_recorder_get_state(m.recorder, &after), ECUIO_OK);
+        EXPECT_EQ(after.records_dropped - before.records_dropped, 3u)
+            << "the third's end and the fourth's start and end";
         m.close();
         EXPECT_EQ(kind_lines(m.folder, "operation"),
                   (std::vector<std::string>{"dump,first,0x7E8,6144,started",
@@ -236,4 +234,3 @@ TEST(RecorderModulesTest, EachChangedModuleIsOneTimedLineWithItsReason)
             << "a run's codes envelope is carried beside its start's";
     }
 }
-

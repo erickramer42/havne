@@ -1,5 +1,5 @@
 // File/layer: app/exprcheck.h | Qt6 Core, app layer, C++17
-// Testing: BRIDGE: BridgeTest.Expr* (test_bridge, tests/test_bridge_expr.cpp)
+// Testing: BRIDGE: BridgeTest.ExprEditor* (test_bridge, tests/test_bridge_signalfiles.cpp)
 
 #pragma once
 
@@ -13,7 +13,7 @@
 
 #include "ecuio/signals.h"
 
-// The signal form's computed-signal editor (ADR-0062's appendix of
+// The signal form's computed-signal editor (ADR-0062 of
 // 2026-11-16): an expression checked, its inputs named and a value worked
 // out from typed ones, all against a signal file the form hands over as
 // text. Core does every judgment (ecuio_signal_file_check_expr and its

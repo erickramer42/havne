@@ -1,5 +1,3 @@
-// File/layer: tests/test_j2534_surrogate_support.h | GTest, HARNESS tier
-// Testing: HARNESS: the helpers of test_j2534_surrogate*.cpp (test_j2534_surrogate)
 
 #pragma once
 
@@ -25,19 +23,12 @@
 #include "non_ascii_copy.h"
 #include "test_paths.h"
 
-/* Env override for the cross-arch case: an x86 surrogate can't load
- * the x64 fake baked at generate time, so the Win32 tree's fake DLL
- * takes precedence when ECUIO_FAKE_DLL is set. Mirrors the client's
- * ECUIO_SURROGATE_EXE override. */
 inline const char* fake_dll_path()
 {
     const char* env = std::getenv("ECUIO_FAKE_DLL");
     return (env != nullptr && env[0] != '\0') ? env : FAKE_J2534_DLL_PATH;
 }
 
-/* The fake's architecture, which picks the surrogate (ADR-0025): the
- * Win32 tree's x86 one in the cross-arch run, this tree's x64 one
- * otherwise. */
 inline uint32_t fake_dll_arch()
 {
     const char* env = std::getenv("ECUIO_FAKE_DLL");
@@ -45,7 +36,6 @@ inline uint32_t fake_dll_arch()
                                                : ECUIO_DLL_ARCH_X64;
 }
 
-/* That surrogate's relocation variable and exe name. */
 inline const char* surrogate_env()
 {
     return fake_dll_arch() == ECUIO_DLL_ARCH_X86 ? "ECUIO_SURROGATE_EXE"
@@ -59,7 +49,6 @@ inline const char* surrogate_name()
 }
 
 namespace {
-
 struct SurCapture {
     std::atomic<int> count{0};
     unsigned char payloads[8][64]{};
@@ -78,8 +67,6 @@ inline void sur_capture(const ecuio_pt_rx_t* msg, SurCapture* cap)
     }
 }
 
-/* Poll-until-condition with deadline, no wall-clock bets: a starved
- * CI runner can take far longer than the local cadence suggests. */
 template <typename Pred>
 bool wait_until(Pred pred, int timeout_ms, int step_ms = 10)
 {
@@ -92,7 +79,6 @@ bool wait_until(Pred pred, int timeout_ms, int step_ms = 10)
     return pred();
 }
 
-/* Drain the surrogate ring via the client read API into a capture. */
 inline void drain_sur_frames(ecuio_j2534_sur_handle_t* h, SurCapture* cap)
 {
     for (;;) {
@@ -114,8 +100,6 @@ inline uint32_t get_u32(const unsigned char* buf)
 
 } // namespace
 
-/* Shares read access with the session's writers. "" if it can't open.
- * The path is UTF-8 (ecuio_j2534_sur_log_path). */
 inline std::string read_session_log(const std::string& path)
 {
     std::string out;
@@ -138,10 +122,6 @@ inline std::string read_session_log(const std::string& path)
 }
 
 namespace {
-
-/* Sets an environment variable for one scope. The child snapshots its
- * environment at spawn, so arm before open; the destructor clears the
- * variable even when an ASSERT returns early. */
 struct EnvArm {
     const char* name;
     EnvArm(const char* n, const char* v) : name(n) { SetEnvironmentVariableA(n, v); }

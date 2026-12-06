@@ -231,9 +231,12 @@ void send_aside(ecuio_j2534_transport* t, ecuio_request_engine& e)
     pack_be32(msg, e.aside_tx);
     memcpy(msg + J2534_ADDR_LEN, e.aside, e.aside_len);
     uint32_t written = 0;
-    (void)ecuio_j2534_write_frame(
+    const ecuio_status_t wst = ecuio_j2534_write_frame(
         t->handle, t->channel, msg, J2534_ADDR_LEN + e.aside_len,
         t->chans[0].addr_flags | ECUIO_PT_TX_ISO15765_FRAME_PAD, 0, &written);
+    if (wst != ECUIO_OK || written < 1) {
+        e.aside_len = 0;
+    }
 }
 
 /* Backoff-aware sleep, abortable within 20 ms of a stop request:
@@ -668,7 +671,7 @@ void end_worker(ecuio_j2534_transport* t, worker_state& w)
 /* Worker entrypoint: mirrors mock_worker's discipline: impl-owned
  * state, dispatch through the session snapshot path, stop via atom.
  *
- * One loop serves every mode (ADR-0015 section 1). With requests (the set's
+ * One loop serves every mode (ADR-0015). With requests (the set's
  * rotation, or ?poll='s one), each pass ends the waits that ran out,
  * sends each idle channel's next request once its floor has passed (a
  * reply expected segmented alone on the bus, j2534_hold.h), then reads

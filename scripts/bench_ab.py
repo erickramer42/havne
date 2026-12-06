@@ -25,7 +25,7 @@
 #   --b-args adds ARGS (split as a shell would) to B's command alone, so
 #   one tree runs against itself with an option: `bench_ab.py -n 7 build
 #   build load --b-args "--conditions largest"` is the bridge's load run
-#   with the largest condition set attached (ADR-0063 section 3).
+#   with the largest condition set attached (ADR-0063).
 #   N is 5 by default. The trees are build trees with the bench targets
 #   built (Release); each run's raw output and a CSV
 #   of every figure go to bench-ab/<stamp>/ under $HAVNE_LOGS (default

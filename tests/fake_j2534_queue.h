@@ -1,10 +1,3 @@
-// File/layer: tests/fake_j2534_queue.h | the fake J2534 DLL's receive
-//             queue, HARNESS tier; included by fake_j2534.cpp alone
-// Testing: through the fake (tests-j2534.md); no cases of its own
-//
-// ReadMsgs, WriteMsgs' replies and InjectFrame share this FIFO under
-// g_lock. A queued message has an arrival time; reads see only those
-// that have arrived, in arrival order.
 
 #pragma once
 
@@ -19,7 +12,6 @@
 #define FAKE_QUEUE_DEPTH 32   /* a read's indication cap and more */
 
 namespace fake_j2534 {
-
 struct FrameSlot {
     unsigned char data[ECUIO_PT_MSG_DATA_SIZE];
     unsigned long size;
@@ -41,11 +33,6 @@ inline long long now_us()
         std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
-/* Enqueue into the shared RX FIFO (mutex held by caller), arriving at
- * arrives_us (0: now). The queue stays in arrival order, so a message
- * injected now goes ahead of a reply still on its way. Drops on full
- * exactly like InjectFrame: documented, keeps counts honest. The slot,
- * or NULL when full. */
 inline FrameSlot* enqueue_rx_locked(const unsigned char* data, unsigned long size,
                               unsigned long timestamp_us,
                               unsigned long rx_status, long long arrives_us = 0)
@@ -74,7 +61,6 @@ inline FrameSlot* enqueue_rx_locked(const unsigned char* data, unsigned long siz
     return &slot;
 }
 
-/* How many queued messages have arrived by now: a prefix of the queue. */
 inline unsigned long arrived_locked(long long now)
 {
     unsigned long n = 0;
@@ -92,18 +78,11 @@ inline void pop_front_locked(unsigned long n)
     g_queue_len -= n;
 }
 
-/* Known Issue #42's loss (ECUIO_FAKE_LOST_UNDER_SEGMENTS, the VX): a
- * segmented reply (over 4 + 7 bytes) is on the bus from its First Frame
- * to its whole arrival, and a Single Frame reply from another ID arriving
- * then is lost, whichever was written first. Firmware 1.1.12.447 keeps
- * the rule: every such reply lost and no other. */
 inline bool other_id(const FrameSlot& q, const unsigned char* data)
 {
     return q.size >= 4 && memcmp(q.data, data, 4) != 0;
 }
 
-/* Whether a Single Frame from data's ID arriving at arrives_us falls in
- * a queued segmented reply's window of another ID */
 inline bool under_a_window_locked(const unsigned char* data,
                                   long long arrives_us)
 {
@@ -117,8 +96,6 @@ inline bool under_a_window_locked(const unsigned char* data,
     return false;
 }
 
-/* Removes the queued Single Frame replies of other IDs arriving inside
- * [from_us, to_us]; how many */
 inline uint32_t drop_under_locked(const unsigned char* data, long long from_us,
                                   long long to_us)
 {
@@ -137,9 +114,6 @@ inline uint32_t drop_under_locked(const unsigned char* data, long long from_us,
     return dropped;
 }
 
-/* An ECU's answer (size at least 4: the reply ID first), its First Frame
- * at first_us and whole at arrives_us; with lose, Known Issue #42's loss.
- * The replies lost, this one or those it lands on. */
 inline uint32_t enqueue_reply_locked(const unsigned char* data,
                                      unsigned long size,
                                      unsigned long timestamp_us,

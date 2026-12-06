@@ -231,80 +231,83 @@ TEST(SessionRecoveryTest, AtConnectACopyIsAtHandWhileItsStampHolds)
 
 TEST(SessionRecoveryTest, AtConnectARawFileIsNeverLookedUp)
 {
-    Bench b;
-    arm(b, silent());
-    ASSERT_NO_FATAL_FAILURE(b.start(restore_made()));
-    ASSERT_EQ(restore(b, raw_of(b, image_two_sectors()), nullptr,
-                      kFlags | ECUIO_OPERATION_RAW_IMAGE),
-              ECUIO_OK)
-        << ecuio_last_error_detail();
-    ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
-    Bench again;
-    again.journals = true;
-    put_journal(again, journal_file(b));
-    arm(again);
-    ASSERT_NO_FATAL_FAILURE(again.start(restore_made()));
-    EXPECT_EQ(recovery_of(again).flags & ECUIO_RECOVERY_FILE_AT_HAND, 0u)
-        << "its path may name another host; the recovery reads it";
-}
-
-TEST(SessionRecoveryTest, TheJournalsFileIsTheOneItsClaimReads)
-{
-    Bench b;
-    arm(b, silent());
-    ASSERT_NO_FATAL_FAILURE(b.start(restore_made()));
-    ASSERT_EQ(restore(b, raw_of(b, image_two_sectors()), nullptr,
-                      kFlags | ECUIO_OPERATION_RAW_IMAGE),
-              ECUIO_OK)
-        << ecuio_last_error_detail();
-    ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
-    ecuio_operation::journal_record j;
-    std::string why;
-    ASSERT_EQ(ecuio_operation::journal_load(b.folder.str(), 0x7E8, &j, &why),
-              ecuio_operation::journal_found::unfinished)
-        << why;
-    Bytes other = image_two_sectors();
-    other[kSector] ^= 0xFF;
-    j.head.path = raw_of(b, other, "other.bin");
-    j.head.restore = sha_of(other);
-    j.head.images = {sha_of(other)};
-    g_claimed_path = ecuio_operation::journal_path(b.folder.str(), 0x7E8);
-    g_claimed_text = ecuio_operation::journal_text(j.head, j.mark);
-    b.node.s.flash.faults.silent = false;
-    b.node.s.flash.dead = false;
-    ecuio_operation::journal_test_claimed = &rewrite_on_claim;
-    const ecuio_status_t st = restore(b, "", nullptr, kFlags | kRaw);
-    ecuio_operation::journal_test_claimed = nullptr;
-    ASSERT_EQ(st, ECUIO_OK) << "another session's journal, read under the "
-                               "claim: "
-                            << ecuio_last_error_detail();
-    ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED);
-    EXPECT_EQ(b.region(kCode, 2 * kSector), other);
-}
-
-TEST(SessionRecoveryTest, TheJournalsFileIsHeldToTheSha256ItNames)
-{
-    Bench b;
-    arm(b, silent());
-    ASSERT_NO_FATAL_FAILURE(b.start(restore_made()));
-    ASSERT_EQ(restore(b, raw_of(b, image_two_sectors()), nullptr,
-                      kFlags | ECUIO_OPERATION_RAW_IMAGE),
-              ECUIO_OK)
-        << ecuio_last_error_detail();
-    ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
-    ecuio_operation::journal_record j;
-    std::string why;
-    ASSERT_EQ(ecuio_operation::journal_load(b.folder.str(), 0x7E8, &j, &why),
-              ecuio_operation::journal_found::unfinished)
-        << why;
-    j.head.restore = std::string(64, 'a');
-    put_journal(b, j.head, j.mark);
-    b.node.s.flash.faults.silent = false;
-    b.node.s.flash.dead = false;
-    EXPECT_EQ(restore(b, "", nullptr, kFlags | kRaw),
-              ECUIO_ERR_INVALID_ARGUMENT)
-        << "its images are the journal's, its SHA-256 isn't";
-    EXPECT_STREQ(ecuio_last_error_detail(),
-                 "the file the journal names has changed since the flash: "
-                 "name the file to recover the module with");
+    {
+        Bench b;
+        arm(b, silent());
+        ASSERT_NO_FATAL_FAILURE(b.start(restore_made()));
+        ASSERT_EQ(restore(b, raw_of(b, image_two_sectors()), nullptr,
+                          kFlags | ECUIO_OPERATION_RAW_IMAGE),
+                  ECUIO_OK)
+            << ecuio_last_error_detail();
+        ASSERT_EQ(b.until_ended(20000).end,
+                  ECUIO_OPERATION_END_RECOVERY_NEEDED);
+        Bench again;
+        again.journals = true;
+        put_journal(again, journal_file(b));
+        arm(again);
+        ASSERT_NO_FATAL_FAILURE(again.start(restore_made()));
+        EXPECT_EQ(recovery_of(again).flags & ECUIO_RECOVERY_FILE_AT_HAND, 0u)
+            << "its path may name another host; the recovery reads it";
+    }
+    {
+        Bench b;
+        arm(b, silent());
+        ASSERT_NO_FATAL_FAILURE(b.start(restore_made()));
+        ASSERT_EQ(restore(b, raw_of(b, image_two_sectors()), nullptr,
+                          kFlags | ECUIO_OPERATION_RAW_IMAGE),
+                  ECUIO_OK)
+            << ecuio_last_error_detail();
+        ASSERT_EQ(b.until_ended(20000).end,
+                  ECUIO_OPERATION_END_RECOVERY_NEEDED);
+        ecuio_operation::journal_record j;
+        std::string why;
+        ASSERT_EQ(
+            ecuio_operation::journal_load(b.folder.str(), 0x7E8, &j, &why),
+            ecuio_operation::journal_found::unfinished)
+            << why;
+        Bytes other = image_two_sectors();
+        other[kSector] ^= 0xFF;
+        j.head.path = raw_of(b, other, "other.bin");
+        j.head.restore = sha_of(other);
+        j.head.images = {sha_of(other)};
+        g_claimed_path = ecuio_operation::journal_path(b.folder.str(), 0x7E8);
+        g_claimed_text = ecuio_operation::journal_text(j.head, j.mark);
+        b.node.s.flash.faults.silent = false;
+        b.node.s.flash.dead = false;
+        ecuio_operation::journal_test_claimed = &rewrite_on_claim;
+        const ecuio_status_t st = restore(b, "", nullptr, kFlags | kRaw);
+        ecuio_operation::journal_test_claimed = nullptr;
+        ASSERT_EQ(st, ECUIO_OK) << "another session's journal, read under the "
+                                   "claim: "
+                                << ecuio_last_error_detail();
+        ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED);
+        EXPECT_EQ(b.region(kCode, 2 * kSector), other);
+    }
+    {
+        Bench b;
+        arm(b, silent());
+        ASSERT_NO_FATAL_FAILURE(b.start(restore_made()));
+        ASSERT_EQ(restore(b, raw_of(b, image_two_sectors()), nullptr,
+                          kFlags | ECUIO_OPERATION_RAW_IMAGE),
+                  ECUIO_OK)
+            << ecuio_last_error_detail();
+        ASSERT_EQ(b.until_ended(20000).end,
+                  ECUIO_OPERATION_END_RECOVERY_NEEDED);
+        ecuio_operation::journal_record j;
+        std::string why;
+        ASSERT_EQ(
+            ecuio_operation::journal_load(b.folder.str(), 0x7E8, &j, &why),
+            ecuio_operation::journal_found::unfinished)
+            << why;
+        j.head.restore = std::string(64, 'a');
+        put_journal(b, j.head, j.mark);
+        b.node.s.flash.faults.silent = false;
+        b.node.s.flash.dead = false;
+        EXPECT_EQ(restore(b, "", nullptr, kFlags | kRaw),
+                  ECUIO_ERR_INVALID_ARGUMENT)
+            << "its images are the journal's, its SHA-256 isn't";
+        EXPECT_STREQ(ecuio_last_error_detail(),
+                     "the file the journal names has changed since the flash: "
+                     "name the file to recover the module with");
+    }
 }

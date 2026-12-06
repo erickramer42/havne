@@ -92,12 +92,6 @@ on:
           runs all but the macOS app, its smoke and the iOS build)
         type: boolean
         default: false
-      test_growth:
-        description: >-
-          Let a lane branch grow the test suite (cases or test lines) over
-          its merge base with main
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -122,10 +116,15 @@ concurrency:
 # HAVNE_WARNINGS_AS_ERRORS is the CMake option's default (CMakeLists.txt):
 # a GCC or Clang warning in first-party code fails the job. MSVC fails
 # only on an unused internal function (CMakeLists.txt).
+#
+# ECUIO_SEAMS_REQUIRED: the dump test's clear case fails rather than skips
+# in a tree configured without -DHAVNE_CLI_TEST_SEAMS=ON, so a job that
+# runs it and drops the flag goes red
 env:
   CMAKE_BUILD_PARALLEL_LEVEL: '4'
   CTEST_PARALLEL_LEVEL: '4'
   HAVNE_WARNINGS_AS_ERRORS: 'ON'
+  ECUIO_SEAMS_REQUIRED: '1'
 
 # Every job sets timeout-minutes at roughly 3-5x its usual duration, so a
 # hung download, build or simulator fails within minutes instead of
@@ -230,6 +229,12 @@ jobs:
           echo "build=$build" >> "$GITHUB_OUTPUT"
           echo "docs_only=$docs_only: $reason; core's jobs: $core, clang-tidy: $tidy, win-build and linux-build: $build" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Cap the committed Markdown at 42 files of 300 lines
+        shell: bash
+        run: |
+          python3 -P scripts/docs_size.py selftest
+          python3 -P scripts/docs_size.py check || { echo "::error::merge or cut Markdown: each failure names the file (scripts/docs_size.py)"; exit 1; }
+
       - name: Refuse a snprintf return added to an offset in core and cli
         if: ${{ steps.scope.outputs.docs_only != 'true' && !inputs.smoke_only && ((github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main') || github.event_name == 'pull_request') }}
         shell: bash
@@ -258,22 +263,9 @@ jobs:
           case "$(python3 -P scripts/test_size.py verdict "$status")" in
             ok) ;;
             grew)
-              echo "::warning::the test suite grew; test_growth or the test-growth label lets it pass" ;;
+              echo "::warning::the test suite grew" ;;
             *) exit "$status" ;;
           esac
-
-      - name: Refuse test cases or test lines over main's merge base
-        if: ${{ steps.growth.outcome == 'success' && steps.growth.outputs.status == '1' }}
-        shell: bash
-        env:
-          ALLOW: ${{ inputs.test_growth || contains(github.event.pull_request.labels.*.name, 'test-growth') }}
-        run: |
-          if [ "$ALLOW" = true ]; then
-            echo "::warning::test_growth=true or the test-growth label lets the suite grow"
-          else
-            echo "::error::the branch grows the test suite; cut as many cases and lines as it adds"
-            exit 1
-          fi
 
       - name: Refuse includes, names, file writes and calls outside the source rules
         if: ${{ steps.scope.outputs.docs_only != 'true' && !inputs.smoke_only }}
@@ -357,12 +349,12 @@ jobs:
         run: scripts/ci_sccache.sh seed sccache-core-and-tests-seed
 
       # systemtap-sdt-dev: <sys/sdt.h>, so core carries its USDT probes
-      # (ADR-0034 section 4) and ProbeNotesTest runs
+      # (ADR-0034) and ProbeNotesTest runs
       - name: Build core + tests (no Qt present)
         id: build
         run: |
           sudo apt-get update && sudo apt-get install -y systemtap-sdt-dev
-          cmake -B build -DCMAKE_BUILD_TYPE=Release -DHAVNE_BUILD_CORE_ONLY=ON \
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -DHAVNE_BUILD_CORE_ONLY=ON -DHAVNE_CLI_TEST_SEAMS=ON \
             -DPython3_EXECUTABLE="$RUNNER_TEMP/schema/bin/python" \
             -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
           cmake --build build
@@ -499,7 +491,7 @@ jobs:
         run: |
           sudo apt-get update && sudo apt-get install -y systemtap-sdt-dev can-utils
           SAN="-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer"
-          cmake -B build -DCMAKE_BUILD_TYPE=Debug -DHAVNE_BUILD_CORE_ONLY=ON \
+          cmake -B build -DCMAKE_BUILD_TYPE=Debug -DHAVNE_BUILD_CORE_ONLY=ON -DHAVNE_CLI_TEST_SEAMS=ON \
             -DCMAKE_C_FLAGS="$SAN" -DCMAKE_CXX_FLAGS="$SAN" \
             -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined" \
             -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
@@ -1084,7 +1076,7 @@ jobs:
           Import-Module "$vs\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
           Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation `
             -DevCmdArguments '-arch=x64 -host_arch=x64'
-          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DHAVNE_EMBEDDED_DEBUG_INFO=ON `
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DHAVNE_EMBEDDED_DEBUG_INFO=ON -DHAVNE_CLI_TEST_SEAMS=ON `
             -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache `
             -DCMAKE_PREFIX_PATH="$env:QT_PREFIX" -DPython3_EXECUTABLE="$env:RUNNER_TEMP\py\Scripts\python.exe"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -1747,7 +1739,7 @@ jobs:
       - name: Build full app
         id: build
         run: |
-          cmake -B build -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR" -DPython3_EXECUTABLE="$RUNNER_TEMP/py/bin/python"             -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache             -DCMAKE_OBJCXX_COMPILER_LAUNCHER=sccache
+          cmake -B build -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR" -DHAVNE_CLI_TEST_SEAMS=ON -DPython3_EXECUTABLE="$RUNNER_TEMP/py/bin/python"             -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache             -DCMAKE_OBJCXX_COMPILER_LAUNCHER=sccache
           cmake --build build
           echo "Compiler cache tier: $SCCACHE_TIER" >> "$GITHUB_STEP_SUMMARY"
           sccache --show-stats | tee -a "$GITHUB_STEP_SUMMARY"
@@ -1957,7 +1949,7 @@ jobs:
             systemtap-sdt-dev bpftrace ninja-build mold
           cmake -B build -G Ninja -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR" -DPython3_EXECUTABLE="$RUNNER_TEMP/py/bin/python" \
             -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache -DCMAKE_LINKER_TYPE=MOLD
-          cmake --build build --target havne test_bridge bench_bridge test_qml havne-cli ecuio
+          cmake --build build --target havne test_bridge bench_bridge test_qml havne-cli ecuio cli_write_fixture
           echo "Compiler cache tier: $SCCACHE_TIER" >> "$GITHUB_STEP_SUMMARY"
           sccache --show-stats | tee -a "$GITHUB_STEP_SUMMARY"
           misses=$(sccache --show-stats | awk '/^Cache misses +[0-9]/ {print $3; exit}')
@@ -2036,7 +2028,7 @@ jobs:
         with:
           path: build/Testing/Temporary/CTestCostData.txt
           key: ctest-cost-linux-${{ strategy.job-total }}-${{ matrix.shard }}-${{ github.run_id }}
-      # Core's probes fire in a running program (ADR-0034 section 4): bpftrace
+      # Core's probes fire in a running program (ADR-0034): bpftrace
       # attaches to havne-cli's and counts a mock:// stream's
       - name: USDT probes under bpftrace
         if: matrix.shard == 1
@@ -2114,7 +2106,7 @@ jobs:
           echo "$kit/bin" >> "$GITHUB_PATH"
 
       # rcc's embedded files and the squashfs take the commit's time, not
-      # the checkout's, so two builds of one commit match (ADR-0035 section 4)
+      # the checkout's, so two builds of one commit match (ADR-0035)
       - name: Date the build by the commit
         run: |
           t=$(git log -1 --format=%ct)
@@ -2272,7 +2264,7 @@ jobs:
 
       # Qt 6.7+ publishes Android kits under the all_os host. A mobile kit
       # needs the desktop Qt of the build host too; --autodesktop installs it.
-      # qtconnectivity is QtBluetooth, the phone's links (ADR-0028 section 2).
+      # qtconnectivity is QtBluetooth, the phone's links (ADR-0028).
       - name: Install Qt 6.12.0 (android_arm64_v8a + linux host)
         uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
         with:
@@ -2374,7 +2366,7 @@ jobs:
           key: ${{ steps.gradle-cache.outputs.cache-primary-key }}
 
       # Core's TCP socket needs INTERNET; Bluetooth needs CONNECT and SCAN,
-      # the scan never for location, on Android 12 and later (ADR-0028 section 2
+      # the scan never for location, on Android 12 and later (ADR-0028
       # and its appendix of 2026-10-28). A manifest without them fails
       # here, not on a phone.
       - name: Check the manifest's permissions, minimum SDK and icon
@@ -2402,7 +2394,7 @@ jobs:
           grep -q -E '(qtMinSdkVersion *= *31|minSdkVersion="31")' "$BUILD_DIR/gradle.properties" "$MANIFEST" 2>/dev/null \
             || { echo "::error::the app's minimum SDK isn't 31 (Android 12)"; exit 1; }
           # The package id (permanent: another is another app) and the
-          # version from project() (ADR-0001's appendix of 2026-10-28)
+          # version from project() (ADR-0001)
           VERSION=$(sed -n '/^project(Havne/,/)/s/^ *VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
           grep -n -E 'package=|versionName|versionCode' "$MANIFEST"
           grep -q 'package="io.github.erickramer42.havne"' "$MANIFEST" \
@@ -2432,7 +2424,7 @@ jobs:
           grep -q 'android:dataExtractionRules="@xml/data_extraction_rules"' "$MANIFEST" \
             || { echo "::error::$MANIFEST names no data extraction rules"; exit 1; }
 
-      # The debug-signed APK, for sideloading onto a phone (ADR-0028 section 3).
+      # The debug-signed APK, for sideloading onto a phone (ADR-0028).
       # Each run signs with a new debug key, so a phone uninstalls the
       # previous build before installing the next.
       - name: Upload APK

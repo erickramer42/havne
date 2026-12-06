@@ -1,7 +1,7 @@
 // File/layer: core/src/request_engine_quiet.h | internal, not ABI-exported;
 //             a part of the request engine, included by
 //             request_engine.h, whose description covers it
-// A quiet module (ADR-0065's appendix of 2026-11-21): one that has stopped
+// A quiet module (ADR-0065): one that has stopped
 // answering is asked one row at a time on a backoff while another module
 // answers, so its silence costs the others no wait on every lap.
 // C++17, Qt-free, no platform headers.

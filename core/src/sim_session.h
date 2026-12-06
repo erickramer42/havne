@@ -3,7 +3,7 @@
 // Testing: UNIT: SimEcuTest, SimSecurityTest, SimMemoryTest (test_obd2)
 //
 // A node's diagnostic session (ADR-0060) and the answer to services 10, 3E
-// and 27 (ADR-0066 section 2.7) and to a memory read (sim_memory.h); a
+// and 27 (ADR-0066) and to a memory read (sim_memory.h); a
 // node's session state hangs here.
 
 #ifndef ECUIO_SIM_SESSION_H
@@ -21,7 +21,7 @@
 
 /* One node's diagnostic session (ADR-0060): extended since a 10 03 and
  * until S3 of silence, or a 10 01; the ECU's own clock times it. Its
- * security access (ADR-0066 section 2.7) is locked again by each of
+ * security access (ADR-0066) is locked again by each of
  * those and by a 10 03 that enters the session anew. */
 struct ecuio_sim_session {
     bool extended = false;
@@ -135,18 +135,10 @@ inline uint32_t ecuio_sim_restart_answer(ecuio_sim_session& s, int64_t now_us,
     }
     *handled = true;
     s.heard_us = now_us;
-    if (s.security.unlocked == 0) {
-        out[0] = 0x7F;
-        out[1] = 0x31;
-        out[2] = ECUIO_SIM_NRC_DENIED;
-        return 3;
-    }
     ecuio_sim_restart_begin(r, now_us);
-    out[0] = 0x71;
+    out[0] = 0x51;
     out[1] = 0x01;
-    out[2] = req[2];
-    out[3] = req[3];
-    return 4;
+    return 2;
 }
 
 /* A functional request a node with memory (programs) takes, unanswered:

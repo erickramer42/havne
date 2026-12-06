@@ -2,7 +2,7 @@
 //             no platform headers
 // Testing: UNIT: SimGatewayTest (test_obd2), fuzz_sim
 //
-// The simulated gateway's configuration (ADR-0046's appendix "a gateway
+// The simulated gateway's configuration (ADR-0046 "a gateway
 // node"): its IDs, the modules behind it, what it does with each class of
 // service or service byte a module behind it is asked, its knobs, and the
 // grammar of gateway=, behind=, route=, sa=, sa_delay= and gwopt=.

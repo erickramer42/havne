@@ -175,6 +175,36 @@ CASE_ROW(shifted_hit, an_escaped_letter_or_digit_in_a_vin_refuses, no_fixture)
               "{\"a\": \"" + bs + "u0041\", \"b\": \"" + stars(17) + "\"}");
 }
 
+CASE_ROW(shifted_hit, a_shifted_hit_masks_the_whole_vin_it_overlaps, no_fixture)
+{
+    const std::string vin = "ZZZFAKE12M0000001";
+    EXPECT_EQ(refused(vin + "x"), 0u);
+    for (const std::string& in : {"B" + vin, vin + "AH", "x B" + vin + " y"}) {
+        SCOPED_TRACE(in);
+        const Masked m = masked(in);
+        EXPECT_EQ(m.found, 0u);
+        EXPECT_EQ(m.masked, 1u);
+        EXPECT_EQ(m.text.find_first_not_of("*x y"), std::string::npos)
+            << m.text;
+        expect_clean(m.text);
+    }
+}
+
+CASE_ROW(shifted_hit, an_identity_value_still_fails, no_fixture)
+{
+    sc::values own;
+    ASSERT_TRUE(own.add(kVin, 17, ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION));
+    const uint32_t ident = ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION + 1;
+    EXPECT_EQ(masked(std::string("a") + kVin + "b", SIZE_MAX, sc::kMask, &own)
+                  .found,
+              ident);
+    EXPECT_EQ(masked(std::string(",") + kVin + ",", SIZE_MAX, sc::kMask, &own)
+                  .found,
+              ident);
+    EXPECT_EQ(masked(std::string(",") + kVin + ",", 5, sc::kMask, &own).found,
+              ident);
+}
+
 TEST(ScrubMaskTest, AShiftedHitMasksTheWholeVinItOverlaps)
 {
     CASE_ROWS_RUN(shifted_hit);

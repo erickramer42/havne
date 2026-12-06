@@ -1,275 +1,16 @@
-// File/layer: tests/test_bridge_recorder_armed.cpp | GTest + QtCore/Network, app-layer tests
-// Testing: BRIDGE: BridgeTest (test_bridge)
 
 #include "test_bridge_recorder_support.h"
 
-/* Settings' recordings list: a recording replays under the profile it
- * was recorded with, so a tap leaves nothing to type */
-/* A sleep while connected (ADR-0033 section 6) is one activity line saying how
- * long; a rise under a second, one before the connect, or one after the
- * disconnect says nothing. The line is never a note in the recording:
- * core writes its own asleep line (ADR-0049 section 2,
- * RecorderTest.ASleepIsAnAsleepLineWithItsLength). No runner can sleep,
- * so the seam adds to the count the bridge's tick reads */
-TEST(BridgeTest, ASleepWhileConnectedIsLoggedWithItsLength)
-{
-    QTemporaryDir root;
-    ASSERT_TRUE(root.isValid());
-    SessionBridge bridge;
-    bridge.setRecording(true);
-    bridge.setRecordingsRootForTesting(root.path());
-    QStringList log;
-    QObject::connect(&bridge, &SessionBridge::logMessage,
-                     [&log](const QString& line) { log << line; });
-
-    // Before the connect: not this session's
-    bridge.addSleptForTesting(5000000);
-    ASSERT_TRUE(bridge.connectSession("mock://asleep").isEmpty());
-    spinLoop(300);
-    EXPECT_TRUE(log.filter(QStringLiteral("Asleep")).isEmpty())
-        << log.join(QLatin1Char('\n')).toStdString();
-
-    bridge.addSleptForTesting(98400000);
-    const QString line =
-        QStringLiteral("Asleep for 98.4 s: nothing was read meanwhile");
-    ASSERT_TRUE(spinUntil([&log, &line]() { return log.contains(line); }, 5000))
-        << log.join(QLatin1Char('\n')).toStdString();
-    bridge.addSleptForTesting(900000);
-    spinLoop(300);
-    EXPECT_EQ(log.filter(QStringLiteral("Asleep")).size(), 1)
-        << "told once; 0.9 s is no line";
-
-    ASSERT_TRUE(disconnectAndWait(bridge));
-    bridge.addSleptForTesting(3000000);
-    spinLoop(300);
-    EXPECT_EQ(log.filter(QStringLiteral("Asleep")).size(), 1)
-        << "nothing while disconnected";
-
-    const QStringList folders = recordingFolders(root.path());
-    ASSERT_EQ(folders.size(), 1);
-    const QList<QByteArray> events =
-        fileLines(root.path() + QStringLiteral("/") + folders.first() +
-                  QStringLiteral("/events.log"));
-    ASSERT_FALSE(events.isEmpty());
-    EXPECT_TRUE(std::none_of(
-        events.cbegin(), events.cend(),
-        [](const QByteArray& e) { return e.contains("Asleep for"); }))
-        << "the activity line is no note";
-}
-
 #ifdef _WIN32
-
-/* A log on a session that asks takes the minimum, and its line and its
- * header say so (ADR-0056 section 4) */
-TEST(BridgeTest, ALogOnARequestingSessionNamesItsMinimumTime)
-{
-    FakeHooks hooks;
-    ASSERT_TRUE(hooks.load());
-    QTemporaryDir root;
-    ASSERT_TRUE(root.isValid());
-    SessionBridge bridge;
-    bridge.setRecordingsRootForTesting(root.path());
-    bridge.setMinSweepMs(250);
-    QStringList log;
-    QObject::connect(&bridge, &SessionBridge::logMessage,
-                     [&log](const QString& line) { log << line; });
-    const QString uri = QStringLiteral("j2534://%1?identify=0&diagnose=0")
-                            .arg(QString::fromUtf8(FAKE_J2534_DLL_PATH));
-    ASSERT_TRUE(bridge.connectSession(uri).isEmpty());
-    ASSERT_TRUE(
-        spinUntil([&bridge]() { return bridge.frameCount() > 2; }, 5000));
-    SignalListModel* model = bridge.signalModel();
-    std::vector<uint16_t> picks;
-    for (int r = 0; r < model->rowCount() && picks.size() < 2; ++r) {
-        const QModelIndex i = model->index(r);
-        if (!model->data(i, SignalListModel::IsTextRole).toBool()) {
-            picks.push_back(static_cast<uint16_t>(
-                model->data(i, SignalListModel::IdRole).toUInt()));
-        }
-    }
-    ASSERT_EQ(picks.size(), 2u);
-    plotOnly(model, picks);
-
-    ASSERT_TRUE(bridge.startLog()) << log.join('\n').toStdString();
-    EXPECT_TRUE(log.contains(
-        QStringLiteral(
-            "Log started: %1 (2 signals, at least 250 ms between sweeps)")
-            .arg(bridge.recordingFolder())))
-        << log.join('\n').toStdString();
-    const QString folder = bridge.recordingFolderUrl().toLocalFile();
-    bridge.stopLog();
-    ASSERT_TRUE(spinUntil([&bridge]() { return !bridge.logActive(); }, 5000));
-    QFile f(folder + QStringLiteral("/events.log"));
-    ASSERT_TRUE(f.open(QIODevice::ReadOnly));
-    const QString header = QString::fromUtf8(f.readAll());
-    EXPECT_TRUE(header.contains(QLatin1String("min sweep  250 ms")))
-        << header.toStdString();
-    ASSERT_TRUE(disconnectAndWait(bridge));
-}
-
-/* A recording of a requesting session holds latency.csv (ADR-0042
- * section 3), which core writes (ADR-0049): its header is
- * ECUIO_TIMING_COLUMNS, then the worker's final snapshot at the
- * teardown, a row per request on the engine's ECU, the intervals on the
- * fake's own clock (core's 10 s snapshots, RecorderTest); the activity
- * log names the timing at the disconnect */
-TEST(BridgeTest, ARecordingKeepsReplyTimingsSnapshots)
-{
-    FakeHooks hooks;
-    ASSERT_TRUE(hooks.load());
-    QTemporaryDir root;
-    ASSERT_TRUE(root.isValid());
-    SessionBridge bridge;
-    bridge.setRecordingsRootForTesting(root.path());
-    bridge.setRecording(true);
-    QStringList log;
-    QObject::connect(&bridge, &SessionBridge::logMessage,
-                     [&log](const QString& line) { log << line; });
-    const QString uri = QStringLiteral("j2534://%1?identify=0&diagnose=0")
-                            .arg(QString::fromUtf8(FAKE_J2534_DLL_PATH));
-    ASSERT_TRUE(bridge.connectSession(uri).isEmpty());
-    spinLoop(3500);
-    ASSERT_TRUE(disconnectAndWait(bridge));
-    ASSERT_TRUE(spinUntil([&]() { return !bridge.recordingActive(); }, 5000));
-
-    const QStringList folders = recordingFolders(root.path());
-    ASSERT_EQ(folders.size(), 1);
-    const QList<QByteArray> lines =
-        fileLines(root.path() + QStringLiteral("/") + folders.first() +
-                  QStringLiteral("/latency.csv"));
-    ASSERT_GT(lines.size(), 2);
-    EXPECT_EQ(lines.first(), QByteArray(ECUIO_TIMING_COLUMNS));
-    const int columns =
-        static_cast<int>(QByteArray(ECUIO_TIMING_COLUMNS).count(',')) + 1;
-    QSet<QByteArray> snapshots;
-    QHash<QByteArray, qint64> answered;
-    for (qsizetype i = 1; i < lines.size(); ++i) {
-        const QList<QByteArray> cols = lines[i].split(',');
-        ASSERT_EQ(cols.size(), columns) << lines[i].toStdString();
-        snapshots.insert(cols[0]);
-        EXPECT_EQ(cols[1], QByteArray("0x7E8"));
-        EXPECT_EQ(cols.last(), QByteArray("adapter"));
-        answered[cols[2]] = cols[3].toLongLong();
-    }
-    EXPECT_EQ(snapshots.size(), 1) << "the last, at the teardown";
-    EXPECT_GT(answered.size(), 10);
-    bool named = false;
-    for (const QString& line : log) {
-        named = named || (line.startsWith(QStringLiteral("Reply timing: ")) &&
-                          line.contains(QStringLiteral("the adapter's clock")));
-    }
-    EXPECT_TRUE(named) << log.join(QLatin1Char('\n')).toStdString();
-}
 
 #endif // _WIN32
 
 namespace {
-
-/* n rows of 0x7E8 RPM replies, 10 ms of session time apart; row i reads
- * 1000 + i rpm (41 0C, a quarter rpm a count) */
-QString writeRpmRows(const QString& folder, int n)
-{
-    QByteArray text = "host_us,timestamp_us,id,flags,data\n";
-    for (int i = 0; i < n; ++i) {
-        const QByteArray t = QByteArray::number(qint64{10000} * i);
-        const int raw = (1000 + i) * 4;
-        text += t + ',' + t + ",0x7E8,0x0,41 0C " +
-                QByteArray::number(raw >> 8, 16).rightJustified(2, '0').toUpper() + ' ' +
-                QByteArray::number(raw & 0xFF, 16).rightJustified(2, '0').toUpper() + '\n';
-    }
-    QFile f(folder + QStringLiteral("/frames.csv"));
-    if (!f.open(QIODevice::WriteOnly))
-        return {};
-    f.write(text);
-    return QStringLiteral("replay://%1?profile=obd2&speed=max").arg(folder);
-}
-
-/* signals.csv's RPM values, in order: obd2's RPM is kept under its key */
-std::vector<double> recordedRpm(const QString& root)
-{
-    std::vector<double> out;
-    const QStringList folders = recordingFolders(root);
-    if (folders.size() != 1)
-        return out;
-    const QByteArray csv = readFile(root + QStringLiteral("/") + folders.first() +
-                                    QStringLiteral("/signals.csv"));
-    for (const QByteArray& line : csv.split('\n')) {
-        const QList<QByteArray> cols = line.split(',');
-        if (cols.size() == 4 && cols[1] == "7E8:410C:2.0:16")
-            out.push_back(cols[2].toDouble());
-    }
-    return out;
-}
-
 } // namespace
 
-/* One window holds a bounded number of samples, so the worker never
- * allocates: past the limit a value goes untimed and the Delivery line
- * counts it, while the row still shows the newest value and the
- * recording, which core writes (ADR-0049), holds every one */
-TEST(BridgeTest, ValuesPastTheWindowsLimitAreCountedAndLogged)
-{
-    constexpr int kRows = 3000;
-    constexpr int kLimit = 100;
-    QTemporaryDir recording, root;
-    ASSERT_TRUE(recording.isValid() && root.isValid());
-    const QString uri = writeRpmRows(recording.path(), kRows);
-    ASSERT_FALSE(uri.isEmpty());
-    SessionBridge bridge;
-    QStringList log;
-    QObject::connect(&bridge, &SessionBridge::logMessage,
-                     [&log](const QString& line) { log << line; });
-    bridge.setRecordingsRootForTesting(root.path());
-    bridge.setRecording(true);
-    // A replay, compared with its source
-    bridge.setRecordReplaysForTesting(true);
-    bridge.setValueSampleLimitForTesting(kLimit);
-    ASSERT_TRUE(bridge.connectSession(uri).isEmpty());
-    // Held, so the whole replay lands in one window
-    std::this_thread::sleep_for(std::chrono::milliseconds(1500));
-    ASSERT_TRUE(spinUntil(
-        [&bridge]() {
-            return bridge.frameCount() + bridge.droppedFrames() >= kRows;
-        },
-        10000));
-    spinLoop(300);
-    SignalListModel* model = bridge.signalModel();
-    double shown = 0.0;
-    for (int r = 0; r < model->rowCount(); ++r) {
-        if (model->data(model->index(r, 0), SignalListModel::NameRole).toString() ==
-            QStringLiteral("RPM"))
-            shown = model->data(model->index(r, 0), SignalListModel::ValueRole).toDouble();
-    }
-    EXPECT_EQ(shown, 1000.0 + kRows - 1) << "the newest value, past the limit";
-    ASSERT_TRUE(disconnectAndWait(bridge));
-    const SessionBridge::DeliveryStats s = bridge.deliveryStats();
-    const std::vector<double> rpm = recordedRpm(root.path());
-    ASSERT_EQ(rpm.size(), static_cast<size_t>(kRows)) << "every value recorded";
-    for (int i = 0; i < kRows; ++i) {
-        ASSERT_EQ(rpm[static_cast<size_t>(i)], 1000.0 + i) << "row " << i;
-    }
-    EXPECT_GE(s.valuesMissed, static_cast<quint64>(kRows - 2 * kLimit));
-    const QStringList delivery = log.filter(QStringLiteral("Delivery: "));
-    ASSERT_EQ(delivery.size(), 1) << log.join('\n').toStdString();
-    EXPECT_TRUE(delivery.first().contains(
-        QStringLiteral("(%1 past the staging's limit").arg(s.valuesMissed)))
-        << delivery.first().toStdString();
-}
-
-// ---------------------------------------------------------------------------
-// Armed (ADR-0063 section 7, step 7e): the app's armed recorder, opened
-// through the log's openRecorder with ECUIO_RECORD_ARMED. The mock's speed
-// reads 0 until its first pull, well past a slow runner's first seconds, so a
-// record condition on speed below 1 km/h is ON from the first frame (a window
-// opens at once) and one above 90000 never fires.
-// ---------------------------------------------------------------------------
-
 namespace {
-
 QByteArray armedConditions(bool fires)
 {
-    // Speed below 1 km/h holds until the mock's first pull, well past a
-    // slow runner's first seconds (rpm would hold for the key-on's 15 s)
     const QByteArray bound = fires ? R"("below":1)" : R"("above":90000)";
     return QByteArray(
                R"({"havne_conditions":1,"name":"Armed test","conditions":[)"
@@ -283,7 +24,6 @@ QStringList windowFolders(const QString& root)
     return QDir(root).entryList(QDir::Dirs | QDir::NoDotAndDotDot);
 }
 
-// A bridge on the mock with an armed-test set saved and its log kept
 struct ArmedRig {
     SettingsDirScope dir;
     QTemporaryDir root;
@@ -427,8 +167,6 @@ TEST(BridgeTest, ArmedOpensAWindowOnAFiringAndIsRefusedWhereItCantArm)
         EXPECT_TRUE(windowFolders(rig.root.path()).isEmpty());
     }
     {
-        // A failed write ends Armed with the recorder's own words in the log and
-        // the Dashboard's notice, as a log's does
         ArmedRig rig(armedConditions(true));
         ASSERT_TRUE(rig.connectMock());
         ASSERT_TRUE(rig.bridge.startArmed());

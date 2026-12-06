@@ -1,6 +1,6 @@
 // File/layer: core/src/recorder_attach.cpp | C++17, Qt-free; attaching a
-//             recorder: its open and the session's record call (ADR-0049
-//             section 3, armed too: ADR-0063)
+//             recorder: its open and the session's record call (ADR-0049,
+//             armed too: ADR-0063)
 // Testing: UNIT: RecorderTest, ConditionRecordingTest,
 //          ArmedRecorderTest, CoreConversationTest (test_core);
 //          BRIDGE: BridgeTest (test_bridge);
@@ -95,7 +95,7 @@ ecuio_status_t attach_check(ecuio_session_t* session,
         return ECUIO_ERR_SESSION_CLOSED;
     }
     /* A recorder has one session ever; a session one recorder at a time
-     * (ADR-0056 section 3), judged under the link's mutex below */
+     * (ADR-0056), judged under the link's mutex below */
     if (recorder->attached.load()) {
         return ECUIO_ERR_INVALID_ARGUMENT;
     }
@@ -200,7 +200,7 @@ void header_top(const ecuio_session_t* session,
     }
 }
 
-/* A session attached to after start (ADR-0056 section 3) says what it
+/* A session attached to after start (ADR-0056) says what it
  * had come to: its focus in pick order (none: no line) and, once
  * started, the link's state and episodes in the link lines' words, so a
  * reader needn't wait for a transition */
@@ -330,7 +330,7 @@ ecuio_status_t attach_prepare(ecuio_session_t* session,
 }
 
 /* An armed recorder that nothing could open a window for is refused, so
- * the caller learns it now (ADR-0063 section 7): true with the detail
+ * the caller learns it now (ADR-0063): true with the detail
  * set */
 bool attach_armed_refused(
     const ecuio_recorder_t* recorder,
@@ -619,7 +619,7 @@ ecuio_status_t ecuio_recorder_signal_file(ecuio_recorder_t* recorder,
         return s;
     }
     /* A merged set names each part that is a plugin's variant, in merge
-     * order (ADR-0065 section 9); a variant's file names its own */
+     * order (ADR-0065); a variant's file names its own */
     std::string plugins;
     try {
         plugins = file->plugin;

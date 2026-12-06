@@ -7,7 +7,7 @@
 // requests sends each request as ISO-TP (isotp.h) through the transport's
 // CAN_RAW socket, answers each First Frame with Flow Control and
 // dispatches whole messages; the rate's proof decides when its rotation
-// starts. A request longer than a frame (a talk, ADR-0066 section 2.4)
+// starts. A request longer than a frame (a talk, ADR-0066)
 // goes out by socketcan_send.h's rules. The transport itself is
 // socketcan_transport.cpp's.
 
@@ -659,7 +659,7 @@ void read_pass(ecuio_socketcan_transport* t, worker_state& w, int ready)
         std::memcpy(&can_id, raw, 4);
         const uint8_t len = raw[4];
         /* This socket's own frame, back: its stamp can trail the
-         * frames it brought on by a stall (ADR-0032's appendix
+         * frames it brought on by a stall (ADR-0032
          * "frames out of order"), and nothing reads it, so it leaves
          * the clock alone */
         const bool own = (msg.msg_flags & MSG_CONFIRM) != 0;
@@ -726,14 +726,19 @@ void serve_session(ecuio_socketcan_transport* t, worker_state& w)
     (void)ecuio_take_modules(s, &e, w.modules_seen, now_us(t));
     follow_modules(t, w);
     ecuio_step_conversations(s, &e, now_us(t));
-    if (e.aside_due) {
+    if (e.aside_due && t->proof.halted) {
+        e.aside_due = false;
+        e.aside_len = 0;
+    } else if (e.aside_due && !w.sends.send.active && !t->proof.confirming) {
         e.aside_due = false;
         isotp_can f;
         f.id = e.aside_tx;
         f.data[0] = e.aside_len;
         std::memcpy(f.data + 1, e.aside, e.aside_len);
         isotp_pad(&f, 1u + e.aside_len);
-        (void)write_frame(t->fd, f, e.aside_tx > 0x7FFu);
+        if (!write_frame(t->fd, f, e.aside_tx > 0x7FFu)) {
+            e.aside_len = 0;
+        }
     }
     for (uint32_t c = 0; c < t->chan_count; ++c) {
         ecuio_publish_support(s, e, c, t->rx_ids[c], w.published[c]);
@@ -756,7 +761,7 @@ void end_worker(ecuio_socketcan_transport* t, worker_state& w)
 
 namespace ecuio_socketcan {
 
-/* A requesting session's worker (ADR-0040 sections 3 and 5): each pass
+/* A requesting session's worker (ADR-0040): each pass
  * expires the engine's waits, judges a request whose echo is late, sends
  * the next request due (one awaiting its echo at a time), waits on the
  * socket until the next event, then takes every frame waiting: an error

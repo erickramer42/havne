@@ -2,10 +2,10 @@
 //             header-only; no platform headers
 // Testing: UNIT: SimEcuTest, SimAskTest (test_obd2); fuzz_sim
 //
-// The simulated ECU's faults (ADR-0046, ADR-0041 section 4): which
+// The simulated ECU's faults (ADR-0046, ADR-0041): which
 // replies the URI's faults= breaks, how each is broken, and the
 // grammar that reads them. A fault is every module's, each on its own
-// count, or aimed at one module by its reply ID (ADR-0065 section 10);
+// count, or aimed at one module by its reply ID (ADR-0065);
 // relock is the simulated gateway's alone, which its verdict applies.
 
 #ifndef ECUIO_SIM_FAULTS_H
@@ -16,7 +16,7 @@
 #include <cstdio>
 #include <cstring>
 
-/* Every Nth reply of its kind, 0 = never (ADR-0041 section 4) */
+/* Every Nth reply of its kind, 0 = never (ADR-0041) */
 struct ecuio_sim_faults {
     uint32_t silent = 0;
     uint32_t late = 0;

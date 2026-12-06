@@ -49,6 +49,17 @@ QString BridgeFormats::folderLabel(const QString& label)
     return out;
 }
 
+QString SessionBridge::sessionNotice(bool relaying, const QString& adapterUri,
+                                     const QString& connectedLabel,
+                                     bool recording)
+{
+    if (relaying) {
+        return tr("Relaying %1 to a computer").arg(uriLabelFor(adapterUri));
+    }
+    const QString text = tr("Connected to %1").arg(connectedLabel);
+    return recording ? tr("%1 · recording").arg(text) : text;
+}
+
 /* The URI as the header pill and the Dashboard show it. A direct-load
  * selector (one holding a separator, as resolve_uri tells a path from a
  * vendor name) is cut to the DLL's file name, j2534://.../vendor.dll, so
@@ -137,7 +148,7 @@ QString BridgeFormats::sessionInfoText(const ecuio_session_info_t& info)
         const bool loop = (info.flags & ECUIO_SESSION_INFO_REPLAY_LOOP) != 0;
         const bool faults =
             (info.flags & ECUIO_SESSION_INFO_REPLAY_FAULTS) != 0;
-        // A last row cut short by a crash or a power cut (ADR-0049 section 7)
+        // A last row cut short by a crash or a power cut (ADR-0049)
         const QString torn =
             info.replay_rows_torn != 0
                 ? QStringLiteral(", its last row cut short and left out")

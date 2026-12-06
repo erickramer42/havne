@@ -33,14 +33,14 @@
 namespace ecuio_elm327 {
 
 /* The serial rate a wired ELM327 starts at with its rate pin high; the
- * other is 9600 (ADR-0026 section 2). */
+ * other is 9600 (ADR-0026). */
 constexpr uint32_t ELM327_SERIAL_DEFAULT = 38400;
 constexpr uint32_t ELM327_SERIAL_MIN = 300;
 constexpr uint32_t ELM327_SERIAL_MAX = 4000000;
 constexpr unsigned long ELM327_CAN_BAUD_DEFAULT = 500000;
 
 /* No line and no prompt this long: the adapter, or the link to it, has
- * failed (ADR-0026 section 6). Counted from the last line, so a pending reply's
+ * failed (ADR-0026). Counted from the last line, so a pending reply's
  * wait (an STN listening past 7F xx 78) never runs into it. */
 constexpr uint32_t ELM327_PROMPT_TIMEOUT_MS = 5000;
 
@@ -89,7 +89,7 @@ enum class elm327_io {
     silent,  /* no line and no prompt for ELM327_PROMPT_TIMEOUT_MS */
     failed,  /* the port failed */
     stopped, /* the session is closing */
-    reset    /* the adapter reset on its own (ADR-0026 section 6) */
+    reset    /* the adapter reset on its own (ADR-0026) */
 };
 
 struct ecuio_elm327_transport {
@@ -352,7 +352,7 @@ elm327_io command(transport* t, const char* cmd, bool watch_reset,
     t->slept_at = slept_us();
     if (!t->port.ops->write(t->port.impl, reinterpret_cast<const uint8_t*>(cmd),
                             static_cast<uint32_t>(strlen(cmd)))) {
-        elm327_log_write(t->log, "the port failed (writing %s)", sent);
+        elm327_log_write(t->log, "the port failed (writing %s)", said(t, sent));
         return elm327_io::failed;
     }
     return reply_to(t, sent, on_line);

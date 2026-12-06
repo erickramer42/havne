@@ -125,3 +125,28 @@ TEST(ConditionSessionTest, ADeadlineALinkChangeSettlesFollowsTheLinksLine)
     }
     EXPECT_TRUE(c0) << "the hold's deadline settled at the change";
 }
+
+TEST(ConditionSessionTest, ALinkChangeIsStampedOnTheFramesClock)
+{
+    Session s("mock://x?profile=obd2");
+    ASSERT_NE(s.s, nullptr);
+    s.s->judges_link = true;
+    Seen seen;
+    ASSERT_EQ(ecuio_register_conditions_callback(s.s, on_conditions, &seen),
+              ECUIO_OK);
+    ASSERT_EQ(attach(s.s, condition(0, link_term("hard_failure"))), ECUIO_OK);
+    const host_clock::time_point epoch = host_clock::now();
+    const uint64_t frame_us = 50 * kSecond;
+    const uint64_t frame_host_us = 0;
+    link_health h(s.s->last_error, s.s->error_count, s.s->record_link.get(),
+                  s.s, epoch, &frame_us, &frame_host_us);
+    link_on_read(h, true, false, false);
+    const uint64_t since = static_cast<uint64_t>(
+        std::chrono::duration_cast<std::chrono::microseconds>(
+            host_clock::now() - epoch)
+            .count());
+    std::lock_guard<std::mutex> lock(seen.m);
+    ASSERT_EQ(seen.events.size(), 1u);
+    EXPECT_GE(seen.events[0].timestamp_us, frame_us);
+    EXPECT_LE(seen.events[0].timestamp_us, frame_us + since);
+}

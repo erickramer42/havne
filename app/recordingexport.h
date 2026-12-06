@@ -2,7 +2,7 @@
 // Testing: BRIDGE: RecordingExportTest (test_bridge); QML: QmlTest.recordings*,
 //          QmlTest.phone
 //
-// The Recordings viewer's Export (ADR-0056 sections 5 and 7): the whole of a
+// The Recordings viewer's Export (ADR-0056): the whole of a
 // recording written by core's ecuio_export as pcapng, a wide or long CSV or a
 // folder copy, and the wide CSV's size per row interval
 // (ecuio_export_estimate), each on a thread of its own. Core writes paths and

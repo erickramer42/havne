@@ -2,7 +2,7 @@
 //             no platform headers
 // Testing: UNIT: EngineTalkTest (test_obd2)
 //
-// A talk (ADR-0066 section 2.4): one request of up to ECUIO_ENGINE_PDU_MAX
+// A talk (ADR-0066): one request of up to ECUIO_ENGINE_PDU_MAX
 // bytes that the conversation tier offers a channel, sent through the
 // channel's one-shot slot and settled once. This header is the talk by
 // itself: its state, the door every offer passes, its place in a turn, its

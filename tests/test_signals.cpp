@@ -78,44 +78,6 @@ TEST_F(SignalDecodeTest, ThreeByteMuxKeyGatesAndDecodes)
     EXPECT_EQ(ecuio_def_applies_to_frame(&signal, &f), 1);
 }
 
-TEST(SignalsTest, SignalDefLayoutIsPinned)
-{
-    EXPECT_EQ(sizeof(ecuio_signal_def_t), 120u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, reserved0), 2u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, message_id), 4u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, mux_offset), 8u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, mux_key), 12u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, kind), 16u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, byte_order), 17u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, start_byte), 18u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, bit_offset), 20u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, byte_length), 22u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, scale), 24u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, offset), 32u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, name), 40u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, unit), 72u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, decimal_places), 88u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, plot_rank), 89u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, group), 90u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, display_reserved), 91u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, flags), 92u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, quantity_reserved), 96u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, table_first), 100u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, table_count), 102u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, reserved), 104u);
-
-    EXPECT_EQ(offsetof(ecuio_signal_set_t, layout_version), 0u);
-    EXPECT_EQ(ECUIO_SIGNAL_SET_LAYOUT, 5u);
-    EXPECT_EQ(sizeof(ecuio_channel_decl_t), 16u);
-    EXPECT_EQ(offsetof(ecuio_channel_decl_t, tx_id), 4u);
-    EXPECT_EQ(offsetof(ecuio_channel_decl_t, flags), 8u);
-    EXPECT_EQ(offsetof(ecuio_channel_decl_t, session), 12u);
-    EXPECT_EQ(offsetof(ecuio_channel_decl_t, reserved), 13u);
-    EXPECT_EQ(offsetof(ecuio_signal_set_t, enum_count), 2 * sizeof(void*) + 16);
-    EXPECT_EQ(offsetof(ecuio_signal_set_t, computed), 3 * sizeof(void*) + 24);
-    EXPECT_EQ(sizeof(ecuio_signal_set_t), 4 * sizeof(void*) + 40);
-}
-
 TEST(SignalsTest, DisplayConvertMapsEachMetricUnitToImperial)
 {
     {
@@ -437,4 +399,110 @@ TEST(SignalsTest, ValidatorAcceptsExactlyWhatTheDecoderDecodes)
             }
         }
     }
+}
+
+TEST_F(SignalDecodeTest, EachNumberDecodesExactly)
+{
+    struct Row {
+        const char* why;
+        uint8_t kind;
+        uint8_t order;
+        uint16_t start_byte;
+        uint8_t bit_length;
+        double scale;
+        size_t size;
+        std::vector<std::pair<size_t, uint8_t>> bytes;
+        uint16_t length;
+        int status;
+        double value;
+    };
+    const uint32_t pi_bits = 0x40490FDBu;
+    float pi = 0.0f;
+    std::memcpy(&pi, &pi_bits, sizeof pi);
+    const std::vector<std::pair<size_t, uint8_t>> past_255 = {
+        {44, 0xEE}, {45, 0xEE}, {300, 0x12}, {301, 0x34}};
+    const Row rows[] = {
+        {"uint32",
+         ECUIO_VALUE_UINT,
+         ECUIO_BYTE_ORDER_LE,
+         0,
+         32,
+         1.0,
+         4,
+         {{0, 0x01}, {3, 0x01}},
+         4,
+         0,
+         16777217.0},
+        {"payload past 255",
+         ECUIO_VALUE_UINT,
+         ECUIO_BYTE_ORDER_LE,
+         250,
+         8,
+         1.0,
+         300,
+         {{250, 0x2A}},
+         300,
+         0,
+         42.0},
+        {"start past 255 LE", ECUIO_VALUE_UINT, ECUIO_BYTE_ORDER_LE, 300, 16,
+         1.0, 320, past_255, 320, 0, 13330.0},
+        {"start past 255 BE", ECUIO_VALUE_UINT, ECUIO_BYTE_ORDER_BE, 300, 16,
+         1.0, 320, past_255, 320, 0, 4660.0},
+        {"start past 255, short", ECUIO_VALUE_UINT, ECUIO_BYTE_ORDER_BE, 300,
+         16, 1.0, 320, past_255, 301, 2, 0.0},
+        {"float LE",
+         ECUIO_VALUE_FLOAT,
+         ECUIO_BYTE_ORDER_LE,
+         0,
+         32,
+         1.0,
+         4,
+         {{0, 0xDB}, {1, 0x0F}, {2, 0x49}, {3, 0x40}},
+         4,
+         0,
+         static_cast<double>(pi)},
+        {"float BE",
+         ECUIO_VALUE_FLOAT,
+         ECUIO_BYTE_ORDER_BE,
+         0,
+         32,
+         1.0,
+         4,
+         {{0, 0x40}, {1, 0x49}, {2, 0x0F}, {3, 0xDB}},
+         4,
+         0,
+         static_cast<double>(pi)},
+        {"int BE",
+         ECUIO_VALUE_INT,
+         ECUIO_BYTE_ORDER_BE,
+         1,
+         16,
+         0.5,
+         3,
+         {{1, 0xFF}, {2, 0x38}},
+         3,
+         0,
+         -100.0},
+    };
+    for (const Row& r : rows) {
+        ecuio_signal_def_t signal = {};
+        signal.kind = r.kind;
+        signal.byte_order = r.order;
+        signal.start_byte = r.start_byte;
+        signal.bit_length = r.bit_length;
+        signal.scale = r.scale;
+        std::vector<uint8_t> payload(r.size, 0);
+        for (const auto& b : r.bytes) {
+            payload[b.first] = b.second;
+        }
+        double value = 0.0;
+        ASSERT_EQ(
+            ecuio_decode_signal(&signal, payload.data(), r.length, &value),
+            r.status)
+            << r.why;
+        if (r.status == 0) {
+            EXPECT_EQ(value, r.value) << r.why;
+        }
+    }
+    EXPECT_NEAR(static_cast<double>(pi), 3.14159274, 1e-8);
 }

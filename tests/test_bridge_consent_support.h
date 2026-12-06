@@ -17,7 +17,6 @@
 #include <algorithm>
 #include <string>
 
-// The bridge, its log, and the plugin imported into the case's store
 struct ConsentCase {
     SettingsDirScope scope;
     FakeHooks hooks;
@@ -26,8 +25,6 @@ struct ConsentCase {
     QString print; // 64 hex digits
     QStringList log;
 
-    // package (made3() by default) into the store bridge reads; false on
-    // a failure, said
     bool
     setUp(SessionBridge& bridge,
           const std::string& package = conversation_session::made3().json())
@@ -110,7 +107,6 @@ inline bool answersConsent(SessionBridge& bridge, const QString& uri,
     return connects(bridge);
 }
 
-// Whether channel 0's module is talked to within ms
 inline bool talks(SessionBridge& bridge, int ms)
 {
     return spinUntil(

@@ -3,7 +3,7 @@
 
 import QtQuick
 
-// The screen-stays-awake rule of ADR-0059 section 6: while a session is
+// The screen-stays-awake rule of ADR-0059: while a session is
 // connected and the app is in front, the phone's screen doesn't sleep if it
 // has external power or the Dash page is showing. Power is read every 5 s
 // rather than through a receiver. The desktop form never asks.

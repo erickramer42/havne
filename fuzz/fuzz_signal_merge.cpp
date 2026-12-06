@@ -1,11 +1,11 @@
 // File/layer: fuzz/fuzz_signal_merge.cpp | C++17, Qt-free, libFuzzer
-// Testing: FUZZ: signal files merged into one set (ADR-0065 section 9,
+// Testing: FUZZ: signal files merged into one set (ADR-0065,
 //          ecuio_signal_file_merge)
 //
 // The first byte's low two bits are the base flags (obd2 whole, its
 // modules alone; both is a refusal); the rest, cut at
 // each 0x1E byte, is up to four signal files. Those that load at a set's
-// bounds are the parts, in their order. fuzz/README.md lists what each
+// bounds are the parts, in their order. docs/testing.md lists what each
 // input must hold to.
 
 #include <ecuio/core.h>
