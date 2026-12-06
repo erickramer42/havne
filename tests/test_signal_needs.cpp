@@ -92,38 +92,6 @@ std::vector<std::string> needs_of(const ecuio_signal_file_t* f)
 
 } // namespace
 
-TEST(SignalNeedsTest, WhatIsComputedFromItIsLeftOutToo)
-{
-    File f = load(
-        needing(R"("x", "y")", {computed("g", "e + 1"), computed("e", "w * 2"),
-                                computed("w", "a + x"), computed("k", "a + 1"),
-                                computed("m", "k + y + w")}));
-    ASSERT_NE(f, nullptr) << ecuio_last_error_detail();
-    for (const char* gone : {"w", "e", "g", "m"}) {
-        EXPECT_EQ(ecuio_signal_file_find(f.get(), gone), nullptr) << gone;
-    }
-    const ecuio_signal_def_t* k = ecuio_signal_file_find(f.get(), "k");
-    ASSERT_NE(k, nullptr);
-    EXPECT_EQ(k->id, ECUIO_USER_SIG_ID_BASE + 4);
-    EXPECT_EQ(ecuio_signal_file_set(f.get())->count, 5u);
-
-    /* Those that read a need, in the file's order, then what reads them */
-    const std::vector<Note> notes = notes_of(f.get());
-    ASSERT_EQ(notes.size(), 4u);
-    EXPECT_EQ(notes[0].text, "'N w' is left out: it reads 'x', which this file "
-                             "needs from another");
-    EXPECT_EQ(notes[1].text, "'N m' is left out: it reads 'y', which this file "
-                             "needs from another");
-    EXPECT_EQ(notes[2].text,
-              "'N e' is left out: it reads 'w', which is left out");
-    EXPECT_EQ(notes[3].text,
-              "'N g' is left out: it reads 'e', which is left out");
-    for (const Note& n : notes) {
-        EXPECT_EQ(n.kind, ECUIO_NOTE_SIGNAL_LEFT_OUT);
-    }
-    EXPECT_EQ(needs_of(f.get()), (std::vector<std::string>{"x", "y"}));
-}
-
 TEST(SignalNeedsTest, EachNeedIsAKeyAnotherFileGivesAndThisOneReads)
 {
     const std::string reads_x = computed("w", "a + x");

@@ -1,11 +1,3 @@
-// File/layer: tests/test_signal_merge.cpp | C++17, Qt-free, every platform
-// Testing: UNIT: MergeTest (test_signals)
-//
-// ecuio_signal_file_merge (ADR-0065 section 9): a later part's signal in
-// the place of an earlier one's of its key or its address, the keys it
-// keeps, obd2 never replaced, computed signals across parts, and each
-// note's sentence. The modules, bounds and refusals are in
-// test_signal_merge_bounds.cpp.
 
 #include "test_signal_merge_support.h"
 
@@ -32,8 +24,6 @@ uint16_t input_of(const ecuio_signal_file_t* f, const char* key,
 
 } // namespace
 
-// A signal replaced leaves its key with the one that stands; a later
-// part that defines that key afresh takes it
 TEST(MergeTest, AnOwnKeyTakesAKeyKeptForAReplacedSignal)
 {
     File a = load(doc("Alpha", num("a", "D100")));
@@ -54,7 +44,6 @@ TEST(MergeTest, AnOwnKeyTakesAKeyKeptForAReplacedSignal)
     EXPECT_EQ(taken.other_part, 1u);
     EXPECT_EQ(taken.def, place_of(f, "a"));
 
-    /* A note follows its signal to the one that stands there in the end */
     File d = load(doc("Delta", num("y", "D100")));
     const Merged twice = merge({a.get(), b.get(), d.get()});
     ASSERT_EQ(twice.status, ECUIO_OK) << twice.words;
@@ -66,12 +55,8 @@ TEST(MergeTest, AnOwnKeyTakesAKeyKeptForAReplacedSignal)
     EXPECT_EQ(both[0].part, 1u) << "the note is still Beta's over Alpha's";
 }
 
-// obd2's signals are never replaced: not by a signal of an obd2 name, not
-// by one at an obd2 address, not by a format 2 part that alone stood in
-// an obd2 signal's place
 TEST(MergeTest, NoObd2SignalIsReplaced)
 {
-    /* Alone, Old's "RPM" stands in obd2's place and half reads it */
     File old = load(doc("Old",
                         num("my_rpm", "D100", "", "RPM") + "," +
                             calc("half", "obd2.rpm / 2") + "," +
@@ -101,7 +86,6 @@ TEST(MergeTest, NoObd2SignalIsReplaced)
     EXPECT_EQ(keys_of(f),
               (Words{"my_rpm", "half", "slow", "pid_rpm", "named"}));
     EXPECT_EQ(ecuio_signal_file_find(f, "my_rpm")->id, ECUIO_USER_SIG_ID_BASE);
-    /* "obd2.<key>" reads obd2's, whatever its part read alone */
     EXPECT_EQ(input_of(f, "half"), ECUIO_OBD2_SIG_RPM_ID);
     EXPECT_EQ(ecuio_signal_file_def_part(f, &set->defs[0]),
               ECUIO_SIGNAL_PART_NONE);
@@ -112,11 +96,9 @@ TEST(MergeTest, NoObd2SignalIsReplaced)
     EXPECT_EQ(notes_of(f)[0].part, 0u);
     ASSERT_LT(notes_of(f)[0].base_def, obd2->count);
     EXPECT_EQ(set->defs[notes_of(f)[0].base_def].id, ECUIO_OBD2_SIG_RPM_ID);
-    /* sha256("obd2\nuser.old\nuser.fresh\n"): the base is in the name */
     EXPECT_EQ(
         std::string(ecuio_signal_file_profile(f)).compare(0, 7, "merged."), 0);
 
-    /* Two readers of obd2's are counted */
     File two = load(doc("Old",
                         num("my_rpm", "D100", "", "RPM") + "," +
                             calc("half", "obd2.rpm / 2") + "," +
@@ -131,10 +113,6 @@ TEST(MergeTest, NoObd2SignalIsReplaced)
                      "obd2's"}));
 }
 
-// The note of a signal that stood in an obd2 signal's place follows it to
-// the signal a later part put there and still names obd2's def, so what
-// showed the one can show the other; with nothing standing there it isn't
-// given
 TEST(MergeTest, TheNoteBesideObd2FollowsTheSignalThatStands)
 {
     File old =
@@ -164,7 +142,6 @@ TEST(MergeTest, TheNoteBesideObd2FollowsTheSignalThatStands)
         << "obd2's def, whichever signal stands beside it";
     EXPECT_EQ(notes_of(f)[1].base_def, UINT32_MAX) << "a replacement's note";
 
-    /* What took its place is left out: nothing is beside obd2's */
     File unmet = load(doc("Unmet", calc("my_rpm", "130 - oil"),
                           R"("needs":["oil"],)", 3, ""));
     ASSERT_NE(unmet, nullptr) << ecuio_last_error_detail();
@@ -181,8 +158,6 @@ TEST(MergeTest, TheNoteBesideObd2FollowsTheSignalThatStands)
     }
 }
 
-// A format 1 or 2 part may read one field as a number and as an enum:
-// both stay, and a later part's signal at that address replaces both
 TEST(MergeTest, AFormat2PartsTwoAtOneAddressStayTogether)
 {
     const std::string pair =
@@ -212,8 +187,6 @@ TEST(MergeTest, AFormat2PartsTwoAtOneAddressStayTogether)
     EXPECT_EQ(replaced_keys(under.file.get(), "gear"), (Words{"g2"}));
 }
 
-// What the set can't compute is left out with a note, and what is
-// computed from it, never a refusal
 TEST(MergeTest, WhatTheSetCannotComputeIsLeftOut)
 {
     const std::string needing =
@@ -224,7 +197,6 @@ TEST(MergeTest, WhatTheSetCannotComputeIsLeftOut)
     File b = load(needing);
     ASSERT_NE(b, nullptr) << ecuio_last_error_detail();
 
-    /* A need no part gives */
     const Merged unmet = merge({b.get()});
     ASSERT_EQ(unmet.status, ECUIO_OK) << unmet.words;
     EXPECT_EQ(keys_of(unmet.file.get()), (Words{"plain"}));
@@ -240,7 +212,6 @@ TEST(MergeTest, WhatTheSetCannotComputeIsLeftOut)
     EXPECT_EQ(gone.part, 0u);
     EXPECT_EQ(gone.other_part, ECUIO_SIGNAL_PART_NONE);
 
-    /* A need met by a text */
     File text =
         load(doc("Alpha", R"({"key":"oil","name":"N oil","kind":"text",)"
                           R"("read":{"service":"22","number":"D100"},)"
@@ -252,7 +223,6 @@ TEST(MergeTest, WhatTheSetCannotComputeIsLeftOut)
               "8: 'C margin' (Beta) is left out: it reads 'oil', which is "
               "text");
 
-    /* A circle through two parts */
     File one = load(doc("One", num("a", "D100") + "," + calc("c1", "c2 + 1"),
                         R"("needs":["c2"],)"));
     File two =
@@ -267,7 +237,6 @@ TEST(MergeTest, WhatTheSetCannotComputeIsLeftOut)
                      "8: 'C c2' (Two) is left out: it is on a circle of "
                      "computed signals, or reads one that is"}));
 
-    /* A chain 9 deep: the ninth alone goes */
     std::string chain = num("x", "D100") + "," + calc("c1", "x + 1");
     for (int i = 2; i <= 8; ++i) {
         chain += "," + calc("c" + std::to_string(i),
@@ -284,7 +253,6 @@ TEST(MergeTest, WhatTheSetCannotComputeIsLeftOut)
               (Words{"8: 'C c9' (Ninth) is left out: it sits 9 computed "
                      "signals deep: a chain goes 8 deep at most"}));
 
-    /* An age bound on what a later part made a computed signal */
     File aged =
         load(doc("Aged", num("n", "D100") + "," +
                              calc("r", "n * 2", R"(,"max_age":{"n":5})")));
@@ -299,7 +267,6 @@ TEST(MergeTest, WhatTheSetCannotComputeIsLeftOut)
                      "8: 'C r' (Aged) is left out: its max_age names 'n', "
                      "which is a computed signal in the set"}));
 
-    /* With nothing left the merge is refused */
     File only = load(
         doc("Only", calc("margin", "130 - oil"), R"("needs":["oil"],)", 3, ""));
     const Merged none = merge({only.get()});
@@ -307,14 +274,11 @@ TEST(MergeTest, WhatTheSetCannotComputeIsLeftOut)
     EXPECT_EQ(none.words, "no signal of the 1 part is left to read");
 }
 
-// The longest sentence the bounds allow stays whole inside the note's
-// room, and holds no control character
 TEST(MergeTest, TheLongestNoteFitsItsRoom)
 {
     const std::string long_name(31, 'W');
     const std::string long_key(31, 'k');
     const std::string unit(15, 'u');
-    /* 63 bytes of two-byte characters and one more; a line break inside */
     std::string part_a = "A\\n";
     std::string part_b = "B";
     for (int i = 0; i < 30; ++i) {

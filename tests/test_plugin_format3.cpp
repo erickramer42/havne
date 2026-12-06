@@ -1,9 +1,3 @@
-// File/layer: tests/test_plugin_format3.cpp | C++17, Qt-free, every platform
-// Testing: UNIT: PluginTest, PluginWrapTest (test_signals)
-//
-// A plugin against signal-file format 3 (ADR-0065 section 9): a manifest's
-// ECU names, which leave a variant's format alone, a variant that holds a
-// format 3 file, and the names a wrap and a put carry.
 
 #include <gtest/gtest.h>
 #include <ecuio/core.h>
@@ -24,7 +18,6 @@ const char kNamedPcm[] = R"({"id": "pcm", "rx": "7E8", "name": "Engine"})";
 const char kOneFile[] = R"({"id": "base", "files": ["a.json"]})";
 const char kTwoFiles[] = R"({"id": "base", "files": ["a.json", "b.json"]})";
 
-/* A data file of the given format */
 std::string data_of(unsigned format, const std::string& signals,
                     const std::string& head = "")
 {
@@ -32,7 +25,6 @@ std::string data_of(unsigned format, const std::string& signals,
            (head.empty() ? "" : ", ") + "\"signals\": [" + signals + "]}";
 }
 
-/* A signal read by DID on pcm under a name of its own */
 std::string named_sig(const std::string& key, const std::string& name,
                       const std::string& did)
 {
@@ -61,7 +53,6 @@ std::string module_name(const ecuio_signal_file_t* f, uint32_t index)
     return m.name;
 }
 
-/* A written manifest's "name" for the ECU with that id, "" with none */
 std::string manifest_name(const std::string& packed_text, const std::string& id)
 {
     const Value doc = parsed(packed_text);
@@ -76,10 +67,6 @@ std::string manifest_name(const std::string& packed_text, const std::string& id)
 
 } // namespace
 
-// A variant is read at its newest file's format whole, so one format 3
-// file makes it a format 3 set: names repeat across its files, and a
-// format 1 or 2 file's signal named as a base def, which would replace
-// it were the file read alone, is refused, not moved beside it unsaid
 TEST(PluginTest, AFormat3FileMakesItsVariantAFormat3Set)
 {
     const std::string a = named_sig("volts_a", "Battery voltage", "D100");
@@ -95,7 +82,6 @@ TEST(PluginTest, AFormat3FileMakesItsVariantAFormat3Set)
     EXPECT_NE(ecuio_signal_file_find(f, "volts_b"), nullptr);
     EXPECT_TRUE(has(written(p.get(), 0), "\"havne_signals\": 3"));
 
-    /* Two files of format 2 still name each signal once */
     EXPECT_TRUE(has(refusal_of(packed(kPcm, kTwoFiles,
                                       "\"a.json\": " + data_of(2, a) +
                                           ", \"b.json\": " + data_of(2, b))),
@@ -121,7 +107,6 @@ TEST(PluginTest, AFormat3FileMakesItsVariantAFormat3Set)
             << words;
     }
 
-    /* Every file format 3: the signal is read beside the base def */
     Plugin beside = load(packed(kPcm, kTwoFiles,
                                 "\"a.json\": " + data_of(3, map, extends) +
                                     ", \"b.json\": " + data_of(3, b)));
@@ -133,8 +118,6 @@ TEST(PluginTest, AFormat3FileMakesItsVariantAFormat3Set)
     EXPECT_EQ(ecuio_signal_file_find(g, "map_kpa")->id, ECUIO_USER_SIG_ID_BASE);
 }
 
-// A wrap moves a file's ECUs to the manifest with their names, and a put
-// gives a module the file's name when the manifest's entry has none
 TEST(PluginWrapTest, AWrapAndAPutCarryAnEcusName)
 {
     const std::string named_file =
@@ -145,8 +128,6 @@ TEST(PluginWrapTest, AWrapAndAPutCarryAnEcusName)
     ASSERT_NE(p, nullptr);
     EXPECT_EQ(module_name(ecuio_plugin_variant_file(p.get(), 0), 0), "Engine");
 
-    /* The manifest's entry lacks a name: the file's is kept, whatever
-     * the file calls the module */
     const std::string bare = ok(wrap(file_a()));
     EXPECT_EQ(manifest_name(bare, "pcm"), "");
     const std::string other_id =
@@ -157,7 +138,6 @@ TEST(PluginWrapTest, AWrapAndAPutCarryAnEcusName)
     EXPECT_EQ(manifest_name(filled, "pcm"), "Engine");
     EXPECT_EQ(ecus_of(filled), (Strings{"pcm@7E8"}));
 
-    /* The manifest's own name stands */
     const std::string kept =
         ok(put(wrapped, "track",
                file("Track day", "From a forum",
@@ -165,7 +145,6 @@ TEST(PluginWrapTest, AWrapAndAPutCarryAnEcusName)
                     sig("egt", "F40E", "pcm"))));
     EXPECT_EQ(manifest_name(kept, "pcm"), "Engine");
 
-    /* A new module comes with its name */
     const std::string added =
         ok(put(bare, "track",
                file("Track day", "From a forum",
@@ -174,8 +153,6 @@ TEST(PluginWrapTest, AWrapAndAPutCarryAnEcusName)
     EXPECT_EQ(manifest_name(added, "tcm"), "Transmission");
 }
 
-// A wrap keeps an ECU's "reads": false, and a put adds it to a module the
-// manifest has as reading
 TEST(PluginWrapTest, AWrapAndAPutCarryAnEcusReadsFalse)
 {
     const auto reads_of = [](const std::string& text) {
@@ -237,8 +214,6 @@ const char kMargin[] =
 
 } // namespace
 
-// A variant is one set: what one of its files needs and another gives is
-// met there, and only what none of them gives is the variant's need
 TEST(PluginTest, AVariantsFilesMeetEachOthersNeeds)
 {
     const std::string needing = data_of(3, kMargin, R"("needs": ["oil_t"])");
@@ -265,8 +240,6 @@ TEST(PluginTest, AVariantsFilesMeetEachOthersNeeds)
     EXPECT_TRUE(needs_of(both).empty());
     EXPECT_FALSE(has(written(p.get(), 0), "\"needs\""));
 
-    /* Without the file that gives it, both readers wait, and the two
-     * files' one need is the variant's, once */
     const ecuio_signal_file_t* alone = ecuio_plugin_variant_file(p.get(), 1);
     ASSERT_NE(alone, nullptr);
     EXPECT_EQ(ecuio_signal_file_find(alone, "margin"), nullptr);
@@ -275,7 +248,6 @@ TEST(PluginTest, AVariantsFilesMeetEachOthersNeeds)
     EXPECT_EQ(ecuio_signal_file_note_count(alone), 2u);
     EXPECT_EQ(needs_of(alone), (std::vector<std::string>{"oil_t"}));
 
-    /* Its copy holds the need and the waiting signals, and reads back so */
     const std::string copy = written(p.get(), 1);
     const Value doc = parsed(copy);
     ASSERT_NE(doc.find("needs"), nullptr) << copy.substr(0, 300);
@@ -291,7 +263,6 @@ TEST(PluginTest, AVariantsFilesMeetEachOthersNeeds)
     EXPECT_EQ(needs_of(back), (std::vector<std::string>{"oil_t"}));
     ecuio_signal_file_free(back);
 
-    /* A data file takes "needs" only in format 3 */
     EXPECT_TRUE(
         has(refusal_of(packed(
                 kPcm, kOneFile,
@@ -300,7 +271,6 @@ TEST(PluginTest, AVariantsFilesMeetEachOthersNeeds)
         << ecuio_last_error_detail();
 }
 
-// A wrap keeps a file's needs in its data file, and a put carries them
 TEST(PluginWrapTest, AWrapAndAPutCarryNeeds)
 {
     std::string needing = file("Mine", "By hand", kPcm,

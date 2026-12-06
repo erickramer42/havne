@@ -1,9 +1,3 @@
-// File/layer: tests/test_signal_merge_bounds.cpp | C++17, Qt-free, every platform
-// Testing: UNIT: MergeTest (test_signals)
-//
-// ecuio_signal_file_merge's modules (ADR-0065 section 9: joined by their
-// IDs, renamed, left out), the base it may be given, the set's bounds and
-// the call's own refusals, each by its words.
 
 #include "test_signal_merge_support.h"
 
@@ -26,7 +20,6 @@ ecuio_signal_module_t module_at(const ecuio_signal_file_t* f, uint32_t index)
     return m;
 }
 
-/* n numbers s<first> and on, 16 to a DID from did, on the file's first ECU */
 std::string numbers(unsigned first, unsigned n, unsigned did,
                     const char* prefix = "s")
 {
@@ -65,7 +58,6 @@ TEST(MergeTest, AnIdAnotherModuleHoldsTakesASuffix)
 
 TEST(MergeTest, AModuleTheSetCannotHoldIsLeftOutWithItsSignals)
 {
-    /* Its reply ID answers under another request ID */
     File a = load(doc("Alpha", num("a", "D100"), "", 3,
                       R"([{"id":"m","rx":"700","tx":"600"}])"));
     File b = load(doc("Beta",
@@ -85,7 +77,6 @@ TEST(MergeTest, AModuleTheSetCannotHoldIsLeftOutWithItsSignals)
     EXPECT_EQ(notes_of(m.file.get())[0].count, 2u);
     EXPECT_EQ(notes_of(m.file.get())[0].part, 1u);
 
-    /* A part of the other ID width, whole */
     File wide = load(doc("Wide",
                          num("w", "D100") + "," + num("v", "D101") + "," +
                              calc("k", "w + v"),
@@ -98,16 +89,13 @@ TEST(MergeTest, AModuleTheSetCannotHoldIsLeftOutWithItsSignals)
               (Words{"7: 'Wide' is left out with its 3 signals: its IDs are "
                      "29-bit, and the set's are 11-bit"}));
     EXPECT_EQ(notes_of(width.file.get())[0].count, 3u);
-    /* It stays a part: the name follows what was asked for */
     EXPECT_EQ(ecuio_signal_file_part_count(width.file.get()), 2u);
-    /* The first part sets the width, not the last */
     const Merged other = merge({wide.get(), a.get()});
     ASSERT_EQ(other.status, ECUIO_OK) << other.words;
     EXPECT_EQ(sentences(other.file.get()),
               (Words{"7: 'Alpha' is left out with its 1 signal: its IDs are "
                      "11-bit, and the set's are 29-bit"}));
 
-    /* Past ECUIO_MAX_CHANNELS modules */
     std::string ecus_a = "[";
     std::string ecus_b = "[";
     std::string signals_a;
@@ -150,7 +138,6 @@ TEST(MergeTest, TheBaseIsObd2WhenAPartExtendsItOrTheCallerAsks)
     const Merged plain = merge({a.get()});
     ASSERT_EQ(plain.status, ECUIO_OK) << plain.words;
     EXPECT_EQ(ecuio_signal_file_set(plain.file.get())->count, 1u);
-    /* sha256("user.alpha\n") */
     EXPECT_STREQ(ecuio_signal_file_profile(plain.file.get()),
                  "merged.6fd7f1660a97c984");
 
@@ -160,14 +147,11 @@ TEST(MergeTest, TheBaseIsObd2WhenAPartExtendsItOrTheCallerAsks)
     const ecuio_signal_set_t* set = ecuio_signal_file_set(based.file.get());
     ASSERT_EQ(set->count, obd2->count + 1);
     EXPECT_EQ(set->defs[0].id, obd2->defs[0].id);
-    /* sha256("obd2\nuser.alpha\n") */
     EXPECT_STREQ(ecuio_signal_file_profile(based.file.get()),
                  "merged.86c7d9913f5ab952");
-    /* The part's ECU names obd2's first channel */
     EXPECT_STREQ(module_at(based.file.get(), 0).id, "pcm");
     EXPECT_EQ(module_at(based.file.get(), 0).flags, 0u);
 
-    /* A part that reads the base's ECU by naming none gives it an id */
     File bare =
         load(doc("Bare", num("b", "D100"), R"("extends":"obd2",)", 3, ""));
     ASSERT_NE(bare, nullptr) << ecuio_last_error_detail();
@@ -177,7 +161,6 @@ TEST(MergeTest, TheBaseIsObd2WhenAPartExtendsItOrTheCallerAsks)
     EXPECT_EQ(module_at(unnamed.file.get(), 0).part, ECUIO_SIGNAL_PART_NONE);
     EXPECT_EQ(ecuio_signal_file_find(unnamed.file.get(), "b")->message_id,
               0x7E8u);
-    /* A part that names the ECU gives the id, whichever comes first */
     const Merged later = merge({bare.get(), a.get()});
     ASSERT_EQ(later.status, ECUIO_OK) << later.words;
     EXPECT_STREQ(module_at(later.file.get(), 0).id, "pcm");
@@ -245,7 +228,6 @@ TEST(MergeTest, TheCallRefusesWhatItIsGivenInWords)
     EXPECT_EQ(merge({a.get(), textless.get()}).words,
               "part 1 has no text to merge");
 
-    /* The options */
     ecuio_merge_options_t options{};
     options.struct_size = sizeof options - 1;
     out = reinterpret_cast<ecuio_signal_file_t*>(1);
@@ -274,7 +256,6 @@ TEST(MergeTest, TheCallRefusesWhatItIsGivenInWords)
 
 TEST(MergeTest, ABoundOfTheSetPassedIsRefusedNamingItsCount)
 {
-    /* 16,400 signals of two modules */
     const std::string pcm = R"([{"id":"pcm","rx":"7E8"}])";
     const std::string tcm = R"([{"id":"tcm","rx":"7E9"}])";
     File half = load_set(doc("Half", numbers(0, 8200, 0xA000), "", 3, pcm));
@@ -285,13 +266,11 @@ TEST(MergeTest, ABoundOfTheSetPassedIsRefusedNamingItsCount)
     EXPECT_EQ(signals.status, ECUIO_ERR_INVALID_ARGUMENT);
     EXPECT_EQ(signals.words,
               "the parts hold 16400 signals together, more than 16384");
-    /* 16,384 are taken */
     File fits = load_set(doc("Rest", numbers(8200, 8184, 0xA000), "", 3, tcm));
     const Merged at_bound = merge({half.get(), fits.get()});
     ASSERT_EQ(at_bound.status, ECUIO_OK) << at_bound.words;
     EXPECT_EQ(ecuio_signal_file_set(at_bound.file.get())->count, 16384u);
 
-    /* One module asked 1,200 requests by two parts that each fit */
     std::string dids_a;
     std::string dids_b;
     for (unsigned i = 0; i < 600; ++i) {
@@ -308,7 +287,6 @@ TEST(MergeTest, ABoundOfTheSetPassedIsRefusedNamingItsCount)
     EXPECT_EQ(requests.status, ECUIO_ERR_INVALID_ARGUMENT);
     EXPECT_EQ(requests.words, "the parts ask PCM 1200 requests, more than "
                               "1024, the base's counted");
-    /* The base's own requests count: obd2's with 1,000 more pass 1,024 */
     std::string thousand;
     for (unsigned i = 0; i < 1000; ++i) {
         char did[8];
@@ -325,7 +303,6 @@ TEST(MergeTest, ABoundOfTheSetPassedIsRefusedNamingItsCount)
         has(with_base.words, " requests, more than 1024, the base's counted"))
         << with_base.words;
 
-    /* A text past 4 MiB: each part's notes fit, the two don't */
     const std::string heavy(2200000, 'n');
     File big_a =
         load_set(doc("Big", num("a", "D100", ",\"notes\":\"" + heavy + "\"")));
@@ -340,8 +317,6 @@ TEST(MergeTest, ABoundOfTheSetPassedIsRefusedNamingItsCount)
 
 TEST(MergeTest, TheTablesBoundsAreRefusedNamingTheirCounts)
 {
-    /* 65,792 enum labels: 257 enums of 256. The last of a run holds
-     * `fewer` fewer */
     const auto enums = [](unsigned first, unsigned n, unsigned fewer = 0) {
         const auto values = [](unsigned count) {
             std::string out;
@@ -372,7 +347,6 @@ TEST(MergeTest, TheTablesBoundsAreRefusedNamingTheirCounts)
     EXPECT_EQ(labels.status, ECUIO_ERR_INVALID_ARGUMENT);
     EXPECT_EQ(labels.words, "the parts' enums hold 65792 labels together, "
                             "more than 65536");
-    /* 65,536 with the base's own are taken, and one more isn't */
     const unsigned of_base = ecuio_obd2_signal_set()->enum_count;
     ASSERT_LT(of_base, 256u);
     File fill_a = load(doc("Fill", enums(0, 128)));
@@ -388,7 +362,6 @@ TEST(MergeTest, TheTablesBoundsAreRefusedNamingTheirCounts)
     EXPECT_EQ(past.words, "the parts' enums hold 65537 labels together, "
                           "more than 65536");
 
-    /* 18,000 replaced keys: four parts over the same 6,000 addresses */
     File layer[4];
     const char* const prefix[4] = {"a", "b", "c", "d"};
     for (int p = 0; p < 4; ++p) {
@@ -507,8 +480,6 @@ TEST(MergeTest, AMergedSetNamesThePartsThatAskAModulesSession)
     EXPECT_EQ(std::memcmp(prints[0].fingerprint, f.parts[1].fingerprint, 32),
               0);
 
-    /* Read back from its text, a part's print is only text: the file is
-     * named by its own bytes */
     size_t length = 0;
     const char* text = ecuio_signal_file_text(m.file.get(), &length);
     File again = load(std::string(text, length));
