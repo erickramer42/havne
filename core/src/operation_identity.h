@@ -48,10 +48,12 @@ enum class car_is : uint8_t { same, other, unsettled };
 car_is journal_car_is(const ecuio_session* s, uint32_t rx,
                       const std::string& vin, const std::string& serial);
 
-/* The VIN and serial a flash's journal is kept against; false, with why,
- * where the car or module hasn't told yet */
-bool journal_car_of(const ecuio_session* s, uint32_t rx, std::string* vin,
-                    std::string* serial, std::string* why);
+/* The VIN and serial a flash's journal is kept against: ECUIO_OK;
+ * ECUIO_ERR_TOO_SOON, with why, while the identification reads them;
+ * ECUIO_ERR_NOT_IMPLEMENTED, with why, where the car answers no VIN */
+ecuio_status_t journal_car_of(const ecuio_session* s, uint32_t rx,
+                              std::string* vin, std::string* serial,
+                              std::string* why);
 
 /* What a record says the module answers, by the plan's identifier */
 struct ident_expect {

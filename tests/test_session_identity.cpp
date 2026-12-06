@@ -248,7 +248,7 @@ CASE_ROW(only_what,
         EXPECT_EQ(b.sent.size(), sent);
         EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::none);
     }
-    EXPECT_EQ(restore(b, copy), ECUIO_ERR_NOT_IMPLEMENTED)
+    EXPECT_EQ(restore(b, copy), ECUIO_ERR_TOO_SOON)
         << "no car's link, and a flash is kept against its car all the same";
     ASSERT_NO_FATAL_FAILURE(identified(b, kThisCar));
     ASSERT_EQ(restore(b, copy), ECUIO_OK) << ecuio_last_error_detail();
@@ -354,7 +354,7 @@ CASE_ROW(only_what,
     const uint32_t flags = kFlags | ECUIO_OPERATION_RECOVER;
     const CarLink car(b);
     const size_t sent = b.sent.size();
-    EXPECT_EQ(restore(b, theirs, nullptr, flags), ECUIO_ERR_NOT_IMPLEMENTED);
+    EXPECT_EQ(restore(b, theirs, nullptr, flags), ECUIO_ERR_TOO_SOON);
     EXPECT_EQ(std::string(ecuio_last_error_detail()),
               "the car's identification isn't in yet, so the unfinished "
               "flash can't be matched to this car: recover it once the "

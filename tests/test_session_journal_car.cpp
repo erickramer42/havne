@@ -47,12 +47,12 @@ void connected(Bench& next, const std::string& journal, const char* vin,
 
 CASE_ROWS(journal_car, Bench);
 
-CASE_ROW(journal_car, a_flash_is_refused_where_the_cars_vin_isnt_read, b)
+CASE_ROW(journal_car, a_flash_waits_for_the_cars_vin, b)
 {
     b.car = nullptr;
     arm(b);
     ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
-    EXPECT_EQ(start(b), ECUIO_ERR_NOT_IMPLEMENTED);
+    EXPECT_EQ(start(b), ECUIO_ERR_TOO_SOON);
     EXPECT_STREQ(ecuio_last_error_detail(),
                  "the car's VIN isn't read yet: a flash is kept against it, "
                  "so start the flash once the car's identification is in");
@@ -160,7 +160,7 @@ CASE_ROW(journal_car, a_recovery_waits_for_the_cars_identification, first)
     ASSERT_NO_FATAL_FAILURE(next.start(flash_made()));
     EXPECT_FALSE(ecuio_recovery_judge(next.s, 0)) << "no VIN read: no verdict";
     EXPECT_EQ(recovery_of(next).state, ECUIO_RECOVERY_NEEDED);
-    EXPECT_EQ(recover(next), ECUIO_ERR_NOT_IMPLEMENTED);
+    EXPECT_EQ(recover(next), ECUIO_ERR_TOO_SOON);
     EXPECT_STREQ(ecuio_last_error_detail(),
                  "the car's identification isn't in yet, so the unfinished "
                  "flash can't be matched to this car: recover it once the "

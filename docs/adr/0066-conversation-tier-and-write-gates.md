@@ -3461,10 +3461,14 @@ read-back check.
 The journal names its car and module: the VIN the session read and, when
 the module answers `22 F18C` with a value other than all zero bytes, that
 serial (a serial with a zero prefix is real). A flash that cannot name
-the VIN is refused before it writes, with words. A journal of another VIN
+the VIN is refused before it writes, with words: `ECUIO_ERR_TOO_SOON`
+while the identification still reads it, so the app and `havne-cli` wait
+as they do for an unlock's identity, and `ECUIO_ERR_NOT_IMPLEMENTED` for
+a car that answers none. A journal of another VIN
 or serial is judged when the session's identification settles, and holds
 nothing: the module is asked, cleared and flashed as usual. A recovery
-refuses it in words, and refuses a journal it can't yet match to the car.
+refuses it in words, and refuses a journal it can't yet match to the car
+(`ECUIO_ERR_TOO_SOON`).
 A journal that names no car (written before this) holds as it did. This
 replaces the 2026-12-03 note's choice that a journal is bound to no car;
 its file stays one a module, so another car's unfinished flash at the

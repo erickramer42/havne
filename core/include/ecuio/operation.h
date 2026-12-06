@@ -352,8 +352,11 @@ ecuio_session_operation_start(ecuio_session_t* session,
  *   ECUIO_ERR_INVALID_ARGUMENT, with words: no own restore confirmed; a
  *     file for a plan that is no flash, or not the images' size; a
  *     transport whose writes can't carry the flash's requests.
- *   ECUIO_ERR_NOT_IMPLEMENTED, with words: a copy named; the car's VIN or
- *     the module's serial isn't read yet, or the car answers no VIN.
+ *   ECUIO_ERR_NOT_IMPLEMENTED, with words: a copy named; the car answers
+ *     no VIN.
+ *   ECUIO_ERR_TOO_SOON, with words: the car's VIN or the module's serial
+ *     is still being read; with ECUIO_OPERATION_RECOVER, the car's
+ *     identification that a journal naming a car is held to.
  *   ECUIO_ERR_IN_USE, with words: a journal says a flash of the module
  *     didn't finish, or can't be read; another session holds the module's
  *     claim.

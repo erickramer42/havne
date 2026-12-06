@@ -175,7 +175,7 @@ ecuio_status_t recovery_car(const ecuio_session* s, const plan& p,
                       "another car or module: recover it where it was "
                       "begun");
     case car_is::unsettled:
-        return refuse(ECUIO_ERR_NOT_IMPLEMENTED,
+        return refuse(ECUIO_ERR_TOO_SOON,
                       "the car's identification isn't in yet, so the "
                       "unfinished flash can't be matched to this car: "
                       "recover it once the car's VIN is read");
@@ -528,9 +528,11 @@ ecuio_status_t flash_journal(const ecuio_session* s, session_run& o,
     flash_sector chosen[ECUIO_PLUGIN_MAX_SECTORS];
     const uint32_t n = flash_select(p, chosen);
     journal_head h;
-    if (!journal_car_of(s, p.rx_id, &h.vin, &h.serial, &why)) {
+    const ecuio_status_t car =
+        journal_car_of(s, p.rx_id, &h.vin, &h.serial, &why);
+    if (car != ECUIO_OK) {
         o.journal.close(false);
-        return refuse(ECUIO_ERR_NOT_IMPLEMENTED, why);
+        return refuse(car, why);
     }
     h.operation = p.id;
     h.fingerprint = ecuio_sha256::hex(s->conversation->fingerprint);

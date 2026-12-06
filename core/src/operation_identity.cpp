@@ -126,30 +126,32 @@ car_is journal_car_is(const ecuio_session* s, uint32_t rx,
                                                                  : car_is::same;
 }
 
-bool journal_car_of(const ecuio_session* s, uint32_t rx, std::string* vin,
-                    std::string* serial, std::string* why)
+ecuio_status_t journal_car_of(const ecuio_session* s, uint32_t rx,
+                              std::string* vin, std::string* serial,
+                              std::string* why)
 {
     const std::lock_guard<std::mutex> lock(s->support_mutex);
     const car_vin car = car_vin_locked(s);
+    if (car.state == vin_state::none) {
+        *why = "the car answers no VIN, so a flash can't be kept against "
+               "it: the journal that lets a half-written module be "
+               "recovered names the car";
+        return ECUIO_ERR_NOT_IMPLEMENTED;
+    }
     if (car.state != vin_state::in) {
-        *why = car.state == vin_state::none
-                   ? "the car answers no VIN, so a flash can't be kept "
-                     "against it: the journal that lets a half-written "
-                     "module be recovered names the car"
-                   : "the car's VIN isn't read yet: a flash is kept against "
-                     "it, so start the flash once the car's identification "
-                     "is in";
-        return false;
+        *why = "the car's VIN isn't read yet: a flash is kept against it, "
+               "so start the flash once the car's identification is in";
+        return ECUIO_ERR_TOO_SOON;
     }
     const module_serial mine = module_serial_locked(s, rx);
     if (mine.state == serial_state::unasked) {
         *why = "the module's serial isn't read yet: start the flash once "
                "the car's identification is in";
-        return false;
+        return ECUIO_ERR_TOO_SOON;
     }
     *vin = car.text;
     *serial = mine.text;
-    return true;
+    return ECUIO_OK;
 }
 
 bool another_car(const module_ids& m, const car_vin& v)
