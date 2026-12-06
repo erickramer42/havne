@@ -1,9 +1,6 @@
-// File/layer: tests/test_cli_elm327.cpp | havne-cli's line formatting and output ring (ADR-0031)
-// Testing: UNIT (test_cli): this file's suites
 
 #include "test_cli_support.h"
 
-// view --frames' choice of a set (cli/view_frames.h)
 TEST(CliViewFramesTest, TheGivenProfileThenTheOwnFileThenTheRecordedOne)
 {
     cli::RecordedSignals rec;
@@ -57,11 +54,7 @@ TEST(CliViewFramesTest, AProfileWithNothingToDecodeIsRefused)
               "the profile 'raw' has no signals to decode with");
 }
 
-/* ---------- The ELM327 emulator (ADR-0055) ---------- */
-
 namespace {
-
-/* The emulator before an unbound sim, at times the test gives */
 struct Emu {
     ecuio_sim_t* sim = nullptr;
     cli::Elm327Emulator* emu = nullptr;
@@ -81,7 +74,6 @@ struct Emu {
     Emu(const Emu&) = delete;
     Emu& operator=(const Emu&) = delete;
 
-    /* What's due by at */
     std::string heard(int64_t at)
     {
         std::string s;
@@ -95,8 +87,6 @@ struct Emu {
         }
     }
 
-    /* cmd and its CR at t, and everything it answers within 10 s; t
-     * moves past it */
     std::string say(const std::string& cmd)
     {
         const std::string line = cmd + "\r";
@@ -107,7 +97,6 @@ struct Emu {
         return got;
     }
 
-    /* cmd at t, without reading it: heard() then takes it at its times */
     void send(const std::string& cmd)
     {
         const std::string line = cmd + "\r";
@@ -115,11 +104,9 @@ struct Emu {
                        line.size(), t);
     }
 
-    /* The power-on echo off, line feeds off */
     void quiet() { (void)say("ATE0"); }
 };
 
-/* AT ST's default wait, 0x32 x 4.096 ms */
 constexpr int64_t kWait = 0x32 * 4096;
 
 } // namespace
@@ -155,8 +142,6 @@ TEST(CliElm327Test, TheSearchAndTheProtocols)
     e.quiet();
     EXPECT_EQ(e.say("ATDPN"), "0\r\r>");
     EXPECT_EQ(e.say("ATDP"), "AUTO\r\r>");
-    /* the reply prints as it comes, the prompt after the adapter waited
-     * for more */
     const int64_t at = e.t;
     e.send("0100");
     EXPECT_EQ(e.heard(at), "SEARCHING...\r41 00 9F FF 9F E3\r");
@@ -251,7 +236,6 @@ TEST(CliElm327Test, TheHeaderAndTheReceiveFilterPickTheEcu)
 TEST(CliElm327Test, FaultsAsAnAdapterSeesThem)
 {
     {
-        /* 7F 01 78 at once; the adapter waits P2* for the reply 300 ms on */
         Emu e("mock://emu?values=canned&faults=pending:1");
         e.quiet();
         (void)e.say("ATSP6");
@@ -263,7 +247,6 @@ TEST(CliElm327Test, FaultsAsAnAdapterSeesThem)
         EXPECT_EQ(e.heard(at + 300000 + kWait), "\r>");
     }
     {
-        /* 130 ms late: inside the default wait, past AT ST 19's */
         Emu e("mock://emu?values=canned&faults=late:1");
         e.quiet();
         (void)e.say("ATSP6");
@@ -279,7 +262,6 @@ TEST(CliElm327Test, FaultsAsAnAdapterSeesThem)
         EXPECT_EQ(e.heard(at2 + 0x19 * 4096), "NO DATA\r\r>") << "lost";
     }
     {
-        /* the last Consecutive Frame 160 ms after the one before */
         Emu e("mock://emu?values=canned&faults=stalled:1");
         e.quiet();
         (void)e.say("ATSP6");

@@ -1,9 +1,3 @@
-// File/layer: tests/test_cli_log.cpp | test_cli, Qt-free, C++17
-// Testing: UNIT: CliLogTest, CliPickTest (test_cli)
-//
-// cli/log_lines.h: the log command's arguments, the picks resolved
-// against a set, its lines and the log line's ticker; cli/default_pick.h
-// (CliPickTest), the default pick --pick ranked and the app share.
 
 #include "test_cli_support.h"
 #include "default_pick.h"
@@ -19,7 +13,6 @@
 #include <vector>
 
 namespace {
-
 std::string why_of(std::vector<std::string> w)
 {
     Args a(std::move(w));
@@ -29,7 +22,6 @@ std::string why_of(std::vector<std::string> w)
     return why;
 }
 
-/* A set of three number signals and one text, by hand */
 struct Set {
     ecuio_signal_def_t defs[4];
     ecuio_signal_set_t set;
@@ -38,8 +30,6 @@ struct Set {
         std::memset(defs, 0, sizeof defs);
         std::memset(&set, 0, sizeof set);
         const char* names[] = {"RPM", "Vehicle Speed", "Coolant Temp", "VIN"};
-        /* Each at an address of its own (a Service 01 or 09 reply), so
-         * each has an address key */
         const uint32_t keys[] = {0x410C, 0x410D, 0x4105, 0x4902};
         const uint8_t bits[] = {16, 8, 8, 0};
         for (uint16_t i = 0; i < 4; ++i) {
@@ -74,8 +64,6 @@ template <typename F> std::string text(F fill)
 
 } // namespace
 
-/* --min-sweep: taken with a --signal, its bad forms and a time with
- * nothing to pace are usage */
 TEST(CliLogTest, AMinimumTimeBetweenSweepsIsTakenWithPicks)
 {
     {
@@ -116,7 +104,6 @@ TEST(CliLogTest, AMinimumTimeBetweenSweepsIsTakenWithPicks)
     }
 }
 
-/* --pick takes "ranked" alone, with or without --signal */
 TEST(CliLogTest, PickTakesRankedAlone)
 {
     Args a({"havne-cli", "log", "mock://x", "out", "--pick", "ranked",
@@ -140,10 +127,6 @@ TEST(CliLogTest, PickTakesRankedAlone)
     EXPECT_FALSE(cli::parse_pick(nullptr));
 }
 
-/* The default pick (cli/default_pick.h): a set's ranked number defs and
- * the ids added, in the set's order, each once; a text's rank doesn't
- * count, an id the set lacks is passed by, and a set that ranks none is
- * asked whole (an empty pick) */
 TEST(CliPickTest, ThePickIsTheRankedDefsAndTheAddedInTheSetsOrder)
 {
     Set s;
@@ -181,7 +164,6 @@ TEST(CliLogTest, TheUriTheFolderAndEachOptionAreTaken)
     ASSERT_EQ(la.names.size(), 2U);
     EXPECT_STREQ(la.names[0], "RPM");
     EXPECT_STREQ(la.names[1], "Vehicle Speed");
-    /* The options may come before the words */
     Args b({"havne-cli", "log", "--signals", "s.json", "mock://y", "--seconds",
             "1", "root"});
     cli::LogArgs lb;
@@ -213,8 +195,6 @@ TEST(CliLogTest, BadArgumentsSayWhy)
               seconds_why);
     EXPECT_EQ(why_of({"havne-cli", "log", "mock://x", "a", "--seconds", "2s"}),
               seconds_why);
-    // The cap is a year and a day of seconds; one more, or a number that
-    // would wrap seconds * 1e6, is refused
     EXPECT_EQ(
         why_of({"havne-cli", "log", "mock://x", "a", "--seconds", "31622401"}),
         seconds_why);
@@ -246,7 +226,6 @@ TEST(CliLogTest, ThePicksResolveInOrderAndATypoOrARepeatIsRefused)
     EXPECT_EQ(ids, (std::vector<uint16_t>{12, 10}));
     ASSERT_TRUE(cli::resolve_focus(&s.set, {}, ids, &why)) << why;
     EXPECT_TRUE(ids.empty());
-    /* A text signal is a pick like any other: the focus is core's call */
     ASSERT_TRUE(cli::resolve_focus(&s.set, {"VIN"}, ids, &why)) << why;
     EXPECT_EQ(ids, (std::vector<uint16_t>{13}));
 
@@ -268,7 +247,6 @@ TEST(CliLogTest,
                  "recording-failed");
     EXPECT_STREQ(cli::log_end_reason(false, false, true, false), "replay-end");
     EXPECT_STREQ(cli::log_end_reason(false, false, false, true), "seconds");
-    /* The order when several hold at once */
     EXPECT_STREQ(cli::log_end_reason(true, true, true, true), "interrupted");
     EXPECT_STREQ(cli::log_end_reason(false, true, true, true),
                  "recording-failed");
@@ -284,11 +262,9 @@ TEST(CliLogTest, ALogLineIsDueEachPeriodAndOnceAfterAStall)
     EXPECT_FALSE(t.due(1015));
     EXPECT_FALSE(t.due(1019));
     EXPECT_TRUE(t.due(1021));
-    /* Three periods missed: one line, the next due a period on */
     EXPECT_TRUE(t.due(1065));
     EXPECT_FALSE(t.due(1069));
     EXPECT_TRUE(t.due(1070));
-    /* A clock before the start owes nothing */
     cli::LogTicker u(1000, 10);
     EXPECT_FALSE(u.due(500));
     EXPECT_TRUE(u.due(1010));

@@ -1,18 +1,3 @@
-# File/layer: tests/cli_clear.py | test-only, Python 3.8+
-# Testing: HARNESS: CliClearRunTest (ctest)
-#
-#   python tests/cli_clear.py <case> <havne-cli> <fake_j2534.dll>   (Windows)
-#   python3 tests/cli_clear.py TheSimulatedEcuIsCleared <havne-cli>  (Linux)
-#
-# havne-cli clear through core's gate (ADR-0038, its appendix of
-# 2026-11-06) against the fake DLL's ECU, its knobs in the environment
-# the surrogate inherits: the report comes first (every diagnostics line
-# before the clear line), then the clear's outcome, then, after a 44, the
-# report read again with its codes gone; the exit is 0 only when the ECU
-# cleared. The fake's engine turns at 2000 rpm unless ECUIO_FAKE_ENGINE_OFF;
-# ECUIO_FAKE_CLEAR_NRC refuses 04; ECUIO_FAKE_SPEED_KMH moves the vehicle.
-# On Linux the simulated ECU (havne-cli sim on vcan0, its key on at 0 rpm)
-# is cleared; skips (77) without the interface unless ECUIO_VCAN_REQUIRED=1.
 
 import json
 import os
@@ -22,13 +7,11 @@ import time
 
 SKIP = 77
 
-
 def clear(cli, uri, flags=(), env=None):
     run = subprocess.run([cli, "clear", uri, "--yes"] + list(flags),
                          capture_output=True, text=True, timeout=80, env=env)
     lines = [json.loads(l) for l in run.stdout.splitlines() if l.strip()]
     return run, lines
-
 
 def expect_run(run, lines, outcome, exit_code, rpm, kmh, reply=None):
     why = []
@@ -66,13 +49,7 @@ def expect_run(run, lines, outcome, exit_code, rpm, kmh, reply=None):
         print(w)
     return 1 if why else 0
 
-
 def two_ecus(cli, dll, knobs):
-    """Two ECUs, one request: 7E9 (the fake's module table, answering no
-    OBD service, so no emissions module) and the engine ECU 7E8, which
-    the start's probe joins; one clear request takes both, 7E8 clears
-    and 7E9 ends not-emissions (a per-ECU loop of calls finds the first
-    request running and asks no second)"""
     uri = "j2534://%s?profile=uds-generic&identify=0&did=7E9:1000" % dll
     run, lines = clear(cli, uri, ["--engine-running"],
                        env=dict(knobs, ECUIO_FAKE_ENGINE_OFF="1",
@@ -82,7 +59,6 @@ def two_ecus(cli, dll, knobs):
         print("clear lines %r: %s" % (got, run.stderr.strip()))
         return 1
     return 0
-
 
 def fake_case(case, cli, dll):
     uri = "j2534://%s?identify=0" % dll
@@ -109,14 +85,12 @@ def fake_case(case, cli, dll):
         return two_ecus(cli, dll, knobs)
     raise SystemExit("no case %s" % case)
 
-
 def vcan_up(name):
     try:
         with open("/sys/class/net/%s/operstate" % name) as f:
             return f.read().strip() in ("up", "unknown")
     except OSError:
         return False
-
 
 def sim_case(cli):
     ifname = os.environ.get("ECUIO_VCAN_IF", "vcan0")
@@ -139,7 +113,6 @@ def sim_case(cli):
         sim.terminate()
         sim.wait(timeout=10)
 
-
 def main():
     case, cli = sys.argv[1], sys.argv[2]
     if case == "TheSimulatedEcuIsCleared":
@@ -148,7 +121,6 @@ def main():
         rc = fake_case(case, cli, sys.argv[3])
     print("ok" if rc == 0 else ("skipped" if rc == SKIP else "failed"))
     return rc
-
 
 if __name__ == "__main__":
     sys.exit(main())

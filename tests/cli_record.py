@@ -1,19 +1,3 @@
-# File/layer: tests/cli_record.py | test-only, Python 3.8+, no packages
-# Testing: HARNESS (ctest CliRecordTest.*): havne-cli stream --record
-#          (ADR-0049) from outside the process
-#
-#   python tests/cli_record.py replay <havne-cli> <fixture folder> <golden.jsonl> <golden folder> [--update]
-#   python tests/cli_record.py marks <havne-cli>
-#   python tests/cli_record.py hang <havne-cli> <fake_j2534.dll>    (Windows)
-#
-# replay: the fixture through obd2 to its last frame, recorded under
-# --label; the stream's own lines (frames and values left to the other
-# goldens) against golden.jsonl, the folder against the golden folder
-# (recording_compare.py) and its frames.csv against the fixture's.
-# marks: lines on standard input are markers, a mark line each, in order.
-# hang: an interrupt while the session's close hangs still ends
-# the recording whole, 2 s on. --update rewrites both goldens from the
-# run.
 
 import csv
 import json
@@ -29,12 +13,10 @@ import recording_compare  # noqa: E402
 
 IGNORED = {"core", "folder"}
 
-
 def run(cli, args, stdin=b""):
     done = subprocess.run([cli] + args, input=stdin, capture_output=True)
     rows = golden.parse(done.stdout.decode("utf-8"), "stdout")
     return done.returncode, rows, done.stderr.decode("utf-8", "replace")
-
 
 def replay(cli, fixture, golden_lines, golden_folder, rewrite):
     with tempfile.TemporaryDirectory(prefix="havne-cli-record-") as root:
@@ -71,7 +53,6 @@ def replay(cli, fixture, golden_lines, golden_folder, rewrite):
         print(f"ok    the folder matches {golden_folder}")
         return 0
 
-
 def marks(cli):
     typed = "lap 1\n\nsecond lap\r\n\xf8l".encode("utf-8")
     with tempfile.TemporaryDirectory(prefix="havne-cli-marks-") as root:
@@ -98,12 +79,7 @@ def marks(cli):
     print("ok    each line typed is a marker")
     return 0
 
-
 def hang(cli, dll):
-    """Windows: the fake DLL holds its disconnect 6 s, and Ctrl+Break
-    comes after the first frame; the recorder closes while still
-    attached, 2 s on, so its files end whole before the session's close
-    returns"""
     import os
     import signal
     import threading
@@ -113,10 +89,6 @@ def hang(cli, dll):
                              stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                              stderr=subprocess.PIPE, env=env,
                              creationflags=subprocess.CREATE_NEW_PROCESS_GROUP)
-        # Both pipes read as they come, so the client's trace on stderr
-        # never fills its pipe; the first frame says the session started,
-        # after the handlers went in: a fixed sleep instead raced the
-        # connect on a loaded machine
         out_lines, err_chunks = [], []
         first_frame = threading.Event()
 
@@ -170,9 +142,7 @@ def hang(cli, dll):
     print("ok    an interrupted close that hangs still ends the recording whole")
     return 0
 
-
 SKIP = 77
-
 
 def main():
     command, cli = sys.argv[1], sys.argv[2]
@@ -185,7 +155,6 @@ def main():
         return marks(cli)
     print(f"cli_record: no command {command!r}", file=sys.stderr)
     return 2
-
 
 if __name__ == "__main__":
     sys.exit(main())

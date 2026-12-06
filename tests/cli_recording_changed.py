@@ -1,21 +1,3 @@
-# File/layer: tests/cli_recording_changed.py | test-only, Python 3.8+
-# Testing: HARNESS (ctest CliReplayTest.ACutRecordingEndsTheStream):
-#          a replay whose recording is cut short under it stops early
-#          (ECUIO_ERR_RECORDING_CHANGED), and havne-cli stream ends with
-#          it rather than waiting for a last frame that never comes
-#          (ADR-0031 section 5)
-#
-#   python tests/cli_recording_changed.py <havne-cli>
-#
-# A scratch recording of 30000 rows a millisecond apart plays at speed 1;
-# once the stream has printed its first frame (attach has read the whole
-# file), the file is cut to its first 100 rows. The worker reads through
-# stdio's buffer, so it meets the cut at its next read, well inside the
-# 30 s it has left; a cut timed by a sleep can land before attach or
-# after the worker's last read on a loaded runner. The stream must exit
-# 0 within 10 s with a health line of code 16 and, last, an end line whose
-# reason is "recording-changed", short of the 30000 frames. Frames the
-# worker sent before it stopped may follow the health line.
 
 import os
 import subprocess
@@ -28,11 +10,9 @@ ROWS = 30000
 KEPT = 100
 HEADER = "host_us,timestamp_us,id,flags,data\n"
 
-
 def row(i):
     t = 5000000 + 1000 * i
     return f"{t},{t},0x7E8,0x0,41 0C 1F 40\n"
-
 
 def main():
     cli = sys.argv[1]
@@ -45,7 +25,6 @@ def main():
         uri = "replay://" + folder.replace("\\", "/")
         p = subprocess.Popen([cli, "stream", uri], stdout=subprocess.PIPE,
                              stderr=subprocess.PIPE)
-        # Both pipes read as they come, so neither fills
         out_lines, err_chunks = [], []
         first_frame = threading.Event()
 
@@ -103,7 +82,6 @@ def main():
         return gave_up(f"all {frames} frames played: the cut came too late")
     print(f"ok    exit 0 after {frames} of {ROWS} frames, {last}")
     return 0
-
 
 if __name__ == "__main__":
     sys.exit(main())

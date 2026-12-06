@@ -1,7 +1,3 @@
-// File/layer: tests/test_cli_transfer.cpp | test_cli, Qt-free, C++17
-// Testing: UNIT: CliTransferTest (test_cli)
-//
-// cli/transfer_lines.h: export's and import's arguments and their lines.
 
 #include "test_cli_support.h"
 #include "transfer_lines.h"
@@ -12,7 +8,6 @@
 #include <vector>
 
 namespace {
-
 std::string export_why(std::vector<std::string> w)
 {
     Args a(std::move(w));
@@ -55,8 +50,6 @@ TEST(CliTransferTest, ExportTakesARecordingAFileAFormatAndARange)
     EXPECT_EQ(plain.options.layout, 0u);
     EXPECT_EQ(plain.options.columns_utf8, nullptr);
 
-    /* The CSV's shape (ADR-0056 section 5): wide by default, its rows,
-     * units and columns; long with none of them */
     Args c({"havne-cli", "export", "rec", "out.csv", "--format", "csv",
             "--rows", "250", "--units", "imperial", "--signal", "RPM",
             "--signal", "Speed"});
@@ -196,8 +189,6 @@ std::string text(const cli::Line& l)
     return std::string(l.data(), l.size());
 }
 
-// An interval with no fewer rows than every sweep thins nothing, and its
-// lines say so; the sweep is sized beside --rows' interval for the rule
 TEST(CliTransferTest, AnIntervalThatThinsNothingSaysSo)
 {
     EXPECT_EQ(cli::with_sweep({100u}), (std::vector<uint32_t>{100u, 0u}));
@@ -208,7 +199,6 @@ TEST(CliTransferTest, AnIntervalThatThinsNothingSaysSo)
     EXPECT_FALSE(cli::no_fewer_than_sweep(100, 39, 40));
     EXPECT_FALSE(cli::no_fewer_than_sweep(0, 40, 40));
     EXPECT_FALSE(cli::no_fewer_than_sweep(100, 40, UINT64_MAX));
-    /* no row at all (a range holding no sample): no rate to be slower than */
     EXPECT_FALSE(cli::no_fewer_than_sweep(100, 0, 0));
 
     const uint32_t rows[] = {100u, 250u, 0u};
@@ -223,7 +213,6 @@ TEST(CliTransferTest, AnIntervalThatThinsNothingSaysSo)
     EXPECT_EQ(cli::sweep_rows_of(rows, sized, 2), UINT64_MAX);
     char buf[512];
     cli::Line l(buf, sizeof buf);
-    /* the first two shown, the sweep sized for the rule alone */
     cli::estimate_line(l, rows, sized, 2, 0, 40);
     EXPECT_EQ(text(l),
               "{\"type\":\"estimate\",\"format\":\"csv\",\"layout\":\"wide\","
@@ -251,8 +240,6 @@ TEST(CliTransferTest, AnIntervalThatThinsNothingSaysSo)
         << text(no);
 }
 
-// With no --map the map is guessed: --time-unit gives a plain time its
-// unit, --print-map prints the guess and takes no folder
 TEST(CliTransferTest, ImportGuessesACsvsMapWithoutOne)
 {
     Args a(
@@ -309,11 +296,8 @@ TEST(CliTransferTest, ImportGuessesACsvsMapWithoutOne)
               "unexpected '--print-map'");
 }
 
-// The guess's text on one line, its keys the line's own: every line
-// break and the indent after it go, a string's spaces stay
 TEST(CliTransferTest, AGuessIsOneLine)
 {
-    /* Spaces inside a string stay, an escaped quote doesn't end one */
     const std::string guess_text =
         "{\n\"map\": {\n  \"havne_column_map\": 1,\n"
         "  \"signals\": [\n    {\"column\": \"Load  [%]\""

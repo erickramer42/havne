@@ -1,9 +1,3 @@
-// File/layer: tests/test_cli_health.cpp | test_cli, Qt-free, C++17
-// Testing: UNIT: CliHealthTest (test_cli)
-//
-// cli/health_lines.h: health's arguments (a session's and a recording's),
-// the live wait's rule (a report counts only once asked), the values'
-// quiet, and the lines, which carry counts and never an identity text.
 
 #include "test_cli_support.h"
 #include "health_lines.h"
@@ -14,7 +8,6 @@
 #include <vector>
 
 namespace {
-
 std::string health_why(std::vector<std::string> w)
 {
     Args a(std::move(w));
@@ -40,7 +33,6 @@ TEST(CliHealthTest, ASessionTakesItsWaitAndSet)
     EXPECT_EQ(h.options.folder_utf8, nullptr);
     EXPECT_STREQ(h.options.out_path_utf8, "car.txt");
 
-    /* The defaults: metric, clear's 30 s */
     Args b({"havne-cli", "health", "mock://x", "car.json", "--format", "json"});
     cli::HealthArgs d;
     ASSERT_TRUE(cli::parse_health(b.argc(), b.argv.data(), d, &why)) << why;
@@ -114,9 +106,6 @@ TEST(CliHealthTest, ItsBadFormsAreUsage)
               "unexpected '--raw'");
 }
 
-/* --baseline names the vehicle's baseline for a session and a recording
- * alike, an empty one usage; the line says whether core read it, never
- * its folder */
 TEST(CliHealthTest, ABaselineIsNamedForEitherSourceAndTheLineSaysIfRead)
 {
     for (const char* source : {"mock://x", "C:/rec/20261106-142233"}) {
@@ -154,9 +143,6 @@ TEST(CliHealthTest, ABaselineIsNamedForEitherSourceAndTheLineSaysIfRead)
               "--baseline takes a recording's folder");
 }
 
-/* Only an asked report is waited for: diagnostics outside obd2 and the
- * mock are never asked, and an ECU identified with nothing to ask has no
- * items */
 TEST(CliHealthTest, OnlyAnAskedReportIsWaitedFor)
 {
     ecuio_channel_diagnostics_t d{};
@@ -196,7 +182,6 @@ TEST(CliHealthTest, TheShownDefsAreTheRankedAndTheSinceClearedPids)
     EXPECT_FALSE(cli::shown_def(d));
 }
 
-/* An ECU's channel whose bitmaps list pids (and cover through 0x60) */
 ecuio_channel_support_t support_of(uint32_t rx, std::vector<uint32_t> pids)
 {
     ecuio_channel_support_t s{};
@@ -220,9 +205,6 @@ ecuio_signal_def_t pid_def(uint32_t rx, uint32_t pid)
     return d;
 }
 
-/* A since-cleared PID the bitmaps list is waited for until it has a
- * value; one they clear, or no bitmap covers, or a dropped request, or a
- * def that isn't Service 01's, is left to the quiet rule */
 TEST(CliHealthTest, ASupportedPidKeepsTheWaitUntilItsFirstValue)
 {
     const ecuio_channel_support_t s[2] = {support_of(0x7E8, {0x0C, 0x31, 0x4D}),
@@ -267,8 +249,6 @@ TEST(CliHealthTest, ASupportedPidKeepsTheWaitUntilItsFirstValue)
     EXPECT_FALSE(cli::awaited(did, false, s, 2));
 }
 
-/* The wait ends once settled, quiet and owed nothing, or at the deadline
- * whatever is still owed */
 TEST(CliHealthTest, TheDeadlineEndsTheWaitWhateverIsOwed)
 {
     EXPECT_TRUE(cli::health_wait_over(true, true, 0, 10, 100));

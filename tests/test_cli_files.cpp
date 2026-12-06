@@ -1,5 +1,3 @@
-// File/layer: tests/test_cli_files.cpp | havne-cli's line formatting and output ring (ADR-0031)
-// Testing: UNIT (test_cli): this file's suites
 
 #include "test_cli_support.h"
 
@@ -39,7 +37,6 @@ TEST(CliInfoTest, TheLinesCarryWhatTheCheckFound)
               "\"0x18DAF110\",\"extended\":true,\"at_us\":7920000,"
               "\"length_us\":800000,\"count\":2}");
 
-    /* The whole bus's has no ID, though 0x000 is one */
     ecuio_check_finding_t gap{};
     gap.kind = ECUIO_CHECK_GAP;
     gap.flags = ECUIO_CHECK_FINDING_WHOLE_BUS;
@@ -59,7 +56,6 @@ TEST(CliInfoTest, TheLinesCarryWhatTheCheckFound)
     EXPECT_NE(std::string(z.data(), z.size()).find("\"id\":\"0x0\""),
               std::string::npos);
 
-    /* A link's state, by code and core's words */
     ecuio_check_finding_t link{};
     link.kind = ECUIO_CHECK_LINK;
     link.flags = ECUIO_CHECK_FINDING_WHOLE_BUS;
@@ -107,10 +103,6 @@ TEST(CliInfoTest, TheLinesCarryWhatTheCheckFound)
                   "\",\"detail\":\"the folder has no signals.csv\"}");
 }
 
-// Each line says what the loader read, in the file's own terms: a reply's
-// echo split back into service and number, the byte after it, the field,
-// an enum's labels, a computed signal's inputs with the stale age where
-// the file gives none
 TEST(CliSignalFileTest, TheLinesSayWhatTheLoaderRead)
 {
     const std::string json =
@@ -199,7 +191,6 @@ TEST(CliSignalFileTest, TheLinesSayWhatTheLoaderRead)
     ecuio_signal_file_free(file);
 }
 
-// An import's notes and summary are lines of their own, each kind a word
 TEST(CliSignalFileTest, AnImportsNotesAreLinesOfTheirOwn)
 {
     EXPECT_STREQ(cli::note_word(ECUIO_OBDB_NOTE_CONVERTED), "converted");
@@ -230,8 +221,6 @@ TEST(CliSignalFileTest, AnImportsNotesAreLinesOfTheirOwn)
 }
 
 namespace {
-
-// A packed plugin of two variants, the second for 2019 on
 const char kPacked[] =
     R"({"havne_plugin": 1, "id": "p", "name": "P", "version": "1.2.3",)"
     R"( "requires": {"core": "0.1.0"}, "source": {"name": "t"},)"
@@ -264,8 +253,6 @@ struct Packed {
 
 } // namespace
 
-// A fixture passes within half its field's step, an enum's step being 1,
-// with only the double's own rounding as slack
 TEST(CliPluginTest, AFixturePassesWithinHalfItsFieldsStep)
 {
     ecuio_signal_def_t d{};
@@ -288,8 +275,6 @@ TEST(CliPluginTest, AFixturePassesWithinHalfItsFieldsStep)
               "plugin.example-sim.my2019");
 }
 
-// The plugin line names each variant's profile; the match line the
-// variants proposed, and a VIN with no model year's null
 TEST(CliPluginTest, ThePluginAndMatchLinesNameTheProfiles)
 {
     Packed pk;
@@ -366,10 +351,6 @@ TEST(CliPluginTest, ANumberWithNoGaugeGetsANoteAndNothingElseDoes)
         << text_of(keyed);
 }
 
-// A variant's license and whether it's share-alike come from its written
-// file's source, the data file's own before the manifest's; the
-// share_alike line names the variant, the license and what passing the
-// plugin on keeps
 TEST(CliPluginTest, AVariantLineNamesItsLicenseAndShareAlike)
 {
     std::string packed = kPacked;
@@ -404,7 +385,6 @@ TEST(CliPluginTest, AVariantLineNamesItsLicenseAndShareAlike)
               "on keeps that license and the variant's source with it\"}\n");
     ecuio_plugin_free(p);
 
-    /* A license at its bound fits the line it's sized for */
     const std::string longest(ECUIO_SOURCE_TEXT_MAX, '"');
     std::vector<char> big(cli::share_alike_line_bytes(longest.c_str()));
     cli::Line bl(big.data(), big.size());
@@ -413,8 +393,6 @@ TEST(CliPluginTest, AVariantLineNamesItsLicenseAndShareAlike)
     EXPECT_STREQ(cli::source_of(nullptr).license, "") << "none read, none";
 }
 
-// The written line: the action, the variant, the version, the lineage
-// (null with none), the file's bytes and core's notes (null with none)
 TEST(CliPluginTest, AWrittenLineSaysWhatTheCommandDid)
 {
     char buf[2048];
@@ -437,9 +415,6 @@ TEST(CliPluginTest, AWrittenLineSaysWhatTheCommandDid)
     EXPECT_STREQ(cli::written_word(cli::Written::added), "added");
 }
 
-// --years is two four-digit model years from 1980 to 2039, the first at
-// or before the second; --wmi codes of 3 or 6 of a VIN's letters and
-// digits, lower case taken as upper
 TEST(CliPluginTest, TheMatchOptionsTakeTheirFormsOnly)
 {
     uint32_t y[2] = {7, 7};
@@ -469,8 +444,6 @@ TEST(CliPluginTest, TheMatchOptionsTakeTheirFormsOnly)
     }
 }
 
-// With no --variant, put names the variant core gave: the file's profile
-// less "user.", cut to the variant id's bound with no '-' at its end
 TEST(CliPluginTest, APutsUnnamedVariantIsTheOneCoreAdds)
 {
     EXPECT_EQ(cli::variant_slug("user.gauged-extras"), "gauged-extras");
@@ -507,8 +480,6 @@ TEST(CliPluginTest, APutsUnnamedVariantIsTheOneCoreAdds)
     }
 }
 
-// A fixture line: its place, the value and tolerance, the result, what
-// came back (null with nothing) and why when it didn't pass
 TEST(CliPluginTest, AFixtureLineSaysWhatCameBack)
 {
     Packed pk;
@@ -539,8 +510,6 @@ TEST(CliPluginTest, AFixtureLineSaysWhatCameBack)
     EXPECT_STREQ(cli::fixture_word(cli::FixtureResult::failed), "failed");
 }
 
-// A plugin whose data files use "gauge" is warned of a requires.core
-// below 0.7.2 and of no other; one with no gauge never is
 TEST(CliPluginTest, AGaugeWantsTheCoreThatReadsIt)
 {
     struct Version {

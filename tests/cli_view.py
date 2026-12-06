@@ -1,29 +1,3 @@
-# File/layer: tests/cli_view.py | test-only, Python 3.8+, no packages
-# Testing: HARNESS (ctest CliViewRunTest.*): havne-cli view (ADR-0049
-#          section 5) from outside the process, on the two pulls in
-#          tests/fixtures/recording/
-#
-#   python tests/cli_view.py once <havne-cli> <pull-early> <pull-late>
-#   python tests/cli_view.py deltas <havne-cli> <pull-twice> <pull-early>
-#   python tests/cli_view.py instant <havne-cli> <pull-twice> <pull-early>
-#   python tests/cli_view.py past <havne-cli> <pull-twice> <pull-early>
-#   python tests/cli_view.py interrupt <havne-cli> <pull-twice> <pull-early>
-#
-# once: over many zooms and alignments, a signal's columns count each of
-# its samples once when the axis covers the recording (the default axis
-# does): none lost where the axis starts before a recording, none counted
-# twice where its first column is split. deltas: a
-# delta is taken only between a signal of one name in one unit (a copy of
-# the first recording with its speed relabeled mph has none for it), and
-# never from a recording's own line when a signal is named twice.
-# instant: a span that ends on a recording's first microsecond
-# holds its sample there. past: a pull number past a recording's pulls
-# leaves that recording off the axis while the other is drawn.
-# interrupt: a view held at its first search's ask
-# (the stretches, a pull to align on, a level's rise) and interrupted ends
-# with the interrupted end line and exit 1, and writes nothing the search
-# would have given; and the same at the first ask of a search's second
-# call, the stretches its count asked for.
 
 import csv
 import json
@@ -41,14 +15,12 @@ from cli_kit import Fails  # noqa: E402
 SIGNALS = ["--signal", "RPM", "--signal", "Throttle", "--signal", "Coolant",
            "--signal", "VIN"]
 
-
 def view(cli, folders, args):
     done = subprocess.run([cli, "view"] + folders + args, capture_output=True)
     if done.returncode != 0:
         raise SystemExit(f"FAIL  view {' '.join(args)} exited "
                          f"{done.returncode}: {done.stderr.decode()}")
     return [json.loads(l) for l in done.stdout.decode("utf-8").splitlines()]
-
 
 def once(cli, folders):
     alignments = [[], ["--align-on", "rise:RPM:4000"],
@@ -75,9 +47,7 @@ def once(cli, folders):
               f"sample once")
     return 1 if fail.bad else 0
 
-
 def samples_of(folder):
-    """Each number signal's (host_us, value) in signals.csv's order"""
     out = {}
     with open(os.path.join(folder, "signals.csv"), encoding="utf-8-sig",
               newline="") as f:
@@ -90,9 +60,7 @@ def samples_of(folder):
                 (int(row["host_us"]), value))
     return out
 
-
 def by_hand(points, t0, t1):
-    """What a stats line owes over [t0, t1]"""
     inside = [(t, v) for t, v in points if t0 <= t <= t1]
     before = [v for t, v in points if t <= t0]
     upto = [v for t, v in points if t <= t1]
@@ -109,7 +77,6 @@ def by_hand(points, t0, t1):
                     magnitude=sum(abs(v) for _, v in inside) / len(inside))
     return want
 
-
 def deltas(cli, folders):
     fail = Fails()
 
@@ -117,7 +84,6 @@ def deltas(cli, folders):
         return [r for r in rows if r["type"] == "columns"
                 and r["recording"] == recording and r["signal"] == signal]
 
-    # The first recording again, its speed's unit mph in place of km/h
     with tempfile.TemporaryDirectory() as scratch:
         copy = os.path.join(scratch, "in-mph")
         os.mkdir(copy)
@@ -140,8 +106,6 @@ def deltas(cli, folders):
     if rpm.get("delta_from") != 0 or any(d != 0 for d in rpm.get("delta", [1])):
         fail(f"RPM in rpm both sides has no delta of 0: {rpm}")
 
-    # A signal named twice: no delta from its own recording's line, and
-    # the second recording's two lines each take one from the first
     rows = view(cli, folders, ["--align-on", "pull:1", "--columns", "6",
                                "--signal", "RPM", "--signal", "RPM"])
     own = lines(rows, 0, "RPM")
@@ -154,11 +118,8 @@ def deltas(cli, folders):
         print("ok    a delta is between one name in one unit in two recordings")
     return 1 if fail.bad else 0
 
-
 def instant(cli, folders):
     fail = Fails()
-    # A span ending on the first microsecond: Vehicle Speed's sample at 0
-    # is inside it, RPM's at 1 ms and Throttle's at 2 ms aren't
     points = samples_of(folders[0])
     rows = view(cli, [folders[0]],
                 ["--from", "-1", "--span", "-1:0", "--signal",
@@ -172,8 +133,6 @@ def instant(cli, folders):
         return 1
     for name, r in lines.items():
         want = by_hand(points[name], r["from_us"], r["to_us"])
-        # A span from before the recording's start has no value in force
-        # at its start
         want["first"] = None
         for key in ("samples", "first", "last", "lowest", "highest",
                     "lowest_us", "highest_us", "mean"):
@@ -185,8 +144,6 @@ def instant(cli, folders):
     if lines["RPM"]["samples"] != 0 or lines["Throttle"]["samples"] != 0:
         fail(f"a sample after 0 is counted in a span ending at 0")
 
-    # An axis that ends on the first microsecond: the sample there is in
-    # the last column, in columns under a second and of a second or more
     for span in (["--from", "-1", "--to", "0"], ["--from", "-8", "--to", "0"]):
         rows = view(cli, [folders[0]], span + [
             "--columns", "4", "--signal", "Vehicle Speed", "--signal", "RPM"])
@@ -201,7 +158,6 @@ def instant(cli, folders):
             fail(f"{' '.join(span)}: a sample past the axis's end "
                   f"is counted: {got.get('RPM')}")
 
-    # A text signal's sample at 0 is counted, and counted is all it is
     with tempfile.TemporaryDirectory() as scratch:
         copy = os.path.join(scratch, "noted")
         os.mkdir(copy)
@@ -226,11 +182,8 @@ def instant(cli, folders):
               "one")
     return 1 if fail.bad else 0
 
-
 def past(cli, folders):
     fail = Fails()
-    # The first recording has two pulls: its third is none, so it has no
-    # place on the axis, and the second recording's first is still drawn
     rows = view(cli, folders, ["--align-on", "pull:3,1", "--columns", "4",
                                "--signal", "RPM"])
     aligns = {r["recording"]: r for r in rows if r["type"] == "align"}
@@ -246,7 +199,6 @@ def past(cli, folders):
               f"{[r['recording'] for r in columns]}")
     elif "delta" in columns[0] or "delta_from" in columns[0]:
         fail(f"a delta from a recording that isn't drawn: {columns[0]}")
-    # The second pull is there: the count is asked before the pulls
     rows = view(cli, folders, ["--align-on", "pull:2,1", "--columns", "4",
                                "--signal", "RPM"])
     found = [r["found"] for r in rows if r["type"] == "align"]
@@ -257,22 +209,12 @@ def past(cli, folders):
               "the other drawn")
     return 1 if fail.bad else 0
 
-
-# The first ask's hold (HAVNE_CLI_EXPORT_HOLD_MS, tests only): long enough
-# that an end within half of it is the interrupt's
 HOLD_MS = 20000
 HELD_WAIT_S = 30
 
-
-# A second call's case: the first call's hold runs out, the second's is
-# interrupted
 SECOND_HOLD_MS = 3000
 
-
 def interrupted_view(cli, args, second=False):
-    """view args held at its first search's ask (with second, at the first
-    ask of that search's second call), then interrupted: None, a failure's
-    words, or "skip" with no console"""
     env = dict(os.environ)
     hold_ms = SECOND_HOLD_MS if second else HOLD_MS
     env["HAVNE_CLI_EXPORT_HOLD_MS"] = str(hold_ms)
@@ -338,9 +280,7 @@ def interrupted_view(cli, args, second=False):
           f"{took:.2f} s after it")
     return None
 
-
 def interrupt(cli, folders):
-    """Each of view's searches interrupted at its first ask"""
     fail = Fails()
     for args, second in (([folders[0], "--stretches", "pulls"], False),
                          ([folders[0], "--align-on", "pull:1"], False),
@@ -355,7 +295,6 @@ def interrupt(cli, folders):
                   f"{' (second call)' if second else ''}: {why}")
     return 1 if fail.bad else 0
 
-
 def main(argv):
     modes = {"once": once, "deltas": deltas,
              "instant": instant, "past": past, "interrupt": interrupt}
@@ -363,7 +302,6 @@ def main(argv):
         print(__doc__ or "see the header", file=sys.stderr)
         return 2
     return modes[argv[1]](argv[2], argv[3:5])
-
 
 if __name__ == "__main__":
     sys.exit(main(sys.argv))

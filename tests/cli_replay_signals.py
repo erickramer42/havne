@@ -1,21 +1,3 @@
-# File/layer: tests/cli_replay_signals.py | test-only, Python 3.8+
-# Testing: HARNESS (ctest CliReplayTest.AReplayReadsWithItsOwnSignalFile):
-#          havne-cli stream replay:// with no --signals decodes with the
-#          recording's own signals.json (ADR-0051 section 4)
-#
-#   python tests/cli_replay_signals.py <havne-cli> <replay fixture> <signal file>
-#
-# A stretch of the replay fixture is streamed with --signals and
-# --record. Its recording, replayed with no --signals and no profile=,
-# must select the file's profile and give the same values lines; with its
-# own name (rec.<16 hex>) the same again; with profile=obd2 the copy is
-# unused; another .csv in the folder is a frames file of its own, which
-# doesn't take the copy (raw); a malformed query is refused as core
-# refuses it, the copy there or not; a copy past a written file's
-# megabyte (a session's whole set, ADR-0065 section 3) still decodes its
-# recording, in a replay and in view --frames, while the same bytes given
-# as --signals are refused; and once signals.json no longer matches its
-# hash the replay decodes nothing (raw) and stderr says why.
 
 import hashlib
 import json
@@ -28,21 +10,17 @@ import tempfile
 sys.dont_write_bytecode = True  # no __pycache__ beside the tests
 from cli_kit import gave_up, of_type  # noqa: E402
 
-
 def run(args):
     r = subprocess.run(args, capture_output=True, timeout=60)
     lines = [json.loads(l) for l in r.stdout.decode().splitlines() if l.strip()]
     return r, lines
 
-
 def values(lines):
     return [l["values"] for l in of_type(lines, "values")]
-
 
 def profile(lines):
     session = of_type(lines, "session")
     return session[0].get("profile") if session else None
-
 
 def main():
     cli, fixture, signals = sys.argv[1], sys.argv[2], sys.argv[3]
@@ -61,7 +39,6 @@ def main():
         if not want:
             return gave_up("the recording run gave no values lines")
 
-        # No profile=: the recorded one, the copy's values
         r, lines = run([cli, "stream", f"replay://{folder}?speed=max",
                         "--values"])
         if r.returncode != 0 or profile(lines) != recorded:
@@ -74,7 +51,6 @@ def main():
                   f"unlike the recording run's {len(want)}")
             ok = False
 
-        # Its own name
         with open(os.path.join(folder, "signals.json"), "rb") as f:
             own = "rec." + hashlib.sha256(f.read()).hexdigest()[:16]
         r, lines = run([cli, "stream",
@@ -85,7 +61,6 @@ def main():
                   f"{profile(lines)}, {len(values(lines))} values lines")
             ok = False
 
-        # Another profile: the copy is unused
         r, lines = run([cli, "stream",
                         f"replay://{folder}?speed=max&profile=obd2",
                         "--values", "--count", "5"])
@@ -94,7 +69,6 @@ def main():
                   f"{profile(lines)}, stderr {r.stderr!r}")
             ok = False
 
-        # Another .csv beside it: its own frames, so not the folder's copy
         shutil.copy(os.path.join(folder, "frames.csv"), os.path.join(folder, "other.csv"))
         r, lines = run([cli, "stream", f"replay://{folder}/other.csv?speed=max",
                         "--values", "--count", "5"])
@@ -102,15 +76,12 @@ def main():
             print(f"FAIL  other.csv: exit {r.returncode}, profile {profile(lines)}")
             ok = False
 
-        # A query core refuses stays refused with the copy there
         for query in ["?", "?speed=max&&loop=0"]:
             r, lines = run([cli, "stream", f"replay://{folder}{query}", "--values"])
             if r.returncode != 3:
                 print(f"FAIL  {query!r}: exit {r.returncode}, profile {profile(lines)}")
                 ok = False
 
-        # A copy past a written file's megabyte: read as the recording's,
-        # refused as a file a user gives
         big = folder + "-big"
         shutil.copytree(folder, big)
         with open(os.path.join(big, "signals.json"), "rb") as f:
@@ -149,8 +120,6 @@ def main():
                   "held to its megabyte")
             ok = False
 
-        # A file a user gives is held to a written file's signals too,
-        # however few its bytes
         many = os.path.join(root, "many.json")
         with open(many, "w", encoding="utf-8") as f:
             json.dump({
@@ -169,7 +138,6 @@ def main():
                   f"{said[:300]!r}")
             ok = False
 
-        # A copy changed since: raw, and stderr says why
         with open(os.path.join(folder, "signals.json"), "ab") as f:
             f.write(b" ")
         r, lines = run([cli, "stream", f"replay://{folder}?speed=max",
@@ -189,7 +157,6 @@ def main():
               ".csv, a bad query refused, a copy past a megabyte read, "
               "refused once changed")
     return 0 if ok else 1
-
 
 if __name__ == "__main__":
     sys.exit(main())

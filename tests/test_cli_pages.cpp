@@ -1,10 +1,3 @@
-// File/layer: tests/test_cli_pages.cpp | gtest, havne-cli's plugins check of a plugin's pages
-// Testing: UNIT: CliPluginTest (test_cli)
-//
-// cli/page_lines.h over packed plugins built here: a page that reads
-// whole, one for one variant, a key no variant has, a cell the layout
-// check drops, a page it refuses, two pages of one name, a page of
-// built-in signals alone, and the requires_core line for pages.
 
 #include "page_lines.h"
 
@@ -17,7 +10,6 @@
 #include <vector>
 
 namespace {
-
 using Pages = std::vector<std::pair<std::string, std::string>>;
 
 const std::string kA =
@@ -41,7 +33,6 @@ std::string page(const std::string& form, const std::string& name,
            R"(", "cells": [)" + cells + "]}]}";
 }
 
-/* Two variants: base reads oil, turbo oil and boost */
 struct Plugin {
     ecuio_plugin_t* p = nullptr;
     explicit Plugin(const Pages& pages)
@@ -68,7 +59,6 @@ struct Plugin {
     Plugin(const Plugin&) = delete;
     Plugin& operator=(const Plugin&) = delete;
 
-    /* Every page judged in order */
     std::vector<cli::PageCheck> checks() const
     {
         std::vector<cli::PageCheck> out;
@@ -96,8 +86,6 @@ using Strings = std::vector<std::string>;
 
 } // namespace
 
-// A key no variant has fails the page; a page of built-in signals alone
-// passes and says it reads none of the plugin's
 TEST(CliPluginTest, AKeyNoVariantHasFailsThePageAndBuiltInsAloneSaySo)
 {
     {

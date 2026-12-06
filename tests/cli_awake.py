@@ -1,14 +1,3 @@
-# File/layer: tests/cli_awake.py | test-only, Python 3.8+, no packages
-# Testing: HARNESS (ctest CliLogRunTest.ALiveSessionLineSaysAwake): the
-#          host kept awake from outside the process (ADR-0033's appendix of
-#          2026-11-22)
-#
-#   python tests/cli_awake.py <havne-cli>
-#
-# Over the emulator's ELM327 (cli_log.py's Emulator): a live log's session
-# line says awake, true or (where the host can't hold) false beside one
-# standard-error line; false with --allow-sleep and no such line; the
-# mock's session line has no awake key.
 
 import sys
 import tempfile
@@ -18,11 +7,9 @@ from cli_log import Emulator, gave_up, run  # noqa: E402
 
 REFUSED = "havne-cli: couldn't keep the host awake: "
 
-
 def opening_session(rows):
     return next((r for r in rows if r.get("type") == "session"
                  and "ecu" not in r), None)
-
 
 def live_cases(cli, elm):
     with tempfile.TemporaryDirectory(prefix="havne-cli-awake-") as root:
@@ -43,14 +30,12 @@ def live_cases(cli, elm):
             return gave_up(f"--allow-sleep: exit {code} {line!r} {err!r}")
     return 0
 
-
 def mock_case(cli):
     code, rows, err = run(cli, ["stream", "mock://", "--count", "1"])
     line = opening_session(rows)
     if code != 0 or line is None or "awake" in line or REFUSED in err:
         return gave_up(f"the mock's session line: exit {code} {line!r}")
     return 0
-
 
 def main(argv):
     if len(argv) < 2:
@@ -67,7 +52,6 @@ def main(argv):
         print("ok    a live session line says awake, --allow-sleep false, "
               "the mock none")
     return failed
-
 
 if __name__ == "__main__":
     sys.exit(main(sys.argv))

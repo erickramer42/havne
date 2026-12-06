@@ -1,10 +1,6 @@
-// File/layer: tests/test_cli_signals.cpp | havne-cli's line formatting and output ring (ADR-0031)
-// Testing: UNIT (test_cli): this file's suites
 
 #include "test_cli_support.h"
 
-// A plugin whose data files include one of format 2 is warned of a
-// requires.core below 0.8.0 and of no other; the gauge's warning is its own
 TEST(CliPluginTest, AFormat2FileWantsTheCoreThatReadsIt)
 {
     struct Version {
@@ -34,11 +30,6 @@ TEST(CliPluginTest, AFormat2FileWantsTheCoreThatReadsIt)
               "file\"}\n");
 }
 
-// ---- A replay's own signal file (cli/recording_signals.h, ADR-0051
-// section 4) ----
-
-/* The conditions the recording judged: their copy's line and hash, by the
- * signal file's rule, and only in the header */
 TEST(CliRecordingSignalsTest, TheHeaderNamesTheConditionsCopy)
 {
     const std::string sha(64, 'c');
@@ -67,8 +58,6 @@ TEST(CliRecordingSignalsTest, TheHeaderNamesTheConditionsCopy)
     }
 }
 
-/* The folder: the path up to the query, a frames.csv's own folder, any
- * scheme's case; another scheme none */
 TEST(CliRecordingSignalsTest, AReplayUrisFolder)
 {
     std::string folder;
@@ -77,8 +66,6 @@ TEST(CliRecordingSignalsTest, AReplayUrisFolder)
     EXPECT_EQ(folder, "C:/r/20261106-0900");
     ASSERT_TRUE(cli::replay_folder("REPLAY:///data/r/frames.csv", &folder));
     EXPECT_EQ(folder, "/data/r");
-    // Another .csv is a frames file of its own: its folder's events.log
-    // and signals.json aren't its, as core's source_frame_flags says
     EXPECT_FALSE(cli::replay_folder("replay:///data/r/other.csv", &folder));
     EXPECT_FALSE(cli::replay_folder("replay:///data/r/frames.CSV", &folder));
     EXPECT_FALSE(cli::replay_folder("replay://frames.csv", &folder));
@@ -89,8 +76,6 @@ TEST(CliRecordingSignalsTest, AReplayUrisFolder)
     EXPECT_FALSE(cli::replay_folder("replay://?profile=obd2", &folder));
 }
 
-/* One profile=, the rest of the query kept in order; the copy's own
- * name from the hash */
 TEST(CliRecordingSignalsTest, TheUriWithAnotherProfile)
 {
     EXPECT_EQ(cli::with_profile("replay://f", "rec.0123"),
@@ -100,7 +85,6 @@ TEST(CliRecordingSignalsTest, TheUriWithAnotherProfile)
     EXPECT_EQ(
         cli::with_profile("replay://f?speed=2&profile=a&loop=1&profile=b", "c"),
         "replay://f?speed=2&loop=1&profile=c");
-    // An empty pair is kept, so core refuses the query as it would have
     EXPECT_EQ(cli::with_profile("replay://f?", "c"), "replay://f?&profile=c");
     EXPECT_EQ(cli::with_profile("replay://f?speed=2&&loop=1", "c"),
               "replay://f?speed=2&&loop=1&profile=c");
@@ -110,11 +94,7 @@ TEST(CliRecordingSignalsTest, TheUriWithAnotherProfile)
               "rec.0000000000000000");
 }
 
-// ---- The signals an ECU refuses (cli/refused_signals.h, ADR-0051) ----
-
 namespace {
-
-// A def keyed at the reply's start: key's bytes, first most significant
 ecuio_signal_def_t keyed(uint16_t id, uint32_t rx, uint8_t length, uint32_t key)
 {
     ecuio_signal_def_t d{};
@@ -137,11 +117,6 @@ std::vector<uint16_t> ids_of(const std::vector<cli::RefusedSignal>& r)
 
 } // namespace
 
-/* A refused request leaves its own signals without values: the defs on
- * its channel's reply ID keyed by its reply (62 <DID>, 41 <PID>), each
- * once, in the set's order; another ECU's, another key's, an unkeyed or
- * a computed def keep theirs, and a PID its bitmap left out is
- * unsupported, not refused */
 TEST(CliRefusedTest, ARefusedRequestIsItsOwnSignalsAlone)
 {
     std::vector<ecuio_signal_def_t> defs = {
@@ -187,8 +162,6 @@ TEST(CliRefusedTest, ARefusedRequestIsItsOwnSignalsAlone)
         << "the other ECU refused nothing";
 }
 
-/* A report that has learned nothing refuses nothing, only the drops the
- * report lists count, and no set or no reports refuse nothing */
 TEST(CliRefusedTest, OnlyALearnedReportsListedDropsRefuse)
 {
     std::vector<ecuio_signal_def_t> defs;
@@ -219,9 +192,6 @@ TEST(CliRefusedTest, OnlyALearnedReportsListedDropsRefuse)
     EXPECT_TRUE(cli::refused_signals(&set, nullptr, 1).empty());
 }
 
-/* The refused line: each signal's id, its request and the reply in
- * frames.csv's form, the code by name, null for one with none; an
- * emptied list is [] */
 TEST(CliRefusedTest, TheRefusedLineNamesEachSignalsReply)
 {
     cli::RefusedSignal a;
@@ -254,11 +224,6 @@ TEST(CliRefusedTest, TheRefusedLineNamesEachSignalsReply)
               cli::refused_line_bytes(2));
 }
 
-/* Past a report's list, refused_unlisted counts the refusals: the drops
- * past the list less the requests the bitmaps left out (one a Service 01
- * PID among the set's defs on the channel, a PID's second def not
- * counted again). A list that ends in a bitmap drop, or has room, named
- * every refusal; a report that learned nothing counts none. */
 TEST(CliRefusedTest, RefusalsPastTheListAreCounted)
 {
     std::vector<ecuio_signal_def_t> defs;
@@ -284,7 +249,6 @@ TEST(CliRefusedTest, RefusalsPastTheListAreCounted)
         s.dropped_list[did] = dropped(0x22, static_cast<uint16_t>(0xF100 + did),
                                       3, ECUIO_DROP_NOT_SUPPORTED, 0x31);
     }
-    // the twelve DIDs refused and two PIDs left out: four refusals past
     s.dropped = 12 + 2;
     std::vector<cli::RefusedMore> more = cli::refused_unlisted(&set, &s, 1);
     ASSERT_EQ(more.size(), 1u);
@@ -325,7 +289,6 @@ TEST(CliRefusedTest, RefusalsPastTheListAreCounted)
     EXPECT_LE(line.size(), cli::refused_line_bytes(1, 1));
 }
 
-/* The code's names, ISO 14229-1's, and "" past them */
 TEST(CliRefusedTest, ANegativeCodeHasItsStandardName)
 {
     EXPECT_STREQ(cli::nrc_name(0x11), "serviceNotSupported");
@@ -339,10 +302,7 @@ TEST(CliRefusedTest, ANegativeCodeHasItsStandardName)
     EXPECT_STREQ(cli::nrc_name(0x99), "");
 }
 
-/* ---------- havne-cli clear (ADR-0038's appendix of 2026-11-06) ---------- */
-
 namespace {
-
 std::string clear_text(const ecuio_channel_diagnostics_t& d,
                        const char* word = nullptr)
 {
@@ -352,7 +312,6 @@ std::string clear_text(const ecuio_channel_diagnostics_t& d,
     return std::string(l.data(), l.size());
 }
 
-/* A mock session started, destroyed at the end */
 struct MockSession {
     ecuio_session_t* s = nullptr;
     explicit MockSession(const char* uri)
@@ -430,8 +389,6 @@ TEST(CliClearTest, TheLineNamesTheReplyAndWhatWasRead)
               "\"not_cleared\":2}");
 }
 
-// A module's own clear: its service and group, a 14's refusal or the
-// judgment's, the readings from the codes report
 TEST(CliClearTest, AModulesClearLineNamesItsServiceAndGroup)
 {
     ecuio_module_codes_t r{};
@@ -464,8 +421,6 @@ TEST(CliClearTest, AModulesClearLineNamesItsServiceAndGroup)
               "\"rpm\":null,\"kmh\":null}");
 }
 
-// The worker takes a clear by moving the generation on (outcome none,
-// clearing) and settles it by moving it on again with an outcome
 TEST(CliClearTest, AClearSettlesPastItsGeneration)
 {
     ecuio_channel_diagnostics_t d{};
@@ -485,7 +440,6 @@ TEST(CliClearTest, AClearSettlesPastItsGeneration)
     d.generation = 8; /* the read after, started */
     EXPECT_TRUE(cli::clear_settled(d, 5));
 
-    // The report first, flushed, then the clear, then the read after a 44
     {
         MockSession m("mock://clear");
         ASSERT_NE(m.s, nullptr);
@@ -508,8 +462,6 @@ TEST(CliClearTest, AClearSettlesPastItsGeneration)
     }
 }
 
-// Output that fails before the clear asks none: the report the ECU holds
-// is the one nobody kept
 TEST(CliClearTest, AFailedOutputAsksNoClear)
 {
     MockSession m("mock://clear");
@@ -530,7 +482,6 @@ TEST(CliClearTest, AFailedOutputAsksNoClear)
     EXPECT_EQ(w.types(), (std::vector<std::string>{"diagnostics"}));
 }
 
-// A session that reads no diagnostics has nothing to save: no clear
 TEST(CliClearTest, NothingReadIsNothingCleared)
 {
     MockSession m("mock://clear?diagnose=0");

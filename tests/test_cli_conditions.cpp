@@ -1,9 +1,3 @@
-// File/layer: tests/test_cli_conditions.cpp | test_cli, Qt-free, C++17
-// Testing: UNIT: CliConditionTest (test_cli)
-//
-// cli/condition_lines.h: conditions check's arguments and its lines, over
-// sets core's loader read; a recording's closed line from a real recorder
-// (internal.h's writer hold and dispatch).
 
 #include "test_cli_support.h"
 #include "condition_lines.h"
@@ -24,7 +18,6 @@
 #include <vector>
 
 namespace {
-
 std::string why_of(std::vector<std::string> w)
 {
     Args a(std::move(w));
@@ -101,9 +94,6 @@ TEST(CliConditionTest, ChecksBadFormsAreUsage)
     EXPECT_EQ(why_of({"--", "a.json"}), "unexpected '--'");
 }
 
-/* conditions check's read of a condition: each term, the slots past them
- * zero, and the binding; a read core refuses is its status, for the
- * command's error line, never a line of what wasn't read */
 TEST(CliConditionTest, ATermOrBindingCoreRefusesIsItsStatus)
 {
     Loaded l(
@@ -126,12 +116,10 @@ TEST(CliConditionTest, ATermOrBindingCoreRefusesIsItsStatus)
         EXPECT_EQ(std::memcmp(&terms[k], &zero, sizeof zero), 0)
             << "slot " << k << " is left as it was";
     }
-    /* A term past the condition's */
     ecuio_condition_info_t more = info;
     more.term_count = 2;
     EXPECT_EQ(cli::read_terms(l.set, 0, more, terms, obd2(), nullptr, nullptr),
               ECUIO_ERR_INVALID_ARGUMENT);
-    /* A file whose set isn't the one given */
     const std::string json =
         R"({"havne_signals":1,"name":"Desk","source":{"name":"A test"},)"
         R"("extends":"obd2",)"
@@ -185,7 +173,6 @@ TEST(CliConditionTest, EachWordIsTheFilesOwn)
     EXPECT_STREQ(cli::condition_why_word(99), "unknown");
 }
 
-/* A frame's events are each a line, or each counted: never neither */
 TEST(CliConditionTest, AFramesEventsAreWrittenOrCounted)
 {
     ecuio_condition_event_t events[3] = {};
@@ -218,22 +205,18 @@ TEST(CliConditionTest, AFramesEventsAreWrittenOrCounted)
     EXPECT_EQ(cli::write_condition_events(events, 3, keys, true, false, push),
               0u);
     EXPECT_EQ(keys_written(), "revs hot revs ");
-    /* The frame's own line was dropped: its events go with it, counted */
     EXPECT_EQ(cli::write_condition_events(events, 3, keys, false, false, push),
               3u);
     EXPECT_EQ(keys_written(), "");
-    /* Past --count the stream has ended: nothing written, nothing lost */
     EXPECT_EQ(cli::write_condition_events(events, 3, keys, false, true, push),
               0u);
     EXPECT_EQ(cli::write_condition_events(events, 3, keys, true, true, push),
               0u);
     EXPECT_EQ(keys_written(), "");
-    /* A line the ring has no room for */
     refuse = 1;
     EXPECT_EQ(cli::write_condition_events(events, 3, keys, true, false, push),
               1u);
     EXPECT_EQ(keys_written(), "revs revs ");
-    /* An event of a condition the stream has no key for */
     events[1].condition = 2;
     EXPECT_EQ(cli::write_condition_events(events, 3, keys, true, false, push),
               1u);
@@ -242,9 +225,6 @@ TEST(CliConditionTest, AFramesEventsAreWrittenOrCounted)
               0u);
 }
 
-/* A link change's events have no frame: written whatever the frame
- * before them, never past --count, and a link term's line names the
- * link's state */
 TEST(CliConditionTest, ALinkChangesEventsAreWrittenWithNoFrameOfTheirOwn)
 {
     ecuio_condition_event_t events[2] = {};
@@ -281,7 +261,6 @@ TEST(CliConditionTest, ALinkChangesEventsAreWrittenWithNoFrameOfTheirOwn)
                                           &link_terms),
               0u);
     EXPECT_TRUE(lines.empty()) << "past --count";
-    /* Without the flag, an event of an unwritten frame is lost */
     events[1].flags = ECUIO_CONDITION_FIRED;
     EXPECT_EQ(cli::write_condition_events(events, 2, keys, false, false, push,
                                           &link_terms),
@@ -343,6 +322,4 @@ TEST(CliConditionTest,
 }
 
 namespace {
-
 } // namespace
-

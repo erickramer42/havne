@@ -1,31 +1,3 @@
-# File/layer: tests/cli_plugin_make.py | test-only, Python 3.8+, no packages
-# Testing: HARNESS (ctest CliPluginMakeTest.*): havne-cli plugins wrap,
-#          put, drop and signals import obdb --plugin (ADR-0064 Q9) from
-#          outside the process
-#
-#   python tests/cli_plugin_make.py golden <havne-cli> <signals dir> <OBDb set> <golden dir> [--update]
-#   python tests/cli_plugin_make.py refused <havne-cli> <signals dir>
-#   python tests/cli_plugin_make.py vcan <havne-cli> <signals dir>
-#
-# golden: a run of each command on copies of the fixtures with LF line
-# ends (a lineage is the hash of the bytes read, and a Windows checkout
-# gives CRLF): each command's lines against <golden dir>/cli/<name>.jsonl
-# (the start line's "core" ignored: the CLI's version; the written line's
-# "bytes" checked against the file written too) and the packages written
-# against <golden dir>/plugins/ byte for byte: a package's requires.core
-# is the least core that reads it, so the same input writes the same
-# bytes under any core (ADR-0064 Q1). A put of a file whose ECU the
-# plugin has at other addresses names the rename; an OBDb set imported
-# with no --year is the variant "base" with no match. --update rewrites
-# the goldens from the run.
-# refused: a file core refuses, the last variant dropped, a folder for a
-# packed plugin and an --out that can't be written each end with an error
-# line (exit 3, or 1 for the --out), never the path, and leave nothing; an
-# --out naming the input replaces it whole.
-# vcan (Linux, skip 77 without vcan0 unless ECUIO_VCAN_REQUIRED=1): a
-# wrapped signal file, served by havne-cli sim --plugin on the bus and
-# streamed back through its variant, decodes each of the file's DIDs the
-# sim answers to the same values the file alone decodes.
 
 import json
 import os
@@ -44,17 +16,12 @@ IGNORED = {"core"}
 OBDB = ["--name", "Example car", "--url", "https://example.org/obdb/Example-Car",
         "--commit", "0000000"]
 
-
 def lf_copies(signals, root, names):
-    """Each fixture copied into root with LF line ends"""
     for name in names:
         data = (Path(signals) / name).read_bytes().replace(b"\r\n", b"\n")
         (Path(root) / name).write_bytes(data)
 
-
 def check_step(name, rows, written, gold, rewrite):
-    """name's lines against its golden, and the package written against
-    its own when it has one; False on a difference"""
     lines = Path(gold) / "cli" / (name + ".jsonl")
     package = Path(gold) / "plugins" / (name + ".json")
     if rewrite:
@@ -78,13 +45,11 @@ def check_step(name, rows, written, gold, rewrite):
             return False
     return True
 
-
 def golden_run(cli, signals, obdb, gold, rewrite):
     with tempfile.TemporaryDirectory(prefix="havne-cli-plugins-") as root:
         r = Path(root)
         lf_copies(signals, root, ["extras.json", "gauges.json", "modules.json"])
         shutil.copyfile(obdb, r / "set.json")
-        # name, the command, the package it writes and whether it's kept
         steps = [
             ("plugins-wrap", ["plugins", "wrap", r / "extras.json",
                               "--out", r / "a.json"], "a.json", True),
@@ -118,7 +83,6 @@ def golden_run(cli, signals, obdb, gold, rewrite):
             if not check_step(name, rows, written if kept else None, gold,
                               rewrite):
                 failed = True
-            # The written line's size is the file's (the golden holds it too)
             said = [row["bytes"] for row in rows if row.get("type") == "written"]
             if said != [len(written)]:
                 print(f"FAIL  {name}: the written line says {said} bytes, "
@@ -128,7 +92,6 @@ def golden_run(cli, signals, obdb, gold, rewrite):
             print(f"ok    rewrote the goldens in {gold}")
             return 0
 
-        # No --year: the variant is base, and nothing makes a match
         code, rows, err = run(cli, ["signals", "import", "obdb",
                                     r / "set.json", "--plugin",
                                     "--out", r / "y.json"] + OBDB)
@@ -152,10 +115,7 @@ def golden_run(cli, signals, obdb, gold, rewrite):
         print("ok    every command's lines and package match the goldens")
         return 0
 
-
 def refused_step(cli, root, args, code_wanted, words, before):
-    """One refused command: its exit, an error line holding words and
-    never the folder, and root holding what it did before"""
     code, rows, err = run(cli, args)
     last = rows[-1] if rows else {}
     detail = last.get("detail", "")
@@ -174,7 +134,6 @@ def refused_step(cli, root, args, code_wanted, words, before):
         print(f"FAIL  {args[:2]}: the folder holds {now}, not {before}")
         ok = False
     return ok
-
 
 def refused(cli, signals):
     with tempfile.TemporaryDirectory(prefix="havne-cli-plugins-") as root:
@@ -208,7 +167,6 @@ def refused(cli, signals):
                                      "--out", r / "folder"], 1,
                          "the plugin can't be written: it's a folder", before),
         ])
-        # An --out naming the input replaces it whole
         code, rows, err = run(cli, ["plugins", "put", r / "a.json",
                                     r / "gauges.json", "--out", r / "a.json"])
         doc = json.loads((r / "a.json").read_text(encoding="utf-8"))
@@ -225,7 +183,6 @@ def refused(cli, signals):
         print("ok    each refusal ends with its words and leaves nothing")
         return 0
 
-
 def vcan_why():
     if not sys.platform.startswith("linux"):
         return "the bus is Linux's"
@@ -234,9 +191,7 @@ def vcan_why():
         return f"no {iface}"
     return None
 
-
 def values_by_name(rows, names):
-    """The first value of each signal named, from a stream's lines"""
     ids = {}
     for row in rows:
         if row.get("type") == "signals":
@@ -251,7 +206,6 @@ def values_by_name(rows, names):
                     got[name] = v.get("value")
     return got
 
-
 def stream_values(cli, iface, args, names):
     code, rows, err = run(cli, ["stream", f"socketcan://{iface}?" + args[0],
                                 "--values", "--seconds", "4"] + args[1:])
@@ -259,7 +213,6 @@ def stream_values(cli, iface, args, names):
         print(f"FAIL  the stream: exit {code}\n{err}")
         return None
     return values_by_name(rows, names)
-
 
 def vcan(cli, signals):
     why = vcan_why()
@@ -311,7 +264,6 @@ def vcan(cli, signals):
               f"{results['the plugin']}")
         return 0
 
-
 def main(argv):
     if len(argv) >= 3 and argv[0] == "golden" and len(argv) in (5, 6):
         return golden_run(argv[1], argv[2], argv[3], argv[4],
@@ -322,7 +274,6 @@ def main(argv):
         return vcan(argv[1], argv[2])
     print(__doc__ or "see the file's opening lines")
     return 2
-
 
 if __name__ == "__main__":
     sys.exit(main(sys.argv[1:]))

@@ -1,6 +1,3 @@
-// File/layer: tests/test_cli_unlock.cpp | test_cli, Qt-free
-// Testing: UNIT: CliUnlockLineTest: stream --unlock's form and the
-//          conversation and unlock lines (cli/conversation_lines.h)
 
 #include "conversation_lines.h"
 
@@ -9,7 +6,6 @@
 #include <string>
 
 namespace {
-
 std::string line_of(const ecuio_channel_conversation_t& r)
 {
     char buf[512];

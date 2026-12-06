@@ -1,35 +1,3 @@
-# File/layer: tests/cli_transfer.py | test-only, Python 3.8+, no packages
-# Testing: HARNESS (ctest CliTransferRunTest.*): havne-cli import and
-#          export (ADR-0054) from outside the process
-#
-# The modes are in three scripts: this one (the export side),
-# cli_transfer_import.py and cli_transfer_interrupt.py, which share
-# cli_transfer_kit.py.
-#
-#   python tests/cli_transfer.py <mode>[,<mode>...] <havne-cli> <findings> <values>
-#   (modes: roundtrip, refusals, tshark, candump (Linux), csv, folder)
-#
-# roundtrip: a candump log imported, its frames read through obd2 by view
-# --frames, exported to pcapng and read back with the standard library's
-# struct: one interface of LINKTYPE_CAN_SOCKETCAN in microseconds, each
-# frame as it arrived at the log's time. refusals: a log of two buses with
-# none named, and an export whose check finds a DID echoing the VIN, each
-# exit 3 with core's words and nothing written. tshark: the export read by
-# Wireshark's own tshark, its CAN frames and its ISO-TP reassembled; exit
-# 77 (a skip) without tshark. candump: the simulated car (canned values)
-# on vcan0 answering a direct obd2 session while candump -L logs the bus;
-# the log imported and read through obd2 by view --frames holds each
-# signal's values as the session read them; exit 77 without vcan0 or can-
-# utils unless ECUIO_VCAN_REQUIRED=1. csv: a recording core wrote (the
-# replay fixture under obd2) exported as CSV and read back with the
-# standard library's csv module after its comment line: each row its
-# signals.csv row, host_us as seconds and the key named by events.log's
-# header, the key last; the same bytes twice; a range its rows alone.
-# folder: copies of the findings fixture (its frames; raw, then scrubbed,
-# which leaves its torn ISO-TP message out), a recording of values alone
-# and a mock's recording made with a label; each copy's info, view or
-# replay the source's, the mock's label in neither the copy's URI nor its
-# name.
 
 import csv
 import json
@@ -46,10 +14,7 @@ from cli_transfer_kit import LOG, one, partial_left, run, same
 
 UTC = 1700000000250000
 
-
 def pcapng(path):
-    """The section's comment, the interfaces' (linktype, tsresol) and each
-    packet's (time, bytes, comment)"""
     with open(path, "rb") as f:
         b = f.read()
     at = 0
@@ -88,7 +53,6 @@ def pcapng(path):
                             opts.get(1, b"").decode() or None))
         at += length
     return comment, interfaces, packets
-
 
 def roundtrip(cli):
     with tempfile.TemporaryDirectory() as d:
@@ -142,7 +106,6 @@ def roundtrip(cli):
     print("ok    imported, read through obd2, exported and read back")
     return 0
 
-
 def refusals(cli):
     with tempfile.TemporaryDirectory() as d:
         log = os.path.join(d, "two.log")
@@ -178,7 +141,6 @@ def refusals(cli):
     print("ok    a log of two buses and a check that finds the VIN refused")
     return 0
 
-
 def tshark(cli):
     exe = shutil.which("tshark")
     if exe is None:
@@ -203,9 +165,6 @@ def tshark(cli):
             raise SystemExit(f"FAIL  tshark read {rows} {done.stderr}")
         if any("made up by Havne" not in r[2] for r in rows[1:]):
             raise SystemExit(f"FAIL  tshark's comments {rows}")
-        # ISO 15765-4's IDs bound to the ISO-TP dissector: the Single
-        # Frame's payload, and the made-up frames reassembled to the
-        # message as stored
         iso = subprocess.run(
             [exe, "-r", out, "-o", "iso15765.can.ids:0x7e0-0x7ef", "-T",
              "fields", "-E", "separator=/t", "-e", "iso15765.message_type",
@@ -220,7 +179,6 @@ def tshark(cli):
             raise SystemExit(f"FAIL  tshark's ISO-TP read {rows} {iso.stderr}")
     print("ok    tshark reads the export, its ISO-TP reassembled")
     return 0
-
 
 def candump(cli):
     vcan = os.environ.get("ECUIO_VCAN_IF", "vcan0")
@@ -277,9 +235,7 @@ def candump(cli):
           f"{len(seen)} signals equal to the direct session's")
     return 0
 
-
 def csv_rows(path):
-    """The comment line, then the rows under the header"""
     with open(path, encoding="utf-8-sig", newline="") as f:
         comment = f.readline()
         rows = list(csv.reader(f))
@@ -287,13 +243,10 @@ def csv_rows(path):
         raise SystemExit(f"FAIL  the header reads {rows[0]}")
     return comment, rows[1:]
 
-
 def csv_export(cli, recording):
     with open(os.path.join(recording, "signals.csv"), encoding="utf-8-sig",
               newline="") as f:
         recorded = list(csv.reader(f))[1:]
-    # signals.csv keeps each value under its key, which events.log's header
-    # names; the export writes the name and the key
     with open(os.path.join(recording, "events.log"), encoding="utf-8") as f:
         name_of = {cells[0]: cells[1] for cells in csv.reader(
             l[len("signal  "):] for l in f.read().splitlines()
@@ -301,7 +254,6 @@ def csv_export(cli, recording):
     want = [[f"{int(t) // 1000000}.{int(t) % 1000000:06d}", name_of[key],
              unit, value, key]
             for t, key, value, unit in recorded]
-    # --estimate's bytes are the wide file's, at a sweep and on a grid
     with tempfile.TemporaryDirectory() as d:
         sized = one(run(cli, ["export", recording, "--format", "csv",
                               "--estimate"]), "estimate")
@@ -348,8 +300,6 @@ def csv_export(cli, recording):
         inside = [r for r in want if 10.0 <= float(r[0]) <= 20.0]
         if cut["values"] != len(inside) or csv_rows(part)[1] != inside:
             raise SystemExit(f"FAIL  the range wrote {cut}")
-        # A named column the recording lacks: an empty column, a stderr
-        # line naming it, the exported line counting it, exit 0
         typo = os.path.join(d, "typo.csv")
         done = subprocess.run([cli, "export", recording, typo, "--format",
                                "csv", "--signal", want[0][1],
@@ -371,10 +321,7 @@ def csv_export(cli, recording):
           "long and read back")
     return 0
 
-
 def wide_rows(path):
-    """The wide CSV: its header cells and its rows, each cell a number or
-    empty and the times whole ms ascending"""
     with open(path, encoding="utf-8-sig", newline="") as f:
         raw = f.read()
     if "\r\n" not in raw or "\n" in raw.replace("\r\n", ""):
@@ -391,14 +338,11 @@ def wide_rows(path):
                 float(c)
     return head, body
 
-
 def replayed(cli, folder):
-    """The frame lines and the end line of the folder's replay at max"""
     uri = f"replay://{os.path.abspath(folder).replace(os.sep, '/')}?speed=max"
     lines = run(cli, ["stream", uri])
     end = one(lines, "end")
     return [l for l in lines if l["type"] == "frame"], end["frames"]
-
 
 def folder_copy(cli, source, out, want_files, raw=False):
     exported = one(run(cli, ["export", source, out, "--format", "folder"] +
@@ -410,12 +354,8 @@ def folder_copy(cli, source, out, want_files, raw=False):
         raise SystemExit("FAIL  the partial folder is left")
     return exported
 
-
 def folder_export(cli, findings, values):
     with tempfile.TemporaryDirectory() as d:
-        # The findings fixture: a raw copy's info and replay are the
-        # source's; the scrubbed copy's too, less the torn ISO-TP message
-        # on the reply ID, the one frame it leaves out as unattributable
         source = run(cli, ["info", findings])
         raw = os.path.join(d, "20261103-100000-raw")
         folder_copy(cli, findings, raw, 4, raw=True)
@@ -432,13 +372,10 @@ def folder_export(cli, findings, values):
         summary["frames"] -= 1
         summary["findings"]["isotp"] = 0
         same("the scrubbed copy's info", want, run(cli, ["info", copy]))
-        # Values alone: view reads the copy as the source
         vcopy = os.path.join(d, "20261102-221027")
         folder_copy(cli, values, vcopy, 2)
         same("view", run(cli, ["view", values, "--columns", "20"]),
              run(cli, ["view", vcopy, "--columns", "20"]))
-        # A mock's recording, its label in the URI and the folder's name:
-        # neither in the copy, which replays and reads as the source
         root = os.path.join(d, "recordings")
         run(cli, ["stream", "mock://Daily driver", "--count", "40",
                   "--record", root, "--label", "Daily driver"])
@@ -457,9 +394,6 @@ def folder_export(cli, findings, values):
     print(f"ok    copies of three recordings ({n}, {mn} frames and values "
           "alone) read and replay as their sources")
     return 0
-
-
-
 
 if __name__ == "__main__":
     spec, cli, rest = sys.argv[1], sys.argv[2], sys.argv[3:]

@@ -1,5 +1,3 @@
-// File/layer: tests/test_cli_view.cpp | havne-cli's line formatting and output ring (ADR-0031)
-// Testing: UNIT (test_cli): this file's suites
 
 #include "test_cli_support.h"
 
@@ -10,7 +8,6 @@ TEST(CliViewTest, AlignOnTakesItsFormsAndNothingElse)
     EXPECT_EQ(a.kind, cli::AlignOn::rise);
     EXPECT_EQ(a.signal, "RPM");
     EXPECT_EQ(a.level, 4000);
-    /* The level is the last colon's: a name may hold one */
     ASSERT_TRUE(cli::parse_align_on("fall:Trim:B1:-2.5", a));
     EXPECT_EQ(a.kind, cli::AlignOn::fall);
     EXPECT_EQ(a.signal, "Trim:B1");
@@ -20,7 +17,6 @@ TEST(CliViewTest, AlignOnTakesItsFormsAndNothingElse)
     EXPECT_EQ(a.label, "lap: 2");
     ASSERT_TRUE(cli::parse_align_on("engine-start", a));
     EXPECT_EQ(a.kind, cli::AlignOn::engine_start);
-    /* A pull by its number, 1 the first: one for all, or one for each */
     ASSERT_TRUE(cli::parse_align_on("pull:2", a));
     EXPECT_EQ(a.kind, cli::AlignOn::pull);
     EXPECT_EQ(a.pulls, (std::vector<uint32_t>{2}));
@@ -66,7 +62,6 @@ TEST(CliViewTest, AlignOnTakesItsFormsAndNothingElse)
 
 TEST(CliViewTest, TheLastColumnHoldsTheAxisEnd)
 {
-    /* Columns under a second: every query stops short of the end */
     cli::Axis narrow;
     ASSERT_TRUE(cli::make_axis(0, 4000000, 8, narrow));
     cli::Window w;
@@ -75,8 +70,6 @@ TEST(CliViewTest, TheLastColumnHoldsTheAxisEnd)
     ASSERT_TRUE(cli::window_of(narrow, -250000, w));
     EXPECT_TRUE(cli::query_leaves_end(w, narrow)) << "ending inside a second";
 
-    /* Columns of a second or more: a query ending inside a second takes
-     * that second whole, one ending on a second leaves the end out */
     cli::Axis wide;
     ASSERT_TRUE(cli::make_axis(0, 40000000, 8, wide));
     ASSERT_TRUE(cli::window_of(wide, 0, w));
@@ -86,8 +79,6 @@ TEST(CliViewTest, TheLastColumnHoldsTheAxisEnd)
     ASSERT_EQ(w.t1_us, 40250000u);
     EXPECT_FALSE(cli::query_leaves_end(w, wide));
 
-    /* The axis ending inside the column across a recording's start: that
-     * one query's own width decides */
     ASSERT_TRUE(cli::window_of(wide, 39500000, w));
     ASSERT_TRUE(w.partial);
     ASSERT_EQ(w.count, 1u);
@@ -101,7 +92,6 @@ TEST(CliViewTest, TheLastColumnHoldsTheAxisEnd)
     ASSERT_EQ(w.t1_us, 2000000u);
     EXPECT_TRUE(cli::query_leaves_end(w, wide));
 
-    /* The end's samples into the last column */
     ecuio_recording_column_t into{};
     ecuio_recording_column_t more{};
     cli::add_column(into, more);
@@ -161,7 +151,6 @@ TEST(CliViewTest, OneMicrosecondsStatisticsComeFromItsColumn)
     EXPECT_EQ(st.lowest_us, 7u);
     EXPECT_EQ(st.highest_us, 7u);
 
-    /* Two unlike samples in one microsecond: which came last isn't told */
     col.samples = 2;
     col.highest = 54;
     st = cli::stats_of_instant(col, false, 0);
@@ -176,7 +165,6 @@ TEST(CliViewTest, OneMicrosecondsStatisticsComeFromItsColumn)
     EXPECT_TRUE(std::isnan(st.mean)) << "three unlike samples have no mean";
     EXPECT_EQ(st.highest, 54);
 
-    /* A text signal's samples alone */
     col.samples = 1;
     col.lowest = col.highest = 50;
     st = cli::stats_of_instant(col, true, 0);
@@ -249,7 +237,6 @@ TEST(CliViewTest, AStretchLevelIsAKeyAndAValueInItsUnits)
     EXPECT_EQ(r.cruise_hold_us, 20000000u);
     EXPECT_EQ(r.cruise_throttle_band, 5.0) << "a percentage has no unit system";
 
-    /* Speeds in km/h, or mph under imperial: 40 mph reaches core as km/h */
     ASSERT_TRUE(cli::parse_stretch_level("cruise-floor=40", true, r));
     EXPECT_DOUBLE_EQ(r.cruise_floor, 64.37376);
     ASSERT_TRUE(cli::parse_stretch_level("cruise-speed-band=2", true, r));
@@ -297,7 +284,6 @@ TEST(CliViewTest, ARoleAndAKindAreOneOfTheirWords)
     EXPECT_EQ(kinds, ECUIO_STRETCH_PULLS | ECUIO_STRETCH_CRUISES);
     EXPECT_FALSE(cli::parse_stretch_kinds("pull", kinds));
 
-    /* --pull-end sets or clears its flag alone */
     uint32_t flags = 0x40;
     ASSERT_TRUE(cli::parse_pull_end("top-speed", flags));
     EXPECT_EQ(flags, 0x40u | ECUIO_STRETCH_PULL_ENDS_AT_TOP_SPEED);
@@ -382,10 +368,6 @@ TEST(CliViewTest, TheAxisRoundsOutToWholeColumns)
     EXPECT_FALSE(cli::make_axis(0, 10, 0, a));
 }
 
-/* The opened line's conditions: null with no set and no line; the set's
- * hash, whether it is there and the same, and the events read, skipped,
- * cut and, last, lost by the recorder. A cond line is stream's condition
- * line with the recording's time and held added. */
 TEST(CliViewTest, ARecordingsConditionsAreNamedAndEachEventIsALine)
 {
     char buf[1024];
@@ -490,7 +472,6 @@ TEST(CliViewTest, TheLinesCarryWhatTheReaderHolds)
               "\"markers\":0,\"summary\":false,\"rows_torn\":1,"
               "\"records_dropped\":4,\"notes_dropped\":0,"
               "\"signal_file\":null,\"conditions\":null}");
-    /* The header's file: its hash, there and the same; or there unnamed */
     ecuio_recording_signals_t named{};
     named.flags = ECUIO_RECORDING_SIGNALS_NAMED |
                   ECUIO_RECORDING_SIGNALS_PRESENT |
@@ -567,9 +548,6 @@ TEST(CliViewTest, TheLinesCarryWhatTheReaderHolds)
               std::string::npos)
         << "one sample has no rate";
 
-    /* An enum (format 3): "enum" and its labels after "text", a signal
-     * file's "values" shape, then the rest as a number's; a label's
-     * quotes escaped, as any string's */
     ecuio_recording_signal_t fuel{};
     std::strcpy(fuel.name, "Fuel");
     fuel.flags = ECUIO_RECORDING_SIGNAL_ENUM;
@@ -619,7 +597,6 @@ TEST(CliViewTest, TheLinesCarryWhatTheReaderHolds)
               "{\"type\":\"align\",\"recording\":0,\"on\":\"marker:pull\","
               "\"found\":false,\"host_us\":null,\"offset_us\":null}");
 
-    /* Columns from the third on: the others empty */
     cli::Window w;
     w.first = 2;
     w.count = 2;
@@ -636,7 +613,6 @@ TEST(CliViewTest, TheLinesCarryWhatTheReaderHolds)
               "\"samples\":[0,0,3,0],\"lowest\":[null,null,1,null],"
               "\"highest\":[null,null,2.5,null],"
               "\"mean\":[null,null,1.75,null]}");
-    /* A later recording's line: its mean less the first's, by column */
     const double delta[4] = {NAN, NAN, -0.25, NAN};
     cli::Line cd(buf, sizeof buf);
     cli::columns_line(cd, 2, s, w, 4, cols, means, delta, 1);

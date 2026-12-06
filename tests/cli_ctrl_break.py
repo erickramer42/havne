@@ -1,19 +1,3 @@
-# File/layer: tests/cli_ctrl_break.py | test-only, Python 3.8+, Windows
-# Testing: HARNESS (ctest CliSignalTest.CtrlBreakEndsTheStreamCleanly):
-#          the console's Ctrl+Break ends a running havne-cli stream
-#          cleanly (ADR-0031 section 5), through the handler Ctrl+C and a closed
-#          console take too
-#
-#   python tests/cli_ctrl_break.py <havne-cli> <replay uri>
-#
-# Each stream, a mock:// one and a replay, starts in a process group of
-# its own, so the event reaches it alone (Ctrl+C can't be sent to a
-# group, Ctrl+Break can) and gets Ctrl+Break once its fifth frame has been
-# read (the handler is installed before the first frame can flow, so the
-# frames prove it, whatever the machine's load). It must exit 0 with an
-# end line whose reason is "interrupted" as its last line, after some
-# frames. Exit 77 (ctest's skip) where this process has no
-# console to send the event through.
 
 import signal
 import subprocess
@@ -25,10 +9,7 @@ SKIP = 77
 FRAMES_BEFORE_BREAK = 5
 START_BOUND_S = 30
 
-
 class Pipe:
-    """A child's pipe read on a thread: its lines, and an event set at each
-    frame line and at the end of the stream"""
 
     def __init__(self, stream):
         self.lines = []
@@ -52,7 +33,6 @@ class Pipe:
 
     def join(self):
         self._thread.join(10)
-
 
 def main():
     cli, replay = sys.argv[1], sys.argv[2]
@@ -94,7 +74,6 @@ def main():
             return gave_up(f"{name}: only {frames} frames")
         print(f"ok    {name}: exit 0 after {frames} frames, {last}")
     return 0
-
 
 if __name__ == "__main__":
     sys.exit(main())
