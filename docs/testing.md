@@ -38,7 +38,7 @@ What isn't verified, and why it stays that way. Each line is the gap and the rea
 - Another vendor's J2534 read and write statuses, and a hard read failure mid-session with the adapter still enumerated, haven't been seen: only the VX is on hand.
 
 **What CI can't run**
-- The mobile apps have no automated run on a device or emulator (Known Issue #2): cross builds skip tests; the Android app is checked by its run sheet, the iOS app by the Simulator smoke, which nothing taps through.
+- The mobile apps have no automated run on a device or emulator: cross builds skip tests; the Android app is checked by its run sheet, the iOS app by the Simulator smoke, which nothing taps through.
 - Android's document picker, and a provider that fails only after it holds the whole document, run only on a phone.
 - A sleep in session time has run on Android only: no CI runner or WSL VM can sleep.
 - The Win32 serial port has no automated test: Windows has no built-in virtual COM pair, so it is checked at BENCH and on the vehicle.

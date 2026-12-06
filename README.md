@@ -1,6 +1,6 @@
 # Havne
 
-_From Norwegian *havn*, a harbor or port: Havne reaches a car through its ports. The verb *havne* is to end up somewhere, as in *havne i grøfta*, in the ditch; staying out of it is still your job._
+_From Norwegian *havn*, a harbor or port: Havne reaches a car through its ports._
 
 [![CI](https://github.com/erickramer42/havne/actions/workflows/ci.yml/badge.svg)](https://github.com/erickramer42/havne/actions/workflows/ci.yml) [![Coverage](https://codecov.io/gh/erickramer42/havne/graph/badge.svg)](https://codecov.io/gh/erickramer42/havne) [![Release](https://img.shields.io/github/v/release/erickramer42/havne)](https://github.com/erickramer42/havne/releases/latest)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/erickramer42/havne/badge)](https://scorecard.dev/viewer/?uri=github.com/erickramer42/havne) [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/15816/badge)](https://www.bestpractices.dev/projects/15816)
@@ -22,7 +22,7 @@ Engineering:
 
 - **Vendor drivers run out of process.** A crashing J2534 driver ends its surrogate, not the app ([ADR-0025](docs/adr/j2534.md)).
 - **Fast paths, measured.** The worker sustains 450,000 to 520,000 frames a second, over 80 times a loaded classic CAN bus; CI gates a floor and two ratios ([load test](docs/performance.md#load-test-the-replay-fixture-through-the-bridge)).
-- **Measured on a real car.** A second controller on the bus showed the adapter read adding 52 ms; the fix cut latency from 65.5-73.7 ms to 16.4 ms ([ADR-0042](docs/adr/requests.md), [j2534.md](docs/j2534.md)).
+- **Measured on a real car.** A second controller on the bus showed a 52 ms delay in the adapter read; it was found and removed ([j2534.md](docs/j2534.md)).
 - **Protocol logic with no I/O, fuzzed.** The request engine, ISO-TP and the ELM327 layer take no I/O or clock, so rules are unit tests ([ADR-0015](docs/adr/requests.md)).
 - **A stable C ABI.** CI compiles the headers as strict C and compares the ABI with the last release's ([ADR-0001](docs/adr/core.md)).
 - **Layering is enforced.** The core never links Qt, and the UI parses no frames ([architecture.md](docs/architecture.md)).
@@ -86,12 +86,18 @@ ctest --test-dir build -C Release --output-on-failure
 
 `-DHAVNE_BUILD_CORE_ONLY=ON` builds the core, `havne-cli` and their tests without Qt; `havne-cli stream mock://demo --values` then streams the simulated car as JSON lines. [docs/development.md](docs/development.md) covers the other platforms.
 
-## Status
+## Status and roadmap
 
 v0.9.0 (2026-11-21) is the latest release. It reads only: nothing it sends changes a module's memory or settings, apart from clearing trouble codes when asked.
 
 - **Runs on** Windows, Linux and Android; macOS and iPhone builds launch in CI and on one iPhone, unvalidated on a person's Mac.
 - **Verified:** CI on three OSes with sanitizers and fuzzing ([testing.md](docs/testing.md)); on hardware, three adapters, one car, one phone. Not yet: 29-bit addressing, a real 64-bit J2534 driver, other cars ([bench.md](docs/bench.md)).
+
+| Version | Plan |
+|---|---|
+| v0.9.1 | A vehicle's plugins read together in one session, and the conversation tier: security access, the safety gates and the write mechanics ([ADR-0066](docs/adr/writes.md)) |
+| v0.9.2-v0.11.0 | Writes over more transports; discovery of the whole bus; the scan tool |
+| 1.0.0 | The finished reader: frozen and hardened, full featured on Windows, Linux and Android |
 
 [CHANGELOG.md](CHANGELOG.md) holds what each release changed.
 
@@ -99,24 +105,11 @@ v0.9.0 (2026-11-21) is the latest release. It reads only: nothing it sends chang
 
 These numbers are stable IDs that code and docs cite.
 
-- **#2.** The iOS app is unvalidated and no tests run on a phone; cross builds set `BUILD_TESTING=OFF`.
-- **#6.** The session API is single-caller by contract ([ADR-0031](docs/adr/clients.md)).
-- **#13.** The picker treats one registry entry as one device; several adapters behind one vendor DLL can't be told apart.
-- **#20.** Pointer-bearing ioctls (`FAST_INIT`, `FIVE_BAUD_INIT`) are out of contract and refused at both ends.
-- **#29.** The iOS simulator smoke depends on Intel macOS runners, which GitHub is ending in Fall 2027.
-- **#41.** Through the OBDLink MX+, a listening session hears Single Frame replies only; listen with a SocketCAN controller in listen-only mode, or the VX in ELM mode.
-- **#42.** Through the OBDX Pro VX, a second module's reply can be lost during the first's segmented reply; open until a car run on firmware 1.1.12.447 ([ADR-0065](docs/adr/app.md)).
-- **#43.** On a phone with gesture navigation, leaving the drive view takes three back swipes; tap the gauges, then **Exit drive** ([ADR-0059](docs/adr/app.md)).
-- **#50.** The macOS app is unvalidated: no person has run it on a Mac, and it is not notarized ([docs/apple.md](docs/apple.md)).
+- **#13. One device per registry entry.** The picker treats one registry entry as one device; several adapters behind one vendor DLL can't be told apart.
+- **#41. The MX+ hears Single Frames only.** A listening session hears no segmented replies; use a SocketCAN controller in listen-only mode, or the VX in ELM mode.
+- **#42. The VX loses a second module's replies.** Through the OBDX Pro VX on firmware 1.1.12.447, about 1% are lost during the first's segmented reply with the hold off (`?hold=0`); with it, on by default, none were on the desk ([ADR-0065](docs/adr/app.md)).
+- **#50. The macOS app is unvalidated.** No person has run it on a Mac, and it is not notarized ([docs/apple.md](docs/apple.md)).
 - **#51. A module beside a restarting module that holds no filter is not sent its return.** The modules beside get one physical `10 01` after the run's module answers; one not opened within the 2 s visit (on J2534, no filter free) is skipped, never asked, and leaves its session by its own timeout ([ADR-0066](docs/adr/writes.md)). Only a car run can show what that costs; it is open until then.
-
-## Roadmap
-
-| Version | Plan |
-|---|---|
-| v0.9.1 | A vehicle's plugins read together in one session, and the conversation tier: security access, the safety gates and the write mechanics ([ADR-0066](docs/adr/writes.md)) |
-| v0.9.2-v0.11.0 | Writes over more transports; discovery of the whole bus; the scan tool |
-| 1.0.0 | The finished reader: frozen and hardened, full featured on Windows, Linux and Android |
 
 ## Documentation
 
