@@ -128,8 +128,6 @@ CASE_ROW(run_keeps, a_run_holds_everything_else_off_the_wire, b)
     EXPECT_EQ(run[5], sim_memory_test::kHardware);
     EXPECT_EQ(run[6], sim_memory_test::kSoftware);
     EXPECT_EQ(run[7], sim_memory_test::read_of(kLowAt, 256));
-    EXPECT_EQ(run[run.size() - 3], sim_memory_test::kHardware);
-    EXPECT_EQ(run[run.size() - 2], sim_memory_test::kSoftware);
     EXPECT_EQ(run.back(), session_operation::kCodesRead) << "and after";
     EXPECT_EQ(b.count(0x27, from), 2u) << "one seed and its key";
     EXPECT_EQ(b.count(0x23, from), kLowBytes / 256);

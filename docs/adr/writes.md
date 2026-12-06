@@ -128,9 +128,10 @@ the simulated ECU, whose seeds, keys, bootloader and flash are fictional, before
   11.0 V, over 15.0 V). A transport that cannot carry the manifest's lengths (ELM327's 7 bytes) is refused first.
 - **A copy** is a `.havnedump` file in `backups/` named `<yyyymmdd>-<tx>-<64 hex>`, the SHA-256 of the whole file.
   Each range is read once; the file exists under its name only after every block is held to its request (counter,
-  length, `77` on exit), the whole file is read back against its checksums, and the module's identification
-  DIDs match before and after. The first miss ends the run with nothing kept. Bytes are written by a ring and a
-  writer thread, never the worker; every end but SAVED leaves the folder empty. Dump data is zeroed in captures.
+  length, `77` on exit) and the whole file is read back against its checksums. The module's identification DIDs
+  are read once, before the reads, and never again after (the Dump identity note below). The first miss ends the
+  run with nothing kept. Bytes are written by a ring and a writer thread, never the worker; every end but SAVED
+  leaves the folder empty. Dump data is zeroed in captures.
   A copy is never pruned and never deleted unasked; an export is scrubbed, says raw bytes may still hold identity
   data, and states the restore-versus-privacy trade on Android; the export is always the user's action.
 - **Sections 5 and 7, the envelope.** A write is judged once at its start: refused under 11.5 V or with no reading,
@@ -196,6 +197,10 @@ the simulated ECU, whose seeds, keys, bootloader and flash are fictional, before
   operation's `flags`, which `havne-cli plugins check` shows as a `warning`; `ecuio_plugin_operation_timing_t` (48 bytes) keeps
   `reserved[5]` at 28, whose first two words held `closing_settle_ms` and `closing_hold_ms`, read and ignored.
   `ecuio_plugin_operation_closing_t` is 40 bytes.
+- **Dump identity (2026-12-06).** A dump reads the identification DIDs once, before its reads, and never again
+  after: a module swapped mid-dump is not a case the run guards, and the per-block counter and length checks and the
+  file's SHA-256 stand. `ECUIO_OPERATION_END_IDENTITY_CHANGED` stays defined and is unused since v0.9.1; the
+  simulator's `ident:<n>` fault is gone.
 - **Caused codes.** Every dump and flash reads each module's codes (`19 02 AF`) before the run and, after the
   closing, again on each module read before; a new code is recorded in the run's code list, then the module gets
   one whole `14 FF FF FF` and one read back (none after a clear that never reached it), only with

@@ -167,8 +167,13 @@ TEST_F(Elm327OperationTest, TheBatteryIsReadThroughTheRun)
             a.k.vbatt_sag = "10.9V";
             a.k.vbatt_sag_at = a.battery_reads + 3;
         });
+        session_operation::PlanShape two = session_operation::one_frame_plan();
+        two.more_steps =
+            R"(, {"step": "read", "name": "again", "session": )"
+            R"("extended", "address": "00011000", "bytes": 256, )"
+            R"("address_bytes": 3, "size_bytes": 1, "chunk": 128})";
         conversation_session::Session s;
-        ASSERT_NO_FATAL_FAILURE(open(session_operation::one_frame_plan(), &s));
+        ASSERT_NO_FATAL_FAILURE(open(two, &s));
         ASSERT_EQ(begin(s.get()), ECUIO_OK) << ecuio_last_error_detail();
         const ecuio_operation_state_t v = session_operation::ended(s.get());
         EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;

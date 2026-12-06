@@ -200,7 +200,7 @@ CASE_ROW(write_needs, a_writes_sag_through_the_run_goes_on, fixture)
     const WriteClass write;
     Bench b;
     ASSERT_NO_FATAL_FAILURE(b.start());
-    b.battery = [](uint32_t nth) { return nth < 3 ? 12600u : 9800u; };
+    b.battery = [](uint32_t nth) { return nth < 2 ? 12600u : 9800u; };
     ASSERT_EQ(start_write(b), ECUIO_OK) << ecuio_last_error_detail();
     const ecuio_operation_state_t v = b.until_ended();
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;

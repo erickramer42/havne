@@ -59,6 +59,7 @@ keeps the unreleased changes and the last release, and git keeps the rest.
 
 ### Changed
 
+- **A dump reads the module's identification once, before its reads:** the re-read after the dump and the run end `ECUIO_OPERATION_END_IDENTITY_CHANGED` (unused since v0.9.1, still defined) are gone, as is the simulator's `ident:<n>` fault; the per-block checks and the file's SHA-256 are unchanged.
 - **A dump's only hard stop is the engine running:** a vehicle not said to be parked or moving now warns, and a write without battery support confirmed, on a host battery under 10% or with the keep-awake hold refused warns too; a write, kernel-assisted reads included, still stops unparked or moving, under 11.5 V and over 16 V. `ECUIO_OPERATION_BATTERY_SUPPORT` is read only to leave out that warning.
 - **The app and `havne-cli` no longer ask a plain dump about parking:** core warns when the vehicle isn't said to be parked, and the dump reads on; a write still asks.
 - **Test growth no longer fails a pull request:** CI still reports when a branch adds test cases or lines past main's merge base, as a warning; the `test_growth` input and `test-growth` label are gone.

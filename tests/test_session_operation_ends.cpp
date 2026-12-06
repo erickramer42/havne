@@ -425,15 +425,6 @@ CASE_ROW(end_that, a_block_check_says_where_and_keeps_nothing, fixture)
         EXPECT_EQ(b.count(0x37), k.upload ? 1u : 0u);
         EXPECT_EQ(b.files(), kNoFiles);
     }
-
-    Bench other;
-    ASSERT_NO_FATAL_FAILURE(other.start());
-    other.node.s.memory.faults.ident = 3;
-    ASSERT_EQ(other.begin(), ECUIO_OK) << ecuio_last_error_detail();
-    v = other.until_ended();
-    EXPECT_EQ(v.end, ECUIO_OPERATION_END_IDENTITY_CHANGED) << v.words;
-    EXPECT_EQ(v.bytes_done, v.bytes_total) << "found after the reading";
-    EXPECT_EQ(other.files(), kNoFiles);
 }
 
 CASE_ROW(end_that, a_cancel_leaves_nothing, fixture)

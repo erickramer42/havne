@@ -72,9 +72,8 @@ extern "C" {
  * back never agree on a wrong byte; seq:<n> gives every nth 76 the
  * wrong counter;
  * relock:<n> locks security again once the nth data reply is made;
- * ident:<n> has D221 answer another text from the nth data reply on (n
- * from 1 to 10000); volatile:<hex offset> makes one byte of the region
- * read differently every time; block:<hex> (1 to FFF) is the block
+ * volatile:<hex offset> makes one byte of the region read differently
+ * every time; block:<hex> (1 to FFF) is the block
  * length an upload's 75 names, 402 by default.
  * replay://, a recording (its folder or its frames.csv): each request
  * gets the engine ECU's reply the recording held for it at the simulated

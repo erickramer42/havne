@@ -21,8 +21,8 @@
  *   - Each range is read once. Every reply is held to its request: a
  *     36's counter, each block's exact length, the range's total, the
  *     37's answer. The first that fails ends the run, and nothing is kept.
- *   - The module's identification DIDs are read before the first byte and
- *     after the last; a value that changed ends the run.
+ *   - The module's identification DIDs are read once, before the first
+ *     byte.
  *   - A copy is kept only whole: every byte read, the file read back from
  *     the disk and named by its checksum. Any other
  *     end leaves nothing in the folder.
@@ -89,7 +89,8 @@ extern "C" {
  *   REFUSED           the module refused: nrc is its code
  *   NO_ANSWER         a request went unanswered
  *   DIFFER            unused: a dump reads once
- *   IDENTITY_CHANGED  an identification DID changed
+ *   IDENTITY_CHANGED  unused since v0.9.1: identification is read once,
+ *                     before
  *   UNLOCK_REFUSED    the level stayed locked
  *   SESSION_LOST      the module left its session
  *   LINK_LOST         a request could not be sent
@@ -139,7 +140,7 @@ extern "C" {
 #define ECUIO_OPERATION_CHECK_VOLTS_SAG                                        \
     0x100u /* a dump's warning: under
                                                        11.0 V during it */
-#define ECUIO_OPERATION_CHECK_IDENT_UNREAD 0x200u /* a kernel read's, after */
+#define ECUIO_OPERATION_CHECK_IDENT_UNREAD 0x200u /* unused since v0.9.1 */
 #define ECUIO_OPERATION_CHECK_DFI_CLAIMED  0x400u /* what is sent isn't plain */
 #define ECUIO_OPERATION_CHECK_COPY_OTHER_VERSION 0x800u /* another plugin's */
 #define ECUIO_OPERATION_CHECK_IDENT_UNCHECKED 0x1000u /* not as this module's */
