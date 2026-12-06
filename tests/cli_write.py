@@ -365,7 +365,7 @@ def clear_case(c):
                               flash="silent", folder=False, env_extra=home)
     journals = [n for n in os.listdir(os.path.join(settings, "backups"))
                 if n.endswith(".havnejournal")]
-    if code != 5 or len(journals) != 1:
+    if code != 5 or len(journals) != 1 or "havne-cli recover" not in err:
         return f"clear: the held flash: exit {code} {journals!r} {err!r}"
     uri = f"j2534://{c.dll}?identify=0"
     clean = {"HAVNE_SETTINGS_DIR": os.path.join(c.d, "settings-clean")}
