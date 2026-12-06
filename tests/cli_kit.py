@@ -94,6 +94,15 @@ class Emulator:
                 if j.get("type") == "client" and j.get("event") == "connected"]
 
 
+class Fails:
+    def __init__(self):
+        self.bad = 0
+
+    def __call__(self, what):
+        print(f"FAIL  {what}")
+        self.bad += 1
+
+
 def run_modes(modes, spec):
     names = spec.split(",")
     unknown = [n for n in names if n not in modes]

@@ -34,7 +34,7 @@ import tempfile
 from pathlib import Path
 
 sys.dont_write_bytecode = True  # no __pycache__ beside the tests
-from cli_kit import header_lines, run  # noqa: E402
+from cli_kit import Fails, header_lines, run  # noqa: E402
 
 RPM1 = "7E8:410C:2.0:16"
 RPM2 = "7E9:410C:2.0:16"
@@ -63,12 +63,7 @@ def write_recording(folder):
 
 
 def recording(cli):
-    bad = 0
-
-    def fail(what):
-        nonlocal bad
-        print(f"FAIL  {what}")
-        bad += 1
+    fail = Fails()
 
     with tempfile.TemporaryDirectory(prefix="havne-cli-keys-") as root:
         folder = Path(root) / "rec"
@@ -133,16 +128,11 @@ def recording(cli):
         if code == 0 or len(errors) != 1 or SEVERAL not in json.dumps(errors) \
                 or Path(refused).exists():
             fail(f"export of a name two signals have: exit {code}, {rows}")
-    return 1 if bad else 0
+    return 1 if fail.bad else 0
 
 
 def log(cli):
-    bad = 0
-
-    def fail(what):
-        nonlocal bad
-        print(f"FAIL  {what}")
-        bad += 1
+    fail = Fails()
 
     rpm, speed = "0C0::0.0:16", "0C0::3.0:8"
     with tempfile.TemporaryDirectory(prefix="havne-cli-keys-") as root:
@@ -170,7 +160,7 @@ def log(cli):
             if code != 2 or rows or words not in err or \
                     any(Path(root).iterdir()):
                 fail(f"log {' '.join(names)}: exit {code}, {rows}, {err!r}")
-    return 1 if bad else 0
+    return 1 if fail.bad else 0
 
 
 def file_keys(rows):
@@ -180,12 +170,7 @@ def file_keys(rows):
 
 
 def file(cli):
-    bad = 0
-
-    def fail(what):
-        nonlocal bad
-        print(f"FAIL  {what}")
-        bad += 1
+    fail = Fails()
 
     here = Path(__file__).resolve().parent
     replay = (here / "fixtures" / "replay" / "2026-10-25-engine-start").as_posix()
@@ -250,7 +235,7 @@ def file(cli):
                 if r["type"] == "signal" and r["name"] == "Boost"]
         if code != 0 or keys != ["boost"]:
             fail(f"view --frames --plugin: exit {code}, {keys}, {err!r}")
-    return 1 if bad else 0
+    return 1 if fail.bad else 0
 
 
 def write_values(folder, fmt, signals):
@@ -278,12 +263,7 @@ def write_values(folder, fmt, signals):
 
 
 def delta(cli):
-    bad = 0
-
-    def fail(what):
-        nonlocal bad
-        print(f"FAIL  {what}")
-        bad += 1
+    fail = Fails()
 
     def deltas(folders, names):
         args = [a for n in names for a in ("--signal", n)]
@@ -334,9 +314,9 @@ def delta(cli):
         got = deltas([other, one], ["RPM"])
         if got != {RPM1: (0, 50)}:
             fail(f"one RPM each under two keys: {got}")
-    if bad == 0:
+    if fail.bad == 0:
         print("ok    a delta pairs by key, else by a name each has once")
-    return 1 if bad else 0
+    return 1 if fail.bad else 0
 
 
 def main(argv):
