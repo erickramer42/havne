@@ -43,53 +43,6 @@ std::string computed(const std::string& key, const std::string& expr,
            "\",\"kind\":\"computed\",\"expr\":\"" + expr + "\"" + more + "}";
 }
 
-struct Note {
-    uint32_t kind;
-    std::string text;
-};
-
-std::vector<Note> notes_of(const ecuio_signal_file_t* f)
-{
-    std::vector<Note> out;
-    for (uint32_t i = 0; i < ecuio_signal_file_note_count(f); ++i) {
-        ecuio_signal_note_t n;
-        std::memset(&n, 0xA5, sizeof n);
-        n.struct_size = sizeof n;
-        EXPECT_EQ(ecuio_signal_file_note(f, i, &n), ECUIO_OK);
-        EXPECT_EQ(n.struct_size, sizeof n);
-        EXPECT_EQ(n.part, ECUIO_SIGNAL_PART_NONE);
-        EXPECT_EQ(n.other_part, ECUIO_SIGNAL_PART_NONE);
-        EXPECT_EQ(n.def, UINT32_MAX) << "a signal left out is no def";
-        EXPECT_EQ(n.count, 0u);
-        EXPECT_EQ(n.base_def, UINT32_MAX);
-        for (uint32_t r : n.reserved) {
-            EXPECT_EQ(r, 0u);
-        }
-        const size_t length = strnlen(n.text, sizeof n.text);
-        EXPECT_LT(length, sizeof n.text);
-        for (size_t at = length; at < sizeof n.text; ++at) {
-            EXPECT_EQ(n.text[at], '\0') << "zero past the text";
-        }
-        out.push_back({n.kind, n.text});
-    }
-    return out;
-}
-
-std::vector<std::string> needs_of(const ecuio_signal_file_t* f)
-{
-    uint32_t count = 99;
-    EXPECT_EQ(ecuio_signal_file_needs(f, nullptr, 0, &count), ECUIO_OK);
-    std::vector<ecuio_signal_key_t> keys(count);
-    uint32_t again = 0;
-    EXPECT_EQ(ecuio_signal_file_needs(f, keys.data(), count, &again), ECUIO_OK);
-    EXPECT_EQ(again, count);
-    std::vector<std::string> out;
-    for (const ecuio_signal_key_t& k : keys) {
-        out.emplace_back(k.text);
-    }
-    return out;
-}
-
 } // namespace
 
 TEST(SignalNeedsTest, EachNeedIsAKeyAnotherFileGivesAndThisOneReads)
