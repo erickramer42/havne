@@ -326,6 +326,48 @@ TEST(J2534SurrogateTest, TheFakeFollowsTheSpecOnFiltersAndFlags)
     EXPECT_EQ(ecuio_j2534_sur_close(h), ECUIO_OK);
 }
 
+TEST(J2534SurrogateTest, AStrictReadWaitsOutItsTimeoutForAMatchingFrame)
+{
+    EnvArm delay("ECUIO_FAKE_REPLY_DELAY_MS", "250");
+    ecuio_j2534_sur_handle_t* h = nullptr;
+    ASSERT_EQ(ecuio_j2534_sur_open(fake_dll_path(), fake_dll_arch(), &h),
+              ECUIO_OK);
+    unsigned long channel = 0;
+    ASSERT_EQ(ecuio_j2534_sur_connect_channel(h, 0, 0, &channel), ECUIO_OK);
+    const uint8_t mask[4] = {0xFF, 0xFF, 0xFF, 0xFF};
+    const uint8_t pattern[4] = {0, 0, 0x07, 0xE8};
+    unsigned long filter_id = 0;
+    ASSERT_EQ(ecuio_j2534_sur_start_msg_filter(h, channel, ECUIO_PT_PASS_FILTER,
+                                               mask, 4, pattern, 4, nullptr, 0,
+                                               0, &filter_id),
+              ECUIO_OK);
+
+    const unsigned char other[8] = {0, 0, 0x07, 0xE9, 0x41, 0x0C, 0x1F, 0x40};
+    const unsigned char req[6] = {0, 0, 0x07, 0xE0, 0x01, 0x0C};
+    ASSERT_EQ(ecuio_j2534_sur_inject_test_frame(h, other, 8, 1, 0), ECUIO_OK);
+    uint32_t written = 0;
+    ASSERT_EQ(ecuio_j2534_sur_write_frame(h, channel, req, 6, 0, 1000,
+                                          &written),
+              ECUIO_OK);
+
+    using clock = std::chrono::steady_clock;
+    ecuio_pt_rx_t rx = {};
+    bool got = false;
+    clock::time_point t0 = clock::now();
+    ASSERT_EQ(ecuio_j2534_sur_read_msg(h, channel, &rx, 1500, &got), ECUIO_OK);
+    EXPECT_TRUE(got) << "the matching frame due inside the Timeout";
+    EXPECT_GE(clock::now() - t0, std::chrono::milliseconds(200));
+
+    t0 = clock::now();
+    ASSERT_EQ(ecuio_j2534_sur_inject_test_frame(h, other, 8, 2, 0), ECUIO_OK);
+    (void)ecuio_j2534_sur_read_msg(h, channel, &rx, 400, &got);
+    EXPECT_FALSE(got);
+    EXPECT_GE(clock::now() - t0, std::chrono::milliseconds(350))
+        << "no match: TIMEOUT only after the Timeout";
+
+    EXPECT_EQ(ecuio_j2534_sur_close(h), ECUIO_OK);
+}
+
 /* A vendor's DataSize past Data on a seed reply, frames logged: the
  * log's hex and its cut read inside the message, and the child lives */
 TEST(J2534SurrogateTest, FrameLogStaysInsideAnOversizedMessage)
