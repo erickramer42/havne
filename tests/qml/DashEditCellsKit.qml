@@ -50,9 +50,7 @@ DashEditKit {
     }
 
     function test_thePhonesPanelOffersChangeKindBesideChangeSignal() {
-        const page = pageOf({ form: "phone", width: 384, height: 832 }, docOf([cellOf("A")]))
-        page.startEditing()
-        press(find(page, "dashCell_0_0"))
+        const page = selected(pageOf({ form: "phone", width: 384, height: 832 }, docOf([cellOf("A")])))
         const signal = find(page, "panelSignal")
         const kind = find(page, "panelKind")
         verify(signal.visible && kind.visible, "both buttons")
@@ -73,9 +71,7 @@ DashEditKit {
         const speed = cellOf("Speed", "analog")
         speed.unit = "mph"
         speed.options = { from: 0, to: 160 }
-        const page = pageOf({}, docOf([dial, speed]))
-        page.startEditing()
-        press(find(page, "dashCell_0_0"))
+        const page = selected(pageOf({}, docOf([dial, speed])))
         click(page, "panelKind")
         click(page, "addKind_shift-light")
         let c = page.doc.pages[0].cells[0]
@@ -117,8 +113,7 @@ DashEditKit {
     // ---- The blank cell
 
     function test_aBlankCellIsOfferedAndNeedsNoSignal() {
-        const page = pageOf({}, docOf([cellOf("A", "analog")]))
-        page.startEditing()
+        const page = editing(pageOf({}, docOf([cellOf("A", "analog")])))
         page.addFlowPart.startAdd()
         verify(find(page, "preview_blank").item, "its preview loads")
         click(page, "addKind_blank")
@@ -209,8 +204,7 @@ DashEditKit {
         b.refs = [Bridge.gaugeSignals["speed"][0]]
         a.options.peak = true
         b.options.peak = true
-        const page = pageOf({}, docOf([a, b]))
-        page.startEditing()
+        const page = editing(pageOf({}, docOf([a, b])))
         const gaugeAt = i => find(find(page, "dashCell_0_" + i), "gauge")
         tryVerify(() => gaugeAt(0).item !== null && gaugeAt(1).item !== null, 3000, "both load")
         const first = gaugeAt(0).item
@@ -231,9 +225,7 @@ DashEditKit {
 
     // The Close buttons and Done commit a field still holding the focus
     function test_doneCommitsATypedLabel() {
-        const page = pageOf({}, docOf([cellOf("A")]))
-        page.startEditing()
-        press(find(page, "dashCell_0_0"))
+        const page = selected(pageOf({}, docOf([cellOf("A")])))
         const label = find(page, "panelLabel")
         label.forceActiveFocus()
         label.selectAll()
@@ -259,8 +251,7 @@ DashEditKit {
         const odd = cellOf("Odd", "bar")
         odd.w = 3
         odd.h = 2
-        const page = pageOf(data.props, docOf([bar, odd]))
-        page.startEditing()
+        const page = editing(pageOf(data.props, docOf([bar, odd])))
         const at = i => page.doc.pages[0].cells[i]
         page.select(0)
         const vertical = find(page, "panelVertical")
@@ -444,9 +435,7 @@ DashEditKit {
     // The panel names the span in the grid's units, and Peak hold is a
     // checkbox like every other yes-or-no in the app
     function test_thePanelNamesColumnsRowsAndPeakHold() {
-        const page = pageOf({}, docOf([cellOf("A", "analog")]))
-        page.startEditing()
-        press(find(page, "dashCell_0_0"))
+        const page = selected(pageOf({}, docOf([cellOf("A", "analog")])))
         compare(find(page, "panelW").Accessible.name, "Columns")
         compare(find(page, "panelH").Accessible.name, "Rows")
         const peak = find(page, "panelPeak")
@@ -467,8 +456,7 @@ DashEditKit {
                 { tag: "a phone", form: "phone", width: 384, height: 832 }]
     }
     function test_resetStandsApartAndMoveHidesWithOnePage(data) {
-        const page = pageOf({ form: data.form, width: data.width, height: data.height }, docOf([cellOf("A")]))
-        page.startEditing()
+        const page = editing(pageOf({ form: data.form, width: data.width, height: data.height }, docOf([cellOf("A")])))
         click(page, "dashMore")
         const row = find(page, "dashMoreRow")
         const reset = find(page, "moreReset")
@@ -567,8 +555,7 @@ DashEditKit {
 
     // A cell with no label is named by its kind, on Remove and in the step's words
     function test_aCellWithNoLabelIsNamedByItsKind() {
-        const page = storedPageOf({}, docOf([cellOf("A"), cellOf("", "blank"), cellOf("C")]))
-        page.startEditing()
+        const page = editing(storedPageOf({}, docOf([cellOf("A"), cellOf("", "blank"), cellOf("C")])))
         press(find(page, "dashCell_0_1"))
         compare(find(page, "panelRemove").Accessible.name, "Remove Blank")
         click(page, "panelRemove")
@@ -613,8 +600,7 @@ DashEditKit {
 
     // The phone has no strip: its Page row keeps Add page
     function test_thePhoneKeepsAddPageInTheRow() {
-        const page = pageOf({ form: "phone", width: 384, height: 832 }, docOf([cellOf("A")]))
-        page.startEditing()
+        const page = editing(pageOf({ form: "phone", width: 384, height: 832 }, docOf([cellOf("A")])))
         verify(!findChild(page, "dashPageStrip"), "no strip on the phone")
         compare(find(page, "dashMore").text, "Page")
         click(page, "dashMore")

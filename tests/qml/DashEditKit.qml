@@ -85,6 +85,22 @@ TestCase {
         return page
     }
 
+    function editing(page) {
+        page.startEditing()
+        return page
+    }
+    // The page in edit mode with its first cell selected
+    function selected(page) {
+        page.startEditing()
+        press(find(page, "dashCell_0_0"))
+        return page
+    }
+
+    function chooseKind(page, kind) {
+        click(page, "dashAdd")
+        click(page, "addKind_" + kind)
+    }
+
     // A one-page document of these cells
     function docOf(cells) {
         const d = DashboardBook.builtIn("desktop")
@@ -169,8 +185,6 @@ TestCase {
         box.valueModified()
     }
 
-    // Edit shows the bar and each cell's Remove; Done leaves edit mode,
-    // and nothing was waiting to be saved
     // The finger down on a cell until the page lifts it, after a short
     // hold unless the case asks for the platform's
     function hold(page, cell, platformHold) {
@@ -189,15 +203,11 @@ TestCase {
         find(cell, "cellTap").pressAndHoldInterval = shortHoldMs
     }
 
-    // Edit shows the bar and each cell's Remove; Done leaves edit mode,
-    // and nothing was waiting to be saved
     // A scratch file a layout is written to and read back from
     function layoutUrl(name) {
         return Harness.writeScratchFile(name, "")
     }
 
-    // Edit shows the bar and each cell's Remove; Done leaves edit mode,
-    // and nothing was waiting to be saved
     // Two pages: three cells and a tall one, then one
     function twoPages() {
         const d = docOf([cellOf("A"), cellOf("B"),

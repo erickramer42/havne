@@ -126,8 +126,7 @@ DashEditKit {
                 { tag: "sparkline", kind: "sparkline", span: [2, 3] }]
     }
     function test_addOffersTheNewKinds(data) {
-        const page = pageOf({}, docOf([cellOf("A")]))
-        page.startEditing()
+        const page = editing(pageOf({}, docOf([cellOf("A")])))
         page.addFlowPart.startAdd()
         verify(find(page, "addKind_" + data.kind), "a tile for it")
         verify(find(page, "preview_" + data.kind).item, "its preview loads")
@@ -145,8 +144,7 @@ DashEditKit {
     // The span and the order; the selection follows the cell, and
     // Remove takes a cell out with the selection kept on its own
     function test_resizeMoveAndRemove() {
-        const page = pageOf({}, docOf([cellOf("A"), cellOf("B"), cellOf("C")]))
-        page.startEditing()
+        const page = editing(pageOf({}, docOf([cellOf("A"), cellOf("B"), cellOf("C")])))
         press(find(page, "dashCell_0_1"))
         spin(find(page, "panelW"), 3)
         spin(find(page, "panelH"), 6)
@@ -197,8 +195,7 @@ DashEditKit {
         const cells = []
         for (let i = 0; i < DashboardBook.maxCells; ++i)
             cells.push(cellOf("C" + i))
-        const page = pageOf({}, docOf(cells))
-        page.startEditing()
+        const page = editing(pageOf({}, docOf(cells)))
         verify(!find(page, "dashAddCell_0").visible)
         verify(!find(page, "dashAdd").enabled)
         page.addFlowPart.startAdd()
@@ -208,8 +205,7 @@ DashEditKit {
     // The pages' row: rename, move, remove (never the last); on the
     // desktop a page is added from the strip's "+" tab, and the tabs follow
     function test_thePagesControls() {
-        const page = pageOf({}, docOf([cellOf("A")]))
-        page.startEditing()
+        const page = editing(pageOf({}, docOf([cellOf("A")])))
         verify(!find(page, "dashMoreRow").visible)
         compare(find(page, "dashMore").text, "Page")
         click(page, "dashMore")
@@ -273,8 +269,7 @@ DashEditKit {
         compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
         const two = docOf([cellOf("A"), cellOf("B")])
         two.pages.push({ name: "More", cells: [cellOf("C"), cellOf("D")] })
-        const page = pageOf({}, two)
-        page.startEditing()
+        const page = editing(pageOf({}, two))
         if (data.add) {
             page.addFlowPart.startAdd()
             page.addFlowPart.pickKind("ring")
@@ -304,8 +299,7 @@ DashEditKit {
                 { tag: "once its page is deleted", turn: true }]
     }
     function test_aReleasedCellTakesNoPartInThePage(data) {
-        const page = pageOf({}, docOf([cellOf("A"), cellOf("B")]))
-        page.startEditing()
+        const page = editing(pageOf({}, docOf([cellOf("A"), cellOf("B")])))
         const cell = find(page, "dashCell_0_0")
         verify(cell.editable, "the cell is in edit mode")
         verify(find(cell, "cellRemoveSlot").active, "with its Remove button")
@@ -327,8 +321,7 @@ DashEditKit {
     // Removing a cell releases the page's cells; the selection then moves to
     // an index a released cell still holds, and that cell stays unchosen
     function test_aReleasedCellAtTheSelectedIndexIsNotChosen() {
-        const page = pageOf({}, docOf([cellOf("A"), cellOf("B"), cellOf("C")]))
-        page.startEditing()
+        const page = editing(pageOf({}, docOf([cellOf("A"), cellOf("B"), cellOf("C")])))
         page.select(2)
         const old = find(page, "dashCell_0_1")
         page.editsPart.removeCell(0)
@@ -344,9 +337,7 @@ DashEditKit {
         compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
         const two = docOf([cellOf("A", "analog")])
         two.pages.push({ name: "More", cells: [cellOf("B", "analog")] })
-        const page = pageOf({}, two)
-        page.startEditing()
-        press(find(page, "dashCell_0_0"))
+        const page = selected(pageOf({}, two))
         click(page, "panelSignal")
         compare(page.panel, "signal")
         page.goTo(1)
@@ -368,9 +359,7 @@ DashEditKit {
     function test_typedTextStaysWithItsCellAndPage() {
         const two = docOf([cellOf("A"), cellOf("B")])
         two.pages.push({ name: "More", cells: [cellOf("C")] })
-        const page = pageOf({}, two)
-        page.startEditing()
-        press(find(page, "dashCell_0_0"))
+        const page = selected(pageOf({}, two))
         const label = find(page, "panelLabel")
         label.forceActiveFocus()
         label.selectAll()
@@ -432,9 +421,7 @@ DashEditKit {
         const two = docOf([cellOf("A")])
         two.pages.push({ name: "More", cells: [cellOf("B")] })
         stored.setValue("desktop", DashboardBook.serialize(two))
-        const page = pageOf({}, null)
-        page.startEditing()
-        press(find(page, "dashCell_0_0"))
+        const page = selected(pageOf({}, null))
         compare(page.panel, "cell")
         click(page, "dashMore")
         click(page, "moreReset")
@@ -493,8 +480,7 @@ DashEditKit {
     function test_doneClosesTheRowAndTheQuestions() {
         const two = docOf([cellOf("A")])
         two.pages.push({ name: "More", cells: [cellOf("B")] })
-        const page = pageOf({}, two)
-        page.startEditing()
+        const page = editing(pageOf({}, two))
         click(page, "dashMore")
         verify(find(page, "dashMoreRow").visible)
         click(page, "dashDone")
@@ -525,8 +511,7 @@ DashEditKit {
                   draws: false }]
     }
     function test_peakHoldOnlyWhereItDraws(data) {
-        const page = pageOf({}, docOf(data.kinds.map(k => Object.assign(cellOf(k, k), { w: 1 }))))
-        page.startEditing()
+        const page = editing(pageOf({}, docOf(data.kinds.map(k => Object.assign(cellOf(k, k), { w: 1 })))))
         for (let i = 0; i < data.kinds.length; ++i) {
             press(find(page, "dashCell_0_" + i))
             compare(page.selected, i, "cell " + i + " is the one selected")
@@ -541,8 +526,7 @@ DashEditKit {
         maf.refs = Array.from(Bridge.gaugeSignals["maf"])
         maf.unit = "g/s"
         maf.options = { from: 0, to: 300 }
-        const page = pageOf({}, docOf([maf]))
-        page.startEditing()
+        const page = editing(pageOf({}, docOf([maf])))
         const cell = find(page, "dashCell_0_0")
         tryVerify(() => cell.entry !== null && cell.entry.decimals > 0, 5000, "the row's decimals")
         press(cell)
@@ -578,8 +562,7 @@ DashEditKit {
     // A profile with no number to show says so, not "connect"
     function test_aProfileWithNothingToPickSaysSo() {
         compare(Bridge.connectSession("mock://demo?profile=raw"), "", "raw connects")
-        const page = pageOf({}, docOf([cellOf("A")]))
-        page.startEditing()
+        const page = editing(pageOf({}, docOf([cellOf("A")])))
         page.addFlowPart.startAdd()
         page.addFlowPart.pickKind("ring")
         const none = find(page, "signalNone")
@@ -593,9 +576,7 @@ DashEditKit {
         const t = cellOf("T", "analog")
         t.unit = "°C"
         t.options = { from: 0, to: 150 }
-        const page = pageOf({}, docOf([t]))
-        page.startEditing()
-        press(find(page, "dashCell_0_0"))
+        const page = selected(pageOf({}, docOf([t])))
         type(find(page, "panelMajorStep"), "20")
         compare(page.doc.pages[0].cells[0].options.majorStep, 20)
         compare(find(page, "panelMajorStep").text, "20")

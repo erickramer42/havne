@@ -57,9 +57,7 @@ DashEditKit {
     function test_onlyTheShownPageIsEdited() {
         const two = docOf([cellOf("A")])
         two.pages.push({ name: "More", cells: [cellOf("B")] })
-        const page = pageOf({}, two)
-        page.startEditing()
-        press(find(page, "dashCell_0_0"))
+        const page = selected(pageOf({}, two))
         compare(page.selected, 0)
         const other = find(page, "dashCell_1_0")
         verify(find(find(page, "dashCell_0_0"), "cellRemove").visible)
@@ -135,8 +133,7 @@ DashEditKit {
     // the base unit and shown through the unit system; a signal outside the
     // table starts with none
     function addGauge(page, kind, signalKey) {
-        click(page, "dashAdd")
-        click(page, "addKind_" + kind)
+        chooseKind(page, kind)
         click(page, "pickSignal_" + Bridge.gaugeSignals[signalKey][0])
         return page.doc.pages[0].cells[page.selected]
     }
@@ -146,8 +143,7 @@ DashEditKit {
     function test_aNewGaugeStartsWithItsSignalsZones(data) {
         compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
         Bridge.unitSystem = data.units
-        const page = pageOf({}, docOf([cellOf("A", "analog")]))
-        page.startEditing()
+        const page = editing(pageOf({}, docOf([cellOf("A", "analog")])))
         for (const key in DashboardBook.zoneTable) {
             if (key === "rpm" || data.units === 1)
                 continue
@@ -177,8 +173,7 @@ DashEditKit {
     function test_aNewShiftLightStartsFromTheShiftBandOnRpm() {
         compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
         Bridge.unitSystem = 0
-        const page = pageOf({}, docOf([cellOf("A", "analog")]))
-        page.startEditing()
+        const page = editing(pageOf({}, docOf([cellOf("A", "analog")])))
         let cell = addGauge(page, "shift-light", "rpm")
         compare([cell.options.from, cell.options.to], [4500, 6500], "rpm takes the band")
         verify(cell.options.dangerFrom === undefined, "and no zones")
@@ -246,18 +241,15 @@ DashEditKit {
         const r = keptFile(JSON.stringify(file))
         verify(r.ok, "the file imports")
         compare(Bridge.connectSession("mock://demo?profile=" + r.profile), "", "the file's profile connects")
-        const page = pageOf({}, docOf([cellOf("A", "analog")]))
-        page.startEditing()
-        click(page, "dashAdd")
-        click(page, "addKind_analog")
+        const page = editing(pageOf({}, docOf([cellOf("A", "analog")])))
+        chooseKind(page, "analog")
         click(page, "pickSignal_key:a")
         let cell = page.doc.pages[0].cells[page.selected]
         compare([cell.options.from, cell.options.to, cell.options.warnBelow, cell.options.warnFrom],
                 [10, 16, 11.5, 15.25], "the file's range and levels")
         verify(cell.options.dangerBelow === undefined && cell.options.dangerFrom === undefined,
                "no danger level the file lacks")
-        click(page, "dashAdd")
-        click(page, "addKind_analog")
+        chooseKind(page, "analog")
         click(page, "pickSignal_key:b")
         cell = page.doc.pages[0].cells[page.selected]
         compare([cell.options.from, cell.options.to], [0, 50], "a gauge with a range and no levels")
@@ -279,14 +271,11 @@ DashEditKit {
         const r = keptFile(JSON.stringify(file))
         verify(r.ok, "the file imports")
         compare(Bridge.connectSession("mock://demo?profile=" + r.profile), "", "the file's profile connects")
-        const page = pageOf({}, docOf([cellOf("A", "analog")]))
-        page.startEditing()
-        click(page, "dashAdd")
-        click(page, "addKind_analog")
+        const page = editing(pageOf({}, docOf([cellOf("A", "analog")])))
+        chooseKind(page, "analog")
         click(page, "pickSignal_key:a")
         verify(!find(page, "panelRangeGuess").visible, "the file's own range is no guess")
-        click(page, "dashAdd")
-        click(page, "addKind_analog")
+        chooseKind(page, "analog")
         click(page, "pickSignal_key:b")
         const note = find(page, "panelRangeGuess")
         verify(note.visible, "a signal with no gauge says its range is a guess")
@@ -299,8 +288,7 @@ DashEditKit {
 
     function test_changeSignalReplacesTheZonesWithTheNewSignalsTable() {
         compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
-        const page = pageOf({}, docOf([cellOf("A", "analog")]))
-        page.startEditing()
+        const page = editing(pageOf({}, docOf([cellOf("A", "analog")])))
         let cell = addGauge(page, "analog", "battery")
         compare([cell.options.dangerBelow, cell.options.warnBelow], [11.8, 12.4])
         click(page, "panelSignal")
@@ -319,8 +307,7 @@ DashEditKit {
     // An enumeration only for a digital tile; text never
     function test_thePickerOffersWhatTheKindCanShow() {
         compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
-        const page = pageOf({}, docOf([cellOf("A", "analog")]))
-        page.startEditing()
+        const page = editing(pageOf({}, docOf([cellOf("A", "analog")])))
         page.addFlowPart.refreshRows()
         const rows = page.addFlowPart.profileRows
         verify(rows.length > 0, "the session's rows")
@@ -340,8 +327,7 @@ DashEditKit {
 
     // No session: the rows of the last URI that connected; none, a line
     function test_withNoSessionThePickerReadsWhatSettingsChose() {
-        const page = pageOf({}, docOf([cellOf("A", "analog")]))
-        page.startEditing()
+        const page = editing(pageOf({}, docOf([cellOf("A", "analog")])))
         page.addFlowPart.pickKind("ring")
         find(page, "dashSignalPanel")
         verify(find(page, "signalNone").visible, "nothing chosen, nothing to pick")
@@ -372,8 +358,7 @@ DashEditKit {
         page.pickedSets = [{ profile: profile, name: "Three", variant: "" }]
         page.offlineUri = "mock://?profile=obd2"
         page.startEditing()
-        click(page, "dashAdd")
-        click(page, "addKind_bar")
+        chooseKind(page, "bar")
         const panel = find(page, "dashSignalPanel")
         tryVerify(() => panel.sections.length > 1, 3000, "the sections")
         compare(panel.sections[0].key, "set0", "the set's own first")
@@ -411,8 +396,7 @@ DashEditKit {
         const page = pageOf({}, docOf([cellOf("A", "analog")]))
         page.pickedSets = [{ profile: profile, name: "Three", variant: "" }]
         page.startEditing()
-        click(page, "dashAdd")
-        click(page, "addKind_digital")
+        chooseKind(page, "digital")
         const panel = find(page, "dashSignalPanel")
         tryVerify(() => panel.sections.length === 1, 3000, "the set alone")
         verify(!find(page, "signalNone").visible, "not 'No signals'")
@@ -427,8 +411,7 @@ DashEditKit {
         page.pickedSets = [{ profile: profile, name: "Three", variant: "" }]
         page.offlineUri = "mock://?profile=" + profile
         page.startEditing()
-        click(page, "dashAdd")
-        click(page, "addKind_bar")
+        chooseKind(page, "bar")
         const panel = find(page, "dashSignalPanel")
         tryVerify(() => panel.sections.length > 0, 3000)
         compare(panel.sections.map(sec => sec.key), ["set0"], "the set once, no group of its own rows")
@@ -440,8 +423,7 @@ DashEditKit {
         const page = pageOf({}, docOf([cellOf("A", "analog")]))
         page.offlineUri = "mock://?profile=obd2"
         page.startEditing()
-        click(page, "dashAdd")
-        click(page, "addKind_bar")
+        chooseKind(page, "bar")
         const panel = find(page, "dashSignalPanel")
         tryVerify(() => panel.sections.length > 0, 3000, "the groups")
         verify(panel.sections.every(sec => sec.key.startsWith("group") && sec.open))
@@ -451,10 +433,8 @@ DashEditKit {
     // A group lists the signals the ECU doesn't send last, dim
     function test_theSignalsTheEcuDoesntSendComeLastInTheirGroup() {
         compare(Bridge.connectSession("mock://demo?profile=obd2"), "", "the demo connects")
-        const page = pageOf({}, docOf([cellOf("A", "analog")]))
-        page.startEditing()
-        click(page, "dashAdd")
-        click(page, "addKind_bar")
+        const page = editing(pageOf({}, docOf([cellOf("A", "analog")])))
+        chooseKind(page, "bar")
         const panel = find(page, "dashSignalPanel")
         tryVerify(() => Bridge.signalModel.hiddenCount > 0, 10000, "the demo car lacks some PIDs")
         tryVerify(() => panel.sections.some(sec => sec.hiddenFrom >= 0), 3000, "a group with a dim tail")
@@ -486,8 +466,7 @@ DashEditKit {
         page.offlineUri = "mock://?profile=" + profile
         page.profileNames = { [profile]: "Three" }
         page.startEditing()
-        click(page, "dashAdd")
-        click(page, "addKind_bar")
+        chooseKind(page, "bar")
         const all = find(page, "addAllSignals")
         tryVerify(() => all.visible, 3000, "offered for a set of its own signals")
         compare(all.text, "Add 2 more of the 3 signals of Three", "B is on the page already")
@@ -505,8 +484,7 @@ DashEditKit {
         // Every signal on the page: no button
         click(page, "dashRedo")
         compare(labels(page), ["A", "B", "A", "C"])
-        click(page, "dashAdd")
-        click(page, "addKind_digital")
+        chooseKind(page, "digital")
         find(page, "dashSignalPanel")
         verify(!find(page, "addAllSignals").visible, "every signal is on the page")
     }
@@ -518,8 +496,7 @@ DashEditKit {
         const page = pageOf({}, docOf(cells))
         page.offlineUri = "mock://?profile=" + profile
         page.startEditing()
-        click(page, "dashAdd")
-        click(page, "addKind_digital")
+        chooseKind(page, "digital")
         const all = find(page, "addAllSignals")
         tryVerify(() => all.visible, 3000, "offered")
         compare(all.text, "Add 2 of the 3 missing signals of " + profile + ": a page holds "
@@ -538,8 +515,7 @@ DashEditKit {
         page.offlineUri = "mock://?profile=" + profile
         page.profileNames = { [profile]: "Three" }
         page.startEditing()
-        click(page, "dashAdd")
-        click(page, "addKind_digital")
+        chooseKind(page, "digital")
         const all = find(page, "addAllSignals")
         tryVerify(() => all.visible, 3000, "offered")
         compare(all.text, "Add 1 more of the 3 signals of Three")
@@ -552,8 +528,7 @@ DashEditKit {
         const page = pageOf({}, docOf([cellOf("A")]))
         page.offlineUri = "mock://?profile=obd2"
         page.startEditing()
-        click(page, "dashAdd")
-        click(page, "addKind_digital")
+        chooseKind(page, "digital")
         tryVerify(() => findChild(page, "pickSignal_" + Bridge.gaugeSignals["speed"][1]) !== null,
                   3000, "obd2's rows are listed")
         verify(!find(page, "addAllSignals").visible)
@@ -567,8 +542,7 @@ DashEditKit {
                 { tag: "mock", uri: "mock://demo", refs: ["id:14001", "id:7008"] }]
     }
     function test_aBatteryCellReadsOnEitherSet(data) {
-        const page = pageOf({}, docOf([cellOf("A")]))
-        page.startEditing()
+        const page = editing(pageOf({}, docOf([cellOf("A")])))
         page.addFlowPart.pickKind("digital")
         page.offlineUri = data.uri
         const panel = find(page, "dashSignalPanel")
@@ -602,9 +576,7 @@ DashEditKit {
         zoned.options.description = "Engine"
         zoned.options.peakLabel = "max"
         zoned.options.peak = true
-        const page = pageOf({}, docOf([zoned]))
-        page.startEditing()
-        press(find(page, "dashCell_0_0"))
+        const page = selected(pageOf({}, docOf([zoned])))
         click(page, "panelSignal")
         compare(page.panel, "signal")
         const coolant = Bridge.gaugeSignals["coolant"]

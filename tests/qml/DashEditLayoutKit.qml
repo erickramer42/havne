@@ -130,8 +130,7 @@ DashEditKit {
         verify(src.layoutFilePart.exportLayoutTo(urlB), src.layoutFilePart.layoutNote)
         src.destroy()
         const start = docOf([cellOf("S")])
-        const page = storedPageOf({}, start)
-        page.startEditing()
+        const page = editing(storedPageOf({}, start))
         verify(page.layoutFilePart.loadLayoutFrom(urlA), page.layoutFilePart.layoutNote)
         verify(page.layoutFilePart.loadLayoutFrom(urlB), page.layoutFilePart.layoutNote)
         page.historyPart.undo()
@@ -148,8 +147,7 @@ DashEditKit {
         compare(JSON.parse(Bridge.layoutFileText(url).text).form, "phone")
         phone.destroy()
         const desktop = docOf([cellOf("D")])
-        const page = storedPageOf({}, desktop)
-        page.startEditing()
+        const page = editing(storedPageOf({}, desktop))
         verify(!page.layoutFilePart.loadLayoutFrom(url))
         verify(page.layoutFilePart.layoutNoteBad)
         verify(page.layoutFilePart.layoutNote.indexOf("phone layout") >= 0 && page.layoutFilePart.layoutNote.indexOf("desktop form") >= 0,
@@ -184,8 +182,7 @@ DashEditKit {
         verify(note.mapToItem(src, note.width, 0).x <= src.width + 0.5 && note.contentWidth <= note.width + 0.5,
                "inside the page: " + note.contentWidth + " of " + note.width + " in " + src.width)
         src.destroy()
-        const page = storedPageOf({ form: data.other }, docOf([cellOf("B")]))
-        page.startEditing()
+        const page = editing(storedPageOf({ form: data.other }, docOf([cellOf("B")])))
         verify(!page.layoutFilePart.loadLayoutFrom(url))
         verify(page.layoutFilePart.layoutNote.indexOf("is a " + data.form + " layout") >= 0
                && page.layoutFilePart.layoutNote.indexOf("A layout isn't scaled between forms") >= 0, page.layoutFilePart.layoutNote)
@@ -203,8 +200,7 @@ DashEditKit {
     function test_aDamagedOrNewerOrEmptyFileIsRefusedInWords(data) {
         const url = Harness.writeScratchFile("layout-bad-" + data.tag.replace(" ", "-") + ".json", data.text)
         const own = docOf([cellOf("A")])
-        const page = storedPageOf({}, own)
-        page.startEditing()
+        const page = editing(storedPageOf({}, own))
         verify(!page.layoutFilePart.loadLayoutFrom(url))
         verify(page.layoutFilePart.layoutNoteBad)
         verify(page.layoutFilePart.layoutNote.indexOf(data.words) >= 0, page.layoutFilePart.layoutNote)
@@ -214,8 +210,7 @@ DashEditKit {
     }
 
     function test_aMissingFileIsRefusedInWords() {
-        const page = storedPageOf({}, docOf([cellOf("A")]))
-        page.startEditing()
+        const page = editing(storedPageOf({}, docOf([cellOf("A")])))
         verify(!page.layoutFilePart.loadLayoutFrom(Qt.resolvedUrl("no-such-layout.json")))
         verify(page.layoutFilePart.layoutNote.indexOf("Couldn't read the file") >= 0, page.layoutFilePart.layoutNote)
     }
@@ -224,8 +219,7 @@ DashEditKit {
         const text = JSON.stringify({ format: 2, form: "desktop", pages: [
             { name: "T", cells: [cellOf("Good"), { kind: "digital", w: 0, h: 4, refs: [] }] }] })
         const url = Harness.writeScratchFile("layout-dropped.json", text)
-        const page = storedPageOf({}, docOf([cellOf("A")]))
-        page.startEditing()
+        const page = editing(storedPageOf({}, docOf([cellOf("A")])))
         verify(page.layoutFilePart.loadLayoutFrom(url), page.layoutFilePart.layoutNote)
         compare(labels(page), ["Good"])
         verify(page.layoutFilePart.layoutNote.indexOf("1 gauge left out") >= 0, page.layoutFilePart.layoutNote)
@@ -235,8 +229,7 @@ DashEditKit {
     function test_aFileWithNoFormIsReadAsThisFormAndSaysSo() {
         const url = Harness.writeScratchFile("layout-noform.json",
                                              JSON.stringify({ format: 2, pages: [{ name: "T", cells: [cellOf("Good")] }] }))
-        const page = storedPageOf({}, docOf([cellOf("A")]))
-        page.startEditing()
+        const page = editing(storedPageOf({}, docOf([cellOf("A")])))
         verify(page.layoutFilePart.loadLayoutFrom(url), page.layoutFilePart.layoutNote)
         verify(page.layoutFilePart.layoutNote.indexOf("named no form") >= 0 && page.layoutFilePart.layoutNote.indexOf("desktop form") >= 0,
                page.layoutFilePart.layoutNote)
@@ -245,8 +238,7 @@ DashEditKit {
     function test_theSameLayoutLoadedAgainChangesNothing() {
         const own = docOf([cellOf("A")])
         const url = layoutUrl("layout-same.json")
-        const page = storedPageOf({}, own)
-        page.startEditing()
+        const page = editing(storedPageOf({}, own))
         verify(page.layoutFilePart.exportLayoutTo(url))
         verify(!page.layoutFilePart.loadLayoutFrom(url))
         verify(page.layoutFilePart.layoutNote.indexOf("already shown") >= 0, page.layoutFilePart.layoutNote)
@@ -256,8 +248,7 @@ DashEditKit {
     function test_noLoadPastAnOpenQuestion() {
         const url = layoutUrl("layout-question.json")
         const own = docOf([cellOf("A")])
-        const page = storedPageOf({}, own)
-        page.startEditing()
+        const page = editing(storedPageOf({}, own))
         verify(page.layoutFilePart.exportLayoutTo(url))
         page.doc = docOf([cellOf("Other")])
         page.confirmReset = true
@@ -426,8 +417,7 @@ DashEditKit {
     }
 
     function test_theLayoutButtonsAreInTheMoreRow() {
-        const page = storedPageOf({}, docOf([cellOf("A")]))
-        page.startEditing()
+        const page = editing(storedPageOf({}, docOf([cellOf("A")])))
         click(page, "dashMore")
         verify(find(page, "moreExport").visible && find(page, "moreLoad").visible)
         page.layoutFilePart.noteLayout("Saved", false)
@@ -455,8 +445,7 @@ DashEditKit {
     function test_aPresetIsAddedAfterTheShownPageAsOneUndoStep(data) {
         const first = docOf([cellOf("A")])
         first.pages.push({ name: "Last", cells: [cellOf("B")] })
-        const page = storedPageOf(data.props, first)
-        page.startEditing()
+        const page = editing(storedPageOf(data.props, first))
         openPresetList(page)
         verify(find(page, "preset_blank").visible)
         verify(find(page, "preset_file").visible)
@@ -475,8 +464,7 @@ DashEditKit {
     function test_theListCancelsAndGoesWithThePageChange() {
         const first = docOf([cellOf("A")])
         first.pages.push({ name: "Two", cells: [] })
-        const page = pageOf({}, first)
-        page.startEditing()
+        const page = editing(pageOf({}, first))
         openPresetList(page)
         click(page, "preset_cancel")
         verify(!find(page, "dashPresetList").visible)
@@ -489,13 +477,11 @@ DashEditKit {
         let d = docOf([cellOf("A")])
         while (d.pages.length < DashboardBook.maxPages)
             d = DashboardEdit.addPage(d, "P" + d.pages.length)
-        const page = pageOf({}, d)
-        page.startEditing()
+        const page = editing(pageOf({}, d))
         verify(!find(page, "dashPageAdd").enabled, "the + tab is off")
     }
     function test_thePresetButtonsSayWhatTheyDo() {
-        const page = pageOf({}, docOf([cellOf("A")]))
-        page.startEditing()
+        const page = editing(pageOf({}, docOf([cellOf("A")])))
         openPresetList(page)
         compare(find(page, "preset_standard").Accessible.name, "Add the Standard preset as a new page")
         compare(find(page, "preset_blank").Accessible.name, "Add a blank page")
@@ -513,8 +499,7 @@ DashEditKit {
     }
 
     function test_replacingAPageThatMatchesNoPresetAsksFirst() {
-        const page = storedPageOf({}, docOf([cellOf("A")]))
-        page.startEditing()
+        const page = editing(storedPageOf({}, docOf([cellOf("A")])))
         click(page, "dashMore")
         click(page, "moreReplace")
         click(page, "preset_standard")
@@ -539,8 +524,7 @@ DashEditKit {
         verify(!page.historyPart.canUndo)
     }
     function test_replacingAPresetPageAsksNothing() {
-        const page = storedPageOf({}, docOf([cellOf("A")]))
-        page.startEditing()
+        const page = editing(storedPageOf({}, docOf([cellOf("A")])))
         page.editsPart.replaceWithPreset("standard")
         click(page, "dashMore")
         click(page, "moreReplace")
@@ -566,8 +550,7 @@ DashEditKit {
         compare(page.pageIndex, 1)
     }
     function test_replaceIsNotOfferedOverAnOpenQuestion() {
-        const page = pageOf({}, docOf([cellOf("A")]))
-        page.startEditing()
+        const page = editing(pageOf({}, docOf([cellOf("A")])))
         click(page, "dashMore")
         click(page, "moreReplace")
         click(page, "preset_standard")
@@ -582,8 +565,7 @@ DashEditKit {
         const url = layoutUrl("layout-add-pages.json")
         verify(src.layoutFilePart.exportLayoutTo(url), src.layoutFilePart.layoutNote)
         src.destroy()
-        const page = storedPageOf({}, docOf([cellOf("A")]))
-        page.startEditing()
+        const page = editing(storedPageOf({}, docOf([cellOf("A")])))
         verify(page.layoutFilePart.loadLayoutFrom(url, true), page.layoutFilePart.layoutNote)
         compare(page.doc.pages.length, 2)
         compare(page.doc.pages[0].cells.map(c => c.label), ["A"], "the page stays")
@@ -602,8 +584,7 @@ DashEditKit {
         let d = docOf([cellOf("A")])
         while (d.pages.length < DashboardBook.maxPages)
             d = DashboardEdit.addPage(d, "P" + d.pages.length)
-        const page = storedPageOf({}, d)
-        page.startEditing()
+        const page = editing(storedPageOf({}, d))
         page.selected = 0
         verify(!page.layoutFilePart.loadLayoutFrom(url, true))
         compare(page.layoutFilePart.layoutNote, "Not added: a form holds 10 pages at most")
@@ -618,8 +599,7 @@ DashEditKit {
         return [{ tag: "320", width: 320 }, { tag: "280", width: 280 }, { tag: "240", width: 240 }]
     }
     function test_thePresetListFitsTheNarrowestPhone(data) {
-        const page = pageOf({ form: "phone", width: data.width, height: 640 }, docOf([cellOf("A")]))
-        page.startEditing()
+        const page = editing(pageOf({ form: "phone", width: data.width, height: 640 }, docOf([cellOf("A")])))
         openPresetList(page)
         const flow = find(page, "dashPresetList")
         verify(waitForPolish(page.Window.window), "laid out")
@@ -636,8 +616,7 @@ DashEditKit {
     // ---- Presets: the review's cases
 
     function test_replacingAnEmptyPageAsksNothing() {
-        const page = storedPageOf({}, docOf([]))
-        page.startEditing()
+        const page = editing(storedPageOf({}, docOf([])))
         click(page, "dashMore")
         click(page, "moreReplace")
         click(page, "preset_standard")
@@ -646,8 +625,7 @@ DashEditKit {
     }
 
     function test_aPresetThatCantBeReadIsSaidAndChangesNothing() {
-        const page = storedPageOf({}, docOf([cellOf("A")]))
-        page.startEditing()
+        const page = editing(storedPageOf({}, docOf([cellOf("A")])))
         openPresetList(page)
         verify(!page.editsPart.addPresetPage("nope"))
         verify(!find(page, "dashPresetList").visible, "the list shuts")
@@ -666,8 +644,7 @@ DashEditKit {
     }
 
     function test_theFilePickIsForgottenWhenItIsCancelled() {
-        const page = pageOf({}, docOf([cellOf("A")]))
-        page.startEditing()
+        const page = editing(pageOf({}, docOf([cellOf("A")])))
         openPresetList(page)
         // Through the picker seam: a real FileDialog would stay open and
         // take the window's focus from every later case
@@ -683,8 +660,7 @@ DashEditKit {
     function test_theListClosesTheOtherQuestions() {
         const first = docOf([cellOf("A")])
         first.pages.push({ name: "Two", cells: [] })
-        const page = pageOf({}, first)
-        page.startEditing()
+        const page = editing(pageOf({}, first))
         click(page, "dashMore")
         compare(find(page, "moreReset").text, "Reset all pages")
         click(page, "moreReset")
@@ -702,8 +678,7 @@ DashEditKit {
         let d = docOf([cellOf("A")])
         while (d.pages.length < DashboardBook.maxPages)
             d = DashboardEdit.addPage(d, "P" + d.pages.length)
-        const page = pageOf({}, d)
-        page.startEditing()
+        const page = editing(pageOf({}, d))
         page.editsPart.openPresets("add")
         for (const n of ["preset_blank", "preset_standard", "preset_temperatures", "preset_showcase", "preset_file"])
             verify(!find(page, n).enabled, n + " is off with " + DashboardBook.maxPages + " pages")
@@ -756,8 +731,7 @@ DashEditKit {
     function test_theListTakesThePageRowsPlaceOnAPhone() {
         const first = docOf([cellOf("A")])
         first.pages.push({ name: "Two", cells: [cellOf("B")] }, { name: "Three", cells: [] })
-        const page = pageOf({ form: "phone", width: 384, height: 832 }, first)
-        page.startEditing()
+        const page = editing(pageOf({ form: "phone", width: 384, height: 832 }, first))
         click(page, "dashMore")
         verify(find(page, "dashMoreRow").visible)
         click(page, "moreAddPage")

@@ -251,8 +251,7 @@ DashEditKit {
                 { tag: "Done", act: p => p.stopEditing(), left: ["A", "B", "C", "D"] }]
     }
     function test_aChangeUnderTheFingerEndsTheHold(data) {
-        const page = pageOf({}, docOf([cellOf("A"), cellOf("B"), cellOf("C"), cellOf("D")]))
-        page.startEditing()
+        const page = editing(pageOf({}, docOf([cellOf("A"), cellOf("B"), cellOf("C"), cellOf("D")])))
         const c = find(page, "dashCell_0_2")
         const view = find(page, "dashPage_0")
         hold(page, c)
@@ -324,9 +323,7 @@ DashEditKit {
     // The selection follows its cell through another cell's drag
     function test_aDragKeepsTheSelectionOnItsCell() {
         // Tall enough that the cell panel, with its zone fields, leaves cell C on screen (the switch row sits above the grid)
-        const page = pageOf({ height: 1100 }, docOf([cellOf("A"), cellOf("B"), cellOf("C")]))
-        page.startEditing()
-        press(find(page, "dashCell_0_0"))
+        const page = selected(pageOf({ height: 1100 }, docOf([cellOf("A"), cellOf("B"), cellOf("C")])))
         compare(page.selected, 0)
         const a = find(page, "dashCell_0_0")
         const c = find(page, "dashCell_0_2")
@@ -400,8 +397,7 @@ DashEditKit {
         const a = cellOf("A", "digital")
         const d = docOf([a, cellOf("B")])
         d.pages.push({ name: "P2", cells: [] })
-        const page = pageOf({}, d)
-        page.startEditing()
+        const page = editing(pageOf({}, d))
         verify(!find(page, "dashPasteCell_0").visible, "nothing to paste yet")
         press(find(page, "dashCell_0_0"))
         verify(!find(page, "panelPaste").enabled, "nothing to paste yet")
@@ -443,8 +439,7 @@ DashEditKit {
         const cells = []
         for (let i = 0; i < DashboardBook.maxCells; ++i)
             cells.push(cellOf("C" + i))
-        const page = pageOf({}, docOf(cells))
-        page.startEditing()
+        const page = editing(pageOf({}, docOf(cells)))
         page.select(0)
         page.copySelected()
         verify(!find(page, "dashPasteCell_0").visible, "no + cell to paste into")
@@ -454,8 +449,7 @@ DashEditKit {
     }
 
     function test_theOtherFormsCellCantBePasted() {
-        const page = pageOf({}, docOf([cellOf("A"), cellOf("B")]))
-        page.startEditing()
+        const page = editing(pageOf({}, docOf([cellOf("A"), cellOf("B")])))
         page.select(0)
         page.copied = { form: "phone", cell: cellOf("Other") }
         verify(find(page, "dashPasteCell_0").visible, "the + cell splits")
@@ -533,9 +527,7 @@ DashEditKit {
         const cells = []
         for (let i = 0; i < 12; ++i)
             cells.push(cellOf("C" + i))
-        const page = pageOf({}, docOf(cells))
-        page.startEditing()
-        press(find(page, "dashCell_0_0"))
+        const page = selected(pageOf({}, docOf(cells)))
         const view = find(page, "dashPage_0")
         view.contentY = view.contentHeight   // away from cell 0
         const away = view.contentY
@@ -550,9 +542,7 @@ DashEditKit {
     function test_anEndShowsToTheDecimalsPlusOne() {
         const own = cellOf("Speed", "analog")
         own.options = { from: 0, to: 161.5565, decimals: 1 }
-        const page = pageOf({}, docOf([own]))
-        page.startEditing()
-        press(find(page, "dashCell_0_0"))
+        const page = selected(pageOf({}, docOf([own])))
         compare(find(page, "panelTo").text, "161.56")
     }
 
@@ -574,9 +564,7 @@ DashEditKit {
                                            : cellOf("A", data.kind)
         if (data.kind !== "blank")
             cell.options.dangerFrom = 7000
-        const page = pageOf({}, docOf([cell, cellOf("B")]))
-        page.startEditing()
-        press(find(page, "dashCell_0_0"))
+        const page = selected(pageOf({}, docOf([cell, cellOf("B")])))
         compare(page.panel, "cell")
         const found = panelFields(page)
         const shown = found.filter(f => f.shown).map(f => f.name).sort()
@@ -590,9 +578,7 @@ DashEditKit {
     function test_theSignalNameIsHiddenWhenTheCellsRowDoesNotExist() {
         const cell = cellOf("A", "analog")
         cell.refs = ["id:987654"]
-        const page = pageOf({}, docOf([cell, cellOf("B")]))
-        page.startEditing()
-        press(find(page, "dashCell_0_0"))
+        const page = selected(pageOf({}, docOf([cell, cellOf("B")])))
         verify(!find(page, "panelSignalName").visible, "no row, no name")
         verify(find(page, "panelSignal").visible, "the signal's own row still shows")
     }
@@ -601,9 +587,7 @@ DashEditKit {
         const own = cellOf("Coolant", "analog")
         own.options = { from: 0, to: 8000, coldBelow: 500, warnBelow: 800, dangerBelow: 400,
                         warnFrom: 6000, dangerFrom: 7000, decimals: 2 }
-        const page = pageOf({}, docOf([own]))
-        page.startEditing()
-        press(find(page, "dashCell_0_0"))
+        const page = selected(pageOf({}, docOf([own])))
         click(page, "panelKind")
         click(page, "addKind_shift-light")
         compare(page.doc.pages[0].cells[0].kind, "shift-light")

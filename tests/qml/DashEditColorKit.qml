@@ -99,9 +99,7 @@ DashEditKit {
     }
 
     function test_thePickerOffersEveryNamedColorAndACustomEntry() {
-        const page = storedPageOf({}, docOf([cellOf("A", "analog")]))
-        page.startEditing()
-        press(find(page, "dashCell_0_0"))
+        const page = selected(storedPageOf({}, docOf([cellOf("A", "analog")])))
         for (const name of Theme.gaugeColorNames)
             verify(find(page, "panelColor_" + name), name + " is in the picker")
         verify(find(page, "panelColor_custom"))
@@ -111,11 +109,7 @@ DashEditKit {
     }
 
     function test_theCustomFieldsMakeAHexAndRefuseWhatIsNotAColor() {
-        Theme.night = "off"
-        Theme.look = "dark"
-        const page = storedPageOf({}, docOf([cellOf("A", "analog")]))
-        page.startEditing()
-        press(find(page, "dashCell_0_0"))
+        const page = selected(storedPageOf({}, docOf([cellOf("A", "analog")])))
         click(page, "panelColor_custom")
         verify(find(page, "panelColorCustom").visible)
         const r = find(page, "panelColorR"), g = find(page, "panelColorG"), b = find(page, "panelColorB")
@@ -144,11 +138,7 @@ DashEditKit {
     }
 
     function test_aCustomColorHardToReadSaysSoAndIsStillStored() {
-        Theme.night = "off"
-        Theme.look = "dark"
-        const page = storedPageOf({}, docOf([cellOf("A", "analog")]))
-        page.startEditing()
-        press(find(page, "dashCell_0_0"))
+        const page = selected(storedPageOf({}, docOf([cellOf("A", "analog")])))
         click(page, "panelColor_custom")
         const note = find(page, "panelColorHard")
         const rgb = (r, g, b) => { type(find(page, "panelColorR"), r); type(find(page, "panelColorG"), g); type(find(page, "panelColorB"), b) }
@@ -172,11 +162,7 @@ DashEditKit {
     // Qt sends editingFinished when a field loses focus with its text unchanged
     // (type() calls it by hand and can't see this): a pass-through stores nothing
     function test_tabbingThroughTheCustomFieldsStoresNothing() {
-        Theme.night = "off"
-        Theme.look = "dark"
-        const page = storedPageOf({}, docOf([cellOf("A", "analog")]))
-        page.startEditing()
-        press(find(page, "dashCell_0_0"))
+        const page = selected(storedPageOf({}, docOf([cellOf("A", "analog")])))
         click(page, "panelColor_custom")
         const r = find(page, "panelColorR"), g = find(page, "panelColorG"), b = find(page, "panelColorB")
         r.forceActiveFocus()
@@ -200,13 +186,9 @@ DashEditKit {
     // Custom on a named pick, its own three numbers typed: the user keeps the color
     // as a custom one (a named pick's value changes with the look, a custom one doesn't)
     function test_aNamedColorsOwnNumbersTypedAreStoredAsACustomColor() {
-        Theme.night = "off"
-        Theme.look = "dark"
         const cell = cellOf("A", "analog")
         cell.options.color = "teal"
-        const page = storedPageOf({}, docOf([cell]))
-        page.startEditing()
-        press(find(page, "dashCell_0_0"))
+        const page = selected(storedPageOf({}, docOf([cell])))
         click(page, "panelColor_custom")
         const r = find(page, "panelColorR"), g = find(page, "panelColorG"), b = find(page, "panelColorB")
         compare([r.text, g.text, b.text], ["63", "209", "192"], "the fields start at Dark's teal")
@@ -222,11 +204,7 @@ DashEditKit {
     }
 
     function test_aValueLeftTypedIsGoneWhenAnotherGaugeIsShown() {
-        Theme.night = "off"
-        Theme.look = "dark"
-        const page = storedPageOf({}, docOf([cellOf("A", "analog"), cellOf("B", "analog")]))
-        page.startEditing()
-        press(find(page, "dashCell_0_0"))
+        const page = selected(storedPageOf({}, docOf([cellOf("A", "analog"), cellOf("B", "analog")])))
         click(page, "panelColor_custom")
         verify(find(page, "panelColorCustom").visible)
         type(find(page, "panelColorG"), "256")
@@ -245,9 +223,7 @@ DashEditKit {
         Theme.night = "off"
         const cell = cellOf("A", "analog")
         cell.options.color = "#12ab9f"
-        const page = storedPageOf({}, docOf([cell]))
-        page.startEditing()
-        press(find(page, "dashCell_0_0"))
+        const page = selected(storedPageOf({}, docOf([cell])))
         verify(find(page, "panelColorCustom").visible)
         click(page, "panelColor_custom")
         verify(find(page, "panelColorCustom").visible, "a stored custom color keeps its row")
@@ -267,11 +243,7 @@ DashEditKit {
     }
 
     function test_theHardToReadNoteHasARowOfItsOwnOnAPhone() {
-        Theme.night = "off"
-        Theme.look = "dark"
-        const page = storedPageOf({ form: "phone", width: 384, height: 832 }, docOf([cellOf("A", "analog")]))
-        page.startEditing()
-        press(find(page, "dashCell_0_0"))
+        const page = selected(storedPageOf({ form: "phone", width: 384, height: 832 }, docOf([cellOf("A", "analog")])))
         click(page, "panelColor_custom")
         type(find(page, "panelColorR"), "20"); type(find(page, "panelColorG"), "20"); type(find(page, "panelColorB"), "20")
         const note = find(page, "panelColorHard")
@@ -410,9 +382,7 @@ DashEditKit {
     }
 
     function test_thePanelPicksAColorOneUndoStepAndChangeKindKeepsIt() {
-        const page = storedPageOf({}, docOf([cellOf("A", "analog")]))
-        page.startEditing()
-        press(find(page, "dashCell_0_0"))
+        const page = selected(storedPageOf({}, docOf([cellOf("A", "analog")])))
         verify(find(page, "panelColor_default").checked)
         click(page, "panelColor_teal")
         compare(page.doc.pages[0].cells[0].options.color, "teal")
@@ -440,8 +410,7 @@ DashEditKit {
     function test_theColorRowReadsTheStoredNameAtNightAndForAnUnknownOne() {
         const own = cellOf("A", "analog")
         own.options.color = "teal"
-        const page = pageOf({}, docOf([own, cellOf("B")]))
-        page.startEditing()
+        const page = editing(pageOf({}, docOf([own, cellOf("B")])))
         Theme.night = "on"
         press(find(page, "dashCell_0_0"))
         verify(find(page, "panelColor_teal").checked, "the stored color is marked at Night")
@@ -456,9 +425,7 @@ DashEditKit {
     function test_atNightTheColorRowDimsAndSaysWhy() {
         const own = cellOf("A", "analog")
         own.options.color = "teal"
-        const page = pageOf({}, docOf([own]))
-        page.startEditing()
-        press(find(page, "dashCell_0_0"))
+        const page = selected(pageOf({}, docOf([own])))
         const row = find(page, "panelColors")
         const note = find(page, "panelColorNight")
         compare(row.opacity, 1, "not dimmed by day")
@@ -479,9 +446,7 @@ DashEditKit {
     function test_aZonedCellWithAPickedColorSaysTheZoneWins() {
         const own = cellOf("A", "analog")
         own.options.color = "teal"
-        const page = pageOf({}, docOf([own]))
-        page.startEditing()
-        press(find(page, "dashCell_0_0"))
+        const page = selected(pageOf({}, docOf([own])))
         const note = find(page, "panelColorZones")
         verify(!note.visible, "a color and no zone: no note")
         page.editsPart.setOptions({ warnFrom: 90 })
@@ -498,8 +463,7 @@ DashEditKit {
 
     // The "+" tab says what it adds, and a new page asks for its name at once
     function test_aNewPageAsksForItsNameAndTheAddTabSaysPage() {
-        const page = pageOf({}, docOf([cellOf("A", "analog")]))
-        page.startEditing()
+        const page = editing(pageOf({}, docOf([cellOf("A", "analog")])))
         compare(find(page, "dashPageAdd").text, "+ Page")
         page.moreShown = true
         compare(find(page, "moreLoad").text, "Load layout (all pages)")
@@ -524,8 +488,7 @@ DashEditKit {
 
     // A double click on a tab renames it in place; Escape and an empty name keep the old one
     function test_aDoubleClickRenamesATabInPlace() {
-        const page = pageOf({}, docOf([cellOf("A", "analog")]))
-        page.startEditing()
+        const page = editing(pageOf({}, docOf([cellOf("A", "analog")])))
         click(page, "dashPageAdd")
         click(page, "preset_blank")
         keyClick(Qt.Key_Escape)
@@ -564,8 +527,7 @@ DashEditKit {
 
     // A name left as it was makes no undo step; a rename in place gives way to Done and leaves room
     function test_aRenameThatChangesNothingIsNoUndoStep() {
-        const page = storedPageOf({}, docOf([cellOf("A")]))
-        page.startEditing()
+        const page = editing(storedPageOf({}, docOf([cellOf("A")])))
         const depth = page.historyPart.undoStack.length
         click(page, "dashMore")
         const name = find(page, "moreRename")
@@ -583,8 +545,7 @@ DashEditKit {
     }
 
     function test_leavingEditModeDropsAnOpenRename() {
-        const page = pageOf({}, docOf([cellOf("A")]))
-        page.startEditing()
+        const page = editing(pageOf({}, docOf([cellOf("A")])))
         const tab0 = find(page, "dashPageTab_0")
         tryVerify(() => waitForPolish(tab0.Window.window), 3000)
         mouseDoubleClickSequence(tab0)
@@ -597,9 +558,7 @@ DashEditKit {
     }
 
     function test_aBlankCellHasNoColorRow() {
-        const page = pageOf({}, docOf([{ kind: "blank", w: 2, h: 4, refs: [] }, cellOf("A", "shift-light"), cellOf("B")]))
-        page.startEditing()
-        press(find(page, "dashCell_0_0"))
+        const page = selected(pageOf({}, docOf([{ kind: "blank", w: 2, h: 4, refs: [] }, cellOf("A", "shift-light"), cellOf("B")])))
         verify(!find(page, "panelColors").visible)
         press(find(page, "dashCell_0_1"))
         verify(!find(page, "panelColors").visible, "their own green, amber and red")
@@ -613,9 +572,7 @@ DashEditKit {
         return [{ tag: "320", w: 320, h: 760 }, { tag: "384", w: 384, h: 832 }]
     }
     function test_thePhonesPanelFitsItsColorRowAndChangeButtons(data) {
-        const page = pageOf({ form: "phone", width: data.w, height: data.h }, docOf([cellOf("A", "analog")]))
-        page.startEditing()
-        press(find(page, "dashCell_0_0"))
+        const page = selected(pageOf({ form: "phone", width: data.w, height: data.h }, docOf([cellOf("A", "analog")])))
         const panel = find(page, "dashPanel")
         verify(waitForPolish(panel.Window.window), "laid out")
         const inside = (item, what) => {

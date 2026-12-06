@@ -58,8 +58,7 @@ DashEditKit {
         ]
     }
     function test_undoRestoresEachStep(data) {
-        const page = storedPageOf({}, twoPages())
-        page.startEditing()
+        const page = editing(storedPageOf({}, twoPages()))
         const startText = storedText(page)
         const startDoc = DashboardBook.serialize(page.doc)
         data.make(page)
@@ -88,8 +87,7 @@ DashEditKit {
     // A field still open commits as its own step, which Undo then takes
     // back: the step before it stays
     function test_anOpenFieldCommitsBeforeAnUndo() {
-        const page = storedPageOf({}, twoPages())
-        page.startEditing()
+        const page = editing(storedPageOf({}, twoPages()))
         page.select(0)
         page.editsPart.resize(3, 4)
         const field = find(page, "panelLabel")
@@ -105,8 +103,7 @@ DashEditKit {
     // A SpinBox stepped is one undo; another cell, quiet past the group's
     // time or a typed field's commits end the run
     function test_aRunOfStepsIsOneUndo() {
-        const page = storedPageOf({}, twoPages())
-        page.startEditing()
+        const page = editing(storedPageOf({}, twoPages()))
         page.select(0)
         const start = storedText(page)
         for (let v = 1; v <= 5; ++v)
@@ -147,8 +144,7 @@ DashEditKit {
     function test_aRunThatEndsWhereItBeganLeavesNothing() {
         const a = cellOf("A")
         a.options.decimals = 2
-        const page = storedPageOf({}, docOf([a, cellOf("B")]))
-        page.startEditing()
+        const page = editing(storedPageOf({}, docOf([a, cellOf("B")])))
         page.select(0)
         spin(find(page, "panelDecimals"), 3)
         verify(page.historyPart.canUndo)
@@ -160,8 +156,7 @@ DashEditKit {
 
     // Standing up changes the span and the option in one write: one Undo
     function test_standingUpIsOneStep() {
-        const page = storedPageOf({}, twoPages())
-        page.startEditing()
+        const page = editing(storedPageOf({}, twoPages()))
         press(find(page, "dashCell_0_2"))
         const start = storedText(page)
         click(page, "panelVertical")
@@ -176,8 +171,7 @@ DashEditKit {
     // Done ends the history; a change from the menu outside edit mode is
     // a step, which Edit then Undo takes back
     function test_doneEndsTheHistory() {
-        const page = storedPageOf({}, twoPages())
-        page.startEditing()
+        const page = editing(storedPageOf({}, twoPages()))
         page.editsPart.removeCell(0)
         page.editsPart.removeCell(0)
         page.historyPart.undo()
@@ -223,8 +217,7 @@ DashEditKit {
     }
 
     function test_theHistoryKeepsFifty() {
-        const page = storedPageOf({}, twoPages())
-        page.startEditing()
+        const page = editing(storedPageOf({}, twoPages()))
         for (let i = 1; i <= 51; ++i)
             page.editsPart.renamePage("N" + i)
         compare(page.historyPart.undoStack.length, page.historyPart.undoLimit)
@@ -257,8 +250,7 @@ DashEditKit {
     // The cell panel follows its cell through an undo, and closes rather
     // than show another cell at its old index
     function test_theSelectionFollowsAnUndo() {
-        const page = storedPageOf({}, twoPages())
-        page.startEditing()
+        const page = editing(storedPageOf({}, twoPages()))
         page.select(1)
         page.editsPart.resize(3, 4)
         page.historyPart.undo()
@@ -376,8 +368,7 @@ DashEditKit {
         const cells = ["Engine oil pressure", "Battery Voltage", "Transmission fluid temp"].map(
             l => ({ kind: data.kind, w: 2, h: 6, label: l, refs: Bridge.gaugeSignals["rpm"],
                     unit: "RPM", options: { from: 0, to: 8000 } }))
-        const page = pageOf({ form: "phone", width: 384, height: 832 }, docOf(cells))
-        page.startEditing()
+        const page = editing(pageOf({ form: "phone", width: 384, height: 832 }, docOf(cells)))
         for (let i = 0; i < 3; ++i) {
             const card = find(page, "dashCell_0_" + i)
             tryVerify(() => card.width > 0 && card.hasValue, 5000, "laid out with a value")
@@ -437,8 +428,7 @@ DashEditKit {
     // The bar: Undo, Redo, Add, Page and Done; Undo and Redo shown but off
     // with nothing to take, named for their step; "Add" on a narrow page
     function test_theBarsOrder() {
-        const page = storedPageOf({}, twoPages())
-        page.startEditing()
+        const page = editing(storedPageOf({}, twoPages()))
         const bar = find(page, "dashEditBar")
         compare(Array.from(bar.children).filter(c => c.visible && c.objectName !== "").map(c => c.objectName),
                 ["dashUndo", "dashRedo", "dashAdd", "dashMore", "dashDone"])
