@@ -98,12 +98,18 @@ def sim_run(cli, plain, d, sim_uri, env=(), out="out", identify=False):
 
 
 def saved_case(cli, plain, d):
-    code, rows, err = sim_run(cli, plain, d, "mock://sim?values=parked")
+    settings = os.path.join(d, "settings")
+    os.makedirs(settings)
+    code, rows, err = sim_run(cli, plain, d, "mock://sim?values=parked",
+                              env={"HAVNE_SETTINGS_DIR": settings})
     dumps = of_type(rows, "dump")
     if code != 0 or len(dumps) != 1 or dumps[0].get("end") != "saved" \
             or dumps[0].get("verified") is not True \
             or rows[-1] != {"type": "end", "reason": "saved"}:
         return f"saved: exit {code} {dumps!r} {err!r}"
+    if os.path.exists(os.path.join(settings, "backups")) \
+            or "no flash journal was checked" not in err:
+        return f"saved: the dump made the backups folder {err!r}"
     if [r.get("id") for r in of_type(rows, "operation")] != ["copy"]:
         return f"saved: the plan's line {of_type(rows, 'operation')!r}"
     phases = [p["phase"] for p in of_type(rows, "phase")]
@@ -535,6 +541,12 @@ def one_mode(case, cli, writer, dll):
         if case == "held":
             return held_case(cli, packages[3], packages[4], d)
         if case == "clear":
+            if os.environ.get("HAVNE_CLI_TEST_SEAMS") != "1":
+                if os.environ.get("ECUIO_SEAMS_REQUIRED") == "1":
+                    return "havne-cli was built without the test seams"
+                print("skipped: havne-cli was built without "
+                      "-DHAVNE_CLI_TEST_SEAMS=ON")
+                return 77
             return clear_case(cli, writer, d)
         cases = {"abort": abort_case, "before": before_case,
                  "late": late_case, "late-out": late_out_case}

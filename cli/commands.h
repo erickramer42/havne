@@ -98,6 +98,7 @@ struct OperationArgs {
     const char* security_store = nullptr;
     const char* vehicle = nullptr;
     uint32_t index = 0;
+    std::string backups;
 };
 
 // cmd_dump.cpp
@@ -122,7 +123,6 @@ struct WriteArgs : OperationArgs {
     bool own = false;
     const char* own_file = nullptr;
     std::string own_sha;
-    std::string backups;
     std::string copy_name;
 };
 bool file_sha256(const char* path, std::string* hex, std::string* why);
