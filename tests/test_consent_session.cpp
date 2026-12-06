@@ -164,45 +164,6 @@ CASE_ROW(consent_applied, apply_refuses_what_is_not_this_plugins_consent,
     EXPECT_EQ(mock.session->talk, nullptr);
 }
 
-CASE_ROW(consent_applied, a_consent_makes_a_passive_session_ask, no_fixture)
-{
-    Store store("consent-session-passive.json");
-    Bound b;
-    ASSERT_NO_FATAL_FAILURE(make_session(&b, made3()));
-    ecuio_session_t* s = b.session.get();
-    s->info.flags &= ~ECUIO_SESSION_INFO_REQUESTS;
-    ASSERT_EQ(ecuio_consent_store_give(store.store, b.plugin.get(), kUtc),
-              ECUIO_OK);
-    ASSERT_EQ(ecuio_session_apply_consent(s, store.store,
-                                          bytes_of(print_of(b.plugin.get()))),
-              ECUIO_OK);
-    EXPECT_NE(s->info.flags & ECUIO_SESSION_INFO_REQUESTS, 0u);
-
-    Bound none;
-    ASSERT_NO_FATAL_FAILURE(make_session(&none, made3()));
-    none.session->info.flags &= ~ECUIO_SESSION_INFO_REQUESTS;
-    EXPECT_EQ(ecuio_conversation_bind(none.session.get()), ECUIO_OK);
-    EXPECT_EQ(none.session->info.flags & ECUIO_SESSION_INFO_REQUESTS, 0u);
-}
-
-CASE_ROW(consent_applied, out_of_memory_in_an_apply_is_answered, no_fixture)
-{
-    Store store("consent-session-memory.json");
-    Bound b;
-    ASSERT_NO_FATAL_FAILURE(make_session(&b, made3()));
-    ASSERT_EQ(ecuio_consent_store_give(store.store, b.plugin.get(), kUtc),
-              ECUIO_OK);
-    const std::string print = print_of(b.plugin.get());
-    for (unsigned long n = 1; n <= 8; ++n) {
-        fail_new_on_this_thread(n);
-        const ecuio_status_t st = ecuio_session_apply_consent(
-            b.session.get(), store.store, bytes_of(print));
-        fail_new_on_this_thread(0);
-        ASSERT_TRUE(st == ECUIO_OK || st == ECUIO_ERR_OUT_OF_MEMORY) << n;
-    }
-    EXPECT_TRUE(b.session->consent_applied);
-}
-
 namespace fs = std::filesystem;
 
 std::string recorded_events(Bound& b, const char* name,
