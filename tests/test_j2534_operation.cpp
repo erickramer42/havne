@@ -24,8 +24,10 @@
 #include "sim_kernel.h" /* core/src */
 #include "sha256.h" /* core/src */
 
+#include <chrono>
 #include <cstdio>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -66,13 +68,15 @@ protected:
     }
 
     /* A started session over the plugin (profile, else this one's), its
-     * module talking */
-    void open(conversation_session::Session* s, const char* profile = nullptr)
+     * module talking; identified, its car's identification in, as a
+     * flash needs */
+    void open(conversation_session::Session* s, const char* profile = nullptr,
+              bool identified = false)
     {
-        const std::string u = uri((std::string("?profile=") +
-                                   (profile != nullptr ? profile : name_) +
-                                   "&identify=0&diagnose=0")
-                                      .c_str());
+        const std::string u = uri(
+            (std::string("?profile=") + (profile != nullptr ? profile : name_) +
+             (identified ? "" : "&identify=0") + "&diagnose=0")
+                .c_str());
         ecuio_session_t* raw = nullptr;
         ASSERT_EQ(ecuio_session_create(u.c_str(), &raw), ECUIO_OK)
             << ecuio_last_error_detail();
@@ -80,6 +84,18 @@ protected:
         ASSERT_EQ(ecuio_session_start(raw), ECUIO_OK)
             << ecuio_last_error_detail();
         ASSERT_NO_FATAL_FAILURE(session_operation::talking(raw));
+        if (!identified) {
+            return;
+        }
+        ecuio_channel_identity_t id{};
+        const auto deadline =
+            std::chrono::steady_clock::now() + std::chrono::seconds(10);
+        while (ecuio_session_get_channel_identity(raw, 0, &id) != ECUIO_OK ||
+               (id.flags & ECUIO_IDENTITY_COMPLETE) == 0) {
+            ASSERT_LT(std::chrono::steady_clock::now(), deadline)
+                << "the identification never completed";
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
     }
 
     ecuio_status_t begin(ecuio_session_t* s)
@@ -244,6 +260,7 @@ TEST_F(J2534OperationTest, AKernelReadCopiesTheCodeThroughItsHelper)
 TEST_F(J2534OperationTest, AModuleLeftPartWrittenGetsNo1001AtTheClose)
 {
     ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_FLASH", "silent"));
+    ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_VIN", "ZZZFAKE11M0000001"));
     const j2534_backends::EnvSwap frame_logging("ECUIO_SUR_LOG_FRAMES", "1");
     const SessionLogDir logs;
     const conversation_test::Plugin flash =
@@ -254,7 +271,7 @@ TEST_F(J2534OperationTest, AModuleLeftPartWrittenGetsNo1001AtTheClose)
               ECUIO_OK);
     {
         conversation_session::Session s;
-        ASSERT_NO_FATAL_FAILURE(open(&s, name));
+        ASSERT_NO_FATAL_FAILURE(open(&s, name, true));
         const ecuio_operation_request_t q = session_operation::request(
             session_flash::kFlags | ECUIO_OPERATION_OWN_RESTORE);
         ASSERT_EQ(ecuio_session_operation_start_from(

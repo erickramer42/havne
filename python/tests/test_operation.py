@@ -42,9 +42,10 @@ def kit(tmp_path, monkeypatch):
 @contextlib.contextmanager
 def fake(kit, flash="1", **knobs):
     kit["env"].setenv("ECUIO_FAKE_FLASH", flash)
+    kit["env"].setenv("ECUIO_FAKE_VIN", "ZZZFAKE11M0000001")
     for knob, value in knobs.items():
         kit["env"].setenv(knob, value)
-    uri = f"j2534://{FAKE.replace(os.sep, '/')}?identify=0&diagnose=0"
+    uri = f"j2534://{FAKE.replace(os.sep, '/')}?diagnose=0"
     with havne.ConsentStore(kit["store"]) as store, \
             havne.Session(uri, plugin=kit["plugin"]) as s:
         s.apply_consent(store)
@@ -52,6 +53,8 @@ def fake(kit, flash="1", **knobs):
         s.start()
         until("the module's conversation talks",
               lambda: s.conversation("pcm").state == "talking")
+        until("the car's identification is in, as a flash needs",
+              lambda: s.identity().flags & havne.c.ECUIO_IDENTITY_COMPLETE)
         yield s
 
 

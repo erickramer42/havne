@@ -58,6 +58,8 @@
 //    reads as the simulated ECU's mem= does (core/src/sim_memory.h).
 //    ECUIO_FAKE_SECURITY_STRICT=1 has the engine ECU's security access
 //    want its key straight after its seed (fake_ecus.h).
+//    ECUIO_FAKE_VIN=<17 characters> is the VIN 09 02 and 22 F190
+//    answer in place of kVin, whose I makes it no car's VIN.
 //    ECUIO_FAKE_UNSUPPORTED_NRC sets the code of the negative reply to
 //    an unsupported PID or DID (hex or decimal), or 0 for no reply at
 //    all. The supported-PID bitmaps (PIDs 0x00, 0x20, 0x40) mark the

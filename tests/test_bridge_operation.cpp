@@ -25,15 +25,21 @@ std::string flashPackage()
     return session_flash::flash_made(f).json();
 }
 
+// A flash is kept against the car's VIN: the session identifies the car,
+// whose VIN (the fake's own holds an I) is a car's, and a start waits for it
 struct Running {
     ConsentCase k;
     SessionBridge bridge;
+    std::unique_ptr<FakeEnvArm> vin;
 
     bool up(const std::string& package)
     {
+        k.identify = true;
         if (!k.setUp(bridge, package)) {
             return false;
         }
+        vin =
+            std::make_unique<FakeEnvArm>("ECUIO_FAKE_VIN", "ZZZFAKE11M0000001");
         bridge.setVehicleLabel(QStringLiteral("bench"));
         bridge.connectSessionAsync(k.uri());
         if (!waitsForConsent(bridge)) {

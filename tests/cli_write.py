@@ -44,8 +44,8 @@ class Case:
         return os.path.join(self.d, "consent.json")
 
     def uri(self):
-        return (f"j2534://{self.dll}?profile=plugin.talker.base"
-                "&identify=0&diagnose=0")
+        """The car identified: a flash is kept against its VIN"""
+        return f"j2534://{self.dll}?profile=plugin.talker.base&diagnose=0"
 
     def args(self, command, extra, folder=True, plugin=None):
         args = [command, self.uri(), "--plugin", plugin or self.plugin,
@@ -60,7 +60,8 @@ class Case:
         env = {k: v for k, v in os.environ.items()
                if not k.startswith("ECUIO_FAKE_")
                and k != "HAVNE_CLI_DUMP_CANCEL_AT"}
-        env.update({"ECUIO_FAKE_ENGINE_OFF": "1", "ECUIO_FAKE_FLASH": flash})
+        env.update({"ECUIO_FAKE_ENGINE_OFF": "1", "ECUIO_FAKE_FLASH": flash,
+                    "ECUIO_FAKE_VIN": "ZZZFAKE11M0000001"})
         env.update(env_extra or {})
         return env
 

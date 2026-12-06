@@ -96,6 +96,17 @@ long __stdcall PassThruWriteMsgs(unsigned long ChannelID,
             fake_j2534::read_knob("ECUIO_FAKE_SPEED_KMH", nb, sizeof(nb))
                 ? static_cast<int>(strtol(nb, nullptr, 0))
                 : -1;
+        /* The VIN the ECU answers: 17 characters, else kVin */
+        static char vin[18] = {};
+        if (fake_j2534::read_knob("ECUIO_FAKE_VIN", nb, sizeof(nb)) &&
+            std::strlen(nb) == 17) {
+            if (std::strcmp(vin, nb) != 0) {
+                std::memcpy(vin, nb, sizeof vin);
+            }
+            fake_ecu::vin_answer() = vin;
+        } else {
+            fake_ecu::vin_answer() = fake_ecu::kVin;
+        }
         /* A packed Service 01 request answered for its first PID alone */
         fake_ecu::pack_first_only() =
             fake_j2534::read_knob("ECUIO_FAKE_PACK_FIRST_ONLY", nb,
