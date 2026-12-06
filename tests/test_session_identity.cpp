@@ -10,6 +10,7 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <fstream>
 #include <functional>
@@ -246,64 +247,27 @@ CASE_ROW(only_what,
     EXPECT_EQ(ident_of(v), ECUIO_OPERATION_CHECK_IDENT_UNCHECKED);
 }
 
-CASE_ROW(only_what, a_flashs_copy_of_another_module_ends_before_the_floor, b)
+CASE_ROW(only_what, a_flash_journals_the_hardware_id_it_reads, b)
 {
-    arm(b);
+    arm(b, silent());
     ASSERT_NO_FATAL_FAILURE(b.start(flash_made(identified_flash())));
-    const Bytes held = b.region(kCode, 2 * kSector);
-    const std::string other = copy_of(
-        b,
-        [](ecuio_dump_file::record& r) {
-            r.operation = "flash-code";
-            r.idents[0].value = text_bytes("HAVNESIM-HW-0002");
-        },
-        held);
-    ASSERT_EQ(start(b, other.c_str()), ECUIO_OK) << ecuio_last_error_detail();
-    ecuio_operation_state_t v = b.until_ended(20000);
-    EXPECT_EQ(v.end, ECUIO_OPERATION_END_IDENTITY_UNMATCHED);
-    EXPECT_STREQ(v.words, "the module's hardware id D220 isn't the one its "
-                          "copy holds: nothing was written");
-    EXPECT_FALSE(erased(b));
-
     const CarLink car(b);
-    const std::string own = copy_of(
-        b, [](ecuio_dump_file::record& r) { r.operation = "flash-code"; },
-        held);
-    ASSERT_EQ(start(b, own.c_str()), ECUIO_OK) << ecuio_last_error_detail();
-    v = b.until_ended(20000);
-    EXPECT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;
-    EXPECT_NE(v.checks & ECUIO_OPERATION_CHECK_IDENT_MATCHED, 0u);
-    ASSERT_EQ(start(b), ECUIO_OK)
-        << "a flash with no copy is never refused for its identity: "
-        << ecuio_last_error_detail();
-    EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_WRITTEN);
-}
-
-CASE_ROW(only_what, a_flashs_copy_left_unchecked_says_so, b)
-{
-    Flash f = sim_flash();
-    f.op_extra = R"(, "leave": "reset", "ident": [)"
-                 R"({"did": "D2FF", "role": "hardware"}])";
-    arm(b);
-    ASSERT_NO_FATAL_FAILURE(b.start(flash_made(f)));
-    const std::string copy = copy_of(
-        b,
-        [](ecuio_dump_file::record& r) {
-            r.operation = "flash-code";
-            r.idents[0].did = 0xD2FF;
-        },
-        b.region(kCode, 2 * kSector));
-    ASSERT_EQ(start(b, copy.c_str()), ECUIO_OK) << ecuio_last_error_detail();
-    ecuio_operation_state_t v = b.until_ended(20000);
-    EXPECT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;
-    EXPECT_EQ(ident_of(v), ECUIO_OPERATION_CHECK_IDENT_UNCHECKED)
-        << "the copy's hardware id went unread";
-
     ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
-    v = b.until_ended(20000);
-    EXPECT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;
-    EXPECT_EQ(v.checks & ECUIO_OPERATION_CHECK_IDENT_UNCHECKED, 0u)
-        << "no copy, nothing to check";
+    const ecuio_operation_state_t v = b.until_ended(20000);
+    ASSERT_EQ(v.end, ECUIO_OPERATION_END_RECOVERY_NEEDED) << v.words;
+    EXPECT_EQ(ident_of(v), 0u) << "no record to hold a flash to";
+    std::string hex;
+    for (const char c : std::string(ECUIO_SIM_HARDWARE_TEXT)) {
+        char pair[3];
+        std::snprintf(pair, sizeof pair, "%02X",
+                      static_cast<unsigned>(static_cast<uint8_t>(c)));
+        hex += pair;
+    }
+    const std::string text = journal_file(b);
+    EXPECT_NE(text.find(R"({"did": "D220", "role": "hardware", "hex": ")" +
+                        hex + "\"}"),
+              std::string::npos)
+        << "what a recovery holds the module to: " << text;
 }
 
 CASE_ROW(only_what, a_restore_unmatched_when_it_began_is_recovered_on_a_car, b)
@@ -425,28 +389,6 @@ CASE_ROW(only_what, a_copy_from_this_car_is_matched, b)
     const ecuio_operation_state_t v = b.until_ended(20000);
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;
     EXPECT_NE(v.checks & ECUIO_OPERATION_CHECK_IDENT_MATCHED, 0u);
-}
-
-CASE_ROW(only_what, a_flashs_copy_from_another_car_is_refused_unsent, b)
-{
-    arm(b);
-    ASSERT_NO_FATAL_FAILURE(b.start(flash_made(identified_flash())));
-    const std::string copy = copy_of(
-        b,
-        [](ecuio_dump_file::record& r) {
-            r.operation = "flash-code";
-            r.vin = kThisCar;
-        },
-        b.region(kCode, 2 * kSector));
-    const CarLink car(b);
-    ASSERT_NO_FATAL_FAILURE(identified(b, kOtherCar));
-    const size_t sent = b.sent.size();
-    EXPECT_EQ(start(b, copy.c_str()), ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_EQ(std::string(ecuio_last_error_detail()),
-              "the copy " + copy +
-                  " was read from another car: its VIN isn't this car's");
-    EXPECT_EQ(b.sent.size(), sent);
-    EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::none);
 }
 
 TEST(SessionIdentityTest, OnlyWhatThePlanCallsHardwareIsCompared)

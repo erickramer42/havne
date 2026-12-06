@@ -112,9 +112,6 @@ std::string journal_text(const journal_head& h, const journal_mark& m)
     if (m.state == journal_state::done && m.ended > 0) {
         t += ",\n  \"ended\": " + std::to_string(m.ended);
     }
-    if (h.flashed > 0) {
-        t += ",\n  \"flashed\": " + std::to_string(h.flashed);
-    }
     t += ",\n  \"erased\": " + std::to_string(m.erased);
     if (m.ident_count > 0) {
         t += idents_text(m);
@@ -332,12 +329,10 @@ bool head_of(const Value& root, uint32_t rx, journal_record* out)
     const Value* plugin = root.find("plugin");
     const Value* copy = root.find("copy");
     const Value* recoveries = root.find("recoveries");
-    const Value* flashed = root.find("flashed");
     const Value* path = root.find("path");
     uint64_t at_rx = 0;
     uint64_t utc = 0;
     uint64_t n = 0;
-    uint64_t last = 0;
     if (operation == nullptr || operation->type != Type::string ||
         plugin == nullptr || plugin->type != Type::string ||
         plugin->text.size() != 64 || !hex_value(root.find("rx"), 8, &at_rx) ||
@@ -345,7 +340,6 @@ bool head_of(const Value& root, uint32_t rx, journal_record* out)
         (copy->type != Type::string && copy->type != Type::null) ||
         !whole(root.find("utc"), INT64_MAX, &utc) ||
         (recoveries != nullptr && !whole(recoveries, UINT32_MAX, &n)) ||
-        (flashed != nullptr && !whole(flashed, INT64_MAX, &last)) ||
         (path != nullptr &&
          (path->type != Type::string || path->text.empty()))) {
         return false;
@@ -357,7 +351,6 @@ bool head_of(const Value& root, uint32_t rx, journal_record* out)
     h.copy = copy->type == Type::string ? copy->text : "";
     h.utc = static_cast<int64_t>(utc);
     h.recoveries = static_cast<uint32_t>(n);
-    h.flashed = static_cast<int64_t>(last);
     h.path = path != nullptr ? path->text : "";
     if (!restore_of(root.find("restore"), &h) ||
         !file_of(root.find("file"), &h) || !own_of(root.find("own"), &h) ||
@@ -380,21 +373,6 @@ bool head_of(const Value& root, uint32_t rx, journal_record* out)
         return false;
     }
     out->mark.erased = static_cast<uint32_t>(erased);
-    return true;
-}
-
-bool rest_of(const Value& root, bool done, int64_t* flashed)
-{
-    const Value* carried = root.find("flashed");
-    uint64_t last = 0;
-    uint64_t utc = 0;
-    if (carried != nullptr && !whole(carried, INT64_MAX, &last)) {
-        return false;
-    }
-    if (done && !whole(root.find("ended"), INT64_MAX, &utc)) {
-        (void)whole(root.find("utc"), INT64_MAX, &utc);
-    }
-    *flashed = static_cast<int64_t>(utc > last ? utc : last);
     return true;
 }
 
@@ -448,15 +426,13 @@ journal_view journal_judge(const std::string& folder, uint32_t rx)
             return v;
         }
         v.record.mark.state = journal_state::writing;
-        v.flashed = v.record.head.flashed;
         v.found = journal_found::unfinished;
         v.why = "the flash journal " + name +
                 " says a flash of this module didn't finish: the module may "
                 "be mid-flash";
         return v;
     }
-    if ((state->text != "ready" && state->text != "done") ||
-        !rest_of(root, state->text == "done", &v.flashed)) {
+    if (state->text != "ready" && state->text != "done") {
         failed(&v, unread);
     }
     return v;
@@ -489,7 +465,6 @@ bool journal_writer::write(const journal_mark& m, std::string* why)
                                              fail, nullptr, &renamed, why)) {
             return false;
         }
-        on_disk_ = m.state;
         return true;
     } catch (const std::bad_alloc&) {
         *why = "out of memory";
@@ -505,7 +480,6 @@ void journal_writer::release()
     unfinished_ = false;
     has_before_ = false;
     at_before_ = false;
-    flashed_ = 0;
     if (claim_ != nullptr) {
         claim_->release();
     }
@@ -535,7 +509,6 @@ bool journal_writer::claim(const std::string& folder, uint32_t rx,
         }
         *view = journal_judge(folder, rx);
         folder_ = folder;
-        flashed_ = view->flashed;
         unfinished_ = view->found != journal_found::none;
         return true;
     } catch (const std::bad_alloc&) {
@@ -564,7 +537,6 @@ bool journal_writer::begin(journal_head head, std::string* why,
         return false;
     }
     try {
-        head.flashed = flashed_ > head.flashed ? flashed_ : head.flashed;
         path_ = journal_path(folder_, head.rx);
         head_ = std::move(head);
         has_before_ = before != nullptr;
@@ -572,9 +544,6 @@ bool journal_writer::begin(journal_head head, std::string* why,
         pending_before_ = false;
         if (has_before_) {
             before_ = *before;
-            before_.head.flashed = head_.flashed > before_.head.flashed
-                                       ? head_.flashed
-                                       : before_.head.flashed;
         }
         posted_.store(0);
         flushed_.store(0);
@@ -672,11 +641,8 @@ void journal_writer::close(bool remove)
 {
     join();
     const bool clean = remove && !unfinished_;
-    if (clean && removable()) {
+    if (clean && wrote_) {
         ecuio_files::remove_file(path_);
-    } else if (clean && wrote_ && on_disk_ != journal_state::ready) {
-        std::string why;
-        (void)write(journal_mark{}, &why);
     }
     release();
 }

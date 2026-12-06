@@ -162,7 +162,7 @@ the simulated ECU, whose seeds, keys, bootloader and flash are fictional, before
   `dfi=00`; otherwise the `31` check is the verification.
 - **The restore check.** At a flash core looks in `backups/` for a verified copy of this ECU, matched on hardware
   ids and software or calibration ids (plus core's own identification read), current and covering every range the
-  plan erases or downloads. None is not a block: the user starts a dump or confirms their own restore file
+  plan erases or downloads. None is not a block: the user may start a dump or name their own restore file
   (`ECUIO_OPERATION_OWN_RESTORE`), and the journal and log note which. Havne keeps no stock-image database.
 - **Transport.** Writes run on J2534 only, so real writes are Windows-only; a write-qualified transport carries
   whole PDUs with standard ISO-TP timing and no silent retries, reads voltage or requires a stable-supply
@@ -244,6 +244,15 @@ user, so a signature would add a crypto dependency for display only. Refused: wa
 (not on iOS), tier 2 carrying the flash, a generic ELM327 for writes, a forced dump before a flash (the restore
 is recommended and recorded), a journal bound to a car (one backups folder serves every car, and the flash file
 usually is the restore), and one ADR per gate.
+
+**Note (2026-12-05):** a flash and a restore write every sector of the plan; the delta path is cut, since no check
+could know a copy still equals the module after a dealer update, another tool or another device. Gone with it:
+`"flashed"` in the journal, section 4.5's software-id check (the hardware ids still judge a copy and a recovery), and
+`current_utf8` of `ecuio_session_operation_restore` (refused `ECUIO_ERR_NOT_IMPLEMENTED`). A flash takes no copy:
+`copy_utf8` of `ecuio_session_operation_start_from` names only the person's own restore file, any other name refused
+the same way. The restore check is an optional confirm line (`ECUIO_CONSENT_LINE_OWN_RESTORE`);
+`ECUIO_OPERATION_OWN_RESTORE` only journals that the person holds one. The run reads and journals the plan's hardware
+ids before the floor; a journal that pins a copy still recovers by it. The journal stays bound to no car (2026-12-03).
 
 **Note, 2026-12-06 (v0.9.1):** Sections 4, 5 and 7 are amended by the owner's rule of 2026-11-26 (a dump's only
 hard stop is diagnostic mode: engine off, ignition on; everything else warns) and the cuts of 2026-12-06. A dump

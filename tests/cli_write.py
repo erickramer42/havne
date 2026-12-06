@@ -99,20 +99,12 @@ def written_case(c):
     lines = [r.get("line") for r in of_type(rows, "confirm")]
     checks = [r.get("check") for r in of_type(rows, "warning")]
     if "lockout-count" not in lines or "road-use" not in lines \
+            or "own-restore" not in lines \
             or "own_restore" not in checks or "own_restore_file" in checks:
         return f"written: the warnings {lines!r} {checks!r}"
     journals = os.listdir(os.path.join(settings, "backups"))
     if [n for n in journals if n.endswith(".havnejournal")] == []:
         return f"written: no journal in the settings' backups {journals!r}"
-    return None
-
-
-def differential_case(c):
-    code, rows, err = c.write("flash", ["--image", c.image, "--current",
-                                        c.current])
-    w = ended(rows)
-    if code != 0 or w.get("end") != "written" or w.get("sectors") != 1:
-        return f"differential: exit {code} {w!r} {err!r}"
     return None
 
 
@@ -269,12 +261,6 @@ def restored_case(c):
             or f"havne-cli restore <uri> --plugin <pkg> {c.copy} --image" \
             not in err:
         return f"restored: exit {code} {rows!r} {err!r}"
-    code, rows, err = c.write("restore", [c.copy, "--current", c.current] +
-                              copy)
-    errors = of_type(rows, "error")
-    if code != 3 or len(errors) != 1 or "no --current" not in \
-            errors[0].get("detail", ""):
-        return f"restored, a current copy: exit {code} {rows!r} {err!r}"
     code, rows, err = c.write("restore", [c.current, "--image",
                                           sha_of(os.path.join(c.backups,
                                                               c.current))])
@@ -400,13 +386,14 @@ def reads_case(c):
                          c.env(env_extra={"HAVNE_SETTINGS_DIR": bare}))
     if code != 0 or os.path.exists(os.path.join(bare, "backups")):
         return f"reads: a clear made the backups folder: {code} {err!r}"
-    code, rows, err = c.write("flash", ["--image", c.image, "--own-restore"])
-    if ended(rows).get("end") != "written":
-        return f"reads: a write naming its own folder: {code} {err!r}"
+    code, rows, err = c.write("flash", ["--image", c.image])
+    if ended(rows).get("end") != "written" or any(
+            r.get("check") == "own_restore" for r in of_type(rows, "warning")):
+        return f"reads: a flash without the word: {code} {err!r}"
     return None
 
 
-CASES = {"written": written_case, "differential": differential_case,
+CASES = {"written": written_case,
          "restore": restore_case, "raw": raw_case, "held": held_case,
          "restored": restored_case, "cancel": cancel_case,
          "check": check_case, "plans": plans_case, "image": image_case,

@@ -50,7 +50,7 @@ uint8_t image_at(uint64_t flat, bool copy)
     return static_cast<uint8_t>(flat * (copy ? 29 : 13) + (flat >> 8) + 5);
 }
 
-enum class start : uint8_t { fresh, against, listed };
+enum class start : uint8_t { fresh, listed };
 
 struct setup {
     plan p;
@@ -59,7 +59,6 @@ struct setup {
     uint32_t wire = 0;
     uint16_t block_named = 0;
     uint8_t mask = 0;
-    bytes current;
     bytes source;
     std::vector<sector> list;
 };
@@ -75,7 +74,7 @@ bool plan_from(reader& in, setup& u)
     u.block_named = static_cast<uint16_t>(in.pair(0x0F));
     u.mask = in.byte();
     u.copy = (shape & 0x20) != 0;
-    u.how = static_cast<start>(((shape >> 6) & 3u) % 3u);
+    u.how = ((shape >> 6) & 3u) == 2 ? start::listed : start::fresh;
     plan& p = u.p;
     p.kind = ECUIO_OPERATION_KIND_FLASH;
     p.has_flash = true;
@@ -116,18 +115,10 @@ bool plan_from(reader& in, setup& u)
             u.source[k] = image_at(k, true);
         }
     }
-    u.current.resize(flat);
-    uint64_t at = 0;
     for (size_t c = 0; c < p.writes.sectors.size(); ++c) {
-        const uint64_t n = p.writes.sectors[c].bytes;
-        for (uint64_t k = 0; k < n; ++k) {
-            u.current[at + k] = image_at(at + k, u.copy);
-        }
         if ((u.mask >> c) & 1u) {
-            u.current[at + n - 1] ^= 0x5A;
             u.list.push_back(p.writes.sectors[c]);
         }
-        at += n;
     }
     return true;
 }
@@ -135,10 +126,6 @@ bool plan_from(reader& in, setup& u)
 std::vector<flash_sector> expected(const setup& u)
 {
     std::vector<flash_sector> out;
-    bool plain = u.how == start::against;
-    for (const step& s : u.p.steps) {
-        plain = plain && s.dfi == 0;
-    }
     uint64_t flat = 0;
     for (size_t i = 0; i < u.p.steps.size(); ++i) {
         const step& s = u.p.steps[i];
@@ -155,7 +142,7 @@ std::vector<flash_sector> expected(const setup& u)
             const size_t index =
                 static_cast<size_t>(&c - u.p.writes.sectors.data());
             const bool differs = ((u.mask >> index) & 1u) != 0;
-            if (u.how == start::listed ? differs : !plain || differs) {
+            if (u.how != start::listed || differs) {
                 out.push_back(f);
             }
         }
@@ -486,9 +473,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
     if (u.how == start::listed) {
         flash_begin_from(r, u.p, u.wire, u.list, source);
     } else {
-        flash_begin(r, u.p, u.wire,
-                    u.how == start::against ? u.current.data() : nullptr,
-                    source);
+        flash_begin(r, u.p, u.wire, source);
     }
     model m;
     m.u = &u;

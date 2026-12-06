@@ -23,9 +23,9 @@ Rectangle {
     signal closeChosen()
     signal fileWanted()
 
-    onPlanChanged: { pickedLabel = ""; clearCausedBox.checked = false }
-    onKindChanged: { pickedLabel = ""; clearCausedBox.checked = false }
-    onRunningChanged: if (running) clearCausedBox.checked = false
+    onPlanChanged: { pickedLabel = ""; clearCausedBox.checked = false; ownRestoreBox.checked = false }
+    onKindChanged: { pickedLabel = ""; clearCausedBox.checked = false; ownRestoreBox.checked = false }
+    onRunningChanged: if (running) { clearCausedBox.checked = false; ownRestoreBox.checked = false }
 
     readonly property var sources: {
         const out = []
@@ -33,14 +33,13 @@ Rectangle {
             if (c.copy && parseInt(c.ecu, 16) === parseInt(plan.ecu ?? "0", 16))
                 out.push({ key: "copy", name: c.name, label: c.name })
         }
-        if (kind === "flash")
-            out.push({ key: "own", name: "", label: qsTr("No copy: I keep my own restore, so every sector is written") })
         if (kind === "restore" && fileOffered)
             out.push({ key: "file", name: "", label: qsTr("A file...") })
         return out
     }
+    readonly property var ownRestoreLine: kind === "flash" ? lines.find(l => l.key === "own-restore") ?? null : null
     readonly property var causedLine: lines.find(l => l.key === "clear-caused") ?? null
-    readonly property bool needsSource: kind === "flash" || kind === "restore"
+    readonly property bool needsSource: kind === "restore"
     readonly property var source: sourceBox.currentIndex >= 0 && sourceBox.currentIndex < sources.length
                                   ? sources[sourceBox.currentIndex] : null
     readonly property bool sourceReady: !needsSource || (source !== null
@@ -71,12 +70,9 @@ Rectangle {
     function ask() {
         const a = { index: plan.index, kind: kind, parked: parkedBox.checked,
                     battery: batteryBox.checked, clearCaused: root.causedLine !== null && clearCausedBox.checked,
+                    ownRestore: root.ownRestoreLine !== null && ownRestoreBox.checked,
                     confirmed: true }
-        if (kind === "flash") {
-            a.own = source.key === "own"
-            if (source.key === "copy")
-                a.copy = source.name
-        } else if (kind === "restore") {
+        if (kind === "restore") {
             if (source.key === "file") {
                 a.kind = "restore_file"
                 a.image = pickedFile
@@ -116,7 +112,7 @@ Rectangle {
             color: Theme.text
         }
         Repeater {
-            model: root.lines.filter(l => l.key !== "clear-caused")
+            model: root.lines.filter(l => l.key !== "clear-caused" && l.key !== "own-restore")
             Label {
                 id: line
                 required property var modelData
@@ -137,7 +133,7 @@ Rectangle {
                 textFormat: Text.PlainText
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
-                text: root.kind === "flash" ? qsTr("The module's current copy, from Backups") : qsTr("What to write back")
+                text: qsTr("What to write back")
                 color: Theme.textDim
                 font.pixelSize: Theme.fontCaption
             }
@@ -182,6 +178,22 @@ Rectangle {
             visible: !root.running && root.kind !== "dump"
             Layout.fillWidth: true
             text: qsTr("A battery support unit holds the voltage")
+        }
+        ThemedCheckBox {
+            id: ownRestoreBox
+            objectName: "operationOwnRestore"
+            visible: !root.running && root.ownRestoreLine !== null
+            Layout.fillWidth: true
+            text: qsTr("I hold my own restore of this module")
+        }
+        Label {
+            textFormat: Text.PlainText
+            objectName: "operationOwnRestoreNote"
+            visible: ownRestoreBox.visible
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            text: root.ownRestoreLine?.words ?? ""
+            color: Theme.text
         }
         ThemedCheckBox {
             id: clearCausedBox

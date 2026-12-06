@@ -96,6 +96,85 @@ CASE_ROW(close_after, a_close_sends_a_held_module_no_1001, no_fixture)
     }
 }
 
+CASE_ROW(close_after, a_recovery_ended_before_its_floor_sends_no_leave,
+         no_fixture)
+{
+    Bench b;
+    arm(b, silent());
+    ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
+    ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+    ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
+    b.node.s.flash.faults.silent = false;
+    b.node.s.flash.dead = false;
+    const size_t before = b.sent.size();
+    ASSERT_EQ(recover(b), ECUIO_OK) << ecuio_last_error_detail();
+    ASSERT_TRUE(until_out(
+        b, [](const Bytes& q) { return q == Bytes{0x10, 0x02}; }, true));
+    ASSERT_EQ(ecuio_session_operation_cancel(b.s), ECUIO_OK);
+    const ecuio_operation_state_t v = b.until_ended(20000);
+    EXPECT_NE(v.end, ECUIO_OPERATION_END_RECOVERED) << v.words;
+    EXPECT_EQ(recovery_of(b).state, ECUIO_RECOVERY_NEEDED);
+    for (size_t i = before; i < b.sent.size(); ++i) {
+        EXPECT_NE(b.sent[i], (Bytes{0x10, 0x01}))
+            << "a part-written module is left as it is";
+        EXPECT_NE(b.sent[i], (Bytes{0x11, 0x01}));
+    }
+}
+
+CASE_ROW(close_after, a_close_after_a_whole_write_with_a_failed_journal_says_so,
+         b)
+{
+    arm(b);
+    ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
+    b.script = [](const Bytes& q, size_t, Answer*) {
+        if (q.size() >= 4 && q[0] == 0x31 && q[2] == 0xFF && q[3] == 0x01) {
+            ecuio_operation::journal_test_fail_at = 1;
+        }
+        return false;
+    };
+    ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+    ASSERT_TRUE(until_out(
+        b,
+        [&](const Bytes& q) {
+            return b.s->operation->f.result ==
+                       ecuio_operation::flash_end::written &&
+                   q.size() == 2 &&
+                   (q[0] == 0x11 || (q[0] == 0x10 && q[1] == 0x01));
+        },
+        false));
+    ASSERT_EQ(ecuio_session_close(b.s), ECUIO_OK);
+    const ecuio_operation_state_t v = b.state();
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;
+    EXPECT_EQ(std::string(v.words).rfind("the flash was written and checked, "
+                                         "but the flash journal can't be "
+                                         "written: ",
+                                         0),
+              0u)
+        << v.words;
+    EXPECT_NE(std::string(v.words).find(": the journal still says writing"),
+              std::string::npos)
+        << v.words;
+    EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::unfinished);
+}
+
+CASE_ROW(close_after, a_flash_closed_under_way_before_its_floor_wrote_nothing,
+         b)
+{
+    arm(b);
+    ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
+    ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+    ASSERT_TRUE(until_out(
+        b, [](const Bytes& q) { return q == Bytes{0x10, 0x02}; }, true));
+    ecuio_conversations_end(b.s, b.e.get());
+    EXPECT_FALSE(b.e->chans[0].part_written);
+    ASSERT_EQ(ecuio_session_close(b.s), ECUIO_OK);
+    const ecuio_operation_state_t v = b.state();
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_CANCELED) << v.words;
+    EXPECT_STREQ(v.words, "the session closed before the flash began "
+                          "writing: nothing was written");
+    EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::none);
+}
+
 CASE_ROW(close_after, a_close_after_a_whole_write_keeps_its_end, no_fixture)
 {
     const auto written = [](const Bench& b) {
@@ -146,6 +225,10 @@ CASE_ROW(close_after, a_close_after_a_whole_write_keeps_its_end, no_fixture)
         ASSERT_TRUE(until_out(
             b, [&](const Bytes& q) { return row.stop(b, q); }, row.answered));
         ASSERT_EQ(b.state().end, ECUIO_OPERATION_END_NONE);
+        ecuio_conversations_end(b.s, b.e.get());
+        EXPECT_EQ(b.e->chans[0].part_written,
+                  row.end == ECUIO_OPERATION_END_RECOVERY_NEEDED)
+            << "a whole write holds no module";
         ASSERT_EQ(ecuio_session_close(b.s), ECUIO_OK);
         const ecuio_operation_state_t v = b.state();
         EXPECT_EQ(v.end, row.end) << v.words;

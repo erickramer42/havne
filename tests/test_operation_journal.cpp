@@ -189,7 +189,6 @@ CASE_ROW(own_restore, a_journal_no_havne_reads_is_taken_as_mid_flash, f)
     const std::string path = ecuio_operation::journal_path(folder, 0x7E8);
     for (const char* text :
          {"not json", "{\"havne_journal\": 2, \"state\": \"ready\"}",
-          "{\"havne_journal\": 1, \"state\": \"ready\", \"flashed\": \"1\"}",
           "{\"state\": \"ready\"}", "[1]",
           "{\"havne_journal\": 1, \"state\": 3}"}) {
         put(path, text);
@@ -221,12 +220,6 @@ CASE_ROW(own_restore, a_second_past_its_bound_doesnt_read, f)
     std::string why;
     EXPECT_EQ(ecuio_operation::journal_load(folder, 0x7E8, &j, &why),
               journal_found::failed);
-    m.state = journal_state::done;
-    m.ended = 1795000100;
-    text = ecuio_operation::journal_text(head_of(), m);
-    text.replace(text.find("1795000100"), 10, past);
-    std::ofstream(path, std::ios::binary) << text;
-    EXPECT_EQ(ecuio_operation::journal_judge(folder, 0x7E8).flashed, 1795000000);
 }
 
 CASE_ROW(own_restore, a_restores_source_reads_back_and_an_odd_one_doesnt, f)
@@ -435,7 +428,8 @@ CASE_ROW(own_restore, a_claim_out_of_memory_says_so, folder)
     EXPECT_EQ(why, "out of memory");
 }
 
-CASE_ROW(own_restore, the_last_whole_flash_outlives_the_journals_after_it, f)
+CASE_ROW(own_restore, a_finished_flashs_journal_is_removed_and_none_is_carried,
+         f)
 {
     const std::string folder = f.path.u8string();
     const std::string path = journal_path(folder, 0x7E8);
@@ -446,47 +440,39 @@ CASE_ROW(own_restore, the_last_whole_flash_outlives_the_journals_after_it, f)
     done.state = journal_state::done;
     j.post(done);
     ASSERT_TRUE(flushed(j));
-    j.close(false);
-    const int64_t last = ecuio_operation::journal_judge(folder, 0x7E8).flashed;
-    ASSERT_GT(last, 0);
-    const std::string kept = "\"flashed\": " + std::to_string(last);
-
-    ASSERT_TRUE(open(j, folder, head_of(), &why)) << why;
-    EXPECT_NE(read_all(path).find(kept), std::string::npos)
-        << "a start keeps it in the journal it writes";
     j.close(true);
-    EXPECT_NE(read_all(path).find(kept), std::string::npos)
-        << "a start that fails removes no last flash";
-
-    ASSERT_TRUE(open(j, folder, head_of(), &why)) << why;
-    j.post(writing());
-    ASSERT_TRUE(flushed(j));
-    const journal_view mid = ecuio_operation::journal_judge(folder, 0x7E8);
-    EXPECT_EQ(mid.found, journal_found::unfinished);
-    EXPECT_EQ(mid.flashed, last) << "an unfinished journal carries it too";
-    j.close(true);
-    const std::string rest = read_all(path);
-    EXPECT_NE(rest.find(kept), std::string::npos);
-    EXPECT_NE(rest.find("\"state\": \"ready\""), std::string::npos)
-        << "a close before the floor leaves no flash begun";
-    EXPECT_EQ(ecuio_operation::journal_judge(folder, 0x7E8).flashed, last);
+    EXPECT_FALSE(std::ifstream(path).good());
+    EXPECT_EQ(journal_find(folder, 0x7E8, &why), journal_found::none);
 }
 
-CASE_ROW(own_restore, a_done_journal_never_moves_the_last_flash_back, f)
+CASE_ROW(own_restore, the_file_stamp_reads_back_and_an_odd_one_doesnt, f)
 {
     const std::string folder = f.path.u8string();
+    const std::string path = journal_path(folder, 0x7E8);
     journal_head h = head_of();
-    h.flashed = h.utc + 100;
-    journal_mark done;
-    done.state = journal_state::done;
-    for (const int64_t ended : {int64_t{0}, h.utc + 50}) {
-        done.ended = ended;
-        std::ofstream(journal_path(folder, 0x7E8),
-                      std::ios::binary | std::ios::trunc)
-            << ecuio_operation::journal_text(h, done);
-        EXPECT_EQ(ecuio_operation::journal_judge(folder, 0x7E8).flashed,
-                  h.flashed)
-            << "ended " << ended;
+    h.file_bytes = 4096;
+    h.file_modified = 1795000000;
+    const std::string good = ecuio_operation::journal_text(h, writing());
+    put(path, good);
+    const journal_view v = ecuio_operation::journal_judge(folder, 0x7E8);
+    ASSERT_EQ(v.found, journal_found::unfinished) << v.why;
+    EXPECT_EQ(v.record.head.file_bytes, h.file_bytes);
+    EXPECT_EQ(v.record.head.file_modified, h.file_modified);
+
+    const size_t at = good.find("\"file\": ");
+    ASSERT_NE(at, std::string::npos);
+    const size_t end = good.find(",\n", at);
+    for (const char* odd :
+         {"\"file\": 3", "\"file\": {}",
+          "\"file\": {\"bytes\": 0, \"modified_us\": 1}",
+          "\"file\": {\"bytes\": 1}",
+          "\"file\": {\"bytes\": \"a\", \"modified_us\": 1}"}) {
+        std::string text = good;
+        text.replace(at, end - at, odd);
+        put(path, text);
+        EXPECT_EQ(ecuio_operation::journal_judge(folder, 0x7E8).found,
+                  journal_found::failed)
+            << odd;
     }
 }
 

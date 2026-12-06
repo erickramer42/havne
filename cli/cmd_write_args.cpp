@@ -35,7 +35,6 @@ constexpr WriteOption kWriteOptions[] = {
     {"--plugin", "--plugin takes one package", &WriteArgs::plugin},
     {"--operation", "--operation takes one plan's id", &WriteArgs::operation},
     {"--folder", "--folder takes one folder", &WriteArgs::folder},
-    {"--current", "--current takes one copy's name", &WriteArgs::current},
     {"--raw", "--raw takes one file", &WriteArgs::raw},
     {"--security-store", "--security-store takes one file",
      &WriteArgs::security_store},
@@ -193,12 +192,11 @@ int check_write_args(WriteArgs* a)
     }
     if (a->own && a->kind != cli::WriteKind::flash) {
         return dump_usage("--own-restore is flash's: your word that you "
-                          "hold a restore of the module");
+                          "hold a restore of your own, optional");
     }
-    if (a->kind == cli::WriteKind::recover &&
-        (a->current != nullptr || a->raw != nullptr)) {
+    if (a->kind == cli::WriteKind::recover && a->raw != nullptr) {
         return dump_usage("recover writes what the module's journal names: "
-                          "no --current or --raw");
+                          "no --raw");
     }
     if (a->kind == cli::WriteKind::restore) {
         if ((a->copy == nullptr) == (a->raw == nullptr)) {
@@ -209,16 +207,7 @@ int check_write_args(WriteArgs* a)
             a->kind = cli::WriteKind::restore_raw;
         }
     }
-    const int rc = check_images(*a);
-    if (rc >= 0 || a->kind != cli::WriteKind::flash ||
-        a->own != (a->current != nullptr)) {
-        return rc;
-    }
-    return dump_usage(
-        a->own ? "a flash runs on a copy or on your own restore, not both"
-               : "flash needs a copy of the module that covers it (--current "
-                 "<copy>), or your word that you hold your own restore "
-                 "(--own-restore [<file>])");
+    return check_images(*a);
 }
 
 bool plan_fits(const WriteArgs& a, uint32_t index)

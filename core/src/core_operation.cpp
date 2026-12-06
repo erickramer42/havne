@@ -442,8 +442,8 @@ ecuio_status_t judge_level(const plan& p,
     return ECUIO_ERR_INVALID_ARGUMENT;
 }
 
-/* A flash's own start: the transport's writes, the copy its sectors are
- * judged by, the journal; nothing sent and no sink */
+/* A flash's own start: the transport's writes, the person's own restore
+ * file, the journal; nothing sent and no sink */
 ecuio_status_t start_flash(ecuio_session_t* s, session_run& o, const plan& p,
                            const ecuio_bound_channel& b, const char* folder,
                            const char* copy, uint32_t flags)
@@ -452,17 +452,13 @@ ecuio_status_t start_flash(ecuio_session_t* s, session_run& o, const plan& p,
     if (st != ECUIO_OK) {
         return st;
     }
-    o.current.clear();
     o.current_expect = ecuio_operation::ident_expect{};
     o.identity_judged = false;
     o.verdict = ecuio_operation::identity::unchecked;
     o.identity_words[0] = 0;
-    const bool own_file = !o.restore && copy != nullptr &&
-                          (flags & ECUIO_OPERATION_OWN_RESTORE) != 0 &&
-                          (flags & ECUIO_OPERATION_RAW_IMAGE) != 0;
     ecuio_operation::own_file own;
     own.confirmed = (flags & ECUIO_OPERATION_OWN_RESTORE) != 0;
-    if (own_file) {
+    if (!o.restore && copy != nullptr) {
         ecuio_operation::restore_source file;
         st = ecuio_operation::raw_open(p, copy, "your restore file", &file);
         if (st != ECUIO_OK) {
@@ -470,16 +466,10 @@ ecuio_status_t start_flash(ecuio_session_t* s, session_run& o, const plan& p,
         }
         own.sha256 = file.name;
         own.path = file.path;
-    } else if (copy != nullptr) {
-        st = ecuio_operation::flash_copy_judged(s, o, p, folder, copy);
-        if (st != ECUIO_OK) {
-            return st;
-        }
     }
     uint32_t sectors = 0;
     uint64_t bytes = 0;
-    st = ecuio_operation::flash_journal(
-        s, o, p, folder, own_file ? nullptr : copy, own, &sectors, &bytes);
+    st = ecuio_operation::flash_journal(s, o, p, folder, own, &sectors, &bytes);
     o.f = ecuio_operation::flash_run{};
     o.f.chosen = sectors;
     o.f.written = bytes;
@@ -493,7 +483,6 @@ ecuio_status_t start_recovery(ecuio_session_t* s, session_run& o, const plan& p,
     if (st != ECUIO_OK) {
         return st;
     }
-    o.current.clear();
     o.current_expect = ecuio_operation::ident_expect{};
     o.identity_judged = false;
     o.identity_words[0] = 0;
@@ -706,7 +695,7 @@ ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& q,
     }
     if (copy != nullptr && !p->has_flash) {
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
-                      "only a flash is judged against a copy");
+                      "only a flash takes a file: your own restore's");
     }
     const ecuio_clear_hold clears(s);
     if (!clears.taken) {
@@ -816,12 +805,17 @@ ecuio_status_t ecuio_session_operation_restore(
         image_utf8 == nullptr) {
         return ECUIO_ERR_NULL_ARGUMENT;
     }
+    if (current_utf8 != nullptr) {
+        ecuio_detail_set("a restore writes every sector of its image: a "
+                         "current copy isn't taken, pass NULL");
+        return ECUIO_ERR_NOT_IMPLEMENTED;
+    }
     const std::lock_guard<std::mutex> calls(session->conversation_mutex);
     if (session->closed.load()) {
         return ECUIO_ERR_SESSION_CLOSED;
     }
     try {
-        return start(session, *request, folder_utf8, current_utf8, image_utf8);
+        return start(session, *request, folder_utf8, nullptr, image_utf8);
     } catch (const std::bad_alloc&) {
         return ECUIO_ERR_OUT_OF_MEMORY;
     }

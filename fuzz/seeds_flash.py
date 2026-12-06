@@ -17,9 +17,8 @@ def flash_seeds():
     return {
         "flash_whole": two,
         "flash_three_address_bytes": flash(three=True, size_bytes=2, sector_bytes=200),
-        "flash_against_current": flash(sectors=3, start=1, mask=0b100101),
-        "flash_against_current_same": flash(start=1),
-        "flash_against_current_dfi": flash(start=1, dfi=True, mask=1),
+        "flash_three_sectors": flash(sectors=3),
+        "flash_dfi": flash(dfi=True),
         "flash_listed": flash(sectors=4, start=2, mask=0b10010010),
         "flash_copy_source": flash(copy=True, start=1, mask=0b1010),
         "flash_blocks_of_one": flash(steps=1, sectors=1, sector_bytes=40, block=3),

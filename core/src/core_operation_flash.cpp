@@ -8,7 +8,6 @@
 #include "session.h"
 #include "sha256.h"
 
-#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
@@ -384,6 +383,7 @@ ecuio_status_t flash_source_judged(const plan& p, uint32_t flags,
                                    const char* copy, bool restore)
 {
     const bool own = (flags & ECUIO_OPERATION_OWN_RESTORE) != 0;
+    const bool raw = (flags & ECUIO_OPERATION_RAW_IMAGE) != 0;
     if (!p.has_flash) {
         return own ? refuse(ECUIO_ERR_INVALID_ARGUMENT,
                             "only a flash runs on your own restore")
@@ -392,21 +392,15 @@ ecuio_status_t flash_source_judged(const plan& p, uint32_t flags,
     if (restore || (flags & ECUIO_OPERATION_RECOVER) != 0) {
         return ECUIO_OK;
     }
-    if (own && copy != nullptr && (flags & ECUIO_OPERATION_RAW_IMAGE) == 0) {
-        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
-                      "a flash runs on a copy or on your own restore, not "
-                      "both");
+    if (copy != nullptr && !(own && raw)) {
+        return refuse(ECUIO_ERR_NOT_IMPLEMENTED,
+                      "a flash writes every sector of its plan and takes no "
+                      "copy: only your own restore file may be named");
     }
-    if (own && copy == nullptr && (flags & ECUIO_OPERATION_RAW_IMAGE) != 0) {
+    if (raw && copy == nullptr) {
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
                       "a raw image names your restore file, and none was "
                       "given");
-    }
-    if (!own && copy == nullptr) {
-        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
-                      "no copy of the module covers this flash: copy its "
-                      "memory first, or confirm your own restore and name "
-                      "its file");
     }
     return ECUIO_OK;
 }
@@ -472,6 +466,9 @@ ecuio_status_t flash_current(const std::string& folder, const char* name,
                       "the copy " + n +
                           " doesn't verify: " + ecuio_last_error_detail());
     }
+    if (out == nullptr) {
+        return ECUIO_OK;
+    }
     out->resize(static_cast<size_t>(image_bytes(p)));
     size_t put = 0;
     for (const piece& c : pieces) {
@@ -488,40 +485,10 @@ ecuio_status_t flash_current(const std::string& folder, const char* name,
     return ECUIO_OK;
 }
 
-ecuio_status_t flash_copy_judged(const ecuio_session* s, session_run& o,
-                                 const plan& p, const std::string& folder,
-                                 const char* copy)
-{
-    ecuio_dump_info_t info{};
-    info.struct_size = sizeof info;
-    if (o.restore && std::any_of(p.steps.begin(), p.steps.end(),
-                                 [](const step& t) { return t.dfi != 0; })) {
-        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
-                      "a packed plan's restore takes no current copy");
-    }
-    module_ids ids;
-    ecuio_status_t st = flash_current(folder, copy, p, &o.current, &info, &ids);
-    st = st == ECUIO_OK ? copy_fits(*s->conversation, p, info, ids.name) : st;
-    const car_vin vin = car_vin_of(s);
-    if (st == ECUIO_OK && another_car(ids, vin)) {
-        st = refuse(ECUIO_ERR_INVALID_ARGUMENT,
-                    "the copy " + ids.name +
-                        " was read from another car: its VIN isn't this car's");
-    }
-    if (st != ECUIO_OK) {
-        o.current.clear();
-        return st;
-    }
-    o.current_name = ids.name;
-    o.current_utc = info.utc;
-    o.current_expect = expect_of(p, ids, vin);
-    return ECUIO_OK;
-}
-
 ecuio_status_t flash_journal(const ecuio_session* s, session_run& o,
                              const plan& p, const std::string& folder,
-                             const char* copy, const own_file& own,
-                             uint32_t* sectors, uint64_t* bytes)
+                             const own_file& own, uint32_t* sectors,
+                             uint64_t* bytes)
 {
     std::string why;
     journal_view found;
@@ -532,30 +499,12 @@ ecuio_status_t flash_journal(const ecuio_session* s, session_run& o,
         o.journal.close(false);
         return refuse(ECUIO_ERR_IN_USE, found.why);
     }
-    if (!o.current.empty() && found.flashed > 0 &&
-        o.current_utc < static_cast<uint64_t>(found.flashed)) {
-        o.journal.close(false);
-        o.current.clear();
-        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
-                      "the copy " + o.current_name +
-                          " is older than this module's last flash: copy "
-                          "its memory again");
-    }
     flash_sector chosen[ECUIO_PLUGIN_MAX_SECTORS];
-    const uint32_t n =
-        flash_select(p, o.current.empty() ? nullptr : o.current.data(), chosen,
-                     o.restore ? o.src.bytes.data() : nullptr);
-    if (o.restore && n == 0) {
-        o.journal.close(false);
-        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
-                      "the module already holds this image: there is nothing "
-                      "to write");
-    }
+    const uint32_t n = flash_select(p, chosen);
     journal_head h;
     h.operation = p.id;
     h.fingerprint = ecuio_sha256::hex(s->conversation->fingerprint);
     h.rx = p.rx_id;
-    h.copy = copy != nullptr ? copy : "";
     h.own_restore = own.confirmed;
     h.own = own.sha256;
     h.path = own.path;
