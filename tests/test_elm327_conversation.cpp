@@ -1,14 +1,6 @@
 // File/layer: tests/test_elm327_conversation.cpp | GTest, HARNESS tier,
 //             headless CI job (every platform)
 // Testing: HARNESS: Elm327ConversationTest (test_elm327)
-//
-// A plugin's module bound to an ELM327 session behind the test door
-// (ADR-0066 section 2.4), end to end through the public calls against
-// the fake ELM327, whose engine ECU answers 27 as the simulated ECU does,
-// strict: the module's begin enters the extended session, the unlock
-// call's word asks the seed, the module's key is typed straight after
-// it under the ECU's physical ID, and the store counts under the label.
-// The wire log keeps the seed and the key out (access_cut.h).
 
 #include <gtest/gtest.h>
 
