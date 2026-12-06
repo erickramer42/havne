@@ -125,17 +125,23 @@ TestCase {
         compare(p.ask().image, "C:/x/own.bin")
     }
 
-    function test_aCopiesRefreshKeepsThePickedCopy() {
+    function test_aPickedCopyHoldsWhenTheCopiesRefresh() {
         const a = { name: "a.havnedump", copy: true, ecu: "0x7E8" }
         const b = { name: "b.havnedump", copy: true, ecu: "0x7E8" }
+        const c = { name: "c.havnedump", copy: true, ecu: "0x7E8" }
         const p = panel({ kind: "restore", copies: [a, b] })
         const box = find(p, "operationSource")
-        find(p, "operationParked").checked = true
         box.currentIndex = 1
         box.activated(1)
-        p.copies = [a, b, { name: "c.havnedump", copy: true, ecu: "0x7E8" }]
-        tryCompare(box, "currentIndex", 1)
         compare(p.ask().image, "b.havnedump")
+        p.copies = [c, a, b]
+        tryCompare(box, "currentIndex", 2)
+        compare(p.ask().image, "b.havnedump", "the pick is the copy, not the row")
+        p.plan = dumpPlan
+        p.plan = flashPlan
+        p.copies = [a, b]
+        wait(0)
+        compare(box.currentIndex, 0, "a new question starts at the first")
     }
 
     function test_aRunShowsItsProgressAndCancelInPlaceOfTheStart() {

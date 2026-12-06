@@ -57,7 +57,7 @@ std::string chain_package()
     m.operations =
         R"([{"id": "dump-code", "kind": "dump", "title": "The code", )"
         R"("ecu": "pcm", "level": "01", "leave": "reset", "closing": )"
-        R"([{"request": "14 FF FF FF", "modules": "all"}], "steps": )"
+        R"([{"request": "14 FF FF FF"}], "steps": )"
         R"([{"step": "upload", "name": "code", "session": "programming", )"
         R"("address": "00080000", "bytes": 8192, "address_bytes": 4, )"
         R"("size_bytes": 4, "dfi": "00"}]}])";

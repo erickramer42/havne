@@ -389,7 +389,7 @@ TestCase {
     function test_reads_data() {
         return [
             { tag: "vehicle then plugin", profile: "plugin.daily.base", vehicle: "Project car", reads: "Project car · Daily driver extras" },
-            { tag: "merged set", profile: "vehicle.set", vehicle: "Project car", reads: "Project car" },
+            { tag: "merged set named as the vehicle", profile: "plugin.daily.base", vehicle: "Daily driver extras", reads: "Daily driver extras" },
             { tag: "no vehicle", profile: "plugin.daily.base", vehicle: "", reads: "Daily driver extras" },
             { tag: "toString", profile: "toString", vehicle: "Project car", reads: "" },
             { tag: "constructor", profile: "constructor", vehicle: "", reads: "" },

@@ -148,7 +148,7 @@ extern "C" {
 #define ECUIO_OPERATION_CHECK_CODES_CAUSED    0x8000u
 #define ECUIO_OPERATION_CHECK_CODES_LEFT      0x10000u
 #define ECUIO_OPERATION_CHECK_CODES_UNREAD    0x20000u
-#define ECUIO_OPERATION_CHECK_NOT_RESTARTED   0x40000u
+#define ECUIO_OPERATION_CHECK_NOT_RESTARTED   0x40000u /* unused since v0.9.1 */
 /* A dump's warnings, with the run going on: the person's parked word was
  * not given; the vehicle answered over 0 km/h */
 #define ECUIO_OPERATION_CHECK_NOT_PARKED 0x80000u

@@ -529,8 +529,7 @@ CASE_ROW(end_that, a_word_past_its_bound_is_told_as_it_stands_at_the_end,
             b.start(programming ? from_default(plan) : made()));
         b.steps_while_out = true;
         const int64_t last_us =
-            programming ? kBoundUs
-                        : kBoundUs + ecuio_operation::kClosingLookBudgetUs;
+            programming ? kBoundUs : kBoundUs + ecuio_operation::kCodesWaitUs;
         int64_t canceled_at = 0;
         b.script = [&b, last_us](const Bytes& q, size_t, Answer* a) {
             if (q.size() < 2 || q[0] != 0x27 || q[1] != 0x02) {

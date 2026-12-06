@@ -481,6 +481,7 @@ ECUIO_OPERATION_CHECK_VOLTS_SAG = 0x100
 ECUIO_OPERATION_CLASS_READ = 1
 ECUIO_OPERATION_CLASS_WRITE = 2
 ECUIO_OPERATION_CLOSING_FUNCTIONAL = 1
+ECUIO_OPERATION_CLOSING_IGNORED = 1
 ECUIO_OPERATION_CLOSING_MODULES = 2
 ECUIO_OPERATION_CODE_CLEARED = 1
 ECUIO_OPERATION_CODE_CLEAR_UNKNOWN = 2
@@ -2041,9 +2042,7 @@ ecuio_plugin_operation_timing_t._fields_ = [
     ('unlock_pause_ms', c_uint32),
     ('step_pause_ms', c_uint32),
     ('retry_ms', c_uint32),
-    ('closing_settle_ms', c_uint32),
-    ('closing_hold_ms', c_uint32),
-    ('reserved', (c_uint32 * 3)),
+    ('reserved', (c_uint32 * 5)),
 ]
 ecuio_plugin_page_t._fields_ = [
     ('struct_size', c_uint32),
