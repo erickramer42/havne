@@ -207,8 +207,7 @@ TEST(BridgeTest, ConnectLogsTheAdapterWhatTheEcusSupportAndEachModulesSession)
          * only when each reply takes a while (well under the 100 ms wait) */
         FakeEnvArm slow("ECUIO_FAKE_REPLY_DELAY_MS", "40");
         ScratchDir root;
-        SessionBridge bridge;
-        bridge.setRecordingsRootForTesting(root.path());
+        RootedBridge bridge(root);
         bridge.setRecording(true);
         LogTap log(bridge);
         const QString uri =
@@ -450,8 +449,7 @@ TEST(BridgeTest, AVinSummarySaysItsYearMakeAndCheckDigit)
 TEST(BridgeTest, RecordingFolderNamesThePickedVehicleForAnAdapterOnly)
 {
     ScratchDir root;
-    SessionBridge bridge;
-    bridge.setRecordingsRootForTesting(root.path());
+    RootedBridge bridge(root);
     bridge.setRecording(true);
     bridge.setVehicleLabel(QStringLiteral("Daily driver/2"));
 
@@ -482,8 +480,7 @@ TEST(BridgeTest, AClearTheEngineRefusesLogsOneLineAndNoRead)
     FakeHooks hooks;
     FakeEnvArm refuses("ECUIO_FAKE_CLEAR_NRC", "0x22");
     ScratchDir root;
-    SessionBridge bridge;
-    bridge.setRecordingsRootForTesting(root.path());
+    RootedBridge bridge(root);
     LogTap log(bridge);
     const auto diagnostics_lines = [&log]() {
         return log.filter(QStringLiteral("ECU 0x7E8 diagnostics: "));
@@ -524,8 +521,7 @@ TEST(BridgeTest, AClearAtTheFakesRunningEngineGoesThrough)
 {
     FakeHooks hooks;
     ScratchDir root;
-    SessionBridge bridge;
-    bridge.setRecordingsRootForTesting(root.path());
+    RootedBridge bridge(root);
     LogTap log(bridge);
     const auto diagnostics_lines = [&log]() {
         return log.filter(QStringLiteral("ECU 0x7E8 diagnostics: "));
@@ -559,8 +555,7 @@ TEST(BridgeTest, AClearWhileMovingAsksOnceMore)
     for (const bool word : {true, false}) {
         SCOPED_TRACE(word ? "cleared moving" : "canceled");
         ScratchDir root;
-        SessionBridge bridge;
-        bridge.setRecordingsRootForTesting(root.path());
+        RootedBridge bridge(root);
         LogTap log(bridge);
         const auto clear_lines = [&log]() {
             return log.filter(QStringLiteral("ECU 0x7E8 clear: "));
@@ -636,8 +631,7 @@ TEST(BridgeTest, AClearAskedAgainEndsOnlyWithItsOwnOutcome)
         FakeEnvArm moving("ECUIO_FAKE_SPEED_KMH", "48");
         ScratchDir root;
         WorkerHold hold;
-        SessionBridge bridge;
-        bridge.setRecordingsRootForTesting(root.path());
+        RootedBridge bridge(root);
         LogTap log(bridge);
         const auto clear_lines = [&log]() {
             return log.filter(QStringLiteral("ECU 0x7E8 clear: "));
@@ -697,8 +691,7 @@ TEST(BridgeTest, AClearAskedAgainEndsOnlyWithItsOwnOutcome)
         FakeHooks hooks;
         FakeEnvArm modules("ECUIO_FAKE_MODULE_DIDS", "7E9:1000=11");
         ScratchDir root;
-        SessionBridge bridge;
-        bridge.setRecordingsRootForTesting(root.path());
+        RootedBridge bridge(root);
         LogTap log(bridge);
         ASSERT_TRUE(bridge
                         .connectSession(
@@ -739,8 +732,7 @@ TEST(BridgeTest, AClearAtTheFakesStoppedEngineLogsTheReadAfter)
     FakeHooks hooks;
     FakeEnvArm off("ECUIO_FAKE_ENGINE_OFF", "1");
     ScratchDir root;
-    SessionBridge bridge;
-    bridge.setRecordingsRootForTesting(root.path());
+    RootedBridge bridge(root);
     bridge.setVehicleLabel(QStringLiteral("Daily driver"));
     LogTap log(bridge);
     const auto diagnostics_lines = [&log]() {

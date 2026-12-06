@@ -225,8 +225,7 @@ TEST(BridgeTest, RecentRecordingsListTheNewestFirstEachRowReadFromItsHeader)
         };
         make("20261110-090000", true, 0);
         make("20261111-090000", false, 2);
-        SessionBridge bridge;
-        bridge.setRecordingsRootForTesting(root.path());
+        RootedBridge bridge(root);
         const QVariantList rows = bridge.recentRecordings(10);
         ASSERT_EQ(rows.size(), 2);
         const QVariantMap session = rows.at(0).toMap();
@@ -273,8 +272,7 @@ TEST(BridgeTest, RecentRecordingsListTheNewestFirstEachRowReadFromItsHeader)
         events.write("columns  local time, seconds\n\n"
                      "09:00:25.000  +25.500  end  x\n");
         events.close();
-        SessionBridge bridge;
-        bridge.setRecordingsRootForTesting(root.path());
+        RootedBridge bridge(root);
         const QVariantList rows = bridge.recentRecordings(10);
         ASSERT_EQ(rows.size(), 1);
         const QVariantMap row = rows.at(0).toMap();
@@ -307,8 +305,7 @@ TEST(BridgeTest, RecentRecordingsListTheNewestFirstEachRowReadFromItsHeader)
             QDir().mkpath(root.path() + QStringLiteral("/20261029-080000")))
             << "no frames.csv: not a recording";
 
-        SessionBridge bridge;
-        bridge.setRecordingsRootForTesting(root.path());
+        RootedBridge bridge(root);
         const QVariantList rows = bridge.recentRecordings(10);
         ASSERT_EQ(rows.size(), 3);
         const auto field = [&rows](int i, const char* key) {
@@ -383,8 +380,7 @@ TEST(BridgeTest, ARecordingsRowEndsAtAReadThatFails)
         EXPECT_TRUE(probe.readLine(1100).isEmpty());
         EXPECT_FALSE(probe.atEnd());
     }
-    SessionBridge bridge;
-    bridge.setRecordingsRootForTesting(root.path());
+    RootedBridge bridge(root);
     std::atomic<bool> done{false};
     std::atomic<int> counted{-1};
     std::thread reader([&] {
@@ -435,8 +431,7 @@ TEST(BridgeTest, TheRecordingsListTakesAFolderOfValuesAlone)
     make("20261104-090000", {"events.log"});
     make("20261103-090000", {});
 
-    SessionBridge bridge;
-    bridge.setRecordingsRootForTesting(root.path());
+    RootedBridge bridge(root);
     const QVariantList rows = bridge.recentRecordings(10);
     ASSERT_EQ(rows.size(), 3) << "an events.log alone or nothing isn't one";
     const auto row = [&rows](int i) { return rows.at(i).toMap(); };
@@ -476,8 +471,7 @@ TEST(BridgeTest, ARecordingRowIsTheListsRowWhileItsFolderHoldsItsValues)
                  "uri  mock://demo\n");
     events.close();
 
-    SessionBridge bridge;
-    bridge.setRecordingsRootForTesting(root.path());
+    RootedBridge bridge(root);
     const QVariantMap listed = bridge.recentRecordings(1).value(0).toMap();
     const QVariantMap row = bridge.recordingRow(dir);
     EXPECT_EQ(row, listed);

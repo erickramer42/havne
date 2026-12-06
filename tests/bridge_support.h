@@ -103,6 +103,13 @@ struct ScratchDir : QTemporaryDir {
     ScratchDir() { EXPECT_TRUE(isValid()); }
 };
 
+struct RootedBridge : SessionBridge {
+    explicit RootedBridge(const QTemporaryDir& root)
+    {
+        setRecordingsRootForTesting(root.path());
+    }
+};
+
 /* The bridge's activity log lines, as they come */
 struct LogTap : QStringList {
     explicit LogTap(SessionBridge& bridge)

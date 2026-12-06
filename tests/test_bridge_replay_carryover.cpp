@@ -86,8 +86,7 @@ TEST(BridgeTest, TheEarlierNamesPreferencesAreCopiedOnceAndItsRecordingsListed)
         make(earlier, "20261028-100000");
         make(earlier, "20261030-080000 Weekend car");
 
-        SessionBridge bridge;
-        bridge.setRecordingsRootForTesting(current.path());
+        RootedBridge bridge(current);
         bridge.setEarlierRecordingsRootForTesting(earlier.path());
         const QVariantList rows = bridge.recentRecordings(10);
         ASSERT_EQ(rows.size(), 3) << "both folders are read";
@@ -306,8 +305,7 @@ TEST(BridgeTest, VehicleRecordingsReplayToTheirOwnValues)
             continue;   // a connect that heard nothing; replay refuses it
 
         ScratchDir out;
-        SessionBridge bridge;
-        bridge.setRecordingsRootForTesting(out.path());
+        RootedBridge bridge(out);
         bridge.setRecording(true);
         // A replay, compared with its source
         bridge.setRecordReplaysForTesting(true);

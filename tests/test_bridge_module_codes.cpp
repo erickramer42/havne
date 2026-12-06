@@ -39,8 +39,7 @@ TEST(BridgeTest, TheMocksModuleCodesAreReadClearedAndSavedFirst)
     }
     {
         ScratchDir root;
-        SessionBridge bridge;
-        bridge.setRecordingsRootForTesting(root.path());
+        RootedBridge bridge(root);
         LogTap log(bridge);
         ASSERT_TRUE(
             bridge.connectSession(QStringLiteral("mock://demo")).isEmpty());
@@ -63,8 +62,7 @@ TEST(BridgeTest, TheMocksModuleCodesAreReadClearedAndSavedFirst)
     }
     {
         ScratchDir root;
-        SessionBridge bridge;
-        bridge.setRecordingsRootForTesting(root.path());
+        RootedBridge bridge(root);
         LogTap log(bridge);
         const auto lines = [&log]() {
             return log.filter(QStringLiteral("ECU 0x7E8 enhanced codes: "));

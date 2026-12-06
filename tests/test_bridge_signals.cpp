@@ -112,8 +112,7 @@ TEST(BridgeTest, TheBridgeShowsAWindowsEnvelopeAndRecordsDecodedUnits)
     }
     {
         ScratchDir root;
-        SessionBridge bridge;
-        bridge.setRecordingsRootForTesting(root.path());
+        RootedBridge bridge(root);
         EXPECT_EQ(bridge.unitSystem(), 0);
         int changes = 0;
         QObject::connect(&bridge, &SessionBridge::unitSystemChanged,

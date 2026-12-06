@@ -270,8 +270,7 @@ TEST(BridgeTest, ThePickAsksTheProbesAnswererTheRankedRowsTheGaugesAndTheTicks)
         {
             FakeHooks hooks;
             ScratchDir root;
-            SessionBridge bridge;
-            bridge.setRecordingsRootForTesting(root.path());
+            RootedBridge bridge(root);
             bridge.setRecording(true);
             LogTap log(bridge);
             ASSERT_TRUE(bridge.connectSession(fakeObd2PickUri()).isEmpty());
@@ -318,8 +317,7 @@ TEST(BridgeTest, ThePickAsksTheProbesAnswererTheRankedRowsTheGaugesAndTheTicks)
                 ECUIO_OK);
             {
                 ScratchDir root;
-                SessionBridge bridge;
-                bridge.setRecordingsRootForTesting(root.path());
+                RootedBridge bridge(root);
                 LogTap log(bridge);
                 ASSERT_TRUE(bridge.connectSession(carUri(kCarSet)).isEmpty());
                 EXPECT_TRUE(log.contains(kNoneToPick))
@@ -443,8 +441,7 @@ TEST(BridgeTest, ALogAsksThePlottedPidsAlone)
 {
     FakeHooks hooks;
     ScratchDir root;
-    SessionBridge bridge;
-    bridge.setRecordingsRootForTesting(root.path());
+    RootedBridge bridge(root);
     QStringList stopped;
     QObject::connect(
         &bridge, &SessionBridge::logStopped,
@@ -519,8 +516,7 @@ TEST(BridgeTest, AFocusCoreRefusesStartsNoLog)
 {
     FakeHooks hooks;
     ScratchDir root;
-    SessionBridge bridge;
-    bridge.setRecordingsRootForTesting(root.path());
+    RootedBridge bridge(root);
     LogTap log(bridge);
     const QString uri =
         QStringLiteral(
@@ -579,8 +575,7 @@ TEST(BridgeTest, APickSaysItsMinimumTimeOrGivesWayToTheWholeSet)
     {
         FakeHooks hooks;
         ScratchDir root;
-        SessionBridge bridge;
-        bridge.setRecordingsRootForTesting(root.path());
+        RootedBridge bridge(root);
         bridge.setRecording(true);
         LogTap log(bridge);
         const QString uri =

@@ -62,8 +62,7 @@ TEST(BridgeTest, ALogOnARequestingSessionNamesItsMinimumTime)
 {
     FakeHooks hooks;
     ScratchDir root;
-    SessionBridge bridge;
-    bridge.setRecordingsRootForTesting(root.path());
+    RootedBridge bridge(root);
     bridge.setMinSweepMs(250);
     LogTap log(bridge);
     const QString uri = QStringLiteral("j2534://%1?identify=0&diagnose=0")
@@ -110,8 +109,7 @@ TEST(BridgeTest, ARecordingKeepsReplyTimingsSnapshots)
 {
     FakeHooks hooks;
     ScratchDir root;
-    SessionBridge bridge;
-    bridge.setRecordingsRootForTesting(root.path());
+    RootedBridge bridge(root);
     bridge.setRecording(true);
     LogTap log(bridge);
     const QString uri = QStringLiteral("j2534://%1?identify=0&diagnose=0")

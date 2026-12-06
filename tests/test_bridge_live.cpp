@@ -213,8 +213,7 @@ TEST(BridgeTest,
     }
     {
         ScratchDir root;
-        SessionBridge bridge;
-        bridge.setRecordingsRootForTesting(root.path());
+        RootedBridge bridge(root);
         bridge.setRecording(true);
         LogTap log(bridge);
         bridge.setPickGauges(

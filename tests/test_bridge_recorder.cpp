@@ -26,8 +26,7 @@ TEST(BridgeTest, RecordSessionsWritesAFolderOnlyWhileOnAndEndsItWithTheSession)
 {
     {
         ScratchDir root;
-        SessionBridge bridge;
-        bridge.setRecordingsRootForTesting(root.path());
+        RootedBridge bridge(root);
         EXPECT_FALSE(bridge.recording());
 
         ASSERT_TRUE(bridge.connectSession("mock://off").isEmpty());
@@ -41,8 +40,7 @@ TEST(BridgeTest, RecordSessionsWritesAFolderOnlyWhileOnAndEndsItWithTheSession)
     }
     {
         ScratchDir root;
-        SessionBridge bridge;
-        bridge.setRecordingsRootForTesting(root.path());
+        RootedBridge bridge(root);
         LogTap log(bridge);
         EXPECT_FALSE(bridge.mark()) << "no recording";
         EXPECT_EQ(bridge.markCount(), 0);
@@ -88,8 +86,7 @@ TEST(BridgeTest, RecordSessionsWritesAFolderOnlyWhileOnAndEndsItWithTheSession)
     {
         ScratchDir root;
         {
-            SessionBridge bridge;
-            bridge.setRecordingsRootForTesting(root.path());
+            RootedBridge bridge(root);
             bridge.setRecording(true);
             ASSERT_TRUE(bridge.connectSession("mock://closing").isEmpty());
             ASSERT_TRUE(spinUntil(
@@ -132,8 +129,7 @@ TEST(BridgeTest, RecordSessionsWritesAFolderOnlyWhileOnAndEndsItWithTheSession)
         const EnvRestore restore("ECUIO_SUR_LOG_FRAMES");
         qunsetenv("ECUIO_SUR_LOG_FRAMES");
         ScratchDir root;
-        SessionBridge bridge;
-        bridge.setRecordingsRootForTesting(root.path());
+        RootedBridge bridge(root);
 
         bridge.setRecording(true);
         ASSERT_TRUE(bridge.connectSession("mock://env").isEmpty());
@@ -185,8 +181,7 @@ qint64 folderBytes(const QString& folder)
 TEST(BridgeTest, StartLogIsRefusedWithItsReason)
 {
     ScratchDir root;
-    SessionBridge bridge;
-    bridge.setRecordingsRootForTesting(root.path());
+    RootedBridge bridge(root);
     LogTap log(bridge);
 
     EXPECT_FALSE(bridge.startLog());
@@ -251,8 +246,7 @@ TEST(BridgeTest, ALogSaysWhyItIsRefusedOrEndsAndTakesItsMinimumTime)
         } cwd;
         ASSERT_TRUE(QDir::setCurrent(work.path()));
 
-        SessionBridge bridge;
-        bridge.setRecordingsRootForTesting(root.path());
+        RootedBridge bridge(root);
         ASSERT_TRUE(bridge.connectSession("mock://cut").isEmpty());
         const QByteArray own8 = own.path().toUtf8();
         ecuio_record_options_t o{};
@@ -274,8 +268,7 @@ TEST(BridgeTest, ALogSaysWhyItIsRefusedOrEndsAndTakesItsMinimumTime)
     }
     {
         ScratchDir root;
-        SessionBridge bridge;
-        bridge.setRecordingsRootForTesting(root.path());
+        RootedBridge bridge(root);
         LogTap log(bridge);
         int changes = 0;
         QObject::connect(&bridge, &SessionBridge::logNoticeChanged,
@@ -345,8 +338,7 @@ TEST(BridgeTest, ALogSaysWhyItIsRefusedOrEndsAndTakesItsMinimumTime)
     }
     {
         ScratchDir root;
-        SessionBridge bridge;
-        bridge.setRecordingsRootForTesting(root.path());
+        RootedBridge bridge(root);
         LogTap log(bridge);
 
         EXPECT_EQ(bridge.minSweepMs(), 0);
@@ -424,8 +416,7 @@ TEST(BridgeTest, AStartLogTheSessionRefusesLeavesNoFolderAndNoFocus)
     QTemporaryDir root;
     QTemporaryDir own;
     ASSERT_TRUE(root.isValid() && own.isValid());
-    SessionBridge bridge;
-    bridge.setRecordingsRootForTesting(root.path());
+    RootedBridge bridge(root);
     LogTap log(bridge);
     ASSERT_TRUE(bridge.connectSession("mock://refused").isEmpty());
     ASSERT_GT(bridge.signalModel()->subscribedCount(), 0);
@@ -473,8 +464,7 @@ TEST(BridgeTest, AStartLogTheSessionRefusesLeavesNoFolderAndNoFocus)
 TEST(BridgeTest, AFailedWriteEndsALogNotAsTheUsers)
 {
     ScratchDir root;
-    SessionBridge bridge;
-    bridge.setRecordingsRootForTesting(root.path());
+    RootedBridge bridge(root);
     LogTap log(bridge);
     QList<bool> byUser;
     QObject::connect(&bridge, &SessionBridge::logStopped,
@@ -500,8 +490,7 @@ TEST(BridgeTest, AFailedWriteEndsALogNotAsTheUsers)
 TEST(BridgeTest, AConnectAtTheTeardownsEndFindsTheRecordingClosed)
 {
     ScratchDir root;
-    SessionBridge bridge;
-    bridge.setRecordingsRootForTesting(root.path());
+    RootedBridge bridge(root);
     bridge.setRecording(true);
     ASSERT_TRUE(bridge.connectSession("mock://first").isEmpty());
     const QString first = bridge.recordingFolderUrl().toLocalFile();
@@ -538,8 +527,7 @@ TEST(BridgeTest, AConnectAtTheTeardownsEndFindsTheRecordingClosed)
 TEST(BridgeTest, ALogRecordsTheRunningSessionUntilStopped)
 {
     ScratchDir root;
-    SessionBridge bridge;
-    bridge.setRecordingsRootForTesting(root.path());
+    RootedBridge bridge(root);
     LogTap log(bridge);
     QStringList stopped;
     QList<bool> byUser;
@@ -627,8 +615,7 @@ TEST(BridgeTest, ALogRecordsTheRunningSessionUntilStopped)
 TEST(BridgeTest, RecordingSwitchHoldsDuringASession)
 {
     ScratchDir root;
-    SessionBridge bridge;
-    bridge.setRecordingsRootForTesting(root.path());
+    RootedBridge bridge(root);
 
     ASSERT_TRUE(bridge.connectSession("mock://late").isEmpty());
     bridge.setRecording(true);

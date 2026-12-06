@@ -148,8 +148,7 @@ TEST(BridgeTest, AReplacedSetKeepsItsFiringAndAnEditWaitsForARecordingsEnd)
     {
         SettingsDirScope dir;
         ScratchDir root;
-        SessionBridge bridge;
-        bridge.setRecordingsRootForTesting(root.path());
+        RootedBridge bridge(root);
         LogTap log(bridge);
         ASSERT_TRUE(bridge.saveConditions(QString::fromUtf8(mockConditions()))
                         .value(QStringLiteral("ok"))
@@ -204,8 +203,7 @@ TEST(BridgeTest, AReplacedSetKeepsItsFiringAndAnEditWaitsForARecordingsEnd)
     {
         SettingsDirScope dir;
         ScratchDir root;
-        SessionBridge bridge;
-        bridge.setRecordingsRootForTesting(root.path());
+        RootedBridge bridge(root);
         bridge.setRecording(true);
         LogTap log(bridge);
         ASSERT_TRUE(bridge.saveConditions(QString::fromUtf8(mockConditions()))
@@ -281,8 +279,7 @@ TEST(BridgeTest, AReplacedSetKeepsItsFiringAndAnEditWaitsForARecordingsEnd)
         // With no saved set, the line says none is judged
         {
             SettingsDirScope none;
-            SessionBridge fresh;
-            fresh.setRecordingsRootForTesting(root.path());
+            RootedBridge fresh(root);
             QStringList lines;
             QObject::connect(&fresh, &SessionBridge::logMessage,
                              [&lines](const QString& line) { lines << line; });

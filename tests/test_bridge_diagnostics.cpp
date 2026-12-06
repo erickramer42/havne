@@ -440,8 +440,7 @@ TEST(BridgeTest, AClearIsSavedFirstSendsNothingUnsavedAndNamesEachOutcome)
     }
     {
         ScratchDir root;
-        SessionBridge bridge;
-        bridge.setRecordingsRootForTesting(root.path());
+        RootedBridge bridge(root);
         bridge.setVehicleLabel(QStringLiteral("Daily driver"));
         LogTap log(bridge);
         const auto diagnostics_lines = [&log]() {
