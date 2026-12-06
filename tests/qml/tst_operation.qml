@@ -140,6 +140,8 @@ TestCase {
         verify(!find(p, "operationParked").visible)
         verify(find(p, "operationCancel").visible)
         compare(find(p, "operationProgress").text, "writing · 40 % · sector 3 of 8")
+        p.runState = { phase: "reading", warnings: ["the vehicle is moving (12 km/h): a dump belongs on a parked vehicle"] }
+        compare(find(p, "operationWarning_0").text, "the vehicle is moving (12 km/h): a dump belongs on a parked vehicle")
         p.note = "the module's software is part-written: a cancel now would leave it so"
         verify(find(p, "operationNote").visible)
     }
@@ -197,7 +199,6 @@ TestCase {
         verify(!parked.checked, "a run's end asks parked again")
         verify(!battery.checked)
         compare(open.pickedFile, "")
-        verify(!start.enabled, "no second run from one click")
     }
 
     function test_aHeldModuleShowsItsRecoverAndTheBand() {

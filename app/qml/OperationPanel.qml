@@ -196,6 +196,21 @@ Rectangle {
             text: root.running ? root.progressText() : ""
             color: Theme.text
         }
+        Repeater {
+            objectName: "operationWarnings"
+            model: root.runState.warnings ?? []
+            Label {
+                required property string modelData
+                required property int index
+                objectName: "operationWarning_" + index
+                textFormat: Text.PlainText
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                wrapMode: Text.Wrap
+                text: modelData
+                color: Theme.warning
+            }
+        }
         Label {
             textFormat: Text.PlainText
             objectName: "operationNote"
