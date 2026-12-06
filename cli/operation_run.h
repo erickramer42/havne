@@ -20,6 +20,7 @@ constexpr unsigned long kTalkingMs = 60 * 1000;
 
 int dump_usage(const char* words);
 bool plan_at(uint32_t i, ecuio_plugin_operation_t* o);
+bool plan_loads_kernel(uint32_t i);
 int pick_plan(OperationArgs* a);
 bool stdin_is_terminal();
 bool said_yes(const char* asked);

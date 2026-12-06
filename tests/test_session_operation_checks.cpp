@@ -1,6 +1,8 @@
 #include "case_rows.h"
 #include "session_operation_support.h"
 
+#include <ecuio/internal.h>
+
 #include <gtest/gtest.h>
 
 #include <cstdio>
@@ -61,17 +63,31 @@ CASE_ROW(checks_judge, an_engine_running_ends_the_run_with_only_its_speed_asked,
     EXPECT_TRUE(b.files().empty());
 }
 
-CASE_ROW(checks_judge, a_moving_vehicle_ends_the_run_before_the_unlock, b)
+CASE_ROW(checks_judge, a_moving_dump_warns_and_reads_on, b)
 {
+    ASSERT_NO_FATAL_FAILURE(b.start());
+    b.script = answering(kKmh, {0x41, 0x0D, 0x0C});
+    ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = b.until_ended();
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
+    EXPECT_NE(v.checks & ECUIO_OPERATION_CHECK_MOVING, 0u);
+    EXPECT_EQ(v.kmh, 12u);
+}
+
+CASE_ROW(checks_judge, a_moving_vehicle_ends_a_write_before_the_unlock, b)
+{
+    ecuio_test_operation_write_class(1);
     ASSERT_NO_FATAL_FAILURE(b.start());
     b.script = answering(kKmh, {0x41, 0x0D, 0x0C});
     const size_t from = b.sent.size();
     ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
     const ecuio_operation_state_t v = b.until_ended();
+    ecuio_test_operation_write_class(0);
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_MOVING) << v.words;
     EXPECT_STREQ(v.words, "the vehicle is moving (12 km/h): nothing was read");
     EXPECT_EQ(v.kmh, 12u);
     EXPECT_EQ(v.rpm, 0u);
+    EXPECT_EQ(v.checks & ECUIO_OPERATION_CHECK_MOVING, 0u);
     EXPECT_EQ(v.checks & kSpeeds,
               ECUIO_OPERATION_CHECK_RPM | ECUIO_OPERATION_CHECK_KMH);
     EXPECT_EQ(run_sent(b, from), (std::vector<Bytes>{kRpm, kKmh}));

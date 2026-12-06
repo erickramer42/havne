@@ -7,8 +7,6 @@
 
 namespace host_power {
 
-constexpr int kWriteStopPercent = 10;
-
 struct reading {
     bool known = false;
     bool mains = true;
@@ -73,14 +71,7 @@ inline reading judge_supplies(const supply* s, size_t n)
     return r;
 }
 
-/* A write off mains under kWriteStopPercent stops; any run off mains is
- * told so */
-inline bool write_stops(const reading& r)
-{
-    return r.known && !r.mains && r.percent >= 0 &&
-           r.percent < kWriteStopPercent;
-}
-
+/* Any run off mains is told so */
 inline bool off_mains(const reading& r)
 {
     return r.known && !r.mains;

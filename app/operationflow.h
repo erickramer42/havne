@@ -94,6 +94,7 @@ private:
     std::shared_ptr<std::atomic<uint32_t>> m_live =
         std::make_shared<std::atomic<uint32_t>>(0);
     uint32_t m_copiesAsked = 0;
+    uint32_t m_warned = 0;
     Post m_post;
     std::function<void(const QString&)> m_log;
     QVariantList m_plans;
