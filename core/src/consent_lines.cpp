@@ -132,8 +132,8 @@ constexpr line_row kLines[] = {
      "that this plugin's plan restores this vehicle."},
     {ECUIO_CONSENT_LINE_OWN_RESTORE, 0, kAction, "own-restore", "",
      "A flash writes every sector of the module and Havne keeps no restore "
-     "for it: hold one before you start, a copy you made of this module or "
-     "a file of your own."},
+     "for it. A restore of your own, a copy you made of this module or a "
+     "file of your own, is optional."},
     {ECUIO_CONSENT_LINE_RECOVERY, 0, kAction, "recovery", "",
      "The last write to this module stopped before it finished. This write "
      "writes back the file its journal names, or any other flashable file. "

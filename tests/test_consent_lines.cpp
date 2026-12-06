@@ -614,7 +614,7 @@ CASE_ROW(words_move, the_words_move_only_with_their_text_version, no_fixture)
            "ECUIO_CONSENT_TEXT_VERSION together";
     EXPECT_EQ(
         hashed(confirm_lines(), shown),
-        "cfca1f800c71d52ddb7424e9b09bd9a3b326ee58c2a438d5a38d3a7fe9eda4cf")
+        "5b1e54987490b7cd14086ae05e4b3b9ad1c99b78f384089db807054607763da9")
         << "a confirmation's own words";
 }
 

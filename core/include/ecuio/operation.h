@@ -335,8 +335,9 @@ ecuio_session_operation_start(ecuio_session_t* session,
 /*
  * A flash's start, as ecuio_session_operation_start's. Every sector of
  * the plan is written, so a flash takes no copy of the module; its
- * confirm asks the person to hold a restore (ECUIO_CONSENT_LINE_OWN_RESTORE).
- * ECUIO_OPERATION_OWN_RESTORE journals that they do; with
+ * confirm shows the own-restore line (ECUIO_CONSENT_LINE_OWN_RESTORE), and a
+ * restore of the person's own is optional. ECUIO_OPERATION_OWN_RESTORE
+ * journals that they hold one, and a flash without it records none; with
  * ECUIO_OPERATION_RAW_IMAGE too, copy_utf8 names that restore's file by
  * its path, the plan's images in size, its SHA-256 journaled. Otherwise
  * copy_utf8 stays in the call and must be NULL: a name is refused

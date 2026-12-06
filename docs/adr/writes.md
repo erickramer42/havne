@@ -161,7 +161,7 @@ the simulated ECU, whose seeds, keys, bootloader and flash are fictional, before
   `dfi=00`; otherwise the `31` check is the verification.
 - **The restore check.** At a flash core looks in `backups/` for a verified copy of this ECU, matched on hardware
   ids and software or calibration ids (plus core's own identification read), current and covering every range the
-  plan erases or downloads. None is not a block: the user starts a dump or confirms their own restore file
+  plan erases or downloads. None is not a block: the user may start a dump or name their own restore file
   (`ECUIO_OPERATION_OWN_RESTORE`), and the journal and log note which. Havne keeps no stock-image database.
 - **Transport.** Writes run on J2534 only, so real writes are Windows-only; a write-qualified transport carries
   whole PDUs with standard ISO-TP timing and no silent retries, reads voltage or requires a stable-supply
@@ -257,9 +257,10 @@ to compare a copy against, so `copy_utf8` of
 file (with `ECUIO_OPERATION_OWN_RESTORE` and `ECUIO_OPERATION_RAW_IMAGE`);
 any other name is refused `ECUIO_ERR_NOT_IMPLEMENTED` with words, the
 field staying in the call. Section 4.5's restore check is a line of the
-flash's confirm (`ECUIO_CONSENT_LINE_OWN_RESTORE`): the person confirms
-they hold a restore, a copy they made or a file of their own, with the
-flash itself; `ECUIO_OPERATION_OWN_RESTORE` only journals it, and core
+flash's confirm (`ECUIO_CONSENT_LINE_OWN_RESTORE`): a restore of the
+person's own, a copy they made or a file of their own, is optional there;
+`ECUIO_OPERATION_OWN_RESTORE` only journals that they hold one (a flash
+without it records none), and core
 looks for no copy in `backups/`. The hardware ids a flash is held to
 come from the module itself: the run reads the plan's identifiers before
 the floor and journals them, and a recovery holds the bootloader to them.

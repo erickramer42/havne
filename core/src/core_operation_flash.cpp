@@ -395,7 +395,7 @@ ecuio_status_t flash_source_judged(const plan& p, uint32_t flags,
     if (copy != nullptr && !(own && raw)) {
         return refuse(ECUIO_ERR_NOT_IMPLEMENTED,
                       "a flash writes every sector of its plan and takes no "
-                      "copy: confirm you hold a restore of the module");
+                      "copy: only your own restore file may be named");
     }
     if (raw && copy == nullptr) {
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,

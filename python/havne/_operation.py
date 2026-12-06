@@ -196,10 +196,10 @@ class _Run:
     def flash(self, plan, folder, *, own_restore=None, parked=False,
               battery_support=False, may_unlock=False, may_clear=False,
               clear_caused=False):
-        """Starts a flash plan, every sector written, so hold a restore of
-        the module first (a copy you made, or a file of your own):
-        own_restore=True journals that you do, or names its raw file (the
-        plan's images end to end) by its path: on a car link a UserWarning
+        """Starts a flash plan, every sector written. A restore of your own
+        (a copy you made, or a file of your own) is optional: own_restore=True
+        journals that you hold one (none records no restore word), or a
+        path names its raw file (the plan's images end to end): on a car link a UserWarning
         says what a stopped flash then needs, once core has accepted the
         start"""
         flags = _flags(parked, battery_support, may_unlock, may_clear, clear_caused)

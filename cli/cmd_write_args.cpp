@@ -192,7 +192,7 @@ int check_write_args(WriteArgs* a)
     }
     if (a->own && a->kind != cli::WriteKind::flash) {
         return dump_usage("--own-restore is flash's: your word that you "
-                          "hold a restore of the module");
+                          "hold a restore of your own, optional");
     }
     if (a->kind == cli::WriteKind::recover && a->raw != nullptr) {
         return dump_usage("recover writes what the module's journal names: "

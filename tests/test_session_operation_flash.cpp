@@ -280,7 +280,7 @@ CASE_ROW(flash_erases, a_flashs_start_is_refused_in_words, elm)
     EXPECT_EQ(start(b, "copy.havnedump"), ECUIO_ERR_NOT_IMPLEMENTED);
     EXPECT_STREQ(ecuio_last_error_detail(),
                  "a flash writes every sector of its plan and takes no copy: "
-                 "confirm you hold a restore of the module");
+                 "only your own restore file may be named");
     EXPECT_TRUE(b.files().empty()) << "a refusal leaves no journal";
 
     const ecuio_operation_request_t q =
