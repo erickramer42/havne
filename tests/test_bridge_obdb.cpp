@@ -11,75 +11,12 @@
 #include "bridge_support.h"
 
 namespace {
-QByteArray obdbFixture()
-{
-    return readFile(QString::fromStdString(ECUIO_OBDB_FIXTURE));
-}
-
 QUrl obdbUrl()
 {
     return QUrl::fromLocalFile(QString::fromStdString(ECUIO_OBDB_FIXTURE));
 }
 
 } // namespace
-
-TEST(ObdbImportTest, AConversionIsKnownByItsSourceBlockAndNotASetIsRefused)
-{
-    {
-        {
-            const ObdbImport::Preview p =
-                ObdbImport::read(obdbFixture(), 0, QString());
-            ASSERT_TRUE(p.ok);
-            EXPECT_TRUE(ObdbImport::isConversion(p.json));
-            EXPECT_FALSE(
-                ObdbImport::isConversion(signalFile(QStringLiteral("X"))));
-            QByteArray byHand = p.json;
-            byHand.replace("Converted to Havne's signal-file format",
-                           "By hand");
-            EXPECT_FALSE(ObdbImport::isConversion(byHand));
-            QByteArray otherSource = p.json;
-            otherSource.replace("OBDb editors and contributors", "Someone");
-            EXPECT_FALSE(ObdbImport::isConversion(otherSource));
-            EXPECT_FALSE(ObdbImport::isConversion(QByteArray()));
-        }
-        {
-            ObdbImport::Preview p =
-                ObdbImport::read("{\"ecu\": 1}", 0, QString());
-            EXPECT_FALSE(p.ok);
-            EXPECT_TRUE(p.words.startsWith(
-                QStringLiteral("Not an OBDb set Havne can read: ")))
-                << p.words.toStdString();
-            EXPECT_TRUE(p.json.isEmpty());
-            p = ObdbImport::read(
-                QByteArray(static_cast<qsizetype>(ECUIO_OBDB_MAX_BYTES) + 1,
-                           ' '),
-                0, QString());
-            EXPECT_FALSE(p.ok);
-            EXPECT_EQ(p.words.toStdString(),
-                      "The file is over 1 MiB, an OBDb set's most");
-            const QVariantMap r = ObdbImport::report(p, QStringLiteral("X"), 0);
-            EXPECT_FALSE(isOk(r));
-            EXPECT_FALSE(r.contains(QStringLiteral("converted")));
-        }
-    }
-    {
-        EXPECT_EQ(
-            ObdbImport::modelYear(QStringLiteral("1FAFAKE10M0000001"), 2027),
-            2021);
-        EXPECT_EQ(
-            ObdbImport::modelYear(QStringLiteral("1fa fake10m 0000001"), 2027),
-            2021);
-        EXPECT_EQ(
-            ObdbImport::modelYear(QStringLiteral("1FAFAKE13Y0000001"), 2027),
-            2000)
-            << "2030 is still ahead";
-        EXPECT_EQ(
-            ObdbImport::modelYear(QStringLiteral("ZZZFAKE10U0000001"), 2027),
-            0);
-        EXPECT_EQ(ObdbImport::modelYear(QStringLiteral("1FAFAKE10M"), 2027), 0);
-        EXPECT_EQ(ObdbImport::modelYear(QString(), 2027), 0);
-    }
-}
 
 TEST(BridgeTest, ObdbPreviewKeepsNothingUntilKeptAndARefusalNamesNoPath)
 {

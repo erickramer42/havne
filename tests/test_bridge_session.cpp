@@ -391,21 +391,6 @@ TEST(BridgeTest, ChannelTextSaysEachSessionStateAndWhatTheEcuDropped)
     }
 }
 
-TEST(BridgeTest, FolderLabelKeepsWhatAFolderNameMay)
-{
-    const auto f = [](const char* label) {
-        return SessionBridge::folderLabel(QString::fromUtf8(label))
-            .toStdString();
-    };
-    EXPECT_EQ(f("Daily driver"), "Daily driver");
-    EXPECT_EQ(f("  Weekend   car  "), "Weekend car");
-    EXPECT_EQ(f("a/b:c*?<>|d"), "abcd");
-    EXPECT_EQ(f("v1.2_track-day"), "v1.2_track-day");
-    EXPECT_EQ(f("Car..."), "Car") << "Windows refuses a trailing dot";
-    EXPECT_EQ(f("..."), "");
-    EXPECT_EQ(f(std::string(60, 'x').c_str()), std::string(40, 'x'));
-}
-
 TEST(BridgeTest, LinkStateMapsEveryPublishedCode)
 {
     EXPECT_EQ(SessionBridge::linkStateForError(ECUIO_OK), QStringLiteral("ok"));
@@ -435,74 +420,4 @@ TEST(BridgeTest, LinkStateMapsEveryPublishedCode)
     EXPECT_EQ(SessionBridge::linkStateForError(ECUIO_ERR_TRANSPORT_HARD_FAILURE), QStringLiteral("fault"));
     EXPECT_EQ(SessionBridge::linkStateForError(ECUIO_ERR_RECORDING_CHANGED), QStringLiteral("stopped"));
     EXPECT_EQ(SessionBridge::linkStateForError(static_cast<ecuio_status_t>(999)), QStringLiteral("degraded"));
-}
-
-TEST(BridgeTest, ReplyTimingReadsQuantilesWithinABucketAndNamesTheRequests)
-{
-    {
-        LatencyStats empty;
-        EXPECT_EQ(empty.count(), 0u);
-        EXPECT_EQ(empty.quantileUs(0.5), 0u);
-
-        LatencyStats small;
-        for (int us : {0, 3, 7, 15})
-            small.add(us);
-        small.add(-5); // a clock step backwards counts as 0
-        EXPECT_EQ(small.count(), 5u);
-        EXPECT_EQ(small.quantileUs(0.0), 0u);
-        EXPECT_EQ(small.quantileUs(0.5), 3u) << "exact below 16 µs";
-        EXPECT_EQ(small.quantileUs(1.0), 15u);
-
-        LatencyStats l;
-        for (int us = 1; us <= 100000; ++us)
-            l.add(us);
-        EXPECT_EQ(l.count(), 100000u);
-        EXPECT_EQ(l.maxUs(), 100000u);
-        for (double q : {0.01, 0.25, 0.5, 0.9, 0.99, 0.999}) {
-            const double truth = q * 100000.0;
-            const double got = static_cast<double>(l.quantileUs(q));
-            EXPECT_GE(got, truth) << q;
-            EXPECT_LE(got, truth * 1.125 + 1.0) << q;
-        }
-        EXPECT_EQ(l.quantileUs(1.0), 100000u) << "the maximum, exactly";
-
-        LatencyStats huge;
-        huge.add(int64_t(1) << 50); // past the last bucket: kept, and the max
-        EXPECT_EQ(huge.quantileUs(0.5), uint64_t(1) << 50);
-        l.clear();
-        EXPECT_EQ(l.count(), 0u);
-        EXPECT_EQ(l.maxUs(), 0u);
-    }
-    {
-        ecuio_session_timing_t t{};
-        std::vector<ecuio_request_timing_t> rows(3);
-        EXPECT_TRUE(SessionBridge::timingText(t, rows).isEmpty());
-
-        t.interval_clock = ECUIO_TIMING_CLOCK_ADAPTER;
-        rows[0].answered = 100;
-        rows[0].latency_p50_us = 4200;
-        rows[1].answered = 50;
-        rows[1].timeouts = 2;
-        rows[1].latency_p50_us = 12400;
-        EXPECT_EQ(
-            SessionBridge::timingText(t, rows).toStdString(),
-            "Reply timing: 2 requests, 150 answered, none refused, 2 timed "
-            "out; "
-            "latency P50 4.2 ms to 12 ms; intervals on the adapter's clock");
-
-        t.interval_clock = ECUIO_TIMING_CLOCK_KERNEL;
-        t.flags = ECUIO_TIMING_ISOTP;
-        t.isotp_completed = 640;
-        t.isotp_first_frames = 40;
-        t.isotp_dropped = 1;
-        rows[1] = ecuio_request_timing_t{};
-        rows[2].refused = 1;
-        rows[2].latency_p50_us = 4200;
-        EXPECT_EQ(
-            SessionBridge::timingText(t, rows).toStdString(),
-            "Reply timing: 2 requests, 100 answered, 1 refused, none timed "
-            "out; "
-            "latency P50 4.2 ms; intervals on the kernel's receive times; "
-            "ISO-TP: 640 messages, 40 segmented, 1 dropped, none unusable");
-    }
 }

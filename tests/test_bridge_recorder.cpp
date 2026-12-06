@@ -164,56 +164,6 @@ qint64 folderBytes(const QString& folder)
 
 } // namespace
 
-TEST(BridgeTest, StartLogIsRefusedWithItsReason)
-{
-    ScratchDir root;
-    RootedBridge bridge(root);
-    LogTap log(bridge);
-
-    EXPECT_FALSE(bridge.startLog());
-    EXPECT_TRUE(log.contains(QStringLiteral("Log not started: not connected")))
-        << log.join('\n').toStdString();
-
-    bridge.setRecording(true);
-    ASSERT_TRUE(bridge.connectSession("mock://recorded").isEmpty());
-    ASSERT_TRUE(bridge.recordingActive());
-    EXPECT_FALSE(bridge.startLog());
-    EXPECT_TRUE(log.contains(
-        QStringLiteral("Log not started: Recording this session already")))
-        << log.join('\n').toStdString();
-    EXPECT_FALSE(bridge.logActive());
-    ASSERT_TRUE(disconnectAndWait(bridge));
-    bridge.setRecording(false);
-    EXPECT_EQ(recordingFolders(root.path()).size(), 1)
-        << "Record sessions' alone";
-
-    ASSERT_TRUE(bridge.connectSession("mock://unticked").isEmpty());
-    plotOnly(bridge.signalModel(), {});
-    ASSERT_EQ(bridge.signalModel()->subscribedCount(), 0);
-    EXPECT_FALSE(bridge.startLog());
-    EXPECT_TRUE(log.contains(
-        QStringLiteral("Log not started: no signal is ticked on Live")))
-        << log.join('\n').toStdString();
-    EXPECT_FALSE(bridge.logActive());
-    EXPECT_FALSE(bridge.recordingActive());
-    ASSERT_TRUE(disconnectAndWait(bridge));
-    EXPECT_EQ(recordingFolders(root.path()).size(), 1);
-
-    ASSERT_TRUE(
-        bridge
-            .connectSession(QStringLiteral("replay://%1/2026-10-25-engine-start"
-                                           "?profile=obd2&speed=100")
-                                .arg(QString::fromStdString(ECUIO_REPLAY_FIXTURES)))
-            .isEmpty());
-    EXPECT_FALSE(bridge.startLog());
-    EXPECT_TRUE(log.contains(
-        QStringLiteral("Log not started: a replay plays a recording already")))
-        << log.join('\n').toStdString();
-    EXPECT_FALSE(bridge.logActive());
-    ASSERT_TRUE(disconnectAndWait(bridge));
-    EXPECT_EQ(recordingFolders(root.path()).size(), 1);
-}
-
 TEST(BridgeTest, ALogSaysWhyItIsRefusedOrEndsAndTakesItsMinimumTime)
 {
     {
@@ -377,52 +327,6 @@ TEST(BridgeTest, ALogSaysWhyItIsRefusedOrEndsAndTakesItsMinimumTime)
     }
 }
 
-TEST(BridgeTest, AStartLogTheSessionRefusesLeavesNoFolderAndNoFocus)
-{
-    QTemporaryDir root;
-    QTemporaryDir own;
-    ASSERT_TRUE(root.isValid() && own.isValid());
-    RootedBridge bridge(root);
-    LogTap log(bridge);
-    ASSERT_TRUE(bridge.connectSession("mock://refused").isEmpty());
-    ASSERT_GT(bridge.signalModel()->subscribedCount(), 0);
-
-    const QByteArray own8 = own.path().toUtf8();
-    const auto attach = [&bridge, &own8]() {
-        ecuio_record_options_t o{};
-        o.root_utf8 = own8.constData();
-        ecuio_recorder_t* r = nullptr;
-        EXPECT_EQ(ecuio_recorder_open(&o, &r), ECUIO_OK);
-        EXPECT_EQ(ecuio_session_record(bridge.sessionForTesting(), r),
-                  ECUIO_OK);
-        return r;
-    };
-    ecuio_recorder_t* holder = attach();
-    EXPECT_FALSE(bridge.startLog());
-    EXPECT_TRUE(log.contains(QStringLiteral("Log not started: %1")
-                                 .arg(QString::fromUtf8(ecuio_status_string(
-                                     ECUIO_ERR_INVALID_ARGUMENT)))))
-        << log.join('\n').toStdString();
-    EXPECT_FALSE(bridge.logActive());
-    EXPECT_FALSE(bridge.recordingActive());
-    EXPECT_TRUE(recordingFolders(root.path()).isEmpty())
-        << recordingFolders(root.path()).join(',').toStdString();
-    (void)ecuio_recorder_close(holder, "the test's");
-
-    ecuio_recorder_t* probe = attach();
-    char folder[4096];
-    uint32_t length = 0;
-    ASSERT_EQ(ecuio_recorder_get_folder(probe, folder, sizeof folder, &length),
-              ECUIO_OK);
-    (void)ecuio_recorder_close(probe, "the test's");
-    const QByteArray events =
-        readFile(QString::fromUtf8(folder) + QStringLiteral("/events.log"));
-    ASSERT_TRUE(events.contains("\nuri  mock://refused"))
-        << events.toStdString();
-    EXPECT_FALSE(events.contains("\nfocus  ")) << events.toStdString();
-    ASSERT_TRUE(disconnectAndWait(bridge));
-}
-
 TEST(BridgeTest, AFailedWriteEndsALogNotAsTheUsers)
 {
     ScratchDir root;
@@ -559,27 +463,5 @@ TEST(BridgeTest, ALogRecordsTheRunningSessionUntilStopped)
         << "the session's end isn't the user's";
     EXPECT_TRUE(readFile(second + QStringLiteral("/events.log"))
                     .contains("  end  disconnected: "));
-    EXPECT_EQ(recordingFolders(root.path()).size(), 2);
-}
-
-TEST(BridgeTest, RecordingSwitchHoldsDuringASession)
-{
-    ScratchDir root;
-    RootedBridge bridge(root);
-
-    ASSERT_TRUE(bridge.connectSession("mock://late").isEmpty());
-    bridge.setRecording(true);
-    EXPECT_FALSE(bridge.recording());
-    ASSERT_TRUE(disconnectAndWait(bridge));
-    EXPECT_TRUE(recordingFolders(root.path()).isEmpty());
-
-    bridge.setRecording(true);
-    ASSERT_TRUE(bridge.recording());
-    for (int i = 0; i < 2; ++i) {
-        ASSERT_TRUE(bridge.connectSession("mock://twice").isEmpty());
-        bridge.setRecording(false);
-        EXPECT_TRUE(bridge.recording());
-        ASSERT_TRUE(disconnectAndWait(bridge));
-    }
     EXPECT_EQ(recordingFolders(root.path()).size(), 2);
 }

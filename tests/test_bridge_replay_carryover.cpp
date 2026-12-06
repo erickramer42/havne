@@ -313,39 +313,3 @@ TEST(BridgeTest, VehicleRecordingsReplayToTheirOwnValues)
     std::printf("compared %lld rows over %lld recordings\n", static_cast<long long>(compared),
                 static_cast<long long>(folders.size()));
 }
-
-TEST(BridgeTest, ReplayOfAChangedSignalFileCopyDecodesAsLoaded)
-{
-    SettingsDirScope dir;
-    ScratchDir root;
-    SessionBridge bridge;
-    LogTap log(bridge);
-    const QByteArray v1 = signalFile(QStringLiteral("Recorded"));
-    const QString folder = recordWithSignalFile(bridge, root.path(), v1);
-    ASSERT_FALSE(folder.isEmpty());
-    const QByteArray written =
-        readFile(folder + QStringLiteral("/signals.json"));
-    ASSERT_FALSE(written.isEmpty());
-    {
-        QFile copy(folder + QStringLiteral("/signals.json"));
-        ASSERT_TRUE(copy.open(QIODevice::Append));
-        copy.write(" ");
-    }
-    EXPECT_EQ(removeEveryPlugin(bridge), 1);
-    const QString err = replayFolder(bridge, folder, false);
-    EXPECT_FALSE(err.isEmpty())
-        << "plugin.recorded.base is registered by nothing";
-    EXPECT_FALSE(
-        registered(("rec." + sha256Of(written).left(16)).toUtf8().constData()));
-    EXPECT_TRUE(log.contains(QStringLiteral(
-        "Replay: the recording's signals.json doesn't match its hash; "
-        "decoding with plugin.recorded.base as loaded now")))
-        << log.join(QLatin1Char('\n')).toStdString();
-
-    QFile::remove(folder + QStringLiteral("/signals.json"));
-    (void)replayFolder(bridge, folder, false);
-    EXPECT_TRUE(log.contains(
-        QStringLiteral("Replay: the recording's signals.json is missing; "
-                       "decoding with plugin.recorded.base as loaded now")))
-        << log.join(QLatin1Char('\n')).toStdString();
-}

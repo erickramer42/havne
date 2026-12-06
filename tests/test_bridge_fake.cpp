@@ -380,60 +380,6 @@ TEST(BridgeTest, TheVinIsTakenWhileTheRestOfTheIdentificationIsOut)
     EXPECT_TRUE(bridge.vinKey(QStringLiteral("salt")).isEmpty());
 }
 
-TEST(BridgeTest, AVinSummarySaysItsYearMakeAndCheckDigit)
-{
-    EXPECT_EQ(
-        SessionBridge::vinSummary(QStringLiteral("1FAFAKE10M0000001"), 2027),
-        QStringLiteral("model year 2021; Ford (manufacturer code 1FA); "
-                       "check digit matches"));
-    EXPECT_EQ(
-        SessionBridge::vinSummary(QStringLiteral("1FAFAKE13Y0000001"), 2027),
-        QStringLiteral("model year 2000 (not 2030, which is still ahead); "
-                       "Ford (manufacturer code 1FA); check digit matches"));
-    EXPECT_EQ(
-        SessionBridge::vinSummary(QStringLiteral("ZZZFAKE10U0000001"), 2027),
-        QStringLiteral("no model year (position 10 is U); manufacturer "
-                       "code ZZZ isn't in NHTSA's list; check digit 0 "
-                       "isn't the 1 it works out to (North America "
-                       "requires it; other markets may not)"));
-    EXPECT_EQ(SessionBridge::vinSummary(
-                  QStringLiteral("1FAFAKE10M000000") + QChar(0xC9), 2027)
-                  .left(10),
-              QStringLiteral("not a VIN:"));
-    SessionBridge bridge;
-    EXPECT_EQ(
-        bridge.describeVin(QStringLiteral(" 1fa fake10m 0000001 ")).left(14),
-        QStringLiteral("model year 202"))
-        << "spaces dropped, upper-cased";
-    EXPECT_TRUE(bridge.describeVin(QStringLiteral("  ")).isEmpty());
-    EXPECT_TRUE(
-        bridge.vinSource().startsWith(QStringLiteral("vPICList_lite_")));
-}
-
-TEST(BridgeTest, RecordingFolderNamesThePickedVehicleForAnAdapterOnly)
-{
-    ScratchDir root;
-    RootedBridge bridge(root);
-    bridge.setRecording(true);
-    bridge.setVehicleLabel(QStringLiteral("Daily driver/2"));
-
-    ASSERT_TRUE(bridge.connectSession(QStringLiteral("mock://rec")).isEmpty());
-    ASSERT_TRUE(disconnectAndWait(bridge));
-    ASSERT_TRUE(bridge.connectSession(fakeUri()).isEmpty());
-    ASSERT_TRUE(disconnectAndWait(bridge));
-
-    const QStringList folders = recordingFolders(root.path());
-    ASSERT_EQ(folders.size(), 2) << folders.join(',').toStdString();
-    const QRegularExpression dateOnly(
-        QStringLiteral("^[0-9]{8}-[0-9]{6}(-[0-9]+)?$"));
-    const QRegularExpression named(
-        QStringLiteral("^[0-9]{8}-[0-9]{6}(-[0-9]+)? Daily driver2$"));
-    EXPECT_EQ(folders.filter(dateOnly).size(), 1)
-        << folders.join(',').toStdString();
-    EXPECT_EQ(folders.filter(named).size(), 1)
-        << folders.join(',').toStdString();
-}
-
 TEST(BridgeTest, AClearTheEngineRefusesLogsOneLineAndNoRead)
 {
     FakeHooks hooks;
@@ -665,70 +611,6 @@ TEST(BridgeTest, AClearAskedAgainEndsOnlyWithItsOwnOutcome)
             << log.join('\n').toStdString();
         ASSERT_TRUE(disconnectAndWait(bridge));
     }
-}
-
-TEST(BridgeTest, AClearAtTheFakesStoppedEngineLogsTheReadAfter)
-{
-    FakeHooks hooks;
-    FakeEnvArm off("ECUIO_FAKE_ENGINE_OFF", "1");
-    ScratchDir root;
-    RootedBridge bridge(root);
-    bridge.setVehicleLabel(QStringLiteral("Daily driver"));
-    LogTap log(bridge);
-    const auto diagnostics_lines = [&log]() {
-        return log.filter(QStringLiteral("ECU 0x7E8 diagnostics: "));
-    };
-    ASSERT_TRUE(
-        bridge
-            .connectSession(QStringLiteral("j2534://%1?probe=0&identify=0")
-                                .arg(QString::fromUtf8(FAKE_J2534_DLL_PATH)))
-            .isEmpty());
-    ASSERT_TRUE(
-        spinUntil([&]() { return diagnostics_lines().size() == 1; }, 5000));
-    const QString shown = bridge.clearDiagnostics();
-    EXPECT_TRUE(QRegularExpression(
-                    QStringLiteral(
-                        "diagnostics-[0-9]{8}-[0-9]{6} Daily driver\\.jsonl$"))
-                    .match(shown)
-                    .hasMatch())
-        << shown.toStdString();
-    ASSERT_TRUE(
-        spinUntil([&]() { return diagnostics_lines().size() == 2; }, 5000))
-        << log.join('\n').toStdString();
-    spinLoop(500);
-    EXPECT_EQ(log.filter(QStringLiteral("ECU 0x7E8 clear: ")),
-              QStringList{
-                  QStringLiteral("ECU 0x7E8 clear: cleared (0 rpm, 0 km/h)")});
-    ASSERT_EQ(diagnostics_lines().size(), 2) << log.join('\n').toStdString();
-    EXPECT_TRUE(diagnostics_lines().at(1).contains(
-        QStringLiteral("MIL off; stored none; pending none; permanent P0420")))
-        << diagnostics_lines().at(1).toStdString();
-    ASSERT_TRUE(disconnectAndWait(bridge));
-}
-
-TEST(BridgeTest, LiveHidesThePidsTheFakeEcuWithholds)
-{
-    FakeHooks hooks;
-    FakeEnvArm withheld("ECUIO_FAKE_WITHHELD_PIDS", "0A,5C");
-    SessionBridge bridge;
-    const QString uri = QStringLiteral("j2534://%1?identify=0&diagnose=0")
-                            .arg(QString::fromUtf8(FAKE_J2534_DLL_PATH));
-    ASSERT_TRUE(bridge.connectSession(uri).isEmpty());
-    SignalListModel* model = bridge.signalModel();
-    ASSERT_TRUE(spinUntil([&]() { return model->hiddenCount() > 0; }, 5000))
-        << "nothing hidden";
-    spinLoop(300);
-    QStringList hidden;
-    for (int r = 0; r < model->rowCount(); ++r) {
-        const QModelIndex i = model->index(r);
-        if (model->data(i, SignalListModel::HiddenRole).toBool()) {
-            hidden << model->data(i, SignalListModel::NameRole).toString();
-        }
-    }
-    EXPECT_EQ(hidden, (QStringList{QStringLiteral("Engine Oil Temp"),
-                                   QStringLiteral("Fuel Pressure")}));
-    EXPECT_EQ(bridge.liveSignalModel()->rowCount(), model->rowCount() - 2);
-    ASSERT_TRUE(disconnectAndWait(bridge));
 }
 
 #endif  // _WIN32

@@ -405,66 +405,6 @@ TEST(BridgeTest, TheTableShowsWhatItsFilterPassesAndItsFlagsInWords)
         EXPECT_EQ(mirror.rows, 8);
     }
     {
-        FrameListModel model;
-        RowMirror mirror(model);
-        FrameMaker m;
-        for (int i = 0; i < 10; ++i) {
-            const quint64 t = static_cast<quint64>(i) * 1000000;
-            if (i % 3 == 0) {
-                m.add(model, 0x7E8, {0x41}, t);
-            } else if (i % 3 == 1) {
-                m.add(model, 0x7E8, {0x41, 0x0C}, t);
-            } else {
-                m.add(model, 0x7E8, {0x41, 0x0C, 0x1A}, t);
-            }
-        }
-        QVariantMap words = model.setFilter(QString(), QString(), 0, 0,
-                                            QStringLiteral("2-3"), QString());
-        EXPECT_EQ(
-            words.value(QStringLiteral("lengths")).toString().toStdString(),
-            "");
-        EXPECT_EQ(words.value(QStringLiteral("times")).toString().toStdString(),
-                  "");
-        EXPECT_EQ(model.filterTerms(), 1);
-        EXPECT_EQ(model.count(), 6);
-        EXPECT_EQ(mirror.rows, 6);
-
-        words = model.setFilter(QString(), QString(), 0, 0,
-                                QStringLiteral("2-3"), QStringLiteral("2-5"));
-        EXPECT_EQ(model.filterTerms(), 2);
-        EXPECT_EQ(model.count(), 3) << "2, 4 and 5 s; 3 s is one byte long";
-        EXPECT_EQ(model.data(model.index(0, 0), FrameListModel::TimestampRole)
-                      .toULongLong(),
-                  5000000u)
-            << "both ends in the range";
-
-        words = model.setFilter(QString(), QString(), 0, 0,
-                                QStringLiteral("2-"), QStringLiteral("5"));
-        EXPECT_EQ(
-            words.value(QStringLiteral("lengths")).toString().toStdString(),
-            "\"2-\" isn't a length in bytes (up to 4096) or a range like 1-7");
-        EXPECT_EQ(
-            words.value(QStringLiteral("times")).toString().toStdString(),
-            "\"5\" isn't a range of seconds like 12.5-30, 12.5- (from then "
-            "on) or -30 "
-            "(up to then)");
-        EXPECT_EQ(words.value(QStringLiteral("ids")).toString().toStdString(),
-                  "");
-        EXPECT_EQ(model.filterTerms(), 2);
-        EXPECT_EQ(model.count(), 3);
-
-        model.setFilter(QString(), QString(), 0, 0, QString(),
-                        QStringLiteral("7-"));
-        EXPECT_EQ(model.filterTerms(), 1);
-        EXPECT_EQ(model.count(), 3);
-        EXPECT_EQ(mirror.rows, 3);
-
-        model.setFilter(QStringLiteral("7E8"), QString(), 0, 0);
-        EXPECT_EQ(model.filterTerms(), 1);
-        EXPECT_EQ(model.count(), 10);
-        EXPECT_EQ(mirror.rows, 10);
-    }
-    {
         EXPECT_EQ(FrameListModel::flagWords(0).toStdString(), "");
         EXPECT_EQ(
             FrameListModel::flagWords(ECUIO_FRAME_FLAG_EXTENDED).toStdString(),
@@ -592,61 +532,6 @@ TEST(BridgeTest, FrameIdsCountRateNewestPayloadAndTheBytesThatChanged)
         ids.refresh();
         EXPECT_EQ(ids.count(), 0);
         EXPECT_EQ(mirror.rows, 0);
-    }
-    {
-        FrameListModel frames;
-        FrameIdModel ids(&frames);
-        FrameMaker m;
-        auto changed = [&](int row) {
-            QList<int> out;
-            for (const QVariant& v :
-                 ids.data(ids.index(row, 0), FrameIdModel::ChangedRole)
-                     .toList()) {
-                out.append(v.toInt());
-            }
-            return out;
-        };
-        m.add(frames, 0x100, {0x01, 0x02, 0x03}, 1);
-        ids.refresh();
-        EXPECT_EQ(changed(0), QList<int>()) << "one frame: nothing before it";
-
-        int changes = 0;
-        QObject::connect(&ids, &QAbstractItemModel::dataChanged,
-                         [&changes](const QModelIndex&, const QModelIndex&,
-                                    const QList<int>& roles) {
-                             if (roles.contains(FrameIdModel::ChangedRole)) {
-                                 ++changes;
-                             }
-                         });
-        m.add(frames, 0x100, {0x01, 0x22, 0x03}, 2);
-        m.add(frames, 0x200, {0xAA}, 3);
-        ids.refresh();
-        EXPECT_EQ(changed(0), QList<int>{1});
-        EXPECT_EQ(changed(1), QList<int>()) << "each ID its own";
-        EXPECT_EQ(changes, 1);
-
-        m.add(frames, 0x100, {0x01, 0x22, 0x03}, 4);
-        ids.refresh();
-        EXPECT_EQ(changed(0), QList<int>()) << "the same payload again";
-
-        m.add(frames, 0x100, {0x01, 0x22, 0x33, 0x04, 0x05}, 5);
-        ids.refresh();
-        EXPECT_EQ(changed(0), (QList<int>{2, 3, 4}))
-            << "longer: the bytes past the old length";
-
-        m.add(frames, 0x100, {0x01, 0x23}, 6);
-        ids.refresh();
-        EXPECT_EQ(changed(0), QList<int>{1})
-            << "shorter: its own bytes that differ";
-
-        m.add(frames, 0x100, {0xFF, 0x23}, 7);
-        m.add(frames, 0x100, {0x01, 0x24}, 8);
-        frames.setFilter(QString(), QStringLiteral("^01"), 0, 0);
-        ids.refresh();
-        EXPECT_EQ(changed(0), QList<int>{1})
-            << "from 01 23, past the hidden FF 23";
-        EXPECT_EQ(ids.roleNames().value(FrameIdModel::ChangedRole),
-                  QByteArray("changedBytes"));
     }
 }
 

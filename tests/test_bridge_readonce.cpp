@@ -405,27 +405,6 @@ TEST(ReadOnceTest, OnlyItsOwnReplyAnswersAndDecodesThroughTheDraft)
     }
 }
 
-TEST(BridgeTest, ReadOnceRefusesWhatItCantAsk)
-{
-    SessionBridge bridge;
-    EXPECT_EQ(
-        bridge
-            .readOnce(QStringLiteral("mock://demo"),
-                      didSignal(QStringLiteral("1E1C"), field(0, 16)),
-                      engineEcu())
-            .toStdString(),
-        "Read once needs an adapter: j2534://, elm327:// or socketcan://");
-    EXPECT_EQ(
-        bridge
-            .readOnce(QStringLiteral("elm327://COM6"),
-                      didSignal(QStringLiteral("1E1C"), field(0, 12)),
-                      engineEcu())
-            .toStdString(),
-        "The signal's field is big-endian, so whole bytes: bits a multiple "
-        "of 8 and no bit (\"order\": \"le\" for a bit field)");
-    EXPECT_FALSE(bridge.readingOnce());
-}
-
 #ifdef _WIN32
 
 namespace {

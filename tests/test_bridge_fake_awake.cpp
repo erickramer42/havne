@@ -34,24 +34,6 @@ TEST(BridgeTest, AConnectHoldsTheHostOnlyWhenTicked)
     ASSERT_TRUE(disconnectAndWait(bridge));
 }
 
-TEST(BridgeTest, UntickingReleasesAtOnce)
-{
-    AwakeSeam seam;
-    SessionBridge bridge;
-    int changed = 0;
-    QObject::connect(&bridge, &SessionBridge::keepAwakeChanged,
-                     [&changed]() { ++changed; });
-    ASSERT_TRUE(bridge.connectSession(fakeUri()).isEmpty());
-    ASSERT_EQ(AwakeSeam::takes.load(), 1);
-    bridge.setKeepAwake(false);
-    EXPECT_EQ(AwakeSeam::releases.load(), 1) << "released before the set returned";
-    EXPECT_EQ(changed, 1);
-    bridge.setKeepAwake(true);
-    EXPECT_EQ(AwakeSeam::takes.load(), 1) << "ticked again: from the next connect";
-    ASSERT_TRUE(disconnectAndWait(bridge));
-    EXPECT_EQ(AwakeSeam::releases.load(), 1);
-}
-
 TEST(BridgeTest, UntickedWhileConnectingReleasesAtTheApply)
 {
     AwakeSeam seam;

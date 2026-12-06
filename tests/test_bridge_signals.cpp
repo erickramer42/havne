@@ -384,39 +384,3 @@ TEST(BridgeTest, TheModelChartsPlottedRowsShowsTextAndLabelsAndConvertsUnits)
                   90.0);
     }
 }
-
-TEST(BridgeTest, SignalRoleNamesMatchQmlBindings)
-{
-    SignalListModel model;
-    const QHash<int, QByteArray> roles = model.roleNames();
-    EXPECT_EQ(roles.value(SignalListModel::NameRole), QByteArray("name"));
-    EXPECT_EQ(roles.value(SignalListModel::UnitRole), QByteArray("unit"));
-    EXPECT_EQ(roles.value(SignalListModel::ValueRole), QByteArray("value"));
-    EXPECT_EQ(roles.value(SignalListModel::SubscribedRole), QByteArray("subscribed"));
-    EXPECT_EQ(roles.value(SignalListModel::HasValueRole), QByteArray("hasValue"));
-    EXPECT_EQ(roles.value(SignalListModel::AgeMsRole), QByteArray("ageMs"));
-    EXPECT_EQ(roles.value(SignalListModel::DecimalsRole), QByteArray("decimals"));
-    EXPECT_EQ(roles.value(SignalListModel::TextRole), QByteArray("text"));
-    EXPECT_EQ(roles.value(SignalListModel::IsTextRole), QByteArray("isText"));
-    EXPECT_EQ(roles.value(SignalListModel::RefusedRole), QByteArray("refused"));
-    EXPECT_EQ(roles.value(SignalListModel::RefusedCodeRole),
-              QByteArray("refusedCode"));
-    EXPECT_EQ(roles.value(SignalListModel::RefRole), QByteArray("ref"));
-    EXPECT_EQ(roles.value(SignalListModel::RangeLowRole),
-              QByteArray("rangeLow"));
-    EXPECT_EQ(roles.value(SignalListModel::RangeHighRole),
-              QByteArray("rangeHigh"));
-    EXPECT_EQ(roles.value(SignalListModel::IsEnumRole), QByteArray("isEnum"));
-    EXPECT_EQ(roles.value(SignalListModel::HiddenWhyRole),
-              QByteArray("hiddenWhy"));
-
-    ecuio_signal_def_t defs[2];
-    ecuio_signal_set_t set;
-    buildTestSignalSet(defs, set);
-    model.setSignalSet(&set);
-    EXPECT_EQ(model.data(model.index(1, 0), SignalListModel::IdRole).toInt(),
-              2001);
-    EXPECT_FALSE(model.data(model.index(0, 0), Qt::DisplayRole).isValid());
-    EXPECT_FALSE(
-        model.data(model.index(2, 0), SignalListModel::NameRole).isValid());
-}

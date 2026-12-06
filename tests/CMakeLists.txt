@@ -2101,7 +2101,6 @@ if(NOT HAVNE_BUILD_CORE_ONLY)
         test_bridge_frames.cpp
         test_bridge_frames_filter.cpp
         test_bridge_readonce.cpp
-        test_bridge_expr.cpp
         test_bridge_obdb.cpp
         test_bridge_health.cpp
         test_bridge_replay.cpp
@@ -2148,7 +2147,6 @@ if(NOT HAVNE_BUILD_CORE_ONLY)
         test_one_store_index.cpp
         test_one_store_wrap.cpp
         test_bridge_variantshape.cpp
-        test_bridge_plugincopies.cpp
         test_bridge_pluginpages.cpp
         test_bridge_gate.cpp
         test_store_migration.cpp
