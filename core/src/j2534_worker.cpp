@@ -231,9 +231,12 @@ void send_aside(ecuio_j2534_transport* t, ecuio_request_engine& e)
     pack_be32(msg, e.aside_tx);
     memcpy(msg + J2534_ADDR_LEN, e.aside, e.aside_len);
     uint32_t written = 0;
-    (void)ecuio_j2534_write_frame(
+    const ecuio_status_t wst = ecuio_j2534_write_frame(
         t->handle, t->channel, msg, J2534_ADDR_LEN + e.aside_len,
         t->chans[0].addr_flags | ECUIO_PT_TX_ISO15765_FRAME_PAD, 0, &written);
+    if (wst != ECUIO_OK || written < 1) {
+        e.aside_len = 0;
+    }
 }
 
 /* Backoff-aware sleep, abortable within 20 ms of a stop request:

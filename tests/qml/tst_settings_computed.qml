@@ -363,6 +363,14 @@ TestCase {
         const note = find(page, "formReplaces")
         verify(note.visible, "Boost is obd2's")
         compare(note.text, "obd2 has a signal named Boost: this one replaces it by name. Put this one on a gauge to show it.")
+        const picked = () => page.picksPart.picks.indexOf("obd2") >= 0
+        const was = picked()
+        page.picksPart.togglePick("obd2")
+        tryVerify(() => picked() !== was, 2000, "obd2 is picked or unpicked")
+        verify(note.visible, "the note holds whether the vehicle reads obd2 or not")
+        compare(note.text, "obd2 has a signal named Boost: this one replaces it by name. Put this one on a gauge to show it.")
+        page.picksPart.togglePick("obd2")
+        tryVerify(() => picked() === was, 2000, "obd2 is as it was")
         find(page, "formName").text = "Boost gauge"
         verify(!note.visible, "another name replaces nothing")
         find(page, "formName").text = "Boost"

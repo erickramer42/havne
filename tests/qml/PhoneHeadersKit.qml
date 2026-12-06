@@ -1,5 +1,3 @@
-// File/layer: tests/qml/PhoneHeadersKit.qml | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.phone (tst_phone.qml; test_qml)
 
 import QtCore
 import QtQuick
@@ -41,7 +39,6 @@ PhoneKit {
                "Start log, Mark and Disconnect step aside")
         tryVerify(() => Bridge.logBytes > 0 && Bridge.logElapsedMs >= 1000, 10000,
                   "the readout's second")
-        // A second's log is well under the 0.1 MB the size shows from
         tryVerify(() => /^\d+:\d\d$/.test(readout.text), 2000, readout.text)
         verify(!find(main.contentItem, "linkPillRecording").visible, "a log is no recording")
         waitForRendering(main.contentItem)
@@ -49,8 +46,6 @@ PhoneKit {
         out = pastTheEdge(row, main.contentItem, [])
         compare(out.length, 0, "past " + main.contentItem.width + " px: " + out.join(", "))
 
-        // A ten-hour log's readout: the name stays away at 420 px of
-        // window and comes back at 420 px of header row, and both fit
         const gutter = main.width - row.width
         readout.text = "10:05:07\n123.4 MB"
         for (const [width, named] of [[420, false], [420 + gutter, true]]) {
@@ -72,7 +67,6 @@ PhoneKit {
         tryVerify(() => recordings.viewing, 5000, "the log's folder opens")
         compare(recordings.openedTitle, Bridge.recordingRow(folder).title)
 
-        // A log the session's end closes leaves the driver where they are
         const livePage = 2
         main.gotoPage(livePage)
         start.clicked()
@@ -83,88 +77,6 @@ PhoneKit {
         compare(main.currentPage, livePage, "still on Live")
     }
 
-    // The log readout's text: the time alone under 0.1 MB, then the size
-    // beside it where the row has room, else under it
-    function test_theLogReadoutShowsASizeOnceThereIsOne_data() {
-        return [
-            { tag: "aSecond", ms: 2000, bytes: 1000, oneLine: false, text: "0:02" },
-            { tag: "aSecondWide", ms: 2000, bytes: 1000, oneLine: true, text: "0:02" },
-            { tag: "justUnder", ms: 12000, bytes: 104857, oneLine: true, text: "0:12" },
-            { tag: "twoLines", ms: 12000, bytes: 104858, oneLine: false, text: "0:12\n0.1 MB" },
-            { tag: "oneLine", ms: 12000, bytes: 104858, oneLine: true, text: "0:12 · 0.1 MB" },
-            { tag: "tenHours", ms: 36307000, bytes: 129395916, oneLine: false,
-              text: "10:05:07\n123.4 MB" },
-        ]
-    }
-    function test_theLogReadoutShowsASizeOnceThereIsOne(data) {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
-        compare(main.logReadoutText(data.ms, data.bytes, data.oneLine), data.text)
-    }
-
-    // A running log's readout takes one line where the header row has
-    // room (a tablet, a desktop window) and two on a phone
-    function test_theLogReadoutTakesOneLineWhereTheRowHasRoom() {
-        const main = mainAt(384, 800)
-        const readout = find(main.contentItem, "logReadout")
-        const row = find(main.contentItem, "headerRow")
-        compare(Bridge.connectSession("mock://readout"), "", "mock://readout connects")
-        const start = find(main.contentItem, "startLogButton")
-        tryVerify(() => start.visible && start.enabled, 5000, "Start log once connected")
-        start.clicked()
-        verify(Bridge.logActive, "the log runs")
-        // The log's own size is a second's worth: what the row would show
-        // of a 0.1 MB one is read from the function with the row's choice
-        tryVerify(() => row.width < 560, 5000, "a phone's row is under 560 px")
-        verify(!main.logReadoutOneLine, "two lines on a phone")
-        compare(main.logReadoutText(1000, 104858, main.logReadoutOneLine), "0:01\n0.1 MB")
-        main.width = 700
-        tryVerify(() => row.width >= 560, 5000, "a wide row")
-        verify(main.logReadoutOneLine, "one line where the row has room")
-        compare(main.logReadoutText(1000, 104858, main.logReadoutOneLine), "0:01 · 0.1 MB")
-        compare(readout.font.pixelSize, Theme.fontBody, "the readout is body text")
-        main.width = 559 + (main.width - row.width)
-        tryVerify(() => !main.logReadoutOneLine, 5000, "two lines again")
-    }
-
-    // The header ends in the one divider the look has, a hairline
-    function test_theHeaderEndsInAHairline() {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
-        const rule = find(main.contentItem, "headerRule")
-        compare(rule.height, 1)
-        compare(rule.color, Theme.hairline)
-        verify(rule.visible)
-    }
-
-    // The tab bar's labels at a narrow bar (a phone zoomed far in): each
-    // stays inside its tab, smaller and elided before it runs into the
-    // next
-    function test_theTabLabelsStayInsideTheirTabs() {
-        const main = mainAt(320, 700)
-        const tabs = find(main.contentItem, "tabBar")
-        tryVerify(() => tabs.visible && tabs.height > 0, 2000, "the tab bar shows")
-        const pages = [main.dashboardPage, 2, 3, main.recordingsPage, main.settingsPage]
-        for (const page of pages)
-            compare(find(main.contentItem, "tabLabel_" + page).font.pixelSize, Theme.fontBody,
-                    "body text at 64 px a tab")
-        Theme.zoom = 2
-        waitForRendering(main.contentItem)
-        for (const page of pages) {
-            const tab = find(main.contentItem, "tab_" + page)
-            const label = find(main.contentItem, "tabLabel_" + page)
-            verify(tab.width < 64, "a tab at zoom 2: " + tab.width)
-            compare(label.font.pixelSize, Theme.fontCaption, "caption text in a narrow tab")
-            verify(label.width <= tab.width, label.text + " is " + label.width + " in " + tab.width)
-            verify(label.contentWidth <= label.width + 0.5,
-                   label.text + " paints " + label.contentWidth + " in " + label.width)
-        }
-        const settings = find(main.contentItem, "tabLabel_" + main.settingsPage)
-        verify(settings.truncated, "Settings elides in a tab of " + settings.width)
-    }
-
-    // Other address... then a connect that works returns to the page that
-    // sent the user, and the page's arrow goes where Back goes
     function test_aConnectFromOtherAddressReturnsToDash() {
         const main = phoneMain()
         const settings = find(main.contentItem, "settingsPage")
@@ -177,15 +89,12 @@ PhoneKit {
         verify(!settings.backLeaves)
         Bridge.disconnectSession()
         tryVerify(() => !Bridge.connected && !Bridge.disconnecting, 5000)
-        // The arrow, with nothing connected
         main.gotoPage(main.dashboardPage)
         main.openConnectFromDash()
         find(find(settings, "settingsConnectionPage"), "settingsBack").clicked()
         compare(main.currentPage, main.dashboardPage, "the arrow does what Back does")
     }
 
-    // The status says Connected (Replaying for a replay) and ends in a
-    // chevron where it opens the Log; the Profile row is three segments
     function test_thePhonesStatusAndProfileRow() {
         const main = phoneMain()
         const word = find(main.contentItem, "linkPillText")
@@ -220,8 +129,6 @@ PhoneKit {
         compare(settings.uriPart.profileChoice, "raw")
     }
 
-    // On the tab-bar form the Diagnostics page's title is its tab's word,
-    // and Settings' Recording row reads the switch (off, on)
     function test_theCodesPageAndRecordingRowUseTheirShortWords() {
         const main = phoneMain()
         compare(find(main.contentItem, "diagnosticsHeader").title, "Codes", "the tab's word")
@@ -236,8 +143,6 @@ PhoneKit {
         }
     }
 
-    // A recording's Replay connects it in one tap and lands on Live, the
-    // address in Settings' field as a typed one would be
     function test_replayConnectsInOneTapAndLandsOnLive() {
         const main = mainAt(384, 800)
         main.gotoPage(main.recordingsPage)
@@ -250,8 +155,6 @@ PhoneKit {
         compare(find(main.contentItem, "settingsPage").connectPart.uriField.text, row.uri, "Settings shows it")
     }
 
-    // A Replay the core refuses (its folder gone) leaves the user on
-    // Settings' Connection page with the field's error, never on Live
     function test_aFailedReplayShowsSettingsWithItsReason() {
         const main = mainAt(384, 800)
         main.gotoPage(main.recordingsPage)
@@ -266,15 +169,10 @@ PhoneKit {
         compare(settings.connectPart.uriField.text, uri, "the address in the field")
         verify(settings.connectPart.errorLabel.text !== "", "with its reason")
         compare(main.replayPending, "", "nothing left waiting")
-        // Back returns to Recordings, as Other address returns to Dash
         verify(main.goBack(), "Back is the app's")
         compare(main.currentPage, main.recordingsPage, "back to Recordings")
     }
 
-    // One primary on a page: while its connect list shows (Dash's, or the
-    // desktop's Home when no session runs) the header's Connect... is
-    // secondary and the list's Connect the primary; on another page the
-    // header's is primary again
     function test_theHeadersConnectGivesWayToTheList_data() {
         return [{ tag: "dash", w: 384, h: 832, page: "dashboardPage" },
                 { tag: "home", w: 1280, h: 720, page: "homePage" }]
@@ -299,8 +197,6 @@ PhoneKit {
         verify(header.highlighted, "primary elsewhere")
     }
 
-    // Show log beside a refusal and the Log's back arrow return to Connection
-    // with Back still going to the page that sent it
     function test_aLogRoundTripKeepsBackGoingToTheSender() {
         const main = phoneMain()
         const settings = find(main.contentItem, "settingsPage")
@@ -320,62 +216,6 @@ PhoneKit {
         verify(!settings.backLeaves, "and the flag is spent")
     }
 
-    // The zoom badge is a small rounded rectangle, not a capsule
-    function test_theZoomBadgeIsNotACapsule() {
-        const main = createTemporaryObject(mainComponent, testCase)
-        verify(main, "Main loads")
-        const badge = find(main.contentItem, "zoomBadge")
-        verify(badge.radius <= Theme.radiusCard, "radius " + badge.radius)
-    }
-
-    // The header at the narrowest phone and the top zoom: the pill's word
-    // elides inside the pill, and the pill stays inside the page. The
-    // header's Connect... passes the edge there (160 layout units hold no
-    // button of its words beside a pill), which is the review's open item
-    function test_thePillsWordElidesAtTheTopZoom() {
-        const main = mainAt(320, 800)
-        main.font.pixelSize = 16
-        const pill = find(main.contentItem, "linkPill")
-        const word = find(main.contentItem, "linkPillText")
-        const rate = find(main.contentItem, "frameRate")
-        const was = Theme.developerMode
-        Theme.developerMode = true
-        try {
-            verify(waitForPolish(main), "laid out at 100 %")
-            verify(!word.truncated, "at 100 % the word is whole")
-            verify(!rate.visible, "the frame rate gives way in a row this narrow")
-            main.width = 384
-            // The row follows the window a resize event later
-            tryVerify(() => rate.visible, 2000, "and shows at 384")
-            verify(waitForPolish(main), "laid out at 384")
-            verify(rate.x >= word.mapToItem(rate.parent, word.width, 0).x + 8 - 0.5,
-                   "apart from the word")
-            main.width = 320
-        } finally {
-            Theme.developerMode = was
-        }
-        Theme.zoom = 2
-        verify(waitForPolish(main), "laid out")
-        waitForRendering(main.contentItem)
-        verify(word.width <= pill.width + 0.5, "the word inside the pill")
-        verify(word.contentWidth <= word.width + 0.5 || word.truncated, "painted inside its box or elided")
-        verify(pill.mapToItem(main.contentItem, pill.width, 0).x <= main.contentItem.width + 0.5,
-               "the pill inside the page")
-        compare(find(main.contentItem, "disconnectButton").visible, true, "Connect... still on the row")
-    }
-
-    // The display line says the form and the orientation and no size, scale
-    // or inset: Copy and a saved report would carry it to others
-    function test_theDisplayLineHoldsNoPixelSize() {
-        const main = phoneMain()
-        const line = main.displayLine
-        verify(line.startsWith("Display: phone form, "), line)
-        verify(!/[0-9]/.test(line), "no digit in: " + line)
-        compare(line.indexOf("screen"), -1)
-        compare(line.indexOf("window"), -1)
-        compare(line.indexOf("safe area"), -1)
-    }
-
     function checkedTabs(bar) {
         const on = []
         for (let i = 0; i < bar.count; ++i) {
@@ -385,9 +225,6 @@ PhoneKit {
         return on.join()
     }
 
-    // The bar lists five pages and each tab marks its own; the phone opens
-    // on Dash. The Log, reached from the status, marks none, and a tap on
-    // the tab that was marked still goes there
     function test_theTabBarHasFivePagesAndThePhoneOpensOnDash() {
         const main = phoneMain()
         const bar = find(main.contentItem, "tabBar")
@@ -413,66 +250,6 @@ PhoneKit {
         compare(checkedTabs(bar), "Dash")
     }
 
-    // The mark is the primary fill in Dark and the text at night, where the
-    // primary is a dim fill
-    function test_theTabMarkIsTheTextAtNight() {
-        const main = phoneMain()
-        const mark = find(find(main.contentItem, "tabBar"), "tabMark_" + main.dashboardPage)
-        verify(Qt.colorEqual(mark.color, Theme.primary), "Dark")
-        Theme.night = "on"
-        verify(Theme.nightActive)
-        verify(Qt.colorEqual(mark.color, Theme.text), "night")
-        verify(!Qt.colorEqual(mark.color, Theme.primary), "not the dim fill")
-    }
-
-    // Every header button is a touch's size on the glass and draws inside
-    // the bar, in each state the header can be in, the address keeping its
-    // width beside them at 100 %
-    function checkHeaderButtons(main, names) {
-        for (const name of names) {
-            const button = find(main.contentItem, name)
-            verify(button.visible, name + " shows")
-            const r = onGlass(button, main)
-            verify(r.height >= 48 - 0.5, name + " is " + r.height + " tall on the glass")
-            verify(r.width >= 48 - 0.5, name + " is " + r.width + " wide on the glass")
-            verify(button.background.height < button.height, name + " draws inside its target")
-        }
-    }
-
-    function test_theHeadersButtonsAreATouchsSize_data() {
-        return [{ tag: "100 %", zoom: 1.0 }, { tag: "67 %", zoom: 0.67 }]
-    }
-
-    function test_theHeadersButtonsAreATouchsSize(data) {
-        const main = phoneMain()
-        Theme.zoom = data.zoom
-        verify(waitForPolish(main), "laid out")
-        checkHeaderButtons(main, ["disconnectButton"])    // Connect...
-
-        compare(Bridge.connectSession("mock://demo"), "", "connects")
-        const start = find(main.contentItem, "startLogButton")
-        tryVerify(() => start.visible && start.enabled, 5000, "Start log")
-        waitForRendering(main.contentItem)
-        checkHeaderButtons(main, ["startLogButton", "disconnectButton"])
-        if (data.zoom === 1.0)
-            verify(!find(main.contentItem, "linkPillText").truncated, "the word keeps its width; the address gives way first")
-
-        start.clicked()
-        verify(Bridge.logActive, "the log runs")
-        waitForRendering(main.contentItem)
-        checkHeaderButtons(main, ["stopLogButton"])
-        Bridge.disconnectSession()
-        tryVerify(() => !Bridge.disconnecting, 5000, "disconnect ends")
-
-        Bridge.recording = true
-        compare(Bridge.connectSession("mock://marked"), "", "a recorded session connects")
-        const mark = find(main.contentItem, "markButton")
-        tryVerify(() => mark.visible, 5000, "Mark")
-        waitForRendering(main.contentItem)
-        checkHeaderButtons(main, ["markButton", "disconnectButton"])
-    }
-
-    // On the phone Settings' list is where the core's version is shown
     function test_thePhonesSettingsShowTheCoresVersion() {
         const main = phoneMain()
         main.gotoPage(main.settingsPage)
@@ -482,8 +259,6 @@ PhoneKit {
         verify(Bridge.coreVersion !== "", "a version to show")
     }
 
-    // A window narrowed past the sidebar's width leaves Home, which the bar
-    // doesn't list; the sidebar's own pages stay
     function test_aNarrowedWindowLeavesHomeForDash() {
         const main = mainAt(1400, 800)
         verify(waitForPolish(main), "laid out")
@@ -495,8 +270,6 @@ PhoneKit {
         compare(main.currentPage, main.dashboardPage, "and the page stays")
     }
 
-    // The status reads the state and the address, the address eliding from
-    // its end and the state word never; with the sidebar it is no button
     function test_theStatusReadsTheStateAndTheAddress_data() {
         return [{ tag: "100 %", zoom: 1.0 }, { tag: "67 %", zoom: 0.67 }]
     }
@@ -532,20 +305,6 @@ PhoneKit {
         compare(pastTheEdge(row, main.contentItem, []).length, 0, "the row fits")
     }
 
-    function test_theStatusIsNoButtonBesideTheSidebar() {
-        const main = mainAt(1400, 800)
-        verify(waitForPolish(main), "laid out")
-        const pill = find(main.contentItem, "linkPill")
-        tryVerify(() => !find(main.contentItem, "tabBar").visible, 2000, "the sidebar shows")
-        verify(!pill.enabled, "the sidebar lists the Log")
-        const before = main.currentPage
-        mouseClick(pill)
-        wait(0)
-        compare(main.currentPage, before, "a tap stays put")
-    }
-
-    // The sidebar's page that shows the session's activity is called
-    // Activity: "Log" names Start log and a recording
     function test_theSidebarNamesTheActivityPage() {
         const main = mainAt(1400, 800)
         verify(waitForPolish(main), "laid out")

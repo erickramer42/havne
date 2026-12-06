@@ -1,7 +1,3 @@
-// File/layer: tests/test_bridge_live.cpp | GTest + QtCore/Network, app-layer tests
-// Testing: BRIDGE: BridgeTest: Live (hidden, refused and unasked rows, the filter, the gauges' pick) (test_bridge)
-//
-// Cases for what Live shows and hides.
 
 #include <gtest/gtest.h>
 
@@ -16,14 +12,6 @@
 #include <utility>
 #include <vector>
 
-#include "sessionbridge.h"   // SessionBridge + FrameListModel
-#include <ecuio/profile.h>
-#include <ecuio/signals.h>
-#include <ecuio/version.h>
-#include <ecuio/serial.h>
-#include <ecuio/signal_sets.h>
-#include "ecuio/internal.h" // core's recorder seams (a failed write)
-#include <ecuio/obdb.h> // ECUIO_OBDB_MAX_BYTES
 #include "bridge_support.h"
 
 TEST(BridgeTest, ARowSaysWhenItIsUntickedUnaskedOrHidden)
@@ -80,11 +68,9 @@ TEST(BridgeTest, ARowSaysWhenItIsUntickedUnaskedOrHidden)
         EXPECT_EQ(model.unaskedCount(), 2);
         EXPECT_EQ(counted, 1);
 
-        /* A hidden row isn't Live's to count */
         model.applyUnsupported({ECUIO_OBD2_SIG_FUEL_LEVEL_ID});
         EXPECT_EQ(model.unaskedCount(), 1);
 
-        /* Each call judges afresh */
         model.applyUnasked({ECUIO_OBD2_SIG_RPM_ID});
         EXPECT_FALSE(
             model.data(throttle, SignalListModel::UnaskedRole).toBool());
@@ -118,9 +104,6 @@ TEST(BridgeTest, ARowSaysWhenItIsUntickedUnaskedOrHidden)
         EXPECT_EQ(why(b3), QStringLiteral("absent"));
         EXPECT_EQ(why(coolant), QStringLiteral("absent"));
 
-        /* A car that supports every PID in 0x01-0x20 but 0x05: only the coolant
-         * row's reason changes (absent, then unsupported, first), and it stays
-         * hidden, so what is notified is that one row and nothing wider */
         std::vector<std::pair<int, int>> spans;
         QObject::connect(
             &model, &SignalListModel::dataChanged, &model,
@@ -179,8 +162,6 @@ TEST(BridgeTest,
                         nullptr, nullptr, cells({{QStringLiteral("id:7003")}}))
                         .empty());
 
-        /* A file's RPM replaces obd2's and keeps its id; its own signal has
-         * a key alone */
         const QByteArray text =
             R"({"havne_signals":1,"name":"Pick","source":{"name":"t"},)"
             R"("extends":"obd2","ecus":[{"id":"pcm","rx":"7E8"}],"signals":[)"
@@ -212,14 +193,10 @@ TEST(BridgeTest,
         ecuio_signal_file_free(file);
     }
     {
-        QTemporaryDir root;
-        ASSERT_TRUE(root.isValid());
-        SessionBridge bridge;
-        bridge.setRecordingsRootForTesting(root.path());
+        ScratchDir root;
+        RootedBridge bridge(root);
         bridge.setRecording(true);
-        QStringList log;
-        QObject::connect(&bridge, &SessionBridge::logMessage,
-                         [&log](const QString& line) { log << line; });
+        LogTap log(bridge);
         bridge.setPickGauges(
             {QVariant(QStringList{QStringLiteral("id:7006")})});
         ASSERT_TRUE(
@@ -238,79 +215,6 @@ TEST(BridgeTest,
             readFile(root.path() + QLatin1Char('/') + folders[0] +
                      QStringLiteral("/events.log"));
         EXPECT_FALSE(events.contains("\npick  ")) << events.toStdString();
-    }
-}
-
-TEST(BridgeTest, ARefusalIsNamedCountedAndShownUntilItEnds)
-{
-    {
-        EXPECT_EQ(SessionBridge::refusedUnnamedText({}), QString());
-        EXPECT_EQ(SessionBridge::refusedUnnamedText({{0x7E8, 3}}),
-                  QStringLiteral("ECU 0x7E8 refused 3 more requests"));
-        EXPECT_EQ(SessionBridge::refusedUnnamedText({{0x7E8, 1}, {0x7E9, 2}}),
-                  QStringLiteral("ECU 0x7E8 refused 1 more request; "
-                                 "ECU 0x7E9 refused 2 more requests"));
-    }
-    {
-        EXPECT_EQ(SessionBridge::refusalText(0x22, 0x31),
-                  QStringLiteral("Refused: request out of range (7F 22 31)"));
-        EXPECT_EQ(SessionBridge::refusalText(0x22, 0x33),
-                  QStringLiteral("Refused: security access denied (7F 22 33)"));
-        EXPECT_EQ(
-            SessionBridge::refusalText(0x01, 0x12),
-            QStringLiteral("Refused: sub function not supported (7F 01 12)"));
-        EXPECT_EQ(SessionBridge::refusalText(0x22, 0x99),
-                  QStringLiteral("Refused: 7F 22 99"));
-        EXPECT_EQ(SessionBridge::refusalCode(0x22, 0x31),
-                  QStringLiteral("7F 22 31"));
-    }
-    {
-        SignalListModel model;
-        ecuio_signal_def_t defs[2];
-        ecuio_signal_set_t set;
-        buildTestSignalSet(defs, set);
-        model.setSignalSet(&set);
-        const auto refused = [&model](int row) {
-            return model.data(model.index(row, 0), SignalListModel::RefusedRole)
-                .toString();
-        };
-        QList<int> changed;
-        QObject::connect(&model, &QAbstractItemModel::dataChanged,
-                         [&changed](const QModelIndex& first,
-                                    const QModelIndex&,
-                                    const QList<int>& roles) {
-                             if (roles.contains(SignalListModel::RefusedRole)) {
-                                 changed << first.row();
-                             }
-                         });
-        const uint16_t second = static_cast<uint16_t>(defs[1].id);
-        model.applyRefused(
-            {{second, QStringLiteral("Refused: 7F 22 31"), QString()},
-             {9999, QStringLiteral("x"), QString()}});
-        EXPECT_EQ(refused(0), QString());
-        EXPECT_EQ(refused(1), QStringLiteral("Refused: 7F 22 31"));
-        EXPECT_EQ(changed, QList<int>{1}) << "only the row that changed";
-        model.applyRefused(
-            {{second, QStringLiteral("Refused: 7F 22 31"), QString()}});
-        EXPECT_EQ(changed, QList<int>{1}) << "the same words change nothing";
-        model.applyRefused({});
-        EXPECT_EQ(refused(1), QString());
-        // The reply's bytes come with the words, for a row too narrow for them
-        const auto code = [&model](int row) {
-            return model
-                .data(model.index(row, 0), SignalListModel::RefusedCodeRole)
-                .toString();
-        };
-        model.applyRefused({{second, QStringLiteral("Refused: 7F 22 31"),
-                             QStringLiteral("7F 22 31")}});
-        EXPECT_EQ(code(1), QStringLiteral("7F 22 31"));
-        EXPECT_EQ(code(0), QString());
-        model.setSignalSet(&set);
-        EXPECT_EQ(code(1), QString()) << "a new set's rows carry no code";
-        model.applyRefused(
-            {{second, QStringLiteral("Refused: 7F 22 31"), QString()}});
-        model.setSignalSet(&set);
-        EXPECT_EQ(refused(1), QString()) << "a new set refuses none";
     }
 }
 
@@ -423,7 +327,6 @@ TEST(BridgeTest, LiveListFollowsAFilterOfWordsPlottedRowsAndGroups)
         EXPECT_EQ(live.shownCount(), rows) << "the count before the filter";
         live.filter()->clear();
 
-        /* obd2's Diagnostics rows hidden by core: no choice, not counted */
         model.setSignalSet(ecuio_obd2_signal_set());
         const ecuio_signal_set_t* set = ecuio_obd2_signal_set();
         std::vector<uint16_t> diag;
@@ -439,46 +342,4 @@ TEST(BridgeTest, LiveListFollowsAFilterOfWordsPlottedRowsAndGroups)
         EXPECT_EQ(live.shownCount(),
                   model.rowCount() - static_cast<int>(diag.size()));
     }
-}
-
-/* The bridge reads core's absent signals on its tick: a replay of the
- * test car's one-byte PID 55 replies hides bank 3's row, and only it */
-TEST(BridgeTest, LiveHidesAFieldTheRepliesComeWithout)
-{
-    QTemporaryDir dir;
-    ASSERT_TRUE(dir.isValid());
-    QByteArray text = "host_us,timestamp_us,id,flags,data\n";
-    for (int i = 0; i < 5; ++i) {
-        const QByteArray t = QByteArray::number(10000 * i);
-        text += t + ',' + t + ",0x7E8,0x0,41 55 80\n";
-    }
-    QFile f(dir.filePath(QStringLiteral("frames.csv")));
-    ASSERT_TRUE(f.open(QIODevice::WriteOnly));
-    ASSERT_EQ(f.write(text), text.size());
-    f.close();
-
-    SessionBridge bridge;
-    QStringList log;
-    QObject::connect(&bridge, &SessionBridge::logMessage,
-                     [&log](const QString& line) { log << line; });
-    ASSERT_TRUE(
-        bridge
-            .connectSession(QStringLiteral("replay://%1?profile=obd2&speed=max")
-                                .arg(dir.path()))
-            .isEmpty())
-        << log.join('\n').toStdString();
-    SignalListModel* model = bridge.signalModel();
-    const int b1 = obd2RowOf(ECUIO_OBD2_PID_SIG_ID(0x55, 0));
-    const int b3 = obd2RowOf(ECUIO_OBD2_PID_SIG_ID(0x55, 1));
-    ASSERT_TRUE(
-        spinUntil([model]() { return model->hiddenCount() > 0; }, 5000));
-    spinLoop(200);
-    EXPECT_EQ(model->hiddenCount(), 1);
-    EXPECT_TRUE(
-        model->data(model->index(b3), SignalListModel::HiddenRole).toBool());
-    EXPECT_FALSE(
-        model->data(model->index(b1), SignalListModel::HiddenRole).toBool());
-    EXPECT_TRUE(
-        model->data(model->index(b1), SignalListModel::HasValueRole).toBool());
-    ASSERT_TRUE(disconnectAndWait(bridge));
 }

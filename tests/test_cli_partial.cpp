@@ -1,10 +1,3 @@
-// File/layer: tests/test_cli_partial.cpp | test_cli, Qt-free, C++17
-// Testing: UNIT: CliPartialTest (test_cli)
-//
-// cli/partial_file.h: a partial of the call's own, created exclusively,
-// that leaves another writer's partial alone, and the refusal once every
-// name is taken. Each case works in a folder of its own under TEMP/TMPDIR,
-// removed at the end.
 
 #include "partial_file.h"
 
@@ -20,7 +13,6 @@
 namespace fs = std::filesystem;
 
 namespace {
-
 struct Folder {
     fs::path root;
     Folder() : root(fs::temp_directory_path() / temp_name("havne-cli-partial"))
@@ -50,7 +42,6 @@ std::string read(const std::string& name)
     return std::string(std::istreambuf_iterator<char>(in), {});
 }
 
-// Every name taken: refused with EEXIST, nothing made, nothing touched
 TEST(CliPartialTest, EveryNameTakenIsRefused)
 {
     Folder f;

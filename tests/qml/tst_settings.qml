@@ -185,7 +185,6 @@ SettingsKit {
         compare(logSpy.count, 1, "the Log asked for")
     }
 
-    // Enter in the address field asks the connect the button refuses
     function test_enterWhileARelayRunsConnectsNothing() {
         const page = createPage()
         compare(Relay.start("elm327://bt:00:11:22:33:44:55", 0), "", "the relay starts")

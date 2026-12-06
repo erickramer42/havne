@@ -227,17 +227,8 @@ ecuio_status_t ecuio_j2534_sur_start_msg_filter(ecuio_j2534_sur_handle_t* h,
     if (filter_type == ECUIO_PT_FLOW_CONTROL_FILTER && flow_control == nullptr) {
         return ECUIO_ERR_NULL_ARGUMENT;
     }
-    if (mask_len < 1 || mask_len > ECUIO_SUR_FILTER_PATTERN_MAX ||
-        mask_len != pattern_len) {
-        return ECUIO_ERR_INVALID_ARGUMENT;
-    }
-    if (fc_len > ECUIO_SUR_FILTER_PATTERN_MAX) {
-        return ECUIO_ERR_INVALID_ARGUMENT;
-    }
-    if (filter_type == ECUIO_PT_FLOW_CONTROL_FILTER && fc_len != mask_len) {
-        return ECUIO_ERR_INVALID_ARGUMENT;
-    }
-    if (filter_type != ECUIO_PT_FLOW_CONTROL_FILTER && fc_len != 0) {
+    if (!ecuio_sur_filter_lengths_ok(filter_type, mask_len, pattern_len,
+                                     fc_len)) {
         return ECUIO_ERR_INVALID_ARGUMENT;
     }
     *out_filter_id = 0;

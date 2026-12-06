@@ -384,7 +384,7 @@ TestCase {
         compare(SessionLabel.address(data.from), data.to)
     }
 
-    readonly property var pluginNames: ({ "plugin.daily.base": "Daily driver extras" })
+    readonly property var pluginNames: ({ "plugin.daily.base": "Daily driver extras", "vehicle.set": "Project car" })
 
     function test_reads_data() {
         return [

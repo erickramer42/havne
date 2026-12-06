@@ -831,10 +831,11 @@ int wmain(int argc, wchar_t* argv[])
                                           resp.data, &resp.data_len);
             break;
         case ECUIO_SUR_OP_START_FILTER:
-            /* Trust boundary: validate filter pattern lengths */
-            if (req.u.start_filter.mask_len > ECUIO_SUR_FILTER_PATTERN_MAX ||
-                req.u.start_filter.pattern_len > ECUIO_SUR_FILTER_PATTERN_MAX ||
-                req.u.start_filter.fc_len > ECUIO_SUR_FILTER_PATTERN_MAX ||
+            /* Trust boundary: the loader's length rule, judged again */
+            if (!ecuio_sur_filter_lengths_ok(req.u.start_filter.filter_type,
+                                             req.u.start_filter.mask_len,
+                                             req.u.start_filter.pattern_len,
+                                             req.u.start_filter.fc_len) ||
                 refuse_before_open("OP_START_FILTER", true)) {
                 resp.status = ECUIO_PT_STATUS_FAILED;
                 break;

@@ -1957,7 +1957,7 @@ jobs:
             systemtap-sdt-dev bpftrace ninja-build mold
           cmake -B build -G Ninja -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR" -DPython3_EXECUTABLE="$RUNNER_TEMP/py/bin/python" \
             -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache -DCMAKE_LINKER_TYPE=MOLD
-          cmake --build build --target havne test_bridge bench_bridge test_qml havne-cli ecuio
+          cmake --build build --target havne test_bridge bench_bridge test_qml havne-cli ecuio cli_write_fixture
           echo "Compiler cache tier: $SCCACHE_TIER" >> "$GITHUB_STEP_SUMMARY"
           sccache --show-stats | tee -a "$GITHUB_STEP_SUMMARY"
           misses=$(sccache --show-stats | awk '/^Cache misses +[0-9]/ {print $3; exit}')

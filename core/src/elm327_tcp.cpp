@@ -4,6 +4,8 @@
 
 #include "elm327_tcp.h"
 
+#include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <new>
@@ -187,9 +189,20 @@ readiness wait_on(sock_t s, bool for_write, uint32_t timeout_ms)
     pollfd p{};
     p.fd = s;
     p.events = for_write ? POLLOUT : POLLIN;
-    const int r = poll(&p, 1, static_cast<int>(timeout_ms));
+    const auto deadline = std::chrono::steady_clock::now() +
+                          std::chrono::milliseconds(timeout_ms);
+    int r = 0;
+    for (;;) {
+        const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(
+            deadline - std::chrono::steady_clock::now());
+        r = poll(&p, 1,
+                 static_cast<int>((std::max<long long>)(left.count(), 0)));
+        if (r >= 0 || errno != EINTR) {
+            break;
+        }
+    }
     if (r < 0) {
-        return (errno == EINTR) ? readiness::timeout : readiness::failed;
+        return readiness::failed;
     }
     if (r == 0) {
         return readiness::timeout;
@@ -338,11 +351,11 @@ ecuio_status_t connect_within(sock_t s, uint32_t ip, uint16_t port, char* why,
         describe(e, why, why_cap);
         return ECUIO_ERR_LOAD_FAILED;
     }
-    if (wait_on(s, true, ELM327_TCP_CONNECT_MS) == readiness::timeout) {
+    const readiness ready = wait_on(s, true, ELM327_TCP_CONNECT_MS);
+    if (ready == readiness::timeout) {
         set_why(why, why_cap, kNoAnswer);
         return ECUIO_ERR_LOAD_FAILED;
     }
-    /* Ready or failed, the socket's own error says which */
     int err = 0;
     socklen_t len = sizeof(err);
     if (getsockopt(s, SOL_SOCKET, SO_ERROR, reinterpret_cast<char*>(&err),
@@ -351,6 +364,10 @@ ecuio_status_t connect_within(sock_t s, uint32_t ip, uint16_t port, char* why,
     }
     if (err != 0) {
         describe(err, why, why_cap);
+        return ECUIO_ERR_LOAD_FAILED;
+    }
+    if (ready == readiness::failed) {
+        set_why(why, why_cap, "the connection failed");
         return ECUIO_ERR_LOAD_FAILED;
     }
     return ECUIO_OK;

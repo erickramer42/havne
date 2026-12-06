@@ -1,21 +1,3 @@
-# File/layer: tests/cli_transfer_interrupt.py | test-only, Python 3.8+, no packages
-# Testing: HARNESS (ctest CliTransferRunTest.interrupts): havne-cli
-#          export, import and health report stopped by an interrupt
-#
-#   python tests/cli_transfer_interrupt.py <mode>[,<mode>...] <havne-cli> <recording>
-#   (modes: interrupt, interrupt-twice, interrupt-late)
-#
-# interrupt: an export to pcapng, a folder copy, a CSV's sizing, a wide
-# CSV and its sizing during their named columns' check, a wide CSV at an
-# interval during its sweep's sizing, an import of a candump log and of a
-# CSV, and a recording's health report, each held at its first ask
-# (HAVNE_CLI_EXPORT_HOLD_MS, which names that ask on stderr: the wide
-# CSVs' must be the check's, the interval's the interval check's, an
-# import's the import's, the report's the health report's) and stopped by
-# Ctrl+Break or SIGINT once held, end within a few seconds with an
-# interrupted end line and exit 1, nothing at the file or folder named and
-# no partial beside it; exit 77 where there's no console to send the event
-# through.
 
 import json
 import os
@@ -29,22 +11,12 @@ import time
 from cli_kit import run_modes
 from cli_transfer_kit import LOG, partial_left
 
-
-# Long enough that a stop the export never asks about fails the case
 HOLD_MS = 20000
-# How long a run may take to reach its first ask and say it holds there
 HELD_WAIT_S = 30
 
-
-# The run's deadline after its second interrupt
 TWICE_WITHIN_S = 2
 
-
 def twice(cli, args, where):
-    """args run held at the first ask, deaf to the first interrupt
-    (HAVNE_CLI_EXPORT_HOLD_DEAF), then interrupted twice half a second
-    apart: the second ends the process at once, exit 1, its last line the
-    end line. None, a failure's words, or "skip" with no console"""
     env = dict(os.environ)
     env["HAVNE_CLI_EXPORT_HOLD_MS"] = str(HOLD_MS)
     env["HAVNE_CLI_EXPORT_HOLD_DEAF"] = "1000"
@@ -91,7 +63,6 @@ def twice(cli, args, where):
           f"{time.monotonic() - sent:.2f} s after it")
     return None
 
-
 def interrupt_twice(cli, recording):
     with tempfile.TemporaryDirectory(prefix="havne-cli-int2-") as root:
         log = os.path.join(root, "bus.log")
@@ -118,16 +89,9 @@ def interrupt_twice(cli, recording):
           "recording's health report at once")
     return 0
 
-
-# How long a run waits once core's call has returned
 TAIL_MS = 1500
 
-
 def late(cli, args, where, result, made):
-    """args run to the end of core's call and held there
-    (HAVNE_CLI_EXPORT_TAIL_HOLD_MS), then interrupted twice: the run is
-    done, so it ends as it would have, its result line whole, exit 0, no
-    end line. None, a failure's words, or "skip" with no console"""
     env = dict(os.environ)
     env["HAVNE_CLI_EXPORT_TAIL_HOLD_MS"] = str(TAIL_MS)
     kw = {"stdout": subprocess.PIPE, "stderr": subprocess.PIPE,
@@ -175,13 +139,7 @@ def late(cli, args, where, result, made):
           f"changed nothing")
     return None
 
-
 def canceled_late(cli, recording, root):
-    """A column check canceled by the first interrupt, then held before the
-    end line (HAVNE_CLI_EXPORT_TAIL_HOLD_MS) and interrupted again: the
-    second interrupt changes nothing, so the run waits out its hold and
-    writes the one interrupted end line, exit 1, nothing made. None, a
-    failure's words, or "skip" with no console"""
     out_csv = os.path.join(root, "late-check.csv")
     env = dict(os.environ)
     env["HAVNE_CLI_EXPORT_HOLD_MS"] = str(HOLD_MS)
@@ -243,7 +201,6 @@ def canceled_late(cli, recording, root):
           "column check changed nothing")
     return None
 
-
 def interrupt_late(cli, recording):
     with tempfile.TemporaryDirectory(prefix="havne-cli-int3-") as root:
         log = os.path.join(root, "bus.log")
@@ -281,12 +238,7 @@ def interrupt_late(cli, recording):
           "an import and a recording's health report as they ended")
     return 0
 
-
 def interrupted(cli, args, where):
-    """args run held at the first ask, which must be where's (b"export",
-    b"column check", b"interval check", b"import" or b"health report"),
-    then interrupted:
-    None, a failure's words, or "skip" with no console"""
     env = dict(os.environ)
     env["HAVNE_CLI_EXPORT_HOLD_MS"] = str(HOLD_MS)
     kw = {"stdout": subprocess.PIPE, "stderr": subprocess.PIPE,
@@ -334,19 +286,11 @@ def interrupted(cli, args, where):
     print(f"ok    {case_name(args)}: interrupted, ended {took:.2f} s after it")
     return None
 
-
 def case_name(args):
-    """The command and its options, or the import's kind"""
     return args[0] + " " + " ".join(args[args.index("--format"):]) \
         if "--format" in args else " ".join(args[:2])
 
-
 def interrupt(cli, recording):
-    """Each long command interrupted at its first ask. Core has made
-    nothing by then, so the leftover check here is that first ask's alone;
-    what a stop at each later ask leaves is
-    ExportCancelTest.AStopAtEachAskInTurnLeavesNothingBehind's and
-    ImportCancelTest's"""
     with tempfile.TemporaryDirectory(prefix="havne-cli-int-") as root:
         log = os.path.join(root, "bus.log")
         with open(log, "w", encoding="utf-8", newline="\n") as f:
@@ -377,7 +321,6 @@ def interrupt(cli, recording):
              os.path.join(root, "out.csv"), b"column check"),
             (["export", recording, "--format", "csv", "--estimate",
               "--signal", "Engine RPM"], None, b"column check"),
-            # an interval: the sweep's sizing before the export holds
             (["export", recording, os.path.join(root, "grid.csv"),
               "--format", "csv", "--rows", "100"],
              os.path.join(root, "grid.csv"), b"interval check"),
@@ -402,9 +345,6 @@ def interrupt(cli, recording):
     print("ok    an interrupt stops an export, its sizing, an import and a "
           "recording's health report, leaving nothing")
     return 0
-
-
-
 
 if __name__ == "__main__":
     spec, cli, recording = sys.argv[1], sys.argv[2], sys.argv[3]

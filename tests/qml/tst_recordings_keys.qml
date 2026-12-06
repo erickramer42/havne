@@ -195,6 +195,10 @@ TestCase {
         compare(Object.keys(page.viewAssign).length, ChartViews.viewsMaxSignals)
         verify(!page.panesPart.setPaneOf(rpm, "own:2"), "the 65th is refused")
         compare(Object.keys(page.viewAssign).length, ChartViews.viewsMaxSignals)
+        page.paneMenuSignal = { key: rpm.key, name: rpm.name }
+        page.panesPart.choosePane("own:2")
+        compare(find(page, "paneNote").text, "That signal can't join a pane: a view keeps at most "
+                                             + ChartViews.viewsMaxSignals + " signals")
         // The kept ones survive a write and a read
         tryVerify(() => {
             const kept = ChartViews.viewsParse(storedViews())[page.viewName]

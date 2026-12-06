@@ -466,20 +466,6 @@ inline uint32_t reads(Page* p)
     return static_cast<uint32_t>(InterlockedCompareExchange(&p->reads, 0, 0));
 }
 
-/* Read i's Timeout since the reset; false past those kept or made */
-inline bool recorded_read_timeout(Page* p, uint32_t i, uint32_t* timeout_ms)
-{
-    Guard g(p);
-    *timeout_ms = 0;
-    if (i >= kReadDepth ||
-        i >= static_cast<uint32_t>(
-                 InterlockedCompareExchange(&p->reads, 0, 0))) {
-        return false;
-    }
-    *timeout_ms = p->read_timeouts[i];
-    return true;
-}
-
 /* Write i since the reset; false (and w zeroed) past those kept. */
 inline bool recorded_write(Page* p, uint32_t i, Write* w)
 {
