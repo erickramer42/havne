@@ -21,8 +21,7 @@ Havne reads and logs a car's modules, clears codes and dumps a module's memory, 
 Engineering:
 
 - **Vendor drivers run out of process.** A crashing J2534 driver ends its surrogate, not the app ([ADR-0025](docs/adr/j2534.md)).
-- **Fast paths, measured.** The worker sustains 450,000 to 520,000 frames a second, over 80 times a loaded classic CAN bus; CI gates a floor and two ratios ([load test](docs/performance.md#load-test-the-replay-fixture-through-the-bridge)).
-- **Measured on a real car.** A second controller on the bus showed a 52 ms delay in the adapter read; it was found and removed ([j2534.md](docs/j2534.md)).
+- **Fast paths, measured.** The worker sustains 450,000 to 483,000 frames a second, over 80 times a loaded classic CAN bus; CI gates a floor and two ratios ([load test](docs/performance.md#load-test-the-replay-fixture-through-the-bridge)).
 - **Protocol logic with no I/O, fuzzed.** The request engine, ISO-TP and the ELM327 layer take no I/O or clock, so rules are unit tests ([ADR-0015](docs/adr/requests.md)).
 - **A stable C ABI.** CI compiles the headers as strict C and compares the ABI with the last release's ([ADR-0001](docs/adr/core.md)).
 - **Layering is enforced.** The core never links Qt, and the UI parses no frames ([architecture.md](docs/architecture.md)).

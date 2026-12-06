@@ -31,7 +31,7 @@ The clients over the C ABI: the command-line client, the plugin framework, Pytho
 The Qt-free core and its C ABI: callbacks, backpressure, frame ABI, decoding on the worker, versioning.
 
 - Qt-free core behind a stable C ABI (0001)
-- Callback identity by `(callback (0002)
+- Callback identity by (callback, user_data) pair (0002)
 - Backpressure bounds in-flight frames (0003)
 - Coalesce signal updates to 10 Hz; pull API for the strip chart (0005)
 - Frame ABI v0.3 and the session close/destroy split (0006)
