@@ -1,6 +1,6 @@
 // File/layer: tests/test_key_window.cpp | test_obd2, Qt-free
 // Testing: UNIT: KeyWindowTest (the key's window, core/src/request_talk.h
-//          and the request engine's parts, ADR-0066 section 2.4, with the
+//          and the request engine's parts, ADR-0066, with the
 //          time passed in: what a channel sends between a seed and its
 //          key, and each way the window ends)
 

@@ -265,7 +265,7 @@ inline bool withheld(unsigned pid)
            ((withheld_pids()[pid / 32].load() >> (pid % 32)) & 1u) != 0;
 }
 
-/* A Service 01 request carrying several PIDs (ADR-0039 Appendix A)
+/* A Service 01 request carrying several PIDs (ADR-0039)
  * answered with its first supported PID's record alone, as an ECU that
  * takes one PID per request might. One per process; the fake DLL sets
  * it from ECUIO_FAKE_PACK_FIRST_ONLY on each write, the in-process

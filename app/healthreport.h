@@ -1,7 +1,7 @@
 // File/layer: app/healthreport.h | Qt6 Core, app layer, C++17
 // Testing: BRIDGE: BridgeTest, RecordingViewTest (test_bridge)
 //
-// The health report (ADR-0054's appendix "the health report as built")
+// The health report (ADR-0054)
 // written to the file the user picked, for Diagnostics' and the log
 // viewer's Save report. Core writes only to a path and refuses one that
 // exists, while the picker has already asked about replacing a file and

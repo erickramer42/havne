@@ -1,6 +1,6 @@
 // File/layer: tests/test_bridge_consent.cpp | GTest + QtCore, app-layer tests
-// Testing: BRIDGE: a plugin's consent at connect and its unlock (ADR-0066's
-//          appendix of 2026-11-23, app/consentflow.*), over the fake J2534
+// Testing: BRIDGE: a plugin's consent at connect and its unlock (ADR-0066,
+//          app/consentflow.*), over the fake J2534
 //          DLL with the format-3 plugin test_core's conversation cases build
 //          (conversation_session_support.h), in a settings folder per case
 

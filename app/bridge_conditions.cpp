@@ -18,7 +18,7 @@
 
 using namespace bridgetext;
 
-// ---- Conditions (ADR-0063 sections 6 and 9) ----
+// ---- Conditions (ADR-0063) ----
 
 namespace {
 
@@ -163,7 +163,7 @@ void SessionBridge::attachSessionConditions(ecuio_session_t* session,
     m_conditionsFromRecording = false;
     m_conditionsLines.clear();
     clearConditionStaging();
-    // ADR-0063 decision 12: a replay is judged by its recording's own copy
+    // ADR-0063: a replay is judged by its recording's own copy
     QString unused;
     const ConditionSetPtr own = recordingConditions(uri, &unused);
     QString why;

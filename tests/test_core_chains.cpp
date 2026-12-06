@@ -131,7 +131,7 @@ TEST(CoreTest, ASessionWithNoRotationHasNoTimingRows)
     ecuio_session_destroy(session);
 }
 
-/* ADR-0039 section 6: the test car answers PID 55 with bank 1's byte alone,
+/* ADR-0039: the test car answers PID 55 with bank 1's byte alone,
  * so the bank 3
  * field is absent once ECUIO_ABSENT_AFTER_FRAMES replies have ended
  * before it, and leaves the list when a reply carries it. Bank 1 is
@@ -200,7 +200,7 @@ TEST(CoreTest, AFieldPastEveryReplyIsAbsent)
     ecuio_session_destroy(session);
 }
 
-/* ADR-0027 section 3: the VIN a vehicle is known by: 09 02's text, else
+/* ADR-0027: the VIN a vehicle is known by: 09 02's text, else
  * F190's; letters and digits only, upper case, at 17 characters */
 TEST(CoreTest, TheVinIsService09sThenF190s)
 {

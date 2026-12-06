@@ -22,7 +22,7 @@ constexpr int64_t kCheckMs = 2000;
 
 } // namespace
 
-/* ---- Link terms (ADR-0063 step 6) ---- */
+/* ---- Link terms (ADR-0063) ---- */
 
 namespace {
 
@@ -100,7 +100,7 @@ TEST_F(Elm327SessionTest, ASilentAdapterFiresALinkTermAndItsReturnEndsIt)
     }
 }
 
-/* ADR-0065 section 3: a session on a set that derives more requests than
+/* ADR-0065: a session on a set that derives more requests than
  * a rotation holds says so in its info, asks nothing until a focus
  * picks, then the picks alone, keeps a reply-timing row for each request
  * it has asked, and asks nothing again once the focus ends */

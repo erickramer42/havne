@@ -2,7 +2,7 @@
 // Testing: UNIT: RequestSlotsTest (the cap on requests out at once and the
 //          free slot going to the module due longest: ecuio_engine_slots,
 //          ecuio_engine_out_count and ecuio_engine_slots_full in the engine,
-//          ecuio_engine_next_slot in request_turns.h; ADR-0065 section 11),
+//          ecuio_engine_next_slot in request_turns.h; ADR-0065),
 //          J2534HoldTest's cap cases (j2534_hold_pass at the cap)
 
 #include <gtest/gtest.h>

@@ -2,7 +2,7 @@
 //             every platform
 // Testing: UNIT: RecorderTest, RecordingTest (test_core)
 //
-// What a recording keeps a signal under (ADR-0065 section 9): its key in
+// What a recording keeps a signal under (ADR-0065): its key in
 // format 4, its name before. The recorder, the reader and the exports
 // share the format's predicates, a set's keys and the signal line's text.
 

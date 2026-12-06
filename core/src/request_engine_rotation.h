@@ -1,7 +1,7 @@
 // File/layer: core/src/request_engine_rotation.h | internal, not ABI-exported;
 //             a part of the request engine, included by
 //             request_engine.h, whose description covers it
-// The rotation (ADR-0015) and its rate classes (ADR-0039 section 3):
+// The rotation (ADR-0015) and its rate classes (ADR-0039):
 // the next request, a drop, the duplicates, reply timing's hook.
 // C++17, Qt-free, no platform headers.
 // Testing: UNIT: RequestEngineTest, RequestTimingTest (test_obd2);
@@ -31,7 +31,7 @@ inline void ecuio_engine_time_reply(ecuio_request_engine* e, uint32_t c,
     }
 }
 
-/* ADR-0039 section 3: puts every Service 01 request whose PID fast() turns
+/* ADR-0039: puts every Service 01 request whose PID fast() turns
  * down in the slow class. Other services, and a table never classified,
  * stay fast. */
 inline void ecuio_engine_classify(ecuio_request_engine* e,
@@ -45,7 +45,7 @@ inline void ecuio_engine_classify(ecuio_request_engine* e,
     }
 }
 
-/* ADR-0039 section 3: pairs of fast PIDs that can read one sensor, count pairs
+/* ADR-0039: pairs of fast PIDs that can read one sensor, count pairs
  * of (keep, demote) bytes, which must outlive the engine. Each walk's end
  * judges them on its channel (ecuio_engine_judge_duplicates). */
 inline void ecuio_engine_set_duplicates(ecuio_request_engine* e,
@@ -146,7 +146,7 @@ inline bool ecuio_engine_pid_bit(const uint8_t* bits, uint8_t pid)
     return (bits[(pid - 1) / 8] & (0x80u >> ((pid - 1) % 8))) != 0;
 }
 
-/* ADR-0039 section 3: for each duplicate pair, the demoted PID's request on
+/* ADR-0039: for each duplicate pair, the demoted PID's request on
  * channel c is slow when the channel's answered bitmaps list both PIDs,
  * and fast otherwise (the pairs are of fast PIDs), so a car that answers
  * one form keeps it fast and a later walk judges again. */

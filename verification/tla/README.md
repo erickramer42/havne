@@ -1,7 +1,7 @@
 # The flash journal and recovery in TLA+
 
 `FlashRecovery.tla` is the model of a module's flash, its journal and
-its recovery that [ADR-0068](../../docs/adr/0068-formal-model-of-flash-recovery.md)
+its recovery that [ADR-0068](../../docs/adr/writes.md)
 describes; `FlashRecovery.cfg` checks the safety properties and
 `FlashRecoveryLive.cfg` that every run ends. Run them, and every
 mutant, with:

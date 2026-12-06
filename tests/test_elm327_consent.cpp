@@ -2,7 +2,7 @@
 //             headless CI job (every platform)
 // Testing: HARNESS: Elm327SessionTest (test_elm327)
 //
-// Consent on the fake ELM327 (ADR-0066 section 2.4): the wire log names
+// Consent on the fake ELM327 (ADR-0066): the wire log names
 // a consent applied, or a part withheld for want of one, at start; and
 // an adapter set up to listen at attach is probed and set up again at
 // start once a consent made the session ask.

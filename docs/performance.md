@@ -11,7 +11,7 @@ Result: the worker's lookup and decode cost about 0.13 microseconds a frame at a
 `tests/bench_bridge_*.h` (target `bench_bridge`, built with the tests,
 never run by ctest) measure each thread's work per frame through the
 bridge, by the size of the session's profile:
-- **On the worker** ([ADR-0024](adr/0024-decode-on-the-worker.md)):
+- **On the worker** ([ADR-0024](adr/core.md)):
   `onFrame` (the frame's 4 KB copy and the queued call), core's lookup
   of the defs the frame can match (by its CAN ID and key,
   `core/src/def_index.h`) and their decode into a batch, and the
@@ -54,7 +54,7 @@ On the dev machine, 2026-10-31, with no heavy process running
 - **The tick's update is linear in the profile:** under 0.02 % of the
   GUI thread at 1000 defs and 10 Hz. Each window keeps every signal's
   newest, lowest and highest value
-  ([ADR-0005](adr/0005-coalesced-signal-updates.md)'s appendix).
+  ([ADR-0005](adr/core.md)).
 - **The engine-start fixture under `obd2`** (7,074 frames, 297 s
   recorded, peaking at 1,261 rpm): at `speed=10` and at `max`, no frame
   dropped, and the strip chart's highest RPM is 1,261 at both.
@@ -103,7 +103,7 @@ running (ranges across the runs; milliseconds as median / p99):
   failed (27x, 0.48), where the 10,000 frames a second floor still
   passed at 229,915.
 - **Recorded runs:** the looping run and the 100x pass run again with
-  core's recorder attached ([ADR-0049](adr/0049-recordings-in-core.md)).
+  core's recorder attached ([ADR-0049](adr/recordings.md)).
   The looping pair runs three times, unrecorded and recorded alternated, and
   the best recorded run gates CI at 0.6 of the best unrecorded one
   (0.96 on the dev machine, 471,840 frames a second against 493,534, and
@@ -135,7 +135,7 @@ running (ranges across the runs; milliseconds as median / p99):
   the dev machine.
 - **The looping runs pass the staging's capacity:** at about 400,000
   frames a second the bridge counts most values past it, as
-  [ADR-0024](adr/0024-decode-on-the-worker.md) bounds it; the model
+  [ADR-0024](adr/core.md) bounds it; the model
   still gets each signal's newest value every tick, and only the
   one-pass runs, at the recording's own rate or a multiple, are held to
   timing every value.
@@ -144,13 +144,13 @@ running (ranges across the runs; milliseconds as median / p99):
   more than 80 times a fully loaded classic CAN bus (about 4,500
   frames a second).
 - **At full speed the in-flight cap drops frames**
-  ([ADR-0003](adr/0003-backpressure-bounds-in-flight-frames.md)): a
+  ([ADR-0003](adr/core.md)): a
   one-pass run sends the 7,074 frames in about 15 ms, faster than the
   GUI thread drains them. Five of the ten further runs dropped 1,322
   to 6,074 of them; in the worst the GUI thread waited 22 ms and only
   the cap's 1,000 got through. One looping run in thirteen dropped
   955 of 1.72 million. Every value of a dropped frame still reaches
-  the pages ([ADR-0024](adr/0024-decode-on-the-worker.md)): every
+  the pages ([ADR-0024](adr/core.md)): every
   one-pass run timed all 7,061 values and kept the peak.
 - **One stall in thirteen runs:** in one 100x pass the GUI thread was
   held up once, up to 316 ms for a frame and 359 ms at p99 for a
@@ -159,7 +159,7 @@ running (ranges across the runs; milliseconds as median / p99):
   found. CI's bounds (500 ms and 1,000 ms at p99) have room for a stall
   that size, but not much.
 - **Values wait for the tick, by design**
-  ([ADR-0005](adr/0005-coalesced-signal-updates.md)): paced, the
+  ([ADR-0005](adr/core.md)): paced, the
   median is about half a tick and p99 a tick plus the timer's jitter.
   At full speed a whole pass arrives within milliseconds of a tick and
   waits out the rest of it.
@@ -208,7 +208,7 @@ a `SessionBridge`, recorded and unrecorded alternated, five of 3 s
 each, with the process held to one logical processor on each of three
 physical cores (Windows and Linux; elsewhere the bench says it isn't,
 and where the threads land moves the figures by tens of percent). That
-is the run [ADR-0049](adr/0049-recordings-in-core.md)'s 10% is judged
+is the run [ADR-0049](adr/recordings.md)'s 10% is judged
 on, and the bench fails below 0.9. On the dev machine, 2026-11-03
 (Release; frames a second through the worker, median and range):
 
@@ -262,7 +262,7 @@ Result: an hour opens in 5.9 to 10.0 ms (the fixture's) and 114 to 213 ms (dense
 `tests/bench_recording.cpp` (target `bench_recording`, Qt-free, not in
 ctest) writes two hours into a scratch folder and opens each five
 times, printing the median, fastest, slowest and first open and the
-reader's tables against [ADR-0049](adr/0049-recordings-in-core.md)
+reader's tables against [ADR-0049](adr/recordings.md)
 section 5's bound: section 9's hour (the replay fixture's values laid
 down twelve times, `tests/recording_hour.h`, which `RecordingTest`
 checks) and a dense one, 50 number signals at 10 Hz. `--open <folder>`
@@ -338,7 +338,7 @@ have one), open it, and remove the copies after. On the phone, the
 phone skill's `install local` and `adb push` into
 `Android/data/<package>/files/Documents/Havne/recordings`.
 
-On 2026-11-03 ([ADR-0049](adr/0049-recordings-in-core.md)'s appendix
+On 2026-11-03 ([ADR-0049](adr/recordings.md)
 "the viewer"), charts drawn a second:
 
 | Hour | Laptop, 1020 px plot, 144 Hz screen | Test phone, 344 px plot, 120 Hz screen |
@@ -369,7 +369,7 @@ both, a paint taking about 4.8 ms against 4.1.
 Result: on Linux the stack adds about 0.1 ms, and on Windows J2534 reads a 4 ms reply at the reply.
 
 `tests/bench_timing.cpp` (target `bench_timing`, built with the tests,
-never run by ctest; [ADR-0042](adr/0042-reply-timing.md) section 4)
+never run by ctest; [ADR-0042](adr/requests.md))
 runs an `obd2` session, the rotation alone, through each transport the
 platform has against the fakes' ECU, then prints the session's timing
 report: the fake J2534 DLL as the VX (each reply 4 ms after its write),
@@ -402,7 +402,7 @@ otherwise near idle), packing on, 92 requests in the rotation:
   surrogate's 1 ms timer. A read held
   to its 10 ms slice reads the same reply at 11.3, and at Windows'
   default 15.6 ms step at 16.4
-  ([ADR-0042](adr/0042-reply-timing.md)'s appendix of 2026-11-01 and
+  ([ADR-0042](adr/requests.md) and
   its note of 2026-11-04); a read asked to wait 0 ms, which the VX
   holds about 50 ms, reads a reply past the slice about 50 ms late
   (2026-11-04-two-ecu-car).
@@ -448,7 +448,7 @@ table.
 build/tests/Release/bench_pacing.exe [seconds, default 70]
 ```
 
-[ADR-0042](adr/0042-reply-timing.md)'s appendix of 2026-11-18 says what
+[ADR-0042](adr/requests.md) says what
 the model includes and when a pacing change ships on its figures.
 
 #### Fitted to the car (2026-11-18)
@@ -538,7 +538,7 @@ a six-PID pack of three frames, typed with its count digit, prompts at a
 median 2.7 ms after its write, and `PacingTest` holds the model's within
 10%. Neither 1.1.10.426 (on the desk bus, 2026-11-29) nor 1.1.12.447
 prompts late after a reply of more than one frame; the late prompt of
-about 100 ms ([ADR-0056](adr/0056-analysis-log.md)'s appendix of
+about 100 ms ([ADR-0056](adr/app.md) of
 2026-11-08) is the older firmware's, which the bench's `late_prompt_us`
 and the fake ELM327's `multi_frame_prompt_ms` keep for the cases that pin
 `?packframes=` against it. The model's link takes 0.25 ms each way, a
@@ -687,7 +687,7 @@ thousand signals takes 9.7 ms.
 
 2026-11-22, Windows 11 desktop, MSVC Release, the shared core called
 through ctypes (`ecuio_signal_file_merge`,
-[ADR-0065](adr/0065-car-sized-profile.md) section 9): `plugins/example-car`'s
+[ADR-0065](adr/app.md)): `plugins/example-car`'s
 variant written as one file (9.9 KB) and a format 3 file of a thousand
 number signals on a module of its own (150 KB), with obd2 under them.
 The median of 30 merges is 9.7 ms (9.3 to 13.6), after 4.2 ms to load
@@ -699,7 +699,7 @@ rose 4.5 MiB over the loaded parts.
 Result: a create and close takes 18 to 28 ms against the x64 fake.
 
 Every J2534 session spawns its surrogate
-([ADR-0025](adr/0025-one-j2534-backend.md)). Against the x64 fake, a
+([ADR-0025](adr/j2534.md)). Against the x64 fake, a
 create and close (`J2534ConnectTest.InfoCarriesTheUrisBaudAndChannel`,
 which spawns, handshakes, opens, connects, reads the battery and the
 versions, then closes) takes 18 to 28 ms, warm (30 repeats in one
@@ -708,7 +708,7 @@ app's own process, before ADR-0025, it took 0 to 1 ms. A first run
 after a build reads up to 89 ms, the exe's file not yet cached. A real
 adapter's `PassThruOpen` adds its own time on top. Reads cost a pipe
 round trip each, negligible at the transport's read cap
-([ADR-0014](adr/0014-single-threaded-surrogate.md)).
+([ADR-0014](adr/j2534.md)).
 
 ### The sandbox's worst case
 
@@ -717,7 +717,7 @@ ms on the x86 core; one `br_table` walk past the budget takes under a
 millisecond.
 
 2026-11-17, Windows 11 desktop, MSVC Release, the default budget of
-1,000,000 units ([ADR-0066](adr/0066-conversation-tier-and-write-gates.md)'s
+1,000,000 units ([ADR-0066](adr/writes.md)'s
 notes, items 18 and 23). The dearest module after the metering of work
 beyond dispatch (a plain loop) takes 3.9 ms on x64 and 11.1 ms on the x86
 core; without that metering one call ran 101 s. The longest single step is

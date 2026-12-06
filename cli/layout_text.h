@@ -1,4 +1,4 @@
-// File/layer: cli/layout_text.h | havne-cli, JavaScript's text rules for a layout file's sizes and labels (ADR-0057's appendix on the layout file)
+// File/layer: cli/layout_text.h | havne-cli, JavaScript's text rules for a layout file's sizes and labels (ADR-0057)
 // Testing: UNIT: CliLayoutTest (test_cli), the shared corpus tests/data/layouts
 
 #ifndef HAVNE_CLI_LAYOUT_TEXT_H

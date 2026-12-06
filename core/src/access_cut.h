@@ -1,8 +1,8 @@
 // File/layer: core/src/access_cut.h | C++17, Qt-free, pure, header-only
 // Testing: UNIT: AccessCutTest (test_core)
 //
-// A security access's seed and key kept out of every capture (ADR-0066
-// section 5): a PDU of service 27 or its answer 67 keeps its service and
+// A security access's seed and key kept out of every capture (ADR-0066):
+// a PDU of service 27 or its answer 67 keeps its service and
 // sub-function, the bytes after them are zeroed, and the capture's line
 // says their length, and their SHA-256 when they are long enough that
 // trying each would not find them. A module's memory is kept out the same

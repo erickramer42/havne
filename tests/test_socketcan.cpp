@@ -75,7 +75,7 @@ TEST(SocketCanTest, OnlyAListenOnlyControllerOrVcanMayBeListenedTo)
     EXPECT_EQ(socketcan_judge(parsed(v), 0), socketcan_verdict::down);
 }
 
-/* A session that sends (ADR-0040 section 2): a controller in normal
+/* A session that sends (ADR-0040): a controller in normal
  * mode at the rate ?baud= states, that never restarts itself, in one-shot
  * mode while that's the rule, and error-active; vcan always */
 TEST(SocketCanTest, OnlyAControllerThatCanStopAtOnceMaySend)
@@ -355,7 +355,7 @@ TEST(SocketCanTest, StatesAndModesHaveIpLinksNames)
     EXPECT_STREQ(ecuio_can_mode_name(0x0A), "") << "two bits";
 }
 
-/* The first request proves the rate (ADR-0040 section 3): its echo, then
+/* The first request proves the rate (ADR-0040): its echo, then
  * a reply or N_As with no error frame, proves it (the desk bus's
  * adapter echoed before reporting the missing ACK); before that, an
  * error halts at once and three requests unseen halt too; once proven,

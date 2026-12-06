@@ -109,7 +109,7 @@ public:
     // The text and hex defs of each session's set, copied and kept, so an
     // export after the session ends still leaves their messages out
     void noteTextDefs(const ecuio_signal_set_t* set);
-    // Export CSV (ADR-0054's appendix "frames in memory"): a copy of the
+    // Export CSV (ADR-0054): a copy of the
     // frames held through ecuio_scrub_frames, then the kept ones the
     // filter shows, oldest first. One comment line of counts, then
     // time_s,id,ext,dir,dlc,flags,data. A failed check is ok false with

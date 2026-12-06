@@ -48,7 +48,7 @@ static_assert(ECUIO_IDENT_COUNT <= ECUIO_IDENTITY_MAX_ITEMS,
  * the item count, or after 62 <DID high> <DID low>. */
 constexpr uint16_t ECUIO_IDENT_DATA_OFFSET = 3;
 
-/* A report's VIN (ADR-0027 section 3) and whether it is in: 09 02's
+/* A report's VIN (ADR-0027) and whether it is in: 09 02's
  * answer, else 22 F190's, each kept to its ASCII letters and digits in
  * upper case and taken only at 17 of them. F190's is in only once 09 02
  * has an outcome, since 09 02 still out could answer one of its own. */

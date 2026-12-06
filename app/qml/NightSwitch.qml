@@ -3,7 +3,7 @@
 
 import QtQuick
 
-// The one-tap Night switch (ADR-0058 section 6): a dot and the word
+// The one-tap Night switch (ADR-0058): a dot and the word
 // "Night", in the Dashboard's header, no capsule: the dot
 // is filled and the word full text while Night shows, a ring and dim words
 // when it doesn't. A tap is Theme.toggleNight(): in On and Off it flips

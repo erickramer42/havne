@@ -1,7 +1,7 @@
 // File/layer: tests/test_armed_recorder.cpp | test_core, Qt-free, C++17
 // Testing: UNIT: ArmedRecorderTest (test_core)
 //
-// The armed recorder (ADR-0063 section 7): nothing on disk before a
+// The armed recorder (ADR-0063): nothing on disk before a
 // firing, a window from before ahead of it to after past the last record
 // condition turning OFF or stale, windows joined, a window around a gap
 // starting before the gap, a full ring cutting the pre-roll and counting

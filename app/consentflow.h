@@ -2,7 +2,7 @@
 // Testing: BRIDGE: BridgeTest.AConnectWaitsForConsent* and the other
 //          consent and unlock cases (tests/test_bridge_consent.cpp)
 //
-// The conversation tier's front in the app (ADR-0066's appendix of
+// The conversation tier's front in the app (ADR-0066 of
 // 2026-11-23), QML's Bridge.consent. At a connect whose plugin's code
 // talks to modules over a car's transport (elm327://, j2534://), the
 // bridge asks needFor before the connect thread, which runs applyFound

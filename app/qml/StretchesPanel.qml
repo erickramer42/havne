@@ -8,7 +8,7 @@ import App
 
 pragma ComponentBehavior: Bound
 
-// The viewer's Stretches panel (ADR-0056 section 6): the levels that make a
+// The viewer's Stretches panel (ADR-0056): the levels that make a
 // stretch a pull or a cruise, with core's defaults shown in each field, and
 // where a pull ends. Apply asks again with the typed levels; a field left
 // empty, or typed as 0, takes the default; a pull's end asks again at its

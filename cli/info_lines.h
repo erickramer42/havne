@@ -1,4 +1,4 @@
-// File/layer: cli/info_lines.h | havne-cli, a recording's check as lines (ADR-0049 section 6)
+// File/layer: cli/info_lines.h | havne-cli, a recording's check as lines (ADR-0049)
 // Testing: UNIT: CliInfoTest (test_cli)
 //
 // `havne-cli info`'s own lines, around view's opened, signal and marker

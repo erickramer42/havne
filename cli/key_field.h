@@ -1,7 +1,7 @@
 // File/layer: cli/key_field.h | havne-cli, a signal's key on a line
 // Testing: UNIT: CliLogTest, CliViewTest (test_cli)
 //
-// The key a signal is kept under (ADR-0065 section 9) as havne-cli's
+// The key a signal is kept under (ADR-0065) as havne-cli's
 // lines give it: a "key" field after each name, so two signals of one
 // name are told apart, and a set's keys for the lines and the lookups
 // that go by them. Public headers only.

@@ -41,7 +41,7 @@ namespace {
 // How long a connect may take. Each of core's waits on the way has a
 // bound of its own, the longest the surrogate's handshake and its
 // OP_OPEN (8 s each); a stuck spawn held one connect past all of them
-// (an antivirus holding a newly built surrogate; ADR-0031's appendix of
+// (an antivirus holding a newly built surrogate; ADR-0031 of
 // 2026-11-01), so the CLI keeps a deadline of its own. HAVNE_CLI_CONNECT_MS (tests only)
 // shortens it.
 constexpr unsigned long kConnectMs = 60 * 1000;
@@ -424,7 +424,7 @@ void poll_sessions(Output& out, ecuio_session_t* session, uint32_t channels,
 namespace {
 
 // The car's model year, from the first channel's VIN (the vehicle's,
-// ADR-0027 section 3) decoded as the identity line decodes it; 0 with
+// ADR-0027) decoded as the identity line decodes it; 0 with
 // none
 uint32_t session_model_year(const ecuio_session_t* session)
 {
@@ -478,7 +478,7 @@ void poll_diagnostics(Output& out, ecuio_session_t* session, uint32_t channels,
     }
 }
 
-// Reply timing's snapshots (ADR-0042 section 3): every 10 s of session
+// Reply timing's snapshots (ADR-0042): every 10 s of session
 // time, and once at the end (final), a timing line for each request whose
 // counts changed since the last; rows is sized before the session starts
 void poll_timing(Output& out, ecuio_session_t* session,
@@ -511,7 +511,7 @@ void poll_timing(Output& out, ecuio_session_t* session,
     }
 }
 
-// The end line's ISO-TP counts, where core reassembles (ADR-0040 section 5)
+// The end line's ISO-TP counts, where core reassembles (ADR-0040)
 void write_isotp(cli::Line& l, const ecuio_session_t* session)
 {
     ecuio_session_timing_t t;
@@ -533,7 +533,7 @@ void write_isotp(cli::Line& l, const ecuio_session_t* session)
     l.ch('}');
 }
 
-// The signals the session's frames come without (ADR-0039 section 6), as ids
+// The signals the session's frames come without (ADR-0039), as ids
 // the signals line names, whenever core's list changes; last holds the
 // list last written, read sized to the set
 void poll_absent(Output& out, ecuio_session_t* session,
@@ -569,7 +569,7 @@ void poll_absent(Output& out, ecuio_session_t* session,
 }
 
 // A refused line whenever the signals their ECUs refused change, or the
-// refusals past a report's list (cli/refused_signals.h, ADR-0051 section
+// refusals past a report's list (cli/refused_signals.h, ADR-0051
 // 3), from the channels' reports poll_scan read; an emptied list writes
 // []. With --values only, as the signals they name.
 void poll_refused(Output& out, const ecuio_signal_set_t* set,
@@ -797,7 +797,7 @@ void poll_recording(Output& out, ecuio_recorder_t* recorder, MarkQueue* marks,
 }
 
 // The recorder closed, after its session or, when that close hangs past
-// an interrupt, while still attached (ADR-0049 section 1): either way the
+// an interrupt, while still attached (ADR-0049): either way the
 // files end whole, with the summary
 void close_recording(Output& out, ecuio_recorder_t** recorder, const char* why,
                      bool* failed, bool armed)

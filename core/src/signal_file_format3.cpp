@@ -2,7 +2,7 @@
 // Testing: UNIT: SignalFileFormat3Test, PluginTest (test_signals);
 //          FUZZ: fuzz_signal_file
 //
-// Signal-file format 3's part of the loader (ADR-0065 section 9), called
+// Signal-file format 3's part of the loader (ADR-0065), called
 // from its build: what a format 3 set refuses that formats 1 and 2 take,
 // and "needs", the keys a file's expressions read from another file.
 // Format 3 keeps format 2's grammar and changes what a file means, so a

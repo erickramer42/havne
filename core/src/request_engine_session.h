@@ -37,7 +37,7 @@ inline bool ecuio_engine_session(ecuio_request_engine* e, uint8_t sub,
     return true;
 }
 
-/* A conversation's step (ADR-0066 section 2.4): channel c alone enters
+/* A conversation's step (ADR-0066): channel c alone enters
  * the extended session, through the step ecuio_engine_session starts for
  * every channel, so its keep-alive, its re-entry bound and the close's
  * 10 01 are the built-in step's. A channel asked already keeps its step

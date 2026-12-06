@@ -1,11 +1,11 @@
 // File/layer: core/src/recording_reader.cpp | C++17, Qt-free; the reader
-//             (ADR-0049 section 5)
+//             (ADR-0049)
 // Testing: UNIT: RecordingTest, RecordingFramesTest, RecordingStatsTest,
 //          RecordingStretchesTest, ConditionRecordingTest (test_core)
 //
 // One pass at open reads events.log's header (the format, the UTC start,
 // each signal's kind, decimal places and plot rank) and its cond lines,
-// each kept in 40 bytes up to a cap (ADR-0063 section 8), and signals.csv, and
+// each kept in 40 bytes up to a cap (ADR-0063), and signals.csv, and
 // builds per signal a summary for each second of host_us it has samples
 // in, beside each second's byte offset in signals.csv. Queries answer
 // from the summaries, and closer than a second a column from the raw

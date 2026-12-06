@@ -2,7 +2,7 @@
 //             no platform headers
 // Testing: UNIT: PluginOperationTest (test_core)
 //
-// An operation's plan (ADR-0066 section 4), as a plugin's manifest
+// An operation's plan (ADR-0066), as a plugin's manifest
 // declares it: an ordered list of steps on one module, and the rules a
 // plan is judged by that need no manifest to state: what each step may
 // ask, what core derives from the steps (the class, the unlock attempts,

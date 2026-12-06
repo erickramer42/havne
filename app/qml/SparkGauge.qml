@@ -5,7 +5,7 @@
 import QtQuick
 import QtQuick.Shapes
 
-// One trace over a window (ADR-0057 section 1): the newest value at its end,
+// One trace over a window (ADR-0057): the newest value at its end,
 // the window's low and high as a scale. It draws the model's history of its
 // signal (`traceSource.trace`, every window's lowest, highest and newest),
 // sliced from time 0 at about one point per 1.5 px, so a spike keeps its

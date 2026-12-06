@@ -1,7 +1,7 @@
 // File/layer: tests/test_plugin_car.cpp | C++17, Qt-free, every platform
 // Testing: UNIT: PluginTest (test_signals)
 //
-// The made-up whole car, plugins/example-car (ADR-0065 section 10): 18
+// The made-up whole car, plugins/example-car (ADR-0065): 18
 // modules on made-up addresses, read whole with no car. Its package as it
 // is on disk, its set, its gauges and its written copy, and the simulated
 // ECU answering every module of it at once.

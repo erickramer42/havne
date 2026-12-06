@@ -1,5 +1,5 @@
 // File/layer: cli/cmd_consent.cpp | havne-cli, plugins terms and plugins
-//             consent (ADR-0066's appendix of 2026-11-23)
+//             consent (ADR-0066)
 // Testing: HARNESS: CliConsentTest (tests/cli_consent.py), CliUsageTest
 //          (ctest)
 //

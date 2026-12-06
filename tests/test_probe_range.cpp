@@ -1,6 +1,6 @@
 // File/layer: tests/test_probe_range.cpp | test_obd2, Qt-free
 // Testing: UNIT: ProbeRangeTest (the start's emissions probe's rules:
-//          request_probe.h; ADR-0065 step 5's RANGE); the transports' own
+//          request_probe.h; ADR-0065's RANGE); the transports' own
 //          cases run it on their fakes
 
 #include "test_obd2_support.h"

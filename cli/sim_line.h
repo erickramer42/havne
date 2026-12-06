@@ -3,7 +3,7 @@
 //
 // `havne-cli sim`'s own lines: `sim` names what answers and where, the
 // URI as given (its values, VIN and faults are in it, the defaults
-// ADR-0046's) but for the gateway's sa= seeds, keys and masks, shown as
+// ADR-0046) but for the gateway's sa= seeds, keys and masks, shown as
 // "*"; `sim_stats` and `end` carry the counts core keeps
 // (ecuio_sim_get_stats), and whether it failed or yielded to another
 // node on its reply ID.

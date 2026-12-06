@@ -6,7 +6,7 @@
 
 namespace {
 
-// ---- The vehicle's baseline (ADR-0049's appendix "a vehicle's
+// ---- The vehicle's baseline (ADR-0049 "a vehicle's
 // baseline") ----
 
 /* A baseline's folder, named as the app names a recording's: its stamp

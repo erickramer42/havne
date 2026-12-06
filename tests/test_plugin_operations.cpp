@@ -2,7 +2,7 @@
 //             platform
 // Testing: UNIT: PluginOperationTest (test_core)
 //
-// The plugin loader's reading of the operation tier (ADR-0066 section 4,
+// The plugin loader's reading of the operation tier (ADR-0066,
 // "havne_plugin" 3; core/src/plugin_operations.cpp): a plan read back
 // through plugin.h, packed and as a folder, what core derives from its
 // steps, each bound's own value and each rule's refusal. Nothing here

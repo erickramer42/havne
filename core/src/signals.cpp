@@ -488,7 +488,7 @@ int ecuio_validate_signal(const ecuio_signal_def_t* signal)
         return ECUIO_VALIDATE_ERR_UNIT;
     }
     /* A recording writes both into signals.csv, where a spreadsheet runs
-     * a cell starting with one of these as a formula (ADR-0049 section 8) */
+     * a cell starting with one of these as a formula (ADR-0049) */
     if (starts_like_formula(signal->name) ||
         starts_like_formula(signal->unit)) {
         return ECUIO_VALIDATE_ERR_FORMULA;

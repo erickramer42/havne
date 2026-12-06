@@ -5,7 +5,7 @@
 // replay:// (ADR-0023): a recording's frames.csv (ADR-0017) played back
 // through the frame API. Attach reads the whole file once and refuses a
 // bad row with its line number, but drops a last row with no newline and
-// counts it (a write cut short, ADR-0049 section 7); the worker reads it again a row at a time
+// counts it (a write cut short, ADR-0049); the worker reads it again a row at a time
 // and sends each frame when the recording's own session time, divided by
 // the speed, has passed. Passive: no requests and no link health, except
 // that a file changed since attach stops playback with
@@ -45,7 +45,7 @@ constexpr uint32_t kSpeedMax = 100000;
 constexpr uint32_t kSpeedDefault = 1000;
 
 /* What the source recording's header says of its frames' flags
- * (ADR-0049 section 2), so a recording of this replay says the same:
+ * (ADR-0049), so a recording of this replay says the same:
  * the line in the events.log beside a frames.csv, read up to the
  * header's blank line. Only core's two words are taken; anything else,
  * a file not named frames.csv (its folder's events.log isn't its own),

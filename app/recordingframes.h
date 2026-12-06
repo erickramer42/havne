@@ -15,7 +15,7 @@
 #include "ecuio/recording.h"
 #include "sessionbridge.h"
 
-// The recording viewer's Frames table (ADR-0049's appendix "frames read
+// The recording viewer's Frames table (ADR-0049 "frames read
 // back"): the frames.csv rows whose host_us lies in the part of the
 // recording in view, read through ecuio_recording_read_frames on a thread
 // of its own and handed to a FrameListModel and a FrameIdModel the page

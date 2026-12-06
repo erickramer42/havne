@@ -3,7 +3,7 @@
 // Testing: HARNESS: J2534ConversationTest (test_j2534_health)
 //
 // A plugin's module bound to a J2534 session behind the test door
-// (ADR-0066 section 2.4), end to end through the public calls and the
+// (ADR-0066), end to end through the public calls and the
 // surrogate against the fake DLL's engine ECU, strict: the module's key
 // is the write straight after its seed, to the physical ID, and unlocks;
 // the session log keeps the seed and the key out (access_cut.h), and

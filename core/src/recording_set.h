@@ -1,6 +1,6 @@
 // File/layer: core/src/recording_set.h | internal, C++17, Qt-free; a
 //             recording's header lines and the set that decodes it
-//             (ADR-0054 section 1)
+//             (ADR-0054)
 // Testing: UNIT: ExportTest, CsvExportTest, FolderExportTest, HealthTest
 //          (test_core)
 //
@@ -53,7 +53,7 @@ struct header {
     /* What signals.csv's signal cell holds for each of signals: its key
      * when keyed, else its name */
     std::vector<std::string> ids;
-    /* The focus line's names in their order (ADR-0056 section 3); none
+    /* The focus line's names in their order (ADR-0056); none
      * without one */
     std::vector<std::string> focus;
     /* Keyed: each signal line's key and name, sorted by key once read

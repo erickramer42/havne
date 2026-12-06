@@ -1,4 +1,4 @@
-// File/layer: cli/signal_pairs.h | havne-cli and the app's viewer, a compared signal's pair (ADR-0065 section 9)
+// File/layer: cli/signal_pairs.h | havne-cli and the app's viewer, a compared signal's pair (ADR-0065)
 // Testing: UNIT: CliPairsTest (test_cli); BRIDGE: RecordingViewTest (test_bridge)
 //
 // Which signal of another recording a signal compares with, the one rule

@@ -1,8 +1,8 @@
 // File/layer: tests/test_tier3_ceiling.cpp | C++17, Qt-free, every platform
 // Testing: UNIT: Tier3CeilingTest (test_obd2)
 //
-// The operation tier's read ceiling (core/src/tier3_ceiling.h, ADR-0066
-// sections 1 and 4), judged over every service and sub-function against
+// The operation tier's read ceiling (core/src/tier3_ceiling.h, ADR-0066),
+// judged over every service and sub-function against
 // a list written here apart from the header's own.
 
 #include "tier3_ceiling.h"

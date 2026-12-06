@@ -120,7 +120,7 @@ ecuio_status_t ecuio_plugin_lineage(const ecuio_plugin_t* plugin, char* lineage,
                                     size_t cap);
 
 /*
- * A plugin's fingerprint (ADR-0066's appendix of 2026-11-23): the SHA-256
+ * A plugin's fingerprint (ADR-0066): the SHA-256
  * that names its contents, and what a consent names. A folder and its
  * packed file have one fingerprint: it is the SHA-256 of the line
  * "havne-plugin-fingerprint 1", the manifest without "files" and
@@ -154,7 +154,7 @@ ecuio_status_t ecuio_plugin_fingerprint(const ecuio_plugin_t* plugin,
                                         ecuio_plugin_fingerprint_t* out);
 
 /*
- * The publisher (format 3, ADR-0066's appendix of 2026-11-23): who stands
+ * The publisher (format 3, ADR-0066): who stands
  * behind a plugin, how to reach them, the license and the terms a person
  * reads before consenting. Required with the conversation tier in format
  * 3; a format 1 or 2 plugin names none. Each text is UTF-8 with no
@@ -204,7 +204,7 @@ ecuio_status_t ecuio_plugin_terms(const ecuio_plugin_t* plugin, char* buf,
                                   size_t cap, size_t* length);
 
 /*
- * The consent store (ADR-0066's appendix of 2026-11-23): a file the host
+ * The consent store (ADR-0066): a file the host
  * names that keeps one record for each plugin fingerprint a person
  * consented to. A record is made from the plugin itself at give, never
  * from fields a caller names; it says what was consented to and when,
@@ -504,7 +504,7 @@ ecuio_plugin_variant_find(const ecuio_plugin_t* plugin, uint32_t index,
  * and _extends read */
 const ecuio_signal_file_t*
 ecuio_plugin_variant_file(const ecuio_plugin_t* plugin, uint32_t index);
-/* A value fixture (ADR-0052 section 8): a variant's numeric signal and
+/* A value fixture (ADR-0052): a variant's numeric signal and
  * the value its field must decode to when the simulated ECU answers it.
  * The pointer goes last, so the offsets are the same on every width. */
 typedef struct ecuio_plugin_value {
@@ -554,7 +554,7 @@ ecuio_status_t ecuio_plugin_values(const ecuio_plugin_t* plugin,
                                    uint32_t* count);
 
 /*
- * Dashboard pages (ADR-0052's appendix on pages): the manifest's optional
+ * Dashboard pages (ADR-0052): the manifest's optional
  * "pages" lists 1 to ECUIO_PLUGIN_MAX_PAGES paths in the package, each an
  * ADR-0057 layout file of one page for one form: "format" 2, "form"
  * "phone" or "desktop", "pages" holding exactly one page, and no "files"
@@ -605,7 +605,7 @@ const char* ecuio_plugin_page_text(const ecuio_plugin_t* plugin,
 /* The variants the VIN's manufacturer code and model year fall in: one
  * of the manifest's "match" entries covers it and the variant's own
  * years do (a year range never covers model year 0). A proposal only:
- * the user picks (ADR-0052 section 5). *count gets every one; the
+ * the user picks (ADR-0052). *count gets every one; the
  * first cap indices are copied, in the manifest's order. cap 0 (indices
  * NULL) asks the count. ECUIO_ERR_NULL_ARGUMENT for a NULL plugin, vin
  * or count, or NULL indices with a cap. */
@@ -769,7 +769,7 @@ ecuio_status_t ecuio_plugin_security_level(const ecuio_plugin_t* plugin,
                                            ecuio_plugin_security_level_t* out);
 
 /*
- * The operation tier (ADR-0066 section 4; "havne_plugin" 3, beside the
+ * The operation tier (ADR-0066; "havne_plugin" 3, beside the
  * conversation tier, which it needs): plans core itself runs on one of
  * the conversation's ECUs. A manifest whose "tiers" lists "operation"
  * has "operations", 1 to ECUIO_PLUGIN_MAX_OPERATIONS:

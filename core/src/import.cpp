@@ -1,5 +1,5 @@
 // File/layer: core/src/import.cpp | C++17, Qt-free; a log from another tool
-//             as a recording (ADR-0054 sections 4 and 5)
+//             as a recording (ADR-0054)
 // Testing: UNIT: ImportTest, CsvImportTest, CsvGuessTest, ImportCancelTest
 //          (test_core)
 //
@@ -99,7 +99,7 @@ public:
     lines_of(FILE* f, stopper& st) : f_(f), st_(st) {}
 
     /* The line last read had no line end: the file ends inside it, a
-     * line cut short (ADR-0049 section 7's torn row) */
+     * line cut short (ADR-0049's torn row) */
     bool cut() const { return cut_; }
 
     bool next(std::string& line, bool* too_long)
@@ -762,7 +762,7 @@ ecuio_import_with(const ecuio_import_options_t* options, ecuio_cancel_t cancel,
     return ECUIO_OK;
 }
 
-/* ---- the guess (ADR-0054's appendix "a column map guessed from the
+/* ---- the guess (ADR-0054 "a column map guessed from the
  * header") ---- */
 
 namespace guess = ecuio_map_guess;

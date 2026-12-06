@@ -2,7 +2,7 @@
 //             no platform headers
 // Testing: UNIT: IsoTpTest (test_socketcan)
 //
-// ISO 15765-2 on classic CAN (ADR-0040 section 1): a message of up to
+// ISO 15765-2 on classic CAN (ADR-0040): a message of up to
 // 4095 bytes in CAN frames, each frame's first byte or two its Protocol
 // Control Information (PCI). A Single Frame carries 1 to 7 bytes; a
 // longer message is a First Frame (its length, then 6 bytes), then

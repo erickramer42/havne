@@ -3,7 +3,7 @@
 //          with ctest. docs/performance.md ("Reply timing") records its
 //          results and how to run it.
 //
-// Reply timing (ADR-0042 section 4) against the fakes' ECU through each
+// Reply timing (ADR-0042) against the fakes' ECU through each
 // transport this platform has: an obd2 session (no identification, no
 // diagnostics: the rotation alone) for N seconds through
 //   - J2534 (Windows): the fake DLL as the VX (ECUIO_FAKE_VX), through

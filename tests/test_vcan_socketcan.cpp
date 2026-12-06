@@ -371,7 +371,7 @@ std::vector<int64_t> host_us_by_first_byte(const std::string& folder, size_t n)
 
 } // namespace
 
-/* ADR-0049 section 5: two recordings stamped by one machine's clock line
+/* ADR-0049: two recordings stamped by one machine's clock line
  * up on their UTC starts to about a millisecond. Two listeners record the
  * same frames, started apart and each with its own waits between the
  * recorder's open, the attach and the start; each frame's UTC time (the

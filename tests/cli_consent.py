@@ -1,6 +1,6 @@
 # File/layer: tests/cli_consent.py | test-only, Python 3.8+, no packages
 # Testing: HARNESS (ctest CliConsentTest.*): havne-cli's consent words from
-#          outside the process (ADR-0066's appendix of 2026-11-23)
+#          outside the process (ADR-0066)
 #
 #   python tests/cli_consent.py terms <havne-cli> <talker3.json> <golden.txt>
 #                                     [--update]
