@@ -57,10 +57,15 @@ TestCase {
         compare(Bridge.connectSession("replay://" + folder + "?profile=raw&speed=10"), "")
     }
 
-    function framesTable() {
-        Theme.developerMode = true
+    function framesPage() {
         const page = create(logComponent)
         find(page, "view_frames").clicked()
+        return page
+    }
+
+    function framesTable() {
+        Theme.developerMode = true
+        const page = framesPage()
         const list = find(page, "frameList")
         connectFrames()
         tryVerify(() => list.count >= 60, 10000, "frames to scroll through")
@@ -255,8 +260,7 @@ TestCase {
     // The list is one named node; its rows' labels are kept out of the tree
     function test_theFrameRowsLabelsAreIgnored() {
         Theme.developerMode = true
-        const page = create(logComponent)
-        find(page, "view_frames").clicked()
+        const page = framesPage()
         const list = find(page, "frameList")
         compare(Bridge.connectSession("mock://demo"), "")
         tryVerify(() => list.count > 0 && list.itemAtIndex(0) !== null, 2000, "a row shows")
@@ -334,8 +338,7 @@ TestCase {
     function test_theTimeHeaderTurnsTheOrder() {
         Theme.developerMode = true
         Bridge.model.newestFirst = true
-        const page = create(logComponent)
-        find(page, "view_frames").clicked()
+        const page = framesPage()
         const list = find(page, "frameList")
         const latest = find(page, "latestButton")
         tryVerify(() => list.height > 200, 2000, "the table is laid out")
@@ -388,8 +391,7 @@ TestCase {
     // when one is under way, nothing else on this page
     function test_pausedSaysWhereNewFramesGo() {
         Theme.developerMode = true
-        const page = create(logComponent)
-        find(page, "view_frames").clicked()
+        const page = framesPage()
         const status = find(page, "frameStatus")
         for (const recording of [false, true]) {
             Bridge.recording = recording
@@ -411,8 +413,7 @@ TestCase {
     // line first; Select none lets them go
     function test_selectedFramesAreCopied() {
         Theme.developerMode = true
-        const page = create(logComponent)
-        find(page, "view_frames").clicked()
+        const page = framesPage()
         const list = find(page, "frameList")
         const copy = find(page, "copyFrames")
         const tools = find(page, "frameTools")
@@ -457,8 +458,7 @@ TestCase {
     // Ctrl+C (Cmd+C on a Mac) copies the selected rows as Copy does
     function test_ctrlCCopiesTheSelectedFrames() {
         Theme.developerMode = true
-        const page = create(logComponent)
-        find(page, "view_frames").clicked()
+        const page = framesPage()
         compare(Bridge.connectSession("mock://demo"), "")
         tryVerify(() => Bridge.model.count >= 3, 5000, "rows arrive")
         Bridge.logPaused = true
@@ -607,8 +607,7 @@ TestCase {
     // tap shows that row's own frames alone, whatever its width
     function test_aTapShowsItsOwnWidthsFramesAlone() {
         Theme.developerMode = true
-        const page = create(logComponent)
-        find(page, "view_frames").clicked()
+        const page = framesPage()
         let rows = "host_us,timestamp_us,id,flags,data\n"
         for (let i = 0; i < 6; ++i) {
             const t = 1000 + i * 100000
@@ -647,8 +646,7 @@ TestCase {
     // both fields as they are, and Clear the filter empties them
     function test_theLengthAndTimeFieldsNarrowTheTable() {
         Theme.developerMode = true
-        const page = create(logComponent)
-        find(page, "view_frames").clicked()
+        const page = framesPage()
         // A frame a second from 0 s, five bytes long, then three
         let rows = "host_us,timestamp_us,id,flags,data\n"
         for (let i = 0; i < 6; ++i) {

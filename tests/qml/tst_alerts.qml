@@ -83,6 +83,12 @@ TestCase {
 
     // ---- The list
 
+    function openEditor() {
+        const page = settingsOf()
+        rowOf(page, 0).clicked()
+        return { page, editor: editorOf(page) }
+    }
+
     // Each row names its alert and what it watches; its state is the
     // session's: nothing offline, ON once judged so, why where it can't be
     // judged, off while switched off
@@ -244,9 +250,7 @@ TestCase {
     function test_anUntouchedSecondsFieldKeepsItsStoredValue() {
         save([rpm("high", "High revs", { signal: ["id:1001"], unit: "RPM", above: 6000 },
                   { "for": 0.1234, clear_for: 2.00005, record: { before: 1.0001, after: 3.33333 } })])
-        const page = settingsOf()
-        rowOf(page, 0).clicked()
-        const editor = editorOf(page)
+        const { page, editor } = openEditor()
         const point = Qt.locale().decimalPoint
         compare(editor.forField.text, "0" + point + "123", "three decimals shown")
         compare(editor.afterField.text, "3" + point + "333")
@@ -282,9 +286,7 @@ TestCase {
     }
     function test_aGroupKeepsItsShapeThroughAnEdit(data) {
         save([rpm("both", "Both high", data.when)])
-        const page = settingsOf()
-        rowOf(page, 0).clicked()
-        const editor = editorOf(page)
+        const { page, editor } = openEditor()
         verify(!editor.changed(), "an editor left as it opened reads unchanged")
         if (data.join)
             find(editor, "alertJoin_any").clicked()
@@ -305,9 +307,7 @@ TestCase {
     function test_aLevelTypedInPsiIsStoredInKpaAndShownBack() {
         save([rpm("boost", "Boost", { signal: ["id:11001"], unit: "kPa", above: 200, clear: 190 })])
         Bridge.unitSystem = 1
-        const page = settingsOf()
-        rowOf(page, 0).clicked()
-        const editor = editorOf(page)
+        const { page, editor } = openEditor()
         const term = termOf(editor, 0)
         const point = Qt.locale().decimalPoint
         compare(term.levelField.text, "29" + point + "008", "200 kPa in psi")
@@ -333,9 +333,7 @@ TestCase {
     function test_aRefusedEditSaysWhyAndSavesNothing() {
         save([rpm("high", "High revs", { signal: ["id:1001"], unit: "RPM", above: 6000 })])
         const before = Bridge.conditionsText()
-        const page = settingsOf()
-        rowOf(page, 0).clicked()
-        const editor = editorOf(page)
+        const { page, editor } = openEditor()
         type(termOf(editor, 0).levelField, "fast")
         find(editor, "alertSave").clicked()
         compare(find(editor, "alertEditorProblem").text, "The level of term 1 isn't a number.")
@@ -354,9 +352,7 @@ TestCase {
     function test_removeAsksFirst() {
         save([rpm("a", "First", { signal: ["id:1001"], unit: "RPM", above: 6000 }),
               rpm("b", "Second", { signal: ["id:1001"], unit: "RPM", above: 7000 })])
-        const page = settingsOf()
-        rowOf(page, 0).clicked()
-        const editor = editorOf(page)
+        const { page, editor } = openEditor()
         find(editor, "alertRemove").clicked()
         compare(find(editor, "alertRemoveText").text, "Remove First?")
         find(editor, "alertRemoveNo").clicked()

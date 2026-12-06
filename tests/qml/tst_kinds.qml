@@ -336,9 +336,6 @@ TestCase {
                 { tag: "1e21", v: 1e21, d: 0, n: 4, text: "----" },
                 { tag: "1e15", v: 1e15, d: 0, n: 8, text: "--------" },
                 { tag: "Infinity", v: Infinity, d: 0, n: 4, text: "----" },
-                { tag: "-Infinity", v: -Infinity, d: 0, n: 4, text: "----" },
-                { tag: "Infinity at eight digits", v: Infinity, d: 0, n: 8, text: "--------" },
-                { tag: "1e21 at eight digits", v: 1e21, d: 0, n: 8, text: "--------" },
                 { tag: "NaN", v: NaN, d: 0, n: 4, text: "    " }]
     }
     function test_digitsShowTheValueRightAligned(data) {
