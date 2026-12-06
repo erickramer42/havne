@@ -178,6 +178,24 @@ uint32_t rx_of(const inputs& in, uint32_t c)
     return d != 0 ? d : in.identity[c].rx_id;
 }
 
+/* The since-cleared values on this ECU's reply ID, in PID order */
+void since_cleared_of(const inputs& in, uint32_t rx, ecu* e)
+{
+    for (uint8_t pid : kSinceCleared) {
+        for (uint32_t i = 0; i < in.value_count; ++i) {
+            const ecuio_signal_def_t* def = def_of(in.set, in.values[i].def_id);
+            shown s;
+            if (def != nullptr && since_cleared_pid(*def) &&
+                (def->mux_key & 0xFFu) == pid && def->message_id == rx &&
+                show(in.set, *def, in.values[i].value, in.units, &s)) {
+                with_age(in.values[i], &s);
+                e->since_cleared.push_back(s);
+                break;
+            }
+        }
+    }
+}
+
 ecu ecu_of(const inputs& in, uint32_t c, const ecuio_signal_set_t* obd2,
            model& m, scrub::values* identity)
 {
@@ -254,21 +272,7 @@ ecu ecu_of(const inputs& in, uint32_t c, const ecuio_signal_set_t* obd2,
             e.freeze_values.push_back(s);
         }
     }
-    /* The since-cleared values on this ECU's reply ID, in PID order */
-    for (uint8_t pid : kSinceCleared) {
-        for (uint32_t i = 0; i < in.value_count; ++i) {
-            const ecuio_signal_def_t* def = def_of(in.set, in.values[i].def_id);
-            shown s;
-            if (def != nullptr && since_cleared_pid(*def) &&
-                (def->mux_key & 0xFFu) == pid &&
-                def->message_id == rx_of(in, c) &&
-                show(in.set, *def, in.values[i].value, in.units, &s)) {
-                with_age(in.values[i], &s);
-                e.since_cleared.push_back(s);
-                break;
-            }
-        }
-    }
+    since_cleared_of(in, rx_of(in, c), &e);
     const ecuio_channel_identity_t& id = in.identity[c];
     const uint32_t items =
         std::min<uint32_t>(id.items, ECUIO_IDENTITY_MAX_ITEMS);

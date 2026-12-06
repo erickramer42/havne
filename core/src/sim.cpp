@@ -263,6 +263,32 @@ bool plan_faults_reach(const sim_plan& p, char* why, size_t why_cap)
                                   why, why_cap);
 }
 
+/* Why a memory or boot test can't aim at the engine ECU while a
+ * profile's set answers for it, or null */
+const char* engine_refuses(const sim_plan& p)
+{
+    if (p.set == nullptr || !p.modules.engine) {
+        return nullptr;
+    }
+    if (p.config.kernel) {
+        return "kernel: the engine ECU has no memory to read through a "
+               "helper while a profile's set answers for it";
+    }
+    if (p.config.flash) {
+        return "flash: the engine ECU has no memory to write while a "
+               "profile's set answers for it";
+    }
+    if (p.config.memory.given) {
+        return "mem: the engine ECU has no memory to break while a "
+               "profile's set answers for it";
+    }
+    if (p.config.boot.on) {
+        return "boot: the engine ECU has no boot mode to enter while a "
+               "profile's set answers for it";
+    }
+    return nullptr;
+}
+
 /* The URI and its profile, on every platform; bus= only with a bus */
 ecuio_status_t plan_sim(const char* uri, bool unbound, sim_plan* p)
 {
@@ -326,25 +352,9 @@ ecuio_status_t plan_sim(const char* uri, bool unbound, sim_plan* p)
         ecuio_detail_set("%s", why);
         return ECUIO_ERR_BAD_URI;
     }
-    if (p->config.kernel && p->set != nullptr && p->modules.engine) {
-        ecuio_detail_set("kernel: the engine ECU has no memory to read "
-                         "through a helper while a profile's set answers "
-                         "for it");
-        return ECUIO_ERR_BAD_URI;
-    }
-    if (p->config.flash && p->set != nullptr && p->modules.engine) {
-        ecuio_detail_set("flash: the engine ECU has no memory to write while "
-                         "a profile's set answers for it");
-        return ECUIO_ERR_BAD_URI;
-    }
-    if (p->config.memory.given && p->set != nullptr && p->modules.engine) {
-        ecuio_detail_set("mem: the engine ECU has no memory to break while a "
-                         "profile's set answers for it");
-        return ECUIO_ERR_BAD_URI;
-    }
-    if (p->config.boot.on && p->set != nullptr && p->modules.engine) {
-        ecuio_detail_set("boot: the engine ECU has no boot mode to enter "
-                         "while a profile's set answers for it");
+    const char* engine = engine_refuses(*p);
+    if (engine != nullptr) {
+        ecuio_detail_set("%s", engine);
         return ECUIO_ERR_BAD_URI;
     }
     p->config.profile = nullptr; /* the URI's, gone after create */
@@ -645,6 +655,36 @@ void ask_node(ecuio_sim* sim, sim_node& node, const uint8_t* request,
  * through it */
 constexpr int64_t kCatchUpUs = 3600LL * 1000000;
 
+/* A read recording judged: a stretch that played no row, a store past
+ * its range or no engine reply sets the detail and is refused */
+bool loaded_whole(const ecuio_sim_recording& rec,
+                  const ecuio_stretch::stretch& stretch, bool none_played,
+                  uint64_t first_us, uint64_t last_us)
+{
+    if (none_played) {
+        char why[192];
+        ecuio_stretch::describe_empty(stretch, first_us, last_us, why,
+                                      sizeof why);
+        ecuio_detail_set("%s", why);
+        return false;
+    }
+    if (rec.full) {
+        ecuio_detail_set("the recording's replies from the engine ECU "
+                         "(0x7E8) come to more than 4 GiB, past what "
+                         "the simulated ECU keeps");
+        return false;
+    }
+    if (rec.replies.empty()) {
+        ecuio_detail_set(stretch.given()
+                             ? "the stretch holds no reply from the "
+                               "engine ECU (0x7E8) to answer with"
+                             : "the recording holds no reply from the "
+                               "engine ECU (0x7E8) to answer with");
+        return false;
+    }
+    return true;
+}
+
 } // namespace
 
 ecuio_status_t ecuio_sim_load_recording(const std::string& path,
@@ -709,25 +749,8 @@ ecuio_status_t ecuio_sim_load_recording(const std::string& path,
             ++played;
             ecuio_sim_recording_take(rec, static_cast<int64_t>(at_us), *frame);
         }
-        if (rows > 0 && played == 0) {
-            char why[192];
-            ecuio_stretch::describe_empty(stretch, first_us, last_us, why,
-                                          sizeof why);
-            ecuio_detail_set("%s", why);
-            return ECUIO_ERR_LOAD_FAILED;
-        }
-        if (rec.full) {
-            ecuio_detail_set("the recording's replies from the engine ECU "
-                             "(0x7E8) come to more than 4 GiB, past what "
-                             "the simulated ECU keeps");
-            return ECUIO_ERR_LOAD_FAILED;
-        }
-        if (rec.replies.empty()) {
-            ecuio_detail_set(stretch.given()
-                                 ? "the stretch holds no reply from the "
-                                   "engine ECU (0x7E8) to answer with"
-                                 : "the recording holds no reply from the "
-                                   "engine ECU (0x7E8) to answer with");
+        if (!loaded_whole(rec, stretch, rows > 0 && played == 0, first_us,
+                          last_us)) {
             return ECUIO_ERR_LOAD_FAILED;
         }
         *out = std::move(rec);
