@@ -175,7 +175,6 @@ inline void check_reply(checks& k, const uint8_t* d, size_t n)
         k.kmh = d[2];
         if (d[2] > 0 && k.stops_moving) {
             k.result = check_end::moving;
-            k.moving_seen = true;
             k.at = check_stage::done;
         } else if (d[2] > 0) {
             k.moving_seen = true;

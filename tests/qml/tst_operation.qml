@@ -104,6 +104,9 @@ TestCase {
     }
 
     function test_oneClickStartsOneRunEvenForADump() {
+        const kernel = panel({ kind: "dump", plan: Object.assign({}, dumpPlan, { writes: true }) })
+        verify(find(kernel, "operationParked").visible)
+        verify(!find(kernel, "operationStart").enabled, "a kernel read waits for parked")
         const p = panel({ kind: "dump" })
         find(p, "operationStart").clicked()
         verify(!find(p, "operationStart").enabled, "no second run from one click")

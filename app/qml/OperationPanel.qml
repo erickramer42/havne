@@ -8,6 +8,7 @@ Rectangle {
     id: root
     property var plan: ({})
     property string kind: ""
+    readonly property bool writes: kind !== "dump" || (plan && plan.writes === true)
     property var lines: []
     property var copies: []
     property var runState: ({})
@@ -171,7 +172,7 @@ Rectangle {
         ThemedCheckBox {
             id: parkedBox
             objectName: "operationParked"
-            visible: !root.running && root.kind !== "dump"
+            visible: !root.running && root.writes
             Layout.fillWidth: true
             text: qsTr("The vehicle is parked, its engine off and the ignition on")
         }
@@ -231,7 +232,7 @@ Rectangle {
                 visible: !root.running
                 highlighted: true
                 text: root.primaryWords()
-                enabled: (parkedBox.checked || root.kind === "dump") && root.sourceReady && !root.spent
+                enabled: (parkedBox.checked || !root.writes) && root.sourceReady && !root.spent
                 onClicked: { root.spent = true; root.startChosen(root.ask()) }
             }
             ThemedButton {

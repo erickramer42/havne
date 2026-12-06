@@ -206,6 +206,12 @@ bool plan_at(uint32_t i, ecuio_plugin_operation_t* o)
     return ecuio_plugin_operation(g_plugin, i, o) == ECUIO_OK;
 }
 
+bool plan_loads_kernel(uint32_t i)
+{
+    ecuio_plugin_operation_t o;
+    return plan_at(i, &o) && o.kind == ECUIO_OPERATION_KIND_KERNEL_READ;
+}
+
 int pick_plan(OperationArgs* a)
 {
     uint32_t count = 0;
@@ -330,7 +336,8 @@ void write_run_lines(Output& out, const ecuio_session_t* session,
 
 bool ask_run(OperationArgs* a, bool write)
 {
-    const bool battery = !write || a->battery;
+    const bool flash = write && !plan_loads_kernel(a->index);
+    const bool battery = !flash || a->battery;
     if ((a->parked || !write) && a->yes) {
         return true;
     }
@@ -344,7 +351,7 @@ bool ask_run(OperationArgs* a, bool write)
         return false;
     }
     a->parked = a->parked || write;
-    a->battery = a->battery || write;
+    a->battery = a->battery || flash;
     a->yes = true;
     return true;
 }
