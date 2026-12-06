@@ -200,7 +200,7 @@ product has no need to keep.
 
 A tester reading the simulated ECU over real wire, the VX through
 J2534 on the desk bus of
-[2026-11-02-socketcan-desk](../bench-sessions/2026-11-02-socketcan-desk.md),
+2026-11-02-socketcan-desk,
 needs the sim on a real controller, which section 2 refuses. The one
 on hand, the Innomaker USB2CAN, offers no one-shot mode.
 
@@ -251,7 +251,7 @@ Alternatives considered:
   doesn't leave; a sim that resumes would talk over it again.
 
 *Amended 2026-11-03 (the desk run):* on the desk bus
-([2026-11-03-socketcan-desk-sim](../bench-sessions/2026-11-03-socketcan-desk-sim.md)),
+(2026-11-03-socketcan-desk-sim),
 the Innomaker USB2CAN, without one-shot mode, was refused without the
 option and while listen-only, then answered the VX's `obd2` session
 over J2534 in normal mode: identification (the VIN a segmented reply),

@@ -45,7 +45,7 @@ check found two things the table doesn't carry:
   PID 13 (two banks of four) or 1D (four banks of two).
 
 **What the test car answers.** In the second vehicle session
-([session sheet](../bench-sessions/2026-10-25-vehicle.md), its
+(session sheet, its
 surrogate logs) one ECU (`0x7E8`) answered six bitmaps, 00 to A0,
 marking 53 data PIDs supported: 43 linear (49 fields), 4 bit fields
 (01 03 13 41), 2 enumerations (1C 51), 3 complex (6D 9D 9E) and 02.
@@ -122,7 +122,7 @@ Fuel pressure is four PIDs, the forms J1979 gives it (gauge, relative
 to the manifold, the high-pressure gauge range, absolute). A car
 answers the forms its fuel system has; the test car answers 0A, 23 and
 59, and 23 and 59 read one value there
-([2026-10-31-elm327-vehicle](../bench-sessions/2026-10-31-elm327-vehicle.md)).
+(2026-10-31-elm327-vehicle).
 So the fast list has a companion, pairs of fast PIDs that can read one
 sensor (`ECUIO_OBD2_DUPLICATE_PIDS`: 23 and 59): when a channel's
 bitmaps list both, the second goes slow, judged at each walk's end; a
@@ -186,7 +186,7 @@ the default profile for `j2534://` and `elm327://`.
 A PID the bitmaps list can still come without one of its fields: the
 test car answers 55 and 56 with bank 1's byte alone, where J1979 gives
 each a bank 3 byte too
-([2026-10-31-elm327-vehicle](../bench-sessions/2026-10-31-elm327-vehicle.md)).
+(2026-10-31-elm327-vehicle).
 Core knows it, because its decode of that field runs past the reply
 (`ECUIO_DECODE_ERR_PAST_PAYLOAD`), so core reports it:
 `ecuio_session_get_absent_signals` (`profile.h`) lists each def whose
@@ -243,7 +243,7 @@ next ranked one, and a rescan that shows it takes the place back. A set
 that ranks no def (the mock's, `uds-generic`'s DIDs, a profile
 registered from outside) plots every numeric row, as before. Six,
 not ten: on a phone ten traces crowd the chart
-([2026-10-31-elm327-vehicle-2](../bench-sessions/2026-10-31-elm327-vehicle-2.md)).
+(2026-10-31-elm327-vehicle-2).
 
 `obd2` ranks fourteen, best first: RPM, coolant, intake air and oil
 temperatures and MAF (the engine's state); then speed, load, timing
@@ -398,7 +398,7 @@ decode, not in a transport.
 > answered, `ECUIO_SUPPORT_UNPACKED` that packing ended. A pack drops
 > nothing. The walk still asks one bitmap per request. Run on the test
 > car through the MX+ the same day
-> ([2026-10-31-elm327-vehicle-2](../bench-sessions/2026-10-31-elm327-vehicle-2.md)):
+> (2026-10-31-elm327-vehicle-2):
 > the ECU answered every pack in J1979's form; fast signals refreshed
 > every 0.107 s and slow ones every 0.665 s, against 0.521 s and 2.577 s
 > one PID per request, beating the estimate below. The car answers
@@ -448,7 +448,7 @@ and ELM327.
 > **Amended 2026-11-02 (on the car):** the same key cycle through the
 > VX, with the change: `01 0C` had 142 replies packed at the key-off
 > and 501 at the end, 9,648 of the run's 9,692 replies packed
-> ([2026-11-02-vehicle](../bench-sessions/2026-11-02-vehicle.md)).
+> (2026-11-02-vehicle).
 > Through an ELM327 it has met only the fake.
 
 > **Amended 2026-11-18 (a pack sized by its reply's frames):** a URI key,
