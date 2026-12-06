@@ -287,6 +287,59 @@ CASE_ROW(close_after,
     EXPECT_EQ(now.head.recoveries, was.head.recoveries + 1);
 }
 
+CASE_ROW(close_after, a_recovery_with_nothing_left_closed_late_keeps_done,
+         no_fixture)
+{
+    Flash f = sim_flash();
+    f.flash_extra = R"(, "overwrite_safe": true)";
+    f.op_extra = R"(, "closing": [{"request": "31 01 FF 02"},)"
+                 R"( {"request": "31 01 FF 03"}])";
+    ecuio_operation::journal_record j;
+    {
+        Bench r;
+        arm(r, silent());
+        ASSERT_NO_FATAL_FAILURE(r.start(flash_made(f)));
+        ASSERT_EQ(start(r), ECUIO_OK) << ecuio_last_error_detail();
+        ASSERT_EQ(r.until_ended(20000).end,
+                  ECUIO_OPERATION_END_RECOVERY_NEEDED);
+        std::string why;
+        ASSERT_EQ(
+            ecuio_operation::journal_load(r.folder.str(), 0x7E8, &j, &why),
+            ecuio_operation::journal_found::unfinished)
+            << why;
+    }
+    j.mark.written = 2;
+    j.mark.erased = 2;
+    for (const bool in_leave : {true, false}) {
+        SCOPED_TRACE(in_leave ? "leave" : "closing");
+        Bench b;
+        b.journals = true;
+        put_journal(b, j.head, j.mark);
+        ecuio_sim_flash_faults boot;
+        boot.boot = true;
+        boot.boot_erased = ECUIO_SIM_FLASH_SECTORS;
+        arm(b, boot);
+        ASSERT_NO_FATAL_FAILURE(b.start(flash_made(f)));
+        ASSERT_EQ(recover(b), ECUIO_OK) << ecuio_last_error_detail();
+        const auto stop = [&](const Bytes& q) {
+            if (b.s->operation->f.result !=
+                ecuio_operation::flash_end::written) {
+                return false;
+            }
+            return in_leave ? q.size() == 2 && (q[0] == 0x11 ||
+                                                (q[0] == 0x10 && q[1] == 0x01))
+                            : q == Bytes{0x31, 0x01, 0xFF, 0x02};
+        };
+        ASSERT_TRUE(until_out(b, stop, false));
+        ASSERT_EQ(count_routine(b, 0xFF00), 0u) << "nothing left to write";
+        ASSERT_EQ(ecuio_session_close(b.s), ECUIO_OK);
+        const ecuio_operation_state_t v = b.state();
+        EXPECT_EQ(v.end, ECUIO_OPERATION_END_RECOVERED) << v.words;
+        EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::none)
+            << "the done journal stays: the earlier writing one isn't put back";
+    }
+}
+
 TEST(SessionRecoveryTest, ACloseAfterAWholeWriteOrAHeldModuleKeepsItsEnd)
 {
     CASE_ROWS_RUN(close_after);
