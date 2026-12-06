@@ -98,6 +98,8 @@ TEST(JsonTest, RefusesWhatIsNoJsonAtAll)
         {R"("\uD800")", 1, 2, "a lone surrogate"},
         {R"("x\uDC00")", 1, 3, "a lone surrogate"},
         {R"("\uD83DA")", 1, 2, "a lone surrogate"},
+        {R"("\uD83DA")", 1, 2, "a lone surrogate"},
+        {R"("\uD83D\uD83D")", 1, 2, "a lone surrogate"},
         {R"("\uD83Dx")", 1, 2, "a lone surrogate"},
         {R"("\uDE00\uD83D")", 1, 2, "a lone surrogate"},
         {R"("\x41")", 1, 2, "an unknown escape: \\x"},
