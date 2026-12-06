@@ -87,14 +87,13 @@ ctest --test-dir build -C Release --output-on-failure
 
 ## Status and roadmap
 
-v0.9.0 (2026-11-21) is the latest release. It reads only: nothing it sends changes a module's memory or settings, apart from clearing trouble codes when asked.
+v0.9.1 (2026-12-06) is the latest release. It talks to a car's modules with your consent: every module's own trouble codes, extended sessions, unlock, and a memory copy, flash and restore (a write has run only against the simulated ECU, never on a car). It also reads a vehicle's plugins together and keeps the computer awake while connected.
 
 - **Runs on** Windows, Linux and Android; macOS and iPhone builds launch in CI and on one iPhone, unvalidated on a person's Mac.
 - **Verified:** CI on three OSes with sanitizers and fuzzing ([testing.md](docs/testing.md)); on hardware, three adapters, one car, one phone. Not yet: 29-bit addressing, a real 64-bit J2534 driver, other cars ([bench.md](docs/bench.md)).
 
 | Version | Plan |
 |---|---|
-| v0.9.1 | A vehicle's plugins read together in one session, and the conversation tier: security access, the safety gates and the write mechanics ([ADR-0066](docs/adr/writes.md)) |
 | v0.9.2-v0.11.0 | Writes over more transports; discovery of the whole bus; the scan tool |
 | 1.0.0 | The finished reader: frozen and hardened, full featured on Windows, Linux and Android |
 
