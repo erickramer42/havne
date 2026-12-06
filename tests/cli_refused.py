@@ -53,6 +53,14 @@ def ids_by_name(lines):
     return {s["name"]: s["id"] for s in signals[0]["signals"]}
 
 
+def verdict(why, lines):
+    for w in why:
+        print(w)
+    if why:
+        print("\n".join(json.dumps(l) for l in lines[:12]))
+    return 1 if why else 0
+
+
 def check(run, lines, refused_name, answered_name=None):
     why = []
     if run.returncode != 0:
@@ -75,11 +83,7 @@ def check(run, lines, refused_name, answered_name=None):
         values = [v for l in lines if l.get("type") == "values" for v in l.get("values", [])]
         if not any(v.get("id") == ids.get(answered_name) for v in values):
             why.append("%s never took a value" % answered_name)
-    for w in why:
-        print(w)
-    if why:
-        print("\n".join(json.dumps(l) for l in lines[:12]))
-    return 1 if why else 0
+    return verdict(why, lines)
 
 
 def fake(cli, dll):
@@ -141,11 +145,7 @@ def fake_more(cli, dll):
             why.append("%d signals named, not the list's 8" % len(last["signals"]))
         if last.get("more") != [{"ecu": "0x7E8", "refused": 2}]:
             why.append("more is %r" % last.get("more"))
-    for w in why:
-        print(w)
-    if why:
-        print("\n".join(json.dumps(l) for l in lines[:12]))
-    return 1 if why else 0
+    return verdict(why, lines)
 
 
 def session_lines(cli, dll, nrc=None):
@@ -222,26 +222,15 @@ def vehicle(cli, dll):
         why.append("the vehicle line is %s" % json.dumps(vehicles[0]))
     if any(l.get("type") == "identity" for l in lines):
         why.append("an identity line, with the list still out")
-    for w in why:
-        print(w)
-    if why:
-        print("\n".join(json.dumps(l) for l in lines[:12]))
-    return 1 if why else 0
+    return verdict(why, lines)
 
 
 def main():
-    if len(sys.argv) == 4 and sys.argv[1] == "fake":
-        return fake(sys.argv[2], sys.argv[3])
-    if len(sys.argv) == 4 and sys.argv[1] == "fake-bitmap":
-        return fake_bitmap(sys.argv[2], sys.argv[3])
-    if len(sys.argv) == 4 and sys.argv[1] == "fake-more":
-        return fake_more(sys.argv[2], sys.argv[3])
-    if len(sys.argv) == 4 and sys.argv[1] == "session":
-        return session(sys.argv[2], sys.argv[3])
-    if len(sys.argv) == 4 and sys.argv[1] == "vehicle":
-        return vehicle(sys.argv[2], sys.argv[3])
-    if len(sys.argv) == 3 and sys.argv[1] == "sim":
-        return sim(sys.argv[2])
+    modes = {"fake": fake, "fake-bitmap": fake_bitmap, "fake-more": fake_more,
+             "session": session, "vehicle": vehicle, "sim": sim}
+    args = sys.argv[1:]
+    if len(args) in (2, 3) and args[0] in modes and (len(args) == 2) == (args[0] == "sim"):
+        return modes[args[0]](*args[1:])
     print(__doc__ or "usage: cli_refused.py fake <cli> <dll> | sim <cli>")
     return 2
 
