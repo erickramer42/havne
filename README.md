@@ -90,7 +90,7 @@ ctest --test-dir build -C Release --output-on-failure
 v0.9.1 (2026-12-06) is the latest release. It talks to a car's modules with your consent: every module's own trouble codes, extended sessions, unlock, and a memory copy, flash and restore (a write has run only against the simulated ECU, never on a car). It also reads a vehicle's plugins together and keeps the computer awake while connected.
 
 - **Runs on** Windows, Linux and Android; macOS and iPhone builds launch in CI and on one iPhone, unvalidated on a person's Mac.
-- **Verified:** CI on three OSes with sanitizers and fuzzing ([testing.md](docs/testing.md)); on hardware, three adapters, one car, one phone. Not yet: 29-bit addressing, a real 64-bit J2534 driver, other cars ([bench.md](docs/bench.md)).
+- **Verified:** CI on three OSes with sanitizers and fuzzing ([testing.md](docs/testing.md)); on hardware, three adapters, one car, one phone. Not yet: 29-bit addressing, other cars ([bench.md](docs/bench.md)).
 
 | Version | Plan |
 |---|---|

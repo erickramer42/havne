@@ -1,0 +1,2 @@
+### Changed
+- The OBDX Pro VX's 64-bit J2534 DLL is verified on a bench bus through the x64 surrogate, so both DLL architectures are verified.

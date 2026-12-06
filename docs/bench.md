@@ -35,7 +35,7 @@ undocumented. Rules for every run:
   before `build` (the app build prints "Deploying Win32 J2534 surrogate next to havne.exe"; without it an x86
   adapter fails with "no surrogate", [development.md](development.md#build-configurations)).
   `scripts/verify.sh` passes ([development.md](development.md#running-tests)).
-- The vendor driver is installed (Settings lists the VX as "x86") and the vendor app and any other J2534 tool
+- The vendor driver is installed (Settings lists the VX twice, as "x86" and as "x64", one per vendor DLL) and the vendor app and any other J2534 tool
   are closed: one process holds a device. Laptop: on battery, sleep never, lid does nothing, USB selective
   suspend off, updates paused.
 - Note the start time so no test run or log pruning deletes the run's logs before they are pulled, and tick
