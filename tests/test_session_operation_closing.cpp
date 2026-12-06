@@ -294,8 +294,6 @@ TEST(SessionOperationTest, AClosingStepKeepsToItsRulesAndItsWord)
     CASE_ROWS_RUN(closing_step);
 }
 
-/* A run under way refuses a clear, the 04's and the 14's, and a clear
- * running refuses a run's start */
 TEST(SessionOperationTest, ARunAndAClearShutEachOtherOut)
 {
     Bench b;
@@ -326,5 +324,4 @@ TEST(SessionOperationTest, ARunAndAClearShutEachOtherOut)
     const std::lock_guard<std::mutex> lock(c.s->clear_mutex);
     c.s->clear_ended = c.s->clear_requests;
 }
-
 } // namespace

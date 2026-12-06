@@ -11,15 +11,8 @@
 
 #include <csignal>
 
-/* ---- The POSIX port over a pseudo-terminal (ADR-0026 section 8) ---------------
- * The fake ELM327 on the master side, the transport's termios port on
- * the slave: the real port code, its settings and its timeouts. */
-
 namespace {
 
-/* A pseudo-terminal pair with the fake on its master, pumped by a
- * thread until destroyed. The slave stays open here too, so the master
- * never reads end of file between the transport's opens. */
 class PtyElm327
 {
 public:
@@ -56,7 +49,6 @@ public:
         std::lock_guard<std::mutex> g(lock_);
         return adapter_.requests;
     }
-    /* The far side goes away: what a dropped link looks like. */
     void close_master()
     {
         stop_ = true;
@@ -109,10 +101,8 @@ private:
         }
     }
 };
-
 } // namespace
 
-/* A whole session through the OS's port: setup, requests and values */
 TEST(Elm327PortTest, ASessionRunsOverAPseudoTerminal)
 {
     static PtyElm327 pty; /* 600 KB of fake: off the stack */
@@ -129,8 +119,6 @@ TEST(Elm327PortTest, ASessionRunsOverAPseudoTerminal)
     EXPECT_GE(pty.requests(), 3u);
 }
 
-/* The port's reads: nothing within the timeout returns 0 after about
- * that long; the far side closing is a failure, not a timeout */
 TEST(Elm327PortTest, ReadsTimeOutAndSeeTheFarSideGo)
 {
     static PtyElm327 pty;
@@ -173,7 +161,6 @@ TEST(Elm327PortTest, ReadsTimeOutAndSeeTheFarSideGo)
     port.ops->close(port.impl);
 }
 
-/* What the OS's opener says for a port that isn't there */
 TEST(Elm327PortTest, AMissingPortIsNoSuchPort)
 {
     ecuio_elm327_port_t port{};
@@ -184,7 +171,6 @@ TEST(Elm327PortTest, AMissingPortIsNoSuchPort)
     EXPECT_STREQ(why, "no such port");
 }
 
-/* A signal in a wait is the wait's remaining time, not its end */
 TEST(Elm327PortTest, ASignalDoesNotCutAReadShort)
 {
     static PtyElm327 pty;
@@ -247,15 +233,12 @@ TEST(Elm327PortTest, ALongPortNameIsRefusedNotCut)
 
 namespace {
 
-/* A send to a transport that just closed is EPIPE, never a SIGPIPE that
- * ends the test: MSG_NOSIGNAL on Linux, SO_NOSIGPIPE on macOS */
 #ifdef MSG_NOSIGNAL
 const int kSendFlags = MSG_NOSIGNAL;
 #else
 const int kSendFlags = 0;
 #endif
 
-/* Winsock for the test's own sockets; nothing elsewhere */
 class SocketsUp
 {
 public:
@@ -282,8 +265,6 @@ private:
     bool ok_ = true;
 };
 
-/* A listener on 127.0.0.1 at a port the OS picks, bound and closed: the
- * port, with nothing listening on it */
 uint16_t a_closed_port()
 {
     const test_sock s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
@@ -300,9 +281,6 @@ uint16_t a_closed_port()
     return port;
 }
 
-/* The fake ELM327 behind a loopback listener, one connection at a time,
- * pumped by a thread until destroyed. A transport that reconnects is
- * accepted again; the adapter keeps its state, as the VX does. */
 class TcpElm327
 {
 public:
@@ -351,8 +329,6 @@ public:
         return adapter_.requests;
     }
     uint32_t accepted() const { return accepted_.load(); }
-    /* The far side closes the connection: what leaving the adapter's
-     * network looks like. The listener stays, so a reconnect gets in. */
     void drop() { drop_ = true; }
 
 private:
@@ -424,11 +400,8 @@ private:
         }
     }
 };
-
 } // namespace
 
-/* The far side closing is a failed read: a hard failure, the socket
- * connected again on the backoff and the setup run, with no reconnect */
 TEST(Elm327TcpTest, TheFarSideClosingIsAHardFailureThatRecovers)
 {
     auto srv = std::make_unique<TcpElm327>();
@@ -463,8 +436,6 @@ TEST(Elm327TcpTest, TheFarSideClosingIsAHardFailureThatRecovers)
     EXPECT_EQ(episodes, 1u);
 }
 
-/* Nothing listening is a refusal, said as one and within the connect's
- * limit (Windows' SYN retries cut to two, ADR-0026's appendix) */
 TEST(Elm327TcpTest, NothingListeningIsARefusal)
 {
     SocketsUp up;
@@ -519,12 +490,8 @@ TEST(Elm327TcpTest, ASignalDoesNotCutAReadShort)
 }
 #endif
 
-/* A whole session through the app's stream: setup, requests and values;
- * the wire log names the link; the close reaches the app, and the stream
- * is the app's to unregister once the session is gone */
 TEST(Elm327StreamTest, ASessionRunsThroughTheAppsStream)
 {
-    /* 600 KB of fake: off the stack */
     auto app = std::make_unique<AppStream>(kBt);
     ASSERT_EQ(app->registered(), ECUIO_OK);
     LogDir dir("stream-session");

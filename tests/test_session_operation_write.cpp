@@ -22,7 +22,6 @@ using session_operation::HostPower;
 constexpr uint32_t kMay =
     ECUIO_OPERATION_MAY_UNLOCK | ECUIO_OPERATION_BATTERY_SUPPORT;
 
-/* Every start judged write-class while it lives */
 struct WriteClass {
     WriteClass() { ecuio_test_operation_write_class(1); }
     ~WriteClass() { ecuio_test_operation_write_class(0); }
@@ -324,5 +323,4 @@ TEST(SessionOperationTest, ARunHoldsTheHostAwakeUntilItsEnd)
 {
     CASE_ROWS_RUN(run_holds);
 }
-
 } // namespace
