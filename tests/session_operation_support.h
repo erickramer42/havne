@@ -51,7 +51,6 @@ inline ecuio_channel_conversation_t conversation_of(ecuio_session_t* s)
     return c;
 }
 
-/* A security store's file in the tests' folder, gone after */
 struct TempStore {
     std::string path;
     explicit TempStore(const char* name)
@@ -66,8 +65,6 @@ struct TempStore {
     }
 };
 
-/* What the bench's node answers a request with, when a case says: each
- * frame in turn, the last one settling it; none is a silence */
 struct Answer {
     std::vector<Bytes> frames;
     int64_t pending_us = 0; /* the time before each frame but the first */
@@ -75,7 +72,6 @@ struct Answer {
     bool timed = false;     /* a frame past the request's wait comes late */
 };
 
-/* U0100 from a functional 10 82, as the sim's boot= modules */
 struct Beside {
     static constexpr int64_t kS3Us = 16000 * engine_talk_test::kMs;
     bool lost = false;
@@ -113,7 +109,6 @@ struct Bench {
     int64_t ended_at = 0;
     bool steps_while_out = false; /* the worker passes between frames */
     bool waits_for_writer = true;
-    /* The adapter's battery: the nth reading's millivolts, 0 none */
     bool battery_source = true;
     std::function<uint32_t(uint32_t nth)> battery = [](uint32_t) {
         return 12600u;
@@ -129,15 +124,12 @@ struct Bench {
     std::vector<size_t> functional_after; /* the requests sent before */
     std::vector<bool> functional_after_leave;
     bool functional_a_step_late = false;
-    /* channels 1 on; filters 0 is no bound */
+    bool functional_clear_refused = false;
     std::vector<Beside> beside;
     uint32_t filters = 0;
     int64_t restart_ms = 0, restart_after_ms = 0;
     ecuio_modules_seen seen;
 
-    /* The session bound, the engine made and the module's begin past:
-     * the extended session entered, nothing unlocked. worker false: bound
-     * and started, the worker not yet at its first pass. */
     void start(const conversation_test::Made& m = made(),
                uint32_t pdu_max = ECUIO_ENGINE_PDU_MAX,
                const char* store = nullptr, bool worker = true)
@@ -243,7 +235,6 @@ struct Bench {
                                   static_cast<uint32_t>(b.size()));
     }
 
-    /* As a transport serves it, between requests */
     void serve_battery()
     {
         ecuio_battery_slot& b = s->battery;
@@ -258,11 +249,15 @@ struct Bench {
         }
     }
 
-    /* As a transport writes it, after the step */
     void serve_functional()
     {
         if (e->aside_due && functional_a_step_late && !aside_seen_) {
             aside_seen_ = true;
+            return;
+        }
+        if (e->aside_due && functional_clear_refused && e->aside[0] == 0x04) {
+            e->aside_due = false;
+            e->aside_len = 0;
             return;
         }
         if (e->aside_due) {
@@ -310,7 +305,6 @@ struct Bench {
         }
     }
 
-    /* a module beside back in default while the run's module is silent */
     bool beside_live_in_silence() const
     {
         const int64_t back = silent_from() + restart_ms * engine_talk_test::kMs;
@@ -324,7 +318,6 @@ struct Bench {
         return false;
     }
 
-    /* how long a module beside stayed held after the run's module returned */
     int64_t beside_held_after_return() const
     {
         const int64_t back = node.s.boot.restart.back_us;
@@ -421,7 +414,6 @@ struct Bench {
         }
     }
 
-    /* One pass as a worker's: the step, channel 0's request answered */
     void pass()
     {
         serve_battery();
@@ -455,7 +447,6 @@ struct Bench {
                 }
                 frame(a.frames[i]);
             }
-            /* a wait still out (no frame, or pending ones alone) runs out */
             while (e->chans[0].outstanding != ECUIO_ENGINE_NONE) {
                 now = e->chans[0].deadline_us;
                 (void)ecuio_engine_expire(e.get(), 0, now);
@@ -494,9 +485,6 @@ struct Bench {
         now = end;
     }
 
-    /* The bench's clock is its own and the writer's thread is not: a
-     * run's writer is given the time to take what it was handed, so its
-     * word on a chunk is in before the next request, as on a real bus */
     void writer_idle() const
     {
         const ecuio_operation::session_run* o = s->operation.get();
@@ -543,8 +531,6 @@ struct Bench {
         return ecuio_session_operation_start(s, &q, folder.str().c_str());
     }
 
-    /* Passes until the run has ended, the writer given its time: the
-     * bench's clock is its own, the writer's thread is not */
     ecuio_operation_state_t until_ended(int most = 4000)
     {
         for (int i = 0; i < most; ++i) {
@@ -566,7 +552,6 @@ struct Bench {
         return state();
     }
 
-    /* Passes until the run's phase is phase (or it ended) */
     void until_phase(uint32_t phase, int most = 4000)
     {
         for (int i = 0; i < most; ++i) {
@@ -603,7 +588,6 @@ struct Bench {
         return names;
     }
 
-    /* The region's bytes as the node holds them */
     Bytes region(uint32_t address, uint32_t bytes) const
     {
         Bytes out;
@@ -628,7 +612,6 @@ inline conversation_test::Made kernel_made(const kernel_test::Kernel& k = {})
     return m;
 }
 
-/* A module whose begin leaves it in the default session */
 inline conversation_test::Made from_default(const PlanShape& plan,
                                             uint8_t flip = 0)
 {
@@ -638,7 +621,6 @@ inline conversation_test::Made from_default(const PlanShape& plan,
     return made(g, plan);
 }
 
-/* The host's power as a case sets it: its percent and the seam's state */
 struct HostPower {
     static inline std::atomic<int> state{0};
     static inline std::atomic<int> percent{-1};
@@ -658,7 +640,6 @@ struct HostPower {
     }
 };
 
-/* A kernel read the simulated ECU serves, its helper the sim's own */
 inline kernel_test::Kernel sim_kernel(const std::string& plan_extra = "")
 {
     kernel_test::Kernel k;
@@ -679,7 +660,6 @@ inline std::vector<std::string> closing_lines(const ecuio_session_t* s)
     }
     return out;
 }
-
 } // namespace session_operation
 
 #endif /* ECUIO_TESTS_SESSION_OPERATION_SUPPORT_H */
