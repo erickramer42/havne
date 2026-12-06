@@ -49,10 +49,9 @@ TEST_F(J2534AdoptionTest, AModuleThatRefusesTheSessionIsReadInTheDefaultOne)
     ASSERT_LE(count, 16u) << "the page keeps the first 16 writes";
     int tried_module = 0, left_engine = 0, left_module = 0;
     for (unsigned long i = 0; i < count; ++i) {
-        unsigned char w[64] = {};
-        unsigned long len = 0, flags = 0;
-        get_recorded_write(i, w, &len, &flags);
-        if (len != 6u || w[4] != 0x10) {
+        const Sent s = write_at(i);
+        const auto& w = s.b;
+        if (s.len != 6u || w[4] != 0x10) {
             continue;
         }
         const unsigned id = (unsigned{w[2]} << 8) | w[3];
@@ -134,10 +133,8 @@ TEST_F(J2534AdoptionTest, IdentificationAsksTheListOnceAndReportsIt)
     get_write_count(&wc);
     unsigned vin_asks = 0;
     for (unsigned long i = 0; i < wc && i < 16; ++i) {
-        unsigned char wbuf[64] = {};
-        unsigned long wlen = 0, wflags = 0;
-        get_recorded_write(i, wbuf, &wlen, &wflags);
-        vin_asks += (wlen == 6 && wbuf[4] == 0x09 && wbuf[5] == 0x02) ? 1u : 0u;
+        const Sent w = write_at(i);
+        vin_asks += (w.len == 6 && w.b[4] == 0x09 && w.b[5] == 0x02) ? 1u : 0u;
     }
     EXPECT_EQ(vin_asks, 1u);
     ecuio_channel_support_t support{};
@@ -193,11 +190,9 @@ TEST_F(J2534AdoptionTest, DiagnosticsReadTheFakeEcusReport)
     expect_write(3, 0x01, 0x41);
     const uint8_t lists[] = {0x03, 0x07, 0x0A};
     for (unsigned long k = 0; k < 3; ++k) {
-        unsigned char wbuf[64] = {};
-        unsigned long wlen = 0, wflags = 0;
-        get_recorded_write(5 + 2 * k, wbuf, &wlen, &wflags);
-        EXPECT_EQ(wlen, 5u) << "write " << 5 + 2 * k;
-        EXPECT_EQ(wbuf[4], lists[k]) << "write " << 5 + 2 * k;
+        const Sent w = write_at(5 + 2 * k);
+        EXPECT_EQ(w.len, 5u) << "write " << 5 + 2 * k;
+        EXPECT_EQ(w.b[4], lists[k]) << "write " << 5 + 2 * k;
     }
     EXPECT_EQ(ecuio_session_close(session), ECUIO_OK);
     ecuio_session_destroy(session);

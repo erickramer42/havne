@@ -43,15 +43,10 @@ TEST_F(J2534AdoptionTest, RequestLoopWritesMode01AndReceivesStrippedEcho)
     }
 
     /* ---- TX framing: 6 wire bytes, adapter-framed logical request ---- */
-    unsigned char wbuf[64] = {};
-    unsigned long wlen = 0, wflags = 0;
-    get_recorded_write(0, wbuf, &wlen, &wflags);
-    EXPECT_EQ(wlen, 6u);                     /* adapter-framed, no PCI */
-    EXPECT_EQ(wbuf[0], 0x00u); EXPECT_EQ(wbuf[1], 0x00u);
-    EXPECT_EQ(wbuf[2], 0x07u); EXPECT_EQ(wbuf[3], 0xE0u);
-    EXPECT_EQ(wbuf[4], 0x01u);               /* Mode 01 */
-    EXPECT_EQ(wbuf[5], 0x0Cu);               /* PID */
-    EXPECT_NE(wflags & ECUIO_PT_TX_ISO15765_FRAME_PAD, 0u);   /* adapter pads */
+    const Sent w = write_at(0);
+    expect_request(0, 6u, 0x7E0, 0x01, 0x0C); /* Mode 01, PID, no PCI */
+    EXPECT_EQ(w.b[0] | w.b[1], 0x00u);
+    EXPECT_NE(w.flags & ECUIO_PT_TX_ISO15765_FRAME_PAD, 0u); /* adapter pads */
 
     EXPECT_EQ(cap.arbitration_ids[0], 0x7E8u);
     EXPECT_EQ(cap.payloads[0][0], 0x41u);    /* mode echo at offset 0 */
@@ -160,14 +155,7 @@ TEST_F(J2534AdoptionTest, RawListensToTheEngineEcu)
     wait_for_writes(get_write_count, 1, 300);
     EXPECT_EQ(ecuio_session_close(session), ECUIO_OK);
     ecuio_session_destroy(session);
-    unsigned char wbuf[64] = {};
-    unsigned long wlen = 0, wflags = 0;
-    get_recorded_write(0, wbuf, &wlen, &wflags);
-    ASSERT_EQ(wlen, 6u);
-    EXPECT_EQ(wbuf[2], 0x07);
-    EXPECT_EQ(wbuf[3], 0xE0) << "asked on the engine ECU's request ID";
-    EXPECT_EQ(wbuf[4], 0x01);
-    EXPECT_EQ(wbuf[5], 0x0C);
+    expect_request(0, 6u, 0x7E0, 0x01, 0x0C);
 }
 
 // ---------------------------------------------------------------------------

@@ -97,13 +97,7 @@ TEST_F(J2534AdoptionTest, BareJ2534UriDerivesObd2ChannelAndStarts)
 
     /* Derived tx: requests go to 7E0, the probe's first bitmap first */
     wait_for_writes(get_write_count, 3, 200);
-    unsigned char wbuf[64] = {};
-    unsigned long wlen = 0, wflags = 0;
-    get_recorded_write(0, wbuf, &wlen, &wflags);
-    ASSERT_EQ(wlen, 6u);
-    EXPECT_EQ(wbuf[2], 0x07u); EXPECT_EQ(wbuf[3], 0xE0u);
-    EXPECT_EQ(wbuf[4], 0x01u);
-    EXPECT_EQ(wbuf[5], 0x00u);
+    expect_request(0, 6u, 0x7E0, 0x01, 0x00);
 
     EXPECT_EQ(ecuio_session_close(session), ECUIO_OK);
     ecuio_session_destroy(session);
@@ -131,11 +125,10 @@ TEST_F(J2534AdoptionTest, TxidOverrideRewritesDerivedTransmitTarget)
     EXPECT_EQ(pattern[3], 0xE8u);          /* rx stays derived 7E8 */
 
     wait_for_writes(get_write_count, 3, 200);
-    unsigned char wbuf[64] = {};
-    unsigned long wlen = 0, wflags = 0;
-    get_recorded_write(0, wbuf, &wlen, &wflags);
-    ASSERT_EQ(wlen, 6u);
-    EXPECT_EQ(wbuf[2], 0x07u); EXPECT_EQ(wbuf[3], 0xDFu);   /* tx 7DF */
+    const Sent first = write_at(0);
+    ASSERT_EQ(first.len, 6u);
+    EXPECT_EQ(first.b[2], 0x07u);
+    EXPECT_EQ(first.b[3], 0xDFu); /* tx 7DF */
 
     EXPECT_EQ(ecuio_session_close(session), ECUIO_OK);
     ecuio_session_destroy(session);
@@ -172,10 +165,7 @@ TEST_F(J2534AdoptionTest, AFunctionalRequestsFlowControlGoesToThePhysicalId)
                   static_cast<unsigned long>(ECUIO_PT_FLOW_CONTROL_FILTER));
         EXPECT_EQ(page_last_flow_id(), k.flow);
         wait_for_writes(get_write_count, 1, 200);
-        unsigned char wbuf[64] = {};
-        unsigned long wlen = 0, wflags = 0;
-        get_recorded_write(0, wbuf, &wlen, &wflags);
-        EXPECT_EQ(wbuf[3], k.tx_low) << "the request's own ID";
+        EXPECT_EQ(write_at(0).b[3], k.tx_low) << "the request's own ID";
         EXPECT_EQ(ecuio_session_close(session), ECUIO_OK);
         ecuio_session_destroy(session);
     }
@@ -228,22 +218,9 @@ TEST_F(J2534AdoptionTest, RequestsGoToTheirDefsChannel)
     ASSERT_EQ(ecuio_session_start(session), ECUIO_OK);
 
     wait_for_writes(get_write_count, 4, 200);
-    unsigned char wbuf[64] = {};
-    unsigned long wlen = 0, wflags = 0;
     for (unsigned long i = 0; i < 4; i += 2) {
-        get_recorded_write(i, wbuf, &wlen, &wflags);
-        ASSERT_EQ(wlen, 6u) << "write " << i;
-        EXPECT_EQ(wbuf[2], 0x07u) << "write " << i;
-        EXPECT_EQ(wbuf[3], 0xE0u) << "write " << i;
-        EXPECT_EQ(wbuf[4], 0x01u) << "write " << i;
-        EXPECT_EQ(wbuf[5], 0x0Cu) << "write " << i;
-        get_recorded_write(i + 1, wbuf, &wlen, &wflags);
-        ASSERT_EQ(wlen, 7u) << "write " << i + 1;
-        EXPECT_EQ(wbuf[2], 0x07u) << "write " << i + 1;
-        EXPECT_EQ(wbuf[3], 0xE1u) << "write " << i + 1;
-        EXPECT_EQ(wbuf[4], 0x22u) << "write " << i + 1;
-        EXPECT_EQ(wbuf[5], 0x12u) << "write " << i + 1;
-        EXPECT_EQ(wbuf[6], 0x0Cu) << "write " << i + 1;
+        expect_request(i, 6u, 0x7E0, 0x01, 0x0C);
+        expect_request(i + 1, 7u, 0x7E1, 0x22, 0x12, 0x0C);
     }
 
     EXPECT_EQ(ecuio_session_close(session), ECUIO_OK);

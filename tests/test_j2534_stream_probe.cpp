@@ -142,12 +142,7 @@ TEST_F(J2534AdoptionTest, UdsGenericPollsItsDidsAndDecodesTheReply)
     ASSERT_EQ(ecuio_session_start(session), ECUIO_OK);
     wait_for_count(cap, 1, 100);
 
-    unsigned char wbuf[64] = {};
-    unsigned long wlen = 0, wflags = 0;
-    get_recorded_write(0, wbuf, &wlen, &wflags);
-    ASSERT_EQ(wlen, 7u);
-    const unsigned char want_req[7] = {0x00, 0x00, 0x07, 0xE0, 0x22, 0x1E, 0x1C};
-    EXPECT_EQ(memcmp(wbuf, want_req, sizeof(want_req)), 0);
+    expect_request(0, 7u, 0x7E0, 0x22, 0x1E, 0x1C);
 
     ASSERT_GE(cap.count.load(), 1);
     ecuio_frame_t f = {};
