@@ -35,8 +35,8 @@ void quote(const elm327_reader& r, char* out)
 /* A contract command (ADR-0026 section 3): its answer must be OK. An answer
  * that holds a reset's banner instead belonged to a reset still
  * finishing when the command went out (the MX+ on a new Bluetooth link
- * answered AT Z twice, the second time late:
- * docs/bench-sessions/2026-10-29-android.md), so the command is sent
+ * answered AT Z twice, the second time late), so the
+ * command is sent
  * once more; sending any contract command twice is harmless. */
 setup_answer contract(transport* t, const char* cmd)
 {
@@ -168,9 +168,7 @@ ecuio_status_t run_setup(transport* t, char* version, size_t version_cap)
     snprintf(sp, sizeof(sp), "ATSP%c\r", t->protocol);
     /* A session that asks nothing only monitors, and needs no flow
      * control, so it is off. Under either setting the MX+'s STN2255
-     * monitor prints a First Frame and none of its Consecutive Frames
-     * (docs/bench-sessions/2026-11-04-two-ecu-car.md,
-     * docs/bench-sessions/2026-11-05-two-ecu-car-rerun.md) */
+     * monitor prints a First Frame and none of its Consecutive Frames */
     t->set_up_passive = asks_nothing(t);
     const char* const cfc = t->set_up_passive ? "ATCFC0\r" : "ATCFC1\r";
     const char* const steps[] = {

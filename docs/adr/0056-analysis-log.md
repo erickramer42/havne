@@ -460,7 +460,7 @@ v0.7.1's, decided 2026-11-07.
 ## Appendix: the log on a car, over ELM327 (2026-11-08)
 
 Amended 2026-11-08: the consequences section promised a bench row per
-transport. [2026-11-08-linux-car](../bench-sessions/2026-11-08-linux-car.md)
+transport. 2026-11-08-linux-car
 gives the rows for ELM327 on native Ubuntu 26.04, on the test car at
 idle: `havne-cli log` for about 70 s per run, a sweep one new value of
 every picked signal, so sweeps per second is the slowest signal's rate.

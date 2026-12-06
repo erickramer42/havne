@@ -75,8 +75,8 @@ long __stdcall PassThruReadMsgs(unsigned long ChannelID,
      * message array: the caller's request count stays DIRTY and its
      * buffer keeps whatever the caller put there (zeros, or the
      * surrogate child's previous batch contents). Mirrors the VX,
-     * which reports "status 7, written 1" on a failed write
-     * (docs/bench-sessions/2026-10-20.md). Re-read per call: the
+     * which reports "status 7, written 1" on a failed write.
+     * Re-read per call: the
      * surrogate child sees the spawn-time value unless the control
      * page sets it. */
     {
