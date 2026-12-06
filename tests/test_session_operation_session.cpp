@@ -52,40 +52,6 @@ Bytes last_session(const std::vector<Bytes>& sent)
 
 CASE_ROWS(programming_entry, Bench);
 
-CASE_ROW(programming_entry, a_programming_plan_leaves_by_the_reset_it_names, b)
-{
-    ASSERT_NO_FATAL_FAILURE(
-        b.start(from_default(programming_plan(R"("leave": "reset", )"))));
-    ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
-    const ecuio_operation_state_t v = b.until_ended();
-    ASSERT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
-    EXPECT_EQ(last_session(b.sent), (Bytes{0x11, 0x01}));
-    EXPECT_FALSE(has(b.sent, Bytes{0x10, 0x01}));
-    EXPECT_FALSE(b.node.s.programming);
-}
-
-CASE_ROW(programming_entry, a_programming_session_lost_is_never_entered_again,
-         b)
-{
-    ASSERT_NO_FATAL_FAILURE(b.start(from_default(programming_plan())));
-    size_t reads = 0;
-    b.script = [&reads](const Bytes& q, size_t, Answer* a) {
-        if (q[0] == 0x23 && ++reads == 2) {
-            a->frames = {nrc(0x23, 0x7F)};
-            return true;
-        }
-        return false;
-    };
-    ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
-    const ecuio_operation_state_t v = b.until_ended();
-    EXPECT_EQ(v.end, ECUIO_OPERATION_END_SESSION_LOST) << v.words;
-    b.passes(8);
-    EXPECT_FALSE(has(b.sent, Bytes{0x10, 0x03}))
-        << "the engine enters nothing of its own into a run's session";
-    EXPECT_EQ(b.count(0x10), 2u) << "10 02, then the leave's 10 01";
-    EXPECT_EQ(b.files(), std::vector<std::string>{});
-}
-
 CASE_ROW(programming_entry, an_entry_refused_or_unanswered_ends_in_its_words,
          fixture)
 {

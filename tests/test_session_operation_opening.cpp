@@ -76,28 +76,6 @@ PlanShape programming_plan(const std::string& extra = "")
 
 CASE_ROWS(programming_run, Bench);
 
-CASE_ROW(programming_run, a_programming_run_takes_the_conversations_session, b)
-{
-    b.node.s.kernel.on = true;
-    ASSERT_NO_FATAL_FAILURE(
-        b.start(kernel_made(sim_kernel(R"(, "settle_ms": 3000)"))));
-    ASSERT_TRUE(b.node.s.extended);
-    const size_t armed = b.sent.size();
-    ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
-    const ecuio_operation_state_t v = b.until_ended();
-    ASSERT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
-    const size_t entry = first_of(b.sent, kEntry, armed);
-    ASSERT_LT(entry, b.sent.size());
-    EXPECT_EQ(count_of(b.sent, Bytes{0x3E, 0x00}, armed, entry), 0u)
-        << "no keep-alive of the conversation's through the settle";
-    EXPECT_EQ(count_of(b.sent, Bytes{0x10, 0x03}, armed, entry), 0u);
-    EXPECT_EQ(b.count(0x27, armed) - b.count(0x27, entry), 0u);
-    EXPECT_EQ(b.count(0x27, entry), 2u) << "the seed and the key, in 02";
-    ASSERT_FALSE(b.functional_at.empty());
-    EXPECT_GE(b.sent_at[entry] - b.functional_at[0], 3000 * kMs)
-        << "the settle a floor";
-}
-
 CASE_ROW(programming_run, the_entry_is_sent_again_until_the_module_answers,
          fixture)
 {

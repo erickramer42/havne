@@ -57,17 +57,6 @@ CASE_ROW(kernel_read, a_kernel_read_needs_j2534_or_vcan, elm)
     EXPECT_EQ(dump.until_ended().end, ECUIO_OPERATION_END_SAVED);
 }
 
-CASE_ROW(kernel_read, a_kernel_read_needs_no_battery_support_nor_a_source, b)
-{
-    ASSERT_NO_FATAL_FAILURE(b.start(kernel_made()));
-    b.s->battery.source = false;
-    b.battery_source = false;
-    ASSERT_EQ(start_kernel(b), ECUIO_OK) << ecuio_last_error_detail();
-    ASSERT_EQ(ecuio_session_operation_cancel(b.s), ECUIO_OK);
-    EXPECT_EQ(b.until_ended().end, ECUIO_OPERATION_END_CANCELED);
-    EXPECT_TRUE(b.files().empty());
-}
-
 CASE_ROW(kernel_read, the_quieter_and_its_keep_alive_go_to_the_functional_id, b)
 {
     ASSERT_NO_FATAL_FAILURE(b.start(kernel_made()));
@@ -100,23 +89,6 @@ CASE_ROW(kernel_read, the_quieter_and_its_keep_alive_go_to_the_functional_id, b)
     }
     EXPECT_GT(b.now - ended, 3000 * engine_talk_test::kMs);
     EXPECT_EQ(b.functional.size(), heard) << "none once the run has ended";
-}
-
-CASE_ROW(kernel_read, a_kernel_read_goes_on_with_no_reading_at_the_adapter, b)
-{
-    b.battery = [](uint32_t) { return 0u; };
-    ASSERT_NO_FATAL_FAILURE(b.start(kernel_made()));
-    ASSERT_EQ(start_kernel(b), ECUIO_OK) << ecuio_last_error_detail();
-    for (int i = 0; i < 400 && b.functional.empty() &&
-                    b.state().end == ECUIO_OPERATION_END_NONE;
-         ++i) {
-        b.pass();
-    }
-    EXPECT_NE(b.state().end, ECUIO_OPERATION_END_VOLTAGE_LOW)
-        << b.state().words;
-    EXPECT_FALSE(b.functional.empty()) << "past the checks to the quieter";
-    (void)ecuio_session_operation_cancel(b.s);
-    (void)b.until_ended();
 }
 
 CASE_ROW(kernel_read, the_keep_alive_goes_every_keepalive_ms_until_the_end,

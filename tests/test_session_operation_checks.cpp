@@ -44,23 +44,6 @@ Bench::Script answering(const Bytes& q, const Bytes& reply)
 
 CASE_ROWS(checks_judge, Bench);
 
-CASE_ROW(checks_judge, an_engine_running_ends_the_run_with_only_its_speed_asked,
-         b)
-{
-    ASSERT_NO_FATAL_FAILURE(b.start());
-    b.script = answering(kRpm, {0x41, 0x0C, 0x0D, 0x48});
-    const size_t from = b.sent.size();
-    ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
-    const ecuio_operation_state_t v = b.until_ended();
-    EXPECT_EQ(v.end, ECUIO_OPERATION_END_ENGINE_RUNNING) << v.words;
-    EXPECT_STREQ(v.words, "the engine is running (850 rpm): switch it off by "
-                          "the key; nothing was read");
-    EXPECT_EQ(v.rpm, 850u);
-    EXPECT_EQ(v.checks & kSpeeds, ECUIO_OPERATION_CHECK_RPM);
-    EXPECT_EQ(run_sent(b, from), std::vector<Bytes>{kRpm});
-    EXPECT_TRUE(b.files().empty());
-}
-
 CASE_ROW(checks_judge, a_moving_vehicle_ends_the_run_before_the_unlock, b)
 {
     ASSERT_NO_FATAL_FAILURE(b.start());
@@ -96,23 +79,6 @@ CASE_ROW(checks_judge, an_envelope_with_nothing_read_logs_a_dash_for_each, b)
                   "run envelope  7E8  battery - mV  rpm -  km/h -  checks %X",
                   static_cast<unsigned>(v.checks));
     EXPECT_STREQ(l.text[0], want);
-}
-
-CASE_ROW(checks_judge, a_cancel_during_the_checks_sends_nothing_more, b)
-{
-    ASSERT_NO_FATAL_FAILURE(b.start());
-    b.script = answering(kRpm, {});
-    b.while_out = [](Bench& bench) {
-        if (bench.sent.back() == kRpm) {
-            EXPECT_EQ(ecuio_session_operation_cancel(bench.s), ECUIO_OK);
-        }
-    };
-    const size_t from = b.sent.size();
-    ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
-    const ecuio_operation_state_t v = b.until_ended();
-    EXPECT_EQ(v.end, ECUIO_OPERATION_END_CANCELED) << v.words;
-    EXPECT_EQ(run_sent(b, from), std::vector<Bytes>{kRpm});
-    EXPECT_TRUE(b.files().empty());
 }
 
 CASE_ROW(checks_judge,

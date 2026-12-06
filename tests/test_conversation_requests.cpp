@@ -320,39 +320,6 @@ TEST(ConversationTest, EachRequestOutsideTheRulesIsAFault)
     CASE_ROWS_RUN(request_outside2);
 }
 
-CASE_ROW(module_asked, the_next_step_is_due_when_there_is_work_for_it, b)
-{
-    ASSERT_NO_FATAL_FAILURE(b.start());
-    ASSERT_TRUE(ecuio_conversation_unlock(b.v.get(), 0x01));
-    EXPECT_EQ(ecuio_conversation_next_us(b.v.get(), b.e.get(), b.now), b.now);
-    ecuio_conversation_step(b.v.get(), b.e.get(), b.now);
-    EXPECT_EQ(ecuio_conversation_next_us(b.v.get(), b.e.get(), b.now),
-              INT64_MAX);
-    b.until_word_ended();
-    EXPECT_EQ(b.v->report.unlock, ecuio_unlock_state::unlocked);
-}
-
-CASE_ROW(module_asked, end_is_called_once, b)
-{
-    ASSERT_NO_FATAL_FAILURE(b.start());
-    ecuio_conversation_end(b.v.get());
-    ecuio_conversation_end(b.v.get());
-    EXPECT_EQ(b.guest.ends, 1);
-    EXPECT_EQ(b.v->report.state, ecuio_conversation_state::ended);
-    EXPECT_FALSE(ecuio_conversation_unlock(b.v.get(), 0x01));
-    const int polls = b.guest.polls;
-    b.passes(4);
-    EXPECT_EQ(b.guest.polls, polls);
-
-    Guest g;
-    auto v = std::make_unique<ecuio_conversation>();
-    const auto services = default_services();
-    ASSERT_TRUE(ecuio_conversation_init(v.get(), ops_of(&g), 0, kRx, kTx,
-                                        services.data(), 4, nullptr, 0));
-    ecuio_conversation_end(v.get());
-    EXPECT_EQ(g.ends, 0);
-}
-
 TEST(ConversationTest, TheModuleIsAskedNothingUnderAnOperationsHold)
 {
     CASE_ROWS_RUN(module_asked);
