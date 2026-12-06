@@ -156,7 +156,7 @@ These numbers are stable IDs that code and docs cite.
 - **#42. Through the OBDX Pro VX, a second module's reply can be lost while the first module's segmented reply comes in.** With two or more modules, no other module is asked while one's reply arrives in segments (`?hold=0` switches it off, [ADR-0065](docs/adr/app.md)), which lost none on the car; the issue stays open until a car run on firmware 1.1.12.447.
 - **#43. On a phone with gesture navigation, leaving the drive view takes three back swipes.** Tapping the gauges, then **Exit drive**, leaves at once ([ADR-0059](docs/adr/app.md)).
 - **#50. The macOS app is unvalidated.** CI builds, signs it ad hoc and launches it; no person has run it on a Mac, it is not notarized, and a USB serial or WiFi ELM327 is untried there ([docs/apple.md](docs/apple.md)).
-- **#51. A module beside a restarting module that holds no filter is not sent its return.** After a plan's `"leave": "routine"` the modules beside get one physical `10 01` when the run's module has restarted; on J2534, a module with no filter free is skipped, never asked, and leaves its session by its own timeout ([ADR-0066](docs/adr/writes.md)). Only a car run can show what that costs; it is open until then.
+- **#51. A module beside a restarting module that holds no filter is not sent its return.** The modules beside get one physical `10 01` after the run's module answers; one not opened within the 2 s visit (on J2534, no filter free) is skipped, never asked, and leaves its session by its own timeout ([ADR-0066](docs/adr/writes.md)). Only a car run can show what that costs; it is open until then.
 
 ## Roadmap
 
