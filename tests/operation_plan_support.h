@@ -45,6 +45,7 @@ struct PlanShape {
     std::string session = "extended";
     std::string address = "00010000"; /* the read's */
     std::string extra; /* more of the operation's keys, each with a comma */
+    std::string more_steps; /* more steps, each led by a comma */
 };
 
 /* A plan whose every request fits one frame: the read alone, asked in 7
@@ -80,6 +81,7 @@ inline conversation_test::Made made(const GuestShape& guest = {},
                  R"(", "address": "00011000", "bytes": 4096, )"
                  R"("address_bytes": 4, "size_bytes": 4, "dfi": "00"})";
     }
+    steps += plan.more_steps;
     m.operations =
         R"([{"id": "copy", "kind": "dump", "title": "Copy", "ecu": "pcm", )"
         R"("level": ")" +

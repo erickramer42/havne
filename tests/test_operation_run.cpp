@@ -3,7 +3,7 @@
 //
 // A dump's run as a machine (core/src/operation_run.h), stepped against
 // the simulated ECU's memory with no clock and no wire: the order of its
-// requests, each range once, the identifiers before and after, and what
+// requests, each range once, the identifiers once before the reads, and what
 // each reply, silence, cancel and full sink does to it.
 
 #include "case_rows.h"
@@ -58,7 +58,7 @@ Drive::Script times(size_t nth, int asks, Bytes reply)
 
 CASE_ROWS(read_range, case_rows::None);
 
-CASE_ROW(read_range, a_read_is_each_range_once_between_the_identifiers,
+CASE_ROW(read_range, a_read_is_the_identifiers_once_then_each_range_once,
          no_fixture)
 {
     Drive d(plan_of(

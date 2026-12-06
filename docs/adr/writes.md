@@ -129,7 +129,7 @@ the simulated ECU, whose seeds, keys, bootloader and flash are fictional, before
 - **A copy** is a `.havnedump` file in `backups/` named `<yyyymmdd>-<tx>-<64 hex>`, the SHA-256 of the whole file.
   Each range is read once; the file exists under its name only after every block is held to its request (counter,
   length, `77` on exit), the whole file is read back against its checksums, and the module's identification
-  DIDs match before and after. The first miss ends the run with nothing kept. Bytes are written by a ring and a
+  DIDs match before and after (see the Dump identity note below: they are now read once). The first miss ends the run with nothing kept. Bytes are written by a ring and a
   writer thread, never the worker; every end but SAVED leaves the folder empty. Dump data is zeroed in captures.
   A copy is never pruned and never deleted unasked; an export is scrubbed, says raw bytes may still hold identity
   data, and states the restore-versus-privacy trade on Android; the export is always the user's action.

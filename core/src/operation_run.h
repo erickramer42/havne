@@ -93,9 +93,9 @@ enum class run_stage : uint8_t {
     upload_open,
     upload_block,
     upload_exit,
-    quiet,  /* the functional 10 82, its answers not judged */
-    helper, /* a kernel read's download and start, helper_run's stage */
-    leave,  /* a kernel read's session left before the identifiers again */
+    quiet,   /* the functional 10 82, its answers not judged */
+    helper,  /* a kernel read's download and start, helper_run's stage */
+    leave,   /* a kernel read's session left, the last stage before complete */
     closing, /* the one 37 after a cancel or a fault in an upload */
     flash,   /* operation_flash.h's, the session entered and unlocked */
     done,
@@ -257,7 +257,7 @@ inline void entered(run& r)
     }
 }
 
-/* The plan's session is left: the identifiers are read again in default */
+/* The plan's session is left: a kernel read ends once the leave is done */
 inline void left(run& r)
 {
     if (r.at == run_stage::leave) {
