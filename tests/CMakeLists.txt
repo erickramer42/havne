@@ -427,6 +427,10 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME TurnScriptsTest.SelfTest
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/turn_scripts_selftest.py)
     set_tests_properties(TurnScriptsTest.SelfTest PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
+    # scripts/msvc_env.sh over made-up vcvars .bat files (skip 77 off Windows)
+    add_test(NAME MsvcEnvTest.SelfTest
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/msvc_env_selftest.py)
+    set_tests_properties(MsvcEnvTest.SelfTest PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
     # scripts/tidy-size-ratchet.sh over made-up size lines and baselines
     # (skip 77 where no bash is found)
     add_test(NAME TidyRatchetTest.SelfTest
@@ -582,7 +586,7 @@ if(TARGET havne-cli)
                 TIMEOUT ${timeout} SKIP_RETURN_CODE 77)
         endfunction()
         app_cli_elm327(TheEmulatorServesAHostAndTheSimulatedCar
-            adapter,reconnect,session,journal-note,modules,gateway,codes-silent,clear-keeps,aimed 600)
+            adapter,reconnect,session,journal-note,modules,gateway,codes-silent,interrupt,clear-keeps,aimed 600)
         app_cli_elm327(TheMadeUpCarsModulesAllAnswer car 180)
         app_cli_elm327(PythonObdReadsIt python-obd 120)
         set_tests_properties(CliElm327RunTest.PythonObdReadsIt PROPERTIES COST 13)
@@ -1156,13 +1160,13 @@ if(TARGET havne-cli)
             message(STATUS "HAVNE_CLI_TEST_SEAMS is off: the dump test's "
                            "clear case skips")
         endif()
+        add_executable(cli_write_fixture cli_write_fixture.cpp)
+        target_include_directories(cli_write_fixture PRIVATE
+            ${CMAKE_SOURCE_DIR}/core/src)
+        target_link_libraries(cli_write_fixture PRIVATE ecuio-core
+            GTest::gtest)
+        app_enable_warnings(cli_write_fixture)
         if(WIN32)
-            add_executable(cli_write_fixture cli_write_fixture.cpp)
-            target_include_directories(cli_write_fixture PRIVATE
-                ${CMAKE_SOURCE_DIR}/core/src)
-            target_link_libraries(cli_write_fixture PRIVATE ecuio-core
-                GTest::gtest)
-            app_enable_warnings(cli_write_fixture)
             set(_cli_write ${CMAKE_CURRENT_SOURCE_DIR}/cli_write.py)
             add_test(NAME CliWriteTest.TheWritesRunThroughTheFakeFlash
                 COMMAND ${Python3_EXECUTABLE} ${_cli_write}
@@ -2028,7 +2032,7 @@ if(_app_python_pointer EQUAL CMAKE_SIZEOF_VOID_P)
             ENVIRONMENT "${_app_env}" SKIP_RETURN_CODE 77 TIMEOUT 180 LABELS "python")
         # The cases that need vcan0 take its lock and the "vcan" label, which
         # linux-build's run of them selects (-L vcan): a new one is named here only
-        if(_app_name MATCHES "^test_(vcan|did_scan|isotp_fuzz)$")
+        if(_app_name MATCHES "^test_(vcan|did_scan|isotp_fuzz|operation_vcan)$")
             set_tests_properties(PythonTest.${_app_name} PROPERTIES
                 RESOURCE_LOCK vcan0 LABELS "python;vcan")
         endif()
