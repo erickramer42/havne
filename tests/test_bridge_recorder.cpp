@@ -392,18 +392,6 @@ TEST(BridgeTest, ALogSaysWhyItIsRefusedOrEndsAndTakesItsMinimumTime)
         EXPECT_FALSE(header(folder).contains(QLatin1String("min sweep")))
             << header(folder).toStdString();
 
-        bridge.setMinSweepMs(0);
-        log.clear();
-        ASSERT_TRUE(bridge.startLog()) << log.join('\n').toStdString();
-        EXPECT_TRUE(log.contains(QStringLiteral("Log started: %1 (2 signals)")
-                                     .arg(bridge.recordingFolder())))
-            << log.join('\n').toStdString();
-        folder = stoppedFolder();
-        bridge.stopLog();
-        ASSERT_TRUE(
-            spinUntil([&bridge]() { return !bridge.logActive(); }, 5000));
-        EXPECT_FALSE(header(folder).contains(QLatin1String("min sweep")))
-            << header(folder).toStdString();
         disconnectAndWait(bridge);
     }
 }

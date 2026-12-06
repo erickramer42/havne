@@ -64,6 +64,10 @@ inline bool settled(const RecordingView& v)
     return v.state() != RecordingView::Opening;
 }
 
+struct ScratchDir : QTemporaryDir {
+    ScratchDir() { EXPECT_TRUE(isValid()); }
+};
+
 inline bool openSettled(RecordingView& v, const QString& folder)
 {
     v.open(folder);

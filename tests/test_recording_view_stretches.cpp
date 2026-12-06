@@ -67,8 +67,7 @@ TEST(RecordingViewTest, OnlyTheNewestStretchesAskIsAnsweredAndAFailureSaysSo)
             << "a closed recording's answer is dropped";
     }
     {
-        QTemporaryDir dir;
-        ASSERT_TRUE(dir.isValid());
+        ScratchDir dir;
         QDir().mkpath(dir.filePath(QStringLiteral("copy")));
         for (const char* name : {"events.log", "signals.csv"}) {
             ASSERT_TRUE(QFile::copy(
@@ -102,8 +101,7 @@ TEST(RecordingViewTest, OnlyTheNewestStretchesAskIsAnsweredAndAFailureSaysSo)
 // at an ask halfway through its read and closed there ends at that ask
 TEST(RecordingViewTest, ACloseStopsAStretchesPassUnderWay)
 {
-    QTemporaryDir dir;
-    ASSERT_TRUE(dir.isValid());
+    ScratchDir dir;
     const QString folder = denseRecording(dir, 120, 100);
     ASSERT_FALSE(folder.isEmpty());
     RecordingView v;
@@ -132,8 +130,7 @@ TEST(RecordingViewTest, ACloseStopsAStretchesPassUnderWay)
 // with no answer, rather than reading on to the recording's end
 TEST(RecordingViewTest, AStopInAPassesSecondCallEndsIt)
 {
-    QTemporaryDir dir;
-    ASSERT_TRUE(dir.isValid());
+    ScratchDir dir;
     const QString folder = denseRecording(dir, 60, 100);
     ASSERT_FALSE(folder.isEmpty());
     RecordingView v;
@@ -205,8 +202,7 @@ TEST(RecordingViewTest, TheStretchRulesAreCoresAndABadOneIsRefusedWithWords)
         ASSERT_TRUE(opened(v, fixture("pull-twice")));
         EXPECT_FALSE(v.pullsLackSignals()) << "a throttle";
 
-        QTemporaryDir dir;
-        ASSERT_TRUE(dir.isValid());
+        ScratchDir dir;
         v.open(copiedFixture(dir, "pull-twice", [](QByteArray& line) {
             line.replace("Throttle", "Engine Load");
             return true;
@@ -215,8 +211,7 @@ TEST(RecordingViewTest, TheStretchRulesAreCoresAndABadOneIsRefusedWithWords)
         ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
         EXPECT_FALSE(v.pullsLackSignals()) << "an engine load alone is enough";
 
-        QTemporaryDir bare;
-        ASSERT_TRUE(bare.isValid());
+        ScratchDir bare;
         v.open(copiedFixture(bare, "pull-twice", [](QByteArray& line) {
             return !line.contains(",Throttle,") &&
                    !line.startsWith("signal  Throttle,");

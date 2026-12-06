@@ -323,8 +323,7 @@ TEST(RecordingViewTest, AnAskTheTaskCantAnswerSaysSoAndTheNextAnswers)
         QObject::disconnect(cs);
     }
     {
-        QTemporaryDir dir;
-        ASSERT_TRUE(dir.isValid());
+        ScratchDir dir;
         writeRecording(dir.path(), {{"RPM", 0}});
         QFile rows(dir.filePath(QStringLiteral("signals.csv")));
         ASSERT_TRUE(rows.open(QIODevice::Append));

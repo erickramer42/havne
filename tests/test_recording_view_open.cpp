@@ -17,8 +17,7 @@ TEST(RecordingViewTest, AnOpenReportsProgressAndALaterOpenOrACloseDropsIt)
         EXPECT_TRUE(v.findings().isEmpty());
     }
     {
-        QTemporaryDir dir;
-        ASSERT_TRUE(dir.isValid());
+        ScratchDir dir;
         {
             // About 30 MB of rows: the reader reports every 4 MiB
             QFile f(dir.filePath(QStringLiteral("signals.csv")));
@@ -151,8 +150,7 @@ TEST(RecordingViewTest, FramesDecodeThroughAProfileOrFailAtOnce)
             EXPECT_TRUE(v.decodedWith().isEmpty());
         }
 
-        QTemporaryDir dir;
-        ASSERT_TRUE(dir.isValid());
+        ScratchDir dir;
         writeFile(dir.filePath(QStringLiteral("events.log")),
                   "ecuio session recording, format 2 (ADR-0049)\n"
                   "profile  raw\n\n");
@@ -166,8 +164,7 @@ TEST(RecordingViewTest, FramesDecodeThroughAProfileOrFailAtOnce)
         EXPECT_FALSE(v.error().contains(dir.path()));
     }
     {
-        QTemporaryDir dir;
-        ASSERT_TRUE(dir.isValid());
+        ScratchDir dir;
         writeFile(dir.filePath(QStringLiteral("frames.csv")), kOneDidFrames);
         ecuio_signal_file_t* file = nullptr;
         ASSERT_EQ(ecuio_signal_file_load(kOneDid.constData(),
@@ -193,8 +190,7 @@ TEST(RecordingViewTest, FramesDecodeThroughAProfileOrFailAtOnce)
 
 TEST(RecordingViewTest, ItsOwnSignalFilePastAWrittenFilesBytesDecodesIt)
 {
-    QTemporaryDir dir;
-    ASSERT_TRUE(dir.isValid());
+    ScratchDir dir;
     QByteArray big = kOneDid.trimmed();
     ASSERT_TRUE(big.endsWith('}'));
     big.insert(big.size() - 1, QByteArray(ECUIO_SIGNAL_FILE_MAX_BYTES, ' '));
@@ -225,8 +221,7 @@ TEST(RecordingViewTest, ItsOwnSignalFilePastAWrittenFilesBytesDecodesIt)
 // neither the words nor the line
 TEST(RecordingViewTest, HealthReportIsTheWholeRecordingsOnItsOwnThread)
 {
-    QTemporaryDir root;
-    ASSERT_TRUE(root.isValid());
+    ScratchDir root;
     const QString folder = carRecording(root);
     ASSERT_FALSE(folder.isEmpty());
     RecordingView v;
@@ -291,8 +286,7 @@ TEST(RecordingViewTest, HealthReportIsTheWholeRecordingsOnItsOwnThread)
 // null; never a folder's name (the vehicle's label) in the file
 TEST(RecordingViewTest, HealthReportNamesTheBaselineItIsGiven)
 {
-    QTemporaryDir root;
-    ASSERT_TRUE(root.isValid());
+    ScratchDir root;
     const QString folder = carRecording(root);
     RecordingView v;
     ASSERT_TRUE(opened(v, folder));
@@ -343,8 +337,7 @@ TEST(RecordingViewTest, HealthReportNamesTheBaselineItIsGiven)
 // stops it), and the result is dropped
 TEST(RecordingViewTest, AReportEndingAfterACloseIsDropped)
 {
-    QTemporaryDir root;
-    ASSERT_TRUE(root.isValid());
+    ScratchDir root;
     const QString folder = carRecording(root);
     RecordingView v;
     ASSERT_TRUE(opened(v, folder));
@@ -367,8 +360,7 @@ TEST(RecordingViewTest, AReportEndingAfterACloseIsDropped)
 TEST(RecordingViewTest, AReportThatEndsUnsavedFollowsThePicksVerdict)
 {
     {
-        QTemporaryDir root;
-        ASSERT_TRUE(root.isValid());
+        ScratchDir root;
         RecordingView v;
         v.setThroughProviderForTesting(true);
         const auto empty = [&](const char* name) {
@@ -389,8 +381,7 @@ TEST(RecordingViewTest, AReportThatEndsUnsavedFollowsThePicksVerdict)
         EXPECT_TRUE(QFile::exists(replaced)) << "a replaced document stays";
     }
     {
-        QTemporaryDir root;
-        ASSERT_TRUE(root.isValid());
+        ScratchDir root;
         const QString folder = carRecording(root);
         ASSERT_FALSE(folder.isEmpty());
         RecordingView v;
@@ -420,8 +411,7 @@ TEST(RecordingViewTest, AReportThatEndsUnsavedFollowsThePicksVerdict)
         EXPECT_EQ(after.readAll(), theirs) << "the replaced document stays";
     }
     {
-        QTemporaryDir root;
-        ASSERT_TRUE(root.isValid());
+        ScratchDir root;
         const QString folder = carRecording(root);
         ASSERT_FALSE(folder.isEmpty());
         {
@@ -449,8 +439,7 @@ TEST(RecordingViewTest, AReportThatEndsUnsavedFollowsThePicksVerdict)
         EXPECT_FALSE(QFile::exists(picked)) << "the empty document goes";
     }
     {
-        QTemporaryDir root;
-        ASSERT_TRUE(root.isValid());
+        ScratchDir root;
         const QString folder = carRecording(root);
         ASSERT_FALSE(folder.isEmpty());
         RecordingView v;
@@ -485,8 +474,7 @@ TEST(RecordingViewTest, AReportThatEndsUnsavedFollowsThePicksVerdict)
 // means still arrive, the same as a pass that was never interrupted
 TEST(RecordingViewTest, AStatisticsAskDuringAMeansPassIsAnsweredBeforeItEnds)
 {
-    QTemporaryDir dir;
-    ASSERT_TRUE(dir.isValid());
+    ScratchDir dir;
     const QString folder = denseRecording(dir);
     ASSERT_FALSE(folder.isEmpty());
     RecordingView v;

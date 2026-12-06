@@ -87,8 +87,7 @@ TEST(RecordingViewTest, AnOpenChecksFailsWithNoSignalsOrPlotsAtMostFour)
                   ECUIO_ERR_VEHICLE_TIMEOUT);
     }
     {
-        QTemporaryDir dir;
-        ASSERT_TRUE(dir.isValid());
+        ScratchDir dir;
         RecordingView v;
         ASSERT_TRUE(openSettled(v, dir.path()));
         EXPECT_EQ(v.state(), RecordingView::Failed);
@@ -99,8 +98,7 @@ TEST(RecordingViewTest, AnOpenChecksFailsWithNoSignalsOrPlotsAtMostFour)
         EXPECT_TRUE(v.columns({0}, 0, 1000, 1).isEmpty());
     }
     {
-        QTemporaryDir ranked;
-        ASSERT_TRUE(ranked.isValid());
+        ScratchDir ranked;
         writeRecording(ranked.path(),
                        {{"S1", 8},
                         {"S2", 7},
@@ -117,8 +115,7 @@ TEST(RecordingViewTest, AnOpenChecksFailsWithNoSignalsOrPlotsAtMostFour)
         ASSERT_TRUE(opened(v, ranked.path()));
         EXPECT_EQ(plottedNames(v), QStringList({"S5", "S6", "S7", "S8"}));
 
-        QTemporaryDir unranked;
-        ASSERT_TRUE(unranked.isValid());
+        ScratchDir unranked;
         writeRecording(unranked.path(),
                        {{"A", 0},
                         {"B", 0},
@@ -189,8 +186,7 @@ TEST(RecordingViewTest, ColumnsHoldEachColumnsRange)
 // signals ranked in the map's order, so plotted; its columns its samples
 TEST(RecordingViewTest, AnImportedCsvOpensAndPlots)
 {
-    QTemporaryDir dir;
-    ASSERT_TRUE(dir.isValid());
+    ScratchDir dir;
     const QString folder = importedCsv(dir);
     ASSERT_FALSE(folder.isEmpty());
 

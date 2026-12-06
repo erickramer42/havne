@@ -84,8 +84,7 @@ QByteArray flappingSpan(int n, uint64_t last_us)
 // the end runs to it
 TEST(RecordingViewTest, AHeldStartAndAnOpenEndRunToTheEdges)
 {
-    QTemporaryDir dir;
-    ASSERT_TRUE(dir.isValid());
+    ScratchDir dir;
     const QByteArray cond = condLine("coolant_high", true, "held", 500000) +
                             condLine("coolant_high", true, "stale", 3000000) +
                             condLine("coolant_high", true, "", 5000000) +
@@ -119,8 +118,7 @@ TEST(RecordingViewTest, AHeldStartAndAnOpenEndRunToTheEdges)
 TEST(RecordingViewTest, AMismatchedFileACutOrAnEndedOpenShowsOnlyWhatIsKnown)
 {
     {
-        QTemporaryDir dir;
-        ASSERT_TRUE(dir.isValid());
+        ScratchDir dir;
         RecordingView v;
         v.open(conditionsCopy(dir, nullptr, [](QByteArray& set) {
             set.replace("\"warning\"", "\"danger\"");
@@ -139,8 +137,7 @@ TEST(RecordingViewTest, AMismatchedFileACutOrAnEndedOpenShowsOnlyWhatIsKnown)
         }
     }
     {
-        QTemporaryDir dir;
-        ASSERT_TRUE(dir.isValid());
+        ScratchDir dir;
         const QByteArray cond =
             condLine("coolant_high", true, "fired", 7251000) +
             condLine("rpm_high", false, "", 20000000);
@@ -162,8 +159,7 @@ TEST(RecordingViewTest, AMismatchedFileACutOrAnEndedOpenShowsOnlyWhatIsKnown)
         EXPECT_TRUE(spansOf(v)[0].value(QStringLiteral("openEnd")).toBool());
     }
     {
-        QTemporaryDir dir;
-        ASSERT_TRUE(dir.isValid());
+        ScratchDir dir;
         const QByteArray cond = flappingSpan(20000, 90000000);
         const QString folder = conditionsCopy(dir, &cond);
         RecordingView v;
@@ -188,8 +184,7 @@ TEST(RecordingViewTest, AMismatchedFileACutOrAnEndedOpenShowsOnlyWhatIsKnown)
 TEST(RecordingViewTest, SpansAndStalePartsEndAtAChangeOfStateAndPastTheBound)
 {
     {
-        QTemporaryDir dir;
-        ASSERT_TRUE(dir.isValid());
+        ScratchDir dir;
         const int n = RecordingView::ViewerConditionSpans + 5;
         QByteArray cond;
         for (int i = 0; i < n; ++i) {
@@ -213,8 +208,7 @@ TEST(RecordingViewTest, SpansAndStalePartsEndAtAChangeOfStateAndPastTheBound)
                   (RecordingView::ViewerConditionSpans - 1) * 4.0 + 1.0);
     }
     {
-        QTemporaryDir dir;
-        ASSERT_TRUE(dir.isValid());
+        ScratchDir dir;
         const QByteArray cond =
             condLine("coolant_high", true, "fired", 2000000) +
             condLine("coolant_high", true, "stale", 3000000) +
@@ -246,8 +240,7 @@ TEST(RecordingViewTest, SpansAndStalePartsEndAtAChangeOfStateAndPastTheBound)
             v.info().value(QStringLiteral("conditionPartsCut")).toBool());
     }
     {
-        QTemporaryDir dir;
-        ASSERT_TRUE(dir.isValid());
+        ScratchDir dir;
         const int bound = RecordingView::ViewerConditionSpans;
         const QByteArray cond = flappingSpan(bound + 4, 20000000);
         RecordingView v;
