@@ -101,11 +101,14 @@ if [ "$tests_only" = 0 ]; then
             dbg=/Z7
         fi
         run configure cmake -B "$TREE" ${gen[@]+"${gen[@]}"} \
-            -DCMAKE_PREFIX_PATH="$qt" \
+            -DCMAKE_PREFIX_PATH="$qt" -DHAVNE_CLI_TEST_SEAMS=ON \
             "-DCMAKE_CXX_FLAGS_RELWITHDEBINFO=$dbg /Od /Ob0 /DNDEBUG" \
             "-DCMAKE_C_FLAGS_RELWITHDEBINFO=$dbg /Od /Ob0 /DNDEBUG"
         [ "$rc" = 0 ] || build_failed configure
         line configure ok "$dur" "$TREE"
+    else
+        run configure cmake -B "$TREE" -DHAVNE_CLI_TEST_SEAMS=ON
+        [ "$rc" = 0 ] || build_failed configure
     fi
     run build cmake --build "$TREE" --config RelWithDebInfo --parallel
     [ "$rc" = 0 ] || build_failed build

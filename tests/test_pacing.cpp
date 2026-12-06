@@ -387,6 +387,21 @@ TEST(PacingTest, TheHoldsPredictionForTwoModulesThroughTheVx)
     }
 }
 
+TEST(PacingTest, AnElm327TakesBackAPendedDid)
+{
+    pacing::bench_config cfg = one_pid_elm(pacing::elm327_bluetooth());
+    cfg.profile = "uds-generic&did=7E9:D101:u8";
+    cfg.sim_keys = "modules=2&faults=pending:1@7E9";
+    cfg.params.identify = false;
+    cfg.params.diagnose = false;
+    cfg.picks.clear();
+    cfg.seconds = 10;
+    const pacing::bench_result r = run(cfg);
+    ASSERT_GE(r.sent_us.size(), 2u);
+    EXPECT_LT(r.sent_us[1] - r.sent_us[0], 100000)
+        << "the pended DID waited " << (r.sent_us[1] - r.sent_us[0]) << " us";
+}
+
 TEST(PacingTest, TheDrawIsTheSimulatedCarsOwn)
 {
     {

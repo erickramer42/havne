@@ -101,7 +101,7 @@ else()
     message(FATAL_ERROR
         "ECUIO_BUILD_FUZZERS=ON needs Clang (clang/clang++) or MSVC; found "
         "${CMAKE_CXX_COMPILER_ID}. AppleClang ships no libFuzzer, and "
-        "clang-cl links through link.exe. See docs/testing.md.")
+        "clang-cl links through link.exe. See fuzz/README.md.")
 endif()
 
 add_custom_target(fuzzers DEPENDS ${_ecuio_fuzzers})

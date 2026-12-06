@@ -5,7 +5,8 @@
 // The first byte's low two bits are the base flags (obd2 whole, its
 // modules alone; both is a refusal); the rest, cut at
 // each 0x1E byte, is up to four signal files. Those that load at a set's
-// bounds are the parts, in their order.
+// bounds are the parts, in their order. fuzz/README.md lists what each
+// input must hold to.
 
 #include <ecuio/core.h>
 #include <ecuio/profile.h>

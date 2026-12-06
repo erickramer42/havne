@@ -1,8 +1,6 @@
 // File/layer: tests/test_request_quiet.cpp | test_obd2, Qt-free
 // Testing: UNIT: RequestQuietTest (a quiet module's rule,
 //          request_engine_quiet.h, with the time passed in: through the
-//          turns of an adapter that asks one channel at a time, and through
-//          channels asked side by side as SocketCAN's and J2534's are)
 
 #include "request_quiet_support.h"
 
