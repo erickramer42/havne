@@ -126,7 +126,8 @@ TEST(HealthTest, KeyValuesAreTheRankedSignalsAndTheSinceClearedPidsTheEcus)
                      ->boolean);
 }
 
-TEST(HealthTest, IdentificationOnlyEcuKeepsSinceClearedAndEmptyAnswerIsNotLeftOut)
+TEST(HealthTest,
+     IdentificationOnlyEcuKeepsSinceClearedAndEmptyAnswerIsNotLeftOut)
 {
     Car car;
     car.diag.rx_id = 0;
