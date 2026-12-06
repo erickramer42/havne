@@ -1,6 +1,3 @@
-// File/layer: tests/qml/tst_storemove.qml | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.storemove (test_qml)
-// The app on an earlier version's folder after the move into the plugin store (ADR-0064). For this file test_qml stages that folder before the bridge is made (the vehicle book corpus's two-vehicles case, its signal files by their hashes, the saved addresses and the example plugin) and runs the move as main() does, since the store's mark of a finished move is read once
 
 import QtCore
 import QtQuick
@@ -28,7 +25,6 @@ TestCase {
         failOnWarning(/^qrc:\/qt\/qml\/App\//)
     }
 
-    // No case changes the store: each reads what the move made
     function cleanup() {
         Bridge.disconnectSession()
         tryVerify(() => !Bridge.disconnecting, 5000, "disconnect ends")
@@ -40,7 +36,6 @@ TestCase {
         return item
     }
 
-    // The page's gauges (GaugeBase items), by label
     function gauges(page) {
         const found = {}
         function walk(item) {
@@ -56,9 +51,6 @@ TestCase {
         return found
     }
 
-    // Named to run first: the pages of the later cases write the book
-    // again. The move wrote the book under its own key as the corpus says,
-    // left the earlier key as it was and rewrote the saved addresses
     function test_theBookIsTheCorpussAndTheEarlierKeyIsAsItWas() {
         verify(Harness.storesMoved().length > 0, "the move ran before the pages")
         storedVehicles.sync()
@@ -72,9 +64,6 @@ TestCase {
         compare(JSON.parse(storedSession.value("recentUris")), ["elm327://COM5?profile=" + shared])
     }
 
-    // A Dashboard's cells keep reading across the move: a cell naming a
-    // moved file's own signal by its key, and one naming obd2's by its id,
-    // bind the same rows under the plugin's profile
     function test_theDashboardBindsTheMovedFilesRefsUnderThePluginsProfile() {
         const rows = Bridge.profileSignals("mock://?profile=" + shared)
         verify(rows.some(r => r.ref === "key:shared_load"), "the file's own def keeps its key")
@@ -96,7 +85,6 @@ TestCase {
         verify(all["Shared load"] && all["Engine speed"], "both cells draw a gauge")
         compare(all["Shared load"].note, "no session")
 
-        // A recording of obd2's PIDs, which the mock never sends
         compare(Bridge.connectSession("replay://" + Harness.replayFixtures
                                       + "/2026-10-25-engine-start?profile=" + shared + "&speed=100"), "")
         tryVerify(() => hub.byRef["key:shared_load"] !== undefined, 3000, "the row is the session's")
@@ -106,10 +94,6 @@ TestCase {
         verify(all["Shared load"].note !== "not in profile", all["Shared load"].note)
     }
 
-    // A layout file the earlier version saved names a signal file by its
-    // hash: the plugin the move made of that file answers for it, so a
-    // vehicle that picks it is told of nothing missing, and one that
-    // doesn't is told which
     function test_aLayoutSavedBeforeTheMoveFindsItsFileUnderThePick() {
         const earlier = JSON.parse(Harness.vehicleBookText("two-vehicles", "json"))
         const file = earlier.list[0].signals.find(f => f.name === "Shared PIDs")
@@ -135,10 +119,6 @@ TestCase {
                page.layoutFilePart.layoutNote)
     }
 
-    // The Signals page shows what the move made: every moved file a
-    // plugin of the user's own, each vehicle's picks in its files' order
-    // with the plugin it had picked last, the form's file as its own
-    // variant, and the saved address reading the plugin's profile
     function test_thePageShowsTheMovedPicksInOrderWithTheFormsOwn() {
         const page = createTemporaryObject(settingsComponent, testCase.parent)
         verify(page, "Settings loads")
@@ -159,7 +139,6 @@ TestCase {
         compare(find(find(page, "ownSignal_0"), "ownSignalText").text, "Own pressure: 22 D110 on 7E8")
         compare(page.connectPart.uriField.text, "elm327://COM5?profile=" + shared, "the vehicle's saved address")
         compare(page.uriPart.profileChoice, shared)
-        // The picks read together: one button for the vehicle's set
         compare(page.uriPart.profiles.map(p => p.name),
                 ["default", page.picksPart.together.profile, "raw", "uds-generic"])
         const row = page.picksPart.variantRows.find(r => r.profile === own)

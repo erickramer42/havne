@@ -34,8 +34,7 @@ struct MeansWatch {
 
 TEST(RecordingViewTest, ANewerMeansAskReplacesAPassThatGaveWay)
 {
-    QTemporaryDir dir;
-    ASSERT_TRUE(dir.isValid());
+    ScratchDir dir;
     const QString folder = denseRecording(dir, 120, 100);
     ASSERT_FALSE(folder.isEmpty());
     // A newer means ask that arrives while the older pass has given way to a
@@ -150,8 +149,7 @@ TEST(RecordingViewTest, ANewerMeansAskReplacesAPassThatGaveWay)
 
 TEST(RecordingViewTest, ANewerStretchesAskStalesTheOlderPassOrLeavesItAlone)
 {
-    QTemporaryDir dir;
-    ASSERT_TRUE(dir.isValid());
+    ScratchDir dir;
     const QString folder = denseRecording(dir, 120, 100);
     ASSERT_FALSE(folder.isEmpty());
     // A newer stretches ask ends an older pass under way at its next second:
@@ -216,14 +214,11 @@ TEST(RecordingViewTest, ANewerStretchesAskStalesTheOlderPassOrLeavesItAlone)
 // says so, so the save ends and succeeds rather than failing on frames
 TEST(RecordingViewTest, AnImportedCsvsReportEndsWithNoEcu)
 {
-    QTemporaryDir dir;
-    ASSERT_TRUE(dir.isValid());
+    ScratchDir dir;
     const QString folder = importedCsv(dir);
     ASSERT_FALSE(folder.isEmpty());
     RecordingView v;
-    v.open(folder);
-    ASSERT_TRUE(waitFor([&] { return settled(v); }));
-    ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
+    ASSERT_TRUE(opened(v, folder));
     ASSERT_FALSE(v.hasFrames());
 
     QList<QVariantMap> saved;

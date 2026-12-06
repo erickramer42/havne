@@ -2,7 +2,6 @@ import pytest
 
 import havne
 
-
 def test_the_engine_ecu_answers_a_script_s_requests():
     with havne.Sim.unbound("mock://sim?values=canned") as sim:
         (rpm,) = sim.ask(bytes([0x01, 0x0C]))
@@ -18,7 +17,6 @@ def test_the_engine_ecu_answers_a_script_s_requests():
         assert refused.data == b"\x7f\x22\x31"
         assert sim.stats.requests >= 4
 
-
 def test_each_module_answers_its_own_codes():
     with havne.Sim.unbound("mock://sim?modules=2&codes=refused@7E9") as sim:
         (codes,) = sim.ask(b"\x19\x02\xaf")
@@ -28,7 +26,6 @@ def test_each_module_answers_its_own_codes():
         assert b"\x03\x01\x00\x08" in codes.data   # P0301-00, stored in J1979 too
         (refused,) = sim.ask(b"\x19\x02\xaf", to=0x7E1)
         assert refused.data == b"\x7f\x19\x11"
-
 
 def test_each_reply_carries_its_module_s_timing_and_a_bad_request_is_refused():
     with havne.Sim.unbound("mock://sim?delay=2000:2000&fc=4000&cf=5000") as sim:
@@ -44,14 +41,10 @@ def test_each_reply_carries_its_module_s_timing_and_a_bad_request_is_refused():
             sim.gateway
         assert e.value.name == "INVALID_ARGUMENT"
 
-
 def made_up_key(seed_reply):
-    """The key request for a 67 <level> <seed> reply: the seed reversed,
-    each byte XORed with a letter of HAVNE (sim.h)"""
     seed = seed_reply[2:]
     return bytes([0x27, seed_reply[1] + 1]) + bytes(
         b ^ ord("HAVNE"[i % 5]) for i, b in enumerate(reversed(seed)))
-
 
 def test_a_script_unlocks_the_gateway_and_reads_the_module_behind_it():
     uri = ("mock://sim?modules=2&gateway=6F0:6F8&behind=7E9&sa=key"

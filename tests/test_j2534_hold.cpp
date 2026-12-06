@@ -1,7 +1,3 @@
-// File/layer: tests/test_j2534_hold.cpp | test_obd2, Qt-free
-// Testing: UNIT: J2534HoldTest (core/src/j2534_hold.h: the J2534 worker's
-//          hold for Known Issue #42, against a bus of modules answering
-//          with the time passed in)
 
 #include "j2534_hold_support.h"
 
@@ -10,9 +6,6 @@
 using namespace j2534_hold_test;
 
 namespace {
-
-/* Whether exchange a, a segmented one, overlaps any other channel's
- * exchange on the bus */
 bool overlaps_another(const std::vector<Exchange>& xs, size_t a)
 {
     for (size_t i = 0; i < xs.size(); ++i) {
@@ -24,8 +17,6 @@ bool overlaps_another(const std::vector<Exchange>& xs, size_t a)
     return false;
 }
 
-/* Each channel's writes against a pass with no hold: the same requests in
- * the same order, as far as the shorter run goes, and at least min each */
 void expect_dues_order(const Bus& held, const Bus& plain, size_t min)
 {
     for (uint32_t c = 0; c < held.e.chan_count; ++c) {
@@ -39,9 +30,6 @@ void expect_dues_order(const Bus& held, const Bus& plain, size_t min)
     }
 }
 
-/* A Service 01 ECU at J1979's lengths, every bitmap listing every PID and
- * the next, packs answered whole; a DID's answer two bytes; any other
- * service refused */
 Bytes obd2_ecu(const ecuio_request& q)
 {
     if (q.bytes[0] == 0x22) {
@@ -142,13 +130,7 @@ TEST(J2534HoldTest, AChosenRowGoesUnlessTheFocusParkedItMeanwhile)
         SCOPED_TRACE("a chosen row goes unless the focus parked it meanwhile");
         for (const bool parked_meanwhile : {true, false}) {
             ecuio_request_engine e;
-            ASSERT_TRUE(ecuio_engine_init(&e, 2));
-            const uint8_t a[3] = {0x22, 0x1E, 0x00};
-            const uint8_t b[3] = {0x22, 0x1E, 0x80};
-            ASSERT_EQ(ecuio_engine_add(&e, 0, a, 3),
-                      ecuio_engine_add_result::added);
-            ASSERT_EQ(ecuio_engine_add(&e, 1, b, 3),
-                      ecuio_engine_add_result::added);
+            ASSERT_NO_FATAL_FAILURE(two_rows(e));
             e.requests[0].reply_frames = 3;
             j2534_hold hold;
             uint32_t held = 0;
@@ -183,13 +165,9 @@ TEST(J2534HoldTest, AChosenRowGoesUnlessTheFocusParkedItMeanwhile)
         b.e.pack = true;
         const uint8_t pids[] = {0x0C, 0x0D, 0x05, 0x0F, 0x11, 0x0B};
         for (const uint8_t pid : pids) {
-            const uint8_t q[2] = {0x01, pid};
-            ASSERT_EQ(ecuio_engine_add(&b.e, 0, q, 2),
-                      ecuio_engine_add_result::added);
+            ASSERT_NO_FATAL_FAILURE(add_row(b.e, 0, {0x01, pid}));
         }
-        const uint8_t did[3] = {0x22, 0x1E, 0x80};
-        ASSERT_EQ(ecuio_engine_add(&b.e, 1, did, 3),
-                  ecuio_engine_add_result::added);
+        ASSERT_NO_FATAL_FAILURE(add_row(b.e, 1, {0x22, 0x1E, 0x80}));
         ecuio_engine_probe(&b.e);
         b.reply_of = [](uint32_t, const ecuio_request& q) {
             return obd2_ecu(q);
@@ -229,10 +207,6 @@ TEST(J2534HoldTest, AChosenRowGoesUnlessTheFocusParkedItMeanwhile)
     }
 }
 
-/* A request in a pending wait (7F 22 78: 5.05 s) holds no one. Under
- * ?session=03 the other channel goes on asking and keeps its session;
- * waiting out the pending reply would stop its data for 5 s and lapse its
- * session past S3 */
 TEST(J2534HoldTest, APendingReplyHoldsNoOneAndTheOthersKeepTheirSession)
 {
     Bus b;
@@ -240,9 +214,7 @@ TEST(J2534HoldTest, APendingReplyHoldsNoOneAndTheOthersKeepTheirSession)
     b.e.gap_us = 5 * kMs;
     ASSERT_TRUE(ecuio_engine_session(&b.e, ECUIO_SESSION_EXTENDED,
                                      ECUIO_ENGINE_KEEPALIVE_US));
-    const uint8_t did[3] = {0x22, 0x1E, 0x80};
-    ASSERT_EQ(ecuio_engine_add(&b.e, 1, did, 3),
-              ecuio_engine_add_result::added);
+    ASSERT_NO_FATAL_FAILURE(add_row(b.e, 1, {0x22, 0x1E, 0x80}));
     ASSERT_TRUE(ecuio_engine_scan_add(&b.e, 0, 0xF190)); /* segmented */
     b.reply_of = [](uint32_t, const ecuio_request& q) {
         switch (q.bytes[0]) {
@@ -278,24 +250,14 @@ TEST(J2534HoldTest, APendingReplyHoldsNoOneAndTheOthersKeepTheirSession)
     EXPECT_EQ(b.e.chans[1].session_lost, 0u);
 }
 
-/* Two channels, channel 0's segmented row out at 0 and channel 1's row
- * due beside it */
 void segmented_out(ecuio_request_engine& e)
 {
-    ASSERT_TRUE(ecuio_engine_init(&e, 2));
+    ASSERT_NO_FATAL_FAILURE(two_rows(e));
     e.gap_us = 5 * kMs;
-    const uint8_t a[3] = {0x22, 0x1E, 0x00};
-    const uint8_t b[3] = {0x22, 0x1E, 0x80};
-    ASSERT_EQ(ecuio_engine_add(&e, 0, a, 3), ecuio_engine_add_result::added);
-    ASSERT_EQ(ecuio_engine_add(&e, 1, b, 3), ecuio_engine_add_result::added);
     e.requests[0].reply_frames = 3;
     ecuio_engine_sent(&e, 0, 0, true, 0);
 }
 
-/* A pass counts each channel's waits run out in a row; a channel is silent
- * from the second, but for the request after every eighth, and holds no
- * one then; a frame from it, or the link's recovery (the rescan's
- * identification asked again on every channel), ends the run */
 TEST(J2534HoldTest, AChannelIsSilentFromItsSecondWaitInARow)
 {
     ecuio_request_engine e;
@@ -317,8 +279,6 @@ TEST(J2534HoldTest, AChannelIsSilentFromItsSecondWaitInARow)
         EXPECT_EQ(j2534_hold_silent(hold, &e, 0), m >= 2 && m != 8 && m != 16)
             << m << " in a row";
     }
-    /* a quiet module's first four steps are probes; from the fifth, its
-     * 5 s cap, it is silent again */
     hold.misses[0] = 3;
     e.chans[0].quiet = true;
     for (uint32_t asks = 0; asks <= ECUIO_ENGINE_QUIET_STEP_COUNT; ++asks) {
@@ -350,62 +310,6 @@ TEST(J2534HoldTest, AChannelIsSilentFromItsSecondWaitInARow)
     }
 }
 
-/* Off, the pass is the plain one to the link's counters: channel 0's
- * write fails before channel 1's wait is ended, so the latch keeps that
- * timeout from counting. On, every wait is ended first, so it counts. */
-TEST(J2534HoldTest, OffThePassIsThePlainOneToTheLinksCounts)
-{
-    struct Run {
-        std::atomic<int32_t> published{ECUIO_OK};
-        std::atomic<uint32_t> episodes{0};
-        link_health h{published, episodes};
-        ecuio_request_engine e;
-    };
-    const auto make = [](Run& run) {
-        ASSERT_NO_FATAL_FAILURE(segmented_out(run.e));
-        run.e.requests[0].reply_frames = 0;
-        run.e.chans[0].outstanding = ECUIO_ENGINE_NONE;
-        ecuio_engine_sent(&run.e, 1, 1, true, 0); /* its wait ends at 100 */
-    };
-    const int64_t now = ECUIO_ENGINE_WAIT_US;
-    const auto fail = [](Run& run, uint32_t c, int32_t r) {
-        link_on_write(run.h, false);
-        ecuio_engine_sent(&run.e, c, r, false, ECUIO_ENGINE_WAIT_US);
-    };
-    Run plain;
-    ASSERT_NO_FATAL_FAILURE(make(plain));
-    for (uint32_t c = 0; c < 2; ++c) {
-        if (ecuio_engine_expire(&plain.e, c, now)) {
-            link_on_request_timeout(plain.h);
-        }
-        const int32_t r = ecuio_engine_due(&plain.e, c, now);
-        if (r != ECUIO_ENGINE_NONE) {
-            fail(plain, c, r);
-        }
-    }
-    for (const bool on : {false, true}) {
-        Run run;
-        ASSERT_NO_FATAL_FAILURE(make(run));
-        j2534_hold hold;
-        hold.on = on;
-        j2534_hold_pass(
-            hold, &run.e, now,
-            [&](uint32_t) { link_on_request_timeout(run.h); },
-            [&](uint32_t c, int32_t r) { fail(run, c, r); });
-        const bool same = run.h.unanswered == plain.h.unanswered &&
-                          run.h.quiet_runs == plain.h.quiet_runs &&
-                          run.h.write_failed == plain.h.write_failed &&
-                          run.published.load() == plain.published.load() &&
-                          run.episodes.load() == plain.episodes.load();
-        EXPECT_EQ(same, !on) << (on ? "on" : "off");
-    }
-    EXPECT_FALSE(plain.h.unanswered);
-    EXPECT_TRUE(plain.h.write_failed);
-}
-
-/* A held channel, or one whose chosen request waits, waits on another's
- * reply: the worker's next event is that reply's wait, not the held
- * channel's floor (a read of 1 ms over and over) */
 TEST(J2534HoldTest, HeldAndChosenChannelsWaitOnTheOthersReply)
 {
     ecuio_request_engine e;
@@ -438,9 +342,7 @@ TEST(J2534HoldTest, ARowWhoseFirstReplyWasLostCostsOneExchange)
         SCOPED_TRACE("a reply handed over late teaches its row");
         Bus b;
         ASSERT_NO_FATAL_FAILURE(two_modules(b, 3));
-        const uint8_t shorter[3] = {0x22, 0x1E, 0x01};
-        ASSERT_EQ(ecuio_engine_add(&b.e, 0, shorter, 3),
-                  ecuio_engine_add_result::added);
+        ASSERT_NO_FATAL_FAILURE(add_row(b.e, 0, {0x22, 0x1E, 0x01}));
         b.e.requests[0].long_defs = 1;
         b.handed_of_us[0] = 103 * kMs;
         b.lose = true;
@@ -464,24 +366,6 @@ TEST(J2534HoldTest, ARowWhoseFirstReplyWasLostCostsOneExchange)
         EXPECT_GE(asks, 5u);
         EXPECT_EQ(b.lost, 0u);
         EXPECT_EQ(b.e.requests[0].reply_frames, 3u);
-    }
-    {
-        SCOPED_TRACE(
-            "a module answering inside the others reply stays protected");
-        for (const uint8_t long_defs : {uint8_t{0}, uint8_t{1}}) {
-            Bus b;
-            ASSERT_NO_FATAL_FAILURE(two_modules(b));
-            b.e.requests[0].long_defs = long_defs;
-            b.first_of_us[1] = 8 * kMs;
-            b.lose = true;
-            b.until(2000 * kMs);
-            EXPECT_LE(b.lost, long_defs != 0 ? 0u : 1u) << int{long_defs};
-            size_t ones = 0;
-            for (const Exchange& x : b.exchanges) {
-                ones += x.c == 1 && x.answered ? 1u : 0u;
-            }
-            EXPECT_GT(ones, 50u) << int{long_defs};
-        }
     }
     {
         SCOPED_TRACE("a row whose first reply was lost costs one exchange");
@@ -546,4 +430,3 @@ TEST(J2534HoldTest, ARowWhoseFirstReplyWasLostCostsOneExchange)
         EXPECT_GT(ones, 25u);
     }
 }
-

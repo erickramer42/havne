@@ -1,7 +1,3 @@
-// File/layer: tests/test_cli_frames.cpp | test_cli, Qt-free, C++17
-// Testing: UNIT: CliFramesTest (test_cli)
-//
-// cli/frames_lines.h: the frames command's arguments and its lines.
 
 #include "test_cli_support.h"
 #include "frames_lines.h"
@@ -13,7 +9,6 @@
 #include <vector>
 
 namespace {
-
 std::string why_of(std::vector<std::string> w)
 {
     Args a(std::move(w));
@@ -77,7 +72,6 @@ TEST(CliFramesTest, ARowsLineIsTheFrameAsRecordedWithItsHostTime)
               "{\"type\":\"frame\",\"host_us\":7,\"t_us\":1026,"
               "\"id\":\"0x18DAF110\",\"flags\":1,\"data\":\"\"}\n");
 
-    /* A whole frame's bytes fit the CLI's line */
     f->data_length = ECUIO_FRAME_DATA_MAX;
     const std::string whole = line_of(*f, 1);
     EXPECT_LT(whole.size(), 3U * ECUIO_FRAME_DATA_MAX + 128);

@@ -1,39 +1,3 @@
-# File/layer: tests/cli_conditions_drop.py | test-only, Python 3.8+
-# Testing: HARNESS (ctest CliConditionsRunTest.ADroppedEventIsCountedOnTheEndLine):
-#          havne-cli stream's conditions_dropped (ADR-0063)
-#
-#   python tests/cli_conditions_drop.py <havne-cli>
-#
-# A live stream whose reader stops reading drops lines, and a condition
-# event whose line is dropped is counted on the end line. mock://demo
-# holds the rev limiter from its 1018th tick to its 1118th (5 s of the
-# drive cycle, about 50.9 s to 55.9 s while the worker keeps 20 ticks a
-# second), its engine speed sawing between about 6860 and 7000 rpm on each
-# tick; 64 conditions on it, levels 2.5 rpm apart across that band, cross
-# several dozen levels on every tick, so the events come with the
-# session's ticks, not with the machine's speed. The drive cycle moves a
-# tick at a time and a worker that falls a whole interval behind starts
-# its schedule over (mock_transport.cpp), so on a loaded runner the cycle
-# runs behind the wall clock: the stall and the run's end are counted in
-# frames (ticks), never in seconds. The line ring is at its floor
-# (HAVNE_CLI_RING_BYTES) and the stream records: the recorder's ring is
-# its own, so the recording's cond lines are every event the session
-# gave. Read to STALL_AT_FRAMES frames, then stop reading until the stream
-# must be dropping, whatever the system's buffers hold and however
-# loaded the machine is:
-# - the cond lines since the stall go to the reader's buffer, the pipe,
-#   the ring (and the batch the writer took from it), or are dropped;
-# - the recording, written live, counts them, and the bytes the kernel
-#   holds, read after each count, bound the pipe's share: they only grow
-#   while nothing reads, so a child starved or blocked reads the same;
-# - once the cond lines, at the least a line of them takes, outweigh all
-#   those bytes by PAST_FULL lines, each of those is a dropped line:
-#   counted in events, never in time, which load stretches.
-# Read to the end; then the lines received plus conditions_dropped are
-# the cond lines, at least PAST_FULL dropped, and each line received is
-# one of them. Linux's pipe is cut to a page, and on macOS (whose pipe
-# can't be cut) the child writes to a Unix socket pair that asks for
-# 4 KiB buffers: both shorten the stall where the system keeps to them.
 
 import collections
 import ctypes
@@ -46,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from cli_kit import gave_up
 
 try:
     import fcntl
@@ -53,29 +18,19 @@ try:
 except ImportError:
     fcntl = termios = None
 
-# --count ends the run on the worker's ticks; --seconds is only the bound
-# for a run that has wedged
 COUNT = 1250
 SECONDS = 150
 STALL_AT_FRAMES = 1000
 STALL_MAX_S = 25.0
 POLL_S = 0.05
-# The ring at its floor and the batch the writer took from it
 FILL_BYTES = 2 * (32 * 1024 + 256)
-# The lines the reader's buffer took past the stall's frame, received later
 READ_AHEAD_BYTES = io.DEFAULT_BUFFER_SIZE
 LEAST_COND_BYTES = 60
 PAST_FULL = 3
 LEVELS = 64
-# The limiter crosses the band's levels about 110 times in each three
-# ticks, and holds it for 100 ticks: thousands of events a loop, where the fill
-# is about 600 (the pipe's and the ring's bytes over a cond line's). A long
-# key (the limit is 31 bytes) makes each cond line longer, so fewer events
-# fill them
 LEVEL_FROM_RPM = 6855.0
 LEVEL_STEP_RPM = 2.5
 KEY_PREFIX = "idle_level_at_rpm_threshold_"
-
 
 def condition_file(folder):
     conditions = []
@@ -92,9 +47,7 @@ def condition_file(folder):
                    "conditions": conditions}, f)
     return path
 
-
 def cond_events(events_log):
-    """(key, state, fired, stale, t_us) for each whole cond line"""
     out = []
     with open(events_log, encoding="utf-8") as f:
         for line in f:
@@ -106,9 +59,7 @@ def cond_events(events_log):
                         "stale" in words, int(fields[6])))
     return out
 
-
 def held_bytes(fd):
-    """The bytes the kernel holds for the reader on fd"""
     if os.name == "nt":
         import msvcrt
         avail = ctypes.c_ulong(0)
@@ -121,11 +72,7 @@ def held_bytes(fd):
     fcntl.ioctl(fd, termios.FIONREAD, n)
     return n.value
 
-
 def stall(fd, root, stall_us, cond_bytes):
-    """Holds the reading until the recording has PAST_FULL events past
-    the ones that fill the reader's buffer, the pipe and the ring:
-    (events needed, held bytes, words why not)"""
     begun = time.monotonic()
     deadline = begun + STALL_MAX_S
     while True:
@@ -135,8 +82,6 @@ def stall(fd, root, stall_us, cond_bytes):
             log = os.path.join(root, folders[0], "events.log")
             if os.path.exists(log):
                 after = len([e for e in cond_events(log) if e[4] >= stall_us])
-        # Read after the count: with nothing read, the held bytes only grow,
-        # so these are at least the ones held when the counted events came
         held = held_bytes(fd)
         full = -(-(held + FILL_BYTES + READ_AHEAD_BYTES) // cond_bytes)
         if after >= full + PAST_FULL:
@@ -149,7 +94,6 @@ def stall(fd, root, stall_us, cond_bytes):
                                 f"({after / spent:.0f} events a second), "
                                 f"cond lines of {cond_bytes} B")
         time.sleep(POLL_S)
-
 
 def main():
     cli = os.path.abspath(sys.argv[1])
@@ -168,8 +112,6 @@ def main():
                 side.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
         cut_r = cut_w = None
         if pipe_cut:
-            # Cut before the child exists: Linux refuses (EBUSY) to shrink a
-            # pipe already holding more than the new size
             cut_r, cut_w = os.pipe()
             fcntl.fcntl(cut_w, fcntl.F_SETPIPE_SZ, 4096)
         proc = subprocess.Popen(
@@ -222,13 +164,11 @@ def main():
                      and l.get("state") == "closed"]
         if proc.returncode != 0 or len(end) != 1 or len(recording) != 1 \
                 or stalled is None:
-            print(f"FAIL  the run: exit {proc.returncode}, stalled "
+            return gave_up(f"the run: exit {proc.returncode}, stalled "
                   f"{stalled is not None}, {len(end)} end and "
                   f"{len(recording)} recording lines: {err}")
-            return 1
         if stalled[2]:
-            print(f"FAIL  the stall never made the stream drop: {stalled[2]}")
-            return 1
+            return gave_up(f"the stall never made the stream drop: {stalled[2]}")
         end, recording = end[0], recording[0]
         ok = True
         if not recording.get("whole") or "conditions_lost" in recording:
@@ -236,8 +176,7 @@ def main():
             ok = False
         folders = os.listdir(root)
         if len(folders) != 1:
-            print(f"FAIL  {len(folders)} recordings")
-            return 1
+            return gave_up(f"{len(folders)} recordings")
         truth = cond_events(os.path.join(root, folders[0], "events.log"))
         got = [(l["key"], l["state"], l["fired"], l["stale"], l["t_us"])
                for l in lines if l.get("type") == "condition"]
@@ -270,7 +209,6 @@ def main():
         return 0 if ok else 1
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
-
 
 if __name__ == "__main__":
     sys.exit(main())

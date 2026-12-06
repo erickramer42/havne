@@ -1,23 +1,13 @@
 // File/layer: tests/test_j2534_surrogate.cpp | GTest, HARNESS tier
 // Testing: HARNESS: J2534SurrogateTest (test_j2534_surrogate)
-//
-// ARCH note: in the x64 configure this is all-x64 (CI-valid IPC test);
-// the true cross-arch case (x64 test process -> x86 surrogate -> x86
-// fake) runs when ECUIO_SURROGATE_EXE points at Win32-tree artifacts.
-// The write/ioctl/filter assertions are deliberately observable
-// through RETURN VALUES and frames read back over the pipe alone (no
-// fake-instance hooks) so they hold in BOTH architectures unchanged:
-// an x64 test cannot reach into the x86 child's fake instance.
 
 #include "test_j2534_surrogate_support.h"
 #ifdef _WIN32
 
+#include "../core/src/j2534_surrogate_client.h"
+
 namespace {
 
-/* Flattened-SCONFIG helper: one (Parameter, Value) u32 pair, host
- * endianness (memcpy): valid because every participant in this
- * suite is x86 or x64, both little-endian, and both sides of the
- * wire use memcpy-based (un)flattening. */
 void put_pair(unsigned char* buf, uint32_t param, uint32_t value)
 {
     memcpy(buf + 0, &param, 4);
@@ -28,11 +18,6 @@ void put_pair(unsigned char* buf, uint32_t param, uint32_t value)
 
 TEST(J2534SurrogateTest, ReadPumpIsGatedOnConnect)
 {
-    /* Frame injected PRE-connect parks in the fake's FIFO; the child's
-     * read gate (no channel connected yet) must hold it there. It
-     * arrives only after CONNECT: the fake's InjectFrame and ReadMsgs
-     * share one queue,
-     * so parking is real, not an artifact of separate containers. */
     EnvArm lenient("ECUIO_FAKE_LENIENT_READ", "1");
     ecuio_j2534_sur_handle_t* h = nullptr;
     ASSERT_EQ(ecuio_j2534_sur_open(fake_dll_path(), fake_dll_arch(), &h), ECUIO_OK);
@@ -41,7 +26,6 @@ TEST(J2534SurrogateTest, ReadPumpIsGatedOnConnect)
     const unsigned char f0[8] = {1, 2, 3, 4, 5, 6, 7, 8};
     ASSERT_EQ(ecuio_j2534_sur_inject_test_frame(h, f0, 8, 500, 0), ECUIO_OK);
 
-    /* Pre-connect: nothing may arrive. Predicate drains as it waits. */
     const bool early = wait_until(
         [&]() { drain_sur_frames(h, &cap); return cap.count.load() > 0; },
         1500, 50);
@@ -51,7 +35,6 @@ TEST(J2534SurrogateTest, ReadPumpIsGatedOnConnect)
     unsigned long channel = 0;
     ASSERT_EQ(ecuio_j2534_sur_connect_channel(h, 0, 0, &channel), ECUIO_OK);
 
-    /* Post-connect: the parked frame arrives. */
     const bool delivered = wait_until(
         [&]() { drain_sur_frames(h, &cap); return cap.count.load() >= 1; },
         10000, 50);
@@ -63,11 +46,6 @@ TEST(J2534SurrogateTest, ReadPumpIsGatedOnConnect)
     EXPECT_EQ(ecuio_j2534_sur_close(h), ECUIO_OK);
 }
 
-/* J2534 doesn't reserve 0 as a device or channel ID, so the child
- * tracks both with presence flags. With a fake that hands out 0 for
- * each, a frame still flows once connected, and a close with no
- * disconnect first still has the child disconnect channel 0 and close
- * device 0 as it shuts down. */
 TEST(J2534SurrogateTest, OpenConnectFilterAndWriteRoundTrip)
 {
     EnvArm lenient_read("ECUIO_FAKE_LENIENT_READ", "1");
@@ -109,10 +87,6 @@ TEST(J2534SurrogateTest, OpenConnectFilterAndWriteRoundTrip)
         EXPECT_EQ(fake_control::closes(page), 1u) << "device 0 left open";
     }
     {
-        /* Register a PASS filter for a 29-bit-style 4-byte pattern, stop
-         * it, then stop it AGAIN: the strict-vendor stop-twice refusal
-         * must surface as an error, proving vendor status isn't being
-         * flattened into silent success anywhere on the relay. */
         ecuio_j2534_sur_handle_t* h = nullptr;
         ASSERT_EQ(ecuio_j2534_sur_open(fake_dll_path(), fake_dll_arch(), &h),
                   ECUIO_OK);
@@ -129,14 +103,12 @@ TEST(J2534SurrogateTest, OpenConnectFilterAndWriteRoundTrip)
                   ECUIO_OK);
         EXPECT_GE(filter_id, 1ul);
 
-        /* Malformed shapes are refused client-side before the pipe. */
         unsigned long junk = 0;
         EXPECT_EQ(ecuio_j2534_sur_start_msg_filter(
                       h, channel, ECUIO_PT_PASS_FILTER, mask, 4, pattern,
                       3, /* length mismatch */
                       nullptr, 0, 0, &junk),
                   ECUIO_ERR_INVALID_ARGUMENT);
-        /* Flow control on a non-FC filter is also refused. */
         EXPECT_EQ(ecuio_j2534_sur_start_msg_filter(
                       h, channel, ECUIO_PT_PASS_FILTER, mask, 4, pattern, 4,
                       pattern, 4, 0, &junk),
@@ -151,19 +123,12 @@ TEST(J2534SurrogateTest, OpenConnectFilterAndWriteRoundTrip)
         EXPECT_EQ(ecuio_j2534_sur_close(h), ECUIO_OK);
     }
     {
-        /* The full vendor request path minus a vehicle: WRITE crosses the
-         * pipe, the surrogate materializes a PASSTHRU_MSG and calls
-         * PassThruWriteMsgs, the fake records it and enqueues its
-         * deterministic echo (byte 0 + 0x40), and our next OP_READ brings
-         * it back over the pipe. Observable from EITHER architecture: no
-         * fake-instance hooks involved. */
         ecuio_j2534_sur_handle_t* h = nullptr;
         ASSERT_EQ(ecuio_j2534_sur_open(fake_dll_path(), fake_dll_arch(), &h),
                   ECUIO_OK);
         unsigned long channel = 0;
         ASSERT_EQ(ecuio_j2534_sur_connect_channel(h, 0, 0, &channel), ECUIO_OK);
 
-        /* A realistic Mode-01 request shape (service 0x01, PID 0x0C RPM). */
         const unsigned char req[3] = {0x01, 0x0C, 0x00};
         const unsigned char expect[3] = {0x41, 0x0C, 0x00}; /* +0x40 */
         uint32_t num_written = 0;
@@ -279,7 +244,6 @@ TEST(J2534SurrogateTest, MalformedRequestsAreRefusedAtBothEnds)
         const unsigned char id[4] = {0x00, 0x00, 0x07, 0xE8};
         unsigned long filter = 0;
 
-        /* The child's: no channel is connected yet. */
         EXPECT_EQ(ecuio_j2534_sur_write_frame(h, 0, req, 6, 0, 0, nullptr),
                   ECUIO_ERR_VENDOR_REFUSED);
         EXPECT_EQ(ecuio_j2534_sur_ioctl(h, 0, ECUIO_PT_IOCTL_CLEAR_RX_BUFFER,
@@ -294,7 +258,6 @@ TEST(J2534SurrogateTest, MalformedRequestsAreRefusedAtBothEnds)
         EXPECT_EQ(ecuio_j2534_sur_disconnect_channel(h, 0), ECUIO_OK)
             << "the child refuses it too, but a disconnect's status is ignored";
 
-        /* The client's: nothing crosses the pipe. */
         EXPECT_EQ(ecuio_j2534_sur_write_frame(h, 0, req, 0, 0, 0, nullptr),
                   ECUIO_ERR_INVALID_ARGUMENT);
         const std::vector<unsigned char> past(ECUIO_SUR_LONG_MSG_MAX + 1);
@@ -325,7 +288,6 @@ TEST(J2534SurrogateTest, MalformedRequestsAreRefusedAtBothEnds)
         EXPECT_EQ(ecuio_j2534_sur_inject_test_frame(h, req, 0, 0, 0),
                   ECUIO_ERR_INVALID_ARGUMENT);
 
-        /* The child's, connected: 7 bytes are no whole SCONFIG pair. */
         unsigned long channel = 0;
         ASSERT_EQ(ecuio_j2534_sur_connect_channel(h, 0, 0, &channel), ECUIO_OK);
         EXPECT_EQ(ecuio_j2534_sur_ioctl(h, channel, ECUIO_PT_IOCTL_SET_CONFIG,
@@ -337,20 +299,62 @@ TEST(J2534SurrogateTest, MalformedRequestsAreRefusedAtBothEnds)
                   ECUIO_OK);
     }
     {
-        /* Both ends must refuse an out-of-contract ioctl: the loader seam
-         * returns NOT_IMPLEMENTED before the pipe; the CHILD whitelist
-         * (patched into the OP_IOCTL handler) must independently fail it
-         * if a request somehow arrives: it answers STATUS_FAILED, as a
-         * strict vendor would, which crosses the pipe as
-         * ECUIO_ERR_VENDOR_REFUSED. Driving the client directly (this
-         * suite) exercises the child side. */
+        fake_control::Page* page = fake_control::create_for_this_process();
+        ASSERT_NE(page, nullptr);
+        fake_control::reset(page);
+        struct PageReset {
+            fake_control::Page* p;
+            ~PageReset() { fake_control::reset(p); }
+        } page_reset{page};
         ecuio_j2534_sur_handle_t* h = nullptr;
         ASSERT_EQ(ecuio_j2534_sur_open(fake_dll_path(), fake_dll_arch(), &h),
                   ECUIO_OK);
         unsigned long channel = 0;
         ASSERT_EQ(ecuio_j2534_sur_connect_channel(h, 0, 0, &channel), ECUIO_OK);
 
-        /* 0x05 = FIVE_BAUD_INIT: pointer-bearing, never shapable. */
+        struct Shape {
+            uint32_t type, mask, pattern, fc;
+            bool ok;
+        };
+        const uint32_t pass = ECUIO_PT_PASS_FILTER;
+        const uint32_t block = ECUIO_PT_BLOCK_FILTER;
+        const uint32_t flow = ECUIO_PT_FLOW_CONTROL_FILTER;
+        const Shape shapes[] = {
+            {pass, 0, 0, 0, false},   {pass, 4, 3, 0, false},
+            {pass, 4, 4, 4, false},   {block, 4, 4, 2, false},
+            {flow, 4, 4, 2, false},   {flow, 4, 4, 0, false},
+            {pass, 13, 13, 0, false}, {pass, 4, 4, 0, true},
+            {flow, 4, 4, 4, true},
+        };
+        for (const Shape& s : shapes) {
+            SCOPED_TRACE(::testing::Message()
+                         << "type " << s.type << ", lengths " << s.mask << "/"
+                         << s.pattern << "/" << s.fc);
+            EXPECT_EQ(ecuio_sur_filter_lengths_ok(s.type, s.mask, s.pattern,
+                                                  s.fc) != 0,
+                      s.ok);
+            ecuio_sur_request_t req = {};
+            req.request_id = h->next_request_id++;
+            req.opcode = ECUIO_SUR_OP_START_FILTER;
+            req.u.start_filter.channel_id = static_cast<uint32_t>(channel);
+            req.u.start_filter.filter_type = s.type;
+            req.u.start_filter.mask_len = s.mask;
+            req.u.start_filter.pattern_len = s.pattern;
+            req.u.start_filter.fc_len = s.fc;
+            memset(req.u.start_filter.mask, 0xFF,
+                   sizeof req.u.start_filter.mask);
+            const uint32_t before = fake_control::filters_started(page);
+            ecuio_sur_response_t resp = {};
+            ASSERT_TRUE(
+                ecuio_sur_client::transact(h, req, &resp, h->transact_ms));
+            EXPECT_EQ(resp.status ==
+                          static_cast<int32_t>(ECUIO_PT_STATUS_NOERROR),
+                      s.ok);
+            EXPECT_EQ(fake_control::filters_started(page) - before,
+                      s.ok ? 1u : 0u)
+                << "the vendor was handed the filter";
+        }
+
         EXPECT_EQ(ecuio_j2534_sur_ioctl(h, channel, 0x05, nullptr, 0, nullptr,
                                         0, nullptr),
                   ECUIO_ERR_VENDOR_REFUSED);
@@ -359,11 +363,7 @@ TEST(J2534SurrogateTest, MalformedRequestsAreRefusedAtBothEnds)
     }
 }
 
-/* ================= WRITE / IOCTL / FILTER relay ================= */
 
-/* The caller's capacity bounds the copy, and out_len still reports
- * the whole result, so a cut shows: the loader passes callers' buffers
- * straight through (FakeFixture's twin, through the loader). */
 TEST(J2534SurrogateTest, IoctlCopiesAtMostItsCapacity)
 {
     ecuio_j2534_sur_handle_t* h = nullptr;
@@ -397,13 +397,6 @@ TEST(J2534SurrogateTest, IoctlCopiesAtMostItsCapacity)
     EXPECT_EQ(ecuio_j2534_sur_close(h), ECUIO_OK);
 }
 
-/* A mid-session vendor call that outlives the client's transact
- * timeout leaves its response in flight. The NEXT request must
- * recover (consume the stale response), not desync against it.
- * Without that, this second, valid ioctl fails on a request-ID
- * mismatch. Knob armed BEFORE open (the child snapshots the environment at
- * spawn; SetEnvironmentVariableA afterwards does not propagate) and
- * restored before any later test spawns. */
 TEST(J2534SurrogateTest, TimedOutOpDoesNotDesyncNextRequest)
 {
     SetEnvironmentVariableA("ECUIO_FAKE_IOCTL_DELAY_MS", "3000");
@@ -415,16 +408,12 @@ TEST(J2534SurrogateTest, TimedOutOpDoesNotDesyncNextRequest)
     unsigned long channel = 0;
     ASSERT_EQ(ecuio_j2534_sur_connect_channel(h, 0, 0, &channel), ECUIO_OK);
 
-    /* The ioctl sleeps 3 s: the parent gives up at 2 s, the response lands
-     * at 3 s. */
     unsigned char out[8] = {};
     uint32_t out_len = 0;
     EXPECT_EQ(ecuio_j2534_sur_ioctl(h, channel, ECUIO_PT_IOCTL_READ_VBATT,
                                     nullptr, 0, out, sizeof(out), &out_len),
               ECUIO_ERR_SURROGATE_FAILED);
 
-    /* The differentiator: with the desync present this FAILS (reads
-     * the stale response, ID mismatch); with recovery it succeeds. */
     out_len = 0;
     EXPECT_EQ(ecuio_j2534_sur_ioctl(h, channel, ECUIO_PT_IOCTL_READ_VBATT,
                                     nullptr, 0, out, sizeof(out), &out_len),

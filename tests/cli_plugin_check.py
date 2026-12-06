@@ -1,17 +1,3 @@
-# File/layer: tests/cli_plugin_check.py | test-only, Python 3.8+
-# Testing: HARNESS (ctest CliPluginRunTest.EveryPluginsFixturesPass, Linux):
-#          havne-cli plugins check --on <vcan> on every plugin in the
-#          repository (ADR-0052)
-#
-#   python3 tests/cli_plugin_check.py <havne-cli> <folder>...
-#
-# Each folder named is a plugin when it holds a manifest.json, else the
-# plugins in its subfolders (plugins/). Each is checked with
-# its value fixtures run through the simulated ECU on the interface
-# (vcan0 by default, ECUIO_VCAN_IF names another): exit 0, no fixture
-# file refused, none failed or unrun, and at least one fixture, since a
-# plugin in the repository must carry them. Without the interface the
-# test skips (77), unless ECUIO_VCAN_REQUIRED=1, as test_vcan's suites do.
 
 import json
 import os
@@ -20,13 +6,11 @@ import sys
 
 SKIP = 77
 
-
 def plugins_in(folder):
     if os.path.isfile(os.path.join(folder, "manifest.json")):
         return [folder]
     return sorted(os.path.join(folder, d) for d in os.listdir(folder)
                   if os.path.isfile(os.path.join(folder, d, "manifest.json")))
-
 
 def main():
     cli, folders = sys.argv[1], sys.argv[2:]
@@ -73,7 +57,6 @@ def main():
         else:
             print("%s: %d fixtures passed" % (name, checked[0]["passed"]))
     return 1 if failed else 0
-
 
 if __name__ == "__main__":
     sys.exit(main())
