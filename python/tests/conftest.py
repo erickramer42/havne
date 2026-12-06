@@ -17,6 +17,7 @@ import json
 import os
 import subprocess
 import sys
+import threading
 import time
 
 import pytest
@@ -103,6 +104,19 @@ class Asks:
         if callable(self.then):
             return self.then()
         return self.then
+
+
+def counted(monkeypatch, name):
+    """Each call of lib's name recorded (its arguments), then made"""
+    from havne._core import lib
+    real, calls = getattr(lib, name), []
+
+    def counting(*args):
+        calls.append(args)
+        return real(*args)
+
+    monkeypatch.setattr(lib, name, counting)
+    return calls
 
 
 def nothing_made(folder, name):
@@ -216,6 +230,8 @@ class Emulator:
                 self.port = int(j["listen"].rsplit(":", 1)[1])
                 break
         assert self.port, "the emulator said where it listens"
+        self.reader = threading.Thread(target=self.p.stdout.read, daemon=True)
+        self.reader.start()
 
     def uri(self, plugin_id="talker3"):
         return (f"elm327://127.0.0.1:{self.port}?profile=plugin.{plugin_id}.base"
@@ -223,7 +239,9 @@ class Emulator:
 
     def close(self):
         self.p.terminate()
-        self.p.communicate(timeout=60)
+        self.reader.join(timeout=60)
+        self.p.wait(timeout=60)
+        self.p.stdout.close()
 
 
 def until(what, test, seconds=20):

@@ -4,7 +4,6 @@ import gc
 import json
 import logging
 import os
-import subprocess
 import threading
 import time
 import weakref
@@ -15,7 +14,7 @@ import havne
 from havne import c
 from havne._core import lib
 
-from conftest import REPLAY, nothing_made, replay_uri, skip_or_fail
+from conftest import REPLAY, Emulator, counted, nothing_made, replay_uri
 
 
 def take(stream, n, seconds=10):
@@ -173,18 +172,6 @@ def test_a_stream_a_script_keeps_keeps_its_session(tmp_path):
     del values
     gc.collect()
     assert gone() is None and ended(folder)
-
-
-def counted(monkeypatch, name):
-    """Each call of lib's name counted, then made"""
-    real, calls = getattr(lib, name), []
-
-    def counting(*args):
-        calls.append(args)
-        return real(*args)
-
-    monkeypatch.setattr(lib, name, counting)
-    return calls
 
 
 def test_an_unclosed_sim_and_recording_collected_are_released(monkeypatch):
@@ -547,32 +534,11 @@ def elm327_emulator():
     a session that asks its signals on every platform. Its later lines
     are read on a thread: a full pipe (Windows' holds 4 KiB) would hold
     the emulator up"""
-    cli = os.environ.get("HAVNE_CLI", "")
-    if not cli:
-        skip_or_fail("HAVNE_CLI names no havne-cli")
-    emu = subprocess.Popen([cli, "sim", "mock://emu?values=canned", "--elm327", "tcp:0",
-                            "--seconds", "120"], stdout=subprocess.PIPE, text=True)
-    reader = None
+    emu = Emulator("mock://emu?values=canned")
     try:
-        port = None
-        for line in emu.stdout:
-            j = json.loads(line)
-            assert j["type"] != "error", j
-            if j["type"] == "elm327":
-                port = j["listen"].rsplit(":", 1)[1]
-                break
-        assert port, "the emulator said where it listens"
-        reader = threading.Thread(target=emu.stdout.read, daemon=True)
-        reader.start()
-        yield f"elm327://127.0.0.1:{port}"
+        yield f"elm327://127.0.0.1:{emu.port}"
     finally:
-        emu.terminate()
-        if reader is None:
-            emu.communicate(timeout=60)
-        else:
-            reader.join(timeout=60)
-            emu.wait(timeout=60)
-            emu.stdout.close()
+        emu.close()
 
 
 def test_a_session_right_after_another_on_one_emulator_connects():

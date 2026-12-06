@@ -411,11 +411,6 @@ def run(request, car):
     return lambda tmp_path, name, cancel: RUNS[request.param](car, tmp_path / name, cancel)
 
 
-def made_nothing(tmp_path, name):
-    """Nothing at name and nothing beside it: the sizing never makes a file"""
-    return nothing_made(tmp_path, name) and not os.listdir(tmp_path)
-
-
 def test_a_cancel_that_never_stops_gives_the_same_result(tmp_path, run):
     asks = Asks()
     with_cancel = run(tmp_path, "with", asks)

@@ -13,7 +13,7 @@ import pytest
 import havne
 from havne._core import lib
 
-from conftest import FINDINGS, PLUGINS, ROOT, SIGNALS, havne_cli, replay_uri
+from conftest import FINDINGS, PLUGINS, ROOT, SIGNALS, counted, havne_cli, replay_uri
 
 CONDITIONS = os.path.join(ROOT, "tests", "fixtures", "conditions")
 EXAMPLE = os.path.join(CONDITIONS, "example.json")
@@ -163,34 +163,20 @@ def test_resolving_is_havne_clis_own():
             assert (got and (got["reference"], got["id"])) == (r and tuple(r))
 
 
-def counted(monkeypatch, name):
-    """How often lib.<name> is called from here on, as a one-item list"""
-    from havne._core import lib
-    calls = [0]
-    real = getattr(lib, name)
-
-    def call(*args):
-        calls[0] += 1
-        return real(*args)
-
-    monkeypatch.setattr(lib, name, call)
-    return calls
-
-
 def test_a_set_is_freed_once_closed_or_collected(monkeypatch):
     gc.collect()  # the sets the cases before left behind
     frees = counted(monkeypatch, "ecuio_condition_set_free")
     s = havne.ConditionSet(path=EXAMPLE)
     s.close()
     s.close()
-    assert frees[0] == 1
+    assert len(frees) == 1
     assert s.conditions[0].key == "coolant_high", "what it read stays"
     with pytest.raises(ValueError):
         s.resolve("obd2")
     left = havne.ConditionSet(path=EXAMPLE)
     del left
     gc.collect()
-    assert frees[0] == 2
+    assert len(frees) == 2
 
 
 REPLAY_SET = os.path.join(CONDITIONS, "replay.json")
@@ -585,7 +571,7 @@ def test_a_recorders_state_is_cores(tmp_path, monkeypatch):
         closes = counted(monkeypatch, "ecuio_recorder_close")
         with pytest.raises(havne.Error):
             recorder.close("done")
-        assert closes == [1]
+        assert len(closes) == 1
         assert recorder.close() is None and recorder.state() is None
     with open(os.path.join(folder, "events.log"), encoding="utf-8") as f:
         assert "  end  done" in f.read()

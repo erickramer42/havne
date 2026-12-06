@@ -1,12 +1,4 @@
-import json
-import os
-import subprocess
-
-import pytest
-
-from conftest import run_example, skip_or_fail
-
-CLI = os.environ.get("HAVNE_CLI", "")
+from conftest import Emulator, run_example
 
 
 def printed(out):
@@ -20,25 +12,12 @@ def test_the_script_reads_the_mock():
 
 
 def test_the_script_reads_the_elm327_emulator():
-    if not CLI:
-        skip_or_fail("HAVNE_CLI names no havne-cli")
-    emu = subprocess.Popen([CLI, "sim", "mock://emu?values=canned", "--elm327", "tcp:0",
-                            "--seconds", "120"], stdout=subprocess.PIPE, text=True)
+    emu = Emulator()
     try:
-        port = None
-        for line in emu.stdout:
-            j = json.loads(line)
-            assert j["type"] != "error", j
-            if j["type"] == "elm327":
-                host, port = j["listen"].rsplit(":", 1)
-                assert host == "127.0.0.1", j
-                break
-        assert port, "the emulator said where it listens"
-        rc, out, err = run_example("read_pids.py", f"elm327://127.0.0.1:{port}",
+        rc, out, err = run_example("read_pids.py", f"elm327://127.0.0.1:{emu.port}",
                                    "--seconds", "40")
     finally:
-        emu.terminate()
-        emu.communicate(timeout=60)
+        emu.close()
     assert rc == 0, err
     lines = printed(out)
     assert lines.get("RPM") == "RPM: 2000 RPM"            # the canned engine speed
