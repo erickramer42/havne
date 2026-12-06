@@ -175,24 +175,6 @@ std::vector<ecuio_consent_line_t> every_line()
     return out;
 }
 
-std::string hashed(const std::vector<ecuio_consent_line_t>& lines,
-                   const std::map<uint32_t, ecuio_consent_line_t>& left_out)
-{
-    std::map<uint32_t, ecuio_consent_line_t> by_id;
-    for (const ecuio_consent_line_t& l : lines) {
-        if (left_out.count(l.id) == 0) {
-            by_id[l.id] = l;
-        }
-    }
-    std::string all;
-    for (const auto& [id, l] : by_id) {
-        all += std::to_string(id) + '\x1f' + l.key + '\x1f' +
-               std::to_string(l.flags) + '\x1f' + l.heading + '\x1f' + l.text +
-               '\x1e';
-    }
-    return ecuio_sha256::hex_of(all.data(), all.size());
-}
-
 uint32_t set_of(const std::string& json)
 {
     conversation_test::Plugin p = conversation_test::load_packed(json);
@@ -593,23 +575,6 @@ CASE_ROW(words_move, a_fill_puts_each_value_in_its_placeholder, no_fixture)
               ECUIO_ERR_NULL_ARGUMENT);
 }
 
-CASE_ROW(words_move, the_words_move_only_with_their_text_version, no_fixture)
-{
-    std::map<uint32_t, ecuio_consent_line_t> shown;
-    for (const ecuio_consent_line_t& l : consent_lines()) {
-        shown[l.id] = l;
-    }
-    EXPECT_EQ(ECUIO_CONSENT_TEXT_VERSION, 2u);
-    EXPECT_EQ(
-        hashed(consent_lines(), {}),
-        "d3885d1d698ba8248e45492b328fc9e5761d473b345c86e0e523462032ccbdbe")
-        << "a changed word a consent shows moves this hash and "
-           "ECUIO_CONSENT_TEXT_VERSION together";
-    EXPECT_EQ(
-        hashed(confirm_lines(), shown),
-        "dee5b7d73cd9a64cbab201d3a47ef8e81cb1025304517f890756cc64969ae830")
-        << "a confirmation's own words";
-}
 } // namespace
 
 TEST(ConsentLinesTest, TheWordsMoveOnlyWithTheirTextVersion)

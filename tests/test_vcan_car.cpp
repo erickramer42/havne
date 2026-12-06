@@ -236,9 +236,6 @@ TEST_F(SimCarBusTest, AFaultAimedAtOneModuleSilencesItAlone)
 }
 
 namespace {
-struct CarPackage {
-    std::map<std::string, std::string> files;
-};
 } // namespace
 
 namespace {

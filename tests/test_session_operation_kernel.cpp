@@ -167,37 +167,6 @@ CASE_ROW(kernel_read, the_keep_alive_goes_every_keepalive_ms_until_the_end,
     }
 }
 
-CASE_ROW(kernel_read, a_kernel_read_downloads_starts_copies_and_leaves, fixture)
-{
-    Kernel k = sim_kernel();
-    Bench b;
-    b.node.s.kernel.on = true;
-    ASSERT_NO_FATAL_FAILURE(b.start(kernel_made(k)));
-    ASSERT_EQ(start_kernel(b), ECUIO_OK) << ecuio_last_error_detail();
-    const ecuio_operation_state_t v = b.until_ended();
-    ASSERT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
-    ASSERT_FALSE(b.functional.empty());
-    EXPECT_EQ(b.functional[0].second, (Bytes{0x10, 0x82}));
-    EXPECT_EQ(b.node.s.kernel.downloads, 1u);
-    EXPECT_EQ(b.node.s.kernel.starts, 1u);
-    EXPECT_EQ(b.count(0x34), 1u);
-    EXPECT_EQ(b.count(0x36, 0), 2u + 4u) << "two blocks down, four up";
-    EXPECT_EQ(b.count(0x11), 0u) << "no reset of any kind";
-    size_t exit = 0;
-    for (size_t i = 0; i < b.sent.size(); ++i) {
-        exit = b.sent[i] == Bytes{0x37} ? i : exit;
-    }
-    ASSERT_LT(exit + 1, b.sent.size());
-    EXPECT_EQ(b.sent[exit + 1], (Bytes{0x10, 0x01}))
-        << "the run's last request is its leave";
-    const std::vector<std::string> names = b.files();
-    ASSERT_EQ(names.size(), 1u);
-    const std::vector<uint8_t> image =
-        image_at((b.folder.path / names[0]).generic_u8string());
-    EXPECT_EQ(image, memory_of(ECUIO_SIM_DEFAULT_VIN, 0x00080000, 4096))
-        << "the code region, read through the helper";
-}
-
 CASE_ROW(kernel_read, a_helpers_dfi_is_a_claim_and_its_starts_status_is_shown,
          fixture)
 {

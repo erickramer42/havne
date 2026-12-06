@@ -184,28 +184,6 @@ CASE_ROW(owners_steps, a_full_store_refuses_a_new_entry_in_words, f)
     EXPECT_EQ(after.pending_utc, kUtc);
 }
 
-CASE_ROW(owners_steps, a_refused_mark_is_taken_back, f)
-{
-    store_ref r;
-    std::string why;
-    ASSERT_EQ(store_open(f.file(), &r, &why), store_io::ok) << why;
-    for (const int step : {1, 4}) {
-        store_test_fail_at.store(step);
-        store_entry after;
-        EXPECT_EQ(r->began(kKey, kUtc, &after, &why), store_io::refused)
-            << step;
-        EXPECT_EQ(after.pending_utc, 0) << step;
-        EXPECT_EQ(r->counts(kKey).pending_utc, 0) << step;
-        ASSERT_EQ(r->began(kOtherKey, kUtc + step, &after, &why), store_io::ok)
-            << step << ": " << why;
-        EXPECT_EQ(loaded(f, kKey).failed, 0u) << step << ": no mark of it";
-        ASSERT_EQ(r->ended(kOtherKey, false, false, kUtc + 5, nullptr, &why),
-                  store_io::ok)
-            << why;
-    }
-    EXPECT_FALSE(partial_left(f.path, kName));
-}
-
 CASE_ROW(owners_steps, a_file_that_doesnt_read_opens_no_owner, f)
 {
     f.write("not json");

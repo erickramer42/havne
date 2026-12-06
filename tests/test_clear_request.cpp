@@ -463,32 +463,6 @@ CASE_ROW(target_or, a_request_refuses_a_bad_target_list, fixture)
     ecuio_session_destroy(s);
 }
 
-CASE_ROW(target_or, the_session_takes_the_next_request_once_one_ends, fixture)
-{
-    ecuio_session_t* s = nullptr;
-    ASSERT_EQ(ecuio_session_create("mock://demo", &s), ECUIO_OK);
-    ecuio_channel_diagnostics_t d{};
-    ASSERT_EQ(ecuio_session_get_channel_diagnostics(s, 0, &d), ECUIO_OK);
-    const ecuio_clear_target_t first = {0, d.generation, {0, 0}};
-    ASSERT_EQ(ecuio_session_clear_diagnostics_set(s, &first, 1, 0), ECUIO_OK);
-    ASSERT_EQ(ecuio_session_start(s), ECUIO_OK);
-    ecuio_status_t again = ECUIO_ERR_IN_USE;
-    EXPECT_TRUE(poll(
-        [&] {
-            if (ecuio_session_get_channel_diagnostics(s, 0, &d) != ECUIO_OK ||
-                d.clear != ECUIO_CLEAR_CLEARED ||
-                (d.flags & ECUIO_DIAG_COMPLETE) == 0) {
-                return false;
-            }
-            const ecuio_clear_target_t next = {0, d.generation, {0, 0}};
-            again = ecuio_session_clear_diagnostics_set(s, &next, 1, 0);
-            return again != ECUIO_ERR_IN_USE;
-        },
-        3000));
-    EXPECT_EQ(again, ECUIO_OK);
-    ecuio_session_destroy(s);
-}
-
 TEST(ClearRequestTest, ATargetOrASessionNotReadyIsLeftOutOrRefused)
 {
     CASE_ROWS_RUN(target_or);

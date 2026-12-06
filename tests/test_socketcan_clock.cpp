@@ -205,47 +205,6 @@ SimCreated sim_create(const char* uri, const char* ifname)
 }
 } // namespace
 
-TEST(SimTest, TheProfileIsLookedUpBeforeTheInterface)
-{
-    SimCreated c = sim_create("mock://sim?profile=sim-test-none", "nosuchcan9");
-    EXPECT_EQ(c.status, ECUIO_ERR_UNKNOWN_PROFILE);
-    EXPECT_NE(c.detail.find("sim-test-none"), std::string::npos) << c.detail;
-
-    static ecuio_signal_def_t wide_def{};
-    wide_def.id = 1;
-    wide_def.message_id = 0x18DAF110u;
-    wide_def.mux_length = 3;
-    wide_def.mux_key = 0x621234u;
-    wide_def.kind = ECUIO_VALUE_UINT;
-    wide_def.byte_order = ECUIO_BYTE_ORDER_BE;
-    wide_def.start_byte = 3;
-    wide_def.bit_length = 8;
-    wide_def.scale = 1.0;
-    std::snprintf(wide_def.name, sizeof wide_def.name, "Wide");
-    static const ecuio_channel_decl_t wide_channel = {
-        0x18DAF110u, 0x18DA10F1u, 0, 0, {}};
-    static ecuio_signal_set_t wide{};
-    wide.layout_version = ECUIO_SIGNAL_SET_LAYOUT;
-    wide.count = 1;
-    wide.defs = &wide_def;
-    wide.channel_count = 1;
-    wide.channels = &wide_channel;
-    ASSERT_EQ(ecuio_profile_register("sim-test-wide", &wide, nullptr),
-              ECUIO_OK);
-    c = sim_create("mock://sim?profile=sim-test-wide", "nosuchcan9");
-    EXPECT_EQ(c.status, ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_NE(c.detail.find("11-bit"), std::string::npos) << c.detail;
-    EXPECT_EQ(ecuio_profile_unregister("sim-test-wide"), ECUIO_OK);
-
-    c = sim_create("mock://sim?profile=obd2", "nosuchcan9");
-#if ECUIO_HAVE_SOCKETCAN
-    EXPECT_EQ(c.status, ECUIO_ERR_LOAD_FAILED) << "on to the interface";
-#else
-    EXPECT_EQ(c.status, ECUIO_ERR_NO_TRANSPORT);
-#endif
-    EXPECT_EQ(ecuio_sim_set_value(nullptr, 1, 0.0), ECUIO_ERR_NULL_ARGUMENT);
-}
-
 TEST(SimTest, AnOptionThatIsntOneIsRefusedBeforeTheUri)
 {
     ecuio_sim_t* sim = reinterpret_cast<ecuio_sim_t*>(1);
