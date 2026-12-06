@@ -35,6 +35,9 @@ import tempfile
 import threading
 import time
 
+sys.dont_write_bytecode = True  # no __pycache__ beside the tests
+from cli_kit import Fails  # noqa: E402
+
 SIGNALS = ["--signal", "RPM", "--signal", "Throttle", "--signal", "Coolant",
            "--signal", "VIN"]
 
@@ -52,7 +55,7 @@ def once(cli, folders):
                   ["--align-on", "fall:RPM:3000", "--hysteresis", "100"],
                   ["--align-on", "marker:pull"], ["--align-on", "utc"]]
     zooms = ["1", "3", "7", "13", "40", "77", "400", "1000", "9999"]
-    bad = 0
+    fail = Fails()
     for align in alignments:
         for n in zooms:
             args = align + ["--columns", n] + SIGNALS
@@ -64,14 +67,13 @@ def once(cli, folders):
                     continue
                 key = (r["recording"], r["signal"])
                 if sum(r["samples"]) != samples[key]:
-                    print(f"FAIL  {' '.join(args)}: recording {key[0]}'s "
+                    fail(f"{' '.join(args)}: recording {key[0]}'s "
                           f"{key[1]} counts {sum(r['samples'])} of "
                           f"{samples[key]} samples")
-                    bad += 1
-    if bad == 0:
+    if fail.bad == 0:
         print(f"ok    {len(alignments) * len(zooms)} views count every "
               f"sample once")
-    return 1 if bad else 0
+    return 1 if fail.bad else 0
 
 
 def samples_of(folder):
@@ -109,7 +111,7 @@ def by_hand(points, t0, t1):
 
 
 def deltas(cli, folders):
-    bad = 0
+    fail = Fails()
 
     def lines(rows, recording, signal):
         return [r for r in rows if r["type"] == "columns"
@@ -123,8 +125,7 @@ def deltas(cli, folders):
             with open(os.path.join(folders[0], name), "rb") as f:
                 text = f.read()
             if b"km/h" not in text:
-                print(f"FAIL  {name} of the first recording has no km/h")
-                bad += 1
+                fail(f"{name} of the first recording has no km/h")
             with open(os.path.join(copy, name), "wb") as f:
                 f.write(text.replace(b"km/h", b"mph"))
         rows = view(cli, [folders[0], copy],
@@ -133,14 +134,11 @@ def deltas(cli, folders):
     (speed,) = lines(rows, 1, "Vehicle Speed")
     (rpm,) = lines(rows, 1, "RPM")
     if "delta" in speed or "delta_from" in speed:
-        print(f"FAIL  mph less km/h was taken as a delta: {speed}")
-        bad += 1
+        fail(f"mph less km/h was taken as a delta: {speed}")
     if "mean" not in speed or speed["mean"] != lines(rows, 0, "Vehicle Speed")[0]["mean"]:
-        print(f"FAIL  the relabeled speed lost its means: {speed}")
-        bad += 1
+        fail(f"the relabeled speed lost its means: {speed}")
     if rpm.get("delta_from") != 0 or any(d != 0 for d in rpm.get("delta", [1])):
-        print(f"FAIL  RPM in rpm both sides has no delta of 0: {rpm}")
-        bad += 1
+        fail(f"RPM in rpm both sides has no delta of 0: {rpm}")
 
     # A signal named twice: no delta from its own recording's line, and
     # the second recording's two lines each take one from the first
@@ -149,18 +147,16 @@ def deltas(cli, folders):
     own = lines(rows, 0, "RPM")
     theirs = lines(rows, 1, "RPM")
     if len(own) != 2 or any("delta" in r or "delta_from" in r for r in own):
-        print(f"FAIL  a recording took a delta from itself: {own}")
-        bad += 1
+        fail(f"a recording took a delta from itself: {own}")
     if len(theirs) != 2 or any(r.get("delta_from") != 0 for r in theirs):
-        print(f"FAIL  the second recording's lines lack their delta: {theirs}")
-        bad += 1
-    if bad == 0:
+        fail(f"the second recording's lines lack their delta: {theirs}")
+    if fail.bad == 0:
         print("ok    a delta is between one name in one unit in two recordings")
-    return 1 if bad else 0
+    return 1 if fail.bad else 0
 
 
 def instant(cli, folders):
-    bad = 0
+    fail = Fails()
     # A span ending on the first microsecond: Vehicle Speed's sample at 0
     # is inside it, RPM's at 1 ms and Throttle's at 2 ms aren't
     points = samples_of(folders[0])
@@ -169,7 +165,7 @@ def instant(cli, folders):
                  "Vehicle Speed", "--signal", "RPM", "--signal", "Throttle"])
     lines = {r["signal"]: r for r in rows if r["type"] == "stats"}
     if sorted(lines) != ["RPM", "Throttle", "Vehicle Speed"]:
-        print(f"FAIL  the span's stats lines: {lines}")
+        fail(f"the span's stats lines: {lines}")
         return 1
     if not any(t == 0 for t, _ in points["Vehicle Speed"]):
         print("FAIL  the first recording has no speed sample at 0")
@@ -184,13 +180,10 @@ def instant(cli, folders):
             if r[key] != want.get(key):
                 print(f"FAIL  {name} over -1:0: {key} {r[key]}, by hand "
                       f"{want.get(key)}")
-                bad += 1
     if lines["Vehicle Speed"]["samples"] != 1:
-        print(f"FAIL  the sample at 0 isn't counted: {lines['Vehicle Speed']}")
-        bad += 1
+        fail(f"the sample at 0 isn't counted: {lines['Vehicle Speed']}")
     if lines["RPM"]["samples"] != 0 or lines["Throttle"]["samples"] != 0:
-        print(f"FAIL  a sample after 0 is counted in a span ending at 0")
-        bad += 1
+        fail(f"a sample after 0 is counted in a span ending at 0")
 
     # An axis that ends on the first microsecond: the sample there is in
     # the last column, in columns under a second and of a second or more
@@ -202,13 +195,11 @@ def instant(cli, folders):
         if speed.get("samples") != [0, 0, 0, 1] or \
                 speed.get("lowest") != [None, None, None, 50] or \
                 speed.get("mean") != [None, None, None, 50]:
-            print(f"FAIL  {' '.join(span)}: the sample at the axis's end, "
+            fail(f"{' '.join(span)}: the sample at the axis's end, "
                   f"the recording's first: {speed}")
-            bad += 1
         if got.get("RPM", {}).get("samples") != [0, 0, 0, 0]:
-            print(f"FAIL  {' '.join(span)}: a sample past the axis's end "
+            fail(f"{' '.join(span)}: a sample past the axis's end "
                   f"is counted: {got.get('RPM')}")
-            bad += 1
 
     # A text signal's sample at 0 is counted, and counted is all it is
     with tempfile.TemporaryDirectory() as scratch:
@@ -229,16 +220,15 @@ def instant(cli, folders):
             note[key] is not None
             for key in ("first", "last", "lowest", "highest", "lowest_us",
                         "highest_us", "mean")):
-        print(f"FAIL  a text signal's sample at 0: {note}")
-        bad += 1
-    if bad == 0:
+        fail(f"a text signal's sample at 0: {note}")
+    if fail.bad == 0:
         print("ok    a span ending at 0 holds the sample there and no later "
               "one")
-    return 1 if bad else 0
+    return 1 if fail.bad else 0
 
 
 def past(cli, folders):
-    bad = 0
+    fail = Fails()
     # The first recording has two pulls: its third is none, so it has no
     # place on the axis, and the second recording's first is still drawn
     rows = view(cli, folders, ["--align-on", "pull:3,1", "--columns", "4",
@@ -248,29 +238,24 @@ def past(cli, folders):
     none = aligns.get(0, {})
     if none.get("found") is not False or none.get("host_us") is not None \
             or none.get("offset_us") is not None:
-        print(f"FAIL  a third pull was found in two: {none}")
-        bad += 1
+        fail(f"a third pull was found in two: {none}")
     if aligns.get(1, {}).get("found") is not True:
-        print(f"FAIL  the second recording's first pull: {aligns.get(1)}")
-        bad += 1
+        fail(f"the second recording's first pull: {aligns.get(1)}")
     if [r["recording"] for r in columns] != [1]:
-        print(f"FAIL  the columns lines' recordings: "
+        fail(f"the columns lines' recordings: "
               f"{[r['recording'] for r in columns]}")
-        bad += 1
     elif "delta" in columns[0] or "delta_from" in columns[0]:
-        print(f"FAIL  a delta from a recording that isn't drawn: {columns[0]}")
-        bad += 1
+        fail(f"a delta from a recording that isn't drawn: {columns[0]}")
     # The second pull is there: the count is asked before the pulls
     rows = view(cli, folders, ["--align-on", "pull:2,1", "--columns", "4",
                                "--signal", "RPM"])
     found = [r["found"] for r in rows if r["type"] == "align"]
     if found != [True, True]:
-        print(f"FAIL  pull:2,1 found {found}")
-        bad += 1
-    if bad == 0:
+        fail(f"pull:2,1 found {found}")
+    if fail.bad == 0:
         print("ok    a pull past a recording's pulls leaves it off the axis, "
               "the other drawn")
-    return 1 if bad else 0
+    return 1 if fail.bad else 0
 
 
 # The first ask's hold (HAVNE_CLI_EXPORT_HOLD_MS, tests only): long enough
@@ -356,7 +341,7 @@ def interrupted_view(cli, args, second=False):
 
 def interrupt(cli, folders):
     """Each of view's searches interrupted at its first ask"""
-    bad = 0
+    fail = Fails()
     for args, second in (([folders[0], "--stretches", "pulls"], False),
                          ([folders[0], "--align-on", "pull:1"], False),
                          ([folders[0], "--align-on", "rise:RPM:3000"], False),
@@ -366,10 +351,9 @@ def interrupt(cli, folders):
         if why == "skip":
             return 77
         if why is not None:
-            print(f"FAIL  view {' '.join(args[1:])}"
+            fail(f"view {' '.join(args[1:])}"
                   f"{' (second call)' if second else ''}: {why}")
-            bad += 1
-    return 1 if bad else 0
+    return 1 if fail.bad else 0
 
 
 def main(argv):

@@ -94,6 +94,11 @@ class Emulator:
                 if j.get("type") == "client" and j.get("event") == "connected"]
 
 
+def gave_up(what):
+    print(f"FAIL  {what}")
+    return 1
+
+
 class Fails:
     def __init__(self):
         self.bad = 0
