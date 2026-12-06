@@ -10,6 +10,8 @@ keeps the unreleased changes and the last release, and git keeps the rest.
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-06
+
 ### Added
 
 - **The flash journal and its recovery are model-checked:** a TLA+ spec (`verification/tla`, ADR-0068) of the journal, every recovery, cancels and closes at each step proves with TLC that nothing is written unless the journal names it, that a recovery never writes from a file whose SHA-256 differs from the journal's, that an end never says more was written than the module holds, and that every run ends. `scripts/tla_check.sh` runs it and CI runs it on the `safety` label.
@@ -69,6 +71,7 @@ keeps the unreleased changes and the last release, and git keeps the rest.
 - **C, breaking: a copy named to a flash or restore call is refused:** `ecuio_session_operation_start_from` and `ecuio_session_operation_restore` return `ECUIO_ERR_NOT_IMPLEMENTED` when a copy is passed; pass none.
 - **Contributions go as topic PRs to `main`:** each related batch of work is one branch with one PR, squash-merged; there is no `dev` branch ([CONTRIBUTING.md](CONTRIBUTING.md#pull-requests)).
 - **The Linux deb, tarball and wheel run on glibc 2.35 or later** for x86_64 and 64-bit ARM (Ubuntu 22.04, Debian 12), as does the x86_64 AppImage; the 64-bit ARM AppImage needs 2.39. The AppImage is named `havne-<version>-<arch>.AppImage` (`havne-0.9.1-x86_64.AppImage`).
+- **A pull request adds its changelog entry as a fragment:** `changelog.d/<branch>.txt` holds `### Added`, `### Changed` or `### Fixed` sections of `- ` bullets, and CI checks the format; contributors no longer edit CHANGELOG.md, whose Unreleased section is built from the fragments at release
 
 ### Fixed
 
@@ -197,5 +200,6 @@ keeps the unreleased changes and the last release, and git keeps the rest.
 - The ELM327 wire log says when the machine slept with a request out (`the machine slept 1139.2 s with 22<DID> out: its reply is lost`), where it read as an adapter gone quiet for 5 s.
 - The simulated ECU: a second `faults=` key adds to the first; a module whose request ID is another's reply ID is refused at create; a flood on the bus no longer holds its close.
 
-[Unreleased]: https://github.com/erickramer42/havne/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/erickramer42/havne/compare/v0.9.1...HEAD
+[0.9.1]: https://github.com/erickramer42/havne/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/erickramer42/havne/compare/v0.8.0...v0.9.0
