@@ -112,7 +112,7 @@ TEST(BridgeTest, HealthReportNamesTheBaselineItIsGiven)
             out.path() + QStringLiteral("/report-%1.json").arg(++n);
         const QVariantMap r =
             bridge.saveHealthReport(QUrl::fromLocalFile(target), 1, c.folder);
-        ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool())
+        ASSERT_TRUE(isOk(r))
             << r.value(QStringLiteral("words")).toString().toStdString();
         EXPECT_EQ(r.value(QStringLiteral("baselineRead")).toBool(), c.read);
         const QByteArray bytes = readFile(target);
@@ -151,7 +151,7 @@ TEST(BridgeTest, HealthReportOfTheMockIsWrittenWhereChosen)
     const QString target = out.path() + QStringLiteral("/report.txt");
     const QVariantMap none =
         bridge.saveHealthReport(QUrl::fromLocalFile(target), 0);
-    EXPECT_FALSE(none.value(QStringLiteral("ok")).toBool());
+    EXPECT_FALSE(isOk(none));
     EXPECT_EQ(none.value(QStringLiteral("words")).toString().toStdString(),
               "No session");
     EXPECT_FALSE(QFile::exists(target));
@@ -169,7 +169,7 @@ TEST(BridgeTest, HealthReportOfTheMockIsWrittenWhereChosen)
     lines.clear();
     const QVariantMap r =
         bridge.saveHealthReport(QUrl::fromLocalFile(target), 0);
-    ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool())
+    ASSERT_TRUE(isOk(r))
         << r.value(QStringLiteral("words")).toString().toStdString();
     EXPECT_EQ(r.value(QStringLiteral("ecus")).toInt(), 1);
     const int codes = r.value(QStringLiteral("codes")).toInt();
@@ -194,15 +194,13 @@ TEST(BridgeTest, HealthReportOfTheMockIsWrittenWhereChosen)
     // name alone
     const QVariantMap byFilter =
         bridge.saveHealthReport(QUrl::fromLocalFile(target), 1);
-    ASSERT_TRUE(byFilter.value(QStringLiteral("ok")).toBool());
+    ASSERT_TRUE(isOk(byFilter));
     const QJsonDocument doc = QJsonDocument::fromJson(readFile(target));
     ASSERT_TRUE(doc.isObject());
     EXPECT_EQ(doc.object().value(QStringLiteral("havne_health")).toInt(), 1);
     EXPECT_EQ(doc.object().value(QStringLiteral("ecus")).toArray().size(), 1);
     const QString named = out.path() + QStringLiteral("/report.json");
-    ASSERT_TRUE(bridge.saveHealthReport(QUrl::fromLocalFile(named), 0)
-                    .value(QStringLiteral("ok"))
-                    .toBool());
+    ASSERT_TRUE(isOk(bridge.saveHealthReport(QUrl::fromLocalFile(named), 0)));
     EXPECT_TRUE(QJsonDocument::fromJson(readFile(named)).isObject());
     EXPECT_TRUE(temp.left().isEmpty()) << temp.left().join(' ').toStdString();
 
@@ -210,7 +208,7 @@ TEST(BridgeTest, HealthReportOfTheMockIsWrittenWhereChosen)
     lines.clear();
     const QVariantMap folder =
         bridge.saveHealthReport(QUrl::fromLocalFile(out.path()), 0);
-    EXPECT_FALSE(folder.value(QStringLiteral("ok")).toBool());
+    EXPECT_FALSE(isOk(folder));
     EXPECT_EQ(folder.value(QStringLiteral("words")).toString().toStdString(),
               "Couldn't write the file");
     ASSERT_EQ(lines.size(), 1);
@@ -267,7 +265,7 @@ TEST(BridgeTest, HealthReportCarriesLivesValuesInTheAppsUnits)
     const QString target = out.path() + QStringLiteral("/report.json");
     const QVariantMap r =
         bridge.saveHealthReport(QUrl::fromLocalFile(target), 1);
-    ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool())
+    ASSERT_TRUE(isOk(r))
         << r.value(QStringLiteral("words")).toString().toStdString();
     ASSERT_TRUE(disconnectAndWait(bridge));
     EXPECT_GT(r.value(QStringLiteral("values")).toInt(), 0);

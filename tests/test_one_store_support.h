@@ -40,7 +40,11 @@ const QString kSuffix = QStringLiteral(".havne-plugin.json");
 class SettingsDir
 {
 public:
-    SettingsDir() : m_before(qgetenv("HAVNE_SETTINGS_DIR")) { enter(); }
+    SettingsDir() : m_before(qgetenv("HAVNE_SETTINGS_DIR"))
+    {
+        EXPECT_TRUE(m_dir.isValid());
+        enter();
+    }
     ~SettingsDir() { qputenv("HAVNE_SETTINGS_DIR", m_before); }
     SettingsDir(const SettingsDir&) = delete;
     SettingsDir& operator=(const SettingsDir&) = delete;

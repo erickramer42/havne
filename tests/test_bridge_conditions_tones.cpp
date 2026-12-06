@@ -37,9 +37,8 @@ TEST(BridgeTest, AFiringSoundsOnceInFiveSecondsAtTheLevelTheSetAttachedGives)
                 R"(,{"key":"off","name":"Off","when":{"signal":["id:1001"],)"
                 R"("unit":"RPM","above":17000},)"
                 R"("alert":{"level":"danger","sound":true}}]})");
-            ASSERT_TRUE(run.bridge.saveConditions(QString::fromUtf8(four))
-                            .value(QStringLiteral("ok"))
-                            .toBool());
+            ASSERT_TRUE(
+                isOk(run.bridge.saveConditions(QString::fromUtf8(four))));
             ASSERT_EQ(run.bridge.conditionModel()->rowCount(), 4);
             const uint32_t before = run.bridge.conditionsGenerationForTesting();
             // Hot a warning, Warm without its sound, Quiet with one, and Off turned
@@ -58,9 +57,8 @@ TEST(BridgeTest, AFiringSoundsOnceInFiveSecondsAtTheLevelTheSetAttachedGives)
                 R"({"key":"off","name":"Off","enabled":false,)"
                 R"("when":{"signal":["id:1001"],"unit":"RPM","above":17000},)"
                 R"("alert":{"level":"danger","sound":true}}]})");
-            ASSERT_TRUE(run.bridge.saveConditions(QString::fromUtf8(edited))
-                            .value(QStringLiteral("ok"))
-                            .toBool());
+            ASSERT_TRUE(
+                isOk(run.bridge.saveConditions(QString::fromUtf8(edited))));
             ASSERT_EQ(run.bridge.conditionsGenerationForTesting(), before + 1);
             const auto late = [&run, before](uint32_t c, const char* line) {
                 const ecuio_condition_event_t event =
@@ -156,17 +154,13 @@ TEST(BridgeTest, AFiringSoundsOnceInFiveSecondsAtTheLevelTheSetAttachedGives)
             SettingsDirScope dir;
             SessionBridge bridge;
             LogTap log(bridge);
-            ASSERT_TRUE(
-                bridge.saveConditions(QString::fromUtf8(mockConditions()))
-                    .value(QStringLiteral("ok"))
-                    .toBool());
+            ASSERT_TRUE(isOk(
+                bridge.saveConditions(QString::fromUtf8(mockConditions()))));
             ASSERT_TRUE(bridge.connectSession(QStringLiteral("mock://refused"))
                             .isEmpty());
             ASSERT_TRUE(rowReads(bridge, 0, "on"));
-            ASSERT_TRUE(
-                bridge.saveConditions(QString::fromUtf8(otherConditions()))
-                    .value(QStringLiteral("ok"))
-                    .toBool());
+            ASSERT_TRUE(isOk(
+                bridge.saveConditions(QString::fromUtf8(otherConditions()))));
             ASSERT_EQ(bridge.conditionsGenerationForTesting(), 2u);
             // The mock's own firing of the second set first: one line, not a count
             ASSERT_TRUE(spinUntil(
@@ -183,10 +177,8 @@ TEST(BridgeTest, AFiringSoundsOnceInFiveSecondsAtTheLevelTheSetAttachedGives)
             bridge.failConditionsAttachesForTesting(1, [&bridge, &during]() {
                 bridge.dispatchConditionsForTesting(&during, 1);
             });
-            ASSERT_TRUE(
-                bridge.saveConditions(QString::fromUtf8(toneConditions()))
-                    .value(QStringLiteral("ok"))
-                    .toBool());
+            ASSERT_TRUE(isOk(
+                bridge.saveConditions(QString::fromUtf8(toneConditions()))));
             ASSERT_EQ(bridge.conditionsGenerationForTesting(), 2u) << "refused";
             const ecuio_condition_event_t events[] = {
                 conditionEvent(2, 1, ECUIO_CONDITION_FIRED, 7, 1000000),
@@ -226,10 +218,8 @@ TEST(BridgeTest, AFiringSoundsOnceInFiveSecondsAtTheLevelTheSetAttachedGives)
             EXPECT_EQ(readFile(ConditionStore::path()), typo)
                 << "the file left as it was";
 
-            ASSERT_TRUE(
-                bridge.saveConditions(QString::fromUtf8(mockConditions()))
-                    .value(QStringLiteral("ok"))
-                    .toBool());
+            ASSERT_TRUE(isOk(
+                bridge.saveConditions(QString::fromUtf8(mockConditions()))));
             EXPECT_EQ(bridge.conditionsProblem(), QString());
             EXPECT_EQ(bridge.conditionsText(),
                       QString::fromUtf8(mockConditions()));

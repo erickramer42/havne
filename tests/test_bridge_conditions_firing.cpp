@@ -117,10 +117,8 @@ TEST(BridgeTest, AReplacedSetKeepsItsFiringAndAnEditWaitsForARecordingsEnd)
     {
         HeldFiring run;
         ASSERT_TRUE(run.start()) << run.log.join(u'\n').toStdString();
-        ASSERT_TRUE(
-            run.bridge.saveConditions(QString::fromUtf8(otherConditions()))
-                .value(QStringLiteral("ok"))
-                .toBool());
+        ASSERT_TRUE(isOk(
+            run.bridge.saveConditions(QString::fromUtf8(otherConditions()))));
         ASSERT_EQ(run.bridge.conditionsGenerationForTesting(), 2u);
         spinLoop(300);
         ASSERT_FALSE(run.fired()) << "the worker is held: nothing judged yet";
@@ -150,9 +148,8 @@ TEST(BridgeTest, AReplacedSetKeepsItsFiringAndAnEditWaitsForARecordingsEnd)
         ScratchDir root;
         RootedBridge bridge(root);
         LogTap log(bridge);
-        ASSERT_TRUE(bridge.saveConditions(QString::fromUtf8(mockConditions()))
-                        .value(QStringLiteral("ok"))
-                        .toBool());
+        ASSERT_TRUE(
+            isOk(bridge.saveConditions(QString::fromUtf8(mockConditions()))));
         ASSERT_TRUE(
             bridge.connectSession(QStringLiteral("mock://edit")).isEmpty());
         ASSERT_TRUE(rowReads(bridge, 0, "on"));
@@ -160,7 +157,7 @@ TEST(BridgeTest, AReplacedSetKeepsItsFiringAndAnEditWaitsForARecordingsEnd)
 
         QVariantMap saved =
             bridge.saveConditions(QString::fromUtf8(otherConditions()));
-        ASSERT_TRUE(saved.value(QStringLiteral("ok")).toBool());
+        ASSERT_TRUE(isOk(saved));
         EXPECT_EQ(saved.value(QStringLiteral("pending")).toString(),
                   QStringLiteral("applies when this recording ends"));
         EXPECT_EQ(bridge.conditionsPending(),
@@ -206,9 +203,8 @@ TEST(BridgeTest, AReplacedSetKeepsItsFiringAndAnEditWaitsForARecordingsEnd)
         RootedBridge bridge(root);
         bridge.setRecording(true);
         LogTap log(bridge);
-        ASSERT_TRUE(bridge.saveConditions(QString::fromUtf8(mockConditions()))
-                        .value(QStringLiteral("ok"))
-                        .toBool());
+        ASSERT_TRUE(
+            isOk(bridge.saveConditions(QString::fromUtf8(mockConditions()))));
         ASSERT_TRUE(
             bridge.connectSession(QStringLiteral("mock://recorded")).isEmpty());
         ASSERT_TRUE(rowReads(bridge, 0, "on"));
@@ -217,9 +213,8 @@ TEST(BridgeTest, AReplacedSetKeepsItsFiringAndAnEditWaitsForARecordingsEnd)
         ASSERT_TRUE(disconnectAndWait(bridge));
         bridge.setRecording(false);
 
-        ASSERT_TRUE(bridge.saveConditions(QString::fromUtf8(otherConditions()))
-                        .value(QStringLiteral("ok"))
-                        .toBool());
+        ASSERT_TRUE(
+            isOk(bridge.saveConditions(QString::fromUtf8(otherConditions()))));
         const QVariantList rows = bridge.recentRecordings(1);
         ASSERT_EQ(rows.size(), 1);
         const QString uri =

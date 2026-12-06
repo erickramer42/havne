@@ -292,7 +292,7 @@ TEST(ReadOnceTest, OnlyItsOwnReplyAnswersAndDecodesThroughTheDraft)
                                {QStringLiteral("unit"), QStringLiteral("kPa")},
                                {QStringLiteral("decimals"), 1}}));
         QVariantMap out = evaluateBytes(kpa, {0x62, 0x1E, 0x1C, 0x12, 0x34});
-        EXPECT_TRUE(out.value(QStringLiteral("ok")).toBool());
+        EXPECT_TRUE(isOk(out));
         EXPECT_EQ(textOf(out, "request"), "22 1E 1C");
         EXPECT_EQ(textOf(out, "reply"), "62 1E 1C 12 34");
         EXPECT_EQ(textOf(out, "value"), "466.0 kPa");
@@ -374,7 +374,7 @@ TEST(ReadOnceTest, OnlyItsOwnReplyAnswersAndDecodesThroughTheDraft)
         const ReadOnce::Request r =
             request(didSignal(QStringLiteral("1E1C"), field(0, 16)));
         QVariantMap out = evaluateBytes(r, {0x7F, 0x22, 0x31});
-        EXPECT_FALSE(out.value(QStringLiteral("ok")).toBool());
+        EXPECT_FALSE(isOk(out));
         EXPECT_EQ(out.value(QStringLiteral("nrc")).toInt(), 0x31);
         EXPECT_EQ(textOf(out, "reply"), "7F 22 31");
         EXPECT_EQ(textOf(out, "words"),
@@ -389,7 +389,7 @@ TEST(ReadOnceTest, OnlyItsOwnReplyAnswersAndDecodesThroughTheDraft)
             request(didSignal(QStringLiteral("1E1C"), field(1, 16)));
         const QVariantMap out =
             evaluateBytes(r, {0x62, 0x1E, 0x1C, 0x12, 0x34});
-        EXPECT_FALSE(out.value(QStringLiteral("ok")).toBool());
+        EXPECT_FALSE(isOk(out));
         EXPECT_EQ(textOf(out, "reply"), "62 1E 1C 12 34");
         EXPECT_EQ(textOf(out, "words"),
                   "The field runs past the reply's 2 data bytes");
@@ -497,8 +497,7 @@ TEST(BridgeTest, ReadOnceReadsTheFakeEcuWhileNoSessionHoldsTheAdapter)
                   "A read is running");
         ASSERT_TRUE(run.wait());
         EXPECT_FALSE(bridge.readingOnce());
-        EXPECT_TRUE(run.result.value(QStringLiteral("ok")).toBool())
-            << textOf(run.result, "words");
+        EXPECT_TRUE(isOk(run.result)) << textOf(run.result, "words");
         EXPECT_EQ(textOf(run.result, "reply"), "62 1E 1C 12 34");
         EXPECT_EQ(textOf(run.result, "value"), "4660");
         EXPECT_TRUE(run.result.value(QStringLiteral("uri"))
@@ -539,7 +538,7 @@ TEST(BridgeTest, ReadOnceReadsTheFakeEcuWhileNoSessionHoldsTheAdapter)
                     .toStdString(),
                 "");
             ASSERT_TRUE(run.wait());
-            EXPECT_FALSE(run.result.value(QStringLiteral("ok")).toBool());
+            EXPECT_FALSE(isOk(run.result));
             EXPECT_EQ(run.result.value(QStringLiteral("nrc")).toInt(), 0x31);
             EXPECT_EQ(textOf(run.result, "words"),
                       "Refused: request out of range (7F 22 31)");
@@ -572,7 +571,7 @@ TEST(BridgeTest, ReadOnceReadsTheFakeEcuWhileNoSessionHoldsTheAdapter)
                       .toStdString(),
                   "");
         ASSERT_TRUE(run.wait());
-        EXPECT_FALSE(run.result.value(QStringLiteral("ok")).toBool());
+        EXPECT_FALSE(isOk(run.result));
         EXPECT_EQ(textOf(run.result, "reply"), "");
         EXPECT_EQ(textOf(run.result, "words"), "No reply in 0.5 s");
     }
@@ -606,7 +605,7 @@ TEST(BridgeTest, ReadOnceReadsTheFakeEcuWhileNoSessionHoldsTheAdapter)
         EXPECT_EQ(asyncErr.toStdString(), "Read once is using the adapter");
         EXPECT_FALSE(bridge.connecting());
         ASSERT_TRUE(run.wait());
-        EXPECT_TRUE(run.result.value(QStringLiteral("ok")).toBool());
+        EXPECT_TRUE(isOk(run.result));
         ASSERT_TRUE(bridge.connectSession(fakeUri()).isEmpty())
             << "the adapter is free again";
         ASSERT_TRUE(disconnectAndWait(bridge));

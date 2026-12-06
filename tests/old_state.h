@@ -191,6 +191,7 @@ class OldState
 public:
     OldState() : m_before(qgetenv("HAVNE_SETTINGS_DIR"))
     {
+        EXPECT_TRUE(m_dir.isValid());
         qputenv("HAVNE_SETTINGS_DIR", m_dir.path().toUtf8());
     }
     ~OldState()

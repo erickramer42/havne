@@ -99,6 +99,11 @@ inline bool disconnectAndWait(SessionBridge& bridge, int timeout_ms = 5000)
     return spinUntil([&bridge]() { return !bridge.disconnecting(); }, timeout_ms, 10);
 }
 
+inline bool isOk(const QVariantMap& answer)
+{
+    return answer.value(QStringLiteral("ok")).toBool();
+}
+
 struct ScratchDir : QTemporaryDir {
     ScratchDir() { EXPECT_TRUE(isValid()); }
 };

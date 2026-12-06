@@ -31,7 +31,7 @@ TEST(BridgeTest, AFormat2SignalFileImportsAndIsUsedAsAny)
         return bridge.keepSignalText(text, QString(), QString(), QString());
     };
     QVariantMap r = keep("2", "max(a, 1)");
-    ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool())
+    ASSERT_TRUE(isOk(r))
         << r.value(QStringLiteral("words")).toString().toStdString();
     EXPECT_EQ(r.value(QStringLiteral("counts")).toList().value(0).toInt(), 3);
     const QByteArray profile =
@@ -39,14 +39,14 @@ TEST(BridgeTest, AFormat2SignalFileImportsAndIsUsedAsAny)
     EXPECT_TRUE(registered(profile.constData())) << profile.constData();
 
     r = keep("1", "max(a, 1)");
-    EXPECT_FALSE(r.value(QStringLiteral("ok")).toBool());
+    EXPECT_FALSE(isOk(r));
     EXPECT_TRUE(r.value(QStringLiteral("words"))
                     .toString()
                     .contains(QStringLiteral("\"havne_signals\": 2")))
         << r.value(QStringLiteral("words")).toString().toStdString();
 
     r = keep("4", "a");
-    EXPECT_FALSE(r.value(QStringLiteral("ok")).toBool());
+    EXPECT_FALSE(isOk(r));
     EXPECT_TRUE(r.value(QStringLiteral("words"))
                     .toString()
                     .contains(QStringLiteral("format 4")))
@@ -55,7 +55,7 @@ TEST(BridgeTest, AFormat2SignalFileImportsAndIsUsedAsAny)
 
     /* Format 3 (ADR-0065 section 9) is kept as formats 1 and 2 are */
     r = keep("3", "a");
-    ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool())
+    ASSERT_TRUE(isOk(r))
         << r.value(QStringLiteral("words")).toString().toStdString();
     const QByteArray third =
         r.value(QStringLiteral("profiles")).toStringList().value(0).toUtf8();
@@ -108,7 +108,7 @@ QString useFile(SessionBridge& bridge, const QByteArray& bytes)
 {
     const QVariantMap r = bridge.keepSignalText(
         QString::fromUtf8(bytes), QString(), QString(), QString());
-    EXPECT_TRUE(r.value(QStringLiteral("ok")).toBool())
+    EXPECT_TRUE(isOk(r))
         << r.value(QStringLiteral("words")).toString().toStdString();
     return r.value(QStringLiteral("profiles")).toStringList().value(0);
 }
@@ -446,11 +446,8 @@ TEST(BridgeTest, APluginVariantsRowsHaveRefs)
     SessionBridge bridge;
     const QByteArray bytes = packed_plugin::example();
     ASSERT_FALSE(bytes.isEmpty());
-    ASSERT_TRUE(bridge
-                    .importPlugin(
-                        writeScratch(from.path(), "p.havne-plugin.json", bytes))
-                    .value(QStringLiteral("ok"))
-                    .toBool());
+    ASSERT_TRUE(isOk(bridge.importPlugin(
+        writeScratch(from.path(), "p.havne-plugin.json", bytes))));
     const QString uri =
         QStringLiteral("mock://demo?profile=plugin.example-sim.base");
     const QVariantList rows = bridge.profileSignals(uri);

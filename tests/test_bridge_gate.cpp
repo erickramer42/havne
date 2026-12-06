@@ -36,7 +36,7 @@ TEST(BridgeTest, AConversationPluginImportedAndConnectedStartsNoRuntime)
         SessionBridge bridge;
         const QVariantMap r = bridge.importPlugin(
             writeScratch(from.path(), QStringLiteral("t.json"), text));
-        ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool())
+        ASSERT_TRUE(isOk(r))
             << r.value(QStringLiteral("words")).toString().toStdString();
         ASSERT_TRUE(bridge
                         .connectSession(QStringLiteral(

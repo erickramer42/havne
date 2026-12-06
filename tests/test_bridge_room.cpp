@@ -198,7 +198,7 @@ TEST(BridgeTest, RoomHoldersCountTicksGaugesByPageAndAlerts)
         R"({"key":"off","name":"Off","enabled":false,"when":{"signal":["key:s5b"],"unit":"","above":200},)"
         R"("alert":{"level":"warning","banner":true}},)"
         R"({"key":"mark","name":"Mark","when":{"signal":["key:s5"],"unit":"","above":200},"mark":true}]})"));
-    ASSERT_TRUE(saved.value(QStringLiteral("ok")).toBool())
+    ASSERT_TRUE(isOk(saved))
         << saved.value(QStringLiteral("words")).toString().toStdString();
     const QVariantMap r = t.bridge.roomHolders(kPages);
     const QVariantList free = r.value(QStringLiteral("freeable")).toList();

@@ -11,9 +11,8 @@ TEST(BridgeTest, TheConditionEventsAndThePlayerAllocateNothing)
         SettingsDirScope dir;
         SessionBridge bridge;
         LogTap log(bridge);
-        ASSERT_TRUE(bridge.saveConditions(QString::fromUtf8(mockConditions()))
-                        .value(QStringLiteral("ok"))
-                        .toBool());
+        ASSERT_TRUE(
+            isOk(bridge.saveConditions(QString::fromUtf8(mockConditions()))));
         ASSERT_TRUE(
             bridge.connectSession(QStringLiteral("mock://news")).isEmpty());
         ASSERT_TRUE(rowReads(bridge, 0, "on"));
@@ -38,9 +37,8 @@ TEST(BridgeTest, TheConditionEventsAndThePlayerAllocateNothing)
             5000))
             << log.join(u'\n').toStdString();
 
-        ASSERT_TRUE(bridge.saveConditions(QString::fromUtf8(otherConditions()))
-                        .value(QStringLiteral("ok"))
-                        .toBool());
+        ASSERT_TRUE(
+            isOk(bridge.saveConditions(QString::fromUtf8(otherConditions()))));
         ASSERT_EQ(bridge.conditionsGenerationForTesting(), g + 1);
         bridge.dispatchConditionsForTesting(events, 3);
         const unsigned long late = new_counter::on_this_thread();

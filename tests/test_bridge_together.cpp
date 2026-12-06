@@ -48,8 +48,7 @@ struct Together {
     {
         const QVariantMap r =
             bridge.keepSignalText(QString::fromUtf8(text), {}, {}, {});
-        EXPECT_TRUE(r.value(QStringLiteral("ok")).toBool())
-            << str(r, "words").toStdString();
+        EXPECT_TRUE(isOk(r)) << str(r, "words").toStdString();
         const QStringList p =
             r.value(QStringLiteral("profiles")).toStringList();
         return p.isEmpty() ? QString() : p.first();
@@ -93,18 +92,17 @@ TEST(BridgeTest, StoreAndPickRowGiveObd2WithNoPluginAndPastSixteenVariants)
             picks << QStringLiteral("plugin.p%1.base").arg(i);
         }
         QVariantMap r = t.bridge.pickVariant(picks, real);
-        EXPECT_TRUE(r.value(QStringLiteral("ok")).toBool())
+        EXPECT_TRUE(isOk(r))
             << "obd2 isn't one of the 16: " << str(r, "words").toStdString();
         picks << QStringLiteral("plugin.p15.base");
         r = t.bridge.pickVariant(picks, real);
-        EXPECT_FALSE(r.value(QStringLiteral("ok")).toBool());
+        EXPECT_FALSE(isOk(r));
         EXPECT_EQ(
             str(r, "words").toStdString(),
             "A vehicle picks at most 16 plugin variants: unpick one first");
         picks.removeFirst();
         r = t.bridge.pickVariant(picks, QStringLiteral("obd2"));
-        EXPECT_TRUE(r.value(QStringLiteral("ok")).toBool())
-            << "obd2 needs no plugin and is taken past 16";
+        EXPECT_TRUE(isOk(r)) << "obd2 needs no plugin and is taken past 16";
         EXPECT_EQ(r.value(QStringLiteral("picks")).toStringList().last(),
                   QStringLiteral("obd2"));
     }
@@ -129,7 +127,7 @@ TEST(BridgeTest, TogetherReadsWhatIsPickedOrRefusesAMissingPick)
     {
         Together t;
         const QVariantMap r = t.bridge.vehicleSet({QStringLiteral("obd2")}, {});
-        EXPECT_TRUE(r.value(QStringLiteral("ok")).toBool());
+        EXPECT_TRUE(isOk(r));
         EXPECT_EQ(str(r, "reads").toStdString(), "obd2");
         EXPECT_EQ(str(r, "profile").toStdString(), "obd2");
         EXPECT_EQ(t.bridge.togetherMergesForTesting(), 0)
@@ -138,8 +136,7 @@ TEST(BridgeTest, TogetherReadsWhatIsPickedOrRefusesAMissingPick)
     {
         Together t;
         const QVariantMap r = t.bridge.vehicleSet({}, {});
-        ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool())
-            << str(r, "words").toStdString();
+        ASSERT_TRUE(isOk(r)) << str(r, "words").toStdString();
         EXPECT_EQ(str(r, "reads").toStdString(), "merged");
         EXPECT_EQ(str(r, "base").toStdString(), "modules");
         const ecuio_signal_set_t* set = setOf(str(r, "profile"));
@@ -155,7 +152,7 @@ TEST(BridgeTest, TogetherReadsWhatIsPickedOrRefusesAMissingPick)
         const QVariantMap r = t.bridge.vehicleSet(
             {QStringLiteral("obd2"), a, QStringLiteral("plugin.gone.track")},
             {}, QStringLiteral("Test car"));
-        EXPECT_FALSE(r.value(QStringLiteral("ok")).toBool());
+        EXPECT_FALSE(isOk(r));
         EXPECT_EQ(str(r, "reads").toStdString(), "refused");
         EXPECT_EQ(
             str(r, "words").toStdString(),
@@ -176,8 +173,7 @@ TEST(BridgeTest, TogetherReadsWhatIsPickedOrRefusesAMissingPick)
             R"("field":{"byte":0,"bits":8}}]})"));
         const QVariantMap r =
             t.bridge.vehicleSet({QStringLiteral("obd2"), old}, {});
-        ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool())
-            << str(r, "words").toStdString();
+        ASSERT_TRUE(isOk(r)) << str(r, "words").toStdString();
         const QVariantList beside = r.value(QStringLiteral("beside")).toList();
         ASSERT_EQ(beside.size(), 1);
         const QVariantMap n = beside.first().toMap();
@@ -262,7 +258,7 @@ TEST(BridgeTest, TogetherMergesOnceAKeyAndRegistersNothingCoreRefuses)
         const QString one = t.keep(many("One", 0x1000));
         const QString two = t.keep(many("Two", 0x2000));
         const QVariantMap r = t.bridge.vehicleSet({one, two}, {});
-        EXPECT_FALSE(r.value(QStringLiteral("ok")).toBool());
+        EXPECT_FALSE(isOk(r));
         EXPECT_EQ(str(r, "reads").toStdString(), "refused");
         EXPECT_TRUE(str(r, "words").contains(QStringLiteral("1024")))
             << str(r, "words").toStdString();
@@ -301,16 +297,14 @@ TEST(BridgeTest, TogetherHoldsWhatASessionOrItsConnectReadsUntilItsEnd)
         const QVariantMap put = t.bridge.keepSignalText(
             QString::fromUtf8(part(QStringLiteral("Alpha"), "a2", "D101")),
             t.shaOf(a), QStringLiteral("base"), {});
-        EXPECT_FALSE(put.value(QStringLiteral("ok")).toBool());
+        EXPECT_FALSE(isOk(put));
         EXPECT_TRUE(put.value(QStringLiteral("inUse")).toBool());
         const QVariantMap removed = t.bridge.removePlugin(t.shaOf(b));
-        EXPECT_FALSE(removed.value(QStringLiteral("ok")).toBool());
+        EXPECT_FALSE(isOk(removed));
         EXPECT_EQ(str(removed, "words").toStdString(),
                   "A session decodes with it: disconnect, then remove it");
         EXPECT_TRUE(disconnectAndWait(t.bridge));
-        EXPECT_TRUE(t.bridge.removePlugin(t.shaOf(b))
-                        .value(QStringLiteral("ok"))
-                        .toBool())
+        EXPECT_TRUE(isOk(t.bridge.removePlugin(t.shaOf(b))))
             << "free once the session is gone";
     }
     {

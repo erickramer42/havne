@@ -797,7 +797,7 @@ TEST(BridgeTest, ExportFramesWritesTheFileAndLogsOneLine)
 
     const QString target = out.path() + QStringLiteral("/frames.csv");
     const QVariantMap r = bridge.exportFrames(QUrl::fromLocalFile(target));
-    ASSERT_TRUE(r.value(QStringLiteral("ok")).toBool())
+    ASSERT_TRUE(isOk(r))
         << r.value(QStringLiteral("words")).toString().toStdString();
     EXPECT_EQ(r.value(QStringLiteral("written")).toInt(), 4);
     EXPECT_EQ(r.value(QStringLiteral("leftOut")).toULongLong(), 1u);
@@ -821,7 +821,7 @@ TEST(BridgeTest, ExportFramesWritesTheFileAndLogsOneLine)
     lines.clear();
     const QVariantMap glued = bridge.exportFrames(
         QUrl::fromLocalFile(out.path() + QStringLiteral("/glued.csv")));
-    ASSERT_TRUE(glued.value(QStringLiteral("ok")).toBool())
+    ASSERT_TRUE(isOk(glued))
         << glued.value(QStringLiteral("words")).toString().toStdString();
     EXPECT_EQ(glued.value(QStringLiteral("leftOut")).toULongLong(), 2u);
     ASSERT_EQ(lines.size(), 1);
@@ -836,7 +836,7 @@ TEST(BridgeTest, ExportFramesWritesTheFileAndLogsOneLine)
           6000, ECUIO_FRAME_FLAG_REASSEMBLED);
     lines.clear();
     const QVariantMap no = bridge.exportFrames(QUrl::fromLocalFile(target));
-    EXPECT_FALSE(no.value(QStringLiteral("ok")).toBool());
+    EXPECT_FALSE(isOk(no));
     EXPECT_EQ(no.value(QStringLiteral("written")).toInt(), 0);
     ASSERT_TRUE(f.open(QIODevice::ReadOnly));
     EXPECT_EQ(f.readAll(), bytes);
@@ -851,7 +851,7 @@ TEST(BridgeTest, ExportFramesWritesTheFileAndLogsOneLine)
     heldForExport(*bridge.model(), m);
     const QVariantMap folder =
         bridge.exportFrames(QUrl::fromLocalFile(out.path()));
-    EXPECT_FALSE(folder.value(QStringLiteral("ok")).toBool());
+    EXPECT_FALSE(isOk(folder));
     const QString words = folder.value(QStringLiteral("words")).toString();
     EXPECT_EQ(words.toStdString(), "Couldn't write the file");
     for (const QString& line : lines) {
@@ -885,8 +885,7 @@ TEST(BridgeTest, ARefusedFramesExportThroughAProviderRemovesOnlyAnEmptyDocument)
     // A good export fills the picker's empty document
     const QUrl fresh = provider(QStringLiteral("fresh.csv"));
     make(fresh, QByteArray());
-    EXPECT_TRUE(
-        bridge.exportFrames(fresh).value(QStringLiteral("ok")).toBool());
+    EXPECT_TRUE(isOk(bridge.exportFrames(fresh)));
     {
         QFile f(fresh.toString());
         ASSERT_TRUE(f.open(QIODevice::ReadOnly));
@@ -899,15 +898,13 @@ TEST(BridgeTest, ARefusedFramesExportThroughAProviderRemovesOnlyAnEmptyDocument)
           6000, ECUIO_FRAME_FLAG_REASSEMBLED);
     const QUrl made = provider(QStringLiteral("made.csv"));
     make(made, QByteArray());
-    EXPECT_FALSE(
-        bridge.exportFrames(made).value(QStringLiteral("ok")).toBool());
+    EXPECT_FALSE(isOk(bridge.exportFrames(made)));
     EXPECT_FALSE(QFile::exists(made.toString()))
         << "the picker's empty document goes";
     const QUrl chosen = provider(QStringLiteral("chosen.csv"));
     const QByteArray theirs("the user's earlier export\n");
     make(chosen, theirs);
-    EXPECT_FALSE(
-        bridge.exportFrames(chosen).value(QStringLiteral("ok")).toBool());
+    EXPECT_FALSE(isOk(bridge.exportFrames(chosen)));
     QFile after(chosen.toString());
     ASSERT_TRUE(after.open(QIODevice::ReadOnly));
     EXPECT_EQ(after.readAll(), theirs) << "a replaced document stays";

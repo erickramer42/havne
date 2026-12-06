@@ -187,9 +187,7 @@ TEST(BridgeTest, TheConditionModelJudgesEachRowOfTheSetItHolds)
                     R"("alert":{"level":"warning","banner":true}}]})")
                     .arg(ECUIO_OBD2_SIG_SPEED_ID)
                     .arg(ECUIO_OBD2_SIG_RPM_ID);
-            ASSERT_TRUE(bridge.saveConditions(conditions)
-                            .value(QStringLiteral("ok"))
-                            .toBool());
+            ASSERT_TRUE(isOk(bridge.saveConditions(conditions)));
             EXPECT_EQ(bridge.signalModel()->lastReadMs(ECUIO_OBD2_SIG_RPM_ID),
                       -1)
                 << "no row before a session";
@@ -241,16 +239,12 @@ TEST(BridgeTest, TheConditionModelJudgesEachRowOfTheSetItHolds)
         {
             SettingsDirScope dir;
             SessionBridge bridge;
-            ASSERT_TRUE(
-                bridge
-                    .saveConditions(QStringLiteral(
-                        R"({"havne_conditions":1,"conditions":[)"
-                        R"({"key":"fuel","name":"Fuel pressure",)"
-                        R"("when":{"signal":["obd2.pid_0a"],"unit":"kPa","above":1}},)"
-                        R"({"key":"unit","name":"Engine speed in Hz",)"
-                        R"("when":{"signal":["obd2.rpm"],"unit":"Hz","above":1}}]})"))
-                    .value(QStringLiteral("ok"))
-                    .toBool());
+            ASSERT_TRUE(isOk(bridge.saveConditions(QStringLiteral(
+                R"({"havne_conditions":1,"conditions":[)"
+                R"({"key":"fuel","name":"Fuel pressure",)"
+                R"("when":{"signal":["obd2.pid_0a"],"unit":"kPa","above":1}},)"
+                R"({"key":"unit","name":"Engine speed in Hz",)"
+                R"("when":{"signal":["obd2.rpm"],"unit":"Hz","above":1}}]})"))));
             ASSERT_TRUE(bridge
                             .connectSession(
                                 QStringLiteral("mock://disclaims?profile=obd2"))
