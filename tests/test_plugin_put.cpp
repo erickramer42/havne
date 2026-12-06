@@ -1,9 +1,3 @@
-// File/layer: tests/test_plugin_put.cpp | C++17, Qt-free, every platform
-// Testing: UNIT: PluginWrapTest (test_signals)
-//
-// PluginWrapTest's cases for a variant put into a packed plugin or
-// dropped from it (ecuio_plugin_put_variant, ecuio_plugin_drop_variant);
-// the wrap's are in test_plugin_wrap.cpp.
 
 #include <gtest/gtest.h>
 #include <ecuio/core.h>
@@ -45,7 +39,7 @@ TEST(PluginWrapTest, ADataFileNeverTakesAWindowsDeviceName)
 
 TEST(PluginWrapTest, APutsEcusJoinTheManifestsByAddress)
 {
-    const std::string one = ok(wrap(file_a())); /* pcm@7E8 */
+    const std::string one = ok(wrap(file_a()));
 
     const Answer alias = put(one, "v",
                              file("V", "S", R"({"id": "ecm", "rx": "7E8"})",
@@ -176,7 +170,7 @@ TEST(PluginWrapTest, PutsNotesPastTheDetailEndWithHowManyMore)
 
 TEST(PluginWrapTest, ASignalNamingNoEcuKeepsTheEcuItRead)
 {
-    const std::string one = ok(wrap(file_a())); /* pcm@7E8 */
+    const std::string one = ok(wrap(file_a()));
     const std::string named = ok(
         put(one, "v",
             file("V", "S", kTcm,

@@ -1,9 +1,3 @@
-// File/layer: tests/test_computed.cpp | C++17, Qt-free, every platform
-// Testing: UNIT: ComputedTest (test_signals)
-//
-// The computed program's machine (core/src/computed.h): each step's
-// result, the no-value rule, the typed checker, and a table of results
-// as bytes that every compiler and the x86 build must give alike.
 
 #include <gtest/gtest.h>
 #include <ecuio/signals.h>
@@ -20,7 +14,6 @@
 #include <vector>
 
 namespace {
-
 constexpr double kNone = std::numeric_limits<double>::quiet_NaN();
 
 constexpr uint8_t in(unsigned k)
@@ -38,7 +31,6 @@ constexpr uint8_t op(unsigned step)
     return static_cast<uint8_t>(step);
 }
 
-/* A program over four inputs (ids 1 to 4) with these steps and constants */
 ecuio_computed_t program(std::initializer_list<uint8_t> steps,
                          std::initializer_list<double> constants = {})
 {
@@ -60,20 +52,11 @@ ecuio_computed_t program(std::initializer_list<uint8_t> steps,
     return p;
 }
 
-/* if(p, 1, 0) over a program's truth, with 0 and 1 as constants 0 and 1 */
 const uint8_t kOne = k(1);
 const uint8_t kZero = k(0);
 
-/* Whether a program lacks a value with some inputs gone (ADR-0062):
- * each row's inputs gone one at a time as the rules give it,
- * and the ones gone only together; then held to the machine: whatever the
- * set of inputs gone, a program said to lack a value gives none for every
- * value of the others, and one input gone alone that isn't gives a value
- * for some. A program the steps can't run to one value lacks one with any
- * input gone. */
 TEST(ComputedTest, AProgramLacksAValueWithTheInputsItCantDoWithout)
 {
-    /* in(i) > 0, then the rest */
     const auto is_pos = [](unsigned i, std::initializer_list<uint8_t> rest) {
         std::vector<uint8_t> v = {in(i), kZero, op(ECUIO_COMPUTED_GREATER)};
         v.insert(v.end(), rest.begin(), rest.end());
@@ -82,8 +65,8 @@ TEST(ComputedTest, AProgramLacksAValueWithTheInputsItCantDoWithout)
     struct Row {
         const char* what;
         std::vector<uint8_t> steps;
-        uint8_t alone;    /* bit k: input k gone alone leaves no value */
-        uint8_t together; /* a set gone together that does, or 0 */
+        uint8_t alone;
+        uint8_t together;
     };
     const uint8_t IF = op(ECUIO_COMPUTED_IF);
     const uint8_t DIV = op(ECUIO_COMPUTED_DIVIDE);
@@ -172,8 +155,6 @@ TEST(ComputedTest, AProgramLacksAValueWithTheInputsItCantDoWithout)
         << "an index past the count, a bit past the inputs";
 }
 
-// Each refusal beside the program it was made from, which passes, so the
-// refusal is the type's alone
 TEST(ComputedTest, TheCheckerRefusesEachWrongType)
 {
     const uint8_t gt = op(ECUIO_COMPUTED_GREATER);
@@ -263,8 +244,27 @@ TEST(ComputedTest, TheCheckerRefusesEachWrongType)
     }
 }
 
-// The step values are a list: anything else past the pushes is refused,
-// whatever its place would allow
+TEST(ComputedTest, AnUncheckedProgramStaysWithinItsStack)
+{
+    const double inputs[4] = {1, 2, 3, 4};
+    double out = 7.0;
+    ecuio_computed_t p{};
+    p.step_count = 255;
+    std::memset(p.steps, k(15), sizeof p.steps);
+    EXPECT_FALSE(ecuio_computed_run(p, inputs, &out)) << "36 pushes, 33 run";
+    std::memset(p.steps, in(15), sizeof p.steps);
+    EXPECT_FALSE(ecuio_computed_run(p, inputs, &out))
+        << "an input past the four";
+    std::memset(p.steps, op(ECUIO_COMPUTED_IF), sizeof p.steps);
+    EXPECT_FALSE(ecuio_computed_run(p, inputs, &out)) << "pops from nothing";
+    p = program({in(0), in(1), op(ECUIO_COMPUTED_IF)});
+    EXPECT_FALSE(ecuio_computed_run(p, inputs, &out)) << "if over two";
+    p = program({in(0), in(1)});
+    EXPECT_FALSE(ecuio_computed_run(p, inputs, &out)) << "two left";
+    EXPECT_EQ(out, 7.0) << "untouched";
+}
+} // namespace
+
 TEST(ComputedTest, TheCheckerRefusesEveryStepValueNotListed)
 {
     const auto listed = [](unsigned s) {
@@ -294,27 +294,3 @@ TEST(ComputedTest, TheCheckerRefusesEveryStepValueNotListed)
     }
     EXPECT_EQ(unlisted, 0xE0 - 21) << "21 listed operations";
 }
-
-// The machine checks its own bounds, so a program the checker would
-// refuse returns no value and reads and writes nothing past its stack
-TEST(ComputedTest, AnUncheckedProgramStaysWithinItsStack)
-{
-    const double inputs[4] = {1, 2, 3, 4};
-    double out = 7.0;
-    ecuio_computed_t p{};
-    p.step_count = 255;
-    std::memset(p.steps, k(15), sizeof p.steps);
-    EXPECT_FALSE(ecuio_computed_run(p, inputs, &out)) << "36 pushes, 33 run";
-    std::memset(p.steps, in(15), sizeof p.steps);
-    EXPECT_FALSE(ecuio_computed_run(p, inputs, &out))
-        << "an input past the four";
-    std::memset(p.steps, op(ECUIO_COMPUTED_IF), sizeof p.steps);
-    EXPECT_FALSE(ecuio_computed_run(p, inputs, &out)) << "pops from nothing";
-    p = program({in(0), in(1), op(ECUIO_COMPUTED_IF)});
-    EXPECT_FALSE(ecuio_computed_run(p, inputs, &out)) << "if over two";
-    p = program({in(0), in(1)});
-    EXPECT_FALSE(ecuio_computed_run(p, inputs, &out)) << "two left";
-    EXPECT_EQ(out, 7.0) << "untouched";
-}
-
-} // namespace

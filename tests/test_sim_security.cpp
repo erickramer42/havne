@@ -1,11 +1,3 @@
-// File/layer: tests/test_sim_security.cpp | C++17, Qt-free, every platform
-// Testing: UNIT: SimSecurityTest, FakeSecurityTest (test_obd2)
-//
-// The simulated ECU's security access (core/src/sim_security.h, ADR-0066):
-// the header by itself (the seed, the key, each refusal in
-// its order, the lockout and its delay on a clock the case steps by
-// hand), then in the engine ECU's session (sim_ecu.h), through the
-// unbound sim, and as the fakes' ECU answers it (tests/fake_ecus.h).
 
 #include "case_rows.h"
 #include "ecuio/internal.h"
@@ -23,12 +15,10 @@
 #include <vector>
 
 namespace {
-
 using Bytes = std::vector<uint8_t>;
 
 constexpr int64_t kDelay = ECUIO_SIM_SECURITY_DELAY_US;
 
-/* One ECU in the extended session, its clock the case's */
 struct Ecu {
     ecuio_sim_security s;
     bool extended = true;
@@ -43,7 +33,6 @@ struct Ecu {
         return Bytes(out, out + n);
     }
 
-    /* The right key for level's seed, as the header's transform has it */
     static Bytes key_for(uint8_t level)
     {
         const ecuio_sim_security_level* l = ecuio_sim_security_find(level);
@@ -229,7 +218,6 @@ CASE_ROW(header_judges,
     EXPECT_EQ(e.ask(Ecu::key_for(0x03)), kNrc24);
 }
 
-/* A node's session and the engine ECU behind it, the clock the case's */
 struct Node {
     ecuio_sim_ecu ecu;
     ecuio_sim_session s;
@@ -243,8 +231,6 @@ struct Node {
                     sizeof ECUIO_SIM_DEFAULT_VIN);
     }
 
-    /* As sim.cpp's node answers: the session's services first, then the
-     * engine ECU's */
     Bytes ask(const Bytes& req)
     {
         uint8_t out[ECUIO_SIM_REPLY_MAX] = {};
@@ -388,7 +374,7 @@ CASE_ROW(session_entered, a_session_left_keeps_the_count_and_the_delay, n)
     n.ask({0x10, 0x01});
     n.ask({0x10, 0x03});
     EXPECT_EQ(n.ask({0x27, 0x01}), kNrc37) << "a new session ends no delay";
-    n.now += ECUIO_SIM_SECURITY_DELAY_US; /* past S3 too: back in default */
+    n.now += ECUIO_SIM_SECURITY_DELAY_US;
     EXPECT_EQ(n.ask({0x27, 0x01}), kNrc7F);
     n.ask({0x10, 0x03});
     n.ask({0x27, 0x01});
@@ -414,7 +400,6 @@ struct Unbound {
     Unbound(const Unbound&) = delete;
     Unbound& operator=(const Unbound&) = delete;
 
-    /* The one reply to req on id at the case's time, empty for none */
     Bytes ask(uint32_t id, const Bytes& req)
     {
         std::vector<ecuio_sim_reply_t> r(ECUIO_SIM_MAX_REPLIES);
@@ -475,8 +460,7 @@ CASE_ROW(unbound_sim, an_unbound_sims_lockout_runs_on_the_callers_clock,
     u.ask(0x7E0, {0x27, 0x01});
     EXPECT_EQ(u.ask(0x7E0, Ecu::wrong_key_for(0x01)), kNrc36);
     const int64_t locked = u.t;
-    const int64_t ten_s = 10000000; /* the delay as it ships */
-    /* the ECU's clock goes by ticks: stay a tick clear of the edge */
+    const int64_t ten_s = 10000000;
     while (u.t + 2000000 < locked + ten_s) {
         u.t += 2000000;
         EXPECT_EQ(u.ask(0x7E0, {0x3E, 0x00}), (Bytes{0x7E, 0x00}));
@@ -543,7 +527,6 @@ TEST(SimSecurityTest, AnUnboundSimUnlocksAndReadsTheGatedDid)
     CASE_ROWS_RUN(unbound_sim);
 }
 
-/* The fakes' state is the process's: each row starts and ends clean */
 struct Fakes {
     Fakes() { clean(); }
     ~Fakes() { clean(); }
@@ -651,7 +634,6 @@ CASE_ROW(engine_ecu, the_lockouts_delay_is_the_knobs, fixture)
     ask(0x7E8, {0x27, 0x01});
     const clock::time_point before = clock::now();
     EXPECT_EQ(ask(0x7E8, Ecu::wrong_key_for(0x01)), kNrc36);
-    /* a stalled runner can pass the knob's time before the first ask */
     Bytes got = ask(0x7E8, {0x27, 0x01});
     if (clock::now() - before < std::chrono::milliseconds(300)) {
         EXPECT_EQ(got, kNrc37) << "inside the delay";
@@ -670,5 +652,4 @@ TEST(FakeSecurityTest, TheEngineEcuUnlocksInItsSessionByItsReplyId)
 {
     CASE_ROWS_RUN(engine_ecu);
 }
-
 } // namespace

@@ -1,11 +1,3 @@
-// File/layer: tests/test_sim_car.cpp | C++17, Qt-free, every platform
-// Testing: UNIT: SimEcuTest, SimAskTest, SimTest (test_obd2)
-//
-// The simulated car's faults for each module (ADR-0065): the
-// faults= grammar's aim at one module (@<reply ID>), each module's own
-// periods and counts, through the unbound sim, and the order create
-// judges an aim in; sessions=1, a profile's modules in the extended
-// session.
 
 #include "ecuio/profile.h"
 #include "ecuio/signals.h"
@@ -22,7 +14,6 @@
 #include <vector>
 
 namespace {
-
 using Bytes = std::vector<uint8_t>;
 
 ecuio_sim_config parsed(const char* uri)
@@ -45,7 +36,6 @@ std::string refusal(const char* uri)
     return why;
 }
 
-/* A def keyed 62 <did> at offset 0 on rx, one byte at byte 3 */
 ecuio_signal_def_t did_def(uint16_t id, uint32_t rx, uint16_t did)
 {
     ecuio_signal_def_t d{};
@@ -62,8 +52,6 @@ ecuio_signal_def_t did_def(uint16_t id, uint32_t rx, uint16_t did)
     return d;
 }
 
-/* A profile of n modules (request 0x700 + i, reply 0x740 + i), each with
- * DID 0x1000 + i, registered under name until the scope ends */
 struct Modules {
     std::string name;
     std::vector<ecuio_signal_def_t> defs;
@@ -142,11 +130,8 @@ std::string refused(const std::string& uri)
     EXPECT_EQ(sim, nullptr);
     return ecuio_last_error_detail();
 }
-
 } // namespace
 
-// boot= is the engine ECU's bootloader: 1 its defaults, each item its own;
-// the counts beside it are faults=, the engine ECU's alone
 TEST(SimEcuTest, TheBootKeyAndItsFaultsTakeTheirItems)
 {
     const ecuio_sim_boot defaults = parsed("mock://sim?boot=1").boot;
@@ -191,7 +176,6 @@ TEST(SimEcuTest, TheBootKeyAndItsFaultsTakeTheirItems)
     EXPECT_EQ(u.one(0x7E0, {0x10, 0x02}).size(), 6u);
 }
 
-// Each refusal of an aim, in words that say what an item may be
 TEST(SimEcuTest, AnAimsRefusalsNameTheirCause)
 {
     const std::string shape =
@@ -221,9 +205,6 @@ TEST(SimEcuTest, AnAimsRefusalsNameTheirCause)
               "faults: more than 32 faults aimed at a module");
 }
 
-// A module asked on a reply ID, another module's or its own, is refused
-// at create: the sim would hear its own replies as another node's and
-// yield at the first request
 TEST(SimAskTest, ARequestIdThatIsAReplyIdIsRefused)
 {
     struct Shape {
@@ -267,10 +248,6 @@ TEST(SimAskTest, ARequestIdThatIsAReplyIdIsRefused)
     }
 }
 
-// An aim at a reply ID no ECU of the sim answers on is refused with the
-// IDs it does answer on; modules=2's and a profile's modules are aimed at.
-// A fault is refused where it never strikes: a session fault on a
-// recording or the gateway, a count on any module but the engine ECU
 TEST(SimAskTest, AnAimNoModuleAnswersIsRefused)
 {
     EXPECT_EQ(refused("mock://ask?faults=late:3@7EA"),
@@ -314,9 +291,6 @@ TEST(SimAskTest, AnAimNoModuleAnswersIsRefused)
     ecuio_sim_destroy(sim);
 }
 
-// The refusal comes from the URI alone: a bound create answers BAD_URI on
-// every platform, before NO_TRANSPORT, and a recording that can't load is
-// never read for a fault no module takes
 TEST(SimAskTest, AFaultNoModuleTakesIsRefusedBeforeTheTransportAndTheLoad)
 {
     ecuio_sim_t* sim = nullptr;
@@ -331,10 +305,6 @@ TEST(SimAskTest, AFaultNoModuleTakesIsRefusedBeforeTheTransportAndTheLoad)
               "session, and the simulated car has none");
 }
 
-// sessions=1 gives a profile's modules the extended session: 10 03
-// enters it and 3E 00 is answered, with no security access (27 refused
-// as any service a module lacks); without the key 10 03 is refused, and
-// the key needs a profile
 TEST(SimAskTest, TheSessionsKeyGivesAProfilesModulesTheExtendedSession)
 {
     EXPECT_TRUE(parsed("mock://ask?profile=x&sessions=1").sessions);
@@ -371,8 +341,6 @@ TEST(SimAskTest, TheSessionsKeyGivesAProfilesModulesTheExtendedSession)
         << "the engine ECU's own session";
 }
 
-// A module its set declares extended answers its DIDs only in that
-// session, but identification's F1xx in both; gated= picks the refusal
 TEST(SimAskTest, ADeclaredModulesDidsAnswerOnlyInItsSession)
 {
     EXPECT_EQ(parsed("mock://ask?profile=x").gated_nrc, 0x31);
@@ -402,9 +370,6 @@ TEST(SimAskTest, ADeclaredModulesDidsAnswerOnlyInItsSession)
     }
 }
 
-// sessionrefused answers a module's Nth 10 03 7F 10 22; sessionlost
-// leaves its session before the Nth request heard in it; each on the
-// module it is aimed at alone
 TEST(SimAskTest, TheSessionFaultsStrikeTheirModule)
 {
     const Bytes entered = {0x50, 0x03, 0x00, 0x32, 0x01, 0xF4};
@@ -430,9 +395,6 @@ TEST(SimAskTest, TheSessionFaultsStrikeTheirModule)
     EXPECT_EQ(u.one(0x701, {0x22, 0x10, 0x01}).size(), 4u);
 }
 
-// boot=: a bootloader's functional 10 82 leaves the other modules a lost
-// communication code; every module's 04, or a 14 FF FF FF to the module,
-// clears it, and the bootloader answers a closing routine 71 01
 TEST(SimAskTest, ABootloadersQuieterLeavesALostCodeAClearTakes)
 {
     Unbound u("mock://sim?modules=2&boot=burst:1,switch:0");

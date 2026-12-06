@@ -1,13 +1,7 @@
-// File/layer: tests/test_export_folder.cpp | test_core, Qt-free, C++17
-// Testing: UNIT: ExportTest, FolderExportTest (test_core)
 
 #include "test_export_support.h"
 
 namespace {
-
-/* Excel reads a CSV without a byte order mark as ANSI, so the units
- * ("%", "psi", a degree sign) show garbled: both user CSVs start with one,
- * once, and the long one's comment line follows it */
 TEST(ExportTest, EachUserCsvStartsWithAByteOrderMark)
 {
     Folder f;
@@ -38,9 +32,6 @@ TEST(ExportTest, EachUserCsvStartsWithAByteOrderMark)
     }
 }
 
-/* The wide CSV has 16384 columns at most, found or named: the refusal
- * names the limit, comes from the survey (a few seconds for 16384
- * columns, not minutes) and leaves no file */
 TEST(ExportTest, TheWideCsvRefusesMoreThanTheColumnLimit)
 {
     const auto names = [](size_t n) {
@@ -66,7 +57,6 @@ TEST(ExportTest, TheWideCsvRefusesMoreThanTheColumnLimit)
     EXPECT_FALSE(fs::exists(over.path / "wide.csv"));
     EXPECT_FALSE(partial_left(over.path, "wide.csv"));
 
-    /* The estimate refuses it the same way */
     {
         const std::string folder = over.utf8("rec");
         ecuio_export_options_t o{};
@@ -78,7 +68,6 @@ TEST(ExportTest, TheWideCsvRefusesMoreThanTheColumnLimit)
                   ECUIO_ERR_LOAD_FAILED);
     }
 
-    /* Declared in events.log's header: the same limit */
     {
         std::string header = "profile  obd2\n";
         for (size_t i = 0; i < 16385; ++i) {
@@ -92,7 +81,6 @@ TEST(ExportTest, TheWideCsvRefusesMoreThanTheColumnLimit)
             << d.detail;
     }
 
-    /* Named: the limit holds for the picks, which the survey reads first */
     std::vector<std::string> store;
     for (size_t i = 0; i < 16385; ++i) {
         store.push_back("S" + std::to_string(i));
@@ -198,12 +186,6 @@ TEST(ExportTest, TheEstimateMatchesTheFileForEachInterval)
     }
 }
 
-/* Each file rewritten by its classes: the URI's port and a key that
- * isn't core's out, the vehicle's label, the caller's other line and
- * its note out, the VIN reply's frame and the VIN's value out, the
- * kept rows as recorded (a message delivered whole one row, a frame the
- * pcapng couldn't carry, signals.csv's byte order mark), the user's
- * file out and counted, the export's own line before the columns */
 TEST(FolderExportTest, EachFileIsCopiedThroughItsClasses)
 {
     Folder f;
@@ -247,8 +229,6 @@ TEST(FolderExportTest, EachFileIsCopiedThroughItsClasses)
     EXPECT_EQ(e.report.left_out[ECUIO_EXPORT_LEFT_OUT_ACTIVITY], 2u);
     EXPECT_FALSE(partial_left(f.path, "copy"));
 
-    /* The copy is a recording: exported again as CSV, its values are
-     * the source's */
     ecuio_export_options_t o{};
     o.format = ECUIO_EXPORT_CSV;
     o.layout = ECUIO_CSV_LONG;
@@ -261,7 +241,6 @@ TEST(FolderExportTest, EachFileIsCopiedThroughItsClasses)
     EXPECT_NE(read_file(f.path / "copy.csv")
                   .find("time_s,signal,unit,value\n1.000000,RPM,rpm,1726\n"),
               std::string::npos);
-    /* And wide, the default: the copied focus line picks the columns */
     const std::string wide = f.utf8("copy-wide.csv");
     o.layout = ECUIO_CSV_WIDE;
     o.out_path_utf8 = wide.c_str();
@@ -278,11 +257,6 @@ TEST(FolderExportTest, EachFileIsCopiedThroughItsClasses)
 const char* const kConditionsJson =
     "{\"havne_conditions\":1,\"conditions\":[]}\n";
 
-/* A format 3 recording of a session's conditions (ADR-0063):
- * its copy and header line, cond lines of four keys (one stale; the last
- * before 3.5 s at 3,499,600 us, which its +S.sss rounds to 3.500, its
- * session time 100 us off the others' offset), a link line, a lost
- * events line and the end */
 void conditions_recording(const Folder& f, const std::string& extra = "")
 {
     const std::string sha =
@@ -328,7 +302,6 @@ void conditions_recording(const Folder& f, const std::string& extra = "")
     f.write("rec/conditions.json", kConditionsJson);
 }
 
-/* The body of a copy's events.log: what follows its blank line */
 std::string body_of(const std::string& events)
 {
     const size_t at = events.find("\n\n");
@@ -666,5 +639,4 @@ TEST(FolderExportTest, ARangeOpensWithAHeldLineForEachConditionOnAtItsStart)
                   std::string::npos);
     }
 }
-
 } // namespace

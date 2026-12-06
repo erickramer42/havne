@@ -1,5 +1,3 @@
-// File/layer: tests/test_obdb_import.cpp | GTest, UNIT tier, Qt-free (test_core)
-// Testing: UNIT: ObdbImportTest (test_core)
 
 #include <gtest/gtest.h>
 
@@ -17,7 +15,6 @@
 #include "request_engine.h" /* core/src: obd2's request count */
 
 namespace {
-
 struct Note {
     uint32_t what = 0;
     uint32_t line = 0;
@@ -400,7 +397,7 @@ TEST(ObdbImportTest, ModulesAndRequestsStopAtWhatASetHolds)
     const auto many = [&](int n) {
         std::string s = "{\"commands\":[";
         for (int i = 0; i < n; ++i) {
-            char did[9]; /* room for any int's %X: GCC's format-truncation */
+            char did[9];
             std::snprintf(did, sizeof did, "%04X", 0x2000 + i);
             s += std::string(i > 0 ? "," : "") +
                  one("", did, sig("D" + std::to_string(i), kByte));

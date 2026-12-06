@@ -1,10 +1,7 @@
-// File/layer: tests/test_export_frames.cpp | test_core, Qt-free, C++17
-// Testing: UNIT: ScrubFramesTest, ExportTest (test_core)
 
 #include "test_export_support.h"
 
 namespace {
-
 std::vector<Mem> vin_on_another_id()
 {
     const std::vector<uint8_t> p = text_bytes({0x62, 0xF1, 0x90}, kVin);

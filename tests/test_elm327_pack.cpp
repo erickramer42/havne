@@ -1,14 +1,3 @@
-// File/layer: tests/test_elm327_pack.cpp | GTest, HARNESS tier, headless
-//             CI job (every platform)
-// Testing: HARNESS: Elm327PackTest (test_elm327)
-//
-// Service 01 packs sized by their reply's CAN frames (?packframes=,
-// ADR-0039) over ELM327, against the fake ELM327
-// (fake_elm327.h): the count digit each pack is typed with, and the
-// OBDX Pro VX's late prompt after a reply of more than one frame on its
-// old firmware. Judged
-// on the fake's command record and request stamps (the first 96), not on
-// counts in a wall-clock window.
 
 #include <gtest/gtest.h>
 
@@ -24,7 +13,6 @@
 #include <vector>
 
 namespace {
-
 #ifdef _WIN32
 constexpr char kPort[] = "COM7";
 #else
@@ -61,9 +49,6 @@ uint32_t fake_counter(uint32_t fake_elm327::adapter::* field)
     return n;
 }
 
-/* A session on query against the VX's late prompt (prompt_ms): the
- * median gap between the fake's last n recorded requests, in ms, once it
- * has recorded them all */
 double median_request_gap_ms(const std::string& query, uint32_t prompt_ms,
                              size_t n)
 {
@@ -91,17 +76,12 @@ double median_request_gap_ms(const std::string& query, uint32_t prompt_ms,
     std::sort(gaps.begin(), gaps.end());
     return static_cast<double>(gaps[gaps.size() / 2]) / 1000.0;
 }
-
 } // namespace
 
-/* The VX in ELM mode on its old firmware, before 1.1.10.426, prints its
- * prompt late after a reply of more than one frame (the fake's
- * multi_frame_prompt_ms): packs of six wait it out each time, one-frame
- * packs never do */
 TEST(Elm327PackTest, OneFramePacksMissTheVxsLatePrompt)
 {
     constexpr uint32_t kPromptMs = 200;
-    constexpr size_t kLast = 24; /* past the walk and the first lap */
+    constexpr size_t kLast = 24;
     const double six =
         median_request_gap_ms("?identify=0&diagnose=0", kPromptMs, kLast);
     const double one = median_request_gap_ms(

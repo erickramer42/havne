@@ -1,5 +1,3 @@
-// File/layer: tests/test_core_dispatch.cpp | GTest, UNIT tier, headless CI job
-// Testing: UNIT: CoreTest (test_core)
 
 #include "core_test_support.h"
 
@@ -61,44 +59,33 @@ TEST(CoreTest, CallbackExecutesOnTransportWorkerThread)
 }
 
 namespace {
-
 struct ReentryCtx {
     ecuio_session_t* session = nullptr;
     std::atomic<int> self_count{0};
     std::atomic<int> other_count{0};
 };
-
 } // namespace
 
 namespace {
-
-/* One counter per callback, so a dispatch shows which it reached */
 struct Tally {
     int hits[8] = {};
 };
 
-/* The first callback unregisters the second and registers a third, on
- * the first frame only */
 struct SwapCtx {
     ecuio_session_t* session = nullptr;
     int removed = 0;
     int added = 0;
     bool swapped = false;
 };
-
 } // namespace
 
 namespace {
-
 struct MockCapture {
     static constexpr size_t kMaxFrames = 20;
     uint8_t payloads[kMaxFrames][ECUIO_MOCK_TELEMETRY_PAYLOAD_LEN]{};
     size_t count = 0;
 };
 
-/* Named free function: payload capture needs self-reference-free
- * simplicity; user_data points at a stack struct, safe because
- * session_close joins the worker before the stack frame unwinds. */
 void capture_payload_cb(const ecuio_frame_t* frame, void* user_data)
 {
     MockCapture* cap = static_cast<MockCapture*>(user_data);
@@ -107,13 +94,9 @@ void capture_payload_cb(const ecuio_frame_t* frame, void* user_data)
         ++cap->count;
     }
 }
-
 } // namespace
 
 namespace {
-
-/* Each batch's MAP, baro and boost, for the first kMax batches that
- * carry boost */
 struct BoostCapture {
     static constexpr size_t kMax = 20;
     double map[kMax]{};
@@ -149,10 +132,9 @@ void capture_boost_cb(const ecuio_value_batch_t* batch, void* user_data)
     }
 }
 
-/* Every batch's boost against its MAP and baro, counted */
 struct BoostTally {
     size_t batches = 0;
-    size_t wrong = 0; /* boost isn't MAP minus baro */
+    size_t wrong = 0;
     double lowest = 1e9;
     double highest = -1e9;
 };
@@ -183,11 +165,9 @@ void tally_boost_cb(const ecuio_value_batch_t* batch, void* user_data)
     t->lowest = std::fmin(t->lowest, boost);
     t->highest = std::fmax(t->highest, boost);
 }
-
 } // namespace
 
 namespace {
-
 struct ArbIdCapture {
     std::atomic<int> telemetry_count{0};
     std::atomic<int> diag_count{0};
@@ -197,14 +177,12 @@ struct ArbIdCapture {
     std::atomic<uint64_t> last_ts{0};
     std::atomic<int> ts_regression{0};
 };
-
 } // namespace
 
 namespace {
-
 struct TickCapture {
     std::atomic<int> count{0};
-    uint64_t ts[96] = {}; /* read after close, which joins the worker */
+    uint64_t ts[96] = {};
 };
 
 void tick_capture_cb(const ecuio_frame_t* frame, void* user_data)
@@ -215,7 +193,6 @@ void tick_capture_cb(const ecuio_frame_t* frame, void* user_data)
         c->ts[i] = frame->timestamp_us;
     }
 }
-
 } // namespace
 
 TEST(CoreTest, MockFramesDecodeAgainstMockSignalSet)
@@ -416,7 +393,3 @@ TEST(CoreTest, MockFramesDecodeAgainstMockSignalSet)
     }
 }
 
-/* Session time's clock (ADR-0033) never goes back, nor does its slept
- * count, and while the machine is awake it keeps the waits' pace */
-// ---------------------------------------------------------------------------
-// A requesting worker's waits (core/src/precise_wait.h)

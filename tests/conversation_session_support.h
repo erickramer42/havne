@@ -1,12 +1,3 @@
-// File/layer: tests/conversation_session_support.h | test_core, Qt-free
-// Testing: UNIT: what ConversationSessionTest's files share: a guest
-//          module that answers the simulated ECU's made-up challenge, a
-//          conversation plugin carrying it, and a bench that drives a
-//          bound session's worker half (request_conversation.h) on an
-//          engine of its own with the time passed in
-//
-// The session is created over the plugin's set as mock://, then named a
-// requesting transport's so the bind takes it: the bench is its worker.
 
 #ifndef ECUIO_TESTS_CONVERSATION_SESSION_SUPPORT_H
 #define ECUIO_TESTS_CONVERSATION_SESSION_SUPPORT_H
@@ -26,16 +17,11 @@
 #include <string>
 
 namespace conversation_session {
-
 using engine_talk_test::Bytes;
 using engine_talk_test::Ecu;
 
-/* The guest's exchange buffer, and its scratch for a key */
-constexpr uint8_t kBufferLeb[2] = {0x80, 0x08}; /* 1024 */
+constexpr uint8_t kBufferLeb[2] = {0x80, 0x08};
 
-/* accept(kind, len): 0 but for a seed ([level][seed], n = len - 1),
- * whose key is the sim's transform (sim_security.h), xored with flip:
- * key[i] = seed[n-1-i] ^ "HAVNE"[i % 5] ^ flip, written at the buffer */
 inline wasm_builder::func accept_func(uint8_t flip)
 {
     using namespace wasm_builder;
@@ -43,27 +29,25 @@ inline wasm_builder::func accept_func(uint8_t flip)
     f.params = {I32, I32};
     f.results = {I32};
     f.exported = "accept";
-    f.i32_locals = 2; /* 2: n, 3: i */
+    f.i32_locals = 2;
     // clang-format off
     f.body = {
         0x20, 0, I32_CONST, 3, 0x47, 0x04, VOID_BLOCK, I32_CONST, 0, 0x0F,
-        0x0B, /* kind != 3: 0 */
-        I32_CONST, 0xB8, 0x17, I32_CONST, 0xC8, 0x00, 0x3A, 0, 0, /* 'H' */
-        I32_CONST, 0xB9, 0x17, I32_CONST, 0xC1, 0x00, 0x3A, 0, 0, /* 'A' */
-        I32_CONST, 0xBA, 0x17, I32_CONST, 0xD6, 0x00, 0x3A, 0, 0, /* 'V' */
-        I32_CONST, 0xBB, 0x17, I32_CONST, 0xCE, 0x00, 0x3A, 0, 0, /* 'N' */
-        I32_CONST, 0xBC, 0x17, I32_CONST, 0xC5, 0x00, 0x3A, 0, 0, /* 'E' */
+        0x0B,
+        I32_CONST, 0xB8, 0x17, I32_CONST, 0xC8, 0x00, 0x3A, 0, 0,
+        I32_CONST, 0xB9, 0x17, I32_CONST, 0xC1, 0x00, 0x3A, 0, 0,
+        I32_CONST, 0xBA, 0x17, I32_CONST, 0xD6, 0x00, 0x3A, 0, 0,
+        I32_CONST, 0xBB, 0x17, I32_CONST, 0xCE, 0x00, 0x3A, 0, 0,
+        I32_CONST, 0xBC, 0x17, I32_CONST, 0xC5, 0x00, 0x3A, 0, 0,
         0x20, 1, I32_CONST, 1, I32_SUB, 0x21, 2, I32_CONST, 0, 0x21, 3,
-        /* scratch[i] = seed[n-1-i] ^ word[i % 5] ^ flip */
         0x02, VOID_BLOCK, 0x03, VOID_BLOCK, 0x20, 3, 0x20, 2, 0x4F, 0x0D, 1,
-        I32_CONST, 0x80, 0x10, 0x20, 3, I32_ADD,          /* 2048 + i */
+        I32_CONST, 0x80, 0x10, 0x20, 3, I32_ADD,
         I32_CONST, 0x80, 0x08, 0x20, 2, I32_ADD, 0x20, 3, I32_SUB, 0x2D, 0,
-        0,                                                 /* seed byte */
+        0,
         I32_CONST, 0xB8, 0x17, 0x20, 3, I32_CONST, 5, 0x70, I32_ADD, 0x2D, 0,
-        0, 0x73,                                           /* ^ word */
+        0, 0x73,
         I32_CONST, static_cast<uint8_t>(flip & 0x3F), 0x73, 0x3A, 0, 0,
         0x20, 3, I32_CONST, 1, I32_ADD, 0x21, 3, 0x0C, 0, 0x0B, 0x0B,
-        /* buffer[i] = scratch[i] */
         I32_CONST, 0, 0x21, 3, 0x02, VOID_BLOCK, 0x03, VOID_BLOCK, 0x20, 3,
         0x20, 2, 0x4F, 0x0D, 1, I32_CONST, 0x80, 0x08, 0x20, 3, I32_ADD,
         I32_CONST, 0x80, 0x10, 0x20, 3, I32_ADD, 0x2D, 0, 0, 0x3A, 0, 0,
@@ -73,23 +57,19 @@ inline wasm_builder::func accept_func(uint8_t flip)
     return f;
 }
 
-/* What a case changes in the guest */
 struct GuestShape {
     uint8_t abi = 1;
     bool buffer_inside = true;
-    uint8_t begin = 3; /* begin's answer */
-    uint8_t flip = 0;  /* a wrong key when not 0 (below 0x40) */
-    bool begin_spins = false; /* begin counts 20,000 down first */
-    bool long_request = false; /* next_request writes AB, answers 5,000 */
-    bool end_marks = false;    /* end stores 1 at kEndMark */
-    bool polls = false;        /* next_request asks 22 D2 10 */
+    uint8_t begin = 3;
+    uint8_t flip = 0;
+    bool begin_spins = false;
+    bool long_request = false;
+    bool end_marks = false;
+    bool polls = false;
 };
 
-/* Where an end_marks guest's end leaves its 1 */
 constexpr uint32_t kEndMark = 3500;
 
-/* The guest ABI's six exports: begin answers shape.begin, next_request
- * nothing, accept the key of each seed */
 inline wasm_builder::module unlocking_guest(const GuestShape& shape = {})
 {
     using namespace wasm_builder;
@@ -100,14 +80,12 @@ inline wasm_builder::module unlocking_guest(const GuestShape& shape = {})
         shape.buffer_inside
             ? plain_func("ecuio_buffer",
                          {I32_CONST, kBufferLeb[0], kBufferLeb[1]})
-            : plain_func("ecuio_buffer",
-                         {I32_CONST, 0x80, 0xF0, 0x03})); /* 63488 */
+            : plain_func("ecuio_buffer", {I32_CONST, 0x80, 0xF0, 0x03}));
     func two;
     two.params = {I32, I32};
     two.results = {I32};
     two.body = {I32_CONST, shape.begin};
     if (shape.begin_spins) {
-        /* local 2 from 20,000 down to 0, about 100,000 units of work */
         two.i32_locals = 1;
         two.body = {I32_CONST, 0xA0, 0x9C, 0x01, 0x21, 2, 0x03, VOID_BLOCK,
                     0x20, 2, I32_CONST, 1, I32_SUB, 0x22, 2, 0x0D, 0, 0x0B,
@@ -161,7 +139,6 @@ inline wasm_builder::module unlocking_guest(const GuestShape& shape = {})
     return m;
 }
 
-/* A plugin whose one ECU is 7E8/7E0 at level 01 (the sim's 4 bytes) */
 inline conversation_test::Made made(const GuestShape& shape = {},
                                     const char* budget = "250000")
 {
@@ -181,7 +158,6 @@ struct SessionFree {
 };
 using Session = std::unique_ptr<ecuio_session_t, SessionFree>;
 
-/* The door, opened for a case's life */
 struct DoorOpen {
     DoorOpen() { ecuio_test_conversation_binding(1); }
     ~DoorOpen() { ecuio_test_conversation_binding(0); }
@@ -189,8 +165,6 @@ struct DoorOpen {
     DoorOpen& operator=(const DoorOpen&) = delete;
 };
 
-/* The plugin registered and a session over its set, named a requesting
- * transport's (uri) so the bind takes it */
 struct Bound {
     conversation_test::Plugin plugin;
     Session session;
@@ -216,9 +190,6 @@ inline void make_session(Bound* out, const conversation_test::Made& m,
     ASSERT_EQ(s->module_tx[0], 0x7E0u);
 }
 
-/* The worker's half on channel 0 of an engine of its own, against the
- * simulated ECU's security access, with a row for the gated DID that
- * answers 7F 22 33 until a level is unlocked */
 struct Bench {
     ecuio_session_t* s = nullptr;
     std::unique_ptr<ecuio_request_engine> e =
@@ -226,7 +197,7 @@ struct Bench {
     Ecu ecu;
     int64_t now = 0;
     std::vector<Bytes> sent;
-    uint32_t hook_channel = 0; /* the channel the frame hook is told of */
+    uint32_t hook_channel = 0;
 
     void start(ecuio_session_t* session)
     {
@@ -259,7 +230,6 @@ struct Bench {
                                   static_cast<uint32_t>(b.size()));
     }
 
-    /* One pass as a worker's: channel 0's request answered, then the step */
     void pass()
     {
         const int32_t r = ecuio_engine_due(e.get(), 0, now);
@@ -298,7 +268,6 @@ struct Bench {
         return r;
     }
 
-    /* Passes until the word's attempt has ended, at most n */
     void until_word_ended(uint32_t before, int n = 60)
     {
         for (int i = 0; i < n && report().words_ended == before; ++i) {
@@ -316,8 +285,6 @@ struct Bench {
     }
 };
 
-/* made() in format 3, naming its publisher; passive: its variant's one
- * signal waits on a need nothing meets, so a session over it asks nothing */
 inline conversation_test::Made made3(bool passive = false)
 {
     conversation_test::Made m = made();
@@ -332,7 +299,6 @@ inline conversation_test::Made made3(bool passive = false)
     return m;
 }
 
-/* p's fingerprint, its 32 bytes */
 inline std::string print_of(const ecuio_plugin_t* p)
 {
     ecuio_plugin_fingerprint_t f{};
@@ -360,8 +326,6 @@ struct Store {
     Store& operator=(const Store&) = delete;
 };
 
-/* p's record given in a store of the case's own (file in the test
- * folder, gone after) and applied to session s */
 inline void give_and_apply(const char* file, const ecuio_plugin_t* p,
                            ecuio_session_t* s)
 {
@@ -388,8 +352,6 @@ inline uint32_t wants_consent(const ecuio_session_t* s)
     return out;
 }
 
-/* The first 16 hex digits of p's fingerprint, as a refusal and the
- * session logs show it */
 inline std::string print_prefix_of(const ecuio_plugin_t* p)
 {
     static const char digits[] = "0123456789abcdef";
@@ -402,7 +364,6 @@ inline std::string print_prefix_of(const ecuio_plugin_t* p)
     }
     return out;
 }
-
 } // namespace conversation_session
 
 #endif /* ECUIO_TESTS_CONVERSATION_SESSION_SUPPORT_H */

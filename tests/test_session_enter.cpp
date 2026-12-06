@@ -1,6 +1,3 @@
-// File/layer: tests/test_session_enter.cpp | test_obd2, Qt-free
-// Testing: UNIT: SessionControlTest (one channel's session entered alone,
-//          ecuio_engine_session_enter, with the time passed in)
 
 #include <gtest/gtest.h>
 
@@ -11,7 +8,6 @@
 #include <vector>
 
 namespace {
-
 using Bytes = std::vector<uint8_t>;
 constexpr int64_t kMs = 1000;
 
@@ -158,6 +154,27 @@ TEST(SessionControlTest, ARunsOwnSessionIsKeptAndNeverEnteredAgain)
     }
 }
 
+TEST(SessionControlTest, ARunsSessionUnansweredIsNotEnteredAgain)
+{
+    static ecuio_request_engine e;
+    ASSERT_NO_FATAL_FAILURE(engine(&e, 1));
+    for (uint32_t r = 0; r < e.count; ++r) {
+        e.requests[r].parked = 1;
+    }
+    ecuio_engine_recount(&e);
+    int64_t now = kMs;
+    ecuio_engine_session_handed(&e, 0, now);
+    Ecu ecu;
+    ecu.quiet = true;
+    const int64_t until = now + 3 * ECUIO_ENGINE_KEEPALIVE_US;
+    while (now < until) {
+        step(&e, 0, &now, &ecu);
+    }
+    EXPECT_GE(count_of(ecu.heard, {0x3E, 0x00}), 1u);
+    EXPECT_EQ(count_of(ecu.heard, {0x10, 0x03}), 0u);
+    EXPECT_EQ(e.chans[0].session_step, ECUIO_SESSION_STATE_UNANSWERED);
+}
+
 TEST(SessionControlTest, EnteringAChannelAskedAlreadyChangesNothing)
 {
     static ecuio_request_engine e;
@@ -241,7 +258,7 @@ TEST(SessionControlTest, ASessionEnteredAloneIsEnteredAgainWhenLost)
         ASSERT_EQ(e->chans[0].session_step, row.entry_unanswered
                                                 ? ECUIO_SESSION_STATE_UNANSWERED
                                                 : ECUIO_SESSION_STATE_ENTERED);
-        ASSERT_EQ(ecuio_engine_due(e.get(), 0, now), 0); /* the read's row */
+        ASSERT_EQ(ecuio_engine_due(e.get(), 0, now), 0);
         ecuio_engine_sent(e.get(), 0, 0, true, now);
         const uint8_t lost[3] = {0x7F, 0x22, row.code};
         (void)ecuio_engine_on_frame(e.get(), 0, lost, 3, now + 4 * kMs,

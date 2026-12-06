@@ -1,8 +1,3 @@
-// File/layer: tests/engine_talk_support.h | test_obd2, Qt-free
-// Testing: UNIT: what EngineTalkTest (tests/test_engine_talk.cpp) and
-//          KeyWindowTest (tests/test_key_window.cpp) share: an ECU with the
-//          simulated ECU's security access, the engine stepped with the
-//          time passed in, and each kind of offer
 
 #ifndef ECUIO_TESTS_ENGINE_TALK_SUPPORT_H
 #define ECUIO_TESTS_ENGINE_TALK_SUPPORT_H
@@ -22,24 +17,17 @@
 #include <vector>
 
 namespace engine_talk_test {
-
 using Bytes = std::vector<uint8_t>;
 constexpr int64_t kMs = 1000;
-/* A seed's window_us where a case doesn't care: a manifest's default */
 constexpr int64_t kWindow = 1000 * kMs;
 
-constexpr uint16_t kDid = 0x1E1C; /* in the rotation, answered always */
+constexpr uint16_t kDid = 0x1E1C;
 inline const Bytes kRow = {0x22, 0x1E, 0x1C};
 inline const Bytes kEnter = {0x10, 0x03};
 inline const Bytes kKeep = {0x3E, 0x00};
 inline const Bytes kGated = {0x22, 0xD2, 0x10};
-inline const Bytes kSpeed = {0x01, 0x0C}; /* a clear's first step */
+inline const Bytes kSpeed = {0x01, 0x0C};
 
-/* An ECU with the simulated ECU's security access (sim_security.h): an
- * extended session, 27 in it, D210 once unlocked, the rotation's DIDs
- * (1Exx) and any DID from D300 on always, a stopped engine's speed and a
- * clear; silent to whatever `silent` names. With security.strict, any
- * request but a 27 between a seed and its key spends the seed. */
 struct Ecu {
     ecuio_sim_security security;
     bool extended = false;
@@ -76,7 +64,7 @@ struct Ecu {
             return {0x44};
         }
         if (q == Bytes{0x03}) {
-            return {0x43, 0x00}; /* no codes: an emissions module */
+            return {0x43, 0x00};
         }
         if (q == kGated) {
             const uint32_t n = ecuio_sim_security_did(security, extended, out);
@@ -91,7 +79,6 @@ struct Ecu {
 
 using Responder = std::function<Bytes(const Bytes&)>;
 
-/* What the transport would put on the wire for request r */
 inline Bytes wire(const ecuio_request_engine* e, uint32_t c, int32_t r)
 {
     const ecuio_request& q = ecuio_engine_request_of(e, c, r);
@@ -101,9 +88,6 @@ inline Bytes wire(const ecuio_request_engine* e, uint32_t c, int32_t r)
     return Bytes(pdu, pdu + len);
 }
 
-/* Sends channel c's next request at *now and answers it through respond
- * (silence waits the wait out); the bytes sent, or none when nothing was
- * due (the time then moves on a floor's gap) */
 inline Bytes step(ecuio_request_engine* e, uint32_t c, int64_t* now,
                   const Responder& respond)
 {
@@ -128,7 +112,6 @@ inline Bytes step(ecuio_request_engine* e, uint32_t c, int64_t* now,
     return sent;
 }
 
-/* Steps until channel 0's talk has settled, at most n; what went out */
 inline std::vector<Bytes> until_settled(ecuio_request_engine* e, int64_t* now,
                                         const Responder& respond, int n = 12)
 {
@@ -143,7 +126,6 @@ inline std::vector<Bytes> until_settled(ecuio_request_engine* e, int64_t* now,
     return out;
 }
 
-/* n steps of channel 0; what went out */
 inline std::vector<Bytes> steps(ecuio_request_engine* e, int64_t* now,
                                 const Responder& respond, int n)
 {
@@ -157,8 +139,6 @@ inline std::vector<Bytes> steps(ecuio_request_engine* e, int64_t* now,
     return out;
 }
 
-/* Channel 0's next one-shot at *now, chosen and not yet sent; the
- * rotation's requests due before it are sent and answered */
 inline int32_t next_once(ecuio_request_engine* e, int64_t* now, Ecu* ecu)
 {
     for (int i = 0; i < 8; ++i) {
@@ -190,7 +170,6 @@ inline ecuio_talk_request request(const Bytes& pdu, uint8_t echo,
     return q;
 }
 
-/* A plain talk offered to channel c: the door reads no time for one */
 inline ecuio_talk_offer offer(ecuio_request_engine* e, const Bytes& pdu,
                               uint8_t echo, uint32_t c = 0)
 {
@@ -198,7 +177,6 @@ inline ecuio_talk_offer offer(ecuio_request_engine* e, const Bytes& pdu,
         e, c, request(pdu, echo, ecuio_talk_kind::plain, 0), 0);
 }
 
-/* A level's seed request offered at now_us */
 inline ecuio_talk_offer offer_seed(ecuio_request_engine* e, int64_t now_us,
                                    uint8_t level = 0x03,
                                    int64_t window_us = kWindow, uint32_t c = 0)
@@ -208,7 +186,6 @@ inline ecuio_talk_offer offer_seed(ecuio_request_engine* e, int64_t now_us,
         e, c, request(pdu, 2, ecuio_talk_kind::seed, window_us), now_us);
 }
 
-/* A key offered at now_us */
 inline ecuio_talk_offer offer_key(ecuio_request_engine* e, int64_t now_us,
                                   const Bytes& pdu, uint32_t c = 0)
 {
@@ -216,7 +193,6 @@ inline ecuio_talk_offer offer_key(ecuio_request_engine* e, int64_t now_us,
         e, c, request(pdu, 2, ecuio_talk_kind::key, 0), now_us);
 }
 
-/* The door itself, with a state and a window of the case's own */
 inline ecuio_talk_offer door(ecuio_engine_talk_state& t, ecuio_key_window& w,
                              const Bytes& pdu, uint8_t echo,
                              ecuio_talk_kind kind = ecuio_talk_kind::plain,
@@ -227,7 +203,6 @@ inline ecuio_talk_offer door(ecuio_engine_talk_state& t, ecuio_key_window& w,
                              now_us);
 }
 
-/* The settle, taken: its end, and its code into *nrc when given */
 inline ecuio_talk_end taken(ecuio_request_engine* e, uint8_t* nrc = nullptr)
 {
     ecuio_talk_result r;
@@ -249,7 +224,6 @@ inline size_t count_of(const std::vector<Bytes>& v, const Bytes& want)
     return n;
 }
 
-/* Where want first stands in v, -1 for nowhere */
 inline int index_of(const std::vector<Bytes>& v, const Bytes& want)
 {
     for (size_t i = 0; i < v.size(); ++i) {
@@ -260,8 +234,6 @@ inline int index_of(const std::vector<Bytes>& v, const Bytes& want)
     return -1;
 }
 
-/* One channel with kDid in its rotation, on a transport that sends
- * ISO-TP whole; rows 0: nothing in the rotation */
 inline void engine(ecuio_request_engine* e, int rows = 1)
 {
     ASSERT_TRUE(ecuio_engine_init(e, 1));
@@ -274,8 +246,6 @@ inline void engine(ecuio_request_engine* e, int rows = 1)
     }
 }
 
-/* The engine above, in the extended session and past its first reads,
- * against a strict ECU */
 inline void entered(ecuio_request_engine* e, Ecu* ecu, int64_t* now,
                     int rows = 1)
 {
@@ -291,8 +261,6 @@ inline void entered(ecuio_request_engine* e, Ecu* ecu, int64_t* now,
     ecu->heard.clear();
 }
 
-/* A level's seed offered, sent and answered: channel 0's window is open,
- * and the time is one floor past the seed's reply */
 inline void seeded(ecuio_request_engine* e, Ecu* ecu, int64_t* now,
                    uint8_t level = 0x03, int64_t window_us = kWindow)
 {
@@ -313,7 +281,6 @@ inline Bytes key_for(uint8_t level)
     return req;
 }
 
-/* A request of 18 bytes that is no key: longer than its echo */
 inline Bytes long_read()
 {
     Bytes pdu = {0x2C, 0x01};
@@ -322,7 +289,6 @@ inline Bytes long_read()
     }
     return pdu;
 }
-
 } // namespace engine_talk_test
 
 #endif /* ECUIO_TESTS_ENGINE_TALK_SUPPORT_H */

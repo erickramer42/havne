@@ -1,17 +1,10 @@
-// File/layer: tests/test_recorder_replay.cpp | test_core, Qt-free, C++17
-// Testing: UNIT: RecorderTest (test_core)
 
 #include "test_recorder_support.h"
 
 namespace {
-
-/* A ring the 1-byte frames of the case's number fill to its last byte:
- * each record is its head (16), the frame's (32), the byte and the value
- * (16), so a link record (32) can't fit either */
 constexpr uint32_t kFrameRecord = 65;
 constexpr uint32_t kExactRing = 7 * kFrameRecord;
 
-/* A request's reply timing as a worker publishes it */
 ecuio_request_timing_t published_row(uint8_t pid, uint32_t answered)
 {
     ecuio_request_timing_t r{};
@@ -22,8 +15,6 @@ ecuio_request_timing_t published_row(uint8_t pid, uint32_t answered)
     return r;
 }
 
-/* A latency.csv row split at its t_s: the ms it names, and the rest of
- * the row from its first comma */
 struct TimedRow {
     uint64_t ms;
     std::string rest;
@@ -42,9 +33,6 @@ TimedRow timed_row(const std::string& line)
                     line.substr(comma)};
 }
 
-/* A row's t_s is a host_us rounded to the ms, taken at a call made
- * between from and to, from a zero set between before and attached (the
- * test's own ecuio_clock_us reads, never a fixed bound) */
 void expect_between(const TimedRow& row, uint64_t before, uint64_t attached,
                     uint64_t from, uint64_t to)
 {
@@ -54,12 +42,7 @@ void expect_between(const TimedRow& row, uint64_t before, uint64_t attached,
         EXPECT_GE(us, from - attached - 500) << row.ms << " ms" << row.rest;
     }
 }
-
 } // namespace
-
-/* Each link transition a worker publishes is a link line at its own
- * time, among the frames in order: its words, the state and the episode
- * count (ADR-0049) */
 
 TEST(RecorderTest, AReplayThatStopsEarlySaysSoInALinkLine)
 {
@@ -272,11 +255,6 @@ TEST(RecorderTest, ReplyTimingGoesToLatencyCsvEveryTenSeconds)
     }
 }
 
-/* A recorder attached after start (ADR-0056) counts its
- * host_us from the attach, not the session's start: the first frame's
- * is small against the session's age (its timestamp_us, which the mock
- * counts from its start), every host_us fits between the test's clock
- * reads around the recording, and the header says what the link was */
 TEST(RecorderTest, ARecorderAttachedAfterStartCountsFromItsAttach)
 {
     Root root;

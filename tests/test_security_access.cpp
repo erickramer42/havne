@@ -1,7 +1,3 @@
-// File/layer: tests/test_security_access.cpp | test_obd2, Qt-free
-// Testing: UNIT: SecurityAccessTest (security_access.h: one module's
-//          attempts, what each end counts and the delay after a failure,
-//          with the time passed in)
 
 #include "case_rows.h"
 #include "security_access.h"
@@ -14,15 +10,13 @@
 using namespace ecuio_security;
 
 namespace {
-
 constexpr int64_t kMs = 1000;
 constexpr int64_t kS = 1000000;
-/* Made-up levels: no module's own */
 constexpr uint8_t kLevel = 0x01;
 constexpr uint8_t kOther = 0x03;
 constexpr uint32_t kDelayMs = 10000;
 constexpr uint32_t kWindowMs = 500;
-constexpr uint32_t kBound = 60; /* a transport that takes a whole request */
+constexpr uint32_t kBound = 60;
 const uint8_t kSeedBytes[] = {0x12, 0x34, 0x56, 0x78};
 
 module_access two_levels()
@@ -33,7 +27,6 @@ module_access two_levels()
     return a;
 }
 
-/* An attempt on level up to its key offered, at now */
 void to_key_sent(module_access& a, uint8_t level, int64_t now)
 {
     ASSERT_EQ(ask(a, level, kBound, now).answer, ask_answer::go);
@@ -69,8 +62,6 @@ CASE_ROW(right_key, a_level_is_added_once_and_only_while_there_is_room,
     EXPECT_EQ(find_level(a, kLevel), 0u);
     EXPECT_EQ(find_level(a, 0x05), 2u);
     EXPECT_EQ(find_level(a, 0x7D), a.count) << "none such";
-    /* A seed of no bytes would read as all zeroes, and a key of none is
-     * no key */
     module_access b;
     EXPECT_FALSE(add_level(b, kLevel, 0, 4, kDelayMs, kWindowMs));
     EXPECT_FALSE(add_level(b, kLevel, 4, 0, kDelayMs, kWindowMs));
@@ -106,7 +97,6 @@ CASE_ROW(right_key, ask_refuses_in_its_order, no_fixture)
     EXPECT_EQ(ask(a, 0x05, kBound, 0).answer, ask_answer::no_level);
     EXPECT_EQ(ask(a, 0x02, kBound, 0).answer, ask_answer::no_level)
         << "a key's sub-function is no level";
-    /* 27, the sub-function and the key: 6 for kLevel, 8 for kOther */
     EXPECT_EQ(ask(a, kOther, 7, 0).answer, ask_answer::key_too_long);
     EXPECT_EQ(ask(a, kLevel, 5, 0).answer, ask_answer::key_too_long);
     EXPECT_EQ(a.at, phase::idle);
@@ -406,7 +396,7 @@ CASE_ROW(lost_session, a_seed_refused_after_a_lost_session_starts_the_delay,
 CASE_ROW(lost_session, a_stored_delay_is_rebuilt_from_the_utc_second,
          no_fixture)
 {
-    const int64_t d = kDelayMs * kMs; /* 10 s */
+    const int64_t d = kDelayMs * kMs;
     const int64_t last = 1795132800;
     EXPECT_EQ(stored_delay_left_us(d, 0, last), 0) << "no failure kept";
     EXPECT_EQ(stored_delay_left_us(d, 0, 3), 0)
@@ -463,5 +453,4 @@ TEST(SecurityAccessTest, ALostSessionLocksEveryLevel)
 {
     CASE_ROWS_RUN(lost_session);
 }
-
 } // namespace

@@ -1,7 +1,3 @@
-// File/layer: tests/test_probe_range.cpp | test_obd2, Qt-free
-// Testing: UNIT: ProbeRangeTest (the start's emissions probe's rules:
-//          request_probe.h; ADR-0065's RANGE); the transports' own
-//          cases run it on their fakes
 
 #include "test_obd2_support.h"
 
@@ -12,7 +8,6 @@
 #include <vector>
 
 namespace {
-
 const uint8_t kAnswer[] = {0x41, 0x00, 0xBE, 0x3F, 0xA8, 0x13};
 const uint8_t kRefusal[] = {0x7F, 0x01, 0x11};
 
@@ -31,18 +26,15 @@ uint32_t range_of(const ecuio_probe& p, const std::vector<uint32_t>& rx,
     return ecuio_probe_range(p, rx.data(), static_cast<uint32_t>(rx.size()),
                              engine);
 }
-
 } // namespace
 
-/* 29-bit: the declared 18DAF1xx modules alone, in groups no larger than
- * the budget (12 candidates, budget 9: two requests) */
 TEST(ProbeRangeTest, A29BitProbeGoesInGroupsWithinTheBudget)
 {
     std::vector<uint32_t> table;
     for (uint32_t k = 0; k < 12; ++k) {
         table.push_back(0x18DAF110u + k);
     }
-    table.push_back(0x18DA10F1u); /* not a reply to the tester */
+    table.push_back(0x18DA10F1u);
     const std::vector<uint32_t> first = group_of(table, true, 9, 0);
     const std::vector<uint32_t> second = group_of(table, true, 9, 1);
     ASSERT_EQ(first.size(), 9u);
@@ -53,7 +45,6 @@ TEST(ProbeRangeTest, A29BitProbeGoesInGroupsWithinTheBudget)
     EXPECT_EQ(ECUIO_PROBE_TX_29, 0x18DB33F1u);
 }
 
-/* Only a positive answer counts, once; a refusal is no answer */
 TEST(ProbeRangeTest, ARefusalOfTheProbeIsNoAnswer)
 {
     ecuio_probe p;
@@ -67,8 +58,6 @@ TEST(ProbeRangeTest, ARefusalOfTheProbeIsNoAnswer)
     EXPECT_FALSE(ecuio_probe_answered(p, 0x7EB));
 }
 
-/* A 29-bit candidate that answers is in range, one that doesn't is left
- * to the picks; 29-bit answerers never join (declared ones alone heard) */
 TEST(ProbeRangeTest, A29BitCandidateThatAnswersJoinsTheRange)
 {
     ecuio_probe p;
@@ -83,9 +72,6 @@ TEST(ProbeRangeTest, A29BitCandidateThatAnswersJoinsTheRange)
         << "the candidate that kept silent is left to the picks";
 }
 
-/* No answer at all learns nothing: the engine module (the channel asking
- * PID 0C), else the first, stands in alone (the ignition off at the
- * start), never every declared emissions module */
 TEST(ProbeRangeTest, NoAnswerLeavesTheEngineModuleAlone)
 {
     const ecuio_probe none;
@@ -105,7 +91,6 @@ TEST(ProbeRangeTest, NoAnswerLeavesTheEngineModuleAlone)
         << "an answer anywhere and the silent are left to the picks";
 }
 
-/* The join stops at the table's room */
 TEST(ProbeRangeTest, TheJoinStopsAtTheTableRoom)
 {
     ecuio_probe p;

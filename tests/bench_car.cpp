@@ -1,22 +1,3 @@
-// File/layer: tests/bench_car.cpp | bench_car, Qt-free, C++17
-// Testing: none (a measurement, not in ctest; no tier): a car-sized set's
-//          sizes, memory, rotation, focus and load with no car (ADR-0065
-//          "To measure"); docs/performance.md records its figures
-//
-// bench_car [signals=4000] [modules=18] [reps=7] [--allow-debug]
-//
-// One line for each figure on stdout: "name value unit", grouped by
-// section. Timings are the median and worst of reps (one warm-up first);
-// sizes and bytes are exact and the same on every run. Exits 1 only on a
-// wrong answer (a refused create or load, a set that doesn't hold the
-// counts asked), never on a time. A build without NDEBUG prints no
-// figures unless --allow-debug is given, so a Debug figure never reaches
-// a row. Allocation is counted here: operator new is replaced with one
-// that keeps live and peak bytes across every thread.
-//
-// The engine's own calls (the rotation's step, ecuio_take_focus) are the
-// internals this reaches; they sit in Worker below, the one place a
-// rename of them touches.
 
 #include <ecuio/core.h>
 #include <ecuio/plugin.h>
@@ -46,10 +27,8 @@
 #include <vector>
 #include "test_paths.h"
 
-/* ---- Allocation, counted in bytes ---- */
 namespace mem {
-
-constexpr size_t kHead = 16; /* the size, kept ahead of the block */
+constexpr size_t kHead = 16;
 std::atomic<size_t> g_live{0};
 std::atomic<size_t> g_peak{0};
 
@@ -93,7 +72,6 @@ size_t live()
     return g_live.load();
 }
 
-/* Peak counts from now */
 void reset_peak()
 {
     g_peak.store(g_live.load());
@@ -103,7 +81,6 @@ size_t peak()
 {
     return g_peak.load();
 }
-
 } // namespace mem
 
 void* operator new(size_t n)
@@ -148,11 +125,10 @@ void operator delete[](void* p, const std::nothrow_t&) noexcept
 }
 
 namespace {
-
 using bench_car_set::file;
 
 constexpr uint32_t kPicks = 20;
-constexpr unsigned kCalls = 200; /* focus calls timed for each figure */
+constexpr unsigned kCalls = 200;
 constexpr unsigned kSteps = 200000;
 
 int g_wrong = 0;
@@ -200,14 +176,11 @@ void timing(const char* name, const Stat& s, const char* unit)
     line(n, s.worst, unit);
 }
 
-/* ---- The engine's internals, reached in this one place ---- */
 struct Worker {
     ecuio_session_t* session = nullptr;
-    std::unique_ptr<ecuio_request_engine> engine; /* made by build */
+    std::unique_ptr<ecuio_request_engine> engine;
     ecuio_focus_seen seen;
 
-    /* The requests built as a requesting attach builds them (no probe, no
-     * identification, no diagnostics); false when the build refused */
     bool build(const ecuio_signal_set_t* set)
     {
         engine = std::make_unique<ecuio_request_engine>();
@@ -246,8 +219,6 @@ void close(Worker& w)
     ecuio_session_destroy(w.session);
 }
 
-/* A mock session on a set registered under name, or on the default
- * profile when set is NULL, and its requests built */
 bool open(Worker& w, const char* name, const ecuio_signal_set_t* set)
 {
     const std::string uri =
@@ -277,7 +248,6 @@ Held held_by(Worker& w, size_t before)
                 w.rows()};
 }
 
-/* 1: bytes of the state each module carries */
 void sizes(unsigned modules)
 {
     std::printf("# 1. sizeof a module's state, and times %u modules\n", modules);
@@ -303,7 +273,6 @@ void sizes(unsigned modules)
     }
 }
 
-/* 2: what a session holds, the empty one and the set's */
 bool memory(Worker& car, const char* name, const ecuio_signal_set_t* set)
 {
     std::printf("# 2. a session's memory: create and build requests\n");
@@ -340,7 +309,6 @@ bool memory(Worker& car, const char* name, const ecuio_signal_set_t* set)
     return true;
 }
 
-/* 3: the rotation's step with nothing picked and a pick of 20 */
 double steps_ns(Worker& w, unsigned reps)
 {
     std::vector<double> ns;
@@ -374,8 +342,6 @@ std::vector<uint16_t> picks_of(const ecuio_signal_set_t* set, unsigned first)
     return std::vector<uint16_t>(ids.begin() + first, ids.end());
 }
 
-/* 3 and 4: the rotation's step, and the focus calls' own work on the
- * calling thread (no transport: the work is the same, the hop is not) */
 bool focus_costs(Worker& w, const ecuio_signal_set_t* set, unsigned reps)
 {
     std::printf("# 3. rotation and focus, 4. one focus change\n");
@@ -435,7 +401,6 @@ bool focus_costs(Worker& w, const ecuio_signal_set_t* set, unsigned reps)
     return true;
 }
 
-/* 5: the loader alone over generated text at three sizes */
 void loader(unsigned modules, unsigned reps)
 {
     std::printf("# 5. ecuio_signal_file_load_with, a set's bounds\n");
@@ -469,7 +434,6 @@ void loader(unsigned modules, unsigned reps)
     }
 }
 
-/* 6: a variant's written copy, bytes for each signal */
 void copy_line(const char* name, ecuio_plugin_t* plugin)
 {
     const ecuio_signal_file_t* f = ecuio_plugin_variant_file(plugin, 0);
@@ -547,7 +511,6 @@ void written_copies(unsigned modules)
     ecuio_plugin_free(car);
 }
 
-/* A generated set loaded and registered as a profile, then undone */
 struct Loaded {
     ecuio_signal_file_t* file = nullptr;
     const ecuio_signal_set_t* set = nullptr;
@@ -588,8 +551,6 @@ struct Loaded {
     bool ok() const { return registered; }
 };
 
-/* A set whose requests all fit one rotation (a session asks 1024 at
- * most; past that it asks only what is picked): every row is asked */
 void whole_rotation(unsigned modules, unsigned reps)
 {
     std::printf("# 3b. a set the rotation holds whole\n");
@@ -606,7 +567,6 @@ void whole_rotation(unsigned modules, unsigned reps)
     close(w);
 }
 
-/* The generated set, run through 2 to 4 */
 bool car_sized(unsigned signals, unsigned modules, unsigned reps)
 {
     Loaded car(signals, modules, "bench-car");
@@ -622,7 +582,6 @@ bool car_sized(unsigned signals, unsigned modules, unsigned reps)
     close(w);
     return ok;
 }
-
 } // namespace
 
 int main(int argc, char** argv)

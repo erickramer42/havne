@@ -1,12 +1,7 @@
-// File/layer: tests/test_obd2_scan.cpp | GTest, UNIT tier, headless, all
-//             platforms (pure data + decoder + request engine: no
-//             transport)
-// Testing: UNIT (test_obd2): this file's suites
 
 #include "test_obd2_support.h"
 
 namespace {
-
 ecuio_reply answer_did(ecuio_request_engine* e, uint32_t c, uint16_t did,
                        int64_t now)
 {
@@ -14,7 +9,6 @@ ecuio_reply answer_did(ecuio_request_engine* e, uint32_t c, uint16_t did,
                               static_cast<uint8_t>(did), 0x12, 0x34};
     return ecuio_engine_on_frame(e, c, reply, sizeof(reply), now, nullptr);
 }
-
 } // namespace
 
 TEST(RequestEngineTest, ScanFirstAsksEveryDidBeforeTheRotation)
@@ -164,12 +158,7 @@ TEST(RequestEngineTest, ScanFindingAPolledDidAddsNoSecondRequest)
     }
 }
 
-/* ---------- uds-generic: the ?did= grammar and the set it builds ---------- */
-
 namespace {
-
-/* Splits a query (the text after the URI's '?') and builds the
- * uds-generic set from its did= keys, as create does. */
 ecuio_status_t build_uds(const std::string& query, ecuio_uds_session* out)
 {
     ecuio_uri_query q;
@@ -179,7 +168,6 @@ ecuio_status_t build_uds(const std::string& query, ecuio_uds_session* out)
     return ecuio_uds_build(q, out);
 }
 
-/* The requests the set's polled head derives on its own channels. */
 uint32_t derived_requests(const ecuio_uds_session& u)
 {
     uint32_t rx[ECUIO_MAX_CHANNELS] = {};
@@ -194,7 +182,6 @@ uint32_t derived_requests(const ecuio_uds_session& u)
                                     nullptr));
     return e.count;
 }
-
 } // namespace
 
 TEST(UdsGenericTest, RangesAreScannedAndRepeatsKeptOnce)
@@ -276,7 +263,6 @@ TEST(UdsGenericTest, RefusalsNameTheirCause) {
         "i32, not '";
     const char* const ecu =
         "?did= needs an ECU response ID of 9 to 7FF, or 29-bit 18DAxxyy, not '";
-    /* One ECU more than a set holds, each on a reply ID of its own */
     std::string crowd = "did=";
     for (unsigned i = 0; i <= ECUIO_MAX_CHANNELS; ++i) {
         char item[16];
@@ -324,7 +310,6 @@ TEST(UdsGenericTest, RefusalsNameTheirCause) {
         EXPECT_EQ(std::string(ecuio_last_error_detail()), c.detail) << c.query;
     }
 
-    /* One DID to poll past the engine's table */
     std::string many = "did=";
     for (unsigned i = 0; i <= ECUIO_PROFILE_MAX_REQUESTS; ++i) {
         char one[8];
@@ -340,7 +325,6 @@ TEST(UdsGenericTest, RefusalsNameTheirCause) {
              ECUIO_PROFILE_MAX_REQUESTS + 1u, ECUIO_PROFILE_MAX_REQUESTS);
     EXPECT_STREQ(ecuio_last_error_detail(), detail);
 
-    /* At the limits, and other keys beside did=, it builds */
     many.erase(many.rfind(','));
     ASSERT_EQ(build_uds(many + "&profile=uds-generic", &u), ECUIO_OK);
     EXPECT_EQ(u.polled, ECUIO_PROFILE_MAX_REQUESTS);

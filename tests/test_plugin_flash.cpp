@@ -9,7 +9,6 @@
 #include "plugin_flash_support.h"
 
 namespace {
-
 using conversation_test::bytes;
 using conversation_test::Folder;
 using conversation_test::folder_of;
@@ -84,7 +83,6 @@ Plugin loaded(const Flash& f)
     EXPECT_EQ(s, ECUIO_OK) << ecuio_last_error_detail();
     return p;
 }
-
 } // namespace
 
 TEST(PluginOperationTest, AFlashReadsBackPackedAndFromAFolder)

@@ -1,9 +1,3 @@
-// File/layer: tests/test_recording_keys.cpp | C++17, Qt-free, every platform
-// Testing: UNIT: RecordingKeysTest (test_core): a recording that keeps
-//          each signal under its key (format 4, ADR-0065): the
-//          reader's signals and find, the frames open with a signal
-//          file, the CSV exports' key column and head cells, the folder
-//          copy, and the health report's values by key
 
 #include <gtest/gtest.h>
 
@@ -28,7 +22,6 @@ namespace fs = std::filesystem;
 namespace rows = ecuio_recording_rows;
 
 namespace {
-
 const char kBom[] = "\xEF\xBB\xBF";
 const char kRpm1[] = "7E8:410C:2.0:16";
 const char kRpm2[] = "7E9:410C:2.0:16";
@@ -135,7 +128,7 @@ struct Exported {
     ecuio_status_t rc = ECUIO_ERR_NOT_IMPLEMENTED;
     ecuio_export_report_t report{};
     std::string detail;
-    std::vector<std::string> lines; /* line ends dropped */
+    std::vector<std::string> lines;
 
     Exported(const Folder& f, uint32_t layout,
              const std::vector<const char*>& columns = {},

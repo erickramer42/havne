@@ -1,11 +1,3 @@
-// File/layer: tests/test_elm327_consent.cpp | GTest, HARNESS tier,
-//             headless CI job (every platform)
-// Testing: HARNESS: Elm327SessionTest (test_elm327)
-//
-// Consent on the fake ELM327 (ADR-0066): the wire log names
-// a consent applied, or a part withheld for want of one, at start; and
-// an adapter set up to listen at attach is probed and set up again at
-// start once a consent made the session ask.
 
 #include "case_rows.h"
 #include "test_elm327_support.h"
@@ -21,12 +13,10 @@
 #include <vector>
 
 namespace {
-
 using conversation_session::give_and_apply;
 using conversation_session::made3;
 using conversation_session::print_prefix_of;
 
-/* A plugin registered for a case, its profile gone before it is */
 struct Registered {
     conversation_test::Plugin plugin;
     char name[ECUIO_PROFILE_NAME_MAX + 1] = {};
@@ -45,8 +35,6 @@ struct Registered {
     Registered& operator=(const Registered&) = delete;
 };
 
-/* The wire log of one session over r's profile, consented or not,
- * started and closed */
 std::string log_of(const char* dir, Registered& r, bool consented)
 {
     const LogDir logs(dir);
@@ -185,8 +173,6 @@ TEST_F(Elm327SessionTest, AConsentAfterAPassiveSetupProbesAtStart)
     CASE_ROWS_RUN(consent_after);
 }
 
-/* A passive plugin over two modules: the engine ECU and one the probe
- * never hears */
 static conversation_test::Made made3_with_bcm()
 {
     conversation_test::Made m = made3(true);
@@ -195,7 +181,6 @@ static conversation_test::Made made3_with_bcm()
     return m;
 }
 
-/* The modules whose open reasons hold RANGE, once the worker reports */
 static uint32_t range_of(ecuio_session_t* s)
 {
     ecuio_session_info_t info{};
@@ -235,9 +220,6 @@ static size_t count_of(const std::string& text, const std::string& what)
     return n;
 }
 
-/* The start's probe refused (the functional header answered '?'): one
- * line, the refusal's words; every module stays in range and the session
- * runs */
 TEST_F(Elm327SessionTest, ARefusedStartProbeWritesOneLine)
 {
     Registered r(made3_with_bcm());
@@ -264,7 +246,6 @@ TEST_F(Elm327SessionTest, ARefusedStartProbeWritesOneLine)
     EXPECT_EQ(count_of(log, "refused"), 0u) << log;
 }
 
-/* The probe switched off: no probe at start and no probe line */
 TEST_F(Elm327SessionTest, NoProbeLineWhenTheStartProbeIsOff)
 {
     Registered r(made3_with_bcm());
@@ -289,5 +270,4 @@ TEST_F(Elm327SessionTest, NoProbeLineWhenTheStartProbeIsOff)
     EXPECT_EQ(log.find("emissions probe"), std::string::npos) << log;
     EXPECT_EQ(log.find("start's probe"), std::string::npos) << log;
 }
-
 } // namespace

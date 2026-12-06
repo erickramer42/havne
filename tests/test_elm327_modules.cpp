@@ -1,9 +1,3 @@
-// File/layer: tests/test_elm327_modules.cpp | test_elm327, Qt-free
-// Testing: HARNESS: Elm327ModulesTest (the modules a session opens by the
-//          pick and the start's probe on the fake ELM327: the support
-//          report's CLOSED and NO_ROOM flags and open_reasons, the info's
-//          module_budget, an undeclared answerer joining, the receive
-//          filter following the open modules; ADR-0065)
 
 #include "test_elm327_support.h"
 
@@ -14,17 +8,12 @@
 #include <vector>
 
 namespace {
-
 class Elm327ModulesTest : public ::testing::Test
 {
 protected:
     fake_elm327::installed fake_;
 };
 
-/* The engine ECU (the one answer to the start's probe) and two modules
- * outside the emissions range, each with a DID: their signals 20000,
- * 20001 and 20002. The fake's ECUs answer only 7E0-7E7's requests, so the
- * two are judged by what is typed to them */
 struct ThreeModules {
     ThreeModules()
     {
@@ -44,8 +33,6 @@ ecuio_channel_support_t support_of(ecuio_session_t* s, uint32_t c)
     return sup;
 }
 
-/* Whether the support reports' flags (CLOSED, NO_ROOM) read want[c] for
- * every channel within the time */
 bool states_reach(ecuio_session_t* s, const std::vector<uint32_t>& want)
 {
     const uint32_t mask = ECUIO_SUPPORT_CLOSED | ECUIO_SUPPORT_NO_ROOM;
@@ -60,13 +47,8 @@ bool states_reach(ecuio_session_t* s, const std::vector<uint32_t>& want)
         },
         5000);
 }
-
 } // namespace
 
-/* The adapter's receive filter passes the open modules: typed again
- * when a pick closes one and opens another. 0x7E8 (the probe's) and
- * 0x7B8 take the mask 7AF, which 0x7B9 doesn't pass; 0x7E8 and 0x7B9
- * take 7AE */
 TEST_F(Elm327ModulesTest, TheReceiveFilterFollowsTheOpenModules)
 {
     ThreeModules modules;
@@ -79,7 +61,6 @@ TEST_F(Elm327ModulesTest, TheReceiveFilterFollowsTheOpenModules)
     ASSERT_TRUE(states_reach(s.s, {0, 0, ECUIO_SUPPORT_CLOSED}));
     ASSERT_TRUE(wait_for([] { return fake_count("ATCF7A8") >= 1; }, 5000));
     EXPECT_GE(fake_count("ATCM7AF"), 1u) << "the two open modules' filter";
-    /* The record holds the first commands: begin it again */
     (void)on_fake<int>([](fake_elm327::adapter& a) {
         a.commands = 0;
         return 0;
@@ -91,9 +72,6 @@ TEST_F(Elm327ModulesTest, TheReceiveFilterFollowsTheOpenModules)
         << "the filter never followed the pick";
 }
 
-/* The start's probe (request_probe.h): the engine ECU answers the
- * functional 01 00, and a set that doesn't declare it gains it as a
- * module, open for RANGE with nothing of its own asked */
 TEST_F(Elm327ModulesTest, AnUndeclaredAnswererJoinsTheTable)
 {
     ThreeModules modules;

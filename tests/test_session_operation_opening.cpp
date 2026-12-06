@@ -9,7 +9,6 @@
 #include <vector>
 
 namespace {
-
 using engine_talk_test::Bytes;
 using engine_talk_test::kMs;
 using kernel_test::Kernel;
@@ -27,7 +26,6 @@ const Bytes kEntry = {0x10, 0x02};
 const Bytes kLeave = {0x10, 0x01};
 const Bytes kSeed = {0x27, 0x01};
 
-/* The engine ECU as the sim's bootloader (boot=), its numbers the case's */
 void boot(Bench& b, uint32_t burst, int64_t switch_us)
 {
     b.node.s.kernel.on = true;
@@ -210,7 +208,7 @@ CASE_ROW(programming_run, a_pending_answer_is_waited_for_the_modules_p2_star,
                 a->frames = {sim_memory_test::nrc(0x23, 0x78), b.node.ask(q)};
                 a->pending_us = 6000 * kMs;
                 a->timed = true;
-                b.node.s.heard_us = b.now + a->pending_us; /* its own 78s */
+                b.node.s.heard_us = b.now + a->pending_us;
                 return true;
             }
             return false;
@@ -222,8 +220,6 @@ CASE_ROW(programming_run, a_pending_answer_is_waited_for_the_modules_p2_star,
     }
 }
 
-/* The plan's pauses are floors: the seed waits unlock_pause_ms after the
- * entry, the first step step_pause_ms after the key's answer */
 TEST(SessionOperationTest, ThePausesAreFloorsBeforeTheSeedAndTheFirstStep)
 {
     Bench b;
@@ -270,9 +266,6 @@ TEST(SessionOperationTest, ThePausesAreFloorsBeforeTheSeedAndTheFirstStep)
         << "a cancel ends the pause at once";
 }
 
-/* A seed answered 7F 27 37 (or the bootloader's too-early one) counts
- * nothing: the word goes again once the level's delay allows, under the
- * one mark, up to the ceiling */
 TEST(SessionOperationTest, ASeedAnsweredDelayIsAskedAgainUnderOneMark)
 {
     const struct {
@@ -475,5 +468,4 @@ TEST(SessionOperationTest, AProgrammingRunTakesTheConversationsSession)
 {
     CASE_ROWS_RUN(programming_run);
 }
-
 } // namespace

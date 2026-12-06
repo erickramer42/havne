@@ -1,5 +1,3 @@
-// File/layer: tests/test_plugin_support.h | C++17, Qt-free, every platform
-// Testing: UNIT: PluginTest (test_signals)
 
 #ifndef ECUIO_TEST_PLUGIN_SUPPORT_H
 #define ECUIO_TEST_PLUGIN_SUPPORT_H
@@ -25,7 +23,6 @@
 #include "test_paths.h"
 
 namespace plugin_test {
-/* A folder package in memory: manifest.json and the files by path */
 struct Folder {
     std::map<std::string, std::string> files;
     std::vector<std::string> asked;
@@ -59,14 +56,11 @@ inline std::string slurp(const std::string& path)
     EXPECT_TRUE(in.good()) << path;
     std::ostringstream s;
     s << in.rdbuf();
-    /* A checkout may carry CRLF; the cases below edit the text by its LF
-     * lines, and the loader reads either */
     std::string text = s.str();
     text.erase(std::remove(text.begin(), text.end(), '\r'), text.end());
     return text;
 }
 
-/* The example plugin's folder, as its files are on disk */
 inline Folder example_folder()
 {
     const std::string root = std::string(ECUIO_PLUGINS_DIR) + "/example-sim/";
@@ -126,8 +120,6 @@ inline std::string folder_refusal(Folder& f)
     return ecuio_last_error_detail();
 }
 
-/* A small packed plugin: one data file, one variant; parts replaced by
- * the cases below */
 inline std::string
 packed(const std::string& head, const std::string& data,
        const std::string& variants = R"([{"id": "base", "files": ["a.json"]}])",

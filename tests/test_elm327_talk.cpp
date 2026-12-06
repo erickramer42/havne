@@ -1,14 +1,3 @@
-// File/layer: tests/test_elm327_talk.cpp | GTest, HARNESS tier, headless
-//             CI job (every platform)
-// Testing: HARNESS: Elm327TalkTest (test_elm327)
-//
-// A talk through an ELM327 session (ADR-0066), handed over by
-// the test seam (ecuio_session_test_talk), against the fake ELM327
-// (fake_elm327.h), whose engine ECU answers 27 as the simulated ECU does,
-// strict for these cases. An ELM327 sends a request of one frame, so a
-// talk is 7 bytes at most: it is typed whole, with no response-count
-// digit, and a longer one is never typed. Between a seed and its key
-// nothing is typed.
 
 #include <gtest/gtest.h>
 
@@ -25,10 +14,8 @@
 #include <vector>
 
 namespace {
-
 using Bytes = std::vector<uint8_t>;
 
-/* The seam's numbers (internal.h) */
 constexpr int kPlain = 0;
 constexpr int kSeed = 1;
 constexpr int kKey = 2;
@@ -43,20 +30,14 @@ constexpr char kPort[] = "COM7";
 constexpr char kPort[] = "/dev/fake-elm327";
 #endif
 
-/* One DID of the session's own and two it scans (the ECU has neither of
- * those), in the extended session security access answers in; ?gap=
- * spaces the requests, so the fake's first records hold a case's talks */
 const std::string kUri = std::string("elm327://") + kPort +
                          "?profile=uds-generic&did=1E1C&did=1E1D-1E1E"
                          "&session=03&identify=0&diagnose=0&gap=100";
-/* One DID, and tester present after half a second with nothing sent */
 const std::string kKeepAlive = std::string("elm327://") + kPort +
                                "?profile=uds-generic&did=1E1C&session=03"
                                "&keepalive_ms=500&identify=0&diagnose=0"
                                "&gap=100";
 
-/* A plain talk the engine ECU answers in one frame, in any session: a
- * guest's read (core's own 10 03 and 3E 00 are no talk) */
 const Bytes kRead = {0x22, 0x1E, 0x1C};
 const Bytes kGated = {0x22, 0xD2, 0x10};
 const Bytes kGatedData = {0x62, 0xD2, 0x10, 0x4B, 0x2D};
@@ -67,7 +48,6 @@ struct Ended {
     uint8_t nrc = 0;
 };
 
-/* The engine ECU's whole replies the session delivered */
 struct Replies {
     std::mutex mutex;
     std::vector<Bytes> got;
@@ -114,7 +94,6 @@ std::string hex_of(const Bytes& b)
     return s;
 }
 
-/* What the adapter was sent, in order (the fake's first records) */
 std::vector<std::string> typed()
 {
     std::vector<std::string> out;
@@ -126,8 +105,6 @@ std::vector<std::string> typed()
     return out;
 }
 
-/* How often command was typed exactly, and the header (the last AT SH)
- * its first went out under */
 uint32_t typed_exactly(const std::string& command, std::string* header)
 {
     uint32_t n = 0;
@@ -177,8 +154,6 @@ protected:
         ASSERT_EQ(ecuio_session_start(session), ECUIO_OK);
     }
 
-    /* Hands the session a talk for the engine ECU and waits for its
-     * result */
     bool talk(const Bytes& pdu, uint8_t echo, int kind, Ended* out,
               uint32_t window_ms = 1000)
     {
@@ -200,7 +175,6 @@ protected:
         return false;
     }
 
-    /* The session's link state, once it is want or the budget is spent */
     int32_t state_after_waiting_for(int32_t want, int budget_ms)
     {
         const auto deadline = std::chrono::steady_clock::now() +
@@ -218,7 +192,6 @@ protected:
     }
 };
 
-/* What was typed straight after command's first time, "" for nothing yet */
 std::string typed_after(const std::string& command)
 {
     const std::vector<std::string> all = typed();
@@ -229,7 +202,6 @@ std::string typed_after(const std::string& command)
     }
     return "";
 }
-
 } // namespace
 
 TEST_F(Elm327TalkTest, ASeedAndItsKeyAreTypedWholeWithNoCountDigitAndUnlock)
@@ -254,8 +226,6 @@ TEST_F(Elm327TalkTest, ASeedAndItsKeyAreTypedWholeWithNoCountDigitAndUnlock)
     EXPECT_TRUE(replies.has(kGatedData))
         << "the gated DID answers once unlocked";
 
-    /* Each typed once, as its bytes alone: the session's own one-shot (a
-     * scanned DID) carries a response-count digit, a talk none */
     const auto deadline =
         std::chrono::steady_clock::now() + std::chrono::seconds(3);
     while (typed_exactly("221E1D1", nullptr) == 0 &&
@@ -282,9 +252,6 @@ TEST_F(Elm327TalkTest, ASeedAndItsKeyAreTypedWholeWithNoCountDigitAndUnlock)
     EXPECT_EQ(state, ECUIO_OK);
 }
 
-/* The key comes 2.5 s after its seed, with tester present due after half
- * a second and the session's read every 100 ms: nothing is typed in
- * between, and the strict ECU unlocks. */
 TEST_F(Elm327TalkTest, NothingIsTypedBetweenASeedAndItsKey)
 {
     ASSERT_NO_FATAL_FAILURE(start_session(kKeepAlive));
@@ -306,8 +273,6 @@ TEST_F(Elm327TalkTest, NothingIsTypedBetweenASeedAndItsKey)
     EXPECT_EQ(state, ECUIO_OK) << "a window's quiet is no quiet link";
 }
 
-/* While the link isn't OK no window stands: a key offered across a
- * port's failure is refused. */
 TEST_F(Elm327TalkTest, APortsFailureEndsTheWindow)
 {
     ASSERT_NO_FATAL_FAILURE(start_session());
@@ -326,8 +291,6 @@ TEST_F(Elm327TalkTest, APortsFailureEndsTheWindow)
     EXPECT_EQ(typed_exactly(hex_of(key), nullptr), 0u);
 }
 
-/* A session whose requests go to the functional address (?txid=0x7DF):
- * attach marks the channel, so it takes no seed. */
 TEST_F(Elm327TalkTest, AFunctionalChannelTakesNoSeed)
 {
     ASSERT_NO_FATAL_FAILURE(
@@ -348,8 +311,6 @@ TEST_F(Elm327TalkTest, AFunctionalChannelTakesNoSeed)
 TEST_F(Elm327TalkTest, SevenBytesAreTypedAndEightNever)
 {
     ASSERT_NO_FATAL_FAILURE(start_session());
-    /* Three DIDs in one read: whatever the ECU makes of it, what the case
-     * reads is the request typed */
     const Bytes seven = {0x22, 0xD3, 0x01, 0xD3, 0x02, 0xD3, 0x03};
     Ended e;
     ASSERT_TRUE(talk(seven, 3, kPlain, &e));
@@ -362,7 +323,6 @@ TEST_F(Elm327TalkTest, SevenBytesAreTypedAndEightNever)
     ASSERT_TRUE(talk(eight, 3, kPlain, &e));
     EXPECT_EQ(e.offer, kTooLong) << "an ELM327 sends one frame";
     EXPECT_EQ(e.end, 0);
-    /* the session goes on, and nothing of the eight was typed */
     ASSERT_TRUE(talk(kRead, 3, kPlain, &e));
     EXPECT_EQ(e.end, kAnswered);
     for (const std::string& c : typed()) {
@@ -374,7 +334,6 @@ TEST_F(Elm327TalkTest, NothingOutsideTheCeilingIsTyped)
 {
     ASSERT_NO_FATAL_FAILURE(start_session());
     Ended e;
-    /* the last: a 27 that is no seed */
     for (const Bytes& pdu :
          {Bytes{0x2E, 0xF1, 0x90, 0x00}, Bytes{0x10, 0x02}, Bytes{0x31, 0x01},
           Bytes{0x27, 0x81}, Bytes{0x14, 0xFF, 0xFF, 0xFF},
@@ -392,7 +351,7 @@ TEST_F(Elm327TalkTest, NothingOutsideTheCeilingIsTyped)
             continue;
         }
         EXPECT_TRUE(c.rfind("1003", 0) == 0 || c.rfind("22", 0) == 0 ||
-                    c.rfind("3E00", 0) == 0 || c == "0100") /* the probe */
+                    c.rfind("3E00", 0) == 0 || c == "0100")
             << c << " was typed";
     }
 }

@@ -1,10 +1,3 @@
-// File/layer: tests/test_pacing_stall.cpp | test_pacing, Qt-free, C++17
-// Testing: UNIT: PacingTest (test_pacing)
-//
-// v0.8.0's Dashboard stall as a whole scenario on the pacing bench
-// (tests/pacing_bench.h): several modules through an adapter's model,
-// judged by what the user saw, each picked signal's update interval
-// (cli/summary_lines.h's tally, its P50 read at an eighth octave's top).
 
 #include "pacing_bench.h"
 #include "uds_generic.h"
@@ -21,7 +14,6 @@
 #include <vector>
 
 namespace {
-
 pacing::sim_timing car_idle()
 {
     pacing::sim_timing t;

@@ -1,11 +1,7 @@
-// File/layer: tests/test_signal_file_gauge.cpp | C++17, Qt-free, every platform
-// Testing: UNIT: SignalFileTest (test_signals)
 
 #include "test_signal_file_support.h"
 
 namespace {
-
-/* An 8-bit signal in deg C reading -40 to 215, with the JSON after "gauge" */
 std::string gauged(const std::string& gauge)
 {
     return one(
@@ -13,11 +9,8 @@ std::string gauged(const std::string& gauge)
         R"("field":{"byte":0},"offset":-40,"unit":"degC","gauge":)" +
         gauge + "}");
 }
-
 } // namespace
 
-// A field must end within the 4096 bytes a reply holds; one ending at the
-// last byte loads
 TEST(SignalFileTest, AFieldEndingPastTheReplyIsRefused)
 {
     const auto signal = [](const std::string& kind, const std::string& field) {
@@ -50,9 +43,6 @@ TEST(SignalFileTest, AFieldEndingPastTheReplyIsRefused)
     }
 }
 
-// A def's key is the file's own name for it, the inverse of find: each
-// own def names its key, and a base set's def (extends), another set's
-// def with the same ID, a copy, and NULLs give ""
 TEST(SignalFileTest, EachOwnDefNamesItsKeyAndNoOtherDefDoes)
 {
     File f = load(kExample);
@@ -81,7 +71,6 @@ TEST(SignalFileTest, EachOwnDefNamesItsKeyAndNoOtherDefDoes)
                  "boost")
         << "a computed def has its key too";
 
-    /* By address, never by ID: a copy and another file's def aren't it */
     const ecuio_signal_def_t copy = *ecuio_signal_file_find(f.get(), "tft");
     EXPECT_STREQ(ecuio_signal_file_key(f.get(), &copy), "");
     File other = load(kExample);
@@ -93,7 +82,6 @@ TEST(SignalFileTest, EachOwnDefNamesItsKeyAndNoOtherDefDoes)
     EXPECT_STREQ(ecuio_signal_file_key(nullptr, &copy), "");
     EXPECT_STREQ(ecuio_signal_file_key(f.get(), nullptr), "");
 
-    /* A file that extends nothing: every def is its own, each keyed */
     File alone = load(one(kNumber));
     ASSERT_NE(alone, nullptr) << ecuio_last_error_detail();
     const ecuio_signal_set_t* s = ecuio_signal_file_set(alone.get());
@@ -145,8 +133,6 @@ TEST(SignalFileTest, EveryGaugeRefusalSaysWhy)
 }
 
 namespace {
-
-/* A file with a source block of the given members */
 std::string sourced(const std::string& members)
 {
     return R"({"havne_signals":1,"name":"Sourced","source":{)" + members +
@@ -162,7 +148,6 @@ ecuio_signal_source_t source_of(const File& f)
     EXPECT_EQ(ecuio_signal_file_source(f.get(), &s), ECUIO_OK);
     return s;
 }
-
 } // namespace
 
 TEST(SignalFileTest, ItsSourceRefusesWhatItCantFill)
@@ -171,7 +156,6 @@ TEST(SignalFileTest, ItsSourceRefusesWhatItCantFill)
     ASSERT_TRUE(f) << ecuio_last_error_detail();
     ecuio_signal_source_t s{};
     s.struct_size = sizeof s;
-    /* Each refusal says why: no earlier call's words are left to read */
     const auto stale = [] {
         ecuio_signal_file_t* bad = nullptr;
         EXPECT_EQ(ecuio_signal_file_load("{", 1, &bad),
@@ -199,9 +183,6 @@ TEST(SignalFileTest, ItsSourceRefusesWhatItCantFill)
     EXPECT_EQ(s.struct_size, sizeof s - 1) << "untouched";
 }
 
-// Creative Commons' share-alike licenses, as SPDX writes them in any
-// case or with spaces; any other license, or a name inside a longer
-// word, isn't
 TEST(SignalFileTest, AShareAlikeLicenseIsKnownInEachSpelling)
 {
     const struct {

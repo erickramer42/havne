@@ -1,10 +1,3 @@
-// File/layer: tests/bench_car_set.h | bench_car's generator, Qt-free, C++17
-// Testing: none (a measurement's input, not in ctest); bench_car checks the
-//          loaded set holds the counts asked
-//
-// A format 2 signal file for a car-sized set with no car: made-up
-// modules and DIDs, signals dealt round-robin over the modules, every
-// tenth one computed (so the computed path is in the loader's figures).
 
 #ifndef ECUIO_TESTS_BENCH_CAR_SET_H
 #define ECUIO_TESTS_BENCH_CAR_SET_H
@@ -18,12 +11,8 @@
 #include <string>
 
 namespace bench_car_set {
-
-/* Numbers a module may ask, kept under ECUIO_MODULE_MAX_REQUESTS */
 constexpr unsigned kMostPerModule = 1000;
 
-/* The modules a file of n signals needs when wanted is too few to stay
- * within a module's requests (nine of ten signals are numbers) */
 inline unsigned modules_for(unsigned n, unsigned wanted)
 {
     const unsigned least = (n + kMostPerModule - 1) / kMostPerModule;
@@ -42,9 +31,6 @@ inline std::string key_of(unsigned k, unsigned modules)
     return key;
 }
 
-/* Signal k's module is k % modules; its DID is its place in the module.
- * Module 0 is the engine ECU on 7E8 and 7E0, the rest are 0x520 + n
- * and 0x500 + n. */
 inline std::string file(unsigned n, unsigned wanted_modules)
 {
     const unsigned modules = modules_for(n, wanted_modules);
@@ -80,7 +66,6 @@ inline std::string file(unsigned n, unsigned wanted_modules)
     }
     return s + "]}";
 }
-
 } // namespace bench_car_set
 
 #endif // ECUIO_TESTS_BENCH_CAR_SET_H

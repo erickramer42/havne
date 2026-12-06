@@ -1,5 +1,3 @@
-// File/layer: tests/test_signals.cpp | GTest, core signal tests, C++17, Qt-free
-// Testing: UNIT: SignalDecodeTest, SignalsTest (test_signals)
 
 #include "test_signals_support.h"
 
@@ -18,15 +16,12 @@ TEST_F(SignalDecodeTest, ValidateSignal_NameUnitDecimals)
     ecuio_signal_def_t signal = {};
     signal.kind = ECUIO_VALUE_UINT;
     signal.bit_length = 8;
-    /* Fill ALL 32 bytes with non-null chars: no room for terminator */
-    /* Intentional: tests validator's handling of unterminated strings */
     for (size_t i = 0; i < sizeof(signal.name); ++i) {
         signal.name[i] = 'A';
     }
 
     EXPECT_EQ(ecuio_validate_signal(&signal), ECUIO_VALIDATE_ERR_NAME);
 
-    /* The unit the same way, and at most 3 decimal places */
     signal.name[sizeof(signal.name) - 1] = '\0';
     memset(signal.unit, 'u', sizeof(signal.unit));
     EXPECT_EQ(ecuio_validate_signal(&signal), ECUIO_VALIDATE_ERR_UNIT);
@@ -37,8 +32,6 @@ TEST_F(SignalDecodeTest, ValidateSignal_NameUnitDecimals)
 
 TEST_F(SignalDecodeTest, ThreeByteMuxKeyGatesAndDecodes)
 {
-    /* A 62 <DID> response: the service echo and a 2-byte identifier,
-     * one key, first byte most significant. Every key byte counts. */
     ecuio_signal_def_t signal = {};
     signal.kind = ECUIO_VALUE_UINT;
     signal.byte_order = ECUIO_BYTE_ORDER_BE;
@@ -69,22 +62,17 @@ TEST_F(SignalDecodeTest, ThreeByteMuxKeyGatesAndDecodes)
             << "key byte " << i;
     }
 
-    /* A fourth key byte is past the limit: the gate never applies the
-     * def and decode refuses it as a bad parameter. */
     signal.mux_length = 4;
     signal.mux_key = 0x62123401u;
     EXPECT_EQ(ecuio_def_applies_to_frame(&signal, &f), 0);
     EXPECT_EQ(ecuio_decode_signal(&signal, f.data, f.data_length, &value), 3);
 
-    /* A key running past the payload is past the payload, as a value
-     * would be, even when the value fits. */
     signal.mux_length = 3;
     signal.mux_key = 0x621234u;
     signal.mux_offset = 3;
     EXPECT_EQ(ecuio_decode_signal(&signal, f.data, f.data_length, &value),
               ECUIO_DECODE_ERR_PAST_PAYLOAD);
 
-    /* The gate reads a data_length past data[] as the whole of it. */
     signal.mux_offset = 0;
     f.data_length = static_cast<uint16_t>(ECUIO_FRAME_DATA_MAX + 1u);
     EXPECT_EQ(ecuio_def_applies_to_frame(&signal, &f), 1);
@@ -413,10 +401,6 @@ TEST(SignalsTest, ValidatorAcceptsExactlyWhatTheDecoderDecodes)
     }
 }
 
-/* Each value exactly. 2^24 + 1 is the first integer a float can't hold (a
- * float result reads 16,777,216). A payload and a start_byte past byte 255
- * are 16 bits: narrowed to 8, 300 is 44, which holds 0xEE here. pi as
- * binary32 is 0x40490FDB in either order. A big-endian int sign-extends */
 TEST_F(SignalDecodeTest, EachNumberDecodesExactly)
 {
     struct Row {
@@ -522,4 +506,3 @@ TEST_F(SignalDecodeTest, EachNumberDecodesExactly)
     }
     EXPECT_NEAR(static_cast<double>(pi), 3.14159274, 1e-8);
 }
-

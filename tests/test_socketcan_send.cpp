@@ -1,6 +1,3 @@
-// File/layer: tests/test_socketcan_send.cpp | a request on its way out of a
-//             requesting socketcan:// session (ADR-0066)
-// Testing: UNIT: SocketCanSendTest (test_socketcan)
 
 #include "socketcan_send.h"
 
@@ -13,10 +10,9 @@
 #include <vector>
 
 namespace {
-
 using Bytes = std::vector<uint8_t>;
-constexpr uint32_t kTx = 0x7E0; /* the request's ID */
-constexpr uint32_t kRx = 0x7E8; /* the ECU's */
+constexpr uint32_t kTx = 0x7E0;
+constexpr uint32_t kRx = 0x7E8;
 
 isotp_can can(uint32_t id, std::initializer_list<uint8_t> bytes)
 {
@@ -42,7 +38,6 @@ Bytes bytes_of(const isotp_can& f)
     return Bytes(f.data, f.data + f.len);
 }
 
-/* Too big for a stack (isotp.h): kept off it, fresh for each case */
 isotp_tx& fresh_tx()
 {
     static isotp_tx t;
@@ -57,7 +52,6 @@ isotp_rx& fresh_rx()
     return r;
 }
 
-/* A send and the ECU's receiver across from it: what the ECU took whole */
 struct Wire {
     socketcan_send s;
     isotp_tx& tx = fresh_tx();
@@ -84,7 +78,6 @@ struct Wire {
         return step;
     }
 
-    /* The ECU's Flow Control, as the worker hands it over */
     socketcan_send_step flow(std::initializer_list<uint8_t> bytes, int64_t now)
     {
         socketcan_send_step step = socketcan_send_step::none;
@@ -112,7 +105,6 @@ const socketcan_send_step kNone = socketcan_send_step::none;
 const socketcan_send_step kFrame = socketcan_send_step::frame;
 const socketcan_send_step kLast = socketcan_send_step::last;
 const socketcan_send_step kFailed = socketcan_send_step::failed;
-
 } // namespace
 
 TEST(SocketCanSendTest, ARequestIsOneFrameOrAFirstFrameAndTheRest)
@@ -144,8 +136,6 @@ TEST(SocketCanSendTest, ARequestIsOneFrameOrAFirstFrameAndTheRest)
         EXPECT_TRUE(w2.s.active);
         EXPECT_EQ(w2.s.c, 2u);
         EXPECT_EQ(w2.s.r, 5);
-        /* Nothing more until the First Frame is echoed and the ECU's Flow
-         * Control has come */
         EXPECT_EQ(w2.next(true, 100), kNone) << "its echo is awaited";
         EXPECT_EQ(w2.next(false, 200), kNone) << "the Flow Control is owed";
         EXPECT_EQ(w2.flow({0x30, 0x00, 0x00}, 300), kNone);
@@ -167,14 +157,12 @@ TEST(SocketCanSendTest, TheFlowControlsBlockSizeAndStminSetThePace)
     Wire w;
     const Bytes pdu = counting(60);
     ASSERT_EQ(w.start(pdu, 0), kFrame);
-    /* two frames a block, 10 ms apart */
     ASSERT_EQ(w.flow({0x30, 0x02, 0x0A}, 1000), kNone);
     EXPECT_EQ(socketcan_send_due_us(w.s, w.tx), 1000) << "the first at once";
     EXPECT_EQ(w.next(false, 1000), kFrame);
     EXPECT_EQ(socketcan_send_due_us(w.s, w.tx), 11000);
     EXPECT_EQ(w.next(false, 10999), kNone) << "STmin has not passed";
     EXPECT_EQ(w.next(false, 11000), kFrame);
-    /* the block is out: Flow Control again, within N_Bs */
     EXPECT_EQ(w.next(false, 30000), kNone);
     EXPECT_EQ(socketcan_send_due_us(w.s, w.tx),
               11000 + ECUIO_ISOTP_N_BS_US + 1);
@@ -191,10 +179,6 @@ TEST(SocketCanSendTest, TheFlowControlsBlockSizeAndStminSetThePace)
     EXPECT_EQ(w.got, pdu);
 }
 
-/* A failed send says why, since each cause is something else to link
- * health: no Flow Control within N_Bs is one ECU's silence, an overflow
- * or a Flow Control that can't be followed its answer, and neither is a
- * write that failed. A new send starts with no cause of the last. */
 TEST(SocketCanSendTest, AFailedSendSaysWhy)
 {
     const Bytes pdu = counting(18);
@@ -215,7 +199,6 @@ TEST(SocketCanSendTest, AFailedSendSaysWhy)
     ASSERT_EQ(w.start(pdu, 0), kFrame);
     ASSERT_EQ(w.flow({0x3F, 0x00, 0x00}, 100), kFailed);
     EXPECT_EQ(w.s.why, kFlow) << "a flow status that can't be followed";
-    /* the tenth wait frame in a row: the ECU's answer too */
     Wire waits;
     int64_t now = 0;
     ASSERT_EQ(waits.start(pdu, now), kFrame);
@@ -225,11 +208,10 @@ TEST(SocketCanSendTest, AFailedSendSaysWhy)
     }
     ASSERT_EQ(waits.flow({0x31, 0x00, 0x00}, now), kFailed);
     EXPECT_EQ(waits.s.why, kFlow);
-    /* a send with nothing under way: no cause but the caller's own */
     Wire idle;
     ASSERT_EQ(idle.start(pdu, 0), kFrame);
     idle.tx.state = isotp_tx_state::idle;
-    idle.s.why = kFlow; /* whatever a send before left */
+    idle.s.why = kFlow;
     ASSERT_EQ(idle.next(false, 10), kFailed);
     EXPECT_EQ(idle.s.why, kWrite);
     {
@@ -259,11 +241,6 @@ TEST(SocketCanSendTest, AFailedSendSaysWhy)
 }
 
 namespace {
-
-/* A long talk whose send fails for why, as the worker fails it, a second
- * after the one before: the engine's talk offered, taken and its First
- * Frame sent, then socketcan_send_failed. The sender is free and the
- * talk settled unsent whatever the reason. */
 void fail_a_talk(ecuio_request_engine* e, link_health& h,
                  socketcan_send_why why)
 {
@@ -290,13 +267,8 @@ void fail_a_talk(ecuio_request_engine* e, link_health& h,
     ASSERT_TRUE(ecuio_engine_talk_take(e->chans[0].talk, &settled));
     EXPECT_EQ(settled.end, ecuio_talk_end::unsent);
 }
-
 } // namespace
 
-/* What a failed send counts for link health, by its reason: N_Bs is one
- * request unanswered (ten in a row a vehicle not responding, with no
- * episode), an overflow nothing at all, and a write a failed write with
- * its episode. */
 TEST(SocketCanSendTest, AFailedSendCountsByItsReason)
 {
     auto e = std::make_unique<ecuio_request_engine>();
@@ -357,12 +329,11 @@ TEST(SocketCanSendTest, OneSendAtATimeAndAnEndFreesTheSender)
         << "even one frame waits";
     EXPECT_EQ(w.s.c, 2u) << "the send under way is untouched";
     EXPECT_EQ(w.s.r, 5);
-    /* the frame before was never echoed: the worker ends the send */
     socketcan_send_end(w.s, w.tx);
     EXPECT_FALSE(w.s.active);
     EXPECT_EQ(socketcan_send_due_us(w.s, w.tx), INT64_MAX);
     EXPECT_EQ(w.next(false, 20), kNone);
-    w.ecu = isotp_rx(); /* the ECU's own N_Cr gave the first one up */
+    w.ecu = isotp_rx();
     w.got.clear();
     ASSERT_EQ(w.start(second, 30), kFrame);
     ASSERT_EQ(w.flow({0x30, 0x00, 0x00}, 30), kNone);
@@ -372,7 +343,6 @@ TEST(SocketCanSendTest, OneSendAtATimeAndAnEndFreesTheSender)
     }
     EXPECT_EQ(step, kLast);
     EXPECT_EQ(w.got, second);
-    /* a length ISO-TP can't carry never starts */
     EXPECT_EQ(
         socketcan_send_start(w.s, w.tx, 0, 0, kTx, second.data(), 0, 40, &f),
         kFailed);
@@ -395,7 +365,6 @@ TEST(SocketCanSendTest, OneSendAtATimeAndAnEndFreesTheSender)
         EXPECT_FALSE(socketcan_send_flow(
             w2.s, w2.tx, can(kRx, {0x10, 0x14, 0x62, 0xF1, 0x90}), 0, &step2));
         EXPECT_TRUE(w2.s.active);
-        /* a second Flow Control with none due is taken and changes nothing */
         ASSERT_EQ(w2.flow({0x30, 0x00, 0x00}, 100), kNone);
         EXPECT_EQ(w2.flow({0x32, 0x00, 0x00}, 100), kNone);
         EXPECT_TRUE(w2.s.active);

@@ -1,13 +1,8 @@
-// File/layer: tests/test_core_chains.cpp | GTest, UNIT tier, headless CI job
-// Testing: UNIT: CoreTest (test_core)
 
 #include "core_test_support.h"
 
 using namespace core_test;
 
-/* The validator's depths are a heap byte per program, taken only for a
- * set with a chain; no room is a code of its own, which registration
- * gives as out of memory, the registry unchanged */
 TEST(CoreTest, NoRoomToCheckAChainIsOutOfMemory)
 {
     static ChainSet chain;
@@ -37,9 +32,6 @@ TEST(CoreTest, NoRoomToCheckAChainIsOutOfMemory)
               ECUIO_ERR_UNKNOWN_PROFILE);
 }
 
-/* A computed signal carries no request: a focus on one keeps the number
- * defs under it asked, down its chain (ADR-0062), and parks every other
- * request */
 TEST(CoreTest, AFocusOnAComputedSignalKeepsItsLeavesAsked)
 {
     const std::string file = R"({"havne_signals": 2, "name": "Focus chain",
@@ -82,7 +74,7 @@ TEST(CoreTest, AFocusOnAComputedSignalKeepsItsLeavesAsked)
     for (uint32_t k = 0; k < e->count; ++k) {
         const ecuio_request& r = e->requests[k];
         if (r.len != 2 || r.bytes[0] != 0x01 || r.bytes[1] % 0x20 == 0) {
-            continue; /* a data PID's, not a bitmap's */
+            continue;
         }
         const bool leaf = r.bytes[1] == 0x0C || r.bytes[1] == 0x10;
         EXPECT_EQ(r.parked, leaf ? 0u : 1u)
@@ -96,8 +88,6 @@ TEST(CoreTest, AFocusOnAComputedSignalKeepsItsLeavesAsked)
     ecuio_signal_file_free(sf);
 }
 
-/* Reply timing (ADR-0042): a session with no rotation has no rows and
- * no clock, the count asked with capacity 0, and the NULLs refused */
 TEST(CoreTest, ASessionWithNoRotationHasNoTimingRows)
 {
     ecuio_session_t* session = nullptr;
@@ -131,12 +121,6 @@ TEST(CoreTest, ASessionWithNoRotationHasNoTimingRows)
     ecuio_session_destroy(session);
 }
 
-/* ADR-0039: the test car answers PID 55 with bank 1's byte alone,
- * so the bank 3
- * field is absent once ECUIO_ABSENT_AFTER_FRAMES replies have ended
- * before it, and leaves the list when a reply carries it. Bank 1 is
- * never absent; a session with no values callback judges nothing; the
- * list stays readable after close. */
 TEST(CoreTest, AFieldPastEveryReplyIsAbsent)
 {
     const uint16_t b3 = ECUIO_OBD2_PID_SIG_ID(0x55, 1);
@@ -200,8 +184,6 @@ TEST(CoreTest, AFieldPastEveryReplyIsAbsent)
     ecuio_session_destroy(session);
 }
 
-/* ADR-0027: the VIN a vehicle is known by: 09 02's text, else
- * F190's; letters and digits only, upper case, at 17 characters */
 TEST(CoreTest, TheVinIsService09sThenF190s)
 {
     const auto item = [](std::initializer_list<uint8_t> request,
@@ -262,7 +244,6 @@ TEST(CoreTest, TheVinIsService09sThenF190s)
               ECUIO_ERR_NULL_ARGUMENT);
 }
 
-/* The ids a values callback saw */
 struct SeenValues {
     std::mutex m;
     std::vector<uint16_t> ids;

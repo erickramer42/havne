@@ -1,9 +1,3 @@
-// File/layer: tests/test_signal_eval.cpp | C++17, Qt-free, every platform
-// Testing: UNIT: SignalExprTest (test_signals)
-//
-// A program worked out over a file's set from given values (ADR-0062):
-// ecuio_signal_file_evaluate held to the frame decoder's own values, the
-// number defs under a program, and what each says when it has no value.
 
 #include <gtest/gtest.h>
 #include <ecuio/core.h>
@@ -25,9 +19,6 @@
 #include <vector>
 
 namespace {
-
-/* Four one-byte numbers, a to d, on DIDs D100 to D103 of 7E8, then the
- * signals given */
 std::string did_file(const std::vector<std::string>& signals,
                      const std::string& head = "")
 {
@@ -57,7 +48,6 @@ uint16_t id_of(const ecuio_signal_file_t* f, const char* key)
     return def != nullptr ? def->id : uint16_t{0};
 }
 
-/* An expression of f compiled as a new signal's */
 ecuio_computed_t compiled(const ecuio_signal_file_t* f, const std::string& expr)
 {
     ecuio_expr_check_t out{};
@@ -78,7 +68,6 @@ ecuio_eval_input_t input(uint16_t id, double value, uint64_t age_us = 0)
     return in;
 }
 
-/* What an evaluation answered, its reserved room checked */
 ecuio_eval_result_t evaluated(const ecuio_signal_file_t* f,
                               const ecuio_computed_t& program,
                               const std::vector<ecuio_eval_input_t>& inputs)
@@ -111,7 +100,6 @@ ecuio_eval_result_t evaluated(const ecuio_signal_file_t* f,
     return out;
 }
 
-/* The number defs under a program, through the two-call contract */
 std::vector<uint16_t> leaves_of(const ecuio_signal_file_t* f,
                                 const ecuio_computed_t& program)
 {
@@ -131,11 +119,8 @@ std::vector<uint16_t> leaves_of(const ecuio_signal_file_t* f,
 }
 
 const uint64_t kSecond = 1000000;
-
 } // namespace
 
-// With no value, the result says why: the first leaf read without one,
-// and the bound a stale one is past; with every leaf in, the steps
 TEST(SignalExprTest, AnEvaluationWithNoValueSaysWhy)
 {
     File f = load(did_file({
@@ -154,20 +139,17 @@ TEST(SignalExprTest, AnEvaluationWithNoValueSaysWhy)
         evaluated(f.get(), sum, {input(a, 2), input(b, 3)});
     EXPECT_EQ(out.flags, ECUIO_EVAL_VALUE);
     EXPECT_EQ(out.value, 5.0);
-    /* Missing: none given, the first read; then the second */
     out = evaluated(f.get(), sum, {});
     EXPECT_EQ(out.why, ECUIO_EVAL_WHY_MISSING);
     EXPECT_EQ(out.leaf, a);
     out = evaluated(f.get(), sum, {input(a, 2)});
     EXPECT_EQ(out.why, ECUIO_EVAL_WHY_MISSING);
     EXPECT_EQ(out.leaf, b);
-    /* A NaN is no value given; an infinity is a value, judged by the steps */
     out = evaluated(
         f.get(), sum,
         {input(a, std::numeric_limits<double>::quiet_NaN()), input(b, 3)});
     EXPECT_EQ(out.why, ECUIO_EVAL_WHY_MISSING);
     EXPECT_EQ(out.leaf, a);
-    /* And it is the first given for its def: a second one doesn't count */
     out = evaluated(f.get(), sum,
                     {input(a, std::numeric_limits<double>::quiet_NaN()),
                      input(a, 2), input(b, 3)});
@@ -177,8 +159,6 @@ TEST(SignalExprTest, AnEvaluationWithNoValueSaysWhy)
         f.get(), sum,
         {input(a, std::numeric_limits<double>::infinity()), input(b, 3)});
     EXPECT_EQ(out.why, ECUIO_EVAL_WHY_NO_NUMBER);
-    /* Stale: a's own bound of a second, b's default of three; a value at
-     * its bound counts */
     out = evaluated(f.get(), sum,
                     {input(a, 2, kSecond), input(b, 3, 3 * kSecond)});
     EXPECT_EQ(out.value, 5.0);
@@ -190,8 +170,6 @@ TEST(SignalExprTest, AnEvaluationWithNoValueSaysWhy)
     EXPECT_EQ(out.why, ECUIO_EVAL_WHY_STALE);
     EXPECT_EQ(out.leaf, b);
     EXPECT_EQ(out.bound_us, uint64_t{ECUIO_VALUE_STALE_US});
-    /* Through a chain the leaves keep the bounds of the programs that
-     * read them, and the first without a value is named */
     out = evaluated(f.get(), over,
                     {input(a, 2, kSecond + 1), input(b, 3), input(c, 7)});
     EXPECT_EQ(out.why, ECUIO_EVAL_WHY_STALE);
@@ -201,31 +179,23 @@ TEST(SignalExprTest, AnEvaluationWithNoValueSaysWhy)
     EXPECT_EQ(out.leaf, c);
     out = evaluated(f.get(), over, {input(a, 2), input(b, 3), input(c, 7)});
     EXPECT_EQ(out.value, 2.5);
-    /* Every leaf in and still no number: the steps */
     out = evaluated(f.get(), over, {input(a, 2), input(b, 3), input(c, 5)});
     EXPECT_EQ(out.why, ECUIO_EVAL_WHY_NO_NUMBER);
     EXPECT_EQ(out.leaf, 0u);
 
-    /* An if's branch not taken needs no value, and a leaf only it reads
-     * is not why */
     const ecuio_computed_t pick = compiled(f.get(), "if(a > 10, b, c)");
     out = evaluated(f.get(), pick, {input(a, 11), input(b, 3)});
     EXPECT_EQ(out.value, 3.0);
     out = evaluated(f.get(), pick, {input(a, 9), input(b, 3)});
     EXPECT_EQ(out.why, ECUIO_EVAL_WHY_MISSING);
     EXPECT_EQ(out.leaf, c);
-    /* The rule is the first leaf read without a value, whatever branch
-     * wanted it */
     out = evaluated(f.get(), pick, {input(a, 9), input(c, 4)});
     EXPECT_EQ(out.value, 4.0);
 
-    /* What the program doesn't read is passed by; of two for one def the
-     * first counts */
     out = evaluated(f.get(), sum,
                     {input(d, 99), input(60000, 1), input(a, 2), input(a, 50),
                      input(b, 3), input(b, 70, 10 * kSecond)});
     EXPECT_EQ(out.value, 5.0);
-    /* A caller's own age bound on a checked program */
     ecuio_computed_t aged = compiled(f.get(), "a * 2");
     EXPECT_EQ(evaluated(f.get(), aged, {input(a, 4, 3 * kSecond)}).value, 8.0);
     aged.max_age_us[0] = 100000;
@@ -235,8 +205,6 @@ TEST(SignalExprTest, AnEvaluationWithNoValueSaysWhy)
     EXPECT_EQ(evaluated(f.get(), aged, {input(a, 4, 100000)}).value, 8.0);
 }
 
-// A program a caller made is judged before it is run: what the set's
-// validator would refuse of it in this set is refused here, in words
 TEST(SignalExprTest, AProgramTheSetWouldRefuseIsRefused)
 {
     const std::string text =
@@ -310,7 +278,6 @@ TEST(SignalExprTest, AProgramTheSetWouldRefuseIsRefused)
     p.input_ids[1] = id_of(f.get(), "e6");
     EXPECT_EQ(evaluated(f.get(), p, {input(id_of(f.get(), "a"), 1)}).value,
               1.0 + 8.0);
-    /* The deepest input counts, wherever it is among them */
     p = compiled(f.get(), "e + e6");
     EXPECT_EQ(evaluated(f.get(), p, {input(id_of(f.get(), "a"), 1)}).value,
               2.0 + 8.0);
@@ -318,7 +285,6 @@ TEST(SignalExprTest, AProgramTheSetWouldRefuseIsRefused)
     EXPECT_EQ(refused(p), "the program sits 9 computed signals deep: a chain "
                           "goes 8 deep at most");
 
-    /* The arguments themselves */
     ecuio_eval_result_t out{};
     out.struct_size = sizeof out;
     const ecuio_eval_input_t in = input(id_of(f.get(), "a"), 1);
@@ -349,7 +315,6 @@ TEST(SignalExprTest, AProgramTheSetWouldRefuseIsRefused)
         ECUIO_ERR_NULL_ARGUMENT);
     EXPECT_EQ(ecuio_signal_file_expr_leaves(f.get(), &good, nullptr, 2, &count),
               ECUIO_ERR_NULL_ARGUMENT);
-    /* A larger struct, a later core's caller */
     struct Grown {
         ecuio_eval_result_t result;
         uint32_t later[2];
@@ -363,7 +328,6 @@ TEST(SignalExprTest, AProgramTheSetWouldRefuseIsRefused)
     EXPECT_EQ(grown.later[0], 0xA5A5A5A5u);
 }
 
-// A diamond of chains, each def read by four above it, eight levels deep
 TEST(SignalExprTest, ADiamondOfChainsWorksOutToItsValue)
 {
     std::vector<std::string> signals;
@@ -391,12 +355,9 @@ TEST(SignalExprTest, ADiamondOfChainsWorksOutToItsValue)
         f.get(), top,
         {input(id_of(f.get(), "a"), 1), input(id_of(f.get(), "b"), 1),
          input(id_of(f.get(), "c"), 1), input(id_of(f.get(), "d"), 1)});
-    /* 4 at the leaves' sum, times 4 a level over eight levels */
     EXPECT_EQ(out.value, 4.0 * 16384.0);
 }
 
-// The four calls only read the file: two threads over one file agree
-// with one
 TEST(SignalExprTest, TwoThreadsEvaluateOneFileAtOnce)
 {
     File f = load(did_file(
@@ -459,8 +420,6 @@ TEST(SignalExprTest, TwoThreadsEvaluateOneFileAtOnce)
     EXPECT_EQ(wrong.load(), 0);
 }
 
-// An input's flags and reserved word are zero: the room is a later
-// core's, so this one refuses what it doesn't know, at any input given
 TEST(SignalExprTest, AnInputWithAFlagOrAReservedWordSetIsRefused)
 {
     File f = load(did_file({}));
@@ -488,7 +447,6 @@ TEST(SignalExprTest, AnInputWithAFlagOrAReservedWordSetIsRefused)
                       std::to_string(which % 2) +
                       " has a nonzero flags or reserved0: no flag is defined");
     }
-    /* An input past the count is not looked at */
     ecuio_eval_input_t in[2] = {input(a, 2), input(b, 3)};
     in[1].flags = 1;
     out = ecuio_eval_result_t{};

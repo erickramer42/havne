@@ -1,16 +1,8 @@
-// File/layer: tests/test_recording.cpp | test_core, Qt-free, C++17
-// Testing: UNIT: RecordingRowsTest, RecordingTest (test_core)
-//
-// Each case writes into a folder of its own under TEMP/TMPDIR, removed at
-// the end.
 
 #include "test_recording_support.h"
 
 namespace {
-
 } // namespace
-
-// ---- The parsers ----------------------------------------------------------
 
 TEST(RecordingRowsTest, NumbersParseWithAPointUnderAnyLocale)
 {
@@ -87,9 +79,6 @@ TEST(RecordingRowsTest, FieldsAreQuotedAsTheWriterQuotesThem)
     EXPECT_FALSE(
         rows::parse_marker_row(nul_label.data(), nul_label.size(), &at, label,
                                &why));
-    /* An empty row with no buffer behind it (an empty vector's data()):
-     * refused, with nothing handed to memchr, which the sanitizer job's
-     * UBSan would report */
     EXPECT_FALSE(rows::parse_signal_row(nullptr, 0, r, &why));
     EXPECT_FALSE(rows::parse_marker_row(nullptr, 0, &at, label, &why));
     const std::string long_unit = "1,RPM,1," + std::string(16, 'u');
@@ -112,7 +101,6 @@ TEST(RecordingRowsTest, EventsLogsLinesParse)
     EXPECT_EQ(s.decimal_places, 2);
     EXPECT_EQ(s.plot_rank, 14);
     EXPECT_EQ(s.group, 0) << "a recording from before groups";
-    /* ADR-0050: the group, a sixth field */
     const std::string grouped = "RPM,number,rpm,0,1,1";
     rows::header_signal g;
     ASSERT_TRUE(
@@ -150,7 +138,6 @@ TEST(RecordingRowsTest, EventsLogsLinesParse)
     ASSERT_TRUE(rows::parse_drop(text, text_len, &frames));
     EXPECT_EQ(frames, 312u);
     EXPECT_FALSE(rows::parse_event_line("end      x", 10, &e));
-    /* Each of the clock's places must be a digit */
     for (const size_t d : {0, 1, 3, 4, 6, 7, 9, 10, 11}) {
         std::string bad = ev;
         bad[d] = 'x';
@@ -169,7 +156,6 @@ TEST(RecordingRowsTest, EventsLogsLinesParse)
         rows::parse_end(bad_end.data(), bad_end.size(), &records, &notes));
 }
 
-/* Format 3's label line, and the enum kind on a signal line */
 TEST(RecordingRowsTest, LabelLinesParse)
 {
     rows::header_signal s;
@@ -253,8 +239,6 @@ TEST(RecordingRowsTest, ASignalFileLineIsItsNameAndAHash)
     }
 }
 
-/* The recorder's line for lost condition events reads back as its count,
- * and no other drop line reads as one */
 TEST(RecordingRowsTest, ALostEventsLinesTextReadsBackAsItsCount)
 {
     const std::pair<uint64_t, const char*> cases[] = {
@@ -287,8 +271,6 @@ TEST(RecordingRowsTest, ALostEventsLinesTextReadsBackAsItsCount)
     }
 }
 
-// ---- The reader -----------------------------------------------------------
-
 TEST(RecordingTest, AFolderTheRecorderWroteOpensWithItsHeader)
 {
     Folder root;
@@ -320,7 +302,6 @@ TEST(RecordingTest, AFolderTheRecorderWroteOpensWithItsHeader)
         eventually([&] { return frames.load() >= si.replay_frames; }, 20000));
     ecuio_session_destroy(session);
     ASSERT_EQ(ecuio_recorder_close(rec, "the test ended"), ECUIO_OK);
-    /* The rows the writer wrote, its summary's drops */
     uint64_t value_rows = 0;
     {
         std::ifstream csv(fs::u8path(folder) / "signals.csv");
@@ -328,7 +309,7 @@ TEST(RecordingTest, AFolderTheRecorderWroteOpensWithItsHeader)
         while (std::getline(csv, line)) {
             ++value_rows;
         }
-        --value_rows; /* the header row */
+        --value_rows;
     }
 
     Reader r(folder);
@@ -341,7 +322,6 @@ TEST(RecordingTest, AFolderTheRecorderWroteOpensWithItsHeader)
     EXPECT_EQ(info.records_dropped, 0u);
     EXPECT_EQ(info.marker_count, 1u);
 
-    /* Every def in the header's order, as Live shows them */
     const ecuio_signal_set_t* set = nullptr;
     ASSERT_EQ(ecuio_profile_lookup("obd2", &set), ECUIO_OK);
     ASSERT_NE(set, nullptr);
@@ -374,11 +354,6 @@ TEST(RecordingTest, AFolderTheRecorderWroteOpensWithItsHeader)
     EXPECT_EQ(r.find(f, 0), ECUIO_RECORDING_NONE);
 }
 
-/* A recording that starts with the engine running finds nothing until it
- * stops and starts again; one with a stop at exactly 100 rpm, nothing:
- * the stop is below it. No number signal in rpm: no engine start,
- * whatever the names say. A text signal in rpm isn't one, nor is a unit
- * that only starts so */
 TEST(RecordingTest, NoEngineStartWhileRunningOrWithNoSignalInRpm)
 {
     {
@@ -417,8 +392,6 @@ TEST(RecordingTest, NoEngineStartWhileRunningOrWithNoSignalInRpm)
     }
 }
 
-/* Of several signals in rpm, the one ranked first among the ranked; with
- * none ranked, the first in the recording's order */
 TEST(RecordingTest, TheEngineSpeedIsTheBestRankedSignalInRpm)
 {
     const std::string starts = rows_of("Fan", "rpm", {{100000, 0}}) +
@@ -451,7 +424,6 @@ TEST(RecordingTest, TheEngineSpeedIsTheBestRankedSignalInRpm)
             << "none ranked: the first";
     }
     {
-        /* A text signal in rpm is none, ranked first or not */
         Folder f;
         f.write("events.log",
                 events_v2({"Note,text,rpm,0,1", "Engine,number,rpm,0,0"}));

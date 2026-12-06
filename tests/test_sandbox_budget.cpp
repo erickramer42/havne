@@ -1,5 +1,3 @@
-// File/layer: tests/test_sandbox_budget.cpp | UNIT: core/src/wasm_sandbox.h
-// Testing: SandboxTest, Qt-free, every tree (build-win32's x86 core too)
 
 #include <gtest/gtest.h>
 
@@ -15,24 +13,13 @@
 #include "wasm_sandbox.h"
 
 namespace {
-
 using namespace wasm_builder;
 using namespace sandbox_cases;
 using ecuio_wasm::call_end;
 using ecuio_wasm::wanted_export;
 
-/* ---- What a budget counts ----
- *
- * One unit for each instruction, and for the work an instruction does
- * beyond itself (third_party/wamr-patches/0001): each byte the runtime
- * scans to find a block's end, each record it walks for a br_table, each
- * 16 stack cells it zeroes or copies. Each case compares the least budget
- * a module's call returns under with that of the same module less the
- * work, so the numbers hold on every machine. */
-
 const wanted_export kRun[] = {{"run", ":"}};
 
-/* A module whose one export, run, is this code */
 module running(bytes body)
 {
     module m;
@@ -49,8 +36,6 @@ void append(bytes& to, uint32_t times, std::initializer_list<uint8_t> code)
     }
 }
 
-/* The least budget under which m's run returns, 0 when none up to 2^24
- * does. Each try is a new instance: a call that runs out ends its own. */
 uint32_t least_budget(const module& m)
 {
     uint32_t low = 1;
@@ -156,5 +141,4 @@ TEST(SandboxTest, ABranchToABlockAlreadyFoundCostsNothing)
                   one + 39 * each + (40 * 41 / 2 - 1));
     }
 }
-
 } // namespace

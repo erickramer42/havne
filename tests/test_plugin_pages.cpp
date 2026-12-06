@@ -1,9 +1,3 @@
-// File/layer: tests/test_plugin_pages.cpp | C++17, Qt-free, every platform
-// Testing: UNIT: PluginPagesTest (test_signals)
-//
-// The Dashboard pages a plugin carries (ADR-0052):
-// the manifest's "pages", each page file's envelope, the bounds, and the
-// getters, in a folder and packed.
 
 #include <gtest/gtest.h>
 #include <ecuio/core.h>
@@ -22,14 +16,11 @@
 using namespace plugin_wrap_test;
 
 namespace {
-
 const std::string kPhone =
     R"({"format": 2, "form": "phone", "files": [], "pages": [{"name": "Engine", "cells": []}]})";
 const std::string kDesktop =
     R"({"format": 2, "form": "desktop", "pages": [{"name": "Engine", "cells": []}]})";
 
-/* A package of data file a.json, one variant reading it, and pages by
- * path; more goes into the manifest before "variants" */
 struct Package {
     std::vector<std::pair<std::string, std::string>> pages;
     std::map<std::string, std::string> data = {
@@ -69,7 +60,6 @@ struct Package {
     }
 };
 
-/* What a load gave: the plugin, or the status and the detail */
 struct Loaded {
     ecuio_status_t status = ECUIO_OK;
     std::string detail;
@@ -140,7 +130,6 @@ ecuio_plugin_page_t page_of(const ecuio_plugin_t* p, uint32_t index)
     return page;
 }
 
-/* text padded with spaces before its last brace to length bytes */
 std::string padded(std::string text, size_t length)
 {
     EXPECT_LE(text.size(), length);
@@ -155,8 +144,6 @@ std::string hex2(unsigned n)
     return buf;
 }
 
-/* n data files d<i>.json, each one signal of its own, the variant
- * reading the first listed of them */
 void with_data_files(Package& k, unsigned n, unsigned listed, size_t length = 0)
 {
     k.data.clear();
@@ -172,11 +159,8 @@ void with_data_files(Package& k, unsigned n, unsigned listed, size_t length = 0)
     }
     k.variants = R"({"id": "base", "files": [)" + files + "]}";
 }
-
 } // namespace
 
-// A page that breaks core's envelope refuses the plugin whole, the
-// folder's words naming the page's file and its place
 TEST(PluginPagesTest, EachEnvelopeRuleRefusesThePluginWhole)
 {
     struct row {
@@ -489,7 +473,6 @@ TEST(PluginPagesTest, ADeviceNameLoadsPackedAndIsRefusedInAFolder)
     }
 }
 
-// ecuio_plugin_page: a getter by index, the struct's size checked
 TEST(PluginPagesTest, TheGettersFollowTheirContracts)
 {
     Package k;

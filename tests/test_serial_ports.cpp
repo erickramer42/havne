@@ -1,5 +1,3 @@
-// File/layer: tests/test_serial_ports.cpp | GTest, UNIT tier, headless CI job
-// Testing: UNIT: SerialPortsTest (test_elm327)
 
 #include <gtest/gtest.h>
 
@@ -12,7 +10,6 @@
 #include "serial_ports.h" /* core/src */
 
 namespace {
-
 ecuio_serial_port_t port(const char* name, const char* device)
 {
     ecuio_serial_port_t p;
@@ -20,7 +17,6 @@ ecuio_serial_port_t port(const char* name, const char* device)
     return p;
 }
 
-/* A port nothing wrote: every byte 0x5A */
 ecuio_serial_port_t untouched()
 {
     ecuio_serial_port_t p;
@@ -45,7 +41,6 @@ TEST(SerialPortsTest, NamesSortWithTheirNumbersByValue)
         serial_name_less("/dev/cu.usbserial-2", "/dev/cu.usbserial-10"));
     EXPECT_TRUE(serial_name_less("COM5", "COM5a")) << "a prefix first";
     EXPECT_FALSE(serial_name_less("COM5", "COM5"));
-    /* Equal by value: neither first, so the list breaks the tie */
     EXPECT_FALSE(serial_name_less("COM5", "COM05"));
     EXPECT_FALSE(serial_name_less("COM05", "COM5"));
 }
@@ -85,8 +80,6 @@ TEST(SerialPortsTest, ANameThatDoesntFitIsLeftOutAndALongDeviceLeftEmpty)
     EXPECT_EQ(p.flags, 0u);
 }
 
-/* Sorted, each name once (the first kept), *count all of them and only
- * the capacity's worth copied */
 TEST(SerialPortsTest, TheListIsSortedWithoutRepeatsAndCopiedUpToTheCapacity)
 {
     const std::vector<ecuio_serial_port_t> candidates = {
@@ -142,5 +135,4 @@ TEST(SerialPortsTest, NullArgumentsAreRefused)
     EXPECT_EQ(ecuio_serial_ports(nullptr, 1, &count), ECUIO_ERR_NULL_ARGUMENT);
     EXPECT_EQ(ecuio_serial_ports(nullptr, 0, &count), ECUIO_OK);
 }
-
 } // namespace

@@ -1,6 +1,3 @@
-// File/layer: tests/test_elm327_support.h | GTest, HARNESS tier,
-//             headless CI job (every platform)
-// Testing: HARNESS: the helpers of test_elm327_session*.cpp (test_elm327)
 
 #pragma once
 
@@ -64,8 +61,6 @@
 #endif
 
 namespace {
-
-/* A port name this OS's URIs take; the fake opener ignores it. */
 #ifdef _WIN32
 constexpr char kPort[] = "COM7";
 #else
@@ -78,18 +73,11 @@ inline std::string uri(const std::string& query = "")
 }
 
 namespace fs = std::filesystem;
-
 } // namespace
 
-/* Every session here writes its wire log into a directory of this run's
- * own, so a run never prunes the user's logs in the temporary
- * directory */
 inline fs::path g_log_root;
 
 namespace {
-
-/* A directory of a test's own for the logs it reads; the run's again at
- * the end of the scope */
 class LogDir
 {
 public:
@@ -104,7 +92,6 @@ public:
 
     const fs::path& path() const { return dir_; }
 
-    /* The names in the directory, sorted */
     std::vector<std::string> names() const
     {
         std::vector<std::string> v;
@@ -115,7 +102,6 @@ public:
         return v;
     }
 
-    /* The one wire log here, whole */
     std::string only_log() const
     {
         std::vector<std::string> logs;
@@ -138,7 +124,6 @@ private:
     fs::path dir_;
 };
 
-/* Whether text holds each of parts, in this order */
 inline ::testing::AssertionResult in_order(const std::string& text,
                                     const std::vector<std::string>& parts)
 {
@@ -155,8 +140,6 @@ inline ::testing::AssertionResult in_order(const std::string& text,
     return ::testing::AssertionSuccess();
 }
 
-/* An environment variable set for a scope, as the transport reads it
- * (GetEnvironmentVariable on Windows), restored after */
 class EnvSet
 {
 public:
@@ -217,8 +200,6 @@ inline bool wait_for(const std::function<bool()>& pred, int timeout_ms)
     return pred();
 }
 
-/* The worker's 5 s waits shortened for a scope; a running worker takes
- * them on its next pass */
 class ShortTimeouts
 {
 public:
@@ -245,8 +226,6 @@ inline std::string hex_of(const uint8_t* d, size_t n)
     return s;
 }
 
-/* Every frame the session delivered: ID, flags and bytes, plus the
- * length, so a long reply is checked without its text. */
 struct Capture {
     struct Frame {
         uint32_t id;
@@ -265,7 +244,6 @@ struct Capture {
              std::vector<uint8_t>(f->data, f->data + f->data_length)});
     }
 
-    /* Frames whose bytes start with prefix (hex, spaced). */
     size_t count(const std::string& prefix)
     {
         std::lock_guard<std::mutex> g(m);
@@ -289,7 +267,6 @@ struct Capture {
     }
 };
 
-/* A started session with a capture, destroyed at the end of the scope. */
 struct Session {
     ecuio_session_t* s = nullptr;
     Capture cap;
@@ -318,7 +295,6 @@ struct Session {
     ~Session() { ecuio_session_destroy(s); }
 };
 
-/* Runs fn on the fake's adapter under its lock; returns its result. */
 template <typename T, typename Fn> T on_fake(Fn&& fn)
 {
     T out{};
@@ -332,8 +308,6 @@ inline uint32_t fake_count(const char* prefix)
         [&](fake_elm327::adapter& a) { return a.count(prefix); });
 }
 
-/* The start's emissions probe's request (request_probe.h): 01 00 with no
- * count digit, typed once at attach under the functional header */
 constexpr char kProbeCommand[] = "0100";
 
 inline std::vector<std::string> fake_commands()
@@ -351,7 +325,6 @@ inline void set_knobs(const std::function<void(fake_elm327::knobs&)>& fn)
 {
     fake_elm327::with([&](fake_elm327::adapter& a) { fn(a.k); });
 }
-
 } // namespace
 
 class Elm327SessionTest : public ::testing::Test
@@ -361,9 +334,6 @@ protected:
 };
 
 namespace {
-
-/* PIDs out of the fakes' ECU for a scope (fake_ecu::withheld_pids):
- * its bitmaps leave them out and asking gets 7F 01 12 */
 struct Withheld {
     explicit Withheld(std::initializer_list<unsigned> pids)
     {
@@ -378,10 +348,8 @@ struct Withheld {
         }
     }
 };
-
 } // namespace
 
-/* Five modules beside the engine ECU, each answering a DID of its own */
 struct SixModules {
     SixModules()
     {
@@ -398,9 +366,6 @@ const char kSixModulesQuery[] =
     "7ED:D805&identify=0&diagnose=0";
 
 namespace {
-
-/* The fakes' ECUs back in the default session before and after a case
- * (the state is per process), and the module table empty */
 struct SessionsReset {
     SessionsReset() { fake_ecu::reset_sessions(); }
     ~SessionsReset()
@@ -413,7 +378,6 @@ struct SessionsReset {
 constexpr char kExtendedQuery[] =
     "?profile=uds-generic&did=1E1C&session=03&identify=0&diagnose=0";
 
-/* A session in the extended one, its first DID read */
 inline void entered(Session& s)
 {
     ASSERT_EQ(s.create(uri(kExtendedQuery)), ECUIO_OK)
@@ -421,14 +385,9 @@ inline void entered(Session& s)
     s.start();
     ASSERT_TRUE(wait_for([&] { return s.cap.count("62 1E 1C") >= 1; }, 5000));
 }
-
 } // namespace
 
-/* ---- Passive listening (ADR-0026) ---- */
-
 namespace {
-
-/* A message on the fake's bus from CAN ID id, at once */
 inline void on_bus(uint32_t id, const std::vector<uint8_t>& m)
 {
     fake_elm327::with([&](fake_elm327::adapter& a) {
@@ -442,29 +401,19 @@ inline bool fake_monitoring()
         [](fake_elm327::adapter& a) { return a.monitoring(); });
 }
 
-/* 49 02 01 and a 17-character VIN: a multi-frame message */
 const std::vector<uint8_t> kVinReply = {0x49, 0x02, 0x01, 'F', 'A', 'K', 'E',
                                         'M',  'O',  'N',  'I', 'T', 'O', 'R',
                                         'V',  'I',  'N',  '0', '0', '1'};
 
-/* A session listening: started, and the fake monitoring */
 inline void listen_on(Session& s, const std::string& u = uri("?profile=raw"))
 {
     ASSERT_EQ(s.create(u), ECUIO_OK) << ecuio_last_error_detail();
     s.start();
     ASSERT_TRUE(wait_for(fake_monitoring, 3000));
 }
-
 } // namespace
 
-/* ---- The TCP port over loopback (ADR-0026) --
- * The fake ELM327 behind a listener on 127.0.0.1, the transport's socket
- * connecting to it through the OS's opener: the real TCP code, its
- * timeouts and the far side's close, on every platform. Loopback only, so
- * no firewall asks. */
-
 namespace {
-
 #ifdef _WIN32
 using test_sock = SOCKET;
 const test_sock kNoSock = INVALID_SOCKET;
@@ -481,7 +430,6 @@ inline void close_sock(test_sock s)
 }
 #endif
 
-/* Whether s has something to read within ms */
 inline bool readable(test_sock s, int ms)
 {
     fd_set r;
@@ -496,7 +444,6 @@ inline bool readable(test_sock s, int ms)
 class AppStream
 {
 public:
-    /* How the app answers an open */
     enum class answer { opened, failed, nothing };
 
     explicit AppStream(const char* name)
@@ -538,7 +485,6 @@ public:
         answer_ = a;
         reason_ = reason;
     }
-    /* The link drops under the session */
     void fail(const char* reason)
     {
         {
@@ -575,8 +521,6 @@ private:
     std::atomic<bool> stop_{false};
     std::thread pump_;
 
-    /* Core's calls return at once, as the ADR asks: the open is answered
-     * from the pump thread */
     static void on_open(void* user)
     {
         auto* self = static_cast<AppStream*>(user);
@@ -645,7 +589,6 @@ inline std::string bt_uri(const std::string& query)
     return std::string("elm327://") + kBt + query;
 }
 
-/* Conditions c0, c1, ... on these whens, attached to the session */
 inline void attach_whens(ecuio_session_t* s, const std::vector<std::string>& whens)
 {
     std::string json = R"({"havne_conditions":1,"conditions":[)";
@@ -663,5 +606,4 @@ inline void attach_whens(ecuio_session_t* s, const std::vector<std::string>& whe
         << ecuio_last_error_detail();
     ecuio_condition_set_free(set);
 }
-
 } // namespace

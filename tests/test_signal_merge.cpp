@@ -2,7 +2,6 @@
 #include "test_signal_merge_support.h"
 
 namespace {
-
 const std::string kAlpha =
     doc("Alpha",
         num("a", "D100") + "," + num("b", "D101") + "," + num("c", "D102"));
@@ -21,7 +20,6 @@ uint16_t input_of(const ecuio_signal_file_t* f, const char* key,
     return static_cast<uint16_t>(
         set->computed[def->table_first].input_ids[input]);
 }
-
 } // namespace
 
 TEST(MergeTest, AnOwnKeyTakesAKeyKeptForAReplacedSignal)

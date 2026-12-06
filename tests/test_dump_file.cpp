@@ -1,10 +1,3 @@
-// File/layer: tests/test_dump_file.cpp | C++17, Qt-free, every platform
-// Testing: UNIT: DumpFileTest (test_core)
-//
-// A dump file on the disk (ecuio/dump.h): a built file read back through
-// every getter, the image read in pieces, verify's three checks and what
-// each catches, a folder's list and its three states, the getters'
-// contract and the out-of-memory loop.
 
 #include "dump_file_support.h"
 
@@ -16,18 +9,15 @@
 #include <string>
 #include <vector>
 
-/* test_core.cpp's, over tests/new_counter.h */
 void fail_new_on_this_thread(unsigned long n);
 
 namespace {
-
 using namespace dump_file_test;
 
 const char kDamaged[] =
     "its bytes aren't the ones its header seals: the file is damaged";
 const char kRenamed[] = "it is sound, but its name isn't its checksum's";
 
-/* verify's status for d, the name it gives in *name */
 ecuio_status_t verify(const Dump& d, std::string* name = nullptr)
 {
     char out[ECUIO_DUMP_NAME_MAX];
@@ -156,7 +146,6 @@ TEST(DumpFileTest, VerifyCatchesOneFlippedBitAnywhere)
     const size_t image = ecuio_dump_file::kHeaderBytes;
     const size_t record = image + kImageBytes;
 
-    /* In the image: the file still opens, since an open reads no image */
     {
         const Dump d = open_dump(f.put(name, flipped(bytes, image + 300, 5)));
         ASSERT_NE(d, nullptr);
@@ -165,7 +154,6 @@ TEST(DumpFileTest, VerifyCatchesOneFlippedBitAnywhere)
         EXPECT_STREQ(ecuio_last_error_detail(), kDamaged);
         EXPECT_EQ(given, "") << "a damaged file is given no name";
     }
-    /* In the record, and in either of the header's checksums */
     EXPECT_EQ(open_refusal(f, flipped(bytes, record + 40), name),
               "its record isn't the one its header seals");
     EXPECT_EQ(open_refusal(f, flipped(bytes, 64 + 31, 7), name),
@@ -174,8 +162,6 @@ TEST(DumpFileTest, VerifyCatchesOneFlippedBitAnywhere)
                   .find("the record's image checksum isn't the header's"),
               std::string::npos);
 
-    /* Every bit of the header and every 97th bit after it: the open or
-     * the verify refuses each */
     for (size_t bit = 0; bit < bytes.size() * 8;
          bit += bit < image * 8 ? 1 : 97) {
         const std::string path = f.put(name, flipped(bytes, bit / 8, bit % 8));
@@ -203,8 +189,6 @@ TEST(DumpFileTest, VerifyHoldsAFileToTheNameItWasOpenedUnder)
         EXPECT_EQ(given, name) << "a sound file is told its own name";
     }
     {
-        /* One digit of the hash part changed: a copy's form, another's
-         * checksum */
         std::string other = name;
         char& digit = other[other.size() - 11];
         digit = digit == '0' ? '1' : '0';
@@ -216,7 +200,6 @@ TEST(DumpFileTest, VerifyHoldsAFileToTheNameItWasOpenedUnder)
         EXPECT_EQ(given, name);
     }
     {
-        /* The date and the ID are labels: only the hash part is judged */
         std::string label = name;
         label.replace(0, 12, "19990101-123");
         const Dump d = open_dump(f.put(label, bytes));
@@ -275,8 +258,6 @@ TEST(DumpFileTest, VerifyRefusesAFileChangedSinceItWasOpened)
     const std::string path = f.put_copy(bytes);
     const Dump d = open_dump(path);
     ASSERT_NE(d, nullptr);
-    /* Another file of the same length where the image was read: the
-     * header differs, since it seals another image */
     ecuio_dump_file::record r = record_of();
     r.seconds = 42;
     Bytes image = image_of(kImageBytes);
@@ -292,8 +273,6 @@ TEST(DumpFileTest, VerifyRefusesAFileChangedSinceItWasOpened)
     EXPECT_EQ(verify(d), ECUIO_ERR_LOAD_FAILED);
     EXPECT_STREQ(ecuio_last_error_detail(),
                  "the file changed since it was opened");
-    /* Under the header it was opened with, a byte of the record, then of
-     * the image, changed: neither is the one the header seals */
     f.put(name_for(bytes), flipped(bytes, bytes.size() - 1));
     EXPECT_EQ(verify(d), ECUIO_ERR_LOAD_FAILED);
     EXPECT_STREQ(ecuio_last_error_detail(), kDamaged);
@@ -312,8 +291,6 @@ int grow(void* user)
     return 0;
 }
 
-/* A byte added while the file is read: every byte the read took is the
- * opened file's, and the file is no longer it */
 TEST(DumpFileTest, VerifyRefusesAFileThatGrowsWhileItIsRead)
 {
     Folder f;
@@ -329,7 +306,6 @@ TEST(DumpFileTest, VerifyRefusesAFileThatGrowsWhileItIsRead)
     EXPECT_EQ(read_bytes(path), bytes + "x");
 }
 
-/* The entry of name in the folder's list */
 ecuio_dump_entry_t entry_of(const std::vector<ecuio_dump_entry_t>& list,
                             const std::string& name)
 {
@@ -425,7 +401,6 @@ TEST(DumpFileTest, AFoldersListGivesEachFileItsState)
     EXPECT_STREQ(newer.words, "it was made by a later Havne (format 2): this "
                               "one reads format 1");
 
-    /* The serial ports' contract */
     ecuio_dump_entry_t one[1];
     size_t count = 0;
     EXPECT_EQ(ecuio_dump_list(f.str().c_str(), one, 1, &count), ECUIO_OK);
@@ -443,8 +418,6 @@ TEST(DumpFileTest, AFoldersListGivesEachFileItsState)
     EXPECT_STREQ(ecuio_last_error_detail(), "the folder can't be read");
 }
 
-/* Each allocation of a clean open, verify and list fails in turn: the
- * call answers OK or OUT_OF_MEMORY, throws nothing, and an OK is whole */
 TEST(DumpFileTest, OpenVerifyAndListSurviveEveryAllocationFailing)
 {
     Folder f;
@@ -495,5 +468,4 @@ TEST(DumpFileTest, OpenVerifyAndListSurviveEveryAllocationFailing)
     }
     EXPECT_GT(refused, 10u) << "the calls do allocate";
 }
-
 } // namespace
