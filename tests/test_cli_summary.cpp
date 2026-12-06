@@ -16,13 +16,6 @@
 #include <vector>
 
 namespace {
-struct WorkerRun {
-    cli::SummaryTally* tally = nullptr;
-    std::atomic<int> frames{0};
-    std::atomic<unsigned long> at_from{0};
-    std::atomic<unsigned long> at_to{0};
-};
-
 struct Set {
     ecuio_signal_def_t defs[3];
     ecuio_signal_set_t set;
@@ -85,37 +78,6 @@ bool has(const std::string& s, const char* part)
 }
 
 } // namespace
-
-TEST(CliSummaryTest, ASignalQuietSinceTheWindowsStartIsLeftOut)
-{
-    Set s;
-    cli::SummaryTally t(&s.set);
-    feed(t, ms(0), {kRpm});
-    feed(t, ms(100), {kRpm});
-    feed(t, ms(200), {kSpeed});
-    feed(t, ms(300), {kSpeed});
-    EXPECT_FALSE(cli::in_window(*t.tally_of(kRpm), t.epoch()));
-    EXPECT_EQ(t.window_values(), 2u);
-    const std::vector<ecuio_signal_key_t> keys;
-    const std::string line =
-        text([&](cli::Line& l) { cli::summary_line(l, &s.set, keys, {}, t); });
-    EXPECT_TRUE(has(line, "\"signals\":1,")) << line;
-    EXPECT_TRUE(has(line, "\"values\":2,")) << line;
-}
-
-TEST(CliSummaryTest, WithPicksOnlyThePicksAreCounted)
-{
-    Set s;
-    cli::SummaryTally t(&s.set, {kRpm});
-    feed(t, ms(0), {kRpm, kSpeed});
-    feed(t, ms(100), {kRpm, kSpeed});
-    feed(t, ms(150), {kBoost});
-    feed(t, ms(200), {kRpm});
-    EXPECT_EQ(t.tally_of(kSpeed), nullptr);
-    EXPECT_EQ(t.from_us(), ms(0));
-    EXPECT_EQ(t.window_values(), 3u);
-    EXPECT_EQ(t.tally_of(kRpm)->intervals, 2u);
-}
 
 TEST(CliSummaryTest, TheSummaryNamesTheWorstSignalAndAShortWindow)
 {

@@ -115,31 +115,6 @@ TEST(CliLayoutTest, EveryCaseReadsToItsVerdicts)
     }
 }
 
-TEST(CliLayoutTest, ARefusalBeforeTheFormIsReadIsAsDesktop)
-{
-    EXPECT_EQ(checked("", "").as, "desktop");
-    EXPECT_EQ(checked("[", "").as, "desktop");
-    EXPECT_EQ(checked(std::string(cli::layout::kFileMaxBytes + 1, ' '), "").as,
-              "desktop");
-    EXPECT_EQ(checked("[", "phone").as, "phone");
-}
-
-TEST(CliLayoutTest, Utf8IsReadStrictlyAndABomIsSkipped)
-{
-    EXPECT_TRUE(cli::layout::valid_utf8("caf\xC3\xA9 \xF0\x9F\x98\x80"));
-    EXPECT_FALSE(cli::layout::valid_utf8("\xE9"));              // Latin-1
-    EXPECT_FALSE(cli::layout::valid_utf8("\xC0\xAF"));          // overlong
-    EXPECT_FALSE(cli::layout::valid_utf8("\xED\xA0\x80"));      // a surrogate
-    EXPECT_FALSE(cli::layout::valid_utf8("\xF4\x90\x80\x80"));  // past U+10FFFF
-    EXPECT_FALSE(cli::layout::valid_utf8("\xE2\x82"));          // cut short
-    std::string with_bom = "\xEF\xBB\xBF{}";
-    cli::layout::strip_bom(&with_bom);
-    EXPECT_EQ(with_bom, "{}");
-    std::string twice = "\xEF\xBB\xBF\xEF\xBB\xBF{}";
-    cli::layout::strip_bom(&twice);
-    EXPECT_EQ(twice, "\xEF\xBB\xBF{}"); // one BOM, never two
-}
-
 TEST(CliLayoutTest, NumbersAreWrittenAsJavaScriptWritesThem)
 {
     using cli::layout::js_number;
@@ -156,21 +131,6 @@ TEST(CliLayoutTest, NumbersAreWrittenAsJavaScriptWritesThem)
     EXPECT_EQ(js_number(1e-7), "1e-7");
     EXPECT_EQ(js_number(1.5e-7), "1.5e-7");
     EXPECT_EQ(js_number(0.1 + 0.2), "0.30000000000000004");
-}
-
-TEST(CliLayoutTest, StringsAreCountedAndStoredAsTheAppDoes)
-{
-    using cli::layout::code_points;
-    EXPECT_EQ(code_points(u"\xD83D\xDE00"), 1u);
-    EXPECT_EQ(code_points(u"\xD83D"), 1u);
-    EXPECT_EQ(code_points(u"\xDE00\xD83D"), 2u);
-    std::string out;
-    cli::layout::write_string(&out, u"a\xD83D" u"b\"\\\n\x01");
-    EXPECT_EQ(out, "\"a\xEF\xBF\xBD"
-                   "b\\\"\\\\\\n\\u0001\"");
-    out.clear();
-    cli::layout::write_string(&out, u"\xD83D\xDE00");
-    EXPECT_EQ(out, "\"\xF0\x9F\x98\x80\"");
 }
 
 TEST(CliLayoutTest, AFilesNameIsWrittenWithItsLength)

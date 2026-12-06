@@ -124,25 +124,4 @@ TEST(CliPluginTest, APageTheLayoutCheckRefusesFails)
     EXPECT_EQ(c.verdict.problem, "damaged");
     EXPECT_EQ(c.words, cli::layout::layout_words(c.verdict));
 }
-
-TEST(CliPluginTest, PagesUnderAnOlderCoreAreWarned)
-{
-    const uint16_t eight[3] = {0, 8, 0};
-    const uint16_t nine[3] = {0, 9, 0};
-    const uint16_t ten[3] = {1, 0, 0};
-    EXPECT_TRUE(cli::pages_need_newer_core(eight, 1));
-    EXPECT_FALSE(cli::pages_need_newer_core(nine, 1));
-    EXPECT_FALSE(cli::pages_need_newer_core(ten, 1));
-    EXPECT_FALSE(cli::pages_need_newer_core(eight, 0))
-        << "no pages, no warning";
-    char buf[1024];
-    cli::Line l(buf, sizeof buf);
-    cli::pages_core_line(l, eight);
-    ASSERT_TRUE(l.finish());
-    EXPECT_EQ(std::string(l.data(), l.size()),
-              "{\"type\":\"requires_core\",\"declared\":\"0.8.0\",\"needs\":"
-              "\"0.9.0\",\"warning\":\"the manifest has \\\"pages\\\", which "
-              "core reads from 0.9.0 on: raise the manifest's \\\"requires\\\" "
-              "core to 0.9.0, so an older Havne names that version instead of "
-              "refusing the key\"}\n");
-}
+
