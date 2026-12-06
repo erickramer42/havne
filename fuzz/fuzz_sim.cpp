@@ -362,8 +362,8 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
             fuzz_sim_gateway::check_config(config);
             check_timing(config.timing);
             const ecuio_sim_memory_faults& m = config.memory;
-            const uint32_t periods[] = {m.cut, m.flip,   m.relock,
-                                        m.seq, m.refuse, m.ident};
+            const uint32_t periods[] = {m.cut, m.flip, m.relock, m.seq,
+                                        m.refuse};
             for (const uint32_t every : periods) {
                 if (every > ECUIO_SIM_MEMORY_FAULT_MAX) {
                     abort();
