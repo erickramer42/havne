@@ -254,16 +254,18 @@ def until(what, test, seconds=20):
     raise AssertionError(f"timed out: {what}")
 
 
-def meets_the_cancel(run, at=1):
-    """run(cancel) given a cancel that raises, interrupts, sends Ctrl+C
+def meets_the_cancel(run, at=1, interrupt_at=None, thread_asks=1, left=lambda name: True):
+    """run(cancel, name) given a cancel that raises, interrupts, sends Ctrl+C
     (the handler swapped in for the call, then restored) or isn't
-    callable, and a call off the main thread: each reaches the caller"""
+    callable, and a call off the main thread: each reaches the caller,
+    and left(name) holds after each that raised"""
     import signal
-    for exc in (RuntimeError("the caller's own"), KeyboardInterrupt()):
-        asks = Asks(at, exc)
+    for name, when, exc in (("raised", at, RuntimeError("the caller's own")),
+                            ("interrupted", interrupt_at or at, KeyboardInterrupt())):
+        asks = Asks(when, exc)
         with pytest.raises(type(exc)):
-            run(asks)
-        assert asks.asked == at
+            run(asks, name)
+        assert asks.asked == when and left(name)
     during = []
 
     def ctrl_c():
@@ -273,15 +275,16 @@ def meets_the_cancel(run, at=1):
 
     asks = Asks(at, ctrl_c)
     with pytest.raises(KeyboardInterrupt):
-        run(asks)
-    assert asks.asked == at
+        run(asks, "ctrl-c")
+    assert asks.asked == at and left("ctrl-c")
     assert during[0] is not signal.default_int_handler
     assert signal.getsignal(signal.SIGINT) is signal.default_int_handler
     with pytest.raises(TypeError):
-        run(3)
+        run(3, "not-callable")
+    assert left("not-callable")
     got, asks = [], Asks()
-    thread = threading.Thread(target=lambda: got.append(run(asks)))
+    thread = threading.Thread(target=lambda: got.append(run(asks, "thread")))
     thread.start()
     thread.join()
-    assert len(got) == 1 and asks.asked >= 1
+    assert len(got) == 1 and asks.asked >= thread_asks
     assert signal.getsignal(signal.SIGINT) is signal.default_int_handler

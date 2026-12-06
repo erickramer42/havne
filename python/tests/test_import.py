@@ -128,8 +128,9 @@ def test_a_cancel_that_never_stops_imports_the_same_and_a_stop_at_each_ask_leave
 
 @pytest.mark.parametrize("run", IMPORTS)
 def test_an_exception_a_ctrl_c_and_another_thread_meet_the_cancel_as_they_should(tmp_path, run):
-    meets_the_cancel(lambda cancel: run(tmp_path, "x", cancel))
-    assert not partials(tmp_path, "x")
+    meets_the_cancel(lambda cancel, name: run(tmp_path, name, cancel), interrupt_at=2, thread_asks=2,
+                     left=lambda name: nothing_made(tmp_path, name))
+    assert os.path.isdir(tmp_path / "thread")
 
 
 def guessed_map(name):

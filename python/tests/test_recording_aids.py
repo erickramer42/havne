@@ -275,4 +275,4 @@ def test_a_stop_an_exception_or_a_ctrl_c_ends_a_search_at_its_ask(search, at, wh
         assert "canceled" in e.value.detail
         assert asks.asked == at, "it asked no further"
         search(r, None)  # the reader still answers
-        meets_the_cancel(lambda cancel: search(r, cancel), at)
+        meets_the_cancel(lambda cancel, name: search(r, cancel), at)

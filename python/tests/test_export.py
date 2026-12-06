@@ -440,7 +440,8 @@ def test_a_stop_at_each_ask_in_turn_leaves_nothing(tmp_path, run):
 
 
 def test_an_exception_a_ctrl_c_and_another_thread_meet_the_cancel_as_they_should(tmp_path, run):
-    meets_the_cancel(lambda cancel: run(tmp_path, "x", cancel))
+    meets_the_cancel(lambda cancel, name: run(tmp_path, name, cancel), interrupt_at=2, thread_asks=2,
+                     left=lambda name: nothing_made(tmp_path, name))
     assert not [n for n in os.listdir(tmp_path) if ".partial-" in n]
 
 

@@ -215,8 +215,8 @@ def test_a_cancel_that_never_stops_gives_the_same_report_and_a_stop_at_each_ask_
 
 
 def test_an_exception_a_ctrl_c_and_another_thread_meet_the_cancel_as_they_should(tmp_path, run):
-    meets_the_cancel(lambda cancel: run(tmp_path, "x.json", cancel))
-    assert not partials(tmp_path, "x.json")
+    meets_the_cancel(lambda cancel, name: run(tmp_path, name + ".json", cancel), interrupt_at=2,
+                     thread_asks=2, left=lambda name: nothing_made(tmp_path, name + ".json"))
 
 
 # --- a connected session ------------------------------------------------
