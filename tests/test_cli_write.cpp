@@ -77,7 +77,7 @@ TEST(CliWriteLineTest, ARecoveryLineNamesItsModuleAndFlags)
 {
     ecuio_module_recovery_t r{};
     r.state = ECUIO_RECOVERY_NEEDED;
-    r.flags = ECUIO_RECOVERY_COPY_PINNED | ECUIO_RECOVERY_RESTORE_RAW;
+    r.flags = ECUIO_RECOVERY_NOTHING_ERASED | ECUIO_RECOVERY_RESTORE_RAW;
     r.attempts = 2;
     r.sectors = 8;
     r.sectors_written = 5;
@@ -87,7 +87,7 @@ TEST(CliWriteLineTest, ARecoveryLineNamesItsModuleAndFlags)
     cli::recovery_line(l, 0x7E8, r);
     EXPECT_EQ(std::string(l.data(), l.size()),
               "{\"type\":\"recovery\",\"ecu\":\"0x7E8\",\"state\":\"needed\","
-              "\"flags\":[\"copy_pinned\",\"restore_raw\"],\"attempts\":2,"
+              "\"flags\":[\"nothing_erased\",\"restore_raw\"],\"attempts\":2,"
               "\"sectors\":8,\"sectors_written\":5,\"words\":\"left "
               "part-written\",\"image\":null}");
     r.flags = ECUIO_RECOVERY_OWN_RESTORE;
@@ -179,7 +179,7 @@ TEST(CliWriteLineTest, AnOwnRestoreFileWarnsOnACarsLinkAlone)
 TEST(CliWriteLineTest, TheWayBackIsTheCommandItsJournalTakes)
 {
     ecuio_module_recovery_t r{};
-    r.flags = ECUIO_RECOVERY_COPY_PINNED | ECUIO_RECOVERY_OWN_RESTORE;
+    r.flags = ECUIO_RECOVERY_OWN_RESTORE;
     EXPECT_EQ(cli::recover_command(r),
               "havne-cli recover <uri> --plugin <pkg>");
     r.flags = ECUIO_RECOVERY_RESTORE;

@@ -90,14 +90,11 @@ CASE_ROW(close_after, an_unfinished_journal_holds_the_module_from_the_start, b)
 CASE_ROW(close_after, a_journal_with_no_erase_marked_says_likely_intact, b)
 {
     b.journals = true;
-    journal_head h = head_of();
-    h.copy = "copy.havnedump";
-    put_journal(b, h, writing(0, 0));
+    put_journal(b, head_of(), writing(0, 0));
     ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
     const ecuio_module_recovery_t r = recovery_of(b);
     EXPECT_EQ(r.state, ECUIO_RECOVERY_NEEDED) << "still offered";
-    EXPECT_EQ(r.flags,
-              ECUIO_RECOVERY_NOTHING_ERASED | ECUIO_RECOVERY_COPY_PINNED);
+    EXPECT_EQ(r.flags, ECUIO_RECOVERY_NOTHING_ERASED);
     EXPECT_STREQ(r.words, "the flash stopped before anything was erased; the "
                           "module is likely intact: recovering it is still "
                           "offered");

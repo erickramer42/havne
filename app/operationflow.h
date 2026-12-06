@@ -65,6 +65,7 @@ public:
     Q_INVOKABLE QString localPathOf(const QUrl& url) const;
 
     Qt::HANDLE startThreadForTesting() const { return m_startThread.load(); }
+    uint32_t startFlagsForTesting() const { return m_startFlags.load(); }
 
 signals:
     void plansChanged();
@@ -109,6 +110,7 @@ private:
     bool m_startWrites = false;
     bool m_cancelAsked = false;
     std::atomic<Qt::HANDLE> m_startThread{nullptr};
+    std::atomic<uint32_t> m_startFlags{0};
     // One job at a time: a listing holds each copy open, which fails a remove
     QThreadPool m_copyPool;
 };

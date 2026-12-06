@@ -48,17 +48,16 @@ std::string stopped_with_copy(Bench& b, const Flash& f, Bytes* before)
     b.start(flash_made(f));
     *before = b.region(kCode, 2 * kSector);
     (*before)[0] ^= 0x01;
-    const std::string pinned = copy_of(b, *before);
+    const std::string copy = copy_of(b, *before);
     EXPECT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
     EXPECT_EQ(b.state().sectors, 2u);
     EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
     ecuio_operation::journal_record j = journal_record_of(b);
-    j.head.copy = pinned;
     j.head.own_restore = false;
     j.mark.written = 1;
     j.mark.erased = 2;
     put_journal(b, j.head, j.mark);
-    return pinned;
+    return copy;
 }
 
 void speak(Bench& b)
@@ -397,51 +396,24 @@ CASE_ROW(restore_writes,
     EXPECT_EQ(text.find("\"path\""), std::string::npos) << text;
 }
 
-CASE_ROW(restore_writes,
-         a_flash_left_part_written_is_recovered_by_the_copy_it_pinned, b)
+CASE_ROW(restore_writes, a_recovery_by_a_copy_stopped_is_recovered_again, b)
 {
     Flash f = restoring_flash();
     f.flash_extra += R"(, "overwrite_safe": true)";
     Bytes before;
-    const std::string pinned = stopped_with_copy(b, f, &before);
-    ASSERT_FALSE(::testing::Test::HasFailure());
-    speak(b);
-
-    const uint32_t flags = kFlags | ECUIO_OPERATION_RECOVER;
-    ASSERT_EQ(restore(b, pinned, nullptr, flags), ECUIO_OK)
-        << ecuio_last_error_detail();
-    EXPECT_EQ(b.state().sectors, 2u)
-        << "the copy goes over the sectors already written too";
-    const ecuio_operation_state_t v = b.until_ended(20000);
-    EXPECT_EQ(v.end, ECUIO_OPERATION_END_RECOVERED) << v.words;
-    EXPECT_EQ(b.region(kCode, 2 * kSector), before);
-    const std::string text = journal_file(b);
-    EXPECT_NE(text.find("\"restore\": {\"copy\": \"" + pinned + "\"}"),
-              std::string::npos);
-    EXPECT_NE(text.find("\"images\": [\"" + hashes_of(before)[0] + "\"]"),
-              std::string::npos)
-        << "the restore's from then on: " << text;
-}
-
-CASE_ROW(restore_writes,
-         a_recovery_by_the_pinned_copy_stopped_is_recovered_again, b)
-{
-    Flash f = restoring_flash();
-    f.flash_extra += R"(, "overwrite_safe": true)";
-    Bytes before;
-    const std::string pinned = stopped_with_copy(b, f, &before);
+    const std::string copy = stopped_with_copy(b, f, &before);
     ASSERT_FALSE(::testing::Test::HasFailure());
     b.node.s.flash.dead = false;
     b.node.s.flash.blocks = 0;
     const uint32_t flags = kFlags | ECUIO_OPERATION_RECOVER;
-    ASSERT_EQ(restore(b, pinned, nullptr, flags), ECUIO_OK)
+    ASSERT_EQ(restore(b, copy, nullptr, flags), ECUIO_OK)
         << ecuio_last_error_detail();
     ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
     EXPECT_EQ(recovery_of(b).flags, ECUIO_RECOVERY_RESTORE)
         << "only a session's start checks the file";
 
     speak(b);
-    ASSERT_EQ(restore(b, pinned, nullptr, flags), ECUIO_OK)
+    ASSERT_EQ(restore(b, copy, nullptr, flags), ECUIO_OK)
         << ecuio_last_error_detail();
     EXPECT_EQ(b.state().sectors, 2u);
     const ecuio_operation_state_t v = b.until_ended(20000);
@@ -453,10 +425,10 @@ CASE_ROW(restore_writes, a_restore_retargeted_to_the_plans_images_pins_nothing,
          b)
 {
     Bytes before;
-    const std::string pinned = stopped_with_copy(b, sim_flash(), &before);
+    const std::string copy = stopped_with_copy(b, sim_flash(), &before);
     ASSERT_FALSE(::testing::Test::HasFailure());
     ecuio_operation::journal_record j = journal_record_of(b);
-    j.head.restore = pinned;
+    j.head.restore = copy;
     j.head.images = hashes_of(before);
     put_journal(b, j.head, j.mark);
     b.node.s.flash.dead = false;
@@ -491,36 +463,7 @@ CASE_ROW(restore_writes,
     (void)b.until_ended(20000);
 }
 
-CASE_ROW(restore_writes, a_plain_flash_is_recovered_by_the_copy_it_pinned, b)
-{
-    Bytes before;
-    const std::string pinned = stopped_with_copy(b, sim_flash(), &before);
-    ASSERT_FALSE(::testing::Test::HasFailure());
-    speak(b);
-    const uint32_t flags = kFlags | ECUIO_OPERATION_RECOVER;
-    const ecuio_operation::journal_record j = journal_record_of(b);
-
-    ecuio_operation::journal_record other = j;
-    other.head.copy =
-        copy_of(b, Bytes(before.begin(), before.begin() + kSector));
-    put_journal(b, other.head, other.mark);
-    EXPECT_EQ(restore(b, other.head.copy, nullptr, flags),
-              ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_NE(
-        std::string(ecuio_last_error_detail())
-            .find(" doesn't cover the flash: it holds no bytes at 00081000"),
-        std::string::npos)
-        << ecuio_last_error_detail();
-
-    put_journal(b, j.head, j.mark);
-    ASSERT_EQ(restore(b, pinned, nullptr, flags), ECUIO_OK)
-        << ecuio_last_error_detail();
-    const ecuio_operation_state_t v = b.until_ended(20000);
-    EXPECT_EQ(v.end, ECUIO_OPERATION_END_RECOVERED) << v.words;
-    EXPECT_EQ(b.region(kCode, 2 * kSector), before);
-}
-
-CASE_ROW(restore_writes, a_flash_that_pinned_no_copy_takes_a_copy_picked, b)
+CASE_ROW(restore_writes, a_flash_is_recovered_by_a_copy_picked, b)
 {
     arm(b, silent());
     ASSERT_NO_FATAL_FAILURE(b.start(restore_made()));

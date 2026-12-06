@@ -27,7 +27,6 @@ struct journal_head {
     std::string operation;
     std::string fingerprint; /* the plugin's, 64 hex */
     uint32_t rx = 0;
-    std::string copy; /* a copy the journal pins; "" none, as a flash writes */
     std::vector<std::string> images; /* each step's SHA-256, hex */
     std::vector<sector> sectors;     /* the ones the run writes */
     std::string restore; /* the copy restored, or a raw image's SHA-256 */
@@ -73,13 +72,12 @@ inline uint32_t journal_flags(const journal_head& h)
         return ECUIO_RECOVERY_RESTORE |
                (h.raw ? ECUIO_RECOVERY_RESTORE_RAW : 0u);
     }
-    return (h.copy.empty() ? 0u : ECUIO_RECOVERY_COPY_PINNED) |
-           (h.own_restore ? ECUIO_RECOVERY_OWN_RESTORE : 0u);
+    return h.own_restore ? ECUIO_RECOVERY_OWN_RESTORE : 0u;
 }
 
 inline const std::string& journal_image(const journal_head& h)
 {
-    return !h.restore.empty() ? h.restore : !h.copy.empty() ? h.copy : h.own;
+    return !h.restore.empty() ? h.restore : h.own;
 }
 
 std::string journal_path(const std::string& folder, uint32_t rx);

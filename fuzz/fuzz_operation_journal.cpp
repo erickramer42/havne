@@ -108,14 +108,13 @@ bool same(const journal_record& a, const journal_record& b)
 {
     const journal_head& x = a.head;
     const journal_head& y = b.head;
-    bool ok = x.operation == y.operation && x.fingerprint == y.fingerprint &&
-              x.rx == y.rx && x.copy == y.copy && x.images == y.images &&
-              x.restore == y.restore && x.raw == y.raw &&
-              x.own_restore == y.own_restore && x.own == y.own &&
-              x.utc == y.utc && x.recoveries == y.recoveries &&
-              x.path == y.path && x.file_bytes == y.file_bytes &&
-              x.file_modified == y.file_modified &&
-              x.sectors.size() == y.sectors.size();
+    bool ok =
+        x.operation == y.operation && x.fingerprint == y.fingerprint &&
+        x.rx == y.rx && x.images == y.images && x.restore == y.restore &&
+        x.raw == y.raw && x.own_restore == y.own_restore && x.own == y.own &&
+        x.utc == y.utc && x.recoveries == y.recoveries && x.path == y.path &&
+        x.file_bytes == y.file_bytes && x.file_modified == y.file_modified &&
+        x.sectors.size() == y.sectors.size();
     for (size_t i = 0; ok && i < x.sectors.size(); ++i) {
         ok = x.sectors[i].address == y.sectors[i].address &&
              x.sectors[i].bytes == y.sectors[i].bytes;

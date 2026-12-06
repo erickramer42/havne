@@ -331,6 +331,9 @@ TEST(SessionOperationTest, AFlashTakesNoCopyAndJournalsTheOwnRestore)
     EXPECT_EQ(from(ECUIO_OPERATION_OWN_RESTORE, "copy.havnedump"),
               ECUIO_ERR_NOT_IMPLEMENTED)
         << "a copy's name, own restore or not";
+    EXPECT_EQ(from(ECUIO_OPERATION_RAW_IMAGE, "copy.havnedump"),
+              ECUIO_ERR_INVALID_ARGUMENT)
+        << "a raw image without own restore, a file named";
     EXPECT_EQ(
         from(ECUIO_OPERATION_OWN_RESTORE | ECUIO_OPERATION_RECOVER, nullptr),
         ECUIO_ERR_INVALID_ARGUMENT);

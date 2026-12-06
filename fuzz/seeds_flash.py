@@ -54,11 +54,11 @@ SHA = "0123456789abcdef" * 4
 
 
 def journal(state="writing", written=0, erased=None, ident=(), identity=False,
-            restore=None, own=None, recoveries=0, copy="copy.havnedump", utc=1795000000,
+            restore=None, own=None, recoveries=0, utc=1795000000,
             ended=None, sectors=2, images=1, rx="7E8"):
     t = '{\n  "havne_journal": 1,\n  "state": "%s"' % state
     t += ',\n  "operation": "flash-code",\n  "plugin": "%s"' % ("a" * 64)
-    t += ',\n  "rx": "%s",\n  "copy": %s' % (rx, json.dumps(copy) if copy else "null")
+    t += ',\n  "rx": "%s",\n  "copy": null' % rx
     if restore is not None:
         t += ',\n  "restore": {"%s": %s}' % (restore[0], json.dumps(restore[1]))
     if own is not None:
@@ -93,10 +93,10 @@ def journal_seeds():
         "journal_writing_half": journal(written=1, erased=2, sectors=3),
         "journal_nothing_erased": journal(erased=0),
         "journal_idents_matched": journal(ident=idents, identity=True),
-        "journal_restore_copy": journal(restore=("copy", "back.havnedump"), copy=None),
-        "journal_restore_raw": journal(restore=("raw", SHA), copy=None),
-        "journal_own_unnamed": journal(own="", copy=None),
-        "journal_own_named": journal(own=SHA, copy=None, recoveries=3),
+        "journal_restore_copy": journal(restore=("copy", "back.havnedump")),
+        "journal_restore_raw": journal(restore=("raw", SHA)),
+        "journal_own_unnamed": journal(own=""),
+        "journal_own_named": journal(own=SHA, recoveries=3),
         "journal_most": journal(sectors=64, written=64, images=64, ident=idents * 2),
         "journal_no_sectors": journal(sectors=0, images=0),
         "journal_second_past_bound": journal(utc=9223372036854775808),

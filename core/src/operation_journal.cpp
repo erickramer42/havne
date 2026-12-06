@@ -90,8 +90,7 @@ std::string journal_text(const journal_head& h, const journal_mark& m)
     t += "\",\n  \"operation\": " + text(h.operation);
     t += ",\n  \"plugin\": " + text(h.fingerprint);
     t += ",\n  \"rx\": \"" + hex_of(h.rx, 3) + "\"";
-    t += ",\n  \"copy\": ";
-    t += h.copy.empty() ? std::string("null") : text(h.copy);
+    t += ",\n  \"copy\": null";
     if (!h.restore.empty()) {
         t += ",\n  \"restore\": {\"";
         t += h.raw ? "raw" : "copy";
@@ -348,7 +347,6 @@ bool head_of(const Value& root, uint32_t rx, journal_record* out)
     h.operation = operation->text;
     h.fingerprint = plugin->text;
     h.rx = rx;
-    h.copy = copy->type == Type::string ? copy->text : "";
     h.utc = static_cast<int64_t>(utc);
     h.recoveries = static_cast<uint32_t>(n);
     h.path = path != nullptr ? path->text : "";
