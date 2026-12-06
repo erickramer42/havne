@@ -150,6 +150,51 @@ size_t count_04(const Visits& v, uint32_t c, int64_t from_us)
     return n;
 }
 
+void read_waiting(Visits& v)
+{
+    ASSERT_NO_FATAL_FAILURE(v.make({kRead, kRead}, 1, 2));
+    v.e.rpm_module = 0;
+    v.respond = [](uint32_t, const Bytes& q) {
+        return q == Bytes{0x01, 0x0C} ? Bytes{0x41, 0x0C, 0x00, 0x00}
+                                      : fake_reply(q);
+    };
+    v.until(500 * kMs);
+    ecuio_engine_visit_closed(&v.e);
+    v.until(v.now + 4000 * kMs);
+    ASSERT_TRUE(v.report(1).flags & ECUIO_DIAG_COMPLETE);
+    ASSERT_EQ(v.state(1), ECUIO_MODULE_STATE_NO_ROOM);
+}
+
+CASE_ROW(clear_module, a_clear_of_a_module_waiting_for_a_filter_takes_one_visit,
+         no_fixture)
+{
+    Visits v;
+    ASSERT_NO_FATAL_FAILURE(read_waiting(v));
+    const int64_t from = v.now;
+    ASSERT_TRUE(ecuio_engine_clear(&v.e, 1, v.report(1).generation));
+    uint32_t opened = 0;
+    uint32_t left = 0;
+    uint8_t was = v.state(1);
+    while (v.now < from + 6000 * kMs) {
+        v.step();
+        const uint8_t now = v.state(1);
+        opened += now == ECUIO_MODULE_STATE_OPEN && was != now ? 1u : 0u;
+        left += was == ECUIO_MODULE_STATE_OPEN && was != now ? 1u : 0u;
+        was = now;
+    }
+    const ecuio_channel_diagnostics_t d = v.report(1);
+    EXPECT_EQ(d.clear, ECUIO_CLEAR_CLEARED);
+    EXPECT_EQ(count_04(v, 1, from), 1u);
+    EXPECT_TRUE(d.flags & ECUIO_DIAG_COMPLETE) << "read again after";
+    EXPECT_EQ(opened, 1u) << "the visit's filter started more than once";
+    EXPECT_EQ(left, 1u) << "the visit's filter stopped more than once";
+    EXPECT_EQ(v.state(1), ECUIO_MODULE_STATE_NO_ROOM) << "waiting again";
+    EXPECT_EQ(v.e.visit_now, UINT32_MAX);
+    EXPECT_FALSE(ecuio_engine_clear_running(&v.e));
+    EXPECT_TRUE(ecuio_engine_clear(&v.e, 1, v.report(1).generation))
+        << "a later clear refused";
+}
+
 TEST(DiagVisitTest, AModulePickedMidClearVisitStaysOpenAndClears)
 {
     Visits v;

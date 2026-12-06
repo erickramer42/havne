@@ -291,6 +291,20 @@ TEST(SimAskTest, AnAimNoModuleAnswersIsRefused)
     ecuio_sim_destroy(sim);
 }
 
+TEST(SimAskTest, AFaultNoModuleTakesIsRefusedBeforeTheTransportAndTheLoad)
+{
+    ecuio_sim_t* sim = nullptr;
+    EXPECT_EQ(
+        ecuio_sim_create_with("mock://ask?modules=2&faults=busyrepeat:2@7E9",
+                              "vcan0", 0, &sim),
+        ECUIO_ERR_BAD_URI);
+    EXPECT_EQ(sim, nullptr);
+    EXPECT_EQ(refused(std::string("replay://") + ECUIO_REPLAY_FIXTURES +
+                      "/no-such-recording?faults=sessionlost:1"),
+              "faults: sessionlost acts only on a module with an extended "
+              "session, and the simulated car has none");
+}
+
 TEST(SimAskTest, TheSessionsKeyGivesAProfilesModulesTheExtendedSession)
 {
     EXPECT_TRUE(parsed("mock://ask?profile=x&sessions=1").sessions);

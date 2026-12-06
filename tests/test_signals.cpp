@@ -400,3 +400,109 @@ TEST(SignalsTest, ValidatorAcceptsExactlyWhatTheDecoderDecodes)
         }
     }
 }
+
+TEST_F(SignalDecodeTest, EachNumberDecodesExactly)
+{
+    struct Row {
+        const char* why;
+        uint8_t kind;
+        uint8_t order;
+        uint16_t start_byte;
+        uint8_t bit_length;
+        double scale;
+        size_t size;
+        std::vector<std::pair<size_t, uint8_t>> bytes;
+        uint16_t length;
+        int status;
+        double value;
+    };
+    const uint32_t pi_bits = 0x40490FDBu;
+    float pi = 0.0f;
+    std::memcpy(&pi, &pi_bits, sizeof pi);
+    const std::vector<std::pair<size_t, uint8_t>> past_255 = {
+        {44, 0xEE}, {45, 0xEE}, {300, 0x12}, {301, 0x34}};
+    const Row rows[] = {
+        {"uint32",
+         ECUIO_VALUE_UINT,
+         ECUIO_BYTE_ORDER_LE,
+         0,
+         32,
+         1.0,
+         4,
+         {{0, 0x01}, {3, 0x01}},
+         4,
+         0,
+         16777217.0},
+        {"payload past 255",
+         ECUIO_VALUE_UINT,
+         ECUIO_BYTE_ORDER_LE,
+         250,
+         8,
+         1.0,
+         300,
+         {{250, 0x2A}},
+         300,
+         0,
+         42.0},
+        {"start past 255 LE", ECUIO_VALUE_UINT, ECUIO_BYTE_ORDER_LE, 300, 16,
+         1.0, 320, past_255, 320, 0, 13330.0},
+        {"start past 255 BE", ECUIO_VALUE_UINT, ECUIO_BYTE_ORDER_BE, 300, 16,
+         1.0, 320, past_255, 320, 0, 4660.0},
+        {"start past 255, short", ECUIO_VALUE_UINT, ECUIO_BYTE_ORDER_BE, 300,
+         16, 1.0, 320, past_255, 301, 2, 0.0},
+        {"float LE",
+         ECUIO_VALUE_FLOAT,
+         ECUIO_BYTE_ORDER_LE,
+         0,
+         32,
+         1.0,
+         4,
+         {{0, 0xDB}, {1, 0x0F}, {2, 0x49}, {3, 0x40}},
+         4,
+         0,
+         static_cast<double>(pi)},
+        {"float BE",
+         ECUIO_VALUE_FLOAT,
+         ECUIO_BYTE_ORDER_BE,
+         0,
+         32,
+         1.0,
+         4,
+         {{0, 0x40}, {1, 0x49}, {2, 0x0F}, {3, 0xDB}},
+         4,
+         0,
+         static_cast<double>(pi)},
+        {"int BE",
+         ECUIO_VALUE_INT,
+         ECUIO_BYTE_ORDER_BE,
+         1,
+         16,
+         0.5,
+         3,
+         {{1, 0xFF}, {2, 0x38}},
+         3,
+         0,
+         -100.0},
+    };
+    for (const Row& r : rows) {
+        ecuio_signal_def_t signal = {};
+        signal.kind = r.kind;
+        signal.byte_order = r.order;
+        signal.start_byte = r.start_byte;
+        signal.bit_length = r.bit_length;
+        signal.scale = r.scale;
+        std::vector<uint8_t> payload(r.size, 0);
+        for (const auto& b : r.bytes) {
+            payload[b.first] = b.second;
+        }
+        double value = 0.0;
+        ASSERT_EQ(
+            ecuio_decode_signal(&signal, payload.data(), r.length, &value),
+            r.status)
+            << r.why;
+        if (r.status == 0) {
+            EXPECT_EQ(value, r.value) << r.why;
+        }
+    }
+    EXPECT_NEAR(static_cast<double>(pi), 3.14159274, 1e-8);
+}
