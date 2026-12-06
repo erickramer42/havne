@@ -1,7 +1,3 @@
-// File/layer: tests/test_j2534_hold_order.cpp | test_obd2, Qt-free
-// Testing: UNIT: J2534HoldTest's order (core/src/j2534_hold.h: the
-//          Single Frame channels first, the segmented ones by their next
-//          row's age), against the hold's bus of modules
 
 #include "j2534_hold_support.h"
 
@@ -13,17 +9,12 @@
 using namespace j2534_hold_test;
 
 namespace {
-
-/* A module's rows: n of them, segmented or Single Frames, as DIDs of its
- * own (22 1E <c><k>) or Service 01 PIDs (01 <pid>, from pids) */
 struct Module {
     uint32_t rows;
     bool segmented;
     std::vector<uint8_t> pids;
 };
 
-/* The hold's bus with each module on a channel of its own, in the order
- * given, every reply answered as its module's rows are */
 void modules(Bus& b, const std::vector<Module>& ms)
 {
     const auto chans = static_cast<uint32_t>(ms.size());
@@ -50,8 +41,6 @@ void modules(Bus& b, const std::vector<Module>& ms)
     };
 }
 
-/* Each table row's writes from from_us on, by its channel and bytes, a
- * row never written among them */
 std::map<std::pair<uint32_t, Bytes>, size_t> per_row(const Bus& b,
                                                      int64_t from_us)
 {
@@ -68,8 +57,6 @@ std::map<std::pair<uint32_t, Bytes>, size_t> per_row(const Bus& b,
     return n;
 }
 
-/* Whether the counts of the rows keep() picks are within a quarter of
- * each other, the fewest at least min */
 void expect_even(const std::map<std::pair<uint32_t, Bytes>, size_t>& n,
                  const std::function<bool(uint32_t, const Bytes&)>& keep,
                  size_t min, const std::string& what)
@@ -89,21 +76,11 @@ void expect_even(const std::map<std::pair<uint32_t, Bytes>, size_t>& n,
 } // namespace
 
 namespace {
-
-/* What expect_none_ahead counted: channel 0's segmented writes of a known
- * length, and the chosen rows given back while another channel's waited */
 struct Ahead {
     size_t known_segmented = 0;
     size_t given_back_beside = 0;
 };
 
-/* Runs b to 3 s and checks that nothing goes ahead of an older chosen row:
- * a request whose reply came back segmented (once its row's length is
- * known), or any row's first ask (its length unknown), written while
- * another channel's row was chosen, is itself a chosen row given back,
- * at least as old as each one still waiting. With firsts false a first ask
- * is left out: a Service 01 PID's is judged by J1979's length, so a fast
- * one in one frame goes as any Single Frame */
 Ahead expect_none_ahead(Bus& b, const std::string& what, bool firsts = true)
 {
     const uint32_t chans = b.e.chan_count;
@@ -142,9 +119,6 @@ Ahead expect_none_ahead(Bus& b, const std::string& what, bool firsts = true)
     return n;
 }
 
-/* Module 0 of Service 01 PIDs at J1979's lengths (those from 0x68 on
- * slow; by default five fast in one frame and one slow in two), beside a
- * segmented module of segmented_rows rows and a Single Frame one */
 void slow_pids(Bus& b,
                const std::vector<uint8_t>& pids = {0x04, 0x05, 0x0C, 0x0D, 0x0F,
                                                    0x68},
@@ -166,11 +140,6 @@ void slow_pids(Bus& b,
 
 } // namespace
 
-/* An extra turn that meets a segmented row keeps it chosen beside the
- * other channel's chosen row, with nothing on the bus: written, it would
- * go ahead of the older row. Channel 0's next fast row is a Single Frame
- * older than channel 1's chosen row, so it takes the extra turn, and its
- * rate classes give the slow turn, a row of three frames. */
 TEST(J2534HoldTest, ASegmentedRowAnExtraTurnMeetsIsKeptChosen)
 {
     ecuio_request_engine e;

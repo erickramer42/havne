@@ -1,5 +1,3 @@
-// File/layer: tests/qml/DriveViewKit.qml | Qt Quick Test, QML tier
-// Testing: QML: the base of the tst_driveview*.qml files (test_qml); not a test itself
 
 import QtCore
 import QtQuick
@@ -7,10 +5,6 @@ import QtTest
 import App
 import AppTest
 
-// The drive view (ADR-0059): a state of the Dash page, driven in Main so the
-// top bar and the tab bar are the real ones, at the phone's size
-// The shared setup and helpers of tst_driveview*.qml: a file derives from it and sets its `name`;
-// `init` and `cleanup` are the kit's.
 TestCase {
     id: testCase
     property alias mainComponent: mainComponent
@@ -21,7 +15,6 @@ TestCase {
 
     Component { id: mainComponent; Main {} }
 
-    // Stands in for the window, so a test never takes the desktop full screen
     Component { id: windowComponent; QtObject { property int visibility: Window.Maximized } }
 
     Settings {
@@ -53,7 +46,6 @@ TestCase {
     }
 
     function cleanup() {
-        // The armed case saves a set that records: none outlives it
         Bridge.saveConditions('{"havne_conditions":1,"conditions":[{"key":"c","name":"C",'
                               + '"when":{"signal":["id:1001"],"unit":"RPM","above":90000},"mark":true}]}')
         Bridge.disconnectSession()
@@ -96,7 +88,6 @@ TestCase {
         return "replay://" + Harness.replayFixtures + "/2026-10-25-engine-start?profile=obd2&speed=max"
     }
 
-    // A phone Main with a mock session, the Dash page showing
     function driven(uri) {
         const s = phoneMain()
         connect(uri === undefined ? "mock://demo" : uri)
@@ -110,7 +101,6 @@ TestCase {
         verify(waitForPolish(s.main), "laid out")
     }
 
-    // Main's header and tab bar, and the view's sheet
     function bars(s) {
         return { head: find(s.main.contentItem, "headerBar"), tab: find(s.main.contentItem, "tabBar"),
                  tools: find(s.dash, "driveSheet"), sheet: find(s.dash, "driveToolsBackdrop") }
@@ -122,7 +112,6 @@ TestCase {
         tryCompare(s.dash.drivePart, "barsShown", 1, 2000, "slid in")
     }
 
-    // The focus is somewhere the back key reaches zoomRoot's handler from
     function focusReachesTheHandler(s) {
         for (let i = s.main.activeFocusItem; i; i = i.parent) {
             if (i.objectName === "zoomRoot")
@@ -131,7 +120,6 @@ TestCase {
         return false
     }
 
-    // Answers whether QML took the key, as Android's system reads it
     function back(s) {
         const taken = Harness.pressBack(s.main)
         verify(focusReachesTheHandler(s), "the next Back arrives too")

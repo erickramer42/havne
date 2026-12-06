@@ -1,6 +1,3 @@
-// File/layer: tests/bench_bridge_load.h | Qt6 Core, benchmark, C++17
-// Testing: none of its own; part of bench_bridge (tests/bench_bridge.cpp)
-// --load: the fixture replayed through the bridge, its bounds and ratios.
 
 #pragma once
 
@@ -27,39 +24,14 @@
 #include "test_paths.h"
 
 namespace {
-
-// The committed engine-start recording replayed through the bridge under
-// obd2. A one-pass run ends when every frame is handled or dropped; a
-// sustained one (loop=1) after kSustainSeconds, its rates taken from a
-// half-second in
 constexpr quint64 kFixtureFrames = 7074;
 constexpr double kFixturePeakRpm = 1261.25;
 constexpr double kSustainSeconds = 3.0;
-// The checks' bounds: far below the dev machine's figures, so a shared
-// CI runner passes and a regression of an order of magnitude doesn't
 constexpr double kMinWorkerFramesPerSecond = 10000.0;   // dev: about 370,000
 constexpr double kMaxPacedValueP99Ms = 1000.0;   // dev: about 112, a tick and a bit
 constexpr double kMaxPacedFrameP99Ms = 500.0;    // dev: under 1
-// The ratios, which a slow runner moves on both sides alike: decode at
-// 1000 defs against 9 (dev: 1.26 to 1.94x), and the looping run's rate
-// under obd2 against raw (dev: 0.69 to 0.76), each side's best of three
-// passes, since a runner's speed can change within a step; a run of the
-// decode ratio is kDecodeFrames frames
 constexpr double kMaxDecodeRatio = 3.0;
 constexpr double kMinDecodingShare = 0.5;
-// The looping run recorded through core's recorder against the same run
-// not recorded, the best of three each (a runner's noise only slows a
-// run), or of six when the first three miss: ADR-0049 section 9's CI gate for a gross regression, a cost of a
-// microsecond or more a frame; the 10%, and the recorder's own
-// nanoseconds a frame, are judged on the dev machine by --record's
-// pinned runs. On a shared runner the share measures the runner as much
-// as the recorder: the writer is a third busy thread on two cores, and
-// the bridge's worker rate follows the GUI thread's through the
-// in-flight gate, so holding the worker to a core of its own moved the
-// share above 1 rather than steadying it (0.94 to 1.13 on two of the dev
-// machine's cores). The floor is per platform (bench_load_judge.h, which
-// gives each one's figures): Linux's runners read lower and wider than
-// Windows', so its floor is a point of its own.
 constexpr int kDecodeFrames = 100000;
 
 std::string typicalConditions();
@@ -78,12 +50,9 @@ struct LoadRun {
     double peakRpm = 0.0;
     SessionBridge::DeliveryStats stats;
     ecuio_recorder_state_t rec{}; // recorded: one pass once every frame is
-                                  // written, looping at the run's end
     std::string conditions;       // a condition file the bridge saves and
-                                  // judges; "" for none
 };
 
-// HAVNE_SETTINGS_DIR at a scratch folder for a run, as it was after
 struct ScratchSettings {
     QTemporaryDir dir;
     bool had = qEnvironmentVariableIsSet("HAVNE_SETTINGS_DIR");
@@ -102,7 +71,6 @@ struct ScratchSettings {
     }
 };
 
-// A run that can't go on: std::exit runs no destructor
 [[noreturn]] void failRun(ScratchSettings& settings)
 {
     settings.restore();
@@ -117,7 +85,6 @@ void replayFixture(LoadRun& run)
             .arg(QString::fromStdString(ECUIO_REPLAY_FIXTURES),
                  QString::fromLatin1(run.profile),
                  QString::fromLatin1(run.query));
-    // The bridge's saved set (ConditionStore) in a scratch folder
     ScratchSettings settings;
     SessionBridge bridge;
     if (!run.conditions.empty()) {
@@ -181,7 +148,6 @@ void replayFixture(LoadRun& run)
             std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
         spin(0.25);   // two more ticks: the last window's values reach the model
         run.stats = bridge.deliveryStats();
-        // Every frame written, or the writer's 100 ms wakes have had ample time
         const auto until =
             std::chrono::steady_clock::now() + std::chrono::seconds(5);
         while (bridge.recorderForTesting() != nullptr &&
@@ -200,8 +166,6 @@ void replayFixture(LoadRun& run)
 
 double ms(uint64_t us) { return static_cast<double>(us) / 1000.0; }
 
-// Core's match and decode alone, microseconds a frame (the median of
-// kRuns), for a profile of n defs: the decode ratio's two sides
 double decodeMicros(int n)
 {
     std::vector<ecuio_signal_def_t> defs = makeDefs(n);
@@ -242,8 +206,6 @@ std::string quantiles(const LatencyStats& l)
     return buf;
 }
 
-// The load test: a markdown table, then each failed check; false if any.
-// conditions ("" for none) is judged in every run, named as named
 bool loadTest(bool withSlowRun, const std::string& conditions = std::string(),
               const char* named = "none")
 {
@@ -294,8 +256,6 @@ bool loadTest(bool withSlowRun, const std::string& conditions = std::string(),
         run.conditions = conditions;
         replayFixture(run);
     }
-    // The looping rates a ratio is judged on: each side's best (a runner's
-    // noise only slows a run), over the first block's three runs a side
     std::vector<double> unrecordedRates = {
         runs[2].workerRate, runs[6].workerRate, runs[8].workerRate};
     std::vector<double> recordedRates = {
@@ -303,9 +263,6 @@ bool loadTest(bool withSlowRun, const std::string& conditions = std::string(),
     std::vector<double> rawRates = {
         runs[3].workerRate, runs[10].workerRate, runs[11].workerRate};
     const double recordedFloor = bench_judge::minRecordedLoopShare();
-    // A miss may be a runner busy for the whole first block: a second block
-    // of three triples, judged with the first over all six, is an independent
-    // sample, and a regression misses in both
     auto sharesHold = [&] {
         return bench_judge::recordedShareHolds(
                    bench_judge::recordedShare(recordedRates, unrecordedRates),

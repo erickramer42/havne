@@ -87,49 +87,71 @@ size_t count_of(const std::vector<Bytes>& v, const Bytes& want)
 
 TEST(SessionControlTest, ARunsOwnSessionIsKeptAndNeverEnteredAgain)
 {
-    static ecuio_request_engine e;
-    ASSERT_NO_FATAL_FAILURE(engine(&e, 1));
-    for (uint32_t r = 0; r < e.count; ++r) {
-        e.requests[r].parked = 1;
-    }
-    ecuio_engine_recount(&e);
-    int64_t now = kMs;
-    const uint16_t handed = e.chans[0].session_handed;
-    ecuio_engine_session_handed(&e, 0, now);
-    EXPECT_EQ(e.chans[0].session_step, ECUIO_SESSION_STATE_ENTERED);
-    EXPECT_NE(e.chans[0].session_handed, handed);
-    Ecu ecu;
-    const int64_t until = now + 3 * ECUIO_ENGINE_KEEPALIVE_US;
-    while (now < until) {
-        step(&e, 0, &now, &ecu);
-    }
-    EXPECT_GE(count_of(ecu.heard, {0x3E, 0x00}), 2u);
-    now += ECUIO_ENGINE_S3_US;
-    for (int i = 0; i < 20; ++i) {
-        step(&e, 0, &now, &ecu);
-    }
-    EXPECT_EQ(count_of(ecu.heard, {0x10, 0x03}), 0u)
-        << "a quiet past S3 enters nothing of the engine's";
-    EXPECT_EQ(e.chans[0].session_step, ECUIO_SESSION_STATE_ENTERED);
-    e.requests[0].parked = 0;
-    ecuio_engine_recount(&e);
-    const int32_t r = ecuio_engine_due(&e, 0, now);
-    ASSERT_NE(r, ECUIO_ENGINE_NONE);
-    ecuio_engine_sent(&e, 0, r, true, now);
-    e.chans[0].session_fresh = false;
-    EXPECT_FALSE(ecuio_engine_session_reenter(&e, 0, r, 0x7F, now))
-        << "a 7F in a run's session is the run's to judge";
+    {
+        static ecuio_request_engine e;
+        ASSERT_NO_FATAL_FAILURE(engine(&e, 1));
+        for (uint32_t r = 0; r < e.count; ++r) {
+            e.requests[r].parked = 1;
+        }
+        ecuio_engine_recount(&e);
+        int64_t now = kMs;
+        const uint16_t handed = e.chans[0].session_handed;
+        ecuio_engine_session_handed(&e, 0, now);
+        EXPECT_EQ(e.chans[0].session_step, ECUIO_SESSION_STATE_ENTERED);
+        EXPECT_NE(e.chans[0].session_handed, handed);
+        Ecu ecu;
+        const int64_t until = now + 3 * ECUIO_ENGINE_KEEPALIVE_US;
+        while (now < until) {
+            step(&e, 0, &now, &ecu);
+        }
+        EXPECT_GE(count_of(ecu.heard, {0x3E, 0x00}), 2u);
+        now += ECUIO_ENGINE_S3_US;
+        for (int i = 0; i < 20; ++i) {
+            step(&e, 0, &now, &ecu);
+        }
+        EXPECT_EQ(count_of(ecu.heard, {0x10, 0x03}), 0u)
+            << "a quiet past S3 enters nothing of the engine's";
+        EXPECT_EQ(e.chans[0].session_step, ECUIO_SESSION_STATE_ENTERED);
+        e.requests[0].parked = 0;
+        ecuio_engine_recount(&e);
+        const int32_t r = ecuio_engine_due(&e, 0, now);
+        ASSERT_NE(r, ECUIO_ENGINE_NONE);
+        ecuio_engine_sent(&e, 0, r, true, now);
+        e.chans[0].session_fresh = false;
+        EXPECT_FALSE(ecuio_engine_session_reenter(&e, 0, r, 0x7F, now))
+            << "a 7F in a run's session is the run's to judge";
 
-    ecuio_request leave;
-    e.chans[0].part_written = true;
-    EXPECT_FALSE(ecuio_engine_session_leave(&e, 0, &leave))
-        << "a part-written module is asked nothing, 10 01 included";
-    e.chans[0].part_written = false;
-    ASSERT_TRUE(ecuio_engine_session_leave(&e, 0, &leave));
-    EXPECT_EQ(Bytes(leave.bytes, leave.bytes + leave.len), (Bytes{0x10, 0x01}));
-    ecuio_engine_session_returned(&e, 0);
-    EXPECT_EQ(e.chans[0].session_step, ECUIO_SESSION_STATE_NOT_ASKED);
-    EXPECT_FALSE(e.chans[0].handed);
+        ecuio_request leave;
+        e.chans[0].part_written = true;
+        EXPECT_FALSE(ecuio_engine_session_leave(&e, 0, &leave))
+            << "a part-written module is asked nothing, 10 01 included";
+        e.chans[0].part_written = false;
+        ASSERT_TRUE(ecuio_engine_session_leave(&e, 0, &leave));
+        EXPECT_EQ(Bytes(leave.bytes, leave.bytes + leave.len),
+                  (Bytes{0x10, 0x01}));
+        ecuio_engine_session_returned(&e, 0);
+        EXPECT_EQ(e.chans[0].session_step, ECUIO_SESSION_STATE_NOT_ASKED);
+        EXPECT_FALSE(e.chans[0].handed);
+    }
+    {
+        static ecuio_request_engine e;
+        ASSERT_NO_FATAL_FAILURE(engine(&e, 1));
+        for (uint32_t r = 0; r < e.count; ++r) {
+            e.requests[r].parked = 1;
+        }
+        ecuio_engine_recount(&e);
+        int64_t now = kMs;
+        ecuio_engine_session_handed(&e, 0, now);
+        Ecu ecu;
+        ecu.quiet = true;
+        const int64_t until = now + 3 * ECUIO_ENGINE_KEEPALIVE_US;
+        while (now < until) {
+            step(&e, 0, &now, &ecu);
+        }
+        EXPECT_GE(count_of(ecu.heard, {0x3E, 0x00}), 1u);
+        EXPECT_EQ(count_of(ecu.heard, {0x10, 0x03}), 0u);
+        EXPECT_EQ(e.chans[0].session_step, ECUIO_SESSION_STATE_UNANSWERED);
+    }
 }
 
 TEST(SessionControlTest, ARunsSessionUnansweredIsNotEnteredAgain)

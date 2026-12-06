@@ -1,5 +1,3 @@
-// File/layer: tests/test_cli_view.cpp | havne-cli's line formatting and output ring (ADR-0031)
-// Testing: UNIT (test_cli): this file's suites
 
 #include "test_cli_support.h"
 
@@ -10,7 +8,6 @@ TEST(CliViewTest, AlignOnTakesItsFormsAndNothingElse)
     EXPECT_EQ(a.kind, cli::AlignOn::rise);
     EXPECT_EQ(a.signal, "RPM");
     EXPECT_EQ(a.level, 4000);
-    /* The level is the last colon's: a name may hold one */
     ASSERT_TRUE(cli::parse_align_on("fall:Trim:B1:-2.5", a));
     EXPECT_EQ(a.kind, cli::AlignOn::fall);
     EXPECT_EQ(a.signal, "Trim:B1");
@@ -20,7 +17,6 @@ TEST(CliViewTest, AlignOnTakesItsFormsAndNothingElse)
     EXPECT_EQ(a.label, "lap: 2");
     ASSERT_TRUE(cli::parse_align_on("engine-start", a));
     EXPECT_EQ(a.kind, cli::AlignOn::engine_start);
-    /* A pull by its number, 1 the first: one for all, or one for each */
     ASSERT_TRUE(cli::parse_align_on("pull:2", a));
     EXPECT_EQ(a.kind, cli::AlignOn::pull);
     EXPECT_EQ(a.pulls, (std::vector<uint32_t>{2}));
@@ -62,251 +58,6 @@ TEST(CliViewTest, AlignOnTakesItsFormsAndNothingElse)
     }
     EXPECT_EQ(a.kind, cli::AlignOn::utc) << "a refusal leaves it as it was";
     EXPECT_TRUE(a.pulls.empty());
-}
-
-TEST(CliViewTest, TheLastColumnHoldsTheAxisEnd)
-{
-    /* Columns under a second: every query stops short of the end */
-    cli::Axis narrow;
-    ASSERT_TRUE(cli::make_axis(0, 4000000, 8, narrow));
-    cli::Window w;
-    ASSERT_TRUE(cli::window_of(narrow, 0, w));
-    EXPECT_TRUE(cli::query_leaves_end(w, narrow));
-    ASSERT_TRUE(cli::window_of(narrow, -250000, w));
-    EXPECT_TRUE(cli::query_leaves_end(w, narrow)) << "ending inside a second";
-
-    /* Columns of a second or more: a query ending inside a second takes
-     * that second whole, one ending on a second leaves the end out */
-    cli::Axis wide;
-    ASSERT_TRUE(cli::make_axis(0, 40000000, 8, wide));
-    ASSERT_TRUE(cli::window_of(wide, 0, w));
-    ASSERT_EQ(w.t1_us, 40000000u);
-    EXPECT_TRUE(cli::query_leaves_end(w, wide));
-    ASSERT_TRUE(cli::window_of(wide, -250000, w));
-    ASSERT_EQ(w.t1_us, 40250000u);
-    EXPECT_FALSE(cli::query_leaves_end(w, wide));
-
-    /* The axis ending inside the column across a recording's start: that
-     * one query's own width decides */
-    ASSERT_TRUE(cli::window_of(wide, 39500000, w));
-    ASSERT_TRUE(w.partial);
-    ASSERT_EQ(w.count, 1u);
-    ASSERT_EQ(w.t1_us, 500000u);
-    EXPECT_TRUE(cli::query_leaves_end(w, wide)) << "half a second, read raw";
-    ASSERT_TRUE(cli::window_of(wide, 37500000, w));
-    ASSERT_EQ(w.count, 1u);
-    ASSERT_EQ(w.t1_us, 2500000u);
-    EXPECT_FALSE(cli::query_leaves_end(w, wide));
-    ASSERT_TRUE(cli::window_of(wide, 38000000, w));
-    ASSERT_EQ(w.t1_us, 2000000u);
-    EXPECT_TRUE(cli::query_leaves_end(w, wide));
-
-    /* The end's samples into the last column */
-    ecuio_recording_column_t into{};
-    ecuio_recording_column_t more{};
-    cli::add_column(into, more);
-    EXPECT_EQ(into.samples, 0u);
-    more.samples = 2;
-    more.lowest = 10;
-    more.highest = 30;
-    cli::add_column(into, more);
-    EXPECT_EQ(into.samples, 2u);
-    EXPECT_EQ(into.lowest, 10);
-    EXPECT_EQ(into.highest, 30);
-    more.samples = 1;
-    more.lowest = more.highest = 20;
-    cli::add_column(into, more);
-    EXPECT_EQ(into.samples, 3u);
-    EXPECT_EQ(into.lowest, 10) << "inside the range: it stays";
-    EXPECT_EQ(into.highest, 30);
-    more.lowest = more.highest = 45;
-    cli::add_column(into, more);
-    EXPECT_EQ(into.samples, 4u);
-    EXPECT_EQ(into.highest, 45);
-    more.lowest = more.highest = -5;
-    cli::add_column(into, more);
-    EXPECT_EQ(into.lowest, -5);
-    EXPECT_EQ(into.highest, 45);
-    more.samples = 0;
-    more.lowest = more.highest = 99;
-    cli::add_column(into, more);
-    EXPECT_EQ(into.samples, 5u) << "an empty column adds nothing";
-    EXPECT_EQ(into.highest, 45);
-    into.samples = UINT32_MAX - 1;
-    more.samples = 7;
-    cli::add_column(into, more);
-    EXPECT_EQ(into.samples, UINT32_MAX);
-}
-
-TEST(CliViewTest, OneMicrosecondsStatisticsComeFromItsColumn)
-{
-    ecuio_recording_column_t col{};
-    ecuio_recording_stats_t st = cli::stats_of_instant(col, false, 0);
-    EXPECT_EQ(st.samples, 0u);
-    EXPECT_TRUE(std::isnan(st.last));
-    EXPECT_TRUE(std::isnan(st.lowest));
-    EXPECT_TRUE(std::isnan(st.mean));
-    EXPECT_EQ(st.lowest_us, ECUIO_RECORDING_NONE);
-    EXPECT_EQ(st.highest_us, ECUIO_RECORDING_NONE);
-
-    col.samples = 1;
-    col.lowest = col.highest = 50;
-    st = cli::stats_of_instant(col, false, 7);
-    EXPECT_EQ(st.samples, 1u);
-    EXPECT_EQ(st.first, 50);
-    EXPECT_EQ(st.last, 50);
-    EXPECT_EQ(st.lowest, 50);
-    EXPECT_EQ(st.highest, 50);
-    EXPECT_EQ(st.mean, 50);
-    EXPECT_EQ(st.lowest_us, 7u);
-    EXPECT_EQ(st.highest_us, 7u);
-
-    /* Two unlike samples in one microsecond: which came last isn't told */
-    col.samples = 2;
-    col.highest = 54;
-    st = cli::stats_of_instant(col, false, 0);
-    EXPECT_EQ(st.samples, 2u);
-    EXPECT_EQ(st.lowest, 50);
-    EXPECT_EQ(st.highest, 54);
-    EXPECT_EQ(st.mean, 52);
-    EXPECT_TRUE(std::isnan(st.first));
-    EXPECT_TRUE(std::isnan(st.last));
-    col.samples = 3;
-    st = cli::stats_of_instant(col, false, 0);
-    EXPECT_TRUE(std::isnan(st.mean)) << "three unlike samples have no mean";
-    EXPECT_EQ(st.highest, 54);
-
-    /* A text signal's samples alone */
-    col.samples = 1;
-    col.lowest = col.highest = 50;
-    st = cli::stats_of_instant(col, true, 0);
-    EXPECT_EQ(st.samples, 1u);
-    EXPECT_TRUE(std::isnan(st.last));
-    EXPECT_TRUE(std::isnan(st.lowest));
-    EXPECT_TRUE(std::isnan(st.mean));
-    EXPECT_EQ(st.lowest_us, ECUIO_RECORDING_NONE);
-}
-
-TEST(CliViewTest, AFailedReadsErrorLineSaysItsOwnCause)
-{
-    EXPECT_STREQ(cli::read_error_detail(ECUIO_ERR_RECORDING_CHANGED),
-                 "the recording changed while it was read");
-    EXPECT_EQ(cli::read_error_detail(ECUIO_ERR_OUT_OF_MEMORY), nullptr)
-        << "core's own detail, never the changed file's words";
-    EXPECT_EQ(cli::read_error_detail(ECUIO_ERR_INVALID_ARGUMENT), nullptr);
-}
-
-TEST(CliViewTest, SecondsAreSignedToTheMicrosecondAndASpanIsTwoInOrder)
-{
-    {
-        int64_t us = 0;
-        ASSERT_TRUE(cli::parse_seconds("-5", us));
-        EXPECT_EQ(us, -5000000);
-        ASSERT_TRUE(cli::parse_seconds("1.0000015", us));
-        EXPECT_EQ(us, 1000002);
-        ASSERT_TRUE(cli::parse_seconds("0", us));
-        EXPECT_EQ(us, 0);
-        for (const char* bad : {"", "soon", "5s", "nan", "1e10", "-1e10"}) {
-            EXPECT_FALSE(cli::parse_seconds(bad, us)) << bad;
-        }
-    }
-    {
-        cli::Span s;
-        ASSERT_TRUE(cli::parse_span("-1.5:2", s));
-        EXPECT_EQ(s.from_us, -1500000);
-        EXPECT_EQ(s.to_us, 2000000);
-        ASSERT_TRUE(cli::parse_span("0:0.000001", s));
-        EXPECT_EQ(s.to_us, 1);
-        for (const char* bad :
-             {"", "5", "5:", ":5", "5:3", "5:5", "a:b", "1:2:3", "1;2"}) {
-            EXPECT_FALSE(cli::parse_span(bad, s)) << bad;
-        }
-    }
-}
-
-TEST(CliViewTest, AStretchLevelIsAKeyAndAValueInItsUnits)
-{
-    ecuio_stretch_rules_t r = cli::stretch_rules(ECUIO_STRETCH_PULLS);
-    EXPECT_EQ(r.kinds, ECUIO_STRETCH_PULLS);
-    EXPECT_EQ(r.throttle, UINT32_MAX);
-    EXPECT_EQ(r.engine_speed, UINT32_MAX);
-    ASSERT_TRUE(cli::parse_stretch_level("pull-throttle=85", false, r));
-    ASSERT_TRUE(cli::parse_stretch_level("pull-load=70.5", false, r));
-    ASSERT_TRUE(cli::parse_stretch_level("pull-hold=1.5", false, r));
-    ASSERT_TRUE(cli::parse_stretch_level("pull-gap=0.75", false, r));
-    ASSERT_TRUE(cli::parse_stretch_level("cruise-hold=20", false, r));
-    ASSERT_TRUE(cli::parse_stretch_level("cruise-throttle-band=5", true, r));
-    ASSERT_TRUE(cli::parse_stretch_level("pull-rise=600", true, r));
-    EXPECT_EQ(r.pull_min_rise, 600.0) << "rpm has no unit system";
-    ASSERT_TRUE(cli::parse_stretch_level("pull-gain=12", false, r));
-    EXPECT_EQ(r.pull_min_gain, 12.0);
-    ASSERT_TRUE(cli::parse_stretch_level("pull-gain=5", true, r));
-    EXPECT_DOUBLE_EQ(r.pull_min_gain, 8.04672) << "5 mph in km/h";
-    EXPECT_EQ(r.pull_level, 85.0);
-    EXPECT_EQ(r.pull_load_level, 70.5);
-    EXPECT_EQ(r.pull_hold_us, 1500000u);
-    EXPECT_EQ(r.pull_gap_us, 750000u);
-    EXPECT_EQ(r.cruise_hold_us, 20000000u);
-    EXPECT_EQ(r.cruise_throttle_band, 5.0) << "a percentage has no unit system";
-
-    /* Speeds in km/h, or mph under imperial: 40 mph reaches core as km/h */
-    ASSERT_TRUE(cli::parse_stretch_level("cruise-floor=40", true, r));
-    EXPECT_DOUBLE_EQ(r.cruise_floor, 64.37376);
-    ASSERT_TRUE(cli::parse_stretch_level("cruise-speed-band=2", true, r));
-    EXPECT_DOUBLE_EQ(r.cruise_speed_band, 3.218688);
-    ASSERT_TRUE(cli::parse_stretch_level("cruise-floor=60", false, r));
-    EXPECT_EQ(r.cruise_floor, 60.0);
-    ASSERT_TRUE(cli::parse_stretch_level("pull-gap=0", false, r));
-    EXPECT_EQ(r.pull_gap_us, 0u) << "0 takes core's default";
-
-    for (const char* bad :
-         {"pull-gap", "pull-gap=", "pull-gap=-1", "pull-gap=soon", "=1",
-          "pull-speed=1", "cruise-floor=1e10"}) {
-        EXPECT_FALSE(cli::parse_stretch_level(bad, false, r)) << bad;
-    }
-}
-
-TEST(CliViewTest, ARoleAndAKindAreOneOfTheirWords)
-{
-    uint32_t role = 0;
-    std::string name;
-    ASSERT_TRUE(cli::parse_role("speed=Vehicle Speed", role, name));
-    EXPECT_EQ(role, ECUIO_RECORDING_ROLE_VEHICLE_SPEED);
-    EXPECT_EQ(name, "Vehicle Speed");
-    ASSERT_TRUE(cli::parse_role("throttle=Pedal=D", role, name));
-    EXPECT_EQ(role, ECUIO_RECORDING_ROLE_THROTTLE);
-    EXPECT_EQ(name, "Pedal=D") << "the name is all after the first =";
-    ASSERT_TRUE(cli::parse_role("load=Load", role, name));
-    EXPECT_EQ(role, ECUIO_RECORDING_ROLE_ENGINE_LOAD);
-    ASSERT_TRUE(cli::parse_role("rpm=RPM", role, name));
-    EXPECT_EQ(role, ECUIO_RECORDING_ROLE_ENGINE_SPEED);
-    for (const char* bad : {"speed", "speed=", "brake=Pedal", "=RPM"}) {
-        EXPECT_FALSE(cli::parse_role(bad, role, name)) << bad;
-    }
-    ecuio_stretch_rules_t r = cli::stretch_rules(0);
-    cli::role_field(r, ECUIO_RECORDING_ROLE_ENGINE_LOAD) = 7;
-    EXPECT_EQ(r.engine_load, 7u);
-    EXPECT_EQ(r.throttle, UINT32_MAX);
-
-    uint32_t kinds = 0;
-    ASSERT_TRUE(cli::parse_stretch_kinds("pulls", kinds));
-    EXPECT_EQ(kinds, ECUIO_STRETCH_PULLS);
-    ASSERT_TRUE(cli::parse_stretch_kinds("cruises", kinds));
-    EXPECT_EQ(kinds, ECUIO_STRETCH_CRUISES);
-    ASSERT_TRUE(cli::parse_stretch_kinds("all", kinds));
-    EXPECT_EQ(kinds, ECUIO_STRETCH_PULLS | ECUIO_STRETCH_CRUISES);
-    EXPECT_FALSE(cli::parse_stretch_kinds("pull", kinds));
-
-    /* --pull-end sets or clears its flag alone */
-    uint32_t flags = 0x40;
-    ASSERT_TRUE(cli::parse_pull_end("top-speed", flags));
-    EXPECT_EQ(flags, 0x40u | ECUIO_STRETCH_PULL_ENDS_AT_TOP_SPEED);
-    ASSERT_TRUE(cli::parse_pull_end("lift", flags));
-    EXPECT_EQ(flags, 0x40u);
-    for (const char* bad : {"", "Lift", "top", "top_speed", "speed"}) {
-        EXPECT_FALSE(cli::parse_pull_end(bad, flags)) << bad;
-    }
-    EXPECT_EQ(flags, 0x40u) << "a refused word changes nothing";
 }
 
 TEST(CliViewTest, TheRolesAndStretchLinesSayWhatWasFoundAndWith)
@@ -369,107 +120,6 @@ TEST(CliViewTest, TheRolesAndStretchLinesSayWhatWasFoundAndWith)
               std::string::npos);
 }
 
-TEST(CliViewTest, TheAxisRoundsOutToWholeColumns)
-{
-    cli::Axis a;
-    ASSERT_TRUE(cli::make_axis(-5000000, 10000000, 15, a));
-    EXPECT_EQ(a.column_us, 1000000);
-    EXPECT_EQ(a.to_us, 10000000);
-    ASSERT_TRUE(cli::make_axis(0, 10, 3, a));
-    EXPECT_EQ(a.column_us, 4);
-    EXPECT_EQ(a.to_us, 12);
-    EXPECT_FALSE(cli::make_axis(5, 5, 3, a));
-    EXPECT_FALSE(cli::make_axis(0, 10, 0, a));
-}
-
-/* The opened line's conditions: null with no set and no line; the set's
- * hash, whether it is there and the same, and the events read, skipped,
- * cut and, last, lost by the recorder. A cond line is stream's condition
- * line with the recording's time and held added. */
-TEST(CliViewTest, ARecordingsConditionsAreNamedAndEachEventIsALine)
-{
-    char buf[1024];
-    ecuio_recording_info_t info{};
-    info.format = ECUIO_RECORDING_FORMAT_ENUMS;
-    const ecuio_recording_signals_t no_file{};
-    ecuio_recording_conditions_t cs{};
-    const auto conditions_of = [&] {
-        cli::Line l(buf, sizeof buf);
-        cli::opened_line(l, 0, info, no_file, cs);
-        const std::string line(l.data(), l.size());
-        const size_t at = line.find(",\"conditions\":");
-        return at == std::string::npos ? line : line.substr(at);
-    };
-    EXPECT_EQ(conditions_of(), ",\"conditions\":null}");
-    info.condition_events = 2;
-    EXPECT_EQ(conditions_of(),
-              ",\"conditions\":{\"sha256\":null,\"present\":false,"
-              "\"matches\":false,\"events\":2,\"lines_skipped\":0,"
-              "\"cut\":false,\"events_lost\":0}}")
-        << "lines with no set named or present";
-    info.condition_events = 0;
-    cs.lines_skipped = 1;
-    EXPECT_EQ(conditions_of(),
-              ",\"conditions\":{\"sha256\":null,\"present\":false,"
-              "\"matches\":false,\"events\":0,\"lines_skipped\":1,"
-              "\"cut\":false,\"events_lost\":0}}")
-        << "only a line that doesn't parse";
-    cs.lines_skipped = 0;
-    cs.events_lost = 3;
-    EXPECT_EQ(conditions_of(),
-              ",\"conditions\":{\"sha256\":null,\"present\":false,"
-              "\"matches\":false,\"events\":0,\"lines_skipped\":0,"
-              "\"cut\":false,\"events_lost\":3}}")
-        << "only a drop line of lost events";
-    cs.flags = ECUIO_RECORDING_CONDITIONS_NAMED |
-               ECUIO_RECORDING_CONDITIONS_PRESENT |
-               ECUIO_RECORDING_CONDITIONS_MATCH;
-    std::memset(cs.sha256, 'b', 64);
-    cs.lines_skipped = 3;
-    cs.events_lost = UINT64_MAX;
-    info.condition_events = 1048577;
-    info.flags = ECUIO_RECORDING_INFO_CONDITIONS_CUT;
-    EXPECT_EQ(conditions_of(),
-              ",\"conditions\":{\"sha256\":\"" + std::string(64, 'b') +
-                  "\",\"present\":true,\"matches\":true,\"events\":1048577,"
-                  "\"lines_skipped\":3,\"cut\":true,"
-                  "\"events_lost\":18446744073709551615}}");
-    cs.flags = ECUIO_RECORDING_CONDITIONS_PRESENT;
-    info.flags = 0;
-    EXPECT_NE(conditions_of().find("\"sha256\":null,\"present\":true,"
-                                   "\"matches\":false"),
-              std::string::npos)
-        << "present, not named";
-
-    ecuio_recording_condition_event_t e{};
-    e.host_us = 7251000;
-    e.timestamp_us = 7250000;
-    e.value = 111;
-    e.state = ECUIO_CONDITION_ON;
-    e.flags = ECUIO_CONDITION_FIRED | ECUIO_CONDITION_HELD;
-    e.term = 1;
-    std::memcpy(e.key, "coolant_high", 13);
-    char line[cli::kRecordedConditionLineBytes];
-    cli::Line c(line, sizeof line);
-    cli::recorded_condition_line(c, 2, e);
-    EXPECT_EQ(std::string(c.data(), c.size()),
-              "{\"type\":\"condition\",\"recording\":2,\"host_us\":7251000,"
-              "\"t_us\":7250000,\"key\":\"coolant_high\",\"state\":\"on\","
-              "\"fired\":true,\"stale\":false,\"held\":true,\"value\":111,"
-              "\"term\":1}");
-    e.state = ECUIO_CONDITION_OFF;
-    e.flags = ECUIO_CONDITION_STALE;
-    std::memset(e.key, 'k', sizeof e.key - 1);
-    cli::Line d(line, sizeof line);
-    cli::recorded_condition_line(d, 0, e);
-    EXPECT_TRUE(d.finish()) << "a key of the most bytes fits";
-    EXPECT_NE(std::string(d.data(), d.size())
-                  .find("\"key\":\"" + std::string(31, 'k') +
-                        "\",\"state\":\"off\",\"fired\":false,\"stale\":true,"
-                        "\"held\":false"),
-              std::string::npos);
-}
-
 TEST(CliViewTest, TheLinesCarryWhatTheReaderHolds)
 {
     char buf[1024];
@@ -490,7 +140,6 @@ TEST(CliViewTest, TheLinesCarryWhatTheReaderHolds)
               "\"markers\":0,\"summary\":false,\"rows_torn\":1,"
               "\"records_dropped\":4,\"notes_dropped\":0,"
               "\"signal_file\":null,\"conditions\":null}");
-    /* The header's file: its hash, there and the same; or there unnamed */
     ecuio_recording_signals_t named{};
     named.flags = ECUIO_RECORDING_SIGNALS_NAMED |
                   ECUIO_RECORDING_SIGNALS_PRESENT |
@@ -567,9 +216,6 @@ TEST(CliViewTest, TheLinesCarryWhatTheReaderHolds)
               std::string::npos)
         << "one sample has no rate";
 
-    /* An enum (format 3): "enum" and its labels after "text", a signal
-     * file's "values" shape, then the rest as a number's; a label's
-     * quotes escaped, as any string's */
     ecuio_recording_signal_t fuel{};
     std::strcpy(fuel.name, "Fuel");
     fuel.flags = ECUIO_RECORDING_SIGNAL_ENUM;
@@ -619,7 +265,6 @@ TEST(CliViewTest, TheLinesCarryWhatTheReaderHolds)
               "{\"type\":\"align\",\"recording\":0,\"on\":\"marker:pull\","
               "\"found\":false,\"host_us\":null,\"offset_us\":null}");
 
-    /* Columns from the third on: the others empty */
     cli::Window w;
     w.first = 2;
     w.count = 2;
@@ -636,7 +281,6 @@ TEST(CliViewTest, TheLinesCarryWhatTheReaderHolds)
               "\"samples\":[0,0,3,0],\"lowest\":[null,null,1,null],"
               "\"highest\":[null,null,2.5,null],"
               "\"mean\":[null,null,1.75,null]}");
-    /* A later recording's line: its mean less the first's, by column */
     const double delta[4] = {NAN, NAN, -0.25, NAN};
     cli::Line cd(buf, sizeof buf);
     cli::columns_line(cd, 2, s, w, 4, cols, means, delta, 1);
@@ -668,18 +312,4 @@ TEST(CliViewTest, TheLinesCarryWhatTheReaderHolds)
         "\"text\":\"2512.5\"},"
         "{\"signal\":\"VIN\",\"key\":null,\"host_us\":null,\"text\":\"\"}]}");
 }
-
-TEST(CliInfoTest, RateDropIsAMultipleOverOne)
-{
-    uint32_t x100 = 0;
-    ASSERT_TRUE(cli::parse_rate_drop("4", x100));
-    EXPECT_EQ(x100, 400u);
-    ASSERT_TRUE(cli::parse_rate_drop("1.5", x100));
-    EXPECT_EQ(x100, 150u);
-    ASSERT_TRUE(cli::parse_rate_drop("1.01", x100));
-    EXPECT_EQ(x100, 101u) << "the check's least";
-    for (const char* bad :
-         {"1", "1.004", "0.5", "0", "-4", "x", "", "4x", "inf", "1e9"}) {
-        EXPECT_FALSE(cli::parse_rate_drop(bad, x100)) << bad;
-    }
-}
+

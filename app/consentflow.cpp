@@ -15,6 +15,7 @@
 #include <QThread>
 #include <QTimer>
 
+#include <future>
 #include <iterator>
 #include <utility>
 
@@ -443,6 +444,18 @@ static ConsentFound applyConversation(ecuio_session_t* session,
 ConsentFound ConsentFlow::applyFound(ecuio_session_t* session,
                                      const ConsentNeed& need)
 {
+    std::promise<ConsentFound> found;
+    std::future<ConsentFound> result = found.get_future();
+    if (!post([&]() { found.set_value(applyFoundNow(session, need)); },
+              false)) {
+        return applyFoundNow(session, need);
+    }
+    return result.get();
+}
+
+ConsentFound ConsentFlow::applyFoundNow(ecuio_session_t* session,
+                                        const ConsentNeed& need)
+{
     ConsentFound f = applyConversation(session, need);
     uint32_t count = 0;
     if (need.consentPath.isEmpty() ||
@@ -692,9 +705,9 @@ void ConsentFlow::withdraw(const QString& id, const QString& fingerprint)
 
 void ConsentFlow::begin(ecuio_session_t* session, const ConsentNeed& need)
 {
+    m_live->store(++m_sessions);
     m_session = session;
     m_ecus = need.talks ? need.ecus : QVariantList{};
-    m_vehicleNamed = !need.label.isEmpty();
     for (uint32_t c = 0; c < ECUIO_MAX_CHANNELS; ++c) {
         m_generations[c] = 0;
         m_asking[c] = false;
@@ -773,6 +786,10 @@ void ConsentFlow::poll(uint32_t channels)
 
 void ConsentFlow::end()
 {
+    {
+        const std::lock_guard<std::mutex> ending(m_ending);
+        m_live->store(++m_sessions);
+    }
     m_session = nullptr;
     m_ecus.clear();
     if (!m_conversations.isEmpty()) {
@@ -823,15 +840,25 @@ QVariantMap ConsentFlow::unlock(int channel, int level)
     ecuio_session_t* session = m_session;
     // The report the row showed: core refuses the word if it moved since
     const uint32_t generation = m_generations[channel];
-    const bool named = m_vehicleNamed;
     const uint32_t rx = r.rx_id;
-    post([this, session, channel, level, generation, named, rx]() {
+    const uint32_t lived = m_sessions;
+    const std::shared_ptr<std::atomic<uint32_t>> live = m_live;
+    post([this, session, channel, level, generation, rx, lived, live]() {
+        std::unique_lock<std::mutex> ending(m_ending);
+        if (live->load() != lived) {
+            ending.unlock();
+            QMetaObject::invokeMethod(
+                this, [this, channel, lived]() { dropped(channel, lived); },
+                Qt::QueuedConnection);
+            return;
+        }
         m_unlockThread.store(QThread::currentThreadId());
-        uint32_t waitMs = 0;
-        const ecuio_status_t rc = ecuio_session_security_unlock(
+        ecuio_unlock_answer_t answer{};
+        const ecuio_status_t rc = ecuio_session_security_unlock_ex(
             session, static_cast<uint32_t>(channel),
-            static_cast<uint8_t>(level), generation, &waitMs);
-        const QString words = consentwords::unlock(rc, waitMs, detail(), named);
+            static_cast<uint8_t>(level), generation, &answer);
+        ending.unlock();
+        const QString words = consentwords::unlock(rc, answer, detail());
         QMetaObject::invokeMethod(
             this,
             [this, rc, channel, level, words, rx]() {
@@ -848,6 +875,19 @@ QVariantMap ConsentFlow::unlock(int channel, int level)
             {QStringLiteral("words"), QStringLiteral("Asking")}};
 }
 
+void ConsentFlow::dropped(int channel, uint32_t lived)
+{
+    jobDone();
+    if (m_sessions != lived + 1) {
+        return;
+    }
+    m_asking[channel] = false;
+    const QString words =
+        QStringLiteral("Unlock not asked: the session ended first");
+    log(words);
+    emit unlockAnswered(channel, false, words);
+}
+
 void ConsentFlow::log(const QString& line)
 {
     if (m_log) {
@@ -855,22 +895,23 @@ void ConsentFlow::log(const QString& line)
     }
 }
 
-void ConsentFlow::post(std::function<void()> job, bool counted)
+bool ConsentFlow::post(std::function<void()> job, bool counted)
 {
     {
         std::lock_guard<std::mutex> lock(m_mutex);
         if (m_stop) {
-            return;
+            return false;
         }
         m_jobs.push_back(std::move(job));
-    }
-    if (!m_worker.joinable()) {
-        m_worker = std::thread([this]() { work(); });
+        if (!m_worker.joinable()) {
+            m_worker = std::thread([this]() { work(); });
+        }
     }
     m_cv.notify_all();
     if (counted && m_jobsOut++ == 0) {
         emit busyChanged();
     }
+    return true;
 }
 
 void ConsentFlow::runJob(std::function<QVariantMap()> job,

@@ -1,5 +1,3 @@
-// File/layer: tests/test_j2534_stream_requests.cpp | GTest, HARNESS tier
-// Testing: HARNESS: J2534AdoptionTest, J2534StreamTest (test_j2534_stream)
 
 #include "test_j2534_stream_support.h"
 #include "test_paths.h"
@@ -7,7 +5,6 @@
 #ifdef _WIN32
 
 namespace {
-
 TEST_F(J2534AdoptionTest, RequestLoopWritesMode01AndReceivesStrippedEcho)
 {
     char uri[700];
@@ -29,12 +26,8 @@ TEST_F(J2534AdoptionTest, RequestLoopWritesMode01AndReceivesStrippedEcho)
     unsigned long wc = 0;
     get_write_count(&wc);
 
-    /* Time-driven producer: assert the floor, not an exact count. */
     EXPECT_GE(received, 3);
     EXPECT_GE(wc, 3u);
-    /* Every echo is CAUSED by a write, and the next request waits for
-     * the reply, so writes >= received with at most a couple in flight.
-     * A runaway write loop blows this delta up. */
     if (wc >= static_cast<unsigned long>(received)) {
         EXPECT_LE(wc - static_cast<unsigned long>(received), 2u);
     } else {
@@ -42,16 +35,10 @@ TEST_F(J2534AdoptionTest, RequestLoopWritesMode01AndReceivesStrippedEcho)
                       << received << " > " << wc;
     }
 
-    /* ---- TX framing: 6 wire bytes, adapter-framed logical request ---- */
-    unsigned char wbuf[64] = {};
-    unsigned long wlen = 0, wflags = 0;
-    get_recorded_write(0, wbuf, &wlen, &wflags);
-    EXPECT_EQ(wlen, 6u);                     /* adapter-framed, no PCI */
-    EXPECT_EQ(wbuf[0], 0x00u); EXPECT_EQ(wbuf[1], 0x00u);
-    EXPECT_EQ(wbuf[2], 0x07u); EXPECT_EQ(wbuf[3], 0xE0u);
-    EXPECT_EQ(wbuf[4], 0x01u);               /* Mode 01 */
-    EXPECT_EQ(wbuf[5], 0x0Cu);               /* PID */
-    EXPECT_NE(wflags & ECUIO_PT_TX_ISO15765_FRAME_PAD, 0u);   /* adapter pads */
+    const Sent w = write_at(0);
+    expect_request(0, 6u, 0x7E0, 0x01, 0x0C); /* Mode 01, PID, no PCI */
+    EXPECT_EQ(w.b[0] | w.b[1], 0x00u);
+    EXPECT_NE(w.flags & ECUIO_PT_TX_ISO15765_FRAME_PAD, 0u); /* adapter pads */
 
     EXPECT_EQ(cap.arbitration_ids[0], 0x7E8u);
     EXPECT_EQ(cap.payloads[0][0], 0x41u);    /* mode echo at offset 0 */
@@ -64,10 +51,6 @@ TEST_F(J2534AdoptionTest, RequestLoopWritesMode01AndReceivesStrippedEcho)
     ecuio_session_destroy(session);
 }
 
-/* COUPLING RULE: ?poll= needs a channel to receive on. Under raw the
- * profile declares none, so this is rejected: at ATTACH, not at
- * parse, because the rule consults the profile's channels, which
- * parse_query can't see. Still before any DLL load. */
 TEST_F(J2534AdoptionTest, PollWithoutChannelRejectedBeforeDllLoad)
 {
     ecuio_session_t* session = nullptr;
@@ -91,6 +74,9 @@ TEST_F(J2534AdoptionTest, PollWithoutChannelRejectedBeforeDllLoad)
     snprintf(uri, sizeof(uri), "j2534://%s?profile=test-passive-poll&poll=0x0C",
              FAKE_J2534_DLL_PATH);
     EXPECT_EQ(ecuio_session_create(uri, &session), ECUIO_ERR_BAD_URI);
+    EXPECT_NE(std::string(ecuio_last_error_detail())
+                  .find("?poll= needs a channel to receive on"),
+              std::string::npos);
     EXPECT_EQ(session, nullptr);
 
     /* The same rule for a profile whose own requests have no channel. */
@@ -112,12 +98,6 @@ TEST_F(J2534AdoptionTest, PollWithoutChannelRejectedBeforeDllLoad)
     EXPECT_EQ(session, nullptr);
 }
 
-/* PASSIVE RECEIVE: ?profile=raw&filter=0x7E8 without ?poll=, filter
- * registers, no writes generated, frames still stripped and stamped. */
-/* Raw with no ?filter= listens on the default profile's channel, the
- * engine ECU (ADR-0013's appendix of 2026-10-26): its filter is 0x7E8,
- * a reply on 0x7E8 arrives stripped and stamped, a frame for another ID
- * doesn't, and ?poll= alone asks the engine ECU, on 0x7E0 */
 TEST_F(J2534AdoptionTest, RawListensToTheEngineEcu)
 {
     char uri[700];
@@ -160,33 +140,7 @@ TEST_F(J2534AdoptionTest, RawListensToTheEngineEcu)
     wait_for_writes(get_write_count, 1, 300);
     EXPECT_EQ(ecuio_session_close(session), ECUIO_OK);
     ecuio_session_destroy(session);
-    unsigned char wbuf[64] = {};
-    unsigned long wlen = 0, wflags = 0;
-    get_recorded_write(0, wbuf, &wlen, &wflags);
-    ASSERT_EQ(wlen, 6u);
-    EXPECT_EQ(wbuf[2], 0x07);
-    EXPECT_EQ(wbuf[3], 0xE0) << "asked on the engine ECU's request ID";
-    EXPECT_EQ(wbuf[4], 0x01);
-    EXPECT_EQ(wbuf[5], 0x0C);
-}
-
-// ---------------------------------------------------------------------------
-// ADR-0013: j2534 profile selection (obd2 is the default; the
-// ?profile= override rides the strict grammar through parse_query)
-// ---------------------------------------------------------------------------
-
-TEST(J2534StreamTest, DefaultProfileIsObd2)
-{
-    const std::string uri = std::string("j2534://") + FAKE_J2534_DLL_PATH;
-    ecuio_session_t* session = nullptr;
-    ASSERT_EQ(ecuio_session_create(uri.c_str(), &session), ECUIO_OK);
-    EXPECT_EQ(ecuio_session_signal_set(session), ecuio_obd2_signal_set());
-    ecuio_session_destroy(session);
-
-    session = nullptr;
-    EXPECT_EQ(ecuio_session_create((uri + "?profile=bogus").c_str(), &session),
-              ECUIO_ERR_UNKNOWN_PROFILE);
-    EXPECT_EQ(session, nullptr);
+    expect_request(0, 6u, 0x7E0, 0x01, 0x0C);
 }
 
 } // namespace

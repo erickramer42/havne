@@ -87,11 +87,9 @@ TEST(RecordingViewTest, AnOpenChecksFailsWithNoSignalsOrPlotsAtMostFour)
                   ECUIO_ERR_VEHICLE_TIMEOUT);
     }
     {
-        QTemporaryDir dir;
-        ASSERT_TRUE(dir.isValid());
+        ScratchDir dir;
         RecordingView v;
-        v.open(dir.path());
-        ASSERT_TRUE(waitFor([&] { return settled(v); }));
+        ASSERT_TRUE(openSettled(v, dir.path()));
         EXPECT_EQ(v.state(), RecordingView::Failed);
         EXPECT_TRUE(v.error().contains(QStringLiteral("signals.csv")))
             << v.error().toStdString();
@@ -100,8 +98,7 @@ TEST(RecordingViewTest, AnOpenChecksFailsWithNoSignalsOrPlotsAtMostFour)
         EXPECT_TRUE(v.columns({0}, 0, 1000, 1).isEmpty());
     }
     {
-        QTemporaryDir ranked;
-        ASSERT_TRUE(ranked.isValid());
+        ScratchDir ranked;
         writeRecording(ranked.path(),
                        {{"S1", 8},
                         {"S2", 7},
@@ -115,13 +112,10 @@ TEST(RecordingViewTest, AnOpenChecksFailsWithNoSignalsOrPlotsAtMostFour)
                         {"Free", 0}},
                        {QStringLiteral("Quiet")});
         RecordingView v;
-        v.open(ranked.path());
-        ASSERT_TRUE(waitFor([&] { return settled(v); }));
-        ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
+        ASSERT_TRUE(opened(v, ranked.path()));
         EXPECT_EQ(plottedNames(v), QStringList({"S5", "S6", "S7", "S8"}));
 
-        QTemporaryDir unranked;
-        ASSERT_TRUE(unranked.isValid());
+        ScratchDir unranked;
         writeRecording(unranked.path(),
                        {{"A", 0},
                         {"B", 0},
@@ -131,9 +125,7 @@ TEST(RecordingViewTest, AnOpenChecksFailsWithNoSignalsOrPlotsAtMostFour)
                         {"F", 0},
                         {"G", 0}},
                        {QStringLiteral("G")});
-        v.open(unranked.path());
-        ASSERT_TRUE(waitFor([&] { return settled(v); }));
-        ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
+        ASSERT_TRUE(opened(v, unranked.path()));
         EXPECT_EQ(plottedNames(v), QStringList({"A", "B", "C", "D"}));
     }
 }
@@ -144,9 +136,7 @@ TEST(RecordingViewTest, AnOpenChecksFailsWithNoSignalsOrPlotsAtMostFour)
 TEST(RecordingViewTest, AFolderWithNoFramesOpensUnchecked)
 {
     RecordingView v;
-    v.open(fixture("pull-early"));
-    ASSERT_TRUE(waitFor([&] { return settled(v); }));
-    ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
+    ASSERT_TRUE(opened(v, fixture("pull-early")));
     EXPECT_FALSE(v.hasFrames());
     EXPECT_FALSE(v.check().value(QStringLiteral("ran")).toBool());
     EXPECT_EQ(v.check().value(QStringLiteral("error")).toString(),
@@ -159,8 +149,7 @@ TEST(RecordingViewTest, AFolderWithNoFramesOpensUnchecked)
     v.openFrames(fixture("pull-early"), QStringLiteral("obd2"));
     EXPECT_EQ(v.state(), RecordingView::Failed);
     EXPECT_EQ(v.error(), QStringLiteral("the recording has no frames"));
-    v.open(fixture("findings"));
-    ASSERT_TRUE(waitFor([&] { return settled(v); }));
+    ASSERT_TRUE(openSettled(v, fixture("findings")));
     EXPECT_TRUE(v.hasFrames());
 }
 
@@ -169,8 +158,7 @@ TEST(RecordingViewTest, AFolderWithNoFramesOpensUnchecked)
 TEST(RecordingViewTest, ColumnsHoldEachColumnsRange)
 {
     RecordingView v;
-    v.open(fixture("pull-early"));
-    ASSERT_TRUE(waitFor([&] { return settled(v); }));
+    ASSERT_TRUE(openSettled(v, fixture("pull-early")));
     const int rpm =
         signalNamed(v, "RPM").value(QStringLiteral("index")).toInt();
     const QVariantList cols = v.columns({rpm}, 0, 60000, 2);
@@ -198,15 +186,12 @@ TEST(RecordingViewTest, ColumnsHoldEachColumnsRange)
 // signals ranked in the map's order, so plotted; its columns its samples
 TEST(RecordingViewTest, AnImportedCsvOpensAndPlots)
 {
-    QTemporaryDir dir;
-    ASSERT_TRUE(dir.isValid());
+    ScratchDir dir;
     const QString folder = importedCsv(dir);
     ASSERT_FALSE(folder.isEmpty());
 
     RecordingView v;
-    v.open(folder);
-    ASSERT_TRUE(waitFor([&] { return settled(v); }));
-    ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
+    ASSERT_TRUE(opened(v, folder));
     EXPECT_FALSE(v.hasFrames());
     EXPECT_FALSE(v.check().value(QStringLiteral("ran")).toBool());
     EXPECT_EQ(v.check().value(QStringLiteral("error")).toString(),
@@ -240,8 +225,7 @@ TEST(RecordingViewTest, AnImportedCsvOpensAndPlots)
 TEST(RecordingViewTest, AWindowFromBeforeTheStartCountsEverySampleOnce)
 {
     RecordingView v;
-    v.open(fixture("pull-early"));
-    ASSERT_TRUE(waitFor([&] { return settled(v); }));
+    ASSERT_TRUE(openSettled(v, fixture("pull-early")));
     const QVariantMap rpmSignal = signalNamed(v, "RPM");
     const int rpm = rpmSignal.value(QStringLiteral("index")).toInt();
     const double total = rpmSignal.value(QStringLiteral("samples")).toDouble();
@@ -328,8 +312,7 @@ TEST(RecordingViewTest, AlignmentFindsAndCursorReadoutsAreTheRecordingsOwn)
     }
     {
         RecordingView v;
-        v.open(fixture("pull-early"));
-        ASSERT_TRUE(waitFor([&] { return settled(v); }));
+        ASSERT_TRUE(openSettled(v, fixture("pull-early")));
         const QVariant rpm =
             signalNamed(v, "RPM").value(QStringLiteral("index"));
         const QVariant throttle =
@@ -360,8 +343,7 @@ TEST(RecordingViewTest, AlignmentFindsAndCursorReadoutsAreTheRecordingsOwn)
     }
     {
         RecordingView v;
-        v.open(fixture("fuel-status"));
-        ASSERT_TRUE(waitFor([&] { return settled(v); }));
+        ASSERT_TRUE(openSettled(v, fixture("fuel-status")));
         const QVariant fuel =
             signalNamed(v, "Fuel System 1").value(QStringLiteral("index"));
         const QVariant rpm =
@@ -388,8 +370,7 @@ TEST(RecordingViewTest, AlignmentFindsAndCursorReadoutsAreTheRecordingsOwn)
     {
         RecordingView v;
         EXPECT_EQ(v.nearestSampleMs(0, 100), -1.0); // not open
-        v.open(fixture("pull-early"));
-        ASSERT_TRUE(waitFor([&] { return settled(v); }));
+        ASSERT_TRUE(openSettled(v, fixture("pull-early")));
         const QVariantMap rpm = signalNamed(v, "RPM");
         const int i = rpm.value(QStringLiteral("index")).toInt();
 
@@ -438,8 +419,7 @@ TEST(RecordingViewTest, AStretchesAskFindsThePullsAndCruises)
 {
     RecordingView v;
     EXPECT_EQ(v.stretches(true, true), 0) << "not open";
-    v.open(fixture("pull-twice"));
-    ASSERT_TRUE(waitFor([&] { return settled(v); }));
+    ASSERT_TRUE(openSettled(v, fixture("pull-twice")));
     EXPECT_EQ(v.stretches(false, false), 0) << "neither kind";
     const int speed =
         signalNamed(v, "Vehicle Speed").value(QStringLiteral("index")).toInt();
@@ -483,8 +463,7 @@ TEST(RecordingViewTest, AStretchesAskFindsThePullsAndCruises)
     v.setUnitSystem(ECUIO_UNITS_METRIC);
 
     // Cruises alone, and both kinds in time order
-    v.open(fixture("cruise"));
-    ASSERT_TRUE(waitFor([&] { return settled(v); }));
+    ASSERT_TRUE(openSettled(v, fixture("cruise")));
     EXPECT_TRUE(askedStretches(v, true, false).isEmpty());
     const QVariantList cruises = askedStretches(v, false, true);
     ASSERT_EQ(cruises.size(), 2);

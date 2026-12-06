@@ -1,16 +1,3 @@
-// File/layer: tests/test_j2534_modules.cpp | GTest, HARNESS tier
-// Testing: HARNESS: J2534ModulesTest (test_j2534_health); Cross-arch
-//
-// Each module's FLOW_CONTROL filter follows its state on the fake DLL,
-// through the surrogate (ADR-0065 step 5): a filter for each module open
-// or closing, stopped once it has closed, at most J2534's 10 with one
-// kept back for a visit. The fake publishes the filters it holds now and
-// the most at once; ECUIO_FAKE_FILTER_MAX makes it refuse a start as an
-// adapter out of filters does. The 11-bit cases run the start's probe,
-// which the fake's engine ECU (7E8, undeclared) answers, so it joins the
-// table as RANGE and the rest are the picks'; they name a module by its
-// reply ID less 7E8 (0 for 7E8). The 29-bit cases run without the
-// probe, so every module is RANGE and the budget alone decides.
 
 #include <gtest/gtest.h>
 
@@ -32,9 +19,6 @@
 #include "start_probe_seam.h"
 
 namespace {
-
-/* 7E9 to 7EE, one u8 DID each (1000 on); the fake's engine ECU (7E8)
- * answers the probe and joins the table after them */
 const char kSmallDids[] =
     "7E9:1000=11;7EA:1001=12;7EB:1002=13;7EC:1003=14;7ED:1004=15;7EE:1005=16";
 const char kSmallQuery[] = "?profile=uds-generic&identify=0&diagnose=0&did="
@@ -42,7 +26,6 @@ const char kSmallQuery[] = "?profile=uds-generic&identify=0&diagnose=0&did="
                            "7ED:1004:u8,7EE:1005:u8";
 constexpr uint32_t kJoined = 6; /* 7E8's channel */
 
-/* 11 made-up 29-bit ECUs, 0x40 to 0x4A */
 constexpr int kWide = 11;
 
 uint32_t wide_id(int i)
@@ -50,8 +33,6 @@ uint32_t wide_id(int i)
     return 0x18DAF140u + static_cast<uint32_t>(i);
 }
 
-/* The first named of them answer from their DID alone; the rest answer
- * as the engine ECU (the emissions services, a clear) */
 std::string wide_dids(int named = kWide)
 {
     std::string spec;
@@ -77,7 +58,6 @@ std::string wide_query(bool diagnose)
     return q;
 }
 
-/* The frames each reply ID delivered, and the pending replies seen */
 struct Heard {
     std::mutex mutex;
     std::map<uint32_t, int> frames;
@@ -138,8 +118,6 @@ protected:
             ECUIO_OK);
     }
 
-    /* The six 11-bit modules, the start's probe on for the case, and the
-     * fake dropping a reply no filter it holds matches */
     void small_session()
     {
         ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_FILTER_GATING", "1"));
@@ -149,7 +127,6 @@ protected:
         create(kSmallQuery);
     }
 
-    /* The eleven 29-bit modules, with no probe: every one RANGE */
     void wide_session(bool diagnose, int named = kWide)
     {
         spec_ = wide_dids(named);
@@ -158,7 +135,6 @@ protected:
         create(wide_query(diagnose));
     }
 
-    /* The picks: the small set's modules by number (1 is 7E9) */
     void pick(std::initializer_list<int> modules)
     {
         std::vector<uint16_t> ids;
@@ -221,7 +197,6 @@ protected:
         return 0x7E8u + static_cast<uint32_t>(m);
     }
 
-    /* A small set's module's support flags, by number */
     uint32_t flags_of(int m)
     {
         return support(m == 0 ? kJoined : static_cast<uint32_t>(m - 1));
@@ -230,8 +205,6 @@ protected:
 
 } // namespace
 
-/* A module the pick leaves keeps its filter while its request is out (a
- * pending reply holds it) and stops it once the reply is in */
 TEST_F(J2534ModulesTest, AClosedModulesFilterStopsAfterItsLastReply)
 {
     ASSERT_NO_FATAL_FAILURE(small_session());
@@ -246,7 +219,6 @@ TEST_F(J2534ModulesTest, AClosedModulesFilterStopsAfterItsLastReply)
     ASSERT_TRUE(wait_for([&] { return heard.pending_of(small_rx(2)) > 0; }))
         << "7EA's request never went pending";
     ASSERT_NO_FATAL_FAILURE(pick({1}));
-    /* closing: no reason wants it, its report not yet closed */
     ASSERT_TRUE(wait_for([&] { return reasons(1) == 0; }));
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
     EXPECT_EQ(flags_of(2) & ECUIO_SUPPORT_CLOSED, 0u);
@@ -259,8 +231,6 @@ TEST_F(J2534ModulesTest, AClosedModulesFilterStopsAfterItsLastReply)
     EXPECT_NE(flags_of(2) & ECUIO_SUPPORT_CLOSED, 0u);
 }
 
-/* After a refusal, a module the pick leaves frees its filter for the one
- * waiting */
 TEST_F(J2534ModulesTest, AFreedFilterOpensTheModuleWaitingForOne)
 {
     ASSERT_NO_FATAL_FAILURE(small_session());
@@ -278,8 +248,6 @@ TEST_F(J2534ModulesTest, AFreedFilterOpensTheModuleWaitingForOne)
     EXPECT_EQ(active(), 3u);
 }
 
-/* The adapter holds nine: a visit's filter is refused, the read of each
- * module waiting ends NOT_OPENED, and the nine keep reading */
 TEST_F(J2534ModulesTest, AVisitAfterARefusalEndsNotOpened)
 {
     ASSERT_NO_FATAL_FAILURE(wide_session(true));
@@ -304,11 +272,6 @@ TEST_F(J2534ModulesTest, AVisitAfterARefusalEndsNotOpened)
     EXPECT_EQ(refused(), 1u) << "the second visit asked for a filter again";
 }
 
-/* A clear of a module waiting for a live filter (the tenth, answering as
- * the engine ECU) takes one visit, the 04 and the read after: its filter
- * starts once and stops once, the clear ends CLEARED, and the next clear
- * is taken. No set's signal reads 0C, so the clear allows a running
- * engine and a moving vehicle. */
 TEST_F(J2534ModulesTest, AClearOfAModuleWaitingForAFilterStartsItsFilterOnce)
 {
     constexpr uint32_t kFlags =
