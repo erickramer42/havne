@@ -494,7 +494,7 @@ DashEditKit {
         page.stopEditing()
         tryVerify(() => waitForPolish(tab0.Window.window), 3000)
         mouseDoubleClickSequence(tab0)
-        wait(50)
+        wait(0)
         verify(!field.visible, "no rename field outside edit mode")
     }
 

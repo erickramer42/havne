@@ -229,7 +229,7 @@ DashboardKit {
         compare(store.desktopPage, 2)
         compare(store.phonePage, 0, "the phone's is its own")
         first.destroy()
-        wait(0)
+        tryVerify(() => Number(stored.value("desktopPage")) === 2, 2000)
         compare(Number(stored.value("desktopPage")), 2, "stored as the page goes")
 
         const again = pageOf({}, null, false)
@@ -238,7 +238,6 @@ DashboardKit {
         const phone = pageOf({ form: "phone", width: 384, height: 832 }, null, false)
         compare(phone.pageIndex, 0, "the phone's document has one page")
         phone.destroy()
-        wait(0)
 
         stored.setValue("phone", DashboardBook.serialize(pagesDoc(3)))
         const phoneMany = pageOf({ form: "phone", width: 384, height: 832 }, null, false)
@@ -247,7 +246,7 @@ DashboardKit {
         compare(phoneStore.phonePage, 1, "the phone's page")
         compare(phoneStore.desktopPage, 2, "the desktop's left as it was")
         phoneMany.destroy()
-        wait(0)
+        tryVerify(() => Number(stored.value("phonePage")) === 1, 2000)
         compare(Number(stored.value("phonePage")), 1, "stored as the page goes")
         compare(Number(stored.value("desktopPage")), 2)
 
@@ -577,7 +576,7 @@ DashboardKit {
         if (data.sweeps) {
             verify(loader.item.sweeping, "the gauge sweeps as it loads")
         } else {
-            wait(100)
+            wait(0)
             verify(!loader.item.sweeping, "the gauge shows its value")
         }
     }
