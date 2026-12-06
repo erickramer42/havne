@@ -450,7 +450,6 @@ CASE_ROW(silent_helper, a_kernel_read_ends_with_the_leave_and_no_identifier,
               (std::vector<uint8_t>{0x37, 0x10}))
         << "the uploads, then the leave";
     EXPECT_EQ(d.count_of(0x22), 1u) << "read once, before";
-    EXPECT_FALSE(d.r.ident_unread);
 }
 
 CASE_ROW(silent_helper, a_helpers_dfi_and_start_option_go_on_the_wire,

@@ -189,9 +189,6 @@ inline uint32_t checks_of(const session_run& o)
            (v.high_warn ? ECUIO_OPERATION_CHECK_VOLTS_HIGH : 0u) |
            (v.sagged ? ECUIO_OPERATION_CHECK_VOLTS_SAG : 0u) |
            (o.closing_unrestarted ? ECUIO_OPERATION_CHECK_NOT_RESTARTED : 0u) |
-           (o.r.ident_unread && !o.p->has_flash
-                ? ECUIO_OPERATION_CHECK_IDENT_UNREAD
-                : 0u) |
            (o.p->has_kernel && o.p->helper.dfi != 0
                 ? ECUIO_OPERATION_CHECK_DFI_CLAIMED
                 : 0u) |

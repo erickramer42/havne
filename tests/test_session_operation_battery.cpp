@@ -32,7 +32,7 @@ CASE_ROW(battery_read, the_battery_is_read_at_the_start_and_through_the_run, b)
     EXPECT_EQ(v.kmh, 0u);
     EXPECT_EQ(v.volts_mv, 12350u);
     EXPECT_EQ(v.volts_min_mv, 12350u);
-    EXPECT_GE(b.battery_reads, 2u) << "the start and each step's start";
+    EXPECT_GE(b.battery_reads, 2u) << "the first step's start and the second's";
     for (const Bytes& q : b.sent) {
         EXPECT_FALSE(q == (Bytes{0x01, 0x40}) || q == (Bytes{0x01, 0x42}))
             << "the adapter read it: the module isn't asked";

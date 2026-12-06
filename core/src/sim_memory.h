@@ -11,8 +11,7 @@
 // memory map. sim_ecu.h's engine ECU and the fakes' one ECU
 // (tests/fake_ecus.h) both answer from it. Its own faults (the URI's
 // mem=) break a read on request: a short or changed reply, a byte that
-// moves, an unlock lost, a wrong counter, a refusal, an identification
-// that changes.
+// moves, an unlock lost, a wrong counter, a refusal.
 
 #ifndef ECUIO_SIM_MEMORY_H
 #define ECUIO_SIM_MEMORY_H

@@ -9,8 +9,7 @@
 // The order: the first step's session is entered (and the plan's level
 // unlocked there, the caller's work), the plan's identifiers are read,
 // then each step's range is read once, a new session entered where a step
-// names another, and the identifiers are read again and held to the first
-// reading. Every data byte is handed to the sink once, in order. A flash reads its identifiers in the extended
+// names another. Every data byte is handed to the sink once, in order. A flash reads its identifiers in the extended
 // session, once, any of them may go unread, and then enters its own; a
 // recovery's reads only those its bootloader answers, in its own session.
 //
@@ -137,7 +136,6 @@ struct run {
     uint8_t ident_value[ECUIO_PLUGIN_MAX_IDENTS][ECUIO_DUMP_IDENT_MAX] = {};
     helper_run h;
     bool left = false;
-    bool ident_unread = false; /* a warning: the module's word is the read's */
     bool boot_only = false;    /* a recovery's: what its bootloader answers */
     uint32_t wire_max = 0; /* the most bytes one request may carry */
     uint8_t wire[kWireMost] = {};
@@ -276,7 +274,7 @@ inline bool data_over(const run& r)
            (r.step + 1 == steps && r.at == run_stage::upload_exit);
 }
 
-/* A kernel read's after its leave, or a flash's */
+/* A flash's identifiers before its own session */
 inline bool may_go_unread(const run& r)
 {
     return r.at == run_stage::ident_before && r.p->has_flash;
@@ -285,7 +283,6 @@ inline bool may_go_unread(const run& r)
 /* The identifier asked is left unread, a warning */
 inline void unread(run& r)
 {
-    r.ident_unread = true;
     r.asked = false;
     ++r.ident;
     settle(r);
