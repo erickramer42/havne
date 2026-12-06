@@ -9,8 +9,6 @@
 
 namespace {
 
-/* A loader's "expr '...' <words> (at character N)" as the check says it:
- * "the expression <words>", and N into *at */
 std::string as_checked(const std::string& words, uint32_t* at)
 {
     const size_t open = words.find("expr '");
@@ -26,9 +24,6 @@ std::string as_checked(const std::string& words, uint32_t* at)
 
 } // namespace
 
-// A refused expression's words are the loader's, and its place the
-// loader's character: every refusal the compiler has, checked as a new
-// signal "e" and loaded as one
 TEST(SignalExprTest, ARefusedExpressionSaysWhatALoadOfItSays)
 {
     const char* const exprs[] = {
@@ -82,12 +77,10 @@ TEST(SignalExprTest, ARefusedExpressionSaysWhatALoadOfItSays)
         EXPECT_EQ(c.status, ECUIO_ERR_INVALID_ARGUMENT) << expr;
         EXPECT_EQ(c.detail, want) << expr;
         EXPECT_EQ(c.out.at, at) << expr;
-        /* With no key it is the same expression */
         const Checked keyless = check(base.get(), nullptr, expr);
         EXPECT_EQ(keyless.detail, want) << expr;
         EXPECT_EQ(keyless.out.at, at) << expr;
     }
-    /* Longer than the bound, at its first character */
     const std::string long_one = "a" + std::string(ECUIO_EXPR_MAX_BYTES, ' ');
     const Checked c = check(base.get(), nullptr, long_one);
     EXPECT_EQ(c.detail, "the expression is longer than 256 characters");
@@ -97,8 +90,6 @@ TEST(SignalExprTest, ARefusedExpressionSaysWhatALoadOfItSays)
                   .status,
               ECUIO_OK)
         << "256 bytes are taken";
-    /* A byte the grammar has no use for, wherever it is: a NUL the length
-     * carries, and a character outside ASCII */
     const Checked nul = check(base.get(), nullptr, std::string("a + \0b", 6));
     EXPECT_EQ(nul.status, ECUIO_ERR_INVALID_ARGUMENT);
     EXPECT_EQ(nul.out.at, 5u) << nul.detail;
@@ -107,8 +98,6 @@ TEST(SignalExprTest, ARefusedExpressionSaysWhatALoadOfItSays)
     EXPECT_EQ(wide.out.at, 5u) << wide.detail;
 }
 
-// The key names the signal the expression is for: an edit is judged with
-// the expression in that signal's place, as the file would hold it
 TEST(SignalExprTest, AnEditIsJudgedInItsSignalsPlace)
 {
     const std::vector<std::string> chain = {computed("e", "a + 1"),
@@ -117,8 +106,6 @@ TEST(SignalExprTest, AnEditIsJudgedInItsSignalsPlace)
     File f = load(file_of(2, chain));
     ASSERT_TRUE(f) << ecuio_last_error_detail();
 
-    /* A circle the edit closes, in the loader's words, at the input the
-     * circle leaves by */
     Checked c = check(f.get(), "e", "a + e2");
     EXPECT_EQ(c.status, ECUIO_ERR_INVALID_ARGUMENT);
     EXPECT_EQ(c.detail, load_words(file_of(
@@ -126,8 +113,6 @@ TEST(SignalExprTest, AnEditIsJudgedInItsSignalsPlace)
     EXPECT_EQ(c.detail, "signal 'e' reads 'e2', which reads 'e1', which reads "
                         "'e': computed signals can't read in a circle");
     EXPECT_EQ(c.out.at, 5u);
-    /* The loader names the first signal of a circle in the file's order,
-     * which need not be the one edited: the place is still its own input */
     c = check(f.get(), "e2", "b + 0 + e2 + e");
     EXPECT_EQ(
         c.detail,
@@ -138,21 +123,17 @@ TEST(SignalExprTest, AnEditIsJudgedInItsSignalsPlace)
         c.detail,
         load_words(file_of(2, {chain[0], computed("e1", "1 + e2"), chain[2]})));
     EXPECT_EQ(c.out.at, 5u);
-    /* The same expressions for a new signal close nothing */
     EXPECT_EQ(check(f.get(), nullptr, "a + e2").status, ECUIO_OK);
     EXPECT_EQ(check(f.get(), "fresh", "a + e2").out.depth, 4u);
-    /* A new signal reading itself */
     c = check(f.get(), "fresh", "a + fresh");
     EXPECT_EQ(c.detail, "signal 'fresh' reads 'fresh': computed signals can't "
                         "read in a circle");
     EXPECT_EQ(c.out.at, 5u);
-    /* An edit that breaks the chain it was in passes */
     c = check(f.get(), "e1", "a * 2");
     EXPECT_EQ(c.status, ECUIO_OK) << c.detail;
     EXPECT_EQ(c.out.depth, 1u);
     EXPECT_EQ(c.out.format, 2u) << "e2 reads it, which format 1 can't";
 
-    /* 8 deep is taken; a ninth is refused where the loader refuses it */
     std::vector<std::string> deep = {computed("x", "a + 1"),
                                      computed("e", "a + 1")};
     for (int k = 1; k < 8; ++k) {
@@ -175,7 +156,6 @@ TEST(SignalExprTest, AnEditIsJudgedInItsSignalsPlace)
                         "goes 8 deep at most");
     EXPECT_EQ(c.out.at, 5u) << "its deepest input";
     EXPECT_EQ(check(d.get(), nullptr, "x + e6").out.depth, 8u);
-    /* An edit that pushes a reader past the bound: the reader is named */
     c = check(d.get(), "e", "x + 1");
     with = deep;
     with[1] = computed("e", "x + 1");
@@ -184,8 +164,6 @@ TEST(SignalExprTest, AnEditIsJudgedInItsSignalsPlace)
                         "goes 8 deep at most");
     EXPECT_EQ(c.out.at, 1u);
 
-    /* A number turned computed under a reader that keeps an age bound on
-     * it, and under one that doesn't */
     const std::string aged = computed("p", "a + b", ",\"max_age\":{\"a\":1}");
     File g = load(file_of(2, {aged}));
     ASSERT_TRUE(g) << ecuio_last_error_detail();
@@ -197,7 +175,6 @@ TEST(SignalExprTest, AnEditIsJudgedInItsSignalsPlace)
     EXPECT_EQ(c.status, ECUIO_OK) << c.detail;
     EXPECT_EQ(c.out.format, 2u) << "p reads it";
     EXPECT_EQ(check(g.get(), "c", "d * 2").out.format, 1u) << "nothing reads c";
-    /* A text signal's place taken by an expression */
     File t = load(file_of(
         1, {R"({"key":"t","name":"T","kind":"text","read":{"service":"22",)"
             R"("number":"D110"},"field":{"byte":0}})"}));
@@ -207,8 +184,6 @@ TEST(SignalExprTest, AnEditIsJudgedInItsSignalsPlace)
               "signal 't' reads 't': computed signals can't read in a circle");
 }
 
-// A signal named as a base def stands in its place, so "obd2.<key>" and
-// obd2's own Boost read it: the loader's rules for that hold in a check
 TEST(SignalExprTest, ASignalInABaseDefsPlaceIsJudgedAsTheLoaderJudgesIt)
 {
     const char* const head = "\"extends\":\"obd2\",";
@@ -232,8 +207,6 @@ TEST(SignalExprTest, ASignalInABaseDefsPlaceIsJudgedAsTheLoaderJudgesIt)
                "\",\"kind\":\"computed\",\"expr\":\"" + expr + "\"}";
     };
 
-    /* obd2's Boost reads baro with an age bound, which a computed input
-     * can't carry */
     const std::string own_baro = number("mybaro", baro->name, "D120");
     File f = load(file_of(2, {own_baro}, head));
     ASSERT_TRUE(f) << ecuio_last_error_detail();
@@ -246,7 +219,6 @@ TEST(SignalExprTest, ASignalInABaseDefsPlaceIsJudgedAsTheLoaderJudgesIt)
         << c.detail;
     EXPECT_EQ(c.out.at, 1u);
 
-    /* MAP it reads with none: a computed signal there is format 2's */
     const std::string own_map = number("mymap", map->name, "D121");
     f = load(file_of(2, {own_map}, head));
     ASSERT_TRUE(f) << ecuio_last_error_detail();
@@ -256,8 +228,6 @@ TEST(SignalExprTest, ASignalInABaseDefsPlaceIsJudgedAsTheLoaderJudgesIt)
     EXPECT_FALSE(load(file_of(1, {named("mymap", map->name, "a * 2")}, head)));
     EXPECT_TRUE(load(file_of(2, {named("mymap", map->name, "a * 2")}, head)))
         << ecuio_last_error_detail();
-    /* An expression reading the computed stand-in by obd2's name needs
-     * format 2 as well, though its own forms are format 1's */
     f = load(file_of(2, {named("mymap", map->name, "a * 2")}, head));
     ASSERT_TRUE(f) << ecuio_last_error_detail();
     c = check(f.get(), nullptr, "obd2.map + 1");
@@ -266,7 +236,6 @@ TEST(SignalExprTest, ASignalInABaseDefsPlaceIsJudgedAsTheLoaderJudgesIt)
     EXPECT_EQ(c.out.depth, 2u);
     EXPECT_EQ(c.out.program.input_ids[0], map->id);
 
-    /* A text signal in a base def's place can't be read by obd2's name */
     const std::string text_rpm = "{\"key\":\"trpm\",\"name\":\"" +
                                  std::string(rpm->name) +
                                  "\",\"kind\":\"text\",\"read\":{\"service\":"
@@ -289,7 +258,6 @@ TEST(SignalExprTest, ASignalInABaseDefsPlaceIsJudgedAsTheLoaderJudgesIt)
               std::string::npos)
         << c.detail;
 
-    /* Boost over a stand-in 8 deep would sit 9 deep */
     std::vector<std::string> deep = {named("x", "X", "a + 1"),
                                      named("e", "E", "a + 1")};
     for (int k = 1; k < 7; ++k) {
@@ -311,8 +279,6 @@ TEST(SignalExprTest, ASignalInABaseDefsPlaceIsJudgedAsTheLoaderJudgesIt)
               std::string::npos)
         << c.detail;
 
-    /* A program reading Boost by ID, whose chain is 8 deep through the
-     * stand-in: refused naming Boost, not as the program's own depth */
     c = check(f.get(), nullptr, "obd2.map + 1");
     ASSERT_EQ(c.status, ECUIO_OK) << c.detail;
     ecuio_computed_t over_boost = c.out.program;
@@ -324,9 +290,6 @@ TEST(SignalExprTest, ASignalInABaseDefsPlaceIsJudgedAsTheLoaderJudgesIt)
     EXPECT_EQ(std::string(ecuio_last_error_detail()),
               "the program reads 'Boost', which sits 8 computed signals deep: "
               "that puts the program 9 deep, and a chain goes 8 deep at most");
-    /* The text check can't read Boost: no key names a base program, so
-     * the same chain is out of an expression's reach and is refused as a
-     * name it doesn't know, not as a depth */
     c = check(f.get(), nullptr, "obd2.boost + 1");
     EXPECT_EQ(c.status, ECUIO_ERR_INVALID_ARGUMENT);
     EXPECT_NE(c.detail.find("which isn't one of obd2's keys"),
@@ -334,8 +297,6 @@ TEST(SignalExprTest, ASignalInABaseDefsPlaceIsJudgedAsTheLoaderJudgesIt)
         << c.detail;
 }
 
-// The name an expression reads a def by, for every def of a file: its
-// own key, obd2's key for a base def, and compiling the name reads it
 TEST(SignalExprTest, EveryDefIsReadByTheNameItIsGiven)
 {
     const std::string text =
@@ -352,7 +313,6 @@ TEST(SignalExprTest, EveryDefIsReadByTheNameItIsGiven)
         const std::string name = ref_of(f.get(), &d);
         const std::string key = ecuio_signal_file_key(f.get(), &d);
         if (name[0] == '!') {
-            /* obd2's computed Boost alone has no name */
             EXPECT_TRUE(key.empty()) << d.name;
             EXPECT_NE(d.flags & ECUIO_DEF_FLAG_COMPUTED, 0u) << d.name;
             EXPECT_EQ(name, std::string("!'") + d.name +
@@ -381,7 +341,6 @@ TEST(SignalExprTest, EveryDefIsReadByTheNameItIsGiven)
     EXPECT_EQ(unnamed, 1u);
     EXPECT_GT(named, 100u);
 
-    /* The short names, and a PID's fields */
     const ecuio_signal_set_t* obd2 = ecuio_obd2_signal_set();
     const auto id_of = [&](const char* name) {
         const ecuio_signal_def_t* d = def_read_as(f.get(), name);
@@ -396,12 +355,10 @@ TEST(SignalExprTest, EveryDefIsReadByTheNameItIsGiven)
     EXPECT_EQ(ref_of(f.get(), ecuio_signal_file_find(f.get(), "e")), "e");
     EXPECT_EQ(ref_of(f.get(), ecuio_signal_file_find(f.get(), "t")), "t");
 
-    /* Not the file's: the base set's own def, and a copy */
     EXPECT_EQ(ref_of(f.get(), &obd2->defs[0]),
               "!the def isn't one of the file's");
     const ecuio_signal_def_t copy = set->defs[0];
     EXPECT_EQ(ref_of(f.get(), &copy), "!the def isn't one of the file's");
-    /* A file that extends nothing names its own alone */
     File alone = load(file_of(1));
     ASSERT_TRUE(alone) << ecuio_last_error_detail();
     EXPECT_EQ(ref_of(alone.get(), ecuio_signal_file_find(alone.get(), "a")),
@@ -409,7 +366,6 @@ TEST(SignalExprTest, EveryDefIsReadByTheNameItIsGiven)
     EXPECT_EQ(ref_of(alone.get(), &set->defs[0]),
               "!the def isn't one of the file's");
 
-    /* The buffer: the name and its NUL, or nothing */
     const ecuio_signal_def_t* map = def_read_as(f.get(), "obd2.map");
     ASSERT_NE(map, nullptr);
     char small[9];

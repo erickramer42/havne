@@ -24,8 +24,6 @@ std::string refused_map(const std::string& map_json)
     return why;
 }
 
-/* ---- the column map ---- */
-
 TEST(CsvImportTest, AMapReadsEachKey)
 {
     const std::string json = R"json({
@@ -150,8 +148,6 @@ TEST(CsvImportTest, EveryMapRefusalSaysWhy)
     }
 }
 
-/* ---- the reader and the pass ---- */
-
 TEST(CsvImportTest, QuotedFieldsKeepDelimitersQuotesAndLineBreaks)
 {
     const std::string text = "Time,Engine Speed,Gear\r\n"
@@ -236,7 +232,6 @@ TEST(CsvImportTest, ATimeALittleBackTakesTheRowBeforesTime)
     EXPECT_EQ(p.got[1].us, 0u);
     EXPECT_EQ(p.got[2].us, 0u); /* 99.5 ms back from 1000: still 1000 */
     EXPECT_EQ(p.got[3].us, 200000u);
-    /* exactly 100 ms back is taken, a microsecond more refused */
     EXPECT_TRUE(
         Pass(map_of("Time", "us", kRpm), "Time,Engine Speed\n100000,1\n0,2\n")
             .ok);
@@ -274,7 +269,6 @@ TEST(CsvImportTest, EachTimeFormReadsToItsMicroseconds)
         "signals": [{"column": "Engine Speed", "name": "RPM"}]})";
     Pass tod(tod_map, "t;Engine Speed\n23:59:59,5;1\n00:00:00,25;2\n");
     ASSERT_TRUE(tod.ok) << tod.why;
-    /* 2026-11-05 23:59:59.5 at -05:00 is 04:59:59.5Z on the 6th; past midnight the next day */
     EXPECT_EQ(tod.out.utc_start_us, 1793941199500000u);
     EXPECT_EQ(tod.got[1].us, 750000u);
 
@@ -289,11 +283,6 @@ TEST(CsvImportTest, EachTimeFormReadsToItsMicroseconds)
     }
 }
 
-/* A row whose time cell is empty has no time to put its values at: it is
- * left out whole (a cell a number column would refuse too), counted with
- * the first one's line, and the rows around it keep their times; a row of
- * padding alone, as a logger ends a file, is one; a cell that isn't a time
- * is still refused */
 TEST(CsvImportTest, ARowWithNoTimeIsLeftOutAndCounted)
 {
     const std::string m = map_of("t", "ms", kRpm + "," + kGear);
@@ -313,13 +302,11 @@ TEST(CsvImportTest, ARowWithNoTimeIsLeftOutAndCounted)
     EXPECT_EQ(p.got[4].number, 950.0);
     EXPECT_EQ(p.got[4].us, 500000u);
 
-    /* None left out: no count and no line */
     Pass full(m, "t,Engine Speed,Gear\n0,800,N\n250,900,1\n");
     ASSERT_TRUE(full.ok) << full.why;
     EXPECT_EQ(full.out.rows_no_time, 0u);
     EXPECT_EQ(full.out.first_no_time, 0u);
 
-    /* The first row untimed: the next row's time is the start */
     Pass first(m, "t,Engine Speed,Gear\n,800,N\n250,900,1\n750,950,2\n");
     ASSERT_TRUE(first.ok) << first.why;
     EXPECT_EQ(first.out.first_no_time, 2u);
@@ -327,8 +314,6 @@ TEST(CsvImportTest, ARowWithNoTimeIsLeftOutAndCounted)
     EXPECT_EQ(first.got[0].us, 0u);
     EXPECT_EQ(first.got[2].us, 500000u);
 
-    /* An untimed row moves no clock: a time of day's day roll and the
-     * 100 ms step back are judged against the timed row before */
     const std::string tod =
         R"({"havne_column_map": 1,
         "time": {"column": "t", "unit": "time-of-day", "date": "2026-11-05", "utc_offset": "+00:00"},
@@ -341,12 +326,10 @@ TEST(CsvImportTest, ARowWithNoTimeIsLeftOutAndCounted)
         refused(map_of("t", "ms", kRpm), "t,Engine Speed\n1000,1\n,2\n800,3\n"),
         "line 4: its time is more than 0.1 s before the row before it");
 
-    /* A row of another field count is refused before its time is read */
     EXPECT_EQ(refused(m, "t,Engine Speed,Gear\n0,800,N\n,850\n"),
               "line 3: the row has 2 fields where the header has 3");
     EXPECT_EQ(refused(m, "t,Engine Speed,Gear\n0,800,N\n-,850,1\n"),
               "line 3: its time isn't a number of milliseconds");
-    /* A quoted empty time is empty too */
     Pass quoted(m, "t,Engine Speed,Gear\n0,800,N\n\"\",850,1\n");
     ASSERT_TRUE(quoted.ok) << quoted.why;
     EXPECT_EQ(quoted.out.rows_no_time, 1u);
@@ -366,7 +349,6 @@ TEST(CsvImportTest, ADecimalCommaReadsAndAPointIsRefused)
 
 TEST(CsvImportTest, TheReadersBoundsHoldAtTheirEdges)
 {
-    /* 1024 columns read, 1025 refused */
     auto wide = [](size_t n) {
         std::string head = "t";
         std::string row = "0";
@@ -382,13 +364,11 @@ TEST(CsvImportTest, TheReadersBoundsHoldAtTheirEdges)
                   .find("line 1: the row has more than 1024 columns"),
               std::string::npos);
 
-    /* a row of 64 KiB read, a byte more refused */
     const std::string head = "t,c1\n";
     const std::string row_at =
         "0,\"" + std::string(csv::kRowBytesMax - 5, 'a') + "\"\n";
     const std::string mt =
         map_of("t", "s", R"({"column": "c1", "name": "C", "kind": "text"})");
-    /* the text bound comes first for a long text cell: under it, the row's */
     EXPECT_NE(refused(mt, head + row_at)
                   .find("holds more text than a recording keeps"),
               std::string::npos);
@@ -401,7 +381,6 @@ TEST(CsvImportTest, TheReadersBoundsHoldAtTheirEdges)
         refused(mt, too_wide).find("line 2: the row is longer than 64 KiB"),
         std::string::npos);
 
-    /* a text cell of the recording's bound kept, a byte more refused */
     EXPECT_TRUE(
         Pass(mt, head + "0," + std::string(csv::kTextMax, 'c') + "\n").ok);
     EXPECT_FALSE(

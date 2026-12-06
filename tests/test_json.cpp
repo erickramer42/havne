@@ -33,7 +33,6 @@ Value ok(const std::string& text, const Limits& limits = Limits())
     return v;
 }
 
-/* A refusal at line:column whose words hold `words` */
 void refused(const std::string& text, uint32_t line, uint32_t column,
              const std::string& words, const Limits& limits = Limits())
 {
@@ -129,7 +128,6 @@ TEST(JsonTest, RefusesInvalidUtf8)
         SCOPED_TRACE(c.why);
         refused(std::string("[\"ab") + c.bytes + "\"]", 1, 5, "invalid UTF-8");
     }
-    /* outside a string, any byte past ASCII is no token */
     refused("[\xC3\xA9]", 1, 2, "the character U+00E9");
     refused("[\xFF]", 1, 2, "the byte 0xFF, not UTF-8");
 }
@@ -199,7 +197,6 @@ TEST(JsonTest, NestingStopsAtTheDepthBound)
     two.max_depth = 2;
     ok("[[1], {\"a\": 2}]", two);
     refused("[[[]]]", 1, 3, "nested deeper than 2", two);
-    /* depth falls again when a container closes */
     ok("[[], [], [[]]]", Limits());
     refused("[[], [[[]]]]", 1, 7, "nested deeper than 2", two);
 }
@@ -234,7 +231,6 @@ TEST(JsonTest, ASecondParseStartsFresh)
 
 namespace {
 
-/* Two values the same in every field the reader fills but the place */
 void expect_same(const Value& a, const Value& b, const std::string& at)
 {
     ASSERT_EQ(a.type, b.type) << at;
@@ -259,8 +255,6 @@ void expect_same(const Value& a, const Value& b, const std::string& at)
 
 } // namespace
 
-/* write is the reader's inverse: what it writes reads back to the same
- * value, every number exact, every escape and character kept */
 TEST(JsonTest, WhatIsWrittenReadsBackTheSame)
 {
     const Value v =
@@ -277,8 +271,6 @@ TEST(JsonTest, WhatIsWrittenReadsBackTheSame)
         << "a NUL kept as its escape";
 }
 
-/* A number is its shortest text that reads back to it, with a point
- * whatever the locale */
 TEST(JsonTest, ANumberIsItsShortestTextThatReadsBack)
 {
     EXPECT_EQ(ecuio_json::number_text(0.1), "0.1");
@@ -297,16 +289,12 @@ TEST(JsonTest, ANumberIsItsShortestTextThatReadsBack)
     EXPECT_TRUE(past.integer && !past.in_int64)
         << "a whole number past int64 stays one";
     EXPECT_EQ(past.number, 1e20);
-    /* A whole value 16 digits long written with a fraction: "e0" keeps it
-     * no integer without the digit ".0" would add (fuzz_json found it) */
     const Value whole16 = ok("9000000000000000.999");
     const std::string w16 = ecuio_json::write(whole16);
     EXPECT_EQ(w16, "9000000000000001e0\n");
     EXPECT_FALSE(ok(w16).integer);
 }
 
-// Words show the characters a line hides or that move the text around
-// them as '?': C1 controls, the separators, direction marks and overrides
 TEST(JsonTest, QuotedTextShowsWhatALineHides)
 {
     EXPECT_EQ(ecuio_json::quoted("a\xC2\x85"
@@ -322,8 +310,6 @@ TEST(JsonTest, QuotedTextShowsWhatALineHides)
     EXPECT_EQ(ecuio_json::quoted("a\xE2\x80\x8F"
                                  "b"),
               "'a?b'");
-    // U+061C, the zero widths U+200B and U+2060, U+FEFF and the soft
-    // hyphen: each shows as nothing or turns the text, so each is '?'
     EXPECT_EQ(ecuio_json::quoted("a\xD8\x9C"
                                  "b\xE2\x80\x8B"
                                  "c\xE2\x81\xA0"
@@ -331,8 +317,6 @@ TEST(JsonTest, QuotedTextShowsWhatALineHides)
                                  "e\xC2\xAD"
                                  "f"),
               "'a?b?c?d?e?f'");
-    // their neighbors stay: U+200A (a hair space), U+2065 (unassigned),
-    // U+FEFE
     EXPECT_EQ(ecuio_json::quoted("\xE2\x80\x8A\xE2\x81\xA5\xEF\xBB\xBE"),
               "'\xE2\x80\x8A\xE2\x81\xA5\xEF\xBB\xBE'");
     EXPECT_EQ(ecuio_json::quoted("\xC3\xB8l \xE2\x82\xAC \xC2\xB0"

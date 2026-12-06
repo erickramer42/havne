@@ -17,7 +17,6 @@
 
 namespace {
 
-/* What a stream of bytes gave: each line (or "<prompt>") in order. */
 std::vector<std::string> events_of(elm327_reader& r, const std::string& bytes)
 {
     std::vector<std::string> out;
@@ -34,7 +33,6 @@ std::vector<std::string> events_of(elm327_reader& r, const std::string& bytes)
     return out;
 }
 
-/* The messages a reply's lines reassemble to, as "ID: hex bytes". */
 struct Reassembled {
     std::vector<std::string> messages;
     uint32_t lines = 0;
@@ -63,8 +61,6 @@ std::string message_text(const isotp_message& m)
     return id + ": " + hex_of(m.data, m.len);
 }
 
-/* Feeds bytes in the chunks given (their sizes, in order; the rest in one
- * last chunk), classifying each line as an 11-bit reply. */
 Reassembled reassemble(const std::string& bytes,
                        const std::vector<size_t>& chunks)
 {
@@ -100,8 +96,6 @@ Reassembled reassemble(const std::string& bytes,
     return out;
 }
 
-/* Parses a normalized-or-not frame line in a mode; fails the test if it
- * isn't one. */
 elm327_can_line frame_of(const char* line, bool ext29 = false)
 {
     elm327_can_line f;
@@ -116,8 +110,6 @@ elm327_line kind_of(const char* line, bool ext29 = false)
     return elm327_classify(line, strlen(line), false, ext29, nullptr);
 }
 
-/* The datasheet's 09 04 example with headers on: two ECUs' replies
- * interleaved, 7E9's second Consecutive Frame after 7E8's. */
 const std::string kInterleaved = "7E8 10 13 49 04 01 35 36 30\r"
                                  "7E8 21 32 38 39 34 39 41 43\r"
                                  "7E9 10 13 49 04 01 35 36 30\r"
@@ -133,10 +125,6 @@ const std::vector<std::string> kInterleavedMessages = {
 
 } // namespace
 
-/* ---- Lines ---------------------------------------------------------- */
-
-/* CR ends a line, LF and NUL are nothing, empty lines are skipped, and
- * '>' is the prompt, ending a line too when no CR came before it. */
 TEST(Elm327ProtocolTest, LinesEndAtCrAndThePromptStandsAlone)
 {
     elm327_reader r;
@@ -149,8 +137,6 @@ TEST(Elm327ProtocolTest, LinesEndAtCrAndThePromptStandsAlone)
     EXPECT_EQ(events_of(r, ">"), (std::vector<std::string>{"<prompt>"}));
 }
 
-/* A line longer than ELM327_LINE_MAX keeps its start, is flagged, and
- * reads as malformed; the next line is whole. */
 TEST(Elm327ProtocolTest, AnOverlongLineIsFlaggedAndTheNextIsWhole)
 {
     elm327_reader r;
@@ -169,8 +155,6 @@ TEST(Elm327ProtocolTest, AnOverlongLineIsFlaggedAndTheNextIsWhole)
     }
 }
 
-/* Spaces off, linefeeds on (the OBDX's default), upper or lower case:
- * the same messages. */
 TEST(Elm327ProtocolTest, SpacesLinefeedsAndCaseDontMatter)
 {
     std::string compact;
@@ -194,12 +178,6 @@ TEST(Elm327ProtocolTest, SpacesLinefeedsAndCaseDontMatter)
     EXPECT_EQ(reassemble(lower, {}).messages, kInterleavedMessages);
 }
 
-/* ---- Line kinds ----------------------------------------------------- */
-
-/* Every word the three manuals list, as an ELM327 prints it and as a
- * clone might under AT S0 or in lower case, and the lines a monitor
- * marks (a flow control's FC:, an error beside a frame's bytes), which
- * aren't frames. */
 TEST(Elm327ProtocolTest, EveryWordHasItsKind)
 {
     struct Case {
@@ -227,7 +205,6 @@ TEST(Elm327ProtocolTest, EveryWordHasItsKind)
         {"<RX ERROR", elm327_line::read_error},
         {"7E8 03 41 0D <DATA ERROR", elm327_line::read_error},
         {"7E8 02 01 0C <RX ERROR", elm327_line::read_error},
-        /* A monitor's flow control: not a frame */
         {"7E8 FC: 30 00 00", elm327_line::text},
         {"7E8FC:300000", elm327_line::text},
         {"FC: 30 00 00", elm327_line::text},
@@ -254,11 +231,6 @@ TEST(Elm327ProtocolTest, EveryWordHasItsKind)
     }
 }
 
-/* ---- Frame shapes --------------------------------------------------- */
-
-/* 11-bit: a three-digit ID, or four with a leading 0, told apart by the
- * line's length; 29-bit: eight digits. One to eight data bytes, an ID in
- * the mode's range, every character hex. */
 TEST(Elm327ProtocolTest, FrameLinesFollowTheAddressingMode)
 {
     elm327_can_line f = frame_of("7E8 06 41 00 BE 3F A8 13");
@@ -298,12 +270,8 @@ TEST(Elm327ProtocolTest, FrameLinesFollowTheAddressingMode)
         << "an 11-bit line in 29-bit mode";
 }
 
-/* ---- ISO-TP --------------------------------------------------------- */
-
 namespace {
 
-/* A Single Frame's message points into its frame, so the frame is kept
- * here until the next take, as isotp_message's contract asks */
 isotp_result take(isotp_rx& iso, const char* line, isotp_message* m,
                   bool ext29 = false)
 {
@@ -314,8 +282,6 @@ isotp_result take(isotp_rx& iso, const char* line, isotp_message* m,
 
 } // namespace
 
-/* A Single Frame is its message: the PCI byte's length, padding ignored.
- * A length of 0 or past 7, or one the frame doesn't hold, is malformed. */
 TEST(Elm327ProtocolTest, SingleFramesTakeThePciLength)
 {
     static isotp_rx iso;
@@ -334,9 +300,6 @@ TEST(Elm327ProtocolTest, SingleFramesTakeThePciLength)
     EXPECT_EQ(iso.dropped, 0u);
 }
 
-/* A message that can't finish is dropped, counted once: a sequence gap, a
- * repeated frame, a Consecutive Frame too short for what's left, a new
- * First Frame or a Single Frame on the same ID, and the reply's end. */
 TEST(Elm327ProtocolTest, BrokenMessagesAreDroppedAndCounted)
 {
     static isotp_rx iso;
@@ -379,9 +342,6 @@ TEST(Elm327ProtocolTest, BrokenMessagesAreDroppedAndCounted)
         << "nothing under way";
 }
 
-/* What no message can use: a First Frame shorter than eight bytes or
- * announcing fewer than eight, a PCI type past Flow Control. Flow
- * Control frames are a sender's, never a message. */
 TEST(Elm327ProtocolTest, FirstFramesAndPciTypesAreChecked)
 {
     static isotp_rx iso;
@@ -399,7 +359,6 @@ TEST(Elm327ProtocolTest, FirstFramesAndPciTypesAreChecked)
     EXPECT_EQ(iso.malformed, 4u);
 }
 
-/* With every slot under way, a new message takes the oldest's place. */
 TEST(Elm327ProtocolTest, TheOldestMessageGivesWayWhenEverySlotIsTaken)
 {
     static isotp_rx iso;
@@ -418,9 +377,6 @@ TEST(Elm327ProtocolTest, TheOldestMessageGivesWayWhenEverySlotIsTaken)
     EXPECT_NE(isotp_rx_find(iso, 0x700 + ECUIO_ISOTP_SLOTS), nullptr);
 }
 
-/* A negative reply and a pending one arrive as Single Frames and reach the
- * request engine as the J2534 transport's would: 7F 22 78 holds the
- * request, 7F 22 31 completes it. */
 TEST(Elm327ProtocolTest, NegativeAndPendingRepliesReachTheEngine)
 {
     ecuio_request_engine e;
@@ -444,8 +400,6 @@ TEST(Elm327ProtocolTest, NegativeAndPendingRepliesReachTheEngine)
               ecuio_reply::negative);
     EXPECT_EQ(nrc, 0x31u);
 }
-
-/* ---- Values --------------------------------------------------------- */
 
 TEST(Elm327ProtocolTest, VoltagesReadInMillivoltsOrNotAtAll)
 {
@@ -474,8 +428,6 @@ TEST(Elm327ProtocolTest, VoltagesReadInMillivoltsOrNotAtAll)
     }
 }
 
-/* AT PPS lines, as the datasheet prints them: a parameter's value and
- * whether it's on, from any entry of the line, spaced or not */
 TEST(Elm327ProtocolTest, ParameterSummaryLinesGiveEachValueAndState)
 {
     const char line[] = "28:FF F  29:FF F  2A:38 F  2B:02 F";
@@ -527,12 +479,8 @@ TEST(Elm327ProtocolTest, VersionStringsAndEchoesAreRecognized)
     EXPECT_FALSE(elm327_is_echo("ATE", 3, "ATE0"));
 }
 
-/* ---- Commands ------------------------------------------------------- */
-
 namespace {
 
-/* A numeric def keyed 41 <pid>, its field start_byte to start_byte +
- * bytes */
 ecuio_signal_def_t pid_def(uint8_t pid, uint16_t start_byte, uint8_t bytes)
 {
     ecuio_signal_def_t d{};
@@ -558,9 +506,6 @@ ecuio_signal_set_t set_of(const ecuio_signal_def_t* defs, uint32_t n)
 
 } // namespace
 
-/* The PIDs given the count digit: the bitmaps, and a PID whose every def
- * ends within a Single Frame's seven bytes; a text field to the end, or
- * any def past the seventh byte, keeps the digit off */
 TEST(Elm327ProtocolTest, TheCountDigitGoesToPidsWhoseDefsFitOneFrame)
 {
     ecuio_signal_def_t defs[9] = {
@@ -598,7 +543,6 @@ TEST(Elm327ProtocolTest, TheCountDigitGoesToPidsWhoseDefsFitOneFrame)
         EXPECT_TRUE(elm327_one_frame(one, static_cast<uint8_t>(pid))) << pid;
     }
 
-    /* A def keyed another way enrols nothing here */
     ecuio_signal_def_t other = pid_def(0x05, 9, 1);
     other.mux_offset = 1;
     const ecuio_signal_set_t odd = set_of(&other, 1);
@@ -666,10 +610,6 @@ TEST(Elm327ProtocolTest, RequestsCarryTheCountDigitOnlyWhereOneReplyIsLikely)
     EXPECT_EQ(elm327_format_request(rpm, 2, 1, out, 7), 6u);
 }
 
-/* A pack's digit (ADR-0039 Appendix A) is the frames its reply carries:
- * one Single Frame up to 7 bytes, then a First Frame's 6 and 7 a
- * Consecutive Frame; none to a functional ID, for an unknown length or
- * past 15 frames; and the command holds six PIDs */
 TEST(Elm327ProtocolTest, APacksCountDigitIsItsReplysFrames)
 {
     EXPECT_EQ(elm327_pack_count(5, 0x7E0), 1u) << "41 0D xx 05 xx";
@@ -710,7 +650,6 @@ TEST(Elm327ProtocolTest, HeadersAndReceiveFiltersFollowTheMode)
     EXPECT_STREQ(cmd[0], "ATCF7E8\r");
     EXPECT_STREQ(cmd[1], "ATCM7FE\r");
 
-    /* Whatever the IDs, the filter and mask pass every one of them. */
     const uint32_t spread[3] = {0x7E8, 0x7EB, 0x6F1};
     ASSERT_EQ(elm327_format_receive_filter(spread, 3, false, cmd), 2u);
     const uint32_t filter =
@@ -733,9 +672,6 @@ TEST(Elm327ProtocolTest, TheProtocolFollowsTheModeAndTheRate)
     EXPECT_EQ(elm327_protocol_for(false, 0), 0);
 }
 
-/* A WiFi adapter's address (ADR-0026's appendix "WiFi over TCP"): four
- * octets, a colon and a port, nothing else; a serial port's name never
- * reads as one */
 TEST(Elm327TcpTest, AddressesAreADottedIpv4AndAPort)
 {
     struct Good {
@@ -785,14 +721,10 @@ TEST(Elm327TcpTest, AddressesAreADottedIpv4AndAPort)
     for (const char* b : bad) {
         EXPECT_FALSE(elm327_tcp_address(b, strlen(b), nullptr, nullptr)) << b;
     }
-    /* The length bounds the name, not a NUL: a port cut short is refused */
     EXPECT_FALSE(elm327_tcp_address("192.168.4.1:23", 12, nullptr, nullptr));
     EXPECT_TRUE(elm327_tcp_address("192.168.4.1:2345", 14, nullptr, nullptr));
 }
 
-/* A failed connect says what happened in words: the bench's reconnect
- * after the adapter's WiFi went away read "Windows sockets error 10053";
- * a code with no words of its own still names itself */
 TEST(Elm327TcpTest, ConnectFailuresAreWorded)
 {
 #ifdef _WIN32
