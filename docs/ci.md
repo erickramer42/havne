@@ -157,11 +157,7 @@ cost data (`CTestCostData.txt`, per shard) so the longest cases start first.
 
 ## Jobs
 
-`core-and-tests`, `core-sanitizers`, `win-build` and `macos-build` configure
-with `-DHAVNE_CLI_TEST_SEAMS=ON`, and `win-coverage` does through
-`scripts/coverage.sh`; no other job does. The workflow's
-`ECUIO_SEAMS_REQUIRED=1` fails the dump test's clear case in a tree without it,
-where a local build skips it.
+`core-and-tests`, `core-sanitizers`, `win-build`, `macos-build` and `win-coverage` (through `scripts/coverage.sh`) configure with `-DHAVNE_CLI_TEST_SEAMS=ON`; `ECUIO_SEAMS_REQUIRED=1` fails the dump test's clear case without it.
 
 Every job has a `timeout-minutes` of roughly 3-5x its usual duration. A script
 committed from Windows has no executable bit, so CI calls every script through

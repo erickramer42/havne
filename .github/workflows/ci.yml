@@ -235,6 +235,12 @@ jobs:
           echo "build=$build" >> "$GITHUB_OUTPUT"
           echo "docs_only=$docs_only: $reason; core's jobs: $core, clang-tidy: $tidy, win-build and linux-build: $build" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Cap the committed Markdown at 42 files of 300 lines
+        shell: bash
+        run: |
+          python3 -P scripts/docs_size.py selftest
+          python3 -P scripts/docs_size.py check || { echo "::error::merge or cut Markdown: each failure names the file (scripts/docs_size.py)"; exit 1; }
+
       - name: Refuse a snprintf return added to an offset in core and cli
         if: ${{ steps.scope.outputs.docs_only != 'true' && !inputs.smoke_only && ((github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main') || github.event_name == 'pull_request') }}
         shell: bash
