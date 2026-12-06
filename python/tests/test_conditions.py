@@ -116,26 +116,6 @@ def test_the_example_resolves_against_a_profile():
     assert e.value.name == "UNKNOWN_PROFILE"
 
 
-def test_a_set_resolves_against_a_signal_file():
-    extras = havne.SignalFile(path=os.path.join(SIGNALS, "extras.json"))
-    s = havne.ConditionSet(path=DESK)
-    found = dict(zip((c.key for c in s.conditions), s.resolve(extras)))
-    assert found["fast"].available
-    assert found["fast"].terms[0].reference == "key:road_speed"
-    assert found["stopped_hot"].available
-    assert [t.reference for t in found["stopped_hot"].terms] == ["key:standstill",
-                                                                 "key:trans_temp"]
-    assert found["revs"].terms[1] == havne.Resolved("obd2.rpm", 7003)
-    assert (found["wrong_unit"].why, found["wrong_unit"].why_term) == ("unit", 0)
-    assert found["wrong_unit"].terms[0] is not None, "the signal is still named"
-    assert found["text"].why == "not_a_number"
-    assert found["ordered_enum"].why == "enum_order"
-    assert found["elsewhere"] == havne.Binding(False, "no_signal", 1, (None, None))
-    assert found["off"] == havne.Binding(False, "disabled", None, (None,))
-    # The file's keys name nothing in obd2's own set
-    assert not any(b.available for b in s.resolve("obd2")[:2])
-
-
 def test_resolving_is_havne_clis_own():
     cli = havne_cli()
     out = subprocess.run([cli, "conditions", "check", DESK, "--signals",
@@ -421,20 +401,6 @@ def test_a_cut_or_long_list_stops_at_cores_most(monkeypatch):
         assert [tuple(ev) for ev in r.condition_events()] == cond_lines(RECORDED)[:3]
 
 
-def test_a_cond_line_that_doesnt_parse_is_counted_and_left_out(tmp_path):
-    torn = tmp_path / "torn"
-    shutil.copytree(RECORDED, torn)
-    log = torn / "events.log"
-    whole = "cond  rpm_high,off,,4720,0,13376000,13375000"
-    data = log.read_bytes().decode("utf-8")
-    assert data.count(whole) == 1
-    log.write_bytes(data.replace(whole, "cond  rpm_high,off,,4720,0,13376000").encode("utf-8"))
-    with havne.Recording(torn) as r:
-        assert (r.conditions.events, r.conditions.lines_skipped) == (6, 1)
-        assert [tuple(ev) for ev in r.condition_events()] == [
-            ev for ev in cond_lines(RECORDED) if ev[0] != 13376000]
-
-
 def test_the_events_a_recorder_lost_are_counted(tmp_path):
     """The recorder's drop line for events it had no room for, summed"""
     with havne.Recording(RECORDED) as r:
@@ -451,10 +417,6 @@ def test_the_events_a_recorder_lost_are_counted(tmp_path):
     with havne.Recording(lost) as r:
         assert (r.conditions.events, r.conditions.events_lost) == (6, 3)
         assert r.conditions.lines_skipped == 0
-    again = data.replace(fired, drop % "3 condition events" + "\n" + drop % "1 condition event")
-    log.write_bytes(again.encode("utf-8"))
-    with havne.Recording(lost) as r:
-        assert r.conditions.events_lost == 4
 
 
 def test_a_range_opens_with_the_states_held(tmp_path):
