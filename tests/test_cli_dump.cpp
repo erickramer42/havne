@@ -31,30 +31,37 @@ std::string dump_text(const ecuio_operation_state_t& s, const std::string& path,
 TEST(CliDumpLineTest, EveryPhaseAndEndHasItsWord)
 {
     const std::vector<std::string> phases = {
-        "none",      "checking", "preconditions", "unlocking", "reading",
-        "comparing", "saving",   "leaving",       "done"};
+        "none",      "checking",  "preconditions", "unlocking", "reading",
+        "comparing", "saving",    "leaving",       "done",      "erasing",
+        "writing",   "verifying", "unknown"};
     for (uint32_t i = 0; i < phases.size(); ++i) {
         EXPECT_EQ(cli::dump_phase_word(i), phases[i]);
     }
-    EXPECT_STREQ(cli::dump_phase_word(ECUIO_OPERATION_PHASE_ERASING),
-                 "erasing");
-    EXPECT_STREQ(cli::dump_phase_word(ECUIO_OPERATION_PHASE_VERIFYING),
-                 "verifying");
-    EXPECT_STREQ(cli::dump_phase_word(ECUIO_OPERATION_PHASE_VERIFYING + 1),
-                 "unknown");
-    EXPECT_STREQ(cli::dump_end_word(ECUIO_OPERATION_END_SAVED), "saved");
-    EXPECT_STREQ(cli::dump_end_word(ECUIO_OPERATION_END_CANCELED), "canceled");
-    EXPECT_STREQ(cli::dump_end_word(ECUIO_OPERATION_END_FILE), "file");
-    EXPECT_STREQ(cli::dump_end_word(ECUIO_OPERATION_END_ENGINE_RUNNING),
-                 "engine_running");
-    EXPECT_STREQ(cli::dump_end_word(ECUIO_OPERATION_END_VOLTAGE_HIGH),
-                 "voltage_high");
-    EXPECT_STREQ(cli::dump_end_word(ECUIO_OPERATION_END_RECOVERY_NEEDED),
-                 "recovery_needed");
-    EXPECT_STREQ(cli::dump_end_word(ECUIO_OPERATION_END_RECOVERED),
-                 "recovered");
-    EXPECT_STREQ(cli::dump_end_word(ECUIO_OPERATION_END_IDENTITY_UNMATCHED + 1),
-                 "unknown");
+    const std::vector<std::string> ends = {"none",
+                                           "saved",
+                                           "canceled",
+                                           "refused",
+                                           "no_answer",
+                                           "differ",
+                                           "identity_changed",
+                                           "unlock_refused",
+                                           "session_lost",
+                                           "link_lost",
+                                           "file",
+                                           "bad_reply",
+                                           "engine_running",
+                                           "moving",
+                                           "voltage_low",
+                                           "voltage_high",
+                                           "written",
+                                           "check_failed",
+                                           "recovery_needed",
+                                           "recovered",
+                                           "identity_unmatched",
+                                           "unknown"};
+    for (uint32_t i = 0; i < ends.size(); ++i) {
+        EXPECT_EQ(cli::dump_end_word(i), ends[i]);
+    }
     const struct {
         uint32_t outcome, flags;
         const char* tail;
@@ -87,18 +94,6 @@ TEST(CliDumpLineTest, EveryPhaseAndEndHasItsWord)
     }
 }
 
-TEST(CliDumpLineTest, AWriteStoppedMovingDoesNotSayDump)
-{
-    ecuio_operation_state_t s = state();
-    s.kmh = 12;
-    EXPECT_EQ(cli::dump_warning_words(ECUIO_OPERATION_CHECK_MOVING, s),
-              "the vehicle is moving (12 km/h): a dump belongs on a parked "
-              "vehicle");
-    s.end = ECUIO_OPERATION_END_MOVING;
-    EXPECT_EQ(cli::dump_warning_words(ECUIO_OPERATION_CHECK_MOVING, s),
-              "the vehicle is moving (12 km/h)");
-}
-
 TEST(CliDumpLineTest, EachWarningSaysItsReading)
 {
     ecuio_operation_state_t s = state();
@@ -120,6 +115,13 @@ TEST(CliDumpLineTest, EachWarningSaysItsReading)
         "the helper is sent in the data format the plugin states (dfi 10); "
         "Havne cannot check its contents")
         << "a high nibble is compression: the words name no method";
+    s.kmh = 12;
+    EXPECT_EQ(cli::dump_warning_words(ECUIO_OPERATION_CHECK_MOVING, s),
+              "the vehicle is moving (12 km/h): a dump belongs on a parked "
+              "vehicle");
+    s.end = ECUIO_OPERATION_END_MOVING;
+    EXPECT_EQ(cli::dump_warning_words(ECUIO_OPERATION_CHECK_MOVING, s),
+              "the vehicle is moving (12 km/h)");
     for (const cli::DumpWarning& w : cli::kDumpWarnings) {
         EXPECT_FALSE(cli::dump_warning_words(w.bit, s).empty()) << w.word;
     }
@@ -127,13 +129,10 @@ TEST(CliDumpLineTest, EachWarningSaysItsReading)
 
 TEST(CliDumpLineTest, OnlyAWholeYesConfirms)
 {
-    EXPECT_TRUE(cli::dump_said_yes("yes"));
-    EXPECT_TRUE(cli::dump_said_yes("yes\n"));
-    EXPECT_TRUE(cli::dump_said_yes("yes\r\n"));
-    EXPECT_FALSE(cli::dump_said_yes("yesterday\n"));
-    EXPECT_FALSE(cli::dump_said_yes("Yes\n"));
-    EXPECT_FALSE(cli::dump_said_yes("y\n"));
-    EXPECT_FALSE(cli::dump_said_yes("\n"));
+    for (const char* t : {"yes", "yes\n", "yes\r\n"})
+        EXPECT_TRUE(cli::dump_said_yes(t)) << t;
+    for (const char* t : {"yesterday\n", "Yes\n", "y\n", "\n"})
+        EXPECT_FALSE(cli::dump_said_yes(t)) << t;
 }
 
 TEST(CliDumpLineTest, ASavedCopyNamesItsFileAndChecksum)
@@ -154,4 +153,3 @@ TEST(CliDumpLineTest, ASavedCopyNamesItsFileAndChecksum)
     EXPECT_EQ(cli::dump_name_hash("short.havnedump"), "");
     EXPECT_EQ(cli::dump_name_hash((name + "x").c_str()), "");
 }
-
