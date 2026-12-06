@@ -85,10 +85,12 @@ TestCase {
         compare(spy.count, 1)
         const ask = spy.signalArguments[0][0]
         compare(ask.kind, "flash")
+        compare(ask.index, 1)
         verify(ask.own)
         verify(ask.parked)
         verify(ask.confirmed)
         verify(!ask.clearCaused, "no clear of what the run sets unless ticked")
+        compare(find(p, "operationClearCaused").text, "It may fail an inspection.")
         verify(!findChild(p, "operationLine_clear-caused"), "core's line is the tick's own")
         find(p, "operationClearCaused").checked = true
         start.clicked()
@@ -115,8 +117,10 @@ TestCase {
                                    { name: "b.havnedump", copy: true, ecu: "0x7E0" },
                                    { name: "c.havnedump", copy: false, ecu: "0x7E8" }] })
         compare(p.sources.map(s => s.key), ["copy", "file"])
+        compare(p.sources[0].name, "a.havnedump")
         find(p, "operationParked").checked = true
         compare(p.ask().image, "a.havnedump")
+        compare(p.ask().kind, "restore")
         find(p, "operationSource").currentIndex = 1
         verify(!find(p, "operationStart").enabled, "no file picked yet")
         p.pickedFile = "C:/x/own.bin"

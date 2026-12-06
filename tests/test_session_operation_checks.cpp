@@ -90,6 +90,7 @@ CASE_ROW(checks_judge, a_moving_vehicle_ends_a_write_before_the_unlock, b)
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_MOVING) << v.words;
     EXPECT_STREQ(v.words, "the vehicle is moving (12 km/h): nothing was read");
     EXPECT_EQ(v.kmh, 12u);
+    EXPECT_EQ(v.rpm, 0u);
     EXPECT_EQ(v.checks & ECUIO_OPERATION_CHECK_MOVING, 0u);
     EXPECT_EQ(v.checks & kSpeeds,
               ECUIO_OPERATION_CHECK_RPM | ECUIO_OPERATION_CHECK_KMH);
