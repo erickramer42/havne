@@ -423,3 +423,5 @@ TEST(J2534SurrogateTest, TimedOutOpDoesNotDesyncNextRequest)
 
     EXPECT_EQ(ecuio_j2534_sur_close(h), ECUIO_OK);
 }
+
+#endif // _WIN32
