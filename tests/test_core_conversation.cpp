@@ -134,6 +134,7 @@ CASE_ROW(consent_taken, a_session_with_nothing_bound_answers_none, no_fixture)
     EXPECT_EQ(c.reserved[0], 0u);
     EXPECT_EQ(ecuio_session_get_channel_conversation(b.session.get(), 99, &c),
               ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_EQ(c.rx_id, 0u);
     EXPECT_EQ(ecuio_session_get_channel_conversation(nullptr, 0, &c),
               ECUIO_ERR_NULL_ARGUMENT);
     uint32_t wait = 5;

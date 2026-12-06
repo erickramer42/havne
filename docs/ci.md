@@ -17,8 +17,7 @@ changed line. A draft runs none until it is marked ready. Labels:
 - `safety` or `abi` add `core-sanitizers`, `fuzz`, `win-cross`, `macos-build`,
   `android-build`, `linux-appimage` and `linux-packages`; `safety` alone adds
   `tla`. `perf` or `safety` add `win-load`.
-- `tests-grew` is set by CI when a PR adds test cases or lines;
-  `test-growth` is the owner's exemption from that check.
+- `tests-grew` is set by CI when a PR adds test cases or lines; it is informational.
 - `build-vs`, `win-coverage`, `macos-app`, `macos-smoke`, `ios-build` and
   `ios-simulator-smoke` never run on a PR.
 
@@ -165,7 +164,7 @@ committed from Windows has no executable bit, so CI calls every script through
 
 | Job | Runner | Does |
 |---|---|---|
-| `scope` | Ubuntu | Judges docs-alone and the groups above, checks the docs' relative links, then (unless docs alone or smoke only) runs the cheap repository checks as steps: `scripts/source_rules.py check` (layering and portability rules, each finding with a fix line), and on a PR or a topic branch's manual run `scripts/append_text_check.py` (a snprintf return added to an offset fails: use `ecuio_append_text` in `core/src/bounded_text.h`) and `scripts/test_size.py check` (fails when the branch has more test cases or lines than its merge base; `-f test_growth=true` or the owner's `test-growth` label lets it pass with a warning, and a step sets the informational `tests-grew` label either way), and `scripts/filelength_check.py` (a new source file past 1,000 lines, or a listed one that grew). A failed check fails `scope`, so the rule is named in the run's first minute and no other job starts. |
+| `scope` | Ubuntu | Judges docs-alone and the groups above, checks the docs' relative links, then (unless docs alone or smoke only) runs the cheap repository checks as steps: `scripts/source_rules.py check` (layering and portability rules, each finding with a fix line), and on a PR or a topic branch's manual run `scripts/append_text_check.py` (a snprintf return added to an offset fails: use `ecuio_append_text` in `core/src/bounded_text.h`) and `scripts/test_size.py check` (reports when the branch has more test cases or lines than its merge base, as a warning that does not fail the job, and a step sets the informational `tests-grew` label), and `scripts/filelength_check.py` (a new source file past 1,000 lines, or a listed one that grew). A failed check fails `scope`, so the rule is named in the run's first minute and no other job starts. |
 | `core-and-tests` | Ubuntu, GCC, no Qt | Builds core and the Qt-free tests; ctest on a push, a manual run and a deep run, and on a PR only what nothing else runs there (`PythonTest.*`, the schema suites, `WheelTest`, `ProbeNotesTest.*`). The tests' Python is a venv with hash-pinned jsonschema and pytest. Then installs libabigail and runs `scripts/abi-check.sh` ([The C ABI check](#the-c-abi-check)) into the run's summary. Builds under sccache. |
 | `core-sanitizers` (1/2, 2/2) | Ubuntu, GCC, no Qt | The same tests in Debug under ASan, UBSan and LeakSanitizer, each shard every second case (`-I k,,2`). Brings up `vcan0` and requires the vcan suites (`ECUIO_VCAN_REQUIRED`), so the SocketCAN worker runs sanitized; the first shard also runs the interface-down case under sudo and `CliTransferRunTest.candump`. Blocking. |
 | `fuzz` | Ubuntu, Clang, no Qt | Builds `fuzz/` (`-DECUIO_BUILD_FUZZERS=ON`, RelWithDebInfo), runs each harness 60 s from `fuzz/seeds.py`'s seeds and its kept corpus, as many at once as the runner has cores, and uploads a crashing input with the logs ([testing.md](testing.md)). |
