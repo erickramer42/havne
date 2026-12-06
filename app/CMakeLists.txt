@@ -419,7 +419,7 @@ if(ANDROID)
     qt_add_android_permission(havne NAME android.permission.CHANGE_NETWORK_STATE)
     qt_add_android_permission(havne NAME android.permission.POST_NOTIFICATIONS)
     # The service's partial wake lock: with the screen off the CPU sleeps
-    # otherwise, service or not (docs/bench-sessions/2026-10-28-android-9.md)
+    # otherwise, service or not
     qt_add_android_permission(havne NAME android.permission.WAKE_LOCK)
     set_target_properties(havne PROPERTIES QT_ANDROID_MIN_SDK_VERSION 31)
 endif()

@@ -68,7 +68,7 @@ through the ring, from either architecture.
   Issue #20).
 - The rule that the flow-control length must equal the mask length
   may be stricter than J2534-1 requires. See
-  [BENCH prep](../bench-sessions/bench-prep.md) #1.
+  [BENCH prep](../bench.md) #1.
 - The response struct grew a payload region, and the pipe's length
   checks now catch layout skew between the two build trees, loudly.
   Skew in constant values remains silent (Known Issue #19).

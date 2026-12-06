@@ -223,8 +223,8 @@ Item {
     // The query the field holds comes along, less what another scheme
     // can't use: keys it doesn't take (a replay's speed= on an adapter),
     // and the mock profile on an adapter, where no frame is the mock's
-    // and it asks the ECU nothing. Kept, they failed the next connect
-    // (docs/bench-sessions/2026-10-28-android-5.md); the profile row
+    // and it asks the ECU nothing. Kept, they failed the next connect;
+    // the profile row
     // shows Default then
     function fillUri(base) {
         let pairs = splitUri(host.connectPart.uriField.text).pairs

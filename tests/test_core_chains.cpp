@@ -131,8 +131,8 @@ TEST(CoreTest, ASessionWithNoRotationHasNoTimingRows)
     ecuio_session_destroy(session);
 }
 
-/* ADR-0039 section 6: the test car answers PID 55 with bank 1's byte alone
- * (docs/bench-sessions/2026-10-31-elm327-vehicle.md), so the bank 3
+/* ADR-0039 section 6: the test car answers PID 55 with bank 1's byte alone,
+ * so the bank 3
  * field is absent once ECUIO_ABSENT_AFTER_FRAMES replies have ended
  * before it, and leaves the list when a reply carries it. Bank 1 is
  * never absent; a session with no values callback judges nothing; the

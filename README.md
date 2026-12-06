@@ -18,7 +18,7 @@ Havne reads a car through J2534, ELM327 or SocketCAN adapters on Windows, Linux,
 
 - **Vendor drivers run out of process.** Each J2534 DLL runs in a surrogate of its own architecture, so a crashing driver ends its process, not the app ([ADR-0025](docs/adr/0025-one-j2534-backend.md)).
 - **Fast paths, measured.** Decoding allocates nothing per frame; a recorded engine start replays at over 300,000 frames a second on the dev machine, and CI reruns it ([load test](docs/performance.md#load-test-the-replay-fixture-through-the-bridge)).
-- **Measured on a real car.** A second controller on its bus showed Havne's adapter read adding 52 ms; fixing it cut latency from 65.5-73.7 ms to 16.4 ms ([session sheet](docs/bench-sessions/2026-11-05-two-ecu-car-rerun.md)).
+- **Measured on a real car.** A second controller on its bus showed Havne's adapter read adding 52 ms; fixing it cut latency from 65.5-73.7 ms to 16.4 ms.
 - **Protocol logic with no I/O, fuzzed.** The request engine, ISO-TP and the ELM327 layer take no I/O or clock, so rules are unit tests; parsers run fuzzed in CI ([ADR-0015](docs/adr/0015-request-engine.md)).
 - **A user's signals are data.** Signal files are JSON that core reads from bytes and refuses at load with line and column, so every platform loads them alike ([ADR-0051](docs/adr/0051-signal-files.md)).
 - **Scrubbed by construction, then checked.** An export plans the file from ISO-TP reassembly, then searches every message for the car's VIN and writes nothing on a match ([ADR-0054](docs/adr/0054-exports-and-imports.md)).
@@ -135,14 +135,35 @@ ctest --test-dir build -C Release --output-on-failure
 
 ## Status
 
-v0.9.0, the whole car's groundwork, is the latest release. Next:
+v0.9.0 (2026-11-21) is the latest release. It reads only: nothing it sends changes a module's memory or settings, apart from clearing trouble codes when asked.
+
+- **Runs on** Windows, Linux and Android; macOS and iPhone builds launch in CI and on one iPhone, unvalidated on a person's Mac. `havne-cli` and a Python package share the core.
+- **Reads:** every linear OBD-II PID, trouble codes, readiness, the freeze frame, the VIN, and manufacturer DIDs through signal files and plugins, up to 32 modules.
+- **Verified:** CI on Windows, macOS and Linux with sanitizers and fuzzing ([testing.md](docs/testing.md)). On hardware: three adapters and one car; the phone app on one phone. Not yet: 29-bit addressing, a real 64-bit J2534 driver, other vendors and cars. What only hardware can confirm is in docs/bench.md.
+
+[CHANGELOG.md](CHANGELOG.md) holds what each release changed.
+
+## Known issues
+
+These numbers are stable IDs that code and docs cite.
+
+- **#2. The iOS app is unvalidated, and no tests run on a phone.** It has launched on one iPhone, sideloaded, with no session tried; the Android app has run on one phone and one car over classic Bluetooth, and no BLE adapter has. Cross builds set `BUILD_TESTING=OFF`, so the phone is checked by its run sheet.
+- **#6. The session API is single-caller by contract.** Two front ends sharing one session would need more ([ADR-0031](docs/adr/0031-command-line-client.md)).
+- **#13. The picker treats one registry entry as one device.** Several adapters behind one vendor DLL can't be told apart; the loader passes `nullptr` as `PassThruOpen`'s `pName`.
+- **#20. Pointer-bearing ioctls (`FAST_INIT`, `FIVE_BAUD_INIT`) are out of contract** and refused at both ends. A device that needs them gets a dedicated wire form.
+- **#29. The iOS simulator smoke depends on Intel macOS runners.** Qt's iOS simulator libraries are x86_64 only, and GitHub is ending Intel macOS runners in Fall 2027.
+- **#41. Through the OBDLink MX+, a listening session hears Single Frame replies only.** Its monitor misses frames that follow another within about 1 ms, so a multi-frame reply is dropped. Listen with a SocketCAN controller in listen-only mode, or the VX in ELM mode.
+- **#42. Through the OBDX Pro VX, a second module's reply can be lost while the first module's segmented reply comes in.** With two or more modules, no other module is asked while one's reply arrives in segments (`?hold=0` switches it off, [ADR-0065](docs/adr/0065-car-sized-profile.md)), which lost none on the car; the issue stays open until a car run on firmware 1.1.12.447.
+- **#43. On a phone with gesture navigation, leaving the drive view takes three back swipes.** Tapping the gauges, then **Exit drive**, leaves at once ([ADR-0059](docs/adr/0059-drive-view.md)).
+- **#50. The macOS app is unvalidated.** CI builds, signs it ad hoc and launches it; no person has run it on a Mac, it is not notarized, and a USB serial or WiFi ELM327 is untried there ([docs/macos.md](docs/macos.md)).
+
+## Roadmap
 
 | Version | Plan |
 |---|---|
-| v0.9.1-v0.11.0 | v0.9.1, a vehicle's plugins read together and the conversation tier behind safety gates; writes over more transports (v0.9.2); discovery of the whole bus; the scan tool |
+| v0.9.1 | A vehicle's plugins read together in one session, and the conversation tier (security access, the safety gates and the write mechanics behind them) ([ADR-0066](docs/adr/0066-conversation-tier-and-write-gates.md)) |
+| v0.9.2-v0.11.0 | Writes over more transports; discovery of the whole bus; the scan tool |
 | 1.0.0 | The finished reader: frozen and hardened, full featured on Windows, Linux and Android |
-
-[STATUS.md](STATUS.md) holds what works, what's verified, the known issues and the roadmap; [CHANGELOG.md](CHANGELOG.md) what each release changed.
 
 ## Documentation
 
@@ -164,8 +185,7 @@ v0.9.0, the whole car's groundwork, is the latest release. Next:
 | [docs/screenshots.md](docs/screenshots.md) | Every page on a desktop or laptop and on the phone, in Dark and in Night's amber and red |
 | [docs/development.md](docs/development.md) | Builds, tests, troubleshooting |
 | [docs/ci.md](docs/ci.md), [docs/mobile-build.md](docs/mobile-build.md), [docs/packaging.md](docs/packaging.md) | CI and the C ABI check; the Android and iOS builds; the Linux packages, the SBOM and releases |
-| [docs/bench-sessions/](docs/bench-sessions/bench-prep.md) | Real-hardware sessions, their run sheets, and what only hardware can confirm |
-| [docs/engineering-log.md](docs/engineering-log.md) | Milestones and lessons learned |
+| docs/bench.md | Real-hardware sessions and what only hardware can confirm |
 | [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) | Where to start, the rules a change follows, reporting a vulnerability |
 
 ## License

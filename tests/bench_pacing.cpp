@@ -3,8 +3,8 @@
 //
 // The pacing bench's tables (tests/pacing_bench.h): each pick through
 // each adapter model at each setting, with log's summary figures, on the
-// simulated car's timing; then the car's runs of
-// docs/bench-sessions/2026-11-18-pacing-car.md, each against its model.
+// simulated car's timing; then the car's runs, each
+// against its model.
 //
 //   build/tests/Release/bench_pacing.exe [seconds, default 70]
 

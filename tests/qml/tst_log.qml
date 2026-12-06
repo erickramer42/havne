@@ -763,7 +763,7 @@ TestCase {
     }
 
     // A phone can't select the log's text: Copy puts all of it on the
-    // clipboard (docs/bench-sessions/2026-10-28-android-2.md)
+    // clipboard
     function test_copyPutsTheWholeLogOnTheClipboard() {
         const page = create(logComponent)
         Bridge.logEvent("a line to copy")

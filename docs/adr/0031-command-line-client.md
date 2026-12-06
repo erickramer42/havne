@@ -438,7 +438,7 @@ On the laptop that goes to the car, an antivirus held a newly built
 surrogate at its first run, and `havne-cli` never ended: the session
 log stopped at the child's spawn, though every wait core makes on the
 way is bounded (the handshake and `OP_OPEN` 8 s each) and logs when it
-runs out ([2026-11-01-vehicle](../bench-sessions/2026-11-01-vehicle.md)).
+runs out (2026-11-01-vehicle).
 So the CLI keeps a deadline of its own: `ecuio_session_create` runs on
 a thread of its own, and if it hasn't returned within 60 s, the CLI
 writes the `error` line ("the connect didn't finish within 60 s",
@@ -453,7 +453,7 @@ short).
 another path: nothing for 26 s before the surrogate's spawn, then its
 pipe broke 2 ms after the child resumed, and `havne-cli` wrote the
 error line and exited 3, 27 s in
-([2026-11-02-vehicle](../bench-sessions/2026-11-02-vehicle.md)). The
+(2026-11-02-vehicle). The
 deadline wasn't reached; a stall after the spawn has met only the fake.
 
 ## Appendix: 2026-11-03, view
