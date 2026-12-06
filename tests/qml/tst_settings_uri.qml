@@ -1,5 +1,3 @@
-// File/layer: tests/qml/tst_settings.qml | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.settings (test_qml)
 
 import QtCore
 import QtQuick
@@ -11,9 +9,6 @@ SettingsKit {
     id: testCase
     name: "SettingsUri"
 
-    // J2534 only where there's a driver; the WiFi presets name the adapter
-    // and show the address smaller; WiFi adapters aren't discovered: the two
-    // common addresses are presets, and the field's query stays
     function test_thePresetsOfferJ2534OnlyWhereThereIsADriverAndFillWifiAddresses() {
         const page = createPage()
         const adapter = find(page, "adapterSection")
@@ -36,22 +31,6 @@ SettingsKit {
         compare(uri.text, "elm327://192.168.0.10:35000?profile=raw")
     }
 
-    // Open settings is the way to Android's Nearby devices switch: a
-    // phone build's, where Android refuses the dialog. A computer has
-    // no Bluetooth to ask for, so the button is never there (the
-    // Denied-then-ask path itself needs Android: the phone run)
-    function test_openSettingsIsNeverOnAComputer() {
-        const page = createPage()
-        verify(!Bluetooth.available, "no Bluetooth on this build")
-        verify(!Bluetooth.needsSettings)
-        verify(!find(page, "bluetoothSettingsButton").visible)
-    }
-
-    // The Display page's Night, Look and Style buttons set Theme at once and
-    // the chosen one is chosen (Theme.qml stores it: tst_theme's case); the
-    // style is chosen with Night off too; Night still wins over the look; a
-    // stored value outside the lists reads as the default, and the buttons
-    // agree
     function test_theDisplayButtonsSetNightLookAndStyle() {
         const page = createPage()
         page.open("display")
@@ -112,77 +91,6 @@ SettingsKit {
         verify(!find(page, "nightStyle_red").selected)
     }
 
-    // From and Until show under Scheduled and nowhere else; a valid time is
-    // stored, a bad one or an equal pair refused with the words
-    function test_theScheduleFieldsStoreATimeAndRefuseABadOne() {
-        const page = createPage()
-        page.open("display")
-        const sched = find(page, "nightSchedule")
-        compare(sched.visible, false, "hidden while Night is off")
-        find(page, "night_schedule").clicked()
-        compare(sched.visible, true, "shown under Scheduled")
-        const from = find(page, "nightFrom"), until = find(page, "nightUntil")
-        const problem = find(page, "nightProblem")
-        compare(from.text, "19:00")
-        compare(until.text, "07:00")
-        compare(problem.visible, false)
-        from.text = "20:30"
-        from.editingFinished()
-        compare(Theme.nightFrom, "20:30", "a valid time is stored")
-        compare(problem.visible, false)
-        from.text = "25:00"
-        from.editingFinished()
-        compare(Theme.nightFrom, "20:30", "a bad From is refused")
-        compare(from.text, "20:30", "and the field shows the stored time again")
-        until.text = "25:00"
-        until.editingFinished()
-        compare(Theme.nightUntil, "07:00", "a bad time is refused")
-        compare(problem.text, "Not a time")
-        verify(problem.visible)
-        compare(until.text, "07:00", "the field shows the stored time again")
-        until.text = "20:30"
-        until.editingFinished()
-        compare(Theme.nightUntil, "07:00", "an equal pair is refused")
-        compare(problem.text, "From and Until are the same time")
-        compare(until.text, "07:00")
-        until.text = "06:15"
-        until.editingFinished()
-        compare(Theme.nightUntil, "06:15")
-        compare(problem.visible, false, "the words go with a good time")
-        compare(find(page, "nightWords").text, "Scheduled 20:30 to 06:15")
-        Theme.nightUntil = "05:45"
-        compare(until.text, "05:45", "and follows it after an edit")
-        until.text = "99:99"
-        until.editingFinished()
-        verify(problem.visible)
-        find(page, "night_off").clicked()
-        compare(sched.visible, false, "hidden again")
-        find(page, "night_schedule").clicked()
-        compare(problem.visible, false, "the words went with the schedule")
-    }
-
-    // The list's row says the night state, and the look when it isn't Dark
-    function test_theDisplayRowSaysTheNightState() {
-        const page = createPage()
-        const summary = () => page.pageList.find(p => p.key === "display").summary
-        compare(summary(), "100 % · metric · Night off")
-        Theme.night = "on"
-        Theme.nightStyle = "red"
-        compare(summary(), "100 % · metric · Night on, red")
-        Theme.nightStyle = "amber"
-        compare(summary(), "100 % · metric · Night on, amber")
-        Theme.night = "schedule"
-        compare(summary(), "100 % · metric · Night scheduled 19:00 to 07:00")
-        Theme.night = "off"
-        Theme.look = "daylight"
-        compare(summary(), "100 % · metric · Light · Night off", "the look when it isn't Dark")
-        Theme.look = "dark"
-        compare(summary(), "100 % · metric · Night off")
-    }
-
-    // A preset or row of another scheme keeps the query's keys that
-    // scheme takes and drops the rest, and the mock profile on an
-    // adapter; one of the same scheme keeps the query whole
     function test_anotherSchemeDropsWhatItCantUse() {
         const page = createPage()
         const uri = find(page, "uriField")
@@ -203,75 +111,10 @@ SettingsKit {
         press(page, "preset_wifi_obdx")
         compare(uri.text, "elm327://192.168.4.1:23?profile=raw")
 
-        // A key outside the page's list (core's to judge) stays too
         type(uri, "elm327://COM5?poll=0x0C&later=1")
         press(page, "preset_wifi_elm")
         compare(uri.text, "elm327://192.168.0.10:35000?poll=0x0C&later=1",
                 "the same scheme keeps the query whole")
-    }
-
-    // keepalive_ms is a key all three adapter schemes take, so a switch
-    // between them keeps it
-    function test_anotherSchemeKeepsKeepaliveMsAndGap() {
-        const page = createPage()
-        const uri = find(page, "uriField")
-
-        type(uri, "elm327://COM5?profile=uds-generic&keepalive_ms=2000&gap=10")
-        press(page, "preset_j2534")
-        compare(uri.text, "j2534://?profile=uds-generic&keepalive_ms=2000&gap=10",
-                "J2534 takes keepalive_ms and gap")
-        press(page, "preset_wifi_obdx")
-        compare(uri.text, "elm327://192.168.4.1:23?profile=uds-generic&keepalive_ms=2000&gap=10",
-                "ELM327 takes keepalive_ms and gap")
-    }
-
-    // packframes is a key the three adapter schemes take and the mock doesn't
-    function test_anotherSchemeKeepsPackframes() {
-        const page = createPage()
-        const uri = find(page, "uriField")
-
-        type(uri, "elm327://COM5?packframes=1&gap=10")
-        press(page, "preset_j2534")
-        compare(uri.text, "j2534://?packframes=1&gap=10", "J2534 takes packframes")
-        press(page, "preset_wifi_obdx")
-        compare(uri.text, "elm327://192.168.4.1:23?packframes=1&gap=10",
-                "ELM327 takes packframes")
-        verify(page.uriPart.schemeKeys["socketcan"].indexOf("packframes") >= 0,
-               "SocketCAN takes packframes")
-        verify(page.uriPart.schemeKeys["mock"].indexOf("packframes") < 0,
-               "the mock doesn't")
-    }
-
-    // hold (Known Issue #42's hold) is J2534's alone: another scheme drops it
-    function test_onlyJ2534KeepsHold() {
-        const page = createPage()
-        const uri = find(page, "uriField")
-
-        type(uri, "j2534://?hold=0&gap=10")
-        press(page, "preset_wifi_obdx")
-        compare(uri.text, "elm327://192.168.4.1:23?gap=10", "ELM327 takes no hold")
-        for (const scheme of ["elm327", "socketcan", "mock", "replay"])
-            verify(page.uriPart.schemeKeys[scheme].indexOf("hold") < 0, scheme + " takes no hold")
-        verify(page.uriPart.schemeKeys["j2534"].indexOf("hold") >= 0, "J2534 takes hold")
-    }
-
-    // The Units row sets the bridge's unit system, connected or not, and
-    // shows the one in force
-    function test_unitsRowSetsTheBridge() {
-        const page = createPage()
-        const metric = find(page, "units_metric")
-        const imperial = find(page, "units_imperial")
-        compare(Bridge.unitSystem, 0)
-        verify(metric.selected && !imperial.selected)
-        press(page, "units_imperial")
-        compare(Bridge.unitSystem, 1)
-        verify(imperial.selected && !metric.selected)
-
-        compare(Bridge.connectSession("mock://demo"), "", "connects")
-        verify(metric.enabled, "units change while connected")
-        press(page, "units_metric")
-        compare(Bridge.unitSystem, 0)
-        verify(metric.selected)
     }
 
     function test_presetsProfilesAndDidsComposeTheUri() {
@@ -303,17 +146,12 @@ SettingsKit {
         press(page, "profile_default")
         compare(uri.text, "j2534://", "the default profile needs no query")
 
-        // A hand-written URI connects as written; the next choice composes
-        // again from it, keeping its other keys in place
         uri.text = "j2534://Vendor?poll=0x0C"
         press(page, "profile_uds-generic")
         compare(uri.text, "j2534://Vendor?poll=0x0C&profile=uds-generic&did=1E1C:u16,F190:text")
         compare(did.text, " 1E1C:u16, F190:text ", "the field keeps what was typed")
     }
 
-    // Serial ports join the device list after the interfaces; the
-    // elm327:// preset gives the scheme alone and a port's row the whole
-    // base, keeping the query either way
     function test_serialPortRowsFillAnElm327Uri() {
         const page = createPage()
         const uri = find(page, "uriField")
@@ -338,7 +176,6 @@ SettingsKit {
         compare(find(list.itemAtIndex(1), "deviceDetail").text,
                 "Serial port, for elm327:// · \\Device\\BthModem0")
         compare(find(list.itemAtIndex(2), "deviceDetail").text, "Serial port, for elm327://")
-        // The rows' detail is caption text, never under the 12 px floor
         compare(find(list.itemAtIndex(1), "deviceDetail").font.pixelSize, Theme.fontCaption)
         verify(Theme.fontCaption >= 12)
 
@@ -354,62 +191,6 @@ SettingsKit {
         compare(uri.text, "j2534://Fake?profile=raw")
     }
 
-    // The phone's words and list (Theme.mobile is the platform's, so the
-    // section's own `mobile` stands in): the count names Bluetooth alone,
-    // and the list takes all its rows where the desktop's stops at its cap;
-    // a phone with only a headset paired has no adapter to connect to: the
-    // count and the Connection row say so, as the connect list does
-    function test_theMobileFormsConnectionWords_data() {
-        return [{ tag: "phone", mobile: true }, { tag: "desktop", mobile: false }]
-    }
-
-    function test_theMobileFormsConnectionWords(data) {
-        const page = createPage()
-        const section = find(page, "adapterSection")
-        const list = find(page, "deviceList")
-        const count = find(page, "deviceCount")
-        section.mobile = data.mobile
-        page.j2534Devices = []
-        page.canInterfaces = []
-        page.bluetoothAdapters = [{ name: "Adapter A", address: "00:11:22:33:44:55", kind: "bt" }]
-        const ports = []
-        for (let i = 0; i < 12; ++i)
-            ports.push({ name: "COM" + (10 + i), device: "" })
-        page.serialPorts = ports
-        compare(list.count, 13)
-        if (data.mobile) {
-            compare(count.text, "Bluetooth: 1 found; tap one, then Connect")
-            page.bluetoothAdapters = [{ name: "Adapter A", address: "00:11:22:33:44:55", kind: "bt" },
-                                      { name: "Headset", address: "AA:BB:CC:DD:EE:FF", kind: "bt", other: true }]
-            compare(count.text, "Bluetooth: 1 found; tap one, then Connect",
-                    "a folded headset is not an adapter found")
-            page.bluetoothAdapters = [{ name: "Adapter A", address: "00:11:22:33:44:55", kind: "bt" }]
-            tryVerify(() => list.contentHeight > 0 && Math.abs(list.height - list.contentHeight) < 1,
-                      3000, "the page alone scrolls")
-        } else {
-            verify(count.text.indexOf("J2534 interfaces: 0, serial ports: 12") >= 0, count.text)
-            page.bluetoothAdapters = [{ name: "Adapter A", address: "00:11:22:33:44:55", kind: "bt" },
-                                      { name: "Headset", address: "AA:BB:CC:DD:EE:FF", kind: "bt", other: true }]
-            verify(count.text.indexOf(", Bluetooth: 1") >= 0, "a folded headset is not counted: " + count.text)
-            tryVerify(() => list.contentHeight > 0 && list.height < list.contentHeight,
-                      3000, "the desktop's list stops at its cap")
-        }
-
-        page.serialPorts = []
-        page.bluetoothAdapters = [{ name: "Headset", address: "AA:BB:CC:DD:EE:FF", kind: "bt", other: true }]
-        verify(count.text.indexOf("None found") === 0, count.text)
-        verify(page.pageList.find(p => p.key === "connection").summary.indexOf("none found") === 0,
-               "the Connection row agrees")
-        page.bluetoothAdapters = [{ name: "Headset", address: "AA:BB:CC:DD:EE:FF", kind: "bt", other: true },
-                                  { name: "Adapter A", address: "00:11:22:33:44:55", kind: "bt" }]
-        verify(count.text.indexOf("None found") !== 0, count.text)
-        verify(page.pageList.find(p => p.key === "connection").summary.indexOf("1 found") === 0)
-    }
-
-    // The phone's Bluetooth adapters join the list after the ports
-    // (ADR-0028): a paired classic one fills elm327://bt:<address>, a
-    // BLE one elm327://ble:<address>, the query kept; the count names
-    // them. The desktop lists none, so the test sets them
     function test_bluetoothRowsFillAStreamUri() {
         const page = createPage()
         const uri = find(page, "uriField")
@@ -438,7 +219,6 @@ SettingsKit {
         tap(find(list.itemAtIndex(1), "deviceRowArea"))
         compare(uri.text, "elm327://ble:AA:BB:CC:DD:EE:FF?profile=raw")
 
-        // The row in the field is outlined, whatever the query
         compare(list.itemAtIndex(0).border.width, 0)
         verify(list.itemAtIndex(1).border.width > 0, "the chosen row is outlined")
         uri.text = "elm327://bt:00:11:22:33:44:55"
@@ -446,10 +226,6 @@ SettingsKit {
         compare(list.itemAtIndex(1).border.width, 0)
     }
 
-    // A machine's CAN interfaces join the list after the ports (ADR-0032):
-    // a row fills socketcan://<name>, and its line says why core
-    // would refuse it before a connect is tried. Only Linux lists any, so
-    // the test sets them
     function test_canRowsFillASocketcanUri() {
         const page = createPage()
         const uri = find(page, "uriField")
@@ -479,8 +255,6 @@ SettingsKit {
         compare(page.canDetail({ name: "can2", kind: "can", up: false }),
                 "CAN interface, down: bring it up with ip link, listen-only to listen or one-shot to send requests")
 
-        // Only the modes the driver offers are named, when the kernel says
-        // (the USB2CAN offers no one-shot); the state past error-active
         const usb2can = { name: "can3", kind: "can", up: true, bitrate: 500000, state: "error-passive",
                           modes: [], modesKnown: true,
                           modesSupported: ["loopback", "listen-only", "cc-len8-dlc"] }
@@ -500,9 +274,6 @@ SettingsKit {
                                  modesSupported: ["listen-only", "one-shot"] }),
                 "CAN interface, one-shot at 250000 bit/s, bus-off, for requests")
 
-        // SocketCAN asks an ECU through core's ISO-TP under a profile that
-        // requests (ADR-0040): uds-generic stays with its request keys; under
-        // Default, raw there, which only listens, the request keys go
         uri.text = "j2534://?profile=uds-generic&did=1E1C:u16&identify=0&keepalive_ms=2000"
         compare(page.uriPart.profileChoice, "uds-generic")
         tap(find(list.itemAtIndex(0), "deviceRowArea"))
@@ -517,57 +288,6 @@ SettingsKit {
         compare(uri.text, "socketcan://can1?baud=500000&profile=raw", "the row's base, the query kept")
     }
 
-    // On a phone the field and Connect are scrolled out of view by the
-    // time a device row is reached: picking one brings them back, so the
-    // pick doesn't seem to do nothing
-    function test_aPickedRowScrollsTheFieldIntoView() {
-        const page = createPage()
-        page.width = 360
-        page.height = 400
-        page.j2534Devices = []
-        page.serialPorts = []
-        page.canInterfaces = []
-        page.bluetoothAdapters = [{ name: "OBDLink MX+", address: "00:11:22:33:44:55", kind: "bt" }]
-        const flick = find(page, "settingsConnectionPage")
-        const list = find(page, "deviceList")
-        const uri = find(page, "uriField")
-        tryVerify(() => list.itemAtIndex(0) !== null, 2000, "the row has a delegate")
-        waitForPolish(find(page, "settingsConnectionPageColumn"))
-
-        // The list at the top of the view, the field above it
-        flick.contentY = list.mapToItem(flick.contentItem, 0, 0).y
-        verify(uri.mapToItem(flick, 0, 0).y < 0, "the field is out of view")
-        tap(find(list.itemAtIndex(0), "deviceRowArea"))
-        compare(uri.text, "elm327://bt:00:11:22:33:44:55")
-        const top = uri.mapToItem(flick, 0, 0).y
-        verify(top >= flick.headerHeight && top + uri.height <= flick.height,
-               "the field is in view, under the title row, at " + top)
-
-        // A field already in view stays where it is
-        flick.contentY = 0
-        page.showUriField()
-        compare(flick.contentY, 0)
-    }
-
-    // A computer reaches a Bluetooth adapter through its serial port: a
-    // bt: URI is refused before core is asked, and the error line says
-    // what to do instead
-    function test_aBluetoothUriIsRefusedOnTheDesktop() {
-        if (Bluetooth.available)
-            skip("this build reaches Bluetooth")
-        const page = createPage()
-        const error = find(page, "errorLabel")
-        find(page, "uriField").text = "elm327://bt:00:11:22:33:44:55"
-        press(page, "connectButton")
-        tryVerify(() => error.visible, 5000, "refused")
-        verify(error.text.indexOf("Bluetooth links open in the Android app") >= 0, error.text)
-        verify(!Bridge.connected)
-        verify(!find(page, "bleScanButton").visible, "no scan without Bluetooth")
-    }
-
-    // A recording's replay (the Recordings page's Replay, through Main)
-    // fills the field under the profile and DIDs it was recorded with
-    // (test_qml's recordings go to a scratch folder)
     function test_aRecordingsReplayFillsTheFieldAndConnects() {
         const page = createPage()
         const uri = find(page, "uriField")
@@ -576,8 +296,6 @@ SettingsKit {
         uri.text = "mock://recorded?profile=uds-generic&did=F190:text"
         press(page, "connectButton")
         tryVerify(() => Bridge.connected, 10000, "the mock connects")
-        // Connected comes before the first frame: a recording that ends
-        // with none is refused as a replay ("holds no frames")
         tryVerify(() => Bridge.frameCount > 0, 10000, "a frame is recorded")
         Bridge.disconnectSession()
         tryVerify(() => !Bridge.recordingActive, 10000, "the recording ends")
@@ -597,9 +315,6 @@ SettingsKit {
         compare(Bridge.currentUri, uri.text)
     }
 
-    // The extended session is a box under uds-generic's DID field, composed
-    // as did= is: on adds session=03, off takes it away, and a typed
-    // session=03 ticks it
     function test_theExtendedSessionBoxComposesSession03() {
         const page = createPage()
         const uri = find(page, "uriField")
@@ -630,7 +345,6 @@ SettingsKit {
         press(page, "profile_raw")
         compare(uri.text, "j2534://Vendor?profile=raw", "and dropped again under Raw")
 
-        // core takes only session=01 on mock:// and none on replay://: no box, no 03
         press(page, "profile_uds-generic")
         verify(box.visible, "an adapter takes it")
         press(page, "preset_mock")

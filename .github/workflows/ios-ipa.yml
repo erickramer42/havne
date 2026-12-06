@@ -1,6 +1,6 @@
 name: iOS device build
 
-# The unsigned iOS arm64 .ipa (docs/apple.md), built by one workflow for
+# The unsigned iOS arm64 .ipa (docs/ios.md), built by one workflow for
 # both callers: ci.yml's ios-build (a build check on every run, the .ipa a
 # 14-day artifact) and release.yml's ios job (the release's download,
 # named by `file`). The file carries no provisioning profile and no
@@ -116,7 +116,7 @@ jobs:
           cmake --build build --config Release -- CODE_SIGNING_ALLOWED=NO
 
       # The device build as an unsigned .ipa, for sideloading
-      # (docs/apple.md). Fails if the bundle lacks app/ios/Info.plist.in's
+      # (docs/ios.md). Fails if the bundle lacks app/ios/Info.plist.in's
       # keys, its versions aren't project()'s (the release's tag, without
       # its -rcN), or it holds a signature or a profile.
       - name: Package unsigned .ipa

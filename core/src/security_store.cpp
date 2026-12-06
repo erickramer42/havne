@@ -12,10 +12,12 @@
 #include "tier2_ceiling.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cerrno>
 #include <cstdio>
 #include <memory>
 #include <new>
+#include <random>
 #include <string_view>
 
 namespace ecuio_security {
@@ -47,7 +49,8 @@ constexpr size_t kEntryTextMax =
     sizeof("    {\n      \"vehicle\": \"FFFFFFFFFFFFFFFF\",\n"
            "      \"rx\": \"1FFFFFFF\",\n      \"level\": 125,\n"
            "      \"failed\": 2147483647,\n      \"last_utc\": 253402300799,\n"
-           "      \"pending_utc\": 253402300799\n    },\n");
+           "      \"pending_utc\": 253402300799,\n      \"salted\": true\n"
+           "    },\n");
 static_assert(kStoreMaxEntries * kEntryTextMax + 128 <= kStoreMaxBytes,
               "a full store's text fits the file's bound");
 
@@ -135,9 +138,16 @@ store_entry entry_of(const Value& v)
 {
     expect(v, Type::object, "an entry");
     only_keys(v,
-              {"vehicle", "rx", "level", "failed", "last_utc", "pending_utc"},
+              {"vehicle", "rx", "level", "failed", "last_utc", "pending_utc",
+               "salted"},
               "an entry");
     store_entry e;
+    if (const Value* salted = v.find("salted")) {
+        if (salted->type != Type::boolean || !salted->boolean) {
+            refuse(*salted, "an entry's salted is true or left out");
+        }
+        e.salted = true;
+    }
     e.vehicle = vehicle_of(needed(v, "vehicle", "an entry needs \"vehicle\""));
     e.rx = rx_of(needed(v, "rx", "an entry needs \"rx\""));
     const Value& level = needed(v, "level", "an entry needs \"level\"");
@@ -282,6 +292,12 @@ std::string text_of_entries(const std::vector<store_entry>& entries)
         entry.members.push_back(member("failed", number(e.failed)));
         entry.members.push_back(member("last_utc", number(e.last_utc)));
         entry.members.push_back(member("pending_utc", number(e.pending_utc)));
+        if (e.salted) {
+            Value yes;
+            yes.type = Type::boolean;
+            yes.boolean = true;
+            entry.members.push_back(member("salted", std::move(yes)));
+        }
         list.items.push_back(std::move(entry));
     }
     Value root;
@@ -298,6 +314,7 @@ store_entry none_of(const store_entry& e)
     none.vehicle = e.vehicle;
     none.rx = e.rx;
     none.level = e.level;
+    none.salted = e.salted;
     return none;
 }
 
@@ -437,9 +454,125 @@ bool lock_store(const std::string& path, ecuio_files::file_lock* lock,
     return got == ecuio_files::lock_got::locked;
 }
 
+constexpr char kSaltSuffix[] = ".salt";
+constexpr size_t kSaltDigits = 2 * kStoreSaltBytes;
+constexpr size_t kSaltFileMax = 64;
+
+bool salt_of_text(const std::string& bytes, store_salt* out)
+{
+    size_t n = bytes.size();
+    while (n > 0 && (bytes[n - 1] == '\n' || bytes[n - 1] == '\r')) {
+        --n;
+    }
+    uint64_t half[2] = {};
+    if (n != kSaltDigits ||
+        !hex_value(bytes.substr(0, kSaltDigits / 2), &half[0]) ||
+        !hex_value(bytes.substr(kSaltDigits / 2, kSaltDigits / 2), &half[1])) {
+        return false;
+    }
+    for (size_t k = 0; k < kStoreSaltBytes; ++k) {
+        out->bytes[k] = static_cast<uint8_t>(half[k / 8] >> (8 * (7 - k % 8)));
+    }
+    return true;
+}
+
+std::string text_of_salt(const store_salt& salt)
+{
+    char text[kSaltDigits + 2];
+    for (size_t k = 0; k < kStoreSaltBytes; ++k) {
+        std::snprintf(text + 2 * k, 3, "%02X", salt.bytes[k]);
+    }
+    text[kSaltDigits] = '\n';
+    text[kSaltDigits + 1] = '\0';
+    return text;
+}
+
+/* The salt file's bytes into *got, or none when it isn't there; refused
+ * with *why when it is there and doesn't read */
+store_io read_salt_file(const std::string& file, store_salt* out,
+                        file_read* got, std::string* why)
+{
+    std::string bytes;
+    std::string words;
+    *got = read_file(file, kSaltFileMax, 0, &bytes, &words);
+    if (*got == file_read::failed) {
+        *why = "the security store's salt " + words;
+        return store_io::refused;
+    }
+    if (*got == file_read::read && !salt_of_text(bytes, out)) {
+        *why = "the security store's salt doesn't read. It keeps the "
+               "security store's vehicles apart from their serials; "
+               "removing the file makes a new one and forgets the counts";
+        return store_io::refused;
+    }
+    return store_io::ok;
+}
+
 } // namespace
 
-uint64_t store_vehicle_of(const std::string& identity)
+store_io store_salt_of(const std::string& path, store_salt* out,
+                       std::string* why, bool may_make)
+{
+    const std::string file = path + kSaltSuffix;
+    try {
+        file_read got = file_read::none;
+        store_io io = read_salt_file(file, out, &got, why);
+        if (io != store_io::ok || got == file_read::read) {
+            return io;
+        }
+        if (!may_make) {
+            *why = "the security store's salt is missing and the store holds "
+                   "counts a new one would forget. Put the salt file back, or "
+                   "remove the store to start over";
+            return store_io::refused;
+        }
+        ecuio_files::file_lock lock;
+        if (!lock_store(path, &lock, why)) {
+            return store_io::refused;
+        }
+        io = read_salt_file(file, out, &got, why);
+        if (io != store_io::ok || got == file_read::read) {
+            return io;
+        }
+        try {
+            std::random_device random;
+            for (size_t k = 0; k < kStoreSaltBytes; ++k) {
+                out->bytes[k] = static_cast<uint8_t>(random());
+            }
+        } catch (const std::exception&) {
+            *why = "the system gave no random numbers for the security "
+                   "store's salt";
+            return store_io::refused;
+        }
+        std::atomic<void (*)()> no_seam{nullptr};
+        bool renamed = false;
+        std::string words;
+        if (!ecuio_store_file::replace_whole(file, text_of_salt(*out), 0,
+                                             &no_seam, &renamed, &words)) {
+            *why = "the security store's salt can't be written: " + words;
+            return store_io::refused;
+        }
+        return store_io::ok;
+    } catch (const std::bad_alloc&) {
+        return store_io::out_of_memory;
+    }
+}
+
+uint64_t store_vehicle_of(const std::string& identity, const store_salt& salt)
+{
+    ecuio_sha256::hasher h;
+    h.add(salt.bytes, sizeof salt.bytes);
+    h.add(identity.data(), identity.size());
+    uint8_t digest[32];
+    h.finish(digest);
+    uint64_t vehicle = 0;
+    for (int i = 0; i < 8; ++i) {
+        vehicle = (vehicle << 8) | digest[i];
+    }
+    return vehicle;
+}
+
+uint64_t store_unsalted_vehicle_of(const std::string& identity)
 {
     ecuio_sha256::hasher h;
     h.add(identity.data(), identity.size());
@@ -467,6 +600,7 @@ store_entry* store_entry_for(store& s, uint64_t vehicle, uint32_t rx,
     made.vehicle = vehicle;
     made.rx = rx;
     made.level = level;
+    made.salted = true;
     /* One with nothing to keep gives its place up before the store is full */
     for (store_entry& e : s.entries) {
         if (nothing_kept(e)) {

@@ -799,6 +799,7 @@ ECUIO_UNLOCK_LOST = 7
 ECUIO_UNLOCK_NONE = 0
 ECUIO_UNLOCK_NO_LEVEL = 8
 ECUIO_UNLOCK_REFUSED = 13
+ECUIO_UNLOCK_REFUSED_NO_NAME = 1
 ECUIO_UNLOCK_SEED = 2
 ECUIO_UNLOCK_UNLOCKED = 4
 ECUIO_UNLOCK_WAITING = 1
@@ -1246,6 +1247,9 @@ class ecuio_stream_t(Structure):
     pass
 
 class ecuio_stretch_rules_t(Structure):
+    pass
+
+class ecuio_unlock_answer_t(Structure):
     pass
 
 class ecuio_validation_t(Structure):
@@ -2483,6 +2487,11 @@ ecuio_stretch_rules_t._fields_ = [
     ('pull_min_gain', c_double),
     ('reserved', (c_uint64 * 2)),
 ]
+ecuio_unlock_answer_t._fields_ = [
+    ('flags', c_uint32),
+    ('wait_ms', c_uint32),
+    ('reserved', (c_uint32 * 2)),
+]
 ecuio_validation_t._fields_ = [
     ('code', c_int32),
     ('index', c_uint32),
@@ -2725,6 +2734,7 @@ FUNCTIONS = {
     'ecuio_session_record': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_recorder_t)]),  # recording.h
     'ecuio_session_security_store': (c_int, [POINTER(ecuio_session_t), c_char_p, c_char_p]),  # core.h
     'ecuio_session_security_unlock': (c_int, [POINTER(ecuio_session_t), c_uint32, c_uint8, c_uint32, POINTER(c_uint32)]),  # core.h
+    'ecuio_session_security_unlock_ex': (c_int, [POINTER(ecuio_session_t), c_uint32, c_uint8, c_uint32, POINTER(ecuio_unlock_answer_t)]),  # core.h
     'ecuio_session_send': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_frame_t)]),  # core.h
     'ecuio_session_set_conditions': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_condition_set_t), POINTER(ecuio_signal_file_t)]),  # conditions.h
     'ecuio_session_set_focus': (c_int, [POINTER(ecuio_session_t), POINTER(c_uint16), c_uint32]),  # core.h

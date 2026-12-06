@@ -21,7 +21,6 @@
 
 namespace {
 
-// The 2026-11-03 tap's engine ECU at idle, as test_pacing.cpp's
 pacing::sim_timing car_idle()
 {
     pacing::sim_timing t;
@@ -32,8 +31,6 @@ pacing::sim_timing car_idle()
     return t;
 }
 
-// The J2534 model with the hold on and the VX's loss of a Single Frame
-// that ends under another module's segmented reply (Known Issue #42)
 pacing::adapter_model the_vx()
 {
     pacing::adapter_model m;
@@ -41,9 +38,6 @@ pacing::adapter_model the_vx()
     return m;
 }
 
-// One module of a made-up car: words (one Single Frame each, DIDs from
-// 0x1000) and texts (16 bytes, three frames, DIDs from 0x1400); pids puts
-// the obd2 set's Service 01 defs on it as well
 struct module {
     uint32_t rx = 0x7E8;
     int words = 0;
@@ -59,7 +53,6 @@ module words(uint32_t rx, int n)
     return m;
 }
 
-// n absent modules of 4 words each, reply IDs from first, 0x10 apart
 std::vector<module> absent(uint32_t first, int n)
 {
     std::vector<module> mods;
@@ -96,8 +89,6 @@ ecuio_signal_def_t did_def(uint16_t id, uint32_t rx, uint16_t did, int text)
     return d;
 }
 
-// The modules' defs, ids from 1 in module order: a module keeps its ids
-// in any set that lists the modules before it alike
 std::vector<ecuio_signal_def_t> defs_of(const std::vector<module>& mods)
 {
     std::vector<ecuio_signal_def_t> defs;
@@ -127,8 +118,6 @@ std::vector<ecuio_signal_def_t> defs_of(const std::vector<module>& mods)
     return defs;
 }
 
-// A set registered under a name while the case runs; the registry and
-// the sessions keep the pointers
 class Registered
 {
 public:
@@ -164,9 +153,6 @@ private:
     ecuio_signal_set_t m_set{};
 };
 
-// What the session asks (the present modules first, then the absent) and
-// what the simulated car answers (the present alone): an absent module's
-// requests go unanswered and its signals never start the tally's window
 struct Car {
     Car(const std::vector<module>& present, const std::vector<module>& gone)
         : session("pacing-quiet", joined(present, gone)),
@@ -197,8 +183,6 @@ pacing::bench_result run(const pacing::bench_config& cfg)
     return b.run();
 }
 
-// The answering signals of the modules in rx, in ms: the median of their
-// P50s and the worst interval of any, and how many were answered
 struct pace {
     size_t signals = 0;
     size_t answered = 0;
@@ -240,8 +224,6 @@ std::string text_of(const pace& p)
     return line;
 }
 
-// The engine ECU's 8 words through the MX+ model with the modules beside
-// it: alone, or beside silent ones the car hasn't
 pace engine_beside(const std::vector<module>& silent)
 {
     const Car car({words(0x7E8, 8)}, silent);
@@ -249,20 +231,11 @@ pace engine_beside(const std::vector<module>& silent)
                    {0x7E8});
 }
 
-// Bounds against the same run with nothing silent (the tally's steps are
-// an eighth octave, 9%): within a quarter beside one silent module,
-// twice beside many, a tenth for the hold's segmented rows; no value
-// stale (Live's mark, 3 s); a connect's last first value within 5 s
 constexpr double kNearAlone = 1.25;
 constexpr double kBesideMany = 2.0;
 constexpr double kNearHold = 1.1;
-
 } // namespace
 
-/* A silent module of 1, 4 or 8 rows beside the engine ECU's 8 through the
- * MX+ model: the engine's values keep their pace alone (164 ms; 180 here,
- * the tally's step). Without the quiet rule each silent row's NO DATA
- * goes in every lap: 279, 602 and 1,033 ms. */
 TEST(PacingTest, AnElm327sSilentRowsCostTheOthersNothing)
 {
     const pace alone = engine_beside({});
@@ -276,10 +249,6 @@ TEST(PacingTest, AnElm327sSilentRowsCostTheOthersNothing)
     }
 }
 
-/* The same connect, read from 5 s on: beside the 14 absent the answering
- * signals keep twice their pace with none absent, since an absent
- * module's lists settle unasked once it is quiet. Asked one item a lap
- * each, their waits would hold every lap for about half a minute. */
 TEST(PacingTest, TheLapsAfterAConnectBesideFourteenAbsentKeepTheirPace)
 {
     module engine;
@@ -306,12 +275,6 @@ TEST(PacingTest, TheLapsAfterAConnectBesideFourteenAbsentKeepTheirPace)
         << text_of(beside) << " against " << text_of(none) << " with none";
 }
 
-/* The J2534 hold, the VX model: the engine ECU's 20 text rows (three
- * frames each) beside a module of 4 words, and 1, 4 or 14 absent modules
- * of 4 rows. The text rows keep their pace with none absent (490 ms)
- * within an eighth octave's step (491, 491 and 524 ms). Without the rule
- * an absent module's probe (one ask in 8 under the hold) holds a chosen
- * segmented row for its wait: 572, 793 and 2,663 ms. */
 TEST(PacingTest, TheHoldsSegmentedRowsKeepTheirPaceBesideAbsentOnes)
 {
     module engine;

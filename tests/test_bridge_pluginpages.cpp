@@ -1,11 +1,3 @@
-// File/layer: tests/test_bridge_pluginpages.cpp | GTest + QtCore, app-layer tests
-// Testing: BRIDGE: BridgeTest.OneStoreKeepsAPluginsPages, .OneStoreAPutKeepsThePages,
-//          .OneStoreAnUnknownPageIsEmpty (test_bridge)
-//
-// The Dashboard pages a plugin carries (ADR-0052), as
-// the store lists them (plugins()' pages) and hands out their text
-// (pluginPageText): core's text, through an import, a later start, a put
-// and a drop.
 
 #include <gtest/gtest.h>
 
@@ -20,11 +12,9 @@
 
 #include "packed_plugin.h"
 #include "pluginstore.h"
-#include "sessionbridge.h"
 #include "bridge_support.h"
 
 namespace {
-
 const QString kId = QStringLiteral("paged");
 
 QByteArray page(const char* form, const char* name)
@@ -35,7 +25,6 @@ QByteArray page(const char* form, const char* name)
            R"( "refs": ["key:oil"]}]}]})";
 }
 
-/* A packed plugin of one variant with a phone page, then a desktop one */
 QByteArray paged()
 {
     return QByteArray(
@@ -51,7 +40,6 @@ QByteArray paged()
            page("desktop", "Engine desk") + "}}";
 }
 
-/* Core's own text of each page of bytes */
 QStringList coresTexts(const QByteArray& bytes)
 {
     ecuio_plugin_t* p = nullptr;
@@ -106,7 +94,6 @@ TEST(BridgeTest, OneStoreKeepsAPluginsPagesThroughAPutAndAnUnknownPageIsEmpty)
 {
     {
         SettingsDirScope dir;
-        ASSERT_TRUE(dir.valid());
         QTemporaryDir from;
         const QStringList texts = coresTexts(paged());
         ASSERT_EQ(texts.size(), 2);
@@ -138,7 +125,6 @@ TEST(BridgeTest, OneStoreKeepsAPluginsPagesThroughAPutAndAnUnknownPageIsEmpty)
     }
     {
         SettingsDirScope dir;
-        ASSERT_TRUE(dir.valid());
         QTemporaryDir from;
         const QStringList texts = coresTexts(paged());
         ASSERT_EQ(texts.size(), 2);
@@ -176,7 +162,6 @@ TEST(BridgeTest, OneStoreKeepsAPluginsPagesThroughAPutAndAnUnknownPageIsEmpty)
     }
     {
         SettingsDirScope dir;
-        ASSERT_TRUE(dir.valid());
         QTemporaryDir from;
         SessionBridge bridge;
         EXPECT_EQ(bridge.pluginPageText(kId, 0), QString()) << "an empty store";

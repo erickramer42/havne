@@ -22,7 +22,6 @@ using session_operation::HostPower;
 constexpr uint32_t kMay =
     ECUIO_OPERATION_MAY_UNLOCK | ECUIO_OPERATION_BATTERY_SUPPORT;
 
-/* Every start judged write-class while it lives */
 struct WriteClass {
     WriteClass() { ecuio_test_operation_write_class(1); }
     ~WriteClass() { ecuio_test_operation_write_class(0); }
@@ -53,9 +52,29 @@ TEST(HostPowerTest, TheSuppliesSayMainsOrTheBatterysPercent)
     r = host_power::judge_supplies(desktop, 1);
     EXPECT_TRUE(r.known && r.mains) << "no battery: on mains";
     EXPECT_FALSE(host_power::judge_supplies(nullptr, 0).known);
+    const supply desktop_mouse[] = {{"Battery", -1, 4, true}};
+    r = host_power::judge_supplies(desktop_mouse, 1);
+    EXPECT_FALSE(r.known) << "a device's battery isn't the host's";
+    const supply mouse_and_mains[] = {{"Mains", 1, -1},
+                                      {"Battery", -1, 4, true}};
+    r = host_power::judge_supplies(mouse_and_mains, 2);
+    EXPECT_TRUE(r.known && r.mains && r.percent == -1);
     const supply two[] = {{"Battery", -1, 80}, {"Battery", -1, 10}};
     EXPECT_EQ(host_power::judge_supplies(two, 2).percent, 10)
         << "the emptier battery";
+}
+
+TEST(HostPowerTest, WindowsUnknownIsNotMains)
+{
+    EXPECT_FALSE(host_power::judge_windows(0, 255, 255).known)
+        << "offline with an unknown battery";
+    EXPECT_FALSE(host_power::judge_windows(255, 128, 255).known);
+    host_power::reading r = host_power::judge_windows(0, 128, 255);
+    EXPECT_TRUE(r.known && r.mains) << "no battery";
+    r = host_power::judge_windows(0, 1, 40);
+    EXPECT_TRUE(r.known && !r.mains);
+    EXPECT_EQ(r.percent, 40);
+    EXPECT_TRUE(host_power::judge_windows(1, 255, 255).mains);
 }
 
 TEST(HostPowerTest, AWriteStopsOffMainsUnderItsStopPercent)
@@ -304,5 +323,4 @@ TEST(SessionOperationTest, ARunHoldsTheHostAwakeUntilItsEnd)
 {
     CASE_ROWS_RUN(run_holds);
 }
-
 } // namespace

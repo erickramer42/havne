@@ -1,23 +1,18 @@
-// Core's internal headers before Qt's: they name members slots and signal
 #include "fake_elm327.h"
 
 #include <ecuio/plugin.h>
-#include <ecuio/profile.h>
-#include <ecuio/signals.h>
 
 #include <gtest/gtest.h>
 
 #include <QDir>
 #include <QStringList>
 
-#include "sessionbridge.h"
 #include "bridge_support.h"
 
 #include <algorithm>
 #include <string>
 
 namespace {
-
 const std::string kDeclaring =
     R"({"havne_signals": 1, "name": "Declaring", "source": {"name": "t"},)"
     R"( "ecus": [{"id": "pcm", "rx": "7E8", "session": "extended"}],)"

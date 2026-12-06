@@ -1,5 +1,3 @@
-// File/layer: tests/qml/DashEditGestureKit.qml | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.dashedit_gesture (tst_dashedit_gesture.qml; test_qml)
 
 import QtCore
 import QtQuick
@@ -8,22 +6,13 @@ import QtTest
 import App
 import AppTest
 
-// The Dashboard's edit mode (ADR-0057), the hold and drag, copy and paste, and what each kind's panel shows:
-// each control's write and what's stored
 DashEditKit {
     id: testCase
     name: "DashboardEditGesture"
 
-    // Edit shows the bar and each cell's Remove; Done leaves edit mode,
-    // and nothing was waiting to be saved
-    // ---- The gesture (ADR-0057)
-
-    // An item's middle, in the page's coordinates
     function centerOf(page, item) {
         return item.mapToItem(page, item.width / 2, item.height / 2)
     }
-    // A release after the hold opens the cell's menu, on both forms and
-    // in or out of edit mode, and leaves the mode as it was
     function test_aHoldThenReleaseOpensTheMenu_data() {
         return [{ tag: "phone", phone: true, edit: false },
                 { tag: "phone in edit mode", phone: true, edit: true },
@@ -61,9 +50,6 @@ DashEditKit {
         compare(page.selected, data.edit ? 1 : -1, "only edit mode keeps a selection")
     }
 
-    // A held finger that drifts past the drag distance and lets go over the
-    // cell's own place opens the menu, as a still one does: a thumb's tremble
-    // on the phone, or a finger on a phone in a holder in a moving car
     function test_aDriftBackOnItsOwnPlaceOpensTheMenu_data() {
         return [{ tag: "phone", phone: true }, { tag: "desktop", phone: false }]
     }
@@ -83,9 +69,6 @@ DashEditKit {
         compare(page.doc.pages[0].cells.map(c => c.label), ["A", "B"], "nothing moved")
     }
 
-    // A cell drawn stretched lifts at its true size with the finger on it:
-    // a lone cell fills its row on the joined panel, and a hold at its
-    // middle is past its true width
     function test_aStretchedCellLiftsUnderTheFinger() {
         const page = pageOf({ form: "phone", width: 384, height: 832 }, docOf([cellOf("A")]))
         const a = find(page, "dashCell_0_0")
@@ -98,7 +81,6 @@ DashEditKit {
         const x = from.x + 4 * Application.styleHints.startDragDistance
         mouseMove(page, x, from.y, -1, Qt.LeftButton)
         tryVerify(() => a.carried, 2000, "the cell follows the finger")
-        // Its edges as drawn: a lifted cell is scaled up a little
         const left = a.mapToItem(page, 0, 0).x
         const right = a.mapToItem(page, a.width, 0).x
         verify(x >= left - 0.5 && x <= right + 0.5,
@@ -106,7 +88,6 @@ DashEditKit {
         mouseRelease(page, x, from.y)
     }
 
-    // A press let go before the hold is a tap
     function test_aTapIsNotAHold() {
         const page = pageOf({}, docOf([cellOf("A")]))
         press(find(page, "dashCell_0_0"))
@@ -114,8 +95,6 @@ DashEditKit {
         compare(page.panel, "", "no menu outside edit mode")
     }
 
-    // A finger that moves before the hold completes is a swipe or a
-    // scroll; the desktop's sideways move has nothing to take it
     function test_aMoveBeforeTheHoldEndsIt_data() {
         return [{ tag: "phone, up", phone: true, dx: 0, dy: -60 },
                 { tag: "phone, sideways", phone: true, dx: 60, dy: 0 },
@@ -140,8 +119,6 @@ DashEditKit {
         compare(labels(page), ["A", "B"])
     }
 
-    // After the hold a move drags: the others reflow as it passes them,
-    // the drop is the change of order, and only the drop stores it
     function test_aHeldCellDragsToANewPlace() {
         const page = pageOf({}, docOf([cellOf("A"), cellOf("B"), cellOf("C"), cellOf("D")]))
         const a = find(page, "dashCell_0_0")
@@ -154,7 +131,6 @@ DashEditKit {
         tryCompare(page, "dropAt", 2)
         verify(a.carried, "the cell follows the finger")
         fuzzyCompare(centerOf(page, a).x, to.x, 2, "under the finger")
-        // Index 1's cell (B) has moved to the first place, C to the second
         compare([find(page, "dashCell_0_1").box.x, find(page, "dashCell_0_1").box.y], [0, 0])
         compare([find(page, "dashCell_0_2").box.x, find(page, "dashCell_0_2").box.y], [2, 0])
         compare(labels(page), ["A", "B", "C", "D"], "the order waits for the drop")
@@ -169,7 +145,6 @@ DashEditKit {
         verify(find(page, "dashPage_0").interactive, "the page scrolls again")
     }
 
-    // Dragged away and brought back: nothing changed, nothing stored
     function test_aDragBackToItsPlaceChangesNothing() {
         const page = pageOf({}, docOf([cellOf("A"), cellOf("B"), cellOf("C")]))
         const a = find(page, "dashCell_0_0")
@@ -187,8 +162,6 @@ DashEditKit {
         compare(page.panel, "", "a drag opens no menu even when it comes back")
     }
 
-    // A page change under a held finger ends the hold, and the release
-    // opens nothing
     function test_aPageChangeEndsTheHold() {
         const d = docOf([cellOf("A")])
         d.pages.push({ name: "P2", cells: [cellOf("B")] })
@@ -202,8 +175,6 @@ DashEditKit {
         compare(page.panel, "")
     }
 
-    // A label typed into one cell's menu stays with that cell when
-    // another cell is held, outside edit mode too
     function test_aTypedLabelStaysWithItsCellOutsideEditMode() {
         const page = pageOf({}, docOf([cellOf("A"), cellOf("B")]))
         const a = find(page, "dashCell_0_0")
@@ -214,7 +185,6 @@ DashEditKit {
         field.forceActiveFocus()
         tryVerify(() => field.activeFocus, 3000, "the field takes the focus")
         field.text = "Typed"
-        // The panel's preview pushes the grid down: bring B into view
         const view = find(page, "dashPage_0")
         view.contentY = Math.max(0, b.mapToItem(view.contentItem, 0, 0).y - 10)
         hold(page, b)
@@ -224,7 +194,6 @@ DashEditKit {
         compare(labels(page), ["Typed", "B"])
     }
 
-    // The reflow places the others by their own spans in the new order
     function test_theOthersReflowByTheirOwnSpans() {
         const wide = cellOf("A")
         wide.w = 4
@@ -243,16 +212,13 @@ DashEditKit {
         compare(labels(page), ["B", "C", "A"])
     }
 
-    // What changes the page under a held finger ends the hold: nothing
-    // stays non-interactive, and the release moves and opens nothing
     function test_aChangeUnderTheFingerEndsTheHold_data() {
         return [{ tag: "a cell removed before it", act: p => p.editsPart.removeCell(0), left: ["B", "C", "D"] },
                 { tag: "another page added", act: p => p.editsPart.addPage(), left: ["A", "B", "C", "D"] },
                 { tag: "Done", act: p => p.stopEditing(), left: ["A", "B", "C", "D"] }]
     }
     function test_aChangeUnderTheFingerEndsTheHold(data) {
-        const page = pageOf({}, docOf([cellOf("A"), cellOf("B"), cellOf("C"), cellOf("D")]))
-        page.startEditing()
+        const page = editing(pageOf({}, docOf([cellOf("A"), cellOf("B"), cellOf("C"), cellOf("D")])))
         const c = find(page, "dashCell_0_2")
         const view = find(page, "dashPage_0")
         hold(page, c)
@@ -270,7 +236,6 @@ DashEditKit {
         compare(page.panel, "", "and opens nothing")
     }
 
-    // Another grid under a drag ends it: its places were measured on the old one
     function test_anotherGridEndsTheHold_data() {
         return [{ tag: "columns, the phone turned", phone: true, w: 832, h: 384, rows: 8 },
                 { tag: "the row height alone", phone: false, w: 1280, h: 300, rows: 8 },
@@ -303,7 +268,6 @@ DashEditKit {
         compare(labels(page), ["A", "B", "C"], "the release moves nothing")
     }
 
-    // A hold the system takes away changes nothing
     function test_aCanceledHoldChangesNothing() {
         const page = pageOf({}, docOf([cellOf("A"), cellOf("B"), cellOf("C")]))
         const a = find(page, "dashCell_0_0")
@@ -321,12 +285,8 @@ DashEditKit {
         compare(labels(page), ["A", "B", "C"], "the finger's release does nothing after it")
     }
 
-    // The selection follows its cell through another cell's drag
     function test_aDragKeepsTheSelectionOnItsCell() {
-        // Tall enough that the cell panel, with its zone fields, leaves cell C on screen (the switch row sits above the grid)
-        const page = pageOf({ height: 1100 }, docOf([cellOf("A"), cellOf("B"), cellOf("C")]))
-        page.startEditing()
-        press(find(page, "dashCell_0_0"))
+        const page = selected(pageOf({ height: 1100 }, docOf([cellOf("A"), cellOf("B"), cellOf("C")])))
         compare(page.selected, 0)
         const a = find(page, "dashCell_0_0")
         const c = find(page, "dashCell_0_2")
@@ -340,8 +300,6 @@ DashEditKit {
         compare(page.panel, "cell", "and its panel stays")
     }
 
-    // A drag near the view's top or bottom edge scrolls the page, and
-    // carrying on past what a page holds stops at its end
     function test_aDragNearTheEdgeScrollsThePage() {
         const cells = []
         for (let i = 0; i < 6; ++i)
@@ -375,7 +333,6 @@ DashEditKit {
         mouseRelease(page, edge.x, edge.y)
     }
 
-    // A dial's tap resets its peak, through the cell's hold area
     function test_aDialsTapStillResetsItsPeak() {
         const c = cellOf("A", "analog")
         c.options.peak = true
@@ -385,7 +342,6 @@ DashEditKit {
         tryVerify(() => loader.item !== null, 3000, "it loads")
         const dial = loader.item
         dial.peakValue = 1000
-        // The one hold at the platform's interval, then a tap on the same cell
         hold(page, cell, true)
         mouseRelease(cell)
         compare(dial.peakValue, 1000, "a hold leaves the peak")
@@ -394,14 +350,11 @@ DashEditKit {
         tryVerify(() => isNaN(dial.peakValue), 3000, "a tap resets it")
     }
 
-    // ---- Copy and paste (section 5)
-
     function test_copyAndPasteAfterACell() {
         const a = cellOf("A", "digital")
         const d = docOf([a, cellOf("B")])
         d.pages.push({ name: "P2", cells: [] })
-        const page = pageOf({}, d)
-        page.startEditing()
+        const page = editing(pageOf({}, d))
         verify(!find(page, "dashPasteCell_0").visible, "nothing to paste yet")
         press(find(page, "dashCell_0_0"))
         verify(!find(page, "panelPaste").enabled, "nothing to paste yet")
@@ -443,8 +396,7 @@ DashEditKit {
         const cells = []
         for (let i = 0; i < DashboardBook.maxCells; ++i)
             cells.push(cellOf("C" + i))
-        const page = pageOf({}, docOf(cells))
-        page.startEditing()
+        const page = editing(pageOf({}, docOf(cells)))
         page.select(0)
         page.copySelected()
         verify(!find(page, "dashPasteCell_0").visible, "no + cell to paste into")
@@ -454,8 +406,7 @@ DashEditKit {
     }
 
     function test_theOtherFormsCellCantBePasted() {
-        const page = pageOf({}, docOf([cellOf("A"), cellOf("B")]))
-        page.startEditing()
+        const page = editing(pageOf({}, docOf([cellOf("A"), cellOf("B")])))
         page.select(0)
         page.copied = { form: "phone", cell: cellOf("Other") }
         verify(find(page, "dashPasteCell_0").visible, "the + cell splits")
@@ -467,10 +418,6 @@ DashEditKit {
         verify(find(page, "panelPaste").enabled, "a copy on this form replaces it")
     }
 
-    // ---- What each kind's panel shows
-
-    // Every field the panel makes, as objectNames: the Color swatches and
-    // Night's note are a row's parts, so the row (panelColors) stands for them
     function panelFields(page) {
         const found = []
         const walk = item => {
@@ -485,19 +432,13 @@ DashEditKit {
     }
     readonly property var anyCell: ["panelClose", "panelCopy", "panelPaste", "panelW", "panelH",
                                     "panelEarlier", "panelLater", "panelStart", "panelEnd", "panelRemove"]
-    // panelSignalName shows while the cell's ref has a row: the demo's RPM
-    // (id:1001) has one with no session once a session has run, which the field
-    // table's case sets up itself
     readonly property var withSignal: ["panelPreview", "panelLabel", "panelSignal", "panelKind", "panelFrom",
                                        "panelFromCaption", "panelTo", "panelToCaption", "panelSignalName"]
-    // What the value's text and tone read: every kind that draws a value.
-    // panelAlert shows while the cell has a level, which the table's case gives it
     readonly property var valueDrawn: ["panelAlert", "panelColdBelow", "panelWarnBelow", "panelDangerBelow",
                                        "panelWarnFrom", "panelDangerFrom", "panelDecimals", "panelColors",
                                        "panelColdBelowCaption", "panelWarnBelowCaption",
                                        "panelDangerBelowCaption", "panelWarnFromCaption",
                                        "panelDangerFromCaption", "panelDecimalsCaption"]
-    // A new kind or field fails test_eachKindsPanelShowsOnlyItsFields until it is listed here
     readonly property var fieldsOfKind: ({
         "analog": anyCell.concat(withSignal, valueDrawn, ["panelPeak", "panelMajorStep", "panelCaption"]),
         "ring": anyCell.concat(withSignal, valueDrawn, ["panelPeak"]),
@@ -510,7 +451,6 @@ DashEditKit {
         "blank": anyCell
     })
 
-    // Edit mode says how a gauge is reached, until a panel opens
     function test_editModeHintsAtClickAndHoldUntilAPanelOpens() {
         const page = pageOf({}, docOf([cellOf("A", "analog")]))
         const hint = find(page, "dashEditHint")
@@ -528,31 +468,23 @@ DashEditKit {
         compare(preview.to, 5000, "the panel's head follows an edit")
     }
 
-    // Close takes the page back to the cell the panel edited
     function test_closingThePanelScrollsToItsCell() {
         const cells = []
         for (let i = 0; i < 12; ++i)
             cells.push(cellOf("C" + i))
-        const page = pageOf({}, docOf(cells))
-        page.startEditing()
-        press(find(page, "dashCell_0_0"))
+        const page = selected(pageOf({}, docOf(cells)))
         const view = find(page, "dashPage_0")
         view.contentY = view.contentHeight   // away from cell 0
         const away = view.contentY
         verify(away > 0, "the page scrolled away")
-        // Not through click(): its own scroll to the button and back would
-        // undo the page's
         page.closePanel()
         tryVerify(() => view.contentY < away / 2, 3000, "back near cell 0")
     }
 
-    // An end shows to the signal's decimals plus one, never its stored noise
     function test_anEndShowsToTheDecimalsPlusOne() {
         const own = cellOf("Speed", "analog")
         own.options = { from: 0, to: 161.5565, decimals: 1 }
-        const page = pageOf({}, docOf([own]))
-        page.startEditing()
-        press(find(page, "dashCell_0_0"))
+        const page = selected(pageOf({}, docOf([own])))
         compare(find(page, "panelTo").text, "161.56")
     }
 
@@ -565,7 +497,6 @@ DashEditKit {
         return Object.keys(fieldsOfKind).map(k => ({ tag: k, kind: k }))
     }
     function test_eachKindsPanelShowsOnlyItsFields(data) {
-        // The demo's rows stay in the model after a session ends: put them there
         compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
         Bridge.disconnectSession()
         tryVerify(() => !Bridge.disconnecting && !Bridge.connected, 5000, "no session again")
@@ -574,14 +505,11 @@ DashEditKit {
                                            : cellOf("A", data.kind)
         if (data.kind !== "blank")
             cell.options.dangerFrom = 7000
-        const page = pageOf({}, docOf([cell, cellOf("B")]))
-        page.startEditing()
-        press(find(page, "dashCell_0_0"))
+        const page = selected(pageOf({}, docOf([cell, cellOf("B")])))
         compare(page.panel, "cell")
         const found = panelFields(page)
         const shown = found.filter(f => f.shown).map(f => f.name).sort()
         compare(shown, fieldsOfKind[data.kind].slice().sort())
-        // panelRangeGuess shows only after an Add on a signal with no gauge (tst_dashedit.qml)
         const listed = Object.values(fieldsOfKind).reduce((all, l) => all.concat(l), ["panelRangeGuess"])
         for (const f of found)
             verify(listed.indexOf(f.name) >= 0, f.name + " is in the table for some kind")
@@ -590,9 +518,7 @@ DashEditKit {
     function test_theSignalNameIsHiddenWhenTheCellsRowDoesNotExist() {
         const cell = cellOf("A", "analog")
         cell.refs = ["id:987654"]
-        const page = pageOf({}, docOf([cell, cellOf("B")]))
-        page.startEditing()
-        press(find(page, "dashCell_0_0"))
+        const page = selected(pageOf({}, docOf([cell, cellOf("B")])))
         verify(!find(page, "panelSignalName").visible, "no row, no name")
         verify(find(page, "panelSignal").visible, "the signal's own row still shows")
     }
@@ -601,9 +527,7 @@ DashEditKit {
         const own = cellOf("Coolant", "analog")
         own.options = { from: 0, to: 8000, coldBelow: 500, warnBelow: 800, dangerBelow: 400,
                         warnFrom: 6000, dangerFrom: 7000, decimals: 2 }
-        const page = pageOf({}, docOf([own]))
-        page.startEditing()
-        press(find(page, "dashCell_0_0"))
+        const page = selected(pageOf({}, docOf([own])))
         click(page, "panelKind")
         click(page, "addKind_shift-light")
         compare(page.doc.pages[0].cells[0].kind, "shift-light")

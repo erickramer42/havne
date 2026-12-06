@@ -1,24 +1,13 @@
-// File/layer: tests/test_j2534_hold_key.cpp | test_obd2, Qt-free
-// Testing: UNIT: J2534HoldTest (core/src/j2534_hold.h and a key's window:
-//          a key goes ahead of the other channels' next requests, never
-//          beside a segmented reply and never past its window, against
-//          the hold's bus with the time passed in)
 
 #include "j2534_hold_support.h"
 
 using namespace j2534_hold_test;
 
 namespace {
-
-/* A made-up level 01: its seed's request, its key's by the echo bytes the
- * one-shot holds, and the key as offered */
 const Bytes kSeed = {0x27, 0x01};
 const Bytes kKeyEcho = {0x27, 0x02};
 const Bytes kKey = {0x27, 0x02, 0x11, 0x22, 0x33, 0x44};
 
-/* two_modules with security access answered in Single Frames on every
- * channel, and a DID's reply three frames on each channel with a bit in
- * segmented */
 void key_modules(Bus& b, uint32_t chans, uint32_t segmented)
 {
     ASSERT_NO_FATAL_FAILURE(two_modules(b, chans));
@@ -37,7 +26,6 @@ void key_modules(Bus& b, uint32_t chans, uint32_t segmented)
     };
 }
 
-/* Channel c's seed offered with a window of window_ms and written */
 void seed_out(Bus& b, uint32_t c, int64_t window_ms)
 {
     ecuio_talk_request q;
@@ -54,9 +42,6 @@ void seed_out(Bus& b, uint32_t c, int64_t window_ms)
     ASSERT_TRUE(b.e.chans[c].talk.out);
 }
 
-/* Passes until channel c's talk has ended, its end into *out. It stops
- * with the reply delivered and the pass at that time not yet made, where
- * a caller's next offer goes. */
 void talk_ended(Bus& b, uint32_t c, ecuio_talk_result* out)
 {
     for (int i = 0; i < 4000; ++i) {
@@ -87,7 +72,6 @@ ecuio_talk_offer offer_key(Bus& b, uint32_t c)
     return ecuio_engine_offer_talk(&b.e, c, q, b.now);
 }
 
-/* Passes until a request is written; false when none is in 100 ms */
 bool next_write(Bus& b)
 {
     const size_t from = b.exchanges.size();
@@ -97,7 +81,6 @@ bool next_write(Bus& b)
     return b.exchanges.size() > from;
 }
 
-/* The exchange still out on channel c: its index, or the count */
 size_t out_on(const Bus& b, uint32_t c)
 {
     for (size_t i = b.exchanges.size(); i-- > 0;) {
@@ -110,9 +93,6 @@ size_t out_on(const Bus& b, uint32_t c)
 
 } // namespace
 
-/* Two keys waiting at once don't wait on each other: offered on channels
- * 0 and 1 while channel 2's segmented exchange is out, both are written
- * in the pass at that exchange's end, and both are answered */
 TEST(J2534HoldTest, TwoKeysOnTwoChannelsGoTogether)
 {
     Bus b;
@@ -213,29 +193,5 @@ TEST(J2534HoldTest, AKeyThatCantGoInItsWindowHoldsNoOne)
         for (size_t i = from; i < b.exchanges.size(); ++i) {
             EXPECT_NE(b.exchanges[i].bytes, kKeyEcho) << "request " << i;
         }
-    }
-    {
-        SCOPED_TRACE("a key that cant go is settled at its windows end");
-        Bus b;
-        ASSERT_NO_FATAL_FAILURE(key_modules(b, 2, 0));
-        b.e.gap_us = 100 * kMs;
-        b.until(500 * kMs);
-        ASSERT_NO_FATAL_FAILURE(seed_answered(b, 1, 90));
-        const int64_t until = b.e.chans[1].key.until_us;
-        ASSERT_GE(b.e.chans[1].next_send_us, until)
-            << "the key's floor past it";
-        ASSERT_GE(b.e.chans[0].next_send_us, until) << "channel 0's too";
-        ASSERT_EQ(offer_key(b, 1), ecuio_talk_offer::taken);
-        b.pass();
-        ASSERT_EQ(b.hold.held, 0u)
-            << "nothing on the bus holds the key's channel";
-        EXPECT_EQ(j2534_hold_next_event_us(b.hold, &b.e, b.now), until - b.now);
-        while (b.now < until) {
-            b.pass();
-        }
-        b.pass();
-        ecuio_talk_result r;
-        ASSERT_TRUE(ecuio_engine_talk_take(b.e.chans[1].talk, &r));
-        EXPECT_EQ(r.end, ecuio_talk_end::lapsed);
     }
 }

@@ -157,7 +157,7 @@ build/tests/Release/test_core.exe --gtest_filter='CoreTest.SelfUnregister*'
 ```
 
 Cases register as `Suite.Case`; anchor `-R` on the suite name, because
-`-R Signal` also matches `BridgeTest.SignalRoleNamesMatchQmlBindings`.
+`-R Signal` also matches `CliSignalFileTest.TheLinesSayWhatTheLoaderRead`.
 [testing.md](testing.md) lists the suites. A test finds its fixtures and fake
 binaries through environment variables ctest sets (`HAVNE_TEST_SOURCE_DIR`,
 `FAKE_J2534_DLL_PATH`, `HAVNE_CLI_PATH`), never through a path compiled in

@@ -46,14 +46,12 @@ template <typename Predicate> bool eventually(Predicate pred, int timeout_ms)
     return pred();
 }
 
-/* A folder of the case's own, removed at the end */
 struct Folder : TempFolder {
     Folder() : TempFolder("ecuio-frames") {}
 };
 
 const char* const kFramesHeader = "host_us,timestamp_us,id,flags,data\n";
 
-/* A frames.csv row at t_us, its bytes as recorded */
 std::string row(uint64_t t_us, uint32_t id, const std::vector<uint8_t>& data,
                 uint32_t flags = 0)
 {
@@ -96,7 +94,6 @@ struct Opened {
         EXPECT_EQ(ecuio_recording_get_signal(r, k, &s), ECUIO_OK);
         return s;
     }
-    /* A signal's index by name, or UINT32_MAX */
     uint32_t find(const char* name) const
     {
         for (uint32_t k = 0; k < info().signal_count; ++k) {
@@ -138,8 +135,6 @@ const ecuio_signal_set_t* profile(const char* name)
     return set;
 }
 
-/* Records a session to its end (a replay's last frame) or for n frames,
- * and gives the recording's folder */
 std::string record(const Folder& root, const std::string& uri, uint64_t n)
 {
     ecuio_session_t* session = nullptr;
@@ -172,9 +167,6 @@ std::string record(const Folder& root, const std::string& uri, uint64_t n)
     return folder;
 }
 
-/* The recording through its frames reads as through its signals.csv: the
- * same signals with samples, their summaries, every query's columns,
- * zoomed out and in, and the values in force */
 void expect_same(const std::string& folder, const ecuio_signal_set_t* set)
 {
     Opened rows(folder, nullptr);
@@ -241,8 +233,6 @@ void expect_same(const std::string& folder, const ecuio_signal_set_t* set)
             ASSERT_EQ(vb, va) << name << " at " << t;
             ASSERT_EQ(at_b, at_a) << name << " at " << t;
         }
-        /* The readers over a span say the same: statistics over the whole
-         * and over its first half, and a step from the start */
         const bool text =
             (rows.signal(p.first).flags & ECUIO_RECORDING_SIGNAL_TEXT) != 0;
         for (const uint64_t to : {end, end / 2 + 1}) {
@@ -275,8 +265,6 @@ void expect_same(const std::string& folder, const ecuio_signal_set_t* set)
             << name;
         EXPECT_EQ(step_b, step_a) << name;
     }
-    /* The stretches by core's rules: the same answer, and the same
-     * stretches on the same signals */
     ecuio_stretch_rules_t rules{};
     rules.kinds = ECUIO_STRETCH_PULLS | ECUIO_STRETCH_CRUISES;
     rules.throttle = rules.engine_load = UINT32_MAX;
@@ -305,10 +293,6 @@ void expect_same(const std::string& folder, const ecuio_signal_set_t* set)
 
 } // namespace
 
-/* A chain of computed signals (ADR-0062) recorded by its session reads
- * back alike through the frames, each second from its mark: the marks
- * hold the number defs under the chain, and the chain is worked out from
- * them as the session worked it out */
 TEST(RecordingFramesTest, AChainsRecordingDecodesFromItsFramesAlike)
 {
     const std::string file = R"j({"havne_signals": 2, "name": "Frames chain",
@@ -346,8 +330,6 @@ TEST(RecordingFramesTest, AChainsRecordingDecodesFromItsFramesAlike)
     ecuio_signal_file_free(sf);
 }
 
-/* A FLOAT def's value that isn't finite (inf, a NaN of either sign) is no
- * number to plot: dropped, never a sample or the highest */
 TEST(RecordingFramesTest, AValueThatIsntFiniteIsNoSample)
 {
     ecuio_signal_def_t d{};
@@ -381,10 +363,6 @@ TEST(RecordingFramesTest, AValueThatIsntFiniteIsNoSample)
     EXPECT_EQ(s.highest, 1.0);
     EXPECT_EQ(s.first_us, 500000u);
 
-    /* Read again, the second's rows are that one sample too: a span cut
-     * inside the second (its raw rows) says what the whole second's
-     * summary says, a step from the start lands on the sample, and a
-     * column narrower than a second counts it once */
     ecuio_recording_stats_t part{};
     ecuio_recording_stats_t whole{};
     ASSERT_EQ(ecuio_recording_stats(r.r, &k, 1, 0, 600000, &part), ECUIO_OK);
@@ -410,7 +388,6 @@ TEST(RecordingFramesTest, AValueThatIsntFiniteIsNoSample)
     EXPECT_EQ(r.samples(k, 0, 1000000, 2), 1u);
 }
 
-/* A text def's value read again is its text, never judged as a number */
 TEST(RecordingFramesTest, ATextDefsValueReadAgainIsItsText)
 {
     ecuio_signal_def_t d{};
@@ -444,9 +421,6 @@ TEST(RecordingFramesTest, ATextDefsValueReadAgainIsItsText)
 
 TEST(RecordingFramesTest, TwoSendersOnOneIdTearTheirMessagesNotSpliceThem)
 {
-    /* Two First Frames on 0x7E8 before either completes: had the second
-     * taken the first's Consecutive Frame, a reply made of both would
-     * decode (RPM 0x2222 / 4 at 1.03 s) */
     Folder f;
     std::string csv = kFramesHeader;
     csv +=
@@ -469,9 +443,6 @@ TEST(RecordingFramesTest, TwoSendersOnOneIdTearTheirMessagesNotSpliceThem)
 
 TEST(RecordingFramesTest, AMessageAcrossASecondDecodesWhenItsSecondIsReadAgain)
 {
-    /* Each second a reply's First Frame comes at .990 and its Consecutive
-     * Frame at the next second's .005: reading a second again starts where
-     * no message was under way */
     Folder f;
     std::string csv = kFramesHeader;
     for (uint64_t s = 0; s < 6; ++s) {
@@ -499,9 +470,6 @@ TEST(RecordingFramesTest, AMessageAcrossASecondDecodesWhenItsSecondIsReadAgain)
 
 TEST(RecordingFramesTest, ASecondReadAgainDecodesFromItsMark)
 {
-    /* The decoder's state at a second's start: a computed value whose
-     * other input came the second before, and a packed reply split by a
-     * length a reply seconds earlier taught (PID 0C one byte long here) */
     const std::string file = R"({
   "havne_signals": 1,
   "name": "Frames test",
@@ -543,7 +511,6 @@ TEST(RecordingFramesTest, ASecondReadAgainDecodesFromItsMark)
         for (uint64_t s = 1; s < 5; ++s) {
             const uint64_t t = s * 1000000;
             const auto c = r.columns(d, t, t + 1000000, 10);
-            /* at .1: A this second less B the second before */
             EXPECT_EQ(c[1].samples, 1u) << "second " << s;
             EXPECT_EQ(c[1].lowest, (50.0 + s) - (10.0 + s - 1)) << s;
         }
@@ -618,8 +585,6 @@ TEST(RecordingFramesTest, TheOpenRefusesWhatItMust)
                   std::string::npos);
     }
 
-    /* A torn last row is dropped and counted; the header's signals are
-     * the set's, not events.log's */
     f.write("events.log", "ecuio session recording, format 2 (ADR-0049)\n"
                           "signal  Gone,number,rpm,0,1\n\n");
     f.write("frames.csv", std::string(kFramesHeader) +
@@ -633,7 +598,6 @@ TEST(RecordingFramesTest, TheOpenRefusesWhatItMust)
     EXPECT_EQ(o.find("Gone"), UINT32_MAX);
     EXPECT_NE(o.find("RPM"), UINT32_MAX);
 
-    /* A header line signals.csv's open refuses: its signals aren't read */
     f.write("events.log", "ecuio session recording, format 3 (ADR-0049)\n"
                           "label  Nothing,1,One\n\n");
     f.write("signals.csv", "host_us,signal,value,unit\n");

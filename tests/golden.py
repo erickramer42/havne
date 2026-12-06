@@ -1,31 +1,6 @@
 # File/layer: tests/golden.py | test-only, Python 3.8+, no packages
 # Testing: UNIT, its own self-test (ctest GoldenTest.SelfTest); then the
 #          command-line client's golden runs
-#
-# Golden-output tests for JSON-lines output: runs a command (or reads a
-# file), parses every line as a JSON object, drops the keys whose value
-# depends on the run (timing), and compares the rest with a committed
-# golden file line by line. A difference names the line and the key,
-# and --update rewrites the golden file from the run.
-#
-#   python3 tests/golden.py run --golden <file> [--ignore key ...] [--last N] [--exit N] [--slow]
-#                               [--update] [--dir <folder>] [--all-ignore key ...]
-#                               -- <command...> [+++ --golden <file> [options] -- <command...> ...]
-#   python3 tests/golden.py compare <actual> <golden> [--ignore key ...]
-#   python3 tests/golden.py selftest
-#
-# --ignore drops a key wherever it appears, at any depth. --last N
-# compares (and --update writes) only the run's last N lines, for a run
-# too long to keep whole. --exit N is the command's expected exit code
-# (default 0). --slow reads the output 4 KB at a time with a pause
-# between, a slow terminal, so a command that writes faster meets a full
-# pipe and its own backpressure. Exit 0 on a match, 1 on a difference, 2 on an error (a
-# line that isn't JSON, a command exiting with another code).
-#
-# A run is a table when rows follow the first command, each after a "+++":
-# every row has its own golden, options and command, and runs even when
-# an earlier one failed; --dir and --all-ignore, given once, apply to all.
-# The exit is the worst row's (2, then 1).
 
 import argparse
 import json
@@ -234,7 +209,6 @@ def cmd_selftest(_args):
             checks.append((f"refuses {bad}", False))
         except ValueError as e:
             checks.append((f"refuses {bad}", bad in str(e) and "x:1" in str(e)))
-    # run --update, then run again against what it wrote
     with tempfile.TemporaryDirectory() as tmp:
         golden = Path(tmp) / "out.jsonl"
         emit = [sys.executable, "-c", 'print(\'{"t_us": 7, "id": "0x7E8"}\')']
@@ -244,7 +218,6 @@ def cmd_selftest(_args):
         checks.append(("--update writes the run without ignored keys", wrote))
         ns.update = False
         checks.append(("a run matches what --update wrote", cmd_run(ns) == 0))
-        # --last: only the tail is written and compared
         ns.command = [sys.executable, "-c", 'for n in (1, 2, 3): print(\'{"n": %d}\' % n)']
         ns.update, ns.last = True, 2
         cmd_run(ns)
@@ -254,13 +227,11 @@ def cmd_selftest(_args):
         checks.append(("--last 2 matches them", cmd_run(ns) == 0))
         ns.last = 3
         checks.append(("--last 3 sees the line more", cmd_run(ns) == 1))
-        # --exit: the code the command must exit with; any other is an error
         ns.command = [sys.executable, "-c", 'import sys; print(\'{"n": 3}\'); sys.exit(3)']
         ns.last, ns.update = 0, True
         checks.append(("a run exiting 3 is an error by default", cmd_run(ns) == 2))
         ns.exit = 3
         checks.append(("--exit 3 takes it", cmd_run(ns) == 0))
-        # --slow reads the same output and exit code, a chunk at a time
         ns.update, ns.slow = False, True
         checks.append(("--slow reads the same run", cmd_run(ns) == 0))
         ns.command = [sys.executable, "-c", 'for n in range(3000): print(\'{"n": %d}\' % n)']

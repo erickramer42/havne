@@ -86,18 +86,29 @@ TEST(AccessCutTest, ACaptureKeepsEachCutAnswersFirstBytes)
     }
 }
 
-/* The line names the bytes cut by their count and SHA-256 */
-TEST(AccessCutTest, TheLineIsTheLengthAndSha256OfWhatWasCut)
+/* A short cut's line is its length alone: a seed or key of a few bytes is
+ * found from its SHA-256 by trying each; a long one adds the hash */
+TEST(AccessCutTest, TheLineIsTheLengthAndSha256OnlyOfALongCut)
 {
-    const uint8_t key[] = {0x27, 0x02, 0x11, 0x22, 0x33, 0x44};
     char text[ECUIO_ACCESS_CUT_TEXT];
+    const uint8_t key[] = {0x27, 0x02, 0x11, 0x22, 0x33, 0x44};
     ecuio_access_cut_text(key, sizeof key, text, sizeof text);
-    EXPECT_EQ(std::string(text),
-              "4 bytes cut, SHA-256 "
-              "1a835ed8734f86355ca5b835d824d486993aabf1913cd3a011b7446c0514b7c9");
+    EXPECT_STREQ(text, "4 bytes cut");
     const uint8_t bare[] = {0x67, 0x01};
     ecuio_access_cut_text(bare, sizeof bare, text, sizeof text);
+    EXPECT_STREQ(text, "0 bytes cut");
+    uint8_t shortest[2 + ECUIO_CUT_HASH_MIN - 1] = {0x27, 0x02};
+    uint8_t longest[2 + ECUIO_CUT_HASH_MIN] = {0x67, 0x01};
+    for (size_t k = 2; k < sizeof longest; ++k) {
+        longest[k] = static_cast<uint8_t>(k);
+        if (k < sizeof shortest) {
+            shortest[k] = static_cast<uint8_t>(k);
+        }
+    }
+    ecuio_access_cut_text(shortest, sizeof shortest, text, sizeof text);
+    EXPECT_STREQ(text, "15 bytes cut");
+    ecuio_access_cut_text(longest, sizeof longest, text, sizeof text);
     EXPECT_EQ(std::string(text),
-              "0 bytes cut, SHA-256 "
-              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+              "16 bytes cut, SHA-256 " +
+                  ecuio_sha256::hex_of(longest + 2, ECUIO_CUT_HASH_MIN));
 }

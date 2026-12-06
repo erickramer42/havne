@@ -1,5 +1,3 @@
-// File/layer: tests/test_j2534_stream_condition.cpp | GTest, HARNESS tier
-// Testing: HARNESS: J2534ConditionTest (test_j2534_stream)
 
 #include "test_j2534_stream_support.h"
 #include "test_paths.h"
@@ -7,14 +5,9 @@
 #ifdef _WIN32
 
 namespace {
-
-/* ---- Link terms (ADR-0063) ---- */
-
 class J2534ConditionTest : public J2534AdoptionTest
 {};
 
-/* Closes and frees its session, so a failed ASSERT leaves no worker
- * calling into the case's own objects */
 struct OwnedSession {
     ecuio_session_t* s = nullptr;
     OwnedSession() = default;
@@ -39,8 +32,6 @@ struct ConditionEvents {
         std::lock_guard<std::mutex> g(self->m);
         self->events.insert(self->events.end(), e, e + n);
     }
-    /* The first event of condition 0 into state flagged LINK, at or after
-     * after_us, or none */
     bool find(uint32_t state, ecuio_condition_event_t* out,
               uint64_t after_us = 0)
     {
@@ -57,19 +48,6 @@ struct ConditionEvents {
     }
 };
 
-bool wait_until(const std::function<bool()>& pred, int timeout_ms)
-{
-    const auto until = std::chrono::steady_clock::now() +
-                       std::chrono::milliseconds(timeout_ms);
-    while (!pred()) {
-        if (std::chrono::steady_clock::now() > until) {
-            return false;
-        }
-        std::this_thread::sleep_for(std::chrono::milliseconds(10));
-    }
-    return true;
-}
-
 std::vector<std::string> file_lines(const std::filesystem::path& p)
 {
     std::vector<std::string> out;
@@ -84,15 +62,6 @@ std::vector<std::string> file_lines(const std::filesystem::path& p)
     return out;
 }
 
-/* The bus gone quiet (the fake's replies held back a minute, so none
- * comes back stamped inside the quiet) is VEHICLE_TIMEOUT, on which the
- * worker judges a link term at once; an armed recorder keeps a
- * window around it, from before the timeout to after the link's return,
- * its link lines each ahead of the events they gave. The window starts
- * after the bus's last frame, so the timeout's line is in it only at its
- * own session time. VX mode, so the
- * frames' session time runs on a clock (the default mode's stands
- * still). */
 TEST_F(J2534ConditionTest, AQuietBusFiresALinkTermAndAnArmedWindowHoldsIt)
 {
     KnobGuard vx("ECUIO_FAKE_VX", "1");
@@ -136,13 +105,13 @@ TEST_F(J2534ConditionTest, AQuietBusFiresALinkTermAndAnArmedWindowHoldsIt)
     ASSERT_EQ(ecuio_session_record(session, rec), ECUIO_OK)
         << ecuio_last_error_detail();
     ASSERT_EQ(ecuio_session_start(session), ECUIO_OK);
-    ASSERT_TRUE(wait_until([&] { return cap.count.load() >= 20; }, 5000));
+    ASSERT_TRUE(wait_for([&] { return cap.count.load() >= 20; }, 5000));
 
     ecuio_condition_event_t on{};
     {
         KnobGuard quiet("ECUIO_FAKE_REPLY_DELAY_MS", "60000");
         ASSERT_TRUE(
-            wait_until([&] { return ev.find(ECUIO_CONDITION_ON, &on); }, 5000))
+            wait_for([&] { return ev.find(ECUIO_CONDITION_ON, &on); }, 5000))
             << "no link event for the quiet bus";
         int32_t le = 0;
         uint32_t episodes = 0;
@@ -151,7 +120,7 @@ TEST_F(J2534ConditionTest, AQuietBusFiresALinkTermAndAnArmedWindowHoldsIt)
         EXPECT_EQ(le, ECUIO_ERR_VEHICLE_TIMEOUT);
         EXPECT_EQ(on.code, ECUIO_ERR_VEHICLE_TIMEOUT);
         EXPECT_NE(on.flags & ECUIO_CONDITION_FIRED, 0u);
-        EXPECT_TRUE(wait_until(
+        EXPECT_TRUE(wait_for(
             [&] {
                 ecuio_recorder_state_t st{};
                 return ecuio_recorder_get_state(rec, &st) == ECUIO_OK &&
@@ -161,7 +130,7 @@ TEST_F(J2534ConditionTest, AQuietBusFiresALinkTermAndAnArmedWindowHoldsIt)
             << "the window opens at the timeout, with the bus still quiet";
     }
     ecuio_condition_event_t off{};
-    ASSERT_TRUE(wait_until(
+    ASSERT_TRUE(wait_for(
         [&] { return ev.find(ECUIO_CONDITION_OFF, &off, on.timestamp_us); },
         10000))
         << "the link's return ends the condition";
@@ -169,7 +138,7 @@ TEST_F(J2534ConditionTest, AQuietBusFiresALinkTermAndAnArmedWindowHoldsIt)
     EXPECT_GT(off.timestamp_us, on.timestamp_us);
     const int at_return = cap.count.load();
     ASSERT_TRUE(
-        wait_until([&] { return cap.count.load() >= at_return + 20; }, 5000));
+        wait_for([&] { return cap.count.load() >= at_return + 20; }, 5000));
     EXPECT_EQ(ecuio_session_close(session), ECUIO_OK);
     ecuio_session_destroy(session);
     owned.s = nullptr;
@@ -201,8 +170,6 @@ TEST_F(J2534ConditionTest, AQuietBusFiresALinkTermAndAnArmedWindowHoldsIt)
     EXPECT_EQ(trigger, "quiet,500 ms");
     const std::vector<std::string> want = {"vehicle", "on", "recover", "off"};
     EXPECT_EQ(order, want);
-    /* Every row of the window lies from before ahead of the firing to
-     * after past its end, at the frames' own session time */
     const std::vector<std::string> rows = file_lines(folders[0] / "frames.csv");
     ASSERT_GT(rows.size(), 2u);
     for (size_t i = 1; i < rows.size(); ++i) {
