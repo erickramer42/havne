@@ -340,13 +340,13 @@ never looks, so the reply never went on.
 `isotp_flow_control_id(rx, tx)` (`core/src/isotp.h`) gives the ID, and
 the J2534 transport's `FLOW_CONTROL` filter uses the same rule (the
 test car through the VX:
-[2026-11-01-vehicle](../bench-sessions/2026-11-01-vehicle.md)).
+2026-11-01-vehicle).
 `IsoTpTest.AFunctionalRequestsFlowControlGoesToThePhysicalId`,
 `SimBusTest.AFunctionalRequestsSegmentedReplyCompletes`.
 
 *Amended 2026-11-02:* on the test car through the VX, F190 through
 0x7DF answered 144 times in 10 s with no timeout, against 145 through
-0x7E0 ([2026-11-02-vehicle](../bench-sessions/2026-11-02-vehicle.md)).
+0x7E0 (2026-11-02-vehicle).
 SocketCAN's side has met only the simulated ECU.
 
 ## Appendix: 2026-11-02, the desk bus
@@ -354,7 +354,7 @@ SocketCAN's side has met only the simulated ECU.
 A real controller sent for the first time, on a desk bus with no car:
 the Innomaker USB2CAN (`gs_usb`, no one-shot mode) in WSL, one
 terminator, and the VX as the other node
-([2026-11-02-socketcan-desk](../bench-sessions/2026-11-02-socketcan-desk.md)).
+(2026-11-02-socketcan-desk).
 Havne refuses that controller for sending, so `cansend` sent.
 
 - **Section 2 keeps one-shot mode.** With no node to acknowledge it, a

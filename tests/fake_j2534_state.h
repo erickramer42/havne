@@ -38,7 +38,7 @@ struct FilterRecord {
 
 inline int g_handle = 0;                       /* 1 between Open and Close */
 
-/* The VX as measured (docs/bench-sessions/2026-10-22.md): its reply
+/* The VX as measured: its reply
  * latency is the engine ECU's median from indication to reply; with
  * nothing on the bus to
  * acknowledge, it accepted three writes per connect, then blocked
@@ -48,12 +48,12 @@ constexpr unsigned long kVxReplyDelayMs = 4;
  * arrives: in the test car's frame log a reply read that
  * way reached the host a median 63 ms after its write, with the reply
  * on the adapter's clock a median 11.1 ms after its request's TX
- * indication (docs/bench-sessions/2026-11-04-two-ecu-car.md) */
+ * indication */
 constexpr unsigned long kVxZeroTimeoutHoldMs = 50;
 /* A VX read asked to wait less than 10 ms holds about 10 ms unless its
  * count is met first: on the test car a call asked to wait 1 ms for the
  * rest of a batch held a median 9.8 ms, 90 % under 10.4, and nearly
- * always returned nothing (docs/bench-sessions/2026-11-05-two-ecu-car-rerun.md) */
+ * always returned nothing */
 constexpr unsigned long kVxShortReadHoldMs = 10;
 constexpr unsigned long kVxUnackedDepth = 3;
 constexpr DWORD kVxRefusedWriteMs = 500;

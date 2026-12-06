@@ -17,7 +17,7 @@ IdleRun == [ph |-> "idle", rec |-> FALSE, img |-> None, base |-> 0,
             gate |-> "open",
             due |-> FALSE, waits |-> 0, result |-> None, end |-> None,
             next |-> NoJournal, posted |-> FALSE, hand |-> FALSE,
-            jhash |-> None]
+            jhash |-> None, jfail |-> FALSE]
 
 IdleWriter == [pend |-> NoJournal, busy |-> FALSE, failed |-> FALSE,
                before |-> NoJournal, hasBefore |-> FALSE]
@@ -38,8 +38,12 @@ Stop(r, why) == [r EXCEPT !.at = "done", !.result = why, !.asked = FALSE]
 Due == run.due /\ (run.at = "erase" \/ run.floor)
 Writable == ~jw.busy \/ (jw.failed /\ run.floor)
 Working == sess = "open" /\ run.ph = "run"
-GoesBack == run.rec /\ ~run.floor /\ ~run.sent
-Ended(e) == [IdleRun EXCEPT !.ph = "ended", !.img = run.img, !.end = e]
+Written == run.result = "written"
+FlashWhole == Written /\ run.ph = "finish"
+GoesBack == run.rec /\ ~run.floor /\ ~run.sent /\ ~FlashWhole
+WrittenEnd == IF run.rec THEN "RECOVERED" ELSE "WRITTEN"
+Ended(e) == [IdleRun EXCEPT !.ph = "ended", !.img = run.img, !.end = e,
+             !.jfail = jw.failed]
 
 AtHand(j) ==
     IF j.kind = "plan" THEN j.img = PlanImg
@@ -98,7 +102,8 @@ Close ==
           /\ disk' = CloseBefore
     /\ jw' = IdleWriter
     /\ run' = IF Live
-              THEN Ended(IF PastFloor THEN "NEEDED" ELSE "NOTHING")
+              THEN Ended(IF FlashWhole THEN WrittenEnd
+                         ELSE IF PastFloor THEN "NEEDED" ELSE "NOTHING")
               ELSE run
     /\ sess' = "closed"
     /\ hold' = FALSE
@@ -326,7 +331,6 @@ CancelClean ==
                    edits,
                    atHandWrong, touched>>
 
-Written == run.result = "written"
 Held == ~Written /\ (run.floor \/ run.sent \/ run.rec)
 
 Finish ==
@@ -341,7 +345,7 @@ Finish ==
              ELSE IF GoesBack /\ head /\ jw.hasBefore /\ run.posted
              THEN [jw EXCEPT !.pend = jw.before, !.busy = TRUE]
              ELSE jw
-    /\ run' = [run EXCEPT !.ph = "finish"]
+    /\ run' = [run EXCEPT !.ph = "finish", !.posted = @ \/ ~Held]
     /\ UNCHANGED <<head, stampKept, mem, disk, file, sess, hold, runs, edits,
                    atHandWrong, touched>>
 
@@ -349,7 +353,7 @@ FinishEnd ==
     /\ sess = "open"
     /\ run.ph = "finish"
     /\ (~jw.busy \/ jw.failed)
-    /\ run' = Ended(CASE Written -> IF run.rec THEN "RECOVERED" ELSE "WRITTEN"
+    /\ run' = Ended(CASE Written -> WrittenEnd
                       [] run.floor \/ run.sent ->
                            IF run.result = "check_failed"
                            THEN "CHECKFAIL" ELSE "NEEDED"
@@ -411,6 +415,10 @@ SendsJournaledImages ==
 JournalCoversPartWrite ==
     /\ ~Settled(mem) => disk.st = "writing"
     /\ disk.st = "writing" => \A i \in 1..disk.w : mem[i] = disk.img
+
+WrittenEndsDone ==
+    (run.ph = "ended" /\ run.end \in {"WRITTEN", "RECOVERED"})
+        => disk.st # "writing" \/ run.jfail
 
 RunsEnd == Live ~> (run.ph = "ended")
 =============================================================================

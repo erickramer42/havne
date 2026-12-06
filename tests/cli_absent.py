@@ -7,7 +7,7 @@
 #   python tests/cli_absent.py <havne-cli>
 #
 # A scratch recording of the test car's PID 55 replies, bank 1's byte
-# alone (docs/bench-sessions/2026-10-31-elm327-vehicle.md), replays under
+# alone, replays under
 # obd2 at full speed. The stream must exit 0 with one absent line naming
 # bank 3's field (11000 + 0x55 * 8 + 1) and nothing else, and its bank 1
 # values. Where the line falls among the frames depends on the main

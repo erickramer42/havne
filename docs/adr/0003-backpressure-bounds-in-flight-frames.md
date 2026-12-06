@@ -37,7 +37,7 @@ eviction never ran, because no frame ever reached it.
   app code never calls.
 - There is still one queued lambda per frame. At J2534 rates that may
   need batching on the worker side (see the Performance backlog in
-  [STATUS.md](../../STATUS.md#performance)).
+  [STATUS.md](../../README.md)).
 - The broader lesson: pair every drop statistic with a liveness test,
   because confusing a cumulative count with an in-flight count stays
   invisible until someone leaves the app running.

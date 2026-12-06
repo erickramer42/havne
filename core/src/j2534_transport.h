@@ -37,13 +37,12 @@ constexpr uint32_t J2534_IDLE_READ_TIMEOUT_MS = 100;
 /* With requests to serve, no read holds longer than this. The child asks
  * the vendor for one message a call, so a reply ends its read; a read that
  * brings nothing the VX holds to its timeout, and this keeps it short
- * enough for another channel's request
- * (docs/bench-sessions/2026-11-05-two-ecu-car-rerun.md). */
+ * enough for another channel's request. */
 constexpr uint32_t J2534_READ_SLICE_MS = 10;
 
 /* The floor between requests on a channel without ?gap=: through the VX
- * a Single Frame reply took 4.6 ms and a six-PID pack 16.4 ms
- * (docs/bench-sessions/2026-11-05-two-ecu-car-rerun.md), so the replies
+ * a Single Frame reply took 4.6 ms and a six-PID pack 16.4 ms,
+ * so the replies
  * set the pace and the floor only keeps an instant answer from spinning. */
 constexpr int64_t J2534_GAP_US = 5000;
 

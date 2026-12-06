@@ -30,8 +30,7 @@ constexpr uint8_t ECUIO_OBD2_FAST_PIDS[] = {
 /* ADR-0039 section 3: fast PIDs that can read one sensor, as (keep, demote)
  * pairs: when a channel's bitmaps list both, the second goes slow
  * (ecuio_engine_judge_duplicates). The fuel rail's gauge (23) and
- * absolute (59) forms read one value on the test car
- * (docs/bench-sessions/2026-10-31-elm327-vehicle.md). */
+ * absolute (59) forms read one value on the test car. */
 constexpr uint8_t ECUIO_OBD2_DUPLICATE_PIDS[][2] = {
     {0x23, 0x59},
 };

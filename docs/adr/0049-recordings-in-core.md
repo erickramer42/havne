@@ -539,11 +539,11 @@ How it works:
   through the VX, a reply reaches the worker about 10 ms after it
   crossed the bus when it comes within the surrogate's first read
   (every reply on the desk bus,
-  [2026-11-04-socketcan-desk-utc](../bench-sessions/2026-11-04-socketcan-desk-utc.md)),
+  2026-11-04-socketcan-desk-utc),
   and about 52 ms after when it comes later, as most segmented replies
   on the test car do
-  ([2026-11-03-socketcan-car](../bench-sessions/2026-11-03-socketcan-car.md),
-  [2026-11-04-two-ecu-car](../bench-sessions/2026-11-04-two-ecu-car.md)).
+  (2026-11-03-socketcan-car,
+  2026-11-04-two-ecu-car).
 - **Untrusted input:** a recording comes from anywhere. Every row is
   bounds-checked, a bad row is refused with its line number (ADR-0023's
   rule), never its path, and every parser of a recording gets a fuzz
@@ -1179,7 +1179,7 @@ settle time from 2 s to 30 s, so nothing sets it, and **it stays 2 s**.
 
 *Amended 2026-11-03, on the first recording of wire frames:* the
 SocketCAN car run's listener recording
-([2026-11-03-socketcan-car](../bench-sessions/2026-11-03-socketcan-car.md))
+(2026-11-03-socketcan-car)
 gave 2,425 rate drops on 0x7E8 in 67 s. Its frames came as they
 crossed the bus: each reply a first frame and consecutive frames
 about 5 ms apart, the pauses between requests near 10x that, and a

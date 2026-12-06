@@ -569,7 +569,7 @@ Detail and gaps: [testing.md](testing.md).
 
 | Question | Document |
 |---|---|
-| What works, what's broken, what's next | [STATUS.md](../STATUS.md) |
+| What works, what's broken, what's next | [README.md](../README.md) |
 | How to do each task in the app: connect, read, log, view, clear codes | [user-guide.md](user-guide.md) |
 | Every address form and option, with its default | [addresses.md](addresses.md) |
 | Why was it built this way | [adr/](adr/README.md) |
@@ -589,7 +589,6 @@ Detail and gaps: [testing.md](testing.md).
 | What the stack costs: per frame, a recording, a connect, with how each was measured | [performance.md](performance.md) |
 | Why the design and checks are enough for what Havne does, and where they stop | [security-assurance.md](security-assurance.md) |
 | What changed in each release | [CHANGELOG.md](../CHANGELOG.md) |
-| How it got here, and the lessons along the way | [engineering-log.md](engineering-log.md) |
-| Real-hardware sessions and run sheets | [bench-sessions/](bench-sessions/bench-runsheet.md) |
-| What only real hardware can confirm, and what it has | [bench-sessions/bench-prep.md](bench-sessions/bench-prep.md) |
+| Real-hardware sessions and run sheets | [bench-sessions/](bench.md) |
+| What only real hardware can confirm, and what it has | [bench.md](bench.md) |
 | Safety and legal caveats | [DISCLAIMER.md](../DISCLAIMER.md) |

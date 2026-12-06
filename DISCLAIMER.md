@@ -76,7 +76,7 @@ adapter and in its ELM327 mode, and the OBDLink MX+ over Bluetooth),
 from a laptop and from an Android phone. It has **not** been validated
 beyond that: other vehicles, other adapters, Bluetooth LE adapters,
 29-bit CAN addressing, several ECUs answering at once and the iOS app
-on a device are all untested. [STATUS.md](STATUS.md) tracks what is
+on a device are all untested. [README.md](README.md) tracks what is
 and isn't verified. Do not rely on its readings for safety-related
 decisions.
 

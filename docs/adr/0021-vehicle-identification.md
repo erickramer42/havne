@@ -153,12 +153,12 @@ no channels and no engine, and `mock://` sessions report no identity.
   here too: an item is settled by either reply whatever the channel's
   step, so a negative reply arriving after its request timed out can
   count the item out as refused.
-- Per-vehicle profiles ([STATUS.md](../../STATUS.md), backlog) now have
+- Per-vehicle profiles ([STATUS.md](../../README.md), backlog) now have
   their key.
 
 ## Appendix: one ECU's answers (2026-10-25)
 
-On the second vehicle session ([session sheet](../bench-sessions/2026-10-25-vehicle.md)), the engine ECU of the first
+On the second vehicle session (session sheet), the engine ECU of the first
 session's car, in its default session, with the ignition on:
 
 - **Answered:** all four Service 09 items (VIN, calibration ID, CVN,

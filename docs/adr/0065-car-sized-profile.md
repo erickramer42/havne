@@ -1141,9 +1141,9 @@ back-off clause stays as the fallback for a loss the hold doesn't cover.
 - **The window and its evidence:** a Single Frame reply that ends while
   another module's segmented reply is on the bus, from its First Frame to
   its last Consecutive Frame, is lost
-  ([2026-11-11-monitor-car](../bench-sessions/2026-11-11-monitor-car.md),
+  (2026-11-11-monitor-car,
   R1 and R2; D11 of
-  [2026-11-18-pacing-car](../bench-sessions/2026-11-18-pacing-car.md): the
+  2026-11-18-pacing-car: the
   window is 47% of the time and 45% of the second module's replies were
   lost).
 - **The rules:** a request expected segmented (`ecuio_engine_reply_segmented`)

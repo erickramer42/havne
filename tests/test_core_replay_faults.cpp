@@ -162,9 +162,8 @@ TEST(CoreTest, ReplayJudgesItsPathAndQuery)
     }
 }
 
-/* The second vehicle session's engine start (docs/bench-sessions/
- * 2026-10-25-vehicle.md, Phase 4), replayed under obd2: the values the
- * sheet reports come back out of the recorded replies. The fixture is
+/* The second vehicle session's engine start, replayed under obd2: the
+ * values the car showed come back out of the recorded replies. The fixture is
  * the recording scrubbed of its identification replies (ADR-0023), and
  * this test holds it to that. */
 TEST(CoreTest, ReplayOfTheVehicleFixtureDecodesTheSheetsValues)
@@ -230,10 +229,10 @@ TEST(CoreTest, ReplayOfTheVehicleFixtureDecodesTheSheetsValues)
     }
     EXPECT_EQ(identification, 0u)
         << "the fixture carries no identification reply";
-    EXPECT_NEAR(rpm_max, 1261.25, 0.01) << "the sheet's 1,261 peak";
+    EXPECT_NEAR(rpm_max, 1261.25, 0.01) << "the car's 1,261 peak";
     EXPECT_NEAR(volts_min, 9.564, 0.0005)
-        << "the sheet's 9.56 V dip at the starter";
-    EXPECT_EQ(coolant_min, 60.0) << "the sheet's 60 to 86 degrees C";
+        << "the car's 9.56 V dip at the starter";
+    EXPECT_EQ(coolant_min, 60.0) << "the car's 60 to 86 degrees C";
     EXPECT_EQ(coolant_max, 86.0);
     EXPECT_NEAR(first_rpm_s, 3.45, 0.01)
         << "the start, 3.45 s into the recording";

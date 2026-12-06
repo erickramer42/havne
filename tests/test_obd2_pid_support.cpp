@@ -7,8 +7,8 @@
 
 namespace {
 
-/* The first vehicle's support report: the bitmaps at 00, 20 and 40
- * (docs/bench-sessions/2026-10-22-vehicle.md), from the engine ECU */
+/* The first vehicle's support report: the bitmaps at 00, 20 and 40,
+ * from the engine ECU */
 ecuio_channel_support_t first_vehicle()
 {
     ecuio_channel_support_t car{};
