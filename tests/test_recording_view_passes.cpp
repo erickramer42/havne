@@ -221,9 +221,7 @@ TEST(RecordingViewTest, AnImportedCsvsReportEndsWithNoEcu)
     const QString folder = importedCsv(dir);
     ASSERT_FALSE(folder.isEmpty());
     RecordingView v;
-    v.open(folder);
-    ASSERT_TRUE(waitFor([&] { return settled(v); }));
-    ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
+    ASSERT_TRUE(opened(v, folder));
     ASSERT_FALSE(v.hasFrames());
 
     QList<QVariantMap> saved;

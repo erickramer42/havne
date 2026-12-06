@@ -8,8 +8,7 @@ TEST(RecordingViewTest, AnOpenReportsProgressAndALaterOpenOrACloseDropsIt)
     {
         RecordingView v;
         v.open(fixture("findings"));
-        v.open(fixture("pull-early"));
-        ASSERT_TRUE(waitFor([&] { return settled(v); }));
+        ASSERT_TRUE(openSettled(v, fixture("pull-early")));
         EXPECT_EQ(v.state(), RecordingView::Open);
         EXPECT_EQ(v.folder(), fixture("pull-early"));
         EXPECT_EQ(v.signalList().size(), 4);
@@ -113,8 +112,7 @@ TEST(RecordingViewTest, FramesDecodeThroughAProfileOrFailAtOnce)
             << "the frame's time, not signals.csv's";
         EXPECT_TRUE(rpm.value(QStringLiteral("plotted")).toBool());
 
-        v.open(fixture("findings"));
-        ASSERT_TRUE(waitFor([&] { return settled(v); }));
+        ASSERT_TRUE(openSettled(v, fixture("findings")));
         EXPECT_TRUE(v.decodedWith().isEmpty()) << "signals.csv again";
     }
     {
@@ -211,9 +209,7 @@ TEST(RecordingViewTest, ItsOwnSignalFilePastAWrittenFilesBytesDecodesIt)
                   sha + "\n\n");
     writeFile(dir.filePath(QStringLiteral("frames.csv")), kOneDidFrames);
     RecordingView v;
-    v.open(dir.path());
-    ASSERT_TRUE(waitFor([&] { return settled(v); }));
-    ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
+    ASSERT_TRUE(opened(v, dir.path()));
     EXPECT_TRUE(v.ownSignalFile());
     EXPECT_EQ(v.decodedWith(), QStringLiteral("signals.json"));
     EXPECT_EQ(
@@ -237,9 +233,7 @@ TEST(RecordingViewTest, HealthReportIsTheWholeRecordingsOnItsOwnThread)
     const QUrl url =
         QUrl::fromLocalFile(root.path() + QStringLiteral("/report.json"));
     EXPECT_FALSE(v.saveHealthReport(url, 1)) << "no recording open";
-    v.open(folder);
-    ASSERT_TRUE(waitFor([&] { return settled(v); }));
-    ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
+    ASSERT_TRUE(opened(v, folder));
 
     QList<QVariantMap> saved;
     int reportingChanges = 0;
@@ -301,9 +295,7 @@ TEST(RecordingViewTest, HealthReportNamesTheBaselineItIsGiven)
     ASSERT_TRUE(root.isValid());
     const QString folder = carRecording(root);
     RecordingView v;
-    v.open(folder);
-    ASSERT_TRUE(waitFor([&] { return settled(v); }));
-    ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
+    ASSERT_TRUE(opened(v, folder));
     QList<QVariantMap> saved;
     QObject::connect(&v, &RecordingView::reportSaved,
                      [&](const QVariantMap& r) { saved << r; });
@@ -355,9 +347,7 @@ TEST(RecordingViewTest, AReportEndingAfterACloseIsDropped)
     ASSERT_TRUE(root.isValid());
     const QString folder = carRecording(root);
     RecordingView v;
-    v.open(folder);
-    ASSERT_TRUE(waitFor([&] { return settled(v); }));
-    ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
+    ASSERT_TRUE(opened(v, folder));
     int saved = 0;
     QObject::connect(&v, &RecordingView::reportSaved, [&] { ++saved; });
     const QUrl url =
@@ -367,8 +357,7 @@ TEST(RecordingViewTest, AReportEndingAfterACloseIsDropped)
     ASSERT_TRUE(waitFor([&] { return !v.reporting(); }));
     EXPECT_EQ(saved, 0);
 
-    v.open(folder);
-    ASSERT_TRUE(waitFor([&] { return settled(v); }));
+    ASSERT_TRUE(openSettled(v, folder));
     ASSERT_TRUE(v.saveHealthReport(url, 0));
     v.open(folder);
     ASSERT_TRUE(waitFor([&] { return !v.reporting() && settled(v); }));
@@ -406,9 +395,7 @@ TEST(RecordingViewTest, AReportThatEndsUnsavedFollowsThePicksVerdict)
         ASSERT_FALSE(folder.isEmpty());
         RecordingView v;
         v.setThroughProviderForTesting(true);
-        v.open(folder);
-        ASSERT_TRUE(waitFor([&] { return settled(v); }));
-        ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
+        ASSERT_TRUE(opened(v, folder));
         {
             QFile frames(folder + QStringLiteral("/frames.csv"));
             ASSERT_TRUE(
@@ -468,9 +455,7 @@ TEST(RecordingViewTest, AReportThatEndsUnsavedFollowsThePicksVerdict)
         ASSERT_FALSE(folder.isEmpty());
         RecordingView v;
         v.setThroughProviderForTesting(true);
-        v.open(folder);
-        ASSERT_TRUE(waitFor([&] { return settled(v); }));
-        ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
+        ASSERT_TRUE(opened(v, folder));
         const QString picked = root.path() + QStringLiteral("/picked.txt");
         {
             QFile f(picked);

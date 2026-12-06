@@ -64,6 +64,23 @@ inline bool settled(const RecordingView& v)
     return v.state() != RecordingView::Opening;
 }
 
+inline bool openSettled(RecordingView& v, const QString& folder)
+{
+    v.open(folder);
+    return waitFor([&] { return settled(v); });
+}
+
+inline ::testing::AssertionResult opened(RecordingView& v, const QString& folder)
+{
+    if (!openSettled(v, folder)) {
+        return ::testing::AssertionFailure() << "the open never settled";
+    }
+    if (v.state() != RecordingView::Open) {
+        return ::testing::AssertionFailure() << v.error().toStdString();
+    }
+    return ::testing::AssertionSuccess();
+}
+
 inline QVariantMap signalNamed(const RecordingView& v, const char* name)
 {
     for (const QVariant& s : v.signalList()) {

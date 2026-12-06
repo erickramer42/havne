@@ -44,8 +44,7 @@ TEST(RecordingViewTest, OnlyTheNewestStretchesAskIsAnsweredAndAFailureSaysSo)
 {
     {
         RecordingView v;
-        v.open(fixture("pull-twice"));
-        ASSERT_TRUE(waitFor([&] { return settled(v); }));
+        ASSERT_TRUE(openSettled(v, fixture("pull-twice")));
         std::vector<int> answered;
         std::vector<qsizetype> sizes;
         QObject::connect(&v, &RecordingView::stretchesReady,
@@ -77,8 +76,7 @@ TEST(RecordingViewTest, OnlyTheNewestStretchesAskIsAnsweredAndAFailureSaysSo)
                 dir.filePath(QStringLiteral("copy/") + QLatin1String(name))));
         }
         RecordingView v;
-        v.open(dir.filePath(QStringLiteral("copy")));
-        ASSERT_TRUE(waitFor([&] { return settled(v); }));
+        ASSERT_TRUE(openSettled(v, dir.filePath(QStringLiteral("copy"))));
         ASSERT_EQ(v.state(), RecordingView::Open);
         QFile rows(dir.filePath(QStringLiteral("copy/signals.csv")));
         ASSERT_TRUE(rows.setPermissions(QFile::ReadOwner | QFile::WriteOwner));
@@ -166,8 +164,7 @@ TEST(RecordingViewTest, AStopInAPassesSecondCallEndsIt)
 TEST(RecordingViewTest, AClosedOpensStatsAndStepAreNotRead)
 {
     RecordingView v;
-    v.open(fixture("pull-early"));
-    ASSERT_TRUE(waitFor([&] { return settled(v); }));
+    ASSERT_TRUE(openSettled(v, fixture("pull-early")));
     const int rpm =
         signalNamed(v, "RPM").value(QStringLiteral("index")).toInt();
     int answers = 0;
@@ -205,9 +202,7 @@ TEST(RecordingViewTest, TheStretchRulesAreCoresAndABadOneIsRefusedWithWords)
     {
         RecordingView v;
         EXPECT_FALSE(v.pullsLackSignals()) << "not open";
-        v.open(fixture("pull-twice"));
-        ASSERT_TRUE(waitFor([&] { return settled(v); }));
-        ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
+        ASSERT_TRUE(opened(v, fixture("pull-twice")));
         EXPECT_FALSE(v.pullsLackSignals()) << "a throttle";
 
         QTemporaryDir dir;
@@ -248,8 +243,7 @@ TEST(RecordingViewTest, TheStretchRulesAreCoresAndABadOneIsRefusedWithWords)
         EXPECT_EQ(v.stretchesProblem(), QString());
         EXPECT_EQ(changes, 2);
 
-        v.open(fixture("pull-twice"));
-        ASSERT_TRUE(waitFor([&] { return settled(v); }));
+        ASSERT_TRUE(openSettled(v, fixture("pull-twice")));
         int answers = 0;
         QObject::connect(&v, &RecordingView::stretchesReady,
                          [&](int, const QVariantList&, bool) { ++answers; });
@@ -387,8 +381,7 @@ TEST(RecordingViewTest, TheStretchRulesAreCoresAndABadOneIsRefusedWithWords)
                   ECUIO_STRETCH_DEFAULT_CRUISE_HOLD_US / 1e6);
 
         for (const char* name : {"pull-twice", "cruise"}) {
-            v.open(fixture(name));
-            ASSERT_TRUE(waitFor([&] { return settled(v); }));
+            ASSERT_TRUE(openSettled(v, fixture(name)));
             for (uint32_t units : {ECUIO_UNITS_IMPERIAL, ECUIO_UNITS_METRIC}) {
                 v.setUnitSystem(static_cast<int>(units));
                 const QVariantList plain = askedStretches(v, true, true);
