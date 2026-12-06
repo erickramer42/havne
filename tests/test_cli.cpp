@@ -9,7 +9,6 @@ std::string str(const char* s, size_t n = SIZE_MAX, size_t limit = SIZE_MAX)
     l.string(s, n, limit);
     return std::string(l.data(), l.size());
 }
-
 } // namespace
 
 TEST(CliLineTest, StringsEscapeQuotesBackslashesAndControlCharacters)
@@ -266,27 +265,37 @@ TEST(CliCanTest, ALineSaysWhatAConnectIsJudgedOn)
 
 TEST(CliVinTest, ADecodeCarriesEachField)
 {
-    char buf[512];
-    cli::Line l(buf, sizeof buf);
-    cli::vin_line(l, "1FAFAKE13Y0000001", 2027);
-    const std::string source = ecuio_vin_source();
-    EXPECT_EQ(
-        std::string(l.data(), l.size()),
-        "{\"type\":\"vin\",\"vin\":\"1FAFAKE13Y0000001\",\"decoded\":true,"
-        "\"model_year\":2000,\"year_earlier\":true,\"make\":\"Ford\","
-        "\"wmi\":\"1FA\",\"check_digit\":\"3\",\"check_matches\":true,"
-        "\"source\":\"" +
-            source + "\"}");
+    {
+        char buf[512];
+        cli::Line l(buf, sizeof buf);
+        cli::vin_line(l, "1FAFAKE13Y0000001", 2027);
+        const std::string source = ecuio_vin_source();
+        EXPECT_EQ(
+            std::string(l.data(), l.size()),
+            "{\"type\":\"vin\",\"vin\":\"1FAFAKE13Y0000001\",\"decoded\":true,"
+            "\"model_year\":2000,\"year_earlier\":true,\"make\":\"Ford\","
+            "\"wmi\":\"1FA\",\"check_digit\":\"3\",\"check_matches\":true,"
+            "\"source\":\"" +
+                source + "\"}");
 
-    cli::Line u(buf, sizeof buf);
-    cli::vin_line(u, "ZZZFAKE18U0000001", 0);
-    EXPECT_EQ(
-        std::string(u.data(), u.size()),
-        "{\"type\":\"vin\",\"vin\":\"ZZZFAKE18U0000001\",\"decoded\":true,"
-        "\"model_year\":null,\"year_earlier\":false,\"make\":null,"
-        "\"wmi\":\"ZZZ\",\"check_digit\":\"1\",\"check_matches\":false,"
-        "\"source\":\"" +
-            source + "\"}");
+        cli::Line u(buf, sizeof buf);
+        cli::vin_line(u, "ZZZFAKE18U0000001", 0);
+        EXPECT_EQ(
+            std::string(u.data(), u.size()),
+            "{\"type\":\"vin\",\"vin\":\"ZZZFAKE18U0000001\",\"decoded\":true,"
+            "\"model_year\":null,\"year_earlier\":false,\"make\":null,"
+            "\"wmi\":\"ZZZ\",\"check_digit\":\"1\",\"check_matches\":false,"
+            "\"source\":\"" +
+                source + "\"}");
+    }
+    {
+        char buf[512];
+        cli::Line l(buf, sizeof buf);
+        cli::vin_line(l, "FAKEJ2534VIN00001", 0);
+        EXPECT_EQ(std::string(l.data(), l.size()),
+                  "{\"type\":\"vin\",\"vin\":\"FAKEJ2534VIN00001\",\"decoded\":"
+                  "false}");
+    }
 }
 
 TEST(CliVinTest, AnIdentityLineCarriesItsItemsAndVin)

@@ -16,8 +16,6 @@
 
 namespace {
 
-// ---- the classifier and the check ----
-
 CASE_ROWS(vin_inside, case_rows::None);
 
 CASE_ROW(vin_inside, identification_replies_and_reply_ids_are_named, no_fixture)
@@ -129,23 +127,15 @@ CASE_ROW(vin_inside,
     EXPECT_TRUE(vin(std::string("B") + kVin + "C")); /* between */
     EXPECT_TRUE(vin(std::string("zz") + kVin));      /* after lower case */
     EXPECT_TRUE(vin(std::string("x ") + kVin + "2 y"));
-    /* ZZZFAKE12M0000001: its ninth isn't its check digit, and vPIC lists
-     * no code of its windows (ZFA, Fiat, would start ZZZFAKE12M...345's) */
     EXPECT_FALSE(vin("ZZZFAKE12M00000012"));
     EXPECT_FALSE(vin("AZZZFAKE12M0000001"));
     EXPECT_FALSE(vin("ZZZBAKE12M00000012345"));
-    /* no check digit, a code vPIC lists (WVW): a made-up VIN as one
-     * outside North America is written, at a run's start, end or middle */
     EXPECT_TRUE(vin("WVWFAKE12M000000123"));
     EXPECT_TRUE(vin("ABCWVWFAKE12M0000001"));
     EXPECT_TRUE(vin("zzWVWFAKE12M0000001zz"));
     EXPECT_TRUE(vin("1WVWFAKE12M00000012")); /* 1WV's window first */
-    /* a six-character code (a 9 third, positions 1-3 and 12-14): 1A9097
-     * listed, AB9...XX not */
     EXPECT_TRUE(vin("zz1A9FAKE12MA097001zz"));
     EXPECT_FALSE(vin("AB9FAKE12M0000001XX"));
-    /* windows whose ninth is their check digit, or of a listed code,
-     * without the shape (1A4 and 102 are listed) */
     EXPECT_FALSE(vin("1234567890123456789012345678901234567890"));
     EXPECT_FALSE(vin("0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF"));
     EXPECT_FALSE(vin("1A4F0C9B2D7E3A5C8B1D"));
@@ -175,7 +165,6 @@ TEST(ScrubTest, AVinInsideALongerRunIsFoundByItsCheckDigitOrItsMaker)
     CASE_ROWS_RUN(vin_inside);
 }
 
-/* 2023-11-14T22:13:20.250Z */
 constexpr uint64_t kUtc = 1700000000250000u;
 
 TEST(ExportTest, FramesAsTheyArrivedAreWrittenAsSocketCanHoldsThem)
@@ -236,15 +225,11 @@ TEST(ExportTest, FramesAsTheyArrivedAreWrittenAsSocketCanHoldsThem)
     EXPECT_EQ(k[5].flags, 2u); /* outbound */
     EXPECT_EQ(k[0].flags, 0u);
 
-    /* The same recording, the same bytes */
     Exported again(f, 0, 0, 0, "again.pcapng");
     ASSERT_EQ(again.rc, ECUIO_OK) << again.detail;
     EXPECT_EQ(again.bytes, e.bytes);
 }
 
-/* Delivered whole (J2534, ELM327), and as it crossed the bus (a
- * listener): the VIN reply's First Frame and two Consecutive Frames
- * around the tester's Flow Control, then a value */
 TEST(ExportTest, AnIdentificationReplyIsLeftOutEveryFrameOfIt)
 {
     Source s;
@@ -284,7 +269,6 @@ TEST(ExportTest, AnIdentificationReplyIsLeftOutEveryFrameOfIt)
               std::string::npos)
         << e.pcap.comment;
 
-    /* A raw export keeps them, and says so */
     Exported raw(f, ECUIO_EXPORT_RAW, 0, 0, "raw.pcapng");
     ASSERT_EQ(raw.rc, ECUIO_OK) << raw.detail;
     EXPECT_EQ(raw.report.left_out[ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION], 0u);
@@ -300,13 +284,9 @@ TEST(ExportTest, ASegmentNoMessageCanBeAttributedToIsLeftOutOnAReplyId)
     Folder f;
     recording(
         f,
-        /* its First Frame came before the recording started */
         row(1000, 0x7E8, 0, {0x21, 'S', 'E', 'C', 'R', 'E', 'T', '1'}) +
-            /* a First Frame never finished */
             row(2000, 0x7E9, 0, {0x10, 0x0A, 0x62, 0xD8, 0x01, 'A', 'B', 'C'}) +
-            /* on a request ID: as it is */
             row(3000, 0x7E0, 0, {0x21, 0, 0, 0, 0, 0, 0, 0}) +
-            /* delivered whole but cut short */
             row(4000, 0x7E8, kWhole | ECUIO_FRAME_FLAG_TRUNCATED,
                 {0x62, 0xD8}) +
             row(5000, 0x7E8, 0, {0x04, 0x41, 0x0C, 0x1A, 0xF8}));
@@ -320,9 +300,6 @@ TEST(ExportTest, ASegmentNoMessageCanBeAttributedToIsLeftOutOnAReplyId)
     EXPECT_EQ(e.bytes.find("SECRET"), std::string::npos);
 }
 
-/* A text or hex def's message is left out by classification, every
- * segment of it, counted: here uds-generic's DIDs outside the
- * identification block, from the recording's own did= list */
 TEST(ExportTest, ATextSignalsMessagesAreLeftOutByTheirDef)
 {
     const std::string header =
@@ -333,8 +310,6 @@ TEST(ExportTest, ATextSignalsMessagesAreLeftOutByTheirDef)
     recording(
         f,
         row(1000, 0x7E8, kWhole, text_bytes({0x62, 0xD8, 0x02}, name)) +
-            /* as it crossed the bus: a First Frame, the tester's Flow
-             * Control, a Consecutive Frame */
             row(2000, 0x7E8, 0, {0x10, 0x0F, 0x62, 0xD8, 0x02, 'E', 'C', 'M'}) +
             row(2100, 0x7E0, 0, {0x30, 0, 0, 0, 0, 0, 0, 0}) +
             row(2200, 0x7E8, 0, {0x21, '-', 'H', 'a', 'v', 'n', 'e', 'S'}) +
@@ -344,7 +319,6 @@ TEST(ExportTest, ATextSignalsMessagesAreLeftOutByTheirDef)
         "1000,DID D802,ECM-HavneSim,\n3000,DID D803,4660,\n", header);
     Exported e(f);
     ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
-    /* D802 whole, D802's three segments, D804 (hex) */
     EXPECT_EQ(e.report.left_out[ECUIO_EXPORT_LEFT_OUT_TEXT_VALUES], 5u);
     EXPECT_EQ(e.report.frames, 2u); /* the Flow Control, D803's frame */
     ASSERT_EQ(e.pcap.packets.size(), 2u);
@@ -356,7 +330,6 @@ TEST(ExportTest, ATextSignalsMessagesAreLeftOutByTheirDef)
               std::string::npos)
         << e.pcap.comment;
 
-    /* The same value in a number DID's frames still fails the export */
     Folder g;
     recording(
         g,
@@ -370,9 +343,6 @@ TEST(ExportTest, ATextSignalsMessagesAreLeftOutByTheirDef)
     expect_no_file(g);
 }
 
-/* The check over the written bytes: a frame no message holds (a stray
- * Consecutive Frame on a request ID, written as it is) carrying an
- * identification reply's value */
 TEST(ExportTest, AValueInTheWrittenBytesFailsTheExport)
 {
     Folder f;
@@ -388,9 +358,6 @@ TEST(ExportTest, AValueInTheWrittenBytesFailsTheExport)
     expect_no_file(f);
 }
 
-/* The check reads the messages a range writes: a DID echoing the VIN
- * before the range, whole or as it crossed the bus, writes nothing and
- * fails nothing */
 TEST(ExportTest, AVinEchoOutsideTheRangeIsNotChecked)
 {
     Folder f;
@@ -480,7 +447,6 @@ TEST(ExportTest, ArgumentsAreCheckedBeforeAnythingIsRead)
     a.format = ECUIO_EXPORT_CSV;
     EXPECT_EQ(ecuio_export(&a, nullptr), ECUIO_ERR_LOAD_FAILED);
 
-    /* The CSV's shape (ADR-0056 section 5): the wide CSV's fields alone */
     a = o;
     a.layout = 1; /* a pcapng has no layout */
     EXPECT_EQ(ecuio_export(&a, nullptr), ECUIO_ERR_INVALID_ARGUMENT);
@@ -512,7 +478,6 @@ TEST(ExportTest, ArgumentsAreCheckedBeforeAnythingIsRead)
     EXPECT_EQ(ecuio_export(&a, nullptr), ECUIO_ERR_LOAD_FAILED)
         << "a named column reads the recording";
 
-    /* The estimate: the wide CSV's alone, each interval answered */
     ecuio_export_estimate_t est[2];
     const uint32_t rows_ms[2] = {0, 100};
     a = o;
@@ -537,5 +502,4 @@ TEST(ExportTest, ArgumentsAreCheckedBeforeAnythingIsRead)
     EXPECT_EQ(ecuio_export_estimate(&a, rows_ms, 2, est),
               ECUIO_ERR_LOAD_FAILED);
 }
-
 } // namespace

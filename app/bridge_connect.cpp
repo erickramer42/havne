@@ -289,7 +289,7 @@ QString SessionBridge::connectSession(const QString& typed)
     if (err.isEmpty()) {
         m_heldSet = ecuio_session_signal_set(session);
         // Nothing waits for an answer here: with no record it reads only
-        for (const QString& line : ConsentFlow::applyFound(session, need).lines) {
+        for (const QString& line : m_consent->applyFound(session, need).lines) {
             emit logMessage(line);
         }
         err = startSession(session, uri);
@@ -355,7 +355,7 @@ void SessionBridge::connectSessionAsync(const QString& typed)
         ecuio_session_t* session = nullptr;
         const QString core_err = connectCoreOnly(uri, &session);
         const ConsentFound found = core_err.isEmpty()
-                                       ? ConsentFlow::applyFound(session, need)
+                                       ? m_consent->applyFound(session, need)
                                        : ConsentFound{};
         // Handed over through the member, not the lambda: a completion
         // dropped with `this` would leak a lambda capture, while the
