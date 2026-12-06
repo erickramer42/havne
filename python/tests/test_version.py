@@ -8,13 +8,11 @@ from conftest import ROOT
 import havne
 from havne import _lib
 
-
 def child(code, **env):
     run = subprocess.run([sys.executable, "-B", "-c", code], capture_output=True, text=True,
                          env={**os.environ, "PYTHONPATH": os.path.join(ROOT, "python"), **env},
                          timeout=60)
     return run.returncode, run.stdout + run.stderr
-
 
 def test_the_package_and_library_versions_agree_and_a_refusal_names_both():
     with open(os.path.join(ROOT, "CMakeLists.txt"), encoding="utf-8") as f:
@@ -33,9 +31,7 @@ def test_the_package_and_library_versions_agree_and_a_refusal_names_both():
                      "is core 0.5.1")
     assert _lib.version_words((1, 2, 0), (2, 0, 0), "p").startswith("havne 1.2.0 needs core 1.x;")
 
-
 def test_a_package_of_another_version_refuses_the_library():
-    # A stand-in _version, in place before the package's first import
     rc, out = child("import sys, types\n"
                     "v = types.ModuleType('havne._version'); v.__version__ = '0.99.0'\n"
                     "sys.modules['havne._version'] = v\n"
@@ -45,12 +41,10 @@ def test_a_package_of_another_version_refuses_the_library():
     assert re.search(r"havne 0\.99\.0 needs core 0\.99\.x; the library at .* is core \d+\.\d+\.\d+",
                      out), out
 
-
 def test_a_library_that_isn_t_there_is_named():
     rc, out = child("import havne", HAVNE_LIBRARY=os.path.join(ROOT, "no-such-ecuio.dll"))
     assert rc != 0
     assert "LibraryNotFound" in out and "no-such-ecuio.dll" in out
-
 
 def test_with_no_library_named_it_looks_in_the_package_alone():
     rc, out = child("import havne", HAVNE_LIBRARY="")
@@ -58,7 +52,6 @@ def test_with_no_library_named_it_looks_in_the_package_alone():
         assert rc != 0 and "LibraryNotFound" in out and "HAVNE_LIBRARY" in out
     else:
         assert rc == 0, out
-
 
 def test_the_surrogates_come_from_the_library_s_folder_unless_the_caller_names_them(
         tmp_path, monkeypatch):

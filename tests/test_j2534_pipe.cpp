@@ -1,7 +1,3 @@
-// File/layer: tests/test_j2534_pipe.cpp | GoogleTest, Windows only
-// Testing: HARNESS: J2534PipeTest (test_j2534_routing): the surrogate
-//          pipe's protections, on the pipe ecuio_j2534_sur_create_pipe
-//          makes for every session
 
 #include <gtest/gtest.h>
 
@@ -15,8 +11,6 @@
 #include <vector>
 
 namespace {
-
-/* A pipe name no other case or run takes */
 std::string pipe_name(const char* what)
 {
     static unsigned n = 0;
@@ -26,14 +20,11 @@ std::string pipe_name(const char* what)
     return buf;
 }
 
-/* The names are ASCII */
 std::wstring wide(const std::string& s)
 {
     return std::wstring(s.begin(), s.end());
 }
 
-/* The same pipe through the SMB redirector, as a client on another
- * machine reaches it */
 std::wstring remote(const std::string& name)
 {
     return L"\\\\localhost\\pipe\\" + wide(name.substr(9));
@@ -53,7 +44,6 @@ struct Handle {
     bool ok() const { return h != INVALID_HANDLE_VALUE && h != nullptr; }
 };
 
-/* A security descriptor GetSecurityInfo allocated, freed on every exit */
 struct LocalMem {
     PSECURITY_DESCRIPTOR p = nullptr;
     LocalMem() = default;
@@ -66,7 +56,6 @@ struct LocalMem {
     }
 };
 
-/* The session's pipe: INVALID_HANDLE_VALUE, with *err, when refused */
 HANDLE made(const std::string& name, uint32_t* err)
 {
     void* p = nullptr;
@@ -81,7 +70,6 @@ HANDLE made(const std::string& name, uint32_t* err)
     return static_cast<HANDLE>(p);
 }
 
-/* A pipe of the test's own, open to remote clients */
 HANDLE plain_pipe(const std::string& name, DWORD instances)
 {
     return CreateNamedPipeW(wide(name).c_str(),
@@ -118,11 +106,6 @@ std::vector<BYTE> user_sid()
 
 } // namespace
 
-/* A client through the network (here the SMB loopback, \\localhost) is
- * refused with ERROR_ACCESS_DENIED (PIPE_REJECT_REMOTE_CLIENTS), while
- * a local one, the same user, gets in; a
- * pipe of the test's own, open to remote clients, shows the loopback
- * reaches pipes on this machine, or the case skips with its reason */
 TEST(J2534PipeTest, ARemoteClientIsRefused)
 {
     const std::string open_name = pipe_name("remote-open");
@@ -146,7 +129,6 @@ TEST(J2534PipeTest, ARemoteClientIsRefused)
     EXPECT_TRUE(local.ok()) << "Windows error " << GetLastError();
 }
 
-/* Arguments and a name no pipe can have */
 TEST(J2534PipeTest, ThePipeIsOneInstanceForThisUserOnly)
 {
     {

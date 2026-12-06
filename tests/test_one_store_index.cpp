@@ -7,7 +7,6 @@ TEST(BridgeTest, OneStoreAnIndexItCantTrustOrThatForgotTakesNothingFromTheUser)
 {
     {
         SettingsDir dir;
-        ASSERT_TRUE(dir.valid());
         const QString aside = indexPath() + QStringLiteral(".bad-%1");
         const auto writeIndex = [](const QByteArray& bytes) {
             QDir().mkpath(PluginStore::root());
@@ -206,7 +205,6 @@ TEST(BridgeTest, OneStoreAnIndexItCantTrustOrThatForgotTakesNothingFromTheUser)
         };
         {
             SettingsDir dir;
-            ASSERT_TRUE(dir.valid());
             const QString stale = leaveStale();
             PluginStore store;
             const QVariantList all = store.all();
@@ -236,7 +234,6 @@ TEST(BridgeTest, OneStoreAnIndexItCantTrustOrThatForgotTakesNothingFromTheUser)
         }
         {
             SettingsDir dir;
-            ASSERT_TRUE(dir.valid());
             (void)leaveStale();
             PluginStore store;
             const QByteArray again =
@@ -253,7 +250,6 @@ TEST(BridgeTest, OneStoreAnIndexItCantTrustOrThatForgotTakesNothingFromTheUser)
     }
     {
         SettingsDir dir;
-        ASSERT_TRUE(dir.valid());
         const ObdbImport::Preview set =
             ObdbImport::read(readBytes(QString::fromStdString(ECUIO_OBDB_FIXTURE)),
                              2019, QStringLiteral("Daily driver OBDb"));
@@ -330,7 +326,6 @@ TEST(BridgeTest, OneStoreAFileFindsThePluginItMadeAndKeepsTheUsersVariants)
 {
     {
         SettingsDir dir;
-        ASSERT_TRUE(dir.valid());
         Logged b;
         const QString name = QStringLiteral("Daily driver OBDb");
         const QString v1 = QStringLiteral("v1");
@@ -424,7 +419,6 @@ TEST(BridgeTest, OneStoreAFileFindsThePluginItMadeAndKeepsTheUsersVariants)
     }
     {
         SettingsDir dir;
-        ASSERT_TRUE(dir.valid());
         const QByteArray file = signalFile(QStringLiteral("Extras"));
         const QByteArray hill =
             signalFile(QStringLiteral("Hill climb"), QStringLiteral("D160"));

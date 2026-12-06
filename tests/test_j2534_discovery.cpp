@@ -1,5 +1,3 @@
-// File/layer: tests/test_j2534_discovery.cpp | GTest, HARNESS tier (the live registry)
-// Testing: HARNESS: J2534DiscoveryTest (test_j2534_discovery)
 
 #include <gtest/gtest.h>
 
@@ -17,9 +15,6 @@
 #include "open_handles.h"
 
 namespace {
-
-/* The devices the machine is declared to have, from
- * ECUIO_EXPECT_J2534_DEVICES; 0 when unset or not a positive number */
 uint32_t expected_devices() {
     const char* value = std::getenv("ECUIO_EXPECT_J2534_DEVICES");
     if (value == nullptr) return 0;
@@ -44,12 +39,8 @@ TEST(J2534DiscoveryTest, DiscoverySucceedsWithConsistentResultOnAnyMachine)
 
         EXPECT_EQ(ecuio_j2534_discover_devices(&devices, &count), ECUIO_OK);
 
-        /* Array/count consistency: pair or nothing, never one-sided */
         EXPECT_TRUE((devices != nullptr) == (count > 0));
 
-        /* Where the machine is declared to have drivers, the shape checks
-         * below must run on real entries: an empty result would be a
-         * discovery bug, not a quiet pass */
         EXPECT_GE(count, expected_devices())
             << "ECUIO_EXPECT_J2534_DEVICES says this machine has Pass-Thru "
                "drivers";
@@ -68,10 +59,6 @@ TEST(J2534DiscoveryTest, DiscoverySucceedsWithConsistentResultOnAnyMachine)
     }
 }
 
-/* Out of memory at each of discovery's allocations in turn (tests.md's
- * out-of-memory loops): the clean call's devices or OUT_OF_MEMORY with
- * none handed out, nothing thrown, no registry key left open. A machine
- * with no adapter allocates once, for the sweeps' room. */
 TEST(J2534DiscoveryTest, OutOfMemoryAnywhereInDiscoveryIsAnsweredNotThrown) {
     ecuio_j2534_device_t* devices = nullptr;
     uint32_t count = 0;

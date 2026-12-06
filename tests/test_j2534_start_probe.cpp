@@ -1,7 +1,3 @@
-// File/layer: tests/test_j2534_start_probe.cpp | GTest, HARNESS tier
-// Testing: HARNESS: J2534ProbeTest (test_j2534_stream): the start's
-//          emissions probe on the fake DLL (request_probe.h, ADR-0065
-//          step 5's RANGE), its switch on for each case
 
 #include "test_j2534_stream_support.h"
 #include "start_probe_seam.h"
@@ -11,7 +7,6 @@
 #ifdef _WIN32
 
 namespace {
-
 class J2534ProbeTest : public J2534AdoptionTest
 {
 protected:
@@ -74,8 +69,6 @@ TEST_F(J2534ProbeTest, TheProbeIsOneFunctionalWriteAtTheStart)
     EXPECT_NE(log.find("answered by 7E8"), std::string::npos) << log;
 }
 
-/* A set that doesn't declare the engine ECU gains it as a module, its
- * requests to the physical ID; ?filter= joins nothing */
 TEST_F(J2534ProbeTest, AnUndeclaredAnswererJoinsTheTable)
 {
     ASSERT_NO_FATAL_FAILURE(
@@ -97,8 +90,6 @@ TEST_F(J2534ProbeTest, AnUndeclaredAnswererJoinsTheTable)
     EXPECT_EQ(info.module_count, 1u);
 }
 
-/* A probe no module answers (the engine ECU absent) leaves the engine
- * module, the channel asking PID 0C, RANGE alone */
 TEST_F(J2534ProbeTest, ASilentProbeLeavesTheEngineModuleInRange)
 {
     KnobGuard absent("ECUIO_FAKE_ABSENT_ECU", "7E8");
