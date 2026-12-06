@@ -323,10 +323,10 @@ ecuio_session_get_channel_conversation(const ecuio_session_t* session,
     if (session == nullptr || out == nullptr) {
         return ECUIO_ERR_NULL_ARGUMENT;
     }
+    *out = ecuio_channel_conversation_t{};
     if (channel >= session->module_rx.size()) {
         return ECUIO_ERR_INVALID_ARGUMENT;
     }
-    *out = ecuio_channel_conversation_t{};
     out->rx_id = session->module_rx[channel];
     const std::lock_guard<std::mutex> calls(session->conversation_mutex);
     ecuio_bound_channel* b =
