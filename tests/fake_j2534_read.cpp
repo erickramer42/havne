@@ -186,9 +186,31 @@ long __stdcall PassThruReadMsgs(unsigned long ChannelID,
      * drains everything (spec: an unfiltered ISO 15765 channel
      * receives nothing). Only messages that have arrived are
      * judged. */
+    const bool lenient = fake_j2534::knob_on("ECUIO_FAKE_LENIENT_READ");
+    if (!lenient && Timeout > 0) {
+        const long long deadline =
+            fake_j2534::now_us() + 1000LL * static_cast<long long>(Timeout);
+        for (;;) {
+            const long long now = fake_j2534::now_us();
+            if (fake_j2534::arrived_locked(now) > 0 || now >= deadline) {
+                break;
+            }
+            long long wake = deadline;
+            if (fake_j2534::g_queue_len > 0 &&
+                fake_j2534::g_queue[0].arrives_us < wake) {
+                wake = fake_j2534::g_queue[0].arrives_us;
+            }
+            if (wake > now + 2000) {
+                wake = now + 2000;
+            }
+            fake_j2534::g_arrived.wait_for(
+                lk, std::chrono::microseconds(wake - now));
+            fake_j2534::take_posted_locked();
+        }
+    }
     const unsigned long arrived =
         fake_j2534::arrived_locked(fake_j2534::now_us());
-    if (fake_j2534::knob_on("ECUIO_FAKE_FILTER_GATING")) {
+    if (!lenient || fake_j2534::knob_on("ECUIO_FAKE_FILTER_GATING")) {
         bool have_match_at_head = false;
         unsigned long judged = 0;
         while (judged < arrived && fake_j2534::g_queue_len > 0) {
@@ -214,7 +236,11 @@ long __stdcall PassThruReadMsgs(unsigned long ChannelID,
         }
         if (!have_match_at_head) {
             *pNumMsgs = 0;
-            return STATUS_NOERROR;
+            if (lenient) {
+                return STATUS_NOERROR;
+            }
+            return Timeout > 0 ? ECUIO_PT_STATUS_TIMEOUT
+                               : ECUIO_PT_STATUS_BUFFER_EMPTY;
         }
     } else if (arrived == 0) {
         *pNumMsgs = 0;   /* quiet bus: idle, not an error */
