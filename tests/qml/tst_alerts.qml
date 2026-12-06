@@ -1,5 +1,3 @@
-// File/layer: tests/qml/tst_alerts.qml | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.alerts (test_qml)
 
 import QtQuick
 import QtTest
@@ -34,7 +32,6 @@ TestCase {
         tryVerify(() => !Bridge.connecting, 10000, "a connect in flight ends")
         Bridge.disconnectSession()
         tryVerify(() => !Bridge.disconnecting, 5000, "disconnect ends")
-        // Refused while connected; the page, still here, stores it off
         Bridge.recording = false
         Bridge.saveConditions(none)
     }
@@ -44,7 +41,6 @@ TestCase {
         verify(item, name + " is there")
         return item
     }
-    // Settings under the window's root, where visible is the page's own
     function settingsOf() {
         const page = createTemporaryObject(settingsComponent, testCase.parent)
         verify(page, "Settings loads")
@@ -75,13 +71,10 @@ TestCase {
     function termOf(editor, i) {
         return find(editor, "alertTerm_" + i)
     }
-    // A field's typed text, as typing leaves it
     function type(field, text) {
         field.text = text
         field.textEdited()
     }
-
-    // ---- The list
 
     function openEditor() {
         const page = settingsOf()
@@ -89,9 +82,6 @@ TestCase {
         return { page, editor: editorOf(page) }
     }
 
-    // Each row names its alert and what it watches; its state is the
-    // session's: nothing offline, ON once judged so, why where it can't be
-    // judged, off while switched off
     function test_theListSaysEachAlertsState() {
         save([rpm("always", "Always on", { signal: ["id:1001"], unit: "RPM", below: 100000 }),
               rpm("off", "Switched off", { signal: ["id:1001"], unit: "RPM", above: 9000 },
@@ -120,9 +110,6 @@ TestCase {
                 "stale", "a stale term says so before its state")
     }
 
-    // A term on a signal the listed profile lacks says so in words, in the
-    // list and the editor; its reference is the description a screen
-    // reader gives, and a signal the profile has keeps its name alone
     function test_aSignalNotInTheProfileIsSaidInWords() {
         save([rpm("missing", "Not in the mock", { signal: ["key:not_here"], unit: "kPa", above: 300 }),
               rpm("high", "High revs", { signal: ["id:1001"], unit: "RPM", above: 6000 })])
@@ -140,9 +127,6 @@ TestCase {
         compare(term.Accessible.description, "key:not_here")
     }
 
-    // Counts read one or many, never "(s)": Settings' Alerts row counts
-    // conditions, a record-only one too, and Import's question and note
-    // count the alerts they replace and read
     function test_countsReadOneOrMany() {
         save([rpm("high", "High revs", { signal: ["id:1001"], unit: "RPM", above: 6000 })])
         const page = settingsOf()
@@ -162,9 +146,6 @@ TestCase {
         compare(find(alerts, "alertSaveNote").text, "Imported 2 alerts.")
     }
 
-    // In imperial the list says a level in its signal's own decimals or as
-    // many as the level needs, and the editor keeps three, so a metric level
-    // left as it showed is saved back as it was
     function test_anImperialLevelReadsInItsSignalsDecimals() {
         save([rpm("fast", "Fast", { signal: ["id:3001"], unit: "km/h", above: 20 })])
         Bridge.unitSystem = 1
@@ -197,11 +178,6 @@ TestCase {
         verify(summary2.endsWith(" above 0" + Qt.locale().decimalPoint + "4 km/h"), summary2)
     }
 
-    // ---- The editor
-
-    // A row opens its alert; a change saved goes into the file through
-    // core, every key the page doesn't know kept, and Back returns to the
-    // list, which reads the file again; the row's box writes enabled alone
     function test_anEditRoundTripsThroughTheStore() {
         save([rpm("high", "High revs", { signal: ["id:1001"], unit: "RPM", above: 6000, clear: 5800 },
                   { notes: "kept", "for": 0.5 })], { "x-made-by": "a test" })
@@ -244,9 +220,6 @@ TestCase {
         verify(!("enabled" in stored().conditions[0]), "on is the default: the key goes")
     }
 
-    // A number of seconds past the three decimals shown keeps its value
-    // while its field reads as it opened: the editor reads unchanged, a
-    // Save of something else leaves it, and a field typed in takes the text
     function test_anUntouchedSecondsFieldKeepsItsStoredValue() {
         save([rpm("high", "High revs", { signal: ["id:1001"], unit: "RPM", above: 6000 },
                   { "for": 0.1234, clear_for: 2.00005, record: { before: 1.0001, after: 3.33333 } })])
@@ -274,9 +247,6 @@ TestCase {
         verify(c.record.after === 3.33333, String(c.record.after))
     }
 
-    // A group keeps its shape through an edit: its own keys beside its terms
-    // (notes, x-) stay in place under another join, and a group of one term
-    // stays a group; the editor reads unchanged as it opened
     function test_aGroupKeepsItsShapeThroughAnEdit_data() {
         const one = { signal: ["id:1001"], unit: "RPM", above: 6000 }
         return [{ tag: "own keys", join: true, keys: ["notes", "any", "x-tool"], group: "any", count: 2,
@@ -301,9 +271,6 @@ TestCase {
         }
     }
 
-    // A level typed in the display unit is stored in the def's: psi in,
-    // kPa in the file to six decimals, as the Dashboard's zones, psi
-    // shown again
     function test_aLevelTypedInPsiIsStoredInKpaAndShownBack() {
         save([rpm("boost", "Boost", { signal: ["id:11001"], unit: "kPa", above: 200, clear: 190 })])
         Bridge.unitSystem = 1
@@ -316,7 +283,6 @@ TestCase {
         find(editor, "alertSave").clicked()
         const c = stored().conditions[0]
         compare(c.when.unit, "kPa", "the file keeps the def's unit")
-        // Exactly: compare() passes numbers within 1e-5
         verify(c.when.above === 206.842719, "30 psi in kPa, six decimals: " + c.when.above)
         compare(c.when.above, DashboardEdit.roundStored(Bridge.decodedValue("kPa", 30)),
                 "the Dashboard's rounding")
@@ -327,9 +293,6 @@ TestCase {
                wordsOf(rowOf(page, 0), "alertSummary"))
     }
 
-    // A field that isn't a number is the page's to say; a condition core
-    // refuses is core's, without the line and column of text the page
-    // made; neither changes the saved file
     function test_aRefusedEditSaysWhyAndSavesNothing() {
         save([rpm("high", "High revs", { signal: ["id:1001"], unit: "RPM", above: 6000 })])
         const before = Bridge.conditionsText()
@@ -348,7 +311,6 @@ TestCase {
         compare(Bridge.conditionsText(), before, "the saved file stays")
     }
 
-    // Remove asks first; Keep it keeps it
     function test_removeAsksFirst() {
         save([rpm("a", "First", { signal: ["id:1001"], unit: "RPM", above: 6000 }),
               rpm("b", "Second", { signal: ["id:1001"], unit: "RPM", above: 7000 })])
@@ -363,7 +325,6 @@ TestCase {
         compare(page.pageKey, "alerts")
     }
 
-    // A link term is offered beside a signal's, and Add a term joins them
     function test_aLinkTermJoinsASignalsUnderAny() {
         const page = settingsOf()
         find(page, "alertAdd").clicked()
@@ -392,10 +353,6 @@ TestCase {
         compare(c.when.any[1], { link: "timeout" })
     }
 
-    // ---- Import and export
-
-    // Import asks before it replaces saved alerts; a file core refuses says
-    // so and leaves the saved one; one it takes replaces it
     function test_importAsksAndARefusedFileLeavesTheSavedOne() {
         save([rpm("high", "High revs", { signal: ["id:1001"], unit: "RPM", above: 6000 })])
         const before = Bridge.conditionsText()
@@ -428,9 +385,6 @@ TestCase {
         compare(wordsOf(rowOf(page, 1), "alertSummary"), "the link isn't OK")
     }
 
-    // A saved file core refuses at the start reads as none, JSON or not: no
-    // row, no Add, no gauge's draft; Import asks, Export writes the file as
-    // it is, Start again asks and replaces it
     function test_aSavedFileCoreRefusedOffersStartAgainAndExportsAsItIs_data() {
         return [{ tag: "valid JSON",
                   text: '{"havne_conditions":1,"conditions":[{"key":"a","name":"A","when":'
@@ -472,7 +426,6 @@ TestCase {
         verify(find(alerts, "alertAdd").enabled)
     }
 
-    // Add names its alert past the names saved, as core takes a name once
     function test_addNamesPastTheNamesTaken() {
         save([rpm("alert_2", "Alert 2", { signal: ["id:1001"], unit: "RPM", above: 6000 })])
         const page = settingsOf()
@@ -491,9 +444,6 @@ TestCase {
         compare(stored().conditions.map(c => c.name), ["Alert 2", "Alert 1"])
     }
 
-    // A name is counted in UTF-8 bytes, as core counts it: a gauge's long
-    // Norwegian label is cut to whole letters that fit and saves; a name
-    // typed past the bytes is the editor's to refuse
     function test_aNameIsCutAndCheckedInBytes() {
         compare(ConditionBook.nameBytes("Kjøl"), 5)
         const label = "ø".repeat(30) + " temp"
@@ -523,10 +473,6 @@ TestCase {
         compare(ConditionBook.newKey(long, ["x".repeat(31)]), "x".repeat(29) + "_2")
     }
 
-    // ---- From a gauge's levels
-
-    // Add from a signal's levels takes a gauge key's zone table: coolant's
-    // danger level as above, at danger, clearing inside it
     function test_addFromAGaugeKeysLevels() {
         const page = settingsOf()
         page.connectPart.uriField.text = "mock://demo"
@@ -547,8 +493,6 @@ TestCase {
         compare(stored().conditions[0].when.above, 115)
     }
 
-    // The alert a gauge's levels give: its danger above first, then its
-    // warning above, then the below ones, danger first; none without one
     function test_theLevelsGiveTheirAlert_data() {
         return [
             { tag: "danger above", levels: { warnFrom: 105, dangerFrom: 115, warnBelow: 20 },
@@ -577,8 +521,6 @@ TestCase {
         verify(!("for" in c), "nothing is held")
     }
 
-    // A cell's Alert reads its own levels, refs and unit; a cell with no
-    // level, and a blank, has none
     function test_aCellsAlertIsItsOwnLevels_data() {
         return [
             { tag: "danger above", options: { from: 0, to: 150, warnFrom: 105, dangerFrom: 115 },
@@ -630,9 +572,6 @@ TestCase {
         }
     }
 
-    // The draft a gauge opens is named and keyed among the saved alerts, a
-    // copy the gauge no longer reaches, and saved only by the editor's
-    // Save: a second Alert from the same gauge saves too
     function test_aGaugesDraftIsKeyedAmongTheSavedAndSavedOnlyBySave() {
         save([rpm("coolant", "Coolant", { signal: ["id:2001"], unit: "°C", above: 100 })])
         const page = settingsOf()
@@ -662,11 +601,7 @@ TestCase {
         compare(stored().conditions.map(c => c.name), ["Coolant", "Coolant 2", "Coolant 3"])
     }
 
-    // A gauge's Alert leaves an edit waiting in the editor and says why; an
-    // editor with nothing changed gives way; a full file says so
     function test_aGaugesDraftNeverReplacesAWaitingEdit() {
-        // The comparison before the signal: an editor left as it opened
-        // builds the same text
         save([{ key: "high", name: "High revs", when: { above: 6000, signal: ["id:1001"], unit: "RPM" },
                 alert: { level: "warning", banner: true } }])
         const page = settingsOf()
@@ -693,8 +628,6 @@ TestCase {
         compare(page.pageKey, "alerts")
     }
 
-    // A refusal in the editor stays the editor's, and the list's own goes
-    // when an editor opens: Cancel goes back to a list with no refusal on it
     function test_anEditorsRefusalIsNotLeftOnTheList() {
         save([rpm("high", "High revs", { signal: ["id:1001"], unit: "RPM", above: 6000 })])
         const page = settingsOf()
@@ -714,10 +647,6 @@ TestCase {
         verify(!find(find(page, "settingsAlertsPart"), "alertProblem").visible)
     }
 
-    // ---- With a session
-
-    // A save and an import under a session are judged at once: the new
-    // set's rows read their state
     function test_aSaveAndAnImportUnderASessionAreJudgedAtOnce() {
         save([rpm("high", "High revs", { signal: ["id:1001"], unit: "RPM", above: 100000 })])
         const page = settingsOf()
@@ -744,8 +673,6 @@ TestCase {
         compare(wordsOf(rowOf(page, 0), "alertName"), "Other")
     }
 
-    // Under a recording the set a session judges is held: a save and an
-    // import say the change waits for its end
     function test_aSaveAndAnImportUnderARecordingWaitForItsEnd() {
         save([rpm("high", "High revs", { signal: ["id:1001"], unit: "RPM", above: 6000 })])
         const page = settingsOf()
@@ -769,8 +696,6 @@ TestCase {
         compare(stored().conditions.map(c => c.key), ["one"], "the file is replaced at once")
     }
 
-    // A cell whose row's unit isn't the one its levels are in has no Alert;
-    // the note of a refused Alert goes with the cell
     function test_aMismatchedCellHasNoAlertAndANoteGoesWithItsCell() {
         const doc = DashboardBook.builtIn("desktop")
         doc.pages = [{ name: "Test", cells: [
@@ -792,8 +717,6 @@ TestCase {
         compare(page.alertNote, "", "another cell clears it")
     }
 
-    // A refused Alert's note goes once a later Alert from the same cell
-    // opens its draft, so the cell's panel shows no stale refusal
     function test_aRefusalsNoteGoesWhenALaterAlertOpens() {
         const full = []
         for (let i = 0; i < ConditionBook.maxConditions; ++i)

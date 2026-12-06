@@ -1,5 +1,3 @@
-// File/layer: tests/qml/tst_dashboard.qml | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.dashboard (test_qml)
 
 import QtCore
 import QtQuick
@@ -24,7 +22,6 @@ DashboardKit {
             compare("id:" + entry.id, entry.ref, label + ": by the mock's ID")
             compare(entry.name, gaugeSignals[label][1])
         }
-        // The first ref the set has wins; none of them, null
         const rpm = refsOf("Engine speed")
         verify(hub.lookup(["id:65535", rpm[0]]) === hub.lookup(rpm))
         compare(hub.lookup(["id:65535"]), null)
@@ -43,8 +40,6 @@ DashboardKit {
         verify(hub.lookup(rpm), "RPM is back with the mock set")
     }
 
-    // An entry carries the row's facts: the def's range (as displayed,
-    // following the unit system), its kind, and Live's state
     function test_hubEntryCarriesTheRowsFacts() {
         const hub = createTemporaryObject(hubComponent, testCase)
         connect("mock://demo")
@@ -69,8 +64,6 @@ DashboardKit {
         verify(rpm.ageMs >= 0)
     }
 
-    // A def with no range reaches the hub as NaN at both ends, beside a
-    // scaled def's finite range (a signal file's text and number)
     function test_aTextEntryHasNoRange() {
         const r = keptFile(JSON.stringify({
             havne_signals: 1, name: "Text and number", source: { name: "t" },
@@ -95,8 +88,6 @@ DashboardKit {
         fuzzyCompare(temp.rangeHigh, 215, 1e-9)
     }
 
-    // Each gauge waits for its signal's first value, then shows it at the
-    // signal's own decimal places, in its unit
     function test_gaugesShowTheirSignals() {
         const page = createTemporaryObject(pageComponent, testCase)
         const hub = createTemporaryObject(hubComponent, testCase)
@@ -107,7 +98,6 @@ DashboardKit {
             compare(all[label].valueText, "—", label)
         }
         connect("mock://demo")
-        // connectSession returns before the first 100 ms batch is applied
         for (const label in gaugeSignals) {
             compare(all[label].note, "waiting for data", label)
             compare(all[label].hasValue, false, label)
@@ -157,7 +147,6 @@ DashboardKit {
         compare(all["Battery"].unit, "V")
         compare(all["Lambda"].unit, "\u03BB")
         compare(all["Boost"].unit, "psi")
-        // -14.5 and 29 psi, the dial's ends snapped to its tick step
         compare(all["Boost"].from, -15)
         compare(all["Boost"].to, 30)
 
@@ -174,16 +163,12 @@ DashboardKit {
             compare(all[label].valueText, "—", label)
         }
 
-        // Back to a profile that has them: the same gauges read again
         cleanup()
         connect("mock://demo")
         tryVerify(() => Object.keys(gaugeSignals).every(label => all[label].hasValue),
                   3000, "the same gauges read again")
     }
 
-    // The demo car answers Service 01 from its drive cycle: under obd2
-    // each built-in gauge gets a value, Boost from MAP and baro, and none
-    // reads "not sent by this ECU"
     function test_theDemoCarsGaugesGetValuesUnderObd2() {
         const page = createTemporaryObject(pageComponent, testCase)
         const all = gauges(page)
@@ -205,9 +190,6 @@ DashboardKit {
         compare(boost.ref, "id:7011")
     }
 
-    // The refs the default pick takes from the page (pickRefs): one list
-    // for each cell of every page, each holding the cell's refs and their
-    // counterparts in the built-in sets, a blank cell's none
     function test_thePicksRefsAreEachCellsLookupRefs() {
         const page = pageOf({}, docOf([
             { kind: "digital", w: 2, h: 4, label: "Engine", refs: ["id:7003"] },
@@ -219,9 +201,6 @@ DashboardKit {
         compare(page.pickRefs[1].length, 0, "a blank cell picks nothing")
     }
 
-    // A set registered with no signal file (the mock's, copied and
-    // renamed) has no refs (ADR-0057): its rows show in Live, but no
-    // gauge binds them, though they carry the mock's IDs
     function test_aSetWithNoFileHasNoRefs() {
         const profile = Harness.registerRenamedMock()
         verify(profile !== "", "the renamed set registers")
@@ -243,10 +222,6 @@ DashboardKit {
         }
     }
 
-    // A gauge binds by ref, never by name: under a signal file extending
-    // obd2 whose own defs take the tach's label ("Engine speed") and a
-    // name like obd2's def ("Rpm"), the tach reads obd2's def by its ID, and
-    // the file's defs are theirs by key (a file's "RPM" would replace obd2's)
     function test_aGaugeBindsByRefNotByName() {
         const r = keptFile(JSON.stringify({
             havne_signals: 1, name: "Named alike", source: { name: "t" },
@@ -274,9 +249,6 @@ DashboardKit {
                 Number(rpm.value).toLocaleString(Qt.locale(), 'f', rpm.decimals))
     }
 
-    // A file's def that replaced a base one by name has the base's ID: a cell
-    // that named the base def by ID reads the file's def, and so does one that
-    // names it by key
     function test_aReplacingDefIsFoundByTheBaseIdAndByKey() {
         const r = keptFile(JSON.stringify({
             havne_signals: 1, name: "Replaces", source: { name: "t" },
@@ -298,9 +270,6 @@ DashboardKit {
         compare(hub.lookup(["id:7003"]).name, "RPM")
     }
 
-    // The engine start replayed at 100x, so each 100 ms window covers
-    // 10 s of the recording: the tach holds the recording's peak, the
-    // bench sheet's 1,261, though its window doesn't end on it
     function test_peakHoldKeepsAPeakInsideAWindow() {
         const page = createTemporaryObject(pageComponent, testCase)
         const tach = gauges(page)["Engine speed"]
@@ -313,9 +282,6 @@ DashboardKit {
         verify(tach.lowValue < tach.peakValue)
     }
 
-    // A gauge without its signal names the vehicle's set that has it while
-    // the session reads another, else the profile the session reads, by
-    // the name the user knows it by
     function test_aGaugeWithoutItsSignalNamesWhatHasIt() {
         const file = { havne_signals: 1, name: "Extras", source: { name: "t" },
                        ecus: [{ id: "pcm", rx: "7E8" }],
@@ -337,8 +303,6 @@ DashboardKit {
         tryVerify(() => a.note === "needs Extras", 3000, "the vehicle's file has it: " + a.note)
         compare(z.note, "not in mock", "no set has it")
 
-        // A set named as the session's profile is (another variant of the
-        // same plugin) is named by its variant alone
         page.profileNames = { [r.profile]: "Extras", "mock": "Extras" }
         page.pickedSets = [{ profile: r.profile, name: "Extras", variant: "v2" }]
         tryVerify(() => a.note === "needs variant v2", 3000, a.note)
@@ -353,9 +317,6 @@ DashboardKit {
         verify(a.note.indexOf("needs") < 0 && a.note.indexOf("not in") < 0, "read here: " + a.note)
     }
 
-    // A phone on its side: the page beside the sidebar is narrow and
-    // short, and each dial is sized to the width, so it would be taller
-    // than the page (docs/bench-sessions/2026-10-28-android-2.md)
     function test_aWholeDialFitsAShortPage() {
         const page = createTemporaryObject(pageComponent, testCase,
                                            { width: 500, height: 300 })

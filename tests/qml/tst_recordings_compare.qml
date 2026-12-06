@@ -1,5 +1,3 @@
-// File/layer: tests/qml/tst_recordings_compare.qml | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.recordings_compare (test_qml)
 
 import QtQuick
 import QtTest
@@ -10,8 +8,6 @@ RecordingsKit {
     id: testCase
     name: "Recordings"
 
-    // A values recording of `count` number signals, each sampled ten times
-    // a second for a minute (600 rows a signal), and its row
     function denseRecording(name, count) {
         const folder = Harness.writeFramesRecording(name, 1, 10000)
         verify(folder !== "", "the folder is made")
@@ -33,10 +29,6 @@ RecordingsKit {
                  profile: "test" }
     }
 
-    // Columns stay narrower than a second while the rows a frame draws (the
-    // plotted signals', both recordings' together) fit rawRowsPerFrame,
-    // whatever the signals not plotted add, and go a second wide past it or
-    // once either recording's rows in view outgrow the reader's cache
     function test_columnsGoASecondWideByTheRowsAFrameDraws() {
         const one = denseRecording("dense-one", 40)
         const two = denseRecording("dense-two", 40)
@@ -61,15 +53,12 @@ RecordingsKit {
         page.plotted = first(40)
         verify(columnMs() >= 1000, "all forty, 24,000 rows: " + columnMs() + " ms a column")
 
-        // The cache's bound counts every signal's rows, plotted or not
         page.plotted = first(2)
         page.rawRowsCached = 20000
         verify(columnMs() >= 1000, "24,000 rows held against 20,000: " + columnMs() + " ms a column")
         page.rawRowsCached = 30000
         verify(columnMs() < 1000, "and against 30,000: " + columnMs() + " ms a column")
 
-        // Compared, the rows drawn are both recordings'; the rows held are
-        // each reader's own
         page.comparePart.compareWith(two)
         tryVerify(() => page.compareAligned, 10000, "the compared recording opens")
         compare(page.seriesPart.series(400).filter(s => s.dash !== undefined).length, 2, "both are drawn dashed")
@@ -80,11 +69,6 @@ RecordingsKit {
         verify(columnMs() < 1000, "twenty alone, 12,000: " + columnMs() + " ms a column")
     }
 
-    // A comparison's difference is the compared recording's mean less this
-    // one's over one stretch of the axis in both. A recording against
-    // itself half a second later, aligned, shows none, in columns of a
-    // second or more (where the traces drawn hold each recording's own
-    // whole seconds, half a second apart) and in narrower ones
     function test_aRecordingAgainstItselfHalfASecondLaterShowsNoDifference() {
         const here = swingRecording("swing", 0, 0, "rpm")
         const later = swingRecording("swing-later", 500, 0, "rpm")
@@ -98,7 +82,6 @@ RecordingsKit {
         picks[rpm] = true
         page.plotted = picks
         const box = find(page, "compareDifference")
-        // The difference of the grid the chart draws, once it is read
         const differenceTrace = () => {
             let trace
             tryVerify(() => {
@@ -109,7 +92,6 @@ RecordingsKit {
             return trace
         }
         const columnMs = trace => (trace.columns.t1 - trace.columns.t0) / trace.columns.lows.length
-        // The columns holding a difference, and how far the farthest is from `from`
         const judged = (trace, from) => {
             let count = 0, most = 0
             for (let c = 0; c < trace.columns.lows.length; ++c) {
@@ -135,7 +117,6 @@ RecordingsKit {
         box.toggled()
         verify(page.differenceShown && box.checked)
 
-        // The whole ten minutes: columns of more than a second
         page.cursorsPart.showAll()
         let trace = differenceTrace()
         verify(columnMs(trace) >= 1000, columnMs(trace) + " ms a column")
@@ -144,8 +125,6 @@ RecordingsKit {
         let found = judged(trace, 0)
         verify(found.count > 100, "columns holding both: " + found.count)
         verify(found.most < 1e-6, "a difference of " + found.most + " between the same samples")
-        // What the chart draws there can't give it: the dashed trace holds
-        // the copy's own whole seconds, half a second from this one's
         const all = page.seriesPart.series(400)
         const mine = all.find(s => s.dash === undefined && s.pane === undefined).columns
         const dashed = all.find(s => s.dash !== undefined).columns
@@ -157,7 +136,6 @@ RecordingsKit {
         }
         verify(apart > 1, "the drawn columns differ by " + apart)
 
-        // Zoomed in: columns under a second
         page.cursorsPart.setView(100000, 120000)
         trace = differenceTrace()
         verify(columnMs(trace) < 1000, columnMs(trace) + " ms a column")
@@ -165,7 +143,6 @@ RecordingsKit {
         verify(found.count > 20, "columns holding both: " + found.count)
         verify(found.most < 1e-6, "a difference of " + found.most + " between the same samples")
 
-        // Switched off, the answer isn't drawn; on again, the one it held is
         const panes = () => page.seriesPart.series(400).filter(s => s.pane !== undefined).length
         box.toggled()
         verify(!page.differenceShown && !box.checked)
@@ -173,13 +150,10 @@ RecordingsKit {
         box.toggled()
         verify(page.differenceShown && box.checked)
         compare(panes(), 1, "switched on again")
-        // Lined up another way, the answer for the offset before isn't drawn
         page.comparePart.setAlignOn("start")
         compare(page.compareOffsetMs, 0)
         compare(panes(), 0, "an answer for another offset")
 
-        // A recording 100 rpm higher is 100 higher in every column: the
-        // compared one less this one
         page.comparePart.compareWith(higher)
         compare(page.difference, null, "the recording before's difference goes with it")
         tryVerify(() => page.compareAligned, 10000, "the compared recording opens")
@@ -192,15 +166,12 @@ RecordingsKit {
         verify(found.count > 100, "columns holding both: " + found.count)
         verify(found.most < 1e-6, found.most + " from 100")
 
-        // This recording opened again drops the answer too: its values can
-        // be another decode's
         verify(page.difference !== null)
         page.openPart.open(here)
         compare(page.difference, null, "this recording's answer goes with it")
         tryVerify(() => find(page, "recordingInfo").visible, 10000, "it opens again")
         page.plotted = picks
 
-        // The same name in another unit is nothing to subtract
         page.comparePart.compareWith(other)
         tryVerify(() => page.compareAligned, 10000, "the compared recording opens")
         compare(page.seriesPart.differencePairs().length, 0)
@@ -216,9 +187,6 @@ RecordingsKit {
         return page.seriesPart.series(400).filter(s => s.pane !== undefined).length
     }
 
-    // A view that refuses a difference's ask answers nothing, so nothing is
-    // waited for: the grid is asked once more at a later paint and then
-    // left. Another grid, with the view able again, is asked and answered
     function test_aRefusedDifferenceAskIsAskedOnceMoreThenLeft_data() {
         return [ { tag: "this recording", view: "recordingView" },
                  { tag: "the compared one", view: "compareView" } ]
@@ -251,9 +219,6 @@ RecordingsKit {
         compare(differencePanes(page), 1)
     }
 
-    // An ask a view's task has no memory for is answered empty: the page
-    // stops waiting, draws no difference for that grid and doesn't ask for
-    // it again. Another grid, with memory again, is answered
     function test_aLostDifferenceAskIsAnsweredEmptyAndNotAskedAgain_data() {
         return [ { tag: "this recording", view: "recordingView" },
                  { tag: "the compared one", view: "compareView" } ]
@@ -312,9 +277,6 @@ RecordingsKit {
         compare(page.viewT1, 30000)
     }
 
-    // Aligned on a rise, a marker or the UTC starts, where havne-cli view
-    // lines the two pulls up (tests/golden/cli/view-rise.jsonl: 14.6 s and
-    // 24.6 s; view-marker.jsonl; view-utc.jsonl: 90 s apart)
     function test_theAlignmentsAreHavneClisOwn() {
         const page = openEarly()
         page.comparePart.compareWith(lateRow)
@@ -333,8 +295,6 @@ RecordingsKit {
         compare(page.viewT1, 30000)
         verify(status.text.indexOf("at 14.6 s here and 24.6 s there") > 0, status.text)
 
-        // One pull, ten seconds apart: at the cursor the two agree, and
-        // before the first's start only the compared one has values
         const rpm = find(page, "signalRows").model.find(s => s.name === "RPM").index
         page.cursorsPart.setCursor(14600)
         compare(page.compareReadout[rpm].text, page.readout[rpm].text)
@@ -346,7 +306,6 @@ RecordingsKit {
         verify(page.readout[rpm] === undefined, "nothing of the first's yet")
         verify(page.compareReadout[rpm].atMs >= 0)
 
-        // Its hysteresis keeps 2010 from being found (view-unaligned.jsonl)
         page.alignHysteresis = 30
         page.alignLevel = 2010
         verify(!page.compareAligned)
@@ -366,7 +325,6 @@ RecordingsKit {
         page.comparePart.setAlignOn("start")
         compare(page.compareOffsetMs, 0)
 
-        // Back to the list ends the comparison and its alignment
         find(page, "backToList").clicked()
         verify(!page.comparing)
         compare(page.alignOn, "start")
@@ -398,13 +356,11 @@ RecordingsKit {
         compare(here.textAt(1), "Pull 2 here · 31.0 s · 4.0 s")
         compare(there.textAt(0), "Pull 1 there · 12.3 s · 5.6 s")
 
-        // The first of each to begin with: 18.002 s here on 12.301 s there
         verify(page.compareAligned)
         compare(page.compareOffsetMs, 18002 - 12301)
         verify(status.text.indexOf("aligned on pull 1 here and pull 1 there, at 18.0 s here and 12.3 s there") > 0,
                status.text)
 
-        // The box shows the page's place before any pick is made in it
         page.alignPullHere = 1
         compare(here.currentIndex, 1)
         compare(page.compareOffsetMs, 31002 - 12301)
@@ -412,14 +368,12 @@ RecordingsKit {
         compare(here.currentIndex, 0)
         compare(page.compareOffsetMs, 18002 - 12301)
 
-        // The second here, the pull in top gear: the golden's two starts
         here.currentIndex = 1
         here.activated(1)
         compare(page.alignPullHere, 1)
         verify(page.compareAligned)
         compare(page.compareOffsetMs, 31002 - 12301)
         verify(status.text.indexOf("pull 2 here and pull 1 there, at 31.0 s here") > 0, status.text)
-        // The boxes follow the page's choice, set from anywhere
         page.alignPullHere = 0
         compare(here.currentIndex, 0)
         compare(page.compareOffsetMs, 18002 - 12301)
@@ -427,8 +381,6 @@ RecordingsKit {
         compare(here.currentIndex, 1)
         compare(here.currentText, "Pull 2 here · 31.0 s · 4.0 s")
         compare(page.compareOffsetMs, 31002 - 12301)
-        // An ask that failed is said as that, never as a recording with
-        // no pull
         page.pullsThereFailed = true
         page.comparePart.align()
         verify(!page.compareAligned)
@@ -442,12 +394,10 @@ RecordingsKit {
         page.pullsHereFailed = false
         page.comparePart.align()
         verify(page.compareAligned)
-        // At the pulls' start the compared one reads its own start
         const rpm = find(page, "signalRows").model.find(s => s.name === "RPM").index
         page.cursorsPart.setCursor(31002)
         compare(page.compareReadout[rpm].atMs, 12300, "pull-early's sample in force at its pull's start")
 
-        // A recording with no pull says so and isn't drawn: the cruise
         page.comparePart.stopComparing()
         page.comparePart.compareWith({ title: "Cruise", uri: "", folder: Harness.recordingFixtures + "/cruise",
                            source: "", profile: "test" })
@@ -457,7 +407,6 @@ RecordingsKit {
         verify(!there.enabled, "nothing to choose there")
         compare(page.alignPullHere, 1, "this recording's choice is kept")
 
-        // Another alignment leaves the pulls; back to the list forgets them
         page.comparePart.setAlignOn("start")
         verify(page.compareAligned)
         verify(!here.visible)
@@ -467,9 +416,6 @@ RecordingsKit {
         compare(page.alignPullHere, 0)
     }
 
-    // Aligned on the engine starts where havne-cli view lines them up, and
-    // a clear word when either has none: pull-early's engine runs from its
-    // first sample
     function test_theEngineStartsAlignAsHavneClisDo() {
         const page = createPage()
         page.recordings = [startLateRow, startEarlyRow, earlyRow, lateRow]

@@ -1,5 +1,3 @@
-// File/layer: tests/qml/tst_home.qml | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.home (test_qml)
 
 import QtQuick
 import QtTest
@@ -18,7 +16,6 @@ TestCase {
         failOnWarning(/^qrc:\/qt\/qml\/App\//)
     }
 
-    // A singleton's state, shared by every case
     function cleanup() {
         Theme.developerMode = false
         Theme.compact = false
@@ -41,7 +38,6 @@ TestCase {
         return item
     }
 
-    // Under the window's root, so visible reads the page's own
     function createPage(w, h) {
         const page = createTemporaryObject(pageComponent, testCase.parent,
                                            { width: w, height: h })
@@ -49,7 +45,6 @@ TestCase {
         return page
     }
 
-    // The visible items under item whose right edge lies past page's
     function pastTheEdge(item, page, out) {
         for (let i = 0; i < item.children.length; ++i) {
             const child = item.children[i]
@@ -64,9 +59,6 @@ TestCase {
         return out
     }
 
-    // With no session Home is the connect list: the recent addresses and
-    // the adapters, in a column at most 560 wide, under the logo and the
-    // app's name
     function test_homeIsTheConnectList() {
         const page = createPage(1280, 720)
         page.recents = ["elm327://COM9"]
@@ -91,9 +83,6 @@ TestCase {
                "above the list")
     }
 
-    // A row Settings has a word for says the plugin a connect reads:
-    // after its kind on the desktop, in the kind's place on the compact
-    // form, and in the row's spoken name; a row with none is as it was
     function test_aRowSaysThePluginItsConnectReads() {
         const page = createPage(1280, 720)
         page.recents = ["elm327://COM9"]
@@ -115,8 +104,6 @@ TestCase {
         compare(find(plain, "connectRowKind").text, "Serial port")
         Theme.compact = false
 
-        // A long name is cut inside the row, and the address beside it
-        // stays whole
         page.profileWords = { "elm327://COM9": "obd2 + " + "A plugin with a long name ".repeat(8) }
         const kind = find(recent, "connectRowKind")
         tryVerify(() => kind.truncated, 2000, "the word is cut")
@@ -128,7 +115,6 @@ TestCase {
         verify(!address.truncated)
     }
 
-    // The session card names a plugin's profile by the plugin's name
     function test_theSessionDetailNamesTheVehicleAndPlugin() {
         const page = createPage(1280, 720)
         page.profileNames = { "plugin.daily-extras.base": "Daily driver extras" }
@@ -137,8 +123,6 @@ TestCase {
         compare(page.profileOf("elm327://COM3?profile=plugin.gone.base"), "plugin.gone.base")
         compare(page.profileOf("mock://demo"), "default")
 
-        // A plugin's session reads as the vehicle then the plugin; any other
-        // keeps "Profile X" and the vehicle after it
         const card = find(page, "homeSession")
         const detail = find(card, "homeSessionDetail")
         page.profileNames = { "mock": "Daily driver extras" }
@@ -152,7 +136,6 @@ TestCase {
         Bridge.vehicleLabel = ""
     }
 
-    // Connect hands Main the chosen row; a tapped one is the choice
     function test_homeConnectsTheChosenRow() {
         const page = createPage(1280, 720)
         page.recents = []
@@ -170,8 +153,6 @@ TestCase {
         compare(connectSpy.signalArguments[0][0], "elm327://COM3")
     }
 
-    // A session turns the list into the session's card: the state, the
-    // address, the profile, Dashboard and a quiet Disconnect
     function test_homeShowsTheSessionOnceConnected() {
         const page = createPage(1280, 720)
         const card = find(page, "homeSession")
@@ -192,7 +173,6 @@ TestCase {
         tryVerify(() => !card.visible && find(page, "homeConnectList").visible, 5000, "the list again")
     }
 
-    // The card's address leaves the profile to its detail line
     function test_theSessionCardsAddressDropsTheProfile() {
         const page = createPage(1280, 720)
         const card = find(page, "homeSession")
@@ -203,8 +183,6 @@ TestCase {
                find(card, "homeSessionDetail").text)
     }
 
-    // Held still, in front of the user (the offscreen window may not count
-    // as active)
     function stillPage() {
         const page = createTemporaryObject(pageComponent, testCase.parent,
                                            { width: 1280, height: 720, animated: false })
@@ -213,8 +191,6 @@ TestCase {
         return page
     }
 
-    // The first time Home shows, the logo sweeps to the redline and back
-    // to idle, as a cluster does at ignition; never again after
     function test_homesLogoSweepsOnceThenIdles() {
         const page = stillPage()
         const logo = find(page, "homeLogo")
@@ -231,8 +207,6 @@ TestCase {
         verify(logo.live && !logo.sweeping, "shown again: no second sweep")
     }
 
-    // The logo moves only while Home shows, the app is in front and nothing
-    // holds it still
     function test_homesLogoRunsOnlyOnScreenAndInFront() {
         const page = stillPage()
         const logo = find(page, "homeLogo")
@@ -254,7 +228,6 @@ TestCase {
         compare(logo.rpm, logo.idle, "still while off screen")
     }
 
-    // Between blips the needle holds still at idle: nothing hunts
     function test_homesLogoHoldsStillAtIdleBetweenBlips() {
         const page = stillPage()
         const logo = find(page, "homeLogo")
@@ -292,5 +265,4 @@ TestCase {
         verify(flick.contentHeight >= column.y + column.height,
                "the page scrolls to the column's end: " + flick.contentHeight)
     }
-
 }

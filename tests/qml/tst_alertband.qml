@@ -1,18 +1,13 @@
-// File/layer: tests/qml/tst_alertband.qml | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.alertband
 
 import QtQuick
 import QtTest
 import App
 
-// The alert band over a ListModel of ConditionModel's roles, its clock
-// Theme.now's; one case through the bridge's own model on mock://demo
 TestCase {
     id: testCase
     name: "AlertBand"
     when: windowShown
 
-    // Theme.now's ms while a case runs
     property real clock: 1700000000000
 
     function usePalette(name) {
@@ -61,12 +56,10 @@ TestCase {
         settle(b)
         return { model: m, band: b }
     }
-    // The band's own Qt.callLater, then a look at the clock now
     function settle(b) {
         wait(0)
         b.recompute()
     }
-    // Row i fires: ON, its count up, at the clock's time
     function fire(t, i) {
         t.model.setProperty(i, "state", "on")
         t.model.setProperty(i, "fired", t.model.get(i).fired + 1)
@@ -140,8 +133,6 @@ TestCase {
         verify(!timer.running, "no floor to wait for while ON")
     }
 
-    // A state that turns ON before its row reads live (one change bringing
-    // both, the state first) is a firing still: its floor runs from then
     function test_aStateOnBeforeLiveStartsItsFloor() {
         const t = made([row("a", "warning")])
         fire(t, 0)
@@ -248,7 +239,6 @@ TestCase {
             verify(find(t.band, name).Accessible.ignored, name + " is no node of its own")
     }
 
-    // The bridge's model on the demo: a banner alert on its RPM reaches the band
     function test_theDemosRpmAlertReachesTheBand() {
         Theme.now = () => new Date()
         const saved = Bridge.saveConditions(

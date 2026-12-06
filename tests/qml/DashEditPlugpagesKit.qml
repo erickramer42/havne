@@ -1,5 +1,3 @@
-// File/layer: tests/qml/DashEditPlugpagesKit.qml | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.dashedit (tst_dashedit.qml; test_qml)
 
 import QtQuick
 import QtQuick.Controls
@@ -7,8 +5,6 @@ import QtTest
 import App
 import AppTest
 
-// The Add page list's section of the pages a plugin carries (ADR-0052's
-// appendix on pages): a page is the user's copy, whole
 DashEditKit {
     id: testCase
     name: "DashboardEditPluginPages"
@@ -17,9 +13,6 @@ DashEditKit {
         return { format: 2, form: form, pages: [{ name: name, cells: refs.map((r, i) => ({
             kind: "digital", w: 3, h: 9, label: "Cell " + i, refs: [r], unit: "", options: {} })) }] }
     }
-    // A packed plugin with two variants (base has oil, turbo adds boost), a
-    // phone page and a desktop page; the desktop page reads both signals
-    // `pages` replaces the phone and desktop pages' own text where given
     function packedText(id, name, pages) {
         const sig = (key, number) => ({ key: key, name: key, ecu: "pcm",
                                         read: { service: "22", number: number }, field: { byte: 0 } })
@@ -44,7 +37,6 @@ DashEditKit {
         compare(p.profiles.length, 2, "the cases read profiles[0] as base and [1] as turbo")
         return p
     }
-    // A page of this vehicle's picks, the plugin's variants named by profile
     function pageWithPicks(props, picks) {
         const page = storedPageOf(props, docOf([cellOf("A")]))
         let v = VehicleBook.add(VehicleBook.empty(), "Car")
@@ -110,7 +102,6 @@ DashEditKit {
 
     function test_aPageNamingASignalTheVehicleLacksIsAddedAndSaysSo() {
         const p = importPlugin("paged", "Paged")
-        // base has oil only: the cell reading boost alone has no pick
         const page = pageWithPicks({}, [p.profiles[0]])
         verify(Bridge.pluginPageText("paged", 1) !== "")
         openList(page)
@@ -119,13 +110,11 @@ DashEditKit {
         compare(page.layoutFilePart.layoutNote,
                 "Added the page Engine from the plugin Paged. 1 gauge reads a signal none of the vehicle's "
                 + "picked plugins has: pick the plugin's variant under Signals")
-        // A vehicle that picks turbo has both
         page.destroy()
         const turbo = pageWithPicks({}, [p.profiles[1]])
         openList(turbo)
         click(turbo, "plugpage_0_1")
         compare(turbo.layoutFilePart.layoutNote, "Added the page Engine from the plugin Paged")
-        // Several gauges without their signal are counted
         const boosty = importPlugin("boosty", "Boosty", { desktop: pageJson("desktop", "Engine", ["key:boost", "key:boost"]) })
         const counted = pageWithPicks({}, [boosty.profiles[0]])
         openList(counted)
@@ -158,8 +147,6 @@ DashEditKit {
         verify(page.layoutFilePart.layoutNoteBad)
     }
 
-    // Core refuses a page file of two pages at the import, so the text is
-    // handed over directly: one page is added, two (or none) are not
     function test_aTextOfTwoPagesAddsNothing() {
         const page = pageWithPicks({}, [])
         page.startEditing()
@@ -206,8 +193,6 @@ DashEditKit {
         verify(find(page, "plugpage_name_0").width > 0)
     }
 
-    // A name from a file is text, never markup: an <img> in it would make
-    // the engine fetch the URL
     function test_aPluginsNameIsDrawnAsTextAndFetchesNothing() {
         const port = Harness.startListener()
         verify(port > 0, "the listener is up")
@@ -219,10 +204,7 @@ DashEditKit {
         const label = find(page, "plugpage_name_0")
         compare(label.text, name)
         compare(label.textFormat, Text.PlainText)
-        // The button of a page shows the page's own name the same way
         compare(find(page, "plugpage_0_0").contentItem.textFormat, Text.PlainText)
-        // And the engine itself refuses the network: an image asked of
-        // the listener fails without a connection
         const probe = Qt.createQmlObject("import QtQuick; Image { asynchronous: true; source: \"" + url + "\" }", testCase)
         tryVerify(() => probe.status === Image.Error, 5000)
         compare(Harness.listenerConnections(), 0, "no connection reached the listener")
@@ -244,7 +226,6 @@ DashEditKit {
     }
 
     function test_aPageThatDoesntReadIsNotListed() {
-        // A name the book refuses drops the page, so the text reads as no page at all
         const bad = pageJson("desktop", "Engine", ["key:oil"])
         bad.pages[0].name = 5
         importPlugin("broken", "Broken", { desktop: bad })
@@ -268,5 +249,4 @@ DashEditKit {
         verify(page.layoutFilePart.layoutNote.indexOf("left out because they couldn't be read") >= 0,
                page.layoutFilePart.layoutNote)
     }
-
 }

@@ -1,5 +1,3 @@
-// File/layer: tests/qml/tst_recordings_stretches.qml | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.recordings_stretches (test_qml)
 
 import QtQuick
 import QtTest
@@ -22,8 +20,6 @@ RecordingsKit {
         return page
     }
 
-    // The Jump row steps between a recording's pulls: the stretch in view
-    // with a margin, the cursor at its start, and where it is said
     function test_theJumpRowStepsBetweenPulls() {
         const page = openTwice()
         compare(page.comparePart.stretchesOf("pull").length, 2)
@@ -48,14 +44,10 @@ RecordingsKit {
         compare(page.cursorMs, 18002)
         compare(status.text, "Pull 1 of 2 · 18.0 s")
 
-        // A cursor moved off the stretch's start puts the counts back
         page.cursorsPart.setCursor(25000)
         compare(status.text, "2 pulls · No cruise found")
     }
 
-    // A recording with neither a throttle nor an engine-load signal has no
-    // pull to find at any level, and the Jump row says that, not just "No pull
-    // found" (the findings fixture holds an engine speed alone)
     function test_theJumpRowSaysWhyARecordingWithNoThrottleOrLoadHasNoPull() {
         const page = openOnly(findingsRow)
         tryVerify(() => page.stretchList !== null, 10000, "the stretches arrive")
@@ -65,8 +57,6 @@ RecordingsKit {
                 "No pull found (no throttle or load signal) · No cruise found")
     }
 
-    // On a phone the row keeps its plain words, so it stays one line at any
-    // font, and the reason is the label's spoken name
     function test_thePhonesJumpRowKeepsItsPlainWordsAndSpeaksTheReason() {
         const page = openOnly(findingsRow)
         tryVerify(() => page.stretchList !== null, 10000, "the stretches arrive")
@@ -81,8 +71,6 @@ RecordingsKit {
         }
     }
 
-    // The Stretches panel asks again with its levels, shows core's defaults in
-    // its fields, and goes back to them
     function test_theStretchesPanelReasksWithItsLevels() {
         const page = openTwice()
         compare(page.comparePart.stretchesOf("pull").length, 2)
@@ -108,9 +96,6 @@ RecordingsKit {
                   "the defaults find the two again")
     }
 
-    // Where a pull ends: at the throttle's lift unless the panel's choice
-    // says top speed, asked at its tap, kept with the levels, and Defaults
-    // puts the lift back. pull-twice's throttle lifts 2 ms after speed tops
     function test_thePanelChoosesWhereAPullEnds() {
         const page = openTwice()
         compare(page.comparePart.stretchesOf("pull").map(s => s.toMs), [25002, 35002], "the lift")
@@ -132,8 +117,6 @@ RecordingsKit {
         compare(page.stretchRules.pullEnd, undefined)
     }
 
-    // A stored end that is no word of the choice reads as the lift, with no
-    // refusal; a stored top speed opens selected
     function test_aStoredPullEndIsReadAsTheLiftUnlessItIsTopSpeed() {
         setStoredRules("{\"pullEnd\": \"sideways\"}")
         let page = openTwice()
@@ -148,14 +131,10 @@ RecordingsKit {
         verify(find(page, "pullEnd_topSpeed").selected, "the panel shows the stored end")
     }
 
-    // The name the Stretches panel gives a rule: core's refusal and the panel's own
-    // words say the rule by it
     function fieldName(page, key) {
         return find(page, "stretchesPanel").fields.find(f => f.key === key).name
     }
 
-    // A refused level says why under the fields and leaves the earlier answer;
-    // text that is no number is said at once, with no ask
     function test_aRefusedLevelSaysWhyAndLeavesTheListAlone() {
         const page = openTwice(true)
         const problem = find(page, "stretchesProblem")
@@ -185,9 +164,6 @@ RecordingsKit {
         return page.recording.signalList.find(s => s.index === row).name
     }
 
-    // A plotted signal can be moved to a pane of its own from its row or its
-    // label; the arrangement is kept with the recording, another recording
-    // opens with the panes its units make, and By unit puts the signal back
     function test_aSignalMovedToANewPaneIsKeptWithItsRecording() {
         const page = openEarly()
         const restore = growWindow(page)
@@ -204,31 +180,25 @@ RecordingsKit {
             compare(page.paneMenuItems[4].text, "New pane")
             const mine = chart.drawn.panes[chart.drawn.traces[0].pane].key
             page.panesPart.choosePane("new")
-            // The signal was alone in its pane: the pane it left goes
             tryVerify(() => chart.drawn.panes.some(p => p.key === "own:1"), 5000, "a pane of its own")
             compare(chart.drawn.panes.length, 3)
             verify(!chart.drawn.panes.some(p => p.key === mine), "its old pane is gone")
             compare(page.viewAssign[name], "own:1")
             tryVerify(() => storedViews().indexOf("own:1") >= 0, 3000, "kept in the settings")
 
-            // Closed and opened again: the arrangement is back
             page.openPart.backToList()
             page.openPart.open(earlyRow)
             tryVerify(() => find(page, "signalRows").visible, 10000, "the recording opens")
             tryVerify(() => chart.drawn && chart.drawn.panes.some(p => p.key === "own:1"), 5000, "the pane again")
             compare(page.viewAssign[name], "own:1")
 
-            // Another recording opens with the default panes
             page.openPart.backToList()
             page.openPart.open(lateRow)
             tryVerify(() => find(page, "signalRows").visible, 10000, "the other recording opens")
-            // The first recording's chart also has three panes, one of them own:1:
-            // only the other recording's chart has three and none of that key
             tryVerify(() => chart.drawn && chart.drawn.panes.length === 3
                       && !chart.drawn.panes.some(p => p.key === "own:1"), 5000, "the units' three panes")
             compare(Object.keys(page.viewAssign).length, 0)
 
-            // By unit puts the signal back
             page.openPart.backToList()
             page.openPart.open(earlyRow)
             tryVerify(() => find(page, "signalRows").visible, 10000, "the first opens again")
@@ -243,7 +213,6 @@ RecordingsKit {
         }
     }
 
-    // A signal joins another's pane by its key
     function test_aSignalCanJoinAnotherPane() {
         const page = openEarly()
         const restore = growWindow(page)
@@ -262,8 +231,6 @@ RecordingsKit {
         }
     }
 
-    // A damaged text, an entry with a bad share and a name the recording
-    // lacks leave the panes the units make
     function test_aDamagedViewsTextOrAMissingNameLeavesTheDefaultPanes_data() {
         return [ { tag: "not json", text: "not json" },
                  { tag: "a bad share", text: JSON.stringify({ "pull-early": { used: 1, shares: { "3": [1, 2] } } }) },
@@ -282,8 +249,6 @@ RecordingsKit {
         }
     }
 
-    // An open of a recording with a kept arrangement stamps it used; a
-    // recording with none writes nothing
     function test_openingARecordingStampsItsKeptViewOnly() {
         setStoredViews(JSON.stringify({ "pull-early": { used: 1, assign: { RPM: "own:1" } } }))
         const page = openEarly()
@@ -296,8 +261,6 @@ RecordingsKit {
         compare(storedViews(), before, "no entry, no write")
     }
 
-    // A pull's end chosen while a rule is typed wrong (a bad number, or a
-    // level core refuses) asks nothing and keeps the end in force
     function test_aPullEndWithABadRuleKeepsTheEndInForce_data() {
         return [{ tag: "a bad number", rule: "rule_pullRise", text: "abc" },
                 { tag: "a level core refuses", rule: "rule_pullLevel", text: "150" }]
@@ -318,7 +281,6 @@ RecordingsKit {
         compare(page.stretchRules.pullEnd, undefined)
     }
 
-    // The note says when panes are folded, and a value label is found by a point
     function test_foldedPanesAreSaidAndALabelIsFoundByItsPoint() {
         const page = openEarly()
         const note = find(page, "paneFoldNote")
@@ -344,7 +306,6 @@ RecordingsKit {
         }
     }
 
-    // A comparison's difference traces are pinned, so no fold takes their pane
     function test_aDifferenceTraceIsPinned() {
         const page = swingCompared("pinned-differences")
         page.seriesPart.series(400)
@@ -357,8 +318,6 @@ RecordingsKit {
         verify(all.filter(s => s.pane === undefined).every(s => s.pinned !== true))
     }
 
-    // Every rule's refusal names the field the panel shows: one table gives
-    // both the words and the field's name
     function test_eachRulesRefusalNamesItsField() {
         const page = openTwice(true)
         const panel = find(page, "stretchesPanel")
@@ -378,8 +337,6 @@ RecordingsKit {
         }
     }
 
-    // A stored level that is none today reads as the defaults, the words
-    // shown, never a refused ask on open
     function test_aStoredLevelThatIsNoneTodayReadsAsTheDefaults() {
         setStoredRules("{\"pullLevel\": 500}")
         const page = openTwice()
@@ -394,7 +351,6 @@ RecordingsKit {
         compare(page.refreshPart.readRules("not json").pullLevel, undefined, "damaged text is no levels")
     }
 
-    // The compared recording's pulls are counted by the same levels
     function test_theComparedRecordingTakesTheSameLevels() {
         const page = openTwice(false, true)
         find(page, "jumpStretches").clicked()
@@ -408,8 +364,6 @@ RecordingsKit {
         compare(page.pullsThere.length, 0, "and none there: one rule for both")
     }
 
-    // The defaults a bad stored level fell back to are the compared
-    // recording's too: its ask is never the refused one
     function test_aBadStoredLevelDoesNotRefuseTheComparedRecordingsAsk() {
         setStoredRules("{\"pullLevel\": 500}")
         const page = openTwice(false, true)
@@ -420,8 +374,6 @@ RecordingsKit {
         compare(page.pullsThere.length, 1, "asked under the defaults")
     }
 
-    // Each open starts the colors over: a recording's slots are the order it
-    // is plotted in, never the history of the one before
     function test_aRecordingsColorsStartOverAtEachOpen() {
         const page = createPage()
         page.recordings = [twiceRow, earlyRow]
@@ -443,8 +395,6 @@ RecordingsKit {
             compare(page.panesPart.slotOf(plotted[k]), k, "the lowest slots, in order")
     }
 
-    // A refused Apply leaves the levels in force as they were, and the
-    // compared recording is asked with those, not with the defaults
     function test_aRefusedApplyLeavesTheComparedRecordingsLevelsAlone() {
         const page = openTwice(false, true)
         page.comparePart.applyStretchRules({ pullRise: 5000 })
@@ -458,11 +408,8 @@ RecordingsKit {
         compare(page.pullsThere.length, 0, "and there by the same")
     }
 
-    // The levels are typed in display units: a change of units asks again,
-    // here and there, reading the same numbers in the other unit
     function test_aChangeOfUnitsAsksTheStretchesAgain() {
         const page = openTwice()
-        // 700 is a floor in km/h, and more than a mile an hour can be in mph
         page.comparePart.applyStretchRules({ cruiseFloor: 700 })
         tryVerify(() => page.stretchList !== null, 10000, "the new answer")
         compare(page.rulesProblem, "")
@@ -476,8 +423,6 @@ RecordingsKit {
         tryVerify(() => page.stretchUnits === 0, 5000, "and back")
     }
 
-    // A change of units remakes no cell: the fields keep the levels in
-    // force, so the next Apply sends them with the one typed
     function test_aChangeOfUnitsKeepsTheStretchesFieldsFilled() {
         const page = openTwice(true)
         find(page, "rule_pullRise").text = "5000"
@@ -498,8 +443,6 @@ RecordingsKit {
         }
     }
 
-    // A level is written and read in one locale: a comma-decimal one reads
-    // back what it wrote, never 1.125 as 1125
     function test_theStretchesFieldsRoundTripInACommaLocale() {
         const page = openTwice(true)
         const panel = find(page, "stretchesPanel")
@@ -513,7 +456,6 @@ RecordingsKit {
         panel.numberLocale = Qt.locale("C")
     }
 
-    // A phone's panel stands in the chart's place, and Apply returns to it
     function test_aPhonesStretchesPanelTakesTheChartsPlaceUntilApplied() {
         const page = openTwice()
         Theme.compact = true
@@ -536,8 +478,6 @@ RecordingsKit {
         }
     }
 
-    // A kind with none is said so, and its buttons are off; a failed pass
-    // is never "none found"
     function test_aKindWithNoStretchIsSaidSoAndAFailedPassIsNot() {
         const page = openTwice()
         verify(!find(page, "jumpPrevious_cruise").enabled)
@@ -550,7 +490,6 @@ RecordingsKit {
         compare(find(page, "jumpStatus").text, "Looking for stretches…")
     }
 
-    // The bands come and go with the switch, and a new open asks again
     function test_theBandsFollowTheSwitchAndAReopenAsksAgain() {
         const page = openTwice(false, true)
         verify(page.bandsShown)

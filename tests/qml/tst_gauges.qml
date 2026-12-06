@@ -1,8 +1,3 @@
-// File/layer: tests/qml/tst_gauges.qml | Qt Quick Test, QML tier
-// Testing: the gauges' colors come from Theme's roles (ADR-0057 section 9):
-//          switching the theme moves every gauge kind and Home's logo, the
-//          zone colors and the danger mark past dangerFrom (and not below
-//          it), the danger zone's heavier outline on the bar. No session.
 
 import QtQuick
 import QtQuick.Shapes
@@ -13,7 +8,6 @@ TestCase {
     id: testCase
     name: "Gauges"
 
-    // A palette by its name: Dark is Night off, the others Night on in a style
     function usePalette(name) {
         const night = Theme.nightPalettes.indexOf(name) >= 0
         Theme.night = night ? "on" : "off"
@@ -24,8 +18,6 @@ TestCase {
     }
     when: windowShown
 
-    // Each kind with a range whose zones are warm from 60 and past danger
-    // from 80, the value set by the case
     Component { id: analogC; AnalogGauge { width: 300; height: 300; from: 0; to: 100; warnFrom: 60; dangerFrom: 80 } }
     Component { id: barC;    BarGauge    { width: 300; height: 72;  from: 0; to: 100; warnFrom: 60; dangerFrom: 80 } }
     Component { id: digitalC; DigitalGauge { width: 300; height: 120; from: 0; to: 100; warnFrom: 60; dangerFrom: 80 } }
@@ -63,7 +55,6 @@ TestCase {
         return g
     }
 
-    // A gauge's normal-zone color and readout are Theme's, whichever theme
     function test_everyKindTakesItsColorsFromTheme_data() {
         const rows = []
         for (const k of kinds)
@@ -80,7 +71,6 @@ TestCase {
         same(find(g, "readout").color, Theme.gaugeWarn, "past the warning")
         g.value = 90
         same(find(g, "readout").color, Theme.gaugeDanger, "past the danger")
-        // The same gauge follows a switch of the theme
         const other = Theme.paletteNames[(Theme.paletteNames.indexOf(data.theme) + 1) % Theme.paletteNames.length]
         usePalette(other)
         same(g.accent, Theme.gaugeValue, "after the switch to " + other)
@@ -89,9 +79,6 @@ TestCase {
         same(find(g, "readout").color, Theme.gaugeReadout, "the normal readout after the switch")
     }
 
-    // The low side: below warnBelow is the warning, below dangerBelow the
-    // danger, each strictly, and a picked color or the cold zone never hides
-    // them. Cold below sits under both low bands on one cell
     function lowGaugeOf(kind, value, extra) {
         const g = gaugeOf(kind, value)
         for (const name in extra)
@@ -128,7 +115,6 @@ TestCase {
         same(readout.color, Theme.info, "cold where no level is crossed")
         g.value = 60
         same(readout.color, Theme.gaugeReadout, "normal above them")
-        // A high zone still works beside a low one
         const both = lowGaugeOf(kinds[2], 50, { warnBelow: 30, dangerBelow: 10 })
         const high = find(both, "readout")
         same(high.color, Theme.gaugeReadout, "the middle")
@@ -139,8 +125,6 @@ TestCase {
         both.value = 5
         same(high.color, Theme.gaugeDanger, "the low danger")
     }
-    // Where the low bands end on the scale, and the ring's cold band above
-    // them (the strip's order: low danger, low warning, cold, normal)
     function test_theLowBandsEndWhereTheirLevelsAre() {
         const g = lowGaugeOf(kinds[0], 50, { warnBelow: 40, dangerBelow: 20 })
         compare(g.lowDangerEnd, 20)
@@ -166,8 +150,6 @@ TestCase {
         compare(g.coldEnd, 0, "no low levels: the scale's start")
     }
 
-    // The built-in Battery: danger below 11.8 V and from 15.2 V, warning
-    // below 12.4 V and from 14.8 V
     function test_theBuiltInBatteryColorsByItsFourLevels() {
         const cells = DashboardBook.builtIn("desktop").pages[0].cells
         const battery = cells.find(c => c.unit === "V")
@@ -183,8 +165,6 @@ TestCase {
         at(15.0, Theme.gaugeWarn, "15.0 V")
     }
 
-    // A saved cell carries none of the low keys: the low bands are empty and
-    // the colors are the high zones' alone
     function test_aGaugeWithoutLowLevelsDrawsAsBefore() {
         for (const kind of kinds) {
             const g = gaugeOf(kind, 5)
@@ -196,7 +176,6 @@ TestCase {
         }
     }
 
-    // The needle's literal is a role now
     function test_theNeedleIsARole() {
         for (const name of Theme.paletteNames) {
             usePalette(name)
@@ -204,8 +183,6 @@ TestCase {
         }
     }
 
-    // The dial draws on what's behind it: nothing of the dial's size paints
-    // a disc under the ticks
     function test_theDialHasNoBezelOrFace() {
         const g = gaugeOf(kinds[0], 30)
         for (let i = 0; i < g.children.length; ++i) {
@@ -220,10 +197,6 @@ TestCase {
         }
     }
 
-    // The dial grows into its item and nothing it draws passes the item's
-    // edge, at any size: a small dial is held in by the progress arc's
-    // minimum width, a large one by the 6 % it may grow. The sizes are
-    // worked out by hand: (box - 10) / 0.89 below 176.6 px, else 1.06 * box
     function test_theDialReachesItsItem_data() {
         return [
             { tag: "a cell still sizing up", w: 0, h: 0, size: 0 },
@@ -241,16 +214,12 @@ TestCase {
                                         { width: data.w, height: data.h, showProgress: true,
                                           value: 100 })
         fuzzyCompare(g.size, data.size, 1e-3, "the drawing's square")
-        // The glow's outer edge: the ring's radius and half the 4x stroke,
-        // from the drawing's own numbers, at its 2.5 px minimum width
         const edge = g.size / 2 * 0.89 + 2 * Math.max(2.5, g.size * 0.013)
         if (g.size > 0)
             verify(edge <= Math.min(data.w, data.h) / 2 + 1e-6,
                    "the progress glow reaches " + edge + " of " + Math.min(data.w, data.h) / 2)
     }
 
-    // The needle and the hub are flat, in the theme's colors, in every
-    // palette; the needle casts no shadow
     function test_theNeedleAndHubAreFlat_data() {
         return Theme.paletteNames.map(n => ({ tag: n, name: n }))
     }
@@ -268,7 +237,6 @@ TestCase {
         same(findChild(g, "hubPin").color, Theme.gaugeNeedle, "the pin")
     }
 
-    // The danger mark's point is cut out in the color the gauge sits on
     function test_theDangerMarksPointIsTheSurface() {
         for (const name of Theme.paletteNames) {
             usePalette(name)
@@ -278,7 +246,6 @@ TestCase {
         }
     }
 
-    // A trace is its line alone: nothing fills the area under it
     function test_aTraceIsItsLineAlone_data() {
         return [{ tag: "digital", component: digitalC }, { tag: "sparkline", component: sparkC }]
     }
@@ -297,7 +264,6 @@ TestCase {
         verify(paths > 0, "the trace has its paths")
     }
 
-    // A lit segment is one flat color
     function test_aLitSegmentIsFlat_data() {
         return [{ tag: "bar", make: () => createTemporaryObject(barC, testCase, { value: 50, hasValue: true }) },
                 { tag: "cells", make: () => createTemporaryObject(segmentC, testCase) }]
@@ -321,16 +287,12 @@ TestCase {
         verify(segments > 0, "the segments were walked")
     }
 
-    // Warning and danger differ by more than hue: a mark beside the readout
-    // past dangerFrom, and none below it
     function test_theDangerMarkAppearsPastDangerFrom_data() {
         return kinds.map(k => ({ tag: k.tag, kind: k }))
     }
     function test_theDangerMarkAppearsPastDangerFrom(data) {
         const g = gaugeOf(data.kind, 30)
         const mark = find(g, "dangerMark")
-        // Its slot stays (see test_theReadoutDoesNotMoveAsTheMarkAppears);
-        // what appears is its opacity
         const shown = () => mark.visible && mark.opacity === 1
         verify(!shown(), "none in the normal zone")
         g.value = 79.9
@@ -341,14 +303,11 @@ TestCase {
         verify(shown(), "past it")
         g.hasValue = false
         verify(!shown(), "none without a value")
-        // A gauge with no danger zone never shows the mark
         const none = gaugeOf(kinds[2], 99)
         none.dangerFrom = NaN
         verify(!find(none, "dangerMark").visible, "no danger zone: no mark and no slot")
     }
 
-    // The readout and its unit stay where they are as the mark appears:
-    // a value hovering at dangerFrom never jitters the line
     function test_theReadoutDoesNotMoveAsTheMarkAppears_data() {
         return kinds.map(k => ({ tag: k.tag, kind: k }))
     }
@@ -371,8 +330,6 @@ TestCase {
         fuzzyCompare(after.u, before.u, 0.5, "the unit's x")
     }
 
-    // A Number tile draws no dot: one that is on whenever all is well says
-    // nothing (qml.md), so its title runs to the edge, fresh or stale
     function test_aNumberTileHasNoStatusDot_data() {
         return [{ tag: "fresh", stale: false }, { tag: "stale", stale: true }]
     }
@@ -399,7 +356,6 @@ TestCase {
         fuzzyCompare(title.mapToItem(g, title.width, 0).x, g.width, 0.5, "the title runs to the edge")
     }
 
-    // Dark renders the graphite look: the zone colors and the needle are the ones the gauges had, the lit color and readout the text color
     function test_darkRendersAsItDid() {
         usePalette("dark")
         const analog = gaugeOf(kinds[0], 30)
@@ -408,7 +364,6 @@ TestCase {
         same(analog.zoneColor(70, "red"), "#ffd166", "the warning zone")
         same(analog.zoneColor(90, "red"), "#f87171", "the danger zone")
         same(find(analog, "readout").color, "#ebebee", "the readout")
-        // The low shift lights and Home's logo keep the green
         same(Theme.success, "#4ade80", "success")
         const bar = createTemporaryObject(shiftC, testCase.parent)
         const hues = []
@@ -429,7 +384,6 @@ TestCase {
         same(logo.litColor, "#4ade80", "the logo's idle color")
     }
 
-    // The bar's danger zone is outlined, the rest is not
     function test_theBarOutlinesItsDangerZone() {
         const g = gaugeOf(kinds[1], 50)
         const segs = []
@@ -455,8 +409,6 @@ TestCase {
         verify(outlined > 0 && outlined < segs.length, "some, not all: " + outlined + " of " + segs.length)
     }
 
-    // The shift lights take the roles: the low LEDs the theme's success, the
-    // middle the warning, the last the danger
     function test_theShiftLightsTakeTheRoles() {
         for (const name of Theme.paletteNames) {
             usePalette(name)
@@ -480,7 +432,6 @@ TestCase {
         }
     }
 
-    // Home's logo follows the theme
     function test_homesLogoFollowsTheTheme() {
         const home = createTemporaryObject(homeC, testCase.parent)
         verify(home, "Home loads")
@@ -497,7 +448,6 @@ TestCase {
         same(logo.litColor, Theme.gaugeDanger, "redline")
     }
 
-    // A scale numeral keeps the decimals its value needs
     function test_scaleNumeralsKeepTheirDecimals() {
         const g = createTemporaryObject(analogC, testCase.parent,
                                         { from: 0, to: 5, majorStep: 0.5, minorStep: 0.25 })
@@ -507,16 +457,11 @@ TestCase {
             texts.push(t)
         }
         compare(new Set(texts).size, 11, "eleven distinct numerals: " + texts)
-        // The digits alone: the C locale (a CI runner's) writes no group
-        // separator, though it names one
         compare(g.formatScale(1000).split(Qt.locale().groupSeparator).join(""), "1000")
         compare(g.formatScale(43.5), "43" + Qt.locale().decimalPoint + "5")
         compare(g.formatScale(95), "95")
     }
 
-    // The caption keeps clear of the scale's numerals on a small dial, where
-    // the text sizes' floors make the caption and the numerals as tall as
-    // the face is wide
     function test_theCaptionClearsTheNumeralsOnASmallDial() {
         for (const side of [90, 120, 160, 300]) {
             const g = createTemporaryObject(analogC, testCase.parent,
@@ -537,7 +482,6 @@ TestCase {
         }
     }
 
-    // A step that does not divide the range draws no tick past its end
     function test_aStepThatDoesNotDivideTheRangeStopsAtTheEnd() {
         const g = createTemporaryObject(analogC, testCase.parent,
                                         { from: 0, to: 7500, majorStep: 1000, minorStep: 500 })
@@ -547,7 +491,6 @@ TestCase {
         compare(g.majorCount, 9, "an exact multiple keeps its last tick")
     }
 
-    // Past the shift point every light flashes in its own stage's color
     function test_theLitShiftLightsKeepTheirStagesColor() {
         const bar = createTemporaryObject(shiftC, testCase.parent)
         const slots = []
@@ -568,7 +511,6 @@ TestCase {
         verify(!Qt.colorEqual(slots[0].glow, Theme.info), "never the cold blue")
     }
 
-    // The shift lights flash at 3 Hz or under
     function test_theShiftLightsFlashAtThreeHertzOrUnder() {
         const g = createTemporaryObject(shiftC, testCase.parent)
         let flasher = null
@@ -578,7 +520,6 @@ TestCase {
         verify(2 * flasher.interval >= 1000 / 3, "a cycle is two toggles: " + flasher.interval)
     }
 
-    // The gauge's own name says danger; the mark is never a node of its own
     function test_theDangerIsInTheGaugesName() {
         const g = gaugeOf(kinds[0], 10)
         g.label = "Oil"
@@ -594,8 +535,6 @@ TestCase {
         compare(g.Accessible.name, "Oil: not in profile")
     }
 
-    // The Number's footer: MIN the lowest value held, MAX the highest, a
-    // dash before the first value and after Reset peaks
     function test_theNumbersFooterHoldsItsLowAndPeak() {
         const g = createTemporaryObject(digitalC, testCase.parent)
         const low = find(g, "lowHold")
@@ -613,8 +552,6 @@ TestCase {
         compare(peak.text, "MAX  \u2014", "after Reset peaks")
     }
 
-    // The Number's trace is the model's last 8 s of its def, read while its
-    // page shows and kept when it doesn't, as the sparkline's
     Component {
         id: sourceC
         QtObject {
@@ -648,7 +585,6 @@ TestCase {
         compare(s.calls, before, "reads nothing")
     }
 
-    // A value that isn't a number never blanks the trace: it ends a piece
     function test_theNumbersTraceKeepsOnlyNumbers() {
         const g = createTemporaryObject(digitalC, testCase.parent)
         g.samples = [0, 40, 100, 45, 200, Infinity, 300, NaN, 400, 42, 500, 44]
@@ -669,20 +605,16 @@ TestCase {
     Component { id: a11yShiftC;    ShiftLightBar { width: 400; height: 40 } }
     Component { id: settingsC; SettingsPage { width: 1000; height: 1400 } }
 
-    // Every kind DashboardPage draws but the blank, which has no parts
     readonly property var a11yKinds: [
         { tag: "analog", c: a11yAnalogC }, { tag: "ring", c: a11yRingC },
         { tag: "bar", c: a11yBarC }, { tag: "segments", c: segmentsC },
         { tag: "digital", c: a11yDigitalC }, { tag: "seven-segment", c: readoutC },
         { tag: "sparkline", c: a11ySparkC }, { tag: "shift-light", c: a11yShiftC }]
 
-
     function rowsOfKinds() {
         return a11yKinds.map(k => ({ tag: k.tag, kind: k }))
     }
 
-    // A gauge with zones and a peak shown, at its range's start. No easing,
-    // so the drawn position is the value as soon as it is set
     function a11yGaugeOf(kind) {
         const g = createTemporaryObject(kind.c, testCase.parent, {
             label: "Test", unit: "u", from: 0, to: 100,
@@ -693,7 +625,6 @@ TestCase {
         return g
     }
 
-    // Every item under the gauge, in tree order
     function itemsOf(item, out) {
         for (let i = 0; i < item.children.length; ++i) {
             out.push(item.children[i])
@@ -704,8 +635,6 @@ TestCase {
 
     function isText(item) { return item.textFormat !== undefined }
 
-    // Up past the range, back below it and up again: the zones, the danger
-    // mark, a new peak and a new low each cross at least once
     readonly property var sweep: {
         const out = []
         for (let v = 0; v <= 120; v += 4) out.push(v)
@@ -714,8 +643,6 @@ TestCase {
         return out
     }
 
-    // What a kind's timers do, done at once: a trace's new sample and the
-    // shift lights' flash
     function tick(g) {
         if (g.samples !== undefined)
             g.samples = g.samples.concat([g.samples.length * 50, g.value])
@@ -760,8 +687,6 @@ TestCase {
             verify(texts > 0, "the gauge's texts were walked")
     }
 
-    // Settings > Signals' import fields are named for a screen reader: each
-    // one's caption is a Label of its own
     function test_theSignalsImportFieldsHaveNames() {
         const page = createTemporaryObject(settingsC, testCase.parent)
         verify(page, "Settings loads")

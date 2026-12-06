@@ -1,5 +1,3 @@
-// File/layer: tests/qml/tst_settings.qml | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.settings (test_qml)
 
 import QtCore
 import QtQuick
@@ -11,10 +9,6 @@ SettingsKit {
     id: testCase
     name: "SettingsStore"
 
-    // ---- The one store's list and Import (ADR-0064) ----
-
-    // A plugin is everyone's: it is imported and listed with no vehicle,
-    // and says so until a vehicle picks one of its variants
     function test_aPluginNoVehiclePicksSaysItIsNotInUse() {
         const page = createPage()
         page.open("signals")
@@ -50,7 +44,6 @@ SettingsKit {
         compare(signalsRow(page).summary, "1 plugin: Extras")
         verify(signalsRow(page).warn !== true)
 
-        // Another vehicle's pick keeps it in use; a press again undoes a pick
         press(page, "vehicleNew")
         compare(page.picksPart.picks, ["obd2"])
         verify(!find(rowOf(page, "plugin.extras.base"), "rowUnused").visible, "Vehicle 1 picks it")
@@ -63,10 +56,6 @@ SettingsKit {
         verify(!rowData(page, "plugin.extras.base").forCar, "and no longer this car's")
     }
 
-    // One Import, a signal file: it waits for where it goes, and As a new
-    // plugin makes it a plugin of the user's own, imported for the picked
-    // vehicle and picked for it at once. The book is stored under its own
-    // key, the earlier version's left as it was
     function test_aSignalFileWaitsThenIsKeptAsAPluginAndPicked() {
         storedVehicles.setValue("document", "an earlier version's text")
         storedVehicles.sync()
@@ -89,8 +78,6 @@ SettingsKit {
         compare(find(row, "rowReads").text, "1 signal · yours")
         verify(find(row, "rowPick").checked)
 
-        // The vehicle's set is a choice under Profile, and a session decodes
-        // with it; nothing changes the store or the picks meanwhile
         find(page, "uriField").text = "mock://demo"
         const set = page.picksPart.together.profile
         const choice = find(page, "profile_" + set)
@@ -122,7 +109,6 @@ SettingsKit {
         compare(page.picksPart.picks, ["obd2", "plugin.extras.base"], "a restart keeps the pick")
         verify(find(rowOf(page, "plugin.extras.base"), "rowPick").checked)
 
-        // The same file again is the same plugin; two signals are counted
         verify(importFile(page, "again.json", "Extras"))
         compare(find(page, "signalNote").text, "Extras 1.0.0 is here already")
         compare(Harness.storedPlugins().length, 1)
@@ -135,9 +121,6 @@ SettingsKit {
         compare(signalsRow(page).summary, "2 plugins: Extras and 1 more")
     }
 
-    // Through the phone's picker: the Signals page's one open hands its
-    // pick to the import, and a picker with no document says so, with no
-    // earlier note left beside the words and Replace's target dropped
     function test_theSignalsPagesPickReachesItsImport() {
         const page = createPage()
         press(page, "vehicleNew")
@@ -167,10 +150,6 @@ SettingsKit {
         compare(page.importPart.replaceTarget, null, "and the next Import is an import")
     }
 
-    // Through the phone's save picker: the Signals page's one save offers
-    // the page's own name each time and hands its pick to the write; a
-    // picker with no document says so, with no earlier note left beside
-    // the words and no save left waiting, and a cancel leaves none either
     function test_theSignalsPagesSavePickReachesItsWrite() {
         const page = createPage()
         press(page, "vehicleNew")
@@ -204,8 +183,6 @@ SettingsKit {
         compare(page.rowActionsPart.saving, null, "a cancel leaves no save waiting")
         compare(find(page, "signalProblem").text, "", "and says nothing")
 
-        // A pick answered with no save waiting is written nowhere, and
-        // its document's verdict is taken as any refused save's is
         const uri = "content://com.android.externalstorage.documents/document/"
                     + "primary%3ADownload%2Fpicked.json"
         page.rowActionsPart.saveVariantAs(row)
@@ -215,8 +192,6 @@ SettingsKit {
         compare(DocumentPicker.verdictOfForTesting(uri), 0, "the refusal took the verdict")
     }
 
-    // A file core refuses, or one that is none of the three kinds, keeps
-    // nothing and says why, never naming the path
     function test_aFileCoreRefusesOrOfNoKindIsNotKept() {
         const page = createPage()
         press(page, "vehicleNew")
@@ -244,9 +219,6 @@ SettingsKit {
         compare(find(page, "signalProblem").text, "", "a good import clears the last refusal")
     }
 
-    // Into: the waiting file as a variant of a plugin of the user's own,
-    // under the id typed, new or in a variant's place. Replace... on a row
-    // puts the next signal file read in that row's place, and nothing else
     function test_aSignalFileGoesIntoAPluginOfTheUsersOwnOrInAVariantsPlace() {
         const page = createPage()
         press(page, "vehicleNew")
@@ -279,7 +251,6 @@ SettingsKit {
         compare(Harness.storedPlugins().length, 1, "one copy: the plugin's newest")
         compare(signalsRow(page).summary, "1 plugin: Extras: base and 1 more")
 
-        // The same id again takes that variant's place; its pick stays
         verify(page.importPart.importFile(Harness.writeScratchFile("other.json", signalFileText("Other", "D102"))))
         find(page, "importInto_0").clicked()
         page.signalsPart.importVariantField.text = "track"
@@ -287,8 +258,6 @@ SettingsKit {
         compare(find(page, "signalNote").text, "Extras 1.2.0: variant track replaced")
         compare(page.picksPart.picks.length, 3)
 
-        // The field emptied: the id is the one the file's name gives, so
-        // the variant of that id is the one said, replaced and picked
         pressRow(page, "plugin.extras.base")
         compare(page.picksPart.picks, ["obd2", "plugin.extras.track"])
         verify(page.importPart.importFile(Harness.writeScratchFile("base.json", signalFileText("Base", "D104"))))
@@ -301,14 +270,12 @@ SettingsKit {
         compare(page.picksPart.picks, ["obd2", "plugin.extras.track", "plugin.extras.base"], "not the plugin's last variant")
         verify(Bridge.pluginVariantText(page.picksPart.pluginList[0].sha256, "base").text.includes("D104"))
 
-        // Replace...: only a signal file takes a variant's place
         page.importPart.startReplace(rowData(page, "plugin.extras.base"))
         compare(find(page, "signalImportDialog").title, "Replace Extras: base with a signal file")
         verify(!page.importPart.importFile(Harness.writeExamplePlugin("example-sim.havne-plugin.json")))
         compare(find(page, "signalProblem").text, "Not a signal file: only one takes a variant's place")
         compare(page.picksPart.pluginList.length, 1, "the package was not imported")
         compare(page.importPart.replaceTarget, null, "and the next Import is an import")
-        // It picks nothing: a variant the vehicle doesn't pick stays so
         pressRow(page, "plugin.extras.base")
         compare(page.uriPart.profileChoice, page.picksPart.together.profile, "the field follows the set of now")
         page.importPart.startReplace(rowData(page, "plugin.extras.base"))
@@ -321,7 +288,6 @@ SettingsKit {
         compare(page.uriPart.profileChoice, page.picksPart.together.profile, "and the field reads the set of now")
         pressRow(page, "plugin.extras.base")
 
-        // One variant of several is removed alone, its pick with it
         page.rowActionsPart.openRow = "plugin.extras.track"
         const remove = find(rowOf(page, "plugin.extras.track"), "rowRemoveVariant")
         verify(remove.visible)
@@ -336,11 +302,6 @@ SettingsKit {
         verify(!find(row, "rowCopy").visible, "the user's own needs no copy")
     }
 
-    // One Import, a package: it goes in as it is, each variant a row the
-    // picked vehicle picks; the car's VIN (typed in the lookup here: the
-    // mock has none) puts the variants it covers first. A pick under
-    // Default is read at once and connects; a newer version takes the
-    // earlier one's place, and a removal takes the picks
     function test_aPackageGoesInAsItIsAndItsVariantsArePickedHere() {
         const page = createPage()
         press(page, "vehicleNew")
@@ -351,7 +312,6 @@ SettingsKit {
                 "Example: the simulated car 1.0.0 added: pick a variant below")
         compare(page.picksPart.variantRows.map(r => page.picksPart.rowTitle(r)),
                 ["Example: the simulated car 1.0.0: base", "Example: the simulated car 1.0.0: my2019"])
-        // Its Boost takes the place of obd2's: the row says so, then what is added
         compare(page.picksPart.variantRows.map(r => page.picksPart.rowReads(r)),
                 ["obd2, Boost replaced, 4 more", "obd2, Boost replaced, 5 more"])
         compare(page.picksPart.picks, ["obd2"], "several variants: the pick is the user's")
@@ -397,7 +357,6 @@ SettingsKit {
         verify(importExample(page, "1.1.0"))
         compare(find(page, "signalNote").text, "Example: the simulated car 1.1.0 is here already")
 
-        // Someone else's plugin can be imported again: its removal asks nothing
         page.rowActionsPart.openRow = "plugin.example-sim.base"
         const row = rowOf(page, "plugin.example-sim.base")
         compare(find(row, "rowRemove").text, "Remove the plugin")
@@ -411,10 +370,6 @@ SettingsKit {
                   "a set no vehicle reads isn't offered")
     }
 
-    // A plugin is this car's when it was imported for the vehicle, a VIN
-    // matches one of its variants or the vehicle picks one. It then lists
-    // whole under "For this car:", its other variants beside that one, so
-    // a first pick lifts the plugin's rows once and a second moves nothing
     function test_aPluginWithAVariantOfThisCarsListsWhole() {
         const page = createPage()
         page.open("signals")
@@ -451,9 +406,6 @@ SettingsKit {
         verify(rowData(page, my2019).forCar, "the variant the VIN doesn't cover, beside the one it does")
     }
 
-    // A press keeps the focus on its variant's row: the rows stay as they
-    // are through a pick and its undoing, and a first pick, which lifts
-    // the plugin past another, takes the focus with the row
     function test_aPickKeepsTheFocusOnItsRow() {
         const page = createPage()
         page.open("signals")
@@ -476,7 +428,6 @@ SettingsKit {
         compare(page.picksPart.picks, ["obd2"], "pressed again, undone")
         verify(find(rowOf(page, my2019), "rowPick") === button && button.activeFocus, "and once undone")
 
-        // Zed's pick lifts it past the example: the focus goes with the row
         const last = find(rowOf(page, zed), "rowPick")
         last.forceActiveFocus()
         last.clicked()
@@ -490,12 +441,6 @@ SettingsKit {
         verify(find(rowOf(page, zed), "rowPick").activeFocus, "and back with it")
     }
 
-    // A session's matches are kept on the vehicle its VIN identified, by
-    // their profiles alone and never another car's, and stay once the VIN
-    // goes with the session: through a page made again, a VIN typed in the
-    // lookup, which is asked about in their place, and another vehicle's
-    // turn, which has none of them. A replaced plugin takes its own, and a
-    // session whose VIN is no vehicle's marks only while it runs
     function test_aSessionsVinMatchesStayWithItsVehicle() {
         let page = createPage()
         press(page, "vehicleNew")
@@ -510,8 +455,6 @@ SettingsKit {
         tryVerify(() => rowData(page, base).forCar, 1000, "marked while it runs")
         compare(page.pickedVehicle.vinMatches, [], "the VIN is no vehicle's: nothing kept")
 
-        // The VIN names the picked vehicle (an adapter's recognize does
-        // it; the mock's URI is no adapter's, so the key is set here)
         const salt = page.vehicles.salt !== "" ? page.vehicles.salt : Bridge.newSalt()
         const doc = VehicleBook.copy(page.vehicles)
         doc.salt = salt
@@ -520,8 +463,6 @@ SettingsKit {
         compare(page.pickedVehicle.vinMatches, [base])
         verify(!VehicleBook.serialize(page.vehicles).includes("ZZZFAKE"), "never the VIN")
 
-        // Another car's VIN with this vehicle picked (a replay of it, which
-        // recognizes no vehicle) keeps nothing
         Bridge.identifyForTesting("ZZZFAKE11M0000001")   // 2021: both variants
         compare(page.pickedVehicle.vinMatches, [base], "not another car's")
 
@@ -530,7 +471,6 @@ SettingsKit {
         compare(Bridge.pluginMatches(""), [], "the VIN went with the session")
         verify(rowData(page, base).forCar, "the vehicle's matches stay")
 
-        // The page made again (the app's next start) reads them from the book
         page.destroy()
         wait(10)
         page = createPage()
@@ -538,20 +478,16 @@ SettingsKit {
         compare(page.pickedVehicle.id, car)
         verify(rowData(page, base).forCar)
 
-        // A VIN typed in the lookup is the one asked about, in their place
         find(page, "vinLookupField").text = "1FAFAKE13Y0000001"   // another manufacturer
         verify(!rowData(page, base).forCar, "the typed VIN's: none")
         find(page, "vinLookupField").text = ""
         verify(rowData(page, base).forCar)
 
-        // Another vehicle has none of them; its own turn back has them
         press(page, "vehicleNew")
         verify(!rowData(page, base).forCar, "not this one's")
         page.ownPart.pickVehicle(car)
         verify(rowData(page, base).forCar)
 
-        // A replacement takes the replaced plugin's matches (its new
-        // version's match may not cover the car) and keeps the pick
         pressRow(page, base)
         verify(importExample(page, "1.1.0"))
         compare(page.pickedVehicle.vinMatches, [])
@@ -559,7 +495,6 @@ SettingsKit {
         pressRow(page, base)
         verify(!rowData(page, base).forCar, "no match left, and no pick")
 
-        // A session whose VIN is no vehicle's: marked while it runs alone
         press(page, "vehicleNew")
         find(page, "uriField").text = "mock://demo"
         press(page, "connectButton")
@@ -572,9 +507,6 @@ SettingsKit {
         compare(page.pickedVehicle.vinMatches, [], "nothing kept on this one")
     }
 
-    // A session's VIN puts the variants it covers first (ADR-0052 section
-    // 5); nothing is picked while it runs, and once it ends the matches
-    // stay on the vehicle its VIN identified, though the VIN goes
     function test_aSessionsVinMarksItsVariantsPickedOnceItEnds() {
         const page = createPage()
         press(page, "vehicleNew")
@@ -582,7 +514,6 @@ SettingsKit {
         verify(importExample(page))
         verify(importFile(page, "extras.json", "Extras"))
         pressRow(page, "plugin.extras.base")   // the import's pick, undone
-        // The car's VIN names the picked vehicle
         const doc = VehicleBook.copy(page.vehicles)
         doc.salt = Bridge.newSalt()
         find(page, "uriField").text = "mock://demo"
@@ -609,7 +540,6 @@ SettingsKit {
         compare(page.picksPart.picks, ["obd2"], "pressed again, undone")
         compare(find(page, "uriField").text, "mock://demo")
 
-        // Another vehicle has no matches of this car's
         press(page, "vehicleNew")
         verify(!rowData(page, "plugin.example-sim.base").forCar)
     }

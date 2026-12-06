@@ -1,5 +1,3 @@
-// File/layer: tests/qml/tst_dashboardbook_files.qml | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.dashboardbook_files (test_qml)
 
 import QtQuick
 import QtTest
@@ -8,8 +6,6 @@ import AppTest
 
 DashboardBookKit {
     name: "DashboardBook"
-
-    // ---- The layout file (ADR-0057's appendix on the layout file)
 
     readonly property string sha: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 
@@ -96,8 +92,6 @@ DashboardBookKit {
         compare(DashboardBook.neededFiles(doc, []), [])
     }
 
-    // A file's name is cut to its bound in code points, a variant's part
-    // whole, and a needed file is named so
     function test_aFilesNameIsCutToItsBoundWithItsVariantWhole() {
         const most = DashboardBook.maxFileName
         const variant = ": " + "v".repeat(24)
@@ -123,8 +117,6 @@ DashboardBookKit {
         verify(DashboardBook.exportText(doc, "desktop", needed) !== "", "so the layout can be written")
     }
 
-    // A cell reading a "key:" signal no file of the vehicle gives is one a
-    // layout can't name a plugin for; one gauge counts once
     function test_aKeyCellNoFileGivesIsCounted() {
         const doc = { format: DashboardBook.format, pages: [
             { name: "A", cells: [
@@ -142,8 +134,6 @@ DashboardBookKit {
         compare(DashboardBook.unboundKeyCells({ format: DashboardBook.format, pages: [] }, files), 0)
     }
 
-    // A missing file a pick is named as is a pick that changed, not one
-    // the vehicle lacks
     function test_aMissingFileNamedAsAPickIsAChangedPick() {
         const variant = ": " + "v".repeat(24)
         const long = "n".repeat(63) + variant
@@ -160,7 +150,6 @@ DashboardBookKit {
     }
 
     function test_anExportPastTheFilesBoundIsRefused() {
-        // A control character escapes to 6 bytes: each name fits fileFits
         const files = []
         for (let i = 0; i < DashboardBook.maxFiles; ++i)
             files.push({ name: String.fromCharCode(1).repeat(DashboardBook.maxFileName - 2) + (i % 10) + (i % 7), sha256: sha })
@@ -175,13 +164,10 @@ DashboardBookKit {
         compare(DashboardBook.importProblem("", "desktop", []).problem, "none")
     }
 
-    // The bridge reads a layout file up to the bound the book judges by
     function test_theBridgesFileBoundIsTheBooks() {
         compare(Bridge.layoutFileMaxBytes, DashboardBook.maxBytes + DashboardBook.fileKeysBytes)
     }
 
-    // havne-cli's `layout check` is a C++ port of importProblem: both read
-    // every case of tests/data/layouts to the verdicts beside it
     function test_theLayoutCorpus_data() {
         return Harness.layoutCases().map(n => ({ tag: n, name: n }))
     }
@@ -215,14 +201,10 @@ DashboardBookKit {
         }
     }
 
-    // ---- Presets (the Dashboard's Standard, Temperatures and Showcase)
-
     function canon(v) {
         return DashboardBook.canonical(v)
     }
 
-    // Each form's three files read, hold one page of their own name and
-    // fit the form's bounds, and Standard is the built-in page's cells
     function test_eachPresetFileReadsAsOnePage_data() {
         const rows = []
         for (const form of ["phone", "desktop"]) {
@@ -330,9 +312,6 @@ DashboardBookKit {
         verify(!DashboardBook.losesNothing(null, "phone"))
     }
 
-    // The presets come from the app's resources through the bridge (an
-    // XMLHttpRequest on qrc: is refused without QML_XHR_ALLOW_FILE_READ):
-    // only the six files, never a path
     function test_thePresetsComeFromTheResourcesAndOnlyThose() {
         verify(Bridge.presetLayoutText("standard", "phone").length > 0)
         for (const [name, form] of [["../standard", "phone"], ["standard", "../phone"], ["nope", "phone"],

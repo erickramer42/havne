@@ -1,5 +1,3 @@
-// File/layer: tests/qml/tst_chartlayout.qml | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.chartlayout (test_qml)
 
 import QtQuick
 import QtTest
@@ -8,8 +6,6 @@ import App
 ChartLayoutKit {
     name: "ChartLayout"
 
-    // A recording's columns, as RecordingView.columns gives them: NaN in
-    // both lists for a column with no sample
     function columns(row, lows, highs, decimals) {
         return { row: row, columns: { lows: lows, highs: highs }, decimals: decimals || 0, unit: "" }
     }
@@ -32,9 +28,6 @@ ChartLayoutKit {
         return span
     }
 
-    // A crowded trace that swings every point (about a pixel each, a
-    // phone's chart through the limiter) draws as one band, each column
-    // the whole swing; a sparse one is its line
     function test_aSwingingCrowdedTraceDrawsAsABand() {
         const l = layout([series(0, zigzag(360), 2), series(1, [[0, 1], [35900, 2]])])
         verify(l)
@@ -47,7 +40,6 @@ ChartLayoutKit {
         const ys = seg.map(p => p.y)
         const top = Math.min.apply(null, ys), bottom = Math.max.apply(null, ys)
         const b = bandsOf(dense)[0]
-        // The first and last points join the line on either side
         for (let i = 1; i < b.top.length - 1; ++i) {
             near(b.top[i].y, top, 0.001, "column " + i + "'s top")
             near(b.bottom[i].y, bottom, 0.001, "column " + i + "'s bottom")
@@ -84,10 +76,7 @@ ChartLayoutKit {
         verify(Qt.colorEqual(set.edge.strokeColor, Theme.seriesColor(0)), "the edges in the row's color")
     }
 
-    // A swing whose reversals fall on the column edges (a point every
-    // column) still bands: the swing counts over a column's neighbors
     function test_aCrowdedTraceBandsOnlyWhereItSwings() {
-        // 355 px less the label's 54 is a 301 px plot: 150 steps of 2 px
         const l = ChartLayout.layout([series(0, zigzag(151), 2)], 355, chartH, opts({}))
         const tr = l.traces[0]
         const seg = tr.segments[0]
@@ -130,7 +119,6 @@ ChartLayoutKit {
         compare(linesOf(tr4).length, 2, "the line on either side")
     }
 
-    // A crowded trace calm, then swinging, then calm, a point every 20 ms
     function calmSwingCalm(from) {
         const pairs = []
         for (let i = 0; i < 400; ++i)
@@ -138,9 +126,6 @@ ChartLayoutKit {
         return pairs
     }
 
-    // The band columns are counted from time 0, not from the plot's left
-    // edge: the same samples laid out with "now" a fraction of a column
-    // later give the same pieces, moved left by as much
     function test_bandColumnsKeepTheirTimeAsTheChartScrolls() {
         const trace = series(0, calmSwingCalm(1003), 2)
         const at = nowMs => layout([trace, series(1, [[0, 0], [nowMs, 0]])], { windowMs: 10000 })
@@ -165,15 +150,11 @@ ChartLayoutKit {
                     same(pa[run][k], pb[run][k], "piece " + i + "'s " + run + " " + k)
             }
         }
-        // Without a phase the columns count from 0 px
         const seg = [{ x: 0.5, y: 0 }, { x: 3.5, y: 0 }]
         compare(ChartBands.bandPieces(seg, 2, 6)[0].points.map(p => p.x), [0.5, 2, 3.5])
         compare(ChartBands.bandPieces(seg, 2, 6, 1)[0].points.map(p => p.x), [0.5, 1, 3, 3.5])
     }
 
-    // A holding chart's label column fits the window's extremes and only
-    // widens while the series stay the same, so the plot (and "now") keeps
-    // its width as a value gains a digit; without held it fits the labels
     function test_thePlotKeepsItsWidthAsAValueGainsADigit() {
         const v = (pairs, unit) => [series(0, pairs, 1, unit || "V")]
         const room = chars => chartW - (chars * 7 + ChartLayout.swatchW + ChartLayout.labelGap)
@@ -194,7 +175,6 @@ ChartLayoutKit {
                 "another unit starts over")
         compare(layout(calm.concat([series(1, [[1000, 1], [2000, 2]])]), { held: before.held }).plotW,
                 fresh.plotW, "and so does another series")
-        // 345 px of plot: 2.7, 3.5 and 4.4 px per point
         const crowded = layout([series(0, zigzag(130), 2)])
         verify(bandsOf(crowded.traces[0]).length > 0, "2.7 px per point is crowded")
         compare(crowded.held.dense[0], true)
@@ -214,7 +194,6 @@ ChartLayoutKit {
         compare(range(first), [0, 100])
         compare(first.held.ranges[0].flat, false)
         const y50 = first.traces[0].segments[0][1].y
-        // Rounded afresh, 10 to 85 would be 10 to 90
         const inside = layout(ramp(10, 85), { held: first.held })
         compare(range(inside), [0, 100], "75 of 100 is kept")
         near(inside.traces[0].segments[0][1].y, y50 + (50 - 47.5) / 100 * inside.plotH, 1e-9,
@@ -223,7 +202,6 @@ ChartLayoutKit {
         compare(range(layout(ramp(0, 103), { held: first.held })), [0, 120],
                 "past it widens at once, to a round end")
         compare(range(layout(ramp(0, 103))), [0, 103], "not held, the window's")
-        // Just widened, a max a hair lower stays: rounded afresh it's 9 of 12
         const v2 = (lo, hi) => [series(0, [[0, lo], [500, (lo + hi) / 2], [1000, hi]], 2)]
         const wide = layout(v2(-0.04, 8.04), { held: null })
         compare(range(wide), [-2, 10])
@@ -237,8 +215,6 @@ ChartLayoutKit {
         compare(layout(level(5, 6), { held: null }).traces[0].flat, false, "a digit from moving moves")
     }
 
-    // A chart that holds hands each layout's held to the next paint; one
-    // that doesn't (the recordings viewer) lays out each paint afresh
     function test_aHoldingChartKeepsItsLabelColumn() {
         let newest = 10.5
         const chart = createTemporaryObject(stripChart, this, {
@@ -274,7 +250,6 @@ ChartLayoutKit {
         const l = layout([series(0, [[0, 1], [1000, 2]], 0, "rpm"),
                           series(1, [[0, 12.5], [1000, 13.75]], 2, "V")])
         verify(l)
-        // Labels "2 rpm" and "13.75 V": the widest is 7 characters
         compare(l.plotW, chartW - (7 * 7 + ChartLayout.swatchW + ChartLayout.labelGap))
         compare(l.plotH, chartH - ChartLayout.axisH - ChartLayout.top - ChartLayout.bottomPad)
         compare(l.labelX, l.plotW + 6)
@@ -284,25 +259,17 @@ ChartLayoutKit {
         compare(l2.plotW, chartW - chartW * 0.4)
     }
 
-    // A label wider than its column loses its unit from the end, never a
-    // digit: with room for part of the unit that part and an ellipsis, with
-    // less room than the number alone the number whole
     function test_aLabelsCutTakesTheUnitAndKeepsTheNumberWhole() {
-        // 138 px of label room at 7 px a character: 19 characters
         const wide = layout([series(0, [[0, 1], [1000, 2]], 0, "a very long unit name indeed")])
         compare(wide.traces[0].label, "2 a very long unit…")
-        // 100 px wide the column is capped at 40, which leaves the label 18:
-        // less than "123456.789", let alone its unit
         const narrow = ChartLayout.layout([series(0, [[0, 1], [1000, 123456.789]], 3, "kPa")],
                                           100, chartH, opts())
         compare(narrow.traces[0].label, "123456.789", "the number whole, the unit gone")
-        // Room for the number and an ellipsis, none for a letter of the unit
         const between = ChartLayout.layout([series(0, [[0, 1], [1000, 1234.5]], 1, "kPa")],
                                            160, chartH, opts())
         compare(between.traces[0].label, "1234.5", "no ellipsis stands for a unit wholly cut")
     }
 
-    // A trace spans the plot's height from its own minimum to its maximum
     function test_eachTraceScalesToItsOwnRange() {
         const l = layout([series(0, [[0, 0], [1000, 100], [2000, 50]]),
                           series(1, [[0, 1000], [1000, 3000], [2000, 2000]])],
@@ -354,7 +321,6 @@ ChartLayoutKit {
         const ys2 = full.traces[0].segments[0].map(p => p.y)
         near(Math.max(...ys2) - Math.min(...ys2), full.plotH, 0.01, "no minimum: full height")
 
-        // The span counts displayed digits: at one decimal, 20 units is 2.0
         const volts = layout([series(0, [[0, 13.8], [1000, 14.2]], 1)], { minSpanUnits: 20 })
         const ys3 = volts.traces[0].segments[0].map(p => p.y)
         near(Math.max(...ys3) - Math.min(...ys3), volts.plotH * 0.4 / 2.0, 0.01,
@@ -387,8 +353,6 @@ ChartLayoutKit {
         compare(twice.traces[0].segments.length, 3, "every sample on its own")
     }
 
-    // A series' dash reaches its trace; without one the trace has none
-    // and its row's is drawn
     function test_aSeriesDashLabelValueAndLabelMsReachItsTrace() {
         const s = columns(1, [1, 2], [1, 2])
         s.dash = [8, 4]
@@ -414,8 +378,6 @@ ChartLayoutKit {
                                 { span: { t0: 0, t1: 1000 } }).traces[0].labelMs))
     }
 
-    // A window fixes the time axis's span before the newest sample, so
-    // two seconds of history sit at the right of a 30 s axis
     function test_aWindowSpansTheAxis() {
         const l = layout([series(0, [[100000, 0], [102000, 1]])], { windowMs: 30000 })
         compare(l.ticks[l.ticks.length - 1].seconds, 30, "the axis runs back 30 s")
@@ -446,8 +408,6 @@ ChartLayoutKit {
         near(l2.hGrid[1], l2.top + l2.plotH / 2, 0.01, "quarter lines")
     }
 
-    // A long span on a narrow plot (Live on a phone, 45 s in about 380
-    // px) takes a step whose captions don't overlap one another or "now"
     function test_captionsNeverOverlap() {
         const caption = s => s === 0 ? "now" : "\u2212" + s + " s"
         const measure = text => 9 * text.length
@@ -466,10 +426,6 @@ ChartLayoutKit {
         }
     }
 
-    // Three traces ending at the same height get labels a line apart:
-    // the first stays on its trace and the others are pushed down a
-    // line each; a trace ending at the very top or bottom keeps its
-    // label inside the plot
     function test_labelsAreNudgedApartInsideThePlot() {
         const l = layout([series(0, [[0, 0], [1000, 1], [2000, 0.5]]),
                           series(1, [[0, 10], [1000, 20], [2000, 15]]),
@@ -507,7 +463,6 @@ ChartLayoutKit {
                "the stack's ends keep their labels")
     }
 
-    // n traces all ending mid-plot, so their labels stack
     function stacked(n) {
         const list = []
         for (let i = 0; i < n; ++i)
@@ -515,8 +470,6 @@ ChartLayoutKit {
         return layout(list, { minSpanUnits: 0 })
     }
 
-    // The labeled rows lie inside the plot, top down, at least labelPx
-    // and at most lineH apart; returns how many
     function checkLabelRows(l, what) {
         const ys = l.traces.filter(t => t.labeled).map(t => t.labelY)
         const step = ys.length > 1 ? ys[1] - ys[0] : ChartLayout.lineH
@@ -532,8 +485,6 @@ ChartLayoutKit {
         return ys.length
     }
 
-    // A recording's calm columns over a fixed span draw as one line through
-    // each column's middle, from the span's left edge to its right
     function test_calmColumnsAreALineAcrossTheSpan() {
         const lows = [], highs = []
         for (let c = 0; c < 10; ++c) {
@@ -553,8 +504,6 @@ ChartLayoutKit {
         compare(layout([columns(0, [1, 2], [1, 2])]), null)
     }
 
-    // Columns on a span of their own, wider than the axis, are placed by
-    // their own times and cut to the axis: a pan's grid
     function test_columnsOnTheirOwnSpanAreCutToTheAxis() {
         const lows = [], highs = []
         for (let c = 0; c < 11; ++c) {
@@ -573,8 +522,6 @@ ChartLayoutKit {
         near(pts[pts.length - 1].x, l.plotW - 1, 0.01, "the last cut at the axis's end")
     }
 
-    // One column that swings past its neighbors draws as a band joined to
-    // the line on both sides
     function test_aSwingingColumnIsABandAndASteepRampIsALine() {
         const lows = [], highs = []
         for (let c = 0; c < 20; ++c) {
@@ -593,8 +540,6 @@ ChartLayoutKit {
         compare(linesOf(tr2).length, 1)
     }
 
-    // Empty columns between samples are bridged while they last no longer
-    // than gapMs; past it the trace breaks
     function test_emptyColumnsBreakTheTraceOnlyPastTheGap() {
         const lows = [], highs = []
         for (let c = 0; c < 100; ++c) {
@@ -602,15 +547,12 @@ ChartLayoutKit {
             lows.push(sampled && (c < 20 || c >= 60) ? 50 : NaN)
             highs.push(sampled && (c < 20 || c >= 60) ? 50 + (c % 2) : NaN)
         }
-        // 100 ms a column: 0 and 10 a second apart, then nothing to 60
         const l = layout([columns(0, lows, highs)], { span: { t0: 0, t1: 10000 }, gapMs: 3000 })
         const lines = linesOf(l.traces[0])
         compare(lines.length, 2, "broken once, between 10 and 60")
         verify(lines[0].points[lines[0].points.length - 1].x < lines[1].points[0].x)
     }
 
-    // Absolute ticks fall on whole steps of the time itself, in time order,
-    // each caption centered and kept inside the plot
     function test_absoluteTicksFallOnWholeStepsAndRunThroughZero() {
         const l = layout([columns(0, [1, 2, 3], [1, 2, 3])],
                          { span: { t0: 12000, t1: 42000 }, absolute: true })
@@ -635,5 +577,4 @@ ChartLayoutKit {
         near(l3.ticks[1].x, 10000 / 30000 * (l3.plotW - 1), 0.01, "zero")
         compare(l3.ticks[0].caption, "before 10")
     }
-
 }

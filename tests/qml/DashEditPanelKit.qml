@@ -1,5 +1,3 @@
-// File/layer: tests/qml/DashEditPanelKit.qml | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.dashedit (tst_dashedit.qml; test_qml)
 
 import QtCore
 import QtQuick
@@ -8,15 +6,10 @@ import QtTest
 import App
 import AppTest
 
-// The Dashboard's edit mode (ADR-0057 section 5), the cell's panel, the pages' controls, Reset and Done:
-// each control's write and what's stored
 DashEditKit {
     id: testCase
     name: "DashboardEditPanel"
 
-    // An option the cell leaves unset shows in its box as the cell draws it,
-    // in edit mode and out of it; a stored cell taller than the desktop's 16
-    // rows shows its own height
     function test_theBoxesShowWhatTheCellDraws() {
         const lights = cellOf("S", "shift-light")
         const tall = Object.assign(cellOf("T"), { h: 20 })
@@ -41,8 +34,6 @@ DashEditKit {
         compare(rows.to, 16, "a cell of 16 or fewer stops at 16")
     }
 
-    // The phone's row unit is a quarter of a column: the panel reads the
-    // height in columns, as Columns is, and the desktop keeps rows
     function test_thePhonesHeightReadsInColumns() {
         const cell = Object.assign(cellOf("A"), { w: 4, h: 18 })
         const phone = pageOf({ form: "phone", width: 384, height: 832 }, docOf([cell]))
@@ -60,8 +51,6 @@ DashEditKit {
         compare(rows.textFromValue(rows.value, rows.locale), "6")
     }
 
-    // Step 5's kinds offer their own options in the panel, the bar its two
-    // switches, and the peak switch shows for the kinds that draw a peak
     function test_theNewKindsOwnOptionsAreEditable() {
         const narrow = (label, kind) => Object.assign(cellOf(label, kind), { w: 1 })
         const digits = Object.assign(narrow("Digits", "seven-segment"), { options: { from: 0, to: 100 } })
@@ -119,7 +108,6 @@ DashEditKit {
         compare(storedText(page), DashboardBook.serialize(page.doc))
     }
 
-    // Add offers the new kinds, each with a preview and its default span
     function test_addOffersTheNewKinds_data() {
         return [{ tag: "segments", kind: "segments", span: [2, 3] },
                 { tag: "seven-segment", kind: "seven-segment", span: [1, 2] },
@@ -141,8 +129,6 @@ DashEditKit {
         }
     }
 
-    // The span and the order; the selection follows the cell, and
-    // Remove takes a cell out with the selection kept on its own
     function test_resizeMoveAndRemove() {
         const page = editing(pageOf({}, docOf([cellOf("A"), cellOf("B"), cellOf("C")])))
         press(find(page, "dashCell_0_1"))
@@ -181,8 +167,6 @@ DashEditKit {
         compare(storedText(page), DashboardBook.serialize(page.doc))
     }
 
-    // On the phone with no session the connect list owns the page's top: the
-    // empty-page note waits until a session runs, so it never overdraws the list
     function test_theEmptyPageNoteYieldsToTheConnectList() {
         verify(!Bridge.connected, "no session")
         const page = pageOf({ form: "phone", width: 384, height: 832 }, docOf([]))
@@ -190,7 +174,6 @@ DashEditKit {
         verify(!find(page, "dashEmptyPage").visible, "the note stays off while the list shows")
     }
 
-    // A page that's full has no + cell and Add is off
     function test_aFullPageTakesNoMore() {
         const cells = []
         for (let i = 0; i < DashboardBook.maxCells; ++i)
@@ -202,8 +185,6 @@ DashEditKit {
         compare(page.panel, "", "Add opens nothing")
     }
 
-    // The pages' row: rename, move, remove (never the last); on the
-    // desktop a page is added from the strip's "+" tab, and the tabs follow
     function test_thePagesControls() {
         const page = editing(pageOf({}, docOf([cellOf("A")])))
         verify(!find(page, "dashMoreRow").visible)
@@ -232,7 +213,6 @@ DashEditKit {
         click(page, "moreRight")
         compare(page.doc.pages.map(p => p.name), ["Test", "Temps"])
         compare(page.pageIndex, 1)
-        // Remove page asks in the page; Keep changes nothing
         click(page, "moreRemovePage")
         verify(find(page, "dashRemovePageConfirm").visible)
         verify(!find(page, "dashMoreRow").visible)
@@ -249,7 +229,6 @@ DashEditKit {
         verify(find(page, "dashPageTab_0").checked, "the tab now at the index is shown")
         verify(!findChild(page, "dashPageTab_1"), "one tab left")
         compare(storedText(page), DashboardBook.serialize(page.doc))
-        // A page change drops the selection
         click(page, "dashPageAdd")
         click(page, "preset_blank")
         page.goTo(0)
@@ -260,8 +239,6 @@ DashEditKit {
         compare(page.panel, "")
     }
 
-    // Removing the page shown closes its panel, though the next page takes
-    // its index (so no page change says so)
     function test_removingThePageShownClosesItsPanel_data() {
         return [{ tag: "a cell", add: false }, { tag: "Add", add: true }]
     }
@@ -290,10 +267,6 @@ DashEditKit {
         compare(page.addKind, "")
     }
 
-    // Adding or removing a page makes every page again. The cells released
-    // live on, their bindings running, until their deferred delete, one turn
-    // past their page's: such a cell stays out of edit mode and builds nothing,
-    // though the page shown is again the one whose number it holds
     function test_aReleasedCellTakesNoPartInThePage_data() {
         return [{ tag: "in the same turn", turn: false },
                 { tag: "once its page is deleted", turn: true }]
@@ -318,8 +291,6 @@ DashEditKit {
         verify(!find(cell, "gauge").active, "nor a gauge")
     }
 
-    // Removing a cell releases the page's cells; the selection then moves to
-    // an index a released cell still holds, and that cell stays unchosen
     function test_aReleasedCellAtTheSelectedIndexIsNotChosen() {
         const page = editing(pageOf({}, docOf([cellOf("A"), cellOf("B"), cellOf("C")])))
         page.select(2)
@@ -331,8 +302,6 @@ DashEditKit {
         compare(findChild(old, "cellSelected"), null, "and builds no outline")
     }
 
-    // A page change closes whatever panel was open: a cell's signal, Add
-    // and Add's signals
     function test_aPageChangeClosesAnyPanel() {
         compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
         const two = docOf([cellOf("A", "analog")])
@@ -354,8 +323,6 @@ DashEditKit {
         compare(page.addKind, "")
     }
 
-    // Typed text goes to the cell or page it was typed for: a tap on
-    // another cell and a swipe take no focus of their own
     function test_typedTextStaysWithItsCellAndPage() {
         const two = docOf([cellOf("A"), cellOf("B")])
         two.pages.push({ name: "More", cells: [cellOf("C")] })
@@ -388,8 +355,6 @@ DashEditKit {
         compare(page.doc.pages.map(p => p.name), ["xy", "z"])
     }
 
-    // Reset asks first; Keep changes nothing; Reset stores nothing, so the
-    // built-in layout shows from then on
     function test_resetAsksFirst() {
         const stored = createTemporaryObject(storeComponent, testCase)
         const two = docOf([cellOf("A")])
@@ -414,8 +379,6 @@ DashEditKit {
         verify(page.editing, "still editing")
     }
 
-    // Reset closes the cell's panel on the page it was on, and keeps a
-    // text that couldn't be read in <form>Unread as an edit does
     function test_resetClosesThePanel() {
         const stored = createTemporaryObject(storeComponent, testCase)
         const two = docOf([cellOf("A")])
@@ -430,8 +393,6 @@ DashEditKit {
         compare(page.selected, -1)
         compare(page.panel, "")
     }
-    // The strip's state comes from the pages and edit mode, never from
-    // whether the page is on screen: another page in front moves no layout
     function test_theStripDoesntFollowThePagesVisibility() {
         const page = pageOf({}, twoPages())
         verify(page.stripShown, "two pages: the strip")
@@ -461,7 +422,6 @@ DashEditKit {
         compare(store.desktop, "", "nothing stored")
     }
 
-    // The kinds drawn as a strip take the picker's wide tile
     function test_thePickersStripKindsTakeTheWideTile() {
         const page = pageOf({}, docOf([cellOf("A")]))
         click(page, "dashEdit")
@@ -475,8 +435,6 @@ DashEditKit {
                        strips.includes(kind) ? 200 : 120, 3000, kind)
     }
 
-    // Done closes the pages' row and each question, so Edit opens the
-    // bar alone
     function test_doneClosesTheRowAndTheQuestions() {
         const two = docOf([cellOf("A")])
         two.pages.push({ name: "More", cells: [cellOf("B")] })
@@ -502,9 +460,6 @@ DashEditKit {
         compare(page.doc.pages.length, 2)
     }
 
-    // Peak hold shows only for a kind that draws it: the dial, the ring, the
-    // bar and the cells do; a number (it shows its MIN and MAX), the shift
-    // lights, the seven-segment readout and the sparkline don't
     function test_peakHoldOnlyWhereItDraws_data() {
         return [{ tag: "the kinds that draw one", kinds: ["analog", "ring", "bar", "segments"], draws: true },
                 { tag: "the kinds that don't", kinds: ["digital", "shift-light", "seven-segment", "sparkline"],
@@ -519,7 +474,6 @@ DashEditKit {
         }
     }
 
-    // The Decimals stepper starts at the row's when the cell sets none
     function test_theDecimalsStepperStartsAtTheRows() {
         compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
         const maf = cellOf("MAF")
@@ -538,8 +492,6 @@ DashEditKit {
         compare(box.value, 0)
         page.destroy()
 
-        // With no session the stepper reads the listed row's decimals, not 0; a session
-        // under raw leaves the hub with no rows, whatever an earlier case read
         Bridge.disconnectSession()
         tryVerify(() => !Bridge.disconnecting && !Bridge.connected, 5000, "disconnected")
         compare(Bridge.connectSession("mock://demo?profile=raw"), "", "raw connects")
@@ -559,7 +511,6 @@ DashEditKit {
         compare(listed.value, 0)
     }
 
-    // A profile with no number to show says so, not "connect"
     function test_aProfileWithNothingToPickSaysSo() {
         compare(Bridge.connectSession("mock://demo?profile=raw"), "", "raw connects")
         const page = editing(pageOf({}, docOf([cellOf("A")])))
@@ -570,7 +521,6 @@ DashEditKit {
         compare(none.text, "This session's profile has no signal a gauge can show.")
     }
 
-    // The major step is typed in the stored unit, in any unit system
     function test_theMajorStepIsNotConverted() {
         Bridge.unitSystem = 1
         const t = cellOf("T", "analog")
@@ -582,8 +532,6 @@ DashEditKit {
         compare(find(page, "panelMajorStep").text, "20")
     }
 
-    // ADR-0057 section 10's restart: a layout built through the controls
-    // is the one a new page reads, on the page it was left on
     function test_aLayoutBuiltInEditModeSurvivesARestart() {
         compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
         const first = pageOf({}, null)
@@ -619,9 +567,6 @@ DashEditKit {
         compare(find(again, "dashCell_1_1").cell.label, "RPM")
     }
 
-    // A stored text that can't be read, or read only in part: the first
-    // edit keeps it in <form>Unread and stores the edited document; a
-    // later one leaves it
     function test_theFirstEditKeepsATextThatCantBeRead_data() {
         const part = docOf([cellOf("Bad"), cellOf("Good")])
         part.pages[0].cells[0].w = "x"

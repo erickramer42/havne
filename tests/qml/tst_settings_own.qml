@@ -1,5 +1,3 @@
-// File/layer: tests/qml/tst_settings.qml | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.settings (test_qml)
 
 import QtCore
 import QtQuick
@@ -11,13 +9,6 @@ SettingsKit {
     id: testCase
     name: "SettingsOwn"
 
-    // ---- The one store's list and Import (ADR-0064) ----
-
-    // ---- An OBDb set imported (ADR-0051's appendix of 2026-11-06, ADR-0064 Q3) ----
-
-    // The Signals page's states on a phone (qml.md's density): at 384 x
-    // 832 every button is a touch's size, and at 320 px, the narrowest
-    // phone, nothing lies past the column
     function test_theSignalsPagesStatesFitAPhone_data() {
         return [{ tag: "list" }, { tag: "open row" }, { tag: "copy" }, { tag: "import panel" },
                 { tag: "obdb report" }, { tag: "export note" }, { tag: "confirm" },
@@ -91,9 +82,6 @@ SettingsKit {
         compare(pastTheEdge(column, column, []).join("; "), "", "nothing past the column at 320")
     }
 
-    // What the store holds for a vehicle goes with it: after Forget a
-    // plugin imported for it is no longer first for a vehicle that takes
-    // its id, and the plugins themselves stay
     function test_forgetReleasesWhatWasImportedForTheVehicle() {
         const page = createPage()
         press(page, "vehicleNew")
@@ -129,10 +117,6 @@ SettingsKit {
         verify(findChild(page, "profile_plugin.extras.base") === null, "no vehicle, no pick offered")
     }
 
-    // A pick's profile is its vehicle's: a pick of another vehicle, or
-    // New, puts the field back to Default (its connection kept), so it
-    // never connects, and is remembered, with the last one's signals; a
-    // built-in profile stays
     function test_aPickLeavesAnotherVehiclesProfileBehind() {
         const page = createPage()
         press(page, "vehicleNew")
@@ -160,9 +144,6 @@ SettingsKit {
         compare(find(page, "uriField").text, "mock://demo?profile=raw", "a built-in stays")
     }
 
-    // A copy's own signals are its own: its own file is copied under a
-    // name of its own, so each vehicle's Save goes ahead (one file to a
-    // profile); and a label used again gets an own file named apart
     function test_eachVehiclesOwnSignalsSaveApart() {
         const page = createPage()
         press(page, "vehicleNew")
@@ -189,7 +170,6 @@ SettingsKit {
         compare(find(page, "formProblem").text, "")
         compare(page.ownSignals.length, 2)
 
-        // Renamed, its label is free for New, whose own file is named apart
         find(page, "vehicleLabelField").text = "Daily driver"
         press(page, "vehicleRename")
         press(page, "vehicleNew")
@@ -201,9 +181,6 @@ SettingsKit {
         compare(page.pickedVehicle.own, "plugin.vehicle-1-signals-2.base", "an id of its own")
     }
 
-    // The form and the section's words are the picked vehicle's: a pick or
-    // New starts them afresh, an Edit's signal never lands in another
-    // vehicle, and a question asked about one goes with it
     function test_aPickStartsTheFormAndNotesAfresh() {
         const page = createPage()
         press(page, "vehicleNew")
@@ -231,10 +208,6 @@ SettingsKit {
         compare(page.confirming, "", "the question goes with the pick")
     }
 
-    // Edit then a new name renames the signal under the key it has; a new
-    // signal whose name makes a key a saved one keeps gets a key of its
-    // own, never the other's place; the same name again replaces, as
-    // designed; and an Edit can't take another saved signal's name
     function test_anEditKeepsTheKeyAndAKeyIsNeverTakenTwice() {
         const page = createPage()
         press(page, "vehicleNew")
@@ -248,7 +221,6 @@ SettingsKit {
         compare(page.ownSignals.map(s => s.key), ["trans_temp"], "renamed, the key it was saved with")
         compare(page.ownPart.editingKey, "", "the Edit is over")
 
-        // The name the first was saved under, typed for a new signal
         page.ownPart.clearForm()
         typeSignal(page, "Trans Temp", "D100")
         press(page, "formSave")
@@ -272,12 +244,10 @@ SettingsKit {
                 "the same name replaces")
         compare(page.ownSignals[2].key, "boost_psi")
 
-        // The loaded variant has the keys the form kept
         compare(Bridge.profileSignals("mock://?profile=" + page.pickedVehicle.own).map(r => r.ref)
                     .filter(r => r.startsWith("key:")).sort(),
                 ["key:boost_psi", "key:boost_psi_2", "key:trans_temp", "key:trans_temp_2"])
 
-        // An Edit renamed to another saved signal's name is refused
         press(page, "ownEdit_0")
         find(page, "formName").text = "Boost psi"
         press(page, "formSave")
@@ -286,8 +256,6 @@ SettingsKit {
                 ["Trans Fluid Temp", "Trans Temp", "Boost (psi)", "Boost psi"])
     }
 
-    // A Dashboard gauge names a form signal by its key (ADR-0057), so it
-    // reads on after the signal is renamed
     function test_aGaugeBoundToAFormSignalReadsOnAfterItsRename() {
         const page = createPage()
         press(page, "vehicleNew")
@@ -327,7 +295,6 @@ SettingsKit {
         verify(gauge.note !== "not in profile", gauge.note)
     }
 
-    // The page's gauge (a GaugeBase item) of that label, null for none
     function gaugeLabeled(within, label) {
         for (let i = 0; i < within.children.length; ++i) {
             const child = within.children[i]
@@ -340,7 +307,6 @@ SettingsKit {
         return null
     }
 
-    // A Read once's reply shows only on the vehicle it was asked for
     function test_aReadOncesReplyShowsOnlyOnItsVehicle() {
         const page = createPage()
         press(page, "vehicleNew")
@@ -354,9 +320,6 @@ SettingsKit {
         compare(page.ownPart.readResult.reply, "62 1E 1C 12 34")
     }
 
-    // One request ID to a module: a Save whose typed one differs moves the
-    // module's other signals, and its note names them; a blank one keeps
-    // the module's
     function test_aModulesRequestIdMovesItsSignalsAndSaysSo() {
         const page = createPage()
         press(page, "vehicleNew")
@@ -380,8 +343,6 @@ SettingsKit {
         compare(find(page, "formNote").text, "Pressure saved in Vehicle 1 signals")
         compare(page.ownFile.ecus.map(e => e.tx), ["7E2"], "blank keeps the module's")
     }
-
-    // ---- The vehicle's own signals (ADR-0051's form) ----
 
     function profileOf(uri) {
         const m = /[?&]profile=([^&]*)/.exec(uri)
@@ -430,8 +391,6 @@ SettingsKit {
         verify(!signalsRow(page).summary.includes("Default reads"))
     }
 
-    // Default is obd2 on an adapter already; a CAN interface that sends
-    // reads the set, a listening one listens; a refused set refuses
     function test_aListConnectAddsTheVehiclesSet() {
         const page = createPage()
         page.canInterfaces = [{ name: "vcan0", kind: "vcan", up: true },
@@ -463,7 +422,6 @@ SettingsKit {
         compare(from.setRefusal("elm327://COM5?profile=raw"), "", "a profile named reads as named")
     }
 
-    // A kept merged name reads as the vehicle's set now, never dropped
     function test_aKeptListeningAddressKeepsItsSet() {
         const page = createPage()
         page.canInterfaces = [{ name: "can0", kind: "can", up: true }]
@@ -625,7 +583,6 @@ SettingsKit {
         press(page, "vehicleNew")
         verify(importFile(page, "plus.json", "Plus", "D100"))
         const part = find(page, "settingsTogether")
-        // A width with a fraction, as a scaled screen's font gives
         for (const name of ["togetherObd2Pick", "togetherUp", "togetherDown", "togetherUnpick"])
             find(page, name).leftPadding += 0.4
         for (const w of [1100, 700]) {
@@ -639,7 +596,6 @@ SettingsKit {
         }
     }
 
-    // Said once: the Log line and the Signals page's line, until Dismiss
     function test_theCarryOverLineShowsOnceAndDismisses() {
         const kept = Bridge.keepSignalText(JSON.stringify({
             havne_signals: 1, name: "Boostie", source: { name: "t" }, extends: "obd2", ecus: [{ id: "pcm", rx: "7E8" }],

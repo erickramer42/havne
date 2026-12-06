@@ -1,5 +1,3 @@
-// File/layer: tests/qml/tst_settings.qml | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.settings (test_qml)
 
 import QtCore
 import QtQuick
@@ -13,16 +11,10 @@ SettingsKit {
 
     Component { id: logSpyComponent; SignalSpy {} }
 
-    // ---- The one store's list and Import (ADR-0064) ----
-
-    // ---- The vehicle's own signals (ADR-0051's form) ----
-
     function ownText(page, i) {
         return find(find(page, "ownSignal_" + i), "ownSignalText").text
     }
 
-    // Each box is named above it, so a box keeps saying what it holds once
-    // its placeholder has gone
     function test_theFormsBoxesKeepTheirNamesOnceTyped() {
         const page = createPage()
         press(page, "vehicleNew")
@@ -67,7 +59,6 @@ SettingsKit {
         verify(findChild(page, "profile_" + page.picksPart.together.profile), "the vehicle's set under Profile")
         compare(Harness.storedPlugins().length, 1)
 
-        // A second signal goes into the same variant; the last copy goes
         page.ownPart.fillForm(SignalForm.emptyFields())
         typeSignal(page, "Gear", "D101")
         press(page, "formKind_enum")
@@ -81,7 +72,6 @@ SettingsKit {
         compare(page.picksPart.picks, ["obd2", own])
         compare(find(rowOf(page, own), "rowReads").text, "2 signals · yours")
 
-        // Edit fills the form; Save replaces the signal of that name
         press(page, "ownEdit_0")
         compare(find(page, "formName").text, "Trans Temp")
         compare(find(page, "formBits").text, "16")
@@ -90,7 +80,6 @@ SettingsKit {
         press(page, "formSave")
         compare(page.ownSignals.map(s => s.read.number), ["1E1D", "D101"])
 
-        // The variant as a signal file, named by its plugin
         const what = page.rowActionsPart.variantSave(rowData(page, own))
         compare(what.file, "vehicle-1-signals.json")
         const url = Harness.writeScratchFile("own.json", "")
@@ -99,8 +88,6 @@ SettingsKit {
         compare(JSON.parse(Harness.readScratchFile(url)).signals.map(s => s.name),
                 ["Trans Temp", "Gear"])
 
-        // The last signal's Remove takes the plugin, once asked: it was
-        // written here and has no copy elsewhere
         press(page, "ownRemove_1")
         compare(page.ownSignals.length, 1)
         compare(find(page, "formNote").text, "Removed from Vehicle 1 signals")
@@ -115,7 +102,6 @@ SettingsKit {
         compare(page.pickedVehicle.own, "")
         compare(Harness.storedPlugins(), [])
 
-        // The next save makes the variant again
         typeSignal(page, "Oil Temp", "D103")
         press(page, "formSave")
         compare(find(page, "formProblem").text, "")
@@ -123,8 +109,6 @@ SettingsKit {
         compare(page.picksPart.picks, ["obd2", own])
     }
 
-    // The last signal's Remove of a plugin with several variants asks as
-    // well, and drops that variant alone once answered
     function test_theLastSignalsRemoveAsksWhereThePluginHasSeveralVariants() {
         const page = createPage()
         press(page, "vehicleNew")
@@ -160,7 +144,6 @@ SettingsKit {
         compare(page.ownSignals, [])
         compare(Harness.storedPlugins(), [])
 
-        // Read once checks the draft first, then needs an adapter
         find(page, "uriField").text = "mock://demo"
         press(page, "formReadOnce")
         verify(find(page, "formProblem").text.includes("big-endian"))
@@ -173,7 +156,6 @@ SettingsKit {
         compare(find(page, "formProblem").text,
                 "The module needs its request ID: only 7E8 to 7EF and 18DAF1xx have one by rule")
 
-        // No Read once while a session holds the adapter
         press(page, "connectButton")
         tryVerify(() => Bridge.connected, 5000)
         verify(!find(page, "formReadOnce").enabled)
@@ -181,7 +163,6 @@ SettingsKit {
         tryVerify(() => !Bridge.disconnecting, 5000)
     }
 
-    // The fake DLL's ECU answers 1E1C with 12 34
     function test_readOnceShowsTheRepliesBytesAndValue() {
         if (Harness.fakeDllPath === "")
             skip("the fake J2534 DLL is Windows only")
@@ -199,8 +180,6 @@ SettingsKit {
         verify(!Bridge.connected, "no session left behind")
     }
 
-    // The vehicle a session runs under can't change beneath it, and a
-    // mock's session isn't that car's
     function test_aMockSessionLeavesTheVehicleAloneAndLocksTheSection() {
         const page = createPage()
         press(page, "vehicleNew")
@@ -224,8 +203,6 @@ SettingsKit {
         Bridge.signalModel.toggleSubscribed(0)
     }
 
-    // A text row's tick is the vehicle's too, though it changes no plotted
-    // count: the ticked count carries it
     function test_aTextRowsTickIsKeptForTheVehicle() {
         if (Harness.fakeDllPath === "")
             skip("needs the fake J2534 DLL (Windows)")
@@ -246,14 +223,11 @@ SettingsKit {
         compare(keys.length, 1)
         compare(page.pickedVehicle.plotted, keys, "the tick is kept")
         compare(writes.count, 1, "one write for the text row's tick")
-        // A number's untick changes both counts, and is still one write
         Bridge.signalModel.toggleSubscribed(1)   // DID 1E1C
         compare(writes.count, 2, "one write for the number's untick")
         writes.destroy()
     }
 
-    // ADR-0027 sections 2-4 through the fake: the connect keeps the URI, the VIN
-    // is learned and logged, Live's plotting is kept and comes back
     function test_anAdaptersConnectKeepsItsVehiclesSetup() {
         if (Harness.fakeDllPath === "")
             skip("needs the fake J2534 DLL (Windows)")
@@ -292,9 +266,6 @@ SettingsKit {
         Bridge.logMessage.disconnect(collect)
     }
 
-    // ADR-0065 section 9: a vehicle's ticks are kept by key. A book written
-    // with names ticks the same rows and is written by key at the next
-    // tick, and a tick whose signal this set lacks stays in the book
     function test_ticksKeptByNameAreReadAndRewrittenByKey() {
         if (Harness.fakeDllPath === "")
             skip("needs the fake J2534 DLL (Windows)")
@@ -329,8 +300,6 @@ SettingsKit {
         compare(Bridge.signalModel.plottedKeys(), ["7E8:4111:2.0:8", elsewhere])
     }
 
-    // A car whose VIN makes a new vehicle: the new vehicle is added
-    // unpicked, so the session's ticks and the picked vehicle's stay
     function test_aNewVehicleTheVinAddsIsNotPickedAndTakesNoTicks() {
         if (Harness.fakeDllPath === "")
             skip("needs the fake J2534 DLL (Windows)")
@@ -351,10 +320,6 @@ SettingsKit {
         compare(added.plotted, [], "the new vehicle has none")
     }
 
-    // A vehicle with no VIN picked on a car another vehicle is saved with:
-    // the pick and the session's profile stay, and the log and the section
-    // name the other vehicle as an offer for the next connect, never as
-    // the vehicle read
     function test_theCarsVinNamingAnotherVehicleOffersItAndPicksNothing() {
         if (Harness.fakeDllPath === "")
             skip("needs the fake J2534 DLL (Windows)")
@@ -395,8 +360,6 @@ SettingsKit {
         compare(note.text, said)
         compare(page.pickedVehicle.id, weekend)
 
-        // A change of the pick ends it, New included, and a session's start;
-        // the part's text is read, since the note shows on the Vehicle page only
         const own = page.ownPart
         find(page, "vehicleLabelField").text = "Third car"
         press(page, "vehicleNew")
@@ -416,9 +379,6 @@ SettingsKit {
         Bridge.logMessage.disconnect(collect)
     }
 
-    // A VIN naming another vehicle during a session leaves the pick, the
-    // field and the vehicle's connection as they were: the session reads
-    // the picked vehicle's plugin and the vehicle keeps it
     function test_theVinsNamingAnotherVehicleLeavesTheFieldAndTheConnection() {
         if (Harness.fakeDllPath === "")
             skip("needs the fake J2534 DLL (Windows)")
@@ -458,9 +418,6 @@ SettingsKit {
         Bridge.logMessage.disconnect(collect)
     }
 
-    // A vehicle the VIN adds during a session holds no signal file, so its
-    // connection doesn't name the last vehicle's; the picked vehicle and
-    // the field keep the plugin the session read
     function test_aVehicleTheVinAddsKeepsNoOtherVehiclesFile() {
         if (Harness.fakeDllPath === "")
             skip("needs the fake J2534 DLL (Windows)")
@@ -470,7 +427,6 @@ SettingsKit {
         press(page, "vehicleNew")
         const weekend = page.pickedVehicle.id
         verify(importFile(page, "extras.json", "Extras"))
-        // Another car's VIN: the fake's is no vehicle's yet
         page.saveVehicles(VehicleBook.change(page.vehicles, v => v.vinKey = "another-cars-key"))
         find(page, "uriField").text = uri
         page.uriPart.chooseProfile("plugin.extras.base")
@@ -487,17 +443,13 @@ SettingsKit {
         compare(page.pickedVehicle.uri, named, "and so does the picked vehicle's address")
     }
 
-    // ADR-0056 section 4: the row lists Off and the bridge's choices,
-    // shows the bridge's and sets it, and says what it is for
     function test_theMinimumTimeBetweenSweepsIsARowOfChoices() {
         const page = createPage(true)
         page.open("advanced")
         const choice = find(page, "minSweepChoice")
         verify(choice.visible)
         verify(find(page, "minSweepNote").text.includes("file size"))
-        // Every requesting session's, not a log's alone
         verify(find(page, "minSweepNote").text.includes("on Live, the Dashboard and in a log"))
-        // Core paces a pick alone, never the whole set
         verify(find(page, "minSweepNote").text.includes("asking every signal (its profile ranks none) isn't held to it"))
         compare(choice.Accessible.name, "Minimum time between sweeps")
         compare(choice.count, 5)
@@ -518,8 +470,6 @@ SettingsKit {
         compare(choice.currentIndex, 0)
     }
 
-    // While a vendor's open blocks, nothing may rewrite the URI field or
-    // start another connect: the device rows lock like every other control
     function test_controlsLockWhileAConnectIsInFlight() {
         if (Harness.fakeDllPath === "")
             skip("needs the fake J2534 DLL (Windows)")

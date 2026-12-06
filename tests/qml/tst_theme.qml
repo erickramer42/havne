@@ -1,9 +1,3 @@
-// File/layer: tests/qml/tst_theme.qml | Qt Quick Test, QML tier
-// Testing: Theme's link-state color and label for every state the
-//          bridge publishes and an unknown one, the chart trace
-//          palette, the stale age as core's, the window's color
-//          scheme following the look, and the alert roles' contrast.
-//          No session.
 
 import QtCore
 import QtQuick
@@ -38,17 +32,11 @@ TestCase {
             compare(Theme.linkShortLabel(data.state), data.word, data.state)
     }
 
-    // The stale age is core's, through the bridge
     function test_staleMsIsCores() {
-        // ECUIO_VALUE_STALE_US, 3 s: compared with the number, since
-        // Theme.staleMs is bound to Bridge.valueStaleMs
         compare(Theme.staleMs, 3000)
         compare(Bridge.valueStaleMs, 3000)
     }
 
-    // The series colors differ; a trace in the danger color would read as an alarm, so in a look no
-    // series color is a saturated hue within 20 degrees of it (the night
-    // palettes are warm by design)
     function test_seriesColorsLeaveOutTheDangerHue_data() {
         return Theme.lookNames.map(n => ({ tag: n, name: n }))
     }
@@ -71,10 +59,6 @@ TestCase {
         }
     }
 
-    // ---- Palettes: the looks Dark (the default) and Light, and Night's two
-
-    // A palette by its name: a look is Night off and that look, a night
-    // palette Night on in its style
     function usePalette(name) {
         const night = Theme.nightPalettes.indexOf(name) >= 0
         Theme.night = night ? "on" : "off"
@@ -118,8 +102,6 @@ TestCase {
         compare(Theme.clampLook("nightAmber"), "dark", "a night palette is not a look")
     }
 
-    // The default theme is the near-neutral graphite: the accent is the text
-    // color as a fill, and the label on it is the page color
     function test_darkIsTheGraphitePalette() {
         sameColor(Theme.bg, "#141416", "bg")
         sameColor(Theme.surface, "#1b1b1e", "surface")
@@ -136,8 +118,6 @@ TestCase {
         sameColor(Theme.gaugeNeedle, "#ff5a5f", "the analog needle")
     }
 
-    // Light is Paper: near-black on off-white, the panel white, the
-    // accent the text color as a fill, the zones the warning and danger
     function test_daylightIsThePaperPalette() {
         usePalette("daylight")
         compare(Theme.active, "daylight")
@@ -160,8 +140,6 @@ TestCase {
             sameColor(Theme.seriesColor(i), series[i], "row " + i)
     }
 
-    // The label on a primary fill: the page color in a look, the text color
-    // at night; a hairline is the outline at 55 % over the surface; two radii
     function paletteRows() {
         return Theme.paletteNames.map(n => ({ tag: n, name: n }))
     }
@@ -177,9 +155,6 @@ TestCase {
                && Math.abs(h.b - mix(o.b, s.b)) < 0.01, "hairline is " + Theme.hairline)
     }
 
-    // Every role defined and opaque; distinct where they must be (the
-    // gauge's zones and what it sits on, the surfaces a panel is read
-    // against); the two stretch roles apart and no series color's twin
     function test_everyThemeDefinesEveryRole_data() { return paletteRows() }
     function test_everyThemeDefinesEveryRole(data) {
         usePalette(data.name)
@@ -209,10 +184,6 @@ TestCase {
         }
     }
 
-    // The two night themes are warm: no green or blue in the gauge roles
-    // (hue 0 to 60 degrees, red to amber), so they keep a driver's night
-    // vision; the cold-zone info color is warm there too; the readout is the
-    // text color, so nothing outshines the text
     function nightRows() {
         return [{ tag: "nightAmber", name: "nightAmber" }, { tag: "nightRed", name: "nightRed" }]
     }
@@ -230,19 +201,14 @@ TestCase {
         sameColor(Theme.gaugeReadout, Theme.text, "the text color")
     }
 
-    // Night Red has one red: danger alone is full red, and success is a
-    // quiet warm tint apart from the dim text, so Live and No session
-    // differ at a glance
     function test_nightRedKeepsFullRedForDangerAlone() {
         usePalette("nightRed")
         verify(Qt.colorEqual(Theme.danger, "#ff3030"), "danger is full red: " + Theme.danger)
         verify(!Qt.colorEqual(Theme.success, Theme.danger), "success is not danger's red")
         verify(!Qt.colorEqual(Theme.success, Theme.textDim), "success is not the dim text: " + Theme.success)
-        // Quieter than danger: less red, and never the full channel
         verify(Theme.success.r < Theme.danger.r, "quieter than danger: " + Theme.success)
     }
 
-    // WCAG contrast of a text color on a background
     function lum(c) {
         const f = x => x <= 0.04045 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4)
         const k = Qt.color(c)
@@ -253,10 +219,6 @@ TestCase {
         return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05)
     }
 
-    // Text holds 4.5:1 or more against the surfaces it sits on, in every
-    // theme: the readouts against the card or panel, the zone
-    // colors a readout takes, the page text against the page, the status
-    // and cold-zone colors on a panel, and a caption over a secondary fill
     function test_textContrastIsAtLeast4_5_data() { return paletteRows() }
     function test_textContrastIsAtLeast4_5(data) {
         usePalette(data.name)
@@ -270,20 +232,15 @@ TestCase {
             const c = contrast(Theme[fg], Theme[bgName])
             verify(c >= 4.5, fg + " on " + bgName + " is " + c.toFixed(2) + ":1 in " + data.name)
         }
-        // The label on a primary fill (a highlighted button): 4.2:1 at least,
-        // a night palette's dim fill being no brighter than it was
         const textOnPrimary = contrast(Theme.textOnPrimary, Theme.primary)
         verify(textOnPrimary >= 4.2, "textOnPrimary on primary is " + textOnPrimary.toFixed(2) + ":1 in " + data.name)
-        // The label on a danger fill (Clear codes), night palettes included
         const textOnDanger = contrast(Theme.textOnDanger, Theme.danger)
         verify(textOnDanger >= 4.5, "textOnDanger on danger is " + textOnDanger.toFixed(2) + ":1 in " + data.name)
-        // An alert's words on its band, each level
         for (const [fg, fill] of [["textOnAlertWarn", "alertWarnFill"],
                                   ["textOnAlertDanger", "alertDangerFill"]]) {
             const c = contrast(Theme[fg], Theme[fill])
             verify(c >= 4.5, fg + " on " + fill + " is " + c.toFixed(2) + ":1 in " + data.name)
         }
-        // Control borders and the lit color against what they sit on: 3:1
         for (const [fg, bgName] of [["outline", "bg"], ["gaugeValue", "surface"],
                                     ["gaugeNeedle", "surface"], ["stretchPull", "surface"],
                                     ["stretchCruise", "surface"]]) {
@@ -292,9 +249,6 @@ TestCase {
         }
     }
 
-    // An alert's band stands off the page and the panel it lies over, 3:1
-    // in every theme; at night it is no brighter than the text, since
-    // nothing outshines it there
     function test_alertFillsStandOffTheirPages_data() { return paletteRows() }
     function test_alertFillsStandOffTheirPages(data) {
         usePalette(data.name)
@@ -309,9 +263,6 @@ TestCase {
         }
     }
 
-    // The chart traces' palette is the theme's: ten colors a theme, told
-    // apart (3:1 against the chart's surface and page, and no two within 38
-    // of each other in RGB), warm in the night themes
     function test_theSeriesPaletteIsPerTheme_data() { return paletteRows() }
     function test_theSeriesPaletteIsPerTheme(data) {
         usePalette(data.name)
@@ -327,7 +278,6 @@ TestCase {
                    colors[i] + " on surface is " + contrast(colors[i], Theme.surface).toFixed(2) + ":1 in " + data.name)
             if (Theme.nightPalettes.indexOf(data.name) >= 0) {
                 verify(a.hsvHue * 360 <= 60, colors[i] + " is warm in " + data.name)
-                // At night nothing outshines the text (ADR-0058 section 3)
                 verify(lum(colors[i]) <= lum(Theme.text) + 1e-9,
                        colors[i] + " is brighter than the text in " + data.name)
             }
@@ -341,7 +291,6 @@ TestCase {
         }
     }
 
-    // Dark's trace colors are the ones it always had
     function test_darkKeepsItsTraceColors() {
         const was = ["#4aa3ff", "#31d08c", "#5dd9d0", "#f0e442", "#e39ac9", "#ffa94d",
                      "#f2f2f2", "#b08cff", "#a3e635", "#e879f9"]
@@ -349,8 +298,6 @@ TestCase {
             sameColor(Theme.seriesColor(i), was[i], "row " + i)
     }
 
-    // A mode or style that is not in its list reads as the default
-    // everywhere: the colors and the one `active` name
     function test_anUnknownValueReadsAsTheDefault() {
         Theme.night = "nonsense"
         compare(Theme.active, "dark")
@@ -362,7 +309,6 @@ TestCase {
         Theme.look = "nonsense"
         Theme.night = "off"
         compare(Theme.active, "dark", "an unknown look is dark")
-        // Night wins over the look, and the look is back when it ends
         Theme.look = "daylight"
         compare(Theme.active, "daylight")
         Theme.nightStyle = "amber"
@@ -372,8 +318,6 @@ TestCase {
         compare(Theme.active, "daylight", "Light again")
     }
 
-    // The window's color scheme follows the look: a light page is Light,
-    // a dark one (Dark, Night) Dark
     function test_theWindowsColorSchemeFollowsTheLook_data() {
         return [
             { tag: "dark",       name: "dark",       scheme: 2 },
@@ -384,9 +328,6 @@ TestCase {
     function test_theWindowsColorSchemeFollowsTheLook(data) {
         usePalette(data.name)
         const scheme = Harness.colorSchemeFollowing(Theme)
-        // The offscreen platform has no scheme to override: it reads
-        // Unknown (0) whatever is set, so only a platform that takes the
-        // override can fail this
         if (scheme === 0)
             skip("this platform ignores the color scheme override")
         compare(scheme, data.scheme)
@@ -405,7 +346,6 @@ TestCase {
             property double nightOverrideUntil: -1
         }
     }
-    // A stored key, as a window made later would read it
     function stored(key) {
         const reader = storeComponent.createObject(null)
         const value = reader[key]
@@ -413,7 +353,6 @@ TestCase {
         return value
     }
 
-    // Each control is written to the `ui` settings as it changes
     function test_theControlsAreKept() {
         Theme.night = "on"
         tryVerify(() => stored("night") === "on", 2000, "night")
@@ -432,7 +371,6 @@ TestCase {
         tryVerify(() => stored("night") === "off", 2000, "and back")
     }
 
-    // What v0.7.0's one theme becomes
     function test_theOldThemeMigrates_data() {
         return [
             { tag: "dark", old: "dark", night: "off", style: "amber" },
@@ -448,7 +386,6 @@ TestCase {
         compare(m.nightStyle, data.style)
     }
 
-    // Switching the palette moves the roles: a binding on a role follows
     function test_switchingMovesTheRoles() {
         const dark = Qt.color(Theme.bg)
         usePalette("nightRed")
@@ -460,9 +397,6 @@ TestCase {
         sameColor(Theme.bg, dark, "back to dark")
     }
 
-    // ---- The schedule
-
-    // A fake clock: a local time on 2026-11-10
     function at(h, m) { return new Date(2026, 10, 10, h, m, 0, 0) }
     function tomorrowAt(h, m) { return new Date(2026, 10, 11, h, m, 0, 0) }
     function setClock(date) { Theme.now = () => date }
@@ -498,7 +432,6 @@ TestCase {
         compare(d.getHours(), 7, "after the one that has just passed")
     }
 
-    // Mode x style x in the window x an override: the palette shown
     function test_theResolutionTable_data() {
         const rows = []
         for (const mode of ["off", "on", "schedule"])
@@ -525,7 +458,6 @@ TestCase {
         compare(Theme.nightActive, data.want !== "dark")
     }
 
-    // A tap in a schedule sets the opposite for now, a second hands back
     function test_theSwitchHoldsTheOppositeUntilTheBoundary() {
         schedule("19:00", "07:00")
         setClock(at(18, 0))
@@ -542,7 +474,6 @@ TestCase {
         compare(Theme.nightOverride, "on", "a third tap holds night again, not off")
         Theme.toggleNight()
         compare(Theme.nightOverride, "")
-        // the other way: in the window at 20:00
         setClock(at(20, 0))
         Theme.refreshNight()
         compare(Theme.nightActive, true)
@@ -552,7 +483,6 @@ TestCase {
         compare(Theme.nightOverrideUntil, tomorrowAt(7, 0).getTime(), "until 07:00 tomorrow")
     }
 
-    // In On and Off the switch flips the mode itself: no override
     function test_theSwitchFlipsTheModeInOnAndOff() {
         Theme.night = "off"
         Theme.toggleNight()
@@ -565,8 +495,6 @@ TestCase {
         compare(Theme.nightOverride, "")
     }
 
-    // A change to Night, From or Until clears an override, so a setting
-    // made in Settings shows at once; a change of style leaves it
     function test_aSettingClearsTheOverride_data() {
         return [
             { tag: "night", set: () => { Theme.night = "off"; Theme.night = "schedule" }, cleared: true },
@@ -587,7 +515,6 @@ TestCase {
             compare(Theme.nightActive, false, "the schedule's own state at 18:00")
     }
 
-    // The override ends at the next boundary, through the tick
     function test_theOverrideEndsAtTheBoundaryThroughTheTick() {
         schedule("19:00", "07:00")
         setClock(at(18, 0))
@@ -606,7 +533,6 @@ TestCase {
         compare(Theme.nightActive, false, "closed at 07:00")
     }
 
-    // The tick follows the schedule with no tap at all
     function test_theTickFollowsTheClock() {
         verify(Theme.ticker.running, "the timer runs")
         compare(Theme.ticker.interval, 30000)
@@ -620,7 +546,6 @@ TestCase {
         compare(Theme.nightActive, true)
     }
 
-    // The app coming back to the front shows the time it is
     Component {
         id: fakeStateComponent
         QtObject { property int state: Qt.ApplicationSuspended }
@@ -639,7 +564,6 @@ TestCase {
         compare(Theme.nightActive, true, "at once when it is active again")
     }
 
-    // The words: the next change of what is shown, never the expiry
     function test_theWordsSayTheNextChange() {
         schedule("19:00", "07:00")
         setClock(at(18, 0))
@@ -664,7 +588,6 @@ TestCase {
         compare(Theme.nightSwitchName(), "Night is off. Turn it on")
     }
 
-    // The override is stored with its expiry, and its end is stored too
     function test_theOverrideIsStored() {
         schedule("19:00", "07:00")
         setClock(at(18, 0))
@@ -678,7 +601,6 @@ TestCase {
         tryVerify(() => stored("nightOverride") === "", 2000, "and the store follows its end")
     }
 
-    // What a window made later reads (the load's rules, on a stand-in store)
     function loaded(over) {
         const base = { look: "", night: "", nightStyle: "", nightFrom: "", nightUntil: "",
                        nightOverride: "", nightOverrideUntil: 0, theme: "" }
@@ -694,7 +616,6 @@ TestCase {
         compare(Theme.active, "nightRed")
         loaded({ theme: "dark" })
         compare(Theme.night, "off")
-        // a stored Night wins over a leftover theme
         loaded({ theme: "night", night: "off", nightStyle: "amber", look: "dark" })
         compare(Theme.night, "off")
         compare(Theme.active, "dark")
@@ -724,8 +645,6 @@ TestCase {
         compare(Theme.nightOverride, "", "an unknown one is dropped")
     }
 
-    // The type choice leans on tabular figures: the bundled fonts load, and
-    // `tnum` makes every digit the same width in the value family
     Component {
         id: metricsComponent
         TextMetrics {}
@@ -741,12 +660,9 @@ TestCase {
     function test_theBundledFontsLoad() {
         tryCompare(Theme.barlowRegular, "status", FontLoader.Ready)
         tryCompare(Theme.barlowCondensedBold, "status", FontLoader.Ready)
-        // literal names, whatever name a backend reports for the file
         compare(Theme.fontFamily, "Barlow")
         compare(Theme.valueFamily, "Barlow Semi Condensed")
         verify(Theme.valueFeatures.tnum === 1)
-        // the platform's font database knows both literals, which is what
-        // a backend that names a file by its style would break
         const fams = Qt.fontFamilies()
         verify(fams.indexOf("Barlow") >= 0, "Barlow is a family")
         verify(fams.indexOf("Barlow Semi Condensed") >= 0, "Barlow Semi Condensed is a family")
@@ -759,8 +675,6 @@ TestCase {
             w.push(widthOf(d + d + d + d, fam, Theme.valueFeatures))
         for (let i = 1; i < w.length; ++i)
             compare(w[i], w[0], "digit " + i + " with tnum")
-        // without the feature the figures are proportional, so the
-        // comparison above measures the feature and not the font alone
         verify(widthOf("1111", fam, {}) !== widthOf("0000", fam, {}),
                "without tnum a 1 and a 0 differ in width")
     }

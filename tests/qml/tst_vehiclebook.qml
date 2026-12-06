@@ -1,5 +1,3 @@
-// File/layer: tests/qml/tst_vehiclebook.qml | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.vehiclebook (test_qml)
 
 import QtQuick
 import QtTest
@@ -8,24 +6,19 @@ import AppTest
 TestCase {
     name: "VehicleBook"
 
-    // Variants as a vehicle picks them, by their profiles
     readonly property string extras: "plugin.daily-driver-extras.base"
     readonly property string simBase: "plugin.example-sim.base"
     readonly property string sim2019: "plugin.example-sim.my2019"
     readonly property string own: "plugin.daily-driver-signals.base"
-    // A signal file as the stores name it, by its content's SHA-256
     readonly property string shaA: "a".repeat(64)
     readonly property string shaB: "b".repeat(64)
     readonly property string shaC: "c".repeat(64)
-    // A recording's folder as the Recordings page names it
     readonly property string baselineA: "/recordings/20261106-090000 Daily driver"
 
     function notMoved(sha, name) {
         return { sha256: sha, name: name, words: "Its copy is missing: import the file again" }
     }
 
-    // Two vehicles, the first picked and recognized, with picks, an own
-    // variant, a file that didn't move and a key a later version adds
     function book() {
         return {
             format: 2,
@@ -43,9 +36,6 @@ TestCase {
         }
     }
 
-    // The contract with the migration: every book it writes reads, each
-    // entry with its picks, its own variant, its address and what didn't
-    // move, and a key this version doesn't know is carried
     function test_theMigrationsBooksRead() {
         compare(VehicleBook.parse(VehicleBook.serialize(book())), book())
         compare(VehicleBook.copy(book()), book(), "a copy is the document")
@@ -87,7 +77,6 @@ TestCase {
         compare(moved.list[0].unmigrated[0].name, "Project car own")
     }
 
-    // An entry stored without a field reads with none
     function test_anEntryWithoutAFieldReadsAsNone() {
         const old = book()
         for (const key of ["plotted", "unplotted", "picks", "own", "vinMatches", "baseline",
@@ -105,8 +94,6 @@ TestCase {
         compare(v.unmigrated, undefined, "the key is there only with a file")
         compare(v.label, "Daily driver", "the rest as stored")
 
-        // A salt that isn't text reads as none; a book with no format is
-        // read as format 2; more picks than a vehicle may make are kept
         const d = book()
         d.salt = 7
         delete d.format
@@ -120,8 +107,6 @@ TestCase {
         compare(read.list[0].picks.length, 20)
     }
 
-    // Each entry is judged by itself: one bad entry is left out and the
-    // rest of the book stays (never the whole book for one entry)
     function test_aBadEntryIsLeftOutAndTheRestStay_data() {
         const bad = (tag, change) => {
             const d = book()
@@ -157,7 +142,6 @@ TestCase {
         compare(d.picked, "v1")
     }
 
-    // The picked vehicle's entry left out: none is picked
     function test_aPickedEntryLeftOutIsNoPick() {
         const d = book()
         d.picked = "v2"
@@ -168,7 +152,6 @@ TestCase {
         compare(VehicleBook.parse(JSON.stringify(d)).picked, "", "an id that's gone")
     }
 
-    // Only text that is no book at all reads as empty
     function test_whatIsNoBookReadsAsEmpty_data() {
         return [
             { tag: "not JSON", text: "{vehicles" },
@@ -179,7 +162,6 @@ TestCase {
             { tag: "a list that isn't one", text: JSON.stringify({ format: 2, list: {} }), book: true }
         ]
     }
-    // A stored book with no record of its steps still takes them
     function test_whatIsNoBookReadsAsEmpty(data) {
         const none = VehicleBook.empty()
         if (data.book)
@@ -188,8 +170,6 @@ TestCase {
         verify(!VehicleBook.isLater(VehicleBook.parse(data.text)))
     }
 
-    // A book whose list is missing or isn't one has no vehicles, and
-    // still its own files that didn't move and a later version's keys
     function test_aBookWithNoListKeepsWhatElseItHolds_data() {
         return [{ tag: "no list" }, { tag: "a list that isn't one", list: {} }]
     }
@@ -207,9 +187,6 @@ TestCase {
         verify(!VehicleBook.isLater(read))
     }
 
-    // A format that isn't a number is another version's, as a later
-    // one is: the book reads as empty with it and is never written over
-    // (a later number's book is the same: read as empty and says so)
     function test_aFormatThatIsNoNumberIsNotRead_data() {
         return [{ tag: "digits as text", format: "3" }, { tag: "a word", format: "next" },
                 { tag: "null", format: null }, { tag: "true", format: true },
@@ -226,8 +203,6 @@ TestCase {
         compare(read.format, data.format)
     }
 
-    // A record of a file that didn't move keeps kept false, and what
-    // isn't a record is left out without its entry
     function test_theFilesThatDidntMove() {
         const d = book()
         d.list[0].unmigrated = [notMoved(shaA, "A"), { sha256: "short", name: "B", words: "w" }, 7,
@@ -259,12 +234,6 @@ TestCase {
                 "a list that isn't one costs no entry")
     }
 
-    // The variants a VIN matched, kept on its vehicle (ADR-0052's appendix
-    // of 2026-11-13): none in an entry stored before them; anything but a
-    // list of text leaves that entry out; set on the picked vehicle alone;
-    // gone with Forget VIN (they came from it) and from Duplicate (which
-    // leaves the VIN key); a removed plugin's profiles leave every vehicle,
-    // and a replaced one's matches, its pick kept
     function test_aVehiclesVinMatches() {
         const old = book()
         delete old.list[0].vinMatches
@@ -287,7 +256,6 @@ TestCase {
         compare(VehicleBook.find(dropped, "v1").vinMatches, [simBase])
         compare(VehicleBook.find(dropped, "v2").vinMatches, [])
 
-        // A replaced plugin's matches leave every vehicle, its pick stays
         const replaced = VehicleBook.dropVinMatches(d, [sim2019, "plugin.other.a"])
         compare(VehicleBook.find(replaced, "v1").vinMatches, [simBase])
         compare(VehicleBook.find(replaced, "v2").vinMatches, [])
@@ -295,9 +263,6 @@ TestCase {
         compare(VehicleBook.find(d, "v1").vinMatches, [simBase, sim2019], "its argument unchanged")
     }
 
-    // A vehicle's baseline recording (ADR-0049's appendix of 2026-11-06):
-    // the picked vehicle's set and cleared, the others' left; Duplicate
-    // doesn't copy it (a recording of that car)
     function test_aVehiclesBaseline() {
         const later = "/recordings/20261106-100000 Weekend car"
         const d = VehicleBook.setBaseline(VehicleBook.pick(book(), "v2"), later)
@@ -334,8 +299,6 @@ TestCase {
         verify(copy.endsWith(" (copy)"))
     }
 
-    // Duplicate copies the connection, the plotted signals and the picks,
-    // and nothing that is one vehicle's alone
     function test_newAndDuplicate() {
         const d = book()
         const added = VehicleBook.add(d, "  Track day ")
@@ -365,7 +328,6 @@ TestCase {
     }
 
     // ADR-0027 section 5's trap: an entry rebuilt from the fields it knew
-    // would drop the rest at the next change
     function test_everyChangeKeepsWhatAnEntryHolds_data() {
         return [
             { tag: "pick", apply: d => VehicleBook.pick(d, "v1") },
@@ -397,8 +359,6 @@ TestCase {
         compare(data.apply(top).later, "the book's", "and the book's own")
     }
 
-    // The picked vehicle's picks and own variant; a plugin or a variant
-    // removed is no vehicle's pick, own variant or match any more
     function test_picksOwnAndWhatARemovalUndoes() {
         const d = VehicleBook.setPicks(VehicleBook.pick(book(), "v2"), [sim2019, extras])
         compare(VehicleBook.picked(d).picks, [sim2019, extras], "in the order given")
@@ -426,8 +386,6 @@ TestCase {
         compare(VehicleBook.find(d, "v1").picks, [extras, sim2019, own], "the given document is unchanged")
     }
 
-    // An import that took another's place: picks and the own variant
-    // follow it, once in a vehicle's picks
     function test_picksFollowAnImportThatTookAnothersPlace() {
         const to = "plugin.daily-driver-obdb.my2021"
         let d = VehicleBook.movePicks(book(), [sim2019, own], to)
@@ -457,8 +415,6 @@ TestCase {
         delete bare.list[0].unmigrated
         compare(VehicleBook.forgetAll(bare), VehicleBook.empty(), "the salt too")
         compare(VehicleBook.add(forgotten, "Next").picked, "v3", "an id isn't reused")
-        // The files that didn't move stay until each is removed: the
-        // book's own and every vehicle's, each once
         const loose = book()
         loose.unmigrated = [notMoved(shaB, "Loose"), notMoved(shaA, "Old extras")]
         loose.list[1].unmigrated = [notMoved(shaC, "Weekend's")]
@@ -483,7 +439,6 @@ TestCase {
         compare(plotting.unplotted, ["RPM"])
     }
 
-    // ADR-0027 section 4, row by row
     function test_theVinKeySettlesTheVehicle() {
         let r = VehicleBook.recognize(book(), "key-a", "elm327://COM6")
         compare(r.outcome, "same")
@@ -509,7 +464,6 @@ TestCase {
         compare(VehicleBook.logLine(r), "Vehicle: none picked (the car's VIN is Daily driver's; pick it for the next connect)")
         compare(VehicleBook.pickNote(r),
                 "This car's VIN is Daily driver's and no vehicle is picked. Pick Daily driver to read its signals at the next connect")
-        // Only a switch is offered
         compare(VehicleBook.pickNote(VehicleBook.recognize(book(), "key-a", "elm327://COM6")), "")
         compare(VehicleBook.pickNote(VehicleBook.recognize(book(), "key-c", "elm327://COM6")), "")
 
@@ -528,9 +482,6 @@ TestCase {
         compare(VehicleBook.logLine(r), "Vehicle: none picked (the car's VIN is new; saved as Vehicle 1)")
     }
 
-    // A vehicle a VIN adds picks no plugin, so the URI it keeps reads
-    // with Default: another vehicle's plugin profile goes, a built-in one
-    // and every other key stay
     function test_aVehicleTheVinAddsKeepsNoOtherVehiclesProfile() {
         let r = VehicleBook.recognize(book(), "key-c",
                                       "elm327://COM7?baud=38400&profile=user.extras&identify=0")
@@ -543,9 +494,6 @@ TestCase {
         compare(VehicleBook.withoutFileProfile("j2534://VX"), "j2534://VX")
     }
 
-    // An address given a profile: profile= goes last and every other key
-    // stays where it was; one that names a profile, with a value or not,
-    // is left as it is
     function test_anAddressTakesAProfileOnlyWhenItNamesNone_data() {
         return [
             { tag: "bare", uri: "elm327://COM5", to: "elm327://COM5?profile=" + extras },
@@ -571,7 +519,6 @@ TestCase {
         compare(VehicleBook.namesProfile(data.uri), data.to === data.uri)
     }
 
-    // The step runs once, recorded on the book: never keyed on obd2 absent
     function test_migrationPutsObd2FirstOnce() {
         const d = book()
         const once = VehicleBook.migrate(d)
@@ -595,7 +542,6 @@ TestCase {
         compare(VehicleBook.picked(after.doc).picks, [extras, sim2019, own])
     }
 
-    // An older version reads a later format as empty
     function test_migrationKeepsTheFormatAt2() {
         const d = book()
         d.list[1].picks = ["obd2"]
@@ -625,7 +571,6 @@ TestCase {
                 "an address naming none is the list connect's")
     }
 
-    // A replay keeps its header's profile; a typed mock reads as typed
     function test_withVehicleSetNeverTouchesReplayOrMock() {
         for (const uri of ["replay://C:/rec/a?profile=merged.0123456789abcdef",
                            "mock://demo?profile=merged.0123456789abcdef",
@@ -633,7 +578,6 @@ TestCase {
             compare(VehicleBook.withVehicleSet(uri, "merged", "merged.fedcba9876543210"), uri)
     }
 
-    // No vehicle picked, or a refused set: the name stays for core to name
     function test_withVehicleSetLeavesTheNameWithNoSet() {
         const uri = "elm327://COM5?profile=merged.0123456789abcdef"
         compare(VehicleBook.withVehicleSet(uri, "refused", ""), uri)
@@ -654,7 +598,6 @@ TestCase {
 
     readonly property var beside: [{ baseDef: 7, baseRef: "id:23", baseTick: "7E8:4133:2.0:8", standing: 40, standingKey: "boost", name: "Boost", part: "Example import" }]
 
-    // By the tick's key alone: a tick the plugin's own key keeps already reads the standing one
     function test_tickCarryOverMovesOnlyAKeyResolvingToTheBase() {
         const d = book()
         d.list[0].plotted = ["7E8:4133:2.0:8", "7E8:410C:2.0:16", "boost"]
@@ -726,7 +669,6 @@ TestCase {
                                           signed: true, values: "3=Drive" })),
                 { key: "gear", name: "Gear", kind: "enum", read: { service: "22", number: "D101" },
                   field: { byte: 0, bits: 8 }, values: { "3": "Drive" } }, "never signed")
-        // A typed word stays text, so the loader says which key isn't a number
         compare(SignalForm.draft(fields({ name: "A", number: "D100", byte: "two" })).field.byte, "two")
         compare(SignalForm.draft(fields({ name: "A", number: "D100", byte: "" })).field.byte, "")
         compare(SignalForm.moduleOf(fields({ rx: " 7e9 " })), { rx: "7E9" })
@@ -745,7 +687,6 @@ TestCase {
         compare(file.signals.map(s => s.key + "@" + s.ecu), ["a@m7e8", "b@m7b8"])
         compare(SignalForm.describe(file, file.signals[1]), "22 D101 on 7B8")
 
-        // The same name again replaces its signal in place
         const a2 = SignalForm.draft(fields({ name: "A", number: "D102" }))
         const replaced = SignalForm.withSignal(file, a2, { rx: "7B8", tx: "7B0" })
         compare(replaced.signals.map(s => s.read.number), ["D102", "D101"])
@@ -757,10 +698,6 @@ TestCase {
         compare(file.signals.length, 2, "the file given is unchanged")
     }
 
-    // One request ID to a module (the format's): a typed one is the
-    // module's for every signal on it, and requestIdMove names those it
-    // moves; a blank one keeps the module's while another signal reads it,
-    // and is the standard's once none does
     function test_aModulesRequestIdIsItsSignalsOne() {
         let file = SignalForm.emptyFile("Daily driver")
         const a = SignalForm.draft(fields({ name: "A", number: "D100" }))
@@ -778,8 +715,6 @@ TestCase {
         compare(file.ecus[0].tx, "7E3", "typed, the module's")
         compare(file.signals.map(s => s.ecu), ["m7e9", "m7e9", "m7e9"])
 
-        // The module's one signal, edited: nothing else moves, and a blank
-        // request ID is the standard's again
         let one = SignalForm.withSignal(SignalForm.emptyFile("X"), a, { rx: "7E9", tx: "7E2" })
         compare(SignalForm.requestIdMove(one, a, { rx: "7E9", tx: "7E3" }, "a"), null)
         one = SignalForm.withSignal(one, a, { rx: "7E9" }, "a")
@@ -799,9 +734,6 @@ TestCase {
         compare(SignalForm.fieldsOf(efile, efile.signals[0]), e)
     }
 
-    // A key is made from the name once: an Edit keeps it whatever the
-    // new name, a new signal of a saved one's name takes that one's, and a
-    // name whose key the file has gets the next free one
     function test_aKeyIsMadeOnceAndKeptThroughARename() {
         compare(SignalForm.keyFor([], "Oil Temp", ""), "oil_temp")
         const saved = [{ key: "oil_temp", name: "Oil temperature" }]
@@ -813,7 +745,6 @@ TestCase {
                 "oil_temp_3")
         compare(SignalForm.keyFor([{ key: "by_hand", name: "Typed" }], "Typed again", "by_hand"), "by_hand",
                 "a key written by hand is kept too")
-        // A numbered key stays inside a key's 31 characters
         const long = "a".repeat(40)
         const first = SignalForm.keyFor([], long, "")
         compare(first, "a".repeat(31))
@@ -823,15 +754,11 @@ TestCase {
         for (let n = 2; n <= 9; ++n)
             nine.push({ key: "a".repeat(29) + "_" + n, name: "n" + n })
         compare(SignalForm.keyFor(nine, long, ""), "a".repeat(28) + "_10")
-        // One under the limit keeps its whole name beside a one-digit number
         compare(SignalForm.keyFor([{ key: "b".repeat(29), name: "x" }], "b".repeat(29), ""),
                 "b".repeat(29) + "_2")
         compare(SignalForm.keyFor([{ key: "a_b_c", name: "x" }], "a b c", ""), "a_b_c_2")
     }
 
-    // A file written by hand may leave a signal's ECU out, which the
-    // loader reads as the file's first: read so, an edit keeps that ECU
-    // and the list names it
     function test_aSignalWithNoEcuReadsTheFilesFirst() {
         compare(SignalForm.parseFile("{"), null, "a damaged copy is no file")
         compare(SignalForm.parseFile("{\"signals\": []}"), null)
@@ -851,7 +778,6 @@ TestCase {
                 "its ECU is one the file uses")
     }
 
-    // A computed signal has no read and no field: Edit and the list take it
     function test_aComputedSignalReadsBackWithoutAReadOrAField() {
         const file = SignalForm.parseFile(JSON.stringify({
             havne_signals: 2, name: "By hand", source: { name: "t" },
@@ -865,8 +791,6 @@ TestCase {
         compare(f.unit, "kPa")
         compare(f.number, "")
         compare(SignalForm.describe(file, file.signals[1]), "computed from a * 2")
-        // A renamed computed signal takes the place of the one it was, under
-        // the key it had; a new one goes at the end
         const pair = { signals: [{ key: "user.a", name: "A", kind: "computed", expr: "1" },
                                  { key: "user.b", name: "B", kind: "computed", expr: "2" }], ecus: [] }
         const renamed = SignalForm.withComputed(pair, { key: "user.c", name: "C", kind: "computed", expr: "3" }, "user.a")
@@ -907,7 +831,6 @@ TestCase {
         compare(SignalForm.withNeeds(file, ["x"]).needs, ["x"])
     }
 
-    // Lowering would turn "beside" back into "replaces" for the file read alone
     function test_needsRaiseToFormat3AndAFileStaysThere() {
         const two = ownWith([did("a", "A", "D100"), computed("c", "C", "gear * 2")])
         const raised = SignalForm.withSaveNeeds(two, names, [])

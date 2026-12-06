@@ -1,5 +1,3 @@
-// File/layer: tests/qml/DashEditCellsKit.qml | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.dashedit (tst_dashedit.qml; test_qml)
 
 import QtCore
 import QtQuick
@@ -8,13 +6,9 @@ import QtTest
 import App
 import AppTest
 
-// The Dashboard's edit mode (ADR-0057 section 5), the blank cell, the boxes and the kind change:
-// each control's write and what's stored
 DashEditKit {
     id: testCase
     name: "DashboardEditCells"
-
-    // ---- Change kind
 
     function test_changingAKindKeepsTheSignalRangeZonesAndSteps() {
         const own = cellOf("Coolant", "analog")
@@ -110,8 +104,6 @@ DashEditKit {
         verify(findChild(page, "addKind_blank"), "Add still offers a blank")
     }
 
-    // ---- The blank cell
-
     function test_aBlankCellIsOfferedAndNeedsNoSignal() {
         const page = editing(pageOf({}, docOf([cellOf("A", "analog")])))
         page.addFlowPart.startAdd()
@@ -152,7 +144,6 @@ DashEditKit {
         verify(find(cell, "gauge").item.Accessible.ignored, "not announced where it isn't")
     }
 
-    // Outside edit mode a blank cell has nothing to hold
     function test_aBlankCellIsHeldOnlyInEditMode() {
         const blank = { kind: "blank", w: 2, h: 4, refs: [] }
         const page = pageOf({}, docOf([blank, cellOf("B")]))
@@ -186,8 +177,6 @@ DashEditKit {
         compare(page.doc.pages[0].cells[2], blank, "a blank cell pastes as one")
     }
 
-    // A held peak, low and trace belong to the signal that made them:
-    // when two cells of a kind swap signals, each starts again
     function test_aMovedCellDoesNotKeepTheOthersHolds_data() {
         return [
             { tag: "analog", kind: "analog" },
@@ -223,7 +212,6 @@ DashEditKit {
             verify(now.samples.indexOf(1e9) < 0, "no trace of A's")
     }
 
-    // The Close buttons and Done commit a field still holding the focus
     function test_doneCommitsATypedLabel() {
         const page = selected(pageOf({}, docOf([cellOf("A")])))
         const label = find(page, "panelLabel")
@@ -237,8 +225,6 @@ DashEditKit {
         compare(labels(page), ["tach"])
     }
 
-    // Standing up moves the bar's default span to the tall one and back,
-    // on each form's own grid; a span the user chose stays
     function test_standingUpTakesTheTallSpanAndBack_data() {
         return [{ tag: "desktop", props: {}, flat: [2, 2], tall: [1, 4] },
                 { tag: "phone", props: { form: "phone", width: 384, height: 832 },
@@ -268,7 +254,6 @@ DashEditKit {
         compare([at(1).w, at(1).h], [3, 2], "a chosen span stays")
     }
 
-    // A form's new gauges and the "+" cell take that form's spans
     function test_newCellsTakeTheFormsSpans_data() {
         return [{ tag: "desktop", props: {}, spans: {
                     analog: [1, 4], ring: [1, 4], bar: [2, 2], digital: [1, 4],
@@ -297,7 +282,6 @@ DashEditKit {
                      1e-6, "the + cell is as wide as its span, 4 in from a joined panel's lines")
     }
 
-    // The phone's height control moves in old rows; the desktop's by one to 16
     function test_theHeightControlsStep() {
         const start = cellOf("A")
         start.w = 3
@@ -326,7 +310,6 @@ DashEditKit {
         step(false)
         compare(h(), 12, "and down")
         tryCompare(box, "value", 12)
-        // A stored odd h shows as it is and moves to the next multiple
         setH(4)
         tryCompare(box, "value", 4)
         compare(box.from, 3)
@@ -353,10 +336,7 @@ DashEditKit {
         compare(desk.doc.pages[0].cells[0].h, 5)
     }
 
-    // A layout made on 2 and 4 columns keeps every cell's box on 6 and 12,
-    // with the page's own gap, and the store is only written by an edit
     function test_aStoredPhoneLayoutKeepsItsBoxes_data() {
-        // Drawn heights: a cell runs over the empty squares under it
         return [{ tag: "upright", w: 384, h: 832, before: 2, after: 6, capped: false,
                   heights: [1, 4, 8, 3, 4, 5, 4] },
                 { tag: "on its side, with the row's height capped", w: 832, h: 384,
@@ -373,7 +353,6 @@ DashEditKit {
         const view = find(page, "dashPage_0")
         tryVerify(() => view.width > 0, 3000, "laid out")
         compare(view.columns, data.after)
-        // The phone's cells meet, so the columns are the width's shares
         const gap = page.cellGap
         const col = (view.gridWidth - (data.before - 1) * gap) / data.before
         const tallest = cells.reduce((m, c) => Math.max(m, c.h), 1)
@@ -381,7 +360,6 @@ DashEditKit {
         const pitch = Math.max(1, Math.min((col + gap) / 4, cap))
         compare(cap < (col + gap) / 4, data.capped, "the case means what it says")
         const was = DashboardBook.place(cells, data.before)
-        // Drawn widths: a cell alone in its rows runs to the panel's edge
         const drawn = DashboardBook.stretched(cells, was, data.before)
         if (!data.capped)
             verify(drawn[6].w > was[6].w, "the last cell, alone in its rows, takes the row")
@@ -402,7 +380,6 @@ DashEditKit {
         compare(written.pages[0].cells[1].h, 12, "with the scaled spans")
     }
 
-    // A digital tile reads its trace only while its page is the one shown
     function test_aDigitalTileOnAnotherPageReadsNothing() {
         compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
         const d = docOf([cellOf("A", "digital")])
@@ -415,8 +392,6 @@ DashEditKit {
         tryVerify(() => reader(1).running && !reader(0).running, 3000, "and it follows the page")
     }
 
-    // Edit mode's Remove sits in a corner the gauge leaves free, so it
-    // covers no title
     function test_removeCoversNoTitle() {
         const page = pageOf({}, docOf([cellOf("A", "digital")]))
         const cell = find(page, "dashCell_0_0")
@@ -432,8 +407,6 @@ DashEditKit {
         tryCompare(gauge, "width", before, 3000, "and takes the room back")
     }
 
-    // The panel names the span in the grid's units, and Peak hold is a
-    // checkbox like every other yes-or-no in the app
     function test_thePanelNamesColumnsRowsAndPeakHold() {
         const page = selected(pageOf({}, docOf([cellOf("A", "analog")])))
         compare(find(page, "panelW").Accessible.name, "Columns")
@@ -445,12 +418,6 @@ DashEditKit {
         verify(peak.height >= Theme.touchTarget - 0.5, "a touch's size: " + peak.height)
     }
 
-    // The Pages row: Reset quiet and apart at its end (wide), or the last
-    // of the wrapped controls after a short gap (a phone); the move
-    // buttons only with pages to move among
-    // The wide page is 1200: under DejaVu (CI's Linux and macOS) the five
-    // controls take 856 px of a 968 px row, which leaves Reset no room to
-    // stand apart, so it would wrap to a row of its own
     function test_resetStandsApartAndMoveHidesWithOnePage_data() {
         return [{ tag: "wide", form: "desktop", width: 1200, height: 800 },
                 { tag: "a phone", form: "phone", width: 384, height: 832 }]
@@ -465,7 +432,6 @@ DashEditKit {
         verify(!find(page, "moreLeft").visible && !find(page, "moreRight").visible, "nothing to move")
         verify(reset.quiet, "Reset is quiet")
         compare(reset.Accessible.name, "Reset all pages: replace this form's pages with the built-in layout")
-        // The row is laid out at the layouts' next polish, after it shows
         tryVerify(() => Math.abs(row.width - (page.width - 2 * page.margin)) < 1, 3000,
                   "the row has the page's width: " + row.width + " of " + page.width + "; its parent "
                   + String(row.parent).replace(/\(0x[0-9a-f]+\)/, "") + " is " + row.parent.width
@@ -475,8 +441,6 @@ DashEditKit {
         const where = "Reset at " + reset.x + "," + reset.y + ", Remove page ends at "
                       + (remove.x + remove.width) + "," + (remove.y + remove.height) + " in a row of "
                       + row.width
-        // Reset peaks follows it when the tool row has no room, which at a
-        // phone's width depends on the font's
         const resetPeaks = find(page, "moreResetPeaks")
         const shown = Array.from(row.children).filter(c => c.visible && c !== resetPeaks)
         compare(shown[shown.length - 1], reset, "the last of the row")
@@ -500,9 +464,6 @@ DashEditKit {
                "two pages: the move buttons show")
     }
 
-    // The cell's panel removes its cell at once, in edit mode and from the
-    // hold's menu outside it, and Undo brings it back: the bar's in edit
-    // mode, the line's outside it
     function test_thePanelsRemoveIsUndone_data() {
         return [{ tag: "desktop in edit mode", phone: false, edit: true },
                 { tag: "phone, the hold's menu", phone: true, edit: false }]
@@ -534,8 +495,6 @@ DashEditKit {
         compare(storedText(page), before, "and stored as it was")
     }
 
-    // The Undo line outside edit mode is the only way back from a panel's
-    // Remove and hides after seconds, so its button is a touch's size
     function test_theUndoLinesButtonIsATouchTarget() {
         Theme.compact = true
         try {
@@ -553,7 +512,6 @@ DashEditKit {
         }
     }
 
-    // A cell with no label is named by its kind, on Remove and in the step's words
     function test_aCellWithNoLabelIsNamedByItsKind() {
         const page = editing(storedPageOf({}, docOf([cellOf("A"), cellOf("", "blank"), cellOf("C")])))
         press(find(page, "dashCell_0_1"))
@@ -562,9 +520,6 @@ DashEditKit {
         compare(find(page, "dashUndo").Accessible.name, "Undo: removed Blank")
     }
 
-    // Edit mode's Remove is a touch's size and draws a raised square with
-    // an edge inside its cell, a short cell's too (the phone's touch size,
-    // which Theme.compact gives outside Main)
     function test_theRemoveBoxReadsAsAButton() {
         Theme.compact = true
         try {
@@ -598,7 +553,6 @@ DashEditKit {
                "the lights are shorter than a touch: " + find(page, "dashCell_0_0").height)
     }
 
-    // The phone has no strip: its Page row keeps Add page
     function test_thePhoneKeepsAddPageInTheRow() {
         const page = editing(pageOf({ form: "phone", width: 384, height: 832 }, docOf([cellOf("A")])))
         verify(!findChild(page, "dashPageStrip"), "no strip on the phone")

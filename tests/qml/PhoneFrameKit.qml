@@ -1,5 +1,3 @@
-// File/layer: tests/qml/PhoneFrameKit.qml | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.phone (tst_phone.qml; test_qml)
 
 import QtCore
 import QtQuick
@@ -11,13 +9,6 @@ PhoneKit {
     id: testCase
     name: "PhoneFrame"
 
-    // The bars' heights are fixed dp numbers, the same upright and on its
-    // side: a header of the toolbar's height under the status bar, and a tab
-    // row of a touch's size and a gap over the navigation bar. A phone keeps
-    // its tab bar on its side (ADR-0057: the form follows the platform, not
-    // the width a turn crosses). The window's real safe-area offset can't
-    // be faked in a test (the content item's place), so the phone run
-    // checks that the bars reach the window's edge
     function test_theBarsKeepTheirHeightsUprightAndOnItsSide_data() {
         return [{ tag: "upright", w: 384, h: 832,
                   insets: { left: 0, top: 34, right: 0, bottom: 48 } },
@@ -42,11 +33,6 @@ PhoneKit {
         compare(Theme.touchTarget + Theme.barGap, 56)
     }
 
-    // zoomRoot reaches back out over the system's top and bottom bars
-    // (the window's content item lies inside them), so its place is minus
-    // the top margin and its drawn height the content item's and both
-    // margins, at any zoom. testWindowSafe stands in for the window's
-    // margins, which a test window has none of
     function test_zoomRootReachesOverTheBars_data() {
         return [{ tag: "67 %", zoom: 0.67 }, { tag: "100 %", zoom: 1.0 },
                 { tag: "150 %", zoom: 1.5 }]
@@ -68,8 +54,6 @@ PhoneKit {
         fuzzyCompare(root.width * Theme.zoom, main.contentItem.width, 0.01, "nor a side margin's width")
     }
 
-    // A phone is a window with a short side under 600 dp, whatever the
-    // zoom (a phone zoomed out is still one); at 600 a tablet's width rules
     function test_thePhoneFormsEdgeIs600Dp_data() {
         return [{ tag: "599", h: 599, zoom: 1.0, tabs: true },
                 { tag: "600", h: 600, zoom: 1.0, tabs: false },
@@ -87,7 +71,6 @@ PhoneKit {
         tryCompare(find(main.contentItem, "tabBar"), "visible", data.tabs)
     }
 
-    // A tablet's short side (600 dp) and a computer go by the width
     function test_onlyAPhoneKeepsTheTabBarWhenWide() {
         const main = loadMain()
         Theme.zoom = 1.0
@@ -103,9 +86,6 @@ PhoneKit {
         tryVerify(() => !find(main.contentItem, "tabBar").visible, 2000, "a computer's window")
     }
 
-    // The chart maximized: on its side by default, upright on request,
-    // each shape keeping its own choice; Live keeps its window row and
-    // its link banner, and its list gives way
     function test_liveMaximizesItsChartByShape() {
         const main = loadMain()
         const live = openLive(main)
@@ -136,11 +116,8 @@ PhoneKit {
         find(live, "maximizeChart").clicked()
     }
 
-    // Harness.clickStamped's stamps start here (ms), past Qt Quick Test's own
     readonly property int kStampBase: 100000000
 
-    // A double tap on Live's chart allows a thumb's drift: taps a little
-    // apart within the interval toggle it, far apart or past it don't
     function test_aDoubleTapOnLivesChartAllowsAThumbsDrift_data() {
         return [{ tag: "taps 30 px apart", gap: 30, late: false, mouse: false, toggles: true },
                 { tag: "taps 100 px apart", gap: 100, late: false, mouse: false, toggles: false },
@@ -151,14 +128,11 @@ PhoneKit {
         const main = mainAt(384, 832)
         const live = openLive(main)
         const frame = find(live, "chartFrame")
-        // The mock's rows fill the list's 55 % of the page; the chart has
-        // the rest, about 196 px here
         tryVerify(() => frame.width > 300 && frame.height > 150, 3000, "the chart at its size")
         verify(waitForPolish(main), "laid out")
         const before = live.chartMaximized
         const x = frame.width / 2 - data.gap / 2
         const y = frame.height / 2
-        // An unstamped touch takes the wall clock, which a slow frame moves on
         const later = data.late ? Qt.styleHints.mouseDoubleClickInterval + 150 : 100
         Harness.clickStamped(frame, x, y, kStampBase, !data.mouse)
         Harness.clickStamped(frame, x + data.gap, y, kStampBase + later, !data.mouse)
@@ -176,8 +150,6 @@ PhoneKit {
         Harness.clickStamped(item, item.width / 2 + 15, item.height / 2, kStampBase + 100, true)
     }
 
-    // The viewer's chart and splitter, and Live's splitter, take the same
-    // double tap
     function test_theViewersChartAndBothSplittersAllowAThumbsDrift() {
         const { main, page, chart } = openSizedFindings()
         const keptHeight = page.chartHeight
@@ -207,8 +179,6 @@ PhoneKit {
         live.listShare = kept
     }
 
-    // The gap is the events' own stamps: a real wait between two clicks
-    // stamped 30 ms apart stands in for the slow frame of a maximized chart
     function test_theViewersWayBackCountsTheTapsOwnTimes() {
         const { main, page, chart } = openSizedFindings()
         if (!page.chartMaximized)
@@ -222,8 +192,6 @@ PhoneKit {
         verify(!page.chartMaximized, "two clicks stamped close give the signals back")
     }
 
-    // Live's splitter: a share of the page for the list, within the rows
-    // it has; -1 sizes it to them again
     function test_liveSplitterSetsTheListsHeight() {
         const main = mainAt(384, 832)
         const live = openLive(main)
@@ -241,9 +209,6 @@ PhoneKit {
         live.listShare = kept
     }
 
-    // The Dashboard's title row fits a phone's width whatever the font:
-    // a title longer than any font makes "Dashboard" stands in for a wide
-    // one, and gives way, eliding, while the buttons keep their words
     function test_theDashboardsHeaderFitsWhateverTheFont() {
         const main = mainAt(384, 832)
         const dash = find(main.contentItem, "dashboardPage")
@@ -256,9 +221,6 @@ PhoneKit {
         const title = header.children[0]
         compare(title.text, qsTr("Dashboard"), "the title")
         const whole = title.implicitWidth
-        // At a phone's width the buttons are no wider than their words,
-        // so the title has the row's width less theirs in any font. A
-        // layout rounds a fractional width up to a whole pixel
         for (const n of ["resetPeaks", "dashEdit"]) {
             const b = find(dash, n)
             verify(b.width <= Math.ceil(Math.max(40, b.implicitContentWidth + 12)) + 0.5,
@@ -274,16 +236,12 @@ PhoneKit {
             const words = find(dash, n).contentItem
             compare(words.lineCount, 1, n + " on " + words.lineCount + " lines")
         }
-        // Given room, the title is whole again and no wider than its words
         header.title = qsTr("Dashboard")
         verify(waitForPolish(main), "laid out again")
         compare(title.truncated, false, "whole at 384 px")
         verify(title.width <= Math.ceil(whole) + 0.5, "no wider than its words: " + title.width)
     }
 
-    // A font whose advances aren't whole pixels (CoreText, DirectWrite at
-    // a scaled display) gives the title a fractional width. Letter spacing
-    // makes one on any platform; the title stays whole wherever it has room
     function test_aFractionalTitleIsNotElided_data() {
         return [
             { tag: "desktop at 384", form: "desktop", w: 384 },
@@ -308,8 +266,6 @@ PhoneKit {
         Bridge.disconnectSession()
     }
 
-    // The phone's one tool row: inside the page at any width and font,
-    // one line of words on each button, every tool a touch target
     function test_thePhonesToolRowFits_data() {
         return [
             { tag: "at 320", w: 320, h: 800, session: true },
@@ -319,8 +275,6 @@ PhoneKit {
             { tag: "at 384 with no session", w: 384, h: 832, session: false }
         ]
     }
-    // With no session Drive reads "Connect first", longer than "Drive":
-    // Reset peaks gives way before anything passes the edge
     function test_thePhonesToolRowFits(data) {
         const main = mainAt(data.w, data.h)
         const dash = find(main.contentItem, "dashboardPage")
@@ -352,16 +306,12 @@ PhoneKit {
             Bridge.disconnectSession()
     }
 
-    // Edit mode's controls on the phone: each a touch target, the bar
-    // five buttons
     function test_thePhonesEditControlsAreTouchTargets() {
         const main = mainAt(384, 832)
         const dash = find(main.contentItem, "dashboardPage")
         main.gotoPage(stackIndex(dash))
         dash.form = "phone"
         compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
-        // Measured once the phone's density holds: before it, a button is
-        // the desktop's height and the touch size the desktop's too
         tryVerify(() => dash.compact && Theme.dense, 3000, "the phone's density")
         verify(waitForPolish(main), "laid out")
         for (const n of ["resetPeaks", "dashEdit"])
@@ -382,7 +332,6 @@ PhoneKit {
         }
         tall(["dashUndo", "dashRedo", "dashAdd", "dashMore", "dashDone", "dashAddCell_0"])
         find(dash, "dashMore").clicked()
-        // Move page left and right show only with pages to move among
         tall(["moreRename", "moreAddPage", "moreRemovePage", "moreExport", "moreLoad", "moreReset"])
         dash.editsPart.addPage()
         tall(["moreLeft", "moreRight"])
@@ -407,9 +356,6 @@ PhoneKit {
         dash.stopEditing()
     }
 
-    // The edit bar holds its five controls at a phone's widths, at the test
-    // font and at 1.3 of it, each on one line; the "+" cell's halves are a
-    // touch's size
     function test_theEditBarFitsAPhone_data() {
         const rows = []
         for (const w of [320, 364, 384])
@@ -451,8 +397,6 @@ PhoneKit {
         dash.stopEditing()
     }
 
-    // Settings' profile reaches the Dashboard's picker with no session, and
-    // a change there reaches a list already open
     function test_theDashboardsPickerFollowsSettingsOffline() {
         const main = loadMain()
         const dash = find(main.contentItem, "dashboardPage")
@@ -469,9 +413,6 @@ PhoneKit {
         dash.stopEditing()
     }
 
-    // The Dashboard's phone form: six columns upright, the tach and its
-    // first readout side by side under the shift lights, and twelve on
-    // its side
     function test_theDashboardsDialsShareARowUpright_data() {
         return [{ tag: "a phone upright", w: 384, h: 832, columns: 6 },
                 { tag: "a phone on its side", w: 832, h: 384, columns: 12 }]
@@ -489,15 +430,11 @@ PhoneKit {
         verify(tach.x + tach.width <= speedo.x, "the tach first")
     }
 
-    // Live's window by a pinch or the wheel: a step at a time through
-    // its windows, stopping at either end; fingers spreading show less
-    // time, as the viewer's pinch zooms in
     function test_livesPinchAndWheelStepItsWindow() {
         const main = mainAt(384, 832)
         const live = openLive(main)
         const kept = live.chartWindowS
         const frame = find(live, "chartFrame")
-        // Laid out at the phone's size before a finger touches it
         tryVerify(() => frame.width > 300 && frame.height > 150, 3000, "the chart at its size")
         waitForRendering(main.contentItem)
 
@@ -512,8 +449,6 @@ PhoneKit {
         compare(live.chartWindowS, 60, "the wheel up: less time")
         mouseWheel(frame, frame.width / 2, frame.height / 2, 0, -120)
         compare(live.chartWindowS, 120, "the wheel down: more")
-        // A high-resolution wheel's or a touchpad's notch in parts: one
-        // step once they add up to 120, not one per part
         for (let i = 0; i < 3; ++i)
             mouseWheel(frame, frame.width / 2, frame.height / 2, 0, 30)
         compare(live.chartWindowS, 120, "three quarters of a notch: no step yet")
@@ -524,10 +459,6 @@ PhoneKit {
         mouseWheel(frame, frame.width / 2, frame.height / 2, 0, -120)
         compare(live.chartWindowS, 120)
 
-        // Two fingers spreading from 40 px apart to 160, then closing
-        // again. The handler takes its scale from where it starts, past
-        // its drag threshold, so how many steps a pinch makes is the
-        // gesture's; which way it steps is the rule
         const cx = frame.width / 2
         const cy = frame.height / 2
         const pinch = (from, to) => {
@@ -549,10 +480,6 @@ PhoneKit {
             live.stepWindow(1)
     }
 
-    // Live's window row on a phone, following and paused: Live takes the
-    // row's end while paused, the window buttons compact to make room,
-    // nothing passes the edge or overlaps, each label keeps one line, and
-    // every button is a touch's height (Live a touch's width too)
     function test_livesWindowRowFitsWhilePaused_data() {
         return [{ tag: "384 following", w: 384, paused: false },
                 { tag: "384 paused", w: 384, paused: true },
@@ -598,9 +525,6 @@ PhoneKit {
             verify(glass(button).w >= Theme.touchTarget - 0.5, "Live is " + glass(button).w + " wide")
     }
 
-    // Developer mode's frame-rate readout: in the header, so it covers no
-    // page; hidden otherwise, and counting the frames the window draws
-    // while a session moves the page
     function test_theFrameRateBadgeCountsInDeveloperMode() {
         const main = mainAt(384, 800)
         const badge = find(main.contentItem, "frameRate")
@@ -617,8 +541,6 @@ PhoneKit {
         compare(main.framesPerSecond, 0, "the count starts over next time")
     }
 
-    // While a session records, the header's Mark marks it from any page,
-    // counting its marks, and the header still fits a phone
     function test_theHeadersMarkMarksTheRecording() {
         const main = mainAt(384, 800)
         main.font.pixelSize = 16
@@ -649,11 +571,6 @@ PhoneKit {
         verify(title.visible)
     }
 
-    // A log from the header (ADR-0056 section 1): Start log while
-    // connected, then Stop log and the readout in Mark's and Disconnect's
-    // place, fitting a phone; Stop log opens the folder in the viewer
-    // A log records the ticked rows, text rows among them: a session whose
-    // one ticked row is a text offers Start log
     function test_startLogTakesATickedTextRowAlone() {
         const main = loadMain()
         const start = find(main.contentItem, "startLogButton")
@@ -664,9 +581,6 @@ PhoneKit {
         tryVerify(() => start.enabled, 2000, "the ticked text row is a log's")
     }
 
-    // The armed recorder's button (ADR-0063 section 7): off with its reason
-    // while no condition records, "Armed" while it waits, "Recording
-    // (window N)" in a window, Mark only in a window; it fits at 384 and 320 px
     function armedConditions(bound) {
         return '{"havne_conditions":1,"conditions":[{"key":"rec","name":"Engine stopped",'
                + '"when":{"signal":["id:3001"],"unit":"km/h",' + bound + '},'
@@ -681,7 +595,6 @@ PhoneKit {
         const row = find(main.contentItem, "headerRow")
         verify(!armed.visible, "nothing to arm before a connect")
         verify(Bridge.saveConditions(armedConditions('"above":90000')).ok, "a set that records")
-        // With no record condition: shown, off, and says why
         Bridge.saveConditions('{"havne_conditions":1,"conditions":[{"key":"c","name":"C",'
                               + '"when":{"signal":["id:1001"],"unit":"RPM","above":90000},"mark":true}]}')
         compare(Bridge.connectSession("mock://armed"), "", "mock://armed connects")
@@ -690,7 +603,6 @@ PhoneKit {
         compare(armed.text, "Arm", "off, it says what a press does")
         compare(Bridge.armedWhy, "no condition records")
         compare(armed.Accessible.description, "no condition records")
-        // A tap on the disabled button says why, as a refused press does
         const host = find(main.contentItem, "armedHost")
         Bridge.clearLogNotice()
         waitForRendering(main.contentItem)
@@ -705,7 +617,6 @@ PhoneKit {
             compare(out.length, 0, "idle at " + width + " px: " + out.join(", "))
         }
         main.width = 384
-        // A set that records, never firing: armed and waiting
         verify(Bridge.saveConditions(armedConditions('"above":90000')).ok)
         tryVerify(() => armed.enabled, 3000, "a condition records")
         Bridge.clearLogNotice()
@@ -726,7 +637,6 @@ PhoneKit {
         armed.clicked()
         verify(!Bridge.armedActive, "a second press disarms")
         tryVerify(() => start.visible, 2000, "Start log is back")
-        // A set that fires at once: a window, with Mark
         verify(Bridge.saveConditions(armedConditions('"below":1')).ok)
         tryVerify(() => armed.enabled, 3000)
         armed.clicked()
@@ -740,7 +650,6 @@ PhoneKit {
             const out = pastTheEdge(row, main.contentItem, [])
             compare(out.length, 0, "in a window at " + width + " px: " + out.join(", "))
         }
-        // With room (420 px of header row and up) it says the whole of it
         main.width = 600
         waitForRendering(main.contentItem)
         compare(armed.text, "Recording (window 1)")

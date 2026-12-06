@@ -1,5 +1,3 @@
-// File/layer: tests/qml/PhoneConnectKit.qml | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.phone (tst_phone.qml; test_qml)
 
 import QtCore
 import QtQuick
@@ -11,11 +9,6 @@ PhoneKit {
     id: testCase
     name: "PhoneConnect"
 
-    // Dash with no session on the phone: the recent addresses, the newest
-    // chosen, and one Connect; the list goes once a session runs
-    // Dash's list with these recent addresses, and these Bluetooth adapters
-    // in place of the machine's own interfaces and ports (none by default),
-    // which a list on screen reads again
     function connectListOn(main, uris, bluetooth) {
         const dash = find(main.contentItem, "dashboardPage")
         const settings = find(main.contentItem, "settingsPage")
@@ -31,10 +24,6 @@ PhoneKit {
         return list
     }
 
-    // Main hands both lists Settings' words: with a picked vehicle that
-    // picks a plugin, an adapter's row names the vehicle whose set a
-    // connect reads, and the connect puts the address in Settings' field
-    // with its profile
     function test_theListsSayTheSetAConnectReads() {
         const main = phoneMain()
         const settings = find(main.contentItem, "settingsPage")
@@ -69,8 +58,6 @@ PhoneKit {
         }
     }
 
-    // The desktop's Home connects the chosen row through Settings, as
-    // Dash's list does: the address in its field, then the session
     function test_homeConnectsThroughSettings() {
         const main = mainAt(1280, 720)
         const settings = find(main.contentItem, "settingsPage")
@@ -85,8 +72,6 @@ PhoneKit {
         tryVerify(() => find(home, "homeSession").visible, 2000, "the session's card")
     }
 
-    // A fresh phone: no recent address, the paired adapter and a BLE one
-    // on the list, neither chosen while there are two
     function test_aFreshPhoneListsItsPairedAdapters() {
         const main = phoneMain()
         const list = connectListOn(main, [], [
@@ -111,9 +96,6 @@ PhoneKit {
         verify(!find(list, "connectPickHint").visible)
     }
 
-    // Without the permission the Adapters group says why and offers Allow,
-    // which asks only when tapped; with it and nothing paired, where to pair
-    // one and a scan
     function test_withoutThePermissionTheListAsks() {
         const main = phoneMain()
         const list = connectListOn(main, ["elm327://COM1"])
@@ -142,8 +124,6 @@ PhoneKit {
         list.bluetoothPermission = "unavailable"
     }
 
-    // Where to pair stays within the helper text's two lines at the
-    // narrowest phone, beside Scan
     function test_theNoPairedAdapterWordsFitTwoLinesAt320() {
         const main = phoneMain()
         main.width = 320
@@ -156,8 +136,6 @@ PhoneKit {
         verify(words.lineCount <= 2, "the words take " + words.lineCount + " lines at 320")
     }
 
-    // The demo row is every user's, last under Adapters, never chosen
-    // by default; a recent address of a listed device shows its name
     function test_theDemoRowIsAlwaysThereAndNeverTheDefault() {
         const main = phoneMain()
         Theme.developerMode = false
@@ -171,8 +149,6 @@ PhoneKit {
         compare(hint.text, "Pick a row, then connect", "it asks for a row, not an adapter")
     }
 
-    // Audio, wearable and health gear the phone has paired sits under a
-    // fold, never among the adapters; a pick from it keeps it open
     function test_otherPairedDevicesSitUnderAFold() {
         const main = phoneMain()
         const list = connectListOn(main, [], [
@@ -184,7 +160,6 @@ PhoneKit {
         compare(fold.text, "Other paired devices (2)")
         verify(findChild(list, "connectRow_0") !== null, "the adapter")
         compare(find(find(list, "connectRow_0"), "connectRowAddress").text, "OBD adapter")
-        // The demo is the adapters' last row; the others are not drawn closed
         compare(find(find(list, "connectRow_1"), "connectRowKind").text, "Demo data")
         compare(findChild(list, "connectRow_2"), null, "the headset is hidden")
         fold.clicked()
@@ -200,8 +175,6 @@ PhoneKit {
         verify(findChild(list, "connectRow_2") !== null, "the picked row stays")
     }
 
-    // A paired headset is no adapter: with only gear of that kind paired,
-    // the list still says where to pair one
     function test_onlyOtherPairedDevicesStillAskForAnAdapter() {
         const main = phoneMain()
         const list = connectListOn(main, [])
@@ -227,8 +200,6 @@ PhoneKit {
         compare(find(list, "connectAdapters").visible, true)
     }
 
-    // A log is a recording: Mark stands beside Stop log from 720 px of
-    // header, and the readout says it is the log's time
     function test_markStandsBesideStopLogOnAWideHeader() {
         const main = mainAt(1280, 800)
         const start = find(main.contentItem, "startLogButton")
@@ -255,8 +226,6 @@ PhoneKit {
         }
     }
 
-    // With no recent address and exactly one adapter, it is chosen; the
-    // demo row doesn't count
     function test_aSoleAdapterIsChosen() {
         const main = phoneMain()
         const list = connectListOn(main, [])
@@ -276,7 +245,6 @@ PhoneKit {
         }
     }
 
-    // An adapter that is also a recent address shows once, under Recent
     function test_anAdapterAlsoRecentShowsOnce() {
         const main = phoneMain()
         const list = connectListOn(main, ["elm327://COM9?profile=obd2"])
@@ -289,8 +257,6 @@ PhoneKit {
         compare(list.chosen, "elm327://COM9?profile=obd2", "the recent one")
     }
 
-    // One adapter connected under two profiles is two recents: on a phone
-    // the profile's word stands where the kind goes, so the rows differ
     function test_twoRecentsOnOneAdapterReadDifferentOnAPhone() {
         const main = phoneMain()
         const list = connectListOn(main, ["elm327://COM9", "elm327://COM9?profile=raw",
@@ -305,13 +271,11 @@ PhoneKit {
         const names = [0, 1, 2].map(i => findChild(list, "connectRow_" + i).Accessible.name)
         verify(names[0] !== names[1] && names[1] !== names[2] && names[0] !== names[2],
                "each row has a name of its own: " + names.join(" | "))
-        // an adapter with one recent keeps its kind
         list.recents = ["elm327://COM9"]
         tryVerify(() => find(findChild(list, "connectRow_0"), "connectRowKind").text !== "Default",
                   2000, "a lone recent keeps its kind")
     }
 
-    // At most six adapter rows; the rest are Other address...'s
     function test_atMostSixAdaptersShow() {
         const main = phoneMain()
         const list = connectListOn(main, [])
@@ -325,7 +289,6 @@ PhoneKit {
         verify(find(list, "connectOther").visible, "the rest through Other address")
     }
 
-    // Every row and button on the list is a touch's size, inside the glass
     function test_theListsTargetsAreATouchsSize() {
         const main = phoneMain()
         const list = connectListOn(main, ["elm327://COM1"],
@@ -382,7 +345,6 @@ PhoneKit {
         const dash = find(main.contentItem, "dashboardPage")
         tryVerify(() => findChild(dash, "dashConnectList") === null, 2000, "a session ends the list")
 
-        // The list comes back as it was, the tapped row still chosen
         Bridge.disconnectSession()
         tryVerify(() => !Bridge.disconnecting, 5000, "disconnect ends")
         tryVerify(() => findChild(dash, "dashConnectList") !== null, 2000, "the list returns")
@@ -392,7 +354,6 @@ PhoneKit {
         compare(find(find(again, "connectRow_2"), "connectRowAddress").text, "mock://older")
     }
 
-    // Nothing in the list takes a tap while a session starts or ends
     function test_theConnectListWaitsWhileASessionStartsOrEnds() {
         const main = phoneMain()
         const dash = find(main.contentItem, "dashboardPage")
@@ -418,7 +379,6 @@ PhoneKit {
         tryVerify(() => find(back, "connectGo").enabled, 2000, "and it's ready again")
     }
 
-    // A relay holds the adapter: the list can't connect, as Settings can't
     function test_aRelayStopsTheListsConnect() {
         const main = phoneMain()
         const list = connectListOn(main, ["mock://demo"])
@@ -453,8 +413,6 @@ PhoneKit {
         return row !== null && row.checked && find(row, "connectRowAddress").text === uri
     }
 
-    // Picking a vehicle fills Settings' field, so the row Dash has chosen
-    // is that vehicle's address, or a connect would save another into it
     function test_theChosenRowIsThePickedVehiclesAddress() {
         const main = phoneMain()
         const settings = find(main.contentItem, "settingsPage")
@@ -476,8 +434,6 @@ PhoneKit {
         tryVerify(() => rowIs(list, 0, "elm327://COM1"), 2000, "none saved: the newest")
     }
 
-    // A tapped row is a choice, as a typed URI is in Settings, until
-    // another vehicle is picked
     function test_aTappedRowOutranksTheVehiclesAddress() {
         const main = phoneMain()
         const settings = find(main.contentItem, "settingsPage")
@@ -494,8 +450,6 @@ PhoneKit {
         tryVerify(() => rowIs(list, 2, "elm327://COM3"), 2000, "another vehicle's address replaces the tap")
     }
 
-    // A list that changed under a tap, as a connect from Settings changes
-    // it, goes back to the newest
     function test_aNewListDropsTheTappedRow() {
         const main = phoneMain()
         const settings = find(main.contentItem, "settingsPage")
@@ -507,15 +461,11 @@ PhoneKit {
         compare(list.chosen, "mock://third")
     }
 
-    // A build without Bluetooth has no permission to ask for: a list
-    // reading it offers no Allow (Android's answers are the phone's)
     function test_aComputerHasNoBluetoothPermissionToAsk() {
         verify(!Bluetooth.available, "no Bluetooth in this build")
         compare(Bluetooth.permission, "unavailable")
     }
 
-    // Settings' Log row opens the Log page itself, and Back returns to
-    // Settings' list
     function test_backFromTheLogReturnsToSettings() {
         const main = phoneMain()
         const settings = find(main.contentItem, "settingsPage")
@@ -532,9 +482,6 @@ PhoneKit {
         compare(settings.pageKey, "", "its list")
     }
 
-    // A failed connect on Dash's list offers the Log beside its words; the
-    // Log opens on its activity at the newest line, in developer mode too,
-    // and Back returns to Dash
     function test_aFailedConnectOffersTheLog() {
         const main = phoneMain()
         Theme.developerMode = true
@@ -562,8 +509,6 @@ PhoneKit {
         }
     }
 
-    // The Log's back arrow on the tab-bar form: a touch's size at the left
-    // edge, back to the page that opened the Log, and Dash from no tab
     function test_theLogsBackArrowReturnsWhereTheLogCameFrom_data() {
         return [{ tag: "Settings", from: 6, name: "Back to Settings" },
                 { tag: "Dash", from: 1, name: "Back to Dash" },
@@ -591,7 +536,6 @@ PhoneKit {
             compare(settings.pageKey, "", "Settings' list")
     }
 
-    // Beside the sidebar the Log is a listed page: nothing to go back to
     function test_theLogsBackArrowHidesBesideTheSidebar() {
         const main = mainAt(720, 800)
         main.openLog()
@@ -601,9 +545,6 @@ PhoneKit {
         tryVerify(() => find(main.contentItem, "logBack").visible, 2000, "the arrow with the tab bar")
     }
 
-    // At 320 px in developer mode the arrow, the title and a compact Copy
-    // share the title row and the Activity | Frames switch takes a row of
-    // its own under it
     function test_theLogsHeaderFitsTheNarrowestPhone() {
         const main = phoneMain()
         main.width = 320
@@ -682,8 +623,6 @@ PhoneKit {
         tryVerify(() => findChild(dash, "dashConnectList") === null, 2000, "the desktop keeps Home")
     }
 
-    // Edit mode's panel and the More row use the themed field: a touch's
-    // height on the glass, and inside the phone's width
     function test_theDashboardsFieldsAreThemedAndATouchsSize_data() {
         return [{ tag: "384 upright", w: 384, h: 832 }, { tag: "320 upright", w: 320, h: 640 }]
     }
@@ -721,8 +660,6 @@ PhoneKit {
         verify(rename.height >= Theme.touchTarget - 0.5, "moreRename is " + rename.height + " tall")
     }
 
-    // Five rows of long addresses fit a phone's width, every target a
-    // touch's size on the glass, and the page scrolls to the gauges
     function test_theConnectListFitsAPhone_data() {
         return [{ tag: "384 upright", w: 384, h: 832 }, { tag: "320 upright", w: 320, h: 640 },
                 { tag: "on its side", w: 832, h: 384 }]
@@ -758,7 +695,6 @@ PhoneKit {
                + list.height + " tall")
     }
 
-    // The readout's time: m:ss, then h:mm:ss past an hour
     function test_theLogsTimeReadsMinutesThenHours() {
         const main = createTemporaryObject(mainComponent, testCase)
         verify(main, "Main loads")
@@ -773,8 +709,6 @@ PhoneKit {
         compare(main.logTimeText(undefined), "0:00")
     }
 
-    // Diagnostics and Recordings take Settings' vehicles, so each report
-    // names the picked vehicle's baseline
     function test_theReportsPagesTakeSettingsVehicles() {
         const main = createTemporaryObject(mainComponent, testCase)
         verify(main, "Main loads")
@@ -786,8 +720,6 @@ PhoneKit {
         compare(find(main.contentItem, "recordingsPage").baselineFolder, folder)
     }
 
-    // Main hands the Dashboard Settings' picked sets and profile names, so
-    // its offline list and its gauges' notes name the vehicle's plugin
     function test_theDashboardTakesSettingsPickedSetsAndNames() {
         const main = createTemporaryObject(mainComponent, testCase)
         verify(main, "Main loads")
@@ -808,9 +740,6 @@ PhoneKit {
         }
     }
 
-    // Main hands the bridge the Dashboard's cells (ADR-0056's default
-    // pick): one list of refs for each cell, its counterparts in the
-    // built-in sets among them, a blank cell's none
     function test_theDashboardsGaugesJoinTheDefaultPick() {
         const main = createTemporaryObject(mainComponent, testCase)
         verify(main, "Main loads")
@@ -826,8 +755,6 @@ PhoneKit {
                "the tach's cell names the RPM of both built-in sets")
     }
 
-    // The relay's line beside its button (ADR-0047): the traffic wraps in
-    // its own width rather than running under Stop relaying
     function test_relayTrafficFitsBesideItsButton() {
         const main = createTemporaryObject(mainComponent, testCase)
         verify(main, "Main loads")
@@ -851,8 +778,6 @@ PhoneKit {
                <= button.mapToItem(page, 0, 0).x + 0.5, "it ends before the button")
     }
 
-    // The minimum time between a log's sweeps is kept between runs: written
-    // as it changes, and the next Main gives it to the bridge
     function test_theMinimumTimeBetweenSweepsIsKept() {
         Bridge.minSweepMs = 0
         const first = createTemporaryObject(mainComponent, testCase)
@@ -869,8 +794,6 @@ PhoneKit {
         tryVerify(() => storedUi("minSweepMs") === 0, 2000, "and Off is kept too")
     }
 
-    // The desktop's phone-layout frame (B1): the page is 384 wide and
-    // centered while the switch is on, and fills its area again after Done
     function test_theDesktopsPhoneFrameIsCenteredAndEndsWithDone() {
         const main = mainAt(1100, 800)
         const dash = find(main.contentItem, "dashboardPage")

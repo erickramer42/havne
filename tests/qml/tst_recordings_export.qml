@@ -1,5 +1,3 @@
-// File/layer: tests/qml/tst_recordings_export.qml | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.recordings_export (test_qml)
 
 import QtQuick
 import QtTest
@@ -10,7 +8,6 @@ RecordingsKit {
     id: testCase
     name: "Recordings"
 
-    // Opens pull-early and waits for its viewer
     function openEarlyViewer() {
         const page = createPage()
         page.openPart.open(earlyRow)
@@ -35,14 +32,11 @@ RecordingsKit {
         return panel
     }
 
-    // The directory of a scratch file, to pick as a folder
     function scratchFolder(name) {
         const url = Harness.writeScratchFile(name + "-marker", "").toString()
         return url.substring(0, url.lastIndexOf("/"))
     }
 
-    // The viewer's two saves through the save picker: a picker with no
-    // document says so in Save report's note and in the export's
     function test_theViewersSavePickersSayWhyNothingWasSaved() {
         const page = openEarlyViewer()
         DocumentPicker.setPickerForTesting(true)
@@ -84,7 +78,6 @@ RecordingsKit {
         const grid = findChild(find(panel, "exportRows_250"), "intervalSize")
         verify(sweep.text !== grid.text, sweep.text + " and " + grid.text)
 
-        // A custom interval is asked for once typed, and a bad one is said
         find(panel, "exportRows_custom").clicked()
         const field = find(panel, "exportCustomMs")
         verify(field.visible)
@@ -99,8 +92,6 @@ RecordingsKit {
         restoreExportChoices(panel)
     }
 
-    // A recording sampled every 20 ms: each interval thins it, so each line
-    // is a size and none carries the note
     function test_anIntervalThatThinsTheRecordingIsSizedNotNoted() {
         const name = "export-fast"
         const folder = Harness.writeFramesRecording(name, 1, 100000)
@@ -139,8 +130,6 @@ profile  raw
         restoreExportChoices(panel)
     }
 
-    // An interval the recording is too slow for gives no fewer rows than every sweep, and
-    // its line says so in place of a size that looks like a saving
     function test_anIntervalSlowerThanTheRecordingSaysItGivesNoFewerRows() {
         const folder = Harness.importCsvFixture("logger-a", "export-slow")
         verify(folder !== "", "the fixture imports")
@@ -164,14 +153,11 @@ profile  raw
         tryVerify(() => sizedAt(1000), 10000, "the custom interval sized again")
         verify(/ rows?, /.test(textOf("exportRows_custom")), "a slower interval still saves: "
                + textOf("exportRows_custom"))
-        // No row at all (a range holding no sample) has no rate to be slower than
         panel.sizes = [{ rowMs: 0, rows: 0, bytes: 80 }, { rowMs: 100, rows: 0, bytes: 80 }]
         compare(panel.sizeOf(100), "0 rows, 80 B", "no rows is a size, not the note")
         restoreExportChoices(panel)
     }
 
-    // A row reads in one locale: a comma-decimal one groups the count
-    // with a point and writes the size with a comma
     function test_theExportSizeIsInTheRowsLocale() {
         const page = openEarlyViewer()
         const panel = openChosen(page)
@@ -202,7 +188,6 @@ profile  raw
         verify(!again.longLayout, "wide each time")
         compare(again.columnChoice, "own")
         verify(!again.raw, "raw is off each time")
-        // Kept between runs: a page of its own reads it back from the store
         page.destroy()
         wait(0)
         const next = openEarlyViewer()
@@ -233,7 +218,6 @@ profile  raw
         verify(page.plottedNames.length > 0, "some plotted")
         const plotted = find(panel, "exportColumns_plotted")
         compare(plotted.text, "The " + page.plottedNames.length + " plotted")
-        // One plotted, so its CSV differs from the log's own
         const plottedAtFirst = page.plottedNames.slice()
         verify(plottedAtFirst.length >= 2, "two or more plotted to start")
         const first = plottedAtFirst[0]
@@ -247,12 +231,10 @@ profile  raw
         panel.columnChoice = "plotted"
         verify(panel.usePlotted)
         compare(panel.columnNames(), [first])
-        // The sizes are asked again for the columns, the old ones gone at once
         compare(panel.sizes.length, 0, "no size for the other columns")
         sizesIn(panel)
         const oneBytes = panel.sizes.find(s => s.rowMs === 0).bytes
         verify(oneBytes !== own, "the plotted column's own size: " + own + " then " + oneBytes)
-        // Another plotted while they're chosen: asked again
         const two = {}
         for (const s of panel.view.signalList)
             two[s.index] = s.name === first || s.name === plottedAtFirst[1]
@@ -261,7 +243,6 @@ profile  raw
         compare(panel.sizes.length, 0, "no size for the old plotted set")
         sizesIn(panel)
         verify(panel.sizes.find(s => s.rowMs === 0).bytes !== oneBytes, "two columns' size")
-        // Nothing plotted, nothing to offer: the log's own again
         const none = {}
         for (const s of panel.view.signalList)
             none[s.index] = false
@@ -269,7 +250,6 @@ profile  raw
         tryVerify(() => !panel.plottedOffered, 2000)
         verify(!panel.usePlotted, "back to the log's own")
         compare(panel.columnNames(), [])
-        // Other units, other sizes asked for, with the log's own columns
         sizesIn(panel)
         Bridge.unitSystem = 1 - Bridge.unitSystem
         compare(panel.sizes.length, 0, "no size in the other units")
@@ -277,9 +257,6 @@ profile  raw
         restoreExportChoices(panel)
     }
 
-    // A sizing for the old columns that ends before the 300 ms timer asks
-    // again leaves no sizes beside the new choice (the first sizing is held
-    // 120 ms at core's first ask; the switch comes while it is held)
     function test_aSizingForTheOldColumnsLeavesNoSizes() {
         const page = openEarlyViewer()
         verify(page.plottedNames.length > 0, "some plotted")
@@ -361,15 +338,11 @@ profile  raw
         verify(panel.exportTo("file:///" + scratchFolder("bad").replace(/^file:\/+/, "") + "/no-such/out.pcapng"))
         tryVerify(() => note.text.indexOf("Not exported: ") === 0, 10000, "the export ends refused")
         compare(note.color, Theme.danger)
-        // A start the exporter refuses says so too
         verify(!panel.exportTo(""))
         compare(note.text, "Not exported: the export couldn't start")
         compare(note.color, Theme.danger)
     }
 
-    // Cancel takes Save as...'s place while an export runs (held at core's
-    // first ask for a minute): it ends well inside that, says so in the
-    // note's own color, writes nothing, and the next export runs whole
     function test_aCanceledExportWritesNothingAndSaysSo() {
         const page = openEarlyViewer()
         const panel = openChosen(page, true)
@@ -397,8 +370,6 @@ profile  raw
         restoreExportChoices(panel)
     }
 
-    // A finished export for a recording the viewer has left says nothing
-    // here: Back and another recording opened before it ended
     function test_aLateExportForAnotherRecordingLeavesTheNote() {
         const page = openEarlyViewer()
         const panel = openExport(page)
@@ -413,8 +384,6 @@ profile  raw
         compare(note.text, "Saved: 1 row", "this one's")
     }
 
-    // A report that can't start (here no recording is open) says so, in
-    // place of an earlier note
     function test_aReportThatCantStartSaysSo() {
         const page = createPage()
         page.reportNote = "Report saved: 1 ECU, 0 trouble codes, 0 key values"
@@ -424,9 +393,6 @@ profile  raw
         verify(page.reportFailed, "in the failure's color")
     }
 
-    // Save report: the whole recording's (the zoom never narrows it), on
-    // the view's thread, the picked vehicle's baseline named, the note and
-    // one log line when it ends
     function test_saveReportWritesTheWholeRecording() {
         const page = openFindings()
         const button = find(page, "saveReport")
@@ -451,7 +417,6 @@ profile  raw
         verify(!report.baseline.is_source, "another recording")
         verify(report.key_values.length > 0, "RPM's value at the end")
 
-        // Another recording opened: the note is the old one's no more
         page.openPart.open(earlyRow)
         tryVerify(() => find(page, "signalRows").visible, 10000, "the next opens")
         compare(note.text, "")

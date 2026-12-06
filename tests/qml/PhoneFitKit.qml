@@ -1,5 +1,3 @@
-// File/layer: tests/qml/PhoneFitKit.qml | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.phone (tst_phone.qml; test_qml)
 
 import QtCore
 import QtQuick
@@ -11,8 +9,6 @@ PhoneKit {
     id: testCase
     name: "PhoneFit"
 
-    // The Log's buttons and segments reach a phone's touch size, in both
-    // views, so a thumb never meets a 30 px switch
     function test_theLogsControlsReachATouchTarget() {
         const main = loadMain()
         Theme.developerMode = true
@@ -40,8 +36,6 @@ PhoneKit {
         }
     }
 
-    // The test phone upright, in device-independent pixels (1440 px
-    // at 600 dpi)
     function test_everyPageFitsAPhonesWidth_data() {
         return [{ tag: "homePage" }, { tag: "dashboardPage" },
                 { tag: "dashboardPhone" }, { tag: "dashboardPhoneCell" },
@@ -58,22 +52,14 @@ PhoneKit {
 
     function test_everyPageFitsAPhonesWidth(data) {
         const main = loadMain()
-        // After the load, which restores the mode kept between runs: its
-        // controls (the viewer's Frame test, the badge) are measured too
         Theme.developerMode = true
         main.width = 384
         main.height = 800
-        // Android's 14 sp text at the test phone's font scale, 1.15
         main.font.pixelSize = 16
         compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
-        // recordingsOpened: the viewer as it opens, its toolbar's hint
-        // still showing; recordingsViewer: a cursor placed
         const viewer = ["recordingsOpened", "recordingsViewer", "recordingsCompare",
                         "recordingsComparePull"].includes(data.tag)
         const importing = data.tag.startsWith("recordingsImport")
-        // dashboardPage is the desktop form at a phone's width;
-        // dashboardPhone* the phone's, in edit mode with each of its
-        // panels, and outside it with the undo line (nothing left stored)
         const dashPhone = data.tag.startsWith("dashboardPhone")
         const name = data.tag === "logFrames" ? "logPage"
                    : viewer || importing ? "recordingsPage"
@@ -104,17 +90,13 @@ PhoneKit {
         }
         if (data.tag === "logFrames")
             find(page, "view_frames").clicked()
-        // A long title and source, and the findings fixture in the viewer
         const row = { title: "2026-10-28 14:30:12 · A vehicle label forty characters long",
                       uri: "replay://C:/rec/x?profile=raw",
                       folder: Harness.recordingFixtures + "/findings",
                       source: "elm327://192.168.4.1:23?profile=raw&poll=0x0C", profile: "raw" }
         if (name === "recordingsPage")
             page.recordings = [row]
-        // Import's panel with every row it can show, long names and words
         if (data.tag === "recordingsImportGuess") {
-            // The guessed map's preview: long header names, a unit to
-            // choose, a left-out column, and the notes open
             page.openPart.chooseImportFile(Harness.writeScratchFile(
                 "a-logger-export-with-a-long-file-name-2026-11-07.csv", guessFile))
             tryVerify(() => !page.importGuessing && !Bridge.recordingImport.busy, 10000,
@@ -143,15 +125,12 @@ PhoneKit {
             if (data.tag !== "recordingsOpened")
                 page.cursorsPart.setCursor(5000)
         }
-        // Compared with itself, aligned on a rise: every field shown
         if (data.tag === "recordingsCompare") {
             page.comparePart.compareWith(row)
             tryVerify(() => page.compareAligned, 10000, "the compared one opens")
             page.comparePart.setAlignOn("rise")
             page.cursorsPart.setCursor(5000)
         }
-        // Compared with itself, aligned on a pull: both pull choices
-        // shown, in the phone viewer's About, where Compare lives
         if (data.tag === "recordingsComparePull") {
             page.comparePart.compareWith(row)
             tryVerify(() => page.compareAligned, 10000, "the compared one opens")
@@ -167,13 +146,9 @@ PhoneKit {
             find(page, "clearCodes").clicked()
         }
         waitForRendering(main.contentItem)
-        // A value that changed since the last frame lays out on the next polish:
-        // read the geometry after it, not between a text and its layout
         verify(waitForPolish(main), "laid out")
         const out = pastTheEdge(page, main.contentItem, [])
         compare(out.length, 0, "past " + main.contentItem.width + " px: " + out.join(", "))
-        // Live's window buttons keep their text on one line: a wrapped
-        // "120 s" fits the width but reads as two
         if (data.tag === "livePage") {
             for (const s of page.chartWindows) {
                 const label = find(page, "chartWindow_" + s).contentItem
@@ -184,9 +159,6 @@ PhoneKit {
             find(page, "clearCancel").clicked()
     }
 
-    // Every page, and each of Settings' pages, in each look at the two
-    // narrowest phone widths: nothing paints past the right edge, whatever
-    // the palette (a look changes the text and the summaries it shows)
     function test_everyPageFitsAPhonesWidthInEachLook_data() {
         const looks = [{ name: "dark", look: "dark", night: "off", style: "amber" },
                        { name: "daylight", look: "daylight", night: "off", style: "amber" },
@@ -235,9 +207,6 @@ PhoneKit {
         compare(over, [], "nothing past the edge")
     }
 
-    // Main's alert band ON, its longest words (a long name, three alerts,
-    // the stale line), on every page at the two narrowest phone widths: under
-    // the header, above the page, nothing past the edge; Live's alert cell too
     Component { id: alertRowsC; ListModel {} }
     function test_theAlertBandFitsEveryPageOnAPhone_data() {
         return [{ tag: "384", w: 384 }, { tag: "320", w: 320 }]
@@ -281,9 +250,6 @@ PhoneKit {
         verify(find(band, "alertBandStale").visible, "the stale line shows")
     }
 
-    // The Alerts page and an alert's editor at both phone widths, opened
-    // from a gauge's Alert as on the phone: the list with a long name, the
-    // editor with a signal term's picker open and a link term beside it
     function test_theAlertsPagesFitAPhone_data() {
         return [{ tag: "384", w: 384 }, { tag: "320", w: 320 }]
     }
@@ -307,7 +273,6 @@ PhoneKit {
         settings.open("alerts")
         walk("the list")
 
-        // A gauge's Alert opens the editor in Settings
         const dash = find(main.contentItem, "dashboardPage")
         dash.form = "phone"
         const doc = DashboardBook.builtIn("phone")
@@ -325,7 +290,6 @@ PhoneKit {
         find(editor, "alertTermSignal").clicked()
         find(editor, "alertTermAdd").clicked()
         find(find(editor, "alertTerm_1"), "alertTermKind_link").clicked()
-        // A term with no signal in the profile offers all four comparisons
         find(editor, "alertTermAdd").clicked()
         const loose = find(editor, "alertTerm_2")
         for (const word of ["above", "below", "equals", "differs"])
@@ -334,7 +298,6 @@ PhoneKit {
         editor.recordBox.checked = true
         walk("the editor")
 
-        // A second Alert leaves the edit waiting and says why on Dash
         main.gotoPage(stackIndex(dash))
         dash.select(0)
         find(dash, "panelAlert").clicked()
@@ -348,9 +311,6 @@ PhoneKit {
         Bridge.saveConditions(none)
     }
 
-    // A value too long for its row (a refusal's words, a text) is bounded by
-    // its column, whatever its text: the name keeps its third and the value
-    // ends at the row's margin, at 384 px and the narrowest phone's 320
     function test_aLongValueStaysInItsRowOnAPhone_data() {
         return [{ tag: "384", w: 384 }, { tag: "320", w: 320 }]
     }
@@ -365,8 +325,6 @@ PhoneKit {
                   "a row has a value")
         const row = list.itemAtIndex(0)
         const value = find(row, "valueLabel")
-        // The text assigned here ends the binding, so no later value
-        // brings the short text back
         value.text = "W".repeat(300)
         verify(waitForPolish(main), "laid out")
         const name = find(row, "nameLabel")
@@ -377,10 +335,6 @@ PhoneKit {
         verify(value.width <= Math.round(row.width * 0.6) + 0.5, "the value is " + value.width)
     }
 
-    // The drive view's settings on the narrowest phone, also at the top
-    // zoom: a word longer than any row can't widen the page or leave its
-    // button. Only 100 % judges the whole page: other rows pass the edge at
-    // the top zoom.
     function test_theDriveSettingsFitAPhone_data() {
         return [{ tag: "100 %", zoom: 1.0 }, { tag: "the top zoom", zoom: 2.0 }]
     }
@@ -400,7 +354,6 @@ PhoneKit {
         find(page, "driveOrientation_follow").text = "W".repeat(60)
         for (const name of ["look_dark", "night_off", "nightStyle_amber", "units_metric"])
             find(page, name).text = "W".repeat(60)
-        // Geometry alone is read below; a render waits out 5 s at 100 % when no frame is due
         verify(waitForPolish(main), "laid out")
         compare(display.width, widthBefore, "the rows leave the page's width alone")
         for (const row of ["driveHideRow", "driveOrientationRow"]) {
@@ -424,10 +377,6 @@ PhoneKit {
         }
     }
 
-    // The two cursors on a phone's width: each handle a touch wide and
-    // tall, the span line inside the window with its targets a touch's
-    // size, the rows still a touch tall with B and the change on their
-    // second line, and the statistics' grid under the span line
     function test_theTwoCursorsFitAPhone_data() {
         return [{ tag: "320", w: 320 }, { tag: "384", w: 384 }]
     }
@@ -501,8 +450,6 @@ PhoneKit {
         verify(second.visible, "the row's second line")
         compare(second.text, "B " + grouped(1982) + " rpm · Δ -19 rpm")
         verify(second.mapToItem(row, 0, second.height).y <= row.height + 0.5, "inside the row")
-        // Last, as it changes RPM's decimals: three values wider than a card
-        // wrap, and the card beside grows with it
         const wide = Object.assign({}, page.spanStats)
         wide[rpm.index] = Object.assign({}, wide[rpm.index], { lowest: 1234567.5, highest: 6789012,
                                                                mean: 4000123.1, decimals: 1 })
@@ -517,13 +464,6 @@ PhoneKit {
         compare(cards[0].height, cards[1].height, "one height for the row")
     }
 
-    // On a phone upright and on its side, the viewer's page scrolls to all
-    // of it: the chart a readable height, the frames check's line inside
-    // the page once scrolled to its end, and the filter's options inside
-    // the window
-    // The viewer's Frames view on a phone's width: the switch, the table
-    // narrowed to the page (no DLC column), its rows inside the window, and
-    // the filter's fields inside it too
     function test_theExportPanelFitsAPhone() {
         const main = loadMain()
         Theme.developerMode = true
@@ -548,7 +488,6 @@ PhoneKit {
         const over = []
         pastTheEdge(panel, main.contentItem, over)
         compare(over, [], "past the edge: " + over.join(", "))
-        // The panel's controls are a touch's size on the glass
         for (const name of ["exportFormat_csv", "exportFormat_folder", "exportLayout_wide",
                             "exportRows_sweep", "exportRows_custom", "exportCustomMs",
                             "exportGo", "exportClose", "exportRaw"]) {
@@ -562,9 +501,6 @@ PhoneKit {
         Theme.developerMode = false
     }
 
-    // True once the item's place on the glass has held for `polls` checks
-    // in a row (use with tryVerify): the page's chart takes its height from
-    // the window and the fonts, so the layout can move after the rows show
     function holdsStill(item, root, polls) {
         let last = null
         let still = 0
@@ -603,8 +539,6 @@ PhoneKit {
                "the filter ends at " + panelRight + " of " + scroll.width)
     }
 
-    // A plotted signal's Pane button is a touch's size and stays inside its
-    // row on the narrowest phone, and its menu lists the choices
     function test_theViewersPaneButtonIsATouchsSizeAndFits_data() {
         return [{ tag: "384", w: 384 }, { tag: "320", w: 320 }]
     }
@@ -643,8 +577,6 @@ PhoneKit {
 
     function test_theViewerReachesAllOfItselfOnAPhone(data) {
         const { main, page } = openFindings(data.w, "raw", data.h)
-        // On its side the chart starts with the page and the cursor's
-        // values beside it; the page's own layout is a press away
         compare(page.chartMaximized, data.h < 480, "maximized on its side only")
         if (page.chartMaximized) {
             verify(!find(page, "signalRows").visible, "the rows give way")
@@ -664,7 +596,6 @@ PhoneKit {
         const check = find(page, "checkSummary")
         compare(page.pinnedViewer, !page.chartMaximized && data.h >= 480, "pinned upright")
         if (page.pinnedViewer) {
-            // Upright the page stays put and About's list scrolls to its last finding
             find(page, "detailView_about").clicked()
             verify(waitForPolish(main), "About laid out")
             const findings = find(page, "findingList")
@@ -672,7 +603,6 @@ PhoneKit {
             verify(findings.interactive, "About's list scrolls")
             const listBottom = findings.mapToItem(scroll, 0, findings.height).y
             verify(listBottom <= scroll.height + 0.5, "the list ends at " + listBottom + " of " + scroll.height)
-            // Scrolled until the check's line is in the list's last row of view
             findings.contentY = Math.max(findings.originY, check.mapToItem(findings.contentItem, 0, check.height).y
                                                            - findings.height)
             verify(waitForPolish(main), "scrolled to the check")
@@ -708,9 +638,6 @@ PhoneKit {
         bar.options.close()
     }
 
-    // The test phone upright: a recording opens onto its chart, under the
-    // title row, and the rows that drive it start on the first screen;
-    // what's on it is a touch's size
     function test_theViewersDataIsOnTheFirstScreen() {
         const main = mainAt(384, 832)
         main.font.pixelSize = 16

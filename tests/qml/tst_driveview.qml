@@ -1,5 +1,3 @@
-// File/layer: tests/qml/tst_driveview.qml | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.driveview (test_qml)
 
 import QtCore
 import QtQuick
@@ -13,8 +11,6 @@ DriveViewKit {
 
     Component { id: spyComponent; SignalSpy {} }
 
-    // A session whose adapter fails reads, so its link state is `fault`,
-    // or another knob's state; the fake DLL is Windows' alone
     function drivenOnTheFake(knob, value, query) {
         if (Harness.fakeDllPath === "")
             skip("needs the fake J2534 DLL (Windows)")
@@ -27,15 +23,11 @@ DriveViewKit {
     function faulted() {
         const s = drivenOnTheFake("ECUIO_FAKE_READ_STATUS", "7", "?profile=raw&filter=0x7E8")
         enterOn(s)
-        // The fault can land before or after the entry (the polish wait
-        // under load decides), so only the end state is judged; a fault
-        // up at the entry has its own case
         tryCompare(Bridge, "linkState", "fault", 5000)
         tryVerify(() => s.dash.drivePart.barsUp, 2000, "the fault raises them")
         return s
     }
 
-    // A log that's running and a second Start log's refusal
     function raiseANotice() {
         tryVerify(() => Bridge.signalModel.subscribedCount > 0, 3000, "signals ticked")
         compare(Bridge.startLog(), true)
@@ -44,8 +36,6 @@ DriveViewKit {
     }
 
     function hideTimer(s) { return find(s.dash, "driveHideTimer") }
-
-    // ---- Entering and what it hides (sections 1 and 2)
 
     function test_driveIsOffWithoutASession() {
         const s = phoneMain()
@@ -79,8 +69,6 @@ DriveViewKit {
     function test_driveIsATouchsSize() {
         const s = driven()
         const drive = find(s.dash, "dashDrive")
-        // The row lays its buttons out at the next polish after Drive's
-        // words change with the connect
         tryVerify(() => drive.width >= Theme.touchTarget - 0.5, 2000,
                   "Drive is " + drive.width + " wide (implicit " + drive.implicitWidth + ")")
         verify(drive.height >= Theme.touchTarget - 0.5, "Drive is " + drive.height + " tall")
@@ -134,9 +122,6 @@ DriveViewKit {
         verify(findChild(s.dash, "dashSeam"), "the hairlines between cells stay")
     }
 
-    // A page of twelve 3 x 6 cells: 36 rows upright (six columns), 18 on its
-    // side (twelve), short of the screen at the square pitch either way.
-    // Its last cell is Digits with no signal, so its note shows
     function fillingPage() {
         const cells = []
         for (let i = 0; i < 12; ++i)
@@ -146,7 +131,6 @@ DriveViewKit {
         return { format: 2, pages: [{ name: "P", cells: cells }] }
     }
 
-    // The panel's foot, in the window
     function panelFoot(s) {
         const surface = find(s.dash, "dashPanelSurface")
         return surface.mapToItem(s.main.contentItem, 0, surface.height).y
@@ -174,7 +158,6 @@ DriveViewKit {
                "the foot " + panelFoot(s) + " within a row of " + bottom)
         compare(s.dash.doc.pages[0].cells.map(c => c.h), heights, "the document's heights unchanged")
         const note = find(find(s.dash, "dashCell_0_11"), "gaugeNote")
-        // The note elides by design, to the room the title and value leave it
         const cell = find(s.dash, "dashCell_0_11")
         verify(!note.visible || note.mapToItem(cell, note.width, 0).x <= cell.width + 0.5,
                "the Digits note stays in its cell: " + note.text)
@@ -182,7 +165,6 @@ DriveViewKit {
         tryCompare(view, "pitch", view.squarePitch, 2000, "the square pitch again")
     }
 
-    // A page of one short row stops at twice the square, and the ground shows under it
     function test_aShortPageStopsAtTwiceTheSquare() {
         const s = driven()
         const page = fillingPage()
@@ -195,7 +177,6 @@ DriveViewKit {
         verify(panelFoot(s) < s.main.contentItem.height / 2, "the panel stops: " + panelFoot(s))
     }
 
-    // A page taller than the screen keeps its pitch in the view, and scrolls
     function test_aLongPageKeepsItsPitch() {
         const s = driven()
         const page = fillingPage()
@@ -230,8 +211,6 @@ DriveViewKit {
         verify(!s.dash.drivePart.barsUp, "nor counts as a tap")
     }
 
-    // ---- The status line (section 2)
-
     function statusWords(s) {
         return find(s.dash, "driveStatusWord").text + "|" + find(s.dash, "driveStatusAddress").text
     }
@@ -254,10 +233,8 @@ DriveViewKit {
         verify(waitForPolish(s.main))
         compare(find(s.dash, "driveStatusRun").text, qsTr("Log"))
         verify(find(s.dash, "driveStatusTime").visible, "the elapsed time")
-        // logElapsedMs reads the clock live; the label follows its once-a-second notify
         tryVerify(() => find(s.dash, "driveStatusTime").text === s.main.logTimeText(Bridge.logElapsedMs),
                   2500, "the label agrees with the elapsed time")
-        // The size as the header gives it, none under 0.1 MB
         const detail = find(s.dash, "driveStatusDetail")
         compare(detail.detail, s.main.logSizeText(Bridge.logBytes))
         compare(detail.visible, detail.detail !== "")
@@ -267,7 +244,6 @@ DriveViewKit {
         tryCompare(Bridge, "logActive", false, 5000)
     }
 
-    // The stop isn't silent, and the driver who asked for it isn't interrupted
     function test_stopLogSaysSoOnTheStatusLineAlone() {
         const s = driven()
         enterOn(s)
@@ -288,7 +264,6 @@ DriveViewKit {
         verify(s.dash.drivePart.driving, "the view stays on")
     }
 
-    // Pressed in the sheet: the status line above it says so at once
     function test_stopLogFromTheSheetSaysSoAtOnce() {
         const s = driven()
         enterOn(s)
@@ -306,7 +281,6 @@ DriveViewKit {
         verify(run.visible)
     }
 
-    // A full disk: the driver didn't ask, so it comes with the notice and the bars
     function test_aLogThatEndsByItselfRaisesTheNotice() {
         const s = driven()
         enterOn(s)
@@ -360,8 +334,6 @@ DriveViewKit {
         verify(word.width >= word.implicitWidth, "the word keeps its width")
     }
 
-    // ---- The reveal (section 3)
-
     function test_aTapRevealsTheBarsOverTheGauges() {
         const s = driven()
         enterOn(s)
@@ -400,8 +372,6 @@ DriveViewKit {
         tryCompare(s.dash.drivePart, "barsShown", 0, 2000)
     }
 
-    // Pressed over the delay's first part, the delay starts over: the bars
-    // outlast the first delay by the press's own time
     function test_aTouchRestartsTheDelayAndTheButtonStillWorks() {
         const s = driven()
         enterOn(s)
@@ -422,7 +392,6 @@ DriveViewKit {
         tryCompare(s.dash.drivePart, "barsUp", false, 2000, "and ended after it")
     }
 
-    // The gaps in the bars aren't gauges: no toggle, and the delay starts again
     function test_aTouchInTheBarsGapsStaysOutOfTheGauges() {
         const s = driven()
         enterOn(s)

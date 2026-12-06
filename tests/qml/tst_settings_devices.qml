@@ -1,5 +1,3 @@
-// File/layer: tests/qml/tst_settings.qml | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.settings (test_qml)
 
 import QtCore
 import QtQuick
@@ -11,8 +9,6 @@ SettingsKit {
     id: testCase
     name: "SettingsDevices"
 
-    // The vehicle, signals and recording pages say why they are dim, and
-    // what a vehicle is for
     function test_thePagesSayWhyTheyAreLockedAndWhatAVehicleIsFor() {
         const page = createPage()
         page.open("vehicle")
@@ -31,9 +27,6 @@ SettingsKit {
         tryVerify(() => !find(page, "vehicleLockedNote").visible, 5000, "the line goes with the session")
     }
 
-    // A typed URI sets the row, the hint and the DID field, and is left as
-    // typed; the next click composes from those choices, so typed DIDs
-    // survive a trip through another profile
     function test_aTypedUriSetsTheRow() {
         const page = createPage()
         const uri = find(page, "uriField")
@@ -63,7 +56,6 @@ SettingsKit {
         press(page, "profile_default")
         compare(uri.text, "j2534://Vendor?filter=0x7E9", "a typed filter stays")
 
-        // A profile the row doesn't offer: no button lit, the hint says so
         type(uri, "j2534://Vendor?profile=obd2")
         compare(page.uriPart.profileChoice, "obd2")
         verify(!find(page, "profile_default").checked)
@@ -74,8 +66,6 @@ SettingsKit {
         verify(find(page, "profile_default").checked)
     }
 
-    // diagnose= (ADR-0037) is a key the mock takes too: it survives the
-    // move from an adapter to the simulated car
     function test_diagnoseOffCrossesToTheMock() {
         const page = createPage()
         const uri = find(page, "uriField")
@@ -83,7 +73,6 @@ SettingsKit {
         press(page, "preset_mock")
         compare(uri.text, "mock://demo?diagnose=0")
 
-        // A DID edit changes did= only; keys typed by hand stay where they were
         const did = find(page, "didField")
         type(uri, "j2534://V?identify=0&profile=uds-generic&did=1E1C")
         compare(did.text, "1E1C")
@@ -96,7 +85,6 @@ SettingsKit {
                 "a new scheme keeps the keys it takes: the mock takes no identify=")
     }
 
-    // The vehicle run sheet's URIs, typed, pass through untouched
     function test_runSheetUrisPassThroughUntouched_data() {
         return [
             { tag: "bare", uri: "j2534://OBDX Pro - VX", profile: "default" },
@@ -113,14 +101,10 @@ SettingsKit {
         type(uri, data.uri)
         compare(uri.text, data.uri, "left as typed")
         compare(page.uriPart.profileChoice, data.profile)
-        // The same row clicked again changes nothing
         press(page, "profile_" + data.profile)
         compare(uri.text, data.uri, "the row's own click keeps it")
     }
 
-    // The page adds and takes no key of any scheme's: raw composes no
-    // filter on any base (a replay takes none), and a typed filter stays
-    // through every choice; core judges the keys a scheme takes
     function test_noSchemesKeysAddedOrTaken() {
         const page = createPage()
         const uri = find(page, "uriField")
@@ -135,8 +119,6 @@ SettingsKit {
         compare(uri.text, "j2534://OBDX Pro - VX?filter=0x7E8&poll=0x00&profile=raw")
     }
 
-    // Query metacharacters can't be typed into the DID field, so a DID
-    // list can never split the URI into other keys; core judges the rest
     function test_didFieldRefusesQueryCharacters() {
         const page = createPage()
         const did = find(page, "didField")
@@ -155,8 +137,6 @@ SettingsKit {
         compare(find(page, "uriField").text, "mock://demo?profile=uds-generic&did=1E1C:u16,F190-F191")
     }
 
-    // The error line shows core's words for a DID list it refuses, and
-    // for the profile chosen with no DIDs at all
     function test_coresRefusalShowsInTheErrorLine() {
         const page = createPage()
         const error = find(page, "errorLabel")
@@ -195,11 +175,6 @@ SettingsKit {
         compare(find(page, "connectButton").text, "Disconnect")
     }
 
-    // A restart gets back the Record switch. Recording is switched on only
-    // after any connect, so no session here records
-    // Keep-awake: on by default; switched off it sets the bridge at once
-    // and comes back off; the desktop's words name the computer and the lid
-    // (the phone's are Theme.mobile's, which only a phone build reads)
     function test_theKeepAwakeSwitchComesBack() {
         let page = createPage()
         Bridge.recording = true
@@ -228,8 +203,6 @@ SettingsKit {
         verify(find(page, "keepAwakeBox").checked, "bound to the bridge")
     }
 
-    // Connects the field's URI and disconnects. The emulator serves one
-    // host at a time, so this waits until it has seen the host go
     function connectAndLeave(page, uri) {
         const closed = Harness.emulatorClients("closed")
         find(page, "uriField").text = uri
@@ -241,7 +214,6 @@ SettingsKit {
                   "the emulator sees the host go")
     }
 
-    // A restart gets back the last URI that connected, not a refused one
     function test_theLastConnectedUriComesBack() {
         const emu = emulatorUri()
         let page = createPage()
@@ -252,7 +224,6 @@ SettingsKit {
         press(page, "connectButton")
         tryVerify(() => error.visible, 5000, "core refuses it: no ?did=")
 
-        // The page's store writes when the page goes, as at a quit
         page.destroy()
         wait(10)
 
@@ -262,8 +233,6 @@ SettingsKit {
         verify(find(page, "profile_raw").checked, "read back into the row")
     }
 
-    // The recent addresses: newest first, a duplicate moved to the top, at
-    // most five
     function test_recentUrisAreNewestFirstAndCapped() {
         const page = createPage()
         sameList(page.connectFromPart.withRecentUri([], "a"), ["a"], "the first")
@@ -276,8 +245,6 @@ SettingsKit {
                  "a duplicate doesn't cost a row")
     }
 
-    // The stored list as it reads back: strings only, damage reads as none,
-    // and with none the last URI seeds it
     function test_recentUrisReadBackFromTheStoreOrTheLastUri() {
         const page = createPage()
         sameList(page.connectFromPart.parseRecentUris('["a","b"]', "z"), ["a", "b"], "the stored list")
@@ -288,7 +255,6 @@ SettingsKit {
         sameList(page.connectFromPart.parseRecentUris('["a",3,"",null]', ""), ["a"], "strings only")
         sameList(page.connectFromPart.parseRecentUris('["a","b","c","d","e","f"]', ""), ["a", "b", "c", "d", "e"],
                  "at most five")
-        // A first run with an older URI is seeded from what session/uri holds
         page.destroy()
         wait(10)
         stored.setValue("uri", "elm327://COM1?profile=obd2")
@@ -296,8 +262,6 @@ SettingsKit {
         sameList(createPage().connectFromPart.recentUris, ["elm327://COM1?profile=obd2"], "what session/uri holds")
     }
 
-    // Only a connect that succeeded is written, the newest first, and the
-    // list survives a restart
     function test_onlyASuccessfulConnectWritesTheRecentUris() {
         const emu = emulatorUri()
         const raw = emu + "?profile=raw"
@@ -312,15 +276,12 @@ SettingsKit {
         tryVerify(() => find(page, "errorLabel").visible, 5000, "core refuses it: no ?did=")
         sameList(page.connectFromPart.recentUris, [emu, raw], "a refusal writes nothing")
 
-        // The page's store writes when the page goes, as at a quit
         page.destroy()
         wait(10)
         page = createPage()
         sameList(page.connectFromPart.recentUris, [emu, raw], "kept between runs")
     }
 
-    // A replay or the mock is never kept (Recordings is a replay's way
-    // back), and one an earlier version stored is dropped as it's read
     function test_aReplayOrTheMockIsNeverKept() {
         const kept = "elm327://COM1?profile=obd2"
         const replay = "replay://" + Harness.replayFixtures + "/2026-10-25-engine-start?speed=max"
@@ -350,8 +311,6 @@ SettingsKit {
         compare(stored.value("recentUris"), JSON.stringify([kept]), "and the list without either")
     }
 
-    // The bridge's URI can differ from the request: a connect from this
-    // page leaves its field as it was typed
     function test_aConnectLeavesTheFieldAsTyped() {
         const page = createPage()
         const field = find(page, "uriField")
@@ -361,7 +320,6 @@ SettingsKit {
         compare(field.text, "  mock://demo  ")
     }
 
-    // Dash's list: the address connects through the field, like one typed
     function test_aConnectFromTheListFillsTheFieldFirst() {
         const page = createPage()
         const field = find(page, "uriField")
@@ -386,9 +344,6 @@ SettingsKit {
         page.serialPorts = [{ name: "COM5", device: "" }]
     }
 
-    // A connect keeps its adapter's versions for that row; a port shows
-    // whatever answered there last, and nothing comes from a session with
-    // no adapter
     function test_aDeviceShowsTheVersionsLastSeenThere() {
         let page = createPage()
         listDevices(page, "Fake")
@@ -439,9 +394,6 @@ SettingsKit {
         return page.vehicles.list.map(v => v.label)
     }
 
-    // ADR-0043: a typed VIN is decoded on the device, by the bridge's one
-    // summary, and kept nowhere (made up around FAKE, its check digit by
-    // 49 CFR 565.15)
     function test_aTypedVinIsDecodedOnTheDevice() {
         const page = createPage()
         const field = find(page, "vinLookupField")
@@ -462,8 +414,6 @@ SettingsKit {
         verify(!result.visible)
     }
 
-    // ADR-0027 section 1: every change to the list is made in the section, a
-    // label typed or left to its default
     function test_theVehicleSectionMakesNamesAndForgetsVehicles() {
         let page = createPage()
         page.open("vehicle")
@@ -502,8 +452,6 @@ SettingsKit {
         press(page, "vehicleCancel")
         compare(labels(page).length, 2, "Cancel keeps it")
         press(page, "vehicleForget")
-        // A change rebuilds the buttons, and the Flow places them at its
-        // next polish
         const v1 = find(page, "vehicle_v1")
         tryVerify(() => v1.x > 0, 2000, "the button is placed")
         tap(v1)
@@ -514,7 +462,6 @@ SettingsKit {
         compare(labels(page), ["Daily driver (copy)"])
         verify(find(page, "vehicle_none").checked)
 
-        // The store writes as it changes, and a new page (a restart) reads it
         page.destroy()
         wait(10)
         page = createPage()
@@ -526,8 +473,6 @@ SettingsKit {
         compare(page.vehicles, VehicleBook.empty())
     }
 
-    // More opens a row of its own in the page, not a menu in the window's
-    // overlay: the buttons are the page's, so they follow its zoom
     function test_moreOpensItsActionsInPlace() {
         const page = createPage()
         page.open("vehicle")
@@ -551,10 +496,6 @@ SettingsKit {
         verify(!row.visible, "and Cancel leaves it closed")
     }
 
-    // ---- The one store's list and Import (ADR-0064) ----
-
-    // The drive view's settings (ADR-0059 section 9), a phone's: stored at
-    // once and read back, each value one segment
     function test_theDriveViewsSettingsRoundTrip_data() {
         return [{ tag: "2 s", ms: 2000 }, { tag: "4 s", ms: 4000 },
                 { tag: "8 s", ms: 8000 }, { tag: "Never", ms: 0 }]
@@ -567,7 +508,6 @@ SettingsKit {
         display.driveShown = true
         display.orientationShown = true
         waitForRendering(page)
-        // From another value: a click on the stored one writes nothing
         mouseClick(find(page, "driveHide_" + (data.ms === 4000 ? 2000 : 4000)))
         const seg = find(page, "driveHide_" + data.ms)
         mouseClick(seg)
@@ -583,7 +523,6 @@ SettingsKit {
             compare(find(page, "driveSettings").driveOrientation, mode)
             verify(button.selected, mode + " shows it")
         }
-        // A Settings object writes a change on a short timer: until it has, a read from the store sees the old value
         tryVerify(() => { uiStore.sync(); return uiStore.value("driveHideMs", -1) === data.ms }, 3000, "written where it's read")
         tryVerify(() => { uiStore.sync(); return uiStore.value("driveOrientation", "") === "upright" }, 3000, "and the orientation")
     }
@@ -611,8 +550,6 @@ SettingsKit {
         verify(lock.visible)
     }
 
-    // With no session a page lists its signals from Settings' choice: the
-    // field's URI, or the chosen profile alone when no URI is typed
     function test_theOfflineUriFollowsTheFieldAndTheChoice() {
         const page = createPage()
         page.connectPart.uriField.text = ""
@@ -639,9 +576,6 @@ SettingsKit {
                 "the picked vehicle's own plugin, before any connect")
     }
 
-    // With Default chosen and no URI typed (as after a restart) the list
-    // falls back to the picked vehicle's set; the picks and the profiles'
-    // names reach the Dashboard
     function test_theOfflineUriFallsBackToTheVehiclesSet() {
         const page = createPage()
         page.connectPart.uriField.text = ""
@@ -675,9 +609,6 @@ SettingsKit {
         compare(page.uriPart.pickedSets.length, 0)
     }
 
-    // An adapter's address under Default (the vehicle's saved one, restored
-    // at a restart) lists the vehicle's set; a typed profile= or the
-    // Profile row's choice still wins
     function test_anAdaptersAddressListsTheVehiclesSet() {
         const page = createPage()
         press(page, "vehicleNew")

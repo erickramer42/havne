@@ -1,9 +1,3 @@
-// File/layer: tests/qml/tst_consent.qml | Qt Quick Test, QML tier
-// Testing: QML: the consent screen, wide (ConsentDialog) and on a phone
-//          (ConsentPage): the title by class, a version change's lines,
-//          the terms whole at 64 KiB, Decline as the default and Escape,
-//          the fingerprint. Stub maps stand for Bridge.consent.ask; the
-//          waiting connect is BridgeTest's.
 
 import QtQuick
 import QtTest
@@ -16,7 +10,6 @@ TestCase {
     width: 1000
     height: 800
 
-    // A first consent, as the bridge's ask map holds it
     function screen(over) {
         const base = {
             id: "talker3", name: "Talker 3", version: "1.0.0", set: 1,
@@ -36,7 +29,6 @@ TestCase {
         }
         return Object.assign({}, base, over)
     }
-    // What a record of an earlier version holds
     function earlier(over) {
         return Object.assign({ id: "talker3", version: "0.9.0", publisher: "Example Tuning",
                                fingerprint: "ab".repeat(32), givenMs: 1700000000000,
@@ -99,7 +91,6 @@ TestCase {
         return p
     }
 
-    // The title and the Allow line are core's, by the plugin's classes
     function test_aFirstConsentIsTitledByTheClass_data() {
         return [
             { tag: "conversation", classes: ["conversation"],
@@ -119,7 +110,6 @@ TestCase {
         verify(!find(d, "consentAskAgain").visible, "no reason on a first consent")
     }
 
-    // A record core asks again for says why, in core's words
     function test_aRecordAskedAgainSaysWhy() {
         const why = "Havne's consent text changed since this plugin was allowed."
         const d = wide(screen({ askAgain: why }))
@@ -147,7 +137,6 @@ TestCase {
                 "If you decline, Havne still reads with this plugin's signals. It sends nothing else.")
         compare(find(d, "consentWithdrawLine").text, "You can withdraw this in Settings, under Plugins.")
         verify(find(d, "consentAllow").visible)
-        // Opened from Settings: no connect is pending, and an allowed plugin is read-only
         const r = wide(screen({ review: true }))
         verify(find(r, "consentDeclineLine").text.indexOf("nothing changes") >= 0)
         verify(!find(r, "consentWithdrawLine").visible)
@@ -158,7 +147,6 @@ TestCase {
         verify(!find(t, "consentDeclineLine").visible)
     }
 
-    // A text with markup is shown as the characters it holds
     function test_theTermsArePlainText() {
         const markup = "<b>bold</b> <img src=\"file://host/a.png\">"
         const d = wide(screen({ terms: markup }))
@@ -196,8 +184,6 @@ TestCase {
         TextEdit { }
     }
 
-    // Terms of 64 KiB: the box holds them whole, its size is said, and
-    // Allow needs no scroll to its end
     function test_sixtyFourKiBOfTermsShowWholeAndAllowNeedsNoScroll() {
         const line = "Term clause number 0123456789, in plain words.\n"
         let text = ""
@@ -212,7 +198,6 @@ TestCase {
         compare(find(d, "consentTermsSize").text, "64 KB")
         verify(find(d, "consentAllow").enabled, "Allow waits for no scroll")
         verify(find(d, "consentAllow").visible)
-        // The card stays inside the window with the buttons in it
         const card = find(d, "consentCard")
         verify(card.height <= d.height)
         verify(find(d, "consentAllow").mapToItem(d, 0, 0).y + find(d, "consentAllow").height <= d.height)
@@ -220,7 +205,6 @@ TestCase {
         compare(allowSpy.count, 1)
     }
 
-    // Decline holds the focus, Escape is Decline, Allow is the other button
     function test_declineIsTheDefaultAndEscapeDeclines() {
         const d = wide(screen({}))
         const decline = find(d, "consentDecline")
@@ -235,8 +219,6 @@ TestCase {
         compare(allowSpy.count, 1)
     }
 
-    // Declining leaves nothing behind in the screen: it is hidden by its
-    // owner, and a hidden screen builds none of its text
     function test_aHiddenScreenHoldsNoTerms() {
         const d = wide(screen({}))
         verify(findChild(d, "pluginTerms") !== null)
@@ -277,12 +259,10 @@ TestCase {
         }
         compare(find(d, "consentChanged_3").text,
                 "Havne can't tell you what else changed. The plugin may now send other requests.")
-        // The new plugin is shown whole, as on a first consent
         compare(find(d, "pluginTerms").text, "These are the publisher's terms.\nA second line.")
         compare(find(d, "consentPublisherName").text, "Example Tuning")
     }
 
-    // The phone's form: a page with the buttons pinned, labels over values
     function test_thePhonesPageHasTheBarPinnedAndNoInnerScrollBox() {
         const p = phone(screen({ terms: "Terms.\n".repeat(400) }))
         compare(findChild(p, "consentTitle"), null, "no wide title on a page")
@@ -302,7 +282,6 @@ TestCase {
         verify(decline.mapToItem(p, 0, 0).x < allow.mapToItem(p, 0, 0).x, "Decline left, Allow right")
         verify(bar.mapToItem(p, 0, 0).y + bar.height <= p.height)
         compare(bar.mapToItem(p, 0, 0).y + bar.height, p.height, "pinned at the bottom")
-        // The scroll moves under the bar, which stays
         sub.contentY = sub.contentHeight
         compare(bar.mapToItem(p, 0, 0).y + bar.height, p.height)
         mouseClick(allow)
@@ -325,7 +304,6 @@ TestCase {
         verify(first < lines, "what changed comes above Havne's lines")
     }
 
-    // Labels sit above their values on a phone, beside them otherwise
     function test_theLabelsSitAboveTheirValuesOnAPhone() {
         const p = phone(screen({}))
         const grid = find(p, "consentPublisher")

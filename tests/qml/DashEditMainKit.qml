@@ -1,5 +1,3 @@
-// File/layer: tests/qml/DashEditMainKit.qml | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.dashedit (tst_dashedit.qml; test_qml)
 
 import QtCore
 import QtQuick
@@ -8,14 +6,11 @@ import QtTest
 import App
 import AppTest
 
-// The Dashboard's edit mode (ADR-0057 section 5), the Add flow and the signal picker:
-// each control's write and what's stored
 DashEditKit {
     id: testCase
     name: "DashboardEdit"
 
     function test_editAndDone() {
-        // B's dial shows its peak, so its gauge takes taps too
         const peaked = cellOf("B", "analog")
         peaked.options.peak = true
         const page = pageOf({}, docOf([cellOf("A"), peaked]))
@@ -29,7 +24,6 @@ DashEditKit {
         verify(!find(page, "dashEdit").visible, "Edit hides while editing")
         verify(find(find(page, "dashCell_0_1"), "cellRemove").visible)
         verify(find(page, "dashAddCell_0").visible, "the page ends with a + cell")
-        // A tap selects; another switches the panel to it
         press(find(page, "dashCell_0_1"))
         compare(page.selected, 1)
         compare(page.panel, "cell")
@@ -46,14 +40,11 @@ DashEditKit {
         tryVerify(() => !findChild(find(page, "dashCell_0_1"), "cellRemove"), 3000,
                   "Remove goes with edit mode")
         compare(storedText(page), "", "no edit, nothing stored")
-        // Outside edit mode a tap selects nothing
         press(find(page, "dashCell_0_0"))
         compare(page.selected, -1)
         compare(page.panel, "")
     }
 
-    // Only the page shown is edited: another page's cells show no Remove
-    // and no outline at the selected index
     function test_onlyTheShownPageIsEdited() {
         const two = docOf([cellOf("A")])
         two.pages.push({ name: "More", cells: [cellOf("B")] })
@@ -65,10 +56,6 @@ DashEditKit {
         verify(!findChild(other, "cellSelected"), "no outline off the page shown")
     }
 
-    // Add: a kind with its still preview, then a signal of the session's;
-    // the cell stores the signal's decoded unit and its default range
-    // (DashboardEdit.defaultRange) in any unit system, with its
-    // counterpart's ref
     function test_addTakesTheDecodedUnitAndRange_data() {
         return [{ tag: "metric", units: 0, from: "0", to: "150" },
                 { tag: "imperial", units: 1, from: "32", to: "302" }]
@@ -115,13 +102,9 @@ DashEditKit {
         compare(page.panel, "cell")
         compare(storedText(page), DashboardBook.serialize(page.doc), "stored as it's made")
 
-        // The panel shows the range in the unit shown, and stores what's
-        // typed in the decoded unit
         compare(find(page, "panelFrom").text, data.from)
         compare(find(page, "panelTo").text, data.to)
         type(find(page, "panelTo"), data.units === 1 ? "212" : "100")
-        // Exactly: compare() passes numbers within 1e-5, and the inverse's
-        // noise is under that
         verify(page.doc.pages[0].cells[1].options.to === 100, String(page.doc.pages[0].cells[1].options.to))
         compare(find(page, "panelTo").text, data.units === 1 ? "212" : "100", "re-bound")
         type(find(page, "panelWarnFrom"), data.units === 1 ? "194" : "90")
@@ -129,9 +112,6 @@ DashEditKit {
         tryCompare(find(page, "dashCell_0_1"), "cell", page.doc.pages[0].cells[1])
     }
 
-    // A new gauge on a common signal starts with the table's zones, stored in
-    // the base unit and shown through the unit system; a signal outside the
-    // table starts with none
     function addGauge(page, kind, signalKey) {
         chooseKind(page, kind)
         click(page, "pickSignal_" + Bridge.gaugeSignals[signalKey][0])
@@ -192,8 +172,6 @@ DashEditKit {
         compare([cell.options.from, cell.options.to], [range.from, range.to],
                 "another signal keeps its range")
 
-        // A file's gauge on engine speed doesn't change a shift light's band; a
-        // gauge with a range and no levels takes the table's zones
         const rpmRow = { ref: Bridge.gaugeSignals["rpm"][0], decodedUnit: "RPM", decodedLow: 0,
                          decodedHigh: 8000, gauge: { min: 0, max: 8000 } }
         const light = page.addFlowPart.startOptions("shift-light", rpmRow)
@@ -202,8 +180,6 @@ DashEditKit {
         compare([dial.from, dial.to, dial.dangerFrom], [0, 8000, 6800],
                 "a dial takes the file's range and, with no levels, the table's zones")
 
-        // The file's gauge is the signal's own: its range and levels win over
-        // the table, and a file level it leaves out stays unset
         const row = { ref: Bridge.gaugeSignals["battery"][0], decodedUnit: "V", decodedLow: 0, decodedHigh: 20,
                       gauge: { min: 9, max: 17, warnLow: 11.5 } }
         const o = page.addFlowPart.startOptions("analog", row)
@@ -220,15 +196,12 @@ DashEditKit {
                 [11.8, 12.4, 14.8, 15.2], "no gauge: the table")
     }
 
-    // A signal file's text kept as a plugin of the user's own; profile: its one variant's
     function keptFile(text) {
         const r = Bridge.keepSignalText(text, "", "", "")
         return { ok: r.ok, words: r.words, sha256: r.sha256,
                  profile: r.ok ? r.profiles[0] : "" }
     }
 
-    // End to end: a signal file's gauge, loaded as a profile, reaches the cell
-    // picked on its row, and the levels it leaves out stay unset
     function test_aSignalFilesLevelsReachTheNewCell() {
         const file = { havne_signals: 1, name: "Gauged", source: { name: "t" },
                        ecus: [{ id: "pcm", rx: "7E8" }],
@@ -257,9 +230,6 @@ DashEditKit {
             verify(cell.options[name] === undefined, "starts with no " + name + ": a key outside the table")
     }
 
-    // A range the unit table or the field's extremes made says so on the
-    // panel; a file's gauge range or a common signal's own does not. Setting
-    // From or To ends the note, and the layout holds no trace of it
     function test_aGuessedRangeIsSaidOnThePanelUntilTheUserSetsOne() {
         const file = { havne_signals: 1, name: "Guess", source: { name: "t" },
                        ecus: [{ id: "pcm", rx: "7E8" }],
@@ -304,7 +274,6 @@ DashEditKit {
             verify(cell.options[name] === undefined, "a signal outside the table clears " + name)
     }
 
-    // An enumeration only for a digital tile; text never
     function test_thePickerOffersWhatTheKindCanShow() {
         compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
         const page = editing(pageOf({}, docOf([cellOf("A", "analog")])))
@@ -316,8 +285,6 @@ DashEditKit {
         verify(analog.every(r => r.ref !== "" && !r.isText && !r.isEnum))
         verify(digital.every(r => r.ref !== "" && !r.isText))
         compare(digital.length, rows.filter(r => r.ref !== "" && !r.isText).length)
-        // The demo has no enumeration: one made up, beside a number and a
-        // text
         page.addFlowPart.profileRows = [{ ref: "key:mode", isText: false, isEnum: true },
                             { ref: "key:rpm", isText: false, isEnum: false },
                             { ref: "key:vin", isText: true, isEnum: false }]
@@ -325,7 +292,6 @@ DashEditKit {
         compare(page.addFlowPart.pickable("digital").map(r => r.ref), ["key:mode", "key:rpm"])
     }
 
-    // No session: the rows of the last URI that connected; none, a line
     function test_withNoSessionThePickerReadsWhatSettingsChose() {
         const page = editing(pageOf({}, docOf([cellOf("A", "analog")])))
         page.addFlowPart.pickKind("ring")
@@ -335,7 +301,6 @@ DashEditKit {
                 "No signals: connect, or pick a plugin for your vehicle under Settings > Signals.",
                 "names where a vehicle's signals come from")
 
-        // While the list is open it follows Settings
         page.offlineUri = "mock://?profile=obd2"
         tryVerify(() => findChild(page, "pickSignal_" + Bridge.gaugeSignals["speed"][1]) !== null,
                   3000, "obd2's speed, offered")
@@ -350,8 +315,6 @@ DashEditKit {
         compare(page.doc.pages[0].cells[1].options.to, 260)
     }
 
-    // The vehicle's picked sets come first, as sections, with or without a
-    // session; the listed profile's rows follow by group, folded while a set leads
     function test_theSignalListLeadsWithThePickedSetsOwnSignals() {
         const profile = threeSignalFile()
         const page = pageOf({}, docOf([cellOf("A", "analog")]))
@@ -371,26 +334,21 @@ DashEditKit {
         verify(groups.every(sec => !sec.open), "folded while a set leads")
         const speed = "pickSignal_" + Bridge.gaugeSignals["speed"][1]
         verify(findChild(page, speed) === null, "no wall of chips")
-        // A word in the filter opens every group that has a match
         type(find(page, "filterText"), "speed")
         tryVerify(() => findChild(page, speed) !== null, 3000, "a typed word shows the match")
         type(find(page, "filterText"), "")
         tryVerify(() => findChild(page, speed) === null, 3000, "and the groups fold again")
-        // A header opens its group
         click(page, "signalSection_" + groups[0].key)
         tryVerify(() => panel.sections.find(sec => sec.key === groups[0].key).open, 3000, "opened")
         tryVerify(() => findChild(page, "pickSignal_" + groups[0].rows[0].ref) !== null, 3000, "its chips show")
-        // The set's own header folds and opens it
         click(page, "signalSection_set0")
         tryVerify(() => findChild(page, "pickSignal_key:a") === null, 3000, "folded by its header")
         click(page, "signalSection_set0")
         tryVerify(() => findChild(page, "pickSignal_key:a") !== null, 3000, "and opened again")
-        // The set's signal makes the gauge
         click(page, "pickSignal_key:b")
         compare(page.doc.pages[0].cells[1].refs[0], "key:b")
     }
 
-    // No session and no address: the picked set is still offered
     function test_thePickedSetIsOfferedWithNoSessionAndNoAddress() {
         const profile = threeSignalFile()
         const page = pageOf({}, docOf([cellOf("A", "analog")]))
@@ -404,7 +362,6 @@ DashEditKit {
         compare(page.doc.pages[0].cells[1].refs[0], "key:a")
     }
 
-    // The session reads the set itself: its rows are the set's section alone, never listed twice
     function test_aSetTheSessionReadsIsListedOnce() {
         const profile = threeSignalFile()
         const page = pageOf({}, docOf([cellOf("A", "analog")]))
@@ -418,7 +375,6 @@ DashEditKit {
         compare(panel.shownCount, 3)
     }
 
-    // With no set picked the list is the profile's groups, all open
     function test_withNoPickedSetTheGroupsAreAllOpen() {
         const page = pageOf({}, docOf([cellOf("A", "analog")]))
         page.offlineUri = "mock://?profile=obd2"
@@ -430,7 +386,6 @@ DashEditKit {
         verify(findChild(page, "pickSignal_" + Bridge.gaugeSignals["speed"][1]) !== null)
     }
 
-    // A group lists the signals the ECU doesn't send last, dim
     function test_theSignalsTheEcuDoesntSendComeLastInTheirGroup() {
         compare(Bridge.connectSession("mock://demo?profile=obd2"), "", "the demo connects")
         const page = editing(pageOf({}, docOf([cellOf("A", "analog")])))
@@ -445,9 +400,6 @@ DashEditKit {
         compare(find(page, "pickSignal_" + g.rows[g.rows.length - 1].ref).opacity, 0.5, "and dim")
     }
 
-    // Add's every signal of a set: the listed file's own signals the page
-    // doesn't show, in Add's kind, as one undo step; then only what is
-    // left, as many as the page has room for
     function threeSignalFile() {
         const sig = (key, did) => ({ key: key, name: key.toUpperCase(), unit: "V",
                                      read: { service: "22", number: did },
@@ -481,7 +433,6 @@ DashEditKit {
         click(page, "dashUndo")
         compare(labels(page), ["A", "B"], "one undo takes both")
 
-        // Every signal on the page: no button
         click(page, "dashRedo")
         compare(labels(page), ["A", "B", "A", "C"])
         chooseKind(page, "digital")
@@ -506,7 +457,6 @@ DashEditKit {
         compare(page.doc.pages[0].cells.length, DashboardBook.maxCells, "the page is full")
         compare(labels(page).slice(-2), ["A", "B"], "the set's first two")
     }
-    // One signal left: the words and the undo step say it in the singular
     function test_addAllNamesOneSignalInTheSingular() {
         const profile = threeSignalFile()
         const own = key => ({ kind: "digital", w: 2, h: 4, label: key.toUpperCase(), refs: ["key:" + key],
@@ -523,7 +473,6 @@ DashEditKit {
         compare(labels(page), ["B", "C", "A"])
         compare(find(page, "dashUndo").Accessible.name, "Undo: added 1 signal of Three")
     }
-    // A set of the built-in IDs alone has no signal of its own to add
     function test_addAllIsNotOfferedForABuiltInSet() {
         const page = pageOf({}, docOf([cellOf("A")]))
         page.offlineUri = "mock://?profile=obd2"
@@ -534,9 +483,6 @@ DashEditKit {
         verify(!find(page, "addAllSignals").visible)
     }
 
-    // A battery cell made on either built-in set refers to both. The IDs
-    // are signal_sets.h's, not Bridge.gaugeSignals', so a wrong one there
-    // fails
     function test_aBatteryCellReadsOnEitherSet_data() {
         return [{ tag: "obd2", uri: "mock://?profile=obd2", refs: ["id:7008", "id:14001"] },
                 { tag: "mock", uri: "mock://demo", refs: ["id:14001", "id:7008"] }]
@@ -558,10 +504,6 @@ DashEditKit {
         compare(JSON.stringify(made.refs), JSON.stringify(data.refs), "with its counterpart")
     }
 
-    // Change signal: the bar narrows the rows; the cell takes the row's
-    // name, decoded unit, default range and counterpart's ref, its kind,
-    // size and peak hold stay, and its zones, scale, words and decimals
-    // go with the old signal
     function test_anotherSignalDropsTheZones() {
         compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
         const zoned = cellOf("A", "analog")
@@ -581,7 +523,6 @@ DashEditKit {
         compare(page.panel, "signal")
         const coolant = Bridge.gaugeSignals["coolant"]
         const speed = Bridge.gaugeSignals["speed"][0]
-        // The bar narrows the rows; a find with no match says so
         const panel = find(page, "dashSignalPanel")
         const findField = find(panel, "filterText")
         verify(!find(panel, "filterButton").visible, "no Filter button: its options are a Popup")
@@ -617,8 +558,6 @@ DashEditKit {
         compare(storedText(page), DashboardBook.serialize(page.doc))
     }
 
-    // The cell's panel: each field writes its option, an emptied zone
-    // goes, a refused write (from past to) stores nothing
     function test_theCellsPanelSetsItsOptions() {
         const page = pageOf({}, docOf([cellOf("A", "analog"), cellOf("D", "digital"),
                                        cellOf("S", "shift-light")]))

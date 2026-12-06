@@ -1,5 +1,3 @@
-// File/layer: tests/qml/DashEditColorKit.qml | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.dashedit_gesture (tst_dashedit_gesture.qml; test_qml)
 
 import QtCore
 import QtQuick
@@ -8,13 +6,9 @@ import QtTest
 import App
 import AppTest
 
-// The Dashboard's edit mode (ADR-0057 section 5), a gauge's color and the page names:
-// each control's write and what's stored
 DashEditKit {
     id: testCase
     name: "DashboardEditColor"
-
-    // ---- A gauge's color
 
     function relativeLuminance(c) {
         const lin = v => v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)
@@ -24,7 +18,6 @@ DashEditKit {
         const x = relativeLuminance(a), y = relativeLuminance(b)
         return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05)
     }
-    // CIE L*a*b* distance (the 1976 formula): how far apart two colors look
     function lab(c) {
         const lin = v => v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)
         const r = lin(c.r), g = lin(c.g), b = lin(c.b)
@@ -39,8 +32,6 @@ DashEditKit {
         return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2])
     }
 
-    // The original seven keep ADR-0057's rule against the zones; the five
-    // standard colors sit near them on purpose (readable only)
     readonly property var originalColors: ["teal", "green", "lime", "cyan", "pink", "magenta", "stone"]
     readonly property var standardColors: ["red", "blue", "yellow", "truegreen", "lightblue"]
 
@@ -144,7 +135,6 @@ DashEditKit {
         const rgb = (r, g, b) => { type(find(page, "panelColorR"), r); type(find(page, "panelColorG"), g); type(find(page, "panelColorB"), b) }
         rgb("128", "128", "128")
         verify(!note.visible, "a mid gray reads on both looks")
-        // Both looks are judged, whichever one is shown, and the note names the one
         rgb("255", "255", "255")
         compare(page.doc.pages[0].cells[0].options.color, "#ffffff", "stored, not refused")
         verify(note.visible, "white shown on Dark is hard to read on Light")
@@ -159,8 +149,6 @@ DashEditKit {
         Theme.look = "dark"
     }
 
-    // Qt sends editingFinished when a field loses focus with its text unchanged
-    // (type() calls it by hand and can't see this): a pass-through stores nothing
     function test_tabbingThroughTheCustomFieldsStoresNothing() {
         const page = selected(storedPageOf({}, docOf([cellOf("A", "analog")])))
         click(page, "panelColor_custom")
@@ -172,19 +160,15 @@ DashEditKit {
         b.forceActiveFocus()
         verify(b.activeFocus)
         find(page, "panelColor_custom").forceActiveFocus()
-        // The window may not be active: the same pass-through by hand, with no textEdited
         r.editingFinished(); g.editingFinished(); b.editingFinished()
         compare(page.doc.pages[0].cells[0].options.color, undefined, "nothing stored by passing through")
         compare(find(page, "dashUndo").Accessible.name.indexOf("changed"), -1, "no undo step either")
-        // A changed value stored, then passed through again, adds no second step
         type(r, "10"); type(g, "20"); type(b, "30")
         compare(page.doc.pages[0].cells[0].options.color, "#0a141e")
         r.forceActiveFocus(); g.forceActiveFocus(); b.forceActiveFocus()
         compare(page.doc.pages[0].cells[0].options.color, "#0a141e")
     }
 
-    // Custom on a named pick, its own three numbers typed: the user keeps the color
-    // as a custom one (a named pick's value changes with the look, a custom one doesn't)
     function test_aNamedColorsOwnNumbersTypedAreStoredAsACustomColor() {
         const cell = cellOf("A", "analog")
         cell.options.color = "teal"
@@ -292,15 +276,11 @@ DashEditKit {
         const gauge = find(find(page, "dashCell_0_0"), "gauge")
         tryVerify(() => gauge.item !== null, 5000, kind + " loads")
         const g = gauge.item
-        // A value in no zone, set on the drawn gauge
         g.hasValue = true
         g.value = 10
         return g
     }
 
-    // What each kind draws in the picked color, read off the drawn items:
-    // the readout's text (and the hub pin, the number) for a dial, the
-    // trace's stroke for a sparkline
     function drawnColors(kind, g) {
         const found = {}
         if (kind === "analog") {
@@ -442,7 +422,6 @@ DashEditKit {
         verify(!note.visible)
     }
 
-    // A zone's color wins over the pick, and the panel says so
     function test_aZonedCellWithAPickedColorSaysTheZoneWins() {
         const own = cellOf("A", "analog")
         own.options.color = "teal"
@@ -461,7 +440,6 @@ DashEditKit {
         Theme.night = "off"
     }
 
-    // The "+" tab says what it adds, and a new page asks for its name at once
     function test_aNewPageAsksForItsNameAndTheAddTabSaysPage() {
         const page = editing(pageOf({}, docOf([cellOf("A", "analog")])))
         compare(find(page, "dashPageAdd").text, "+ Page")
@@ -478,7 +456,6 @@ DashEditKit {
         keyClick("o")
         keyClick(Qt.Key_Return)
         compare(page.doc.pages[1].name, "To", "typing replaced the default name")
-        // A preset page asks too
         page.moreShown = false
         click(page, "dashPageAdd")
         click(page, "preset_standard")
@@ -486,7 +463,6 @@ DashEditKit {
         verify(field.selectedText !== "" && field.selectedText === page.doc.pages[2].name, "and its name selected")
     }
 
-    // A double click on a tab renames it in place; Escape and an empty name keep the old one
     function test_aDoubleClickRenamesATabInPlace() {
         const page = editing(pageOf({}, docOf([cellOf("A", "analog")])))
         click(page, "dashPageAdd")
@@ -504,20 +480,17 @@ DashEditKit {
         keyClick(Qt.Key_Return)
         compare(page.doc.pages[0].name, "Z")
         verify(!field.visible, "the field is gone")
-        // Escape keeps the old name
         mouseDoubleClickSequence(tab0)
         tryVerify(() => field.visible && field.activeFocus, 3000)
         keyClick("Q")
         keyClick(Qt.Key_Escape)
         compare(page.doc.pages[0].name, "Z")
         verify(!field.visible)
-        // An empty name is refused by the page's rule
         mouseDoubleClickSequence(tab0)
         tryVerify(() => field.visible && field.activeFocus, 3000)
         keyClick(Qt.Key_Backspace)
         keyClick(Qt.Key_Return)
         compare(page.doc.pages[0].name, "Z")
-        // Outside edit mode a double click renames nothing
         page.stopEditing()
         tryVerify(() => waitForPolish(tab0.Window.window), 3000)
         mouseDoubleClickSequence(tab0)
@@ -525,7 +498,6 @@ DashEditKit {
         verify(!field.visible, "no rename field outside edit mode")
     }
 
-    // A name left as it was makes no undo step; a rename in place gives way to Done and leaves room
     function test_aRenameThatChangesNothingIsNoUndoStep() {
         const page = editing(storedPageOf({}, docOf([cellOf("A")])))
         const depth = page.historyPart.undoStack.length
@@ -566,8 +538,6 @@ DashEditKit {
         verify(find(page, "panelColors").visible)
     }
 
-    // The cell's panel on a phone: the Change signal and Change kind row and the
-    // color row stay inside the panel, each target a touch's size, none on another
     function test_thePhonesPanelFitsItsColorRowAndChangeButtons_data() {
         return [{ tag: "320", w: 320, h: 760 }, { tag: "384", w: 384, h: 832 }]
     }

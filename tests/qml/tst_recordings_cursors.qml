@@ -1,5 +1,3 @@
-// File/layer: tests/qml/tst_recordings_cursors.qml | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.recordings_cursors (test_qml)
 
 import QtQuick
 import QtTest
@@ -10,8 +8,6 @@ RecordingsKit {
     id: testCase
     name: "Recordings"
 
-    // Open shows the recording: its signal plotted by default, the chart's
-    // series over the whole recording, the check's findings listed
     function test_openShowsTheViewer() {
         const page = openFindings()
         compare(find(page, "openedTitle").text, findingsRow.title)
@@ -28,14 +24,10 @@ RecordingsKit {
         verify(find(page, "recordingInfo").text.indexOf("20 s long") === 0,
                find(page, "recordingInfo").text)
 
-        // Unticked, nothing is plotted
         page.cursorsPart.togglePlotted(0)
         compare(page.seriesPart.series(400).length, 0)
     }
 
-    // The values from the frames (ADR-0049's appendix of 2026-11-06): the
-    // choice offers the app's profiles, the open goes through the one
-    // picked, the info says so, and "as recorded" goes back to signals.csv
     function test_theValuesCanComeFromTheFramesThroughAProfile() {
         const page = openFindings()
         const choice = find(page, "decodeChoice")
@@ -59,11 +51,6 @@ RecordingsKit {
         compare(choice.currentIndex, 0)
     }
 
-    // The ticks start at the recording's default: its ranked numbers, never
-    // a text signal (pull-early: RPM, Throttle and Coolant, then the VIN)
-    // A pan keeps each column's samples together: the columns lie on a
-    // grid from time 0, so after a pan by part of a column the columns
-    // both views share hold the same lowest and highest
     function test_aPanKeepsTheColumnsOnTheirGrid() {
         const page = openFindings()
         page.viewT0 = 2000
@@ -105,7 +92,6 @@ RecordingsKit {
         compare(page.seriesPart.series(400).length, 3)
     }
 
-    // The cursor reads each signal's value in force at its time
     function test_theCursorReadsTheValuesAtItsTime() {
         const page = openFindings()
         compare(find(page, "cursorTime").text, "Click for values · drag to pan · wheel to zoom · double-click a pane to enlarge it")
@@ -119,11 +105,6 @@ RecordingsKit {
         compare(page.seriesPart.series(400)[0].labelValue, Number(at.text), "the label shows it too")
     }
 
-    // A tap lands on the first plotted signal's sample nearest it, so its
-    // value is the one the line has there; each trace's label carries its
-    // value's sample time, where the chart puts a dot. With nothing
-    // plotted a tap stays where it fell
-    // An enum signal's cursor value is its label, not its raw number
     function test_theCursorReadsAnEnumsLabel() {
         const page = createPage()
         page.openPart.open({ title: "Fuel", folder: Harness.recordingFixtures + "/fuel-status" })
@@ -148,7 +129,6 @@ RecordingsKit {
         const rpm = sigs.find(s => s.name === "RPM").index
         const throttle = sigs.find(s => s.name === "Throttle").index
         page.plotted = ({ [rpm]: true, [throttle]: true })
-        // RPM every 100 ms from 100 ms, Throttle 1 ms after each
         compare(page.cursorsPart.snapped(1140), 1100)
         compare(page.cursorsPart.snapped(1160), 1200)
         page.cursorsPart.setView(0, 4000)
@@ -163,9 +143,6 @@ RecordingsKit {
         compare(page.cursorsPart.snapped(1160), 1160)
     }
 
-    // Maximized on a wide page, the cursor's values sit in a strip beside
-    // the chart; its button folds it to a tab, giving the plot the width,
-    // and opens it again, and the choice is kept
     function test_theCursorsStripFoldsAwayAndBack() {
         const page = openFindings()
         page.height = 600
@@ -196,8 +173,6 @@ RecordingsKit {
         page.height = 900
     }
 
-    // On a tall page (a phone upright) the values go below the chart in a
-    // band, so the plot keeps the width; the fold gives the height back
     function test_theCursorsStripGoesBelowTheChartOnATallPage() {
         const page = openFindings()
         page.width = 400
@@ -217,7 +192,6 @@ RecordingsKit {
 
         mouseClick(fold)
         verify(!strip.visible, "folded")
-        // One plotted signal here: a band of one row, folded to the button's
         tryVerify(() => frame.stripHeight === fold.height + 8, 2000, "folded to the button")
         compare(chart.shownH, frame.height - 8 - frame.stripHeight, "the plot has the rest")
         verify(chart.shownH > open, "the plot has the height: " + chart.shownH + " against " + open)
@@ -228,8 +202,6 @@ RecordingsKit {
         page.width = 900
     }
 
-    // The viewer's chart is in panes by unit, in the list's order, each
-    // with its axis; a compared recording's traces go to their namesakes'
     function test_theViewersChartIsInPanesByUnit() {
         const page = openEarly()
         const chart = panedChart(page)
@@ -252,15 +224,11 @@ RecordingsKit {
             compare(chart.drawn.panes[tr.pane].label, rows[tr.row].unit, "a compared trace in its namesake's pane")
     }
 
-    // ---- Two cursors and the span's statistics
-
     function atTime(page, chart, t) {
         return Math.round(chart.x + chart.drawn.left
                           + (t - page.viewT0) / (page.viewT1 - page.viewT0) * (chart.drawn.plotW - 1))
     }
 
-    // Shift+click places the second cursor (the first, while there is
-    // none), each on a sample; a plain click then moves only the first
     function test_aShiftClickPlacesTheSecondCursorAndAClickKeepsIt() {
         const page = openEarly()
         const restore = growWindow(page)
@@ -288,8 +256,6 @@ RecordingsKit {
         }
     }
 
-    // The value labels at the plot's right end follow the readout, by time:
-    // A walked past B, they show what the rows' A column does
     function test_theLabelsFollowTheReadoutAfterACrossing() {
         const page = openEarly()
         const rpm = rowOf(page, "RPM")
@@ -306,8 +272,6 @@ RecordingsKit {
         compare(labelOf().labelMs, page.readoutB[rpm.index].atMs, "its dot too")
     }
 
-    // The span line, the rows' B and change, and the table: RPM over 1 s
-    // to 3 s of pull-early, by hand from signals.csv
     function test_theSpanReadsItsStatistics() {
         const page = openEarly()
         spanned(page, 1000, 3000)
@@ -326,11 +290,9 @@ RecordingsKit {
         compare(find(row, "statHigh").text, grouped(2012) + " rpm")
         compare(find(row, "statMean").text, grouped(2003) + " rpm")
         compare(find(row, "statRate").text, decimal(-9.5, 1) + " rpm/s")
-        // A rising signal's change and rate carry their sign
         const up = page.textsPart.changeText(12.5, 1, "kPa")
         compare(up, "+" + decimal(12.5, 1) + " kPa")
 
-        // Text has B and no change; a row not plotted has both
         const vin = rowOf(page, "VIN")
         compare(find(vin.item, "cursorDelta").text, "")
         compare(findChild(table, "statRow_" + vin.index), null, "text isn't in the table")
@@ -340,7 +302,6 @@ RecordingsKit {
         compare(find(rpm.item, "cursorDelta").text, "-19 rpm", "the row keeps its change")
     }
 
-    // The readout goes by time, whichever cursor is which
     function test_theEarlierCursorReadsAsA() {
         const page = openEarly()
         spanned(page, 3000, 1000)
@@ -351,7 +312,6 @@ RecordingsKit {
         tryCompare(find(rpm.item, "cursorDelta"), "text", "-19 rpm")
     }
 
-    // A second cursor on the first is no span: no line, no statistics
     function test_twoCursorsTogetherAreNoSpan() {
         const page = openEarly()
         spanned(page, 2000, 3000)
@@ -380,7 +340,6 @@ RecordingsKit {
         compare(Object.keys(page.spanStats).length, 0, "an answer on its way is dropped")
     }
 
-    // A pointer's drag in steps, under Shift when asked
     function dragAcross(frame, x, y, dx, modifiers) {
         mousePress(frame, x, y, Qt.LeftButton, modifiers)
         const parts = 8
@@ -389,8 +348,6 @@ RecordingsKit {
         mouseRelease(frame, x + dx, y, Qt.LeftButton, modifiers)
     }
 
-    // Shift+drag draws the span's box and leaves a cursor at each end; a
-    // plain drag still pans
     function test_aShiftDragBoxesTheSpan() {
         const page = openEarly()
         const restore = growWindow(page)
@@ -419,8 +376,6 @@ RecordingsKit {
         }
     }
 
-    // On a phone a long press places the second cursor and a drag after it
-    // boxes the span; on the desktop a long press places nothing
     function test_aLongPressPlacesTheSecondCursorOnAPhone() {
         const page = openEarly()
         const restore = growWindow(page)
@@ -466,9 +421,6 @@ RecordingsKit {
         }
     }
 
-    // A handle shows its cursor's time and moves it, snapped at the drop;
-    // one dropped on the other removes the second; a press on one places
-    // nothing
     function test_aHandleMovesItsCursor() {
         const page = openEarly()
         const restore = growWindow(page)
@@ -509,9 +461,6 @@ RecordingsKit {
         }
     }
 
-    // The arrows step a sample of the first plotted signal, B says which
-    // cursor, Home and End go to the ends, and a step off the view brings
-    // it back
     function test_theKeysStepTheCursors() {
         const page = openEarly()
         page.forceActiveFocus()
@@ -542,9 +491,6 @@ RecordingsKit {
 
         page.cursorsPart.setView(10000, 12000)
         page.cursorsPart.setCursor(11900)
-        // A step reads the cursor's time when the key is pressed and lands
-        // later: the second key waits for the first's step, or both read
-        // 11900 and neither goes off the view
         keyClick(Qt.Key_Right)
         tryCompare(page, "cursorMs", 12000, 2000, "the last sample in view")
         keyClick(Qt.Key_Right)
@@ -553,8 +499,6 @@ RecordingsKit {
         page.cursorsPart.clearCursorB()
     }
 
-    // The compared recording's value is read where the rows read this
-    // one's: at the earlier of two cursors
     function test_theComparedValueFollowsTheEarlierCursor() {
         const page = openEarly()
         page.comparePart.compareWith(lateRow)
@@ -569,8 +513,6 @@ RecordingsKit {
         verify(atTen !== atTwenty, "the two times read different samples there")
         spanned(page, 20000, 10000)
         compare(page.compareReadout[rpm].atMs, atTen, "the earlier cursor's sample, not the first's")
-        // The dashed label's dot is at the earlier cursor too, shown while
-        // that one is in view, whatever the first cursor does
         page.cursorsPart.setView(5000, 15000)
         const dashed = page.seriesPart.series(400).filter(s => s.dash !== undefined && s.row === rpm)
         compare(dashed.length, 1, "the compared RPM is drawn")
@@ -583,15 +525,12 @@ RecordingsKit {
         compare(page.compareReadout[rpm].atMs, atTwenty, "one cursor: the first's")
     }
 
-    // A handle dragged past the plot's edge stays in the view and ends on
-    // a sample
     function test_aHandleDraggedPastTheEdgeStaysInView() {
         const page = openEarly()
         const restore = growWindow(page)
         let pressed = false
         try {
             const chart = panedChart(page)
-            // an end off the sample grid: the nearest sample to it lies past it
             page.cursorsPart.setView(10000, 19960)
             verify(waitForPolish(page.Window.window), "laid out")
             page.cursorsPart.setCursor(12000)
@@ -619,7 +558,6 @@ RecordingsKit {
         }
     }
 
-    // A time is rounded to tenths as a whole: never 1:60.0
     function test_aTimeNeverReadsSixtySeconds() {
         const page = openEarly()
         compare(page.formatPart.timeText(119960, true), "2:00.0")

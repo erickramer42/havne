@@ -1,5 +1,3 @@
-// File/layer: tests/qml/tst_chartlayout_panes.qml | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.chartlayout_panes (test_qml)
 
 import QtQuick
 import QtTest
@@ -9,7 +7,6 @@ ChartLayoutKit {
     name: "ChartLayout"
 
     function paned(seriesList, height, panes, over) {
-        // The ramps' samples are 10 s apart: one line, not three gaps
         const o = { panes: panes || {}, gapMs: 60000 }
         for (const k in over)
             o[k] = over[k]
@@ -20,9 +17,6 @@ ChartLayoutKit {
         return l.traces.filter(t => t.row === row)[0].pane
     }
 
-    // A series that names a pane of its own gets it, whatever its unit's
-    // pane, with its own word in the pane's label (a comparison's
-    // differences beside the signals they are of)
     function test_aSeriesOwnPaneWinsAndNamesItsLabel() {
         const own = (row, lo, hi) => Object.assign(ramp(row, "rpm", lo, hi),
                                                    { pane: "difference rpm", paneLabel: "D rpm" })
@@ -31,10 +25,8 @@ ChartLayoutKit {
         compare(l.panes.map(p => p.key).join("|"), "unit rpm|difference rpm|unit %")
         compare(l.panes.map(p => p.label).join("|"), "rpm|D rpm|%")
         compare([0, 1, 2, 3].map(r => inPane(l, r)).join(","), "0,1,2,1")
-        // The pane's range is its own traces', not the signal's
         verify(l.panes[1].vMin <= -40 && l.panes[1].vMax >= 60 && l.panes[1].vMax < 800,
                "the difference's own range: " + l.panes[1].vMin + " to " + l.panes[1].vMax)
-        // Folded past the limit, the mixed pane lists the word too
         const folded = paned([ramp(0, "rpm", 800, 6000), ramp(2, "%", 0, 100), own(1, -40, 25)],
                              600, { max: 2 })
         compare(folded.panes.length, 2)
@@ -64,7 +56,6 @@ ChartLayoutKit {
         }
         const last = l4.panes[l4.panes.length - 1]
         near(l4.top + l4.plotH, last.top + last.h, 1e-9, "the plot's height spans the panes")
-        // Every point inside its own pane
         for (const tr of l4.traces) {
             const p = l4.panes[tr.pane]
             for (const piece of tr.pieces)
@@ -85,9 +76,6 @@ ChartLayoutKit {
         compare(inPane(alone, 2), 0)
     }
 
-    // A pinned pane (a comparison's difference) is never folded into the
-    // mixed pane while one ordinary pane stays: the ordinary panes give way,
-    // then the pinned panes past the last but one share a pane of their own
     function pinnedRamp(row, unit, lo, hi) {
         return Object.assign(ramp(row, unit, lo, hi), { pane: "difference " + unit, paneLabel: "D " + unit,
                                                         pinned: true })
@@ -107,14 +95,12 @@ ChartLayoutKit {
         const l = paned(list, 900, { max: data.max, mixedLabel: "mixed" })
         compare(l.panes.map(p => p.key).join("|"), data.keys)
         compare(l.panes.length, data.max)
-        // The difference traces sit where they were put, never in "mixed"
         const mixed = l.panes.findIndex(p => p.key === "mixed")
         for (const r of [3, 4])
             verify(inPane(l, r) !== mixed, "row " + r + " is in a pane of its own")
         verify(l.traces.filter(t => t.pane === mixed).every(t => t.row < 3), "mixed holds the signals only")
     }
 
-    // The views the viewer keeps for each recording
     function test_theViewsTextIsReadWithWhatIsDamagedLeftOut() {
         compare(JSON.stringify(ChartViews.viewsParse("")), "{}")
         compare(JSON.stringify(ChartViews.viewsParse("{ not json")), "{}")
@@ -137,7 +123,6 @@ ChartLayoutKit {
         compare(Object.keys(got).sort().join(","), "a,fine")
         compare(JSON.stringify(got.a), JSON.stringify(good))
         compare(JSON.stringify(got.fine.assign), "{}")
-        // A text past the bound is none at all
         compare(JSON.stringify(ChartViews.viewsParse(" ".repeat(ChartViews.viewsMaxText + 1))), "{}")
         let v = ChartViews.viewsWith({}, "r1", { assign: { RPM: "own:1" } }, 100)
         compare(v.r1.used, 100)
@@ -156,7 +141,6 @@ ChartLayoutKit {
         for (let i2 = 0; i2 < ChartViews.viewsMax; ++i2)
             v2 = ChartViews.viewsWith(v2, "r" + i2, { assign: { RPM: "own:1" } }, 1000 + i2)
         compare(Object.keys(v2).length, ChartViews.viewsMax)
-        // r0 is the oldest: touched, it is the newest, and r1 goes first
         v2 = ChartViews.viewsTouched(v2, "r0", 5000)
         v2 = ChartViews.viewsWith(v2, "new", { assign: { RPM: "own:1" } }, 6000)
         compare(Object.keys(v2).length, ChartViews.viewsMax)
@@ -164,8 +148,6 @@ ChartLayoutKit {
         compare(v2.r1, undefined, "the least recently used went")
     }
 
-    // Past the limit, the last units fold into one mixed pane: no axis, its
-    // traces each on its own scale as without panes, named at its axis
     function test_pastTheLimitTheLastUnitsFoldIntoAMixedPane_data() {
         return [ { tag: "4", max: 4, axes: 3 }, { tag: "3, a phone's page", max: 3, axes: 2 } ]
     }
@@ -184,7 +166,6 @@ ChartLayoutKit {
         compare(mixed.ticks.length, 0)
         for (let r = data.axes; r < list.length; ++r)
             compare(inPane(l, r), data.max - 1, "row " + r + " folded")
-        // Each folded trace fills the mixed pane on its own scale
         for (const tr of l.traces.filter(t => t.pane === data.max - 1)) {
             const ys = tr.pieces[0].points.map(p => p.y)
             near(Math.min.apply(null, ys), mixed.top, 1e-6, "row " + tr.row + "'s top")
@@ -192,8 +173,6 @@ ChartLayoutKit {
         }
     }
 
-    // Under paneMinH a pane the panes fold too, until they fit; one pane
-    // left holds every trace mixed, or one unit with its axis
     function test_panesUnderTheirLeastHeightFold_data() {
         const room = n => n * ChartLayout.paneMinH + (n - 1) * ChartLayout.paneGap
                           + ChartLayout.top + ChartLayout.axisH + ChartLayout.bottomPad
@@ -214,8 +193,6 @@ ChartLayoutKit {
         compare(one.panes[0].axis, true, "one unit keeps its axis in any height")
     }
 
-    // A pane's range is its traces' lowest to highest, padded 5 % either
-    // side, so traces of one unit share a scale and fill the pane
     function test_aPanesRangeIsItsTracesPadded() {
         const l = paned([ramp(0, "%", 10, 40), ramp(1, "%", 20, 90)], 400)
         const p = l.panes[0]
@@ -226,7 +203,6 @@ ChartLayoutKit {
         const byRow = row => l.traces.filter(t => t.row === row)[0]
         near(byRow(0).endY, yOf(40), 1e-6, "40 % on the shared scale")
         near(byRow(1).endY, yOf(90), 1e-6, "90 % on the shared scale")
-        // A flat one is widened about its value and drawn at it
         const flat = paned([series(0, [[0, 50], [20000, 50]], 1, "%")], 400).panes[0]
         near((flat.vMin + flat.vMax) / 2, 50, 1e-9, "centered")
         near(flat.vMax - flat.vMin, 20 * 0.1 * 1.1, 1e-9, "20 displayed digits, padded")
@@ -261,7 +237,6 @@ ChartLayoutKit {
         near(pts[0].y, p3.top + p3.h, 1e-6, "enters at the foot")
         near(pts[pts.length - 1].y, p3.top, 1e-6, "leaves at the top")
         verify(tr3.endY >= p3.top && tr3.endY <= p3.top + p3.h, "its label inside")
-        // A range that isn't one is left out
         compare(paned([ramp(0, "%", 0, 100)], 400, { ranges: { "unit %": { vMin: 5, vMax: 5 } } })
                 .panes[0].manual, false)
         const pts2 = [{ x: 0, y: 0 }, { x: 10, y: 100 }, { x: 20, y: 0 }, { x: 30, y: 50 }]
@@ -284,7 +259,6 @@ ChartLayoutKit {
         compare(ChartLayout.paneHeights(null, 3, 300, 72).join(","), "100,100,100")
         compare(ChartLayout.paneHeights([1, 1], 3, 300, 72).join(","), "100,100,100",
                 "shares for another count are ignored")
-        // Each count keeps its own shares
         const three = paned([ramp(0, "rpm", 800, 6000), ramp(1, "%", 0, 100), ramp(2, "km/h", 0, 99)], 400,
                             { shares: { 2: [3, 1] } })
         near(three.panes[0].h, three.panes[2].h, 1e-9, "equal")
@@ -324,8 +298,6 @@ ChartLayoutKit {
         compare(panned.vMax, 125)
     }
 
-    // A y-axis marks 2 to 4 round values: steps of 1, 2, 2.5 or 5 times a
-    // power of ten, the finest that fits
     function test_theAxisTicksAreRound_data() {
         return [ { tag: "0-100", lo: 0, hi: 100, most: 4, values: "0,50,100", decimals: 0 },
                  { tag: "6-94", lo: 6, hi: 94, most: 3, values: "25,50,75", decimals: 0 },
@@ -341,9 +313,6 @@ ChartLayoutKit {
         compare(t.decimals, data.decimals)
     }
 
-    // A value's height on its trace: where the trace ends for its end
-    // value, null outside a pane a user's range has narrowed, a flat
-    // trace's lane for anything
     function test_aValuesHeightOnItsTrace() {
         const s = [series(0, [[0, 0], [500, 40], [1000, 100]], 0, "rpm")]
         const panes = { span: { t0: 0, t1: 1000 }, panes: { max: 4, minH: 72 } }

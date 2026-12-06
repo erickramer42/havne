@@ -1,5 +1,3 @@
-// File/layer: tests/qml/tst_recordings_layout.qml | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.recordings_layout (test_qml)
 
 import QtQuick
 import QtTest
@@ -10,10 +8,6 @@ RecordingsKit {
     id: testCase
     name: "Recordings"
 
-    // The viewer's Frames view (ADR-0049's appendix "frames read back"):
-    // the switch is there for a recording with frames, the table holds the
-    // rows of the part in view, times on the viewer's axis, and a tap puts
-    // the cursor at the row's time
     function test_theFramesViewShowsThePartInView() {
         const page = openFindings()
         const values = find(page, "detailView_values")
@@ -36,33 +30,25 @@ RecordingsKit {
         const list = find(find(page, "viewerFrameTable"), "frameList")
         compare(list.count, total)
 
-        // The part in view alone: zoomed to the first second there are
-        // fewer rows, once the view has rested
         page.cursorsPart.setView(0, 1000)
         tryVerify(() => parseInt(words.text) < total, 10000,
                   "the rows follow the view: " + words.text)
 
-        // The rows run oldest first in the viewer, each at its host_us:
-        // the first at 0.100 s, the frame's own 0.101 s not shown
         tryVerify(() => list.itemAtIndex(0) !== null)
         const first = list.itemAtIndex(0)
         compare(first.model.timestampUs, 100000)
 
-        // A tap puts the cursor at the row's time
         verify(!page.hasCursor)
         mouseClick(find(first, "frameRowArea"))
         verify(page.hasCursor)
         compare(page.cursorMs, 100)
 
-        // A filter on the frames carries to nothing else: the next
-        // recording opened has none
         mouseClick(find(page, "framesFilterToggle"))
         const ids = find(page, "filterIds")
         ids.text = "7E8"
         find(page, "filterPanel").apply()
         compare(find(page, "framesFilterToggle").text, "Filter (1)")
 
-        // Back to the values; the frames are let go
         mouseClick(values)
         verify(!page.framesShown)
         verify(find(page, "signalRows").visible)
@@ -75,8 +61,6 @@ RecordingsKit {
         compare(find(page, "framesFilterToggle").text, "Filter")
     }
 
-    // The viewer's By ID list: one row per ID in view, and a tap on one
-    // puts its ID in the filter and returns to the table
     function test_theViewersByIdListTakesATapAsAFilter() {
         const page = openFindings()
         mouseClick(find(page, "detailView_frames"))
@@ -115,21 +99,13 @@ RecordingsKit {
         compare(find(page, "viewerFrames").visible, false)
     }
 
-    // A part with more rows than the table holds says where the table
-    // begins; a zoom into fewer drops the note
     function test_aLongPartSaysWhereTheTableBegins() {
         const folder = Harness.writeFramesRecording("viewer-frames-long", 10200, 1000)
         verify(folder !== "")
         const page = createPage()
         page.openPart.open({ title: "Long", folder: folder })
-        // Each wait covers a read of 10,200 rows and a 10,000-row table
-        // on whatever else the machine is doing (a build beside the
-        // suite took the open past 10 s); the case measures the cap and
-        // the words, nothing about time, so the waits are long
         const longWait = 60000
         tryVerify(() => page.viewing && find(page, "detailView_frames").visible, longWait)
-        // The switch reaches its place at the layout's next polish: a press
-        // before that lands where it isn't
         verify(waitForPolish(page.Window.window), "the viewer laid out")
         mouseClick(find(page, "detailView_frames"))
         verify(page.framesShown, "the press reached the switch")
@@ -140,8 +116,6 @@ RecordingsKit {
         page.cursorsPart.setView(0, 2000)
         tryVerify(() => words.text === "2000 frames in view", longWait, "the rows of 2 s")
 
-        // A view that does not start at the recording's start: the rows
-        // are those from its left edge
         page.cursorsPart.setView(5000, 6000)
         tryVerify(() => words.text === "1001 frames in view", longWait, "the rows from 5 s")
         const list = find(find(page, "viewerFrameTable"), "frameList")
@@ -149,8 +123,6 @@ RecordingsKit {
         compare(list.itemAtIndex(0).model.timestampUs, 5000000)
     }
 
-    // On a phone the strings that were cut at 384 dp are short forms, the
-    // way back is a quiet arrow, and the name is the viewer's title
     function test_aPhoneGetsTheShortStrings() {
         const page = openFindings()
         const title = find(page, "openedTitle")
@@ -176,12 +148,6 @@ RecordingsKit {
         verify(header.visible && back.text === "All recordings", "and back")
     }
 
-    // The desktop's one order: the chart, its zoom row, the switch and the
-    // filter, the rows, then About this recording, Replay and Save report in
-    // the title row. A phone upright pins the chart and gives About a view
-    // of its own: the zoom row, the switch and the filter head the rows,
-    // and About's view holds the recording's lines with Replay and Save
-    // report among them
     function test_theViewersOrderIsChartRowsThenAbout_data() {
         return [{ tag: "desktop", w: 1280, h: 720, phone: false },
                 { tag: "phone", w: 384, h: 832, phone: true }]
@@ -222,10 +188,7 @@ RecordingsKit {
                 verify(waitForPolish(page.Window.window), "About laid out")
                 verify(!rows.visible, "the rows give way to About")
                 const findings = find(page, "findingList")
-                // the head is the list's first item, whatever height the font gives it
                 const headAt = () => findings.headerItem.mapToItem(findings, 0, 0).y
-                // a condition wait without tryVerify, which would end the case
-                // before the numbers below are read
                 const until = Date.now() + 2000
                 while (headAt() < -0.5 && Date.now() < until)
                     wait(20)
@@ -261,8 +224,6 @@ RecordingsKit {
         }
     }
 
-    // About's list opens at its start when its head grows after the switch,
-    // even with a contentY reported between the head's height and its origin
     Component {
         id: wiggleOrigin
         Connections {
@@ -298,7 +259,6 @@ RecordingsKit {
             wiggle = wiggleOrigin.createObject(page, { list: findings })
             tall = tallItem.createObject(findings.headerItem.zoomSlot)
             tryVerify(() => findings.headerItem.height > before + 100, 2000, "the head grew")
-            // a tryVerify's message is read at the call, so the numbers come after
             const until = Date.now() + 2000
             while (headAt() < -0.5 && Date.now() < until)
                 wait(20)
@@ -315,8 +275,6 @@ RecordingsKit {
         }
     }
 
-    // On a page taller than the viewer the room left over goes under it:
-    // the zoom row stays right under the splitter, maximized too
     function test_theZoomRowStaysUnderTheChart() {
         const page = openFindings()
         try {
@@ -337,10 +295,6 @@ RecordingsKit {
         }
     }
 
-    // The chart's height until the splitter sets one: 45 % of the page on
-    // the desktop, 40 % less the 8 px of the Jump row's top margin on a
-    // phone, never under what three panes, their seams and the time axis
-    // need there
     function test_theChartTakesAShareOfThePage_data() {
         return [{ tag: "desktop", w: 1280, h: 720, phone: false, want: 0.45 * 720 },
                 { tag: "phone", w: 384, h: 832, phone: true, want: 0.4 * 832 - 8 },
@@ -358,9 +312,6 @@ RecordingsKit {
             const chart = find(page, "chartFrame")
             const want = data.want > 0 ? data.want : page.phoneChartFloor
             if (data.want < 0) {
-                // The Jump row stands above the chart, with its top margin of
-                // 8: a page short enough to pin the viewer still has the floor
-                // for the chart
                 verify(waitForPolish(page.Window.window), "laid out")
                 page.height = data.h + find(page, "jumpRow").height + Theme.spacing + 8
             }
@@ -379,8 +330,6 @@ RecordingsKit {
         }
     }
 
-    // The desktop's F with Frames chosen gives the table the page, the
-    // switch leading the zoom row; with Values, the chart
     function test_maximizedWithFramesTheTableHasThePage() {
         const page = openFindings()
         const chart = find(page, "chartFrame")
@@ -410,9 +359,6 @@ RecordingsKit {
         }
     }
 
-    // The Export panel opens under the title row, so the page goes to its
-    // top, wherever it was scrolled; on a phone upright the pinned viewer
-    // gives way to the panel and comes back
     function test_theExportPanelOpensAtThePagesTop() {
         const page = openFindings()
         try {
@@ -452,11 +398,6 @@ RecordingsKit {
         }
     }
 
-    // On a phone every button, box, choice and field the page shows, its
-    // list rows and the viewer's signal rows are a touch's size (48), and
-    // nothing runs past the page's right edge; the desktop keeps its own sizes
-    // The frame table's rows and the By ID list's are data rows, as dense
-    // as Live's signal rows; the UI review judges them with those
     readonly property var dataRows: ["frameRowArea", "idRowArea"]
 
     function walkTargets(page) {
@@ -476,7 +417,6 @@ RecordingsKit {
                     if (child.mapToItem(page, child.width, 0).x > page.width + 0.5)
                         wide.push(name + "@" + Math.round(child.mapToItem(page, child.width, 0).x) + " w" + Math.round(child.width))
                 }
-                // A label too: its box ends inside the page
                 if (child.visible && child.width > 0 && child.contentWidth !== undefined
                         && child.pressed === undefined && child.placeholderText === undefined
                         && child.mapToItem(page, child.width, 0).x > page.width + 0.5)
@@ -511,9 +451,6 @@ RecordingsKit {
         verify(desk >= 56)
     }
 
-    // Each panel the page opens: the import's guessed map, the Export panel,
-    // the Frames table with its filter and By ID list, the compare and align
-    // rows, at the narrowest phone widths
     function test_aPhonesImportPanelIsATouchsSize_data() {
         return [{ tag: "320", w: 320 }, { tag: "384", w: 384 }]
     }
@@ -538,8 +475,6 @@ RecordingsKit {
         }
     }
 
-    // The walk of an open viewer: every control a touch's size, every label
-    // and control inside the page, and the names it must have reached
     function walkPanel(page, data, seen, what) {
         verify(waitForPolish(page.Window.window), "laid out")
         const b = walkTargets(page)

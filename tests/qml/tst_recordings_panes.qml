@@ -1,5 +1,3 @@
-// File/layer: tests/qml/tst_recordings_panes.qml | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.recordings_panes (test_qml)
 
 import QtQuick
 import QtTest
@@ -15,9 +13,6 @@ RecordingsKit {
         return { x: Math.round(chart.x + chart.drawn.left / 2), y: Math.round(chart.y + p.top + p.h / 2) }
     }
 
-    // Two clicks stamped 100 ms apart: Qt Quick Test's own add the
-    // double-click interval to their stamps after each release. Each pair
-    // later than the last, so it never counts as the second of another
     property int clickStamp: 100000000
 
     function doubleClick(item, x, y) {
@@ -26,9 +21,6 @@ RecordingsKit {
         Harness.clickStamped(item, x, y, clickStamp + 100)
     }
 
-    // Each box and menu the page feeds with a name from a file is the
-    // plain-text one: a stock delegate draws AutoText, which crashes Qt 6.12
-    // on an img tag (the components' own cases are in tst_plaintext.qml)
     function test_theBoxesAndTheMenuFedByFilesDrawPlainText() {
         const page = openEarly()
         for (const name of ["decodeChoice", "compareChoice", "alignMarker", "alignSignal", "savedMaps"]) {
@@ -40,8 +32,6 @@ RecordingsKit {
         compare(page.paneMenu.itemAt(0).contentItem.textFormat, Text.PlainText)
     }
 
-    // A decode chosen while comparing on pulls asks again for the pulls
-    // and aligns on them
     function test_aDecodeWhileComparingOnPullsAsksAgain() {
         const page = openFindings()
         page.recordings = [findingsRow, earlyRow]
@@ -61,20 +51,16 @@ RecordingsKit {
         verify(page.comparing, "still comparing")
     }
 
-    // The page's keys are a focused box's own: Home and End move a
-    // ComboBox's choice, never the chart's cursor
     function test_aFocusedBoxKeepsItsKeys() {
         const page = openEarly()
         page.forceActiveFocus()
         page.cursorsPart.setCursor(1000)
-        // The box sits in Compare's controls, shown while Compare is open
         find(page, "compareButton").clicked()
         const choice = find(page, "compareChoice")
         verify(waitForPolish(page.Window.window), "the controls are laid out")
         verify(choice.visible, "the box is shown")
         choice.forceActiveFocus()
         verify(choice.activeFocus, "the box has the focus")
-        // Left and Right it doesn't use: the cursor still steps
         keyClick(Qt.Key_Right)
         tryVerify(() => page.cursorMs > 1000, 2000, "Right steps the cursor beside a focused box")
         page.cursorsPart.setCursor(1000)
@@ -87,13 +73,10 @@ RecordingsKit {
         const before = page.maximizedTall
         keyClick("f")
         compare(page.maximizedTall, before, "F didn't maximize the chart")
-        // no open of the compared recording is left running
         page.comparePart.stopComparing()
         compare(page.comparing, false, "the comparison is stopped")
     }
 
-    // A mouse pick gives a box the focus; a press in the plot takes it back,
-    // so the chart's keys work again without a Tab
     function test_aPressInThePlotTakesTheKeysBackFromABox() {
         const page = openFindings()
         const restore = growWindow(page)
@@ -123,8 +106,6 @@ RecordingsKit {
         }
     }
 
-    // The decoded profile stays in the box after the chart is maximized
-    // and back
     function test_theDecodeChoiceSurvivesAMaximize() {
         const page = openFindings()
         const choice = find(page, "decodeChoice")
@@ -141,7 +122,6 @@ RecordingsKit {
         compare(choice.currentIndex, obd2, "the box still reads obd2")
     }
 
-    // The first cursor's hint comes once, and the second cursor ends it
     function test_theSecondCursorsHintComesOnce() {
         const page = openEarly()
         page.spanHintSeen = false
@@ -160,7 +140,6 @@ RecordingsKit {
         verify(!find(page, "spanLine").visible)
     }
 
-    // Maximized, each strip's cell gives A, B and the change
     function test_theStripShowsTheSpanMaximized() {
         const page = openEarly()
         spanned(page, 1000, 3000)
@@ -180,7 +159,6 @@ RecordingsKit {
         }
     }
 
-    // A new open has no span, and a change of units asks again
     function test_theSpanGoesAtAnOpenAndFollowsTheUnits() {
         const page = openEarly()
         spanned(page, 1500, 3000)
@@ -198,8 +176,6 @@ RecordingsKit {
         compare(Object.keys(page.spanStats).length, 0)
     }
 
-    // The span's extremes are dots on the trace at their times: filled
-    // for the highest, hollow for the lowest
     function test_theExtremesAreDotsOnTheTrace() {
         const page = openEarly()
         const restore = growWindow(page)
@@ -225,8 +201,6 @@ RecordingsKit {
         }
     }
 
-    // A phone's axis strip grows while a cursor exists, and its chart's
-    // floor already holds it; the desktop's stays
     function test_aPhonesAxisStripGrowsWithACursor() {
         const page = openEarly()
         const chart = panedChart(page)
@@ -249,8 +223,6 @@ RecordingsKit {
         }
     }
 
-    // The frame test plots a signal of each unit first, so it draws the
-    // most panes the recording gives
     function test_theFrameTestPlotsOneSignalOfEachUnit() {
         const page = openEarly()
         compare(page.frameTestPart.frameTestSignals(find(page, "signalRows").model).map(s => s.name).join(","),
@@ -264,15 +236,9 @@ RecordingsKit {
                 "then the others")
     }
 
-    // On a phone the axes' strip is a touch wide, past the captions: a
-    // double tap there makes the range automatic again. The captions' width
-    // is the font's, so where they already reach a touch the strip ends
-    // with them and the tap lands inside them.
     function test_aPhonesAxisStripIsATouchWide() {
         const page = openEarly()
         const chart = panedChart(page)
-        // The phone's target (48) is what the strip is measured against,
-        // so the form is set before the sums
         Theme.compact = true
         try {
             verify(waitForPolish(page.Window.window), "laid out as a phone")
@@ -293,16 +259,11 @@ RecordingsKit {
         const p = chart.drawn.panes[1]
         const y = p.top + p.h / 2
         page.panesPart.setPaneRange("unit %", { vMin: 0, vMax: 10 })
-        // On the desktop the strip is the captions alone, so a point past
-        // them, and past a touch where that is wider, is the plot
         compare(page.panesPart.doubleTapAt(Math.max(left, Theme.touchTarget) + 1, y), "maximize",
                 "on the desktop that's the plot")
         page.refreshPart.toggleMaximized()
     }
 
-    // A pane's range: Ctrl+wheel zooms it about the pointer, a drag on its
-    // axis pans it, a double click on the axis makes it automatic again; a
-    // plain wheel still zooms the time, and the range goes at a new open
     function test_aPanesRangeZoomsPansAndComesBack() {
         const page = openEarly()
         const restore = growWindow(page)
@@ -312,7 +273,6 @@ RecordingsKit {
             const auto = chart.drawn.panes[1]
             const at = inPlot(chart, 1, 0.25)
             const span = page.viewT1 - page.viewT0
-            // The plot's edges are the view's: the axes' column is left of it
             fuzzyCompare(page.cursorsPart.timeAt(chart.x + chart.drawn.left), page.viewT0, 1e-6, "the plot's left edge")
             fuzzyCompare(page.cursorsPart.timeAt(chart.x + chart.drawn.left + chart.drawn.plotW - 1), page.viewT1, 1e-6,
                          "its right edge")
@@ -327,7 +287,6 @@ RecordingsKit {
             compare(page.paneRanges["unit rpm"], undefined, "the other panes stay automatic")
             tryVerify(() => chart.drawn.panes[1].manual, 2000, "drawn with it")
 
-            // A drag down the axis moves the range up by its share
             const axis = onAxis(chart, 1)
             mousePress(frame, axis.x, axis.y)
             for (let dy = 5; dy <= 40; dy += 5)
@@ -338,7 +297,6 @@ RecordingsKit {
                          "panned by the drag's share of the pane")
             compare(page.viewT1 - page.viewT0, span, "an axis drag moves no time")
 
-            // A double click on the axis: automatic again, nothing maximized
             doubleClick(frame, axis.x, axis.y)
             compare(page.paneRanges["unit %"], undefined, "automatic again")
             verify(!page.chartMaximized, "an axis's double click maximizes nothing")
@@ -364,8 +322,6 @@ RecordingsKit {
         }
     }
 
-    // A seam's drag trades its two panes' heights, kept by the count of
-    // panes between runs; a double click on it evens them
     function test_aSeamsDragIsKeptAndADoubleClickEvensIt() {
         const page = openEarly()
         const restore = growWindow(page)
@@ -400,8 +356,6 @@ RecordingsKit {
         }
     }
 
-    // On a phone a vertical pinch over a pane zooms its range; a sideways
-    // one zooms the time
     function test_aVerticalPinchZoomsAPanesRange() {
         const page = openEarly()
         const restore = growWindow(page)
@@ -412,9 +366,6 @@ RecordingsKit {
             const mid = inPlot(chart, 0)
             const span = page.viewT1 - page.viewT0
             const touch = touchEvent(frame)
-            // Fingers moving apart up and down: the pane's range narrows
-            // about the pinch's middle (the handler starts past its drag
-            // threshold, so the factor is the scale from there)
             touch.press(0, frame, mid.x, mid.y - 4).press(1, frame, mid.x + 4, mid.y + 4).commit()
             const steps = [8, 12, 16, 20, 24, 28, 32, 36, 40]
             for (const d of steps)
@@ -441,8 +392,6 @@ RecordingsKit {
         }
     }
 
-    // The view stays inside the recording, no narrower than minSpanMs,
-    // however it's moved
     function test_theViewStaysInsideTheRecording() {
         const page = openFindings()
         page.cursorsPart.setView(-5000, 1000)
@@ -457,15 +406,8 @@ RecordingsKit {
         compare(page.viewT0, 0)
         compare(page.viewT1, 20000)
 
-        // A drag left moves the view later, a tap places the cursor, the
-        // wheel zooms in
         const frame = find(page, "chartFrame")
         page.cursorsPart.setView(0, 4000)
-        // A drag in steps, as a pointer moves (mouseDrag's two moves don't
-        // carry a DragHandler past its threshold)
-        // The test's window is 200 px: grown to the page, so the pointer
-        // lands on the chart. The press waits for that size and the layout
-        // after it, and a miss says where it landed
         const win = frame.Window.window
         const size = [win.width, win.height]
         win.width = page.width
@@ -478,8 +420,6 @@ RecordingsKit {
         verify(x > 200 && at.x < win.width && at.y < win.height,
                "the press lands on the chart: " + frame.width + "x" + frame.height
                + " at " + at.x + "," + at.y + " in " + win.width + "x" + win.height)
-        // Whether the drag went active tells a press that missed from a
-        // drag that moved nothing
         const pan = find(frame, "chartPan")
         let panned = false
         const seen = () => { if (pan.active) panned = true }
@@ -503,8 +443,6 @@ RecordingsKit {
         verify(page.viewT1 - page.viewT0 < 4000, "zoomed in: " + (page.viewT1 - page.viewT0))
         mouseClick(find(page, "zoomAll"))
         compare(page.viewT1 - page.viewT0, 20000)
-        // A sideways scroll doesn't zoom, and a notch in four parts, as a
-        // high-resolution wheel or a touchpad sends it, zooms as one does
         page.cursorsPart.setView(4000, 8000)
         mouseWheel(frame, x, y, 120, 0)
         compare(page.viewT0, 4000, "a sideways scroll leaves the view")
@@ -516,8 +454,6 @@ RecordingsKit {
         win.height = size[1]
     }
 
-    // While the view moves the chart draws without antialiasing, and once
-    // it rests, draws again with it; a single change keeps it
     function test_theChartDropsAntialiasingWhileTheViewMoves() {
         const page = openFindings()
         const chart = find(page, "chart")
@@ -531,9 +467,6 @@ RecordingsKit {
         verify(!chart.antialiasing)
         tryVerify(() => !chart.moving, 2000, "the view rests")
         verify(chart.antialiasing)
-        // The rest's own paint runs in the next frame's polish, which a
-        // slow runner delivers after the rest is seen: count from after it.
-        // None comes without it
         verify(waitForPolish(chart), "the rest drawn")
         const paints = chart.paints
         wait(page.settleMs * 2)
@@ -543,13 +476,9 @@ RecordingsKit {
         tryVerify(() => chart.paints > paints, 2000, "drawn again with antialiasing")
     }
 
-    // The traces are the chart's Shape: each trace's lines, and its bands'
-    // fill and edges, at the layout's points in its row's color; the
-    // page's marks are a Canvas over them
     function test_theTracesAreTheShapesUnderThePagesMarks() {
         const page = openFindings()
         const chart = find(page, "chart")
-        // The samples come after the open: wait for a chart that has them
         tryVerify(() => chart.drawn && chart.drawn.traces.some(t => t.pieces.length > 0),
                   5000, "drawn with the samples")
         const l = chart.drawn
@@ -576,7 +505,6 @@ RecordingsKit {
                 compare(drawn[0].y, lines[0].points[0].y)
                 points += drawn.length
             }
-            // A trace bands or not by the chart's width when it draws
             if (bands > 0) {
                 const band = tr.pieces.filter(p => p.band)[0]
                 verify(Qt.colorEqual(set.edge.strokeColor, Theme.seriesColor(tr.slot)),
@@ -591,11 +519,6 @@ RecordingsKit {
         verify(points > 0, "some trace drawn")
     }
 
-    // Another recording overlays the first: its signals of the same names
-    // dashed beside their rows' own, sharing their scales, aligned on the
-    // starts until told otherwise; Stop takes it away
-    // A trace's color follows the order signals are plotted in, not the
-    // signal's row, so signals far apart in the list never share one
     function test_plottedSignalsNeverShareAColor() {
         const page = createPage()
         page.openPart.open({ title: "Pull", folder: Harness.recordingFixtures + "/pull-early" })
@@ -603,7 +526,6 @@ RecordingsKit {
         tryVerify(() => rows.visible && rows.count === 4, 10000, "the recording opens")
         const numbers = [0, 1, 2]   // the fourth row is text
         verify(numbers.length >= 3, "three numbers to plot")
-        // Every number plotted, a row far from its neighbors included
         for (const i of numbers) {
             if (page.plotted[i] !== true)
                 page.cursorsPart.togglePlotted(i)
@@ -613,8 +535,6 @@ RecordingsKit {
         compare(page.seriesPart.series(400).length, numbers.length)
     }
 
-    // Unplotting one signal recolors none of the others; plotting it
-    // again takes the lowest free slot
     function test_aTraceKeepsItsColorWhileItStaysPlotted() {
         const page = createPage()
         page.openPart.open({ title: "Pull", folder: Harness.recordingFixtures + "/pull-early" })
@@ -636,8 +556,6 @@ RecordingsKit {
         compare(page.panesPart.slotOf(gone), before[gone], "the freed slot is taken again")
     }
 
-    // The slots follow the order of plotting: the first signal ticked
-    // takes the first color whatever its row
     function test_theColorsFollowTheOrderOfPlotting() {
         const page = createPage()
         page.openPart.open({ title: "Pull", folder: Harness.recordingFixtures + "/pull-early" })

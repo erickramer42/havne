@@ -1,5 +1,3 @@
-// File/layer: tests/qml/tst_diagnostics.qml | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.diagnostics (test_qml)
 
 import QtQuick
 import QtTest
@@ -12,8 +10,6 @@ TestCase {
 
     Component {
         id: pageComponent
-        // Tall enough that the whole card lays out; made in the test's
-        // window (testCase.parent), so visible means shown
         DiagnosticsPage { width: 900; height: 1600 }
     }
 
@@ -23,7 +19,6 @@ TestCase {
         signalName: "logMessage"
     }
 
-    // A binding error in the app's QML fails the test
     function init() {
         failOnWarning(/^qrc:\/qt\/qml\/App\//)
         Bridge.unitSystem = 0
@@ -35,11 +30,9 @@ TestCase {
         Bridge.disconnectSession()
         tryVerify(() => !Bridge.disconnecting, 5000, "disconnect ends")
         Bridge.unitSystem = 0
-        // A knob a failed case armed never reaches the next case
         Harness.clearFakeKnobs()
     }
 
-    // The activity log's lines holding text, of those logged since init
     function logged(text) {
         const out = []
         for (let i = 0; i < logSpy.count; ++i) {
@@ -55,8 +48,6 @@ TestCase {
         return item
     }
 
-    // Save report through the save picker: a picker with no document says so
-    // in the report's note
     function test_theReportsPickerSaysWhyNothingWasSaved() {
         const page = createTemporaryObject(pageComponent, testCase.parent)
         verify(page)
@@ -72,7 +63,6 @@ TestCase {
         verify(page.reportFailed)
     }
 
-    // The mock's one ECU, once its read has reached the page
     function connectAndRead(page, uri) {
         compare(Bridge.connectSession(uri), "", uri + " connects")
         tryVerify(() => Bridge.diagnostics.length === 1, 2000, "the report reaches the page")
@@ -97,9 +87,6 @@ TestCase {
         return n
     }
 
-    // Named to run first (Qt Quick Test runs a file's tests in name
-    // order): the bridge keeps the last read after a disconnect, so the
-    // empty state shows only before this process's first connect
     function test_beforeAnyConnectThePageOffersOne() {
         const page = createTemporaryObject(pageComponent, testCase.parent)
         compare(Bridge.diagnostics.length, 0)
@@ -110,8 +97,6 @@ TestCase {
         verify(!find(page, "clearCodes").visible, "nor a clear")
     }
 
-    // ADR-0044: each titled code on a line of its own under its list; a
-    // chassis or a manufacturer's code stays in the codes line alone
     function test_codesCarryTheirTitles() {
         const page = createTemporaryObject(pageComponent, testCase.parent)
         const card = connectAndRead(page, "mock://demo")
@@ -125,9 +110,6 @@ TestCase {
                 "P0420  Catalyst System Efficiency Below Threshold Bank 1")
     }
 
-    // ADR-0045: the car's verdict above the ECUs, hidden with nothing read
-    // (the cases share the bridge, which keeps the last read: a session
-    // that reads nothing empties it)
     function test_theInspectionLineJudgesTheCar() {
         const page = createTemporaryObject(pageComponent, testCase.parent)
         const card = find(page, "inspectionCard")
@@ -143,7 +125,6 @@ TestCase {
         verify(find(page, "inspectionRule").text.indexOf("40 CFR 85.2222") > 0)
     }
 
-    // ADR-0044: a typed code is named with or without a session
     function test_aTypedCodeIsNamed() {
         const page = createTemporaryObject(pageComponent, testCase.parent)
         const field = find(page, "dtcLookupField")
@@ -157,8 +138,6 @@ TestCase {
         verify(result.text.indexOf("Not a trouble code") === 0, result.text)
         field.text = ""
         verify(!result.visible)
-        // The list's source and license are the packages' notices and the
-        // release notes, not the page's
         const said = []
         const walk = item => {
             for (let i = 0; i < item.children.length; ++i) {
@@ -195,19 +174,12 @@ TestCase {
                 "Read at connect · Clear codes… asks first and saves the report")
         verify(!find(card, "clearState").visible, "no clear yet")
 
-        // Imperial: the freeze frame's values convert, as Live's do. The
-        // entries are rebuilt, and with them the card
         Bridge.unitSystem = 1
         const shown = () => texts(find(find(page, "ecu_0x7E8"), "freezeValues"), "freezeValue")
         tryVerify(() => shown()[3].indexOf("mph") > 0, 1000, "speed in mph")
         verify(shown()[1].indexOf("°F") > 0, shown()[1])
     }
 
-    // Save report (ADR-0054's appendix "the health report as built"):
-    // offered only while connected, text by the first filter over a file
-    // that exists, JSON by the second, one log line each; the picked
-    // vehicle's baseline named, by its start; a folder isn't a file, and
-    // the note says so in danger's color
     function test_saveReportWritesTheChosenFormat() {
         const page = createTemporaryObject(pageComponent, testCase.parent)
         const button = find(page, "saveReport")
@@ -267,8 +239,6 @@ TestCase {
         tryVerify(() => diagnosticsLines() === 2, 2000, "Read again logs a second read")
     }
 
-    // Clear codes... opens the confirmation in place and locks both buttons;
-    // Cancel closes it and nothing is saved or sent
     function test_clearAsksFirstAndCancelSendsNothing() {
         const page = createTemporaryObject(pageComponent, testCase.parent)
         connectAndRead(page, "mock://demo")
@@ -301,8 +271,6 @@ TestCase {
         compare(find(find(page, "ecu_0x7E8"), "codes_stored").text, "P0301  P0420  U0100")
     }
 
-    // The mock's engine is stopped for its first 15 s: Clear saves the
-    // report once, clears, and the card shows the read after it
     function test_clearAtTheMocksStoppedEngineEmptiesTheCodes() {
         const page = createTemporaryObject(pageComponent, testCase.parent)
         connectAndRead(page, "mock://demo")
@@ -328,8 +296,6 @@ TestCase {
         verify(status.endsWith(".jsonl"), status)
         tryVerify(() => clear.enabled, 2000, "a clear can run again")
 
-        // Nothing left to erase: a clear can still go out, and says what
-        // it would do
         tryVerify(() => Bridge.clearFindsNothing, 2000)
         clear.clicked()
         const words = find(page, "clearConfirmText").text
@@ -339,9 +305,6 @@ TestCase {
         find(page, "clearCancel").clicked()
     }
 
-    // The fake J2534 DLL's engine turns (2000 rpm) and refuses to clear
-    // running (ECUIO_FAKE_CLEAR_NRC 0x22): the clear goes out on the
-    // confirmation's word, and the card says why nothing was erased
     function test_clearTheFakesRunningEngineRefusesSaysWhy() {
         if (Harness.fakeDllPath === "")
             skip("needs the fake J2534 DLL (Windows)")
@@ -359,9 +322,6 @@ TestCase {
         compare(find(card(), "codes_stored").text, "P0301  P0420  U0100")
     }
 
-    // Moving (ECUIO_FAKE_SPEED_KMH 48): the clear stops at the speed and
-    // the page asks once more, naming it in the unit system; Cancel sends
-    // nothing more, and asked again, Clear while moving clears
     function test_clearOfAMovingVehicleAsksOnceMore() {
         if (Harness.fakeDllPath === "")
             skip("needs the fake J2534 DLL (Windows)")
@@ -390,8 +350,6 @@ TestCase {
             }
             find(page, "clearMovingConfirm").clicked()
             verify(!panel.visible)
-            // A 04 reply past the engine's 100 ms wait (a loaded runner) ends
-            // unanswered; the codes gone show it went out all the same
             const state = () => find(card(), "clearState").text
             tryVerify(() => state() !== "" && state().indexOf("Not sent: the vehicle") !== 0,
                       5000, "the clear ends")
@@ -400,7 +358,6 @@ TestCase {
         }
     }
 
-    // Items whose right edge lies past page's (a Label by what it paints)
     function pastTheEdge(item, page, out) {
         for (let i = 0; i < item.children.length; ++i) {
             const child = item.children[i]
@@ -417,8 +374,6 @@ TestCase {
         return out
     }
 
-    // The narrowest phone, 320 px: the title's two actions and the
-    // confirmation's wrap inside the page, which scrolls only up and down
     function test_theClearFitsAPhonesWidth() {
         const page = createTemporaryObject(pageComponent, testCase.parent)
         page.width = 320
@@ -432,9 +387,6 @@ TestCase {
         find(page, "clearCancel").clicked()
     }
 
-    // A short page, 320 x 400 (a phone on its side, or its text set
-    // large): the confirmation scrolls with the page, so Clear and Cancel
-    // can be reached however tall its text runs
     function test_theClearsButtonsCanBeReachedOnAShortPage() {
         const page = createTemporaryObject(pageComponent, testCase.parent)
         page.width = 320
@@ -478,17 +430,12 @@ TestCase {
         verify(!find(page, "clearCodes").visible)
     }
 
-    // The header's three actions: one row on a wide page, Clear codes at
-    // the right; on a phone two rows chosen on purpose, Read again and
-    // Clear codes above, Save report across the row below
     function test_theHeadersActionsTakeTwoRowsOnAPhone() {
         const page = createTemporaryObject(pageComponent, testCase.parent)
         page.width = 900
         connectAndRead(page, "mock://demo")
         const read = find(page, "readAgain"), clear = find(page, "clearCodes")
         const save = find(page, "saveReport")
-        // One row when their heights overlap by more than half of either:
-        // buttons of other heights centered in a row have other tops
         const y = b => b.mapToItem(page, 0, 0).y
         const sameRow = (a, b) => Math.min(y(a) + a.height, y(b) + b.height) - Math.max(y(a), y(b))
                                   > Math.min(a.height, b.height) / 2

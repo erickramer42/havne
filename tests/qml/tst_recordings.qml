@@ -1,5 +1,3 @@
-// File/layer: tests/qml/tst_recordings.qml | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.recordings (test_qml)
 
 import QtQuick
 import QtTest
@@ -15,9 +13,6 @@ RecordingsKit {
         signalName: "replayRequested"
     }
 
-    // Compare's controls open above the chart from the title row's button (a
-    // phone's About holds the button), close with it, and open for a compare
-    // started from anywhere; Stop closes them
     function test_theComparesButtonOpensItsControlsAboveTheChart() {
         const page = createPage()
         page.recordings = [twiceRow, earlyRow]
@@ -42,8 +37,6 @@ RecordingsKit {
         verify(!find(page, "compareStatus").visible)
     }
 
-    // A recording that ends joins the list, newest first, saying what it
-    // recorded and how it replays
     function test_aRecordingThatEndsJoinsTheList() {
         const page = createPage()
         const list = find(page, "recordingList")
@@ -55,8 +48,6 @@ RecordingsKit {
         Bridge.disconnectSession()
         tryVerify(() => list.count === Math.min(before + 1, page.recordingsListed), 10000,
                   "the recording that ended is listed")
-        // Its row by address, not by place: a CSV import made in the same
-        // second sorts above it ("<stamp> CSV import" after "<stamp>")
         const at = page.recordings.findIndex(r => r.source === "mock://recordings-page")
         verify(at >= 0, "the recording that ended is in the list")
         tryVerify(() => list.itemAtIndex(at) !== null, 2000, "the row has a delegate")
@@ -65,9 +56,6 @@ RecordingsKit {
         verify(page.recordings[at].folder !== "", "a row knows its folder")
     }
 
-    // A CSV import (ADR-0054's appendix "the CSV import as built") is
-    // listed and opens from its row: values alone, so no Replay, no frames
-    // check, no decode through a profile, and its numbers plotted
     function test_aCsvImportIsListedAndOpensWithoutFrames() {
         const folder = Harness.importCsvFixture("logger-a", "20261105-220322 Logger A")
         verify(folder !== "", "the fixture imports")
@@ -92,9 +80,6 @@ RecordingsKit {
         compare(page.seriesPart.series(400).length, 3, "its numbers are plotted")
     }
 
-    // Through the phone's picker: the panel names the file and the map as the
-    // picker does (a provider's URL ends in an id), and a picker with no
-    // document says so
     function test_aPickedLogAndMapAreNamedAsThePickerNamesThem() {
         const page = createPage()
         const csv = Harness.writeScratchFile("picked-log.csv", "time,rpm\n0,800\n0.5,900\n")
@@ -130,11 +115,6 @@ RecordingsKit {
         compare(page.importFile, csv, "the log picked before stays")
     }
 
-    // Import: a picked file's kind guessed from its first line; a CSV
-    // given a column map file imports through it and joins the list (the
-    // guess is skipped); a candump
-    // log of two buses is refused in core's words, the interface field
-    // shows, and the bus named imports; the kind switches; Cancel closes
     function test_importMakesARecordingOfALoggersFile() {
         const page = createPage()
         verify(find(page, "importButton").visible)
@@ -191,7 +171,6 @@ RecordingsKit {
         page.openPart.backToList()
         verify(page.recordings.some(r => r.title.endsWith(" · candump import")))
 
-        // The next log needs no interface: the one typed for the last is gone
         const one = Harness.writeScratchFile("import-one.log", "(1.000000) can0 7E8#01\n")
         page.openPart.chooseImportFile(one)
         compare(find(page, "importInterface").text, "")
@@ -209,8 +188,6 @@ RecordingsKit {
         verify(!note.visible)
     }
 
-    // The panel's Import and Cancel stand at its head, above the columns,
-    // and a typed label names the folder
     function test_theImportPanelPutsItsActionsFirstAndTakesALabel() {
         const page = createPage()
         const csv = Harness.writeScratchFile("head-log.csv",
@@ -238,7 +215,6 @@ RecordingsKit {
         page.openPart.backToList()
     }
 
-    // A row says its length, its kind and signals, and its marks
     function test_aRowSaysItsLengthKindAndMarks() {
         const page = createPage()
         compare(page.rowInfoPart.rowFacts({ durationMs: 60000, log: true, signals: 13, marks: 0, frames: true }),
@@ -258,10 +234,6 @@ RecordingsKit {
         return find(preview, "guessRow_" + i)
     }
 
-    // A CSV with no column map: its guess is shown (the time column and
-    // its unit from the header, each other column with its name, unit and
-    // kind and the first rows of its cells); an edit changes the map the
-    // import gets, and the recording holds what the edits left
     function test_aCsvIsImportedThroughItsGuessedMapWithEdits() {
         const page = createPage()
         const csv = Harness.writeScratchFile("guess-log.csv",
@@ -283,7 +255,6 @@ RecordingsKit {
         compare(find(guessRow(preview, 1), "kind").text, "text")
         verify(find(page, "importStart").enabled, "its unit is known")
 
-        // Edits: a name, Note out, Load's kind text
         find(rpm, "name").text = "Engine speed"
         const note = find(guessRow(preview, 1), "include")
         note.toggle()
@@ -302,9 +273,6 @@ RecordingsKit {
         verify(!find(page, "importPanel").visible, "done with the file")
     }
 
-    // A CSV's rows with no time (one mid-file, a last one of padding) are
-    // left out: the guess's notes say so before the import, and the
-    // finished line counts them, after the ignored columns when both
     function test_anImportSaysTheRowsWithNoTimeItLeftOut() {
         const page = createPage()
         const text = "Time (ms),RPM [rpm],Load [%],Note\n0,800,12,a\n,850,20,b\n"
@@ -320,7 +288,6 @@ RecordingsKit {
                 "Imported 6 values, 2 rows with no time left out")
         verify(Qt.colorEqual(find(page, "importNote").color, Theme.success))
 
-        // One such row is said as one
         page.openPart.chooseImportFile(Harness.writeScratchFile("untimed-log-1.csv",
             "Time (ms),RPM [rpm],Load [%],Note\n0,800,12,a\n,850,20,b\n500,900,30,c\n"))
         guessed(page)
@@ -338,8 +305,6 @@ RecordingsKit {
                 "Imported 2 values; columns ignored: 2; 2 rows with no time left out")
     }
 
-    // A time named so, of whole numbers with no unit, reads as ms: Import is ready,
-    // the unit shows chosen and changes with a tap
     function test_aTimeWithoutAUnitReadsAsMilliseconds() {
         const page = createPage()
         page.openPart.chooseImportFile(Harness.writeScratchFile("guess-plain.csv",
@@ -355,8 +320,6 @@ RecordingsKit {
         verify(find(page, "importStart").enabled)
     }
 
-    // A time with fractions may be seconds: Import waits for the choice
-    // and says so
     function test_aTimeWithFractionsWaitsForAUnit() {
         const page = createPage()
         page.openPart.chooseImportFile(Harness.writeScratchFile("guess-fraction.csv",
@@ -375,8 +338,6 @@ RecordingsKit {
         compare(JSON.parse(preview.mapText()).time.unit, "s")
     }
 
-    // Save as map is enabled exactly when Import would be: a time no unit
-    // can fix (dates with no zone) leaves both waiting
     function test_saveWaitsForATimeImportCanRead() {
         const page = createPage()
         page.openPart.chooseImportFile(Harness.writeScratchFile("guess-save-unit.csv",
@@ -392,7 +353,6 @@ RecordingsKit {
         verify(!find(preview, "saveMapButton").enabled, "no zone to read it by")
     }
 
-    // A column whose header the file has twice is left out for good
     function test_aDuplicatedHeaderColumnCantBePutBack() {
         const page = createPage()
         page.openPart.chooseImportFile(Harness.writeScratchFile("guess-dup.csv",
@@ -404,7 +364,6 @@ RecordingsKit {
         verify(find(guessRow(preview, 1), "why").text.indexOf("put it back") < 0)
     }
 
-    // A time with a zone to give, not a unit, can't be fixed here
     function test_aTimeThatNeedsAZoneAsksForAMap() {
         const page = createPage()
         page.openPart.chooseImportFile(Harness.writeScratchFile("guess-zone.csv",
@@ -416,8 +375,6 @@ RecordingsKit {
         verify(!find(page, "importStart").enabled)
     }
 
-    // A file core can't guess a map for is refused in core's words, with
-    // the way out
     function test_aFileWithNoHeaderIsRefusedInCoresWords() {
         const page = createPage()
         page.openPart.chooseImportFile(Harness.writeScratchFile("guess-none.csv",
@@ -432,8 +389,6 @@ RecordingsKit {
         verify(find(page, "importMapButton").enabled)
     }
 
-    // A column the guess left out can be put back, as text named by its
-    // header; one with no header can't
     function test_aLeftOutColumnCanBePutBack() {
         const page = createPage()
         page.openPart.chooseImportFile(Harness.writeScratchFile("guess-back.csv",
@@ -458,9 +413,6 @@ RecordingsKit {
         compare(map.signals.map(s => s.column).join(), "rpm,empty")
     }
 
-    // A refused import keeps the panel and the edits; core's words say why
-    // A worker thread that can't start leaves the panel open and the note
-    // in the danger color, for the guess and for the import alike
     function test_anImportThatCouldntStartSaysSo() {
         const page = createPage()
         const note = find(page, "importNote")
@@ -491,10 +443,6 @@ RecordingsKit {
         verify(!page.importFailed)
     }
 
-    // Cancel on an import under way stops it: nothing is imported, the
-    // words say so in neither the made nor the failed color, and the panel
-    // stays with its choices; the next Import runs, and an idle Cancel
-    // closes the panel
     function test_cancelStopsAnImportUnderWay() {
         const page = createPage()
         const panel = find(page, "importPanel")
@@ -529,9 +477,6 @@ RecordingsKit {
             verify(cancel.enabled)
             verify(find(page, "importStart").enabled)
         } finally {
-            // A worker took its hold when it started: after a failed check
-            // it is freed here, or the shared importer stays busy for the
-            // cases after this one
             Harness.holdImports(Bridge.recordingImport, 0)
             Bridge.recordingImport.cancel()
             tryVerify(() => !Bridge.recordingImport.busy, 20000, "the held import ends")
@@ -556,8 +501,6 @@ RecordingsKit {
         verify(!Bridge.recordingImport.busy)
     }
 
-    // A refused import's words stay with the import: opening a recording
-    // from the list afterwards shows none of them
     function test_aRefusedImportsWordsDoNotSitOverTheNextRecording() {
         const page = createPage()
         page.openPart.chooseImportFile(Harness.writeScratchFile("note-refused.csv",
@@ -596,8 +539,6 @@ RecordingsKit {
         verify(!find(page, "importPanel").visible)
     }
 
-    // Save as map keeps the edited map under a safe name, never over
-    // another; it is offered next time, and picking it skips the guess
     function test_aGuessedMapIsSavedAndOfferedNextTime() {
         const page = createPage()
         page.openPart.chooseImportFile(Harness.writeScratchFile("guess-save.csv",
@@ -618,7 +559,6 @@ RecordingsKit {
         compare(find(preview, "saveMapNote").text, "give the map a name")
         find(preview, "saveMapName").text = "left over"
 
-        // Next file: the saved map is offered; picking it skips the guess
         page.openPart.chooseImportFile(Harness.writeScratchFile("guess-next.csv",
             "time (s),rpm\n0,800\n1,900\n"))
         verify(page.importGuessing, "reading the second file")
@@ -642,8 +582,6 @@ RecordingsKit {
         compare(find(page, "importMapName").text, "Guessed from the header")
     }
 
-    // Replay hands the row's replay:// URI on, for Main to put in
-    // Settings' field
     function test_replayHandsItsUriOn() {
         const page = createPage()
         page.recordings = [findingsRow]
@@ -655,8 +593,6 @@ RecordingsKit {
         verify(!page.viewing, "Replay doesn't open the viewer")
     }
 
-    // Replay off says what to do first: stop the relay, or disconnect;
-    // while a session starts or ends it's plain Replay, off
     function test_replaySaysWhatStopsIt() {
         const page = createPage()
         page.recordings = [findingsRow]
@@ -693,9 +629,6 @@ RecordingsKit {
         compare(button.Accessible.name, name)
     }
 
-    // The viewer's Replay view hands on the part in view as a stretch of
-    // the row's URI, in the recording's seconds; the whole recording in
-    // view, the row's URI alone
     function test_replayViewHandsOnTheStretchInView() {
         const page = openFindings()
         replaySpy.target = page
@@ -714,7 +647,6 @@ RecordingsKit {
         compare(button.text, "Replay", "one tap replays the part in view")
         compare(button.Accessible.name, "Replay the part in view as a session")
 
-        // Off while a session runs, as the list's Replay is
         Bridge.connectSessionAsync("mock://replay-view")
         tryVerify(() => Bridge.connected, 10000, "the mock connects")
         verify(!button.enabled, "off while connected")

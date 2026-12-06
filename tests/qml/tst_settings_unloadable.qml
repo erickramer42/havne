@@ -1,9 +1,3 @@
-// File/layer: tests/qml/tst_settings_unloadable.qml | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.settings_unloadable (test_qml)
-//
-// A kept plugin copy core no longer loads. test_qml stages one before the
-// bridge is made (the store reads its copies once, at its first list), so
-// this file's first case meets it.
 
 import QtCore
 import QtQuick
@@ -40,9 +34,6 @@ TestCase {
         return item
     }
 
-    // A copy that no longer loads is listed at the Signals page with the
-    // loader's words and a Remove that deletes it; a pick of the plugin
-    // it was is "not in the store" and can be unpicked
     function test_aCopyThatNoLongerLoadsIsListedAndRemoved() {
         const past = String(Harness.pluginFormatPast())
         compare(Harness.storedPlugins().length, 1, "the staged copy")
@@ -59,7 +50,6 @@ TestCase {
         verify(words.startsWith("A plugin that no longer loads: It no longer loads: "), words)
         verify(words.indexOf("format " + past) >= 0, words)
 
-        // The plugin's pick: nothing registers, so it is missing and undone
         find(page, "vehicleNew").clicked()
         page.saveVehicles(VehicleBook.setPicks(page.vehicles, ["plugin.example-sim.base"]))
         tryVerify(() => page.picksPart.missingPicks.length === 1, 1000)

@@ -1,5 +1,3 @@
-// File/layer: tests/qml/tst_settings.qml | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.settings (test_qml)
 
 import QtCore
 import QtQuick
@@ -17,14 +15,6 @@ SettingsKit {
         return page
     }
 
-    // ---- The one store's list and Import (ADR-0064) ----
-
-    // ---- A connect from a list reads the vehicle's plugin (ADR-0064 Q5) ----
-
-    // The rule: an address that names no profile takes the picked
-    // vehicle's set where it is asked: a J2534 or ELM327 adapter (obd2
-    // alone is Default there), or a CAN interface that sends. Any other
-    // address passes as it is, and each row has its word
     function test_aListsAddressTakesTheVehiclesSetOnlyWhereItIsAsked() {
         const page = createPage()
         page.j2534Devices = []
@@ -74,15 +64,12 @@ SettingsKit {
         compare(page.connectFromPart.listProfileWord("elm327://COM5?profile=raw"), "")
         compare(page.connectFromPart.listProfileWord("mock://demo"), "")
 
-        // A pick the store lacks refuses the set: nothing is composed
         page.saveVehicles(VehicleBook.setPicks(page.vehicles, ["obd2", "plugin.gone.base", plus]))
         compare(page.picksPart.together.reads, "refused")
         compare(page.connectFromPart.listConnectUri("elm327://COM5"), "elm327://COM5")
         verify(page.connectFromPart.setRefusal("elm327://COM5") !== "")
         compare(page.connectFromPart.listProfileWord("elm327://COM5?profile=plugin.gone.base"), "a plugin not in the store")
 
-        // A plugin's or a signal file's profile the vehicle doesn't pick is
-        // dropped, as the field drops it; a built-in profile stays
         page.saveVehicles(VehicleBook.setPicks(page.vehicles, ["obd2", plus]))
         const now = page.picksPart.together.profile
         compare(page.connectFromPart.listConnectUri("elm327://COM5?profile=plugin.plain.base&poll=0C"),
@@ -98,9 +85,6 @@ SettingsKit {
         compare(page.connectFromPart.connectProfileWords["elm327://COM5"], undefined)
     }
 
-    // A list's connect puts the composed address in the field, as typed
-    // text, before the connect; one that fails is kept nowhere. The
-    // address here is a closed TCP port, an adapter's on every platform
     function test_aListConnectFillsTheFieldWithTheProfileItReads() {
         const page = newVehiclePage()
         verify(importFile(page, "plus.json", "Plus", "D100", true))
@@ -118,15 +102,12 @@ SettingsKit {
         compare(page.connectFromPart.recentUris, [], "a failed connect is no recent address")
         compare(page.pickedVehicle.uri, "")
 
-        // The demo is left as it is
         page.connectFromPart.connectFromList("mock://demo")
         compare(field.text, "mock://demo")
         tryVerify(() => Bridge.connected, 5000, "connects")
         compare(Bridge.currentUri, "mock://demo")
     }
 
-    // A session on the emulator, ended. It serves one host at a time,
-    // so this waits until it has seen the host go
     function endSession() {
         const closed = Harness.emulatorClients("closed")
         Bridge.disconnectSession()
@@ -135,10 +116,6 @@ SettingsKit {
                   "the emulator sees the host go")
     }
 
-    // On an adapter (havne-cli's ELM327 emulator, on every platform) the
-    // connect reads the vehicle's set, and what is kept is the row's
-    // address without it, so each connect adds the set of the vehicle
-    // picked then, and another vehicle reads its own
     function test_aListConnectOnAnAdapterReadsTheVehiclesSetAndKeepsTheRowsAddress() {
         const page = newVehiclePage()
         verify(importFile(page, "plus.json", "Plus", "1E1C", true))
@@ -159,7 +136,6 @@ SettingsKit {
         sameList(page.connectFromPart.connectUris, [uri])
         compare(page.connectFromPart.connectProfileWords[uri], "Vehicle 1", "the row says what it reads")
 
-        // Another vehicle, which picks obd2 alone, reads the row as it is
         press(page, "vehicleNew")
         compare(page.picksPart.picks, ["obd2"])
         compare(page.connectFromPart.connectProfileWords[uri], undefined)
@@ -170,13 +146,10 @@ SettingsKit {
         tryVerify(() => page.pickedVehicle.uri === uri, 10000)
         endSession()
 
-        // The first again: the field reads its address as its row connects
         press(page, "vehicle_" + page.vehicles.list[0].id)
         compare(field.text, composed)
     }
 
-    // The recent list keeps the row's address too; an address typed
-    // after it is kept as typed
     function test_aListConnectKeepsTheRowsAddressInTheRecentList() {
         const page = newVehiclePage()
         verify(importFile(page, "plus.json", "Plus", "1E1C", true))
@@ -195,9 +168,6 @@ SettingsKit {
         endSession()
     }
 
-    // An address typed with a plugin's profile is kept as typed. A list
-    // reads it for a vehicle that picks the plugin; for another it drops
-    // the profile, so the plugin is never remembered as that vehicle's
     function test_aRowNamingAPluginReadsItOnlyForAVehicleThatPicksIt() {
         const page = newVehiclePage()
         verify(importFile(page, "plus.json", "Plus", "1E1C", true))
@@ -226,9 +196,6 @@ SettingsKit {
         endSession()
     }
 
-    // A kept row follows the vehicle's picks: with one undone the set of
-    // now is read, at a start as at a connect, and with the last plugin
-    // removed the row connects as it is
     function test_aKeptRowFollowsTheVehiclesPicks() {
         let page = createPage()
         press(page, "vehicleNew")
@@ -257,7 +224,6 @@ SettingsKit {
         compare(Bridge.currentUri, more)
         endSession()
 
-        // As at a quit and a start
         page.destroy()
         wait(10)
         stored.sync()
@@ -271,12 +237,6 @@ SettingsKit {
         compare(page.connectFromPart.connectProfileWords[uri], undefined)
     }
 
-    // ---- An OBDb set imported (ADR-0051's appendix of 2026-11-06, ADR-0064 Q3) ----
-
-    // One Import, an OBDb set: the report shows what converted, what
-    // differs and what's left out, converted again when the year is
-    // changed, and nothing is kept until Keep; kept, it is a plugin of the
-    // user's own, picked for the vehicle
     function test_anObdbSetShowsItsReportBeforeItIsKept() {
         const page = createPage()
         find(page, "vehicleLabelField").text = "Daily driver"
@@ -322,7 +282,6 @@ SettingsKit {
         verify(!page.importPart.keepObdb(), "nothing to keep")
         compare(page.picksPart.pluginList.length, 0)
 
-        // A report is the vehicle's it was read for
         verify(obdbRead(page, "2021"))
         press(page, "vehicleNew")
         compare(page.importPart.pendingImport, null, "another vehicle picked: the file no longer waits")
@@ -330,9 +289,6 @@ SettingsKit {
         compare(page.picksPart.pluginList.length, 0)
     }
 
-    // The set read again takes the place of the vehicle's earlier import,
-    // and says so before Keep; the pick follows it. A plugin the user
-    // named so is never replaced
     function test_anObdbSetReadAgainReplacesTheEarlierImport() {
         const page = createPage()
         find(page, "vehicleLabelField").text = "Daily driver"
@@ -348,7 +304,6 @@ SettingsKit {
                    "; replaces the vehicle's earlier OBDb import"),
                find(page, "obdbSummary").text)
         compare(find(page, "obdbKeep").text, "Keep, replacing the earlier")
-        // The report at a phone's width, as test_everyItemFitsAPhonesWidth
         const width = page.width
         page.width = 320
         const column = find(page, "settingsSignalsPageColumn")
@@ -365,14 +320,11 @@ SettingsKit {
                 "Daily driver OBDb replaced the vehicle's earlier OBDb import")
         compare(Harness.storedPlugins().length, 1, "the earlier copy went")
 
-        // The same year again is the same plugin
         verify(obdbRead(page, "2021"))
         press(page, "obdbKeep")
         compare(page.picksPart.pluginList.length, 1)
         compare(find(page, "signalNote").text, "Daily driver OBDb is here already")
 
-        // A plugin the user named so is the user's: the import takes an
-        // id of its own beside it
         find(page, "vehicleLabelField").text = "Weekend car"
         press(page, "vehicleNew")
         verify(importFile(page, "mine.json", "Weekend car OBDb"))
@@ -383,10 +335,6 @@ SettingsKit {
                 ["weekend-car-obdb", "weekend-car-obdb-2"])
     }
 
-    // The year: typed, else a typed VIN's, else the connected car's once
-    // its VIN names the picked vehicle, kept once the session ends. A
-    // VIN's year fills the field and names no variant; one that isn't a
-    // year is refused, and the set waits for another
     function test_theObdbYearComesFromAVin() {
         const page = newVehiclePage()
         page.open("signals")
@@ -434,10 +382,6 @@ SettingsKit {
         compare(page.picksPart.picks, ["obd2", "plugin.vehicle-1-obdb.base"], "a VIN's year names no variant")
     }
 
-    // The year in the field is the waiting set's: it goes with a discard
-    // and with the vehicle, so one vehicle's year never converts another's;
-    // a year typed digit by digit refuses nothing until its fourth digit or
-    // the field's end, and meanwhile no report waits to be kept
     function test_theObdbYearGoesWithItsSet() {
         const page = newVehiclePage()
         page.open("signals")
@@ -473,7 +417,6 @@ SettingsKit {
         compare(page.importPart.obdbReport.year, 2021)
     }
 
-    // A long report shows a list's first rows and counts the rest
     function test_aLongObdbReportCountsWhatItDoesNotShow() {
         const page = newVehiclePage()
         const commands = [{ hdr: "7E0", rax: "7E8", cmd: { "22": "D100" }, freq: 1,
@@ -493,8 +436,6 @@ SettingsKit {
         verify(!find(page, "obdbChangedMore").visible)
     }
 
-    // With no vehicle picked an OBDb set is imported all the same: named
-    // "OBDb set", imported for none, and not in use until a vehicle picks it
     function test_anObdbSetWithNoVehicleIsImportedForNone() {
         const page = createPage()
         page.open("signals")

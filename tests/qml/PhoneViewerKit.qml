@@ -1,5 +1,3 @@
-// File/layer: tests/qml/PhoneViewerKit.qml | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.phone (tst_phone.qml; test_qml)
 
 import QtCore
 import QtQuick
@@ -11,8 +9,6 @@ PhoneKit {
     id: testCase
     name: "PhoneViewer"
 
-    // The Jump row stands under the chart on a phone, its buttons a touch's
-    // size and inside the width at 384 and 320 px
     function test_theJumpRowFitsAPhone_data() {
         return [{ tag: "384", w: 384 }, { tag: "320", w: 320 }]
     }
@@ -37,8 +33,6 @@ PhoneKit {
         verify(edge <= main.contentItem.width + 0.5, "the status ends at " + edge)
     }
 
-    // The Stretches panel in the chart's place on a phone: its buttons a
-    // touch's size, every field inside the width at 384 and 320 px
     function test_theStretchesPanelFitsAPhone_data() {
         return [{ tag: "384", w: 384 }, { tag: "320", w: 320 }]
     }
@@ -62,9 +56,6 @@ PhoneKit {
         verify(bottom <= main.contentItem.height + 0.5, "the panel ends at " + bottom)
     }
 
-    // The Conditions panel in the chart's place on a phone: its rows and
-    // buttons a touch's size inside the width at 384 and 320 px, and a row's
-    // press gives the chart back centered on its entry
     function test_theConditionsPanelFitsAPhone_data() {
         return [{ tag: "384", w: 384 }, { tag: "320", w: 320 }]
     }
@@ -102,8 +93,6 @@ PhoneKit {
                 verify(right <= main.contentItem.width + 0.5, name + " of row " + i + " ends at " + right)
             }
         }
-        // A name as long as a name may be (40 bytes) takes a second line,
-        // the level and the length under it
         const long = "Coolant over the limit at idle in summer"
         compare(ConditionBook.nameBytes(long), ConditionBook.maxName)
         const panel = find(page, "conditionsPanel")
@@ -131,8 +120,6 @@ PhoneKit {
         compare(page.cursorMs, 7251)
     }
 
-    // A recording folder of number signals (twelve unless given), three
-    // samples each
     function wideRecording(name, count) {
         const n = count || 12
         const folder = Harness.writeFramesRecording(name, 1, 100000)
@@ -155,8 +142,6 @@ PhoneKit {
         return folder
     }
 
-    // The scrollers the page shows that a swipe moves: visible, interactive
-    // and holding more than their height
     function scrollersOf(page) {
         const found = []
         const walk = item => {
@@ -173,8 +158,6 @@ PhoneKit {
         return found
     }
 
-    // A recording of three signals in three units, so the chart has panes
-    // and seams between them
     function panedRecording(name) {
         const folder = Harness.writeFramesRecording(name, 1, 100000)
         verify(folder !== "", "the folder is made")
@@ -197,9 +180,6 @@ PhoneKit {
         return folder
     }
 
-    // The viewer's resize grips reach a touch's size on the glass: the
-    // pane seam and the chart splitter draw small and take the press
-    // from a margin around them
     function test_theViewersGripsReachATouchsSize() {
         const v = uprightViewer({ title: "Paned", uri: "socketcan://vcan0?profile=raw", source: "",
                                   folder: panedRecording("pv-grips"), profile: "raw" })
@@ -221,9 +201,6 @@ PhoneKit {
         }
     }
 
-    // A press 16 px under the splitter is still its grip's: the Jump row's
-    // buttons below it keep out of the grip's reach (the drag moves the
-    // chart's stored height)
     function test_theSplittersGripWorksUnderItBesideTheJumpRow() {
         const v = uprightViewer({ title: "Pulls", uri: "replay://x?profile=obd2", source: "",
                                   folder: Harness.recordingFixtures + "/pull-twice", profile: "obd2" })
@@ -236,7 +213,6 @@ PhoneKit {
         compare(page.chartHeight, -1, "the chart's height is its own")
         const root = main.contentItem
         const foot = splitter.mapToItem(root, 0, splitter.height).y
-        // Over a Jump button, where a press under the grip would land
         const button = find(page, "jumpNext_pull")
         verify(button.visible, "a Jump button")
         const x = button.mapToItem(root, button.width / 2, 0).x
@@ -249,9 +225,6 @@ PhoneKit {
         verify(page.chartHeight > 0, "the drag from the grip's lower reach set the height: " + page.chartHeight)
     }
 
-    // A phone upright pins the title row, the chart and its splitter, and
-    // under them one list scrolls in each view: Values' rows, the Frames
-    // table and About's findings, each with its view's controls at its head
     function test_aPhoneUprightPinsTheChartAndScrollsOneList() {
         const v = uprightViewer({ title: "Wide", uri: "socketcan://vcan0?profile=raw", source: "",
                                   folder: wideRecording("pv-a-wide", 100), profile: "raw" })
@@ -281,7 +254,6 @@ PhoneKit {
         verify(!find(page, "recordingInfo").visible, "About waits for its view")
         compare(scrollersOf(page).join(", "), "signalRows", "Values: the rows alone scroll")
 
-        // The splitter dragged past the page stops with two rows under it
         const kept = page.chartHeight
         page.chartHeight = 2000
         verify(waitForPolish(main), "a tall chart")
@@ -293,7 +265,6 @@ PhoneKit {
         verify(waitForPolish(main), "the chart's height again")
         compare(splitter.mapToItem(main.contentItem, 0, splitter.height).y, pinnedFoot, "as it was")
 
-        // A swipe on the rows moves the rows alone
         mouseDrag(rows, rows.width / 2, rows.height - 30, 0, -250)
         tryVerify(() => rows.contentY > rows.originY + 40, 3000, "the swipe scrolls the rows")
         tryVerify(() => !rows.moving, 5000, "the rows settle")
@@ -308,7 +279,6 @@ PhoneKit {
         rows.positionViewAtBeginning()
         verify(waitForPolish(main), "back at the start")
 
-        // Filtered, the count closes the rows' list and the list keeps the page's foot
         const signalFilter = find(page, "recordingFilter").filter
         signalFilter.text = "Signal 1"
         const count = find(page, "filterCount")
@@ -364,8 +334,6 @@ PhoneKit {
         verify(rows.visible && !info.visible, "Values: the rows, About gone")
     }
 
-    // A head that grows keeps its list at the start when it was there, and
-    // leaves a list scrolled on where it was
     function test_aGrowingHeadKeepsItsListsPlace() {
         const v = uprightViewer({ title: "Findings", uri: "replay://x?profile=raw", source: "",
                                   folder: Harness.recordingFixtures + "/findings", profile: "raw" })
@@ -392,7 +360,6 @@ PhoneKit {
         page.framesFilterOpen = false
     }
 
-    // A recording of values alone has no Frames view: Values | About
     function test_aRecordingWithoutFramesShowsTwoViews() {
         const folder = Harness.importCsvFixture("logger-a", "20261105-220324 Logger A")
         verify(folder !== "", "the fixture imports")
@@ -406,8 +373,6 @@ PhoneKit {
         verify(find(v.page, "recordingInfo").visible, "About shows the recording's line")
     }
 
-    // Upright, a decode chosen in About reopens the recording and leaves the
-    // viewer in About with the choice kept
     function test_aDecodeChosenInAboutStaysInAbout() {
         const v = uprightViewer({ title: "Findings", uri: "replay://x?profile=raw", source: "",
                                   folder: Harness.recordingFixtures + "/findings", profile: "raw" })
@@ -434,9 +399,6 @@ PhoneKit {
         compare(page.detailView, "values", "opens at Values")
     }
 
-    // On its side the viewer gives the page to the view the switch names:
-    // Values the chart, Frames the table, and the switch leads the zoom
-    // row in both, so either leads back
     function test_theSideViewFollowsTheSwitch() {
         const main = mainAt(832, 384)
         const page = find(main.contentItem, "recordingsPage")
@@ -472,9 +434,6 @@ PhoneKit {
         verify(!table.visible, "no table")
     }
 
-    // Upright on the narrowest phone, the maximized viewer's switch has a
-    // row of its own above the zoom row, which would otherwise push the
-    // page past the glass
     function test_aNarrowMaximizedViewerKeepsTheSwitchInARow() {
         const main = mainAt(320, 800)
         main.font.pixelSize = 16
@@ -510,9 +469,6 @@ PhoneKit {
         }
     }
 
-    // The Import panel's preview on a phone: every control in it is a
-    // touch's size (48 on the glass at any zoom, in the layout's units
-    // Theme.touchTarget), and none is past the window's edge
     function test_theImportPreviewsTargetsAreATouchsSize() {
         const main = mainAt(384, 832)
         tryCompare(Theme, "compact", true)
@@ -544,7 +500,6 @@ PhoneKit {
         compare(small.length, 0, "under " + Theme.touchTarget + ": " + small.join(", "))
     }
 
-    // The text fields are a touch's size on a phone without a page asking
     function test_theFieldsAreATouchsSizeOnAPhone() {
         const main = mainAt(384, 832)
         tryCompare(Theme, "compact", true)
@@ -556,8 +511,6 @@ PhoneKit {
                   - field.mapToItem(main.contentItem, 0, 0).y
         verify(h >= Theme.touchTarget - 0.5, "Find a signal is " + h + " tall")
         verify(field.width >= 80, "and not squeezed out: " + field.width)
-        // A signal row's plot box has no text and is a touch's width, and
-        // the row still fits the phone
         const box = find(live, "plotCheck")
         verify(box && box.visible, "a plot box shows")
         verify(box.width >= Theme.touchTarget - 0.5, "the plot box is " + box.width + " wide")
@@ -576,8 +529,6 @@ PhoneKit {
         compare(names.length, 0, "past the row's edge: " + names.join(", "))
     }
 
-    // Live's hidden-signals list: Show is a touch's size and inside the
-    // width, and each opened row's words end inside it
     function test_theHiddenListFitsAPhone_data() {
         return [{ tag: "384", w: 384 }, { tag: "320", w: 320 }]
     }
@@ -611,7 +562,6 @@ PhoneKit {
             const name = find(row, "hiddenName")
             const why = find(row, "hiddenWhy")
             verify(inside(name) && inside(why), "the row is inside the width")
-            // The reason wraps whole: its lines are all there, none cut
             verify(why.width > 100, "the reason keeps its width: " + why.width)
             verify(why.contentHeight <= why.height + 0.5, "the reason is whole: " + why.text)
             verify(why.contentWidth <= why.width + 0.5, "and fits its width: " + why.text)
@@ -623,8 +573,6 @@ PhoneKit {
         tryVerify(() => !list.visible, 2000, "the list closes")
     }
 
-    // A phone's density: upright (narrower than 720) and on its side
-    // (shorter than 480), and not in a desktop's window
     function test_densityFollowsThePhonesShape_data() {
         return [{ tag: "upright", w: 384, h: 832, dense: true },
                 { tag: "on its side", w: 832, h: 384, dense: true },
@@ -638,9 +586,6 @@ PhoneKit {
         compare(live.rowHeight, data.dense ? 36 : 44, "Live's rows follow it")
     }
 
-    // The Bluetooth permission is not asked for at launch: the app opens on
-    // another page, so the ask waits until Settings is seen, and at 1400
-    // wide it is then one ask, with Connection beside the list
     function test_theBluetoothAskWaitsForSettingsToBeSeen() {
         const main = mainAt(1400, 800)
         verify(waitForPolish(main), "laid out")
@@ -653,13 +598,6 @@ PhoneKit {
         compare(page.bluetoothAsks, 1, "seen: one ask")
     }
 
-    // The phone's tab bar upright: every tab a touch's size on the glass
-    // at any zoom that shows the bar (67 % is the least at 384; at 50 %
-    // the layout passes 720 and the sidebar shows), the targets ending a
-    // gap above the window's bottom, and with the system's bars over the
-    // window (Android edge to edge) no tab inside the bottom inset, the
-    // bar's color reaching the window's edge and the header's row below
-    // the top inset
     function test_theTabBarsTargetsAreATouchsSize_data() {
         const none = { left: 0, top: 0, right: 0, bottom: 0 }
         return [{ tag: "100 %", zoom: 1.0, insets: none },
@@ -702,8 +640,6 @@ PhoneKit {
         verify(headBar.y <= 0.5, "the header's color starts at the window's top")
     }
 
-    // At the sidebar's width (a phone on its side) there's no tab bar, and
-    // the pages still keep off the bottom inset
     function test_thePagesKeepOffTheBottomInsetBesideTheSidebar() {
         const main = mainAt(832, 384)
         main.testInsets = { left: 0, top: 24, right: 0, bottom: 30 }

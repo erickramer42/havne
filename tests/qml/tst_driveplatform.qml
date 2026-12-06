@@ -1,24 +1,18 @@
-// File/layer: tests/qml/tst_driveplatform.qml | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.driveplatform (test_qml)
 
 import QtQuick
 import QtTest
 import App
 
-// The drive view's platform layer (ADR-0059): the keep-awake rule, its
-// timer, and the immersive helper, on the desktop's stand-in for the phone
 TestCase {
     id: testCase
     name: "DrivePlatform"
     when: windowShown
 
     Component { id: awakeComponent; KeepAwake {} }
-    // As the drive view will write it: bindings, not assignments from a script
     Component {
         id: declaredComponent
         KeepAwake { mobile: true; active: true; connected: true; dashShown: true; readPower: () => false }
     }
-    // Stands in for a window: visibility is all Immersive touches
     Component { id: windowComponent; QtObject { property int visibility: Window.Maximized } }
     SignalSpy { id: keepSpy; target: PhoneWindow; signalName: "keepScreenOnChanged" }
     SignalSpy { id: orientationSpy; target: PhoneWindow; signalName: "orientationChanged" }
@@ -28,8 +22,6 @@ TestCase {
         PhoneWindow.setKeepScreenOn(false)
         PhoneWindow.lockOrientation("follow")
     }
-
-    // ADR-0059 section 6's table, row by row
 
     function test_keepAwakeIsTheTable_data() {
         return [{ tag: "connected, power, any page", c: true, p: true, d: false, want: true },
@@ -51,8 +43,6 @@ TestCase {
         return a
     }
 
-    // Power through readPower and a tick of the timer, so a later tick
-    // reads the same and a slow run can't undo it
     function test_theScreenFlagFollowsTheRule() {
         let power = false
         const a = awake({ readPower: () => power })
@@ -107,8 +97,6 @@ TestCase {
         tryVerify(() => again >= 3, 3000, "the reading repeats")
     }
 
-    // The immersive helper (section 5)
-
     function test_immersiveRestoresTheExactVisibility_data() {
         return [{ tag: "a phone's maximized window", from: Window.Maximized },
                 { tag: "a windowed window", from: Window.Windowed },
@@ -158,7 +146,6 @@ TestCase {
         tryCompare(PhoneWindow, "keepScreenOn", true)
     }
 
-    // Left to its own bindings, as the app makes it on a desktop
     function test_theDefaultsAreTheDesktops() {
         const a = createTemporaryObject(awakeComponent, testCase)
         compare(a.mobile, false)
