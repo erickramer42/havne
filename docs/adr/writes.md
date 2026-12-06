@@ -119,7 +119,7 @@ the simulated ECU, whose seeds, keys, bootloader and flash are fictional, before
 - **A copy** is a `.havnedump` file in `backups/` named `<yyyymmdd>-<tx>-<64 hex>`, the SHA-256 of the whole file.
   Each range is read once; the file exists under its name only after every block is held to its request (counter,
   length, `77` on exit), the whole file is read back against its checksums, and the module's identification
-  DIDs match before and after. The first miss ends the run with nothing kept. Bytes are written by a ring and a
+  DIDs are read once, before the run. The first miss ends the run with nothing kept. Bytes are written by a ring and a
   writer thread, never the worker; every end but SAVED leaves the folder empty. Dump data is zeroed in captures.
   A copy is never pruned and never deleted unasked; an export is scrubbed, says raw bytes may still hold identity
   data, and states the restore-versus-privacy trade on Android; the export is always the user's action.
@@ -185,6 +185,10 @@ the simulated ECU, whose seeds, keys, bootloader and flash are fictional, before
   (`kClosingS3FloorUs`, the S3 the test car showed), so a closing lasts at most the longer of the two, plus
   about 3 s a module; the hold polls the run's module with `10 01` every 0.5 s for that long after the last
   closing step, outside the ceiling. `ecuio_plugin_operation_closing_t` is 40 bytes.
+- **Dump identity (2026-12-06).** A dump reads the identification DIDs once, before its reads, and never again
+  after: a module swapped mid-dump is not a case the run guards, and the per-block counter and length checks and the
+  file's SHA-256 stand. `ECUIO_OPERATION_END_IDENTITY_CHANGED` stays defined and is unused since v0.9.1; the
+  simulator's `ident:<n>` fault is gone.
 - **Caused codes.** Every dump and flash reads each module's codes before and after; a new code is recorded in the
   run's code list, then the module gets a whole `14 FF FF FF` and a read back, only with
   `ECUIO_OPERATION_MAY_CLEAR_CAUSED` (0x80; `ECUIO_OPERATION_MAY_CLEAR` is 0x40). A dump's low-voltage sag

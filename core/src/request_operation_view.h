@@ -22,8 +22,6 @@ inline uint32_t end_code(run_end e)
         return ECUIO_OPERATION_END_NO_ANSWER;
     case run_end::bad_reply:
         return ECUIO_OPERATION_END_BAD_REPLY;
-    case run_end::identity_changed:
-        return ECUIO_OPERATION_END_IDENTITY_CHANGED;
     case run_end::identity_unmatched:
         return ECUIO_OPERATION_END_IDENTITY_UNMATCHED;
     case run_end::session_lost:
@@ -59,9 +57,6 @@ inline const char* end_words(uint32_t end)
         return "the module stopped answering: nothing was kept";
     case ECUIO_OPERATION_END_BAD_REPLY:
         return "the module's answer wasn't what its request asks for: "
-               "nothing was kept";
-    case ECUIO_OPERATION_END_IDENTITY_CHANGED:
-        return "the module's identification changed during the read: "
                "nothing was kept";
     case ECUIO_OPERATION_END_SESSION_LOST:
         return "the module left its session: nothing was kept";

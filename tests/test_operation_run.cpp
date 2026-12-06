@@ -65,8 +65,8 @@ CASE_ROW(read_range, a_read_is_each_range_once_between_the_identifiers,
         {read_step(kBase, 1000, 256), read_step(kBase + 0x8000, 512, 512)}));
     EXPECT_EQ(d.go(), run_end::complete);
     EXPECT_EQ(d.entered, std::vector<uint32_t>{ECUIO_STEP_SESSION_EXTENDED});
-    /* 2 identifiers, 4 chunks, 1 chunk, 2 identifiers */
-    ASSERT_EQ(d.sent.size(), 2u + 4u + 1u + 2u);
+    /* 2 identifiers, 4 chunks, 1 chunk */
+    ASSERT_EQ(d.sent.size(), 2u + 4u + 1u);
     EXPECT_EQ(d.sent[0], kHardware);
     EXPECT_EQ(d.sent[1], kSoftware);
     EXPECT_EQ(d.sent[2], read_of(kBase, 256));
@@ -74,8 +74,6 @@ CASE_ROW(read_range, a_read_is_each_range_once_between_the_identifiers,
     EXPECT_EQ(d.sent[5], read_of(kBase + 768, 232))
         << "the last chunk asks what is left";
     EXPECT_EQ(d.sent[6], read_of(kBase + 0x8000, 512));
-    EXPECT_EQ(d.sent[7], kHardware);
-    EXPECT_EQ(d.sent[8], kSoftware);
     EXPECT_EQ(d.sink->got[0], region(kBase, 1000));
     EXPECT_EQ(d.sink->got[1], region(kBase + 0x8000, 512));
     ASSERT_EQ(d.sink->idents.size(), 2u) << "the first reading alone";
@@ -155,7 +153,7 @@ CASE_ROW(read_range, an_upload_is_opened_once_and_its_counter_wraps, no_fixture)
     d.ecu.m.faults.block = 0x0A; /* 8 bytes of data in each 76 */
     EXPECT_EQ(d.go(), run_end::complete);
     /* A 35, 500 blocks, a 37 */
-    ASSERT_EQ(d.sent.size(), 2u + 502u + 2u);
+    ASSERT_EQ(d.sent.size(), 2u + 502u);
     EXPECT_EQ(d.sent[2], upload_of(kBase, 4000));
     EXPECT_EQ(d.sent[3], (Bytes{0x36, 0x01}));
     EXPECT_EQ(d.sent[257], (Bytes{0x36, 0xFF}));
@@ -202,7 +200,7 @@ CASE_ROW(read_range, a_chunk_is_asked_three_times_at_most, no_fixture)
     Drive ident(plan_of({read_step(kBase, 64, 64)}));
     ident.script = times(1, 2, nrc(0x22, 0x21));
     EXPECT_EQ(ident.go(), run_end::complete);
-    EXPECT_EQ(ident.count(0x22), 4u + 2u);
+    EXPECT_EQ(ident.count(0x22), 2u + 2u);
     Drive lost(plan_of({read_step(kBase, 64, 64)}));
     lost.script = times(0, 3, Bytes{});
     EXPECT_EQ(lost.go(), run_end::no_answer);
@@ -382,31 +380,6 @@ CASE_ROW(read_range, an_uploads_fault_sends_one_exit_and_ends, no_fixture)
     EXPECT_EQ(other.sent.size(), 3u);
 }
 
-CASE_ROW(read_range, the_identifiers_must_read_the_same_after, no_fixture)
-{
-    Drive d(plan_of({read_step(kBase, 512, 256)}));
-    d.ecu.m.faults.ident = 2;
-    EXPECT_EQ(d.go(), run_end::identity_changed);
-    ASSERT_EQ(d.sent.size(), 2u + 2u + 2u);
-    EXPECT_EQ(d.sent.back(), kSoftware) << "the hardware's held";
-    EXPECT_EQ(d.sink->got[0], region(kBase, 512));
-    EXPECT_EQ(d.sink->idents.size(), 2u);
-
-    Drive cut(plan_of({read_step(kBase, 512, 256)}));
-    int asked = 0;
-    cut.script = [&asked](const Bytes& q, size_t, Bytes* out, uint32_t*) {
-        if (q != kHardware || ++asked != 2) {
-            return false;
-        }
-        *out = {0x62, 0xD2, 0x20};
-        out->insert(out->end(), ECUIO_SIM_HARDWARE_TEXT,
-                    ECUIO_SIM_HARDWARE_TEXT + 15);
-        return true;
-    };
-    EXPECT_EQ(cut.go(), run_end::identity_changed);
-    EXPECT_EQ(cut.sent.size(), 2u + 2u + 1u);
-}
-
 CASE_ROW(read_range, a_cancel_sends_nothing_in_a_read_and_one_exit_in_an_upload,
          no_fixture)
 {
@@ -494,7 +467,7 @@ CASE_ROW(read_range, a_full_sink_holds_the_next_data_request, no_fixture)
     d.script = times(3, 2, Bytes{}); /* the second chunk, twice unanswered */
     EXPECT_EQ(d.go(), run_end::complete);
     EXPECT_EQ(d.holds, 2 + 2 + 2) << "each 23 and each 36, the two asked again";
-    EXPECT_EQ(d.sent.size(), 2u + 2u + 2u + 4u + 2u);
+    EXPECT_EQ(d.sent.size(), 2u + 2u + 2u + 4u);
     EXPECT_EQ(d.sink->got[1], region(kBase, 2048));
 }
 
@@ -513,7 +486,7 @@ CASE_ROW(read_range, each_session_entered_is_one_unlock, no_fixture)
     EXPECT_EQ(d.go(), run_end::complete);
     EXPECT_EQ(d.entered, (std::vector<uint32_t>{e, g, e}));
     EXPECT_EQ(d.entered.size(), ecuio_operation::unlock_sessions(p));
-    EXPECT_EQ(d.count(0x22), 4u) << "the identifiers once before, once after";
+    EXPECT_EQ(d.count(0x22), 2u) << "the identifiers once, before";
     EXPECT_EQ(d.sent[0], kHardware);
     EXPECT_EQ(d.count(0x23), 4u);
 

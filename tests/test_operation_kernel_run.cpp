@@ -437,67 +437,20 @@ CASE_ROW(silent_helper, a_start_answered_for_another_routine_is_a_bad_reply,
     EXPECT_EQ(cut.go(), run_end::bad_reply);
 }
 
-CASE_ROW(silent_helper,
-         a_kernel_read_reads_its_identifiers_again_after_the_leave, no_fixture)
+CASE_ROW(silent_helper, a_kernel_read_ends_with_the_leave_and_no_identifier,
+         no_fixture)
 {
-    const Bytes hardware = {0x22, 0xD2, 0x20};
     plan p = kernel_plan(1000);
     p.idents = {{ECUIO_SIM_HARDWARE_DID, ECUIO_DUMP_ROLE_HARDWARE}};
-    const auto first = [&](KernelDrive& d) {
-        d.script = [](const Bytes& q, size_t n, Bytes* out, uint32_t*) {
-            if (q[0] != 0x22 || n > 2) {
-                return false;
-            }
-            *out = {0x62, 0xD2, 0x20, 0x48, 0x57};
-            return true;
-        };
-    };
-    const auto after = [&](KernelDrive& d, Bytes answer) {
-        first(d);
-        Drive::Script before = d.script;
-        d.script = [=](const Bytes& q, size_t n, Bytes* out, uint32_t* w) {
-            if (q[0] == 0x22 && n > 2) {
-                *out = answer;
-                return true;
-            }
-            return before(q, n, out, w);
-        };
-    };
-
-    KernelDrive same(p);
-    after(same, {0x62, 0xD2, 0x20, 0x48, 0x57});
-    EXPECT_EQ(same.go(), run_end::complete);
-    const std::vector<uint8_t> all = same.services();
-    ASSERT_GE(all.size(), 3u);
-    EXPECT_EQ(std::vector<uint8_t>(all.end() - 3, all.end()),
-              (std::vector<uint8_t>{0x37, 0x10, 0x22}))
-        << "the uploads, the leave, then the identifier";
-    EXPECT_EQ(same.sent[same.sent.size() - 2], (Bytes{0x10, 0x01}));
-    EXPECT_EQ(same.sent.back(), hardware);
-    EXPECT_FALSE(same.r.ident_unread);
-
-    for (const Bytes& none :
-         {Bytes{}, nrc(0x22, 0x31), nrc(0x22, 0x33), nrc(0x22, 0x7F)}) {
-        KernelDrive d(p);
-        after(d, none);
-        EXPECT_EQ(d.go(), run_end::complete) << "a warning, never a fault";
-        EXPECT_TRUE(d.r.ident_unread);
-    }
-
-    KernelDrive changed(p);
-    after(changed, {0x62, 0xD2, 0x20, 0x48, 0x58});
-    EXPECT_EQ(changed.go(), run_end::identity_changed);
-
-    plan dump = plan_of({upload_step(kBase, 64)});
-    Drive d(dump);
-    d.script = [](const Bytes& q, size_t n, Bytes* out, uint32_t*) {
-        if (q[0] != 0x22 || n < 3) {
-            return false;
-        }
-        *out = {};
-        return true;
-    };
-    EXPECT_EQ(d.go(), run_end::no_answer) << "a dump's is still its end";
+    KernelDrive d(p);
+    EXPECT_EQ(d.go(), run_end::complete);
+    const std::vector<uint8_t> all = d.services();
+    ASSERT_GE(all.size(), 2u);
+    EXPECT_EQ(std::vector<uint8_t>(all.end() - 2, all.end()),
+              (std::vector<uint8_t>{0x37, 0x10}))
+        << "the uploads, then the leave";
+    EXPECT_EQ(d.count_of(0x22), 1u) << "read once, before";
+    EXPECT_FALSE(d.r.ident_unread);
 }
 
 CASE_ROW(silent_helper, a_helpers_dfi_and_start_option_go_on_the_wire,

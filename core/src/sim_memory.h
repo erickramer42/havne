@@ -59,12 +59,8 @@ constexpr uint16_t ECUIO_SIM_SOFTWARE_DID = 0xD221;
 constexpr uint32_t ECUIO_SIM_IDENT_BYTES = 16;
 constexpr char ECUIO_SIM_HARDWARE_TEXT[] = "HAVNESIM-HW-0001";
 constexpr char ECUIO_SIM_SOFTWARE_TEXT[] = "HAVNESIM-SW-0001";
-/* What the software DID answers once the ident fault has struck */
-constexpr char ECUIO_SIM_SOFTWARE_CHANGED[] = "HAVNESIM-SW-0002";
 static_assert(sizeof ECUIO_SIM_HARDWARE_TEXT == ECUIO_SIM_IDENT_BYTES + 1 &&
-                  sizeof ECUIO_SIM_SOFTWARE_TEXT == ECUIO_SIM_IDENT_BYTES + 1 &&
-                  sizeof ECUIO_SIM_SOFTWARE_CHANGED ==
-                      ECUIO_SIM_IDENT_BYTES + 1,
+                  sizeof ECUIO_SIM_SOFTWARE_TEXT == ECUIO_SIM_IDENT_BYTES + 1,
               "each identification text is 16 bytes");
 
 /* An upload's block length, as a 75 names it: a 76's bytes with its
@@ -94,8 +90,6 @@ struct ecuio_sim_memory_faults {
     uint32_t relock = 0; /* the nth data reply is the last before a lock */
     uint32_t seq = 0;    /* every nth 76 carries the wrong counter */
     uint32_t refuse = 0; /* every nth data reply is 7F <service> 22 */
-    uint32_t ident = 0;  /* from the nth data reply the software DID
-                            answers another text */
     /* volatile: one byte of region A, at this offset, reads as the count
      * of its own reads, so no two reads of it agree */
     bool moving = false;
@@ -492,10 +486,8 @@ inline uint32_t ecuio_sim_memory_did(const ecuio_sim_memory& m, bool extended,
     out[0] = 0x62;
     out[1] = static_cast<uint8_t>(did >> 8);
     out[2] = static_cast<uint8_t>(did & 0xFF);
-    const bool changed = m.faults.ident != 0 && m.replies >= m.faults.ident;
     std::memcpy(out + 3,
                 did == ECUIO_SIM_HARDWARE_DID ? ECUIO_SIM_HARDWARE_TEXT
-                : changed                     ? ECUIO_SIM_SOFTWARE_CHANGED
                                               : ECUIO_SIM_SOFTWARE_TEXT,
                 ECUIO_SIM_IDENT_BYTES);
     return 3 + ECUIO_SIM_IDENT_BYTES;
@@ -561,7 +553,6 @@ inline bool parse_item(const char* s, size_t n, ecuio_sim_memory_faults* f)
                      : is("relock") ? &f->relock
                      : is("seq")    ? &f->seq
                      : is("refuse") ? &f->refuse
-                     : is("ident")  ? &f->ident
                                     : nullptr;
     if (slot == nullptr ||
         !number(v, vn, 10, ECUIO_SIM_MEMORY_FAULT_MAX, &value) || value == 0) {
@@ -589,7 +580,7 @@ inline bool ecuio_sim_parse_memory(const char* text, size_t len,
         if (!ecuio_sim_memory_detail::parse_item(text + at, end - at, out)) {
             std::snprintf(why, why_cap,
                           "mem: '%.*s' isn't <fault>:<n>: short, flip, relock, "
-                          "seq, refuse or ident with n from 1 to %u, volatile "
+                          "seq or refuse with n from 1 to %u, volatile "
                           "with a hex offset into the region (0 to %X) or "
                           "block with a hex length from 1 to %X",
                           static_cast<int>(end - at < 40 ? end - at : 40),

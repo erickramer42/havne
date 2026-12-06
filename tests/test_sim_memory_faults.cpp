@@ -24,7 +24,7 @@ namespace {
 using namespace sim_memory_test;
 
 const char kGrammar[] =
-    " isn't <fault>:<n>: short, flip, relock, seq, refuse or ident with n "
+    " isn't <fault>:<n>: short, flip, relock, seq or refuse with n "
     "from 1 to 10000, volatile with a hex offset into the region (0 to FFFF) "
     "or block with a hex length from 1 to FFF";
 
@@ -54,14 +54,13 @@ CASE_ROWS(relock_takes, case_rows::None);
 CASE_ROW(relock_takes, the_mem_key_names_each_fault_and_its_number, no_fixture)
 {
     const ecuio_sim_memory_faults f = faults_of(
-        "short:2,flip:3,relock:4,seq:5,refuse:6,ident:7,volatile:1F,block:82");
+        "short:2,flip:3,relock:4,seq:5,refuse:6,volatile:1F,block:82");
     EXPECT_TRUE(f.given);
     EXPECT_EQ(f.cut, 2u);
     EXPECT_EQ(f.flip, 3u);
     EXPECT_EQ(f.relock, 4u);
     EXPECT_EQ(f.seq, 5u);
     EXPECT_EQ(f.refuse, 6u);
-    EXPECT_EQ(f.ident, 7u);
     EXPECT_TRUE(f.moving);
     EXPECT_EQ(f.moving_at, 0x1Fu);
     EXPECT_EQ(f.block, 0x82);
@@ -189,26 +188,6 @@ CASE_ROW(relock_takes,
     both.m.faults.relock = 1;
     EXPECT_EQ(both.ask(read), nrc(0x23, 0x22));
     EXPECT_EQ(both.s.unlocked, 0);
-}
-
-CASE_ROW(relock_takes, ident_changes_the_software_did_from_the_nth_data_reply,
-         no_fixture)
-{
-    Node n;
-    n.s.memory.faults.ident = 2;
-    n.ask({0x10, 0x03});
-    n.unlock();
-    const Bytes software = ident_of(0xD221, "HAVNESIM-SW-0001");
-    EXPECT_EQ(n.ask(kSoftware), software);
-    n.ask(read_of(kBase, 16));
-    EXPECT_EQ(n.ask(kSoftware), software);
-    n.ask(read_of(kBase, 16));
-    EXPECT_EQ(n.ask(kSoftware), ident_of(0xD221, "HAVNESIM-SW-0002"));
-    EXPECT_EQ(n.ask(kHardware), ident_of(0xD220, "HAVNESIM-HW-0001"))
-        << "the hardware's never changes";
-    n.ask({0x10, 0x03});
-    EXPECT_EQ(n.ask(kSoftware), ident_of(0xD221, "HAVNESIM-SW-0002"))
-        << "a new session doesn't put it back";
 }
 
 CASE_ROW(relock_takes,

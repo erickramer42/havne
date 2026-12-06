@@ -86,7 +86,8 @@ extern "C" {
  *   REFUSED           the module refused: nrc is its code
  *   NO_ANSWER         a request went unanswered
  *   DIFFER            unused: a dump reads once
- *   IDENTITY_CHANGED  an identification DID changed
+ *   IDENTITY_CHANGED  unused since v0.9.1: identification is read once,
+ *                     before
  *   UNLOCK_REFUSED    the level stayed locked
  *   SESSION_LOST      the module left its session
  *   LINK_LOST         a request could not be sent
