@@ -173,7 +173,7 @@ ToolBar {
 
         // A marker in the recording under way (a log is one: beside
         // Stop log from 720 px of header), from any page
-        // (ADR-0049 section 4): "Mark N" at the tap, which the
+        // (ADR-0049): "Mark N" at the tap, which the
         // Recordings page aligns two runs on
         HeaderButton {
             id: markButton
@@ -186,7 +186,7 @@ ToolBar {
             onClicked: Bridge.mark()
         }
 
-        // The analysis log (ADR-0056 section 1): Live's ticked rows,
+        // The analysis log (ADR-0056): Live's ticked rows,
         // recorded from now on and asked alone until Stop log. A
         // replay plays a recording already; Record sessions' own
         // recorder is the session's one
@@ -201,7 +201,7 @@ ToolBar {
             Accessible.name: qsTr("Start a log of the ticked signals")
             onClicked: Bridge.startLog()
         }
-        // The armed recorder (ADR-0063 section 7): writes nothing until
+        // The armed recorder (ADR-0063): writes nothing until
         // a condition that records fires, then a window of its own per
         // firing. Mark stands beside it only inside a window. Stands
         // where Start log would, the session's one recorder; disabled

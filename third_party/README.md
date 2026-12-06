@@ -8,7 +8,7 @@ never in it.
 
 | Folder | Project | Version | License | Used for |
 |---|---|---|---|---|
-| `wamr/` | [WAMR](https://github.com/bytecodealliance/wasm-micro-runtime), the WebAssembly Micro Runtime | `WAMR-2.4.5` (commit `25bd7eb63e828e4bd242cc9b38d260b4b31c6605`) | Apache-2.0 WITH LLVM-exception (`wamr/LICENSE`) | The sandbox a conversation plugin's code runs in ([ADR-0066](../docs/adr/0066-conversation-tier-and-write-gates.md) section 2.1) |
+| `wamr/` | [WAMR](https://github.com/bytecodealliance/wasm-micro-runtime), the WebAssembly Micro Runtime | `WAMR-2.4.5` (commit `25bd7eb63e828e4bd242cc9b38d260b4b31c6605`) | Apache-2.0 WITH LLVM-exception (`wamr/LICENSE`) | The sandbox a conversation plugin's code runs in ([ADR-0066](../docs/adr/writes.md) section 2.1) |
 
 ## WAMR
 

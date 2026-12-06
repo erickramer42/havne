@@ -3,7 +3,7 @@
 #          WheelTest.Installed (tests/wheel_installed.py) over the tree's
 #          own library
 #
-# The havne wheel (ADR-0053 section 6 and its appendix "the wheel as
+# The havne wheel (ADR-0053 and its appendix "the wheel as
 # built"): python/havne/ and the shared core in one platform wheel,
 # havne-<version>-py3-none-<platform>.whl, written with the standard
 # library alone (a wheel is a zip with METADATA, WHEEL and RECORD), so

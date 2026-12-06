@@ -444,7 +444,7 @@ ecuio_status_t elm327_port_open_os(const char* name, uint32_t serial_baud,
                                    ecuio_elm327_port_t* out, char* why,
                                    uint32_t why_cap)
 {
-    /* A WiFi adapter's address (ADR-0026's appendix "WiFi over TCP") */
+    /* A WiFi adapter's address (ADR-0026) */
     if (elm327_tcp_address(name, strlen(name), nullptr, nullptr)) {
         return elm327_tcp_open(name, out, why, why_cap);
     }

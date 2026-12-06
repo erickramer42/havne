@@ -400,7 +400,7 @@ inline const char* socketcan_mode_word(uint32_t mode)
     }
 }
 
-/* Whether a session may listen on the link (ADR-0032 section 2), in the order
+/* Whether a session may listen on the link (ADR-0032), in the order
  * the refusals are checked */
 enum class socketcan_verdict {
     ok,
@@ -433,14 +433,14 @@ inline socketcan_verdict socketcan_judge(const socketcan_link& l,
     return socketcan_verdict::ok;
 }
 
-/* Whether a controller must be in one-shot mode to send (ADR-0040
- * section 2): yes. Without it, a frame no node acknowledges is sent
- * again forever at error-passive, never bus-off (ADR-0040's appendix of
+/* Whether a controller must be in one-shot mode to send (ADR-0040):
+ * yes. Without it, a frame no node acknowledges is sent
+ * again forever at error-passive, never bus-off (ADR-0040 of
  * 2026-11-02, the desk bus) */
 constexpr bool SOCKETCAN_SEND_NEEDS_ONE_SHOT = true;
 
-/* Whether a session that requests may send through the link (ADR-0040
- * section 2), in the order the refusals are checked */
+/* Whether a session that requests may send through the link (ADR-0040),
+ * in the order the refusals are checked */
 enum class socketcan_send_verdict {
     ok,
     not_can,            /* neither a CAN controller nor vcan */
@@ -494,7 +494,7 @@ inline socketcan_send_verdict socketcan_judge_sender(const socketcan_link& l,
     return socketcan_send_verdict::ok;
 }
 
-/* Why a session won't listen on the link (ADR-0032 section 2), with the
+/* Why a session won't listen on the link (ADR-0032), with the
  * commands that make it one it would, into out; "" for ok. Only the modes
  * its driver offers are named, when the kernel says which. */
 inline void socketcan_refusal(const socketcan_link& l, socketcan_verdict v,
@@ -545,8 +545,8 @@ inline void socketcan_refusal(const socketcan_link& l, socketcan_verdict v,
     }
 }
 
-/* Why a requesting session won't send through the link (ADR-0040
- * section 2), with the commands that make it one it would, into out;
+/* Why a requesting session won't send through the link (ADR-0040),
+ * with the commands that make it one it would, into out;
  * "" for ok. Only the modes its driver offers are named, when the
  * kernel says which. */
 inline void socketcan_send_refusal(const socketcan_link& l,

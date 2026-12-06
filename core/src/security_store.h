@@ -2,8 +2,8 @@
 //             platform
 // Testing: UNIT: SecurityStoreTest (test_core); FUZZ: fuzz_security_store
 //
-// The file that keeps security-access attempts across sessions (ADR-0066
-// section 2.3): for each vehicle, module address and level, how many
+// The file that keeps security-access attempts across sessions (ADR-0066):
+// for each vehicle, module address and level, how many
 // attempts failed since the last right key, the UTC second its delay last
 // started, and a mark for an attempt that began and whose end was never
 // written. The host names the file; core reads and writes it whole.

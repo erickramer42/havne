@@ -107,7 +107,7 @@ std::string one_line(const char* text)
  * them. The label is CSV-quoted, so a comma or a quote in it reads
  * back, and a line break is a space, keeping the label within its 27
  * bytes. A label can't start a formula: the set's validator refuses one
- * that would (ADR-0049 section 8), so none reaches a file. key is the
+ * that would (ADR-0049), so none reaches a file. key is the
  * signal's key.
  */
 std::string label_lines(const ecuio_signal_set_t* set,
@@ -127,7 +127,7 @@ std::string label_lines(const ecuio_signal_set_t* set,
     return lines;
 }
 
-/* ADR-0027 section 2's rule, in core: ASCII letters and digits, space,
+/* ADR-0027's rule, in core: ASCII letters and digits, space,
  * '-', '_', '.', and every character past ASCII kept whole; runs of
  * spaces made one; at most 40 characters; no dot or space at the end */
 std::string reduce_label(const char* label)

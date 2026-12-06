@@ -2,7 +2,7 @@
 // Testing: UNIT: JsonTest, HealthTest (test_core); FUZZ: fuzz_json
 //
 // A strict JSON reader (RFC 8259) for the files core reads: signal files
-// (ADR-0051 section 1) and what their loader and importers build on. Not
+// (ADR-0051) and what their loader and importers build on. Not
 // public ABI. UTF-8 bytes in, a small DOM out: every value keeps the line
 // and column it starts at, and every object member its key's, so a reader
 // of the DOM can say "line 12, column 9: unknown key 'scael'". Objects

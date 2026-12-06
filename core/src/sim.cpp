@@ -675,7 +675,7 @@ ecuio_status_t ecuio_sim_load_recording(const std::string& path,
         while (read_line(f.get(), line, &too_long, &torn)) {
             ++line_no;
             if (torn) {
-                break; /* a write cut short: left out (ADR-0049 section 7) */
+                break; /* a write cut short: left out (ADR-0049) */
             }
             const char* why = nullptr;
             if (too_long) {

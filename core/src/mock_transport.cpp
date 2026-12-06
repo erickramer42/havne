@@ -112,7 +112,7 @@ bool take_channels(ecuio_mock_transport* t, const ecuio_signal_set_t* set)
  * on the first, an ECU listing no data PID on each other), hands the
  * session each one's support report and keeps the set's PIDs the engine
  * ECU answers, which the worker sends: core lists the set's other
- * Service 01 signals as unsupported (ADR-0039 section 6), so a front end
+ * Service 01 signals as unsupported (ADR-0039), so a front end
  * says they aren't sent rather than waiting for them. The engine is the
  * caller's to drop after: nothing is asked again. BAD_URI, with its
  * detail, for a set that asks the engine ECU more than a module's most:

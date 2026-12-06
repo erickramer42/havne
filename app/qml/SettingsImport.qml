@@ -8,7 +8,7 @@ pragma ComponentBehavior: Bound
 Item {
     required property SettingsPage host
 
-    // One Import (ADR-0064 Q4): a package goes in as it is, a signal
+    // One Import (ADR-0064): a package goes in as it is, a signal
     // file waits for As a new plugin or Into one of the user's own, an
     // OBDb set shows its report first
     // The file read and not yet kept: null, { kind: "signals", name, id,
@@ -161,14 +161,14 @@ Item {
         return p !== undefined && p.variants.indexOf(id) >= 0 ? qsTr("replaces %1").arg(id) : ""
     }
 
-    // An OBDb set imported (ADR-0051's appendix "the OBDb import in
-    // the app", ADR-0064 Q3)
+    // An OBDb set imported (ADR-0051 "the OBDb import in
+    // the app", ADR-0064)
     // The report of the set read and not yet kept (the bridge's map, null
     // for none) and the vehicle it was read for ("" for none)
     property var obdbReport: null
     property string obdbVehicle: ""
     // The year in the field came from a VIN, not the user: such a year
-    // never names the variant (ADR-0064 Q2)
+    // never names the variant (ADR-0064)
     property bool obdbYearFromVin: false
     // A list's rows shown at most, the rest counted: a set of thousands
     // of signals would otherwise lay out thousands of labels on a phone

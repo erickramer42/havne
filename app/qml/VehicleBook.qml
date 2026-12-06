@@ -9,8 +9,8 @@ import QtQml
 // unplotted, picks, own, vinMatches, baseline, unmigrated }], unmigrated,
 // migrated }: migrated lists the one-time steps applied to the book.
 // plotted and unplotted are the rows ticked past Live's default and
-// unticked from it (ADR-0039 section 8), each by its signal's key
-// (ADR-0065 section 9); a list kept by name is read as it stands and
+// unticked from it (ADR-0039), each by its signal's key
+// (ADR-0065); a list kept by name is read as it stands and
 // written by key at the next tick (SignalListModel::setPlotChoices).
 // picks are the plugin variants picked for the vehicle, by their profiles
 // (plugin.<id>.<variant>, or obd2 for its standard signals), in the order
@@ -18,9 +18,9 @@ import QtQml
 // the profile of the variant the vehicle's form writes, "" for none.
 // vinMatches are the variants' profiles the car's VIN matched when it was
 // last read, so the list marks them with no session. Never the VIN
-// (ADR-0027 section 3).
-// baseline is the folder of the vehicle's baseline recording (ADR-0049's
-// appendix of 2026-11-06), as the Recordings page names it, "" for none.
+// (ADR-0027).
+// baseline is the folder of the vehicle's baseline recording (ADR-0049),
+// as the Recordings page names it, "" for none.
 // unmigrated, on an entry or on the book, are the signal files the move
 // into the plugin store left behind, each { sha256, name, words } with
 // kept false when its bytes are only in the earlier version's folder; the
@@ -497,7 +497,7 @@ QtObject {
         return setBaseline(doc, "")
     }
 
-    // A connect's URI, kept for an adapter session only (ADR-0027 section 1)
+    // A connect's URI, kept for an adapter session only (ADR-0027)
     function rememberUri(doc, uri) {
         if (!isAdapterUri(uri))
             return doc
@@ -511,7 +511,7 @@ QtObject {
         })
     }
 
-    // ADR-0027 section 4: the VIN key settles which vehicle this is. Returns
+    // ADR-0027: the VIN key settles which vehicle this is. Returns
     // { doc, outcome, label, previous }: outcome "same", "learned",
     // "switched" or "new"; label the vehicle the VIN names; previous the
     // one picked, "" for none. The pick never changes: the session reads

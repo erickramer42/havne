@@ -32,7 +32,7 @@ Item {
         ++host.picksPart.storeRev
     }
 
-    // Copy to my plugin (ADR-0064 Q8): the variant into a new plugin of
+    // Copy to my plugin (ADR-0064): the variant into a new plugin of
     // the user's own (into "") or one of theirs
     function copyVariantTo(row, into) {
         host.picksPart.signalNote = ""
@@ -235,7 +235,7 @@ Item {
     }
 
     // The signal files the move into the plugin store left behind
-    // (ADR-0064 Q6): the picked vehicle's, then the book's own, each
+    // (ADR-0064): the picked vehicle's, then the book's own, each
     // { sha256, name, words, kept, loose }
     readonly property var unmigratedRows:
         (host.pickedVehicle !== null && host.pickedVehicle.unmigrated !== undefined
@@ -287,7 +287,7 @@ Item {
 
     // The VIN's matches
     // The session's matches kept on the vehicle its VIN identified, so
-    // they are marked with no session (ADR-0052's appendix of 2026-11-13);
+    // they are marked with no session (ADR-0052);
     // only that vehicle's: a replay of another car names none
     function noteVinMatches() {
         if (host.pickedVehicle === null || host.pickedVehicle.vinKey === ""

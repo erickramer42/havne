@@ -3,7 +3,7 @@
 //          (test_signals), c_abi_merge
 //
 // What a loaded signal file says of how its set is made up (signals.h,
-// ADR-0065 section 9): its modules as its "ecus" entries name them, a
+// ADR-0065): its modules as its "ecus" entries name them, a
 // merged set's parts, each def's part and the keys it replaced, the keys
 // a file needs from another, and the notes its load left. Each call only
 // reads, so any thread may make it while the file lives.

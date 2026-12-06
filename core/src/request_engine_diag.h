@@ -69,7 +69,7 @@ inline void ecuio_engine_diag_push_values(const ecuio_request_engine* e,
 
 /* A freeze-frame value's reply, 42 <pid> 00 <data>, read as the Service
  * 01 reply 41 <pid> <data> it mirrors, through each diag_set def of the
- * PID (ADR-0037 section 4) */
+ * PID (ADR-0037) */
 inline void ecuio_engine_diag_take_value(const ecuio_request_engine* e,
                                          ecuio_channel_diagnostics_t& d,
                                          const uint8_t* data, uint16_t len)

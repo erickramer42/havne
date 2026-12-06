@@ -15,7 +15,7 @@ GaugeBase {
     property real segmentGap: 3
     property var scaleMarks: [0, 25, 50, 75, 100]   // value units; [] hides the scale
     // Standing up (segments stacked from the bottom, the scale beside) and
-    // the scale's ticks on or off (ADR-0057 section 1)
+    // the scale's ticks on or off (ADR-0057)
     property bool vertical: false
     property bool marks: true
 

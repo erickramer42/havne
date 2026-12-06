@@ -5,7 +5,7 @@
 // The folder the app keeps its stores in, as QStandardPaths'
 // AppDataLocation gives it for the organization and application "Havne"
 // (app/main.cpp), so havne-cli's --consent-store defaults to the app's own
-// consent.json (ADR-0066's appendix of 2026-11-23). HAVNE_SETTINGS_DIR
+// consent.json (ADR-0066). HAVNE_SETTINGS_DIR
 // first, as the app takes it; then %APPDATA%/Havne/Havne on Windows,
 // ~/Library/Application Support/Havne/Havne on macOS, and
 // $XDG_DATA_HOME/Havne/Havne (~/.local/share when unset) elsewhere.

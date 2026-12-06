@@ -188,7 +188,7 @@ inline std::string clean(const std::string& s, size_t max, bool* cut)
     return t;
 }
 
-/* Text a spreadsheet won't run as a formula (ADR-0049 section 8): its
+/* Text a spreadsheet won't run as a formula (ADR-0049): its
  * leading '=', '+', '-' and '@' dropped, with the spaces between them,
  * so what's left starts with neither; true when any was */
 inline bool unformula(std::string* s)

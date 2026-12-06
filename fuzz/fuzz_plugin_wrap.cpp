@@ -99,7 +99,7 @@ answer drop(const std::string& packed, const char* variant)
 /* A wrap's or a put's refusal judged by the file's own load (alone_s,
  * alone_words, alone): the loader's refusal comes back in its words, and
  * a merged set loads and is refused as one, since one source would stand
- * for every part's (ADR-0065 section 9). False for any other file */
+ * for every part's (ADR-0065). False for any other file */
 bool refused_for_the_file(const answer& a, const ecuio_signal_file_t* alone,
                           ecuio_status_t alone_s,
                           const std::string& alone_words)

@@ -2,7 +2,7 @@
 // Testing: UNIT: ComputedTest, SignalTablesTest (test_signals); CoreTest
 //          (test_core); FUZZ: fuzz_computed
 //
-// A computed def's program (ADR-0051 section 5, ecuio_computed_t in
+// A computed def's program (ADR-0051, ecuio_computed_t in
 // signals.h): the checker the validator runs once, and the stack
 // machine the worker runs per frame, which allocates nothing. Every
 // step is exact or correctly rounded under IEEE 754, so a program gives
@@ -267,7 +267,7 @@ inline bool ecuio_computed_run(const ecuio_computed_t& program,
 }
 
 /* Whether program has no value whatever its other inputs are while the
- * inputs in gone (bit k for input k) have none (ADR-0062 section 3): a
+ * inputs in gone (bit k for input k) have none (ADR-0062): a
  * push is its input's lack, a constant never lacks, if lacks with its
  * predicate or both branches, all and any with both parts, any other step
  * with either part. Each step's parts are judged apart, so a predicate

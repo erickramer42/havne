@@ -46,7 +46,7 @@ threads onto the GUI thread.
    core must build on a machine with no Qt. CI enforces this twice: a
    Qt-free job builds the core, and every configure fails if
    `ecuio-core` links a `Qt*::` target
-   ([ADR-0001](adr/0001-qt-free-core-c-abi.md)).
+   ([ADR-0001](adr/core.md)).
 2. **The UI receives final display values.** Decoding, scaling and
    units live in the core, so there is one decode path and QML can't
    drift from it. Transports encode requests; they never decode.
@@ -68,7 +68,7 @@ threads onto the GUI thread.
 | Step | Where | Thread |
 |---|---|---|
 | 1. The transport produces a frame (the mock's 50 ms tick, a recording's row when its time comes, a J2534 read, an ELM327 reply's lines reassembled, or a SocketCAN read) | `mock_transport.cpp`, `replay_transport.cpp`, `j2534_worker.cpp`, `elm327_worker.cpp`, `socketcan_transport.cpp` | transport worker |
-| 2. The session hands it to every registered callback, from a snapshot of the callback list; then it decodes the frame against the profile's set and hands one batch of values, stamped with the frame's time, to each values callback ([ADR-0024](adr/0024-decode-on-the-worker.md)); a recording session also puts the frame and its values into its recorder's ring, which the recorder's thread writes to the folder ([ADR-0049](adr/0049-recordings-in-core.md)); each pull queue a caller opened gets a copy of the frame, or of its values, which the caller reads on its own thread ([ADR-0053](adr/0053-python-bindings.md)); a session with a set of conditions attached judges each batch of values against it, on the frame's own time, and an armed recorder opens its window from the events ([ADR-0063](adr/0063-conditions.md)) | `ecuio_session_dispatch_callbacks` | transport worker |
+| 2. The session hands it to every registered callback, from a snapshot of the callback list; then it decodes the frame against the profile's set and hands one batch of values, stamped with the frame's time, to each values callback ([ADR-0024](adr/core.md)); a recording session also puts the frame and its values into its recorder's ring, which the recorder's thread writes to the folder ([ADR-0049](adr/recordings.md)); each pull queue a caller opened gets a copy of the frame, or of its values, which the caller reads on its own thread ([ADR-0053](adr/clients.md)); a session with a set of conditions attached judges each batch of values against it, on the frame's own time, and an armed recorder opens its window from the events ([ADR-0063](adr/clients.md)) | `ecuio_session_dispatch_callbacks` | transport worker |
 | 3. The bridge copies the frame (4120 bytes; its payload is inline) and posts it, unless 1000 frames are already in flight; the batch's values go straight into the bridge's staging, under a lock, so a frame dropped at the cap keeps its values | `SessionBridge::onFrame`, `onValues` | transport worker |
 | 4. The frame log gets a row (a ring of the newest 10k plain rows, the hex formatted only when shown) | `handleFrameInternal` | GUI |
 | 5. Every 100 ms the staging is swapped out: each signal's window (newest, lowest and highest, at their frames' times) goes into the signal model; link health and the recording's state are polled | coalesce timer | GUI |
@@ -78,37 +78,37 @@ threads onto the GUI thread.
 - **Snapshot dispatch:** a callback can register or unregister
   callbacks without deadlocking. A callback must never close or
   destroy its session, because both join the worker it's running on
-  ([ADR-0002](adr/0002-callback-pair-identity-snapshot-dispatch.md)).
+  ([ADR-0002](adr/core.md)).
   The other side of the snapshot: a dispatch already under way can
   call a callback once more after its unregister returns, so its
   `user_data` stays valid until close returns (`core.h`).
 - **Backpressure:** it bounds frames *in flight*, never a lifetime
   count, so a fast bus drops frames rather than freezing the stream
-  ([ADR-0003](adr/0003-backpressure-bounds-in-flight-frames.md)). A
+  ([ADR-0003](adr/core.md)). A
   dropped frame misses the frame log, and its values, staged from the
   worker, don't. The recording misses neither: core writes it from the
   worker, before the bridge's callbacks.
 - **A plugin's module on the worker:** on a channel a conversation
   plugin's module is bound to, a requesting worker hands each frame to
   the module after the engine takes it, before step 2, and steps the
-  module each pass ([ADR-0066](adr/0066-conversation-tier-and-write-gates.md)'s
+  module each pass ([ADR-0066](adr/writes.md)'s
   appendix of 2026-11-22). A security access's seed and key reach the
   module whole and the recording cut (`core/src/access_cut.h`), and so
   are a memory read's bytes while a dump runs.
 - **Decode on the worker:** core runs the match and decode, so every
   front end gets values without a loop of its own, and the GUI thread's
   cost per frame doesn't grow with the profile
-  ([ADR-0024](adr/0024-decode-on-the-worker.md)).
+  ([ADR-0024](adr/core.md)).
 - **Coalescing:** values reach QML at 10 Hz whatever the bus rate,
   because a bus can outrun the screen
-  ([ADR-0005](adr/0005-coalesced-signal-updates.md)).
+  ([ADR-0005](adr/core.md)).
 - **One clock:** every transport stamps its frames, the request engine
   schedules, the recorder writes `host_us` and the model ages values on
   `ecuio_clock_us`, which keeps counting while the machine sleeps
   (`CLOCK_BOOTTIME` on Linux and Android, where `steady_clock` stops).
   A sleep is then a gap on Live and in a recording rather than the
   values on either side joined, and the bridge logs "Asleep for N s"
-  ([ADR-0033](adr/0033-session-time-counts-sleep.md)). Waits stay on
+  ([ADR-0033](adr/recordings.md)). Waits stay on
   `steady_clock`, the only clock the standard's waits take.
 
 ## Sessions, profiles and decode
@@ -119,14 +119,14 @@ decode.
 | URI | Transport | Default profile |
 |---|---|---|
 | `mock://[label][?profile=…]` | Mock, on every platform | `mock` |
-| `replay://<recording folder or frames.csv>[?query]` | Replay, on every platform ([ADR-0023](adr/0023-replay-transport.md)) | `raw` |
+| `replay://<recording folder or frames.csv>[?query]` | Replay, on every platform ([ADR-0023](adr/transports.md)) | `raw` |
 | `j2534://[vendor or DLL path][?query]` | J2534, Windows only | `obd2` |
-| `elm327://<port>[?query]` | An ELM327-compatible adapter on a serial port (`COM5`, `/dev/ttyUSB0`) or at a WiFi adapter's address (`192.168.4.1:23`), on every platform ([ADR-0026](adr/0026-elm327-transport.md)) | `obd2` |
-| `socketcan://<ifname>[?query]` | SocketCAN, Linux only ([ADR-0032](adr/0032-socketcan-listening.md), [ADR-0040](adr/0040-socketcan-requests-isotp.md)) | `raw` |
+| `elm327://<port>[?query]` | An ELM327-compatible adapter on a serial port (`COM5`, `/dev/ttyUSB0`) or at a WiFi adapter's address (`192.168.4.1:23`), on every platform ([ADR-0026](adr/elm327.md)) | `obd2` |
+| `socketcan://<ifname>[?query]` | SocketCAN, Linux only ([ADR-0032](adr/transports.md), [ADR-0040](adr/transports.md)) | `raw` |
 | any URI with `?profile=raw` | as above | `raw` (log only, no decode) |
-| any URI with `?profile=uds-generic&did=…` | as above | `uds-generic`: the DIDs the URI names, polled or scanned ([ADR-0020](adr/0020-uds-generic.md)) |
-| any URI with `?profile=user.<name>` | as above | a signal file's set, the user's own PIDs and DIDs ([ADR-0051](adr/0051-signal-files.md)) |
-| any URI with `?profile=plugin.<id>.<variant>` | as above | a plugin variant's set, its files merged ([ADR-0052](adr/0052-plugin-framework.md)) |
+| any URI with `?profile=uds-generic&did=…` | as above | `uds-generic`: the DIDs the URI names, polled or scanned ([ADR-0020](adr/requests.md)) |
+| any URI with `?profile=user.<name>` | as above | a signal file's set, the user's own PIDs and DIDs ([ADR-0051](adr/signals.md)) |
+| any URI with `?profile=plugin.<id>.<variant>` | as above | a plugin variant's set, its files merged ([ADR-0052](adr/clients.md)) |
 
 Every scheme shares one strict query grammar (`core/src/uri_query.h`).
 `ecuio_session_create` splits the query once and refuses any key the
@@ -134,7 +134,7 @@ scheme's transport doesn't take, before anything attaches; `mock://`
 takes `profile` and `did`, both core's, and `diagnose` for its ECU's
 trouble codes, and `replay://` adds `speed` (0.1 to 100, or `max`),
 `loop`, a stretch (`from`, `to`) and fault injection (`faults`, `seed`,
-[ADR-0041](adr/0041-replay-fault-injection.md)). `j2534://`,
+[ADR-0041](adr/transports.md)). `j2534://`,
 `elm327://` and `socketcan://` share the request keys (`filter`,
 `txid`, `poll`, `probe`, `identify`, `diagnose`, `pack`, `packframes`,
 `scan`, `gap`; the values are `core/src/request_params.h`) and derive
@@ -142,7 +142,7 @@ their channels and requests the same way (`core/src/request_setup.h`), so a run 
 each; `baud` is the CAN rate on all three, `j2534://` adds `flags`, and
 `elm327://` adds `serial`, the serial port's rate for a wired adapter.
 
-A **replay** plays a recording's `frames.csv` ([ADR-0017](adr/0017-session-recording.md))
+A **replay** plays a recording's `frames.csv` ([ADR-0017](adr/recordings.md))
 back through the frame API, each frame when the recording's own
 session time over the speed has passed, and stamped with that time.
 It holds only what the bridge received, never the requests, so it's
@@ -155,13 +155,13 @@ stops playback early with `ECUIO_ERR_RECORDING_CHANGED`, which the
 link state shows as `stopped`. A last row with no newline, a write cut
 short, is left out and counted in the session info.
 
-A **profile** is a named signal set ([ADR-0013](adr/0013-protocol-profiles.md)).
+A **profile** is a named signal set ([ADR-0013](adr/requests.md)).
 - **Signal defs:** each def says where its value sits in a frame
   (start byte, bit offset and length, value kind, byte order, scale,
   offset) and which frames it belongs to (message ID plus an optional
   mux key of up to 3 bytes). The decoder checks the def's kind and
   byte order before its bit parameters, and computes in `double`
-  ([ADR-0016](adr/0016-signal-definition-layout.md)).
+  ([ADR-0016](adr/signals.md)).
 - **The `obd2` set** also declares its CAN channel (requests to
   `0x7E0`, replies on `0x7E8`). Its defs carry Service 01 mux keys,
   so the J2534 and ELM327 transports derive both their receive filter
@@ -175,7 +175,7 @@ A **profile** is a named signal set ([ADR-0013](adr/0013-protocol-profiles.md)).
   once by the request engine beside the rotation, and the DIDs the ECU
   answers join it. The mock answers them, so the profile runs with no
   hardware.
-- **Signal files** ([ADR-0051](adr/0051-signal-files.md),
+- **Signal files** ([ADR-0051](adr/signals.md),
   [signal-files.md](signal-files.md)) are a user's own signals as
   JSON: core reads one from bytes through a strict parser
   (`core/src/json.h`), refuses everything it gets wrong with a line
@@ -200,14 +200,14 @@ A **profile** is a named signal set ([ADR-0013](adr/0013-protocol-profiles.md)).
   list; the app's Live row reads "Refused" with the code's name, and
   `havne-cli`'s `refused` line names the same. A replay has no support
   report, so it shows no refusal.
-- **Plugins' data tier** ([ADR-0052](adr/0052-plugin-framework.md),
+- **Plugins' data tier** ([ADR-0052](adr/clients.md),
   `plugin.h`): a package of signal files with one manifest, as a
   folder or packed into one file. Each variant, an ordered list of the
   package's files merged by signal key, registers as
   `plugin.<id>.<variant>`, and a VIN's manufacturer code and model year
   propose the variants that fit. A plugin can't be freed while a
   session decodes with one of its sets (`ECUIO_ERR_IN_USE`).
-- **Plugins' conversation tier** ([ADR-0066](adr/0066-conversation-tier-and-write-gates.md);
+- **Plugins' conversation tier** ([ADR-0066](adr/writes.md);
   built, inert in v0.9.0): a format 2 manifest may carry a WebAssembly
   module. Core checks its shape before a runtime loads it
   (`wasm_check.h`), runs it in a sandbox (`wasm_sandbox.h`: an
@@ -217,7 +217,7 @@ A **profile** is a named signal set ([ADR-0013](adr/0013-protocol-profiles.md)).
   talk door (`request_talk.h`). A security-access attempts' store
   (`security_store.h`) keeps the failed attempts and their delay across
   a restart. A module binds only behind the consent gate (`consent_gate.h`): a consent a person gave to the plugin's fingerprint and a front end applied, a `vcan` link or the test door; otherwise such a plugin is data only.
-- **Plugins' operation tier: the dump** ([ADR-0066](adr/0066-conversation-tier-and-write-gates.md)
+- **Plugins' operation tier: the dump** ([ADR-0066](adr/writes.md)
   section 4 and its appendices of 2026-11-26 and 2026-11-27; built, with
   no front end to start one yet): a format 3 manifest may declare a plan
   that copies a module's memory, read in the extended or the programming
@@ -281,12 +281,12 @@ The full reference is [j2534.md](j2534.md); the surrogate has its own,
   session's vendor calls are in the surrogate's session log. A file
   that isn't a DLL is refused before any spawn. The transport above
   doesn't know which surrogate it's on
-  ([ADR-0008](adr/0008-x86-surrogate-host.md),
-  [ADR-0025](adr/0025-one-j2534-backend.md)).
+  ([ADR-0008](adr/j2534.md),
+  [ADR-0025](adr/j2534.md)).
 - **The surrogate is single-threaded:** one request in, at most one
   vendor call, one reply out. Vendor calls are serialized by
   construction and no locks exist. A vendor status is data, never a
-  reason to exit ([ADR-0014](adr/0014-single-threaded-surrogate.md)).
+  reason to exit ([ADR-0014](adr/j2534.md)).
 - **Startup order is diagnostic:** the child connects the pipe
   *before* loading the DLL. So a handshake timeout means process
   startup stalled, an exit code names a failed load, and an
@@ -305,7 +305,7 @@ The full reference is [j2534.md](j2534.md); the surrogate has its own,
   so a non-ASCII install path loads.
 - **One worker loop** serves the profile's requests, a single
   `?poll=` PID (which outranks them), or passive listening. The
-  request engine ([ADR-0015](adr/0015-request-engine.md)) derives the
+  request engine ([ADR-0015](adr/requests.md)) derives the
   requests from the defs (`41 <PID>` asks for `01 <PID>`, `62 <DID>`
   for `22 <DID>`), keeps one request out per
   channel and sends the next when the reply is in, after a 100 ms wait
@@ -314,17 +314,17 @@ The full reference is [j2534.md](j2534.md); the surrogate has its own,
   request leaves only when the ECU says it isn't supported, never on
   silence. Beside the rotation, taking turns with it, each channel asks
   its ECU once what it is, the VIN and its identifiers
-  ([ADR-0021](adr/0021-vehicle-identification.md)), then its trouble
+  ([ADR-0021](adr/diagnostics.md)), then its trouble
   codes, readiness and freeze frame
-  ([ADR-0037](adr/0037-reading-trouble-codes.md)), for the activity
+  ([ADR-0037](adr/diagnostics.md)), for the activity
   log, the recording and the Diagnostics page; and, when the user
   confirms a clear there, its engine and vehicle speeds and then `04`,
   at 0 km/h unless the user confirms once more for a moving vehicle
-  ([ADR-0038](adr/0038-clearing-trouble-codes.md) and its appendix of
+  ([ADR-0038](adr/diagnostics.md) and its appendix of
   2026-11-01). `havne-cli clear <uri> --yes` runs the same clear from a
   script, each ECU at the report it wrote first.
 - **A focus narrows a running session** to picked signals
-  (`ecuio_session_set_focus`, [ADR-0056](adr/0056-analysis-log.md)
+  (`ecuio_session_set_focus`, [ADR-0056](adr/app.md)
   section 2): the engine's rotation on each channel asks only the picks'
   requests, while the probe, the DID scan, identification and diagnostics
   go on as before. The focus takes effect on the worker between two
@@ -333,7 +333,7 @@ The full reference is [j2534.md](j2534.md); the surrogate has its own,
   busy ECU: each channel starts a sweep of the picks at most that often,
   and only the rotation waits. A session that asks nothing (the mock, a
   replay, a listener) takes a focus and changes nothing.
-- **The extended session is on request** ([ADR-0060](adr/0060-extended-session-reads.md)):
+- **The extended session is on request** ([ADR-0060](adr/requests.md)):
   with `?session=03` on `uds-generic`, each module's `10 03` goes out
   first, and nothing else to that module until it answers. Tester present
   (`3E 00`) fills a quiet gap to keep the session past S3, a `7E` or `7F`
@@ -357,7 +357,7 @@ or the OBDX in its ELM mode, over a serial port that core opens itself
 (`\\.\COMn` on Windows, `termios` elsewhere), a WiFi adapter's TCP
 socket, or a link the app opens for it. A paired Bluetooth SPP
 adapter is a serial port on every desktop system, so core never touches
-a Bluetooth stack ([ADR-0026](adr/0026-elm327-transport.md)).
+a Bluetooth stack ([ADR-0026](adr/elm327.md)).
 
 - **A pure protocol layer** (`core/src/elm327_protocol.h`) turns bytes
   into lines and line kinds, parses frame lines by the addressing mode,
@@ -372,10 +372,10 @@ a Bluetooth stack ([ADR-0026](adr/0026-elm327-transport.md)).
   command outstanding for the whole adapter, since an ELM327 takes the
   next only after its prompt. A Service 01 request to one ECU whose
   reply fits one frame carries the response-count digit, so the adapter
-  returns as soon as the reply is in (ADR-0026's appendix of
+  returns as soon as the reply is in (ADR-0026 of
   2026-10-29).
 - **App-fed streams** (`stream.h`, `core/src/elm327_stream.cpp`,
-  [ADR-0028](adr/0028-app-fed-streams.md)) are the port for links only
+  [ADR-0028](adr/elm327.md)) are the port for links only
   the app's framework reaches: classic Bluetooth on Android, Bluetooth
   LE. The app registers a stream by name (`bt:<address>`), and
   `elm327://bt:<address>` runs through it. Core calls the app's `open`,
@@ -408,21 +408,21 @@ a Bluetooth stack ([ADR-0026](adr/0026-elm327-transport.md)).
 - **The adapter's memory is never written,** and no serial number is
   asked for.
 - **Passive listening:** a session with nothing to ask monitors with
-  `AT MA` (ADR-0026's appendix "passive listening"), which keeps the
+  `AT MA` (ADR-0026), which keeps the
   receive filter, so it hears its channels' IDs and never acknowledges.
   Five seconds with no line stop and restart it, which proves the
   adapter is there; `BUFFER FULL` flags the next frame
   `ECUIO_FRAME_FLAG_OVERFLOW`, as a J2534 driver's
   `ERR_BUFFER_OVERFLOW` does; closing stops it with a space. A session
   with no channel is refused at create.
-- **Not yet:** Bluetooth LE on iOS and the desktop (ADR-0028 step 5),
+- **Not yet:** Bluetooth LE on iOS and the desktop (ADR-0028),
   and the whole bus unfiltered.
 
 The full reference is [elm327.md](elm327.md).
 
 ## The simulated ECU
 
-`sim.h` is a car with no car ([ADR-0046](adr/0046-simulated-ecu.md)):
+`sim.h` is a car with no car ([ADR-0046](adr/transports.md)):
 the mock's drive cycle or canned values, or a recording's replies, with
 a second module, a signal file's or a plugin's DIDs, and faults on
 demand. On Linux `havne-cli sim <uri> --on <vcan>` answers requests on a
@@ -431,7 +431,7 @@ and returns each ECU's reply on the caller's clock (`ecuio_sim_ask`),
 which is how `havne-cli sim <uri> --elm327 tcp:<port>` serves it as an
 ELM327 adapter on a TCP port, on every desktop system, for Havne's own
 `elm327://127.0.0.1:<port>`, python-OBD and ELM327 apps
-([ADR-0055](adr/0055-elm327-emulator.md)).
+([ADR-0055](adr/elm327.md)).
 
 ## Link health
 
@@ -449,7 +449,7 @@ The bridge polls it on its 100 ms tick and maps it for the UI
 | `ECUIO_ERR_VEHICLE_TIMEOUT` | `quiet` | The adapter answers, but nothing arrives (debounced over ~1 s): no ECU awake on a bus that still acknowledges, as with the first vehicle's ignition off |
 | `ECUIO_ERR_REQUEST_FAILED` | `requests` | Writes fail while reads stay clean: nothing on the bus ACKs (the adapter on no live bus, or a bus fully asleep) |
 | `ECUIO_ERR_TRANSPORT_HARD_FAILURE` | `fault` | Reads fail: the adapter isn't answering |
-| `ECUIO_ERR_RECORDING_CHANGED` | `stopped` | A replay's file changed after it was opened, so playback stopped early ([ADR-0023](adr/0023-replay-transport.md)) |
+| `ECUIO_ERR_RECORDING_CHANGED` | `stopped` | A replay's file changed after it was opened, so playback stopped early ([ADR-0023](adr/transports.md)) |
 | no session | `disconnected` | |
 
 - **Why writes are judged apart from reads:** a quiet bus fails every
@@ -480,8 +480,8 @@ values. Each part links to the doc that holds its detail.
   `app/storemigration.h`). Its state, stateless statics and data-only
   test seams are its base classes in `app/bridgestate.h`,
   `app/bridgeformats.h` and `app/bridgeseams.h`. The bounds and the coalescing:
-  [ADR-0003](adr/0003-backpressure-bounds-in-flight-frames.md),
-  [ADR-0005](adr/0005-coalesced-signal-updates.md); the costs:
+  [ADR-0003](adr/core.md),
+  [ADR-0005](adr/core.md); the costs:
   [performance.md](performance.md).
 - **Pages get data through one singleton.** The `App` QML module (the
   pages, `Theme`, the bridge's registration) builds as the static
@@ -498,19 +498,19 @@ values. Each part links to the doc that holds its detail.
   dims ([user-guide.md](user-guide.md#read-live-values)).
 - **Display strings come from core:** each def's name, and the unit and
   decimal places `ecuio_display_convert` gives for the chosen unit
-  system ([ADR-0022](adr/0022-display-units.md)), so no page formats a
+  system ([ADR-0022](adr/signals.md)), so no page formats a
   value of its own. History and recordings keep the decoded values.
 - **Recording and viewing are core's**
-  ([ADR-0017](adr/0017-session-recording.md),
-  [ADR-0049](adr/0049-recordings-in-core.md)): one folder per connect
+  ([ADR-0017](adr/recordings.md),
+  [ADR-0049](adr/recordings.md)): one folder per connect
   holds every frame, each decoded value and the activity lines. The
   worker queues them into a ring and the recorder's thread writes the
   files, so a slow disk never holds the worker up and the frames the
   Activity page drops are recorded too. Reading, exports, imports, the
   health report and the analysis log are core's as well, with
   `havne-cli` and the Recordings page as two front ends
-  ([ADR-0054](adr/0054-exports-and-imports.md),
-  [ADR-0056](adr/0056-analysis-log.md),
+  ([ADR-0054](adr/recordings.md),
+  [ADR-0056](adr/app.md),
   [the command-line client](development.md#the-command-line-client),
   [user-guide.md](user-guide.md#view-and-export-a-recording)).
 - **Pages and navigation:** Home, Dashboard, Live, Diagnostics,
@@ -520,27 +520,27 @@ values. Each part links to the doc that holds its detail.
   Settings is the one place a session is connected: it composes the
   address and core judges it at connect
   ([user-guide.md](user-guide.md#connect)). Android's Back takes one
-  route across the pages ([ADR-0059](adr/0059-drive-view.md)).
+  route across the pages ([ADR-0059](adr/app.md)).
 - **Desktop and phone share the module;** the phone differs in its
   navigation and the Drive view. The Dashboard's pages are one JSON
   document per form, and a gauge names its signal by a reference that
   outlives the profile (`SignalHub`: `id:<n>` for a built-in def,
   `key:<k>` for a signal file's own)
-  ([ADR-0057](adr/0057-dashboards.md)). `Theme` resolves one of four
-  palettes from the look and Night ([ADR-0058](adr/0058-night-mode.md)),
+  ([ADR-0057](adr/app.md)). `Theme` resolves one of four
+  palettes from the look and Night ([ADR-0058](adr/app.md)),
   so every page shows a link state the same way.
 - **Preferences and vehicles:** Qt's `QSettings` under the product's
   name, or an ini file under `HAVNE_SETTINGS_DIR`
   ([development.md](development.md#everyday-tools)). A named vehicle is
   recognized by a salted hash of its VIN
-  ([ADR-0027](adr/0027-vehicle-profiles.md)) and names the plugin
+  ([ADR-0027](adr/app.md)) and names the plugin
   variant picked for it. Every import (a plugin, a signal file, an OBDb
   set) is kept as a plugin in the app's one store, a copy named by its
   SHA-256 ([plugins/README.md](../plugins/README.md#in-the-app),
-  [ADR-0064](adr/0064-one-store.md)).
+  [ADR-0064](adr/recordings.md)).
 - **On a phone,** a session keeps running in the background
   ([mobile-build.md](mobile-build.md#the-phone-in-the-background),
-  [ADR-0029](adr/0029-android-background-sessions.md)), and the phone's
+  [ADR-0029](adr/releases.md)), and the phone's
   Bluetooth reaches core as an app-fed stream ([ELM327](#elm327)).
 
 ## How it's verified

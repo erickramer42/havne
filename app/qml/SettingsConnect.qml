@@ -45,8 +45,7 @@ ColumnLayout {
             // ?poll= replaces the profile's PID rotation. Raw on an
             // adapter listens to the engine ECU, so ?poll= alone
             // asks it; under the obd2 default it also decodes.
-            // A WiFi adapter is typed: nothing lists it (ADR-0026's
-            // appendix "WiFi over TCP")
+            // A WiFi adapter is typed: nothing lists it (ADR-0026)
             placeholderText: qsTr("Address, e.g. mock://demo, elm327://COM5, "
                                   + "elm327://192.168.0.10:35000 or "
                                   + "j2534://Vendor?profile=raw&poll=0x0C")
@@ -114,7 +113,7 @@ ColumnLayout {
         }
     }
 
-    // Keep-awake (ADR-0033's appendix "the host kept awake while a
+    // Keep-awake (ADR-0033 "the host kept awake while a
     // session reads"): on by default and kept between runs; it changes
     // during a session too (off releases at once, on holds from the next
     // connect). On a phone it gates the session service's wake lock,

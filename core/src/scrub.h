@@ -1,6 +1,5 @@
 // File/layer: core/src/scrub.h | internal, C++17, Qt-free; what a scrubbed
-//             export leaves out, and the check of what it wrote (ADR-0054
-//             section 1)
+//             export leaves out, and the check of what it wrote (ADR-0054)
 // Testing: UNIT: ScrubTest, ScrubMaskTest, ExportTest, FolderExportTest,
 //          HealthTest (test_core)
 //
@@ -219,7 +218,7 @@ uint32_t check_bytes(const values& v, const uint8_t* p, size_t n);
 /* The words for a failed check: the class, never the value */
 const char* failed_words(uint32_t failed_class);
 
-/* A session's URI as a scrubbed file holds it (ADR-0054 section 1): its
+/* A session's URI as a scrubbed file holds it (ADR-0054): its
  * scheme, the authority as <path> (a replay's file, a J2534 DLL),
  * <label> (a mock's, the user's text) or <address> (a port, a host and
  * port, a Bluetooth stream, an interface), then only the query pairs

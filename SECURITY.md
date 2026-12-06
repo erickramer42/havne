@@ -89,7 +89,7 @@ Out of scope:
   can read, from an environment that only release tags and `main`
   deploy to, and whose certificate fingerprint is pinned in the
   repository and given in each release's notes
-  ([ADR-0030](docs/adr/0030-signed-android-releases.md),
+  ([ADR-0030](docs/adr/releases.md),
   [docs/packaging.md](docs/packaging.md#releases)).
 - **Android:** the app asks only for the permissions its features use
   (Bluetooth declared "never for location", notifications, a

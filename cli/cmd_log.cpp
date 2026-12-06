@@ -1,4 +1,4 @@
-// File/layer: cli/cmd_log.cpp | havne-cli, log (ADR-0056 section 7)
+// File/layer: cli/cmd_log.cpp | havne-cli, log (ADR-0056)
 // Testing: UNIT: CliLogRunTest, CliGoldenTest, CliUsageTest (ctest);
 //          CliLogTest, CliSummaryTest (test_cli)
 //
@@ -589,7 +589,7 @@ int log_end(Output& out, const cli::LogArgs& args, LogRun& r)
 
 } // namespace
 
-// The analysis log from the command line (ADR-0056 section 7): the
+// The analysis log from the command line (ADR-0056): the
 // session, the focus on the signals named (core asks those alone, as
 // often as the bus allows), a recorder attached before start so the
 // folder's header carries the focus, and a log line each period of

@@ -9,7 +9,7 @@ import QtQml
 // options }] }] }: a form is "phone" or "desktop", each stored as its
 // own text, and a page's cells are in order, placed by place().
 //
-// Format 1 is read and upgraded in memory (ADR-0057's appendix on the
+// Format 1 is read and upgraded in memory (ADR-0057 on the
 // six columns): its bounds are checked first, then a phone document's
 // spans are scaled to the 6 and 12 column grid and a desktop document
 // only takes the new number. The stored text is rewritten by the first
@@ -145,7 +145,7 @@ QtObject {
         return { doc: d, problem: "" }
     }
 
-    // The layout file (ADR-0057's appendix on the layout file)
+    // The layout file (ADR-0057)
     //
     // A layout file is the form's stored document with two more
     // document-level keys, which a stored text never holds: "form" (the
@@ -672,7 +672,7 @@ QtObject {
         return out
     }
 
-    // The lines of a joined panel (ADR-0057's appendix, section 3), as
+    // The lines of a joined panel (ADR-0057), as
     // { vertical, x, y, length } in grid squares: wherever two neighboring
     // squares belong to different cells and at least one of them is drawn.
     // A blank cell and an empty square draw nothing, so no line runs

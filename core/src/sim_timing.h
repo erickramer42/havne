@@ -3,7 +3,7 @@
 // Testing: UNIT: SimTimingTest, SimAskTest (test_obd2); HARNESS:
 //          SimCarBusTest (test_vcan); fuzz_sim
 //
-// The simulated ECU's reply timing (ADR-0046, ADR-0065 section 10):
+// The simulated ECU's reply timing (ADR-0046, ADR-0065):
 // the time from a request to a module's first frame, drawn from a
 // log-normal through two points (its median and its 99th percentile)
 // on a generator of the module's own; the time from the tester's Flow

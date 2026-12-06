@@ -185,7 +185,7 @@ palettes, the type, controls, buttons, zoom, accessibility). The QML tests fail 
 They read properties, not pixels.
 
 **Conditions and alerts.** Conditions
-([ADR-0063](adr/0063-conditions.md)): the loader's every refusal with its line, a focus keeping an
+([ADR-0063](adr/clients.md)): the loader's every refusal with its line, a focus keeping an
 attached condition's signals asked, and a recording's lost condition events counted by the reader,
 `view` and `info`, Python and the viewer.
 
@@ -265,7 +265,7 @@ requests and quiet states
   over ELM327 only.** Plugins' data tier is checked against the
   simulated car; `havne-cli log` and the app's Start log have read the
   test car through the MX+ and the VX over ELM327, and not through J2534
-  or SocketCAN ([ADR-0056](adr/0056-analysis-log.md)'s appendix "the log
+  or SocketCAN ([ADR-0056](adr/app.md) "the log
   on a car, over ELM327").
 
 - **What the scrub can't see, and what it can refuse.** A scrubbed
@@ -277,7 +277,7 @@ requests and quiet states
   ISO-TP (a counter byte first, say), isn't found unless one frame
   holds it whole. Text of the VIN alphabet that happens to hold a
   window is masked, and a message holding one is left out. ADR-0054's
-  appendix "the C API as built" and its note of 2026-11-22 list these
+  and its note of 2026-11-22 list these
   limits.
 
 - **The security store's flush and its writers.** No test shows the
@@ -321,7 +321,7 @@ requests and quiet states
   (docs/bench-sessions/2026-10-27-elm327-bench-2.md), and the vehicle
   session ran it over a Bluetooth COM port (the MX+) and the VX's USB
   port (docs/bench-sessions/2026-10-27-elm327-vehicle.md). The POSIX half runs
-  over a pseudo-terminal in CI ([ADR-0026](adr/0026-elm327-transport.md)
+  over a pseudo-terminal in CI ([ADR-0026](adr/elm327.md)
   section 8).
 - **The surrogate pipe's protections are tested on the pipe, not
   against another user.** `J2534PipeTest` checks the DACL, the one
@@ -472,7 +472,7 @@ requests and quiet states
   from the read rule, though: a short batch comes back with
   `STATUS_NOERROR`, not `ERR_TIMEOUT`. Another vendor can depart
   elsewhere, and only its own device can show it
-  ([ADR-0010](adr/0010-j2534-v0404-shared-types.md)).
+  ([ADR-0010](adr/j2534.md)).
 - **Discovery sees a seeded registry only in CI's coverage job.** On a
   machine with no vendors installed the discovery test checks only the
   shape of an empty result; `scripts/verify.sh` sets

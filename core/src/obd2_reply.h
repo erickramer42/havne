@@ -2,7 +2,7 @@
 // Testing: UNIT: Obd2ReplyTest, Obd2TableTest (test_obd2); CoreTest
 //          (test_core)
 //
-// A Service 01 positive reply's records (ADR-0039 Appendix A): J1979
+// A Service 01 positive reply's records (ADR-0039): J1979
 // lets one request carry up to six PIDs, and the ECU answers
 // 41 PID data PID data ..., each record as long as its PID's data. Core's
 // decode splits such a reply into its records and decodes each as if it

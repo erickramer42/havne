@@ -1,5 +1,5 @@
 // File/layer: core/src/recording_check.cpp | C++17, Qt-free; the frames
-//             check (ADR-0049 section 6)
+//             check (ADR-0049)
 // Testing: UNIT: RecordingCheckTest (test_core); FUZZ: fuzz_recording
 //
 // One pass: events.log first (whether its frame flags are complete, a
