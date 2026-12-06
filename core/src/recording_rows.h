@@ -5,7 +5,7 @@
 //          (kSparseTimes); FolderExportTest (the cond lines);
 //          FUZZ: fuzz_recording, fuzz_json, fuzz_export
 //
-// The rows of a recording as the reader parses them (ADR-0049 section 5):
+// The rows of a recording as the reader parses them (ADR-0049):
 // signals.csv's and markers.csv's CSV rows, events.log's header lines and
 // its activity lines. Pure and allocation-light, so the reader's one pass
 // and its fuzz target share one parser. A recording comes from anywhere:
@@ -39,7 +39,7 @@ namespace ecuio_recording_rows {
 constexpr size_t kRowMax = 32768;
 constexpr size_t kNameMax = 31; /* ecuio_signal_def_t's name, terminated */
 constexpr size_t kUnitMax = 15;
-/* The wide CSV's sweep (ADR-0056's appendix "a sparse column and the
+/* The wide CSV's sweep (ADR-0056 "a sparse column and the
  * sweep"): a column whose usual interval is over this many times the other
  * columns' paces no row; the CSV guess's note says so by its fill */
 constexpr uint64_t kSparseTimes = 16;
@@ -48,40 +48,40 @@ constexpr const char* kSignalsHeader = "host_us,signal,value,unit";
 constexpr const char* kMarkersHeader = "host_us,label";
 constexpr const char* kFormat2 = "ecuio session recording, format 2 (ADR-0049)";
 /* Format 2's shape, its signal lines' kind also "enum" and each enum
- * signal's labels on label lines (ADR-0049's appendix of 2026-11-05) */
+ * signal's labels on label lines (ADR-0049) */
 constexpr const char* kFormat3 = "ecuio session recording, format 3 (ADR-0049)";
 /* Format 4 keeps a signal's values, labels and picks under its key, and
- * a signal line gives the key before the name (ADR-0065 section 9) */
+ * a signal line gives the key before the name (ADR-0065) */
 constexpr const char* kFormat4 = "ecuio session recording, format 4 (ADR-0049)";
 constexpr size_t kLabelMax = 27; /* ECUIO_ENUM_LABEL_MAX */
 constexpr const char* kFormat1End = "session recording (ADR-0017)";
-/* Format 3's "signal file  signals.json,<SHA-256>" (ADR-0051 section
+/* Format 3's "signal file  signals.json,<SHA-256>" (ADR-0051
  * 4): the signal file the recording was decoded with, copied beside it */
 constexpr const char* kSignalFileKey = "signal file  ";
 constexpr const char* kSignalFileName = "signals.json";
 constexpr size_t kSha256Hex = 64;
-/* "plugin  <id>,<version>,<variant>" after it (ADR-0052 section 4): the
+/* "plugin  <id>,<version>,<variant>" after it (ADR-0052): the
  * plugin variant that decoded the recording, whose merged set the
  * signal file is; one line for each part of a merged set that is a
- * plugin's variant, in merge order (ADR-0065 section 9) */
+ * plugin's variant, in merge order (ADR-0065) */
 constexpr const char* kPluginKey = "plugin  ";
 /* "conversation  <id>,<version>,<SHA-256>,<rx> <rx> ..." after them
- * (ADR-0066 section 2.4): the plugin part whose code talked to the
+ * (ADR-0066): the plugin part whose code talked to the
  * session's modules, its module's hash, and the response IDs of the
  * channels it was bound to, in channel order */
 constexpr const char* kConversationKey = "conversation  ";
-/* "consent  <fingerprint>,<UTC second>" after it (ADR-0066's appendix of
+/* "consent  <fingerprint>,<UTC second>" after it (ADR-0066 of
  * 2026-11-23): the plugin's fingerprint, 64 hex digits, and the second
  * its consent was given; only for a part that talks with a consent
  * applied, never behind the test door or on a bus no car is on */
 constexpr const char* kConsentKey = "consent  ";
-/* "module  <rx>,<state>" (ADR-0065 step 5): a module not open when the
+/* "module  <rx>,<state>" (ADR-0065): a module not open when the
  * recording began, closed or no-room; the timed `module` lines say each
  * change after it */
 constexpr const char* kModuleKey = "module  ";
 /* "session  <rx>,03": a module whose extended session may be asked */
 constexpr const char* kSessionKey = "session  ";
-/* "conditions  conditions.json,<SHA-256>" after it (ADR-0063 section 8):
+/* "conditions  conditions.json,<SHA-256>" after it (ADR-0063):
  * the set of conditions the session judged, copied beside it */
 constexpr const char* kConditionsKey = "conditions  ";
 constexpr const char* kConditionsName = "conditions.json";
@@ -652,7 +652,7 @@ constexpr uint32_t kCondFired = 0x2;
 constexpr uint32_t kCondHeld = 0x8;
 constexpr size_t kConditionKeyMax = 31; /* ECUIO_CONDITION_KEY_MAX */
 
-/* A cond line's text (ADR-0063 section 8):
+/* A cond line's text (ADR-0063):
  * "<key>,<on|off>,<flags>,<value>,<term>,<host_us>,<t_us>". A key is 1 to
  * 31 of a-z, 0-9 and _, and no field is quoted. A flag word the reader
  * doesn't know and any field after the seventh are passed by, so a later

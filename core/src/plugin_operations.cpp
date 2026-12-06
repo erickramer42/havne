@@ -2,7 +2,7 @@
 // Testing: UNIT: PluginOperationTest (test_core), test_c_abi; FUZZ:
 //          fuzz_plugin_manifest
 //
-// The operation tier at load (ADR-0066 section 4, plugin.h): the
+// The operation tier at load (ADR-0066, plugin.h): the
 // manifest's "operations" read and judged into plans (operation_plan.h),
 // and their getters. A plan is data: nothing here sends or runs one.
 

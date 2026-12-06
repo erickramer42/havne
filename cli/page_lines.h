@@ -1,4 +1,4 @@
-// File/layer: cli/page_lines.h | havne-cli, plugins check's pages (ADR-0052's appendix on pages)
+// File/layer: cli/page_lines.h | havne-cli, plugins check's pages (ADR-0052)
 // Testing: UNIT: CliPluginTest (test_cli); goldens plugins-check-pages.jsonl
 //
 // A plugin's Dashboard pages as plugins check judges them: each page

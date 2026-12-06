@@ -1,7 +1,7 @@
 // File/layer: tests/test_plugin_least_core.cpp | C++17, Qt-free, every platform
 // Testing: UNIT: PluginWrapTest (test_signals)
 //
-// PluginWrapTest's cases for a plugin's requires.core (ADR-0064 Q1): the
+// PluginWrapTest's cases for a plugin's requires.core (ADR-0064): the
 // least core version the loaders work out for each row of least_core.h,
 // and what a wrap, a put and a drop write from it under another core.
 

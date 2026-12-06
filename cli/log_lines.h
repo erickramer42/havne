@@ -1,5 +1,5 @@
 // File/layer: cli/log_lines.h | havne-cli, the analysis log from the
-//             command line (ADR-0056 section 7)
+//             command line (ADR-0056)
 // Testing: UNIT: CliLogTest (test_cli); HARNESS: CliLogRunTest
 //          (tests/cli_log.py), CliUsageTest.Log*
 //
@@ -330,7 +330,7 @@ inline void log_line(Line& l, const LogReadout& r)
     l.ch('}');
 }
 
-// An armed log's recording lines (ADR-0063 section 7), judged at each read
+// An armed log's recording lines (ADR-0063), judged at each read
 // of the recorder's state: a window line when windows rose since the last
 // read (the newest window's folder), and an armed line once no window is
 // open, at the start too. Windows that open and close between two reads

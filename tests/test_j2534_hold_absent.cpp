@@ -225,6 +225,32 @@ struct BesideUnanswered {
 
 } // namespace
 
+TEST(J2534HoldTest, ASmallRotationWakesNoSoonerThanEightMisses)
+{
+    const auto woken_after = [](uint8_t rows, uint32_t misses) {
+        ecuio_request_engine e;
+        EXPECT_TRUE(ecuio_engine_init(&e, 1));
+        for (uint8_t k = 0; k < rows; ++k) {
+            const uint8_t did[3] = {0x22, 0x1E, k};
+            EXPECT_EQ(ecuio_engine_add(&e, 0, did, 3),
+                      ecuio_engine_add_result::added);
+            e.requests[e.count - 1].reply_frames = 1;
+            e.requests[e.count - 1].ran_out = 1;
+        }
+        EXPECT_EQ(e.chans[0].requests, uint32_t{rows});
+        j2534_hold h;
+        h.misses[0] = misses;
+        j2534_hold_answered(h, &e, 0);
+        return e.requests[0].ran_out == 0 && e.requests[0].reply_frames == 0;
+    };
+    for (const uint32_t m : {3u, 7u}) {
+        EXPECT_FALSE(woken_after(3, m)) << m << " waits in a row";
+    }
+    EXPECT_TRUE(woken_after(3, J2534_HOLD_ASLEEP_MISSES));
+    EXPECT_FALSE(woken_after(20, 19));
+    EXPECT_TRUE(woken_after(20, 20));
+}
+
 TEST(J2534HoldTest, RowsAModuleNeverAnswersHoldNoChosenRequestUntilItAnswers)
 {
     {

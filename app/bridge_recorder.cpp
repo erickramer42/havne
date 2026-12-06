@@ -150,9 +150,9 @@ ecuio_recorder_t* SessionBridge::openRecorder(ecuio_session_t* session,
         return fail(QStringLiteral("no Documents folder"));
     }
 
-    // The picked vehicle names an adapter's session only (ADR-0027 section 1):
+    // The picked vehicle names an adapter's session only (ADR-0027):
     // a mock or a replay isn't that car. Core reduces the label to what a
-    // folder's name may hold (ADR-0049 section 2).
+    // folder's name may hold (ADR-0049).
     const bool adapter =
         uri.startsWith(QStringLiteral("j2534://"), Qt::CaseInsensitive) ||
         uri.startsWith(QStringLiteral("elm327://"), Qt::CaseInsensitive);
@@ -191,9 +191,9 @@ ecuio_recorder_t* SessionBridge::openRecorder(ecuio_session_t* session,
         return fail(QString::fromUtf8(ecuio_last_error_detail()));
     }
     // The signal file decoding the session goes in as signals.json
-    // (ADR-0051 section 4): a vehicle's, its hash the store copy's name,
+    // (ADR-0051): a vehicle's, its hash the store copy's name,
     // or a plugin variant's files merged, with the plugin's line
-    // (ADR-0052 section 4), as havne-cli stream --plugin --record does
+    // (ADR-0052), as havne-cli stream --plugin --record does
     const ecuio_signal_file_t* file =
         fileOfSet(ecuio_session_signal_set(session));
     if (file != nullptr) {

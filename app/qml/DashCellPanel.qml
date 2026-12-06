@@ -8,7 +8,7 @@ import QtQuick.Layouts
 
 pragma ComponentBehavior: Bound
 
-// The Dashboard's panel for the selected cell (ADR-0057's appendix "edit
+// The Dashboard's panel for the selected cell (ADR-0057 "edit
 // mode as built"), which the page's panelHost loads
 
 GaugeCard {

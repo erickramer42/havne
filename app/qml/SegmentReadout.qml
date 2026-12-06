@@ -5,7 +5,7 @@ import QtQuick
 
 pragma ComponentBehavior: Bound
 
-// Digits of seven segments (ADR-0057 section 1), the unlit segments faint,
+// Digits of seven segments (ADR-0057), the unlit segments faint,
 // the unit beside, or under them and centered on a card where stacking draws
 // them larger. It has no scale to color, so it colors its digits by the
 // zones instead: lit in the gauge's accent, warm past warnFrom, danger past

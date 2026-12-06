@@ -180,8 +180,8 @@ TEST_F(SocketCanFaultTest, SilenceAndLateRepliesLeaveTheSessionInStep)
 
 /* An ECU gone quiet is VEHICLE_TIMEOUT, on which the worker judges a
  * link term at once, on the kernel's clock its frames count on, and a set
- * attached meanwhile at its next pass; the ECU's return ends it (ADR-0063
- * step 6) */
+ * attached meanwhile at its next pass; the ECU's return ends it (ADR-0063)
+ * */
 TEST_F(SocketCanRequestTest, AQuietEcuFiresALinkTermAndItsReturnEndsIt)
 {
     struct Events {

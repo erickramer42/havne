@@ -1,7 +1,7 @@
 // File/layer: tests/test_sim_gateway.cpp | C++17, Qt-free, every platform
 // Testing: UNIT: SimGatewayTest (test_obd2)
 //
-// The simulated gateway's routing (ADR-0046's appendix "a gateway node",
+// The simulated gateway's routing (ADR-0046,
 // core/src/sim_gateway.h and sim_gateway_route.h): the classes, the
 // route= grammar and its precedence, gateway= and behind= judged at
 // create, a refusal as the gateway's own reply, a withheld request

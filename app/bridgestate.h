@@ -74,7 +74,7 @@ struct BridgeState
     // so the last frames' values, queued behind their frames, are in by then
     bool m_replaySettling = false;
     bool m_replayFinished = false;
-    // The machine's slept count at the last tick (ADR-0033 section 6), and the
+    // The machine's slept count at the last tick (ADR-0033), and the
     // test seam's addition to it
     uint64_t m_sleptUs = 0;
     uint64_t m_sleptAddedForTesting = 0;
@@ -179,7 +179,7 @@ struct BridgeState
     QString m_conditionsProblem;
     bool m_conditionsFromRecording = false;
     QVariantMap m_alertLevels;
-    // The tone (ADR-0063 section 9): each condition's last tone on the
+    // The tone (ADR-0063): each condition's last tone on the
     // host clock, sized at the attach like the slots and kept by key
     static constexpr uint64_t ToneGapUs = 5000000;
     static constexpr uint64_t NoTone = UINT64_MAX;

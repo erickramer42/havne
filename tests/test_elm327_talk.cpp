@@ -2,7 +2,7 @@
 //             CI job (every platform)
 // Testing: HARNESS: Elm327TalkTest (test_elm327)
 //
-// A talk through an ELM327 session (ADR-0066 section 2.4), handed over by
+// A talk through an ELM327 session (ADR-0066), handed over by
 // the test seam (ecuio_session_test_talk), against the fake ELM327
 // (fake_elm327.h), whose engine ECU answers 27 as the simulated ECU does,
 // strict for these cases. An ELM327 sends a request of one frame, so a

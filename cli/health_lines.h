@@ -1,5 +1,5 @@
 // File/layer: cli/health_lines.h | havne-cli, a car's health as one
-//             scrubbed report (ADR-0054's appendix "the health report as
+//             scrubbed report (ADR-0054 "the health report as
 //             built")
 // Testing: UNIT: CliHealthTest (test_cli)
 //
@@ -165,7 +165,7 @@ inline bool parse_health(int argc, char** argv, HealthArgs& a, std::string* why)
     }
     a.options.out_path_utf8 = a.out;
     /* the CLI has no vehicle book: the caller names the baseline, as
-     * view's overlay does (ADR-0049's appendix "a vehicle's baseline") */
+     * view's overlay does (ADR-0049) */
     a.options.baseline_folder_utf8 = a.baseline;
     return true;
 }

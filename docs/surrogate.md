@@ -2,11 +2,11 @@
 
 The surrogate is the out-of-process host that loads a vendor J2534 DLL of
 the other architecture and relays the session's calls over a pipe
-([ADR-0025](adr/0025-one-j2534-backend.md)). This is its operational
+([ADR-0025](adr/j2534.md)). This is its operational
 detail; [j2534.md](j2534.md) covers the rest of the J2534 stack.
 
-[ADR-0008](adr/0008-x86-surrogate-host.md) covers the original design
-and [ADR-0014](adr/0014-single-threaded-surrogate.md) its current,
+[ADR-0008](adr/j2534.md) covers the original design
+and [ADR-0014](adr/j2534.md) its current,
 single-threaded shape.
 
 **Spawn.** The client opens the session log, finds the exe, and
@@ -96,7 +96,7 @@ the child's stdout/stderr and the client's own lines.
   measured. Set it at launch,
   or tick Record sessions in Settings, which sets it for the spawns it
   records unless it was set at launch
-  ([ADR-0017](adr/0017-session-recording.md)):
+  ([ADR-0017](adr/recordings.md)):
 
   ```
   OP_WRITE frame: status 0, tx 0x00000040, len 6: 00 00 07 E0 01 0C
@@ -182,7 +182,7 @@ This ordering makes the wire itself the diagnostic:
 - A failed handshake cancels the pending `ConnectNamedPipe` before the
   client releases its event and pipe.
 
-**One thread, one request at a time** ([ADR-0014](adr/0014-single-threaded-surrogate.md)).
+**One thread, one request at a time** ([ADR-0014](adr/j2534.md)).
 The child reads a request, makes at most one vendor call, writes the
 response and loops, so vendor calls are serialized by construction
 and no lock exists. The vendor status in each response is data: a

@@ -18,7 +18,7 @@
 #include <cstdint>
 #include <cstring>
 
-/* The kinds, in the order each frame meets them (ADR-0041 section 1) */
+/* The kinds, in the order each frame meets them (ADR-0041) */
 enum replay_fault_kind : uint8_t {
     REPLAY_FAULT_STALL = 0,
     REPLAY_FAULT_DROP,

@@ -1,7 +1,7 @@
 // File/layer: app/conditionstore.h | Qt6 Core, app layer, C++17
 // Testing: BRIDGE: BridgeTest (test_bridge)
 //
-// The app's one set of conditions (ADR-0063 decision 4): a condition file
+// The app's one set of conditions (ADR-0063): a condition file
 // (docs/condition-files.md) kept as conditions.json in the settings folder,
 // beside the plugin store. Every file is read by core's loader before it
 // is kept, so the app never holds one core refuses; a save writes a

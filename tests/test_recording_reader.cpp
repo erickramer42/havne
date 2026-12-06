@@ -285,7 +285,7 @@ TEST(RecordingTest, ABadRowIsRefusedWithItsLineNumber)
               "markers.csv line 2: host_us isn't a decimal count");
 }
 
-/* Format 3 (ADR-0049's appendix of 2026-11-05): an enum reads as a number
+/* Format 3 (ADR-0049): an enum reads as a number
  * with its labels beside it; a format 2 recording still reads as one */
 TEST(RecordingTest, AFormat3EnumHasItsLabelsAndFormat2StillReads)
 {

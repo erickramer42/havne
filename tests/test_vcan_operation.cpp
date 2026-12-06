@@ -3,7 +3,7 @@
 // Testing: HARNESS: SocketCanOperationTest (test_vcan)
 //
 // A plugin's dump run in a requesting socketcan:// session behind the
-// test door (ADR-0066 section 4), end to end on vcan0 against the strict
+// test door (ADR-0066), end to end on vcan0 against the strict
 // simulated ECU: the read's requests go out as ISO-TP sends of more than
 // a frame, the upload's blocks come back segmented, and the copy saved is
 // the simulated memory's bytes.

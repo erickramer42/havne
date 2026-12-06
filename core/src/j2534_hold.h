@@ -328,7 +328,7 @@ inline bool j2534_hold_extra_turn(const j2534_hold& h,
 }
 
 /* Whether the channels outside seg with something due at now outnumber
- * the free slots (ADR-0065 section 11) */
+ * the free slots (ADR-0065) */
 inline bool j2534_hold_slots_bind(const ecuio_request_engine* e, uint32_t seg,
                                   int64_t now_us)
 {

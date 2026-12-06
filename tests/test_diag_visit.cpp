@@ -2,7 +2,7 @@
 // Testing: UNIT: DiagVisitTest (a read of a closed module's codes opens it
 //          in the filter kept back, one module at a time, asks its pass and
 //          closes it after, and a clear of one: request_diag_visit.h;
-//          ADR-0065 step 5)
+//          ADR-0065)
 
 #include "case_rows.h"
 #include "module_codes_support.h"

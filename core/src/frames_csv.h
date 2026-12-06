@@ -114,7 +114,7 @@ inline uint64_t file_size(FILE* f)
 /* One line without its ending (LF or CRLF). False at the end of the file;
  * *too_long when the line doesn't fit kLineMax; *torn, when given, for the
  * file's last bytes with no newline after them: a write cut short (a
- * crash, a pulled cable, a power cut), which ADR-0049 section 7 drops and
+ * crash, a pulled cable, a power cut), which ADR-0049 drops and
  * counts rather than refuses. */
 inline bool read_line(FILE* f, std::vector<char>& buf, bool* too_long,
                       bool* torn = nullptr)

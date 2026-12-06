@@ -99,7 +99,7 @@ after it starts on the offscreen platform.
 
 `packaging/linux/make-core-packages.sh <version> [build dir] [out dir]`
 builds core and `havne-cli` in a core-only tree of its own and packs
-them ([ADR-0035](adr/0035-linux-downloads-sbom-reproducible.md)):
+them ([ADR-0035](adr/releases.md)):
 
 for the build machine's architecture (`dpkg --print-architecture`:
 `amd64` or `arm64`, the tarballs naming it `x86_64` or `aarch64`):
@@ -141,7 +141,7 @@ and `perf report` find the debug file by the binary's build ID.
 ## The SBOM
 
 `packaging/sbom.py` writes the release's SPDX 2.3 document
-(ADR-0035 section 5) from the component lists the build jobs write beside each
+(ADR-0035) from the component lists the build jobs write beside each
 download (`<download>.components.json`): `stage.ps1` (every DLL in the
 Windows folder, by its version resource; an unknown one fails the
 stage), `make-appimage.sh` (Qt and ICU from the kit, every other
@@ -161,7 +161,7 @@ A version tag publishes these downloads through
   Studio: the app, the x86 and x64 J2534 surrogates, the Qt runtime
   that windeployqt deploys, and the app-local Visual C++ runtime.
 - **Android arm64-v8a,** an APK for Android 12 or later, signed with
-  the release key ([ADR-0030](adr/0030-signed-android-releases.md)),
+  the release key ([ADR-0030](adr/releases.md)),
   so each release installs over the one before.
 - **Linux x86_64 and 64-bit ARM (aarch64),** for each the AppImage
   ([Linux: the AppImage](#linux-the-appimage)), and core alone as a deb
@@ -178,7 +178,7 @@ A version tag publishes these downloads through
   (`manylinux_2_35`: glibc 2.35 or later) and macOS arm64 (13.0 or
   later): the `havne` package with core's shared library, the Visual
   C++ runtime linked into it, and on Windows both J2534 surrogates
-  ([ADR-0053](adr/0053-python-bindings.md)). An `-rcN` tag's wheel is
+  ([ADR-0053](adr/clients.md)). An `-rcN` tag's wheel is
   `<version>rcN` (PEP 440).
 
 - **iOS arm64,** an unsigned `.ipa` for sideloading with the tester's
@@ -282,12 +282,12 @@ provenance over every file.
   removed, 2026-10-25). It writes the zip to `dist/` (git-ignored), with
 `New-ReproducibleZip`: entries in name order, each dated
 `SOURCE_DATE_EPOCH`, so two builds of one commit give the same bytes
-([ADR-0035](adr/0035-linux-downloads-sbom-reproducible.md)).
+([ADR-0035](adr/releases.md)).
 `packaging/windows/repro-compare.ps1 <rootA> <rootB>` compares two trees
 that each hold `build`, `build-win32` and `dist`.
   Beside it goes `havne-X.Y.Z-windows-x64-symbols.zip`, the four
   executables' PDBs from the trees that built them
-  ([ADR-0034](adr/0034-debug-symbols-and-probes.md)). The release fails
+  ([ADR-0034](adr/releases.md)). The release fails
   if one is missing, if an exe records anything but its PDB's file name
   (the job builds with `LINK=/PDBALTPATH:%_PDB%` in the environment,
   since CMake's Visual Studio generator can't pass the `%` through; a
@@ -406,7 +406,7 @@ it. The tag's input reaches no `run:` line except through `env`.
 
 Android installs an update only when it carries the same certificate
 as the app it replaces, so the release key is the app's identity for
-good ([ADR-0030](adr/0030-signed-android-releases.md)). It is made
+good ([ADR-0030](adr/releases.md)). It is made
 once:
 
 1. **The key:** a PKCS12 keystore with one RSA 4096 key, alias

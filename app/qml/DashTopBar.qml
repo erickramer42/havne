@@ -601,7 +601,7 @@ ColumnLayout {
     }
 
     // The desktop's link state: the dot and words, and the Night switch at
-    // their end (ADR-0058 section 6: a status with a tap)
+    // their end (ADR-0058: a status with a tap)
     Component {
         id: linkState
         RowLayout {

@@ -116,7 +116,7 @@ TEST(PluginTest, ANameThatMakesNoProfileIsRefused)
     }
 }
 
-// A variant's files together hold a car's signals (ADR-0065 section 6):
+// A variant's files together hold a car's signals (ADR-0065):
 // each data file keeps a data file's bound, the merged list a set's, each
 // ECU its module's requests, and the variant's one signal file reads back
 // only as a set's written copy

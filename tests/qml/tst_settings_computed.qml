@@ -1,6 +1,6 @@
 // File/layer: tests/qml/tst_settings_computed.qml | Qt Quick Test, QML tier
 // Testing: QML: QmlTest.settings_computed (test_qml)
-// The signal form's computed kind (ADR-0062's appendix of 2026-11-16): the
+// The signal form's computed kind (ADR-0062): the
 // expression checked as it is typed, the Insert list, the test values, Save
 // and the notes it says. Core judges; these cases pin what the form shows.
 

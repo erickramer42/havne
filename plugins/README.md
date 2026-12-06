@@ -4,7 +4,7 @@ A plugin's data tier is a package of signal files
 ([docs/signal-files.md](../docs/signal-files.md)) with one manifest
 that names the plugin, the cars it's for, the ECUs its files read and
 its variants, each an ordered list of its files merged by signal key
-([ADR-0052](../docs/adr/0052-plugin-framework.md)). Core loads a
+([ADR-0052](../docs/adr/clients.md)). Core loads a
 package from its folder or packed into one file, and each variant
 registers as the profile `plugin.<id>.<variant>`, which a URI's
 `?profile=` names.
@@ -24,7 +24,7 @@ stays with its author, never here.
 
 ## In the app
 
-The app takes a plugin in its packed form, one file named `<id>.havne-plugin.json`: the manifest with each data file inlined under `files` by its relative name, and no fixtures (ADR-0052 section 2). On Settings' Signals page, **Import...** reads it (a phone's `content://` file too) and keeps a copy named by its SHA-256 in the app's own folder, which is loaded at each start. Plugins are the app's, not one vehicle's: every variant of every plugin is a row of the Signals page and a profile, so an address naming one connects. With a vehicle picked, a press on a row picks that variant for the vehicle; the variants a plugin's `match` covers for the car's VIN (the connected car's, or one typed in the VIN lookup; the VIN itself is never stored) are listed first under "For this car:". The VIN only proposes: nothing is chosen for you. Importing an id already there replaces it (a plugin marked **Mine** is updated in place), and **Remove** deletes the copy; neither goes ahead while a session decodes with the plugin.
+The app takes a plugin in its packed form, one file named `<id>.havne-plugin.json`: the manifest with each data file inlined under `files` by its relative name, and no fixtures (ADR-0052). On Settings' Signals page, **Import...** reads it (a phone's `content://` file too) and keeps a copy named by its SHA-256 in the app's own folder, which is loaded at each start. Plugins are the app's, not one vehicle's: every variant of every plugin is a row of the Signals page and a profile, so an address naming one connects. With a vehicle picked, a press on a row picks that variant for the vehicle; the variants a plugin's `match` covers for the car's VIN (the connected car's, or one typed in the VIN lookup; the VIN itself is never stored) are listed first under "For this car:". The VIN only proposes: nothing is chosen for you. Importing an id already there replaces it (a plugin marked **Mine** is updated in place), and **Remove** deletes the copy; neither goes ahead while a session decodes with the plugin.
 
 ## Making a plugin with havne-cli
 

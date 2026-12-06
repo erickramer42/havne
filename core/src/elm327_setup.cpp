@@ -2,9 +2,9 @@
 //             platform (ADR-0026)
 // Testing: HARNESS: Elm327SessionTest (test_elm327)
 //
-// The adapter's setup (ADR-0026 section 3), run at attach and after
+// The adapter's setup (ADR-0026), run at attach and after
 // every reset or reopen, and the readings the session info takes from
-// it (ADR-0019, ADR-0026 section 7).
+// it (ADR-0019, ADR-0026).
 
 #include "elm327_transport.h"
 
@@ -32,7 +32,7 @@ void quote(const elm327_reader& r, char* out)
 
 } // namespace
 
-/* A contract command (ADR-0026 section 3): its answer must be OK. An answer
+/* A contract command (ADR-0026): its answer must be OK. An answer
  * that holds a reset's banner instead belonged to a reset still
  * finishing when the command went out (the MX+ on a new Bluetooth link
  * answered AT Z twice, the second time late), so the
@@ -125,7 +125,7 @@ setup_answer identify(transport* t, const char* cmd, char* version,
 } // namespace
 
 /* Whether the session asks nothing at all: it listens with AT MA
- * (ADR-0026's appendix "passive listening") */
+ * (ADR-0026) */
 bool asks_nothing(const transport* t)
 {
     return t->engine.count == 0 && t->engine.scan_count == 0 &&
@@ -133,7 +133,7 @@ bool asks_nothing(const transport* t)
                                    t->chan_count);
 }
 
-/* The setup's contract commands (ADR-0026 section 3), each answered before the
+/* The setup's contract commands (ADR-0026), each answered before the
  * next: a known state, then everything the framing rests on. Any
  * answer but OK refuses, so an adapter never runs half-configured. The
  * reset is sent twice at most: an adapter still monitoring the bus takes
@@ -285,7 +285,7 @@ ecuio_status_t run_probe(transport* t, ecuio_probe* p)
 
 namespace {
 
-/* A reading's first line that matches (ADR-0026 section 3): anything else,
+/* A reading's first line that matches (ADR-0026): anything else,
  * '?' included, means "not present", and nothing fails. */
 template <typename Match>
 bool reading(transport* t, const char* cmd, char* out, size_t cap,
@@ -312,7 +312,7 @@ bool read_battery(transport* t, uint32_t* mv)
                    });
 }
 
-/* The session info (ADR-0019, ADR-0026 section 7): what the session runs on,
+/* The session info (ADR-0019, ADR-0026): what the session runs on,
  * then the readings. A reading the adapter refuses leaves its flag
  * clear. */
 void describe_session(transport* t, const char* reset_version,

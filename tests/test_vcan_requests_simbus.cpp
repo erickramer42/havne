@@ -400,7 +400,7 @@ TEST_F(SimBusTest, TheSecondModulesPendingRepliesArrive)
     EXPECT_EQ(module.dropped, 0u) << "a 78 is no refusal";
 }
 
-/* ---- DIDs from a signal set (ADR-0046's appendix) ---- */
+/* ---- DIDs from a signal set (ADR-0046) ---- */
 
 namespace {
 

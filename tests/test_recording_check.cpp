@@ -340,7 +340,7 @@ struct Checked {
 
 } // namespace
 
-/* A log with a minimum time between sweeps (ADR-0056 section 4) is paced
+/* A log with a minimum time between sweeps (ADR-0056) is paced
  * on purpose: the gap limit is the default or the caller's plus the
  * minimum, tested at the boundary. A line no focus can have is none. */
 TEST(RecordingCheckTest, AMinimumTimeBetweenSweepsRaisesTheGapLimit)
@@ -378,7 +378,7 @@ TEST(RecordingCheckTest, AMinimumTimeBetweenSweepsRaisesTheGapLimit)
     }
 }
 
-/* Format 3 (ADR-0049's appendix of 2026-11-05) keeps format 2's lines:
+/* Format 3 (ADR-0049) keeps format 2's lines:
  * one events.log under either first line gives the same findings, its
  * frame flags, link and asleep lines read alike */
 TEST(RecordingCheckTest, AFormat3EventsLogReadsAsFormat2s)
@@ -409,7 +409,7 @@ TEST(RecordingCheckTest, AFormat3EventsLogReadsAsFormat2s)
     ASSERT_EQ(three.rc, ECUIO_OK) << ecuio_last_error_detail();
     EXPECT_EQ(three.found, two.found);
     EXPECT_EQ(three.summary.flags, two.summary.flags);
-    /* Format 4 (ADR-0065 section 9) keeps them too */
+    /* Format 4 (ADR-0065) keeps them too */
     std::string v4 = v2;
     v4.replace(0, first.size(), "ecuio session recording, format 4 (ADR-0049)");
     f.write("events.log", v4);

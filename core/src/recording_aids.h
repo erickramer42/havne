@@ -2,7 +2,7 @@
 //             header-only; no platform headers
 // Testing: UNIT: RecordingAidsTest, RecordingStretchesTest (test_core)
 //
-// The navigation aids' rules (ADR-0056's appendix "the navigation aids"):
+// The navigation aids' rules (ADR-0056):
 // pulls and cruises found in a recording's samples. Pure: the reader
 // (ecuio_recording_stretches) feeds each role signal's samples in time
 // order, one more on each side of the range for the cut flags, so the

@@ -1,8 +1,8 @@
 // File/layer: tests/test_core_merge.cpp | GTest, UNIT tier, headless CI job
 // Testing: UNIT: MergeSessionTest (test_core)
 //
-// ecuio_signal_file_merge where test_core holds the seam (ADR-0065
-// section 9): every allocation of a merge failed once, and a session on
+// ecuio_signal_file_merge where test_core holds the seam (ADR-0065):
+// every allocation of a merge failed once, and a session on
 // a merged set decoding a value from each part.
 
 #include "core_test_support.h"

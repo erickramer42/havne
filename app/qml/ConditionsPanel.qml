@@ -8,7 +8,7 @@ import App
 
 pragma ComponentBehavior: Bound
 
-// The viewer's Conditions panel (ADR-0063 section 10): each entry of the
+// The viewer's Conditions panel (ADR-0063): each entry of the
 // recording's conditionSpans, an ON span or a stretch with no new data
 // while OFF, by its start. A row asks the page to show it; the page owns
 // the view, the cursor and the pick, and draws the entries on the chart.

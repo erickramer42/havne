@@ -435,7 +435,7 @@ void learn_reply_length(transport* t, uint32_t c, int32_t r,
     }
 }
 
-/* Asks request r of channel c (ADR-0026 section 3): its header if another
+/* Asks request r of channel c (ADR-0026): its header if another
  * channel's is set, then the request (type_request), then the reply to
  * its prompt. A 0x22 request whose digit ended the reply before its
  * answer is taken back, so it's asked again with none. */
@@ -752,7 +752,7 @@ void serve_session(transport* t, worker_state& w)
 
 } // namespace
 
-/* The worker (ADR-0026 section 3): the request engine driven as the J2534
+/* The worker (ADR-0026): the request engine driven as the J2534
  * worker drives it, with one command outstanding for the whole adapter,
  * since an ELM327 takes the next command only after its prompt. Each
  * pass ends the waits that ran out, asks the channel holding the turn
@@ -761,7 +761,7 @@ void serve_session(transport* t, worker_state& w)
  * request's floor or wait, or, with nothing left to ask, for the idle
  * read's 100 ms, which counts toward quiet as J2534's passive reads do.
  *
- * Link health (ADR-0026 section 6, link_health.h): a reply with a channel's
+ * Link health (ADR-0026, link_health.h): a reply with a channel's
  * message is OK; NO DATA leaves the engine's wait to time the request
  * out; CAN ERROR and its kin, or '?', is a write that failed; a port
  * that fails, or no prompt within 5 s, is a hard failure, after which

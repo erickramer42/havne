@@ -1,4 +1,4 @@
-// File/layer: cli/layout_rules.h | havne-cli, DashboardBook's page, cell and document rules for a layout file (ADR-0057's appendix on the layout file)
+// File/layer: cli/layout_rules.h | havne-cli, DashboardBook's page, cell and document rules for a layout file (ADR-0057)
 // Testing: UNIT: CliLayoutTest (test_cli), the shared corpus tests/data/layouts
 
 #ifndef HAVNE_CLI_LAYOUT_RULES_H

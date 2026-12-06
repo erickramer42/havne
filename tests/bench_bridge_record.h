@@ -30,7 +30,7 @@
 
 namespace {
 constexpr int kRecordRounds = 5;
-constexpr double kMinBridgeRecordedShare = 0.9; // ADR-0049 section 9's 10%
+constexpr double kMinBridgeRecordedShare = 0.9; // ADR-0049's 10%
 constexpr double kMaxRecordedNs = 75.0; // dev: 42 to 47, Windows and Linux
 
 struct CoreRun {

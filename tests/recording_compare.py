@@ -2,7 +2,7 @@
 # Testing: UNIT, its own self-test (ctest RecordingCompareTest.SelfTest);
 #          then havne-cli's recording runs (CliRecordTest)
 #
-# Compares two recording folders (ADR-0049 section 9) on what doesn't
+# Compares two recording folders (ADR-0049) on what doesn't
 # depend on the run: frames.csv with host_us left out and timestamp_us
 # rebased to the first frame; signals.csv and markers.csv without host_us;
 # latency.csv without t_s; events.log's header without its times, core's

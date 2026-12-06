@@ -55,7 +55,7 @@ void build_around_needs(const parts& in, ecuio_signal_file& f);
 void settle_needs(const parts& in, const std::vector<entry>& entries,
                   const ecuio_signal_file& f, needs_pass& pass);
 
-/* Format 3's gates (signal_file_format3.cpp, ADR-0065 section 9).
+/* Format 3's gates (signal_file_format3.cpp, ADR-0065).
  * A format 3 set's signal at place, named as base_def: a second signal of
  * that name, and refused for a signal of a format 1 or 2 file, whose name
  * would replace the base def were its variant not format 3 */

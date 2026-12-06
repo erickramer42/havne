@@ -37,7 +37,7 @@ ColumnLayout {
         }
     }
 
-    // The minimum time between sweeps (ADR-0056 section 4): a requesting
+    // The minimum time between sweeps (ADR-0056): a requesting
     // session's pick and its logs take it at once; Main.qml stores it
     RowLayout {
         Layout.fillWidth: true

@@ -1,5 +1,5 @@
 // File/layer: core/src/elm327_listen.cpp | C++17, Qt-free, every
-//             platform (ADR-0026's appendix "passive listening")
+//             platform (ADR-0026)
 // Testing: HARNESS: Elm327SessionTest (test_elm327)
 //
 // A session with nothing to ask monitors with AT MA, which keeps the
@@ -15,7 +15,7 @@ namespace ecuio_elm327 {
 namespace {
 
 /* BUFFER FULL: the adapter dropped lines it couldn't send in time. The
- * next frame dispatched says so (ADR-0026's appendix "passive
+ * next frame dispatched says so (ADR-0026 "passive
  * listening"); the link's state is unchanged. */
 void note_overflow(transport* t)
 {

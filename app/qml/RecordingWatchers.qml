@@ -20,7 +20,7 @@ Item {
         onTriggered: root.host.chart.moving = false
     }
 
-    // The part in view's frames (ADR-0049's appendix "frames read back")
+    // The part in view's frames (ADR-0049)
     RecordingFrames { id: viewFrames }
     Timer {
         id: framesRefill

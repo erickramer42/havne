@@ -3,7 +3,7 @@
 #          test_signal_file, test_conditions, test_vcan, test_j2534
 #
 # A session (core.h) and what a script reads from it: frames, values and
-# condition events through pull queues (queue.h, ADR-0053 section 4),
+# condition events through pull queues (queue.h, ADR-0053),
 # never a callback, so
 # no Python runs on core's worker; its report, identity and support; a
 # recording of it (recording.h); its health report as it stands
@@ -210,11 +210,11 @@ class Stream:
 
 class Recorder:
     """A recording of a session (ADR-0049), opened before or after its
-    start (ADR-0056 section 3) and counting from then; it outlives the
+    start (ADR-0056) and counting from then; it outlives the
     session, so notes and marks go on until close(); state() says what it
     wrote and lost.
 
-    armed=True (ADR-0063 section 7) writes nothing until a condition of the
+    armed=True (ADR-0063) writes nothing until a condition of the
     session's set with record turns ON, then a folder per window, from its
     before ahead of the firing to its after past the last record condition
     turning OFF or stale; folder is the newest window's, "" before the
@@ -425,7 +425,7 @@ class Session(_Talk, _Run):
         Before or after start(). Every state starts off and stale. key:
         references bind through the session's own signal file or plugin
         variant. While a recording is open it is core's IN_USE: a
-        recording holds one set for its whole length (ADR-0063 section
+        recording holds one set for its whole length (ADR-0063
         12's step 7 decides a change of set within one). An event read
         more than KEPT_GENERATIONS attaches after its own has "" for a
         key."""
@@ -487,7 +487,7 @@ class Session(_Talk, _Run):
     def record(self, root, label=None, armed=False):
         """A recording of the session into a new folder under root, from
         now on: before start() it holds the whole session, after it the
-        analysis log of a run under way (ADR-0056 section 3), its times
+        analysis log of a run under way (ADR-0056), its times
         counted from this call; armed=True, a folder per window around
         the set's record conditions (Recorder). One recorder at a time: a
         second while one is open is core's INVALID_ARGUMENT; after close()
@@ -524,7 +524,7 @@ class Session(_Talk, _Run):
 
     def set_focus(self, signals, min_sweep_ms=0, default_pick=False):
         """Asks only the requests that carry these signals, until called
-        again (ADR-0056 section 2): ids, keys or names one signal has of
+        again (ADR-0056): ids, keys or names one signal has of
         the session's set, in any order; an empty list asks the whole set
         again. The picks run in the fast class, the rest wait, parked.
         Before or after start(); on mock:// and replay:// it changes
@@ -533,7 +533,7 @@ class Session(_Talk, _Run):
         is outside 0-65535 a ValueError; an id the set lacks, or a focus
         that leaves a requesting session nothing to ask, core's
         INVALID_ARGUMENT. min_sweep_ms: at least this long from one
-        sweep's start to the next's (ADR-0056 section 4), for a slow
+        sweep's start to the next's (ADR-0056), for a slow
         adapter or a busy ECU; 0, the default, is none. One that isn't
         an int (a bool isn't) or is below 0 is a ValueError; one past
         ECUIO_FOCUS_MIN_SWEEP_MAX_MS, or one with an empty list, core's
@@ -827,7 +827,7 @@ class Session(_Talk, _Run):
                            moving=False):
         """Asks the module of channel, or of each channel in a list, to
         clear its own trouble codes through UDS 14 with the group FF FF FF
-        (ADR-0038's appendix of 2026-11-29): its freeze frames and snapshots
+        (ADR-0038): its freeze frames and snapshots
         go and its readiness monitors start over. Physical channels only.
         The guards are clear()'s: reports is the codes report the script
         read (module_codes()'s, kept; a list beside a list), refused when

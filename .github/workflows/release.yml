@@ -241,7 +241,7 @@ jobs:
       # and verify.sh runs the cross-arch suite. LINK (read by link.exe
       # itself) makes each binary record only its PDB's file name, not
       # the runner's path; CMake's Visual Studio generator can't pass the
-      # % through (ADR-0034 section 1), and stage.ps1 checks it took.
+      # % through (ADR-0034), and stage.ps1 checks it took.
       - name: Build the x86 surrogate
         env:
           LINK: /PDBALTPATH:%_PDB%
@@ -502,7 +502,7 @@ jobs:
             systemtap-sdt-dev
 
       # rcc's embedded files and the squashfs take the commit's time, so
-      # a rebuild of the tag matches (ADR-0035 section 4)
+      # a rebuild of the tag matches (ADR-0035)
       - name: Date the build by the commit
         run: |
           t=$(git log -1 --format=%ct)
@@ -561,7 +561,7 @@ jobs:
       - name: Install the build's packages
         run: sudo apt-get update && sudo apt-get install -y systemtap-sdt-dev ninja-build dpkg-dev
 
-      # The commit's time, so a rebuild of the tag matches (ADR-0035 section 4)
+      # The commit's time, so a rebuild of the tag matches (ADR-0035)
       - name: Date the build by the commit
         run: echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
 
@@ -607,7 +607,7 @@ jobs:
 
   # The shared core alone, for the wheel: Qt 6.12 needs macOS 14.4, but
   # core needs nothing past 13.0, so this tree is core-only and the
-  # whole of it targets 13.0 (ADR-0053's appendix "the wheel as built").
+  # whole of it targets 13.0 (ADR-0053).
   # ci.yml's macos-build builds the app at Qt's own minimum; this build
   # is the only one at 13.0, which the rc's run checks
   macos:

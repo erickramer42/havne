@@ -1,5 +1,5 @@
 // File/layer: core/src/frame_decoder.cpp | C++17, Qt-free; a frame's decode
-//             against a set (ADR-0024 section 4)
+//             against a set (ADR-0024)
 // Testing: UNIT: CoreTest, RecordingFramesTest (test_core); FUZZ:
 //          fuzz_validate_set, fuzz_signal_file
 
@@ -24,7 +24,7 @@ bool is_text(const ecuio_signal_def_t& def)
  * Service 01 PID (a packed reply's records), or every other */
 enum class defs_of { all, records, rest };
 
-/* ADR-0039 section 6: def i's decode of a frame its key matched, for
+/* ADR-0039: def i's decode of a frame its key matched, for
  * ecuio_session_get_absent_signals: carried, or one more frame too
  * short for it (saturating at the threshold). Other failures say
  * nothing about the reply's length. */
@@ -188,7 +188,7 @@ void compute_chains(ecuio_frame_decoder& d, const ecuio_frame_t* frame,
     }
 }
 
-/* Appends each computed value a frame value feeds (ADR-0051 section 5).
+/* Appends each computed value a frame value feeds (ADR-0051).
  * Each input is its newest value no older than its bound at the frame's
  * time, else no value (NaN), which only the steps that read it see. A
  * set with no chain takes this one pass. */
@@ -223,7 +223,7 @@ void compute_values(ecuio_frame_decoder& d, const ecuio_frame_t* frame,
     }
 }
 
-/* The computed defs' plans (ADR-0051 section 5), from a set the
+/* The computed defs' plans (ADR-0051), from a set the
  * validator passed: each input's def index, age bound and, for a
  * computed input, its plan; then each plan's depth, settled in at most
  * ECUIO_COMPUTED_MAX_DEPTH passes, and the plans by depth */

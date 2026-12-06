@@ -2,8 +2,8 @@
 // Testing: none of its own: PickOnlyTest and Elm327SessionTest build
 //          their sessions on it
 //
-// A set that derives twice the requests a rotation holds (ADR-0065
-// section 3): two modules, each asked its most.
+// A set that derives twice the requests a rotation holds (ADR-0065):
+// two modules, each asked its most.
 
 #ifndef ECUIO_TESTS_CAR_SIZED_SET_H
 #define ECUIO_TESTS_CAR_SIZED_SET_H

@@ -2,7 +2,7 @@
 // Testing: UNIT: PluginPagesTest, PluginWrapTest (test_signals); FUZZ:
 //          fuzz_plugin_manifest
 //
-// The manifest's "pages" (ADR-0052's appendix on pages): the Dashboard
+// The manifest's "pages" (ADR-0052): the Dashboard
 // pages a plugin carries, each an ADR-0057 layout file of one page for one
 // form. Core checks the envelope (an object, "format" 2, a form, one page,
 // no "files") and writes the file out for the host; the page's cells are

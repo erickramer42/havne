@@ -1,7 +1,7 @@
 // File/layer: tests/test_signal_needs.cpp | C++17, Qt-free, every platform
 // Testing: UNIT: SignalNeedsTest (test_signals)
 //
-// A signal file's "needs" (ADR-0065 section 9, format 3): the keys its
+// A signal file's "needs" (ADR-0065, format 3): the keys its
 // expressions read that another file provides. Loaded alone, a computed
 // signal reading one is judged whole and then left out with a note, and
 // so is each signal computed from it.

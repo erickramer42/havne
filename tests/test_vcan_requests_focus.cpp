@@ -125,7 +125,7 @@ bool send_vin_past_a_burst(int fd, BurstGate& g, const char* vin,
  * be late (ASan on a loaded runner), and so can the kernel's stamps: a
  * run whose last Consecutive Frame went over 100 ms after the First
  * Frame, by the ECU's clock or by the stamps a listener reads (which a
- * starved CPU can put 200 ms late, ADR-0032's appendix "frames out of
+ * starved CPU can put 200 ms late, ADR-0032 "frames out of
  * order"), was late on the bus too, so it tests nothing and runs again,
  * three runs at most. So does a run whose
  * frames the bus carried out of order: vcan queues each frame on the
@@ -315,6 +315,20 @@ TEST_F(SocketCanRequestTest, AReplyOnTimeSurvivesAWorkerHeldUpMidMessage)
     EXPECT_EQ(r.text, fake_ecu::kVin);
 }
 
+TEST_F(SocketCanRequestTest, AReplyInTheSocketWhenThePassBeginsIsOnTime)
+{
+    HeldWorkerRun r;
+    for (int run = 0; run < 3 && !(r.on_time && r.in_order); ++run) {
+        BurstGate gate;
+        r = run_held_worker(&gate);
+    }
+    EXPECT_TRUE(r.segmented) << "the Consecutive Frames never went";
+    ASSERT_TRUE(r.on_time) << "the ECU's thread was late in three runs";
+    ASSERT_TRUE(r.in_order) << "the bus reordered the VIN in three runs";
+    EXPECT_EQ(r.outcome, ECUIO_IDENTITY_ANSWERED);
+    EXPECT_EQ(r.text, fake_ecu::kVin);
+}
+
 /* On the wire: every request is a Single Frame of 8 bytes to 0x7E0, and
  * each First Frame from 0x7E8 gets exactly one Flow Control frame, Clear
  * To Send with block size 0 and STmin 0, before its Consecutive Frames */
@@ -441,7 +455,7 @@ TEST_F(SocketCanRequestTest, AnUnprovenSessionIsProvenByQuietAfterItsEcho)
     EXPECT_NE(e, ECUIO_ERR_TRANSPORT_HARD_FAILURE);
 }
 
-/* The desk bus's adapter (ADR-0040's appendix of 2026-11-02): the frame
+/* The desk bus's adapter (ADR-0040): the frame
  * echoed, then the controller reported the missing ACK. An error frame
  * after the first echo, within the quiet time, halts the sending as one
  * before it does */

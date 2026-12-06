@@ -1,7 +1,7 @@
 // File/layer: tests/test_queue.cpp | GTest, UNIT tier, headless CI job
 // Testing: UNIT: QueueTest (test_core)
 //
-// The pull queue (ecuio/queue.h, ADR-0053 section 4 and its appendix
+// The pull queue (ecuio/queue.h, ADR-0053 and its appendix
 // "the pull queue as built"). Most cases feed a session that never
 // starts through ecuio_session_dispatch_callbacks, as RecorderTest does,
 // so every entry and drop is exact; the close cases run a mock:// worker
