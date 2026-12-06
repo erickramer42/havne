@@ -346,6 +346,7 @@ TEST(J2534SurrogateTest, ARepliesClaimPastTheWireIsRefused)
 TEST(J2534SurrogateTest, LateReadReplyIsDroppedAndLogged)
 {
     ecuio_j2534_sur_handle_t* h = nullptr;
+    EnvArm lenient("ECUIO_FAKE_LENIENT_READ", "1");
     {
         EnvArm arm("ECUIO_FAKE_READ_DELAY_MS", "1500");
         ASSERT_EQ(ecuio_j2534_sur_open(fake_dll_path(), fake_dll_arch(), &h), ECUIO_OK);
