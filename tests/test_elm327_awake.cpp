@@ -146,6 +146,11 @@ template <typename Fn> bool returns_while_held(Fn fn)
 
 std::atomic<int> g_port_open_at_release{-1};
 
+void note_the_port()
+{
+    std::lock_guard<std::mutex> g(fake_elm327::state().lock);
+    g_port_open_at_release = fake_elm327::state().open ? 1 : 0;
+}
 } // namespace
 
 TEST_F(Elm327AwakeTest, WhatEndsAHoldDuringItsTakeReturnsAtOnceAndWins)
@@ -198,6 +203,62 @@ TEST_F(Elm327AwakeTest, WhatEndsAHoldDuringItsTakeReturnsAtOnceAndWins)
     }
 }
 
+TEST_F(Elm327AwakeTest, TheCloseReleasesAfterTheDetach)
+{
+    {
+        SCOPED_TRACE("a live session holds until its close");
+        fake_elm327::installed fresh_fake;
+        AwakeSeam fresh_seam;
+        Session s;
+        ASSERT_EQ(s.create(uri()), ECUIO_OK) << ecuio_last_error_detail();
+        ASSERT_EQ(ecuio_session_keep_awake(s.s, ECUIO_AWAKE_SYSTEM, "a drive"),
+                  ECUIO_OK);
+        EXPECT_EQ(AwakeSeam::takes.load(), 1);
+        EXPECT_EQ(AwakeSeam::last_level.load(), 0u) << "a read's idle level";
+        EXPECT_EQ(AwakeSeam::why(), "a drive");
+        EXPECT_EQ(awake(s.s), ECUIO_AWAKE_SYSTEM);
+        s.start();
+        ASSERT_EQ(ecuio_session_close(s.s), ECUIO_OK);
+        EXPECT_EQ(AwakeSeam::releases.load(), 1);
+        EXPECT_EQ(awake(s.s), 0u);
+    }
+    {
+        SCOPED_TRACE("two sessions hold apart");
+        fake_elm327::installed fresh_fake;
+        AwakeSeam fresh_seam;
+        Session a;
+        ASSERT_EQ(a.create(uri()), ECUIO_OK) << ecuio_last_error_detail();
+        Session b;
+        ASSERT_EQ(b.create(uri()), ECUIO_OK) << ecuio_last_error_detail();
+        ASSERT_EQ(ecuio_session_keep_awake(a.s, ECUIO_AWAKE_SYSTEM, nullptr),
+                  ECUIO_OK);
+        ASSERT_EQ(ecuio_session_keep_awake(b.s, ECUIO_AWAKE_SYSTEM, nullptr),
+                  ECUIO_OK);
+        EXPECT_EQ(AwakeSeam::takes.load(), 2);
+        ASSERT_EQ(ecuio_session_close(a.s), ECUIO_OK);
+        EXPECT_EQ(AwakeSeam::releases.load(), 1);
+        EXPECT_EQ(awake(a.s), 0u);
+        EXPECT_EQ(awake(b.s), ECUIO_AWAKE_SYSTEM) << "the other's stays";
+    }
+    {
+        SCOPED_TRACE("the close releases after the detach");
+        fake_elm327::installed fresh_fake;
+        AwakeSeam fresh_seam;
+        Session s;
+        ASSERT_EQ(s.create(uri()), ECUIO_OK) << ecuio_last_error_detail();
+        ASSERT_EQ(ecuio_session_keep_awake(s.s, ECUIO_AWAKE_SYSTEM, nullptr),
+                  ECUIO_OK);
+        s.start();
+        g_port_open_at_release = -1;
+        AwakeSeam::on_release = &note_the_port;
+        ASSERT_EQ(ecuio_session_close(s.s), ECUIO_OK);
+        AwakeSeam::on_release = nullptr;
+        EXPECT_EQ(AwakeSeam::releases.load(), 1);
+        EXPECT_EQ(g_port_open_at_release.load(), 0)
+            << "released before the detach";
+    }
+}
+
 #if defined(_WIN32)
 
 TEST_F(Elm327AwakeTest, WindowsTakesARealRequest)
@@ -217,6 +278,34 @@ TEST_F(Elm327AwakeTest, WindowsTakesARealRequest)
 #elif defined(__linux__) && !defined(__ANDROID__)
 
 namespace {
+std::string inhibitors()
+{
+    FILE* p = popen("systemd-inhibit --list --no-pager 2>/dev/null", "r");
+    if (p == nullptr) {
+        return {};
+    }
+    std::string out;
+    char buf[512];
+    size_t n = 0;
+    while ((n = fread(buf, 1, sizeof buf, p)) > 0) {
+        out.append(buf, n);
+    }
+    pclose(p);
+    return out;
+}
+
+bool polkit_refused(const std::string& detail)
+{
+    for (const char* words :
+         {"logind: Access denied", "logind: Permission denied",
+          "logind: Interactive authentication required"}) {
+        if (detail.find(words) != std::string::npos) {
+            return true;
+        }
+    }
+    return false;
+}
+
 struct BusAddresses {
     std::string old_system, old_session;
     bool had_system = false, had_session = false;
@@ -250,6 +339,28 @@ struct BusAddresses {
     }
 };
 } // namespace
+
+TEST_F(Elm327AwakeTest, LogindListsTheHoldUntilTheClose)
+{
+    if (inhibitors().find("WHO") == std::string::npos) {
+        GTEST_SKIP() << "no logind here (systemd-inhibit can't list)";
+    }
+    AwakeSeam::off();
+    Session s;
+    ASSERT_EQ(s.create(uri()), ECUIO_OK) << ecuio_last_error_detail();
+    const char* why = "Elm327AwakeTest-logind";
+    const ecuio_status_t st =
+        ecuio_session_keep_awake(s.s, ECUIO_AWAKE_SYSTEM, why);
+    const std::string detail = ecuio_last_error_detail();
+    if (st != ECUIO_OK && polkit_refused(detail)) {
+        GTEST_SKIP() << "polkit refused this user the lock: " << detail;
+    }
+    ASSERT_EQ(st, ECUIO_OK) << detail;
+    const std::string held = inhibitors();
+    EXPECT_NE(held.find(why), std::string::npos) << held;
+    ASSERT_EQ(ecuio_session_close(s.s), ECUIO_OK);
+    EXPECT_EQ(inhibitors().find(why), std::string::npos);
+}
 
 TEST_F(Elm327AwakeTest, AWedgedBusRefusesInsideTheSecond)
 {

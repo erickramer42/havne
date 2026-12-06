@@ -52,6 +52,100 @@ Bytes last_session(const std::vector<Bytes>& sent)
 
 CASE_ROWS(programming_entry, Bench);
 
+CASE_ROW(programming_entry, a_programming_plan_from_default_never_sends_1003, b)
+{
+    ASSERT_NO_FATAL_FAILURE(b.start(from_default(programming_plan())));
+    EXPECT_FALSE(b.node.s.extended);
+    ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = b.until_ended();
+    ASSERT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
+    EXPECT_FALSE(has(b.sent, Bytes{0x10, 0x03}))
+        << "the plan's steps decide the path: 10 02 straight from default";
+    EXPECT_TRUE(has(b.sent, Bytes{0x10, 0x02}));
+    EXPECT_EQ(last_session(b.sent), (Bytes{0x10, 0x01}));
+    EXPECT_FALSE(b.node.s.programming) << "the run left its session";
+    EXPECT_FALSE(b.node.s.extended);
+
+    const std::vector<uint8_t> image =
+        session_operation::image_at(b.folder.at(v.name));
+    EXPECT_EQ(image, b.region(kCodeAt, kCodeBytes));
+    const dump_file_test::Dump copy =
+        dump_file_test::open_dump(b.folder.at(v.name));
+    ASSERT_NE(copy, nullptr);
+    ecuio_dump_range_t g{};
+    g.struct_size = sizeof g;
+    ASSERT_EQ(ecuio_dump_get_range(copy.get(), 0, &g), ECUIO_OK);
+    EXPECT_EQ(g.session, ECUIO_DUMP_SESSION_PROGRAMMING)
+        << "each range keeps its step's session";
+}
+
+CASE_ROW(programming_entry, a_programming_plan_leaves_by_the_reset_it_names, b)
+{
+    ASSERT_NO_FATAL_FAILURE(
+        b.start(from_default(programming_plan(R"("leave": "reset", )"))));
+    ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = b.until_ended();
+    ASSERT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
+    const auto reset =
+        std::find(b.sent.begin(), b.sent.end(), Bytes{0x11, 0x01});
+    ASSERT_NE(reset, b.sent.end());
+    EXPECT_EQ(std::find(b.sent.begin(), reset, Bytes{0x10, 0x01}), reset)
+        << "no 10 01 leave before it";
+    EXPECT_FALSE(b.node.s.programming);
+}
+
+CASE_ROW(programming_entry, a_cancel_in_the_programming_session_leaves_it, b)
+{
+    PlanShape plan = programming_plan();
+    plan.ident = false;
+    ASSERT_NO_FATAL_FAILURE(b.start(from_default(plan)));
+    for (uint16_t did = 0xD300; did < 0xD308; ++did) {
+        ASSERT_TRUE(ecuio_engine_scan_add(b.e.get(), 0, did));
+    }
+    ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
+    b.until_phase(ECUIO_OPERATION_PHASE_READING);
+    ASSERT_TRUE(b.node.s.programming);
+    ASSERT_EQ(ecuio_session_operation_cancel(b.s), ECUIO_OK);
+    const size_t canceled = b.sent.size();
+    b.until_phase(ECUIO_OPERATION_PHASE_LEAVING);
+    EXPECT_EQ(b.state().phase, ECUIO_OPERATION_PHASE_LEAVING);
+    const ecuio_operation_state_t v = b.until_ended();
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_CANCELED) << v.words;
+    EXPECT_EQ(last_session(b.sent), (Bytes{0x10, 0x01}));
+    for (size_t i = canceled; i < b.sent.size(); ++i) {
+        if (b.sent[i] == Bytes{0x10, 0x01}) {
+            break;
+        }
+        EXPECT_TRUE(b.sent[i][0] == 0x23 || b.sent[i][0] == 0x3E)
+            << "the hold stands until the session is left: "
+            << static_cast<int>(b.sent[i][0]);
+    }
+    EXPECT_FALSE(b.node.s.programming);
+    EXPECT_EQ(b.files(), std::vector<std::string>{});
+}
+
+CASE_ROW(programming_entry, a_programming_session_lost_is_never_entered_again,
+         b)
+{
+    ASSERT_NO_FATAL_FAILURE(b.start(from_default(programming_plan())));
+    size_t reads = 0;
+    b.script = [&reads](const Bytes& q, size_t, Answer* a) {
+        if (q[0] == 0x23 && ++reads == 2) {
+            a->frames = {nrc(0x23, 0x7F)};
+            return true;
+        }
+        return false;
+    };
+    ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = b.until_ended();
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_SESSION_LOST) << v.words;
+    b.passes(8);
+    EXPECT_FALSE(has(b.sent, Bytes{0x10, 0x03}))
+        << "the engine enters nothing of its own into a run's session";
+    EXPECT_EQ(b.count(0x10), 2u) << "10 02, then the leave's 10 01";
+    EXPECT_EQ(b.files(), std::vector<std::string>{});
+}
+
 CASE_ROW(programming_entry, an_entry_refused_or_unanswered_ends_in_its_words,
          fixture)
 {

@@ -118,6 +118,16 @@ constexpr uint32_t kConfirms[] = {
     ECUIO_CONFIRM_FLASH | ECUIO_CONFIRM_CLEAR_EVERY,
     ECUIO_CONFIRM_DUMP | ECUIO_CONFIRM_CLEAR_MODULES};
 
+size_t count(const std::string& text, const std::string& what)
+{
+    size_t n = 0;
+    for (size_t at = text.find(what); at != std::string::npos;
+         at = text.find(what, at + 1)) {
+        ++n;
+    }
+    return n;
+}
+
 std::vector<ecuio_consent_line_t> confirm_lines()
 {
     std::vector<ecuio_consent_line_t> out;
@@ -163,6 +173,24 @@ std::vector<ecuio_consent_line_t> every_line()
         out.push_back(l);
     }
     return out;
+}
+
+std::string hashed(const std::vector<ecuio_consent_line_t>& lines,
+                   const std::map<uint32_t, ecuio_consent_line_t>& left_out)
+{
+    std::map<uint32_t, ecuio_consent_line_t> by_id;
+    for (const ecuio_consent_line_t& l : lines) {
+        if (left_out.count(l.id) == 0) {
+            by_id[l.id] = l;
+        }
+    }
+    std::string all;
+    for (const auto& [id, l] : by_id) {
+        all += std::to_string(id) + '\x1f' + l.key + '\x1f' +
+               std::to_string(l.flags) + '\x1f' + l.heading + '\x1f' + l.text +
+               '\x1e';
+    }
+    return ecuio_sha256::hex_of(all.data(), all.size());
 }
 
 uint32_t set_of(const std::string& json)
@@ -469,6 +497,65 @@ CASE_ROW(words_move, a_plugins_set_follows_its_tier_and_its_plans_classes,
               ECUIO_ERR_NULL_ARGUMENT);
 }
 
+CASE_ROW(words_move, every_line_is_plain_keyboard_text, no_fixture)
+{
+    const char* british[] = {"co"
+                             "lour",
+                             "be"
+                             "haviour",
+                             "li"
+                             "cence",
+                             "pr"
+                             "ogramme",
+                             "an"
+                             "alys",
+                             "ce"
+                             "ntre",
+                             "or"
+                             "ganis",
+                             "fa"
+                             "vour",
+                             "re"
+                             "cognis",
+                             "ty"
+                             "re",
+                             "au"
+                             "thoris",
+                             "ho"
+                             "nour"};
+    for (const ecuio_consent_line_t& l : every_line()) {
+        for (const char* t : {l.key, l.text, l.heading}) {
+            const std::string s(t);
+            for (const char c : s) {
+                const auto u = static_cast<unsigned char>(c);
+                EXPECT_TRUE(u >= 0x20 && u <= 0x7E) << l.key << ": " << s;
+                EXPECT_TRUE(c != '<' && c != '&') << l.key;
+            }
+            EXPECT_EQ(s.find("--"), std::string::npos) << l.key;
+            for (const char* b : british) {
+                EXPECT_EQ(s.find(b), std::string::npos) << l.key << ": " << b;
+            }
+        }
+        EXPECT_FALSE(std::string(l.text).empty()) << l.key;
+        EXPECT_FALSE(std::string(l.key).empty());
+        const std::string text(l.text);
+        if (l.id == ECUIO_CONSENT_LINE_HAVNE_1 ||
+            (l.id >= ECUIO_CONSENT_LINE_ALLOW_CONVERSATION &&
+             l.id <= ECUIO_CONSENT_LINE_ALLOW_WRITE)) {
+            EXPECT_EQ(count(text, "{name}"), 1u);
+            EXPECT_EQ(count(text, "{version}"), 1u);
+        } else {
+            EXPECT_EQ(text.find('{'), std::string::npos) << l.key;
+        }
+        if (l.id == ECUIO_CONSENT_LINE_LOCKOUT_COUNT) {
+            EXPECT_EQ(count(text, "[K]"), 1u);
+            EXPECT_EQ(count(text, "[N]"), 1u);
+        } else {
+            EXPECT_EQ(text.find('['), std::string::npos) << l.key;
+        }
+    }
+}
+
 CASE_ROW(words_move, a_fill_puts_each_value_in_its_placeholder, no_fixture)
 {
     const char* text = "{name} {version}: [K] of [N], {name} again";
@@ -506,6 +593,23 @@ CASE_ROW(words_move, a_fill_puts_each_value_in_its_placeholder, no_fixture)
               ECUIO_ERR_NULL_ARGUMENT);
 }
 
+CASE_ROW(words_move, the_words_move_only_with_their_text_version, no_fixture)
+{
+    std::map<uint32_t, ecuio_consent_line_t> shown;
+    for (const ecuio_consent_line_t& l : consent_lines()) {
+        shown[l.id] = l;
+    }
+    EXPECT_EQ(ECUIO_CONSENT_TEXT_VERSION, 2u);
+    EXPECT_EQ(
+        hashed(consent_lines(), {}),
+        "d3885d1d698ba8248e45492b328fc9e5761d473b345c86e0e523462032ccbdbe")
+        << "a changed word a consent shows moves this hash and "
+           "ECUIO_CONSENT_TEXT_VERSION together";
+    EXPECT_EQ(
+        hashed(confirm_lines(), shown),
+        "dee5b7d73cd9a64cbab201d3a47ef8e81cb1025304517f890756cc64969ae830")
+        << "a confirmation's own words";
+}
 } // namespace
 
 TEST(ConsentLinesTest, TheWordsMoveOnlyWithTheirTextVersion)

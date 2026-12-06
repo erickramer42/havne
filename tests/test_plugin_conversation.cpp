@@ -33,6 +33,97 @@ using conversation_test::sha_of;
 
 CASE_ROWS(format2_with, case_rows::None);
 
+CASE_ROW(format2_with, the_least_group_takes_its_defaults, no_fixture)
+{
+    Made m;
+    m.group.budget.clear();
+    m.group.security.clear();
+    m.group.ecus = R"(["abs"])";
+    m.group.services = R"([{"sid": "19"}])";
+    Plugin p = load_packed(m.json());
+    ASSERT_NE(p, nullptr) << ecuio_last_error_detail();
+    const ecuio_plugin_conversation_t c = conversation_of(p.get());
+    EXPECT_EQ(c.budget, ECUIO_PLUGIN_BUDGET_MAX);
+    EXPECT_EQ(c.ecu_count, 1u);
+    EXPECT_EQ(c.service_count, 1u);
+    EXPECT_EQ(c.level_count, 0u);
+    const ecuio_plugin_conversation_ecu_t abs = ecu_of(p.get(), 0);
+    EXPECT_STREQ(abs.id, "abs");
+    EXPECT_EQ(abs.rx_id, 0x7EAu) << "an ECU no signal reads";
+}
+
+CASE_ROW(format2_with, each_bounds_own_value_loads, no_fixture)
+{
+    Made m;
+    conversation_test::all_32_ecus(m);
+    m.group.services =
+        R"([{"sid": "10", "sub": ["03"]}, {"sid": "19"}, {"sid": "22"}, )"
+        R"({"sid": "2A"}, {"sid": "27", "sub": ["01", "02", "03", "04", "05", )"
+        R"("06", "07", "08", "09", "0A", "0B", "0C", "0D", "0E"]}, )"
+        R"({"sid": "2C", "sub": ["01", "03"]}, {"sid": "3E", "sub": ["00"]}])";
+    std::string levels = "[";
+    for (int i = 0; i < 32; ++i) {
+        char level[224];
+        const std::string id = conversation_test::ecu_id(i / 2);
+        std::snprintf(
+            level, sizeof level,
+            R"({"ecu": "%s", "level": "%02X", "seed_bytes": %d, )"
+            R"("key_bytes": %d, "delay_ms": %d, "key_window_ms": %d})",
+            id.c_str(), 2 * (i % 7) + 1, i == 0 ? 1 : 255, i == 0 ? 1 : 58,
+            i == 0 ? 1000 : 3600000, i == 0 ? 50 : 4000);
+        levels += std::string(i > 0 ? ", " : "") + level;
+    }
+    m.group.security = levels + "]";
+    m.group.budget = "1";
+    Plugin p = load_packed(m.json());
+    ASSERT_NE(p, nullptr) << ecuio_last_error_detail();
+
+    const ecuio_plugin_conversation_t c = conversation_of(p.get());
+    EXPECT_EQ(c.budget, 1u);
+    ASSERT_EQ(c.ecu_count, 32u);
+    ASSERT_EQ(c.service_count, 7u);
+    ASSERT_EQ(c.level_count, 32u);
+    const ecuio_plugin_conversation_ecu_t last = ecu_of(p.get(), 31);
+    EXPECT_STREQ(last.id, "e31");
+    EXPECT_EQ(last.rx_id, 0x71Fu);
+    EXPECT_EQ(last.tx_id, 0x61Fu) << "the manifest's own request ID";
+    const ecuio_plugin_conversation_ecu_t longest = ecu_of(p.get(), 1);
+    EXPECT_EQ(std::string(longest.id, sizeof longest.id),
+              std::string(31, 'x') + std::string(1, '\0'))
+        << "an id of 31 characters, whole and ended";
+    ecuio_plugin_service_t s = service_of(p.get(), 4);
+    EXPECT_EQ(s.sid, 0x27);
+    ASSERT_EQ(s.sub_count, 14);
+    EXPECT_EQ(s.subs[0], 0x01);
+    EXPECT_EQ(s.subs[13], 0x0E);
+    EXPECT_EQ(s.flags, 0u) << "the last sub-function ends at the flags";
+    s = service_of(p.get(), 6);
+    EXPECT_EQ(s.sid, 0x3E);
+
+    ecuio_plugin_security_level_t l = level_of(p.get(), 0);
+    EXPECT_EQ(l.rx_id, 0x700u);
+    EXPECT_EQ(l.level, 0x01);
+    EXPECT_EQ(l.seed_bytes, 1);
+    EXPECT_EQ(l.key_bytes, 1);
+    EXPECT_EQ(l.delay_ms, 1000u);
+    EXPECT_EQ(l.key_window_ms, 50u);
+    l = level_of(p.get(), 1);
+    EXPECT_EQ(l.rx_id, 0x700u) << "a second level of one ECU";
+    EXPECT_EQ(l.level, 0x03);
+    l = level_of(p.get(), 31);
+    EXPECT_EQ(l.rx_id, 0x70Fu);
+    EXPECT_EQ(l.level, 0x07) << "a level number other ECUs have too";
+    EXPECT_EQ(l.seed_bytes, 255);
+    EXPECT_EQ(l.key_bytes, ECUIO_PLUGIN_KEY_MAX);
+    EXPECT_EQ(l.delay_ms, 3600000u);
+    EXPECT_EQ(l.key_window_ms, 4000u);
+
+    m.group.budget = "1000000";
+    Plugin most = load_packed(m.json());
+    ASSERT_NE(most, nullptr) << ecuio_last_error_detail();
+    EXPECT_EQ(conversation_of(most.get()).budget, ECUIO_PLUGIN_BUDGET_MAX);
+}
+
 Plugin load_data_only()
 {
     Made plain;

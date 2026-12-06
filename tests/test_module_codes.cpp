@@ -177,6 +177,33 @@ TEST(ModuleCodesTest, TheReadAsksOnlyTheTwoListsAndTakesItsTurn)
     CASE_ROWS_RUN(read_asks);
 }
 
+CASE_ROW(clear_reads, a_clear_waits_for_the_list_of_a_count_answered, fixture)
+{
+    static ecuio_request_engine e;
+    ecuio_engine_init(&e, 1);
+    e.rpm_module = 0;
+    ecuio_engine_diagnose(&e, ecuio_obd2_signal_set());
+    int64_t now = 0;
+    (void)drive(&e, &now, fake_reply);
+    ecuio_engine_read_codes(&e, 0, 0, 1);
+    EXPECT_EQ(e.chans[0].codes.report.flags, ECUIO_MODULE_CODES_READING);
+    EXPECT_EQ(e.chans[0].codes.report.generation, 1u) << "the start is news";
+    ASSERT_EQ(send_once(&e, 0, now), kCountAf);
+    (void)answer(&e, 0, codes_reply(kCountAf), now + 4 * kMs);
+    ecuio_channel_diagnostics_t d;
+    ecuio_engine_diagnostics(&e, 0, &d);
+    ASSERT_TRUE(ecuio_engine_clear(&e, 0, d.generation));
+    now = std::max(now + 5 * kMs, e.chans[0].next_send_us);
+    const std::vector<Bytes> sent =
+        requests_of(drive(&e, &now, stopped_with_codes));
+    ASSERT_GE(sent.size(), 5u);
+    EXPECT_EQ(sent[0], kListAf) << "the list before the clear";
+    EXPECT_EQ(sent[1], (Bytes{0x01, 0x0C}));
+    EXPECT_EQ(sent[2], (Bytes{0x04}));
+    EXPECT_EQ(sent[3], kCountAf) << "then read again whole";
+    EXPECT_EQ(sent[4], kListAf);
+}
+
 TEST(ModuleCodesTest, AClearReadsTheCodesAgain)
 {
     CASE_ROWS_RUN(clear_reads);

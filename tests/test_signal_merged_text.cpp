@@ -330,6 +330,53 @@ TEST(MergedTextTest, EveryRuleOfTheWrittenFormIsRefusedInItsWords)
               std::string::npos);
 }
 
+TEST(MergedTextTest, AFileWithNoPartsTakesNoneOfItsKeys)
+{
+    const std::string head =
+        R"({"havne_signals":3,"name":"T","source":{"name":"t"},)";
+    const std::string ecus = R"("ecus":[{"id":"pcm","rx":"7E8"}],)";
+    const struct {
+        std::string json;
+        const char* words;
+    } cases[] = {
+        {head + ecus + "\"signals\":[" + sig("x", "D100") + "]}",
+         "signal 'x''s \"part\" is a merged set's: a file with no \"parts\" "
+         "takes neither \"part\" nor \"replaced\""},
+        {head + ecus + "\"signals\":[" +
+             sig("x", "D100", R"(,"replaced":["y"])") + "]}",
+         "signal 'x''s \"replaced\" is a merged set's"},
+        {head + R"("ecus":[{"id":"pcm","rx":"7E8","part":0}],"signals":[)" +
+             sig("x", "D100", "") + "]}",
+         "ecu 'pcm''s \"part\" is a merged set's: a file with no \"parts\" "
+         "takes none"},
+    };
+    for (const auto& c : cases) {
+        const std::string words = refusal(c.json);
+        EXPECT_NE(words.find(c.words), std::string::npos)
+            << c.words << "\n  got: " << words;
+    }
+    std::string past = merged(kTwo, sig("x", "D100"));
+    past.replace(past.find(R"({"id":"pcm","rx":"7E8"})"), 23,
+                 R"({"id":"pcm","rx":"7E8","part":2})");
+    EXPECT_NE(
+        refusal(past).find("ecu 'pcm''s part takes a whole number from 0 to 1"),
+        std::string::npos)
+        << ecuio_last_error_detail();
+
+    File plain =
+        load(head + ecus + "\"signals\":[" + sig("x", "D100", "") + "]}");
+    ASSERT_NE(plain, nullptr) << ecuio_last_error_detail();
+    EXPECT_EQ(ecuio_signal_file_part_count(plain.get()), 0u);
+    const ecuio_signal_def_t* def = ecuio_signal_file_find(plain.get(), "x");
+    EXPECT_EQ(ecuio_signal_file_def_part(plain.get(), def),
+              ECUIO_SIGNAL_PART_NONE);
+    EXPECT_TRUE(replaced_of(plain.get(), def).empty());
+    ecuio_signal_source_t own{};
+    own.struct_size = sizeof own;
+    ASSERT_EQ(ecuio_signal_file_source(plain.get(), &own), ECUIO_OK);
+    EXPECT_EQ(own.flags, 0u);
+}
+
 TEST(MergedTextTest, TheGettersFollowTheirContracts)
 {
     File f = load(fixture());

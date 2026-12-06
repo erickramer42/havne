@@ -200,7 +200,155 @@ TEST(RequestEngineTest, IdentificationAloneRunsEveryTurnAndThenRests) {
 }
 
 namespace {
+CASE_ROWS(vin_flagged, case_rows::None);
+
+CASE_ROW(vin_flagged, the_vin_is_flagged_once_it_is_in_whatever_is_still_out,
+         no_fixture)
+{
+    const char vin[] = "FAKEJ2534VIN00001";
+    const char other[] = "1FAFAKE10M0000001";
+    ecuio_channel_identity_t id;
+    {
+        ecuio_request_engine e;
+        ecuio_engine_init(&e, 1);
+        ecuio_engine_identify(&e);
+        ecuio_engine_identity(&e, 0, &id);
+        EXPECT_EQ(id.flags, 0u);
+        int64_t now = 0;
+        ASSERT_NO_FATAL_FAILURE(send_ident_request(&e, 0, 0, now));
+        EXPECT_EQ(answer_ident(&e, 0, 0, reinterpret_cast<const uint8_t*>(vin),
+                               17, now + 4 * kMs),
+                  ecuio_reply::positive);
+        now += ECUIO_ENGINE_GAP_US;
+        ASSERT_NO_FATAL_FAILURE(send_ident_request(&e, 0, 1, now));
+        ecuio_engine_identity(&e, 0, &id);
+        EXPECT_EQ(id.flags, ECUIO_IDENTITY_VIN) << "in, the list not complete";
+        char text[ECUIO_VIN_TEXT_LEN];
+        ASSERT_EQ(ecuio_identity_vin(&id, text, sizeof text), ECUIO_OK);
+        EXPECT_STREQ(text, vin);
+    }
+    {
+        ecuio_request_engine e;
+        ecuio_engine_init(&e, 1);
+        ecuio_engine_identify(&e);
+        int64_t now = 0;
+        ASSERT_NO_FATAL_FAILURE(send_ident_request(&e, 0, 0, now));
+        now += ECUIO_ENGINE_WAIT_US;
+        ASSERT_TRUE(ecuio_engine_expire(&e, 0, now));
+        for (uint32_t i = 1; i < 9; ++i) {
+            ASSERT_NO_FATAL_FAILURE(send_ident_request(&e, 0, i, now));
+            EXPECT_EQ(answer_negative(&e, 0, ECUIO_IDENT_REQUESTS[i].bytes[0],
+                                      0x31, now + 4 * kMs),
+                      ecuio_reply::negative);
+            now += ECUIO_ENGINE_GAP_US;
+        }
+        ecuio_engine_identity(&e, 0, &id);
+        EXPECT_EQ(id.flags, 0u) << "no VIN answered yet";
+        ASSERT_NO_FATAL_FAILURE(send_ident_request(&e, 0, 9, now));
+        EXPECT_EQ(answer_ident(&e, 0, 9, reinterpret_cast<const uint8_t*>(vin),
+                               17, now + 4 * kMs),
+                  ecuio_reply::positive);
+        now += ECUIO_ENGINE_GAP_US;
+        ecuio_engine_identity(&e, 0, &id);
+        EXPECT_EQ(id.flags, ECUIO_IDENTITY_VIN) << "09 02 has its outcome";
+        for (uint32_t i = 10; i < ECUIO_IDENT_COUNT; ++i) {
+            ASSERT_NO_FATAL_FAILURE(send_ident_request(&e, 0, i, now));
+            EXPECT_EQ(answer_negative(&e, 0, 0x22, 0x31, now + 4 * kMs),
+                      ecuio_reply::negative);
+            now += ECUIO_ENGINE_GAP_US;
+        }
+        ecuio_engine_identity(&e, 0, &id);
+        EXPECT_EQ(id.flags, ECUIO_IDENTITY_COMPLETE | ECUIO_IDENTITY_VIN);
+
+        ecuio_engine_rescan(&e);
+        ecuio_engine_identity(&e, 0, &id);
+        EXPECT_EQ(id.list[0].outcome, ECUIO_IDENTITY_UNASKED);
+        EXPECT_EQ(id.flags & ECUIO_IDENTITY_VIN, 0u)
+            << "09 02 could still answer one of its own";
+        ASSERT_NO_FATAL_FAILURE(send_ident_request(&e, 0, 0, now));
+        EXPECT_EQ(answer_ident(&e, 0, 0,
+                               reinterpret_cast<const uint8_t*>(other), 17,
+                               now + 4 * kMs),
+                  ecuio_reply::positive);
+        ecuio_engine_identity(&e, 0, &id);
+        EXPECT_NE(id.flags & ECUIO_IDENTITY_VIN, 0u);
+        char text[ECUIO_VIN_TEXT_LEN];
+        ASSERT_EQ(ecuio_identity_vin(&id, text, sizeof text), ECUIO_OK);
+        EXPECT_STREQ(text, other) << "09 02's comes first";
+    }
+}
+
+ecuio_identity_item_t vin_item(uint8_t service, uint8_t key_hi, uint8_t key_lo,
+                               uint8_t outcome, const char* text)
+{
+    ecuio_identity_item_t it{};
+    it.request[0] = service;
+    it.request[1] = key_hi;
+    it.request[2] = key_lo;
+    it.length = service == 0x09 ? 2 : 3;
+    it.outcome = outcome;
+    const size_t n = strlen(text);
+    memcpy(it.text, text, n);
+    it.text_length = static_cast<uint8_t>(n);
+    return it;
+}
+
+CASE_ROW(vin_flagged, a_reports_vin_is_nine_oh_twos_then_f190s_once_it_is_in,
+         no_fixture)
+{
+    const auto pick = [](std::initializer_list<ecuio_identity_item_t> items) {
+        ecuio_channel_identity_t id{};
+        for (const ecuio_identity_item_t& it : items) {
+            id.list[id.items++] = it;
+        }
+        return ecuio_identity_vin_of(id);
+    };
+    const uint8_t A = ECUIO_IDENTITY_ANSWERED;
+    const char vin[] = "1FAFAKE10M0000001";
+    const char f190[] = "FAKEJ2534VIN00001";
+
+    ecuio_ident_vin v =
+        pick({vin_item(0x09, 0x02, 0, A, "1fa fake10m-0000001")});
+    EXPECT_TRUE(v.in);
+    EXPECT_STREQ(v.text, vin) << "letters and digits, upper case";
+
+    v = pick({vin_item(0x09, 0x02, 0, A, "1FAFAKE10M00000012"),
+              vin_item(0x22, 0xF1, 0x90, A, f190)});
+    EXPECT_TRUE(v.in) << "eighteen is no VIN; 09 02 has its outcome";
+    EXPECT_STREQ(v.text, f190);
+
+    v = pick({vin_item(0x09, 0x02, 0, A, "1FAFAKE10M000000"),
+              vin_item(0x22, 0xF1, 0x90, A, f190)});
+    EXPECT_STREQ(v.text, f190) << "sixteen is no VIN either";
+
+    v = pick({vin_item(0x09, 0x02, 0, ECUIO_IDENTITY_UNASKED, ""),
+              vin_item(0x22, 0xF1, 0x90, A, f190)});
+    EXPECT_FALSE(v.in);
+    EXPECT_STREQ(v.text, f190) << "ecuio_identity_vin still gives it";
+
+    v = pick({vin_item(0x09, 0x02, 0, ECUIO_IDENTITY_REFUSED, vin),
+              vin_item(0x22, 0xF1, 0x90, A, f190)});
+    EXPECT_TRUE(v.in);
+    EXPECT_STREQ(v.text, f190) << "a refusal's text isn't an answer";
+
+    v = pick({vin_item(0x22, 0xF1, 0x90, A, f190)});
+    EXPECT_TRUE(v.in) << "no 09 02 in the list";
+
+    v = pick(
+        {vin_item(0x09, 0x04, 0, A, vin), vin_item(0x22, 0xF1, 0x91, A, vin)});
+    EXPECT_FALSE(v.in) << "only 09 02 and F190 carry a VIN";
+    EXPECT_STREQ(v.text, "");
+
+    v = pick({vin_item(0x09, 0x02, 0, A, vin),
+              vin_item(0x22, 0xF1, 0x90, ECUIO_IDENTITY_UNASKED, "")});
+    EXPECT_TRUE(v.in) << "09 02's needs nothing of F190";
+}
 } // namespace
+
+TEST(RequestEngineTest, TheVinIsFlaggedOnceItIsInWhateverIsStillOut)
+{
+    CASE_ROWS_RUN(vin_flagged);
+}
 
 namespace {
 void identify_after_a_silent_walk(ecuio_request_engine* e, int64_t* now)

@@ -174,6 +174,41 @@ TEST(DumpExportTest, AVinAcrossTwoPiecesIsCounted)
 
 CASE_ROWS(other_call, Folders);
 
+CASE_ROW(other_call, an_export_never_replaces_a_file, f)
+{
+    const std::string bytes = file_of(record_of());
+    const std::string name = name_for(bytes);
+    const Dump d = open_dump(put(f.backups, name, bytes));
+    ASSERT_NE(d, nullptr);
+    put(f.out, name, "mine");
+    ecuio_dump_export_result_t result = fresh_result();
+    EXPECT_EQ(ecuio_dump_export(d.get(), ECUIO_DUMP_EXPORT_RESTORE,
+                                f.out.c_str(), nullptr, nullptr, &result),
+              ECUIO_ERR_LOAD_FAILED);
+    const std::string words = ecuio_last_error_detail();
+    EXPECT_EQ(words.rfind("the copy can't be put in place: ", 0), 0u) << words;
+    EXPECT_EQ(words.find(f.out), std::string::npos) << "no path in the words";
+    EXPECT_EQ(result.files, 0u);
+    EXPECT_EQ(result.struct_size, sizeof result);
+    EXPECT_EQ(read_bytes(f.out + "/" + name), "mine");
+    EXPECT_EQ(names_in(f.out), std::vector<std::string>{name});
+
+    const std::string second = bin_name(name, "00020000");
+    put(f.away, second, "mine too");
+    result = fresh_result();
+    EXPECT_EQ(ecuio_dump_export(d.get(), ECUIO_DUMP_EXPORT_IMAGE,
+                                f.away.c_str(), nullptr, nullptr, &result),
+              ECUIO_ERR_LOAD_FAILED);
+    EXPECT_EQ(std::string(ecuio_last_error_detail())
+                  .rfind("the export can't be put in place: ", 0),
+              0u)
+        << ecuio_last_error_detail();
+    EXPECT_EQ(result.files, 0u);
+    EXPECT_EQ(result.vin_runs, 0u);
+    EXPECT_EQ(names_in(f.away), std::vector<std::string>{second});
+    EXPECT_EQ(read_bytes(f.away + "/" + second), "mine too");
+}
+
 TEST(DumpExportTest, ACancelAnywhereLeavesNothing)
 {
     Folders f;
@@ -623,6 +658,30 @@ CASE_ROW(other_call, remove_takes_one_file_by_its_whole_name, f)
     EXPECT_EQ(ecuio_dump_remove(f.backups.c_str(), copy.c_str()),
               ECUIO_ERR_LOAD_FAILED)
         << "removed once";
+}
+
+TEST(DumpExportTest, RemoveRefusesALink)
+{
+    Folders f;
+    const std::string bytes = file_of(record_of());
+    const std::string copy = name_for(bytes);
+    ASSERT_EQ(ecuio_dump_import(put(f.away, "a.havnedump", bytes).c_str(),
+                                f.backups.c_str(), nullptr, 0),
+              ECUIO_OK);
+    const std::string target = f.backups + "/" + copy;
+    const fs::path link = fs::u8path(f.out + "/link.havnedump");
+    std::error_code ec;
+    fs::create_symlink(fs::u8path(target), link, ec);
+    if (ec) {
+        GTEST_SKIP() << "this account makes no link: " << ec.message();
+    }
+    EXPECT_EQ(ecuio_dump_remove(f.out.c_str(), "link.havnedump"),
+              ECUIO_ERR_LOAD_FAILED);
+    EXPECT_STREQ(ecuio_last_error_detail(), "it isn't a plain file");
+    EXPECT_TRUE(fs::is_symlink(link));
+    EXPECT_TRUE(read_only(target));
+    EXPECT_EQ(read_bytes(target), bytes);
+    fs::remove(link, ec);
 }
 
 #ifdef _WIN32

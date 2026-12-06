@@ -426,3 +426,37 @@ TEST(PluginOperationTest, AHelpersDfiAndStartOptionReadBack)
               ECUIO_OK);
     EXPECT_EQ(count, 0u) << "a bare 31 01 <rid>";
 }
+
+TEST(PluginOperationTest, AStartOptionIsOneTo16BytesAndADfiOneByte)
+{
+    Kernel k;
+    k.routine_extra = R"(, "option": "00112233445566778899AABBCCDDEEFF")";
+    ecuio_status_t s = ECUIO_ERR_NULL_ARGUMENT;
+    EXPECT_NE(load_packed(made(k).json(), &s), nullptr) << "16 bytes";
+    EXPECT_EQ(s, ECUIO_OK) << ecuio_last_error_detail();
+    for (const char* option :
+         {R"("")", R"("00112233445566778899AABBCCDDEEFF00")"}) {
+        k.routine_extra = std::string(R"(, "option": )") + option;
+        EXPECT_NE(why(k).find("'start''s option"), std::string::npos)
+            << option << ": " << why(k);
+    }
+    for (const char* option : {R"("A55")", R"("a55a")", R"("A5 5A")"}) {
+        k.routine_extra = std::string(R"(, "option": )") + option;
+        EXPECT_NE(why(k).find("takes pairs of hex digits"), std::string::npos)
+            << option << ": " << why(k);
+    }
+    k = Kernel();
+    k.routine_extra = R"(, "dfi": "01")";
+    EXPECT_EQ(why(k), "unknown key 'dfi' in a routine");
+    k = Kernel();
+    k.download_extra = R"(, "option": "A5")";
+    EXPECT_EQ(why(k), "unknown key 'option' in a download");
+    k = Kernel();
+    k.download_extra = R"(, "dfi": "0101")";
+    EXPECT_NE(why(k).find("'helper''s dfi"), std::string::npos) << why(k);
+    k = Kernel();
+    k.download_extra = R"(, "dfi": "FF")";
+    EXPECT_NE(load_packed(made(k).json(), &s), nullptr)
+        << "any data format is the plugin's claim";
+    EXPECT_EQ(s, ECUIO_OK) << ecuio_last_error_detail();
+}

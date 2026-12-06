@@ -293,6 +293,11 @@ uint32_t adapter_requests()
         [](fake_elm327::adapter& a) { return a.requests; });
 }
 
+uint32_t adapter_commands()
+{
+    return on_fake<uint32_t>(
+        [](fake_elm327::adapter& a) { return a.commands; });
+}
 } // namespace
 
 TEST_F(Elm327SessionTest, AnUnpickedSessionOnASilentEcuChecksItAndFindsItAwake)
@@ -412,6 +417,132 @@ TEST_F(Elm327SessionTest, AnUnpickedSessionOnASilentEcuChecksItAndFindsItAwake)
                          {"] > 221000", "] > 221001", "] < 7E8037F2231"}))
         << "each check's request and the reply are in the wire log";
     fs::remove_all(root, ec);
+}
+
+TEST_F(Elm327SessionTest, AnUnpickedSessionWithOneSilentModuleStaysOk)
+{
+    struct Absent {
+        Absent() { fake_ecu::absent_ecu().store(0x7E9); }
+        ~Absent() { fake_ecu::absent_ecu().store(0); }
+    } absent;
+    const CarProfile profile("elm327-one-module-car");
+    set_knobs([](fake_elm327::knobs& k) { k.unsupported_nrc = 0; });
+    Session s;
+    ASSERT_EQ(s.create(uri("?profile=elm327-one-module-car")), ECUIO_OK)
+        << ecuio_last_error_detail();
+    s.start();
+    const auto settle_by =
+        std::chrono::steady_clock::now() + std::chrono::milliseconds(20000);
+    while (!items_settled(s.s)) {
+        ASSERT_EQ(s.state(), ECUIO_OK)
+            << "a module's or an item's silence was taken for the vehicle's";
+        ASSERT_LT(std::chrono::steady_clock::now(), settle_by)
+            << "identification and diagnostics never settled";
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    ecuio_channel_identity_t engine_ecu{};
+    ASSERT_EQ(ecuio_session_get_channel_identity(s.s, 0, &engine_ecu),
+              ECUIO_OK);
+    EXPECT_NE(engine_ecu.flags & ECUIO_IDENTITY_VIN, 0u);
+    uint32_t silent_items = 0;
+    for (uint32_t i = 0; i < engine_ecu.items; ++i) {
+        silent_items +=
+            engine_ecu.list[i].outcome == ECUIO_IDENTITY_UNANSWERED ? 1u : 0u;
+    }
+    EXPECT_GE(silent_items, 1u)
+        << "the case needs an item the live ECU leaves unanswered";
+    ecuio_channel_support_t module{};
+    ASSERT_EQ(ecuio_session_get_channel_support(s.s, 1, &module), ECUIO_OK);
+    EXPECT_NE(module.flags & ECUIO_SUPPORT_CLOSED, 0u);
+
+    ASSERT_TRUE(goes_quiet(adapter_requests, 200, 5000));
+    const uint32_t before = adapter_requests();
+    set_knobs([](fake_elm327::knobs& k) { k.dropped = true; });
+    ASSERT_TRUE(wait_for(
+        [&] { return s.state() == ECUIO_ERR_TRANSPORT_HARD_FAILURE; }, 10000));
+    set_knobs([](fake_elm327::knobs& k) { k.dropped = false; });
+    ASSERT_TRUE(wait_for([&] { return s.state() == ECUIO_OK; }, 10000));
+    uint32_t last = adapter_requests();
+    auto since = std::chrono::steady_clock::now();
+    const auto give_up = since + std::chrono::milliseconds(25000);
+    while (std::chrono::steady_clock::now() - since <
+           std::chrono::milliseconds(2000)) {
+        ASSERT_EQ(s.state(), ECUIO_OK)
+            << "the unanswered items asked again took the link down";
+        ASSERT_LT(std::chrono::steady_clock::now(), give_up)
+            << "the requests never stopped";
+        const uint32_t seen = adapter_requests();
+        if (seen != last) {
+            last = seen;
+            since = std::chrono::steady_clock::now();
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    EXPECT_GT(last, before) << "the recovery asked the unanswered items again";
+    uint32_t episodes = 0;
+    EXPECT_EQ(s.state(&episodes), ECUIO_OK);
+    EXPECT_EQ(episodes, 1u) << "the adapter's drop, and nothing since";
+}
+
+TEST_F(Elm327SessionTest, AHealthyUnpickedSessionSendsNothingMore)
+{
+    {
+        SCOPED_TRACE("an unpicked session leaves a hard failure once the "
+                     "adapter is back");
+        fake_elm327::installed fresh_fake;
+        const CarProfile profile("elm327-drop-car");
+        Session s;
+        ASSERT_EQ(s.create(uri("?profile=elm327-drop-car")), ECUIO_OK)
+            << ecuio_last_error_detail();
+        s.start();
+        ASSERT_TRUE(wait_for([&] { return items_settled(s.s); }, 15000));
+        ASSERT_EQ(s.state(), ECUIO_OK);
+        ASSERT_TRUE(goes_quiet(adapter_requests, 200, 5000));
+        const auto resets = [] {
+            return on_fake<uint32_t>(
+                [](fake_elm327::adapter& a) { return a.resets; });
+        };
+        const uint32_t before = resets();
+        const uint32_t asked = adapter_requests();
+        set_knobs([](fake_elm327::knobs& k) { k.dropped = true; });
+        ASSERT_TRUE(wait_for(
+            [&] { return s.state() == ECUIO_ERR_TRANSPORT_HARD_FAILURE; },
+            10000));
+        set_knobs([](fake_elm327::knobs& k) { k.dropped = false; });
+        ASSERT_TRUE(wait_for([&] { return s.state() == ECUIO_OK; }, 10000))
+            << "the adapter is back and the state never left the failure";
+        int32_t last = -1;
+        uint32_t episodes = 0;
+        ASSERT_EQ(ecuio_session_get_error_state(s.s, &last, &episodes),
+                  ECUIO_OK);
+        EXPECT_EQ(episodes, 1u);
+        EXPECT_EQ(adapter_requests(), asked) << "nothing was asked to end it";
+        EXPECT_GT(resets(), before) << "the setup ran again";
+    }
+    {
+        SCOPED_TRACE("a healthy unpicked session sends nothing more");
+        fake_elm327::installed fresh_fake;
+        const CarProfile profile("elm327-idle-car");
+        const CheckEvery checks(kCheckMs);
+        Session s;
+        ASSERT_EQ(s.create(uri("?profile=elm327-idle-car")), ECUIO_OK)
+            << ecuio_last_error_detail();
+        s.start();
+        ASSERT_TRUE(wait_for([&] { return items_settled(s.s); }, 15000));
+        ASSERT_TRUE(goes_quiet(adapter_commands, 300, 5000));
+        const uint32_t commands = adapter_commands();
+        const uint32_t requests = adapter_requests();
+        uint32_t episodes_before = 0;
+        ASSERT_EQ(s.state(&episodes_before), ECUIO_OK);
+        ASSERT_TRUE(
+            goes_quiet(adapter_requests, 3 * kCheckMs / 2, 3 * kCheckMs));
+        uint32_t episodes = 0;
+        EXPECT_EQ(s.state(&episodes), ECUIO_OK);
+        EXPECT_EQ(episodes, episodes_before)
+            << "no error episode in the window";
+        EXPECT_EQ(adapter_requests(), requests);
+        EXPECT_EQ(adapter_commands(), commands);
+    }
 }
 
 TEST_F(Elm327SessionTest, AFilterOverASetPastAModulesMostIsABadUri)

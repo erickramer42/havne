@@ -80,6 +80,58 @@ void wait_on_the_writer()
 
 CASE_ROWS(close_during, Bench);
 
+CASE_ROW(close_during, a_recording_names_the_runs_start_and_end, b)
+{
+    ASSERT_NO_FATAL_FAILURE(b.start());
+    Recording r;
+    ASSERT_NO_FATAL_FAILURE(r.attach(b));
+    ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = b.until_ended();
+    ASSERT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
+    std::string events;
+    EXPECT_EQ(
+        r.lines(b, &events),
+        (std::vector<std::string>{kStarted, "dump,copy,0x7E8,6144,saved"}));
+    EXPECT_EQ(events.find(v.name), std::string::npos);
+    EXPECT_EQ(events.find(std::string(v.name).substr(13, 16)),
+              std::string::npos)
+        << "the checksum's digits";
+    char envelope[64];
+    std::snprintf(envelope, sizeof envelope,
+                  "  envelope  0x7E8,12600,0,0,0x%X\n", v.checks);
+    const size_t at = events.find(envelope);
+    EXPECT_NE(at, std::string::npos) << events;
+    EXPECT_LT(events.find("operation  " + kStarted), at) << "after the start";
+}
+
+CASE_ROW(close_during, a_recording_names_each_other_end, fixture)
+{
+    for (const bool refuse : {false, true}) {
+        Bench b;
+        ASSERT_NO_FATAL_FAILURE(b.start());
+        b.script = [refuse](const Bytes& q, size_t, Answer* a) {
+            if (!refuse || q[0] != 0x23) {
+                return false;
+            }
+            a->frames = {Bytes{0x7F, 0x23, 0x31}};
+            return true;
+        };
+        Recording r;
+        ASSERT_NO_FATAL_FAILURE(r.attach(b));
+        ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
+        if (!refuse) {
+            b.until_phase(ECUIO_OPERATION_PHASE_READING);
+            EXPECT_EQ(ecuio_session_operation_cancel(b.s), ECUIO_OK);
+        }
+        EXPECT_EQ(b.until_ended().end, refuse ? ECUIO_OPERATION_END_REFUSED
+                                              : ECUIO_OPERATION_END_CANCELED);
+        EXPECT_EQ(r.lines(b),
+                  (std::vector<std::string>{
+                      kStarted, std::string("dump,copy,0x7E8,6144,") +
+                                    (refuse ? "refused" : "canceled")}));
+    }
+}
+
 CASE_ROW(close_during, a_recording_names_a_run_the_close_ended, fixture)
 {
     {
