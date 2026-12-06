@@ -1,7 +1,8 @@
 # Codecov reads this from .github/. The report comes from CI's
 # win-coverage job (scripts/coverage.sh): line coverage of core/,
-# surrogate/ and app/ over the whole suite. The checks are informational:
-# the number is reported on each commit, and no threshold fails one.
+# surrogate/ and app/ over the whole suite. Two project statuses fail a
+# commit's check on main: coverage under the 90% floor, and a fall of more
+# than 1 point from the commit before. The patch status is informational.
 # Three uploads per commit (CI's win-coverage matrix): report after all of them
 codecov:
   notify:
@@ -10,8 +11,16 @@ codecov:
 coverage:
   status:
     project:
-      default:
-        informational: true
+      floor:
+        target: 90%
+        threshold: 0%
+        branches:
+          - main
+      drop:
+        target: auto
+        threshold: 1%
+        branches:
+          - main
     patch:
       default:
         informational: true

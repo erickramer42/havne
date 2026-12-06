@@ -39,7 +39,6 @@ struct Set {
 
 constexpr uint16_t kRpm = 12;
 constexpr uint16_t kSpeed = 40001;
-constexpr uint16_t kBoost = 7;
 
 void feed(cli::SummaryTally& s, uint64_t ts_us, std::vector<uint16_t> ids)
 {

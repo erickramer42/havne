@@ -71,8 +71,8 @@ cmake --build build-ios --config Release -- CODE_SIGNING_ALLOWED=NO
 ```
 
 That build is unsigned and can't be installed. Running it on a phone
-needs a development team for signing, and nobody has done that here
-yet.
+needs a development team for signing; the release's sideloadable `.ipa`
+is in [apple.md](apple.md).
 
 *iOS, Simulator* (this mirrors `ios-simulator-smoke`). Qt's iOS
 simulator libraries are x86_64 only. On Apple silicon the simulator
@@ -130,8 +130,7 @@ Change the script, not its output, and commit both.
 |---|---|
 | A mobile build fails during test discovery, or tries to run a test binary | `BUILD_TESTING` is on. Cross builds must pass `-DBUILD_TESTING=OFF` (see above). |
 | Re-running a skipped `ios-simulator-smoke` skips it again | A re-run replays the original event and commit, so the job's condition comes out the same. Start a manual run instead that asks for it (Actions > CI > Run workflow and tick `ios_smoke`, or `gh workflow run ci.yml --ref <branch> -f ios_smoke=true`); `smoke_only` instead skips the other platform jobs. A commit whose message contains `[ios-smoke]` also works. |
-| `ios-simulator-smoke` passes, but the app screenshots are blank | Seen once, on the first run (2026-10-20). That run launched the app straight after a cold boot, and the frame was blank at 15 s. With the boot overlapping the build, the next run drew by 15 s. If it recurs: a blank `home.png` means the runner's simulator display is at fault. No `QSG_INFO` lines in stderr means the window was never exposed. `QSG_INFO` present with blank shots means frames aren't reaching the screen, so try another `QSG_RHI_BACKEND`. A blank 15 s shot with a drawn 45 s shot means a slow first frame. |
+| `ios-simulator-smoke` passes, but the app screenshots are blank | Launching straight after a cold boot can leave the frame blank at 15 s. A blank `home.png` means the runner's simulator display is at fault. No `QSG_INFO` lines in stderr means the window was never exposed. `QSG_INFO` present with blank shots means frames aren't reaching the screen, so try another `QSG_RHI_BACKEND`. A blank 15 s shot with a drawn 45 s shot means a slow first frame. |
 | `ios-simulator-smoke` fails with "Havne exited within 45 s", and the printed stderr says `Failed to initialize graphics backend` | Qt Quick couldn't get a Metal device from the runner VM. Check the boot step's `system_profiler` output. Before suspecting the app, try `SIMCTL_CHILD_QSG_RHI_BACKEND=opengl` on the launch line. |
 | `ios-simulator-smoke` fails with "No available iPhone simulator on iOS 18 or later" | The runner image dropped its iOS 18+ runtimes, or the job moved to a runner without them. The step prints the available devices. |
-
-- When an Android thread stalls and no tool shows why, run a throwaway build whose watchdog thread signals the stale thread so its handler logs its own stack, and send logcat to a file during a run away from the computer, because it rotates in minutes.
+| An Android thread stalls and no tool shows why | Run a throwaway build whose watchdog thread signals the stale thread so its handler logs its own stack. Send logcat to a file during a run away from the computer, because it rotates in minutes. |

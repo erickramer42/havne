@@ -1,12 +1,6 @@
 // File/layer: tests/test_conversation_session.cpp | test, C++17, Qt-free
 // Testing: UNIT: ConversationSessionTest (test_core)
 //
-// A plugin's module bound to its session behind the test door
-// (conversation_bind.h, request_conversation.h, consent_gate.h): what the
-// door shut leaves, start's refusals of a module, the unlock end to end
-// through the worker's half to a simulated gateway, the module behind it
-// read once the gateway is unlocked, and the store's mark before the seed
-// and settle after.
 
 #include "case_rows.h"
 #include "conversation_session_support.h"

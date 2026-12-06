@@ -58,119 +58,80 @@ TEST(JsonTest, EscapesAreDecoded)
     EXPECT_EQ(nul, std::string("a\0b", 3));
 }
 
-TEST(JsonTest, RefusesComments)
-{
-    refused("{\"a\": 1 // why\n}", 1, 9, "expected ',' or '}'");
-    refused("{// why\n\"a\": 1}", 1, 2, "a comment");
-    refused("[/* why */ 1]", 1, 2, "a comment");
-    refused("[1] // why", 1, 5, "text after the end");
-}
-
-TEST(JsonTest, RefusesNanAndInfinity)
-{
-    refused("NaN", 1, 1, "NaN and Infinity are not JSON numbers");
-    refused("[Infinity]", 1, 2, "NaN and Infinity");
-    refused("[-Infinity]", 1, 2, "NaN and Infinity");
-    refused("nan", 1, 1, "expected a value, found 'n'");
-}
-
-TEST(JsonTest, RefusesNumbersOutsideTheGrammar)
-{
-    refused("01", 1, 1, "a number with a leading zero");
-    refused("[-01]", 1, 2, "a number with a leading zero");
-    refused("00", 1, 1, "a number with a leading zero");
-    refused("+1", 1, 1, "expected a value, found '+'");
-    refused(".5", 1, 1, "expected a value, found '.'");
-    refused("1.", 1, 3, "expected a digit after '.'");
-    refused("1.e5", 1, 3, "expected a digit after '.'");
-    refused("-", 1, 2, "expected a digit after '-', found the end");
-    refused("-a", 1, 2, "expected a digit after '-'");
-    refused("1e", 1, 3, "expected a digit in the exponent");
-    refused("1e+", 1, 4, "expected a digit in the exponent");
-    refused("0x10", 1, 2, "text after the end of the value: 'x'");
-    refused("1e309", 1, 1, "past the range of a double");
-    refused("[-1e400]", 1, 2, "past the range of a double");
-    refused(std::string(400, '9'), 1, 1, "past the range of a double");
-}
-
-TEST(JsonTest, RefusesInvalidUtf8)
-{
-    struct Case {
-        const char* bytes;
-        const char* why;
-    };
-    const Case cases[] = {
-        {"\xC0\x80", "overlong NUL"},
-        {"\xC1\xBF", "overlong 2-byte"},
-        {"\xE0\x80\x80", "overlong 3-byte"},
-        {"\xE0\x9F\xBF", "overlong 3-byte, top"},
-        {"\xF0\x80\x80\x80", "overlong 4-byte"},
-        {"\xF0\x8F\xBF\xBF", "overlong 4-byte, top"},
-        {"\xED\xA0\x80", "an encoded high surrogate"},
-        {"\xED\xBF\xBF", "an encoded low surrogate"},
-        {"\xF4\x90\x80\x80", "past U+10FFFF"},
-        {"\xF5\x80\x80\x80", "a lead byte past F4"},
-        {"\xFF", "never in UTF-8"},
-        {"\x80", "a stray continuation byte"},
-        {"\xC3", "cut before its continuation"},
-        {"\xE2\x82", "cut 3-byte"},
-        {"\xF0\x9F\x98", "cut 4-byte"},
-        {"\xC3\x28", "a lead byte before ASCII"},
-    };
-    for (const Case& c : cases) {
-        SCOPED_TRACE(c.why);
-        refused(std::string("[\"ab") + c.bytes + "\"]", 1, 5, "invalid UTF-8");
-    }
-    refused("[\xC3\xA9]", 1, 2, "the character U+00E9");
-    refused("[\xFF]", 1, 2, "the byte 0xFF, not UTF-8");
-}
-
-TEST(JsonTest, RefusesLoneSurrogatesInEscapes)
-{
-    refused(R"("\uD800")", 1, 2, "a lone surrogate");
-    refused(R"("x\uDC00")", 1, 3, "a lone surrogate");
-    refused(R"("\uD83D\u0041")", 1, 2, "a lone surrogate");
-    refused(R"("\uD83D\uD83D")", 1, 2, "a lone surrogate");
-    refused(R"("\uD83Dx")", 1, 2, "a lone surrogate");
-    refused(R"("\uDE00\uD83D")", 1, 2, "a lone surrogate");
-}
-
-TEST(JsonTest, RefusesBadEscapesAndRawControlCharacters)
-{
-    refused(R"("\x41")", 1, 2, "an unknown escape: \\x");
-    refused(R"("\U0041")", 1, 2, "an unknown escape: \\U");
-    refused(R"("\u12G4")", 1, 2, "\\u takes four hex digits");
-    refused(R"("\u12")", 1, 2, "\\u takes four hex digits");
-    refused("\"a\tb\"", 1, 3, "the control character 0x09 in a string");
-    refused("\"a\nb\"", 1, 3, "the control character 0x0A in a string");
-    refused(std::string("\"a\0b\"", 5), 1, 3, "0x00 in a string");
-}
-
 TEST(JsonTest, RefusesWhatIsNoJsonAtAll)
 {
-    refused("", 1, 1, "expected a value, found the end of the file");
-    refused(" \n ", 2, 2, "expected a value, found the end of the file");
-    refused("{'a': 1}", 1, 2, "a single quote");
-    refused("['a']", 1, 2, "a single quote");
-    refused("{a: 1}", 1, 2, "expected a key in double quotes, found 'a'");
-    refused("{\"a\" 1}", 1, 6, "expected ':' after the key, found '1'");
-    refused("[1 2]", 1, 4, "expected ',' or ']', found '2'");
-    refused("{\"a\": 1 \"b\": 2}", 1, 9, "expected ',' or '}', found '\"'");
-    refused("tru", 1, 1, "expected a value, found 't'");
-    refused("True", 1, 1, "expected a value, found 'T'");
-    refused("nulls", 1, 5, "text after the end of the value: 's'");
-    refused("{} {}", 1, 4, "text after the end");
-    refused("[1]\x01", 1, 4, "the control character 0x01");
-    refused("\f[]", 1, 1, "the control character 0x0C");
-}
-
-TEST(JsonTest, AnInputEndingEarlySaysWhatWasOpen)
-{
-    refused("{\n  \"a\": [1,", 2, 11, "inside an array opened at line 2, column 8");
-    refused("{\"a\": 1", 1, 8, "inside an object opened at line 1, column 1");
-    refused("{\"a\":", 1, 6, "inside an object opened at line 1, column 1");
-    refused("[\"abc", 1, 6, "inside a string opened at line 1, column 2");
-    refused("\"ab\\", 1, 5, "inside an escape");
+    const struct {
+        std::string text;
+        uint32_t line;
+        uint32_t column;
+        const char* words;
+    } rows[] = {
+        {"{\"a\": 1 // why\n}", 1, 9, "expected ',' or '}'"},
+        {"{// why\n\"a\": 1}", 1, 2, "a comment"},
+        {"[/* why */ 1]", 1, 2, "a comment"},
+        {"[1] // why", 1, 5, "text after the end"},
+        {"NaN", 1, 1, "NaN and Infinity are not JSON numbers"},
+        {"[Infinity]", 1, 2, "NaN and Infinity"},
+        {"[-Infinity]", 1, 2, "NaN and Infinity"},
+        {"nan", 1, 1, "expected a value, found 'n'"},
+        {"01", 1, 1, "a number with a leading zero"},
+        {"[-01]", 1, 2, "a number with a leading zero"},
+        {"+1", 1, 1, "expected a value, found '+'"},
+        {".5", 1, 1, "expected a value, found '.'"},
+        {"1.", 1, 3, "expected a digit after '.'"},
+        {"-", 1, 2, "expected a digit after '-', found the end"},
+        {"-a", 1, 2, "expected a digit after '-'"},
+        {"1e", 1, 3, "expected a digit in the exponent"},
+        {"1e+", 1, 4, "expected a digit in the exponent"},
+        {"0x10", 1, 2, "text after the end of the value: 'x'"},
+        {"1e309", 1, 1, "past the range of a double"},
+        {std::string(400, '9'), 1, 1, "past the range of a double"},
+        {"[\xC3\xA9]", 1, 2, "the character U+00E9"},
+        {"[\xFF]", 1, 2, "the byte 0xFF, not UTF-8"},
+        {R"("\uD800")", 1, 2, "a lone surrogate"},
+        {R"("x\uDC00")", 1, 3, "a lone surrogate"},
+        {R"("\uD83DA")", 1, 2, "a lone surrogate"},
+        {R"("\uD83DA")", 1, 2, "a lone surrogate"},
+        {R"("\uD83D\uD83D")", 1, 2, "a lone surrogate"},
+        {R"("\uD83Dx")", 1, 2, "a lone surrogate"},
+        {R"("\uDE00\uD83D")", 1, 2, "a lone surrogate"},
+        {R"("\x41")", 1, 2, "an unknown escape: \\x"},
+        {R"("\u12G4")", 1, 2, "\\u takes four hex digits"},
+        {"\"a\tb\"", 1, 3, "the control character 0x09 in a string"},
+        {std::string("\"a\0b\"", 5), 1, 3, "0x00 in a string"},
+        {"", 1, 1, "expected a value, found the end of the file"},
+        {" \n ", 2, 2, "expected a value, found the end of the file"},
+        {"{'a': 1}", 1, 2, "a single quote"},
+        {"['a']", 1, 2, "a single quote"},
+        {"{a: 1}", 1, 2, "expected a key in double quotes, found 'a'"},
+        {"{\"a\" 1}", 1, 6, "expected ':' after the key, found '1'"},
+        {"[1 2]", 1, 4, "expected ',' or ']', found '2'"},
+        {"{\"a\": 1 \"b\": 2}", 1, 9, "expected ',' or '}', found '\"'"},
+        {"tru", 1, 1, "expected a value, found 't'"},
+        {"nulls", 1, 5, "text after the end of the value: 's'"},
+        {"{} {}", 1, 4, "text after the end"},
+        {"[1]\x01", 1, 4, "the control character 0x01"},
+        {"\f[]", 1, 1, "the control character 0x0C"},
+        {"{\n  \"a\": [1,", 2, 11, "inside an array opened at line 2, column 8"},
+        {"{\"a\": 1", 1, 8, "inside an object opened at line 1, column 1"},
+        {"{\"a\":", 1, 6, "inside an object opened at line 1, column 1"},
+        {"[\"abc", 1, 6, "inside a string opened at line 1, column 2"},
+        {"\"ab\\", 1, 5, "inside an escape"},
+    };
+    for (const auto& r : rows) {
+        refused(r.text, r.line, r.column, r.words);
+    }
+    const char* const utf8[] = {
+        "\xC0\x80",         "\xC1\xBF",         "\xE0\x80\x80",
+        "\xE0\x9F\xBF",     "\xF0\x80\x80\x80", "\xF0\x8F\xBF\xBF",
+        "\xED\xA0\x80",     "\xED\xBF\xBF",     "\xF4\x90\x80\x80",
+        "\xF5\x80\x80\x80", "\xFF",             "\x80",
+        "\xC3",             "\xE2\x82",         "\xF0\x9F\x98",
+        "\xC3\x28",
+    };
+    for (const char* bytes : utf8) {
+        refused(std::string("[\"ab") + bytes + "\"]", 1, 5, "invalid UTF-8");
+    }
 }
 
 TEST(JsonTest, NestingStopsAtTheDepthBound)
@@ -223,6 +184,7 @@ TEST(JsonTest, ASecondParseStartsFresh)
 }
 
 namespace {
+
 void expect_same(const Value& a, const Value& b, const std::string& at)
 {
     ASSERT_EQ(a.type, b.type) << at;

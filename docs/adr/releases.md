@@ -62,8 +62,8 @@ and the decision is mostly about keeping it.
 - **Section 1, one key, kept offline.** A PKCS12 keystore with one RSA 4096 key, alias `havne`, one password
   for store and key, 10,000 days of validity, certificate `CN=Havne` only (no name, address or e-mail). It
   lives off the development machine in two places (the password in a password manager; the keystore with it and
-  an offline copy); losing it means every phone must uninstall and lose its data. The setup is printed, never
-  run, by the release skill's `android-key`; the password reaches keytool and the secret through environment
+  an offline copy); losing it means every phone must uninstall and lose its data. The setup is printed for the
+  maintainer to run, never run by a tool; the password reaches keytool and the secret through environment
   variables and stdin, never a command line.
 - **Section 2, CI signs in a protected environment.** The keystore and password are secrets of the GitHub
   environment `release` (`ANDROID_KEYSTORE_B64`, `ANDROID_KEYSTORE_PASS`), not the repository. The environment

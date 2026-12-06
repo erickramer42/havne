@@ -34,8 +34,6 @@ int main(int argc, char** argv)
 {
     QCoreApplication app(argc, argv);   // ONE instance, lives for the process
     QLocale::setDefault(QLocale::c());
-    // Every bridge's settings folder (its stores) in a scratch folder,
-    // never the user's app data; a case that reads one sets its own
     QTemporaryDir settings;
     if (!settings.isValid()) {
         return 1;
@@ -64,7 +62,6 @@ TEST(BridgeTest, ConnectsAreIdempotentNameTheirFailuresAndLeaveNoStraySession)
         EXPECT_TRUE(bridge.connectSession("mock://test").isEmpty());
         EXPECT_TRUE(bridge.connected());
 
-        // Double connect = idempotent success, no new session
         EXPECT_TRUE(bridge.connectSession("mock://test").isEmpty());
         EXPECT_TRUE(bridge.connected());
 
@@ -76,12 +73,10 @@ TEST(BridgeTest, ConnectsAreIdempotentNameTheirFailuresAndLeaveNoStraySession)
         bridge.disconnectSession();
         EXPECT_FALSE(bridge.connected());
 
-        // No connect until the teardown ends
         EXPECT_FALSE(bridge.connectSession("mock://test").isEmpty());
         ASSERT_TRUE(spinUntil([&bridge]() { return !bridge.disconnecting(); },
                               5000, 10));
 
-        // Reconnect after disconnect must work (fresh session path)
         EXPECT_TRUE(bridge.connectSession("mock://test").isEmpty());
         EXPECT_TRUE(bridge.connected());
         bridge.disconnectSession();
@@ -170,7 +165,6 @@ TEST(BridgeTest, ConnectsAreIdempotentNameTheirFailuresAndLeaveNoStraySession)
         ASSERT_TRUE(disconnectAndWait(bridge));
     }
     {
-        // No event loop runs while the bridge lives: the completion can't start the session
         auto bridge = std::make_unique<SessionBridge>();
         bridge->connectSessionAsync(QStringLiteral("mock://demo"));
 
@@ -219,27 +213,19 @@ TEST(BridgeTest, StreamingContinuesPastTenThousandFrames)
     SessionBridge bridge;
     ASSERT_TRUE(bridge.connectSession("mock://longrun").isEmpty());
 
-    // CONTRACT: at least one frame flows first. Poll, no fixed 150ms.
     ASSERT_TRUE(spinUntil(
         [&bridge]() { return bridge.frameCount() > 0; }, 5000));
     ASSERT_GT(bridge.frameCount(), 0);
 
-    // Simulate the old freeze boundary: cumulative count just below 10k.
-    // Under the OLD gate, the next frame would hit >= MaxFrames and
-    // every subsequent frame would be dropped at source, forever.
     bridge.forceFrameCountForTesting(9999);
 
-    // CONTRACT: the count advances past the boundary. Was a fixed
-    // 600ms wait (needs ~2 frames): poll until it's demonstrably past.
     ASSERT_TRUE(spinUntil(
         [&bridge]() { return bridge.frameCount() > 10000; }, 5000))
         << "stream stalled at " << bridge.frameCount();
     EXPECT_GT(bridge.frameCount(), 10000);
 
-    // And no drops occurred: nothing was rejected at the boundary
     EXPECT_EQ(bridge.droppedFrames(), 0);
 
-    // Liveness, not coincidence: the log model kept receiving rows too
     EXPECT_GT(bridge.model()->rowCount(), 0);
 
     bridge.disconnectSession();
@@ -288,7 +274,6 @@ TEST(BridgeTest, UriLabelCutsADirectLoadPathToItsFileName)
 {
     {
         const QString dots = QString(QChar(0x2026));
-        // A path selector, either separator, a drive or UNC root, the query kept
         EXPECT_EQ(SessionBridge::uriLabelFor(
                       QStringLiteral("j2534://E:/dev/build/fake_j2534.dll")),
                   QStringLiteral("j2534://") + dots +
@@ -303,11 +288,9 @@ TEST(BridgeTest, UriLabelCutsADirectLoadPathToItsFileName)
                   QStringLiteral("j2534://") + dots +
                       QStringLiteral("/pt.dll"));
 
-        // A '/' in the query isn't a path
         EXPECT_EQ(SessionBridge::uriLabelFor(
                       QStringLiteral("j2534://OBDX Pro - VX?did=a/b")),
                   QStringLiteral("j2534://OBDX Pro - VX?did=a/b"));
-        // Vendor names, the first device, the mock and nothing pass unchanged
         for (const char* uri :
              {"j2534://OBDX Pro - VX", "j2534://", "j2534://?probe=0",
               "mock://demo", "mock://a/b", ""}) {
@@ -315,14 +298,12 @@ TEST(BridgeTest, UriLabelCutsADirectLoadPathToItsFileName)
                       QString::fromLatin1(uri));
         }
 
-        // The relay's notification keeps a Bluetooth adapter's last two octets
         EXPECT_EQ(SessionBridge::sessionNotice(
                       true, QStringLiteral("elm327://bt:00:11:22:33:44:55"),
                       QString(), false),
                   QStringLiteral("Relaying elm327://bt:") + dots +
                       QStringLiteral(":44:55 to a computer"));
 
-        // The property follows currentUri
         SessionBridge bridge;
         EXPECT_TRUE(bridge.uriLabel().isEmpty());
         int changed = 0;
