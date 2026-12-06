@@ -12,6 +12,8 @@
 #include "test_j2534_surrogate_support.h"
 #ifdef _WIN32
 
+#include "../core/src/j2534_surrogate_client.h"
+
 namespace {
 
 /* Flattened-SCONFIG helper: one (Parameter, Value) u32 pair, host
@@ -428,6 +430,64 @@ TEST(J2534SurrogateTest, TimedOutOpDoesNotDesyncNextRequest)
     EXPECT_EQ(out_len, 4u);
     EXPECT_EQ(get_u32(out), 13800u);
 
+    EXPECT_EQ(ecuio_j2534_sur_close(h), ECUIO_OK);
+}
+
+/* Sent past the loader, a filter of lengths the loader refuses is
+ * refused by the child too, before the vendor sees it */
+TEST(J2534SurrogateTest, TheChildRefusesTheFilterLengthsTheLoaderDoes)
+{
+    fake_control::Page* page = fake_control::create_for_this_process();
+    ASSERT_NE(page, nullptr);
+    fake_control::reset(page);
+    struct PageReset {
+        fake_control::Page* p;
+        ~PageReset() { fake_control::reset(p); }
+    } page_reset{page};
+    ecuio_j2534_sur_handle_t* h = nullptr;
+    ASSERT_EQ(ecuio_j2534_sur_open(fake_dll_path(), fake_dll_arch(), &h),
+              ECUIO_OK);
+    unsigned long channel = 0;
+    ASSERT_EQ(ecuio_j2534_sur_connect_channel(h, 0, 0, &channel), ECUIO_OK);
+
+    struct Shape {
+        uint32_t type, mask, pattern, fc;
+        bool ok;
+    };
+    const uint32_t pass = ECUIO_PT_PASS_FILTER;
+    const uint32_t block = ECUIO_PT_BLOCK_FILTER;
+    const uint32_t flow = ECUIO_PT_FLOW_CONTROL_FILTER;
+    const Shape shapes[] = {
+        {pass, 0, 0, 0, false},   {pass, 4, 3, 0, false},
+        {pass, 4, 4, 4, false},   {block, 4, 4, 2, false},
+        {flow, 4, 4, 2, false},   {flow, 4, 4, 0, false},
+        {pass, 13, 13, 0, false}, {pass, 4, 4, 0, true},
+        {flow, 4, 4, 4, true},
+    };
+    for (const Shape& s : shapes) {
+        SCOPED_TRACE(::testing::Message()
+                     << "type " << s.type << ", lengths " << s.mask << "/"
+                     << s.pattern << "/" << s.fc);
+        EXPECT_EQ(
+            ecuio_sur_filter_lengths_ok(s.type, s.mask, s.pattern, s.fc) != 0,
+            s.ok);
+        ecuio_sur_request_t req = {};
+        req.request_id = h->next_request_id++;
+        req.opcode = ECUIO_SUR_OP_START_FILTER;
+        req.u.start_filter.channel_id = static_cast<uint32_t>(channel);
+        req.u.start_filter.filter_type = s.type;
+        req.u.start_filter.mask_len = s.mask;
+        req.u.start_filter.pattern_len = s.pattern;
+        req.u.start_filter.fc_len = s.fc;
+        memset(req.u.start_filter.mask, 0xFF, sizeof req.u.start_filter.mask);
+        const uint32_t before = fake_control::filters_started(page);
+        ecuio_sur_response_t resp = {};
+        ASSERT_TRUE(ecuio_sur_client::transact(h, req, &resp, h->transact_ms));
+        EXPECT_EQ(resp.status == static_cast<int32_t>(ECUIO_PT_STATUS_NOERROR),
+                  s.ok);
+        EXPECT_EQ(fake_control::filters_started(page) - before, s.ok ? 1u : 0u)
+            << "the vendor was handed the filter";
+    }
     EXPECT_EQ(ecuio_j2534_sur_close(h), ECUIO_OK);
 }
 
