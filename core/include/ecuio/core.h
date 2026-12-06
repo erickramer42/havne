@@ -722,7 +722,10 @@ _Static_assert(offsetof(ecuio_channel_support_t, reserved) == 148,
  * channel learns nothing. Callable from any thread until destroy; after
  * close it keeps the last update. A requesting session opens a module
  * only while a reason wants it (ADR-0065): its flags say when it
- * is closed or has no room, open_reasons what wants it. */
+ * is closed or has no room, open_reasons what wants it. Every getter of
+ * a channel's struct (support, identity, diagnostics, conversation,
+ * module codes, module) zeroes *out once its arguments are non-null, so a refusal
+ * leaves zeros, never the caller's old bytes. */
 ecuio_status_t ecuio_session_get_channel_support(
     const ecuio_session_t* session,
     uint32_t channel,
@@ -1666,7 +1669,8 @@ _Static_assert(offsetof(ecuio_channel_conversation_t, delay_left_ms) == 24, "con
 /* Copies channel `channel`'s conversation report into *out: state NONE,
  * and the rest zero but rx_id, where no plugin's code talks. NULL
  * session or out: ECUIO_ERR_NULL_ARGUMENT; a channel at or past the
- * info's module_count: ECUIO_ERR_INVALID_ARGUMENT, out untouched. Any
+ * info's module_count: ECUIO_ERR_INVALID_ARGUMENT, with *out zeroed
+ * first. Any
  * thread until destroy; after close it keeps the last report. */
 ecuio_status_t ecuio_session_get_channel_conversation(
     const ecuio_session_t* session,

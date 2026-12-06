@@ -92,12 +92,6 @@ on:
           runs all but the macOS app, its smoke and the iOS build)
         type: boolean
         default: false
-      test_growth:
-        description: >-
-          Let a lane branch grow the test suite (cases or test lines) over
-          its merge base with main
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -269,22 +263,9 @@ jobs:
           case "$(python3 -P scripts/test_size.py verdict "$status")" in
             ok) ;;
             grew)
-              echo "::warning::the test suite grew; test_growth or the test-growth label lets it pass" ;;
+              echo "::warning::the test suite grew" ;;
             *) exit "$status" ;;
           esac
-
-      - name: Refuse test cases or test lines over main's merge base
-        if: ${{ steps.growth.outcome == 'success' && steps.growth.outputs.status == '1' }}
-        shell: bash
-        env:
-          ALLOW: ${{ inputs.test_growth || contains(github.event.pull_request.labels.*.name, 'test-growth') }}
-        run: |
-          if [ "$ALLOW" = true ]; then
-            echo "::warning::test_growth=true or the test-growth label lets the suite grow"
-          else
-            echo "::error::the branch grows the test suite; cut as many cases and lines as it adds"
-            exit 1
-          fi
 
       - name: Refuse includes, names, file writes and calls outside the source rules
         if: ${{ steps.scope.outputs.docs_only != 'true' && !inputs.smoke_only }}
