@@ -111,7 +111,7 @@ inline std::string dump_warning_words(uint32_t bit,
         return "an identifier went unanswered after the module's session "
                "was left";
     case ECUIO_OPERATION_CHECK_NOT_HELD_AWAKE:
-        return "this computer may sleep during the read: keep it awake";
+        return "this computer may sleep during the run: keep it awake";
     case ECUIO_OPERATION_CHECK_ON_BATTERY:
         return "this computer is on battery: keep it on mains power";
     case ECUIO_OPERATION_CHECK_DFI_CLAIMED: {
