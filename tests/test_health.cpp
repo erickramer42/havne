@@ -126,7 +126,7 @@ TEST(HealthTest, KeyValuesAreTheRankedSignalsAndTheSinceClearedPidsTheEcus)
                      ->boolean);
 }
 
-TEST(HealthTest, AnEcuKnownByIdentificationAloneKeepsItsSinceClearedValues)
+TEST(HealthTest, IdentificationOnlyEcuKeepsSinceClearedAndEmptyAnswerIsNotLeftOut)
 {
     Car car;
     car.diag.rx_id = 0;
@@ -135,19 +135,16 @@ TEST(HealthTest, AnEcuKnownByIdentificationAloneKeepsItsSinceClearedValues)
               1u);
     EXPECT_EQ(v.find("key_values")->items.size(), 2u)
         << "none under no ECU is listed for";
-}
 
-TEST(HealthTest, AnAnsweredIdentificationItemWithNoTextIsNotCountedLeftOut)
-{
-    Car car;
-    const auto left = [&car] {
-        return parsed(car.write(ECUIO_HEALTH_JSON))
+    Car other;
+    const auto left = [&other] {
+        return parsed(other.write(ECUIO_HEALTH_JSON))
             .find("left_out")
             ->find("identification_texts")
             ->whole;
     };
     const auto before = left();
-    identity_item(car.id, 0x09, 0x0A, 1, ECUIO_IDENTITY_ANSWERED, "");
+    identity_item(other.id, 0x09, 0x0A, 1, ECUIO_IDENTITY_ANSWERED, "");
     EXPECT_EQ(left(), before);
 }
 
