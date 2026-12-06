@@ -1,7 +1,7 @@
 // File/layer: app/pluginstore_pages.cpp | Qt6 Core, app layer, C++17
 // Testing: HARNESS: BridgeTest.PluginPages* (test_bridge)
 //
-// The Dashboard pages a plugin carries (ADR-0052's appendix on pages): the
+// The Dashboard pages a plugin carries (ADR-0052): the
 // store's entries list them and hand out their text, which core holds for
 // as long as the plugin is loaded. The store judges nothing of a page: the
 // Dashboard reads it as it reads any layout file.

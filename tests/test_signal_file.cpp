@@ -362,7 +362,7 @@ std::string set_refusal(const std::string& json)
 }
 
 /* A file is held to a data file's bounds unless its reader says it is a
- * set's written copy (ADR-0065 section 6): then a set's bounds hold, and
+ * set's written copy (ADR-0065): then a set's bounds hold, and
  * nothing else about the load differs */
 TEST(SignalFileTest, ASetsWrittenCopyLoadsOnlyWhenTheCallerSaysItIsOne)
 {

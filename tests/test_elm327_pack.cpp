@@ -3,7 +3,7 @@
 // Testing: HARNESS: Elm327PackTest (test_elm327)
 //
 // Service 01 packs sized by their reply's CAN frames (?packframes=,
-// ADR-0039 Appendix A) over ELM327, against the fake ELM327
+// ADR-0039) over ELM327, against the fake ELM327
 // (fake_elm327.h): the count digit each pack is typed with, and the
 // OBDX Pro VX's late prompt after a reply of more than one frame on its
 // old firmware. Judged

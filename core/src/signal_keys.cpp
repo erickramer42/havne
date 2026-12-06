@@ -1,7 +1,7 @@
 // File/layer: core/src/signal_keys.cpp | C++17, Qt-free, every platform
 // Testing: UNIT: SignalKeysTest (test_signals)
 //
-// A signal's key (ADR-0065 section 9, signals.h): the address key's
+// A signal's key (ADR-0065, signals.h): the address key's
 // text, the key each def of a set is kept under, and the def a person's
 // text names.
 

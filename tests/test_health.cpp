@@ -1,7 +1,7 @@
 // File/layer: tests/test_health.cpp | test_core, Qt-free, C++17
 // Testing: UNIT: HealthTest (test_core)
 //
-// The health report (ADR-0054's appendix "the health report as built"):
+// The health report (ADR-0054):
 // reports built by hand through health.h, both formats holding the same
 // facts (every string the JSON holds is in the text), the VIN and the
 // identification texts never in either, the inspection with and without

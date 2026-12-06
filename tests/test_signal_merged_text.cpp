@@ -1,7 +1,7 @@
 // File/layer: tests/test_signal_merged_text.cpp | C++17, Qt-free, every platform
 // Testing: UNIT: MergedTextTest (test_signals)
 //
-// A merged set's written form (ADR-0065 section 9), read by the loader
+// A merged set's written form (ADR-0065), read by the loader
 // from texts written by hand, apart from the merge that writes one: the
 // parts and their sources, each def's part, the keys a signal replaced,
 // the profile's name and every rule of "parts", "part" and "replaced".

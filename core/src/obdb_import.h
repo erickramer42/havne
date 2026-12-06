@@ -3,7 +3,7 @@
 //          of a filter, the field rule over each shape OBDb writes, and
 //          the converter through ecuio_obdb_import
 //
-// The pure rules of the OBDb import (obdb.h, ADR-0051 section 7), apart
+// The pure rules of the OBDb import (obdb.h, ADR-0051), apart
 // so the plugin framework's OBDb variants (ADR-0052) take the same ones:
 // which commands a model year takes, and where OBDb's bit field lies in
 // a signal file's terms. The semantics are OBDb's own decoder's (its

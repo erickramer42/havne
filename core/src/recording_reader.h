@@ -1,5 +1,5 @@
 // File/layer: core/src/recording_reader.h | internal, C++17, Qt-free; the
-//             reader's types (ADR-0049 section 5)
+//             reader's types (ADR-0049)
 // Testing: UNIT: RecordingTest, RecordingFramesTest, RecordingStatsTest,
 //          RecordingStretchesTest, ConditionRecordingTest (test_core)
 //

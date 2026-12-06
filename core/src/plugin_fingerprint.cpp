@@ -2,7 +2,7 @@
 //             platform
 // Testing: UNIT: PluginFingerprintTest (test_signals)
 //
-// A plugin's fingerprint (ADR-0066's appendix of 2026-11-23): the one
+// A plugin's fingerprint (ADR-0066): the one
 // SHA-256 that names what a person consents to, the same for a folder and
 // its packed file. The rule:
 //

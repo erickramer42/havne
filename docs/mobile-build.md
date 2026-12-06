@@ -12,7 +12,7 @@ desktop Qt. Mobile builds set `BUILD_TESTING=OFF`:
 build host can't execute an Android or iOS binary. On a phone the
 transports are `mock://`, `replay://` and `elm327://`, to a WiFi
 adapter's address or, on Android, a Bluetooth adapter through the
-phone ([ADR-0028](adr/0028-app-fed-streams.md); Known Issue #2 says
+phone ([ADR-0028](adr/elm327.md); Known Issue #2 says
 what has run where). Qt Creator with an Android or iOS kit is the
 interactive alternative.
 
@@ -43,7 +43,7 @@ Qt that isn't installed, pass `-DQT_HOST_PATH=<qt-install>/<desktop kit>`.
 the icons in `res/`, the Java in `src/`, and the app's own
 `AndroidManifest.xml`. That manifest is Qt 6.12's template with its
 `%%INSERT_…%%` placeholders kept, plus what
-[ADR-0029](adr/0029-android-background-sessions.md) adds: the
+[ADR-0029](adr/releases.md) adds: the
 `android.app.background_running` meta-data and the session's
 foreground service. On a Qt upgrade, diff it against the new kit's
 `src/android/templates/AndroidManifest.xml`. The permissions come from
@@ -96,7 +96,7 @@ app, and send its Qt log output to a file.
 
 ## The phone in the background
 
-([ADR-0029](adr/0029-android-background-sessions.md).) Qt's GUI loop
+([ADR-0029](adr/releases.md).) Qt's GUI loop
 keeps running in the background, and while an adapter session is up a
 `connectedDevice` foreground service holds a partial wake lock and shows
 a notification. `main.cpp` drops drawing events while the app isn't

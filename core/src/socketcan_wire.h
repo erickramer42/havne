@@ -22,7 +22,7 @@
 
 #include "socketcan_link.h"
 
-/* ---- The simulated ECU's bus (ADR-0046 section 2, its appendix "the
+/* ---- The simulated ECU's bus (ADR-0046, its appendix "the
  * desk bus") ---- */
 
 /* Whether the simulated ECU may answer on the link, in the order the
@@ -131,7 +131,7 @@ inline void socketcan_sim_refusal(const socketcan_link& l,
     }
 }
 
-/* ---- The first request proves the rate (ADR-0040 section 3) ---- */
+/* ---- The first request proves the rate (ADR-0040) ---- */
 
 /* Requests that went out unseen (no echo, no error within N_As) before a
  * session stops sending: a frame that lost arbitration goes again */
@@ -179,7 +179,7 @@ inline socketcan_proof socketcan_proof_for(const socketcan_link& l)
  * halts the session, and an echo starts the confirmation
  * (socketcan_proof_settle): a controller may echo a frame before any node
  * acknowledged it (the desk bus's adapter reported the missing ACK 1.5 ms
- * after its echo, ADR-0040's appendix of 2026-11-02), so an error frame
+ * after its echo, ADR-0040), so an error frame
  * within the quiet time still halts. Once proven, an unechoed request is a
  * failed write and an error the link health's, so nothing here applies */
 inline socketcan_proof_step
@@ -314,14 +314,14 @@ inline void socketcan_to_frame(const socketcan_raw& in, ecuio_frame_t* out)
 }
 
 /* An error frame that ends reception: bus-off, or the controller
- * restarting after one (ADR-0032 section 6) */
+ * restarting after one (ADR-0032) */
 inline bool socketcan_error_is_hard(uint32_t can_id)
 {
     return (can_id & SOCKETCAN_ERR_FLAG) &&
            (can_id & (SOCKETCAN_ERR_BUSOFF | SOCKETCAN_ERR_RESTARTED)) != 0;
 }
 
-/* ---- The clock (ADR-0032 section 5) ---- */
+/* ---- The clock (ADR-0032) ---- */
 
 /* A frame is received before it's read, so a kernel delta that puts it
  * later than the read by more than this, or a backward one, means the
@@ -330,7 +330,7 @@ constexpr uint64_t SOCKETCAN_CLOCK_SLACK_US = 1000000;
 
 /* Frames reach a socket nearly in the order the kernel stamped them, not
  * exactly: each CPU queues the frames it sends, so a frame can be read
- * after one stamped later (ADR-0032's appendix "frames out of order").
+ * after one stamped later (ADR-0032).
  * A backward delta up to this is such a frame, not a step */
 constexpr uint64_t SOCKETCAN_CLOCK_REORDER_US = 100000;
 

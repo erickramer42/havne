@@ -1,7 +1,7 @@
 // File/layer: tests/test_plugin_pages.cpp | C++17, Qt-free, every platform
 // Testing: UNIT: PluginPagesTest (test_signals)
 //
-// The Dashboard pages a plugin carries (ADR-0052's appendix on pages):
+// The Dashboard pages a plugin carries (ADR-0052):
 // the manifest's "pages", each page file's envelope, the bounds, and the
 // getters, in a folder and packed.
 

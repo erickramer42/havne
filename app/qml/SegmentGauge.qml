@@ -6,7 +6,7 @@ import QtQuick
 
 pragma ComponentBehavior: Bound
 
-// A tachometer's cells (ADR-0057 section 1): `cells` Rectangles in a row
+// A tachometer's cells (ADR-0057): `cells` Rectangles in a row
 // along a rising curve, each taller than the one before, lit up to the
 // value. A card too narrow for them draws as many as fit at a pitch of
 // 3 px plus the gap (`drawn`), so a 64-cell option on a phone's narrow card

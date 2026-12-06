@@ -2,8 +2,8 @@
 // Testing: BRIDGE: BridgeTest.OneStoreMigration*, .OneStoreRemoval*
 //          (test_bridge, a scratch ini and a HAVNE_SETTINGS_DIR of its own)
 //
-// The vehicles' signal files moved into the plugin store, once (ADR-0064
-// Q6). What an older Havne reads is only read by the move: the vehicle
+// The vehicles' signal files moved into the plugin store, once (ADR-0064).
+// What an older Havne reads is only read by the move: the vehicle
 // book under vehicles/document and the copies in signals/. A start after
 // the one that set the mark removes them (removeOld). What the move writes
 // is new: a plugin of the user's own for each file the book names, the

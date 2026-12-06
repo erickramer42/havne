@@ -356,7 +356,7 @@ ApplicationWindow {
     function logSizeText(bytes) {
         return bytes >= logSizeShownBytes ? qsTr("%1 MB").arg((bytes / (1024 * 1024)).toFixed(1)) : ""
     }
-    // After Stop log the log opens in the viewer (ADR-0056 section 1); a
+    // After Stop log the log opens in the viewer (ADR-0056); a
     // log the session's end or a failed write closed leaves the page as
     // it is, since the driver may be reading Live
     Connections {
@@ -375,7 +375,7 @@ ApplicationWindow {
         id: uiSettings
         category: "ui"
         property real zoom: 1.0
-        // Imperial until changed (ADR-0022's appendix of 2026-10-25); the
+        // Imperial until changed (ADR-0022); the
         // bridge and recordings stay in core's decoded, metric units
         property int unitSystem: 1
         property bool developerMode: false
@@ -735,7 +735,7 @@ ApplicationWindow {
         }
     }
 
-    // The phone's screen stays on by ADR-0059 section 6's rule, on the
+    // The phone's screen stays on by ADR-0059's rule, on the
     // phone form and in the drive view, which a tablet has too
     KeepAwake {
         mobile: root.phoneForm || root.driving

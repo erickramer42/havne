@@ -1,7 +1,7 @@
 // File/layer: tests/test_signal_merge.cpp | C++17, Qt-free, every platform
 // Testing: UNIT: MergeTest (test_signals)
 //
-// ecuio_signal_file_merge (ADR-0065 section 9): a later part's signal in
+// ecuio_signal_file_merge (ADR-0065): a later part's signal in
 // the place of an earlier one's of its key or its address, the keys it
 // keeps, obd2 never replaced, computed signals across parts, and each
 // note's sentence. The modules, bounds and refusals are in

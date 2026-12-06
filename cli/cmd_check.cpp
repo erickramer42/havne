@@ -1,4 +1,4 @@
-// File/layer: cli/cmd_check.cpp | havne-cli, conditions check (ADR-0063 section 10)
+// File/layer: cli/cmd_check.cpp | havne-cli, conditions check (ADR-0063)
 //             and layout check (ADR-0057)
 // Testing: UNIT: CliGoldenTest, CliUsageTest (ctest); CliConditionTest,
 //          CliLayoutTest (test_cli)
@@ -24,7 +24,7 @@
 namespace cmd {
 
 // conditions check <file> [--signals <file> | --profile <name> |
-// --plugin <pkg> [--variant <id>]] (ADR-0063 section 10): what the loader
+// --plugin <pkg> [--variant <id>]] (ADR-0063): what the loader
 // read, or why it refused the file, and with a set of signals how each
 // condition's references meet it: a signal file's, a registered
 // profile's, or a plugin variant's (its only one, else --variant's;

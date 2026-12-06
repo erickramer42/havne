@@ -1,7 +1,7 @@
 // File/layer: tests/test_core_awake.cpp | GTest, UNIT tier, headless CI job
 // Testing: UNIT: CoreTest's keep-awake cases (test_core), through the seam
 //
-// The host kept awake (ADR-0033's appendix "the host kept awake while a
+// The host kept awake (ADR-0033 "the host kept awake while a
 // session reads"): the desk transports hold nothing, which backends hold,
 // the call's refusals, and Linux's rule for a write's level. A live
 // session's hold is Elm327AwakeTest's (test_elm327).

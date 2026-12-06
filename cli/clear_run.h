@@ -1,4 +1,4 @@
-// File/layer: cli/clear_run.h | havne-cli clear (ADR-0038's appendix of
+// File/layer: cli/clear_run.h | havne-cli clear (ADR-0038 of
 //             2026-11-06); public headers only
 // Testing: UNIT: CliClearTest (test_cli); HARNESS: CliClearRunTest
 //          (tests/cli_clear.py); golden clear-mock.jsonl

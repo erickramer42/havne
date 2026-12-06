@@ -3,7 +3,7 @@
 // Testing: UNIT: PluginPublisherTest (test_signals); FUZZ:
 //          fuzz_plugin_manifest
 //
-// A manifest's "publisher" (format 3, ADR-0066's appendix of 2026-11-23):
+// A manifest's "publisher" (format 3, ADR-0066):
 // who stands behind a plugin that talks to a module, and on what terms.
 // A person reads every one of these texts before consenting, so each is
 // plain: no control character (the terms keep line feeds and tabs) and

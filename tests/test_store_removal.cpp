@@ -1,7 +1,7 @@
 // File/layer: tests/test_store_removal.cpp | GTest + QtCore, app-layer tests
 // Testing: BRIDGE: BridgeTest.OneStoreRemoval* (test_bridge)
 //
-// The earlier version's data removed once the move is done (ADR-0064 Q6,
+// The earlier version's data removed once the move is done (ADR-0064,
 // StoreMigration::removeOld): vehicles/document and the copies in
 // signals/, at a start after the one that set the store's mark, sparing
 // every copy whose bytes are nowhere else. Each case stages a settings

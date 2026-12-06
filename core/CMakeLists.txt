@@ -184,7 +184,7 @@ if(WIN32)
     target_sources(ecuio-core PRIVATE src/j2534_surrogate_log.cpp)
 endif()
 
-# The host held awake (core/src/host_awake*.cpp, ADR-0033's appendix "the
+# The host held awake (core/src/host_awake*.cpp, ADR-0033 "the
 # host kept awake while a session reads"): Linux loads libsystemd at run
 # time (dlopen), so it needs only the dl library; macOS its power
 # assertions. Neither is Qt.
@@ -195,7 +195,7 @@ elseif(APPLE AND NOT IOS)
     target_link_libraries(ecuio-core PRIVATE "-framework IOKit" "-framework CoreFoundation")
 endif()
 
-# USDT probes (ADR-0034 section 4, core/src/probes.h): systemtap's header-only
+# USDT probes (ADR-0034, core/src/probes.h): systemtap's header-only
 # <sys/sdt.h> (systemtap-sdt-dev), on Linux but not Android, whose NDK
 # has none. Without it the probes compile to nothing. ECUIO_HAVE_SDT is
 # a cache variable, so tests/ sees it too (ProbeNotesTest).
@@ -209,8 +209,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID)
     endif()
 endif()
 
-# The shared core (HAVNE_SHARED_CORE, the root CMakeLists.txt; ADR-0053's
-# appendix "the shared core as built"): libecuio.so, libecuio.dylib or
+# The shared core (HAVNE_SHARED_CORE, the root CMakeLists.txt; ADR-0053):
+# libecuio.so, libecuio.dylib or
 # ecuio.dll, the archive linked whole (on MSVC, core's sources compiled
 # again with the C runtime linked in, below), exporting the list
 # scripts/ecuio_exports.py makes from ECUIO_PUBLIC_HEADERS at build time
@@ -268,8 +268,8 @@ if(HAVNE_SHARED_CORE)
         VERSION ${Havne_VERSION}
         SOVERSION ${_ecuio_soversion})
     if(MSVC)
-        # The C runtime linked in (/MT), as the surrogates do (ADR-0053's
-        # appendix "the wheel as built"): a program loading ecuio.dll may
+        # The C runtime linked in (/MT), as the surrogates do (ADR-0053):
+        # a program loading ecuio.dll may
         # already hold an older msvcp140.dll, which Windows would hand
         # this library too, and a DLL built with a newer STL can crash
         # against an older one (std::mutex, VS 2022 17.10 and
@@ -318,7 +318,7 @@ endif()
 # the end of the root CMakeLists.txt, after every subdirectory has
 # configured; the CI core-and-tests job also builds core with no Qt at all.
 
-# The core package (ADR-0035 section 2): the archive, the public headers, a
+# The core package (ADR-0035): the archive, the public headers, a
 # CMake package (find_package(ecuio) gives ecuio::core) and a pkg-config
 # file, laid out by `cmake --install` for packaging/linux/
 # make-core-packages.sh. Every path is relative to the prefix, so the

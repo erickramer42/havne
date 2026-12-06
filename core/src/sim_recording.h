@@ -3,7 +3,7 @@
 // Testing: UNIT: SimRecordingTest (test_obd2); HARNESS: SimBusTest
 //          (test_vcan)
 //
-// A recording as the simulated ECU (ADR-0046 section 7): the replies the
+// A recording as the simulated ECU (ADR-0046): the replies the
 // engine ECU (0x7E8) sent in a recording's frames.csv, each kept under
 // the request it answers (41 <PID> under 01 <PID>, a packed 41 split into
 // its PIDs first, 42 <PID> <frame> under 02 <PID> <frame>, 43, 47 and 4A

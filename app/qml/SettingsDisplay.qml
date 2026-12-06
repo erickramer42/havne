@@ -17,7 +17,7 @@ ColumnLayout {
     Layout.fillWidth: true
     spacing: Theme.spacing * 2
 
-    // The drive view's settings (ADR-0059 section 9): a phone's, and the
+    // The drive view's settings (ADR-0059): a phone's, and the
     // orientation only where the phone can hold one
     property bool driveShown: Theme.mobile
     property bool orientationShown: PhoneWindow.orientationLockAvailable

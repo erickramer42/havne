@@ -7,7 +7,7 @@
 // the lines that say what the loader read. A file's own signals are its
 // defs that have a key (ecuio_signal_file_key); the rest are its base
 // set's (extends). The ID doesn't say: a signal that replaced a base def
-// by name keeps that def's ID (ADR-0051's appendix of 2026-11-10).
+// by name keeps that def's ID (ADR-0051).
 
 #ifndef HAVNE_CLI_SIGNAL_FILE_LINES_H
 #define HAVNE_CLI_SIGNAL_FILE_LINES_H
@@ -90,7 +90,7 @@ inline const char* kind_word(const ecuio_signal_def_t& d)
     }
 }
 
-// Whether a def's unit converts under imperial (ADR-0022's table); a
+// Whether a def's unit converts under imperial (ADR-0022); a
 // unit outside it is shown as written and never converted
 inline bool unit_converts(const ecuio_signal_def_t& d)
 {
@@ -355,7 +355,7 @@ inline void def_line(Line& l, const ecuio_signal_set_t& set,
 }
 
 // {"type":"unit", id, name, unit, converts:false}: a file's unit
-// outside ADR-0022's table, which loads, shows as written and never
+// outside ADR-0022, which loads, shows as written and never
 // converts, so a misspelled "kph" doesn't pass for "km/h"
 inline void unit_line(Line& l, const ecuio_signal_def_t& d)
 {

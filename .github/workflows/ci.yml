@@ -357,7 +357,7 @@ jobs:
         run: scripts/ci_sccache.sh seed sccache-core-and-tests-seed
 
       # systemtap-sdt-dev: <sys/sdt.h>, so core carries its USDT probes
-      # (ADR-0034 section 4) and ProbeNotesTest runs
+      # (ADR-0034) and ProbeNotesTest runs
       - name: Build core + tests (no Qt present)
         id: build
         run: |
@@ -2036,7 +2036,7 @@ jobs:
         with:
           path: build/Testing/Temporary/CTestCostData.txt
           key: ctest-cost-linux-${{ strategy.job-total }}-${{ matrix.shard }}-${{ github.run_id }}
-      # Core's probes fire in a running program (ADR-0034 section 4): bpftrace
+      # Core's probes fire in a running program (ADR-0034): bpftrace
       # attaches to havne-cli's and counts a mock:// stream's
       - name: USDT probes under bpftrace
         if: matrix.shard == 1
@@ -2114,7 +2114,7 @@ jobs:
           echo "$kit/bin" >> "$GITHUB_PATH"
 
       # rcc's embedded files and the squashfs take the commit's time, not
-      # the checkout's, so two builds of one commit match (ADR-0035 section 4)
+      # the checkout's, so two builds of one commit match (ADR-0035)
       - name: Date the build by the commit
         run: |
           t=$(git log -1 --format=%ct)
@@ -2272,7 +2272,7 @@ jobs:
 
       # Qt 6.7+ publishes Android kits under the all_os host. A mobile kit
       # needs the desktop Qt of the build host too; --autodesktop installs it.
-      # qtconnectivity is QtBluetooth, the phone's links (ADR-0028 section 2).
+      # qtconnectivity is QtBluetooth, the phone's links (ADR-0028).
       - name: Install Qt 6.12.0 (android_arm64_v8a + linux host)
         uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
         with:
@@ -2374,7 +2374,7 @@ jobs:
           key: ${{ steps.gradle-cache.outputs.cache-primary-key }}
 
       # Core's TCP socket needs INTERNET; Bluetooth needs CONNECT and SCAN,
-      # the scan never for location, on Android 12 and later (ADR-0028 section 2
+      # the scan never for location, on Android 12 and later (ADR-0028
       # and its appendix of 2026-10-28). A manifest without them fails
       # here, not on a phone.
       - name: Check the manifest's permissions, minimum SDK and icon
@@ -2402,7 +2402,7 @@ jobs:
           grep -q -E '(qtMinSdkVersion *= *31|minSdkVersion="31")' "$BUILD_DIR/gradle.properties" "$MANIFEST" 2>/dev/null \
             || { echo "::error::the app's minimum SDK isn't 31 (Android 12)"; exit 1; }
           # The package id (permanent: another is another app) and the
-          # version from project() (ADR-0001's appendix of 2026-10-28)
+          # version from project() (ADR-0001)
           VERSION=$(sed -n '/^project(Havne/,/)/s/^ *VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
           grep -n -E 'package=|versionName|versionCode' "$MANIFEST"
           grep -q 'package="io.github.erickramer42.havne"' "$MANIFEST" \
@@ -2432,7 +2432,7 @@ jobs:
           grep -q 'android:dataExtractionRules="@xml/data_extraction_rules"' "$MANIFEST" \
             || { echo "::error::$MANIFEST names no data extraction rules"; exit 1; }
 
-      # The debug-signed APK, for sideloading onto a phone (ADR-0028 section 3).
+      # The debug-signed APK, for sideloading onto a phone (ADR-0028).
       # Each run signs with a new debug key, so a phone uninstalls the
       # previous build before installing the next.
       - name: Upload APK

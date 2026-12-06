@@ -84,7 +84,7 @@ bool store_watched(ecuio_session_t* session, std::vector<uint8_t>& watched)
     return moved;
 }
 
-/* The modules the stored picks and conditions read (ADR-0065 step 5),
+/* The modules the stored picks and conditions read (ADR-0065),
  * under focus_mutex, before focus_generation moves */
 void store_modules(ecuio_session_t* session)
 {
@@ -213,8 +213,8 @@ ecuio_status_t ecuio_session_set_focus_with(ecuio_session_t* session,
                 return ECUIO_ERR_INVALID_ARGUMENT;
             }
         }
-        /* The picks' rotation, the conditions' signals in it (ADR-0065
-         * section 3) */
+        /* The picks' rotation, the conditions' signals in it (ADR-0065)
+         * */
         if (!marks.empty()) {
             const uint32_t rows =
                 rotation_rows(session, picked, session->condition_defs, marks);
@@ -312,7 +312,7 @@ ecuio_status_t ecuio_session_set_conditions(ecuio_session_t* session,
                 ecuio_computed_mark_leaves(signals, watched.data());
             }
         }
-        /* The rotation with these signals in it (ADR-0065 section 3):
+        /* The rotation with these signals in it (ADR-0065):
          * judged before anything is handed over, the focus's picks
          * counted while a focus is on. The session's one caller makes
          * no focus call meanwhile. */
@@ -376,9 +376,9 @@ ecuio_status_t ecuio_session_set_conditions(ecuio_session_t* session,
         session->conditions_waiting.store(true);
     }
     {
-        /* A focus keeps the conditions' signals asked (ADR-0063 section 7),
+        /* A focus keeps the conditions' signals asked (ADR-0063),
          * and a session that asks only its picks asks them with no focus
-         * (ADR-0065 section 8). A new generation restarts every sweep, so
+         * (ADR-0065). A new generation restarts every sweep, so
          * only a changed map moves it, under a focus or on such a session;
          * otherwise the next focus call moves it. */
         std::lock_guard<std::mutex> lock(session->focus_mutex);

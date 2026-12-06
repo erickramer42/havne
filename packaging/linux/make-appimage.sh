@@ -7,7 +7,7 @@
 #   dist/havne-<version>-<arch>.AppImage, <arch> the build
 #     machine's: x86_64 or aarch64
 #   dist/havne-<version>-<arch>.AppImage.components.json, what it
-#     bundles, for the release's SBOM (packaging/sbom.py, ADR-0035 section 5)
+#     bundles, for the release's SBOM (packaging/sbom.py, ADR-0035)
 # linuxdeploy and its Qt plugin (pinned releases, the build machine's
 # architecture's, checked against their SHA-256) gather the app, the Qt libraries, plugins and QML modules it
 # loads, and the desktop entry and icon; the notices go in
@@ -28,7 +28,7 @@
 # machine's: build it on the oldest one to support (CI: Ubuntu 22.04,
 # on x86_64 and on ARM runners).
 # Two builds of one commit make the same bytes when both carry its time
-# (ADR-0035 section 4): rcc records each embedded file's modification time,
+# (ADR-0035): rcc records each embedded file's modification time,
 # which a checkout sets, unless QT_RCC_SOURCE_DATE_OVERRIDE is set when
 # the app is built; the squashfs records times unless SOURCE_DATE_EPOCH
 # is set when it's packed.

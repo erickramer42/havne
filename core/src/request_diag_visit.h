@@ -1,7 +1,7 @@
 // File/layer: core/src/request_diag_visit.h | internal, not ABI-exported;
 //             a part of the request engine, included by
 //             request_engine.h, whose description covers it
-// A visit (ADR-0065 step 5): a read of a closed module's codes opens it,
+// A visit (ADR-0065): a read of a closed module's codes opens it,
 // one module at a time in the filter kept back from live data, asks its
 // pass (identification still unsettled, then the diagnostics read; never
 // the walk, a row, a scanned DID or a session), and closes it after. A

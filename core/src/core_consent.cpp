@@ -2,8 +2,8 @@
 //             platform
 // Testing: UNIT: ConsentSessionTest (test_core)
 //
-// A consent applied to a session between create and start (ADR-0066's
-// appendix of 2026-11-23): the one way a user's session binds a plugin's
+// A consent applied to a session between create and start (ADR-0066):
+// the one way a user's session binds a plugin's
 // module (consent_gate.h). The store is read through its public call, so
 // a session holds the record's fingerprint and second, never the store.
 

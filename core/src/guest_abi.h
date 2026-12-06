@@ -2,7 +2,7 @@
 //             no platform headers
 // Testing: UNIT: PluginConversationTest (test_signals)
 //
-// The guest ABI (ADR-0066 section 2.2): what a conversation plugin's
+// The guest ABI (ADR-0066): what a conversation plugin's
 // module exports, by name and type, in the order core calls them by.
 // The loader checks a module against this list when it reads a package
 // (wasm_check.h's check_module), so one that lacks an export or has it

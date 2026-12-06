@@ -4,7 +4,7 @@ A condition is a named test of a session: "the coolant is above 110",
 "full throttle past 2500 RPM", "the link dropped". A condition file is a
 JSON file of them that the app, `havne-cli` and the Python package read
 alike, on every platform, with no code in it. The design and the reasons
-behind each rule are [ADR-0063](adr/0063-conditions.md); this page is
+behind each rule are [ADR-0063](adr/clients.md); this page is
 the reference for writing a file by hand.
 
 > **Status:** core reads and checks a file (`ecuio_condition_set_load`,

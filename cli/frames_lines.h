@@ -1,5 +1,5 @@
 // File/layer: cli/frames_lines.h | havne-cli, a recording's frames read
-//             back as recorded (ADR-0049's appendix "frames read back")
+//             back as recorded (ADR-0049)
 // Testing: UNIT: CliFramesTest (test_cli)
 //
 // `frames <recording> [--from S] [--to S]`: its arguments, a `frame` line

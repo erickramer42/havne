@@ -1,4 +1,4 @@
-// File/layer: cli/cmd_info.cpp | havne-cli, info (ADR-0049 section 6)
+// File/layer: cli/cmd_info.cpp | havne-cli, info (ADR-0049)
 // Testing: UNIT: CliGoldenTest, CliUsageTest (ctest); CliInfoTest (test_cli)
 //
 // Public headers only: what any program linking core can do.
@@ -38,7 +38,7 @@ int keep_finding(const ecuio_check_finding_t* f, void* user)
 
 } // namespace
 
-// A recording checked offline (ADR-0049 section 6): the frames check runs
+// A recording checked offline (ADR-0049): the frames check runs
 // whatever the reader makes of the folder (one with frames.csv alone
 // still has its frames checked), then the lines: what the reader found,
 // each finding, the summary. A failed check is an error line, exit 3.

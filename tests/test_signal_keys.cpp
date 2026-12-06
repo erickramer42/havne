@@ -1,6 +1,6 @@
 // File/layer: tests/test_signal_keys.cpp | C++17, Qt-free, every platform
-// Testing: UNIT: SignalKeysTest (test_signals): a signal's key (ADR-0065
-//          section 9), the address key's text, a set's keys and the def
+// Testing: UNIT: SignalKeysTest (test_signals): a signal's key (ADR-0065),
+//          the address key's text, a set's keys and the def
 //          a person's text names
 
 #include <gtest/gtest.h>

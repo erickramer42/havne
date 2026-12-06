@@ -1,5 +1,5 @@
 // File/layer: core/src/recorder.cpp | C++17, Qt-free; the recorder
-//             (ADR-0049 sections 1 to 4), armed too (ADR-0063)
+//             (ADR-0049), armed too (ADR-0063)
 // Testing: UNIT: RecorderTest, ConditionRecordingTest,
 //          ArmedRecorderTest (test_core);
 //          BRIDGE: BridgeTest (test_bridge);
@@ -13,7 +13,7 @@
 // come through a queue of their own, into events.log and markers.csv. A
 // frame's condition events ride in its record; a frame that doesn't fit
 // leaves them in a carry of 256 that goes in ahead of the next record, and
-// past it they are counted and said in a drop line (ADR-0063 section 8).
+// past it they are counted and said in a drop line (ADR-0063).
 // The writer never holds the session: what it writes reached it through
 // the ring or the queue, or was copied at attach.
 //

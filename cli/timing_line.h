@@ -94,7 +94,7 @@ inline void timing_line(Line& l, uint64_t snapshot_us, uint32_t rx_id,
     l.ch('}');
 }
 
-// When a snapshot is due and which rows it carries (ADR-0042 section 3)
+// When a snapshot is due and which rows it carries (ADR-0042)
 class TimingSnapshots
 {
 public:

@@ -1,8 +1,8 @@
 // File/layer: core/src/frames_read.cpp | core, C++17, Qt-free; ALL platforms
 // Testing: UNIT: FramesReadTest (test_core); FUZZ: fuzz_recording
 //
-// A recording's frames read back as it recorded them (ADR-0049's
-// appendix "frames read back"): frames.csv's rows in a host_us range,
+// A recording's frames read back as it recorded them (ADR-0049):
+// frames.csv's rows in a host_us range,
 // each handed to the caller's callback on its thread. host_us never goes
 // back in a frames.csv (the recorder stamps it on one worker, the candump
 // import gives an early row the previous row's time, and every reader

@@ -1,8 +1,8 @@
 // File/layer: tests/test_vcan_talk.cpp | test-only, C++17, Qt-free, Linux only
 // Testing: HARNESS: SocketCanTalkTest (test_vcan)
 //
-// A talk through a requesting socketcan:// session on the bus (ADR-0066
-// section 2.4, core/src/socketcan_send.h), handed over by the test seam
+// A talk through a requesting socketcan:// session on the bus (ADR-0066,
+// core/src/socketcan_send.h), handed over by the test seam
 // (ecuio_session_test_talk): a request longer than a frame crosses to the
 // kernel's ISO-TP and to the simulated ECU's, a send that can't finish is
 // never sent again, and nothing is on the bus between a seed and its key

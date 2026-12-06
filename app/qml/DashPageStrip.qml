@@ -6,7 +6,7 @@ import QtQuick
 pragma ComponentBehavior: Bound
 
 // The desktop Dashboard's pages as tabs on the panel's upper edge
-// (ADR-0057's appendix "the desktop takes the panel"). The shown tab is
+// (ADR-0057). The shown tab is
 // the open sheet: its fill and edge run down over the panel's top
 // hairline, so tab and panel read as one. In edit mode a "+" tab ends the
 // row and adds a page. A row wider than the strip scrolls sideways, by

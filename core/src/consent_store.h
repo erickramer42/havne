@@ -3,7 +3,7 @@
 // Testing: UNIT: ConsentStoreTest (test_core); FUZZ: fuzz_consent_store
 //
 // The file that keeps a person's consents to plugins that talk to a
-// module (ADR-0066's appendix of 2026-11-23): one record for each
+// module (ADR-0066): one record for each
 // fingerprint consented to, made from the plugin itself. The host names
 // the file; core reads and writes it whole.
 //

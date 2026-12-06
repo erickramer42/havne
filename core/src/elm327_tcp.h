@@ -3,7 +3,7 @@
 //
 // A WiFi adapter's TCP socket behind ecuio_elm327_port_ops_t (internal.h),
 // the second kind of port beside the serial ports of elm327_port.h
-// (ADR-0026's appendix "WiFi over TCP"). An adapter runs its own access
+// (ADR-0026). An adapter runs its own access
 // point at a fixed address, so a URI names it by a dotted IPv4 address and
 // a port: no name lookup, which can block with no timeout core controls.
 

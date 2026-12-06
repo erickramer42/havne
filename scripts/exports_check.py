@@ -4,7 +4,7 @@
 #          that case (tests/CMakeLists.txt,
 #          where HAVNE_SHARED_CORE builds the library)
 #
-# The shared core's two promises (ADR-0053's appendix "the shared core
+# The shared core's two promises (ADR-0053 "the shared core
 # as built"):
 #   exports    the library exports exactly scripts/ecuio_exports.py's
 #              list: every declared function, and no other symbol. The

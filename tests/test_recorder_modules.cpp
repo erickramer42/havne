@@ -1,6 +1,6 @@
 // File/layer: tests/test_recorder_modules.cpp | test_core, Qt-free, C++17
-// Testing: UNIT: RecorderModulesTest (a recording's module lines, ADR-0065
-//          step 5: through ecuio_record_modules on a recorder attached to
+// Testing: UNIT: RecorderModulesTest (a recording's module lines, ADR-0065:
+//          through ecuio_record_modules on a recorder attached to
 //          an unstarted mock session, this thread standing in for its
 //          worker)
 

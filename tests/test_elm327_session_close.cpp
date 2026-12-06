@@ -219,7 +219,7 @@ TEST_F(Elm327SessionTest, TheCanRatePicksTheProtocol)
     EXPECT_EQ(info.baud, 250000u);
 }
 
-/* raw has the engine ECU's channel (ADR-0013's appendix), so ?poll=
+/* raw has the engine ECU's channel (ADR-0013), so ?poll=
  * asks it; a lone ?poll= sends nothing else, and with no def to size the
  * reply, no count digit */
 TEST_F(Elm327SessionTest, RawWithPollAsksTheEngineEcu)

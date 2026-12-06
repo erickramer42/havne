@@ -176,7 +176,7 @@ Item {
     }
 
     // The opened recording's replay:// URI for the part in view
-    // (ADR-0023's appendix "a stretch replayed"): from and to in the
+    // (ADR-0023): from and to in the
     // recording's own seconds, none while the whole recording is in view
     function stretchUri() {
         const from = Math.max(0, Math.floor(part.host.viewT0))

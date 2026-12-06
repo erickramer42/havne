@@ -51,7 +51,7 @@ uint16_t focus_id_of(const ecuio_signal_set_t* set,
 
 } // namespace
 
-/* ADR-0051's appendix of 2026-11-10: a computed pick keeps its inputs'
+/* ADR-0051: a computed pick keeps its inputs'
  * requests in rotation, never among the caller's picks. obd2's Boost alone is
  * taken and keeps MAP (01 0B) and baro (01 33) asked, parking the rest; under
  * ?poll=0x0C, which asks neither, it leaves nothing to request. */
@@ -123,7 +123,7 @@ TEST(CoreTest, AComputedPickKeepsItsInputsRequested)
     ecuio_session_destroy(s);
 }
 
-/* ADR-0063 section 7: a focus keeps the requests of an attached
+/* ADR-0063: a focus keeps the requests of an attached
  * condition's signals asked, a computed signal's inputs for it, while the
  * focus's own picks stay the caller's. A disabled condition keeps
  * nothing; taking the conditions away parks what only they kept; with no
@@ -234,7 +234,7 @@ TEST(CoreTest, AFocusKeepsAnAttachedConditionsSignalsAsked)
     ecuio_session_destroy(s);
 }
 
-/* ADR-0062 section 3: a computed signal is absent, unasked or not
+/* ADR-0062: a computed signal is absent, unasked or not
  * received only with an input its program can't give a value without.
  * With MAF absent, parked by a focus on speed alone, or its request
  * dropped (a condition on each signal), a MAF read only in a branch an if may

@@ -1,7 +1,7 @@
 // File/layer: fuzz/fuzz_csv_import.cpp | C++17, Qt-free, libFuzzer
 // Testing: FUZZ: fuzz_csv_import
 //
-// The CSV import's column map and reader (ADR-0054's appendix "the CSV
+// The CSV import's column map and reader (ADR-0054 "the CSV
 // import as built", core/src/csv_import.h) over arbitrary bytes: the first
 // line is the column map's JSON, the rest the CSV, read from memory. A
 // first line of "guess", or "guess" and a unit (s, ms, us), guesses the map

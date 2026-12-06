@@ -2,7 +2,7 @@
 
 Havne runs on Linux as an AppImage, and its core and command-line client
 (`havne-cli`) come as a deb and a tarball for scripts and other programs
-([ADR-0035](adr/0035-linux-downloads-sbom-reproducible.md)); releases
+([ADR-0035](adr/releases.md)); releases
 carry them from v0.3.4, for x86_64, and from v0.5.0 for 64-bit ARM
 (aarch64) as well. The x86_64 files are built on Ubuntu 22.04 and run
 on distributions whose glibc is 2.35 or later: Ubuntu 22.04 and newer,
@@ -100,7 +100,7 @@ On a distribution without `apt`, the tarball
 `PKG_CONFIG_PATH=<folder>/lib/pkgconfig`. Before 1.0 a minor version may
 change the C ABI, so the CMake package answers a version request only
 with the same minor: `find_package(ecuio 0.3)` takes any 0.3.x. A patch
-can add a call (ADR-0048's appendix "what a PATCH may carry"), so a
+can add a call (ADR-0048), so a
 program that uses one asks for that patch, as in
 `find_package(ecuio 0.7.1)`, which takes 0.7.1 or later within 0.7.
 
@@ -174,7 +174,7 @@ havne-cli stream socketcan://can0
 ```
 
 **Asking the car** (`obd2`, `uds-generic`) sends requests through ISO-TP
-in core ([ADR-0040](adr/0040-socketcan-requests-isotp.md)), so the
+in core ([ADR-0040](adr/transports.md)), so the
 controller transmits. A controller at the wrong rate disturbs the car's
 bus, so Havne sends only through one brought up to stop at once: in
 normal mode at the rate `?baud=` states, never restarting itself after
@@ -215,7 +215,7 @@ havne-cli stream "socketcan://vcan0?profile=mock" --values
 or connect the app to `socketcan://vcan0?profile=mock` while `play`
 runs. `play` writes only to virtual interfaces, never to a real bus.
 
-**A simulated ECU to ask** ([ADR-0046](adr/0046-simulated-ecu.md)):
+**A simulated ECU to ask** ([ADR-0046](adr/transports.md)):
 `havne-cli sim` answers OBD-II requests on the virtual bus as the
 simulated car's engine ECU, so the requesting profiles run end to end:
 
@@ -256,7 +256,7 @@ ends with `yielded`, once another node sends on 0x7E8 (or 0x7E9 with
 
 ### SocketCAN: development and the tests
 
-`socketcan://` ([ADR-0032](adr/0032-socketcan-listening.md)) reads an
+`socketcan://` ([ADR-0032](adr/transports.md)) reads an
 interface someone has brought up; Havne never configures one.
 
 ```sh
@@ -301,7 +301,7 @@ sudo --preserve-env=ECUIO_VCAN_REQUIRED build-core/tests/test_vcan \
 A session on an adapter or a CAN interface holds the machine from
 sleeping on its idle timer (the app's "Keep the computer awake while
 connected", `havne-cli stream` and `log` unless `--allow-sleep`;
-[ADR-0033](adr/0033-session-time-counts-sleep.md)'s appendix of
+[ADR-0033](adr/recordings.md) of
 2026-11-22). Havne asks logind for an `idle` lock and the desktop's own
 power manager through its session-bus inhibit (Xfce's and KDE's
 `org.freedesktop.PowerManagement`, GNOME's session manager), through
@@ -329,7 +329,7 @@ profile of the installed `havne-cli` against the source.
 
 Core marks a session's start and close and every frame with USDT probes
 (provider `ecuio`), which `bpftrace` and `perf` attach to without a
-debug build ([ADR-0034](adr/0034-debug-symbols-and-probes.md)):
+debug build ([ADR-0034](adr/releases.md)):
 
 ```sh
 sudo bpftrace -e 'usdt:/usr/bin/havne-cli:ecuio:frame { @[arg1] = count(); }' \

@@ -1,4 +1,4 @@
-// File/layer: cli/cmd_view.cpp | havne-cli, view (ADR-0049 section 5)
+// File/layer: cli/cmd_view.cpp | havne-cli, view (ADR-0049)
 // Testing: UNIT: CliGoldenTest, CliViewRunTest, CliUsageTest (ctest);
 //          CliViewTest, CliViewFramesTest (test_cli)
 //
@@ -489,7 +489,7 @@ const double* delta_source(const std::vector<Viewed>& views, uint32_t i,
 
 } // namespace
 
-// A recording read offline (ADR-0049 section 5): every recording opens,
+// A recording read offline (ADR-0049): every recording opens,
 // then the names are checked (a name in none is a usage error, before any
 // output), then the lines. A failed open or query is an error line, exit 3.
 int run_view(ViewArgs& args)

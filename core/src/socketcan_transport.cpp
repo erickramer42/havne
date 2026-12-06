@@ -239,7 +239,7 @@ bool set_filters(int fd, const socketcan_filter* filters, size_t count)
                       static_cast<socklen_t>(count * sizeof f[0])) == 0;
 }
 
-/* A CAN_RAW socket on the link, set up as ADR-0032 section 4 says: CAN FD,
+/* A CAN_RAW socket on the link, set up as ADR-0032 says: CAN FD,
  * error frames, the kernel's receive time, its drop count, the filters.
  * -1 with errno set on failure. */
 int open_socket(const ecuio_socketcan_transport* t, int ifindex)
@@ -258,7 +258,7 @@ int open_socket(const ecuio_socketcan_transport* t, int ifindex)
         setsockopt(fd, SOL_SOCKET, SO_TIMESTAMPNS, &on, sizeof on) == 0 &&
         setsockopt(fd, SOL_SOCKET, SO_RXQ_OVFL, &on, sizeof on) == 0;
     /* A requesting session hears its open modules' replies, and its own
-     * requests back (the echo, ADR-0040 section 3) */
+     * requests back (the echo, ADR-0040) */
     if (t->requesting) {
         ok = ok &&
              setsockopt(fd, SOL_CAN_RAW, CAN_RAW_RECV_OWN_MSGS, &on,

@@ -59,7 +59,7 @@ int c_abi_recording(void)
         INTERNAL(ecuio_recorder_test_syncs(NULL), 0) != 0) {
         return 1;
     }
-    /* The reader (ADR-0049 section 5): its layout and its NULL refusals */
+    /* The reader (ADR-0049): its layout and its NULL refusals */
     memset(&reading_find, 0, sizeof reading_find);
     memset(&reading_rules, 0, sizeof reading_rules);
     if (sizeof(ecuio_recording_info_t) != 96 ||
