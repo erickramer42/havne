@@ -55,15 +55,8 @@ protected:
         j2534_backends::BackendTest::TearDown();
     }
 
-<<<<<<< HEAD
-    /* A started session over the plugin (profile, else this one's), its
-     * module talking; identified, its car's identification in, as a
-     * flash needs */
     void open(conversation_session::Session* s, const char* profile = nullptr,
               bool identified = false)
-=======
-    void open(conversation_session::Session* s, const char* profile = nullptr)
->>>>>>> origin/main
     {
         const std::string u = uri(
             (std::string("?profile=") + (profile != nullptr ? profile : name_) +
