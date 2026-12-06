@@ -287,12 +287,52 @@ TEST(J2534SurrogateTest, HardErrorUntouchedCountDeliversNoFrames)
     EXPECT_EQ(ecuio_j2534_sur_close(h), ECUIO_OK);
 }
 
+TEST(J2534SurrogateTest, TheFakeFollowsTheSpecOnFiltersAndFlags)
+{
+    ecuio_j2534_sur_handle_t* h = nullptr;
+    ASSERT_EQ(ecuio_j2534_sur_open(fake_dll_path(), fake_dll_arch(), &h),
+              ECUIO_OK);
+    unsigned long channel = 0;
+    ASSERT_EQ(ecuio_j2534_sur_connect_channel(h, 0, 0, &channel), ECUIO_OK);
+
+    const unsigned char frame[8] = {0, 0, 0x07, 0xE8, 0x41, 0x0C, 0x1F, 0x40};
+    ASSERT_EQ(ecuio_j2534_sur_inject_test_frame(h, frame, 8, 5, 0), ECUIO_OK);
+    ecuio_pt_rx_t rx = {};
+    bool got = false;
+    (void)ecuio_j2534_sur_read_msg(h, channel, &rx, 50, &got);
+    EXPECT_FALSE(got) << "no filter, nothing received";
+
+    const uint8_t mask[4] = {0xFF, 0xFF, 0xFF, 0xFF};
+    const uint8_t pattern[4] = {0, 0, 0x07, 0xE8};
+    unsigned long filter_id = 0;
+    ASSERT_EQ(ecuio_j2534_sur_start_msg_filter(h, channel, ECUIO_PT_PASS_FILTER,
+                                               mask, 4, pattern, 4, nullptr, 0,
+                                               0, &filter_id),
+              ECUIO_OK);
+    ASSERT_EQ(ecuio_j2534_sur_inject_test_frame(h, frame, 8, 6,
+                                                ECUIO_PT_CAN_29BIT_ID),
+              ECUIO_OK);
+    ASSERT_EQ(ecuio_j2534_sur_read_msg(h, channel, &rx, 500, &got), ECUIO_OK);
+    ASSERT_TRUE(got);
+    EXPECT_EQ(rx.rx_status, ECUIO_PT_CAN_29BIT_ID);
+
+    EXPECT_NE(ecuio_j2534_sur_stop_msg_filter(h, channel, filter_id + 100),
+              ECUIO_OK);
+    EXPECT_EQ(ecuio_j2534_sur_stop_msg_filter(h, channel, filter_id), ECUIO_OK);
+    ASSERT_EQ(ecuio_j2534_sur_inject_test_frame(h, frame, 8, 7, 0), ECUIO_OK);
+    (void)ecuio_j2534_sur_read_msg(h, channel, &rx, 50, &got);
+    EXPECT_FALSE(got) << "the stopped filter passes nothing";
+
+    EXPECT_EQ(ecuio_j2534_sur_close(h), ECUIO_OK);
+}
+
 /* A vendor's DataSize past Data on a seed reply, frames logged: the
  * log's hex and its cut read inside the message, and the child lives */
 TEST(J2534SurrogateTest, FrameLogStaysInsideAnOversizedMessage)
 {
     SetEnvironmentVariableA("ECUIO_SUR_LOG_FRAMES", "1");
     SetEnvironmentVariableA("ECUIO_FAKE_DATASIZE_PAST", "1");
+    EnvArm lenient("ECUIO_FAKE_LENIENT_READ", "1");
     ecuio_j2534_sur_handle_t* h = nullptr;
     const ecuio_status_t opened =
         ecuio_j2534_sur_open(fake_dll_path(), fake_dll_arch(), &h);
