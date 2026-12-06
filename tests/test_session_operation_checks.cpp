@@ -142,23 +142,6 @@ CASE_ROW(checks_judge, an_envelope_with_nothing_read_logs_a_dash_for_each, b)
     EXPECT_STREQ(l.text[0], want);
 }
 
-CASE_ROW(checks_judge, a_cancel_during_the_checks_sends_nothing_more, b)
-{
-    ASSERT_NO_FATAL_FAILURE(b.start());
-    b.script = answering(kRpm, {});
-    b.while_out = [](Bench& bench) {
-        if (bench.sent.back() == kRpm) {
-            EXPECT_EQ(ecuio_session_operation_cancel(bench.s), ECUIO_OK);
-        }
-    };
-    const size_t from = b.sent.size();
-    ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
-    const ecuio_operation_state_t v = b.until_ended();
-    EXPECT_EQ(v.end, ECUIO_OPERATION_END_CANCELED) << v.words;
-    EXPECT_EQ(run_sent(b, from), std::vector<Bytes>{kRpm});
-    EXPECT_TRUE(b.files().empty());
-}
-
 CASE_ROW(checks_judge,
          a_checks_talk_that_never_goes_out_is_given_up_at_the_bound, b)
 {

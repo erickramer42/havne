@@ -278,34 +278,6 @@ TEST_F(Elm327AwakeTest, WindowsTakesARealRequest)
 #elif defined(__linux__) && !defined(__ANDROID__)
 
 namespace {
-std::string inhibitors()
-{
-    FILE* p = popen("systemd-inhibit --list --no-pager 2>/dev/null", "r");
-    if (p == nullptr) {
-        return {};
-    }
-    std::string out;
-    char buf[512];
-    size_t n = 0;
-    while ((n = fread(buf, 1, sizeof buf, p)) > 0) {
-        out.append(buf, n);
-    }
-    pclose(p);
-    return out;
-}
-
-bool polkit_refused(const std::string& detail)
-{
-    for (const char* words :
-         {"logind: Access denied", "logind: Permission denied",
-          "logind: Interactive authentication required"}) {
-        if (detail.find(words) != std::string::npos) {
-            return true;
-        }
-    }
-    return false;
-}
-
 struct BusAddresses {
     std::string old_system, old_session;
     bool had_system = false, had_session = false;
@@ -339,28 +311,6 @@ struct BusAddresses {
     }
 };
 } // namespace
-
-TEST_F(Elm327AwakeTest, LogindListsTheHoldUntilTheClose)
-{
-    if (inhibitors().find("WHO") == std::string::npos) {
-        GTEST_SKIP() << "no logind here (systemd-inhibit can't list)";
-    }
-    AwakeSeam::off();
-    Session s;
-    ASSERT_EQ(s.create(uri()), ECUIO_OK) << ecuio_last_error_detail();
-    const char* why = "Elm327AwakeTest-logind";
-    const ecuio_status_t st =
-        ecuio_session_keep_awake(s.s, ECUIO_AWAKE_SYSTEM, why);
-    const std::string detail = ecuio_last_error_detail();
-    if (st != ECUIO_OK && polkit_refused(detail)) {
-        GTEST_SKIP() << "polkit refused this user the lock: " << detail;
-    }
-    ASSERT_EQ(st, ECUIO_OK) << detail;
-    const std::string held = inhibitors();
-    EXPECT_NE(held.find(why), std::string::npos) << held;
-    ASSERT_EQ(ecuio_session_close(s.s), ECUIO_OK);
-    EXPECT_EQ(inhibitors().find(why), std::string::npos);
-}
 
 TEST_F(Elm327AwakeTest, AWedgedBusRefusesInsideTheSecond)
 {

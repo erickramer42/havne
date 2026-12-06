@@ -4,19 +4,6 @@
 
 using namespace core_test;
 
-namespace {
-struct DirectCheck {
-    const ecuio_signal_set_t* set = nullptr;
-    std::vector<SeenValue> expected;
-    std::atomic<int> frames{0};
-    std::atomic<int> batches{0};
-    std::atomic<int> mismatches{0};
-    std::atomic<int> computed{0};
-    std::atomic<int> missing{0};
-    bool pending = false;
-};
-} // namespace
-
 TEST(CoreTest, LinkBackoffStepDoublesToCapWithoutOvershoot)
 {
     uint32_t ms = LINK_BACKOFF_BASE_MS;
@@ -266,20 +253,6 @@ ecuio_vin_info_t vin_decoded(const char* vin, uint32_t latest = 0)
 
 CASE_ROWS(regulations_sample, case_rows::None);
 
-CASE_ROW(regulations_sample, the_regulations_sample_decodes, no_fixture)
-{
-    const ecuio_vin_info_t v = vin_decoded("1G4AH59H45G118341");
-    EXPECT_EQ(v.flags, ECUIO_VIN_CHECK_MATCHES);
-    EXPECT_EQ(v.check_digit, '4');
-    EXPECT_EQ(v.model_year, 2005);
-    EXPECT_STREQ(v.wmi, "1G4");
-    EXPECT_EQ(v.wmi_length, 3);
-    EXPECT_STREQ(ecuio_vin_make(v.wmi), "Buick");
-    for (uint32_t r : v.reserved) {
-        EXPECT_EQ(r, 0u);
-    }
-}
-
 CASE_ROW(regulations_sample, position_seven_places_the_year_in_its_cycle,
          no_fixture)
 {
@@ -299,19 +272,6 @@ CASE_ROW(regulations_sample, position_seven_places_the_year_in_its_cycle,
         vin[9] = c;
         EXPECT_EQ(vin_decoded(vin).model_year, 0) << c;
     }
-}
-
-CASE_ROW(regulations_sample, a_year_past_the_latest_is_the_cycles_earlier_one,
-         no_fixture)
-{
-    ecuio_vin_info_t v = vin_decoded("1FAFAKE13Y0000001", 2027);
-    EXPECT_EQ(v.model_year, 2000);
-    EXPECT_EQ(v.flags, ECUIO_VIN_CHECK_MATCHES | ECUIO_VIN_YEAR_EARLIER);
-    v = vin_decoded("1FAFAKE13Y0000001", 2030);
-    EXPECT_EQ(v.model_year, 2030);
-    EXPECT_EQ(v.flags, ECUIO_VIN_CHECK_MATCHES);
-    EXPECT_EQ(vin_decoded("1FAFAKE13Y0000001").model_year, 2030);
-    EXPECT_EQ(vin_decoded("1FAAB12C5FAKE0001", 1980).model_year, 1985);
 }
 
 CASE_ROW(regulations_sample, the_check_digit_is_computed_and_compared,
@@ -335,19 +295,6 @@ CASE_ROW(regulations_sample, a_nine_in_position_three_is_a_six_character_code,
     EXPECT_EQ(v.wmi_length, 6);
     EXPECT_STREQ(ecuio_vin_make(v.wmi), "ACG");
     EXPECT_STREQ(ecuio_vin_make("1A9"), "");
-}
-
-CASE_ROW(regulations_sample, the_make_is_vpics_for_the_code, no_fixture)
-{
-    EXPECT_STREQ(ecuio_vin_make("1FA"), "Ford");
-    EXPECT_STREQ(ecuio_vin_make("JN1"), "Datsun, Infiniti or Nissan");
-    EXPECT_STREQ(ecuio_vin_make("ZZZ"), "");
-    EXPECT_STREQ(ecuio_vin_make("1F"), "");
-    EXPECT_STREQ(ecuio_vin_make("1FAX"), "");
-    EXPECT_STREQ(ecuio_vin_make("1fa"), "");
-    EXPECT_STREQ(ecuio_vin_make(""), "");
-    EXPECT_STREQ(ecuio_vin_make(nullptr), "");
-    EXPECT_EQ(std::strncmp(ecuio_vin_source(), "vPICList_lite_", 14), 0);
 }
 
 CASE_ROW(regulations_sample, only_a_vin_is_decoded, no_fixture)

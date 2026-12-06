@@ -137,14 +137,3 @@ TEST_F(Elm327SessionTest, TheWorkerAllocatesNothingPerFrame)
             << " and " << w.to << ", " << mode;
     }
 }
-
-namespace {
-struct LinkNews {
-    std::atomic<int> frames{0};
-    std::atomic<int> to{INT32_MAX};
-    std::atomic<unsigned long> at_from{0};
-    std::atomic<unsigned long> at_to{0};
-    std::atomic<bool> reached{false};
-    std::atomic<uint32_t> events{0};
-};
-} // namespace

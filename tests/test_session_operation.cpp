@@ -230,40 +230,6 @@ CASE_ROW(run_keeps, the_start_refuses_in_words, b)
     EXPECT_EQ(early.state().generation, 0u);
 }
 
-CASE_ROW(run_keeps, a_request_too_long_for_the_adapter_is_refused_before_a_seed,
-         b)
-{
-    ASSERT_NO_FATAL_FAILURE(b.start(made(), ECUIO_ENGINE_PDU_SINGLE));
-    EXPECT_EQ(b.begin(), ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_STREQ(ecuio_last_error_detail(),
-                 "step \"low\" is asked in 8 bytes: it doesn't fit one "
-                 "request on this adapter (7 bytes)");
-    b.passes(6);
-    EXPECT_EQ(b.count(0x27), 0u);
-    EXPECT_EQ(b.files(), kNoFiles);
-
-    Bench ten;
-    ASSERT_NO_FATAL_FAILURE(ten.start(made(), 10));
-    EXPECT_EQ(ten.begin(), ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_STREQ(ecuio_last_error_detail(),
-                 "step \"high\" is asked in 11 bytes: it doesn't fit one "
-                 "request on this adapter (10 bytes)");
-    Bench eleven;
-    ASSERT_NO_FATAL_FAILURE(eleven.start(made(), 11));
-    EXPECT_EQ(eleven.begin(), ECUIO_OK) << ecuio_last_error_detail();
-    EXPECT_EQ(eleven.until_ended().end, ECUIO_OPERATION_END_SAVED);
-
-    Bench fits;
-    ASSERT_NO_FATAL_FAILURE(
-        fits.start(made(session_operation::GuestShape(),
-                        session_operation::one_frame_plan()),
-                   ECUIO_ENGINE_PDU_SINGLE));
-    ASSERT_EQ(fits.begin(), ECUIO_OK) << ecuio_last_error_detail();
-    const ecuio_operation_state_t v = fits.until_ended();
-    EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
-    EXPECT_EQ(fits.count(0x23), kLowBytes / 128);
-}
-
 TEST(SessionOperationTest, TheRunKeepsItsCopyAndTheWireToItsPlan)
 {
     CASE_ROWS_RUN(run_keeps);

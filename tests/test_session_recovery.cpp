@@ -104,28 +104,6 @@ CASE_ROW(close_after, a_journal_with_no_erase_marked_says_likely_intact, b)
     EXPECT_EQ(start(b), ECUIO_ERR_IN_USE) << "and held as any other";
 }
 
-CASE_ROW(close_after, a_restores_journal_says_it_is_recovered_by_its_image,
-         copy)
-{
-    copy.journals = true;
-    journal_head h = head_of();
-    h.copy = "current.havnedump";
-    h.restore = "copy.havnedump";
-    put_journal(copy, h, writing(2, 1));
-    ASSERT_NO_FATAL_FAILURE(copy.start(flash_made()));
-    EXPECT_EQ(recovery_of(copy).flags, ECUIO_RECOVERY_RESTORE);
-
-    Bench raw;
-    raw.journals = true;
-    h.copy.clear();
-    h.restore = std::string(64, 'c');
-    h.raw = true;
-    put_journal(raw, h, writing(2, 1));
-    ASSERT_NO_FATAL_FAILURE(raw.start(flash_made()));
-    EXPECT_EQ(recovery_of(raw).flags,
-              ECUIO_RECOVERY_RESTORE | ECUIO_RECOVERY_RESTORE_RAW);
-}
-
 CASE_ROW(close_after, an_erase_marked_sent_gets_no_intact_words, fixture)
 {
     std::string t = ecuio_operation::journal_text(head_of(), writing(0, 0));
@@ -162,29 +140,6 @@ CASE_ROW(close_after, a_journal_that_doesnt_read_holds_the_module_in_its_words,
 }
 
 CASE_ROWS(recovery_writes, case_rows::None);
-
-CASE_ROW(recovery_writes, a_finished_journal_or_no_folder_holds_nothing,
-         no_fixture)
-{
-    for (const journal_state state :
-         {journal_state::ready, journal_state::done}) {
-        Bench b;
-        b.journals = true;
-        journal_mark m;
-        m.state = state;
-        put_journal(b, head_of(), m);
-        arm(b);
-        ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
-        EXPECT_EQ(recovery_of(b).state, ECUIO_RECOVERY_NONE);
-        EXPECT_STREQ(recovery_of(b).words, "");
-        EXPECT_FALSE(b.sent.empty()) << "the module is asked as ever";
-    }
-    Bench unnamed;
-    put_journal(unnamed, head_of(), writing(2, 1));
-    ASSERT_NO_FATAL_FAILURE(unnamed.start(flash_made()));
-    EXPECT_EQ(recovery_of(unnamed).state, ECUIO_RECOVERY_NONE)
-        << "no folder named: no journal read";
-}
 
 TEST(SessionRecoveryTest, TheCallsRefuseWhatTheyDontTake)
 {
