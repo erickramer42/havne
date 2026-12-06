@@ -118,13 +118,31 @@ typedef struct ecuio_signal_def {
  * ECUIO_SIGNAL_SET_LAYOUT. */
 #if defined(__cplusplus)
 static_assert(sizeof(ecuio_signal_def_t) == 120, "ecuio_signal_def_t size is ABI");
+static_assert(offsetof(ecuio_signal_def_t, reserved0) == 2,
+              "def reserved0 offset is ABI");
+static_assert(offsetof(ecuio_signal_def_t, message_id) == 4,
+              "def message_id offset is ABI");
+static_assert(offsetof(ecuio_signal_def_t, mux_offset) == 8,
+              "def mux_offset offset is ABI");
+static_assert(offsetof(ecuio_signal_def_t, mux_key) == 12,
+              "def mux_key offset is ABI");
 static_assert(offsetof(ecuio_signal_def_t, kind) == 16, "def kind offset is ABI");
+static_assert(offsetof(ecuio_signal_def_t, byte_order) == 17,
+              "def byte_order offset is ABI");
 static_assert(offsetof(ecuio_signal_def_t, start_byte) == 18, "def start_byte offset is ABI");
+static_assert(offsetof(ecuio_signal_def_t, bit_offset) == 20,
+              "def bit_offset offset is ABI");
 static_assert(offsetof(ecuio_signal_def_t, byte_length) == 22, "def byte_length offset is ABI");
 static_assert(offsetof(ecuio_signal_def_t, scale) == 24, "def scale offset is ABI");
 static_assert(offsetof(ecuio_signal_def_t, name) == 40, "def name offset is ABI");
+static_assert(offsetof(ecuio_signal_def_t, unit) == 72,
+              "def unit offset is ABI");
+static_assert(offsetof(ecuio_signal_def_t, decimal_places) == 88,
+              "def decimal_places offset is ABI");
 static_assert(offsetof(ecuio_signal_def_t, plot_rank) == 89, "def plot_rank offset is ABI");
 static_assert(offsetof(ecuio_signal_def_t, group) == 90, "def group offset is ABI");
+static_assert(offsetof(ecuio_signal_def_t, display_reserved) == 91,
+              "def display_reserved offset is ABI");
 static_assert(offsetof(ecuio_signal_def_t, flags) == 92, "def flags offset is ABI");
 static_assert(offsetof(ecuio_signal_def_t, quantity_reserved) == 96, "def quantity_reserved offset is ABI");
 static_assert(offsetof(ecuio_signal_def_t, table_first) == 100, "def table_first offset is ABI");
@@ -132,13 +150,31 @@ static_assert(offsetof(ecuio_signal_def_t, table_count) == 102, "def table_count
 static_assert(offsetof(ecuio_signal_def_t, reserved) == 104, "def reserved offset is ABI");
 #elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
 _Static_assert(sizeof(ecuio_signal_def_t) == 120, "ecuio_signal_def_t size is ABI");
+_Static_assert(offsetof(ecuio_signal_def_t, reserved0) == 2,
+               "def reserved0 offset is ABI");
+_Static_assert(offsetof(ecuio_signal_def_t, message_id) == 4,
+               "def message_id offset is ABI");
+_Static_assert(offsetof(ecuio_signal_def_t, mux_offset) == 8,
+               "def mux_offset offset is ABI");
+_Static_assert(offsetof(ecuio_signal_def_t, mux_key) == 12,
+               "def mux_key offset is ABI");
 _Static_assert(offsetof(ecuio_signal_def_t, kind) == 16, "def kind offset is ABI");
+_Static_assert(offsetof(ecuio_signal_def_t, byte_order) == 17,
+               "def byte_order offset is ABI");
 _Static_assert(offsetof(ecuio_signal_def_t, start_byte) == 18, "def start_byte offset is ABI");
+_Static_assert(offsetof(ecuio_signal_def_t, bit_offset) == 20,
+               "def bit_offset offset is ABI");
 _Static_assert(offsetof(ecuio_signal_def_t, byte_length) == 22, "def byte_length offset is ABI");
 _Static_assert(offsetof(ecuio_signal_def_t, scale) == 24, "def scale offset is ABI");
 _Static_assert(offsetof(ecuio_signal_def_t, name) == 40, "def name offset is ABI");
+_Static_assert(offsetof(ecuio_signal_def_t, unit) == 72,
+               "def unit offset is ABI");
+_Static_assert(offsetof(ecuio_signal_def_t, decimal_places) == 88,
+               "def decimal_places offset is ABI");
 _Static_assert(offsetof(ecuio_signal_def_t, plot_rank) == 89, "def plot_rank offset is ABI");
 _Static_assert(offsetof(ecuio_signal_def_t, group) == 90, "def group offset is ABI");
+_Static_assert(offsetof(ecuio_signal_def_t, display_reserved) == 91,
+               "def display_reserved offset is ABI");
 _Static_assert(offsetof(ecuio_signal_def_t, flags) == 92, "def flags offset is ABI");
 _Static_assert(offsetof(ecuio_signal_def_t, quantity_reserved) == 96, "def quantity_reserved offset is ABI");
 _Static_assert(offsetof(ecuio_signal_def_t, table_first) == 100, "def table_first offset is ABI");
@@ -332,11 +368,17 @@ typedef struct ecuio_signal_set {
 
 /* The set's layout on either width: no padding, the pointers in place */
 #if defined(__cplusplus)
+static_assert(offsetof(ecuio_signal_set_t, layout_version) == 0,
+              "set layout_version offset is ABI");
+static_assert(ECUIO_SIGNAL_SET_LAYOUT == 5u, "set layout number is ABI");
 static_assert(offsetof(ecuio_signal_set_t, enum_count) == 2 * sizeof(void*) + 16, "set enum_count offset is ABI");
 static_assert(offsetof(ecuio_signal_set_t, enums) == 2 * sizeof(void*) + 24, "set enums offset is ABI");
 static_assert(offsetof(ecuio_signal_set_t, reserved) == 4 * sizeof(void*) + 24, "set reserved offset is ABI");
 static_assert(sizeof(ecuio_signal_set_t) == 4 * sizeof(void*) + 40, "ecuio_signal_set_t size is ABI");
 #elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+_Static_assert(offsetof(ecuio_signal_set_t, layout_version) == 0,
+               "set layout_version offset is ABI");
+_Static_assert(ECUIO_SIGNAL_SET_LAYOUT == 5u, "set layout number is ABI");
 _Static_assert(offsetof(ecuio_signal_set_t, enum_count) == 2 * sizeof(void*) + 16, "set enum_count offset is ABI");
 _Static_assert(offsetof(ecuio_signal_set_t, enums) == 2 * sizeof(void*) + 24, "set enums offset is ABI");
 _Static_assert(offsetof(ecuio_signal_set_t, reserved) == 4 * sizeof(void*) + 24, "set reserved offset is ABI");
@@ -635,10 +677,14 @@ typedef struct ecuio_display_value {
 static_assert(sizeof(ecuio_display_value_t) == 32, "ecuio_display_value_t size is ABI");
 static_assert(offsetof(ecuio_display_value_t, unit) == 8, "display unit offset is ABI");
 static_assert(offsetof(ecuio_display_value_t, decimal_places) == 24, "display decimals offset is ABI");
+static_assert(offsetof(ecuio_display_value_t, reserved) == 26,
+              "display reserved offset is ABI");
 #elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
 _Static_assert(sizeof(ecuio_display_value_t) == 32, "ecuio_display_value_t size is ABI");
 _Static_assert(offsetof(ecuio_display_value_t, unit) == 8, "display unit offset is ABI");
 _Static_assert(offsetof(ecuio_display_value_t, decimal_places) == 24, "display decimals offset is ABI");
+_Static_assert(offsetof(ecuio_display_value_t, reserved) == 26,
+               "display reserved offset is ABI");
 #endif
 
 /* Converts a value in `unit` (a def's unit string) with that def's
