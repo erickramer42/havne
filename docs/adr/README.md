@@ -137,7 +137,12 @@ Transport selection by URI, connect failures, replay, fault injection and Socket
 
 ## [writes](writes.md)
 
-The conversation tier, the write gates and the model-checked flash journal.
+The conversation tier and the write gates.
 
 - The conversation tier and the write gates (0066)
+
+## [flash-model](flash-model.md)
+
+The model-checked flash journal and its recovery.
+
 - A model-checked spec of the flash journal and its recovery (0068)

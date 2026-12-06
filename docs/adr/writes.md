@@ -1,7 +1,7 @@
 # Write decisions
 
-What a plugin may send to a module, what core enforces before and during a write, how an interrupted flash is
-recovered, and the model that checks that recovery.
+What a plugin may send to a module, what core enforces before and during a write, and how an interrupted
+flash is recovered. The model that checks that recovery is in [flash-model.md](flash-model.md).
 
 ## ADR-0066: The conversation tier and the write gates
 
@@ -240,6 +240,17 @@ user, so a signature would add a crypto dependency for display only. Refused: wa
 is recommended and recorded), a journal bound to a car (one backups folder serves every car, and the flash file
 usually is the restore), and one ADR per gate.
 
+**Note, 2026-12-06 (v0.9.1):** Sections 4, 5 and 7 are amended by the owner's rule of 2026-11-26 (a dump's only
+hard stop is diagnostic mode: engine off, ignition on; everything else warns) and the cuts of 2026-12-06. A dump
+warns and reads on when the vehicle moves or the parked confirmation is missing (`ECUIO_OPERATION_CHECK_MOVING`,
+`ECUIO_OPERATION_CHECK_NOT_PARKED`); a write keeps both refusals. A write without battery support confirmed, with
+the host's battery under 10%, or with the keep-awake hold refused warns (`ECUIO_OPERATION_CHECK_NO_BATTERY_SUPPORT`,
+`ECUIO_OPERATION_CHECK_ON_BATTERY`, `ECUIO_OPERATION_CHECK_NOT_HELD_AWAKE`); core reads
+`ECUIO_OPERATION_BATTERY_SUPPORT` only to leave out the no-battery-support warning. The 11.5 V floor, the 16 V
+ceiling and the engine-running stop stand. The dry-run bullet above is no rule: core never enforced it, a plan's
+dry run is a test its author runs against the simulator, and no write waits for one.
+`ECUIO_CONSENT_LINE_DRY_RUN_LIMITS`'s text is unchanged.
+
 **Note (2026-12-06):** the closing became the reset rule above (owner: the dump and flash code took safety steps
 commercial tools don't). Gone: the routine leave and its two missed polls, the 16 s S3 floor and the burst's hold,
 `closing_hold_ms`, the modules clear with its three clears and two clean reads, the reads before the clear, the
@@ -249,43 +260,3 @@ silent powertrain and latched codes no clear took); the explicit `11 01` in plac
 the module (the module never did the restart its routine asked for); the stop when the run's module stays silent
 (a closing that read and cleared through a silent powertrain); the keep-alive and burst stopping at the leave
 (a `3E 80` after the leave held the modules beside in the burst's session).
-
-## ADR-0068: A model-checked spec of the flash journal and its recovery
-
-**Status:** Accepted.
-
-**Context:** The flash journal and its recovery are where a mistake leaves a module that will not start. The rules
-are about states and timing: what the journal says at each step, which request moves the floor, what a cancel, a
-close or a failed journal write does at each point, and which file a recovery may send. Tests pin the cases
-someone thought of; a model checker walks every interleaving of a bounded model.
-
-**Decision:**
-
-- `verification/tla/FlashRecovery.tla` models one module's flash, journal and every recovery, with a README table
-  that maps each action to code. It covers the journal on disk and its writer thread (which may fail), a flash from
-  a copy or a raw file, recoveries by the plan's images, the pinned file, the journal's own file or any other
-  file, each request answered positive, refused, `78` or not at all, a cancel, a clean cancel racing the first
-  erase, a close at any step, and the file at the journaled path edited, removed or replaced.
-- TLC proves: `WritesJournaledFile` (a recovery from the journal's file never writes while its SHA-256 differs
-  from the journal's), `SendsJournaledImages` (no erase, `34` or `36` unless the journal says writing and names
-  the images), `EndsTellTruth` (WRITTEN or RECOVERED only when the module holds the images whole; "nothing
-  written" only when the run changed nothing), `JournalCoversPartWrite`, `RunsEnd` (under weak fairness) and
-  `FileAtHandAdvisory`.
-- Assumptions: `ECUIO_RECOVERY_FILE_AT_HAND` is advisory, judged by size and last write, and a replaced file with
-  both unchanged is reported wrongly (the recovery hashes the file and refuses it). A run's `sent` marks an erase
-  or `34` the adapter took; a refused erase may still erase, so the hold, a recovery's put-back journal and the
-  close's verdict key on `sent`, not the gate. Other refused requests leave the module as it was; a module
-  answers `78` a bounded number of times; one session holds a module's journal at a time. Bounds: two sectors,
-  one block per sector, three runs for safety and two for `RunsEnd`.
-- `scripts/tla_check.sh` fetches a pinned tla2tools.jar, checks its SHA-256, runs both configurations, then each
-  mutant under `verification/tla/mutants/` (a one-change spec that must break the property its first line
-  names). CI's `tla` job runs it for a pull request labeled `safety`, on pushes to main and on deep runs.
-- A change to the flash machine, journal, recovery or close verdicts (`operation_flash.h`, `request_flash.h`,
-  `core_operation_flash.cpp`, `operation_journal.*`, `core_recovery.cpp`, `ecuio_operation_closed`) updates the
-  spec and the README table in the same pull request, or the description says why the model is unchanged.
-
-**Why:** Two reviews of this code went through several rounds of hand-traced interleavings. The spec writes the
-flow down and lets a reviewer ask TLC about a new interleaving. It abstracts (one module, no identity reads, no
-closing steps beyond the verdict), so a bug in what it omits or in the code-to-action mapping passes TLC. Refused:
-more unit tests (they pin the cases written down), a property-based test of the C++ (samples, where TLC covers
-every state), and TLC on every pull request (the `safety` label marks the ones that need it).

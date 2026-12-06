@@ -220,6 +220,8 @@ Page {
     function operationStart(ask) {
         const r = Bridge.operation.start(ask)
         operationNote = r.ok ? "" : r.words
+        if (!r.ok)
+            operationPanel.spent = false
     }
     function operationCancel() {
         const r = Bridge.operation.cancel()
@@ -228,8 +230,10 @@ Page {
     Connections {
         target: Bridge.operation
         function onStarted(ok, words) {
-            if (!ok)
+            if (!ok) {
                 root.operationNote = words
+                operationPanel.spent = false
+            }
         }
         function onEnded(end, words) {
             root.operationNote = words !== "" ? qsTr("Ended %1: %2").arg(end).arg(words)

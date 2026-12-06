@@ -103,6 +103,14 @@ TestCase {
         verify(!find(p, "operationClearCaused").checked, "another question starts unticked")
     }
 
+    function test_oneClickStartsOneRunEvenForADump() {
+        const kernel = panel({ kind: "dump", plan: Object.assign({}, dumpPlan, { writes: true }) })
+        verify(find(kernel, "operationParked").visible && !find(kernel, "operationStart").enabled)
+        const p = panel({ kind: "dump" })
+        find(p, "operationStart").clicked()
+        verify(!find(p, "operationStart").enabled, "no second run from one click")
+    }
+
     function test_aRestoreTakesACopyOfItsModuleOrAFile() {
         const p = panel({ kind: "restore", fileOffered: true,
                           copies: [{ name: "a.havnedump", copy: true, ecu: "0x7E8" },
@@ -146,6 +154,8 @@ TestCase {
         verify(!find(p, "operationParked").visible)
         verify(find(p, "operationCancel").visible)
         compare(find(p, "operationProgress").text, "writing · 40 % · sector 3 of 8")
+        p.runState = { phase: "reading", warnings: ["the vehicle is moving (12 km/h): a dump belongs on a parked vehicle"] }
+        compare(find(p, "operationWarning_0").text, "the vehicle is moving (12 km/h): a dump belongs on a parked vehicle")
         p.note = "the module's software is part-written: a cancel now would leave it so"
         verify(find(p, "operationNote").visible)
     }
@@ -188,9 +198,10 @@ TestCase {
         find(open, "operationClose").clicked()
         find(card, "opDump_copy").clicked()
         compare(open.kind, "dump")
+        verify(!parked.visible, "a dump does not ask parked")
         verify(!parked.checked, "another question asks parked again")
         verify(!battery.checked)
-        verify(!start.enabled)
+        verify(start.enabled, "a dump only warns when it is not parked")
 
         page.pickedImage = "C:/x/own.bin"
         compare(open.pickedFile, "C:/x/own.bin")
@@ -203,7 +214,6 @@ TestCase {
         verify(!parked.checked, "a run's end asks parked again")
         verify(!battery.checked)
         compare(open.pickedFile, "")
-        verify(!start.enabled, "no second run from one click")
     }
 
     function test_aHeldModuleShowsItsRecoverAndTheBand() {
