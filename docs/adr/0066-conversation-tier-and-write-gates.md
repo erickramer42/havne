@@ -2053,8 +2053,8 @@ until the consent record answers `ecuio_plugin_code_may_run`.
   every line of its reply as their length and SHA-256; the J2534
   surrogate's session log zeroes them by service in the messages it
   sees whole, with the same words. A seed of 4 bytes can be found again
-  from its SHA-256 by trying every value: the hash tells one capture
-  from another, it doesn't hide a short seed.
+  from its SHA-256 by trying every value: the hash ties a capture to the
+  request log, it doesn't hide a short seed.
 - `ConversationSessionTest`, `CoreConversationTest`, `AccessCutTest`
   (test_core), `Elm327ConversationTest`, `J2534ConversationTest`
   (cross-arch too), `fuzz_guest` (a module's bytes bound and stepped
@@ -2094,6 +2094,12 @@ number when its car is next named, so no count is forgotten.
 seed or key of a few bytes is found again from its hash by trying every
 value, so the SHA-256 is written only where the bytes are too many to
 try. `AccessCutTest`, `Elm327ConversationTest`.
+
+**Note (2026-12-05): the hash of a long cut tells captures apart.** The
+sentence of section 5 above, that the hash ties a capture to the request
+log, is what was accepted and stands as history. A cut of 16 bytes or
+more is written with its SHA-256 to tell one capture from another, and a
+short cut is its length alone; it is no key into the request log.
 
 ### Appendix: the public build, consent and the plugin's publisher (2026-11-23)
 
