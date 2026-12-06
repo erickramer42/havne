@@ -194,7 +194,7 @@ TEST(CliTransferTest, LongPathsFitTheirLines)
     const std::string path(4000, '\x01');
     std::string escaped;
     for (size_t i = 0; i < path.size(); ++i) {
-        escaped += "\u0001";
+        escaped += "\\u0001";
     }
     const auto text = [](const cli::Line& l) {
         return std::string(l.data(), l.size());
