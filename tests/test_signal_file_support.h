@@ -1,5 +1,3 @@
-// File/layer: tests/test_signal_file_support.h | C++17, Qt-free, every platform
-// Testing: UNIT: the helpers of test_signal_file*.cpp (test_signals)
 
 #pragma once
 
@@ -17,7 +15,6 @@
 #include <string>
 
 namespace {
-
 struct FileFree {
     void operator()(ecuio_signal_file_t* f) const { ecuio_signal_file_free(f); }
 };
@@ -36,7 +33,6 @@ inline File load(const std::string& json, ecuio_status_t* status = nullptr)
     return File(f);
 }
 
-/* The detail a refused file leaves */
 inline std::string refusal(const std::string& json)
 {
     ecuio_status_t s = ECUIO_OK;
@@ -45,13 +41,11 @@ inline std::string refusal(const std::string& json)
     return ecuio_last_error_detail();
 }
 
-/* Whether text holds words */
 inline bool has(const std::string& text, const char* words)
 {
     return text.find(words) != std::string::npos;
 }
 
-/* ADR-0051's example */
 const char* const kExample = R"json({
   "havne_signals": 1,
   "name": "Daily driver extras",
@@ -102,7 +96,6 @@ const char* const kExample = R"json({
   ]
 })json";
 
-/* A minimal file around one signal's JSON, on one ECU */
 inline std::string one(const std::string& signal, const std::string& ecus =
                                                R"([{"id":"pcm","rx":"7E8"}])")
 {
@@ -112,5 +105,4 @@ inline std::string one(const std::string& signal, const std::string& ecus =
 
 const char* const kNumber =
     R"({"key":"a","name":"A","read":{"service":"22","number":"D100"},"field":{"byte":0}})";
-
 } // namespace

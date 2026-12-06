@@ -1,5 +1,3 @@
-// File/layer: tests/test_recording_view_support.h | GTest + QtCore, app-layer tests
-// Testing: BRIDGE: the helpers of test_recording_view*.cpp (test_bridge)
 
 #pragma once
 
@@ -39,7 +37,6 @@
 #include "test_paths.h"
 
 namespace {
-
 inline QString fixtures()
 {
     return QString::fromStdString(ECUIO_RECORDING_FIXTURES);
@@ -50,7 +47,6 @@ inline QString fixture(const char* name)
     return fixtures() + QLatin1Char('/') + QLatin1String(name);
 }
 
-// Runs the GUI thread's events until done() or ms pass; done()'s answer
 inline bool waitFor(const std::function<bool()>& done, int ms = 10000)
 {
     QElapsedTimer t;
@@ -102,9 +98,6 @@ inline QVariantMap signalNamed(const RecordingView& v, const char* name)
     return {};
 }
 
-// A recording of the car's replies under obd2, frames.csv alone, in a
-// folder named as a vehicle's recording is (its label in the name):
-// readiness (the light on), one stored code, an engine speed
 inline QString carRecording(const QTemporaryDir& root)
 {
     const QString folder =
@@ -137,8 +130,6 @@ inline QString carRecording(const QTemporaryDir& root)
     return folder;
 }
 
-// A recording of the signals given as (name, rank), each a number with one
-// sample at 0.1 s but those named in quiet, which have none
 inline void writeRecording(const QString& folder,
                     const std::vector<std::pair<const char*, int>>& sigs,
                     const QStringList& quiet = {})
@@ -164,11 +155,8 @@ inline void writeRecording(const QString& folder,
         rows.write("100000," + QByteArray(s.first) + ",1000,rpm\n");
     }
 }
-
 } // namespace
 
-// logger-a's CSV imported by its column map into dir's "rec": the folder,
-// or "" (the case failed) when the fixture or the import fails
 inline QString importedCsv(const QTemporaryDir& dir)
 {
     const QString base = QString::fromStdString(ECUIO_IMPORT_FIXTURES + "/csv/logger-a");
@@ -193,8 +181,6 @@ inline QString importedCsv(const QTemporaryDir& dir)
     return QString::fromUtf8(out);
 }
 
-// The answer to one column means ask, waited for on the GUI thread: each
-// signal's means, in the ask's order
 inline std::vector<QList<double>> askedMeans(RecordingView& v, const QVariantList& ids,
                                       double t0, double t1, int columns,
                                       int waitMs = 10000)
@@ -218,7 +204,6 @@ inline std::vector<QList<double>> askedMeans(RecordingView& v, const QVariantLis
     return out;
 }
 
-// The answer to one stretches ask, waited for on the GUI thread
 inline QVariantList askedStretches(RecordingView& v, bool pulls, bool cruises,
                             const QVariantMap& rules = {}, int waitMs = 10000)
 {
@@ -237,7 +222,6 @@ inline QVariantList askedStretches(RecordingView& v, bool pulls, bool cruises,
     return got;
 }
 
-// The pulls and cruises one ask finds under rules
 inline qsizetype found(RecordingView& v, bool pulls, bool cruises,
                 const QVariantMap& rules)
 {
@@ -245,12 +229,6 @@ inline qsizetype found(RecordingView& v, bool pulls, bool cruises,
 }
 
 namespace {
-
-// pull-twice's events.log over a long signals.csv: speed, engine speed
-// and throttle every stepMs, a ten-second pull every periodS seconds for
-// 6000 s. Every 120 s at 10 ms (the default) is 1.8 million rows and 50
-// pulls, fewer than the viewer's first ask holds, so one call is a whole
-// pass; every 60 s is 100, which takes a second call
 inline QString denseRecording(const QTemporaryDir& dir, int periodS = 120,
                        int stepMs = 10)
 {
@@ -284,7 +262,6 @@ inline QString denseRecording(const QTemporaryDir& dir, int periodS = 120,
     return folder;
 }
 
-// The entries of an open recording's conditionSpans, as maps
 inline QList<QVariantMap> spansOf(const RecordingView& v)
 {
     QList<QVariantMap> out;
@@ -294,7 +271,6 @@ inline QList<QVariantMap> spansOf(const RecordingView& v)
     return out;
 }
 
-// A stale list's stretches as [from, to] pairs, in ms
 inline QList<std::pair<double, double>> staleOf(const QVariantMap& span)
 {
     QList<std::pair<double, double>> out;
@@ -305,5 +281,4 @@ inline QList<std::pair<double, double>> staleOf(const QVariantMap& span)
     }
     return out;
 }
-
 } // namespace

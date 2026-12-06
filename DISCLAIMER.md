@@ -31,16 +31,19 @@ Service 0x22 ("read data by identifier")
 [ADR-0037](docs/adr/diagnostics.md)).
 
 It can clear trouble codes with OBD-II Service 04 ("clear diagnostic
-information"), only from the Diagnostics page's **Clear
-codes**, after a confirmation
-([ADR-0038](docs/adr/diagnostics.md)). Before it,
+information") from the Codes page's **Clear codes**, and a module's own
+codes with UDS Service 0x14 from that module's **Clear codes...**, each
+after a confirmation ([ADR-0038](docs/adr/diagnostics.md)). A plugin's
+dump or write can also clear codes at its end, on the module or on every
+module (a functional `04` or `14 FF FF FF`), or the codes the run itself
+caused, only when you confirm it for that run. Before a clear,
 Havne saves the report to a file of its own in the recordings folder
 and sends nothing if it can't. The confirmation says a clear works best
 with the engine off and the ignition on; Havne then asks each ECU its
 engine and vehicle speeds and clears at any engine speed, but asks once
 more, naming the speed, before clearing one whose vehicle moves. Some
 ECUs refuse a clear while the engine runs, and a clear may also reset
-other values the manufacturer chose. It clears each ECU by its own
+other values the manufacturer chose. A clear from a page goes to each ECU by its own
 address, never every module at once. On an ECU that obeys, a clear
 erases the stored and pending codes and the freeze frame, turns the
 check-engine light off and sets the readiness monitors back to

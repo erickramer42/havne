@@ -1,5 +1,3 @@
-// File/layer: tests/test_signal_tables.cpp | C++17, Qt-free, every platform
-// Testing: UNIT: SignalTablesTest, ComputedTest (test_signals)
 
 #include <gtest/gtest.h>
 #include <ecuio/signals.h>
@@ -12,7 +10,6 @@
 #include <limits>
 
 namespace {
-
 ecuio_signal_def_t number_def(uint16_t id, uint32_t message_id,
                               uint16_t start = 0)
 {
@@ -76,7 +73,7 @@ struct Tables {
     ecuio_signal_set_t set{};
 
     Tables() { fresh(); }
-    Tables(const Tables&) = delete;   /* the set points into this one */
+    Tables(const Tables&) = delete;
     Tables& operator=(const Tables&) = delete;
 
     void fresh()
@@ -105,7 +102,6 @@ struct Tables {
         return v;
     }
 };
-
 } // namespace
 
 TEST(SignalTablesTest, AnEnumDecodesItsRawNumberAndFindsItsLabel)
@@ -228,19 +224,19 @@ TEST(SignalTablesTest, TheTablesAreNullOnlyWhenEmpty)
 TEST(SignalTablesTest, EachDefsRangeLiesInItsTable)
 {
     Tables t;
-    t.defs[2].table_count = 3;   /* one past the two entries */
+    t.defs[2].table_count = 3;
     ecuio_validation_t v = t.check();
     EXPECT_EQ(v.code, ECUIO_VALIDATE_ERR_TABLE_RANGE);
     EXPECT_EQ(v.index, 2u) << "the def";
     t.fresh();
-    t.defs[2].table_first = 1;   /* entries 1 and 2: one past */
+    t.defs[2].table_first = 1;
     EXPECT_EQ(t.check().code, ECUIO_VALIDATE_ERR_TABLE_RANGE);
     t.fresh();
     t.defs[2].table_first = 2;
-    t.defs[2].table_count = 0;   /* an empty range at the end is in range */
+    t.defs[2].table_count = 0;
     EXPECT_EQ(t.check().code, ECUIO_VALIDATE_OK);
     t.fresh();
-    t.defs[3].table_first = 1;   /* the only program is 0 */
+    t.defs[3].table_first = 1;
     v = t.check();
     EXPECT_EQ(v.code, ECUIO_VALIDATE_ERR_TABLE_RANGE);
     EXPECT_EQ(v.index, 3u);
@@ -280,12 +276,12 @@ TEST(SignalTablesTest, EachLabelIsShortTerminatedAndNoFormula)
 TEST(SignalTablesTest, OneDefsRawValuesStrictlyAscend)
 {
     Tables t;
-    t.enums[1].raw = 1;   /* the same as the first */
+    t.enums[1].raw = 1;
     ecuio_validation_t v = t.check();
     EXPECT_EQ(v.code, ECUIO_VALIDATE_ERR_ENUM_ENTRY);
     EXPECT_EQ(v.index, 1u);
     t.fresh();
-    t.enums[0].raw = 3;   /* 3 then 2 */
+    t.enums[0].raw = 3;
     EXPECT_EQ(t.check().code, ECUIO_VALIDATE_ERR_ENUM_ENTRY);
     t.fresh();
     t.defs[2].table_count = 1;
@@ -297,7 +293,7 @@ TEST(SignalTablesTest, OneDefsRawValuesStrictlyAscend)
 TEST(SignalTablesTest, AProgramMustRunAndReadNumbersOfTheSet)
 {
     Tables t;
-    t.computed[0].steps[2] = 0x30;   /* no such step */
+    t.computed[0].steps[2] = 0x30;
     ecuio_validation_t v = t.check();
     EXPECT_EQ(v.code, ECUIO_VALIDATE_ERR_PROGRAM);
     EXPECT_EQ(v.index, 0u) << "the program";
@@ -320,7 +316,6 @@ TEST(SignalTablesTest, AProgramMustRunAndReadNumbersOfTheSet)
 }
 
 namespace {
-
 struct Chain {
     ecuio_signal_def_t defs[2 + 16];
     ecuio_computed_t computed[16];
@@ -353,7 +348,6 @@ struct Chain {
         return v;
     }
 };
-
 } // namespace
 
 TEST(SignalTablesTest, AChainPassesToItsDepthInAnyOrder)

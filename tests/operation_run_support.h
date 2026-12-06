@@ -1,12 +1,3 @@
-// File/layer: tests/operation_run_support.h | test-only, C++17, Qt-free,
-//             every platform; header-only
-// Testing: UNIT: OperationRunTest (test_obd2)
-//
-// What the dump machine's cases share (core/src/operation_run.h): a sink
-// that keeps what it is handed, and a driver that
-// steps a run against one simulated ECU's memory, a case's script
-// answering in its place where it says. Every address and identifier is
-// the simulated ECU's, made up.
 #ifndef ECUIO_TESTS_OPERATION_RUN_SUPPORT_H
 #define ECUIO_TESTS_OPERATION_RUN_SUPPORT_H
 
@@ -22,7 +13,6 @@
 #include <vector>
 
 namespace operation_run_test {
-
 using ecuio_operation::plan;
 using ecuio_operation::run;
 using ecuio_operation::run_action;
@@ -34,7 +24,6 @@ using ecuio_operation::step;
 using sim_memory_test::Bytes;
 using sim_memory_test::kBase;
 
-/* What a run hands over, kept by step */
 struct Sink {
     bool full = false;
     std::vector<Bytes> got;
@@ -77,7 +66,6 @@ inline step upload_step(uint64_t address, uint64_t bytes)
     return s;
 }
 
-/* A plan of these steps, reading the sim's two identifiers when asked */
 inline plan plan_of(std::vector<step> steps, bool idents = true)
 {
     plan p;
@@ -90,10 +78,6 @@ inline plan plan_of(std::vector<step> steps, bool idents = true)
     return p;
 }
 
-/* One run against one ECU. A script, when set, sees each request with
- * its place among those sent (from 0) and answers in the ECU's place by
- * returning true: an empty reply is a silence, *waited the time since
- * the request went out. */
 struct Drive {
     using Script = std::function<bool(const Bytes& request, size_t nth,
                                       Bytes* reply, uint32_t* waited)>;
@@ -105,11 +89,11 @@ struct Drive {
     std::vector<Bytes> sent;
     std::vector<uint32_t> entered;
     Script script;
-    std::function<void(Drive&)> before_next; /* nothing is out */
-    std::function<void(Drive&)> while_out;   /* a request is out */
+    std::function<void(Drive&)> before_next;
+    std::function<void(Drive&)> while_out;
     bool enter_fails = false;
     int holds = 0;
-    int waited_on = 0; /* the 78s the run went on waiting behind */
+    int waited_on = 0;
 
     explicit Drive(plan made) : p(std::move(made))
     {
@@ -145,7 +129,6 @@ struct Drive {
         } else if (ecuio_operation::reply(r, answer.data(), answer.size(),
                                           waited,
                                           *sink) == run_wait::keep_waiting) {
-            /* the pending answer, then the ECU's own */
             ++waited_on;
             answer = ecu_answer(request);
             EXPECT_EQ(ecuio_operation::reply(r, answer.data(), answer.size(),
@@ -154,7 +137,6 @@ struct Drive {
         }
     }
 
-    /* The run stepped to its end */
     run_end go()
     {
         for (int guard = 0; guard < 400000; ++guard) {
@@ -189,7 +171,6 @@ struct Drive {
         return r.result;
     }
 
-    /* How many requests of this service went out */
     size_t count(uint8_t service) const
     {
         size_t n = 0;
@@ -200,14 +181,12 @@ struct Drive {
     }
 };
 
-/* The region's bytes as the sim holds them */
 inline Bytes region(uint32_t address, uint32_t size)
 {
     Bytes b = sim_memory_test::data_of(address, size, ECUIO_SIM_DEFAULT_VIN);
-    b.erase(b.begin()); /* the 63 */
+    b.erase(b.begin());
     return b;
 }
-
 } // namespace operation_run_test
 
 #endif /* ECUIO_TESTS_OPERATION_RUN_SUPPORT_H */

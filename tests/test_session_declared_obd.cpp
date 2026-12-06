@@ -9,7 +9,6 @@
 #include <vector>
 
 namespace {
-
 using Bytes = std::vector<uint8_t>;
 constexpr int64_t kMs = 1000;
 constexpr uint8_t kRange = ECUIO_ENGINE_REASON_RANGE;
@@ -24,7 +23,6 @@ bool obd(const Bytes& q)
     return !q.empty() && q[0] >= 0x01 && q[0] <= 0x0A;
 }
 
-/* Its DIDs answer only in the extended session */
 struct Ecu {
     struct Heard {
         Bytes q;
@@ -156,7 +154,6 @@ void want(ecuio_request_engine* e, uint8_t r0, uint8_t r1)
     ecuio_engine_modules_apply(e, reasons, nullptr, 0);
 }
 
-/* Channel 0 the engine module, channel 1 declaring the extended session */
 struct Bench {
     ecuio_request_engine* e;
     int64_t now = 0;
@@ -655,7 +652,6 @@ CASE_ROW(opens_obd, a_modules_own_clear_goes_inside_the_session, no_fixture)
     EXPECT_TRUE(b.held.heard[at].inside);
     EXPECT_GT(b.held.at(kLeave), at) << "the read after leaves";
 }
-
 } // namespace
 
 TEST(DeclaredSessionTest, TheOpensObdItemsGoBeforeTheEntry)

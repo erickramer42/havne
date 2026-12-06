@@ -10,7 +10,6 @@
 #include <vector>
 
 namespace {
-
 using namespace operation_run_test;
 using ecuio_operation::helper_stage;
 using sim_memory_test::Node;
@@ -41,8 +40,6 @@ plan kernel_plan(uint64_t bytes = 3000, bool stays = true)
     return p;
 }
 
-/* A kernel read against one node that wants a helper. A script, when
- * set, answers in the node's place as Drive's does. */
 struct KernelDrive {
     plan p;
     run r;
@@ -183,7 +180,7 @@ CASE_ROW(silent_helper, a_kernel_read_quiets_downloads_starts_then_uploads_once,
     const std::vector<uint8_t> pass = {0x35, 0x36, 0x36, 0x36, 0x37};
     std::vector<uint8_t> want = {0x10, 0x34, 0x36, 0x36, 0x37, 0x31};
     want.insert(want.end(), pass.begin(), pass.end());
-    want.push_back(0x10); /* the leave */
+    want.push_back(0x10);
     EXPECT_EQ(d.services(), want) << "one reading, one helper";
     for (size_t i = 1; i < d.functional.size(); ++i) {
         EXPECT_FALSE(d.functional[i]) << i;
@@ -308,8 +305,6 @@ CASE_ROW(silent_helper, a_silent_helper_ends_the_run_after_its_uploads_one_37,
     EXPECT_EQ(tail, (std::vector<uint8_t>{0x35, 0x37}))
         << "the 35 is asked once and closed by one 37";
 
-    /* A helper that serves for 56 blocks' time: a read of 32 blocks is
-     * kept, one twice as long (two readings of it) stops near its end */
     ecuio_sim_kernel_faults aging;
     aging.life_ms = 56 * 100;
     for (const uint32_t blocks : {32u, 64u}) {
@@ -503,7 +498,6 @@ CASE_ROW(silent_helper, the_starts_status_is_kept_and_never_judged, no_fixture)
         EXPECT_EQ(d.r.h.status, status) << "the first byte past the id";
     }
 }
-
 } // namespace
 
 TEST(OperationRunTest, ASilentHelperEndsTheRunAfterItsUploadsOne37)

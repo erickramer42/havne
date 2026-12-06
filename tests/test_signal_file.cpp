@@ -1,11 +1,7 @@
-// File/layer: tests/test_signal_file.cpp | C++17, Qt-free, every platform
-// Testing: UNIT: SignalFileTest (test_signals)
 
 #include "test_signal_file_support.h"
 
 namespace {
-
-/* n ECUs as an "ecus" list, each on IDs of its own */
 std::string ecus_of(unsigned n)
 {
     std::string s = "[";
@@ -18,7 +14,6 @@ std::string ecus_of(unsigned n)
     }
     return s + "]";
 }
-
 } // namespace
 
 TEST(SignalFileTest, AFieldTakesItsDefaults)
@@ -189,12 +184,10 @@ TEST(SignalFileTest, EveryRefusalSaysWhereAndWhy)
         EXPECT_EQ(got.compare(0, 5, "line "), 0) << got;
     }
 
-    /* The line and column are the offending value's */
     const std::string got = refusal("{\n  \"havne_signals\": 1,\n  \"name\": \"T\",\n"
                                     "  \"source\": {\"name\": \"t\"},\n  \"extends\": 7\n}");
     EXPECT_EQ(got, "line 5, column 14: \"extends\" is a number, not a string");
 
-    /* JSON's own refusals come through with their place too */
     EXPECT_NE(refusal("{\"havne_signals\":1,}").find("line 1"), std::string::npos);
     EXPECT_NE(refusal("\xEF\xBB\xBF{}").find("line 1"), std::string::npos) << "a BOM";
 }
@@ -212,19 +205,15 @@ TEST(SignalFileTest, NullsAndTheLoadersBounds)
     EXPECT_STREQ(ecuio_signal_file_profile(nullptr), "");
     ecuio_signal_file_free(nullptr);
 
-    /* 1 MiB at most */
     std::string big = one(kNumber);
     big.insert(big.size() - 1, ",\"x-pad\":\"" +
                                    std::string(ECUIO_SIGNAL_FILE_MAX_BYTES, ' ') + "\"");
     EXPECT_FALSE(refusal(big).empty()) << "past 1 MiB";
-    /* x- keys and notes are carried past */
     File g = load(one(R"({"key":"a","name":"A","notes":"n","x-tool":{"any":[1,2]},)"
                       R"("read":{"service":"22","number":"D100"},"field":{"byte":0}})"));
     EXPECT_NE(g, nullptr) << ecuio_last_error_detail();
 }
 
-/* A file of n signals, a module's most for each ECU in turn, each a DID of
- * its own on its ECU */
 std::string car_file(unsigned n)
 {
     std::string s;
@@ -242,7 +231,6 @@ std::string car_file(unsigned n)
                           ECUIO_MODULE_MAX_REQUESTS));
 }
 
-/* The file with spaces before its last brace, size bytes in all */
 std::string padded_to(std::string json, size_t size)
 {
     EXPECT_LE(json.size(), size);
@@ -272,12 +260,8 @@ std::string set_refusal(const std::string& json)
     return ecuio_last_error_detail();
 }
 
-/* A file is held to a data file's bounds unless its reader says it is a
- * set's written copy (ADR-0065): then a set's bounds hold, and
- * nothing else about the load differs */
 TEST(SignalFileTest, ASetsWrittenCopyLoadsOnlyWhenTheCallerSaysItIsOne)
 {
-    /* The call's own refusals */
     ecuio_signal_file_t* f = reinterpret_cast<ecuio_signal_file_t*>(1);
     EXPECT_EQ(ecuio_signal_file_load_with("{}", 2, 0, nullptr),
               ECUIO_ERR_NULL_ARGUMENT);
@@ -305,7 +289,6 @@ TEST(SignalFileTest, ASetsWrittenCopyLoadsOnlyWhenTheCallerSaysItIsOne)
     ecuio_signal_file_free(f);
     EXPECT_NE(load_set(small), nullptr) << "a small file is a set's too";
 
-    /* Signals: one past a data file's most */
     const unsigned file_most = ECUIO_SIGNAL_FILE_MAX_SIGNALS;
     const unsigned set_most = ECUIO_SIGNAL_SET_MAX_SIGNALS;
     EXPECT_NE(load(car_file(file_most)), nullptr) << ecuio_last_error_detail();
@@ -317,7 +300,6 @@ TEST(SignalFileTest, ASetsWrittenCopyLoadsOnlyWhenTheCallerSaysItIsOne)
     ASSERT_NE(copy, nullptr) << ecuio_last_error_detail();
     EXPECT_EQ(ecuio_signal_file_set(copy.get())->count, file_most + 1);
 
-    /* A set's most, and one past it */
     const std::string whole = car_file(set_most);
     ASSERT_GT(whole.size(), size_t{ECUIO_SIGNAL_FILE_MAX_BYTES});
     ASSERT_LT(whole.size(), size_t{ECUIO_SIGNAL_SET_MAX_BYTES});
@@ -335,8 +317,6 @@ TEST(SignalFileTest, ASetsWrittenCopyLoadsOnlyWhenTheCallerSaysItIsOne)
                     R"("signals" lists 16385, more than 16384)"))
         << ecuio_last_error_detail();
 
-    /* Bytes: a data file's most and a byte more, a set's most and a byte
-     * more */
     EXPECT_NE(load(padded_to(small, ECUIO_SIGNAL_FILE_MAX_BYTES)), nullptr)
         << ecuio_last_error_detail();
     const std::string a_byte_more =

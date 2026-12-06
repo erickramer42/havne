@@ -1,11 +1,3 @@
-// File/layer: tests/test_session_operation_ends.cpp | test, C++17, Qt-free
-// Testing: UNIT: SessionOperationTest (test_core)
-//
-// How a run ends when it keeps no copy (ecuio/operation.h): the unlock
-// it makes or is refused, each fault of the module's, a cancel and a
-// close in each phase. Every such end leaves the folder empty. And what
-// the worker and the start cost: no allocation for a chunk, and a start
-// that runs out of memory leaves nothing.
 
 #include "case_rows.h"
 #include "session_operation_support.h"
@@ -19,12 +11,10 @@
 #include <string>
 #include <vector>
 
-/* test_core.cpp's, over tests/new_counter.h */
 unsigned long news_on_this_thread();
 void fail_new_on_this_thread(unsigned long n);
 
 namespace {
-
 using session_operation::conversation_of;
 using session_operation::TempStore;
 
@@ -55,7 +45,6 @@ std::string text_of(const std::string& path)
     return out;
 }
 
-/* The kept copy's facts */
 ecuio_dump_info_t info_of(const Bench& b, const ecuio_operation_state_t& v)
 {
     ecuio_dump_info_t info{};
@@ -69,7 +58,6 @@ ecuio_dump_info_t info_of(const Bench& b, const ecuio_operation_state_t& v)
     return info;
 }
 
-/* Level 01 unlocked by the session's own call, as a user's */
 void unlock_01(Bench& b)
 {
     ASSERT_EQ(ecuio_session_security_unlock(
@@ -111,7 +99,7 @@ CASE_ROW(run_enters, an_open_level_costs_no_attempt, fixture)
 CASE_ROW(run_enters, a_seed_of_zeroes_opens_the_level_with_no_key, b)
 {
     ASSERT_NO_FATAL_FAILURE(b.start());
-    b.node.s.security.unlocked = 0x01; /* the session never saw it open */
+    b.node.s.security.unlocked = 0x01;
     const size_t from = b.sent.size();
     ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
     const ecuio_operation_state_t v = b.until_ended();
@@ -157,11 +145,11 @@ CASE_ROW(run_enters, the_records_vin_is_the_sessions_when_a_record_takes_it,
          fixture)
 {
     const struct {
-        const char* answered; /* 09 02's text, NULL for none */
+        const char* answered;
         const char* kept;
     } rows[] = {
         {"ZZZFAKE11M0000001", "ZZZFAKE11M0000001"},
-        {"ZZZFAKE11MQ000001", ""}, /* no VIN holds a Q */
+        {"ZZZFAKE11MQ000001", ""},
         {nullptr, ""},
     };
     for (const auto& row : rows) {
@@ -266,10 +254,10 @@ CASE_ROW(end_that, a_fault_ends_the_run_and_keeps_nothing, fixture)
     const Bytes third = sim_memory_test::read_of(kLowAt + 512, 256);
     const struct {
         const char* what;
-        std::vector<Bytes> frames; /* the third chunk's answer, always */
+        std::vector<Bytes> frames;
         uint32_t end;
         uint8_t nrc;
-        size_t asked; /* how often that chunk is asked */
+        size_t asked;
     } faults[] = {
         {"refused", {nrc(0x23, 0x31)}, ECUIO_OPERATION_END_REFUSED, 0x31, 1},
         {"silent", {}, ECUIO_OPERATION_END_NO_ANSWER, 0, 3},
@@ -444,10 +432,10 @@ CASE_ROW(end_that, a_cancel_leaves_nothing, fixture)
     EXPECT_EQ(ecuio_session_operation_cancel(nullptr), ECUIO_ERR_NULL_ARGUMENT);
     const struct {
         const char* what;
-        uint8_t service; /* the cancel comes once this is the last sent */
-        uint32_t pass;   /* 1 while reading; 0 at once */
-        size_t exits;    /* the 37s the canceled run sends */
-        bool key_pending; /* the worker steps while the key is out */
+        uint8_t service;
+        uint32_t pass;
+        size_t exits;
+        bool key_pending;
     } places[] = {
         {"at once", 0, 0, 0, false},         {"unlocking", 0x27, 0, 0, false},
         {"its key out", 0x27, 0, 0, true},   {"reading", 0x23, 1, 0, false},
@@ -619,7 +607,7 @@ CASE_ROW(state_worker, the_state_is_copied_whole, b)
     v.struct_size = sizeof v - 1;
     EXPECT_EQ(ecuio_session_get_operation(b.s, &v), ECUIO_ERR_INVALID_ARGUMENT);
     EXPECT_EQ(v.phase, 0xEEEEEEEEu) << "nothing written";
-    v.struct_size = sizeof v + 8; /* a later caller's */
+    v.struct_size = sizeof v + 8;
     EXPECT_EQ(ecuio_session_get_operation(b.s, &v), ECUIO_OK);
     EXPECT_EQ(v.struct_size, sizeof v);
     EXPECT_EQ(v.generation, 0u);
@@ -663,7 +651,7 @@ CASE_ROW(state_worker, the_worker_allocates_nothing_for_a_chunk, b)
         ecuio_conversations_frame(b.s, e, 0, reply, n);
         b.now += ECUIO_ENGINE_GAP_US;
     }
-    ecuio_step_conversations(b.s, e, b.now); /* the last chunk's publish */
+    ecuio_step_conversations(b.s, e, b.now);
     const unsigned long news = news_on_this_thread() - before;
     EXPECT_EQ(news, 0u);
     EXPECT_EQ(b.state().bytes_done, done + 4 * 256) << "four chunks went";
@@ -712,5 +700,4 @@ TEST(SessionOperationTest,
 {
     CASE_ROWS_RUN(state_worker);
 }
-
 } // namespace

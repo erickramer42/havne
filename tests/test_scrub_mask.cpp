@@ -1,18 +1,8 @@
-// File/layer: tests/test_scrub_mask.cpp | test_core, Qt-free, C++17
-// Testing: UNIT: ScrubMaskTest (test_core)
-//
-// scrub.h's check with kMask: a VIN-shaped token in text a user wrote is
-// masked, its span clipped to its run of the VIN alphabet, the bytes fed in
-// pieces as an export's flush feeds them; every masked text checked again
-// finds nothing; an identity value still fails; JSON's escapes separate
-// runs; window_in judges a message by the window rule alone. The VINs are
-// made up (FAKE).
 
 #include "case_rows.h"
 #include "test_export_support.h"
 
 namespace {
-
 namespace sc = ecuio_scrub;
 
 const uint32_t kShaped = ECUIO_EXPORT_LEFT_OUT_VIN_SHAPED + 1;
@@ -23,8 +13,6 @@ struct Masked {
     uint64_t masked = 0;
 };
 
-/* text through a check of mode, piece bytes at a time, written as an
- * export's flush writes: the last kMaskReach bytes held to the next */
 Masked masked(const std::string& text, size_t piece = SIZE_MAX,
               uint32_t mode = sc::kMask, const sc::values* v = nullptr)
 {
@@ -64,13 +52,11 @@ uint32_t refused(const std::string& text, uint32_t mode = sc::kRefuse)
     return c.finish();
 }
 
-/* the mask as a reader sees it, never kMaskChar's value read back */
 std::string stars(size_t n)
 {
     return std::string(n, '*');
 }
 
-/* A masked text checked again finds nothing and masks nothing more */
 void expect_clean(const std::string& text, uint32_t mode = sc::kMask)
 {
     EXPECT_EQ(refused(text, mode & sc::kJson), 0u) << text;
@@ -80,21 +66,6 @@ void expect_clean(const std::string& text, uint32_t mode = sc::kMask)
 }
 
 CASE_ROWS(shifted_hit, case_rows::None);
-
-CASE_ROW(shifted_hit, a_shifted_hit_masks_the_whole_vin_it_overlaps, no_fixture)
-{
-    const std::string vin = "ZZZFAKE12M0000001";
-    EXPECT_EQ(refused(vin + "x"), 0u); /* no window of its own */
-    for (const std::string& in : {"B" + vin, vin + "AH", "x B" + vin + " y"}) {
-        SCOPED_TRACE(in);
-        const Masked m = masked(in);
-        EXPECT_EQ(m.found, 0u);
-        EXPECT_EQ(m.masked, 1u);
-        EXPECT_EQ(m.text.find_first_not_of("*x y"), std::string::npos)
-            << m.text;
-        expect_clean(m.text);
-    }
-}
 
 CASE_ROW(shifted_hit, pieces_of_every_size_mask_as_one_piece, no_fixture)
 {
@@ -131,26 +102,10 @@ CASE_ROW(shifted_hit, a_mask_past_the_held_bytes_fails_the_check, no_fixture)
     std::string first = "a" + std::string(kVin).substr(0, 10);
     std::string second = std::string(kVin).substr(10) + "b";
     held.feed_masking(reinterpret_cast<uint8_t*>(&first[0]), first.size(), 0);
-    held.feed_masking(reinterpret_cast<uint8_t*>(&second[0]), second.size(),
-                      0); /* the first piece written, none held */
+    held.feed_masking(reinterpret_cast<uint8_t*>(&second[0]), second.size(), 0);
     EXPECT_EQ(held.finish_masking(
                   reinterpret_cast<uint8_t*>(&second[0]) + second.size(), 0),
               kShaped);
-}
-
-CASE_ROW(shifted_hit, an_identity_value_still_fails, no_fixture)
-{
-    sc::values own;
-    ASSERT_TRUE(own.add(kVin, 17, ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION));
-    const uint32_t ident = ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION + 1;
-    EXPECT_EQ(masked(std::string("a") + kVin + "b", SIZE_MAX, sc::kMask, &own)
-                  .found,
-              ident);
-    EXPECT_EQ(masked(std::string(",") + kVin + ",", SIZE_MAX, sc::kMask, &own)
-                  .found,
-              ident);
-    EXPECT_EQ(masked(std::string(",") + kVin + ",", 5, sc::kMask, &own).found,
-              ident);
 }
 
 CASE_ROW(shifted_hit, json_escapes_separate_runs_as_their_characters,
@@ -168,8 +123,6 @@ CASE_ROW(shifted_hit, json_escapes_separate_runs_as_their_characters,
         EXPECT_EQ(m.text, "{\"name\": \"" + esc + stars(17) + esc + "\"}");
         expect_clean(m.text, sc::kMask | sc::kJson);
     }
-    /* outside JSON the escape's letter joins the run: no run of 17 (this
-     * VIN's ninth isn't its check digit) */
     const std::string own = "\"" + bs + "nZZZFAKE12M0000001\"";
     EXPECT_EQ(refused(own, sc::kRefuse), 0u);
     EXPECT_EQ(refused(own, sc::kJson), kShaped);
@@ -222,9 +175,38 @@ CASE_ROW(shifted_hit, an_escaped_letter_or_digit_in_a_vin_refuses, no_fixture)
               "{\"a\": \"" + bs + "u0041\", \"b\": \"" + stars(17) + "\"}");
 }
 
+CASE_ROW(shifted_hit, a_shifted_hit_masks_the_whole_vin_it_overlaps, no_fixture)
+{
+    const std::string vin = "ZZZFAKE12M0000001";
+    EXPECT_EQ(refused(vin + "x"), 0u);
+    for (const std::string& in : {"B" + vin, vin + "AH", "x B" + vin + " y"}) {
+        SCOPED_TRACE(in);
+        const Masked m = masked(in);
+        EXPECT_EQ(m.found, 0u);
+        EXPECT_EQ(m.masked, 1u);
+        EXPECT_EQ(m.text.find_first_not_of("*x y"), std::string::npos)
+            << m.text;
+        expect_clean(m.text);
+    }
+}
+
+CASE_ROW(shifted_hit, an_identity_value_still_fails, no_fixture)
+{
+    sc::values own;
+    ASSERT_TRUE(own.add(kVin, 17, ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION));
+    const uint32_t ident = ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION + 1;
+    EXPECT_EQ(masked(std::string("a") + kVin + "b", SIZE_MAX, sc::kMask, &own)
+                  .found,
+              ident);
+    EXPECT_EQ(masked(std::string(",") + kVin + ",", SIZE_MAX, sc::kMask, &own)
+                  .found,
+              ident);
+    EXPECT_EQ(masked(std::string(",") + kVin + ",", 5, sc::kMask, &own).found,
+              ident);
+}
+
 TEST(ScrubMaskTest, AShiftedHitMasksTheWholeVinItOverlaps)
 {
     CASE_ROWS_RUN(shifted_hit);
 }
-
 } // namespace

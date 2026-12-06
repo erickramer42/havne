@@ -1,9 +1,3 @@
-// File/layer: tests/test_request_counts.cpp | test_obd2, Qt-free
-// Testing: UNIT: RequestCountsTest (each module's lost, busy, pending and
-//          late replies and the engine's overflow and refused-write counts,
-//          ecuio_engine_counts in request_engine_state.h, counted in
-//          request_engine_reply.h; ADR-0065); RequestEngineTest
-//          (a wait run out that no read covered, ecuio_engine_wait_unread)
 
 #include <gtest/gtest.h>
 
@@ -13,11 +7,9 @@
 #include <vector>
 
 namespace {
-
 using Bytes = std::vector<uint8_t>;
 constexpr int64_t kMs = 1000;
 
-/* An engine of one channel asking 01 0C, nothing else */
 struct OneRow {
     ecuio_request_engine e;
     OneRow()
@@ -27,7 +19,6 @@ struct OneRow {
         EXPECT_EQ(ecuio_engine_add(&e, 0, q, 2),
                   ecuio_engine_add_result::added);
     }
-    /* The due request, sent at now */
     int32_t send(int64_t now)
     {
         const int32_t r = ecuio_engine_due(&e, 0, now);
@@ -44,9 +35,6 @@ struct OneRow {
     const ecuio_engine_counts& counts() const { return e.chans[0].counts; }
 };
 
-/* A wait run out whose deadline no read covered (ecuio_engine_wait_unread):
- * the worker reads before it ends the wait. A read that covered the
- * deadline, a wait not yet run out, or one ended, leaves nothing unread */
 TEST(RequestEngineTest, AWaitRunOutThatNoReadCoveredIsUnread)
 {
     OneRow t;
@@ -62,8 +50,6 @@ TEST(RequestEngineTest, AWaitRunOutThatNoReadCoveredIsUnread)
     EXPECT_FALSE(ecuio_engine_wait_unread(&t.e, 0, d)) << "ended";
 }
 
-/* An empty read that waited out its timeout covers to its end; one that
- * returned early, or brought a frame, only to its start */
 TEST(RequestEngineTest, AReadCoversToItsEndOnlyEmptyAndWaitedOut)
 {
     EXPECT_EQ(ecuio_engine_read_covers(90, 100, 10, false), 100);
@@ -84,5 +70,4 @@ TEST(RequestCountsTest, TheEnginesCountsStopAtTheirMost)
     ecuio_engine_overflowed(&e);
     EXPECT_EQ(e.overflowed, UINT32_MAX);
 }
-
 } // namespace

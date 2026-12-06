@@ -1,14 +1,7 @@
-// File/layer: tests/test_obd2_sim_ecu.cpp | GTest, UNIT tier, headless, all
-//             platforms (pure data + decoder + request engine: no
-//             transport)
-// Testing: UNIT (test_obd2): this file's suites
 
 #include "test_obd2_support.h"
 
-/* ---------- the simulated ECU's answers (ADR-0046) ---------- */
-
 namespace {
-
 ecuio_sim_ecu sim_of(ecuio_sim_values values)
 {
     ecuio_sim_ecu e;
@@ -18,7 +11,6 @@ ecuio_sim_ecu sim_of(ecuio_sim_values values)
     return e;
 }
 
-/* A Service 01 reply decoded by the obd2 def id */
 double drive_value(const std::vector<uint8_t>& reply, uint16_t id)
 {
     const ecuio_signal_def_t* d = find_def(ecuio_obd2_signal_set(), id);
@@ -30,7 +22,6 @@ double drive_value(const std::vector<uint8_t>& reply, uint16_t id)
     EXPECT_EQ(decode(d, f, &v), ECUIO_DECODE_OK) << id;
     return v;
 }
-
 } // namespace
 
 TEST(SimEcuTest, DriveValuesAreTheDriveCyclesThroughTheObd2Defs)
@@ -282,7 +273,6 @@ TEST(SimEcuTest, TheUrisKeysAndRefusals)
             << bad;
         EXPECT_NE(why[0], '\0') << bad;
     }
-    // replay://: an absolute path, its own keys
 #ifdef _WIN32
     const std::string abs = "C:/recordings/run 1";
 #else
@@ -325,13 +315,11 @@ TEST(SimEcuTest, TheUrisKeysAndRefusals)
             << bad;
         EXPECT_NE(why[0], '\0') << bad;
     }
-    // and mock:// never takes replay's key
     EXPECT_EQ(ecuio_sim_parse_uri("mock://sim?loop=1", &c, why, sizeof why),
               ecuio_sim_uri_result::bad);
 }
 
 namespace {
-
 std::vector<uint8_t> module_ask(std::initializer_list<uint8_t> req,
                                 bool functional = false)
 {
@@ -341,10 +329,7 @@ std::vector<uint8_t> module_ask(std::initializer_list<uint8_t> req,
         q.data(), static_cast<uint32_t>(q.size()), functional, out);
     return std::vector<uint8_t>(out, out + n);
 }
-
 } // namespace
-
-/* ---------- Diagnostic sessions (ADR-0060) ---------- */
 
 TEST(SimEcuTest, TheSecondModuleAnswersItsOwnDidsAndRefusesTheRest)
 {

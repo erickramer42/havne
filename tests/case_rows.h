@@ -7,7 +7,6 @@
 #include <vector>
 
 namespace case_rows {
-
 struct None {};
 
 struct Row {
@@ -43,10 +42,8 @@ inline void run(const char* file, const char* group)
     }
     EXPECT_GT(ran, 0) << group << " has no rows";
 }
-
 } // namespace case_rows
 
-// Each row runs on a fresh Fixture, in the file's order
 #define CASE_ROWS(group, Fixture) using group##_rows = Fixture
 #define CASE_ROW(group, fn, var)                                               \
     void fn([[maybe_unused]] group##_rows& var);                               \

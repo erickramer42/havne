@@ -1,11 +1,3 @@
-// File/layer: tests/test_sim_memory.cpp | C++17, Qt-free, every platform
-// Testing: UNIT: SimMemoryTest, FakeMemoryTest (test_obd2)
-//
-// The simulated ECU's memory (core/src/sim_memory.h, ADR-0066):
-// the header by itself (the region's bytes, a read's refusals in their
-// order, the region's edges), then in the engine ECU's session
-// (sim_ecu.h), through the unbound sim, and as the fakes' ECU answers it
-// (tests/fake_ecus.h).
 
 #include "case_rows.h"
 #include "sim_memory_support.h"
@@ -20,7 +12,6 @@
 #include "test_paths.h"
 
 namespace {
-
 using namespace sim_memory_test;
 
 CASE_ROWS(vin_sits, case_rows::None);
@@ -34,8 +25,6 @@ CASE_ROW(vin_sits, the_vin_sits_at_its_place, no_fixture)
     EXPECT_EQ(std::string(r.begin() + 2, r.begin() + 19),
               ECUIO_SIM_DEFAULT_VIN);
     EXPECT_EQ(r[19], ecuio_sim_memory_fill(kVinAt + 17));
-    /* Neither neighbor is a letter or a digit, so the VIN is a run of
-     * exactly 17 a finder can count */
     EXPECT_FALSE(std::isalnum(r[1]));
     EXPECT_FALSE(std::isalnum(r[19]));
 
@@ -64,12 +53,9 @@ CASE_ROW(vin_sits, each_refusal_comes_in_its_order, no_fixture)
     Bytes longer = read_of(kBase, 16);
     longer.push_back(0x00);
     EXPECT_EQ(e.ask(longer), nrc(0x23, 0x13));
-    /* A length judged before the identifier's own range: 5 address
-     * bytes with one missing is 13, with all five 31 */
     EXPECT_EQ(e.ask({0x23, 0x15, 0x00, 0x00, 0x01, 0x00, 0x10}),
               nrc(0x23, 0x13));
 
-    /* Locked, each range refusal still comes first */
     EXPECT_EQ(e.ask({0x23, 0x15, 0x00, 0x00, 0x01, 0x00, 0x00, 0x10}),
               nrc(0x23, 0x31))
         << "an address of 5 bytes";
@@ -111,10 +97,8 @@ CASE_ROW(vin_sits, a_read_ends_at_the_regions_end_and_not_one_byte_past,
     EXPECT_EQ(e.ask(read_of(kBase - 1, 2)), nrc(0x23, 0x31))
         << "a read that starts outside";
 
-    /* The whole region is inside it, and only too long to answer */
     EXPECT_EQ(e.ask(read_of(kBase, kSize, 4, 3)), nrc(0x23, 0x14));
     EXPECT_EQ(e.ask(read_of(kBase, kSize + 1, 4, 3)), nrc(0x23, 0x31));
-    /* Sums that would wrap 32 bits stay outside */
     EXPECT_EQ(e.ask(read_of(0xFFFFFFFFu, 0xFFFFFFFFu, 4, 4)), nrc(0x23, 0x31));
     EXPECT_EQ(e.ask(read_of(kBase + 1, 0xFFFFFFFFu, 4, 4)), nrc(0x23, 0x31));
     EXPECT_EQ(e.ask(read_of(0xFFFFFFF0u, 0x00010020u, 4, 4)), nrc(0x23, 0x31));
@@ -177,5 +161,4 @@ TEST_F(FakeMemoryTest, TheEngineEcuReadsItsMemoryOnceUnlockedByItsReplyId)
     ask(0x7E8, {0x10, 0x01});
     EXPECT_EQ(ask(0x7E8, read), nrc(0x23, 0x7F));
 }
-
 } // namespace

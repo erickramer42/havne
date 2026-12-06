@@ -7,7 +7,6 @@
 #include <vector>
 
 namespace {
-
 using Bytes = std::vector<uint8_t>;
 
 struct Node {
@@ -61,8 +60,6 @@ Bytes refused(uint8_t sid, uint8_t nrc)
     return {0x7F, sid, nrc};
 }
 
-/* The image sent as the module names its blocks: 1024 data bytes each,
- * a short last one */
 uint32_t send(Node& n, const Bytes& img, uint32_t data_per_block = 1024)
 {
     uint32_t blocks = 0;
@@ -78,7 +75,6 @@ uint32_t send(Node& n, const Bytes& img, uint32_t data_per_block = 1024)
     }
     return blocks;
 }
-
 } // namespace
 
 TEST(SimKernelTest, ADownloadsRefusalsComeInTheirOrder)

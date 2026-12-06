@@ -1,5 +1,3 @@
-// File/layer: tests/test_condition_file_support.h | C++17, Qt-free, every platform
-// Testing: UNIT: the helpers of test_condition_file*.cpp (test_signals)
 
 #pragma once
 
@@ -18,7 +16,6 @@
 #include <string>
 
 namespace {
-
 struct SetFree {
     void operator()(ecuio_condition_set_t* s) const
     {
@@ -48,7 +45,6 @@ inline Set load(const std::string& json, ecuio_status_t* status = nullptr)
     return Set(s);
 }
 
-/* The detail a refused file leaves */
 inline std::string refusal(const std::string& json)
 {
     ecuio_status_t s = ECUIO_OK;
@@ -57,7 +53,6 @@ inline std::string refusal(const std::string& json)
     return ecuio_last_error_detail();
 }
 
-/* ADR-0063's example */
 const char* const kExample = R"json({
   "havne_conditions": 1,
   "name": "Daily driver",
@@ -99,19 +94,16 @@ const char* const kExample = R"json({
   ]
 })json";
 
-/* A file around its conditions' JSON */
 inline std::string file_of(const std::string& conditions)
 {
     return R"({"havne_conditions":1,"conditions":[)" + conditions + "]}";
 }
 
-/* A condition "c" around the JSON of its when, and of what follows it */
 inline std::string when(const std::string& w, const std::string& rest = "")
 {
     return file_of(R"({"key":"c","name":"C","when":)" + w + rest + "}");
 }
 
-/* A signal term on obd2's coolant, above 100 deg C, with more keys */
 inline std::string coolant(const std::string& more = "")
 {
     return std::string(R"({"signal":["obd2.coolant"],"unit":")") +
@@ -142,8 +134,6 @@ inline const ecuio_signal_set_t* profile(const char* name)
     return set;
 }
 
-/* A signal file extending obd2: a number in psi, an enumeration, a text
- * and a computed signal */
 const char* const kSignals = R"json({
   "havne_signals": 2,
   "name": "Condition signals",
@@ -173,5 +163,4 @@ inline File signals(const std::string& json = kSignals)
         << ecuio_last_error_detail();
     return File(f);
 }
-
 } // namespace

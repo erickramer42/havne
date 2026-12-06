@@ -1,5 +1,3 @@
-// File/layer: tests/test_signal_expr_support.h | C++17, Qt-free, every platform
-// Testing: UNIT: the helpers of test_signal_expr*.cpp (test_signals)
 
 #pragma once
 
@@ -18,7 +16,6 @@
 #include <vector>
 
 namespace {
-
 struct FileFree {
     void operator()(ecuio_signal_file_t* f) const { ecuio_signal_file_free(f); }
 };
@@ -33,7 +30,6 @@ inline File load(const std::string& json)
     return File(f);
 }
 
-/* A computed signal's JSON */
 inline std::string computed(const std::string& key, const std::string& expr,
                      const std::string& more = "")
 {
@@ -41,8 +37,6 @@ inline std::string computed(const std::string& key, const std::string& expr,
            "\",\"kind\":\"computed\",\"expr\":\"" + expr + "\"" + more + "}";
 }
 
-/* Four numbers, a to d (named A to D), then signals as given; head goes
- * before "signals" ("\"extends\":\"obd2\",") */
 inline std::string file_of(int format, const std::vector<std::string>& signals = {},
                     const std::string& head = "")
 {
@@ -65,7 +59,6 @@ inline std::string file_of(int format, const std::vector<std::string>& signals =
     return s + "]}";
 }
 
-/* What a check answered */
 struct Checked {
     ecuio_status_t status = ECUIO_OK;
     ecuio_expr_check_t out{};
@@ -100,7 +93,6 @@ inline Checked check(const ecuio_signal_file_t* f, const char* key,
     return c;
 }
 
-/* The words a refused load leaves, without their place in the file */
 inline std::string load_words(const std::string& json)
 {
     File f = load(json);
@@ -118,7 +110,6 @@ inline const ecuio_computed_t& program_of(const ecuio_signal_file_t* f,
     return ecuio_signal_file_set(f)->computed[def->table_first];
 }
 
-/* The name f's expressions read def by, or "!" and the refusal's detail */
 inline std::string ref_of(const ecuio_signal_file_t* f, const ecuio_signal_def_t* def)
 {
     char name[ECUIO_EXPR_REF_LEN];
@@ -130,7 +121,6 @@ inline std::string ref_of(const ecuio_signal_file_t* f, const ecuio_signal_def_t
     return name;
 }
 
-/* The def of f's set an expression reads as name */
 inline const ecuio_signal_def_t* def_read_as(const ecuio_signal_file_t* f,
                                       const std::string& name)
 {
@@ -142,5 +132,4 @@ inline const ecuio_signal_def_t* def_read_as(const ecuio_signal_file_t* f,
     }
     return nullptr;
 }
-
 } // namespace

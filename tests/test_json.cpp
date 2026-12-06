@@ -1,8 +1,3 @@
-// File/layer: tests/test_json.cpp | test_core, Qt-free, C++17
-// Testing: UNIT: JsonTest (test_core)
-//
-// Inputs are written as C++ strings; a non-ASCII byte in one is on
-// purpose.
 
 #include <gtest/gtest.h>
 
@@ -17,7 +12,6 @@
 #include "json.h"
 
 namespace {
-
 using ecuio_json::Error;
 using ecuio_json::Limits;
 using ecuio_json::Member;
@@ -37,7 +31,7 @@ void refused(const std::string& text, uint32_t line, uint32_t column,
              const std::string& words, const Limits& limits = Limits())
 {
     Value v;
-    v.type = Type::array;   /* reset to null on a refusal */
+    v.type = Type::array;
     Error e;
     EXPECT_FALSE(ecuio_json::parse(text.data(), text.size(), &v, &e, limits))
         << text;
@@ -51,7 +45,6 @@ void refused(const std::string& text, uint32_t line, uint32_t column,
 
 static_assert(noexcept(ecuio_json::parse(nullptr, 0, nullptr, nullptr)),
               "parse never throws out of core");
-
 }  // namespace
 
 TEST(JsonTest, EscapesAreDecoded)
@@ -62,7 +55,7 @@ TEST(JsonTest, EscapesAreDecoded)
     EXPECT_EQ(ok(R"("\uD83D\uDE00")").text, "\xF0\x9F\x98\x80");
     EXPECT_EQ(ok(R"("\uDBFF\uDFFF")").text, "\xF4\x8F\xBF\xBF");
     const std::string nul = ok(R"("a\u0000b")").text;
-    EXPECT_EQ(nul, std::string("a\0b", 3));   /* kept: JSON allows it */
+    EXPECT_EQ(nul, std::string("a\0b", 3));
 }
 
 TEST(JsonTest, RefusesWhatIsNoJsonAtAll)
@@ -213,7 +206,6 @@ void expect_same(const Value& a, const Value& b, const std::string& at)
                     at + "." + a.members[i].key);
     }
 }
-
 } // namespace
 
 TEST(JsonTest, WhatIsWrittenReadsBackTheSame)

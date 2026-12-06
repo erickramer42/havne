@@ -7,7 +7,6 @@
 #include <vector>
 
 namespace {
-
 using engine_talk_test::Bytes;
 using session_operation::Answer;
 using session_operation::Bench;
@@ -177,5 +176,4 @@ TEST(SessionOperationTest, TheBatteryIsReadAndAnyDropOnlyWarnsADump)
 {
     CASE_ROWS_RUN(battery_read);
 }
-
 } // namespace

@@ -1,14 +1,7 @@
-// File/layer: tests/test_signal_expr_names.cpp | C++17, Qt-free, every platform
-// Testing: UNIT: SignalExprTest (test_signals)
-//
-// The names an expression reads (ecuio_expr_names): by the grammar alone,
-// as written, each once in read order, refused in the loader's words.
 
 #include "test_signal_expr_support.h"
 
 namespace {
-
-/* What ecuio_expr_names answered */
 struct Names {
     ecuio_status_t status = ECUIO_OK;
     std::vector<std::string> names;
@@ -37,10 +30,8 @@ inline Names names_of(const std::string& expr)
 }
 
 using List = std::vector<std::string>;
-
 } // namespace
 
-// Each name once, where it is first read: a repeat adds nothing
 TEST(SignalExprTest, ExprNamesListsEachNameOnceInReadOrder)
 {
     const Names n = names_of("boost*2 + map - boost");
@@ -50,12 +41,8 @@ TEST(SignalExprTest, ExprNamesListsEachNameOnceInReadOrder)
     EXPECT_EQ(names_of("(c + b) / (a - c) + b").names, (List{"c", "b", "a"}));
 }
 
-// What every file's loader refuses is refused, in the loader's words with
-// its character, and *count is 0
 TEST(SignalExprTest, ExprNamesRefusesWhatTheGrammarRefusesInTheLoadersWords)
 {
-    /* One file has every name these read, so its check refuses for the
-     * grammar alone */
     File f = load(file_of(2, {}, "\"extends\":\"obd2\","));
     ASSERT_TRUE(f) << ecuio_last_error_detail();
     for (const std::string expr :
@@ -70,7 +57,6 @@ TEST(SignalExprTest, ExprNamesRefusesWhatTheGrammarRefusesInTheLoadersWords)
                   c.detail + " (at character " + std::to_string(c.out.at) + ")")
             << expr;
     }
-    /* A name no key can be, and a fifth obd2 field */
     EXPECT_EQ(names_of("a + " + std::string(32, 'k')).detail,
               "the expression reads '" + std::string(32, 'k') +
                   "', which no signal is (at character 5)");
@@ -80,7 +66,6 @@ TEST(SignalExprTest, ExprNamesRefusesWhatTheGrammarRefusesInTheLoadersWords)
     EXPECT_EQ(five.count, 0u);
     EXPECT_EQ(five.detail,
               "the expression reads more than 4 signals (at character 48)");
-    /* Past the bound, none of its bytes read */
     const std::string at_bound =
         "a" + std::string(ECUIO_EXPR_MAX_BYTES - 1, ' ');
     EXPECT_EQ(names_of(at_bound).status, ECUIO_OK);
@@ -95,7 +80,6 @@ TEST(SignalExprTest, ExprNamesRefusesWhatTheGrammarRefusesInTheLoadersWords)
     }
 }
 
-// The serial ports' contract: the count alone, a short array, NULLs
 TEST(SignalExprTest, ExprNamesFollowsTheSerialPortsContract)
 {
     const std::string expr = "a + b * c";
@@ -118,7 +102,6 @@ TEST(SignalExprTest, ExprNamesFollowsTheSerialPortsContract)
               ECUIO_ERR_NULL_ARGUMENT);
     EXPECT_EQ(ecuio_expr_names(nullptr, 1, two, 2, &count),
               ECUIO_ERR_NULL_ARGUMENT);
-    /* No text at all is an expression that ends where a value should be */
     count = 99;
     EXPECT_EQ(ecuio_expr_names(nullptr, 0, nullptr, 0, &count),
               ECUIO_ERR_INVALID_ARGUMENT);
@@ -126,7 +109,6 @@ TEST(SignalExprTest, ExprNamesFollowsTheSerialPortsContract)
     EXPECT_STREQ(
         ecuio_last_error_detail(),
         "the expression ends where a value should be (at character 1)");
-    /* A success clears what an earlier refusal left */
     EXPECT_EQ(ecuio_expr_names(expr.data(), expr.size(), nullptr, 0, &count),
               ECUIO_OK);
     EXPECT_STREQ(ecuio_last_error_detail(), "");

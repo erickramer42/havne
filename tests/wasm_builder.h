@@ -1,12 +1,3 @@
-// File/layer: tests/wasm_builder.h | test helper: a WebAssembly module's bytes from its parts
-// Testing: used by test_wamr_build.cpp and the sandbox's test files; a wrong
-//          section fails WAMR's load there
-//
-// The sandbox tests need small modules, most of them hostile (an endless
-// loop, a start function, an import), on every platform and with no
-// WebAssembly toolchain. This writes the binary format directly: each
-// function type once, as a linker writes them, at most one memory, i32
-// globals, and a function's body given as its instruction bytes.
 
 #ifndef ECUIO_TESTS_WASM_BUILDER_H
 #define ECUIO_TESTS_WASM_BUILDER_H
@@ -18,10 +9,8 @@
 #include <vector>
 
 namespace wasm_builder {
-
 using bytes = std::vector<uint8_t>;
 
-/* Value types and the instructions the tests write */
 constexpr uint8_t I32 = 0x7F;
 constexpr uint8_t UNREACHABLE = 0x00;
 constexpr uint8_t NOP = 0x01;
@@ -47,9 +36,8 @@ constexpr uint8_t I32_CONST = 0x41;
 constexpr uint8_t I32_EQZ = 0x45;
 constexpr uint8_t I32_ADD = 0x6A;
 constexpr uint8_t I32_SUB = 0x6B;
-constexpr uint8_t VOID_BLOCK = 0x40; /* a block's type: no result */
+constexpr uint8_t VOID_BLOCK = 0x40;
 
-/* An unsigned LEB128 number, appended */
 inline void leb(bytes& out, uint32_t v)
 {
     do {
@@ -68,7 +56,6 @@ inline void name(bytes& out, const std::string& text)
     out.insert(out.end(), text.begin(), text.end());
 }
 
-/* A section: its id, its size, its content */
 inline void section(bytes& out, uint8_t id, const bytes& content)
 {
     if (content.empty()) {
@@ -82,9 +69,9 @@ inline void section(bytes& out, uint8_t id, const bytes& content)
 struct func {
     std::vector<uint8_t> params;
     std::vector<uint8_t> results;
-    bytes body;              /* its instructions; the closing END is added */
-    std::string exported;    /* its export name, or none */
-    uint32_t i32_locals = 0; /* locals after the parameters */
+    bytes body;
+    std::string exported;
+    uint32_t i32_locals = 0;
 };
 
 struct import {
@@ -94,21 +81,20 @@ struct import {
 
 struct module {
     std::vector<func> funcs;
-    std::vector<import> imports; /* functions of type () -> (), before funcs */
+    std::vector<import> imports;
     bool memory = true;
     uint32_t memory_min = 1;
-    int32_t memory_max = 16; /* pages; negative: none declared */
-    /* the limits' flag byte; negative: by memory_max */
+    int32_t memory_max = 16;
     int32_t memory_flags = -1;
     std::string memory_export = "memory";
-    uint32_t i32_globals = 0; /* mutable, each starting at 0 */
-    int32_t start = -1; /* the start function's index in funcs */
-    bytes tail;         /* sections appended as they are, after the rest */
+    uint32_t i32_globals = 0;
+    int32_t start = -1;
+    bytes tail;
 
     bytes build() const
     {
         bytes out = {0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00};
-        std::vector<uint32_t> type_of; /* each function's type index */
+        std::vector<uint32_t> type_of;
         uint32_t import_type = 0;
         section(out, 1, type_section(type_of, import_type));
         section(out, 2, import_section(import_type));
@@ -125,7 +111,6 @@ struct module {
 private:
     uint32_t imported() const { return static_cast<uint32_t>(imports.size()); }
 
-    /* Each type once, in the order first used; an import is () -> () */
     bytes type_section(std::vector<uint32_t>& type_of,
                        uint32_t& import_type) const
     {
@@ -169,7 +154,7 @@ private:
         for (const import& i : imports) {
             name(s, i.module);
             name(s, i.field);
-            s.push_back(0x00); /* a function */
+            s.push_back(0x00);
             leb(s, import_type);
         }
         return s;
@@ -279,7 +264,6 @@ private:
     }
 };
 
-/* (func (export name) (param i32 i32) (result i32)): the sum */
 inline func add_func(const std::string& exported)
 {
     func f;
@@ -290,7 +274,6 @@ inline func add_func(const std::string& exported)
     return f;
 }
 
-/* (func (export name)): a loop that never ends */
 inline func spin_func(const std::string& exported)
 {
     func f;
@@ -299,13 +282,8 @@ inline func spin_func(const std::string& exported)
     return f;
 }
 
-/* How many instructions one turn of countdown_func's loop runs */
 constexpr uint32_t COUNTDOWN_TURN = 8;
 
-/* (func (export name) (param i32)): counts its parameter down to 0, a
- * turn of COUNTDOWN_TURN instructions for each: three to test it and
- * leave (local.get, i32.eqz, br_if), four to take one off (local.get,
- * i32.const, i32.sub, local.set), one to go round (br) */
 inline func countdown_func(const std::string& exported)
 {
     func f;
@@ -318,7 +296,6 @@ inline func countdown_func(const std::string& exported)
     return f;
 }
 
-/* (func): stores value at address 0 of the memory */
 inline func store_func(const std::string& exported, uint8_t value)
 {
     func f;
@@ -327,8 +304,6 @@ inline func store_func(const std::string& exported, uint8_t value)
     return f;
 }
 
-/* A function of type () -> i32 (or () -> () with no result) from its
- * instructions */
 inline func plain_func(const std::string& exported, bytes body,
                        bool result = true)
 {
@@ -340,7 +315,6 @@ inline func plain_func(const std::string& exported, bytes body,
     f.exported = exported;
     return f;
 }
-
 } // namespace wasm_builder
 
 #endif /* ECUIO_TESTS_WASM_BUILDER_H */

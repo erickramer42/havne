@@ -1,17 +1,8 @@
-// File/layer: tests/test_obd2_identification.cpp | GTest, UNIT tier, headless, all
-//             platforms (pure data + decoder + request engine: no
-//             transport)
-// Testing: UNIT (test_obd2): this file's suites
 
 #include "case_rows.h"
 #include "test_obd2_support.h"
 
-/* ---------- identification (ADR-0021) ---------- */
-
 namespace {
-
-/* Sends channel c's one-shot, which must be identification item i of
- * ECUIO_IDENT_REQUESTS, at now. */
 void send_ident_request(ecuio_request_engine* e, uint32_t c, uint32_t i,
                         int64_t now)
 {
@@ -26,8 +17,6 @@ void send_ident_request(ecuio_request_engine* e, uint32_t c, uint32_t i,
     ecuio_engine_sent(e, c, r, true, now);
 }
 
-/* The ECU's reply to item i: its positive header (49 <item> 01, or
- * 62 <DID>), then data. */
 ecuio_reply answer_ident(ecuio_request_engine* e, uint32_t c, uint32_t i,
                          const uint8_t* data, uint16_t n, int64_t now)
 {
@@ -40,15 +29,8 @@ ecuio_reply answer_ident(ecuio_request_engine* e, uint32_t c, uint32_t i,
     return ecuio_engine_on_frame(e, c, reply, static_cast<uint16_t>(3 + n),
                                  now, nullptr);
 }
-
 } // namespace
 
-/* Identification takes turns with the rotation, ahead of the scan: a
- * rotation request, an item, and so on. A positive reply's data becomes
- * the item's text (ASCII, NUL-padded items joined, or hex), a negative
- * one its code, a timeout leaves it unanswered until a rescan asks it
- * again. Nothing it learns enters the rotation, and the report is
- * complete once every item has an outcome. */
 TEST(RequestEngineTest, IdentificationTakesTurnsAndKeepsWhatTheEcuSaid) {
     ecuio_request_engine e;
     ecuio_engine_init(&e, 1);
@@ -58,18 +40,18 @@ TEST(RequestEngineTest, IdentificationTakesTurnsAndKeepsWhatTheEcuSaid) {
     ecuio_engine_identify(&e);
     EXPECT_EQ(e.chans[0].ident_count, ECUIO_IDENT_COUNT);
     EXPECT_EQ(e.chans[0].ident_pending, ECUIO_IDENT_COUNT);
-    ecuio_engine_identify(&e);   /* idempotent */
+    ecuio_engine_identify(&e);
     EXPECT_EQ(e.chans[0].ident_pending, ECUIO_IDENT_COUNT);
     EXPECT_STREQ(ECUIO_IDENT_REQUESTS[0].name, "VIN");
 
     int64_t now = 0;
     const uint8_t rpm[4] = {0x41, 0x0C, 0x1F, 0x40};
-    ASSERT_NO_FATAL_FAILURE(send_rotation(&e, 0, 0, now));   /* the rotation first */
+    ASSERT_NO_FATAL_FAILURE(send_rotation(&e, 0, 0, now));
     EXPECT_EQ(ecuio_engine_on_frame(&e, 0, rpm, sizeof(rpm), now + 4 * kMs, nullptr),
               ecuio_reply::positive);
 
     now += ECUIO_ENGINE_GAP_US;
-    ASSERT_NO_FATAL_FAILURE(send_ident_request(&e, 0, 0, now));   /* 09 02 */
+    ASSERT_NO_FATAL_FAILURE(send_ident_request(&e, 0, 0, now));
     const char vin[] = "FAKEJ2534VIN00001";
     EXPECT_EQ(answer_ident(&e, 0, 0, reinterpret_cast<const uint8_t*>(vin), 17,
                            now + 4 * kMs),
@@ -81,11 +63,11 @@ TEST(RequestEngineTest, IdentificationTakesTurnsAndKeepsWhatTheEcuSaid) {
     EXPECT_EQ(e.count, 1u) << "nothing joins the rotation";
 
     now += ECUIO_ENGINE_GAP_US;
-    ASSERT_NO_FATAL_FAILURE(send_rotation(&e, 0, 0, now));   /* the rotation's turn */
+    ASSERT_NO_FATAL_FAILURE(send_rotation(&e, 0, 0, now));
     EXPECT_EQ(ecuio_engine_on_frame(&e, 0, rpm, sizeof(rpm), now + 4 * kMs, nullptr),
               ecuio_reply::positive);
     now += ECUIO_ENGINE_GAP_US;
-    ASSERT_NO_FATAL_FAILURE(send_ident_request(&e, 0, 1, now));   /* 09 04 */
+    ASSERT_NO_FATAL_FAILURE(send_ident_request(&e, 0, 1, now));
     const uint8_t two_calids[16] = {'C', 'A', 'L', '-', 'A', 0, 0, 0,
                                     'C', 'A', 'L', '-', 'B', 0, 0, 0};
     EXPECT_EQ(answer_ident(&e, 0, 1, two_calids, sizeof(two_calids), now + 4 * kMs),
@@ -97,7 +79,7 @@ TEST(RequestEngineTest, IdentificationTakesTurnsAndKeepsWhatTheEcuSaid) {
     EXPECT_EQ(ecuio_engine_on_frame(&e, 0, rpm, sizeof(rpm), now + 4 * kMs, nullptr),
               ecuio_reply::positive);
     now += ECUIO_ENGINE_GAP_US;
-    ASSERT_NO_FATAL_FAILURE(send_ident_request(&e, 0, 2, now));   /* 09 06 */
+    ASSERT_NO_FATAL_FAILURE(send_ident_request(&e, 0, 2, now));
     const uint8_t cvn[4] = {0xDE, 0xAD, 0xBE, 0xEF};
     EXPECT_EQ(answer_ident(&e, 0, 2, cvn, sizeof(cvn), now + 4 * kMs),
               ecuio_reply::positive);
@@ -108,7 +90,7 @@ TEST(RequestEngineTest, IdentificationTakesTurnsAndKeepsWhatTheEcuSaid) {
     EXPECT_EQ(ecuio_engine_on_frame(&e, 0, rpm, sizeof(rpm), now + 4 * kMs, nullptr),
               ecuio_reply::positive);
     now += ECUIO_ENGINE_GAP_US;
-    ASSERT_NO_FATAL_FAILURE(send_ident_request(&e, 0, 3, now));   /* 09 0A */
+    ASSERT_NO_FATAL_FAILURE(send_ident_request(&e, 0, 3, now));
     EXPECT_EQ(answer_negative(&e, 0, 0x09, 0x12, now + 4 * kMs),
               ecuio_reply::negative);
     EXPECT_EQ(e.chans[0].ident[3].outcome, ECUIO_IDENTITY_REFUSED);
@@ -120,13 +102,12 @@ TEST(RequestEngineTest, IdentificationTakesTurnsAndKeepsWhatTheEcuSaid) {
     EXPECT_EQ(ecuio_engine_on_frame(&e, 0, rpm, sizeof(rpm), now + 4 * kMs, nullptr),
               ecuio_reply::positive);
     now += ECUIO_ENGINE_GAP_US;
-    ASSERT_NO_FATAL_FAILURE(send_ident_request(&e, 0, 4, now));   /* 22 F1 87 */
+    ASSERT_NO_FATAL_FAILURE(send_ident_request(&e, 0, 4, now));
     EXPECT_EQ(ecuio_engine_next_event_us(&e, now), ECUIO_ENGINE_WAIT_US);
     now += ECUIO_ENGINE_WAIT_US;
     EXPECT_TRUE(ecuio_engine_expire(&e, 0, now));
     EXPECT_EQ(e.chans[0].ident[4].outcome, ECUIO_IDENTITY_UNANSWERED);
 
-    /* The rest are refused; the probe is off, so nothing is dropped. */
     for (uint32_t i = 5; i < ECUIO_IDENT_COUNT; ++i) {
         now += ECUIO_ENGINE_GAP_US;
         ASSERT_NO_FATAL_FAILURE(send_rotation(&e, 0, 0, now));
@@ -150,7 +131,6 @@ TEST(RequestEngineTest, IdentificationTakesTurnsAndKeepsWhatTheEcuSaid) {
     EXPECT_STREQ(id.list[0].text, vin);
     EXPECT_EQ(id.list[12].request[2], 0x95u);
 
-    /* The scan waited behind identification; now it has the turn. */
     now += ECUIO_ENGINE_GAP_US;
     ASSERT_NO_FATAL_FAILURE(send_rotation(&e, 0, 0, now));
     EXPECT_EQ(ecuio_engine_on_frame(&e, 0, rpm, sizeof(rpm), now + 4 * kMs, nullptr),
@@ -160,7 +140,6 @@ TEST(RequestEngineTest, IdentificationTakesTurnsAndKeepsWhatTheEcuSaid) {
     EXPECT_EQ(answer_negative(&e, 0, 0x22, 0x31, now + 4 * kMs),
               ecuio_reply::negative);
 
-    /* A rescan asks the unanswered item again, and only it. */
     ecuio_engine_rescan(&e);
     EXPECT_EQ(e.chans[0].ident_pending, 1u);
     EXPECT_EQ(e.chans[0].ident[4].outcome, ECUIO_IDENTITY_UNASKED);
@@ -186,9 +165,6 @@ TEST(RequestEngineTest, IdentificationTakesTurnsAndKeepsWhatTheEcuSaid) {
     ASSERT_NO_FATAL_FAILURE(send_rotation(&e, 0, 0, now)) << "only the rotation is left";
 }
 
-/* A channel with nothing to rotate identifies every turn, in list order,
- * and has nothing to send once the list is asked. A channel never given
- * the list reports no items and never reads complete. */
 TEST(RequestEngineTest, IdentificationAloneRunsEveryTurnAndThenRests) {
     ecuio_request_engine e;
     ecuio_engine_init(&e, 2);
@@ -219,13 +195,11 @@ TEST(RequestEngineTest, IdentificationAloneRunsEveryTurnAndThenRests) {
     EXPECT_EQ(id.flags, ECUIO_IDENTITY_COMPLETE) << "unanswered counts as settled";
     EXPECT_EQ(id.list[0].outcome, ECUIO_IDENTITY_UNANSWERED);
     EXPECT_EQ(id.list[1].outcome, ECUIO_IDENTITY_REFUSED);
-    /* Channel 1 still has its whole list to ask. */
     EXPECT_EQ(ecuio_engine_next_event_us(&e, now), 0);
     ASSERT_NO_FATAL_FAILURE(send_ident_request(&e, 1, 0, now));
 }
 
 namespace {
-
 CASE_ROWS(vin_flagged, case_rows::None);
 
 CASE_ROW(vin_flagged, the_vin_is_flagged_once_it_is_in_whatever_is_still_out,
@@ -241,12 +215,12 @@ CASE_ROW(vin_flagged, the_vin_is_flagged_once_it_is_in_whatever_is_still_out,
         ecuio_engine_identity(&e, 0, &id);
         EXPECT_EQ(id.flags, 0u);
         int64_t now = 0;
-        ASSERT_NO_FATAL_FAILURE(send_ident_request(&e, 0, 0, now)); /* 09 02 */
+        ASSERT_NO_FATAL_FAILURE(send_ident_request(&e, 0, 0, now));
         EXPECT_EQ(answer_ident(&e, 0, 0, reinterpret_cast<const uint8_t*>(vin),
                                17, now + 4 * kMs),
                   ecuio_reply::positive);
         now += ECUIO_ENGINE_GAP_US;
-        ASSERT_NO_FATAL_FAILURE(send_ident_request(&e, 0, 1, now)); /* out */
+        ASSERT_NO_FATAL_FAILURE(send_ident_request(&e, 0, 1, now));
         ecuio_engine_identity(&e, 0, &id);
         EXPECT_EQ(id.flags, ECUIO_IDENTITY_VIN) << "in, the list not complete";
         char text[ECUIO_VIN_TEXT_LEN];
@@ -258,9 +232,9 @@ CASE_ROW(vin_flagged, the_vin_is_flagged_once_it_is_in_whatever_is_still_out,
         ecuio_engine_init(&e, 1);
         ecuio_engine_identify(&e);
         int64_t now = 0;
-        ASSERT_NO_FATAL_FAILURE(send_ident_request(&e, 0, 0, now)); /* 09 02 */
+        ASSERT_NO_FATAL_FAILURE(send_ident_request(&e, 0, 0, now));
         now += ECUIO_ENGINE_WAIT_US;
-        ASSERT_TRUE(ecuio_engine_expire(&e, 0, now)); /* unanswered */
+        ASSERT_TRUE(ecuio_engine_expire(&e, 0, now));
         for (uint32_t i = 1; i < 9; ++i) {
             ASSERT_NO_FATAL_FAILURE(send_ident_request(&e, 0, i, now));
             EXPECT_EQ(answer_negative(&e, 0, ECUIO_IDENT_REQUESTS[i].bytes[0],
@@ -270,7 +244,7 @@ CASE_ROW(vin_flagged, the_vin_is_flagged_once_it_is_in_whatever_is_still_out,
         }
         ecuio_engine_identity(&e, 0, &id);
         EXPECT_EQ(id.flags, 0u) << "no VIN answered yet";
-        ASSERT_NO_FATAL_FAILURE(send_ident_request(&e, 0, 9, now)); /* F190 */
+        ASSERT_NO_FATAL_FAILURE(send_ident_request(&e, 0, 9, now));
         EXPECT_EQ(answer_ident(&e, 0, 9, reinterpret_cast<const uint8_t*>(vin),
                                17, now + 4 * kMs),
                   ecuio_reply::positive);
@@ -286,7 +260,7 @@ CASE_ROW(vin_flagged, the_vin_is_flagged_once_it_is_in_whatever_is_still_out,
         ecuio_engine_identity(&e, 0, &id);
         EXPECT_EQ(id.flags, ECUIO_IDENTITY_COMPLETE | ECUIO_IDENTITY_VIN);
 
-        ecuio_engine_rescan(&e); /* 09 02 asked again, and only it */
+        ecuio_engine_rescan(&e);
         ecuio_engine_identity(&e, 0, &id);
         EXPECT_EQ(id.list[0].outcome, ECUIO_IDENTITY_UNASKED);
         EXPECT_EQ(id.flags & ECUIO_IDENTITY_VIN, 0u)
@@ -369,7 +343,6 @@ CASE_ROW(vin_flagged, a_reports_vin_is_nine_oh_twos_then_f190s_once_it_is_in,
               vin_item(0x22, 0xF1, 0x90, ECUIO_IDENTITY_UNASKED, "")});
     EXPECT_TRUE(v.in) << "09 02's needs nothing of F190";
 }
-
 } // namespace
 
 TEST(RequestEngineTest, TheVinIsFlaggedOnceItIsInWhateverIsStillOut)
@@ -378,10 +351,6 @@ TEST(RequestEngineTest, TheVinIsFlaggedOnceItIsInWhateverIsStillOut)
 }
 
 namespace {
-
-/* A connect whose walk and first rotation request went unanswered, and
- * whose next turn has the VIN item in the one-shot, not yet sent: the
- * state a recovery's probe can meet. */
 void identify_after_a_silent_walk(ecuio_request_engine* e, int64_t* now)
 {
     ecuio_engine_init(e, 1);
@@ -391,7 +360,7 @@ void identify_after_a_silent_walk(ecuio_request_engine* e, int64_t* now)
     ecuio_engine_probe(e);
     ASSERT_NO_FATAL_FAILURE(send_bitmap_request(e, 0, 0x00, *now));
     *now += ECUIO_ENGINE_WAIT_US;
-    ASSERT_TRUE(ecuio_engine_expire(e, 0, *now));   /* the walk ends unjudged */
+    ASSERT_TRUE(ecuio_engine_expire(e, 0, *now));
     ASSERT_NO_FATAL_FAILURE(send_rotation(e, 0, 0, *now));
     *now += ECUIO_ENGINE_WAIT_US;
     ASSERT_TRUE(ecuio_engine_expire(e, 0, *now));
@@ -406,9 +375,9 @@ CASE_ROW(recovery_walk, recovery_walk_waits_for_the_item_out, no_fixture)
     ecuio_request_engine e;
     int64_t now = 0;
     ASSERT_NO_FATAL_FAILURE(identify_after_a_silent_walk(&e, &now));
-    ASSERT_NO_FATAL_FAILURE(send_ident_request(&e, 0, 0, now));   /* 09 02 */
+    ASSERT_NO_FATAL_FAILURE(send_ident_request(&e, 0, 0, now));
 
-    ecuio_engine_probe(&e);   /* the driver's recovery calls */
+    ecuio_engine_probe(&e);
     ecuio_engine_rescan(&e);
     EXPECT_TRUE(e.chans[0].walking);
     EXPECT_EQ(answer_ident(&e, 0, 0, reinterpret_cast<const uint8_t*>(kVin), 17,
@@ -433,9 +402,9 @@ CASE_ROW(recovery_walk, recovery_walk_waits_for_an_unsent_item, no_fixture)
     const int32_t r = ecuio_engine_due(&e, 0, now);
     ASSERT_EQ(r, ECUIO_ENGINE_ONCE);
     ASSERT_TRUE(e.chans[0].identifying);
-    ecuio_engine_sent(&e, 0, r, false, now);   /* the write failed */
+    ecuio_engine_sent(&e, 0, r, false, now);
 
-    ecuio_engine_probe(&e);   /* another channel recovered the link */
+    ecuio_engine_probe(&e);
     now += ECUIO_ENGINE_GAP_US;
     ASSERT_NO_FATAL_FAILURE(send_ident_request(&e, 0, 0, now));
     EXPECT_EQ(answer_ident(&e, 0, 0, reinterpret_cast<const uint8_t*>(kVin), 17,
@@ -449,7 +418,6 @@ CASE_ROW(recovery_walk, recovery_walk_waits_for_an_unsent_item, no_fixture)
     EXPECT_STREQ(e.chans[0].ident[0].text, kVin) << "the bitmap isn't the VIN";
     EXPECT_TRUE(e.chans[0].walked);
 }
-
 } // namespace
 
 TEST(RequestEngineTest, RecoveryWalkWaitsForTheItemOut)
@@ -457,9 +425,6 @@ TEST(RequestEngineTest, RecoveryWalkWaitsForTheItemOut)
     CASE_ROWS_RUN(recovery_walk);
 }
 
-/* The report's text: ASCII when the bytes are printable or padding, the
- * padded items joined and trailing blanks dropped; hex pairs otherwise;
- * cut to the field at a whole pair. */
 TEST(RequestEngineTest, IdentityTextIsAsciiOrHexAndCutToTheField) {
     char out[ECUIO_IDENTITY_TEXT_LEN];
     const auto text = [&out](std::initializer_list<uint8_t> bytes,

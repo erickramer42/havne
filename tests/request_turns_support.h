@@ -1,8 +1,3 @@
-// File/layer: tests/request_turns_support.h | test_obd2, Qt-free
-// Testing: UNIT: what RequestTurnsTest's files share
-//          (tests/test_request_turns.cpp,
-//          tests/test_request_turns_key.cpp): an adapter that asks one
-//          channel at a time with the time passed in, and its ECUs
 
 #ifndef ECUIO_TESTS_REQUEST_TURNS_SUPPORT_H
 #define ECUIO_TESTS_REQUEST_TURNS_SUPPORT_H
@@ -21,11 +16,9 @@
 #include <vector>
 
 namespace request_turns_test {
-
 using Bytes = std::vector<uint8_t>;
 constexpr int64_t kMs = 1000;
 
-/* What a channel's ECU answers a request: the reply, empty for silence */
 using Ecus = std::function<Bytes(uint32_t, const Bytes&)>;
 
 struct Sent {
@@ -34,9 +27,6 @@ struct Sent {
     int64_t at_us;
 };
 
-/* An adapter that asks one channel at a time, as the ELM327 worker does:
- * each pass expires the waits, takes a turn, sends and reads the answer,
- * an answered exchange taking exchange_us and silence the engine's wait */
 struct Adapter {
     ecuio_request_engine e;
     ecuio_engine_turns turns;
@@ -45,8 +35,6 @@ struct Adapter {
     uint32_t held = 0;
     int64_t last_wait_us = 0;
     Ecus ecus;
-    /* A write that fails: the request is taken back, the try costs an
-     * exchange */
     std::function<bool(uint32_t, const Bytes&)> unsent;
     std::vector<Sent> sent;
 
@@ -86,7 +74,6 @@ struct Adapter {
                                     nullptr);
     }
 
-    /* Passes until n requests have gone out in all */
     void asks(size_t n)
     {
         for (int i = 0; sent.size() < n && i < 100000; ++i) {
@@ -95,7 +82,6 @@ struct Adapter {
         ASSERT_GE(sent.size(), n);
     }
 
-    /* Passes until the time is past t_us */
     void until(int64_t t_us)
     {
         for (int i = 0; now < t_us && i < 100000; ++i) {
@@ -103,7 +89,6 @@ struct Adapter {
         }
     }
 
-    /* The channels of the requests sent, in order, from the ith on */
     std::vector<uint32_t> channels(size_t from = 0) const
     {
         std::vector<uint32_t> out;
@@ -127,7 +112,6 @@ inline void add(ecuio_request_engine* e, uint32_t c, const Bytes& q)
               ecuio_engine_add_result::added);
 }
 
-/* n DIDs on channel c, from 1E00 + first on */
 inline void dids(ecuio_request_engine* e, uint32_t c, int n, int first = 0)
 {
     for (int i = first; i < first + n; ++i) {
@@ -135,9 +119,6 @@ inline void dids(ecuio_request_engine* e, uint32_t c, int n, int first = 0)
     }
 }
 
-/* An ECU answering every DID and every Service 01 request: J1979's
- * lengths, packs whole, each bitmap listing every PID and the next
- * bitmap, but the one at last */
 inline Bytes answer(const Bytes& q, uint8_t last = 0xE0)
 {
     if (q.size() == 3 && q[0] == 0x22) {
@@ -160,7 +141,6 @@ inline Bytes answer(const Bytes& q, uint8_t last = 0xE0)
     return out;
 }
 
-/* answer(), and the extended session's entry and tester present */
 inline Bytes in_session(const Bytes& q)
 {
     if (q.size() == 2 && q[0] == 0x10) {
@@ -172,7 +152,6 @@ inline Bytes in_session(const Bytes& q)
     return answer(q);
 }
 
-/* Runs of one channel in a list of channels: {channel, length} */
 inline std::vector<std::pair<uint32_t, int>>
 runs(const std::vector<uint32_t>& cs)
 {
@@ -185,7 +164,6 @@ runs(const std::vector<uint32_t>& cs)
     }
     return out;
 }
-
 } // namespace request_turns_test
 
 #endif /* ECUIO_TESTS_REQUEST_TURNS_SUPPORT_H */

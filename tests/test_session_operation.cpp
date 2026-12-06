@@ -1,10 +1,3 @@
-// File/layer: tests/test_session_operation.cpp | test, C++17, Qt-free
-// Testing: UNIT: SessionOperationTest (test_core)
-//
-// A run of a plugin's operation in a session (ecuio/operation.h;
-// core_operation.cpp, request_operation.h): the copy it keeps, what goes
-// on the wire while it runs, the start's refusals in their order, the
-// unlock it makes or doesn't, and what every other end leaves (nothing).
 
 #include "case_rows.h"
 #include "session_operation_support.h"
@@ -19,7 +12,6 @@
 #include <vector>
 
 namespace {
-
 using engine_talk_test::Bytes;
 using engine_talk_test::kKeep;
 using engine_talk_test::kRow;
@@ -36,8 +28,6 @@ using sim_memory_test::nrc;
 
 const std::vector<std::string> kNoFiles;
 
-/* The run's own services: the checks', the unlock's, an identifier's,
- * the memory's */
 bool of_the_run(const Bytes& q)
 {
     return q != kRow &&
@@ -53,7 +43,6 @@ CASE_ROW(run_keeps, a_run_keeps_the_copy_its_record_describes, b)
     ecuio_operation_state_t v = b.state();
     EXPECT_EQ(v.generation, 0u);
     EXPECT_EQ(v.phase, ECUIO_OPERATION_PHASE_NONE);
-    /* the bench answers the rotation itself: stay under the node's S3 */
     for (int i = 0; i < 3; ++i) {
         b.now += 1000000;
         b.pass();
@@ -186,7 +175,7 @@ CASE_ROW(run_keeps, the_start_refuses_in_words, b)
     refused(ECUIO_ERR_INVALID_ARGUMENT, "the session's plugin declares 1 "
                                         "operations: there is no operation 1");
     q.operation = 0;
-    s->info.flags &= ~ECUIO_SESSION_INFO_REQUESTS; /* mock://, replay:// */
+    s->info.flags &= ~ECUIO_SESSION_INFO_REQUESTS;
     refused(ECUIO_ERR_INVALID_ARGUMENT, "this session asks nothing: a run "
                                         "needs a transport that sends "
                                         "requests");
@@ -284,5 +273,4 @@ TEST(SessionOperationTest, TheRunKeepsItsCopyAndTheWireToItsPlan)
 {
     CASE_ROWS_RUN(run_keeps);
 }
-
 } // namespace

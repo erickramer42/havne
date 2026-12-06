@@ -1,28 +1,3 @@
-// File/layer: tests/bench_timing.cpp | test-only, C++17, Qt-free, benchmark
-// Testing: none of its own; a measurement, not a test. Not registered
-//          with ctest. docs/performance.md ("Reply timing") records its
-//          results and how to run it.
-//
-// Reply timing (ADR-0042) against the fakes' ECU through each
-// transport this platform has: an obd2 session (no identification, no
-// diagnostics: the rotation alone) for N seconds through
-//   - J2534 (Windows): the fake DLL as the VX (ECUIO_FAKE_VX), through
-//     the surrogate, each reply 4 ms after its write;
-//   - ELM327 (every platform): the fake ELM327 behind the port opener,
-//     each reply 4 ms after its request;
-//   - SocketCAN (Linux, vcan0 up with can-isotp): the fakes' ECU through
-//     the kernel's ISO-TP, answering at once.
-// Each prints its session's timing report: what the stack adds to the
-// fake's delay, per transport. The fakes answer from canned bytes at a
-// fixed delay, so the spread is the stack's, not an ECU's. On Windows
-// the bench holds a 1 ms timer, as the surrogate does: the fake ELM327
-// waits out its delay in this process, and at the default 15.6 ms step
-// its 4 ms read 16.4; at 1 ms it reads 4.6 to 5.1, a timed wait still
-// running up to a millisecond long. The worker adds none of it: with a
-// fake spinning to its reply time, at the default step, ELM327 read 4.0
-// to 4.1 ms.
-//
-// Run: build/tests/Release/bench_timing.exe [seconds per transport, default 60]
 
 #include "ecuio/core.h"
 #include "ecuio/internal.h"
@@ -51,7 +26,6 @@
 #include "test_paths.h"
 
 namespace {
-
 const char* clock_name(uint32_t clock)
 {
     switch (clock) {
@@ -66,7 +40,6 @@ const char* clock_name(uint32_t clock)
     }
 }
 
-// A quantile in ms, or "n/a" with too few samples
 std::string ms(uint32_t us, bool has)
 {
     if (!has) {
@@ -77,7 +50,6 @@ std::string ms(uint32_t us, bool has)
     return buf;
 }
 
-// One session for seconds, then its report
 bool run(const char* label, const std::string& uri, int seconds,
          const char* delay)
 {
@@ -164,20 +136,17 @@ bool run(const char* label, const std::string& uri, int seconds,
 }
 
 #ifdef _WIN32
-/* Only the J2534 rows set a knob, and those are Windows only */
 void set_env(const char* name, const char* value)
 {
     _putenv_s(name, value);
 }
 #endif
-
 } // namespace
 
 int main(int argc, char** argv)
 {
     const int seconds = argc > 1 ? std::max(1, std::atoi(argv[1])) : 60;
 #ifdef _WIN32
-    /* The fakes' delays at their length (the header); released at exit */
     timeBeginPeriod(1);
 #endif
     const std::string query = "?profile=obd2&identify=0&diagnose=0";
@@ -198,8 +167,6 @@ int main(int argc, char** argv)
     set_env("ECUIO_FAKE_VX", "");
 #endif
 
-    /* The wire logs go to a folder of the run's own, so the user's in
-     * TEMP aren't pruned */
     std::error_code ec;
     const std::filesystem::path logs =
         std::filesystem::temp_directory_path(ec) / "havne-bench-timing";

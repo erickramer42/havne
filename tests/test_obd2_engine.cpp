@@ -1,16 +1,7 @@
-// File/layer: tests/test_obd2_engine.cpp | GTest, UNIT tier, headless, all
-//             platforms (pure data + decoder + request engine: no
-//             transport)
-// Testing: UNIT (test_obd2): this file's suites
 
 #include "test_obd2_support.h"
 
-/* ---------- request engine ---------- */
-
 namespace {
-
-/* A def read from a reply that opens with key (mux_length bytes) at
- * offset 0, on message_id. Enough for derivation; not a full def. */
 ecuio_signal_def_t keyed_def(uint32_t key, uint8_t length,
                              uint32_t message_id = ECUIO_OBD2_ECU_ARB_ID,
                              uint8_t offset = 0)
@@ -22,7 +13,6 @@ ecuio_signal_def_t keyed_def(uint32_t key, uint8_t length,
     d.mux_key = key;
     return d;
 }
-
 } // namespace
 
 TEST(RequestEngineTest, RequestsAreKeptOncePerChannel)
@@ -179,8 +169,6 @@ TEST(RequestEngineTest, TheEngineHoldsAChannelForEachModule)
     }
 }
 
-/* With no start given, or one after the return, the floor runs from the
- * return. */
 TEST(RequestEngineTest, WithoutAStartTheFloorRunsFromTheReturn)
 {
     for (const int64_t start : {int64_t{-1}, int64_t{9 * kMs}}) {
@@ -195,9 +183,6 @@ TEST(RequestEngineTest, WithoutAStartTheFloorRunsFromTheReturn)
     }
 }
 
-/* A reply may come while a request is out, or after its wait ended until
- * a positive reply puts the channel back in step; otherwise none can, on
- * any channel. */
 TEST(RequestEngineTest, AReplyIsAwaitedWhileOutAndOutOfStep)
 {
     ecuio_request_engine e;

@@ -1,5 +1,3 @@
-// File/layer: tests/test_recording_export_support.h | GoogleTest, Qt6 Core, bridge tier
-// Testing: BRIDGE: the helpers of test_recording_export*.cpp (test_bridge)
 
 #pragma once
 
@@ -26,7 +24,6 @@
 #include "test_paths.h"
 
 namespace {
-
 inline bool waitUntil(const std::function<bool()>& done, int ms = 10000)
 {
     QElapsedTimer t;
@@ -104,8 +101,6 @@ inline QString text(const QVariantMap& r, const char* key)
     return r.value(QLatin1String(key)).toString();
 }
 
-// A recording of values alone whose signal's name starts as a formula, which
-// the CSV export refuses
 inline QString formulaRecording(const QTemporaryDir& dir)
 {
     const QString folder = dir.filePath(QStringLiteral("formula"));
@@ -115,7 +110,6 @@ inline QString formulaRecording(const QTemporaryDir& dir)
     return folder;
 }
 
-// A copy of a fixture under a name holding a vehicle's label
 inline QString labeledCopy(const QTemporaryDir& dir, const char* source)
 {
     const QString folder =
@@ -127,5 +121,4 @@ inline QString labeledCopy(const QTemporaryDir& dir, const char* source)
     }
     return folder;
 }
-
 } // namespace

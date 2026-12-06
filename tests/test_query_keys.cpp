@@ -1,11 +1,3 @@
-// File/layer: tests/test_query_keys.cpp | test_core, Qt-free, C++17
-// Testing: UNIT: QueryKeysTest (each transport's query keys against the
-//          room create's refusal joins them into)
-//
-// A key that pushes a list past ECUIO_QUERY_KEYS_TEXT_MAX would cut the
-// refusal's list of keys short: this fails first. Every list is defined
-// on every platform, SocketCAN's too.
-
 #include <gtest/gtest.h>
 #include <ecuio/core.h>
 #include <ecuio/internal.h>
@@ -14,7 +6,6 @@
 
 namespace {
 
-/* core.cpp's join: "a", "a and b", "a, b and c" */
 std::string joined(const char* const* keys)
 {
     size_t n = 0;
@@ -49,8 +40,6 @@ TEST(QueryKeysTest, EachTransportsKeysFitTheRefusalsRoomAsItJoinsThem)
         EXPECT_LT(text.size(), static_cast<size_t>(ECUIO_QUERY_KEYS_TEXT_MAX))
             << l.scheme << " lists " << text;
     }
-
-    /* The join measured is the one the refusal writes */
     ecuio_session_t* s = nullptr;
     EXPECT_EQ(ecuio_session_create("mock://x?interval=10", &s),
               ECUIO_ERR_BAD_URI);

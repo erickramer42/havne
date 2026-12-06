@@ -14,7 +14,6 @@
 void fail_new_on_this_thread(unsigned long n);
 
 namespace {
-
 using dump_file_test::Folder;
 using ecuio_operation::journal_find;
 using ecuio_operation::journal_found;
@@ -555,7 +554,6 @@ CASE_ROW(own_restore, a_writer_that_never_claimed_removes_nothing, f)
     holder.close(true);
     EXPECT_FALSE(std::ifstream(path).good());
 }
-
 } // namespace
 
 TEST(OperationJournalTest, AnOwnRestoreReadsBackAndAnOddOneDoesnt)

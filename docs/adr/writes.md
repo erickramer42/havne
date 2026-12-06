@@ -189,7 +189,7 @@ the simulated ECU, whose seeds, keys, bootloader and flash are fictional, before
   `10 82` burst sent before the module's session was entered (a run canceled then sends no leave), the run's
   module is asked `10 01` again at each unanswered one until it answers or 30 s pass. Only at that
   answer do the modules a functional `10 82` held get one physical `10 01` each, a canceled run's too, never while
-  the run's module is silent. A module silent past the ceiling stops the closing: nothing is read or cleared and
+  the run's module is silent. A module beside that holds no filter, or is not opened within the 2 s visit, is skipped, not asked (Known Issue #51). A module silent past the ceiling stops the closing: nothing is read or cleared and
   the end words say to turn the ignition off and on. `"leave": "routine"`, a closing step's `"modules"`,
   `ECUIO_OPERATION_CHECK_NOT_RESTARTED`, `ECUIO_CONFIRM_CLEAR_MODULES`, `ECUIO_CONSENT_LINE_CLEAR_MODULES` and
   `ECUIO_OPERATION_CLOSING_MODULES` are unused since v0.9.1; a plan that states `"leave": "routine"`, a `"modules"`, `closing_settle_ms` or

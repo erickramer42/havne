@@ -1,10 +1,3 @@
-// File/layer: tests/dump_file_support.h | test-only, C++17, Qt-free, every
-//             platform; header-only
-// Testing: UNIT: DumpFileTest (test_core)
-//
-// What the dump file's cases share (ecuio/dump.h, core/src/dump_file.h):
-// a made-up record and image, a file built from them under the name core
-// gives it, a folder for the case and a handle that closes itself.
 
 #ifndef ECUIO_TESTS_DUMP_FILE_SUPPORT_H
 #define ECUIO_TESTS_DUMP_FILE_SUPPORT_H
@@ -29,14 +22,11 @@
 #include <vector>
 
 namespace dump_file_test {
-
 namespace fs = std::filesystem;
 using Bytes = std::vector<uint8_t>;
 
-/* 2026-11-22 01:52:25 UTC */
 inline constexpr int64_t kUtc = 1795312345;
 
-/* An image's bytes: a made-up pattern, each byte its place's own */
 inline Bytes image_of(size_t n)
 {
     Bytes b(n);
@@ -46,9 +36,6 @@ inline Bytes image_of(size_t n)
     return b;
 }
 
-/* A record every key of which is set: two ranges tiling 768 bytes, two
- * identification DIDs and the module's own identification. Every value
- * is made up: no car's, module's or adapter's. */
 inline ecuio_dump_file::record record_of()
 {
     ecuio_dump_file::record r;
@@ -103,15 +90,12 @@ inline ecuio_dump_file::record record_of()
 
 inline constexpr size_t kImageBytes = 768;
 
-/* A whole file for r and an image of record_of()'s length */
 inline std::string file_of(const ecuio_dump_file::record& r)
 {
     const Bytes image = image_of(kImageBytes);
     return ecuio_dump_file::build(r, image.data(), image.size());
 }
 
-/* The file for a record text written by hand: the header's lengths and
- * checksums are the text's and the image's own */
 inline std::string file_with(const std::string& text, const Bytes& image)
 {
     ecuio_dump_file::header h;
@@ -130,14 +114,12 @@ inline std::string file_with(const std::string& text, const Bytes& image)
     return file;
 }
 
-/* The record text build() writes for r over record_of()'s image */
 inline std::string text_of(const ecuio_dump_file::record& r)
 {
     const std::string file = file_of(r);
     return file.substr(ecuio_dump_file::kHeaderBytes + kImageBytes);
 }
 
-/* The name core gives a file of these bytes */
 inline std::string name_for(const std::string& file, int64_t utc = kUtc,
                             uint32_t tx = 0x7E0)
 {
@@ -148,8 +130,6 @@ inline std::string name_for(const std::string& file, int64_t utc = kUtc,
     return ecuio_dump_file::name_of(utc, tx, sum);
 }
 
-/* One folder for a case; a case that needs several gives each its own
- * more, which ends the folder's name */
 struct Folder {
     fs::path path;
     explicit Folder(const std::string& more = std::string())
@@ -169,8 +149,6 @@ struct Folder {
     {
         std::error_code ec;
         for (const auto& e : fs::directory_iterator(path, ec)) {
-            /* a read-only copy is removed as any file on POSIX, not on
-             * Windows */
             fs::permissions(e.path(), fs::perms::owner_all, ec);
         }
         fs::remove_all(path, ec);
@@ -183,14 +161,12 @@ struct Folder {
     {
         return (path / name).generic_u8string();
     }
-    /* bytes written as name; its path */
     std::string put(const std::string& name, const std::string& bytes) const
     {
         std::ofstream f(path / name, std::ios::binary | std::ios::trunc);
         f << bytes;
         return at(name);
     }
-    /* bytes written under the name core gives them; its path */
     std::string put_copy(const std::string& bytes) const
     {
         return put(name_for(bytes), bytes);
@@ -210,7 +186,6 @@ struct DumpClose {
 };
 using Dump = std::unique_ptr<ecuio_dump_t, DumpClose>;
 
-/* The file at path opened, the open expected to pass */
 inline Dump open_dump(const std::string& path)
 {
     ecuio_dump_t* d = nullptr;
@@ -219,7 +194,6 @@ inline Dump open_dump(const std::string& path)
     return Dump(d);
 }
 
-/* The words a refused open gives for bytes written as name */
 inline std::string open_refusal(const Folder& f, const std::string& bytes,
                                 const std::string& name = "x.havnedump")
 {
@@ -240,7 +214,6 @@ inline std::vector<std::string> names_in(const std::string& folder)
     std::sort(names.begin(), names.end());
     return names;
 }
-
 } // namespace dump_file_test
 
 #endif /* ECUIO_TESTS_DUMP_FILE_SUPPORT_H */

@@ -1,9 +1,3 @@
-// File/layer: tests/sim_gateway_support.h | C++17, Qt-free, every platform
-// Testing: UNIT: SimGatewayTest's helpers (test_obd2)
-//
-// What the simulated gateway's cases share: the URI read alone, an
-// unbound sim asked at the case's own time, and a profile of modules on
-// IDs the case names.
 
 #ifndef ECUIO_TESTS_SIM_GATEWAY_SUPPORT_H
 #define ECUIO_TESTS_SIM_GATEWAY_SUPPORT_H
@@ -22,7 +16,6 @@
 #include <vector>
 
 namespace sim_gateway_test {
-
 using Bytes = std::vector<uint8_t>;
 
 inline ecuio_sim_config parsed(const std::string& uri)
@@ -35,7 +28,6 @@ inline ecuio_sim_config parsed(const std::string& uri)
     return c;
 }
 
-/* The URI's refusal, its words; "" when it was taken */
 inline std::string refusal(const std::string& uri)
 {
     ecuio_sim_config c;
@@ -47,7 +39,6 @@ inline std::string refusal(const std::string& uri)
     return why;
 }
 
-/* The unbound create's refusal: its status, and its words in *why */
 inline ecuio_status_t create_status(const std::string& uri, std::string* why)
 {
     ecuio_sim_t* sim = nullptr;
@@ -64,7 +55,6 @@ struct Reply {
     Bytes data;
 };
 
-/* An unbound sim asked at the case's time, destroyed at the end */
 struct Sim {
     ecuio_sim_t* sim = nullptr;
     int64_t now = 0;
@@ -78,7 +68,6 @@ struct Sim {
     Sim(const Sim&) = delete;
     Sim& operator=(const Sim&) = delete;
 
-    /* Each reply to q on id at now */
     std::vector<Reply> ask(uint32_t id, const Bytes& q)
     {
         std::vector<ecuio_sim_reply_t> out(ECUIO_SIM_MAX_REPLIES);
@@ -96,7 +85,6 @@ struct Sim {
         return r;
     }
 
-    /* The one reply's bytes, or {} with none (a second is a failure) */
     Bytes one(uint32_t id, const Bytes& q)
     {
         const std::vector<Reply> r = ask(id, q);
@@ -112,7 +100,6 @@ struct Sim {
     }
 };
 
-/* A def keyed 62 <did> at offset 0 on rx, one byte at byte 3 */
 inline ecuio_signal_def_t did_def(uint16_t id, uint32_t rx, uint16_t did)
 {
     ecuio_signal_def_t d{};
@@ -129,8 +116,6 @@ inline ecuio_signal_def_t did_def(uint16_t id, uint32_t rx, uint16_t did)
     return d;
 }
 
-/* A profile of modules on the (reply, request) pairs given, each with
- * DID 0x1000 + its place, registered under name until the scope ends */
 struct Profile {
     std::string name;
     std::vector<ecuio_signal_def_t> defs;
@@ -163,7 +148,6 @@ struct Profile {
     Profile& operator=(const Profile&) = delete;
 };
 
-/* n modules, reply 0x740 + i answering request 0x700 + i */
 inline std::vector<std::pair<uint32_t, uint32_t>> modules(uint32_t n)
 {
     std::vector<std::pair<uint32_t, uint32_t>> ids;
@@ -172,7 +156,6 @@ inline std::vector<std::pair<uint32_t, uint32_t>> modules(uint32_t n)
     }
     return ids;
 }
-
 } // namespace sim_gateway_test
 
 #endif /* ECUIO_TESTS_SIM_GATEWAY_SUPPORT_H */

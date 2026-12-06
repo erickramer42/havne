@@ -1,5 +1,3 @@
-// File/layer: tests/test_isotp.cpp | ISO-TP's rules (ADR-0040)
-// Testing: UNIT: IsoTpTest (test_socketcan)
 
 #include "isotp.h"
 
@@ -10,7 +8,6 @@
 #include <vector>
 
 namespace {
-
 isotp_can can(uint32_t id, std::initializer_list<uint8_t> bytes)
 {
     isotp_can f;
@@ -30,7 +27,6 @@ std::vector<uint8_t> counting(uint16_t n)
     return v;
 }
 
-/* Too big for a stack (isotp.h): kept off it, fresh per test */
 isotp_rx& fresh_rx(bool timed)
 {
     static isotp_rx r;
@@ -192,5 +188,4 @@ TEST(IsoTpTest, TheSenderRefusesWhatItCantCarryAndKeepsItsPaceAndWaitCount)
     EXPECT_EQ(isotp_tx_flow(t, can(0x7E0, {0x31, 0, 0}), 0),
               isotp_flow_result::wait);
 }
-
 } // namespace

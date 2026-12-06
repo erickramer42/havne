@@ -5,7 +5,6 @@
 #include <gtest/gtest.h>
 
 namespace {
-
 using sim_memory_test::Bytes;
 using sim_memory_test::data_of;
 using sim_memory_test::Node;
@@ -16,7 +15,6 @@ using sim_memory_test::upload_of;
 constexpr uint32_t kCode = ECUIO_SIM_MEMORY_CODE_ADDRESS;
 const Bytes kProgramming = {0x50, 0x02, 0x00, 0x32, 0x01, 0xF4};
 
-/* The code region's bytes as the node answers them */
 Bytes code_of(const Node& n, uint32_t address, uint32_t size)
 {
     Bytes want = {0x63};
@@ -99,5 +97,4 @@ TEST(SimProgrammingTest, EachWayOutLeavesItLocked)
     EXPECT_EQ(n.ask({0x11, 0x03}), nrc(0x11, 0x12));
     EXPECT_EQ(n.ask({0x11}), nrc(0x11, 0x13));
 }
-
 } // namespace

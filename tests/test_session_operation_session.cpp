@@ -9,7 +9,6 @@
 #include <vector>
 
 namespace {
-
 using engine_talk_test::Bytes;
 using session_operation::Answer;
 using session_operation::Bench;
@@ -21,7 +20,6 @@ using sim_memory_test::nrc;
 constexpr uint32_t kCodeAt = ECUIO_SIM_MEMORY_CODE_ADDRESS;
 constexpr uint32_t kCodeBytes = 2048;
 
-/* A plan read in the programming session: region B's first bytes */
 PlanShape programming_plan(const std::string& extra = "")
 {
     PlanShape p;
@@ -42,7 +40,6 @@ bool has(const std::vector<Bytes>& sent, const Bytes& q)
     return false;
 }
 
-/* The last session request (10 or 11) sent */
 Bytes last_session(const std::vector<Bytes>& sent)
 {
     for (auto i = sent.rbegin(); i != sent.rend(); ++i) {
@@ -100,10 +97,10 @@ CASE_ROW(programming_entry, a_programming_plan_leaves_by_the_reset_it_names, b)
 CASE_ROW(programming_entry, a_cancel_in_the_programming_session_leaves_it, b)
 {
     PlanShape plan = programming_plan();
-    plan.ident = false; /* a run's own reads alone, past the cancel */
+    plan.ident = false;
     ASSERT_NO_FATAL_FAILURE(b.start(from_default(plan)));
     for (uint16_t did = 0xD300; did < 0xD308; ++did) {
-        ASSERT_TRUE(ecuio_engine_scan_add(b.e.get(), 0, did)); /* held */
+        ASSERT_TRUE(ecuio_engine_scan_add(b.e.get(), 0, did));
     }
     ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
     b.until_phase(ECUIO_OPERATION_PHASE_READING);
@@ -248,5 +245,4 @@ TEST(SessionOperationTest, AProgrammingEntryRefusedOrUnansweredEndsAndLeaves)
 {
     CASE_ROWS_RUN(programming_entry);
 }
-
 } // namespace

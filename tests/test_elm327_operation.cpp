@@ -1,13 +1,3 @@
-// File/layer: tests/test_elm327_operation.cpp | GTest, HARNESS tier,
-//             headless CI job (every platform)
-// Testing: HARNESS: Elm327OperationTest (test_elm327)
-//
-// A plugin's dump run in an ELM327 session behind the test door (ADR-0066),
-// end to end through the public calls against the fake
-// ELM327, whose engine ECU's memory is the simulated ECU's: a plan whose
-// requests fit one frame is copied whole with none of its bytes in the
-// wire log, and one asked in more bytes than the adapter types is refused
-// before anything is sent.
 
 #include <gtest/gtest.h>
 
@@ -23,7 +13,6 @@
 #include <vector>
 
 namespace {
-
 using session_operation::kLowAt;
 using session_operation::kLowBytes;
 
@@ -55,7 +44,6 @@ protected:
         fake_ecu::reset_diagnostics();
     }
 
-    /* A started session over a plugin with plan */
     void open(const session_operation::PlanShape& plan,
               conversation_session::Session* s)
     {
@@ -97,7 +85,6 @@ protected:
         return names;
     }
 };
-
 } // namespace
 
 TEST_F(Elm327OperationTest, APlanThatFitsAFrameIsCopiedWhole)
@@ -116,7 +103,6 @@ TEST_F(Elm327OperationTest, APlanThatFitsAFrameIsCopiedWhole)
         ASSERT_EQ(files(), std::vector<std::string>{v.name});
         EXPECT_EQ(session_operation::image_at(folder_.at(v.name)), memory);
     }
-    /* No hash either: a frame's few bytes would be found from one */
     const std::string log = logs.only_log();
     EXPECT_NE(log.find("> 231301000080"), std::string::npos) << log;
     const std::string cut = "< (a memory read's line, cut: ";
@@ -174,8 +160,6 @@ TEST_F(Elm327OperationTest, APlanAskedInMoreThanAFrameIsRefusedAtTheStart)
                  "functional request this ELM327 run doesn't send");
 }
 
-/* AT RV at the run's start and each step's: a reading under 11.0 V warns; an
- * adapter that reads none leaves it to the engine module's 01 42 */
 TEST_F(Elm327OperationTest, TheBatteryIsReadThroughTheRun)
 {
     {
@@ -200,7 +184,6 @@ TEST_F(Elm327OperationTest, TheBatteryIsReadThroughTheRun)
         a.k.vbatt_sag = nullptr;
         a.k.vbatt = "?";
     });
-    /* the same copy within the same second has the same name */
     const dump_file_test::Folder again;
     conversation_session::Session s;
     ASSERT_NO_FATAL_FAILURE(open(session_operation::one_frame_plan(), &s));

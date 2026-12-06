@@ -1,8 +1,3 @@
-// File/layer: tests/fake_theme.h | test-only, Qt6 Core and Gui, C++17
-// Testing: the stand-in for Theme in BridgeTest.WindowTheme* (test_bridge)
-//
-// The three properties WindowTheme follows (bg, surface, text), each with
-// its own notify signal as a QML singleton's properties have.
 
 #pragma once
 
@@ -48,7 +43,6 @@ private:
     QColor m_text{Qt::white};
 };
 
-// A theme whose "surface" is not a notifying property
 class FakeThemeWithoutSurface : public QObject
 {
     Q_OBJECT
@@ -71,7 +65,6 @@ private:
     QColor m_text{Qt::white};
 };
 
-// A theme whose "surface" is there but never notifies (a constant)
 class FakeThemeWithConstantSurface : public QObject
 {
     Q_OBJECT

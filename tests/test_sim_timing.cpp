@@ -1,11 +1,3 @@
-// File/layer: tests/test_sim_timing.cpp | C++17, Qt-free, every platform
-// Testing: UNIT: SimTimingTest, SimAskTest, SimTest (test_obd2)
-//
-// The simulated ECU's reply timing (core/src/sim_timing.h): the draw's
-// fixed numbers (a bench copying it pins the same), its median and 99th
-// percentile, each module's own generator, the delay=, fc=, cf=, seed=,
-// busy= and bus= grammar, what the unbound ask hands back for each
-// reply, and a busy module's way with another request.
 
 #include "ecuio/profile.h"
 #include "ecuio/signals.h"
@@ -24,7 +16,6 @@
 #include <vector>
 
 namespace {
-
 using namespace ecuio_sim_timing;
 using Bytes = std::vector<uint8_t>;
 
@@ -73,8 +64,6 @@ struct Unbound {
         return out;
     }
 
-    /* The engine ECU's delay for each of n requests of 01 0C (Single
-     * Frame replies), -1 where none came */
     std::vector<int64_t> engine_delays(int n)
     {
         std::vector<int64_t> out;
@@ -90,7 +79,6 @@ struct Unbound {
         return out;
     }
 };
-
 } // namespace
 
 TEST(SimTimingTest, TheKeysBadFormsAreRefused)
@@ -112,8 +100,6 @@ TEST(SimTimingTest, TheKeysBadFormsAreRefused)
               "reply ID 11-bit hex");
 }
 
-// At most 32 aims for each key, counted across every time the key comes,
-// so a repeated key holds no more
 TEST(SimTimingTest, TheAimsAreBounded)
 {
     std::string items;
@@ -144,7 +130,6 @@ TEST(SimTimingTest, TheAimsAreBounded)
               "busy: more than 32 items aimed at a module");
 }
 
-// seed= seeds every module's generator: another seed, other draws
 TEST(SimAskTest, ASeedChangesTheDraws)
 {
     Unbound s("mock://sim?delay=3460:10930&seed=7");
@@ -152,7 +137,6 @@ TEST(SimAskTest, ASeedChangesTheDraws)
               (std::vector<int64_t>{2689, 6248, 4034, 5173, 2489}));
 }
 
-// An ask's replies hold one 78 however long the wait
 TEST(SimAskTest, APendingReplyWaitsItsPendingMs)
 {
     Unbound s("mock://sim?faults=pending:1&pending_ms=6000");
@@ -187,8 +171,6 @@ TEST(SimAskTest, APendingReplyWaitsItsPendingMs)
     }
 }
 
-// busy= and bus=: each module's way with a busy request, the bus's rate,
-// a frame's time on it, and a reply's frames after its first
 TEST(SimTimingTest, TheBusyAndBusKeys)
 {
     const ecuio_sim_config c =
@@ -206,10 +188,10 @@ TEST(SimTimingTest, TheBusyAndBusKeys)
     sim_timing t;
     t.fc_us = 4000;
     t.cf_us = 5000;
-    EXPECT_EQ(frames_after_first_us(t, 7), 0);      /* a Single Frame */
-    EXPECT_EQ(frames_after_first_us(t, 13), 4000);  /* one CF */
-    EXPECT_EQ(frames_after_first_us(t, 20), 9000);  /* two */
-    EXPECT_EQ(frames_after_first_us(t, 21), 14000); /* three */
+    EXPECT_EQ(frames_after_first_us(t, 7), 0);
+    EXPECT_EQ(frames_after_first_us(t, 13), 4000);
+    EXPECT_EQ(frames_after_first_us(t, 20), 9000);
+    EXPECT_EQ(frames_after_first_us(t, 21), 14000);
     for (const char* q : {"busy=yes", "busy=", "busy=21@800", "busy=ignore,",
                           "bus=0", "bus=1001", "bus=x", "bus="}) {
         const std::string why = refusal(std::string("mock://sim?") + q);
@@ -223,10 +205,6 @@ TEST(SimTimingTest, TheBusyAndBusKeys)
               "bus: the bus's rate in kbit/s, 1 to 1000");
 }
 
-// An unbound sim has no bus to time: bus= is refused with the URI,
-// before its profile is looked up. A timing item aimed at a module the
-// car hasn't is refused at create as a fault's is, naming the modules it
-// has
 TEST(SimTest, ABusNeedsABusAndAnAimItsModule)
 {
     ecuio_sim_t* sim = nullptr;
@@ -252,8 +230,6 @@ TEST(SimTest, ABusNeedsABusAndAnAimItsModule)
     ecuio_sim_destroy(sim);
 }
 
-// busy=: a request that comes before a module's last reply is over is
-// ignored, or answered 7F <service> 21 at once; without it, answered
 TEST(SimAskTest, ABusyModuleIgnoresOrRefuses)
 {
     const Bytes rpm = {0x01, 0x0C};
@@ -281,15 +257,11 @@ TEST(SimAskTest, ABusyModuleIgnoresOrRefuses)
     ASSERT_EQ(unset.ask(0x7E0, rpm, 0).size(), 1u);
     EXPECT_EQ(unset.ask(0x7E0, rpm, 5000).size(), 1u) << "unset answers";
 
-    /* A segmented reply is busy through its frames: the VIN's 20 bytes,
-     * its draw, fc and one cf */
     Unbound vin("mock://sim?delay=1000:1000&fc=4000&cf=5000&busy=ignore");
     ASSERT_EQ(vin.ask(0x7E0, {0x09, 0x02}, 0).size(), 1u);
     EXPECT_TRUE(vin.ask(0x7E0, rpm, 9999).empty());
     EXPECT_EQ(vin.ask(0x7E0, rpm, 10000).size(), 1u);
 
-    /* A stalled reply's last frame waits ECUIO_SIM_STALLED_US more, as on
-     * the bus */
     Unbound stall("mock://sim?delay=1000:1000&fc=4000&cf=5000&busy=ignore"
                   "&faults=stalled:1");
     ASSERT_EQ(stall.ask(0x7E0, {0x09, 0x02}, 0).size(), 1u);
@@ -297,7 +269,6 @@ TEST(SimAskTest, ABusyModuleIgnoresOrRefuses)
     EXPECT_TRUE(stall.ask(0x7E0, rpm, held - 1).empty());
     EXPECT_EQ(stall.ask(0x7E0, rpm, held).size(), 1u);
 
-    /* Near the clock's end the window saturates at it, never wrapping */
     const int64_t end = INT64_MAX;
     Unbound last("mock://sim?delay=10000:10000&busy=21");
     ASSERT_EQ(last.ask(0x7E0, rpm, end - 5000).size(), 1u);
@@ -305,8 +276,6 @@ TEST(SimAskTest, ABusyModuleIgnoresOrRefuses)
     ASSERT_EQ(still.size(), 1u);
     EXPECT_EQ(still[0].data[2], 0x21) << "still busy at the clock's end";
 
-    /* The ask's time never goes back: an earlier one is taken as the
-     * last, so a reply that ended then leaves the module free */
     Unbound back("mock://sim?busy=ignore");
     ASSERT_EQ(back.ask(0x7E0, rpm, 0).size(), 1u);
     ASSERT_EQ(back.ask(0x7E0, rpm, 20000).size(), 1u);

@@ -1,10 +1,3 @@
-// File/layer: tests/test_operation_run.cpp | C++17, Qt-free, every platform
-// Testing: UNIT: OperationRunTest (test_obd2)
-//
-// A dump's run as a machine (core/src/operation_run.h), stepped against
-// the simulated ECU's memory with no clock and no wire: the order of its
-// requests, each range once, the identifiers once before the reads, and what
-// each reply, silence, cancel and full sink does to it.
 
 #include "case_rows.h"
 #include "operation_run_support.h"
@@ -15,7 +8,6 @@
 #include <vector>
 
 namespace {
-
 using namespace operation_run_test;
 using sim_memory_test::nrc;
 using sim_memory_test::read_of;
@@ -24,7 +16,6 @@ using sim_memory_test::upload_of;
 const Bytes kHardware = {0x22, 0xD2, 0x20};
 const Bytes kSoftware = {0x22, 0xD2, 0x21};
 
-/* A script answering reply to the nth request sent, and to no other */
 Drive::Script at(size_t nth, Bytes reply, uint32_t waited_ms = 10)
 {
     return [=](const Bytes&, size_t n, Bytes* out, uint32_t* waited) {
@@ -37,8 +28,6 @@ Drive::Script at(size_t nth, Bytes reply, uint32_t waited_ms = 10)
     };
 }
 
-/* A script answering reply to the first times asks of the nth request's
- * bytes, then leaving it to the ECU */
 Drive::Script times(size_t nth, int asks, Bytes reply)
 {
     auto left = std::make_shared<int>(asks);
@@ -65,7 +54,6 @@ CASE_ROW(read_range, a_read_is_the_identifiers_once_then_each_range_once,
         {read_step(kBase, 1000, 256), read_step(kBase + 0x8000, 512, 512)}));
     EXPECT_EQ(d.go(), run_end::complete);
     EXPECT_EQ(d.entered, std::vector<uint32_t>{ECUIO_STEP_SESSION_EXTENDED});
-    /* 2 identifiers, 4 chunks, 1 chunk */
     ASSERT_EQ(d.sent.size(), 2u + 4u + 1u);
     EXPECT_EQ(d.sent[0], kHardware);
     EXPECT_EQ(d.sent[1], kSoftware);
@@ -131,7 +119,6 @@ CASE_ROW(read_range, a_request_never_passes_its_buffer, no_fixture)
 {
     for (const bool upload : {false, true}) {
         step s = upload ? upload_step(kBase, 64) : read_step(kBase, 64, 64);
-        /* No manifest loads such a step: only put_be's bound holds */
         s.address_bytes = 9;
         s.size_bytes = 9;
         const plan p = plan_of({s}, false);
@@ -150,9 +137,8 @@ CASE_ROW(read_range, a_request_never_passes_its_buffer, no_fixture)
 CASE_ROW(read_range, an_upload_is_opened_once_and_its_counter_wraps, no_fixture)
 {
     Drive d(plan_of({upload_step(kBase, 4000)}));
-    d.ecu.m.faults.block = 0x0A; /* 8 bytes of data in each 76 */
+    d.ecu.m.faults.block = 0x0A;
     EXPECT_EQ(d.go(), run_end::complete);
-    /* A 35, 500 blocks, a 37 */
     ASSERT_EQ(d.sent.size(), 2u + 502u);
     EXPECT_EQ(d.sent[2], upload_of(kBase, 4000));
     EXPECT_EQ(d.sent[3], (Bytes{0x36, 0x01}));
@@ -174,7 +160,7 @@ CASE_ROW(read_range, a_chunk_is_asked_three_times_at_most, no_fixture)
 {
     for (const Bytes& bad : {nrc(0x23, 0x21), Bytes{}}) {
         Drive twice(plan_of({read_step(kBase, 512, 256)}));
-        twice.script = times(3, 2, bad); /* the second chunk */
+        twice.script = times(3, 2, bad);
         EXPECT_EQ(twice.go(), run_end::complete);
         EXPECT_EQ(twice.count(0x23), 2u + 2u);
         EXPECT_EQ(twice.sent[3], twice.sent[4]);
@@ -262,7 +248,7 @@ CASE_ROW(read_range, a_pending_answer_waits_to_its_bound, no_fixture)
 CASE_ROW(read_range, a_reply_of_another_length_is_a_fault, no_fixture)
 {
     Drive cut(plan_of({read_step(kBase, 2048, 256)}, false));
-    cut.ecu.m.faults.cut = 3; /* the third data reply is one byte short */
+    cut.ecu.m.faults.cut = 3;
     EXPECT_EQ(cut.go(), run_end::bad_reply);
     EXPECT_EQ(cut.sent.size(), 3u);
     EXPECT_EQ(cut.sink->got[0].size(), 512u) << "never padded";
@@ -273,7 +259,7 @@ CASE_ROW(read_range, a_reply_of_another_length_is_a_fault, no_fixture)
 
     Bytes longer = region(kBase + 256, 257);
     longer.insert(longer.begin(), 0x63);
-    Bytes another = region(kBase + 256, 256); /* its length, not its service */
+    Bytes another = region(kBase + 256, 256);
     another.insert(another.begin(), 0x62);
     for (const Bytes& odd :
          {longer, another, Bytes{0x63}, Bytes{0x62, 0x00}, Bytes{0x7F, 0x23}}) {
@@ -329,7 +315,7 @@ CASE_ROW(read_range, an_uploads_fault_sends_one_exit_and_ends, no_fixture)
     };
     for (const auto& f : faults) {
         Drive d(plan_of({upload_step(kBase, 4096)}, false));
-        d.script = at(2, f.reply); /* the second 36 */
+        d.script = at(2, f.reply);
         EXPECT_EQ(d.go(), f.end) << f.what;
         ASSERT_EQ(d.sent.size(), 4u) << f.what;
         EXPECT_EQ(d.sent[2], (Bytes{0x36, 0x02})) << "asked once";
@@ -437,8 +423,6 @@ CASE_ROW(read_range, a_cancel_sends_nothing_in_a_read_and_one_exit_in_an_upload,
     EXPECT_EQ(refused.go(), run_end::canceled);
     EXPECT_EQ(refused.sent.size(), 1u) << "none was opened";
 
-    /* While a session is entered: at once, and the entry's end is no
-     * longer the run's */
     Drive entering(plan_of({read_step(kBase, 64, 64)}));
     ecuio_operation::cancel(entering.r);
     ecuio_operation::entered(entering.r);
@@ -456,7 +440,6 @@ CASE_ROW(read_range, a_cancel_sends_nothing_in_a_read_and_one_exit_in_an_upload,
 CASE_ROW(read_range, a_full_sink_holds_the_next_data_request, no_fixture)
 {
     Drive d(plan_of({read_step(kBase, 512, 256), upload_step(kBase, 2048)}));
-    /* Full once ahead of each request; the driver makes room on a hold */
     size_t seen = SIZE_MAX;
     d.before_next = [&seen](Drive& at) {
         if (at.sent.size() != seen) {
@@ -464,7 +447,7 @@ CASE_ROW(read_range, a_full_sink_holds_the_next_data_request, no_fixture)
             at.sink->full = true;
         }
     };
-    d.script = times(3, 2, Bytes{}); /* the second chunk, twice unanswered */
+    d.script = times(3, 2, Bytes{});
     EXPECT_EQ(d.go(), run_end::complete);
     EXPECT_EQ(d.holds, 2 + 2 + 2) << "each 23 and each 36, the two asked again";
     EXPECT_EQ(d.sent.size(), 2u + 2u + 2u + 4u);
@@ -509,5 +492,4 @@ TEST(OperationRunTest, AReadIsTheIdentifiersOnceThenEachRangeOnce)
 {
     CASE_ROWS_RUN(read_range);
 }
-
 } // namespace

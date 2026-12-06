@@ -10,7 +10,6 @@
 #include <vector>
 
 namespace {
-
 ecuio_signal_module_t module_at(const ecuio_signal_file_t* f, uint32_t index)
 {
     ecuio_signal_module_t m{};
@@ -35,7 +34,6 @@ std::string numbers(unsigned first, unsigned n, unsigned did,
     }
     return out;
 }
-
 } // namespace
 
 TEST(MergeTest, AnIdAnotherModuleHoldsTakesASuffix)
@@ -381,7 +379,6 @@ TEST(MergeTest, TheTablesBoundsAreRefusedNamingTheirCounts)
 }
 
 namespace {
-
 ecuio_signal_note_t note_at(const ecuio_signal_file_t* f, uint32_t index)
 {
     ecuio_signal_note_t n{};
@@ -395,7 +392,6 @@ const char* const kTcmExtended =
 const char* const kTcmDefault =
     R"([{"id":"tcm","rx":"7E9","session":"default"}])";
 const char* const kTcm = R"([{"id":"tcm","rx":"7E9"}])";
-
 } // namespace
 
 TEST(MergeTest, AnExplicitDefaultFromAnyPartWins)

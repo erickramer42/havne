@@ -1,4 +1,3 @@
-// File/layer: tests/goes_quiet.h | test-only, C++17, Qt-free
 
 #ifndef ECUIO_TESTS_GOES_QUIET_H
 #define ECUIO_TESTS_GOES_QUIET_H

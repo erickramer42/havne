@@ -8,7 +8,6 @@
 #include <vector>
 
 namespace {
-
 using ecuio_operation::flash_action;
 using ecuio_operation::flash_end;
 using ecuio_operation::flash_run;
@@ -55,7 +54,6 @@ struct Wire {
     uint32_t journals = 0;
     uint32_t pauses = 0;
 
-    /* The next request, journals and pauses taken on the way */
     Bytes next()
     {
         uint8_t out[kFlashWireMost];
@@ -117,7 +115,6 @@ const Bytes kExited = {0x77};
 const Bytes kCheck = {0x31, 0x01, 0xFF, 0x01};
 const Bytes kPassed = {0x71, 0x01, 0xFF, 0x01, 0x00};
 
-/* One sector's download whole: 34, its 36 blocks of block bytes, 37 */
 void write_one(Wire& w, uint32_t address, uint32_t bytes,
                const Bytes& opened = kOpened, uint32_t block = 1024)
 {
@@ -513,7 +510,6 @@ CASE_ROW(floor_moves, an_answer_of_the_wrong_shape_ends_the_run, no_fixture)
     exit.answer({0x76});
     EXPECT_EQ(exit.r.result, flash_end::bad_reply);
 }
-
 } // namespace
 
 TEST(OperationFlashTest, TheFloorMovesOnAPositivePendingOrLostReplyAlone)

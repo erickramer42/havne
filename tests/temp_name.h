@@ -1,13 +1,3 @@
-// File/layer: tests/temp_name.h | test-only, C++17, Qt-free
-// Testing: TempNameTest (test_core)
-//
-// A scratch file or folder's name of this process's own:
-// <prefix>-<pid>-<the running test's name>, or <prefix>-<pid> outside a
-// test. Every checkout on a machine shares the temporary directory, so a
-// name keyed only by the test lets two runs of one case, from two
-// checkouts at once, clear or overwrite each other's files. The
-// benchmarks (bench_recording, bench_timing) keep fixed names: they run
-// by hand and alone.
 
 #ifndef ECUIO_TESTS_TEMP_NAME_H
 #define ECUIO_TESTS_TEMP_NAME_H

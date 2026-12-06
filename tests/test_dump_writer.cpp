@@ -1,10 +1,3 @@
-// File/layer: tests/test_dump_writer.cpp | C++17, Qt-free, every platform
-// Testing: UNIT: DumpWriterTest (test_core)
-//
-// A dump's ring and writer (core/src/operation_sink.h), fed as a run
-// feeds them: the sealed copy and its name, that nothing reads as a copy
-// before the seal, what each failing step leaves on the disk (nothing),
-// and a ring that is full.
 
 #include "case_rows.h"
 #include "dump_file_support.h"
@@ -21,11 +14,9 @@
 #include <thread>
 #include <vector>
 
-/* test_core.cpp's, over tests/new_counter.h */
 void fail_new_on_this_thread(unsigned long n);
 
 namespace {
-
 using namespace dump_file_test;
 using ecuio_operation::dump_sink;
 using ecuio_operation::dump_test_fail_at;
@@ -34,8 +25,6 @@ using ecuio_operation::plan;
 using ecuio_operation::read_facts;
 using ecuio_operation::sink_state;
 
-/* Two ranges, a read and an upload, and the two identifiers; every
- * address is made up */
 plan two_ranges()
 {
     plan p;
@@ -58,16 +47,15 @@ plan two_ranges()
 
 read_facts facts_of()
 {
-    /* None of them record_of()'s */
     read_facts f;
     f.seconds = 77;
     f.unlocks = 2;
     f.writes_before = 3;
     f.has_volts = f.has_rpm = true;
     f.volts_mv = 12001;
-    f.volts_min_mv = 11900; /* not written: has_volts_min is off */
+    f.volts_min_mv = 11900;
     f.rpm = 5;
-    f.kmh = 9; /* not written */
+    f.kmh = 9;
     return f;
 }
 
@@ -84,13 +72,12 @@ template <typename Done> bool soon(Done done)
     return true;
 }
 
-/* A sink in a folder of its own, fed as a run feeds one */
 struct Fed {
     static inline int made = 0;
     plan p = two_ranges();
     Folder f{"-" + std::to_string(++made)};
     Bytes image = image_of(8000);
-    ecuio_dump_file::record known = record_of(); /* at the start */
+    ecuio_dump_file::record known = record_of();
     dump_sink sink;
 
     ~Fed()
@@ -108,7 +95,6 @@ struct Fed {
         return s;
     }
     size_t base(uint32_t step) const { return step == 0 ? 0 : 3000; }
-    /* A step's range, piece by piece, waiting for room */
     void read(uint32_t step, size_t piece = 256)
     {
         const size_t bytes = static_cast<size_t>(p.steps[step].bytes);
@@ -130,7 +116,6 @@ struct Fed {
         read(0);
         read(1);
     }
-    /* The writer's word once it has one, or once it has taken all */
     sink_state settle()
     {
         soon(
@@ -143,7 +128,6 @@ struct Fed {
         soon([&] { return sink.state() != sink_state::writing; });
         return sink.state();
     }
-    /* The record a seal writes for this feed */
     ecuio_dump_file::record want() const
     {
         ecuio_dump_file::record r = record_of();
@@ -372,7 +356,7 @@ CASE_ROW(sealed_copy, a_full_ring_holds_the_reader_and_drops_nothing,
          no_fixture)
 {
     Fed d;
-    d.p.steps[1].bytes = 600000; /* more than the ring holds */
+    d.p.steps[1].bytes = 600000;
     d.image = image_of(603000);
     ASSERT_EQ(d.open(), ECUIO_OK);
     EXPECT_TRUE(d.sink.room(dump_sink::kDataMost));
@@ -405,7 +389,7 @@ CASE_ROW(sealed_copy, a_full_ring_holds_the_reader_and_drops_nothing,
 
     Fed full;
     full.p.steps[0].bytes = 600000;
-    full.p.steps[1].address = 0x00200000; /* past the longer range */
+    full.p.steps[1].address = 0x00200000;
     full.image = image_of(605000);
     ASSERT_EQ(full.open(), ECUIO_OK);
     dump_test_hold_writer = true;
@@ -523,7 +507,6 @@ CASE_ROW(sealed_copy, an_open_that_fails_leaves_nothing, no_fixture)
 
 std::atomic<unsigned long> g_fail_nth{0};
 
-/* Armed once, at the writer's first record */
 void fail_on_the_writer()
 {
     const unsigned long n = g_fail_nth.exchange(0);
@@ -564,5 +547,4 @@ TEST(DumpWriterTest, ASealedCopyIsTheFileItsRecordDescribes)
 {
     CASE_ROWS_RUN(sealed_copy);
 }
-
 } // namespace

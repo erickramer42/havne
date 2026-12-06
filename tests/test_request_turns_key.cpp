@@ -1,16 +1,9 @@
-// File/layer: tests/test_request_turns_key.cpp | test_obd2, Qt-free
-// Testing: UNIT: RequestTurnsTest (request_turns.h and a key's window:
-//          whose turn an offered key takes, and what a turn taken from
-//          a walk leaves of its budget, with the time passed in)
 
 #include "request_turns_support.h"
 
 using namespace request_turns_test;
 
 namespace {
-
-/* What key_turn's ECUs answer: a level 01 seed, its key by the echo
- * bytes the one-shot holds, and every DID */
 const Bytes kSeed = {0x27, 0x01};
 const Bytes kKeyEcho = {0x27, 0x02};
 const Bytes kKey = {0x27, 0x02, 0x11, 0x22, 0x33, 0x44};
@@ -23,7 +16,6 @@ Bytes key_ecu(uint32_t, const Bytes& q)
     return q == kKeyEcho ? Bytes{0x67, 0x02} : answer(q);
 }
 
-/* Channel c's seed offered with a window of 300 ms, sent and answered */
 void seed_on(Adapter* a, uint32_t c)
 {
     ecuio_talk_request q;
@@ -52,12 +44,9 @@ ecuio_talk_offer offer_key(Adapter* a, uint32_t c = 2)
     k.kind = ecuio_talk_kind::key;
     return ecuio_engine_offer_talk(&a->e, c, k, a->now);
 }
-
 } // namespace
 
 namespace {
-
-/* The bitmaps channel 0 was asked, from the from-th request on */
 std::vector<uint8_t> bitmaps(const Adapter& a, size_t from)
 {
     std::vector<uint8_t> out;
@@ -73,13 +62,8 @@ std::vector<uint8_t> bitmaps(const Adapter& a, size_t from)
 
 const std::vector<uint8_t> kWholeWalk = {0x00, 0x20, 0x40, 0x60,
                                          0x80, 0xA0, 0xC0, 0xE0};
-
 } // namespace
 
-/* A walk's second holds its channel's own exchanges only. A key on
- * another channel takes the turn two bitmaps in (rule 5), and that
- * channel then asks its forty rows for a second: the walk goes on from
- * its third bitmap with the rest of its second, and walks the table. */
 TEST(RequestTurnsTest, AWalkInterruptedByAKeyStillWalksItsTable)
 {
     auto a = adapter(2);

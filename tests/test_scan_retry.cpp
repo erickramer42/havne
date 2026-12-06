@@ -1,7 +1,3 @@
-// File/layer: tests/test_scan_retry.cpp | test_obd2, Qt-free
-// Testing: UNIT: ScanRetryTest (a DID scan asks its unanswered entries
-//          once more after its channel's round, request_engine_scan.h,
-//          with the time passed in)
 
 #include <gtest/gtest.h>
 
@@ -11,12 +7,8 @@
 #include <initializer_list>
 
 namespace {
-
 constexpr int64_t kMs = 1000;
 
-/* A scan of dids on channel 0 (and those of channel 1, when given), the
- * scan before the rotation so each case's order is fixed, unless first is
- * false and the scan takes turns with the found DIDs' rotation */
 struct Scan {
     ecuio_request_engine e;
     int64_t now = 0;
@@ -35,7 +27,6 @@ struct Scan {
         }
     }
 
-    /* The next request on channel c is the scan's 22 <did>; it goes out */
     void ask(uint32_t c, uint16_t did)
     {
         const int32_t r = ecuio_engine_due(&e, c, now);
@@ -46,7 +37,6 @@ struct Scan {
         EXPECT_EQ(q.bytes[2], static_cast<uint8_t>(did));
         ecuio_engine_sent(&e, c, r, true, now);
     }
-    /* The scan's 22 <did> taken into the one-shot, its write failed */
     void unsent(uint32_t c, uint16_t did)
     {
         const int32_t r = ecuio_engine_due(&e, c, now);
@@ -55,8 +45,6 @@ struct Scan {
         ASSERT_EQ(q.bytes[2], static_cast<uint8_t>(did));
         ecuio_engine_sent(&e, c, r, false, now);
     }
-    /* Asks channel c until the scan's 22 <did> goes out, each rotation
-     * request on the way answered positive */
     void next(uint32_t c, uint16_t did)
     {
         for (int k = 0; k < 16; ++k) {
@@ -78,7 +66,6 @@ struct Scan {
         }
         FAIL() << "the scan's " << std::hex << did << " never went out";
     }
-    /* 7F 22 78: the ECU works on it */
     void pending(uint32_t c)
     {
         const uint8_t reply[] = {0x7F, 0x22, 0x78};
@@ -114,19 +101,14 @@ struct Scan {
         ecuio_engine_support(&e, c, &s);
         return s;
     }
-    /* Whether channel c's next request is a scanned DID's */
     bool asks_scan(uint32_t c)
     {
         return ecuio_engine_due(&e, c, now + ECUIO_ENGINE_GAP_US) ==
                ECUIO_ENGINE_ONCE;
     }
 };
-
 } // namespace
 
-/* Each channel judges its own answers: one module answering doesn't make
- * another, silent one's entries go again, and the answering one's lost
- * entry goes again at its own round's end */
 TEST(ScanRetryTest, EachChannelsRoundIsItsOwn)
 {
     Scan s({0x1E20, 0x1E21}, {0xD100, 0xD101});
@@ -145,8 +127,6 @@ TEST(ScanRetryTest, EachChannelsRoundIsItsOwn)
     EXPECT_FALSE(s.asks_scan(0));
 }
 
-/* A recovery's rescan asks the unanswered again, and its round gets its
- * own one more ask */
 TEST(ScanRetryTest, ARescanStartsARoundWithItsOwnRetry)
 {
     Scan s({0x1E20, 0x1E21});
@@ -170,9 +150,6 @@ TEST(ScanRetryTest, ARescanStartsARoundWithItsOwnRetry)
               ECUIO_SUPPORT_SCAN_COMPLETE);
 }
 
-/* A retried entry the one-shot holds after its write failed is left to
- * its own ask: the first ask's late reply doesn't settle it, so it is
- * settled once, and the next entry waiting to be asked is still asked */
 TEST(ScanRetryTest, AHeldEntryIsLeftToItsOwnAsk)
 {
     Scan s({0x1E20, 0x1E21, 0x1E22});
@@ -185,10 +162,10 @@ TEST(ScanRetryTest, AHeldEntryIsLeftToItsOwnAsk)
     ASSERT_EQ(s.e.chans[0].scan_pending, 2u);
 
     ASSERT_NO_FATAL_FAILURE(s.unsent(0, 0x1E21));
-    s.found(0, 0x1E21); /* the first ask's reply, late, while it's held */
+    s.found(0, 0x1E21);
     EXPECT_EQ(s.outcome(1), ECUIO_SCAN_UNASKED);
     EXPECT_EQ(s.e.chans[0].scan_pending, 2u);
-    ASSERT_NO_FATAL_FAILURE(s.ask(0, 0x1E21)); /* sent again */
+    ASSERT_NO_FATAL_FAILURE(s.ask(0, 0x1E21));
     s.found(0, 0x1E21);
     EXPECT_EQ(s.outcome(1), ECUIO_SCAN_FOUND);
     EXPECT_EQ(s.e.chans[0].scan_pending, 1u);
@@ -201,8 +178,6 @@ TEST(ScanRetryTest, AHeldEntryIsLeftToItsOwnAsk)
     EXPECT_EQ(s.e.count, 3u);
 }
 
-/* A round of n entries on channel 0, the last lost of them unanswered:
- * how many the retry asks again */
 uint32_t asked_again(uint32_t n, uint32_t lost)
 {
     Scan s(std::initializer_list<uint16_t>{});
@@ -222,7 +197,6 @@ uint32_t asked_again(uint32_t n, uint32_t lost)
     return s.e.chans[0].scan_pending;
 }
 
-/* Past that the unanswered are the module's silence: none is asked again */
 TEST(ScanRetryTest, MoreUnansweredAreTheModulesSilence)
 {
     EXPECT_EQ(asked_again(24, 17), 0u);

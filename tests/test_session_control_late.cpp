@@ -1,7 +1,3 @@
-// File/layer: tests/test_session_control_late.cpp | test_obd2, Qt-free
-// Testing: UNIT: SessionControlTest (the request engine's session step,
-//          ADR-0060, with the time passed in: a keep-alive too late for
-//          S3)
 
 #include <gtest/gtest.h>
 
@@ -11,11 +7,9 @@
 #include <vector>
 
 namespace {
-
 using Bytes = std::vector<uint8_t>;
 constexpr int64_t kMs = 1000;
 
-/* One channel with nothing to ask but its session, entered at 10 ms */
 void entered(ecuio_request_engine* e)
 {
     ASSERT_TRUE(ecuio_engine_init(e, 1));
@@ -28,7 +22,6 @@ void entered(ecuio_request_engine* e)
     ASSERT_EQ(e->chans[0].session_step, ECUIO_SESSION_STATE_ENTERED);
 }
 
-/* Channel 0's next request at `quiet` past its last one: its bytes */
 Bytes next_after(ecuio_request_engine* e, int64_t quiet)
 {
     const int64_t at = e->chans[0].last_sent_us + quiet;
@@ -38,14 +31,8 @@ Bytes next_after(ecuio_request_engine* e, int64_t quiet)
     const ecuio_request& q = e->chans[0].once;
     return Bytes(q.bytes, q.bytes + q.len);
 }
-
 } // namespace
 
-/* A request sent ECUIO_ENGINE_S3_LATE_US or more after the last can reach
- * the ECU after its own S3 has run out (an ELM327's exchange, a slow
- * link), and a module back in default answers 3E 00 all the same. So
- * from then on the session is entered again, counted lost, and tester
- * present goes only before it */
 TEST(SessionControlTest, AKeepAliveTooLateForS3EntersAgain)
 {
     static ecuio_request_engine late;

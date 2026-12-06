@@ -1,5 +1,3 @@
-// File/layer: tests/test_core_vin_focus.cpp | GTest, UNIT tier, headless CI job
-// Testing: UNIT: CoreTest (test_core)
 
 #include "case_rows.h"
 #include "core_test_support.h"
@@ -7,9 +5,23 @@
 using namespace core_test;
 
 namespace {
-
 CASE_ROWS(set_focus, case_rows::None);
 
+uint16_t focus_id_of(const ecuio_signal_set_t* set,
+                     std::initializer_list<uint8_t> bytes)
+{
+    for (uint32_t i = 0; i < set->count; ++i) {
+        uint8_t req[3] = {};
+        uint8_t len = 0;
+        if (ecuio_engine_request_for_def(&set->defs[i], req, &len) &&
+            len == bytes.size() &&
+            std::equal(bytes.begin(), bytes.end(), req)) {
+            return set->defs[i].id;
+        }
+    }
+    ADD_FAILURE() << "no def asks that request";
+    return 0;
+}
 CASE_ROW(set_focus, set_focus_clears_a_stale_detail, no_fixture)
 {
     ecuio_session_t* s = nullptr;
@@ -32,29 +44,8 @@ CASE_ROW(set_focus, set_focus_clears_a_stale_detail, no_fixture)
     ecuio_session_destroy(s);
 }
 
-/* The id of set's first def whose request is bytes[0..len) */
-uint16_t focus_id_of(const ecuio_signal_set_t* set,
-                     std::initializer_list<uint8_t> bytes)
-{
-    for (uint32_t i = 0; i < set->count; ++i) {
-        uint8_t req[3] = {};
-        uint8_t len = 0;
-        if (ecuio_engine_request_for_def(&set->defs[i], req, &len) &&
-            len == bytes.size() &&
-            std::equal(bytes.begin(), bytes.end(), req)) {
-            return set->defs[i].id;
-        }
-    }
-    ADD_FAILURE() << "no def asks that request";
-    return 0;
-}
-
 } // namespace
 
-/* ADR-0051: a computed pick keeps its inputs'
- * requests in rotation, never among the caller's picks. obd2's Boost alone is
- * taken and keeps MAP (01 0B) and baro (01 33) asked, parking the rest; under
- * ?poll=0x0C, which asks neither, it leaves nothing to request. */
 TEST(CoreTest, AComputedPickKeepsItsInputsRequested)
 {
     ecuio_session_t* s = nullptr;
@@ -92,7 +83,6 @@ TEST(CoreTest, AComputedPickKeepsItsInputsRequested)
         EXPECT_EQ(s->focus_ids, std::vector<uint16_t>{boost})
             << "the caller's picks, never the inputs";
     }
-    /* A pick beside it adds its own request */
     const uint16_t both[2] = {boost, rpm};
     ASSERT_EQ(ecuio_session_set_focus(s, both, 2), ECUIO_OK);
     ecuio_take_focus(s, e.get(), seen);
@@ -104,7 +94,6 @@ TEST(CoreTest, AComputedPickKeepsItsInputsRequested)
     EXPECT_EQ(ecuio_session_set_focus(s, nullptr, 0), ECUIO_OK);
     ecuio_session_destroy(s);
 
-    /* Inputs nothing asks leave nothing to request */
     ASSERT_EQ(ecuio_session_create("mock://focus?profile=obd2", &s), ECUIO_OK);
     set = ecuio_session_signal_set(s);
     request_params poll;
@@ -123,124 +112,6 @@ TEST(CoreTest, AComputedPickKeepsItsInputsRequested)
     ecuio_session_destroy(s);
 }
 
-/* ADR-0063: a focus keeps the requests of an attached
- * condition's signals asked, a computed signal's inputs for it, while the
- * focus's own picks stay the caller's. A disabled condition keeps
- * nothing; taking the conditions away parks what only they kept; with no
- * focus nothing is parked. The picks alone decide whether a focus is
- * askable: under ?poll=0x0C a condition on engine speed doesn't make a
- * focus on vehicle speed one. */
-TEST(CoreTest, AFocusKeepsAnAttachedConditionsSignalsAsked)
-{
-    const auto attach = [](ecuio_session_t* s, const std::string& list) {
-        const std::string json =
-            R"({"havne_conditions":1,"conditions":[)" + list + "]}";
-        ecuio_condition_set_t* set = nullptr;
-        EXPECT_EQ(ecuio_condition_set_load(json.data(), json.size(), &set),
-                  ECUIO_OK)
-            << ecuio_last_error_detail();
-        const ecuio_status_t st = ecuio_session_set_conditions(s, set, nullptr);
-        ecuio_condition_set_free(set);
-        return st;
-    };
-    const auto on = [](const char* key, const char* signal, const char* unit,
-                       const char* rest) {
-        return std::string(R"({"key":")") + key + R"(","name":")" + key +
-               R"(","when":{"signal":[")" + signal + R"("],"unit":")" + unit +
-               R"(","above":1})" + rest + "}";
-    };
-    /* The PIDs kept in rotation, in PID order */
-    const auto kept = [](const ecuio_request_engine& e) {
-        std::vector<int> pids;
-        for (uint32_t k = 0; k < e.count; ++k) {
-            const ecuio_request& r = e.requests[k];
-            if (r.parked == 0 && r.len == 2 && r.bytes[0] == 0x01) {
-                pids.push_back(r.bytes[1]);
-            }
-        }
-        std::sort(pids.begin(), pids.end());
-        return pids;
-    };
-
-    ecuio_session_t* s = nullptr;
-    ASSERT_EQ(ecuio_session_create("mock://focus?profile=obd2", &s), ECUIO_OK);
-    const ecuio_signal_set_t* set = ecuio_session_signal_set(s);
-    ASSERT_NE(set, nullptr);
-    const uint16_t rpm = focus_id_of(set, {0x01, 0x0C});
-    request_params params;
-    auto e = std::make_unique<ecuio_request_engine>();
-    bool probe = false;
-    bool identify = false;
-    ASSERT_EQ(ecuio_build_requests(s, set, params, s->info.rx_ids,
-                                   s->info.tx_ids, s->info.channel_count,
-                                   e.get(), &probe, &identify),
-              ECUIO_OK);
-    ecuio_focus_seen seen;
-    ecuio_take_focus(s, e.get(), seen);
-
-    /* No focus: a condition parks nothing and moves no focus generation */
-    const uint32_t before = s->focus_generation.load();
-    ASSERT_EQ(attach(s, on("t", "obd2.throttle", "%", "")), ECUIO_OK);
-    EXPECT_EQ(s->focus_generation.load(), before);
-    ecuio_take_focus(s, e.get(), seen);
-    for (uint32_t k = 0; k < e->count; ++k) {
-        EXPECT_EQ(e->requests[k].parked, 0) << "row " << k;
-    }
-
-    ASSERT_EQ(ecuio_session_set_focus(s, &rpm, 1), ECUIO_OK);
-    ecuio_take_focus(s, e.get(), seen);
-    EXPECT_EQ(kept(*e), (std::vector<int>{0x0C, 0x11})) << "throttle kept";
-    {
-        std::lock_guard<std::mutex> lock(s->focus_mutex);
-        EXPECT_EQ(s->focus_ids, std::vector<uint16_t>{rpm});
-    }
-
-    /* The same conditions again move no generation, so no sweep restarts */
-    const uint32_t focused = s->focus_generation.load();
-    ASSERT_EQ(attach(s, on("t", "obd2.throttle", "%", "")), ECUIO_OK);
-    EXPECT_EQ(s->focus_generation.load(), focused);
-
-    /* Boost carries no request: its condition keeps MAP and baro, its
-     * inputs; a disabled condition keeps nothing */
-    ASSERT_EQ(
-        attach(s, on("b", "id:7011", "kPa", "") + "," +
-                      on("off", "obd2.speed", "km/h", R"(,"enabled":false)")),
-        ECUIO_OK);
-    ecuio_take_focus(s, e.get(), seen);
-    EXPECT_EQ(kept(*e), (std::vector<int>{0x0B, 0x0C, 0x33}));
-
-    /* Taking the conditions away parks what only they kept */
-    ASSERT_EQ(ecuio_session_set_conditions(s, nullptr, nullptr), ECUIO_OK);
-    ecuio_take_focus(s, e.get(), seen);
-    EXPECT_EQ(kept(*e), std::vector<int>{0x0C});
-    EXPECT_EQ(ecuio_session_set_focus(s, nullptr, 0), ECUIO_OK);
-    ecuio_session_destroy(s);
-
-    /* The picks alone decide: one request, 01 0C, under ?poll= */
-    ASSERT_EQ(ecuio_session_create("mock://focus?profile=obd2", &s), ECUIO_OK);
-    set = ecuio_session_signal_set(s);
-    const uint16_t speed = focus_id_of(set, {0x01, 0x0D});
-    request_params poll;
-    poll.has_poll = true;
-    poll.poll_pid = 0x0C;
-    auto p = std::make_unique<ecuio_request_engine>();
-    ASSERT_EQ(ecuio_build_requests(s, set, poll, s->info.rx_ids, s->info.tx_ids,
-                                   s->info.channel_count, p.get(), &probe,
-                                   &identify),
-              ECUIO_OK);
-    ASSERT_EQ(attach(s, on("r", "obd2.rpm", "RPM", "")), ECUIO_OK);
-    EXPECT_EQ(ecuio_session_set_focus(s, &speed, 1),
-              ECUIO_ERR_INVALID_ARGUMENT);
-    ecuio_session_destroy(s);
-}
-
-/* ADR-0062: a computed signal is absent, unasked or not
- * received only with an input its program can't give a value without.
- * With MAF absent, parked by a focus on speed alone, or its request
- * dropped (a condition on each signal), a MAF read only in a branch an if may
- * not take, or as one part of an any or an all, lists nothing; MAF in
- * the predicate, in both branches or in a sum lists the signal, and a
- * signal reading either follows it */
 TEST(CoreTest, AComputedSignalReadingAnInputOnlyInABranchIsNotListedWithIt)
 {
     const std::string file = R"json({"havne_signals": 2, "name": "Branches",
@@ -264,7 +135,6 @@ TEST(CoreTest, AComputedSignalReadingAnInputOnlyInABranchIsNotListedWithIt)
         EXPECT_NE(d, nullptr) << key;
         return d != nullptr ? d->id : uint16_t{0};
     };
-    /* The file's signals each list holds, in the file's order */
     const auto listed = [&](const std::vector<uint16_t>& ids) {
         std::vector<std::string> keys;
         for (const char* key : {"per_speed", "gate", "either", "moving", "both",
@@ -279,8 +149,6 @@ TEST(CoreTest, AComputedSignalReadingAnInputOnlyInABranchIsNotListedWithIt)
     const std::string uri =
         std::string("mock://branches?profile=") + ecuio_signal_file_profile(sf);
 
-    /* Absent: three replies to 01 10 with no data byte, decoded for a
-     * values callback */
     ecuio_session_t* s = nullptr;
     ASSERT_EQ(ecuio_session_create(uri.c_str(), &s), ECUIO_OK);
     ValuesCapture cap;
@@ -301,7 +169,6 @@ TEST(CoreTest, AComputedSignalReadingAnInputOnlyInABranchIsNotListedWithIt)
     EXPECT_EQ(absent.size(), 1 + want.size()) << "MAF and its four readers";
     ecuio_session_destroy(s);
 
-    /* Unasked: a focus on speed parks MAF */
     ASSERT_EQ(ecuio_session_create(uri.c_str(), &s), ECUIO_OK);
     const ecuio_signal_set_t* set = ecuio_session_signal_set(s);
     request_params params;
@@ -327,7 +194,6 @@ TEST(CoreTest, AComputedSignalReadingAnInputOnlyInABranchIsNotListedWithIt)
     EXPECT_EQ(listed(unasked), want);
     ecuio_session_destroy(s);
 
-    /* Not received: MAF's request dropped, a condition on each signal */
     ASSERT_EQ(ecuio_session_create(uri.c_str(), &s), ECUIO_OK);
     set = ecuio_session_signal_set(s);
     auto d = std::make_unique<ecuio_request_engine>();
@@ -362,7 +228,7 @@ TEST(CoreTest, AComputedSignalReadingAnInputOnlyInABranchIsNotListedWithIt)
     ASSERT_EQ(ecuio_session_set_conditions(s, conditions, sf), ECUIO_OK)
         << ecuio_last_error_detail();
     ecuio_condition_set_free(conditions);
-    s->ran = true; /* as a worker that has run: the states judge the lists */
+    s->ran = true;
     ecuio_condition_state_t states[8] = {};
     n = 0;
     ASSERT_EQ(ecuio_session_get_condition_states(s, states, 8, &n), ECUIO_OK);
@@ -375,8 +241,6 @@ TEST(CoreTest, AComputedSignalReadingAnInputOnlyInABranchIsNotListedWithIt)
     }
     EXPECT_EQ(not_received, want);
 
-    /* Speed absent too: an any or all over a dropped MAF and an absent
-     * speed lacks a value, the two counted together */
     ValuesCapture fed;
     ASSERT_EQ(ecuio_register_values_callback(s, values_capture_cb, &fed),
               ECUIO_OK);
@@ -499,6 +363,99 @@ TEST(CoreTest, SetFocusWithChecksItsMinimumAndTheWorkerTakesIt)
     CASE_ROWS_RUN(set_focus);
 }
 
-/* A scanned DID found under a focus with a minimum time between sweeps
- * neither starts the sweep under way over nor ends its wait: DIDs found
- * faster than a sweep runs would otherwise keep it from ever ending */
+TEST(CoreTest, AFocusKeepsAnAttachedConditionsSignalsAsked)
+{
+    const auto attach = [](ecuio_session_t* s, const std::string& list) {
+        const std::string json =
+            R"({"havne_conditions":1,"conditions":[)" + list + "]}";
+        ecuio_condition_set_t* set = nullptr;
+        EXPECT_EQ(ecuio_condition_set_load(json.data(), json.size(), &set),
+                  ECUIO_OK)
+            << ecuio_last_error_detail();
+        const ecuio_status_t st = ecuio_session_set_conditions(s, set, nullptr);
+        ecuio_condition_set_free(set);
+        return st;
+    };
+    const auto on = [](const char* key, const char* signal, const char* unit,
+                       const char* rest) {
+        return std::string(R"({"key":")") + key + R"(","name":")" + key +
+               R"(","when":{"signal":[")" + signal + R"("],"unit":")" + unit +
+               R"(","above":1})" + rest + "}";
+    };
+    const auto kept = [](const ecuio_request_engine& e) {
+        std::vector<int> pids;
+        for (uint32_t k = 0; k < e.count; ++k) {
+            const ecuio_request& r = e.requests[k];
+            if (r.parked == 0 && r.len == 2 && r.bytes[0] == 0x01) {
+                pids.push_back(r.bytes[1]);
+            }
+        }
+        std::sort(pids.begin(), pids.end());
+        return pids;
+    };
+
+    ecuio_session_t* s = nullptr;
+    ASSERT_EQ(ecuio_session_create("mock://focus?profile=obd2", &s), ECUIO_OK);
+    const ecuio_signal_set_t* set = ecuio_session_signal_set(s);
+    ASSERT_NE(set, nullptr);
+    const uint16_t rpm = focus_id_of(set, {0x01, 0x0C});
+    request_params params;
+    auto e = std::make_unique<ecuio_request_engine>();
+    bool probe = false;
+    bool identify = false;
+    ASSERT_EQ(ecuio_build_requests(s, set, params, s->info.rx_ids,
+                                   s->info.tx_ids, s->info.channel_count,
+                                   e.get(), &probe, &identify),
+              ECUIO_OK);
+    ecuio_focus_seen seen;
+    ecuio_take_focus(s, e.get(), seen);
+
+    const uint32_t before = s->focus_generation.load();
+    ASSERT_EQ(attach(s, on("t", "obd2.throttle", "%", "")), ECUIO_OK);
+    EXPECT_EQ(s->focus_generation.load(), before);
+    ecuio_take_focus(s, e.get(), seen);
+    for (uint32_t k = 0; k < e->count; ++k) {
+        EXPECT_EQ(e->requests[k].parked, 0) << "row " << k;
+    }
+
+    ASSERT_EQ(ecuio_session_set_focus(s, &rpm, 1), ECUIO_OK);
+    ecuio_take_focus(s, e.get(), seen);
+    EXPECT_EQ(kept(*e), (std::vector<int>{0x0C, 0x11})) << "throttle kept";
+    {
+        std::lock_guard<std::mutex> lock(s->focus_mutex);
+        EXPECT_EQ(s->focus_ids, std::vector<uint16_t>{rpm});
+    }
+
+    const uint32_t focused = s->focus_generation.load();
+    ASSERT_EQ(attach(s, on("t", "obd2.throttle", "%", "")), ECUIO_OK);
+    EXPECT_EQ(s->focus_generation.load(), focused);
+
+    ASSERT_EQ(
+        attach(s, on("b", "id:7011", "kPa", "") + "," +
+                      on("off", "obd2.speed", "km/h", R"(,"enabled":false)")),
+        ECUIO_OK);
+    ecuio_take_focus(s, e.get(), seen);
+    EXPECT_EQ(kept(*e), (std::vector<int>{0x0B, 0x0C, 0x33}));
+
+    ASSERT_EQ(ecuio_session_set_conditions(s, nullptr, nullptr), ECUIO_OK);
+    ecuio_take_focus(s, e.get(), seen);
+    EXPECT_EQ(kept(*e), std::vector<int>{0x0C});
+    EXPECT_EQ(ecuio_session_set_focus(s, nullptr, 0), ECUIO_OK);
+    ecuio_session_destroy(s);
+
+    ASSERT_EQ(ecuio_session_create("mock://focus?profile=obd2", &s), ECUIO_OK);
+    set = ecuio_session_signal_set(s);
+    const uint16_t speed = focus_id_of(set, {0x01, 0x0D});
+    request_params poll;
+    poll.has_poll = true;
+    poll.poll_pid = 0x0C;
+    auto p = std::make_unique<ecuio_request_engine>();
+    ASSERT_EQ(ecuio_build_requests(s, set, poll, s->info.rx_ids, s->info.tx_ids,
+                                   s->info.channel_count, p.get(), &probe,
+                                   &identify),
+              ECUIO_OK);
+    ASSERT_EQ(attach(s, on("r", "obd2.rpm", "RPM", "")), ECUIO_OK);
+    EXPECT_EQ(ecuio_session_set_focus(s, &speed, 1),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    ecuio_session_destroy(s);
+}

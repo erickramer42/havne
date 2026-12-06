@@ -1,7 +1,3 @@
-// File/layer: tests/test_request_pack.cpp | test_obd2, Qt-free
-// Testing: UNIT: RequestPackTest (a Service 01 pack sized by its reply's
-//          CAN frames, ?packframes=, ADR-0039; the engine
-//          stepped with the time passed in)
 
 #include <gtest/gtest.h>
 
@@ -23,10 +19,8 @@
 #include <vector>
 
 namespace {
-
 using Bytes = std::vector<uint8_t>;
 
-/* What channel c's ECU answers a request: the reply, empty for silence */
 using Ecus = std::function<Bytes(uint32_t, const Bytes&)>;
 
 struct Sent {
@@ -35,8 +29,6 @@ struct Sent {
     Bytes reply;
 };
 
-/* Each channel asked in turn, each request answered at once (silence
- * waits out the wait), the floor between a channel's requests */
 struct Driver {
     ecuio_request_engine e;
     int64_t now = 0;
@@ -67,7 +59,6 @@ struct Driver {
         }
         now += asked ? ECUIO_ENGINE_GAP_US : ECUIO_ENGINE_WAIT_US;
     }
-
 };
 
 std::unique_ptr<Driver> driver(uint32_t chans, uint8_t frames)
@@ -85,9 +76,6 @@ void add(ecuio_request_engine* e, uint32_t c, uint8_t pid)
     ASSERT_EQ(ecuio_engine_add(e, c, q, 2), ecuio_engine_add_result::added);
 }
 
-/* An ECU answering Service 01 in J1979's form, each PID at len's length
- * (J1979's where len has none), packs whole; each bitmap lists every PID
- * and the next bitmap, but the one at last */
 Bytes answer(const Bytes& q, const std::map<uint8_t, uint8_t>& len = {},
              uint8_t last = 0x00)
 {
@@ -110,7 +98,6 @@ Bytes answer(const Bytes& q, const std::map<uint8_t, uint8_t>& len = {},
     }
     return out;
 }
-
 } // namespace
 
 TEST(RequestPackTest, ASentPackStampsEachOfItsRows)

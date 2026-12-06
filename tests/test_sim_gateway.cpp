@@ -1,12 +1,3 @@
-// File/layer: tests/test_sim_gateway.cpp | C++17, Qt-free, every platform
-// Testing: UNIT: SimGatewayTest (test_obd2)
-//
-// The simulated gateway's routing (ADR-0046,
-// core/src/sim_gateway.h and sim_gateway_route.h): the classes, the
-// route= grammar and its precedence, gateway= and behind= judged at
-// create, a refusal as the gateway's own reply, a withheld request
-// reaching no module, functional requests, the gateway's own services
-// and the replies' bound, all through the unbound sim at the case's time.
 
 #include "sim_gateway_support.h"
 
@@ -17,7 +8,6 @@
 using namespace sim_gateway_test;
 
 namespace {
-
 constexpr uint32_t kModule = 0x7E1;
 constexpr uint32_t kModuleReply = 0x7E9;
 
@@ -26,7 +16,6 @@ const std::string kBase = "mock://gw?modules=2&gateway=6F0:6F8&behind=7E9";
 const Bytes kD100 = {0x22, 0xD1, 0x00};
 const Bytes kD100Answer = {0x62, 0xD1, 0x00, 0x82};
 
-/* What the parsed URI's gateway does with service for the module on id */
 ecuio_sim_route outcome(const ecuio_sim_config& c, uint32_t id, uint8_t service,
                         uint8_t* nrc = nullptr)
 {
@@ -38,12 +27,8 @@ ecuio_sim_route outcome(const ecuio_sim_config& c, uint32_t id, uint8_t service,
     }
     return r;
 }
-
 } // namespace
 
-// route= by class, by service byte and aimed at one module: the most
-// specific entry wins, a later entry replaces its aim's earlier one, a
-// second route= key adds, and anything not named forwards
 TEST(SimGatewayTest, RouteTakesAClassAServiceAndAModule)
 {
     const ecuio_sim_config none = parsed(kBase);
@@ -120,7 +105,6 @@ TEST(SimGatewayTest, RouteRefusalsNameTheirCause)
         << "a repeat replaces, counting no more";
 }
 
-// gateway=, behind= and gwopt= read alone, and what needs what
 TEST(SimGatewayTest, TheGatewaysKeysAndWhatEachNeeds)
 {
     const ecuio_sim_config one = parsed("mock://gw?gateway=1");
@@ -206,8 +190,6 @@ TEST(SimGatewayTest, TheGatewaysKeysAndWhatEachNeeds)
     }
 }
 
-// behind= is judged against the modules once the profile is known, and
-// the gateway's IDs against every node's
 TEST(SimGatewayTest, BehindAndTheIdsAreJudgedAgainstTheModules)
 {
     std::string why;
@@ -266,8 +248,6 @@ TEST(SimGatewayTest, BehindAndTheIdsAreJudgedAgainstTheModules)
         << "with no gateway it doesn't";
 }
 
-// A withheld request moves none of the module's fault counts, draws or
-// busy time: its next forwarded reply comes as if it had never been sent
 TEST(SimGatewayTest, AWithheldRequestNeverReachesTheModule)
 {
     const std::string keys =
@@ -302,10 +282,6 @@ TEST(SimGatewayTest, AWithheldRequestNeverReachesTheModule)
         << "the withheld request started no busy time of the module's";
 }
 
-// On 0x7DF a module whose entry forwards answers and one withheld is
-// silent; gwopt=aloud refuses for each module withheld, keeping ISO
-// 14229-1's suppressed codes and the silent outcome silent, and
-// gwopt=unsuppressed says the codes too
 TEST(SimGatewayTest, AFunctionalRequestReachesOnlyWhatForwards)
 {
     Sim quiet(kBase + "&route=reads:refuse,22:forward,23:silent");

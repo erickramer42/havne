@@ -15,7 +15,6 @@
 #include <vector>
 
 namespace {
-
 const Bytes kRpm = {0x01, 0x0C};
 const Bytes kSpeed = {0x01, 0x0D};
 const Bytes kClear = {0x04};
@@ -23,12 +22,8 @@ const Bytes kAll = {0x14, 0xFF, 0xFF, 0xFF};
 const Bytes kCount = {0x19, 0x01, 0xAF};
 const Bytes kList = {0x19, 0x02, 0xAF};
 
-/* Modules side by side with the time passed in, 1 ms a step, each due
- * request answered through respond 4 ms later ({}: silence). Channel 0
- * reads PID 0C (the engine module); every channel reads diagnostics.
- * The default answers: 0 rpm, 0 km/h, 44, and the fake ECU's report. */
 struct Clears : EngineSteps {
-    std::vector<Bytes> follow; /* a second reply, follow_us after the first */
+    std::vector<Bytes> follow;
     int64_t follow_us = 0;
 
     Clears()
@@ -85,8 +80,6 @@ struct Clears : EngineSteps {
         }
     }
 
-    /* Runs the request over the channels named, each at its report's
-     * generation now; the request's answer */
     bool request(const std::vector<uint32_t>& chans, uint32_t flags = 0)
     {
         std::vector<ecuio_clear_target_t> t;
@@ -97,7 +90,6 @@ struct Clears : EngineSteps {
             &e, t.data(), static_cast<uint32_t>(t.size()), flags);
     }
 
-    /* The channels that sent q through the one-shot, in order */
     std::vector<uint32_t> senders(const Bytes& q) const
     {
         std::vector<uint32_t> out;
@@ -109,7 +101,6 @@ struct Clears : EngineSteps {
         return out;
     }
 
-    /* The channels that sent q through the one-shot, in channel order */
     std::vector<uint32_t> set_of(const Bytes& q) const
     {
         std::vector<uint32_t> out = senders(q);
@@ -117,7 +108,6 @@ struct Clears : EngineSteps {
         return out;
     }
 
-    /* When q was first sent, INT64_MAX for never */
     int64_t first(const Bytes& q) const
     {
         for (const EngineSent& s : sent) {
@@ -144,8 +134,6 @@ struct Clears : EngineSteps {
         sent.clear();
     }
 
-    /* Each channel's own 14 at its codes report's generation now, less
-     * behind */
     bool own(const std::vector<uint32_t>& chans,
              uint32_t group = ECUIO_MODULE_CLEAR_ALL, uint32_t flags = 0,
              uint32_t behind = 0)
@@ -158,7 +146,6 @@ struct Clears : EngineSteps {
             &e, t.data(), static_cast<uint32_t>(t.size()), flags);
     }
 
-    /* How often channel c sent q through the one-shot at or after t */
     size_t sent_on(uint32_t c, const Bytes& q, int64_t t = 0) const
     {
         return static_cast<size_t>(
@@ -170,7 +157,6 @@ struct Clears : EngineSteps {
 
 using Chans = std::vector<uint32_t>;
 
-/* Polls pred every 10 ms until it holds or ms pass */
 template <typename Pred> bool poll(Pred pred, int ms)
 {
     for (int waited = 0; waited < ms; waited += 10) {
@@ -290,7 +276,7 @@ CASE_ROW(speeds_are, the_allow_flags_apply_to_the_whole_request, fixture)
 {
     const auto driving = [](uint32_t, const Bytes& q) {
         if (q == kRpm) {
-            return Bytes{0x41, 0x0C, 0x1F, 0x40}; /* 2000 rpm */
+            return Bytes{0x41, 0x0C, 0x1F, 0x40};
         }
         return q == kSpeed ? Bytes{0x41, 0x0D, 30} : Clears::answer(q);
     };
@@ -628,7 +614,6 @@ CASE_ROW(modules_own, a_modules_clear_passes_its_gate_or_sends_nothing, fixture)
 
 CASE_ROW(modules_own, a_modules_clear_waits_on_the_engine, fixture)
 {
-    // the engine is the row asked 0C, else the first non-functional J1979 reply ID
     const uint32_t both =
         ECUIO_MODULE_CODES_CLEAR_RPM | ECUIO_MODULE_CODES_CLEAR_KMH;
     const uint8_t none = ECUIO_CLEAR_NO_ENGINE_SPEED;
@@ -817,5 +802,4 @@ TEST(ClearRequestTest, AModulesOwnClearIsGatedAndReadsAgain)
 {
     CASE_ROWS_RUN(modules_own);
 }
-
 } // namespace

@@ -1,11 +1,3 @@
-// File/layer: tests/test_plugin_publisher.cpp | C++17, Qt-free, every
-//             platform
-// Testing: UNIT: PluginPublisherTest (test_signals)
-//
-// Manifest format 3's "publisher" (plugin_publisher.cpp): required with
-// the conversation tier, format 3's alone, each text at its bound and
-// plain, the terms whole through a call that never cuts them, and no
-// "signature" key.
 
 #include "plugin_conversation_support.h"
 
@@ -18,7 +10,6 @@
 #include <vector>
 
 namespace {
-
 using conversation_test::Made;
 using conversation_test::Plugin;
 
@@ -51,7 +42,6 @@ std::string refusal(const Made& m)
     EXPECT_EQ(s, ECUIO_ERR_INVALID_ARGUMENT);
     return ecuio_last_error_detail();
 }
-
 } // namespace
 
 TEST(PluginPublisherTest, EachRefusalIsInItsWords)
@@ -126,7 +116,6 @@ TEST(PluginPublisherTest, EachRefusalIsInItsWords)
             << r.what << ": " << words;
     }
 
-    /* A "signature" key, in any format, says what to do instead */
     Made signed3 = format3();
     signed3.ecus += R"(, "signature": {"alg": "ed25519"})";
     EXPECT_NE(refusal(signed3).find(
