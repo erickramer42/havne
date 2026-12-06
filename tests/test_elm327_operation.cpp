@@ -174,21 +174,21 @@ TEST_F(Elm327OperationTest, APlanAskedInMoreThanAFrameIsRefusedAtTheStart)
                  "functional request this ELM327 run doesn't send");
 }
 
-/* AT RV between the run's commands: a reading under 11.0 V warns; an
+/* AT RV at the run's start: the adapter's reading is the run's; an
  * adapter that reads none leaves it to the engine module's 01 42 */
 TEST_F(Elm327OperationTest, TheBatteryIsReadThroughTheRun)
 {
     {
         fake_elm327::with([](fake_elm327::adapter& a) {
             a.k.vbatt_sag = "10.9V";
-            a.k.vbatt_sag_at = a.battery_reads + 3;
+            a.k.vbatt_sag_at = a.battery_reads + 2;
         });
         conversation_session::Session s;
         ASSERT_NO_FATAL_FAILURE(open(session_operation::one_frame_plan(), &s));
         ASSERT_EQ(begin(s.get()), ECUIO_OK) << ecuio_last_error_detail();
         const ecuio_operation_state_t v = session_operation::ended(s.get());
         EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
-        EXPECT_NE(v.checks & ECUIO_OPERATION_CHECK_VOLTS_SAG, 0u);
+        EXPECT_NE(v.checks & ECUIO_OPERATION_CHECK_VOLTS, 0u);
         EXPECT_EQ(v.volts_min_mv, 10900u);
     }
     fake_elm327::with([](fake_elm327::adapter& a) {
