@@ -5,6 +5,7 @@
 
 #include "androidsession.h"
 #include "adapterrelay.h"
+#include "bridgeformats.h"
 #include "sessionbridge.h"
 
 #include <QJniObject>
@@ -44,9 +45,10 @@ AndroidSession::~AndroidSession()
 
 void AndroidSession::update()
 {
-    const bool adapter = m_bridge->connected() &&
-                         m_bridge->currentUri().startsWith(
-                             QLatin1String("elm327://"), Qt::CaseInsensitive);
+    const bool adapter =
+        m_bridge->connected() &&
+        BridgeFormats::uriScheme(m_bridge->currentUri()).backend ==
+            ECUIO_BACKEND_ELM327;
     const bool relaying = m_relay->running();
     if (!adapter && !relaying) {
         stop();

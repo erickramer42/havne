@@ -3,6 +3,7 @@
 // Testing: QML: QmlTest.settings, QmlTest.phone (test_qml); BENCH
 
 #include "bluetoothdevices.h"
+#include "bridgeformats.h"
 #include "sessionbridge.h"
 
 #include <QJSEngine>
@@ -172,11 +173,11 @@ QVariantList BluetoothDevices::adapters() const
 
 QString BluetoothDevices::streamName(const QString& uri)
 {
-    static const QString scheme = QStringLiteral("elm327://");
-    if (!uri.startsWith(scheme)) {
+    const ecuio_uri_scheme_t scheme = BridgeFormats::uriScheme(uri);
+    if (scheme.backend != ECUIO_BACKEND_ELM327) {
         return {};
     }
-    QString port = uri.mid(scheme.size());
+    QString port = uri.mid(static_cast<qsizetype>(scheme.prefix_len));
     const qsizetype q = port.indexOf(QLatin1Char('?'));
     if (q >= 0) {
         port.truncate(q);
