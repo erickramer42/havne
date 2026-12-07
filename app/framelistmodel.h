@@ -152,10 +152,6 @@ public:
     // first vehicle gave (27 bytes at most) and every mock frame
     static constexpr int InlinePayload = 64;
 
-    // Test seams: the ring's slots, and the heap bytes the rows hold
-    size_t slotsForTesting() const { return m_ring.size(); }
-    size_t spilledBytesForTesting() const;
-
 signals:
     void countChanged(int newCount);
     void newestFirstChanged();

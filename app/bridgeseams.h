@@ -72,9 +72,6 @@ struct BridgeSeams : protected BridgeState
     // Test seam: how long Read once waits for its reply once the
     // session starts (3 s)
     void setReadOnceWaitForTesting(int ms) { m_readOnceWaitMs = ms; }
-    // Test seam: a sleep of this long, added to what core's count says,
-    // for the tick to find (no runner can sleep)
-    void addSleptForTesting(uint64_t us) { m_sleptAddedForTesting += us; }
     // Test seam: core can't give a recorder's folder whole, so the bridge
     // reads it as empty
     void failRecorderFolderForTesting(bool on)
