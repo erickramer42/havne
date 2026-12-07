@@ -309,6 +309,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0   # main's merge base for the comment check
 
       - name: Check the workflows' structure
         run: |
@@ -329,6 +331,7 @@ jobs:
       - name: Refuse added comments beyond directives and trap lines
         shell: bash
         run: |
+          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
           base=$(git merge-base origin/main HEAD)
           status=0
           out=$(python3 -P scripts/comment_check.py check "$base" HEAD) || status=$?
