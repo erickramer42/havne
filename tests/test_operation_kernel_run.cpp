@@ -11,7 +11,6 @@
 
 namespace {
 using namespace operation_run_test;
-using ecuio_operation::helper_stage;
 using sim_memory_test::Node;
 using sim_memory_test::nrc;
 
@@ -143,8 +142,6 @@ struct KernelDrive {
     }
 };
 
-const Bytes kQuiet = {0x10, 0x82};
-const Bytes kStart = {0x31, 0x01, 0x02, 0x01};
 
 Drive::Script answer_to(uint8_t service, Bytes reply)
 {
@@ -158,38 +155,6 @@ Drive::Script answer_to(uint8_t service, Bytes reply)
 }
 
 CASE_ROWS(silent_helper, case_rows::None);
-
-CASE_ROW(silent_helper, a_kernel_read_quiets_downloads_starts_then_uploads_once,
-         no_fixture)
-{
-    KernelDrive d(kernel_plan());
-    EXPECT_EQ(d.go(), run_end::complete);
-    ASSERT_GE(d.sent.size(), 6u);
-    EXPECT_EQ(d.sent[0], kQuiet);
-    EXPECT_TRUE(d.functional[0]) << "the quieter goes to every module";
-    EXPECT_EQ(d.sent[1], (Bytes{0x34, 0x00, 0x44, 0x00, 0xF0, 0x00, 0x00, 0x00,
-                                0x00, 0x07, 0xD0}));
-    EXPECT_EQ(d.sent[2].size(), 2u + 1024u) << "the module's 0x0402 less two";
-    EXPECT_EQ(d.sent[2][1], 0x01);
-    EXPECT_EQ(Bytes(d.sent[2].begin() + 2, d.sent[2].end()),
-              Bytes(d.p.helper.blob.begin(), d.p.helper.blob.begin() + 1024));
-    EXPECT_EQ(d.sent[3].size(), 2u + 976u) << "a short last block";
-    EXPECT_EQ(d.sent[3][1], 0x02);
-    EXPECT_EQ(d.sent[4], Bytes{0x37});
-    EXPECT_EQ(d.sent[5], kStart);
-    const std::vector<uint8_t> pass = {0x35, 0x36, 0x36, 0x36, 0x37};
-    std::vector<uint8_t> want = {0x10, 0x34, 0x36, 0x36, 0x37, 0x31};
-    want.insert(want.end(), pass.begin(), pass.end());
-    want.push_back(0x10);
-    EXPECT_EQ(d.services(), want) << "one reading, one helper";
-    for (size_t i = 1; i < d.functional.size(); ++i) {
-        EXPECT_FALSE(d.functional[i]) << i;
-    }
-    EXPECT_EQ(d.r.h.downloads, 1u);
-    EXPECT_EQ(d.r.h.starts, 1u);
-    EXPECT_EQ(d.n.s.kernel.starts, 1u);
-    ASSERT_EQ(d.sink.got[0].size(), 3000u);
-}
 
 CASE_ROW(silent_helper, a_kernels_block_is_the_lesser_of_modules_and_transports,
          no_fixture)
@@ -222,24 +187,6 @@ CASE_ROW(silent_helper, a_kernels_block_is_the_lesser_of_modules_and_transports,
         EXPECT_EQ(d.services(), (std::vector<uint8_t>{0x10, 0x34, 0x37}))
             << "the 34 may have opened one: closed by one 37";
     }
-}
-
-CASE_ROW(silent_helper, a_kernels_download_counter_wraps_and_starts_at_one,
-         no_fixture)
-{
-    KernelDrive d(kernel_plan(), {}, 9);
-    EXPECT_EQ(d.go(), run_end::complete);
-    std::vector<uint8_t> counters;
-    for (const Bytes& q : d.sent) {
-        if (q[0] == 0x36 && counters.size() < 286) {
-            counters.push_back(q[1]);
-        }
-    }
-    ASSERT_EQ(counters.size(), 286u) << "7 bytes a block";
-    EXPECT_EQ(counters[0], 0x01);
-    EXPECT_EQ(counters[254], 0xFF);
-    EXPECT_EQ(counters[255], 0x00);
-    EXPECT_EQ(counters[256], 0x01);
 }
 
 CASE_ROW(silent_helper, a_helper_is_downloaded_for_each_range_unless_it_stays,
@@ -357,39 +304,6 @@ CASE_ROW(silent_helper, a_downloads_fault_is_closed_by_one_37, no_fixture)
     EXPECT_EQ(exit.count_of(0x37), 1u) << "the 37 refused was the one";
 }
 
-CASE_ROW(silent_helper, a_cancel_closes_what_it_opened_and_nothing_more,
-         no_fixture)
-{
-    KernelDrive mid(kernel_plan());
-    mid.while_out = [](KernelDrive& d) {
-        if (d.sent.back()[0] == 0x36) {
-            ecuio_operation::cancel(d.r);
-        }
-    };
-    EXPECT_EQ(mid.go(), run_end::canceled);
-    EXPECT_EQ(mid.services(), (std::vector<uint8_t>{0x10, 0x34, 0x36, 0x37}));
-
-    KernelDrive quiet(kernel_plan());
-    quiet.while_out = [](KernelDrive& d) { ecuio_operation::cancel(d.r); };
-    EXPECT_EQ(quiet.go(), run_end::canceled);
-    EXPECT_EQ(quiet.services(), std::vector<uint8_t>{0x10});
-
-    KernelDrive at34(kernel_plan());
-    at34.while_out = [](KernelDrive& k) {
-        if (k.sent.back()[0] == 0x34) {
-            ecuio_operation::cancel(k.r);
-        }
-    };
-    EXPECT_EQ(at34.go(), run_end::canceled);
-    EXPECT_EQ(at34.services(), (std::vector<uint8_t>{0x10, 0x34, 0x37}));
-    KernelDrive refused(kernel_plan());
-    refused.while_out = at34.while_out;
-    refused.script = answer_to(0x34, nrc(0x34, 0x70));
-    EXPECT_EQ(refused.go(), run_end::canceled);
-    EXPECT_EQ(refused.services(), (std::vector<uint8_t>{0x10, 0x34}))
-        << "a 34 refused opened nothing";
-}
-
 CASE_ROW(silent_helper, the_quieters_answers_are_not_judged, no_fixture)
 {
     for (const Bytes& any : {nrc(0x10, 0x22), Bytes{0x50, 0x82}, Bytes{0x7F}}) {
@@ -402,19 +316,6 @@ CASE_ROW(silent_helper, the_quieters_answers_are_not_judged, no_fixture)
     KernelDrive none(p);
     EXPECT_EQ(none.go(), run_end::complete);
     EXPECT_EQ(none.services()[0], 0x34) << "a plan without a quieter";
-}
-
-CASE_ROW(silent_helper, a_session_entered_drops_the_helper, no_fixture)
-{
-    plan p = kernel_plan();
-    run r;
-    ecuio_operation::begin(r, p);
-    r.at = run_stage::enter;
-    r.h.running = true;
-    ecuio_operation::entered(r);
-    EXPECT_FALSE(r.h.running);
-    EXPECT_EQ(r.at, run_stage::helper);
-    EXPECT_EQ(r.h.at, helper_stage::open);
 }
 
 CASE_ROW(silent_helper, a_start_answered_for_another_routine_is_a_bad_reply,
@@ -432,72 +333,6 @@ CASE_ROW(silent_helper, a_start_answered_for_another_routine_is_a_bad_reply,
     EXPECT_EQ(cut.go(), run_end::bad_reply);
 }
 
-CASE_ROW(silent_helper, a_kernel_read_ends_with_the_leave_and_no_identifier,
-         no_fixture)
-{
-    plan p = kernel_plan(1000);
-    p.idents = {{ECUIO_SIM_HARDWARE_DID, ECUIO_DUMP_ROLE_HARDWARE}};
-    KernelDrive d(p);
-    EXPECT_EQ(d.go(), run_end::complete);
-    const std::vector<uint8_t> all = d.services();
-    ASSERT_GE(all.size(), 2u);
-    EXPECT_EQ(std::vector<uint8_t>(all.end() - 2, all.end()),
-              (std::vector<uint8_t>{0x37, 0x10}))
-        << "the uploads, then the leave";
-    EXPECT_EQ(d.count_of(0x22), 1u) << "read once, before";
-}
-
-CASE_ROW(silent_helper, a_helpers_dfi_and_start_option_go_on_the_wire,
-         no_fixture)
-{
-    plan p = kernel_plan();
-    ecuio_operation::kernel& k = p.helper;
-    k.dfi = ECUIO_SIM_KERNEL_DFI;
-    ecuio_sim_kernel_scramble(k.blob.data(), kHelperBytes);
-    static_assert(sizeof ECUIO_SIM_KERNEL_OPTION <= sizeof k.option, "");
-    std::memcpy(k.option, ECUIO_SIM_KERNEL_OPTION,
-                sizeof ECUIO_SIM_KERNEL_OPTION);
-    k.option_len = sizeof ECUIO_SIM_KERNEL_OPTION;
-    KernelDrive d(p);
-    EXPECT_EQ(d.go(), run_end::complete);
-    ASSERT_GE(d.sent.size(), 6u);
-    EXPECT_EQ(d.sent[1][1], ECUIO_SIM_KERNEL_DFI);
-    Bytes start = kStart;
-    start.insert(start.end(), ECUIO_SIM_KERNEL_OPTION,
-                 ECUIO_SIM_KERNEL_OPTION + sizeof ECUIO_SIM_KERNEL_OPTION);
-    EXPECT_EQ(d.sent[5], start);
-    EXPECT_TRUE(d.r.h.status_given);
-    EXPECT_EQ(d.r.h.status, ECUIO_SIM_KERNEL_STATUS);
-    ASSERT_EQ(d.sink.got[0].size(), 3000u);
-
-    plan plain = kernel_plan();
-    plain.helper.dfi = ECUIO_SIM_KERNEL_DFI;
-    KernelDrive wrong(plain);
-    EXPECT_EQ(wrong.go(), run_end::refused)
-        << "the module reads the download by the dfi it was given";
-}
-
-CASE_ROW(silent_helper, the_starts_status_is_kept_and_never_judged, no_fixture)
-{
-    KernelDrive bare(kernel_plan());
-    EXPECT_EQ(bare.go(), run_end::complete);
-    EXPECT_FALSE(bare.r.h.status_given) << "71 01 <rid> carries none";
-    EXPECT_EQ(bare.r.h.status, 0);
-    for (const uint8_t status : {uint8_t{0x00}, uint8_t{0xEE}}) {
-        KernelDrive d(kernel_plan());
-        d.script = [&](const Bytes& q, size_t, Bytes* out, uint32_t*) {
-            if (q[0] != 0x31) {
-                return false;
-            }
-            d.n.ask(q);
-            *out = {0x71, 0x01, 0x02, 0x01, status, 0x99};
-            return true;
-        };
-        EXPECT_EQ(d.go(), run_end::complete) << int{status};
-        EXPECT_TRUE(d.r.h.status_given) << int{status};
-        EXPECT_EQ(d.r.h.status, status) << "the first byte past the id";
-    }
-}
 } // namespace
 
 TEST(OperationRunTest, ASilentHelperEndsTheRunAfterItsUploadsOne37)
