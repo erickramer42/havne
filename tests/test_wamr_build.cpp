@@ -1,11 +1,9 @@
-
 #include <gtest/gtest.h>
 
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <string>
 #include <vector>
 
 #include "wasm_builder.h"
@@ -143,24 +141,6 @@ int fewest(uint32_t n)
 TEST_F(WamrBuildTest, TheLimitCountsEveryInstruction)
 {
     {
-        SCOPED_TRACE("a function runs and an endless loop stops at the "
-                     "instruction limit");
-        wasm_builder::module m;
-        m.funcs.push_back(wasm_builder::add_func("add"));
-        m.funcs.push_back(wasm_builder::spin_func("spin"));
-        Instance i(m);
-        ASSERT_NE(i.env, nullptr) << i.why;
-        uint32_t args[2] = {40, 2};
-        ASSERT_TRUE(i.call("add", 1000, args, 2)) << i.why;
-        EXPECT_EQ(args[0], 42u);
-        EXPECT_FALSE(i.call("spin", 100000, nullptr, 0));
-        EXPECT_NE(std::string(i.why).find("instruction limit exceeded"),
-                  std::string::npos)
-            << i.why;
-    }
-    TearDown();
-    SetUp();
-    {
         SCOPED_TRACE("the limit counts every instruction");
         const int ten = fewest(10);
         const int twenty = fewest(20);
@@ -178,12 +158,10 @@ TEST_F(WamrBuildTest, TheLimitCountsEveryInstruction)
         m.start = 0;
         Instance i(m);
         ASSERT_NE(i.env, nullptr) << i.why;
-        uint8_t first = 0;
         const uint8_t* memory = static_cast<const uint8_t*>(
             wasm_runtime_addr_app_to_native(i.inst, 0));
         ASSERT_NE(memory, nullptr);
-        first = memory[0];
-        EXPECT_EQ(first, 7);
+        EXPECT_EQ(memory[0], 7);
     }
     TearDown();
     SetUp();

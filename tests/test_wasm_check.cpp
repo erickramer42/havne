@@ -1,4 +1,3 @@
-
 #include <gtest/gtest.h>
 
 #include <chrono>
@@ -14,12 +13,6 @@ namespace {
 using namespace wasm_builder;
 using namespace sandbox_cases;
 using ecuio_wasm::wanted_export;
-
-TEST(WasmCheckTest, AWellFormedModuleWithItsExportPasses)
-{
-    EXPECT_EQ(refusal(good()), "");
-    EXPECT_EQ(refusal(good(), nullptr, 0), "") << "no export wanted";
-}
 
 TEST(WasmCheckTest, WhatWouldRunBeforeALimitIsRefused)
 {
@@ -187,6 +180,8 @@ TEST(WasmCheckTest, AnExportNameHoldingANulIsRefused)
 
 TEST(WasmCheckTest, AWantedExportIsExportedOnce)
 {
+    EXPECT_EQ(refusal(good()), "");
+    EXPECT_EQ(refusal(good(), nullptr, 0), "") << "no export wanted";
     module twice = good();
     twice.funcs.push_back(add_func("add"));
     EXPECT_EQ(refusal(twice), "the module exports add twice");

@@ -1,4 +1,3 @@
-
 #ifndef ECUIO_TESTS_PACING_BENCH_H
 #define ECUIO_TESTS_PACING_BENCH_H
 
@@ -65,6 +64,24 @@ inline adapter_model vx_elm_mode()
     m.char_us = 10;
     m.command_us = 450;
     return m;
+}
+
+inline sim_timing car_idle()
+{
+    sim_timing t;
+    t.p50_us = 3460;
+    t.p99_us = 10930;
+    t.fc_us = 4800;
+    t.cf_us = 5300;
+    return t;
+}
+
+inline sim_timing car_1118()
+{
+    sim_timing t = car_idle();
+    t.p50_us = 3800;
+    t.p99_us = 12500;
+    return t;
 }
 
 struct bench_config {

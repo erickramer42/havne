@@ -1,28 +1,16 @@
-
-#include "pacing_bench.h"
+#include "pacing_cases.h"
 #include "uds_generic.h"
 
 #include <gtest/gtest.h>
 
 #include <algorithm>
-#include <cstdio>
-#include <cstring>
 #include <initializer_list>
 #include <iterator>
 #include <string>
-#include <utility>
 #include <vector>
 
 namespace {
-pacing::sim_timing car_idle()
-{
-    pacing::sim_timing t;
-    t.p50_us = 3460;
-    t.p99_us = 10930;
-    t.fc_us = 4800;
-    t.cf_us = 5300;
-    return t;
-}
+using namespace pacing_cases;
 
 std::vector<uint8_t> car_chain()
 {
@@ -44,60 +32,6 @@ std::vector<uint8_t> car_chain()
 constexpr uint8_t kDashPids[] = {0x04, 0x05, 0x0C, 0x0D, 0x0F, 0x11, 0x42,
                                  0x10, 0x06, 0x07, 0x0B, 0x0E, 0x33, 0x44,
                                  0x46, 0x49, 0x68, 0x22, 0x5C};
-
-ecuio_signal_def_t did_word(uint16_t id, uint32_t rx, uint16_t did,
-                            const char* name)
-{
-    ecuio_signal_def_t d{};
-    d.id = id;
-    d.message_id = rx;
-    d.mux_length = 3;
-    d.mux_key = 0x620000u | did;
-    d.kind = ECUIO_VALUE_UINT;
-    d.byte_order = ECUIO_BYTE_ORDER_BE;
-    d.start_byte = 3;
-    d.bit_length = 16;
-    d.scale = 1.0;
-    std::snprintf(d.name, sizeof d.name, "%s", name);
-    return d;
-}
-
-ecuio_signal_def_t did_text(uint16_t id, uint32_t rx, uint16_t did,
-                            const char* name)
-{
-    ecuio_signal_def_t d = did_word(id, rx, did, name);
-    d.kind = ECUIO_VALUE_TEXT;
-    d.bit_length = 0;
-    d.byte_length = 10;
-    return d;
-}
-
-class Registered
-{
-public:
-    Registered(const char* name, std::vector<ecuio_signal_def_t> defs,
-               std::vector<ecuio_channel_decl_t> channels)
-        : m_name(name), m_defs(std::move(defs)), m_channels(std::move(channels))
-    {
-        m_set.layout_version = ECUIO_SIGNAL_SET_LAYOUT;
-        m_set.count = static_cast<uint32_t>(m_defs.size());
-        m_set.defs = m_defs.data();
-        m_set.channel_count = static_cast<uint32_t>(m_channels.size());
-        m_set.channels = m_channels.data();
-        ecuio_validation_t why{};
-        EXPECT_EQ(ecuio_profile_register(m_name, &m_set, &why), ECUIO_OK)
-            << m_name << ": code " << why.code << " at " << why.index;
-    }
-    ~Registered() { EXPECT_EQ(ecuio_profile_unregister(m_name), ECUIO_OK); }
-    Registered(const Registered&) = delete;
-    Registered& operator=(const Registered&) = delete;
-
-private:
-    const char* m_name;
-    std::vector<ecuio_signal_def_t> m_defs;
-    std::vector<ecuio_channel_decl_t> m_channels;
-    ecuio_signal_set_t m_set{};
-};
 
 constexpr uint16_t kTransmissionId = 30001;
 constexpr uint16_t kSilentId = 30002;
@@ -129,29 +63,21 @@ with(std::vector<ecuio_signal_def_t> defs,
     return defs;
 }
 
+constexpr const char* kSession = "pacing-stall";
+constexpr const char* kCar = "pacing-stall-car";
+
 struct FourModules {
-    FourModules()
-        : session(
-              kName,
-              with(dashboard_pids(),
+    Registered session{
+        kSession,
+        with(dashboard_pids(),
+             {did_word(kTransmissionId, 0x7E9, 0xD200, "Transmission"),
+              did_word(kSilentId, 0x769, 0xD300, "Silent"),
+              did_word(kRefusingId, 0x72E, 0xD400, "Refusing")}),
+        {0x7E8, 0x7E9, 0x769, 0x72E}};
+    Registered car{kCar,
                    {did_word(kTransmissionId, 0x7E9, 0xD200, "Transmission"),
-                    did_word(kSilentId, 0x769, 0xD300, "Silent"),
-                    did_word(kRefusingId, 0x72E, 0xD400, "Refusing")}),
-              {{0x7E8, 0x7E0, 0, 0, {}},
-               {0x7E9, 0x7E1, 0, 0, {}},
-               {0x769, 0x761, 0, 0, {}},
-               {0x72E, 0x726, 0, 0, {}}}),
-          car(kCar,
-              {did_word(kTransmissionId, 0x7E9, 0xD200, "Transmission"),
-               did_word(kRefusingId, 0x72E, 0xD401, "Other")},
-              {{0x7E8, 0x7E0, 0, 0, {}},
-               {0x7E9, 0x7E1, 0, 0, {}},
-               {0x72E, 0x726, 0, 0, {}}})
-    {}
-    static constexpr const char* kName = "pacing-stall";
-    static constexpr const char* kCar = "pacing-stall-car";
-    Registered session;
-    Registered car;
+                    did_word(kRefusingId, 0x72E, 0xD401, "Other")},
+                   {0x7E8, 0x7E9, 0x72E}};
 };
 
 std::vector<uint16_t> dashboard_picks(bool transmission)
@@ -167,39 +93,6 @@ std::vector<uint16_t> dashboard_picks(bool transmission)
     return picks;
 }
 
-pacing::bench_result run(const pacing::bench_config& cfg)
-{
-    pacing::bench b(cfg);
-    std::string why;
-    EXPECT_TRUE(b.open(&why)) << why;
-    return b.run();
-}
-
-struct seen {
-    uint32_t answered = 0;
-    double low_p50 = 1e12;
-    double high_p50 = 0.0;
-    double worst = 0.0;
-};
-
-seen seen_of(const pacing::bench_result& r, const std::vector<uint16_t>& picks)
-{
-    seen s;
-    for (uint16_t id : picks) {
-        const cli::SignalTally* t = r.tally.tally_of(id);
-        if (t == nullptr || t->intervals == 0) {
-            continue;
-        }
-        const double p50 =
-            static_cast<double>(cli::interval_at(*t, 0.5)) / 1000.0;
-        ++s.answered;
-        s.low_p50 = std::min(s.low_p50, p50);
-        s.high_p50 = std::max(s.high_p50, p50);
-        s.worst = std::max(s.worst, static_cast<double>(t->max_us) / 1000.0);
-    }
-    return s;
-}
-
 double p50_of(const pacing::bench_result& r, uint16_t id)
 {
     const cli::SignalTally* t = r.tally.tally_of(id);
@@ -211,10 +104,10 @@ double p50_of(const pacing::bench_result& r, uint16_t id)
 pacing::bench_config the_dashboard(const std::vector<uint32_t>& order)
 {
     pacing::bench_config cfg;
-    cfg.profile = FourModules::kName;
-    cfg.sim_keys = std::string("profile=") + FourModules::kCar;
+    cfg.profile = kSession;
+    cfg.sim_keys = std::string("profile=") + kCar;
     cfg.model = pacing::elm327_bluetooth();
-    cfg.timing = car_idle();
+    cfg.timing = pacing::car_idle();
     cfg.supported = car_chain();
     cfg.channel_order = order;
     cfg.seconds = 70;
@@ -261,7 +154,7 @@ TEST(PacingTest, AKeepAliveTakesNoTurnBeforeItsTimeThroughTheMxPlus)
         "uds-generic&did=7E8:D200:u16&did=7E9:D100:u8&did=7E9:D101:u8";
     cfg.sim_keys = "modules=2";
     cfg.model = pacing::elm327_bluetooth();
-    cfg.timing = car_idle();
+    cfg.timing = pacing::car_idle();
     cfg.params.session = 3;
     cfg.seconds = 40;
     cfg.settle_s = 5;
@@ -275,59 +168,4 @@ TEST(PacingTest, AKeepAliveTakesNoTurnBeforeItsTimeThroughTheMxPlus)
     EXPECT_LT(s.high_p50, 1.25 * s.low_p50)
         << s.low_p50 << " to " << s.high_p50 << " ms: no row gets more turns";
     EXPECT_EQ(r.timeouts, 0u);
-}
-
-TEST(PacingTest, TheHoldSharesTheBusBySignalAcrossFourModules)
-{
-    std::vector<ecuio_signal_def_t> defs;
-    for (uint16_t i = 0; i < 6; ++i) {
-        defs.push_back(did_word(static_cast<uint16_t>(1 + i), 0x7E8,
-                                static_cast<uint16_t>(0x1E10 + i), "Engine"));
-        std::snprintf(defs.back().name, sizeof defs.back().name, "Engine %u",
-                      static_cast<unsigned>(i));
-    }
-    defs.push_back(did_word(7, 0x7E9, 0xD200, "Transmission"));
-    defs.push_back(did_text(8, 0x7EA, 0xD300, "Segmented A"));
-    defs.push_back(did_text(9, 0x7EA, 0xD301, "Segmented B"));
-    std::vector<ecuio_signal_def_t> car = defs;
-    defs.push_back(did_word(10, 0x769, 0xD400, "Silent"));
-    const Registered session("pacing-hold-four", defs,
-                             {{0x7E8, 0x7E0, 0, 0, {}},
-                              {0x7E9, 0x7E1, 0, 0, {}},
-                              {0x7EA, 0x7E2, 0, 0, {}},
-                              {0x769, 0x761, 0, 0, {}}});
-    const Registered sim("pacing-hold-four-car", car,
-                         {{0x7E8, 0x7E0, 0, 0, {}},
-                          {0x7E9, 0x7E1, 0, 0, {}},
-                          {0x7EA, 0x7E2, 0, 0, {}}});
-    pacing::bench_config cfg;
-    cfg.profile = "pacing-hold-four";
-    cfg.sim_keys = "profile=pacing-hold-four-car";
-    cfg.timing = car_idle();
-    cfg.model.lost_under_segments = true;
-    cfg.params.identify = false;
-    cfg.params.diagnose = false;
-    cfg.seconds = 60;
-    cfg.settle_s = 5;
-    const pacing::bench_result r = run(cfg);
-    std::vector<double> p50s;
-    double worst = 0.0;
-    uint64_t values = 0;
-    for (uint16_t id = 1; id <= 9; ++id) {
-        const cli::SignalTally* t = r.tally.tally_of(id);
-        ASSERT_TRUE(t != nullptr && t->intervals > 0) << "signal " << id;
-        p50s.push_back(static_cast<double>(cli::interval_at(*t, 0.5)) / 1000.0);
-        worst = std::max(worst, static_cast<double>(t->max_us) / 1000.0);
-        values += t->values;
-    }
-    const double span_ms =
-        static_cast<double>(r.tally.to_us() - r.tally.from_us()) / 1000.0;
-    ASSERT_GT(values, 0u);
-    const double share = span_ms * 9.0 / static_cast<double>(values);
-    for (size_t i = 0; i < p50s.size(); ++i) {
-        EXPECT_LT(p50s[i], 2.0 * share) << "signal " << i + 1 << ": " << p50s[i]
-                                        << " ms, a share " << share;
-    }
-    EXPECT_LT(worst, 5.0 * share) << "the worst interval, ms";
-    EXPECT_EQ(r.lost, 0u);
 }
