@@ -98,14 +98,12 @@ check_bases() {
 }
 
 scope_flags() {
-    local n labels every="" growth=""
+    local n labels every=""
     for n in "$@"; do
         labels=$(pr_field "$n" labels '.labels[].name') || fail "can't read #$n's labels"
         ! grep -qxE 'safety|abi' <<<"$labels" || every="-f all=true -f deep=true"
-        ! grep -qx test-growth <<<"$labels" || growth="-f test_growth=true"
     done
-    [ -z "$every" ] || [ -z "$growth" ] || every="$every "
-    echo "$every$growth"
+    echo "$every"
 }
 
 record_of() { echo "$(git rev-parse --git-common-dir)/$1"; }

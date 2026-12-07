@@ -252,7 +252,7 @@ def build_refusals(w):
 
 
 def build_drops(w):
-    w.pr(1, {"a.txt": "a1\n"}, labels="test-growth")
+    w.pr(1, {"a.txt": "a1\n"})
     w.pr(2, {"b.txt": "b2\n"}, labels="safety")
     w.pr(3, {"a.txt": "a3\n"})
     w.pr(4, {"c.txt": "c4\n"}, base=3)
@@ -262,8 +262,8 @@ def build_drops(w):
     rows = w.git(w.repo, "log", "--format=%(trailers:key=Train-PR,valueonly,separator=)",
                  "origin/main..%s" % w.remote("refs/heads/train/%s-1" % DAY))
     expect(rows.split() == ["2", "1"], "the train holds #1 then #2", rows)
-    expect("workflow run ci.yml --ref train/%s-1 -f all=true -f deep=true -f test_growth=true" % DAY in w.log(),
-           "a safety label dispatches every job and a test-growth label lets the tests grow", "\n".join(w.log()))
+    expect("workflow run ci.yml --ref train/%s-1 -f all=true -f deep=true" % DAY in w.log(),
+           "a safety label dispatches every job", "\n".join(w.log()))
 
 
 def build_names(w):
