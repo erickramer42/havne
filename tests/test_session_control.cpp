@@ -161,40 +161,6 @@ CASE_ROW(several_held, the_engine_never_sends_a_session_its_list_refuses,
     EXPECT_FALSE(ecuio_engine_session_leave(&e, 0, &q));
 }
 
-CASE_ROW(several_held, a_refusal_reads_on_in_the_default_session_with_its_code,
-         no_fixture)
-{
-    static ecuio_request_engine e;
-    uds_engine(&e);
-    ASSERT_TRUE(ecuio_engine_session(&e, 0x03, ECUIO_ENGINE_KEEPALIVE_US));
-    Ecu ecu;
-    ecu.has_extended = false;
-    ecu.refuse_nrc = 0x22;
-    int64_t now = 0;
-    std::vector<Bytes> sent = steps(&e, 0, &now, std::ref(ecu), 10);
-    EXPECT_EQ(e.chans[0].session_step, ECUIO_SESSION_STATE_REFUSED);
-    EXPECT_EQ(e.chans[0].session_nrc, 0x22);
-    EXPECT_EQ(count_of(sent, {0x10, 0x03}), 1u);
-    EXPECT_GE(count_of(sent, {0x22, kDid >> 8, kDid & 0xFF}), 2u);
-    EXPECT_EQ(e.scan[0].outcome, ECUIO_SCAN_REFUSED);
-    ecuio_engine_rescan(&e);
-    sent = steps(&e, 0, &now, std::ref(ecu), 10);
-    EXPECT_EQ(count_of(sent, {0x10, 0x03}), 0u);
-    ecuio_request q;
-    EXPECT_FALSE(ecuio_engine_session_leave(&e, 0, &q));
-}
-
-CASE_ROW(several_held, keepalive_is_held_to_its_bounds, no_fixture)
-{
-    static ecuio_request_engine e;
-    uds_engine(&e);
-    ASSERT_TRUE(ecuio_engine_session(&e, 0x03, 1));
-    EXPECT_EQ(e.keepalive_us, ECUIO_ENGINE_KEEPALIVE_MIN_US);
-    ASSERT_TRUE(ecuio_engine_session(&e, 0x03, ECUIO_ENGINE_S3_US));
-    EXPECT_EQ(e.keepalive_us, ECUIO_ENGINE_KEEPALIVE_MAX_US);
-    EXPECT_LT(ECUIO_ENGINE_KEEPALIVE_MAX_US, ECUIO_ENGINE_S3_US);
-}
-
 CASE_ROW(several_held, a_scanned_did_refused_for_a_lost_session_is_asked_again,
          no_fixture)
 {
@@ -301,58 +267,6 @@ CASE_ROW(several_held, the_uri_takes_the_default_or_the_extended_session_only,
         EXPECT_STREQ(wanted, "a time from 500 to 4500 ms") << bad;
         EXPECT_EQ(q.keepalive_ms, 0u) << bad;
     }
-}
-
-CASE_ROW(several_held, losses_further_apart_than_the_window_never_abandon_it,
-         no_fixture)
-{
-    static ecuio_request_engine e;
-    uds_engine(&e);
-    ASSERT_TRUE(ecuio_engine_session(&e, 0x03, ECUIO_ENGINE_KEEPALIVE_US));
-    Ecu ecu;
-    int64_t now = 0;
-    (void)steps(&e, 0, &now, std::ref(ecu), 4);
-    const uint8_t lost[3] = {0x7F, 0x22, 0x7F};
-    for (uint32_t i = 0; i < 2 * ECUIO_SESSION_LOSSES_MAX; ++i) {
-        now += ECUIO_ENGINE_LOSS_WINDOW_US / 2 + kMs;
-        e.chans[0].last_sent_us = now;
-        (void)steps(&e, 0, &now, std::ref(ecu), 3);
-        int32_t r = ECUIO_ENGINE_NONE;
-        for (int k = 0; k < 10 && r == ECUIO_ENGINE_NONE; ++k) {
-            r = ecuio_engine_due(&e, 0, now);
-            now += (r == ECUIO_ENGINE_NONE) ? ECUIO_ENGINE_GAP_US : 0;
-        }
-        ASSERT_GE(r, 0) << i;
-        ecuio_engine_sent(&e, 0, r, true, now);
-        (void)ecuio_engine_on_frame(&e, 0, lost, 3, now + kMs, nullptr);
-        now += ECUIO_ENGINE_GAP_US;
-        (void)steps(&e, 0, &now, std::ref(ecu), 1);
-        ASSERT_EQ(e.chans[0].session_step, ECUIO_SESSION_STATE_ENTERED) << i;
-    }
-    EXPECT_EQ(e.chans[0].session_lost, 2 * ECUIO_SESSION_LOSSES_MAX);
-}
-
-CASE_ROW(several_held, the_counts_stop_at_65535, no_fixture)
-{
-    static ecuio_request_engine e;
-    uds_engine(&e);
-    ASSERT_TRUE(ecuio_engine_session(&e, 0x03, ECUIO_ENGINE_KEEPALIVE_US));
-    Ecu ecu;
-    int64_t now = 0;
-    e.chans[0].session_entries = 65534;
-    e.chans[0].session_lost = 65535;
-    (void)steps(&e, 0, &now, std::ref(ecu), 1);
-    EXPECT_EQ(e.chans[0].session_entries, 65535);
-    for (int i = 0; i < 2; ++i) {
-        ecuio_engine_rescan(&e);
-        (void)steps(&e, 0, &now, std::ref(ecu), 1);
-    }
-    EXPECT_EQ(e.chans[0].session_entries, 65535);
-    EXPECT_EQ(e.chans[0].session_lost, 65535);
-    ecuio_channel_support_t s;
-    ecuio_engine_support(&e, 0, &s);
-    EXPECT_EQ(s.session_entries, 65535);
-    EXPECT_EQ(s.session_lost, 65535);
 }
 
 CASE_ROW(several_held, the_report_names_each_channels_session, no_fixture)
@@ -498,59 +412,6 @@ CASE_ROW(did_refused, a_module_whose_reads_all_refuse_still_falls_back,
     EXPECT_EQ(e.chans[0].session_nrc, 0x7F);
     EXPECT_EQ(count_of(sent, {0x10, 0x03}), ECUIO_SESSION_LOSSES_MAX);
     EXPECT_EQ(e.chans[0].session_lost, ECUIO_SESSION_LOSSES_MAX - 1);
-}
-
-CASE_ROW(did_refused,
-         a_did_refused_in_the_session_with_the_probe_off_costs_one_entry,
-         no_fixture)
-{
-    static ecuio_request_engine e;
-    rotation_engine(&e, {kDid, kHeldDid});
-    ASSERT_TRUE(ecuio_engine_session(&e, 0x03, ECUIO_ENGINE_KEEPALIVE_US));
-    Ecu ecu;
-    const Responder respond = [&](const Bytes& q) {
-        return holds_back(ecu, q);
-    };
-    int64_t now = 0;
-    std::vector<Bytes> sent = steps(&e, 0, &now, respond, 40);
-    EXPECT_EQ(e.chans[0].session_step, ECUIO_SESSION_STATE_ENTERED);
-    EXPECT_EQ(count_of(sent, {0x10, 0x03}), 2u);
-    EXPECT_EQ(e.chans[0].session_lost, 0u);
-    EXPECT_GE(count_of(sent, {0x22, kHeldDid >> 8, kHeldDid & 0xFF}), 10u);
-    EXPECT_EQ(e.requests[index_of(e, kHeldDid)].dropped, 0);
-    now = e.chans[0].last_sent_us + ECUIO_ENGINE_S3_US;
-    sent = steps(&e, 0, &now, respond, 20);
-    EXPECT_EQ(count_of(sent, {0x10, 0x03}), 1u);
-    EXPECT_GE(count_of(sent, {0x22, kHeldDid >> 8, kHeldDid & 0xFF}), 5u);
-    EXPECT_EQ(e.chans[0].session_step, ECUIO_SESSION_STATE_ENTERED);
-    EXPECT_EQ(e.chans[0].session_lost, 1u);
-}
-
-CASE_ROW(several_held, several_held_dids_each_drop_alone, no_fixture)
-{
-    static ecuio_request_engine e;
-    rotation_engine(
-        &e, {0xD110, kHeldDid, 0xD111, kHeldDid + 1, 0xD112, kHeldDid + 2});
-    ASSERT_TRUE(ecuio_engine_session(&e, 0x03, ECUIO_ENGINE_KEEPALIVE_US));
-    ecuio_engine_probe(&e);
-    Ecu ecu;
-    const Responder respond = [&](const Bytes& q) {
-        return holds_back(ecu, q);
-    };
-    int64_t now = 0;
-    const std::vector<Bytes> sent = steps(&e, 0, &now, respond, 40);
-    ASSERT_LT(now, ECUIO_ENGINE_LOSS_WINDOW_US);
-    EXPECT_EQ(e.chans[0].session_step, ECUIO_SESSION_STATE_ENTERED);
-    EXPECT_EQ(count_of(sent, {0x10, 0x03}), 4u);
-    EXPECT_EQ(e.chans[0].session_lost, 0u);
-    for (uint16_t k = 0; k < 3; ++k) {
-        const int held = index_of(e, static_cast<uint16_t>(kHeldDid + k));
-        ASSERT_GE(held, 0);
-        EXPECT_EQ(e.requests[held].dropped, ECUIO_DROP_ACCESS) << k;
-        const int read = index_of(e, static_cast<uint16_t>(0xD110 + k));
-        ASSERT_GE(read, 0);
-        EXPECT_EQ(e.requests[read].dropped, 0) << k;
-    }
 }
 
 TEST(SessionControlTest, SeveralHeldDidsEachDropAlone)

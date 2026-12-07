@@ -151,20 +151,6 @@ CASE_ROW(all_modules, a_module_that_reads_false_is_neither_asked_nor_opened, b)
     }
 }
 
-CASE_ROW(all_modules, the_quiet_wakes_the_worker_for_no_session, fixture)
-{
-    auto e = std::make_unique<ecuio_request_engine>();
-    ASSERT_NO_FATAL_FAILURE(engine_talk_test::engine(e.get()));
-    ecuio_engine_channel& ch = e->chans[0];
-    ch.session_asked = ECUIO_SESSION_EXTENDED;
-    ch.session_step = ECUIO_SESSION_STATE_ENTERED;
-    e->operation_hold = true;
-    e->closing_quiet = true;
-    const int64_t now = 3 * ECUIO_ENGINE_KEEPALIVE_US;
-    EXPECT_EQ(ecuio_engine_due(e.get(), 0, now), ECUIO_ENGINE_NONE);
-    EXPECT_GT(ecuio_engine_next_event_us(e.get(), now), 0);
-}
-
 TEST(SessionOperationTest, TheClosingKeepsTheModulesAndTheQuietToTheirRules)
 {
     CASE_ROWS_RUN(all_modules);

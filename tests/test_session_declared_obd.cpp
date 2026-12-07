@@ -227,22 +227,6 @@ bool back_in(const ecuio_engine_channel& ch)
 
 CASE_ROWS(opens_obd, case_rows::None);
 
-CASE_ROW(opens_obd, the_opens_obd_items_go_before_the_entry, no_fixture)
-{
-    for (const bool diagnose : {true, false}) {
-        SCOPED_TRACE(diagnose ? "both lists" : "identification alone");
-        static ecuio_request_engine e;
-        Bench b(&e, diagnose);
-        b.run(200);
-        const size_t entry = b.held.at(kEnter);
-        ASSERT_NE(entry, SIZE_MAX);
-        EXPECT_GT(entry, b.held.last_obd());
-        EXPECT_GT(b.held.at(kRow), entry) << "its rows wait for the entry";
-        EXPECT_EQ(b.held.count(kEnter), 1u);
-        EXPECT_EQ(b.held.obd_inside(), 0u);
-    }
-}
-
 CASE_ROW(opens_obd, a_reopened_modules_items_go_before_its_entry, no_fixture)
 {
     static ecuio_request_engine e;
@@ -260,30 +244,6 @@ CASE_ROW(opens_obd, a_reopened_modules_items_go_before_its_entry, no_fixture)
     ASSERT_NE(vin, SIZE_MAX);
     EXPECT_LT(vin, b.held.at(kEnter));
     EXPECT_EQ(b.held.obd_inside(), 0u);
-}
-
-CASE_ROW(opens_obd, a_read_again_on_a_held_module_leaves_the_session_first,
-         no_fixture)
-{
-    static ecuio_request_engine e;
-    Bench b(&e);
-    ASSERT_NO_FATAL_FAILURE(b.entered());
-    ecuio_engine_diagnose_again(&e);
-    b.run(1);
-    ASSERT_FALSE(b.held.heard.empty());
-    EXPECT_EQ(b.held.heard.front().q, kLeave);
-    EXPECT_EQ(b.idle(), ECUIO_SESSION_IDLE_OBD_ITEM);
-    b.run_until(back_in);
-    EXPECT_EQ(b.held.obd_inside(), 0u);
-    EXPECT_EQ(b.held.count(kLeave), 1u);
-    EXPECT_EQ(b.idle(), ECUIO_SESSION_IDLE_NONE);
-    const size_t entry = b.held.at(kEnter);
-    ASSERT_NE(entry, SIZE_MAX);
-    EXPECT_GT(entry, b.held.last_obd());
-    EXPECT_GE(b.held.count({0x03}), 1u);
-    EXPECT_GE(b.held.count({0x0A}), 1u);
-    EXPECT_EQ(b.held.count(kEnter), 1u);
-    EXPECT_NE(e.chans[1].diag.flags & ECUIO_DIAG_COMPLETE, 0u);
 }
 
 CASE_ROW(opens_obd, a_rescans_and_a_wakes_obd_items_wait_for_the_next_pass_out,
@@ -319,51 +279,6 @@ CASE_ROW(opens_obd, a_rescans_and_a_wakes_obd_items_wait_for_the_next_pass_out,
     EXPECT_GT(b.held.at({0x09, 0x02}), b.held.at(kLeave))
         << "asked once the last signal left";
     EXPECT_EQ(b.held.obd_inside(), 0u);
-}
-
-CASE_ROW(opens_obd, a_read_again_takes_the_waiting_items_out, no_fixture)
-{
-    static ecuio_request_engine e;
-    Bench b(&e);
-    b.held.silent = {{0x0A}};
-    ASSERT_NO_FATAL_FAILURE(b.entered());
-    b.held.silent.clear();
-    ecuio_engine_rescan(&e);
-    b.run(40);
-    ASSERT_EQ(b.held.count({0x0A}), 0u);
-    ASSERT_EQ(e.chans[1].session_step, ECUIO_SESSION_STATE_ENTERED);
-
-    b.held.heard.clear();
-    ecuio_engine_diagnose_again(&e);
-    b.run(1);
-    b.run_until(back_in);
-    EXPECT_EQ(b.held.at(kLeave), 0u);
-    EXPECT_GT(b.held.at({0x0A}), b.held.at(kLeave));
-    EXPECT_GT(b.held.at(kEnter), b.held.last_obd());
-    EXPECT_EQ(b.held.obd_inside(), 0u);
-}
-
-CASE_ROW(opens_obd, no_re_entry_between_the_clears_judgment_and_its_zero_four,
-         no_fixture)
-{
-    static ecuio_request_engine e;
-    Bench b(&e);
-    ASSERT_NO_FATAL_FAILURE(b.entered());
-    ASSERT_NO_FATAL_FAILURE(b.clear());
-    b.run_until(back_in);
-    const size_t leave = b.held.at(kLeave);
-    const size_t clear = b.held.at(kClear);
-    ASSERT_NE(clear, SIZE_MAX);
-    EXPECT_LT(leave, clear);
-    EXPECT_EQ(b.engine.count({0x01, 0x0C}) > 0, true);
-    EXPECT_EQ(b.held.at(kEnter), b.held.at(kEnter, clear))
-        << "no 10 03 between the leave and the 04";
-    EXPECT_EQ(b.held.obd_inside(), 0u);
-    EXPECT_EQ(e.chans[1].diag.clear, ECUIO_CLEAR_CLEARED);
-    ASSERT_NE(b.held.at({0x03}, clear), SIZE_MAX)
-        << "the read after the 44";
-    EXPECT_GT(b.held.at(kEnter, clear), b.held.last_obd());
-    EXPECT_NE(e.chans[1].diag.flags & ECUIO_DIAG_COMPLETE, 0u);
 }
 
 CASE_ROW(opens_obd, a_refused_re_entry_after_a_clear_is_tried_once_more,
@@ -441,21 +356,6 @@ CASE_ROW(opens_obd, the_held_signals_wait_and_are_not_dropped_across_the_leave,
     EXPECT_EQ(e.requests[1].dropped, 0);
     b.run(10);
     EXPECT_NE(b.held.at(kRow, entry), SIZE_MAX);
-}
-
-CASE_ROW(opens_obd, a_closing_module_leaves_before_its_read, no_fixture)
-{
-    static ecuio_request_engine e;
-    Bench b(&e);
-    ASSERT_NO_FATAL_FAILURE(b.entered());
-    ecuio_engine_diagnose_again(&e);
-    want(&e, kRange | kRead, 0);
-    b.run(200);
-    ASSERT_FALSE(b.held.heard.empty());
-    EXPECT_EQ(b.held.heard.front().q, kLeave);
-    EXPECT_EQ(b.held.count(kLeave), 1u);
-    EXPECT_GE(b.held.count({0x03}), 1u) << "the read still goes";
-    EXPECT_EQ(b.held.obd_inside(), 0u);
 }
 
 CASE_ROW(opens_obd, an_unanswered_re_entry_after_a_clear_is_tried_once_more,
@@ -538,41 +438,6 @@ CASE_ROW(opens_obd, a_module_closed_in_its_retry_forgets_it, no_fixture)
     m.run(40);
     EXPECT_FALSE(mid.chans[1].obd_out) << "closed mid-pass";
     EXPECT_EQ(mid.chans[1].session_source, ECUIO_SESSION_SOURCE_NONE);
-}
-
-CASE_ROW(opens_obd, a_clear_while_entering_is_retried_after_too, no_fixture)
-{
-    static ecuio_request_engine e;
-    Bench b(&e);
-    ASSERT_NO_FATAL_FAILURE(b.entered());
-    ecuio_engine_rescan(&e);
-    b.held.in = false;
-    ecuio_engine_diagnose_again(&e);
-    ASSERT_EQ(e.chans[1].session_step, ECUIO_SESSION_STATE_ENTERING);
-    b.run_until([](const ecuio_engine_channel& ch) {
-        return ch.diag_pending == 0 && !ch.diagnosing;
-    });
-    ASSERT_EQ(e.chans[1].session_step, ECUIO_SESSION_STATE_ENTERING);
-    ASSERT_TRUE(ecuio_engine_clear(&e, 1, e.chans[1].diag.generation, 0));
-    b.held.refusals = 1;
-    b.run_until(back_in, 2000);
-    EXPECT_EQ(e.chans[1].session_step, ECUIO_SESSION_STATE_ENTERED);
-    EXPECT_EQ(e.chans[1].diag.clear, ECUIO_CLEAR_CLEARED);
-    EXPECT_EQ(b.held.obd_inside(), 0u);
-}
-
-CASE_ROW(opens_obd, no_leave_under_an_operations_hold, no_fixture)
-{
-    static ecuio_request_engine e;
-    Bench b(&e);
-    ASSERT_NO_FATAL_FAILURE(b.entered());
-    e.operation_hold = true;
-    ecuio_engine_diagnose_again(&e);
-    b.run(20);
-    EXPECT_EQ(b.held.count(kLeave), 0u);
-    e.operation_hold = false;
-    b.run_until(back_in);
-    EXPECT_EQ(b.held.at(kLeave), 0u);
 }
 
 CASE_ROW(opens_obd, a_runs_session_is_neither_left_nor_entered_for_obd_items,

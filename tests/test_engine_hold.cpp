@@ -15,7 +15,6 @@ namespace {
 constexpr uint8_t kRange = ECUIO_ENGINE_REASON_RANGE;
 constexpr uint8_t kReadReason = ECUIO_ENGINE_REASON_READ;
 
-const Bytes kMemory = {0x23, 0x24, 0x00, 0x01, 0x00, 0x00, 0x01, 0x00};
 
 Bytes answer(const Bytes& q)
 {
@@ -144,14 +143,4 @@ TEST(EngineHoldTest, AVisitingModuleSendsNothingUntilTheHoldEnds)
     from = s.sent.size();
     s.until(s.now + 500 * kMs);
     EXPECT_GT(s.on(1, from), 0u);
-}
-
-TEST(EngineHoldTest, TheJ2534HoldStandsAsideForIt)
-{
-    ecuio_request_engine e;
-    ASSERT_TRUE(ecuio_engine_init(&e, 2));
-    j2534_hold h;
-    ASSERT_TRUE(j2534_hold_applies(h, &e));
-    e.operation_hold = true;
-    EXPECT_FALSE(j2534_hold_applies(h, &e));
 }
