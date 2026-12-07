@@ -1,3 +1,4 @@
+QmlTest.phone 105
 QmlTest.dashboard_pages 85
 QmlTest.driveview 73
 QmlTest.driveview_sheet 64
