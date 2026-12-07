@@ -14,6 +14,7 @@
 
 #include "ecuio/core.h"
 #include "error_detail.h"
+#include "hex.h"
 
 #ifdef _WIN32
 #include "win_utf8.h"
@@ -161,20 +162,6 @@ inline bool parse_decimal(const char*& p, uint64_t* out)
     return true;
 }
 
-inline int hex_digit(char c)
-{
-    if (c >= '0' && c <= '9') {
-        return c - '0';
-    }
-    if (c >= 'A' && c <= 'F') {
-        return c - 'A' + 10;
-    }
-    if (c >= 'a' && c <= 'f') {
-        return c - 'a' + 10;
-    }
-    return -1;
-}
-
 inline bool parse_hex32(const char*& p, uint32_t* out)
 {
     if (p[0] != '0' || (p[1] != 'x' && p[1] != 'X')) {
@@ -183,7 +170,7 @@ inline bool parse_hex32(const char*& p, uint32_t* out)
     p += 2;
     uint32_t v = 0;
     int digits = 0;
-    for (int d; (d = hex_digit(*p)) >= 0; ++p) {
+    for (int d; (d = ecuio_hex::value(*p)) >= 0; ++p) {
         if (++digits > 8) {
             return false;
         }
@@ -215,8 +202,8 @@ inline bool parse_row(const char* line, row* r, ecuio_frame_t* frame, const char
     }
     uint16_t n = 0;
     while (*p != '\0') {
-        const int hi = hex_digit(p[0]);
-        const int lo = hi >= 0 ? hex_digit(p[1]) : -1;
+        const int hi = ecuio_hex::value(p[0]);
+        const int lo = hi >= 0 ? ecuio_hex::value(p[1]) : -1;
         if (lo < 0 || (p[2] != ' ' && p[2] != '\0') ||
             (p[2] == ' ' && p[3] == '\0')) {
             *why = "data isn't hex byte pairs separated by spaces";

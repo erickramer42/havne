@@ -25,7 +25,7 @@
 #ifndef ECUIO_SIM_TIMING_H
 #define ECUIO_SIM_TIMING_H
 
-#include "sim_faults.h" /* ecuio_sim_fault_detail::hex_digit */
+#include "hex.h"
 
 #include <cmath>
 #include <cstddef>
@@ -306,7 +306,7 @@ inline bool reply_id(const char* s, size_t n, uint32_t* id)
     }
     uint32_t v = 0;
     for (size_t i = 1; i < n; ++i) {
-        const int d = ecuio_sim_fault_detail::hex_digit(s[i]);
+        const int d = ecuio_hex::value(s[i]);
         if (d < 0) {
             return false;
         }

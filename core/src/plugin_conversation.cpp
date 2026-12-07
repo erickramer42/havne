@@ -12,6 +12,7 @@
 // (guest_abi.h, wasm_check.h). Nothing here starts the runtime or runs
 // the module.
 
+#include "hex.h"
 #include "plugin_loader.h"
 
 #include "base64.h"
@@ -49,8 +50,7 @@ constexpr size_t kBase64Max = (ecuio_wasm::MODULE_MAX_BYTES + 2) / 3 * 4;
 
 std::string hex2(uint8_t v)
 {
-    static const char digits[] = "0123456789ABCDEF";
-    return {digits[v >> 4], digits[v & 0x0F]};
+    return {ecuio_hex::digit(v >> 4), ecuio_hex::digit(v)};
 }
 
 /* A byte as a manifest writes one: two hex digits, the letters in upper
@@ -58,13 +58,8 @@ std::string hex2(uint8_t v)
 uint8_t byte_of(const Value& v, const std::string& what)
 {
     const std::string& t = text_of(v, 2, 2, what);
-    const auto digit = [](char c) {
-        return (c >= '0' && c <= '9')   ? c - '0'
-               : (c >= 'A' && c <= 'F') ? c - 'A' + 10
-                                        : -1;
-    };
-    const int hi = digit(t[0]);
-    const int lo = digit(t[1]);
+    const int hi = ecuio_hex::value(t[0], true);
+    const int lo = ecuio_hex::value(t[1], true);
     if (hi < 0 || lo < 0) {
         refuse(v, what + " " + q(t) + " takes two hex digits, 0-9 and A-F");
     }

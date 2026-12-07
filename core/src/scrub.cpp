@@ -3,6 +3,7 @@
 // Testing: UNIT: ScrubTest, ScrubMaskTest, ExportTest, FolderExportTest,
 //          HealthTest (test_core)
 
+#include "hex.h"
 #include "scrub.h"
 
 #include "ecuio/recording.h"
@@ -48,20 +49,6 @@ bool vin_char(uint8_t c)
            (c >= 'A' && c <= 'Z' && c != 'I' && c != 'O' && c != 'Q');
 }
 
-int hex_value(uint8_t c)
-{
-    if (c >= '0' && c <= '9') {
-        return c - '0';
-    }
-    if (c >= 'A' && c <= 'F') {
-        return c - 'A' + 10;
-    }
-    if (c >= 'a' && c <= 'f') {
-        return c - 'a' + 10;
-    }
-    return -1;
-}
-
 constexpr uint32_t kVinShaped = ECUIO_EXPORT_LEFT_OUT_VIN_SHAPED + 1;
 
 /* The first form of v in tail and [p, p + n), as the bytes stream: the
@@ -85,7 +72,6 @@ uint32_t search(const values& v, const uint8_t* p, size_t n, std::string& tail)
 
 std::string hex(const std::string& b, bool upper, bool spaced)
 {
-    const char* digits = upper ? "0123456789ABCDEF" : "0123456789abcdef";
     std::string out;
     out.reserve(b.size() * 3);
     for (size_t i = 0; i < b.size(); ++i) {
@@ -93,8 +79,8 @@ std::string hex(const std::string& b, bool upper, bool spaced)
             out += ' ';
         }
         const auto c = static_cast<uint8_t>(b[i]);
-        out += digits[c >> 4];
-        out += digits[c & 0x0F];
+        out += ecuio_hex::digit(c >> 4, upper);
+        out += ecuio_hex::digit(c, upper);
     }
     return out;
 }
@@ -328,7 +314,7 @@ bool check::json_byte(uint8_t c)
         code_ = 0;
         return true;
     }
-    const int d = hex_value(c);
+    const int d = ecuio_hex::value(static_cast<char>(c));
     if (d < 0) {
         escape_ = 0;
         vin_end(escape_at_);
@@ -411,7 +397,7 @@ bool check::shaped(uint64_t from, uint64_t to) const
         }
         letter = letter || (*b >= 'A' && *b <= 'Z');
         digit = digit || (*b >= '0' && *b <= '9');
-        hex = hex && hex_value(*b) >= 0;
+        hex = hex && ecuio_hex::value(static_cast<char>(*b)) >= 0;
     }
     return letter && digit && !hex;
 }

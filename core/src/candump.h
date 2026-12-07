@@ -29,6 +29,7 @@
 #define ECUIO_CANDUMP_H
 
 #include "ecuio/core.h"
+#include "hex.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -59,20 +60,6 @@ struct line {
     uint8_t data[64] = {};
 };
 
-inline int hex_value(char c)
-{
-    if (c >= '0' && c <= '9') {
-        return c - '0';
-    }
-    if (c >= 'A' && c <= 'F') {
-        return c - 'A' + 10;
-    }
-    if (c >= 'a' && c <= 'f') {
-        return c - 'a' + 10;
-    }
-    return -1;
-}
-
 inline bool interface_char(char c)
 {
     return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
@@ -96,8 +83,8 @@ inline bool read_data(const char* p, const char* end, size_t max, line& out,
             ++p;
             continue;
         }
-        const int hi = hex_value(p[0]);
-        const int lo = p + 1 < end ? hex_value(p[1]) : -1;
+        const int hi = ecuio_hex::value(p[0]);
+        const int lo = p + 1 < end ? ecuio_hex::value(p[1]) : -1;
         if (hi < 0 || lo < 0) {
             *why = "the data isn't hex byte pairs";
             return false;
@@ -194,11 +181,11 @@ inline bool parse_line(const char* p, size_t n, line& out, const char** why)
     /* <can_id># */
     const char* id_start = p;
     uint32_t id = 0;
-    while (p < end && hex_value(*p) >= 0) {
+    while (p < end && ecuio_hex::value(*p) >= 0) {
         if (p - id_start == 8) {
             break;
         }
-        id = (id << 4) | static_cast<uint32_t>(hex_value(*p));
+        id = (id << 4) | static_cast<uint32_t>(ecuio_hex::value(*p));
         ++p;
     }
     const size_t id_len = static_cast<size_t>(p - id_start);
@@ -243,7 +230,7 @@ inline bool parse_line(const char* p, size_t n, line& out, const char** why)
             return false;
         }
         ++p;
-        const int f = p < end ? hex_value(*p) : -1;
+        const int f = p < end ? ecuio_hex::value(*p) : -1;
         if (f < 0) {
             *why = "an FD frame's flags aren't one hex digit";
             return false;
@@ -262,7 +249,7 @@ inline bool parse_line(const char* p, size_t n, line& out, const char** why)
     /* _{dlc} after eight bytes, or a remote frame's length */
     const char* data_end = end;
     if (end - p >= 2 && end[-2] == '_') {
-        const int dlc = hex_value(end[-1]);
+        const int dlc = ecuio_hex::value(end[-1]);
         if (dlc < 9) {
             *why = "a DLC after '_' is 9 to F";
             return false;

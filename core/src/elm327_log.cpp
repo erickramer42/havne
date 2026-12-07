@@ -17,6 +17,8 @@
 #include <string>
 #include <vector>
 
+#include "hex.h"
+
 #ifdef _WIN32
 #include <windows.h>
 #include "win_utf8.h"
@@ -350,7 +352,6 @@ void elm327_log_write(elm327_log& log, const char* fmt, ...)
 
 void elm327_log_text(const char* in, size_t n, char* out, size_t cap)
 {
-    static const char digits[] = "0123456789ABCDEF";
     size_t o = 0;
     for (size_t i = 0; i < n; ++i) {
         const unsigned char c = static_cast<unsigned char>(in[i]);
@@ -365,8 +366,8 @@ void elm327_log_text(const char* in, size_t n, char* out, size_t cap)
             }
             out[o++] = '\\';
             out[o++] = 'x';
-            out[o++] = digits[c >> 4];
-            out[o++] = digits[c & 0x0F];
+            out[o++] = ecuio_hex::digit(c >> 4);
+            out[o++] = ecuio_hex::digit(c);
         }
     }
     if (cap > 0) {

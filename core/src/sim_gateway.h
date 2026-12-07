@@ -12,7 +12,8 @@
 #ifndef ECUIO_SIM_GATEWAY_H
 #define ECUIO_SIM_GATEWAY_H
 
-#include "sim_faults.h"   /* ecuio_sim_fault_detail::hex_digit */
+#include "hex.h"
+#include "sim_faults.h"   /* ecuio_sim_faults_for */
 #include "sim_security.h" /* ecuio_sim_keying */
 
 #include <cstddef>
@@ -144,7 +145,7 @@ inline bool id_of(const char* s, size_t n, uint32_t* out)
         return false;
     }
     for (size_t i = 0; i < n; ++i) {
-        const int v = ecuio_sim_fault_detail::hex_digit(s[i]);
+        const int v = ecuio_hex::value(s[i]);
         if (v < 0) {
             return false;
         }
@@ -160,8 +161,8 @@ inline bool byte_of(const char* s, size_t n, uint8_t* out)
     if (n != 2) {
         return false;
     }
-    const int hi = ecuio_sim_fault_detail::hex_digit(s[0]);
-    const int lo = ecuio_sim_fault_detail::hex_digit(s[1]);
+    const int hi = ecuio_hex::value(s[0]);
+    const int lo = ecuio_hex::value(s[1]);
     if (hi < 0 || lo < 0) {
         return false;
     }

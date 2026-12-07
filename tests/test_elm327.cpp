@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "elm327_protocol.h" /* core/src */
+#include "hex.h"             /* core/src */
 #include "elm327_tcp.h"      /* core/src: a WiFi adapter's address */
 #include "request_engine.h"  /* core/src: replies reaching the engine */
 
@@ -39,8 +40,8 @@ std::string hex_of(const uint8_t* d, size_t n)
 {
     std::string s;
     for (size_t i = 0; i < n; ++i) {
-        s += elm327_hex_digit(d[i] >> 4);
-        s += elm327_hex_digit(d[i]);
+        s += ecuio_hex::digit(d[i] >> 4);
+        s += ecuio_hex::digit(d[i]);
         if (i + 1 < n) {
             s += ' ';
         }
@@ -52,7 +53,7 @@ std::string message_text(const isotp_message& m)
 {
     std::string id;
     for (int d = 2; d >= 0; --d) {
-        id += elm327_hex_digit(m.id >> (4 * d));
+        id += ecuio_hex::digit(m.id >> (4 * d));
     }
     return id + ": " + hex_of(m.data, m.len);
 }

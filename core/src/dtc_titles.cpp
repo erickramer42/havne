@@ -12,6 +12,7 @@
 
 #include "diagnostics.h"
 #include "dtc_titles_table.h"
+#include "hex.h"
 
 #include <cstddef>
 
@@ -36,17 +37,6 @@ constexpr bool table_ok()
 static_assert(table_ok(), "dtc_titles_table.h: codes sorted and unique, "
                           "every title text");
 
-constexpr int hex_value(char c)
-{
-    if (c >= '0' && c <= '9') {
-        return c - '0';
-    }
-    if (c >= 'A' && c <= 'F') {
-        return c - 'A' + 10;
-    }
-    return -1;
-}
-
 } // namespace
 
 extern "C" {
@@ -69,7 +59,7 @@ ecuio_status_t ecuio_dtc_parse(const char* text, uint16_t* out)
     }
     unsigned value = static_cast<unsigned>(letter) << 14;
     for (int i = 1; i <= 4; ++i) {
-        const int v = hex_value(text[i]);
+        const int v = ecuio_hex::value(text[i], true);
         // The first digit has two bits: 0-3
         if (v < 0 || (i == 1 && v > 3)) {
             return ECUIO_ERR_INVALID_ARGUMENT;
@@ -120,19 +110,18 @@ ecuio_status_t ecuio_dtc_format_uds(uint32_t code, uint8_t format, char* out,
     if (out_cap < ECUIO_DTC_UDS_TEXT_LEN) {
         return ECUIO_ERR_INVALID_ARGUMENT;
     }
-    static const char kHex[] = "0123456789ABCDEF";
     if (ecuio_dtc_uds_is_j2012(format)) {
         ecuio_dtc_text(static_cast<uint16_t>((code >> 8) & 0xFFFFu), out);
         out[5] = '-';
-        out[6] = kHex[(code >> 4) & 0xFu];
-        out[7] = kHex[code & 0xFu];
+        out[6] = ecuio_hex::digit(code >> 4);
+        out[7] = ecuio_hex::digit(code);
         out[8] = '\0';
         return ECUIO_OK;
     }
     out[0] = '0';
     out[1] = 'x';
     for (int i = 0; i < 6; ++i) {
-        out[2 + i] = kHex[(code >> (4 * (5 - i))) & 0xFu];
+        out[2 + i] = ecuio_hex::digit((code >> (4 * (5 - i))) & 0xFu);
     }
     out[8] = '\0';
     return ECUIO_OK;

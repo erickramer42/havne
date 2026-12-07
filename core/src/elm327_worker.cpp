@@ -10,6 +10,7 @@
 #include "bounded_text.h"
 #include "elm327_transport.h"
 
+#include "hex.h"
 #include "request_setup.h"
 #include "request_conversation.h"
 #include "request_turns.h"
@@ -74,25 +75,13 @@ bool logging(const transport* t)
     return elm327_log_is_open(t->log) && (!t->in_ask || t->log.requests);
 }
 
-/* A hex digit's value, or -1 */
-int hex_value(char c)
-{
-    if (c >= '0' && c <= '9') {
-        return c - '0';
-    }
-    if (c >= 'A' && c <= 'F') {
-        return c - 'A' + 10;
-    }
-    return c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1;
-}
-
 /* Whether sent's reply is cut from the log, and its own form there: a
  * security access's "27NN" and its key's length (and SHA-256 when long); a
  * memory read's (23, 36) whole, since only its reply holds the module's bytes */
 void cut_command(transport* t, const char* sent)
 {
-    const int s1 = hex_value(sent[0]);
-    const int s2 = s1 < 0 ? -1 : hex_value(sent[1]);
+    const int s1 = ecuio_hex::value(sent[0]);
+    const int s2 = s1 < 0 ? -1 : ecuio_hex::value(sent[1]);
     t->cut_memory =
         s2 >= 0 && ecuio_memory_request(static_cast<uint8_t>(s1 << 4 | s2));
     t->cutting = t->cut_memory || (sent[0] == '2' && sent[1] == '7');
@@ -105,8 +94,8 @@ void cut_command(transport* t, const char* sent)
     uint8_t pdu[ELM327_CMD_MAX / 2] = {};
     size_t n = 0;
     for (; n < sizeof pdu; ++n) {
-        const int hi = hex_value(sent[2 * n]);
-        const int lo = hi < 0 ? -1 : hex_value(sent[2 * n + 1]);
+        const int hi = ecuio_hex::value(sent[2 * n]);
+        const int lo = hi < 0 ? -1 : ecuio_hex::value(sent[2 * n + 1]);
         if (lo < 0) {
             break;
         }

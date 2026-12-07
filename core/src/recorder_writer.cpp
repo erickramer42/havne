@@ -12,6 +12,7 @@
 
 #include "bounded_text.h"
 #include "access_cut.h"
+#include "hex.h"
 #include "recorder_impl.h"
 #include "recorder_text.h"
 #include "recording_rows.h"
@@ -371,7 +372,6 @@ void ecuio_recorder::take_timing(const uint8_t* body, size_t size)
     std::snprintf(at, sizeof at, "%llu.%03llu",
                   static_cast<unsigned long long>(ms / 1000),
                   static_cast<unsigned long long>(ms % 1000));
-    static const char kHex[] = "0123456789ABCDEF";
     for (uint32_t i = 0; i < tb.rows && i < ECUIO_PROFILE_MAX_REQUESTS;
          ++i) {
         const size_t off = sizeof tb + i * sizeof(ecuio_request_timing_t);
@@ -397,8 +397,8 @@ void ecuio_recorder::take_timing(const uint8_t* body, size_t size)
             if (k > 0) {
                 latency_out += ' ';
             }
-            latency_out += kHex[r.request[k] >> 4];
-            latency_out += kHex[r.request[k] & 0x0F];
+            latency_out += ecuio_hex::digit(r.request[k] >> 4);
+            latency_out += ecuio_hex::digit(r.request[k]);
         }
         for (uint32_t n : {r.answered, r.refused, r.timeouts, r.packed}) {
             latency_out += ',';

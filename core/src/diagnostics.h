@@ -8,6 +8,7 @@
 #define ECUIO_DIAGNOSTICS_H
 
 #include "ecuio/core.h"
+#include "hex.h"
 
 #include <stdint.h>
 
@@ -73,12 +74,11 @@ inline const ecuio_monitor_def* ecuio_monitor_find(uint8_t id,
 inline void ecuio_dtc_text(uint16_t code, char out[6])
 {
     static const char kLetter[] = "PCBU";
-    static const char kHex[] = "0123456789ABCDEF";
     out[0] = kLetter[code >> 14];
-    out[1] = kHex[(code >> 12) & 0x3u];
-    out[2] = kHex[(code >> 8) & 0xFu];
-    out[3] = kHex[(code >> 4) & 0xFu];
-    out[4] = kHex[code & 0xFu];
+    out[1] = ecuio_hex::digit((code >> 12) & 0x3u);
+    out[2] = ecuio_hex::digit(code >> 8);
+    out[3] = ecuio_hex::digit(code >> 4);
+    out[4] = ecuio_hex::digit(code);
     out[5] = '\0';
 }
 

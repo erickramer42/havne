@@ -6,6 +6,7 @@
 // manifest's "operations" read and judged into plans (operation_plan.h),
 // and their getters. A plan is data: nothing here sends or runs one.
 
+#include "hex.h"
 #include "operation_plan.h"
 #include "plugin_loader.h"
 #include "sha256.h"
@@ -290,19 +291,12 @@ void read_kernel(const Value& v, ecuio_operation::kernel& k)
     }
 }
 
-int hex_digit(char c)
-{
-    return (c >= '0' && c <= '9')   ? c - '0'
-           : (c >= 'a' && c <= 'f') ? c - 'a' + 10
-                                    : -1;
-}
-
 void read_sha(const Value& sha, const std::string& what, uint8_t* out)
 {
     const std::string& t = text_of(sha, 64, 64, what + "'s sha256");
     for (size_t i = 0; i < 32; ++i) {
-        const int hi = hex_digit(t[2 * i]);
-        const int lo = hex_digit(t[2 * i + 1]);
+        const int hi = ecuio_hex::value(t[2 * i], false);
+        const int lo = ecuio_hex::value(t[2 * i + 1], false);
         if (hi < 0 || lo < 0) {
             refuse(sha, what + "'s sha256 takes 64 of 0-9 and a-f");
         }

@@ -5,6 +5,7 @@
 // A computed signal's expression (signal_expr.h): the compiler, obd2's
 // keys as an expression names them, and the chain rules.
 
+#include "hex.h"
 #include "signal_expr.h"
 
 #include "ecuio/signals.h"
@@ -667,10 +668,9 @@ std::string obd2_key_of(const ecuio_signal_set_t* base, uint32_t index)
             }
         }
     }
-    static const char kHex[] = "0123456789abcdef";
     std::string key = "pid_";
-    key += kHex[pid >> 4];
-    key += kHex[pid & 0xFu];
+    key += ecuio_hex::digit(pid >> 4, false);
+    key += ecuio_hex::digit(pid, false);
     if (field != 0) {
         key += '_';
         key += static_cast<char>('0' + field);

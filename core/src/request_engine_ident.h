@@ -10,6 +10,7 @@
 #ifndef ECUIO_REQUEST_ENGINE_IDENT_H
 #define ECUIO_REQUEST_ENGINE_IDENT_H
 
+#include "hex.h"
 #include "request_engine_state.h"
 
 /* What identification asks each channel's ECU (ADR-0021), in this
@@ -208,7 +209,6 @@ inline uint8_t ecuio_identity_format(const uint8_t* data, uint32_t len,
             --w;
         }
     } else {
-        static const char kHex[] = "0123456789ABCDEF";
         for (uint32_t i = 0; i < len; ++i) {
             const uint32_t need = (w == 0) ? 2u : 3u;
             if (w + need > room) {
@@ -217,8 +217,8 @@ inline uint8_t ecuio_identity_format(const uint8_t* data, uint32_t len,
             if (w > 0) {
                 out[w++] = ' ';
             }
-            out[w++] = kHex[data[i] >> 4];
-            out[w++] = kHex[data[i] & 0x0F];
+            out[w++] = ecuio_hex::digit(data[i] >> 4);
+            out[w++] = ecuio_hex::digit(data[i]);
         }
     }
     out[w] = '\0';

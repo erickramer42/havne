@@ -11,6 +11,8 @@
 #ifndef ECUIO_SIM_FAULTS_H
 #define ECUIO_SIM_FAULTS_H
 
+#include "hex.h"
+
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -187,20 +189,6 @@ inline bool kind_of(const char* s, size_t n, ecuio_sim_fault_kind* k)
     return false;
 }
 
-inline int hex_digit(char c)
-{
-    if (c >= '0' && c <= '9') {
-        return c - '0';
-    }
-    if (c >= 'a' && c <= 'f') {
-        return c - 'a' + 10;
-    }
-    if (c >= 'A' && c <= 'F') {
-        return c - 'A' + 10;
-    }
-    return -1;
-}
-
 /* One item, <fault>:<n>[@<reply ID>], into *out, *aimed when it names a
  * module; false for any other shape */
 inline bool parse_item(const char* s, size_t n, ecuio_sim_aim* out, bool* aimed)
@@ -235,7 +223,7 @@ inline bool parse_item(const char* s, size_t n, ecuio_sim_aim* out, bool* aimed)
     uint32_t id = 0;
     size_t hex = 0;
     for (++at; at < n; ++at, ++hex) {
-        const int v = hex_digit(s[at]);
+        const int v = ecuio_hex::value(s[at]);
         if (v < 0 || hex == 3) {
             return false;
         }
@@ -311,7 +299,7 @@ inline bool ecuio_sim_parse_pending_ms(const char* text, size_t len,
     uint32_t sid = 0;
     const size_t digits = at < len ? len - at - 1 : 0;
     for (size_t i = at + 1; i < len; ++i) {
-        const int v = ecuio_sim_fault_detail::hex_digit(text[i]);
+        const int v = ecuio_hex::value(text[i]);
         sid = v < 0 ? 0x100u : sid * 16 + static_cast<uint32_t>(v);
     }
     if (at == 0 || ms < ECUIO_SIM_PENDING_US / 1000 ||
