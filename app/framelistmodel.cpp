@@ -263,15 +263,6 @@ quint64 FrameListModel::newestTimestampUs() const
     return m_ring[(m_oldest + static_cast<size_t>(m_count - 1)) % m_ring.size()].timestampUs;
 }
 
-size_t FrameListModel::spilledBytesForTesting() const
-{
-    size_t bytes = 0;
-    for (const Row& r : m_ring) {
-        bytes += r.spill.capacity();
-    }
-    return bytes;
-}
-
 void FrameListModel::setNewestFirst(bool newestFirst)
 {
     if (m_newestFirst == newestFirst) return;

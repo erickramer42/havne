@@ -266,14 +266,6 @@ inline void left(run& r)
     }
 }
 
-inline bool data_over(const run& r)
-{
-    const size_t steps = r.p->steps.size();
-    return r.at == run_stage::closing || r.at == run_stage::done ||
-           r.step >= steps ||
-           (r.step + 1 == steps && r.at == run_stage::upload_exit);
-}
-
 /* A flash's identifiers before its own session */
 inline bool may_go_unread(const run& r)
 {

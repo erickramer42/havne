@@ -74,15 +74,10 @@ struct BridgeState
     // so the last frames' values, queued behind their frames, are in by then
     bool m_replaySettling = false;
     bool m_replayFinished = false;
-    // The machine's slept count at the last tick (ADR-0033), and the
-    // test seam's addition to it
+    // The machine's slept count at the last tick (ADR-0033)
     uint64_t m_sleptUs = 0;
-    uint64_t m_sleptAddedForTesting = 0;
     bool m_failRecorderFolderForTesting = false;
-    uint64_t sleptUs() const
-    {
-        return ecuio_clock_slept_us() + m_sleptAddedForTesting;
-    }
+    uint64_t sleptUs() const { return ecuio_clock_slept_us(); }
 
     // The model's batch for one tick: each signal's window
     std::vector<SignalListModel::WindowValue> m_stagingBuffer;
