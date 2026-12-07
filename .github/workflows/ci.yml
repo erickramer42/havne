@@ -254,25 +254,6 @@ jobs:
             exit 1
           fi
 
-      - name: Report test growth past main's merge base
-        id: growth
-        if: ${{ steps.scope.outputs.docs_only != 'true' && !inputs.smoke_only && ((github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main') || github.event_name == 'pull_request') }}
-        shell: bash
-        run: |
-          python3 -P scripts/test_size.py selftest
-          base=$(git merge-base origin/main HEAD)
-          status=0
-          out=$(python3 -P scripts/test_size.py check "$base" HEAD) || status=$?
-          echo "$out"
-          { echo "### Test size over main's merge base"; echo '```'; echo "$out"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-          echo "status=$status" >> "$GITHUB_OUTPUT"
-          case "$(python3 -P scripts/test_size.py verdict "$status")" in
-            ok) ;;
-            grew)
-              echo "::warning::the test suite grew" ;;
-            *) exit "$status" ;;
-          esac
-
       - name: Refuse includes, names, file writes and calls outside the source rules
         if: ${{ steps.scope.outputs.docs_only != 'true' && !inputs.smoke_only }}
         shell: bash

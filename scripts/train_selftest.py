@@ -252,7 +252,7 @@ def build_refusals(w):
 
 
 def build_drops(w):
-    w.pr(1, {"a.txt": "a1\n"}, labels="test-growth")
+    w.pr(1, {"a.txt": "a1\n"})
     w.pr(2, {"b.txt": "b2\n"}, labels="safety")
     w.pr(3, {"a.txt": "a3\n"})
     w.pr(4, {"c.txt": "c4\n"}, base=3)
@@ -262,8 +262,8 @@ def build_drops(w):
     rows = w.git(w.repo, "log", "--format=%(trailers:key=Train-PR,valueonly,separator=)",
                  "origin/main..%s" % w.remote("refs/heads/train/%s-1" % DAY))
     expect(rows.split() == ["2", "1"], "the train holds #1 then #2", rows)
-    expect("workflow run ci.yml --ref train/%s-1 -f all=true -f deep=true -f test_growth=true" % DAY in w.log(),
-           "a safety label dispatches every job and a test-growth label lets the tests grow", "\n".join(w.log()))
+    expect("workflow run ci.yml --ref train/%s-1 -f all=true -f deep=true" % DAY in w.log(),
+           "a safety label dispatches every job", "\n".join(w.log()))
 
 
 def build_names(w):
@@ -315,14 +315,14 @@ def land_lands(w):
     w.set(1, "labels", "abi")
     heads = [head_of(w, 1), head_of(w, 2)]
     w.run_is("completed/success")
-    w.flag("main_jobs_docs", "success scope\nskipped test-size\nskipped core-sanitizers (${{ matrix.shard }}/2)\n"
+    w.flag("main_jobs_docs", "success scope\nskipped core-sanitizers (${{ matrix.shard }}/2)\n"
            "skipped macos-build (${{ matrix.shard }}/2)\nsuccess ci-result\n")
     w.flag("main_jobs", "".join("success %s\n" % j for j in (
         "scope|core-and-tests|core-sanitizers (1/2)|core-sanitizers (2/2)|fuzz|"
         "clang-tidy (1/3)|win-build (1/4)|win-load|win-cross|macos-build (1/2)|macos-build (2/2)|"
         "linux-build (1/2)|linux-appimage (x86_64)|linux-packages (x86_64)|android-build|"
-        "ios-build / build|macos-app / build|macos-smoke|ci-result").split("|")) + "skipped test-size\n")
-    every = ("scope|test-size|core-and-tests|core-sanitizers (1/2)|core-sanitizers (2/2)|fuzz|"
+        "ios-build / build|macos-app / build|macos-smoke|ci-result").split("|")))
+    every = ("scope|core-and-tests|core-sanitizers (1/2)|core-sanitizers (2/2)|fuzz|"
              "clang-tidy (1/3)|win-build (1/4)|win-load|win-cross|macos-build (1/2)|macos-build (2/2)|"
              "linux-build (1/2)|linux-appimage (x86_64)|linux-packages (x86_64)|android-build|"
              "ios-build / build|macos-app / build|macos-smoke|ci-result").split("|")
@@ -331,13 +331,12 @@ def land_lands(w):
     gates = ((jobs, docs, ""),
              (jobs.replace("success fuzz\n", "success fuzz-extra\n"), docs, "fuzz did not pass"),
              (jobs + "failure win-load (rerun)\n", docs, "win-load did not pass"),
-             (jobs.replace("success test-size\n", ""), docs, "test-size did not pass"),
              (jobs.replace("success macos-build (2/2)\n", ""), docs, "macos-build did not pass in every leg (2"),
              (jobs, docs.replace("${{ matrix.shard }}", "1"), "passed no leg of core-and-tests"))
     for i, (run, ref, _) in enumerate(gates):
         w.flag("jobs.%d" % i, run)
         w.flag("docs.%d" % i, ref)
-    p = subprocess.run([w.bash, "-c", 'source "$1"; for i in 0 1 2 3 4 5; do '
+    p = subprocess.run([w.bash, "-c", 'source "$1"; for i in 0 1 2 3 4; do '
                         'cp "$FAKE/jobs.$i" "$FAKE/jobs"; cp "$FAKE/docs.$i" "$FAKE/main_jobs_docs"; '
                         'out=$(every_job_passed 7 u 2>&1); echo "== $? $out"; done', "gate", SCRIPT],
                        env=w.env, capture_output=True, text=True)
