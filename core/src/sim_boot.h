@@ -2,9 +2,11 @@
 #define ECUIO_SIM_BOOT_H
 
 #include "sim_flash.h"
+#include "sim_restart.h"
 
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 
 /* every number made up; the counts after on are faults= */
 struct ecuio_sim_boot {
@@ -23,11 +25,17 @@ struct ecuio_sim_boot {
     int64_t until_us = 0;
     int64_t entered_us = 0;
     bool lost = false; /* another module's: it heard a bootloader's 10 82 */
+    ecuio_sim_restart restart;
+    int64_t held_us = -1;
+    int64_t left_us = -1;
+    int64_t judged_back_us = -1;
+    bool stored = false;
 };
 
 /* U0100, lost communication with the engine ECU (SAE J2012), confirmed */
 constexpr uint32_t ECUIO_SIM_LOST_CODE = 0xC10000;
 constexpr uint8_t ECUIO_SIM_LOST_STATUS = 0x09;
+constexpr uint32_t ECUIO_SIM_RETURN_CODE = 0xC40200;
 
 namespace ecuio_sim_boot_detail {
 
@@ -51,6 +59,24 @@ inline bool word(const char* text, size_t n, ecuio_sim_boot* out)
     }
     if (number_after(text, n, "early", 0, 10000, &v)) {
         out->early_us = int64_t{v} * 1000;
+        return true;
+    }
+    if (n == 9 && std::memcmp(text, "norestart", 9) == 0) {
+        out->restart.on = true;
+        out->restart.never = true;
+        return true;
+    }
+    if (number_after(text, n, "restart", 0, 60000, &v)) {
+        out->restart.on = true;
+        out->restart.up_us = int64_t{v} * 1000;
+        return true;
+    }
+    if (number_after(text, n, "down", 1, 60000, &v)) {
+        out->restart.down_us = int64_t{v} * 1000;
+        return true;
+    }
+    if (number_after(text, n, "short", 1, 10000, &v)) {
+        out->restart.short_us = int64_t{v} * 1000;
         return true;
     }
     return number_after(text, n, "p2", 1, 65535, &out->p2_ms) ||

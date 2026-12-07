@@ -52,6 +52,7 @@ struct flash_run {
     uint8_t nrc = 0;
     bool floor = false;
     bool asked = false;
+    bool erase_sent = false;
     bool canceled = false;
     bool open = false;
     bool journal_due = true;
@@ -99,26 +100,14 @@ inline const uint8_t* flash_image(const plan& p, const uint8_t* source,
                              : p.steps[f.step].blob.data() + f.offset;
 }
 
-/* The sectors to write: each whose image differs from current (the
- * images' bytes end to end, as a copy of them holds), every one with
- * no current, or with a dfi that isn't plain */
-inline uint32_t flash_select(const plan& p, const uint8_t* current,
-                             flash_sector* out, const uint8_t* source = nullptr)
+/* The sectors to write: every one of the plan's that its images hold */
+inline uint32_t flash_select(const plan& p, flash_sector* out)
 {
-    bool plain = current != nullptr;
-    for (const step& s : p.steps) {
-        plain = plain && s.dfi == 0;
-    }
     uint32_t n = 0;
     for (const sector& c : p.writes.sectors) {
         flash_sector f;
         uint64_t flat = 0;
-        if (!flash_locate(p, c, &f, &flat)) {
-            continue;
-        }
-        const uint8_t* img = flash_image(p, source, f);
-        if (!plain || std::memcmp(img, current + flat,
-                                  static_cast<size_t>(c.bytes)) != 0) {
+        if (flash_locate(p, c, &f, &flat)) {
             out[n++] = f;
         }
     }
@@ -126,13 +115,13 @@ inline uint32_t flash_select(const plan& p, const uint8_t* current,
 }
 
 inline void flash_begin(flash_run& r, const plan& p, uint32_t wire_max,
-                        const uint8_t* current, const uint8_t* source = nullptr)
+                        const uint8_t* source = nullptr)
 {
     r = flash_run{};
     r.p = &p;
     r.source = source;
     r.wire_max = wire_max < kFlashWireMost ? wire_max : kFlashWireMost;
-    r.chosen = flash_select(p, current, r.sectors, source);
+    r.chosen = flash_select(p, r.sectors);
     r.at = r.chosen == 0 ? flash_stage::check : flash_stage::erase;
 }
 
@@ -365,6 +354,11 @@ inline void flash_refused_block(flash_run& r, uint8_t nrc)
 inline bool flash_moves_floor(const flash_run& r)
 {
     return r.at == flash_stage::erase || r.at == flash_stage::open;
+}
+
+inline bool flash_erase_out(const flash_run& r)
+{
+    return r.floor || r.erase_sent;
 }
 
 /* An answer to the request that is out */

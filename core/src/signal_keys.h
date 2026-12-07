@@ -2,7 +2,7 @@
 //             header-only; no platform headers
 // Testing: UNIT: SignalKeysTest (test_signals)
 //
-// The one rule for a signal a person names (ADR-0065 section 9), over
+// The one rule for a signal a person names (ADR-0065), over
 // anything that has keys and names: a set's defs (ecuio_signal_set_find)
 // and a recording's signals.
 
@@ -11,6 +11,7 @@
 
 #include "ecuio/core.h"
 #include "ecuio/signals.h"
+#include "bounded_text.h"
 #include "error_detail.h"
 
 #include <cstdint>
@@ -92,13 +93,8 @@ ecuio_status_t find(uint32_t count, KeyOf key_of, NameOf name_of,
             continue;
         }
         const std::string_view key = key_of(i);
-        const int n = std::snprintf(list + at, sizeof list - at, "%s%.*s",
-                                    listed > 0 ? ", " : "",
-                                    static_cast<int>(key.size()), key.data());
-        if (n < 0 || static_cast<size_t>(n) >= sizeof list - at) {
-            break;
-        }
-        at += static_cast<size_t>(n);
+        ecuio_append_text(list, sizeof list, at, "%s%.*s", listed > 0 ? ", " : "",
+                          static_cast<int>(key.size()), key.data());
         ++listed;
     }
     if (named > listed) {

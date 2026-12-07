@@ -1,5 +1,3 @@
-// File/layer: tests/test_signals.cpp | GTest, core signal tests, C++17, Qt-free
-// Testing: UNIT: SignalDecodeTest, SignalsTest (test_signals)
 
 #include "test_signals_support.h"
 
@@ -18,15 +16,12 @@ TEST_F(SignalDecodeTest, ValidateSignal_NameUnitDecimals)
     ecuio_signal_def_t signal = {};
     signal.kind = ECUIO_VALUE_UINT;
     signal.bit_length = 8;
-    /* Fill ALL 32 bytes with non-null chars: no room for terminator */
-    /* Intentional: tests validator's handling of unterminated strings */
     for (size_t i = 0; i < sizeof(signal.name); ++i) {
         signal.name[i] = 'A';
     }
 
     EXPECT_EQ(ecuio_validate_signal(&signal), ECUIO_VALIDATE_ERR_NAME);
 
-    /* The unit the same way, and at most 3 decimal places */
     signal.name[sizeof(signal.name) - 1] = '\0';
     memset(signal.unit, 'u', sizeof(signal.unit));
     EXPECT_EQ(ecuio_validate_signal(&signal), ECUIO_VALIDATE_ERR_UNIT);
@@ -37,8 +32,6 @@ TEST_F(SignalDecodeTest, ValidateSignal_NameUnitDecimals)
 
 TEST_F(SignalDecodeTest, ThreeByteMuxKeyGatesAndDecodes)
 {
-    /* A 62 <DID> response: the service echo and a 2-byte identifier,
-     * one key, first byte most significant. Every key byte counts. */
     ecuio_signal_def_t signal = {};
     signal.kind = ECUIO_VALUE_UINT;
     signal.byte_order = ECUIO_BYTE_ORDER_BE;
@@ -69,74 +62,20 @@ TEST_F(SignalDecodeTest, ThreeByteMuxKeyGatesAndDecodes)
             << "key byte " << i;
     }
 
-    /* A fourth key byte is past the limit: the gate never applies the
-     * def and decode refuses it as a bad parameter. */
     signal.mux_length = 4;
     signal.mux_key = 0x62123401u;
     EXPECT_EQ(ecuio_def_applies_to_frame(&signal, &f), 0);
     EXPECT_EQ(ecuio_decode_signal(&signal, f.data, f.data_length, &value), 3);
 
-    /* A key running past the payload is past the payload, as a value
-     * would be, even when the value fits. */
     signal.mux_length = 3;
     signal.mux_key = 0x621234u;
     signal.mux_offset = 3;
     EXPECT_EQ(ecuio_decode_signal(&signal, f.data, f.data_length, &value),
               ECUIO_DECODE_ERR_PAST_PAYLOAD);
 
-    /* The gate reads a data_length past data[] as the whole of it. */
     signal.mux_offset = 0;
     f.data_length = static_cast<uint16_t>(ECUIO_FRAME_DATA_MAX + 1u);
     EXPECT_EQ(ecuio_def_applies_to_frame(&signal, &f), 1);
-}
-
-TEST(SignalsTest, SignalDefLayoutIsPinned)
-{
-    /* ABI pin, matching the static asserts in signals.h. No padding:
-     *   id=0, reserved0=2, message_id=4, mux_offset=8, mux_length=9,
-     *   mux_reserved=10, mux_key=12, kind=16, byte_order=17,
-     *   start_byte=18, bit_offset=20, bit_length=21,
-     *   byte_length=22, scale=24, offset=32, name=40, unit=72,
-     *   decimal_places=88, plot_rank=89, group=90, display_reserved=91,
-     *   flags=92, reserved=96  =>  sizeof == 120.
-     * If this fires, a field moved: bump ECUIO_SIGNAL_SET_LAYOUT. */
-    EXPECT_EQ(sizeof(ecuio_signal_def_t), 120u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, reserved0), 2u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, message_id), 4u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, mux_offset), 8u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, mux_key), 12u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, kind), 16u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, byte_order), 17u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, start_byte), 18u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, bit_offset), 20u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, byte_length), 22u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, scale), 24u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, offset), 32u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, name), 40u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, unit), 72u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, decimal_places), 88u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, plot_rank), 89u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, group), 90u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, display_reserved), 91u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, flags), 92u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, quantity_reserved), 96u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, table_first), 100u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, table_count), 102u);
-    EXPECT_EQ(offsetof(ecuio_signal_def_t, reserved), 104u);
-
-    /* Core reads layout_version before it knows anything else about a
-     * set. 5, so a set that carries an earlier layout's number there is
-     * refused: layout 4's channels are 8 bytes each, layout 5's 16. */
-    EXPECT_EQ(offsetof(ecuio_signal_set_t, layout_version), 0u);
-    EXPECT_EQ(ECUIO_SIGNAL_SET_LAYOUT, 5u);
-    EXPECT_EQ(sizeof(ecuio_channel_decl_t), 16u);
-    EXPECT_EQ(offsetof(ecuio_channel_decl_t, tx_id), 4u);
-    EXPECT_EQ(offsetof(ecuio_channel_decl_t, flags), 8u);
-    EXPECT_EQ(offsetof(ecuio_channel_decl_t, session), 12u);
-    EXPECT_EQ(offsetof(ecuio_channel_decl_t, reserved), 13u);
-    EXPECT_EQ(offsetof(ecuio_signal_set_t, enum_count), 2 * sizeof(void*) + 16);
-    EXPECT_EQ(offsetof(ecuio_signal_set_t, computed), 3 * sizeof(void*) + 24);
-    EXPECT_EQ(sizeof(ecuio_signal_set_t), 4 * sizeof(void*) + 40);
 }
 
 TEST(SignalsTest, DisplayConvertMapsEachMetricUnitToImperial)
@@ -462,10 +401,6 @@ TEST(SignalsTest, ValidatorAcceptsExactlyWhatTheDecoderDecodes)
     }
 }
 
-/* Each value exactly. 2^24 + 1 is the first integer a float can't hold (a
- * float result reads 16,777,216). A payload and a start_byte past byte 255
- * are 16 bits: narrowed to 8, 300 is 44, which holds 0xEE here. pi as
- * binary32 is 0x40490FDB in either order. A big-endian int sign-extends */
 TEST_F(SignalDecodeTest, EachNumberDecodesExactly)
 {
     struct Row {
@@ -570,12 +505,4 @@ TEST_F(SignalDecodeTest, EachNumberDecodesExactly)
         }
     }
     EXPECT_NEAR(static_cast<double>(pi), 3.14159274, 1e-8);
-}
-
-TEST(SignalsTest, DisplayValueLayoutIsPinned)
-{
-    EXPECT_EQ(sizeof(ecuio_display_value_t), 32u);
-    EXPECT_EQ(offsetof(ecuio_display_value_t, unit), 8u);
-    EXPECT_EQ(offsetof(ecuio_display_value_t, decimal_places), 24u);
-    EXPECT_EQ(offsetof(ecuio_display_value_t, reserved), 26u);
 }

@@ -63,6 +63,59 @@ inline void warning_line(Line& l, const char* word, const std::string& words)
     l.ch('}');
 }
 
+inline const char* caused_word(uint32_t outcome)
+{
+    switch (outcome) {
+    case ECUIO_OPERATION_CODE_CLEARED:
+        return "cleared";
+    case ECUIO_OPERATION_CODE_LEFT:
+        return "left";
+    case ECUIO_OPERATION_CODE_NO_CONSENT:
+        return "no_consent";
+    case ECUIO_OPERATION_CODE_SILENT_AFTER:
+        return "not_read_after";
+    case ECUIO_OPERATION_CODE_NOT_JUDGED:
+        return "not_judged";
+    case ECUIO_OPERATION_CODE_STORED:
+        return "stored";
+    default:
+        return "unknown";
+    }
+}
+
+inline void caused_line(Line& l, const ecuio_operation_code_t& c)
+{
+    l.raw("{\"type\":\"caused\"");
+    l.key("rx");
+    l.hex_id(c.rx);
+    l.key("outcome");
+    const char* w = caused_word(c.outcome);
+    l.string(w, std::strlen(w));
+    if (c.outcome != ECUIO_OPERATION_CODE_SILENT_AFTER &&
+        c.outcome != ECUIO_OPERATION_CODE_NOT_JUDGED) {
+        char dtc[8] = {};
+        (void)ecuio_dtc_format(static_cast<uint16_t>(c.dtc >> 8), dtc,
+                               sizeof dtc);
+        char code[16];
+        std::snprintf(code, sizeof code, "%s-%02X", dtc,
+                      static_cast<unsigned>(c.dtc & 0xFFu));
+        l.key("code");
+        l.string(code, std::strlen(code));
+        std::snprintf(code, sizeof code, "%02X",
+                      static_cast<unsigned>(c.status & 0xFFu));
+        l.key("status");
+        l.string(code, 2);
+    }
+    l.key("module_cleared");
+    l.raw((c.flags & ECUIO_OPERATION_CODE_MODULE_CLEARED) != 0 ? "true"
+                                                               : "false");
+    if ((c.flags & ECUIO_OPERATION_CODE_CLEAR_UNKNOWN) != 0) {
+        l.key("clear_unknown");
+        l.raw("true");
+    }
+    l.ch('}');
+}
+
 inline void phase_line(Line& l, const ecuio_operation_state_t& s,
                        const char* step_name)
 {
@@ -171,20 +224,9 @@ struct CopyCheck {
     std::vector<ecuio_dump_range_t> ranges;
 };
 
-inline std::string lower_hex(const uint8_t* p, size_t n)
-{
-    static const char digits[] = "0123456789abcdef";
-    std::string out;
-    for (size_t i = 0; i < n; ++i) {
-        out += digits[p[i] >> 4];
-        out += digits[p[i] & 0x0F];
-    }
-    return out;
-}
-
 inline std::string copy_contents(const CopyCheck& c)
 {
-    std::string key = lower_hex(c.info.image_sha256, 32);
+    std::string key = hex_text(c.info.image_sha256, 32);
     char part[48];
     std::snprintf(part, sizeof part, "@%x:%x", c.info.rx_id, c.info.tx_id);
     key += part;
@@ -266,7 +308,7 @@ inline void copy_line(Line& l, const CopyCheck& c, const std::string& path)
     l.key("bytes");
     l.u64(c.info.image_bytes);
     l.key("image_sha256");
-    const std::string image = lower_hex(c.info.image_sha256, 32);
+    const std::string image = hex_text(c.info.image_sha256, 32);
     l.string(image.data(), image.size());
     l.key("ranges");
     copy_ranges(l, c);

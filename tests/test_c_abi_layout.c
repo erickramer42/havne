@@ -2,32 +2,7 @@
  * Testing: UNIT: the public structs' sizes and offsets, compile and link, run as c_abi and c_abi_shared
  */
 
-
-#include "ecuio/conditions.h"
-#include "ecuio/queue.h"
-#include "ecuio/obdb.h"
-#include "ecuio/recording.h"
-#include "ecuio/internal.h"
-#include "ecuio/surrogate_protocol.h"
-#include "ecuio/j2534_surrogate.h"
-#include "ecuio/j2534.h"
-#include "ecuio/stream.h"
-#include "ecuio/serial.h"
-#include "ecuio/plugin.h"
-#include "ecuio/vin.h"
-#include "ecuio/sim.h"
-#include "ecuio/socketcan.h"
-#include "ecuio/profile.h"
-#include "ecuio/signal_sets.h"
-#include "ecuio/signals.h"
-#include "ecuio/core.h"
-
-#include "ecuio/version.h"
-
-#include <stddef.h>
-
 #include "test_c_abi_parts.h"
-
 
 /* Negative-array-size idiom: valid in ALL C standards including
  * pedantic C89, complementing the header's _Static_assert (C11+). */
@@ -305,12 +280,8 @@ typedef char abi_plugin_timing_entry_wait_check
     [(offsetof(ecuio_plugin_operation_timing_t, entry_wait_ms) == 8) ? 1 : -1];
 typedef char abi_plugin_timing_retry_check
     [(offsetof(ecuio_plugin_operation_timing_t, retry_ms) == 24) ? 1 : -1];
-typedef char abi_plugin_timing_closing_settle_check
-    [(offsetof(ecuio_plugin_operation_timing_t, closing_settle_ms) == 28) ? 1
-                                                                          : -1];
-typedef char abi_plugin_timing_closing_hold_check
-    [(offsetof(ecuio_plugin_operation_timing_t, closing_hold_ms) == 32) ? 1
-                                                                        : -1];
+typedef char abi_plugin_timing_reserved_check
+    [(offsetof(ecuio_plugin_operation_timing_t, reserved) == 28) ? 1 : -1];
 typedef char abi_plugin_closing_count_check
     [(offsetof(ecuio_plugin_operation_t, closing_count) == 148) ? 1 : -1];
 typedef char abi_plugin_closing_size_check

@@ -67,7 +67,7 @@ bool is_built_in(const char* name)
 
 /* 1..ECUIO_PROFILE_NAME_MAX characters of [a-z0-9._-]: what a ?profile=
  * value can carry ('&' would end it) and reads the same in every URI
- * (keys and names are lowercase, ADR-0013 section 2). */
+ * (keys and names are lowercase, ADR-0013). */
 bool is_valid_name(const char* name)
 {
     size_t n = 0;

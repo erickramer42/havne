@@ -1,5 +1,3 @@
-// File/layer: tests/test_health_support.h | test_core, Qt-free, C++17
-// Testing: UNIT: the helpers of test_health*.cpp (test_core)
 
 #pragma once
 
@@ -30,10 +28,7 @@
 namespace fs = std::filesystem;
 
 namespace {
-
-/* The simulated ECU's VIN, the fixtures' made-up form */
 const char* const kVin = "ZZZFAKE11M0000001";
-/* 2026-11-06T14:22:33Z */
 constexpr uint64_t kUtc = 1793974953000000u;
 
 struct Folder {
@@ -86,7 +81,6 @@ inline const ecuio_signal_set_t* obd2()
     return set;
 }
 
-/* The obd2 def keyed 41 <pid> */
 inline const ecuio_signal_def_t* pid_def(uint8_t pid)
 {
     const ecuio_signal_set_t* set = obd2();
@@ -110,7 +104,6 @@ inline const ecuio_signal_def_t* ranked_def(uint8_t rank)
     return nullptr;
 }
 
-/* A numeric obd2 def the set doesn't rank, and not a since-cleared PID */
 inline const ecuio_signal_def_t* unranked_def()
 {
     const ecuio_signal_set_t* set = obd2();
@@ -143,9 +136,6 @@ inline void identity_item(ecuio_channel_identity_t& id, uint8_t service, uint16_
     it.text_length = static_cast<uint8_t>(std::strlen(it.text));
 }
 
-/* An ELM327 session's engine ECU: the MIL on, two stored codes, none
- * pending, the permanent list refused, a freeze frame, the VIN and a
- * calibration ID answered, a CVN refused; the values its rotation held */
 struct Car {
     ecuio_session_info_t info{};
     ecuio_channel_diagnostics_t diag{};
@@ -213,7 +203,6 @@ struct Car {
     }
 };
 
-/* Every string the JSON holds, member values and array items alike */
 inline void strings_of(const ecuio_json::Value& v, std::vector<std::string>& out)
 {
     if (v.type == ecuio_json::Type::string) {
@@ -237,9 +226,6 @@ inline ecuio_json::Value parsed(const std::string& json)
     return v;
 }
 
-// ---- The report from a recording ----
-
-/* A frames.csv row */
 inline std::string row(uint64_t t, uint32_t id, uint32_t flags,
                 const std::vector<uint8_t>& data)
 {
@@ -266,15 +252,6 @@ inline std::vector<uint8_t> with_text(std::vector<uint8_t> head, const char* tex
 
 constexpr uint32_t kWhole = ECUIO_FRAME_FLAG_REASSEMBLED;
 
-/* An ELM327 session's recording of the engine ECU's replies: the MIL on,
- * two stored codes (then a 7F 03 78, still working, which answers
- * nothing), the pending list refused, no permanent code, a freeze frame
- * stored by P0301 at 3000 rpm, Service 09's PID bitmap (no item), the VIN
- * across three frames as they crossed the bus (its Flow Control between)
- * and a calibration ID whole; another module's refusal and an
- * unattributable one; at 9 s readiness again, the MIL off. The values:
- * the first ranked signal and the distance since the codes were
- * cleared. */
 inline void car_recording(const Folder& f, const std::string& name = "rec")
 {
     const std::string rank1 = ranked_def(1)->name;
@@ -330,7 +307,6 @@ inline void car_recording(const Folder& f, const std::string& name = "rec")
                                        "\n");
 }
 
-/* ecuio_health_export over a folder, the file read back */
 struct Reported {
     ecuio_status_t status = ECUIO_OK;
     ecuio_health_report_t r{};
@@ -359,5 +335,4 @@ struct Reported {
         bytes = read_file(fs::u8path(out));
     }
 };
-
 } // namespace

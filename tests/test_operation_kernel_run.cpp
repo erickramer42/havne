@@ -10,7 +10,6 @@
 #include <vector>
 
 namespace {
-
 using namespace operation_run_test;
 using ecuio_operation::helper_stage;
 using sim_memory_test::Node;
@@ -41,8 +40,6 @@ plan kernel_plan(uint64_t bytes = 3000, bool stays = true)
     return p;
 }
 
-/* A kernel read against one node that wants a helper. A script, when
- * set, answers in the node's place as Drive's does. */
 struct KernelDrive {
     plan p;
     run r;
@@ -183,7 +180,7 @@ CASE_ROW(silent_helper, a_kernel_read_quiets_downloads_starts_then_uploads_once,
     const std::vector<uint8_t> pass = {0x35, 0x36, 0x36, 0x36, 0x37};
     std::vector<uint8_t> want = {0x10, 0x34, 0x36, 0x36, 0x37, 0x31};
     want.insert(want.end(), pass.begin(), pass.end());
-    want.push_back(0x10); /* the leave */
+    want.push_back(0x10);
     EXPECT_EQ(d.services(), want) << "one reading, one helper";
     for (size_t i = 1; i < d.functional.size(); ++i) {
         EXPECT_FALSE(d.functional[i]) << i;
@@ -308,8 +305,6 @@ CASE_ROW(silent_helper, a_silent_helper_ends_the_run_after_its_uploads_one_37,
     EXPECT_EQ(tail, (std::vector<uint8_t>{0x35, 0x37}))
         << "the 35 is asked once and closed by one 37";
 
-    /* A helper that serves for 56 blocks' time: a read of 32 blocks is
-     * kept, one twice as long (two readings of it) stops near its end */
     ecuio_sim_kernel_faults aging;
     aging.life_ms = 56 * 100;
     for (const uint32_t blocks : {32u, 64u}) {
@@ -437,67 +432,19 @@ CASE_ROW(silent_helper, a_start_answered_for_another_routine_is_a_bad_reply,
     EXPECT_EQ(cut.go(), run_end::bad_reply);
 }
 
-CASE_ROW(silent_helper,
-         a_kernel_read_reads_its_identifiers_again_after_the_leave, no_fixture)
+CASE_ROW(silent_helper, a_kernel_read_ends_with_the_leave_and_no_identifier,
+         no_fixture)
 {
-    const Bytes hardware = {0x22, 0xD2, 0x20};
     plan p = kernel_plan(1000);
     p.idents = {{ECUIO_SIM_HARDWARE_DID, ECUIO_DUMP_ROLE_HARDWARE}};
-    const auto first = [&](KernelDrive& d) {
-        d.script = [](const Bytes& q, size_t n, Bytes* out, uint32_t*) {
-            if (q[0] != 0x22 || n > 2) {
-                return false;
-            }
-            *out = {0x62, 0xD2, 0x20, 0x48, 0x57};
-            return true;
-        };
-    };
-    const auto after = [&](KernelDrive& d, Bytes answer) {
-        first(d);
-        Drive::Script before = d.script;
-        d.script = [=](const Bytes& q, size_t n, Bytes* out, uint32_t* w) {
-            if (q[0] == 0x22 && n > 2) {
-                *out = answer;
-                return true;
-            }
-            return before(q, n, out, w);
-        };
-    };
-
-    KernelDrive same(p);
-    after(same, {0x62, 0xD2, 0x20, 0x48, 0x57});
-    EXPECT_EQ(same.go(), run_end::complete);
-    const std::vector<uint8_t> all = same.services();
-    ASSERT_GE(all.size(), 3u);
-    EXPECT_EQ(std::vector<uint8_t>(all.end() - 3, all.end()),
-              (std::vector<uint8_t>{0x37, 0x10, 0x22}))
-        << "the uploads, the leave, then the identifier";
-    EXPECT_EQ(same.sent[same.sent.size() - 2], (Bytes{0x10, 0x01}));
-    EXPECT_EQ(same.sent.back(), hardware);
-    EXPECT_FALSE(same.r.ident_unread);
-
-    for (const Bytes& none :
-         {Bytes{}, nrc(0x22, 0x31), nrc(0x22, 0x33), nrc(0x22, 0x7F)}) {
-        KernelDrive d(p);
-        after(d, none);
-        EXPECT_EQ(d.go(), run_end::complete) << "a warning, never a fault";
-        EXPECT_TRUE(d.r.ident_unread);
-    }
-
-    KernelDrive changed(p);
-    after(changed, {0x62, 0xD2, 0x20, 0x48, 0x58});
-    EXPECT_EQ(changed.go(), run_end::identity_changed);
-
-    plan dump = plan_of({upload_step(kBase, 64)});
-    Drive d(dump);
-    d.script = [](const Bytes& q, size_t n, Bytes* out, uint32_t*) {
-        if (q[0] != 0x22 || n < 3) {
-            return false;
-        }
-        *out = {};
-        return true;
-    };
-    EXPECT_EQ(d.go(), run_end::no_answer) << "a dump's is still its end";
+    KernelDrive d(p);
+    EXPECT_EQ(d.go(), run_end::complete);
+    const std::vector<uint8_t> all = d.services();
+    ASSERT_GE(all.size(), 2u);
+    EXPECT_EQ(std::vector<uint8_t>(all.end() - 2, all.end()),
+              (std::vector<uint8_t>{0x37, 0x10}))
+        << "the uploads, then the leave";
+    EXPECT_EQ(d.count_of(0x22), 1u) << "read once, before";
 }
 
 CASE_ROW(silent_helper, a_helpers_dfi_and_start_option_go_on_the_wire,
@@ -551,7 +498,6 @@ CASE_ROW(silent_helper, the_starts_status_is_kept_and_never_judged, no_fixture)
         EXPECT_EQ(d.r.h.status, status) << "the first byte past the id";
     }
 }
-
 } // namespace
 
 TEST(OperationRunTest, ASilentHelperEndsTheRunAfterItsUploadsOne37)

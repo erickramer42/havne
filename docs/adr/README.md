@@ -1,83 +1,148 @@
 # Architecture Decision Records
 
-Each record captures one significant design decision: the problem it
-answered, what was chosen, and what that choice costs. Records are
-not rewritten when the design moves on. A new record supersedes the
-old one, and the old record's status is updated to point at it.
+Each decision is one entry, `ADR-00NN: title`, in the file for its area: its status, the context, the
+decision and why. Code cites a decision by its number alone. A decision that changes is rewritten in
+place, short; a decision that replaces another marks the old one superseded. Numbers are never reused,
+and git keeps every earlier text.
 
-| # | Decision | Status |
-|---|---|---|
-| [0001](0001-qt-free-core-c-abi.md) | Qt-free core behind a stable C ABI | Accepted |
-| [0002](0002-callback-pair-identity-snapshot-dispatch.md) | Callback identity by `(callback, user_data)` pair, snapshot dispatch | Accepted |
-| [0003](0003-backpressure-bounds-in-flight-frames.md) | Backpressure bounds in-flight frames, not cumulative count | Accepted |
-| [0004](0004-signal-decoding-model.md) | Signal decoding: POD definitions, linear scaling, Intel byte order, message-ID gate | Accepted; field model superseded by 0016 |
-| [0005](0005-coalesced-signal-updates.md) | Coalesce signal updates to 10 Hz; pull API for the strip chart | Accepted |
-| [0006](0006-frame-abi-v0.3.md) | Frame ABI v0.3 and the session close/destroy split | Accepted |
-| [0007](0007-uri-selected-transports.md) | Transports selected by URI; failures surface at create | Accepted |
-| [0008](0008-x86-surrogate-host.md) | Host 32-bit J2534 DLLs in an x86 surrogate process | Accepted; data plane and threading superseded by 0014 |
-| [0009](0009-pe-architecture-routing.md) | Route in-proc vs surrogate at the loader by PE machine type | Accepted; routing superseded by 0025 |
-| [0010](0010-j2534-v0404-shared-types.md) | SAE J2534-1 v04.04 is the contract; one shared types header | Accepted |
-| [0011](0011-vendor-call-relay-wire-forms.md) | Vendor-call relay: flat wire forms, identical ioctl whitelist at both ends | Accepted |
-| [0012](0012-j2534-transport-adoption.md) | J2534 transport adoption: caller-chosen IDs, transport-driven request loop | Accepted |
-| [0013](0013-protocol-profiles.md) | Protocol profiles: URI selection, profile-owned probe and request loop, declared CAN channels | Accepted; request correlation and the callback table superseded by 0015 |
-| [0014](0014-single-threaded-surrogate.md) | Single-threaded surrogate child; reads travel over the pipe | Accepted |
-| [0015](0015-request-engine.md) | Request engine: correlated, response-paced requests derived from signal definitions; read-only by construction | Accepted |
-| [0016](0016-signal-definition-layout.md) | Signal definition layout: value kind, explicit byte order, layout version, zero-checked reserved room | Accepted |
-| [0017](0017-session-recording.md) | Session recording: one folder per connect, `frames.csv` as the replay format | Accepted |
-| [0018](0018-connect-failure-reporting.md) | Connect failures say why: four status codes and a thread-local detail with the vendor's text | Accepted |
-| [0019](0019-session-info.md) | Sessions say what they run on: an info struct (backend, channel, profile, battery, versions) and the activity log's "Session:" line | Accepted |
-| [0020](0020-uds-generic.md) | `uds-generic`: DIDs named in the URI (`?did=`), a set built per session, ranges scanned once beside the rotation | Accepted |
-| [0021](0021-vehicle-identification.md) | Vehicle identification: the VIN and the ECU's identifiers (Service 09, DIDs F187-F195) asked once per channel at connect, a report per channel and one activity-log line | Accepted |
-| [0022](0022-display-units.md) | Display units: metric or imperial, converted in core by unit string at the UI's edge; recordings keep decoded values | Accepted |
-| [0023](0023-replay-transport.md) | Replay transport: `replay://` plays a recording's `frames.csv` back through the frame API, paced by its session time | Accepted |
-| [0024](0024-decode-on-the-worker.md) | Decoding on the worker: a values callback delivers each frame's decoded signals with the frame's time | Accepted |
-| [0025](0025-one-j2534-backend.md) | One J2534 backend: every vendor DLL runs in a surrogate of its own architecture; the in-proc vendor calls are deleted | Accepted |
-| [0026](0026-elm327-transport.md) | ELM327 transport: `elm327://` drives an ELM327-compatible adapter over a serial port, with the request engine | Accepted |
-| [0027](0027-vehicle-profiles.md) | Vehicle profiles: a named vehicle remembers its connection, its plotted signals and its recordings' name; a salted hash of the VIN recognizes it | Accepted |
-| [0028](0028-app-fed-streams.md) | App-fed streams: the app opens the Bluetooth links core can't (Android SPP, BLE) and feeds an `elm327` session through `ecuio/stream.h` | Accepted |
-| [0029](0029-android-background-sessions.md) | Android background sessions: the GUI thread keeps running, a foreground service keeps the process, one Bluetooth connect at a time | Accepted |
-| [0030](0030-signed-android-releases.md) | Signed Android releases: one release key, offline and in a protected environment, its certificate pinned in the repository | Accepted |
-| [0031](0031-command-line-client.md) | The command-line client: `havne-cli` streams a session as JSON lines over the public C ABI alone | Accepted |
-| [0032](0032-socketcan-listening.md) | SocketCAN, listening: `socketcan://` reads a Linux CAN interface, listen-only, never configuring it; `havne-cli play` drives a simulated car on a virtual bus | Accepted |
-| [0033](0033-session-time-counts-sleep.md) | Session time counts sleep: one host clock for core and the app (`CLOCK_BOOTTIME` on Linux and Android), and a sleep that says so | Accepted |
-| [0034](0034-debug-symbols-and-probes.md) | Debug symbols with each release (PDBs in a zip of their own; split Linux debug info by build ID) and USDT probes in core | Accepted |
-| [0035](0035-linux-downloads-sbom-reproducible.md) | Linux downloads (the AppImage; core alone as a deb and a tarball, with debug info), one SPDX SBOM per release, and core packages reproducible byte for byte | Accepted |
-| [0037](0037-reading-trouble-codes.md) | Reading trouble codes, readiness and the freeze frame, asked at connect: four more read services, a report per ECU, the codes named in core | Accepted |
-| [0038](0038-clearing-trouble-codes.md) | Clearing trouble codes: Service 04 by one path only, each ECU by its own ID, after the report is saved and the user confirms; the engine seen stopped, or the user's word on it, and once more on a moving vehicle | Accepted |
-| [0039](0039-full-service01-coverage.md) | Full Service 01 coverage in one `obd2` set: every linear field, two rate classes in the engine (fast and slow, 2:1), then several PIDs per request, the reply split in core's decode | Accepted |
-| [0040](0040-socketcan-requests-isotp.md) | SocketCAN requests: ISO-TP in core, shared with ELM327; a requesting session needs a controller in normal and one-shot mode at a stated rate, and sends nothing more after a CAN error on its first request | Accepted |
-| [0041](0041-replay-fault-injection.md) | Fault injection on a replay: `?faults=` drops, loses to an overflow, corrupts, cuts short or holds back a recording's frames as they play, drawn from `?seed=` so the same URI plays the same faults; and the recording answering a requesting session as the ECU on `vcan0`, its replies broken at the ISO-TP level | Accepted |
-| [0042](0042-reply-timing.md) | Reply timing per request: latency on the host's clock, the refresh interval on the frames' own (the adapter's, the kernel's or the host's, said), log-linear histograms in core published every second; `latency.csv` and the CLI's `timing` lines append the changed rows every 10 s | Accepted |
-| [0043](0043-vin-decode.md) | VIN decode on the device: the model year and check digit by 49 CFR 565.15, the make by the manufacturer codes of NHTSA vPIC's standalone database (a table committed from it, trailers left out), in core's `vin.h`; the app's `VIN:` line and Settings lookup, `havne-cli vin` and `stream`'s `identity` line | Accepted |
-| [0044](0044-trouble-code-titles.md) | Trouble-code titles on the device: SAE J2012's names for the generic powertrain and network codes (P0, P2, P34-P39, U0, U3; a manufacturer's and body and chassis codes left out) from Wal33D's MIT list, a table committed from it with its notice compiled in; Diagnostics' titles and lookup, the CLI's `titles` and `havne-cli dtc` | Accepted |
-| [0045](0045-inspection-readiness.md) | Inspection readiness: every ECU's monitors and MIL judged as one car by the federal OBD inspection rule, 40 CFR 85.2222 (two incomplete for 1996-2000, one from 2001, a commanded MIL fails), for the VIN's model year, in core's `ecuio_diag_inspect`; Diagnostics' card and `stream`'s `inspection` line | Accepted |
-| [0046](0046-simulated-ecu.md) | The simulated ECU as a product: `havne-cli sim` answers OBD-II requests on a virtual CAN bus (vcan), or a desk bus's controller when told so, as the mock's engine ECU, through core's ISO-TP (`ecuio/sim.h`): the drive cycle's values or the fakes' canned ones, the mock's diagnostics, a VIN, an opt-in second module with DIDs of its own, faults every Nth reply ("response pending" among them); or a recording's replies, each keyed by the request it answers, at the sim's time | Accepted |
-| [0047](0047-adapter-relay.md) | The phone relays a paired Bluetooth adapter to a computer over USB: the app listens on its own loopback address and passes bytes to the adapter's RFCOMM link, adb's forward carries them, and havne-cli connects as to a WiFi adapter (`elm327://127.0.0.1:35000`); one computer at a time, the adapter held between computers, developer mode only, the foreground service holding it | Accepted |
-| [0048](0048-semantic-versioning.md) | Semantic versioning from v0.4.0: a minor release per feature release while 0.x, 1.0.0 the finished reader, 2.0 the write path; the CMake package keeps `SameMinorVersion` until 1.0 | Accepted |
-| [0049](0049-recordings-in-core.md) | Recordings in core: a recorder handle that outlives its session, a writer thread the worker feeds through a byte-sized ring for the app and havne-cli alike, dropping counted records rather than blocking; core names the folder and writes link transitions; a reader with a per-second summary and offset index, its memory bound stated; a frames check for `havne-cli info`; markers and alignment; the raw files stay exact evidence and an `.xlsx` export (section 8, not built; ADR-0054's CSV export opens a recording in a spreadsheet) | Accepted |
-| [0050](0050-finding-a-signal.md) | Finding a signal among many: a group per signal def, a code in its reserved room with core's names; recordings and `havne-cli` carry it; one filter (words over the name and unit, plotted only, the groups) for Live's list and the Recordings page's rows | Accepted |
-| [0051](0051-signal-files.md) | Signal files: a user's own signals as data, JSON read by a strict parser in core from bytes, for the app on every platform and `havne-cli`; numbers, text, enumerations and computed signals with per-input age bounds; everything a file gets wrong refused at load, one ID width included; the set's layout version 4, 1024 requests, recording format 3; a `source` block carrying attribution, OBDb's files imported by the user, none shipped | Accepted |
-| [0052](0052-plugin-framework.md) | The plugin framework: one package (a folder, or one packed JSON file) with a JSON manifest and three tiers: data (ADR-0051 signal files, v0.5.0), conversation (WebAssembly under a service ceiling that never allows a write, built in v0.9.0 with no signature required to run it) and writes (core-run plans: the first steps behind gates in v0.9.0 per ADR-0066, the public product 2.0); each variant a profile `plugin.<id>.<variant>`, the VIN proposing and the user picking; no network, no makes' plugins in the repository | Accepted |
-| [0053](0053-python-bindings.md) | Python bindings: pure Python on `ctypes` over the C ABI only, a shared core exporting the public names, a pull queue in core so no Python runs on the worker, a numeric version call, the exports checked against the headers, signal sets through signal files, the surrogates beside the library; one `py3-none` wheel per platform attached to each release with its checksums, provenance and SBOM entry, not on PyPI | Accepted |
-| [0054](0054-exports-and-imports.md) | Exports and imports in core: scrubbed by construction (each field classified, identification frames, text values, addresses, paths and labels left out and counted, unattributable diagnostic segments failing closed), then checked against the recording's own identity values; raw only by an explicit choice; a folder, CSV and pcapng (re-segmented frames marked) out, candump and mapped CSV in as recordings; the health report, a car's health in one scrubbed file | Accepted |
-| [0055](0055-elm327-emulator.md) | The ELM327 emulator: `havne-cli sim <uri> --elm327 tcp:<port>` serves the simulated car as an ELM327 adapter on a TCP port on every platform, 127.0.0.1 unless the user names another address, one host at a time; core grows an unbound sim (`ecuio_sim_create_unbound`, `ecuio_sim_ask`) answering one request on the caller's clock, its faults as times and flags; the adapter's text stays in havne-cli | Accepted |
-| [0056](0056-analysis-log.md) | The analysis log: the user picks signals, then Start log and Stop log; a running session's requests narrow to the picked signals (`ecuio_session_set_focus`) and the recorder attaches mid-session; the export is the wide CSV by default, one row once every picked signal is new, over the whole log, sized by its row interval; no marks or trimming; the viewer's Export and navigation aids | Accepted |
-| [0057](0057-dashboards.md) | Configurable dashboards: the app's pages of gauges, one set for every vehicle, the phone's and the desktop's layouts apart; eight gauge kinds on one contract; a gauge bound by a reference that outlives the profile (a built-in def's ID, a signal file's or plugin variant's key), a missing signal shown as "-" with why; cells in order on a reflowing grid, edited in the page; one JSON document per form in the app's settings, format 1, read without losing what it can't read; core names a file's keys and a def's range; no dashboard in `havne-cli` | Accepted |
-| [0058](0058-night-mode.md) | Night mode as its own control: Night (off, on, or on a schedule) and a night style (amber or red) in place of three themes, a Dashboard switch of one tap that holds the opposite until the next boundary under a schedule, palettes `dark`, `nightAmber` and `nightRed` with no trace or readout brighter than the text, v0.7.0's stored theme migrated once | Accepted |
-| [0059](0059-drive-view.md) | The drive view: a state of the phone's Dash with the app's and the system's bars hidden and a one-line status, revealed by a tap for a hide delay (2, 4, 8 s or Never) and by a fault or a log notice, left by Exit drive, a tab or Back; remembered and entered again at the next connect on Dash, never for `replay://`; the screen kept awake while connected on external power or with Dash showing; an orientation lock on Android; Android's Back as one route across the app; Dash's connect list of recent addresses | Accepted |
-| [0060](0060-extended-session-reads.md) | Reads in the extended session as one built-in step: uds-generic's `?session=03` sends `10 03` first on each module, `3E 00` in quiet gaps (no suppress bit), `10 01` at the close; a refusal reads on in default with its code; a lost session (7E/7F, a timeout, S3) entered again; a second allow-list (`10 01`, `10 03`, `3E 00`) checked in the engine; each module's session and refusal in its support report, a re-entry bound | Accepted |
-| [0061](0061-the-viewers-chart-in-panes.md) | The viewer's chart in panes by unit with their own ranges, two cursors and the span's statistics computed in core (`ecuio_recording_stats`, `ecuio_recording_step`), and Live's pause that looks back through two minutes of history |
-| [0062](0062-computed-grammar.md) | Computed signals in format 2: `min`, `max`, `abs`, `clamp`, `sqrt`, `round`, `floor`, `ceil`, comparisons, `all`/`any`/`not` and `if`, typed numbers and truths checked at load; no value passing through every step but the branch an `if` doesn't take; computed signals reading each other up to 8 deep, worked out from the leaves at each frame with nothing stored; the 208-byte program kept, step values appended; files that use it say `"havne_signals": 2` | Accepted |
-| [0063](0063-conditions.md) | Conditions: one model in core for triggered logging, alerts and markers; a condition is a named test of one to four terms (a signal against a level in its own unit, the link's state, a frames-check finding) joined by `all` or `any`, with hysteresis, holds and an age bound per input; stored as a condition file (JSON, format 1) bound to a session's signals by the Dashboard's references; judged on the worker in the frame decoder on the frames' own time, so a live session, a replay and a read of the recording give the same events; an armed recorder with the ring as its pre-roll; alerts shown by each front end | Accepted |
-| [0064](0064-one-store.md) | One store: every import (a signal file, an OBDb set, a plugin package) becomes a plugin in the plugin store, a signal file wrapped by core's calls (`ecuio_plugin_wrap`, `put_variant`, `drop_variant`) shared by the app, `havne-cli` and Python; the store's own index tells the user's plugins from others', never a manifest key; a vehicle's ordered picks, the first obd2 variant standing in for Default; a one-time migration to a new vehicle-book key with the old data left whole; Export plugin on every plugin, byte for byte, with each variant's `source`, the share-alike note for OBDb data and nothing of the index or a VIN; a newer export of the user's own plugin (its `lineage`) updates it in place | Accepted |
-| [0065](0065-car-sized-profile.md) | A car-sized profile: a set defines far more signals than a session asks, and the pick (the ranked signals, the gauges', the vehicle's ticks, a condition's) drives the rotation and which modules are open; 32 modules for each set, tables sized from the set, 1024 requests the most a session asks over its life, 4 requests in flight raised by measured steps; a vehicle's picked plugins merged by core into one set (`merged.<16 hex>`, signal-file format 3), a signal identified by its address, names labels that may repeat, `obd2`'s signals never replaced, each part keeping its source and license; recording format 4 writes values by key; the simulated ECU answers a whole car | Accepted |
-| [0066](0066-conversation-tier-and-write-gates.md) | The conversation tier and the write gates: a tier-2 plugin's WebAssembly code (WAMR, interpreted, metered) opens a module's doors and reads under a compile-time service ceiling that no unlock widens, core sending every request and owning the key's attempts and lockout; any third-party plugin runs, contained by the sandbox, its declared services and the gates, with no signature required; a dump of the ECU (a verified, checksum-named copy) on every platform; the write flow's envelope (voltage, a do-not-power-off state, core's keep-alive, a declared recovery path, an abort up to core's point of no return) and a per-feature legal record before any flash; the flash as a declarative plan core runs over a write-qualified transport, J2534 first, a verified matching dump or the user's own restore file before it; one simulated ECU behind every transport | Accepted |
-| [0067](0067-declared-sessions.md) | A module's session declared by its signals: an ECU entry's `"session": "default"` or `"extended"` (any signal-file format, a manifest of format 3), an explicit `default` from any part winning; in effect only with a person's consent for a declaring part's fingerprint in the consent store, never on a module the set reads Service 01 signals from, and not with `?session=01`; entered while a signal on the module is read and left with `10 01` when the last leaves; OBD-service items leave the session first and it is entered again after; the support report's `session_source` and `session_idle`, the CLI's `from` and `idle`, a recording's session lines; `mock://` honoring it under the same consent | Accepted |
+## [app](app.md)
 
-## Adding a record
+The desktop and phone app: vehicle profiles, dashboards, night and drive views, the viewer, the analysis log.
 
-Copy the shape of an existing record and use the next number. The
-sections are **Context** (the forces at play), **Decision** (what was
-chosen, stated so it can be checked against the code),
-**Alternatives considered** (only where real ones existed) and
-**Consequences** (good and bad). Add the record to the table above.
+- Vehicle profiles (0027)
+- The analysis log (0056)
+- Configurable dashboards (0057)
+- Night mode as its own control (0058)
+- The drive view (0059)
+- The viewer's chart in panes (0061)
+- A car-sized profile (0065)
+
+## [clients](clients.md)
+
+The clients over the C ABI: the command-line client, the plugin framework, Python bindings, conditions.
+
+- The command-line client (0031)
+- The plugin framework (0052)
+- Python bindings (0053)
+- Conditions (0063)
+
+## [core](core.md)
+
+The Qt-free core and its C ABI: callbacks, backpressure, frame ABI, decoding on the worker, versioning.
+
+- Qt-free core behind a stable C ABI (0001)
+- Callback identity by (callback, user_data) pair (0002)
+- Backpressure bounds in-flight frames (0003)
+- Coalesce signal updates to 10 Hz; pull API for the strip chart (0005)
+- Frame ABI v0.3 and the session close/destroy split (0006)
+- Decoding on the worker (0024)
+- Semantic versioning from v0.4.0 (0048)
+
+## [diagnostics](diagnostics.md)
+
+Trouble codes, vehicle identification, readiness and what is decoded on the device.
+
+- Vehicle identification (0021)
+- Reading trouble codes (0037)
+- Clearing trouble codes (0038)
+- VIN decode on the device (0043)
+- Trouble-code titles on the device (0044)
+- Inspection readiness (0045)
+
+## [elm327](elm327.md)
+
+The ELM327 transport, app-fed Bluetooth streams, the phone relay and the adapter emulator.
+
+- ELM327 transport (0026)
+- App-fed streams (0028)
+- The phone relays a paired Bluetooth adapter to a computer over USB (0047)
+- The ELM327 emulator (0055)
+
+## [exports](exports.md)
+
+What leaves the program and what comes in: scrubbed exports, PCAP, candump and CSV.
+
+- Exports and imports (0054)
+
+## [j2534](j2534.md)
+
+J2534 on Windows: the x86 surrogate, loader routing, the shared types and the vendor-call relay.
+
+- Host 32-bit J2534 DLLs in an x86 surrogate process (0008)
+- Route in-proc vs surrogate at the loader by PE machine type (0009)
+- SAE J2534-1 v04.04 is the contract; one shared types header (0010)
+- Vendor-call relay (0011)
+- J2534 transport adoption (0012)
+- Single-threaded surrogate child; reads travel over the pipe (0014)
+- One J2534 backend (0025)
+
+## [recordings](recordings.md)
+
+Session recordings, the shared writer and reader, the session clock and the one store.
+
+- Session recording (0017)
+- Session time counts sleep (0033)
+- Recordings in core (0049)
+- One store (0064)
+
+## [releases](releases.md)
+
+Release engineering: signed Android builds, background sessions, symbols, SBOM and reproducible Linux builds.
+
+- Android background sessions (0029)
+- Signed Android releases (0030)
+- Debug symbols with each release (0034)
+- Linux downloads (0035)
+
+## [requests](requests.md)
+
+The request engine, protocol profiles, session info, reply timing and declared sessions.
+
+- Protocol profiles (0013)
+- Request engine (0015)
+- Sessions say what they run on (0019)
+- `uds-generic` (0020)
+- Reply timing per request (0042)
+- Reads in the extended session (0060)
+- A module's session declared by its signals (0067)
+
+## [signals](signals.md)
+
+Signal definitions, decoding, units, coverage, signal files and computed signals.
+
+- Signal decoding (0004)
+- Signal definition layout (0016)
+- Display units (0022)
+- Full Service 01 coverage in one set (0039)
+- Finding a signal among many (0050)
+- Signal files (0051)
+- Computed signals in format 2 (0062)
+
+## [simulator](simulator.md)
+
+The simulated ECU as a product.
+
+- The simulated ECU as a product (0046)
+
+## [transports](transports.md)
+
+Transport selection by URI, connect failures, replay, fault injection and SocketCAN.
+
+- Transports selected by URI; failures surface at create (0007)
+- Connect failures say why (0018)
+- Replay transport (0023)
+- SocketCAN (0032)
+- SocketCAN requests (0040)
+- Fault injection on a replay (0041)
+
+## [writes](writes.md)
+
+The conversation tier and the write gates.
+
+- The conversation tier and the write gates (0066)
+
+## [flash-model](flash-model.md)
+
+The model-checked flash journal and its recovery.
+
+- A model-checked spec of the flash journal and its recovery (0068)

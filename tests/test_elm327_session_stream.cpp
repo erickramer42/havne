@@ -1,18 +1,7 @@
-// File/layer: tests/test_elm327_session_stream.cpp | GTest, HARNESS tier,
-//             headless CI job (every platform)
-// Testing: HARNESS: Elm327StreamTest, Elm327SessionTest (test_elm327)
 
 #include "test_elm327_support.h"
 
-/* ---- App-fed streams (ADR-0028, ecuio/stream.h) -------------------------
- * The fake ELM327 behind a registered stream, a pump thread playing the
- * app as QtBluetooth would: open answered later from its own thread,
- * write fed to the adapter, the adapter's output pushed as received. The
- * real registry, opener and port, on every platform. */
-
 namespace {
-
-/* The open's wait for a scope, then the 10 s again */
 class OpenWait
 {
 public:
@@ -28,11 +17,8 @@ long long ms_since(std::chrono::steady_clock::time_point from)
                std::chrono::steady_clock::now() - from)
         .count();
 }
-
 } // namespace
 
-/* An open the app never answers is refused after the wait, said as one,
- * and the app is told to stop connecting */
 TEST(Elm327StreamTest, AnOpenThatNeverAnswersIsRefusedAfterItsWait)
 {
     auto app = std::make_unique<AppStream>(kBt);
@@ -53,8 +39,6 @@ TEST(Elm327StreamTest, AnOpenThatNeverAnswersIsRefusedAfterItsWait)
     EXPECT_EQ(app->unregister(), ECUIO_OK) << "free again after the refusal";
 }
 
-/* The app's reason for a failed open is the connect's detail, on one
- * line */
 TEST(Elm327StreamTest, AFailedOpenSaysWhy)
 {
     auto app = std::make_unique<AppStream>(kBt);
@@ -69,7 +53,6 @@ TEST(Elm327StreamTest, AFailedOpenSaysWhy)
     EXPECT_EQ(app->closes(), 1u);
 }
 
-/* Closing the session ends a reopen's wait at once, not after 10 s */
 TEST(Elm327StreamTest, ClosingEndsAReopensWait)
 {
     auto app = std::make_unique<AppStream>(kBt);
@@ -91,8 +74,6 @@ TEST(Elm327StreamTest, ClosingEndsAReopensWait)
     EXPECT_EQ(app->unregister(), ECUIO_OK);
 }
 
-/* A name nothing registered is no such port, as a missing COM port is;
- * a stream has no serial rate */
 TEST(Elm327StreamTest, AnUnregisteredNameIsNoSuchPort)
 {
     ecuio_session_t* s = nullptr;
@@ -112,8 +93,6 @@ TEST(Elm327StreamTest, AnUnregisteredNameIsNoSuchPort)
     EXPECT_EQ(app->opens(), 0u) << "refused before the open";
 }
 
-/* The registry's refusals: missing arguments, names of another shape,
- * nonzero growth space, a name taken */
 TEST(Elm327StreamTest, TheRegistryRefusesWhatItCantTake)
 {
     ecuio_stream_callbacks_t cb{};
@@ -163,9 +142,6 @@ TEST(Elm327StreamTest, TheRegistryRefusesWhatItCantTake)
     EXPECT_EQ(ecuio_stream_unregister(again), ECUIO_OK);
 }
 
-/* The port itself: reads time out and carry what the app pushed; pushes
- * outside an open are discarded; one session at a time; a failure ends
- * reads and writes */
 TEST(Elm327StreamTest, ThePortTakesOnlyTheOpenLinksBytes)
 {
     auto app = std::make_unique<AppStream>("bt:port");
@@ -218,14 +194,6 @@ TEST(Elm327StreamTest, ThePortTakesOnlyTheOpenLinksBytes)
     port.ops->close(port.impl);
 }
 
-/* A condition with a term on a signal the session reports it doesn't
- * get, and has had no sample of, says so once the session runs
- * (ECUIO_CONDITION_WHY_NOT_RECEIVED): a PID the bitmaps leave out
- * (unsupported), a DID the ECU refuses (7F 22 31, its request dropped)
- * and a signal computed from it, a field past its replies (absent); any
- * such term of an all, whatever its other terms read, every term of an
- * any (an any with a received term reads as that term judges it). A
- * received signal's conditions are judged, a computed one's too */
 TEST_F(Elm327SessionTest, AConditionOnASignalTheSessionDoesntGetSaysSo)
 {
     Withheld speed({0x0D});
@@ -269,26 +237,23 @@ TEST_F(Elm327SessionTest, AConditionOnASignalTheSessionDoesntGetSaysSo)
         const std::string rpm = term("obd2.rpm", "RPM");
         const std::string kmh = term("obd2.speed", "km/h");
         const std::string bad = term("key:bad", "kPa");
-        /* False on every value: an any of it stays unjudged, never
-         * judged, while its other term can't be judged */
         const std::string fine_low =
             R"({"signal":["key:fine"],"unit":"kPa","below":1})";
-        /* False on every value: an all of it is judged OFF at once */
         const std::string rpm_low =
             R"({"signal":["obd2.rpm"],"unit":"RPM","below":1})";
         const std::string whens[] = {
-            rpm,                                         /* 0 received */
-            bad,                                         /* 1 refused */
-            term("key:twice", "kPa"),                    /* 2 computed */
-            kmh,                                         /* 3 unsupported */
-            R"({"all":[)" + rpm + "," + kmh + "]}",      /* 4 */
-            R"({"any":[)" + rpm + "," + kmh + "]}",      /* 5 */
-            R"({"any":[)" + kmh + "," + bad + "]}",      /* 6 */
-            term("key:good", "kPa"),                     /* 7 received */
-            term("key:fine", "kPa"),                     /* 8 computed */
-            term("key:past", "kPa"),                     /* 9 absent */
-            R"({"any":[)" + kmh + "," + fine_low + "]}", /* 10 */
-            R"({"all":[)" + rpm_low + "," + bad + "]}",  /* 11 */
+            rpm,
+            bad,
+            term("key:twice", "kPa"),
+            kmh,
+            R"({"all":[)" + rpm + "," + kmh + "]}",
+            R"({"any":[)" + rpm + "," + kmh + "]}",
+            R"({"any":[)" + kmh + "," + bad + "]}",
+            term("key:good", "kPa"),
+            term("key:fine", "kPa"),
+            term("key:past", "kPa"),
+            R"({"any":[)" + kmh + "," + fine_low + "]}",
+            R"({"all":[)" + rpm_low + "," + bad + "]}",
         };
         std::string conditions = R"({"havne_conditions":1,"conditions":[)";
         for (size_t i = 0; i < 12; ++i) {
@@ -327,8 +292,6 @@ TEST_F(Elm327SessionTest, AConditionOnASignalTheSessionDoesntGetSaysSo)
                    not_received(3) && not_received(4) && not_received(6) &&
                    not_received(9) && not_received(11);
         };
-        /* Absent takes three of 1E1C's replies: a loaded machine's
-         * rotation has needed more than 5 s */
         EXPECT_TRUE(wait_for(settled, 20000));
         for (size_t i = 0; i < 12; ++i) {
             const bool want = i != 0 && i != 5 && i != 7 && i != 8 && i != 10;
@@ -343,10 +306,6 @@ TEST_F(Elm327SessionTest, AConditionOnASignalTheSessionDoesntGetSaysSo)
         EXPECT_NE(st[11].since_us, 0u)
             << "an all judged OFF by its engine speed, and still marked";
 
-        /* One reply of the refused DID, dispatched here with the worker
-         * parked, judges its conditions; once that sample passes its age
-         * bound the condition is STALE in the state it was judged to, not
-         * unavailable: sampled once, never marked */
         ecuio_frame_t f{};
         f.arbitration_id = 0x7E8;
         f.flags = ECUIO_FRAME_FLAG_REASSEMBLED;

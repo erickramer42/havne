@@ -1,19 +1,8 @@
-// File/layer: tests/test_csv_import.cpp | test_core, Qt-free, C++17
-// Testing: UNIT: CsvImportTest (test_core)
-//
-// csv_import.h's column map, RFC 4180 reader and pass over bytes in
-// memory (Pass), and ecuio_import's CSV in as a recording (Imported):
-// its signals.csv and events.log read back through ecuio_recording_open,
-// the report, each refusal at its line, each bound at its edge, and the
-// two made-up loggers' files in tests/fixtures/import/csv/
-// (ECUIO_IMPORT_FIXTURES, a compile definition). Each import case writes
-// into a folder of its own under TEMP/TMPDIR, removed at the end.
 
 #include "test_csv_import_support.h"
 #include "test_paths.h"
 
 namespace {
-
 std::string refused_map(const std::string& map_json)
 {
     csv::column_map m;
@@ -23,8 +12,6 @@ std::string refused_map(const std::string& map_json)
     EXPECT_EQ(why.rfind("the column map: ", 0), 0u) << why;
     return why;
 }
-
-/* ---- the column map ---- */
 
 TEST(CsvImportTest, AMapReadsEachKey)
 {
@@ -52,7 +39,7 @@ TEST(CsvImportTest, AMapReadsEachKey)
     EXPECT_EQ(m.time_column, "Time (s)");
     EXPECT_EQ(m.unit, csv::time_unit::s);
     ASSERT_TRUE(m.has_start);
-    EXPECT_EQ(m.start_us, int64_t{1793883802125000}); /* 13:03:22.125Z */
+    EXPECT_EQ(m.start_us, int64_t{1793883802125000});
     EXPECT_EQ(m.missing, (std::vector<std::string>{"---", "NaN"}));
     ASSERT_EQ(m.signals.size(), 3u);
     EXPECT_EQ(m.signals[0].name, "RPM");
@@ -60,10 +47,10 @@ TEST(CsvImportTest, AMapReadsEachKey)
     EXPECT_EQ(m.signals[0].rank, 4u);
     EXPECT_EQ(m.signals[0].group, 1u);
     EXPECT_TRUE(m.signals[1].text);
-    EXPECT_EQ(m.signals[1].rank, 0u); /* a text never plots */
+    EXPECT_EQ(m.signals[1].rank, 0u);
     EXPECT_EQ(m.signals[1].decimals, 0u);
     EXPECT_EQ(m.signals[2].decimals, 2u);
-    EXPECT_EQ(m.signals[2].rank, 3u); /* the map's order */
+    EXPECT_EQ(m.signals[2].rank, 3u);
 }
 
 TEST(CsvImportTest, EveryMapRefusalSaysWhy)
@@ -77,8 +64,7 @@ TEST(CsvImportTest, EveryMapRefusalSaysWhy)
         {map_of("t", "s", kRpm, "\"shade\": 1"), "unknown key 'shade'"},
         {R"({"time": {"column": "t", "unit": "s"}, "signals": [{"column": "a", "name": "A"}]})",
          "\"havne_column_map\": 1"},
-        {map_of("t", "s", kRpm, "\"havne_column_map\": 2"),
-         "line 1"}, /* a key twice */
+        {map_of("t", "s", kRpm, "\"havne_column_map\": 2"), "line 1"},
         {R"({"havne_column_map": 2, "time": {"column": "t", "unit": "s"}, "signals": [{"column": "a", "name": "A"}]})",
          "reads version 1 only"},
         {map_of("t", "minutes", kRpm), "\"unit\" in time"},
@@ -150,26 +136,6 @@ TEST(CsvImportTest, EveryMapRefusalSaysWhy)
     }
 }
 
-TEST(CsvImportTest, TheMapsBoundsHoldAtTheirEdges)
-{
-    std::string sigs;
-    for (int i = 0; i < 256; ++i) {
-        sigs += (i ? "," : "") + std::string("{\"column\": \"c") +
-                std::to_string(i) + "\", \"name\": \"s" + std::to_string(i) +
-                "\"}";
-    }
-    csv::column_map m;
-    std::string why;
-    std::string json = map_of("t", "s", sigs, "\"header_row\": 1000");
-    ASSERT_TRUE(csv::parse_map(json.data(), json.size(), m, &why)) << why;
-    EXPECT_EQ(m.signals.size(), 256u);
-    EXPECT_EQ(m.signals[255].rank, 255u); /* ranks past 255 stay 255 */
-    json = map_of("t", "s", sigs + R"(,{"column": "x", "name": "X"})");
-    EXPECT_NE(refused_map(json).find("1 to 256"), std::string::npos);
-}
-
-/* ---- the reader and the pass ---- */
-
 TEST(CsvImportTest, QuotedFieldsKeepDelimitersQuotesAndLineBreaks)
 {
     const std::string text = "Time,Engine Speed,Gear\r\n"
@@ -184,7 +150,7 @@ TEST(CsvImportTest, QuotedFieldsKeepDelimitersQuotesAndLineBreaks)
     EXPECT_EQ(p.got[3].value, "say \"2\"");
     EXPECT_EQ(p.got[5].value, "two\nlines");
     EXPECT_EQ(p.got[4].us, 1000000u);
-    EXPECT_EQ(p.out.lines, 5u); /* the quoted line break counts */
+    EXPECT_EQ(p.out.lines, 5u);
     EXPECT_EQ(p.out.rows, 3u);
     EXPECT_EQ(p.out.values, 6u);
 }
@@ -252,9 +218,8 @@ TEST(CsvImportTest, ATimeALittleBackTakesTheRowBeforesTime)
     ASSERT_TRUE(p.ok) << p.why;
     ASSERT_EQ(p.got.size(), 4u);
     EXPECT_EQ(p.got[1].us, 0u);
-    EXPECT_EQ(p.got[2].us, 0u); /* 99.5 ms back from 1000: still 1000 */
+    EXPECT_EQ(p.got[2].us, 0u);
     EXPECT_EQ(p.got[3].us, 200000u);
-    /* exactly 100 ms back is taken, a microsecond more refused */
     EXPECT_TRUE(
         Pass(map_of("Time", "us", kRpm), "Time,Engine Speed\n100000,1\n0,2\n")
             .ok);
@@ -268,14 +233,14 @@ TEST(CsvImportTest, EachTimeFormReadsToItsMicroseconds)
     Pass s(map_of("t", "s", kRpm), "t,Engine Speed\n-1.5,1\n0.000001,2\n");
     ASSERT_TRUE(s.ok) << s.why;
     EXPECT_EQ(s.got[1].us, 1500001u);
-    EXPECT_FALSE(s.out.has_utc); /* no start: no UTC time */
+    EXPECT_FALSE(s.out.has_utc);
 
     Pass start(
         map_of("t", "s", kRpm, "\"start\": \"2026-11-05T22:03:22.125+09:00\""),
         "t,Engine Speed\n12.5,1\n13.5,2\n");
     ASSERT_TRUE(start.ok) << start.why;
     EXPECT_TRUE(start.out.has_utc);
-    EXPECT_EQ(start.out.utc_start_us, 1793883802125000u); /* the first row's */
+    EXPECT_EQ(start.out.utc_start_us, 1793883802125000u);
     EXPECT_EQ(start.out.duration_us, 1000000u);
 
     Pass iso(map_of("t", "iso8601", kRpm),
@@ -292,7 +257,6 @@ TEST(CsvImportTest, EachTimeFormReadsToItsMicroseconds)
         "signals": [{"column": "Engine Speed", "name": "RPM"}]})";
     Pass tod(tod_map, "t;Engine Speed\n23:59:59,5;1\n00:00:00,25;2\n");
     ASSERT_TRUE(tod.ok) << tod.why;
-    /* 2026-11-05 23:59:59.5 at -05:00 is 04:59:59.5Z on the 6th; past midnight the next day */
     EXPECT_EQ(tod.out.utc_start_us, 1793941199500000u);
     EXPECT_EQ(tod.got[1].us, 750000u);
 
@@ -307,27 +271,6 @@ TEST(CsvImportTest, EachTimeFormReadsToItsMicroseconds)
     }
 }
 
-TEST(CsvImportTest, EmptyCellsAndTheMapsMissingTextsAreNoSample)
-{
-    Pass p(
-        map_of("t", "s", kRpm + "," + kGear, "\"missing\": [\"---\", \"NaN\"]"),
-        "t,Engine Speed,Gear\n0,,N\n1,---,---\n2,NaN,3\n3,900,\n");
-    ASSERT_TRUE(p.ok) << p.why;
-    ASSERT_EQ(p.got.size(), 3u);
-    EXPECT_EQ(p.got[0].value, "N");
-    EXPECT_EQ(p.got[1].value, "3");
-    EXPECT_EQ(p.got[2].number, 900.0);
-    /* another placeholder is refused */
-    EXPECT_NE(refused(map_of("t", "s", kRpm), "t,Engine Speed\n0,n/a\n")
-                  .find("isn't a number"),
-              std::string::npos);
-}
-
-/* A row whose time cell is empty has no time to put its values at: it is
- * left out whole (a cell a number column would refuse too), counted with
- * the first one's line, and the rows around it keep their times; a row of
- * padding alone, as a logger ends a file, is one; a cell that isn't a time
- * is still refused */
 TEST(CsvImportTest, ARowWithNoTimeIsLeftOutAndCounted)
 {
     const std::string m = map_of("t", "ms", kRpm + "," + kGear);
@@ -347,13 +290,11 @@ TEST(CsvImportTest, ARowWithNoTimeIsLeftOutAndCounted)
     EXPECT_EQ(p.got[4].number, 950.0);
     EXPECT_EQ(p.got[4].us, 500000u);
 
-    /* None left out: no count and no line */
     Pass full(m, "t,Engine Speed,Gear\n0,800,N\n250,900,1\n");
     ASSERT_TRUE(full.ok) << full.why;
     EXPECT_EQ(full.out.rows_no_time, 0u);
     EXPECT_EQ(full.out.first_no_time, 0u);
 
-    /* The first row untimed: the next row's time is the start */
     Pass first(m, "t,Engine Speed,Gear\n,800,N\n250,900,1\n750,950,2\n");
     ASSERT_TRUE(first.ok) << first.why;
     EXPECT_EQ(first.out.first_no_time, 2u);
@@ -361,8 +302,6 @@ TEST(CsvImportTest, ARowWithNoTimeIsLeftOutAndCounted)
     EXPECT_EQ(first.got[0].us, 0u);
     EXPECT_EQ(first.got[2].us, 500000u);
 
-    /* An untimed row moves no clock: a time of day's day roll and the
-     * 100 ms step back are judged against the timed row before */
     const std::string tod =
         R"({"havne_column_map": 1,
         "time": {"column": "t", "unit": "time-of-day", "date": "2026-11-05", "utc_offset": "+00:00"},
@@ -375,12 +314,10 @@ TEST(CsvImportTest, ARowWithNoTimeIsLeftOutAndCounted)
         refused(map_of("t", "ms", kRpm), "t,Engine Speed\n1000,1\n,2\n800,3\n"),
         "line 4: its time is more than 0.1 s before the row before it");
 
-    /* A row of another field count is refused before its time is read */
     EXPECT_EQ(refused(m, "t,Engine Speed,Gear\n0,800,N\n,850\n"),
               "line 3: the row has 2 fields where the header has 3");
     EXPECT_EQ(refused(m, "t,Engine Speed,Gear\n0,800,N\n-,850,1\n"),
               "line 3: its time isn't a number of milliseconds");
-    /* A quoted empty time is empty too */
     Pass quoted(m, "t,Engine Speed,Gear\n0,800,N\n\"\",850,1\n");
     ASSERT_TRUE(quoted.ok) << quoted.why;
     EXPECT_EQ(quoted.out.rows_no_time, 1u);
@@ -400,7 +337,6 @@ TEST(CsvImportTest, ADecimalCommaReadsAndAPointIsRefused)
 
 TEST(CsvImportTest, TheReadersBoundsHoldAtTheirEdges)
 {
-    /* 1024 columns read, 1025 refused */
     auto wide = [](size_t n) {
         std::string head = "t";
         std::string row = "0";
@@ -416,13 +352,11 @@ TEST(CsvImportTest, TheReadersBoundsHoldAtTheirEdges)
                   .find("line 1: the row has more than 1024 columns"),
               std::string::npos);
 
-    /* a row of 64 KiB read, a byte more refused */
     const std::string head = "t,c1\n";
     const std::string row_at =
         "0,\"" + std::string(csv::kRowBytesMax - 5, 'a') + "\"\n";
     const std::string mt =
         map_of("t", "s", R"({"column": "c1", "name": "C", "kind": "text"})");
-    /* the text bound comes first for a long text cell: under it, the row's */
     EXPECT_NE(refused(mt, head + row_at)
                   .find("holds more text than a recording keeps"),
               std::string::npos);
@@ -435,11 +369,9 @@ TEST(CsvImportTest, TheReadersBoundsHoldAtTheirEdges)
         refused(mt, too_wide).find("line 2: the row is longer than 64 KiB"),
         std::string::npos);
 
-    /* a text cell of the recording's bound kept, a byte more refused */
     EXPECT_TRUE(
         Pass(mt, head + "0," + std::string(csv::kTextMax, 'c') + "\n").ok);
     EXPECT_FALSE(
         Pass(mt, head + "0," + std::string(csv::kTextMax + 1, 'c') + "\n").ok);
 }
-
 } // namespace

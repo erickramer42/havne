@@ -10,7 +10,7 @@
 // profile before it opens anything: the request keys' values
 // (request_params.h), the channels, the requests (request_engine.h),
 // and the reports its worker publishes. One place, so a run sheet's
-// query means the same on either scheme (ADR-0026 section 2).
+// query means the same on either scheme (ADR-0026).
 
 #ifndef ECUIO_REQUEST_SETUP_H
 #define ECUIO_REQUEST_SETUP_H
@@ -45,8 +45,8 @@
  * bounded by construction, and malformed set entries are skipped.
  * ?filter= wins outright (one channel); ?txid= alone rewrites every
  * derived tx. A log-only profile (raw: no set) with no ?filter= listens
- * on the default profile's channels, obd2's engine ECU (ADR-0013's
- * appendix of 2026-10-26): a channel with no receive ID hears nothing. A
+ * on the default profile's channels, obd2's engine ECU (ADR-0013):
+ * a channel with no receive ID hears nothing. A
  * set without channels, and a lone ?txid= on one, yields no channel. */
 inline uint32_t ecuio_resolve_channels(const ecuio_signal_set_t* set,
                                        const request_params& params,
@@ -160,7 +160,7 @@ inline void ecuio_focus_resolve(const ecuio_signal_set_t* set,
  * isn't dropped, parked or not, since a focus can unpark it; 0 for a def
  * asked nowhere (a passive def, Service 09's, a request the probe
  * dropped, a DID the scan hasn't found, a PID ?poll= doesn't ask). What
- * ecuio_session_set_focus judges a focus by (ADR-0056 section 2). */
+ * ecuio_session_set_focus judges a focus by (ADR-0056). */
 inline void ecuio_focus_askable(const ecuio_request_engine& e,
                                 const uint32_t* rows, uint8_t* askable,
                                 size_t n)
@@ -314,7 +314,7 @@ ecuio_build_requests(ecuio_session_t* session, const ecuio_signal_set_t* set,
                      const uint32_t* tx_ids, uint32_t chan_count,
                      ecuio_request_engine* e, bool* probe, bool* identify)
 {
-    /* The table's room (ADR-0065 section 3): what the set derives, each
+    /* The table's room (ADR-0065): what the set derives, each
      * def's row with it, and each DID the scan can find */
     const size_t defs = set != nullptr && set->defs != nullptr ? set->count : 0;
     const ecuio_signal_set_t head = session->uds != nullptr
@@ -453,7 +453,7 @@ ecuio_build_requests(ecuio_session_t* session, const ecuio_signal_set_t* set,
         }
         return ECUIO_ERR_BAD_URI;
     }
-    /* What a focus is judged by (ADR-0056 section 2): whether the
+    /* What a focus is judged by (ADR-0056): whether the
      * session asks anything, each def's row and which defs it can ask,
      * sized here so the worker keeps the maps in place (ecuio_take_focus).
      * ?poll='s one request is no plan's, so its defs are found here. A
@@ -553,7 +553,7 @@ inline void ecuio_publish_timing(ecuio_session_t* session,
     ecuio_session_timing_t& t = session->timing;
     t.snapshot_us = now_us > 0 ? static_cast<uint64_t>(now_us) : 0;
     t.interval_clock = e.timing->interval_clock;
-    /* The pool's rows, in the order taken (ADR-0065 section 3) */
+    /* The pool's rows, in the order taken (ADR-0065) */
     const uint32_t taken = e.timing_taken;
     t.rows = taken;
     t.untimed = e.untimed;
@@ -575,7 +575,7 @@ inline void ecuio_publish_timing(ecuio_session_t* session,
         }
     }
     lock.unlock();
-    /* The recording's copy (ADR-0049 section 1), unlocked: only this
+    /* The recording's copy (ADR-0049), unlocked: only this
      * worker writes the rows, and the final copy may wait for room */
     ecuio_record_timing(session->record_link.get(), t, session->timing_rows,
                         taken, final);
@@ -698,14 +698,14 @@ inline uint64_t ecuio_focus_table_stamp(const ecuio_request_engine& e)
     return stamp;
 }
 
-/* Takes a focus (ecuio_session_set_focus, ADR-0056 section 2) the
+/* Takes a focus (ecuio_session_set_focus, ADR-0056) the
  * worker hasn't taken, or resolves the stored picks again when a request
  * joined parked under it (focus_joined: a scanned DID found): under the
  * session's lock, each picked def's row (focus_rows, the def-to-row map)
  * is marked kept, and so is each attached condition's signal's
  * (condition_defs); then the engine parks the rest, or ends the focus on
  * a count of 0. A table that asks only its picks keeps the conditions'
- * rows with no focus too (ADR-0065 section 8). First, when the table
+ * rows with no focus too (ADR-0065). First, when the table
  * changed, the map takes the rows that joined and the askable map is
  * worked out again in place, and, while a focus is on, the unasked map
  * after it and after each focus taken. The marks are the engine's, sized

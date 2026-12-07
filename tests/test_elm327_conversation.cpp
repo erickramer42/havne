@@ -1,14 +1,6 @@
 // File/layer: tests/test_elm327_conversation.cpp | GTest, HARNESS tier,
 //             headless CI job (every platform)
 // Testing: HARNESS: Elm327ConversationTest (test_elm327)
-//
-// A plugin's module bound to an ELM327 session behind the test door
-// (ADR-0066 section 2.4), end to end through the public calls against
-// the fake ELM327, whose engine ECU answers 27 as the simulated ECU does,
-// strict: the module's begin enters the extended session, the unlock
-// call's word asks the seed, the module's key is typed straight after
-// it under the ECU's physical ID, and the store counts under the label.
-// The wire log keeps the seed and the key out (access_cut.h).
 
 #include <gtest/gtest.h>
 
@@ -16,7 +8,6 @@
 #include "ecuio/core.h"
 #include "ecuio/internal.h"
 #include "fake_elm327.h"
-#include "sha256.h"       /* core/src */
 #include "sim_security.h" /* core/src */
 #include "test_elm327_support.h"
 
@@ -169,6 +160,7 @@ TEST_F(Elm327ConversationTest, TheModulesKeyUnlocksTheEngineEcu)
         EXPECT_EQ(c.state, ECUIO_CONVERSATION_ENDED);
     }
     std::remove(store.c_str());
+    std::remove((store + ".salt").c_str());
     const ecuio_sim_security_level* l = ecuio_sim_security_find(0x01);
     uint8_t key[16] = {};
     ecuio_sim_security_key(l->seed, l->bytes, key);
@@ -184,10 +176,82 @@ TEST_F(Elm327ConversationTest, TheModulesKeyUnlocksTheEngineEcu)
     EXPECT_EQ(log.find(key_text(0x01)), std::string::npos) << log;
     EXPECT_EQ(log.find(seed_spaced), std::string::npos) << log;
     EXPECT_EQ(log.find(seed_bare), std::string::npos) << log;
-    EXPECT_NE(log.find("> 2702 (4 bytes cut, SHA-256 " +
-                       ecuio_sha256::hex_of(key, l->bytes) + ")"),
-              std::string::npos)
-        << log;
+    EXPECT_NE(log.find("> 2702 (4 bytes cut)"), std::string::npos) << log;
     EXPECT_NE(log.find("< (a security access's line, cut: "), std::string::npos)
         << log;
+    EXPECT_EQ(log.find("SHA-256"), std::string::npos) << log;
+}
+
+static void a_key_stays_cut_in_the_log(bool unwritten)
+{
+    conversation_session::DoorOpen open;
+    conversation_test::Plugin plugin =
+        conversation_test::load_packed(conversation_session::made().json());
+    ASSERT_NE(plugin, nullptr) << ecuio_last_error_detail();
+    char name[64] = {};
+    ASSERT_EQ(ecuio_plugin_register(plugin.get(), 0, name, sizeof name),
+              ECUIO_OK);
+    const std::string store = testing::TempDir() + temp_name("elm327_mute");
+    std::remove(store.c_str());
+    const EnvSet frame_logging("ECUIO_SUR_LOG_FRAMES", "1");
+    const LogDir logs(unwritten ? "elm327-conversation-unwritten"
+                                : "elm327-conversation-mute");
+    const ShortTimeouts quick(300, 0);
+    set_knobs([&](fake_elm327::knobs& k) {
+        (unwritten ? k.unwritten_on : k.silent_on) = "2702";
+    });
+    {
+        ecuio_session_t* raw = nullptr;
+        const std::string uri = std::string("elm327://") + kPort +
+                                "?profile=" + name +
+                                "&identify=0&diagnose=0&gap=100";
+        ASSERT_EQ(ecuio_session_create(uri.c_str(), &raw), ECUIO_OK)
+            << ecuio_last_error_detail();
+        conversation_session::Session s(raw);
+        ASSERT_EQ(ecuio_session_security_store(s.get(), store.c_str(), "Car"),
+                  ECUIO_OK);
+        ASSERT_EQ(ecuio_session_start(s.get()), ECUIO_OK)
+            << ecuio_last_error_detail();
+        ecuio_channel_conversation_t c =
+            report_when(s.get(), [](const ecuio_channel_conversation_t& r) {
+                return r.state == ECUIO_CONVERSATION_TALKING;
+            });
+        ASSERT_EQ(c.state, ECUIO_CONVERSATION_TALKING);
+        uint32_t wait = 0;
+        ecuio_status_t rc = ECUIO_ERR_REPORT_CHANGED;
+        for (int i = 0; i < 100 && rc == ECUIO_ERR_REPORT_CHANGED; ++i) {
+            ASSERT_EQ(ecuio_session_get_channel_conversation(s.get(), 0, &c),
+                      ECUIO_OK);
+            rc = ecuio_session_security_unlock(s.get(), 0, 0x01, c.generation,
+                                               &wait);
+        }
+        ASSERT_EQ(rc, ECUIO_OK) << ecuio_last_error_detail();
+        c = report_when(s.get(), [](const ecuio_channel_conversation_t& r) {
+            return r.unlock == ECUIO_UNLOCK_UNLOCKED ||
+                   r.unlock == ECUIO_UNLOCK_FAILED ||
+                   r.unlock == ECUIO_UNLOCK_ENDED;
+        });
+        EXPECT_NE(c.unlock, ECUIO_UNLOCK_UNLOCKED);
+        ASSERT_EQ(ecuio_session_close(s.get()), ECUIO_OK);
+    }
+    set_knobs([](fake_elm327::knobs& k) {
+        k.silent_on = nullptr;
+        k.unwritten_on = nullptr;
+    });
+    std::remove(store.c_str());
+    std::remove((store + ".salt").c_str());
+    const std::string log = logs.only_log();
+    EXPECT_EQ(log.find(key_text(0x01)), std::string::npos) << log;
+    const size_t echo = log.find("> 2702 (4 bytes cut)");
+    ASSERT_NE(echo, std::string::npos) << log;
+    EXPECT_NE(log.find("2702 (4 bytes cut)", echo + 1), std::string::npos)
+        << "the timeout's or the failed write's line doesn't name the key "
+           "cut:\n"
+        << log;
+}
+
+TEST_F(Elm327ConversationTest, AnUnansweredOrUnwrittenKeyStaysCutInTheLog)
+{
+    a_key_stays_cut_in_the_log(false);
+    a_key_stays_cut_in_the_log(true);
 }

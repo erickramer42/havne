@@ -1,6 +1,3 @@
-// File/layer: tests/test_session_operation_record.cpp | test_core, Qt-free
-// Testing: UNIT: SessionOperationTest's recording cases: the operation
-//          lines a recording takes at a run's start and end
 
 #include "case_rows.h"
 #include "session_operation_support.h"
@@ -21,8 +18,6 @@
 using namespace session_operation;
 
 namespace {
-
-/* A recording of a bench's session */
 struct Recording {
     std::filesystem::path root;
     ecuio_recorder_t* rec = nullptr;
@@ -44,8 +39,6 @@ struct Recording {
             << ecuio_last_error_detail();
     }
 
-    /* The session destroyed and the recording closed: each operation
-     * line's words, in order, and events.log whole into *all */
     std::vector<std::string> lines(Bench& b, std::string* all = nullptr)
     {
         b.bound.session.reset();
@@ -113,23 +106,11 @@ CASE_ROW(close_during, a_recording_names_the_runs_start_and_end, b)
 
 CASE_ROW(close_during, a_recording_names_each_other_end, fixture)
 {
-    {
+    for (const bool refuse : {false, true}) {
         Bench b;
         ASSERT_NO_FATAL_FAILURE(b.start());
-        Recording r;
-        ASSERT_NO_FATAL_FAILURE(r.attach(b));
-        ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
-        b.until_phase(ECUIO_OPERATION_PHASE_READING);
-        EXPECT_EQ(ecuio_session_operation_cancel(b.s), ECUIO_OK);
-        EXPECT_EQ(b.until_ended().end, ECUIO_OPERATION_END_CANCELED);
-        EXPECT_EQ(r.lines(b), (std::vector<std::string>{
-                                  kStarted, "dump,copy,0x7E8,6144,canceled"}));
-    }
-    {
-        Bench b;
-        ASSERT_NO_FATAL_FAILURE(b.start());
-        b.script = [](const Bytes& q, size_t, Answer* a) {
-            if (q[0] != 0x23) {
+        b.script = [refuse](const Bytes& q, size_t, Answer* a) {
+            if (!refuse || q[0] != 0x23) {
                 return false;
             }
             a->frames = {Bytes{0x7F, 0x23, 0x31}};
@@ -138,9 +119,16 @@ CASE_ROW(close_during, a_recording_names_each_other_end, fixture)
         Recording r;
         ASSERT_NO_FATAL_FAILURE(r.attach(b));
         ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
-        EXPECT_EQ(b.until_ended().end, ECUIO_OPERATION_END_REFUSED);
-        EXPECT_EQ(r.lines(b), (std::vector<std::string>{
-                                  kStarted, "dump,copy,0x7E8,6144,refused"}));
+        if (!refuse) {
+            b.until_phase(ECUIO_OPERATION_PHASE_READING);
+            EXPECT_EQ(ecuio_session_operation_cancel(b.s), ECUIO_OK);
+        }
+        EXPECT_EQ(b.until_ended().end, refuse ? ECUIO_OPERATION_END_REFUSED
+                                              : ECUIO_OPERATION_END_CANCELED);
+        EXPECT_EQ(r.lines(b),
+                  (std::vector<std::string>{
+                      kStarted, std::string("dump,copy,0x7E8,6144,") +
+                                    (refuse ? "refused" : "canceled")}));
     }
 }
 
@@ -177,7 +165,6 @@ CASE_ROW(close_during, a_close_during_a_slow_seal_says_what_the_folder_holds,
         ASSERT_NO_FATAL_FAILURE(whole.start());
         ASSERT_EQ(whole.begin(), ECUIO_OK) << ecuio_last_error_detail();
         ASSERT_EQ(whole.until_ended().end, ECUIO_OPERATION_END_SAVED);
-        /* the engine's own poll goes out again once the run's hold ends */
         const Bytes poll = {0x22,
                             static_cast<uint8_t>(engine_talk_test::kDid >> 8),
                             static_cast<uint8_t>(engine_talk_test::kDid)};
@@ -201,8 +188,7 @@ CASE_ROW(close_during, a_close_during_a_slow_seal_says_what_the_folder_holds,
             g_writer_waits = false;
             ecuio_operation::dump_test_before_take = nullptr;
         }
-    } held; /* after the bench, whose close joins the writer */
-    /* the writer is idle at the run's last request: it holds the seal */
+    } held;
     b.while_out = [requests](Bench& bench) {
         if (bench.sent.size() == requests) {
             g_writer_waits = true;
@@ -237,5 +223,4 @@ TEST(SessionOperationTest, ACloseDuringASlowSealSaysWhatTheFolderHolds)
 {
     CASE_ROWS_RUN(close_during);
 }
-
 } // namespace

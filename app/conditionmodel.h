@@ -1,7 +1,7 @@
 // File/layer: app/conditionmodel.h | Qt6 Core, app layer, C++17
 // Testing: BRIDGE: BridgeTest (test_bridge)
 //
-// The conditions as the app shows them (ADR-0063 section 9): one row per
+// The conditions as the app shows them (ADR-0063): one row per
 // condition of the set the bridge holds, in the file's order. What a row
 // is comes from the file and, while a session judges it, from the session:
 // each term bound to the session's signals (ecuio_condition_set_resolve)

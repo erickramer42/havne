@@ -98,13 +98,13 @@ struct ecuio_signal_file {
      * (least_core.h), raised by build at each gate */
     ecuio_least::version least = ecuio_least::kSignalFile;
     ecuio_signal_set_t set{};
-    /* The bytes a recording copies as signals.json (ADR-0051 section 4):
+    /* The bytes a recording copies as signals.json (ADR-0051):
      * those ecuio_signal_file_load read, or a plugin variant's files
      * merged and written as one file (plugin_merge.cpp); empty when that text
      * doesn't read back to this set */
     std::string bytes;
     /* A plugin variant's "<id>,<version>,<variant>", a recording's plugin
-     * line (ADR-0052 section 4); "" for a file loaded alone */
+     * line (ADR-0052); "" for a file loaded alone */
     std::string plugin;
     /* A variant's plugin's fingerprint, when the plugin names a publisher
      * (a consent can name it) */
@@ -215,7 +215,7 @@ double finite_of(const ecuio_json::Value& v, const std::string& what);
 void copy_text(char* dst, size_t cap, const std::string& s);
 /* A key: 1 to 31 of [a-z0-9_] */
 bool key_ok(const std::string& k);
-/* Refuses text a spreadsheet would run as a formula (ADR-0049 section 8) */
+/* Refuses text a spreadsheet would run as a formula (ADR-0049) */
 void no_formula(const ecuio_json::Value& v, const std::string& what);
 /* The index in base (the obd2 set) of the def an obd2 key names
  * ("coolant", "pid_0b", "pid_14_1"), or -1 */

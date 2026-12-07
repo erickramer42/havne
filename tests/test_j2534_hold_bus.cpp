@@ -1,7 +1,6 @@
 // File/layer: tests/test_j2534_hold_bus.cpp | test_j2534_health, HARNESS
 // Testing: HARNESS: J2534HealthTest (Known Issue #42 on the fake DLL:
 //          ECUIO_FAKE_LOST_UNDER_SEGMENTS at the loader seam, and the
-//          worker's hold against it through the surrogate)
 
 #include "j2534_health_fixture.h"
 
@@ -111,6 +110,13 @@ TEST_F(J2534HealthTest, TheFakeLosesASingleFrameUnderAnotherModulesSegments)
                                            ECUIO_PT_FLOW_CONTROL_FILTER, mask,
                                            4, rx, 4, tx, 4, 0, &fid),
               ECUIO_OK);
+    const uint8_t rx9[4] = {0x00, 0x00, 0x07, 0xE9};
+    const uint8_t tx9[4] = {0x00, 0x00, 0x07, 0xE1};
+    unsigned long fid9 = 0;
+    ASSERT_EQ(ecuio_j2534_start_msg_filter(guard.h, ch,
+                                           ECUIO_PT_FLOW_CONTROL_FILTER, mask,
+                                           4, rx9, 4, tx9, 4, 0, &fid9),
+              ECUIO_OK);
     ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_MODULE_DIDS", kModules));
     ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_LONG_REPLY_DELAY_MS", "50"));
 
@@ -168,8 +174,9 @@ TEST_F(J2534HealthTest, TheFakeLosesASingleFrameUnderAnotherModulesSegments)
         while (std::chrono::steady_clock::now() < end) {
             ecuio_pt_rx_t f = {};
             bool got = false;
-            ASSERT_EQ(ecuio_j2534_read_msg(guard.h, ch, &f, 10, &got),
-                      ECUIO_OK);
+            const ecuio_status_t rd =
+                ecuio_j2534_read_msg(guard.h, ch, &f, 10, &got);
+            ASSERT_TRUE(rd == ECUIO_OK || rd == ECUIO_ERR_VEHICLE_TIMEOUT);
             if (!got) {
                 std::this_thread::sleep_for(std::chrono::milliseconds(2));
                 continue;

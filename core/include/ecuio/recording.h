@@ -42,7 +42,7 @@ extern "C" {
 typedef struct ecuio_recorder ecuio_recorder_t; /* opaque */
 
 /*
- * ecuio_record_options_t.flags: an armed recorder (ADR-0063 section 7).
+ * ecuio_record_options_t.flags: an armed recorder (ADR-0063).
  * It writes nothing until a condition with record turns ON: the ring
  * holds every record as its pre-roll and lets go of those older than the
  * longest before among the set's conditions, or its oldest once it is
@@ -167,7 +167,7 @@ ecuio_status_t ecuio_recorder_open(const ecuio_record_options_t* options,
                                    ecuio_recorder_t** out);
 
 /*
- * The signal file that will decode the session (ADR-0051 section 4),
+ * The signal file that will decode the session (ADR-0051),
  * given before ecuio_session_record: attach checks that its set is the
  * session's, and the recording holds a copy of the file's bytes as
  * signals.json, its SHA-256 on events.log's header (the "signal file"
@@ -179,7 +179,7 @@ ecuio_status_t ecuio_recorder_open(const ecuio_record_options_t* options,
 ecuio_status_t ecuio_recorder_signal_file(ecuio_recorder_t* recorder,
                                           const ecuio_signal_file_t* file);
 /*
- * Attaches recorder to session, before or after start (ADR-0056 section
+ * Attaches recorder to session, before or after start (ADR-0056
  * 3), on the thread that starts and closes the session: copies the
  * session's defs (name, unit, kind, decimal places, plot rank), writes
  * events.log's header and sets the recording's zero, the moment of the
@@ -253,14 +253,14 @@ ecuio_status_t ecuio_recorder_close(ecuio_recorder_t* recorder,
                                     const char* utf8_why);
 
 /*
- * The reader (ADR-0049 section 5): a recording opened offline from its
+ * The reader (ADR-0049): a recording opened offline from its
  * folder. One pass at open reads events.log's header and signals.csv and
  * builds, per signal, its range and a summary for each second it has
  * samples in, beside each second's byte offset in the file; queries
  * answer from those and, zoomed in closer than a second a column, from
  * the raw rows of just the seconds they need. The same pass keeps
- * events.log's cond lines, a session's condition events (ADR-0063
- * section 8; ecuio_recording_get_condition_event), and checks the copies
+ * events.log's cond lines, a session's condition events (ADR-0063;
+ * ecuio_recording_get_condition_event), and checks the copies
  * beside the recording against their hashes. Once open, every call but
  * close is safe from several threads at once on one handle.
  */
@@ -287,8 +287,8 @@ typedef struct ecuio_recording ecuio_recording_t; /* opaque */
             kept, and condition_events counts them all */
 #define ECUIO_RECORDING_INFO_CONVERSATION                                      \
     0x8u /* events.log's header has a conversation line: a plugin's code
-            talked to the vehicle's modules in the session (ADR-0066
-            section 2.4), so its requests are among the frames */
+            talked to the vehicle's modules in the session (ADR-0066),
+            so its requests are among the frames */
 
 /* The most cond lines the reader keeps (40 bytes each, so about 40 MiB,
  * beside a table of at most ECUIO_CONDITION_MAX_CONDITIONS keys): a
@@ -298,15 +298,15 @@ typedef struct ecuio_recording ecuio_recording_t; /* opaque */
 /* ecuio_recording_info_t.format: events.log's header */
 #define ECUIO_RECORDING_FORMAT_UNKNOWN 0u /* none, or a first line the
                                              reader doesn't know */
-#define ECUIO_RECORDING_FORMAT_OLDER   1u /* ADR-0017's: kinds and decimal
+#define ECUIO_RECORDING_FORMAT_OLDER   1u /* ADR-0017: kinds and decimal
                                              places inferred, no UTC */
 #define ECUIO_RECORDING_FORMAT_CORE    2u /* ADR-0049's */
 #define ECUIO_RECORDING_FORMAT_ENUMS   3u /* ADR-0049's with enum signals'
                                              labels (ADR-0051) */
 #define ECUIO_RECORDING_FORMAT_KEYS    4u /* format 3 with each signal's
                                              values, labels and picks
-                                             under its key (ADR-0065
-                                             section 9) */
+                                             under its key (ADR-0065)
+                                             */
 
 typedef struct ecuio_recording_info {
     uint32_t flags;           /* ECUIO_RECORDING_INFO_* */
@@ -321,7 +321,7 @@ typedef struct ecuio_recording_info {
     uint64_t records_dropped; /* the writer's, from the summary */
     uint64_t notes_dropped;
     uint64_t condition_events; /* events.log's cond lines that parse
-                                  (ADR-0063 section 8; format 3 or
+                                  (ADR-0063; format 3 or
                                   later), every one counted;
                                   ecuio_recording_get_condition_event */
     uint64_t reserved[4];      /* zero; ABI growth space */
@@ -363,8 +363,8 @@ typedef struct ecuio_recording_signal {
     uint64_t first_us;      /* host_us; ECUIO_RECORDING_NONE with none */
     uint64_t last_us;
     char key[32];           /* what its values are kept under: its key
-                               (ecuio_signal_key_t's text, ADR-0065
-                               section 9) in a format 4 recording and in
+                               (ecuio_signal_key_t's text, ADR-0065)
+                               in a format 4 recording and in
                                one opened through its frames; "" in an
                                older recording, whose signals go by
                                name. Zero from its NUL on. */
@@ -515,7 +515,7 @@ typedef int (*ecuio_cancel_t)(void* user_data);
 #define ECUIO_RECORDING_SIGNALS_PRESENT 0x2u
 #define ECUIO_RECORDING_SIGNALS_MATCH   0x4u
 
-/* The signal file a recording was decoded with (ADR-0051 section 4):
+/* The signal file a recording was decoded with (ADR-0051):
  * copied into its folder as signals.json, its hash on events.log's
  * header, so a replay loading it decodes the same values */
 typedef struct ecuio_recording_signals {
@@ -548,7 +548,7 @@ _Static_assert(offsetof(ecuio_recording_signals_t, sha256) == 16,
 #define ECUIO_RECORDING_CONDITIONS_PRESENT 0x2u
 #define ECUIO_RECORDING_CONDITIONS_MATCH   0x4u
 
-/* The set of conditions a recording's session judged (ADR-0063 section
+/* The set of conditions a recording's session judged (ADR-0063
  * 8): copied into its folder as conditions.json, its hash on events.log's
  * header, so ecuio_condition_set_load can load it again when MATCH */
 typedef struct ecuio_recording_conditions {
@@ -627,7 +627,7 @@ ecuio_status_t ecuio_recording_open(const char* folder_utf8,
 /*
  * Opens the recording in folder_utf8 with its values decoded from its
  * frames.csv through signal_set, as a session under that set decodes
- * them (ADR-0049's appendix of 2026-11-06): so a raw recording, or one
+ * them (ADR-0049): so a raw recording, or one
  * made before a signal file was written, has values. signals.csv isn't
  * read; events.log, markers.csv and signals.json are, as by
  * ecuio_recording_open, and every other reader call answers alike on the
@@ -851,7 +851,7 @@ ecuio_status_t ecuio_recording_step(const ecuio_recording_t* r, uint32_t signal,
                                     uint64_t t_us, uint32_t direction,
                                     uint64_t* at_us);
 
-/* --- The navigation aids (ADR-0056's appendix "the navigation aids") --- */
+/* --- The navigation aids (ADR-0056) --- */
 
 /* ecuio_recording_role_signal's role; append-only */
 #define ECUIO_RECORDING_ROLE_ENGINE_SPEED  1u
@@ -885,7 +885,7 @@ ecuio_status_t ecuio_recording_role_signal(const ecuio_recording_t* r,
 #define ECUIO_STRETCH_PULL_ENDS_AT_TOP_SPEED 0x1u
 
 /* The defaults a zero field of ecuio_stretch_rules_t takes, from road
- * logs sampled at 3 to 4 Hz (ADR-0056's appendix of 2026-11-12). The gap
+ * logs sampled at 3 to 4 Hz (ADR-0056). The gap
  * outlasts the lift between two gears, 925 ms at the longest, and stays
  * under the 2.2 s the closest two pulls there stood apart. The rise sits
  * between the largest climb a false pull made (540 rpm, a launch held on
@@ -1052,7 +1052,7 @@ ecuio_status_t ecuio_recording_stretches_with(
  * may overlap it. */
 void ecuio_recording_close(ecuio_recording_t* r);
 
-/* --- The frames check (ADR-0049 section 6) ---------------------------- */
+/* --- The frames check (ADR-0049) ---------------------------- */
 
 /* The defaults a zero field of ecuio_check_options_t takes */
 #define ECUIO_CHECK_DEFAULT_GAP_US         1000000u /* 1 s */
@@ -1063,7 +1063,7 @@ void ecuio_recording_close(ecuio_recording_t* r);
 typedef struct ecuio_check_options {
     uint64_t gap_us;         /* 0 for the default; a recording that names
                                 a focus's minimum time between sweeps
-                                (ADR-0056 section 4) has it added here,
+                                (ADR-0056) has it added here,
                                 since a sweep can end in that long a wait */
     uint32_t rate_drop_x100; /* 0 for the default; else more than 100 */
     uint32_t flags;          /* zero */
@@ -1218,7 +1218,7 @@ ecuio_status_t ecuio_recording_check(const char* folder_utf8,
                                                    failed check's class */
 #define ECUIO_EXPORT_LEFT_OUT_COUNT          6u
 
-/* ecuio_export_options_t.layout, the CSV's (ADR-0056 section 5) */
+/* ecuio_export_options_t.layout, the CSV's (ADR-0056) */
 #define ECUIO_CSV_WIDE 0u /* a column a signal, a row a sweep or a grid */
 #define ECUIO_CSV_LONG 1u /* a row a value: time_s,signal,unit,value */
 
@@ -1234,7 +1234,7 @@ typedef struct ecuio_export_options {
                                   exists: written under a name of its
                                   own beside it, renamed into place
                                   once checked */
-    /* The CSV's shape (ADR-0056 section 5); 0 or NULL throughout for
+    /* The CSV's shape (ADR-0056); 0 or NULL throughout for
      * the other formats and for ECUIO_CSV_LONG */
     uint32_t layout;                 /* ECUIO_CSV_WIDE (0, the default) or
                                   ECUIO_CSV_LONG */
@@ -1318,7 +1318,7 @@ _Static_assert(offsetof(ecuio_export_report_t, files_left_out) == 108,
 /*
  * Writes the recording in options->folder_utf8 to options->out_path_utf8
  * in options->format, its frames between from_us and to_us, scrubbed by
- * construction unless ECUIO_EXPORT_RAW (ADR-0054 section 1): each
+ * construction unless ECUIO_EXPORT_RAW (ADR-0054): each
  * class's frames or values left out and counted in *report, then the
  * written bytes, and every message as it was before any segmenting,
  * searched for the recording's own identity values and VIN-shaped
@@ -1331,7 +1331,7 @@ _Static_assert(offsetof(ecuio_export_report_t, files_left_out) == 108,
  * ECUIO_EXPORT_LEFT_OUT_VIN_MASKED; a folder copy that masks anything
  * holds masks.txt, which says so. The recording's own identity values
  * fail it wherever they stand. ECUIO_EXPORT_CSV writes signals.csv's number
- * values. ECUIO_CSV_WIDE, the default (ADR-0056 sections 4 and 5): a
+ * values. ECUIO_CSV_WIDE, the default (ADR-0056): a
  * column a signal, Time (ms) first; a row each time every column in
  * the rule has a sample newer than the last row, at the completing
  * sample's time in whole ms from the recording's zero, each cell the
@@ -1370,7 +1370,8 @@ _Static_assert(offsetof(ecuio_export_report_t, files_left_out) == 108,
  * <vehicle>, the caller's notes left out, a format 3 cond line by its
  * own host_us and written again from its fields, one that doesn't parse
  * left out; a range opens with the last focus or pick change before it,
- * at its start), markers.csv with its labels as typed, latency.csv,
+ * at its start), markers.csv with its labels as typed (scrubbed, a
+ * VIN-shaped token masked as in every file the check masks), latency.csv,
  * signals.json and conditions.json, each file through the check; a file
  * it doesn't know is left out and counted (files_left_out). A range
  * starting after a cond line opens with a held cond line for each
@@ -1400,7 +1401,7 @@ ecuio_status_t ecuio_export(const ecuio_export_options_t* options,
                             ecuio_export_report_t* report);
 
 /*
- * ecuio_export with a way to stop it (ADR-0054's appendix "an export
+ * ecuio_export with a way to stop it (ADR-0054 "an export
  * canceled"): cancel, when not NULL, is asked as each pass over the
  * recording and each file of a folder copy begins and as rows are read
  * within a pass. A nonzero answer ends the call with ECUIO_ERR_CANCELED
@@ -1468,7 +1469,7 @@ typedef int (*ecuio_scrub_frame_callback_t)(void* user_data, size_t index,
 
 /*
  * Frames in memory scrubbed as ecuio_export scrubs a recording's (ADR-0054
- * section 1 and its appendix "frames in memory"): get is called for each
+ * and its appendix "frames in memory"): get is called for each
  * index from 0 to count - 1 in the order the frames arrived, twice, and
  * must give the same frame both times. The frames of ISO-TP messages as
  * they crossed the bus are reassembled first, on their timestamp_us. An
@@ -1507,7 +1508,7 @@ typedef int (*ecuio_frame_row_callback_t)(void* user_data,
 typedef struct ecuio_frames_read {
     uint64_t rows;      /* handed to the callback */
     uint32_t torn_rows; /* 0 or 1: a last row with no line end, reached
-                           and left out (ADR-0049 section 7) */
+                           and left out (ADR-0049) */
     uint32_t reserved0; /* zero; ABI growth space */
     uint64_t reserved[2];
 } ecuio_frames_read_t;
@@ -1525,7 +1526,7 @@ _Static_assert(offsetof(ecuio_frames_read_t, torn_rows) == 8,
 #endif
 
 /*
- * A recording's frames as it recorded them (ADR-0049's appendix "frames
+ * A recording's frames as it recorded them (ADR-0049 "frames
  * read back"): each frames.csv row whose host_us is from_us to to_us,
  * both included (to_us 0: to the end), handed to callback in the file's
  * order, a whole message's row (ECUIO_FRAME_FLAG_REASSEMBLED) as one
@@ -1564,7 +1565,7 @@ typedef struct ecuio_import_options {
     const char* interface_utf8;    /* candump: the bus to take; NULL for
                                       the log's only one. NULL for CSV */
     const char* column_map_utf8;   /* CSV: its column map, JSON text
-                                      (ADR-0054's appendix "the CSV import
+                                      (ADR-0054 "the CSV import
                                       as built"); NULL for candump */
     uint64_t reserved[4];          /* zero; ABI growth space */
 } ecuio_import_options_t;
@@ -1606,7 +1607,7 @@ _Static_assert(offsetof(ecuio_import_report_t, rows_no_time) == 64,
 
 /*
  * Reads options->in_path_utf8 in options->format and writes a recording
- * folder at options->out_folder_utf8 (ADR-0054 section 4): frames.csv
+ * folder at options->out_folder_utf8 (ADR-0054): frames.csv
  * with each frame as it arrived (never REASSEMBLED), and an events.log
  * header naming the import as its source, the first frame's time as its
  * UTC start, profile raw. It has no signals.csv: its values come from
@@ -1691,7 +1692,7 @@ _Static_assert(offsetof(ecuio_csv_guess_t, reserved) == 24,
 #endif
 
 /*
- * Guesses a CSV file's column map from its header (ADR-0054's appendix
+ * Guesses a CSV file's column map from its header (ADR-0054
  * "a column map guessed from the header") and writes one JSON text:
  *
  *   {"map": {...}, "columns": [{"column": "<header text>", "used": true},
@@ -1739,7 +1740,7 @@ ecuio_status_t ecuio_import_csv_guess(const char* path_utf8,
                                       size_t cap, size_t* needed,
                                       ecuio_csv_guess_t* report);
 
-/* --- The health report (ADR-0054's appendix "the health report as
+/* --- The health report (ADR-0054 "the health report as
  * built") ------------------------------------------------------------ */
 
 /* ecuio_health_options_t.format; append-only */
@@ -1844,7 +1845,7 @@ _Static_assert(offsetof(ecuio_health_report_t, failed_class) == 80,
 #endif
 
 /*
- * A car's health as one scrubbed file (ADR-0054's appendix "the health
+ * A car's health as one scrubbed file (ADR-0054 "the health
  * report as built"), in ECUIO_HEALTH_JSON or ECUIO_HEALTH_TEXT, which
  * hold the same facts: the source (the session's URI as the folder
  * export scrubs it, its backend and profile; no vehicle label, no

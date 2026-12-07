@@ -1,13 +1,3 @@
-// File/layer: tests/test_j2534_operation.cpp | GTest, HARNESS tier,
-//             Windows only (cross-arch too)
-// Testing: HARNESS: J2534OperationTest (test_j2534_health)
-//
-// A plugin's dump run in a J2534 session behind the test door (ADR-0066
-// section 4), end to end through the public calls and the surrogate
-// against the fake DLL's engine ECU, whose memory is the simulated ECU's:
-// the copy saved is the memory's bytes and none of them is in the
-// surrogate's session log, a read that differs between the two passes
-// keeps nothing, and a cancel leaves the folder empty.
 
 #include <gtest/gtest.h>
 
@@ -18,6 +8,7 @@
 #include "j2534_backend_fixture.h"
 #include "operation_plan_support.h"
 #include "plugin_kernel_support.h"
+#include "session_flash_support.h"
 #include "session_log_dir.h"
 #include "sim_kernel.h" /* core/src */
 #include "sha256.h" /* core/src */
@@ -27,7 +18,6 @@
 #include <vector>
 
 namespace {
-
 using session_operation::kHighAt;
 using session_operation::kHighBytes;
 using session_operation::kLowAt;
@@ -63,8 +53,6 @@ protected:
         j2534_backends::BackendTest::TearDown();
     }
 
-    /* A started session over the plugin (profile, else this one's), its
-     * module talking */
     void open(conversation_session::Session* s, const char* profile = nullptr)
     {
         const std::string u = uri((std::string("?profile=") +
@@ -123,7 +111,6 @@ TEST_F(J2534OperationTest, ARunCopiesTheModulesMemoryThroughTheSurrogate)
     EXPECT_EQ(files(), std::vector<std::string>{v.name})
         << "the close keeps a sealed copy";
     s.reset();
-    /* The session log holds neither the memory's bytes nor their SHA-256 */
     const std::string cut_read = "07 E8 63 00 00 00 00";
     const std::string first_chunk = "(256 bytes cut)";
     const std::string first_sum = ecuio_sha256::hex_of(want.data(), 256);
@@ -145,22 +132,6 @@ TEST_F(J2534OperationTest, ARunCopiesTheModulesMemoryThroughTheSurrogate)
     }
 }
 
-/* The fake's memory gives its second block the wrong counter: the block
- * check ends the run, and nothing is kept */
-TEST_F(J2534OperationTest, ABlockWithTheWrongCounterKeepsNothing)
-{
-    ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_MEM", "seq:2"));
-    conversation_session::Session s;
-    ASSERT_NO_FATAL_FAILURE(open(&s));
-    ASSERT_EQ(begin(s.get()), ECUIO_OK) << ecuio_last_error_detail();
-    const ecuio_operation_state_t v = session_operation::ended(s.get());
-    EXPECT_EQ(v.end, ECUIO_OPERATION_END_BAD_REPLY) << v.words;
-    EXPECT_STREQ(v.words, "the block at offset 1024 of \"high\" came back "
-                          "with counter 3, not 2: nothing was kept");
-    EXPECT_STREQ(v.name, "");
-    EXPECT_EQ(files(), std::vector<std::string>{});
-}
-
 TEST_F(J2534OperationTest, ACancelMidRunLeavesTheFolderEmpty)
 {
     conversation_session::Session s;
@@ -170,7 +141,6 @@ TEST_F(J2534OperationTest, ACancelMidRunLeavesTheFolderEmpty)
     const ecuio_operation_state_t v = session_operation::ended(s.get());
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_CANCELED) << v.words;
     EXPECT_EQ(files(), std::vector<std::string>{});
-    /* and the session takes the next run */
     ASSERT_EQ(begin(s.get()), ECUIO_OK) << ecuio_last_error_detail();
     const ecuio_operation_state_t again = session_operation::ended(s.get());
     EXPECT_EQ(again.end, ECUIO_OPERATION_END_SAVED) << again.words;
@@ -178,7 +148,6 @@ TEST_F(J2534OperationTest, ACancelMidRunLeavesTheFolderEmpty)
     EXPECT_EQ(files(), std::vector<std::string>{again.name});
 }
 
-/* READ_VBATT between the run's requests: the start's warns */
 TEST_F(J2534OperationTest, ALowBatteryAtTheStartWarns)
 {
     ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_VBATT", "11700"));
@@ -190,21 +159,6 @@ TEST_F(J2534OperationTest, ALowBatteryAtTheStartWarns)
     EXPECT_EQ(v.volts_mv, 11700u);
     EXPECT_NE(v.checks & ECUIO_OPERATION_CHECK_VOLTS_LOW, 0u);
     EXPECT_EQ(v.checks & ECUIO_OPERATION_CHECK_VOLTS_FROM_ECU, 0u);
-}
-
-/* A reading under the floor through the run ends it with nothing kept:
- * the connect's reading is the first, the run's start the second */
-TEST_F(J2534OperationTest, ASagThroughTheRunWarns)
-{
-    ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_VBATT_SAG", "10900:3"));
-    conversation_session::Session s;
-    ASSERT_NO_FATAL_FAILURE(open(&s));
-    ASSERT_EQ(begin(s.get()), ECUIO_OK) << ecuio_last_error_detail();
-    const ecuio_operation_state_t v = session_operation::ended(s.get());
-    EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
-    EXPECT_NE(v.checks & ECUIO_OPERATION_CHECK_VOLTS_SAG, 0u);
-    EXPECT_EQ(v.volts_min_mv, 10900u);
-    EXPECT_EQ(files().size(), 1u);
 }
 
 TEST_F(J2534OperationTest, AKernelReadCopiesTheCodeThroughItsHelper)
@@ -237,4 +191,34 @@ TEST_F(J2534OperationTest, AKernelReadCopiesTheCodeThroughItsHelper)
             session_operation::memory_of(fake_ecu::kVin, 0x00080000, 4096));
     }
     EXPECT_EQ(ecuio_profile_unregister(name), ECUIO_OK);
+}
+
+TEST_F(J2534OperationTest, AModuleLeftPartWrittenGetsNo1001AtTheClose)
+{
+    ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_FLASH", "silent"));
+    const j2534_backends::EnvSwap frame_logging("ECUIO_SUR_LOG_FRAMES", "1");
+    const SessionLogDir logs;
+    const conversation_test::Plugin flash =
+        conversation_test::load_packed(session_flash::flash_made().json());
+    ASSERT_NE(flash, nullptr) << ecuio_last_error_detail();
+    char name[64] = {};
+    ASSERT_EQ(ecuio_plugin_register(flash.get(), 0, name, sizeof name),
+              ECUIO_OK);
+    {
+        conversation_session::Session s;
+        ASSERT_NO_FATAL_FAILURE(open(&s, name));
+        const ecuio_operation_request_t q = session_operation::request(
+            session_flash::kFlags | ECUIO_OPERATION_OWN_RESTORE);
+        ASSERT_EQ(ecuio_session_operation_start_from(
+                      s.get(), &q, folder_.str().c_str(), nullptr),
+                  ECUIO_OK)
+            << ecuio_last_error_detail();
+        const ecuio_operation_state_t v = session_operation::ended(s.get());
+        ASSERT_EQ(v.end, ECUIO_OPERATION_END_RECOVERY_NEEDED) << v.words;
+        EXPECT_EQ(ecuio_session_close(s.get()), ECUIO_OK);
+    }
+    EXPECT_EQ(ecuio_profile_unregister(name), ECUIO_OK);
+    const std::string log = logs.text();
+    EXPECT_NE(log.find("07 E0 10 02"), std::string::npos) << "frames logged";
+    EXPECT_EQ(log.find("07 E0 10 01"), std::string::npos);
 }

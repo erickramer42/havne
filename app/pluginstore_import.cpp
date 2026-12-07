@@ -122,7 +122,7 @@ QVariantMap PluginStore::import(const QByteArray& bytes)
         return refusal(words);
     }
     // A plugin of the user's own gives way only to a later version of
-    // itself: the same lineage, a higher version (ADR-0064 Q4)
+    // itself: the same lineage, a higher version (ADR-0064)
     QString updated;
     const auto own = heldWithId(named.id);
     if (own != m_held.end() && isMine(named.id)) {

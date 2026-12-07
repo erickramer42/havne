@@ -1,5 +1,5 @@
 // File/layer: core/src/scrub.cpp | C++17, Qt-free; the classifier and the
-//             check of a scrubbed export (ADR-0054 section 1)
+//             check of a scrubbed export (ADR-0054)
 // Testing: UNIT: ScrubTest, ScrubMaskTest, ExportTest, FolderExportTest,
 //          HealthTest (test_core)
 
@@ -570,7 +570,8 @@ bool kept_query_key(const std::string& key)
         "profile", "did",          "baud",       "serial",   "filter",
         "txid",    "poll",         "probe",      "identify", "diagnose",
         "pack",    "speed",        "loop",       "from",     "to",
-        "session", "keepalive_ms", "packframes", "hold"};
+        "session", "keepalive_ms", "packframes", "scan",
+        "gap",     "hold"};
     for (const char* k : kKeys) {
         if (key == k) {
             return true;

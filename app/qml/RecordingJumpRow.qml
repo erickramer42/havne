@@ -1,5 +1,5 @@
 // File/layer: app/qml/RecordingJumpRow.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.recordings*, QmlTest.phone_* (test_qml)
+// Testing: QML: QmlTest.recordings*, QmlTest.phone* (test_qml)
 
 import QtQuick
 import QtQuick.Controls
@@ -8,7 +8,7 @@ import App
 
 pragma ComponentBehavior: Bound
 
-// The viewer's Jump row (ADR-0056 section 6): previous and next for the
+// The viewer's Jump row (ADR-0056): previous and next for the
 // recording's pulls and its cruises, a line saying where the view is, the
 // switch for the stretch bands on the chart, and the switches for the
 // Stretches and Conditions panels. The page owns the list,

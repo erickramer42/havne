@@ -5,7 +5,6 @@
 #include <vector>
 
 namespace module_codes_test {
-
 struct Code {
     uint32_t code;
     uint8_t status;
@@ -31,8 +30,6 @@ inline std::vector<Code> codes_under(uint8_t mask)
     return out;
 }
 
-/* 59 01 FF 00 00 n and 59 02 FF then the codes under the mask; {} for any
- * other request */
 inline std::vector<uint8_t> codes_reply(const std::vector<uint8_t>& q)
 {
     if (q.size() != 3 || q[0] != 0x19 || (q[1] != 0x01 && q[1] != 0x02)) {
@@ -52,7 +49,6 @@ inline std::vector<uint8_t> codes_reply(const std::vector<uint8_t>& q)
     }
     return r;
 }
-
 } // namespace module_codes_test
 
 #endif

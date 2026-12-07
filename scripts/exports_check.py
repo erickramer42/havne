@@ -1,10 +1,10 @@
 # File/layer: scripts/exports_check.py | Python 3.8+, no packages
-# Testing: UNIT, its own self-test (ctest ExportsTest.SelfTest);
+# Testing: UNIT, its own self-test, which ExportsTest.EachAllocationHasItsRelease runs first;
 #          INTEGRATION, ExportsTest.TheLibraryExportsTheDeclarations and
-#          ExportsTest.EachAllocationHasItsRelease (tests/CMakeLists.txt,
+#          that case (tests/CMakeLists.txt,
 #          where HAVNE_SHARED_CORE builds the library)
 #
-# The shared core's two promises (ADR-0053's appendix "the shared core
+# The shared core's two promises (ADR-0053 "the shared core
 # as built"):
 #   exports    the library exports exactly scripts/ecuio_exports.py's
 #              list: every declared function, and no other symbol. The
@@ -86,12 +86,17 @@ def nm_names(text, macho):
     return names
 
 
+NOT_EXPORTED = "define it in core/src so the library links it in, or drop its declaration"
+NOT_DECLARED = ("give it internal linkage (static or an unnamed namespace), or declare it in a "
+                "public header so scripts/ecuio_exports.py lists it")
+
+
 def exports_findings(exported, listed, fmt):
     """Findings: a listed name not exported, an exported one not listed"""
     exported = set(exported) - MADE_BY_THE_LINKER.get(fmt, set())
     listed = set(listed)
-    return ([f"declared but not exported: {n}" for n in sorted(listed - exported)]
-            + [f"exported but not declared: {n}" for n in sorted(exported - listed)])
+    return ([f"declared but not exported: {n}: {NOT_EXPORTED}" for n in sorted(listed - exported)]
+            + [f"exported but not declared: {n}: {NOT_DECLARED}" for n in sorted(exported - listed)])
 
 
 def library_exports(library, fmt, tool):
@@ -150,7 +155,8 @@ def releaser_findings(header, functions):
             if t not in released:
                 findings.append(
                     f"{header}: {name} hands out a {t}* ({where}) that no function in "
-                    f"{header} releases (a _free, _close, _destroy or _unregister taking {t}* first)")
+                    f"{header} releases: declare a _free, _close, _destroy or _unregister taking "
+                    f"{t}* first beside it, or hand out a const {t}* when core keeps it")
     return findings
 
 
@@ -241,10 +247,11 @@ def selftest():
     expect("Mach-O's image header isn't ours",
            not exports_findings(nm_names(NM_MACHO, True), two, "macho"))
     expect("a declared name not exported fails",
-           exports_findings(["ecuio_init"], two, "elf") == ["declared but not exported: ecuio_shutdown"])
+           exports_findings(["ecuio_init"], two, "elf")
+           == ["declared but not exported: ecuio_shutdown: " + NOT_EXPORTED])
     expect("an exported name not declared fails",
            exports_findings(two + ["_ZN5ecuio4testEv"], two, "elf")
-           == ["exported but not declared: _ZN5ecuio4testEv"])
+           == ["exported but not declared: _ZN5ecuio4testEv: " + NOT_DECLARED])
     expect("the image header counts on ELF",
            exports_findings(two + ["_mh_dylib_header"], two, "elf") != [])
 
@@ -259,6 +266,7 @@ def selftest():
     gone = rel(mutant("void ecuio_t_close(ecuio_t_thing_t* thing);\n", ""))
     expect("a handle without its release fails",
            len(gone) == 1 and "ecuio_t_open" in gone[0] and "ecuio_t_thing_t*" in gone[0])
+    expect("the refusal names its fix", gone[-1:] and "declare a _free" in gone[-1])
     expect("a release taking a const T* doesn't count",
            len(rel(mutant("void ecuio_t_close(ecuio_t_thing_t* thing)",
                           "void ecuio_t_close(const ecuio_t_thing_t* thing)"))) == 1)
@@ -334,6 +342,8 @@ def main(argv):
             findings = exports_findings(library_exports(library, fmt, tool), names, fmt)
             what = f"{len(names)} declared functions exported, nothing else"
         elif argv[1:2] == ["releasers"] and len(argv) >= 3:
+            if selftest():
+                return 1
             findings = check_releasers(argv[2:])
             what = f"everything {len(argv) - 2} headers hand out has its release"
         else:

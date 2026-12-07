@@ -2,7 +2,7 @@
 //             every platform
 // Testing: UNIT: ConversationSessionTest (test_core)
 //
-// A plugin's module bound to its session (ADR-0066 section 2.4): the
+// A plugin's module bound to its session (ADR-0066): the
 // part create took (conversation_registry.h) made into one loaded module
 // and one instance for each bound channel at start, each instance driving
 // one conversation (conversation.h) on the transport's worker.
@@ -77,8 +77,8 @@ struct ecuio_bound_channel {
     int64_t restore_utc = 0;
     std::atomic<uint32_t> restore_seq{0};
     uint32_t restore_seen = 0; /* the worker's */
-    /* The unlock caller's: the words given, and the store's key known */
-    uint32_t words_given = 0;
+    /* a run's seed retried gives its word again */
+    std::atomic<uint32_t> words_given{0};
     bool vehicle_known = false;
     /* The worker's: the level of the word it last took, the box on the
      * store, and at its close whether the module's end came while the
@@ -119,7 +119,7 @@ bool ecuio_session_talks_on(const ecuio_session_t* session, uint32_t c);
 
 bool ecuio_session_channel_wants_consent(const ecuio_session_t* session,
                                          uint32_t c);
-/* ADR-0066 section 2.4's start line into out; allocates nothing */
+/* ADR-0066's start line into out; allocates nothing */
 constexpr size_t ECUIO_CONSENT_LOG_LINE_MAX = 96;
 static_assert(ECUIO_CONSENT_LOG_LINE_MAX >
                   17 + ECUIO_PLUGIN_ID_MAX + 1 + 15 + 2 + 16,

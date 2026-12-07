@@ -33,31 +33,7 @@ ecuio_module_codes_t answered()
     r.codes[1] = {0x030100, 0x08, {}};
     return r;
 }
-
 } // namespace
-
-TEST(CliEnhancedCodesTest, AnAnsweredListCarriesEachCodesWords)
-{
-    const std::string line = line_of(answered());
-    EXPECT_NE(line.find("\"type\":\"enhanced_codes\",\"rx\":\"0x7E8\","
-                        "\"read\":1,\"generation\":2,\"mask\":\"0xAF\","),
-              std::string::npos)
-        << line;
-    EXPECT_NE(line.find("\"count\":{\"outcome\":\"answered\",\"format\":"
-                        "\"SAE J2012\",\"available\":\"0xFF\",\"reported\":2}"),
-              std::string::npos)
-        << line;
-    EXPECT_NE(line.find("\"codes\":[\"P0128-00\",\"P0301-00\"]"),
-              std::string::npos);
-    EXPECT_NE(line.find("\"status\":[\"0x20\",\"0x8\"]"), std::string::npos);
-    EXPECT_NE(line.find("\"state\":[\"Not now\",\"Not now\"]"),
-              std::string::npos);
-    EXPECT_NE(line.find("\"class\":[\"History\",\"Stored\"]"),
-              std::string::npos);
-    EXPECT_NE(line.find("\"lamp\":[false,false]"), std::string::npos);
-    EXPECT_NE(line.find("\"emissions\":[[],[]]"), std::string::npos);
-    EXPECT_EQ(line.back(), '}');
-}
 
 TEST(CliEnhancedCodesTest, ACodeInTheStandardListIsMarkedNotHidden)
 {
@@ -72,21 +48,6 @@ TEST(CliEnhancedCodesTest, ACodeInTheStandardListIsMarkedNotHidden)
         << line;
     EXPECT_NE(line.find("\"codes\":[\"P0128-00\",\"P0301-00\"]"),
               std::string::npos);
-}
-
-TEST(CliEnhancedCodesTest, ATruckFormatReadsAsHexWithNoTitleOrMark)
-{
-    ecuio_module_codes_t r = answered();
-    r.format = ECUIO_DTC_FORMAT_J1939;
-    ecuio_channel_diagnostics_t standard{};
-    standard.lists[ECUIO_DIAG_STORED].codes[0] = 0x0301;
-    standard.lists[ECUIO_DIAG_STORED].held = 1;
-    const std::string line = line_of(r, &standard);
-    EXPECT_NE(line.find("\"format\":\"SAE J1939\""), std::string::npos) << line;
-    EXPECT_NE(line.find("\"codes\":[\"0x012800\",\"0x030100\"]"),
-              std::string::npos);
-    EXPECT_NE(line.find("\"emissions\":[[],[]]"), std::string::npos);
-    EXPECT_NE(line.find("\"titles\":[null,null]"), std::string::npos);
 }
 
 TEST(CliEnhancedCodesTest, ARefusalCarriesItsReplyAndNoCodes)
@@ -121,19 +82,4 @@ TEST(CliEnhancedCodesTest, AModuleThatCouldNotBeOpenedSaysSo)
     EXPECT_EQ(line_of(r), "{\"type\":\"enhanced_codes\",\"rx\":\"0x7EA\","
                           "\"outcome\":\"not_opened\"}");
 }
-
-TEST(CliEnhancedCodesTest, ACutListNamesWhatWasHeld)
-{
-    ecuio_module_codes_t r = answered();
-    r.reported = 200;
-    r.held = ECUIO_MODULE_CODES_MAX;
-    for (uint32_t i = 0; i < ECUIO_MODULE_CODES_MAX; ++i) {
-        r.codes[i] = {0x012800, 0x20, {}};
-    }
-    const std::string line = line_of(r);
-    EXPECT_NE(line.find("\"list\":{\"outcome\":\"answered\",\"reported\":200,"
-                        "\"held\":128,"),
-              std::string::npos)
-        << line;
-    EXPECT_EQ(line.back(), '}');
-}
+

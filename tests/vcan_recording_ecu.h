@@ -1,27 +1,3 @@
-// File/layer: tests/vcan_recording_ecu.h | test-only, C++17, Qt-free, Linux
-//             only (SocketCAN); header-only
-// Testing: HARNESS: SocketCanFaultTest (test_vcan)
-//
-// The test car's own replies answer a live session: each Service 01
-// request gets the recording's reply for its PID at the ECU's time since
-// it started (the recording plays at its own pace), a request of several
-// PIDs J1979's packed answer, so long replies are First and Consecutive
-// Frames. This ECU frames them itself, on a raw socket, instead of
-// through the kernel's ISO-TP (vcan_bus::Ecu), so it can break them:
-//   - silent: no reply at all;
-//   - late: the whole reply after the request engine's wait;
-//   - bad_sequence: a segmented reply's last Consecutive Frame with the
-//     wrong sequence number;
-//   - stalled: a segmented reply's last Consecutive Frame later than N_Cr.
-// Each fault hits every Nth reply, single-frame and segmented replies
-// counted apart (a segmented reply is a pack's), so a run is the same
-// each time, a period never falls into step with the rotation's laps,
-// and periods like 5 and 7 never break three packs in a row (a session
-// whose packs fail that often goes back to one PID per request, as it
-// should). The supported-PID bitmaps
-// are never broken: the probe's walk ends at its first silence, which
-// is its own rule. Every reply sent is logged with its fate, so a test
-// compares what the session delivered with what the bus carried whole.
 
 #ifndef ECUIO_TESTS_VCAN_RECORDING_ECU_H
 #define ECUIO_TESTS_VCAN_RECORDING_ECU_H
@@ -42,30 +18,23 @@
 #include <vector>
 
 namespace vcan_bus {
-
 class RecordingEcu
 {
 public:
     struct Faults {
-        /* every Nth reply of its kind (single-frame, segmented); 0 = never */
         unsigned silent_every = 0;
         unsigned late_every = 0;
-        /* every Nth segmented reply */
         unsigned bad_sequence_every = 0;
         unsigned stalled_every = 0;
     };
     enum class Fate { intact, late, silent, bad_sequence, stalled };
     struct Sent {
-        std::vector<uint8_t> data; /* the reply, the service byte first */
+        std::vector<uint8_t> data;
         Fate fate = Fate::intact;
         bool segmented = false;
     };
 
-    /* Later than the request engine's wait (ECUIO_ENGINE_WAIT_US, 100 ms)
-     * and early enough for the next request's (sent as that wait ends) */
     static constexpr int kLateMs = 130;
-    /* Later than N_Cr (150 ms) after the frame before, and early enough
-     * for the next request's wait, sent 100 ms into this one's */
     static constexpr int kStalledMs = 160;
 
     RecordingEcu(const std::vector<Message>& recording, Faults faults,
@@ -96,7 +65,6 @@ public:
     ~RecordingEcu() { stop(); }
 
     bool ok() const { return raw_.ok() && stop_.ok(); }
-    /* Stops answering; what was sent stays readable */
     void stop()
     {
         if (thread_.joinable()) {
@@ -106,14 +74,11 @@ public:
         }
     }
 
-    /* Every reply, in the order the requests came (a silent one never
-     * went out) */
     std::vector<Sent> sent() const
     {
         std::lock_guard<std::mutex> lock(mutex_);
         return sent_;
     }
-    /* The replies a receiver can take whole: intact or late */
     std::vector<std::vector<uint8_t>> whole() const
     {
         std::vector<std::vector<uint8_t>> out;
@@ -132,21 +97,16 @@ public:
                 return s.fate == fate && (s.segmented || !segmented_only);
             }));
     }
-    /* The PIDs answered 7F 01 12: the car listed them, the recording
-     * holds no reply for them */
     std::set<uint8_t> refused() const
     {
         std::lock_guard<std::mutex> lock(mutex_);
         return refused_;
     }
-    /* The PIDs answered with the recording's values, the bitmaps aside */
     std::set<uint8_t> answered() const
     {
         std::lock_guard<std::mutex> lock(mutex_);
         return answered_;
     }
-    /* Flow Control frames other than Clear To Send, block size 0 and
-     * STmin 0, and segmented replies whose Flow Control never came */
     unsigned bad_flow_controls() const { return bad_fc_.load(); }
     unsigned unflowed() const { return unflowed_.load(); }
 
@@ -165,8 +125,6 @@ private:
             .count();
     }
 
-    /* The recording's reply for a PID at the ECU's time: the last one at
-     * or before it, or its first */
     const std::vector<uint8_t>* reading(uint8_t pid) const
     {
         const std::vector<Reading>& r = pids_[pid];
@@ -180,15 +138,12 @@ private:
         return it == r.begin() ? &r.front().data : &(it - 1)->data;
     }
 
-    /* Waits ms, or less for the stop; false on the stop */
     bool pause(int ms)
     {
         pollfd p{stop_.get(), POLLIN, 0};
         return ::poll(&p, 1, ms) == 0;
     }
 
-    /* The next frame to the ECU within ms (-1 waits); false on the stop
-     * or the time running out (*stopped says which) */
     bool next_frame(can_frame* f, int ms, bool* stopped)
     {
         *stopped = false;
@@ -216,7 +171,6 @@ private:
         f.can_dlc = 8;
         std::memset(f.data, kPad, sizeof(f.data));
         std::memcpy(f.data, bytes, n);
-        /* vcan has no flow control: a full send queue says ENOBUFS */
         while (::write(raw_.get(), &f, sizeof(f)) !=
                static_cast<ssize_t>(sizeof(f))) {
             if (errno != ENOBUFS) {
@@ -227,8 +181,6 @@ private:
         return true;
     }
 
-    /* A reply as ISO 15765-2 frames it, broken as fate says. False on the
-     * stop. */
     bool send(const std::vector<uint8_t>& reply, Fate fate)
     {
         uint8_t b[8];
@@ -243,7 +195,6 @@ private:
         if (!put(b, 8)) {
             return false;
         }
-        /* The tester's Flow Control; a request meanwhile waits its turn */
         can_frame f;
         bool stopped = false;
         for (;;) {
@@ -283,8 +234,6 @@ private:
         return true;
     }
 
-    /* The answer to a request, empty for none (a pack with nothing the
-     * recording holds, as J1979's ECU says nothing) */
     std::vector<uint8_t> answer(const uint8_t* req, size_t n, bool* bitmap)
     {
         *bitmap = false;
@@ -334,7 +283,7 @@ private:
             }
             const uint8_t len = f.data[0];
             if ((len >> 4) != 0 || len == 0 || len > 7 || f.can_dlc < 1 + len) {
-                continue; /* a requester's Flow Control, or not a request */
+                continue;
             }
             bool bitmap = false;
             const std::vector<uint8_t> reply = answer(f.data + 1, len, &bitmap);
@@ -373,7 +322,7 @@ private:
     Fd raw_;
     Fd stop_;
     std::chrono::steady_clock::time_point start_;
-    std::deque<can_frame> queued_; /* the worker's own */
+    std::deque<can_frame> queued_;
     mutable std::mutex mutex_;
     std::vector<Sent> sent_;
     std::set<uint8_t> refused_;
@@ -382,7 +331,6 @@ private:
     std::atomic<unsigned> unflowed_{0};
     std::thread thread_;
 };
-
 } // namespace vcan_bus
 
 #endif /* ECUIO_TESTS_VCAN_RECORDING_ECU_H */

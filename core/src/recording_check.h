@@ -3,7 +3,7 @@
 // Testing: UNIT: CheckRulesTest, RecordingCheckTest (test_core); FUZZ:
 //          fuzz_recording
 //
-// The frames check (ADR-0049 section 6) as a stream: a checker is fed the
+// The frames check (ADR-0049) as a stream: a checker is fed the
 // events.log lines it takes first, then each frame in order, and settles
 // each finding when the frame or line that ends it arrives. Its memory is
 // a fixed handful of numbers per ID (its count, last time, a P-square
@@ -215,7 +215,7 @@ inline bool parse_asleep(const char* p, size_t n, uint64_t* us)
 }
 
 /* "min sweep  N ms", the header's line for a focus's minimum time between
- * sweeps (ADR-0056 section 4), in us; false for anything else, a time no
+ * sweeps (ADR-0056), in us; false for anything else, a time no
  * focus can have included */
 inline bool parse_min_sweep(const char* p, size_t n, uint64_t* us)
 {

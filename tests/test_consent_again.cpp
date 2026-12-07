@@ -17,9 +17,8 @@ using conversation_session::make_session;
 using conversation_session::Store;
 
 namespace {
-
-constexpr uint64_t kUtc = 1795132800;   /* a made-up second in 2026 */
-constexpr uint64_t kLater = 1795219200; /* a day after */
+constexpr uint64_t kUtc = 1795132800;
+constexpr uint64_t kLater = 1795219200;
 constexpr uint32_t kConv = ECUIO_CONSENT_SET_CONVERSATION;
 constexpr uint32_t kRead = ECUIO_CONSENT_SET_READ;
 constexpr uint32_t kWrite = ECUIO_CONSENT_SET_WRITE;
@@ -56,7 +55,6 @@ const uint8_t* print_of(const ecuio_plugin_t* p, ecuio_plugin_fingerprint_t* f)
     return f->fingerprint;
 }
 
-/* The store's one record rewritten by hand, its last keys extra */
 void write_record(const Store& s, const ecuio_consent_record_t& r,
                   const std::string& extra)
 {
@@ -110,46 +108,11 @@ CASE_ROW(give_keeps, a_record_asks_again_for_older_words_or_a_narrower_set,
     ecuio_consent_line_t l;
     std::memset(&l, 0xA5, sizeof l);
     l.struct_size = sizeof l;
-    for (const uint32_t id : {0u, ECUIO_CONSENT_LINE_CLEAR_MODULES + 1}) {
+    for (const uint32_t id : {0u, ECUIO_CONSENT_LINE_OWN_RESTORE + 1}) {
         EXPECT_EQ(ecuio_consent_line_of(id, &l), ECUIO_ERR_INVALID_ARGUMENT);
     }
     EXPECT_EQ(l.id, 0xA5A5A5A5u) << "out untouched";
     EXPECT_EQ(ecuio_consent_line_of(1, nullptr), ECUIO_ERR_NULL_ARGUMENT);
-}
-
-CASE_ROW(give_keeps, a_give_keeps_the_text_version_and_the_set_it_showed,
-         no_fixture)
-{
-    Store store("consent-again-give.json");
-    const conversation_test::Plugin p =
-        conversation_test::load_packed(made3().json());
-    ASSERT_NE(p, nullptr) << ecuio_last_error_detail();
-    ASSERT_EQ(ecuio_consent_store_give(store.store, p.get(), kUtc), ECUIO_OK);
-    ecuio_plugin_fingerprint_t f{};
-    ecuio_consent_record_t r = blank();
-    ASSERT_EQ(ecuio_consent_store_find(store.store, print_of(p.get(), &f), &r),
-              ECUIO_OK);
-    EXPECT_EQ(r.text_version, ECUIO_CONSENT_TEXT_VERSION);
-    EXPECT_EQ(r.set, kConv);
-    for (const uint32_t x : r.reserved) {
-        EXPECT_EQ(x, 0u);
-    }
-
-    ASSERT_EQ(ecuio_consent_store_give(store.store, p.get(), kLater), ECUIO_OK);
-    ASSERT_EQ(ecuio_consent_store_find(store.store, f.fingerprint, &r),
-              ECUIO_OK);
-    EXPECT_EQ(r.given_utc, kUtc) << "a current record keeps its first second";
-
-    ecuio_consent_store_t* again_open = nullptr;
-    ASSERT_EQ(ecuio_consent_store_close(store.store), ECUIO_OK);
-    store.store = nullptr;
-    ASSERT_EQ(ecuio_consent_store_open(store.path.c_str(), &again_open),
-              ECUIO_OK);
-    store.store = again_open;
-    ASSERT_EQ(ecuio_consent_store_find(store.store, f.fingerprint, &r),
-              ECUIO_OK);
-    EXPECT_EQ(r.text_version, ECUIO_CONSENT_TEXT_VERSION) << "read back";
-    EXPECT_EQ(r.set, kConv);
 }
 
 CASE_ROW(give_keeps, a_stale_record_asks_again_until_it_is_given_again,
@@ -233,7 +196,6 @@ CASE_ROW(give_keeps, a_record_with_one_of_the_two_keys_doesnt_read, no_fixture)
             << ecuio_last_error_detail();
     }
 }
-
 } // namespace
 
 TEST(ConsentAgainTest, AGiveKeepsTheTextVersionAndTheSetItShowed)

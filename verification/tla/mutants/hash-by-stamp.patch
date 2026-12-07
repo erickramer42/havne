@@ -1,0 +1,12 @@
+expect: WritesJournaledFile FlashRecovery
+--- a/FlashRecovery.tla
++++ b/FlashRecovery.tla
+@@ -145,7 +145,7 @@
+      !.pin = IF head THEN None ELSE disk.pin, !.w = 0]
+ 
+ FileIs(x) == file.img = x
+-HashHeld == FileIs(disk.hash)
++HashHeld == file.img # "gone" /\ file.stamp = disk.stamp
+ 
+ Choices ==
+     {[by |-> "same", img |-> disk.img, rec |-> disk, hand |-> FALSE]}

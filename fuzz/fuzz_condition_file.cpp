@@ -180,7 +180,7 @@ void check_binding(const ecuio_condition_set_t* set, uint32_t i,
 }
 
 /* A run of made-up frames through the evaluator, as a session's worker
- * would feed it (ADR-0063 sections 2 and 3). The frames come from the
+ * would feed it (ADR-0063). The frames come from the
  * input's bytes by a generator, so a file gives one run: times that
  * stand still, creep and jump past every hold and age bound, and
  * samples on and around each term's level and clear, now and then one

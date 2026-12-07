@@ -1,18 +1,9 @@
-// File/layer: tests/test_signal_merge_base.cpp | C++17, Qt-free, every platform
-// Testing: UNIT: MergeTest (test_signals)
-//
-// A merge's base (ADR-0065 section 9, ecuio_signal_file_merge's options):
-// obd2 whole, or its modules alone with ECUIO_MERGE_BASE_MODULES, so a
-// vehicle that unpicks obd2 still reads the emissions codes.
 
 #include "test_signal_merge_support.h"
 
 namespace {
-
-/* A body module at 7EA, read by DID */
 const char* const kBody = R"([{"id":"body","rx":"7EA"}])";
 
-/* Its text, loaded again at a set's bounds */
 File read_back(const ecuio_signal_file_t* f)
 {
     size_t length = 0;
@@ -27,7 +18,6 @@ std::string text_of(const ecuio_signal_file_t* f)
     return std::string(text, length);
 }
 
-/* The set's channels as rx/tx pairs */
 std::vector<std::pair<uint32_t, uint32_t>>
 channels_of(const ecuio_signal_file_t* f)
 {
@@ -40,7 +30,6 @@ channels_of(const ecuio_signal_file_t* f)
 }
 
 using Channels = std::vector<std::pair<uint32_t, uint32_t>>;
-
 } // namespace
 
 TEST(MergeTest, BaseModulesGivesObd2sChannelsAndNoSignal)

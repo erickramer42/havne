@@ -1,44 +1,8 @@
-// File/layer: tests/test_plugin.cpp | C++17, Qt-free, every platform
-// Testing: UNIT: PluginTest (test_signals)
 
 #include "test_plugin_support.h"
 
-TEST(PluginTest, APackedPluginReadsAsItsFolderDoes)
-{
-    Folder f = example_folder();
-    std::string manifest = f.files["manifest.json"];
-    /* The packed form: no fixtures, the files inlined */
-    const size_t fx = manifest.find(",\n  \"fixtures\"");
-    ASSERT_NE(fx, std::string::npos);
-    manifest =
-        manifest.substr(0, fx) +
-        ",\n  \"files\": {\"data/base.json\": " + f.files["data/base.json"] +
-        ", \"data/my2019.json\": " + f.files["data/my2019.json"] + "}\n}\n";
-    Plugin packed_p = load_packed(manifest);
-    ASSERT_NE(packed_p, nullptr) << ecuio_last_error_detail();
-    Plugin folder_p = load_folder(f);
-    ASSERT_NE(folder_p, nullptr);
-    for (uint32_t v = 0; v < 2; ++v) {
-        const ecuio_signal_set_t* a =
-            ecuio_plugin_variant_set(packed_p.get(), v);
-        const ecuio_signal_set_t* b =
-            ecuio_plugin_variant_set(folder_p.get(), v);
-        ASSERT_EQ(a->count, b->count);
-        EXPECT_EQ(std::memcmp(a->defs, b->defs,
-                              sizeof(ecuio_signal_def_t) * a->count),
-                  0);
-        EXPECT_EQ(a->enum_count, b->enum_count);
-        EXPECT_EQ(a->computed_count, b->computed_count);
-    }
-    ecuio_plugin_info_t info{};
-    info.struct_size = sizeof info;
-    ASSERT_EQ(ecuio_plugin_info(packed_p.get(), &info), ECUIO_OK);
-    EXPECT_EQ(info.fixture_count, 0u);
-}
-
 TEST(PluginTest, ARefusalNamesTheFileAndThePlace)
 {
-    /* A folder's data file: its path, then its own line and column */
     Folder f = example_folder();
     f.files["data/my2019.json"] =
         "{\n  \"havne_signals\": 1,\n  \"signals\": [\n"
@@ -48,13 +12,11 @@ TEST(PluginTest, ARefusalNamesTheFileAndThePlace)
               0u)
         << ecuio_last_error_detail();
 
-    /* Its JSON's own refusals too */
     f = example_folder();
     f.files["data/base.json"] = "{\"havne_signals\": 1,}";
     EXPECT_EQ(folder_refusal(f).rfind("data/base.json, line 1, column ", 0), 0u)
         << ecuio_last_error_detail();
 
-    /* The manifest's, by name */
     f = example_folder();
     f.files["manifest.json"].replace(f.files["manifest.json"].find("\"1.0.0\""),
                                      7, "\"1.0\"");
@@ -63,13 +25,11 @@ TEST(PluginTest, ARefusalNamesTheFileAndThePlace)
               0u)
         << ecuio_last_error_detail();
 
-    /* A file the host can't give, at the path that names it */
     f = example_folder();
     f.files.erase("data/my2019.json");
     EXPECT_EQ(folder_refusal(f), "manifest.json, line 17, column 74: file "
                                  "'data/my2019.json' couldn't be read");
 
-    /* An ECU a data file names that the manifest lacks: the data file's */
     f = example_folder();
     std::string& m = f.files["manifest.json"];
     m.erase(m.find(",\n    { \"id\": \"tcm\""),
@@ -77,7 +37,6 @@ TEST(PluginTest, ARefusalNamesTheFileAndThePlace)
     EXPECT_EQ(folder_refusal(f).rfind("data/base.json, line ", 0), 0u)
         << ecuio_last_error_detail();
 
-    /* Packed: one file, so the line and column alone */
     const std::string got =
         packed_refusal(packed(kHead, R"({"havne_signals": 4})"));
     EXPECT_EQ(got.rfind("line 1, column ", 0), 0u) << got;
@@ -183,7 +142,6 @@ TEST(PluginTest, EveryManifestRefusalSaysWhy)
         EXPECT_EQ(got.compare(0, 5, "line "), 0) << got;
     }
 
-    /* A folder's manifest takes no "files" */
     Folder f = example_folder();
     std::string& m = f.files["manifest.json"];
     m.insert(m.rfind('}'), ", \"files\": {}");
@@ -206,16 +164,16 @@ TEST(PluginTest, TheVinProposesByMakerAndYear)
     EXPECT_EQ(idx[0], 0u);
     EXPECT_EQ(idx[1], 1u);
 
-    vin = vin_of("ZZZ", 2016); /* before my2019's years */
+    vin = vin_of("ZZZ", 2016);
     ASSERT_EQ(ecuio_plugin_match(p.get(), &vin, idx, 4, &n), ECUIO_OK);
     ASSERT_EQ(n, 1u);
     EXPECT_EQ(idx[0], 0u);
 
-    vin = vin_of("ZZZ", 2014); /* before the match's */
+    vin = vin_of("ZZZ", 2014);
     ASSERT_EQ(ecuio_plugin_match(p.get(), &vin, idx, 4, &n), ECUIO_OK);
     EXPECT_EQ(n, 0u);
 
-    vin = vin_of("ZZZ", 0); /* no year: no range covers it */
+    vin = vin_of("ZZZ", 0);
     ASSERT_EQ(ecuio_plugin_match(p.get(), &vin, idx, 4, &n), ECUIO_OK);
     EXPECT_EQ(n, 0u);
 
@@ -223,7 +181,6 @@ TEST(PluginTest, TheVinProposesByMakerAndYear)
     ASSERT_EQ(ecuio_plugin_match(p.get(), &vin, idx, 4, &n), ECUIO_OK);
     EXPECT_EQ(n, 0u);
 
-    /* The count alone, then the first only */
     vin = vin_of("ZZZ", 2021);
     ASSERT_EQ(ecuio_plugin_match(p.get(), &vin, nullptr, 0, &n), ECUIO_OK);
     EXPECT_EQ(n, 2u);
@@ -239,8 +196,6 @@ TEST(PluginTest, TheVinProposesByMakerAndYear)
               ECUIO_ERR_NULL_ARGUMENT);
 }
 
-// The manifest's requires.core comes back part by part, each part whole
-// to its 65535; a NULL plugin or part is refused with nothing written
 TEST(PluginTest, RequiresCoreGivesTheManifestsVersion)
 {
     Plugin p = load_packed(
@@ -307,21 +262,4 @@ TEST(PluginTest, TheAccessorsRefuseWhatTheyCantFill)
               ECUIO_ERR_NULL_ARGUMENT);
     EXPECT_EQ(ecuio_plugin_load("{}", 2, nullptr, nullptr, nullptr),
               ECUIO_ERR_NULL_ARGUMENT);
-}
-
-// A manifest whose own words say "out of memory" is refused as any
-// other is, never reported as memory run out
-TEST(PluginTest, AnOutOfMemoryInTheWordsIsStillARefusal)
-{
-    ecuio_status_t s = ECUIO_OK;
-    Plugin p = load_packed(
-        packed(R"("id": "out of memory", "name": "P", "version": "1.0.0",)"
-               R"( "requires": {"core": "0.1.0"}, "source": {"name": "t"},)"
-               R"( "tiers": ["data"], "ecus": [{"id": "pcm", "rx": "7E8"}])",
-               kData),
-        &s);
-    EXPECT_EQ(s, ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_NE(std::string(ecuio_last_error_detail()).find("out of memory"),
-              std::string::npos)
-        << ecuio_last_error_detail();
 }

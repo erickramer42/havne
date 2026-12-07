@@ -1,5 +1,5 @@
 // File/layer: core/src/recorder.cpp | C++17, Qt-free; the recorder
-//             (ADR-0049 sections 1 to 4), armed too (ADR-0063)
+//             (ADR-0049), armed too (ADR-0063)
 // Testing: UNIT: RecorderTest, ConditionRecordingTest,
 //          ArmedRecorderTest (test_core);
 //          BRIDGE: BridgeTest (test_bridge);
@@ -13,7 +13,7 @@
 // come through a queue of their own, into events.log and markers.csv. A
 // frame's condition events ride in its record; a frame that doesn't fit
 // leaves them in a carry of 256 that goes in ahead of the next record, and
-// past it they are counted and said in a drop line (ADR-0063 section 8).
+// past it they are counted and said in a drop line (ADR-0063).
 // The writer never holds the session: what it writes reached it through
 // the ring or the queue, or was copied at attach.
 //
@@ -289,7 +289,8 @@ bool put_pending(ecuio_recorder_t* r)
 
 namespace {
 
-/* Carried in order, so a start still waiting goes in before its end */
+/* Carried in order; a carry still full once the ring was tried drops the
+ * newest line and the rest of a run whose start it dropped */
 void carry_operation(ecuio_record_link* link, const operation_body& body)
 {
     if (link == nullptr) {
@@ -299,7 +300,19 @@ void carry_operation(ecuio_record_link* link, const operation_body& body)
     if (r == nullptr) {
         return;
     }
-    const uint32_t at = (std::min)(r->operations_pending, kCarryOperations - 1);
+    (void)put_pending(r);
+    const bool full = r->operations_pending == kCarryOperations;
+    const bool start =
+        body.envelope == 0 && body.end == ECUIO_OPERATION_END_NONE;
+    if (start) {
+        r->operation_run_dropped = full;
+    }
+    if (full || r->operation_run_dropped) {
+        r->records_dropped.fetch_add(1, std::memory_order_relaxed);
+        ecuio_record_unpin(*link);
+        return;
+    }
+    const uint32_t at = r->operations_pending;
     r->pending_operations[at] = body;
     r->pending_operations[at].host_us = host_us_now(*link);
     r->operations_pending = at + 1;

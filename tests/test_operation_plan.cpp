@@ -1,11 +1,3 @@
-// File/layer: tests/test_operation_plan.cpp | C++17, Qt-free
-// Testing: UNIT: OperationPlanTest (test_core)
-//
-// A plan's rules by themselves (core/src/operation_plan.h, pure): what a
-// step's numbers must fit, when two ranges share an address, the class
-// and the unlock count core derives, and what fits one CAN frame. The
-// loader's words for the same rules are PluginOperationTest's. Every
-// address is made up.
 
 #include "case_rows.h"
 #include "operation_plan.h"
@@ -16,7 +8,6 @@
 #include <string>
 
 namespace {
-
 using ecuio_operation::plan;
 using ecuio_operation::step;
 using ecuio_operation::step_fault;
@@ -45,7 +36,6 @@ step upload_step()
     return s;
 }
 
-/* The fault of base after change, "" for none */
 template <typename Change> std::string fault(step base, Change change)
 {
     change(base);
@@ -174,7 +164,7 @@ CASE_ROW(class_derived, the_class_is_derived_from_the_steps, no_fixture)
     EXPECT_EQ(ecuio_operation::image_bytes(p), 3u * 4096u);
     for (size_t at = 0; at < p.steps.size(); ++at) {
         plan q = p;
-        q.steps[at].kind = 3; /* a kind a later Havne adds */
+        q.steps[at].kind = 3;
         EXPECT_EQ(ecuio_operation::class_of(q), ECUIO_OPERATION_CLASS_WRITE)
             << at;
     }
@@ -184,5 +174,4 @@ TEST(OperationPlanTest, TheClassIsDerivedFromTheSteps)
 {
     CASE_ROWS_RUN(class_derived);
 }
-
 } // namespace

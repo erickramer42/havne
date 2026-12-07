@@ -1,9 +1,3 @@
-// File/layer: tests/test_request_slots.cpp | test_obd2, Qt-free
-// Testing: UNIT: RequestSlotsTest (the cap on requests out at once and the
-//          free slot going to the module due longest: ecuio_engine_slots,
-//          ecuio_engine_out_count and ecuio_engine_slots_full in the engine,
-//          ecuio_engine_next_slot in request_turns.h; ADR-0065 section 11),
-//          J2534HoldTest's cap cases (j2534_hold_pass at the cap)
 
 #include <gtest/gtest.h>
 
@@ -15,11 +9,9 @@
 #include <vector>
 
 namespace {
-
 using Bytes = std::vector<uint8_t>;
 constexpr int64_t kMs = 1000;
 
-/* j2534_hold_pass, held and plain, over six Single Frame modules */
 void six_single_frames(j2534_hold_test::Bus& b)
 {
     ASSERT_TRUE(ecuio_engine_init(&b.e, 6));
@@ -35,7 +27,6 @@ void six_single_frames(j2534_hold_test::Bus& b)
     };
 }
 
-/* The most requests out at once over b's exchanges */
 uint32_t peak_out(const j2534_hold_test::Bus& b)
 {
     uint32_t peak = 0;
@@ -63,5 +54,4 @@ TEST(J2534HoldTest, TheHoldAndThePlainPassWriteNoMoreThanTheCap)
         }
     }
 }
-
 } // namespace

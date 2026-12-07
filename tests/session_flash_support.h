@@ -1,27 +1,29 @@
 #ifndef ECUIO_TESTS_SESSION_FLASH_SUPPORT_H
 #define ECUIO_TESTS_SESSION_FLASH_SUPPORT_H
 
+#include "dump_file_support.h"
 #include "plugin_flash_support.h"
 #include "session_operation_support.h"
 
+#include "../core/src/consent_gate.h"
 #include "../core/src/operation_journal.h"
 
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
+#include <ctime>
 #include <fstream>
+#include <functional>
 #include <iterator>
 #include <string>
 
 namespace session_flash {
-
 using namespace session_operation;
 using flash_test::Flash;
 
 constexpr uint32_t kCode = ECUIO_SIM_MEMORY_CODE_ADDRESS;
 constexpr uint32_t kSector = ECUIO_SIM_FLASH_SECTOR_BYTES;
 
-/* Two sectors of the sim's code region; the first holds what the module
- * holds already, the second a made-up image */
 inline Bytes image_two_sectors()
 {
     Bytes b(2 * kSector);
@@ -50,7 +52,6 @@ inline conversation_test::Made flash_made(const Flash& f = sim_flash())
     return m;
 }
 
-/* The sim's flash that also restores; with no bins, it only restores */
 inline Flash restoring_flash(bool bins = true)
 {
     Flash f = sim_flash();
@@ -78,10 +79,19 @@ inline void arm(Bench& b, const ecuio_sim_flash_faults& faults = {})
 constexpr uint32_t kFlags =
     ECUIO_OPERATION_MAY_UNLOCK | ECUIO_OPERATION_BATTERY_SUPPORT;
 
-inline ecuio_status_t start(Bench& b, const char* copy = nullptr)
+inline ecuio_status_t start(Bench& b, const char* copy = nullptr,
+                            uint32_t flags = 0)
+{
+    const ecuio_operation_request_t q = request(
+        kFlags | flags | (copy == nullptr ? ECUIO_OPERATION_OWN_RESTORE : 0u));
+    return ecuio_session_operation_start_from(b.s, &q, b.folder.str().c_str(),
+                                              copy);
+}
+
+inline ecuio_status_t recover(Bench& b, const char* copy = nullptr)
 {
     const ecuio_operation_request_t q =
-        request(kFlags | (copy == nullptr ? ECUIO_OPERATION_OWN_RESTORE : 0u));
+        request(kFlags | ECUIO_OPERATION_RECOVER);
     return ecuio_session_operation_start_from(b.s, &q, b.folder.str().c_str(),
                                               copy);
 }
@@ -99,7 +109,20 @@ inline size_t count_routine(const Bench& b, uint16_t id)
     return n;
 }
 
-/* The flash's plan reading the sim's hardware DID and one it lacks */
+inline Bytes leave_of(const Bench& b)
+{
+    EXPECT_GE(b.sent.size(), 2u);
+    EXPECT_EQ(b.sent.back(), kCodesRead) << "the codes after the leave";
+    const Bytes wake = {0x10, 0x01};
+    size_t at = b.sent.size() < 2 ? 0 : b.sent.size() - 2;
+    while (at > 0 && b.sent[at] == wake && b.sent[at - 1] == wake) {
+        --at;
+    }
+    const bool reset =
+        at > 0 && b.sent[at] == wake && b.sent[at - 1] == Bytes{0x11, 0x01};
+    return b.sent.size() < 2 ? Bytes{} : b.sent[reset ? at - 1 : at];
+}
+
 inline Flash identified_flash()
 {
     Flash f = sim_flash();
@@ -116,7 +139,6 @@ inline std::string journal_file(const Bench& b)
     return std::string(std::istreambuf_iterator<char>(in), {});
 }
 
-/* What the journal says the sim's hardware DID answered */
 inline std::string hardware_line()
 {
     std::string hex;
@@ -134,6 +156,96 @@ inline ecuio_operation::journal_found journal_of(const Bench& b)
     return ecuio_operation::journal_find(b.folder.str(), 0x7E8, &why);
 }
 
+inline std::string
+copy_of(Bench& b, const Bytes& bytes,
+        const std::function<void(ecuio_dump_file::record&)>& change = {},
+        ecuio_dump_file::record r = dump_file_test::record_of())
+{
+    ecuio_dump_file::range code;
+    code.name = "code";
+    code.step = ECUIO_DUMP_STEP_UPLOAD;
+    code.session = ECUIO_DUMP_SESSION_PROGRAMMING;
+    code.address = kCode;
+    code.bytes = bytes.size();
+    r.ranges = {code};
+    r.plugin_id = "talker";
+    r.operation = "dump-code";
+    r.utc = static_cast<uint64_t>(std::time(nullptr));
+    std::memcpy(r.fingerprint, b.s->conversation->fingerprint,
+                sizeof r.fingerprint);
+    if (change) {
+        change(r);
+    }
+    const std::string file =
+        ecuio_dump_file::build(r, bytes.data(), bytes.size());
+    const std::string name = dump_file_test::name_for(file);
+    std::ofstream(b.folder.str() + "/" + name, std::ios::binary) << file;
+    return name;
+}
+
+inline std::string raw_of(Bench& b, const Bytes& bytes,
+                          const char* name = "image.bin")
+{
+    const std::string path = b.folder.str() + "/" + name;
+    std::ofstream(path, std::ios::binary)
+        .write(reinterpret_cast<const char*>(bytes.data()),
+               static_cast<std::streamsize>(bytes.size()));
+    return path;
+}
+
+inline ecuio_status_t restore(Bench& b, const std::string& image,
+                              const char* current = nullptr,
+                              uint32_t flags = kFlags)
+{
+    const ecuio_operation_request_t q = request(flags);
+    return ecuio_session_operation_restore(b.s, &q, b.folder.str().c_str(),
+                                           image.c_str(), current);
+}
+
+struct CarLink {
+    explicit CarLink(Bench& b)
+    {
+        b.s->consent_applied = true;
+        g_ecuio_conversation_door.store(false);
+    }
+    ~CarLink() { g_ecuio_conversation_door.store(true); }
+    CarLink(const CarLink&) = delete;
+    CarLink& operator=(const CarLink&) = delete;
+};
+
+inline ecuio_module_recovery_t recovery_of(const Bench& b, uint32_t channel = 0)
+{
+    ecuio_module_recovery_t r{};
+    r.struct_size = sizeof r;
+    EXPECT_EQ(ecuio_session_get_module_recovery(b.s, channel, &r), ECUIO_OK);
+    return r;
+}
+
+inline ecuio_sim_flash_faults silent()
+{
+    ecuio_sim_flash_faults f;
+    f.silent = true;
+    return f;
+}
+
+inline void put_journal(const Bench& b, const std::string& text)
+{
+    std::ofstream(ecuio_operation::journal_path(b.folder.str(), 0x7E8),
+                  std::ios::binary)
+        << text;
+}
+
+inline void put_journal(const Bench& b, const ecuio_operation::journal_head& h,
+                        const ecuio_operation::journal_mark& m)
+{
+    put_journal(b, ecuio_operation::journal_text(h, m));
+}
+
+inline uint32_t ident_of(const ecuio_operation_state_t& v)
+{
+    return v.checks & (ECUIO_OPERATION_CHECK_IDENT_MATCHED |
+                       ECUIO_OPERATION_CHECK_IDENT_UNCHECKED);
+}
 } // namespace session_flash
 
 #endif

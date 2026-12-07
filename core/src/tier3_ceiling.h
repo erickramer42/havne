@@ -2,7 +2,7 @@
 //             no platform headers
 // Testing: UNIT: Tier3CeilingTest (test_obd2), and the static_assert below
 //
-// The operation tier's read ceiling (ADR-0066 sections 1 and 4): the
+// The operation tier's read ceiling (ADR-0066): the
 // requests a read-class operation, a dump, may cause core to send beside
 // tier 2's. They read a module's memory and change nothing in it: read
 // memory by address, and an upload's three services. Only core's own
@@ -131,7 +131,7 @@ static_assert(ecuio_tier3_write_ceiling_holds() &&
                   !ecuio_tier3_write_allowed(0x27, 0x01),
               "tier 3's write ceiling: 34, 36, 37 and 31 01, core's alone");
 
-/* A plan's closing steps (ADR-0066's appendix of 2026-11-29) */
+/* A plan's closing steps (ADR-0066) */
 constexpr bool ecuio_tier3_closing_allowed(uint8_t sid, uint8_t sub)
 {
     return (sid == 0x31 && sub == 0x01) || sid == 0x04 || sid == 0x14;

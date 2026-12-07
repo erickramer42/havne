@@ -1,14 +1,8 @@
-// File/layer: tests/test_vcan_requests.cpp | test-only, C++17, Qt-free, Linux only
-// Testing: HARNESS: SocketCanRequestTest (test_vcan)
 
 #include "case_rows.h"
+#include "goes_quiet.h"
 #include "test_vcan_requests_support.h"
 
-/* ADR-0065 section 3: a session on a set that derives more requests than
- * a rotation holds says so, puts nothing on the bus until a focus picks
- * and stays out of "not responding" meanwhile, then asks the picks
- * alone; a pick the ECU refuses still times the link out, and the
- * timeout ends when the pick is taken away */
 TEST_F(SocketCanRequestTest, ASetPastARotationIsAskedOnlyItsPicks)
 {
     using car_sized::id_of;
@@ -31,7 +25,7 @@ TEST_F(SocketCanRequestTest, ASetPastARotationIsAskedOnlyItsPicks)
         {
             EXPECT_EQ(ecuio_profile_unregister("socketcan-car"), ECUIO_OK);
         }
-    } profile; /* before the session, which holds the set */
+    } profile;
     struct Replies {
         std::mutex mutex;
         std::vector<std::pair<uint32_t, std::vector<uint8_t>>> got;
@@ -47,7 +41,6 @@ TEST_F(SocketCanRequestTest, ASetPastARotationIsAskedOnlyItsPicks)
     vcan_bus::Ecu engine;
     vcan_bus::Ecu second(-1, vcan_bus::interface_name(), 0x7E1, 0x7E9);
     ASSERT_TRUE(engine.ok() && second.ok());
-    /* The probe stays on: with it a refused request leaves the rotation */
     Session s("?profile=socketcan-car&identify=0&diagnose=0", Replies::cb,
               &replies);
     ASSERT_EQ(s.status(), ECUIO_OK) << s.detail();
@@ -64,7 +57,6 @@ TEST_F(SocketCanRequestTest, ASetPastARotationIsAskedOnlyItsPicks)
     EXPECT_NE(info.flags & ECUIO_SESSION_INFO_REQUESTS, 0u);
     EXPECT_NE(info.flags & ECUIO_SESSION_INFO_PICK_ONLY, 0u);
 
-    /* Twice the quiet run a link takes to say an ECU isn't answering */
     std::this_thread::sleep_for(2000ms);
     EXPECT_EQ(engine.answered(), 1u)
         << "the start's probe alone: nothing is asked before a pick";
@@ -72,7 +64,6 @@ TEST_F(SocketCanRequestTest, ASetPastARotationIsAskedOnlyItsPicks)
     EXPECT_EQ(state(), ECUIO_OK)
         << "a session asking nothing isn't one an ECU doesn't answer";
 
-    /* One signal of each module */
     const uint16_t picks[] = {id_of(kMost + 3), id_of(7)};
     ASSERT_EQ(ecuio_session_set_focus(s.get(), picks, 2), ECUIO_OK)
         << ecuio_last_error_detail();
@@ -101,23 +92,17 @@ TEST_F(SocketCanRequestTest, ASetPastARotationIsAskedOnlyItsPicks)
     }
     EXPECT_EQ(state(), ECUIO_OK);
 
-    /* A pick the ECU refuses is dropped, but it was asked: the silence
-     * after it counts as any table's does */
     const uint16_t refused = id_of(9);
     ASSERT_EQ(ecuio_session_set_focus(s.get(), &refused, 1), ECUIO_OK);
     ASSERT_TRUE(
         wait_for([&] { return state() == ECUIO_ERR_VEHICLE_TIMEOUT; }, 5000ms))
         << "picks that were all dropped still time out";
-    /* The pick taken away: nothing is asked, and its timeout ends */
     ASSERT_EQ(ecuio_session_set_focus(s.get(), nullptr, 0), ECUIO_OK);
     ASSERT_TRUE(wait_for([&] { return state() == ECUIO_OK; }, 5000ms))
         << "nothing asked: nothing fails to answer";
 }
 
 namespace {
-
-/* Whether both modules' identification and diagnostics have an outcome
- * for every item */
 bool items_settled(const Session& s)
 {
     for (uint32_t c = 0; c < 2; ++c) {
@@ -126,7 +111,7 @@ bool items_settled(const Session& s)
         ecuio_channel_support_t sup{};
         if (ecuio_session_get_channel_support(s.get(), c, &sup) == ECUIO_OK &&
             (sup.flags & ECUIO_SUPPORT_CLOSED) != 0) {
-            continue; /* no answer to the start's probe, nothing picked */
+            continue;
         }
         if (ecuio_session_get_channel_identity(s.get(), c, &id) != ECUIO_OK ||
             ecuio_session_get_channel_diagnostics(s.get(), c, &diag) !=
@@ -139,8 +124,6 @@ bool items_settled(const Session& s)
     return true;
 }
 
-/* An unpicked session's checks at an interval of the case's own, the
- * shipped one given back after (PickOnlyTest pins that one) */
 struct CheckEvery {
     explicit CheckEvery(int64_t ms)
     {
@@ -152,14 +135,11 @@ struct CheckEvery {
 };
 constexpr int64_t kCheckMs = 2000;
 
-/* A request the session put on the bus: its ID and its Single Frame */
 struct Asked {
     uint32_t id;
     std::vector<uint8_t> data;
 };
 
-/* Takes what a raw listener has heard without waiting: the Single
- * Frames on the car-sized set's two request IDs */
 void take_asked(int listener, std::vector<Asked>& asked)
 {
     can_frame f{};
@@ -174,32 +154,6 @@ void take_asked(int listener, std::vector<Asked>& asked)
     }
 }
 
-/* Whether count() stops changing for quiet_ms, within limit_ms. A
- * recovery's reports read complete before its last request is out (a
- * report keeps its earlier outcomes until an item asked again settles),
- * so "nothing more is asked" is judged by the requests themselves. */
-template <typename Count>
-bool goes_quiet(Count count, int64_t quiet_ms, int64_t limit_ms)
-{
-    const auto end =
-        std::chrono::steady_clock::now() + std::chrono::milliseconds(limit_ms);
-    auto last = count();
-    auto since = std::chrono::steady_clock::now();
-    while (std::chrono::steady_clock::now() < end) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
-        const auto seen = count();
-        const auto now = std::chrono::steady_clock::now();
-        if (seen != last) {
-            last = seen;
-            since = now;
-        } else if (now - since >= std::chrono::milliseconds(quiet_ms)) {
-            return true;
-        }
-    }
-    return false;
-}
-
-/* Whether a request is 22 10 00, the car-sized set's first DID */
 bool asks_did(const Asked& a, uint8_t low)
 {
     return a.data.size() >= 4 && a.data[0] == 0x03 && a.data[1] == 0x22 &&
@@ -210,20 +164,12 @@ bool asks_the_first_did(const Asked& a)
 {
     return asks_did(a, 0x00);
 }
-
 } // namespace
 
-/* Such a session with nothing picked still asks identification and
- * diagnostics, each module's. One module of two isn't on the bus (so the
- * start's probe leaves it closed), and the other answers nothing to what
- * it doesn't serve (its refusals are silence): the silence is an item's,
- * never the vehicle's. The link is OK through the unanswered items, and after a
- * bus-off and the bus clean again, when they are all asked again with
- * no reply among them. */
 TEST_F(SocketCanRequestTest, AnUnpickedSessionWithOneSilentModuleStaysOk)
 {
     const CarProfile profile("socketcan-one-module-car");
-    vcan_bus::Ecu engine(0); /* silent where it would refuse; none on 0x7E1 */
+    vcan_bus::Ecu engine(0);
     ASSERT_TRUE(engine.ok());
     vcan_bus::Fd bus = vcan_bus::open_raw();
     ASSERT_TRUE(bus.ok());
@@ -232,7 +178,6 @@ TEST_F(SocketCanRequestTest, AnUnpickedSessionWithOneSilentModuleStaysOk)
     ecuio_session_info_t info{};
     ASSERT_EQ(ecuio_session_get_info(s.get(), &info), ECUIO_OK);
     ASSERT_NE(info.flags & ECUIO_SESSION_INFO_PICK_ONLY, 0u);
-    /* The state is read all the while, so a timeout fails in its words */
     const auto settle_by = std::chrono::steady_clock::now() + 12000ms;
     while (!items_settled(s)) {
         ASSERT_EQ(state_of(s), ECUIO_OK)
@@ -252,8 +197,6 @@ TEST_F(SocketCanRequestTest, AnUnpickedSessionWithOneSilentModuleStaysOk)
     }
     EXPECT_GE(silent_items, 1u)
         << "the case needs an item the live ECU leaves unanswered";
-    /* The module off the bus gave the start's probe no answer: closed
-     * with nothing picked, so its silence is never asked */
     ecuio_channel_support_t module{};
     ASSERT_EQ(ecuio_session_get_channel_support(s.get(), 1, &module), ECUIO_OK);
     EXPECT_NE(module.flags & ECUIO_SUPPORT_CLOSED, 0u);
@@ -261,8 +204,6 @@ TEST_F(SocketCanRequestTest, AnUnpickedSessionWithOneSilentModuleStaysOk)
     EXPECT_EQ(state_of(s, &episodes), ECUIO_OK);
     EXPECT_EQ(episodes, 0u);
 
-    /* A bus-off and the bus clean again: the recovery asks every
-     * unanswered item again, the live ECU's too, and none is answered */
     std::vector<Asked> asked;
     const auto asked_now = [&] {
         take_asked(bus.get(), asked);
@@ -276,9 +217,6 @@ TEST_F(SocketCanRequestTest, AnUnpickedSessionWithOneSilentModuleStaysOk)
         [&] { return state_of(s) == ECUIO_ERR_TRANSPORT_HARD_FAILURE; },
         5000ms));
     ASSERT_TRUE(wait_for([&] { return state_of(s) == ECUIO_OK; }, 5000ms));
-    /* OK until the requests have stopped for 2 s. The check keeps its
-     * 5 s here: one falling due before the failure ends would ask the
-     * engine ECU a request it is silent on */
     size_t last = asked_now();
     auto since = std::chrono::steady_clock::now();
     const auto give_up = since + 20000ms;
@@ -299,13 +237,6 @@ TEST_F(SocketCanRequestTest, AnUnpickedSessionWithOneSilentModuleStaysOk)
     EXPECT_EQ(episodes, 1u) << "the bus-off, and nothing since";
 }
 
-/* On a bus with no ECU the link says not responding and keeps saying
- * so: an idle pass never turns that into OK. While it is down the
- * worker asks one request an interval (here kCheckMs) of the module
- * standing in for the silent start's probe (the first: the car asks no
- * PID 0C), the first a whole interval after the items settled. The
- * first answered (a refusal is an answer) ends the timeout, the
- * identification is read after all, and the checks end. */
 TEST_F(SocketCanRequestTest,
        AnUnpickedSessionOnASilentBusChecksItAndFindsItAwake)
 {
@@ -313,7 +244,7 @@ TEST_F(SocketCanRequestTest,
     struct Module {
         Module() { EXPECT_TRUE(fake_ecu::set_module_dids("7E9:1000=11")); }
         ~Module() { fake_ecu::set_module_dids(nullptr); }
-    } module_dids; /* 0x7E9, once on the bus, answers the car's first DID */
+    } module_dids;
     const CarProfile profile("socketcan-quiet-car");
     vcan_bus::Fd listener = vcan_bus::open_raw();
     ASSERT_TRUE(listener.ok());
@@ -336,7 +267,6 @@ TEST_F(SocketCanRequestTest,
     const size_t settled = asked.size();
     EXPECT_GT(settled, 0u);
 
-    /* The first check, an interval on, and the timeout through it */
     const auto first_by = settled_at + 8000ms;
     while (asked.size() == settled) {
         ASSERT_EQ(state_of(s), ECUIO_ERR_VEHICLE_TIMEOUT)
@@ -348,8 +278,6 @@ TEST_F(SocketCanRequestTest,
     }
     const auto waited = std::chrono::duration_cast<std::chrono::milliseconds>(
         std::chrono::steady_clock::now() - settled_at);
-    /* Half an interval is the bound: this thread may read the clock
-     * late; PickOnlyTest pins the interval to the microsecond */
     EXPECT_GE(waited.count(), kCheckMs / 2)
         << "nothing is asked again before an interval has passed";
     EXPECT_EQ(asked[settled].id, 0x7E0u) << "the engine ECU's";
@@ -360,8 +288,6 @@ TEST_F(SocketCanRequestTest,
     EXPECT_EQ(state_of(s), ECUIO_ERR_VEHICLE_TIMEOUT)
         << "its silence changes nothing";
 
-    /* The ECUs on the bus: the next check, the engine ECU's next row, is
-     * answered, refused; the other module stays closed */
     vcan_bus::Ecu engine;
     vcan_bus::Ecu module(-1, vcan_bus::interface_name(), 0x7E1, 0x7E9);
     ASSERT_TRUE(engine.ok());
@@ -373,8 +299,6 @@ TEST_F(SocketCanRequestTest,
     EXPECT_EQ(asked[settled + 1].id, 0x7E0u) << "the engine ECU's again";
     EXPECT_TRUE(asks_did(asked[settled + 1], 0x01)) << "its next row";
     EXPECT_EQ(module.answered(), 0u) << "the module not standing in";
-    /* The recovery: what went unanswered is asked again, and the engine
-     * ECU's VIN is in */
     ASSERT_TRUE(wait_for(
         [&] {
             ecuio_channel_identity_t id{};
@@ -385,7 +309,6 @@ TEST_F(SocketCanRequestTest,
         10000ms))
         << "the identification was never read";
     EXPECT_GE(engine.answered(), 1u);
-    /* Longer than an interval with no request: the checks ended */
     EXPECT_TRUE(goes_quiet(
         [&] {
             take_asked(listener.get(), asked);
@@ -398,8 +321,6 @@ TEST_F(SocketCanRequestTest,
     EXPECT_EQ(episodes, 0u) << "a vehicle not responding is no episode";
 }
 
-/* A bus-off while nothing is picked: the hard failure ends once the
- * bus reads clean again, with nothing asked that a reply could answer */
 TEST_F(SocketCanRequestTest,
        AnUnpickedSessionLeavesAHardFailureOnceTheBusReadsClean)
 {
@@ -437,7 +358,6 @@ TEST_F(SocketCanRequestTest,
 }
 
 namespace {
-
 CASE_ROWS(undeclared_answerer, case_rows::None);
 
 CASE_ROW(undeclared_answerer, identification_reads_the_vin_across_frames,
@@ -484,7 +404,6 @@ CASE_ROW(undeclared_answerer, an_undeclared_answerer_joins_the_table,
     ASSERT_EQ(ecuio_session_get_info(f.get(), &info), ECUIO_OK);
     EXPECT_EQ(info.module_count, 1u);
 }
-
 } // namespace
 
 TEST_F(SocketCanRequestTest, AnUndeclaredAnswererJoinsTheTable)

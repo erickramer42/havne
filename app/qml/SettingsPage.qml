@@ -1,6 +1,6 @@
 // File/layer: app/qml/SettingsPage.qml | Qt6 Quick, UI layer
 // Testing: QML: QmlTest.settings, QmlTest.linkhealth, QmlTest.log,
-//          QmlTest.phone_*, QmlTest.driveview{,_sheet,_platform} (test_qml)
+//          QmlTest.phone*, QmlTest.driveview{,_sheet,_platform} (test_qml)
 
 import QtCore
 import QtQuick
@@ -32,19 +32,19 @@ Pane {
     // Empty on non-Windows or when no drivers are installed.
     property var j2534Devices: []
 
-    // The machine's serial ports, for elm327:// (ADR-0026 section 7): [{ name,
+    // The machine's serial ports, for elm327:// (ADR-0026): [{ name,
     // device }, ...], device the driver's on Windows, "" elsewhere. Every
     // port is listed, whatever is behind it: none is opened until Connect
     property var serialPorts: []
 
-    // The machine's CAN interfaces, for socketcan:// (ADR-0032 section 7): [{
+    // The machine's CAN interfaces, for socketcan:// (ADR-0032): [{
     // name, kind, up, listenOnly, fd, bitrate, state, modes, modesKnown,
     // modesSupported }, ...]. Empty off Linux. Listed whatever their mode;
     // core refuses a controller in neither listen-only nor one-shot mode,
     // and the row says so first
     property var canInterfaces: []
 
-    // The phone's Bluetooth adapters (ADR-0028 section 2): [{ name, address,
+    // The phone's Bluetooth adapters (ADR-0028): [{ name, address,
     // kind, other }], kind "bt" (classic, paired) or "ble", other true for
     // audio, wearable and health gear. Empty off Android
     property var bluetoothAdapters: Bluetooth.adapters
@@ -88,7 +88,7 @@ Pane {
 
     // A CAN interface's row: what it is, its state past error-active, and
     // why a connect would be refused before one is tried: listen-only to
-    // listen, one-shot to send requests (ADR-0040 section 2), naming only
+    // listen, one-shot to send requests (ADR-0040), naming only
     // the modes its driver offers when the kernel says which
     function canDetail(c) {
         if (c.kind === "vcan")
@@ -195,7 +195,7 @@ Pane {
 
     readonly property SettingsOwn ownPart: own
 
-    // The vehicle's own signals (ADR-0051's form, ADR-0064 Q7): the
+    // The vehicle's own signals (ADR-0051's form, ADR-0064): the
     // variant the form writes, in a plugin of the user's own
     // Where the own variant is, null for none or one the store lost
     readonly property var ownPlace: pickedVehicle === null || pickedVehicle.own === "" ? null
@@ -285,7 +285,7 @@ Pane {
         }
         pageKey = pageKey === "ownform" ? "signals" : pageKey === "alertedit" ? "alerts" : ""
     }
-    // A gauge's Alert (ADR-0063 section 9): the editor on a new condition,
+    // A gauge's Alert (ADR-0063): the editor on a new condition,
     // a copy of the gauge's levels; "" when it opened, else why not (an
     // edit waiting in the editor, no room, a file that doesn't load)
     function openAlertDraft(c) {
@@ -485,7 +485,7 @@ Pane {
                 }
                 page.rememberVersions(uri, Bridge.adapterVersions)
                 // The picked vehicle's connection and plotted signals,
-                // for an adapter's session only (ADR-0027 section 1, section 2)
+                // for an adapter's session only (ADR-0027)
                 if (VehicleBook.isAdapterUri(uri) && page.pickedVehicle !== null) {
                     page.saveVehicles(VehicleBook.rememberUri(page.vehicles, keeps))
                     Bridge.signalModel.setPlotChoices(page.pickedVehicle.plotted,

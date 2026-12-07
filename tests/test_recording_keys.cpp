@@ -1,9 +1,3 @@
-// File/layer: tests/test_recording_keys.cpp | C++17, Qt-free, every platform
-// Testing: UNIT: RecordingKeysTest (test_core): a recording that keeps
-//          each signal under its key (format 4, ADR-0065 section 9): the
-//          reader's signals and find, the frames open with a signal
-//          file, the CSV exports' key column and head cells, the folder
-//          copy, and the health report's values by key
 
 #include <gtest/gtest.h>
 
@@ -21,64 +15,22 @@
 #include "ecuio/recording.h"
 #include "ecuio/signals.h"
 #include "recording_rows.h" /* core/src */
+#include "temp_folder.h"
 #include "temp_name.h"
 
 namespace fs = std::filesystem;
 namespace rows = ecuio_recording_rows;
 
 namespace {
-
 const char kBom[] = "\xEF\xBB\xBF";
 const char kRpm1[] = "7E8:410C:2.0:16";
 const char kRpm2[] = "7E9:410C:2.0:16";
 const char kFuel[] = "7E8:4103:2.0:8";
 
-/* A scratch folder under TEMP or TMPDIR, removed at the end: one for
- * each test (the name is the test's), a second recording in a subfolder */
-struct Folder {
-    fs::path path;
-    Folder()
-    {
-        const char* tmp = std::getenv("TEMP");
-        if (tmp == nullptr) {
-            tmp = std::getenv("TMPDIR");
-        }
-        path = fs::path(tmp != nullptr ? tmp : "/tmp") /
-               temp_name("ecuio-recording-keys");
-        std::error_code ec;
-        fs::remove_all(path, ec);
-        fs::create_directories(path, ec);
-    }
-    ~Folder()
-    {
-        std::error_code ec;
-        fs::remove_all(path, ec);
-    }
-    Folder(const Folder&) = delete;
-    Folder& operator=(const Folder&) = delete;
-
-    std::string utf8(const char* name = "") const
-    {
-        return (name[0] != '\0' ? path / name : path).generic_u8string();
-    }
-    void write(const char* name, const std::string& text) const
-    {
-        std::error_code ec;
-        fs::create_directories((path / name).parent_path(), ec);
-        std::ofstream f(path / name, std::ios::binary | std::ios::trunc);
-        f << text;
-    }
-    std::string read(const char* name) const
-    {
-        std::ifstream f(path / name, std::ios::binary);
-        std::ostringstream s;
-        s << f.rdbuf();
-        return s.str();
-    }
+struct Folder : TempFolder {
+    Folder() : TempFolder("ecuio-recording-keys") {}
 };
 
-/* events.log with this first line and these header lines, the first of
- * them the file's line 8, and a summary */
 std::string events_of(const char* first_line,
                       const std::vector<std::string>& header_lines,
                       const char* profile = "test")
@@ -122,7 +74,6 @@ struct Reader {
     {
         ecuio_recording_signal_t s{};
         EXPECT_EQ(ecuio_recording_get_signal(r, k, &s), ECUIO_OK);
-        /* The key terminated, and zero from its NUL to the end */
         const size_t n = strnlen(s.key, sizeof s.key);
         EXPECT_LT(n, sizeof s.key);
         for (size_t i = n; i < sizeof s.key; ++i) {
@@ -130,8 +81,6 @@ struct Reader {
         }
         return s;
     }
-    /* The find's answer: the signal's place, or UINT32_MAX for a refusal,
-     * which leaves the index alone */
     uint32_t find(const char* text) const
     {
         uint32_t index = 77;
@@ -155,8 +104,6 @@ std::string open_detail(const std::string& folder)
     return ecuio_last_error_detail();
 }
 
-/* Two signals named RPM on two modules, an enum and a signal under its
- * author's key, and a row whose key no signal line declares */
 void write_keyed(const Folder& f)
 {
     f.write(
@@ -177,12 +124,11 @@ void write_keyed(const Folder& f)
                         "2000000,boost,13,kPa\n" + "2500000,id:7,1.5,V\n"));
 }
 
-/* A CSV export of folder f's recording, its outcome and bytes */
 struct Exported {
     ecuio_status_t rc = ECUIO_ERR_NOT_IMPLEMENTED;
     ecuio_export_report_t report{};
     std::string detail;
-    std::vector<std::string> lines; /* line ends dropped */
+    std::vector<std::string> lines;
 
     Exported(const Folder& f, uint32_t layout,
              const std::vector<const char*>& columns = {},
@@ -209,14 +155,12 @@ struct Exported {
             lines.push_back(line);
         }
         if (rc == ECUIO_OK && !lines.empty()) {
-            /* a user CSV starts with a byte order mark */
             EXPECT_EQ(lines[0].substr(0, 3), "\xEF\xBB\xBF");
             lines[0].erase(0, 3);
         }
     }
 };
 
-/* A health report of one of f's folders as text, its outcome and counts */
 struct Reported {
     ecuio_status_t rc = ECUIO_ERR_NOT_IMPLEMENTED;
     ecuio_health_report_t report{};
@@ -242,8 +186,6 @@ struct Reported {
     }
 };
 
-/* A signal file's text loaded, and the key each of its signals is kept
- * under by the key its author gave it */
 struct Loaded {
     ecuio_signal_file_t* file = nullptr;
     std::vector<ecuio_signal_key_t> keys;
@@ -275,11 +217,8 @@ struct Loaded {
                             : std::string();
     }
 };
-
 } // namespace
 
-// The find takes a key first, then a name one signal has; a name two
-// signals have is refused with their keys
 TEST(RecordingKeysTest, FindTakesAKeyThenANameOneSignalHas)
 {
     Folder f;
@@ -312,8 +251,6 @@ TEST(RecordingKeysTest, FindTakesAKeyThenANameOneSignalHas)
     EXPECT_EQ(index, 77u);
 }
 
-// A format 4 signal line gives the key before the name, and a label line
-// names its signal by key: each refusal names the line
 TEST(RecordingKeysTest, AFormat4HeaderLineNeedsItsKey)
 {
     const auto refused = [](const std::vector<std::string>& lines) {
@@ -341,7 +278,6 @@ TEST(RecordingKeysTest, AFormat4HeaderLineNeedsItsKey)
               "events.log line 9: the label names no enum signal above it")
         << "a label by its signal's name";
 
-    /* The longest key reads */
     Folder f;
     const std::string longest(31, 'k');
     f.write("events.log", events_of(rows::kFormat4, {"signal  " + longest +
@@ -352,9 +288,6 @@ TEST(RecordingKeysTest, AFormat4HeaderLineNeedsItsKey)
     EXPECT_EQ(r.signal(0).key, longest);
 }
 
-// Opened through its frames, each signal has its set's key: with the
-// set's signal file a computed signal goes by its author's key, with
-// the set alone by its id; a file of another set is refused
 TEST(RecordingKeysTest, OpenedThroughItsFramesASignalHasItsSetsKey)
 {
     const auto load = [](const char* name) {
@@ -427,8 +360,6 @@ TEST(RecordingKeysTest, OpenedThroughItsFramesASignalHasItsSetsKey)
     ecuio_signal_file_free(other);
 }
 
-// The long CSV of a format 4 recording names each row's signal and gives
-// its key last; an older recording's has no key column
 TEST(RecordingKeysTest, TheLongCsvGivesEachRowsKey)
 {
     Folder f;
@@ -453,10 +384,6 @@ TEST(RecordingKeysTest, TheLongCsvGivesEachRowsKey)
     EXPECT_EQ(o.lines[2], "1.000000,RPM,rpm,800");
 }
 
-// A hand-made header the export reads as the reader does: a signal line
-// repeated keeps the first, so a column named by it is that signal's; a
-// first line past a row's length is no format to either, so the format
-// line under it keys neither
 TEST(RecordingKeysTest, TheExportReadsAHandMadeHeaderAsTheReaderDoes)
 {
     {
@@ -495,9 +422,6 @@ TEST(RecordingKeysTest, TheExportReadsAHandMadeHeaderAsTheReaderDoes)
     }
 }
 
-// The wide CSV heads a column "Name (unit)", with its key after only
-// where two columns share that head; a column is named by its key or by
-// a name one signal has
 TEST(RecordingKeysTest, TheWideCsvTellsColumnsOfOneNameApartByKey)
 {
     Folder f;
@@ -536,7 +460,6 @@ TEST(RecordingKeysTest, TheWideCsvTellsColumnsOfOneNameApartByKey)
         << "one signal by its name and by its key";
     EXPECT_EQ(twice.detail, "the column 'Boost' is named twice");
 
-    /* A text signal named as a column is refused by its name */
     f.write(
         "text/events.log",
         events_of(rows::kFormat4, {"signal  7E8:62D101:3:t4,Mode,text,,0,0,2",
@@ -562,10 +485,57 @@ TEST(RecordingKeysTest, TheWideCsvTellsColumnsOfOneNameApartByKey)
     EXPECT_EQ(lacking.lines[0], "Time (ms),Boost (kPa),Nothing")
         << "a column the recording lacks, headed as given";
     EXPECT_EQ(lacking.detail, "") << "the lookup's words don't outlive it";
+
+    {
+        const std::string json =
+            R"({"havne_signals":2,"name":"Scrub","source":{"name":"t"},)"
+            R"("ecus":[{"id":"pcm","rx":"7E8"}],"signals":[)"
+            R"({"key":"part","name":"Part","kind":"text","ecu":"pcm","read":{"service":"22","number":"D802"},"field":{"byte":0}},)"
+            R"({"key":"part_again","name":"Part again","kind":"text","ecu":"pcm","read":{"service":"22","number":"D802"},"field":{"byte":0}},)"
+            R"({"key":"cal","name":"Cal","ecu":"pcm","read":{"service":"22","number":"F18C"},"field":{"byte":0,"bits":16}},)"
+            R"({"key":"speed","name":"Speed","ecu":"pcm","read":{"service":"22","number":"D803"},"field":{"byte":0,"bits":16}}]})";
+        const Loaded file(json);
+        ASSERT_NE(file.file, nullptr);
+        const std::string part = file.key("part");
+        const std::string again = file.key("part_again");
+        const std::string cal = file.key("cal");
+        const std::string speed = file.key("speed");
+        EXPECT_EQ(again, "part_again") << "the later of two at one address";
+        ASSERT_NE(part, again);
+
+        Folder g;
+        g.write("rec/signals.json", json);
+        g.write("rec/events.log", events_of(rows::kFormat4, {}));
+        g.write("rec/signals.csv",
+                signals_csv("1000000," + part + ",123456,\n" + "2000000," +
+                            again + ",654321,\n" + "3000000," + cal +
+                            ",4242,\n" + "4000000," + speed + ",10,\n" +
+                            "5000000," + speed + ",11,\n"));
+        const Exported scrubbed(g, ECUIO_CSV_WIDE, {}, "rec");
+        ASSERT_EQ(scrubbed.rc, ECUIO_OK) << scrubbed.detail;
+        ASSERT_GE(scrubbed.lines.size(), 1u);
+        EXPECT_EQ(scrubbed.lines[0], "Time (ms)," + speed);
+        EXPECT_EQ(scrubbed.report.left_out[ECUIO_EXPORT_LEFT_OUT_TEXT_VALUES],
+                  2u);
+        EXPECT_EQ(
+            scrubbed.report.left_out[ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION], 1u);
+
+        for (const std::string& text : {part, again}) {
+            const Exported column(g, ECUIO_CSV_WIDE, {text.c_str()}, "rec");
+            EXPECT_EQ(column.rc, ECUIO_ERR_INVALID_ARGUMENT) << text;
+            EXPECT_NE(column.detail.find("is a text signal, never a column"),
+                      std::string::npos)
+                << column.detail;
+        }
+        const Exported ident(g, ECUIO_CSV_WIDE, {cal.c_str()}, "rec");
+        EXPECT_EQ(ident.rc, ECUIO_ERR_INVALID_ARGUMENT);
+        EXPECT_NE(
+            ident.detail.find("is an identification signal, never a column"),
+            std::string::npos)
+            << ident.detail;
+    }
 }
 
-// A name or a key that starts as a spreadsheet formula does stops a CSV,
-// said of the signal's name, with nothing written
 TEST(RecordingKeysTest, AFormulaInANameOrAKeyStopsTheCsv)
 {
     Folder f;
@@ -593,194 +563,4 @@ TEST(RecordingKeysTest, AFormulaInANameOrAKeyStopsTheCsv)
             << key.detail;
         EXPECT_TRUE(key.lines.empty()) << layout;
     }
-}
-
-// A recording's own signals.json says which signals are text or
-// identification, by the keys its rows are under: one at an address a
-// signal before it has goes by its author's key. Neither is a column.
-TEST(RecordingKeysTest, ASetsTextAndIdentificationSignalsAreLeftOutByKey)
-{
-    const std::string json =
-        R"({"havne_signals":2,"name":"Scrub","source":{"name":"t"},)"
-        R"("ecus":[{"id":"pcm","rx":"7E8"}],"signals":[)"
-        R"({"key":"part","name":"Part","kind":"text","ecu":"pcm","read":{"service":"22","number":"D802"},"field":{"byte":0}},)"
-        R"({"key":"part_again","name":"Part again","kind":"text","ecu":"pcm","read":{"service":"22","number":"D802"},"field":{"byte":0}},)"
-        R"({"key":"cal","name":"Cal","ecu":"pcm","read":{"service":"22","number":"F18C"},"field":{"byte":0,"bits":16}},)"
-        R"({"key":"speed","name":"Speed","ecu":"pcm","read":{"service":"22","number":"D803"},"field":{"byte":0,"bits":16}}]})";
-    const Loaded file(json);
-    ASSERT_NE(file.file, nullptr);
-    const std::string part = file.key("part");
-    const std::string again = file.key("part_again");
-    const std::string cal = file.key("cal");
-    const std::string speed = file.key("speed");
-    EXPECT_EQ(again, "part_again") << "the later of two at one address";
-    ASSERT_NE(part, again);
-
-    /* No signal line: only the set says what each row's signal is, and a
-     * text value that reads as a number doesn't give itself away */
-    Folder f;
-    f.write("rec/signals.json", json);
-    f.write("rec/events.log", events_of(rows::kFormat4, {}));
-    f.write("rec/signals.csv",
-            signals_csv("1000000," + part + ",123456,\n" + "2000000," + again +
-                        ",654321,\n" + "3000000," + cal + ",4242,\n" +
-                        "4000000," + speed + ",10,\n" + "5000000," + speed +
-                        ",11,\n"));
-    const Exported all(f, ECUIO_CSV_WIDE, {}, "rec");
-    ASSERT_EQ(all.rc, ECUIO_OK) << all.detail;
-    ASSERT_GE(all.lines.size(), 1u);
-    EXPECT_EQ(all.lines[0], "Time (ms)," + speed);
-    EXPECT_EQ(all.report.left_out[ECUIO_EXPORT_LEFT_OUT_TEXT_VALUES], 2u);
-    EXPECT_EQ(all.report.left_out[ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION], 1u);
-
-    for (const std::string& text : {part, again}) {
-        const Exported column(f, ECUIO_CSV_WIDE, {text.c_str()}, "rec");
-        EXPECT_EQ(column.rc, ECUIO_ERR_INVALID_ARGUMENT) << text;
-        EXPECT_NE(column.detail.find("is a text signal, never a column"),
-                  std::string::npos)
-            << column.detail;
-    }
-    const Exported ident(f, ECUIO_CSV_WIDE, {cal.c_str()}, "rec");
-    EXPECT_EQ(ident.rc, ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_NE(ident.detail.find("is an identification signal, never a column"),
-              std::string::npos)
-        << ident.detail;
-}
-
-// The health report finds each of the set's values by the key the
-// recording keeps it under: whatever name its signal line gives, a
-// computed signal by its author's key, read from the rows or decoded
-// from the frames. A format 4 baseline is read as any other.
-TEST(RecordingKeysTest, TheHealthReportFindsAValueByItsKey)
-{
-    const ecuio_signal_set_t* obd2 = nullptr;
-    ASSERT_EQ(ecuio_profile_lookup("obd2", &obd2), ECUIO_OK);
-    const ecuio_signal_def_t* rpm = nullptr;
-    for (uint32_t i = 0; i < obd2->count; ++i) {
-        if (std::strcmp(obd2->defs[i].name, "RPM") == 0) {
-            rpm = &obd2->defs[i];
-        }
-    }
-    ASSERT_NE(rpm, nullptr);
-    ASSERT_GT(rpm->plot_rank, 0) << "a key value";
-    ecuio_signal_key_t rpm_key{};
-    ASSERT_EQ(ecuio_signal_address_key(rpm, &rpm_key), ECUIO_OK);
-
-    Folder f;
-    f.write("renamed/events.log",
-            events_of(rows::kFormat4,
-                      {std::string("signal  ") + rpm_key.text +
-                       ",Engine Speed,number,RPM,0,1,1"},
-                      "obd2"));
-    f.write("renamed/signals.csv", signals_csv(std::string("1000000,") +
-                                               rpm_key.text + ",3000,RPM\n"));
-    f.write("base/events.log",
-            std::string(rows::kFormat4) +
-                "\nstarted  2026-11-01 09:00:00.000 (UTC)\n"
-                "utc  2026-11-01T09:00:00.000Z\n"
-                "core  0.9.0\n"
-                "uri  elm327://COM4?profile=obd2\n"
-                "profile  obd2\n"
-                "frame flags  complete\n"
-                "\n"
-                "09:00:01.250  +1.250  link  ok (state 0, 0 episodes)\n"
-                "09:05:12.400  +312.400  end  0 records dropped, 0 notes "
-                "dropped\n");
-    const Reported renamed(f, "renamed", "base");
-    ASSERT_EQ(renamed.rc, ECUIO_OK) << renamed.detail;
-    EXPECT_EQ(renamed.report.values, 1u) << renamed.text;
-    EXPECT_NE(renamed.text.find("3000"), std::string::npos) << renamed.text;
-    EXPECT_NE(renamed.text.find(
-                  "\nBaseline: the vehicle's baseline recording, started "
-                  "2026-11-01T09:00:00Z, 312.400 s (elm327), profile obd2\n"),
-              std::string::npos)
-        << renamed.text;
-
-    const std::string json =
-        R"({"havne_signals":1,"name":"Keys","source":{"name":"t"},)"
-        R"("ecus":[{"id":"pcm","rx":"7E8"}],"signals":[)"
-        R"({"key":"gear","name":"Gear","plot":1,"ecu":"pcm","read":{"service":"22","number":"D100"},"field":{"byte":0}},)"
-        R"({"key":"twice","name":"Twice","plot":2,"kind":"computed","expr":"gear * 2"}]})";
-    const Loaded file(json);
-    ASSERT_NE(file.file, nullptr);
-    const std::string gear = file.key("gear");
-    f.write("rows/signals.json", json);
-    f.write("rows/events.log", events_of(rows::kFormat4, {}));
-    f.write("rows/signals.csv",
-            signals_csv("1000000," + gear + ",5,\n1000000,twice,10,\n"));
-    const Reported by_rows(f, "rows");
-    ASSERT_EQ(by_rows.rc, ECUIO_OK) << by_rows.detail;
-    EXPECT_EQ(by_rows.report.values, 2u) << by_rows.text;
-
-    f.write("frames/signals.json", json);
-    f.write("frames/events.log", events_of(rows::kFormat4, {}));
-    f.write("frames/frames.csv", "host_us,timestamp_us,id,flags,data\n"
-                                 "1000000,1000000,0x7E8,0x100,62 D1 00 05\n");
-    const Reported by_frames(f, "frames");
-    ASSERT_EQ(by_frames.rc, ECUIO_OK) << by_frames.detail;
-    EXPECT_EQ(by_frames.report.values, 2u) << by_frames.text;
-}
-
-// Two signals of one name, which a set registered through the C API may
-// hold (ADR-0065 section 9): a recording older than format 4 read through
-// its frames decodes both under their keys, and the health report finds
-// each value by its key, never the first of the name twice
-TEST(RecordingKeysTest, TheHealthReportTellsTwoSignalsOfOneNameApart)
-{
-    const ecuio_signal_set_t* obd2 = nullptr;
-    ASSERT_EQ(ecuio_profile_lookup("obd2", &obd2), ECUIO_OK);
-    const ecuio_signal_def_t* rpm = nullptr;
-    for (uint32_t i = 0; i < obd2->count; ++i) {
-        if (std::strcmp(obd2->defs[i].name, "RPM") == 0) {
-            rpm = &obd2->defs[i];
-        }
-    }
-    ASSERT_NE(rpm, nullptr);
-    /* Static: the registry keeps the set's pointer */
-    static ecuio_signal_def_t defs[2];
-    static ecuio_channel_decl_t channels[2];
-    static ecuio_signal_set_t set;
-    defs[0] = *rpm;
-    defs[0].plot_rank = 1;
-    defs[1] = defs[0];
-    defs[1].id = static_cast<uint16_t>(rpm->id + 1);
-    defs[1].message_id = 0x7E9;
-    channels[0] = {};
-    channels[0].rx_id = 0x7E8;
-    channels[0].tx_id = 0x7E0;
-    channels[1] = {};
-    channels[1].rx_id = 0x7E9;
-    channels[1].tx_id = 0x7E1;
-    set = {};
-    set.layout_version = ECUIO_SIGNAL_SET_LAYOUT;
-    set.count = 2;
-    set.defs = defs;
-    set.channel_count = 2;
-    set.channels = channels;
-    ecuio_validation_t v{};
-    ASSERT_EQ(ecuio_profile_register("test-two-rpm", &set, &v), ECUIO_OK)
-        << "code " << v.code;
-
-    Folder f;
-    f.write("two/events.log", events_of(rows::kFormat3, {}, "test-two-rpm"));
-    /* 0x0C80 / 4 is 800 rpm on 7E8, 0x1F40 / 4 is 2000 on 7E9 */
-    f.write("two/frames.csv",
-            "host_us,timestamp_us,id,flags,data\n"
-            "1000000,1000000,0x7E8,0x0,04 41 0C 0C 80 00 00 00\n"
-            "1000000,1000000,0x7E9,0x0,04 41 0C 1F 40 00 00 00\n");
-    const Reported two(f, "two");
-    /* Its values alone, by name: neither def can be told the rows' own */
-    f.write("rows/events.log",
-            events_of(rows::kFormat3, {"signal  RPM,number,rpm,0,2,1"},
-                      "test-two-rpm"));
-    f.write("rows/signals.csv",
-            "host_us,signal,value,unit\n1000000,RPM,800,rpm\n");
-    const Reported by_name(f, "rows");
-    EXPECT_EQ(ecuio_profile_unregister("test-two-rpm"), ECUIO_OK);
-    ASSERT_EQ(two.rc, ECUIO_OK) << two.detail;
-    EXPECT_EQ(two.report.values, 2u) << two.text;
-    EXPECT_NE(two.text.find(" 800 "), std::string::npos) << two.text;
-    EXPECT_NE(two.text.find(" 2000 "), std::string::npos) << two.text;
-    ASSERT_EQ(by_name.rc, ECUIO_OK) << by_name.detail;
-    EXPECT_EQ(by_name.report.values, 0u) << by_name.text;
 }

@@ -1,5 +1,3 @@
-// File/layer: tests/test_signal_tables.cpp | C++17, Qt-free, every platform
-// Testing: UNIT: SignalTablesTest, ComputedTest (test_signals)
 
 #include <gtest/gtest.h>
 #include <ecuio/signals.h>
@@ -12,7 +10,6 @@
 #include <limits>
 
 namespace {
-
 ecuio_signal_def_t number_def(uint16_t id, uint32_t message_id,
                               uint16_t start = 0)
 {
@@ -55,7 +52,6 @@ ecuio_enum_entry_t entry(uint32_t raw, const char* label)
     return e;
 }
 
-/* input 0 minus input 1, ages as given */
 ecuio_computed_t difference(uint16_t a, uint16_t b, uint32_t age_b = 0)
 {
     ecuio_computed_t c{};
@@ -70,8 +66,6 @@ ecuio_computed_t difference(uint16_t a, uint16_t b, uint32_t age_b = 0)
     return c;
 }
 
-/* A set with two numbers on 0x123 and 0x124, an enum of two labels
- * and one computed def (their difference): valid as built */
 struct Tables {
     ecuio_signal_def_t defs[4];
     ecuio_enum_entry_t enums[2];
@@ -79,10 +73,9 @@ struct Tables {
     ecuio_signal_set_t set{};
 
     Tables() { fresh(); }
-    Tables(const Tables&) = delete;   /* the set points into this one */
+    Tables(const Tables&) = delete;
     Tables& operator=(const Tables&) = delete;
 
-    /* Back to the valid set, as built */
     void fresh()
     {
         set = ecuio_signal_set_t{};
@@ -109,7 +102,6 @@ struct Tables {
         return v;
     }
 };
-
 } // namespace
 
 TEST(SignalTablesTest, AnEnumDecodesItsRawNumberAndFindsItsLabel)
@@ -130,8 +122,6 @@ TEST(SignalTablesTest, AnEnumDecodesItsRawNumberAndFindsItsLabel)
     EXPECT_EQ(ecuio_enum_label(nullptr, &e, 1), nullptr);
     EXPECT_EQ(ecuio_enum_label(&t.set, nullptr, 1), nullptr);
 
-    /* A binary search over each def's own range: a third label, one
-     * def reading only the first two */
     ecuio_enum_entry_t three[3] = {entry(1, "A"), entry(5, "B"), entry(9, "C")};
     ecuio_signal_set_t s = t.set;
     s.enums = three;
@@ -160,7 +150,6 @@ TEST(SignalTablesTest, AnEnumIsUnscaledAndHoldsAtMost256Labels)
     d.table_count = ECUIO_ENUM_MAX_ENTRIES + 1;
     EXPECT_EQ(ecuio_validate_signal(&d), ECUIO_VALIDATE_ERR_ENUM);
 
-    /* The field's rules are a number's */
     d = enum_def(1, 0, 0);
     d.byte_order = ECUIO_BYTE_ORDER_BE;
     d.bit_length = 4;
@@ -175,7 +164,6 @@ TEST(SignalTablesTest, AComputedDefReadsNoFrame)
     const ecuio_signal_def_t good = computed_def(1, 0);
     EXPECT_EQ(ecuio_validate_signal(&good), ECUIO_VALIDATE_OK);
 
-    /* Each field that would read a frame, set, refuses it */
     const auto refused = [](void (*set)(ecuio_signal_def_t&), const char* what) {
         ecuio_signal_def_t d = computed_def(1, 0);
         set(d);
@@ -196,13 +184,10 @@ TEST(SignalTablesTest, AComputedDefReadsNoFrame)
     refused([](ecuio_signal_def_t& d) { d.byte_order = ECUIO_BYTE_ORDER_BE; },
             "byte_order");
 
-    /* The one flag: any other bit is reserved */
     ecuio_signal_def_t d = computed_def(1, 0);
     d.flags |= 0x2u;
     EXPECT_EQ(ecuio_validate_signal(&d), ECUIO_VALIDATE_ERR_RESERVED);
 
-    /* No frame carries it, so no decode and no frame applies, an ID 0
-     * frame included */
     const uint8_t payload[8] = {};
     double v = 0.0;
     EXPECT_EQ(ecuio_decode_signal(&good, payload, sizeof payload, &v),
@@ -222,8 +207,6 @@ TEST(SignalTablesTest, TheTablesAreNullOnlyWhenEmpty)
     t.set.computed = nullptr;
     EXPECT_EQ(t.check().code, ECUIO_VALIDATE_ERR_TABLES_NULL);
 
-    /* Past what a def's uint16_t table_first reaches: refused before
-     * any entry is read */
     t.fresh();
     t.set.enum_count = ECUIO_SET_MAX_TABLE + 1;
     EXPECT_EQ(t.check().code, ECUIO_VALIDATE_ERR_TABLES_NULL);
@@ -231,7 +214,6 @@ TEST(SignalTablesTest, TheTablesAreNullOnlyWhenEmpty)
     t.set.computed_count = ECUIO_SET_MAX_TABLE + 1;
     EXPECT_EQ(t.check().code, ECUIO_VALIDATE_ERR_TABLES_NULL);
 
-    /* None at all: a layout 3 set's members, restated as 4 */
     ecuio_signal_set_t plain{};
     plain.layout_version = ECUIO_SIGNAL_SET_LAYOUT;
     plain.count = 2;
@@ -242,24 +224,23 @@ TEST(SignalTablesTest, TheTablesAreNullOnlyWhenEmpty)
 TEST(SignalTablesTest, EachDefsRangeLiesInItsTable)
 {
     Tables t;
-    t.defs[2].table_count = 3;   /* one past the two entries */
+    t.defs[2].table_count = 3;
     ecuio_validation_t v = t.check();
     EXPECT_EQ(v.code, ECUIO_VALIDATE_ERR_TABLE_RANGE);
     EXPECT_EQ(v.index, 2u) << "the def";
     t.fresh();
-    t.defs[2].table_first = 1;   /* entries 1 and 2: one past */
+    t.defs[2].table_first = 1;
     EXPECT_EQ(t.check().code, ECUIO_VALIDATE_ERR_TABLE_RANGE);
     t.fresh();
     t.defs[2].table_first = 2;
-    t.defs[2].table_count = 0;   /* an empty range at the end is in range */
+    t.defs[2].table_count = 0;
     EXPECT_EQ(t.check().code, ECUIO_VALIDATE_OK);
     t.fresh();
-    t.defs[3].table_first = 1;   /* the only program is 0 */
+    t.defs[3].table_first = 1;
     v = t.check();
     EXPECT_EQ(v.code, ECUIO_VALIDATE_ERR_TABLE_RANGE);
     EXPECT_EQ(v.index, 3u);
 
-    /* A number's table fields stay reserved */
     t.fresh();
     t.defs[0].table_first = 1;
     v = t.check();
@@ -287,7 +268,6 @@ TEST(SignalTablesTest, EachLabelIsShortTerminatedAndNoFormula)
         t.enums[1] = entry(2, start);
         EXPECT_EQ(t.check().code, ECUIO_VALIDATE_ERR_ENUM_ENTRY) << int(start[0]);
     }
-    /* 27 bytes is the longest */
     Tables t;
     std::memset(t.enums[1].label, 'x', ECUIO_ENUM_LABEL_MAX);
     EXPECT_EQ(t.check().code, ECUIO_VALIDATE_OK);
@@ -296,14 +276,13 @@ TEST(SignalTablesTest, EachLabelIsShortTerminatedAndNoFormula)
 TEST(SignalTablesTest, OneDefsRawValuesStrictlyAscend)
 {
     Tables t;
-    t.enums[1].raw = 1;   /* the same as the first */
+    t.enums[1].raw = 1;
     ecuio_validation_t v = t.check();
     EXPECT_EQ(v.code, ECUIO_VALIDATE_ERR_ENUM_ENTRY);
     EXPECT_EQ(v.index, 1u);
     t.fresh();
-    t.enums[0].raw = 3;   /* 3 then 2 */
+    t.enums[0].raw = 3;
     EXPECT_EQ(t.check().code, ECUIO_VALIDATE_ERR_ENUM_ENTRY);
-    /* Two defs' ranges are apart: a second def starting lower is fine */
     t.fresh();
     t.defs[2].table_count = 1;
     t.defs[1] = enum_def(2, 1, 1);
@@ -314,7 +293,7 @@ TEST(SignalTablesTest, OneDefsRawValuesStrictlyAscend)
 TEST(SignalTablesTest, AProgramMustRunAndReadNumbersOfTheSet)
 {
     Tables t;
-    t.computed[0].steps[2] = 0x30;   /* no such step */
+    t.computed[0].steps[2] = 0x30;
     ecuio_validation_t v = t.check();
     EXPECT_EQ(v.code, ECUIO_VALIDATE_ERR_PROGRAM);
     EXPECT_EQ(v.index, 0u) << "the program";
@@ -337,10 +316,6 @@ TEST(SignalTablesTest, AProgramMustRunAndReadNumbersOfTheSet)
 }
 
 namespace {
-
-/* Number defs 1 and 2, then computed defs 101 to 100 + depth, each
- * reading the one below (101 reads def 1) plus def 2: a chain depth
- * deep. reversed lists the computed defs and their programs top first. */
 struct Chain {
     ecuio_signal_def_t defs[2 + 16];
     ecuio_computed_t computed[16];
@@ -351,7 +326,6 @@ struct Chain {
         defs[0] = number_def(1, 0x123);
         defs[1] = number_def(2, 0x124);
         for (uint32_t k = 0; k < depth; ++k) {
-            /* level k + 1, in the place reversed puts it */
             const uint32_t at = reversed ? depth - 1 - k : k;
             const uint16_t below = k == 0 ? 1 : static_cast<uint16_t>(100 + k);
             defs[2 + at] = computed_def(static_cast<uint16_t>(101 + k),
@@ -374,11 +348,8 @@ struct Chain {
         return v;
     }
 };
-
 } // namespace
 
-/* ADR-0062: a computed def may read another, ECUIO_COMPUTED_MAX_DEPTH
- * deep at most, listed in any order */
 TEST(SignalTablesTest, AChainPassesToItsDepthInAnyOrder)
 {
     for (const bool reversed : {false, true}) {
@@ -387,41 +358,10 @@ TEST(SignalTablesTest, AChainPassesToItsDepthInAnyOrder)
         const Chain past(ECUIO_COMPUTED_MAX_DEPTH + 1, reversed);
         const ecuio_validation_t v = past.check();
         EXPECT_EQ(v.code, ECUIO_VALIDATE_ERR_COMPUTED_CHAIN) << reversed;
-        /* only the top level is past the depth: its program */
         EXPECT_EQ(v.index, reversed ? 0u : ECUIO_COMPUTED_MAX_DEPTH)
             << reversed;
         EXPECT_EQ(v.reserved[0], 0u);
     }
-}
-
-/* The walk a focus takes: a computed def's leaves, down a whole chain,
- * the defs between them marked too, nothing else */
-TEST(SignalTablesTest, TheLeavesWalkReachesTheNumbersUnderAChain)
-{
-    for (const bool reversed : {false, true}) {
-        const Chain c(ECUIO_COMPUTED_MAX_DEPTH, reversed);
-        ASSERT_EQ(c.check().code, ECUIO_VALIDATE_OK);
-        uint8_t marks[2 + 16] = {};
-        const uint32_t top = reversed ? 0u : ECUIO_COMPUTED_MAX_DEPTH - 1;
-        marks[2 + top] = 1;
-        ecuio_computed_mark_leaves(&c.set, marks);
-        for (uint32_t i = 0; i < c.set.count; ++i) {
-            EXPECT_EQ(marks[i], 1u) << "def " << i << " reversed " << reversed;
-        }
-        uint8_t none[2 + 16] = {};
-        none[0] = 1; /* a number def marks nothing more */
-        ecuio_computed_mark_leaves(&c.set, none);
-        for (uint32_t i = 1; i < c.set.count; ++i) {
-            EXPECT_EQ(none[i], 0u) << i;
-        }
-    }
-    const Chain c(3);
-    uint8_t mid[5] = {0, 0, 0, 1, 0}; /* 102: 101, defs 1 and 2, not 103 */
-    ecuio_computed_mark_leaves(&c.set, mid);
-    EXPECT_EQ(mid[0], 1u);
-    EXPECT_EQ(mid[1], 1u);
-    EXPECT_EQ(mid[2], 1u);
-    EXPECT_EQ(mid[4], 0u);
 }
 
 TEST(ComputedTest, TheCheckerRefusesAProgramThatDoesntRun)

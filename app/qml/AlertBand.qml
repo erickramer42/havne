@@ -1,5 +1,5 @@
 // File/layer: app/qml/AlertBand.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.alertband, QmlTest.phone_* (test_qml)
+// Testing: QML: QmlTest.alertband, QmlTest.phone* (test_qml)
 
 pragma ComponentBehavior: Bound
 
@@ -8,7 +8,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import App
 
-// The highest alert ON, as a band in the page (ADR-0063 section 9): danger
+// The highest alert ON, as a band in the page (ADR-0063): danger
 // above warning, then the newest firing; the others counted as "+N more".
 // An alert stays while ON and for at least floorMs from its firing, timed
 // on Theme.now. Only an alert that asks for a banner shows, and only while

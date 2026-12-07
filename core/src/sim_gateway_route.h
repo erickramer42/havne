@@ -2,7 +2,7 @@
 //             header-only; no platform headers
 // Testing: UNIT: SimGatewayTest (test_obd2), fuzz_sim
 //
-// The simulated gateway at work (ADR-0046's appendix "a gateway node"):
+// The simulated gateway at work (ADR-0046):
 // its verdict on a request for a module behind it, judged before the
 // module's busy check, answer, draw and fate, so a request it withholds
 // never reaches the module; its answer on its own request ID; and its

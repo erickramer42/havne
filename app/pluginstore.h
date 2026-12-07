@@ -106,7 +106,7 @@ public:
     // the id a variant made from it takes; words are core's
     static QVariantMap describe(const QByteArray& file);
 
-    // A signal file wrapped into a plugin of the user's own (ADR-0064 Q2):
+    // A signal file wrapped into a plugin of the user's own (ADR-0064):
     // import's entry. vehicle, when given, is the vehicle it was imported
     // for; variant names its one variant ("" is core's "base"). The same
     // file again finds the plugin it made (kept), with words when that
@@ -160,12 +160,12 @@ public:
     // longer hashes to its name
     QByteArray packed(const QString& sha, QString* words) const;
 
-    // The text of page index of the loaded plugin with the id (ADR-0052's
-    // appendix on pages): a layout file of one page, as core writes it.
+    // The text of page index of the loaded plugin with the id (ADR-0052):
+    // a layout file of one page, as core writes it.
     // "" for no such plugin or page. The Dashboard judges it
     QString pageText(const QString& id, int index);
 
-    // A variant's signal file (ADR-0064 Q7): its files merged and written
+    // A variant's signal file (ADR-0064): its files merged and written
     // as one, with a notes line naming the plugin, its version and the
     // variant, which loads anywhere a signal file does, under
     // user.<the plugin's name>. Empty, with words why, for a plugin or a
@@ -175,7 +175,7 @@ public:
     // The same as text, for the form: { ok, words, text }
     QVariantMap variantText(const QString& sha, const QString& variant);
 
-    // What Export plugin says before its save dialog (ADR-0064 Q7):
+    // What Export plugin says before its save dialog (ADR-0064):
     // { ok, words, note, shareAlike }, shareAlike a { variant, license,
     // words } for each variant whose source's license is Creative
     // Commons' share-alike, in the plugin's order, its words those
@@ -183,7 +183,7 @@ public:
     // when no variant is
     QVariantMap exportNote(const QString& sha);
 
-    // Copy to my plugin (ADR-0064 Q8): a variant's signal file into a
+    // Copy to my plugin (ADR-0064): a variant's signal file into a
     // plugin of the user's own, a new one (into "": wrap's rules, for no
     // vehicle, variant newVariant) or one held (put's rules: into must
     // be the user's own), its source kept. Refused into the plugin it is
@@ -194,13 +194,13 @@ public:
     QVariantMap copyVariant(const QString& sha, const QString& variant,
                             const QString& into, const QString& newVariant);
 
-    // The variants the plugins loaded propose for a VIN (ADR-0052
-    // section 5), in the plugins' order then the manifest's: { sha256,
+    // The variants the plugins loaded propose for a VIN (ADR-0052),
+    // in the plugins' order then the manifest's: { sha256,
     // id, name, variant, profile }; none for text that isn't a VIN
     QVariantList matches(const QString& vin, int latestModelYear) const;
 
     // Every variant of every plugin as a vehicle's list offers it
-    // (ADR-0064 Q5): { sha256, id, name, version, variant, profile,
+    // (ADR-0064): { sha256, id, name, version, variant, profile,
     // extends, mine, forThisCar, picked }. forThisCar: the VIN proposes
     // it or its plugin was imported for this vehicle; those come first,
     // each group in the plugins' order then the manifest's

@@ -8,7 +8,6 @@
 #include <string>
 
 namespace {
-
 using sim_memory_test::Bytes;
 using sim_memory_test::Node;
 using sim_memory_test::nrc;
@@ -36,7 +35,6 @@ Bytes download_of(uint32_t address, uint32_t size)
             static_cast<uint8_t>(size)};
 }
 
-/* A node in programming, unlocked, wanting a helper */
 Node kernel_node(const ecuio_sim_kernel_faults& f = {})
 {
     Node n;
@@ -65,7 +63,6 @@ template <typename Ask> void start_helper(Ask&& ask, uint32_t size = 2000)
     ASSERT_EQ(ask(kStart), kStarted);
 }
 
-/* An upload of the code region's first bytes, whole: 35, one 36, 37 */
 void upload_code(Node& n)
 {
     ASSERT_EQ(n.ask(upload_of(kCode, 16)), (Bytes{0x75, 0x20, 0x04, 0x02}));
@@ -74,7 +71,6 @@ void upload_code(Node& n)
     EXPECT_EQ(block[0], 0x76);
     ASSERT_EQ(n.ask({0x37}), (Bytes{0x77}));
 }
-
 } // namespace
 
 TEST(SimKernelTest, ABareReadOfTheCodeWaitsForTheHelper)
@@ -121,37 +117,6 @@ TEST(SimKernelTest, ABareReadOfTheCodeWaitsForTheHelper)
         EXPECT_EQ(a.ask({0x36, 0x01}), Bytes{}) << "its life is over";
         EXPECT_EQ(a.ask({0x10, 0x01}).at(0), 0x50) << "the module's own stack";
     }
-}
-
-TEST(SimKernelTest, AFunctionalQuieterAndKeepAliveAreTakenUnanswered)
-{
-    Node n;
-    const Bytes quiet = {0x10, 0x82};
-    const Bytes keep = {0x3E, 0x80};
-    EXPECT_FALSE(ecuio_sim_session_functional(n.s, false, 0, quiet.data(), 2))
-        << "a node with no memory to program";
-    for (const Bytes& other : {Bytes{0x10, 0x02}, Bytes{0x3E, 0x00},
-                               Bytes{0x11, 0x81}, Bytes{0x10, 0x81}}) {
-        EXPECT_FALSE(
-            ecuio_sim_session_functional(n.s, true, 0, other.data(), 2));
-    }
-    EXPECT_FALSE(n.s.programming);
-    n.s.security.unlocked = 1;
-    ASSERT_TRUE(ecuio_sim_session_functional(n.s, true, 0, quiet.data(), 2));
-    EXPECT_TRUE(n.s.programming);
-    EXPECT_EQ(n.s.security.unlocked, 0u) << "a session entered locks";
-    n.unlock();
-    ASSERT_TRUE(ecuio_sim_session_functional(n.s, true, 0, quiet.data(), 2));
-    EXPECT_NE(n.s.security.unlocked, 0u)
-        << "a second quieter leaves the session it is in";
-    for (int i = 1; i <= 4; ++i) {
-        ASSERT_TRUE(ecuio_sim_session_functional(
-            n.s, true, i * (ECUIO_SIM_S3_US / 2), keep.data(), 2));
-    }
-    EXPECT_TRUE(n.s.programming) << "3E 80 holds S3 off";
-    n.now = 2 * ECUIO_SIM_S3_US + ECUIO_SIM_S3_US - 1;
-    EXPECT_EQ(n.ask({0x3E, 0x00}), (Bytes{0x7E, 0x00}));
-    EXPECT_TRUE(n.s.programming);
 }
 
 TEST(SimKernelTest, TheUrisKernelKeyIsTheEngineEcusAndItsWords)

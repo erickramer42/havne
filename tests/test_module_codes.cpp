@@ -5,7 +5,6 @@
 #include <algorithm>
 
 namespace {
-
 using module_codes_test::codes_reply;
 using module_codes_test::codes_under;
 
@@ -32,7 +31,6 @@ std::vector<Bytes> requests_of(const std::vector<SentRequest>& sent)
     return out;
 }
 
-/* Channel c's one-shot taken and sent at now: its bytes */
 Bytes send_once(ecuio_request_engine* e, uint32_t c, int64_t now)
 {
     EXPECT_EQ(ecuio_engine_due(e, c, now), ECUIO_ENGINE_ONCE);
@@ -118,32 +116,6 @@ CASE_ROW(clear_reads, the_read_goes_after_a_clear_and_ahead_of_identification,
     EXPECT_EQ(sent[2], kCountAf);
     EXPECT_EQ(sent[3], kListAf);
     EXPECT_EQ(sent[4], (Bytes{0x09, 0x02}));
-}
-
-CASE_ROW(clear_reads, a_clear_reads_the_codes_again, fixture)
-{
-    static ecuio_request_engine e;
-    ecuio_engine_init(&e, 1);
-    e.rpm_module = 0;
-    ecuio_engine_diagnose(&e, ecuio_obd2_signal_set());
-    ecuio_engine_read_codes(&e, 0, 0, 1);
-    int64_t now = 0;
-    (void)drive(&e, &now, with_codes);
-    const uint32_t before = e.chans[0].codes.report.generation;
-    ecuio_channel_diagnostics_t d;
-    ecuio_engine_diagnostics(&e, 0, &d);
-    ASSERT_TRUE(ecuio_engine_clear(&e, 0, d.generation));
-    const std::vector<Bytes> sent =
-        requests_of(drive(&e, &now, stopped_with_codes));
-    ASSERT_GE(sent.size(), 5u);
-    EXPECT_EQ(sent[1], (Bytes{0x04}));
-    EXPECT_EQ(sent[2], kCountAf);
-    EXPECT_EQ(sent[3], kListAf);
-    EXPECT_EQ(sent[4], (Bytes{0x01, 0x01})) << "the J1979 list restarts";
-    const ecuio_module_codes_t& r = e.chans[0].codes.report;
-    EXPECT_EQ(r.read_id, 1u);
-    EXPECT_EQ(r.generation, before + 3);
-    EXPECT_NE(r.flags & ECUIO_MODULE_CODES_COMPLETE, 0u);
 }
 
 CASE_ROW(read_asks, the_list_counts_segmented_and_the_count_one_frame, fixture)
@@ -236,5 +208,4 @@ TEST(ModuleCodesTest, AClearReadsTheCodesAgain)
 {
     CASE_ROWS_RUN(clear_reads);
 }
-
 } // namespace

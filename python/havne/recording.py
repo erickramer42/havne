@@ -3,7 +3,7 @@
 #          PythonTest.test_frames_read, PythonTest.test_recording_aids,
 #          PythonTest.test_conditions
 #
-# A recording read offline (ADR-0049 section 5, recording.h): its
+# A recording read offline (ADR-0049, recording.h): its
 # signals with their ranges, its markers, range queries, the value in
 # force at a time, and finding a threshold's crossing or a marker. Times
 # are the recording's host_us, microseconds from its start. import_csv and
@@ -11,11 +11,11 @@
 # (ADR-0054, ecuio_import_with), stopped by a cancel or a Ctrl+C with
 # nothing left made; guess_csv_map guesses a CSV's column map from its
 # header (ecuio_import_csv_guess), which import_csv uses without one.
-# read_frames reads its frames.csv back as recorded (ADR-0049's appendix
+# read_frames reads its frames.csv back as recorded (ADR-0049
 # "frames read back"). stats, step, role_signal and stretches are the
 # chart's span statistics and cursor step and ADR-0056's navigation aids.
 # conditions, condition_events and condition_set are the set of
-# conditions its session judged and their events (ADR-0063 section 8).
+# conditions its session judged and their events (ADR-0063).
 # stretches, find_threshold and find_marker take cancel=, as the imports do.
 
 import ctypes
@@ -30,12 +30,13 @@ from ._core import check, lib, text, utf8
 from ._asks import _Asks
 from .conditions import ConditionSet
 from .errors import Error
+from .export import _whole
 
 Signal = namedtuple("Signal", "index name unit kind samples lowest highest first_us last_us "
                               "decimal_places group key")
 Signal.__doc__ = ("A recording's signal: kind 'number', 'text' or 'enum'; a number's range; "
                   "first_us and last_us None without samples; key what its values are kept "
-                  "under (ADR-0065 section 9), '' in a recording older than format 4")
+                  "under (ADR-0065), '' in a recording older than format 4")
 Marker = namedtuple("Marker", "host_us label")
 Column = namedtuple("Column", "lowest highest samples")
 Imported = namedtuple("Imported", "folder lines frames error_frames interfaces values "
@@ -230,6 +231,9 @@ class Recording:
         their keys. A closed recording answers from the signals it
         read, by the same rule."""
         if isinstance(name_or_index, int):
+            if not 0 <= name_or_index < len(self.signals):
+                raise KeyError(f"no signal at index {name_or_index}: 0 to "
+                               f"{len(self.signals) - 1}")
             return self.signals[name_or_index]
         if self._r is None:
             found = [s for s in self.signals if s.key and s.key == name_or_index] or \
@@ -256,6 +260,8 @@ class Recording:
     def query(self, signals, t0_us, t1_us, columns):
         """columns columns over [t0_us, t1_us) for each signal (names or
         indexes): a list per signal of Column(lowest, highest, samples)"""
+        _whole("t0_us", t0_us)
+        _whole("t1_us", t1_us)
         ids = [self.signal(s).index for s in signals]
         idx = (ctypes.c_uint32 * len(ids))(*ids)
         out = (e.ecuio_recording_column_t * (len(ids) * columns))()
@@ -267,6 +273,7 @@ class Recording:
     def text_at(self, signal, t_us):
         """(the value in force at t_us as signals.csv holds it, its time);
         ("", None) before the signal's first sample"""
+        _whole("t_us", t_us)
         buf = ctypes.create_string_buffer(e.ECUIO_DECODE_TEXT_MAX + 1)
         at = ctypes.c_uint64()
         check(lib.ecuio_recording_text_at(self._r, self.signal(signal).index, t_us, buf,
@@ -301,6 +308,7 @@ class Recording:
         return self._find(what, from_us, cancel)
 
     def _find(self, what, from_us, cancel):
+        _whole("from_us", from_us)
         at = ctypes.c_uint64()
         check(_Asks(cancel).run(lambda callback: lib.ecuio_recording_find_with(
             self._r, ctypes.byref(what), from_us, callback, None, ctypes.byref(at))),
@@ -311,6 +319,8 @@ class Recording:
         """Each signal's (names or indexes) Stats over the closed span
         [t0_us, t1_us], a sample at t1_us counted; a text signal's has its
         samples alone, the numbers NaN"""
+        _whole("t0_us", t0_us)
+        _whole("t1_us", t1_us)
         ids = [self.signal(s).index for s in signals]
         idx = (ctypes.c_uint32 * len(ids))(*ids)
         out = (e.ecuio_recording_stats_t * len(ids))()
@@ -323,6 +333,7 @@ class Recording:
     def step(self, signal, t_us, forward=True):
         """The signal's first sample strictly after t_us (or before it,
         forward False); None past the last or before the first"""
+        _whole("t_us", t_us)
         at = ctypes.c_uint64()
         way = e.ECUIO_RECORDING_STEP_FORWARD if forward else e.ECUIO_RECORDING_STEP_BACKWARD
         check(lib.ecuio_recording_step(self._r, self.signal(signal).index, t_us, way,
@@ -437,7 +448,7 @@ def _guessed(path, time_unit):
 
 def guess_csv_map(path, time_unit=None):
     """The column map core guesses from the header of the CSV at path
-    (ADR-0054's appendix "a column map guessed from the header"), as a
+    (ADR-0054), as a
     GuessedMap. A time column of plain numbers takes time_unit ('s', 'ms'
     or 'us') when given, else the unit its header names, else 'ms' for a
     column named as a time with whole numbers alone, which a note says;
@@ -521,6 +532,8 @@ def read_frames(folder, from_us=0, to_us=0, limit=None):
     Error with core's words (ecuio_recording_read_frames)."""
     if limit is not None and limit < 1:
         raise ValueError("limit is 1 or more, or None")
+    _whole("from_us", from_us)
+    _whole("to_us", to_us)
     rows = []
     failed = []
 

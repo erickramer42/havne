@@ -1,19 +1,12 @@
-// File/layer: tests/test_elm327_session_close.cpp | GTest, HARNESS tier,
-//             headless CI job (every platform)
-// Testing: HARNESS: Elm327SessionTest (test_elm327)
 
 #include "test_elm327_support.h"
 
 namespace {
-
-/* Each session-control command the adapter saw, with the header (the
- * last AT SH) it went out under */
 struct SessionCommand {
     std::string command;
     std::string header;
 };
 
-/* What a loaded machine may add to a close's bound */
 constexpr long long kCloseMarginMs = 3000;
 
 uint32_t interrupts()
@@ -24,9 +17,6 @@ uint32_t interrupts()
 
 long long close_ms(Session& s);
 
-/* The close comes just after a request whose reply takes delay_ms, input
- * stopping a reply as the adapter's does. more, if given, changes knobs in
- * the same lock: a request counted before it can't take them */
 void close_mid_reply(Session& s, uint32_t delay_ms, long long* ms = nullptr,
                      void (*more)(fake_elm327::knobs&) = nullptr)
 {
@@ -60,16 +50,8 @@ long long close_ms(Session& s)
                std::chrono::steady_clock::now() - t0)
         .count();
 }
-
 } // namespace
 
-/* A close while a reply is under way waits for its prompt before 10 01:
- * a byte typed into the reply would stop it, and the 10 01 with it
- * (docs/bench-sessions/2026-11-11-ext-session-car.md). A reply of 600 ms
- * is longer than any wait counted from the close's start would give it;
- * one still running at its wait (ELM327_LEAVE_MS from its send, 1500 ms)
- * is stopped with a space, which the adapter answers STOPPED. Either way
- * the module answers 50 01 and leaves the session */
 TEST_F(Elm327SessionTest, TheCloseWaitsForOrStopsTheReplyUnderWayBefore1001)
 {
     struct Row {
@@ -106,9 +88,6 @@ TEST_F(Elm327SessionTest, TheCloseWaitsForOrStopsTheReplyUnderWayBefore1001)
     }
 }
 
-/* An adapter printing 7F 22 78 every 50 ms holds no read at the close
- * past its wait: the close ends within ELM327_CLOSE_MS (2 s), not at the
- * answer 4 s on */
 TEST_F(Elm327SessionTest, AChattyReplyCantStretchTheClose)
 {
     SessionsReset reset;
@@ -125,8 +104,6 @@ TEST_F(Elm327SessionTest, AChattyReplyCantStretchTheClose)
     EXPECT_EQ(fake_commands().back(), "1001");
 }
 
-/* 10 01 answered STOPPED is sent once more, and the second leaves the
- * session */
 TEST_F(Elm327SessionTest, A1001AnsweredStoppedIsSentOnceMore)
 {
     SessionsReset reset;
@@ -138,8 +115,6 @@ TEST_F(Elm327SessionTest, A1001AnsweredStoppedIsSentOnceMore)
     EXPECT_FALSE(fake_ecu::in_extended(0x7E8)) << "left at the close";
 }
 
-/* An adapter that stops answering holds the close no longer than
- * ELM327_CLOSE_MS (2 s), and one whose port fails closes at once */
 TEST_F(Elm327SessionTest, ACloseOnASilentOrDeadAdapterEndsWithinItsWaits)
 {
     SessionsReset reset;
@@ -159,8 +134,6 @@ TEST_F(Elm327SessionTest, ACloseOnASilentOrDeadAdapterEndsWithinItsWaits)
     }
 }
 
-/* ?session= and ?keepalive_ms= are refused where the engine can't use
- * them, each with its reason */
 TEST_F(Elm327SessionTest, TheSessionKeysAreRefusedWhereTheyCannotApply)
 {
     struct Case {
@@ -186,8 +159,6 @@ TEST_F(Elm327SessionTest, TheSessionKeysAreRefusedWhereTheyCannotApply)
     }
 }
 
-/* 29-bit channels: protocol 7, the priority and header in two commands,
- * the 29-bit receive filter, and frames flagged EXTENDED */
 TEST_F(Elm327SessionTest, TwentyNineBitChannelsUseTheirOwnProtocol)
 {
     Session s;
@@ -208,7 +179,6 @@ TEST_F(Elm327SessionTest, TwentyNineBitChannelsUseTheirOwnProtocol)
                                 ECUIO_FRAME_FLAG_REASSEMBLED});
 }
 
-/* ?baud=250000 picks protocol 8, and the session info says so */
 TEST_F(Elm327SessionTest, TheCanRatePicksTheProtocol)
 {
     Session s;
@@ -219,9 +189,6 @@ TEST_F(Elm327SessionTest, TheCanRatePicksTheProtocol)
     EXPECT_EQ(info.baud, 250000u);
 }
 
-/* raw has the engine ECU's channel (ADR-0013's appendix), so ?poll=
- * asks it; a lone ?poll= sends nothing else, and with no def to size the
- * reply, no count digit */
 TEST_F(Elm327SessionTest, RawWithPollAsksTheEngineEcu)
 {
     Session s;
@@ -229,7 +196,6 @@ TEST_F(Elm327SessionTest, RawWithPollAsksTheEngineEcu)
         << ecuio_last_error_detail();
     s.start();
     ASSERT_TRUE(wait_for([&] { return s.cap.count("41 0C") >= 3; }, 3000));
-    /* All under one lock: the worker keeps polling between two reads */
     const std::vector<uint32_t> counts =
         on_fake<std::vector<uint32_t>>([](fake_elm327::adapter& a) {
             return std::vector<uint32_t>{a.count("010C"), a.requests,
@@ -241,10 +207,6 @@ TEST_F(Elm327SessionTest, RawWithPollAsksTheEngineEcu)
 }
 
 namespace {
-
-/* A set reading PID 0x7F (engine run time, 13 data bytes: a First Frame
- * and two Consecutive Frames) from the engine ECU, one def at
- * start_byte, 4 bytes, registered as name */
 void register_run_time(const char* name, ecuio_signal_def_t* def,
                        ecuio_signal_set_t* set, uint16_t start_byte)
 {
@@ -267,27 +229,18 @@ void register_run_time(const char* name, ecuio_signal_def_t* def,
     set->channels = kEngine;
     ASSERT_EQ(ecuio_profile_register(name, set, nullptr), ECUIO_OK);
 }
-
 } // namespace
 
-/* Whether a Service 01 PID takes the count digit, which would end a reply
- * after its First Frame. A def ending past a Single Frame (0x7F's idle
- * time, bytes 7 to 10) says the reply spans frames; one that fits (0x7F's
- * total, bytes 3 to 6) can't, but J1979's 13 bytes for the PID do: neither
- * ever takes the digit. An ECU answering a PID longer than J1979 gives it
- * (0x0C, 2 bytes, here 13) gets the digit once: the adapter stops after
- * the First Frame, and from then on the PID goes without it. Every reply
- * arrives whole */
 TEST_F(Elm327SessionTest, APidSaidToSpanFramesGoesWithoutTheCountDigit)
 {
     static ecuio_signal_def_t def;
     static ecuio_signal_set_t set;
     struct Row {
-        const char* profile; /* registered with the def at start_byte */
+        const char* profile;
         uint16_t start_byte;
-        int longer_pid; /* -1 none */
+        int longer_pid;
         const char* reply;
-        const char* whole; /* the first reply's bytes, or "" */
+        const char* whole;
         uint32_t digits;
     };
     const Row rows[] = {
@@ -327,7 +280,6 @@ TEST_F(Elm327SessionTest, APidSaidToSpanFramesGoesWithoutTheCountDigit)
     }
 }
 
-/* The waits as shipped; the cases below shorten them */
 TEST_F(Elm327SessionTest, TheWorkersWaitsAreFiveSeconds)
 {
     uint32_t prompt = 0;

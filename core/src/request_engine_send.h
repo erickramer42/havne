@@ -50,15 +50,13 @@ inline ecuio_talk_offer ecuio_engine_offer_talk(ecuio_request_engine* e,
     if (q.kind == ecuio_talk_kind::seed && ecuio_engine_functional_session(e)) {
         return ecuio_talk_offer::refused;
     }
-    if (q.kind == ecuio_talk_kind::write) {
-        for (uint32_t k = 0; k < e->chan_count; ++k) {
-            if (k != c && e->chans[k].talk.wide_len != 0) {
-                return ecuio_talk_offer::busy;
-            }
-        }
+    bool other_write = false;
+    for (uint32_t k = 0; q.kind == ecuio_talk_kind::write && k < e->chan_count;
+         ++k) {
+        other_write = other_write || (k != c && e->chans[k].talk.wide_len != 0);
     }
     return ecuio_engine_talk(ch.talk, ch.key, ecuio_engine_talk_bound(e, c), q,
-                             now_us, e->write_pdu, e->write_max);
+                             now_us, e->write_pdu, e->write_max, other_write);
 }
 
 /* What channel c's request puts on the wire (ecuio_engine_wire_of) */
@@ -493,7 +491,8 @@ inline int32_t ecuio_engine_due_closing(ecuio_request_engine* e, uint32_t c,
         ch.outstanding != ECUIO_ENGINE_NONE || now_us < ch.next_send_us) {
         return ECUIO_ENGINE_NONE;
     }
-    if (ch.diagnosing || ch.clearing || ch.codes.out || ch.sessioning) {
+    if (ch.identifying || ch.diagnosing || ch.scanning || ch.clearing ||
+        ch.codes.out || ch.sessioning) {
         return ECUIO_ENGINE_ONCE;
     }
     if (ch.codes.step == ECUIO_CODES_STEP_LIST &&
@@ -666,13 +665,15 @@ inline int32_t ecuio_engine_due(ecuio_request_engine* e, uint32_t c,
 /* Channel c's session request alone (the J2534 hold's gate, where a row
  * in its place would pass the hold): a one-shot already in, else the
  * entry, else the keep-alive; ECUIO_ENGINE_NONE while one is outstanding,
- * before the floor, on a module not open or with neither due */
+ * before the floor, on a module not open or held part-written, or with
+ * neither due */
 inline int32_t ecuio_engine_due_session(ecuio_request_engine* e, uint32_t c,
                                         int64_t now_us)
 {
     const ecuio_engine_channel& ch = e->chans[c];
-    if (ch.outstanding != ECUIO_ENGINE_NONE || now_us < ch.next_send_us ||
-        !ecuio_engine_module_open(ch) || ch.visiting) {
+    if (ch.part_written || ch.outstanding != ECUIO_ENGINE_NONE ||
+        now_us < ch.next_send_us || !ecuio_engine_module_open(ch) ||
+        ch.visiting) {
         return ECUIO_ENGINE_NONE;
     }
     if (ch.identifying || ch.diagnosing || ch.scanning || ch.clearing ||

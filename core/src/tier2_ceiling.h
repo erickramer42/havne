@@ -2,7 +2,7 @@
 //             no platform headers
 // Testing: UNIT: Tier2CeilingTest (test_obd2), and the static_assert below
 //
-// The conversation tier's service ceiling (ADR-0066 section 1): the
+// The conversation tier's service ceiling (ADR-0066): the
 // requests a tier-2 plugin's code may cause core to send, whatever its
 // manifest declares and whatever it has unlocked. It opens doors (the
 // extended session, security access) and reads; it never writes,
@@ -56,7 +56,7 @@ constexpr bool ecuio_tier2_allowed(uint8_t sid, uint8_t sub)
 
 /* Whether a plugin's own request (its next_request) may carry sid and
  * sub: the reads alone. Never 27, which core builds from the caller's
- * word (ADR-0066 section 2.3); never 10 or 3E, the session and its
+ * word (ADR-0066); never 10 or 3E, the session and its
  * keep-alive being core's (2.5); not 2A while nothing takes a periodic
  * reply. */
 constexpr bool ecuio_tier2_guest_may_send(uint8_t sid, uint8_t sub)

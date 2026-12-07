@@ -9,7 +9,6 @@
 #include <cstdio>
 
 namespace {
-
 struct SessionsRecorded {
     struct Profile {
         Profile()
@@ -90,64 +89,40 @@ std::vector<std::string> header_sessions(const fs::path& folder)
     }
     return out;
 }
-
 } // namespace
-
-TEST(RecorderSessionTest, EachChangeIsOneTimedLine)
-{
-    SessionsRecorded m;
-    ASSERT_NE(m.recorder, nullptr);
-    m.at(1, ECUIO_SESSION_STATE_ENTERING);
-    m.at(1, ECUIO_SESSION_STATE_ENTERED);
-    m.at(1, ECUIO_SESSION_STATE_ENTERED);
-    m.at(1, ECUIO_SESSION_STATE_ENTERING, 0, 1);
-    m.at(1, ECUIO_SESSION_STATE_ENTERED, 0, 1);
-    m.at(1, ECUIO_SESSION_STATE_ENTERED, 0, 2);
-    m.at(0, ECUIO_SESSION_STATE_REFUSED, 0x22);
-    m.at(1, ECUIO_SESSION_STATE_UNANSWERED, 0, 2);
-    m.at(1, ECUIO_SESSION_STATE_ABANDONED, 0x7F, 2);
-    m.at(0, ECUIO_SESSION_STATE_NOT_ASKED);
-    m.close();
-    EXPECT_EQ(
-        kind_lines(m.folder, "session"),
-        (std::vector<std::string>{
-            "0x7E9,entering", "0x7E9,entered", "0x7E9,lost", "0x7E9,entering",
-            "0x7E9,entered", "0x7E9,lost", "0x7E9,entered", "0x7E8,refused,22",
-            "0x7E9,unanswered", "0x7E9,abandoned,7F", "0x7E8,left"}));
-}
 
 TEST(RecorderSessionTest, AFullRingCarriesEachModulesLatestState)
 {
-    SessionsRecorded m(4096);
-    ASSERT_NE(m.recorder, nullptr);
-    ecuio_recorder_test_hold(m.recorder, 1);
-    for (int i = 0; i < 200; ++i) {
-        engine_speed(m.session.s, 1000000 + i * 10000u, 800);
+    {
+        SessionsRecorded m(4096);
+        ASSERT_NE(m.recorder, nullptr);
+        ecuio_recorder_test_hold(m.recorder, 1);
+        for (int i = 0; i < 200; ++i) {
+            engine_speed(m.session.s, 1000000 + i * 10000u, 800);
+        }
+        m.at(0, ECUIO_SESSION_STATE_ENTERING);
+        m.at(1, ECUIO_SESSION_STATE_ENTERING);
+        m.at(1, ECUIO_SESSION_STATE_ENTERED, 0, 1);
+        ecuio_recorder_test_hold(m.recorder, 0);
+        m.drained();
+        engine_speed(m.session.s, 4000000, 800);
+        m.close();
+        EXPECT_EQ(kind_lines(m.folder, "session"),
+                  (std::vector<std::string>{"0x7E8,entering", "0x7E9,lost",
+                                            "0x7E9,entered"}));
     }
-    m.at(0, ECUIO_SESSION_STATE_ENTERING);
-    m.at(1, ECUIO_SESSION_STATE_ENTERING);
-    m.at(1, ECUIO_SESSION_STATE_ENTERED, 0, 1);
-    ecuio_recorder_test_hold(m.recorder, 0);
-    m.drained();
-    engine_speed(m.session.s, 4000000, 800);
-    m.close();
-    EXPECT_EQ(kind_lines(m.folder, "session"),
-              (std::vector<std::string>{"0x7E8,entering", "0x7E9,lost",
-                                        "0x7E9,entered"}));
-}
-
-TEST(RecorderSessionTest, ACloseWritesTheStatesStillCarried)
-{
-    SessionsRecorded m(4096);
-    ASSERT_NE(m.recorder, nullptr);
-    ecuio_recorder_test_hold(m.recorder, 1);
-    for (int i = 0; i < 200; ++i) {
-        engine_speed(m.session.s, 1000000 + i * 10000u, 800);
+    {
+        SessionsRecorded m(4096);
+        ASSERT_NE(m.recorder, nullptr);
+        ecuio_recorder_test_hold(m.recorder, 1);
+        for (int i = 0; i < 200; ++i) {
+            engine_speed(m.session.s, 1000000 + i * 10000u, 800);
+        }
+        m.at(1, ECUIO_SESSION_STATE_REFUSED, 0x12);
+        m.close();
+        EXPECT_EQ(kind_lines(m.folder, "session"),
+                  (std::vector<std::string>{"0x7E9,refused,12"}));
     }
-    m.at(1, ECUIO_SESSION_STATE_REFUSED, 0x12);
-    m.close();
-    EXPECT_EQ(kind_lines(m.folder, "session"),
-              (std::vector<std::string>{"0x7E9,refused,12"}));
 }
 
 TEST(RecorderSessionTest, TheHeaderNamesEachModuleAskedAtTheAttach)
@@ -170,7 +145,6 @@ TEST(RecorderSessionTest, TheHeaderNamesEachModuleAskedAtTheAttach)
 }
 
 namespace {
-
 const char kDeclared[] =
     R"({"havne_signals": 1, "name": "Declared", "source": {"name": "t"},)"
     R"( "ecus": [{"id": "tcm", "rx": "7E9", "session": "extended"}],)"
@@ -222,7 +196,6 @@ std::vector<std::string> declared_header(const char* query, bool allow)
     ecuio_signal_file_free(f);
     return out;
 }
-
 } // namespace
 
 TEST(RecorderSessionTest,

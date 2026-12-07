@@ -22,7 +22,7 @@
 
 struct RecordingFrameSet;
 
-// One recording opened for the viewer (ADR-0049 step 5): core's reader
+// One recording opened for the viewer (ADR-0049): core's reader
 // and the frames check, run once on a thread of its own so a long
 // recording's pass never holds the GUI thread, then everything the page
 // draws. Times cross to QML as milliseconds since the recording started
@@ -71,7 +71,7 @@ class RecordingView : public QObject
     // (ECUIO_CHECK_*), id (-1 for the whole bus), extended, atMs,
     // lengthMs, count, code }
     Q_PROPERTY(QVariantList findings READ findings NOTIFY stateChanged)
-    // The recording's condition events (ADR-0063 section 8) paired into
+    // The recording's condition events (ADR-0063) paired into
     // entries, by start and then key, the first ViewerConditionSpans: an
     // ON span, { on: true }, or a stretch judged stale while OFF, { on:
     // false }. Each { key, name (conditions.json's while its hash matches,
@@ -88,7 +88,7 @@ class RecordingView : public QObject
     // A query found the file changed since the open (a row that no
     // longer parses, the file gone): what's shown is the open's
     Q_PROPERTY(bool stale READ stale NOTIFY staleChanged)
-    // Where the values come from (ADR-0049's appendix of 2026-11-06): ""
+    // Where the values come from (ADR-0049): ""
     // for signals.csv, else the profile frames.csv decoded through, or
     // "signals.json" for the recording's own signal file
     Q_PROPERTY(QString decodedWith READ decodedWith NOTIFY stateChanged)
@@ -158,7 +158,7 @@ public:
     QVariantMap stretchRuleNames() const;
     QString stretchesProblem() const { return m_stretchesProblem; }
 
-    // The log viewer's Save report (ADR-0054's appendix "the health report
+    // The log viewer's Save report (ADR-0054 "the health report
     // as built"): the whole recording's health from its folder (core's
     // rule for its set, whatever the viewer decodes with; never the view's
     // zoom), to the file at url in the format healthFormatFor picks. On a
@@ -209,7 +209,7 @@ public:
     // goes true).
     Q_INVOKABLE QVariantList columns(const QVariantList& signalIndexes,
                                      double t0Ms, double t1Ms, int columns);
-    // Where two recordings line up (ADR-0049 section 5, as havne-cli view
+    // Where two recordings line up (ADR-0049, as havne-cli view
     // --align-on finds it): the first time a number signal reaches level
     // (display units) rising, or falling, after being hysteresis beyond
     // it, or the first marker labeled label. -1 for none, a text signal,
@@ -254,7 +254,7 @@ public:
     // (ecuio_recording_stats, which reads a part of a second from the
     // rows), where columns() puts a whole second in the column it starts
     // in: what the difference of two recordings a part of a second apart
-    // is taken from (ADR-0056's appendix of 2026-11-12). Read off the GUI
+    // is taken from (ADR-0056). Read off the GUI
     // thread: the ask's number, or 0 with nothing asked (not open, a bad
     // index, no signals, no span, a column count columns() refuses).
     // columnMeansReady answers with that number unless a later ask

@@ -1,8 +1,3 @@
-// File/layer: tests/test_reply_segmented.cpp | test_obd2, Qt-free
-// Testing: UNIT: RequestEngineTest (whether the engine expects a reply to
-//          take more than one CAN frame, ecuio_engine_reply_segmented in
-//          request_engine_pack.h, and what teaches it: a row's defs, its
-//          answers, a wait run out; Known Issue #42's hold reads it)
 
 #include <gtest/gtest.h>
 
@@ -14,12 +9,9 @@
 #include <vector>
 
 namespace {
-
 using Bytes = std::vector<uint8_t>;
 constexpr int64_t kMs = 1000;
 
-/* Channel c's due request sent at now and answered by reply 4 ms later
- * (none when empty); the request's index */
 int32_t ask(ecuio_request_engine* e, uint32_t c, int64_t now,
             const Bytes& reply)
 {
@@ -37,7 +29,6 @@ int32_t ask(ecuio_request_engine* e, uint32_t c, int64_t now,
     return r;
 }
 
-/* A positive reply to 22 <did> with n bytes of data */
 Bytes did_reply(uint16_t did, size_t n)
 {
     Bytes b = {0x62, static_cast<uint8_t>(did >> 8), static_cast<uint8_t>(did)};
@@ -50,9 +41,6 @@ bool segmented(const ecuio_request_engine& e, int32_t r)
     return ecuio_engine_reply_segmented(&e, 0, r);
 }
 
-/* A def on 0x7E8 keyed key (2 bytes: 41 <PID>, 3: 62 <DID>): a number of
- * bits bits at bit offset off from byte at, or with bits 0 a text of
- * text bytes (0: to the payload's end) */
 ecuio_signal_def_t def(uint32_t key, uint8_t key_len, uint16_t at, uint8_t bits,
                        uint8_t off = 0, uint16_t text = 0)
 {
@@ -79,20 +67,15 @@ ecuio_signal_set_t set_of(const std::vector<ecuio_signal_def_t>& defs)
     s.defs = defs.data();
     return s;
 }
-
 } // namespace
 
-/* A positive reply after its row's wait ran out teaches the row its
- * frames, whether nothing, another row or a pack is out: a DID's by its key, a
- * PID's at J1979's length for it alone. A reply shaped as a pack, or
- * naming no row, teaches nothing */
 TEST(RequestEngineTest, ALateReplyTeachesItsRowsFrames)
 {
     const std::vector<ecuio_signal_def_t> defs = {
-        def(0x621E01, 3, 3, 0, 0, 10), /* row 0: 10 bytes of text */
-        def(0x621E02, 3, 3, 16),       /* row 1: a word */
-        def(0x4168, 2, 3, 8),          /* row 2: J1979's 7 bytes */
-        def(0x410C, 2, 2, 16),         /* row 3: rpm */
+        def(0x621E01, 3, 3, 0, 0, 10),
+        def(0x621E02, 3, 3, 16),
+        def(0x4168, 2, 3, 8),
+        def(0x410C, 2, 2, 16),
     };
     const ecuio_signal_set_t set = set_of(defs);
     const uint32_t rx = 0x7E8;
@@ -131,8 +114,6 @@ TEST(RequestEngineTest, ALateReplyTeachesItsRowsFrames)
     EXPECT_EQ(late(pack, now + ECUIO_ENGINE_WAIT_US), ecuio_reply::none);
     EXPECT_EQ(e.requests[3].reply_frames, 0u) << "a pack's reply";
 
-    /* A pack out (set by hand): a late DID reply is no pack's, so it
-     * teaches its row and the pack waits on */
     e.requests[0].reply_frames = 1;
     ecuio_engine_channel& ch = e.chans[0];
     ch.pack = ecuio_request{};
@@ -269,11 +250,6 @@ TEST(RequestEngineTest, ARowNotYetAnsweredIsJudgedByItsDefsAndJ1979)
     }
 }
 
-/* Every identification and diagnostics item is segmented before any
- * answer (most answers take several frames: a VIN or CALID three, an ECU
- * name four, a part number past four characters two), and so is a
- * scanned F190; a talk in the one-shot is never judged, and the walk's
- * bitmaps and any other scanned DID count as one frame */
 TEST(RequestEngineTest, EveryIdentificationAndDiagnosticsItemIsSegmented)
 {
     ecuio_request_engine e;
@@ -326,10 +302,6 @@ TEST(RequestEngineTest, EveryIdentificationAndDiagnosticsItemIsSegmented)
     EXPECT_FALSE(ecuio_engine_reply_segmented(&walk, 0, ECUIO_ENGINE_ONCE));
 }
 
-/* A row never answered counts its waits run out in a row (one frame from
- * the first); past 255 the count goes on from 128, so every eighth comes
- * round for ever (the J2534 hold's probe); an answer ends it, and a wait
- * run out after an answer counts nothing */
 TEST(RequestEngineTest, ARowsWaitsRunOutBeforeAnyAnswerAreCountedForEver)
 {
     ecuio_request q{};

@@ -1,5 +1,3 @@
-// File/layer: tests/test_bridge_signalfiles_picks.cpp | GTest + QtCore/Network, app-layer tests
-// Testing: BRIDGE: BridgeTest (test_bridge)
 
 #include "test_bridge_signalfiles_support.h"
 
@@ -7,22 +5,20 @@ TEST(BridgeTest, AFileIsReadAndSavedWithinItsBoundsAndNamesNoPath)
 {
     {
         SettingsDirScope dir;
-        ASSERT_TRUE(dir.valid());
         QTemporaryDir from;
         const QUrl missing = QUrl::fromLocalFile(
             from.path() + QStringLiteral("/missing-extras.json"));
         SessionBridge bridge;
         for (const QVariantMap& r :
              {bridge.readImport(missing), bridge.importPlugin(missing)}) {
-            EXPECT_FALSE(r.value(QStringLiteral("ok")).toBool());
+            EXPECT_FALSE(isOk(r));
             const QString words = r.value(QStringLiteral("words")).toString();
             EXPECT_EQ(words.toStdString(), "Couldn't read the file");
             EXPECT_FALSE(words.contains(QStringLiteral("missing")));
         }
     }
     {
-        QTemporaryDir dir;
-        ASSERT_TRUE(dir.isValid());
+        ScratchDir dir;
         SessionBridge bridge;
         const QString text = QStringLiteral(
             "{\"format\":2,\"label\":\"caf\u00e9 \U0001F600\",\"pages\":[]}");
@@ -30,7 +26,7 @@ TEST(BridgeTest, AFileIsReadAndSavedWithinItsBoundsAndNamesNoPath)
             QUrl::fromLocalFile(dir.path() + QStringLiteral("/l.json"));
         writeScratch(dir.path(), "l.json", QByteArray(5000, 'x'));
         const QVariantMap saved = bridge.saveLayoutFile(text, target);
-        EXPECT_TRUE(saved.value(QStringLiteral("ok")).toBool())
+        EXPECT_TRUE(isOk(saved))
             << saved.value(QStringLiteral("words")).toString().toStdString();
         QFile f(target.toLocalFile());
         ASSERT_TRUE(f.open(QIODevice::ReadOnly));
@@ -38,16 +34,15 @@ TEST(BridgeTest, AFileIsReadAndSavedWithinItsBoundsAndNamesNoPath)
             << "the text as UTF-8, replacing the file";
         f.close();
         const QVariantMap read = bridge.layoutFileText(target);
-        EXPECT_TRUE(read.value(QStringLiteral("ok")).toBool());
+        EXPECT_TRUE(isOk(read));
         EXPECT_EQ(read.value(QStringLiteral("text")).toString(), text);
     }
     {
-        QTemporaryDir dir;
-        ASSERT_TRUE(dir.isValid());
+        ScratchDir dir;
         SessionBridge bridge;
         const auto refused = [&](const QUrl& url, const char* expected) {
             const QVariantMap r = bridge.layoutFileText(url);
-            EXPECT_FALSE(r.value(QStringLiteral("ok")).toBool()) << expected;
+            EXPECT_FALSE(isOk(r)) << expected;
             const QString words = r.value(QStringLiteral("words")).toString();
             EXPECT_EQ(words.toStdString(), expected);
             EXPECT_FALSE(words.contains(dir.path()));
@@ -58,8 +53,7 @@ TEST(BridgeTest, AFileIsReadAndSavedWithinItsBoundsAndNamesNoPath)
         const qint64 most = SessionBridge::layoutFileMaxBytes;
         const QUrl at =
             writeScratch(dir.path(), "at.json", QByteArray(most, ' '));
-        EXPECT_TRUE(
-            bridge.layoutFileText(at).value(QStringLiteral("ok")).toBool());
+        EXPECT_TRUE(isOk(bridge.layoutFileText(at)));
         const QUrl over =
             writeScratch(dir.path(), "over.json", QByteArray(most + 1, ' '));
         refused(over, "The file is over 82400 bytes, a layout file's most");
@@ -71,14 +65,13 @@ TEST(BridgeTest, AFileIsReadAndSavedWithinItsBoundsAndNamesNoPath)
                 "The file isn't UTF-8 text");
         const QVariantMap bom = bridge.layoutFileText(
             writeScratch(dir.path(), "bom.json", QByteArray("\xEF\xBB\xBF{}")));
-        EXPECT_TRUE(bom.value(QStringLiteral("ok")).toBool());
+        EXPECT_TRUE(isOk(bom));
         EXPECT_EQ(bom.value(QStringLiteral("text")).toString().toStdString(),
                   "{}")
             << "a leading BOM is skipped, once";
     }
     {
-        QTemporaryDir dir;
-        ASSERT_TRUE(dir.isValid());
+        ScratchDir dir;
         SessionBridge bridge;
         const QByteArray before(3000, 'y');
         const QUrl target = writeScratch(dir.path(), "keep.json", before);
@@ -88,25 +81,21 @@ TEST(BridgeTest, AFileIsReadAndSavedWithinItsBoundsAndNamesNoPath)
             EXPECT_EQ(f.readAll(), before)
                 << "an existing file is never touched";
         };
-        // Past the bound: refused before anything is opened
         QVariantMap r = bridge.saveLayoutFile(
             QString(SessionBridge::layoutFileMaxBytes + 1, QLatin1Char('x')),
             target);
-        EXPECT_FALSE(r.value(QStringLiteral("ok")).toBool());
+        EXPECT_FALSE(isOk(r));
         EXPECT_EQ(r.value(QStringLiteral("words")).toString().toStdString(),
                   "The layout is over 82400 bytes, a layout file's most");
         unchanged();
-        // Nothing to save
         r = bridge.saveLayoutFile(QString(), target);
-        EXPECT_FALSE(r.value(QStringLiteral("ok")).toBool());
+        EXPECT_FALSE(isOk(r));
         EXPECT_EQ(r.value(QStringLiteral("words")).toString().toStdString(),
                   "There is no layout to save");
         unchanged();
-        // A target that can't take a file: a folder stays a folder, nothing
-        // is removed, and the words name no path
         r = bridge.saveLayoutFile(QStringLiteral("{}"),
                                   QUrl::fromLocalFile(dir.path()));
-        EXPECT_FALSE(r.value(QStringLiteral("ok")).toBool());
+        EXPECT_FALSE(isOk(r));
         EXPECT_EQ(r.value(QStringLiteral("words")).toString().toStdString(),
                   "Couldn't write the file");
         EXPECT_TRUE(QFileInfo(dir.path()).isDir());
@@ -115,7 +104,7 @@ TEST(BridgeTest, AFileIsReadAndSavedWithinItsBoundsAndNamesNoPath)
             QStringLiteral("{}"),
             QUrl::fromLocalFile(dir.path() +
                                 QStringLiteral("/no/such/folder/l.json")));
-        EXPECT_FALSE(r.value(QStringLiteral("ok")).toBool());
+        EXPECT_FALSE(isOk(r));
         EXPECT_FALSE(QFileInfo(dir.path() + QStringLiteral("/no")).exists());
         unchanged();
     }
@@ -124,9 +113,6 @@ TEST(BridgeTest, AFileIsReadAndSavedWithinItsBoundsAndNamesNoPath)
 TEST(BridgeTest, APickersUriOpensByTheTextItCameAs)
 {
     {
-        // Android's document picker hands back a URI's text, encoded: the URL made of
-        // it opens by that same text, so the content resolver is asked for the
-        // document picked, its escapes and parentheses as they came
         for (const char* uri : {
                  "content://com.android.externalstorage.documents/document/"
                  "primary%3ADownload%2Fname%20(1).json",
@@ -172,8 +158,7 @@ TEST(BridgeTest, APickersUriOpensByTheTextItCameAs)
             EXPECT_EQ(judged(0), PickMade::Unknown) << "a provider's none";
         }
         {
-            QTemporaryDir dir;
-            ASSERT_TRUE(dir.isValid());
+            ScratchDir dir;
             const QByteArray none;
             const QByteArray some("the user's bytes");
             struct Case {
@@ -209,8 +194,7 @@ TEST(BridgeTest, APickersUriOpensByTheTextItCameAs)
             }
         }
         {
-            QTemporaryDir dir;
-            ASSERT_TRUE(dir.isValid());
+            ScratchDir dir;
             if (QUrl(dir.path(), QUrl::TolerantMode)
                     .toString(QUrl::FullyEncoded)
                     .compare(dir.path(), Qt::CaseInsensitive) != 0) {

@@ -1,11 +1,3 @@
-// File/layer: tests/test_session_operation_ends.cpp | test, C++17, Qt-free
-// Testing: UNIT: SessionOperationTest (test_core)
-//
-// How a run ends when it keeps no copy (ecuio/operation.h): the unlock
-// it makes or is refused, each fault of the module's, a cancel and a
-// close in each phase. Every such end leaves the folder empty. And what
-// the worker and the start cost: no allocation for a chunk, and a start
-// that runs out of memory leaves nothing.
 
 #include "case_rows.h"
 #include "session_operation_support.h"
@@ -19,18 +11,17 @@
 #include <string>
 #include <vector>
 
-/* test_core.cpp's, over tests/new_counter.h */
 unsigned long news_on_this_thread();
 void fail_new_on_this_thread(unsigned long n);
 
 namespace {
-
 using session_operation::conversation_of;
 using session_operation::TempStore;
 
 using engine_talk_test::Bytes;
 using session_operation::Answer;
 using session_operation::Bench;
+using session_operation::kCodesRead;
 using session_operation::kHighAt;
 using session_operation::kHighBytes;
 using session_operation::kLowAt;
@@ -54,7 +45,6 @@ std::string text_of(const std::string& path)
     return out;
 }
 
-/* The kept copy's facts */
 ecuio_dump_info_t info_of(const Bench& b, const ecuio_operation_state_t& v)
 {
     ecuio_dump_info_t info{};
@@ -68,7 +58,6 @@ ecuio_dump_info_t info_of(const Bench& b, const ecuio_operation_state_t& v)
     return info;
 }
 
-/* Level 01 unlocked by the session's own call, as a user's */
 void unlock_01(Bench& b)
 {
     ASSERT_EQ(ecuio_session_security_unlock(
@@ -110,7 +99,7 @@ CASE_ROW(run_enters, an_open_level_costs_no_attempt, fixture)
 CASE_ROW(run_enters, a_seed_of_zeroes_opens_the_level_with_no_key, b)
 {
     ASSERT_NO_FATAL_FAILURE(b.start());
-    b.node.s.security.unlocked = 0x01; /* the session never saw it open */
+    b.node.s.security.unlocked = 0x01;
     const size_t from = b.sent.size();
     ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
     const ecuio_operation_state_t v = b.until_ended();
@@ -119,32 +108,48 @@ CASE_ROW(run_enters, a_seed_of_zeroes_opens_the_level_with_no_key, b)
     EXPECT_EQ(info_of(b, v).unlocks, 1u);
 }
 
-CASE_ROW(run_enters, a_word_refused_for_an_open_level_counts_no_attempt, b)
+CASE_ROW(run_enters, a_level_open_or_locked_again_at_the_run_is_judged_anew,
+         fixture)
 {
-    ASSERT_NO_FATAL_FAILURE(b.start());
-    ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
-    ecuio_security::module_access& access =
-        ecuio_bound_channel_of(b.s, 0)->conversation.access;
-    const uint32_t k = ecuio_security::find_level(access, 0x01);
-    ASSERT_LT(k, access.count);
-    access.levels[k].unlocked = true;
-    b.node.s.security.unlocked = 0x01;
-    const size_t from = b.sent.size();
-    const ecuio_operation_state_t v = b.until_ended();
-    ASSERT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
-    EXPECT_EQ(b.count(0x27, from), 0u);
-    EXPECT_EQ(info_of(b, v).unlocks, 0u);
+    for (const bool open : {true, false}) {
+        Bench b;
+        ASSERT_NO_FATAL_FAILURE(b.start());
+        if (!open) {
+            ASSERT_NO_FATAL_FAILURE(unlock_01(b));
+        }
+        ASSERT_EQ(b.begin(open ? ECUIO_OPERATION_MAY_UNLOCK : 0), ECUIO_OK)
+            << ecuio_last_error_detail();
+        ecuio_security::module_access& access =
+            ecuio_bound_channel_of(b.s, 0)->conversation.access;
+        const uint32_t k = ecuio_security::find_level(access, 0x01);
+        ASSERT_LT(k, access.count);
+        access.levels[k].unlocked = open;
+        b.node.s.security.unlocked = open ? 0x01 : 0;
+        const size_t from = b.sent.size();
+        const ecuio_operation_state_t v = b.until_ended();
+        EXPECT_EQ(b.count(0x27, from), 0u) << "a word refused counts nothing";
+        if (open) {
+            ASSERT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
+            EXPECT_EQ(info_of(b, v).unlocks, 0u);
+            continue;
+        }
+        EXPECT_EQ(v.end, ECUIO_OPERATION_END_UNLOCK_REFUSED) << v.words;
+        EXPECT_STREQ(v.words,
+                     "the module's level stayed locked: nothing was read");
+        EXPECT_EQ(b.count(0x23, from), 0u);
+        EXPECT_EQ(b.files(), kNoFiles);
+    }
 }
 
 CASE_ROW(run_enters, the_records_vin_is_the_sessions_when_a_record_takes_it,
          fixture)
 {
     const struct {
-        const char* answered; /* 09 02's text, NULL for none */
+        const char* answered;
         const char* kept;
     } rows[] = {
         {"ZZZFAKE11M0000001", "ZZZFAKE11M0000001"},
-        {"ZZZFAKE11MQ000001", ""}, /* no VIN holds a Q */
+        {"ZZZFAKE11MQ000001", ""},
         {nullptr, ""},
     };
     for (const auto& row : rows) {
@@ -165,25 +170,6 @@ CASE_ROW(run_enters, the_records_vin_is_the_sessions_when_a_record_takes_it,
         ASSERT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
         EXPECT_STREQ(info_of(b, v).vin, row.kept);
     }
-}
-
-CASE_ROW(run_enters, a_level_locked_again_before_the_run_is_not_entered, b)
-{
-    ASSERT_NO_FATAL_FAILURE(b.start());
-    ASSERT_NO_FATAL_FAILURE(unlock_01(b));
-    ASSERT_EQ(b.begin(0), ECUIO_OK) << ecuio_last_error_detail();
-    ecuio_security::module_access& access =
-        ecuio_bound_channel_of(b.s, 0)->conversation.access;
-    const uint32_t k = ecuio_security::find_level(access, 0x01);
-    ASSERT_LT(k, access.count);
-    access.levels[k].unlocked = false;
-    b.node.s.security.unlocked = 0;
-    const size_t from = b.sent.size();
-    const ecuio_operation_state_t v = b.until_ended();
-    EXPECT_EQ(v.end, ECUIO_OPERATION_END_UNLOCK_REFUSED) << v.words;
-    EXPECT_STREQ(v.words, "the module's level stayed locked: nothing was read");
-    EXPECT_EQ(b.count(0x27, from) + b.count(0x23, from), 0u);
-    EXPECT_EQ(b.files(), kNoFiles);
 }
 
 CASE_ROW(run_enters, another_levels_unlock_is_not_the_plans, fixture)
@@ -268,10 +254,10 @@ CASE_ROW(end_that, a_fault_ends_the_run_and_keeps_nothing, fixture)
     const Bytes third = sim_memory_test::read_of(kLowAt + 512, 256);
     const struct {
         const char* what;
-        std::vector<Bytes> frames; /* the third chunk's answer, always */
+        std::vector<Bytes> frames;
         uint32_t end;
         uint8_t nrc;
-        size_t asked; /* how often that chunk is asked */
+        size_t asked;
     } faults[] = {
         {"refused", {nrc(0x23, 0x31)}, ECUIO_OPERATION_END_REFUSED, 0x31, 1},
         {"silent", {}, ECUIO_OPERATION_END_NO_ANSWER, 0, 3},
@@ -357,7 +343,7 @@ CASE_ROW(end_that, a_session_never_entered_ends_the_run_at_its_bound, b)
     ASSERT_NO_FATAL_FAILURE(b.start());
     bool lost = false;
     b.while_out = [&lost](Bench& bench) {
-        if (!lost && bench.sent.back() == Bytes{0x01, 0x0D}) {
+        if (!lost && bench.sent.back() == kCodesRead) {
             lost = true;
             ecuio_engine_session_step(bench.e->chans[0],
                                       ECUIO_SESSION_STATE_ENTERING);
@@ -369,21 +355,8 @@ CASE_ROW(end_that, a_session_never_entered_ends_the_run_at_its_bound, b)
     }
     ASSERT_TRUE(lost);
     const size_t from = b.sent.size();
-    for (int second = 0; second < 12; ++second) {
-        ecuio_step_conversations(b.s, b.e.get(), b.now);
-        const int32_t r = ecuio_engine_due(b.e.get(), 0, b.now);
-        if (r != ECUIO_ENGINE_NONE) {
-            b.sent.push_back(engine_talk_test::wire(b.e.get(), 0, r));
-            ecuio_engine_sent(b.e.get(), 0, r, true, b.now);
-        }
-        if (second == 9) {
-            EXPECT_EQ(b.state().phase, ECUIO_OPERATION_PHASE_UNLOCKING)
-                << "still waited for inside the bound";
-        }
-        b.now += 1000000;
-        b.frame(nrc(0x10, 0x78));
-    }
-    const ecuio_operation_state_t v = b.until_ended(400);
+    b.pending_entry(12, ECUIO_OPERATION_PHASE_UNLOCKING);
+    const ecuio_operation_state_t v = b.until_ended(1000);
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_SESSION_LOST) << v.words;
     EXPECT_EQ(b.count(0x10, from), 1u);
     EXPECT_EQ(b.count(0x27, from) + b.count(0x23, from), 0u);
@@ -452,15 +425,6 @@ CASE_ROW(end_that, a_block_check_says_where_and_keeps_nothing, fixture)
         EXPECT_EQ(b.count(0x37), k.upload ? 1u : 0u);
         EXPECT_EQ(b.files(), kNoFiles);
     }
-
-    Bench other;
-    ASSERT_NO_FATAL_FAILURE(other.start());
-    other.node.s.memory.faults.ident = 3;
-    ASSERT_EQ(other.begin(), ECUIO_OK) << ecuio_last_error_detail();
-    v = other.until_ended();
-    EXPECT_EQ(v.end, ECUIO_OPERATION_END_IDENTITY_CHANGED) << v.words;
-    EXPECT_EQ(v.bytes_done, v.bytes_total) << "found after the reading";
-    EXPECT_EQ(other.files(), kNoFiles);
 }
 
 CASE_ROW(end_that, a_cancel_leaves_nothing, fixture)
@@ -468,18 +432,29 @@ CASE_ROW(end_that, a_cancel_leaves_nothing, fixture)
     EXPECT_EQ(ecuio_session_operation_cancel(nullptr), ECUIO_ERR_NULL_ARGUMENT);
     const struct {
         const char* what;
-        uint8_t service; /* the cancel comes once this is the last sent */
-        uint32_t pass;   /* 1 while reading; 0 at once */
-        size_t exits;    /* the 37s the canceled run sends */
+        uint8_t service;
+        uint32_t pass;
+        size_t exits;
+        bool key_pending;
     } places[] = {
-        {"at once", 0, 0, 0},
-        {"unlocking", 0x27, 0, 0},
-        {"reading", 0x23, 1, 0},
-        {"in an upload", 0x36, 1, 1},
+        {"at once", 0, 0, 0, false},         {"unlocking", 0x27, 0, 0, false},
+        {"its key out", 0x27, 0, 0, true},   {"reading", 0x23, 1, 0, false},
+        {"in an upload", 0x36, 1, 1, false},
     };
     for (const auto& place : places) {
         Bench b;
         ASSERT_NO_FATAL_FAILURE(b.start());
+        if (place.key_pending) {
+            b.steps_while_out = true;
+            b.script = [&b](const Bytes& q, size_t, Answer* a) {
+                if (q.size() < 2 || q[0] != 0x27 || q[1] != 0x02) {
+                    return false;
+                }
+                a->frames = {nrc(0x27, 0x78), b.node.ask(q)};
+                a->pending_us = 300 * engine_talk_test::kMs;
+                return true;
+            };
+        }
         const uint32_t words = conversation_of(b.s).words_ended;
         EXPECT_EQ(ecuio_session_operation_cancel(b.s), ECUIO_OK)
             << "with no run under way";
@@ -498,10 +473,12 @@ CASE_ROW(end_that, a_cancel_leaves_nothing, fixture)
         EXPECT_EQ(v.end, ECUIO_OPERATION_END_CANCELED) << place.what;
         EXPECT_STREQ(v.words, "the read was stopped: nothing was kept");
         EXPECT_EQ(b.count(0x37), place.exits) << place.what;
+        EXPECT_EQ(b.words_at_end, words + 1)
+            << place.what << ": the run's word is settled when its end shows";
         const size_t run = b.count(0x23) + b.count(0x36) + b.count(0x35);
         b.passes(6);
         EXPECT_EQ(conversation_of(b.s).words_ended, words + 1)
-            << place.what << ": the run's word is settled, given or not";
+            << place.what << ": no word ends late";
         EXPECT_EQ(b.count(0x23) + b.count(0x36) + b.count(0x35), run)
             << place.what << ": nothing after";
         EXPECT_EQ(b.files(), kNoFiles) << place.what;
@@ -512,6 +489,70 @@ CASE_ROW(end_that, a_cancel_leaves_nothing, fixture)
             EXPECT_EQ(again.generation, 2u);
             EXPECT_EQ(b.files().size(), 1u);
         }
+    }
+}
+
+CASE_ROW(end_that, a_word_past_its_bound_is_told_as_it_stands_at_the_end,
+         fixture)
+{
+    constexpr int64_t kStepUs = 100 * engine_talk_test::kMs;
+    static constexpr int64_t kBoundUs =
+        2 * ECUIO_ENGINE_PENDING_WAIT_US + ECUIO_KEY_WINDOW_MAX_US;
+    for (const bool programming : {false, true}) {
+        Bench b;
+        session_operation::PlanShape plan;
+        plan.session = "programming";
+        plan.address = "00080000";
+        plan.upload = false;
+        ASSERT_NO_FATAL_FAILURE(
+            b.start(programming ? from_default(plan) : made()));
+        b.steps_while_out = true;
+        const int64_t last_us =
+            programming ? kBoundUs : kBoundUs + ecuio_operation::kCodesWaitUs;
+        int64_t canceled_at = 0;
+        b.script = [&b, last_us](const Bytes& q, size_t, Answer* a) {
+            if (q.size() < 2 || q[0] != 0x27 || q[1] != 0x02) {
+                return false;
+            }
+            const int64_t pending = ECUIO_ENGINE_PENDING_WAIT_US / 2;
+            const int64_t n = last_us / pending + 2;
+            a->frames.assign(static_cast<size_t>(n), nrc(0x27, 0x78));
+            a->frames.push_back(b.node.ask(q));
+            a->pending_us = pending;
+            return true;
+        };
+        b.while_out = [&canceled_at](Bench& at) {
+            if (canceled_at == 0 && at.sent.back()[0] == 0x27 &&
+                at.sent.back()[1] == 0x02) {
+                canceled_at = at.now;
+                EXPECT_EQ(ecuio_session_operation_cancel(at.s), ECUIO_OK);
+            }
+        };
+        const uint32_t words = conversation_of(b.s).words_ended;
+        ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
+        const ecuio_operation_state_t v = b.until_ended();
+        ASSERT_NE(canceled_at, 0) << programming;
+        EXPECT_EQ(v.end, ECUIO_OPERATION_END_CANCELED) << v.words;
+        EXPECT_GE(b.ended_at - canceled_at, kBoundUs) << programming;
+        const bool told =
+            std::strstr(v.words, "the unlock never ended") != nullptr;
+        if (programming) {
+            EXPECT_EQ(b.words_at_end, words + 1)
+                << "the leave waits on the key's slot";
+            EXPECT_FALSE(told) << v.words;
+        } else {
+            EXPECT_EQ(b.words_at_end, words) << "the end shows with it out";
+            EXPECT_TRUE(told) << v.words;
+            EXPECT_LT(b.ended_at - canceled_at, last_us + 5 * kStepUs)
+                << "the codes read waits on the key's slot to its ceiling";
+        }
+        b.passes(2);
+        EXPECT_EQ(conversation_of(b.s).words_ended, words + 1) << programming;
+        b.script = nullptr;
+        b.while_out = nullptr;
+        ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
+        EXPECT_EQ(b.until_ended().end, ECUIO_OPERATION_END_SAVED)
+            << programming;
     }
 }
 
@@ -566,13 +607,12 @@ CASE_ROW(state_worker, the_state_is_copied_whole, b)
     v.struct_size = sizeof v - 1;
     EXPECT_EQ(ecuio_session_get_operation(b.s, &v), ECUIO_ERR_INVALID_ARGUMENT);
     EXPECT_EQ(v.phase, 0xEEEEEEEEu) << "nothing written";
-    v.struct_size = sizeof v + 8; /* a later caller's */
+    v.struct_size = sizeof v + 8;
     EXPECT_EQ(ecuio_session_get_operation(b.s, &v), ECUIO_OK);
     EXPECT_EQ(v.struct_size, sizeof v);
     EXPECT_EQ(v.generation, 0u);
     EXPECT_EQ(v.phase, ECUIO_OPERATION_PHASE_NONE);
-    EXPECT_EQ(v.sectors, 0u);
-    EXPECT_EQ(v.sectors_done, 0u);
+    EXPECT_EQ(v.sectors + v.sectors_done, 0u);
 }
 
 CASE_ROW(state_worker, the_worker_allocates_nothing_for_a_chunk, b)
@@ -611,7 +651,7 @@ CASE_ROW(state_worker, the_worker_allocates_nothing_for_a_chunk, b)
         ecuio_conversations_frame(b.s, e, 0, reply, n);
         b.now += ECUIO_ENGINE_GAP_US;
     }
-    ecuio_step_conversations(b.s, e, b.now); /* the last chunk's publish */
+    ecuio_step_conversations(b.s, e, b.now);
     const unsigned long news = news_on_this_thread() - before;
     EXPECT_EQ(news, 0u);
     EXPECT_EQ(b.state().bytes_done, done + 4 * 256) << "four chunks went";
@@ -660,5 +700,4 @@ TEST(SessionOperationTest,
 {
     CASE_ROWS_RUN(state_worker);
 }
-
 } // namespace

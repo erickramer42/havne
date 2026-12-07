@@ -2,8 +2,8 @@
 //             no platform headers
 // Testing: UNIT: Base64Test (test_signals); FUZZ: fuzz_plugin_manifest
 //
-// RFC 4648's base64 as a packed plugin carries a binary file (ADR-0066
-// section 2.8): the standard alphabet, padding required, no white space
+// RFC 4648's base64 as a packed plugin carries a binary file (ADR-0066):
+// the standard alphabet, padding required, no white space
 // or line break, and the unused bits of a padded group zero, so a
 // sequence of bytes has one text and a text one sequence of bytes.
 

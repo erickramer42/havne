@@ -4,7 +4,7 @@
 //
 // `export <recording> <out> --format folder|csv|pcapng [--from S] [--to S]
 // [--raw] [--layout wide|long] [--rows sweep|<ms>] [--units metric|imperial]
-// [--signal <name>]...` (the last four the CSV's shape, ADR-0056 section
+// [--signal <name>]...` (the last four the CSV's shape, ADR-0056
 // 5: wide by default, a column a named signal), `export <recording> --format
 // csv --estimate` (the wide CSV's rows and bytes, no file), `import candump <in>
 // <folder> [--interface <name>]` and

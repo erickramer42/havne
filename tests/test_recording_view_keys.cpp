@@ -1,7 +1,7 @@
 // File/layer: tests/test_recording_view_keys.cpp | GTest + QtCore, app-layer tests
 // Testing: BRIDGE: RecordingViewTest: each signal's key (test_bridge)
 //
-// The viewer's signals by key (ADR-0065 section 9): a format 4
+// The viewer's signals by key (ADR-0065): a format 4
 // recording's keys and none before it, and a frames open keyed by the
 // set's signal file: the recording's own, or a registered profile's
 // through RecordingFrameSet::setSignalFileText; and Compare's pairs.
@@ -23,7 +23,6 @@
 #include "bridge_support.h"
 #include "recording_frameset.h"
 #include "recordingview.h"
-#include "sessionbridge.h"
 
 #include "ecuio/profile.h"
 #include "ecuio/signals.h"
@@ -107,8 +106,7 @@ struct HookScope {
 TEST(RecordingViewTest, AFramesOpenIsKeyedByItsOwnFileOrAProfilesText)
 {
     {
-        QTemporaryDir dir;
-        ASSERT_TRUE(dir.isValid());
+        ScratchDir dir;
         const QByteArray file = keyedFile();
         const QByteArray sha =
             QCryptographicHash::hash(file, QCryptographicHash::Sha256).toHex();
@@ -132,8 +130,7 @@ TEST(RecordingViewTest, AFramesOpenIsKeyedByItsOwnFileOrAProfilesText)
     }
     {
         HookScope scope;
-        QTemporaryDir dir;
-        ASSERT_TRUE(dir.isValid());
+        ScratchDir dir;
         writeFile(dir.filePath(QStringLiteral("frames.csv")), kRpmFrames);
         const QByteArray mine = keyedFile();
         const struct {

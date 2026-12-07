@@ -15,6 +15,7 @@ struct ecuio_session;
 namespace ecuio_operation {
 
 struct session_run;
+struct journal_head;
 
 /* Whether the transport's writes carry a flash's longest request: an
  * erase's 31 01 <routine> <ALFID> <address> <size> */
@@ -26,20 +27,24 @@ ecuio_status_t flash_current(const std::string& folder, const char* name,
                              ecuio_dump_info_t* info = nullptr,
                              module_ids* ids = nullptr);
 
+struct own_file {
+    bool confirmed = false;
+    std::string sha256;
+    std::string path;
+};
+
 /* The journal refused for a module that may be mid-flash, then written
  * "ready" for this run */
 ecuio_status_t flash_journal(const ecuio_session* s, session_run& o,
                              const plan& p, const std::string& folder,
-                             const char* copy, bool own_restore,
-                             const std::string& own, uint32_t* sectors,
+                             const own_file& own, uint32_t* sectors,
                              uint64_t* bytes);
+
+bool flash_file_at_hand(const ecuio_session* s, const std::string& folder,
+                        const journal_head& h);
 
 ecuio_status_t flash_source_judged(const plan& p, uint32_t flags,
                                    const char* copy, bool restore);
-
-ecuio_status_t flash_copy_judged(const ecuio_session* s, session_run& o,
-                                 const plan& p, const std::string& folder,
-                                 const char* copy);
 
 /* The attempt is counted in the journal before anything is sent */
 ecuio_status_t flash_recovery_journal(const ecuio_session* s, session_run& o,

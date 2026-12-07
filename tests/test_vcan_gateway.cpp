@@ -1,15 +1,3 @@
-// File/layer: tests/test_vcan_gateway.cpp | test-only, C++17, Qt-free,
-//             Linux only
-// Testing: HARNESS: SimGatewayBusTest (test_vcan)
-//
-// The simulated gateway on the bus (sim_bus.cpp's take, route() before
-// the module's busy check): the case as the tester through the kernel's
-// ISO-TP sockets and a raw listener. A refusal is a Single Frame on the
-// module's reply ID; a silent route sends nothing while the gateway
-// answers on its own; a 16-byte seed's key, segmented both ways, opens
-// the module; the lockout's delay runs on the bus; another node on the
-// gateway's reply ID silences the sim; and a requesting socketcan://
-// session lists the gated DID refused 33.
 
 #include "case_rows.h"
 #include "ecuio/core.h"
@@ -32,7 +20,6 @@
 #include <vector>
 
 namespace {
-
 using namespace std::chrono_literals;
 using vcan_bus::ask_on;
 using vcan_bus::Fd;
@@ -60,7 +47,6 @@ bool put(int fd, uint32_t id, std::initializer_list<uint8_t> data)
     return ::write(fd, &f, sizeof f) == static_cast<ssize_t>(sizeof f);
 }
 
-/* The frames on id heard within ms */
 std::vector<can_frame> frames_on(int fd, uint32_t id, int ms)
 {
     std::vector<can_frame> got;
@@ -81,8 +67,6 @@ std::vector<can_frame> frames_on(int fd, uint32_t id, int ms)
     }
 }
 
-/* The made-up transform's key request for a seed reply, as sim.h states
- * it: the seed reversed, each byte XORed with a letter of HAVNE */
 Bytes made_up_key(const Bytes& seed_reply)
 {
     const size_t n = seed_reply.size() - 2;
@@ -257,5 +241,4 @@ TEST_F(SimGatewayBusTest, ARefusalIsASingleFrameOnTheModulesId)
 {
     CASE_ROWS_RUN(refusal_single);
 }
-
 } // namespace

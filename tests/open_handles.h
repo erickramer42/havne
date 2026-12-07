@@ -1,11 +1,3 @@
-// File/layer: tests/open_handles.h | test-only, header-only, C++17
-// Testing: UNIT: ExportTest (test_core); HARNESS: Elm327LogTest
-//          (test_elm327)
-//
-// The handles the process holds open: Windows' handle count, elsewhere
-// the descriptors /dev/fd lists (Linux and macOS). Counted before and
-// after a call run out of memory at each allocation, so a search handle
-// or a DIR* left open by a throw shows as a rise.
 
 #ifndef ECUIO_TESTS_OPEN_HANDLES_H
 #define ECUIO_TESTS_OPEN_HANDLES_H

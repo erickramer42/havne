@@ -5,7 +5,6 @@
 #include "test_paths.h"
 
 namespace {
-
 struct UriRow {
     std::string uri;
     uint32_t flags;
@@ -59,7 +58,6 @@ std::vector<UriRow> uriRows()
         {"mock://demo?profile=", rec, ECUIO_ERR_BAD_URI, ""},
     };
 }
-
 } // namespace
 
 TEST(CoreTest, UriProfileIsTheProfileCreateChooses)

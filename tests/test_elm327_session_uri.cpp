@@ -1,10 +1,6 @@
-// File/layer: tests/test_elm327_session_uri.cpp | GTest, HARNESS tier,
-//             headless CI job (every platform)
-// Testing: HARNESS: Elm327SessionTest, Elm327LogTest (test_elm327)
 
 #include "test_elm327_support.h"
 
-/* The refusals' words: what was wrong and what's wanted */
 TEST_F(Elm327SessionTest, RefusalsNameTheirCause)
 {
     struct Case {
@@ -56,9 +52,6 @@ TEST_F(Elm327SessionTest, RefusalsNameTheirCause)
     }
 }
 
-/* A contract command answered wrongly refuses the connect, naming the
- * command and its answer (VENDOR_REFUSED); so does a reset that isn't an
- * ELM327's, after a second try */
 TEST_F(Elm327SessionTest, AWrongSetupAnswerRefusesTheConnect)
 {
     set_knobs([](fake_elm327::knobs& k) { k.refuse = "ATH1"; });
@@ -84,7 +77,6 @@ TEST_F(Elm327SessionTest, AWrongSetupAnswerRefusesTheConnect)
     EXPECT_EQ(fake_count("ATZ"), 2u);
     EXPECT_EQ(s, nullptr);
 
-    /* A reset answered OK, then AT I with no version */
     fake_elm327::with([](fake_elm327::adapter& a) {
         a.clear();
         a.k.reset_ok = true;
@@ -101,9 +93,6 @@ TEST_F(Elm327SessionTest, AWrongSetupAnswerRefusesTheConnect)
     EXPECT_EQ(s, nullptr);
 }
 
-/* ---- The wire log (core/src/elm327_log.h) ---------------------------- */
-
-/* The names the log keeps, and how it shows a byte that isn't text */
 TEST(Elm327LogTest, KeptNamesAndTextHaveTheirShape)
 {
     EXPECT_TRUE(elm327_log_kept_name("ecuio-elm327.20261027-172533-123.log"));

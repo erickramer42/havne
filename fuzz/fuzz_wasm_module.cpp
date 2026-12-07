@@ -1,15 +1,14 @@
 // File/layer: fuzz/fuzz_wasm_module.cpp | C++17, Qt-free, libFuzzer
 // Testing: FUZZ: arbitrary bytes as a plugin's module through the check,
 //          the runtime's loader and instantiate, and its exports under a
-//          budget (core/src/wasm_check.h, wasm_sandbox.h; ADR-0066
-//          section 2.2)
+//          budget (core/src/wasm_check.h, wasm_sandbox.h; ADR-0066)
 //
 // The first four bytes are the budget's size and three argument picks;
 // the rest is the module. The exports called are those of kWanted the
 // module has with the wanted type, so a seed names its functions a to e.
 // The runtime's loader is upstream's code built with core's switches and
-// instrumented here with core: under ADR-0066 section 2.4 that loader is
-// the wall, so a fault in it found here is a finding. fuzz/README.md
+// instrumented here with core: under ADR-0066 that loader is
+// the wall, so a fault in it found here is a finding. docs/testing.md
 // lists what each input must hold to.
 
 #include "wasm_check.h"

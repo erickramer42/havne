@@ -1,24 +1,3 @@
-// File/layer: tests/pacing_bench.h | test-only, C++17, Qt-free; includes
-//             core/src (the request engine, its setup, the session's
-//             decoder) and cli/summary_lines.h
-// Testing: UNIT: PacingTest (test_pacing); BENCH: bench_pacing
-//
-// The request engine driven on a simulated clock: a model of a
-// transport's worker asks the engine as that worker does, each request
-// crosses one simulated bus, the simulated ECU answers it
-// (ecuio_sim_ask) with each module's reply timing (sim_timing.h's draw), and
-// each reply's frames cross the bus in their airtime, first come first
-// served. The replies go through the session's own decoder into
-// havne-cli log's tally (cli/summary_lines.h), so a run gives the log's
-// summary figures, the same on every machine and in milliseconds.
-//
-// The engine reads no clock: the loop hands it the simulated time, so
-// nothing in core changes. The channels are every module of the session
-// (its module tables: the info lists four at most), in the session's
-// order or channel_order's. The models mirror their workers' calls (the
-// J2534 worker's pass, SocketCAN's one request awaiting its echo, the
-// ELM327 worker's turn and its one command to the prompt); each constant
-// is the adapter's, calibrated against the car.
 
 #ifndef ECUIO_TESTS_PACING_BENCH_H
 #define ECUIO_TESTS_PACING_BENCH_H
@@ -45,7 +24,6 @@
 #include <vector>
 
 namespace pacing {
-
 using ecuio_sim_timing::inverse_normal;
 using ecuio_sim_timing::sim_timing;
 using ecuio_sim_timing::sim_timing_draw;
@@ -53,40 +31,23 @@ using ecuio_sim_timing::sim_timing_rng;
 
 enum class adapter { j2534, socketcan, elm327 };
 
-// An adapter model's constants. The J2534 ones are the OBDX Pro VX's,
-// fitted to the car (docs/bench-sessions/2026-11-18-pacing-car.md);
-// the rest are the 2026-11-09 baseline's and the 2026-11-03 tap's
 struct adapter_model {
     adapter kind = adapter::j2534;
-    int64_t write_us = 600;        /* J2534: a write through the surrogate */
-    int64_t deliver_us = 480;      /* J2534: the last frame to the engine, */
-    int64_t deliver_p99_us = 8000; /* drawn: its P50 and P99 */
-    bool hold = true;         /* J2534: ?hold= (j2534_hold.h) */
-    /* J2534: Known Issue #42 through the VX, a Single Frame reply ending
-     * while another module's segmented reply is on the bus (its First
-     * Frame's end to its last Consecutive Frame's end) is lost */
+    int64_t write_us = 600;
+    int64_t deliver_us = 480;
+    int64_t deliver_p99_us = 8000;
+    bool hold = true;
     bool lost_under_segments = false;
-    int64_t fc_turn_us = 170; /* the adapter's Flow Control after a FF */
-    int64_t echo_us = 100;    /* SocketCAN: the request's echo */
-    /* ELM327: the link's one way (half a Bluetooth or USB round trip), a
-     * character on the line, a command's CR to its frame on the bus, the
-     * adaptive wait after a reply's last frame with no count digit, and
-     * AT ST19's wait for a first frame */
+    int64_t fc_turn_us = 170;
+    int64_t echo_us = 100;
     int64_t link_us = 7000;
     int64_t char_us = 50;
     int64_t command_us = 500;
     int64_t wait_us = 20000;
     int64_t st_us = 100000;
-    /* The VX in ELM mode before firmware 1.1.10.426: a multi-frame reply's
-     * prompt this long after its last frame, the count digit or not
-     * (ADR-0056's appendix of 2026-11-08); 0 for an adapter that keeps the
-     * digit */
     int64_t late_prompt_us = 0;
 };
 
-// The MX+ over Bluetooth, fitted to the car (docs/bench-sessions/
-// 2026-11-18-pacing-car.md), and the VX in ELM mode over USB on firmware
-// 1.1.10.426, fitted to the simulated car on the desk bus (2026-11-29)
 inline adapter_model elm327_bluetooth()
 {
     adapter_model m;
@@ -100,18 +61,12 @@ inline adapter_model vx_elm_mode()
 {
     adapter_model m;
     m.kind = adapter::elm327;
-    m.link_us = 500;
+    m.link_us = 250;
     m.char_us = 10;
-    m.command_us = 600;
+    m.command_us = 450;
     return m;
 }
 
-// One run: the profile the session and the simulated car share (with any
-// keys of the session's own: "uds-generic&did=..."), the simulated car's
-// keys in its place when set ("modules=2"), the session's request
-// parameters (as the URI's keys set them), the adapter, each module's
-// timing, the picks (none: the whole set), the Service 01 PIDs the
-// bitmaps list (none: the simulated car's own)
 struct bench_config {
     std::string profile = "obd2";
     std::string sim_keys;
@@ -121,33 +76,24 @@ struct bench_config {
     std::vector<uint16_t> picks;
     std::vector<uint8_t> supported;
     int64_t seconds = 70;
-    /* Replies in the first settle_s seconds (the connect's walk and
-     * one-shots) reach the engine and the decoder but not the tally */
     int64_t settle_s = 0;
-    /* The channels' order by reply ID (the rest after, as they stand):
-     * an ELM327 asks in its set's order, where the mock's session puts
-     * the engine ECU's channel first */
     std::vector<uint32_t> channel_order;
 };
 
-// What a run reached: the log's tally, each request's time, and the waits
-// that ran out
 struct bench_result {
     cli::SummaryTally tally{nullptr};
     std::vector<int64_t> sent_us;
-    std::vector<uint32_t> sent_chan; /* each request's channel */
-    std::vector<uint8_t> sent_sid;   /* and its service */
-    /* each channel's report at the run's end, as its worker publishes it
-     * (the session, ADR-0060's state and counts among the rest) */
+    std::vector<uint32_t> sent_chan;
+    std::vector<uint8_t> sent_sid;
     std::vector<ecuio_channel_support_t> support;
     uint64_t timeouts = 0;
-    uint64_t cuts = 0;    /* ELM327: replies the prompt ended early */
-    uint64_t headers = 0; /* ELM327: AT SH switches */
-    uint64_t lost = 0;    /* J2534: replies lost_under_segments dropped */
-    std::vector<uint64_t> asked;    /* each channel's requests */
-    std::vector<uint64_t> answered; /* each channel's replies delivered */
+    uint64_t cuts = 0;
+    uint64_t headers = 0;
+    uint64_t lost = 0;
+    std::vector<int64_t> pack_prompt_us;
+    std::vector<uint64_t> asked;
+    std::vector<uint64_t> answered;
 
-    // Requests a second in the tally's window
     double requests_per_s() const
     {
         const int64_t from = static_cast<int64_t>(tally.from_us());
@@ -166,12 +112,8 @@ struct bench_result {
     }
 };
 
-// A classic CAN frame of 8 bytes at 500 kbit/s, 11-bit, with typical
-// stuffing: about 120 bits
 inline constexpr int64_t kFrameUs = 240;
 
-// A Service 01 bitmap reply (41 <base> b1..b4) rewritten to list only the
-// supported PIDs, its last bit set while one past its range is listed
 inline void filter_bitmap(uint8_t* data, uint32_t len,
                           const std::vector<uint8_t>& supported)
 {
@@ -194,8 +136,6 @@ inline void filter_bitmap(uint8_t* data, uint32_t len,
     std::memcpy(data + 2, bits, 4);
 }
 
-// The test car's engine ECU: the Service 01 PIDs its six bitmaps list
-// (docs/bench-sessions/2026-10-25-vehicle.md)
 inline std::vector<uint8_t> test_car_pids()
 {
     std::vector<uint8_t> pids;
@@ -213,8 +153,6 @@ inline std::vector<uint8_t> test_car_pids()
     return pids;
 }
 
-// The session's channels put in order's order by reply ID, the ones it
-// doesn't name after them as they stood
 inline void order_channels(std::vector<uint32_t>& rx_ids,
                            std::vector<uint32_t>& tx_ids,
                            const std::vector<uint32_t>& order)
@@ -246,10 +184,7 @@ public:
     bench(const bench&) = delete;
     bench& operator=(const bench&) = delete;
 
-    // Sets up the session, the engine and the simulated car; false, with
-    // why, when any refuses
     bool open(std::string* why);
-    // Runs the configured seconds and gives what they reached
     bench_result run();
 
 private:
@@ -266,30 +201,30 @@ private:
     };
     struct flight {
         uint32_t chan = 0;
-        uint32_t can_id = 0; /* a request's request ID, a reply's reply ID */
+        uint32_t can_id = 0;
         std::vector<uint8_t> data;
         uint32_t frames = 0;
-        uint32_t next = 0;      /* the next frame to send */
-        int64_t last_start = 0; /* the last Consecutive Frame's start */
-        int32_t row = 0;        /* the request it answers (SocketCAN) */
-        int64_t line_at = 0;    /* ELM327: its last line at the host */
-        bool cut = false;       /* ELM327: the prompt came before its end */
+        uint32_t next = 0;
+        int64_t last_start = 0;
+        int32_t row = 0;
+        int64_t line_at = 0;
+        bool cut = false;
     };
-    // ELM327: the one command out, from its write to its prompt
     struct command {
         bool out = false;
+        int64_t at = 0;
         uint32_t chan = 0;
         int32_t row = 0;
-        uint8_t count = 0;  /* the response-count digit, 0 for none */
-        uint32_t lines = 0; /* the frame lines it has read */
+        uint8_t count = 0;
+        uint32_t lines = 0;
         bool pack = false;
-        bool did_ask = false; /* a one-DID 0x22 request */
+        bool did_ask = false;
         uint16_t did = 0;
         uint8_t pid = 0;
         bool prompted = false;
-        bool cut = false;         /* a reply still under way at the prompt */
-        bool pending = false;     /* a 7F xx 78 line among its lines */
-        uint32_t frames_left = 0; /* its Consecutive Frames still to come */
+        bool cut = false;
+        bool pending = false;
+        uint32_t frames_left = 0;
     };
 
     int64_t deliver_delay()
@@ -314,7 +249,6 @@ private:
             at(t, look);
         }
     }
-    // The bus's end for a frame ready at t, or -1 when it must wait
     int64_t on_bus(const event& ev)
     {
         if (ev.at < m_bus_free) {
@@ -337,8 +271,6 @@ private:
     void on_reply_frame(const event& ev);
     void on_deliver(const event& ev);
     void schedule_look(int64_t now);
-    // Whether a Single Frame from can_id ends under another module's
-    // segmented reply with adapter_model::lost_under_segments on
     bool lost_under_segments(uint32_t can_id) const
     {
         return m_cfg.model.kind == adapter::j2534 &&
@@ -349,13 +281,12 @@ private:
 
     bench_config m_cfg;
     ecuio_session_t* m_session = nullptr;
-    std::vector<uint32_t> m_rx; /* each channel's reply ID: every module */
-    std::vector<uint32_t> m_tx; /* and its request ID */
+    std::vector<uint32_t> m_rx;
+    std::vector<uint32_t> m_tx;
     ecuio_sim_t* m_sim = nullptr;
     std::unique_ptr<ecuio_request_engine> m_engine;
-    j2534_hold m_hold; /* J2534: the worker's hold, holding no row before
-                        * the first look */
-    std::vector<std::mt19937_64> m_rng; /* one for each channel's module */
+    j2534_hold m_hold;
+    std::vector<std::mt19937_64> m_rng;
     std::mt19937_64 m_host_rng;
     std::priority_queue<event, std::vector<event>, std::greater<event>>
         m_events;
@@ -365,12 +296,9 @@ private:
     int64_t m_settled_us = 0;
     int64_t m_look = INT64_MAX;
     int64_t m_bus_free = 0;
-    std::vector<uint32_t> m_segments; /* J2534: reply IDs with a segmented
-                                       * reply on the bus */
+    std::vector<uint32_t> m_segments;
     bool m_echo_pending = false;
     uint32_t m_next_chan = 0;
-    /* ELM327: the worker's turn, its one-frame PIDs and long DIDs, the
-     * header set, the line toward the host, each channel's cut hold */
     ecuio_engine_turns m_turns;
     elm327_one_frame_pids m_one_frame;
     std::unique_ptr<elm327_long_dids> m_long_dids =
@@ -404,7 +332,7 @@ inline bool bench::open(std::string* why)
     }
     if (m_engine->gap_us == ECUIO_ENGINE_GAP_US && m_cfg.params.gap_us < 0 &&
         m_cfg.model.kind == adapter::j2534) {
-        m_engine->gap_us = 5000; /* J2534_GAP_US, the transport's floor */
+        m_engine->gap_us = 5000;
     }
     if (probe) {
         ecuio_engine_probe(m_engine.get());
@@ -493,9 +421,6 @@ inline bench_result bench::run()
     return std::move(m_result);
 }
 
-// The J2534 worker's pass (j2534_hold_pass): the waits that ran out, then
-// what the hold gives each channel to write, each write taking the
-// surrogate's time
 inline void bench::look_j2534(int64_t now)
 {
     ecuio_request_engine* e = m_engine.get();
@@ -511,8 +436,6 @@ inline void bench::look_j2534(int64_t now)
     schedule_look(now);
 }
 
-// SocketCAN's: one request awaiting its echo at a time for the socket,
-// the channels taken in turn
 inline void bench::look_socketcan(int64_t now)
 {
     ecuio_request_engine* e = m_engine.get();
@@ -544,7 +467,6 @@ inline void bench::schedule_look(int64_t now)
     }
 }
 
-// Request r of channel c onto the bus at now, as a flight of its own
 inline void bench::send(uint32_t c, int32_t r, int64_t now)
 {
     ecuio_request_engine* e = m_engine.get();
@@ -565,9 +487,6 @@ inline void bench::send(uint32_t c, int32_t r, int64_t now)
     at(now, request, static_cast<uint32_t>(m_flights.size() - 1));
 }
 
-// A request's frame (or the tester's Flow Control) on the bus: at its
-// end the simulated car answers it, each reply's first frame after its
-// module's drawn delay
 inline void bench::on_request(const event& ev)
 {
     const int64_t end = on_bus(ev);
@@ -592,7 +511,7 @@ inline void bench::on_request(const event& ev)
         n = 0;
     }
     if (n == 0 && m_cfg.model.kind == adapter::elm327) {
-        prompt_at(end + m_cfg.model.st_us, 10); /* "NO DATA", CR CR, '>' */
+        prompt_at(end + m_cfg.model.st_us, 10);
     }
     for (uint32_t i = 0; i < n && i < ECUIO_SIM_MAX_REPLIES; ++i) {
         flight f;
@@ -612,9 +531,6 @@ inline void bench::on_request(const event& ev)
     }
 }
 
-// A reply's next frame on the bus: a Single Frame or the last
-// Consecutive Frame delivers it; a First Frame draws the adapter's Flow
-// Control; a Consecutive Frame the next at the module's pace
 inline void bench::on_reply_frame(const event& ev)
 {
     const int64_t end = on_bus(ev);
@@ -641,17 +557,15 @@ inline void bench::on_reply_frame(const event& ev)
         if (f.frames > 1 && open != m_segments.end()) {
             m_segments.erase(open);
         } else if (f.frames == 1 && lost_under_segments(f.can_id)) {
-            ++m_result.lost; /* never delivered: the engine's wait runs out */
+            ++m_result.lost;
             return;
         }
         at(end + deliver_delay(), deliver, ev.slot);
     } else if (!f.cut) {
-        at(f.line_at, deliver, ev.slot); /* read as its last line arrives */
+        at(f.line_at, deliver, ev.slot);
     }
 }
 
-// A whole reply to the engine and through the session's decoder into
-// the log's tally; the worker then looks again
 inline void bench::on_deliver(const event& ev)
 {
     const flight& f = m_flights[ev.slot];
@@ -686,14 +600,10 @@ inline void bench::on_deliver(const event& ev)
         m_result.tally.on_batch(batch);
     }
     if (m_cfg.model.kind != adapter::elm327) {
-        look_at(ev.at); /* an ELM327 asks again at its prompt */
+        look_at(ev.at);
     }
 }
 
-// The ELM327 worker's pass: the waits that ran out, then the turn's
-// request (request_turns.h) with the cut channels held; with nothing due,
-// a wait to the floor or the engine's next event in whole milliseconds,
-// at most ELM327_WAIT_SLICE_MS, or the idle read's 100 ms
 inline void bench::look_elm327(int64_t now)
 {
     ecuio_request_engine* e = m_engine.get();
@@ -732,8 +642,6 @@ inline void bench::look_elm327(int64_t now)
     look_at(now + std::min<int64_t>(std::max<int64_t>(ms, 1), 10) * 1000);
 }
 
-// ask() in elm327_worker.cpp: AT SH when another channel's header is set,
-// then the request with its response-count digit, sent as it's written
 inline void bench::ask_elm327(uint32_t c, int32_t r, int64_t now)
 {
     ecuio_request_engine* e = m_engine.get();
@@ -743,7 +651,6 @@ inline void bench::ask_elm327(uint32_t c, int32_t r, int64_t now)
         char cmds[2][24];
         const size_t n = elm327_format_header(tx, tx > 0x7FFu, cmds);
         for (size_t i = 0; i < n; ++i) {
-            /* the command, then "OK", CR CR and the prompt */
             const auto chars = static_cast<int64_t>(std::strlen(cmds[i]) + 5);
             now += 2 * m.link_us + chars * m.char_us + m.command_us;
         }
@@ -758,6 +665,7 @@ inline void bench::ask_elm327(uint32_t c, int32_t r, int64_t now)
         ecuio_engine_pdu_of(e->chans[c].talk, talk, q.bytes, q.len, &len);
     command k;
     k.out = true;
+    k.at = now;
     k.chan = c;
     k.row = r;
     k.pack = r == ECUIO_ENGINE_PACK;
@@ -778,15 +686,11 @@ inline void bench::ask_elm327(uint32_t c, int32_t r, int64_t now)
              m.command_us);
 }
 
-// A reply frame's line toward the host after the frame's end (the ID and
-// 8 bytes in hex with ATH1 ATS0 ATD0, then CR), queued behind the line's
-// earlier characters; the prompt after the count digit's last line, else
-// after the adaptive wait (the VX in ELM mode: its late prompt)
 inline void bench::line_elm327(uint32_t slot, int64_t end)
 {
     flight& f = m_flights[slot];
     if (f.cut || !m_cmd.out || m_cmd.prompted) {
-        f.cut = true; /* after the prompt the adapter reads no more of it */
+        f.cut = true;
         return;
     }
     const adapter_model& m = m_cfg.model;
@@ -814,8 +718,6 @@ inline void bench::line_elm327(uint32_t slot, int64_t end)
     }
 }
 
-// The command's prompt: chars more on the line from from_adapter, at the
-// host one link later
 inline void bench::prompt_at(int64_t from_adapter, uint32_t chars)
 {
     if (!m_cmd.out || m_cmd.prompted) {
@@ -827,16 +729,13 @@ inline void bench::prompt_at(int64_t from_adapter, uint32_t chars)
     at(m_line_free + m_cfg.model.link_us, prompt);
 }
 
-// ask()'s end: a cut reply holds its channel while the ECU sends the
-// rest; a one-DID request whose digit ended the reply before its answer (a
-// cut, or the ECU's 7F 22 78) is taken back and its DID asked with none
-// from then on, a Service 01 PID's leaves the digit; then the next pass.
-// The worker's retry of a DID after NO DATA isn't modeled: the simulated
-// car answers it.
 inline void bench::on_prompt(const event& ev)
 {
     const command q = m_cmd;
     m_cmd = command{};
+    if (q.pack) {
+        m_result.pack_prompt_us.push_back(ev.at - q.at);
+    }
     ecuio_request_engine* e = m_engine.get();
     if (q.cut) {
         const int64_t hold = int64_t{q.frames_left} * 10000 + 50000;
@@ -851,7 +750,6 @@ inline void bench::on_prompt(const event& ev)
     }
     look_at(ev.at);
 }
-
 } // namespace pacing
 
 #endif // ECUIO_TESTS_PACING_BENCH_H

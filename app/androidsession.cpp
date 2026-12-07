@@ -1,7 +1,7 @@
 // File/layer: app/androidsession.cpp | Qt6 Core, app layer, C++17; built on
 //             Android only
 // Testing: CI's android-build compiles it; BENCH and Vehicle on the phone
-//          (ADR-0029 section 5)
+//          (ADR-0029)
 
 #include "androidsession.h"
 #include "adapterrelay.h"
@@ -52,15 +52,9 @@ void AndroidSession::update()
         stop();
         return;
     }
-    QString text;
-    if (relaying) {
-        text = tr("Relaying %1 to a computer").arg(m_relay->adapterUri());
-    } else {
-        text = tr("Connected to %1").arg(m_bridge->uriLabel());
-        if (m_bridge->recordingActive()) {
-            text = tr("%1 · recording").arg(text);
-        }
-    }
+    const QString text = SessionBridge::sessionNotice(
+        relaying, m_relay->adapterUri(), m_bridge->uriLabel(),
+        m_bridge->recordingActive());
     const bool hold = relaying || m_bridge->keepAwake();
     if (text == m_shown && hold == m_held) {
         return;

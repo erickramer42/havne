@@ -1,12 +1,3 @@
-// File/layer: tests/test_plugin_operations.cpp | C++17, Qt-free, every
-//             platform
-// Testing: UNIT: PluginOperationTest (test_core)
-//
-// The plugin loader's reading of the operation tier (ADR-0066 section 4,
-// "havne_plugin" 3; core/src/plugin_operations.cpp): a plan read back
-// through plugin.h, packed and as a folder, what core derives from its
-// steps, each bound's own value and each rule's refusal. Nothing here
-// runs a plan.
 
 #include <gtest/gtest.h>
 #include <ecuio/core.h>
@@ -20,11 +11,9 @@
 #include "case_rows.h"
 #include "plugin_conversation_support.h"
 
-/* test_core.cpp's, over tests/new_counter.h */
 void fail_new_on_this_thread(unsigned long n);
 
 namespace {
-
 using conversation_test::Folder;
 using conversation_test::folder_of;
 using conversation_test::load_folder;
@@ -49,7 +38,6 @@ const char kIdent[] =
     R"([{"did": "D220", "role": "hardware"}, {"did": "D221", "role": )"
     R"("software"}])";
 
-/* One operation's JSON: each part a case's to change */
 struct Op {
     std::string id = "\"dump-calibration\"";
     std::string kind = "\"dump\"";
@@ -58,7 +46,7 @@ struct Op {
     std::string level = "\"01\"";
     std::string ident = kIdent;
     std::string steps = std::string("[") + kRead + ", " + kUpload + "]";
-    std::string extra; /* more keys, each after a comma */
+    std::string extra;
 
     std::string json() const
     {
@@ -80,7 +68,6 @@ struct Op {
     }
 };
 
-/* A format-3 plugin with the three tiers and these operations */
 Made made(const std::string& operations)
 {
     Made m;
@@ -96,7 +83,6 @@ Made made(const Op& op = Op())
     return made("[" + op.json() + "]");
 }
 
-/* The refusal's words after their place */
 std::string why(const Made& m)
 {
     const std::string words = packed_refusal(m);
@@ -116,7 +102,6 @@ std::string step_why(const std::string& step)
     return why(op);
 }
 
-/* kRead with one key's value replaced, or the key removed ("") */
 std::string read_with(const std::string& key, const std::string& value)
 {
     std::string s = kRead;
@@ -549,9 +534,12 @@ CASE_ROW(plan_reads, a_programming_plan_names_how_its_session_is_left,
     o = loaded(op);
     EXPECT_EQ(o.leave, ECUIO_OPERATION_LEAVE_RESET);
 
-    op.extra = R"(, "leave": "exit")";
-    EXPECT_EQ(why(op), "operation 'dump-calibration''s leave 'exit' isn't one "
-                       "of \"default\" (10 01) and \"reset\" (11 01)");
+    op.extra =
+        R"(, "leave": "routine", "closing": [{"request": "31 01 02 00"}])";
+    o = loaded(op);
+    EXPECT_EQ(o.leave, ECUIO_OPERATION_LEAVE_DEFAULT) << "routine is 10 01";
+    op.extra = R"(, "closing": [{"request": "14 FF FF FF", "modules": "all"}])";
+    EXPECT_EQ(o.flags | loaded(op).flags, ECUIO_OPERATION_CLOSING_IGNORED);
 
     op.steps = "[" + programming(kRead) + ", " + kUpload + "]";
     op.extra.clear();
@@ -590,14 +578,14 @@ CASE_ROW(plan_reads2, a_plans_waits_read_back_in_their_bounds, op)
     ecuio_plugin_operation_timing_t t = timing(op);
     EXPECT_EQ(t.struct_size, sizeof t);
     EXPECT_EQ(t.entry_wait_ms + t.unlock_pause_ms + t.step_pause_ms +
-                  t.retry_ms + t.settle_ms + t.closing_hold_ms,
+                  t.retry_ms + t.settle_ms + t.reserved[0] + t.reserved[1],
               0u)
         << "today's when unnamed";
     op.extra = R"(, "entry_wait_ms": 300, "unlock_pause_ms": 350, )"
                R"("step_pause_ms": 340, "retry_ms": 3000, )"
                R"("closing_hold_ms": 4000, "closing": [{"request": "04"}])";
     t = timing(op);
-    EXPECT_EQ(t.closing_hold_ms, 4000u);
+    EXPECT_EQ(t.reserved[1], 0u) << "closing_hold_ms is read and ignored";
     EXPECT_EQ(t.entry_wait_ms, 300u);
     EXPECT_EQ(t.unlock_pause_ms, 350u);
     EXPECT_EQ(t.step_pause_ms, 340u);
@@ -608,11 +596,6 @@ CASE_ROW(plan_reads2, a_plans_waits_read_back_in_their_bounds, op)
     extended.extra = R"(, "unlock_pause_ms": 350)";
     EXPECT_EQ(timing(extended).unlock_pause_ms, 350u)
         << "any plan pauses before its unlock";
-    extended.extra =
-        R"(, "closing_hold_ms": 1000, "closing": [{"request": "04"}])";
-    EXPECT_EQ(why(extended),
-              "operation 'dump-calibration''s closing_hold_ms "
-              "follows a programming plan's closing: it has none");
     ecuio_plugin_operation_timing_t small{};
     small.struct_size = sizeof small - 1;
     const Plugin p = load_packed(made(op).json());
@@ -626,8 +609,7 @@ CASE_ROW(plan_reads2, a_plans_waits_read_back_in_their_bounds, op)
          {R"(, "entry_wait_ms": 24)", R"(, "entry_wait_ms": 10001)",
           R"(, "unlock_pause_ms": 10001)", R"(, "unlock_pause_ms": -1)",
           R"(, "step_pause_ms": 10001)", R"(, "retry_ms": 24)",
-          R"(, "retry_ms": 60001)",
-          R"(, "closing_hold_ms": 60001, "closing": [{"request": "04"}])"}) {
+          R"(, "retry_ms": 60001)"}) {
         op.extra = extra;
         EXPECT_NE(why(op).find("_ms"), std::string::npos) << extra;
     }
@@ -656,8 +638,6 @@ CASE_ROW(plan_reads, a_plans_image_fits_a_copy, no_fixture)
     EXPECT_NE(why(op).find("bytes"), std::string::npos);
 }
 
-/* Each allocation of a clean load fails in turn: OK or OUT_OF_MEMORY,
- * nothing thrown, and an OK is whole */
 TEST(PluginOperationTest, ALoadSurvivesEveryAllocationFailing)
 {
     const std::string packed = made().json();
@@ -696,15 +676,13 @@ CASE_ROW(plan_reads2, a_plans_closing_steps_read_back_and_are_judged, op)
     ecuio_plugin_operation_timing_t t{};
     t.struct_size = sizeof t;
     ASSERT_EQ(ecuio_plugin_operation_timing(p.get(), 0, &t), ECUIO_OK);
-    EXPECT_EQ(t.closing_settle_ms, 16000u);
+    EXPECT_EQ(t.reserved[0], 0u) << "closing_settle_ms is read and ignored";
     const struct {
         std::vector<uint8_t> request;
         uint32_t flags;
-    } want[] = {
-        {{0x31, 0x01, 0xFF, 0x02}, 0},
-        {{0x04}, ECUIO_OPERATION_CLOSING_FUNCTIONAL},
-        {{0x14, 0xFF, 0xFF, 0xFF},
-         ECUIO_OPERATION_CLOSING_FUNCTIONAL | ECUIO_OPERATION_CLOSING_MODULES}};
+    } want[] = {{{0x31, 0x01, 0xFF, 0x02}, 0},
+                {{0x04}, ECUIO_OPERATION_CLOSING_FUNCTIONAL},
+                {{0x14, 0xFF, 0xFF, 0xFF}, ECUIO_OPERATION_CLOSING_FUNCTIONAL}};
     for (uint32_t i = 0; i < 3; ++i) {
         ecuio_plugin_operation_closing_t c{};
         c.struct_size = sizeof c;
@@ -758,20 +736,6 @@ CASE_ROW(plan_reads2, a_plans_closing_steps_read_back_and_are_judged, op)
         {R"([{"request": "0401"}])",
          what + "'s request '0401' takes bytes of two hex digits, 0-9 and "
                 "A-F, one space between"},
-        {R"([{"request": "14 FF FF FF", "modules": "some"}])",
-         what + "'s modules is \"all\": each of the session's modules in "
-                "turn"},
-        {R"([{"request": "04", "modules": "all"}])",
-         what + "'s \"modules\" goes with a physical \"14 FF FF FF\" alone"},
-        {R"([{"request": "14 FF FF FF", "modules": "all",)"
-         R"( "functional": true}])",
-         what + "'s \"modules\" goes with a physical \"14 FF FF FF\" alone"},
-        {R"([{"request": "14 FF FF FF", "modules": "all"},)"
-         R"( {"request": "14 FF FF FF", "modules": "all"}])",
-         what + " clears every module once"},
-        {R"([{"request": "14 FF FF FF", "modules": "all"},)"
-         R"( {"request": "04", "functional": true}])",
-         what + "'s functional 04 comes before each module's clear"},
     };
     for (const auto& row : refused) {
         op.extra = std::string(R"(, "closing": )") + row.closing;
@@ -787,13 +751,9 @@ CASE_ROW(plan_reads2, a_plans_closing_steps_read_back_and_are_judged, op)
         {R"([{"request": "14 FF FF FF"}, {"request": "04", "functional": )"
          R"(true}])",
          ECUIO_CONFIRM_CLEAR_EVERY},
-        {R"([{"request": "14 FF FF FF"}, {"request": "14 FF FF FF", )"
+        {R"([{"request": "31 01 FF 02"}, {"request": "14 FF FF FF", )"
          R"("functional": true}])",
-         ECUIO_CONFIRM_CLEAR_MODULES},
-        {R"([{"request": "31 01 FF 02"}, {"request": "04", "functional": )"
-         R"(true}, {"request": "14 FF FF FF", "modules": "all"}])",
-         ECUIO_CONFIRM_ROUTINE | ECUIO_CONFIRM_CLEAR_EVERY |
-             ECUIO_CONFIRM_CLEAR_MODULES},
+         ECUIO_CONFIRM_ROUTINE | ECUIO_CONFIRM_CLEAR_EVERY},
     };
     for (const auto& row : confirms) {
         op.extra = row.closing == nullptr
@@ -809,13 +769,6 @@ CASE_ROW(plan_reads2, a_plans_closing_steps_read_back_and_are_judged, op)
                   ECUIO_ERR_INVALID_ARGUMENT);
         EXPECT_EQ(confirm, row.confirm) << "out untouched";
     }
-    const std::string plan = "operation 'dump-calibration''s ";
-    op.extra = R"(, "closing_settle_ms": 1000)";
-    EXPECT_EQ(why(op), plan + "closing_settle_ms comes before its closing "
-                              "clears: it lists none");
-    op.extra =
-        R"(, "closing_settle_ms": 60001, "closing": [{"request": "04"}])";
-    EXPECT_NE(why(op).find("closing_settle_ms"), std::string::npos);
 }
 
 TEST(PluginOperationTest, APlanReadsBackPackedAndFromAFolder)
@@ -823,5 +776,4 @@ TEST(PluginOperationTest, APlanReadsBackPackedAndFromAFolder)
     CASE_ROWS_RUN(plan_reads);
     CASE_ROWS_RUN(plan_reads2);
 }
-
 } // namespace

@@ -1,5 +1,5 @@
 // File/layer: app/qml/DashCellPanel.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.dashboard{,_pages,_panel}, QmlTest.dashedit, QmlTest.phone_*,
+// Testing: QML: QmlTest.dashboard{,_pages,_panel}, QmlTest.dashedit, QmlTest.phone*,
 //          QmlTest.linkhealth, QmlTest.driveview{,_sheet,_platform} (test_qml); BENCH, Manual smoke
 
 import QtQuick
@@ -8,7 +8,7 @@ import QtQuick.Layouts
 
 pragma ComponentBehavior: Bound
 
-// The Dashboard's panel for the selected cell (ADR-0057's appendix "edit
+// The Dashboard's panel for the selected cell (ADR-0057 "edit
 // mode as built"), which the page's panelHost loads
 
 GaugeCard {

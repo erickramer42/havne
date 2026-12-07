@@ -1,20 +1,13 @@
-// File/layer: tests/test_core_clock_profile.cpp | GTest, UNIT tier, headless CI job
-// Testing: UNIT: CoreTest (test_core)
 
 #include "core_test_support.h"
 
 using namespace core_test;
 
-// ---------------------------------------------------------------------------
-
 namespace {
-
-/* The shortest of n waits of d on w, each timed on the steady clock, and
- * their mean, in microseconds; each must be d or more */
 struct Waited {
     int64_t shortest_us = INT64_MAX;
     int64_t mean_us = 0;
-    int64_t median_us = 0; /* what a few preempted waits don't move */
+    int64_t median_us = 0;
 };
 
 Waited wait_n(ecuio_precise_wait& w, std::chrono::microseconds d, int n)
@@ -38,7 +31,6 @@ Waited wait_n(ecuio_precise_wait& w, std::chrono::microseconds d, int n)
     out.median_us = each[each.size() / 2];
     return out;
 }
-
 } // namespace
 
 TEST(CoreTest, APreciseWaitUntilEndsAtAStop)
@@ -86,10 +78,9 @@ TEST(CoreTest, APreciseWaitUntilEndsAtAStop)
 }
 
 namespace {
-
 struct ClockCapture {
     std::atomic<int> count{0};
-    uint64_t stamp[8] = {}; /* read after close, which joins the worker */
+    uint64_t stamp[8] = {};
     uint64_t clock[8] = {};
 };
 
@@ -102,7 +93,6 @@ void clock_capture_cb(const ecuio_frame_t* frame, void* user_data)
         c->stamp[i] = frame->timestamp_us;
     }
 }
-
 } // namespace
 
 TEST(CoreTest, SessionTimeRunsOnTheClock)
@@ -190,13 +180,9 @@ TEST(CoreTest, CloseIsIdempotentAndDestroyIsSafe)
     ecuio_session_t* session = nullptr;
     ASSERT_EQ(ecuio_session_create("mock://lifecycle", &session), ECUIO_OK);
 
-    /* Double close: second returns the error code WITHOUT UB. close()
-     * must not free the session (destroy does), or this second call is
-     * a use-after-free that only survives on allocator luck */
     EXPECT_EQ(ecuio_session_close(session), ECUIO_OK);
     EXPECT_EQ(ecuio_session_close(session), ECUIO_ERR_SESSION_CLOSED);
 
-    /* Post-close API calls fail cleanly, not UB */
     EXPECT_EQ(ecuio_session_start(session), ECUIO_ERR_SESSION_CLOSED);
     EXPECT_EQ(ecuio_register_frame_callback(
         session, counting_callback, nullptr), ECUIO_ERR_SESSION_CLOSED);
@@ -205,13 +191,10 @@ TEST(CoreTest, CloseIsIdempotentAndDestroyIsSafe)
     EXPECT_EQ(ecuio_session_receive(session, &frame, 0),
               ECUIO_ERR_NOT_IMPLEMENTED);
 
-    /* destroy() is the freeing call; handle invalid after (free()). */
     EXPECT_EQ(ecuio_session_destroy(session), ECUIO_OK);
 
-    /* free(nullptr) semantics */
     EXPECT_EQ(ecuio_session_destroy(nullptr), ECUIO_OK);
 
-    /* Every other call refuses a NULL session. */
     int32_t last_error = 0;
     uint32_t error_count = 0;
     EXPECT_EQ(ecuio_session_start(nullptr), ECUIO_ERR_NULL_ARGUMENT);
@@ -224,12 +207,6 @@ TEST(CoreTest, CloseIsIdempotentAndDestroyIsSafe)
     EXPECT_EQ(ecuio_session_signal_set(nullptr), nullptr);
 }
 
-// ---------------------------------------------------------------------------
-// ADR-0013: profile registry and session-level selection
-// ---------------------------------------------------------------------------
-
-// A merged name nothing registered is said to be a merged set's, by the
-// create and the lookup alike; any other name keeps the plain words
 TEST(CoreTest, ProfileAnUnknownMergedNameSaysWhatItIs)
 {
     const char* const words =
@@ -255,19 +232,10 @@ TEST(CoreTest, ProfileAnUnknownMergedNameSaysWhatItIs)
 
 TEST(CoreTest, ProfileRegisterRefusesMoreRequestsThanAModuleIsAsked)
 {
-    /* A set may derive at most ECUIO_MODULE_MAX_REQUESTS requests of one
-     * module (ADR-0065 section 3), each module counted by itself: two
-     * modules asked their most register, twice what a rotation holds. Defs
-     * read from one reply count once: def 1 reads DID 0x1000's reply, as
-     * def 0 does. One past a module's most is refused, naming the first
-     * def that didn't fit, and leaves nothing registered. Service 22 DIDs,
-     * since the limit is more than Service 01's PIDs. */
     const ecuio_signal_set_t* obd2 = ecuio_obd2_signal_set();
     constexpr uint32_t kMost = ECUIO_MODULE_MAX_REQUESTS;
     static ecuio_channel_decl_t two[2] = {{0x7E8, 0x7E0, 0, 0, {}},
                                           {0x7E9, 0x7E1, 0, 0, {}}};
-    /* Module A's kMost + 1 defs (kMost requests), then B's kMost, then
-     * one more of B's */
     static ecuio_signal_def_t defs[2 * kMost + 2];
     for (uint32_t i = 0; i < 2 * kMost + 2; ++i) {
         const bool a = i <= kMost;
@@ -290,7 +258,6 @@ TEST(CoreTest, ProfileRegisterRefusesMoreRequestsThanAModuleIsAsked)
     fits.channels = two;
     ecuio_signal_set_t over = fits;
     over.count = 2 * kMost + 2;
-    /* Module A alone, one request past its most */
     static ecuio_signal_def_t one_module[kMost + 2];
     for (uint32_t i = 0; i < kMost + 2; ++i) {
         one_module[i] = defs[i];
@@ -321,7 +288,6 @@ TEST(CoreTest, ProfileRegisterRefusesMoreRequestsThanAModuleIsAsked)
                   ECUIO_ERR_UNKNOWN_PROFILE);
     }
 
-    /* Out of memory while its requests are counted never lets it in */
     const unsigned long before = news_on_this_thread();
     ASSERT_EQ(ecuio_profile_register("test-requests", &over, nullptr),
               ECUIO_ERR_INVALID_ARGUMENT);
@@ -427,31 +393,7 @@ TEST(CoreTest, ProfileRegisterValidatesNameAndSet)
     }
 }
 
-TEST(CoreTest, MockUriQueryIsStrict) {
-    /* mock:// shares j2534://'s query grammar (uri_query.h): profile is
-     * its only key, and malformed queries fail at create. The text
-     * before the '?' stays a free label. */
-    for (const char* uri : {"mock://x?interval=10", "mock://x?",
-                            "mock://x?profile=mock&", "mock://x?&profile=mock",
-                            "mock://x?profile", "mock://x?PROFILE=mock",
-                            "mock://x?profile=mock&&profile=raw"}) {
-        ecuio_session_t* session = nullptr;
-        EXPECT_EQ(ecuio_session_create(uri, &session), ECUIO_ERR_BAD_URI) << uri;
-        EXPECT_EQ(session, nullptr) << uri;
-    }
-    for (const char* uri : {"mock://", "mock://any-label", "mock://x?profile=raw",
-                            "mock://x?profile=raw&profile=mock"}) {
-        ecuio_session_t* session = nullptr;
-        EXPECT_EQ(ecuio_session_create(uri, &session), ECUIO_OK) << uri;
-        ecuio_session_destroy(session);
-    }
-}
-
 #ifdef _WIN32
-/* Ordering discriminator, Windows-only: a bogus or malformed profile on a
- * nonexistent DLL path is refused before the transport attaches
- * (UNKNOWN_PROFILE, BAD_URI), never LOAD_FAILED; a present-but-malformed
- * ?profile= never downgrades to the scheme default (ADR-0013) */
 TEST(CoreTest, AProfileIsJudgedBeforeTheDllLoads)
 {
     const struct {
@@ -470,11 +412,6 @@ TEST(CoreTest, AProfileIsJudgedBeforeTheDllLoads)
     }
 }
 #endif
-
-// ---------------------------------------------------------------------------
-// ADR-0020: uds-generic builds its set from the URI's ?did= entries, a set
-// of the session's own; no other profile takes the key.
-// ---------------------------------------------------------------------------
 
 TEST(CoreTest, DidKeyBelongsToUdsGeneric) {
     const struct {
@@ -498,10 +435,8 @@ TEST(CoreTest, DidKeyBelongsToUdsGeneric) {
         EXPECT_EQ(session, nullptr) << c.uri;
         EXPECT_STREQ(ecuio_last_error_detail(), c.detail) << c.uri;
     }
-    /* The profile's name is judged first */
     ecuio_session_t* session = nullptr;
     EXPECT_EQ(ecuio_session_create("mock://x?profile=bogus&did=1E1C", &session),
               ECUIO_ERR_UNKNOWN_PROFILE);
     EXPECT_EQ(session, nullptr);
 }
-

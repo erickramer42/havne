@@ -1,5 +1,3 @@
-// File/layer: tests/qml/tst_linkhealth.qml | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.linkhealth (test_qml)
 
 import QtQuick
 import QtTest
@@ -13,7 +11,6 @@ TestCase {
 
     Component { id: mainComponent; Main {} }
 
-    // A binding error in the app's QML fails the test
     function init() {
         failOnWarning(/^qrc:\/qt\/qml\/App\//)
     }
@@ -53,7 +50,6 @@ TestCase {
         return item
     }
 
-    // The page named `name`, brought on screen
     function showPage(main, name) {
         const page = find(main.contentItem, name)
         main.gotoPage(Array.from(page.parent.children).indexOf(page))
@@ -65,15 +61,11 @@ TestCase {
         return find(find(main.contentItem, "logPage"), "activityLog").text
     }
 
-    // Every surface shows `state`; LiveView's banner reads `banner`
-    // (empty: no banner)
     function checkSurfaces(main, state, banner) {
         compare(Bridge.linkState, state)
         const tone = Theme.linkColor(state)
         const label = Theme.linkLabel(state)
         const uri = Bridge.currentUri
-        // The pill and the Dashboard show the label: the fake's URI is
-        // a direct-load path, which they cut to its file name
         const shown = Bridge.uriLabel
         if (uri.startsWith("j2534://") && uri.includes("/"))
             verify(shown.startsWith("j2534://…/fake_j2534.dll"), "label cuts the path: " + shown)
@@ -81,8 +73,6 @@ TestCase {
             compare(shown, uri, "label is the URI")
 
         sameColor(find(main.contentItem, "linkPill").tone, tone, "header pill")
-        // The state word, short with no room for the name (Start log is
-        // up) or on a phone's form, then the address while connected
         const roomy = find(main.contentItem, "headerTitle").visible
         compare(find(main.contentItem, "linkPillText").text,
                 !roomy || main.isCompact ? main.shortStatusWord(Bridge.linkState) : label,
@@ -92,7 +82,6 @@ TestCase {
         if (Bridge.connected)
             compare(address.text, "· " + SessionLabel.address(shown), "header pill's address")
 
-        // Home's card shows a session; with none, Home is the connect list
         const home = showPage(main, "homePage")
         compare(find(home, "homeSession").visible, Bridge.connected, "Home's session card")
         if (Bridge.connected) {
@@ -102,7 +91,6 @@ TestCase {
 
         const dashboard = showPage(main, "dashboardPage")
         sameColor(find(dashboard, "linkDot").color, tone, "Dashboard dot")
-        // The address only where the label's row leaves room for it
         const dashboardLabel = find(dashboard, "linkLabel")
         compare(dashboardLabel.text,
                 state === "ok" ? (dashboardLabel.roomForAddress ? "Live · " + SessionLabel.address(shown) : "Live") : label,
@@ -153,7 +141,6 @@ TestCase {
         verify(activityLog(main).includes(data.log), data.tag + " log line")
     }
 
-    // A bare j2534:// URI runs the obd2 scheduler, which writes every cycle
     function test_requests() {
         requireFake()
         Harness.armFakeKnob("ECUIO_FAKE_WRITE_STATUS", "7")   // ERR_FAILED
@@ -165,8 +152,6 @@ TestCase {
                "requests log line")
     }
 
-    // After a fault, a disconnect shows plain disconnected everywhere, not
-    // the last session's state
     function test_disconnectClearsTheLastState() {
         requireFake()
         Harness.armFakeKnob("ECUIO_FAKE_READ_STATUS", "7")

@@ -7,7 +7,6 @@
 #include <vector>
 
 namespace {
-
 using engine_talk_test::Bytes;
 using session_operation::Answer;
 using session_operation::Bench;
@@ -32,7 +31,7 @@ CASE_ROW(battery_read, the_battery_is_read_at_the_start_and_through_the_run, b)
     EXPECT_EQ(v.kmh, 0u);
     EXPECT_EQ(v.volts_mv, 12350u);
     EXPECT_EQ(v.volts_min_mv, 12350u);
-    EXPECT_GE(b.battery_reads, 3u) << "the start and each step's start";
+    EXPECT_GE(b.battery_reads, 2u) << "the first step's start and the second's";
     for (const Bytes& q : b.sent) {
         EXPECT_FALSE(q == (Bytes{0x01, 0x40}) || q == (Bytes{0x01, 0x42}))
             << "the adapter read it: the module isn't asked";
@@ -46,6 +45,7 @@ CASE_ROW(battery_read,
         uint32_t mv;
         uint32_t warning;
     } cases[] = {
+        {10900, ECUIO_OPERATION_CHECK_VOLTS_LOW},
         {11799, ECUIO_OPERATION_CHECK_VOLTS_LOW},
         {11800, 0},
         {15000, 0},
@@ -56,12 +56,13 @@ CASE_ROW(battery_read,
         Bench b;
         ASSERT_NO_FATAL_FAILURE(b.start());
         const uint32_t mv = c.mv;
-        b.battery = [mv](uint32_t) { return mv; };
+        b.battery = [mv](uint32_t nth) { return nth == 1 ? mv : 12600u; };
         ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
         const ecuio_operation_state_t v = b.until_ended();
         EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << c.mv << ": " << v.words;
         EXPECT_EQ(v.checks, kSpeeds | kVolts | c.warning) << c.mv;
-        EXPECT_EQ(v.volts_mv, c.mv);
+        EXPECT_EQ(v.volts_min_mv, std::min(c.mv, 12600u)) << c.mv;
+        EXPECT_EQ(v.volts_mv, 12600u) << c.mv;
     }
 }
 
@@ -82,18 +83,23 @@ CASE_ROW(battery_read, a_drop_under_eleven_volts_warns_and_the_read_goes_on,
             << "the start's warning is its own";
         EXPECT_EQ(v.volts_min_mv, low);
         EXPECT_EQ(b.files().size(), 1u);
-        const ecuio_run_lines& l = b.s->run_lines;
-        ASSERT_GE(l.count, 1u);
-        EXPECT_EQ(std::string(l.text[0]),
-                  "run envelope  7E8  battery 12600 mV  rpm 0  km/h 0  "
-                  "checks " +
-                      std::string(v.checks & 0x40u ? "47" : "7"));
+        std::vector<std::string> l;
+        for (uint32_t i = 0; i < b.s->run_lines.count; ++i) {
+            const std::string line = b.s->run_lines.text[i];
+            if (line.rfind("run codes", 0) != 0) {
+                l.push_back(line);
+            }
+        }
+        ASSERT_GE(l.size(), 1u);
+        EXPECT_EQ(l[0], "run envelope  7E8  battery 12600 mV  rpm 0  km/h 0  "
+                        "checks " +
+                            std::string(v.checks & 0x40u ? "47" : "7"));
         if (low < 11000u) {
-            ASSERT_EQ(l.count, 2u) << "the sag's line once";
-            EXPECT_STREQ(l.text[1], "run battery  10999 mV, under 11000 mV: "
-                                    "the read goes on");
+            ASSERT_EQ(l.size(), 2u) << "the sag's line once";
+            EXPECT_EQ(l[1], "run battery  10999 mV, under 11000 mV: "
+                            "the read goes on");
         } else {
-            EXPECT_EQ(l.count, 1u);
+            EXPECT_EQ(l.size(), 1u);
         }
     }
 }
@@ -112,17 +118,6 @@ CASE_ROW(battery_read, a_line_past_the_logs_room_is_lost, b)
     EXPECT_EQ(std::string(l.text[ecuio_run_lines::kMost - 1])
                   .rfind("run envelope  7E8  ", 0),
               0u);
-}
-
-CASE_ROW(battery_read, a_start_under_the_floor_only_warns, b)
-{
-    ASSERT_NO_FATAL_FAILURE(b.start());
-    b.battery = [](uint32_t nth) { return nth == 1 ? 10900u : 12600u; };
-    ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
-    const ecuio_operation_state_t v = b.until_ended();
-    EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
-    EXPECT_NE(v.checks & ECUIO_OPERATION_CHECK_VOLTS_LOW, 0u);
-    EXPECT_EQ(v.volts_min_mv, 10900u);
 }
 
 CASE_ROW(battery_read, no_adapter_reading_asks_the_engine_modules_own, fixture)
@@ -181,5 +176,4 @@ TEST(SessionOperationTest, TheBatteryIsReadAndAnyDropOnlyWarnsADump)
 {
     CASE_ROWS_RUN(battery_read);
 }
-
 } // namespace

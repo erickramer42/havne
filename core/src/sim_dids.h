@@ -2,8 +2,8 @@
 //             no platform headers
 // Testing: UNIT: SimDidsTest (test_obd2); HARNESS: SimBusTest (test_vcan)
 //
-// The simulated ECU's Service 22 answers from a signal set (ADR-0046's
-// appendix "DIDs from a signal set"): each def keyed 62 <DID> at offset 0
+// The simulated ECU's Service 22 answers from a signal set (ADR-0046):
+// each def keyed 62 <DID> at offset 0
 // is a field of that DID's reply on the module whose reply ID is its
 // message_id, written from a physical value by inverting the def's
 // decode: raw = (value - offset) / scale, rounded, in the def's width,

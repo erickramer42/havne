@@ -8,7 +8,6 @@
 #include <vector>
 
 namespace {
-
 const std::string kDeclaring =
     R"({"havne_signals": 1, "name": "Declaring", "source": {"name": "t"},)"
     R"( "ecus": [{"id": "pcm", "rx": "7E8", "session": "extended"}],)"
@@ -37,8 +36,6 @@ struct Declared {
     Declared& operator=(const Declared&) = delete;
 };
 
-/* The person's consent to the file's bytes, applied through the print
- * the session lists */
 void consent(ecuio_session_t* s)
 {
     const std::string path =
@@ -64,7 +61,6 @@ void consent(ecuio_session_t* s)
     std::remove((path + ".lock").c_str());
 }
 
-/* 1E1C answered n times */
 bool reads(Session& s, int n)
 {
     const std::vector<uint8_t> engine = {0x62, 0x1E, 0x1C, 0x12, 0x34};
@@ -79,11 +75,8 @@ bool reads(Session& s, int n)
         },
         5000);
 }
-
 } // namespace
 
-/* Through the fake: consent applied, 10 03; a clear leaves first
- * (10 01), sends its 04, reads again, then enters again */
 TEST_F(Elm327SessionTest, AClearOnAHeldModuleLeavesItsSessionAndEntersAgain)
 {
     Declared d;

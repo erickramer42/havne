@@ -1,10 +1,10 @@
-// File/layer: cli/can_line.h | havne-cli, a CAN interface as a devices line (ADR-0032 section 7)
+// File/layer: cli/can_line.h | havne-cli, a CAN interface as a devices line (ADR-0032)
 // Testing: UNIT (tests/test_cli.cpp, CliCanTest: a controller with its
 //          state, its modes and its driver's, an older kernel's, a vcan,
 //          a mode bit core doesn't name)
 //
 // `devices`' can line: what a socketcan:// connect is judged on, so a
-// refusal is explained before a run (ADR-0040 section 2): up,
+// refusal is explained before a run (ADR-0040): up,
 // listen-only, CAN FD, the bit rate, the controller's state, the modes
 // it's in and the modes its driver offers (null when the kernel doesn't
 // say, before Linux 6.0). The words are core's, ip link's; a mode bit

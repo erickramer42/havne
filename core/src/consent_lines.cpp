@@ -130,12 +130,15 @@ constexpr line_row kLines[] = {
      "needs a plugin whose plan fits this module, and a module another tool "
      "has flashed since, or replaced, may not take it. Havne can't check "
      "that this plugin's plan restores this vehicle."},
+    {ECUIO_CONSENT_LINE_OWN_RESTORE, 0, kAction, "own-restore", "",
+     "A flash writes every sector of the module and Havne keeps no restore "
+     "for it. A restore of your own, a copy you made of this module or a "
+     "file of your own, is optional."},
     {ECUIO_CONSENT_LINE_RECOVERY, 0, kAction, "recovery", "",
      "The last write to this module stopped before it finished. This write "
-     "sends the image again, or, where a saved copy exists, writes that copy "
-     "back. Until it finishes, the module may not run and the vehicle may "
-     "not start. Where you skipped the copy, a recovery can only send the "
-     "image again."},
+     "writes back the file its journal names, or any other flashable file. "
+     "Until it finishes, the module may not run and the vehicle may not "
+     "start."},
     {ECUIO_CONSENT_LINE_CLOSING_ROUTINE, 0, kAction, "closing-routine", "",
      "This run ends by starting a routine on the module before it leaves "
      "the run's session: the plan's closing step names its number. Havne "
@@ -158,6 +161,19 @@ constexpr line_row kLines[] = {
      "emissions readiness monitors start over. The vehicle may fail an "
      "inspection until it has been driven enough for them to complete "
      "again."},
+    {ECUIO_CONSENT_LINE_CLEAR_CAUSED, 0, kAction, "clear-caused", "",
+     "Havne reads every module's trouble codes before the run and again "
+     "after it. A module with a code that is new afterwards, once all its "
+     "codes are recorded, is cleared whole: every stored code and its "
+     "freeze frame is gone, and its emissions readiness monitors start "
+     "over. The vehicle may fail an inspection until it has been driven "
+     "enough for them to complete again. What wasn't cleared is listed "
+     "when the run ends."},
+    {ECUIO_CONSENT_LINE_NO_WAY_BACK, 0, kAction, "no-way-back", "",
+     "This plan holds the vehicle's modules in a special session and has "
+     "no closing step to bring them back. If a run of it stops early, a "
+     "module may stay silent, with warning lamps lit, until the engine is "
+     "started."},
     {ECUIO_CONSENT_LINE_MONITORS, 0, kAction, "monitors", "",
      "A write usually resets the vehicle's emissions readiness monitors. The "
      "vehicle may fail an inspection until it has been driven enough for "
@@ -236,6 +252,7 @@ constexpr confirm_row kConfirm[] = {
     {ECUIO_CONSENT_LINE_NO_UNDO, kWrites},
     {ECUIO_CONSENT_LINE_DRY_RUN_LIMITS, kWrites},
     {ECUIO_CONSENT_LINE_RESTORE_LIMITS, kDump | kWrites},
+    {ECUIO_CONSENT_LINE_OWN_RESTORE, at(ECUIO_CONFIRM_FLASH)},
     {ECUIO_CONSENT_LINE_RECOVERY, at(ECUIO_CONFIRM_RECOVERY)},
     {ECUIO_CONSENT_LINE_CLOSING_ROUTINE, kDump | kWrites,
      ECUIO_CONFIRM_ROUTINE},
@@ -244,6 +261,10 @@ constexpr confirm_row kConfirm[] = {
      ECUIO_CONFIRM_CLEAR_EVERY},
     {ECUIO_CONSENT_LINE_CLEAR_MODULES, kDump | kWrites,
      ECUIO_CONFIRM_CLEAR_MODULES},
+    {ECUIO_CONSENT_LINE_CLEAR_CAUSED, kDump | kWrites,
+     ECUIO_CONFIRM_CLEAR_CAUSED},
+    {ECUIO_CONSENT_LINE_NO_WAY_BACK, kDump | kWrites,
+     ECUIO_CONFIRM_NO_WAY_BACK},
     {ECUIO_CONSENT_LINE_MONITORS, kWrites},
     {ECUIO_CONSENT_LINE_EMISSIONS, kWrites},
     {ECUIO_CONSENT_LINE_STABILITY, kWrites},
@@ -421,7 +442,9 @@ ecuio_status_t ecuio_confirm_line(uint32_t confirm, uint32_t index,
     const uint32_t clear =
         confirm & (ECUIO_CONFIRM_CLEAR | ECUIO_CONFIRM_CLEAR_EVERY |
                    ECUIO_CONFIRM_CLEAR_MODULES);
-    const uint32_t routine = confirm & ECUIO_CONFIRM_ROUTINE;
+    const uint32_t routine =
+        confirm & (ECUIO_CONFIRM_ROUTINE | ECUIO_CONFIRM_CLEAR_CAUSED |
+                   ECUIO_CONFIRM_NO_WAY_BACK);
     const uint32_t kind = confirm & ~(ECUIO_CONFIRM_REPEAT | clear | routine);
     const bool repeat = (confirm & ECUIO_CONFIRM_REPEAT) != 0;
     if (kind < ECUIO_CONFIRM_UNLOCK || kind > ECUIO_CONFIRM_RECOVERY ||
@@ -440,7 +463,9 @@ ecuio_status_t ecuio_confirm_line(uint32_t confirm, uint32_t index,
     for (const confirm_row& c : kConfirm) {
         const line_row& row = row_of(c.id);
         const bool own = c.needs == ECUIO_CONFIRM_ROUTINE ||
-                         c.needs == ECUIO_CONFIRM_CLEAR_MODULES;
+                         c.needs == ECUIO_CONFIRM_CLEAR_MODULES ||
+                         c.needs == ECUIO_CONFIRM_CLEAR_CAUSED ||
+                         c.needs == ECUIO_CONFIRM_NO_WAY_BACK;
         if ((c.at & at(kind)) == 0 || (repeat && (row.flags & kAction) == 0) ||
             (own && (confirm & c.needs) == 0) ||
             (c.needs != 0 && !own && c.needs != shown)) {

@@ -72,9 +72,8 @@ extern "C" {
  * back never agree on a wrong byte; seq:<n> gives every nth 76 the
  * wrong counter;
  * relock:<n> locks security again once the nth data reply is made;
- * ident:<n> has D221 answer another text from the nth data reply on (n
- * from 1 to 10000); volatile:<hex offset> makes one byte of the region
- * read differently every time; block:<hex> (1 to FFF) is the block
+ * volatile:<hex offset> makes one byte of the region read differently
+ * every time; block:<hex> (1 to FFF) is the block
  * length an upload's 75 names, 402 by default.
  * replay://, a recording (its folder or its frames.csv): each request
  * gets the engine ECU's reply the recording held for it at the simulated
@@ -88,7 +87,8 @@ extern "C" {
  * faults, both: silent, late, pending (7F <service> 78 first, the reply
  * 300 ms later), bad_sequence and stalled, each every nth reply
  * (1-10000) of each module, on that module's own count, the bitmaps
- * never broken. @<reply ID> (11-bit hex) aims a fault at the module
+ * never broken (a Service 01 request naming one, alone or packed with
+ * other PIDs). @<reply ID> (11-bit hex) aims a fault at the module
  * answering on it alone (faults=late:3@7EA), in place of that fault
  * for every module; at most 32 aims. A faults key given twice adds to
  * the first, a later item in place of an earlier, as the timing keys do.
@@ -96,6 +96,18 @@ extern "C" {
  * aimed at its reply ID): every nth request it lets through on a gated
  * route, on its own count, it locks again first and withholds that
  * request as the route does while locked.
+ * sessionlost and sessionrefused, mock:// only, strike a module with an
+ * extended session (the engine ECU, or a profile's with sessions=1 or
+ * one it declares): sessionlost leaves the session before every nth
+ * request heard in it, sessionrefused answers every nth 10 03 7F 10 22.
+ * entryunanswered, seeddelay and busyrepeat, mock://'s own engine ECU's
+ * alone, are counts, the first n and then never: entryunanswered enters
+ * the programming session on a 10 02 and answers nothing, seeddelay
+ * answers a seed asked in a session 7F 27 37, busyrepeat answers a
+ * request in the programming session 7F <service> 21 (all but 10, 27
+ * and 3E). A fault no module of the URI takes, or one aimed at a module
+ * it never strikes, is BAD_URI; given to every module, each takes only
+ * those it can.
  * pending_ms, both: a pending reply's wait, 300 (the default) to 30000,
  * for one service's replies alone when it names one (the others keep
  * 300); on a bus the module sends its 7F <service> 78 again every 2 s
@@ -258,7 +270,7 @@ ecuio_status_t ecuio_sim_create(const char* uri, const char* ifname,
  *   NULL checks.
  * - ECUIO_SIM_ALLOW_DESK_BUS: a real CAN controller is taken when it is
  *   up, not listen-only and error-active, at the rate it is up at, with
- *   or without one-shot mode (ADR-0046's appendix "the desk bus"); else
+ *   or without one-shot mode (ADR-0046); else
  *   ECUIO_ERR_LOAD_FAILED with the ip link commands that would change
  *   it. Only for a bus with no car on it: on a car's, the simulated ECU
  *   would answer for its engine ECU until that ECU's first reply.

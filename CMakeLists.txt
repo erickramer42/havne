@@ -2,7 +2,7 @@
 cmake_minimum_required(VERSION 3.21)
 
 project(Havne
-    VERSION 0.9.0
+    VERSION 0.9.1
     DESCRIPTION "Cross-platform ECU reading, logging, and tuning"
     LANGUAGES C CXX
 )
@@ -52,7 +52,7 @@ option(HAVNE_BUILD_CORE_ONLY "Build core library and tests; skip Qt app" OFF)
 
 # libFuzzer harnesses (fuzz/): Clang or MSVC, off by default, in a tree
 # of their own, never in ctest. The CI 'fuzz' job builds and runs them;
-# fuzz/README.md has the local recipe.
+# docs/testing.md "Fuzzing" has the local recipe.
 option(ECUIO_BUILD_FUZZERS "Build libFuzzer harnesses (Clang or MSVC)" OFF)
 
 # The shared core (ADR-0053, its appendix "the shared core as built"):
@@ -78,7 +78,7 @@ if(HAVNE_SHARED_CORE AND ECUIO_BUILD_FUZZERS)
         "Configure this tree with -DHAVNE_SHARED_CORE=OFF.")
 endif()
 
-# Symbols for every MSVC Release build (ADR-0034 section 1): a PDB beside each
+# Symbols for every MSVC Release build (ADR-0034): a PDB beside each
 # binary, with the optimizations /DEBUG would turn off kept, so the code
 # is a plain Release build's. The binary records only the PDB's file
 # name, not the build's path, which names the account on a dev machine.
@@ -151,6 +151,7 @@ option(HAVNE_WARNINGS_AS_ERRORS
     "Fail the build on a GCC or Clang warning in first-party code"
     "$ENV{HAVNE_WARNINGS_AS_ERRORS}")
 function(app_enable_warnings target)
+    set_property(TARGET ${target} PROPERTY APP_WARNINGS ON)
     if(MSVC)
         target_compile_options(${target} PRIVATE /W4 /guard:cf -we4505 -we5245)
         # /GS is on by default in MSVC
@@ -239,8 +240,8 @@ function(app_copy_beside consumer source)
     add_dependencies("${consumer}" "app_copy_${_key}")
 endfunction()
 
-# WAMR, the sandbox a conversation plugin's code runs in (ADR-0066
-# section 2.1): app_wamr_objects and WAMR_INCLUDE_DIR, for core and the tests
+# WAMR, the sandbox a conversation plugin's code runs in (ADR-0066):
+# app_wamr_objects and WAMR_INCLUDE_DIR, for core and the tests
 include(third_party/wamr.cmake)
 
 add_subdirectory(core)
@@ -286,8 +287,41 @@ while(_app_qtfree_todo)
         endif()
         if(_app_libs MATCHES "Qt[0-9]*::")
             message(FATAL_ERROR
-                "${_app_target} must not link Qt (${_app_prop}: ${_app_libs})")
+                "${_app_target} links Qt (${_app_prop}: ${_app_libs}): core, havne-cli and "
+                "the surrogate stay Qt-free; move the Qt-facing code into app/ and hand it "
+                "what it needs through the C ABI (core/include/ecuio)")
         endif()
         list(APPEND _app_qtfree_todo ${_app_libs})
     endforeach()
 endwhile()
+
+function(app_check_warnings dir)
+    get_directory_property(_app_targets DIRECTORY ${dir} BUILDSYSTEM_TARGETS)
+    foreach(_app_target IN LISTS _app_targets)
+        get_target_property(_app_type ${_app_target} TYPE)
+        get_target_property(_app_on ${_app_target} APP_WARNINGS)
+        if(_app_on OR NOT _app_type MATCHES "^(EXECUTABLE|STATIC_LIBRARY|SHARED_LIBRARY|MODULE_LIBRARY|OBJECT_LIBRARY)$")
+            continue()
+        endif()
+        get_target_property(_app_sources ${_app_target} SOURCES)
+        get_target_property(_app_source_dir ${_app_target} SOURCE_DIR)
+        foreach(_app_source IN LISTS _app_sources)
+            if(_app_source MATCHES "^[$]<")
+                continue()
+            endif()
+            get_filename_component(_app_source ${_app_source} ABSOLUTE BASE_DIR ${_app_source_dir})
+            file(RELATIVE_PATH _app_rel ${CMAKE_SOURCE_DIR} ${_app_source})
+            string(FIND "${_app_source}" "${CMAKE_BINARY_DIR}/" _app_built)
+            if(_app_source MATCHES "[.](c|cc|cpp|cxx|m|mm|C)$" AND NOT _app_rel MATCHES "^([.][.]|third_party/)"
+                    AND NOT _app_built EQUAL 0)
+                message(FATAL_ERROR "${_app_target} compiles ${_app_rel} without the project's "
+                    "warnings: call app_enable_warnings(${_app_target}) after it is made")
+            endif()
+        endforeach()
+    endforeach()
+    get_directory_property(_app_subdirs DIRECTORY ${dir} SUBDIRECTORIES)
+    foreach(_app_subdir IN LISTS _app_subdirs)
+        app_check_warnings(${_app_subdir})
+    endforeach()
+endfunction()
+app_check_warnings(${CMAKE_SOURCE_DIR})

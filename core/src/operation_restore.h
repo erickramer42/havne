@@ -20,6 +20,10 @@ struct restore_source {
     std::vector<std::string> images; /* each range's SHA-256, hex */
     std::string name;                /* the copy's, or a raw image's SHA-256 */
     bool raw = false;
+    bool journal_file = false;
+    std::string path;
+    uint64_t file_bytes = 0; /* the file's stamp before its read; 0 none */
+    int64_t file_modified = 0;
     uint32_t checks = 0;
     ecuio_dump_info_t record{}; /* a copy's */
     module_ids ids;

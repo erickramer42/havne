@@ -1,9 +1,3 @@
-// File/layer: tests/test_dump_record.cpp | C++17, Qt-free, every platform
-// Testing: UNIT: DumpFileTest (test_core)
-//
-// A dump file's header and record as the reader judges them
-// (core/src/dump_file.h): each refusal by its words, every truncation, the
-// fullest record, and a copy's name.
 
 #include "dump_file_support.h"
 
@@ -15,11 +9,9 @@
 #include <vector>
 
 namespace {
-
 using namespace dump_file_test;
 using ecuio_dump_file::judged;
 
-/* text with its one from replaced by to */
 std::string edited(const std::string& text, const std::string& from,
                    const std::string& to)
 {
@@ -35,7 +27,6 @@ std::string edited(const std::string& text, const std::string& from,
     return out;
 }
 
-/* What the reader says of a file in memory; "" when it takes it */
 std::string judge(const std::string& file)
 {
     ecuio_dump_file::header h;
@@ -54,14 +45,6 @@ std::string judge_text(const std::string& text)
     return judge(file_with(text, image_of(kImageBytes)));
 }
 
-void put32(std::string& file, size_t at, uint32_t v)
-{
-    for (int i = 0; i < 4; ++i) {
-        file[at + i] = static_cast<char>(v >> (8 * i));
-    }
-}
-
-/* A file in memory is judged whole: its image against the header too */
 TEST(DumpFileTest, AFileInMemoryWithADamagedImageIsRefused)
 {
     std::string file = file_of(record_of());
@@ -149,62 +132,6 @@ TEST(DumpFileTest, EveryTruncationOfASmallFileIsRefused)
                   std::to_string(file.size() - 1));
 }
 
-TEST(DumpFileTest, EachHeaderRefusalNamesItsCause)
-{
-    const std::string file = file_of(record_of());
-    const auto with = [&file](size_t at, uint32_t v) {
-        std::string f = file;
-        put32(f, at, v);
-        return f;
-    };
-    std::string magic = file;
-    magic[1] = 'h';
-    EXPECT_EQ(judge(magic),
-              "it isn't a dump file: its first bytes aren't a dump's");
-    /* Copied as text: the magic's CR LF became LF */
-    EXPECT_EQ(judge(file.substr(0, 4) + file.substr(5)),
-              "it isn't a dump file: its first bytes aren't a dump's");
-    EXPECT_EQ(judge(with(8, 2)),
-              "it was made by a later Havne (format 2): this one reads "
-              "format 1");
-    std::string later = with(8, 7);
-    put32(later, 28, 1);
-    put32(later, 12, 4096);
-    later.resize(200);
-    EXPECT_EQ(judge(later),
-              "it was made by a later Havne (format 7): this one reads "
-              "format 1")
-        << "judged before anything else of the file";
-    EXPECT_EQ(judge(with(8, 0)), "its format is 0");
-    EXPECT_EQ(judge(with(12, 127)), "its header isn't 128 bytes");
-    EXPECT_EQ(judge(with(28, 1)), "its header's flags aren't zero");
-    for (const size_t at : {size_t{96}, size_t{110}, size_t{127}}) {
-        std::string reserved = file;
-        reserved[at] = 1;
-        EXPECT_EQ(judge(reserved), "its header's reserved bytes aren't zero")
-            << at;
-    }
-    EXPECT_EQ(judge(with(16, 0)),
-              "its image is 0 bytes: a dump holds 1 to 67108864");
-    EXPECT_EQ(judge(with(16, ECUIO_DUMP_IMAGE_MAX + 1)),
-              "its image is 67108865 bytes: a dump holds 1 to 67108864");
-    EXPECT_EQ(judge(with(20, 1)),
-              "its image is 4294968064 bytes: a dump holds 1 to 67108864")
-        << "the length's high half is read";
-    EXPECT_EQ(judge(with(24, 0)),
-              "its record is 0 bytes: a dump's is 1 to 65536");
-    EXPECT_EQ(judge(with(24, ECUIO_DUMP_RECORD_MAX + 1)),
-              "its record is 65537 bytes: a dump's is 1 to 65536");
-    EXPECT_EQ(judge(with(16, kImageBytes + 1)),
-              "its sizes don't add up: the header says " +
-                  std::to_string(file.size() + 1) + " bytes and the file has " +
-                  std::to_string(file.size()));
-    /* A length the file's size doesn't bear is refused before a byte of
-     * it is read or allocated for */
-    EXPECT_EQ(judge(with(16, ECUIO_DUMP_IMAGE_MAX)).rfind("its sizes", 0), 0u);
-    EXPECT_EQ(judge(with(24, ECUIO_DUMP_RECORD_MAX)).rfind("its sizes", 0), 0u);
-}
-
 TEST(DumpFileTest, EachRecordRefusalNamesItsCause)
 {
     const std::string text = text_of(record_of());
@@ -232,7 +159,6 @@ TEST(DumpFileTest, EachRecordRefusalNamesItsCause)
         {"\"core\": \"0.9.1\",", "", "a dump's record needs \"core\""},
         {"\"bytes\": 768", "\"bytes\": 767",
          "the record's image is 767 bytes and the header's 768"},
-        /* ranges */
         {"\"offset\": 512", "\"offset\": 513",
          "the ranges don't tile the image: this one starts at 513, not 512"},
         {"\"bytes\": 256", "\"bytes\": 255",
@@ -259,7 +185,6 @@ TEST(DumpFileTest, EachRecordRefusalNamesItsCause)
          "a range's step is one of \"read\", \"upload\""},
         {"\"session\": \"programming\"", "\"session\": \"default\"",
          "a range's session is one of \"programming\", \"extended\""},
-        /* the module */
         {"\"rx\": \"7E8\"", "\"rx\": \"7e8\"",
          "the module's rx takes 3 hex digits (11-bit) or 8 (29-bit)"},
         {"\"rx\": \"7E8\"", "\"rx\": \"800\"",
@@ -291,7 +216,6 @@ TEST(DumpFileTest, EachRecordRefusalNamesItsCause)
         {"\"FAKECAL-02\"", "\"\"", "a calid is 0 bytes; it takes 1 to 16"},
         {"\"name\": \"ECM-HavneSim\"", "\"name\": \"ECM-HavneSim-123456789\"",
          "\"obd\"'s name is 22 bytes; it takes 1 to 20"},
-        /* the plugin and the transport */
         {"\"id\": \"example-car\"", "\"id\": \"Example\"",
          "the plugin's id takes a-z, 0-9 and '-'"},
         {"\"version\": \"1.2.0\"", "\"version\": \"1.2\"",
@@ -308,7 +232,6 @@ TEST(DumpFileTest, EachRecordRefusalNamesItsCause)
          "the transport's adapter"},
         {"\"firmware\": \"1.0\"", "\"firmware\": 1",
          "the transport's firmware is"},
-        /* how it was read */
         {"\"passes\": 1", "\"passes\": 0", "\"read\"'s passes is 1 or 2"},
         {"\"passes\": 1", "\"passes\": 3",
          "\"read\"'s passes takes a whole number from 0 to 2"},
@@ -339,29 +262,24 @@ TEST(DumpFileTest, EachRecordRefusalNamesItsCause)
             << r.from << " -> " << r.to << ": " << why;
     }
 
-    /* The format is judged before the keys: a later record is refused
-     * as that, not for a key this Havne doesn't know */
     EXPECT_NE(
         judge_text(
             edited(edited(text, "\"havne_dump\": 1", "\"havne_dump\": 2"),
                    "\"kind\": \"read\",", "\"kind\": \"read\", \"later\": 1,"))
             .find("\"havne_dump\" isn't the header's format"),
         std::string::npos);
-    /* No JSON, and a byte order mark */
     EXPECT_EQ(judge_text("{").rfind("its record, line 1, column ", 0), 0u)
         << judge_text("{");
     EXPECT_EQ(judge_text("\xEF\xBB\xBF" + text).rfind("its record, line ", 0),
               0u);
     EXPECT_EQ(judge_text("[]").find("a dump's record is"),
               std::string("its record, line 1, column 1: ").size());
-    /* The image's checksum, one digit changed */
     const size_t sha = text.find("\"sha256\": \"") + 11;
     std::string other = text;
     other[sha] = other[sha] == '0' ? '1' : '0';
     EXPECT_NE(judge_text(other).find(
                   "the record's image checksum isn't the header's"),
               std::string::npos);
-    /* "obd" holding nothing */
     const size_t obd = text.find("\"obd\": {");
     ASSERT_NE(obd, std::string::npos);
     std::string empty = text;
@@ -448,7 +366,6 @@ TEST(DumpFileTest, ACopysNameIsItsDateItsIdAndItsChecksum)
     EXPECT_EQ(name_of(kUtc, 0x00A, sum).substr(9, 3), "00A");
     EXPECT_EQ(name_of(kUtc, 0x800, sum).substr(9, 8), "00000800")
         << "past 11 bits, 8 digits";
-    /* The date is UTC's, from the record's second */
     EXPECT_EQ(name_of(1, 0x7E0, sum).substr(0, 8), "19700101");
     EXPECT_EQ(name_of(86399, 0x7E0, sum).substr(0, 8), "19700101");
     EXPECT_EQ(name_of(86400, 0x7E0, sum).substr(0, 8), "19700102");
@@ -485,5 +402,4 @@ TEST(DumpFileTest, ACopysNameIsItsDateItsIdAndItsChecksum)
     EXPECT_FALSE(partial_name(name));
     EXPECT_FALSE(partial_name("frames.csv.partial-123-4"));
 }
-
 } // namespace

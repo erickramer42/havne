@@ -1,12 +1,7 @@
-// File/layer: tests/test_elm327_session_scan.cpp | GTest, HARNESS tier,
-//             headless CI job (every platform)
-// Testing: HARNESS: Elm327SessionTest (test_elm327)
 
 #include "test_elm327_support.h"
 
 namespace {
-
-/* A uds-generic session over dids, started, and its scan run to its end */
 void scan_to_its_end(Session& s, const char* dids, ecuio_channel_support_t* sup,
                      int ms = 3000)
 {
@@ -23,11 +18,8 @@ void scan_to_its_end(Session& s, const char* dids, ecuio_channel_support_t* sup,
         ms))
         << "scan: " << sup->scan_done << " done of " << sup->scan_total;
 }
-
 } // namespace
 
-/* NO DATA to every request: the engine's waits run out, ten in a row go
- * quiet, with no episode; the answers' return is OK again */
 TEST_F(Elm327SessionTest, NoDataGoesQuietWithoutAnEpisode)
 {
     set_knobs([](fake_elm327::knobs& k) { k.no_data = true; });
@@ -43,13 +35,6 @@ TEST_F(Elm327SessionTest, NoDataGoesQuietWithoutAnEpisode)
     EXPECT_TRUE(wait_for([&] { return s.state() == ECUIO_OK; }, 3000));
 }
 
-/* A scanned DID goes with the count digit, so a refusal (7F 22 31, one
- * line) ends the exchange at once; a long DID's reply, cut after its
- * First Frame, is asked again without it, found and never lost, and
- * the rotation it joins asks it without the digit too. An adapter whose
- * response count counts the ECU's 7F 22 78 ends the exchange before the
- * answer: the request is asked again without the digit, and the DID is
- * found, not left unanswered */
 TEST_F(Elm327SessionTest, AScannedDidTakesTheCountDigitUntilItsReplySpansFrames)
 {
     {
@@ -89,19 +74,13 @@ TEST_F(Elm327SessionTest, AScannedDidTakesTheCountDigitUntilItsReplySpansFrames)
     EXPECT_EQ(s.state(), ECUIO_OK);
 }
 
-/* A reply the digit cut goes on on the bus, and the ECU takes no request
- * until it's sent (the test car's engine ECU, 8 ms a Consecutive Frame):
- * the DID is asked again once the rest has gone, not into NO DATA, so the
- * scan completes with it found. An ECU slower than the hold allows (15 ms
- * a frame): the DID asked again gets NO DATA, and is held again, longer,
- * and found */
 TEST_F(Elm327SessionTest, ACutDidIsAskedAgainOnceTheEcuHasSentTheRest)
 {
     const struct {
         int gap_ms;
         const char* dids;
         uint32_t refused;
-        uint32_t asked; /* 22F1A0 at least, the digit's ask among them */
+        uint32_t asked;
     } rows[] = {{8, "F19E-F1A0", 2, 1}, {15, "F19F-F1A0", 1, 2}};
     for (const auto& r : rows) {
         SCOPED_TRACE(r.gap_ms);
@@ -170,9 +149,6 @@ TEST_F(Elm327SessionTest, ScanFirstAsksTheRangeBeforeTheRotation)
     }
 }
 
-/* A scan whose DIDs are all refused leaves nothing to ask: the worker
- * listens, and ten quiet reads (about a second) go quiet, as J2534's
- * passive reads do */
 TEST_F(Elm327SessionTest, NothingLeftToAskGoesQuiet)
 {
     Session s;
@@ -205,10 +181,6 @@ TEST_F(Elm327SessionTest, NothingLeftToAskGoesQuiet)
         << "nothing more is asked";
 }
 
-/* CAN ERROR (no node acknowledges), or a request the adapter answers '?'
- * (it never reached the bus either): requests failing, one episode,
- * however many requests fail; the bus's return, or the request taken
- * again, clears it */
 TEST_F(Elm327SessionTest, CanErrorIsRequestsFailingUntilTheBusAnswers)
 {
     using knobs_fn = void (*)(fake_elm327::knobs&);
@@ -245,16 +217,12 @@ TEST_F(Elm327SessionTest, CanErrorIsRequestsFailingUntilTheBusAnswers)
 }
 
 namespace {
-
 uint32_t fake_resets()
 {
     return on_fake<uint32_t>([](fake_elm327::adapter& a) { return a.resets; });
 }
-
 } // namespace
 
-/* The banner inside a request's reply, ahead of its prompt (the adapter
- * reset as it answered): the setup runs again, with no failure */
 TEST_F(Elm327SessionTest, AResetInsideAReplyGetsItsSetupAgain)
 {
     Session s;
@@ -272,8 +240,6 @@ TEST_F(Elm327SessionTest, AResetInsideAReplyGetsItsSetupAgain)
     EXPECT_EQ(episodes, 0u);
 }
 
-/* A walk that timed out (every request answered NO DATA) is asked again
- * once the ECU answers: the recovery's probe resumes it to its end */
 TEST_F(Elm327SessionTest, ARecoveryResumesAWalkThatTimedOut)
 {
     set_knobs([](fake_elm327::knobs& k) { k.no_data = true; });
@@ -296,9 +262,6 @@ TEST_F(Elm327SessionTest, ARecoveryResumesAWalkThatTimedOut)
     EXPECT_GE(fake_count("0100"), 2u) << "01 00 asked again";
 }
 
-/* A reset whose setup then fails (the adapter refuses a contract
- * command): a hard failure, one episode, until the setup goes through
- * again */
 TEST_F(Elm327SessionTest, AResetWhoseSetupFailsIsAHardFailure)
 {
     Session s;
@@ -318,13 +281,6 @@ TEST_F(Elm327SessionTest, AResetWhoseSetupFailsIsAHardFailure)
     EXPECT_EQ(episodes, 1u);
 }
 
-/* A sleep of the machine inside a reply's wait is said in the wire log,
- * with its length, in place of the 5 s line (the limit here is 2 s). A
- * sleep before the command was typed is no sleep in its wait. Part 2's
- * request is typed under `silent` (the fake counts it before it looks at
- * the knob) before the sleep is added, inside the 2 s limit; the sleep's
- * timeout is the episode that ends the link, so no later request's own
- * quiet line follows it. */
 TEST_F(Elm327SessionTest, ASleepInsideAReplysWaitIsSaidInTheLog)
 {
     const LogDir logs("sleep");
@@ -377,10 +333,6 @@ TEST_F(Elm327SessionTest, ASleepInsideAReplysWaitIsSaidInTheLog)
         << log;
 }
 
-/* The wire log of a session whose request, typed under arm's knobs with
- * a limit of limit_ms, has add_us of sleep added to the machine's count
- * once it is out; end's knobs follow the add. Returns the log once the
- * wait has ended the link. */
 static std::string log_of_a_sleep_in_a_wait(const char* name, uint64_t add_us,
                                             uint32_t limit_ms,
                                             void (*arm)(fake_elm327::knobs&),
@@ -418,11 +370,6 @@ static std::string log_of_a_sleep_in_a_wait(const char* name, uint64_t add_us,
     return logs.only_log();
 }
 
-/* The sleep's threshold is a second: 0.9 s inside a wait is no sleep, 1.2 s
- * is one, said with its tenth. The baseline is the send, not the last
- * line: a sleep after the send and before a line, then silence after the
- * line, is still the sleep. A read that fails on the wake says the sleep
- * too, not only the port */
 TEST_F(Elm327SessionTest, ASleepIsSaidFromASecondOfTheWait)
 {
     using knobs_fn = void (*)(fake_elm327::knobs&);
@@ -486,16 +433,12 @@ TEST_F(Elm327SessionTest, ASleepIsSaidFromASecondOfTheWait)
     }
 }
 
-/* A session that asks nothing runs the setup, then AT MA and nothing
- * else; the channel's messages arrive whole, multi-frame too, flagged
- * reassembled, and a line the monitor marks or another ID's frame is no
- * frame of ours */
 TEST_F(Elm327SessionTest, ListeningDeliversTheChannelsMessages)
 {
     Session s;
     listen_on(s);
     on_bus(0x7E8, {0x41, 0x0C, 0x1A, 0xF8});
-    on_bus(0x7E9, {0x41, 0x0D, 0x20}); /* the receive filter's to stop */
+    on_bus(0x7E9, {0x41, 0x0D, 0x20});
     on_bus(0x7E8, kVinReply);
     fake_elm327::with([](fake_elm327::adapter& a) {
         const int64_t now = fake_elm327::steady_us();

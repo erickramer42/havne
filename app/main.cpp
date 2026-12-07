@@ -43,11 +43,11 @@ Q_IMPORT_QML_PLUGIN(AppPlugin)
 
 #ifdef Q_OS_ANDROID
 // No drawing while the app isn't active. With the event loops kept running
-// in the background (ADR-0029 section 1), Qt 6.12's Android plugin destroys
+// in the background (ADR-0029), Qt 6.12's Android plugin destroys
 // the window's surface as the screen goes off, then still delivers an expose
 // that draws; the draw waits for a new surface, which Android doesn't make
 // with the screen off, and the drawing thread stops until the screen comes
-// back (docs/bench-sessions/2026-10-28-android-10.md). With the basic render
+// back. With the basic render
 // loop every draw starts from these two events on the GUI thread; Qt sends
 // a new expose when the app is active again, so the page redraws then.
 class NoDrawWhileInactive : public QObject
@@ -91,7 +91,7 @@ int main(int argc, char *argv[])
 
     // Dark, the default look, for the first frame: a dark title bar on
     // Windows and Android's system bars drawn for a dark app, not over a
-    // white strip (docs/bench-sessions/2026-10-28-android-2.md);
+    // white strip;
     // WindowTheme follows the look from then on
     QGuiApplication::styleHints()->setColorScheme(Qt::ColorScheme::Dark);
 
@@ -121,7 +121,7 @@ int main(int argc, char *argv[])
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settingsDir);
     }
     // The earlier product name's preferences, copied once into an empty
-    // store before anything reads it (ADR-0001's appendix of 2026-10-28)
+    // store before anything reads it (ADR-0001)
     const int carriedOver =
         carryOverSettings(earlierProductName(), earlierProductName(),
                           app.organizationName(), app.applicationName());
@@ -158,12 +158,12 @@ int main(int argc, char *argv[])
 #endif
 #ifdef Q_OS_ANDROID
     // The foreground service while an adapter session is up or a relay
-    // runs (ADR-0029 section 2)
+    // runs (ADR-0029)
     AndroidSession androidSession(&bridge, &relay);
 #endif
 
     // The vehicles' signal files moved into the plugin store, once, before
-    // any page reads the vehicle book (ADR-0064 Q6)
+    // any page reads the vehicle book (ADR-0064)
     QStringList storesMoved;
     {
         QSettings preferences;

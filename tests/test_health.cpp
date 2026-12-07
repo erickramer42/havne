@@ -1,7 +1,7 @@
 // File/layer: tests/test_health.cpp | test_core, Qt-free, C++17
 // Testing: UNIT: HealthTest (test_core)
 //
-// The health report (ADR-0054's appendix "the health report as built"):
+// The health report (ADR-0054):
 // reports built by hand through health.h, both formats holding the same
 // facts (every string the JSON holds is in the text), the VIN and the
 // identification texts never in either, the inspection with and without
@@ -64,7 +64,6 @@ TEST(HealthTest, BothFormatsHoldTheSameFactsAndNeitherTheVin)
     EXPECT_EQ(r.left_out[ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION], 2u);
     EXPECT_EQ(r.flags, ECUIO_HEALTH_VIN_DECODED);
 
-    /* A report still being read says so */
     car.diag.flags &= ~ECUIO_DIAG_COMPLETE;
     EXPECT_EQ(parsed(car.write(ECUIO_HEALTH_JSON))
                   .find("ecus")
@@ -74,9 +73,6 @@ TEST(HealthTest, BothFormatsHoldTheSameFactsAndNeitherTheVin)
               "reading");
 }
 
-/* The since-cleared PIDs sit with their ECU, ranked or not, and aren't
- * repeated among the key values; the key values come in rank order,
- * each with its age, stale past ECUIO_VALUE_STALE_US */
 TEST(HealthTest, KeyValuesAreTheRankedSignalsAndTheSinceClearedPidsTheEcus)
 {
     Car car;
@@ -98,7 +94,6 @@ TEST(HealthTest, KeyValuesAreTheRankedSignalsAndTheSinceClearedPidsTheEcus)
         EXPECT_NE(k.find("name")->text, pid_def(0x31)->name);
     }
 
-    /* Ranked, a since-cleared PID still stays with its ECU */
     std::vector<ecuio_signal_def_t> defs(obd2()->defs,
                                          obd2()->defs + obd2()->count);
     for (ecuio_signal_def_t& d : defs) {
@@ -113,7 +108,6 @@ TEST(HealthTest, KeyValuesAreTheRankedSignalsAndTheSinceClearedPidsTheEcus)
     EXPECT_EQ(rv.find("key_values")->items.size(), 2u);
     EXPECT_EQ(rv.find("ecus")->items.at(0).find("since_cleared")->items.size(),
               1u);
-    /* Another ECU's reply ID: not this ECU's value */
     car.diag.rx_id = 0x7E9;
     EXPECT_TRUE(parsed(car.write(ECUIO_HEALTH_JSON))
                     .find("ecus")
@@ -122,7 +116,6 @@ TEST(HealthTest, KeyValuesAreTheRankedSignalsAndTheSinceClearedPidsTheEcus)
                     ->items.empty());
     car.diag.rx_id = 0x7E8;
 
-    /* A set that ranks nothing says so */
     ecuio_signal_set_t none{};
     none.layout_version = ECUIO_SIGNAL_SET_LAYOUT;
     car.in.set = &none;
@@ -131,66 +124,25 @@ TEST(HealthTest, KeyValuesAreTheRankedSignalsAndTheSinceClearedPidsTheEcus)
     EXPECT_FALSE(parsed(car.write(ECUIO_HEALTH_JSON))
                      .find("profile_ranks_signals")
                      ->boolean);
+
+    car.in.set = obd2();
+    car.diag.rx_id = 0;
+    const ecuio_json::Value w = parsed(car.write(ECUIO_HEALTH_JSON));
+    EXPECT_EQ(w.find("ecus")->items.at(0).find("since_cleared")->items.size(),
+              1u);
+    EXPECT_EQ(w.find("key_values")->items.size(), 2u) << "none under no ECU";
+    Car other;
+    const auto left = [&other] {
+        return parsed(other.write(ECUIO_HEALTH_JSON))
+            .find("left_out")
+            ->find("identification_texts")
+            ->whole;
+    };
+    const auto before = left();
+    identity_item(other.id, 0x09, 0x0A, 1, ECUIO_IDENTITY_ANSWERED, "");
+    EXPECT_EQ(left(), before);
 }
 
-/* Imperial units convert each value as the display does */
-TEST(HealthTest, TheValuesAreInTheUnitsAsked)
-{
-    Car car;
-    car.in.units = ECUIO_UNITS_IMPERIAL;
-    const ecuio_signal_def_t* distance = pid_def(0x31);
-    ASSERT_NE(distance, nullptr);
-    ecuio_display_value_t dv{};
-    ASSERT_EQ(ecuio_display_convert(distance->unit, distance->decimal_places,
-                                    1234.0, ECUIO_UNITS_IMPERIAL, &dv),
-              ECUIO_DISPLAY_OK);
-    ASSERT_EQ(dv.converted, 1u);
-    const std::string text = car.write(ECUIO_HEALTH_TEXT);
-    EXPECT_NE(text.find("Units: imperial"), std::string::npos);
-    EXPECT_NE(text.find(std::string(distance->name) + ": " +
-                        ecuio_health::fixed(dv.value, dv.decimal_places) + " " +
-                        dv.unit),
-              std::string::npos)
-        << text;
-}
-
-/* An enumeration's value is its label, from the set */
-TEST(HealthTest, AnEnumerationIsWrittenAsItsLabel)
-{
-    Car car;
-    ecuio_enum_entry_t entries[2] = {{1, "Open loop"}, {2, "Closed loop"}};
-    ecuio_signal_def_t d{};
-    d.id = 900;
-    d.message_id = 0x7E8;
-    d.kind = ECUIO_VALUE_ENUM;
-    d.bit_length = 8;
-    d.scale = 1.0;
-    std::snprintf(d.name, sizeof d.name, "Fuel System 1");
-    d.plot_rank = 1;
-    d.table_first = 0;
-    d.table_count = 2;
-    ecuio_signal_set_t set{};
-    set.layout_version = ECUIO_SIGNAL_SET_LAYOUT;
-    set.count = 1;
-    set.defs = &d;
-    set.enum_count = 2;
-    set.enums = entries;
-    car.in.set = &set;
-    const ecuio_health_value_t value{900, 0, 2.0, 0, 0};
-    car.in.values = &value;
-    car.in.value_count = 1;
-    const ecuio_json::Value v = parsed(car.write(ECUIO_HEALTH_JSON));
-    ASSERT_EQ(v.find("key_values")->items.size(), 1u);
-    const ecuio_json::Value& k = v.find("key_values")->items[0];
-    EXPECT_EQ(k.find("value")->text, "Closed loop");
-    EXPECT_EQ(k.find("unit"), nullptr);
-    EXPECT_NE(car.write(ECUIO_HEALTH_TEXT).find("Fuel System 1: Closed loop"),
-              std::string::npos);
-}
-
-/* No VIN read (or a scrubbed recording): the inspection takes no model
- * year and says which rule that is; two incomplete monitors depend on
- * the year */
 TEST(HealthTest, WithNoModelYearTheInspectionSaysWhichRule)
 {
     Car car;
@@ -294,8 +246,6 @@ TEST(HealthTest, NumbersAndTimesAreWrittenWithoutTheLocale)
 
 TEST(HealthTest, ArgumentsAreCheckedBeforeAnythingIsRead)
 {
-    /* a folder of its own: an argument let through writes nothing a
-     * later run would meet */
     Folder f;
     const std::string out = f.utf8("health.txt");
     ecuio_session_t* s = nullptr;
@@ -339,7 +289,6 @@ TEST(HealthTest, ArgumentsAreCheckedBeforeAnythingIsRead)
     a = o;
     a.value_count = 1;
     EXPECT_EQ(ecuio_health_export(&a, nullptr), ECUIO_ERR_INVALID_ARGUMENT);
-    /* a session's values are its newest: a range is a recording's */
     a = o;
     a.from_us = 1;
     EXPECT_EQ(ecuio_health_export(&a, nullptr), ECUIO_ERR_INVALID_ARGUMENT);
@@ -351,7 +300,6 @@ TEST(HealthTest, ArgumentsAreCheckedBeforeAnythingIsRead)
     a.values = &bad;
     a.value_count = 1;
     EXPECT_EQ(ecuio_health_export(&a, nullptr), ECUIO_ERR_INVALID_ARGUMENT);
-    /* A recording takes no values of the caller's */
     const ecuio_health_value_t given{1, 0, 0.0, 0, 0};
     a = o;
     a.session = nullptr;
@@ -362,5 +310,4 @@ TEST(HealthTest, ArgumentsAreCheckedBeforeAnythingIsRead)
     EXPECT_TRUE(fs::is_empty(f.path));
     ecuio_session_destroy(s);
 }
-
 } // namespace

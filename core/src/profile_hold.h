@@ -1,7 +1,7 @@
 // File/layer: core/src/profile_hold.h | C++17, Qt-free, every platform
 // Testing: UNIT: PluginTest (test_signals)
 //
-// A use of a registered set (ADR-0052 section 11): a session, or a
+// A use of a registered set (ADR-0052): a session, or a
 // simulated ECU, counts one from the lookup that hands it the set until
 // it's destroyed, so whoever owns the set (a plugin) can be told it's
 // still in use. Counted by the set's pointer under the registry's lock,

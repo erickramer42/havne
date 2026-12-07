@@ -1,5 +1,3 @@
-// File/layer: tests/test_j2534_stream_support.h | GTest, HARNESS tier
-// Testing: HARNESS: the helpers of test_j2534_stream*.cpp (test_j2534_stream)
 
 #pragma once
 
@@ -44,12 +42,6 @@
 #ifdef _WIN32
 
 namespace {
-
-/* ---- the fake, through its control page (fake_control.h) -----------
- * The page reaches the fake whichever backend serves the session, so
- * these read the fake inside the surrogate child. The page must
- * exist before a session opens (a child takes its name at spawn): a
- * fixture creates and resets it in SetUp. */
 typedef void (*fn_inject_frame)(const unsigned char*, unsigned long,
                                 unsigned long, unsigned long, unsigned long);
 typedef void (*fn_get_connect_params)(unsigned long*, unsigned long*,
@@ -66,8 +58,19 @@ inline fake_control::Page* fake_page()
     return fake_control::create_for_this_process();
 }
 
-/* A received message for the fake's next read; the 29-bit flag as the
- * RxStatus bit. The channel is the fake's one. */
+template <typename Done> bool wait_for(Done done, int ms)
+{
+    const auto until =
+        std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);
+    while (!done()) {
+        if (std::chrono::steady_clock::now() >= until) {
+            return false;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    return true;
+}
+
 inline void page_inject(const unsigned char* data, unsigned long size,
                  unsigned long timestamp_us, unsigned long is_extended,
                  unsigned long /*channel*/)
@@ -84,8 +87,6 @@ inline void page_write_count(unsigned long* count)
     *count = fake_control::writes(fake_page());
 }
 
-/* Write i since the page's reset (the first kWriteDepth are kept);
- * zeroed past those. */
 inline void page_recorded_write(unsigned long i, unsigned char* data,
                          unsigned long* size, unsigned long* tx_flags)
 {
@@ -96,7 +97,6 @@ inline void page_recorded_write(unsigned long i, unsigned char* data,
     *tx_flags = w.tx_flags;
 }
 
-/* The last filter started: mask and pattern into 12-byte buffers. */
 inline void page_last_filter(unsigned long* id, unsigned long* type,
                       unsigned char* mask, unsigned char* pattern,
                       unsigned long* len)
@@ -107,6 +107,18 @@ inline void page_last_filter(unsigned long* id, unsigned long* type,
     memcpy(mask, f.mask, fake_control::kFilterMax);
     memcpy(pattern, f.pattern, fake_control::kFilterMax);
     *len = f.len;
+}
+
+struct Sent {
+    unsigned char b[64]{};
+    unsigned long len = 0, flags = 0;
+};
+
+inline Sent write_at(unsigned long i)
+{
+    Sent s;
+    page_recorded_write(i, s.b, &s.len, &s.flags);
+    return s;
 }
 
 struct StreamCapture {
@@ -135,12 +147,6 @@ inline void capture_cb(const ecuio_frame_t* frame, void* user_data)
 
 } // namespace
 
-/* ====================================================================
- * Adoption suite (ADR-0012): ?filter= / ?txid= / ?poll=. Every URI
- * opts out of the obd2 default with ?profile=raw, so these pin the
- * raw-profile contract.
- * ==================================================================== */
-
 class J2534AdoptionTest : public ::testing::Test {
 protected:
     fn_inject_frame inject = page_inject;
@@ -156,9 +162,6 @@ protected:
 
     void TearDown() override
     {
-        /* Knobs (gating among them) and the counts live on the page:
-         * never leak them into the next test, even on a failing
-         * assertion. */
         if (fake_page() != nullptr) fake_control::reset(fake_page());
     }
 
@@ -169,9 +172,6 @@ protected:
         }
     }
 
-    /* Obd2/scheduler variant: wait for the WORK side instead of the
-     * receive side: rotation order is asserted from the recorded
-     * writes' indices, so writes are the primary observable. */
     static void wait_for_writes(fn_get_write_count get_wc,
                                 unsigned long target, int iters)
     {
@@ -183,81 +183,75 @@ protected:
         }
     }
 
-    /* Write i (the page keeps the first 16) asked service for key. */
     void expect_write(unsigned long i, uint8_t service, uint8_t key)
     {
-        unsigned char wbuf[64] = {};
-        unsigned long wlen = 0, wflags = 0;
-        get_recorded_write(i, wbuf, &wlen, &wflags);
-        ASSERT_GE(wlen, 6u) << "write " << i;
-        EXPECT_EQ(wbuf[4], service) << "write " << i;
-        EXPECT_EQ(wbuf[5], key) << "write " << i;
+        const Sent w = write_at(i);
+        ASSERT_GE(w.len, 6u) << "write " << i;
+        EXPECT_EQ(w.b[4], service) << "write " << i;
+        EXPECT_EQ(w.b[5], key) << "write " << i;
     }
 
-    /* Polls channel 0's support report until done(report) holds or
-     * budget_ms passes; out keeps the last reading. */
+    void expect_request(unsigned long i, unsigned long len, unsigned id,
+                        uint8_t service, uint8_t key, uint8_t key2 = 0)
+    {
+        const Sent w = write_at(i);
+        ASSERT_EQ(w.len, len) << "write " << i;
+        EXPECT_EQ((unsigned{w.b[2]} << 8) | w.b[3], id) << "write " << i;
+        EXPECT_EQ(w.b[4], service) << "write " << i;
+        EXPECT_EQ(w.b[5], key) << "write " << i;
+        if (len == 7u) {
+            EXPECT_EQ(w.b[6], key2) << "write " << i;
+        }
+    }
+
+    static bool state_reaches(ecuio_session_t* s, int32_t want, int ms)
+    {
+        const auto state = [&] {
+            int32_t last = -1;
+            uint32_t episodes = 0;
+            EXPECT_EQ(ecuio_session_get_error_state(s, &last, &episodes),
+                      ECUIO_OK);
+            return last;
+        };
+        return wait_for([&] { return state() == want; }, ms);
+    }
+
+    template <typename Get, typename Report, typename Done>
+    static bool wait_for_report(Get get, ecuio_session_t* s, Report& out,
+                                Done done, int budget_ms)
+    {
+        return wait_for(
+            [&] { return get(s, 0, &out) == ECUIO_OK && done(out); },
+            budget_ms);
+    }
+
     template <typename Done>
     static bool wait_for_support(ecuio_session_t* s,
                                  ecuio_channel_support_t& out, Done done,
                                  int budget_ms)
     {
-        const auto deadline = std::chrono::steady_clock::now() +
-                              std::chrono::milliseconds(budget_ms);
-        for (;;) {
-            if (ecuio_session_get_channel_support(s, 0, &out) == ECUIO_OK &&
-                done(out)) {
-                return true;
-            }
-            if (std::chrono::steady_clock::now() >= deadline) {
-                return false;
-            }
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
-        }
+        return wait_for_report(ecuio_session_get_channel_support, s, out, done,
+                               budget_ms);
     }
 
-    /* The same for channel 0's identity report (ADR-0021). */
     template <typename Done>
     static bool wait_for_identity(ecuio_session_t* s,
                                   ecuio_channel_identity_t& out, Done done,
                                   int budget_ms)
     {
-        const auto deadline = std::chrono::steady_clock::now() +
-                              std::chrono::milliseconds(budget_ms);
-        for (;;) {
-            if (ecuio_session_get_channel_identity(s, 0, &out) == ECUIO_OK &&
-                done(out)) {
-                return true;
-            }
-            if (std::chrono::steady_clock::now() >= deadline) {
-                return false;
-            }
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
-        }
+        return wait_for_report(ecuio_session_get_channel_identity, s, out, done,
+                               budget_ms);
     }
 
-    /* The same for channel 0's diagnostics report (ADR-0037). */
     template <typename Done>
     static bool wait_for_diagnostics(ecuio_session_t* s,
                                      ecuio_channel_diagnostics_t& out,
                                      Done done, int budget_ms)
     {
-        const auto deadline = std::chrono::steady_clock::now() +
-                              std::chrono::milliseconds(budget_ms);
-        for (;;) {
-            if (ecuio_session_get_channel_diagnostics(s, 0, &out) == ECUIO_OK &&
-                done(out)) {
-                return true;
-            }
-            if (std::chrono::steady_clock::now() >= deadline) {
-                return false;
-            }
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
-        }
+        return wait_for_report(ecuio_session_get_channel_diagnostics, s, out,
+                               done, budget_ms);
     }
 
-    /* A test-only profile asking the obd2 channel (0x7E8, requests to
-     * 0x7E0) for each PID in pids, one def each. defs and set must be
-     * static: the registry keeps the pointer. */
     static void register_pid_profile(const char* name, const uint8_t* pids,
                                      uint32_t n, ecuio_signal_def_t* defs,
                                      ecuio_signal_set_t* set)
@@ -286,10 +280,6 @@ protected:
 };
 
 namespace {
-
-/* Sets one of the fake's knobs for a scope, on its page, which the fake
- * in the child reads on every call; the destructor clears it, so a
- * failed ASSERT can't leak it into the next case. */
 struct KnobGuard {
     const char* name;
     KnobGuard(const char* n, const char* v) : name(n)

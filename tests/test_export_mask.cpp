@@ -15,7 +15,6 @@
 
 namespace {
 
-/* A plugin-style name holding a VIN inside a longer run */
 const std::string kName = std::string("PN_") + kVin + "x";
 const std::string kMaskedName = "PN_" + std::string(17, '*') + "x";
 
@@ -126,8 +125,6 @@ std::string sha_of(const std::string& s)
     return ecuio_sha256::hex_of(s.data(), s.size());
 }
 
-/* A recording whose signal file, condition file, signals.csv, events.log
- * and markers.csv each hold a VIN-shaped token of a user's text */
 void named_recording(const Folder& f)
 {
     const std::string signals = signals_json(kName);
@@ -260,6 +257,24 @@ CASE_ROW(masked_copy, a_signal_file_that_would_not_load_masked_refuses_the_copy,
     EXPECT_FALSE(partial_left(f.path, "copy"));
 }
 
+CASE_ROW(masked_copy, a_copy_left_out_past_its_bound_has_no_line_in_events_log,
+         no_fixture)
+{
+    Folder f;
+    named_recording(f);
+    f.write("rec/conditions.json",
+            conditions_json(kVin) +
+                std::string(ECUIO_CONDITION_FILE_MAX_BYTES, ' '));
+    FolderExported e(f);
+    ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
+    EXPECT_EQ(e.report.files_left_out, 1u);
+    EXPECT_EQ(e.files.count("conditions.json"), 0u);
+    EXPECT_EQ(e.files["events.log"].find("\nconditions  "), std::string::npos)
+        << e.files["events.log"];
+    EXPECT_NE(e.files["events.log"].find("\nsignal file  signals.json,"),
+              std::string::npos);
+}
+
 CASE_ROW(masked_copy, a_vin_with_an_escaped_character_refuses_the_copy,
          no_fixture)
 {
@@ -288,5 +303,4 @@ TEST(FolderExportTest, AMaskedCopyOpensAndItsNamesAgree)
 {
     CASE_ROWS_RUN(masked_copy);
 }
-
 } // namespace

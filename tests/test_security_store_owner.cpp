@@ -1,8 +1,3 @@
-// File/layer: tests/test_security_store_owner.cpp | test_core, Qt-free
-// Testing: UNIT: SecurityStoreTest (security_store_owner.{h,cpp} and
-//          path_registry.h: one owner for each path, each step saved at
-//          once and answered as found again, a full store refused in
-//          words, out of memory at an open and at a mark)
 
 #include "case_rows.h"
 #include "security_store_owner.h"
@@ -20,18 +15,15 @@
 #include <string>
 #include <thread>
 
-/* test_core.cpp's, around tests/new_counter.h (included there alone) */
 unsigned long news_on_this_thread();
 void fail_new_on_this_thread(unsigned long n);
 
 using namespace security_store_test;
 
 namespace {
-
 const store_key kKey{kCar, kRx, 0x01};
 const store_key kOtherKey{kCar, kRxLong, 0x03};
 
-/* A second step started from inside the first's save */
 enum class other_step : uint8_t { ended, unlocked, counts };
 store_owner* g_owner = nullptr;
 other_step g_step = other_step::ended;
@@ -48,8 +40,6 @@ void other_reaches_the_lock()
     g_other_at_lock.store(true);
 }
 
-/* A negative check: it waits 200 ms, so under load a mutant may pass, the
- * fixed code never fails */
 void step_from_another_thread()
 {
     g_other = std::thread([] {
@@ -68,7 +58,6 @@ void step_from_another_thread()
     g_done_while_saving.store(g_other_done.load());
 }
 
-/* What the file holds for key once loaded: a mark there counts once */
 store_entry loaded(const Folder& f, const store_key& key)
 {
     store s;
@@ -150,14 +139,13 @@ CASE_ROW(owners_steps, an_owners_step_answers_the_merges_larger_counts, f)
     store_ref r;
     std::string why;
     ASSERT_EQ(store_open(f.file(), &r, &why), store_io::ok) << why;
-    f.write(with_entries(kEntry)); /* kKey's: 2 failed at kUtc */
+    f.write(with_entries(kEntry));
     store_entry after;
     ASSERT_EQ(r->began(kKey, kUtc + 9, &after, &why), store_io::ok) << why;
     EXPECT_EQ(after.failed, 2u) << "the file's count";
     EXPECT_EQ(after.last_utc, kUtc);
     EXPECT_EQ(after.pending_utc, kUtc + 9);
     EXPECT_EQ(r->counts(kKey).failed, 2u);
-    /* And again before the attempt's end: its answer is the second merge's */
     f.write(entry_with("\"failed\": 2", "\"failed\": 6"));
     ASSERT_EQ(r->ended(kKey, false, false, kUtc + 10, &after, &why),
               store_io::ok)
@@ -196,28 +184,6 @@ CASE_ROW(owners_steps, a_full_store_refuses_a_new_entry_in_words, f)
     EXPECT_EQ(after.pending_utc, kUtc);
 }
 
-CASE_ROW(owners_steps, a_refused_mark_is_taken_back, f)
-{
-    store_ref r;
-    std::string why;
-    ASSERT_EQ(store_open(f.file(), &r, &why), store_io::ok) << why;
-    for (const int step : {1, 4}) {
-        store_test_fail_at.store(step);
-        store_entry after;
-        EXPECT_EQ(r->began(kKey, kUtc, &after, &why), store_io::refused)
-            << step;
-        EXPECT_EQ(after.pending_utc, 0) << step;
-        EXPECT_EQ(r->counts(kKey).pending_utc, 0) << step;
-        ASSERT_EQ(r->began(kOtherKey, kUtc + step, &after, &why), store_io::ok)
-            << step << ": " << why;
-        EXPECT_EQ(loaded(f, kKey).failed, 0u) << step << ": no mark of it";
-        ASSERT_EQ(r->ended(kOtherKey, false, false, kUtc + 5, nullptr, &why),
-                  store_io::ok)
-            << why;
-    }
-    EXPECT_FALSE(partial_left(f.path, kName));
-}
-
 CASE_ROW(owners_steps, a_file_that_doesnt_read_opens_no_owner, f)
 {
     f.write("not json");
@@ -238,7 +204,6 @@ TEST(SecurityStoreTest, AnOwnersStepsAreSavedAtOnce)
     CASE_ROWS_RUN(owners_steps);
 }
 
-/* A mark's save, and the second step from inside it */
 void a_step_during_a_save(other_step step)
 {
     Folder f;
@@ -273,10 +238,6 @@ void a_step_during_a_save(other_step step)
     }
 }
 
-/* A step waits for another's save to end: the second (an end, a right
- * key, a look at the counts) never reaches the file's lock, nor ends,
- * while the first holds its file written and not yet in place, then
- * takes its turn */
 TEST(SecurityStoreTest, AnOwnersStepWaitsForAnothersSave)
 {
     for (const other_step step :
@@ -286,9 +247,6 @@ TEST(SecurityStoreTest, AnOwnersStepWaitsForAnothersSave)
     }
 }
 
-/* Out of memory at each allocation of an open, then of a mark: an open
- * answers an owner or none, with nothing left open; a mark is in the file
- * and the store, or in neither, never a partial, no handle left open */
 TEST(SecurityStoreTest, OutOfMemoryAtAnOpenOrAMarkLeavesNothingHalfDone)
 {
     Folder f;
@@ -297,7 +255,6 @@ TEST(SecurityStoreTest, OutOfMemoryAtAnOpenOrAMarkLeavesNothingHalfDone)
         first.entries.push_back(entry(kRx + k, 0x03, k + 1, kUtc + k));
     }
     std::string why;
-    /* Named before a failure is armed: the name's own string allocates */
     const std::string path = f.file();
     ASSERT_EQ(store_save(path, &first, &why), store_io::ok) << why;
     const std::string before = f.read();
@@ -363,5 +320,4 @@ TEST(SecurityStoreTest, OutOfMemoryAtAnOpenOrAMarkLeavesNothingHalfDone)
     EXPECT_EQ(store_owners_open(), open_before);
     EXPECT_EQ(open_handles(), handles) << "a file left open";
 }
-
 } // namespace

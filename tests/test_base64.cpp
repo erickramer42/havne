@@ -1,8 +1,3 @@
-// File/layer: tests/test_base64.cpp | C++17, Qt-free, every platform
-// Testing: UNIT: Base64Test (test_signals)
-//
-// core/src/base64.h by itself: RFC 4648's vectors, every length and byte
-// back as it was, and every text but the one of some bytes refused.
 
 #include <gtest/gtest.h>
 
@@ -30,7 +25,6 @@ TEST(Base64Test, EveryLengthAndByteComesBackAsItWas)
         ASSERT_TRUE(ecuio_base64_decode(text.data(), text.size(), &out)) << n;
         EXPECT_EQ(out, in) << n;
     }
-    /* every digit of the alphabet, at each place of a group */
     const std::string alphabet =
         "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     for (size_t d = 0; d < alphabet.size(); ++d) {
@@ -46,21 +40,9 @@ TEST(Base64Test, EveryLengthAndByteComesBackAsItWas)
 TEST(Base64Test, OnlyTheOneTextOfSomeBytesDecodes)
 {
     const char* const refused[] = {
-        "Zg",               /* no padding */
-        "Zg=",              /* not a multiple of 4 */
-        "Zm9vY",            /* a group cut short */
-        "Z===",             /* three pads */
-        "====",             /* nothing but padding */
-        "=g==",             /* padding first */
-        "Zg=v",             /* padding inside a group */
-        "Zg==Zg==",         /* padding before the end */
-        "Zm8=Zm8=",         /* and one pad there */
-        "Zm9v\n",           /* a line break */
-        "Zm 9",             /* a space */
-        "Zm9-",             /* the URL alphabet */
-        "Zm9_",     "Zh==", /* bits no byte takes, after one byte */
-        "Zm9=",             /* and after two */
-        "Zm9v\x80",         /* a byte past ASCII */
+        "Zg",   "Zg=",      "Zm9vY",    "Z===",     "====", "=g==",
+        "Zg=v", "Zg==Zg==", "Zm8=Zm8=", "Zm9v\n",   "Zm 9", "Zm9-",
+        "Zm9_", "Zh==",     "Zm9=",     "Zm9v\x80",
     };
     for (const char* text : refused) {
         std::vector<uint8_t> out;

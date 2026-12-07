@@ -5,7 +5,7 @@
 #          package_check.sh installs and uses what it makes
 #
 # Builds core and havne-cli from the source tree and packs them
-# (ADR-0035 section 2-4), into the out dir, for the build machine's
+# (ADR-0035), into the out dir, for the build machine's
 # architecture (<deb arch> amd64 or arm64, <arch> x86_64 or aarch64):
 #   havne-core_<version>_<deb arch>.deb             /usr: havne-cli, the
 #       static archive, the public headers, a CMake package, ecuio.pc
@@ -22,7 +22,7 @@
 #   - time: SOURCE_DATE_EPOCH (default the commit's time) for every
 #     file's time, dpkg-deb's and tar's
 #   - order, owners and modes set, never the build machine's
-# Checks: the USDT probes are in (ADR-0034 section 4), the build ID and debug
+# Checks: the USDT probes are in (ADR-0034), the build ID and debug
 # link match, no internal header ships, no file holds a build path, and
 # with GLIBC_MAX set no shipped binary needs a later GLIBC_ version.
 #
@@ -89,7 +89,7 @@ tarroot=$stage/$tarname
 cmake --install "$build" --prefix "$debroot/usr" > /dev/null
 cmake --install "$build" --prefix "$tarroot" > /dev/null
 
-# havne-cli's debug info, by build ID (ADR-0034 section 2)
+# havne-cli's debug info, by build ID (ADR-0034)
 cli=$build/cli/havne-cli
 id=$(readelf -n "$cli" | sed -n 's/^ *Build ID: *\([0-9a-f]*\)$/\1/p')
 [ "${#id}" -ge 16 ] || die "havne-cli has no GNU build ID"
@@ -111,7 +111,7 @@ readelf -SW "$stripped" | grep -q '\.debug_info' \
     && die "the stripped havne-cli still holds debug info"
 readelf -S "$stripped" | grep -q '\.gnu_debuglink' || die "havne-cli has no debug link"
 
-for f in internal.h j2534_ptypes.h j2534_surrogate.h surrogate_protocol.h signal_sets.h; do
+for f in internal.h j2534_ptypes.h j2534_surrogate.h surrogate_protocol.h; do
     [ ! -e "$debroot/usr/include/ecuio/$f" ] || die "internal header $f is in the package"
 done
 

@@ -1,7 +1,7 @@
 // File/layer: core/src/operation_run.h | internal, C++17, Qt-free, pure
 // Testing: UNIT: OperationRunTest (test_obd2); FUZZ: fuzz_operation
 //
-// A dump's run as a machine with no clock and no wire (ADR-0066 section
+// A dump's run as a machine with no clock and no wire (ADR-0066
 // 4): what to ask next, and what a reply, a silence, a cancel and a stop
 // do to it. Its caller sends the requests, times the waits and enters the
 // sessions; its sink takes the bytes.
@@ -9,8 +9,7 @@
 // The order: the first step's session is entered (and the plan's level
 // unlocked there, the caller's work), the plan's identifiers are read,
 // then each step's range is read once, a new session entered where a step
-// names another, and the identifiers are read again and held to the first
-// reading. Every data byte is handed to the sink once, in order. A flash reads its identifiers in the extended
+// names another. Every data byte is handed to the sink once, in order. A flash reads its identifiers in the extended
 // session, once, any of them may go unread, and then enters its own; a
 // recovery's reads only those its bootloader answers, in its own session.
 //
@@ -62,7 +61,6 @@ enum class run_end : uint8_t {
     refused, /* nrc says how */
     no_answer,
     bad_reply,
-    identity_changed,
     identity_unmatched, /* the caller's, before the floor */
     session_lost,       /* 7F .. 33: the unlock is gone */
     unlock_refused,     /* the caller's, through not_entered */
@@ -95,10 +93,9 @@ enum class run_stage : uint8_t {
     upload_open,
     upload_block,
     upload_exit,
-    quiet,  /* the functional 10 82, its answers not judged */
-    helper, /* a kernel read's download and start, helper_run's stage */
-    leave,  /* a kernel read's session left before the identifiers again */
-    ident_after,
+    quiet,   /* the functional 10 82, its answers not judged */
+    helper,  /* a kernel read's download and start, helper_run's stage */
+    leave,   /* a kernel read's session left, the last stage before complete */
     closing, /* the one 37 after a cancel or a fault in an upload */
     flash,   /* operation_flash.h's, the session entered and unlocked */
     done,
@@ -139,7 +136,6 @@ struct run {
     uint8_t ident_value[ECUIO_PLUGIN_MAX_IDENTS][ECUIO_DUMP_IDENT_MAX] = {};
     helper_run h;
     bool left = false;
-    bool ident_unread = false; /* a warning: the module's word is the read's */
     bool boot_only = false;    /* a recovery's: what its bootloader answers */
     uint32_t wire_max = 0; /* the most bytes one request may carry */
     uint8_t wire[kWireMost] = {};
@@ -204,8 +200,6 @@ inline void settle(run& r)
     if (r.step == p.steps.size()) {
         if (p.has_kernel && !r.left) {
             r.at = run_stage::leave;
-        } else if (r.ident < p.idents.size()) {
-            r.at = run_stage::ident_after;
         } else {
             stop(r, run_end::complete);
         }
@@ -263,7 +257,7 @@ inline void entered(run& r)
     }
 }
 
-/* The plan's session is left: the identifiers are read again in default */
+/* The plan's session is left: a kernel read ends once the leave is done */
 inline void left(run& r)
 {
     if (r.at == run_stage::leave) {
@@ -272,17 +266,23 @@ inline void left(run& r)
     }
 }
 
-/* A kernel read's after its leave, or a flash's */
+inline bool data_over(const run& r)
+{
+    const size_t steps = r.p->steps.size();
+    return r.at == run_stage::closing || r.at == run_stage::done ||
+           r.step >= steps ||
+           (r.step + 1 == steps && r.at == run_stage::upload_exit);
+}
+
+/* A flash's identifiers before its own session */
 inline bool may_go_unread(const run& r)
 {
-    return (r.at == run_stage::ident_after && r.p->has_kernel) ||
-           (r.at == run_stage::ident_before && r.p->has_flash);
+    return r.at == run_stage::ident_before && r.p->has_flash;
 }
 
 /* The identifier asked is left unread, a warning */
 inline void unread(run& r)
 {
-    r.ident_unread = true;
     r.asked = false;
     ++r.ident;
     settle(r);
@@ -332,8 +332,7 @@ inline void write_request(run& r, run_request& out)
             std::memcpy(at, r.wire, n);
             at += n;
         }
-    } else if (r.at == run_stage::ident_before ||
-               r.at == run_stage::ident_after) {
+    } else if (r.at == run_stage::ident_before) {
         *at++ = 0x22;
         at = put_be(at, r.p->idents[r.ident].did, 2);
     } else if (r.at == run_stage::upload_block) {
@@ -392,7 +391,6 @@ inline uint8_t asked_service(const run& r)
 {
     switch (r.at) {
     case run_stage::ident_before:
-    case run_stage::ident_after:
         return 0x22;
     case run_stage::read:
         return 0x23;
@@ -431,9 +429,8 @@ inline void take_helper(run& r, const uint8_t* d, size_t n)
 /* Whether the request that is out may be asked again as it is */
 inline bool may_ask_again(const run& r)
 {
-    const bool repeatable = r.at == run_stage::read ||
-                            r.at == run_stage::ident_before ||
-                            r.at == run_stage::ident_after;
+    const bool repeatable =
+        r.at == run_stage::read || r.at == run_stage::ident_before;
     return repeatable && r.asks < kAsksMost;
 }
 
@@ -449,15 +446,9 @@ void take_ident(run& r, const uint8_t* d, size_t n, Sink& sink)
         return;
     }
     const auto size = static_cast<uint8_t>(n - 3);
-    if (r.at == run_stage::ident_before) {
-        r.ident_size[r.ident] = size;
-        std::memcpy(r.ident_value[r.ident], d + 3, size);
-        sink.ident(r.ident, d + 3, size);
-    } else if (r.ident_size[r.ident] != size ||
-               std::memcmp(r.ident_value[r.ident], d + 3, size) != 0) {
-        stop(r, run_end::identity_changed);
-        return;
-    }
+    r.ident_size[r.ident] = size;
+    std::memcpy(r.ident_value[r.ident], d + 3, size);
+    sink.ident(r.ident, d + 3, size);
     ++r.ident;
     settle(r);
 }
@@ -469,7 +460,6 @@ void take_positive(run& r, const uint8_t* d, size_t n, Sink& sink)
     const step* s = r.step < r.p->steps.size() ? &r.p->steps[r.step] : nullptr;
     switch (r.at) {
     case run_stage::ident_before:
-    case run_stage::ident_after:
         take_ident(r, d, n, sink);
         return;
     case run_stage::read:

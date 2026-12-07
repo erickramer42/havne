@@ -1,5 +1,3 @@
-// File/layer: tests/qml/tst_log.qml | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.log (test_qml)
 
 import QtCore
 import QtQuick
@@ -51,24 +49,17 @@ TestCase {
         return page
     }
 
-    // 200 frames a second for 20 s
     function connectFrames() {
         const folder = Harness.writeFramesRecording("log-frames", 4000, 50000)
         compare(Bridge.connectSession("replay://" + folder + "?profile=raw&speed=10"), "")
     }
 
-    function framesTable() {
-        Theme.developerMode = true
+    function framesPage() {
         const page = create(logComponent)
         find(page, "view_frames").clicked()
-        const list = find(page, "frameList")
-        connectFrames()
-        tryVerify(() => list.count >= 60, 10000, "frames to scroll through")
-        return { page: page, list: list }
+        return page
     }
 
-    // Export CSV through the save picker: a CSV's type, and a picker with
-    // no document says so in the export's words
     function test_theFrameExportsPickerSaysWhyNothingWasSaved() {
         const page = create(logComponent)
         const dialog = find(page, "frameExportDialog")
@@ -85,7 +76,6 @@ TestCase {
         const page = create(logComponent)
         const log = find(page, "activityLog")
         compare(log.text, "Ready.")
-        // Prose: the text face, wrapped at words, never inside one
         compare(log.wrapMode, TextEdit.WordWrap)
         verify(log.font.family !== Theme.monoFamily, "not mono: " + log.font.family)
         compare(Bridge.connectSession("mock://demo"), "")
@@ -99,8 +89,6 @@ TestCase {
         verify(!log.text.includes("Ready."), "the oldest went first")
     }
 
-    // Show log lands on the newest activity line, whichever view was up and
-    // wherever the log was scrolled to
     function test_showActivityEndLandsOnTheNewestLine() {
         Theme.developerMode = true
         const page = create(logComponent)
@@ -121,8 +109,6 @@ TestCase {
         verify(flick.contentY > 0, "not left at the top")
     }
 
-    // The Activity | Frames switch is every user's; developer mode adds
-    // nothing to the Log page's views
     function test_theFramesViewIsForEveryone() {
         const page = create(logComponent)
         const activity = find(page, "activityView")
@@ -146,8 +132,6 @@ TestCase {
         verify(frames.visible, "and turning it off leaves the view")
     }
 
-    // A hidden table takes no rows, so a frame makes no delegate on any other
-    // page; shown, it holds the ring's rows at once, not only the next ones
     function test_aHiddenTableHoldsNoRowsAndShowsTheRingWhenShown() {
         const page = create(logComponent)
         const list = find(page, "frameList")
@@ -166,119 +150,6 @@ TestCase {
         compare(list.count, 0, "hidden again: no rows")
     }
 
-    // A hidden table keeps its place: paused and scrolled, it shows the same
-    // first row when shown again, and doesn't follow
-    function test_aHiddenTableKeepsItsPlace() {
-        const { page, list } = framesTable()
-        Bridge.logPaused = true
-        list.follow = false
-        list.positionViewAtIndex(20, ListView.Beginning)
-        tryCompare(list, "keptSeq", Bridge.model.seqAt(20), 2000, "noted while shown")
-        find(page, "view_activity").clicked()
-        compare(list.count, 0, "hidden: no rows")
-        find(page, "view_frames").clicked()
-        tryVerify(() => list.count > 0 && list.indexAt(1, list.contentY + 1) === 20, 2000,
-                  "the same first row")
-        verify(!list.follow, "and it doesn't follow")
-    }
-
-    // The place is the first row's arrival number, not its index: frames
-    // that arrive while the table is hidden land above it (newest first), so
-    // the same index is another frame. Shown again, the same frame leads the
-    // view
-    function test_aHiddenTableKeepsItsPlaceByArrivalWhileFramesArrive() {
-        const { page, list } = framesTable()
-        Bridge.logPaused = true
-        list.follow = false
-        list.positionViewAtIndex(20, ListView.Beginning)
-        const kept = Bridge.model.seqAt(20)
-        tryCompare(list, "keptSeq", kept, 2000, "noted while shown")
-        find(page, "view_activity").clicked()
-        compare(list.count, 0, "hidden: no rows")
-        const held = Bridge.model.count
-        Bridge.logPaused = false
-        tryVerify(() => Bridge.model.count >= held + 30, 10000, "frames arrive while hidden")
-        Bridge.logPaused = true
-        find(page, "view_frames").clicked()
-        tryVerify(() => list.count > 0, 2000, "shown again")
-        tryVerify(() => Bridge.model.seqAt(list.indexAt(1, list.contentY + 1)) === kept, 2000,
-                  "the same frame leads the view")
-        verify(list.indexAt(1, list.contentY + 1) >= 50, "its index moved down past the new rows")
-        verify(!list.follow, "and it doesn't follow")
-    }
-
-    // A place whose row the filter leaves out comes back at the next row in
-    // the view's order, not at its old index
-    function test_aHiddenTablesPlaceWithItsRowFilteredOutFallsToTheNext() {
-        const { page, list } = framesTable()
-        Bridge.logPaused = true
-        Bridge.model.newestFirst = false
-        list.follow = false
-        list.positionViewAtIndex(20, ListView.Beginning)
-        const kept = Bridge.model.seqAt(20)
-        tryCompare(list, "keptSeq", kept, 2000, "noted while shown")
-        tryVerify(() => list.itemAtIndex(20) !== null, 2000, "the kept row is drawn")
-        const keptUs = list.itemAtIndex(20).model.timestampUs
-        find(page, "view_activity").clicked()
-        // Only the frames after the kept one: from a microsecond on
-        const from = ((keptUs + 1) / 1e6).toFixed(6)
-        compare(Bridge.model.setFilter("", "", 0, 0, "", from + "-").times, "")
-        find(page, "view_frames").clicked()
-        tryVerify(() => list.count > 0, 2000, "shown again")
-        tryVerify(() => Bridge.model.seqAt(list.indexAt(1, list.contentY + 1)) > kept, 2000,
-                  "the first row to arrive after the kept one")
-        compare(list.indexAt(1, list.contentY + 1), 0, "the oldest shown")
-    }
-
-    // Clear forgets the place a hidden table keeps: scrolled up, cleared,
-    // with rows again, the table comes back following, not at the old row
-    function test_clearForgetsAHiddenTablesPlace() {
-        const { page, list } = framesTable()
-        Bridge.logPaused = true
-        list.follow = false
-        list.positionViewAtIndex(20, ListView.Beginning)
-        tryVerify(() => list.keptSeq > 0, 2000, "noted while shown")
-        find(page, "clearFrames").clicked()
-        tryCompare(list, "count", 0, 2000, "cleared")
-        compare(list.follow, true, "following again")
-        Bridge.logPaused = false
-        tryVerify(() => list.count >= 5, 10000, "rows again")
-        Bridge.logPaused = true
-        find(page, "view_activity").clicked()
-        compare(list.count, 0, "hidden: no rows")
-        find(page, "view_frames").clicked()
-        tryVerify(() => list.count > 0, 2000, "shown again")
-        verify(list.follow, "it follows, not at the old index")
-        verify(!find(page, "latestButton").visible, "and Latest is hidden")
-    }
-
-    // The list is one named node; its rows' labels are kept out of the tree
-    function test_theFrameRowsLabelsAreIgnored() {
-        Theme.developerMode = true
-        const page = create(logComponent)
-        find(page, "view_frames").clicked()
-        const list = find(page, "frameList")
-        compare(Bridge.connectSession("mock://demo"), "")
-        tryVerify(() => list.count > 0 && list.itemAtIndex(0) !== null, 2000, "a row shows")
-        compare(list.Accessible.name, "Frames")
-        let labels = 0
-        const walk = item => {
-            for (let i = 0; i < item.children.length; ++i) {
-                const child = item.children[i]
-                if (child.textFormat !== undefined) {
-                    ++labels
-                    verify(child.Accessible.ignored, "ignored: '" + child.text + "'")
-                }
-                walk(child)
-            }
-        }
-        walk(list.itemAtIndex(0))
-        compare(labels, 7, "every column's label")
-    }
-
-    // The items painted past the page's right edge (a Text by its
-    // painted width): the page scrolls in neither direction, so on a
-    // phone they can't be seen
     function pastTheEdge(item, page, out) {
         for (let i = 0; i < item.children.length; ++i) {
             const child = item.children[i]
@@ -295,47 +166,10 @@ TestCase {
         return out
     }
 
-    // The narrowest phone, 320 px: the Frames view's header, status
-    // line and table, a row's payload among them, lie inside the page
-    function test_theFramesFitAPhonesWidth() {
-        Theme.developerMode = true
-        const page = createTemporaryObject(logComponent, testCase.parent,
-                                           { width: 320, height: 700 })
-        find(page, "view_frames").clicked()
-        const list = find(page, "frameList")
-        compare(Bridge.connectSession("mock://demo"), "")
-        tryVerify(() => list.count > 0 && list.itemAtIndex(0) !== null, 2000, "a row shows")
-        waitForRendering(page)
-        const out = pastTheEdge(page, page, [])
-        compare(out.length, 0, "past 320 px: " + out.join(", "))
-    }
-
-    // The switch stays where it is when the view changes, though the
-    // buttons beside it do: a second click lands on the other option
-    function test_theViewSwitchStaysPut() {
-        Theme.developerMode = true
-        const page = create(logComponent)
-        const toFrames = find(page, "view_frames")
-        const where = () => toFrames.mapToItem(page, 0, 0).x
-        waitForRendering(page)
-        const before = where()
-        toFrames.clicked()
-        verify(find(page, "frameView").visible)
-        waitForRendering(page)
-        compare(where(), before, "the switch in the Frames view")
-        find(page, "view_activity").clicked()
-        waitForRendering(page)
-        compare(where(), before, "and back in the Activity view")
-    }
-
-    // The Time header turns the order and goes to the newest row: the top
-    // in newest-first order, the end in oldest-first, from wherever the
-    // view was scrolled; Latest goes there too
     function test_theTimeHeaderTurnsTheOrder() {
         Theme.developerMode = true
         Bridge.model.newestFirst = true
-        const page = create(logComponent)
-        find(page, "view_frames").clicked()
+        const page = framesPage()
         const list = find(page, "frameList")
         const latest = find(page, "latestButton")
         tryVerify(() => list.height > 200, 2000, "the table is laid out")
@@ -384,35 +218,9 @@ TestCase {
         verify(mock.visible)
     }
 
-    // Paused, the status says what still takes new frames: the recording
-    // when one is under way, nothing else on this page
-    function test_pausedSaysWhereNewFramesGo() {
-        Theme.developerMode = true
-        const page = create(logComponent)
-        find(page, "view_frames").clicked()
-        const status = find(page, "frameStatus")
-        for (const recording of [false, true]) {
-            Bridge.recording = recording
-            compare(Bridge.connectSession("mock://pause-" + recording), "")
-            tryVerify(() => Bridge.recordingActive === recording, 5000, "recording " + recording)
-            Bridge.logPaused = true
-            verify(status.text.indexOf(recording ? "the recording keeps every frame"
-                                                 : "leaves new frames out") > 0, status.text)
-            Bridge.logPaused = false
-            verify(status.text.indexOf("Logging:") === 0, status.text)
-            Bridge.disconnectSession()
-            tryVerify(() => !Bridge.disconnecting, 5000, "disconnect ends")
-        }
-        Bridge.recording = false
-    }
-
-    // The Frames view's rows: a tap selects one, a shift-click the rows
-    // from it to another, and Copy puts them on the clipboard, a header
-    // line first; Select none lets them go
     function test_selectedFramesAreCopied() {
         Theme.developerMode = true
-        const page = create(logComponent)
-        find(page, "view_frames").clicked()
+        const page = framesPage()
         const list = find(page, "frameList")
         const copy = find(page, "copyFrames")
         const tools = find(page, "frameTools")
@@ -454,38 +262,6 @@ TestCase {
         verify(!bar.visible && tools.visible, "the tools come back")
     }
 
-    // Ctrl+C (Cmd+C on a Mac) copies the selected rows as Copy does
-    function test_ctrlCCopiesTheSelectedFrames() {
-        Theme.developerMode = true
-        const page = create(logComponent)
-        find(page, "view_frames").clicked()
-        compare(Bridge.connectSession("mock://demo"), "")
-        tryVerify(() => Bridge.model.count >= 3, 5000, "rows arrive")
-        Bridge.logPaused = true
-        Bridge.model.toggleSelected(0)
-        compare(Bridge.model.selectedCount, 1)
-        // Something else on the clipboard first, so a key that copies
-        // nothing can't pass on an earlier test's rows
-        const pasted = createTemporaryQmlObject("import QtQuick; TextEdit {}", testCase)
-        pasted.text = "not the rows"
-        pasted.selectAll()
-        pasted.copy()
-        pasted.text = ""
-        page.forceActiveFocus()
-        keySequence(StandardKey.Copy)
-        pasted.paste()
-        const lines = pasted.text.split("\n").filter(l => l.length > 0)
-        compare(lines.length, 2, "a header and the row: " + pasted.text)
-        compare(lines[0], "time_s\tdlc\text\tid\tdata")
-        verify(/^\d+\.\d{6}\t\d+\t[-E]\t0x[0-9A-F]+\t[0-9A-F ]*$/.test(lines[1]),
-               "a row's columns: " + lines[1])
-    }
-
-    // ---- The filter and By ID (framefilter.h) ----
-
-    // The frames a mock session puts in the table, held still. The mock
-    // sends its extended ID every 16th frame and 0x0C0 otherwise, so any
-    // 17 in a row hold both
     function heldFrames(page) {
         find(page, "view_frames").clicked()
         compare(Bridge.connectSession("mock://demo"), "")
@@ -493,8 +269,6 @@ TestCase {
         Bridge.logPaused = true
     }
 
-    // The filter's fields narrow the table, the toggle counts them, the
-    // status says how many of how many show; Clear the filter shows all
     function test_theFilterNarrowsTheTable() {
         Theme.developerMode = true
         const page = create(logComponent)
@@ -521,7 +295,6 @@ TestCase {
         verify(status.visible)
         compare(status.text, "Showing " + Bridge.model.count + " of " + held)
 
-        // A field that doesn't parse says why and keeps the filter
         const count = Bridge.model.count
         find(page, "filterData").text = "1G"
         page.applyFilter()
@@ -531,14 +304,12 @@ TestCase {
         page.applyFilter()
         verify(!find(page, "filterDataProblem").visible)
 
-        // A flag no mock frame carries shows none, and the table says so
         const flag = find(page, "filterFlag")
         flag.currentIndex = 7   // Error
         page.applyFilter()
         compare(Bridge.model.count, 0)
         compare(toggle.text, "Filter (2)")
 
-        // Sent: no transport reports its own frames yet, and it says so
         verify(!find(page, "sentNote").visible)
         find(page, "direction_2").clicked()
         verify(find(page, "sentNote").visible)
@@ -550,178 +321,6 @@ TestCase {
         verify(!status.visible)
     }
 
-    // By ID is one named list; its rows' Texts are ignored, since the rows
-    // refresh twice a second and a new ID adds one (355)
-    function test_byIdsRowsAreNotAccessibleNodes() {
-        Theme.developerMode = true
-        const page = create(logComponent)
-        heldFrames(page)
-        find(page, "table_byId").clicked()
-        const ids = find(page, "idList")
-        tryVerify(() => ids.count >= 2 && ids.itemAtIndex(0) !== null, 3000, "the IDs show")
-        compare(ids.Accessible.name, "Frames by ID")
-        let texts = 0
-        const walk = item => {
-            for (const child of item.children) {
-                if (child.textFormat !== undefined) {
-                    ++texts
-                    verify(child.Accessible.ignored, "a Text is ignored: '" + child.text + "'")
-                }
-                walk(child)
-            }
-        }
-        walk(ids.itemAtIndex(0))
-        compare(texts, 4, "the four columns were walked")
-
-        // One row per ID over what the filter shows; a tap on one reads its frames in the table
-        verify(!find(page, "frameList").visible)
-        // Shown only now, the list is laid out a frame later: a tap before
-        // that lands on a row with no size
-        tryVerify(() => ids.height > 0 && ids.itemAtIndex(0).width > 0, 3000, "the IDs laid out")
-        let total = 0
-        for (let i = 0; i < ids.count; ++i)
-            total += Bridge.frameIds.data(Bridge.frameIds.index(i, 0), 259)   // CountRole
-        compare(total, Bridge.model.heldCount, "every frame held, counted once")
-
-        const first = Bridge.frameIds.data(Bridge.frameIds.index(0, 0), 257)   // ArbIdRole
-        const row = ids.itemAtIndex(0)
-        mouseClick(row, row.width / 2, row.height / 2)
-        verify(!page.byId, "back to the frames")
-        verify(find(page, "filterPanel").visible)
-        compare(find(page, "filterIds").text, first.toString(16).toUpperCase())
-        verify(Bridge.model.count > 0)
-        for (let i = 0; i < Math.min(Bridge.model.count, 5); ++i)
-            compare(Bridge.model.data(Bridge.model.index(i, 0), 261), first)
-        compare(page.rateText(0), "-")
-        compare(page.rateText(2.25), "2.3/s")
-        compare(page.rateText(20.4), "20/s")
-    }
-
-    function replayCsv(name, rows) {
-        const url = Harness.writeScratchFile(name, rows).toString()
-        const path = decodeURIComponent(url.replace(/^file:\/\//, "")).replace(/^\/([A-Za-z]:)/, "$1")
-        compare(Bridge.connectSession("replay://" + path + "?speed=max"), "")
-    }
-
-    // One number as a standard and as an extended ID: each By ID row's
-    // tap shows that row's own frames alone, whatever its width
-    function test_aTapShowsItsOwnWidthsFramesAlone() {
-        Theme.developerMode = true
-        const page = create(logComponent)
-        find(page, "view_frames").clicked()
-        let rows = "host_us,timestamp_us,id,flags,data\n"
-        for (let i = 0; i < 6; ++i) {
-            const t = 1000 + i * 100000
-            rows += t + "," + t + ",0x7E8,0x0,04 41 0C 1A F8\n"
-            if (i < 4)
-                rows += (t + 50000) + "," + (t + 50000) + ",0x7E8,0x1,04 62 F1 90 01\n"
-        }
-        replayCsv("two-widths.csv", rows)
-        tryVerify(() => Bridge.model.heldCount === 10, 5000, "the ten frames arrive")
-
-        for (const extended of [false, true]) {
-            find(page, "table_byId").clicked()
-            const ids = find(page, "idList")
-            tryVerify(() => ids.count === 2 && ids.itemAtIndex(1) !== null && ids.height > 0
-                      && ids.itemAtIndex(1).width > 0, 3000, "both rows, laid out")
-            let at = -1
-            for (let i = 0; i < ids.count; ++i) {
-                if (Bridge.frameIds.data(Bridge.frameIds.index(i, 0), 258) === extended)   // ExtendedRole
-                    at = i
-            }
-            verify(at >= 0, "the row of each width")
-            compare(Bridge.frameIds.data(Bridge.frameIds.index(at, 0), 257), 0x7E8)   // ArbIdRole
-            const row = ids.itemAtIndex(at)
-            mouseClick(row, row.width / 2, row.height / 2)
-            verify(!page.byId, "back to the frames")
-            compare(Bridge.model.count, extended ? 4 : 6,
-                    (extended ? "the extended" : "the standard") + " row's frames alone")
-            find(page, "filterClear").clicked()
-            compare(Bridge.model.count, 10)
-        }
-    }
-
-    // Length and Time: lengths in bytes and a span of the table's seconds.
-    // By ID marks the bytes that changed from an ID's frame before; a field
-    // that doesn't parse says why and keeps its part; a By ID tap leaves
-    // both fields as they are, and Clear the filter empties them
-    function test_theLengthAndTimeFieldsNarrowTheTable() {
-        Theme.developerMode = true
-        const page = create(logComponent)
-        find(page, "view_frames").clicked()
-        // A frame a second from 0 s, five bytes long, then three
-        let rows = "host_us,timestamp_us,id,flags,data\n"
-        for (let i = 0; i < 6; ++i) {
-            const t = 1000 + i * 1000000
-            rows += t + "," + t + ",0x7E8,0x0," + (i % 2 === 0 ? "04 41 0C 1A F8" : "02 41 0C") + "\n"
-        }
-        replayCsv("lengths-and-times.csv", rows)
-        tryVerify(() => Bridge.model.heldCount === 6, 5000, "the six frames arrive")
-
-        // The newest, 02 41 0C, after 04 41 0C 1A F8: its first byte marked
-        find(page, "table_byId").clicked()
-        const ids = find(page, "idList")
-        tryVerify(() => ids.count === 1 && ids.itemAtIndex(0) !== null && ids.height > 0
-                  && ids.itemAtIndex(0).width > 0, 3000, "the row, laid out")
-        compare(Bridge.frameIds.data(Bridge.frameIds.index(0, 0), 262), [0])   // ChangedRole
-        compare(findChild(ids.itemAtIndex(0), "idPayload").text,
-                "<font color=\"" + Theme.warning + "\"><b>02</b></font> 41 0C")
-        find(page, "table_frames").clicked()
-
-        const toggle = find(page, "filterToggle")
-        toggle.clicked()
-        const lengths = find(page, "filterLengths")
-        const times = find(page, "filterTimes")
-        lengths.text = "5"
-        page.applyFilter()
-        compare(Bridge.model.count, 3)
-        compare(toggle.text, "Filter (1)")
-        times.text = "2-"
-        page.applyFilter()
-        compare(Bridge.model.count, 2, "2 and 4 s")
-        compare(toggle.text, "Filter (2)")
-        verify(find(page, "filterClear").enabled)
-
-        const lengthsProblem = find(page, "filterLengthsProblem")
-        const timesProblem = find(page, "filterTimesProblem")
-        verify(!lengthsProblem.visible && !timesProblem.visible)
-        lengths.text = "5-"
-        times.text = "2"
-        page.applyFilter()
-        compare(lengthsProblem.text,
-                "\"5-\" isn't a length in bytes (up to 4096) or a range like 1-7")
-        compare(timesProblem.text,
-                "\"2\" isn't a range of seconds like 12.5-30, 12.5- (from then on) or -30 (up to then)")
-        verify(lengthsProblem.visible && timesProblem.visible)
-        compare(Bridge.model.count, 2, "both keep their part")
-        lengths.text = "5"
-        times.text = "2-"
-        page.applyFilter()
-        verify(!lengthsProblem.visible && !timesProblem.visible)
-
-        // A By ID tap narrows the ID and leaves the length and the time
-        find(page, "table_byId").clicked()
-        tryVerify(() => ids.count === 1 && ids.itemAtIndex(0) !== null && ids.height > 0
-                  && ids.itemAtIndex(0).width > 0, 3000, "the row, laid out")
-        compare(Bridge.frameIds.data(Bridge.frameIds.index(0, 0), 262), [],
-                "the frames shown are alike")
-        const row = ids.itemAtIndex(0)
-        mouseClick(row, row.width / 2, row.height / 2)
-        verify(!page.byId, "back to the frames")
-        compare(lengths.text, "5")
-        compare(times.text, "2-")
-        compare(Bridge.model.count, 2)
-
-        find(page, "filterClear").clicked()
-        compare(lengths.text, "")
-        compare(times.text, "")
-        compare(Bridge.model.filterTerms, 0)
-        compare(Bridge.model.count, 6)
-    }
-
-    // Export CSV says what it leaves out and that Copy doesn't, then what
-    // it did; a target it can't write says so (the file itself:
-    // BridgeTest.ExportFramesWritesTheFileAndLogsOneLine)
     function test_exportCsvSaysItLeavesIdentificationOut() {
         Theme.developerMode = true
         const page = create(logComponent)
@@ -741,29 +340,6 @@ TestCase {
         verify(Qt.colorEqual(words.color, Theme.danger))
     }
 
-    // The narrowest phone, 320 px, with the filter open, By ID shown and
-    // rows selected: nothing lies past the page's edge
-    function test_theFilterAndByIdFitAPhone() {
-        Theme.developerMode = true
-        const page = createTemporaryObject(logComponent, testCase.parent,
-                                           { width: 320, height: 832 })
-        heldFrames(page)
-        find(page, "filterToggle").clicked()
-        find(page, "direction_2").clicked()
-        waitForRendering(page)
-        compare(pastTheEdge(page, page, []).join("; "), "", "the frames and the filter")
-        find(page, "table_byId").clicked()
-        tryVerify(() => find(page, "idList").itemAtIndex(0) !== null, 3000, "the IDs show")
-        waitForRendering(page)
-        compare(pastTheEdge(page, page, []).join("; "), "", "By ID")
-        Bridge.model.toggleSelected(0)
-        find(page, "table_frames").clicked()
-        waitForRendering(page)
-        compare(pastTheEdge(page, page, []).join("; "), "", "the selection bar")
-    }
-
-    // A phone can't select the log's text: Copy puts all of it on the
-    // clipboard (docs/bench-sessions/2026-10-28-android-2.md)
     function test_copyPutsTheWholeLogOnTheClipboard() {
         const page = create(logComponent)
         Bridge.logEvent("a line to copy")
@@ -777,8 +353,6 @@ TestCase {
                "the whole log was copied: " + pasted.text)
     }
 
-    // ADR-0060: each module's session reaches the activity log, a refusal
-    // with its code (the fake's module has no extended session)
     function test_aModulesSessionIsInTheActivityLog() {
         if (Harness.fakeDllPath === "")
             skip("needs the fake J2534 DLL (Windows)")

@@ -1,5 +1,5 @@
 // File/layer: app/qml/SettingsAdapter.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.settings, QmlTest.phone_* (test_qml)
+// Testing: QML: QmlTest.settings, QmlTest.phone* (test_qml)
 // The adapter list and the presets: one part of SettingsPage, which holds the state
 
 import QtQuick
@@ -262,7 +262,7 @@ ColumnLayout {
                 // from the list above or types a WiFi adapter's
                 // address (core's refusal says so)
                 { name: "elm327", uri: "elm327://", label: qsTr("elm327:// (type an address)"), hint: "" },
-                // WiFi adapters aren't listed (ADR-0026's appendix
+                // WiFi adapters aren't listed (ADR-0026
                 // "WiFi over TCP"): the two common addresses, so a
                 // phone needn't type one
                 { name: "wifi_obdx", uri: "elm327://192.168.4.1:23",

@@ -25,17 +25,20 @@
 #   --b-args adds ARGS (split as a shell would) to B's command alone, so
 #   one tree runs against itself with an option: `bench_ab.py -n 7 build
 #   build load --b-args "--conditions largest"` is the bridge's load run
-#   with the largest condition set attached (ADR-0063 section 3).
+#   with the largest condition set attached (ADR-0063).
 #   N is 5 by default. The trees are build trees with the bench targets
 #   built (Release); each run's raw output and a CSV
-#   of every figure go to Testing/bench-ab/<stamp>/.
+#   of every figure go to bench-ab/<stamp>/ under $HAVNE_LOGS (default
+#   the temp folder's havne-logs/).
 
 import os
 import re
 import shlex
+import shutil
 import statistics
 import subprocess
 import sys
+import tempfile
 import time
 
 
@@ -111,6 +114,15 @@ def parse_timing(text, seconds):
     return out
 
 
+def new_out_dir():
+    runs = os.path.join(os.environ.get("HAVNE_LOGS") or os.path.join(tempfile.gettempdir(), "havne-logs"),
+                        "bench-ab")
+    for old in os.listdir(runs) if os.path.isdir(runs) else []:
+        if time.time() - os.path.getmtime(os.path.join(runs, old)) > 14 * 86400:
+            shutil.rmtree(os.path.join(runs, old), ignore_errors=True)
+    return os.path.join(runs, time.strftime("%Y%m%d-%H%M%S"))
+
+
 def usage():
     for line in open(__file__, encoding="utf-8"):
         if not line.startswith("#"):
@@ -149,7 +161,7 @@ def main():
     else:
         cmds = [[exe(t, "bench_timing"), str(seconds)] for t in trees]
     cmds[1] += b_args
-    out_dir = os.path.join("Testing", "bench-ab", time.strftime("%Y%m%d-%H%M%S"))
+    out_dir = new_out_dir()
     os.makedirs(out_dir, exist_ok=True)
     figures = [{}, {}]
     for i in range(n):
