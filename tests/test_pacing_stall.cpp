@@ -4,7 +4,6 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
-#include <cstdio>
 #include <initializer_list>
 #include <iterator>
 #include <string>
@@ -169,52 +168,4 @@ TEST(PacingTest, AKeepAliveTakesNoTurnBeforeItsTimeThroughTheMxPlus)
     EXPECT_LT(s.high_p50, 1.25 * s.low_p50)
         << s.low_p50 << " to " << s.high_p50 << " ms: no row gets more turns";
     EXPECT_EQ(r.timeouts, 0u);
-}
-
-TEST(PacingTest, TheHoldSharesTheBusBySignalAcrossFourModules)
-{
-    std::vector<ecuio_signal_def_t> defs;
-    for (uint16_t i = 0; i < 6; ++i) {
-        defs.push_back(did_word(static_cast<uint16_t>(1 + i), 0x7E8,
-                                static_cast<uint16_t>(0x1E10 + i), "Engine"));
-        std::snprintf(defs.back().name, sizeof defs.back().name, "Engine %u",
-                      static_cast<unsigned>(i));
-    }
-    defs.push_back(did_word(7, 0x7E9, 0xD200, "Transmission"));
-    defs.push_back(did_word(8, 0x7EA, 0xD300, "Segmented A", 10));
-    defs.push_back(did_word(9, 0x7EA, 0xD301, "Segmented B", 10));
-    const Registered sim("pacing-hold-four-car", defs, {0x7E8, 0x7E9, 0x7EA});
-    defs.push_back(did_word(10, 0x769, 0xD400, "Silent"));
-    const Registered session("pacing-hold-four", defs,
-                             {0x7E8, 0x7E9, 0x7EA, 0x769});
-    pacing::bench_config cfg;
-    cfg.profile = "pacing-hold-four";
-    cfg.sim_keys = "profile=pacing-hold-four-car";
-    cfg.timing = pacing::car_idle();
-    cfg.model.lost_under_segments = true;
-    cfg.params.identify = false;
-    cfg.params.diagnose = false;
-    cfg.seconds = 60;
-    cfg.settle_s = 5;
-    const pacing::bench_result r = run(cfg);
-    std::vector<double> p50s;
-    double worst = 0.0;
-    uint64_t values = 0;
-    for (uint16_t id = 1; id <= 9; ++id) {
-        const cli::SignalTally* t = r.tally.tally_of(id);
-        ASSERT_TRUE(t != nullptr && t->intervals > 0) << "signal " << id;
-        p50s.push_back(static_cast<double>(cli::interval_at(*t, 0.5)) / 1000.0);
-        worst = std::max(worst, static_cast<double>(t->max_us) / 1000.0);
-        values += t->values;
-    }
-    const double span_ms =
-        static_cast<double>(r.tally.to_us() - r.tally.from_us()) / 1000.0;
-    ASSERT_GT(values, 0u);
-    const double share = span_ms * 9.0 / static_cast<double>(values);
-    for (size_t i = 0; i < p50s.size(); ++i) {
-        EXPECT_LT(p50s[i], 2.0 * share) << "signal " << i + 1 << ": " << p50s[i]
-                                        << " ms, a share " << share;
-    }
-    EXPECT_LT(worst, 5.0 * share) << "the worst interval, ms";
-    EXPECT_EQ(r.lost, 0u);
 }

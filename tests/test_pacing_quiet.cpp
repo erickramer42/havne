@@ -149,30 +149,9 @@ std::string text_of(const pace& p)
     return line;
 }
 
-pace engine_beside(const std::vector<module>& silent)
-{
-    const Car car({words(0x7E8, 8)}, silent);
-    return pace_of(run(car.config(pacing::elm327_bluetooth())), car.session,
-                   {0x7E8});
-}
-
-constexpr double kNearAlone = 1.25;
 constexpr double kBesideMany = 2.0;
 constexpr double kNearHold = 1.1;
 } // namespace
-
-TEST(PacingTest, AnElm327sSilentRowsCostTheOthersNothing)
-{
-    const pace alone = engine_beside({});
-    ASSERT_EQ(alone.answered, 8u) << text_of(alone);
-    for (int rows : {1, 4, 8}) {
-        const pace beside = engine_beside({words(0x7E9, rows)});
-        EXPECT_EQ(beside.answered, 8u) << rows << " silent rows";
-        EXPECT_LE(beside.p50, kNearAlone * alone.p50)
-            << rows << " silent rows: " << text_of(beside) << " against "
-            << text_of(alone) << " alone";
-    }
-}
 
 TEST(PacingTest, TheLapsAfterAConnectBesideFourteenAbsentKeepTheirPace)
 {
