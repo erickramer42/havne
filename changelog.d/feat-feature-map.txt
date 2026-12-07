@@ -1,0 +1,2 @@
+### Added
+- A committed map of every page and control of the app (app/feature_map.json) under the names a user gives them, with the QML file and objectName that qtdrive finds each by, and a test that fails when the QML and the map disagree (scripts/feature_map.py).
