@@ -29,6 +29,7 @@
 #include "link_health.h"
 #include "j2534_clock.h"
 #include "j2534_transport.h"
+#include "j2534_pick.h"
 #include "uri_query.h"
 #include "error_detail.h"
 #include "host_clock.h"
@@ -196,7 +197,8 @@ ecuio_status_t resolve_uri(const char* uri, ecuio_j2534_device_t* dev)
             ecuio_detail_set("no J2534 adapter is installed");
             return ECUIO_ERR_NO_TRANSPORT;
         }
-        *dev = devices[0];   /* first device: documented default */
+        *dev = devices[ecuio_j2534_pick(devices, count, "",
+                                        ecuio_j2534_native_arch())];
         ecuio_j2534_free_devices(devices);
         return ECUIO_OK;
     }
@@ -229,13 +231,11 @@ ecuio_status_t resolve_uri(const char* uri, ecuio_j2534_device_t* dev)
         ecuio_detail_set("couldn't list the installed J2534 adapters");
         return st;
     }
-    bool matched = false;
-    for (uint32_t i = 0; i < count; ++i) {
-        if (_stricmp(devices[i].vendor_name, selector) == 0) {
-            *dev = devices[i];
-            matched = true;
-            break;
-        }
+    const int at = ecuio_j2534_pick(devices, count, selector,
+                                    ecuio_j2534_native_arch());
+    const bool matched = at >= 0;
+    if (matched) {
+        *dev = devices[at];
     }
     ecuio_j2534_free_devices(devices);
     if (!matched) {

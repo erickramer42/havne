@@ -109,43 +109,6 @@ CASE_ROW(session_holds, a_session_holds_the_part_and_free_waits_for_it,
     EXPECT_EQ(part->plugin_id, "talker") << "a holder's copy lives on";
 }
 
-CASE_ROW(session_holds,
-         a_forgotten_part_lives_in_its_session_and_data_keeps_none, no_fixture)
-{
-    const size_t before = ecuio_conversation_kept();
-    Plugin p = load_packed(Made{}.json());
-    ASSERT_NE(p, nullptr) << ecuio_last_error_detail();
-    char name[64] = {};
-    ASSERT_EQ(ecuio_plugin_register(p.get(), 0, name, sizeof name), ECUIO_OK);
-    ASSERT_EQ(ecuio_plugin_register(p.get(), 0, nullptr, 0), ECUIO_OK);
-    EXPECT_EQ(ecuio_conversation_kept(), before + 1) << "one entry a set";
-    ecuio_session_t* s = nullptr;
-    ASSERT_EQ(ecuio_session_create(uri_of(name).c_str(), &s), ECUIO_OK)
-        << ecuio_last_error_detail();
-    ASSERT_EQ(ecuio_session_start(s), ECUIO_OK);
-    ecuio_conversation_forget(set_of(name));
-    EXPECT_EQ(ecuio_conversation_of(set_of(name)), nullptr);
-    ASSERT_NE(s->conversation, nullptr);
-    EXPECT_EQ(s->conversation->plugin_id, "talker");
-    ecuio_session_destroy(s);
-
-    Made data;
-    data.format = "1";
-    data.tiers = R"(["data"])";
-    data.has_group = false;
-    data.has_binary = false;
-    Plugin plain = load_packed(data.json());
-    ASSERT_NE(plain, nullptr) << ecuio_last_error_detail();
-    char plain_name[64] = {};
-    ASSERT_EQ(
-        ecuio_plugin_register(plain.get(), 0, plain_name, sizeof plain_name),
-        ECUIO_OK);
-    EXPECT_EQ(ecuio_conversation_kept(), before);
-    ASSERT_EQ(ecuio_session_create(uri_of(plain_name).c_str(), &s), ECUIO_OK)
-        << ecuio_last_error_detail();
-    EXPECT_EQ(s->conversation, nullptr);
-    ecuio_session_destroy(s);
-}
 } // namespace
 
 TEST(ConversationRegistryTest, ASessionHoldsThePartAndFreeWaitsForIt)

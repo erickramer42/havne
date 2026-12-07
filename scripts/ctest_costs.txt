@@ -24,7 +24,7 @@ CliWriteTest.TheWritesRunThroughTheFakeFlash 27
 QmlTest.settings_devices 25
 J2534HoldTest.AModuleWakingLateIsReadAtItsNextStepOrByTheHoldsProbe 20
 QmlTest.recordings_cursors 19
-TidyRatchetTest.SelfTest 17
+ShellScriptsTest.SelfTest 17
 QmlTest.settings_own 16
 QmlTest.recordings_panes 16
 QmlTest.settings_listobdb 16

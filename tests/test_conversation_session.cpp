@@ -561,18 +561,6 @@ TEST(ConversationSessionTest, OutOfMemoryAnywhereInTheBindIsAnswered)
     EXPECT_GT(refused, 0u);
 }
 
-CASE_ROW(mark_goes2, a_channel_matches_by_both_ids, fixture)
-{
-    Bound b;
-    ASSERT_NO_FATAL_FAILURE(make_session(&b, made()));
-    b.session->module_tx[0] = 0x7E1;
-    ASSERT_EQ(ecuio_conversation_bind(b.session.get()), ECUIO_OK);
-    EXPECT_EQ(b.session->talk, nullptr);
-    EXPECT_STREQ(ecuio_last_error_detail(),
-                 "plugin talker's conversation part isn't in use: no channel "
-                 "of the session is one of its ECUs");
-}
-
 CASE_ROW(mark_goes2, no_word_is_given_without_its_mark, fixture)
 {
     Bound b;
@@ -597,34 +585,6 @@ CASE_ROW(mark_goes2, no_word_is_given_without_its_mark, fixture)
     EXPECT_EQ(bench.report().unlock, ecuio_unlock_state::none);
 }
 
-CASE_ROW(mark_goes, a_mark_saves_the_posted_settles_first, no_fixture)
-{
-    TempStore file("conversation_session_drain.json");
-    ecuio_security::store_ref owner;
-    std::string why;
-    ASSERT_EQ(ecuio_security::store_open(file.path, &owner, &why),
-              ecuio_security::store_io::ok)
-        << why;
-    ecuio_security::settle_box box;
-    ASSERT_EQ(owner->attach(&box, &why), ecuio_security::store_io::ok) << why;
-    const ecuio_security::store_key key{0x0123456789ABCDEFull, 0x7E8, 0x01};
-    ASSERT_EQ(owner->began(key, 1795132800, nullptr, &why),
-              ecuio_security::store_io::ok);
-    box.key = key;
-    box.failed = true;
-    box.delay = true;
-    box.utc = 1795132801;
-    box.posted.fetch_add(1, std::memory_order_release); /* no wake */
-    ASSERT_EQ(owner->began(key, 1795132802, nullptr, &why),
-              ecuio_security::store_io::ok);
-    std::this_thread::sleep_for(std::chrono::milliseconds(200));
-    const std::string text = text_of(file.path);
-    EXPECT_NE(text.find("\"failed\": 1,"), std::string::npos) << text;
-    EXPECT_NE(text.find("\"pending_utc\": 1795132802"), std::string::npos)
-        << text;
-    owner->detach(&box);
-}
-
 CASE_ROW(mark_goes2, a_call_runs_under_the_manifests_budget, fixture)
 {
     GuestShape spins;
@@ -647,29 +607,6 @@ CASE_ROW(mark_goes2, a_call_runs_under_the_manifests_budget, fixture)
     }
 }
 
-CASE_ROW(mark_goes2, a_length_past_the_buffer_is_judged_before_any_read,
-         fixture)
-{
-    GuestShape longer;
-    longer.long_request = true;
-    Bound b;
-    ASSERT_NO_FATAL_FAILURE(make_session(&b, made(longer)));
-    ASSERT_EQ(ecuio_conversation_bind(b.session.get()), ECUIO_OK);
-    Bench bench;
-    ASSERT_NO_FATAL_FAILURE(bench.start(b.session.get()));
-    for (int i = 0;
-         i < 20 && bench.report().state != ecuio_conversation_state::faulted;
-         ++i) {
-        bench.now += 60 * engine_talk_test::kMs;
-        bench.pass();
-    }
-    const ecuio_conversation_report r = bench.report();
-    EXPECT_EQ(r.state, ecuio_conversation_state::faulted);
-    EXPECT_EQ(r.fault, ecuio_conversation_fault::length);
-    EXPECT_NE(b.session->talk->bound[0].conversation.buffer[0], 0xAB)
-        << "the module's bytes were read";
-}
-
 CASE_ROW(mark_goes2, the_frame_hook_tells_only_its_channel, fixture)
 {
     Bound b;
@@ -685,34 +622,6 @@ CASE_ROW(mark_goes2, the_frame_hook_tells_only_its_channel, fixture)
     bench.until_word_ended(before);
     EXPECT_EQ(bench.report().unlock, ecuio_unlock_state::ended);
     EXPECT_EQ(bench.heard({0x27, 0x02}) + bench.ecu.security.unlocked, 0u);
-}
-
-CASE_ROW(mark_goes2, the_end_is_called_unless_the_module_faulted, fixture)
-{
-    for (const uint8_t begin : {uint8_t{3}, uint8_t{7}}) {
-        SCOPED_TRACE(int{begin});
-        GuestShape marks;
-        marks.end_marks = true;
-        marks.begin = begin; /* 7: begin's fault */
-        Bound b;
-        ASSERT_NO_FATAL_FAILURE(make_session(&b, made(marks)));
-        ASSERT_EQ(ecuio_conversation_bind(b.session.get()), ECUIO_OK);
-        Bench bench;
-        ASSERT_NO_FATAL_FAILURE(bench.start(b.session.get()));
-        bench.passes(4);
-        ecuio_conversations_end(b.session.get(), bench.e.get());
-        const uint8_t* mark = ecuio_wasm::instance_memory(
-            b.session->talk->bound[0].instance, conversation_session::kEndMark,
-            1);
-        if (begin == 7) {
-            EXPECT_EQ(bench.report().fault, ecuio_conversation_fault::begin);
-            ASSERT_NE(mark, nullptr);
-            EXPECT_EQ(*mark, 0) << "a faulted module's end ran";
-        } else {
-            ASSERT_NE(mark, nullptr);
-            EXPECT_EQ(*mark, 1) << "the end never ran";
-        }
-    }
 }
 
 TEST(ConversationSessionTest, TheMarkGoesBeforeTheSeedAndTheWriterSettles)

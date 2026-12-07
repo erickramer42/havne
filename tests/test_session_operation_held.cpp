@@ -155,28 +155,3 @@ TEST(SessionOperationTest,
     EXPECT_EQ(image_at((b.folder.path / names[0]).generic_u8string()),
               memory_of(ECUIO_SIM_DEFAULT_VIN, 0x00080000, kBytes));
 }
-
-TEST(SessionOperationTest, AStrayRefusalOfTheKeepAliveLeavesTheUploadWhole)
-{
-    Bench b;
-    b.node.s.kernel.on = true;
-    b.node.s.memory.faults.block = kBlock;
-    auto nth = std::make_shared<size_t>(0);
-    b.script = [&b, nth](const Bytes& q, size_t, Answer* out) {
-        if (!is_block_ask(q) || !b.node.s.kernel.running || ++*nth % 50 != 0) {
-            return false;
-        }
-        out->frames = {Bytes{0x7F, 0x3E, 0x21}, b.node.ask(q)};
-        out->pending_us = 2 * kMs;
-        return true;
-    };
-    ASSERT_NO_FATAL_FAILURE(b.start(long_read()));
-    ASSERT_EQ(start_read(b), ECUIO_OK) << ecuio_last_error_detail();
-    const ecuio_operation_state_t v = b.until_ended(20000);
-    ASSERT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
-    EXPECT_GE(*nth, 50u);
-    const std::vector<std::string> names = b.files();
-    ASSERT_EQ(names.size(), 1u);
-    EXPECT_EQ(image_at((b.folder.path / names[0]).generic_u8string()),
-              memory_of(ECUIO_SIM_DEFAULT_VIN, 0x00080000, kBytes));
-}

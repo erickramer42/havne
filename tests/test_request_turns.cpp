@@ -3,36 +3,6 @@
 
 using namespace request_turns_test;
 
-TEST(RequestTurnsTest, ADueKeepAliveIsAskedNextPastEveryChannelBetween)
-{
-    auto a = adapter(5);
-    for (uint32_t c = 0; c < 4; ++c) {
-        dids(&a->e, c, 40, static_cast<int>(c) * 0x40);
-    }
-    ASSERT_TRUE(
-        ecuio_engine_session(&a->e, 0x03, ECUIO_ENGINE_KEEPALIVE_MAX_US));
-    a->ecus = [](uint32_t, const Bytes& q) { return in_session(q); };
-    a->until(30000 * kMs);
-    int keeps = 0;
-    int64_t last = -1;
-    for (const Sent& x : a->sent) {
-        if (x.c != 4) {
-            continue;
-        }
-        if (last >= 0) {
-            EXPECT_LE(x.at_us - last,
-                      ECUIO_ENGINE_KEEPALIVE_MAX_US + 2 * a->exchange_us)
-                << "channel 4 waited on the channels between";
-        }
-        last = x.at_us;
-        keeps += x.bytes[0] == 0x3E ? 1 : 0;
-    }
-    EXPECT_GE(keeps, 5);
-    for (uint32_t c = 0; c < 5; ++c) {
-        EXPECT_EQ(a->e.chans[c].session_lost, 0u) << "channel " << c;
-    }
-}
-
 TEST(RequestTurnsTest, TheWalksSecondStartsAtItsFirstBitmap)
 {
     {

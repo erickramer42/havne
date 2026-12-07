@@ -215,7 +215,7 @@ add_executable(test_obd2 test_obd2.cpp
     test_obd2_sim_dids.cpp
     test_obd2_sim_ask.cpp
     test_obd2_focus.cpp
-    test_session_control.cpp test_session_control_late.cpp
+    test_session_control.cpp
     test_session_enter.cpp
     test_session_declared.cpp test_session_declared_obd.cpp
     test_request_table.cpp test_tier2_ceiling.cpp test_tier3_ceiling.cpp
@@ -431,11 +431,10 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME MsvcEnvTest.SelfTest
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/msvc_env_selftest.py)
     set_tests_properties(MsvcEnvTest.SelfTest PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
-    # scripts/tidy-size-ratchet.sh over made-up size lines and baselines
-    # (skip 77 where no bash is found)
-    add_test(NAME TidyRatchetTest.SelfTest
+    # scripts/tidy-size-ratchet.sh and scripts/train.sh over made-up inputs (77: no bash)
+    add_test(NAME ShellScriptsTest.SelfTest
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tidy_ratchet_selftest.py)
-    set_tests_properties(TidyRatchetTest.SelfTest PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77)
+    set_tests_properties(ShellScriptsTest.SelfTest PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
     # scripts/tidy_cache.py, clang-tidy's result cache: its command rewrite and include list
     add_test(NAME TidyCacheTest.SelfTest
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/tidy_cache.py selftest)

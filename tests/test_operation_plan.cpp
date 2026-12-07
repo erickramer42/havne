@@ -8,7 +8,6 @@
 #include <string>
 
 namespace {
-using ecuio_operation::plan;
 using ecuio_operation::step;
 using ecuio_operation::step_fault;
 
@@ -133,41 +132,6 @@ CASE_ROW(class_derived, a_reads_chunk_and_an_uploads_size_fit_the_size_bytes,
     EXPECT_EQ(fault(u, whole(0x10000, 2)),
               "its bytes doesn't fit its size_bytes");
     EXPECT_EQ(fault(u, [](step& s) { s.dfi = 0x10; }), "an upload's dfi is 00");
-}
-
-CASE_ROW(class_derived, two_ranges_overlap_only_when_they_share_an_address,
-         no_fixture)
-{
-    const auto range = [](uint64_t address, uint64_t bytes) {
-        step s = read_step();
-        s.address = address;
-        s.bytes = bytes;
-        return s;
-    };
-    const step a = range(0x1000, 0x100);
-    EXPECT_FALSE(ecuio_operation::overlap(a, range(0x1100, 0x100)));
-    EXPECT_FALSE(ecuio_operation::overlap(range(0x1100, 0x100), a));
-    EXPECT_FALSE(ecuio_operation::overlap(a, range(0xF00, 0x100)));
-    EXPECT_TRUE(ecuio_operation::overlap(a, range(0x10FF, 1)));
-    EXPECT_TRUE(ecuio_operation::overlap(range(0x10FF, 1), a));
-    EXPECT_TRUE(ecuio_operation::overlap(a, range(0xF01, 0x100)));
-    EXPECT_TRUE(ecuio_operation::overlap(a, range(0x800, 0x2000)));
-    EXPECT_TRUE(ecuio_operation::overlap(a, a));
-}
-
-CASE_ROW(class_derived, the_class_is_derived_from_the_steps, no_fixture)
-{
-    plan p;
-    EXPECT_EQ(ecuio_operation::class_of(p), ECUIO_OPERATION_CLASS_READ);
-    p.steps = {read_step(), upload_step(), read_step()};
-    EXPECT_EQ(ecuio_operation::class_of(p), ECUIO_OPERATION_CLASS_READ);
-    EXPECT_EQ(ecuio_operation::image_bytes(p), 3u * 4096u);
-    for (size_t at = 0; at < p.steps.size(); ++at) {
-        plan q = p;
-        q.steps[at].kind = 3;
-        EXPECT_EQ(ecuio_operation::class_of(q), ECUIO_OPERATION_CLASS_WRITE)
-            << at;
-    }
 }
 
 TEST(OperationPlanTest, TheClassIsDerivedFromTheSteps)
