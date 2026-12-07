@@ -7,8 +7,8 @@ name: CI
 # the one the release job's CI gate reads. A merge-queue group runs the
 # same set as that push, judged against the queue's base.
 # A change to docs alone (scripts/docs_only.py's closed list of paths,
-# judged from the diff) runs only the scope job, which checks the docs'
-# links; every other job is skipped and the run still ends green.
+# judged from the diff) runs the scope job, which checks the docs' links,
+# and cited-tests; every other job is skipped and the run ends green.
 on:
   push:
     branches: [main]

@@ -28,7 +28,7 @@ simulator smoke, `-f vs_build=true` `build-vs`, `-f coverage=true`
 `win-coverage`. `-f macos_repeat='<ctest regex>'` (with
 `macos_repeat_count`) has `macos-build` rerun matching tests until one fails.
 
-**A change to docs alone runs only the `scope` job.** `scope` diffs a PR from
+**A change to docs alone runs only the `scope` and `cited-tests` jobs.** `scope` diffs a PR from
 its merge-base and asks `scripts/docs_only.py` whether every changed path is
 on its closed list: the top-level `README.md`, `CHANGELOG.md`,
 `CONTRIBUTING.md`, `SECURITY.md` and `CODE_OF_CONDUCT.md`, Markdown under
@@ -41,7 +41,7 @@ manual run on `main` or with `all=true`. `verify_scope.py`'s table for
 `verify.sh --changed` is wider; `DocsOnlyTest.SelfTest` holds everything
 `docs_only.py` accepts inside it. For docs alone `scope` also checks that
 every relative link resolves (the full docs lint is local), and every other
-job is skipped by its `if`. A skipped matrix job appears under its unexpanded
+job but `cited-tests` is skipped by its `if`. A skipped matrix job appears under its unexpanded
 name, so a rule requiring a shard by name would wait forever: require
 `ci-result` or `scope`.
 
