@@ -4,6 +4,7 @@
 #include "dump_lines.h"
 #include "jsonl.h"
 #include "operation_words.h"
+#include "uri_scheme.h"
 
 #include "ecuio/core.h"
 #include "ecuio/operation.h"
@@ -165,11 +166,12 @@ inline ImageCheck check_plan_images(const std::vector<std::string>& want,
 
 inline bool car_link_uri(const char* uri, bool vcan_as_can)
 {
-    if (std::strncmp(uri, "mock://", 7) == 0 ||
-        std::strncmp(uri, "replay://", 9) == 0) {
+    const ecuio_uri_scheme_t s = uri_scheme(uri);
+    if (s.backend != 0 && (s.flags & ECUIO_URI_SCHEME_LIVE) == 0) {
         return false;
     }
-    return std::strncmp(uri, "socketcan://vcan", 16) != 0 || vcan_as_can;
+    return s.backend != ECUIO_BACKEND_SOCKETCAN ||
+           std::strncmp(uri + s.prefix_len, "vcan", 4) != 0 || vcan_as_can;
 }
 
 inline std::string own_file_words(const std::string& sha)

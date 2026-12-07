@@ -13,6 +13,7 @@
 #include "error_detail.h"
 #include "host_awake.h"
 #include "session.h"
+#include "uri_profile.h"
 
 #include <cstddef>
 #include <mutex>
@@ -105,10 +106,8 @@ void release_claim(ecuio_awake_state& a, host_awake::claim& c)
 
 bool host_awake::live_backend(uint32_t backend)
 {
-    /* The mock and a replay are desk tools and hold nothing */
-    return backend == ECUIO_BACKEND_ELM327 ||
-           backend == ECUIO_BACKEND_J2534_SURROGATE ||
-           backend == ECUIO_BACKEND_SOCKETCAN;
+    const ecuio_uri::scheme_row* r = ecuio_uri::row_of_backend(backend);
+    return r != nullptr && r->live;
 }
 
 extern "C" {

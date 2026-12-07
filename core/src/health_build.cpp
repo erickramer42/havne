@@ -10,6 +10,7 @@
 
 #include "pid_support.h" /* ecuio_service01_keyed */
 #include "scrub.h"
+#include "uri_profile.h"
 
 #include "ecuio/profile.h"
 #include "ecuio/vin.h"
@@ -70,34 +71,15 @@ const char* outcome_word(uint8_t o, bool recorded = false)
 
 const char* backend_word(uint32_t b)
 {
-    switch (b) {
-    case ECUIO_BACKEND_MOCK:
-        return "mock";
-    case ECUIO_BACKEND_J2534_SURROGATE:
-        return "j2534";
-    case ECUIO_BACKEND_REPLAY:
-        return "replay";
-    case ECUIO_BACKEND_ELM327:
-        return "elm327";
-    case ECUIO_BACKEND_SOCKETCAN:
-        return "socketcan";
-    default:
-        return "unknown";
-    }
+    const ecuio_uri::scheme_row* r = ecuio_uri::row_of_backend(b);
+    return r != nullptr ? r->word : "unknown";
 }
 
 /* A recording's backend, by its URI's scheme */
 const char* scheme_word(const std::string& uri)
 {
-    static const char* const kSchemes[] = {"mock", "j2534", "replay", "elm327",
-                                           "socketcan"};
-    const size_t end = uri.find("://");
-    for (const char* k : kSchemes) {
-        if (end != std::string::npos && uri.compare(0, end, k) == 0) {
-            return k;
-        }
-    }
-    return "unknown";
+    const ecuio_uri::scheme_row* r = ecuio_uri::row_of_uri(uri.c_str(), true);
+    return r != nullptr ? r->word : "unknown";
 }
 
 std::string hex_id(uint32_t id)

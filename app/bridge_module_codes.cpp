@@ -370,9 +370,7 @@ bool BridgeFormats::sessionOffered(const QString& uri)
     if (profileOfUri(uri) != QLatin1String("uds-generic")) {
         return false;
     }
-    const bool adapter = uri.startsWith(QLatin1String("elm327://")) ||
-                         uri.startsWith(QLatin1String("j2534://")) ||
-                         uri.startsWith(QLatin1String("socketcan://"));
+    const bool adapter = adapterUri(uri);
     const qsizetype q = uri.indexOf(QLatin1Char('?'));
     const QStringList pairs =
         q < 0 ? QStringList() : uri.mid(q + 1).split(QLatin1Char('&'));

@@ -79,6 +79,8 @@ struct BridgeFormats
     // A label as a recording folder takes it: letters, digits, space,
     // -, _ and ., trimmed, at most 40 characters, no trailing dot
     static QString folderLabel(const QString& label);
+    static ecuio_uri_scheme_t uriScheme(const QString& uri);
+    static bool adapterUri(const QString& uri);
     // Each cell's first ref the set answers to (a key def's "id:<n>" too),
     // in the cells' order, each once; file is the set's (fileOfSet)
     static std::vector<uint16_t> gaugeIds(const ecuio_signal_set_t* set,

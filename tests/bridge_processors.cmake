@@ -12,5 +12,6 @@ foreach(_name
 endforeach()
 
 # A vcan0 user: the bus is shared
-set_tests_properties(BridgeTest.ASocketCanCarLinkWaitsForConsent PROPERTIES
+set_tests_properties(BridgeTest.ASocketCanCarLinkWaitsForConsent
+    BridgeTest.ASocketCanRecordingNamesThePickedVehicle PROPERTIES
     RESOURCE_LOCK vcan0)

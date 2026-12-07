@@ -354,7 +354,7 @@ ConditionSetPtr SessionBridge::recordingConditions(const QString& uri,
                                                    QString* unused)
 {
     std::string folder8;
-    if (!uri.startsWith(QLatin1String("replay://"), Qt::CaseInsensitive) ||
+    if (uriScheme(uri).backend != ECUIO_BACKEND_REPLAY ||
         !cli::replay_folder(uri.toStdString(), &folder8)) {
         return nullptr;
     }

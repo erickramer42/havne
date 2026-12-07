@@ -3,6 +3,7 @@
 //          BridgeTest.ReadOnce* against the fake J2534 DLL's ECU
 
 #include "readonce.h"
+#include "bridgeformats.h"
 #include "bridgetext.h"
 
 #include <QJsonDocument>
@@ -230,10 +231,8 @@ QString ReadOnce::uriFor(const QString& adapterUri, const Request& r,
                          QString* why)
 {
     const QString uri = adapterUri.trimmed();
-    const QString lower = uri.toLower();
-    if (!lower.startsWith(QStringLiteral("j2534://")) &&
-        !lower.startsWith(QStringLiteral("elm327://")) &&
-        !lower.startsWith(QStringLiteral("socketcan://"))) {
+    const ecuio_uri_scheme_t scheme = BridgeFormats::uriScheme(uri);
+    if ((scheme.flags & ECUIO_URI_SCHEME_LIVE) == 0) {
         *why = QStringLiteral(
             "Read once needs an adapter: j2534://, elm327:// or socketcan://");
         return {};
@@ -268,7 +267,7 @@ QString ReadOnce::uriFor(const QString& adapterUri, const Request& r,
         // identification). On SocketCAN a profile with no channels only
         // listens and refuses the request keys, so the PID goes through
         // obd2's, which requests; elsewhere raw takes them as they are
-        const bool socketcan = lower.startsWith(QStringLiteral("socketcan://"));
+        const bool socketcan = scheme.backend == ECUIO_BACKEND_SOCKETCAN;
         keys << (socketcan ? QStringLiteral("profile=obd2")
                            : QStringLiteral("profile=raw"))
              << QStringLiteral("poll=0x%1").arg(hexNumber(r.number, 2))

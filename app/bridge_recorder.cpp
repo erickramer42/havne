@@ -89,8 +89,7 @@ void SessionBridge::startRecording(ecuio_session_t* session, const QString& uri)
 {
     if (!m_recording) return;
     // A replay would copy the recording it plays
-    if (!m_recordReplays &&
-        uri.startsWith(QLatin1String("replay://"), Qt::CaseInsensitive)) {
+    if (!m_recordReplays && uriScheme(uri).backend == ECUIO_BACKEND_REPLAY) {
         emit logMessage(QStringLiteral(
             "Not recording: a replay plays a recording already"));
         return;
@@ -153,9 +152,7 @@ ecuio_recorder_t* SessionBridge::openRecorder(ecuio_session_t* session,
     // The picked vehicle names an adapter's session only (ADR-0027):
     // a mock or a replay isn't that car. Core reduces the label to what a
     // folder's name may hold (ADR-0049).
-    const bool adapter =
-        uri.startsWith(QStringLiteral("j2534://"), Qt::CaseInsensitive) ||
-        uri.startsWith(QStringLiteral("elm327://"), Qt::CaseInsensitive);
+    const bool adapter = adapterUri(uri);
     const QByteArray frameLogging = qgetenv("ECUIO_SUR_LOG_FRAMES");
     // The app's own header lines, which core writes under "caller"
     QList<QByteArray> lines = {
@@ -267,8 +264,7 @@ bool SessionBridge::startLog()
     if (m_recorder != nullptr) {
         return refuse(QStringLiteral("Recording this session already"));
     }
-    if (!m_recordReplays && m_currentUri.startsWith(QLatin1String("replay://"),
-                                                    Qt::CaseInsensitive)) {
+    if (!m_recordReplays && m_currentScheme.backend == ECUIO_BACKEND_REPLAY) {
         return refuse(QStringLiteral("a replay plays a recording already"));
     }
     const std::vector<uint16_t> ids = m_signalModel->plottedIds();
@@ -354,8 +350,7 @@ QString SessionBridge::armedRefusal() const
     }
     // A replay is judged by its recording's own conditions, which an
     // armed copy of it would only duplicate: refused as a log of one is
-    if (!m_recordReplays && m_currentUri.startsWith(QLatin1String("replay://"),
-                                                    Qt::CaseInsensitive)) {
+    if (!m_recordReplays && m_currentScheme.backend == ECUIO_BACKEND_REPLAY) {
         return QStringLiteral("a replay plays a recording already");
     }
     // The words core's attach refuses with (ADR-0063 decision D4)

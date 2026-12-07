@@ -280,10 +280,7 @@ QString SessionBridge::saveClearFile(const QByteArray& text)
     }
     // The picked vehicle names an adapter's file only, as a recording's
     // folder (ADR-0027)
-    const bool adapter = m_currentUri.startsWith(QStringLiteral("j2534://"),
-                                                 Qt::CaseInsensitive) ||
-                         m_currentUri.startsWith(QStringLiteral("elm327://"),
-                                                 Qt::CaseInsensitive);
+    const bool adapter = (m_currentScheme.flags & ECUIO_URI_SCHEME_LIVE) != 0;
     const QString label = adapter ? folderLabel(m_vehicleLabel) : QString();
     const QString base =
         QStringLiteral("diagnostics-") + QDateTime::currentDateTime().toString(

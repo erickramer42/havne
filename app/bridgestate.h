@@ -46,6 +46,7 @@ struct BridgeState
 {
     ecuio_session_t* m_session = nullptr;
     QString m_currentUri;
+    ecuio_uri_scheme_t m_currentScheme{};
     QString m_adapterVersions;
 
     std::atomic<bool> m_connected{false};

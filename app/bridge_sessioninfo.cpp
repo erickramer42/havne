@@ -3,6 +3,7 @@
 
 #include "sessionbridge.h"
 #include "bridgetext.h"
+#include "uri_scheme.h" /* cli/: core's scheme table */
 
 #include <QByteArray>
 #include <QRandomGenerator>
@@ -29,6 +30,16 @@ void SessionBridge::setVehicleLabel(const QString& label)
     }
     m_vehicleLabel = label;
     emit vehicleLabelChanged();
+}
+
+ecuio_uri_scheme_t BridgeFormats::uriScheme(const QString& uri)
+{
+    return cli::uri_scheme(uri.toUtf8().constData());
+}
+
+bool BridgeFormats::adapterUri(const QString& uri)
+{
+    return cli::live_uri(uri.toUtf8().constData());
 }
 
 QString BridgeFormats::folderLabel(const QString& label)
@@ -72,31 +83,27 @@ QString SessionBridge::uriLabelFor(const QString& uri)
     // data, and the label reaches the lock screen through the session's
     // notification, so only its last two octets stay, enough to tell two
     // adapters apart
-    const QString elm = QStringLiteral("elm327://");
-    if (uri.startsWith(elm)) {
-        const qsizetype query = uri.indexOf(QLatin1Char('?'), elm.size());
-        const qsizetype end = query < 0 ? uri.size() : query;
-        const QString port = uri.mid(elm.size(), end - elm.size());
-        const qsizetype colon = port.indexOf(QLatin1Char(':'));
-        const QString kind = port.left(colon);
-        const qsizetype kept = 6; // ":AB:CD"
-        if (colon > 0 &&
-            (kind == QLatin1String("bt") || kind == QLatin1String("ble")) &&
-            port.size() - colon - 1 > kept) {
-            return elm + kind + QLatin1Char(':') + QChar(0x2026) +
-                   port.right(kept) + uri.mid(end);
-        }
-        return uri;
-    }
-    const bool replay = uri.startsWith(QStringLiteral("replay://"));
-    const QString scheme =
-        replay ? QStringLiteral("replay://") : QStringLiteral("j2534://");
-    if (!uri.startsWith(scheme)) {
-        return uri;
-    }
+    const ecuio_uri_scheme_t kind = uriScheme(uri);
+    const QString scheme = uri.left(kind.prefix_len);
     const qsizetype query = uri.indexOf(QLatin1Char('?'), scheme.size());
     const qsizetype end = query < 0 ? uri.size() : query;
     QString selector = uri.mid(scheme.size(), end - scheme.size());
+    if (kind.backend == ECUIO_BACKEND_ELM327) {
+        const qsizetype colon = selector.indexOf(QLatin1Char(':'));
+        const QString link = selector.left(colon);
+        const qsizetype kept = 6; // ":AB:CD"
+        if (colon > 0 &&
+            (link == QLatin1String("bt") || link == QLatin1String("ble")) &&
+            selector.size() - colon - 1 > kept) {
+            return scheme + link + QLatin1Char(':') + QChar(0x2026) +
+                   selector.right(kept) + uri.mid(end);
+        }
+        return uri;
+    }
+    const bool replay = kind.backend == ECUIO_BACKEND_REPLAY;
+    if (!replay && kind.backend != ECUIO_BACKEND_J2534_SURROGATE) {
+        return uri;
+    }
     const auto lastSep = [](const QString& s) {
         return std::max(s.lastIndexOf(QLatin1Char('/')),
                         s.lastIndexOf(QLatin1Char('\\')));

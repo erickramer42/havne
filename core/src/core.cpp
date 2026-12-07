@@ -205,33 +205,8 @@ ecuio_status_t ecuio_session_create(
         return ECUIO_ERR_OUT_OF_MEMORY;
     }
 
-    ecuio_status_t status = ECUIO_ERR_NO_TRANSPORT;
-    switch (uri.kind) {
-    case ecuio_uri::scheme::mock:
-        status = ecuio_mock_transport_attach(s.get(), transport_uri, &query);
-        break;
-    case ecuio_uri::scheme::replay:
-        status = ecuio_replay_transport_attach(s.get(), transport_uri, &query);
-        break;
-    case ecuio_uri::scheme::elm327:
-        status = ecuio_elm327_transport_attach(s.get(), transport_uri, &query);
-        break;
-    case ecuio_uri::scheme::socketcan:
-#if ECUIO_HAVE_SOCKETCAN
-        status = ecuio_socketcan_transport_attach(s.get(), transport_uri,
-                                                  &query);
-#endif
-        break;
-    case ecuio_uri::scheme::j2534:
-#ifdef _WIN32
-        status = ecuio_j2534_transport_attach(s.get(), transport_uri, &query);
-#endif
-        break;
-    case ecuio_uri::scheme::other:
-    default:
-        break;
-    }
-
+    const ecuio_status_t status =
+        uri.row->attach(s.get(), transport_uri, &query);
     if (status != ECUIO_OK) {
         return status;
     }

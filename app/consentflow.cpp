@@ -361,9 +361,7 @@ ConsentNeed ConsentFlow::needFor(const QString& uri,
         n.screen = readScreen(plugin);
     }
     // applyFound asks core again after create: vcan binds unasked
-    const bool car = uri.startsWith(QLatin1String("elm327://")) ||
-                     uri.startsWith(QLatin1String("j2534://")) ||
-                     uri.startsWith(QLatin1String("socketcan://"));
+    const bool car = BridgeFormats::adapterUri(uri);
     n.asks = car && named && !n.screen.isEmpty();
     n.declined = m_declined.contains(n.fingerprint);
     return n;
