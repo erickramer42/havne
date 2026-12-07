@@ -39,6 +39,7 @@ TYPES = ("ThemedButton|NavButton|HeaderButton|SegmentButton|SheetButton|Abstract
          "SpinBox|ThemedTextField|TextField|OptionField|ChannelField|TabButton")
 OPEN = re.compile(r"(?:^[ \t]*|: )(%s) \{" % TYPES, re.M)
 STRING = re.compile(r'"(?:[^"\\]|\\.)*"')
+OPAQUE = re.compile(r"\"(?:[^\"\\]|\\.)*\"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`")
 FIELD = re.compile(r"TextField|OptionField|ChannelField|SpinBox")
 
 
@@ -46,8 +47,8 @@ def top_level(text, start):
     depth, pos, out = 0, start, []
     while pos < len(text):
         c = text[pos]
-        if c == '"':
-            m = STRING.match(text, pos)
+        if c in "\"'`":
+            m = OPAQUE.match(text, pos)
             end = m.end() if m else pos + 1
             if depth == 0:
                 out.append(text[pos:end])
@@ -92,7 +93,7 @@ def split_camel(ident):
 def object_name(expr):
     parts, depth, pos, cut = [], 0, 0, 0
     while pos < len(expr):
-        m = STRING.match(expr, pos)
+        m = OPAQUE.match(expr, pos)
         if m:
             pos = m.end()
             continue
@@ -104,7 +105,7 @@ def object_name(expr):
     parts.append(expr[cut:].strip())
     pieces = []
     for part in parts:
-        lit = STRING.fullmatch(part)
+        lit = OPAQUE.fullmatch(part)
         if lit:
             pieces.append(unescape(part[1:-1]))
         elif not pieces or pieces[-1] != "*":
@@ -129,10 +130,8 @@ def controls(root):
                 field, value = "id", ident.group(1)
             elif label:
                 field, value = "text", label
-            elif m.group(0).startswith(": "):
-                continue
             else:
-                field, value = "type", m.group(1)
+                continue
             name = label or split_camel(re.sub(r"\W+", "_", value).strip("_") or value)
             found.setdefault((path.name, field, value), (m.group(1), name))
     return found
@@ -223,10 +222,11 @@ def selftest():
             'Item {\n    ThemedButton { objectName: "a"; visible: x }\n'
             '    ThemedButton {\n        objectName: n.name + "Go"\n        text: "\\u00D7 {"\n    }\n'
             '    ThemedButton {\n        objectName: "p" + i + "q" + j\n    }\n'
-            '    ThemedButton {\n        objectName: model.key\n        text: "Pick"  // }\n    }\n}\n')
+            '    ThemedButton {\n        objectName: model.key\n        text: "Pick"  // }\n    }\n'
+            "    ThemedButton {\n        objectName: 'q' + x\n        tip: 'a } + b'\n        alt: `${n} { +`\n    }\n}\n")
         update(root)
         got = {(c.get("objectName") or c.get("text")): c["name"] for c in load(root)["controls"] if c["file"] == "Keys.qml"}
-        assert got == {"a": "A", "*Go": "× {", "p*q*": "P", "Pick": "Pick"}, got
+        assert got == {"a": "A", "*Go": "× {", "p*q*": "P", "Pick": "Pick", "q*": "Q"}, got
         assert "\\u" not in (root / MAP).read_text(encoding="utf-8")
     print("feature_map selftest: ok")
     return 0

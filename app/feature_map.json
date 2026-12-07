@@ -713,11 +713,6 @@
    "objectName": "dashProblemDismiss"
   },
   {
-   "name": "Night switch",
-   "type": "NightSwitch",
-   "file": "DashTopBar.qml"
-  },
-  {
    "name": "Save report…",
    "type": "ThemedButton",
    "file": "DiagnosticsPage.qml",
@@ -860,11 +855,6 @@
    "type": "ThemedButton",
    "file": "FrameTable.qml",
    "objectName": "latestButton"
-  },
-  {
-   "name": "Themed",
-   "type": "ThemedButton",
-   "file": "HeaderButton.qml"
   },
   {
    "name": "Recover…",
@@ -1885,11 +1875,6 @@
    "type": "ThemedButton",
    "file": "SettingsConsents.qml",
    "objectName": "consentWithdraw"
-  },
-  {
-   "name": "Choice",
-   "type": "SegmentButton",
-   "file": "SettingsDisplay.qml"
   },
   {
    "name": "−",
