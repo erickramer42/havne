@@ -1,9 +1,6 @@
-// File/layer: tests/test_vcan_requests_focus.cpp | test-only, C++17, Qt-free, Linux only
-// Testing: HARNESS: SocketCanRequestTest (test_vcan)
 
 #include "test_vcan_requests_support.h"
 
-/* Holds the worker 200 ms on the first error frame it dispatches */
 void hold_on_error(const ecuio_frame_t* f, void* user_data)
 {
     auto* held = static_cast<std::atomic<bool>*>(user_data);
@@ -12,9 +9,6 @@ void hold_on_error(const ecuio_frame_t* f, void* user_data)
     }
 }
 
-/* A callback that parks the worker on each error frame it dispatches
- * until the test lets it go (the ECU's thread queues what the worker
- * reads next while it is parked) */
 struct BurstGate {
     std::mutex m;
     std::condition_variable cv;
@@ -45,15 +39,6 @@ struct BurstGate {
     }
 };
 
-/* The VIN's First Frame and Consecutive Frames with a whole read burst of
- * frames between them, all read in the worker's one pass: the worker is
- * parked on an error frame (the primer), then on one in each batch of 50
- * (the next batch queued while it is parked, so the socket's queue never
- * holds more than a batch and a few), and the burst's last frames are
- * the fillers queued behind the final gate. The Consecutive Frames go
- * after them, while the worker is parked on the final gate for 200 ms, so
- * they are still in the socket when the next pass begins.
- * kBurst is socketcan_transport.h's kReadBurst */
 bool send_vin_past_a_burst(int fd, BurstGate& g, const char* vin,
                            std::chrono::steady_clock::time_point* first,
                            bool* segmented, bool* on_time)
@@ -69,8 +54,6 @@ bool send_vin_past_a_burst(int fd, BurstGate& g, const char* vin,
     if (!put(fd, CAN_ERR_FLAG | CAN_ERR_CRTL, warning) || !g.wait_parked(1)) {
         return false;
     }
-    /* Response pending: the request's wait is 5 s, not the 100 ms that
-     * would end it at the top of the next pass, before any read */
     (void)put(fd, vcan_bus::kReply, {0x03, 0x7F, 0x09, 0x78, 0, 0, 0, 0});
     (void)put(fd, vcan_bus::kReply,
               {0x10, 0x14, 0x49, 0x02, 0x01, uint8_t(vin[0]), uint8_t(vin[1]),
@@ -115,23 +98,6 @@ bool send_vin_past_a_burst(int fd, BurstGate& g, const char* vin,
     return true;
 }
 
-/* N_Cr is the gap between frames on the bus, not between their reads:
- * the VIN's First Frame, then an error frame the session's callback
- * holds the worker on, while the ECU sends its Consecutive Frames 10 ms
- * after the Flow Control. The worker reads them 200 ms late, past N_Cr
- * (150 ms), and the VIN is still whole. The ECU answers 09 02 once, so
- * a request asked again can't stand in for the first; other requests
- * get the fakes' Single Frames, or nothing. The ECU's thread can itself
- * be late (ASan on a loaded runner), and so can the kernel's stamps: a
- * run whose last Consecutive Frame went over 100 ms after the First
- * Frame, by the ECU's clock or by the stamps a listener reads (which a
- * starved CPU can put 200 ms late, ADR-0032's appendix "frames out of
- * order"), was late on the bus too, so it tests nothing and runs again,
- * three runs at most. So does a run whose
- * frames the bus carried out of order: vcan queues each frame on the
- * sending CPU's backlog, so a thread moving between CPUs under load can
- * have its frames delivered out of order, which a real bus never does.
- * The ECU's thread stays on one CPU, and a listener checks the order */
 struct HeldWorkerRun {
     bool on_time = false;
     bool in_order = false;
@@ -154,7 +120,6 @@ HeldWorkerRun run_held_worker(BurstGate* gate = nullptr)
     std::atomic<bool> on_time{false};
     vcan_bus::Fd listener = vcan_bus::open_raw();
     EXPECT_TRUE(listener.ok());
-    /* Only the VIN's frames: the fillers would fill its queue */
     const can_filter reply_only{vcan_bus::kReply, CAN_SFF_MASK};
     EXPECT_EQ(setsockopt(listener.get(), SOL_CAN_RAW, CAN_RAW_FILTER,
                          &reply_only, sizeof reply_only),
@@ -171,7 +136,7 @@ HeldWorkerRun run_held_worker(BurstGate* gate = nullptr)
             CPU_SET(cpu, &one);
             (void)pthread_setaffinity_np(pthread_self(), sizeof one, &one);
         }
-        const char* vin = fake_ecu::kVin; /* 17 characters: 20 bytes */
+        const char* vin = fake_ecu::kVin;
         bool vin_sent = false;
         can_frame f;
         while (!stop.load()) {
@@ -256,8 +221,6 @@ HeldWorkerRun run_held_worker(BurstGate* gate = nullptr)
     }
     stop = true;
     ecu.join();
-    /* The VIN's frames as the bus carried them, 10, 21, 22, and the
-     * kernel's stamps of the first and last */
     std::vector<uint8_t> pcis;
     int64_t first_ns = -1, last_ns = -1;
     for (;;) {
@@ -315,9 +278,20 @@ TEST_F(SocketCanRequestTest, AReplyOnTimeSurvivesAWorkerHeldUpMidMessage)
     EXPECT_EQ(r.text, fake_ecu::kVin);
 }
 
-/* On the wire: every request is a Single Frame of 8 bytes to 0x7E0, and
- * each First Frame from 0x7E8 gets exactly one Flow Control frame, Clear
- * To Send with block size 0 and STmin 0, before its Consecutive Frames */
+TEST_F(SocketCanRequestTest, AReplyInTheSocketWhenThePassBeginsIsOnTime)
+{
+    HeldWorkerRun r;
+    for (int run = 0; run < 3 && !(r.on_time && r.in_order); ++run) {
+        BurstGate gate;
+        r = run_held_worker(&gate);
+    }
+    EXPECT_TRUE(r.segmented) << "the Consecutive Frames never went";
+    ASSERT_TRUE(r.on_time) << "the ECU's thread was late in three runs";
+    ASSERT_TRUE(r.in_order) << "the bus reordered the VIN in three runs";
+    EXPECT_EQ(r.outcome, ECUIO_IDENTITY_ANSWERED);
+    EXPECT_EQ(r.text, fake_ecu::kVin);
+}
+
 TEST_F(SocketCanRequestTest,
        RequestsAreSingleFramesAndEachFirstFrameGetsOneFlowControl)
 {
@@ -367,8 +341,6 @@ TEST_F(SocketCanRequestTest,
     EXPECT_EQ(flow_controls, first_frames);
 }
 
-/* Requesting sessions on vcan created while it lives start with the
- * rate unproven, as on a real controller, with this quiet time */
 class Unproven
 {
 public:
@@ -381,7 +353,6 @@ public:
     Unproven& operator=(const Unproven&) = delete;
 };
 
-/* The session's requests (0x7E0) a raw listener reads within ms */
 unsigned requests_within(int fd, int ms)
 {
     unsigned n = 0;
@@ -404,8 +375,6 @@ unsigned requests_within(int fd, int ms)
     }
 }
 
-/* Unproven, the first echo proves nothing yet: the ECU's reply does (the
- * quiet time here outlasts the test), and the rotation runs */
 TEST_F(SocketCanRequestTest, AnUnprovenSessionIsProvenByTheEcusReply)
 {
     Unproven unproven(60'000'000);
@@ -424,11 +393,9 @@ TEST_F(SocketCanRequestTest, AnUnprovenSessionIsProvenByTheEcusReply)
     EXPECT_EQ(e, ECUIO_OK);
 }
 
-/* Unproven with no ECU: once N_As passes after the echo with no error
- * frame, the rate is proven and requests go on (each unanswered) */
 TEST_F(SocketCanRequestTest, AnUnprovenSessionIsProvenByQuietAfterItsEcho)
 {
-    Unproven unproven(25'000); /* N_As */
+    Unproven unproven(25'000);
     vcan_bus::Fd listener = vcan_bus::open_raw();
     ASSERT_TRUE(listener.ok());
     Session s("?profile=obd2&identify=0&diagnose=0");
@@ -441,13 +408,9 @@ TEST_F(SocketCanRequestTest, AnUnprovenSessionIsProvenByQuietAfterItsEcho)
     EXPECT_NE(e, ECUIO_ERR_TRANSPORT_HARD_FAILURE);
 }
 
-/* The desk bus's adapter (ADR-0040's appendix of 2026-11-02): the frame
- * echoed, then the controller reported the missing ACK. An error frame
- * after the first echo, within the quiet time, halts the sending as one
- * before it does */
 TEST_F(SocketCanRequestTest, AnErrorFrameAfterTheFirstEchoHalts)
 {
-    Unproven unproven(1'000'000); /* long, so the test's wake can't miss it */
+    Unproven unproven(1'000'000);
     vcan_bus::Fd listener = vcan_bus::open_raw();
     ASSERT_TRUE(listener.ok());
     Session s("?profile=obd2&identify=0&diagnose=0");
@@ -479,10 +442,6 @@ TEST_F(SocketCanRequestTest, AnErrorFrameAfterTheFirstEchoHalts)
         << "a request sent after the error";
 }
 
-/* A halted session that asks only its picks, its pick taken away: the
- * halt is for the session's life, so its hard failure stays. The idle
- * passes with nothing picked, clean reads on any other session, end
- * nothing here: OK would read as a link that can send. */
 TEST_F(SocketCanRequestTest, AHaltedSessionsFailureStaysWithNothingPicked)
 {
     Unproven unproven(1'000'000);
@@ -512,7 +471,6 @@ TEST_F(SocketCanRequestTest, AHaltedSessionsFailureStaysWithNothingPicked)
         [&] { return state_of(s) == ECUIO_ERR_TRANSPORT_HARD_FAILURE; },
         1000ms));
     ASSERT_EQ(ecuio_session_set_focus(s.get(), nullptr, 0), ECUIO_OK);
-    /* Past a quiet run's passes twice over */
     const auto still = std::chrono::steady_clock::now() + 2500ms;
     while (std::chrono::steady_clock::now() < still) {
         ASSERT_EQ(state_of(s), ECUIO_ERR_TRANSPORT_HARD_FAILURE)

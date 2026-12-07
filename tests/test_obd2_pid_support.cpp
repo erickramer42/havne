@@ -1,14 +1,7 @@
-// File/layer: tests/test_obd2_pid_support.cpp | GTest, UNIT tier, headless, all
-//             platforms (pure data + decoder + request engine: no
-//             transport)
-// Testing: UNIT (test_obd2): this file's suites
 
 #include "test_obd2_support.h"
 
 namespace {
-
-/* The first vehicle's support report: the bitmaps at 00, 20 and 40
- * (docs/bench-sessions/2026-10-22-vehicle.md), from the engine ECU */
 ecuio_channel_support_t first_vehicle()
 {
     ecuio_channel_support_t car{};
@@ -22,7 +15,6 @@ ecuio_channel_support_t first_vehicle()
     return car;
 }
 
-/* The obd2 set's unsupported ids against reports */
 std::vector<uint16_t> unsupported(const ecuio_channel_support_t* reports,
                                   uint32_t n)
 {
@@ -34,7 +26,6 @@ std::vector<uint16_t> unsupported(const ecuio_channel_support_t* reports,
     ids.resize(count);
     return ids;
 }
-
 } // namespace
 
 TEST(PidSupportTest, TheBitmapsMarkTheirClearPidsUnsupported)
@@ -131,8 +122,6 @@ TEST(PidSupportTest, TheBitmapsMarkTheirClearPidsUnsupported)
 }
 
 namespace {
-
-/* A def keyed 41 <PID> on rx */
 ecuio_signal_def_t pid_def(uint16_t id, uint8_t pid, uint32_t rx = 0x7E8)
 {
     ecuio_signal_def_t d{};
@@ -143,7 +132,6 @@ ecuio_signal_def_t pid_def(uint16_t id, uint8_t pid, uint32_t rx = 0x7E8)
     return d;
 }
 
-/* A computed def running the set's program at index program */
 ecuio_signal_def_t computed_over(uint16_t id, uint16_t program)
 {
     ecuio_signal_def_t d{};
@@ -162,7 +150,6 @@ ecuio_computed_t program_of(std::initializer_list<uint16_t> inputs)
     return p;
 }
 
-/* The ids a set's defs and programs give against the channels' reports */
 std::vector<uint16_t>
 unsupported_of(const std::vector<ecuio_signal_def_t>& defs,
                const std::vector<ecuio_computed_t>& programs,
@@ -182,7 +169,6 @@ unsupported_of(const std::vector<ecuio_signal_def_t>& defs,
     return ids;
 }
 
-/* Against one report */
 std::vector<uint16_t>
 unsupported_of(const std::vector<ecuio_signal_def_t>& defs,
                const std::vector<ecuio_computed_t>& programs,
@@ -191,21 +177,14 @@ unsupported_of(const std::vector<ecuio_signal_def_t>& defs,
     return unsupported_of(defs, programs,
                           std::vector<ecuio_channel_support_t>{report});
 }
-
 } // namespace
 
-/* A computed def can't be computed without each input, so it is listed
- * when one of them is, in the set's order, through a chain of computed
- * defs; one whose inputs are all supported, or not judged (a report that
- * has learned nothing, another ECU's, a range never answered), isn't */
 TEST(PidSupportTest, AComputedSignalFollowsItsInputs)
 {
     const ecuio_channel_support_t car = first_vehicle();
     ASSERT_TRUE(ecuio_pid_marked_unsupported(car, 0x5C));
     ASSERT_FALSE(ecuio_pid_marked_unsupported(car, 0x0C));
 
-    /* obd2's Boost reads MAP (0B) and the barometric pressure (33): the
-     * first vehicle has both, a car without the second has no Boost */
     const std::vector<uint16_t> with = unsupported(&car, 1);
     EXPECT_EQ(std::count(with.begin(), with.end(), ECUIO_OBD2_SIG_BOOST_ID), 0);
     ecuio_channel_support_t no_baro = car;
@@ -216,8 +195,6 @@ TEST(PidSupportTest, AComputedSignalFollowsItsInputs)
     ASSERT_FALSE(without.empty());
     EXPECT_EQ(without.back(), ECUIO_OBD2_SIG_BOOST_ID) << "the set's last def";
 
-    /* 10 reads a PID the car has, 11 one it lacks; 20 over 10; 21 over
-     * both; 22 over 21 (a chain); 23 over 22 */
     const std::vector<ecuio_signal_def_t> defs = {
         computed_over(22, 2), pid_def(10, 0x0C),    pid_def(11, 0x5C),
         computed_over(20, 0), computed_over(21, 1), computed_over(23, 3)};
@@ -227,7 +204,6 @@ TEST(PidSupportTest, AComputedSignalFollowsItsInputs)
     EXPECT_EQ(unsupported_of(defs, programs, car),
               (std::vector<uint16_t>{22, 11, 21, 23}));
 
-    /* Nothing judged: no input is listed, so no computed def is */
     ecuio_channel_support_t nothing = car;
     nothing.generation = 0;
     EXPECT_TRUE(unsupported_of(defs, programs, nothing).empty());
@@ -239,11 +215,6 @@ TEST(PidSupportTest, AComputedSignalFollowsItsInputs)
     EXPECT_TRUE(unsupported_of(past, {program_of({11})}, car).empty())
         << "a range never answered";
 
-    /* Inputs on two ECUs, one judged and one not: 30 (a PID the car
-     * lacks) and 31 (one it has) on the engine ECU, 32 on another whose
-     * report has learned nothing. 40 over 30 and 32 is listed by 30; 41
-     * over 31 and 32 has no input listed. Once the second ECU's report
-     * says it lacks 32's PID, 41 goes too. */
     const std::vector<ecuio_signal_def_t> two = {
         pid_def(30, 0x5C), pid_def(31, 0x0C), pid_def(32, 0x5C, 0x7E9),
         computed_over(40, 0), computed_over(41, 1)};
@@ -263,8 +234,6 @@ TEST(PidSupportTest, AComputedSignalFollowsItsInputs)
     EXPECT_EQ(unsupported_of(two, across, {car, second}),
               (std::vector<uint16_t>{30, 32, 40, 41}));
 
-    /* What the set doesn't hold judges nothing: a program past its table,
-     * an input it lacks; programs naming each other end, unlisted */
     const std::vector<ecuio_signal_def_t> loose = {
         pid_def(11, 0x5C), computed_over(20, 5), computed_over(21, 0),
         computed_over(22, 1), computed_over(23, 2)};
@@ -272,13 +241,11 @@ TEST(PidSupportTest, AComputedSignalFollowsItsInputs)
         unsupported_of(
             loose, {program_of({99}), program_of({23}), program_of({22})}, car),
         (std::vector<uint16_t>{11}));
-    /* A ring reached from a listed input still lists what reads it */
     EXPECT_EQ(unsupported_of(
                   loose,
                   {program_of({99}), program_of({23, 11}), program_of({22})},
                   car),
               (std::vector<uint16_t>{11, 22, 23}));
-    /* No table at all */
     ecuio_signal_set_t bare{};
     bare.defs = loose.data();
     bare.count = static_cast<uint32_t>(loose.size());

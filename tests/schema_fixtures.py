@@ -409,7 +409,7 @@ FORMAT2 = [
      changed(F2, S3 + ["expr"], "max(rpm_raw, 1)" + " " * 250), False),
 ]
 
-# Format 3 (ADR-0065 section 9): a file that needs another's signal
+# Format 3 (ADR-0065): a file that needs another's signal
 F3_NEEDS = changed(SIGNAL_FILE, ["havne_signals"], 3)
 F3_NEEDS["needs"] = ["oil_t"]
 F3_NEEDS["signals"].append({"key": "oil_margin", "name": "Oil margin", "kind": "computed",
@@ -426,7 +426,7 @@ FORMAT3 = [
      changed(F3_NEEDS, ["havne_signals"], 2), False),
 ]
 
-# A merged set's written form (ADR-0065 section 9): "parts", each
+# A merged set's written form (ADR-0065): "parts", each
 # signal's "part" and the keys it "replaced"
 MERGED = changed(SIGNAL_FILE, ["havne_signals"], 3)
 MERGED["source"] = {"name": "A merge of 2 parts"}
@@ -615,7 +615,7 @@ CONVERSATION = [
      MODULE_B64[:-3] + "x==", False),
 ]
 
-# A Dashboard page a packed plugin carries (ADR-0052's appendix on pages):
+# A Dashboard page a packed plugin carries (ADR-0052):
 # core's envelope, which the schema's pageFile states
 PAGE = {
     "format": 2, "form": "phone", "files": [],
@@ -649,7 +649,7 @@ PAGES = [
     ("17 pages", SEVENTEEN, [], None, False),
 ]
 
-# Format 3's publisher (ADR-0066's appendix of 2026-11-23): required with
+# Format 3's publisher (ADR-0066): required with
 # the conversation tier, format 3's alone, each text at its bound. The
 # loader's plain-text rule (no control or invisible character) is its own.
 PUB = {"name": "Made-up Tools", "contact": "https://example.com/help",
@@ -681,7 +681,7 @@ PUBLISHER = [
     for n in (0, 1, most, most + 1)
 ]
 
-# Format 3's operation tier (ADR-0066 section 4): plans of read and
+# Format 3's operation tier (ADR-0066): plans of read and
 # upload steps against one of the conversation's ECUs. Every address and
 # identifier is made up. The rules only the loader holds (an ECU and a
 # level the conversation declares, ids given once, ranges apart, what
@@ -769,6 +769,9 @@ OPERATIONS = [
     ("a programming plan left by a reset", PACKED4, OP,
      dict(PACKED4["operations"][0], steps=[dict(READ, session="programming")],
           leave="reset"), True),
+    ("a programming plan left by its closing routine, unused since v0.9.1", PACKED4, OP,
+     dict(PACKED4["operations"][0], steps=[dict(READ, session="programming")],
+          leave="routine", closing=[{"request": "31 01 02 00"}]), True),
     ("a leave it doesn't take", PACKED4, OP + ["leave"], "exit", False),
     ("a step with no session", PACKED4, RD + ["session"], DELETE, False),
     ("a step address of three digits", PACKED4, RD + ["address"], "100", False),
@@ -871,8 +874,8 @@ KERNELS = [
      [{"request": "14 FF FF FF", "modules": "all", "functional": True}], False),
     ("some modules' clear", PACKED5, KR + ["closing"],
      [{"request": "14 FF FF FF", "modules": "some"}], False),
-    ("a closing settle of 60001 ms", PACKED5, KR + ["closing_settle_ms"], 60001,
-     False),
+    ("a closing settle of 60001 ms, ignored", PACKED5, KR + ["closing_settle_ms"], 60001,
+     True),
     ("five closing steps", PACKED5, KR + ["closing"],
      [{"request": "04"}] * 5, False),
     ("an entry wait of 300 ms", PACKED5, KR + ["entry_wait_ms"], 300, True),
@@ -948,6 +951,7 @@ FLASHES = [
      [{"did": "D220", "role": "hardware", "boot": "yes"}], False),
     ("a dump's identifier with boot", PACKED4, ID + ["boot"], True, False),
     ("a flash left by 10 01", PACKED6, FL + ["leave"], "default", False),
+    ("a flash left by a routine", PACKED6, FL + ["leave"], "routine", False),
     ("a flash with no leave", PACKED6, FL + ["leave"], DELETE, True),
     ("a flash's read", PACKED6, FL + ["steps", 0], dict(READ), False),
     ("an image in the extended session", PACKED6, FL + ["steps", 0, "session"],

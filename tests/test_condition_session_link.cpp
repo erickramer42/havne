@@ -1,31 +1,20 @@
-// File/layer: tests/test_condition_session_link.cpp | test_core, Qt-free, C++17
-// Testing: UNIT: ConditionSessionTest (test_core)
 
 #include "test_condition_session_support.h"
 
-/* ---- Link terms (ADR-0063 step 6) ---- */
-
 namespace {
-
 std::string link_term(const char* state)
 {
     return std::string(R"({"link":")") + state + R"("})";
 }
 
-/* A change of the link as link_set_state makes it: the state published,
- * then judged at a session time */
 void link_change(ecuio_session_t* s, double seconds, int32_t state)
 {
     s->last_error.store(state);
     ecuio_session_dispatch_link(s, state,
                                 static_cast<uint64_t>(seconds * 1e6 + 0.5));
 }
-
 } // namespace
 
-/* Judging link changes allocates nothing: the largest set, half its
- * terms on the link, with frames and link changes in turn and a
- * recording taking their events */
 TEST(ConditionSessionTest, JudgingLinkChangesAllocatesNothing)
 {
     std::string all;
@@ -62,8 +51,6 @@ TEST(ConditionSessionTest, JudgingLinkChangesAllocatesNothing)
     const int32_t states[] = {ECUIO_OK, ECUIO_ERR_VEHICLE_TIMEOUT, ECUIO_OK,
                               ECUIO_ERR_TRANSPORT_HARD_FAILURE,
                               ECUIO_ERR_REQUEST_FAILED};
-    /* The first frame takes the set and the recorder's held states, both
-     * before the count */
     engine_speed(s.s, 0.5, 900);
     link_change(s.s, 0.6, ECUIO_OK);
     const unsigned long before = news_on_this_thread();
@@ -81,36 +68,6 @@ TEST(ConditionSessionTest, JudgingLinkChangesAllocatesNothing)
     ecuio_queue_close(q);
 }
 
-/* A transport that counts its frames on the adapter's clock gives link
- * health its last frame's times: a change is stamped on that clock, the
- * last frame's time plus the host's since it came */
-TEST(ConditionSessionTest, ALinkChangeIsStampedOnTheFramesClock)
-{
-    Session s("mock://x?profile=obd2");
-    ASSERT_NE(s.s, nullptr);
-    s.s->judges_link = true;
-    Seen seen;
-    ASSERT_EQ(ecuio_register_conditions_callback(s.s, on_conditions, &seen),
-              ECUIO_OK);
-    ASSERT_EQ(attach(s.s, condition(0, link_term("hard_failure"))), ECUIO_OK);
-    const host_clock::time_point epoch = host_clock::now();
-    const uint64_t frame_us = 50 * kSecond; /* the adapter's clock, ahead */
-    const uint64_t frame_host_us = 0;       /* came at the epoch */
-    link_health h(s.s->last_error, s.s->error_count, s.s->record_link.get(),
-                  s.s, epoch, &frame_us, &frame_host_us);
-    link_on_read(h, true, false, false);
-    const uint64_t since = static_cast<uint64_t>(
-        std::chrono::duration_cast<std::chrono::microseconds>(
-            host_clock::now() - epoch)
-            .count());
-    std::lock_guard<std::mutex> lock(seen.m);
-    ASSERT_EQ(seen.events.size(), 1u);
-    EXPECT_GE(seen.events[0].timestamp_us, frame_us);
-    EXPECT_LE(seen.events[0].timestamp_us, frame_us + since);
-}
-
-/* A deadline a link change settles goes in a recording no earlier than
- * the link line it follows, though its own time is before it */
 TEST(ConditionSessionTest, ADeadlineALinkChangeSettlesFollowsTheLinksLine)
 {
     Session s("mock://x?profile=obd2");
@@ -125,7 +82,6 @@ TEST(ConditionSessionTest, ADeadlineALinkChangeSettlesFollowsTheLinksLine)
     ecuio_recorder_t* recorder = open_recorder(root, &folder);
     ASSERT_NE(recorder, nullptr);
     ASSERT_EQ(ecuio_session_record(s.s, recorder), ECUIO_OK);
-    /* The session's clock 1 s ahead of the host's since its epoch */
     const host_clock::time_point epoch = host_clock::now();
     const uint64_t frame_us = kSecond;
     const uint64_t frame_host_us = 0;
@@ -147,7 +103,6 @@ TEST(ConditionSessionTest, ADeadlineALinkChangeSettlesFollowsTheLinksLine)
             body = true;
             continue;
         }
-        /* "<clock>  +<seconds>  <kind>  <text>" */
         const size_t at = line.find("  +");
         const size_t gap =
             at == std::string::npos ? at : line.find("  ", at + 3);
@@ -169,4 +124,29 @@ TEST(ConditionSessionTest, ADeadlineALinkChangeSettlesFollowsTheLinksLine)
         c0 = c0 || lines[i].second == "cond c0";
     }
     EXPECT_TRUE(c0) << "the hold's deadline settled at the change";
+}
+
+TEST(ConditionSessionTest, ALinkChangeIsStampedOnTheFramesClock)
+{
+    Session s("mock://x?profile=obd2");
+    ASSERT_NE(s.s, nullptr);
+    s.s->judges_link = true;
+    Seen seen;
+    ASSERT_EQ(ecuio_register_conditions_callback(s.s, on_conditions, &seen),
+              ECUIO_OK);
+    ASSERT_EQ(attach(s.s, condition(0, link_term("hard_failure"))), ECUIO_OK);
+    const host_clock::time_point epoch = host_clock::now();
+    const uint64_t frame_us = 50 * kSecond;
+    const uint64_t frame_host_us = 0;
+    link_health h(s.s->last_error, s.s->error_count, s.s->record_link.get(),
+                  s.s, epoch, &frame_us, &frame_host_us);
+    link_on_read(h, true, false, false);
+    const uint64_t since = static_cast<uint64_t>(
+        std::chrono::duration_cast<std::chrono::microseconds>(
+            host_clock::now() - epoch)
+            .count());
+    std::lock_guard<std::mutex> lock(seen.m);
+    ASSERT_EQ(seen.events.size(), 1u);
+    EXPECT_GE(seen.events[0].timestamp_us, frame_us);
+    EXPECT_LE(seen.events[0].timestamp_us, frame_us + since);
 }

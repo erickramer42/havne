@@ -103,14 +103,14 @@ inline bool ecuio_parse_number(const char* s, size_t len,
  *   poll     PID 0x00..0xFF: one Service 01 request, repeated as the
  *            whole rotation (0x00 reads the supported-PIDs bitmap);
  *            replaces the profile's requests
- *   probe    0 or 1: the supported-PID probe (ADR-0015 section 4), on by
+ *   probe    0 or 1: the supported-PID probe (ADR-0015), on by
  *            default
  *   identify 0 or 1: vehicle identification (ADR-0021), on by default
  *            with a set's requests
  *   diagnose 0 or 1: trouble codes, readiness and the freeze frame
  *            (ADR-0037), on by default with a set's requests
- *   pack     0 or 1: several Service 01 PIDs per request (ADR-0039
- *            Appendix A), on by default with the probe
+ *   pack     0 or 1: several Service 01 PIDs per request (ADR-0039),
+ *            on by default with the probe
  *   packframes 1..15, decimal: the most CAN frames a pack's reply may
  *            take; absent, no limit; never with ?pack=0, ?probe=0 or
  *            ?poll=, which pack nothing

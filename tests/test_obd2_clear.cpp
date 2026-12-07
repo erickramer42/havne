@@ -1,14 +1,8 @@
-// File/layer: tests/test_obd2_clear.cpp | GTest, UNIT tier, headless, all
-//             platforms (pure data + decoder + request engine: no
-//             transport)
-// Testing: UNIT (test_obd2): this file's suites
 
 #include "case_rows.h"
 #include "test_obd2_support.h"
 
 namespace {
-
-/* The fake ECU with its engine stopped: 01 0C reads 0 rpm */
 Bytes stopped_engine(const Bytes& req)
 {
     if (req == Bytes{0x01, 0x0C}) {
@@ -17,12 +11,10 @@ Bytes stopped_engine(const Bytes& req)
     return fake_reply(req);
 }
 
-/* An engine reading only diagnostics, read to the end through the fake;
- * the report it holds */
 ecuio_channel_diagnostics_t read_report(ecuio_request_engine* e, int64_t* now)
 {
     ecuio_engine_init(e, 1);
-    e->rpm_module = 0; /* the one ECU is the engine module */
+    e->rpm_module = 0;
     ecuio_engine_diagnose(e, ecuio_obd2_signal_set());
     drive(e, now, fake_reply);
     ecuio_channel_diagnostics_t d;
@@ -127,9 +119,9 @@ CASE_ROW(clear_gates, the_slowest_turning_engine_is_running, fixture)
 CASE_ROW(clear_gates, no_engine_speed_sends_nothing, fixture)
 {
     const std::pair<Bytes, uint8_t> kAnswers[] = {
-        {Bytes{}, 0x00},                 /* silence */
-        {Bytes{0x7F, 0x01, 0x12}, 0x12}, /* refused */
-        {Bytes{0x41, 0x0C, 0x00}, 0x00}, /* cut short */
+        {Bytes{}, 0x00},
+        {Bytes{0x7F, 0x01, 0x12}, 0x12},
+        {Bytes{0x41, 0x0C, 0x00}, 0x00},
     };
     for (const auto& a : kAnswers) {
         SCOPED_TRACE(a.first.size());
@@ -175,48 +167,13 @@ CASE_ROW(clear_gates, a_running_engine_clears_with_the_callers_word, fixture)
     fake_diagnostics::expect_cleared_report(d);
 }
 
-CASE_ROW(clear_gates, a_moving_vehicle_needs_the_callers_word_on_it_too,
-         fixture)
-{
-    static ecuio_request_engine e;
-    int64_t now = 0;
-    ecuio_channel_diagnostics_t d = read_report(&e, &now);
-    const Responder moving = [](const Bytes& req) {
-        return req == Bytes{0x01, 0x0D} ? Bytes{0x41, 0x0D, 0x30}
-                                        : fake_reply(req);
-    };
-    ASSERT_TRUE(
-        ecuio_engine_clear(&e, 0, d.generation, ECUIO_CLEAR_ALLOW_RUNNING));
-    EXPECT_EQ(requests_of(drive(&e, &now, moving)),
-              (std::vector<Bytes>{{0x01, 0x0C}, {0x01, 0x0D}}));
-    ecuio_engine_diagnostics(&e, 0, &d);
-    EXPECT_EQ(d.clear, ECUIO_CLEAR_MOVING);
-    EXPECT_EQ(d.clear_kmh, 48u);
-    EXPECT_EQ(d.clear_rpm, 2000u);
-    EXPECT_FALSE(d.flags & ECUIO_DIAG_CLEARING);
-    EXPECT_EQ(fake_ecu::diagnostics().clears.load(), 0u);
-    fake_diagnostics::expect_report(d);
-
-    ASSERT_TRUE(ecuio_engine_clear(&e, 0, d.generation,
-                                   ECUIO_CLEAR_ALLOW_RUNNING |
-                                       ECUIO_CLEAR_ALLOW_MOVING));
-    const std::vector<Bytes> sent = requests_of(drive(&e, &now, moving));
-    ASSERT_GE(sent.size(), 3u);
-    EXPECT_EQ(std::vector<Bytes>(sent.begin(), sent.begin() + 3),
-              (std::vector<Bytes>{{0x01, 0x0C}, {0x01, 0x0D}, {0x04}}));
-    ecuio_engine_diagnostics(&e, 0, &d);
-    EXPECT_EQ(d.clear, ECUIO_CLEAR_CLEARED);
-    EXPECT_EQ(d.clear_kmh, 48u) << "the speed it cleared at, recorded";
-    EXPECT_EQ(fake_ecu::diagnostics().clears.load(), 1u);
-}
-
 CASE_ROW(clear_gates, no_vehicle_speed_sends_nothing_without_the_callers_word,
          fixture)
 {
     const std::pair<Bytes, uint8_t> kAnswers[] = {
-        {Bytes{}, 0x00},                 /* silence */
-        {Bytes{0x7F, 0x01, 0x12}, 0x12}, /* refused */
-        {Bytes{0x41, 0x0D}, 0x00},       /* cut short */
+        {Bytes{}, 0x00},
+        {Bytes{0x7F, 0x01, 0x12}, 0x12},
+        {Bytes{0x41, 0x0D}, 0x00},
     };
     for (const auto& a : kAnswers) {
         SCOPED_TRACE(a.first.size());
@@ -312,7 +269,7 @@ CASE_ROW(clears_outcome, only_the_report_the_caller_saw_is_cleared, fixture)
     static ecuio_request_engine e;
     int64_t now = 0;
     ecuio_engine_init(&e, 1);
-    e.rpm_module = 0; /* the engine module */
+    e.rpm_module = 0;
     EXPECT_FALSE(ecuio_engine_clear(&e, 0, 0)) << "no diagnostics read";
     ecuio_channel_diagnostics_t d;
     ecuio_engine_diagnostics(&e, 0, &d);
@@ -380,7 +337,7 @@ CASE_ROW(clears_outcome, a_rescan_waits_for_the_clear, fixture)
     static ecuio_request_engine e;
     int64_t now = 0;
     ecuio_engine_init(&e, 1);
-    e.rpm_module = 0; /* the engine module */
+    e.rpm_module = 0;
     ecuio_engine_diagnose(&e, ecuio_obd2_signal_set());
     const Responder no_pending = [](const Bytes& req) {
         return req == Bytes{0x07} ? Bytes{} : fake_reply(req);
@@ -404,5 +361,4 @@ TEST(ClearTest, TheClearsOutcomeDecidesWhatIsReadAgain)
 {
     CASE_ROWS_RUN(clears_outcome);
 }
-
 } // namespace

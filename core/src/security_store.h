@@ -2,15 +2,16 @@
 //             platform
 // Testing: UNIT: SecurityStoreTest (test_core); FUZZ: fuzz_security_store
 //
-// The file that keeps security-access attempts across sessions (ADR-0066
-// section 2.3): for each vehicle, module address and level, how many
+// The file that keeps security-access attempts across sessions (ADR-0066):
+// for each vehicle, module address and level, how many
 // attempts failed since the last right key, the UTC second its delay last
 // started, and a mark for an attempt that began and whose end was never
 // written. The host names the file; core reads and writes it whole.
 //
 //   {"havne_security_store": 1,
 //    "entries": [{"vehicle": "BA7816BF8F01CFEA", "rx": "7E8", "level": 1,
-//                 "failed": 2, "last_utc": 1795132800, "pending_utc": 0}]}
+//                 "failed": 2, "last_utc": 1795132800, "pending_utc": 0,
+//                 "salted": true}]}
 //
 // The rules:
 //   - A file that isn't there is an empty store. A file that doesn't read
@@ -19,10 +20,21 @@
 //     opened: only "no such file" is an empty store.
 //   - An entry is one vehicle's: a module's own count lives in that car,
 //     so two cars with one address and level share nothing. The file
-//     holds 64 bits of the SHA-256 of the identity the host gives
-//     (store_vehicle_of), never its text, which can be a label or a VIN.
-//     That keeps the text out of a file that may be passed on; it is no
-//     secret (a VIN can be found by trying each).
+//     holds 64 bits of the SHA-256 of a salt and the identity core picks
+//     (the module's serial, else the car's VIN, else the host's label;
+//     store_vehicle_of), never its text. The salt is 16 random bytes in
+//     a file of its own beside the store (<store>.salt, made at the
+//     first unlock, never written over), so a store passed on without it
+//     can't be matched against a model's serial range. An entry under a
+//     salted number says "salted": true; one without it is a number of
+//     before the salt (the identity's bare SHA-256), so a store written
+//     before the salt reads as it was. A salt file that is gone while the
+//     store holds a salted entry is refused, never made again (those
+//     counts would read as zero); the store removed starts over. With no
+//     salted entry a new salt forgets nothing: entries of before the salt
+//     migrate, each to its salted number when its car is next named
+//     (store_owner::vehicle_for), none is dropped, and one whose car is
+//     never named again stays as written.
 //   - The mark is on the disk before the attempt's seed is asked, so its
 //     write never sits inside a key's window. An attempt marked and never
 //     ended (a crash, a pulled cable) is a failed attempt: a read counts
@@ -46,13 +58,16 @@
 //     side counted since are added (where one side's went down, the
 //     larger stands), and the later second and the later mark stand. So a
 //     right key's zero and an ended mark stay as written, two writers'
-//     failures are both counted, and a mark a load counted is taken back
-//     when its attempt ends well before that store's next save. A
-//     count can still come out too high, never too low: once a store has
-//     saved another's mark counted, that attempt ending well doesn't take
-//     it back, and its failing counts it twice (the price of adding two
-//     writers' failures). A store always holds what it last put in the
-//     file, a failed save whose new file stood included.
+//     failures are both counted, and where this store left an entry
+//     alone, a mark a load counted is taken back when its attempt ends
+//     well before that store's next save. Where this store changed that
+//     entry too, the larger count stands and the counted mark stays: too
+//     high, the safe side. A count can come out too high one more way,
+//     never too low: once a store has saved another's mark counted, that
+//     attempt ending well doesn't take it back, and its failing counts it
+//     twice (the price of adding two writers' failures). A store always
+//     holds what it last put in the file, a failed save whose new file
+//     stood included.
 //   - The words name no path (it can hold the account name).
 
 #ifndef ECUIO_SECURITY_STORE_H
@@ -85,6 +100,8 @@ struct store_entry {
     int64_t last_utc = 0;    /* the second the delay last started; 0: never */
     int64_t pending_utc = 0; /* the second an attempt began whose end isn't
                                 written; 0: none */
+    bool salted = false;     /* vehicle is store_vehicle_of's; false: a
+                                number of before the salt */
 };
 
 struct store {
@@ -102,15 +119,37 @@ enum class store_io : uint8_t {
     out_of_memory, /* *why untouched */
 };
 
-/* The number the file keeps for a vehicle's identity (the host's key for
- * it, or what else names the car): the first 8 bytes of its SHA-256.
- * Allocates nothing. */
-uint64_t store_vehicle_of(const std::string& identity);
+/* The store's salt: random bytes kept in a file beside the store */
+constexpr size_t kStoreSaltBytes = 16;
+struct store_salt {
+    uint8_t bytes[kStoreSaltBytes] = {};
+};
+
+/* The number the file keeps for a vehicle's identity (the module's
+ * serial, the car's VIN or the host's label): the first 8 bytes of the
+ * SHA-256 of the salt and the identity. Allocates nothing. */
+uint64_t store_vehicle_of(const std::string& identity, const store_salt& salt);
+
+/* The number a store of before the salt kept: the first 8 bytes of the
+ * identity's SHA-256 alone. An entry under it is moved to its salted
+ * number when its car is next named (store_owner::vehicle_for). */
+uint64_t store_unsalted_vehicle_of(const std::string& identity);
+
+/* The salt of the store at path: its 32 hex digits in path + ".salt", made
+ * there from the system's random numbers when the file isn't there, under
+ * the store's lock so two programs agree on one. refused with *why, words
+ * that name no path, when the file is there and doesn't read (it is never
+ * written over: a lost salt would read every salted count as zero);
+ * refused too, when the file isn't there and may_make is false (the store
+ * holds counts a new salt would stop matching); out_of_memory. */
+store_io store_salt_of(const std::string& path, store_salt* out,
+                       std::string* why, bool may_make = true);
 
 /* The entry of (vehicle, rx, level), or nullptr */
 store_entry* store_find(store& s, uint64_t vehicle, uint32_t rx, uint8_t level);
 
-/* The entry of (vehicle, rx, level), made when the store has none.
+/* The entry of (vehicle, rx, level), made salted when the store has none
+ * (every number this build gives is store_vehicle_of's).
  * nullptr when the store is full (kStoreMaxEntries, each with something
  * to keep): the attempt it would count must not start. Throws
  * std::bad_alloc. Making one moves the others, and so does a save: no

@@ -11,7 +11,7 @@ SettingsKit {
     id: testCase
     name: "Settings"
 
-    // A phone's width (docs/bench-sessions/2026-10-28-android.md): the
+    // A phone's width: the
     // page scrolls only up and down, so every item lies inside its
     // column, Connect among them. 320 px is the narrowest phone, where
     // the URI field's natural 200 px and Connect don't fit side by side
@@ -185,6 +185,20 @@ SettingsKit {
         compare(logSpy.count, 1, "the Log asked for")
     }
 
+    function test_enterWhileARelayRunsConnectsNothing() {
+        const page = createPage()
+        compare(Relay.start("elm327://bt:00:11:22:33:44:55", 0), "", "the relay starts")
+        const spy = createTemporaryObject(logSpyComponent, testCase,
+                                          { target: Bridge, signalName: "logMessage" })
+        find(page, "uriField").text = "mock://demo"
+        find(page, "uriField").accepted()
+        wait(0)
+        verify(!Bridge.connected && !Bridge.connecting, "no session beside the relay")
+        compare(page.connectPart.errorLabel.text, "The relay is running: stop it before connecting")
+        compare(spy.count, 1, "one line logged")
+        Relay.stop()
+    }
+
     // A URI isn't prose: no capital first letter, no predicted words
     // ("Replay://" is a scheme core doesn't know)
     function test_theUriFieldTakesAUriNotProse() {
@@ -238,23 +252,6 @@ SettingsKit {
         verify(find(page, "settingsList").visible, "back to the list")
         for (const name of data.parts)
             verify(!find(page, name).visible, name + " gone again")
-    }
-
-    // The visible buttons under item, by their size. Only what has down
-    // and checkable is measured (a Button, CheckBox or Switch): a MouseArea
-    // row or a TapHandler is not
-    function buttonsUnder(item, out) {
-        for (let i = 0; i < item.children.length; ++i) {
-            const child = item.children[i]
-            if (!child.visible)
-                continue
-            // A button, or a ComboBox, which has no checkable
-            if (child.down !== undefined
-                    && (child.checkable !== undefined || child.popup !== undefined))
-                out.push(child)
-            buttonsUnder(child, out)
-        }
-        return out
     }
 
     // Density on a phone (qml.md): every page of Settings at 384 x 832,
@@ -713,10 +710,4 @@ SettingsKit {
 
     // ---- The vehicle's own signals (ADR-0051's form) ----
 
-    function typeSignal(page, name, number, bits) {
-        find(page, "formName").text = name
-        find(page, "formNumber").text = number
-        if (bits !== undefined)
-            find(page, "formBits").text = bits
-    }
 }

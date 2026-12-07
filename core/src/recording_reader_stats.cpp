@@ -1,5 +1,5 @@
 // File/layer: core/src/recording_reader_stats.cpp | C++17, Qt-free;
-//             stats and step (ADR-0049 section 5)
+//             stats and step (ADR-0049)
 // Testing: UNIT: RecordingStatsTest, RecordingTest (test_core)
 
 #include "recording_reader.h"

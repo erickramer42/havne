@@ -1,11 +1,3 @@
-// File/layer: tests/test_plugin_conversation_gate.cpp | C++17, Qt-free,
-//             every platform
-// Testing: UNIT: PluginConversationTest (test_signals)
-//
-// The release gate for the conversation tier: a plugin that carries the
-// tier loads as data and, in a session, starts no module (ADR-0066, tier 2
-// ships inert). The sandbox's counters show it: no instance was made, so
-// the runtime allocated nothing and holds nothing.
 
 #include <gtest/gtest.h>
 #include <ecuio/core.h>
@@ -20,7 +12,6 @@
 #include "wasm_sandbox.h" /* core/src: runtime_allocations */
 
 namespace {
-
 using conversation_test::conversation_of;
 using conversation_test::load_packed;
 using conversation_test::Made;
@@ -48,12 +39,10 @@ TEST(PluginConversationTest,
                   ECUIO_OK)
             << ecuio_last_error_detail();
 
-        /* The profile goes before the plugin does (declared after it) */
         struct Unregister {
             const char* name;
             ~Unregister() { EXPECT_EQ(ecuio_profile_unregister(name), ECUIO_OK); }
         } unregister{name};
-        /* A plugin with the tier: its group reads back */
         EXPECT_GT(conversation_of(p.get()).budget, 0u)
             << "the plugin carries the conversation tier";
 
@@ -80,5 +69,4 @@ TEST(PluginConversationTest,
         << "a module was instantiated";
     EXPECT_EQ(ecuio_wasm::runtime_bytes_in_use(), bytes);
 }
-
 } // namespace

@@ -54,6 +54,8 @@ void recording_export::count_unknown(const std::string& folder)
 
 std::string recording_export::export_line() const
 {
+    static const char* const kLabelsScrubbed =
+        "as typed but for VIN-shaped tokens, masked (masks.txt counts them)";
     const uint64_t vi =
         r_.left_out[kIdentification] - frames_left_[kIdentification];
     const uint64_t vt =
@@ -67,7 +69,7 @@ std::string recording_export::export_line() const
         "reassembled, %llu of messages holding a VIN-shaped token); "
         "signals.csv %llu values (left out: %llu of "
         "identification signals, %llu of text signals); markers.csv %llu "
-        "markers, their labels as typed; events.log %llu lines left out "
+        "markers, their labels %s; events.log %llu lines left out "
         "(the caller's notes, its other lines and lines of a kind the "
         "export doesn't know); other files left out: %u",
         raw_ ? "a raw copy, not scrubbed" : "a scrubbed copy",
@@ -79,8 +81,9 @@ std::string recording_export::export_line() const
         static_cast<unsigned long long>(r_.values),
         static_cast<unsigned long long>(vi),
         static_cast<unsigned long long>(vt),
-        static_cast<unsigned long long>(
-            markers_.empty() ? 0 : markers_.size() - 1),
+        static_cast<unsigned long long>(markers_.empty() ? 0
+                                                         : markers_.size() - 1),
+        raw_ ? "as typed" : kLabelsScrubbed,
         static_cast<unsigned long long>(events_left_), r_.files_left_out);
     return buf;
 }

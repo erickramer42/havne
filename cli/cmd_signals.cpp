@@ -56,7 +56,7 @@ void write_check_lines(Output& out, const ecuio_signal_file_t* file)
 
 } // namespace
 
-// signals check <file> (ADR-0051 section 3): what the loader read, or why
+// signals check <file> (ADR-0051): what the loader read, or why
 // it refused the file. start, signal_file, a signal_def line for each of
 // the file's own signals, then a unit line for each unit that never
 // converts; refused, start and an error line, exit 3. No end line (a
@@ -98,7 +98,7 @@ int write_import_note(const ecuio_obdb_note_t* n, void* user)
     return 0;
 }
 
-// signals import obdb ... --plugin (ADR-0064 Q3, Q9): the converted file
+// signals import obdb ... --plugin (ADR-0064): the converted file
 // wrapped as a plugin of one variant, "my<year>" for --year and "base"
 // without one, a match only from --wmi and --years; --out takes the
 // plugin. imported, plugin, written, then signals check's lines for the
@@ -149,7 +149,7 @@ int import_as_plugin(Output& out, const ImportArgs& args,
 
 } // namespace
 
-// signals import obdb <file> --out <file> (ADR-0051 section 7, obdb.h):
+// signals import obdb <file> --out <file> (ADR-0051, obdb.h):
 // start, an import_note line for each of core's notes, the converted file
 // written to --out whole or not at all, imported with the counts, then
 // signals check's lines for the file written. A set that can't be read or

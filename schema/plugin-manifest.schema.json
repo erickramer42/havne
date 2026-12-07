@@ -430,8 +430,8 @@
         },
         "leave": {
           "title": "Leave",
-          "description": "How a programming plan's run leaves its session: \"default\" (10 01, when left out) or \"reset\" (11 01). An extended plan takes none: its session stays after the run.",
-          "enum": ["default", "reset"]
+          "description": "How a programming plan's run leaves its session: \"default\" (10 01, when left out) or \"reset\" (11 01, after which the closing waits for the module's answer) or \"routine\" (unused since v0.9.1: read as \"default\", the closing routine still runs before the leave). An extended plan takes none: its session stays after the run.",
+          "enum": ["default", "reset", "routine"]
         },
         "entry_wait_ms": {
           "title": "Entry wait",
@@ -456,17 +456,11 @@
         },
         "closing_settle_ms": {
           "title": "Closing ceiling",
-          "description": "The longest wait in milliseconds from the leave, 0 to 60000 (0: 30000), for every module's answer to its 10 01 and for a clear asked again; each module goes on at its own answer, and one that never answers is cleared no sooner than 16000 after the last keep-alive. Only with \"closing\".",
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 60000
+          "description": "Unused since v0.9.1: read and ignored, whatever its value."
         },
         "closing_hold_ms": {
           "title": "Closing hold",
-          "description": "How long in milliseconds, 0 to 60000 (0: none), the plan's module is still asked 10 01 every 500 ms after the closing, before the session's reads go on, so none restarts on a module still settling. Only on a programming plan with \"closing\".",
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 60000
+          "description": "Unused since v0.9.1: read and ignored, whatever its value."
         },
         "retry_ms": {
           "title": "Retry",
@@ -977,7 +971,7 @@
           "type": "boolean"
         },
         "modules": {
-          "description": "Sent to each of the session's modules in turn, the plan's own included: a physical \"14 FF FF FF\" alone, at most one such step.",
+          "description": "Unused since v0.9.1: read and ignored (the modules read before the run get the run's one caused clear). A physical \"14 FF FF FF\" alone.",
           "const": "all"
         },
         "notes": {"$ref": "signal-file.schema.json#/$defs/notes"}

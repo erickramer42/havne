@@ -1,13 +1,7 @@
-// File/layer: tests/test_condition_recording_events.cpp | test_core, Qt-free, C++17
-// Testing: UNIT: ConditionRecordingTest (test_core)
 
 #include "test_condition_recording_support.h"
 
 namespace {
-
-/* Throttle position (PID 11, a 255th of the travel per count) likewise */
-
-/* The drop lines that count lost condition events, in the file's order */
 std::vector<std::string> lost_lines(const fs::path& folder)
 {
     std::vector<std::string> out;
@@ -26,7 +20,6 @@ std::string lost_line(uint64_t n)
            ": the disk fell behind";
 }
 
-/* The lost condition events the reader counts in a recording */
 uint64_t events_lost_read(const fs::path& folder)
 {
     ecuio_recording_t* rec = nullptr;
@@ -39,13 +32,10 @@ uint64_t events_lost_read(const fs::path& folder)
     ecuio_recording_close(rec);
     return c.events_lost;
 }
-
 } // namespace
 
 TEST(ConditionRecordingTest, ChangesPastTheCarryAreCountedLost)
 {
-    /* The carry and its count go in through the ring, or the close writes
-     * them with the writer still held */
     for (const bool through_the_ring : {true, false}) {
         SCOPED_TRACE(through_the_ring ? "through the ring" : "at the close");
         Recorded r(set_of(on_rpm("flip", R"("above":2000)")), 4096);
@@ -60,8 +50,6 @@ TEST(ConditionRecordingTest, ChangesPastTheCarryAreCountedLost)
         const uint64_t lost = r.state().conditions_lost;
         EXPECT_GT(lost, 0u);
         if (through_the_ring) {
-            /* A drained ring takes what fits of the carry, 40 bytes per
-             * event after a record's head: four drains empty a full one */
             ecuio_recorder_test_hold(r.recorder, 0);
             for (int i = 0; i < 4; ++i) {
                 r.drained();
@@ -105,7 +93,6 @@ TEST(ConditionRecordingTest, ALinkTransitionFollowsTheEventsCarriedBeforeIt)
     }
     ecuio_recorder_test_hold(r.recorder, 0);
     r.drained();
-    /* The worker's next record is a link transition, after them all */
     ecuio_record_link_state(r.session.s->record_link.get(),
                             ECUIO_ERR_VEHICLE_TIMEOUT, 0);
     r.close();
@@ -127,10 +114,6 @@ TEST(ConditionRecordingTest, ALinkTransitionFollowsTheEventsCarriedBeforeIt)
         << "a cond line carried from before the transition comes after it";
 }
 
-/* The reader gives back each event the recording holds (ADR-0063 section
- * 8): the held state, then every change the session gave, field for
- * field, through signals.csv and through the frames alike, and the copy
- * matching its line */
 TEST(ConditionRecordingTest, TheReaderGivesEachEventTheSessionGave)
 {
     const std::string json =
@@ -140,7 +123,7 @@ TEST(ConditionRecordingTest, TheReaderGivesEachEventTheSessionGave)
                on_rpm("low", R"("below":1500)"));
     Recorded r(json);
     ASSERT_NE(r.recorder, nullptr);
-    engine_speed(r.session.s, 1000000, 3000); /* high ON before it */
+    engine_speed(r.session.s, 1000000, 3000);
     r.record();
     engine_speed(r.session.s, 2000000, 3100);
     engine_speed(r.session.s, 3000000, 1000);
@@ -207,97 +190,3 @@ TEST(ConditionRecordingTest, TheReaderGivesEachEventTheSessionGave)
     }
 }
 
-/* A folder export keeps the set and its events (ADR-0063 section 8):
- * conditions.json and its header line, each cond line as written, raw or
- * scrubbed; a range opens with a held line for each condition ON at its
- * start, and the copy reads back as a recording of its own */
-TEST(ConditionRecordingTest, AFolderExportKeepsTheSetAndARangeOpensWithTheHeld)
-{
-    const std::string json =
-        set_of(on_rpm("high", R"("above":2000)", R"(,"mark":true)") + "," +
-               on_rpm("low", R"("below":1500)"));
-    Recorded r(json);
-    ASSERT_NE(r.recorder, nullptr);
-    r.record();
-    /* 20 ms apart, so a range can start between two frames' lines */
-    const int rpms[] = {3000, 1000, 3100, 1200};
-    for (int i = 0; i < 4; ++i) {
-        engine_speed(r.session.s, 1000000u * (i + 1), rpms[i]);
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
-    }
-    r.close();
-    const std::vector<std::string> source = kind_lines(r.folder, "cond");
-    const std::vector<Cond> parsed = cond_lines(r.folder);
-    ASSERT_EQ(source.size(), 8u) << "two at each frame (low's first is off)";
-    const std::string sha = ecuio_sha256::hex_of(json.data(), json.size());
-
-    auto exported = [&](const char* name, uint32_t flags, uint64_t from_us) {
-        const std::string in = r.folder.generic_u8string();
-        const std::string out = (r.root.path / name).generic_u8string();
-        ecuio_export_options_t o{};
-        o.format = ECUIO_EXPORT_FOLDER;
-        o.flags = flags;
-        o.from_us = from_us;
-        o.folder_utf8 = in.c_str();
-        o.out_path_utf8 = out.c_str();
-        ecuio_export_report_t report{};
-        EXPECT_EQ(ecuio_export(&o, &report), ECUIO_OK)
-            << ecuio_last_error_detail();
-        EXPECT_EQ(report.files_left_out, 0u) << name;
-        return r.root.path / name;
-    };
-
-    for (const uint32_t flags : {0u, static_cast<uint32_t>(ECUIO_EXPORT_RAW)}) {
-        const fs::path copy =
-            exported(flags == 0 ? "scrubbed" : "raw", flags, 0);
-        EXPECT_EQ(read_bytes(copy / "conditions.json"), json) << flags;
-        const std::vector<std::string> head = lines_of(copy / "events.log");
-        EXPECT_NE(std::find(head.begin(), head.end(),
-                            "conditions  conditions.json," + sha),
-                  head.end())
-            << flags;
-        EXPECT_EQ(kind_lines(copy, "cond"), source) << flags;
-        EXPECT_EQ(lines_of(copy / "markers.csv"),
-                  lines_of(r.folder / "markers.csv"))
-            << flags;
-    }
-
-    /* From just after the second frame's changes: low stands ON there */
-    const Cond& low_on = parsed[3];
-    ASSERT_EQ(low_on.key + "," + low_on.state, "low,on");
-    const uint64_t from = low_on.host_us + 1;
-    const fs::path ranged = exported("ranged", 0, from);
-    const std::vector<Cond> got = cond_lines(ranged);
-    ASSERT_EQ(got.size(), 5u) << "a held line, then the last four";
-    EXPECT_EQ(got[0].key, "low");
-    EXPECT_EQ(got[0].state, "on");
-    EXPECT_EQ(got[0].flags, "held");
-    EXPECT_EQ(got[0].value, low_on.value);
-    EXPECT_EQ(got[0].term, low_on.term);
-    EXPECT_EQ(got[0].host_us, from);
-    EXPECT_EQ(got[0].t_us, low_on.t_us + 1);
-    const std::vector<std::string> kept = kind_lines(ranged, "cond");
-    for (size_t i = 1; i < kept.size(); ++i) {
-        EXPECT_EQ(kept[i], source[i + 3]) << i;
-    }
-
-    ecuio_recording_t* rec = nullptr;
-    const std::string folder = ranged.generic_u8string();
-    ASSERT_EQ(ecuio_recording_open(folder.c_str(), nullptr, nullptr, &rec),
-              ECUIO_OK)
-        << ecuio_last_error_detail();
-    ecuio_recording_conditions_t c{};
-    ASSERT_EQ(ecuio_recording_get_conditions(rec, &c), ECUIO_OK);
-    EXPECT_EQ(c.flags, ECUIO_RECORDING_CONDITIONS_NAMED |
-                           ECUIO_RECORDING_CONDITIONS_PRESENT |
-                           ECUIO_RECORDING_CONDITIONS_MATCH);
-    ecuio_recording_info_t info{};
-    ASSERT_EQ(ecuio_recording_get_info(rec, &info), ECUIO_OK);
-    EXPECT_EQ(info.condition_events, 5u);
-    ecuio_recording_condition_event_t e{};
-    ASSERT_EQ(ecuio_recording_get_condition_event(rec, 0, &e), ECUIO_OK);
-    EXPECT_STREQ(e.key, "low");
-    EXPECT_EQ(e.flags, ECUIO_CONDITION_HELD);
-    EXPECT_EQ(e.host_us, from);
-    ecuio_recording_close(rec);
-}

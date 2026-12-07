@@ -1,5 +1,5 @@
 // File/layer: app/qml/RecordingExportPanel.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.recordings*, QmlTest.phone_* (test_qml)
+// Testing: QML: QmlTest.recordings*, QmlTest.phone* (test_qml)
 
 import QtCore
 import QtQuick
@@ -10,7 +10,7 @@ import App
 
 pragma ComponentBehavior: Bound
 
-// The viewer's Export (ADR-0056 sections 5 and 7): the whole recording as a
+// The viewer's Export (ADR-0056): the whole recording as a
 // CSV, wide or long, pcapng or a folder copy, scrubbed by core unless Raw is
 // ticked in Developer mode. The wide CSV's row interval is chosen with the
 // file's exact size beside each choice. While it writes, Cancel stands in

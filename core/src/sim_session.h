@@ -3,7 +3,7 @@
 // Testing: UNIT: SimEcuTest, SimSecurityTest, SimMemoryTest (test_obd2)
 //
 // A node's diagnostic session (ADR-0060) and the answer to services 10, 3E
-// and 27 (ADR-0066 section 2.7) and to a memory read (sim_memory.h); a
+// and 27 (ADR-0066) and to a memory read (sim_memory.h); a
 // node's session state hangs here.
 
 #ifndef ECUIO_SIM_SESSION_H
@@ -21,7 +21,7 @@
 
 /* One node's diagnostic session (ADR-0060): extended since a 10 03 and
  * until S3 of silence, or a 10 01; the ECU's own clock times it. Its
- * security access (ADR-0066 section 2.7) is locked again by each of
+ * security access (ADR-0066) is locked again by each of
  * those and by a 10 03 that enters the session anew. */
 struct ecuio_sim_session {
     bool extended = false;
@@ -36,6 +36,24 @@ struct ecuio_sim_session {
 
 static_assert(ECUIO_SIM_MEMORY_REPLY_MAX == ECUIO_SIM_REPLY_MAX,
               "a memory read's longest reply is the sim's");
+
+inline bool ecuio_sim_boot_held_at(const ecuio_sim_boot& w, int64_t at_us)
+{
+    return w.held_us >= 0 && w.held_us <= at_us &&
+           at_us - w.held_us < ECUIO_SIM_S3_US &&
+           !(w.left_us >= w.held_us && w.left_us <= at_us);
+}
+
+inline void ecuio_sim_boot_judge_return(ecuio_sim_boot& w,
+                                        const ecuio_sim_restart& r,
+                                        int64_t now_us)
+{
+    if (r.back_us < 0 || now_us < r.back_us || w.judged_back_us == r.back_us) {
+        return;
+    }
+    w.judged_back_us = r.back_us;
+    w.stored = w.stored || ecuio_sim_boot_held_at(w, r.back_us);
+}
 
 /* Whether a declared module answers req only in its extended session */
 inline bool ecuio_sim_declared_gated(const uint8_t* req, uint32_t len)
@@ -86,6 +104,43 @@ inline void ecuio_sim_session_lapse(ecuio_sim_session& s, int64_t now_us)
     }
 }
 
+inline bool ecuio_sim_restart_tick(ecuio_sim_session& s, int64_t now_us)
+{
+    ecuio_sim_restart& r = s.boot.restart;
+    if (ecuio_sim_restart_gone(r, now_us)) {
+        return true;
+    }
+    if (ecuio_sim_restart_back(r, now_us)) {
+        ecuio_sim_session_enter(s, 0x01);
+        s.heard_us = now_us;
+    }
+    return false;
+}
+
+inline uint32_t ecuio_sim_restart_answer(ecuio_sim_session& s, int64_t now_us,
+                                         const uint8_t* req, uint32_t len,
+                                         uint8_t* out, bool* handled)
+{
+    ecuio_sim_restart& r = s.boot.restart;
+    *handled = r.on && ecuio_sim_restart_tick(s, now_us);
+    if (!r.on || *handled) {
+        return 0;
+    }
+    if (len == 2 && req[0] == 0x10 && req[1] == 0x01) {
+        ecuio_sim_restart_left(r, now_us);
+    }
+    ecuio_sim_session_lapse(s, now_us);
+    if (!s.programming || !ecuio_sim_restart_asks(r, req, len)) {
+        return 0;
+    }
+    *handled = true;
+    s.heard_us = now_us;
+    ecuio_sim_restart_begin(r, now_us);
+    out[0] = 0x51;
+    out[1] = 0x01;
+    return 2;
+}
+
 /* A functional request a node with memory (programs) takes, unanswered:
  * 10 82 into the programming session, 3E 80 keeping a session; true when
  * it was one of the two */
@@ -97,6 +152,9 @@ inline bool ecuio_sim_session_functional(ecuio_sim_session& s, bool programs,
         !((req[0] == 0x10 && req[1] == 0x82) ||
           (req[0] == 0x3E && req[1] == 0x80))) {
         return false;
+    }
+    if (s.boot.restart.on && ecuio_sim_restart_tick(s, now_us)) {
+        return true;
     }
     ecuio_sim_session_lapse(s, now_us);
     ecuio_sim_boot& w = s.boot;
@@ -185,6 +243,7 @@ inline uint32_t ecuio_sim_boot_clear(ecuio_sim_boot& w, const uint8_t* req,
         return 0;
     }
     w.lost = false;
+    w.stored = false;
     if (functional) {
         return 0;
     }
@@ -208,7 +267,7 @@ inline uint32_t ecuio_sim_boot_answer(ecuio_sim_session& s, int64_t now_us,
         return 0;
     }
     if (req[0] == 0x27 && len == 2 && (req[1] & 1) != 0 &&
-        (w.seed_delay > 0 ||
+        ((w.seed_delay > 0 && (s.extended || s.programming)) ||
          (w.on && s.programming && now_us - w.entered_us < w.early_us))) {
         w.seed_delay -= w.seed_delay > 0 ? 1 : 0;
         return refuse(0x27, 0x37, out);
@@ -313,6 +372,11 @@ inline uint32_t ecuio_sim_session_answer(ecuio_sim_session& s,
                                          bool* handled)
 {
     using namespace ecuio_sim_detail;
+    if (const uint32_t n =
+            ecuio_sim_restart_answer(s, now_us, req, len, out, handled);
+        *handled) {
+        return n;
+    }
     if (const uint32_t n =
             ecuio_sim_boot_answer(s, now_us, req, len, out, handled);
         *handled) {

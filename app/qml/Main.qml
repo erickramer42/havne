@@ -1,5 +1,5 @@
 // File/layer: app/qml/Main.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.phone_*, QmlTest.linkhealth, QmlTest.driveview{,_sheet,_platform}, QmlTest.alerts (test_qml);
+// Testing: QML: QmlTest.phone*, QmlTest.linkhealth, QmlTest.driveview{,_sheet,_platform}, QmlTest.alerts (test_qml);
 //          BENCH, Manual smoke
 
 import QtCore
@@ -13,7 +13,7 @@ ApplicationWindow {
     id: root
     // A phone's window fills the screen, and follows it when the phone
     // turns: a size short of the screen leaves bands at the right and the
-    // bottom (docs/bench-sessions/2026-10-28-android-4.md). A desktop's
+    // bottom. A desktop's
     // opens at 1280 x 800, or less so it fits the screen (a 1080p laptop
     // at 150 % scaling has 1280 x 720, the taskbar included), and keeps
     // it: Component.onCompleted ends the binding, which would resize the
@@ -356,7 +356,7 @@ ApplicationWindow {
     function logSizeText(bytes) {
         return bytes >= logSizeShownBytes ? qsTr("%1 MB").arg((bytes / (1024 * 1024)).toFixed(1)) : ""
     }
-    // After Stop log the log opens in the viewer (ADR-0056 section 1); a
+    // After Stop log the log opens in the viewer (ADR-0056); a
     // log the session's end or a failed write closed leaves the page as
     // it is, since the driver may be reading Live
     Connections {
@@ -375,7 +375,7 @@ ApplicationWindow {
         id: uiSettings
         category: "ui"
         property real zoom: 1.0
-        // Imperial until changed (ADR-0022's appendix of 2026-10-25); the
+        // Imperial until changed (ADR-0022); the
         // bridge and recordings stay in core's decoded, metric units
         property int unitSystem: 1
         property bool developerMode: false
@@ -516,7 +516,8 @@ ApplicationWindow {
                 Layout.leftMargin: Theme.barGap
                 Layout.rightMargin: Theme.barGap
                 Layout.topMargin: Theme.barGap
-                visible: shown && !root.driving
+                visible: shown
+                canRecover: diagnosticsView.canOperate
                 onRecoverRequested: ecu => root.openRecover(ecu)
             }
 
@@ -734,7 +735,7 @@ ApplicationWindow {
         }
     }
 
-    // The phone's screen stays on by ADR-0059 section 6's rule, on the
+    // The phone's screen stays on by ADR-0059's rule, on the
     // phone form and in the drive view, which a tablet has too
     KeepAwake {
         mobile: root.phoneForm || root.driving

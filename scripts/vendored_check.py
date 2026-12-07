@@ -1,6 +1,6 @@
 # File/layer: scripts/vendored_check.py | Python 3.8+, no packages
-# Testing: UNIT, its own self-test (ctest VendoredTest.SelfTest); ctest
-#          VendoredTest.WamrIsItsListedBytes runs check
+# Testing: UNIT, its own self-test; ctest
+#          VendoredTest.WamrIsItsListedBytes runs it, then check
 #
 # A vendored folder against its committed list of hashes, with no network:
 # third_party/wamr against third_party/wamr.sha256. scripts/vendor_wamr.sh
@@ -17,7 +17,9 @@
 # paths relative to the folder with forward slashes: sha256sum -c reads it
 # from inside the folder.
 
+import contextlib
 import hashlib
+import io
 import os
 import sys
 import tempfile
@@ -92,8 +94,8 @@ def check(folder, path):
     if lines:
         for line in lines:
             print(line)
-        print("FAIL  %s is not what %s lists. A change there is a patch in "
-              "third_party/wamr-patches, applied by scripts/vendor_wamr.sh"
+        print("FAIL  %s is not what %s lists: undo the edit and carry it as a numbered patch in "
+              "third_party/wamr-patches, which scripts/vendor_wamr.sh applies and lists"
               % (os.path.basename(folder), os.path.basename(path)))
         return 1
     print("ok    %s is what %s lists" % (os.path.basename(folder), os.path.basename(path)))
@@ -126,6 +128,10 @@ def selftest():
 
         put(folder, "core/a.c", b"int a;\r\n")  # a checkout that changed line ends
         assert differences(folder, listing) == ["changed: core/a.c"]
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            check(folder, listing)
+        assert "numbered patch in third_party/wamr-patches" in out.getvalue(), out.getvalue()
         put(folder, "core/a.c", b"int a;\n")
         put(folder, "core/new.c", b"")
         assert differences(folder, listing) == ["not in the list: core/new.c"]
@@ -163,7 +169,7 @@ def main(argv):
     if len(argv) in (2, 4) and argv[1] in ("check", "write"):
         folder, path = (argv[2], argv[3]) if len(argv) == 4 else (FOLDER, LIST)
         if argv[1] == "check":
-            return check(folder, path)
+            return (selftest() if len(argv) == 2 else 0) or check(folder, path)
         print("ok    %s: %d files listed" % (os.path.basename(path), write_list(folder, path)))
         return 0
     print("usage: vendored_check.py check|write [<folder> <list>] | selftest", file=sys.stderr)

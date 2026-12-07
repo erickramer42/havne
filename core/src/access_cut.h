@@ -1,10 +1,11 @@
 // File/layer: core/src/access_cut.h | C++17, Qt-free, pure, header-only
 // Testing: UNIT: AccessCutTest (test_core)
 //
-// A security access's seed and key kept out of every capture (ADR-0066
-// section 5): a PDU of service 27 or its answer 67 keeps its service and
+// A security access's seed and key kept out of every capture (ADR-0066):
+// a PDU of service 27 or its answer 67 keeps its service and
 // sub-function, the bytes after them are zeroed, and the capture's line
-// says their length and SHA-256. A module's memory is kept out the same
+// says their length, and their SHA-256 when they are long enough that
+// trying each would not find them. A module's memory is kept out the same
 // way (ADR-0066 section 4), or a capture running beside a dump would be a
 // second copy of it: a read's answer 63 keeps its service, a transfer's
 // answer 76 and a download's block 36 their service and block counter. The recorder's frames, the
@@ -14,14 +15,15 @@
 #ifndef ECUIO_ACCESS_CUT_H
 #define ECUIO_ACCESS_CUT_H
 
+#include "bounded_text.h"
 #include "sha256.h"
 
 #include <cstddef>
 #include <cstdint>
-#include <cstdio>
 
 /* The bytes a cut PDU keeps: its service and sub-function */
 constexpr size_t ECUIO_ACCESS_KEPT = 2;
+constexpr size_t ECUIO_CUT_HASH_MIN = 16;
 /* Room for the words of ecuio_access_cut_text, terminated */
 constexpr size_t ECUIO_ACCESS_CUT_TEXT = 96;
 
@@ -67,22 +69,20 @@ inline void ecuio_capture_cut_text(const uint8_t* pdu, size_t len, size_t kept,
                                    char* out, size_t cap)
 {
     const size_t cut = len > kept ? len - kept : 0;
-    int n = std::snprintf(out, cap, "%lu bytes cut",
-                          static_cast<unsigned long>(cut));
-    if (len == 0 || !ecuio_capture_hashed(pdu[0]) || n <= 0 ||
-        static_cast<size_t>(n) >= cap) {
+    size_t at = 0;
+    ecuio_append_text(out, cap, at, "%lu bytes cut",
+                      static_cast<unsigned long>(cut));
+    if (len == 0 || !ecuio_capture_hashed(pdu[0]) || cut < ECUIO_CUT_HASH_MIN ||
+        at + 1 >= cap) {
         return;
     }
     ecuio_sha256::hasher h;
     h.add(pdu + (len > kept ? kept : len), cut);
     uint8_t digest[32];
     h.finish(digest);
-    n += std::snprintf(out + n, cap - static_cast<size_t>(n), ", SHA-256 ");
-    for (size_t i = 0; i < sizeof digest && n > 0 &&
-                       static_cast<size_t>(n) + 2 < cap;
-         ++i) {
-        n += std::snprintf(out + n, cap - static_cast<size_t>(n), "%02x",
-                           digest[i]);
+    ecuio_append_text(out, cap, at, ", SHA-256 ");
+    for (size_t i = 0; i < sizeof digest && at + 2 < cap; ++i) {
+        ecuio_append_text(out, cap, at, "%02x", digest[i]);
     }
 }
 

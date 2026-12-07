@@ -9,7 +9,7 @@
 // (ADR-0066), each variant and its source, each
 // value fixture's outcome, the check's summary and the variants a VIN
 // proposes, and the rule a fixture passes by; what `plugins wrap`, `put`,
-// `drop` and `signals import obdb --plugin` (ADR-0064 Q9) wrote, and the
+// `drop` and `signals import obdb --plugin` (ADR-0064) wrote, and the
 // forms of their options.
 #ifndef HAVNE_CLI_PLUGIN_LINES_H
 #define HAVNE_CLI_PLUGIN_LINES_H
@@ -333,7 +333,7 @@ inline void variant_line(Line& l, const char* id, const std::string& profile,
 }
 
 // The words for a share-alike variant, as the app's Export note gives
-// them (ADR-0064 Q7)
+// them (ADR-0064)
 inline std::string share_alike_words(const char* variant, const char* license)
 {
     return std::string("variant '") + variant + "' holds data under " +
@@ -564,7 +564,7 @@ struct FixtureCounts {
 
 // {"type":"checked", fixtures, passed, failed, not_run, files_refused,
 // on (the interface, null with none), and warning when the plugin has no
-// fixtures (ADR-0052 section 8: required in the repository, a warning
+// fixtures (ADR-0052: required in the repository, a warning
 // for a user's own)}
 inline void checked_line(Line& l, const FixtureCounts& c, const char* on,
                          uint32_t fixture_files)
@@ -701,7 +701,7 @@ inline std::string variant_slug(const char* profile)
     return s;
 }
 
-// The variant an OBDb set converted to a plugin becomes (ADR-0064 Q2):
+// The variant an OBDb set converted to a plugin becomes (ADR-0064):
 // "my<year>" for a model year the user typed, "" (core's "base") for
 // none. A year decoded from a VIN never names a variant, and the CLI has
 // no VIN to decode one from.

@@ -3,7 +3,7 @@
 // Testing: UNIT: SimRecordingTest (test_obd2); HARNESS: SimBusTest
 //          (test_vcan)
 //
-// A recording as the simulated ECU (ADR-0046 section 7): the replies the
+// A recording as the simulated ECU (ADR-0046): the replies the
 // engine ECU (0x7E8) sent in a recording's frames.csv, each kept under
 // the request it answers (41 <PID> under 01 <PID>, a packed 41 split into
 // its PIDs first, 42 <PID> <frame> under 02 <PID> <frame>, 43, 47 and 4A
@@ -49,6 +49,8 @@ struct ecuio_sim_recording {
     int64_t span_us = 0;        /* the last kept reply's time */
     bool loop = false;          /* round the span, not held at its end */
     bool bitmaps = false;       /* the car's own: a 41 of a bitmap PID */
+    bool full = false;          /* a reply was refused: the store is at max */
+    uint64_t bytes_max = UINT32_MAX; /* offset's range */
     uint8_t learned[256] = {};  /* ecuio_obd2_split's lengths */
 };
 
@@ -74,6 +76,10 @@ inline bool bitmap_pid(uint8_t pid)
 inline void keep(ecuio_sim_recording& r, uint32_t key, int64_t at_us,
                  const uint8_t* reply, uint32_t len)
 {
+    if (r.bytes.size() + len > r.bytes_max) {
+        r.full = true;
+        return;
+    }
     const ecuio_sim_take t{at_us, static_cast<uint32_t>(r.bytes.size()), len};
     r.bytes.insert(r.bytes.end(), reply, reply + len);
     r.replies[key].push_back(t);
@@ -322,7 +328,8 @@ inline uint32_t ecuio_sim_recording_answer(const ecuio_sim_recording& r,
  * alone (recording_stretch.h; the whole file by default), its first at 0.
  * LOAD_FAILED with the detail set for a file that won't open or a row
  * that won't parse (its line number, never the path), a stretch with no
- * frames, or no reply from the engine ECU; OUT_OF_MEMORY. In sim.cpp. */
+ * frames, no reply from the engine ECU, or engine replies past 4 GiB;
+ * OUT_OF_MEMORY. In sim.cpp. */
 ecuio_status_t
 ecuio_sim_load_recording(const std::string& path, ecuio_sim_recording* out,
                          const ecuio_stretch::stretch& stretch = {});

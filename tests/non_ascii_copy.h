@@ -1,9 +1,3 @@
-// File/layer: tests/non_ascii_copy.h | GTest helper, Win32-only, header-only
-// Testing: HARNESS: used by test_j2534_load and test_j2534_surrogate
-//
-// A copy of a DLL in a directory whose name holds Greek and CJK
-// characters, which no ANSI code page has all of: only a path that
-// stays UTF-8 through core and UTF-16 at the Win32 call reaches it.
 
 #ifndef ECUIO_TEST_NON_ASCII_COPY_H
 #define ECUIO_TEST_NON_ASCII_COPY_H
@@ -17,7 +11,7 @@
 struct NonAsciiCopy {
     wchar_t dir[MAX_PATH] = {};
     wchar_t file[MAX_PATH] = {};
-    char utf8[3 * MAX_PATH] = {};   /* the copy's path, for core */
+    char utf8[3 * MAX_PATH] = {};
     bool ok = false;
 
     explicit NonAsciiCopy(const char* source_utf8)
@@ -39,8 +33,6 @@ struct NonAsciiCopy {
                                  nullptr, nullptr) > 0;
     }
 
-    /* The DLL must be unloaded first, or the delete fails and leaves
-     * the directory behind in TEMP. */
     ~NonAsciiCopy()
     {
         DeleteFileW(file);

@@ -1,5 +1,5 @@
 // File/layer: app/bluetoothdevices.h | Qt6 Core/Qml, app layer, C++17
-// Testing: QML: QmlTest.settings, QmlTest.phone_* (test_qml); BENCH, Vehicle
+// Testing: QML: QmlTest.settings, QmlTest.phone (test_qml); BENCH, Vehicle
 
 #pragma once
 
@@ -19,7 +19,7 @@ class QBluetoothDeviceDiscoveryAgent;
 #endif
 
 // The phone's Bluetooth adapters for Settings, and the links core reads
-// them through (ADR-0028 section 2). The paired adapters come from Android's own
+// them through (ADR-0028). The paired adapters come from Android's own
 // list, a BLE adapter from a scan Settings starts; each row is
 // elm327://bt:<address> (classic, the SPP service) or elm327://ble:<address>.
 // Before a connect the bridge asks prepare(), which registers that

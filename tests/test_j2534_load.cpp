@@ -1,5 +1,3 @@
-// File/layer: tests/test_j2534_load.cpp | GTest, HARNESS tier
-// Testing: HARNESS: FakeFixture (test_j2534_load)
 
 #include <gtest/gtest.h>
 
@@ -18,12 +16,8 @@
 #include "test_paths.h"
 
 namespace {
-
 #ifdef _WIN32
 
-/* The fake's control page (fake_control.h) says which calls reached it
- * in the child: the process that ran PassThruOpen, and the closes of
- * the device it handed out. */
 struct FakeFixture : public ::testing::Test {
     ecuio_j2534_device_t device{};
     fake_control::Page* page = nullptr;

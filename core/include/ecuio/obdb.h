@@ -10,7 +10,7 @@ extern "C" {
 #endif
 
 /*
- * OBDb import (ADR-0051 section 7): an OBDb signal set (github.com/OBDb, a
+ * OBDb import (ADR-0051): an OBDb signal set (github.com/OBDb, a
  * vehicle repository's JSON under signalsets/v3) converted to a signal file
  * (docs/signal-files.md), which the caller loads with
  * ecuio_signal_file_load as any other. Core reads the set's bytes, never a

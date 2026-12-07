@@ -1,15 +1,9 @@
-// File/layer: tests/old_state.h | GTest + QtCore, app-layer tests
-// Testing: BRIDGE: BridgeTest.OneStoreMigration*, .OneStoreRemoval* (test_bridge)
-//
-// An older Havne's settings folder as the move of the signal files finds
-// it (ADR-0064 Q6), for the cases of the move and of the removal of the
-// earlier version's data: OldState stages the folder, and the helpers
-// read what a start leaves.
 
 #pragma once
 
-
 #include <gtest/gtest.h>
+
+#include <stdexcept>
 
 #include <QCryptographicHash>
 #include <QDir>
@@ -40,7 +34,6 @@
 #include <ecuio/signals.h>
 
 namespace old_state {
-
 using Report = StoreMigration::Report;
 using Step = StoreMigration::Step;
 
@@ -85,7 +78,6 @@ inline void writeBytes(const QString& path, const QByteArray& bytes)
     ASSERT_EQ(f.write(bytes), bytes.size());
 }
 
-// A signal file of one DID; with obd2 it adds to the built-in set
 inline QByteArray signalFile(const QString& name,
                       const QString& did = QStringLiteral("D100"),
                       bool obd2 = true)
@@ -108,7 +100,6 @@ inline QJsonObject named(const QString& sha, const QString& name,
             {QStringLiteral("profile"), profile}};
 }
 
-// A file as the old book lists it: the loader's name and profile
 inline QJsonObject listed(const QByteArray& bytes)
 {
     ecuio_signal_file_t* file = nullptr;
@@ -158,7 +149,6 @@ inline QString compact(const QJsonArray& list)
         QJsonDocument(list).toJson(QJsonDocument::Compact));
 }
 
-// Every file under a folder, its path from there to its content's hash
 inline QMap<QString, QString> filesUnder(const QString& root)
 {
     QMap<QString, QString> out;
@@ -185,12 +175,14 @@ inline std::string said(const Report& r)
     return r.lines.join(QLatin1Char('\n')).toStdString();
 }
 
-// A settings folder as an older Havne leaves it, entered while it lives
 class OldState
 {
 public:
     OldState() : m_before(qgetenv("HAVNE_SETTINGS_DIR"))
     {
+        if (!m_dir.isValid()) {
+            throw std::runtime_error("no scratch folder");
+        }
         qputenv("HAVNE_SETTINGS_DIR", m_dir.path().toUtf8());
     }
     ~OldState()
@@ -216,7 +208,6 @@ public:
         return signalsRoot() + QLatin1Char('/') + sha + QStringLiteral(".json");
     }
 
-    // A file's bytes kept as the old store keeps them: its hash
     QString keep(const QByteArray& bytes) const
     {
         const QString sha = sha256Of(bytes);
@@ -256,7 +247,6 @@ public:
         return out;
     }
 
-    // One start of the app: the move with a plugin store of its own
     Report start() const
     {
         PluginStore store;
@@ -269,7 +259,6 @@ private:
     QByteArray m_before;
 };
 
-// The store's kept copies, by name
 inline QStringList copies()
 {
     return QDir(PluginStore::root())
@@ -291,7 +280,6 @@ inline bool marked()
     return indexDoc().value(QStringLiteral("migrated")).toInt() == 1;
 }
 
-// The index's facts for a plugin id, {} for none
 inline QJsonObject factsOf(const QString& id)
 {
     return indexDoc()
@@ -311,9 +299,6 @@ inline QString corpusText(const QString& name)
     return QString::fromUtf8(readBytes(corpus(name)));
 }
 
-// The corpus's signal files kept as the old store keeps them; with a
-// book, only those it names, since a copy no vehicle names gets a record
-// of the book's own
 inline void keepCorpusSignals(const OldState& old,
                               const QString& book = QString())
 {
@@ -336,9 +321,6 @@ inline const QString kObdbSha = QStringLiteral(
 inline const QString kOwnSha = QStringLiteral(
     "9063fca1586e1b0f69ca7e28828fa49d6df5f689598e2961f9e9672ba948fbfc");
 
-// The corpus's two vehicles as an older Havne left them: the files, the
-// book, the saved addresses, preferences the move has no business with
-// and a third-party package
 inline void stageTwoVehicles(const OldState& old)
 {
     keepCorpusSignals(old);
@@ -364,8 +346,6 @@ inline void stageTwoVehicles(const OldState& old)
         << r.value(QStringLiteral("words")).toString().toStdString();
 }
 
-// stageTwoVehicles with a third vehicle whose two files don't move: one
-// with no copy, one whose copy changed
 inline void stageWithUnmigrated(const OldState& old)
 {
     stageTwoVehicles(old);
@@ -385,5 +365,4 @@ inline void stageWithUnmigrated(const OldState& old)
     old.set(kOldBook, QString::fromUtf8(
                           QJsonDocument(doc).toJson(QJsonDocument::Compact)));
 }
-
 } // namespace old_state

@@ -1,5 +1,5 @@
 // File/layer: app/qml/RecordingWatchers.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.recordings*, QmlTest.phone_* (test_qml)
+// Testing: QML: QmlTest.recordings*, QmlTest.phone* (test_qml)
 
 import QtQuick
 
@@ -20,7 +20,7 @@ Item {
         onTriggered: root.host.chart.moving = false
     }
 
-    // The part in view's frames (ADR-0049's appendix "frames read back")
+    // The part in view's frames (ADR-0049)
     RecordingFrames { id: viewFrames }
     Timer {
         id: framesRefill

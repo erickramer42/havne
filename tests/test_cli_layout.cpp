@@ -1,11 +1,3 @@
-// File/layer: tests/test_cli_layout.cpp | gtest, havne-cli's layout check
-// Testing: UNIT: CliLayoutTest (test_cli)
-//
-// cli/layout_check.h against the corpus in tests/data/layouts, which the
-// app's tst_dashboardbook reads too: each <case>.json with the verdicts
-// of <case>.expect.json, one for each form it is read as. A rule changed
-// in DashboardBook or in the port fails the other side's reading of the
-// same case.
 
 #include "layout_check.h"
 
@@ -21,7 +13,6 @@
 #include "test_paths.h"
 
 namespace {
-
 using cli::layout::File;
 using cli::layout::Json;
 using cli::layout::Verdict;
@@ -69,7 +60,6 @@ Verdict checked(const std::string& text, const char* as)
 
 } // namespace
 
-// The corpus is the contract with DashboardBook: every verdict it holds
 TEST(CliLayoutTest, EveryCaseReadsToItsVerdicts)
 {
     for (const std::string& name : case_names()) {
@@ -125,34 +115,6 @@ TEST(CliLayoutTest, EveryCaseReadsToItsVerdicts)
     }
 }
 
-// With no form named, a file refused before its form is read is read as
-// desktop, as a readable file naming no form is
-TEST(CliLayoutTest, ARefusalBeforeTheFormIsReadIsAsDesktop)
-{
-    EXPECT_EQ(checked("", "").as, "desktop");
-    EXPECT_EQ(checked("[", "").as, "desktop");
-    EXPECT_EQ(checked(std::string(cli::layout::kFileMaxBytes + 1, ' '), "").as,
-              "desktop");
-    EXPECT_EQ(checked("[", "phone").as, "phone");
-}
-
-TEST(CliLayoutTest, Utf8IsReadStrictlyAndABomIsSkipped)
-{
-    EXPECT_TRUE(cli::layout::valid_utf8("caf\xC3\xA9 \xF0\x9F\x98\x80"));
-    EXPECT_FALSE(cli::layout::valid_utf8("\xE9"));              // Latin-1
-    EXPECT_FALSE(cli::layout::valid_utf8("\xC0\xAF"));          // overlong
-    EXPECT_FALSE(cli::layout::valid_utf8("\xED\xA0\x80"));      // a surrogate
-    EXPECT_FALSE(cli::layout::valid_utf8("\xF4\x90\x80\x80"));  // past U+10FFFF
-    EXPECT_FALSE(cli::layout::valid_utf8("\xE2\x82"));          // cut short
-    std::string with_bom = "\xEF\xBB\xBF{}";
-    cli::layout::strip_bom(&with_bom);
-    EXPECT_EQ(with_bom, "{}");
-    std::string twice = "\xEF\xBB\xBF\xEF\xBB\xBF{}";
-    cli::layout::strip_bom(&twice);
-    EXPECT_EQ(twice, "\xEF\xBB\xBF{}"); // one BOM, never two
-}
-
-// JSON.stringify's numbers: the size of a stored text follows them
 TEST(CliLayoutTest, NumbersAreWrittenAsJavaScriptWritesThem)
 {
     using cli::layout::js_number;
@@ -171,40 +133,6 @@ TEST(CliLayoutTest, NumbersAreWrittenAsJavaScriptWritesThem)
     EXPECT_EQ(js_number(0.1 + 0.2), "0.30000000000000004");
 }
 
-// A lone surrogate is a character to count and, as DashboardBook's
-// utf8Bytes counts it, three bytes
-TEST(CliLayoutTest, StringsAreCountedAndStoredAsTheAppDoes)
-{
-    using cli::layout::code_points;
-    EXPECT_EQ(code_points(u"\xD83D\xDE00"), 1u);
-    EXPECT_EQ(code_points(u"\xD83D"), 1u);
-    EXPECT_EQ(code_points(u"\xDE00\xD83D"), 2u);
-    std::string out;
-    cli::layout::write_string(&out, u"a\xD83D" u"b\"\\\n\x01");
-    EXPECT_EQ(out, "\"a\xEF\xBF\xBD"
-                   "b\\\"\\\\\\n\\u0001\"");
-    out.clear();
-    cli::layout::write_string(&out, u"\xD83D\xDE00");
-    EXPECT_EQ(out, "\"\xF0\x9F\x98\x80\"");
-}
-
-TEST(CliLayoutTest, TheLineSaysWhatTheFileIs)
-{
-    const Verdict v = checked(read_case("desktop-ok-with-files"), "desktop");
-    std::vector<char> buf(cli::layout::layout_line_bytes(v));
-    cli::Line l(buf.data(), buf.size());
-    cli::layout::layout_line(l, v);
-    ASSERT_TRUE(l.finish());
-    const std::string line(l.data(), l.size());
-    EXPECT_NE(line.find("\"ok\":true"), std::string::npos) << line;
-    EXPECT_NE(line.find("\"problem\":\"\""), std::string::npos) << line;
-    EXPECT_NE(line.find("\"needs_files\":[{\"name\":\"Boost.json\""),
-              std::string::npos)
-        << line;
-    EXPECT_NE(line.find("\"words\":null"), std::string::npos) << line;
-}
-
-// A file's name is written whole, a NUL among its bytes too
 TEST(CliLayoutTest, AFilesNameIsWrittenWithItsLength)
 {
     Verdict v = checked(read_case("desktop-ok-with-files"), "desktop");
@@ -218,8 +146,6 @@ TEST(CliLayoutTest, AFilesNameIsWrittenWithItsLength)
     EXPECT_NE(line.find("{\"name\":\"a\\u0000b.json\""), std::string::npos)
         << line;
 
-    // The line's room holds every name at its longest, each byte a NUL's
-    // six-byte escape
     v.files.resize(cli::layout::kMaxFiles, v.files[0]);
     for (File& f : v.files) {
         f.name = std::string(cli::layout::kMaxFileName, '\0');

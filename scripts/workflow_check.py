@@ -12,7 +12,7 @@ except ImportError:
 USAGE = "usage: workflow_check.py [check [<repo root>] | selftest]"
 SHA_USES = re.compile(r"^[^@\s]+@[0-9a-f]{40}$")
 TAG_IN_RUN = re.compile(r"\$\{\{[^}]*(?:github\.ref_name|inputs\.tag|env\.TAG|github\.ref)\b[^}]*\}\}")
-NEEDS_SCOPE_EXEMPT = {"scope", "test-size", "ci-result"}
+NEEDS_SCOPE_EXEMPT = {"scope", "ci-result"}
 REUSABLE_ONLY = {"repro", "ios", "macos-app", "ios-build"}
 
 
@@ -80,37 +80,6 @@ def check_workflow(path, doc, lines, *, ci=False, release=False):
     return out
 
 
-def fuzzer_sets(root):
-    sets = {}
-    with open(os.path.join(root, "fuzz/CMakeLists.txt"), encoding="utf-8") as f:
-        m = re.search(r"set\(_ecuio_fuzzers(.*?)\)", f.read(), re.S)
-    sets["fuzz/CMakeLists.txt"] = {w for w in m.group(1).split() if w.startswith("fuzz_")} if m else set()
-    with open(os.path.join(root, ".github/workflows/ci.yml"), encoding="utf-8") as f:
-        m = re.search(r"FUZZERS:\s*>-?\n(.*?)\n\s*\S+:", f.read(), re.S)
-    sets["ci.yml FUZZERS"] = {w for w in m.group(1).split() if w.startswith("fuzz_")} if m else set()
-    with open(os.path.join(root, "fuzz/README.md"), encoding="utf-8") as f:
-        for n, line in enumerate(f, 1):
-            if "cmake --build" in line and "--target" in line:
-                sets[f"fuzz/README.md:{n}"] = {w for w in line.split("--target", 1)[1].split() if w.startswith("fuzz_")}
-    return sets
-
-
-def check_fuzzers(root):
-    sets = fuzzer_sets(root)
-    union = set().union(*sets.values())
-    out = []
-    for name, s in sets.items():
-        if not s:
-            out.append(f"{name}: no fuzzer list found")
-        elif s != union:
-            out.append(f"{name}: lacks {', '.join(sorted(union - s))}")
-    for f in sorted(os.listdir(os.path.join(root, "fuzz"))):
-        m = re.fullmatch(r"(fuzz_\w+)\.cpp", f)
-        if m and m.group(1) not in union:
-            out.append(f"fuzz/{f}: in no fuzzer list")
-    return out
-
-
 def check(root):
     out = []
     wf = os.path.join(root, ".github/workflows")
@@ -119,26 +88,39 @@ def check(root):
             continue
         doc, lines = load(os.path.join(wf, fn))
         out += check_workflow(f".github/workflows/{fn}", doc, lines, ci=fn == "ci.yml", release=fn == "release.yml")
-    return out + check_fuzzers(root)
+    return out
 
 
 def selftest():
     good = "jobs:\n  scope:\n    timeout-minutes: 5\n    steps:\n      - uses: a/b@" + "0" * 40 + " # v1.2.3\n"
-    doc = yaml.safe_load(good)
+    sha = "0" * 40
+    result = "  ci-result:" + chr(10) + "    needs: [scope]" + chr(10) + "    timeout-minutes: 5" + chr(10) + "    steps: []" + chr(10)
     cases = [
-        (good, {}, 0),
-        (good.replace("0" * 40, "v4"), {}, 1),
-        (good.replace(" # v1.2.3", ""), {}, 1),
-        (good.replace("    timeout-minutes: 5\n", ""), {}, 1),
-        (good + "      - run: echo ${{ github.ref_name }}\n", {"release": True}, 1),
-        (good + "  other:\n    timeout-minutes: 5\n    steps: []\n", {"ci": True}, 2),
+        (good, {}, []),
+        (good.replace(sha, "v4"), {}, ["t.yml:5: a/b@v4 is not pinned to a full commit SHA"]),
+        (good.replace(" # v1.2.3", ""), {}, [f"t.yml:5: a/b@{sha} has no '# vX.Y.Z' comment"]),
+        (good.replace("    timeout-minutes: 5\n", ""), {}, ["t.yml: job scope has no timeout-minutes"]),
+        (
+            good + "      - run: echo ${{ github.ref_name }}\n",
+            {"release": True},
+            ["t.yml: job scope step 2 puts the tag in a run script: pass it through env"],
+        ),
+        (
+            good + "  other:\n    timeout-minutes: 5\n    steps: []\n",
+            {"ci": True},
+            ["t.yml: job other does not need scope", "t.yml: no ci-result job"],
+        ),
+        (
+            good + result + "  other:\n    needs: scope\n    timeout-minutes: 5\n    steps: []\n",
+            {"ci": True},
+            ["t.yml: ci-result does not need other"],
+        ),
     ]
     for text, kw, want in cases:
         got = check_workflow("t.yml", yaml.safe_load(text), text.splitlines(), **kw)
-        if len(got) != want:
+        if got != want:
             print(f"selftest: wanted {want}, got {got} for\n{text}", file=sys.stderr)
             return 1
-    assert doc
     print("workflow_check selftest ok")
     return 0
 

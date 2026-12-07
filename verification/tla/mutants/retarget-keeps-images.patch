@@ -1,0 +1,12 @@
+expect: SendsJournaledImages FlashRecovery
+--- a/FlashRecovery.tla
++++ b/FlashRecovery.tla
+@@ -140,7 +140,7 @@
+     /\ UNCHANGED <<head, stampKept, mem, file, sess, hold, edits, atHandWrong>>
+ 
+ Retarget(x, src) ==
+-    [disk EXCEPT !.img = x, !.kind = "restore", !.src = src, !.hash = x,
++    [disk EXCEPT !.kind = "restore", !.src = src, !.hash = x,
+      !.stamp = IF src = "F" THEN file.stamp ELSE 0,
+      !.pin = IF head THEN None ELSE disk.pin, !.w = 0]
+ 

@@ -1,5 +1,3 @@
-// File/layer: tests/qml/tst_dashboard_pages.qml | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.dashboard_pages (test_qml)
 
 import QtCore
 import QtQuick
@@ -12,7 +10,6 @@ DashboardKit {
     id: testCase
     name: "Dashboard"
 
-    // A palette by its name: Dark is Night off, the others Night on in a style
     function usePalette(name) {
         const night = Theme.nightPalettes.indexOf(name) >= 0
         Theme.night = night ? "on" : "off"
@@ -26,7 +23,6 @@ DashboardKit {
 
     Component { id: readOnlyFieldComponent; TextField { text: "abc"; readOnly: true } }
 
-    // An item that takes Right when it has the focus
     Component {
         id: keyTakerComponent
         Item {
@@ -35,7 +31,6 @@ DashboardKit {
         }
     }
 
-    // Every gauge on the page, each page's own
     function allGauges(page) {
         const found = []
         function walk(item) {
@@ -50,10 +45,6 @@ DashboardKit {
         return found
     }
 
-    // Section 4's grid: the phone's 6 columns upright and 12 on its
-    // side, the desktop's one per 220 px from 2 to 12, each cell where
-    // DashboardBook.place puts it, a row a quarter of a column (the
-    // desktop's 2 x 8 tach square), and no two cells overlapping
     function test_theGridFollowsTheForm_data() {
         return [
             { tag: "a desktop window", form: "desktop", w: 1280, h: 800, columns: 6 },
@@ -75,7 +66,6 @@ DashboardKit {
         tryVerify(() => view.width > 0, 2000, "the page is laid out")
         compare(view.columns, data.columns)
         const cells = page.pages[0].cells
-        // Where place puts each cell, its width as the built-in layout is drawn
         const boxes = DashboardBook.stretched(cells, DashboardBook.place(cells, data.columns),
                                               data.columns, true)
         const pitchX = view.columnWidth + page.cellGap
@@ -107,8 +97,6 @@ DashboardKit {
             fuzzyCompare(tach.height, tach.width, 1e-6, "the tach is square")
     }
 
-    // The phone's dial and its first readout share the row under the
-    // shift lights
     function test_thePhonesDialsShareARow() {
         const page = createTemporaryObject(pageComponent, testCase,
                                            { form: "phone", width: 384, height: 832 })
@@ -119,8 +107,6 @@ DashboardKit {
         verify(tach.x < speedo.x)
     }
 
-    // The desktop's pages as tabs, and Left and Right; one page outside
-    // edit mode has neither
     function tabOf(page, i) {
         return findChild(page, "dashPageTab_" + i)
     }
@@ -157,8 +143,6 @@ DashboardKit {
         keyClick(Qt.Key_Left)
         compare(page.pageIndex, 0, "Left on the first page stays")
 
-        // With a tab focused the keys still page, one step each, and the
-        // focus moves to the shown page's tab
         tabOf(page, 0).forceActiveFocus()
         verify(tabOf(page, 0).activeFocus)
         keyClick(Qt.Key_Right)
@@ -169,7 +153,6 @@ DashboardKit {
         verify(tabOf(page, 0).activeFocus)
         tabOf(page, 0).focus = false
 
-        // A focused text field keeps its keys, at its text's end too
         const field = createTemporaryObject(fieldComponent, testCase.Window.window.contentItem)
         field.forceActiveFocus()
         verify(field.activeFocus)
@@ -191,14 +174,11 @@ DashboardKit {
         keyClick(Qt.Key_Right)
         compare(page.pageIndex, 1, "the field let go")
 
-        // A page added keeps the one shown
         page.doc = pagesDoc(4)
         compare(page.pageIndex, 1)
         tryCompare(swipe, "count", 4)
         compare(swipe.currentIndex, 1, "the page shown stays shown")
 
-        // With more than one page the keys are the page's, ahead of
-        // the item that has the focus
         const taker = createTemporaryObject(keyTakerComponent, testCase.Window.window.contentItem)
         taker.forceActiveFocus()
         verify(taker.activeFocus)
@@ -206,8 +186,6 @@ DashboardKit {
         compare(page.pageIndex, 2)
         compare(taker.rights, 0, "the page took Right")
 
-        // A document of fewer pages keeps the index on one of them, and
-        // with one the keys go on to the item that has the focus
         page.doc = pagesDoc(1)
         compare(page.pageIndex, 0)
         verify(!host.visible, "one page has no strip")
@@ -221,7 +199,6 @@ DashboardKit {
         compare(taker.rights, 1, "one page leaves Right to the focused item")
     }
 
-    // The phone's pages swipe, with the indicator above the tab bar
     function test_thePhonesPagesSwipe() {
         const page = pageOf({ form: "phone", width: 384, height: 832 }, pagesDoc(3), true)
         const swipe = findChild(page, "dashPages")
@@ -242,8 +219,6 @@ DashboardKit {
         verify(!indicator.visible, "one page has no indicator")
     }
 
-    // Each form keeps the page it last showed; one the document no
-    // longer has is its last page
     function test_theLastPageShownIsKept() {
         const stored = createTemporaryObject(storeComponent, testCase)
         stored.setValue("desktop", DashboardBook.serialize(pagesDoc(3)))
@@ -254,7 +229,7 @@ DashboardKit {
         compare(store.desktopPage, 2)
         compare(store.phonePage, 0, "the phone's is its own")
         first.destroy()
-        wait(0)
+        tryVerify(() => Number(stored.value("desktopPage")) === 2, 2000)
         compare(Number(stored.value("desktopPage")), 2, "stored as the page goes")
 
         const again = pageOf({}, null, false)
@@ -263,9 +238,7 @@ DashboardKit {
         const phone = pageOf({ form: "phone", width: 384, height: 832 }, null, false)
         compare(phone.pageIndex, 0, "the phone's document has one page")
         phone.destroy()
-        wait(0)
 
-        // The phone's page goes under its own key
         stored.setValue("phone", DashboardBook.serialize(pagesDoc(3)))
         const phoneMany = pageOf({ form: "phone", width: 384, height: 832 }, null, false)
         phoneMany.goTo(1)
@@ -273,7 +246,7 @@ DashboardKit {
         compare(phoneStore.phonePage, 1, "the phone's page")
         compare(phoneStore.desktopPage, 2, "the desktop's left as it was")
         phoneMany.destroy()
-        wait(0)
+        tryVerify(() => Number(stored.value("phonePage")) === 1, 2000)
         compare(Number(stored.value("phonePage")), 1, "stored as the page goes")
         compare(Number(stored.value("desktopPage")), 2)
 
@@ -282,8 +255,6 @@ DashboardKit {
         compare(past.pageIndex, 2, "past the end: the last page")
     }
 
-    // A stored document this version can't use: the built-in layout,
-    // and a line saying why until it's dismissed
     function test_aStoredDocumentThatCantBeUsedSaysSo_data() {
         return [
             { tag: "damaged", text: "{", words: "couldn't be read" },
@@ -318,8 +289,6 @@ DashboardKit {
         }
     }
 
-    // A kind this version doesn't draw is an empty card saying so,
-    // under the cell's label; the eight it draws load their gauge
     function test_aKindThisVersionDoesntDrawIsAnEmptyCard_data() {
         return [
             { tag: "unknown", kind: "gizmo", drawn: false },
@@ -348,9 +317,6 @@ DashboardKit {
             compare(gaugeOf(cell).label, "Odd")
     }
 
-    // Step 5's kinds and options reach their gauges: the cells' count and
-    // curve, the digits, the sparkline's window, the bar standing up and
-    // without its ticks, and the held peak on every kind
     function test_theNewKindsTakeTheirOptions_data() {
         return [
             { tag: "segments", kind: "segments", options: { cells: 12, rise: 2, peak: true },
@@ -378,9 +344,6 @@ DashboardKit {
         verify(data.check(g), "the options reach the gauge")
     }
 
-    // A sparkline reads the model's history only while its page is the one
-    // shown (a SwipeView keeps the other visible), and a page left keeps its
-    // trace: back on it, the trace holds what came while it was away
     function test_aSparklineKeepsItsTraceAcrossAPageChange() {
         const cell = label => ({ kind: "sparkline", w: 2, h: 3, label: label,
                                  refs: refsOf("Engine speed"), unit: "RPM", options: { window: 10 } })
@@ -414,8 +377,6 @@ DashboardKit {
         }, 5000, "back on it, the trace holds what came while it was away")
     }
 
-    // Dismiss is a touch's size on the phone: the line's words are the only
-    // way to learn the log ended, and Dismiss the only way to clear them
     function test_theLogNoticesDismissIsATouchTarget() {
         Bridge.clearLogNotice()
         Theme.compact = true
@@ -432,9 +393,6 @@ DashboardKit {
         }
     }
 
-    // The header's line about the log (Bridge.logNotice): a refusal of
-    // Start log and an end the user didn't ask for show in words, whole
-    // at a phone's width, until Dismiss or the next log
     function test_theLogsNoticeShowsInTheHeaderUntilDismissed_data() {
         return [{ tag: "phone", form: "phone", width: 384 },
                 { tag: "desktop", form: "desktop", width: 1280 }]
@@ -448,7 +406,6 @@ DashboardKit {
         verify(line && words, "the line is there")
         verify(!line.visible, "nothing to say")
 
-        // A refusal: no session
         compare(Bridge.startLog(), false)
         compare(Bridge.logNotice, "Log not started: not connected")
         tryVerify(() => line.visible && words.width > 0, 2000, "the line shows")
@@ -459,7 +416,6 @@ DashboardKit {
         compare(Bridge.logNotice, "")
         tryVerify(() => !line.visible, 2000, "Dismiss hides it")
 
-        // A log the user's Disconnect closes, told; the next log clears it
         connect("mock://demo")
         compare(Bridge.startLog(), true)
         compare(Bridge.logNotice, "")
@@ -477,8 +433,6 @@ DashboardKit {
         compare(Bridge.logNotice, "", "Stop log says nothing")
     }
 
-    // Section 6: a cell over a row of another unit takes the row's
-    // range and no zones, and its note names the unit it expected
     function test_aCellOverAnotherUnitTakesTheRowsRange() {
         const page = pageOf({}, docOf([{ kind: "analog", w: 2, h: 8, label: "Wrong", refs: ["id:1001"],
                           unit: "°C",
@@ -500,7 +454,6 @@ DashboardKit {
         compare(hub.lookup(["toString", "__proto__"]), null)
     }
 
-    // An enumeration's row shows its label on a digital gauge
     function test_anEnumerationShowsItsLabel() {
         const values = {}
         for (let raw = 0; raw < 256; ++raw)
@@ -523,21 +476,20 @@ DashboardKit {
         compare(g.valueText, entry.label)
     }
 
-    // A value that stops coming dims (Theme.staleMs), and a session's
-    // end clears it
     function test_aValueThatStopsComingDims() {
         const page = createTemporaryObject(pageComponent, testCase)
         const tach = gauges(page)["Engine speed"]
         connect("replay://" + Harness.replayFixtures
                 + "/2026-10-25-engine-start?profile=obd2&speed=max")
         tryVerify(() => tach.hasValue, 5000, "the tach reads")
-        tryVerify(() => tach.stale, 20000, "the replay's end leaves it stale")
+        tryCompare(Bridge, "replayFinished", true, 10000)
+        verify(!tach.stale, "a value just read is fresh")
+        Harness.ageValues(Theme.staleMs + 1)
+        tryVerify(() => tach.stale, 2000, "a value older than staleMs dims")
         Bridge.disconnectSession()
         tryVerify(() => !tach.stale && !tach.hasValue, 5000, "no session, no value")
     }
 
-    // A row the recording never holds reads "not in this recording" once
-    // the replay's last frame has played
     function test_aRowTheRecordingNeverHoldsSaysSoAtTheReplaysEnd() {
         const r = keptFile(JSON.stringify({
             havne_signals: 1, name: "Never recorded", source: { name: "t" }, extends: "obd2",
@@ -557,8 +509,6 @@ DashboardKit {
         tryCompare(Bridge, "replayFinished", false, 5000)
     }
 
-    // The ECU's own answers: a PID its bitmaps leave out, and a DID it
-    // refuses (the fake ECU, through the fake J2534 DLL)
     function test_theEcusAnswersAreTheNotes() {
         if (Harness.fakeDllPath === "")
             skip("needs the fake J2534 DLL (Windows)")
@@ -576,7 +526,6 @@ DashboardKit {
         const page = pageOf({}, doc, false)
         const all = gauges(page)
         const gone = gaugeOf(findChild(page, "dashCell_0_" + (doc.pages[0].cells.length - 1)))
-        // Main's binding: the gauges join the pick, so the unranked DID is asked
         Bridge.pickGauges = page.pickRefs
         compare(Bridge.connectSession("j2534://" + Harness.fakeDllPath + "?profile="
                                       + r.profile + "&identify=0&diagnose=0"), "")
@@ -585,8 +534,6 @@ DashboardKit {
         tryVerify(() => all["Coolant"].hasValue, 5000, "the rest read")
     }
 
-    // The sweep plays on the dials and the shift lights, and Reset
-    // peaks clears every page's
     function test_theSweepAndThePeaksReachEveryPage() {
         const page = pageOf({}, pagesDoc(2), true)
         tryVerify(() => allLoaded(page), 10000, "the second page loads")
@@ -610,9 +557,6 @@ DashboardKit {
         verify(tachs.every(g => isNaN(g.peakValue)), "both cleared")
     }
 
-    // A page whose gauges load after the sweep was requested sweeps them
-    // as they load while the sweep is on, and shows them as they are once
-    // it is over. The last page holds one dial, so it has one gauge to watch
     function test_aGaugeLoadedAfterTheSweepSweeps_data() {
         return [
             { tag: "the sweep is on", sweptAt: "now", sweeps: true },
@@ -626,20 +570,17 @@ DashboardKit {
         const page = pageOf({}, d, true)
         const loader = findChild(findChild(page, "dashCell_3_0"), "gauge")
         verify(loader.asynchronous, "the last page loads later")
-        // Set before the event loop runs, so the load is still to come
         page.sweepMs = 600000
         page.sweptAt = data.sweptAt === "now" ? Date.now() : 0
         tryCompare(loader, "status", Loader.Ready, 10000)
         if (data.sweeps) {
             verify(loader.item.sweeping, "the gauge sweeps as it loads")
         } else {
-            wait(100)
+            wait(0)
             verify(!loader.item.sweeping, "the gauge shows its value")
         }
     }
 
-    // A page and its neighbors load at once, so a swipe never drags in
-    // an empty card; a page two or more away loads between frames
     function test_theNeighborsOfTheShownPageLoadAtOnce() {
         const page = pageOf({ form: "phone", width: 384, height: 832 }, pagesDoc(5), true)
         const at = p => findChild(findChild(page, "dashCell_" + p + "_0"), "gauge")
@@ -654,9 +595,6 @@ DashboardKit {
             tryCompare(at(p), "status", Loader.Ready, 5000, "page " + p)
     }
 
-    // A full document (every page, every cell) draws its first frame
-    // with only the near pages' gauges made; the rest load between
-    // frames, and a page moved to stops loading later
     function test_aFullDocumentsOtherPagesLoadLater() {
         const d = DashboardBook.builtIn("desktop")
         const base = d.pages[0].cells
@@ -683,8 +621,6 @@ DashboardKit {
         compare(loaders(page).length, DashboardBook.maxPages * DashboardBook.maxCells)
     }
 
-    // The lit parts take Theme's gaugeValue in every theme, not a color
-    // derived from the primary
     function test_gaugesTakeTheirValueColorFromTheTheme() {
         for (const name of Theme.paletteNames) {
             usePalette(name)

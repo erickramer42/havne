@@ -10,7 +10,6 @@
 #include <vector>
 
 namespace {
-
 using namespace session_operation;
 using engine_talk_test::kMs;
 using kernel_test::Kernel;
@@ -18,7 +17,7 @@ using kernel_test::Kernel;
 constexpr uint32_t kBytes = 0x4000;
 constexpr uint16_t kBlock = 0x22;
 constexpr int64_t kHeldUs = 6000 * kMs;
-constexpr int64_t kBurstUs = 150 * kMs; /* a block's reply streaming in */
+constexpr int64_t kBurstUs = 150 * kMs;
 constexpr int64_t kEveryUs = 2000 * kMs;
 const std::vector<size_t> kHeldAt = {100, 250, 400};
 const char kNoKeepAlive[] = R"([{"request": "10 82"}])";
@@ -48,7 +47,6 @@ bool is_block_ask(const Bytes& q)
     return q.size() == 2 && q[0] == 0x36;
 }
 
-/* The module's answer is fixed at the ask, as its S3 counts from it */
 void hold_blocks(Bench& b, std::vector<int64_t>* asked_at)
 {
     b.steps_while_out = true;
@@ -90,12 +88,25 @@ ecuio_status_t start_read(Bench& b)
     const ecuio_operation_request_t q = request(ECUIO_OPERATION_MAY_UNLOCK);
     return ecuio_session_operation_start(b.s, &q, b.folder.str().c_str());
 }
-
 } // namespace
 
 TEST(SessionOperationTest,
      TheKeepAliveHoldsTheProgrammingSessionThroughLongWaits)
 {
+    {
+        SCOPED_TRACE("with no keep-alive the first long wait loses it");
+        Bench quiet;
+        std::vector<int64_t> lost;
+        hold_blocks(quiet, &lost);
+        ASSERT_NO_FATAL_FAILURE(quiet.start(long_read(kNoKeepAlive)));
+        ASSERT_EQ(start_read(quiet), ECUIO_OK) << ecuio_last_error_detail();
+        const ecuio_operation_state_t ended = quiet.until_ended(20000);
+        EXPECT_NE(ended.end, ECUIO_OPERATION_END_SAVED) << ended.words;
+        EXPECT_EQ(lost.size(), 1u) << ended.words;
+        EXPECT_EQ(keepalives_in(quiet, 0, quiet.now), 0u);
+        EXPECT_FALSE(quiet.node.s.programming) << "S3 ran out";
+        EXPECT_TRUE(quiet.files().empty());
+    }
     Bench b;
     std::vector<int64_t> held;
     hold_blocks(b, &held);
@@ -143,21 +154,6 @@ TEST(SessionOperationTest,
     ASSERT_EQ(names.size(), 1u);
     EXPECT_EQ(image_at((b.folder.path / names[0]).generic_u8string()),
               memory_of(ECUIO_SIM_DEFAULT_VIN, 0x00080000, kBytes));
-}
-
-TEST(SessionOperationTest, WithNoKeepAliveTheFirstLongWaitLosesTheSession)
-{
-    Bench b;
-    std::vector<int64_t> held;
-    hold_blocks(b, &held);
-    ASSERT_NO_FATAL_FAILURE(b.start(long_read(kNoKeepAlive)));
-    ASSERT_EQ(start_read(b), ECUIO_OK) << ecuio_last_error_detail();
-    const ecuio_operation_state_t v = b.until_ended(20000);
-    EXPECT_NE(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
-    EXPECT_EQ(held.size(), 1u) << v.words;
-    EXPECT_EQ(keepalives_in(b, 0, b.now), 0u);
-    EXPECT_FALSE(b.node.s.programming) << "S3 ran out";
-    EXPECT_TRUE(b.files().empty());
 }
 
 TEST(SessionOperationTest, AStrayRefusalOfTheKeepAliveLeavesTheUploadWhole)

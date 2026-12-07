@@ -1,11 +1,3 @@
-// File/layer: tests/operation_plan_support.h | test-only, C++17, Qt-free,
-//             every platform; header-only
-// Testing: UNIT and HARNESS: what SessionOperationTest and the transports'
-//          operation cases share: a plugin whose one operation copies part
-//          of the simulated ECU's memory, a run waited to its end through
-//          the public calls, and a saved copy's image
-//
-// Every address and value is the simulated ECU's, made up.
 
 #ifndef ECUIO_TESTS_OPERATION_PLAN_SUPPORT_H
 #define ECUIO_TESTS_OPERATION_PLAN_SUPPORT_H
@@ -26,15 +18,13 @@
 #include <vector>
 
 namespace session_operation {
-
 using conversation_session::GuestShape;
 
-inline constexpr uint32_t kLowAt = 0x00010000; /* a read's range */
+inline constexpr uint32_t kLowAt = 0x00010000;
 inline constexpr uint32_t kLowBytes = 2048;
-inline constexpr uint32_t kHighAt = 0x00011000; /* an upload's */
+inline constexpr uint32_t kHighAt = 0x00011000;
 inline constexpr uint32_t kHighBytes = 4096;
 
-/* What a case changes in the plan */
 struct PlanShape {
     std::string chunk = "256";
     std::string address_bytes = "4";
@@ -43,12 +33,11 @@ struct PlanShape {
     bool ident = true;
     std::string level = "01";
     std::string session = "extended";
-    std::string address = "00010000"; /* the read's */
-    std::string extra; /* more of the operation's keys, each with a comma */
+    std::string address = "00010000";
+    std::string extra;
+    std::string more_steps;
 };
 
-/* A plan whose every request fits one frame: the read alone, asked in 7
- * bytes */
 inline PlanShape one_frame_plan()
 {
     PlanShape p;
@@ -59,8 +48,6 @@ inline PlanShape one_frame_plan()
     return p;
 }
 
-/* conversation_session's plugin in format 3 with the operation tier: one
- * plan, "copy", on its one ECU at level 01 */
 inline conversation_test::Made made(const GuestShape& guest = {},
                                     const PlanShape& plan = {})
 {
@@ -80,6 +67,7 @@ inline conversation_test::Made made(const GuestShape& guest = {},
                  R"(", "address": "00011000", "bytes": 4096, )"
                  R"("address_bytes": 4, "size_bytes": 4, "dfi": "00"})";
     }
+    steps += plan.more_steps;
     m.operations =
         R"([{"id": "copy", "kind": "dump", "title": "Copy", "ecu": "pcm", )"
         R"("level": ")" +
@@ -100,8 +88,6 @@ inline ecuio_operation_request_t request(uint32_t flags = 0, bool parked = true)
     return q;
 }
 
-/* Waits until channel 0's module is talking (the worker has run its
- * begin), 10 s at most: a start before that is refused */
 inline void talking(const ecuio_session_t* s)
 {
     ecuio_channel_conversation_t c{};
@@ -117,7 +103,6 @@ inline void talking(const ecuio_session_t* s)
     FAIL() << "the module never talked: state " << c.state;
 }
 
-/* A started session's run once it has ended, or its state after seconds */
 inline ecuio_operation_state_t ended(const ecuio_session_t* s, int seconds = 60)
 {
     ecuio_operation_state_t v{};
@@ -135,8 +120,6 @@ inline ecuio_operation_state_t ended(const ecuio_session_t* s, int seconds = 60)
     return v;
 }
 
-/* The image of the copy at path, read through the public reader after
- * its verify; empty with a failure for a file that isn't a whole copy */
 inline std::vector<uint8_t> image_at(const std::string& path)
 {
     ecuio_dump_t* raw = nullptr;
@@ -159,8 +142,6 @@ inline std::vector<uint8_t> image_at(const std::string& path)
     return image;
 }
 
-/* What the simulated ECU's memory holds from address on, vin at its
- * place: the fakes' and the sim's alike */
 inline std::vector<uint8_t> memory_of(const char* vin, uint32_t address,
                                       uint32_t bytes)
 {
@@ -172,7 +153,6 @@ inline std::vector<uint8_t> memory_of(const char* vin, uint32_t address,
     }
     return out;
 }
-
 } // namespace session_operation
 
 #endif /* ECUIO_TESTS_OPERATION_PLAN_SUPPORT_H */

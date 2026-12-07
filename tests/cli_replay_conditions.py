@@ -1,18 +1,3 @@
-# File/layer: tests/cli_replay_conditions.py | test-only, Python 3.8+
-# Testing: HARNESS (ctest CliReplayTest.ACopyOfConditionsItCantTakeIsSaid):
-#          havne-cli stream of a recording whose conditions.json can't be
-#          taken (ADR-0063 section 8)
-#
-#   python tests/cli_replay_conditions.py <havne-cli> <fixtures/recording/conditions>
-#
-# The fixture copied to a scratch folder four ways: conditions.json
-# changed after the recording (its hash no longer the header's), removed,
-# replaced by one the loader refuses with the header's hash made its own,
-# and signals.csv removed (the reader can't open the recording to check
-# the copy). Each replay must say why on standard error, judge no
-# conditions (no conditions or condition line, no conditions_dropped on
-# its end line) and play every frame to its end, exit 0. The fixture as it
-# is takes its copy, the control.
 
 import hashlib
 import json
@@ -22,16 +7,13 @@ import subprocess
 import sys
 import tempfile
 
-
 def run(cli, folder):
     uri = "replay://" + folder.replace("\\", "/") + "?profile=obd2&speed=max"
     r = subprocess.run([cli, "stream", uri], capture_output=True, timeout=30)
     lines = [json.loads(l) for l in r.stdout.decode().splitlines() if l.strip()]
     return r, lines
 
-
 def rehash(folder):
-    """events.log's conditions line naming conditions.json as it now is"""
     with open(os.path.join(folder, "conditions.json"), "rb") as f:
         sha = hashlib.sha256(f.read()).hexdigest()
     log = os.path.join(folder, "events.log")
@@ -45,25 +27,20 @@ def rehash(folder):
     with open(log, "w", encoding="utf-8", newline="") as f:
         f.write("\n".join(out))
 
-
 def changed(folder):
     with open(os.path.join(folder, "conditions.json"), "ab") as f:
         f.write(b" ")
 
-
 def missing(folder):
     os.remove(os.path.join(folder, "conditions.json"))
-
 
 def refused(folder):
     with open(os.path.join(folder, "conditions.json"), "wb") as f:
         f.write(b'{"havne_conditions":1,"conditions":[{"key":"x"}]}\n')
     rehash(folder)
 
-
 def unopened(folder):
     os.remove(os.path.join(folder, "signals.csv"))
-
 
 CASES = [
     ("changed", changed, "doesn't match its hash"),
@@ -71,7 +48,6 @@ CASES = [
     ("refused", refused, "doesn't load: line 1, column "),
     ("unopened", unopened, "can't be checked: the recording doesn't open"),
 ]
-
 
 def main():
     cli, fixture = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
@@ -111,7 +87,6 @@ def main():
         if ok:
             print(f"ok    {name}")
     return 0 if ok else 1
-
 
 if __name__ == "__main__":
     sys.exit(main())

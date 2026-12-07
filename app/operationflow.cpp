@@ -69,9 +69,33 @@ QVariantMap answer(bool ok, const QString& words)
     return {{QStringLiteral("ok"), ok}, {QStringLiteral("words"), words}};
 }
 
-QVariantMap stateMap(const ecuio_operation_state_t& s)
+uint32_t shownChecks(uint32_t checks)
+{
+    uint32_t out = 0;
+    for (const cli::DumpWarning& d : cli::kDumpWarnings) {
+        if (d.bit != ECUIO_OPERATION_CHECK_DFI_CLAIMED &&
+            d.bit != ECUIO_OPERATION_CHECK_IDENT_MATCHED) {
+            out |= checks & d.bit;
+        }
+    }
+    return out;
+}
+
+QStringList warningWords(uint32_t warned, const ecuio_operation_state_t& s)
+{
+    QStringList out;
+    for (const cli::DumpWarning& d : cli::kDumpWarnings) {
+        if ((warned & d.bit) != 0) {
+            out << QString::fromStdString(cli::dump_warning_words(d.bit, s));
+        }
+    }
+    return out;
+}
+
+QVariantMap stateMap(const ecuio_operation_state_t& s, uint32_t warned)
 {
     return {
+        {QStringLiteral("warnings"), warningWords(warned, s)},
         {QStringLiteral("phase"),
          QString::fromLatin1(cli::dump_phase_word(s.phase))},
         {QStringLiteral("end"),
@@ -98,6 +122,25 @@ QString recoveryWord(uint32_t state)
                                               : QStringLiteral("needed");
 }
 
+uint32_t requestFlags(const QVariantMap& ask, uint32_t flags)
+{
+    const QString kind = ask.value(QStringLiteral("kind")).toString();
+    if (kind == QLatin1String("recover")) {
+        return flags | ECUIO_OPERATION_RECOVER;
+    }
+    if (kind == QLatin1String("flash") &&
+        ask.value(QStringLiteral("ownRestore")).toBool()) {
+        const bool named =
+            !ask.value(QStringLiteral("image")).toString().isEmpty();
+        return flags | ECUIO_OPERATION_OWN_RESTORE |
+               (named ? ECUIO_OPERATION_RAW_IMAGE : 0u);
+    }
+    if (kind == QLatin1String("restore_file")) {
+        return flags | ECUIO_OPERATION_RAW_IMAGE;
+    }
+    return flags;
+}
+
 ecuio_status_t startOn(ecuio_session_t* s, const QVariantMap& ask,
                        uint32_t flags, const QByteArray& folder)
 {
@@ -106,37 +149,22 @@ ecuio_status_t startOn(ecuio_session_t* s, const QVariantMap& ask,
     r.operation = ask.value(QStringLiteral("index")).toUInt();
     r.flags = flags;
     const QString kind = ask.value(QStringLiteral("kind")).toString();
-    const QByteArray copy =
-        ask.value(QStringLiteral("copy")).toString().toUtf8();
     const QByteArray image =
         ask.value(QStringLiteral("image")).toString().toUtf8();
-    const QByteArray current =
-        ask.value(QStringLiteral("current")).toString().toUtf8();
-    const char* cur = current.isEmpty() ? nullptr : current.constData();
     if (kind == QLatin1String("dump")) {
         return ecuio_session_operation_start(s, &r, folder.constData());
     }
     if (kind == QLatin1String("recover")) {
-        r.flags |= ECUIO_OPERATION_RECOVER;
         return ecuio_session_operation_start_from(s, &r, folder.constData(),
                                                   nullptr);
     }
     if (kind == QLatin1String("flash")) {
-        const bool own = ask.value(QStringLiteral("own")).toBool();
-        if (own) {
-            r.flags |= ECUIO_OPERATION_OWN_RESTORE |
-                       (image.isEmpty() ? 0u : ECUIO_OPERATION_RAW_IMAGE);
-        }
-        const QByteArray& from = own ? image : copy;
         return ecuio_session_operation_start_from(
             s, &r, folder.constData(),
-            from.isEmpty() ? nullptr : from.constData());
-    }
-    if (kind == QLatin1String("restore_file")) {
-        r.flags |= ECUIO_OPERATION_RAW_IMAGE;
+            image.isEmpty() ? nullptr : image.constData());
     }
     return ecuio_session_operation_restore(s, &r, folder.constData(),
-                                           image.constData(), cur);
+                                           image.constData(), nullptr);
 }
 
 } // namespace
@@ -159,6 +187,7 @@ void OperationFlow::begin(ecuio_session_t* session,
     m_plugin = plugin;
     m_channels = channels;
     m_last = ecuio_operation_state_t{};
+    m_warned = 0;
     readPlans();
     readHeld();
     refreshCopies();
@@ -173,6 +202,7 @@ void OperationFlow::end()
     m_channels = 0;
     m_running = m_starting = m_cancelAsked = false;
     m_last = ecuio_operation_state_t{};
+    m_warned = 0;
     m_plans.clear();
     m_state.clear();
     m_held.clear();
@@ -200,7 +230,6 @@ void OperationFlow::readPlans()
             const bool flash =
                 o.kind == ECUIO_OPERATION_KIND_FLASH &&
                 ecuio_plugin_operation_flash(m_plugin, i, &f) == ECUIO_OK;
-            const uint32_t confirm = confirmOf(m_plugin, i);
             m_plans.append(QVariantMap{
                 {QStringLiteral("index"), i},
                 {QStringLiteral("id"),
@@ -211,13 +240,12 @@ void OperationFlow::readPlans()
                                                 o.title, sizeof o.title)))},
                 {QStringLiteral("kind"),
                  flash ? QStringLiteral("flash") : QStringLiteral("dump")},
+                {QStringLiteral("writes"), o.kind != ECUIO_OPERATION_KIND_DUMP},
                 {QStringLiteral("ecu"), hexId(o.rx_id)},
                 {QStringLiteral("restores"),
                  flash && (f.flags & ECUIO_OPERATION_FLASH_RESTORE) != 0},
                 {QStringLiteral("restoreOnly"),
                  flash && (f.flags & ECUIO_OPERATION_FLASH_RESTORE_ONLY) != 0},
-                {QStringLiteral("clears"),
-                 (confirm & ~ECUIO_CONFIRM_ROUTINE) != 0},
             });
         }
     }
@@ -256,7 +284,8 @@ void OperationFlow::readHeld()
 
 bool OperationFlow::writing() const
 {
-    return m_running && cli::write_past_floor(m_last.phase);
+    return (m_starting && m_startWrites) ||
+           (m_running && cli::write_past_floor(m_last.phase));
 }
 
 QVariantList OperationFlow::confirmFor(int index, const QString& kind) const
@@ -278,7 +307,8 @@ QVariantList OperationFlow::confirmFor(int index, const QString& kind) const
     QVariantList lines;
     for (const cli::ConfirmLine& l : cli::confirm_lines(
              c, o.unlock_sessions, r.failed,
-             confirmOf(m_plugin, static_cast<uint32_t>(index)))) {
+             confirmOf(m_plugin, static_cast<uint32_t>(index)) |
+                 ECUIO_CONFIRM_CLEAR_CAUSED)) {
         lines.append(QVariantMap{
             {QStringLiteral("key"), QString::fromStdString(l.key)},
             {QStringLiteral("words"), QString::fromStdString(l.words)},
@@ -312,6 +342,7 @@ QVariantMap OperationFlow::start(const QVariantMap& ask)
     m_plan =
         QString::fromUtf8(o.id, static_cast<int>(strnlen(o.id, sizeof o.id)));
     m_starting = true;
+    m_startWrites = c != cli::Confirm::dump;
     m_cancelAsked = false;
     m_since.start();
     emit stateChanged();
@@ -323,7 +354,9 @@ void OperationFlow::launch(const QVariantMap& ask, uint32_t session)
 {
     const uint32_t index = ask.value(QStringLiteral("index")).toUInt();
     const bool clears =
-        (confirmOf(m_plugin, index) & ~ECUIO_CONFIRM_ROUTINE) != 0;
+        (confirmOf(m_plugin, index) &
+         (ECUIO_CONFIRM_CLEAR | ECUIO_CONFIRM_CLEAR_EVERY |
+          ECUIO_CONFIRM_CLEAR_MODULES)) != 0;
     const uint32_t flags =
         ECUIO_OPERATION_MAY_UNLOCK |
         (ask.value(QStringLiteral("parked")).toBool() ? ECUIO_OPERATION_PARKED
@@ -331,7 +364,10 @@ void OperationFlow::launch(const QVariantMap& ask, uint32_t session)
         (ask.value(QStringLiteral("battery")).toBool()
              ? ECUIO_OPERATION_BATTERY_SUPPORT
              : 0u) |
-        (clears ? ECUIO_OPERATION_MAY_CLEAR : 0u);
+        (clears ? ECUIO_OPERATION_MAY_CLEAR : 0u) |
+        (ask.value(QStringLiteral("clearCaused")).toBool()
+             ? ECUIO_OPERATION_MAY_CLEAR_CAUSED
+             : 0u);
     ecuio_session_t* s = m_session;
     const QByteArray folder = OperationFlow::folder().toUtf8();
     const std::shared_ptr<std::atomic<uint32_t>> live = m_live;
@@ -342,7 +378,9 @@ void OperationFlow::launch(const QVariantMap& ask, uint32_t session)
             }
             m_startThread.store(QThread::currentThreadId());
             QDir().mkpath(QString::fromUtf8(folder));
-            const ecuio_status_t rc = startOn(s, ask, flags, folder);
+            const uint32_t sent = requestFlags(ask, flags);
+            m_startFlags.store(sent);
+            const ecuio_status_t rc = startOn(s, ask, sent, folder);
             return QVariantMap{
                 {QStringLiteral("rc"), static_cast<int>(rc)},
                 {QStringLiteral("words"),
@@ -388,8 +426,10 @@ void OperationFlow::answered(const QVariantMap& ask, uint32_t session,
         emit started(false, words);
         return;
     }
+    m_warned = 0;
     m_running = true;
     log(QStringLiteral("Operation %1 started").arg(m_plan));
+    emit stateChanged();
     emit started(true, QString());
     if (m_cancelAsked) {
         cancel();
@@ -426,7 +466,8 @@ void OperationFlow::poll()
     // NOLINTNEXTLINE(bugprone-suspicious-memory-comparison)
     if (std::memcmp(&s, &m_last, sizeof s) != 0) {
         m_last = s;
-        m_state = stateMap(s);
+        m_warned |= shownChecks(s.checks);
+        m_state = stateMap(s, m_warned);
         emit stateChanged();
     }
     if (m_running && (s.phase == ECUIO_OPERATION_PHASE_DONE ||
@@ -435,9 +476,27 @@ void OperationFlow::poll()
     }
 }
 
+void OperationFlow::logCodes()
+{
+    for (uint32_t i = 0; m_session != nullptr && i < m_last.codes; ++i) {
+        ecuio_operation_code_t c{};
+        c.struct_size = sizeof c;
+        if (ecuio_session_get_operation_code(m_session, i, &c) != ECUIO_OK) {
+            return;
+        }
+        char buf[cli::kDumpLineBytes];
+        cli::Line l(buf, sizeof buf);
+        cli::caused_line(l, c);
+        log(QStringLiteral("Operation %1 code: %2")
+                .arg(m_plan, QString::fromUtf8(l.data(),
+                                               static_cast<int>(l.size()))));
+    }
+}
+
 void OperationFlow::finish()
 {
     m_running = false;
+    logCodes();
     const QString end = m_state.value(QStringLiteral("end")).toString();
     const QString words = m_state.value(QStringLiteral("words")).toString();
     log(words.isEmpty()

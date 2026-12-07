@@ -1,5 +1,5 @@
 // File/layer: core/src/health.cpp | C++17, Qt-free; a car's health as one
-//             scrubbed report (ADR-0054's appendix "the health report as
+//             scrubbed report (ADR-0054 "the health report as
 //             built")
 // Testing: UNIT: HealthTest, HealthCancelTest (test_core)
 //

@@ -84,8 +84,7 @@ QByteArray flappingSpan(int n, uint64_t last_us)
 // the end runs to it
 TEST(RecordingViewTest, AHeldStartAndAnOpenEndRunToTheEdges)
 {
-    QTemporaryDir dir;
-    ASSERT_TRUE(dir.isValid());
+    ScratchDir dir;
     const QByteArray cond = condLine("coolant_high", true, "held", 500000) +
                             condLine("coolant_high", true, "stale", 3000000) +
                             condLine("coolant_high", true, "", 5000000) +
@@ -93,9 +92,7 @@ TEST(RecordingViewTest, AHeldStartAndAnOpenEndRunToTheEdges)
                             condLine("rpm_high", false, "", 10000000) +
                             condLine("rpm_high", true, "fired", 20000000);
     RecordingView v;
-    v.open(conditionsCopy(dir, &cond));
-    ASSERT_TRUE(waitFor([&] { return settled(v); }));
-    ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
+    ASSERT_TRUE(opened(v, conditionsCopy(dir, &cond)));
 
     const QList<QVariantMap> spans = spansOf(v);
     ASSERT_EQ(spans.size(), 2);
@@ -121,8 +118,7 @@ TEST(RecordingViewTest, AHeldStartAndAnOpenEndRunToTheEdges)
 TEST(RecordingViewTest, AMismatchedFileACutOrAnEndedOpenShowsOnlyWhatIsKnown)
 {
     {
-        QTemporaryDir dir;
-        ASSERT_TRUE(dir.isValid());
+        ScratchDir dir;
         RecordingView v;
         v.open(conditionsCopy(dir, nullptr, [](QByteArray& set) {
             set.replace("\"warning\"", "\"danger\"");
@@ -141,16 +137,13 @@ TEST(RecordingViewTest, AMismatchedFileACutOrAnEndedOpenShowsOnlyWhatIsKnown)
         }
     }
     {
-        QTemporaryDir dir;
-        ASSERT_TRUE(dir.isValid());
+        ScratchDir dir;
         const QByteArray cond =
             condLine("coolant_high", true, "fired", 7251000) +
             condLine("rpm_high", false, "", 20000000);
         RecordingView v;
         v.setConditionsCutForTesting(true);
-        v.open(conditionsCopy(dir, &cond));
-        ASSERT_TRUE(waitFor([&] { return settled(v); }));
-        ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
+        ASSERT_TRUE(opened(v, conditionsCopy(dir, &cond)));
 
         EXPECT_TRUE(v.info().value(QStringLiteral("conditionsCut")).toBool());
         const QList<QVariantMap> spans = spansOf(v);
@@ -160,16 +153,13 @@ TEST(RecordingViewTest, AMismatchedFileACutOrAnEndedOpenShowsOnlyWhatIsKnown)
         EXPECT_FALSE(spans[0].value(QStringLiteral("openEnd")).toBool());
 
         v.setConditionsCutForTesting(false);
-        v.open(conditionsCopy(dir, &cond));
-        ASSERT_TRUE(waitFor([&] { return settled(v); }));
-        ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
+        ASSERT_TRUE(opened(v, conditionsCopy(dir, &cond)));
         EXPECT_FALSE(v.info().value(QStringLiteral("conditionsCut")).toBool());
         ASSERT_EQ(spansOf(v).size(), 1);
         EXPECT_TRUE(spansOf(v)[0].value(QStringLiteral("openEnd")).toBool());
     }
     {
-        QTemporaryDir dir;
-        ASSERT_TRUE(dir.isValid());
+        ScratchDir dir;
         const QByteArray cond = flappingSpan(20000, 90000000);
         const QString folder = conditionsCopy(dir, &cond);
         RecordingView v;
@@ -181,9 +171,7 @@ TEST(RecordingViewTest, AMismatchedFileACutOrAnEndedOpenShowsOnlyWhatIsKnown)
         EXPECT_TRUE(v.info().isEmpty());
 
         v.open(folder);
-        v.open(fixture("conditions"));
-        ASSERT_TRUE(waitFor([&] { return settled(v); }));
-        ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
+        ASSERT_TRUE(opened(v, fixture("conditions")));
         QCoreApplication::processEvents(QEventLoop::AllEvents, 200);
         const QList<QVariantMap> spans = spansOf(v);
         ASSERT_EQ(spans.size(), 3);
@@ -196,8 +184,7 @@ TEST(RecordingViewTest, AMismatchedFileACutOrAnEndedOpenShowsOnlyWhatIsKnown)
 TEST(RecordingViewTest, SpansAndStalePartsEndAtAChangeOfStateAndPastTheBound)
 {
     {
-        QTemporaryDir dir;
-        ASSERT_TRUE(dir.isValid());
+        ScratchDir dir;
         const int n = RecordingView::ViewerConditionSpans + 5;
         QByteArray cond;
         for (int i = 0; i < n; ++i) {
@@ -206,9 +193,7 @@ TEST(RecordingViewTest, SpansAndStalePartsEndAtAChangeOfStateAndPastTheBound)
             cond += condLine("rpm_high", false, "", at + 2000u);
         }
         RecordingView v;
-        v.open(conditionsCopy(dir, &cond));
-        ASSERT_TRUE(waitFor([&] { return settled(v); }));
-        ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
+        ASSERT_TRUE(opened(v, conditionsCopy(dir, &cond)));
 
         EXPECT_EQ(
             v.info().value(QStringLiteral("conditionSpanCount")).toDouble(),
@@ -223,8 +208,7 @@ TEST(RecordingViewTest, SpansAndStalePartsEndAtAChangeOfStateAndPastTheBound)
                   (RecordingView::ViewerConditionSpans - 1) * 4.0 + 1.0);
     }
     {
-        QTemporaryDir dir;
-        ASSERT_TRUE(dir.isValid());
+        ScratchDir dir;
         const QByteArray cond =
             condLine("coolant_high", true, "fired", 2000000) +
             condLine("coolant_high", true, "stale", 3000000) +
@@ -232,9 +216,7 @@ TEST(RecordingViewTest, SpansAndStalePartsEndAtAChangeOfStateAndPastTheBound)
             condLine("coolant_high", true, "fired", 8000000) +
             condLine("coolant_high", true, "stale", 10000000);
         RecordingView v;
-        v.open(conditionsCopy(dir, &cond));
-        ASSERT_TRUE(waitFor([&] { return settled(v); }));
-        ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
+        ASSERT_TRUE(opened(v, conditionsCopy(dir, &cond)));
 
         const QList<QVariantMap> spans = spansOf(v);
         ASSERT_EQ(spans.size(), 3);
@@ -258,14 +240,11 @@ TEST(RecordingViewTest, SpansAndStalePartsEndAtAChangeOfStateAndPastTheBound)
             v.info().value(QStringLiteral("conditionPartsCut")).toBool());
     }
     {
-        QTemporaryDir dir;
-        ASSERT_TRUE(dir.isValid());
+        ScratchDir dir;
         const int bound = RecordingView::ViewerConditionSpans;
         const QByteArray cond = flappingSpan(bound + 4, 20000000);
         RecordingView v;
-        v.open(conditionsCopy(dir, &cond));
-        ASSERT_TRUE(waitFor([&] { return settled(v); }));
-        ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
+        ASSERT_TRUE(opened(v, conditionsCopy(dir, &cond)));
 
         const QList<QVariantMap> spans = spansOf(v);
         ASSERT_EQ(spans.size(), 1);

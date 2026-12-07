@@ -2,11 +2,13 @@
  * Testing: UNIT: SessionOperationTest (test_core), test_c_abi; HARNESS:
  *          the transports' operation cases
  *
- * An operation run in a session (ADR-0066 section 4): one plan of the
+ * An operation run in a session (ADR-0066): one plan of the
  * session's plugin (ecuio/plugin.h's ecuio_plugin_operation), run by core
- * on the session's worker. This Havne runs one kind, a dump: a module's
- * memory read once, each block checked, and kept as a copy (ecuio/dump.h)
- * in a folder the caller names.
+ * on the session's worker. A dump reads a module's memory once, each
+ * block checked, and keeps it as a copy (ecuio/dump.h) in a folder the
+ * caller names; a flash writes the plan's images, a restore writes a copy
+ * or the person's own image back, and a recovery runs a flash or restore
+ * that didn't finish again from its journal.
  *
  * What a run is held to:
  *   - Core makes every request, from the plan the manifest declares and
@@ -19,8 +21,8 @@
  *   - Each range is read once. Every reply is held to its request: a
  *     36's counter, each block's exact length, the range's total, the
  *     37's answer. The first that fails ends the run, and nothing is kept.
- *   - The module's identification DIDs are read before the first byte and
- *     after the last; a value that changed ends the run.
+ *   - The module's identification DIDs are read once, before the first
+ *     byte.
  *   - A copy is kept only whole: every byte read, the file read back from
  *     the disk and named by its checksum. Any other
  *     end leaves nothing in the folder.
@@ -47,19 +49,24 @@ extern "C" {
  * Without it a locked level refuses the start. */
 #define ECUIO_OPERATION_MAY_UNLOCK 0x1u
 /* The person confirmed the vehicle parked: ignition on, engine off by the
- * key, in P or neutral with the parking brake on. Every run needs it. */
+ * key, in P or neutral with the parking brake on. A write needs it; a dump
+ * without it warns (ECUIO_OPERATION_CHECK_NOT_PARKED). */
 #define ECUIO_OPERATION_PARKED 0x2u
 /* The person confirmed battery support: a charger in its power-supply
- * mode. A write-class run needs it. */
+ * mode. Since v0.9.1 a write without it still starts and warns
+ * (ECUIO_OPERATION_CHECK_NO_BATTERY_SUPPORT); core reads the flag only to
+ * leave that warning out. */
 #define ECUIO_OPERATION_BATTERY_SUPPORT 0x4u
 /* The person confirmed a recovery: a flash's start with no copy */
 #define ECUIO_OPERATION_RECOVER 0x8u
 /* A restore's image is a file by its path: the plan's ranges end to end */
 #define ECUIO_OPERATION_RAW_IMAGE 0x10u
-/* The person confirmed a flash with no copy: they hold their own restore */
+/* The person holds a restore of the module, journaled for its recovery */
 #define ECUIO_OPERATION_OWN_RESTORE 0x20u
 /* The person confirmed the plan's closing clear of trouble codes */
 #define ECUIO_OPERATION_MAY_CLEAR 0x40u
+/* The person confirmed clearing whole each module where the run set a code */
+#define ECUIO_OPERATION_MAY_CLEAR_CAUSED 0x80u
 
 /* A run's phase: closed, append-only */
 #define ECUIO_OPERATION_PHASE_NONE          0u /* no run was started */
@@ -82,7 +89,8 @@ extern "C" {
  *   REFUSED           the module refused: nrc is its code
  *   NO_ANSWER         a request went unanswered
  *   DIFFER            unused: a dump reads once
- *   IDENTITY_CHANGED  an identification DID changed
+ *   IDENTITY_CHANGED  unused since v0.9.1: identification is read once,
+ *                     before
  *   UNLOCK_REFUSED    the level stayed locked
  *   SESSION_LOST      the module left its session
  *   LINK_LOST         a request could not be sent
@@ -132,12 +140,32 @@ extern "C" {
 #define ECUIO_OPERATION_CHECK_VOLTS_SAG                                        \
     0x100u /* a dump's warning: under
                                                        11.0 V during it */
-#define ECUIO_OPERATION_CHECK_IDENT_UNREAD 0x200u /* a kernel read's, after */
+#define ECUIO_OPERATION_CHECK_IDENT_UNREAD 0x200u /* unused since v0.9.1 */
 #define ECUIO_OPERATION_CHECK_DFI_CLAIMED  0x400u /* what is sent isn't plain */
 #define ECUIO_OPERATION_CHECK_COPY_OTHER_VERSION 0x800u /* another plugin's */
 #define ECUIO_OPERATION_CHECK_IDENT_UNCHECKED 0x1000u /* not as this module's */
 #define ECUIO_OPERATION_CHECK_IDENT_MATCHED   0x2000u /* the module's ids */
 #define ECUIO_OPERATION_CHECK_OWN_RESTORE     0x4000u
+#define ECUIO_OPERATION_CHECK_CODES_CAUSED    0x8000u
+#define ECUIO_OPERATION_CHECK_CODES_LEFT      0x10000u
+#define ECUIO_OPERATION_CHECK_CODES_UNREAD    0x20000u
+#define ECUIO_OPERATION_CHECK_NOT_RESTARTED   0x40000u /* unused since v0.9.1 */
+/* A dump's warnings, with the run going on: the person's parked word was
+ * not given; the vehicle answered over 0 km/h */
+#define ECUIO_OPERATION_CHECK_NOT_PARKED 0x80000u
+#define ECUIO_OPERATION_CHECK_MOVING     0x100000u
+/* A write's warning: no battery support confirmed */
+#define ECUIO_OPERATION_CHECK_NO_BATTERY_SUPPORT 0x200000u
+
+#define ECUIO_OPERATION_CODE_CLEARED      1u
+#define ECUIO_OPERATION_CODE_LEFT         2u
+#define ECUIO_OPERATION_CODE_NO_CONSENT   3u
+#define ECUIO_OPERATION_CODE_SILENT_AFTER 4u
+#define ECUIO_OPERATION_CODE_NOT_JUDGED   5u
+#define ECUIO_OPERATION_CODE_STORED       6u
+
+#define ECUIO_OPERATION_CODE_MODULE_CLEARED 0x1u
+#define ECUIO_OPERATION_CODE_CLEAR_UNKNOWN  0x2u
 
 typedef struct ecuio_operation_request {
     uint32_t struct_size; /* the caller's sizeof, at least this one's */
@@ -159,7 +187,7 @@ typedef struct ecuio_operation_state {
                                code, 0 for none */
     uint8_t routine_status; /* the helper's start's status byte */
     uint8_t routine_status_given; /* 1 when its answer carried one */
-    uint8_t reserved0[1];         /* zero */
+    uint8_t codes;
     uint64_t bytes_done;    /* handed over so far */
     uint64_t bytes_total;   /* the image's */
     uint64_t differ_offset; /* unused: 0 */
@@ -177,7 +205,25 @@ typedef struct ecuio_operation_state {
     uint16_t sectors_done; /* and those written whole */
 } ecuio_operation_state_t;
 
+typedef struct ecuio_operation_code {
+    uint32_t struct_size;
+    uint32_t flags;
+    uint32_t rx;
+    uint32_t dtc;
+    uint32_t outcome;
+    uint32_t status;
+    uint32_t reserved[2];
+} ecuio_operation_code_t;
+
 #if defined(__cplusplus)
+static_assert(sizeof(ecuio_operation_code_t) == 32,
+              "ecuio_operation_code_t size is ABI");
+static_assert(offsetof(ecuio_operation_code_t, outcome) == 16,
+              "operation code outcome offset is ABI");
+static_assert(offsetof(ecuio_operation_code_t, status) == 20,
+              "operation code status offset is ABI");
+static_assert(offsetof(ecuio_operation_state_t, codes) == 31,
+              "operation state codes offset is ABI");
 static_assert(sizeof(ecuio_operation_request_t) == 32,
               "ecuio_operation_request_t size is ABI");
 static_assert(sizeof(ecuio_operation_state_t) == 336,
@@ -209,11 +255,12 @@ static_assert(offsetof(ecuio_operation_state_t, sectors) == 332,
 #define ECUIO_RECOVERY_UNREADABLE 2u
 #define ECUIO_RECOVERY_RECOVERED  3u
 
-#define ECUIO_RECOVERY_COPY_PINNED    0x1u /* a flash's journal names a copy */
+#define ECUIO_RECOVERY_COPY_PINNED    0x1u /* unused: a flash takes no copy */
 #define ECUIO_RECOVERY_NOTHING_ERASED 0x2u /* no erase was marked sent */
 #define ECUIO_RECOVERY_RESTORE        0x4u /* the journal is a restore's */
 #define ECUIO_RECOVERY_RESTORE_RAW    0x8u /* of a raw image, by its SHA-256 */
 #define ECUIO_RECOVERY_OWN_RESTORE 0x10u /* the person's own, by its SHA-256 */
+#define ECUIO_RECOVERY_FILE_AT_HAND 0x20u /* the flash's file can go again */
 
 typedef struct ecuio_module_recovery {
     uint32_t struct_size;
@@ -263,9 +310,7 @@ ecuio_status_t ecuio_session_get_module_recovery(const ecuio_session_t* session,
  *   ECUIO_ERR_SESSION_CLOSED: the session was closed.
  *   ECUIO_ERR_INVALID_ARGUMENT, with words: a struct_size smaller than
  *     the struct, an unknown flag, a reserved word not zero, no
- *     ECUIO_OPERATION_PARKED; a write-class plan without
- *     ECUIO_OPERATION_BATTERY_SUPPORT, or with the host off mains under
- *     10%; a session not
+ *     ECUIO_OPERATION_PARKED on a write; a session not
  *     started; no such operation, or a session whose plugin declares
  *     none; a transport that asks nothing (mock://, replay://, a
  *     listening session); the plan's module not one this session talks
@@ -275,8 +320,9 @@ ecuio_status_t ecuio_session_get_module_recovery(const ecuio_session_t* session,
  *     level NN first"); an unlock under way.
  *   ECUIO_ERR_CONSENT_REQUIRED: no consent was given to the plugin.
  *   A write-class plan also: ECUIO_ERR_NOT_IMPLEMENTED on an adapter that
- *     reads no battery voltage, and the keep-awake hold's own refusal
- *     (a read-class run warns of it in the state's checks).
+ *     reads no battery voltage. The keep-awake hold refused, the host's
+ *     battery low and a missing battery support warn in the state's
+ *     checks.
  *   ECUIO_ERR_IN_USE: a run is under way in this session.
  *   ECUIO_ERR_TOO_SOON, with words: the level's delay after a refused key
  *     runs, or the module's identity is still being read.
@@ -296,44 +342,66 @@ ecuio_session_operation_start(ecuio_session_t* session,
                               const char* folder_utf8);
 
 /*
- * A flash's start, as ecuio_session_operation_start's, with copy_utf8 the
- * name of a copy in the folder (ecuio_dump_list's) holding every byte of
- * the flash's images: only the sectors that differ from it are written.
- * NULL with ECUIO_OPERATION_OWN_RESTORE writes every sector; with
- * ECUIO_OPERATION_RAW_IMAGE too, copy_utf8 is the person's own restore by
- * its path, the plan's images in size, its SHA-256 journaled. The journal
- * (<reply ID>.havnejournal) is written in the folder before the call
- * returns. Beside the start's refusals:
- *   ECUIO_ERR_INVALID_ARGUMENT, with words: no copy and no own restore; a
- *     copy for a plan that is no flash, one that doesn't hold every byte
- *     of the images, doesn't verify, wasn't read by this plugin from this
- *     module, or is older than the module's last flash; a transport whose
- *     writes can't carry the flash's requests.
+ * A flash's start, as ecuio_session_operation_start's. Every sector of
+ * the plan is written, so a flash takes no copy of the module; its
+ * confirm shows the own-restore line (ECUIO_CONSENT_LINE_OWN_RESTORE), and a
+ * restore of the person's own is optional. ECUIO_OPERATION_OWN_RESTORE
+ * journals that they hold one, and a flash without it records none; with
+ * ECUIO_OPERATION_RAW_IMAGE too, copy_utf8 names that restore's file by
+ * its path, the plan's images in size, its SHA-256 journaled.
+ * ECUIO_OPERATION_RAW_IMAGE without ECUIO_OPERATION_OWN_RESTORE is
+ * ECUIO_ERR_INVALID_ARGUMENT, named file or not; otherwise copy_utf8 stays
+ * in the call and must be NULL: a name with ECUIO_OPERATION_OWN_RESTORE
+ * alone or with neither flag is refused ECUIO_ERR_NOT_IMPLEMENTED, with
+ * words.
+ * The journal (<reply ID>.havnejournal) is written in the folder before
+ * the call returns: the module's, with the file being flashed (a raw file
+ * by its path and SHA-256) and how far the write got. The hardware ids the
+ * run reads from the module before the floor go in the journal; a
+ * recovery holds the module to those the plan says its bootloader answers.
+ * Beside the start's refusals:
+ *   ECUIO_ERR_INVALID_ARGUMENT, with words: a file for a plan that is no
+ *     flash, or not the images' size; ECUIO_OPERATION_RAW_IMAGE without
+ *     ECUIO_OPERATION_OWN_RESTORE, or with it and no file named; a
+ *     transport whose writes can't carry the flash's requests.
+ *   ECUIO_ERR_NOT_IMPLEMENTED, with words: a name without the own-restore
+ *     raw pair.
  *   ECUIO_ERR_IN_USE, with words: a journal says a flash of the module
- *     didn't finish, or can't be read.
+ *     didn't finish, or can't be read; another session holds the module's
+ *     claim.
  *   ECUIO_ERR_LOAD_FAILED, with words: the journal can't be written.
  */
 ecuio_status_t ecuio_session_operation_start_from(
     ecuio_session_t* session, const ecuio_operation_request_t* request,
     const char* folder_utf8, const char* copy_utf8);
 /* ECUIO_OPERATION_RECOVER: the folder's journal of the module must name
- * this plugin, plan and images; the run is the flash's over every sector
- * the journal names (overwrite-safe: those not yet written), and only
+ * this plugin and plan; the run sends the plan's images. Where they are
+ * what the journal's flash was writing, it goes over every sector the
+ * journal names (overwrite-safe: those not yet written); where the journal
+ * is a restore's, over every sector of the plan. Only
  * ECUIO_OPERATION_END_RECOVERED lifts the hold */
 
 /*
  * A restore: a flash plan that declares "restore" writes image_utf8 back
  * through the flash's run, in place of its images. image_utf8 names a copy
  * in the folder, or with ECUIO_OPERATION_RAW_IMAGE a file by its path;
- * current_utf8, as start_from's copy, keeps the sectors equal to it.
- * Beside start_from's refusals, INVALID_ARGUMENT with words for a plan
+ * every sector of the plan is written. current_utf8 stays in the call
+ * and must be NULL: a name is refused ECUIO_ERR_NOT_IMPLEMENTED, with
+ * words. Beside start_from's refusals, INVALID_ARGUMENT with words for a plan
  * that doesn't restore, a copy that isn't the plan's or the plugin's, a
- * copy into a plan that sends its image packed, a raw image of another
- * size, and an image the module already holds; NOT_IMPLEMENTED on a bus
+ * raw image of another size; NOT_IMPLEMENTED on a bus
  * a car may be on while the image's module can't be checked. With
- * ECUIO_OPERATION_RECOVER and no current copy, a restore's journal takes
- * its image again as a flash's recovery does, and a flash's the copy it
- * pinned over every sector the journal names, from any flash plan.
+ * ECUIO_OPERATION_RECOVER, from any flash plan, the
+ * person is never held to the file that failed: the journal's own image
+ * goes again as a flash's recovery does (with ECUIO_OPERATION_RAW_IMAGE an
+ * empty image_utf8 is the journal's file at the path it recorded, refused
+ * when it is gone or its SHA-256 changed), the own restore file the flash
+ * journaled goes over every sector the journal names, and any other copy or
+ * raw file goes over every sector of the plan. A copy with a hardware id
+ * other than the module's journaled one is refused; a file that can't be
+ * held to those ids (a raw file, a copy that shares none) is written on
+ * any bus with ECUIO_OPERATION_CHECK_IDENT_UNCHECKED set, the recovery's
+ * confirmation being the person's.
  */
 ecuio_status_t ecuio_session_operation_restore(
     ecuio_session_t* session, const ecuio_operation_request_t* request,
@@ -360,6 +428,10 @@ ecuio_status_t ecuio_session_operation_cancel_clean(ecuio_session_t* session);
  */
 ecuio_status_t ecuio_session_get_operation(const ecuio_session_t* session,
                                            ecuio_operation_state_t* out);
+
+ecuio_status_t ecuio_session_get_operation_code(const ecuio_session_t* session,
+                                                uint32_t index,
+                                                ecuio_operation_code_t* out);
 
 #if defined(__cplusplus)
 }

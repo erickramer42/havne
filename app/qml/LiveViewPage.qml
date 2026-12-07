@@ -1,6 +1,6 @@
 // File/layer: app/qml/LiveViewPage.qml | Qt6 Quick, UI layer
 // Testing: BRIDGE: test_bridge; QML: QmlTest.liveview{,_pause}, QmlTest.linkhealth,
-//          QmlTest.chartlayout{,_panes}, QmlTest.phone_* (test_qml); Manual smoke
+//          QmlTest.chartlayout{,_panes}, QmlTest.phone* (test_qml); Manual smoke
 
 import QtCore
 import QtQuick
@@ -526,7 +526,7 @@ Page {
             // width, past a phone's edge
             currentIndex: -1
             highlightFollowsCurrentItem: false
-            // The rows whose PID no ECU marked unsupported (ADR-0039 section 6)
+            // The rows whose PID no ECU marked unsupported (ADR-0039)
             model: Bridge.liveSignalModel
 
             ScrollBar.vertical: ScrollBar {
@@ -548,7 +548,7 @@ Page {
             Layout.fillWidth: true
             rowHeight: root.rowHeight
         }
-        // What the focus leaves unasked (ADR-0056 section 2): a tick asks a
+        // What the focus leaves unasked (ADR-0056): a tick asks a
         // row, except under a log, whose signals stay as it started
         Label {
             textFormat: Text.PlainText

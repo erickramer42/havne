@@ -1,6 +1,6 @@
 // File/layer: app/qml/LogPage.qml | Qt Quick, UI layer
 // Testing: BRIDGE: BridgeTest (test_bridge); QML: QmlTest.log,
-//          QmlTest.linkhealth, QmlTest.phone_* (test_qml); Manual smoke
+//          QmlTest.linkhealth, QmlTest.phone* (test_qml); Manual smoke
 
 pragma ComponentBehavior: Bound
 
@@ -148,7 +148,7 @@ Pane {
                 Item { Layout.fillWidth: true }
 
                 // The whole activity log to the clipboard: a phone can't
-                // select it (docs/bench-sessions/2026-10-28-android-2.md)
+                // select it
                 ThemedButton {
                     objectName: "copyLog"
                     visible: !page.showingFrames

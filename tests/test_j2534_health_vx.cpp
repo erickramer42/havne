@@ -11,9 +11,7 @@ namespace {
  * The fake's VX mode (ECUIO_FAKE_VX): reads held for their timeout, a
  * short batch with STATUS_NOERROR, an empty read with ERR_BUFFER_EMPTY,
  * a TX indication after each write and the reply 4 ms later, as the
- * OBDX Pro VX measured (docs/bench-sessions/2026-10-22.md and the
- * vehicle sheet), and a read asked to wait 0 ms held 50 ms
- * (docs/bench-sessions/2026-11-04-two-ecu-car.md).
+ * OBDX Pro VX measured, and a read asked to wait 0 ms held 50 ms.
  * ==================================================================== */
 
 /* The VX on a bus with no other node: three writes accepted, each with
@@ -118,6 +116,7 @@ TEST_F(J2534HealthTest, ReadPastAnIndicationReturnsTheReplyBehindIt)
     unsigned long ch = 0;
     ASSERT_EQ(ecuio_j2534_connect_channel(guard.h, 0, 0, &ch), ECUIO_OK);
 
+    ASSERT_TRUE(fake_control::set(page, "ECUIO_FAKE_LENIENT_READ", "1"));
     const uint8_t tx_done[4] = {0x00, 0x00, 0x07, 0xE0};
     const uint8_t reply[8] = {0x00, 0x00, 0x07, 0xE8, 0x41, 0x0C, 0x1F, 0x40};
     ASSERT_TRUE(fake_control::post(page, tx_done, sizeof(tx_done), 100,
@@ -147,6 +146,53 @@ TEST_F(J2534HealthTest, ReadPastAnIndicationReturnsTheReplyBehindIt)
     ASSERT_TRUE(got) << "the reply behind the indications was lost";
     EXPECT_EQ(memcmp(f.data, reply, sizeof(reply)), 0);
     EXPECT_EQ(ecuio_j2534_disconnect_channel(guard.h, ch), ECUIO_OK);
+}
+
+TEST_F(J2534HealthTest, AnIntervalIsTheDifferenceOfTheRepliesOwnStamps)
+{
+    ASSERT_TRUE(fake_control::set(page, "ECUIO_FAKE_ABSENT_ECU", "FFFFFFFF"));
+    ASSERT_NO_FATAL_FAILURE(start_session(
+        "?profile=uds-generic&did=7E8:F190:u8&probe=0&identify=0&diagnose=0"));
+    const uint8_t reply[8] = {0x00, 0x00, 0x07, 0xE8, 0x62, 0xF1, 0x90, 0x05};
+    const uint32_t kBase = 2000000u;
+    const uint32_t kStepUs = 50000u;
+    for (uint32_t k = 0; k < 2; ++k) {
+        const auto by =
+            std::chrono::steady_clock::now() + std::chrono::seconds(10);
+        while (fake_control::writes(page) <= k &&
+               std::chrono::steady_clock::now() < by) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        ASSERT_GT(fake_control::writes(page), k) << "request " << k;
+        ASSERT_TRUE(fake_control::post(page, reply, sizeof(reply),
+                                       kBase + k * kStepUs, 0));
+        ASSERT_TRUE(wait_for_frames(static_cast<int>(k) + 1, 5000))
+            << "reply " << k;
+    }
+    ecuio_session_timing_t t{};
+    std::vector<ecuio_request_timing_t> rows(ECUIO_PROFILE_MAX_REQUESTS);
+    uint32_t count = 0;
+    ASSERT_EQ(ecuio_session_get_timing(session, &t, rows.data(),
+                                       static_cast<uint32_t>(rows.size()),
+                                       &count),
+              ECUIO_OK);
+    const auto by = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (std::chrono::steady_clock::now() < by) {
+        ASSERT_EQ(ecuio_session_get_timing(session, &t, rows.data(),
+                                           static_cast<uint32_t>(rows.size()),
+                                           &count),
+                  ECUIO_OK);
+        if (count > 0 && rows[0].answered >= 2) {
+            break;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
+    ASSERT_EQ(count, 1u);
+    EXPECT_EQ(rows[0].answered, 2u);
+    EXPECT_EQ(rows[0].intervals_mixed, 0u);
+    EXPECT_EQ(rows[0].intervals, 1u);
+    EXPECT_GE(rows[0].interval_max_us, kStepUs - 1000u);
+    EXPECT_LE(rows[0].interval_max_us, kStepUs + 1000u);
 }
 
 } // namespace

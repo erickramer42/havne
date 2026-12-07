@@ -1,9 +1,11 @@
 #include "confirm_lines.h"
+#include "journal_folder.h"
 #include "write_lines.h"
 
 #include <gtest/gtest.h>
 
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <string>
@@ -40,7 +42,6 @@ bool has(const std::vector<std::string>& v, const char* key)
     }
     return false;
 }
-
 } // namespace
 
 TEST(CliWriteLineTest, AWriteLineSaysHowItEndedAndWhatIsHeld)
@@ -76,7 +77,7 @@ TEST(CliWriteLineTest, ARecoveryLineNamesItsModuleAndFlags)
 {
     ecuio_module_recovery_t r{};
     r.state = ECUIO_RECOVERY_NEEDED;
-    r.flags = ECUIO_RECOVERY_COPY_PINNED | ECUIO_RECOVERY_RESTORE_RAW;
+    r.flags = ECUIO_RECOVERY_NOTHING_ERASED | ECUIO_RECOVERY_RESTORE_RAW;
     r.attempts = 2;
     r.sectors = 8;
     r.sectors_written = 5;
@@ -86,7 +87,7 @@ TEST(CliWriteLineTest, ARecoveryLineNamesItsModuleAndFlags)
     cli::recovery_line(l, 0x7E8, r);
     EXPECT_EQ(std::string(l.data(), l.size()),
               "{\"type\":\"recovery\",\"ecu\":\"0x7E8\",\"state\":\"needed\","
-              "\"flags\":[\"copy_pinned\",\"restore_raw\"],\"attempts\":2,"
+              "\"flags\":[\"nothing_erased\",\"restore_raw\"],\"attempts\":2,"
               "\"sectors\":8,\"sectors_written\":5,\"words\":\"left "
               "part-written\",\"image\":null}");
     r.flags = ECUIO_RECOVERY_OWN_RESTORE;
@@ -166,6 +167,8 @@ TEST(CliWriteLineTest, AnOwnRestoreFileWarnsOnACarsLinkAlone)
     EXPECT_TRUE(cli::car_link_uri("socketcan://can0", false));
     EXPECT_FALSE(cli::car_link_uri("socketcan://vcan0", false));
     EXPECT_TRUE(cli::car_link_uri("socketcan://vcan0", true));
+    EXPECT_FALSE(cli::car_link_uri("mock://", true));
+    EXPECT_FALSE(cli::car_link_uri("replay://run", true));
     EXPECT_EQ(cli::own_file_words(std::string(64, 'e')),
               "your restore file eeeeeeeeeeee... can't be matched to the "
               "module: if this flash stops, this Havne writes it back only on "
@@ -176,7 +179,7 @@ TEST(CliWriteLineTest, AnOwnRestoreFileWarnsOnACarsLinkAlone)
 TEST(CliWriteLineTest, TheWayBackIsTheCommandItsJournalTakes)
 {
     ecuio_module_recovery_t r{};
-    r.flags = ECUIO_RECOVERY_COPY_PINNED | ECUIO_RECOVERY_OWN_RESTORE;
+    r.flags = ECUIO_RECOVERY_OWN_RESTORE;
     EXPECT_EQ(cli::recover_command(r),
               "havne-cli recover <uri> --plugin <pkg>");
     r.flags = ECUIO_RECOVERY_RESTORE;
@@ -220,9 +223,9 @@ TEST(CliWriteLineTest, TheIdentityWarningsSayWhatWasChecked)
     EXPECT_TRUE(has(warned, "ident_matched"));
     EXPECT_TRUE(has(warned, "copy_other_version"));
     EXPECT_TRUE(has(warned, "own_restore"));
+    EXPECT_TRUE(has(warned, "codes_left"));
     EXPECT_EQ(cli::dump_warning_words(ECUIO_OPERATION_CHECK_OWN_RESTORE, s),
-              "no copy covers the flash and you hold your own restore: every "
-              "sector is written");
+              "you hold your own restore: every sector is written");
 }
 
 TEST(CliWriteLineTest, ACopysRestoreLeavesTheRoadUseLineOut)
@@ -304,7 +307,6 @@ uint32_t fixture_closing(uint32_t plan)
     ecuio_plugin_free(p);
     return c;
 }
-
 } // namespace
 
 TEST(CliWriteLineTest, AClosingAddsItsLinesToTheRunsConfirmation)
@@ -325,7 +327,8 @@ TEST(CliWriteLineTest, AClosingAddsItsLinesToTheRunsConfirmation)
         {cli::Confirm::dump, fixture_closing(0), {}},
         {cli::Confirm::dump,
          fixture_closing(1),
-         {"closing-routine", "clear-every", "clear-modules"}},
+         {"closing-routine", "clear-every"}},
+        {cli::Confirm::dump, ECUIO_CONFIRM_CLEAR_CAUSED, {"clear-caused"}},
     };
     for (const auto& row : rows) {
         const std::vector<std::string> plain = keys_of(row.kind);
@@ -338,4 +341,53 @@ TEST(CliWriteLineTest, AClosingAddsItsLinesToTheRunsConfirmation)
         }
         EXPECT_EQ(added, row.added) << row.closing;
     }
+}
+
+TEST(CliJournalFolderTest, AReadNamesTheBackupsOnlyWhereTheyAreAndMakesNone)
+{
+    namespace fs = std::filesystem;
+    const fs::path root = fs::temp_directory_path() / "havne-journal-folder";
+    fs::remove_all(root);
+    const std::string home = (root / "settings").string();
+
+    cli::JournalPick pick = cli::pick_journal_folder(false, "", "");
+    EXPECT_TRUE(pick.unchecked);
+    EXPECT_TRUE(pick.folder.empty());
+
+    pick = cli::pick_journal_folder(false, "", home);
+    EXPECT_TRUE(pick.unchecked);
+    EXPECT_FALSE(fs::exists(root));
+
+    fs::create_directories(home);
+    pick = cli::pick_journal_folder(false, "", home);
+    EXPECT_TRUE(pick.unchecked);
+    EXPECT_FALSE(fs::exists(fs::path(home) / "backups"));
+
+    fs::create_directories(fs::path(home) / "backups");
+    pick = cli::pick_journal_folder(false, "", home);
+    EXPECT_FALSE(pick.unchecked);
+    EXPECT_EQ(pick.folder, home + "/backups");
+    fs::remove_all(root);
+}
+
+TEST(CliJournalFolderTest, AWriteMakesItsFolderOrRefusesWithoutOne)
+{
+    namespace fs = std::filesystem;
+    const fs::path root = fs::temp_directory_path() / "havne-journal-write";
+    fs::remove_all(root);
+    const std::string home = (root / "settings").string();
+
+    cli::JournalPick pick = cli::pick_journal_folder(true, "", home);
+    EXPECT_EQ(pick.folder, home + "/backups");
+    EXPECT_TRUE(fs::is_directory(fs::path(home) / "backups"));
+
+    const std::string own = (root / "own").string();
+    pick = cli::pick_journal_folder(true, own, home);
+    EXPECT_EQ(pick.folder, own);
+    EXPECT_TRUE(fs::is_directory(own));
+
+    pick = cli::pick_journal_folder(true, "", "");
+    EXPECT_TRUE(pick.folder.empty());
+    EXPECT_FALSE(pick.refusal.empty());
+    fs::remove_all(root);
 }

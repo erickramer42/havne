@@ -2,18 +2,14 @@
 
 Havne runs on Linux as an AppImage, and its core and command-line client
 (`havne-cli`) come as a deb and a tarball for scripts and other programs
-([ADR-0035](adr/0035-linux-downloads-sbom-reproducible.md)); releases
-carry them from v0.3.4, for x86_64, and from v0.5.0 for 64-bit ARM
-(aarch64) as well. The x86_64 files are built on Ubuntu 22.04 and run
-on distributions whose glibc is 2.35 or later: Ubuntu 22.04 and newer,
-Debian 12 and newer, Fedora 36 and newer, Arch, Kali and their kin.
-The aarch64 files are built on Ubuntu 24.04 (Qt's 64-bit ARM libraries
-need glibc 2.38) and run where glibc is 2.39 or later: on a Raspberry
-Pi 3 or later, the 64-bit Raspberry Pi OS 13 (trixie) or Ubuntu 24.04
-and newer. Raspberry Pi OS 12 (bookworm) has glibc 2.36, too old for
-them: upgrade it to 13, or build from source. 32-bit Raspberry Pi OS
-isn't built for. Building from source is in
-[development.md](development.md).
+([ADR-0035](adr/releases.md)), for x86_64 and 64-bit ARM (aarch64). The
+x86_64 files run where glibc is 2.35 or later: Ubuntu 22.04 and newer,
+Debian 12 and newer, Fedora 36 and newer, Arch, Kali and their kin. The
+aarch64 files need glibc 2.39 or later (Qt's 64-bit ARM libraries need
+2.38): a Raspberry Pi 3 or later on the 64-bit Raspberry Pi OS 13
+(trixie) or Ubuntu 24.04 and newer. Raspberry Pi OS 12 has glibc 2.36:
+upgrade it, or build from source ([development.md](development.md)).
+32-bit Raspberry Pi OS isn't built for.
 
 ## The app: the AppImage
 
@@ -47,17 +43,11 @@ their licenses in `usr/share/doc/havne/` inside it
   so on a Wayland desktop it runs through XWayland, which GNOME and KDE
   provide by default.
 
-**The window's frame under the Light look.** The app draws its pages,
-header and sidebar in the look's colors on every desktop, but the title
-bar around them doesn't follow the look. Under X11, and for the AppImage
-on a Wayland desktop (through XWayland), the window manager draws it
-from the desktop's theme: on Xfce with a dark theme the frame stays dark
-over the Light app, and a theme with a light frame gives a light one. A
-source build run with Qt's Wayland plugin (`QT_QPA_PLATFORM=wayland`) on
-a compositor that leaves the frame to the app, as WSLg's Weston does,
-gets one Qt draws, which keeps its own colors whatever the look. GNOME
-and KDE on Wayland haven't been tried. For a frame that matches, choose
-a desktop theme on the same side as the look.
+**The window's frame under the Light look.** The app draws its pages in
+the look's colors, but under X11 (and the AppImage on Wayland, through
+XWayland) the window manager draws the title bar from the desktop's
+theme, so on a dark theme the frame stays dark over the Light app. For a
+frame that matches, choose a desktop theme on the same side as the look.
 
 To check that the download is the one the release built:
 
@@ -100,14 +90,12 @@ On a distribution without `apt`, the tarball
 `PKG_CONFIG_PATH=<folder>/lib/pkgconfig`. Before 1.0 a minor version may
 change the C ABI, so the CMake package answers a version request only
 with the same minor: `find_package(ecuio 0.3)` takes any 0.3.x. A patch
-can add a call (ADR-0048's appendix "what a PATCH may carry"), so a
+can add a call (ADR-0048), so a
 program that uses one asks for that patch, as in
 `find_package(ecuio 0.7.1)`, which takes 0.7.1 or later within 0.7.
 
 The core packages are reproducible: the same release tag builds the
-same bytes, which CI checks on every change. The AppImage is too, as
-long as Ubuntu's packages it bundles haven't changed since the release
-was built.
+same bytes.
 
 ## Adapters
 
@@ -128,30 +116,25 @@ port". Add yourself once, then log out and back in:
 sudo usermod -aG dialout "$USER"     # Arch: uucp
 ```
 
-**ModemManager probes serial ports.** On a stock Ubuntu desktop,
-ModemManager probes an `rfcomm` port for several seconds
-after each open, which breaks an adapter's session (stalls of 5 s,
-"the port is in use by another program", a hard failure), and
-`systemctl stop` doesn't hold, since D-Bus starts it again. A udev rule
-that tells it to ignore the adapters fixes that with ModemManager
-running, here for an OBDX Pro VX (USB `0483:5740`) and every `rfcomm`
-port:
+**ModemManager probes serial ports.** On a stock Ubuntu desktop it
+probes an `rfcomm` port for several seconds after each open, which
+breaks an adapter's session ("the port is in use by another program",
+stalls of 5 s), and `systemctl stop` doesn't hold. A udev rule that tells
+it to ignore the adapters fixes that, here for a USB adapter
+(`0483:5740`) and every `rfcomm` port:
 
 ```
 KERNEL=="rfcomm*", ENV{ID_MM_DEVICE_IGNORE}="1"
 SUBSYSTEM=="tty", ATTRS{idVendor}=="0483", ATTRS{idProduct}=="5740", ENV{ID_MM_DEVICE_IGNORE}="1"
 ```
 
-Eight sessions ran this way on Ubuntu 26.04 with ModemManager
-active and no ModemManager line naming either port
-([2026-11-08-linux-car](bench-sessions/2026-11-08-linux-car.md)). The
-alternative is `sudo systemctl mask --now ModemManager`, which turns off
+The alternative is `sudo systemctl mask --now ModemManager`, which turns off
 modem support for the whole machine.
 
 **Leave about a second between sessions on an `rfcomm` port.** A connect
 made within a few hundred milliseconds of a close can fail with "the
-port failed (reading the reply to ATZ)"; on one OBDLink MX+, connects
-500 ms and more after a close succeeded every time (the same sheet).
+port failed (reading the reply to ATZ)"; 500 ms or more after a close
+is reliable.
 
 The Bluetooth adapter picker and BLE adapters are Android's; on the
 Linux desktop a Classic adapter goes through `rfcomm` as above.
@@ -174,7 +157,7 @@ havne-cli stream socketcan://can0
 ```
 
 **Asking the car** (`obd2`, `uds-generic`) sends requests through ISO-TP
-in core ([ADR-0040](adr/0040-socketcan-requests-isotp.md)), so the
+in core ([ADR-0040](adr/transports.md)), so the
 controller transmits. A controller at the wrong rate disturbs the car's
 bus, so Havne sends only through one brought up to stop at once: in
 normal mode at the rate `?baud=` states, never restarting itself after
@@ -193,18 +176,13 @@ Not every adapter's driver offers one-shot mode (`havne-cli devices`
 and `ip -details link show can0` list what it supports); one without
 it can listen but not ask, and Havne refuses it for asking: without
 it, a frame nobody acknowledges is sent again until the interface goes
-down
-([2026-11-02-socketcan-desk](bench-sessions/2026-11-02-socketcan-desk.md)).
-When an interface goes from listening to asking, say `listen-only off`:
-`ip link set` keeps the mode it last had. No requesting session has
-sent through a real controller; the simulated ECU has answered the VX
-through one on a desk bus
-([2026-11-03-socketcan-desk-sim](bench-sessions/2026-11-03-socketcan-desk-sim.md)).
+down. When an interface goes from listening to asking, say
+`listen-only off`: `ip link set` keeps the mode it last had.
 
 **Without hardware,** Linux's virtual CAN bus carries the simulated car:
 
 ```sh
-sudo modprobe vcan
+sudo modprobe vcan can-isotp
 sudo ip link add dev vcan0 type vcan
 sudo ip link set vcan0 mtu 72        # CAN FD: the simulated car's frames are 16 bytes
 sudo ip link set up vcan0
@@ -212,10 +190,10 @@ havne-cli play mock://demo --to vcan0 &
 havne-cli stream "socketcan://vcan0?profile=mock" --values
 ```
 
-or connect the app to `socketcan://vcan0?profile=mock` while `play`
-runs. `play` writes only to virtual interfaces, never to a real bus.
+The app connects to `socketcan://vcan0?profile=mock` while `play` runs.
+`play` writes only to virtual interfaces, never to a real bus.
 
-**A simulated ECU to ask** ([ADR-0046](adr/0046-simulated-ecu.md)):
+**A simulated ECU to ask** ([ADR-0046](adr/simulator.md)):
 `havne-cli sim` answers OBD-II requests on the virtual bus as the
 simulated car's engine ECU, so the requesting profiles run end to end:
 
@@ -227,65 +205,29 @@ havne-cli stream "socketcan://vcan0?profile=obd2" --values
 The app connects to `socketcan://vcan0?profile=obd2` the same way.
 `mock://sim` answers from the simulated car's drive cycle (the engine
 starts after 15 s with the key on); `?values=canned` answers every
-linear J1979 PID with one reading instead, `?vin=` sets the VIN it
-gives, and `?faults=silent:5,late:7,pending:3,bad_sequence:5,stalled:7`
-breaks every Nth reply (`pending` answers `7F <service> 78` first and
-the reply 300 ms later). `?modules=2` adds a second module on
-0x7E1/0x7E9 with three made-up Service 22 DIDs, D100, D101 and D102,
-refusing everything else, so one session can ask two ECUs:
+linear J1979 PID with one reading, `?vin=` sets the VIN it gives, and
+`?faults=` breaks every Nth reply. `?modules=2` adds a second module on 0x7E1/0x7E9 with three
+made-up Service 22 DIDs (D100, D101, D102), so one session can ask two
+ECUs:
 
 ```sh
 havne-cli sim "mock://sim?modules=2" --on vcan0 &
 havne-cli stream "socketcan://vcan0?profile=uds-generic&did=7E9:D100:u8,7E9:D102:text" --values
 ```
 
-`replay:///path/to/recording` answers as the car in
-a recording did instead: each request gets the reply the recording
-holds for it at the sim's time since it started (the car's own
-bitmaps, values, identification and codes; `?loop=1` goes round the
-recording, `?from=` and `?to=` answer from a stretch of it alone, in
-the seconds `havne-cli view` shows, `?vin=` replaces its VIN; a clear
-is refused). It answers
-only on a `vcan` interface, never on a car's bus, unless
-`--desk-bus` says the bus is a desk's with no car on it: then a
-real controller answers too, if it is up, not listen-only and
-error-active, one-shot mode or not (each refusal gives the `ip link`
-commands). On any bus it goes silent for good, and `havne-cli sim`
-ends with `yielded`, once another node sends on 0x7E8 (or 0x7E9 with
-`?modules=2`): an ECU answers there already.
+`replay:///path/to/recording` answers as the car in a recording did
+(`?loop=1`, `?from=`, `?to=` and `?vin=` shape it; a clear is refused).
+It answers only on a `vcan` interface, never on a car's bus, unless
+`--desk-bus` says the bus is a desk's. It goes silent for good, and
+`havne-cli sim` ends with `yielded`, once another node sends on 0x7E8.
 
-### SocketCAN: development and the tests
-
-`socketcan://` ([ADR-0032](adr/0032-socketcan-listening.md)) reads an
-interface someone has brought up; Havne never configures one.
-
-```sh
-# A virtual bus, for development and the tests (lasts until reboot)
-sudo modprobe vcan can-isotp
-sudo ip link add dev vcan0 type vcan
-sudo ip link set vcan0 mtu 72        # CAN FD, if the kernel's default is 16
-sudo ip link set up vcan0
-
-# The simulated car on it, and a session listening
-havne-cli play mock://demo --to vcan0 &
-havne-cli stream "socketcan://vcan0?profile=mock" --values
-
-# The simulated ECU on it (ADR-0046), and a session asking
-havne-cli sim mock://sim --on vcan0 &
-havne-cli stream "socketcan://vcan0?profile=obd2" --values
-
-# A real adapter (gs_usb: candleLight, CANable), listen-only at the bus's rate
-sudo ip link set can0 up type can bitrate 500000 listen-only on
-havne-cli stream socketcan://can0
-```
+### SocketCAN: WSL and the tests
 
 Under WSL a USB adapter reaches Linux through `usbipd-win`, run on
-Windows: `usbipd list`, `usbipd bind --busid <id>` (once, as
-administrator) and `usbipd attach --wsl --busid <id>`; the WSL kernel
-has `gs_usb`, `slcan`, `peak_usb` and `kvaser_usb`. After the host sleeps,
-usbipd can still read "Attached" while the adapter delivers no frames: a
-`usbipd detach` and `attach` restores it
-([2026-11-18-session-close-car](bench-sessions/2026-11-18-session-close-car.md)).
+Windows: `usbipd bind --busid <id>` (once, as administrator) and
+`usbipd attach --wsl --busid <id>`. After the host sleeps, a `usbipd
+detach` and `attach` restores an adapter that reads "Attached" but
+delivers no frames.
 
 The tests: `test_socketcan` runs everywhere; `SocketCanBusTest` (in
 `test_vcan`) needs `vcan0` up and skips without it, and its
@@ -301,8 +243,7 @@ sudo --preserve-env=ECUIO_VCAN_REQUIRED build-core/tests/test_vcan \
 A session on an adapter or a CAN interface holds the machine from
 sleeping on its idle timer (the app's "Keep the computer awake while
 connected", `havne-cli stream` and `log` unless `--allow-sleep`;
-[ADR-0033](adr/0033-session-time-counts-sleep.md)'s appendix of
-2026-11-22). Havne asks logind for an `idle` lock and the desktop's own
+[ADR-0033](adr/recordings.md)). Havne asks logind for an `idle` lock and the desktop's own
 power manager through its session-bus inhibit (Xfce's and KDE's
 `org.freedesktop.PowerManagement`, GNOME's session manager), through
 `libsystemd.so.0` when it is installed. `systemd-inhibit --list` shows
@@ -325,24 +266,20 @@ was refused, and the session reads on.
 The release's `havne-core-dbgsym_X.Y.Z_amd64.deb` (or the
 `-debug.tar.gz`, unpacked under `/`) holds `havne-cli`'s debug info,
 found by its build ID, so `gdb` and `perf report` read a crash or a
-profile of the installed `havne-cli` against the source.
+profile against the source.
 
 Core marks a session's start and close and every frame with USDT probes
 (provider `ecuio`), which `bpftrace` and `perf` attach to without a
-debug build ([ADR-0034](adr/0034-debug-symbols-and-probes.md)):
+debug build ([ADR-0034](adr/releases.md)).
 
-```sh
-sudo bpftrace -e 'usdt:/usr/bin/havne-cli:ecuio:frame { @[arg1] = count(); }' \
-    -c '/usr/bin/havne-cli stream mock://demo --count 200'
-```
-
+A tracer such as `sudo bpftrace -e 'usdt:/usr/bin/havne-cli:ecuio:frame
+{ @[arg1] = count(); }' -c '/usr/bin/havne-cli stream mock://demo --count 200'`
 counts the frames per CAN ID.
 
 ### Probes in a build tree
 
-Core built where `<sys/sdt.h>` exists
-(`systemtap-sdt-dev`) carries three probes under provider `ecuio`, each
-one `nop` until a tracer attaches:
+Core built where `<sys/sdt.h>` exists (`systemtap-sdt-dev`) carries
+three probes, each one `nop` until a tracer attaches:
 
 | Probe | Arguments |
 |---|---|
@@ -351,10 +288,7 @@ one `nop` until a tracer attaches:
 | `frame` | session, arbitration ID, flags, data length, `timestamp_us` |
 
 ```sh
-readelf --notes build-core/cli/havne-cli | grep -A1 'Provider: ecuio'   # they're there
-# frames per ID while a stream runs
-sudo bpftrace -e 'usdt:build-core/cli/havne-cli:ecuio:frame { @[arg1] = count(); }' \
-  -c 'build-core/cli/havne-cli stream mock://demo --count 200'
+readelf --notes build-core/cli/havne-cli | grep -A1 'Provider: ecuio'
 ```
 
 `ProbeNotesTest` checks the notes in `test_core` and `havne-cli`; CI's
@@ -362,71 +296,4 @@ sudo bpftrace -e 'usdt:build-core/cli/havne-cli:ecuio:frame { @[arg1] = count();
 `mock://` stream's probes (locally: `sudo sh tests/probe_trace.sh
 build-core/cli/havne-cli`).
 
-## What has run where
-
-- **CI,** on every change: the app built and its tests run on Ubuntu
-  (GCC); the AppImage built on Ubuntu 22.04 (aarch64: 24.04) and started offscreen; the
-  core packages built twice and compared byte for byte, installed and
-  used; SocketCAN against `vcan0`; the USDT probes traced with
-  `bpftrace`.
-- **WSL** on Windows: the AppImage started offscreen on Ubuntu 26.04,
-  Arch and Kali, and with a window under WSLg (through XWayland) on all
-  three: the simulated car connected with recording on, the pages drew
-  and took input, and closing the window ended the app; the app and the
-  core built and their tests run with GCC on Ubuntu 26.04; SocketCAN on
-  `vcan0`, and on a real controller (an Innomaker USB2CAN through
-  `usbipd-win`) on a desk bus beside the OBDX Pro VX: listening, with
-  sending tried through `can-utils`
-  ([2026-11-02-socketcan-desk](bench-sessions/2026-11-02-socketcan-desk.md)),
-  and listening on the test car beside the VX
-  ([2026-11-03-socketcan-car](bench-sessions/2026-11-03-socketcan-car.md));
-  the simulated ECU answering the VX through it on the desk bus
-  ([2026-11-03-socketcan-desk-sim](bench-sessions/2026-11-03-socketcan-desk-sim.md),
-  [2026-11-04-socketcan-desk-utc](bench-sessions/2026-11-04-socketcan-desk-utc.md));
-  and listening on the test car again beside the VX
-  ([2026-11-04-two-ecu-car](bench-sessions/2026-11-04-two-ecu-car.md)).
-- **A Linux desktop:** v0.3.4's AppImage on Xubuntu 26.10 (Xfce, an X11
-  session) on a 2011 desktop with a second-generation Core i7 and 8 GB
-  (2026-10-30). Made executable and started as it came, with no FUSE
-  workaround; `mock://demo` ran smoothly, and its recording landed in
-  `~/Documents/Havne/recordings/`. With Live showing, the app took
-  about 12 % of the CPU, and 9-10 % once the OpenGL and font packages
-  above were installed. On the same desktop, the tree builds with GCC
-  15.3 and Qt 6.12.0 (from `aqtinstall`, in the home folder) with no
-  warnings, and its suites pass: the core alone, 728 cases, and the
-  whole app, 877, but for the locale case and the real-car recordings'
-  diff. The build tree's app needs `libxcb-icccm4` and `libxcb-keysyms1`
-  there, which Qt's X11 plugin loads and Xubuntu doesn't install (the
-  AppImage carries its own). With `vcan0` up and the kernel's ISO-TP
-  loaded, the simulated
-  bus's 63 cases pass too, but for the one that takes the interface
-  down, which needs root; and `havne-cli`, end to end: a replay of the
-  committed fixture (7,074 frames, none dropped), the mock car played
-  onto `vcan0` and heard by a listening session, and the simulated ECU
-  answering an `obd2` session through ISO-TP while it recorded (4,259
-  replies, no timeout), the recording then passing `info` and `view`
-  (2026-11-05, `dev` at 8d996cc).
-- **A Raspberry Pi 3** (aarch64, Kali Linux, GCC 15.2, 906 MB of memory
-  and a 2 GB swap file): the core and `havne-cli` build (about 27
-  minutes at `-j2`, into the swap but never out of memory) with no
-  warnings, and the core's suite passes, 728 cases; with `vcan0` and
-  ISO-TP, the simulated bus's 63 and the same `havne-cli` run as the
-  desktop's, with the same counts (2026-11-05, `dev` at 8d996cc). It is
-  the only ARM Linux that has run Havne's tests: CI runs them on
-  x86_64, and on GitHub's ARM runner builds and checks the aarch64
-  AppImage and core packages only. The release's own arm64 files run
-  there too: the deb's `havne-cli` streams the mock at the release's
-  version, the AppImage stays up 10 s offscreen, and the aarch64 wheel
-  installs into a fresh venv with `pip --no-index` and reads `mock://`
-  through `python/examples/read_pids.py` (v0.7.0, 2026-11-08).
-- **A laptop on native Ubuntu 26.04** (no WSL), on the test car's OBD
-  port through a Y-splitter, `dev` at bbc9050, built with GCC 15.2 and
-  Qt 6.12.0: the OBDLink MX+ over Bluetooth through `rfcomm`, the OBDX
-  Pro VX in ELM mode on USB and over its WiFi, and the Innomaker USB2CAN
-  listening on `can0`; `havne-cli log` at 1, 4 and 8 signals on each
-  adapter, and the VX's monitor hearing multi-frame replies while the
-  MX+ asked
-  ([2026-11-08-linux-car](bench-sessions/2026-11-08-linux-car.md)).
-- **Not yet:** a requesting session sending through a real CAN
-  controller (one with one-shot mode). [testing.md](testing.md) keeps
-  the details.
+What has been tried where is in [testing.md](testing.md).

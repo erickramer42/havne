@@ -85,8 +85,9 @@ inline void ecuio_engine_sessions_follow(ecuio_request_engine* e)
 inline bool ecuio_engine_declared_leave_due(ecuio_request_engine* e, uint32_t c)
 {
     ecuio_engine_channel& ch = e->chans[c];
-    if (e->closing_quiet || ch.session_source != ECUIO_SESSION_SOURCE_SET ||
-        ch.handed || ch.session_step != ECUIO_SESSION_STATE_ENTERED ||
+    if (e->closing_quiet || e->operation_hold ||
+        ch.session_source != ECUIO_SESSION_SOURCE_SET || ch.handed ||
+        ch.session_step != ECUIO_SESSION_STATE_ENTERED ||
         ecuio_engine_declared_wanted(ch) ||
         !ecuio_engine_session_leave(e, c, &ch.once)) {
         return false;

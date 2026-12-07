@@ -587,7 +587,7 @@ void SessionBridge::drainValues()
 }
 
 // The tick's half: the window's values into the model, one entry per
-// signal, whatever the frame rate (ADR-0024 section 7)
+// signal, whatever the frame rate (ADR-0024)
 void SessionBridge::flushValues()
 {
     drainValues();
@@ -691,7 +691,7 @@ void SessionBridge::pollReplayEnd()
             .arg(f.stalled));
 }
 
-/* A sleep while connected (ADR-0033 section 6): the machine's slept count rose
+/* A sleep while connected (ADR-0033): the machine's slept count rose
  * a second or more since the last tick. Session time counts the sleep, so
  * Live and the recording show it as a gap; this says what the gap is.
  * Smaller rises are taken in without a line */

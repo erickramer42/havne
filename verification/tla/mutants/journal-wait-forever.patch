@@ -1,0 +1,12 @@
+expect: RunsEnd FlashRecoveryLive
+--- a/FlashRecovery.tla
++++ b/FlashRecovery.tla
+@@ -35,7 +35,7 @@
+ PastFloor == run.floor \/ (run.asked /\ Moves)
+ Stop(r, why) == [r EXCEPT !.at = "done", !.result = why, !.asked = FALSE]
+ Due == run.due /\ (run.at = "erase" \/ run.floor)
+-Writable == ~jw.busy \/ (jw.failed /\ run.floor)
++Writable == ~jw.busy
+ Working == sess = "open" /\ run.ph = "run"
+ Ended(e) == [IdleRun EXCEPT !.ph = "ended", !.img = run.img, !.end = e]
+ 

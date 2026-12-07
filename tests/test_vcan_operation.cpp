@@ -1,12 +1,3 @@
-// File/layer: tests/test_vcan_operation.cpp | test-only, C++17, Qt-free,
-//             Linux only
-// Testing: HARNESS: SocketCanOperationTest (test_vcan)
-//
-// A plugin's dump run in a requesting socketcan:// session behind the
-// test door (ADR-0066 section 4), end to end on vcan0 against the strict
-// simulated ECU: the read's requests go out as ISO-TP sends of more than
-// a frame, the upload's blocks come back segmented, and the copy saved is
-// the simulated memory's bytes.
 
 #include "case_rows.h"
 #include "dump_file_support.h"
@@ -26,20 +17,16 @@
 #include <vector>
 
 namespace {
-
 using session_operation::kHighAt;
 using session_operation::kHighBytes;
 using session_operation::kLowAt;
 using session_operation::kLowBytes;
 
-/* The simulated ECU's VIN with values=parked */
 constexpr char kSimVin[] = "ZZZFAKE11M0000001";
 
 class SocketCanOperationTest : public vcan_bus::RequireBus
 {};
 
-/* A kernel read of k on vcan, no car's bus: the simulated ECU's code
- * region read through the helper it downloads and starts */
 void kernel_read(const kernel_test::Kernel& k, ecuio_operation_state_t* out)
 {
     ecuio_sim_t* sim = nullptr;
@@ -146,7 +133,6 @@ CASE_ROW(run_copies, a_run_copies_the_simulated_ecus_memory, no_fixture)
 
 CASE_ROW(run_copies, a_helpers_dfi_and_start_option_go_over_iso_tp, no_fixture)
 {
-    /* 31 01 <rid> and a 4-byte option is 8 bytes: an ISO-TP send of two frames */
     ecuio_operation_state_t plain{};
     ASSERT_NO_FATAL_FAILURE(kernel_read(sim_helper(), &plain));
     EXPECT_EQ(plain.routine_status_given, 0);
@@ -173,5 +159,4 @@ TEST_F(SocketCanOperationTest, ARunCopiesTheSimulatedEcusMemory)
 {
     CASE_ROWS_RUN(run_copies);
 }
-
 } // namespace

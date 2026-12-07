@@ -5,7 +5,6 @@
 
 namespace {
 
-// The edit of a header column the panel hands composeMap
 QVariantMap edit(const QString& column, bool include, const QString& name,
                  const QString& unit, const QString& kind)
 {
@@ -103,7 +102,6 @@ TEST(BridgeTest, ImportShowsCellsAsCoresReaderReadsThem)
         QTemporaryDir dir;
         RecordingImport im([] { return QString(); });
         const QString emoji = QString::fromUtf8("\xF0\x9F\x98\x80");
-        // 30 bytes, then a 4-byte character that crosses the 31-byte limit
         const QString header = QString(30, QLatin1Char('a')) + emoji;
         const QString cell = QString(28, QLatin1Char('x')) + emoji +
                              QString(10, QLatin1Char('y'));
@@ -331,7 +329,6 @@ TEST(BridgeTest, ImportStartsFromTheMapsTextAndHoldsNoMapFile)
     EXPECT_GT(i.result.value(QStringLiteral("values")).toDouble(), 0.0);
     EXPECT_EQ(entries(root).size(), 1);
 
-    // A name past 31 bytes, core's rule, refused with its words
     done = false;
     const QVariantList edits{
         edit(QStringLiteral("Time [s]"), false, {}, {}, QStringLiteral("text")),

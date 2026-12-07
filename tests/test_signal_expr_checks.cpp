@@ -1,5 +1,3 @@
-// File/layer: tests/test_signal_expr_checks.cpp | C++17, Qt-free, every platform
-// Testing: UNIT: SignalExprTest (test_signals)
 
 #include "test_signal_expr_support.h"
 
@@ -19,7 +17,6 @@ TEST(SignalExprTest, ACheckRefusesItsArgumentsApartFromTheExpression)
     EXPECT_EQ(ecuio_signal_file_check_expr(f.get(), nullptr, nullptr, 1, &out),
               ECUIO_ERR_NULL_ARGUMENT);
     EXPECT_EQ(std::memcmp(&out, &before, sizeof out), 0);
-    /* A struct smaller than this core's: nothing written, at left alone */
     out.struct_size = sizeof out - 1;
     const ecuio_expr_check_t small = out;
     EXPECT_EQ(ecuio_signal_file_check_expr(f.get(), nullptr, "a", 1, &out),
@@ -27,7 +24,6 @@ TEST(SignalExprTest, ACheckRefusesItsArgumentsApartFromTheExpression)
     EXPECT_STREQ(ecuio_last_error_detail(),
                  "the check's struct_size is 247, under its 248 bytes");
     EXPECT_EQ(std::memcmp(&out, &small, sizeof out), 0);
-    /* A key that could be no signal's */
     out = ecuio_expr_check_t{};
     out.struct_size = sizeof out;
     for (const char* key :
@@ -41,8 +37,6 @@ TEST(SignalExprTest, ACheckRefusesItsArgumentsApartFromTheExpression)
                   std::string::npos)
             << ecuio_last_error_detail();
     }
-    /* A larger struct, a later core's caller: this core's bytes filled,
-     * the rest left */
     struct Grown {
         ecuio_expr_check_t check;
         uint32_t later[4];
@@ -55,7 +49,6 @@ TEST(SignalExprTest, ACheckRefusesItsArgumentsApartFromTheExpression)
     EXPECT_EQ(grown.check.struct_size, sizeof(ecuio_expr_check_t));
     EXPECT_EQ(grown.check.program.input_count, 2u);
     EXPECT_EQ(grown.later[0], 0xA5A5A5A5u);
-    /* No expression at all: a NULL with no length is the empty one */
     EXPECT_EQ(ecuio_signal_file_check_expr(f.get(), nullptr, nullptr, 0,
                                            &grown.check),
               ECUIO_ERR_INVALID_ARGUMENT);
@@ -64,8 +57,6 @@ TEST(SignalExprTest, ACheckRefusesItsArgumentsApartFromTheExpression)
                  "the expression ends where a value should be");
 }
 
-// A byte that is not UTF-8 (a load never meets one: the JSON reader refuses it
-// first) is quoted alone, as '?'
 TEST(SignalExprTest, AnInvalidByteIsQuotedAsAQuestionMark)
 {
     File f = load(file_of(2));
@@ -92,9 +83,6 @@ TEST(SignalExprTest, AnInvalidByteIsQuotedAsAQuestionMark)
     }
 }
 
-// Made-up expressions, most of them wrong somewhere: a check and a load
-// of the file with the expression in it agree on each, in its words, its
-// character and its program
 TEST(SignalExprTest, MadeUpExpressionsCheckAsTheyLoad)
 {
     const char* const parts[] = {
@@ -105,7 +93,6 @@ TEST(SignalExprTest, MadeUpExpressionsCheckAsTheyLoad)
         "=",    "max(", "min(",     "abs(",      "clamp(", "sqrt(", "if(",
         "all(", "any(", "not(",     "pow(",      "round(", "A",     "$",
     };
-    /* Every other one is values joined by operators, so many compile */
     const char* const values[] = {
         "a",
         "b",
@@ -164,9 +151,6 @@ TEST(SignalExprTest, MadeUpExpressionsCheckAsTheyLoad)
                                       sizeof(ecuio_computed_t)),
                           0)
                     << expr;
-                /* Format 1 holds no chain, so its file is without y,
-                 * which reads x: an expression reading either is format
-                 * 2's, and the file without y refuses one reading y */
                 EXPECT_EQ(load(file_of(1, {text, more[1], with.back()},
                                        head)) != nullptr,
                           c.out.format == 1)
@@ -195,12 +179,10 @@ TEST(SignalExprTest, MadeUpExpressionsCheckAsTheyLoad)
             }
         }
     }
-    /* Both ways were met often enough to mean something */
     EXPECT_GT(passed, 200u);
     EXPECT_GT(refused, 1000u);
 }
 
-// The calls only read the file: two threads over one file agree with one
 TEST(SignalExprTest, TwoThreadsCheckOneFileAtOnce)
 {
     File f = load(file_of(2, {computed("e", "a + 1"), computed("e1", "e * 2")},
@@ -240,9 +222,6 @@ TEST(SignalExprTest, TwoThreadsCheckOneFileAtOnce)
     EXPECT_EQ(wrong.load(), 0);
 }
 
-// A key that starts with a digit is a number to an expression, so the
-// signal has no name there, unless it stands in a base def's place and
-// goes by obd2's name
 TEST(SignalExprTest, AKeyStartingWithADigitIsNoNameInAnExpression)
 {
     const char* const head = "\"extends\":\"obd2\",";
@@ -277,27 +256,23 @@ TEST(SignalExprTest, AKeyStartingWithADigitIsNoNameInAnExpression)
                       "' starts with a digit, which an expression reads as a "
                       "number");
     }
-    /* The loader takes such a key, and no expression reads it */
     EXPECT_EQ(check(f.get(), nullptr, "2nd").status,
               ECUIO_ERR_INVALID_ARGUMENT);
     EXPECT_EQ(check(f.get(), nullptr, "123").detail,
               "the expression reads no signal: a constant is no signal of "
               "its own");
-    /* One in a base def's place goes by obd2's name, which reads it */
     ASSERT_NE(def("9map"), nullptr);
     EXPECT_EQ(def("9map")->id, map->id);
     EXPECT_EQ(ref_of(f.get(), def("9map")), "obd2.map");
     Checked c = check(f.get(), nullptr, "obd2.map");
     ASSERT_EQ(c.status, ECUIO_OK) << c.detail;
     EXPECT_EQ(c.out.program.input_ids[0], def("9map")->id);
-    /* A digit after the first character, or an underscore first, is a name */
     for (const char* key : {"_x", "x9"}) {
         EXPECT_EQ(ref_of(f.get(), def(key)), key);
         c = check(f.get(), nullptr, key);
         ASSERT_EQ(c.status, ECUIO_OK) << key << ": " << c.detail;
         EXPECT_EQ(c.out.program.input_ids[0], def(key)->id) << key;
     }
-    /* In a file that extends nothing it has no other name */
     File alone = load(file_of(2, {number("2nd", "Second", "D120")}));
     ASSERT_TRUE(alone) << ecuio_last_error_detail();
     EXPECT_EQ(ref_of(alone.get(), ecuio_signal_file_find(alone.get(), "2nd")),
@@ -305,9 +280,6 @@ TEST(SignalExprTest, AKeyStartingWithADigitIsNoNameInAnExpression)
               "with a digit, which an expression reads as a number");
 }
 
-// A reader's age bound on a signal in a base def's place is worded by the
-// name the reader gave it, as the loader words it: the signal's key, or
-// obd2's name for it
 TEST(SignalExprTest, AnAgeBoundOnAStandInIsWordedByTheNameItIsReadBy)
 {
     const char* const head = "\"extends\":\"obd2\",";
@@ -345,9 +317,6 @@ TEST(SignalExprTest, AnAgeBoundOnAStandInIsWordedByTheNameItIsReadBy)
     }
 }
 
-// A file with "needs" is checked as it stands alone: an expression that
-// reads a needed key, or a signal left out for one, is refused in words
-// that say where it can be checked
 TEST(SignalExprTest, AnExpressionOverANeedIsRefusedInItsWords)
 {
     File f = load(file_of(3, {computed("w", "a + x"), computed("e", "w * 2")},

@@ -64,7 +64,7 @@ public:
     }
 };
 
-// A recording opened for the Recordings page (ADR-0049 step 5): each
+// A recording opened for the Recordings page (ADR-0049): each
 // page makes its own
 struct RecordingViewForeign {
     Q_GADGET
@@ -73,7 +73,7 @@ struct RecordingViewForeign {
 };
 
 // The viewer's Frames table: the rows of the part in view, read from
-// frames.csv (ADR-0049's appendix "frames read back"); each page makes
+// frames.csv (ADR-0049); each page makes
 // its own
 struct RecordingFramesForeign {
     Q_GADGET
@@ -88,7 +88,7 @@ struct ExprEditorForeign {
     QML_NAMED_ELEMENT(ExprEditor)
 };
 
-// The viewer's Export (ADR-0056 section 7): each page makes its own
+// The viewer's Export (ADR-0056): each page makes its own
 struct RecordingExportForeign {
     Q_GADGET
     QML_FOREIGN(RecordingExport)
@@ -135,7 +135,7 @@ struct SignalListModelForeign
     QML_ANONYMOUS
 };
 
-// Bridge.conditionModel: the conditions' rows (ADR-0063 section 9)
+// Bridge.conditionModel: the conditions' rows (ADR-0063)
 struct ConditionModelForeign
 {
     Q_GADGET

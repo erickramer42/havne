@@ -1,5 +1,5 @@
 // File/layer: core/src/recorder_control.cpp | C++17, Qt-free; what a caller
-//             does to a recorder in flight (ADR-0049 sections 1 to 4)
+//             does to a recorder in flight (ADR-0049)
 // Testing: UNIT: RecorderTest, ConditionRecordingTest,
 //          ArmedRecorderTest (test_core);
 //          BRIDGE: BridgeTest (test_bridge);
@@ -287,11 +287,7 @@ ecuio_status_t ecuio_recorder_close(ecuio_recorder_t* recorder,
                 if (r->carry_lost > 0) {
                     r->lost_line(r->carry_lost_us, r->carry_lost);
                 }
-                if (r->link_pending) {
-                    r->event_line(r->pending_link.host_us, "link",
-                                  link_text(r->pending_link.state,
-                                            r->pending_link.episodes));
-                }
+                r->take_carried();
                 if (r->pending_dropped > 0) {
                     r->drop_line(end_host, r->pending_dropped);
                     r->win_dropped += r->pending_dropped;

@@ -1,6 +1,3 @@
-// File/layer: tests/bench_bridge_decode.h | Qt6 Core, benchmark, C++17
-// Testing: none of its own; part of bench_bridge (tests/bench_bridge.cpp)
-// --decode: core's decode with computed signals, a chain and conditions.
 
 #pragma once
 
@@ -22,24 +19,6 @@
 #include "test_paths.h"
 
 namespace {
-
-// --decode: core's decode a frame with computed signals (ADR-0062): the
-// fixture's frames dispatched (ecuio_session_dispatch_callbacks) through
-// a session never started, under obd2 alone, obd2 with eight computed
-// signals each reading its PIDs (format 1), and obd2 with a chain of
-// eight, each reading the one before (format 2, ECUIO_COMPUTED_MAX_DEPTH
-// deep). Each round times every set once, in turn; the table gives each
-// set's median, fastest and slowest. A core that refuses a set's file
-// says so in its row.
-//
-// Then conditions (ADR-0063 section 3): obd2 with a typical set attached
-// (8 conditions, 12 terms) and the largest (64 conditions of 4 terms,
-// every term on a signal the fixture carries), each judged after the
-// decode; and the two rows with no values consumer, where a frame is
-// decoded only because a set is attached. Last, core's own replay worker
-// looping at full speed with a values consumer: its frames a second with
-// no set, the typical one and the largest, alternated.
-
 const char* const kFlatFile = R"({"havne_signals": 1, "name": "Bench flat",
  "source": {"name": "bench_bridge"}, "extends": "obd2", "signals": [
  {"key": "f1", "name": "F1", "kind": "computed", "expr": "obd2.rpm / 100"},
@@ -65,7 +44,6 @@ const char* const kChainFile = R"({"havne_signals": 2, "name": "Bench chain",
 constexpr int kDecodeRounds = 9;
 constexpr int kDecodePasses = 40; /* the fixture's frames, each pass later */
 
-// The fixture's frames, read from its frames.csv
 std::vector<ecuio_frame_t> fixtureFrames()
 {
     std::vector<ecuio_frame_t> out;
@@ -109,9 +87,6 @@ struct DecodeSet {
     bool consumer = true;   /* a values callback is registered */
 };
 
-// ns a frame for one pass of frames through a session under profile, and
-// the values a frame (the condition events a frame for a set with no
-// values consumer)
 double decodeNs(const DecodeSet& set, std::vector<ecuio_frame_t>& frames,
                 double* values)
 {
@@ -224,9 +199,6 @@ bool decodeTest()
         }
     }
 
-    /* Core's own worker, saturated: the fixture replayed in a loop at
-     * full speed under obd2 with a values consumer, frames a second with
-     * no set, the typical one and the largest, alternated */
     const std::string none;
     const std::string typical = typicalConditions();
     const std::string largest = largestConditions();

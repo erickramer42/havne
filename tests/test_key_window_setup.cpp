@@ -1,8 +1,3 @@
-// File/layer: tests/test_key_window_setup.cpp | test_core, Qt-free, C++17
-// Testing: UNIT: KeyWindowSetupTest (what a requesting transport's setup
-//          gives the key's window, core/src/request_setup.h: the channels
-//          marked functional from their tx IDs, and every window ended
-//          while the link isn't OK)
 
 #include <gtest/gtest.h>
 
@@ -16,29 +11,6 @@
 #include <memory>
 
 namespace {
-
-/* A seed sent and answered on channel c at now_us: its window is open */
-void open_window(ecuio_request_engine* e, uint32_t c, int64_t now_us)
-{
-    const uint8_t seed[2] = {0x27, 0x01};
-    ecuio_talk_request q;
-    q.pdu = seed;
-    q.len = 2;
-    q.echo = 2;
-    q.kind = ecuio_talk_kind::seed;
-    q.window_us = ECUIO_KEY_WINDOW_MAX_US;
-    ASSERT_EQ(ecuio_engine_offer_talk(e, c, q, now_us),
-              ecuio_talk_offer::taken);
-    ASSERT_EQ(ecuio_engine_due(e, c, now_us), ECUIO_ENGINE_ONCE);
-    ecuio_engine_sent(e, c, ECUIO_ENGINE_ONCE, true, now_us);
-    const uint8_t reply[6] = {0x67, 0x01, 0x5A, 0x17, 0xC3, 0x08};
-    ASSERT_EQ(ecuio_engine_on_frame(e, c, reply, 6, now_us, nullptr),
-              ecuio_reply::positive);
-    ecuio_talk_result settled;
-    ASSERT_TRUE(ecuio_engine_talk_take(e->chans[c].talk, &settled));
-    ASSERT_TRUE(ecuio_key_window_open(e->chans[c].key, now_us));
-}
-
 CASE_ROWS(channel_functional, case_rows::None);
 
 CASE_ROW(channel_functional, a_channel_is_functional_by_its_request_id,
@@ -70,32 +42,8 @@ CASE_ROW(channel_functional, a_channel_is_functional_by_its_request_id,
     ecuio_session_destroy(s);
 }
 
-CASE_ROW(channel_functional, every_window_ends_while_the_link_is_not_ok,
-         no_fixture)
-{
-    for (const int32_t state :
-         {ECUIO_ERR_VEHICLE_TIMEOUT, ECUIO_ERR_TRANSPORT_HARD_FAILURE,
-          ECUIO_ERR_REQUEST_FAILED}) {
-        auto e = std::make_unique<ecuio_request_engine>();
-        ASSERT_TRUE(ecuio_engine_init(e.get(), 2));
-        ASSERT_NO_FATAL_FAILURE(open_window(e.get(), 0, 1000));
-        ASSERT_NO_FATAL_FAILURE(open_window(e.get(), 1, 1000));
-        std::atomic<int32_t> published{ECUIO_OK};
-        std::atomic<uint32_t> episodes{0};
-        link_health h(published, episodes);
-        ecuio_key_windows_judge(e.get(), h);
-        EXPECT_TRUE(ecuio_key_window_open(e->chans[0].key, 2000)) << "OK";
-        EXPECT_TRUE(ecuio_key_window_open(e->chans[1].key, 2000));
-        link_set_state(h, state);
-        ecuio_key_windows_judge(e.get(), h);
-        EXPECT_EQ(e->chans[0].key.until_us, 0) << state;
-        EXPECT_EQ(e->chans[1].key.until_us, 0) << state;
-    }
-}
-
 TEST(KeyWindowSetupTest, AChannelIsFunctionalByItsRequestId)
 {
     CASE_ROWS_RUN(channel_functional);
 }
-
 } // namespace

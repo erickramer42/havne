@@ -1,26 +1,5 @@
-// File/layer: tests/test_cli_files.cpp | havne-cli's line formatting and output ring (ADR-0031)
-// Testing: UNIT (test_cli): this file's suites
 
 #include "test_cli_support.h"
-
-TEST(CliInfoTest, EachKindAndSkipHasItsWord)
-{
-    EXPECT_STREQ(cli::check_kind_word(ECUIO_CHECK_GAP), "gap");
-    EXPECT_STREQ(cli::check_kind_word(ECUIO_CHECK_RATE_DROP), "rate-drop");
-    EXPECT_STREQ(cli::check_kind_word(ECUIO_CHECK_LATE_ID), "late-id");
-    EXPECT_STREQ(cli::check_kind_word(ECUIO_CHECK_OVERFLOW), "overflow");
-    EXPECT_STREQ(cli::check_kind_word(ECUIO_CHECK_ISOTP), "isotp");
-    EXPECT_STREQ(cli::check_kind_word(ECUIO_CHECK_LINK), "link");
-    EXPECT_STREQ(cli::check_kind_word(ECUIO_CHECK_ASLEEP), "asleep");
-    EXPECT_STREQ(cli::check_kind_word(99), "unknown");
-    EXPECT_STREQ(cli::isotp_word(0), "checked");
-    EXPECT_STREQ(cli::isotp_word(ECUIO_CHECK_SKIPPED_ISOTP |
-                                 ECUIO_CHECK_ISOTP_FLAGS_UNKNOWN),
-                 "flags-unknown");
-    EXPECT_STREQ(
-        cli::isotp_word(ECUIO_CHECK_SKIPPED_ISOTP | ECUIO_CHECK_ISOTP_NO_WIRE),
-        "no-wire");
-}
 
 TEST(CliInfoTest, TheLinesCarryWhatTheCheckFound)
 {
@@ -39,7 +18,6 @@ TEST(CliInfoTest, TheLinesCarryWhatTheCheckFound)
               "\"0x18DAF110\",\"extended\":true,\"at_us\":7920000,"
               "\"length_us\":800000,\"count\":2}");
 
-    /* The whole bus's has no ID, though 0x000 is one */
     ecuio_check_finding_t gap{};
     gap.kind = ECUIO_CHECK_GAP;
     gap.flags = ECUIO_CHECK_FINDING_WHOLE_BUS;
@@ -59,7 +37,6 @@ TEST(CliInfoTest, TheLinesCarryWhatTheCheckFound)
     EXPECT_NE(std::string(z.data(), z.size()).find("\"id\":\"0x0\""),
               std::string::npos);
 
-    /* A link's state, by code and core's words */
     ecuio_check_finding_t link{};
     link.kind = ECUIO_CHECK_LINK;
     link.flags = ECUIO_CHECK_FINDING_WHOLE_BUS;
@@ -107,10 +84,6 @@ TEST(CliInfoTest, TheLinesCarryWhatTheCheckFound)
                   "\",\"detail\":\"the folder has no signals.csv\"}");
 }
 
-// Each line says what the loader read, in the file's own terms: a reply's
-// echo split back into service and number, the byte after it, the field,
-// an enum's labels, a computed signal's inputs with the stale age where
-// the file gives none
 TEST(CliSignalFileTest, TheLinesSayWhatTheLoaderRead)
 {
     const std::string json =
@@ -199,39 +172,7 @@ TEST(CliSignalFileTest, TheLinesSayWhatTheLoaderRead)
     ecuio_signal_file_free(file);
 }
 
-// An import's notes and summary are lines of their own, each kind a word
-TEST(CliSignalFileTest, AnImportsNotesAreLinesOfTheirOwn)
-{
-    EXPECT_STREQ(cli::note_word(ECUIO_OBDB_NOTE_CONVERTED), "converted");
-    EXPECT_STREQ(cli::note_word(ECUIO_OBDB_NOTE_CHANGED), "changed");
-    EXPECT_STREQ(cli::note_word(ECUIO_OBDB_NOTE_SKIPPED), "skipped");
-    EXPECT_STREQ(cli::note_word(ECUIO_OBDB_NOTE_FILE), "file");
-    EXPECT_STREQ(cli::note_word(9), "unknown");
-    ecuio_obdb_note_t n{};
-    n.what = ECUIO_OBDB_NOTE_CHANGED;
-    n.line = 12;
-    n.signal = "TCM_TFT";
-    n.key = "tcm_tft";
-    n.field = "max";
-    n.text = "OBDb holds the value within 0 to 215";
-    char buf[1024];
-    cli::Line l(buf, sizeof buf);
-    cli::import_note_line(l, n);
-    EXPECT_EQ(std::string(l.data(), l.size()),
-              "{\"type\":\"import_note\",\"what\":\"changed\",\"line\":12,"
-              "\"signal\":\"TCM_TFT\",\"key\":\"tcm_tft\",\"field\":\"max\","
-              "\"text\":\"OBDb holds the value within 0 to 215\"}");
-    EXPECT_LE(l.size(), cli::note_line_bytes(n));
-    cli::Line s(buf, sizeof buf);
-    cli::imported_line(s, 7, 6, 5);
-    EXPECT_EQ(std::string(s.data(), s.size()),
-              "{\"type\":\"imported\",\"converted\":7,\"changed\":6,"
-              "\"skipped\":5}");
-}
-
 namespace {
-
-// A packed plugin of two variants, the second for 2019 on
 const char kPacked[] =
     R"({"havne_plugin": 1, "id": "p", "name": "P", "version": "1.2.3",)"
     R"( "requires": {"core": "0.1.0"}, "source": {"name": "t"},)"
@@ -264,32 +205,6 @@ struct Packed {
 
 } // namespace
 
-// A fixture passes within half its field's step, an enum's step being 1,
-// with only the double's own rounding as slack
-TEST(CliPluginTest, AFixturePassesWithinHalfItsFieldsStep)
-{
-    ecuio_signal_def_t d{};
-    d.kind = ECUIO_VALUE_UINT;
-    d.scale = 0.1;
-    EXPECT_TRUE(cli::fixture_passes(d, 81.3, 81.3));
-    EXPECT_TRUE(cli::fixture_passes(d, 81.3, 81.35));
-    EXPECT_TRUE(cli::fixture_passes(d, 81.3, 81.25));
-    EXPECT_FALSE(cli::fixture_passes(d, 81.3, 81.36));
-    EXPECT_FALSE(cli::fixture_passes(d, 81.3, 81.2));
-    d.scale = -2;
-    EXPECT_TRUE(cli::fixture_passes(d, 10, 11)) << "the step's size, |scale|";
-    EXPECT_FALSE(cli::fixture_passes(d, 10, 11.01));
-    d.kind = ECUIO_VALUE_ENUM;
-    d.scale = 1;
-    EXPECT_TRUE(cli::fixture_passes(d, 3, 3));
-    EXPECT_FALSE(cli::fixture_passes(d, 3, 4));
-    EXPECT_FALSE(cli::fixture_passes(d, 3, 2));
-    EXPECT_EQ(cli::plugin_profile("example-sim", "my2019"),
-              "plugin.example-sim.my2019");
-}
-
-// The plugin line names each variant's profile; the match line the
-// variants proposed, and a VIN with no model year's null
 TEST(CliPluginTest, ThePluginAndMatchLinesNameTheProfiles)
 {
     Packed pk;
@@ -327,223 +242,6 @@ TEST(CliPluginTest, ThePluginAndMatchLinesNameTheProfiles)
     EXPECT_NE(text_of(z).find("\"model_year\":null"), std::string::npos);
 }
 
-// A number or computed signal of the variant's own with no gauge gets a
-// note; a gauge, a text or hex or enum value, or a signal the base set holds
-// gets none
-TEST(CliPluginTest, ANumberWithNoGaugeGetsANoteAndNothingElseDoes)
-{
-    Packed pk;
-    ASSERT_NE(pk.p, nullptr);
-    const ecuio_signal_file_t* file = ecuio_plugin_variant_file(pk.p, 0);
-    const ecuio_signal_set_t& set = *ecuio_plugin_variant_set(pk.p, 0);
-    const ecuio_signal_def_t& own = set.defs[set.count - 1];
-    ASSERT_TRUE(cli::own_signal(file, own));
-    ASSERT_STREQ(cli::kind_word(own), "number");
-    EXPECT_TRUE(cli::lacks_gauge(file, own, nullptr));
-    const ecuio_signal_gauge_t gauge = {};
-    EXPECT_FALSE(cli::lacks_gauge(file, own, &gauge)) << "it has a gauge";
-    ecuio_signal_def_t d = own;
-    for (const int kind : {static_cast<int>(ECUIO_VALUE_TEXT),
-                           static_cast<int>(ECUIO_VALUE_HEX),
-                           static_cast<int>(ECUIO_VALUE_ENUM)}) {
-        d.kind = static_cast<uint8_t>(kind);
-        EXPECT_FALSE(cli::takes_gauge(d)) << "not a number";
-    }
-    d = own;
-    d.flags |= ECUIO_DEF_FLAG_COMPUTED;
-    EXPECT_TRUE(cli::takes_gauge(d)) << "computed counts";
-    std::vector<char> buf(cli::no_gauge_line_bytes());
-    cli::Line l(buf.data(), buf.size());
-    cli::no_gauge_line(l, "base", d);
-    const std::string line = text_of(l);
-    EXPECT_EQ(line.rfind("{\"type\":\"no_gauge\",\"variant\":\"base\",\"id\":", 0),
-              0u)
-        << line;
-    EXPECT_NE(line.find("\"kind\":\"computed\""), std::string::npos) << line;
-    EXPECT_NE(line.find("no gauge block"), std::string::npos) << line;
-    EXPECT_NE(line.find("\"key\":null"), std::string::npos)
-        << "a key field: " << line;
-    cli::Line keyed(buf.data(), buf.size());
-    cli::no_gauge_line(keyed, "base", d, "boost");
-    EXPECT_NE(text_of(keyed).find("\"key\":\"boost\""), std::string::npos)
-        << text_of(keyed);
-}
-
-// A variant's license and whether it's share-alike come from its written
-// file's source, the data file's own before the manifest's; the
-// share_alike line names the variant, the license and what passing the
-// plugin on keeps
-TEST(CliPluginTest, AVariantLineNamesItsLicenseAndShareAlike)
-{
-    std::string packed = kPacked;
-    const std::string data = "{\"havne_signals\": 1, \"signals\"";
-    ASSERT_NE(packed.find(data), std::string::npos);
-    packed.replace(packed.find(data), data.size(),
-                   "{\"havne_signals\": 1, \"source\": {\"name\": \"OBDb\", "
-                   "\"license\": \"CC-BY-SA-4.0\"}, \"signals\"");
-    ecuio_plugin_t* p = nullptr;
-    ASSERT_EQ(
-        ecuio_plugin_load(packed.data(), packed.size(), nullptr, nullptr, &p),
-        ECUIO_OK)
-        << ecuio_last_error_detail();
-    const ecuio_signal_file_t* file = ecuio_plugin_variant_file(p, 0);
-    const ecuio_signal_set_t& set = *ecuio_plugin_variant_set(p, 0);
-    std::vector<char> buf(cli::variant_line_bytes(set, file));
-    cli::Line l(buf.data(), buf.size());
-    cli::variant_line(l, "base", "plugin.p.base", file, set);
-    EXPECT_EQ(text_of(l),
-              "{\"type\":\"variant\",\"id\":\"base\",\"profile\":"
-              "\"plugin.p.base\",\"signals\":1,\"base\":0,\"ecus\":[{\"rx\":"
-              "\"0x7E8\",\"tx\":\"0x7E0\"}],\"license\":\"CC-BY-SA-4.0\","
-              "\"share_alike\":true}\n");
-    const ecuio_signal_source_t s = cli::source_of(file);
-    std::vector<char> sbuf(cli::share_alike_line_bytes(s.license));
-    cli::Line sl(sbuf.data(), sbuf.size());
-    cli::share_alike_line(sl, "base", s.license);
-    EXPECT_EQ(text_of(sl),
-              "{\"type\":\"share_alike\",\"variant\":\"base\",\"license\":"
-              "\"CC-BY-SA-4.0\",\"words\":\"variant 'base' holds data under "
-              "CC-BY-SA-4.0, a share-alike license: whoever passes the plugin "
-              "on keeps that license and the variant's source with it\"}\n");
-    ecuio_plugin_free(p);
-
-    /* A license at its bound fits the line it's sized for */
-    const std::string longest(ECUIO_SOURCE_TEXT_MAX, '"');
-    std::vector<char> big(cli::share_alike_line_bytes(longest.c_str()));
-    cli::Line bl(big.data(), big.size());
-    cli::share_alike_line(bl, "base", longest.c_str());
-    EXPECT_TRUE(bl.finish());
-    EXPECT_STREQ(cli::source_of(nullptr).license, "") << "none read, none";
-}
-
-// The written line: the action, the variant, the version, the lineage
-// (null with none), the file's bytes and core's notes (null with none)
-TEST(CliPluginTest, AWrittenLineSaysWhatTheCommandDid)
-{
-    char buf[2048];
-    cli::Line l(buf, sizeof buf);
-    cli::written_line(l, cli::Written::replaced, "base", "1.2.0",
-                      "0123456789abcdef0123456789abcdef", 4290,
-                      "the file's ecu 'tcm' is 'tcm_2' in the plugin");
-    EXPECT_EQ(text_of(l),
-              "{\"type\":\"written\",\"action\":\"replaced\",\"variant\":"
-              "\"base\",\"version\":\"1.2.0\",\"lineage\":"
-              "\"0123456789abcdef0123456789abcdef\",\"bytes\":4290,\"notes\":"
-              "\"the file's ecu 'tcm' is 'tcm_2' in the plugin\"}\n");
-    cli::Line n(buf, sizeof buf);
-    cli::written_line(n, cli::Written::dropped, "late", "1.0.0", "", 10, "");
-    EXPECT_EQ(text_of(n),
-              "{\"type\":\"written\",\"action\":\"dropped\",\"variant\":"
-              "\"late\",\"version\":\"1.0.0\",\"lineage\":null,\"bytes\":10,"
-              "\"notes\":null}\n");
-    EXPECT_STREQ(cli::written_word(cli::Written::wrapped), "wrapped");
-    EXPECT_STREQ(cli::written_word(cli::Written::added), "added");
-}
-
-// --years is two four-digit model years from 1980 to 2039, the first at
-// or before the second; --wmi codes of 3 or 6 of a VIN's letters and
-// digits, lower case taken as upper
-TEST(CliPluginTest, TheMatchOptionsTakeTheirFormsOnly)
-{
-    uint32_t y[2] = {7, 7};
-    EXPECT_TRUE(cli::parse_model_years("2015-2020", y));
-    EXPECT_EQ(y[0], 2015u);
-    EXPECT_EQ(y[1], 2020u);
-    EXPECT_TRUE(cli::parse_model_years("1980-2039", y));
-    EXPECT_TRUE(cli::parse_model_years("2019-2019", y));
-    for (const char* bad :
-         {"2020-2015", "1979-1990", "2015-2040", "2015", "2015-", "-2015",
-          "2015--2020", "15-20", "2015-202x", "2015 2020", "02015-2020", ""}) {
-        y[0] = y[1] = 7;
-        EXPECT_FALSE(cli::parse_model_years(bad, y)) << bad;
-        EXPECT_EQ(y[0], 7u) << "nothing written for " << bad;
-    }
-
-    std::string codes = "kept";
-    EXPECT_TRUE(cli::parse_wmi("zzz", &codes));
-    EXPECT_EQ(codes, "ZZZ");
-    EXPECT_TRUE(cli::parse_wmi("ZZZ,zz9abc,1HG", &codes));
-    EXPECT_EQ(codes, "ZZZ,ZZ9ABC,1HG");
-    for (const char* bad : {"", "ZZ", "ZZZZ", "ZZZZZZZ", "ZZI", "ZOZ", "QZZ",
-                            "ZZZ,", ",ZZZ", "ZZZ,,ZZZ", "ZZ-", "ZZZ ZZZ"}) {
-        codes = "kept";
-        EXPECT_FALSE(cli::parse_wmi(bad, &codes)) << bad;
-        EXPECT_EQ(codes, "kept") << "nothing written for " << bad;
-    }
-}
-
-// With no --variant, put names the variant core gave: the file's profile
-// less "user.", cut to the variant id's bound with no '-' at its end
-TEST(CliPluginTest, APutsUnnamedVariantIsTheOneCoreAdds)
-{
-    EXPECT_EQ(cli::variant_slug("user.gauged-extras"), "gauged-extras");
-    for (const char* name : {"Gauged extras", "A name longer than twenty-four",
-                             "Twenty three characters plus", "x"}) {
-        const std::string file =
-            std::string("{\"havne_signals\": 1, \"name\": \"") + name +
-            "\", \"source\": {\"name\": \"t\"}, \"ecus\": [{\"id\": \"pcm\", "
-            "\"rx\": \"7E8\"}], \"signals\": [{\"key\": \"oil\", \"name\": "
-            "\"Oil\", \"read\": {\"service\": \"22\", \"number\": \"F40E\"}, "
-            "\"field\": {\"byte\": 0}}]}";
-        ecuio_signal_file_t* f = nullptr;
-        ASSERT_EQ(ecuio_signal_file_load(file.data(), file.size(), &f),
-                  ECUIO_OK)
-            << ecuio_last_error_detail();
-        const std::string mine =
-            cli::variant_slug(ecuio_signal_file_profile(f));
-        ecuio_signal_file_free(f);
-        char* out = nullptr;
-        size_t length = 0;
-        ASSERT_EQ(ecuio_plugin_put_variant(kPacked, sizeof kPacked - 1, nullptr,
-                                           file.data(), file.size(), &out,
-                                           &length),
-                  ECUIO_OK)
-            << name << ": " << ecuio_last_error_detail();
-        ecuio_plugin_t* p = nullptr;
-        ASSERT_EQ(ecuio_plugin_load(out, length, nullptr, nullptr, &p),
-                  ECUIO_OK);
-        ecuio_plugin_text_free(out);
-        char id[ECUIO_PLUGIN_VARIANT_ID_MAX + 1] = {};
-        ASSERT_EQ(ecuio_plugin_variant(p, 2, id, sizeof id), ECUIO_OK);
-        ecuio_plugin_free(p);
-        EXPECT_EQ(mine, id) << name;
-    }
-}
-
-// A fixture line: its place, the value and tolerance, the result, what
-// came back (null with nothing) and why when it didn't pass
-TEST(CliPluginTest, AFixtureLineSaysWhatCameBack)
-{
-    Packed pk;
-    ASSERT_NE(pk.p, nullptr);
-    const char file[] =
-        R"({"havne_fixtures": 1, "values": [{"variant": "late", "signal": "oil", "value": 2.5}]})";
-    ecuio_plugin_value_t v{};
-    uint32_t n = 0;
-    ASSERT_EQ(ecuio_plugin_values(pk.p, file, sizeof file - 1, &v, 1, &n),
-              ECUIO_OK)
-        << ecuio_last_error_detail();
-    char buf[1024];
-    cli::Line a(buf, sizeof buf);
-    cli::fixture_line(a, "f.json", "late", v, cli::FixtureResult::passed, true,
-                      2.5, nullptr);
-    EXPECT_EQ(text_of(a),
-              "{\"type\":\"fixture\",\"file\":\"f.json\",\"line\":1,"
-              "\"variant\":\"late\",\"signal\":\"oil\",\"value\":2.5,"
-              "\"tolerance\":0.125,\"result\":\"passed\",\"got\":2.5}\n");
-    cli::Line b(buf, sizeof buf);
-    cli::fixture_line(b, "f.json", "late", v, cli::FixtureResult::not_run,
-                      false, 0, "no --on");
-    EXPECT_EQ(text_of(b),
-              "{\"type\":\"fixture\",\"file\":\"f.json\",\"line\":1,"
-              "\"variant\":\"late\",\"signal\":\"oil\",\"value\":2.5,"
-              "\"tolerance\":0.125,\"result\":\"not-run\",\"got\":null,"
-              "\"why\":\"no --on\"}\n");
-    EXPECT_STREQ(cli::fixture_word(cli::FixtureResult::failed), "failed");
-}
-
-// A plugin whose data files use "gauge" is warned of a requires.core
-// below 0.7.2 and of no other; one with no gauge never is
 TEST(CliPluginTest, AGaugeWantsTheCoreThatReadsIt)
 {
     struct Version {

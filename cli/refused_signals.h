@@ -1,8 +1,8 @@
 // File/layer: cli/refused_signals.h | havne-cli and the app, the signals an ECU refuses (ADR-0051)
 // Testing: UNIT: CliRefusedTest (test_cli); BRIDGE: BridgeTest (test_bridge)
 //
-// A signal its module refuses shows as refused, not blank (ADR-0051
-// section 3). Core drops a request a negative reply refuses from the
+// A signal its module refuses shows as refused, not blank (ADR-0051).
+// Core drops a request a negative reply refuses from the
 // rotation and lists it in its channel's support report (at most
 // ECUIO_SUPPORT_MAX_DROPPED, each with its code, the refusals before the
 // requests a bitmap left out). Past those, refused_unlisted counts the

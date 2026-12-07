@@ -1,6 +1,6 @@
 // File/layer: app/refusing_network.h | Qt6 Network + Qml, app layer, C++17
 // Testing: QML: QmlTest.plaintext (the rule and both gates),
-//          QmlTest.dashedit_plugpages (a listener the case owns sees no
+//          QmlTest.dashedit (a listener the case owns sees no
 //          connection from an Image or an XMLHttpRequest on the engine)
 //
 // The QML engine's network manager. The app loads nothing remote, so

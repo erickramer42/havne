@@ -1,14 +1,3 @@
-// File/layer: tests/test_vcan_conversation.cpp | test-only, C++17, Qt-free,
-//             Linux only
-// Testing: HARNESS: SocketCanConversationTest (test_vcan)
-//
-// A plugin's module bound to a requesting socketcan:// session behind the
-// test door (ADR-0066's appendix of 2026-11-22), end to end on vcan0
-// against the strict simulated ECU: the module's begin enters the
-// extended session, the unlock call's word asks the seed, the module's
-// key unlocks, and at close the module's end comes before the 10 01.
-// The consent gate's bus: vcan binds a format 3 plugin with no consent,
-// and a link judged a car's doesn't.
 
 #include "case_rows.h"
 #include "conversation_session_support.h"
@@ -27,7 +16,6 @@
 #include <thread>
 
 namespace {
-
 template <typename Pred>
 ecuio_channel_conversation_t report_when(ecuio_session_t* s, Pred pred)
 {
@@ -104,7 +92,6 @@ CASE_ROW(modules_key, the_modules_key_unlocks_the_simulated_ecu, no_fixture)
     ecuio_sim_destroy(sim);
 }
 
-/* vcan judged a car's link for a case's life */
 struct VcanAsCan {
     VcanAsCan() { ecuio_socketcan_test_vcan_as_can(1); }
     ~VcanAsCan() { ecuio_socketcan_test_vcan_as_can(0); }
@@ -112,8 +99,6 @@ struct VcanAsCan {
     VcanAsCan& operator=(const VcanAsCan&) = delete;
 };
 
-/* Whether a session over profile on vcan0 bound its part at start;
- * *wanted the getter's answer at create, then after a consent if given */
 bool binds(const char* profile, uint32_t* wanted,
            const ecuio_plugin_t* consent_to = nullptr)
 {
@@ -171,5 +156,4 @@ TEST_F(SocketCanConversationTest, TheModulesKeyUnlocksTheSimulatedEcu)
 {
     CASE_ROWS_RUN(modules_key);
 }
-
 } // namespace

@@ -1,12 +1,13 @@
 // File/layer: core/src/signal_keys.cpp | C++17, Qt-free, every platform
 // Testing: UNIT: SignalKeysTest (test_signals)
 //
-// A signal's key (ADR-0065 section 9, signals.h): the address key's
+// A signal's key (ADR-0065, signals.h): the address key's
 // text, the key each def of a set is kept under, and the def a person's
 // text names.
 
 #include "ecuio/signals.h"
 
+#include "bounded_text.h"
 #include "signal_file_build.h" /* a file's keys by def */
 #include "signal_keys.h"
 
@@ -32,9 +33,10 @@ bool address_of(const ecuio_signal_def_t& d, ecuio_signal_key_t* out)
         return true;
     }
     char text[96];
-    int at = std::snprintf(text, sizeof text,
-                           d.message_id > 0x7FFu ? "%08lX:" : "%03lX:",
-                           static_cast<unsigned long>(d.message_id));
+    size_t at = 0;
+    ecuio_append_text(text, sizeof text, at,
+                      d.message_id > 0x7FFu ? "%08lX:" : "%03lX:",
+                      static_cast<unsigned long>(d.message_id));
     if (d.mux_length > 0) {
         /* The key's bytes, its first the most significant of them */
         const unsigned bytes = d.mux_length < 4 ? d.mux_length : 4;
@@ -42,28 +44,27 @@ bool address_of(const ecuio_signal_def_t& d, ecuio_signal_key_t* out)
             bytes == 4 ? static_cast<unsigned long>(d.mux_key)
                        : static_cast<unsigned long>(d.mux_key &
                                                     ((1ul << (8 * bytes)) - 1));
-        at += std::snprintf(text + at, sizeof text - static_cast<size_t>(at),
-                            "%0*lX", static_cast<int>(2 * bytes), key);
+        ecuio_append_text(text, sizeof text, at, "%0*lX",
+                          static_cast<int>(2 * bytes), key);
         if (d.mux_offset != 0) {
-            at +=
-                std::snprintf(text + at, sizeof text - static_cast<size_t>(at),
-                              "@%u", static_cast<unsigned>(d.mux_offset));
+            ecuio_append_text(text, sizeof text, at, "@%u",
+                              static_cast<unsigned>(d.mux_offset));
         }
     }
     if (is_text_kind(d.kind)) {
-        at += std::snprintf(text + at, sizeof text - static_cast<size_t>(at),
-                            ":%u:t%u", static_cast<unsigned>(d.start_byte),
-                            static_cast<unsigned>(d.byte_length));
+        ecuio_append_text(text, sizeof text, at, ":%u:t%u",
+                          static_cast<unsigned>(d.start_byte),
+                          static_cast<unsigned>(d.byte_length));
     } else {
-        at += std::snprintf(text + at, sizeof text - static_cast<size_t>(at),
-                            ":%u.%u:%u", static_cast<unsigned>(d.start_byte),
-                            static_cast<unsigned>(d.bit_offset),
-                            static_cast<unsigned>(d.bit_length));
+        ecuio_append_text(text, sizeof text, at, ":%u.%u:%u",
+                          static_cast<unsigned>(d.start_byte),
+                          static_cast<unsigned>(d.bit_offset),
+                          static_cast<unsigned>(d.bit_length));
     }
-    if (at < 0 || static_cast<size_t>(at) > ECUIO_SIGNAL_KEY_MAX) {
+    if (at > ECUIO_SIGNAL_KEY_MAX) {
         return false;
     }
-    std::memcpy(out->text, text, static_cast<size_t>(at));
+    std::memcpy(out->text, text, at);
     return true;
 }
 

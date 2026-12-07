@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # scripts/verify.sh: build both trees and run the tests, one summary line
-# per step. Full output goes to Testing/verify/<step>.log; on a failure
+# per step. Full output goes to `scripts/out_dirs.sh log verify`/<step>.log; on a failure
 # the relevant lines are printed and the script stops.
 #
 # Usage: scripts/verify.sh [--tests-only | --build-only] [--no-cross]
@@ -64,27 +64,27 @@
 # --changed [base] picks the steps from what changed since base (default
 # the merge-base with origin/main), uncommitted and untracked files
 # included, by scripts/verify_scope.py's table: docs and markdown only run
-# nothing, QML only runs build and QmlTest.* (only the files that read a
+# nothing, scripts and workflows with their own self-test run those self-tests
+# alone (no build), QML only runs build and QmlTest.* (only the files that read a
 # changed tests/qml file, when that is all that changed), a change the table
 # maps to areas (core/src's families, cli/, app/'s C++, a test file, seven public headers) runs the
 # suites that read those areas, and anything else, or a change it can't
 # read, is the full run. The x86 steps run when core or the surrogate changed.
 #
 # --changed with --build-only or --tests-only runs one half of its plan, the
-# two halves Testing/verify-turn.sh runs apart (the build outside its lock).
+# two halves scripts/verify-turn.sh runs apart (the build outside its lock).
 #
 # Anything less than the full run prints what it skipped and ends with a
 # "not a full verify" line, and says whether clang-tidy applies. A full
-# run that ran every step writes Testing/verify/full-run.stamp (HEAD's
+# run that ran every step writes `scripts/out_dirs.sh state full-run.stamp` (HEAD's
 # SHA, whether the tree stayed clean, and the main ctest step's passed,
 # skipped and total), which a PR's preflight reads.
 #
 # The trees must already be configured (docs/development.md).
 set -u
 cd "$(dirname "$0")/.." || exit 2
-LOGDIR=Testing/verify
-STAMP=$LOGDIR/full-run.stamp
-mkdir -p "$LOGDIR"
+LOGDIR=$(bash scripts/out_dirs.sh log verify) || exit 2
+STAMP=$(bash scripts/out_dirs.sh state full-run.stamp) || exit 2
 
 usage_error() { echo "$1" >&2; exit 2; }
 
@@ -210,6 +210,11 @@ if [ "$changed" = 1 ]; then
     case "$plan" in
         none)
             do_win32=0; do_build=0; do_tests=0; do_cross=0
+            add_scope "$plan_reason"
+            ;;
+        scripts)
+            do_win32=0; do_build=0; do_cross=0
+            regex=$plan_regex
             add_scope "$plan_reason"
             ;;
         qml)
@@ -389,7 +394,7 @@ build_tree() {
             envf=$tree/msvc-env.sh
             tools=$(cache_value "$tree" CMAKE_CXX_COMPILER | sed -n 's|.*/MSVC/\([^/]*\)/.*|\1|p')
             if ! grep -qF "MSVC/$tools/" "$envf" 2>/dev/null; then
-                scripts/msvc_env.sh "$arch" > "$envf.tmp" && mv "$envf.tmp" "$envf" || exit 1
+                scripts/msvc_env.sh "$arch" > "$envf.tmp" && [ -s "$envf.tmp" ] && mv "$envf.tmp" "$envf" || { rm -f "$envf.tmp"; exit 1; }
             fi
             . "$envf"
             unset _CL_ CL

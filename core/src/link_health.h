@@ -44,7 +44,7 @@ constexpr uint32_t LINK_HEALTH_QUIET_RUN = 10;
 /* A worker's view of its link (the full table is in docs/j2534.md). It
  * publishes through the session's two atomics, which
  * ecuio_session_get_error_state reads, and only on transitions, each
- * also a link record for the session's recording (ADR-0049 section 1)
+ * also a link record for the session's recording (ADR-0049)
  * and then a change for its conditions' link terms, both at the
  * session's time (link_session_us); the rest is the worker's alone. The
  * worker also hands a set of conditions attached meanwhile the state

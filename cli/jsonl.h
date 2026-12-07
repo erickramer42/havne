@@ -1,4 +1,4 @@
-// File/layer: cli/jsonl.h | havne-cli, JSON-lines formatting (ADR-0031 section 3)
+// File/layer: cli/jsonl.h | havne-cli, JSON-lines formatting (ADR-0031)
 // Testing: UNIT (tests/test_cli.cpp, CliLineTest; string_bytes: CliHealthTest,
 //          CliTransferTest)
 //
@@ -16,8 +16,21 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <string>
 
 namespace cli {
+
+inline std::string hex_text(const uint8_t* b, size_t n)
+{
+    static const char digits[] = "0123456789abcdef";
+    std::string out;
+    out.reserve(n * 2);
+    for (size_t i = 0; i < n; ++i) {
+        out += digits[b[i] >> 4];
+        out += digits[b[i] & 0xF];
+    }
+    return out;
+}
 
 class Line
 {

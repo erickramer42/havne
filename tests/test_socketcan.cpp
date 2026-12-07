@@ -1,5 +1,3 @@
-// File/layer: tests/test_socketcan.cpp | SocketCAN listening's rules (ADR-0032)
-// Testing: UNIT: SocketCanTest (test_socketcan)
 
 #include "test_socketcan_support.h"
 
@@ -50,7 +48,7 @@ TEST(SocketCanTest, OnlyAListenOnlyControllerOrVcanMayBeListenedTo)
     EXPECT_EQ(socketcan_judge(parsed(normal), 0),
               socketcan_verdict::not_listen_only);
     LinkSpec unknown;
-    unknown.ctrlmode = false; /* no mode reported: not known to listen only */
+    unknown.ctrlmode = false;
     EXPECT_EQ(socketcan_judge(parsed(unknown), 0),
               socketcan_verdict::not_listen_only);
 
@@ -75,9 +73,6 @@ TEST(SocketCanTest, OnlyAListenOnlyControllerOrVcanMayBeListenedTo)
     EXPECT_EQ(socketcan_judge(parsed(v), 0), socketcan_verdict::down);
 }
 
-/* A session that sends (ADR-0040 section 2): a controller in normal
- * mode at the rate ?baud= states, that never restarts itself, in one-shot
- * mode while that's the rule, and error-active; vcan always */
 TEST(SocketCanTest, OnlyAControllerThatCanStopAtOnceMaySend)
 {
     const LinkSpec ok = sender();
@@ -115,12 +110,12 @@ TEST(SocketCanTest, OnlyAControllerThatCanStopAtOnceMaySend)
               socketcan_send_verdict::restarts_itself)
         << "no restart-ms reported";
     s = ok;
-    s.modes = 0; /* normal mode, as the USB2CAN's firmware has it */
+    s.modes = 0;
     EXPECT_EQ(socketcan_judge_sender(parsed(s), 500000),
               SOCKETCAN_SEND_NEEDS_ONE_SHOT
                   ? socketcan_send_verdict::no_one_shot
                   : socketcan_send_verdict::ok);
-    for (uint32_t state : {1u, 2u, 3u, 4u}) { /* warning .. stopped */
+    for (uint32_t state : {1u, 2u, 3u, 4u}) {
         s = ok;
         s.can_state = state;
         EXPECT_EQ(socketcan_judge_sender(parsed(s), 500000),
@@ -156,14 +151,10 @@ TEST(SocketCanTest, OnlyAControllerThatCanStopAtOnceMaySend)
     EXPECT_EQ(socketcan_judge_sender(parsed(v), 0),
               socketcan_send_verdict::down);
 
-    /* the listening judge is unchanged by the new attributes */
     EXPECT_EQ(socketcan_judge(parsed(ok), 500000),
               socketcan_verdict::not_listen_only);
 }
 
-/* A kernel from 6.0 says which modes a controller's driver offers
- * (IFLA_CAN_CTRLMODE_EXT); an older one says nothing, and nothing is
- * ruled out */
 TEST(SocketCanTest, TheModesADriverOffersAreRead)
 {
     const socketcan_link known = parsed(usb2can());
@@ -179,31 +170,25 @@ TEST(SocketCanTest, TheModesADriverOffersAreRead)
 
     LinkSpec v;
     v.kind = "vcan";
-    v.ext = true; /* a vcan has no modes to lack */
+    v.ext = true;
     EXPECT_FALSE(parsed(v).lacks(SOCKETCAN_CTRLMODE_ONE_SHOT));
 
     LinkSpec cut = usb2can();
     cut.supported = 0;
     auto m = link_msg(cut);
-    m.resize(m.size() - 2); /* the nest's last attribute runs past the end */
+    m.resize(m.size() - 2);
     socketcan_link l;
     EXPECT_FALSE(socketcan_parse_link(m.data(), m.size(), &l));
     {
         auto m2 = link_msg(LinkSpec{});
         socketcan_link l2;
-        EXPECT_FALSE(
-            socketcan_parse_link(m2.data(), 15, &l2)); /* short of ifinfomsg */
-        /* The first attribute claims more bytes than the message holds */
+        EXPECT_FALSE(socketcan_parse_link(m2.data(), 15, &l2));
         const uint16_t too_long = 0x7FFF;
         std::memcpy(m2.data() + SOCKETCAN_IFINFOMSG_LEN, &too_long, 2);
         EXPECT_FALSE(socketcan_parse_link(m2.data(), m2.size(), &l2));
     }
 }
 
-/* A driver without the mode a session needs is refused before anything
- * else, since no ip link command would help: one-shot for a requesting
- * session (the USB2CAN, down, listen-only, at another rate or restarting
- * itself alike), listen-only for a listening one */
 TEST(SocketCanTest, ADriverWithoutTheModeANeedsIsRefusedFirst)
 {
     LinkSpec s = usb2can();
@@ -251,10 +236,6 @@ TEST(SocketCanTest, ADriverWithoutTheModeANeedsIsRefusedFirst)
               socketcan_send_verdict::ok);
 }
 
-/* Every refusal's words name only the modes the controller's driver
- * offers: a driver without one-shot is told it can only listen, never
- * to turn one-shot on; one with it is told how, without "where its driver
- * offers it"; an older kernel's gets the command with that caveat */
 TEST(SocketCanTest, ARefusalNamesOnlyTheModesTheDriverOffers)
 {
     char why[512];
@@ -286,7 +267,7 @@ TEST(SocketCanTest, ARefusalNamesOnlyTheModesTheDriverOffers)
         EXPECT_EQ(t.find("one-shot on"), std::string::npos) << variant;
     }
     s = usb2can();
-    s.supported = 0x10u; /* berr reporting alone: it can't listen either */
+    s.supported = 0x10u;
     EXPECT_EQ(send_text(s, 500000),
               "can0's driver offers no one-shot mode, so a frame that fails "
               "would be sent again by the controller: this profile sends "
@@ -301,15 +282,13 @@ TEST(SocketCanTest, ARefusalNamesOnlyTheModesTheDriverOffers)
               "sent again by the controller: sudo ip link set can0 down, then "
               "sudo ip link set can0 up type can bitrate 500000 restart-ms 0 "
               "one-shot on");
-    offered.ext = false; /* a kernel before 6.0 */
+    offered.ext = false;
     EXPECT_EQ(send_text(offered, 500000),
               "can0 isn't in one-shot mode, so a frame that fails would be "
               "sent again by the controller: sudo ip link set can0 down, then "
               "sudo ip link set can0 up type can bitrate 500000 restart-ms 0 "
               "one-shot on (where its driver offers it)");
 
-    /* ip link keeps a mode it isn't told to drop: going from listening
-     * to asking says listen-only off */
     LinkSpec listening;
     EXPECT_EQ(send_text(listening, 500000),
               "can0 is listen-only, and this profile sends requests: sudo ip "
@@ -332,7 +311,6 @@ TEST(SocketCanTest, ARefusalNamesOnlyTheModesTheDriverOffers)
     EXPECT_EQ(send_text(sender(), 500000), "");
 }
 
-/* What discovery and havne-cli devices print: ip link's words */
 TEST(SocketCanTest, StatesAndModesHaveIpLinksNames)
 {
     const char* const states[] = {
@@ -355,11 +333,6 @@ TEST(SocketCanTest, StatesAndModesHaveIpLinksNames)
     EXPECT_STREQ(ecuio_can_mode_name(0x0A), "") << "two bits";
 }
 
-/* The first request proves the rate (ADR-0040 section 3): its echo, then
- * a reply or N_As with no error frame, proves it (the desk bus's
- * adapter echoed before reporting the missing ACK); before that, an
- * error halts at once and three requests unseen halt too; once proven,
- * nothing here changes */
 TEST(SocketCanTest, AnEchoThenAReplyOrQuietProvesTheRateAndAnErrorHalts)
 {
     constexpr int64_t quiet = SOCKETCAN_PROOF_QUIET_US;
@@ -385,14 +358,12 @@ TEST(SocketCanTest, AnEchoThenAReplyOrQuietProvesTheRateAndAnErrorHalts)
         << "a proven rate: a failed write";
     EXPECT_FALSE(p.halted);
 
-    /* a reply proves it at once */
     p = socketcan_proof_for(parsed(c));
     EXPECT_EQ(socketcan_proof_on(p, socketcan_sent::echoed, 0),
               socketcan_proof_step::confirming);
     EXPECT_EQ(socketcan_proof_settle(p, 10, true),
               socketcan_proof_step::proven);
 
-    /* the desk bus's adapter: the echo, then the missing ACK 1.5 ms on */
     p = socketcan_proof_for(parsed(c));
     EXPECT_EQ(socketcan_proof_on(p, socketcan_sent::echoed, 0),
               socketcan_proof_step::confirming);
@@ -427,8 +398,6 @@ TEST(SocketCanTest, AnEchoThenAReplyOrQuietProvesTheRateAndAnErrorHalts)
     EXPECT_TRUE(socketcan_proof_for(parsed(v)).proven) << "vcan has no rate";
 }
 
-/* A requesting session's kernel filter: each channel's reply and request
- * IDs, exact, of their width, each once */
 TEST(SocketCanTest, ARequestingSessionFiltersItsChannelsIds)
 {
     const uint32_t rx[] = {0x7E8, 0x7E9, 0x18DAF110};
@@ -475,7 +444,7 @@ TEST(SocketCanTest, DiscoveryListsControllersAndVcanOnly)
     }
 
     LinkSpec usb = usb2can();
-    usb.can_state = 3; /* CAN_STATE_BUS_OFF */
+    usb.can_state = 3;
     ASSERT_TRUE(socketcan_interface_from(parsed(usb), &item));
     EXPECT_EQ(item.flags, ECUIO_CAN_UP | ECUIO_CAN_MODES_KNOWN);
     EXPECT_EQ(item.state, ECUIO_CAN_STATE_BUS_OFF);
@@ -485,7 +454,7 @@ TEST(SocketCanTest, DiscoveryListsControllersAndVcanOnly)
     ASSERT_TRUE(socketcan_interface_from(parsed(usb), &item));
     EXPECT_EQ(item.state, ECUIO_CAN_STATE_UNKNOWN) << "none reported";
     usb.state = true;
-    usb.can_state = 6; /* CAN_STATE_MAX */
+    usb.can_state = 6;
     ASSERT_TRUE(socketcan_interface_from(parsed(usb), &item));
     EXPECT_EQ(item.state, ECUIO_CAN_STATE_UNKNOWN) << "a state past the list";
 

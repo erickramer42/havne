@@ -8,6 +8,7 @@
 # the word is given once and core never asks it again.
 
 import ctypes
+import os
 from collections import namedtuple
 
 from . import _ecuio as e
@@ -30,8 +31,9 @@ def _words(prefix):
 
 
 _FAULTS = _words("ECUIO_CONVERSATION_FAULT_")
-_STATES = {k: v for k, v in _words("ECUIO_CONVERSATION_").items()
-           if k < 16 and not v.startswith("fault_") and v not in ("not_kept", "poll_us")}
+_STATES = {e.ECUIO_CONVERSATION_NONE: "none", e.ECUIO_CONVERSATION_UNBEGUN: "unbegun",
+           e.ECUIO_CONVERSATION_TALKING: "talking", e.ECUIO_CONVERSATION_DECLINED: "declined",
+           e.ECUIO_CONVERSATION_FAULTED: "faulted", e.ECUIO_CONVERSATION_ENDED: "ended"}
 _UNLOCKS = _words("ECUIO_UNLOCK_")
 
 
@@ -43,7 +45,8 @@ class _Talk:
         delay and a count outlive the session). label is the car's name where
         the module answers no serial and the car no VIN; core trims and folds
         it. Without a store the counts live in the session."""
-        check(lib.ecuio_session_security_store(self._handle(), utf8(path), utf8(label)),
+        check(lib.ecuio_session_security_store(self._handle(), utf8(os.fspath(path)),
+                                               utf8(label)),
               "ecuio_session_security_store")
 
     @property

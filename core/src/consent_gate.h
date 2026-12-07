@@ -3,7 +3,7 @@
 // Testing: UNIT: ConversationSessionTest, ConsentSessionTest (test_core)
 //
 // The one check before a plugin's code runs in a session (ADR-0066
-// section 2.4 and its appendix of 2026-11-23): the conversation's bind
+// and its appendix of 2026-11-23): the conversation's bind
 // at start asks it, and so does every later tier that runs a plugin's
 // code. True for a consent applied before start
 // (ecuio_session_apply_consent), on a bus no car is on (SocketCAN's vcan,

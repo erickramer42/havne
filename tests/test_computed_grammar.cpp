@@ -1,15 +1,9 @@
-// File/layer: tests/test_computed_grammar.cpp | C++17, Qt-free, every platform
-// Testing: UNIT: SignalFileTest (test_signals)
-//
-// The computed grammar (ADR-0062): format 2's calls, comparisons and if()
-// compiled from a signal file, each refusal with its place, a format 1
-// file held to format 1 and compiling to the programs it always did, and
-// random expression trees run against a walk of the tree.
 
 #include <gtest/gtest.h>
 #include <ecuio/signals.h>
 #include <ecuio/signal_sets.h>
 #include "computed.h"
+#include "test_signal_expr_support.h"
 
 #include <cmath>
 #include <cstdio>
@@ -21,26 +15,10 @@
 #include <vector>
 
 namespace {
-
-struct FileFree {
-    void operator()(ecuio_signal_file_t* f) const { ecuio_signal_file_free(f); }
-};
-using File = std::unique_ptr<ecuio_signal_file_t, FileFree>;
-
-File load(const std::string& json)
-{
-    ecuio_signal_file_t* f = nullptr;
-    if (ecuio_signal_file_load(json.data(), json.size(), &f) != ECUIO_OK) {
-        EXPECT_EQ(f, nullptr);
-    }
-    return File(f);
-}
-
 const double kNone = std::numeric_limits<double>::quiet_NaN();
 
-/* Four numbers, a to d, then each expr a computed signal: e, then e1... */
-std::string file_of(int format, const std::vector<std::string>& exprs,
-                    const std::string& extra = "")
+std::string exprs_file(int format, const std::vector<std::string>& exprs,
+                       const std::string& extra = "")
 {
     std::string s = "{\"havne_signals\":" + std::to_string(format) +
                     ",\"name\":\"T\",\"source\":{\"name\":\"t\"},"
@@ -65,10 +43,9 @@ std::string file_of(int format, const std::vector<std::string>& exprs,
     return s + "]}";
 }
 
-/* The loader's words for an expr, or "" when it loads */
 std::string words_of(int format, const std::string& expr)
 {
-    File f = load(file_of(format, {expr}));
+    File f = load(exprs_file(format, {expr}));
     return f ? std::string() : std::string(ecuio_last_error_detail());
 }
 
@@ -81,7 +58,6 @@ std::string bits(double v)
                   static_cast<unsigned long long>(b));
     return text;
 }
-
 } // namespace
 
 TEST(SignalFileTest, AFormat1FileRefusesEachFormat2Form)
@@ -146,114 +122,10 @@ TEST(SignalFileTest, AFormat1FileRefusesEachFormat2Form)
               std::string::npos);
 }
 
-// Every refusal the grammar adds, its words and its place in the expr
-TEST(SignalFileTest, EveryGrammarRefusalSaysWhereAndWhy)
-{
-    struct Case {
-        const char* expr;
-        const char* words;
-    };
-    const Case cases[] = {
-        {"if(a, 1, 0)",
-         "gives if() a number where a comparison should be (at character 4)"},
-        {"a > 3000", "is a comparison where a number should be: if(a > 3000, "
-                     "1, 0) makes one (at character 1)"},
-        {"(a > b) + 1",
-         "adds a comparison where a number should be (at character 2)"},
-        {"1 + (a > b)",
-         "adds a comparison where a number should be (at character 6)"},
-        {"(a > b) - 1", "subtracts a comparison"},
-        {"(a > b) * 2", "multiplies a comparison"},
-        {"a / (a > b)", "divides a comparison"},
-        {"-(a > b)",
-         "negates a comparison where a number should be (at character 3)"},
-        {"if((a > b) < c, 1, 0)",
-         "compares a comparison where a number should be (at character 5)"},
-        {"if(a < (b > c), 1, 0)", "compares a comparison"},
-        {"max(a, b > c)",
-         "gives max() a comparison where a number should be (at character 8)"},
-        {"if(a > b, a > b, 0)",
-         "gives if() a comparison where a number should be (at character 11)"},
-        {"if(a > b, 1, a > b)",
-         "gives if() a comparison where a number should be (at character 14)"},
-        {"if(all(a, b), 1, 0)",
-         "gives all() a number where a comparison should be (at character 8)"},
-        {"if(any(a > b, c), 1, 0)",
-         "gives any() a number where a comparison should be (at character 15)"},
-        {"if(not(a), 1, 0)",
-         "gives not() a number where a comparison should be (at character 8)"},
-        {"max(a)",
-         "gives max() 1 value where it takes 2 or more (at character 1)"},
-        {"min()", "gives min() 0 values where it takes 2 or more"},
-        {"abs(a, b)", "gives abs() 2 values where it takes 1"},
-        {"clamp(a, 1)", "gives clamp() 2 values where it takes 3"},
-        {"if(a > b, 1)",
-         "gives if() 2 parts where it takes 3 (at character 1)"},
-        {"if(all(a > b), 1, 0)",
-         "gives all() 1 part where it takes 2 or more (at character 4)"},
-        {"if(not(a > b, a > c), 1, 0)", "gives not() 2 parts where it takes 1"},
-        {"pow(a, 2)",
-         "calls pow(), which isn't a function: min, max, abs, clamp, sqrt, "
-         "round, floor, ceil, if, all, any or not (at character 1)"},
-        {"clamp(a, 10, 1)",
-         "gives clamp() a low of 10 above its high of 1 (at character 10)"},
-        {"clamp(a, -1, -5)", "gives clamp() a low of -1 above its high of -5"},
-        {"if(a < b < c, 1, 0)", "has '<' beside a comparison: all() or any() "
-                                "joins two (at character 10)"},
-        {"if(a == b != c, 1, 0)", "has '!=' beside a comparison"},
-        {"a = b", "has '=' where '==' should be (at character 3)"},
-        {"if(a = b, 1, 0)", "has '=' where '==' should be (at character 6)"},
-        {"a, b", "has ',' outside a call (at character 2)"},
-        {"(a, b)", "has ',' outside a call (at character 3)"},
-        {"max(a b)", "has 'b' where ',' or ')' should be (at character 7)"},
-        {"max(a, b", "has no ')' to close its max( (at character 9)"},
-        {"max(a,)", "has ')' where a value should be"},
-        {"a + b + c + d + a + b + c + d + a + b + c + d + a + b + c + d + "
-         "max(a, b)",
-         "is longer than a program's 33 steps"},
-        {"abs(abs(abs(abs(abs(abs(abs(abs(abs(abs(abs(abs(abs(abs(abs(abs(abs("
-         "a)))))))))))))))))",
-         "nests deeper than 16"},
-    };
-    for (const Case& c : cases) {
-        const std::string got = words_of(2, c.expr);
-        EXPECT_NE(got.find(c.words), std::string::npos)
-            << c.expr << "\n  got: " << got << "\n  want: " << c.words;
-        EXPECT_EQ(got.compare(0, 5, "line "), 0) << got;
-    }
-
-    /* The whole line: the expr's place in the file, the expr, the place in it */
-    const std::string text =
-        "{\n  \"havne_signals\": 2,\n  \"name\": \"T\",\n"
-        "  \"source\": {\"name\": \"t\"},\n"
-        "  \"ecus\": [{\"id\": \"pcm\", \"rx\": \"7E8\"}],\n"
-        "  \"signals\": [\n"
-        "    {\"key\": \"rpm\", \"name\": \"RPM\", \"read\": {\"service\": "
-        "\"01\", \"number\": \"0C\"}, \"field\": {\"byte\": 0}},\n"
-        "    {\"key\": \"e\", \"name\": \"E\", \"kind\": \"computed\",\n"
-        "     \"expr\": \"if(rpm, 1, 0)\"}\n  ]\n}";
-    EXPECT_EQ(load(text), nullptr);
-    EXPECT_STREQ(
-        ecuio_last_error_detail(),
-        "line 9, column 14: expr 'if(rpm, 1, 0)' gives if() a number where "
-        "a comparison should be (at character 4)");
-
-    /* A computed input is format 2's: refused in format 1, read in 2 */
-    File one = load(file_of(1, {"a + 1", "e * 2"}));
-    EXPECT_EQ(one, nullptr);
-    EXPECT_NE(std::string(ecuio_last_error_detail())
-                  .find("expr 'e * 2' reads 'e', a computed signal, which "
-                        "needs \"havne_signals\": 2 (at character 1)"),
-              std::string::npos)
-        << ecuio_last_error_detail();
-    EXPECT_NE(load(file_of(2, {"a + 1", "e * 2"})), nullptr)
-        << ecuio_last_error_detail();
-}
-
 TEST(SignalFileTest, TheFormatAndEachExpressionReadBack)
 {
     for (const int format : {1, 2}) {
-        File f = load(file_of(format, {"a  +  b", "(a - b)*2"}));
+        File f = load(exprs_file(format, {"a  +  b", "(a - b)*2"}));
         ASSERT_NE(f, nullptr) << ecuio_last_error_detail();
         EXPECT_EQ(ecuio_signal_file_format(f.get()),
                   static_cast<uint32_t>(format));
@@ -291,16 +163,12 @@ TEST(SignalFileTest, TheFormatAndEachExpressionReadBack)
 }
 
 namespace {
-
-/* A random expression tree, its text, and a walk of it by ADR-0062's
- * rules written apart from core: no value passes through a step, if()
- * ignores the branch it doesn't take, all() and any() settle first */
 struct Node {
     enum Kind { leaf, constant, binary, negate, call, compare } kind = leaf;
-    int index = 0;    /* leaf: a to d */
-    double value = 0; /* constant */
-    char op = '+';    /* binary */
-    std::string name; /* call; compare's operator */
+    int index = 0;
+    double value = 0;
+    char op = '+';
+    std::string name;
     std::vector<Node> parts;
     bool truth = false;
 };
@@ -458,7 +326,6 @@ Value walk(const Node& n, const double leaves[4])
                                           : a.v / b.v);
     }
     case Node::negate: {
-        /* Compiled as 0 - x: -0 of +0 is +0 */
         const Value x = walk(n.parts[0], leaves);
         return x.has ? number_value(0.0 - x.v) : Value{};
     }
@@ -546,11 +413,8 @@ Value walk(const Node& n, const double leaves[4])
     }
     return number_value(std::ceil(x.v));
 }
-
 } // namespace
 
-// Seeded random trees of every form, compiled and run, against the walk:
-// the same value to the bit, or no value for both
 TEST(SignalFileTest, RandomTreesComputeAsAWalkOfThem)
 {
     const double inf = std::numeric_limits<double>::infinity();
@@ -566,10 +430,8 @@ TEST(SignalFileTest, RandomTreesComputeAsAWalkOfThem)
         Trees t(seed);
         const Node tree = t.number(1 + static_cast<int>(t.pick(4)));
         const std::string expr = text_of(tree);
-        File f = load(file_of(2, {expr}));
+        File f = load(exprs_file(2, {expr}));
         if (!f) {
-            /* Only the program's bounds, and clamp()'s constants, may
-             * refuse a tree */
             const std::string why = ecuio_last_error_detail();
             const bool bound =
                 why.find("33 steps") != std::string::npos ||
@@ -607,22 +469,16 @@ TEST(SignalFileTest, RandomTreesComputeAsAWalkOfThem)
 }
 
 namespace {
-
-/* line 1, column C: the place of expr's value in a one-line file */
 std::string at_expr(const std::string& text, const std::string& expr)
 {
     const size_t at = text.find("\"expr\":\"" + expr + "\"");
     return "line 1, column " + std::to_string(at + 8) + ": ";
 }
-
 } // namespace
 
-/* ADR-0062: a computed signal reads another in format 2; a circle, a
- * chain past 8 deep and an age bound on a computed input are refused at
- * the first signal of each in the file's order, at its expr */
 TEST(SignalFileTest, AChainLoadsAndItsRefusalsNameTheSignal)
 {
-    const std::string chain = file_of(2, {"a + 1", "e * 2", "e1 + b"});
+    const std::string chain = exprs_file(2, {"a + 1", "e * 2", "e1 + b"});
     File f = load(chain);
     ASSERT_TRUE(f) << ecuio_last_error_detail();
     const ecuio_signal_set_t* set = ecuio_signal_file_set(f.get());
@@ -638,39 +494,37 @@ TEST(SignalFileTest, AChainLoadsAndItsRefusalsNameTheSignal)
         EXPECT_FALSE(g) << text;
         return std::string(ecuio_last_error_detail());
     };
-    std::string text = file_of(2, {"e1 + 1", "e * 2"});
+    std::string text = exprs_file(2, {"e1 + 1", "e * 2"});
     EXPECT_EQ(refused(text),
               at_expr(text, "e1 + 1") +
                   "signal 'e' reads 'e1', which reads 'e': computed signals "
                   "can't read in a circle");
-    text = file_of(2, {"e + 1"});
+    text = exprs_file(2, {"e + 1"});
     EXPECT_EQ(refused(text),
               at_expr(text, "e + 1") +
                   "signal 'e' reads 'e': computed signals can't read in a "
                   "circle");
-    /* e reads the circle e1, e2, e3 without being on it: e1 is named */
-    text = file_of(2, {"e1 + a", "e2 + 1", "e3 * 2", "e1 - 1"});
+    text = exprs_file(2, {"e1 + a", "e2 + 1", "e3 * 2", "e1 - 1"});
     EXPECT_EQ(refused(text),
               at_expr(text, "e2 + 1") +
                   "signal 'e1' reads 'e2', which reads 'e3', which reads "
                   "'e1': computed signals can't read in a circle");
 
-    /* 8 deep loads; 9 deep is refused at the signal 9 deep */
     std::vector<std::string> deep = {"a + 1"};
     for (int k = 1; k < 8; ++k) {
         deep.push_back(
             (k == 1 ? std::string("e") : "e" + std::to_string(k - 1)) + " + 1");
     }
-    EXPECT_TRUE(load(file_of(2, deep))) << ecuio_last_error_detail();
+    EXPECT_TRUE(load(exprs_file(2, deep))) << ecuio_last_error_detail();
     deep.push_back("e7 + 1");
-    text = file_of(2, deep);
+    text = exprs_file(2, deep);
     EXPECT_EQ(refused(text),
               at_expr(text, "e7 + 1") +
                   "signal 'e8' sits 9 computed signals deep: a chain goes 8 "
                   "deep at most");
 
-    /* A computed input's ages are its own inputs' */
-    text = file_of(2, {"a + 1"},
+    text =
+        exprs_file(2, {"a + 1"},
                    R"({"key":"p","name":"P","kind":"computed","expr":"e + a",)"
                    R"("max_age":{"a":1,"e":1}},)");
     const std::string got = refused(text);

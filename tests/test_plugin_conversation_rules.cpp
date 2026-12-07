@@ -1,12 +1,3 @@
-// File/layer: tests/test_plugin_conversation_rules.cpp | C++17, Qt-free,
-//             every platform
-// Testing: UNIT: PluginConversationTest (test_signals)
-//
-// The conversation tier's rules at load (ADR-0066, "havne_plugin" 2;
-// core/src/plugin_conversation.cpp), each by a packed plugin that breaks
-// one and the words of its refusal: the tier and its group, the declared
-// services against tier 2's ceiling, the security levels, and the module
-// by its file, hash and shape.
 
 #include <gtest/gtest.h>
 #include <ecuio/core.h>
@@ -27,7 +18,6 @@ using conversation_test::packed_refusal;
 using conversation_test::sha_of;
 
 namespace {
-
 CASE_ROWS(module_lacking, case_rows::None);
 
 CASE_ROW(module_lacking, the_tiers_and_the_groups_rules_refuse_in_their_words,
@@ -546,7 +536,6 @@ CASE_ROW(module_lacking, the_code_is_its_files_bytes_hash_and_shape, no_fixture)
               std::string::npos)
         << why;
 }
-
 CASE_ROW(module_lacking, a_module_lacking_an_export_of_the_guest_abi_is_refused,
          no_fixture)
 {

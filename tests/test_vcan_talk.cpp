@@ -1,12 +1,3 @@
-// File/layer: tests/test_vcan_talk.cpp | test-only, C++17, Qt-free, Linux only
-// Testing: HARNESS: SocketCanTalkTest (test_vcan)
-//
-// A talk through a requesting socketcan:// session on the bus (ADR-0066
-// section 2.4, core/src/socketcan_send.h), handed over by the test seam
-// (ecuio_session_test_talk): a request longer than a frame crosses to the
-// kernel's ISO-TP and to the simulated ECU's, a send that can't finish is
-// never sent again, and nothing is on the bus between a seed and its key
-// (both ECUs strict: any request between spends the seed).
 
 #include "case_rows.h"
 #include "ecuio/core.h"
@@ -33,11 +24,9 @@
 #include <vector>
 
 namespace {
-
 using namespace std::chrono_literals;
 using Bytes = std::vector<uint8_t>;
 
-/* The seam's numbers (internal.h) */
 constexpr int kPlain = 0;
 constexpr int kTaken = 0;
 constexpr int kAnswered = 1;
@@ -57,7 +46,6 @@ bool wait_for(Pred pred, std::chrono::milliseconds limit)
     return true;
 }
 
-/* The whole messages a session delivered from the engine ECU */
 struct Replies {
     std::mutex mutex;
     std::vector<Bytes> got;
@@ -72,11 +60,8 @@ struct Replies {
         const std::lock_guard<std::mutex> lock(self->mutex);
         self->got.emplace_back(f->data, f->data + f->data_length);
     }
-
 };
 
-/* A started uds-generic session in the extended session, its replies
- * collected; closed and destroyed when it goes */
 class Session
 {
 public:
@@ -96,7 +81,6 @@ public:
             status_ = ecuio_session_start(s_);
         }
     }
-    /* A session made not started */
     ecuio_status_t start() { return ecuio_session_start(s_); }
     ~Session()
     {
@@ -124,8 +108,6 @@ struct Ended {
     uint8_t nrc = 0;
 };
 
-/* Hands the session a talk for the engine ECU; kind and window_ms as the
- * seam's */
 bool hand(const Session& s, const Bytes& pdu, uint8_t echo, int kind = kPlain,
           uint32_t window_ms = 1000)
 {
@@ -134,7 +116,6 @@ bool hand(const Session& s, const Bytes& pdu, uint8_t echo, int kind = kPlain,
                                    kind, window_ms) == ECUIO_OK;
 }
 
-/* Waits for the result of the talk handed over */
 bool ended(const Session& s, Ended* out,
            std::chrono::milliseconds limit = 5000ms)
 {
@@ -147,7 +128,6 @@ bool ended(const Session& s, Ended* out,
         limit);
 }
 
-/* The link's state and its failure episodes */
 int32_t state_of(const Session& s, uint32_t* episodes = nullptr)
 {
     int32_t state = 0;
@@ -159,7 +139,6 @@ int32_t state_of(const Session& s, uint32_t* episodes = nullptr)
     return state;
 }
 
-/* A request of three frames that is no key: 2C 01 and 16 bytes */
 Bytes long_request()
 {
     Bytes req = {0x2C, 0x01};
@@ -169,14 +148,12 @@ Bytes long_request()
     return req;
 }
 
-/* A frame as a raw listener read it */
 struct BusFrame {
     uint32_t id = 0;
     uint8_t data[8] = {};
     uint8_t len = 0;
 };
 
-/* Every classic frame waiting on a raw socket, in the bus's order */
 std::vector<BusFrame> drain(const vcan_bus::Fd& bus)
 {
     std::vector<BusFrame> out;
@@ -192,7 +169,6 @@ std::vector<BusFrame> drain(const vcan_bus::Fd& bus)
     return out;
 }
 
-/* Where the first frame on id whose first byte is pci stands, -1 for none */
 int index_of(const std::vector<BusFrame>& frames, uint32_t id, uint8_t pci,
              size_t from = 0)
 {
@@ -213,8 +189,6 @@ void put(const vcan_bus::Fd& bus, uint32_t id, const Bytes& data)
     ASSERT_EQ(::write(bus.get(), &f, sizeof f), static_cast<ssize_t>(sizeof f));
 }
 
-/* Requesting sessions on vcan created while it lives start with the
- * rate unproven, as on a real controller, with this quiet time */
 class Unproven
 {
 public:
@@ -227,15 +201,10 @@ public:
     Unproven& operator=(const Unproven&) = delete;
 };
 
-/* A plain talk the engine ECU answers in one frame, in any session: a
- * guest's read (core's own 10 03 and 3E 00 are no talk) */
 const Bytes kRead = {0x22, 0x1E, 0x1C};
 
-/* One module, no session to enter and nothing asked but its rotation */
 const char* const kOneModule =
     "?profile=uds-generic&did=D200:u16&identify=0&diagnose=0";
-/* One module with nothing to read, only two DIDs to scan: a talk handed
- * over before the start is the session's first request */
 const char* const kScanOnly =
     "?profile=uds-generic&did=D200-D201&identify=0&diagnose=0";
 
@@ -264,9 +233,9 @@ CASE_ROWS(flow_control, Clean);
 CASE_ROW(flow_control, no_flow_control_from_one_module_leaves_the_link_ok,
          fixture)
 {
-    vcan_bus::Ecu ecu; /* the engine ECU; nothing answers for 0x7E9 */
+    vcan_bus::Ecu ecu;
     Session s("?profile=uds-generic&did=1E1C:u16,7E9:D201:u16"
-              "&identify=0&diagnose=0"); /* a DID it has in any session */
+              "&identify=0&diagnose=0");
     ASSERT_EQ(s.status(), ECUIO_OK) << s.detail();
     const Bytes request = long_request();
     for (int i = 0; i < 3; ++i) {
@@ -289,15 +258,12 @@ CASE_ROW(flow_control, no_flow_control_from_one_module_leaves_the_link_ok,
 CASE_ROW(flow_control, a_refusal_after_the_first_frame_ends_the_send, fixture)
 {
     const Bytes request = long_request();
-    /* A run whose refusal came after N_Bs (the case was starved) tests
-     * nothing and runs again, three at most */
     for (int run = 0; run < 3; ++run) {
         vcan_bus::Fd bus = vcan_bus::open_raw();
         ASSERT_TRUE(bus.ok());
         Session s(kOneModule);
         ASSERT_EQ(s.status(), ECUIO_OK) << s.detail();
         ASSERT_TRUE(hand(s, request, 2));
-        /* The case is the ECU */
         std::vector<BusFrame> seen;
         const auto see = [&](const std::function<bool()>& done) {
             return wait_for(
@@ -321,7 +287,6 @@ CASE_ROW(flow_control, a_refusal_after_the_first_frame_ends_the_send, fixture)
         EXPECT_EQ(e.offer, kTaken);
         ASSERT_EQ(e.end, kRefused);
         EXPECT_EQ(e.nrc, 0x22);
-        /* The rotation goes on, with nothing more of the request */
         const auto rotation = [&] {
             size_t n = 0;
             for (const BusFrame& f : seen) {
@@ -341,7 +306,6 @@ CASE_ROW(flow_control, a_refusal_after_the_first_frame_ends_the_send, fixture)
                     << "a Consecutive Frame of a request already answered";
             }
         }
-        /* and the sender is free: a long request starts again */
         seen.clear();
         ASSERT_TRUE(hand(s, request, 2));
         EXPECT_TRUE(
@@ -357,10 +321,9 @@ CASE_ROW(flow_control, a_flow_control_proves_the_rate_so_the_send_goes_on,
          fixture)
 {
     Unproven unproven(2000000);
-    for (int run = 0; run < 3; ++run) { /* a starved run again, as above */
+    for (int run = 0; run < 3; ++run) {
         vcan_bus::Fd bus = vcan_bus::open_raw();
         ASSERT_TRUE(bus.ok());
-        /* handed over before the start: the session's first request */
         Session s(kScanOnly, false);
         ASSERT_EQ(s.status(), ECUIO_OK) << s.detail();
         ASSERT_TRUE(hand(s, long_request(), 2));
@@ -370,7 +333,7 @@ CASE_ROW(flow_control, a_flow_control_proves_the_rate_so_the_send_goes_on,
             return wait_for(
                 [&] {
                     for (const BusFrame& f : drain(bus)) {
-                        if (f.id != 0x7DF) { /* the attach's probe */
+                        if (f.id != 0x7DF) {
                             seen.push_back(f);
                         }
                     }
@@ -381,7 +344,7 @@ CASE_ROW(flow_control, a_flow_control_proves_the_rate_so_the_send_goes_on,
         ASSERT_TRUE(see(0x10, 3000ms));
         ASSERT_EQ(seen.size(), 1u) << "nothing went before the First Frame";
         put(bus, vcan_bus::kReply, {0x30, 0x00, 0x00});
-        const bool whole = see(0x22, 1000ms); /* half the quiet time */
+        const bool whole = see(0x22, 1000ms);
         if (whole) {
             put(bus, vcan_bus::kReply, {0x02, 0x6C, 0x01});
         }
@@ -401,5 +364,4 @@ TEST_F(SocketCanTalkTest, NoFlowControlFromOneModuleLeavesTheLinkOk)
 {
     CASE_ROWS_RUN(flow_control);
 }
-
 } // namespace

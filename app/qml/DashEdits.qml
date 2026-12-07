@@ -1,5 +1,5 @@
 // File/layer: app/qml/DashEdits.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.dashboard{,_pages,_panel}, QmlTest.dashedit and its parts (QmlTest.dashedit_*), QmlTest.phone_*,
+// Testing: QML: QmlTest.dashboard{,_pages,_panel}, QmlTest.dashedit*, QmlTest.phone*,
 //          QmlTest.linkhealth, QmlTest.driveview{,_sheet,_platform} (test_qml); BENCH, Manual smoke
 
 import QtQuick
@@ -81,7 +81,7 @@ Item {
         part.host.presetList = mode
         loadPluginPages()
     }
-    // The loaded plugins' pages of this form (ADR-0052's appendix on pages),
+    // The loaded plugins' pages of this form (ADR-0052),
     // read when the list opens: [{ id, name, picked, pages: [{ index, name }] }],
     // the picked vehicle's plugins first. Plain copies, never the bridge's maps
     property var pluginPageList: []

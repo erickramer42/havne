@@ -55,7 +55,11 @@ def mutants_of(text):
 
 
 def killed(rc):
-    return rc not in (0, 77)
+    return isinstance(rc, int) and rc not in (0, 77)
+
+
+def timed_out(results):
+    return sorted(c for c, r in results.items() if r == "timeout")
 
 
 def shard_plan(plan, shard, shards):
@@ -141,11 +145,30 @@ class Tree:
 def judge(tree, entry, p, mutant):
     cr = tree.run_many(p["cands"], mutant)
     entry["cand_kills"] = [c for c, r in cr.items() if killed(r)]
+    timeouts = timed_out(cr)
     if entry["cand_kills"]:
         rr = tree.run_many(p["remaining"], mutant)
+        timeouts += timed_out(rr)
         entry["remaining_kills"] = [c for c, r in rr.items() if killed(r)][:3]
         entry["unique"] = not entry["remaining_kills"]
+    if timeouts:
+        entry["timeouts"] = timeouts
     return entry
+
+
+def selftest():
+    assert killed(1) and killed(-9) and not killed(0) and not killed(77)
+    assert not killed("timeout")
+    assert timed_out({"a": "timeout", "b": 1, "c": 0}) == ["a"]
+
+    class Tree:
+        def run_many(self, names, mutant=None):
+            return {n: "timeout" if n.startswith("slow") else 0 for n in names}
+
+    e = judge(Tree(), {}, {"cands": ["slow1", "ok"], "remaining": []}, 1)
+    assert e["cand_kills"] == [] and e["timeouts"] == ["slow1"] and "unique" not in e
+    print("mut_lines selftest: ok")
+    return 0
 
 
 def rebuild_line(tree, p, method):
@@ -331,7 +354,10 @@ def main(argv):
     m.add_argument("--plan")
     m.add_argument("out")
     m.add_argument("parts", nargs="+")
+    sub.add_parser("selftest")
     a = ap.parse_args(argv[1:])
+    if a.cmd == "selftest":
+        sys.exit(selftest())
     (run if a.cmd == "run" else merge)(a)
 
 

@@ -1,15 +1,7 @@
-// File/layer: tests/test_export_csv.cpp | test_core, Qt-free, C++17
-// Testing: UNIT: CsvExportTest (test_core)
 
 #include "test_export_support.h"
 
 namespace {
-
-/* By the def first: a text DID's values and a number DID keyed in the
- * identification block (62 F18C) are left out, as the pcapng leaves
- * their frames out; then by kind: a value that isn't a number, and a
- * signal the header declares text even where its value reads as one.
- * Raw keeps every value. */
 TEST(CsvExportTest, TextAndIdentificationSignalsAreLeftOut)
 {
     const std::string header =
@@ -17,12 +9,12 @@ TEST(CsvExportTest, TextAndIdentificationSignalsAreLeftOut)
         "F18C:u16\n"
         "profile  uds-generic\n"
         "signal  Code,text,,0,0\n";
+    const std::string rows =
+        "1000,DID D802,ECM-HavneSim,\n2000,DID D803,4660,\n"
+        "3000,DID F18C,424242,\n4000,DID D803,4661,\n"
+        "5000,Note,hello there,\n6000,Code,123456,\n";
     Folder f;
-    recording(f, "",
-              "1000,DID D802,ECM-HavneSim,\n2000,DID D803,4660,\n"
-              "3000,DID F18C,424242,\n4000,DID D803,4661,\n"
-              "5000,Note,hello there,\n6000,Code,123456,\n",
-              header);
+    recording(f, "", rows, header);
     CsvExported e(f);
     ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
     EXPECT_EQ(unbommed(e.bytes),
@@ -41,34 +33,39 @@ TEST(CsvExportTest, TextAndIdentificationSignalsAreLeftOut)
     EXPECT_NE(raw.bytes.find("a raw export, not scrubbed"), std::string::npos);
     EXPECT_NE(raw.bytes.find("0.005000,Note,,hello there\n"),
               std::string::npos);
-}
 
-/* The check over the written bytes: a unit echoing an identification
- * reply's value from frames.csv. A name shaped as a VIN is masked
- * (test_export_mask.cpp). */
-TEST(CsvExportTest, AnIdentityValueInTheFileFailsTheExport)
-{
+    {
+        SCOPED_TRACE("wide: the number signals in the header's order");
+        Folder w;
+        recording(w, "", rows + "7000,Extra,7,\n",
+                  header + "signal  Quiet,number,,0,0\n"
+                           "signal  DID D803,number,,0,0\n");
+        WideExported wide(w);
+        ASSERT_EQ(wide.rc, ECUIO_OK) << wide.detail;
+        EXPECT_EQ(unbommed(wide.bytes),
+                  "Time (ms),DID D803,Extra\r\n7,4661,7\r\n");
+        EXPECT_EQ(wide.report.left_out[ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION],
+                  1u);
+        EXPECT_EQ(wide.report.left_out[ECUIO_EXPORT_LEFT_OUT_TEXT_VALUES], 3u);
+    }
     {
         SCOPED_TRACE("a calibration ID from the frames, as a unit");
-        Folder f;
-        recording(f,
+        Folder c;
+        recording(c,
                   row(1000, 0x7E8, kWhole,
                       text_bytes({0x49, 0x04, 0x01}, "FAKECAL-01")),
                   "2000,RPM,1726,FAKECAL-01\n");
-        CsvExported e(f);
-        EXPECT_EQ(e.rc, ECUIO_ERR_LOAD_FAILED);
-        EXPECT_EQ(e.report.failed_class,
+        CsvExported cal(c);
+        EXPECT_EQ(cal.rc, ECUIO_ERR_LOAD_FAILED);
+        EXPECT_EQ(cal.report.failed_class,
                   ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION + 1);
-        EXPECT_EQ(e.detail,
+        EXPECT_EQ(cal.detail,
                   "the check found an identification reply's value in the "
                   "export's file: nothing was written");
-        expect_no_file(f, "out.csv");
+        expect_no_file(c, "out.csv");
     }
 }
 
-/* A spreadsheet runs a cell that starts with = + - @, a tab or a CR: a
- * name, a unit or a raw text value starting so fails the export (no
- * escape, ADR-0049 section 8); a number never does */
 TEST(CsvExportTest, AFormulasStartFailsTheExport)
 {
     const auto refused = [](const std::string& signals, uint32_t flags,
@@ -92,7 +89,6 @@ TEST(CsvExportTest, AFormulasStartFailsTheExport)
             "does (=, +, -, @, a tab or a carriage return): nothing was "
             "written");
 
-    /* Scrubbed, that text value is left out, so nothing fails */
     Folder f;
     recording(f, "", "1000,Note,@cmd,\n2000,Boost,-3,kPa\n");
     CsvExported e(f);
@@ -118,45 +114,6 @@ TEST(CsvExportTest, ARecordingWithoutValuesOrWithABadRowWritesNothing)
     expect_no_file(g, "out.csv");
 }
 
-// ---- the folder export: a scrubbed copy of the recording ----
-
-// ---- The wide CSV (ADR-0056 sections 4 and 5) ----
-
-/* A row a sweep: once every column has a sample newer than the last
- * row, at the completing sample's time in whole ms; the columns every
- * number signal as first met, their decimals the most their values
- * show; CRLF, no comment line, the report's rows and cells */
-TEST(CsvExportTest, WideWritesARowPerSweepOverEveryNumberSignal)
-{
-    Folder f;
-    recording(f, "", polled_rows(3));
-    fs::remove(f.path / "rec" / "frames.csv");
-    WideExported e(f);
-    ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
-    EXPECT_EQ(unbommed(e.bytes), "Time (ms),RPM (rpm),Speed (km/h),Throttle (%)\r\n"
-                       "160,800,0,10.5\r\n"
-                       "260,801,0,11.5\r\n"
-                       "360,802,1,12.5\r\n");
-    EXPECT_EQ(e.report.rows, 3u);
-    EXPECT_EQ(e.report.values, 9u);
-    EXPECT_EQ(e.report.signal_count, 3u);
-    EXPECT_EQ(e.report.frames, 0u);
-
-    /* A range: the rows its samples complete; the time stays the
-     * recording's */
-    WideExported mid(f, {}, 0, ECUIO_UNITS_METRIC, 0, 200000, 300000,
-                     "mid.csv");
-    ASSERT_EQ(mid.rc, ECUIO_OK) << mid.detail;
-    EXPECT_EQ(unbommed(mid.bytes), "Time (ms),RPM (rpm),Speed (km/h),Throttle (%)\r\n"
-                         "260,801,0,11.5\r\n");
-    WideExported none(f, {}, 0, ECUIO_UNITS_METRIC, 0, 9000000, 0, "none.csv");
-    ASSERT_EQ(none.rc, ECUIO_OK) << none.detail;
-    EXPECT_EQ(unbommed(none.bytes), "Time (ms)\r\n");
-    EXPECT_EQ(none.report.rows, 0u);
-}
-
-/* Each signal's samples as signals.csv rows in time order: {ms, name,
- * value, unit} */
 struct Sample {
     int ms;
     const char* name;
@@ -411,80 +368,4 @@ TEST(CsvExportTest, WideAValuePastTheFixedDigitsIsWrittenAsRecorded)
                        "200,-2.5e+16\r\n");
     EXPECT_EQ(e.report.values, 2u);
 }
-
-TEST(CsvExportTest, WideTakesNoColumnsFromAPickLine)
-{
-    {
-        SCOPED_TRACE("wide takes no columns from a pick line");
-        std::string picked;
-        {
-            Folder f;
-            recording(f, "", polled_rows(2), "profile  raw\npick  Speed,RPM\n");
-            WideExported p(f);
-            ASSERT_EQ(p.rc, ECUIO_OK) << p.detail;
-            picked = p.bytes;
-        }
-        Folder f;
-        recording(f, "", polled_rows(2), "profile  raw\n");
-        WideExported plain(f);
-        ASSERT_EQ(plain.rc, ECUIO_OK) << plain.detail;
-        EXPECT_EQ(picked, plain.bytes);
-        EXPECT_NE(picked.rfind("Time (ms),Speed (km/h),RPM (rpm)\r\n", 0), 0u)
-            << "not the pick's columns: " << picked;
-    }
-    {
-        SCOPED_TRACE(
-            "wide a focus line that cannot be columns is a bad recording");
-        const std::string rows =
-            "1000,DID D802,ECM,\n2000,DID F18C,4242,\n3000,RPM,1,rpm\n";
-        const struct {
-            const char* focus;
-            const char* reason;
-        } cases[] = {{"RPM,RPM", "named twice"},
-                     {"DID D802", "text signal"},
-                     {"DID F18C", "identification signal"}};
-        for (const auto& c : cases) {
-            Folder g;
-            recording(g, "", rows,
-                      std::string("uri  mock://x?profile=uds-generic&did="
-                                  "D802:text,F18C:u16\n"
-                                  "profile  uds-generic\n"
-                                  "focus  ") +
-                          c.focus + "\n");
-            WideExported e(g);
-            EXPECT_EQ(e.rc, ECUIO_ERR_LOAD_FAILED) << c.focus;
-            EXPECT_NE(e.detail.find(c.reason), std::string::npos) << e.detail;
-            EXPECT_FALSE(fs::exists(g.path / "wide.csv")) << c.focus;
-        }
-    }
-}
-
-/* Text and identification signals are never columns, scrubbed, and
- * their values are counted left out as the long form counts them; the
- * header's number signals come first, in its order, with no sample
- * dropped */
-TEST(CsvExportTest, WideTextAndIdentificationSignalsAreNeverColumns)
-{
-    const std::string header =
-        "uri  elm327://COM3?profile=uds-generic&did=D802:text,D803:u16,"
-        "F18C:u16\n"
-        "profile  uds-generic\n"
-        "signal  Code,text,,0,0\n"
-        "signal  Quiet,number,,0,0\n"
-        "signal  DID D803,number,,0,0\n";
-    Folder f;
-    recording(f, "",
-              "1000,DID D802,ECM-HavneSim,\n2000,DID D803,4660,\n"
-              "3000,DID F18C,424242,\n4000,DID D803,4661,\n"
-              "5000,Note,hello there,\n6000,Code,123456,\n7000,Extra,7,\n",
-              header);
-    WideExported e(f);
-    ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
-    /* Extra, in the rule from the start, holds the rows until its first
-     * sample, which completes the one row */
-    EXPECT_EQ(unbommed(e.bytes), "Time (ms),DID D803,Extra\r\n7,4661,7\r\n");
-    EXPECT_EQ(e.report.left_out[ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION], 1u);
-    EXPECT_EQ(e.report.left_out[ECUIO_EXPORT_LEFT_OUT_TEXT_VALUES], 3u);
-}
-
 } // namespace

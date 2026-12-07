@@ -1,8 +1,3 @@
-// File/layer: tests/test_vcan.cpp | test-only, C++17, Qt-free, Linux only
-// Testing: HARNESS: VcanTest (test_vcan)
-//
-// The SocketCAN transport's tests listen to this same bus, so these pin
-// what it puts there: the frames, their PCI bytes and their padding.
 
 #include "test_vcan_fixture_support.h"
 #include "vcan_bus.h"
@@ -18,12 +13,9 @@
 #include <vector>
 
 namespace {
-
 class VcanTest : public vcan_bus::RequireBus
 {
 protected:
-    /* Sends req as a tester on tx and returns the reply on rx (empty on
-     * a 2 s timeout) */
     static std::vector<uint8_t> ask(uint32_t tx, std::vector<uint8_t> req)
     {
         vcan_bus::Fd tester = vcan_bus::open_isotp(tx, vcan_bus::kReply);
@@ -37,7 +29,6 @@ protected:
     }
 };
 
-/* Everything a raw socket reads until timeout_ms passes with nothing */
 std::vector<can_frame> drain(int fd, int timeout_ms)
 {
     std::vector<can_frame> frames;
@@ -48,10 +39,6 @@ std::vector<can_frame> drain(int fd, int timeout_ms)
     return frames;
 }
 
-/* The diagnostics through the kernel's ISO-TP: Service 03's three
- * stored DTCs (8 bytes with the service and the count) take a First
- * Frame and a Consecutive Frame, and come back whole; a clear empties
- * the list */
 TEST_F(VcanTest, TheDtcListTakesTwoFramesAndAClearEmptiesIt)
 {
     fake_ecu::reset_diagnostics();
@@ -79,5 +66,4 @@ TEST_F(VcanTest, TheDtcListTakesTwoFramesAndAClearEmptiesIt)
     EXPECT_EQ(fake_ecu::diagnostics().clears.load(), 1u);
     fake_ecu::reset_diagnostics();
 }
-
 } // namespace

@@ -1,5 +1,5 @@
 // File/layer: cli/consent_lines.h | havne-cli, a plugin's consent words
-//             and lines (ADR-0066's appendix of 2026-11-23)
+//             and lines (ADR-0066)
 // Testing: UNIT (tests/test_cli_consent.cpp, CliConsentTest); the
 //          commands in the golden runs (tests/golden/cli/plugins-terms.*)
 //          and CliConsentTest (tests/cli_consent.py)
@@ -35,18 +35,6 @@ inline size_t field_len(const char* s, size_t cap)
     return nul != nullptr
                ? static_cast<size_t>(static_cast<const char*>(nul) - s)
                : cap;
-}
-
-inline std::string hex_text(const uint8_t* b, size_t n)
-{
-    static const char digits[] = "0123456789abcdef";
-    std::string out;
-    out.reserve(n * 2);
-    for (size_t i = 0; i < n; ++i) {
-        out += digits[b[i] >> 4];
-        out += digits[b[i] & 0xF];
-    }
-    return out;
 }
 
 // A fingerprint typed on the command line: exactly 64 hex digits, either

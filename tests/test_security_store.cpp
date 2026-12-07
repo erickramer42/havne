@@ -278,17 +278,27 @@ CASE_ROW(entry_found, an_entrys_vehicle_is_sixteen_hex_digits, no_fixture)
               std::string::npos);
 }
 
-CASE_ROW(entry_found, a_vehicles_number_is_its_identitys_hash, no_fixture)
+CASE_ROW(entry_found, a_vehicles_number_is_its_identitys_salted_hash,
+         no_fixture)
 {
-    EXPECT_EQ(store_vehicle_of("abc"), 0xBA7816BF8F01CFEAu);
-    EXPECT_EQ(store_vehicle_of(""), 0xE3B0C44298FC1C14u);
-    EXPECT_EQ(store_vehicle_of("the blue car"),
-              store_vehicle_of("the blue car"));
-    EXPECT_NE(store_vehicle_of("the blue car"),
-              store_vehicle_of("the blue cab"));
+    EXPECT_EQ(store_unsalted_vehicle_of("abc"), 0xBA7816BF8F01CFEAu);
+    EXPECT_EQ(store_unsalted_vehicle_of(""), 0xE3B0C44298FC1C14u);
+    store_salt one;
+    store_salt other;
+    other.bytes[kStoreSaltBytes - 1] = 1;
+    EXPECT_EQ(store_vehicle_of("the blue car", one),
+              store_vehicle_of("the blue car", one));
+    EXPECT_NE(store_vehicle_of("the blue car", one),
+              store_vehicle_of("the blue cab", one));
+    EXPECT_NE(store_vehicle_of("the blue car", one),
+              store_vehicle_of("the blue car", other))
+        << "a salt of its own gives each store its own numbers";
+    EXPECT_NE(store_vehicle_of("the blue car", one),
+              store_unsalted_vehicle_of("the blue car"))
+        << "a table of identities' SHA-256 finds none of them";
     store s;
     store_entry* e =
-        store_entry_for(s, store_vehicle_of("the blue car"), kRx, 1);
+        store_entry_for(s, store_vehicle_of("the blue car", one), kRx, 1);
     ASSERT_NE(e, nullptr);
     e->failed = 1;
     const std::string text = store_text(s);

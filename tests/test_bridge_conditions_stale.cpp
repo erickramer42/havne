@@ -1,5 +1,3 @@
-// File/layer: tests/test_bridge_conditions_stale.cpp | GTest + QtCore/Network, app-layer tests
-// Testing: BRIDGE: BridgeTest (test_bridge)
 
 #include "test_bridge_conditions_support.h"
 
@@ -164,9 +162,7 @@ TEST(BridgeTest, TheConditionModelJudgesEachRowOfTheSetItHolds)
     {
         {
             SettingsDirScope settings;
-            ASSERT_TRUE(settings.valid());
-            QTemporaryDir dir;
-            ASSERT_TRUE(dir.isValid());
+            ScratchDir dir;
             QByteArray text = "host_us,timestamp_us,id,flags,data\n";
             for (int ms = 0; ms <= 4000; ms += 50) {
                 const QByteArray t = QByteArray::number(qint64{ms} * 1000);
@@ -189,9 +185,7 @@ TEST(BridgeTest, TheConditionModelJudgesEachRowOfTheSetItHolds)
                     R"("alert":{"level":"warning","banner":true}}]})")
                     .arg(ECUIO_OBD2_SIG_SPEED_ID)
                     .arg(ECUIO_OBD2_SIG_RPM_ID);
-            ASSERT_TRUE(bridge.saveConditions(conditions)
-                            .value(QStringLiteral("ok"))
-                            .toBool());
+            ASSERT_TRUE(isOk(bridge.saveConditions(conditions)));
             EXPECT_EQ(bridge.signalModel()->lastReadMs(ECUIO_OBD2_SIG_RPM_ID),
                       -1)
                 << "no row before a session";
@@ -242,18 +236,13 @@ TEST(BridgeTest, TheConditionModelJudgesEachRowOfTheSetItHolds)
         }
         {
             SettingsDirScope dir;
-            ASSERT_TRUE(dir.valid());
             SessionBridge bridge;
-            ASSERT_TRUE(
-                bridge
-                    .saveConditions(QStringLiteral(
-                        R"({"havne_conditions":1,"conditions":[)"
-                        R"({"key":"fuel","name":"Fuel pressure",)"
-                        R"("when":{"signal":["obd2.pid_0a"],"unit":"kPa","above":1}},)"
-                        R"({"key":"unit","name":"Engine speed in Hz",)"
-                        R"("when":{"signal":["obd2.rpm"],"unit":"Hz","above":1}}]})"))
-                    .value(QStringLiteral("ok"))
-                    .toBool());
+            ASSERT_TRUE(isOk(bridge.saveConditions(QStringLiteral(
+                R"({"havne_conditions":1,"conditions":[)"
+                R"({"key":"fuel","name":"Fuel pressure",)"
+                R"("when":{"signal":["obd2.pid_0a"],"unit":"kPa","above":1}},)"
+                R"({"key":"unit","name":"Engine speed in Hz",)"
+                R"("when":{"signal":["obd2.rpm"],"unit":"Hz","above":1}}]})"))));
             ASSERT_TRUE(bridge
                             .connectSession(
                                 QStringLiteral("mock://disclaims?profile=obd2"))
@@ -284,4 +273,3 @@ TEST(BridgeTest, TheConditionModelJudgesEachRowOfTheSetItHolds)
         }
     }
 }
-

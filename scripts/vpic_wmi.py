@@ -4,7 +4,7 @@
 #          the order, the escapes, the refusals); its output is
 #          core/src/vin_wmi_table.h, which VinTest (test_core) reads
 #
-# Writes core/src/vin_wmi_table.h (ADR-0043 section 2) from NHTSA's vPIC
+# Writes core/src/vin_wmi_table.h (ADR-0043) from NHTSA's vPIC
 # standalone database, the plain SQL release from
 # https://vpic.nhtsa.dot.gov/downloads/ (vPICList_lite_YYYY_MM.plain.zip),
 # read straight from the zip:
@@ -107,7 +107,7 @@ def header(entries, release, sha256):
     w("// https://vpic.nhtsa.dot.gov/downloads/,\n")
     w(f"// SHA-256 {sha256}.\n")
     w("// Each manufacturer code (WMI) vPIC lists for a vehicle other than a\n")
-    w("// trailer, with the makes vPIC names under it (ADR-0043 section 2).\n")
+    w("// trailer, with the makes vPIC names under it (ADR-0043).\n")
     w("\n")
     w("#ifndef ECUIO_VIN_WMI_TABLE_H\n#define ECUIO_VIN_WMI_TABLE_H\n\n")
     w("#include <cstdint>\n\n")

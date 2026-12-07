@@ -1,7 +1,3 @@
-// File/layer: tests/test_engine_hold.cpp | test_obd2, Qt-free
-// Testing: UNIT: EngineTalkTest's read cases (core's own read of a module's
-//          memory at the talk's door) and EngineHoldTest (what the request
-//          engine sends under an operation's hold), with the time passed in
 
 #include "engine_talk_support.h"
 
@@ -16,15 +12,11 @@
 using namespace engine_talk_test;
 
 namespace {
-
 constexpr uint8_t kRange = ECUIO_ENGINE_REASON_RANGE;
 constexpr uint8_t kReadReason = ECUIO_ENGINE_REASON_READ;
 
-/* A read of 256 bytes at 00010000: read memory by address, a 4-byte
- * address and a 2-byte size */
 const Bytes kMemory = {0x23, 0x24, 0x00, 0x01, 0x00, 0x00, 0x01, 0x00};
 
-/* A module that answers whatever a hold's cases ask */
 Bytes answer(const Bytes& q)
 {
     if (q.size() == 2 && q[0] == 0x10) {
@@ -48,9 +40,6 @@ Bytes answer(const Bytes& q)
     return {0x7F, q[0], 0x11};
 }
 
-/* Channels stepped side by side, 1 ms a step: each wait ended, each due
- * request sent and answered at once, the closes settled and the visits
- * stepped */
 struct Side {
     ecuio_request_engine e;
     int64_t now = 0;
@@ -85,7 +74,6 @@ struct Side {
         }
     }
 
-    /* How many of the requests from the ith on went to channel c */
     size_t on(uint32_t c, size_t from) const
     {
         size_t n = 0;
@@ -94,13 +82,9 @@ struct Side {
         }
         return n;
     }
-
 };
-
 } // namespace
 
-/* A one-shot the module had taken when the hold began is still sent: its
- * reply settles it, and nothing after it is taken */
 TEST(EngineHoldTest, AOneShotTakenBeforeTheHoldStillGoes)
 {
     Side s;
@@ -133,8 +117,6 @@ TEST(EngineHoldTest, AOneShotTakenBeforeTheHoldStillGoes)
     EXPECT_EQ(ecuio_engine_next_event_us(&s.e, s.now), INT64_MAX);
 }
 
-/* A closed module's visit (a diagnostics read) sends nothing under the
- * hold and goes on after it */
 TEST(EngineHoldTest, AVisitingModuleSendsNothingUntilTheHoldEnds)
 {
     Side s;
@@ -164,8 +146,6 @@ TEST(EngineHoldTest, AVisitingModuleSendsNothingUntilTheHoldEnds)
     EXPECT_GT(s.on(1, from), 0u);
 }
 
-/* J2534's turns around a segmented reply are for the rotation: under an
- * operation's hold the pass is the plain one */
 TEST(EngineHoldTest, TheJ2534HoldStandsAsideForIt)
 {
     ecuio_request_engine e;

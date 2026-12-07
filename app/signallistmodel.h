@@ -48,7 +48,7 @@ public:
     // Rolling history depth per signal: room for the longest window the
     // strip chart and the Dashboard's traces draw, 120 s. A 100 ms window
     // adds one to three samples (its lowest, highest and newest value,
-    // ADR-0005's appendix), so 120 s of any signal fits. Kept constexpr so
+    // ADR-0005), so 120 s of any signal fits. Kept constexpr so
     // tests can assert exact ring behavior without a config surface.
     static constexpr int HistoryCapacity = 3600;
 
@@ -110,7 +110,7 @@ public:
         RefusedRole,     /* the words of its ECU's negative reply to the
                          * request that reads it ("Refused:
                          * requestOutOfRange (7F 22 31)", applyRefused,
-                         * ADR-0051 section 3); "" while none refused it */
+                         * ADR-0051); "" while none refused it */
         RefusedCodeRole, /* that reply's bytes alone ("7F 22 31"), for a
                          * row too narrow for the words; notified with
                          * RefusedRole */
@@ -139,8 +139,8 @@ public:
                         * unsupported first when both hold; "" for a shown
                         * row. Notified with HiddenRole, including when the
                         * reason changes under a row that stays hidden. */
-        KeyRole,       /* the key the signal is kept under (ADR-0065
-                        * section 9, ecuio_signal_set_keys with the set's
+        KeyRole,       /* the key the signal is kept under (ADR-0065,
+                        * ecuio_signal_set_keys with the set's
                         * file): what a vehicle's ticks and a recording
                         * name it by. Fixed per signal set. */
         ModuleRole,    // ecuio_signal_set_def_module's index, -1 for none
@@ -216,7 +216,7 @@ public:
     qint64 lastReadMs(uint32_t id) const;
 
     // The signals core reports their ECU doesn't support
-    // (ecuio_session_get_unsupported_signals, ADR-0039 section 6): those
+    // (ecuio_session_get_unsupported_signals, ADR-0039): those
     // rows are hidden. Each call judges every row afresh, so a rescan
     // that finds a PID shows its row again. A new set shows all.
     void applyUnsupported(const std::vector<uint16_t>& ids);
@@ -255,7 +255,7 @@ public:
     uint32_t unitSystem() const { return m_units; }
     void setUnitSystem(uint32_t units);
 
-    // How many rows a ranked set plots by default (ADR-0039 section 8):
+    // How many rows a ranked set plots by default (ADR-0039):
     // the shown numeric rows with the lowest plot_rank. A set that ranks
     // none plots every numeric row.
     static constexpr int DefaultPlotted = 6;
@@ -267,8 +267,8 @@ public:
     // The hidden rows as { name, why } in set order, for Live's list of
     // them; a binding that reads hiddenCount re-runs it on every judgment
     Q_INVOKABLE QVariantList hiddenSignals() const;
-    // A vehicle's ticked signals (ADR-0027 section 1), by key (ADR-0065
-    // section 9): the rows the user ticked past the default and the
+    // A vehicle's ticked signals (ADR-0027), by key (ADR-0065):
+    // the rows the user ticked past the default and the
     // numeric rows unticked from it, and setting both, which leaves every
     // other row to its default. A row in both lists is unplotted; a text
     // row is never unplotted, its default being unticked.
@@ -315,6 +315,8 @@ public:
      * dim. Emits dataChanged over every row for AgeMsRole alone (no value
      * or hasValue churn, no reset). */
     void refreshAges();
+
+    void ageValuesForTesting(qint64 ms);
 
 signals:
     void valuesUpdated();
@@ -432,7 +434,7 @@ private:
     HostElapsedTimer m_clock;   // fallback stamps; restarted in setSignalSet
 };
 
-// Live's list: SignalListModel without its hidden rows (ADR-0039 section 6).
+// Live's list: SignalListModel without its hidden rows (ADR-0039).
 // The Dashboard reads the whole model, so a gauge keeps its row either
 // way; a row keeps its model row (RowRole) for its plot box and color.
 // Its filter (ADR-0050) narrows the rows further, a row shown or not

@@ -19,21 +19,20 @@ document that holds the detail. Then, by what you want to do:
 
 | You want to... | Read |
 |---|---|
-| Know what works, what's broken and what's planned | [STATUS.md](STATUS.md): "At a glance", "Known issues", the roadmap |
-| Find something to work on | STATUS.md's [backlog](STATUS.md#backlog) (sized **S**, **M** or **L**; an **S** item is the gentlest start) and [docs/testing.md's gaps](docs/testing.md#gaps-in-detail) |
+| Know what works, what's broken and what's planned | [README.md](README.md): "At a glance", "Known issues", the roadmap |
+| Find something to work on | The [README](README.md)'s Known issues and roadmap, and [docs/testing.md's gaps](docs/testing.md#gaps-in-detail) |
 | Build it and run the tests | [docs/development.md](docs/development.md): "Toolchain", "Build configurations", "Running tests", "Troubleshooting" |
 | Understand why something is built the way it is | The [ADR index](docs/adr/README.md). Search it before proposing a change: the decision, and the alternatives it turned down, may already be written up |
-| Change the core, a transport or the C ABI | architecture.md's "Sessions, profiles and decode", the public headers in `core/include/ecuio/` (each documents its contract), [ADR-0007](docs/adr/0007-uri-selected-transports.md) (transports by URI) and [ADR-0016](docs/adr/0016-signal-definition-layout.md) (the def layout) |
-| Add a PID or a profile | [ADR-0013](docs/adr/0013-protocol-profiles.md) (profiles), [ADR-0015](docs/adr/0015-request-engine.md) (how a def's mux key becomes a request), and architecture.md's note on the pairs that must change together. Check a PID's formula against a public SAE J1979 table, never from memory: the fakes answer from the same assumption, so the tests can't catch a wrong one |
-| Work on J2534 | [docs/j2534.md](docs/j2534.md), then ADRs [0010](docs/adr/0010-j2534-v0404-shared-types.md), [0014](docs/adr/0014-single-threaded-surrogate.md) and [0025](docs/adr/0025-one-j2534-backend.md) |
-| Work on ELM327 adapters or Bluetooth | [docs/elm327.md](docs/elm327.md), then [ADR-0026](docs/adr/0026-elm327-transport.md) and its appendices and [ADR-0028](docs/adr/0028-app-fed-streams.md) (Bluetooth through the app) |
-| Work on the UI | architecture.md's "The UI layer", [ADR-0005](docs/adr/0005-coalesced-signal-updates.md) (10 Hz updates), the QML tests in `tests/qml/` |
-| Work on Android | [ADR-0028](docs/adr/0028-app-fed-streams.md), [ADR-0029](docs/adr/0029-android-background-sessions.md), [docs/mobile-build.md](docs/mobile-build.md) (*Android*); the signed release APK: [ADR-0030](docs/adr/0030-signed-android-releases.md) and development.md's "Releases" |
-| Know how a change is verified | [docs/testing.md](docs/testing.md): the tiers, every verified behavior with the test that pins it, and the gaps |
-| Fuzz a parser | [fuzz/README.md](fuzz/README.md) |
+| Change the core, a transport or the C ABI | architecture.md's "Sessions, profiles and decode", the public headers in `core/include/ecuio/` (each documents its contract), [ADR-0007](docs/adr/transports.md) (transports by URI) and [ADR-0016](docs/adr/signals.md) (the def layout) |
+| Add a PID or a profile | [ADR-0013](docs/adr/requests.md) (profiles), [ADR-0015](docs/adr/requests.md) (how a def's mux key becomes a request), and architecture.md's note on the pairs that must change together. Check a PID's formula against a public SAE J1979 table, never from memory: the fakes answer from the same assumption, so the tests can't catch a wrong one |
+| Work on J2534 | [docs/j2534.md](docs/j2534.md), then ADRs [0010](docs/adr/j2534.md), [0014](docs/adr/j2534.md) and [0025](docs/adr/j2534.md) |
+| Work on ELM327 adapters or Bluetooth | [docs/elm327.md](docs/elm327.md), then [ADR-0026](docs/adr/elm327.md) and [ADR-0028](docs/adr/elm327.md) |
+| Work on the UI | architecture.md's "The UI layer", [ADR-0005](docs/adr/core.md) (10 Hz updates), the QML tests in `tests/qml/` |
+| Work on Android | [ADR-0028](docs/adr/elm327.md), [ADR-0029](docs/adr/releases.md), [docs/mobile-build.md](docs/mobile-build.md); the signed release APK: [ADR-0030](docs/adr/releases.md) and [docs/packaging.md](docs/packaging.md) |
+| Know how a change is verified | [docs/testing.md](docs/testing.md): the tiers, each verified behavior with its test, and the gaps |
+| Fuzz a parser | [docs/testing.md](docs/testing.md), the fuzzing section |
 | Report a security problem | [SECURITY.md](SECURITY.md), privately; the threat model is [docs/security-assurance.md](docs/security-assurance.md) |
-| See how it got here, and the lessons learned | [CHANGELOG.md](CHANGELOG.md) and [docs/engineering-log.md](docs/engineering-log.md) |
-| See what real hardware has confirmed | [docs/bench-sessions/bench-prep.md](docs/bench-sessions/bench-prep.md) and the session sheets beside it |
+| See what real hardware has confirmed | [docs/bench.md](docs/bench.md), "BENCH prep" |
 
 ## Reporting a bug
 
@@ -65,53 +64,35 @@ Feature requests are welcome too, but see [Scope](#scope) first.
 
 ## Reporting on hardware
 
-Havne has run on one car with two adapters. A report from another
-vehicle or adapter is useful even when everything works: open an issue
-with the adapter, the vehicle's protocol (CAN, 11-bit or 29-bit, its bit
-rate), what you ran, and what the activity log said, scrubbed as below.
-The run sheets in [docs/bench-sessions/](docs/bench-sessions/bench-runsheet.md)
-show what a session checks, and [bench-prep.md](docs/bench-sessions/bench-prep.md)
-lists the assumptions only hardware can confirm. Session sheets in the
-repository are filed by the maintainer, so attach nothing raw to a pull
-request. Keep to Havne's own requests, clear codes only on a car whose
-codes you've read and mean to clear, and stop if a module behaves
-unusually ([DISCLAIMER.md](DISCLAIMER.md)).
+A report from another vehicle or adapter is useful even when everything
+works: open an issue with the adapter, the vehicle's protocol (CAN, 11-bit or
+29-bit, its bit rate), what you ran, and what the activity log said, scrubbed
+as below. The runsheet in [docs/bench.md](docs/bench.md) lists the
+assumptions only hardware can confirm. Attach nothing raw to a pull request.
+Keep to Havne's own requests, clear codes only on a car whose codes you've
+read and mean to clear, and stop if a module behaves unusually
+([DISCLAIMER.md](DISCLAIMER.md)).
 
 ## Governance
 
-Havne uses a single-maintainer model (benevolent dictator). Eric Kramer is
-the project owner and lead developer; he makes all final decisions on scope,
-architecture and merges. Proposed changes are discussed in GitHub issues,
-reviewed through pull requests, and decided by the maintainer. Architectural
-decisions are recorded as ADRs in docs/adr/.
-
-## Roles and Responsibilities
-
-Havne currently has one maintainer. The roles below describe the functions
-that exist in the project and who performs them.
-
-| Role | Holder | Responsibilities |
-|------|--------|------------------|
-| Project owner / Lead developer | Eric Kramer (@erickramer42) | Sets scope, approves architectural decisions, final merge authority |
-| Release manager | Eric Kramer (@erickramer42) | Tags releases, publishes release notes, maintains version compatibility |
-| Security contact | Eric Kramer (@erickramer42) | Receives vulnerability reports per SECURITY.md, coordinates remediation |
-| CI/infrastructure owner | Eric Kramer (@erickramer42) | Maintains GitHub Actions workflows, branch protection, and repository settings |
-
-Architectural decisions are recorded as ADRs in `docs/adr/`. Changes follow the
-convention outlined in this document; all pull requests are reviewed by the
-maintainer before merging.
+Havne is a single-maintainer project (benevolent dictator). Eric Kramer
+(@erickramer42) is the owner and lead developer and holds every role: scope,
+architecture, merges, releases, security reports, CI and repository settings.
+Proposed changes are discussed in GitHub issues, reviewed through pull
+requests and decided by the maintainer; architectural decisions are recorded
+as ADRs in `docs/adr/`.
 
 ## Scope
 
 Havne **reads, and clears trouble codes**: its request engine sends OBD-II
 Services 01, 02, 03, 07, 09 and 0A and UDS Service 0x22
 (ReadDataByIdentifier), and refuses any other service
-([ADR-0015](docs/adr/0015-request-engine.md),
-[ADR-0037](docs/adr/0037-reading-trouble-codes.md)). OBD-II Service 04,
+([ADR-0015](docs/adr/requests.md),
+[ADR-0037](docs/adr/diagnostics.md)). OBD-II Service 04,
 which clears trouble codes, goes out by one path only, behind a gate
-([ADR-0038](docs/adr/0038-clearing-trouble-codes.md)). There is no code
+([ADR-0038](docs/adr/diagnostics.md)). There is no code
 that writes or flashes (see [DISCLAIMER.md](DISCLAIMER.md)). The
-[roadmap](STATUS.md#roadmap) puts the write path (security access,
+[roadmap](README.md) puts the write path (security access,
 flashing) at 1.0 and later, through manufacturer plugins, and that needs
 an ADR before any code. Proposals in these directions are worth
 discussing in an issue first: they carry regulatory weight (emissions law,
@@ -120,35 +101,17 @@ on.
 
 ## Building
 
-Requires a C++17 compiler, CMake 3.21+, and Qt 6.12, the version CI and the
-maintainer build (compiler minimums follow Qt's: MSVC 2022+, GCC 10+,
-Xcode 16+). [docs/development.md](docs/development.md) has the toolchain
-table, Qt's installation and every build configuration.
+The toolchain, Qt, every build configuration and the verify script are in
+[docs/development.md](docs/development.md) ("Start here"). The core alone
+(`-DHAVNE_BUILD_CORE_ONLY=ON`) needs no Qt: most core and transport work can
+be done and tested that way, as CI's Ubuntu job does. Android:
+[docs/mobile-build.md](docs/mobile-build.md).
 
-```sh
-cmake -B build -DCMAKE_PREFIX_PATH=<your Qt>
-cmake --build build
-ctest --test-dir build
-```
-
-- **The core alone needs no Qt:** `-DHAVNE_BUILD_CORE_ONLY=ON` builds
-  `ecuio-core` and its Qt-free tests, as CI's Ubuntu job does. Most core
-  and transport work can be done and tested this way.
-- **On Windows** the Visual Studio generator is multi-config, so add
-  `--config Release` to the build and `-C Release` to ctest. x86 vendor
-  drivers also need the x86 surrogate from a Win32 tree, configured and
-  built before the app's; `scripts/verify.sh` (Git Bash) builds both trees,
-  runs the suite and the cross-arch subset, and prints one line per step.
-- **Android** builds from the same sources with Qt's Android kit
-  ([docs/mobile-build.md](docs/mobile-build.md), *Android*); CI cross-builds it
-  and uploads a debug APK.
-
-The build validates that the core never links Qt; the CI matrix runs ctest on
-Windows, macOS and Linux, core under ASan/UBSan, the libFuzzer harnesses,
-clang-tidy and CodeQL, the load test, and the Android/iOS cross-builds.
-**A pull request that isn't green on CI won't be merged.**
-If CI fails on your change, check whether it's the code or the toolchain before
-assuming either.
+The build validates that the core never links Qt, and CI runs the tests on
+Windows, macOS and Linux, core under ASan/UBSan, the fuzzers, clang-tidy,
+CodeQL, the load test and the mobile cross-builds ([docs/ci.md](docs/ci.md)).
+**A pull request that isn't green on CI won't be merged.** If CI fails on your
+change, check whether it's the code or the toolchain before assuming either.
 
 ## Conventions your change must respect
 
@@ -163,7 +126,7 @@ contributions:
   compile as strict C. Enum values, status codes and opcodes are append-only:
   never renumber, reuse, or remove one. Breaking changes need `feat!:`; a
   change to the signal-definition layout also bumps `ECUIO_SIGNAL_SET_LAYOUT`
-  ([ADR-0016](docs/adr/0016-signal-definition-layout.md)). Every public name
+  ([ADR-0016](docs/adr/signals.md)). Every public name
   carries the core's prefix (`ecuio_`, `ECUIO_`); the product's name appears
   only where a user or builder sees it.
 - **Core never includes or links Qt.** Decoding, scaling and units live in
@@ -172,7 +135,7 @@ contributions:
   through one function that refuses any service but the reads (0x01, 0x02,
   0x03, 0x07, 0x09, 0x0A and 0x22), and a `static_assert` keeps 0x04 out of
   every list. The one path that sends 0x04, which clears trouble codes, is a
-  channel's clear ([ADR-0038](docs/adr/0038-clearing-trouble-codes.md)): the
+  channel's clear ([ADR-0038](docs/adr/diagnostics.md)): the
   report saved first, the user's confirmation, the engine seen stopped or the
   user's word on it, and once more on a moving vehicle. A
   change that sends anything else, or reaches 0x04 another way, is a scope
@@ -213,76 +176,52 @@ with the guide for the language they touch.
   target-scoped properties, comments explaining why rather than what.
 - **Portability:** everything is C++17, and CI compiles it with GCC, MSVC and
   AppleClang. Code that builds on one isn't necessarily portable:
-  development.md's "Portability traps" lists the ones that have bitten
-  (designated initializers, Annex K functions, implicit int-to-enum
-  conversions).
+  [docs/development.md](docs/development.md)'s "Portability traps" lists
+  the ones that have bitten (designated initializers, Annex K functions,
+  implicit int-to-enum conversions).
 
-Beyond formatting: every first-party target builds with `/W4` or
-`-Wall -Wextra` at zero warnings, and CI fails on a GCC or Clang one
-(`HAVNE_WARNINGS_AS_ERRORS`); `core/`, `surrogate/`, `cli/` and
-`app/` pass clang-tidy with the checks in [.clang-tidy](.clang-tidy) (`scripts/tidy.sh`,
-and CI fails on any warning; [docs/development.md](docs/development.md)
-says how to run it). Comments and committed docs describe the present and
-explain why: no change history ("used to", "now"), which belongs in the
-commit message, and a Known Issue cited by number only while it's open in
-STATUS.md.
+Beyond formatting: every first-party target builds at zero warnings, and
+`core/`, `surrogate/`, `cli/` and `app/` pass clang-tidy
+([docs/development.md](docs/development.md), "Everyday tools"). Comments and
+committed docs describe the present and explain why: change history belongs
+in the commit message, and a Known Issue is cited by number only while it's
+open in the README.
 
 ## Input validation
 
 Anything a session takes from outside is checked before it is used, and
 anything unrecognized is refused, never guessed at. A change that adds an
 input adds its check, a test that the check refuses, and, for parsers of
-arbitrary bytes or text, a fuzz harness ([fuzz/README.md](fuzz/README.md)).
+arbitrary bytes or text, a fuzz harness ([docs/testing.md](docs/testing.md)).
 The threat model is [docs/security-assurance.md](docs/security-assurance.md).
 
-- **URIs**: `mock://`, `replay://`, `elm327://` and `j2534://` only. Every
-  scheme shares one strict query grammar (`core/src/uri_query.h`): an
-  unknown key, a malformed value or an unknown profile is refused at
-  session create, before any DLL loads or any port opens.
-- **Serial ports, sockets and app streams**: an `elm327://` port is `COM1`
-  to `COM255` on Windows and a `/dev/` path elsewhere, a WiFi adapter's
-  dotted IPv4 address and port (never a host name, so nothing is looked
-  up), or the name of a stream the app registered (a Bluetooth link on a
-  phone, ADR-0028). An adapter's answers are parsed by a pure layer
-  (`core/src/elm327_protocol.h`, fuzzed) that bounds every line, and a
-  setup answer that isn't the expected one refuses the connect.
-- **Vendor DLLs**: the path must be absolute, and the file must be a
-  Windows DLL by its PE header, before any surrogate starts.
-- **Frames**: a frame holds up to 4,096 payload bytes (`ECUIO_FRAME_DATA_MAX`,
-  a whole ISO 15765 message); a longer message is cut there and flagged
-  `ECUIO_FRAME_FLAG_TRUNCATED`, and a replayed row longer than that is
-  refused.
-- **Recordings**: a replay reads the whole `frames.csv` at connect (fuzzed),
-  and a row that doesn't parse refuses it, naming the line but never the
-  path.
-- **Signal definitions**: `ecuio_profile_register` runs the set validator,
-  which accepts exactly the defs the decoder can decode, requires reserved
-  bytes to be zero and rejects duplicate IDs
-  ([ADR-0016](docs/adr/0016-signal-definition-layout.md)).
+- **URIs:** `mock://`, `replay://`, `elm327://` and `j2534://` only, with
+  one strict query grammar (`core/src/uri_query.h`): an unknown key, a
+  malformed value or an unknown profile is refused at session create, before
+  any DLL loads or any port opens.
+- **Ports and sockets:** an `elm327://` port is `COM1` to `COM255` on
+  Windows and a `/dev/` path elsewhere, a dotted IPv4 address and port (never
+  a host name), or the name of a stream the app registered (ADR-0028). An
+  adapter's answers go through a pure, fuzzed parser that bounds every line.
+- **Vendor DLLs:** an absolute path and a Windows DLL by its PE header,
+  before any surrogate starts.
+- **Frames and recordings:** a frame holds up to `ECUIO_FRAME_DATA_MAX`
+  payload bytes and a longer message is cut and flagged; a replay row that
+  doesn't parse refuses the recording, naming the line but never the path.
+- **Signal definitions:** `ecuio_profile_register` runs the set validator
+  ([ADR-0016](docs/adr/signals.md)).
 
 ## Testing
 
-Tests are tiered ([docs/testing.md](docs/testing.md)); a change is only done
-when tested at the right tier:
-
-| Tier | Covers |
-|---|---|
-| Unit | Core, signal and ABI logic, no I/O |
-| Bridge | The Qt bridge and models, headless |
-| QML | The app's QML pages against a real bridge, offscreen (Qt Quick Test) |
-| HARNESS | The J2534 stack against the in-tree fake vendor DLL (Windows); the ELM327 transport against the in-tree fake ELM327, behind its port, a loopback socket, an app stream and, on Linux and macOS, a pseudo-terminal (every platform) |
-| Cross-arch | The J2534 HARNESS tier through the x86 surrogate (Windows; maintainer-run, CI never runs it) |
-| Fuzzing | The signal decoder, the validators, the `uds-generic` query parser, the ELM327 reply parsers and the replay reader under libFuzzer, in CI ([fuzz/README.md](fuzz/README.md)) |
-| Load test | A recorded engine start replayed through the bridge, in CI on Windows and Linux |
-| Simulator/Manual smoke | The running app's layout and paint |
-| BENCH / Vehicle | Real hardware: **maintainer-run only** |
-
-You can run the Unit, Bridge, QML and HARNESS tiers yourself (all through
-ctest), and the fuzzers by following fuzz/README.md; smoke is a recipe in
-docs/testing.md. BENCH and Vehicle sessions need real adapters and a car, so
-don't attempt them in a PR: describe what needs hardware verification
-instead (and see [Reporting on hardware](#reporting-on-hardware) for a report
-of your own).
+Tests are tiered ([docs/testing.md](docs/testing.md)): unit, bridge, QML,
+HARNESS (the J2534 stack and the ELM327 transport against in-tree fakes),
+cross-arch, fuzzing, the load test, smoke, and BENCH or Vehicle. A change is
+only done when tested at the right tier. You can run the first four through
+ctest, and the fuzzers as docs/testing.md describes. Cross-arch is
+maintainer-run, and BENCH and Vehicle sessions need real adapters and a car:
+don't attempt them in a PR, describe what needs hardware verification instead
+(and see [Reporting on hardware](#reporting-on-hardware) for a report of your
+own).
 
 Changes to timing, threading, callbacks or streaming state need at least a
 Bridge- or HARNESS-tier test even if a unit test passes: the unit test proves
@@ -291,16 +230,11 @@ pins; try it against the old code before relying on it.
 
 ## Commit messages
 
-Conventional Commits, with a scope. In use: `core`, `bridge`, `j2534`,
-`j2534-surrogate`, `elm327`, `obd2`, `ui`, `app`, `android`, `fuzz`,
-`windows`; `ci:` goes without one, and `docs:` takes one where it helps
-(`docs(adr)`, `docs(bench)`). Examples:
-
-```
-feat(core): mux keys up to 3 bytes
-fix(bridge): Log table sorts by arrival, clears on connect
-docs: accept ADR-0016
-```
+Conventional Commits with a scope, the subject starting with a verb after
+it: `feat(core): add mux keys up to 3 bytes`, `fix(bridge): sort the Log table
+by arrival`. In use: `core`, `bridge`, `j2534`, `j2534-surrogate`, `elm327`,
+`obd2`, `ui`, `app`, `android`, `fuzz`, `windows`; `ci:` goes without one,
+and `docs:` takes one where it helps (`docs(adr)`, `docs(bench)`).
 
 Keep commits terse: the subject line says what, a short body says why, and
 `BREAKING CHANGE:` footers where applicable. ABI-breaking changes use `feat!:`.
@@ -315,10 +249,12 @@ Keep commits terse: the subject line says what, a short body says why, and
 3. Keep code comments to the minimum: none unless the code cannot say it
    (a trap, a constraint, a non-obvious reason), and then one line. Don't
    add file headers.
-4. Update what the change touches: STATUS.md test counts, docs/testing.md,
-   a line under CHANGELOG.md's "Unreleased" if a user would notice the
-   change, an ADR for a new decision, and an engineering-log row if the
-   change taught a lesson. Files that must change together are named in
+4. Update what the change touches: docs/testing.md,
+   a `changelog.d/<branch-slug>.txt` fragment if a user would notice the
+   change (`### Added`, `### Changed` or `### Fixed` followed by `- ` bullets
+   like CHANGELOG.md's; `python3 scripts/changelog.py check` validates it;
+   never edit CHANGELOG.md's "Unreleased" in a PR), and an ADR for a new decision (a changed one is rewritten in
+   place). Files that must change together are named in
    docs/architecture.md (the mock encoder and its signal defs; the `obd2`
    defs and the fakes' canned replies in `tests/fake_ecu.h`).
 5. Rebase onto `main` before requesting review. PRs are squash-merged, so

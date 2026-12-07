@@ -63,7 +63,7 @@ core/src/frame_decoder.cpp	plan_computed	-	41
 core/src/health.cpp	ecuio_health_export_with	85	-
 core/src/health.cpp	from_folder	204	75
 core/src/health_build.cpp	build	143	59
-core/src/health_build.cpp	ecu_of	114	41
+core/src/health_build.cpp	ecu_of	103	-
 core/src/health_write.cpp	json	189	68
 core/src/health_write.cpp	text	164	103
 core/src/import.cpp	import_csv	108	-

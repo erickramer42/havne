@@ -1,7 +1,7 @@
 // File/layer: core/src/wasm_sandbox.h | internal, C++17, Qt-free
 // Testing: UNIT: SandboxTest (test_sandbox); fuzz_wasm_module
 //
-// The sandbox a conversation plugin's code runs in (ADR-0066 sections
+// The sandbox a conversation plugin's code runs in (ADR-0066s
 // 2.1 and 2.2): instances of a WebAssembly module in WAMR's classic
 // interpreter, each with nothing reachable but its own memory.
 //
@@ -51,7 +51,7 @@
 namespace ecuio_wasm {
 
 /* Units of work one call may spend unless the caller asks for fewer
- * (ADR-0066 section 2.2): room for a key computation many times over. A
+ * (ADR-0066): room for a key computation many times over. A
  * call takes no longer than a small multiple of a loop of this many
  * instructions, which is milliseconds on a desktop core. */
 constexpr uint32_t BUDGET_DEFAULT = 1000000;

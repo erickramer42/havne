@@ -1,5 +1,5 @@
 // File/layer: app/qml/RecordingPanes.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.recordings*, QmlTest.phone_* (test_qml)
+// Testing: QML: QmlTest.recordings*, QmlTest.phone* (test_qml)
 
 import QtQuick
 import App
@@ -126,7 +126,8 @@ Item {
         part.host.paneMenu.popup(anchor)
     }
     function choosePane(key) {
-        part.setPaneOf(part.host.paneMenuSignal, key === "new" ? part.newPaneKey() : key)
+        const kept = part.setPaneOf(part.host.paneMenuSignal, key === "new" ? part.newPaneKey() : key)
+        part.host.paneNote = kept ? "" : qsTr("That signal can't join a pane: a view keeps at most %1 signals").arg(ChartViews.viewsMaxSignals)
     }
     // The signal whose value label lies at (x, y) in the chart, -1 for none
     function labelRowAt(x, y) {

@@ -28,7 +28,7 @@ namespace {
  * the adapter sent the flow control, and the ECU sends the rest and
  * takes no request meanwhile. Its channel is held this long for each
  * Consecutive Frame still to come, plus the margin (the test car's
- * engine ECU sent one every 8 ms, docs/bench-sessions/2026-11-01-android.md).
+ * engine ECU sent one every 8 ms).
  * The first hold is at most a second (ISO-TP's longest message would be
  * 5.9 s); a request asked again after it that still gets NO DATA is
  * held again, twice as long, at most this many times. */
@@ -87,8 +87,8 @@ int hex_value(char c)
 }
 
 /* Whether sent's reply is cut from the log, and its own form there: a
- * security access's "27NN" and its key's length and SHA-256; a memory
- * read's (23, 36) whole, since only its reply holds the module's bytes */
+ * security access's "27NN" and its key's length (and SHA-256 when long); a
+ * memory read's (23, 36) whole, since only its reply holds the module's bytes */
 void cut_command(transport* t, const char* sent)
 {
     const int s1 = hex_value(sent[0]);
@@ -122,6 +122,8 @@ void cut_command(transport* t, const char* sent)
     }
 }
 
+constexpr size_t kLineHashMin = 3 * (ECUIO_ACCESS_KEPT + ECUIO_CUT_HASH_MIN);
+
 /* A line with no command out (sent nullptr) always goes in */
 void log_line(transport* t, const char* sent, const elm327_reader& r)
 {
@@ -133,6 +135,10 @@ void log_line(transport* t, const char* sent, const elm327_reader& r)
         /* no hash: a frame's few bytes could be searched for */
         std::snprintf(text, sizeof text,
                       "(a memory read's line, cut: %u characters)",
+                      static_cast<unsigned>(r.len));
+    } else if (t->cutting && r.len < kLineHashMin) {
+        std::snprintf(text, sizeof text,
+                      "(a security access's line, cut: %u characters)",
                       static_cast<unsigned>(r.len));
     } else if (t->cutting) {
         ecuio_sha256::hasher h;
@@ -172,7 +178,7 @@ void log_prompt(transport* t, const char* sent)
             std::chrono::steady_clock::now() - t->sent_at)
             .count());
     elm327_log_write(t->log, "prompt %lld.%lld ms after %s", us / 1000,
-                     (us % 1000) / 100, t->cutting ? t->cut_sent : sent);
+                     (us % 1000) / 100, said(t, sent));
 }
 
 /* What arrived while no command was out: nothing should have, so a line
@@ -435,7 +441,7 @@ void learn_reply_length(transport* t, uint32_t c, int32_t r,
     }
 }
 
-/* Asks request r of channel c (ADR-0026 section 3): its header if another
+/* Asks request r of channel c (ADR-0026): its header if another
  * channel's is set, then the request (type_request), then the reply to
  * its prompt. A 0x22 request whose digit ended the reply before its
  * answer is taken back, so it's asked again with none. */
@@ -752,7 +758,7 @@ void serve_session(transport* t, worker_state& w)
 
 } // namespace
 
-/* The worker (ADR-0026 section 3): the request engine driven as the J2534
+/* The worker (ADR-0026): the request engine driven as the J2534
  * worker drives it, with one command outstanding for the whole adapter,
  * since an ELM327 takes the next command only after its prompt. Each
  * pass ends the waits that ran out, asks the channel holding the turn
@@ -761,7 +767,7 @@ void serve_session(transport* t, worker_state& w)
  * request's floor or wait, or, with nothing left to ask, for the idle
  * read's 100 ms, which counts toward quiet as J2534's passive reads do.
  *
- * Link health (ADR-0026 section 6, link_health.h): a reply with a channel's
+ * Link health (ADR-0026, link_health.h): a reply with a channel's
  * message is OK; NO DATA leaves the engine's wait to time the request
  * out; CAN ERROR and its kin, or '?', is a write that failed; a port
  * that fails, or no prompt within 5 s, is a hard failure, after which

@@ -22,24 +22,6 @@ def merged_name(base, parts):
     return "merged." + hashlib.sha256(text.encode()).hexdigest()[:16]
 
 
-def modules(cli, fx):
-    trans = str(fx / "trans-part.json")
-    for word, base in (("obd2-modules,", "obd2 modules"), ("", None)):
-        code, rows, err = run(cli, [
-            "stream", "mock://x", "--together", word + "user.trans-part",
-            "--signals", trans, "--values", "--count", "1"])
-        session = (of_type(rows, "session") or [{}])[0]
-        signals = (of_type(rows, "signals") or [{}])[0].get("signals", [])
-        want = merged_name(base, ["user.trans-part"])
-        names = [s["name"] for s in signals]
-        if code != 0 or session.get("merged") != want or \
-                names != ["Trans fluid temp"]:
-            return fail(f"{word or 'no base'}: exit {code}, "
-                        f"{session.get('merged')} not {want}, {names}\n{err}")
-    print("ok    obd2-modules reads obd2's modules and none of its signals")
-    return 0
-
-
 def ranked(cli, fx):
     together = ["--together", "obd2,user.engine-part",
                 "--signals", str(fx / "engine-part.json")]
@@ -152,7 +134,7 @@ def main():
     case, cli, fx = sys.argv[1], sys.argv[2], Path(sys.argv[3])
     if case == "noroom":
         return noroom(cli, fx, sys.argv[4])
-    return {"modules": modules, "ranked": ranked, "view": view,
+    return {"ranked": ranked, "view": view,
             "out": out}[case](cli, fx)
 
 

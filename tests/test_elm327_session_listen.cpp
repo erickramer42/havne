@@ -1,23 +1,14 @@
-// File/layer: tests/test_elm327_session_listen.cpp | GTest, HARNESS tier,
-//             headless CI job (every platform)
-// Testing: HARNESS: Elm327SessionTest (test_elm327)
 
 #include "test_elm327_support.h"
 
 namespace {
-
-/* When the fake took the last AT MA (steady_us): the transport's quiet
- * windows and checks run from its write, which the test thread's poll in
- * listen_on can trail by a loaded machine's scheduling */
 int64_t monitor_started()
 {
     return on_fake<int64_t>(
         [](fake_elm327::adapter& a) { return a.monitor_us; });
 }
-
 } // namespace
 
-/* ?filter= sets the channel the monitor hears */
 TEST_F(Elm327SessionTest, ListeningHearsTheFiltersId)
 {
     Session s;
@@ -29,10 +20,6 @@ TEST_F(Elm327SessionTest, ListeningHearsTheFiltersId)
     EXPECT_EQ(s.cap.count("41 0C"), 0u);
 }
 
-/* The check's interval with no line: the monitor is stopped with a space,
- * never a CR; the adapter's STOPPED and prompt show it's there, and AT MA
- * starts again with no failure; every gap and count on the fake's stamps of
- * the first check, so a later check can't change them */
 TEST_F(Elm327SessionTest, AQuietMonitorIsCheckedAtItsInterval)
 {
     Session s;
@@ -75,9 +62,6 @@ TEST_F(Elm327SessionTest, AQuietMonitorIsCheckedAtItsInterval)
     EXPECT_EQ(episodes, 0u);
 }
 
-/* No prompt within the check's interval of its stop: a hard failure; the
- * adapter back, the reset that stops its monitor and the setup bring the
- * monitor back with no reconnect. The log names the interval in force. */
 TEST_F(Elm327SessionTest, AHungMonitorIsAHardFailureAndRecovers)
 {
     const LogDir logs("hung");
@@ -111,11 +95,6 @@ TEST_F(Elm327SessionTest, AHungMonitorIsAHardFailureAndRecovers)
         << log;
 }
 
-/* The adapter resets mid-monitor (a supply dip) and prints its banner, or
- * as the check stops its monitor (its banner and prompt in place of
- * STOPPED): the setup runs again before the monitor does, with no
- * failure, so its lines keep their headers and the messages keep
- * arriving */
 TEST_F(Elm327SessionTest, AResetWhileListeningGetsItsSetupAgain)
 {
     for (const bool at_the_check : {false, true}) {
@@ -144,9 +123,6 @@ TEST_F(Elm327SessionTest, AResetWhileListeningGetsItsSetupAgain)
     }
 }
 
-/* The link drops while the monitor runs: its read fails, a hard failure
- * at once rather than at the check 5 s on, and the link's return runs the
- * setup and the monitor again */
 TEST_F(Elm327SessionTest, ADroppedLinkWhileListeningRecovers)
 {
     Session s;
@@ -170,16 +146,13 @@ TEST_F(Elm327SessionTest, ADroppedLinkWhileListeningRecovers)
     EXPECT_EQ(episodes, 1u);
 }
 
-/* A close inside the relisten wait, the backoff grown to 1.6 s: the
- * worker reads the stop between the wait's pieces, so the close ends at
- * once and no AT MA follows it */
 TEST_F(Elm327SessionTest, ClosingInTheRelistenWaitEndsAtOnce)
 {
     uint32_t monitors = 0;
     {
         Session s;
         listen_on(s);
-        for (uint32_t i = 2; i <= 5; ++i) { /* waits of 100 to 800 ms */
+        for (uint32_t i = 2; i <= 5; ++i) {
             fake_elm327::with([](fake_elm327::adapter& a) {
                 a.end_monitor("CAN ERROR", fake_elm327::steady_us());
             });
@@ -193,8 +166,6 @@ TEST_F(Elm327SessionTest, ClosingInTheRelistenWaitEndsAtOnce)
         std::this_thread::sleep_for(std::chrono::milliseconds(200));
         monitors = fake_count("ATMA");
         ASSERT_EQ(monitors, 5u) << "inside the 1.6 s wait";
-        // The close joins the worker and closes the port too, which an
-        // unoptimized CI runner stretches; a wait read whole takes 1.4 s
         const auto from = std::chrono::steady_clock::now();
         EXPECT_EQ(ecuio_session_close(s.s), ECUIO_OK);
         EXPECT_LT(std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -206,8 +177,6 @@ TEST_F(Elm327SessionTest, ClosingInTheRelistenWaitEndsAtOnce)
     EXPECT_EQ(fake_count("ATMA"), monitors) << "nothing sent after the close";
 }
 
-/* The wire log takes the monitor's start, BUFFER FULL and the stop at
- * close; its frame lines only with frame logging */
 TEST_F(Elm327SessionTest, TheWireLogNamesTheMonitorsEvents)
 {
     for (const char* lines : {static_cast<const char*>(nullptr), "1"}) {
@@ -240,7 +209,6 @@ TEST_F(Elm327SessionTest, TheWireLogNamesTheMonitorsEvents)
     }
 }
 
-/* Each malformed form fails at create, before the port opens */
 TEST_F(Elm327SessionTest, MalformedUrisAreRefusedBeforeThePortOpens)
 {
     const std::vector<std::string> bad = {

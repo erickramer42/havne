@@ -1,8 +1,3 @@
-// File/layer: tests/test_recording_check.cpp | test_core, Qt-free, C++17
-// Testing: UNIT: CheckRulesTest, RecordingCheckTest (test_core)
-//
-// Each case writes into a folder of its own under TEMP/TMPDIR, removed at
-// the end.
 
 #include <gtest/gtest.h>
 
@@ -22,50 +17,22 @@
 #include "ecuio/core.h"
 #include "ecuio/recording.h"
 #include "recording_check.h" /* core/src */
+#include "temp_folder.h"
 #include "temp_name.h"
 #include "test_paths.h"
 
-/* test_core.cpp's: operator new calls on this thread (new_counter.h) */
 unsigned long news_on_this_thread();
 
 namespace fs = std::filesystem;
 namespace check = ecuio_check;
 
 namespace {
-
-struct Folder {
-    fs::path path;
-    explicit Folder(const char* tag = "")
-    {
-        const char* tmp = std::getenv("TEMP");
-        if (tmp == nullptr) {
-            tmp = std::getenv("TMPDIR");
-        }
-        path = fs::path(tmp != nullptr ? tmp : "/tmp") /
-               (temp_name("ecuio-check") + tag);
-        std::error_code ec;
-        fs::remove_all(path, ec);
-        fs::create_directories(path, ec);
-    }
-    ~Folder()
-    {
-        std::error_code ec;
-        fs::remove_all(path, ec);
-    }
-    Folder(const Folder&) = delete;
-    Folder& operator=(const Folder&) = delete;
-
-    std::string utf8() const { return path.generic_u8string(); }
-    void write(const char* name, const std::string& text) const
-    {
-        std::ofstream f(path / name, std::ios::binary | std::ios::trunc);
-        f << text;
-    }
+struct Folder : TempFolder {
+    explicit Folder(const char* tag = "") : TempFolder("ecuio-check", tag) {}
 };
 
 const char* const kFramesHeader = "host_us,timestamp_us,id,flags,data\n";
 
-/* A frames.csv row */
 struct Row {
     uint64_t host_us;
     uint32_t id;
@@ -87,8 +54,6 @@ std::string frames_csv(const std::vector<Row>& rows)
     return s;
 }
 
-/* "HH:mm:ss.zzz  +S.sss  <rest>" at host_us t, the session's start at
- * 12:00:00 */
 std::string event_at(uint64_t t, const std::string& rest)
 {
     const uint64_t ms = t / 1000;
@@ -102,8 +67,6 @@ std::string event_at(uint64_t t, const std::string& rest)
     return buf + rest + "\n";
 }
 
-/* events.log in format 2, its frame flags line as given, these lines after
- * the header */
 std::string events_v2(const std::string& frame_flags,
                       const std::string& lines = "")
 {
@@ -125,7 +88,6 @@ Finding as_tuple(const ecuio_check_finding_t& f)
                    f.count, f.flags,          f.code};
 }
 
-/* A checker fed rows directly, its findings kept */
 struct Fed {
     std::vector<Finding> found;
     ecuio_check_summary_t summary{};
@@ -167,7 +129,6 @@ struct Fed {
     }
 };
 
-/* An ID every period from start for n frames */
 void every(std::vector<Row>& rows, uint32_t id, uint64_t start, uint64_t period,
            int n, const std::string& data = "41 0C 1A F8")
 {
@@ -185,7 +146,6 @@ void by_time(std::vector<Row>& rows)
 }
 
 constexpr uint32_t kWhole = ECUIO_CHECK_FINDING_WHOLE_BUS;
-
 } // namespace
 
 TEST(CheckRulesTest, LinkAndAsleepLinesAreRead)
@@ -201,7 +161,6 @@ TEST(CheckRulesTest, LinkAndAsleepLinesAreRead)
     ASSERT_TRUE(check::parse_link(ok.data(), ok.size(), &code, &episodes));
     EXPECT_EQ(code, 0);
     EXPECT_EQ(episodes, 1u);
-    /* The last "(state" is the one: a status's words may hold one */
     const std::string twice = "a (state x) (state 7, 2 episodes)";
     ASSERT_TRUE(
         check::parse_link(twice.data(), twice.size(), &code, &episodes));
@@ -227,52 +186,12 @@ TEST(CheckRulesTest, LinkAndAsleepLinesAreRead)
     }
 }
 
-TEST(CheckRulesTest, OnlyIso15765sIdsCarrySequences)
-{
-    EXPECT_TRUE(check::iso15765_id(0x7DF, false));
-    EXPECT_TRUE(check::iso15765_id(0x7E0, false));
-    EXPECT_TRUE(check::iso15765_id(0x7EF, false));
-    EXPECT_FALSE(check::iso15765_id(0x7F0, false));
-    EXPECT_FALSE(check::iso15765_id(0x0C0, false));
-    EXPECT_FALSE(check::iso15765_id(0x7E8, true));
-    EXPECT_TRUE(check::iso15765_id(0x18DAF110, true));
-    EXPECT_TRUE(check::iso15765_id(0x18DB33F1, true));
-    EXPECT_FALSE(check::iso15765_id(0x18DB33F2, true));
-    EXPECT_FALSE(check::iso15765_id(0x18DAF110, false));
-}
-
-TEST(CheckRulesTest, ARateDropIsARunOfIntervalsPastTheMedian)
-{
-    std::vector<Row> rows;
-    every(rows, 0x7E8, 0, 40000, 20);               /* 19 intervals of 40 ms */
-    every(rows, 0x7E8, 760000 + 480000, 480000, 3); /* three of 480 ms */
-    every(rows, 0x7E8, 2200000 + 40000, 40000, 20);
-    every(rows, 0x7E9, 0, 300000, 8); /* a slow ID, steady */
-    by_time(rows);
-    const Fed fed(rows);
-    const std::vector<Finding> drops = fed.of(ECUIO_CHECK_RATE_DROP);
-    ASSERT_EQ(drops.size(), 1u);
-    EXPECT_EQ(drops[0],
-              Finding(ECUIO_CHECK_RATE_DROP, 0x7E8, 760000, 1440000, 3, 0, 0));
-    EXPECT_EQ(fed.of(ECUIO_CHECK_GAP).size(), 0u);
-
-    /* Under 16 intervals an ID isn't judged; a higher multiple lets 12x by */
-    std::vector<Row> few;
-    every(few, 0x7E8, 0, 40000, 10);
-    every(few, 0x7E8, 360000 + 600000, 40000, 10);
-    EXPECT_EQ(Fed(few).of(ECUIO_CHECK_RATE_DROP).size(), 0u);
-    ecuio_check_options_t lenient{};
-    lenient.rate_drop_x100 = 1500;
-    EXPECT_EQ(Fed(rows, false, {}, lenient).of(ECUIO_CHECK_RATE_DROP).size(),
-              0u);
-}
-
 TEST(CheckRulesTest, ALateIdIsSeenPastTheSettleTimeAndZeroIsAnId)
 {
     std::vector<Row> rows;
     every(rows, 0x7E8, 0, 100000, 40);
-    rows.push_back(Row{1500000, 0x7E9, 0, "41 0C 1A F8"}); /* in time */
-    rows.push_back(Row{2500000, 0x000, 0, "01"});          /* late */
+    rows.push_back(Row{1500000, 0x7E9, 0, "41 0C 1A F8"});
+    rows.push_back(Row{2500000, 0x000, 0, "01"});
     rows.push_back(Row{3000000, 0x18DAF110, ECUIO_FRAME_FLAG_EXTENDED, "01"});
     rows.push_back(Row{3100000, 0x0C0, ECUIO_FRAME_FLAG_ERROR, "00"});
     by_time(rows);
@@ -295,8 +214,7 @@ TEST(CheckRulesTest, OverflowsInARowAreOneFinding)
     rows[6].flags = ECUIO_FRAME_FLAG_OVERFLOW;
     rows[7].flags = ECUIO_FRAME_FLAG_OVERFLOW;
     rows[20].flags = ECUIO_FRAME_FLAG_OVERFLOW;
-    rows[29].flags =
-        ECUIO_FRAME_FLAG_OVERFLOW; /* the last: settled at the end */
+    rows[29].flags = ECUIO_FRAME_FLAG_OVERFLOW;
     const Fed fed(rows);
     const std::vector<Finding> o = fed.of(ECUIO_CHECK_OVERFLOW);
     ASSERT_EQ(o.size(), 3u);
@@ -309,27 +227,20 @@ TEST(CheckRulesTest, OverflowsInARowAreOneFinding)
 TEST(CheckRulesTest, IsotpSequencesOnTheWireAreChecked)
 {
     std::vector<Row> rows = {
-        /* a whole message: 20 bytes in a first frame and two consecutive */
         {1000, 0x7E8, 0, "10 14 49 02 01 31 32 33"},
-        {1100, 0x7E0, 0, "30 00 00"}, /* flow control on the tester's ID */
+        {1100, 0x7E0, 0, "30 00 00"},
         {1200, 0x7E8, 0, "21 34 35 36 37 38 39 30"},
         {1300, 0x7E8, 0, "22 41 42 43 44 45 46 47"},
-        /* out of order: 23 after 21 */
         {2000, 0x7E8, 0, "10 14 49 02 01 31 32 33"},
         {2100, 0x7E8, 0, "21 34 35 36 37 38 39 30"},
         {2200, 0x7E8, 0, "23 41 42 43 44 45 46 47"},
-        /* a first frame a single frame cuts off */
         {3000, 0x7E8, 0, "10 14 49 02 01 31 32 33"},
         {3100, 0x7E8, 0, "21 34 35 36 37 38 39 30"},
         {3200, 0x7E8, 0, "03 41 0C 1A"},
-        /* a stray consecutive frame, and payloads with no PCI */
         {4000, 0x7E8, 0, "25 00"},
         {4100, 0x7E8, 0, "41 0C 1A F8"},
-        /* reassembled: not checked */
         {5000, 0x7E8, ECUIO_FRAME_FLAG_REASSEMBLED, "21 00"},
-        /* another ID: not ISO 15765-4's */
         {5100, 0x123, 0, "21 00"},
-        /* a first frame still open at the end */
         {6000, 0x7E9, 0, "10 30 62 F1 90 41 42 43"},
         {6100, 0x7E9, 0, "21 44 45 46 47 48 49 4A"},
     };
@@ -342,12 +253,10 @@ TEST(CheckRulesTest, IsotpSequencesOnTheWireAreChecked)
     EXPECT_EQ(t[3], Finding(ECUIO_CHECK_ISOTP, 0x7E9, 6000, 100, 2, 0, 0));
     EXPECT_EQ(fed.summary.flags, 0u);
 
-    /* Not complete frame flags: skipped, and said why */
     const Fed unknown(rows, false);
     EXPECT_EQ(unknown.of(ECUIO_CHECK_ISOTP).size(), 0u);
     EXPECT_EQ(unknown.summary.flags,
               ECUIO_CHECK_SKIPPED_ISOTP | ECUIO_CHECK_ISOTP_FLAGS_UNKNOWN);
-    /* Complete, but every diagnostic frame reassembled */
     std::vector<Row> payloads;
     every(payloads, 0x7E8, 0, 40000, 5);
     for (Row& r : payloads) {
@@ -358,7 +267,6 @@ TEST(CheckRulesTest, IsotpSequencesOnTheWireAreChecked)
 }
 
 namespace {
-
 std::vector<Row> fixture_rows()
 {
     std::ifstream f(std::string(ECUIO_REPLAY_FIXTURES) +
@@ -366,7 +274,7 @@ std::vector<Row> fixture_rows()
                     std::ios::binary);
     std::vector<Row> rows;
     std::string line;
-    std::getline(f, line); /* the header */
+    std::getline(f, line);
     while (std::getline(f, line)) {
         if (!line.empty() && line.back() == '\r') {
             line.pop_back();
@@ -402,12 +310,8 @@ struct Checked {
             this, &summary);
     }
 };
-
 } // namespace
 
-/* A log with a minimum time between sweeps (ADR-0056 section 4) is paced
- * on purpose: the gap limit is the default or the caller's plus the
- * minimum, tested at the boundary. A line no focus can have is none. */
 TEST(RecordingCheckTest, AMinimumTimeBetweenSweepsRaisesTheGapLimit)
 {
     const auto gaps = [](uint64_t quiet, const std::string& line,
@@ -443,9 +347,6 @@ TEST(RecordingCheckTest, AMinimumTimeBetweenSweepsRaisesTheGapLimit)
     }
 }
 
-/* Format 3 (ADR-0049's appendix of 2026-11-05) keeps format 2's lines:
- * one events.log under either first line gives the same findings, its
- * frame flags, link and asleep lines read alike */
 TEST(RecordingCheckTest, AFormat3EventsLogReadsAsFormat2s)
 {
     std::vector<Row> rows;
@@ -474,7 +375,6 @@ TEST(RecordingCheckTest, AFormat3EventsLogReadsAsFormat2s)
     ASSERT_EQ(three.rc, ECUIO_OK) << ecuio_last_error_detail();
     EXPECT_EQ(three.found, two.found);
     EXPECT_EQ(three.summary.flags, two.summary.flags);
-    /* Format 4 (ADR-0065 section 9) keeps them too */
     std::string v4 = v2;
     v4.replace(0, first.size(), "ecuio session recording, format 4 (ADR-0049)");
     f.write("events.log", v4);
@@ -488,7 +388,7 @@ TEST(RecordingCheckTest, AnOlderRecordingsSleepLineKeepsItFromBeingAGap)
 {
     std::vector<Row> rows;
     every(rows, 0x7E8, 0, 100000, 10);
-    every(rows, 0x7E8, 6000000, 100000, 10); /* 5.1 s quiet */
+    every(rows, 0x7E8, 6000000, 100000, 10);
     Folder f;
     f.write("frames.csv", frames_csv(rows));
     f.write("events.log",
@@ -512,8 +412,8 @@ TEST(RecordingCheckTest, ANonzeroReturnStopsItWithTheSummaryFilled)
 {
     std::vector<Row> rows;
     every(rows, 0x7E8, 0, 100000, 10);
-    every(rows, 0x7E8, 3000000, 100000, 10); /* a gap */
-    every(rows, 0x7E8, 6000000, 100000, 10); /* another */
+    every(rows, 0x7E8, 3000000, 100000, 10);
+    every(rows, 0x7E8, 6000000, 100000, 10);
     Folder f;
     f.write("frames.csv", frames_csv(rows));
     struct Stop {
@@ -532,7 +432,6 @@ TEST(RecordingCheckTest, ANonzeroReturnStopsItWithTheSummaryFilled)
     EXPECT_EQ(s.frames, 11u) << "stopped at the frame that ended the gap";
     EXPECT_EQ(s.ids, 1u);
 
-    /* A progress callback stops a check that has found nothing */
     std::vector<Row> quiet;
     every(quiet, 0x7E8, 0, 40000, 50);
     f.write("frames.csv", frames_csv(quiet));

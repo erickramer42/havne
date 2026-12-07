@@ -1,12 +1,3 @@
-// File/layer: tests/test_elm327_gate.cpp | GTest, HARNESS tier, headless
-//             CI job (every platform)
-// Testing: HARNESS: Elm327SessionTest (test_elm327)
-//
-// The conversation tier's release gate on a requesting transport: a
-// plugin with the tier in a session on the fake ELM327 starts no module
-// (ADR-0066, tier 2 ships inert), as on mock:// (test_plugin_conversation
-// _gate.cpp). A requesting transport's attach is where an instance would
-// be made, so the gate is judged there too.
 
 #include "test_elm327_support.h"
 
@@ -26,7 +17,6 @@ TEST_F(Elm327SessionTest, APluginWithTheTierStartsNoRuntimeOnTheAdapter)
     char name[ECUIO_PROFILE_NAME_MAX + 1] = {};
     ASSERT_EQ(ecuio_plugin_register(p.get(), 0, name, sizeof name), ECUIO_OK)
         << ecuio_last_error_detail();
-    /* The profile goes before the plugin does (declared after it) */
     struct Unregister {
         const char* name;
         ~Unregister() { EXPECT_EQ(ecuio_profile_unregister(name), ECUIO_OK); }

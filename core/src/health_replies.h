@@ -1,6 +1,6 @@
 // File/layer: core/src/health_replies.h | internal, C++17, Qt-free; each
 //             ECU's diagnostics and identification from a recording's
-//             replies (ADR-0054's appendix "the health report as built")
+//             replies (ADR-0054)
 // Testing: UNIT: HealthTest (test_core)
 //
 // A recording holds the replies a session's requests brought, not the
@@ -11,7 +11,7 @@
 // frames and reassembles them.
 //
 // An ECU is a diagnostic reply ID (scrub::reply_id), or one the
-// recording's set declares (ADR-0065 section 6), with at least one
+// recording's set declares (ADR-0065), with at least one
 // positive reply of a kind the report shows (41 01, 41 41, 43, 47, 4A, 42, an identification item); a
 // refusal alone makes none, since a listener's recording hears every
 // module's. A refusal of 03, 07 or 0A is that list's; any other refusal
@@ -42,7 +42,7 @@ namespace ecuio_health_replies {
 class builder
 {
 public:
-    /* obd2 decodes the freeze frame's values (ADR-0037 section 4); NULL
+    /* obd2 decodes the freeze frame's values (ADR-0037); NULL
      * leaves them out. set is the recording's: each reply ID it declares
      * is a module's too (NULL: none) */
     explicit builder(const ecuio_signal_set_t* obd2,

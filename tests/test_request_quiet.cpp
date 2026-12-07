@@ -1,8 +1,6 @@
 // File/layer: tests/test_request_quiet.cpp | test_obd2, Qt-free
 // Testing: UNIT: RequestQuietTest (a quiet module's rule,
 //          request_engine_quiet.h, with the time passed in: through the
-//          turns of an adapter that asks one channel at a time, and through
-//          channels asked side by side as SocketCAN's and J2534's are)
 
 #include "request_quiet_support.h"
 
@@ -200,4 +198,18 @@ TEST(RequestQuietTest, AHeldChannelsKeepAliveGivesWayToTheLiveRows)
         last = s.at_us;
     }
     EXPECT_GE(keeps, 1);
+}
+
+TEST(RequestQuietTest, AHandedChannelsUnansweredSessionIsTheRunsNotTheWakes)
+{
+    static ecuio_request_engine e;
+    ASSERT_TRUE(ecuio_engine_init(&e, 1));
+    ASSERT_TRUE(ecuio_engine_session(&e, ECUIO_SESSION_EXTENDED,
+                                     ECUIO_ENGINE_KEEPALIVE_US));
+    ecuio_engine_session_handed(&e, 0, 0);
+    ecuio_engine_channel& ch = e.chans[0];
+    ch.quiet = true;
+    ecuio_engine_session_step(ch, ECUIO_SESSION_STATE_UNANSWERED);
+    ecuio_engine_quiet_heard(&e, 0, kMs);
+    EXPECT_EQ(ch.session_step, ECUIO_SESSION_STATE_UNANSWERED);
 }

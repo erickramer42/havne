@@ -1,7 +1,7 @@
 // File/layer: core/src/queue.cpp | C++17, Qt-free
 // Testing: UNIT: QueueTest (test_core); c_abi, c_abi_shared
 //
-// ecuio/queue.h (ADR-0053 section 4, its appendix "the pull queue as
+// ecuio/queue.h (ADR-0053, its appendix "the pull queue as
 // built"): a ring of fixed slots made at open, so the worker's copy never
 // allocates. The worker copies under the queue's mutex and notifies only
 // when a reader waits; a reader copies out in chunks, the mutex let go

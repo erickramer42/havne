@@ -2,7 +2,7 @@
 // Testing: UNIT: SignalFileTest, SignalExprTest, PluginTest (test_signals);
 //          FUZZ: fuzz_signal_file
 //
-// A computed signal's expression (ADR-0051 section 2, ADR-0062): the
+// A computed signal's expression (ADR-0051, ADR-0062): the
 // compiler from its text to a program's steps, and the rules for computed
 // signals reading each other. Its caller names the signals an expression
 // can read and says where a refusal lies, so the loader's rules and words

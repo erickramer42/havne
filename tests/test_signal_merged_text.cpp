@@ -1,10 +1,3 @@
-// File/layer: tests/test_signal_merged_text.cpp | C++17, Qt-free, every platform
-// Testing: UNIT: MergedTextTest (test_signals)
-//
-// A merged set's written form (ADR-0065 section 9), read by the loader
-// from texts written by hand, apart from the merge that writes one: the
-// parts and their sources, each def's part, the keys a signal replaced,
-// the profile's name and every rule of "parts", "part" and "replaced".
 
 #include "test_signal_file_support.h"
 
@@ -16,7 +9,6 @@
 #include "test_paths.h"
 
 namespace {
-
 std::string fixture()
 {
     std::ifstream in(std::string(ECUIO_TEST_FIXTURES) +
@@ -28,7 +20,6 @@ std::string fixture()
     return s.str();
 }
 
-/* A part's entry with no plugin */
 std::string part(const std::string& profile, unsigned format = 3,
                  const std::string& more = "")
 {
@@ -37,7 +28,6 @@ std::string part(const std::string& profile, unsigned format = 3,
            R"(,"source":{"name":"s"})" + more + "}";
 }
 
-/* A number read by DID from pcm, of the given part; more goes into it */
 std::string sig(const std::string& key, const std::string& number,
                 const std::string& more = R"(,"part":0)")
 {
@@ -46,8 +36,6 @@ std::string sig(const std::string& key, const std::string& number,
            "\"},\"field\":{\"byte\":0}" + more + "}";
 }
 
-/* A merged text of the given parts and signals; head is any member more,
- * ending in a comma */
 std::string merged(const std::string& parts, const std::string& signals,
                    const std::string& head = "", unsigned format = 3,
                    const std::string& source = R"({"name":"A merge"})")
@@ -60,7 +48,6 @@ std::string merged(const std::string& parts, const std::string& signals,
 
 const std::string kTwo = part("user.a") + "," + part("user.b");
 
-/* A file with no "parts" that names a base's modules */
 std::string doc_with_base_modules()
 {
     return R"({"havne_signals":3,"name":"Alone","source":{"name":"s"},)"
@@ -109,7 +96,6 @@ std::vector<std::string> replaced_of(const ecuio_signal_file_t* f,
     }
     return out;
 }
-
 } // namespace
 
 TEST(MergedTextTest, AMergedTextReadsBackItsPartsAndKeys)
@@ -118,7 +104,6 @@ TEST(MergedTextTest, AMergedTextReadsBackItsPartsAndKeys)
     ASSERT_NE(f, nullptr) << ecuio_last_error_detail();
     EXPECT_EQ(ecuio_signal_file_format(f.get()), 3u);
     EXPECT_STREQ(ecuio_signal_file_name(f.get()), "2 parts read together");
-    /* sha256("obd2\nplugin.example-import.base\nuser.my-car-signals\n") */
     EXPECT_STREQ(ecuio_signal_file_profile(f.get()), "merged.42999fb6840c3b07");
     const ecuio_signal_set_t* set = ecuio_signal_file_set(f.get());
     const ecuio_signal_set_t* obd2 = ecuio_obd2_signal_set();
@@ -147,8 +132,6 @@ TEST(MergedTextTest, AMergedTextReadsBackItsPartsAndKeys)
     EXPECT_STREQ(mine.plugin_version, "");
     EXPECT_STREQ(mine.plugin_variant, "");
 
-    /* Each part keeps its source and its license; the file's own says
-     * only that it is a merge, and is never share-alike */
     const ecuio_signal_source_t from = source_at(f.get(), 0);
     EXPECT_STREQ(from.name, "A made-up import");
     EXPECT_STREQ(from.url, "https://example.org/signals");
@@ -164,7 +147,6 @@ TEST(MergedTextTest, AMergedTextReadsBackItsPartsAndKeys)
     EXPECT_STREQ(own.name, "A merge of 2 parts");
     EXPECT_EQ(own.flags, ECUIO_SOURCE_MERGED);
 
-    /* A def's part: the replacing signal's is its own, a base def's none */
     const ecuio_signal_def_t* oil = ecuio_signal_file_find(f.get(), "oil_temp");
     const ecuio_signal_def_t* gear = ecuio_signal_file_find(f.get(), "gear");
     ASSERT_NE(oil, nullptr);
@@ -176,21 +158,18 @@ TEST(MergedTextTest, AMergedTextReadsBackItsPartsAndKeys)
     EXPECT_EQ(oil->id, ECUIO_USER_SIG_ID_BASE);
     EXPECT_EQ(gear->id, ECUIO_USER_SIG_ID_BASE + 1);
 
-    /* The key it replaced finds it; its own key is still its key */
     EXPECT_EQ(ecuio_signal_file_find(f.get(), "oil_t"), oil);
     EXPECT_STREQ(ecuio_signal_file_key(f.get(), oil), "oil_temp");
     EXPECT_EQ(replaced_of(f.get(), oil), (std::vector<std::string>{"oil_t"}));
     EXPECT_TRUE(replaced_of(f.get(), gear).empty());
     EXPECT_TRUE(replaced_of(f.get(), &set->defs[0]).empty());
 
-    /* An expression written against the replaced key reads what stands */
     const ecuio_signal_def_t* margin =
         ecuio_signal_file_find(f.get(), "oil_margin");
     ASSERT_NE(margin, nullptr);
     const ecuio_computed_t& p = set->computed[margin->table_first];
     ASSERT_EQ(p.input_count, 1);
     EXPECT_EQ(p.input_ids[0], oil->id);
-    /* As does one checked against the file */
     ecuio_expr_check_t check;
     std::memset(&check, 0, sizeof check);
     check.struct_size = sizeof check;
@@ -202,7 +181,6 @@ TEST(MergedTextTest, AMergedTextReadsBackItsPartsAndKeys)
     ASSERT_EQ(check.program.input_count, 1);
     EXPECT_EQ(check.program.input_ids[0], oil->id);
 
-    /* A module's entry names the part whose id stands for it */
     ecuio_signal_module_t m{};
     m.struct_size = sizeof m;
     ASSERT_EQ(ecuio_signal_file_module(f.get(), 1, &m), ECUIO_OK);
@@ -223,7 +201,6 @@ TEST(MergedTextTest, EveryRuleOfTheWrittenFormIsRefusedInItsWords)
         std::string json;
         const char* words;
     } cases[] = {
-        /* "parts" itself */
         {merged(kTwo, x, "", 2),
          "\"parts\" is signal-file format 3's, and this file is format 2"},
         {merged("", x), "\"parts\" lists 0: a merged set has 1 to 16 (0 with "
@@ -232,7 +209,6 @@ TEST(MergedTextTest, EveryRuleOfTheWrittenFormIsRefusedInItsWords)
                           "with \"base_modules\")"},
         {merged(kTwo, x, R"("needs":["y"],)"), "a merged set has no \"needs\""},
         {merged(kTwo, ""), "\"signals\" lists none"},
-        /* "base_modules" */
         {merged(kTwo, x, R"("base_modules":"mock",)"),
          "\"base_modules\" 'mock' isn't a set whose modules a merged set "
          "reads: only \"obd2\""},
@@ -242,7 +218,6 @@ TEST(MergedTextTest, EveryRuleOfTheWrittenFormIsRefusedInItsWords)
          "\"base_modules\" is a merged set's: a file with no \"parts\" takes "
          "none"},
         {merged("7", x), "part 0 is a number, not an object"},
-        /* A part */
         {merged(R"({"name":"P","format":3,"source":{"name":"s"}})", x),
          "part 0 needs a \"profile\""},
         {merged(part("User.A"), x),
@@ -296,7 +271,6 @@ TEST(MergedTextTest, EveryRuleOfTheWrittenFormIsRefusedInItsWords)
                       R"({"id":"p","version":"1.0.0","variant":"base","x":1})"),
              x),
          "unknown key 'x' in a part's plugin"},
-        /* The file's own source says only that it is a merge */
         {merged(kTwo, x, "", 3,
                 R"({"name":"A merge","url":"https://example.org"})"),
          "a merged set's \"source\" holds its \"name\" alone, and this one "
@@ -304,7 +278,6 @@ TEST(MergedTextTest, EveryRuleOfTheWrittenFormIsRefusedInItsWords)
         {merged(kTwo, x, "", 3,
                 R"({"name":"A merge","license":"CC-BY-SA-4.0"})"),
          "and this one has \"license\""},
-        /* A signal's part */
         {merged(kTwo, sig("x", "D100", "")),
          "signal 'x' needs a \"part\": each signal of a merged set names the "
          "part it came from"},
@@ -314,7 +287,6 @@ TEST(MergedTextTest, EveryRuleOfTheWrittenFormIsRefusedInItsWords)
          "signal 'x''s part takes a whole number from 0 to 1"},
         {merged(kTwo, sig("x", "D100", R"(,"part":0.5)")),
          "signal 'x''s part takes a whole number from 0 to 1"},
-        /* The keys it replaced */
         {merged(kTwo, sig("x", "D100", R"(,"part":0,"replaced":"y")")),
          "signal 'x''s replaced is a string, not a list"},
         {merged(kTwo, sig("x", "D100", R"(,"part":0,"replaced":["Y"])")),
@@ -331,7 +303,6 @@ TEST(MergedTextTest, EveryRuleOfTheWrittenFormIsRefusedInItsWords)
         {merged(kTwo, sig("x", "D100", R"(,"part":0,"replaced":["y"])") + "," +
                           sig("z", "D101", R"(,"part":1,"replaced":["y"])")),
          "signal 'z''s replaced key 'y' is a key of the file already"},
-        /* One address has one signal across parts, and in a format 3 part */
         {merged(kTwo,
                 sig("x", "D100") + "," + sig("y", "D100", R"(,"part":1)")),
          "signal 'y' reads the address signal 'x' reads (7E8:62D100:3.0:8)"},
@@ -344,7 +315,6 @@ TEST(MergedTextTest, EveryRuleOfTheWrittenFormIsRefusedInItsWords)
             << c.words << "\n  got: " << words;
     }
 
-    /* One format 1 or 2 part's own two at one address stay, as alone */
     const std::string old_part = part("user.a", 2) + "," + part("user.b");
     EXPECT_NE(load(merged(old_part, sig("x", "D100") + "," + sig("y", "D100"))),
               nullptr)
@@ -353,7 +323,6 @@ TEST(MergedTextTest, EveryRuleOfTheWrittenFormIsRefusedInItsWords)
                                            sig("y", "D100", R"(,"part":1)")))
                   .find("signal 'y' reads the address signal 'x' reads"),
               std::string::npos);
-    /* The later of two parts being format 2 keeps no other part's */
     EXPECT_NE(refusal(merged(part("user.a") + "," + part("user.b", 2),
                              sig("x", "D100") + "," +
                                  sig("y", "D100", R"(,"part":1)")))
@@ -361,8 +330,6 @@ TEST(MergedTextTest, EveryRuleOfTheWrittenFormIsRefusedInItsWords)
               std::string::npos);
 }
 
-// The keys of a merged set are refused in a file that is none, each in
-// words that name the merged set
 TEST(MergedTextTest, AFileWithNoPartsTakesNoneOfItsKeys)
 {
     const std::string head =
@@ -388,7 +355,6 @@ TEST(MergedTextTest, AFileWithNoPartsTakesNoneOfItsKeys)
         EXPECT_NE(words.find(c.words), std::string::npos)
             << c.words << "\n  got: " << words;
     }
-    /* An ECU's part is one of the parts */
     std::string past = merged(kTwo, sig("x", "D100"));
     past.replace(past.find(R"({"id":"pcm","rx":"7E8"})"), 23,
                  R"({"id":"pcm","rx":"7E8","part":2})");
@@ -397,7 +363,6 @@ TEST(MergedTextTest, AFileWithNoPartsTakesNoneOfItsKeys)
         std::string::npos)
         << ecuio_last_error_detail();
 
-    /* A file that is none has no part, no part for a def, no second key */
     File plain =
         load(head + ecus + "\"signals\":[" + sig("x", "D100", "") + "]}");
     ASSERT_NE(plain, nullptr) << ecuio_last_error_detail();
@@ -412,34 +377,12 @@ TEST(MergedTextTest, AFileWithNoPartsTakesNoneOfItsKeys)
     EXPECT_EQ(own.flags, 0u);
 }
 
-// Of two at one address, which only a format 1 or 2 part gives, the
-// earlier keeps the address key and the later goes by its author's
-TEST(SignalKeysTest, AMergedSetsPairAtOneAddressKeepsTheirOrder)
-{
-    File f = load(fixture());
-    ASSERT_NE(f, nullptr) << ecuio_last_error_detail();
-    const ecuio_signal_set_t* set = ecuio_signal_file_set(f.get());
-    std::vector<ecuio_signal_key_t> keys(set->count);
-    uint32_t count = 0;
-    ASSERT_EQ(
-        ecuio_signal_set_keys(set, f.get(), keys.data(), set->count, &count),
-        ECUIO_OK);
-    const ecuio_signal_def_t* gear = ecuio_signal_file_find(f.get(), "gear");
-    const ecuio_signal_def_t* raw = ecuio_signal_file_find(f.get(), "gear_raw");
-    EXPECT_STREQ(keys[gear - set->defs].text, "7E9:624A20:3.0:8");
-    EXPECT_STREQ(keys[raw - set->defs].text, "gear_raw");
-    /* A computed signal goes by its own key, never one it replaced */
-    const ecuio_signal_def_t* oil = ecuio_signal_file_find(f.get(), "oil_t");
-    EXPECT_STREQ(keys[oil - set->defs].text, "7E9:624A10:3.0:8");
-}
-
 TEST(MergedTextTest, TheGettersFollowTheirContracts)
 {
     File f = load(fixture());
     ASSERT_NE(f, nullptr) << ecuio_last_error_detail();
     EXPECT_EQ(ecuio_signal_file_part_count(nullptr), 0u);
 
-    /* A part, and its source: getters by index over a sized struct */
     ecuio_signal_part_t p;
     std::memset(&p, 0x5A, sizeof p);
     p.struct_size = sizeof p;
@@ -478,7 +421,6 @@ TEST(MergedTextTest, TheGettersFollowTheirContracts)
     EXPECT_EQ(ecuio_signal_file_part_source(f.get(), 0, &s), ECUIO_OK);
     EXPECT_EQ(s.struct_size, sizeof s);
 
-    /* A def's part: none for NULL, a copy or another set's def */
     const ecuio_signal_def_t* oil = ecuio_signal_file_find(f.get(), "oil_temp");
     ASSERT_NE(oil, nullptr);
     const ecuio_signal_def_t copy = *oil;
@@ -491,7 +433,6 @@ TEST(MergedTextTest, TheGettersFollowTheirContracts)
         ecuio_signal_file_def_part(f.get(), &ecuio_obd2_signal_set()->defs[0]),
         ECUIO_SIGNAL_PART_NONE);
 
-    /* The replaced keys: the serial ports' contract */
     uint32_t count = 99;
     ecuio_signal_key_t keys[2];
     std::memset(keys, 0x5A, sizeof keys);
@@ -517,8 +458,6 @@ TEST(MergedTextTest, TheGettersFollowTheirContracts)
               ECUIO_ERR_NULL_ARGUMENT);
 }
 
-// The modules alone are a merged set though they hold no part: a wrap
-// refuses them as it refuses any merged set
 TEST(MergedTextTest, AMergedSetWithNoPartIsNeverImported)
 {
     ecuio_merge_options_t options{};

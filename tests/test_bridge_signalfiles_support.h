@@ -1,5 +1,3 @@
-// File/layer: tests/test_bridge_signalfiles_support.h | GTest + QtCore/Network, app-layer tests
-// Testing: BRIDGE: the helpers of test_bridge_signalfiles*.cpp (test_bridge)
 
 #pragma once
 
@@ -21,15 +19,7 @@
 #include "healthreport.h"
 #include "packed_plugin.h"
 #include "pluginstore.h"
-#include "sessionbridge.h"   // SessionBridge + FrameListModel
 #include "urlwrite.h"
-#include <ecuio/profile.h>
-#include <ecuio/signals.h>
-#include <ecuio/version.h>
-#include <ecuio/serial.h>
-#include <ecuio/signal_sets.h>
-#include "ecuio/internal.h" // core's recorder seams (a failed write)
-#include <ecuio/obdb.h> // ECUIO_OBDB_MAX_BYTES
 
 #ifdef _WIN32
 #ifndef NOMINMAX

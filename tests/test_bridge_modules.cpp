@@ -9,12 +9,9 @@
 #include <string>
 #include <vector>
 
-#include "sessionbridge.h"
-#include <ecuio/signals.h>
 #include "bridge_support.h"
 
 namespace {
-
 using File =
     std::unique_ptr<ecuio_signal_file_t, void (*)(ecuio_signal_file_t*)>;
 
@@ -34,7 +31,6 @@ std::string sig(const char* key, const char* name, const char* ecu,
            did + R"("},"field":{"byte":0}})";
 }
 
-// Engine (7E8) and Body (7EA), each with a Battery voltage; one Fuel level
 const std::string kTwoModules =
     R"({"havne_signals":3,"name":"Two","source":{"name":"t"},"ecus":[)"
     R"({"id":"pcm","rx":"7E8","name":"Engine"},{"id":"bcm","rx":"7EA","name":"Body"}],)"
@@ -60,7 +56,6 @@ QString at(const SignalListModel& m, int row, int role)
     return m.data(m.index(row), role).toString();
 }
 
-// kTwoModules' signals by their place in the set
 const QStringList kKeys{"ev", "bv", "fuel", "sum", "twice"};
 
 int rowNamed(const SignalListModel&, const QString& key)
@@ -174,4 +169,3 @@ TEST(BridgeTest, ModulesTagFilterAndChoicesFollowTheSetsModules)
         EXPECT_EQ(live.rowCount(), 1) << "Live shows the new set's row";
     }
 }
-

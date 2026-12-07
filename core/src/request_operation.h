@@ -57,8 +57,7 @@ inline void quiet_begin(ecuio_session_t* s, session_run& o,
                         ecuio_request_engine* e, const run_request& q,
                         int64_t now_us)
 {
-    aside(s, o, e, q.bytes[0], q.bytes[1]);
-    o.closing_burst = true;
+    aside_kept(s, o, e, q.bytes[0], q.bytes[1]);
     o.quiet_out = true;
     o.quiet_first_us = now_us;
     o.quiet_next_us = o.p->helper.quiet_every_ms != 0
@@ -87,6 +86,7 @@ inline void drive(ecuio_session_t* s, session_run& o, ecuio_request_engine* e,
         stop(r, run_end::file);
     }
     drop_check(o, e, now_us);
+    codes_drop(s, o, e, now_us);
     battery_step(s, o, now_us);
     if ((o.v.refused_low || o.v.refused_high) && r.at != run_stage::done) {
         o.orphan = o.out && !o.fed;
@@ -98,13 +98,15 @@ inline void drive(ecuio_session_t* s, session_run& o, ecuio_request_engine* e,
     }
     functional_step(s, o, e, now_us);
     session_kept(o, e);
+    const bool reading_codes =
+        !o.checking && r.at != run_stage::done && codes_before(s, o, e, now_us);
     const bool paused = o.pause_until_us != 0 && now_us < o.pause_until_us;
     if (!paused) {
         o.pause_until_us = 0;
     }
-    while (!paused && !o.checking && r.at != run_stage::done && !o.out &&
-           !o.quiet_out && !t.offered && !t.out &&
-           t.result.end == ecuio_talk_end::none) {
+    while (!paused && !reading_codes && !o.checking &&
+           r.at != run_stage::done && !o.out && !o.quiet_out && !t.offered &&
+           !t.out && t.result.end == ecuio_talk_end::none) {
         if (o.resend) {
             resend(o, e, now_us);
             continue;
@@ -237,12 +239,12 @@ inline void take_armed(ecuio_session_t* s, ecuio_request_engine* e,
         e->chans[o->channel].part_written = false;
     } else {
         flash_begin(o->f, *o->p, e->write_max,
-                    o->current.empty() ? nullptr : o->current.data(),
                     o->restore ? o->src.bytes.data() : nullptr);
     }
     o->pause_until_us = 0;
     o->journal_closed = false;
     check_begin(o->k, check_engine_of(e, o->channel), o->channel, false);
+    o->k.stops_moving = o->write;
     o->checking = true;
     o->talk_at = o->channel;
     o->own = own_step::none;
@@ -357,6 +359,8 @@ inline void on_close(ecuio_session_t* s, ecuio_request_engine* e)
     e->operation_hold = false;
     e->closing_quiet = false;
     e->chans[o->channel].run_entry = false;
+    e->chans[o->channel].part_written =
+        e->chans[o->channel].part_written || flash_held_now(*o);
     ecuio_engine_session_returned(e, o->channel);
     if (ecuio_bound_channel* b = ecuio_bound_channel_of(s, o->channel)) {
         drop_word(*b, *o);

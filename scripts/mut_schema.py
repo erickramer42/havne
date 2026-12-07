@@ -394,7 +394,9 @@ def selftest():
         bad += 1
         print(f"FAIL blame {sorted(blamed)}")
     print(f"{len(CASES) + 3 - bad}/{len(CASES) + 3} passed")
-    return 1 if bad else 0
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import mut_lines
+    return 1 if bad else mut_lines.selftest()
 
 
 def main(argv):

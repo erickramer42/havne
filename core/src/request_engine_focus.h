@@ -1,7 +1,7 @@
 // File/layer: core/src/request_engine_focus.h | internal, not ABI-exported;
 //             a part of the request engine, included by
 //             request_engine.h, whose description covers it
-// The focus (ADR-0056 section 2): the parked rows, the counts and the
+// The focus (ADR-0056): the parked rows, the counts and the
 // sweep with its minimum time.
 // C++17, Qt-free, no platform headers.
 // Testing: UNIT: RequestEngineTest, RequestTableTest (test_obd2),
@@ -63,7 +63,7 @@ inline void ecuio_engine_restart_sweeps(ecuio_request_engine* e,
     e->min_sweep_us = min_sweep_us;
 }
 
-/* ADR-0056 section 2: parks every request keep (one byte per table row,
+/* ADR-0056: parks every request keep (one byte per table row,
  * nonzero kept) leaves out and runs the kept ones in the fast class, so
  * the rotation is as short as the picks allow. The walk, the scan,
  * identification, diagnostics, a clear and a request already out are

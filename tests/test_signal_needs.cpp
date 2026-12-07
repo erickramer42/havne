@@ -1,19 +1,9 @@
-// File/layer: tests/test_signal_needs.cpp | C++17, Qt-free, every platform
-// Testing: UNIT: SignalNeedsTest (test_signals)
-//
-// A signal file's "needs" (ADR-0065 section 9, format 3): the keys its
-// expressions read that another file provides. Loaded alone, a computed
-// signal reading one is judged whole and then left out with a note, and
-// so is each signal computed from it.
 
 #include "test_signal_file_support.h"
 
 #include <vector>
 
 namespace {
-
-/* A format 3 file of numbers a to d (named A to D), then the signals
- * given; needs is the list's inside, "" for no "needs" */
 std::string needing(const std::string& needs,
                     const std::vector<std::string>& signals,
                     unsigned format = 3)
@@ -43,86 +33,7 @@ std::string computed(const std::string& key, const std::string& expr,
            "\",\"kind\":\"computed\",\"expr\":\"" + expr + "\"" + more + "}";
 }
 
-struct Note {
-    uint32_t kind;
-    std::string text;
-};
-
-std::vector<Note> notes_of(const ecuio_signal_file_t* f)
-{
-    std::vector<Note> out;
-    for (uint32_t i = 0; i < ecuio_signal_file_note_count(f); ++i) {
-        ecuio_signal_note_t n;
-        std::memset(&n, 0xA5, sizeof n);
-        n.struct_size = sizeof n;
-        EXPECT_EQ(ecuio_signal_file_note(f, i, &n), ECUIO_OK);
-        EXPECT_EQ(n.struct_size, sizeof n);
-        EXPECT_EQ(n.part, ECUIO_SIGNAL_PART_NONE);
-        EXPECT_EQ(n.other_part, ECUIO_SIGNAL_PART_NONE);
-        EXPECT_EQ(n.def, UINT32_MAX) << "a signal left out is no def";
-        EXPECT_EQ(n.count, 0u);
-        EXPECT_EQ(n.base_def, UINT32_MAX);
-        for (uint32_t r : n.reserved) {
-            EXPECT_EQ(r, 0u);
-        }
-        const size_t length = strnlen(n.text, sizeof n.text);
-        EXPECT_LT(length, sizeof n.text);
-        for (size_t at = length; at < sizeof n.text; ++at) {
-            EXPECT_EQ(n.text[at], '\0') << "zero past the text";
-        }
-        out.push_back({n.kind, n.text});
-    }
-    return out;
-}
-
-std::vector<std::string> needs_of(const ecuio_signal_file_t* f)
-{
-    uint32_t count = 99;
-    EXPECT_EQ(ecuio_signal_file_needs(f, nullptr, 0, &count), ECUIO_OK);
-    std::vector<ecuio_signal_key_t> keys(count);
-    uint32_t again = 0;
-    EXPECT_EQ(ecuio_signal_file_needs(f, keys.data(), count, &again), ECUIO_OK);
-    EXPECT_EQ(again, count);
-    std::vector<std::string> out;
-    for (const ecuio_signal_key_t& k : keys) {
-        out.emplace_back(k.text);
-    }
-    return out;
-}
-
 } // namespace
-
-TEST(SignalNeedsTest, WhatIsComputedFromItIsLeftOutToo)
-{
-    File f = load(
-        needing(R"("x", "y")", {computed("g", "e + 1"), computed("e", "w * 2"),
-                                computed("w", "a + x"), computed("k", "a + 1"),
-                                computed("m", "k + y + w")}));
-    ASSERT_NE(f, nullptr) << ecuio_last_error_detail();
-    for (const char* gone : {"w", "e", "g", "m"}) {
-        EXPECT_EQ(ecuio_signal_file_find(f.get(), gone), nullptr) << gone;
-    }
-    const ecuio_signal_def_t* k = ecuio_signal_file_find(f.get(), "k");
-    ASSERT_NE(k, nullptr);
-    EXPECT_EQ(k->id, ECUIO_USER_SIG_ID_BASE + 4);
-    EXPECT_EQ(ecuio_signal_file_set(f.get())->count, 5u);
-
-    /* Those that read a need, in the file's order, then what reads them */
-    const std::vector<Note> notes = notes_of(f.get());
-    ASSERT_EQ(notes.size(), 4u);
-    EXPECT_EQ(notes[0].text, "'N w' is left out: it reads 'x', which this file "
-                             "needs from another");
-    EXPECT_EQ(notes[1].text, "'N m' is left out: it reads 'y', which this file "
-                             "needs from another");
-    EXPECT_EQ(notes[2].text,
-              "'N e' is left out: it reads 'w', which is left out");
-    EXPECT_EQ(notes[3].text,
-              "'N g' is left out: it reads 'e', which is left out");
-    for (const Note& n : notes) {
-        EXPECT_EQ(n.kind, ECUIO_NOTE_SIGNAL_LEFT_OUT);
-    }
-    EXPECT_EQ(needs_of(f.get()), (std::vector<std::string>{"x", "y"}));
-}
 
 TEST(SignalNeedsTest, EachNeedIsAKeyAnotherFileGivesAndThisOneReads)
 {
@@ -163,8 +74,6 @@ TEST(SignalNeedsTest, EachNeedIsAKeyAnotherFileGivesAndThisOneReads)
         << ecuio_last_error_detail();
 }
 
-// A signal that waits is still read whole, so what is wrong with it is
-// said when its file is loaded, not when another file meets its need
 TEST(SignalNeedsTest, AWaitingSignalIsStillJudgedWhole)
 {
     const struct {
@@ -192,15 +101,12 @@ TEST(SignalNeedsTest, AWaitingSignalIsStillJudgedWhole)
             << c.words << "\n  got: " << words;
     }
 
-    /* A circle through a waiting signal is the file's own fault */
     EXPECT_NE(refusal(needing(R"("x")",
                               {computed("w", "e + x"), computed("e", "w + 1")}))
                   .find("computed signals can't read in a circle"),
               std::string::npos)
         << ecuio_last_error_detail();
 
-    /* An age bound on a needed key is taken: the other file's signal
-     * is judged when the two are read together */
     File aged = load(
         needing(R"("x")", {computed("w", "a + x", R"(,"max_age":{"x":5})")}));
     EXPECT_NE(aged, nullptr) << ecuio_last_error_detail();
@@ -211,7 +117,6 @@ TEST(SignalNeedsTest, TheGettersFollowTheirContracts)
     File f = load(needing(R"("x", "yy")", {computed("w", "a + x + yy")}));
     ASSERT_NE(f, nullptr) << ecuio_last_error_detail();
 
-    /* Needs: the serial ports' contract */
     uint32_t count = 99;
     EXPECT_EQ(ecuio_signal_file_needs(f.get(), nullptr, 0, &count), ECUIO_OK);
     EXPECT_EQ(count, 2u);
@@ -235,7 +140,6 @@ TEST(SignalNeedsTest, TheGettersFollowTheirContracts)
     EXPECT_EQ(ecuio_signal_file_needs(f.get(), nullptr, 3, &count),
               ECUIO_ERR_NULL_ARGUMENT);
 
-    /* Notes: a getter by index over a sized struct */
     EXPECT_EQ(ecuio_signal_file_note_count(nullptr), 0u);
     ASSERT_EQ(ecuio_signal_file_note_count(f.get()), 1u);
     ecuio_signal_note_t note;

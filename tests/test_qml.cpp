@@ -1,5 +1,3 @@
-// File/layer: tests/test_qml.cpp | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.<name>, one per tests/qml/tst_*.qml (test_qml)
 
 #include <QCoreApplication>
 #include <QCryptographicHash>
@@ -44,7 +42,6 @@
 #include "refusing_network.h"
 #include "recordingview.h"
 #include "storemigration.h"
-#include "windowtheme.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -75,8 +72,6 @@
 Q_IMPORT_QML_PLUGIN(AppPlugin)
 
 QT_BEGIN_NAMESPACE
-// QtGui's hook for a test's mouse event with a timestamp of its own, the
-// one QTest's clicks go through (qtestmouse.h)
 Q_GUI_EXPORT void qt_handleMouseEvent(QWindow* window, const QPointF& local,
                                       const QPointF& global,
                                       Qt::MouseButtons state,
@@ -86,19 +81,12 @@ Q_GUI_EXPORT void qt_handleMouseEvent(QWindow* window, const QPointF& local,
 QT_END_NAMESPACE
 
 namespace {
-
-// Test-only helpers, as the AppTest module's Harness singleton
 class Harness : public QObject
 {
     Q_OBJECT
-    // The fake vendor DLL for a j2534:// URI; empty where there is none
-    // (off Windows)
     Q_PROPERTY(QString fakeDllPath READ fakeDllPath CONSTANT)
-    // The directory of the scrubbed recordings replay:// plays
     Q_PROPERTY(QString replayFixtures READ replayFixtures CONSTANT)
-    // The directory of the recordings the Recordings page opens (ADR-0049)
     Q_PROPERTY(QString recordingFixtures READ recordingFixtures CONSTANT)
-    // The synthetic OBDb set (tests/fixtures/obdb), as a picker's URL
     Q_PROPERTY(QUrl obdbFixture READ obdbFixture CONSTANT)
 
 public:
@@ -108,9 +96,6 @@ public:
         return QString::fromStdString(ECUIO_RECORDING_FIXTURES);
     }
 
-    // The shared layout corpus (tests/data/layouts, which havne-cli's
-    // test_cli runs too): each case's name, and a case's file as a URL
-    // (ext "json" for the layout, "expect.json" for its verdicts)
     Q_INVOKABLE QStringList layoutCases() const
     {
         QStringList names;
@@ -142,9 +127,6 @@ public:
 #endif
     }
 
-    // Arms one of the fake's knobs (ECUIO_FAKE_*) in the OS environment,
-    // which the surrogate child inherits at the next connect's spawn.
-    // clearFakeKnobs() removes every knob armed.
     Q_INVOKABLE void armFakeKnob(const QString& name, const QString& value)
     {
 #ifdef _WIN32
@@ -156,12 +138,6 @@ public:
 #endif
     }
 
-    // Registers the mock's set with every def renamed ("Renamed RPM", ...)
-    // as a profile, and returns its name ("" if refused): a set registered
-    // without a signal file, whose rows have no ADR-0057 refs, so no
-    // Dashboard gauge binds them though they carry the mock's IDs. The
-    // registry keeps the set's pointer, so it lives as long as the
-    // process.
     Q_INVOKABLE QString registerRenamedMock()
     {
         static std::vector<ecuio_signal_def_t> defs;
@@ -170,7 +146,6 @@ public:
             const ecuio_signal_set_t* mock = ecuio_mock_signal_set();
             defs.assign(mock->defs, mock->defs + mock->count);
             for (ecuio_signal_def_t& d : defs) {
-                /* Room for the whole text, then cut to the field */
                 char name[sizeof d.name + 8];
                 std::snprintf(name, sizeof name, "Renamed %s", d.name);
                 std::memcpy(d.name, name, sizeof d.name - 1);
@@ -184,9 +159,6 @@ public:
                    : QString();
     }
 
-    // A click (a tap with touch) at (x, y) stamped stampMs, its release a
-    // millisecond later, delivered at once: two stamped close can arrive a
-    // slow frame apart, as a phone's taps do
     Q_INVOKABLE void clickStamped(QQuickItem* item, qreal x, qreal y,
                                   int stampMs, bool touch = false)
     {
@@ -214,23 +186,18 @@ public:
                             stampMs + 1);
     }
 
-    // The system's Back key, into a window as Android sends it (a keyClick
-    // goes to the test's window); true when something in QML took it
-    Q_INVOKABLE bool pressBack(QObject* window, bool autoRepeat = false)
+    Q_INVOKABLE bool pressBack(QObject* window)
     {
         auto* target = qobject_cast<QWindow*>(window);
         if (!target)
             return false;
-        QKeyEvent press(QEvent::KeyPress, Qt::Key_Back, Qt::NoModifier,
-                        QString(), autoRepeat);
+        QKeyEvent press(QEvent::KeyPress, Qt::Key_Back, Qt::NoModifier);
         QCoreApplication::sendEvent(target, &press);
         QKeyEvent release(QEvent::KeyRelease, Qt::Key_Back, Qt::NoModifier);
         QCoreApplication::sendEvent(target, &release);
         return press.isAccepted();
     }
 
-    // An Export panel's exporter (its "exporter" child) holds each worker it
-    // starts at core's first ask up to ms, as a long export would; 0 ends it
     Q_INVOKABLE void holdExports(QObject* exporter, int ms)
     {
         if (auto* e = qobject_cast<RecordingExport*>(exporter)) {
@@ -240,15 +207,12 @@ public:
                                  ms);
         }
     }
-    // The workers that exporter has held so far; -1 for anything else
     Q_INVOKABLE int heldExports(QObject* exporter) const
     {
         const auto* e = qobject_cast<RecordingExport*>(exporter);
         return e != nullptr ? e->heldForTesting() : -1;
     }
 
-    // The importer (Bridge.recordingImport) can't start its worker thread
-    // while on, as a system out of threads
     Q_INVOKABLE void failImportThreads(QObject* importer, bool on)
     {
         if (auto* i = qobject_cast<RecordingImport*>(importer)) {
@@ -256,9 +220,6 @@ public:
         }
     }
 
-    // A page's RecordingView (its "recordingView" or "compareView" child)
-    // can't start its asks' task while on: every ask is refused with 0.
-    // False for anything else
     Q_INVOKABLE bool refuseViewAsks(QObject* view, bool on)
     {
         auto* v = qobject_cast<RecordingView*>(view);
@@ -267,8 +228,6 @@ public:
         }
         return v != nullptr;
     }
-    // The view's asks' task runs out of memory at each column means ask
-    // while on. False for anything else
     Q_INVOKABLE bool loseViewMeans(QObject* view, bool on)
     {
         auto* v = qobject_cast<RecordingView*>(view);
@@ -278,8 +237,6 @@ public:
         return v != nullptr;
     }
 
-    // The importer's next imports wait this long, or until a cancel,
-    // before core's call (0: no wait)
     Q_INVOKABLE void holdImports(QObject* importer, int ms)
     {
         if (auto* i = qobject_cast<RecordingImport*>(importer)) {
@@ -287,22 +244,6 @@ public:
         }
     }
 
-    // The color scheme (Qt::ColorScheme as an int: 1 Light, 2 Dark) a
-    // WindowTheme sets on a real window that follows theme, as main() makes
-    // one; the platform's own scheme is put back after
-    Q_INVOKABLE int colorSchemeFollowing(QObject* theme)
-    {
-        QQuickWindow window;
-        const WindowTheme follower(theme, &window);
-        const int scheme =
-            static_cast<int>(QGuiApplication::styleHints()->colorScheme());
-        QGuiApplication::styleHints()->setColorScheme(Qt::ColorScheme::Unknown);
-        return scheme;
-    }
-
-    // The saved condition file written as text and read again as at the
-    // start: core's refusal of it is the bridge's conditionsProblem. False
-    // when it can't be written
     Q_INVOKABLE bool writeSavedConditions(const QString& text)
     {
         QFile f(ConditionStore::path());
@@ -315,16 +256,17 @@ public:
         return true;
     }
 
-    // The running recording's next write fails, as on a full disk
     Q_INVOKABLE void failRecordingWrites()
     {
         ecuio_recorder_test_fail_writes(
             BridgeSingleton::instance->recorderForTesting());
     }
 
-    // The rows named marked unasked, as the bridge marks them from core's
-    // list on a session that asks (the mock asks nothing, so its list
-    // stays empty and the bridge leaves the marks alone)
+    Q_INVOKABLE void ageValues(int ms)
+    {
+        BridgeSingleton::instance->signalModel()->ageValuesForTesting(ms);
+    }
+
     Q_INVOKABLE void markUnasked(const QStringList& names)
     {
         SignalListModel* model = BridgeSingleton::instance->signalModel();
@@ -340,20 +282,16 @@ public:
         model->applyUnasked(ids);
     }
 
-    // What the engines' URL interceptor has emptied so far
     Q_INVOKABLE int urlsRefused() const
     {
         return RefusingUrlInterceptor::refused();
     }
 
-    // Whether the engines' network manager lets a request for the URL go on
     Q_INVOKABLE bool networkStays(const QUrl& url) const
     {
         return RefusingNetworkManager::stays(url);
     }
 
-    // The interceptor's answer for a URL of the named kind: "string" (an
-    // Image's source), "qml", "js" or "qmldir"
     Q_INVOKABLE QUrl intercepted(const QUrl& url, const QString& kind) const
     {
         RefusingUrlInterceptor interceptor;
@@ -372,8 +310,6 @@ public:
         return RefusingUrlInterceptor::names_another_host(url);
     }
 
-    // A file of text in a scratch folder of the harness's own, as a URL a
-    // file dialog would give; an empty URL when it can't be written
     Q_INVOKABLE QUrl writeScratchFile(const QString& name, const QString& text)
     {
         QFile f(m_scratch.path() + QLatin1Char('/') + name);
@@ -384,10 +320,6 @@ public:
         return QUrl::fromLocalFile(f.fileName());
     }
 
-    // A recording folder of the harness's own holding frames.csv alone (and
-    // the events.log that names its format): rows frames, the nth at
-    // (n + 1) * stepUs microseconds, the folder's path, "" when it can't be
-    // written
     Q_INVOKABLE QString writeFramesRecording(const QString& name, int rows,
                                              int stepUs)
     {
@@ -426,7 +358,6 @@ public:
         return folder;
     }
 
-    // A file's text, as a Save wrote it: "" when it can't be read
     Q_INVOKABLE QString readScratchFile(const QUrl& url) const
     {
         QFile f(url.toLocalFile());
@@ -434,10 +365,6 @@ public:
                                            : QString();
     }
 
-    // A made-up logger's CSV (tests/fixtures/import/csv/<logger>) imported
-    // by its column map into the recordings folder the page lists, as
-    // havne-cli import csv makes one (ADR-0054's appendix "the CSV import
-    // as built"), named name: the folder, "" when the import is refused
     Q_INVOKABLE QString importCsvFixture(const QString& logger,
                                          const QString& name)
     {
@@ -460,9 +387,6 @@ public:
         return ecuio_import(&o, &r) == ECUIO_OK ? folder : QString();
     }
 
-    // The repository's example plugin, packed as a phone imports it
-    // (tests/packed_plugin.h), written as a scratch file named name: its
-    // URL, empty when it can't be; version replaces its own when given
     Q_INVOKABLE QUrl writeExamplePlugin(const QString& name,
                                         const QString& version = QString())
     {
@@ -472,13 +396,11 @@ public:
                    : writeScratchFile(name, QString::fromUtf8(bytes));
     }
 
-    // The first plugin format this Havne doesn't read
     Q_INVOKABLE int pluginFormatPast() const
     {
         return ECUIO_PLUGIN_FORMAT_MAX + 1;
     }
 
-    // The plugin store's copies, by file name
     Q_INVOKABLE QStringList storedPlugins() const
     {
         return QDir(PluginStore::root())
@@ -486,10 +408,6 @@ public:
                        QDir::Name);
     }
 
-    // The vehicle book's corpus (tests/data/vehiclebook), the contract
-    // between the migration and VehicleBook's reader: each case's name,
-    // and a case's text, ext "json" the earlier format's and
-    // "expect.json" format 2's
     Q_INVOKABLE QStringList vehicleBookCases() const
     {
         QStringList out;
@@ -511,9 +429,6 @@ public:
                                            : QString();
     }
 
-    // A signal file the store's move left behind, kept as the move keeps
-    // one (under StoreMigration::unmigratedRoot, named by its hash): true
-    // when written. keptUnmigrated lists the hashes kept
     Q_INVOKABLE bool keepUnmigrated(const QString& sha, const QString& text)
     {
         QDir().mkpath(StoreMigration::unmigratedRoot());
@@ -527,7 +442,6 @@ public:
         return StoreMigration::unmigrated();
     }
 
-    // The activity lines the store's move gave at this run's start
     Q_INVOKABLE QStringList storesMoved() const { return m_storesMoved; }
     void setStoresMoved(const QStringList& lines) { m_storesMoved = lines; }
 
@@ -541,13 +455,8 @@ public:
         m_armed.clear();
     }
 
-    // Whether this tree builds havne-cli (none: its emulator's cases skip)
     Q_INVOKABLE bool hasHavneCli() const { return !havneCli().isEmpty(); }
 
-    // An ELM327 adapter on loopback: havne-cli's emulator (ADR-0055) over
-    // the simulated car's canned values, so a connect is kept on every
-    // platform. Returns its elm327:// URI, or "" with emulatorWhy() saying
-    // why; one at a time, stopped by stopElm327Emulator() or the harness.
     Q_INVOKABLE QString startElm327Emulator()
     {
         stopElm327Emulator();
@@ -565,7 +474,6 @@ public:
                            QStringLiteral("mock://emu?values=canned"),
                            QStringLiteral("--elm327"), QStringLiteral("tcp:0"),
                            QStringLiteral("--seconds"), QStringLiteral("120")});
-        // Its elm327 line names the port the system picked
         QElapsedTimer waited;
         waited.start();
         QString uri;
@@ -604,8 +512,6 @@ public:
     }
     Q_INVOKABLE QString emulatorWhy() const { return m_emulatorWhy; }
 
-    // A listener on the loopback that counts what connects: a case proves
-    // the engine opened no connection by this count, not by a timeout
     Q_INVOKABLE int startListener()
     {
         if (m_listener == nullptr) {
@@ -628,9 +534,6 @@ public:
         return m_listenerConnections;
     }
 
-    // How many of the emulator's client lines carried this event
-    // (connected, closed, refused): it serves one host at a time, so a
-    // case waits for a closed before the next connect
     Q_INVOKABLE int emulatorClients(const QString& event) const
     {
         return m_clientEvents.value(event);
@@ -647,12 +550,9 @@ public:
         m_clientEvents.clear();
     }
 
-    // The folder the bridge lists recordings from (Setup's scratch one)
     void setRecordingsRoot(const QString& root) { m_recordingsRoot = root; }
 
 private:
-    // A cold first spawn on a loaded CI runner (Defender, Gatekeeper) can
-    // pass 10 s; a pass returns on the first line
     static constexpr qint64 kEmulatorStartMs = 30000;
 
     static QString havneCli()
@@ -661,8 +561,6 @@ private:
         return path != nullptr ? QString::fromUtf8(path) : QString();
     }
 
-    // Why the emulator gave no port line: still running, never started,
-    // or gone (a usage exit 2 writes no error line)
     QString emulatorStartFailure() const
     {
         if (m_emulator->state() != QProcess::NotRunning) {
@@ -707,10 +605,6 @@ private:
     QHash<QString, int> m_clientEvents;
 };
 
-// The corpus's two vehicles as an older Havne left them, in the settings
-// folder a run starts from: the three signal files by the SHA-256 of
-// their bytes, the earlier format's book, the saved addresses and the
-// example plugin one vehicle picked
 void stageOldStores(const QString& settingsDir)
 {
     const QDir from(QString::fromStdString(ECUIO_VEHICLEBOOK_CORPUS + "/signals"));
@@ -748,10 +642,6 @@ void stageOldStores(const QString& settingsDir)
     (void)store.import(packed_plugin::example());
 }
 
-// The example plugin's kept copy as a Havne past this one's format would
-// have left it: named by its own hash, a format core no longer loads. The
-// store reads its copies once, at its first list, so this runs before the
-// bridge is made
 void stageUnloadablePluginCopy()
 {
     QByteArray bytes = packed_plugin::example();
@@ -768,8 +658,6 @@ void stageUnloadablePluginCopy()
     }
 }
 
-// The relay's adapter as main() makes it on the phone, opening at once:
-// with it the relay is available, and Settings shows its box
 class OpenAdapter : public RelayAdapter
 {
 public:
@@ -785,21 +673,15 @@ class Setup : public QObject
 public:
     Setup()
     {
-        // Constructed before the test run starts. With no console (ctest,
-        // a pipe), Qt on Windows sends warnings and the test log to the
-        // debugger instead, and a failure would print nothing.
         if (!qEnvironmentVariableIsSet("QT_FORCE_STDERR_LOGGING")) {
             qputenv("QT_FORCE_STDERR_LOGGING", "1");
         }
-        // Whole collections, as main() sets them: Qt 6.12's incremental
-        // collector can crash sweeping a QVariantMap's JS wrapper
         if (!qEnvironmentVariableIsSet("QV4_GC_TIMELIMIT")) {
             qputenv("QV4_GC_TIMELIMIT", "0");
         }
     }
 
 public slots:
-    // Every engine the tests make has main()'s network manager
     void qmlEngineAvailable(QQmlEngine* engine)
     {
         engine->setNetworkAccessManagerFactory(&m_networkFactory);
@@ -808,24 +690,15 @@ public slots:
 
     void applicationAvailable()
     {
-        // HAVNE_TEST_LOCALE (for example "C") runs a file under that locale, as CI
-        // does; the readouts group digits with the default locale
         if (qEnvironmentVariableIsSet("HAVNE_TEST_LOCALE")) {
             QLocale::setDefault(QLocale(qEnvironmentVariable("HAVNE_TEST_LOCALE")));
         }
-        // Main.qml stores its zoom with Settings; here that goes to a
-        // scratch ini file, never the user's Havne settings
         QCoreApplication::setOrganizationName(QStringLiteral("Havne"));
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, m_settingsDir.path());
-        // The plugin store there too (PluginStore::root), as
-        // HAVNE_SETTINGS_DIR puts a second instance's
         qputenv("HAVNE_SETTINGS_DIR", m_settingsDir.path().toUtf8());
         QQuickStyle::setStyle(QStringLiteral("Basic"));   // as main() sets it
 
-        // A run of tst_storemove.qml starts where an older Havne left
-        // off: the store reads its mark once, so nothing can be staged
-        // after the move below
         const QStringList args = QCoreApplication::arguments();
         const bool staged =
             std::any_of(args.begin(), args.end(), [](const QString& a) {
@@ -841,13 +714,10 @@ public slots:
         }
 
         m_bridge = std::make_unique<SessionBridge>();
-        // As main() does, before any page reads the vehicle book
         {
             QSettings preferences;
             m_harness.setStoresMoved(m_bridge->migrateStores(preferences));
         }
-        // Settings lists the recordings: here an empty scratch folder,
-        // never the user's Documents
         m_bridge->setRecordingsRootForTesting(m_recordingsDir.path());
         m_harness.setRecordingsRoot(m_recordingsDir.path());
         BridgeSingleton::instance = m_bridge.get();
@@ -856,7 +726,6 @@ public slots:
             [bridge](const ecuio_signal_set_t* set) {
                 return bridge->signalFileTextOfSet(set);
             });
-        // As main() wires it: a bt: URI is refused before core is asked
         m_bluetooth = std::make_unique<BluetoothDevices>();
         BluetoothDevices::instance = m_bluetooth.get();
         m_bluetooth->attachTo(m_bridge.get());

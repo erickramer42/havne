@@ -8,7 +8,7 @@ import pytest
 
 import havne
 
-from conftest import Emulator, havne_cli, until
+from conftest import Emulator, havne_cli, skip_or_fail, until
 
 FLASH = "flash-code"
 WORDS = {"parked": True, "battery_support": True, "may_unlock": True}
@@ -18,8 +18,10 @@ WRITER = os.environ.get("HAVNE_WRITE_FIXTURE", "")
 
 @pytest.fixture
 def kit(tmp_path, monkeypatch):
-    if not FAKE or not WRITER:
-        pytest.skip("no fake J2534 DLL or cli_write_fixture (HAVNE_WRITE_FIXTURE)")
+    if not FAKE:
+        pytest.skip("no fake J2534 DLL: Windows' alone")
+    if not WRITER:
+        skip_or_fail("no cli_write_fixture (HAVNE_WRITE_FIXTURE)")
     folder = tmp_path / "backups"
     folder.mkdir()
     plugin, raw = tmp_path / "flash.json", tmp_path / "image.bin"
@@ -54,27 +56,24 @@ def fake(kit, flash="1", **knobs):
 
 
 RUNS = [
-    ("flash", lambda s, k: s.flash(FLASH, k["folder"], k["current"], **WORDS), 0),
-    ("restore", lambda s, k: s.restore(FLASH, k["folder"], k["copy"], current=k["current"],
-                                       **WORDS), havne.c.ECUIO_OPERATION_CHECK_COPY_OTHER_VERSION),
+    ("flash", lambda s, k: s.flash(FLASH, k["folder"], own_restore=True, **WORDS), 0),
+    ("restore", lambda s, k: s.restore(FLASH, k["folder"], k["copy"], **WORDS),
+     havne.c.ECUIO_OPERATION_CHECK_COPY_OTHER_VERSION),
 ]
 
 
 @pytest.mark.parametrize("what, start, checks", RUNS, ids=[r[0] for r in RUNS])
-def test_a_run_writes_only_the_sectors_that_differ_from_the_current_copy(kit, what, start,
-                                                                         checks):
+def test_a_run_writes_every_sector(kit, what, start, checks):
     with fake(kit) as s:
         run = start(s, kit).wait(60)
-        assert (run.end, run.sectors, run.sectors_done) == ("written", 1, 1), run.words
+        assert (run.end, run.sectors, run.sectors_done) == ("written", 2, 2), run.words
         assert run.checks & havne.c.ECUIO_OPERATION_CHECK_COPY_OTHER_VERSION == checks
         assert [r.state for r in s.recoveries()] == ["none"]
 
 
 CONFIRMATIONS = [
     ("parked", dict(WORDS, parked=False, own_restore=True), "parked"),
-    ("battery support", dict(WORDS, battery_support=False, own_restore=True), "battery"),
     ("the unlock", dict(WORDS, may_unlock=False, own_restore=True), "start it with the unlock allowed"),
-    ("an own restore", WORDS, "copy its memory first, or confirm your own restore"),
 ]
 
 
@@ -106,15 +105,28 @@ def test_a_flash_on_the_own_restore_file_warns_on_a_car_link(kit):
         assert (mine.end, mine.sectors) == ("written", 2), mine.words
 
 
-def test_a_stopped_flash_holds_the_module_and_names_its_copy_until_recovered(kit):
+def test_the_own_file_warning_waits_for_core_to_accept_the_start(kit, tmp_path):
+    with fake(kit) as s, warnings.catch_warnings():
+        warnings.simplefilter("error")
+        with pytest.raises(havne.Error):
+            s.flash(FLASH, kit["folder"], own_restore=tmp_path / "missing.bin", **WORDS)
+        with pytest.raises(havne.Error):
+            s.flash(FLASH, kit["folder"], own_restore=kit["raw"], parked=False,
+                    battery_support=True, may_unlock=True)
+
+
+def test_a_stopped_flash_holds_the_module_until_recovered(kit):
     with fake(kit, "silent") as s:
-        stopped = s.flash(FLASH, kit["folder"], kit["current"], **WORDS).wait(60)
+        stopped = s.flash(FLASH, kit["folder"], own_restore=True, **WORDS).wait(60)
         assert stopped.end == "recovery_needed", stopped.words
     with fake(kit) as s:
         held = s.recoveries()[0]
-        assert (held.state, held.image) == ("needed", kit["current"]), held
-        assert held.flags & havne.c.ECUIO_RECOVERY_COPY_PINNED
-        recovered = s.recover(FLASH, kit["folder"], kit["current"], **WORDS).wait(60)
+        assert (held.state, held.image) == ("needed", ""), held
+        assert held.flags & havne.c.ECUIO_RECOVERY_OWN_RESTORE
+        with pytest.raises(havne.Error) as flashed:
+            s.flash(FLASH, kit["folder"], own_restore=True, **WORDS)
+        assert flashed.value.name == "IN_USE", flashed.value.detail
+        recovered = s.recover(FLASH, kit["folder"], **WORDS).wait(60)
         assert recovered.end == "recovered", recovered.words
         assert s.recoveries()[0].state == "recovered"
 
@@ -148,7 +160,7 @@ def test_a_cancel_never_cuts_a_write(kit, what, phase, refusal, end, sectors):
 def test_a_dump_saves_a_copy_its_clear_confirmed_and_cancel_asks_the_run_to_stop(tmp_path):
     writer = os.environ.get("HAVNE_DUMP_FIXTURE")
     if not writer:
-        pytest.skip("no cli_dump_fixture (HAVNE_DUMP_FIXTURE)")
+        skip_or_fail("no cli_dump_fixture (HAVNE_DUMP_FIXTURE)")
     havne_cli()
     plain = tmp_path / "plain.json"
     assert subprocess.run([writer, str(plain), str(tmp_path / "k.json"),
@@ -173,11 +185,40 @@ def test_a_dump_saves_a_copy_its_clear_confirmed_and_cancel_asks_the_run_to_stop
                 s.dump("copy", folder, parked=True, may_unlock=True)
             assert "confirm the clear first" in unconfirmed.value.detail
             words = {"parked": True, "may_unlock": True, "may_clear": True}
-            saved = s.dump("copy", folder, **words).wait(60)
+            dump = s.dump("copy", folder, **words)
+            saved = dump.wait(60)
             assert saved.end == "saved" and (folder / saved.name).is_file(), saved.words
+            assert dump.codes() == [], saved.words
             run = s.dump("copy", folder, **words)
             run.cancel()
             assert run.wait(60).end == "canceled"
     finally:
         emu.close()
     assert sorted(os.listdir(folder)) == [saved.name]
+
+
+def test_a_caused_code_reads_as_havne_cli_writes_it(monkeypatch):
+    from havne import _ecuio as e, _operation
+
+    codes = [(e.ECUIO_OPERATION_CODE_LEFT, e.ECUIO_OPERATION_CODE_CLEAR_UNKNOWN),
+             (e.ECUIO_OPERATION_CODE_SILENT_AFTER, 0)]
+
+    class Core:
+        def ecuio_session_get_operation(self, handle, state):
+            state._obj.codes = len(codes)
+            return e.ECUIO_OK
+
+        def ecuio_session_get_operation_code(self, handle, i, code):
+            c = code._obj
+            c.rx, c.dtc, c.status = 0x608, 0xC12187, 9
+            c.outcome, c.flags = codes[i]
+            return e.ECUIO_OK
+
+    class Owner:
+        def _handle(self):
+            return None
+
+    monkeypatch.setattr(_operation, "lib", Core())
+    assert _operation.Operation(Owner()).codes() == [
+        havne.OperationCode(0x608, "U0121-87", "left", False, 9, True),
+        havne.OperationCode(0x608, None, "not_read_after", False, 9, False)]

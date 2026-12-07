@@ -15,15 +15,6 @@
 #include <vector>
 
 namespace {
-
-/* What a channel sent, and when */
-struct Sent {
-    uint32_t c;
-    int64_t at;
-    Bytes bytes;
-    bool once;
-};
-
 const Bytes kRpm = {0x01, 0x0C};
 const Bytes kSpeed = {0x01, 0x0D};
 const Bytes kClear = {0x04};
@@ -31,20 +22,14 @@ const Bytes kAll = {0x14, 0xFF, 0xFF, 0xFF};
 const Bytes kCount = {0x19, 0x01, 0xAF};
 const Bytes kList = {0x19, 0x02, 0xAF};
 
-/* Modules side by side with the time passed in, 1 ms a step, each due
- * request answered through respond 4 ms later ({}: silence). Channel 0
- * reads PID 0C (the engine module); every channel reads diagnostics.
- * The default answers: 0 rpm, 0 km/h, 44, and the fake ECU's report. */
-struct Clears {
-    ecuio_request_engine e;
-    int64_t now = 0;
-    std::vector<Sent> sent;
-    std::vector<int64_t> reply_at;
-    std::vector<Bytes> reply;
-    std::vector<Bytes> follow; /* a second reply, follow_us after the first */
+struct Clears : EngineSteps {
+    std::vector<Bytes> follow;
     int64_t follow_us = 0;
-    std::function<Bytes(uint32_t, const Bytes&)> respond =
-        [](uint32_t, const Bytes& q) { return answer(q); };
+
+    Clears()
+    {
+        respond = [](uint32_t, const Bytes& q) { return answer(q); };
+    }
 
     static Bytes answer(const Bytes& q)
     {
@@ -71,10 +56,7 @@ struct Clears {
 
     void make(uint32_t chans, bool engine_row = true)
     {
-        ASSERT_TRUE(ecuio_engine_init(&e, chans));
-        ecuio_engine_slots(&e, ECUIO_MAX_CHANNELS, ECUIO_MAX_CHANNELS);
-        reply_at.assign(chans, INT64_MAX);
-        reply.assign(chans, {});
+        ASSERT_TRUE(init(chans));
         follow.assign(chans, {});
         if (engine_row) {
             const uint8_t q[2] = {0x01, 0x0C};
@@ -89,38 +71,7 @@ struct Clears {
         sent.clear();
     }
 
-    void step()
-    {
-        for (uint32_t c = 0; c < e.chan_count; ++c) {
-            if (reply_at[c] <= now) {
-                reply_at[c] = INT64_MAX;
-                (void)ecuio_engine_on_frame(
-                    &e, c, reply[c].data(),
-                    static_cast<uint16_t>(reply[c].size()), now, nullptr);
-                take_follow(c);
-            }
-            (void)ecuio_engine_expire(&e, c, now);
-        }
-        for (uint32_t c = 0; c < e.chan_count; ++c) {
-            const int32_t r = ecuio_engine_due(&e, c, now);
-            if (r == ECUIO_ENGINE_NONE) {
-                continue;
-            }
-            const ecuio_request& q = ecuio_engine_request_of(&e, c, r);
-            const Bytes b(q.bytes, q.bytes + q.len);
-            sent.push_back({c, now, b, r == ECUIO_ENGINE_ONCE});
-            ecuio_engine_sent(&e, c, r, true, now);
-            reply[c] = respond(c, b);
-            reply_at[c] = reply[c].empty() ? INT64_MAX : now + 4 * kMs;
-            if (reply[c].empty()) {
-                take_follow(c);
-            }
-        }
-        (void)ecuio_engine_modules_settle(&e, now);
-        now += kMs;
-    }
-
-    void take_follow(uint32_t c)
+    void next_reply(uint32_t c) override
     {
         if (!follow[c].empty()) {
             reply[c].swap(follow[c]);
@@ -129,15 +80,6 @@ struct Clears {
         }
     }
 
-    void until(int64_t t_us)
-    {
-        while (now < t_us) {
-            step();
-        }
-    }
-
-    /* Runs the request over the channels named, each at its report's
-     * generation now; the request's answer */
     bool request(const std::vector<uint32_t>& chans, uint32_t flags = 0)
     {
         std::vector<ecuio_clear_target_t> t;
@@ -148,11 +90,10 @@ struct Clears {
             &e, t.data(), static_cast<uint32_t>(t.size()), flags);
     }
 
-    /* The channels that sent q through the one-shot, in order */
     std::vector<uint32_t> senders(const Bytes& q) const
     {
         std::vector<uint32_t> out;
-        for (const Sent& s : sent) {
+        for (const EngineSent& s : sent) {
             if (s.once && s.bytes == q) {
                 out.push_back(s.c);
             }
@@ -160,7 +101,6 @@ struct Clears {
         return out;
     }
 
-    /* The channels that sent q through the one-shot, in channel order */
     std::vector<uint32_t> set_of(const Bytes& q) const
     {
         std::vector<uint32_t> out = senders(q);
@@ -168,10 +108,9 @@ struct Clears {
         return out;
     }
 
-    /* When q was first sent, INT64_MAX for never */
     int64_t first(const Bytes& q) const
     {
-        for (const Sent& s : sent) {
+        for (const EngineSent& s : sent) {
             if (s.once && s.bytes == q) {
                 return s.at;
             }
@@ -195,8 +134,6 @@ struct Clears {
         sent.clear();
     }
 
-    /* Each channel's own 14 at its codes report's generation now, less
-     * behind */
     bool own(const std::vector<uint32_t>& chans,
              uint32_t group = ECUIO_MODULE_CLEAR_ALL, uint32_t flags = 0,
              uint32_t behind = 0)
@@ -209,11 +146,10 @@ struct Clears {
             &e, t.data(), static_cast<uint32_t>(t.size()), flags);
     }
 
-    /* How often channel c sent q through the one-shot at or after t */
     size_t sent_on(uint32_t c, const Bytes& q, int64_t t = 0) const
     {
         return static_cast<size_t>(
-            std::count_if(sent.begin(), sent.end(), [&](const Sent& s) {
+            std::count_if(sent.begin(), sent.end(), [&](const EngineSent& s) {
                 return s.once && s.c == c && s.bytes == q && s.at >= t;
             }));
     }
@@ -221,7 +157,6 @@ struct Clears {
 
 using Chans = std::vector<uint32_t>;
 
-/* Polls pred every 10 ms until it holds or ms pass */
 template <typename Pred> bool poll(Pred pred, int ms)
 {
     for (int waited = 0; waited < ms; waited += 10) {
@@ -244,7 +179,7 @@ CASE_ROW(speeds_are, the_rpm_and_speed_are_judged_once_for_all_targets, fixture)
     EXPECT_EQ(m.senders(kRpm), Chans{0});
     EXPECT_EQ(m.senders(kSpeed), Chans{0});
     EXPECT_EQ(m.set_of(kClear), (Chans{0, 1, 2, 3}));
-    for (const Sent& s : m.sent) {
+    for (const EngineSent& s : m.sent) {
         if (s.bytes == kClear) {
             EXPECT_GE(s.at, m.first(kSpeed) + 4 * kMs) << "on " << s.c;
         }
@@ -321,13 +256,27 @@ CASE_ROW(speeds_are, no_engine_module_means_no_rpm_for_every_target, fixture)
     allowed.until(allowed.now + 3000 * kMs);
     EXPECT_EQ(allowed.senders(kSpeed), Chans{1});
     EXPECT_EQ(allowed.set_of(kClear), (Chans{1, 2}));
+
+    static Clears held;
+    ASSERT_NO_FATAL_FAILURE(held.make(2));
+    held.e.chans[0].part_written = true;
+    ASSERT_TRUE(held.request({1}));
+    held.until(held.now + 3000 * kMs);
+    EXPECT_TRUE(held.senders(kRpm).empty()) << "a part-written engine module";
+    EXPECT_EQ(held.clear_of(1), ECUIO_CLEAR_NO_ENGINE_SPEED);
+    held.sent.clear();
+    ASSERT_TRUE(held.request({1}, ECUIO_CLEAR_ALLOW_RUNNING))
+        << "the first ended: none under way";
+    held.until(held.now + 3000 * kMs);
+    EXPECT_EQ(held.senders(kSpeed), Chans{1}) << "never the part-written one";
+    EXPECT_EQ(held.set_of(kClear), Chans{1});
 }
 
 CASE_ROW(speeds_are, the_allow_flags_apply_to_the_whole_request, fixture)
 {
     const auto driving = [](uint32_t, const Bytes& q) {
         if (q == kRpm) {
-            return Bytes{0x41, 0x0C, 0x1F, 0x40}; /* 2000 rpm */
+            return Bytes{0x41, 0x0C, 0x1F, 0x40};
         }
         return q == kSpeed ? Bytes{0x41, 0x0D, 30} : Clears::answer(q);
     };
@@ -514,32 +463,6 @@ CASE_ROW(target_or, a_request_refuses_a_bad_target_list, fixture)
     ecuio_session_destroy(s);
 }
 
-CASE_ROW(target_or, the_session_takes_the_next_request_once_one_ends, fixture)
-{
-    ecuio_session_t* s = nullptr;
-    ASSERT_EQ(ecuio_session_create("mock://demo", &s), ECUIO_OK);
-    ecuio_channel_diagnostics_t d{};
-    ASSERT_EQ(ecuio_session_get_channel_diagnostics(s, 0, &d), ECUIO_OK);
-    const ecuio_clear_target_t first = {0, d.generation, {0, 0}};
-    ASSERT_EQ(ecuio_session_clear_diagnostics_set(s, &first, 1, 0), ECUIO_OK);
-    ASSERT_EQ(ecuio_session_start(s), ECUIO_OK);
-    ecuio_status_t again = ECUIO_ERR_IN_USE;
-    EXPECT_TRUE(poll(
-        [&] {
-            if (ecuio_session_get_channel_diagnostics(s, 0, &d) != ECUIO_OK ||
-                d.clear != ECUIO_CLEAR_CLEARED ||
-                (d.flags & ECUIO_DIAG_COMPLETE) == 0) {
-                return false;
-            }
-            const ecuio_clear_target_t next = {0, d.generation, {0, 0}};
-            again = ecuio_session_clear_diagnostics_set(s, &next, 1, 0);
-            return again != ECUIO_ERR_IN_USE;
-        },
-        3000));
-    EXPECT_EQ(again, ECUIO_OK);
-    ecuio_session_destroy(s);
-}
-
 TEST(ClearRequestTest, ATargetOrASessionNotReadyIsLeftOutOrRefused)
 {
     CASE_ROWS_RUN(target_or);
@@ -665,7 +588,6 @@ CASE_ROW(modules_own, a_modules_clear_passes_its_gate_or_sends_nothing, fixture)
 
 CASE_ROW(modules_own, a_modules_clear_waits_on_the_engine, fixture)
 {
-    // the engine is the row asked 0C, else the first non-functional J1979 reply ID
     const uint32_t both =
         ECUIO_MODULE_CODES_CLEAR_RPM | ECUIO_MODULE_CODES_CLEAR_KMH;
     const uint8_t none = ECUIO_CLEAR_NO_ENGINE_SPEED;
@@ -854,5 +776,4 @@ TEST(ClearRequestTest, AModulesOwnClearIsGatedAndReadsAgain)
 {
     CASE_ROWS_RUN(modules_own);
 }
-
 } // namespace

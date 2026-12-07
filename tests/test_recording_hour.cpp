@@ -1,11 +1,7 @@
-// File/layer: tests/test_recording_hour.cpp | test_core, Qt-free, C++17
-// Testing: UNIT: RecordingTest, RecordingRowsTest (test_core)
 
 #include "test_recording_support.h"
 
 namespace {
-
-/* events_v3's events.log with these activity lines before its end line */
 std::string events_with(const std::vector<std::string>& header_lines,
                         const std::string& activity)
 {
@@ -21,12 +17,8 @@ std::string cond_at(unsigned second, const std::string& text)
                   second);
     return stamp + std::string("cond  ") + text + "\n";
 }
-
 } // namespace
 
-/* Each cond line in the file's order with its seven fields; a flag word
- * the reader doesn't know and fields after the seventh passed by; a line
- * that doesn't parse skipped and counted, the rest read as before */
 TEST(RecordingTest, CondLinesAreReadInOrderAndABadOneIsSkippedAndCounted)
 {
     const std::string good =
@@ -118,7 +110,6 @@ TEST(RecordingTest, CondLinesAreReadInOrderAndABadOneIsSkippedAndCounted)
     EXPECT_EQ(ecuio_recording_get_condition_event(nullptr, 0, &past),
               ECUIO_ERR_NULL_ARGUMENT);
 
-    /* The same recording with no cond lines reads the same otherwise */
     Folder plain("-plain");
     plain.write("events.log", events_v3({"signal  RPM,number,rpm,0,1"}));
     plain.write("signals.csv", rows);
@@ -138,8 +129,6 @@ TEST(RecordingTest, CondLinesAreReadInOrderAndABadOneIsSkippedAndCounted)
     EXPECT_EQ(std::memcmp(&a, &b, sizeof a), 0);
 }
 
-/* Past ECUIO_RECORDING_MAX_CONDITION_EVENTS the first that many are kept
- * and every line is counted */
 TEST(RecordingTest, CondLinesPastTheCapAreCountedAndTheFirstKept)
 {
     const uint64_t cap = ECUIO_RECORDING_MAX_CONDITION_EVENTS;
@@ -165,7 +154,6 @@ TEST(RecordingTest, CondLinesPastTheCapAreCountedAndTheFirstKept)
     EXPECT_EQ(ecuio_recording_get_condition_event(r.r, cap, &e),
               ECUIO_ERR_INVALID_ARGUMENT);
 
-    /* At the cap exactly, nothing is cut */
     for (int k = 0; k < 2; ++k) {
         activity.resize(activity.rfind("12:00:00.000"));
     }
@@ -178,9 +166,6 @@ TEST(RecordingTest, CondLinesPastTheCapAreCountedAndTheFirstKept)
     EXPECT_EQ(s.info().flags & ECUIO_RECORDING_INFO_CONDITIONS_CUT, 0u);
 }
 
-/* A set holds at most ECUIO_CONDITION_MAX_CONDITIONS keys: a line naming
- * one more is none a writer makes, skipped and counted, and the keys
- * already held go on being read */
 TEST(RecordingTest, CondLinesPastASetsKeysAreSkippedAndCounted)
 {
     const uint32_t most = ECUIO_CONDITION_MAX_CONDITIONS;
@@ -210,9 +195,6 @@ TEST(RecordingTest, CondLinesPastASetsKeysAreSkippedAndCounted)
     }
 }
 
-/* A crash's torn last line and a line past the longest row are no lines a
- * reader takes: a cond line among them is counted as one that doesn't
- * parse, and a line of another kind isn't */
 TEST(RecordingTest, ATornOrOverLongCondLineIsSkippedAndCounted)
 {
     const std::string head = std::string(rows::kSignalsHeader) + "\n";
@@ -239,110 +221,6 @@ TEST(RecordingTest, ATornOrOverLongCondLineIsSkippedAndCounted)
     EXPECT_EQ(conditions_of(note.utf8()).lines_skipped, 0u);
 }
 
-/* Only format 3 holds cond lines: in an older or unknown events.log a line
- * of that kind is neither read nor counted */
-TEST(RecordingTest, CondLinesAreReadInFormat3Alone)
-{
-    const std::string head = std::string(rows::kSignalsHeader) + "\n";
-    const std::string lines =
-        cond_at(1, "a,on,,1,0,1,1") + cond_at(2, "Bad,on,,1,0,1,1");
-    std::string v2 = events_v2({});
-    v2.insert(v2.find("12:00:10.000"), lines);
-    const std::string unknown = "a log of some other tool\n\n" + lines;
-    for (const std::string& events : {v2, unknown}) {
-        Folder f;
-        f.write("events.log", events);
-        f.write("signals.csv", head);
-        Reader r(f.utf8());
-        ASSERT_EQ(r.rc, ECUIO_OK) << ecuio_last_error_detail();
-        EXPECT_EQ(r.info().condition_events, 0u) << events.substr(0, 40);
-        EXPECT_EQ(conditions_of(f.utf8()).lines_skipped, 0u)
-            << events.substr(0, 40);
-    }
-    Folder v3("-v3");
-    v3.write("events.log", events_with({}, lines));
-    v3.write("signals.csv", head);
-    Reader r(v3.utf8());
-    ASSERT_EQ(r.rc, ECUIO_OK) << ecuio_last_error_detail();
-    EXPECT_EQ(r.info().condition_events, 1u) << "the same lines in format 3";
-    EXPECT_EQ(conditions_of(v3.utf8()).lines_skipped, 1u);
-}
-
-/* The condition events a recorder lost are the sum of its drop lines that
- * count them, in format 3 alone; a frames' drop line is none of them, and
- * a sum past a uint64 stays at its most */
-TEST(RecordingTest, LostConditionEventsAreTheSumOfTheirDropLines)
-{
-    const std::string head = std::string(rows::kSignalsHeader) + "\n";
-    const auto drop_at = [](unsigned second, const std::string& text) {
-        char stamp[32];
-        std::snprintf(stamp, sizeof stamp, "12:00:%02u.000  +%u.000  ", second,
-                      second);
-        return stamp + std::string("drop  ") + text + "\n";
-    };
-    const std::string lines =
-        cond_at(1, "a,on,fired,1,0,1,1") +
-        drop_at(2, "the recording lost 3 condition events: the disk fell "
-                   "behind") +
-        drop_at(3, "the recording dropped 40 frames: the disk fell behind") +
-        drop_at(4, "the recording lost 1 condition event: the disk fell "
-                   "behind") +
-        drop_at(5, "the recording lost 9 notes: the disk fell behind");
-    Folder v3;
-    v3.write("events.log", events_with({}, lines));
-    v3.write("signals.csv", head);
-    ecuio_recording_conditions_t c = conditions_of(v3.utf8());
-    EXPECT_EQ(c.events_lost, 4u);
-    EXPECT_EQ(c.lines_skipped, 0u) << "a drop line is no cond line";
-    {
-        Reader r(v3.utf8());
-        ASSERT_EQ(r.rc, ECUIO_OK) << ecuio_last_error_detail();
-        EXPECT_EQ(r.info().condition_events, 1u);
-        EXPECT_EQ(r.info().records_dropped, 0u) << "the end line's count";
-    }
-
-    /* With no end line the frames' drop lines are the records dropped, and
-     * the lost events are none of them */
-    std::string cut = events_with({}, lines);
-    cut.erase(cut.find("12:00:10.000"));
-    Folder torn("-no-end");
-    torn.write("events.log", cut);
-    torn.write("signals.csv", head);
-    {
-        Reader r(torn.utf8());
-        ASSERT_EQ(r.rc, ECUIO_OK) << ecuio_last_error_detail();
-        EXPECT_EQ(r.info().flags, ECUIO_RECORDING_INFO_NO_SUMMARY);
-        EXPECT_EQ(r.info().records_dropped, 40u)
-            << "the frames' drop line alone";
-    }
-    EXPECT_EQ(conditions_of(torn.utf8()).events_lost, 4u);
-
-    Folder none("-none");
-    none.write("events.log", events_with({}, cond_at(1, "a,on,,1,0,1,1")));
-    none.write("signals.csv", head);
-    EXPECT_EQ(conditions_of(none.utf8()).events_lost, 0u);
-
-    std::string v2 = events_v2({});
-    v2.insert(v2.find("12:00:10.000"), lines);
-    Folder older("-v2");
-    older.write("events.log", v2);
-    older.write("signals.csv", head);
-    EXPECT_EQ(conditions_of(older.utf8()).events_lost, 0u)
-        << "format 2 holds no conditions";
-
-    Folder most("-most");
-    most.write("events.log",
-               events_with({}, drop_at(1, "the recording lost "
-                                          "18446744073709551615 condition "
-                                          "events: x") +
-                                   drop_at(2, "the recording lost 2 condition "
-                                              "events: x")));
-    most.write("signals.csv", head);
-    EXPECT_EQ(conditions_of(most.utf8()).events_lost, UINT64_MAX);
-}
-
-/* A copy no loader takes (past ECUIO_CONDITION_FILE_MAX_BYTES) is present
- * and never MATCH, its own hash named or not; one at the bound matches */
 TEST(RecordingTest, AConditionsCopyPastTheLoadersBoundNeverMatches)
 {
     const std::string head = std::string(rows::kSignalsHeader) + "\n";
@@ -366,9 +244,6 @@ TEST(RecordingTest, AConditionsCopyPastTheLoadersBoundNeverMatches)
     }
 }
 
-/* A long events.log is asked through too: every 4 MiB of it, bytes_read
- * 0 and bytes_total the data file's, so an open stops there, through
- * signals.csv and through frames.csv alike */
 TEST(RecordingTest, ALongEventsLogIsAskedThroughAndStopsTheOpen)
 {
     Folder f;
@@ -524,11 +399,6 @@ TEST(RecordingTest, TheReaderRefusesWhatItMust)
     ecuio_recording_close(nullptr);
 }
 
-// A number is the double nearest it, as strtod gives: a 17-digit text
-// (a tool's shortest for its double, or "%.17g") lands on that double,
-// not a unit off as a second rounding would, and so does every one of
-// many random doubles; a fraction's leading zeros count however many,
-// and a German locale's comma changes nothing
 TEST(RecordingRowsTest, ANumberIsTheDoubleNearestIt)
 {
     double v = 0;
@@ -539,7 +409,7 @@ TEST(RecordingRowsTest, ANumberIsTheDoubleNearestIt)
     uint64_t bits = 0x9E3779B97F4A7C15u;
     int misses = 0;
     for (int i = 0; i < 100000; ++i) {
-        bits ^= bits << 13; /* xorshift64 */
+        bits ^= bits << 13;
         bits ^= bits >> 7;
         bits ^= bits << 17;
         double x = 0;

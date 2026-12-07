@@ -1,7 +1,7 @@
 // File/layer: core/src/signal_file_merge_signals.cpp | C++17, Qt-free, every platform
 // Testing: UNIT: MergeTest (test_signals); FUZZ: fuzz_signal_merge
 //
-// ADR-0065 section 9's rules for a signal of a merged set: a later part's
+// ADR-0065's rules for a signal of a merged set: a later part's
 // signal takes the place of an earlier part's of the same key or the same
 // address and keeps its keys, and a computed signal the set can't compute
 // is left out with a note, never a refusal. Keys are one space: a

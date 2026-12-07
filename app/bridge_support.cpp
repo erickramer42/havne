@@ -168,7 +168,7 @@ BridgeFormats::timingText(const ecuio_session_timing_t& t,
     return line;
 }
 
-/* What each channel's ECU said it supports (ADR-0015 section 4), in the
+/* What each channel's ECU said it supports (ADR-0015), in the
  * activity log once per update: the probe's walk ending, and each
  * request it drops. Generation 0 is nothing learned yet. */
 void SessionBridge::pollChannelSupport()
@@ -200,8 +200,8 @@ void SessionBridge::pollChannelSupport()
         }
         emit logMessage(channelSupportText(s));
     }
-    // Live says which signals their ECU refused, and with what (ADR-0051
-    // section 3): the drops a negative reply made, by the defs they read
+    // Live says which signals their ECU refused, and with what (ADR-0051):
+    // the drops a negative reply made, by the defs they read
     if (changed) {
         const bool nothing =
             nothingLeftAfterRefusals(m_supportReports, m_channelCount);
@@ -240,7 +240,7 @@ void SessionBridge::pollChannelSupport()
         }
     }
     // Live hides the rows core judges unsupported from the reports
-    // (ADR-0039 section 6)
+    // (ADR-0039)
     uint32_t count = 0;
     if (changed && ecuio_session_get_unsupported_signals(
                        m_session, m_unsupportedRead.data(),
@@ -254,7 +254,7 @@ void SessionBridge::pollChannelSupport()
 }
 
 // Live hides the signals core reports its frames come without, as it
-// hides an unsupported PID's (ADR-0039 section 6): the fact is core's, the
+// hides an unsupported PID's (ADR-0039): the fact is core's, the
 // hiding the model's
 void SessionBridge::pollAbsentSignals()
 {
@@ -515,7 +515,7 @@ bool BridgeFormats::nothingLeftAfterRefusals(
 
 /* One channel's "ECU 0x…:" line: what its supported-PID bitmaps list,
  * which requests left the rotation, and why, and whether its Service 01
- * requests carry several PIDs (ADR-0039 Appendix A): packing starting or
+ * requests carry several PIDs (ADR-0039): packing starting or
  * ending brings a new line, which must not read like the last. Static, like
  * sessionInfoText, so test_bridge pins the wording without an adapter. */
 QString BridgeFormats::refusalCode(uint8_t service, uint8_t nrc)

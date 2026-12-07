@@ -1,11 +1,3 @@
-// File/layer: tests/test_sim_gateway_view.cpp | C++17, Qt-free, every
-//             platform
-// Testing: UNIT: SimGatewayTest (test_obd2)
-//
-// The simulated gateway's view (ecuio_sim_get_gateway and
-// ecuio_sim_get_gateway_override): the contracts, the routes as
-// configured and as they stand by the lock, the flags and each count,
-// copied as soon as the request that changes them is answered.
 
 #include "sim_gateway_support.h"
 
@@ -17,7 +9,6 @@
 using namespace sim_gateway_test;
 
 namespace {
-
 constexpr uint32_t kGw = 0x6F0;
 constexpr uint32_t kModule = 0x7E1;
 
@@ -54,7 +45,6 @@ Bytes made_up_key(const Bytes& seed_reply)
     return key;
 }
 
-/* Every zero field of a view is zero */
 void expect_zeroes(const ecuio_sim_gateway_t& v)
 {
     for (uint32_t c = ECUIO_SIM_CLASS_COUNT; c < 8; ++c) {
@@ -68,7 +58,6 @@ void expect_zeroes(const ecuio_sim_gateway_t& v)
         EXPECT_EQ(w, 0u);
     }
 }
-
 } // namespace
 
 TEST(SimGatewayTest, TheGettersContracts)
@@ -103,8 +92,6 @@ TEST(SimGatewayTest, TheGettersContracts)
     EXPECT_EQ(o.reply_id, 0xA5A5A5A5u) << "untouched";
 }
 
-// route[] and route_nrc[] as configured for the whole gateway, each entry
-// for a service or a module by index, in the URI's order
 TEST(SimGatewayTest, TheViewHoldsTheRoutesAsConfigured)
 {
     Sim s(kBase + "&sa=key&route=reads:refuse.31,session:silent,write:gated,"
@@ -154,7 +141,6 @@ TEST(SimGatewayTest, TheViewHoldsTheRoutesAsConfigured)
     EXPECT_EQ(view(plain).overrides, 0u);
 }
 
-// Each count, copied as soon as the request that moves it is answered
 TEST(SimGatewayTest, TheViewCountsEachRequestAsItGoes)
 {
     Sim s(kBase + "&sa=key&sa_delay=200&route=reads:gated,19:refuse,"

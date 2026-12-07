@@ -1,0 +1,103 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+version=1.7.4
+sum=936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88
+root=$(cd "$(dirname "$0")/.." && pwd)
+spec=$root/verification/tla
+cache=${HAVNE_TLA_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/havne-tla}
+jar=$cache/tla2tools-$version.jar
+mutants=1
+
+for arg in "$@"; do
+    case $arg in
+        --no-mutants) mutants=0 ;;
+        *) echo "usage: tla_check.sh [--no-mutants]" >&2; exit 2 ;;
+    esac
+done
+
+sha_of() {
+    if command -v sha256sum > /dev/null; then
+        sha256sum "$1" | cut -d' ' -f1
+    else
+        shasum -a 256 "$1" | cut -d' ' -f1
+    fi
+}
+
+if [ ! -f "$jar" ] || [ "$(sha_of "$jar")" != "$sum" ]; then
+    mkdir -p "$cache"
+    curl -sSfL -o "$jar.part" \
+        "https://github.com/tlaplus/tlaplus/releases/download/v$version/tla2tools.jar"
+    got=$(sha_of "$jar.part")
+    if [ "$got" != "$sum" ]; then
+        rm -f "$jar.part"
+        echo "tla_check: tla2tools.jar $version has SHA-256 $got, not $sum" >&2
+        exit 1
+    fi
+    mv "$jar.part" "$jar"
+fi
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+tlc() {
+    local dir=$1 cfg=$2 out=$3
+    (cd "$dir" && java -XX:+UseParallelGC -cp "$jar" tlc2.TLC -workers auto \
+        -deadlock -cleanup -metadir "$work/states" -config "$cfg" \
+        FlashRecovery > "$out" 2>&1) || true
+}
+
+copy_spec() {
+    mkdir -p "$1"
+    tr -d '\r' < "$spec/FlashRecovery.tla" > "$1/FlashRecovery.tla"
+}
+
+failed=0
+copy_spec "$work/spec"
+for cfg in FlashRecovery FlashRecoveryLive; do
+    tr -d '\r' < "$spec/$cfg.cfg" > "$work/spec/$cfg.cfg"
+    start=$SECONDS
+    tlc "$work/spec" "$cfg.cfg" "$work/$cfg.out"
+    if grep -q "^Model checking completed. No error has been found." \
+        "$work/$cfg.out"; then
+        states=$(grep -o '[0-9]* distinct states found, 0 states left' \
+            "$work/$cfg.out" | cut -d' ' -f1)
+        echo "ok    $cfg ($states states, $((SECONDS - start)) s)"
+    else
+        echo "FAIL  $cfg" >&2
+        cat "$work/$cfg.out" >&2
+        failed=1
+    fi
+done
+
+if [ "$mutants" = 1 ]; then
+    for patch in "$spec"/mutants/*.patch; do
+        name=$(basename "$patch" .patch)
+        read -r _ property cfg < <(head -n 1 "$patch")
+        dir=$work/mutant-$name
+        copy_spec "$dir"
+        tail -n +2 "$patch" | tr -d '\r' | patch -s -d "$dir" -p1
+        {
+            tr -d '\r' < "$spec/$cfg.cfg" |
+                sed '/^INVARIANTS$/,$d; /^PROPERTIES$/,$d'
+            if [ "$property" = RunsEnd ]; then
+                printf 'PROPERTIES\n    %s\n' "$property"
+            else
+                printf 'INVARIANTS\n    %s\n' "$property"
+            fi
+        } > "$dir/mutant.cfg"
+        caught="Invariant $property is violated"
+        [ "$property" != RunsEnd ] || caught="Temporal properties were violated"
+        start=$SECONDS
+        tlc "$dir" mutant.cfg "$dir/out"
+        if grep -q "$caught" "$dir/out"; then
+            echo "ok    mutant $name breaks $property ($((SECONDS - start)) s)"
+        else
+            echo "FAIL  mutant $name: TLC did not report $property" >&2
+            tail -n 20 "$dir/out" >&2
+            failed=1
+        fi
+    done
+fi
+
+exit "$failed"

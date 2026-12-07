@@ -31,6 +31,13 @@ inline void aside(const ecuio_session_t* s, const session_run& o,
     aside_bytes(s, o, e, two, 2);
 }
 
+inline void aside_kept(const ecuio_session_t* s, session_run& o,
+                       ecuio_request_engine* e, uint8_t sid, uint8_t sub)
+{
+    aside(s, o, e, sid, sub);
+    o.kept_out = true;
+}
+
 /* A line for the transport's own log; one past the slot's room is lost */
 inline char* log_slot(ecuio_session_t* s)
 {
@@ -45,19 +52,14 @@ static_assert(ECUIO_PLUGIN_CLOSING_REQUEST_MAX <= ECUIO_ENGINE_PDU_SINGLE,
               "a closing step fits one frame, an ELM327's too");
 
 constexpr int64_t kClosingVisitUs = 2000000;
-constexpr int64_t kClosingWaitDefaultUs = 30000000;
-constexpr int64_t kClosingS3FloorUs = 16000000;
-constexpr int64_t kClosingReadFloorUs = 1000000;
+constexpr int64_t kClosingWaitUs = 30000000;
 constexpr int64_t kClosingAgainUs = 500000;
-constexpr int64_t kClosingAfterObdUs = 2000000;
-constexpr int64_t kClosingLookBudgetUs = 10000000;
-constexpr uint8_t kClosingClearsMost = 3;
-constexpr uint8_t kClosingCleanReads = 2;
+constexpr int64_t kCodesWaitUs = 10000000;
 
 inline bool closing_done(const session_run& o)
 {
     return o.closing_at >= o.p->closing.size() && !o.closing_aside &&
-           !o.closing_out && (o.p->closing_hold_ms == 0 || o.closing_hold_done);
+           !o.closing_out && o.closing_returned;
 }
 
 inline ecuio_talk_offer offer_talk_to(session_run& o, ecuio_request_engine* e,
@@ -99,12 +101,18 @@ inline bool module_held(const session_run& o, const ecuio_request_engine* e)
     return o.closing_held || e->chans[o.channel].part_written;
 }
 
+inline bool closing_routine_due(const session_run& o,
+                                const ecuio_request_engine* e)
+{
+    return o.closing_at < o.p->closing.size() && !o.closing_stopped &&
+           !clears(o.p->closing[o.closing_at]) && !module_held(o, e);
+}
+
 /* true while a routine goes before the leave */
 inline bool closing_routine(session_run& o, ecuio_request_engine* e,
                             int64_t now_us)
 {
-    if (o.closing_at >= o.p->closing.size() || o.closing_stopped ||
-        clears(o.p->closing[o.closing_at]) || module_held(o, e)) {
+    if (!closing_routine_due(o, e)) {
         return false;
     }
     if (offer_closing(o, e, o.p->closing[o.closing_at], now_us) !=
@@ -156,9 +164,6 @@ inline const char* closing_skip(const ecuio_session_t* s, const session_run& o,
                                 const closing_step& c)
 {
     const ecuio_engine_channel& ch = e->chans[o.channel];
-    if (c.modules) {
-        return nullptr;
-    }
     if (module_held(o, e) ||
         (s->part_written.load() & (1u << o.channel)) != 0) {
         return "skipped: the module was left part-written";

@@ -1,19 +1,19 @@
 // File/layer: app/qml/DashHistory.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.dashboard{,_pages,_panel}, QmlTest.dashedit and its parts (QmlTest.dashedit_*), QmlTest.phone_*,
+// Testing: QML: QmlTest.dashboard{,_pages,_panel}, QmlTest.dashedit*, QmlTest.phone*,
 //          QmlTest.linkhealth, QmlTest.driveview{,_sheet,_platform} (test_qml); BENCH, Manual smoke
 
 import QtQuick
 
 pragma ComponentBehavior: Bound
 
-// The Dashboard's undo history (ADR-0057's appendix "undo in edit mode as built"), a part of DashboardPage
+// The Dashboard's undo history (ADR-0057), a part of DashboardPage
 
 Item {
     id: part
     required property DashboardPage host
     visible: false
 
-    // Undo (ADR-0057's appendix "undo in edit mode as built"). An
+    // Undo (ADR-0057). An
     // entry keeps the text stored before its step, so an undo stores what
     // was there: "" (nothing, the built-in layout) included
 

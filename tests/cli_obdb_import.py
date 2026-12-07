@@ -1,19 +1,3 @@
-# File/layer: tests/cli_obdb_import.py | test-only, Python 3.8+, no packages
-# Testing: HARNESS (ctest CliObdbImportTest.*): havne-cli signals import
-#          obdb (ADR-0051 section 7) from outside the process
-#
-#   python tests/cli_obdb_import.py convert <havne-cli> <OBDb set> <golden.jsonl> <golden.json> [--update]
-#   python tests/cli_obdb_import.py unwritable <havne-cli> <OBDb set>
-#
-# convert: the synthetic set (tests/fixtures/obdb/) imported for model year
-# 2019 with a name, URL and commit; the command's lines against
-# golden.jsonl, the file it wrote against golden.json byte for byte (its
-# CRLF taken as LF, a Windows checkout's), and
-# nothing else left in the folder (no partial). unwritable: an --out in a
-# folder that isn't there, an --out that is a folder and (Windows) a
-# read-only --out the rename can't replace, each exit 1 with why, never
-# the path, and nothing left beside them, the read-only file as it was.
-# --update rewrites both goldens from the run.
 
 import os
 import stat
@@ -23,12 +7,11 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True  # no __pycache__ beside the tests
 import golden  # noqa: E402
-from cli_kit import run  # noqa: E402
+from cli_kit import gave_up, run  # noqa: E402
 
 IGNORED = {"core"}
 OPTIONS = ["--year", "2019", "--name", "Example car",
            "--url", "https://example.org/obdb/Example-Car", "--commit", "0000000"]
-
 
 def convert(cli, fixture, golden_lines, golden_file, rewrite):
     with tempfile.TemporaryDirectory(prefix="havne-cli-obdb-") as root:
@@ -36,12 +19,10 @@ def convert(cli, fixture, golden_lines, golden_file, rewrite):
         code, rows, err = run(cli, ["signals", "import", "obdb", fixture,
                                     "--out", str(out)] + OPTIONS)
         if code != 0:
-            print(f"FAIL  exit {code}\n{err}")
-            return 1
+            return gave_up(f"exit {code}\n{err}")
         left = sorted(p.name for p in Path(root).iterdir())
         if left != ["converted.json"]:
-            print(f"FAIL  the folder holds {left}, not the file alone")
-            return 1
+            return gave_up(f"the folder holds {left}, not the file alone")
         written = out.read_bytes()
         if rewrite:
             Path(golden_lines).write_text(golden.golden_text(rows, IGNORED),
@@ -53,22 +34,15 @@ def convert(cli, fixture, golden_lines, golden_file, rewrite):
                                 golden_lines)
         if golden.report(golden.compare(rows, expected, IGNORED), golden_lines):
             return 1
-        # The file is LF on every platform; a Windows checkout may give the
-        # golden CRLF
         if b"\r" in written:
-            print("FAIL  the file written holds a CR")
-            return 1
+            return gave_up("the file written holds a CR")
         if written != Path(golden_file).read_bytes().replace(b"\r\n", b"\n"):
-            print(f"FAIL  the file written differs from {golden_file}"
+            return gave_up(f"the file written differs from {golden_file}"
                   " (rewrite it from this run with --update)")
-            return 1
         print(f"ok    the lines and the file match {golden_file}")
         return 0
 
-
 def refused_out(cli, fixture, root, out, words, left):
-    """One --out that can't be written: exit 1, an error line with words
-    and never the path, and nothing in root but left"""
     code, rows, err = run(cli, ["signals", "import", "obdb", fixture,
                                 "--out", str(out)] + OPTIONS)
     if code != 1:
@@ -91,7 +65,6 @@ def refused_out(cli, fixture, root, out, words, left):
         return False
     return True
 
-
 def unwritable(cli, fixture):
     with tempfile.TemporaryDirectory(prefix="havne-cli-obdb-") as root:
         if not refused_out(cli, fixture, root,
@@ -103,8 +76,6 @@ def unwritable(cli, fixture):
         if not refused_out(cli, fixture, root, folder, "it's a folder", [folder]):
             return 1
         if sys.platform == "win32":
-            # The partial is written, then the rename over a read-only
-            # file is refused: the partial goes, the file stays as it was
             locked = Path(root) / "locked.json"
             locked.write_bytes(b"the user's")
             os.chmod(locked, stat.S_IREAD)
@@ -113,13 +84,11 @@ def unwritable(cli, fixture):
                                    "permission denied", [folder, locked]):
                     return 1
                 if locked.read_bytes() != b"the user's":
-                    print("FAIL  the read-only file changed")
-                    return 1
+                    return gave_up("the read-only file changed")
             finally:
                 os.chmod(locked, stat.S_IREAD | stat.S_IWRITE)
         print("ok    an --out that can't be written says why and writes nothing")
         return 0
-
 
 def main(argv):
     if len(argv) >= 6 and argv[1] == "convert":
@@ -128,7 +97,6 @@ def main(argv):
         return unwritable(argv[2], argv[3])
     print(__doc__ or "usage: see the file's header")
     return 2
-
 
 if __name__ == "__main__":
     sys.exit(main(sys.argv))

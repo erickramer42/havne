@@ -1,32 +1,17 @@
-// File/layer: tests/test_export_vin_messages.cpp | test_core, Qt-free, C++17
-// Testing: UNIT: ExportTest, FolderExportTest, ScrubFramesTest (test_core)
-//
-// A message the VIN window rule takes (17 VIN characters inside a longer
-// run, by the check digit) is left out by the plan, every frame of it, and
-// counted, by the pcapng, the folder copy's frames.csv and
-// ecuio_scrub_frames alike: delivered whole, segmented on a diagnostic
-// reply ID, segmented on a manufacturer's own ID (any_id_messages' joins),
-// a CAN FD frame. One holding the recording's VIN still fails the export;
-// a range leaves out only what it holds; raw keeps it. The VINs are made up.
 
 #include "test_export_support.h"
 
 namespace {
-
 const uint32_t kVinClass = ECUIO_EXPORT_LEFT_OUT_VIN_SHAPED;
 
-/* A manufacturer DID's text (D801, outside the identification block)
- * holding a VIN inside a longer run */
 std::vector<uint8_t> did_text()
 {
     return text_bytes({0x62, 0xD8, 0x01}, std::string("a") + kVin);
 }
 
-/* The DID's reply segmented on reply ID rx (request ID tx), then a frame
- * of its own on 0x123: rows 0-4 */
 std::vector<Mem> segmented(uint32_t rx, uint32_t tx)
 {
-    const std::vector<uint8_t> p = did_text(); /* 21 bytes */
+    const std::vector<uint8_t> p = did_text();
     return {
         {1000, rx, 0, {0x10, 0x15, p[0], p[1], p[2], p[3], p[4], p[5]}},
         {1100, tx, 0, {0x30, 0, 0, 0, 0, 0, 0, 0}},
@@ -46,7 +31,7 @@ void expect_no_vin(const std::string& bytes)
 TEST(ExportTest, ASegmentedMessageTheWindowRuleTakesIsLeftOutWhole)
 {
     for (const uint32_t rx : {0x7E8u, 0x7A8u}) {
-        SCOPED_TRACE(rx); /* a reply ID, and a manufacturer's own */
+        SCOPED_TRACE(rx);
         Folder f;
         recording(f, rows_of(segmented(rx, rx - 8)));
         Exported e(f);
@@ -54,7 +39,7 @@ TEST(ExportTest, ASegmentedMessageTheWindowRuleTakesIsLeftOutWhole)
         EXPECT_EQ(e.report.left_out[kVinClass], 4u);
         EXPECT_EQ(e.report.frames, 2u);
         ASSERT_EQ(e.pcap.packets.size(), 2u);
-        EXPECT_EQ(e.pcap.packets[0].can_id(), rx - 8); /* the flow control */
+        EXPECT_EQ(e.pcap.packets[0].can_id(), rx - 8);
         EXPECT_EQ(e.pcap.packets[1].can_id(), 0x123u);
         expect_no_vin(e.bytes);
 
@@ -84,11 +69,10 @@ TEST(ScrubFramesTest, AMessageTheWindowRuleTakesIsLeftOut)
     }
 }
 
-/* A CAN FD frame's payload is a message of its own */
 TEST(ExportTest, ACanFdFrameTheWindowRuleTakesIsLeftOut)
 {
     const std::string text = std::string("a") + kVin + "bb";
-    const std::vector<uint8_t> payload(text.begin(), text.end()); /* 20 */
+    const std::vector<uint8_t> payload(text.begin(), text.end());
     Folder f;
     recording(f, row(1000, 0x456, ECUIO_FRAME_FLAG_FD, payload) +
                      row(2000, 0x123, 0, {0x01}));
@@ -106,8 +90,6 @@ TEST(ExportTest, ACanFdFrameTheWindowRuleTakesIsLeftOut)
     EXPECT_EQ(r.keep, (std::vector<uint8_t>{0, 1}));
 }
 
-/* A message the rule takes holding the recording's VIN fails the export,
- * as the second check would: its identity value, not a mask's count */
 TEST(ExportTest, AMessageTheWindowRuleTakesHoldingTheVinFails)
 {
     const std::vector<Mem> frames = {
@@ -131,52 +113,57 @@ TEST(ExportTest, AMessageTheWindowRuleTakesHoldingTheVinFails)
     EXPECT_EQ(r.keep, none_kept(2));
 }
 
-/* A join's frames another class left out are counted there alone: an
- * identification reply on a manufacturer's ID whose text holds a window */
 TEST(ExportTest, AJoinsFramesAlreadyLeftOutAreCountedOnce)
 {
-    const std::vector<uint8_t> p =
-        text_bytes({0x62, 0xF1, 0x8C}, std::string("a") + kVin);
-    const std::vector<Mem> frames = {
-        {1000, 0x7A8, 0, {0x10, 0x15, p[0], p[1], p[2], p[3], p[4], p[5]}},
-        {1200, 0x7A8, 0, {0x21, p[6], p[7], p[8], p[9], p[10], p[11], p[12]}},
-        {1300, 0x7A8, 0,
-         {0x22, p[13], p[14], p[15], p[16], p[17], p[18], p[19]}},
-        {1400, 0x7A8, 0, {0x23, p[20], 0, 0, 0, 0, 0, 0}},
-        {2000, 0x123, 0, {0x01}}};
-    Folder f;
-    recording(f, rows_of(frames));
-    Exported e(f);
-    ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
-    EXPECT_EQ(e.report.left_out[ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION], 4u);
-    EXPECT_EQ(e.report.left_out[kVinClass], 0u);
-    EXPECT_EQ(e.report.frames, 1u);
-    FolderExported copy(f);
-    ASSERT_EQ(copy.rc, ECUIO_OK) << copy.detail;
-    EXPECT_EQ(copy.report.frames, 1u);
+    {
+        const std::vector<uint8_t> p =
+            text_bytes({0x62, 0xF1, 0x8C}, std::string("a") + kVin);
+        const std::vector<Mem> frames = {
+            {1000, 0x7A8, 0, {0x10, 0x15, p[0], p[1], p[2], p[3], p[4], p[5]}},
+            {1200,
+             0x7A8,
+             0,
+             {0x21, p[6], p[7], p[8], p[9], p[10], p[11], p[12]}},
+            {1300,
+             0x7A8,
+             0,
+             {0x22, p[13], p[14], p[15], p[16], p[17], p[18], p[19]}},
+            {1400, 0x7A8, 0, {0x23, p[20], 0, 0, 0, 0, 0, 0}},
+            {2000, 0x123, 0, {0x01}}};
+        Folder f;
+        recording(f, rows_of(frames));
+        Exported e(f);
+        ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
+        EXPECT_EQ(e.report.left_out[ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION], 4u);
+        EXPECT_EQ(e.report.left_out[kVinClass], 0u);
+        EXPECT_EQ(e.report.frames, 1u);
+        FolderExported copy(f);
+        ASSERT_EQ(copy.rc, ECUIO_OK) << copy.detail;
+        EXPECT_EQ(copy.report.frames, 1u);
+    }
+    {
+        const std::vector<uint8_t> p = did_text(); /* 21 bytes */
+        const std::vector<Mem> frames = {
+            {1000, 0x7A8, 0, {0x10, 0x15, p[0], p[1], p[2], p[3], p[4], p[5]}},
+            {1200,
+             0x7A8,
+             0,
+             {0x21, p[6], p[7], p[8], p[9], p[10], p[11], p[12]}},
+            {1300,
+             0x7A8,
+             0,
+             {0x22, p[13], p[14], p[15], p[16], p[17], p[18], p[19], p[20]}},
+            {2000, 0x123, 0, {0x01}}};
+        Folder f;
+        recording(f, rows_of(frames));
+        Exported e(f);
+        ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
+        EXPECT_EQ(e.report.left_out[kVinClass], 2u);
+        EXPECT_EQ(e.report.left_out[ECUIO_EXPORT_LEFT_OUT_UNATTRIBUTABLE], 1u);
+        EXPECT_EQ(e.report.frames, 1u);
+        ASSERT_EQ(e.pcap.packets.size(), 1u);
+        EXPECT_EQ(e.pcap.packets[0].can_id(), 0x123u);
+        expect_no_vin(e.bytes);
+    }
 }
-
-/* A kept join's frame the plan already left out (a classic frame of 9
- * bytes is no CAN frame) is counted in its own class alone */
-TEST(ExportTest, AKeptJoinsFrameLeftOutAsNoCanFrameIsCountedOnce)
-{
-    const std::vector<uint8_t> p = did_text(); /* 21 bytes */
-    const std::vector<Mem> frames = {
-        {1000, 0x7A8, 0, {0x10, 0x15, p[0], p[1], p[2], p[3], p[4], p[5]}},
-        {1200, 0x7A8, 0, {0x21, p[6], p[7], p[8], p[9], p[10], p[11], p[12]}},
-        {1300, 0x7A8, 0,
-         {0x22, p[13], p[14], p[15], p[16], p[17], p[18], p[19], p[20]}},
-        {2000, 0x123, 0, {0x01}}};
-    Folder f;
-    recording(f, rows_of(frames));
-    Exported e(f);
-    ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
-    EXPECT_EQ(e.report.left_out[kVinClass], 2u);
-    EXPECT_EQ(e.report.left_out[ECUIO_EXPORT_LEFT_OUT_UNATTRIBUTABLE], 1u);
-    EXPECT_EQ(e.report.frames, 1u);
-    ASSERT_EQ(e.pcap.packets.size(), 1u);
-    EXPECT_EQ(e.pcap.packets[0].can_id(), 0x123u);
-    expect_no_vin(e.bytes);
-}
-
 } // namespace

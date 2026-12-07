@@ -1,6 +1,6 @@
 // File/layer: core/src/scrub_frames.cpp | C++17, Qt-free; frames in memory
-//             scrubbed as an export scrubs a recording's (ADR-0054
-//             section 1, its appendix "frames in memory")
+//             scrubbed as an export scrubs a recording's (ADR-0054,
+//             its appendix "frames in memory")
 // Testing: UNIT: ScrubFramesTest (test_core)
 //
 // ecuio_scrub_frames: the caller's frames asked for twice. The first pass

@@ -5,8 +5,14 @@
 
 #include <gtest/gtest.h>
 
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
+#include <QHash>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonValue>
 #include <QTemporaryDir>
 #include <QThread>
 
@@ -23,6 +29,38 @@ std::string flashPackage()
     f.op_extra = R"(, "leave": "reset", )"
                  R"("ident": [{"did": "D220", "role": "hardware"}])";
     return session_flash::flash_made(f).json();
+}
+
+using Stamps = QHash<QString, QDateTime>;
+
+Stamps journalStamps()
+{
+    Stamps stamps;
+    const QDir dir(OperationFlow::folder());
+    for (const QFileInfo& f :
+         dir.entryInfoList({QStringLiteral("*.havnejournal")}, QDir::Files)) {
+        stamps.insert(f.fileName(), f.lastModified());
+    }
+    return stamps;
+}
+
+QList<QJsonObject> journalsChanged(const Stamps& before)
+{
+    QList<QJsonObject> journals;
+    const Stamps now = journalStamps();
+    for (auto it = now.cbegin(); it != now.cend(); ++it) {
+        if (before.value(it.key()) == it.value()) {
+            continue;
+        }
+        QFile f(QDir(OperationFlow::folder()).filePath(it.key()));
+        QJsonParseError error{};
+        const QJsonDocument doc = QJsonDocument::fromJson(
+            f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray(), &error);
+        EXPECT_TRUE(doc.isObject()) << it.key().toStdString() << ": "
+                                    << error.errorString().toStdString();
+        journals.append(doc.object());
+    }
+    return journals;
 }
 
 struct Running {
@@ -58,7 +96,6 @@ struct Running {
     {
         return {{QStringLiteral("kind"), kind},
                 {QStringLiteral("index"), index},
-                {QStringLiteral("own"), true},
                 {QStringLiteral("parked"), true},
                 {QStringLiteral("battery"), true},
                 {QStringLiteral("confirmed"), true}};
@@ -155,13 +192,24 @@ TEST(BridgeTest, AnOperationRunsOffTheGuiThreadToItsEnd)
         ASSERT_EQ(r.op()->plans().size(), 1);
         EXPECT_EQ(r.op()->plans().first().toMap().value("kind").toString(),
                   kind);
-        EXPECT_TRUE(keysOf(r.op()->confirmFor(0, kind))
-                        .contains(QString::fromLatin1(row.line)))
-            << row.kind;
+        const QStringList keys = keysOf(r.op()->confirmFor(0, kind));
+        EXPECT_TRUE(keys.contains(QString::fromLatin1(row.line))) << row.kind;
+        EXPECT_TRUE(keys.contains(QStringLiteral("clear-caused"))) << row.kind;
         QVariantMap unconfirmed = r.ask(kind);
         unconfirmed.remove(QStringLiteral("confirmed"));
         EXPECT_FALSE(r.op()->start(unconfirmed).value("ok").toBool());
         EXPECT_FALSE(r.op()->running());
+        if (kind == QLatin1String("flash")) {
+            QVariantMap unticked = r.ask(kind);
+            unticked.insert(QStringLiteral("image"), QStringLiteral("own.bin"));
+            EXPECT_TRUE(
+                r.endOf(unticked).startsWith(QStringLiteral("not started: ")));
+            EXPECT_EQ(
+                r.op()->startFlagsForTesting() &
+                    (ECUIO_OPERATION_OWN_RESTORE | ECUIO_OPERATION_RAW_IMAGE),
+                0u)
+                << "an unticked flash names no raw image";
+        }
         EXPECT_EQ(r.endOf(r.ask(kind)).toStdString(), row.end);
         EXPECT_NE(r.op()->startThreadForTesting(), nullptr);
         EXPECT_NE(r.op()->startThreadForTesting(), QThread::currentThreadId());
@@ -184,9 +232,48 @@ TEST(BridgeTest, AHeldWriteIsRecoveredAndAskedBeforeADisconnect)
     ASSERT_TRUE(r.up(flashPackage()));
     FakeEnvArm engine("ECUIO_FAKE_ENGINE_OFF", "1");
     auto silent = std::make_unique<FakeEnvArm>("ECUIO_FAKE_FLASH", "silent");
+    const Stamps beforeUntick = journalStamps();
+    EXPECT_EQ(r.endOf(r.ask(QStringLiteral("flash"))).toStdString(),
+              "recovery_needed");
+    const QList<QJsonObject> unticked = journalsChanged(beforeUntick);
+    ASSERT_EQ(unticked.size(), 1) << "the unticked flash's journal is read";
+    const QJsonValue noOwn = unticked.first().value(QStringLiteral("own"));
+    EXPECT_TRUE(noOwn.isUndefined() || noOwn.isNull())
+        << "an untick records no own-restore word";
+    silent.reset();
+    {
+        FakeEnvArm ok("ECUIO_FAKE_FLASH", "1");
+        ASSERT_TRUE(disconnectAndWait(r.bridge));
+        r.bridge.connectSessionAsync(r.k.uri());
+        ASSERT_TRUE(connects(r.bridge) && talks(r.bridge, 10000));
+        EXPECT_EQ(r.endOf(r.ask(QStringLiteral("recover"))).toStdString(),
+                  "recovered");
+    }
+    silent = std::make_unique<FakeEnvArm>("ECUIO_FAKE_FLASH", "silent");
+    ASSERT_TRUE(disconnectAndWait(r.bridge));
+    r.bridge.connectSessionAsync(r.k.uri());
+    ASSERT_TRUE(connects(r.bridge) && talks(r.bridge, 10000));
+    const Stamps beforeTick = journalStamps();
+    QVariantMap ticked = r.ask(QStringLiteral("flash"));
+    ticked.insert(QStringLiteral("ownRestore"), true);
     bool askedWriting = false;
+    bool startSeen = false;
     QObject scope;
+    bool shown = false;
+    bool startedSeen = false;
+    QObject::connect(r.op(), &OperationFlow::stateChanged, &scope,
+                     [&]() { shown = r.op()->writing(); });
+    QObject::connect(r.op(), &OperationFlow::started, &scope,
+                     [&](bool ok, const QString&) {
+                         startedSeen = ok;
+                         EXPECT_EQ(shown, r.op()->writing())
+                             << "writing() changed without a stateChanged";
+                     });
     QObject::connect(r.op(), &OperationFlow::stateChanged, &scope, [&]() {
+        if (!startSeen && r.op()->running()) {
+            startSeen = true;
+            EXPECT_TRUE(r.op()->writing()) << "a flash's start asks first";
+        }
         // ERASING shows before the first erase closes core's clean-cancel gate
         if (!askedWriting && r.op()->state().value("phase").toString() ==
                                  QLatin1String("writing")) {
@@ -198,9 +285,18 @@ TEST(BridgeTest, AHeldWriteIsRecoveredAndAskedBeforeADisconnect)
                 QStringLiteral("past the point of no return")));
         }
     });
-    EXPECT_EQ(r.endOf(r.ask(QStringLiteral("flash"))).toStdString(),
-              "recovery_needed");
+    EXPECT_EQ(r.endOf(ticked).toStdString(), "recovery_needed");
+    EXPECT_EQ(r.op()->startFlagsForTesting() &
+                  (ECUIO_OPERATION_OWN_RESTORE | ECUIO_OPERATION_RAW_IMAGE),
+              ECUIO_OPERATION_OWN_RESTORE)
+        << "a tick sends the own-restore word and no raw image";
+    EXPECT_TRUE(startSeen);
+    EXPECT_TRUE(startedSeen) << "the start answered ok";
     EXPECT_TRUE(askedWriting);
+    const QList<QJsonObject> ticks = journalsChanged(beforeTick);
+    ASSERT_EQ(ticks.size(), 1) << "the ticked flash's journal is read";
+    EXPECT_TRUE(ticks.first().value(QStringLiteral("own")).isObject())
+        << "a tick records the own-restore word";
     ASSERT_EQ(r.op()->held().size(), 1);
     EXPECT_EQ(r.op()->held().first().toMap().value("state").toString(),
               QStringLiteral("needed"));
@@ -229,7 +325,15 @@ TEST(BridgeTest, ACancelBeforeTheFloorEndsTheRunCanceled)
                              EXPECT_TRUE(r.op()->cancel().value("ok").toBool());
                          }
                      });
+    bool startSeen = false;
+    QObject::connect(r.op(), &OperationFlow::stateChanged, &scope, [&]() {
+        if (!startSeen && r.op()->running()) {
+            startSeen = true;
+            EXPECT_FALSE(r.op()->writing()) << "a dump's start writes nothing";
+        }
+    });
     EXPECT_EQ(r.endOf(r.ask(QStringLiteral("dump"))).toStdString(), "canceled");
+    EXPECT_TRUE(startSeen);
     EXPECT_FALSE(r.op()->cancel().value("ok").toBool()) << "nothing runs";
 }
 

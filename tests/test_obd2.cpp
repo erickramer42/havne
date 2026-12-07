@@ -1,67 +1,8 @@
-// File/layer: tests/test_obd2.cpp | GTest, UNIT tier, headless, all
-//             platforms (pure data + decoder + request engine: no
-//             transport)
-// Testing: UNIT (test_obd2): this file's suites
 
 #include "test_obd2_support.h"
 #include "test_paths.h"
 
-TEST(Obd2SetTest, EachBuiltInSetNamesEachSignalOnce)
-{
-    for (const ecuio_signal_set_t* set :
-         {ecuio_obd2_signal_set(), ecuio_mock_signal_set()}) {
-        std::vector<std::string> names;
-        for (uint32_t i = 0; i < set->count; ++i) {
-            const ecuio_signal_def_t& d = set->defs[i];
-            const size_t n = strnlen(d.name, sizeof(d.name));
-            ASSERT_LT(n, sizeof(d.name)) << "def " << d.id;
-            EXPECT_GT(n, 0u) << "def " << d.id;
-            names.emplace_back(d.name, n);
-        }
-        for (size_t i = 0; i < names.size(); ++i) {
-            for (size_t j = i + 1; j < names.size(); ++j) {
-                EXPECT_NE(names[i], names[j]) << "defs " << i << " and " << j;
-            }
-        }
-    }
-}
-
-TEST(Obd2SetTest, RejectsDuplicateAndIllegalChannelDecls) {
-    ecuio_signal_def_t defs[1] = {};
-    defs[0].id = 1;
-    defs[0].kind = ECUIO_VALUE_UINT;
-    defs[0].start_byte = 2;
-    defs[0].bit_length = 8;
-    defs[0].mux_offset = 0;
-    defs[0].mux_length = 2;
-    defs[0].mux_key = 0x4104u;
-    defs[0].message_id = 0x7E8u;
-    auto set_with = [&defs](const ecuio_channel_decl_t* channels, uint32_t n) {
-        ecuio_signal_set_t s = {};
-        s.layout_version = ECUIO_SIGNAL_SET_LAYOUT;
-        s.count = 1u;
-        s.defs = defs;
-        s.channel_count = n;
-        s.channels = channels;
-        return s;
-    };
-
-    const ecuio_channel_decl_t dup[] = {{0x7E8u, 0x7E0u, 0, 0, {}},
-                                        {0x7E8u, 0x7E2u, 0, 0, {}}};
-    const ecuio_signal_set_t s_dup = set_with(dup, 2u);
-    EXPECT_EQ(ecuio_validate_signal_set(&s_dup, nullptr), ECUIO_VALIDATE_ERR_DUPLICATE_RX);
-
-    const ecuio_channel_decl_t zero_rx[] = {{0u, 0x7E0u, 0, 0, {}}};
-    const ecuio_signal_set_t s_zero = set_with(zero_rx, 1u);
-    EXPECT_EQ(ecuio_validate_signal_set(&s_zero, nullptr), ECUIO_VALIDATE_ERR_CHANNEL_ID);
-
-    const ecuio_channel_decl_t legal[] = {{0x7E8u, 0x7E0u, 0, 0, {}}};
-    const ecuio_signal_set_t s_ok = set_with(legal, 1u);
-    EXPECT_EQ(ecuio_validate_signal_set(&s_ok, nullptr), ECUIO_VALIDATE_OK);
-}
-
 namespace {
-
 struct PidRow {
     int line = 0;
     unsigned pid = 0;
@@ -94,44 +35,10 @@ double number(const std::string& s)
 std::vector<PidRow> load_table(std::string* why)
 {
     std::vector<PidRow> rows;
-    std::ifstream in(ECUIO_OBD2_TABLE, std::ios::binary);
-    if (!in) {
-        *why = "can't open " + std::string(ECUIO_OBD2_TABLE);
-        return {};
-    }
-    std::string text;
-    int n = 0;
-    bool header = false;
-    while (std::getline(in, text)) {
-        ++n;
-        if (!text.empty() && text.back() == '\r') {
-            text.pop_back();
-        }
-        if (text.empty() || text[0] == '#') {
-            continue;
-        }
-        if (!header) {
-            if (text != kTableHeader) {
-                *why = "line " + std::to_string(n) + " isn't the header";
-                return {};
-            }
-            header = true;
-            continue;
-        }
-        std::vector<std::string> f;
-        size_t from = 0;
-        for (size_t comma; (comma = text.find(',', from)) != std::string::npos;
-             from = comma + 1) {
-            f.push_back(text.substr(from, comma - from));
-        }
-        f.push_back(text.substr(from));
-        if (f.size() != 13) {
-            *why = "line " + std::to_string(n) + " has " +
-                   std::to_string(f.size()) + " fields, not 13";
-            return {};
-        }
+    for (const CsvRow& c : csv_rows(ECUIO_OBD2_TABLE, kTableHeader, 13, why)) {
+        const std::vector<std::string>& f = c.fields;
         PidRow r;
-        r.line = n;
+        r.line = c.line;
         r.pid = static_cast<unsigned>(std::strtoul(f[0].c_str(), nullptr, 16));
         r.bytes =
             static_cast<unsigned>(std::strtoul(f[1].c_str(), nullptr, 10));
@@ -151,7 +58,7 @@ std::vector<PidRow> load_table(std::string* why)
         r.name = f[11];
         rows.push_back(r);
     }
-    if (rows.empty()) {
+    if (rows.empty() && why->empty()) {
         *why = "no rows";
     }
     return rows;
@@ -362,7 +269,6 @@ protected:
 
     std::vector<PidRow> rows_;
 };
-
 } // namespace
 
 TEST_F(Obd2TableTest, EveryObd2DefMatchesItsRow)

@@ -1,26 +1,3 @@
-// File/layer: tests/bench_recording.cpp | bench_recording, Qt-free, C++17
-// Testing: none (a measurement, not in ctest): the reader's open (ADR-0049
-//          section 9), on the laptop and, built with the NDK, on the test
-//          phone; docs/performance.md records its figures
-//
-// bench_recording [--fixture <dir>] [--scratch <dir>] [--runs N] [--bound S]
-//                 [--keep]
-// bench_recording --open <recording> [--runs N] [--bound S]
-//
-// Writes two hours into a folder of its own under scratch (TEMP or TMPDIR
-// by default), opens each N times (5 by default) and prints each open's
-// median, fastest and slowest, the folder's rows and size, and the
-// reader's table against section 5's bound:
-//   - the fixture's hour: the replay fixture (--fixture, the folder holding
-//     frames.csv) looped to an hour under obd2, as RecordingTest checks it
-//     (recording_hour.h), the hour section 9's bound is on;
-//   - a dense hour: 50 number signals at 10 Hz each, for the margin.
-// --keep leaves the two hours where they were written and names them,
-// for the Recordings page's frame test (ADR-0049 section 10 step 5).
-// --open times a recording already on disk instead. Each open after the
-// first finds the files in the OS's cache, as an open right after a
-// session does. Exits 1 when a median passes the bound (2 s by default:
-// the laptop's; the phone's is 10).
 
 #include <algorithm>
 #include <chrono>
@@ -45,8 +22,6 @@ using recording_hour::Hour;
 using recording_hour::Sample;
 
 namespace {
-
-/* 50 number signals, each sampled every 100 ms, staggered 1 ms apart */
 Hour dense_hour()
 {
     Hour h;
@@ -72,8 +47,6 @@ Hour dense_hour()
     return h;
 }
 
-/* Section 5's bound: 40 bytes per number signal per second it has samples
- * in, 16 per text signal's, 16 per second for the index */
 uint64_t bound_of(const Hour& h)
 {
     std::set<std::pair<uint32_t, uint64_t>> signal_seconds;
@@ -95,8 +68,6 @@ double mb(uint64_t bytes)
     return static_cast<double>(bytes) / 1e6;
 }
 
-/* Opens the folder runs times; false when one fails or the median passes
- * bound_s. bound is section 5's table bound, 0 when unknown */
 bool time_open(const char* label, const fs::path& folder, unsigned runs,
                double bound_s, uint64_t bound)
 {
@@ -171,7 +142,6 @@ int usage()
                  "[--bound S]\n");
     return 2;
 }
-
 } // namespace
 
 int main(int argc, char** argv)

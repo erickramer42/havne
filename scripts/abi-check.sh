@@ -6,8 +6,8 @@
 # Holds the C ABI to its promises (ADR-0001): the core at HEAD against
 # a release's, with libabigail. Each tree's core-only build (debug info,
 # position independent) has its static archive linked whole into a
-# shared object that exports what the shared core exports (ADR-0053's
-# appendix): the functions its public headers declare, listed by
+# shared object that exports what the shared core exports (ADR-0053):
+# the functions its public headers declare, listed by
 # scripts/ecuio_exports.py from each tree's own headers, as an FFI
 # consumer would load it; abidw dumps
 # the functions and the types the public headers (core/include)
@@ -124,7 +124,7 @@ dump "$ROOT" head
 args=(--no-show-locs)
 [ -f "$SUPPRESSIONS" ] && args+=(--suppressions "$SUPPRESSIONS")
 set +e
-abidiff "${args[@]}" "$OUT/base.abi" "$OUT/head.abi" > "$OUT/report.txt" 2>&1
+abidiff ${args[@]+"${args[@]}"} "$OUT/base.abi" "$OUT/head.abi" > "$OUT/report.txt" 2>&1
 status=$?
 set -e
 # abidiff's exit status is a bit field: 1 error, 2 usage, 4 a change,
