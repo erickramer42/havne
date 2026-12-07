@@ -131,7 +131,7 @@ def controls(root):
             elif label:
                 field, value = "text", label
             else:
-                continue
+                field, value = "type", m.group(1)
             name = label or split_camel(re.sub(r"\W+", "_", value).strip("_") or value)
             found.setdefault((path.name, field, value), (m.group(1), name))
     return found
@@ -227,6 +227,9 @@ def selftest():
         update(root)
         got = {(c.get("objectName") or c.get("text")): c["name"] for c in load(root)["controls"] if c["file"] == "Keys.qml"}
         assert got == {"a": "A", "*Go": "× {", "p*q*": "P", "Pick": "Pick", "q*": "Q"}, got
+        (root / QML / "Bare.qml").write_text("Item {\n    SegmentButton {\n        checked: true\n    }\n}\n")
+        update(root)
+        assert [(c["type"], c["name"]) for c in load(root)["controls"] if c["file"] == "Bare.qml"] == [("SegmentButton", "Segment")]
         assert "\\u" not in (root / MAP).read_text(encoding="utf-8")
     print("feature_map selftest: ok")
     return 0

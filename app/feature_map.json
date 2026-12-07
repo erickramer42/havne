@@ -431,6 +431,11 @@
    "id": "field"
   },
   {
+   "name": "Field",
+   "type": "ThemedTextField",
+   "file": "DashCellPanel.qml"
+  },
+  {
    "name": "Start log",
    "type": "SheetButton",
    "file": "DashDriveSheet.qml",
@@ -471,6 +476,11 @@
    "type": "SheetButton",
    "file": "DashDriveSheet.qml",
    "objectName": "driveResetPeaks"
+  },
+  {
+   "name": "Themed",
+   "type": "ThemedButton",
+   "file": "DashDriveSheet.qml"
   },
   {
    "name": "+",
@@ -713,6 +723,11 @@
    "objectName": "dashProblemDismiss"
   },
   {
+   "name": "Night switch",
+   "type": "NightSwitch",
+   "file": "DashTopBar.qml"
+  },
+  {
    "name": "Save report…",
    "type": "ThemedButton",
    "file": "DiagnosticsPage.qml",
@@ -855,6 +870,11 @@
    "type": "ThemedButton",
    "file": "FrameTable.qml",
    "objectName": "latestButton"
+  },
+  {
+   "name": "Themed",
+   "type": "ThemedButton",
+   "file": "HeaderButton.qml"
   },
   {
    "name": "Recover…",
@@ -1875,6 +1895,11 @@
    "type": "ThemedButton",
    "file": "SettingsConsents.qml",
    "objectName": "consentWithdraw"
+  },
+  {
+   "name": "Segment",
+   "type": "SegmentButton",
+   "file": "SettingsDisplay.qml"
   },
   {
    "name": "−",
