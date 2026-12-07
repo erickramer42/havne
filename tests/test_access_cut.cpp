@@ -112,3 +112,22 @@ TEST(AccessCutTest, TheLineIsTheLengthAndSha256OnlyOfALongCut)
               "16 bytes cut, SHA-256 " +
                   ecuio_sha256::hex_of(longest + 2, ECUIO_CUT_HASH_MIN));
 }
+
+TEST(AccessCutTest, ALineIsHashedFromItsByteCountSpacedOrBare)
+{
+    const auto line = [](size_t bytes, const char* gap) {
+        std::string out = "6703";
+        for (size_t i = 2; i < bytes; ++i) {
+            out += gap;
+            out += "A5";
+        }
+        return out;
+    };
+    for (const char* gap : {" ", ""}) {
+        const size_t need = ECUIO_ACCESS_KEPT + ECUIO_CUT_HASH_MIN;
+        const std::string shorter = line(need - 1, gap);
+        const std::string longer = line(need, gap);
+        EXPECT_FALSE(ecuio_line_long_cut(shorter.data(), shorter.size()));
+        EXPECT_TRUE(ecuio_line_long_cut(longer.data(), longer.size()));
+    }
+}

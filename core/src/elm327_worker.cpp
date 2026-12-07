@@ -111,8 +111,6 @@ void cut_command(transport* t, const char* sent)
     }
 }
 
-constexpr size_t kLineHashMin = 3 * (ECUIO_ACCESS_KEPT + ECUIO_CUT_HASH_MIN);
-
 /* A line with no command out (sent nullptr) always goes in */
 void log_line(transport* t, const char* sent, const elm327_reader& r)
 {
@@ -125,7 +123,7 @@ void log_line(transport* t, const char* sent, const elm327_reader& r)
         std::snprintf(text, sizeof text,
                       "(a memory read's line, cut: %u characters)",
                       static_cast<unsigned>(r.len));
-    } else if (t->cutting && r.len < kLineHashMin) {
+    } else if (t->cutting && !ecuio_line_long_cut(r.line, r.len)) {
         std::snprintf(text, sizeof text,
                       "(a security access's line, cut: %u characters)",
                       static_cast<unsigned>(r.len));
