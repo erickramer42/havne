@@ -7,8 +7,8 @@ name: CI
 # the one the release job's CI gate reads. A merge-queue group runs the
 # same set as that push, judged against the queue's base.
 # A change to docs alone (scripts/docs_only.py's closed list of paths,
-# judged from the diff) runs only the scope job, which checks the docs'
-# links; every other job is skipped and the run still ends green.
+# judged from the diff) runs the scope job, which checks the docs' links,
+# and cited-tests; every other job is skipped and the run ends green.
 on:
   push:
     branches: [main]
@@ -138,8 +138,8 @@ jobs:
   # replaced, a manual run on a lane branch on its diff from main's
   # merge-base; a manual run on main or with all=true, a diff git
   # can't give (a forced push's old tip is gone) and an iOS smoke request
-  # are never docs-only. Every other job needs this one and skips on
-  # docs_only == 'true' (release.yml's gate tells such a run from a full
+  # are never docs-only. Every other job but cited-tests needs this one and
+  # skips on docs_only == 'true' (release.yml's gate tells such a run from a full
   # one by core-and-tests, which it reads as having run). A lane branch's
   # manual run whose diff stays in the app, its tests and QML also skips
   # core-and-tests, core-sanitizers and fuzz (core == 'no').
@@ -290,6 +290,17 @@ jobs:
         if: ${{ steps.scope.outputs.docs_only != 'true' && !inputs.smoke_only }}
         shell: bash
         run: python3 -I scripts/filelength_check.py
+
+  cited-tests:
+    needs: scope
+    if: ${{ needs.scope.result == 'success' && !inputs.smoke_only }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Refuse a doc that cites a test the tree lacks
+        run: python3 -P scripts/docs_lint.py lint
 
   workflow-check:
     needs: scope
@@ -2736,7 +2747,7 @@ jobs:
         run: bash scripts/tla_check.sh
 
   ci-result:
-    needs: [scope, workflow-check, core-and-tests, core-sanitizers, fuzz, clang-tidy,
+    needs: [scope, cited-tests, workflow-check, core-and-tests, core-sanitizers, fuzz, clang-tidy,
             win-build, win-load, win-cross, build-vs, win-coverage, macos-build,
             linux-build, linux-appimage, linux-packages, android-build, ios-build,
             macos-app, macos-smoke, ios-simulator-smoke, tla]

@@ -28,7 +28,7 @@ simulator smoke, `-f vs_build=true` `build-vs`, `-f coverage=true`
 `win-coverage`. `-f macos_repeat='<ctest regex>'` (with
 `macos_repeat_count`) has `macos-build` rerun matching tests until one fails.
 
-**A change to docs alone runs only the `scope` job.** `scope` diffs a PR from
+**A change to docs alone runs only the `scope` and `cited-tests` jobs.** `scope` diffs a PR from
 its merge-base and asks `scripts/docs_only.py` whether every changed path is
 on its closed list: the top-level `README.md`, `CHANGELOG.md`,
 `CONTRIBUTING.md`, `SECURITY.md` and `CODE_OF_CONDUCT.md`, Markdown under
@@ -41,9 +41,7 @@ manual run on `main` or with `all=true`. `verify_scope.py`'s table for
 `verify.sh --changed` is wider; `DocsOnlyTest.SelfTest` holds everything
 `docs_only.py` accepts inside it. For docs alone `scope` also checks that
 every relative link resolves (the full docs lint is local), and every other
-job is skipped by its `if`. A skipped matrix job appears under its unexpanded
-name, so a rule requiring a shard by name would wait forever: require
-`ci-result` or `scope`.
+job but `cited-tests` is skipped by its `if`. A skipped matrix job appears under its unexpanded name, so a rule requiring a shard by name would wait forever: require `ci-result` or `scope`.
 
 **A plain PR skips the slow, rarely breaking jobs unless its diff touches
 their files.** `scripts/verify_scope.py own` publishes `own_cross`,
@@ -165,6 +163,7 @@ committed from Windows has no executable bit, so CI calls every script through
 | Job | Runner | Does |
 |---|---|---|
 | `scope` | Ubuntu | Judges docs-alone and the groups above, checks the docs' relative links, then (unless docs alone or smoke only) runs the cheap repository checks as steps: `scripts/source_rules.py check` (layering and portability rules, each finding with a fix line), and on a PR or a topic branch's manual run `scripts/append_text_check.py` (a snprintf return added to an offset fails: use `ecuio_append_text` in `core/src/bounded_text.h`) and `scripts/test_size.py check` (reports when the branch has more test cases or lines than its merge base, as a warning that does not fail the job, and a step sets the informational `tests-grew` label), and `scripts/filelength_check.py` (a new source file past 1,000 lines, or a listed one that grew). A failed check fails `scope`, so the rule is named in the run's first minute and no other job starts. |
+| `cited-tests` | Ubuntu | Fails when a committed Markdown file (records excepted) cites a `Suite.Case` that no test defines: gtest cases by source scan, ctest-only names read from the CMake files (`scripts/docs_lint.py lint`). It runs on a docs-only change too, the one change that can cite a missing test. A `` `.Case` `` after a named suite on the same line is read against it. |
 | `workflow-check` | Ubuntu | Runs `scripts/workflow_check.py selftest` and `check` (every `uses:` pinned to a full SHA with a version comment, a `timeout-minutes` on every job that runs steps, every `ci.yml` job reaching `scope` through `needs` except `ci-result`, `ci-result` needing every job, and the tag reaching `release.yml`'s scripts only through `env`), `actionlint` v1.7.12 over the workflows, and a step that fails once PyPI lists aqtinstall 3.4.0 or later (the Windows Qt installs then return to PyPI; "Temporary workarounds" below). Skips a docs-only change. |
 | `core-and-tests` | Ubuntu, GCC, no Qt | Builds core and the Qt-free tests; ctest on a push, a manual run and a deep run, and on a PR only what nothing else runs there (`PythonTest.*`, the schema suites, `WheelTest`, `ProbeNotesTest.*`). The tests' Python is a venv with hash-pinned jsonschema and pytest. Then installs libabigail and runs `scripts/abi-check.sh` ([The C ABI check](#the-c-abi-check)) into the run's summary. Builds under sccache. |
 | `core-sanitizers` (1/2, 2/2) | Ubuntu, GCC, no Qt | The same tests in Debug under ASan, UBSan and LeakSanitizer, each shard every second case (`-I k,,2`). Brings up `vcan0` and requires the vcan suites (`ECUIO_VCAN_REQUIRED`), so the SocketCAN worker runs sanitized; the first shard also runs the interface-down case under sudo and `CliTransferRunTest.candump`. Blocking. |
