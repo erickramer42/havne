@@ -1,4 +1,3 @@
-
 #include "pacing_bench.h"
 
 #include <cstdio>
