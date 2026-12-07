@@ -809,6 +809,7 @@ ECUIO_UNLOCK_SEED = 2
 ECUIO_UNLOCK_UNLOCKED = 4
 ECUIO_UNLOCK_WAITING = 1
 ECUIO_URI_PROFILE_RECORDED = 1
+ECUIO_URI_SCHEME_LIVE = 1
 ECUIO_USER_SIG_ID_BASE = 0x7530
 ECUIO_VALIDATE_ERR_BIG_ENDIAN = 12
 ECUIO_VALIDATE_ERR_BIT_LENGTH = 3
@@ -1255,6 +1256,9 @@ class ecuio_stretch_rules_t(Structure):
     pass
 
 class ecuio_unlock_answer_t(Structure):
+    pass
+
+class ecuio_uri_scheme_t(Structure):
     pass
 
 class ecuio_validation_t(Structure):
@@ -2495,6 +2499,12 @@ ecuio_unlock_answer_t._fields_ = [
     ('wait_ms', c_uint32),
     ('reserved', (c_uint32 * 2)),
 ]
+ecuio_uri_scheme_t._fields_ = [
+    ('backend', c_uint32),
+    ('flags', c_uint32),
+    ('prefix_len', c_uint32),
+    ('reserved', c_uint32),
+]
 ecuio_validation_t._fields_ = [
     ('code', c_int32),
     ('index', c_uint32),
@@ -2799,6 +2809,7 @@ FUNCTIONS = {
     'ecuio_unregister_frame_callback': (c_int, [POINTER(ecuio_session_t), ecuio_frame_callback_t, c_void_p]),  # core.h
     'ecuio_unregister_values_callback': (c_int, [POINTER(ecuio_session_t), ecuio_values_callback_t, c_void_p]),  # profile.h
     'ecuio_uri_profile': (c_int, [c_char_p, c_uint32, c_char_p, c_size_t]),  # core.h
+    'ecuio_uri_scheme': (c_int, [c_char_p, POINTER(ecuio_uri_scheme_t)]),  # core.h
     'ecuio_validate_signal': (c_int, [POINTER(ecuio_signal_def_t)]),  # signals.h
     'ecuio_validate_signal_set': (c_int, [POINTER(ecuio_signal_set_t), POINTER(ecuio_validation_t)]),  # signals.h
     'ecuio_version': (c_int, [POINTER(c_uint32), POINTER(c_uint32), POINTER(c_uint32)]),  # core.h

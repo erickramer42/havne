@@ -263,6 +263,23 @@ const char* ecuio_last_error_detail(void);
 ecuio_status_t ecuio_uri_profile(const char* uri, uint32_t flags, char* buf,
                                  size_t len);
 
+/* flags: the scheme reaches a real bus through an adapter, never a
+ * simulated source (mock://, replay://) */
+#define ECUIO_URI_SCHEME_LIVE 0x1u
+
+/* POD, 16 bytes: a URI's scheme as core's one table names it */
+typedef struct ecuio_uri_scheme {
+    uint32_t backend;    /* ECUIO_BACKEND_* (j2534:// is SURROGATE) */
+    uint32_t flags;      /* ECUIO_URI_SCHEME_* */
+    uint32_t prefix_len; /* the scheme and its "://" */
+    uint32_t reserved;
+} ecuio_uri_scheme_t;
+
+/* The scheme a URI names, matched in any case (RFC 3986), whether or not
+ * this platform opens it; ecuio_session_create takes it in lowercase
+ * only. NO_TRANSPORT, *out zeroed, for a scheme core doesn't know. */
+ecuio_status_t ecuio_uri_scheme(const char* uri, ecuio_uri_scheme_t* out);
+
 /* Send/receive - synchronous API. Neither is built yet: send returns
  * ECUIO_ERR_INVALID_ARGUMENT for a data_length past
  * ECUIO_FRAME_DATA_MAX and ECUIO_ERR_NOT_IMPLEMENTED for any frame that
@@ -450,6 +467,8 @@ typedef struct ecuio_session_info {
 } ecuio_session_info_t;
 
 #if defined(__cplusplus)
+static_assert(sizeof(ecuio_uri_scheme_t) == 16,
+              "ecuio_uri_scheme_t size is ABI");
 static_assert(sizeof(ecuio_session_info_t) == 432, "ecuio_session_info_t size is ABI");
 static_assert(offsetof(ecuio_session_info_t, firmware_version) == 64, "session info text offset is ABI");
 static_assert(offsetof(ecuio_session_info_t, replay_frames) == 368, "session info replay offset is ABI");

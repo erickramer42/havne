@@ -504,3 +504,35 @@ TEST(BridgeTest, ALogRecordsTheRunningSessionUntilStopped)
                     .contains("  end  disconnected: "));
     EXPECT_EQ(recordingFolders(root.path()).size(), 2);
 }
+
+#ifdef __linux__
+
+TEST(BridgeTest, ASocketCanRecordingNamesThePickedVehicle)
+{
+    const QString iface =
+        qEnvironmentVariable("ECUIO_VCAN_IF", QStringLiteral("vcan0"));
+    if (!QFile::exists(QStringLiteral("/sys/class/net/") + iface)) {
+        if (qgetenv("ECUIO_VCAN_REQUIRED") == "1") {
+            FAIL() << "no " << iface.toStdString();
+        }
+        GTEST_SKIP() << "no " << iface.toStdString();
+    }
+    ScratchDir root;
+    RootedBridge bridge(root);
+    bridge.setVehicleLabel(QStringLiteral("Bench car"));
+    bridge.setRecording(true);
+    ASSERT_TRUE(bridge
+                    .connectSession(
+                        QStringLiteral("socketcan://%1?profile=raw").arg(iface))
+                    .isEmpty());
+    const QStringList folders = recordingFolders(root.path());
+    ASSERT_EQ(folders.size(), 1);
+    EXPECT_TRUE(folders.first().endsWith(QStringLiteral(" Bench car")))
+        << folders.first().toStdString();
+    ASSERT_TRUE(disconnectAndWait(bridge));
+    EXPECT_TRUE(readFile(root.path() + QLatin1Char('/') + folders.first() +
+                         QStringLiteral("/events.log"))
+                    .contains("vehicle  Bench car"));
+}
+
+#endif // __linux__

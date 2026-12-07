@@ -45,30 +45,32 @@ void join_keys(const char* const* keys, char* out, size_t cap)
     }
 }
 
-struct Scheme {
-    const char* prefix;
-    const char* const* keys;
-    const char* profile;
-    ecuio_uri::scheme kind;
-    bool here;
-};
-
-#ifdef _WIN32
-constexpr bool kJ2534Here = true;
+#if ECUIO_HAVE_SOCKETCAN
+constexpr ecuio_uri::attach_fn kSocketcanAttach =
+    ecuio_socketcan_transport_attach;
 #else
-constexpr bool kJ2534Here = false;
+constexpr ecuio_uri::attach_fn kSocketcanAttach = nullptr;
+#endif
+#ifdef _WIN32
+constexpr ecuio_uri::attach_fn kJ2534Attach = ecuio_j2534_transport_attach;
+#else
+constexpr ecuio_uri::attach_fn kJ2534Attach = nullptr;
 #endif
 
-const Scheme kSchemes[] = {
-    {"mock://", ecuio_mock_query_keys, "mock", ecuio_uri::scheme::mock, true},
-    {"replay://", ecuio_replay_query_keys, "raw", ecuio_uri::scheme::replay,
-     true},
-    {"elm327://", ecuio_elm327_query_keys, "obd2", ecuio_uri::scheme::elm327,
-     true},
-    {"socketcan://", ecuio_socketcan_query_keys, "raw",
-     ecuio_uri::scheme::socketcan, ECUIO_HAVE_SOCKETCAN != 0},
-    {"j2534://", ecuio_j2534_query_keys, "obd2", ecuio_uri::scheme::j2534,
-     kJ2534Here},
+const ecuio_uri::scheme_row kSchemes[] = {
+    {"mock://", "mock", ECUIO_BACKEND_MOCK, false, ecuio_mock_transport_attach,
+     nullptr, ecuio_mock_query_keys, "mock"},
+    {"replay://", "replay", ECUIO_BACKEND_REPLAY, false,
+     ecuio_replay_transport_attach, nullptr, ecuio_replay_query_keys, "raw"},
+    {"elm327://", "elm327", ECUIO_BACKEND_ELM327, true,
+     ecuio_elm327_transport_attach, nullptr, ecuio_elm327_query_keys, "obd2"},
+    {"socketcan://", "socketcan", ECUIO_BACKEND_SOCKETCAN, true,
+     kSocketcanAttach,
+     "socketcan:// needs Linux, where a CAN interface is a network device",
+     ecuio_socketcan_query_keys, "raw"},
+    {"j2534://", "j2534", ECUIO_BACKEND_J2534_SURROGATE, true, kJ2534Attach,
+     "j2534:// needs Windows, where J2534 adapters have their drivers",
+     ecuio_j2534_query_keys, "obd2"},
 };
 
 bool starts(const char* uri, const char* prefix, bool any_case)
@@ -85,17 +87,13 @@ bool starts(const char* uri, const char* prefix, bool any_case)
     return true;
 }
 
-ecuio_status_t refuse_scheme(const char* uri, bool say)
+ecuio_status_t refuse_scheme(const ecuio_uri::scheme_row* row, bool say)
 {
     if (!say) {
         return ECUIO_ERR_NO_TRANSPORT;
     }
-    if (starts(uri, "j2534://", false)) {
-        ecuio_detail_set("j2534:// needs Windows, where J2534 adapters "
-                         "have their drivers");
-    } else if (starts(uri, "socketcan://", false)) {
-        ecuio_detail_set("socketcan:// needs Linux, where a CAN "
-                         "interface is a network device");
+    if (row != nullptr && row->elsewhere != nullptr) {
+        ecuio_detail_set("%s", row->elsewhere);
     } else {
         ecuio_detail_set("unsupported URI scheme: expected mock://, "
                          "replay://, j2534://, elm327:// or socketcan://");
@@ -121,18 +119,11 @@ namespace ecuio_uri {
 
 ecuio_status_t choose(const char* uri, bool recorded, bool say, choice* out)
 {
-    const Scheme* s = nullptr;
-    for (const Scheme& k : kSchemes) {
-        if ((k.here || recorded) && starts(uri, k.prefix, recorded)) {
-            s = &k;
-            break;
-        }
+    const scheme_row* s = row_of_uri(uri, recorded);
+    if (!recorded && (s == nullptr || s->attach == nullptr)) {
+        return refuse_scheme(s, say);
     }
-    if (s == nullptr && !recorded) {
-        return refuse_scheme(uri, say);
-    }
-    out->kind = s != nullptr ? s->kind : scheme::other;
-    out->prefix = s != nullptr ? s->prefix : nullptr;
+    out->row = s;
     const char* rest = s != nullptr ? uri + strlen(s->prefix) : uri;
     const split_result split_as = split(query_of(rest), &out->query);
     if (split_as != split_result::ok) {
@@ -169,6 +160,32 @@ ecuio_status_t choose(const char* uri, bool recorded, bool say, choice* out)
     return ECUIO_OK;
 }
 
+const scheme_row* row_of_uri(const char* uri, bool any_case)
+{
+    for (const scheme_row& k : kSchemes) {
+        if (starts(uri, k.prefix, any_case)) {
+            return &k;
+        }
+    }
+    return nullptr;
+}
+
+const scheme_row* row_of_backend(uint32_t backend)
+{
+    for (const scheme_row& k : kSchemes) {
+        if (k.backend == backend) {
+            return &k;
+        }
+    }
+    return nullptr;
+}
+
+bool simulated(const char* uri)
+{
+    const scheme_row* s = row_of_uri(uri, false);
+    return s != nullptr && !s->live;
+}
+
 } // namespace ecuio_uri
 
 extern "C" ecuio_status_t ecuio_uri_profile(const char* uri, uint32_t flags,
@@ -189,5 +206,22 @@ extern "C" ecuio_status_t ecuio_uri_profile(const char* uri, uint32_t flags,
         return rc;
     }
     memcpy(buf, c.profile, strlen(c.profile) + 1);
+    return ECUIO_OK;
+}
+
+extern "C" ecuio_status_t ecuio_uri_scheme(const char* uri,
+                                           ecuio_uri_scheme_t* out)
+{
+    if (uri == nullptr || out == nullptr) {
+        return ECUIO_ERR_NULL_ARGUMENT;
+    }
+    *out = ecuio_uri_scheme_t{};
+    const ecuio_uri::scheme_row* s = ecuio_uri::row_of_uri(uri, true);
+    if (s == nullptr) {
+        return ECUIO_ERR_NO_TRANSPORT;
+    }
+    out->backend = s->backend;
+    out->flags = s->live ? ECUIO_URI_SCHEME_LIVE : 0u;
+    out->prefix_len = static_cast<uint32_t>(strlen(s->prefix));
     return ECUIO_OK;
 }

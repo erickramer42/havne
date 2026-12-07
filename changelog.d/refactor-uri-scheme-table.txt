@@ -1,0 +1,6 @@
+### Added
+- `ecuio_uri_scheme` names a URI's scheme (its backend, whether it reaches a real bus, its prefix's length) from core's one scheme table, in any case.
+### Changed
+- The app and `havne-cli` tell an adapter's URI from a simulated one by core's scheme table, in any case, instead of each spelling the schemes.
+### Fixed
+- A `socketcan://` session's recording and its diagnostics file before a clear now carry the picked vehicle's label, as `elm327://` and `j2534://` sessions' do.

@@ -79,6 +79,9 @@ TEST(CoreTest, UriProfileIsTheProfileCreateChooses)
             ecuio_session_info_t info{};
             ASSERT_EQ(ecuio_session_get_info(s, &info), ECUIO_OK);
             EXPECT_EQ(info.profile, row.profile) << row.uri;
+            ecuio_uri_scheme_t scheme{};
+            ASSERT_EQ(ecuio_uri_scheme(row.uri.c_str(), &scheme), ECUIO_OK);
+            EXPECT_EQ(info.backend, scheme.backend) << row.uri;
             ecuio_session_destroy(s);
         }
     }
@@ -95,4 +98,39 @@ TEST(CoreTest, UriProfileRefusesItsArgumentsAndLeavesTheDetail)
               ECUIO_ERR_INVALID_ARGUMENT);
     EXPECT_EQ(ecuio_uri_profile("mock://", 0x2u, buf, sizeof buf),
               ECUIO_ERR_INVALID_ARGUMENT);
+}
+
+TEST(CoreTest, UriSchemeNamesEverySchemeInAnyCaseOnEveryPlatform)
+{
+    struct Row {
+        const char* uri;
+        ecuio_status_t status;
+        uint32_t backend;
+        uint32_t flags;
+        uint32_t prefix_len;
+    };
+    const uint32_t live = ECUIO_URI_SCHEME_LIVE;
+    const Row rows[] = {
+        {"mock://demo", ECUIO_OK, ECUIO_BACKEND_MOCK, 0, 7},
+        {"Replay://C:/r", ECUIO_OK, ECUIO_BACKEND_REPLAY, 0, 9},
+        {"ELM327://COM9", ECUIO_OK, ECUIO_BACKEND_ELM327, live, 9},
+        {"socketcan://can0", ECUIO_OK, ECUIO_BACKEND_SOCKETCAN, live, 12},
+        {"SocketCAN://can0", ECUIO_OK, ECUIO_BACKEND_SOCKETCAN, live, 12},
+        {"j2534://dev0", ECUIO_OK, ECUIO_BACKEND_J2534_SURROGATE, live, 8},
+        {"mock:/demo", ECUIO_ERR_NO_TRANSPORT, 0, 0, 0},
+        {"bogus://x", ECUIO_ERR_NO_TRANSPORT, 0, 0, 0},
+        {"", ECUIO_ERR_NO_TRANSPORT, 0, 0, 0},
+    };
+    for (const Row& r : rows) {
+        ecuio_uri_scheme_t s{};
+        s.reserved = 1;
+        EXPECT_EQ(ecuio_uri_scheme(r.uri, &s), r.status) << r.uri;
+        EXPECT_EQ(s.backend, r.backend) << r.uri;
+        EXPECT_EQ(s.flags, r.flags) << r.uri;
+        EXPECT_EQ(s.prefix_len, r.prefix_len) << r.uri;
+        EXPECT_EQ(s.reserved, 0u) << r.uri;
+    }
+    ecuio_uri_scheme_t s{};
+    EXPECT_EQ(ecuio_uri_scheme(nullptr, &s), ECUIO_ERR_NULL_ARGUMENT);
+    EXPECT_EQ(ecuio_uri_scheme("mock://", nullptr), ECUIO_ERR_NULL_ARGUMENT);
 }

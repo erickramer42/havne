@@ -83,9 +83,7 @@ bool namesPoll(const QString& uri)
 
 QString nameJournalFolder(ecuio_session_t* session, const QString& uri)
 {
-    const bool live = uri.startsWith(QLatin1String("j2534://")) ||
-                      uri.startsWith(QLatin1String("elm327://")) ||
-                      uri.startsWith(QLatin1String("socketcan://"));
+    const bool live = BridgeFormats::adapterUri(uri);
     const QString folder = OperationFlow::folder();
     if (!live || !QDir().mkpath(folder)) {
         return live ? QStringLiteral("the backups folder can't be made")
@@ -166,6 +164,7 @@ void SessionBridge::applyConnectedState(ecuio_session_t* session, const QString&
     m_adapterVersions = haveInfo ? versionsText(info) : QString();
     m_vin.clear(); // this car's comes with its identity
     m_currentUri = uri;
+    m_currentScheme = uriScheme(uri);
     emit currentUriChanged();
     // The frame log belongs to a session, like its count: rows from two
     // connects would otherwise run together with nothing between them.
@@ -239,12 +238,8 @@ void SessionBridge::applyConnectedState(ecuio_session_t* session, const QString&
     std::fill(std::begin(m_diagnosticsGeneration),
               std::end(m_diagnosticsGeneration), 0u);
     resetModuleCodes();
-    for (bool& asked : m_clearAsked) {
-        asked = false;
-    }
-    for (bool& waiting : m_clearWaiting) {
-        waiting = false;
-    }
+    std::fill(std::begin(m_clearAsked), std::end(m_clearAsked), false);
+    std::fill(std::begin(m_clearWaiting), std::end(m_clearWaiting), false);
     m_clearSavedTo.clear();
     emit clearMovingChanged();
     m_diagnosticsShownCount = 0;
@@ -452,6 +447,7 @@ void SessionBridge::disconnectSession()
     m_stagingBuffer.clear();
     m_stagingTexts.clear();
     m_currentUri.clear();
+    m_currentScheme = {};
     m_adapterVersions.clear();
     m_vin.clear();
     m_linkErrorCode = ECUIO_OK;           // the properties must not

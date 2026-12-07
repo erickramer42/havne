@@ -12,6 +12,7 @@
 #include "error_detail.h"
 #include "guest_abi.h"
 #include "session.h"
+#include "uri_profile.h"
 
 #include <cstdio>
 #include <cstring>
@@ -105,11 +106,6 @@ void op_end(void* ctx)
                   ECUIO_GUEST_EXPORT_END, nullptr, 0);
 }
 
-bool starts_with(const std::string& s, const char* prefix)
-{
-    return s.compare(0, std::strlen(prefix), prefix) == 0;
-}
-
 /* The part's ECU on session channel c by both IDs, or NULL */
 const ecuio_conversation_part_ecu* ecu_on(const ecuio_conversation_part& p,
                                           uint32_t rx, uint32_t tx)
@@ -125,7 +121,7 @@ const ecuio_conversation_part_ecu* ecu_on(const ecuio_conversation_part& p,
 /* Why a part that's there binds nothing, or NULL when it may bind */
 const char* not_in_use(const ecuio_session_t* s)
 {
-    if (starts_with(s->uri, "mock://") || starts_with(s->uri, "replay://")) {
+    if (ecuio_uri::simulated(s->uri.c_str())) {
         return "the simulated source asks nothing";
     }
     if (!s->conversation_consent) {
@@ -249,8 +245,7 @@ bool ecuio_session_may_talk(const ecuio_session_t* session,
                             uint32_t count)
 {
     if (session->conversation == nullptr || !session->conversation_consent ||
-        starts_with(session->uri, "mock://") ||
-        starts_with(session->uri, "replay://")) {
+        ecuio_uri::simulated(session->uri.c_str())) {
         return false;
     }
     for (uint32_t c = 0; c < count; ++c) {
@@ -274,8 +269,7 @@ bool ecuio_session_channel_wants_consent(const ecuio_session_t* session,
     return session->conversation != nullptr &&
            session->conversation->has_publisher &&
            !session->conversation_consent && c < session->module_rx.size() &&
-           !starts_with(session->uri, "mock://") &&
-           !starts_with(session->uri, "replay://") &&
+           !ecuio_uri::simulated(session->uri.c_str()) &&
            ecu_on(*session->conversation, session->module_rx[c],
                   session->module_tx[c]) != nullptr;
 }

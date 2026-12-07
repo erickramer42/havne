@@ -15,6 +15,7 @@
 #include "consent_lines.h"
 #include "operation_run.h"
 #include "settings_home.h"
+#include "uri_scheme.h"
 
 #include "commands.h"
 #include "profile_source.h"
@@ -326,12 +327,6 @@ const char* g_store_named = nullptr;
 const char* g_consent_typed = nullptr;
 const char* g_consent_package = nullptr;
 
-bool starts(const char* uri, const char* scheme)
-{
-    return uri != nullptr &&
-           std::strncmp(uri, scheme, std::strlen(scheme)) == 0;
-}
-
 bool typed_matches(const cli::ConsentFacts& f)
 {
     const std::string print = cli::hex_text(f.fingerprint, 32);
@@ -448,9 +443,8 @@ int need_consent(const char* uri, const char* package, const char* named)
 {
     g_store_named = named;
     cli::ConsentFacts f;
-    const bool after_create = starts(uri, "socketcan://");
-    if (g_plugin == nullptr || !(after_create || starts(uri, "elm327://") ||
-                                 starts(uri, "j2534://"))) {
+    const bool after_create = cli::uri_is(uri, ECUIO_BACKEND_SOCKETCAN);
+    if (g_plugin == nullptr || !cli::live_uri(uri)) {
         return -1;
     }
     if (!cli::consent_facts(g_plugin, &f)) {
