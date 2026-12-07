@@ -35,7 +35,7 @@ undocumented. Rules for every run:
   before `build` (the app build prints "Deploying Win32 J2534 surrogate next to havne.exe"; without it an x86
   adapter fails with "no surrogate", [development.md](development.md#build-configurations)).
   `scripts/verify.sh` passes ([development.md](development.md#running-tests)).
-- The vendor driver is installed (Settings lists the VX as "x86") and the vendor app and any other J2534 tool
+- The vendor driver is installed (Settings lists the VX twice, as "x86" and as "x64", one per vendor DLL) and the vendor app and any other J2534 tool
   are closed: one process holds a device. Laptop: on battery, sleep never, lid does nothing, USB selective
   suspend off, updates paused.
 - Note the start time so no test run or log pruning deletes the run's logs before they are pulled, and tick
@@ -215,8 +215,9 @@ with its terminator out. Reads only.
 
 Each item is an assumption in the code that only real hardware confirms. Numbers are stable: never renumber
 or reuse one; code cites them ("BENCH prep #27"). Every CONFIRMED is for the adapters on hand (the OBDX Pro
-VX and the OBDLink MX+); another adapter walks the whole list again, and the x64 surrogate it would load in
-has met only the fake.
+VX and the OBDLink MX+); another adapter walks the whole list again. The x64 surrogate with the VX's
+`OBDX_J2534_64bit.dll` has run identify and a PID stream on the desk bench (a simulated ECU on the desk
+bus), not yet a car.
 
 - **#1** Flow-control filter: bare 4-byte big-endian IDs, no PCI byte. Confirmed for the VX.
 - **#2** Request framing `[4-byte tx ID][service][key]` with `ISO15765_FRAME_PAD`. Confirmed for the VX.
