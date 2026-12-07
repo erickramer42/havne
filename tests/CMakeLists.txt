@@ -2384,6 +2384,8 @@ if(NOT HAVNE_BUILD_CORE_ONLY)
     set(_qml_cost_storemove 1)
     set(_qml_cost_plaintext 1)
     set(_qml_cost_vehiclebook 2)
+    set(_qml_cost_phone 4)
+    set(_qml_timeout_phone 600)
     file(GLOB _qml_tests CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/qml/tst_*.qml)
     foreach(_qml_test IN LISTS _qml_tests)
         get_filename_component(_qml_name ${_qml_test} NAME_WE)
@@ -2399,6 +2401,10 @@ if(NOT HAVNE_BUILD_CORE_ONLY)
             PROCESSORS 2
             LABELS "qt"
         )
+        if(DEFINED _qml_timeout_${_qml_name})
+            set_tests_properties(QmlTest.${_qml_name} PROPERTIES
+                TIMEOUT ${_qml_timeout_${_qml_name}})
+        endif()
         if(DEFINED _qml_cost_${_qml_name})
             set_tests_properties(QmlTest.${_qml_name} PROPERTIES
                 COST ${_qml_cost_${_qml_name}})
