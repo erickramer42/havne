@@ -238,12 +238,8 @@ void SessionBridge::applyConnectedState(ecuio_session_t* session, const QString&
     std::fill(std::begin(m_diagnosticsGeneration),
               std::end(m_diagnosticsGeneration), 0u);
     resetModuleCodes();
-    for (bool& asked : m_clearAsked) {
-        asked = false;
-    }
-    for (bool& waiting : m_clearWaiting) {
-        waiting = false;
-    }
+    std::fill(std::begin(m_clearAsked), std::end(m_clearAsked), false);
+    std::fill(std::begin(m_clearWaiting), std::end(m_clearWaiting), false);
     m_clearSavedTo.clear();
     emit clearMovingChanged();
     m_diagnosticsShownCount = 0;

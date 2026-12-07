@@ -529,10 +529,10 @@ TEST(BridgeTest, ASocketCanRecordingNamesThePickedVehicle)
     ASSERT_EQ(folders.size(), 1);
     EXPECT_TRUE(folders.first().endsWith(QStringLiteral(" Bench car")))
         << folders.first().toStdString();
+    ASSERT_TRUE(disconnectAndWait(bridge));
     EXPECT_TRUE(readFile(root.path() + QLatin1Char('/') + folders.first() +
                          QStringLiteral("/events.log"))
                     .contains("vehicle  Bench car"));
-    ASSERT_TRUE(disconnectAndWait(bridge));
 }
 
 #endif // __linux__
