@@ -43,7 +43,7 @@
  * physical addressing expects, and walks its own rotation, so channels
  * progress independently.
  *
- * Each channel's rotation runs two rate classes (ADR-0039 section 3): every
+ * Each channel's rotation runs two rate classes (ADR-0039): every
  * request is fast or slow, and the channel sends
  * ECUIO_ENGINE_FAST_PER_SLOW fast ones, then one slow one, each class in
  * table order from its own cursor. A class with nothing to send gives
@@ -57,7 +57,7 @@
  * at a time through the channel's one-shot slot, and its rotation starts
  * when the walk ends. A bitmap whose wait ends with nothing is the
  * walk's end; one whose wait ends after a reply naming another PID
- * (an answer that came late, docs/bench-sessions/2026-10-29-android.md)
+ * (an answer that came late)
  * is asked once more, within the walk's budget. While the probe is
  * on, a request leaves the
  * rotation only on an explicit answer: its PID's bit clear in an answered
@@ -92,7 +92,7 @@
  * per channel (diagnostics.h); ecuio_engine_diagnose_again asks it all
  * again.
  *
- * Packing (ADR-0039 Appendix A), when the driver turns it on with the
+ * Packing (ADR-0039), when the driver turns it on with the
  * probe: a rotation request whose turn comes carries with it the next
  * requests of its class, up to ECUIO_ENGINE_PACK_MAX PIDs in one
  * request (01 p1 ... p6), each a Service 01 PID the bitmaps list, not a
@@ -109,7 +109,7 @@
  * again once it answers. An ECU that refuses packs answers the rest, so
  * its link never recovers and its channel stays unpacked.
  *
- * A focus can carry a minimum time between sweeps (ADR-0056 section 4,
+ * A focus can carry a minimum time between sweeps (ADR-0056,
  * ecuio_engine_focus): a sweep ends once as many rows have been asked
  * as the channel has in its rotation, a pack counting each of its rows,
  * so every pick has been asked, and the next one starts no sooner than
@@ -117,7 +117,7 @@
  * nothing. Only the rotation waits: the walk, identification, the
  * diagnostics, a clear and the scan go out in the gap.
  *
- * A module that has stopped answering (ADR-0065's appendix of
+ * A module that has stopped answering (ADR-0065 of
  * 2026-11-21, request_engine_quiet.h) is quiet: while another module
  * answers, it is asked one row on a backoff up to 5 s and its lists
  * settle unanswered unasked, so its waits cost the others nothing on an

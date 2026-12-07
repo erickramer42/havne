@@ -201,8 +201,8 @@ BridgeFormats::diagnosticsEntry(const ecuio_channel_diagnostics_t& s,
     }
     m[QStringLiteral("monitors")] = monitors;
 
-    /* Each freeze-frame value by the obd2 def that decoded it (ADR-0037
-     * section 4), in the user's units, as Live shows a live one */
+    /* Each freeze-frame value by the obd2 def that decoded it (ADR-0037),
+     * in the user's units, as Live shows a live one */
     const ecuio_signal_set_t* obd2 = ecuio_obd2_signal_set();
     QVariantList values;
     const uint8_t fn = std::min<uint8_t>(s.freeze_count, ECUIO_DIAG_MAX_FREEZE);

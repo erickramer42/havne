@@ -1,5 +1,5 @@
 // File/layer: core/src/core_awake.cpp | C++17, Qt-free; the session's
-//             keep-awake (ADR-0033's appendix "the host kept awake while a
+//             keep-awake (ADR-0033 "the host kept awake while a
 //             session reads")
 // Testing: UNIT: CoreTest.*Awake* (test_core), Elm327AwakeTest
 //          (test_elm327); c_abi

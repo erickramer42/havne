@@ -2,7 +2,7 @@
 // Testing: UNIT: CliRecordingSignalsTest (test_cli); BRIDGE: BridgeTest.Replay*OwnSignalFile* (test_bridge)
 //
 // A recording made with a signal file holds a copy, signals.json, its
-// SHA-256 on events.log's header (ADR-0051 section 4). A replay decodes
+// SHA-256 on events.log's header (ADR-0051). A replay decodes
 // with that copy when the URI selects the recorded profile (or, for
 // havne-cli, none), so a recording whose file has since changed, been
 // removed, or was made on another machine replays as it was recorded.
@@ -21,7 +21,7 @@ namespace cli {
 // What events.log's header says decoded the session: its "profile" line
 // and its "signal file  signals.json,<SHA-256>" line (format 3), and the
 // conditions it judged, its "conditions  conditions.json,<SHA-256>" line
-// (ADR-0063 section 8)
+// (ADR-0063)
 struct RecordedSignals {
     std::string profile; // "" when the header has none
     std::string sha256;  // 64 lowercase hex digits; "" when it names no file

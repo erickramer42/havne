@@ -2,7 +2,7 @@
  * Testing: UNIT: DumpFileTest, DumpExportTest (test_core), test_c_abi;
  *          FUZZ: fuzz_dump_file
  *
- * A copy of a module's memory as a file (ADR-0066 section 4): the bytes
+ * A copy of a module's memory as a file (ADR-0066): the bytes
  * read from the module, a record of what they are and how they were
  * read, and the checksums that seal both. Core writes a copy once and
  * never changes it; these calls read, check, list, export, bring back
@@ -365,7 +365,7 @@ ecuio_status_t ecuio_dump_read(const ecuio_dump_t* dump, uint64_t offset,
  * NULL, is asked between pieces and a non-zero answer ends the call
  * with ECUIO_ERR_CANCELED. ECUIO_ERR_NULL_ARGUMENT for a NULL dump or a
  * NULL name_out with a capacity; ECUIO_ERR_INVALID_ARGUMENT for a
- * capacity below ECUIO_DUMP_NAME_MAX that isn't 0.
+ * name_out whose capacity is below ECUIO_DUMP_NAME_MAX, 0 included.
  */
 ecuio_status_t ecuio_dump_verify(const ecuio_dump_t* dump,
                                  ecuio_cancel_t cancel, void* user_data,
@@ -436,8 +436,8 @@ ecuio_status_t ecuio_dump_export(const ecuio_dump_t* dump, uint32_t form,
  * takes that name once the file is known sound, whether or not the copy
  * then lands. ECUIO_ERR_NULL_ARGUMENT for a NULL path or
  * folder, or a NULL name_out with a capacity;
- * ECUIO_ERR_INVALID_ARGUMENT for a capacity below ECUIO_DUMP_NAME_MAX
- * that isn't 0; ECUIO_ERR_LOAD_FAILED with words;
+ * ECUIO_ERR_INVALID_ARGUMENT for a name_out whose capacity is below
+ * ECUIO_DUMP_NAME_MAX, 0 included; ECUIO_ERR_LOAD_FAILED with words;
  * ECUIO_ERR_OUT_OF_MEMORY.
  */
 ecuio_status_t ecuio_dump_import(const char* path_utf8, const char* folder_utf8,

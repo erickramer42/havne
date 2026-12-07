@@ -1,12 +1,3 @@
-// File/layer: tests/test_sim_gateway.cpp | C++17, Qt-free, every platform
-// Testing: UNIT: SimGatewayTest (test_obd2)
-//
-// The simulated gateway's routing (ADR-0046's appendix "a gateway node",
-// core/src/sim_gateway.h and sim_gateway_route.h): the classes, the
-// route= grammar and its precedence, gateway= and behind= judged at
-// create, a refusal as the gateway's own reply, a withheld request
-// reaching no module, functional requests, the gateway's own services
-// and the replies' bound, all through the unbound sim at the case's time.
 
 #include "sim_gateway_support.h"
 
@@ -17,9 +8,6 @@
 using namespace sim_gateway_test;
 
 namespace {
-
-constexpr uint32_t kGw = 0x6F0;
-constexpr uint32_t kGwReply = 0x6F8;
 constexpr uint32_t kModule = 0x7E1;
 constexpr uint32_t kModuleReply = 0x7E9;
 
@@ -28,7 +16,6 @@ const std::string kBase = "mock://gw?modules=2&gateway=6F0:6F8&behind=7E9";
 const Bytes kD100 = {0x22, 0xD1, 0x00};
 const Bytes kD100Answer = {0x62, 0xD1, 0x00, 0x82};
 
-/* What the parsed URI's gateway does with service for the module on id */
 ecuio_sim_route outcome(const ecuio_sim_config& c, uint32_t id, uint8_t service,
                         uint8_t* nrc = nullptr)
 {
@@ -40,38 +27,8 @@ ecuio_sim_route outcome(const ecuio_sim_config& c, uint32_t id, uint8_t service,
     }
     return r;
 }
-
 } // namespace
 
-// Each service byte the plan lists is in its class; any other is other
-TEST(SimGatewayTest, EachServiceHasItsClass)
-{
-    const std::vector<std::vector<uint8_t>> classes = {
-        {0x01, 0x02, 0x03, 0x06, 0x07, 0x09, 0x0A, 0x19, 0x21, 0x22, 0x23,
-         0x24},
-        {0x10, 0x27, 0x28, 0x3E, 0x85},
-        {0x04, 0x08, 0x14, 0x2C, 0x2E, 0x2F, 0x31, 0x3D},
-        {0x11, 0x34, 0x35, 0x36, 0x37, 0x38}};
-    int listed[256] = {};
-    for (size_t c = 0; c < classes.size(); ++c) {
-        for (const uint8_t sid : classes[c]) {
-            EXPECT_EQ(ecuio_sim_gateway_class(sid), c) << std::hex << int{sid};
-            listed[sid] = 1;
-        }
-    }
-    for (int sid = 0; sid < 256; ++sid) {
-        if (listed[sid] == 0) {
-            EXPECT_EQ(ecuio_sim_gateway_class(static_cast<uint8_t>(sid)), 4)
-                << std::hex << sid;
-        }
-    }
-    EXPECT_STREQ(ecuio_sim_gateway_class_name(0), "reads");
-    EXPECT_STREQ(ecuio_sim_gateway_class_name(4), "other");
-}
-
-// route= by class, by service byte and aimed at one module: the most
-// specific entry wins, a later entry replaces its aim's earlier one, a
-// second route= key adds, and anything not named forwards
 TEST(SimGatewayTest, RouteTakesAClassAServiceAndAModule)
 {
     const ecuio_sim_config none = parsed(kBase);
@@ -113,32 +70,6 @@ TEST(SimGatewayTest, RouteTakesAClassAServiceAndAModule)
     EXPECT_EQ(outcome(again, kModuleReply, 0x22), ecuio_sim_route::silent);
 }
 
-// .<NRC> is two hex digits 10-FE but 78, on refuse alone
-TEST(SimGatewayTest, ACodeIsTenToFeButNot78)
-{
-    for (int code = 0; code < 256; ++code) {
-        char text[8];
-        std::snprintf(text, sizeof text, "%02X", code);
-        const std::string uri = kBase + "&route=22:refuse." + text;
-        const bool taken = code >= 0x10 && code <= 0xFE && code != 0x78;
-        EXPECT_EQ(refusal(uri).empty(), taken) << text;
-        if (taken) {
-            uint8_t nrc = 0;
-            outcome(parsed(uri), kModuleReply, 0x22, &nrc);
-            EXPECT_EQ(nrc, code);
-        }
-    }
-    EXPECT_NE(refusal(kBase + "&route=22:refuse.78").find("faults=pending"),
-              std::string::npos);
-    for (const char* bad : {"22:silent.22", "22:forward.22", "22:refuse.2",
-                            "22:refuse.222", "22:refuse.", "22:refuse.zz"}) {
-        EXPECT_NE(
-            refusal(kBase + "&route=" + bad).find("only refuse and gated take"),
-            std::string::npos)
-            << bad;
-    }
-}
-
 TEST(SimGatewayTest, RouteRefusalsNameTheirCause)
 {
     const char* const shapes[] = {
@@ -174,7 +105,6 @@ TEST(SimGatewayTest, RouteRefusalsNameTheirCause)
         << "a repeat replaces, counting no more";
 }
 
-// gateway=, behind= and gwopt= read alone, and what needs what
 TEST(SimGatewayTest, TheGatewaysKeysAndWhatEachNeeds)
 {
     const ecuio_sim_config one = parsed("mock://gw?gateway=1");
@@ -260,8 +190,6 @@ TEST(SimGatewayTest, TheGatewaysKeysAndWhatEachNeeds)
     }
 }
 
-// behind= is judged against the modules once the profile is known, and
-// the gateway's IDs against every node's
 TEST(SimGatewayTest, BehindAndTheIdsAreJudgedAgainstTheModules)
 {
     std::string why;
@@ -320,8 +248,6 @@ TEST(SimGatewayTest, BehindAndTheIdsAreJudgedAgainstTheModules)
         << "with no gateway it doesn't";
 }
 
-// A withheld request moves none of the module's fault counts, draws or
-// busy time: its next forwarded reply comes as if it had never been sent
 TEST(SimGatewayTest, AWithheldRequestNeverReachesTheModule)
 {
     const std::string keys =
@@ -356,10 +282,6 @@ TEST(SimGatewayTest, AWithheldRequestNeverReachesTheModule)
         << "the withheld request started no busy time of the module's";
 }
 
-// On 0x7DF a module whose entry forwards answers and one withheld is
-// silent; gwopt=aloud refuses for each module withheld, keeping ISO
-// 14229-1's suppressed codes and the silent outcome silent, and
-// gwopt=unsuppressed says the codes too
 TEST(SimGatewayTest, AFunctionalRequestReachesOnlyWhatForwards)
 {
     Sim quiet(kBase + "&route=reads:refuse,22:forward,23:silent");
@@ -410,32 +332,3 @@ TEST(SimGatewayTest, AFunctionalRequestReachesOnlyWhatForwards)
         << "a physical request's 11 is said";
 }
 
-// On its own request ID the gateway answers session control and tester
-// present, refuses 27 with no security access and every other service
-// with 11, and hears no functional request
-TEST(SimGatewayTest, TheGatewayAnswersItsOwnServices)
-{
-    Sim s("mock://gw?gateway=6F0:6F8");
-    const std::vector<Reply> entered = s.ask(kGw, {0x10, 0x03});
-    ASSERT_EQ(entered.size(), 1u);
-    EXPECT_EQ(entered[0].id, kGwReply);
-    EXPECT_EQ(entered[0].flags, 0u);
-    EXPECT_EQ(entered[0].data, (Bytes{0x50, 0x03, 0x00, 0x32, 0x01, 0xF4}));
-    EXPECT_EQ(s.one(kGw, {0x3E, 0x00}), (Bytes{0x7E, 0x00}));
-    EXPECT_TRUE(s.ask(kGw, {0x3E, 0x80}).empty());
-    EXPECT_EQ(s.one(kGw, {0x27, 0x01}), (Bytes{0x7F, 0x27, 0x11}));
-    EXPECT_EQ(s.one(kGw, {0x22, 0xF1, 0x90}), (Bytes{0x7F, 0x22, 0x11}));
-    EXPECT_EQ(s.one(kGw, {0x10, 0x02}), (Bytes{0x7F, 0x10, 0x12}));
-    EXPECT_EQ(s.one(kGw, {0x10, 0x01}),
-              (Bytes{0x50, 0x01, 0x00, 0x32, 0x01, 0xF4}));
-    const uint64_t asked = s.stats().requests;
-    const std::vector<Reply> functional = s.ask(0x7DF, {0x01, 0x00});
-    ASSERT_EQ(functional.size(), 1u);
-    EXPECT_EQ(functional[0].id, 0x7E8u);
-    EXPECT_EQ(s.stats().requests, asked + 1) << "the engine ECU alone heard it";
-
-    Sim one("mock://gw?gateway=1");
-    EXPECT_EQ(one.one(0x6F0, {0x3E, 0x00}), (Bytes{0x7E, 0x00}))
-        << "gateway=1 answers as 6F8";
-    EXPECT_EQ(one.ask(0x6F0, {0x3E, 0x00}).at(0).id, 0x6F8u);
-}

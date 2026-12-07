@@ -1,10 +1,3 @@
-// File/layer: tests/test_dump_export.cpp | C++17, Qt-free, every platform
-// Testing: UNIT: DumpExportTest (test_core)
-//
-// A copy leaving its folder and coming back (ecuio/dump.h): the export's
-// two forms, that neither replaces a file nor leaves a partial, the
-// bring-back under the copy's own name, the one call that removes, and
-// that no other call deletes or changes a copy.
 
 #include "case_rows.h"
 #include "dump_file_support.h"
@@ -19,18 +12,15 @@
 #include <string>
 #include <vector>
 
-/* test_core.cpp's, over tests/new_counter.h */
 void fail_new_on_this_thread(unsigned long n);
 
 namespace {
-
 using namespace dump_file_test;
 
 const char kDamaged[] =
     "its bytes aren't the ones its header seals: the file is damaged";
-const char kVin[] = "ZZZFAKE11M0000001"; /* made up */
+const char kVin[] = "ZZZFAKE11M0000001";
 
-/* A case's folders: the copies', one to export into, one elsewhere */
 struct Folders {
     Folder root;
     std::string backups;
@@ -48,7 +38,6 @@ struct Folders {
             *s = root.at(name);
         }
     }
-    /* A read-only copy is removed as any file on POSIX, not on Windows */
     ~Folders()
     {
         std::error_code ec;
@@ -77,7 +66,6 @@ bool read_only(const std::string& path)
                  fs::perms::others_write)) == fs::perms::none;
 }
 
-/* A file of two ranges, 100000 and 50000 bytes: several pieces a read */
 std::string big_file()
 {
     ecuio_dump_file::record r = record_of();
@@ -97,8 +85,6 @@ ecuio_dump_export_result_t fresh_result()
     return r;
 }
 
-/* The image's files' names for a copy's name: its date, <tx> and first
- * 12 hex, then each start address */
 std::string bin_name(const std::string& copy, const char* address)
 {
     return copy.substr(0, copy.find('-', 9) + 13) + "-" + address + ".bin";
@@ -106,7 +92,7 @@ std::string bin_name(const std::string& copy, const char* address)
 
 struct Asks {
     int asked = 0;
-    int stop_at = -1; /* the ask, from 0, that answers stop */
+    int stop_at = -1;
 };
 
 int ask(void* user)
@@ -143,8 +129,6 @@ TEST(DumpExportTest, RestoreIsTheFileByteForByteAndVerifies)
         << ecuio_last_error_detail();
     EXPECT_EQ(read_bytes(path), bytes) << "the copy itself is untouched";
 
-    /* A sound file under another name leaves under its own; no result
-     * asked for */
     const Dump renamed = open_dump(put(f.away, "holiday.havnedump", bytes));
     ASSERT_NE(renamed, nullptr);
     EXPECT_EQ(ecuio_dump_export(renamed.get(), ECUIO_DUMP_EXPORT_RESTORE,
@@ -154,8 +138,6 @@ TEST(DumpExportTest, RestoreIsTheFileByteForByteAndVerifies)
               (std::vector<std::string>{name, "holiday.havnedump"}));
 }
 
-/* A VIN that two pieces of a range share is one run, and the count
- * goes on after it */
 TEST(DumpExportTest, AVinAcrossTwoPiecesIsCounted)
 {
     Folders f;
@@ -165,7 +147,7 @@ TEST(DumpExportTest, AVinAcrossTwoPiecesIsCounted)
     r.ranges[1].bytes = 50000;
     r.ranges[1].offset = 100000;
     Bytes image = image_of(150000);
-    const size_t at = 65536 - 9; /* a piece is 64 KiB */
+    const size_t at = 65536 - 9;
     image[at - 1] = 0x00;
     std::memcpy(&image[at], kVin, 17);
     image[at + 17] = 0x00;
@@ -227,7 +209,6 @@ CASE_ROW(other_call, an_export_never_replaces_a_file, f)
     EXPECT_EQ(read_bytes(f.away + "/" + second), "mine too");
 }
 
-/* A stop at each ask in turn: nothing at any name, and no partial */
 TEST(DumpExportTest, ACancelAnywhereLeavesNothing)
 {
     Folders f;
@@ -241,8 +222,6 @@ TEST(DumpExportTest, ACancelAnywhereLeavesNothing)
                                     nullptr),
                   ECUIO_OK)
             << ecuio_last_error_detail();
-        /* The check reads 3 pieces; a restore's copy and its read back 3
-         * each, an image's two ranges 2 and 1, each written and read back */
         EXPECT_EQ(count.asked, 9);
         for (int stop = 0; stop < count.asked; ++stop) {
             Asks a;
@@ -262,7 +241,7 @@ TEST(DumpExportTest, ACancelAnywhereLeavesNothing)
 
 struct Swap {
     int asked = 0;
-    int at = 0; /* the ask, from 0, at which the file is written again */
+    int at = 0;
     std::string path;
     std::string bytes;
 };
@@ -285,12 +264,12 @@ CASE_ROW(other_call, a_file_changed_after_the_check_is_not_exported, f)
     const Dump d = open_dump(path);
     ASSERT_NE(d, nullptr);
     std::string other = bytes;
-    const size_t last = 128 + 150000 - 1; /* the image's last byte */
+    const size_t last = 128 + 150000 - 1;
     other[last] = static_cast<char>(other[last] ^ 0x40);
     for (const uint32_t form :
          {ECUIO_DUMP_EXPORT_RESTORE, ECUIO_DUMP_EXPORT_IMAGE}) {
         Swap s;
-        s.at = 3; /* the check asked 3 times: the first piece written */
+        s.at = 3;
         s.path = path;
         s.bytes = other;
         EXPECT_EQ(ecuio_dump_export(d.get(), form, f.out.c_str(), swap_at, &s,
@@ -304,7 +283,6 @@ CASE_ROW(other_call, a_file_changed_after_the_check_is_not_exported, f)
     }
 }
 
-/* A seam's failure for one call; none is left set for the next case */
 struct Failing {
     explicit Failing(int step) { ecuio_dump_handle::test_fail_step = step; }
     ~Failing() { ecuio_dump_handle::test_fail_step = 0; }
@@ -314,8 +292,6 @@ struct Failing {
     bool reached() const { return ecuio_dump_handle::test_fail_step == 0; }
 };
 
-/* A file whose flush fails, or whose folder's does once it is in place,
- * is at no name afterwards, whichever call wrote it */
 TEST(DumpExportTest, AFileThatWontFlushIsNotKept)
 {
     Folders f;
@@ -405,13 +381,12 @@ CASE_ROW(other_call, a_file_that_reads_back_changed_is_not_kept, f)
 
 struct Gone {
     int asked = 0;
-    std::string first; /* the first range's file, removed at ask 7 */
+    std::string first;
 };
 
 int remove_first(void* user)
 {
     Gone* g = static_cast<Gone*>(user);
-    /* 3 asks for the check, 2 and 2 for the first range: it is in place */
     if (g->asked++ != 7) {
         return 0;
     }
@@ -438,20 +413,16 @@ CASE_ROW(other_call, a_file_already_gone_is_not_counted_left, f)
 }
 
 #ifdef _WIN32
-/* Windows removes no file another handle holds. An image export that
- * fails with its first file held says the file is left: in the count,
- * and in a refusal's words. */
 struct Hold {
     int asked = 0;
-    std::string first; /* the first range's file, held from ask 7 on */
+    std::string first;
     std::ifstream held;
-    bool cancel = false; /* stop there; else the next flush fails */
+    bool cancel = false;
 };
 
 int hold_first(void* user)
 {
     Hold* h = static_cast<Hold*>(user);
-    /* 3 asks for the check, 2 and 2 for the first range: it is in place */
     if (h->asked++ != 7) {
         return 0;
     }
@@ -498,7 +469,7 @@ CASE_ROW(other_call, a_damaged_copy_is_neither_exported_nor_brought_back, f)
     std::string bytes = file_of(record_of());
     bytes[128 + 40] = static_cast<char>(bytes[128 + 40] ^ 0x01);
     const std::string path = put(f.away, "damaged.havnedump", bytes);
-    const Dump d = open_dump(path); /* the open reads no image byte */
+    const Dump d = open_dump(path);
     ASSERT_NE(d, nullptr);
     for (const uint32_t form :
          {ECUIO_DUMP_EXPORT_RESTORE, ECUIO_DUMP_EXPORT_IMAGE}) {
@@ -610,6 +581,11 @@ CASE_ROW(other_call, a_file_brought_back_lands_under_its_own_name, f)
     EXPECT_EQ(ecuio_dump_import(path.c_str(), f.out.c_str(), name,
                                 ECUIO_DUMP_NAME_MAX - 1),
               ECUIO_ERR_INVALID_ARGUMENT);
+    name[0] = 'x';
+    name[1] = '\0';
+    EXPECT_EQ(ecuio_dump_import(path.c_str(), f.out.c_str(), name, 0),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_STREQ(name, "x") << "untouched";
     EXPECT_EQ(names_in(f.out), std::vector<std::string>{});
     EXPECT_EQ(ecuio_dump_import(path.c_str(), f.out.c_str(), nullptr, 0),
               ECUIO_OK)
@@ -633,8 +609,6 @@ CASE_ROW(other_call, remove_takes_one_file_by_its_whole_name, f)
     put(f.backups, "junk.havnedump", "junk");
     put(f.backups, "my copy.havnedump", "junk with a space in its name");
     put(f.backups, "notes.txt", "mine");
-    /* A file of this name where a colon is a name's, a stream of the
-     * file "a" on Windows */
     put(f.backups, "a:b.havnedump", "not this call's to remove");
     std::error_code ec;
     fs::create_directories(fs::u8path(f.backups + "/dir.havnedump"), ec);
@@ -711,8 +685,6 @@ TEST(DumpExportTest, RemoveRefusesALink)
 }
 
 #ifdef _WIN32
-/* Windows removes no file a handle holds: the refusal leaves the copy
- * read-only as it was */
 TEST(DumpExportTest, ARemoveThatFailsLeavesTheCopyAsItWas)
 {
     Folders f;
@@ -803,9 +775,6 @@ TEST(DumpExportTest, NoOtherCallRemovesOrChangesACopy)
     CASE_ROWS_RUN(other_call);
 }
 
-/* Each allocation of a clean export, bring-back and remove fails in
- * turn: OK or OUT_OF_MEMORY, nothing thrown, and a failure leaves no
- * file and no partial */
 TEST(DumpExportTest, EveryCallSurvivesEveryAllocationFailing)
 {
     Folders f;
@@ -847,8 +816,6 @@ TEST(DumpExportTest, EveryCallSurvivesEveryAllocationFailing)
             }
             ASSERT_LT(n, 5000u) << "the loop should end";
         }
-        /* What each clean call left, cleared for the next but the last
-         * bring-back's, which the remove takes */
         const std::vector<std::string> left = names_in(f.out);
         ASSERT_EQ(left.size(), call == 1 ? 2u : call == 3 ? 0u : 1u) << call;
         if (call < 2) {
@@ -860,5 +827,4 @@ TEST(DumpExportTest, EveryCallSurvivesEveryAllocationFailing)
     EXPECT_GT(refused, 12u) << "the calls do allocate";
     EXPECT_EQ(read_bytes(path), bytes);
 }
-
 } // namespace

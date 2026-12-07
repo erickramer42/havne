@@ -40,8 +40,8 @@ ecuio_status_t ecuio_j2534_sur_disconnect_channel(ecuio_j2534_sur_handle_t* hand
 
 /* ---- Write / ioctl / filter relay ----
  *
- * These return the loader seam's codes (internal.h, ADR-0018 appendix
- * of 2026-10-23): ECUIO_ERR_NULL_ARGUMENT for a NULL pointer,
+ * These return the loader seam's codes (internal.h, ADR-0018):
+ * ECUIO_ERR_NULL_ARGUMENT for a NULL pointer,
  * ECUIO_ERR_INVALID_ARGUMENT for a length or shape refused before the
  * pipe, ECUIO_ERR_VENDOR_REFUSED for a status other than
  * STATUS_NOERROR (the vendor's, or the child's own refusal, given as a

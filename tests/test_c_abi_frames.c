@@ -2,30 +2,6 @@
  * Testing: UNIT: VIN decode, streams, the J2534 device list and the pull queue, compile and link, run as c_abi and c_abi_shared
  */
 
-#include "ecuio/conditions.h"
-#include "ecuio/queue.h"
-#include "ecuio/obdb.h"
-#include "ecuio/recording.h"
-#include "ecuio/internal.h"
-#include "ecuio/surrogate_protocol.h"
-#include "ecuio/j2534_surrogate.h"
-#include "ecuio/j2534.h"
-#include "ecuio/stream.h"
-#include "ecuio/serial.h"
-#include "ecuio/plugin.h"
-#include "ecuio/vin.h"
-#include "ecuio/sim.h"
-#include "ecuio/socketcan.h"
-#include "ecuio/profile.h"
-#include "ecuio/signal_sets.h"
-#include "ecuio/signals.h"
-#include "ecuio/core.h"
-#include "ecuio/version.h"
-
-#include <stddef.h>
-#include <stdio.h>
-#include <string.h>
-
 #include "test_c_abi_parts.h"
 
 int c_abi_frames(void)
@@ -57,7 +33,7 @@ int c_abi_frames(void)
     ecuio_stream_received(NULL, NULL, 0);
     ecuio_stream_failed(NULL, NULL);
     ecuio_j2534_free_devices(NULL);
-    /* The pull queue (ADR-0053 section 4): its NULL refusals */
+    /* The pull queue (ADR-0053): its NULL refusals */
     if (ecuio_queue_open(NULL, ECUIO_QUEUE_FRAMES, 1, &queue) !=
             ECUIO_ERR_NULL_ARGUMENT ||
         queue != NULL ||

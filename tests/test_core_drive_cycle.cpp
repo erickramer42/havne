@@ -1,21 +1,14 @@
-// File/layer: tests/test_core_drive_cycle.cpp | GTest, UNIT tier, headless CI job
-// Testing: UNIT: CoreTest (test_core)
 
 #include "core_test_support.h"
 
 using namespace core_test;
 
-// ---------------------------------------------------------------------------
-// Mock drive cycle: stepped deterministically, no worker, no wall clock
-// ---------------------------------------------------------------------------
-
 namespace {
-
 constexpr int kPhaseCount = static_cast<int>(Phase::Cooldown) + 1;
 
 struct PhaseStats {
     uint32_t ticks = 0;
-    float entry_rpm = 0.0f;    /* after the phase's first tick */
+    float entry_rpm = 0.0f;
     float entry_kmh = 0.0f;
     float min_rpm = 1e9f;
     float peak_rpm = 0.0f;
@@ -28,11 +21,10 @@ struct PhaseStats {
 
 struct LoopRun {
     PhaseStats phase[kPhaseCount];
-    std::vector<Phase> order;  /* phases in visit order */
-    bool closed = false;       /* looped back to KeyOn */
+    std::vector<Phase> order;
+    bool closed = false;
     DriveCycle end;
 };
-
 } // namespace
 
 TEST(CoreTest, MockDriveCycleSignalsStayPhysical)

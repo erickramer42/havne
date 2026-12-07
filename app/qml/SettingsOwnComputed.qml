@@ -1,6 +1,6 @@
 // File/layer: app/qml/SettingsOwnComputed.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.settings, QmlTest.phone_* (test_qml)
-// The form's computed-signal part (ADR-0062's appendix of 2026-11-16): the
+// Testing: QML: QmlTest.settings, QmlTest.phone* (test_qml)
+// The form's computed-signal part (ADR-0062): the
 // expression, checked as it is typed by core, the signals it reads, typed
 // test values and the value they give, and a list that inserts a signal's
 // name. Core judges everything (ExprEditor); this part shows its words.
@@ -344,7 +344,7 @@ ColumnLayout {
         textFormat: Text.PlainText
         objectName: "formReplaces"
         visible: root.replaced !== ""
-        text: qsTr("obd2 has a signal named %1: the vehicle reads both. Put this one on a gauge to show it.").arg(root.replaced)
+        text: qsTr("obd2 has a signal named %1: this one replaces it by name. Put this one on a gauge to show it.").arg(root.replaced)
         color: Theme.warning
         wrapMode: Text.Wrap
         Layout.fillWidth: true

@@ -50,9 +50,10 @@ QString outcome(const ecuio_channel_conversation_t& r)
     }
 }
 
-QString unlock(ecuio_status_t rc, uint32_t waitMs, const QString& why,
-               bool vehicleNamed)
+QString unlock(ecuio_status_t rc, const ecuio_unlock_answer_t& answer,
+               const QString& why)
 {
+    const uint32_t waitMs = answer.wait_ms;
     switch (rc) {
     case ECUIO_OK:
         return QStringLiteral("Unlock asked");
@@ -67,10 +68,9 @@ QString unlock(ecuio_status_t rc, uint32_t waitMs, const QString& why,
         return QStringLiteral("Unlock not asked: the module's state changed. "
                               "Look, then try again");
     case ECUIO_ERR_INVALID_ARGUMENT:
-        // Core's refusal for a module with no identity speaks the CLI's
+        // Core's refusal for a module with no name speaks the CLI's
         // vocabulary (a label); the app's label is the picked vehicle's
-        if (!vehicleNamed &&
-            why.contains(QLatin1String("no label was given"))) {
+        if ((answer.flags & ECUIO_UNLOCK_REFUSED_NO_NAME) != 0) {
             return QStringLiteral(
                 "Unlock refused: nothing names this car. Pick or add the "
                 "vehicle in Settings, Vehicle, or let identification read "

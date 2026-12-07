@@ -1,5 +1,5 @@
 // File/layer: app/qml/StripChart.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.chartlayout{,_panes}, QmlTest.liveview{,_pause}, QmlTest.phone_*,
+// Testing: QML: QmlTest.chartlayout{,_panes}, QmlTest.liveview{,_pause}, QmlTest.phone*,
 //          QmlTest.recordings* (test_qml); Manual smoke
 
 import QtQuick
@@ -52,7 +52,7 @@ Canvas {
     // antialiasing, then once more with it when the view rests (the
     // traces, on the GPU, keep theirs). On the CPU it was most of a crowded
     // chart's cost (a dense hour's pan on the test phone, 21 charts a
-    // second with it, 62 without; ADR-0049's appendix "the viewer")
+    // second with it, 62 without; ADR-0049)
     property bool moving: false
     antialiasing: !moving
     onMovingChanged: if (!moving) requestPaint()

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # scripts/tidy.sh: clang-tidy over core/, surrogate/ and cli/, and app/ in a
 # tree with Qt, with .clang-tidy's checks, one summary line; each file's
-# output goes to Testing/tidy/<path, / as _>.log, and on a warning the warnings
+# output goes to `scripts/out_dirs.sh log tidy`/<path, / as _>.log, and on a warning the warnings
 # are printed and the script exits 1. CI's clang-tidy job runs it.
 # The size checks' lines (a function past 80 lines or complexity 40) are
-# written to Testing/tidy/size.txt and judged against the committed baseline
+# written to size.txt there and judged against the committed baseline
 # scripts/tidy-size-baseline.txt (scripts/tidy-size-ratchet.sh): a function
 # past a threshold that the baseline doesn't list fails, and so does a
 # baseline line that no longer applies or a listed function that grew, so
@@ -37,7 +37,7 @@
 #
 # A file's clean result is cached (scripts/tidy_cache.py, keyed on the file
 # preprocessed, every file it reads, its command, clang-tidy's version and the
-# .clang-tidy files) in $HAVNE_TIDY_CACHE, default Testing/tidy-cache; "off"
+# .clang-tidy files) in $HAVNE_TIDY_CACHE, default `scripts/out_dirs.sh state tidy-cache`; "off"
 # runs every file. An entry unused for 14 days is deleted.
 #
 # Otherwise nothing needs building first. clang-tidy is the pinned version in
@@ -50,7 +50,7 @@
 #   build-tidy-venv/Scripts/pip install --require-hashes -r .github/clang-tidy-requirements.txt
 set -u
 cd "$(dirname "$0")/.." || exit 2
-LOGDIR=Testing/tidy
+LOGDIR=$(bash scripts/out_dirs.sh log tidy) || exit 2
 QT_KIT=
 UPDATE=0
 if [ "${1:-}" = --update-size-baseline ]; then
@@ -158,7 +158,7 @@ if [ "$version" != "version $pin" ]; then
 fi
 mkdir -p "$LOGDIR"
 rm -f "$LOGDIR"/*.log "$LOGDIR"/*.hit
-CACHE=${HAVNE_TIDY_CACHE:-Testing/tidy-cache}
+CACHE=${HAVNE_TIDY_CACHE:-$(bash scripts/out_dirs.sh state tidy-cache)}
 PY=python
 command -v python > /dev/null 2>&1 || PY=python3
 salt="$version $(git ls-files -z -- .clang-tidy '*/.clang-tidy' | xargs -0 cat |

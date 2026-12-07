@@ -1,9 +1,3 @@
-// File/layer: tests/test_core_merge.cpp | GTest, UNIT tier, headless CI job
-// Testing: UNIT: MergeSessionTest (test_core)
-//
-// ecuio_signal_file_merge where test_core holds the seam (ADR-0065
-// section 9): every allocation of a merge failed once, and a session on
-// a merged set decoding a value from each part.
 
 #include "core_test_support.h"
 
@@ -18,7 +12,6 @@ void fail_new_on_this_thread(unsigned long n);
 unsigned long news_on_this_thread();
 
 namespace {
-
 const char* const kFirst = R"({"havne_signals": 2, "name": "First",
  "source": {"name": "Havne's tests", "license": "CC-BY-SA-4.0"},
  "extends": "obd2",
@@ -56,11 +49,8 @@ std::string text_of(const ecuio_signal_file_t* f)
     const char* text = ecuio_signal_file_text(f, &length);
     return std::string(text, length);
 }
-
 } // namespace
 
-/* Every allocation of a merge failed in turn: the call answers OK with
- * the whole set or OUT_OF_MEMORY with none, and throws nothing */
 TEST(MergeSessionTest, EveryAllocationFailedOnceIsOutOfMemoryOrTheWholeSet)
 {
     ecuio_signal_file_t* first = loaded(kFirst);

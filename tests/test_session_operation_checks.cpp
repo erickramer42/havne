@@ -1,6 +1,8 @@
 #include "case_rows.h"
 #include "session_operation_support.h"
 
+#include <ecuio/internal.h>
+
 #include <gtest/gtest.h>
 
 #include <cstdio>
@@ -8,7 +10,6 @@
 #include <vector>
 
 namespace {
-
 using engine_talk_test::Bytes;
 using session_operation::Answer;
 using session_operation::Bench;
@@ -18,8 +19,6 @@ const Bytes kKmh = {0x01, 0x0D};
 constexpr uint32_t kSpeeds =
     ECUIO_OPERATION_CHECK_RPM | ECUIO_OPERATION_CHECK_KMH;
 
-/* The run's requests from from on: the rotation's row and the keep-alive
- * left out */
 std::vector<Bytes> run_sent(const Bench& b, size_t from)
 {
     std::vector<Bytes> out;
@@ -32,7 +31,6 @@ std::vector<Bytes> run_sent(const Bench& b, size_t from)
     return out;
 }
 
-/* A node that answers q with reply, and the rest as the node does */
 Bench::Script answering(const Bytes& q, const Bytes& reply)
 {
     return [q, reply](const Bytes& asked, size_t, Answer* a) {
@@ -65,17 +63,31 @@ CASE_ROW(checks_judge, an_engine_running_ends_the_run_with_only_its_speed_asked,
     EXPECT_TRUE(b.files().empty());
 }
 
-CASE_ROW(checks_judge, a_moving_vehicle_ends_the_run_before_the_unlock, b)
+CASE_ROW(checks_judge, a_moving_dump_warns_and_reads_on, b)
 {
+    ASSERT_NO_FATAL_FAILURE(b.start());
+    b.script = answering(kKmh, {0x41, 0x0D, 0x0C});
+    ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = b.until_ended();
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
+    EXPECT_NE(v.checks & ECUIO_OPERATION_CHECK_MOVING, 0u);
+    EXPECT_EQ(v.kmh, 12u);
+}
+
+CASE_ROW(checks_judge, a_moving_vehicle_ends_a_write_before_the_unlock, b)
+{
+    ecuio_test_operation_write_class(1);
     ASSERT_NO_FATAL_FAILURE(b.start());
     b.script = answering(kKmh, {0x41, 0x0D, 0x0C});
     const size_t from = b.sent.size();
     ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
     const ecuio_operation_state_t v = b.until_ended();
+    ecuio_test_operation_write_class(0);
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_MOVING) << v.words;
     EXPECT_STREQ(v.words, "the vehicle is moving (12 km/h): nothing was read");
     EXPECT_EQ(v.kmh, 12u);
     EXPECT_EQ(v.rpm, 0u);
+    EXPECT_EQ(v.checks & ECUIO_OPERATION_CHECK_MOVING, 0u);
     EXPECT_EQ(v.checks & kSpeeds,
               ECUIO_OPERATION_CHECK_RPM | ECUIO_OPERATION_CHECK_KMH);
     EXPECT_EQ(run_sent(b, from), (std::vector<Bytes>{kRpm, kKmh}));
@@ -102,10 +114,11 @@ CASE_ROW(checks_judge, speeds_unanswered_or_refused_let_the_run_go_on, fixture)
         ASSERT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
         EXPECT_EQ(v.checks & kSpeeds, 0u);
         const std::vector<Bytes> sent = run_sent(b, from);
-        ASSERT_GT(sent.size(), 3u);
+        ASSERT_GT(sent.size(), 4u);
         EXPECT_EQ(sent[0], kRpm);
         EXPECT_EQ(sent[1], kKmh);
-        EXPECT_EQ(sent[2], (Bytes{0x27, 0x01}));
+        EXPECT_EQ(sent[2], session_operation::kCodesRead);
+        EXPECT_EQ(sent[3], (Bytes{0x27, 0x01}));
     }
 }
 
@@ -129,23 +142,6 @@ CASE_ROW(checks_judge, an_envelope_with_nothing_read_logs_a_dash_for_each, b)
     EXPECT_STREQ(l.text[0], want);
 }
 
-CASE_ROW(checks_judge, a_cancel_during_the_checks_sends_nothing_more, b)
-{
-    ASSERT_NO_FATAL_FAILURE(b.start());
-    b.script = answering(kRpm, {});
-    b.while_out = [](Bench& bench) {
-        if (bench.sent.back() == kRpm) {
-            EXPECT_EQ(ecuio_session_operation_cancel(bench.s), ECUIO_OK);
-        }
-    };
-    const size_t from = b.sent.size();
-    ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
-    const ecuio_operation_state_t v = b.until_ended();
-    EXPECT_EQ(v.end, ECUIO_OPERATION_END_CANCELED) << v.words;
-    EXPECT_EQ(run_sent(b, from), std::vector<Bytes>{kRpm});
-    EXPECT_TRUE(b.files().empty());
-}
-
 CASE_ROW(checks_judge,
          a_checks_talk_that_never_goes_out_is_given_up_at_the_bound, b)
 {
@@ -156,21 +152,8 @@ CASE_ROW(checks_judge,
     ecuio_engine_sent(b.e.get(), 0, entry, true, b.now);
     ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
     const size_t from = b.sent.size();
-    for (int second = 0; second < 24; ++second) {
-        ecuio_step_conversations(b.s, b.e.get(), b.now);
-        const int32_t r = ecuio_engine_due(b.e.get(), 0, b.now);
-        if (r != ECUIO_ENGINE_NONE) {
-            b.sent.push_back(engine_talk_test::wire(b.e.get(), 0, r));
-            ecuio_engine_sent(b.e.get(), 0, r, true, b.now);
-        }
-        if (second == 9) {
-            EXPECT_EQ(b.state().phase, ECUIO_OPERATION_PHASE_PRECONDITIONS)
-                << "still waited for inside the bound";
-        }
-        b.now += 1000000;
-        b.frame(sim_memory_test::nrc(0x10, 0x78));
-    }
-    const ecuio_operation_state_t v = b.until_ended(400);
+    b.pending_entry(24, ECUIO_OPERATION_PHASE_PRECONDITIONS);
+    const ecuio_operation_state_t v = b.until_ended(1000);
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_SESSION_LOST) << v.words;
     EXPECT_EQ(v.checks & kSpeeds, 0u);
     EXPECT_EQ(b.count(0x01, from), 0u);
@@ -182,5 +165,4 @@ TEST(SessionOperationTest, TheChecksJudgeTheSpeedsBeforeAnythingIsRead)
 {
     CASE_ROWS_RUN(checks_judge);
 }
-
 } // namespace

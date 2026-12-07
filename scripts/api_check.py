@@ -24,9 +24,15 @@
 #   python3 scripts/api_check.py <base tree> <head tree>   exit 0: compatible, 1: not, 2: error
 #   python3 scripts/api_check.py selftest
 
+import contextlib
+import io
 import os
 import re
 import sys
+
+FIX = ("keep the old declaration and add the new name beside it (enumerators and #defines append, "
+       "a struct grows into reserved or flags); a deliberate break lists each name in "
+       "abi/api_changes.txt with its reason and release, in a feat!: commit")
 
 RESERVED = re.compile(r"reserved", re.IGNORECASE)
 IDENT = re.compile(r"[A-Za-z_]\w*$")
@@ -426,8 +432,22 @@ def selftest():
     if not (len(findings) == 1 and "ecuio_t_item" in names):
         failed += 1
         print(f"FAIL  a finding names its struct: {findings}")
-    print(f"{len(cases) + 1 - failed}/{len(cases) + 1} cases passed")
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        report(findings)
+    if f"fix: {FIX}" not in out.getvalue():
+        failed += 1
+        print(f"FAIL  the refusal names its fix: {out.getvalue()}")
+    print(f"{len(cases) + 2 - failed}/{len(cases) + 2} cases passed")
     return 0 if failed == 0 else 1
+
+
+def report(findings):
+    for f in findings:
+        print(f"changed  {f}")
+    if findings:
+        print(f"fix: {FIX}")
+    return 1 if findings else 0
 
 
 def main(argv):
@@ -441,9 +461,7 @@ def main(argv):
     except (OSError, ValueError) as e:
         print(f"api_check: {e}", file=sys.stderr)
         return 2
-    for f in findings:
-        print(f"changed  {f}")
-    return 1 if findings else 0
+    return report(findings)
 
 
 if __name__ == "__main__":

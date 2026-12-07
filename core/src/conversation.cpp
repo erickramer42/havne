@@ -104,22 +104,12 @@ bool tell(ecuio_conversation* v, ecuio_request_engine* e, int32_t kind,
     return answered(v, e, c);
 }
 
-bool other_level_open(const ecuio_conversation* v)
-{
-    for (uint32_t k = 0; k < v->access.count; ++k) {
-        if (k != v->access.in_flight && v->access.levels[k].unlocked) {
-            return true;
-        }
-    }
-    return false;
-}
-
 /* The word's attempt has ended as u: reported, the settle counted, and
  * the module told the level, its result and the module's code */
 void word_ended(ecuio_conversation* v, ecuio_request_engine* e, conv_unlock u,
                 uint8_t result, uint8_t nrc)
 {
-    if (u == conv_unlock::unlocked && !other_level_open(v)) {
+    if (u == conv_unlock::unlocked) {
         ecuio_engine_unlocked(e);
     }
     ecuio_conversation_report& r = v->report;
@@ -512,6 +502,10 @@ void ecuio_conversation_begin(ecuio_conversation* v, ecuio_request_engine* e,
     }
     const ecuio_conversation_call c = v->ops.begin(v->ops.ctx, v->rx, v->tx);
     if (!answered(v, e, c)) {
+        return;
+    }
+    if (c.value == ECUIO_SESSION_EXTENDED && chan(e, v).functional) {
+        fault(v, e, conv_fault::begin);
         return;
     }
     if (c.value == 0 || c.value == ECUIO_SESSION_EXTENDED) {

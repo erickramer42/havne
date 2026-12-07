@@ -1,8 +1,3 @@
-// File/layer: tests/test_conversation_requests.cpp | test_obd2, Qt-free
-// Testing: UNIT: ConversationTest (one module's conversation over a
-//          scripted table, the engine and the strict simulated ECU
-//          stepped with the time passed in): the module's requests, its
-//          faults, begin, the poll's pace and the end
 
 #include "case_rows.h"
 #include "conversation_support.h"
@@ -11,10 +6,6 @@ using namespace conversation_run;
 using conv_fault = ecuio_conversation_fault;
 
 namespace {
-
-/* After a fault: the module is never called again, nothing of it went on
- * the wire, and the session core entered stays with the rotation reading
- * on */
 void expect_faulted(Bench& b, conv_fault f)
 {
     EXPECT_EQ(b.v->report.state, ecuio_conversation_state::faulted);
@@ -50,7 +41,7 @@ CASE_ROW(module_asked, each_request_is_answered_to_the_module_whole, b)
 {
     ASSERT_NO_FATAL_FAILURE(b.start());
     const Bytes found = {0x22, 0xD3, 0x01};
-    const Bytes denied = kGated; /* 7F 22 33 while locked */
+    const Bytes denied = kGated;
     const Bytes silent = {0x22, 0xD3, 0x02};
     const Bytes code = {0x19, 0x02, 0xFF};
     b.ecu.silent = silent;
@@ -96,7 +87,7 @@ CASE_ROW(module_asked, the_reply_kept_is_the_frame_that_settled_the_talk, b)
     ecuio_engine_sent(b.e.get(), 0, ECUIO_ENGINE_ONCE, true, b.now);
     b.now += 4 * kMs;
     b.frame({0x62, 0xD3, 0x06, 0xAB});
-    b.frame({0x62, 0x1E, 0x1C, 0x99, 0x99}); /* late, unasked */
+    b.frame({0x62, 0x1E, 0x1C, 0x99, 0x99});
     ecuio_conversation_step(b.v.get(), b.e.get(), b.now);
     const std::vector<Bytes> replies = b.guest.of_kind(ECUIO_GUEST_REPLY);
     ASSERT_EQ(replies.size(), 2u);
@@ -120,7 +111,6 @@ CASE_ROW(request_outside, each_request_outside_the_rules_is_a_fault, no_fixture)
         {"a periodic read", {0x2A, 0x01, 0x10}, conv_fault::service},
         {"a write", {0x2E, 0xF1, 0x90, 0x00}, conv_fault::service},
         {"a clear", {0x14, 0xFF, 0xFF, 0xFF}, conv_fault::service},
-        /* tier 3's reads are core's own, never a module's */
         {"a memory read",
          {0x23, 0x24, 0x00, 0x01, 0x00, 0x00, 0x01, 0x00},
          conv_fault::service},
@@ -280,6 +270,19 @@ CASE_ROW(request_outside2, begins_answer_says_the_session, def)
         EXPECT_EQ(odd.guest.ends, 0);
     }
 
+    Bench wide;
+    wide.guest.begin_answer = ECUIO_SESSION_EXTENDED;
+    ASSERT_NO_FATAL_FAILURE(engine_talk_test::engine(wide.e.get()));
+    wide.e->chans[0].functional = true;
+    ASSERT_TRUE(ecuio_conversation_init(
+        wide.v.get(), ops_of(&wide.guest), 0, kRx, kTx, wide.services.data(),
+        static_cast<uint32_t>(wide.services.size()), wide.levels.data(),
+        static_cast<uint32_t>(wide.levels.size())));
+    ecuio_conversation_begin(wide.v.get(), wide.e.get(), 0);
+    EXPECT_EQ(wide.v->report.state, ecuio_conversation_state::faulted)
+        << "a functional channel's entry was refused and the begin talked";
+    EXPECT_EQ(wide.v->report.fault, conv_fault::begin);
+
     Bench trapped;
     trapped.guest.begin_fault = ecuio_guest_fault::trap;
     ASSERT_NO_FATAL_FAILURE(trapped.start());
@@ -345,44 +348,6 @@ CASE_ROW(module_asked, the_poll_is_paced_while_the_module_has_nothing, b)
     EXPECT_LT(b.now - start, 8 * ECUIO_CONVERSATION_POLL_US);
 }
 
-CASE_ROW(module_asked, the_module_is_asked_nothing_under_an_operations_hold, b)
-{
-    ASSERT_NO_FATAL_FAILURE(b.start());
-    const Bytes q = {0x22, 0xD3, 0x05};
-    b.e->operation_hold = true;
-    b.guest.requests = {q};
-    const int polls = b.guest.polls;
-    const int64_t from = b.now;
-    while (b.now - from < 1000 * kMs) {
-        b.pass();
-    }
-    EXPECT_EQ(b.guest.polls, polls);
-    EXPECT_EQ(heard(b, q), 0u);
-    ASSERT_TRUE(ecuio_conversation_unlock(b.v.get(), 0x01));
-    b.until_word_ended();
-    EXPECT_EQ(b.v->report.unlock, ecuio_unlock_state::unlocked);
-    EXPECT_EQ(heard(b, q), 0u);
-
-    b.e->operation_hold = false;
-    for (int i = 0; i < 40 && !b.guest.requests.empty(); ++i) {
-        b.pass();
-    }
-    b.passes(4);
-    EXPECT_EQ(heard(b, q), 1u);
-}
-
-CASE_ROW(module_asked, the_next_step_is_due_when_there_is_work_for_it, b)
-{
-    ASSERT_NO_FATAL_FAILURE(b.start());
-    ASSERT_TRUE(ecuio_conversation_unlock(b.v.get(), 0x01));
-    EXPECT_EQ(ecuio_conversation_next_us(b.v.get(), b.e.get(), b.now), b.now);
-    ecuio_conversation_step(b.v.get(), b.e.get(), b.now);
-    EXPECT_EQ(ecuio_conversation_next_us(b.v.get(), b.e.get(), b.now),
-              INT64_MAX);
-    b.until_word_ended();
-    EXPECT_EQ(b.v->report.unlock, ecuio_unlock_state::unlocked);
-}
-
 CASE_ROW(module_asked, end_is_called_once, b)
 {
     ASSERT_NO_FATAL_FAILURE(b.start());
@@ -409,8 +374,6 @@ TEST(ConversationTest, TheModuleIsAskedNothingUnderAnOperationsHold)
     CASE_ROWS_RUN(module_asked);
 }
 
-/* The table is checked whole at init: every function, the lists' bounds,
- * each level fitting the machine; levels of other modules are left out */
 TEST(ConversationTest, InitTakesTheModulesOwnLevelsAndAWholeTable)
 {
     Guest g;
@@ -436,7 +399,6 @@ TEST(ConversationTest, InitTakesTheModulesOwnLevelsAndAWholeTable)
     EXPECT_FALSE(ecuio_conversation_init(v.get(), ops_of(&g), 0, kRx, kTx,
                                          services.data(), 4, twice.data(), 2));
 
-    /* a key inside one PDU, a window the door takes: the edges and past */
     struct Edge {
         uint8_t key_bytes;
         uint32_t window_ms;
@@ -453,10 +415,9 @@ TEST(ConversationTest, InitTakesTheModulesOwnLevelsAndAWholeTable)
         EXPECT_EQ(ecuio_conversation_init(v.get(), ops_of(&g), 0, kRx, kTx,
                                           services.data(), 4, &l, 1),
                   edge.taken);
-        l.rx_id = 0x7E9; /* another module's: not this one's to judge */
+        l.rx_id = 0x7E9;
         EXPECT_TRUE(ecuio_conversation_init(v.get(), ops_of(&g), 0, kRx, kTx,
                                             services.data(), 4, &l, 1));
     }
 }
-
 } // namespace

@@ -8,7 +8,6 @@
 #include <vector>
 
 namespace {
-
 using ecuio_operation::flash_action;
 using ecuio_operation::flash_end;
 using ecuio_operation::flash_run;
@@ -55,7 +54,6 @@ struct Wire {
     uint32_t journals = 0;
     uint32_t pauses = 0;
 
-    /* The next request, journals and pauses taken on the way */
     Bytes next()
     {
         uint8_t out[kFlashWireMost];
@@ -117,7 +115,6 @@ const Bytes kExited = {0x77};
 const Bytes kCheck = {0x31, 0x01, 0xFF, 0x01};
 const Bytes kPassed = {0x71, 0x01, 0xFF, 0x01, 0x00};
 
-/* One sector's download whole: 34, its 36 blocks of block bytes, 37 */
 void write_one(Wire& w, uint32_t address, uint32_t bytes,
                const Bytes& opened = kOpened, uint32_t block = 1024)
 {
@@ -376,36 +373,6 @@ CASE_ROW(floor_moves, a_block_is_the_modules_length_or_the_transports_less,
     }
 }
 
-CASE_ROW(floor_moves, only_the_sectors_that_differ_are_written, no_fixture)
-{
-    plan p = flash_plan(3);
-    Bytes current = p.steps[0].blob;
-    current[kSector + 9] ^= 0x40;
-    Wire w;
-    ecuio_operation::flash_begin(w.r, p, kFlashWireMost, current.data());
-    ASSERT_EQ(w.r.chosen, 1u);
-    EXPECT_EQ(w.r.sectors[0].address, kBase + kSector);
-    EXPECT_EQ(w.r.sectors[0].bytes, uint64_t{kSector});
-    EXPECT_EQ(w.next(), erase_of(kBase + kSector, kSector));
-
-    Wire whole;
-    ecuio_operation::flash_begin(whole.r, p, kFlashWireMost, nullptr);
-    EXPECT_EQ(whole.r.chosen, 3u) << "no copy: every sector";
-
-    const Bytes same = p.steps[0].blob;
-    Wire nothing;
-    ecuio_operation::flash_begin(nothing.r, p, kFlashWireMost, same.data());
-    EXPECT_EQ(nothing.r.chosen, 0u);
-    EXPECT_EQ(nothing.next(), kCheck) << "nothing to write: the check alone";
-    EXPECT_EQ(nothing.journals, 0u);
-
-    p.steps[0].dfi = 0x11;
-    Wire packed;
-    ecuio_operation::flash_begin(packed.r, p, kFlashWireMost, same.data());
-    EXPECT_EQ(packed.r.chosen, 3u)
-        << "a packed image can't be compared with the memory";
-}
-
 CASE_ROW(floor_moves, a_source_is_written_in_place_of_the_plans_images,
          no_fixture)
 {
@@ -416,16 +383,17 @@ CASE_ROW(floor_moves, a_source_is_written_in_place_of_the_plans_images,
     second.name = "data";
     p.steps.push_back(second);
     p.writes.sectors.push_back({second.address, kSector});
-    Bytes current = p.steps[0].blob;
-    current.insert(current.end(), second.blob.begin(), second.blob.end());
-    Bytes source = current;
+    Bytes source = p.steps[0].blob;
+    source.insert(source.end(), second.blob.begin(), second.blob.end());
     source[kSector + 5] ^= 0x5A;
 
     Wire w;
-    ecuio_operation::flash_begin(w.r, p, kFlashWireMost, current.data(),
-                                 source.data());
-    ASSERT_EQ(w.r.chosen, 1u) << "only the second step's sector differs";
-    EXPECT_EQ(w.r.sectors[0].address, second.address);
+    ecuio_operation::flash_begin(w.r, p, kFlashWireMost, source.data());
+    ASSERT_EQ(w.r.chosen, 2u) << "every sector, the source's bytes";
+    EXPECT_EQ(w.r.sectors[1].address, second.address);
+    ASSERT_EQ(w.next(), erase_of(kBase, kSector));
+    ASSERT_EQ(w.answer(kErased), flash_wait::go_on);
+    ASSERT_NO_FATAL_FAILURE(write_one(w, kBase, kSector));
     ASSERT_EQ(w.next(), erase_of(kData, kSector));
     ASSERT_EQ(w.answer(kErased), flash_wait::go_on);
     ASSERT_EQ(w.next(), open_of(kData, kSector));
@@ -513,7 +481,6 @@ CASE_ROW(floor_moves, an_answer_of_the_wrong_shape_ends_the_run, no_fixture)
     exit.answer({0x76});
     EXPECT_EQ(exit.r.result, flash_end::bad_reply);
 }
-
 } // namespace
 
 TEST(OperationFlashTest, TheFloorMovesOnAPositivePendingOrLostReplyAlone)

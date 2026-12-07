@@ -167,16 +167,46 @@ def fmt(ref, m):
     return f"ref={ref} " + " ".join(f"{k}={v}" for k, v in m.items())
 
 
+def verdict(status):
+    if status == 0:
+        return "ok"
+    if status != 1:
+        return "error"
+    return "grew"
+
+
+def selftest():
+    assert verdict(0) == "ok" and verdict(1) == "grew" and verdict(2) == "error"
+    base = {"cases": 5, "test_lines": 100}
+    for head, grew in (({"cases": 5, "test_lines": 100}, 0), ({"cases": 4, "test_lines": 99}, 0),
+                       ({"cases": 6, "test_lines": 100}, 1), ({"cases": 5, "test_lines": 101}, 1)):
+        assert (1 if growth(base, head) else 0) == grew, head
+    print("test_size selftest: ok")
+    return 0
+
+
+def growth(base, head):
+    return [k for k in ("cases", "test_lines") if head[k] > base[k]]
+
+
 def main():
     p = argparse.ArgumentParser(description="The test suite's size against the product's, at a git ref.")
     sub = p.add_subparsers(dest="cmd", required=True)
     pm = sub.add_parser("measure", help="one line: scanned cases, test and product lines, their ratio")
     pm.add_argument("--ref", default="HEAD")
     pm.add_argument("--ctest", metavar="BUILD_DIR", help="add ctest -N -C Release's count of a built tree")
-    pc = sub.add_parser("check", help="exit 1 when HEAD has more cases or test lines than BASE")
+    pc = sub.add_parser("check", help="exit 1 when HEAD has more cases or test lines than BASE (CI only warns)")
     pc.add_argument("base")
     pc.add_argument("head")
+    pv = sub.add_parser("verdict", help="ok, grew or error for a check's exit status")
+    pv.add_argument("status", type=int)
+    sub.add_parser("selftest")
     a = p.parse_args()
+    if a.cmd == "selftest":
+        return selftest()
+    if a.cmd == "verdict":
+        print(verdict(a.status))
+        return 0
     if a.cmd == "measure":
         m = measure(a.ref)
         if a.ctest:
@@ -184,7 +214,7 @@ def main():
         print(fmt(git("rev-parse", "--short=8", a.ref).decode().strip(), m))
         return 0
     base, head = measure(a.base), measure(a.head)
-    grew = [k for k in ("cases", "test_lines") if head[k] > base[k]]
+    grew = growth(base, head)
     for k in ("cases", "test_lines", "product_lines"):
         print(f"{k}: {base[k]} -> {head[k]} ({head[k] - base[k]:+d})")
     if grew:

@@ -1,5 +1,3 @@
-// File/layer: tests/core_test_support.h | test_core, Qt-free
-// Testing: UNIT: the includes and the helpers that more than one tests/test_core*.cpp uses
 
 #ifndef ECUIO_TESTS_CORE_TEST_SUPPORT_H
 #define ECUIO_TESTS_CORE_TEST_SUPPORT_H
@@ -42,8 +40,6 @@ extern "C" {
 #include "ecuio/vin.h"
 }
 
-/* C++ headers (namespaced classes and inline functions): must stay
- * outside the extern "C" block above. */
 #include "fake_diagnostics.h"
 #include "error_detail.h" /* core/src: a refused vendor call's words */
 #include "link_health.h"  /* core/src: the workers' link-health rules */
@@ -59,8 +55,6 @@ extern "C" {
 #include "surrogate_log_names.h" /* core/src: the surrogate logs pruning keeps */
 #include "temp_name.h"     /* tests: a scratch name of this process's own */
 
-/* test_core.cpp defines these two and includes new_counter.h, which replaces
- * operator new, so one source per binary does; the other parts count through them */
 unsigned long news_on_this_thread();
 void fail_new_on_this_thread(unsigned long n);
 #ifndef ECUIO_TESTS_NEW_COUNTER_H
@@ -71,8 +65,6 @@ inline void fail_new(unsigned long n) { fail_new_on_this_thread(n); }
 #endif
 
 namespace core_test {
-
-
 inline std::atomic<int> g_callback_count{0};
 
 inline void counting_callback(const ecuio_frame_t* frame, void* user_data)
@@ -85,7 +77,6 @@ inline void counting_callback(const ecuio_frame_t* frame, void* user_data)
     g_callback_count++;
 }
 
-/* Helper to create test session */
 inline ecuio_session_t* make_test_session(void)
 {
     ecuio_session_t* session = nullptr;
@@ -93,14 +84,6 @@ inline ecuio_session_t* make_test_session(void)
     return session;
 }
 
-/* Poll-until-predicate with deadline. The mock's 50ms cadence is a
- * LOCAL expectation, not a CI-runner guarantee: a starved macOS VM
- * can deliver 2 frames in 200+ ms of wall clock. Polling keeps the
- * asserted CONTRACT (the
- * condition eventually holds on a healthy stream) and drops the
- * coincidence (any particular wall-clock duration). Deadline is long
- * enough to absorb pathological runner load, short enough that a
- * genuinely dead transport still fails the test promptly. */
 template <typename Predicate>
 inline bool wait_for(Predicate pred, int timeout_ms, int poll_ms = 10)
 {
@@ -112,45 +95,33 @@ inline bool wait_for(Predicate pred, int timeout_ms, int poll_ms = 10)
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(poll_ms));
     }
-    return pred();   // final check past the deadline, then give up
+    return pred();
 }
 
-
-/* The mock's physical envelope across a whole drive cycle. Shared by
- * the worker test below, which sees only the first second of the
- * cycle, and the deterministic cycle tests, which see all of it. */
-constexpr float kMockRpmMin = 0.0f; /* key on, the engine stopped */
+constexpr float kMockRpmMin = 0.0f;
 constexpr float kMockRpmMax = 7100.0f;
 constexpr float kMockCoolantMin = 15.0f;
 constexpr float kMockCoolantMax = 110.0f;
-/* 4th gear's limiter speed, 233 km/h, under the wire's 255 */
 constexpr float kMockSpeedMax = 240.0f;
 constexpr float kMockIatMin = 15.0f;
 constexpr float kMockIatMax = 80.0f;
-constexpr float kMockMafMax =
-    500.0f; /* full boost near peak power reads ~445 */
-constexpr float kMockOilMin = 15.0f;    /* cold start reads 20 */
+constexpr float kMockMafMax = 500.0f;
+constexpr float kMockOilMin = 15.0f;
 constexpr float kMockOilMax = 140.0f;
-constexpr float kMockLambdaMin = 0.8f; /* full boost's enrichment reads ~0.82 */
-constexpr float kMockLambdaMax = 2.0f;  /* fuel cut pegs the sensor lean */
-constexpr float kMockMapMin = 15.0f;    /* a closed throttle's most vacuum */
-constexpr float kMockBaroMin = 95.0f;   /* the outside air near sea level */
+constexpr float kMockLambdaMin = 0.8f;
+constexpr float kMockLambdaMax = 2.0f;
+constexpr float kMockMapMin = 15.0f;
+constexpr float kMockBaroMin = 95.0f;
 constexpr float kMockBaroMax = 105.0f;
-/* Boost, MAP minus baro: never under a closed throttle's most vacuum,
- * never above what the wastegate holds */
 constexpr float kMockBoostMin = kMockMapMin - kMockBaroMax;
 constexpr float kMockBoostMax = ecuio_mock::kBoostMaxKpa;
 constexpr float kMockMapMax = kMockBaroMax + kMockBoostMax;
-/* Battery voltage: the starter's deepest sag to a cold alternator's output */
 constexpr float kMockBatteryMin = 9.0f;
 constexpr float kMockBatteryMax = 14.8f;
 
 using ecuio_mock::DriveCycle;
 using ecuio_mock::Phase;
 
-/* A scratch recording in the temp folder, named for the running test and
- * removed at the end. path is absolute and uses forward slashes, which
- * the replay path accepts on every platform. */
 struct TempRecording {
     std::string dir;
     std::string csv;
@@ -205,13 +176,10 @@ struct TempRecording {
 
 const char* const kFramesHeader = "host_us,timestamp_us,id,flags,data\n";
 
-/* Every frame a replay delivers, and when it arrived */
 struct ReplayCapture {
     std::mutex mutex;
     std::vector<ecuio_frame_t> frames;
     std::vector<std::chrono::steady_clock::time_point> arrived;
-    /* The callback holds the worker this long at this frame (a late
-     * frame); 0 never */
     size_t stall_at = 0;
     int stall_ms = 0;
     size_t count()
@@ -236,7 +204,6 @@ inline void replay_capture_cb(const ecuio_frame_t* frame, void* user_data)
     }
 }
 
-/* Creates, registers and starts a replay session, or fails the test */
 inline ecuio_session_t* start_replay(const std::string& uri, ReplayCapture* capture)
 {
     ecuio_session_t* session = nullptr;
@@ -251,7 +218,6 @@ inline ecuio_session_t* start_replay(const std::string& uri, ReplayCapture* capt
     return session;
 }
 
-/* Rows at step_us steps of session time, 0x7E8 and 41 0C 1F 40 each */
 inline std::string paced_rows(int n, int step_us = 100000)
 {
     std::string text = kFramesHeader;
@@ -262,15 +228,13 @@ inline std::string paced_rows(int n, int step_us = 100000)
     return text;
 }
 
-/* Reads the worker's own operator new count at two frames past its
- * start-up; the callback itself allocates nothing */
 struct WorkerNews {
     static constexpr int kFrom = 3;
     int to = 0;
     std::atomic<int> frames{0};
     std::atomic<unsigned long> at_from{0};
     std::atomic<unsigned long> at_to{0};
-    int batches = 0; /* values batches, counted on the worker */
+    int batches = 0;
 };
 
 inline void worker_news_values_cb(const ecuio_value_batch_t*, void* user_data)
@@ -288,15 +252,12 @@ inline void worker_news_cb(const ecuio_frame_t*, void* user_data)
         w->at_to.store(new_counter::on_this_thread());
 }
 
-
-
-/* One delivered value, copied out of its batch */
 struct SeenValue {
     uint16_t id = 0;
     uint8_t kind = 0;
     double value = 0.0;
     std::string text;
-    const char* text_at = nullptr; /* where the batch held it */
+    const char* text_at = nullptr;
     uint32_t text_len = 0;
 };
 
@@ -306,7 +267,6 @@ struct SeenBatch {
     std::vector<SeenValue> values;
 };
 
-/* Every batch a values callback received */
 struct ValuesCapture {
     std::mutex mutex;
     std::vector<SeenBatch> batches;
@@ -355,7 +315,6 @@ inline ecuio_signal_def_t value_def(uint16_t id, uint8_t kind, uint32_t message_
     return d;
 }
 
-/* A text def reading byte_length bytes from start, keyed when key_len */
 inline ecuio_signal_def_t text_value_def(uint16_t id, uint8_t kind, uint8_t key_len,
                                   uint32_t key, uint16_t start,
                                   uint16_t byte_length)
@@ -379,11 +338,6 @@ inline ecuio_frame_t value_frame(uint32_t id, std::initializer_list<uint8_t> byt
     return f;
 }
 
-
-
-/* MAP on 0x123's byte 0, a fuel-system enum on its byte 1 (1 and 2
- * labeled), baro on 0x124's byte 0; then boost (MAP - baro, baro aged
- * up to 30 s) and a ratio (MAP / baro, both the stale age) */
 struct ComputedSet {
     ecuio_signal_def_t defs[5];
     ecuio_enum_entry_t enums[2];
@@ -441,11 +395,6 @@ inline const SeenValue* value_of(const SeenBatch& b, uint16_t id)
     return nullptr;
 }
 
-
-
-/* ADR-0062's chain: numbers L1 (id 1, 0x123), L2 (id 2, 0x124), L3 (id
- * 3, 0x125), then computed defs listed top first: C3 (id 13) = C2 + L3,
- * C2 (id 12) = C1 * 2, C1 (id 11) = L1 - L2, L2 bound to 1 s there */
 struct ChainSet {
     ecuio_signal_def_t defs[6];
     ecuio_computed_t computed[3];
@@ -494,7 +443,6 @@ struct ChainSet {
     }
 };
 
-/* A session under a ChainSet registered as name, its values captured */
 struct ChainRun {
     ecuio_session_t* session = nullptr;
     ValuesCapture cap;
@@ -511,7 +459,6 @@ struct ChainRun {
     ChainRun(const ChainRun&) = delete;
     ChainRun& operator=(const ChainRun&) = delete;
 
-    /* One frame of byte on L(n)'s ID at seconds; its batch's ids */
     std::vector<uint16_t> send(uint32_t n, uint8_t byte, double seconds)
     {
         const ecuio_frame_t f =
@@ -534,9 +481,6 @@ struct ChainRun {
     }
 };
 
-
-
-/* The session's unsupported ids, all of them */
 inline std::vector<uint16_t> unsupported_ids(const ecuio_session_t* session)
 {
     uint32_t count = 0;
@@ -552,15 +496,10 @@ inline std::vector<uint16_t> unsupported_ids(const ecuio_session_t* session)
     return ids;
 }
 
-
-/* The PIDs the demo car's ECU answers (sim_ecu.h): the drive cycle's,
- * and the diagnostics' readiness and counts since a clear */
 const std::vector<uint8_t> kDemoPids = {
     0x01, 0x04, 0x05, 0x0B, 0x0C, 0x0D, 0x0F, 0x10, 0x11, 0x1F, 0x21,
     0x24, 0x30, 0x31, 0x33, 0x41, 0x42, 0x44, 0x46, 0x4D, 0x4E, 0x5C};
 
-
-/* The ids and values of a batch, in its order */
 inline std::vector<std::pair<uint16_t, double>> id_values(const SeenBatch& b)
 {
     std::vector<std::pair<uint16_t, double>> out;
@@ -576,8 +515,6 @@ inline uint64_t unsplit(const ecuio_session_t* session)
     EXPECT_EQ(ecuio_session_get_unsplit_replies(session, &n), ECUIO_OK);
     return n;
 }
-
-
 } // namespace core_test
 
 #endif

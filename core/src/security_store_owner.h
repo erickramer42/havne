@@ -79,6 +79,15 @@ public:
     /* The worker's call after a post: the writer looks at once, no lock */
     void wake() noexcept { wake_.notify_one(); }
 
+    /* The number the store keeps for identity (store_vehicle_of with the
+     * store's salt, made at the first call), into *vehicle. Entries under
+     * the unsalted number of identity move to it and are saved: an entry
+     * a store of before the salt wrote is kept, never forgotten, once its
+     * car is named. refused with *why when the salt doesn't read or can't
+     * be made; out_of_memory. */
+    store_io vehicle_for(const std::string& identity, uint64_t* vehicle,
+                         std::string* why);
+
     /* The key's entry as the store holds it: zero counts when it has none.
      * Allocates nothing. */
     store_entry counts(const store_key& key);
@@ -108,6 +117,7 @@ private:
                         int64_t utc, store_entry* after, std::string* why);
     store_io unlocked_held(const store_key& key, store_entry* after,
                            std::string* why);
+    void rekey_held(uint64_t from, uint64_t to);
     void settle_held(settle_box& b) noexcept;
     void settle_all_held() noexcept;
     void write_loop() noexcept;
@@ -115,6 +125,8 @@ private:
     std::mutex mutex_;
     const std::string path_;
     store store_;
+    store_salt salt_;                /* under mutex_ */
+    bool salted_ = false;            /* salt_ is the file's, under mutex_ */
     std::vector<settle_box*> boxes_; /* under mutex_ */
     std::condition_variable wake_;
     bool stop_ = false; /* under mutex_ */

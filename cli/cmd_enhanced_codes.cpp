@@ -132,7 +132,12 @@ int run_enhanced_codes(const EnhancedCodesArgs& args)
     std::vector<char> text(cli::kEnhancedCodesLineBytes);
     Tally t;
     bool first = true;
+    bool held = false;
     for (const uint32_t c : channels) {
+        if (enhanced_codes_interrupted(&held) != 0) {
+            ecuio_session_destroy(session);
+            return ended_interrupted(out);
+        }
         const ecuio_status_t st = visit_module(session, c, args, text, out, t);
         if (st != ECUIO_OK && first) {
             write_error(out, st);
@@ -140,6 +145,10 @@ int run_enhanced_codes(const EnhancedCodesArgs& args)
             return ended(out, kExitConnect);
         }
         first = false;
+    }
+    if (g_interrupted.load()) {
+        ecuio_session_destroy(session);
+        return ended_interrupted(out);
     }
     ecuio_session_destroy(session);
     const uint32_t visited = t.read + t.silent + t.not_reached;

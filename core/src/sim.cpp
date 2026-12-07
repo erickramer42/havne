@@ -16,6 +16,7 @@
 // clock to the caller's time and returns each ECU's whole reply, its
 // fate as the time it starts and a flag.
 
+#include "sim_build.h"
 #include "sim_impl.h"
 #include "sim_node_codes.h"
 
@@ -67,24 +68,35 @@ static uint32_t answer_gateway(ecuio_sim* s, sim_node& n, const uint8_t* req,
     return m;
 }
 
+/* sessions=1's modules take 10 03 but have no security access */
+ecuio_sim_fault_reach reach(const ecuio_sim* s, const sim_node& n)
+{
+    ecuio_sim_fault_reach r;
+    r.reply_id = n.reply_id;
+    const bool engine = n.role == sim_role::engine && !n.from_set;
+    r.extended =
+        s->ecu.recording == nullptr &&
+        (engine || (n.from_set && (s->ecu.config.sessions || n.declared)));
+    r.programs = r.extended && engine && n.session.memory.vin != nullptr;
+    return r;
+}
+
 uint32_t answer(ecuio_sim* s, sim_node& n, const uint8_t* req, uint32_t len,
                 bool functional, uint8_t* out)
 {
     if (n.role == sim_role::gateway) {
         return functional ? 0 : answer_gateway(s, n, req, len, out);
     }
-    /* sessions=1's modules take 10 03 but have no security access */
     const bool engine = n.role == sim_role::engine && !n.from_set;
-    const bool has_extended =
-        s->ecu.recording == nullptr &&
-        (engine || (n.from_set && (s->ecu.config.sessions || n.declared)));
+    const bool has_extended = reach(s, n).extended;
     if (s->ecu.recording == nullptr) {
         n.session.security.strict = s->strict.load(std::memory_order_relaxed);
     }
     if (s->ecu.config.boot.on && !engine) {
         bool cleared = false;
         const uint32_t m =
-            other_module(n.session.boot, functional, req, len, out, &cleared);
+            other_module(n.session.boot, s->nodes[0].session.boot.restart,
+                         s->ecu.time_us, functional, req, len, out, &cleared);
         if (cleared) {
             return m;
         }
@@ -120,7 +132,8 @@ uint32_t answer(ecuio_sim* s, sim_node& n, const uint8_t* req, uint32_t len,
         ecuio_sim_declared_gated(req, len)) {
         return ecuio_sim_detail::refuse(0x22, s->ecu.config.gated_nrc, out);
     }
-    if (len > 0 && req[0] == ECUIO_CODES_SERVICE) {
+    if (s->ecu.recording == nullptr && len > 0 &&
+        req[0] == ECUIO_CODES_SERVICE) {
         return functional ? 0 : answer_codes(s, n, req, len, out);
     }
     if (s->ecu.recording == nullptr && len > 0 &&
@@ -199,250 +212,6 @@ ecuio_sim_fate decide(ecuio_sim* s, sim_node& n, const uint8_t* req,
 } // namespace ecuio_sim_impl
 
 namespace {
-
-/* What both creates take from the URI: its config and its profile's
- * set, held */
-struct sim_plan {
-    ecuio_sim_config config;
-    const ecuio_signal_set_t* set = nullptr;
-    ecuio_profile_hold hold;
-    ecuio_sim_module_plan modules;
-};
-
-/* The URI and its profile, on every platform; bus= only with a bus */
-ecuio_status_t plan_sim(const char* uri, bool unbound, sim_plan* p)
-{
-    char why[256] = {};
-    if (ecuio_sim_parse_uri(uri, &p->config, why, sizeof why) !=
-        ecuio_sim_uri_result::ok) {
-        ecuio_detail_set("%s", why);
-        return ECUIO_ERR_BAD_URI;
-    }
-    if (unbound && p->config.timing.bus_kbps != 0) {
-        ecuio_detail_set("bus: times the frames on a bus, and an unbound "
-                         "sim has none: its caller times them");
-        return ECUIO_ERR_BAD_URI;
-    }
-    if (p->config.profile_len != 0) {
-        const std::string name(p->config.profile, p->config.profile_len);
-        const ecuio_status_t found =
-            ecuio_profile_acquire(name.c_str(), &p->set);
-        p->hold.set = p->set;
-        if (found != ECUIO_OK) {
-            ecuio_detail_set("profile: no profile '%s' is registered",
-                             name.c_str());
-            return ECUIO_ERR_UNKNOWN_PROFILE;
-        }
-        if (p->set != nullptr &&
-            !ecuio_sim_plan_modules(*p->set, &p->modules, why, sizeof why)) {
-            ecuio_detail_set("profile '%s': %s", name.c_str(), why);
-            return ECUIO_ERR_INVALID_ARGUMENT;
-        }
-    }
-    /* An aim and the gateway need the modules, known only once the
-     * profile is */
-    uint32_t ids[ECUIO_SIM_NODES_MAX] = {ECUIO_SIM_REPLY_ID};
-    uint32_t asks[ECUIO_SIM_NODES_MAX] = {ECUIO_SIM_REQUEST_ID};
-    uint32_t count = 1;
-    if (p->config.second_module) {
-        asks[count] = ECUIO_SIM_MODULE_REQUEST_ID;
-        ids[count++] = ECUIO_SIM_MODULE_REPLY_ID;
-    }
-    for (uint32_t i = 0; i < p->modules.count; ++i) {
-        asks[count] = p->modules.tx[i];
-        ids[count++] = p->modules.rx[i];
-    }
-    const ecuio_sim_gateway_config& g = p->config.gateway;
-    if (!ecuio_sim_gateway_lands(g, asks, ids, count, why, sizeof why)) {
-        ecuio_detail_set("%s", why);
-        return ECUIO_ERR_BAD_URI;
-    }
-    if (g.given) {
-        ids[count++] = g.reply_id; /* its faults and timing are aimed too */
-    }
-    if (!ecuio_sim_aims_land(p->config.aimed, ids, count, why, sizeof why) ||
-        !ecuio_sim_timing::aims_land(p->config.timing, ids, count, why,
-                                     sizeof why) ||
-        !ecuio_sim_gateway_relock(&p->config.gateway, p->config.faults,
-                                  p->config.aimed, why, sizeof why)) {
-        ecuio_detail_set("%s", why);
-        return ECUIO_ERR_BAD_URI;
-    }
-    if (p->config.kernel && p->set != nullptr && p->modules.engine) {
-        ecuio_detail_set("kernel: the engine ECU has no memory to read "
-                         "through a helper while a profile's set answers "
-                         "for it");
-        return ECUIO_ERR_BAD_URI;
-    }
-    if (p->config.flash && p->set != nullptr && p->modules.engine) {
-        ecuio_detail_set("flash: the engine ECU has no memory to write while "
-                         "a profile's set answers for it");
-        return ECUIO_ERR_BAD_URI;
-    }
-    if (p->config.memory.given && p->set != nullptr && p->modules.engine) {
-        ecuio_detail_set("mem: the engine ECU has no memory to break while a "
-                         "profile's set answers for it");
-        return ECUIO_ERR_BAD_URI;
-    }
-    p->config.profile = nullptr; /* the URI's, gone after create */
-    p->config.profile_len = 0;
-    return ECUIO_OK;
-}
-
-/* The gateway's node after s's ECUs, and the modules behind it marked */
-void build_gateway(ecuio_sim* s, const ecuio_sim_gateway_config& g)
-{
-    for (int i = 0; i < s->node_count; ++i) {
-        sim_node& n = s->nodes[i];
-        for (uint32_t b = 0; b < g.behind_count; ++b) {
-            n.behind = n.behind || n.reply_id == g.behind[b];
-        }
-    }
-    sim_node& gw = s->nodes[s->node_count];
-    gw.request_id = g.request_id;
-    gw.reply_id = g.reply_id;
-    gw.role = sim_role::gateway;
-    gw.rx.timed = true;
-    gw.session.security.keying = &g.keying;
-    gw.session.security.never = g.never;
-    if (g.delay_us != 0) {
-        gw.session.security.delay_us = g.delay_us;
-    }
-    s->gateway = s->node_count++;
-}
-
-/* s's ECUs as p plans them: the engine ECU, then modules=2's module or
- * the profile's, then the gateway, each with its faults and timing;
- * false out of memory */
-bool build_nodes(ecuio_sim* s, const sim_plan& p)
-{
-    const ecuio_sim_config& config = p.config;
-    const uint32_t nodes = (p.set != nullptr       ? 1 + p.modules.count
-                            : config.second_module ? 2u
-                                                   : 1u) +
-                           (config.gateway.given ? 1u : 0u);
-    s->nodes.reset(new (std::nothrow) sim_node[nodes]);
-    if (s->nodes == nullptr) {
-        return false;
-    }
-    s->nodes[0].rx.timed = true;
-    if (config.second_module) {
-        sim_node& m = s->nodes[1];
-        m.request_id = ECUIO_SIM_MODULE_REQUEST_ID;
-        m.reply_id = ECUIO_SIM_MODULE_REPLY_ID;
-        m.role = sim_role::module;
-        m.rx.timed = true;
-        s->node_count = 2;
-    }
-    if (p.set != nullptr) {
-        s->nodes[0].from_set = p.modules.engine;
-        for (uint32_t i = 0; i < p.modules.count; ++i) {
-            sim_node& m = s->nodes[1 + i];
-            m.request_id = p.modules.tx[i];
-            m.reply_id = p.modules.rx[i];
-            m.role = sim_role::module;
-            m.from_set = true;
-            m.rx.timed = true;
-        }
-        s->node_count = 1 + static_cast<int>(p.modules.count);
-        for (int i = 0; i < s->node_count; ++i) {
-            sim_node& n = s->nodes[i];
-            for (uint32_t c = 0; n.from_set && c < p.set->channel_count; ++c) {
-                n.declared =
-                    n.declared || (p.set->channels[c].rx_id == n.reply_id &&
-                                   p.set->channels[c].session ==
-                                       ECUIO_CHANNEL_SESSION_EXTENDED);
-            }
-        }
-    }
-    if (!s->nodes[0].from_set && s->ecu.recording == nullptr) {
-        /* the engine ECU with security access has memory to read */
-        s->nodes[0].session.memory.vin = s->ecu.config.vin;
-        s->nodes[0].session.memory.faults = config.memory;
-        s->nodes[0].session.kernel.on = config.kernel;
-        s->nodes[0].session.kernel.faults = config.kernel_faults;
-        s->nodes[0].session.boot = config.boot;
-        if (config.flash && !ecuio_sim_flash_arm(s->nodes[0].session.flash,
-                                                 s->nodes[0].session.memory,
-                                                 config.flash_faults)) {
-            return false;
-        }
-    }
-    if (config.gateway.given) {
-        build_gateway(s, s->ecu.config.gateway); /* the sim's, kept */
-    }
-    for (int i = 0; i < s->node_count; ++i) {
-        sim_node& n = s->nodes[i];
-        n.faults =
-            ecuio_sim_faults_for(config.faults, config.aimed, n.reply_id);
-        n.session.boot.entry_unanswered = n.faults.entry_unanswered;
-        n.session.boot.seed_delay = n.faults.seed_delay;
-        n.session.boot.busy = n.faults.busy;
-        n.timing = ecuio_sim_timing::for_node(config.timing, n.reply_id);
-        n.rng = ecuio_sim_timing::sim_timing_rng(n.timing.seed, n.reply_id);
-    }
-    return true;
-}
-
-/* The sim p plans, on no bus yet: its values, its recording and its
- * ECUs */
-ecuio_status_t build_sim(sim_plan& p, std::unique_ptr<ecuio_sim>* out)
-{
-    std::unique_ptr<ecuio_sim> s(new (std::nothrow) ecuio_sim);
-    if (s == nullptr) {
-        return ECUIO_ERR_OUT_OF_MEMORY;
-    }
-    s->profile_hold = std::move(p.hold);
-    const ecuio_signal_set_t* set = p.set;
-    ecuio_sim_config& config = p.config;
-    if (set != nullptr) {
-        s->set = set;
-        s->values.reset(new (std::nothrow) std::atomic<double>[set->count]);
-        if (set->count > 0 && s->values == nullptr) {
-            return ECUIO_ERR_OUT_OF_MEMORY;
-        }
-        /* Until it's given one, each field holds raw 0 */
-        for (uint32_t i = 0; i < set->count; ++i) {
-            s->values[i].store(set->defs[i].offset, std::memory_order_relaxed);
-        }
-    }
-    if (config.source == ecuio_sim_source::replay) {
-        ecuio_status_t loaded = ECUIO_OK;
-        try {
-            loaded = ecuio_sim_load_recording(
-                std::string(config.path, config.path_len), &s->recording,
-                config.stretch);
-        } catch (const std::bad_alloc&) {
-            loaded = ECUIO_ERR_OUT_OF_MEMORY;
-        }
-        if (loaded != ECUIO_OK) {
-            return loaded;
-        }
-        /* A loop with no span would answer one instant forever */
-        if (config.loop && s->recording.span_us == 0) {
-            ecuio_detail_set(config.stretch.given()
-                                 ? "loop=1 needs a stretch that spans time; "
-                                   "its replies all share one time"
-                                 : "loop=1 needs a recording that spans "
-                                   "time; its replies all share one time");
-            return ECUIO_ERR_BAD_URI;
-        }
-        s->recording.loop = config.loop;
-        s->ecu.recording = &s->recording;
-    }
-    config.path = nullptr; /* the URI's, gone after create */
-    config.path_len = 0;
-    s->ecu.config = config;
-    s->bus_frame_us = ecuio_sim_timing::frame_us(config.timing.bus_kbps);
-    if (!build_nodes(s.get(), p)) {
-        return ECUIO_ERR_OUT_OF_MEMORY;
-    }
-    if (s->gateway >= 0) {
-        publish_gateway(s.get());
-    }
-    *out = std::move(s);
-    return ECUIO_OK;
-}
 
 /* A reply into the caller's entries, counted whether or not it fits: on
  * the node's reply ID, or the module's the gateway answers for */
@@ -586,6 +355,36 @@ void ask_node(ecuio_sim* sim, sim_node& node, const uint8_t* request,
  * through it */
 constexpr int64_t kCatchUpUs = 3600LL * 1000000;
 
+/* A read recording judged: a stretch that played no row, a store past
+ * its range or no engine reply sets the detail and is refused */
+bool loaded_whole(const ecuio_sim_recording& rec,
+                  const ecuio_stretch::stretch& stretch, bool none_played,
+                  uint64_t first_us, uint64_t last_us)
+{
+    if (none_played) {
+        char why[192];
+        ecuio_stretch::describe_empty(stretch, first_us, last_us, why,
+                                      sizeof why);
+        ecuio_detail_set("%s", why);
+        return false;
+    }
+    if (rec.full) {
+        ecuio_detail_set("the recording's replies from the engine ECU "
+                         "(0x7E8) come to more than 4 GiB, past what "
+                         "the simulated ECU keeps");
+        return false;
+    }
+    if (rec.replies.empty()) {
+        ecuio_detail_set(stretch.given()
+                             ? "the stretch holds no reply from the "
+                               "engine ECU (0x7E8) to answer with"
+                             : "the recording holds no reply from the "
+                               "engine ECU (0x7E8) to answer with");
+        return false;
+    }
+    return true;
+}
+
 } // namespace
 
 ecuio_status_t ecuio_sim_load_recording(const std::string& path,
@@ -622,7 +421,7 @@ ecuio_status_t ecuio_sim_load_recording(const std::string& path,
         while (read_line(f.get(), line, &too_long, &torn)) {
             ++line_no;
             if (torn) {
-                break; /* a write cut short: left out (ADR-0049 section 7) */
+                break; /* a write cut short: left out (ADR-0049) */
             }
             const char* why = nullptr;
             if (too_long) {
@@ -650,19 +449,8 @@ ecuio_status_t ecuio_sim_load_recording(const std::string& path,
             ++played;
             ecuio_sim_recording_take(rec, static_cast<int64_t>(at_us), *frame);
         }
-        if (rows > 0 && played == 0) {
-            char why[192];
-            ecuio_stretch::describe_empty(stretch, first_us, last_us, why,
-                                          sizeof why);
-            ecuio_detail_set("%s", why);
-            return ECUIO_ERR_LOAD_FAILED;
-        }
-        if (rec.replies.empty()) {
-            ecuio_detail_set(stretch.given()
-                                 ? "the stretch holds no reply from the "
-                                   "engine ECU (0x7E8) to answer with"
-                                 : "the recording holds no reply from the "
-                                   "engine ECU (0x7E8) to answer with");
+        if (!loaded_whole(rec, stretch, rows > 0 && played == 0, first_us,
+                          last_us)) {
             return ECUIO_ERR_LOAD_FAILED;
         }
         *out = std::move(rec);

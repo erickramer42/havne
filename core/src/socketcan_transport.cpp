@@ -239,7 +239,7 @@ bool set_filters(int fd, const socketcan_filter* filters, size_t count)
                       static_cast<socklen_t>(count * sizeof f[0])) == 0;
 }
 
-/* A CAN_RAW socket on the link, set up as ADR-0032 section 4 says: CAN FD,
+/* A CAN_RAW socket on the link, set up as ADR-0032 says: CAN FD,
  * error frames, the kernel's receive time, its drop count, the filters.
  * -1 with errno set on failure. */
 int open_socket(const ecuio_socketcan_transport* t, int ifindex)
@@ -258,7 +258,7 @@ int open_socket(const ecuio_socketcan_transport* t, int ifindex)
         setsockopt(fd, SOL_SOCKET, SO_TIMESTAMPNS, &on, sizeof on) == 0 &&
         setsockopt(fd, SOL_SOCKET, SO_RXQ_OVFL, &on, sizeof on) == 0;
     /* A requesting session hears its open modules' replies, and its own
-     * requests back (the echo, ADR-0040 section 3) */
+     * requests back (the echo, ADR-0040) */
     if (t->requesting) {
         ok = ok &&
              setsockopt(fd, SOL_CAN_RAW, CAN_RAW_RECV_OWN_MSGS, &on,
@@ -350,6 +350,35 @@ uint64_t take_control(struct msghdr& msg, uint32_t& drops,
     return kernel_ns;
 }
 
+rx_step recv_frame(ecuio_socketcan_transport* t, link_health& h,
+                   socketcan_rx& rx)
+{
+    rx.iov = iovec{rx.raw, sizeof rx.raw};
+    std::memset(&rx.msg, 0, sizeof rx.msg);
+    rx.msg.msg_iov = &rx.iov;
+    rx.msg.msg_iovlen = 1;
+    rx.msg.msg_control = rx.control;
+    rx.msg.msg_controllen = sizeof rx.control;
+    rx.n = recvmsg(t->fd, &rx.msg, MSG_DONTWAIT);
+    if (rx.n < 0) {
+        if (errno == EAGAIN || errno == EWOULDBLOCK) {
+            return rx_step::stop;
+        }
+        if (errno == EINTR) {
+            return rx_step::next;
+        }
+        link_on_read(h, true, false, false);
+        close(t->fd);
+        t->fd = -1;
+        return rx_step::stop;
+    }
+    if (rx.n != static_cast<ssize_t>(CAN_MTU) &&
+        rx.n != static_cast<ssize_t>(CANFD_MTU)) {
+        return rx_step::next;
+    }
+    return rx_step::frame;
+}
+
 } // namespace ecuio_socketcan
 
 namespace {
@@ -367,10 +396,7 @@ void socketcan_worker(ecuio_socketcan_transport* t)
     ecuio_frame_t* frame = t->frame.get();
     uint32_t drops = 0; /* SO_RXQ_OVFL's count on this socket */
     bool overflow_pending = false;
-    alignas(struct canfd_frame) uint8_t raw[CANFD_MTU];
-    alignas(struct cmsghdr)
-        uint8_t control[CMSG_SPACE(sizeof(struct timespec)) +
-                        CMSG_SPACE(sizeof(uint32_t))];
+    socketcan_rx rx;
 
     while (!t->stop.load()) {
         link_judge_waiting(h);
@@ -411,37 +437,20 @@ void socketcan_worker(ecuio_socketcan_transport* t)
 
         bool heard = false;
         for (int i = 0; i < kReadBurst; ++i) {
-            struct iovec iov = {raw, sizeof raw};
-            struct msghdr msg;
-            std::memset(&msg, 0, sizeof msg);
-            msg.msg_iov = &iov;
-            msg.msg_iovlen = 1;
-            msg.msg_control = control;
-            msg.msg_controllen = sizeof control;
-            const ssize_t n = recvmsg(t->fd, &msg, MSG_DONTWAIT);
-            if (n < 0) {
-                if (errno == EAGAIN || errno == EWOULDBLOCK) {
-                    break;
-                }
-                if (errno == EINTR) {
-                    continue;
-                }
-                /* ENETDOWN, ENODEV: the interface went down or away */
-                link_on_read(h, true, false, false);
-                close(t->fd);
-                t->fd = -1;
+            const rx_step step = recv_frame(t, h, rx);
+            if (step == rx_step::stop) {
                 break;
             }
-            if (n != static_cast<ssize_t>(CAN_MTU) &&
-                n != static_cast<ssize_t>(CANFD_MTU)) {
+            if (step == rx_step::next) {
                 continue;
             }
             const uint64_t kernel_ns =
-                ecuio_socketcan::take_control(msg, drops, overflow_pending);
+                take_control(rx.msg, drops, overflow_pending);
+            const uint8_t* raw = rx.raw;
             socketcan_raw in;
             std::memcpy(&in.can_id, raw, 4);
             in.len = raw[4];
-            in.fd = n == static_cast<ssize_t>(CANFD_MTU);
+            in.fd = rx.n == static_cast<ssize_t>(CANFD_MTU);
             in.fd_flags = in.fd ? raw[5] : 0;
             in.data = raw + 8;
             socketcan_to_frame(in, frame);

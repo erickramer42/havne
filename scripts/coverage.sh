@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # scripts/coverage.sh: line coverage of the first-party C++ (core/,
 # surrogate/, app/) over the whole ctest suite, Windows only. One summary
-# line per step, as in verify.sh; logs and reports go to Testing/coverage/.
+# line per step, as in verify.sh; logs and reports go to
+# `scripts/out_dirs.sh log coverage`.
 #
 # Usage: scripts/coverage.sh [--tests-only] [--no-devices] [--part <gtest|k/n>] [-R <ctest regex>]
 #
@@ -12,7 +13,7 @@
 #   coverage    each gtest binary run whole, then ctest for the other cases
 #               (scripts, QML), under OpenCppCoverage with --cover_children,
 #               so every test process and the x64 surrogate child it spawns
-#               count. Report: Testing/coverage/cobertura.xml (repo-relative
+#               count. Report: cobertura.xml there (repo-relative
 #               paths, one entry per file; CI uploads it to Codecov); logs
 #               cover-<binary>.log and cover-ctest.log. Failing tests are
 #               listed but don't stop the report: the build is unoptimized
@@ -27,9 +28,8 @@
 # configured with, from its CMakeCache.txt).
 set -u
 cd "$(dirname "$0")/.." || exit 2
-LOGDIR=Testing/coverage
+LOGDIR=$(bash scripts/out_dirs.sh log coverage) || exit 2
 TREE=build-coverage
-mkdir -p "$LOGDIR"
 
 tests_only=0
 devices=1
@@ -100,12 +100,15 @@ if [ "$tests_only" = 0 ]; then
                  -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache)
             dbg=/Z7
         fi
-        run configure cmake -B "$TREE" "${gen[@]}" \
-            -DCMAKE_PREFIX_PATH="$qt" \
+        run configure cmake -B "$TREE" ${gen[@]+"${gen[@]}"} \
+            -DCMAKE_PREFIX_PATH="$qt" -DHAVNE_CLI_TEST_SEAMS=ON \
             "-DCMAKE_CXX_FLAGS_RELWITHDEBINFO=$dbg /Od /Ob0 /DNDEBUG" \
             "-DCMAKE_C_FLAGS_RELWITHDEBINFO=$dbg /Od /Ob0 /DNDEBUG"
         [ "$rc" = 0 ] || build_failed configure
         line configure ok "$dur" "$TREE"
+    else
+        run configure cmake -B "$TREE" -DHAVNE_CLI_TEST_SEAMS=ON
+        [ "$rc" = 0 ] || build_failed configure
     fi
     run build cmake --build "$TREE" --config RelWithDebInfo --parallel
     [ "$rc" = 0 ] || build_failed build
@@ -119,6 +122,14 @@ if [ "$devices" = 1 ]; then
     export ECUIO_EXPECT_J2534_DEVICES=1
 fi
 root=$(cygpath -w "$PWD")
+export HAVNE_TEST_SOURCE_DIR="$root"
+# tests/CMakeLists.txt puts the fake DLL in tests/<config> under every generator
+fakedll=$TREE/tests/RelWithDebInfo/fake_j2534.dll
+if [ ! -f "$fakedll" ]; then
+    line coverage FAIL 0 "fake_j2534.dll is not at $fakedll; build the tree first"
+    exit 1
+fi
+export FAKE_J2534_DLL_PATH="$(cygpath -w "$PWD/$fakedll")"
 ctest_args=(--test-dir "$TREE" -C RelWithDebInfo --output-on-failure --no-tests=error)
 [ -n "$regex" ] && ctest_args+=(-R "$regex")
 rm -rf "$LOGDIR/html" "$LOGDIR"/rc-* "$LOGDIR"/raw*.xml "$LOGDIR"/cover-*.log "$LOGDIR/cobertura.xml"
@@ -130,7 +141,7 @@ cover() { # cover <name> <seconds, 0 for none> <program> [args...]: into raw-<na
     run "cover-$name" timeout --kill-after=10 "$limit" "$tool" --quiet --cover_children \
         --modules "$root\\$TREE" \
         --sources "$root\\core" --sources "$root\\surrogate" --sources "$root\\app" \
-        --export_type "cobertura:$root\\Testing\\coverage\\raw-$name.xml" \
+        --export_type "cobertura:$(cygpath -w "$LOGDIR")\\raw-$name.xml" \
         -- "$@"
 }
 # A gtest binary runs whole: a ctest case is a process, which costs seconds
@@ -156,7 +167,6 @@ for t in json.load(sys.stdin)["tests"]:
         local exe=$1 name abs
         name=$(basename "$exe" .exe)
         abs=$PWD
-        LOGDIR=$abs/$LOGDIR
         # a setup that fails must still leave a failing rc, never none
         echo 1 > "$LOGDIR/rc-$name"
         mkdir -p "$LOGDIR/work-$name" && cd "$LOGDIR/work-$name" || return 1
@@ -197,7 +207,7 @@ case "$part" in
 esac
 ctest_ran=0
 if [ -z "${ctest_skip:-}" ]; then
-    cover ctest 0 "$(cygpath -w "$(command -v ctest)")" "${ctest_args[@]}"
+    cover ctest 0 "$(cygpath -w "$(command -v ctest)")" ${ctest_args[@]+"${ctest_args[@]}"}
     ctest_ran=1
 fi
 cat "$LOGDIR"/cover-test_*.log "$LOGDIR/cover-ctest.log" > "$LOGDIR/coverage.log" 2>/dev/null

@@ -26,7 +26,7 @@ class QLowEnergyController;
 // ecuio_stream_opened, _received and _failed. Core's backoff paces the
 // reopens, so the link never retries on its own.
 //   Classic: an RFCOMM socket to the SPP service of a paired adapter,
-//        one connect at a time (btconnect.h, ADR-0029 section 3).
+//        one connect at a time (btconnect.h, ADR-0029).
 //   BLE: a GATT connection, its services discovered and the one
 //        pickBleService chooses, notifications on, writes split to the
 //        ATT MTU less 3.

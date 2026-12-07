@@ -184,7 +184,7 @@ void ecuio_elm327_set_port_opener(ecuio_elm327_port_open_t open);
 void ecuio_elm327_set_stream_open_ms(uint32_t ms);
 
 /* TEST-ONLY: how long the worker waits with no line and no prompt, and
- * how long a quiet monitor runs before its check (ms; ADR-0026 section 6);
+ * how long a quiet monitor runs before its check (ms; ADR-0026);
  * 0 restores 5 s, for each. The worker reads them on every pass, so a
  * running session takes them at once. get gives the waits in force. */
 void ecuio_elm327_set_timeouts_ms(uint32_t prompt_ms,
@@ -216,7 +216,7 @@ void ecuio_set_start_probe(int on);
  * 0 restores 10 s. A worker reads it on every frame. */
 void ecuio_set_j2534_clock_lag_us(uint64_t us);
 
-/* TEST-ONLY, for the transports' own cases (ADR-0066 section 2.4): hands
+/* TEST-ONLY, for the transports' own cases (ADR-0066): hands
  * a session that asks requests one request of 1 to 60 bytes for
  * channel's ECU, which its worker sends as a talk at its next pass
  * (core/src/request_talk.h, talk_seam.h; handed over before start, a
@@ -261,7 +261,7 @@ void ecuio_test_conversation_binding(int on);
 /* TEST-ONLY, Linux only (ECUIO_HAVE_SOCKETCAN): requesting sessions on
  * vcan created after this call start with the rate unproven, as on a
  * real controller, and an error frame within quiet_us of the first echo
- * halts their sending (ADR-0040 section 3 and its appendix of
+ * halts their sending (ADR-0040 and its appendix of
  * 2026-11-02); 0 restores vcan's proven start. HARNESS use: vcan has no
  * rate, so the proof is otherwise reached only through a controller. */
 void ecuio_socketcan_set_vcan_unproven(int64_t quiet_us);
@@ -307,7 +307,7 @@ void ecuio_elm327_set_log_dir(const char* dir);
  *           nothing dropped. Needs a channel, from filter or the
  *           profile's declarations; rejected at attach (still before any
  *           DLL load) when neither supplies one
- *   probe   0 or 1 (default 1, ADR-0015 section 4): walk each ECU's
+ *   probe   0 or 1 (default 1, ADR-0015): walk each ECU's
  *           supported-PID chain before the rotation and drop the
  *           requests it explicitly refuses; 0 sends the set as written
  *   profile name: validated by ecuio_session_create before attach
@@ -352,7 +352,7 @@ ecuio_status_t ecuio_j2534_read_msg(ecuio_j2534_handle_t* handle,
  * pairs: pointer-bearing structs (SCONFIG_LIST, raw PASSTHRU_MSG*)
  * never cross the internal seam, so it maps onto the pipe one to one.
  *
- * Status codes (ADR-0018, appendix of 2026-10-23):
+ * Status codes (ADR-0018):
  *   ECUIO_ERR_NULL_ARGUMENT     a required pointer is NULL
  *   ECUIO_ERR_INVALID_ARGUMENT  a length or shape the call can't take,
  *                               refused before any vendor call
@@ -458,7 +458,7 @@ ecuio_status_t ecuio_j2534_inject_test_frame(ecuio_j2534_handle_t* handle,
                                              uint32_t timestamp,
                                              uint32_t rx_flags);
 
-/* Test-only (ADR-0049 section 9), never in recording.h: hold keeps the
+/* Test-only (ADR-0049), never in recording.h: hold keeps the
  * recorder's writer from draining its ring until released, so a test
  * fills it; fail_writes makes its next write fail as a full disk does;
  * syncs counts its syncs to the storage; add_slept adds to the slept
@@ -476,7 +476,7 @@ uint64_t ecuio_recorder_test_wakes(const ecuio_recorder_t* recorder);
  * at a time of its choosing; 0 gives it back to ecuio_clock_us. */
 void ecuio_recorder_test_set_clock(int on, uint64_t now_us);
 
-/* Test-only (ADR-0064 Q1): the version a plugin's requires.core is
+/* Test-only (ADR-0064): the version a plugin's requires.core is
  * compared with and a wrap's or a put's least core is cut to, for the
  * whole process: major.minor.patch (each 0 to 65535) while on is
  * nonzero, core's own when 0. A case plays a later core with it. */
@@ -488,7 +488,7 @@ void ecuio_plugin_test_set_core_version(int on, uint32_t major, uint32_t minor,
  * (a read begun after ecuio_queue_close is undefined) */
 uint32_t ecuio_queue_test_waiting(ecuio_queue_t* queue);
 
-/* Test-only (ADR-0049 section 5's memory bound): the bytes a reader's
+/* Test-only (ADR-0049's memory bound): the bytes a reader's
  * per-second tables hold (the summaries and the offset index, by
  * capacity), and its raw rows' cache now; set_cache_limit lowers the
  * cache's 8 MiB, so a test sees it evict. */
@@ -496,34 +496,34 @@ uint64_t ecuio_recording_test_table_bytes(const ecuio_recording_t* r);
 uint64_t ecuio_recording_test_cache_bytes(const ecuio_recording_t* r);
 void ecuio_recording_test_set_cache_limit(ecuio_recording_t* r, uint64_t bytes);
 
-/* Test-only (ADR-0054 sections 4 and 5), never in recording.h: an import,
+/* Test-only (ADR-0054), never in recording.h: an import,
  * a candump log's or a CSV's, calls hook(user) after its first pass and
  * before its second, so a test changes the file between them; NULL takes
  * it away. One for the process. */
 void ecuio_import_test_between_passes(void (*hook)(void* user), void* user);
 
-/* Test-only (ADR-0063 section 3), never in conditions.h:
+/* Test-only (ADR-0063), never in conditions.h:
  * ecuio_session_set_conditions calls hook(user) on its caller's thread
  * once the worker can take the new set, before it returns, so a test
  * dispatches a frame there; NULL takes it away. One for the process. */
 void ecuio_session_test_after_conditions_handover(void (*hook)(void* user),
                                                   void* user);
 
-/* Test-only (ADR-0063 section 8): ecuio_session_record calls hook(user)
+/* Test-only (ADR-0063): ecuio_session_record calls hook(user)
  * on its caller's thread under the link's mutex, just before the recorder
  * takes frames, so a test can try a new set of conditions there; NULL
  * takes it away. One for the process. */
 void ecuio_session_test_before_record_attach(void (*hook)(void* user),
                                              void* user);
 
-/* Test-only (ADR-0063 section 8): dispatch calls hook(user) on the worker
+/* Test-only (ADR-0063): dispatch calls hook(user) on the worker
  * once it has taken the set it judges the frame by, before it looks for a
  * recorder, so a test can attach another set and a recorder there; NULL
  * takes it away. One for the process. */
 void ecuio_session_test_after_dispatch_takes(void (*hook)(void* user),
                                              void* user);
 
-/* Test-only (ADR-0033's appendix "the host kept awake while a session
+/* Test-only (ADR-0033 "the host kept awake while a session
  * reads"): take and release stand in for the platform's hold
  * (core/src/host_awake.h), so a test counts them. take gets the level (0
  * idle, 1 sleep) and the reason; it returns ECUIO_OK with *out_handle

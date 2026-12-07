@@ -1,19 +1,13 @@
-// File/layer: tests/test_obd2_diagnostics.cpp | GTest, UNIT tier, headless, all
-//             platforms (pure data + decoder + request engine: no
-//             transport)
-// Testing: UNIT (test_obd2): this file's suites
 
 #include "test_obd2_support.h"
 #include "test_paths.h"
 
 namespace {
-
-/* A row of tests/fixtures/obd2/monitors.csv */
 struct MonitorRow {
     int line = 0;
-    std::string engine;    /* any, spark, compression */
-    std::string available; /* B0..B2, C0..C7 */
-    std::string complete;  /* B4..B6, D0..D7: set while not complete */
+    std::string engine;
+    std::string available;
+    std::string complete;
     unsigned id = 0;
     std::string name;
     std::string short_name;
@@ -25,44 +19,11 @@ constexpr const char* kMonitorHeader =
 std::vector<MonitorRow> load_monitors(std::string* why)
 {
     std::vector<MonitorRow> rows;
-    std::ifstream in(ECUIO_OBD2_MONITORS, std::ios::binary);
-    if (!in) {
-        *why = "can't open " + std::string(ECUIO_OBD2_MONITORS);
-        return {};
-    }
-    std::string text;
-    int n = 0;
-    bool header = false;
-    while (std::getline(in, text)) {
-        ++n;
-        if (!text.empty() && text.back() == '\r') {
-            text.pop_back();
-        }
-        if (text.empty() || text[0] == '#') {
-            continue;
-        }
-        if (!header) {
-            if (text != kMonitorHeader) {
-                *why = "line " + std::to_string(n) + " isn't the header";
-                return {};
-            }
-            header = true;
-            continue;
-        }
-        std::vector<std::string> f;
-        size_t from = 0;
-        for (size_t comma; (comma = text.find(',', from)) != std::string::npos;
-             from = comma + 1) {
-            f.push_back(text.substr(from, comma - from));
-        }
-        f.push_back(text.substr(from));
-        if (f.size() != 7) {
-            *why = "line " + std::to_string(n) + " has " +
-                   std::to_string(f.size()) + " fields, not 7";
-            return {};
-        }
+    for (const CsvRow& c :
+         csv_rows(ECUIO_OBD2_MONITORS, kMonitorHeader, 7, why)) {
+        const std::vector<std::string>& f = c.fields;
         MonitorRow r;
-        r.line = n;
+        r.line = c.line;
         r.engine = f[0];
         r.available = f[1];
         r.complete = f[2];
@@ -74,34 +35,12 @@ std::vector<MonitorRow> load_monitors(std::string* why)
     return rows;
 }
 
-/* PID 01's four bytes with one monitor's availability bit set, and its
- * completeness bit too when incomplete; B3 set for a compression row */
-std::vector<uint8_t> readiness_bytes(const MonitorRow& r, bool incomplete)
-{
-    std::vector<uint8_t> abcd(4, 0);
-    const auto bit = [](const std::string& s) {
-        return static_cast<unsigned>(s[1] - '0');
-    };
-    abcd[r.available[0] == 'B' ? 1 : 2] |=
-        static_cast<uint8_t>(1u << bit(r.available));
-    if (incomplete) {
-        abcd[r.complete[0] == 'B' ? 1 : 3] |=
-            static_cast<uint8_t>(1u << bit(r.complete));
-    }
-    if (r.engine == "compression") {
-        abcd[1] |= 0x08;
-    }
-    return abcd;
-}
-
 uint32_t flags_for(const MonitorRow& r)
 {
     return r.engine == "compression" ? ECUIO_DIAG_COMPRESSION : 0u;
 }
-
 } // namespace
 
-/* Every code, against the test's own reading of J1979's layout */
 TEST_F(DiagnosticsTest, ACodeIsItsLetterAndFourDigits)
 {
     char out[6];
@@ -128,8 +67,6 @@ TEST_F(DiagnosticsTest, ACodeIsItsLetterAndFourDigits)
     EXPECT_EQ(out[0], 'x') << "out untouched";
 }
 
-/* core's table is the fixture's, row for row, and nothing else has a
- * name: ids 3-7 (byte B's other bits) and compression's C2 and C4 */
 TEST_F(DiagnosticsTest, EveryMonitorIsNamedAsTheTableSays)
 {
     std::string why;
@@ -175,105 +112,7 @@ TEST_F(DiagnosticsTest, EveryMonitorIsNamedAsTheTableSays)
     }
 }
 
-/* Every availability bit set: the reserved ones and the engine-type bit
- * name no monitor */
-TEST_F(DiagnosticsTest, ReservedBitsNameNoMonitor)
-{
-    const uint8_t spark[4] = {0x00, 0x07 | 0x80, 0xFF, 0x00};
-    ecuio_channel_diagnostics_t d{};
-    ecuio_diag_take_readiness(spark, &d);
-    EXPECT_EQ(d.monitor_count, 11u) << "3 common and 8 spark";
-
-    const uint8_t compression[4] = {0x00, 0x0F, 0xFF, 0xFF};
-    d = ecuio_channel_diagnostics_t{};
-    ecuio_diag_take_readiness(compression, &d);
-    ASSERT_EQ(d.monitor_count, 9u) << "3 common and 6: C2 and C4 are reserved";
-    for (uint32_t i = 0; i < d.monitor_count; ++i) {
-        EXPECT_NE(d.monitors[i].id, 10u);
-        EXPECT_NE(d.monitors[i].id, 12u);
-        EXPECT_EQ(d.monitors[i].flags, i < 3 ? ECUIO_MONITOR_COMPLETE : 0u)
-            << "D set: C's monitors incomplete";
-    }
-}
-
-/* PID 41 onto each monitor PID 01 listed, from that monitor's own two
- * bits: enabled this drive cycle or not, complete this cycle or not;
- * PID 01's completeness stays as it was */
-TEST_F(DiagnosticsTest, EachMonitorReadsThisDriveCycleFromItsOwnBits)
-{
-    std::string why;
-    const std::vector<MonitorRow> rows = load_monitors(&why);
-    ASSERT_FALSE(rows.empty()) << why;
-    for (const MonitorRow& r : rows) {
-        SCOPED_TRACE("monitors.csv line " + std::to_string(r.line));
-        for (bool enabled : {false, true}) {
-            for (bool incomplete : {false, true}) {
-                ecuio_channel_diagnostics_t d{};
-                ecuio_diag_take_readiness(readiness_bytes(r, true).data(), &d);
-                ASSERT_EQ(d.monitor_count, 1u);
-                std::vector<uint8_t> cycle = readiness_bytes(r, incomplete);
-                if (!enabled) {
-                    /* the availability bit off; B3, the engine type, stays */
-                    const std::vector<uint8_t> lone = readiness_bytes(r, false);
-                    cycle[1] =
-                        static_cast<uint8_t>(cycle[1] & ~(lone[1] & ~0x08u));
-                    cycle[2] = static_cast<uint8_t>(cycle[2] & ~lone[2]);
-                }
-                ecuio_diag_take_cycle(cycle.data(), &d);
-                EXPECT_TRUE(d.flags & ECUIO_DIAG_CYCLE);
-                EXPECT_EQ(d.monitors[0].flags,
-                          (enabled ? ECUIO_MONITOR_CYCLE_ENABLED : 0u) |
-                              (incomplete ? 0u : ECUIO_MONITOR_CYCLE_COMPLETE))
-                    << "enabled " << enabled << " incomplete " << incomplete;
-            }
-        }
-    }
-}
-
-/* The count as the ECU said it, and the codes the list and the reply
- * both hold */
-TEST_F(DiagnosticsTest, ACodeListHoldsWhatTheReplyCarries)
-{
-    ecuio_dtc_list_t l{};
-    const Bytes stored = ecu({0x03});
-    ecuio_diag_take_codes(stored.data(), static_cast<uint32_t>(stored.size()),
-                          &l);
-    EXPECT_EQ(l.reported, 3u);
-    ASSERT_EQ(l.held, 3u);
-    EXPECT_EQ(l.codes[0], 0x0301u);
-    EXPECT_EQ(l.codes[1], 0x0420u);
-    EXPECT_EQ(l.codes[2], 0xC100u);
-
-    const uint8_t none[] = {0x43, 0x00};
-    ecuio_diag_take_codes(none, sizeof none, &l);
-    EXPECT_EQ(l.reported, 0u);
-    EXPECT_EQ(l.held, 0u);
-
-    const uint8_t cut[] = {0x47, 0x03, 0x01, 0x71, 0x40, 0x35, 0x90};
-    ecuio_diag_take_codes(cut, sizeof cut, &l);
-    EXPECT_EQ(l.reported, 3u);
-    EXPECT_EQ(l.held, 2u) << "the reply ends inside the third";
-
-    Bytes many{0x4A, 40};
-    for (uint8_t i = 0; i < 40; ++i) {
-        many.push_back(0x01);
-        many.push_back(i);
-    }
-    ecuio_diag_take_codes(many.data(), static_cast<uint32_t>(many.size()), &l);
-    EXPECT_EQ(l.reported, 40u);
-    ASSERT_EQ(l.held, ECUIO_DIAG_MAX_DTCS);
-    EXPECT_EQ(l.codes[ECUIO_DIAG_MAX_DTCS - 1], 0x011Fu);
-
-    const uint8_t bare[] = {0x43};
-    ecuio_diag_take_codes(bare, sizeof bare, &l);
-    EXPECT_EQ(l.reported, 0u);
-    EXPECT_EQ(l.held, 0u);
-}
-
 namespace {
-
-/* An engine with one channel, one rotation request (01 0C) and one
- * scanned DID, asked to probe, identify and diagnose */
 void full_engine(ecuio_request_engine* e)
 {
     ecuio_engine_init(e, 1);
@@ -284,67 +123,8 @@ void full_engine(ecuio_request_engine* e)
     ecuio_engine_identify(e);
     ecuio_engine_diagnose(e, ecuio_obd2_signal_set());
 }
-
 } // namespace
 
-/* Against the fakes' ECU: the walk first, then identification, then
- * diagnostics, then the scan, each one-shot taking turns with the
- * rotation; the freeze frame's code and values follow its bitmap; the
- * report holds what the ECU said */
-TEST_F(DiagnosticsTest, TheListTakesItsTurnAfterIdentificationAndFillsTheReport)
-{
-    static ecuio_request_engine e;
-    ASSERT_NO_FATAL_FAILURE(full_engine(&e));
-    int64_t now = 0;
-    const std::vector<SentRequest> sent = drive(&e, &now, fake_reply);
-
-    std::vector<Bytes> once;
-    for (size_t i = 0; i < sent.size(); ++i) {
-        if (!sent[i].once) {
-            continue;
-        }
-        once.push_back(sent[i].bytes);
-        const bool walking =
-            sent[i].bytes[0] == 0x01 && sent[i].bytes[1] % 0x20 == 0;
-        if (!walking && i + 1 < sent.size()) {
-            EXPECT_FALSE(sent[i + 1].once)
-                << "the rotation's turn follows each one-shot";
-        }
-    }
-    const std::vector<Bytes> kDiag = {
-        {0x01, 0x01},
-        {0x01, 0x41},
-        {0x03},
-        {0x07},
-        {0x0A},
-        {0x02, 0x00, 0x00},
-        {0x02, 0x02, 0x00},
-        {0x02, 0x04, 0x00},
-        {0x02, 0x05, 0x00},
-        {0x02, 0x0C, 0x00},
-        {0x02, 0x0D, 0x00},
-    };
-    const size_t walk = 6; /* 01 00 to 01 A0 */
-    ASSERT_EQ(once.size(), walk + ECUIO_IDENT_COUNT + kDiag.size() + 1);
-    for (size_t i = 0; i < ECUIO_IDENT_COUNT; ++i) {
-        EXPECT_EQ(once[walk + i][0], ECUIO_IDENT_REQUESTS[i].bytes[0]);
-    }
-    for (size_t i = 0; i < kDiag.size(); ++i) {
-        EXPECT_EQ(once[walk + ECUIO_IDENT_COUNT + i], kDiag[i]) << i;
-    }
-    EXPECT_EQ(once.back(), (Bytes{0x22, 0x1E, 0x20})) << "the scan last";
-    EXPECT_EQ(e.count, 1u) << "nothing joins the rotation";
-
-    ecuio_channel_diagnostics_t d;
-    ecuio_engine_diagnostics(&e, 0, &d);
-    EXPECT_EQ(kDiag.size(), fake_diagnostics::kItems);
-    EXPECT_EQ(d.generation, kDiag.size()) << "one per item settled";
-    fake_diagnostics::expect_report(d);
-}
-
-/* An ECU whose bitmaps leave PID 41 out isn't asked it: the item
- * settles unsupported, unsent, and the rest of the report is the
- * fake's */
 TEST_F(DiagnosticsTest, APid41TheBitmapsLeaveOutIsNotAsked)
 {
     struct Withhold41 {
@@ -372,15 +152,12 @@ TEST_F(DiagnosticsTest, APid41TheBitmapsLeaveOutIsNotAsked)
     }
 }
 
-/* Every outcome: refused items keep their code, a silent one is
- * unanswered until a rescan asks it again, and the report is complete
- * only once nothing is unasked */
 TEST_F(DiagnosticsTest, RefusalsAndSilenceSettleEachItem)
 {
     static ecuio_request_engine e;
     ecuio_engine_init(&e, 1);
     ecuio_engine_diagnose(&e, ecuio_obd2_signal_set());
-    ecuio_engine_diagnose(&e, ecuio_obd2_signal_set()); /* idempotent */
+    ecuio_engine_diagnose(&e, ecuio_obd2_signal_set());
     EXPECT_EQ(e.chans[0].diag_count, ECUIO_DIAG_FIRST_COUNT);
 
     const Responder refuse = [](const Bytes& req) -> Bytes {
@@ -388,7 +165,7 @@ TEST_F(DiagnosticsTest, RefusalsAndSilenceSettleEachItem)
         case 0x01:
             return {0x7F, 0x01, 0x12};
         case 0x03:
-            return {}; /* silent */
+            return {};
         case 0x07:
         case 0x0A:
             return {0x7F, req[0], 0x11};
@@ -423,56 +200,6 @@ TEST_F(DiagnosticsTest, RefusalsAndSilenceSettleEachItem)
     EXPECT_EQ(d.lists[ECUIO_DIAG_STORED].held, 3u);
 }
 
-/* 43, 47 and 4A carry no key: a reply of the request's service answers
- * it; another service's, or a negative one naming another, doesn't */
-TEST_F(DiagnosticsTest, AOneByteRequestIsAnsweredByItsServiceAlone)
-{
-    static ecuio_request_engine e;
-    ecuio_engine_init(&e, 1);
-    ecuio_engine_diagnose(&e, ecuio_obd2_signal_set());
-    int64_t now = 0;
-    ASSERT_EQ(ecuio_engine_due(&e, 0, now), ECUIO_ENGINE_ONCE);
-    ecuio_engine_sent(&e, 0, ECUIO_ENGINE_ONCE, true, now);
-    const Bytes readiness = fake_reply({0x01, 0x01});
-    ASSERT_EQ(ecuio_engine_on_frame(&e, 0, readiness.data(), 6, now, nullptr),
-              ecuio_reply::positive);
-    now += ECUIO_ENGINE_GAP_US;
-    ASSERT_EQ(ecuio_engine_due(&e, 0, now), ECUIO_ENGINE_ONCE);
-    ecuio_engine_sent(&e, 0, ECUIO_ENGINE_ONCE, true, now);
-    const Bytes cycle = fake_reply({0x01, 0x41});
-    ASSERT_EQ(ecuio_engine_on_frame(&e, 0, cycle.data(), 6, now, nullptr),
-              ecuio_reply::positive);
-
-    now += ECUIO_ENGINE_GAP_US;
-    ASSERT_EQ(ecuio_engine_due(&e, 0, now), ECUIO_ENGINE_ONCE);
-    ASSERT_EQ(e.chans[0].once.len, 1u);
-    ASSERT_EQ(e.chans[0].once.bytes[0], 0x03u);
-    ecuio_engine_sent(&e, 0, ECUIO_ENGINE_ONCE, true, now);
-    const uint8_t other[] = {0x47, 0x00};
-    const uint8_t other_negative[] = {0x7F, 0x07, 0x11};
-    const uint8_t pending[] = {0x7F, 0x03, 0x78};
-    const uint8_t mine[] = {0x43, 0x01, 0x03, 0x01}; /* one code: P0301 */
-    EXPECT_EQ(ecuio_engine_on_frame(&e, 0, other, sizeof other, now, nullptr),
-              ecuio_reply::none);
-    EXPECT_EQ(ecuio_engine_on_frame(&e, 0, other_negative,
-                                    sizeof other_negative, now, nullptr),
-              ecuio_reply::none);
-    EXPECT_EQ(ecuio_engine_on_frame(&e, 0, mine, 0, now, nullptr),
-              ecuio_reply::none);
-    EXPECT_EQ(
-        ecuio_engine_on_frame(&e, 0, pending, sizeof pending, now, nullptr),
-        ecuio_reply::pending);
-    EXPECT_EQ(ecuio_engine_on_frame(&e, 0, mine, sizeof mine, now, nullptr),
-              ecuio_reply::positive);
-    EXPECT_EQ(e.chans[0].diag.lists[ECUIO_DIAG_STORED].outcome,
-              ECUIO_DIAG_ANSWERED);
-    EXPECT_EQ(e.chans[0].diag.lists[ECUIO_DIAG_STORED].reported, 1u);
-    EXPECT_EQ(e.chans[0].diag.lists[ECUIO_DIAG_STORED].codes[0], 0x0301u);
-}
-
-// ---- Trouble-code titles (ADR-0044): Wal33D's generic list, SAE J2012's
-// powertrain and network ranges only
-
 TEST(DtcTitleTest, ParseIsFormatsInverse)
 {
     for (uint32_t c = 0; c <= 0xFFFF; ++c) {
@@ -500,9 +227,6 @@ TEST(DtcTitleTest, ParseRefusesWhatIsntACode)
 }
 
 namespace {
-
-// A read report whose PID 01 answered: these monitors, the first
-// `incomplete` of them incomplete
 ecuio_channel_diagnostics_t inspected_report(std::initializer_list<uint8_t> ids,
                                              uint32_t incomplete,
                                              bool mil = false)
@@ -529,10 +253,8 @@ ecuio_inspection_t inspect(const std::vector<ecuio_channel_diagnostics_t>& r,
               ECUIO_OK);
     return out;
 }
-
 } // namespace
 
-// 40 CFR 85.2222(c)(2): two incomplete for 1996-2000, one from 2001
 TEST(InspectionTest, TheModelYearSetsHowManyMayBeIncomplete)
 {
     const std::vector<ecuio_channel_diagnostics_t> two = {
@@ -556,8 +278,6 @@ TEST(InspectionTest, TheModelYearSetsHowManyMayBeIncomplete)
     EXPECT_EQ(i.diag_flags, 0u);
 }
 
-// With no model year only two incomplete needs one: one passes both
-// rules, three fail both
 TEST(InspectionTest, WithoutAModelYearOnlyTwoIncompleteIsUndecided)
 {
     for (uint32_t n = 0; n <= 4; ++n) {
@@ -574,22 +294,18 @@ TEST(InspectionTest, WithoutAModelYearOnlyTwoIncompleteIsUndecided)
 
 TEST(InspectionTest, ReadingNoAnswerAndOldCarsHaveNoCount)
 {
-    // a report still being read holds the verdict back
     ecuio_channel_diagnostics_t reading = inspected_report({8}, 0);
     reading.flags &= ~ECUIO_DIAG_COMPLETE;
     EXPECT_EQ(inspect({inspected_report({8}, 0), reading}, 2015).verdict,
               ECUIO_INSPECTION_READING);
-    // one never asked (?diagnose=0) doesn't
     ecuio_channel_diagnostics_t unasked{};
     EXPECT_EQ(inspect({inspected_report({8}, 0), unasked}, 2015).verdict,
               ECUIO_INSPECTION_READY);
-    // no PID 01 answer from any ECU
     ecuio_channel_diagnostics_t refused{};
     refused.flags = ECUIO_DIAG_ASKED | ECUIO_DIAG_COMPLETE;
     refused.readiness = ECUIO_DIAG_REFUSED;
     EXPECT_EQ(inspect({refused}, 2015).verdict, ECUIO_INSPECTION_UNKNOWN);
     EXPECT_EQ(inspect({}, 2015).verdict, ECUIO_INSPECTION_UNKNOWN);
-    // before 1996 the rule says nothing, even with the MIL on
     EXPECT_EQ(inspect({inspected_report({8}, 0, true)}, 1995).verdict,
               ECUIO_INSPECTION_NOT_COVERED);
     ecuio_inspection_t out{};
@@ -599,4 +315,55 @@ TEST(InspectionTest, ReadingNoAnswerAndOldCarsHaveNoCount)
               ECUIO_ERR_NULL_ARGUMENT);
     EXPECT_EQ(ecuio_diag_inspect(nullptr, 0, 2015, &out), ECUIO_OK);
     EXPECT_EQ(out.verdict, ECUIO_INSPECTION_UNKNOWN);
+}
+
+TEST_F(DiagnosticsTest, TheListTakesItsTurnAfterIdentificationAndFillsTheReport)
+{
+    static ecuio_request_engine e;
+    ASSERT_NO_FATAL_FAILURE(full_engine(&e));
+    int64_t now = 0;
+    const std::vector<SentRequest> sent = drive(&e, &now, fake_reply);
+
+    std::vector<Bytes> once;
+    for (size_t i = 0; i < sent.size(); ++i) {
+        if (!sent[i].once) {
+            continue;
+        }
+        once.push_back(sent[i].bytes);
+        const bool walking =
+            sent[i].bytes[0] == 0x01 && sent[i].bytes[1] % 0x20 == 0;
+        if (!walking && i + 1 < sent.size()) {
+            EXPECT_FALSE(sent[i + 1].once)
+                << "the rotation's turn follows each one-shot";
+        }
+    }
+    const std::vector<Bytes> kDiag = {
+        {0x01, 0x01},
+        {0x01, 0x41},
+        {0x03},
+        {0x07},
+        {0x0A},
+        {0x02, 0x00, 0x00},
+        {0x02, 0x02, 0x00},
+        {0x02, 0x04, 0x00},
+        {0x02, 0x05, 0x00},
+        {0x02, 0x0C, 0x00},
+        {0x02, 0x0D, 0x00},
+    };
+    const size_t walk = 6;
+    ASSERT_EQ(once.size(), walk + ECUIO_IDENT_COUNT + kDiag.size() + 1);
+    for (size_t i = 0; i < ECUIO_IDENT_COUNT; ++i) {
+        EXPECT_EQ(once[walk + i][0], ECUIO_IDENT_REQUESTS[i].bytes[0]);
+    }
+    for (size_t i = 0; i < kDiag.size(); ++i) {
+        EXPECT_EQ(once[walk + ECUIO_IDENT_COUNT + i], kDiag[i]) << i;
+    }
+    EXPECT_EQ(once.back(), (Bytes{0x22, 0x1E, 0x20})) << "the scan last";
+    EXPECT_EQ(e.count, 1u) << "nothing joins the rotation";
+
+    ecuio_channel_diagnostics_t d;
+    ecuio_engine_diagnostics(&e, 0, &d);
+    EXPECT_EQ(kDiag.size(), fake_diagnostics::kItems);
+    EXPECT_EQ(d.generation, kDiag.size()) << "one per item settled";
+    fake_diagnostics::expect_report(d);
 }

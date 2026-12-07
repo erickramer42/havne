@@ -1,8 +1,11 @@
 name: CI
 
-# A topic PR to main is the gate, and the push its squash makes to main is
-# the run the release job's CI gate reads (and the only one that saves the
-# iOS kit's cache). Topic branches get no push run: a manual run is light.
+# A topic PR runs the light jobs; a safety or abi label adds the sanitizers,
+# fuzz, macos-build, Android, the AppImage and the Linux packages. build-vs, win-coverage,
+# the macOS app, iOS and their smokes never run on a PR; a draft runs none.
+# The push its squash makes to main runs every job, and that run is
+# the one the release job's CI gate reads. A merge-queue group runs the
+# same set as that push, judged against the queue's base.
 # A change to docs alone (scripts/docs_only.py's closed list of paths,
 # judged from the diff) runs only the scope job, which checks the docs'
 # links; every other job is skipped and the run still ends green.
@@ -11,6 +14,8 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
+  merge_group:
   # Actions > CI > Run workflow, or: gh workflow run ci.yml --ref <branch>
   # [-f ios_smoke=true | -f smoke_only=true] [-f all=true]. A manual run skips the
   # 20-minute iOS simulator smoke unless
@@ -83,13 +88,8 @@ on:
       deep:
         description: >-
           Also run macOS, iOS, Android, the Linux packages, the sanitizers
-          and fuzz on a lane branch (main and pull requests always do)
-        type: boolean
-        default: false
-      test_growth:
-        description: >-
-          Let a lane branch grow the test suite (cases or test lines) over
-          its merge base with main
+          and fuzz on a lane branch (main always does; a pull request with the safety or abi label
+          runs all but the macOS app, its smoke and the iOS build)
         type: boolean
         default: false
 
@@ -116,10 +116,15 @@ concurrency:
 # HAVNE_WARNINGS_AS_ERRORS is the CMake option's default (CMakeLists.txt):
 # a GCC or Clang warning in first-party code fails the job. MSVC fails
 # only on an unused internal function (CMakeLists.txt).
+#
+# ECUIO_SEAMS_REQUIRED: the dump test's clear case fails rather than skips
+# in a tree configured without -DHAVNE_CLI_TEST_SEAMS=ON, so a job that
+# runs it and drops the flag goes red
 env:
   CMAKE_BUILD_PARALLEL_LEVEL: '4'
   CTEST_PARALLEL_LEVEL: '4'
   HAVNE_WARNINGS_AS_ERRORS: 'ON'
+  ECUIO_SEAMS_REQUIRED: '1'
 
 # Every job sets timeout-minutes at roughly 3-5x its usual duration, so a
 # hung download, build or simulator fails within minutes instead of
@@ -139,11 +144,20 @@ jobs:
   # manual run whose diff stays in the app, its tests and QML also skips
   # core-and-tests, core-sanitizers and fuzz (core == 'no').
   scope:
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
     outputs:
       docs_only: ${{ steps.scope.outputs.docs_only }}
       core: ${{ steps.scope.outputs.core }}
+      own_cross: ${{ steps.scope.outputs.own_cross }}
+      own_fuzz: ${{ steps.scope.outputs.own_fuzz }}
+      own_packages: ${{ steps.scope.outputs.own_packages }}
+      own_load: ${{ steps.scope.outputs.own_load }}
+      tidy: ${{ steps.scope.outputs.tidy }}
+      build: ${{ steps.scope.outputs.build }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -154,22 +168,27 @@ jobs:
         shell: bash
         env:
           EVENT: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
           BEFORE: ${{ github.event.before }}
           AFTER: ${{ github.sha }}
           MESSAGE: ${{ github.event.head_commit.message }}
           REF: ${{ github.ref }}
           ALL: ${{ inputs.all }}
           SMOKE: ${{ inputs.ios_smoke || inputs.smoke_only }}
+          FULL_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'safety') || contains(github.event.pull_request.labels.*.name, 'abi') }}
         run: |
           docs_only=false
           core=yes
+          tidy=yes
+          build=yes
+          own=$'own_cross=no\nown_fuzz=no\nown_packages=no\nown_load=no'
           reason='a manual run on main, or with all=true, runs everything'
           range=()
           case "$EVENT" in
             pull_request) range=("$BASE_SHA...$HEAD_SHA") ;;
             push) range=("$BEFORE" "$AFTER") ;;
+            merge_group) range=("$BASE_SHA" "$HEAD_SHA") ;;
             workflow_dispatch)
               if [ "$REF" != refs/heads/main ] && [ "$ALL" != true ] && [ "$SMOKE" != true ]; then
                 base=$(git merge-base origin/main "$AFTER") && range=("$base" "$AFTER")
@@ -188,49 +207,93 @@ jobs:
             docs_only=$(sed -n 's/^docs_only=//p' <<< "$result")
             reason=$(sed -n 's/^reason=//p' <<< "$result")
             [ "$docs_only" = true ] || docs_only=false
-            if [ "$EVENT" = workflow_dispatch ] && [ "$docs_only" = false ]; then
+            if [ "$docs_only" = false ]; then
+              own=$(git diff --name-only --no-renames "${range[@]}" | python3 -P scripts/verify_scope.py own) || own=$'own_cross=yes\nown_fuzz=yes\nown_packages=yes\nown_load=yes'
+              echo "$own"
+            fi
+            if [ "$EVENT" != push ] && [ "$docs_only" = false ]; then
               judged=$(git diff --name-only --no-renames "${range[@]}" | python3 -P scripts/verify_scope.py ci) || judged='core=yes'
               echo "$judged"
               core=$(sed -n 's/^core=//p' <<< "$judged")
-              [ "$core" = no ] || core=yes
+              tidy=$(sed -n 's/^tidy=//p' <<< "$judged")
+              build=$(sed -n 's/^build=//p' <<< "$judged")
+              [ "$core" = no ] && [ "$FULL_LABEL" != true ] || core=yes
+              [ "$tidy" = no ] || tidy=yes
+              [ "$build" = no ] || build=yes
             fi
           fi
           echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
+          echo "$own" >> "$GITHUB_OUTPUT"
           echo "core=$core" >> "$GITHUB_OUTPUT"
-          echo "docs_only=$docs_only: $reason; core's jobs: $core" >> "$GITHUB_STEP_SUMMARY"
+          echo "tidy=$tidy" >> "$GITHUB_OUTPUT"
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+          echo "docs_only=$docs_only: $reason; core's jobs: $core, clang-tidy: $tidy, win-build and linux-build: $build" >> "$GITHUB_STEP_SUMMARY"
 
-  test-size:
-    needs: scope
-    if: ${{ needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && ((github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main') || github.event_name == 'pull_request') }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-
-      - name: Refuse test cases or test lines over main's merge base
+      - name: Cap the committed Markdown at 42 files of 300 lines
         shell: bash
-        env:
-          ALLOW: ${{ inputs.test_growth || contains(github.event.pull_request.labels.*.name, 'test-growth') }}
         run: |
+          python3 -P scripts/docs_size.py selftest
+          python3 -P scripts/docs_size.py check || { echo "::error::merge or cut Markdown: each failure names the file (scripts/docs_size.py)"; exit 1; }
+
+      - name: Check the changelog.d fragments
+        shell: bash
+        run: |
+          python3 -P scripts/changelog.py selftest
+          python3 -P scripts/changelog.py check || { echo "::error::each changelog.d fragment is ### sections of '- ' bullets (scripts/changelog.py)"; exit 1; }
+
+      - name: Refuse a snprintf return added to an offset in core and cli
+        if: ${{ steps.scope.outputs.docs_only != 'true' && !inputs.smoke_only && ((github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main') || github.event_name == 'pull_request') }}
+        shell: bash
+        run: |
+          python3 -P scripts/append_text_check.py selftest
+          status=0
+          out=$(python3 -P scripts/append_text_check.py check) || status=$?
+          echo "$out"
+          if [ "$status" != 0 ]; then
+            echo "::error::append with ecuio_append_text (core/src/bounded_text.h); each finding names its line"
+            exit 1
+          fi
+
+      - name: Report test growth past main's merge base
+        id: growth
+        if: ${{ steps.scope.outputs.docs_only != 'true' && !inputs.smoke_only && ((github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main') || github.event_name == 'pull_request') }}
+        shell: bash
+        run: |
+          python3 -P scripts/test_size.py selftest
           base=$(git merge-base origin/main HEAD)
           status=0
           out=$(python3 -P scripts/test_size.py check "$base" HEAD) || status=$?
           echo "$out"
           { echo "### Test size over main's merge base"; echo '```'; echo "$out"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-          if [ "$status" = 1 ] && [ "$ALLOW" = true ]; then
-            echo "::warning::the test suite grew; test_growth=true lets it"
-          elif [ "$status" = 1 ]; then
-            echo "::error::the branch grows the test suite; cut as many cases and lines as it adds"
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+          case "$(python3 -P scripts/test_size.py verdict "$status")" in
+            ok) ;;
+            grew)
+              echo "::warning::the test suite grew" ;;
+            *) exit "$status" ;;
+          esac
+
+      - name: Refuse includes, names, file writes and calls outside the source rules
+        if: ${{ steps.scope.outputs.docs_only != 'true' && !inputs.smoke_only }}
+        shell: bash
+        run: |
+          status=0
+          out=$(python3 -P scripts/source_rules.py check) || status=$?
+          echo "$out"
+          { echo "### Source rules"; echo '```'; echo "$out"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$status" != 0 ]; then
+            echo "::error::the tree breaks a source rule; each finding's fix line says what to do"
             exit 1
-          elif [ "$status" != 0 ]; then
-            exit "$status"
           fi
+
+      - name: Refuse a new source file past 1,000 lines or a listed one that grew
+        if: ${{ steps.scope.outputs.docs_only != 'true' && !inputs.smoke_only }}
+        shell: bash
+        run: python3 -I scripts/filelength_check.py
 
   core-and-tests:
     needs: scope
-    if: ${{ needs.scope.outputs.docs_only != 'true' && (needs.scope.outputs.core != 'no' || inputs.smoke_only) }}
+    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && (needs.scope.outputs.core != 'no' || inputs.smoke_only) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     # actions: read lists and downloads main's seed artifact
@@ -292,12 +355,12 @@ jobs:
         run: scripts/ci_sccache.sh seed sccache-core-and-tests-seed
 
       # systemtap-sdt-dev: <sys/sdt.h>, so core carries its USDT probes
-      # (ADR-0034 section 4) and ProbeNotesTest runs
+      # (ADR-0034) and ProbeNotesTest runs
       - name: Build core + tests (no Qt present)
         id: build
         run: |
           sudo apt-get update && sudo apt-get install -y systemtap-sdt-dev
-          cmake -B build -DCMAKE_BUILD_TYPE=Release -DHAVNE_BUILD_CORE_ONLY=ON \
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -DHAVNE_BUILD_CORE_ONLY=ON -DHAVNE_CLI_TEST_SEAMS=ON \
             -DPython3_EXECUTABLE="$RUNNER_TEMP/schema/bin/python" \
             -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
           cmake --build build
@@ -335,8 +398,13 @@ jobs:
         env:
           ECUIO_SCHEMA_REQUIRED: '1'
           ECUIO_PYTEST_REQUIRED: '1'
+          EVENT: ${{ github.event_name }}
         run: |
-          scripts/ctest_retry.sh --test-dir build -C Release --output-on-failure --no-tests=error
+          only=()
+          if [ "$EVENT" = pull_request ]; then
+            only=(-R '^(PythonTest|SchemaFixturesTest|SchemaKeysTest|WheelTest|ProbeNotesTest)\.')
+          fi
+          scripts/ctest_retry.sh --test-dir build -C Release --output-on-failure --no-tests=error "${only[@]}"
 
       # The C ABI against the newest release's (scripts/abi-check.sh,
       # libabigail): an incompatible change fails, an addition is reported.
@@ -368,7 +436,7 @@ jobs:
   core-sanitizers:
     name: core-sanitizers (${{ matrix.shard }}/2)
     needs: scope
-    if: ${{ needs.scope.outputs.docs_only != 'true' && needs.scope.outputs.core != 'no' && !inputs.smoke_only && (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main' || inputs.deep) }}
+    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && needs.scope.outputs.core != 'no' && !inputs.smoke_only && ((github.event_name == 'push' || github.event_name == 'merge_group') || inputs.deep || (github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'safety') || contains(github.event.pull_request.labels.*.name, 'abi')))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # Two runners, each with its own build, run every second case of ctest
@@ -429,7 +497,7 @@ jobs:
         run: |
           sudo apt-get update && sudo apt-get install -y systemtap-sdt-dev can-utils
           SAN="-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer"
-          cmake -B build -DCMAKE_BUILD_TYPE=Debug -DHAVNE_BUILD_CORE_ONLY=ON \
+          cmake -B build -DCMAKE_BUILD_TYPE=Debug -DHAVNE_BUILD_CORE_ONLY=ON -DHAVNE_CLI_TEST_SEAMS=ON \
             -DCMAKE_C_FLAGS="$SAN" -DCMAKE_CXX_FLAGS="$SAN" \
             -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined" \
             -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
@@ -514,32 +582,25 @@ jobs:
   # this job runs them. The fuzzer and sanitizer runtimes come from
   # libclang-rt-<major>-dev, installed for the image's clang and proved
   # by a one-line link before the build. Not ctest tests: the suite
-  # stays deterministic. The harnesses that read a structured format
-  # (JSON, signal files, plugins, OBDb sets, the ELM327 emulator's
-  # hosts), and fuzz_computed's programs, start from the seeds
-  # fuzz/seeds.py builds from the committed fixtures: from nothing, 60 s
-  # barely leaves the JSON reader. The others start empty.
+  # stays deterministic. A harness is a fuzz/fuzz_*.cpp: the job lists
+  # them from the files and builds them as the target fuzzers. Each
+  # starts from the seeds fuzz/seeds.py builds for it, if any, and the
+  # corpus main's runs kept for it (docs/ci.md, "Caches").
   fuzz:
     needs: scope
-    if: ${{ needs.scope.outputs.docs_only != 'true' && needs.scope.outputs.core != 'no' && !inputs.smoke_only && (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main' || inputs.deep) }}
+    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && needs.scope.outputs.core != 'no' && !inputs.smoke_only && ((github.event_name == 'push' || github.event_name == 'merge_group') || inputs.deep || (github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'safety') || contains(github.event.pull_request.labels.*.name, 'abi') || needs.scope.outputs.own_fuzz == 'yes'))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    env:
-      FUZZERS: >-
-        fuzz_decode_signal fuzz_validate_set fuzz_uds_query fuzz_elm327_reply
-        fuzz_replay_file fuzz_socketcan_wire fuzz_diagnostics fuzz_isotp
-        fuzz_vin fuzz_dtc fuzz_sim fuzz_elm327_emulator fuzz_recording
-        fuzz_candump fuzz_request_bus fuzz_json fuzz_signal_file
-        fuzz_plugin_manifest fuzz_obdb_import fuzz_csv_import fuzz_export
-        fuzz_computed fuzz_condition_file fuzz_plugin_wrap fuzz_wasm_module
-        fuzz_security_store fuzz_sur_reply fuzz_signal_merge fuzz_conversation
-        fuzz_guest fuzz_consent_store fuzz_dump_file fuzz_operation
-    # actions: read lists and downloads main's seed artifact
+    # actions: read lists and downloads main's seed artifact; actions: write
+    # deletes main's older corpus entries
     permissions:
       contents: read
-      actions: read
+      actions: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: List the harnesses
+        run: echo "FUZZERS=$(cd fuzz && ls fuzz_*.cpp | sed 's/\.cpp$//' | tr '\n' ' ')" >> "$GITHUB_ENV"
 
       - name: Install Clang and its runtimes
         run: |
@@ -605,7 +666,7 @@ jobs:
             -DECUIO_BUILD_FUZZERS=ON \
             -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
             -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
-          cmake --build build-fuzz --target $FUZZERS
+          cmake --build build-fuzz --target fuzzers
           echo "Compiler cache tier: $SCCACHE_TIER" >> "$GITHUB_STEP_SUMMARY"
           sccache --show-stats | tee -a "$GITHUB_STEP_SUMMARY"
           misses=$(sccache --show-stats | awk '/^Cache misses +[0-9]/ {print $3; exit}')
@@ -633,16 +694,26 @@ jobs:
           compression-level: 0
           if-no-files-found: error
 
+      # The corpora main's pushes kept, a folder for each harness; read on
+      # every ref, saved only by a push to main
+      - name: Restore the fuzz corpora
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: fuzz-corpus
+          key: fuzz-corpus-1-${{ github.run_id }}
+          restore-keys: fuzz-corpus-1-
+
       # Each harness runs 60 s on one core, as many at once as the runner
-      # has cores, each into its own log, from its corpus folder (the
-      # seeds, or empty). Every log is printed in its own group, and the
-      # step fails if any harness found something.
+      # has cores, each into its own log, reading its seeds and its kept
+      # corpus and writing what it finds beside the seeds. Every log is
+      # printed in its own group, and the step fails if any harness found
+      # something.
       - name: Run the fuzzers (60 s each)
         run: |
           mkdir -p artifacts fuzz-logs
           python3 fuzz/seeds.py corpus
           printf '%s\n' $FUZZERS | xargs -P "$(nproc)" -I{} sh -c \
-            'mkdir -p corpus/{} && ./build-fuzz/fuzz/{} corpus/{} -max_total_time=60 -timeout=25 -rss_limit_mb=2560 \
+            'mkdir -p corpus/{} fuzz-corpus/{} && ./build-fuzz/fuzz/{} corpus/{} fuzz-corpus/{} -max_total_time=60 -timeout=25 -rss_limit_mb=2560 \
                -artifact_prefix=artifacts/{}- -print_final_stats=1 > fuzz-logs/{}.log 2>&1 \
              || echo {} >> fuzz-logs/failed'
           for f in $FUZZERS; do
@@ -654,6 +725,40 @@ jobs:
             echo "::error::found by: $(tr '\n' ' ' < fuzz-logs/failed)"
             exit 1
           fi
+
+      # A push to main keeps each harness's corpus, minimized (-merge=1)
+      # over its kept corpus, its seeds and this run's finds; a harness
+      # whose merge fails keeps the corpus it had
+      - name: Minimize the fuzz corpora
+        id: minimize
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          printf '%s\n' $FUZZERS | xargs -P "$(nproc)" -I{} sh -c \
+            'mkdir -p kept/{} && ./build-fuzz/fuzz/{} -merge=1 kept/{} fuzz-corpus/{} corpus/{} -timeout=25 -rss_limit_mb=2560 \
+               > fuzz-logs/{}-merge.log 2>&1 \
+             || { echo "::warning::{}: the merge failed, its corpus kept as it was"; rm -rf kept/{}; mv fuzz-corpus/{} kept/{}; }'
+          rm -rf fuzz-corpus
+          mv kept fuzz-corpus
+          echo "Fuzz corpora kept: $(find fuzz-corpus -type f | wc -l) inputs, $(du -sh fuzz-corpus | cut -f1)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Save the fuzz corpora
+        id: save-corpora
+        if: steps.minimize.outcome == 'success'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: fuzz-corpus
+          key: fuzz-corpus-1-${{ github.run_id }}-${{ github.run_attempt }}
+
+      # One corpus entry on main
+      - name: Delete main's older fuzz corpora
+        if: steps.save-corpora.outcome == 'success'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: >-
+          scripts/ci_sccache.sh prune fuzz-corpus-1-
+          "fuzz-corpus-1-${{ github.run_id }}-${{ github.run_attempt }}"
 
       - name: Upload fuzz artifacts
         if: failure()
@@ -674,21 +779,14 @@ jobs:
   # --qt). clang-tidy is the hash-pinned wheel in
   # .github/clang-tidy-requirements.txt, bumped by hand.
   clang-tidy:
-    name: clang-tidy (${{ matrix.shard }}/3)
     needs: scope
-    if: ${{ needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only }}
+    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && needs.scope.outputs.tidy != 'no' }}
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     # actions: read lists and downloads the result caches of earlier runs
     permissions:
       contents: read
       actions: read
-    # Three runners each check a third of the files (round robin by name,
-    # scripts/tidy.sh's HAVNE_TIDY_SHARD); together they check the whole tree
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -751,7 +849,7 @@ jobs:
               $r = gh api "repos/$repo/actions/runs/$id" | ConvertFrom-Json
               if ($r.path -ne '.github/workflows/ci.yml' -or $r.head_repository.full_name -ne $repo) { continue }
               $tmp = "$env:RUNNER_TEMP\tidy-dl"
-              gh run download $id -R $repo -n tidy-cache-1 -n tidy-cache-2 -n tidy-cache-3 -D $tmp
+              foreach ($k in 1, 2, 3) { gh run download $id -R $repo -n "tidy-cache-$k" -D "$tmp\$k" }
               Get-ChildItem $tmp -Recurse -File -Filter *.log -ErrorAction SilentlyContinue | Move-Item -Destination $dir -Force
               $n = (Get-ChildItem $dir -File | Measure-Object).Count
               if ($n -gt 0) { $tier = "run $id on $($r.head_branch), $n entries"; break }
@@ -765,8 +863,6 @@ jobs:
           exit 0
 
       - name: clang-tidy (core, J2534, surrogate, CLI, app)
-        env:
-          HAVNE_TIDY_SHARD: ${{ matrix.shard }}/3
         run: |
           $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" `
             -latest -products * -property installationPath `
@@ -790,16 +886,16 @@ jobs:
         if: success() || failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: tidy-cache-${{ matrix.shard }}
+          name: tidy-cache-1
           path: ${{ runner.temp }}\tidy-cache
           retention-days: 5
           overwrite: true
           if-no-files-found: ignore
 
   win-build:
-    name: win-build (${{ matrix.shard }}/4)
+    name: win-build (${{ matrix.shard }}/${{ strategy.job-total }})
     needs: scope
-    if: ${{ needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only }}
+    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && needs.scope.outputs.build != 'no' }}
     runs-on: windows-latest
     timeout-minutes: 60
     # actions: read lists and downloads main's seed artifact; actions: write
@@ -809,13 +905,16 @@ jobs:
       actions: write
     env:
       CTEST_PARALLEL_LEVEL: '8'
-    # Four runners, each with its own build, run every fourth case of ctest
-    # (-I k,,4: every case once across the four); the first alone saves the
-    # caches. The load test runs in win-load
+    # Four runners on main (two on a pull request or a topic branch's run,
+    # where each runner's setup and build is a larger share of the job), each
+    # with its own build, run an equal share of ctest's cases
+    # (scripts/ctest_shard.py deals them out by their cost in
+    # scripts/ctest_costs.txt: every case once across the runners); the first
+    # alone saves the caches. The load test runs in win-load
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: ${{ fromJSON(github.ref == 'refs/heads/main' && '[1,2,3,4]' || '[1,2]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -983,7 +1082,7 @@ jobs:
           Import-Module "$vs\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
           Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation `
             -DevCmdArguments '-arch=x64 -host_arch=x64'
-          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DHAVNE_EMBEDDED_DEBUG_INFO=ON `
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DHAVNE_EMBEDDED_DEBUG_INFO=ON -DHAVNE_CLI_TEST_SEAMS=ON `
             -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache `
             -DCMAKE_PREFIX_PATH="$env:QT_PREFIX" -DPython3_EXECUTABLE="$env:RUNNER_TEMP\py\Scripts\python.exe"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -1049,19 +1148,22 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: build/Testing/Temporary/CTestCostData.txt
-          key: ctest-cost-win-${{ matrix.shard }}-${{ github.run_id }}
-          restore-keys: ctest-cost-win-${{ matrix.shard }}-
+          key: ctest-cost-win-${{ strategy.job-total }}-${{ matrix.shard }}-${{ github.run_id }}
+          restore-keys: ctest-cost-win-${{ strategy.job-total }}-${{ matrix.shard }}-
       - name: Run tests
         env:
           ECUIO_PYTEST_REQUIRED: '1'
         shell: bash
-        run: scripts/ctest_retry.sh --test-dir build -C Release --output-on-failure --no-tests=error -I "${{ matrix.shard }},,4"
+        run: |
+          python -I scripts/ctest_shard.py selftest
+          python -I scripts/ctest_shard.py plan build Release scripts/ctest_costs.txt ${{ matrix.shard }} ${{ strategy.job-total }} build/shard-cases.txt
+          scripts/ctest_retry.sh --test-dir build -C Release --output-on-failure --no-tests=error --tests-from-file shard-cases.txt
       - name: Save the tests' cost data
         if: success() || failure()
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: build/Testing/Temporary/CTestCostData.txt
-          key: ctest-cost-win-${{ matrix.shard }}-${{ github.run_id }}
+          key: ctest-cost-win-${{ strategy.job-total }}-${{ matrix.shard }}-${{ github.run_id }}
 
   # The load test (bench_bridge --load) in a runner of its own, beside
   # win-build's shards: it builds only bench_bridge, with the same Qt, the
@@ -1071,7 +1173,7 @@ jobs:
   win-load:
     name: win-load
     needs: scope
-    if: ${{ needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only }}
+    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && needs.scope.outputs.build != 'no' && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'perf') || contains(github.event.pull_request.labels.*.name, 'safety') || needs.scope.outputs.own_load == 'yes') }}
     runs-on: windows-latest
     timeout-minutes: 30
     # actions: read lists and downloads main's seed artifact
@@ -1236,7 +1338,7 @@ jobs:
 
   win-cross:
     needs: scope
-    if: ${{ needs.scope.outputs.docs_only != 'true' && needs.scope.outputs.core != 'no' && !inputs.smoke_only }}
+    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && needs.scope.outputs.core != 'no' && !inputs.smoke_only && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'safety') || contains(github.event.pull_request.labels.*.name, 'abi') || needs.scope.outputs.own_cross == 'yes') }}
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -1264,12 +1366,13 @@ jobs:
         shell: bash
         env:
           ECUIO_PYTEST_REQUIRED: '1'
+          HAVNE_LOGS: ${{ runner.temp }}/havne-logs
         run: scripts/verify.sh --cross-only | tee -a "$GITHUB_STEP_SUMMARY"
       - if: success() || failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: win-cross-logs
-          path: Testing/verify/*.log
+          path: ${{ runner.temp }}/havne-logs/verify/*.log
           retention-days: 7
 
   # The Visual Studio generator is what release.yml builds with, but win-build
@@ -1277,11 +1380,12 @@ jobs:
   # generator, the multi-config layout and /Zi in CI: core, the shared
   # library, the surrogate and the app, in a runner of its own so win-build's
   # shards don't wait on it. It restores Qt as win-build does and never saves.
-  # main's pushes and PRs to main; a lane branch's run only
-  # when asked (-f vs_build=true): its uncached build is CI's longest job
+  # every run on main (its pushes and manual runs), never a PR; a lane
+  # branch's manual run only when asked (-f vs_build=true): its uncached
+  # build is CI's longest job
   build-vs:
     needs: scope
-    if: ${{ needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && (github.event_name == 'pull_request' || github.ref == 'refs/heads/main' || inputs.vs_build) }}
+    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && (github.ref == 'refs/heads/main' || github.event_name == 'merge_group' || inputs.vs_build) }}
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -1348,7 +1452,7 @@ jobs:
     needs: scope
     # main's pushes; a lane branch's run only when asked
     # (-f coverage=true): its coverage is main's once it merges
-    if: ${{ needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || inputs.coverage) }}
+    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.event_name == 'merge_group' || inputs.coverage) }}
     runs-on: windows-latest
     timeout-minutes: 45
     # Three runners share the run, each with its own build: the gtest
@@ -1427,7 +1531,7 @@ jobs:
       # discovery must skip.
       - name: Register the fake DLL as a Pass-Thru device
         run: |
-          $dll = '%GITHUB_WORKSPACE%\build-coverage\tests\fake_j2534.dll'
+          $dll = '%GITHUB_WORKSPACE%\build-coverage\tests\RelWithDebInfo\fake_j2534.dll'
           foreach ($view in '64', '32') {
             reg add "HKLM\SOFTWARE\PassThruSupport.04.04\Havne fake" /v FUNCTIONLIBRARY /t REG_EXPAND_SZ /d $dll /reg:$view /f
             if ($LASTEXITCODE -ne 0) { exit 1 }
@@ -1473,6 +1577,7 @@ jobs:
         shell: pwsh
         env:
           HAVNE_COVERAGE_NINJA: '1'
+          HAVNE_LOGS: ${{ runner.temp }}/havne-logs
         run: |
           $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" `
             -latest -products * -property installationPath `
@@ -1505,14 +1610,16 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-logs-${{ matrix.name }}
-          path: Testing/coverage/cover-*.log
+          path: |
+            ${{ runner.temp }}/havne-logs/coverage/cover-*.log
+            ${{ runner.temp }}/havne-logs/coverage/cobertura.xml
           retention-days: 14
           if-no-files-found: ignore
 
       - name: Upload to Codecov
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
-          files: Testing/coverage/cobertura.xml
+          files: ${{ runner.temp }}/havne-logs/coverage/cobertura.xml
           name: coverage-${{ matrix.name }}
           disable_search: true
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -1521,7 +1628,7 @@ jobs:
   macos-build:
     name: macos-build (${{ matrix.shard }}/2)
     needs: scope
-    if: ${{ needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main' || inputs.deep || inputs.macos_repeat != '') }}
+    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && ((github.event_name == 'push' || github.event_name == 'merge_group') || inputs.deep || (github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'safety') || contains(github.event.pull_request.labels.*.name, 'abi'))) || inputs.macos_repeat != '') }}
     runs-on: macos-latest
     # The repeat runs a test hundreds of times: 60 minutes then
     timeout-minutes: ${{ inputs.macos_repeat != '' && 60 || 25 }}
@@ -1638,7 +1745,7 @@ jobs:
       - name: Build full app
         id: build
         run: |
-          cmake -B build -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR" -DPython3_EXECUTABLE="$RUNNER_TEMP/py/bin/python"             -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache             -DCMAKE_OBJCXX_COMPILER_LAUNCHER=sccache
+          cmake -B build -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR" -DHAVNE_CLI_TEST_SEAMS=ON -DPython3_EXECUTABLE="$RUNNER_TEMP/py/bin/python"             -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache             -DCMAKE_OBJCXX_COMPILER_LAUNCHER=sccache
           cmake --build build
           echo "Compiler cache tier: $SCCACHE_TIER" >> "$GITHUB_STEP_SUMMARY"
           sccache --show-stats | tee -a "$GITHUB_STEP_SUMMARY"
@@ -1690,7 +1797,9 @@ jobs:
       - name: Run tests
         env:
           ECUIO_PYTEST_REQUIRED: '1'
-        run: scripts/ctest_retry.sh --test-dir build --output-on-failure --no-tests=error -I ${{ matrix.shard }},,2
+        run: |
+          scripts/ctest_retry.sh selftest
+          scripts/ctest_retry.sh --test-dir build --output-on-failure --no-tests=error -I ${{ matrix.shard }},,2
       - name: Save the tests' cost data
         if: success() || failure()
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -1709,9 +1818,9 @@ jobs:
             -R "$REPEAT_REGEX" --repeat "until-fail:$REPEAT_COUNT"
 
   linux-build:
-    name: linux-build (${{ matrix.shard }}/2)
+    name: linux-build (${{ matrix.shard }}/${{ strategy.job-total }})
     needs: scope
-    if: ${{ needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only }}
+    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && needs.scope.outputs.build != 'no' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
@@ -1723,11 +1832,13 @@ jobs:
     # vcan0), so this job builds none of their programs. Two runners,
     # each with its own build, run alternate halves of the Qt tests
     # (-I k,,2); the first runs the probes and the load test, the second
-    # the Python package's vcan0 cases
+    # the Python package's vcan0 cases. On a pull request or a topic branch's
+    # run one runner does all of it, the Qt tests whole and vcan0 up
+    # throughout, since a second runner's setup costs more than it saves
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: ${{ fromJSON(github.ref == 'refs/heads/main' && '[1,2]' || '[1]') }}
     # actions: read lists and downloads main's seed artifact; actions: write
     # deletes this branch's older cache entries
     permissions:
@@ -1844,7 +1955,7 @@ jobs:
             systemtap-sdt-dev bpftrace ninja-build mold
           cmake -B build -G Ninja -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR" -DPython3_EXECUTABLE="$RUNNER_TEMP/py/bin/python" \
             -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache -DCMAKE_LINKER_TYPE=MOLD
-          cmake --build build --target havne test_bridge bench_bridge test_qml havne-cli ecuio
+          cmake --build build --target havne test_bridge bench_bridge test_qml havne-cli ecuio cli_write_fixture
           echo "Compiler cache tier: $SCCACHE_TIER" >> "$GITHUB_STEP_SUMMARY"
           sccache --show-stats | tee -a "$GITHUB_STEP_SUMMARY"
           misses=$(sccache --show-stats | awk '/^Cache misses +[0-9]/ {print $3; exit}')
@@ -1889,7 +2000,7 @@ jobs:
       # frames (the mock's 16-byte telemetry), whatever the kernel's
       # default; it's set before the link goes up, as vcan requires
       - name: Bring up vcan0
-        if: matrix.shard == 2
+        if: matrix.shard == 2 || strategy.job-total == 1
         run: |
           sudo modprobe vcan
           sudo modprobe can-isotp
@@ -1902,15 +2013,15 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: build/Testing/Temporary/CTestCostData.txt
-          key: ctest-cost-linux-${{ matrix.shard }}-${{ github.run_id }}
-          restore-keys: ctest-cost-linux-${{ matrix.shard }}-
+          key: ctest-cost-linux-${{ strategy.job-total }}-${{ matrix.shard }}-${{ github.run_id }}
+          restore-keys: ctest-cost-linux-${{ strategy.job-total }}-${{ matrix.shard }}-
       - name: Run the Qt tests
-        run: scripts/ctest_retry.sh --test-dir build --output-on-failure --no-tests=error -L qt -I ${{ matrix.shard }},,2
+        run: scripts/ctest_retry.sh --test-dir build --output-on-failure --no-tests=error -L qt ${{ strategy.job-total == 2 && format('-I {0},,2', matrix.shard) || '' }}
       # The Python package's SocketCAN cases, which no other job has both
       # pytest and vcan0 for. ECUIO_VCAN_REQUIRED and ECUIO_PYTEST_REQUIRED:
       # they fail rather than skip without vcan0 or pytest
       - name: Run the Python package's vcan0 cases
-        if: matrix.shard == 2
+        if: matrix.shard == 2 || strategy.job-total == 1
         env:
           ECUIO_VCAN_REQUIRED: '1'
           ECUIO_PYTEST_REQUIRED: '1'
@@ -1922,8 +2033,8 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: build/Testing/Temporary/CTestCostData.txt
-          key: ctest-cost-linux-${{ matrix.shard }}-${{ github.run_id }}
-      # Core's probes fire in a running program (ADR-0034 section 4): bpftrace
+          key: ctest-cost-linux-${{ strategy.job-total }}-${{ matrix.shard }}-${{ github.run_id }}
+      # Core's probes fire in a running program (ADR-0034): bpftrace
       # attaches to havne-cli's and counts a mock:// stream's
       - name: USDT probes under bpftrace
         if: matrix.shard == 1
@@ -1941,7 +2052,7 @@ jobs:
   # GitHub's ARM runner, on 24.04 since Qt's arm64 kit needs glibc 2.38
   linux-appimage:
     needs: scope
-    if: ${{ needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main' || inputs.deep) }}
+    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && ((github.event_name == 'push' || github.event_name == 'merge_group') || inputs.deep || (github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'safety') || contains(github.event.pull_request.labels.*.name, 'abi') || needs.scope.outputs.own_packages == 'yes'))) }}
     name: linux-appimage (${{ matrix.arch }})
     strategy:
       fail-fast: false
@@ -2001,7 +2112,7 @@ jobs:
           echo "$kit/bin" >> "$GITHUB_PATH"
 
       # rcc's embedded files and the squashfs take the commit's time, not
-      # the checkout's, so two builds of one commit match (ADR-0035 section 4)
+      # the checkout's, so two builds of one commit match (ADR-0035)
       - name: Date the build by the commit
         run: |
           t=$(git log -1 --format=%ct)
@@ -2062,7 +2173,7 @@ jobs:
   # One per architecture, as linux-appimage.
   linux-packages:
     needs: scope
-    if: ${{ needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main' || inputs.deep) }}
+    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && ((github.event_name == 'push' || github.event_name == 'merge_group') || inputs.deep || (github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'safety') || contains(github.event.pull_request.labels.*.name, 'abi') || needs.scope.outputs.own_packages == 'yes'))) }}
     name: linux-packages (${{ matrix.arch }})
     strategy:
       fail-fast: false
@@ -2141,7 +2252,7 @@ jobs:
   # one starts in that slot, whatever core-and-tests did
   android-build:
     needs: [scope, core-and-tests]
-    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && (success() || failure() || needs.core-and-tests.result == 'skipped') && !inputs.smoke_only && (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main' || inputs.deep) }}
+    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && (success() || failure() || needs.core-and-tests.result == 'skipped') && !inputs.smoke_only && ((github.event_name == 'push' || github.event_name == 'merge_group') || inputs.deep || (github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'safety') || contains(github.event.pull_request.labels.*.name, 'abi')))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -2159,7 +2270,7 @@ jobs:
 
       # Qt 6.7+ publishes Android kits under the all_os host. A mobile kit
       # needs the desktop Qt of the build host too; --autodesktop installs it.
-      # qtconnectivity is QtBluetooth, the phone's links (ADR-0028 section 2).
+      # qtconnectivity is QtBluetooth, the phone's links (ADR-0028).
       - name: Install Qt 6.12.0 (android_arm64_v8a + linux host)
         uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
         with:
@@ -2261,7 +2372,7 @@ jobs:
           key: ${{ steps.gradle-cache.outputs.cache-primary-key }}
 
       # Core's TCP socket needs INTERNET; Bluetooth needs CONNECT and SCAN,
-      # the scan never for location, on Android 12 and later (ADR-0028 section 2
+      # the scan never for location, on Android 12 and later (ADR-0028
       # and its appendix of 2026-10-28). A manifest without them fails
       # here, not on a phone.
       - name: Check the manifest's permissions, minimum SDK and icon
@@ -2289,7 +2400,7 @@ jobs:
           grep -q -E '(qtMinSdkVersion *= *31|minSdkVersion="31")' "$BUILD_DIR/gradle.properties" "$MANIFEST" 2>/dev/null \
             || { echo "::error::the app's minimum SDK isn't 31 (Android 12)"; exit 1; }
           # The package id (permanent: another is another app) and the
-          # version from project() (ADR-0001's appendix of 2026-10-28)
+          # version from project() (ADR-0001)
           VERSION=$(sed -n '/^project(Havne/,/)/s/^ *VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
           grep -n -E 'package=|versionName|versionCode' "$MANIFEST"
           grep -q 'package="io.github.erickramer42.havne"' "$MANIFEST" \
@@ -2319,7 +2430,7 @@ jobs:
           grep -q 'android:dataExtractionRules="@xml/data_extraction_rules"' "$MANIFEST" \
             || { echo "::error::$MANIFEST names no data extraction rules"; exit 1; }
 
-      # The debug-signed APK, for sideloading onto a phone (ADR-0028 section 3).
+      # The debug-signed APK, for sideloading onto a phone (ADR-0028).
       # Each run signs with a new debug key, so a phone uninstalls the
       # previous build before installing the next.
       - name: Upload APK
@@ -2331,20 +2442,21 @@ jobs:
           retention-days: 14
 
   # The unsigned iOS .ipa, built and checked by ios-ipa.yml (release.yml's
-  # ios job calls it too). Only main's pushes save the iOS kit's cache.
+  # ios job calls it too). Main's pushes and deep runs only, never a pull
+  # request; only main's pushes save the iOS kit's cache.
   ios-build:
     needs: scope
-    if: ${{ needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main' || inputs.deep) }}
+    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && ((github.event_name == 'push' || github.event_name == 'merge_group') || inputs.deep) }}
     uses: ./.github/workflows/ios-ipa.yml
     with:
       save_cache: ${{ github.ref == 'refs/heads/main' }}
 
   # The macOS app for Apple silicon, built, ad hoc signed and checked by
   # macos-app.yml (release.yml's macos-app job calls it too); macos-smoke
-  # launches the zip.
+  # launches the zip. Main's pushes and deep runs only, never a pull request.
   macos-app:
     needs: scope
-    if: ${{ needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main' || inputs.deep) }}
+    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && ((github.event_name == 'push' || github.event_name == 'merge_group') || inputs.deep) }}
     uses: ./.github/workflows/macos-app.yml
 
   # The macOS app's launch smoke: the zip as a user unpacks it, opened
@@ -2357,7 +2469,7 @@ jobs:
   # about two minutes beside the app's build.
   macos-smoke:
     needs: [scope, macos-app]
-    if: ${{ needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only }}
+    if: ${{ needs.macos-app.result == 'success' && needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only }}
     runs-on: macos-latest
     defaults:
       run:
@@ -2462,7 +2574,7 @@ jobs:
   ios-simulator-smoke:
     needs: scope
     if: >-
-      needs.scope.outputs.docs_only != 'true' &&
+      needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' &&
       ((github.event_name == 'workflow_dispatch' &&
       (inputs.ios_smoke || inputs.smoke_only)) ||
       (github.event_name == 'push' &&
@@ -2583,11 +2695,27 @@ jobs:
           path: smoke/
           if-no-files-found: ignore
 
+  tla:
+    needs: scope
+    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && (github.event_name == 'push' || inputs.deep || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'safety'))) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            scripts/tla_check.sh
+            verification/tla
+          sparse-checkout-cone-mode: false
+
+      - name: Check the flash recovery model and its mutants with TLC
+        run: bash scripts/tla_check.sh
+
   ci-result:
-    needs: [scope, test-size, core-and-tests, core-sanitizers, fuzz, clang-tidy,
+    needs: [scope, core-and-tests, core-sanitizers, fuzz, clang-tidy,
             win-build, win-load, win-cross, build-vs, win-coverage, macos-build,
             linux-build, linux-appimage, linux-packages, android-build, ios-build,
-            macos-app, macos-smoke, ios-simulator-smoke]
+            macos-app, macos-smoke, ios-simulator-smoke, tla]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5

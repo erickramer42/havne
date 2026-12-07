@@ -11,7 +11,6 @@
 #include <string>
 
 namespace {
-
 constexpr uint64_t kUtc = 1795132800;
 
 const char kFile[] =
@@ -190,7 +189,6 @@ CASE_ROW(with_consent, session_01_reads_the_mocks_declared_module_in_default, d)
                  "and only with consent), not '03'");
     EXPECT_EQ(s, nullptr);
 }
-
 } // namespace
 
 TEST(DeclaredSessionTest, WithNoConsentTheMockRefusesTheGatedDidAsACarWould)

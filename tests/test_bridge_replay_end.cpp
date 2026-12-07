@@ -1,8 +1,3 @@
-// File/layer: tests/test_bridge_replay_end.cpp | GTest + QtCore/Network, app-layer tests
-// Testing: BRIDGE: BridgeTest.AReplay*Finished* (test_bridge)
-//
-// What a replay's end says about the profile's signals: a row with no value
-// when the last frame has played is one the recording doesn't hold.
 
 #include <gtest/gtest.h>
 
@@ -11,12 +6,8 @@
 #include <QTemporaryDir>
 
 #include "bridge_support.h"
-#include "sessionbridge.h"
 
 namespace {
-
-// A recording of mock://, played back under `profile` at full speed to its
-// end; the bridge is left connected, with its log in `log`
 struct Played {
     QTemporaryDir recorded;
     QStringList log;
@@ -70,9 +61,6 @@ bool playUnder(SessionBridge& bridge, Played& played, const QString& profile,
 
 } // namespace
 
-/* A recording with no values says so on the replay's first line, never
- * naming its folder; so does a signals.csv that is one long line, which
- * the connect reads in bounded pieces, never taking the file's size. */
 TEST(BridgeTest, AReplaysFirstLineSaysWhenTheRecordingHoldsNoValues)
 {
     for (const bool oneLine : {false, true}) {

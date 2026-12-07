@@ -37,13 +37,12 @@ constexpr uint32_t J2534_IDLE_READ_TIMEOUT_MS = 100;
 /* With requests to serve, no read holds longer than this. The child asks
  * the vendor for one message a call, so a reply ends its read; a read that
  * brings nothing the VX holds to its timeout, and this keeps it short
- * enough for another channel's request
- * (docs/bench-sessions/2026-11-05-two-ecu-car-rerun.md). */
+ * enough for another channel's request. */
 constexpr uint32_t J2534_READ_SLICE_MS = 10;
 
 /* The floor between requests on a channel without ?gap=: through the VX
- * a Single Frame reply took 4.6 ms and a six-PID pack 16.4 ms
- * (docs/bench-sessions/2026-11-05-two-ecu-car-rerun.md), so the replies
+ * a Single Frame reply took 4.6 ms and a six-PID pack 16.4 ms,
+ * so the replies
  * set the pace and the floor only keeps an instant answer from spinning. */
 constexpr int64_t J2534_GAP_US = 5000;
 
@@ -57,8 +56,8 @@ constexpr int64_t J2534_GAP_US = 5000;
  * messages to share DataSize and TxFlags. Verified: Opus IVS
  * "Constructing an OBDII Message", Quantex PassThruStartMsgFilter
  * docs. */
-/* The filters a channel is taken to hold before any is refused (ADR-0065
- * step 5): no call reports a count, so live data keeps one less, the rest
+/* The filters a channel is taken to hold before any is refused (ADR-0065):
+ * no call reports a count, so live data keeps one less, the rest
  * for a visit, raised only on a measured adapter's count */
 constexpr uint32_t J2534_FILTERS_GUARANTEED = 10;
 
@@ -103,7 +102,7 @@ struct ecuio_j2534_transport {
      *                identification items, or the one ?poll= request,
      *                which outranks them all; empty for passive receive.
      *                Built at attach, the worker's alone after.
-     *   probe        ADR-0015 section 4 for the set's rotation: on unless
+     *   probe        ADR-0015 for the set's rotation: on unless
      *                ?probe=0 or ?poll=. Frozen pre-thread.
      *   identify     ADR-0021: each channel asks its ECU's identity
      *                once; on with the set's requests unless ?identify=0
@@ -147,7 +146,7 @@ bool j2534_asks(const ecuio_j2534_transport* t);
 ecuio_status_t j2534_filter_open(ecuio_j2534_transport* t, uint32_t c);
 void j2534_filter_close(ecuio_j2534_transport* t, uint32_t c);
 
-/* Each module's filter follows its state (ADR-0065 step 5): a filter for
+/* Each module's filter follows its state (ADR-0065): a filter for
  * every module that hears (open or closing), stopped once it has closed;
  * the stops go first, then RANGE's starts. A refused start lowers the
  * filters to those held, and the live budget to those held less a

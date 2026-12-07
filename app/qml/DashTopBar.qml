@@ -1,5 +1,5 @@
 // File/layer: app/qml/DashTopBar.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.dashboard{,_pages,_panel}, QmlTest.dashedit, QmlTest.phone_*,
+// Testing: QML: QmlTest.dashboard{,_pages,_panel}, QmlTest.dashedit, QmlTest.phone*,
 //          QmlTest.linkhealth, QmlTest.driveview{,_sheet,_platform} (test_qml); BENCH, Manual smoke
 
 import QtCore
@@ -601,7 +601,7 @@ ColumnLayout {
     }
 
     // The desktop's link state: the dot and words, and the Night switch at
-    // their end (ADR-0058 section 6: a status with a tap)
+    // their end (ADR-0058: a status with a tap)
     Component {
         id: linkState
         RowLayout {

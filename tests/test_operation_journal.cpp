@@ -14,7 +14,6 @@
 void fail_new_on_this_thread(unsigned long n);
 
 namespace {
-
 using dump_file_test::Folder;
 using ecuio_operation::journal_find;
 using ecuio_operation::journal_found;
@@ -22,7 +21,27 @@ using ecuio_operation::journal_head;
 using ecuio_operation::journal_mark;
 using ecuio_operation::journal_path;
 using ecuio_operation::journal_state;
+using ecuio_operation::journal_view;
 using ecuio_operation::journal_writer;
+
+bool open(journal_writer& j, const std::string& folder, journal_head h,
+          std::string* why, const journal_mark& first = journal_mark{})
+{
+    journal_view v;
+    return j.claim(folder, h.rx, &v, why) && j.begin(std::move(h), why, first);
+}
+
+journal_mark writing()
+{
+    journal_mark m;
+    m.state = journal_state::writing;
+    return m;
+}
+
+void put(const std::string& path, const std::string& text)
+{
+    std::ofstream(path, std::ios::binary | std::ios::trunc) << text;
+}
 
 journal_head head_of()
 {
@@ -30,7 +49,6 @@ journal_head head_of()
     h.operation = "flash-code";
     h.fingerprint = std::string(64, 'a');
     h.rx = 0x7E8;
-    h.copy = "copy.havnedump";
     h.images = {std::string(64, 'b')};
     h.sectors = {{0x00080000, 4096}, {0x00081000, 4096}};
     h.utc = 1795000000;
@@ -68,7 +86,7 @@ TEST(OperationJournalTest, TheTextNamesWhatTheFlashWrites)
                   std::string(64, 'a') +
                   "\",\n"
                   "  \"rx\": \"7E8\",\n"
-                  "  \"copy\": \"copy.havnedump\",\n"
+                  "  \"copy\": null,\n"
                   "  \"utc\": 1795000000,\n"
                   "  \"erased\": 2,\n"
                   "  \"images\": [\"" +
@@ -82,10 +100,8 @@ TEST(OperationJournalTest, TheTextNamesWhatTheFlashWrites)
                   "  ]\n"
                   "}\n");
     journal_head none = head_of();
-    none.copy.clear();
     none.sectors.clear();
     const std::string t = ecuio_operation::journal_text(none, journal_mark{});
-    EXPECT_NE(t.find("\"copy\": null"), std::string::npos);
     EXPECT_NE(t.find("\"state\": \"ready\""), std::string::npos);
     EXPECT_NE(t.find("\"sectors\": []\n}"), std::string::npos);
 }
@@ -98,7 +114,7 @@ CASE_ROW(own_restore, it_is_written_ahead_and_reads_back_unfinished, f)
     std::string why;
     EXPECT_EQ(journal_find(folder, 0x7E8, &why), journal_found::none);
     journal_writer j;
-    ASSERT_TRUE(j.open(folder, head_of(), &why)) << why;
+    ASSERT_TRUE(open(j, folder, head_of(), &why)) << why;
     const std::string path = ecuio_operation::journal_path(folder, 0x7E8);
     EXPECT_NE(read_all(path).find("\"state\": \"ready\""), std::string::npos)
         << "on the disk before the start returns";
@@ -116,6 +132,7 @@ CASE_ROW(own_restore, it_is_written_ahead_and_reads_back_unfinished, f)
         << "a journal is its module's";
 
     m.written = 2;
+    m.erased = 2;
     j.post(m);
     ASSERT_TRUE(flushed(j));
     const std::string text = read_all(path);
@@ -125,9 +142,14 @@ CASE_ROW(own_restore, it_is_written_ahead_and_reads_back_unfinished, f)
         << "a close past the floor keeps it";
 
     journal_writer again;
-    ASSERT_TRUE(again.open(folder, head_of(), &why));
+    EXPECT_FALSE(open(again, folder, head_of(), &why))
+        << "a new flash never writes over it";
     again.close(true);
-    EXPECT_EQ(journal_find(folder, 0x7E8, &why), journal_found::none);
+    EXPECT_EQ(journal_find(folder, 0x7E8, &why), journal_found::unfinished);
+    ASSERT_TRUE(open(again, folder, head_of(), &why, writing())) << why;
+    again.close(true);
+    EXPECT_EQ(journal_find(folder, 0x7E8, &why), journal_found::unfinished)
+        << "a recovery's close keeps the module part-written";
 }
 
 CASE_ROW(own_restore, a_failed_write_is_told, f)
@@ -136,12 +158,12 @@ CASE_ROW(own_restore, a_failed_write_is_told, f)
     std::string why;
     ecuio_operation::journal_test_fail_at = 1;
     journal_writer refused;
-    EXPECT_FALSE(refused.open(folder, head_of(), &why));
+    EXPECT_FALSE(open(refused, folder, head_of(), &why));
     EXPECT_EQ(why.rfind("the flash journal can't be written: ", 0), 0u) << why;
     EXPECT_EQ(journal_find(folder, 0x7E8, &why), journal_found::none);
 
     journal_writer j;
-    ASSERT_TRUE(j.open(folder, head_of(), &why)) << why;
+    ASSERT_TRUE(open(j, folder, head_of(), &why)) << why;
     ecuio_operation::journal_test_fail_at = 2;
     journal_mark m;
     m.state = journal_state::writing;
@@ -155,7 +177,7 @@ CASE_ROW(own_restore, a_failed_write_is_told, f)
     j.close(true);
 
     journal_writer none;
-    EXPECT_FALSE(none.open(folder + "/no-such-folder", head_of(), &why));
+    EXPECT_FALSE(open(none, folder + "/no-such-folder", head_of(), &why));
 }
 
 CASE_ROW(own_restore, a_journal_no_havne_reads_is_taken_as_mid_flash, f)
@@ -166,17 +188,35 @@ CASE_ROW(own_restore, a_journal_no_havne_reads_is_taken_as_mid_flash, f)
          {"not json", "{\"havne_journal\": 2, \"state\": \"ready\"}",
           "{\"state\": \"ready\"}", "[1]",
           "{\"havne_journal\": 1, \"state\": 3}"}) {
-        std::ofstream(path, std::ios::binary) << text;
+        put(path, text);
         std::string why;
         EXPECT_EQ(journal_find(folder, 0x7E8, &why), journal_found::failed)
             << text;
         EXPECT_EQ(why, "the flash journal 000007E8.havnejournal isn't one "
                        "this Havne reads: the module may be mid-flash");
     }
-    std::ofstream(path, std::ios::binary)
+    std::ofstream(path, std::ios::binary | std::ios::trunc)
         << "{\"havne_journal\": 1, \"state\": \"done\"}";
     std::string why;
     EXPECT_EQ(journal_find(folder, 0x7E8, &why), journal_found::none);
+}
+
+CASE_ROW(own_restore, a_second_past_its_bound_doesnt_read, f)
+{
+    const std::string folder = f.path.u8string();
+    const std::string path = ecuio_operation::journal_path(folder, 0x7E8);
+    journal_mark m;
+    m.state = journal_state::writing;
+    const std::string plain = ecuio_operation::journal_text(head_of(), m);
+    const std::string utc = "1795000000";
+    const std::string past = "9223372036854775808";
+    std::string text = plain;
+    text.replace(text.find(utc), utc.size(), past);
+    std::ofstream(path, std::ios::binary) << text;
+    ecuio_operation::journal_record j;
+    std::string why;
+    EXPECT_EQ(ecuio_operation::journal_load(folder, 0x7E8, &j, &why),
+              journal_found::failed);
 }
 
 CASE_ROW(own_restore, a_restores_source_reads_back_and_an_odd_one_doesnt, f)
@@ -336,7 +376,7 @@ CASE_ROW(own_restore, a_closed_writers_later_remove_keeps_the_file, f)
     const std::string folder = f.path.u8string();
     std::string why;
     journal_writer j;
-    ASSERT_TRUE(j.open(folder, head_of(), &why)) << why;
+    ASSERT_TRUE(open(j, folder, head_of(), &why)) << why;
     j.close(false);
     j.close(true);
     std::string found;
@@ -361,7 +401,7 @@ CASE_ROW(own_restore, an_open_that_fails_never_removes_a_journal_left_writing,
         const std::string dir = folder.str();
         journal_head h = head_of();
         fail_new_on_this_thread(n);
-        opened = j.open(dir, std::move(h), &why, m);
+        opened = open(j, dir, std::move(h), &why, m);
         fail_new_on_this_thread(0);
         refused = refused || !opened;
         EXPECT_EQ(read_all(path), text) << "allocation " << n << ": " << why;
@@ -371,6 +411,132 @@ CASE_ROW(own_restore, an_open_that_fails_never_removes_a_journal_left_writing,
     EXPECT_TRUE(opened);
 }
 
+CASE_ROW(own_restore, a_claim_out_of_memory_says_so, folder)
+{
+    journal_writer j;
+    journal_view v;
+    std::string why;
+    const std::string dir = folder.str();
+    fail_new_on_this_thread(1);
+    const bool claimed = j.claim(dir, 0x7E8, &v, &why);
+    fail_new_on_this_thread(0);
+    EXPECT_FALSE(claimed);
+    EXPECT_EQ(j.refused(), ECUIO_ERR_OUT_OF_MEMORY);
+    EXPECT_EQ(why, "out of memory");
+}
+
+CASE_ROW(own_restore, a_finished_flashs_journal_is_removed_and_none_is_carried,
+         f)
+{
+    const std::string folder = f.path.u8string();
+    const std::string path = journal_path(folder, 0x7E8);
+    std::string why;
+    journal_writer j;
+    ASSERT_TRUE(open(j, folder, head_of(), &why)) << why;
+    journal_mark done;
+    done.state = journal_state::done;
+    j.post(done);
+    ASSERT_TRUE(flushed(j));
+    j.close(true);
+    EXPECT_FALSE(std::ifstream(path).good());
+    EXPECT_EQ(journal_find(folder, 0x7E8, &why), journal_found::none);
+}
+
+CASE_ROW(own_restore, the_file_stamp_reads_back_and_an_odd_one_doesnt, f)
+{
+    const std::string folder = f.path.u8string();
+    const std::string path = journal_path(folder, 0x7E8);
+    journal_head h = head_of();
+    h.file_bytes = 4096;
+    h.file_modified = 1795000000;
+    const std::string good = ecuio_operation::journal_text(h, writing());
+    put(path, good);
+    const journal_view v = ecuio_operation::journal_judge(folder, 0x7E8);
+    ASSERT_EQ(v.found, journal_found::unfinished) << v.why;
+    EXPECT_EQ(v.record.head.file_bytes, h.file_bytes);
+    EXPECT_EQ(v.record.head.file_modified, h.file_modified);
+
+    const size_t at = good.find("\"file\": ");
+    ASSERT_NE(at, std::string::npos);
+    const size_t end = good.find(",\n", at);
+    for (const char* odd :
+         {"\"file\": 3", "\"file\": {}",
+          "\"file\": {\"bytes\": 0, \"modified_us\": 1}",
+          "\"file\": {\"bytes\": 1}",
+          "\"file\": {\"bytes\": \"a\", \"modified_us\": 1}"}) {
+        std::string text = good;
+        text.replace(at, end - at, odd);
+        put(path, text);
+        EXPECT_EQ(ecuio_operation::journal_judge(folder, 0x7E8).found,
+                  journal_found::failed)
+            << odd;
+    }
+}
+
+CASE_ROW(own_restore, the_raw_files_path_reads_back, f)
+{
+    const std::string folder = f.path.u8string();
+    journal_head h = head_of();
+    h.path = "C:\\bench\\a \"b\".bin";
+    std::ofstream(journal_path(folder, 0x7E8), std::ios::binary)
+        << ecuio_operation::journal_text(h, writing());
+    journal_view v = ecuio_operation::journal_judge(folder, 0x7E8);
+    ASSERT_EQ(v.found, journal_found::unfinished) << v.why;
+    EXPECT_EQ(v.record.head.path, h.path);
+    std::string text = ecuio_operation::journal_text(h, writing());
+    const size_t at = text.find("\"path\": \"");
+    ASSERT_NE(at, std::string::npos);
+    text.replace(at, text.find(",\n", at) - at, "\"path\": 7");
+    std::ofstream(journal_path(folder, 0x7E8),
+                  std::ios::binary | std::ios::trunc)
+        << text;
+    EXPECT_EQ(ecuio_operation::journal_judge(folder, 0x7E8).found,
+              journal_found::failed);
+}
+
+std::string g_claimed_path;
+
+void another_writers_journal()
+{
+    put(g_claimed_path, ecuio_operation::journal_text(head_of(), writing()));
+}
+
+CASE_ROW(own_restore, the_journals_are_judged_under_the_claim, f)
+{
+    const std::string folder = f.path.u8string();
+    g_claimed_path = journal_path(folder, 0x7E8);
+    ecuio_operation::journal_test_claimed = another_writers_journal;
+    journal_writer j;
+    journal_view v;
+    std::string why;
+    const bool claimed = j.claim(folder, 0x7E8, &v, &why);
+    ecuio_operation::journal_test_claimed = nullptr;
+    ASSERT_TRUE(claimed) << why;
+    EXPECT_EQ(v.found, journal_found::unfinished)
+        << "a journal written just before the claim is seen under it";
+    const std::string before = read_all(g_claimed_path);
+    EXPECT_FALSE(j.begin(head_of(), &why));
+    EXPECT_EQ(read_all(g_claimed_path), before);
+}
+
+CASE_ROW(own_restore, a_writer_that_never_claimed_removes_nothing, f)
+{
+    const std::string folder = f.path.u8string();
+    const std::string path = journal_path(folder, 0x7E8);
+    std::string why;
+    journal_writer holder;
+    ASSERT_TRUE(open(holder, folder, head_of(), &why)) << why;
+    journal_writer late;
+    journal_view v;
+    EXPECT_FALSE(late.claim(folder, 0x7E8, &v, &why));
+    EXPECT_EQ(late.refused(), ECUIO_ERR_IN_USE);
+    EXPECT_FALSE(late.begin(head_of(), &why));
+    late.close(true);
+    EXPECT_TRUE(std::ifstream(path).good())
+        << "the journal is its claim's holder's";
+    holder.close(true);
+    EXPECT_FALSE(std::ifstream(path).good());
+}
 } // namespace
 
 TEST(OperationJournalTest, AnOwnRestoreReadsBackAndAnOddOneDoesnt)

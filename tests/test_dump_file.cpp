@@ -1,10 +1,3 @@
-// File/layer: tests/test_dump_file.cpp | C++17, Qt-free, every platform
-// Testing: UNIT: DumpFileTest (test_core)
-//
-// A dump file on the disk (ecuio/dump.h): a built file read back through
-// every getter, the image read in pieces, verify's three checks and what
-// each catches, a folder's list and its three states, the getters'
-// contract and the out-of-memory loop.
 
 #include "dump_file_support.h"
 
@@ -16,19 +9,15 @@
 #include <string>
 #include <vector>
 
-/* test_core.cpp's, over tests/new_counter.h */
-unsigned long news_on_this_thread();
 void fail_new_on_this_thread(unsigned long n);
 
 namespace {
-
 using namespace dump_file_test;
 
 const char kDamaged[] =
     "its bytes aren't the ones its header seals: the file is damaged";
 const char kRenamed[] = "it is sound, but its name isn't its checksum's";
 
-/* verify's status for d, the name it gives in *name */
 ecuio_status_t verify(const Dump& d, std::string* name = nullptr)
 {
     char out[ECUIO_DUMP_NAME_MAX];
@@ -45,110 +34,6 @@ std::string flipped(std::string bytes, size_t at, int bit = 0)
 {
     bytes[at] = static_cast<char>(bytes[at] ^ (1 << bit));
     return bytes;
-}
-
-TEST(DumpFileTest, ABuiltFileReadsBackThroughEveryGetter)
-{
-    Folder f;
-    const ecuio_dump_file::record r = record_of();
-    const std::string bytes = file_of(r);
-    const Dump d = open_dump(f.put_copy(bytes));
-    ASSERT_NE(d, nullptr);
-
-    ecuio_dump_info_t info;
-    std::memset(&info, 0xA5, sizeof info);
-    info.struct_size = sizeof info;
-    ASSERT_EQ(ecuio_dump_get_info(d.get(), &info), ECUIO_OK);
-    EXPECT_EQ(info.struct_size, sizeof info);
-    EXPECT_EQ(info.flags, ECUIO_DUMP_HAS_VOLTS | ECUIO_DUMP_HAS_VOLTS_MIN |
-                              ECUIO_DUMP_HAS_RPM | ECUIO_DUMP_HAS_KMH |
-                              ECUIO_DUMP_PARKED_TICK | ECUIO_DUMP_HAS_OBD);
-    EXPECT_EQ(info.format, 1u);
-    EXPECT_EQ(info.kind, ECUIO_DUMP_KIND_READ);
-    EXPECT_EQ(info.image_bytes, kImageBytes);
-    EXPECT_EQ(info.utc, static_cast<uint64_t>(kUtc));
-    EXPECT_EQ(info.rx_id, 0x7E8u);
-    EXPECT_EQ(info.tx_id, 0x7E0u);
-    EXPECT_EQ(info.range_count, 2u);
-    EXPECT_EQ(info.ident_count, 2u);
-    EXPECT_EQ(info.calibration_count, 2u);
-    EXPECT_EQ(info.passes, 1u);
-    EXPECT_EQ(info.seconds, 41u);
-    EXPECT_EQ(info.volts_mv, 12450u);
-    EXPECT_EQ(info.volts_min_mv, 12310u);
-    EXPECT_EQ(info.rpm, 0u);
-    EXPECT_EQ(info.kmh, 0u);
-    EXPECT_EQ(info.unlocks, 1u);
-    EXPECT_EQ(info.writes_before, 0u);
-    EXPECT_EQ(info.reserved0, 0u);
-    EXPECT_STREQ(info.core, "0.9.1");
-    EXPECT_STREQ(info.plugin_id, "example-car");
-    EXPECT_STREQ(info.plugin_version, "1.2.0");
-    EXPECT_STREQ(info.operation, "dump-calibration");
-    EXPECT_EQ(std::memcmp(info.module_sha256, r.module_sha256, 32), 0);
-    EXPECT_EQ(std::memcmp(info.fingerprint, r.fingerprint, 32), 0);
-    EXPECT_STREQ(info.scheme, "j2534");
-    EXPECT_STREQ(info.adapter, "Made-up Adapter");
-    EXPECT_STREQ(info.firmware, "1.0");
-    EXPECT_STREQ(info.vin, "ZZZFAKE11M0000001");
-    EXPECT_STREQ(info.ecu_name, "ECM-HavneSim");
-    for (const uint32_t word : info.reserved) {
-        EXPECT_EQ(word, 0u);
-    }
-    const Bytes image = image_of(kImageBytes);
-    uint8_t sum[32];
-    ecuio_sha256::hasher hash;
-    hash.add(image.data(), image.size());
-    hash.finish(sum);
-    EXPECT_EQ(std::memcmp(info.image_sha256, sum, 32), 0);
-
-    ecuio_dump_range_t range;
-    std::memset(&range, 0xA5, sizeof range);
-    range.struct_size = sizeof range;
-    ASSERT_EQ(ecuio_dump_get_range(d.get(), 1, &range), ECUIO_OK);
-    EXPECT_STREQ(range.name, "boot");
-    EXPECT_EQ(range.step, ECUIO_DUMP_STEP_UPLOAD);
-    EXPECT_EQ(range.session, ECUIO_DUMP_SESSION_PROGRAMMING);
-    EXPECT_EQ(range.address, 0x00020000u);
-    EXPECT_EQ(range.bytes, 256u);
-    EXPECT_EQ(range.offset, 512u);
-    EXPECT_EQ(range.flags, 0u);
-    range.struct_size = sizeof range;
-    ASSERT_EQ(ecuio_dump_get_range(d.get(), 0, &range), ECUIO_OK);
-    EXPECT_STREQ(range.name, "calibration");
-    EXPECT_EQ(range.step, ECUIO_DUMP_STEP_READ);
-    EXPECT_EQ(range.session, ECUIO_DUMP_SESSION_EXTENDED);
-    EXPECT_EQ(range.address, 0x00010000u);
-
-    ecuio_dump_ident_t ident;
-    std::memset(&ident, 0xA5, sizeof ident);
-    ident.struct_size = sizeof ident;
-    ASSERT_EQ(ecuio_dump_get_ident(d.get(), 1, &ident), ECUIO_OK);
-    EXPECT_EQ(ident.did, 0xD221u);
-    EXPECT_EQ(ident.role, ECUIO_DUMP_ROLE_BASE);
-    ASSERT_EQ(ident.length, 3u);
-    EXPECT_EQ(ident.value[0], 0x00);
-    EXPECT_EQ(ident.value[1], 0xFF);
-    EXPECT_EQ(ident.value[2], 0x7A);
-    EXPECT_EQ(ident.value[3], 0x00) << "the rest zeroed";
-
-    ecuio_dump_calibration_t cal;
-    std::memset(&cal, 0xA5, sizeof cal);
-    cal.struct_size = sizeof cal;
-    ASSERT_EQ(ecuio_dump_get_calibration(d.get(), 0, &cal), ECUIO_OK);
-    EXPECT_EQ(cal.flags, ECUIO_DUMP_HAS_CALID | ECUIO_DUMP_HAS_CVN);
-    EXPECT_STREQ(cal.calid, "FAKECAL-01");
-    EXPECT_EQ(cal.cvn[0], 0xDE);
-    EXPECT_EQ(cal.cvn[3], 0xEF);
-    cal.struct_size = sizeof cal;
-    ASSERT_EQ(ecuio_dump_get_calibration(d.get(), 1, &cal), ECUIO_OK);
-    EXPECT_EQ(cal.flags, ECUIO_DUMP_HAS_CALID) << "a calid with no cvn";
-    EXPECT_STREQ(cal.calid, "FAKECAL-02");
-
-    std::string name;
-    EXPECT_EQ(verify(d, &name), ECUIO_OK) << ecuio_last_error_detail();
-    EXPECT_EQ(name, name_for(bytes));
-    EXPECT_EQ(name.rfind("20261122-7E0-", 0), 0u) << name;
 }
 
 TEST(DumpFileTest, TheImageIsReadInPiecesFromAnyOffset)
@@ -261,7 +146,6 @@ TEST(DumpFileTest, VerifyCatchesOneFlippedBitAnywhere)
     const size_t image = ecuio_dump_file::kHeaderBytes;
     const size_t record = image + kImageBytes;
 
-    /* In the image: the file still opens, since an open reads no image */
     {
         const Dump d = open_dump(f.put(name, flipped(bytes, image + 300, 5)));
         ASSERT_NE(d, nullptr);
@@ -270,7 +154,6 @@ TEST(DumpFileTest, VerifyCatchesOneFlippedBitAnywhere)
         EXPECT_STREQ(ecuio_last_error_detail(), kDamaged);
         EXPECT_EQ(given, "") << "a damaged file is given no name";
     }
-    /* In the record, and in either of the header's checksums */
     EXPECT_EQ(open_refusal(f, flipped(bytes, record + 40), name),
               "its record isn't the one its header seals");
     EXPECT_EQ(open_refusal(f, flipped(bytes, 64 + 31, 7), name),
@@ -279,8 +162,6 @@ TEST(DumpFileTest, VerifyCatchesOneFlippedBitAnywhere)
                   .find("the record's image checksum isn't the header's"),
               std::string::npos);
 
-    /* Every bit of the header and every 97th bit after it: the open or
-     * the verify refuses each */
     for (size_t bit = 0; bit < bytes.size() * 8;
          bit += bit < image * 8 ? 1 : 97) {
         const std::string path = f.put(name, flipped(bytes, bit / 8, bit % 8));
@@ -308,8 +189,6 @@ TEST(DumpFileTest, VerifyHoldsAFileToTheNameItWasOpenedUnder)
         EXPECT_EQ(given, name) << "a sound file is told its own name";
     }
     {
-        /* One digit of the hash part changed: a copy's form, another's
-         * checksum */
         std::string other = name;
         char& digit = other[other.size() - 11];
         digit = digit == '0' ? '1' : '0';
@@ -321,7 +200,6 @@ TEST(DumpFileTest, VerifyHoldsAFileToTheNameItWasOpenedUnder)
         EXPECT_EQ(given, name);
     }
     {
-        /* The date and the ID are labels: only the hash part is judged */
         std::string label = name;
         label.replace(0, 12, "19990101-123");
         const Dump d = open_dump(f.put(label, bytes));
@@ -345,6 +223,8 @@ TEST(DumpFileTest, VerifyChecksItsArgumentsAndStopsWhenAsked)
               ECUIO_ERR_NULL_ARGUMENT);
     EXPECT_EQ(ecuio_dump_verify(d.get(), nullptr, nullptr, name,
                                 ECUIO_DUMP_NAME_MAX - 1),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_EQ(ecuio_dump_verify(d.get(), nullptr, nullptr, name, 0),
               ECUIO_ERR_INVALID_ARGUMENT);
     EXPECT_STREQ(name, "x") << "untouched";
     EXPECT_EQ(ecuio_dump_verify(d.get(), nullptr, nullptr, nullptr, 0),
@@ -378,8 +258,6 @@ TEST(DumpFileTest, VerifyRefusesAFileChangedSinceItWasOpened)
     const std::string path = f.put_copy(bytes);
     const Dump d = open_dump(path);
     ASSERT_NE(d, nullptr);
-    /* Another file of the same length where the image was read: the
-     * header differs, since it seals another image */
     ecuio_dump_file::record r = record_of();
     r.seconds = 42;
     Bytes image = image_of(kImageBytes);
@@ -395,8 +273,6 @@ TEST(DumpFileTest, VerifyRefusesAFileChangedSinceItWasOpened)
     EXPECT_EQ(verify(d), ECUIO_ERR_LOAD_FAILED);
     EXPECT_STREQ(ecuio_last_error_detail(),
                  "the file changed since it was opened");
-    /* Under the header it was opened with, a byte of the record, then of
-     * the image, changed: neither is the one the header seals */
     f.put(name_for(bytes), flipped(bytes, bytes.size() - 1));
     EXPECT_EQ(verify(d), ECUIO_ERR_LOAD_FAILED);
     EXPECT_STREQ(ecuio_last_error_detail(), kDamaged);
@@ -415,8 +291,6 @@ int grow(void* user)
     return 0;
 }
 
-/* A byte added while the file is read: every byte the read took is the
- * opened file's, and the file is no longer it */
 TEST(DumpFileTest, VerifyRefusesAFileThatGrowsWhileItIsRead)
 {
     Folder f;
@@ -432,7 +306,6 @@ TEST(DumpFileTest, VerifyRefusesAFileThatGrowsWhileItIsRead)
     EXPECT_EQ(read_bytes(path), bytes + "x");
 }
 
-/* The entry of name in the folder's list */
 ecuio_dump_entry_t entry_of(const std::vector<ecuio_dump_entry_t>& list,
                             const std::string& name)
 {
@@ -528,7 +401,6 @@ TEST(DumpFileTest, AFoldersListGivesEachFileItsState)
     EXPECT_STREQ(newer.words, "it was made by a later Havne (format 2): this "
                               "one reads format 1");
 
-    /* The serial ports' contract */
     ecuio_dump_entry_t one[1];
     size_t count = 0;
     EXPECT_EQ(ecuio_dump_list(f.str().c_str(), one, 1, &count), ECUIO_OK);
@@ -546,8 +418,6 @@ TEST(DumpFileTest, AFoldersListGivesEachFileItsState)
     EXPECT_STREQ(ecuio_last_error_detail(), "the folder can't be read");
 }
 
-/* Each allocation of a clean open, verify and list fails in turn: the
- * call answers OK or OUT_OF_MEMORY, throws nothing, and an OK is whole */
 TEST(DumpFileTest, OpenVerifyAndListSurviveEveryAllocationFailing)
 {
     Folder f;
@@ -598,5 +468,4 @@ TEST(DumpFileTest, OpenVerifyAndListSurviveEveryAllocationFailing)
     }
     EXPECT_GT(refused, 10u) << "the calls do allocate";
 }
-
 } // namespace

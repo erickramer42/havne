@@ -2,8 +2,8 @@
 // Testing: UNIT: SessionOperationTest (test_core); HARNESS: the transports'
 //          operation cases
 //
-// The three public calls of a run (ecuio/operation.h) and the close's
-// end of one. The start is the caller's thread's half
+// The public calls of a run (ecuio/operation.h); the close's end of one is
+// core_operation_closed.cpp. The start is the caller's thread's half
 // (operation_session.h): every check that needs no request, the copy's
 // unfinished file and its writer, an owed unlock's mark, then the run
 // armed for the worker (request_operation.h). What can fail comes before
@@ -40,20 +40,8 @@ namespace {
 using ecuio_operation::dump_sink;
 using ecuio_operation::plan;
 using ecuio_operation::session_run;
-using ecuio_operation::sink_state;
 
 std::atomic<bool> g_write_class{false};
-
-constexpr char kClosedWords[] =
-    "the session closed before the read ended: nothing was kept";
-constexpr char kClosedFlashWords[] =
-    "the session closed after the flash began writing: recover the module "
-    "before it runs";
-constexpr char kClosedRecoveryWords[] =
-    "the session closed before the recovery began writing: the module is "
-    "still part-written";
-constexpr char kClosedUnwrittenWords[] =
-    "the session closed before the flash began writing: nothing was written";
 
 int64_t utc_now()
 {
@@ -148,7 +136,8 @@ ecuio_status_t judge_request(const ecuio_operation_request_t& q, bool restore)
     if ((q.flags & ~(ECUIO_OPERATION_MAY_UNLOCK | ECUIO_OPERATION_PARKED |
                      ECUIO_OPERATION_BATTERY_SUPPORT | ECUIO_OPERATION_RECOVER |
                      ECUIO_OPERATION_RAW_IMAGE | ECUIO_OPERATION_OWN_RESTORE |
-                     ECUIO_OPERATION_MAY_CLEAR)) != 0) {
+                     ECUIO_OPERATION_MAY_CLEAR |
+                     ECUIO_OPERATION_MAY_CLEAR_CAUSED)) != 0) {
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
                       "the request sets a flag this Havne doesn't know");
     }
@@ -254,11 +243,8 @@ ecuio_status_t judge_closing(const ecuio_session_t* s, const plan& p,
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
                       every ? "the plan ends by clearing every module's "
                               "trouble codes: confirm the clear first"
-                      : (clear & ECUIO_CONFIRM_CLEAR_MODULES) != 0
-                          ? "the plan ends by clearing each of the session's "
-                            "modules' trouble codes: confirm the clear first"
-                          : "the plan ends by clearing the module's trouble "
-                            "codes: confirm the clear first");
+                            : "the plan ends by clearing the module's trouble "
+                              "codes: confirm the clear first");
     }
     return ECUIO_OK;
 }
@@ -305,7 +291,7 @@ ecuio_status_t judge_gates(const ecuio_session_t* s, uint32_t channel,
         return refuse(ECUIO_ERR_CONSENT_REQUIRED,
                       "no consent was given to the plugin whose plan this is");
     }
-    if ((flags & ECUIO_OPERATION_PARKED) == 0) {
+    if (write && (flags & ECUIO_OPERATION_PARKED) == 0) {
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
                       "confirm the vehicle is parked first: ignition on, not "
                       "Ready; engine off by the key, not by start-stop; in P "
@@ -313,11 +299,6 @@ ecuio_status_t judge_gates(const ecuio_session_t* s, uint32_t channel,
     }
     if (const ecuio_status_t c = judge_closing(s, p, flags); c != ECUIO_OK) {
         return c;
-    }
-    if (flash && (flags & ECUIO_OPERATION_BATTERY_SUPPORT) == 0) {
-        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
-                      "connect battery support (a charger in its "
-                      "power-supply mode) and confirm it first");
     }
     if (flash && !s->battery.source) {
         return refuse(ECUIO_ERR_NOT_IMPLEMENTED,
@@ -335,35 +316,22 @@ ecuio_status_t judge_gates(const ecuio_session_t* s, uint32_t channel,
 }
 
 /* The host's half of the envelope, last before the copy's file: its power
- * and core's keep-awake hold. A read-class run is warned of either in
- * *checks; a write stops on a hold refused or the host's battery under
- * host_power::kWriteStopPercent. */
-ecuio_status_t take_envelope(ecuio_session_t* s, bool write, uint32_t* checks,
-                             bool* held)
+ * and core's keep-awake hold. A run is warned of either in the checks,
+ * never refused. */
+uint32_t take_envelope(ecuio_session_t* s, bool* held)
 {
-    *checks = 0;
+    uint32_t checks = 0;
     *held = false;
-    const host_power::reading power = host_power::read();
-    if (write && host_power::write_stops(power)) {
-        ecuio_detail_set("plug the computer in: it runs on its battery at "
-                         "%d%%",
-                         power.percent);
-        return ECUIO_ERR_INVALID_ARGUMENT;
+    if (host_power::off_mains(host_power::read())) {
+        checks |= ECUIO_OPERATION_CHECK_ON_BATTERY;
     }
-    if (host_power::off_mains(power)) {
-        *checks |= ECUIO_OPERATION_CHECK_ON_BATTERY;
-    }
-    const ecuio_status_t st = ecuio_awake_core_hold(s, true);
-    if (st == ECUIO_OK) {
+    if (ecuio_awake_core_hold(s, true) == ECUIO_OK) {
         *held = true;
-        return ECUIO_OK;
+    } else {
+        ecuio_detail_clear();
+        checks |= ECUIO_OPERATION_CHECK_NOT_HELD_AWAKE;
     }
-    if (write) {
-        return st;
-    }
-    ecuio_detail_clear();
-    *checks |= ECUIO_OPERATION_CHECK_NOT_HELD_AWAKE;
-    return ECUIO_OK;
+    return checks;
 }
 
 /* Core's keep-awake claim, given back unless the run is armed with it */
@@ -397,23 +365,32 @@ void arm(ecuio_session_t* s, session_run& o, const plan& p,
     o.gate.store(ecuio_operation::kGateOpen);
     o.r = ecuio_operation::run{};
     o.out = o.fed = o.orphan = o.word_given = o.closed_sink = false;
+    o.word_again = o.word_late = false;
+    o.word_wait_us = 0;
     o.closing_at = 0;
     o.closing_out = o.closing_aside = o.closing_stopped = false;
     o.closing_held = false;
     o.closing_told = true;
-    o.closing_reading = false;
-    o.closing_hold_asked = o.closing_hold_answered = 0;
-    o.closing_visit_until_us = 0;
-    o.closing_left_us = 0;
-    o.closing_burst = false;
-    o.closing_floor_us = 0;
-    o.closing_hold_from_us = o.closing_hold_next_us = 0;
-    o.closing_hold_done = false;
+    o.burst_sent = false;
+    o.closing_left_us = o.closing_due_us = 0;
     o.ask = ecuio_operation::closing_ask::none;
-    o.closing_woken = o.closing_looked = o.closing_silent = false;
-    o.closing_look_from_us = o.closing_look_due_us = 0;
+    o.closing_woken = o.closing_restarting = o.closing_silent = false;
+    o.closing_returned = false;
+    o.closing_restarted_us = 0;
+    o.kept_out = false;
     for (ecuio_operation::module_closing& m : o.mods) {
         m = ecuio_operation::module_closing{};
+    }
+    o.codes = ecuio_operation::codes_stage::before;
+    o.codes_n = 0;
+    o.codes_over = 0;
+    o.codes_unkept = false;
+    o.codes_first = static_cast<uint8_t>(channel);
+    o.codes_checks = 0;
+    o.codes_from_us = 0;
+    o.codes_own_silent = false;
+    for (ecuio_operation::module_codes& m : o.cmods) {
+        m = ecuio_operation::module_codes{};
     }
     o.checking = false;
     o.status_logged = 0;
@@ -465,8 +442,8 @@ ecuio_status_t judge_level(const plan& p,
     return ECUIO_ERR_INVALID_ARGUMENT;
 }
 
-/* A flash's own start: the transport's writes, the copy its sectors are
- * judged by, the journal; nothing sent and no sink */
+/* A flash's own start: the transport's writes, the person's own restore
+ * file, the journal; nothing sent and no sink */
 ecuio_status_t start_flash(ecuio_session_t* s, session_run& o, const plan& p,
                            const ecuio_bound_channel& b, const char* folder,
                            const char* copy, uint32_t flags)
@@ -475,33 +452,24 @@ ecuio_status_t start_flash(ecuio_session_t* s, session_run& o, const plan& p,
     if (st != ECUIO_OK) {
         return st;
     }
-    o.current.clear();
     o.current_expect = ecuio_operation::ident_expect{};
     o.identity_judged = false;
     o.verdict = ecuio_operation::identity::unchecked;
     o.identity_words[0] = 0;
-    const bool own_file = !o.restore && copy != nullptr &&
-                          (flags & ECUIO_OPERATION_OWN_RESTORE) != 0 &&
-                          (flags & ECUIO_OPERATION_RAW_IMAGE) != 0;
-    std::string own;
-    if (own_file) {
+    ecuio_operation::own_file own;
+    own.confirmed = (flags & ECUIO_OPERATION_OWN_RESTORE) != 0;
+    if (!o.restore && copy != nullptr) {
         ecuio_operation::restore_source file;
         st = ecuio_operation::raw_open(p, copy, "your restore file", &file);
         if (st != ECUIO_OK) {
             return st;
         }
-        own = file.name;
-    } else if (copy != nullptr) {
-        st = ecuio_operation::flash_copy_judged(s, o, p, folder, copy);
-        if (st != ECUIO_OK) {
-            return st;
-        }
+        own.sha256 = file.name;
+        own.path = file.path;
     }
     uint32_t sectors = 0;
     uint64_t bytes = 0;
-    st = ecuio_operation::flash_journal(
-        s, o, p, folder, own_file ? nullptr : copy,
-        (flags & ECUIO_OPERATION_OWN_RESTORE) != 0, own, &sectors, &bytes);
+    st = ecuio_operation::flash_journal(s, o, p, folder, own, &sectors, &bytes);
     o.f = ecuio_operation::flash_run{};
     o.f.chosen = sectors;
     o.f.written = bytes;
@@ -515,7 +483,6 @@ ecuio_status_t start_recovery(ecuio_session_t* s, session_run& o, const plan& p,
     if (st != ECUIO_OK) {
         return st;
     }
-    o.current.clear();
     o.current_expect = ecuio_operation::ident_expect{};
     o.identity_judged = false;
     o.identity_words[0] = 0;
@@ -601,8 +568,7 @@ ecuio_status_t judge_hold(const ecuio_session_t* s, const plan& p,
 /* The attempt's mark; a recovery's attempt is counted only with it, so a
  * refused mark puts the journal back as it was */
 ecuio_status_t mark_word(ecuio_session_t* s, session_run& o, const plan& p,
-                         ecuio_bound_channel& b, uint32_t channel,
-                         const char* folder)
+                         ecuio_bound_channel& b, uint32_t channel)
 {
     const ecuio_status_t st =
         ecuio_session_unlock_mark(s, b, channel, p.level, nullptr);
@@ -612,13 +578,32 @@ ecuio_status_t mark_word(ecuio_session_t* s, session_run& o, const plan& p,
         }
         return st;
     }
-    o.journal.close(false);
-    std::string why;
-    if (o.journal.open(folder, o.recover_before.head, &why,
-                       o.recover_before.mark)) {
-        o.journal.close(false);
-    }
+    o.journal.close_as(o.recover_before);
     o.attempts = o.recover_before.head.recoveries;
+    return st;
+}
+
+ecuio_status_t open_run(ecuio_session_t* s, session_run& o, const plan& p,
+                        ecuio_bound_channel& b, uint32_t channel,
+                        const char* folder, const char* copy, uint32_t flags,
+                        bool open, std::unique_ptr<dump_sink>* sink)
+{
+    ecuio_status_t st = ECUIO_OK;
+    try {
+        st = open_files(s, o, p, b, folder, copy, flags, sink);
+        st = st == ECUIO_OK && !open ? mark_word(s, o, p, b, channel) : st;
+    } catch (...) {
+        o.src = ecuio_operation::restore_source{};
+        if (o.recover) {
+            o.journal.close_as(o.recover_before);
+        } else {
+            o.journal.close(p.has_flash);
+        }
+        throw;
+    }
+    if (st != ECUIO_OK) {
+        o.src = ecuio_operation::restore_source{};
+    }
     return st;
 }
 
@@ -655,13 +640,16 @@ ecuio_status_t open_source(const ecuio_session_t* s, const plan& p,
     if (image == nullptr) {
         return ECUIO_OK;
     }
+    const bool raw = (flags & ECUIO_OPERATION_RAW_IMAGE) != 0;
+    const bool recover = (flags & ECUIO_OPERATION_RECOVER) != 0;
+    if (raw && recover && image[0] == 0) {
+        src->journal_file = true;
+        return ECUIO_OK;
+    }
     const ecuio_status_t st = ecuio_operation::restore_open(
-        *s->conversation, p, folder, image,
-        (flags & ECUIO_OPERATION_RAW_IMAGE) != 0,
-        (flags & ECUIO_OPERATION_RECOVER) != 0, src);
+        *s->conversation, p, folder, image, raw, recover, src);
     return st == ECUIO_OK
-               ? ecuio_operation::restore_identity(
-                     s, p, (flags & ECUIO_OPERATION_RECOVER) != 0, src)
+               ? ecuio_operation::restore_identity(s, p, recover, src)
                : st;
 }
 
@@ -707,7 +695,7 @@ ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& q,
     }
     if (copy != nullptr && !p->has_flash) {
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
-                      "only a flash is judged against a copy");
+                      "only a flash takes a file: your own restore's");
     }
     const ecuio_clear_hold clears(s);
     if (!clears.taken) {
@@ -721,12 +709,15 @@ ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& q,
     if (st != ECUIO_OK) {
         return st;
     }
-    uint32_t checks = 0;
     bool held = false;
-    st = take_envelope(s, write && !p->has_kernel, &checks, &held);
-    if (st != ECUIO_OK) {
-        return st;
-    }
+    uint32_t checks = take_envelope(s, &held);
+    checks |= !write && (q.flags & ECUIO_OPERATION_PARKED) == 0
+                  ? ECUIO_OPERATION_CHECK_NOT_PARKED
+                  : 0u;
+    checks |= write && !p->has_kernel &&
+                      (q.flags & ECUIO_OPERATION_BATTERY_SUPPORT) == 0
+                  ? ECUIO_OPERATION_CHECK_NO_BATTERY_SUPPORT
+                  : 0u;
     checks |= src.checks | ((q.flags & ECUIO_OPERATION_OWN_RESTORE) != 0
                                 ? ECUIO_OPERATION_CHECK_OWN_RESTORE
                                 : 0u);
@@ -735,11 +726,8 @@ ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& q,
     o->restore = restore;
     o->src = std::move(src);
     std::unique_ptr<dump_sink> sink;
-    st = open_files(s, *o, *p, *b, folder, copy, q.flags, &sink);
-    st = st == ECUIO_OK && !open ? mark_word(s, *o, *p, *b, channel, folder)
-                                 : st;
+    st = open_run(s, *o, *p, *b, channel, folder, copy, q.flags, open, &sink);
     if (st != ECUIO_OK) {
-        o->src = ecuio_operation::restore_source{};
         return st;
     }
     checks |= o->src.checks;
@@ -748,6 +736,7 @@ ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& q,
         s->recovery[channel].attempts = o->attempts;
     }
     claim.on = false;
+    o->clear_caused = (q.flags & ECUIO_OPERATION_MAY_CLEAR_CAUSED) != 0;
     arm(s, *o, *p, std::move(sink), channel, q.operation, !open, write, checks,
         held);
     return ECUIO_OK;
@@ -758,59 +747,6 @@ ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& q,
 void ecuio_operation_free(ecuio_operation::session_run* o) noexcept
 {
     delete o;
-}
-
-void ecuio_operation_closed(ecuio_session* s) noexcept
-{
-    session_run* o = s->operation.get();
-    if (o == nullptr) {
-        return;
-    }
-    /* Joined before the end is told: a seal under way may still place */
-    if (o->sink != nullptr) {
-        o->sink->close();
-    }
-    const uint8_t stage = o->stage.load();
-    const bool live = stage == ecuio_operation::kStageArmed ||
-                      stage == ecuio_operation::kStageRunning;
-    const bool flash = o->p != nullptr && o->p->has_flash;
-    const bool past_floor =
-        flash && (o->f.floor ||
-                  (o->f.asked && ecuio_operation::flash_moves_floor(o->f)));
-    o->journal.close(live && flash && !past_floor && !o->recover);
-    o->src = ecuio_operation::restore_source{};
-    if (!live) {
-        return;
-    }
-    const bool saved =
-        o->sink != nullptr && o->sink->state() == sink_state::saved;
-    const uint32_t end = saved        ? ECUIO_OPERATION_END_SAVED
-                         : past_floor ? ECUIO_OPERATION_END_RECOVERY_NEEDED
-                                      : ECUIO_OPERATION_END_CANCELED;
-    /* An armed run never began: it has no start line to end */
-    if (stage == ecuio_operation::kStageRunning) {
-        ecuio_record_operation(s->record_link.get(), o->p->id.c_str(),
-                               o->p->rx_id, ecuio_operation::image_bytes(*o->p),
-                               end);
-    }
-    const std::lock_guard<std::mutex> lock(s->support_mutex);
-    ecuio_operation_state_t& v = o->view;
-    v.phase = ECUIO_OPERATION_PHASE_DONE;
-    v.pass = 0;
-    v.end = end;
-    if (saved) {
-        std::memcpy(v.name, o->sink->name(), sizeof v.name);
-    } else if (past_floor) {
-        std::memcpy(v.words, kClosedFlashWords, sizeof kClosedFlashWords);
-    } else if (flash && o->recover) {
-        std::memcpy(v.words, kClosedRecoveryWords, sizeof kClosedRecoveryWords);
-    } else if (flash) {
-        std::memcpy(v.words, kClosedUnwrittenWords,
-                    sizeof kClosedUnwrittenWords);
-    } else {
-        std::memcpy(v.words, kClosedWords, sizeof kClosedWords);
-    }
-    o->stage.store(ecuio_operation::kStageEnded);
 }
 
 extern "C" {
@@ -869,12 +805,17 @@ ecuio_status_t ecuio_session_operation_restore(
         image_utf8 == nullptr) {
         return ECUIO_ERR_NULL_ARGUMENT;
     }
+    if (current_utf8 != nullptr) {
+        ecuio_detail_set("a restore writes every sector of its image: a "
+                         "current copy isn't taken, pass NULL");
+        return ECUIO_ERR_NOT_IMPLEMENTED;
+    }
     const std::lock_guard<std::mutex> calls(session->conversation_mutex);
     if (session->closed.load()) {
         return ECUIO_ERR_SESSION_CLOSED;
     }
     try {
-        return start(session, *request, folder_utf8, current_utf8, image_utf8);
+        return start(session, *request, folder_utf8, nullptr, image_utf8);
     } catch (const std::bad_alloc&) {
         return ECUIO_ERR_OUT_OF_MEMORY;
     }

@@ -37,7 +37,7 @@ inline bool ecuio_engine_session(ecuio_request_engine* e, uint8_t sub,
     return true;
 }
 
-/* A conversation's step (ADR-0066 section 2.4): channel c alone enters
+/* A conversation's step (ADR-0066): channel c alone enters
  * the extended session, through the step ecuio_engine_session starts for
  * every channel, so its keep-alive, its re-entry bound and the close's
  * 10 01 are the built-in step's. A channel asked already keeps its step
@@ -491,13 +491,13 @@ inline bool ecuio_engine_session_recheck(ecuio_request_engine* e, uint32_t c,
 }
 
 /* At a close: the request that returns channel c to the default session
- * (10 01), when it entered one, into *out. False when it never did, or
- * its module closed (it left then). */
+ * (10 01), when it entered one, into *out. False when it never did, its
+ * module closed (it left then) or is held part-written. */
 inline bool ecuio_engine_session_leave(ecuio_request_engine* e, uint32_t c,
                                        ecuio_request* out)
 {
     ecuio_engine_channel& ch = e->chans[c];
-    if (ecuio_engine_session_sub(ch) == 0 ||
+    if (ch.part_written || ecuio_engine_session_sub(ch) == 0 ||
         (ch.session_entries == 0 && !ch.handed) ||
         !ecuio_engine_module_hears(ch) ||
         !ecuio_engine_session_request_allowed(ECUIO_SESSION_CONTROL,

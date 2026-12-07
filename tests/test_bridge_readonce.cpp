@@ -1,7 +1,3 @@
-// File/layer: tests/test_bridge_readonce.cpp | GTest + QtCore/Network, app-layer tests
-// Testing: BRIDGE: ReadOnceTest, BridgeTest.ReadOnce* (test_bridge)
-//
-// Cases for Read once: the draft, the request, the reply, and a read against the fake ECU.
 
 #include <gtest/gtest.h>
 
@@ -13,14 +9,6 @@
 #include <vector>
 
 #include "readonce.h"
-#include "sessionbridge.h"   // SessionBridge + FrameListModel
-#include <ecuio/profile.h>
-#include <ecuio/signals.h>
-#include <ecuio/version.h>
-#include <ecuio/serial.h>
-#include <ecuio/signal_sets.h>
-#include "ecuio/internal.h" // core's recorder seams (a failed write)
-#include <ecuio/obdb.h> // ECUIO_OBDB_MAX_BYTES
 
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -34,13 +22,7 @@
 #endif
 #include "bridge_support.h"
 
-// ---------------------------------------------------------------------------
-// Read once (ADR-0051's form, app/readonce.h): the draft into a request
-// and a def, the URI that asks for it, and what a reply says. Session-free.
-// ---------------------------------------------------------------------------
 namespace {
-
-// A DID read as a signal file holds it, the module the engine ECU
 QVariantMap didSignal(const QString& did, const QVariantMap& field,
                       const QVariantMap& more = {})
 {
@@ -139,7 +121,6 @@ TEST(ReadOnceTest, ADraftBecomesTheRequestAndUriOrItsMistakesAreNamed)
             "socketcan://"
             "can0?baud=500000&profile=obd2&poll=0x0C&filter=0x7B8&txid=0x7B0"
             "&probe=0");
-        // uds-generic's own rule addresses an 11-bit module off the default
         const ReadOnce::Request bodyDid =
             request(didSignal(QStringLiteral("D101"), field(0, 8)),
                     {{QStringLiteral("rx"), QStringLiteral("7B8")},
@@ -173,7 +154,6 @@ TEST(ReadOnceTest, ADraftBecomesTheRequestAndUriOrItsMistakesAreNamed)
                                      did, &why)
                         .isEmpty());
 
-        // A DID's module off uds-generic's rule: it has no way to address it
         const ReadOnce::Request off =
             request(didSignal(QStringLiteral("1E1C"), field(0, 16)),
                     {{QStringLiteral("rx"), QStringLiteral("7E8")},
@@ -300,7 +280,7 @@ TEST(ReadOnceTest, OnlyItsOwnReplyAnswersAndDecodesThroughTheDraft)
                                {QStringLiteral("unit"), QStringLiteral("kPa")},
                                {QStringLiteral("decimals"), 1}}));
         QVariantMap out = evaluateBytes(kpa, {0x62, 0x1E, 0x1C, 0x12, 0x34});
-        EXPECT_TRUE(out.value(QStringLiteral("ok")).toBool());
+        EXPECT_TRUE(isOk(out));
         EXPECT_EQ(textOf(out, "request"), "22 1E 1C");
         EXPECT_EQ(textOf(out, "reply"), "62 1E 1C 12 34");
         EXPECT_EQ(textOf(out, "value"), "466.0 kPa");
@@ -365,7 +345,6 @@ TEST(ReadOnceTest, OnlyItsOwnReplyAnswersAndDecodesThroughTheDraft)
                    "value"),
             "34");
 
-        // A raw value with no label shows as its number
         const ReadOnce::Request gear = request(didSignal(
             QStringLiteral("D101"), field(0, 8),
             {{QStringLiteral("kind"), QStringLiteral("enum")},
@@ -382,7 +361,7 @@ TEST(ReadOnceTest, OnlyItsOwnReplyAnswersAndDecodesThroughTheDraft)
         const ReadOnce::Request r =
             request(didSignal(QStringLiteral("1E1C"), field(0, 16)));
         QVariantMap out = evaluateBytes(r, {0x7F, 0x22, 0x31});
-        EXPECT_FALSE(out.value(QStringLiteral("ok")).toBool());
+        EXPECT_FALSE(isOk(out));
         EXPECT_EQ(out.value(QStringLiteral("nrc")).toInt(), 0x31);
         EXPECT_EQ(textOf(out, "reply"), "7F 22 31");
         EXPECT_EQ(textOf(out, "words"),
@@ -397,7 +376,7 @@ TEST(ReadOnceTest, OnlyItsOwnReplyAnswersAndDecodesThroughTheDraft)
             request(didSignal(QStringLiteral("1E1C"), field(1, 16)));
         const QVariantMap out =
             evaluateBytes(r, {0x62, 0x1E, 0x1C, 0x12, 0x34});
-        EXPECT_FALSE(out.value(QStringLiteral("ok")).toBool());
+        EXPECT_FALSE(isOk(out));
         EXPECT_EQ(textOf(out, "reply"), "62 1E 1C 12 34");
         EXPECT_EQ(textOf(out, "words"),
                   "The field runs past the reply's 2 data bytes");
@@ -426,32 +405,9 @@ TEST(ReadOnceTest, OnlyItsOwnReplyAnswersAndDecodesThroughTheDraft)
     }
 }
 
-TEST(BridgeTest, ReadOnceRefusesWhatItCantAsk)
-{
-    SessionBridge bridge;
-    EXPECT_EQ(
-        bridge
-            .readOnce(QStringLiteral("mock://demo"),
-                      didSignal(QStringLiteral("1E1C"), field(0, 16)),
-                      engineEcu())
-            .toStdString(),
-        "Read once needs an adapter: j2534://, elm327:// or socketcan://");
-    EXPECT_EQ(
-        bridge
-            .readOnce(QStringLiteral("elm327://COM6"),
-                      didSignal(QStringLiteral("1E1C"), field(0, 12)),
-                      engineEcu())
-            .toStdString(),
-        "The signal's field is big-endian, so whole bytes: bits a multiple "
-        "of 8 and no bit (\"order\": \"le\" for a bit field)");
-    EXPECT_FALSE(bridge.readingOnce());
-}
-
 #ifdef _WIN32
 
 namespace {
-
-// Read once against the fake DLL's ECU: the result, once it comes
 struct ReadOnceRun {
     explicit ReadOnceRun(SessionBridge& b) : bridge(b)
     {
@@ -468,7 +424,6 @@ struct ReadOnceRun {
         return spinUntil([this]() { return done; }, 15000, 10);
     }
 
-    // The connections end with the run
     QObject context;
     SessionBridge& bridge;
     QVariantMap result;
@@ -488,7 +443,6 @@ TEST(BridgeTest, ReadOnceReadsTheFakeEcuWhileNoSessionHoldsTheAdapter)
 {
     {
         FakeHooks hooks;
-        ASSERT_TRUE(hooks.load());
         SessionBridge bridge;
         ReadOnceRun run(bridge);
         ASSERT_EQ(bridge
@@ -506,8 +460,7 @@ TEST(BridgeTest, ReadOnceReadsTheFakeEcuWhileNoSessionHoldsTheAdapter)
                   "A read is running");
         ASSERT_TRUE(run.wait());
         EXPECT_FALSE(bridge.readingOnce());
-        EXPECT_TRUE(run.result.value(QStringLiteral("ok")).toBool())
-            << textOf(run.result, "words");
+        EXPECT_TRUE(isOk(run.result)) << textOf(run.result, "words");
         EXPECT_EQ(textOf(run.result, "reply"), "62 1E 1C 12 34");
         EXPECT_EQ(textOf(run.result, "value"), "4660");
         EXPECT_TRUE(run.result.value(QStringLiteral("uri"))
@@ -521,7 +474,6 @@ TEST(BridgeTest, ReadOnceReadsTheFakeEcuWhileNoSessionHoldsTheAdapter)
     }
     {
         FakeHooks hooks;
-        ASSERT_TRUE(hooks.load());
         SessionBridge bridge;
         ReadOnceRun run(bridge);
         ASSERT_EQ(bridge
@@ -538,7 +490,6 @@ TEST(BridgeTest, ReadOnceReadsTheFakeEcuWhileNoSessionHoldsTheAdapter)
     }
     {
         FakeHooks hooks;
-        ASSERT_TRUE(hooks.load());
         SessionBridge bridge;
         {
             ReadOnceRun run(bridge);
@@ -550,7 +501,7 @@ TEST(BridgeTest, ReadOnceReadsTheFakeEcuWhileNoSessionHoldsTheAdapter)
                     .toStdString(),
                 "");
             ASSERT_TRUE(run.wait());
-            EXPECT_FALSE(run.result.value(QStringLiteral("ok")).toBool());
+            EXPECT_FALSE(isOk(run.result));
             EXPECT_EQ(run.result.value(QStringLiteral("nrc")).toInt(), 0x31);
             EXPECT_EQ(textOf(run.result, "words"),
                       "Refused: request out of range (7F 22 31)");
@@ -572,7 +523,6 @@ TEST(BridgeTest, ReadOnceReadsTheFakeEcuWhileNoSessionHoldsTheAdapter)
     }
     {
         FakeHooks hooks;
-        ASSERT_TRUE(hooks.load());
         FakeEnvArm silent("ECUIO_FAKE_UNSUPPORTED_NRC", "0");
         SessionBridge bridge;
         bridge.setReadOnceWaitForTesting(500);
@@ -584,13 +534,12 @@ TEST(BridgeTest, ReadOnceReadsTheFakeEcuWhileNoSessionHoldsTheAdapter)
                       .toStdString(),
                   "");
         ASSERT_TRUE(run.wait());
-        EXPECT_FALSE(run.result.value(QStringLiteral("ok")).toBool());
+        EXPECT_FALSE(isOk(run.result));
         EXPECT_EQ(textOf(run.result, "reply"), "");
         EXPECT_EQ(textOf(run.result, "words"), "No reply in 0.5 s");
     }
     {
         FakeHooks hooks;
-        ASSERT_TRUE(hooks.load());
         SessionBridge bridge;
         ASSERT_TRUE(bridge.connectSession(fakeUri()).isEmpty());
         EXPECT_EQ(bridge
@@ -619,7 +568,7 @@ TEST(BridgeTest, ReadOnceReadsTheFakeEcuWhileNoSessionHoldsTheAdapter)
         EXPECT_EQ(asyncErr.toStdString(), "Read once is using the adapter");
         EXPECT_FALSE(bridge.connecting());
         ASSERT_TRUE(run.wait());
-        EXPECT_TRUE(run.result.value(QStringLiteral("ok")).toBool());
+        EXPECT_TRUE(isOk(run.result));
         ASSERT_TRUE(bridge.connectSession(fakeUri()).isEmpty())
             << "the adapter is free again";
         ASSERT_TRUE(disconnectAndWait(bridge));

@@ -8,7 +8,7 @@
 // https://vpic.nhtsa.dot.gov/downloads/,
 // SHA-256 863445dfd77807c1acee59d5991d54b0c8add802f9402dfa696d540f548c2282.
 // Each manufacturer code (WMI) vPIC lists for a vehicle other than a
-// trailer, with the makes vPIC names under it (ADR-0043 section 2).
+// trailer, with the makes vPIC names under it (ADR-0043).
 
 #ifndef ECUIO_VIN_WMI_TABLE_H
 #define ECUIO_VIN_WMI_TABLE_H

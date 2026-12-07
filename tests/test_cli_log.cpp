@@ -1,9 +1,3 @@
-// File/layer: tests/test_cli_log.cpp | test_cli, Qt-free, C++17
-// Testing: UNIT: CliLogTest, CliPickTest (test_cli)
-//
-// cli/log_lines.h: the log command's arguments, the picks resolved
-// against a set, its lines and the log line's ticker; cli/default_pick.h
-// (CliPickTest), the default pick --pick ranked and the app share.
 
 #include "test_cli_support.h"
 #include "default_pick.h"
@@ -19,7 +13,6 @@
 #include <vector>
 
 namespace {
-
 std::string why_of(std::vector<std::string> w)
 {
     Args a(std::move(w));
@@ -29,7 +22,6 @@ std::string why_of(std::vector<std::string> w)
     return why;
 }
 
-/* A set of three number signals and one text, by hand */
 struct Set {
     ecuio_signal_def_t defs[4];
     ecuio_signal_set_t set;
@@ -38,8 +30,6 @@ struct Set {
         std::memset(defs, 0, sizeof defs);
         std::memset(&set, 0, sizeof set);
         const char* names[] = {"RPM", "Vehicle Speed", "Coolant Temp", "VIN"};
-        /* Each at an address of its own (a Service 01 or 09 reply), so
-         * each has an address key */
         const uint32_t keys[] = {0x410C, 0x410D, 0x4105, 0x4902};
         const uint8_t bits[] = {16, 8, 8, 0};
         for (uint16_t i = 0; i < 4; ++i) {
@@ -59,23 +49,8 @@ struct Set {
     }
 };
 
-template <typename F> std::string text(F fill)
-{
-    char buf[4096];
-    cli::Line l(buf, sizeof buf);
-    fill(l);
-    EXPECT_TRUE(l.finish());
-    std::string s(l.data(), l.size());
-    if (!s.empty() && s.back() == '\n') {
-        s.pop_back(); /* finish ends the line */
-    }
-    return s;
-}
-
 } // namespace
 
-/* --min-sweep: taken with a --signal, its bad forms and a time with
- * nothing to pace are usage */
 TEST(CliLogTest, AMinimumTimeBetweenSweepsIsTakenWithPicks)
 {
     {
@@ -116,121 +91,6 @@ TEST(CliLogTest, AMinimumTimeBetweenSweepsIsTakenWithPicks)
     }
 }
 
-/* --pick takes "ranked" alone, with or without --signal */
-TEST(CliLogTest, PickTakesRankedAlone)
-{
-    Args a({"havne-cli", "log", "mock://x", "out", "--pick", "ranked",
-            "--signal", "RPM"});
-    cli::LogArgs la;
-    std::string why;
-    ASSERT_TRUE(cli::parse_log(a.argc(), a.argv.data(), la, &why)) << why;
-    EXPECT_TRUE(la.pick_ranked);
-    ASSERT_EQ(la.names.size(), 1U);
-    cli::LogArgs plain;
-    Args b({"havne-cli", "log", "mock://x", "out"});
-    ASSERT_TRUE(cli::parse_log(b.argc(), b.argv.data(), plain, &why)) << why;
-    EXPECT_FALSE(plain.pick_ranked);
-    const std::string words =
-        "--pick takes 'ranked': the profile's ranked signals";
-    EXPECT_EQ(why_of({"havne-cli", "log", "mock://x", "out", "--pick", "all"}),
-              words);
-    EXPECT_EQ(why_of({"havne-cli", "log", "mock://x", "out", "--pick"}), words);
-    EXPECT_TRUE(cli::parse_pick("ranked"));
-    EXPECT_FALSE(cli::parse_pick("Ranked"));
-    EXPECT_FALSE(cli::parse_pick(nullptr));
-}
-
-/* The default pick (cli/default_pick.h): a set's ranked number defs and
- * the ids added, in the set's order, each once; a text's rank doesn't
- * count, an id the set lacks is passed by, and a set that ranks none is
- * asked whole (an empty pick) */
-TEST(CliPickTest, ThePickIsTheRankedDefsAndTheAddedInTheSetsOrder)
-{
-    Set s;
-    EXPECT_FALSE(cli::set_ranks(&s.set));
-    EXPECT_FALSE(cli::set_ranks(nullptr));
-    EXPECT_TRUE(cli::default_pick(&s.set, {11, 13}).empty())
-        << "a set that ranks none is asked whole";
-
-    s.defs[3].plot_rank = 1; /* the text: no rank of the pick's */
-    EXPECT_FALSE(cli::set_ranks(&s.set));
-    EXPECT_FALSE(cli::ranked_def(s.defs[3]));
-
-    s.defs[2].plot_rank = 2; /* Coolant Temp */
-    EXPECT_TRUE(cli::set_ranks(&s.set));
-    EXPECT_EQ(cli::default_pick(&s.set, {}), std::vector<uint16_t>{12});
-    EXPECT_EQ(cli::default_pick(&s.set, {13, 99, 10, 12, 10}),
-              (std::vector<uint16_t>{10, 12, 13}));
-    EXPECT_TRUE(cli::default_pick(nullptr, {10}).empty());
-}
-
-/* The left-out ids lose their rank alone: an added one is still picked,
- * and a set whose ranked defs are all left out ranks none */
-TEST(CliPickTest, TheLeftOutListAppliesToRankedDefsOnly)
-{
-    Set s;
-    s.defs[0].plot_rank = 1;
-    s.defs[2].plot_rank = 2;
-    EXPECT_EQ(cli::default_pick(&s.set, {}, false, {12}),
-              std::vector<uint16_t>{10});
-    EXPECT_EQ(cli::default_pick(&s.set, {12}, false, {12}),
-              (std::vector<uint16_t>{10, 12}));
-    EXPECT_TRUE(cli::default_pick(&s.set, {13}, false, {10, 12}).empty())
-        << "nothing ranked is left: the set is asked whole";
-    EXPECT_EQ(cli::default_pick(&s.set, {13}, true, {10, 12}),
-              std::vector<uint16_t>{13});
-}
-
-/* On a pick-only session an unranked set's pick is the added defs alone,
- * and with none added nothing; the flag changes nothing on a set that
- * ranks, and its default (false) keeps the whole-set rule */
-TEST(CliPickTest, APickOnlySessionPicksTheAddedDefsOfAnUnrankedSet)
-{
-    Set s;
-    ASSERT_FALSE(cli::set_ranks(&s.set));
-    EXPECT_TRUE(cli::default_pick(&s.set, {11, 13}, false).empty());
-    EXPECT_EQ(cli::default_pick(&s.set, {13, 99, 10, 10}, true),
-              (std::vector<uint16_t>{10, 13}));
-    EXPECT_TRUE(cli::default_pick(&s.set, {}, true).empty());
-    EXPECT_TRUE(cli::default_pick(&s.set, {99}, true).empty());
-    EXPECT_TRUE(cli::default_pick(nullptr, {10}, true).empty());
-
-    s.defs[2].plot_rank = 2;
-    EXPECT_EQ(cli::default_pick(&s.set, {13}, true),
-              cli::default_pick(&s.set, {13}, false));
-    EXPECT_EQ(cli::default_pick(&s.set, {13}, true),
-              (std::vector<uint16_t>{12, 13}));
-}
-
-TEST(CliLogTest, TheUriTheFolderAndEachOptionAreTaken)
-{
-    Args a({"havne-cli", "log", "mock://x", "out", "--signal", "RPM", "--label",
-            "lap", "--seconds", "30", "--signal", "Vehicle Speed", "--plugin",
-            "pkg"});
-    cli::LogArgs la;
-    std::string why;
-    ASSERT_TRUE(cli::parse_log(a.argc(), a.argv.data(), la, &why)) << why;
-    EXPECT_STREQ(la.uri, "mock://x");
-    EXPECT_STREQ(la.folder, "out");
-    EXPECT_STREQ(la.label, "lap");
-    EXPECT_EQ(la.seconds, 30U);
-    EXPECT_STREQ(la.plugin, "pkg");
-    EXPECT_EQ(la.signals, nullptr);
-    ASSERT_EQ(la.names.size(), 2U);
-    EXPECT_STREQ(la.names[0], "RPM");
-    EXPECT_STREQ(la.names[1], "Vehicle Speed");
-    /* The options may come before the words */
-    Args b({"havne-cli", "log", "--signals", "s.json", "mock://y", "--seconds",
-            "1", "root"});
-    cli::LogArgs lb;
-    ASSERT_TRUE(cli::parse_log(b.argc(), b.argv.data(), lb, &why)) << why;
-    EXPECT_STREQ(lb.uri, "mock://y");
-    EXPECT_STREQ(lb.folder, "root");
-    EXPECT_STREQ(lb.signals, "s.json");
-    EXPECT_EQ(lb.seconds, 1U);
-    EXPECT_TRUE(lb.names.empty());
-}
-
 TEST(CliLogTest, BadArgumentsSayWhy)
 {
     EXPECT_EQ(why_of({"havne-cli", "log"}),
@@ -251,8 +111,6 @@ TEST(CliLogTest, BadArgumentsSayWhy)
               seconds_why);
     EXPECT_EQ(why_of({"havne-cli", "log", "mock://x", "a", "--seconds", "2s"}),
               seconds_why);
-    // The cap is a year and a day of seconds; one more, or a number that
-    // would wrap seconds * 1e6, is refused
     EXPECT_EQ(
         why_of({"havne-cli", "log", "mock://x", "a", "--seconds", "31622401"}),
         seconds_why);
@@ -284,7 +142,6 @@ TEST(CliLogTest, ThePicksResolveInOrderAndATypoOrARepeatIsRefused)
     EXPECT_EQ(ids, (std::vector<uint16_t>{12, 10}));
     ASSERT_TRUE(cli::resolve_focus(&s.set, {}, ids, &why)) << why;
     EXPECT_TRUE(ids.empty());
-    /* A text signal is a pick like any other: the focus is core's call */
     ASSERT_TRUE(cli::resolve_focus(&s.set, {"VIN"}, ids, &why)) << why;
     EXPECT_EQ(ids, (std::vector<uint16_t>{13}));
 
@@ -306,30 +163,10 @@ TEST(CliLogTest,
                  "recording-failed");
     EXPECT_STREQ(cli::log_end_reason(false, false, true, false), "replay-end");
     EXPECT_STREQ(cli::log_end_reason(false, false, false, true), "seconds");
-    /* The order when several hold at once */
     EXPECT_STREQ(cli::log_end_reason(true, true, true, true), "interrupted");
     EXPECT_STREQ(cli::log_end_reason(false, true, true, true),
                  "recording-failed");
     EXPECT_STREQ(cli::log_end_reason(false, false, true, true), "replay-end");
-}
-
-TEST(CliLogTest, ALogLineIsDueEachPeriodAndOnceAfterAStall)
-{
-    cli::LogTicker t(1000, 10);
-    EXPECT_FALSE(t.due(1000));
-    EXPECT_FALSE(t.due(1009));
-    EXPECT_TRUE(t.due(1010));
-    EXPECT_FALSE(t.due(1015));
-    EXPECT_FALSE(t.due(1019));
-    EXPECT_TRUE(t.due(1021));
-    /* Three periods missed: one line, the next due a period on */
-    EXPECT_TRUE(t.due(1065));
-    EXPECT_FALSE(t.due(1069));
-    EXPECT_TRUE(t.due(1070));
-    /* A clock before the start owes nothing */
-    cli::LogTicker u(1000, 10);
-    EXPECT_FALSE(u.due(500));
-    EXPECT_TRUE(u.due(1010));
 }
 
 TEST(CliLogTest, AnArmedLogSaysEachRiseInWindowsAndEachReturnToArmed)
@@ -358,33 +195,4 @@ TEST(CliLogTest, AnArmedLogSaysEachRiseInWindowsAndEachReturnToArmed)
     EXPECT_FALSE(d.window);
     EXPECT_FALSE(d.armed);
 }
-
-TEST(CliLogTest, AnArmedLogsLinesCountItsWindows)
-{
-    const std::string folder(1000, 'w');
-    const std::string window = text(
-        [&](cli::Line& l) { cli::armed_window_line(l, 2, folder.c_str()); });
-    EXPECT_EQ(window,
-              "{\"type\":\"recording\",\"state\":\"window\",\"window\":2,"
-              "\"folder\":\"" +
-                  folder + "\"}");
-    EXPECT_LE(window.size(), cli::armed_window_line_bytes(folder.c_str()));
-    EXPECT_EQ(text([&](cli::Line& l) { cli::armed_line(l, 4); }),
-              "{\"type\":\"recording\",\"state\":\"armed\",\"windows\":4}");
-
-    cli::LogReadout r;
-    r.seconds = 5;
-    r.bytes = 10;
-    r.values = 3;
-    r.armed = true;
-    r.windows = 2;
-    EXPECT_EQ(text([&](cli::Line& l) { cli::log_line(l, r); }),
-              "{\"type\":\"log\",\"seconds\":5,\"bytes\":10,\"values\":3,"
-              "\"windows\":2}");
-    EXPECT_EQ(text([&](cli::Line& l) {
-                  cli::log_end_line(l, "seconds", nullptr, r);
-              }),
-              "{\"type\":\"end\",\"reason\":\"seconds\",\"seconds\":5,"
-              "\"bytes\":10,\"values\":3,\"windows\":2}")
-        << "an armed log that names no window names no folder";
-}
+

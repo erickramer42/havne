@@ -1,5 +1,3 @@
-// File/layer: tests/test_recording_import_support.h | GoogleTest, Qt6 Core, bridge tier
-// Testing: BRIDGE: the helpers of test_recording_import*.cpp (test_bridge)
 
 #pragma once
 
@@ -28,8 +26,6 @@
 #include "test_paths.h"
 
 namespace {
-
-// Runs the GUI thread's events until done() or ms pass; done()'s answer
 inline bool waitUntil(const std::function<bool()>& done, int ms = 10000)
 {
     QElapsedTimer t;
@@ -50,7 +46,6 @@ inline QUrl fileUrl(const QString& path)
     return QUrl::fromLocalFile(path);
 }
 
-// A file of the test's own, its text as given
 inline QString write(const QTemporaryDir& dir, const char* name,
               const QByteArray& text)
 {
@@ -61,7 +56,6 @@ inline QString write(const QTemporaryDir& dir, const char* name,
     return path;
 }
 
-// An import run to its end: its result, and how often busy changed
 struct Imported {
     QVariantMap result;
     int busyChanges = 0;
@@ -106,7 +100,6 @@ inline QStringList entries(const QString& folder)
                                   QDir::Name);
 }
 
-// A guess run to its end
 inline QVariantMap guessed(RecordingImport& im, const QUrl& file,
                     const QString& unit = {})
 {
@@ -136,5 +129,4 @@ inline QString text(const QString& path)
     EXPECT_TRUE(f.open(QIODevice::ReadOnly));
     return QString::fromUtf8(f.readAll()).remove(QLatin1Char('\r'));
 }
-
 } // namespace

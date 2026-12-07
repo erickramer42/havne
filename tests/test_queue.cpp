@@ -1,11 +1,3 @@
-// File/layer: tests/test_queue.cpp | GTest, UNIT tier, headless CI job
-// Testing: UNIT: QueueTest (test_core)
-//
-// The pull queue (ecuio/queue.h, ADR-0053 section 4 and its appendix
-// "the pull queue as built"). Most cases feed a session that never
-// starts through ecuio_session_dispatch_callbacks, as RecorderTest does,
-// so every entry and drop is exact; the close cases run a mock:// worker
-// and readers on threads of their own, for the sanitizers to watch.
 
 #include <gtest/gtest.h>
 
@@ -30,11 +22,8 @@ extern "C" {
 }
 
 namespace {
-
 using Clock = std::chrono::steady_clock;
 
-/* The cases' profile: a number on 0x100 and two on 0x102 (one frame,
- * two values), a text on 0x101 */
 ecuio_signal_def_t kDefs[4];
 ecuio_signal_set_t kSet;
 constexpr uint32_t kNumberId = 0x100;
@@ -80,7 +69,6 @@ void register_profile()
     done = true;
 }
 
-/* A session never started, its frames fed by hand */
 struct Fed {
     ecuio_session_t* session = nullptr;
     explicit Fed(const char* uri = "mock://queue?profile=queue-test")
@@ -104,7 +92,6 @@ struct Fed {
     }
 };
 
-/* A queue closed at the end of the scope */
 struct Queue {
     ecuio_queue_t* q = nullptr;
     ~Queue() { ecuio_queue_close(q); }
@@ -136,7 +123,6 @@ struct Values {
     }
 };
 
-/* What a values callback saw, entry by entry */
 struct Seen {
     uint64_t t;
     uint32_t id;
@@ -168,7 +154,6 @@ int64_t ms_since(Clock::time_point t)
                                                                  t)
         .count();
 }
-
 } // namespace
 
 TEST(QueueTest, ALongTextIsCutAndSaysSo)
@@ -177,7 +162,6 @@ TEST(QueueTest, ALongTextIsCutAndSaysSo)
     Queue q, one;
     ASSERT_EQ(ecuio_queue_open(fed.session, ECUIO_QUEUE_VALUES, 8, &q.q),
               ECUIO_OK);
-    /* One slot, so each value lands where the last one was */
     ASSERT_EQ(ecuio_queue_open(fed.session, ECUIO_QUEUE_VALUES, 1, &one.q),
               ECUIO_OK);
     const std::string fits(127, 'A');
@@ -229,7 +213,6 @@ TEST(QueueTest, RefusalsSayWhichArgument)
               ECUIO_ERR_INVALID_ARGUMENT);
     EXPECT_EQ(q, nullptr);
 
-    /* The ceilings themselves open, and the session takes four */
     Queue a, b, c, d;
     ASSERT_EQ(ecuio_queue_open(fed.session, ECUIO_QUEUE_FRAMES,
                                ECUIO_QUEUE_MAX_FRAMES, &a.q),
@@ -288,8 +271,6 @@ TEST(QueueTest, AStartedOrClosedSessionTakesNoQueue)
     ecuio_session_destroy(s);
 }
 
-/* The queue closing on one thread while a read waits on another: the
- * read returns before the queue is freed */
 TEST(QueueTest, AQueueClosingEndsAReadOnAnotherThread)
 {
     Fed fed;
@@ -306,17 +287,13 @@ TEST(QueueTest, AQueueClosingEndsAReadOnAnotherThread)
     });
     ASSERT_TRUE(
         wait_for([&] { return ecuio_queue_test_waiting(q) == 1; }, 5000));
-    ecuio_queue_close(q); /* returns once the read has */
+    ecuio_queue_close(q);
     reader.join();
     EXPECT_EQ(rc.load(), ECUIO_ERR_SESSION_CLOSED);
     EXPECT_LT(waited.load(), 5000);
-    fed.dispatch(0x100, "after", 1); /* the session carries on without it */
+    fed.dispatch(0x100, "after", 1);
 }
 
-/* Closed while the worker copies into it: the worker never reaches the
- * freed queue (the sanitizers' case), and the session carries on. The
- * replay fixture at full speed, looping, so the worker copies almost
- * all the time */
 TEST(QueueTest, AQueueClosesUnderARunningWorker)
 {
     const std::string fixture =
@@ -346,7 +323,6 @@ TEST(QueueTest, AQueueClosesUnderARunningWorker)
     ecuio_session_destroy(s);
 }
 
-/* Two readers split one queue: each entry once, each reader's in order */
 TEST(QueueTest, TwoReadersSplitTheEntries)
 {
     Fed fed;
@@ -380,17 +356,13 @@ TEST(QueueTest, TwoReadersSplitTheEntries)
     EXPECT_EQ(all.size(), kFrames);
 }
 
-/* The stream's end (queue.h): a replay's last pass ends its queues */
 namespace {
-
 std::string fixture_uri(const std::string& query)
 {
     return "replay://" + std::string(ECUIO_REPLAY_FIXTURES) +
            "/2026-10-25-engine-start?profile=obd2&speed=max" + query;
 }
 
-/* Reads a queue until a read isn't ECUIO_OK, each waiting up to 10 s;
- * the entries taken. last_ms: how long that last read took */
 constexpr uint32_t kDrainWaitMs = 10000;
 
 template <typename Reader>
@@ -416,12 +388,7 @@ uint64_t drain(Reader& r, ecuio_queue_t* q, ecuio_status_t* last,
     return total;
 }
 
-/* A read waiting when the end comes returns then, not at its timeout. A
- * reader that keeps up with the replay waits for its next frame, so the
- * end finds it waiting; a read that starts after the end returns at once
- * either way */
 constexpr int64_t kEndWakeMs = kDrainWaitMs / 2;
-
 } // namespace
 
 TEST(QueueTest, AReplaysLastFrameEndsItsQueues)
@@ -461,15 +428,11 @@ TEST(QueueTest, AReplaysLastFrameEndsItsQueues)
     EXPECT_STREQ(ecuio_status_string(ECUIO_ERR_STREAM_ENDED),
                  "the stream has ended");
 
-    /* The end stays the answer once the session closes too */
     EXPECT_EQ(ecuio_session_close(s), ECUIO_OK);
     EXPECT_EQ(rf.read(frames.q, 1000), ECUIO_ERR_STREAM_ENDED);
     ecuio_session_destroy(s);
 }
 
-/* A replay whose faults drop frames still ends: the frames never sent
- * don't hold the end back. A looping replay never ends: its queues end
- * only at the close, as a live transport's do */
 TEST(QueueTest, AReplayThatDropsFramesEndsAndALoopingOneOnlyAtTheClose)
 {
     {

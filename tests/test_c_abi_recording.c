@@ -2,30 +2,6 @@
  * Testing: UNIT: the recorder and the recording reader, compile and link, run as c_abi and c_abi_shared
  */
 
-#include "ecuio/conditions.h"
-#include "ecuio/queue.h"
-#include "ecuio/obdb.h"
-#include "ecuio/recording.h"
-#include "ecuio/internal.h"
-#include "ecuio/surrogate_protocol.h"
-#include "ecuio/j2534_surrogate.h"
-#include "ecuio/j2534.h"
-#include "ecuio/stream.h"
-#include "ecuio/serial.h"
-#include "ecuio/plugin.h"
-#include "ecuio/vin.h"
-#include "ecuio/sim.h"
-#include "ecuio/socketcan.h"
-#include "ecuio/profile.h"
-#include "ecuio/signal_sets.h"
-#include "ecuio/signals.h"
-#include "ecuio/core.h"
-#include "ecuio/version.h"
-
-#include <stddef.h>
-#include <stdio.h>
-#include <string.h>
-
 #include "test_c_abi_parts.h"
 
 int c_abi_recording(void)
@@ -83,7 +59,7 @@ int c_abi_recording(void)
         INTERNAL(ecuio_recorder_test_syncs(NULL), 0) != 0) {
         return 1;
     }
-    /* The reader (ADR-0049 section 5): its layout and its NULL refusals */
+    /* The reader (ADR-0049): its layout and its NULL refusals */
     memset(&reading_find, 0, sizeof reading_find);
     memset(&reading_rules, 0, sizeof reading_rules);
     if (sizeof(ecuio_recording_info_t) != 96 ||

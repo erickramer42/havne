@@ -384,11 +384,12 @@ TestCase {
         compare(SessionLabel.address(data.from), data.to)
     }
 
-    readonly property var pluginNames: ({ "plugin.daily.base": "Daily driver extras" })
+    readonly property var pluginNames: ({ "plugin.daily.base": "Daily driver extras", "vehicle.set": "Project car" })
 
     function test_reads_data() {
         return [
             { tag: "vehicle then plugin", profile: "plugin.daily.base", vehicle: "Project car", reads: "Project car · Daily driver extras" },
+            { tag: "merged set named as the vehicle", profile: "plugin.daily.base", vehicle: "Daily driver extras", reads: "Daily driver extras" },
             { tag: "no vehicle", profile: "plugin.daily.base", vehicle: "", reads: "Daily driver extras" },
             { tag: "toString", profile: "toString", vehicle: "Project car", reads: "" },
             { tag: "constructor", profile: "constructor", vehicle: "", reads: "" },

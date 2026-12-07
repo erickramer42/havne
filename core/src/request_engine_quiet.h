@@ -1,7 +1,7 @@
 // File/layer: core/src/request_engine_quiet.h | internal, not ABI-exported;
 //             a part of the request engine, included by
 //             request_engine.h, whose description covers it
-// A quiet module (ADR-0065's appendix of 2026-11-21): one that has stopped
+// A quiet module (ADR-0065): one that has stopped
 // answering is asked one row at a time on a backoff while another module
 // answers, so its silence costs the others no wait on every lap.
 // C++17, Qt-free, no platform headers.
@@ -284,7 +284,7 @@ inline void ecuio_engine_quiet_heard(ecuio_request_engine* e, uint32_t c,
     ecuio_engine_forget_ran_out(e, c);
     const bool lapsed = ch.session_step == ECUIO_SESSION_STATE_ENTERED &&
                         silent_us >= ECUIO_ENGINE_S3_US;
-    if (ch.session_asked != 0 &&
+    if (ch.session_asked != 0 && !ch.handed &&
         (ch.session_step == ECUIO_SESSION_STATE_UNANSWERED || lapsed)) {
         if (lapsed) {
             ecuio_engine_count16(ch.session_lost); /* as rescan counts it */

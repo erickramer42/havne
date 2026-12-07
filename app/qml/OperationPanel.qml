@@ -8,17 +8,24 @@ Rectangle {
     id: root
     property var plan: ({})
     property string kind: ""
+    readonly property bool writes: kind !== "dump" || (plan && plan.writes === true)
     property var lines: []
     property var copies: []
     property var runState: ({})
     property bool running: false
+    property bool spent: false
     property bool fileOffered: true
     property string note: ""
     property string pickedFile: ""
+    property string pickedLabel: ""
     signal startChosen(var ask)
     signal cancelChosen()
     signal closeChosen()
     signal fileWanted()
+
+    onPlanChanged: { pickedLabel = ""; clearCausedBox.checked = false; ownRestoreBox.checked = false }
+    onKindChanged: { pickedLabel = ""; clearCausedBox.checked = false; ownRestoreBox.checked = false }
+    onRunningChanged: if (running) { clearCausedBox.checked = false; ownRestoreBox.checked = false }
 
     readonly property var sources: {
         const out = []
@@ -26,13 +33,13 @@ Rectangle {
             if (c.copy && parseInt(c.ecu, 16) === parseInt(plan.ecu ?? "0", 16))
                 out.push({ key: "copy", name: c.name, label: c.name })
         }
-        if (kind === "flash")
-            out.push({ key: "own", name: "", label: qsTr("No copy: I keep my own restore, so every sector is written") })
         if (kind === "restore" && fileOffered)
             out.push({ key: "file", name: "", label: qsTr("A file...") })
         return out
     }
-    readonly property bool needsSource: kind === "flash" || kind === "restore"
+    readonly property var ownRestoreLine: kind === "flash" ? lines.find(l => l.key === "own-restore") ?? null : null
+    readonly property var causedLine: lines.find(l => l.key === "clear-caused") ?? null
+    readonly property bool needsSource: kind === "restore"
     readonly property var source: sourceBox.currentIndex >= 0 && sourceBox.currentIndex < sources.length
                                   ? sources[sourceBox.currentIndex] : null
     readonly property bool sourceReady: !needsSource || (source !== null
@@ -55,14 +62,17 @@ Rectangle {
         default: return qsTr("Recover ECU %1: %2").arg(plan.ecu ?? "").arg(name)
         }
     }
+    function clearAnswers() {
+        spent = false
+        parkedBox.checked = false
+        batteryBox.checked = false
+    }
     function ask() {
         const a = { index: plan.index, kind: kind, parked: parkedBox.checked,
-                    battery: batteryBox.checked, confirmed: true }
-        if (kind === "flash") {
-            a.own = source.key === "own"
-            if (source.key === "copy")
-                a.copy = source.name
-        } else if (kind === "restore") {
+                    battery: batteryBox.checked, clearCaused: root.causedLine !== null && clearCausedBox.checked,
+                    ownRestore: root.ownRestoreLine !== null && ownRestoreBox.checked,
+                    confirmed: true }
+        if (kind === "restore") {
             if (source.key === "file") {
                 a.kind = "restore_file"
                 a.image = pickedFile
@@ -102,7 +112,7 @@ Rectangle {
             color: Theme.text
         }
         Repeater {
-            model: root.lines
+            model: root.lines.filter(l => l.key !== "clear-caused" && l.key !== "own-restore")
             Label {
                 id: line
                 required property var modelData
@@ -123,7 +133,7 @@ Rectangle {
                 textFormat: Text.PlainText
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
-                text: root.kind === "flash" ? qsTr("The module's current copy, from Backups") : qsTr("What to write back")
+                text: qsTr("What to write back")
                 color: Theme.textDim
                 font.pixelSize: Theme.fontCaption
             }
@@ -133,7 +143,13 @@ Rectangle {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 model: root.sources.map(s => s.label)
+                onModelChanged: Qt.callLater(() => {
+                    const i = root.pickedLabel === "" ? -1 : model.indexOf(root.pickedLabel)
+                    if (i >= 0)
+                        currentIndex = i
+                })
                 onActivated: {
+                    root.pickedLabel = currentText
                     if (root.sources[currentIndex].key === "file")
                         root.fileWanted()
                 }
@@ -152,7 +168,7 @@ Rectangle {
         ThemedCheckBox {
             id: parkedBox
             objectName: "operationParked"
-            visible: !root.running
+            visible: !root.running && root.writes
             Layout.fillWidth: true
             text: qsTr("The vehicle is parked, its engine off and the ignition on")
         }
@@ -163,6 +179,29 @@ Rectangle {
             Layout.fillWidth: true
             text: qsTr("A battery support unit holds the voltage")
         }
+        ThemedCheckBox {
+            id: ownRestoreBox
+            objectName: "operationOwnRestore"
+            visible: !root.running && root.ownRestoreLine !== null
+            Layout.fillWidth: true
+            text: qsTr("I hold my own restore of this module")
+        }
+        Label {
+            textFormat: Text.PlainText
+            objectName: "operationOwnRestoreNote"
+            visible: ownRestoreBox.visible
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            text: root.ownRestoreLine?.words ?? ""
+            color: Theme.text
+        }
+        ThemedCheckBox {
+            id: clearCausedBox
+            objectName: "operationClearCaused"
+            visible: !root.running && root.causedLine !== null
+            Layout.fillWidth: true
+            text: root.causedLine?.words ?? ""
+        }
         Label {
             textFormat: Text.PlainText
             objectName: "operationProgress"
@@ -171,6 +210,21 @@ Rectangle {
             wrapMode: Text.Wrap
             text: root.running ? root.progressText() : ""
             color: Theme.text
+        }
+        Repeater {
+            objectName: "operationWarnings"
+            model: root.runState.warnings ?? []
+            Label {
+                required property string modelData
+                required property int index
+                objectName: "operationWarning_" + index
+                textFormat: Text.PlainText
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                wrapMode: Text.Wrap
+                text: modelData
+                color: Theme.warning
+            }
         }
         Label {
             textFormat: Text.PlainText
@@ -190,8 +244,8 @@ Rectangle {
                 visible: !root.running
                 highlighted: true
                 text: root.primaryWords()
-                enabled: parkedBox.checked && root.sourceReady
-                onClicked: root.startChosen(root.ask())
+                enabled: (parkedBox.checked || !root.writes) && root.sourceReady && !root.spent
+                onClicked: { root.spent = true; root.startChosen(root.ask()) }
             }
             ThemedButton {
                 objectName: "operationCancel"

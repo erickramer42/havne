@@ -128,7 +128,7 @@ inline void identity_line(Line& l, const ecuio_channel_identity_t& id,
     l.ch('}');
 }
 
-// Whether the vehicle's VIN (the first channel's, ADR-0027 section 3) is
+// Whether the vehicle's VIN (the first channel's, ADR-0027) is
 // in and isn't the one written last (seen, "" for none), which it then
 // becomes: once per new VIN a session, ahead of the identity line
 inline bool vehicle_due(const ecuio_channel_identity_t& id,

@@ -62,6 +62,13 @@ constexpr DumpWarning kDumpWarnings[] = {
     {ECUIO_OPERATION_CHECK_IDENT_UNCHECKED, "ident_unchecked"},
     {ECUIO_OPERATION_CHECK_IDENT_MATCHED, "ident_matched"},
     {ECUIO_OPERATION_CHECK_OWN_RESTORE, "own_restore"},
+    {ECUIO_OPERATION_CHECK_CODES_CAUSED, "codes_caused"},
+    {ECUIO_OPERATION_CHECK_CODES_LEFT, "codes_left"},
+    {ECUIO_OPERATION_CHECK_CODES_UNREAD, "codes_unread"},
+    {ECUIO_OPERATION_CHECK_NOT_RESTARTED, "not_restarted"},
+    {ECUIO_OPERATION_CHECK_NOT_PARKED, "not_parked"},
+    {ECUIO_OPERATION_CHECK_MOVING, "moving"},
+    {ECUIO_OPERATION_CHECK_NO_BATTERY_SUPPORT, "no_battery_support"},
 };
 
 constexpr char kPastFloorWords[] =
@@ -104,7 +111,7 @@ inline std::string dump_warning_words(uint32_t bit,
         return "an identifier went unanswered after the module's session "
                "was left";
     case ECUIO_OPERATION_CHECK_NOT_HELD_AWAKE:
-        return "this computer may sleep during the read: keep it awake";
+        return "this computer may sleep during the run: keep it awake";
     case ECUIO_OPERATION_CHECK_ON_BATTERY:
         return "this computer is on battery: keep it on mains power";
     case ECUIO_OPERATION_CHECK_DFI_CLAIMED: {
@@ -126,8 +133,26 @@ inline std::string dump_warning_words(uint32_t bit,
     case ECUIO_OPERATION_CHECK_IDENT_MATCHED:
         return "the module's identification matches the image's";
     case ECUIO_OPERATION_CHECK_OWN_RESTORE:
-        return "no copy covers the flash and you hold your own restore: "
-               "every sector is written";
+        return "you hold your own restore: every sector is written";
+    case ECUIO_OPERATION_CHECK_CODES_CAUSED:
+        return "the run set new trouble codes: the end names them";
+    case ECUIO_OPERATION_CHECK_CODES_LEFT:
+        return "a trouble code the run set is still stored: clear it, or "
+               "turn the ignition off and on and read the codes again";
+    case ECUIO_OPERATION_CHECK_CODES_UNREAD:
+        return "a module's codes couldn't be read after the run";
+    case ECUIO_OPERATION_CHECK_NOT_RESTARTED:
+        return "the module didn't restart after its closing routine: turn "
+               "the ignition off and on, then read the codes";
+    case ECUIO_OPERATION_CHECK_NOT_PARKED:
+        return "the vehicle was not said to be parked: park it, ignition on, "
+               "engine off by the key";
+    case ECUIO_OPERATION_CHECK_MOVING:
+        return "the vehicle is moving (" + std::to_string(s.kmh) + " km/h)" +
+               (write ? "" : ": a dump belongs on a parked vehicle");
+    case ECUIO_OPERATION_CHECK_NO_BATTERY_SUPPORT:
+        return "no battery support was confirmed: connect a charger in its "
+               "power-supply mode";
     default:
         return "";
     }
@@ -161,11 +186,11 @@ struct RecoveryFlag {
 };
 
 constexpr RecoveryFlag kRecoveryFlags[] = {
-    {ECUIO_RECOVERY_COPY_PINNED, "copy_pinned"},
     {ECUIO_RECOVERY_NOTHING_ERASED, "nothing_erased"},
     {ECUIO_RECOVERY_RESTORE, "restore"},
     {ECUIO_RECOVERY_RESTORE_RAW, "restore_raw"},
     {ECUIO_RECOVERY_OWN_RESTORE, "own_restore"},
+    {ECUIO_RECOVERY_FILE_AT_HAND, "file_at_hand"},
 };
 
 enum class WriteKind { flash, restore, restore_raw, recover };

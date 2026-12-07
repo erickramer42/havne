@@ -1,101 +1,7 @@
-// File/layer: tests/test_obd2_sim_ecu.cpp | GTest, UNIT tier, headless, all
-//             platforms (pure data + decoder + request engine: no
-//             transport)
-// Testing: UNIT (test_obd2): this file's suites
 
-#include "case_rows.h"
 #include "test_obd2_support.h"
 
 namespace {
-
-/* A list reply's DTCs, after checking its count */
-std::vector<std::string> dtcs(const std::vector<uint8_t>& reply)
-{
-    std::vector<std::string> out;
-    if (reply.size() < 2 || reply.size() != 2u + 2u * reply[1]) {
-        ADD_FAILURE() << "a list reply of " << reply.size() << " bytes";
-        return out;
-    }
-    for (size_t i = 2; i + 1 < reply.size(); i += 2) {
-        out.push_back(dtc(reply[i], reply[i + 1]));
-    }
-    return out;
-}
-
-using Codes = std::vector<std::string>;
-
-CASE_ROWS(clear_empties, DiagnosticsFx);
-
-CASE_ROW(clear_empties, the_dtc_lists_and_the_mil_before_a_clear, fixture)
-{
-    const Bytes stored = ecu({0x03});
-    ASSERT_EQ(stored.size(), 8u);
-    EXPECT_EQ(stored[0], 0x43);
-    EXPECT_EQ(dtcs(stored), (Codes{"P0301", "P0420", "U0100"}));
-    const Bytes pending = ecu({0x07});
-    ASSERT_FALSE(pending.empty());
-    EXPECT_EQ(pending[0], 0x47);
-    EXPECT_EQ(dtcs(pending), (Codes{"P0171", "C0035", "B1001"}));
-    const Bytes permanent = ecu({0x0A});
-    ASSERT_FALSE(permanent.empty());
-    EXPECT_EQ(permanent[0], 0x4A);
-    EXPECT_EQ(dtcs(permanent), (Codes{"P0420"}));
-
-    EXPECT_EQ(ecu({0x01, 0x01}), (Bytes{0x41, 0x01, 0x83, 0x07, 0xE5, 0x00}))
-        << "MIL on, 3 DTCs; every monitor complete";
-    EXPECT_EQ(ecu({0x01, 0x41}), (Bytes{0x41, 0x41, 0x00, 0x07, 0xE5, 0x00}));
-    EXPECT_EQ(ecu({0x01, 0x21}), (Bytes{0x41, 0x21, 0x00, 0x2A}));
-    EXPECT_EQ(ecu({0x01, 0x30}), (Bytes{0x41, 0x30, 20}));
-    EXPECT_EQ(ecu({0x01, 0x31}), (Bytes{0x41, 0x31, 0x04, 0xD2}));
-    EXPECT_EQ(ecu({0x01, 0x4D}), (Bytes{0x41, 0x4D, 0x00, 0x3C}));
-    EXPECT_EQ(ecu({0x01, 0x4E}), (Bytes{0x41, 0x4E, 0x0B, 0xB8}));
-}
-
-CASE_ROW(clear_empties, a_clear_empties_the_lists_and_resets_the_monitors,
-         fixture)
-{
-    EXPECT_EQ(ecu({0x04}), (Bytes{0x44}));
-    EXPECT_EQ(fake_ecu::diagnostics().clears.load(), 1u);
-    EXPECT_EQ(ecu({0x03}), (Bytes{0x43, 0x00}));
-    EXPECT_EQ(ecu({0x07}), (Bytes{0x47, 0x00}));
-    EXPECT_EQ(dtcs(ecu({0x0A})), (Codes{"P0420"}));
-    EXPECT_EQ(ecu({0x01, 0x01}), (Bytes{0x41, 0x01, 0x00, 0x07, 0xE5, 0xE5}))
-        << "MIL off; C's monitors incomplete";
-    EXPECT_EQ(ecu({0x01, 0x41}), (Bytes{0x41, 0x41, 0x00, 0x07, 0xE5, 0xE5}));
-    EXPECT_EQ(ecu({0x01, 0x21}), (Bytes{0x41, 0x21, 0x00, 0x00}));
-    EXPECT_EQ(ecu({0x01, 0x30}), (Bytes{0x41, 0x30, 0x00}));
-    EXPECT_EQ(ecu({0x01, 0x31}), (Bytes{0x41, 0x31, 0x00, 0x00}));
-    EXPECT_EQ(ecu({0x01, 0x4D}), (Bytes{0x41, 0x4D, 0x00, 0x00}));
-    EXPECT_EQ(ecu({0x01, 0x4E}), (Bytes{0x41, 0x4E, 0x00, 0x00}));
-    EXPECT_EQ(ecu({0x02, 0x00, 0x00}),
-              (Bytes{0x42, 0x00, 0x00, 0x40, 0x00, 0x00, 0x00}));
-    EXPECT_EQ(ecu({0x02, 0x02, 0x00}), (Bytes{0x42, 0x02, 0x00, 0x00, 0x00}))
-        << "J1979: 00 00 when no freeze frame is stored";
-    EXPECT_EQ(ecu({0x02, 0x0C, 0x00}), (Bytes{0x7F, 0x02, 0x12}));
-    EXPECT_EQ(ecu({0x01, 0x0C}), (Bytes{0x41, 0x0C, 0x1F, 0x40}))
-        << "live data stays";
-}
-
-CASE_ROW(clear_empties, a_refused_clear_changes_nothing, fixture)
-{
-    fake_ecu::diagnostics().clear_nrc = 0x22; /* conditionsNotCorrect */
-    EXPECT_EQ(ecu({0x04}), (Bytes{0x7F, 0x04, 0x22}));
-    EXPECT_FALSE(fake_ecu::diagnostics().cleared.load());
-    EXPECT_EQ(fake_ecu::diagnostics().clears.load(), 0u);
-    EXPECT_EQ(dtcs(ecu({0x03})).size(), 3u);
-}
-
-} // namespace
-
-TEST(FakeEcuTest, AClearEmptiesTheListsAndResetsTheMonitors)
-{
-    CASE_ROWS_RUN(clear_empties);
-}
-
-/* ---------- the simulated ECU's answers (ADR-0046) ---------- */
-
-namespace {
-
 ecuio_sim_ecu sim_of(ecuio_sim_values values)
 {
     ecuio_sim_ecu e;
@@ -105,7 +11,6 @@ ecuio_sim_ecu sim_of(ecuio_sim_values values)
     return e;
 }
 
-/* A Service 01 reply decoded by the obd2 def id */
 double drive_value(const std::vector<uint8_t>& reply, uint16_t id)
 {
     const ecuio_signal_def_t* d = find_def(ecuio_obd2_signal_set(), id);
@@ -117,7 +22,6 @@ double drive_value(const std::vector<uint8_t>& reply, uint16_t id)
     EXPECT_EQ(decode(d, f, &v), ECUIO_DECODE_OK) << id;
     return v;
 }
-
 } // namespace
 
 TEST(SimEcuTest, DriveValuesAreTheDriveCyclesThroughTheObd2Defs)
@@ -369,7 +273,6 @@ TEST(SimEcuTest, TheUrisKeysAndRefusals)
             << bad;
         EXPECT_NE(why[0], '\0') << bad;
     }
-    // replay://: an absolute path, its own keys
 #ifdef _WIN32
     const std::string abs = "C:/recordings/run 1";
 #else
@@ -412,13 +315,11 @@ TEST(SimEcuTest, TheUrisKeysAndRefusals)
             << bad;
         EXPECT_NE(why[0], '\0') << bad;
     }
-    // and mock:// never takes replay's key
     EXPECT_EQ(ecuio_sim_parse_uri("mock://sim?loop=1", &c, why, sizeof why),
               ecuio_sim_uri_result::bad);
 }
 
 namespace {
-
 std::vector<uint8_t> module_ask(std::initializer_list<uint8_t> req,
                                 bool functional = false)
 {
@@ -428,10 +329,7 @@ std::vector<uint8_t> module_ask(std::initializer_list<uint8_t> req,
         q.data(), static_cast<uint32_t>(q.size()), functional, out);
     return std::vector<uint8_t>(out, out + n);
 }
-
 } // namespace
-
-/* ---------- Diagnostic sessions (ADR-0060) ---------- */
 
 TEST(SimEcuTest, TheSecondModuleAnswersItsOwnDidsAndRefusesTheRest)
 {
@@ -508,11 +406,11 @@ TEST(SimEcuTest, TheSecondModuleAnswersItsOwnDidsAndRefusesTheRest)
         f.pending = 3;
         ecuio_sim_counts e, m;
         const uint8_t pid[2] = {0x01, 0x0C};
-        const uint8_t bitmap[2] = {0x01, 0x20};
+        const uint8_t bitmap[4] = {0x01, 0x0C, 0x00, 0x40};
         const uint8_t did[3] = {0x22, 0xD1, 0x00};
         std::vector<ecuio_sim_fate> engine, module;
         for (int i = 0; i < 3; ++i) {
-            EXPECT_EQ(ecuio_sim_next_fate(f, e, bitmap, 2, 6),
+            EXPECT_EQ(ecuio_sim_next_fate(f, e, bitmap, 4, 14),
                       ecuio_sim_fate::intact);
             engine.push_back(ecuio_sim_next_fate(f, e, pid, 2, 4));
         }

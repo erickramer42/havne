@@ -1,21 +1,7 @@
-// File/layer: tests/test_condition_session.cpp | test_core, Qt-free, C++17
-// Testing: UNIT: ConditionSessionTest (test_core)
-//
-// Conditions attached to a session (ADR-0063 sections 3 and 6): the
-// attach and its swap, the states, the callback's place after the values
-// callback, the pull queue's third kind, link terms. Most cases never
-// start the session and feed it frames through
-// ecuio_session_dispatch_callbacks and link changes through
-// ecuio_session_dispatch_link, so each case is the worker and every time
-// is its own; the swap under a running worker, the recorder and the
-// replay run the mock for real. A mock session judges no link: the link
-// cases set session.h's judges_link as a transport's attach does.
 
 #include "test_condition_session_support.h"
 
 namespace {
-
-/* ecuio_session_test_after_conditions_handover for a scope */
 struct AfterHandover {
     AfterHandover(void (*hook)(void*), void* user)
     {
@@ -28,7 +14,6 @@ struct AfterHandover {
     AfterHandover(const AfterHandover&) = delete;
     AfterHandover& operator=(const AfterHandover&) = delete;
 };
-
 } // namespace
 
 TEST(ConditionSessionTest, AnAttachBindsTheSetAndPublishesItsStates)
@@ -61,7 +46,6 @@ TEST(ConditionSessionTest, AnAttachBindsTheSetAndPublishesItsStates)
     EXPECT_EQ(st[3].why, ECUIO_CONDITION_WHY_NO_SIGNAL)
         << "the mock's id, on obd2";
 
-    /* The serial ports' contract: all counted, the first capacity copied */
     ecuio_condition_state_t two[2];
     std::memset(two, 0x5A, sizeof two);
     EXPECT_EQ(ecuio_session_get_condition_states(s.s, two, 1, &count),
@@ -71,7 +55,6 @@ TEST(ConditionSessionTest, AnAttachBindsTheSetAndPublishesItsStates)
     EXPECT_EQ(two[1].generation, 0x5A5A5A5Au)
         << "past the capacity is untouched";
 
-    /* A frame changes the one it judges */
     engine_speed(s.s, 1, 3500);
     st = states_of(s.s);
     EXPECT_EQ(st[0].state, ECUIO_CONDITION_ON);
@@ -81,13 +64,11 @@ TEST(ConditionSessionTest, AnAttachBindsTheSetAndPublishesItsStates)
     EXPECT_EQ(st[0].value, 3500.0);
     EXPECT_EQ(st[1].flags, ECUIO_CONDITION_UNAVAILABLE);
 
-    /* A NULL set takes the conditions away, and is a generation too */
     EXPECT_EQ(ecuio_session_set_conditions(s.s, nullptr, nullptr), ECUIO_OK);
     EXPECT_EQ(states_of(s.s).size(), size_t{0});
     ASSERT_EQ(attach(s.s, condition(0, rpm(R"("above":3000)"))), ECUIO_OK);
     EXPECT_EQ(states_of(s.s)[0].generation, 3u);
 
-    /* Refusals leave what is attached alone */
     EXPECT_EQ(ecuio_session_set_conditions(nullptr, nullptr, nullptr),
               ECUIO_ERR_NULL_ARGUMENT);
     EXPECT_EQ(ecuio_session_get_condition_states(nullptr, nullptr, 0, &count),
@@ -110,12 +91,10 @@ TEST(ConditionSessionTest, AnAttachBindsTheSetAndPublishesItsStates)
     ecuio_signal_file_free(file);
     EXPECT_EQ(states_of(s.s)[0].generation, 3u);
 
-    /* After the close the states still read; a new set is refused */
     EXPECT_EQ(ecuio_session_close(s.s), ECUIO_OK);
     EXPECT_EQ(attach(s.s, condition(0, rpm(R"("above":1)"))),
               ECUIO_ERR_SESSION_CLOSED);
     EXPECT_EQ(states_of(s.s).size(), size_t{1});
-    /* A callback isn't taken after the close; taking one away still is */
     Seen seen;
     EXPECT_EQ(ecuio_register_conditions_callback(s.s, on_conditions, &seen),
               ECUIO_ERR_SESSION_CLOSED);
@@ -142,11 +121,8 @@ TEST(ConditionSessionTest, AFramesEventsFollowItsValuesInOneCall)
     EXPECT_EQ(seen.text(), "frame 1000000\nvalues 1000000\n"
                            "events [1000000 g1 c0 off t0 v3500] "
                            "[1000000 g1 c1 on fired t0 v3500]");
-    /* A frame with nothing for the conditions: no call */
     reply(s.s, 1.5, 0x0D, 50);
     EXPECT_EQ(seen.text(), "frame 1500000\nvalues 1500000");
-    /* A deadline's event comes after the values of the frame that
-     * settled it, stamped earlier than them, with that frame's own */
     engine_speed(s.s, 5.5, 9500);
     EXPECT_EQ(seen.text(), "frame 5500000\nvalues 5500000\n"
                            "events [2000000 g1 c0 on fired t0 v3500] "
@@ -154,8 +130,6 @@ TEST(ConditionSessionTest, AFramesEventsFollowItsValuesInOneCall)
                            "[4000000 g1 c1 on stale t0 v3500] "
                            "[5500000 g1 c0 on t0 v9500] "
                            "[5500000 g1 c1 off t0 v9500]");
-    /* A frame that decodes nothing still settles what is due: engine
-     * speed's 4.5 s gap bounds its sample at 13.5 s, to 19 s */
     static ecuio_frame_t other;
     std::memset(&other, 0, sizeof other);
     other.arbitration_id = 0x123;
@@ -207,7 +181,6 @@ TEST(ConditionSessionTest, AConditionsQueueTakesEachEvent)
               ECUIO_OK);
     EXPECT_EQ(count, 0u);
     EXPECT_EQ(dropped, 0u);
-    /* The kind is the queue's own */
     ecuio_frame_t* frame_out = nullptr;
     static ecuio_frame_t one_frame;
     frame_out = &one_frame;
@@ -236,7 +209,6 @@ TEST(ConditionSessionTest, AConditionsQueueTakesEachEvent)
     EXPECT_EQ(event_text(got[1]), "2000000 g1 c0 on fired t0 v3500");
     EXPECT_EQ(got[1].reserved, 0u);
 
-    /* A full queue drops its oldest and counts it */
     for (int i = 0; i < 5; ++i) {
         engine_speed(s.s, 3 + i, i % 2 == 0 ? 100 : 3500);
     }
@@ -247,7 +219,6 @@ TEST(ConditionSessionTest, AConditionsQueueTakesEachEvent)
     EXPECT_EQ(event_text(got[0]), "5000000 g1 c0 off t0 v100");
     EXPECT_EQ(event_text(got[2]), "7000000 g1 c0 off t0 v100");
 
-    /* What waits at the close is still read, then the queue has ended */
     engine_speed(s.s, 9, 3500);
     EXPECT_EQ(ecuio_session_close(s.s), ECUIO_OK);
     ASSERT_EQ(ecuio_queue_read_conditions(q, got, 8, &count, &dropped, 0),
@@ -259,13 +230,11 @@ TEST(ConditionSessionTest, AConditionsQueueTakesEachEvent)
     ecuio_queue_close(frames);
 }
 
-/* Fuel pressure (PID 0A), which the mock under obd2 lists unsupported */
 std::string fuel_pressure()
 {
     return R"({"signal":["obd2.pid_0a"],"unit":"kPa","above":1})";
 }
 
-/* The states once the running session has marked condition 0, within 5 s */
 std::vector<ecuio_condition_state_t> marked(ecuio_session_t* s)
 {
     std::vector<ecuio_condition_state_t> st;
@@ -281,27 +250,6 @@ std::vector<ecuio_condition_state_t> marked(ecuio_session_t* s)
     return st;
 }
 
-bool not_received(const ecuio_condition_state_t& st)
-{
-    return st.flags == ECUIO_CONDITION_UNAVAILABLE &&
-           st.why == ECUIO_CONDITION_WHY_NOT_RECEIVED;
-}
-
-/* Timing advance (PID 0E), which the demo car never sends and the test
- * can still feed */
-std::string timing_advance()
-{
-    return R"({"signal":["obd2.pid_0e"],"unit":"\u00b0","above":30})";
-}
-
-/* An all with a term on a signal the session doesn't get can't turn ON,
- * whatever its other terms read: marked while engine speed reads below
- * its level (OFF), above it (the join unjudged) and below again. A sample
- * of the disclaimed signal itself, with no event (the all stays OFF),
- * ends it: the worker publishes a first sample whether or not it changes
- * a state. */
-
-/* ecuio_session_test_after_dispatch_takes for a scope */
 struct AfterTakes {
     AfterTakes(void (*hook)(void*), void* user)
     {
@@ -312,7 +260,6 @@ struct AfterTakes {
     AfterTakes& operator=(const AfterTakes&) = delete;
 };
 
-/* Attaches a set whose condition 0 reads fuel pressure, once */
 struct AttachFuel {
     ecuio_session_t* s = nullptr;
     ecuio_status_t status = ECUIO_ERR_INVALID_ARGUMENT;
@@ -327,8 +274,6 @@ struct AttachFuel {
     }
 };
 
-/* The worker may take a set and judge a frame before the attach has
- * returned: the states that frame changed are the ones read afterward */
 TEST(ConditionSessionTest, AFrameJudgedBeforeTheAttachReturnsShowsInTheStates)
 {
     Session s("mock://x?profile=obd2");
@@ -360,8 +305,6 @@ TEST(ConditionSessionTest, AFrameJudgedBeforeTheAttachReturnsShowsInTheStates)
     EXPECT_EQ(states[1].flags, 0u) << "judged, so no longer stale";
     EXPECT_EQ(states[1].generation, 1u);
 
-    /* The same for a set that replaces one: the frame is judged by the
-     * new set, and the states are its own */
     {
         const AfterHandover hook(
             [](void* user) {

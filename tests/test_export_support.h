@@ -1,5 +1,3 @@
-// File/layer: tests/test_export_support.h | test_core, Qt-free, C++17
-// Testing: UNIT: the helpers of test_export*.cpp (test_core)
 
 #pragma once
 
@@ -31,51 +29,22 @@
 #include "recording_set.h"
 #include "scrub.h"
 #include "sha256.h"
+#include "temp_folder.h"
 #include "temp_name.h"
 
-/* test_core.cpp's, around tests/new_counter.h (included there alone) */
 unsigned long news_on_this_thread();
 void fail_new_on_this_thread(unsigned long n);
 
 namespace fs = std::filesystem;
 
 namespace {
-
-/* The simulated ECU's VIN, the fixtures' made-up form */
 const char* const kVin = "ZZZFAKE11M0000001";
 
-// ---- the export ----
-
-struct Folder {
-    fs::path path;
-    Folder()
-    {
-        const char* tmp = std::getenv("TEMP");
-        if (tmp == nullptr) {
-            tmp = std::getenv("TMPDIR");
-        }
-        path =
-            fs::path(tmp != nullptr ? tmp : "/tmp") / temp_name("ecuio-export");
-        std::error_code ec;
-        fs::remove_all(path, ec);
-        fs::create_directories(path / "rec", ec);
-    }
-    ~Folder()
+struct Folder : TempFolder {
+    Folder() : TempFolder("ecuio-export")
     {
         std::error_code ec;
-        fs::remove_all(path, ec);
-    }
-    Folder(const Folder&) = delete;
-    Folder& operator=(const Folder&) = delete;
-
-    std::string utf8(const std::string& name) const
-    {
-        return (path / name).generic_u8string();
-    }
-    void write(const std::string& name, const std::string& text) const
-    {
-        std::ofstream f(path / name, std::ios::binary | std::ios::trunc);
-        f << text;
+        std::filesystem::create_directories(path / "rec", ec);
     }
 };
 
@@ -97,7 +66,6 @@ inline std::string events_log()
            "\n";
 }
 
-/* A frames.csv row */
 inline std::string row(uint64_t t, uint32_t id, uint32_t flags,
                 const std::vector<uint8_t>& data)
 {
@@ -117,7 +85,6 @@ inline std::string row(uint64_t t, uint32_t id, uint32_t flags,
 inline std::vector<uint8_t> text_bytes(std::initializer_list<uint8_t> head,
                                 const std::string& text)
 {
-    /* sized once: GCC 15's -Warray-bounds misreads an insert here */
     std::vector<uint8_t> v(head.size() + text.size());
     std::copy(head.begin(), head.end(), v.begin());
     std::copy(text.begin(), text.end(),
@@ -127,8 +94,6 @@ inline std::vector<uint8_t> text_bytes(std::initializer_list<uint8_t> head,
 
 const uint32_t kWhole = ECUIO_FRAME_FLAG_REASSEMBLED;
 
-/* A recording folder of frames.csv rows, with events.log (header lines
- * in place of its profile line when given) */
 inline void recording(const Folder& f, const std::string& rows,
                const std::string& signals = "", const std::string& header = "")
 {
@@ -143,8 +108,6 @@ inline void recording(const Folder& f, const std::string& rows,
         f.write("rec/signals.csv", "host_us,signal,value,unit\n" + signals);
     }
 }
-
-// The pcapng reader: little-endian blocks, as the export writes them
 
 struct Packet {
     uint64_t ts = 0;
@@ -164,7 +127,7 @@ struct Packet {
 };
 
 struct Pcap {
-    std::string why; /* empty when it read */
+    std::string why;
     std::string comment;
     std::string application;
     uint16_t linktype = 0;
@@ -321,16 +284,12 @@ struct Exported {
     }
 };
 
-/* Neither the file nor its partial copy */
 inline void expect_no_file(const Folder& f, const std::string& name = "out.pcapng")
 {
     EXPECT_FALSE(fs::exists(f.path / name));
     EXPECT_FALSE(partial_left(f.path, name));
 }
 
-// ---- the CSV export: signals.csv's values as samples ----
-
-/* The long form (ECUIO_CSV_LONG), a row a value */
 struct CsvExported {
     ecuio_status_t rc = ECUIO_ERR_NOT_IMPLEMENTED;
     ecuio_export_report_t report{};
@@ -357,8 +316,6 @@ struct CsvExported {
     }
 };
 
-/* The wide form (ECUIO_CSV_WIDE, the default): the columns named, or
- * none for the header's focus line or every number signal */
 struct WideExported {
     ecuio_status_t rc = ECUIO_ERR_NOT_IMPLEMENTED;
     ecuio_export_report_t report{};
@@ -390,18 +347,14 @@ struct WideExported {
     }
 };
 
-/* The byte order mark a user CSV starts with */
 inline const char* const kBom = "\xEF\xBB\xBF";
 
-/* A user CSV without its byte order mark, which it must start with */
 inline std::string unbommed(const std::string& bytes)
 {
     EXPECT_EQ(bytes.substr(0, 3), kBom) << "no byte order mark";
     return bytes.compare(0, 3, kBom) == 0 ? bytes.substr(3) : bytes;
 }
 
-/* A wide file's lines, the byte order mark and the CRLFs checked and
- * dropped */
 inline std::vector<std::string> wide_lines(const std::string& all)
 {
     const std::string bytes = unbommed(all);
@@ -421,8 +374,6 @@ inline std::vector<std::string> wide_lines(const std::string& all)
     return out;
 }
 
-/* Three signals polled in turn every 100 ms, from 100 ms: RPM, Speed,
- * Throttle, the throttle to one decimal; sweeps sweeps of them */
 inline std::string polled_rows(int sweeps, int from_ms = 100)
 {
     std::string s;
@@ -484,16 +435,10 @@ const char* const kColumns =
     "columns  local time, seconds since the recording started (host_us / "
     "1e6 in the CSV files), kind, text\n";
 
-/* A message an adapter delivered whole, longer than a frame: one row */
 const std::vector<uint8_t> kWholeReply = {0x41, 0x0C, 0x1A, 0xF8, 0x0D,
                                           0x32, 0x05, 0x5A, 0x04, 0x80};
-/* Twelve bytes with no FD flag, which no CAN frame carries */
 const std::vector<uint8_t> kTwelve = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
 
-/* A recording with every file the export knows and one it doesn't: an
- * ELM327 session through the app begun after start (a focus and the
- * link's state on the header), a VIN reply in its frames and its
- * values, a marker, reply timing and a file of the user's */
 inline void whole_recording(const Folder& f)
 {
     f.write("rec/events.log",
@@ -554,7 +499,7 @@ inline std::string export_line(const char* kind, uint64_t frames, uint64_t ident
         "segments of messages that couldn't be reassembled, 0 of messages "
         "holding a VIN-shaped token); signals.csv "
         "%llu values (left out: 0 of identification signals, %llu of text "
-        "signals); markers.csv %llu markers, their labels as typed; "
+        "signals); markers.csv %llu markers, their labels %s; "
         "events.log %llu lines left out (the caller's notes, its other "
         "lines and lines of a kind the export doesn't know); other files "
         "left out: %u\n",
@@ -563,6 +508,10 @@ inline std::string export_line(const char* kind, uint64_t frames, uint64_t ident
         static_cast<unsigned long long>(values),
         static_cast<unsigned long long>(text),
         static_cast<unsigned long long>(markers),
+        std::strncmp(kind, "a raw", 5) == 0
+            ? "as typed"
+            : "as typed but for VIN-shaped tokens, masked (masks.txt counts "
+              "them)",
         static_cast<unsigned long long>(lines), others);
     return b;
 }
@@ -583,8 +532,6 @@ const char* const kHead =
     "caller  Havne 0.5.1\n"
     "caller  vehicle  <vehicle>\n";
 
-// ---- frames in memory (ecuio_scrub_frames) ----
-
 struct Mem {
     uint64_t t = 0;
     uint32_t id = 0;
@@ -595,8 +542,8 @@ struct Mem {
 struct Source {
     std::vector<Mem> frames;
     size_t calls = 0;
-    size_t cancel_at = SIZE_MAX; /* the call that cancels */
-    uint16_t length_past = 0;    /* a data_length to give frame 0 instead */
+    size_t cancel_at = SIZE_MAX;
+    uint16_t length_past = 0;
 };
 
 inline int give(void* user, size_t index, ecuio_frame_t* out)
@@ -636,7 +583,6 @@ inline std::vector<uint8_t> none_kept(size_t n)
     return std::vector<uint8_t>(n, 0);
 }
 
-/* frames.csv rows of frames in memory */
 inline std::string rows_of(const std::vector<Mem>& frames)
 {
     std::string rows;
@@ -646,9 +592,6 @@ inline std::string rows_of(const std::vector<Mem>& frames)
     return rows;
 }
 
-// ---- a cancel (ecuio_export_with) ----
-
-/* Counts its asks and stops the export at the stop_at-th (0: never) */
 struct Asks {
     unsigned long count = 0;
     unsigned long stop_at = 0;
@@ -661,9 +604,6 @@ inline int ask(void* user)
     return a->stop_at != 0 && a->count >= a->stop_at ? 1 : 0;
 }
 
-/* The export's kinds: the pcapng, the long and the wide CSV, the folder,
- * each with the asks whole_recording gives it: one as each pass and each
- * file of a copy begins, its files too short for one as rows are read */
 struct Kind {
     const char* name;
     uint32_t format;
@@ -675,8 +615,6 @@ const Kind kKinds[] = {{"pcapng", ECUIO_EXPORT_PCAPNG, 0, 3},
                        {"wide", ECUIO_EXPORT_CSV, ECUIO_CSV_WIDE, 4},
                        {"folder", ECUIO_EXPORT_FOLDER, 0, 13}};
 
-/* f's recording exported as k to <name>, through ecuio_export_with when
- * asks is given, else ecuio_export */
 inline ecuio_status_t export_as(const Folder& f, const Kind& k,
                          const std::string& name, Asks* asks,
                          ecuio_export_report_t* report = nullptr)
@@ -692,7 +630,6 @@ inline ecuio_status_t export_as(const Folder& f, const Kind& k,
                            : ecuio_export(&o, report);
 }
 
-/* f's recording sized as the wide CSV at a sweep and a 250 ms grid */
 inline ecuio_status_t estimate_of(const Folder& f, Asks* asks,
                            ecuio_export_estimate_t* out)
 {
@@ -705,5 +642,4 @@ inline ecuio_status_t estimate_of(const Folder& f, Asks* asks,
                ? ecuio_export_estimate_with(&o, intervals, 2, ask, asks, out)
                : ecuio_export_estimate(&o, intervals, 2, out);
 }
-
 } // namespace

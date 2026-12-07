@@ -8,11 +8,12 @@
 # time and never coverage. Only the full run counts as a verify for a PR.
 #
 #   python3 scripts/verify_scope.py classify < paths      one path per line
-#   python3 scripts/verify_scope.py ci < paths            core=yes|no for CI
+#   python3 scripts/verify_scope.py ci < paths            core=, tidy=, build=yes|no for CI
+#   python3 scripts/verify_scope.py own < paths           own_<group>=yes|no for CI
 #   python3 scripts/verify_scope.py suite Bridge,Qml,c_abi
 #   python3 scripts/verify_scope.py selftest
 #
-# classify prints plan=full|areas|qml|none, reason=, tidy=yes|no and tidy_why=,
+# classify prints plan=full|areas|qml|scripts|none, reason=, tidy=yes|no and tidy_why=,
 # and for plan=areas also regex= (the ctest -R that runs the areas' suites) and
 # cross=yes|no (whether the x86 steps apply). Areas are the table below: a
 # path in core/src, cli/, app/, a test file or one of the public headers named
@@ -20,6 +21,11 @@
 # doesn't name, a header added later among them, takes the full run. plan=qml
 # also prints a regex= when every QML path is a tests/qml test file or kit:
 # the QmlTest of each file that is, or derives from, a changed one.
+# plan=scripts is a change of docs and of files that have their own self-test
+# (a scripts/*.py that tests/CMakeLists.txt registers with a selftest argument,
+# and the workflow files, which docs_only.py and this script read): no build,
+# no x86 steps, and the regex= runs those self-tests alone. Any other path
+# beside them takes the full run.
 # suite prints the regex, then one line per name: the name, a tab and that
 # name's own regex, which verify.sh uses to refuse a name matching nothing.
 
@@ -32,8 +38,10 @@ FULL = "full"
 QML = "qml"
 NONE = "none"
 AREAS = "areas"
+SCRIPTS = "scripts"
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 RANK = {NONE: 0, QML: 1, AREAS: 2, FULL: 3}
+WORKFLOW_SCRIPTS = ("scripts/docs_only.py", "scripts/verify_scope.py")
 
 CPP = (".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx", ".inc")
 TIDY_CONFIG = (".clang-tidy", ".github/clang-tidy-requirements.txt")
@@ -221,8 +229,21 @@ def group_of(name):
 def qml_files(root, word):
     """The QmlTest names (file stems) whose file mentions word"""
     d = os.path.join(root, "tests", "qml")
+    kits = {fn[:-4]: read(root, "tests/qml/" + fn) for fn in os.listdir(d) if fn.endswith("Kit.qml")}
+
+    def text(fn):
+        own = read(root, "tests/qml/" + fn)
+        seen, todo, out = set(), [own], [own]
+        while todo:
+            cur = todo.pop()
+            for n, t in kits.items():
+                if n not in seen and re.search(r"\b" + n + r"\s*\{", cur):
+                    seen.add(n)
+                    out.append(t)
+                    todo.append(t)
+        return "".join(out)
     return sorted(fn[4:-4] for fn in os.listdir(d) if fn.startswith("tst_") and fn.endswith(".qml")
-                  and word.lower() in read(root, "tests/qml/" + fn).lower())
+                  and word.lower() in text(fn).lower())
 
 
 def areas_regex(root, specs):
@@ -283,6 +304,32 @@ def qml_tests_named(root, paths):
     return sorted(stems)
 
 
+def script_tests(root):
+    """{scripts/<file>: the test names that run its selftest}, from tests/CMakeLists.txt"""
+    found = {}
+    text = read(root, "tests/CMakeLists.txt")
+    for name, body in re.findall(r"add_test\(\s*NAME\s+(\S+)(.*?)\)", text, re.S):
+        if re.search(r"\bselftest\b", body):
+            for script in re.findall(r"scripts/([\w.]+\.py)", body):
+                found.setdefault("scripts/" + script, []).append(name)
+    return found
+
+
+def scripts_regex(root, paths):
+    """The ctest -R regex of the self-tests of paths, or None when any path has none"""
+    tests = script_tests(root)
+    names = set()
+    for p in paths:
+        if p.startswith(".github/workflows/") and p.endswith((".yml", ".yaml")):
+            got = [n for s in WORKFLOW_SCRIPTS for n in tests.get(s, [])]
+        else:
+            got = tests.get(p)
+        if not got:
+            return None
+        names.update(got)
+    return "^(" + "|".join(re.escape(n) for n in sorted(names)) + ")$"
+
+
 def plural(count, noun):
     return f"{count} {noun}" if count == 1 else f"{count} {noun}s"
 
@@ -295,6 +342,13 @@ def plan(paths, root=None):
     worst = max(kinds, key=RANK.get)
     if worst == NONE:
         return NONE, "only docs and markdown changed (" + plural(len(paths), "file") + ")", "", False
+    try:
+        own = scripts_regex(root or ROOT, [p for p, k in zip(paths, kinds) if k != NONE])
+    except OSError:
+        own = None
+    if own:
+        return SCRIPTS, "only docs, scripts and workflows with their own self-tests changed (" \
+            + plural(len(paths), "file") + ")", own, False
     if worst == QML:
         reason = "only QML changed, or QML and docs (" + plural(len(paths), "file") + ")"
         try:
@@ -345,6 +399,8 @@ def tidy(paths):
 
 def ci_core(paths):
     """(yes|no, reason): whether a change can reach CI's Qt-free jobs"""
+    if not paths:
+        return "yes", "no changed path to judge"
     for p in paths:
         kind = classify_path(p)
         if kind in (NONE, QML):
@@ -353,6 +409,47 @@ def ci_core(paths):
         if is_build_file(p) or spec is None or not set(spec["groups"]) <= {"bridge", "qml"}:
             return "yes", p + " can reach core's jobs"
     return "no", "only the app, its tests, QML and docs changed"
+
+
+CI_FILES = (".github/workflows/ci.yml", "scripts/verify_scope.py")
+
+
+def ci_tidy(paths):
+    """yes|no: whether clang-tidy has an input (the file-length ratchet runs in scope)"""
+    if not paths or any(p in CI_FILES for p in paths):
+        return "yes"
+    return tidy(paths)[0]
+
+
+def ci_build(paths):
+    """yes|no: whether the app's build and ctest have anything to build or run; the
+    libFuzzer harnesses are built by the fuzz job alone"""
+    if not paths or any(p in CI_FILES or is_build_file(p) or not p.startswith("fuzz/") for p in paths):
+        return "yes"
+    return "no"
+
+
+OWN_TABLE = [
+    ("load", r"tests/bench_bridge|app/bridge"),
+    ("cross", r"surrogate/|core/src/(j2534_|surrogate_log_names\.h)|core/include/ecuio/(j2534|surrogate_protocol)"
+              r"|core/include/|tests/\w*j2534|scripts/verify\.sh$"),
+    ("fuzz", r"fuzz/|core/include/"),
+    ("packages", r"packaging/"),
+]
+
+
+def ci_own(paths):
+    """{group: yes|no}: whether a change touches the files of a job a plain PR skips"""
+    out = {}
+    for group, pattern in OWN_TABLE:
+        hit = any(
+            (is_build_file(p) and not p.startswith(("docs/", "tests/")))
+            or p in CI_FILES
+            or re.match(pattern, p)
+            for p in paths
+        )
+        out[group] = "yes" if hit else "no"
+    return out
 
 
 def classify_text(text, root=None):
@@ -364,7 +461,7 @@ def classify_text(text, root=None):
     extra = ""
     if kind == AREAS:
         extra = f"regex={regex}\ncross={'yes' if cross else 'no'}\n"
-    elif kind == QML and regex:
+    elif kind in (QML, SCRIPTS) and regex:
         extra = f"regex={regex}\n"
     return f"plan={kind}\nreason={reason}\n{extra}tidy={applies}\ntidy_why={why}\n"
 
@@ -416,9 +513,45 @@ def selftest():
         (["core/src/sim.cpp", "app/qml/Main.qml"], "yes"),
         (["tests/test_core.cpp"], "yes"),
         ([".github/workflows/ci.yml"], "yes"),
-        ([], "no"),
+        ([], "yes"),
     ]:
         check(f"ci {paths}", ci_core(paths)[0], want)
+    for paths, tidy_want, build_want in [
+        (["app/qml/Main.qml"], "no", "yes"),
+        (["python/havne/_session.py", "tests/test_python.py"], "no", "yes"),
+        (["scripts/verify.sh", "README.md"], "no", "yes"),
+        (["core/src/sim.cpp"], "yes", "yes"),
+        (["tests/CMakeLists.txt"], "yes", "yes"),
+        (["fuzz/fuzz_vin.cpp"], "yes", "no"),
+        (["fuzz/seeds.py"], "no", "no"),
+        (["fuzz/CMakeLists.txt"], "yes", "yes"),
+        (["fuzz/seeds.py", "core/src/sim.cpp"], "yes", "yes"),
+        ([".github/workflows/ci.yml"], "yes", "yes"),
+        (["scripts/verify_scope.py"], "yes", "yes"),
+        ([], "yes", "yes"),
+    ]:
+        check(f"ci tidy {paths}", ci_tidy(paths), tidy_want)
+        check(f"ci build {paths}", ci_build(paths), build_want)
+    none = dict(load="no", cross="no", fuzz="no", packages="no")
+    everything = {group: "yes" for group in none}
+    for paths, want in [
+        (["app/qml/Main.qml", "docs/ci.md"], none),
+        (["surrogate/main.cpp"], {**none, "cross": "yes"}),
+        (["core/src/j2534_loader.cpp"], {**none, "cross": "yes"}),
+        (["fuzz/fuzz_vin.cpp"], {**none, "fuzz": "yes"}),
+        (["core/include/ecuio/ecuio.h"], {**none, "cross": "yes", "fuzz": "yes"}),
+        (["packaging/linux/make-appimage.sh"], {**none, "packages": "yes"}),
+        (["packaging/windows/installer.nsi"], {**none, "packages": "yes"}),
+        (["app/ios/Info.plist.in"], none),
+        (["app/bridge_files.cpp"], {**none, "load": "yes"}),
+        (["tests/bench_bridge.cpp"], {**none, "load": "yes"}),
+        (["app/qml/Main.qml", "tests/test_bridge_session.cpp"], none),
+        (["CMakeLists.txt"], everything),
+        ([".github/workflows/ci.yml"], everything),
+        (["tests/CMakeLists.txt"], none),
+        ([], none),
+    ]:
+        check(f"own {paths}", ci_own(paths), want)
     for path, want in [
         ("docs/testing.md", NONE),
         ("docs/bench-sessions/2026-10-20/wire.log", NONE),
@@ -554,8 +687,16 @@ def selftest():
     check("one QML test file runs its own test", (kind, regex, cross), (QML, r"^QmlTest\.(" + some[4:-4] + ")$", False))
     check("a QML test is anchored", bool(re.search(regex, "QmlTest." + some[4:-4] + "_more")), False)
     kit = "PhoneKit"
-    users = sorted(fn[4:-4] for fn in os.listdir(tests_dir) if fn.startswith("tst_")
-                   and re.search(r"\b" + kit + r"\s*\{", read(root, "tests/qml/" + fn)))
+    files = {fn: read(root, "tests/qml/" + fn) for fn in os.listdir(tests_dir)}
+    derived, todo = {kit}, [kit]
+    while todo:
+        k = todo.pop()
+        for fn, text in files.items():
+            if fn.endswith("Kit.qml") and fn[:-4] not in derived and re.search(r"\b" + k + r"\s*\{", text):
+                derived.add(fn[:-4])
+                todo.append(fn[:-4])
+    users = sorted(fn[4:-4] for fn, text in files.items() if fn.startswith("tst_")
+                   and any(re.search(r"\b" + k + r"\s*\{", text) for k in derived))
     check("a kit runs the files that derive from it", plan(["tests/qml/" + kit + ".qml"], root)[2],
           r"^QmlTest\.(" + "|".join(users) + ")$")
     with tempfile.TemporaryDirectory() as tmp:
@@ -566,6 +707,11 @@ def selftest():
             with open(os.path.join(tmp, "tests", "qml", fn), "w", encoding="utf-8") as f:
                 f.write(text)
         check("a kit reaches a kit's files", qml_tests_named(tmp, ["tests/qml/AKit.qml"]), ["one", "two"])
+        with open(os.path.join(tmp, "tests", "qml", "AKit.qml"), "w", encoding="utf-8") as f:
+            f.write("TestCase { property string w: 'deepword'; BKit {} }")
+        check("a word in a nested kit reaches the test, cycles end", qml_files(tmp, "deepword"), ["one", "two"])
+        with open(os.path.join(tmp, "tests", "qml", "AKit.qml"), "w", encoding="utf-8") as f:
+            f.write("TestCase {}")
         check("a test file alone", qml_tests_named(tmp, ["tests/qml/tst_three.qml"]), ["three"])
         check("a kit nobody derives from", qml_tests_named(tmp, ["tests/qml/tst_three.qml", "tests/qml/BKit.qml"]),
               ["one", "three"])
@@ -576,6 +722,50 @@ def selftest():
     check("a QML test and docs", plan(["docs/a.md", "tests/qml/" + some], root)[0], QML)
     check("the text names the regex", classify_text("tests/qml/" + some + "\n", root).split("\n")[2],
           "regex=" + r"^QmlTest\." + "(" + some[4:-4] + ")$")
+
+    def own(*paths):
+        kind, _, regex, cross = plan(list(paths), root)
+        return kind, regex, cross
+
+    kind, regex, cross = own("scripts/docs_only.py")
+    check("a script with a self-test is scripts without cross", (kind, cross), (SCRIPTS, False))
+    check("a script runs its own self-test", bool(re.search(regex, "DocsOnlyTest.SelfTest")), True)
+    check("a script skips the others", any(re.search(regex, n) for n in
+          ["VerifyScopeTest.SelfTest", "CoreTest.x", "BridgeTest.x", "QmlTest.home", "DocsOnlyTest.SelfTestMore"]), False)
+    check("scripts and docs", own("docs/a.md", "scripts/verify_scope.py", "README.md")[:1], (SCRIPTS,))
+    check("two scripts run both self-tests", all(re.search(own("scripts/api_check.py", "scripts/abi_report.py")[1], n)
+          for n in ["ApiCheckTest.SelfTest", "AbiReportTest.SelfTest"]), True)
+    kind, regex, cross = own(".github/workflows/ci.yml", ".github/workflows/release.yaml")
+    check("workflows run the scripts that read them", (kind, cross, bool(re.search(regex, "DocsOnlyTest.SelfTest")),
+          bool(re.search(regex, "VerifyScopeTest.SelfTest")), bool(re.search(regex, "ApiCheckTest.SelfTest"))),
+          (SCRIPTS, False, True, True, False))
+    check("a workflow beside a script", own(".github/workflows/ci.yml", "scripts/tidy_cache.py")[0], SCRIPTS)
+    check("a workflow's other files are full", own(".github/workflows/notes.txt")[0], FULL)
+    check("a script with no self-test is full", own("scripts/verify.sh")[0], FULL)
+    check("a script nobody registers is full", own("scripts/not_registered.py")[0], FULL)
+    check("one script without a self-test makes it full", own("scripts/docs_only.py", "scripts/not_registered.py")[0], FULL)
+    check("a script beside C++ is full", own("scripts/docs_only.py", "core/src/sim.cpp")[0], FULL)
+    check("a script beside a build file is full", own("scripts/docs_only.py", "cli/CMakeLists.txt")[0], FULL)
+    check("a script beside QML is full", own("scripts/docs_only.py", "app/qml/A.qml")[0], FULL)
+    check("a script beside a test source is full", own("scripts/docs_only.py", "tests/test_core.cpp")[0], FULL)
+    check("a script's reason", plan(["scripts/docs_only.py"], root)[1],
+          "only docs, scripts and workflows with their own self-tests changed (1 file)")
+    check("the text names the regex", classify_text("scripts/docs_only.py\n", root).split("\n")[2],
+          r"regex=^(DocsOnlyTest\.SelfTest)$")
+    with tempfile.TemporaryDirectory() as tmp:
+        os.makedirs(os.path.join(tmp, "tests"))
+        with open(os.path.join(tmp, "tests", "CMakeLists.txt"), "w", encoding="utf-8") as f:
+            f.write("add_test(NAME ATest.SelfTest\n    COMMAND ${P} ${S}/scripts/a.py selftest)\n"
+                    "add_test(NAME BTest.SelfTest COMMAND ${P} ${S}/scripts/b.py -I --selftest)\n"
+                    "add_test(NAME BTest.Check COMMAND ${P} ${S}/scripts/b.py check)\n"
+                    "add_test(NAME CTest.Two COMMAND ${P} ${S}/scripts/c.py selftest)\n"
+                    "add_test(NAME CTest.Three COMMAND ${P} ${S}/scripts/c.py selftest)\n")
+        check("the self-tests come from the CMake file", script_tests(tmp),
+              {"scripts/a.py": ["ATest.SelfTest"], "scripts/b.py": ["BTest.SelfTest"],
+               "scripts/c.py": ["CTest.Two", "CTest.Three"]})
+        check("a regex names each test once", scripts_regex(tmp, ["scripts/c.py", "scripts/c.py", "scripts/a.py"]),
+              r"^(ATest\.SelfTest|CTest\.Three|CTest\.Two)$")
+        check("a path with none has no regex", scripts_regex(tmp, ["scripts/a.py", "scripts/z.py"]), None)
 
     for paths, want in [
         (["docs/a.md"], "no"),
@@ -644,7 +834,13 @@ def main(argv):
         data = sys.stdin.buffer.read().decode("utf-8", "replace")
         paths = [line.rstrip("\r") for line in data.split("\n") if line.rstrip("\r")]
         core, why = ci_core(paths)
-        sys.stdout.write(f"core={core}\nreason={why}\n")
+        sys.stdout.write(f"core={core}\nreason={why}\ntidy={ci_tidy(paths)}\nbuild={ci_build(paths)}\n")
+        return 0
+    if command == "own" and len(argv) == 2:
+        data = sys.stdin.buffer.read().decode("utf-8", "replace")
+        paths = [line.rstrip("\r") for line in data.split("\n") if line.rstrip("\r")]
+        for group, value in ci_own(paths).items():
+            sys.stdout.write(f"own_{group}={value}\n")
         return 0
     if command == "suite" and len(argv) == 3:
         try:
@@ -656,7 +852,7 @@ def main(argv):
         for name, one in each:
             print(f"{name}\t{one}")
         return 0
-    print("usage: verify_scope.py classify | ci | suite <names> | selftest", file=sys.stderr)
+    print("usage: verify_scope.py classify | ci | own | suite <names> | selftest", file=sys.stderr)
     return 2
 
 

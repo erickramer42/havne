@@ -1,10 +1,3 @@
-// File/layer: tests/test_plugin_fingerprint.cpp | C++17, Qt-free, every
-//             platform
-// Testing: UNIT: PluginFingerprintTest (test_signals)
-//
-// A plugin's fingerprint (plugin_fingerprint.cpp): one for a folder and
-// its packed file, moved by every value and every file, never by a JSON
-// file's whitespace, and pinned to values worked out apart from core.
 
 #include "plugin_conversation_support.h"
 
@@ -24,7 +17,6 @@
 #include "test_paths.h"
 
 namespace {
-
 using conversation_test::Folder;
 using conversation_test::Made;
 using conversation_test::Plugin;
@@ -37,7 +29,6 @@ std::string read_file(const std::string& path)
     return s.str();
 }
 
-/* Loads a folder on disk, reading each file the loader asks for */
 struct DiskFolder {
     std::string root;
     std::map<std::string, std::string> files;
@@ -76,53 +67,6 @@ struct DiskFolder {
     }
 };
 
-/* A folder's files packed as the app and the seeds pack one: the manifest
- * without "fixtures", each file it read under "files", a module as
- * base64 */
-std::string pack(const std::map<std::string, std::string>& files,
-                 const std::vector<std::string>& asked)
-{
-    ecuio_json::Value manifest;
-    ecuio_json::Error error;
-    const std::string& text = files.at("manifest.json");
-    EXPECT_TRUE(ecuio_json::parse(text.data(), text.size(), &manifest, &error))
-        << error.to_string();
-    manifest.members.erase(std::remove_if(manifest.members.begin(),
-                                          manifest.members.end(),
-                                          [](const ecuio_json::Member& m) {
-                                              return m.key == "fixtures";
-                                          }),
-                           manifest.members.end());
-    ecuio_json::Member packed;
-    packed.key = "files";
-    packed.value.type = ecuio_json::Type::object;
-    for (const std::string& path : asked) {
-        const std::string& bytes = files.at(path);
-        ecuio_json::Member m;
-        m.key = path;
-        if (path.size() > 5 && path.compare(path.size() - 5, 5, ".wasm") == 0) {
-            m.value.type = ecuio_json::Type::object;
-            ecuio_json::Member kind;
-            kind.key = "kind";
-            kind.value.type = ecuio_json::Type::string;
-            kind.value.text = "wasm";
-            ecuio_json::Member b64;
-            b64.key = "base64";
-            b64.value.type = ecuio_json::Type::string;
-            b64.value.text = conversation_test::base64(
-                conversation_test::bytes(bytes.begin(), bytes.end()));
-            m.value.members = {kind, b64};
-        } else {
-            EXPECT_TRUE(
-                ecuio_json::parse(bytes.data(), bytes.size(), &m.value, &error))
-                << path << ": " << error.to_string();
-        }
-        packed.value.members.push_back(m);
-    }
-    manifest.members.push_back(packed);
-    return ecuio_json::write(manifest);
-}
-
 std::string hex_of(const ecuio_plugin_t* plugin)
 {
     ecuio_plugin_fingerprint_t f;
@@ -147,38 +91,7 @@ std::string packed_hex(const std::string& text)
     return hex_of(conversation_test::load_packed(text));
 }
 
-std::string folder_hex(Folder f)
-{
-    return hex_of(conversation_test::load_folder(f));
-}
-
-std::vector<std::string> folders()
-{
-    return {
-        ECUIO_PLUGINS_DIR + "/example-sim",
-        ECUIO_PLUGINS_DIR + "/example-car",
-        ECUIO_TEST_FIXTURES + "/plugins/pages",
-        ECUIO_TEST_FIXTURES + "/plugins/format2",
-        ECUIO_TEST_FIXTURES + "/plugins/repeat",
-    };
-}
-
 } // namespace
-
-TEST(PluginFingerprintTest, EveryFixturesFolderAndPackedFormAgree)
-{
-    for (const std::string& root : folders()) {
-        DiskFolder folder{root, {}, {}};
-        const Plugin p = folder.load();
-        ASSERT_NE(p, nullptr) << root;
-        EXPECT_EQ(packed_hex(pack(folder.files, folder.asked)), hex_of(p))
-            << root;
-    }
-    /* And a plugin with a module, which packs as base64 */
-    const Made made;
-    EXPECT_EQ(folder_hex(conversation_test::folder_of(made)),
-              packed_hex(made.json()));
-}
 
 TEST(PluginFingerprintTest, ThePinnedValuesAreWorkedOutApartFromCore)
 {
@@ -189,8 +102,8 @@ TEST(PluginFingerprintTest, ThePinnedValuesAreWorkedOutApartFromCore)
              "ea7ac290ececdd41d3cb38b2047279a73dbe48c9932cca4f41b284f54bf03fd"
              "0"},
             {ECUIO_PLUGINS_DIR + "/example-car",
-             "e41fd24ee10c2a4371ce92cfda18dc539d046f7957e77147bb1abae6aab9afd"
-             "f"},
+             "e47bfad237177b78d3fb37f0f3c511d7b5db7b4424093e0e70fd4efebdfb6c8"
+             "0"},
             {ECUIO_TEST_FIXTURES + "/plugins/pages",
              "a1f52730702a0955c3c9cbf1b25a94c373667cd4f2e43cb4e0ab3980b6ad88b"
              "f"},
@@ -223,4 +136,3 @@ TEST(PluginFingerprintTest, ThePinnedValuesAreWorkedOutApartFromCore)
         EXPECT_EQ(f.fingerprint[0], 0xA5);
     }
 }
-

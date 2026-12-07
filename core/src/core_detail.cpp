@@ -56,8 +56,8 @@ void ecuio_detail_set_vendor(const char* call, long status,
     }
     const char* name = ecuio_pt_status_name(status);
     /* A vendor status with no text isn't actionable; the usual causes are
-     * no adapter or another program holding it (the VX answers 34 to both:
-     * docs/bench-sessions/2026-11-02-vehicle.md). The vendor's text goes
+     * no adapter or another program holding it (the VX answers 34 to both).
+     * The vendor's text goes
      * first below. */
     const bool open_hint = name == nullptr && strcmp(call, "PassThruOpen") == 0;
     if (name == nullptr) {

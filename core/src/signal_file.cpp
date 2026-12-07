@@ -176,7 +176,7 @@ std::vector<uint32_t> check_chains(const std::vector<entry>& entries,
  * ID, so what reads that ID (a base program, a layout's cell, a focus)
  * reads the file's, as a plugin variant's later file replaces a signal
  * by key. A file of format 1 or 2 names each signal once; format 3
- * replaces no base def and may repeat a name (ADR-0065 section 9). */
+ * replaces no base def and may repeat a name (ADR-0065). */
 void take_base(const parts& in, const ecuio_signal_set_t* base,
                std::vector<entry>& entries, ecuio_signal_file& f)
 {

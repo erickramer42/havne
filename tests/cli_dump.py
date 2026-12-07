@@ -98,12 +98,18 @@ def sim_run(cli, plain, d, sim_uri, env=(), out="out", identify=False):
 
 
 def saved_case(cli, plain, d):
-    code, rows, err = sim_run(cli, plain, d, "mock://sim?values=parked")
+    settings = os.path.join(d, "settings")
+    os.makedirs(settings)
+    code, rows, err = sim_run(cli, plain, d, "mock://sim?values=parked",
+                              env={"HAVNE_SETTINGS_DIR": settings})
     dumps = of_type(rows, "dump")
     if code != 0 or len(dumps) != 1 or dumps[0].get("end") != "saved" \
             or dumps[0].get("verified") is not True \
             or rows[-1] != {"type": "end", "reason": "saved"}:
         return f"saved: exit {code} {dumps!r} {err!r}"
+    if os.path.exists(os.path.join(settings, "backups")) \
+            or "no flash journal was checked" not in err:
+        return f"saved: the dump made the backups folder {err!r}"
     if [r.get("id") for r in of_type(rows, "operation")] != ["copy"]:
         return f"saved: the plan's line {of_type(rows, 'operation')!r}"
     phases = [p["phase"] for p in of_type(rows, "phase")]
@@ -121,18 +127,17 @@ def refusals_case(cli, plain, kernel, d):
     sim = Emulator(cli, "mock://sim?values=canned", 120)
     try:
         code, out, err = run(cli, dump_args(elm_uri(sim.port), plain, d))
-        if code != 2 or out or "--parked" not in err:
-            return f"not parked: exit {code} {out!r} {err!r}"
-        code, out, err = run(cli, dump_args(elm_uri(sim.port), plain, d,
-                                            ["--parked"]))
         if code != 4 or of_type(rows_of(out), "dump")[0].get("end") != \
                 "engine_running" or kept(d):
-            return f"engine running: exit {code} {out!r} {err!r}"
+            return f"engine running, not parked: exit {code} {out!r} {err!r}"
         code, out, err = run(cli, dump_args(elm_uri(sim.port), kernel, d,
                                             ["--parked"]))
         errors = of_type(rows_of(out), "error")
         if code != 3 or not errors or "J2534" not in err:
             return f"a kernel read on ELM327: exit {code} {out!r} {err!r}"
+        code, out, err = run(cli, dump_args(elm_uri(sim.port), kernel, d))
+        if (code, out) != (2, "") or "give --parked" not in err:
+            return f"a kernel read unparked: exit {code} {out!r} {err!r}"
     finally:
         sim.end()
     return None
@@ -243,6 +248,8 @@ def clear_case(cli, writer, d):
     wire = wire_of(logs)
     if (code != 0 or len(dumps) != 1 or dumps[0].get("end") != "saved"
             or "clear-module" not in lines or "allowed" not in err
+            or "confirm the vehicle is parked" in err
+            or not any(r.get("check") == "not_parked" for r in of_type(rows, "warning"))
             or "run closing  7E8  04  answered" not in wire):
         closing = [x for x in wire.splitlines() if "run closing" in x]
         return f"cleared: exit {code} {dumps!r} {lines!r} {closing!r} {err!r}"
@@ -494,7 +501,7 @@ def chain_case(cli, writer, d):
     lines = [r.get("line") for r in of_type(rows, "confirm")]
     if code != 0 or len(dumps) != 1 or dumps[0].get("end") != "saved" \
             or dumps[0].get("verified") is not True \
-            or "clear-modules" not in lines or "the closing" in err \
+            or "clear-module" not in lines or "the closing" in err \
             or image_of(dumps[0]) != sim_code(8192):
         return f"dump: exit {code} {dumps!r} {lines!r} {err!r}"
     return read_back(cli, dumps[0]["path"])
@@ -535,6 +542,12 @@ def one_mode(case, cli, writer, dll):
         if case == "held":
             return held_case(cli, packages[3], packages[4], d)
         if case == "clear":
+            if os.environ.get("HAVNE_CLI_TEST_SEAMS") != "1":
+                if os.environ.get("ECUIO_SEAMS_REQUIRED") == "1":
+                    return "havne-cli was built without the test seams"
+                print("skipped: havne-cli was built without "
+                      "-DHAVNE_CLI_TEST_SEAMS=ON")
+                return 77
             return clear_case(cli, writer, d)
         cases = {"abort": abort_case, "before": before_case,
                  "late": late_case, "late-out": late_out_case}

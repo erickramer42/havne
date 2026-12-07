@@ -1,11 +1,3 @@
-// File/layer: tests/test_vcan_memory.cpp | test-only, C++17, Qt-free,
-//             Linux only
-// Testing: HARNESS: SimMemoryBusTest (test_vcan)
-//
-// The simulated ECU's memory on the bus (core/src/sim_memory.h through
-// sim_bus.cpp): the case as the tester through the kernel's ISO-TP
-// socket, so a read's segmented reply crosses real frames at the pace
-// cf= sets and an upload meets a reply the bus loses.
 
 #include "ecuio/core.h"
 #include "ecuio/sim.h"
@@ -23,7 +15,6 @@
 #include <vector>
 
 namespace {
-
 using vcan_bus::ask_on;
 using vcan_bus::Fd;
 using vcan_bus::Sim;
@@ -31,7 +22,6 @@ using Bytes = std::vector<uint8_t>;
 
 constexpr uint32_t kBase = ECUIO_SIM_MEMORY_ADDRESS;
 
-/* 23 44 <address> <size> */
 Bytes read_of(uint32_t address, uint32_t size)
 {
     return Bytes{0x23,
@@ -46,7 +36,6 @@ Bytes read_of(uint32_t address, uint32_t size)
                  static_cast<uint8_t>(size)};
 }
 
-/* What the region holds from address on, the default VIN at its place */
 Bytes region(uint32_t address, uint32_t size)
 {
     ecuio_sim_memory m;
@@ -58,8 +47,6 @@ Bytes region(uint32_t address, uint32_t size)
     return want;
 }
 
-/* The extended session entered and level 01 unlocked with the made-up
- * key (the seed reversed, each byte XORed with a letter of HAVNE) */
 void unlock(const Fd& ecu)
 {
     ASSERT_EQ(ask_on(ecu, {0x10, 0x03}).size(), 6u);
@@ -76,8 +63,6 @@ void unlock(const Fd& ecu)
 class SimMemoryBusTest : public vcan_bus::RequireBus
 {};
 
-/* A read held 6 s by its 78s, with or without a functional 3E 80 every
- * 2 s meanwhile: the session after it, as the next read finds it */
 Bytes after_a_long_wait(bool keep)
 {
     Sim sim("mock://sim?values=canned&faults=pending:4&pending_ms=6000:23");
@@ -108,8 +93,6 @@ Bytes after_a_long_wait(bool keep)
     return ask_on(ecu, read_of(kBase, 4));
 }
 
-// S3 runs through a module's 78s: a 3E 80 heard while it is busy holds
-// the session, and the wait alone lets it lapse
 TEST_F(SimMemoryBusTest, AQuietKeepAliveHoldsTheSessionThroughALongWait)
 {
     const Bytes kept = after_a_long_wait(true);
@@ -118,5 +101,4 @@ TEST_F(SimMemoryBusTest, AQuietKeepAliveHoldsTheSessionThroughALongWait)
     EXPECT_EQ(after_a_long_wait(false), (Bytes{0x7F, 0x23, 0x7F}))
         << "out of the session once S3 ran out";
 }
-
 } // namespace

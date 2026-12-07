@@ -1,7 +1,3 @@
-// File/layer: tests/test_obd2_walk.cpp | GTest, UNIT tier, headless, all
-//             platforms (pure data + decoder + request engine: no
-//             transport)
-// Testing: UNIT (test_obd2): this file's suites
 
 #include "test_obd2_support.h"
 
@@ -70,11 +66,6 @@ TEST(RequestEngineTest, TheFirstVehiclesBitmapsDropOnly0x5C)
     }
 }
 
-/* With the probe on, a negative reply drops its request when its code
- * can't change within the session: 0x12 and 0x31 (not supported), 0x33
- * and 0x7F (security access, another session: the engine asks for
- * neither). Any other code leaves it in the rotation: 0x22 (conditions
- * not correct), 0x21 (busy), 0x10, 0x13, 0x14. */
 TEST(RequestEngineTest, NegativeRepliesDropOnAnswersThatLast) {
     const struct {
         uint8_t nrc;
@@ -93,7 +84,7 @@ TEST(RequestEngineTest, NegativeRepliesDropOnAnswersThatLast) {
                   ecuio_engine_add_result::added);
         ASSERT_EQ(ecuio_engine_add(&e, 0, known, 3),
                   ecuio_engine_add_result::added);
-        ecuio_engine_probe(&e);   /* no Service 01, so no walk */
+        ecuio_engine_probe(&e);
         ASSERT_EQ(ecuio_engine_due(&e, 0, 0), 0) << std::hex << int{k.nrc};
         ecuio_engine_sent(&e, 0, 0, true, 0);
         EXPECT_EQ(answer_negative(&e, 0, 0x22, k.nrc, 4 * kMs),

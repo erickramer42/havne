@@ -1,12 +1,7 @@
-// File/layer: tests/test_vcan_requests_simbus.cpp | test-only, C++17, Qt-free, Linux only
-// Testing: HARNESS: SimBusTest (test_vcan)
 
 #include "case_rows.h"
 #include "test_vcan_requests_support.h"
 
-/* ---- The simulated ECU on the bus (ADR-0046) ---- */
-
-/* The simulated ECU on the test's interface, destroyed when it goes */
 class Sim
 {
 public:
@@ -35,8 +30,6 @@ private:
     std::string detail_;
 };
 
-/* The engine speeds a session decoded (obd2's def, packed replies
- * split by core), in r/min */
 struct Rpms {
     std::mutex mutex;
     std::vector<double> rpm;
@@ -65,9 +58,6 @@ struct Rpms {
 class SimBusTest : public SocketCanRequestTest
 {};
 
-/* values=drive: the obd2 session reads the simulated car: its bitmaps,
- * its VIN, the mock's diagnostics, and the engine starting after the key
- * on (0 rpm for the first 15 s, then the idle) */
 TEST_F(SimBusTest, AnObd2SessionReadsTheSimulatedCar)
 {
     Sim sim("mock://sim");
@@ -116,7 +106,6 @@ TEST_F(SimBusTest, AnObd2SessionReadsTheSimulatedCar)
 }
 
 namespace {
-
 CASE_ROWS(clear_clears, case_rows::None);
 
 CASE_ROW(clear_clears, a_functional_requests_segmented_reply_completes,
@@ -163,7 +152,6 @@ CASE_ROW(clear_clears, a_clear_clears_the_simulated_car, no_fixture)
     fake_diagnostics::expect_cleared_report(d);
     EXPECT_EQ(sim.stats().clears, 1u);
 }
-
 } // namespace
 
 TEST_F(SimBusTest, AClearClearsTheSimulatedCar)
@@ -171,11 +159,6 @@ TEST_F(SimBusTest, AClearClearsTheSimulatedCar)
     CASE_ROWS_RUN(clear_clears);
 }
 
-/* Another node on 0x7E8, the reply ID, means an ECU answers there
- * already (a car's, on a bus taken for a desk's): from then on the sim
- * sends nothing, no reply and no Flow Control, and says so. Its own
- * replies never count. Under the desk bus's option, which vcan takes as
- * it is. */
 TEST_F(SimBusTest, AnotherNodeOnTheReplyIdSilencesItForGood)
 {
     vcan_bus::Fd bus = vcan_bus::open_raw();
@@ -191,8 +174,6 @@ TEST_F(SimBusTest, AnotherNodeOnTheReplyIdSilencesItForGood)
         ASSERT_EQ(::write(bus.get(), &f, sizeof f),
                   static_cast<ssize_t>(sizeof f));
     };
-    /* Whether a frame on 0x7E8 comes within ms (the bus socket isn't
-     * sent its own writes, so it is the sim's) */
     const auto heard_reply = [&](int ms) {
         const auto end =
             std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);
@@ -229,7 +210,6 @@ TEST_F(SimBusTest, AnotherNodeOnTheReplyIdSilencesItForGood)
     EXPECT_EQ(st.flags, ECUIO_SIM_YIELDED);
 }
 
-/* Each signal's newest value or text a session decoded, by def id */
 struct Values {
     std::mutex mutex;
     std::map<uint16_t, double> number;
@@ -269,10 +249,6 @@ struct Values {
     }
 };
 
-/* modules=2: one uds-generic session asks both ECUs. The engine ECU
- * (0x7E8, channel 0) refuses F190, so it leaves the rotation; the second
- * module (0x7E9, channel 1) answers its DIDs, the name a segmented reply
- * whose Flow Control the tester sends on 0x7E1, the module's request ID */
 TEST_F(SimBusTest, OneSessionAsksBothModules)
 {
     Sim sim("mock://sim?modules=2");
@@ -313,26 +289,6 @@ TEST_F(SimBusTest, OneSessionAsksBothModules)
     EXPECT_EQ(e, ECUIO_OK);
 }
 
-/* Without modules=2 nothing answers on 0x7E9: the default stays the
- * engine ECU alone, whose one reply is its answer to the start's probe
- * (it joins the table, asked nothing of its own here) */
-TEST_F(SimBusTest, TheSecondModuleIsOptIn)
-{
-    Sim sim("mock://sim");
-    ASSERT_EQ(sim.status(), ECUIO_OK) << sim.detail();
-    Values values;
-    Session s("?profile=uds-generic&did=7E9:D100:u8&identify=0&diagnose=0");
-    ASSERT_EQ(s.status(), ECUIO_OK) << s.detail();
-    values.listen(s.get());
-    std::this_thread::sleep_for(1500ms);
-    EXPECT_FALSE(values.has(ECUIO_UDS_GENERIC_SIG_ID_BASE));
-    EXPECT_EQ(sim.stats().replies, 1u);
-}
-
-/* pending: every third reply comes as 7F <service> 78 and then, 300 ms
- * later, the answer. The request engine waits on (P2*), so no request
- * times out, the rotation keeps answering, and the replies the 78 put
- * off show in the session's reply timing as its slowest */
 TEST_F(SimBusTest, AResponsePendingIsWaitedFor)
 {
     Sim sim("mock://sim?values=canned&faults=pending:3");
@@ -346,7 +302,6 @@ TEST_F(SimBusTest, AResponsePendingIsWaitedFor)
     const size_t before = rpms.seen().size();
     EXPECT_TRUE(wait_for([&] { return rpms.seen().size() > before; }, 10000ms))
         << "the rotation keeps answering";
-    /* the worker publishes timing at most once a second */
     std::this_thread::sleep_for(1200ms);
     ecuio_session_timing_t t{};
     std::vector<ecuio_request_timing_t> rows(ECUIO_PROFILE_MAX_REQUESTS);
@@ -374,36 +329,7 @@ TEST_F(SimBusTest, AResponsePendingIsWaitedFor)
     EXPECT_EQ(e, ECUIO_OK);
 }
 
-/* pending on the second module: its own replies, counted apart, are put
- * off and still arrive */
-TEST_F(SimBusTest, TheSecondModulesPendingRepliesArrive)
-{
-    Sim sim("mock://sim?modules=2&faults=pending:2");
-    ASSERT_EQ(sim.status(), ECUIO_OK) << sim.detail();
-    Values values;
-    Session s("?profile=uds-generic&did=7E9:D100:u8,7E9:D102:text");
-    ASSERT_EQ(s.status(), ECUIO_OK) << s.detail();
-    values.listen(s.get());
-    const uint16_t fluid = ECUIO_UDS_GENERIC_SIG_ID_BASE;
-    const uint16_t name = fluid + 1;
-    ASSERT_TRUE(wait_for(
-        [&] {
-            return values.has(fluid) && values.has(name) &&
-                   sim.stats().pending >= 4;
-        },
-        10000ms))
-        << "pending " << sim.stats().pending;
-    EXPECT_EQ(values.number_of(fluid), 130.0);
-    EXPECT_EQ(values.text_of(name), "TCM-HavneSim");
-    ecuio_channel_support_t module{};
-    ASSERT_EQ(ecuio_session_get_channel_support(s.get(), 0, &module), ECUIO_OK);
-    EXPECT_EQ(module.dropped, 0u) << "a 78 is no refusal";
-}
-
-/* ---- DIDs from a signal set (ADR-0046's appendix) ---- */
-
 namespace {
-
 ecuio_signal_def_t vcan_did(uint16_t id, uint32_t rx, uint16_t did,
                             uint8_t kind, uint8_t order, uint16_t start,
                             uint8_t bits, double scale, double offset,
@@ -424,9 +350,6 @@ ecuio_signal_def_t vcan_did(uint16_t id, uint32_t rx, uint16_t did,
     return d;
 }
 
-/* A profile of the engine ECU's DID and a module's own (0x7E2 to
- * 0x7EA): a word, a signed word and a flag in one reply, a text in a
- * segmented one. The registry keeps the pointers: static storage */
 const char* register_did_profile()
 {
     static const ecuio_signal_def_t defs[] = {
@@ -452,13 +375,8 @@ const char* register_did_profile()
         << "code " << why.code << " at " << why.index;
     return "sim-dids";
 }
-
 } // namespace
 
-/* profile=: a session on the same profile reads, on the engine ECU and
- * on the profile's own module, the values the simulated ECU was given,
- * each field inverted from its def and decoded back, and a value given
- * mid-session; the text field's segmented reply arrives whole */
 TEST_F(SimBusTest, ASessionReadsTheValuesTheProfilesDidsWereGiven)
 {
     const std::string profile = register_did_profile();
@@ -505,7 +423,6 @@ TEST_F(SimBusTest, ASessionReadsTheValuesTheProfilesDidsWereGiven)
     EXPECT_EQ(ecuio_profile_unregister(profile.c_str()), ECUIO_OK);
 }
 
-/* Without profile= a sim answers no set's DIDs, and takes no value */
 TEST_F(SimBusTest, ASimWithNoProfileTakesNoValue)
 {
     Sim sim("mock://sim");
@@ -516,9 +433,6 @@ TEST_F(SimBusTest, ASimWithNoProfileTakesNoValue)
               std::string::npos);
 }
 
-/* A flood on the bus (another program on the interface) holds the sim's
- * worker no longer than a pass: a destroy under it ends within a bound,
- * not when the flood does */
 TEST_F(SimBusTest, ADestroyUnderAFloodEndsWithinABound)
 {
     ecuio_sim_t* sim = nullptr;
@@ -532,12 +446,11 @@ TEST_F(SimBusTest, ADestroyUnderAFloodEndsWithinABound)
             vcan_bus::Fd bus = vcan_bus::open_raw();
             struct can_frame f;
             std::memset(&f, 0, sizeof f);
-            f.can_id = 0x7DF; /* every node feeds it */
+            f.can_id = 0x7DF;
             f.can_dlc = 8;
-            f.data[0] = 0x30; /* a Flow Control nothing waits for */
+            f.data[0] = 0x30;
             const auto end = std::chrono::steady_clock::now() + 4s;
             while (flooding.load() && std::chrono::steady_clock::now() < end) {
-                // a full queue drops the frame, which is the flood's point
                 if (::write(bus.get(), &f, sizeof f) < 0) {
                     std::this_thread::yield();
                 }

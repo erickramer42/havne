@@ -1,0 +1,423 @@
+---------------------------- MODULE FlashRecovery ----------------------------
+EXTENDS Naturals
+
+CONSTANTS N, MaxRuns, MaxEdits, MaxPending, JournalCanFail, OverwriteSafe
+
+Img == {"O", "A", "B"}
+PlanImg == "A"
+Sectors == 1..N
+None == "none"
+
+NoJournal == [st |-> "none", img |-> None, kind |-> None, src |-> None,
+              hash |-> None, stamp |-> 0, pin |-> None, w |-> 0]
+
+IdleRun == [ph |-> "idle", rec |-> FALSE, img |-> None, base |-> 0,
+            chosen |-> 0, done |-> 0, at |-> "done", floor |-> FALSE,
+            asked |-> FALSE, sent |-> FALSE, canceled |-> FALSE,
+            gate |-> "open",
+            due |-> FALSE, waits |-> 0, result |-> None, end |-> None,
+            next |-> NoJournal, posted |-> FALSE, hand |-> FALSE,
+            jhash |-> None, jfail |-> FALSE]
+
+IdleWriter == [pend |-> NoJournal, busy |-> FALSE, failed |-> FALSE,
+               before |-> NoJournal, hasBefore |-> FALSE]
+
+VARIABLES head, mem, disk, file, sess, hold, run, jw, runs, edits,
+          atHandWrong, touched, stampKept
+
+vars == <<head, mem, disk, file, sess, hold, run, jw, runs, edits,
+          atHandWrong, touched, stampKept>>
+
+Settled(m) == \E v \in Img : \A i \in Sectors : m[i] = v
+Whole(m, x) == \A i \in Sectors : m[i] = x
+Live == run.ph \in {"run", "finish"}
+Cur == run.base + run.done + 1
+Moves == run.at \in {"erase", "open"}
+PastFloor == run.floor \/ run.sent \/ (run.asked /\ Moves)
+Stop(r, why) == [r EXCEPT !.at = "done", !.result = why, !.asked = FALSE]
+Due == run.due /\ (run.at = "erase" \/ run.floor)
+Writable == ~jw.busy \/ (jw.failed /\ run.floor)
+Working == sess = "open" /\ run.ph = "run"
+Written == run.result = "written"
+FlashWhole == Written /\ run.ph = "finish"
+GoesBack == run.rec /\ ~run.floor /\ ~run.sent /\ ~FlashWhole
+WrittenEnd == IF run.rec THEN "RECOVERED" ELSE "WRITTEN"
+Ended(e) == [IdleRun EXCEPT !.ph = "ended", !.img = run.img, !.end = e,
+             !.jfail = jw.failed]
+
+AtHand(j) ==
+    IF j.kind = "plan" THEN j.img = PlanImg
+    ELSE IF j.src = "F" THEN file.img # "gone" /\ file.stamp = j.stamp
+    ELSE TRUE
+
+Init ==
+    /\ head \in BOOLEAN
+    /\ stampKept \in BOOLEAN
+    /\ mem = [i \in Sectors |-> "O"]
+    /\ disk = NoJournal
+    /\ file \in [img : Img, stamp : {0}]
+    /\ sess = "closed"
+    /\ hold = FALSE
+    /\ run = IdleRun
+    /\ jw = IdleWriter
+    /\ runs = 0
+    /\ edits = 0
+    /\ atHandWrong = FALSE
+    /\ touched = FALSE
+
+Connect ==
+    /\ sess = "closed"
+    /\ sess' = "open"
+    /\ hold' = (disk.st = "writing")
+    /\ atHandWrong' = (atHandWrong \/
+                       (head /\ disk.st = "writing" /\ disk.kind = "restore"
+                        /\ disk.src = "F" /\ AtHand(disk)
+                        /\ file.img # disk.hash))
+    /\ UNCHANGED <<head, stampKept, mem, disk, file, run, jw, runs, edits,
+                   touched>>
+
+CloseBefore ==
+    IF head /\ GoesBack /\ Live /\ jw.hasBefore /\ run.posted
+       /\ ~jw.failed
+    THEN jw.before
+    ELSE IF jw.busy /\ ~jw.failed THEN jw.pend ELSE disk
+
+CloseRemoves == Live /\ ~PastFloor /\ ~run.rec
+
+InFlight ==
+    CASE Live /\ run.asked /\ run.at = "erase" ->
+           {mem, [mem EXCEPT ![Cur] = "E"]}
+      [] Live /\ run.asked /\ run.at = "block" ->
+           {mem, [mem EXCEPT ![Cur] = "P"]}
+      [] OTHER -> {mem}
+
+Close ==
+    /\ sess = "open"
+    /\ \/ /\ CloseRemoves
+          /\ disk' = [CloseBefore EXCEPT !.st = "ready", !.w = 0]
+       \/ /\ CloseRemoves
+          /\ JournalCanFail
+          /\ disk' = CloseBefore
+       \/ /\ ~CloseRemoves
+          /\ disk' = CloseBefore
+    /\ jw' = IdleWriter
+    /\ run' = IF Live
+              THEN Ended(IF FlashWhole THEN WrittenEnd
+                         ELSE IF PastFloor THEN "NEEDED" ELSE "NOTHING")
+              ELSE run
+    /\ sess' = "closed"
+    /\ hold' = FALSE
+    /\ mem' \in InFlight
+    /\ touched' = (touched \/ mem' # mem)
+    /\ UNCHANGED <<head, stampKept, file, runs, edits, atHandWrong>>
+
+FlashSources ==
+    {[kind |-> "plan", img |-> PlanImg, src |-> "copy", hash |-> None,
+      stamp |-> 0, pin |-> None]}
+    \cup
+    (IF file.img = "gone" THEN {}
+     ELSE {[kind |-> "plan", img |-> PlanImg, src |-> "F",
+            hash |-> file.img, stamp |-> file.stamp, pin |-> file.img],
+           [kind |-> "restore", img |-> file.img, src |-> "F",
+            hash |-> file.img, stamp |-> file.stamp, pin |-> None]})
+
+Fresh(rec, x, base, chosen, next) ==
+    [IdleRun EXCEPT !.ph = "run", !.rec = rec, !.img = x, !.base = base,
+     !.chosen = chosen, !.at = IF chosen = 0 THEN "check" ELSE "erase",
+     !.due = TRUE, !.next = next]
+
+StartFlash ==
+    /\ sess = "open"
+    /\ run.ph \in {"idle", "ended"}
+    /\ ~hold
+    /\ disk.st # "writing"
+    /\ runs < MaxRuns
+    /\ \E s \in FlashSources :
+        LET j == [st |-> "ready", img |-> s.img, kind |-> s.kind,
+                  src |-> s.src, hash |-> s.hash, stamp |-> s.stamp,
+                  pin |-> s.pin, w |-> 0]
+            chosen == IF s.src = "copy" /\ Whole(mem, s.img) THEN 0 ELSE N
+        IN /\ ~(s.kind = "restore" /\ Whole(mem, s.img))
+           /\ disk' = j
+           /\ run' = Fresh(FALSE, s.img, 0, chosen,
+                           [j EXCEPT !.st = "writing"])
+    /\ jw' = IdleWriter
+    /\ runs' = runs + 1
+    /\ touched' = FALSE
+    /\ UNCHANGED <<head, stampKept, mem, file, sess, hold, edits, atHandWrong>>
+
+Retarget(x, src) ==
+    [disk EXCEPT !.img = x, !.kind = "restore", !.src = src, !.hash = x,
+     !.stamp = IF src = "F" THEN file.stamp ELSE 0,
+     !.pin = IF head THEN None ELSE disk.pin, !.w = 0]
+
+FileIs(x) == file.img = x
+HashHeld == FileIs(disk.hash)
+
+Choices ==
+    {[by |-> "same", img |-> disk.img, rec |-> disk, hand |-> FALSE]}
+    \cup
+    (IF head /\ FileIs(disk.img)
+     THEN {[by |-> "same", img |-> disk.img, hand |-> FALSE,
+            rec |-> [disk EXCEPT !.kind = "restore", !.src = "F",
+                     !.hash = file.img, !.stamp = file.stamp]]}
+     ELSE {})
+    \cup
+    (IF disk.kind = "plan" /\ disk.pin # None /\ FileIs(disk.hash)
+     THEN {[by |-> "pinned", img |-> disk.pin, hand |-> FALSE,
+            rec |-> Retarget(disk.pin, disk.src)]}
+     ELSE {})
+    \cup
+    (IF head /\ disk.src = "F" /\ HashHeld
+     THEN {[by |-> IF disk.kind = "restore" THEN "same" ELSE "pinned",
+            img |-> file.img, hand |-> TRUE,
+            rec |-> IF disk.kind = "restore" THEN disk
+                    ELSE Retarget(file.img, "F")]}
+     ELSE {})
+    \cup
+    (IF head
+     THEN {[by |-> "other", img |-> x, hand |-> FALSE,
+            rec |-> Retarget(x, "copy")] :
+           x \in Img \ {disk.img}}
+          \cup
+          {[by |-> "other", img |-> x, hand |-> FALSE,
+            rec |-> Retarget(x, "F")] :
+           x \in {y \in Img \ {disk.img} : FileIs(y)}}
+     ELSE {})
+
+StartRecovery ==
+    /\ sess = "open"
+    /\ run.ph \in {"idle", "ended"}
+    /\ disk.st = "writing"
+    /\ runs < MaxRuns
+    /\ \E c \in Choices :
+        LET from == IF c.by = "same" /\ OverwriteSafe THEN disk.w ELSE 0
+            next == [c.rec EXCEPT !.st = "writing", !.w = from]
+        IN /\ run' = [Fresh(TRUE, c.img, from, N - from, next) EXCEPT
+                      !.hand = c.hand, !.jhash = disk.hash]
+           /\ IF head
+              THEN /\ disk' = disk
+                   /\ jw' = [IdleWriter EXCEPT !.before = disk,
+                             !.hasBefore = TRUE]
+              ELSE /\ disk' = next
+                   /\ jw' = IdleWriter
+    /\ runs' = runs + 1
+    /\ touched' = FALSE
+    /\ UNCHANGED <<head, stampKept, mem, file, sess, hold, edits, atHandWrong>>
+
+JournalPost ==
+    /\ Working
+    /\ run.at # "done"
+    /\ ~run.asked
+    /\ Writable
+    /\ Due
+    /\ jw' = [jw EXCEPT !.pend = [run.next EXCEPT !.w = run.base + run.done],
+              !.busy = TRUE]
+    /\ run' = [run EXCEPT !.due = FALSE, !.posted = TRUE]
+    /\ UNCHANGED <<head, stampKept, mem, disk, file, sess, hold, runs, edits,
+                   atHandWrong, touched>>
+
+JournalFailStop ==
+    /\ Working
+    /\ run.at # "done"
+    /\ ~run.asked
+    /\ jw.busy
+    /\ jw.failed
+    /\ ~run.floor
+    /\ run' = Stop(run, "file")
+    /\ UNCHANGED <<head, stampKept, mem, disk, file, sess, hold, jw, runs,
+                   edits,
+                   atHandWrong, touched>>
+
+Flush ==
+    /\ jw.busy
+    /\ ~jw.failed
+    /\ \/ /\ disk' = jw.pend
+          /\ jw' = [jw EXCEPT !.busy = FALSE]
+       \/ /\ JournalCanFail
+          /\ jw' = [jw EXCEPT !.failed = TRUE]
+          /\ UNCHANGED disk
+    /\ UNCHANGED <<head, stampKept, mem, file, sess, hold, run, runs, edits,
+                   atHandWrong, touched>>
+
+Offer ==
+    /\ Working
+    /\ run.at # "done"
+    /\ ~run.asked
+    /\ Writable
+    /\ ~Due
+    /\ IF Moves /\ run.gate = "canceled"
+       THEN run' = Stop(run, "canceled")
+       ELSE LET passed == [run EXCEPT !.gate = IF Moves THEN "passed" ELSE @]
+            IN \/ run' = [passed EXCEPT !.asked = TRUE, !.waits = 0,
+                                       !.sent = @ \/ Moves]
+               \/ run' = Stop(passed, "fail")
+    /\ UNCHANGED <<head, stampKept, mem, disk, file, sess, hold, jw, runs,
+                   edits,
+                   atHandWrong, touched>>
+
+Cancelled(r) ==
+    IF r.canceled /\ r.at # "done" THEN Stop(r, "canceled") ELSE r
+
+Positive ==
+    LET s == Cur
+        r == [run EXCEPT !.asked = FALSE, !.floor = @ \/ Moves]
+    IN CASE run.at = "erase" ->
+              /\ mem' = [mem EXCEPT ![s] = "E"]
+              /\ run' = Cancelled([r EXCEPT !.at = "open"])
+         [] run.at = "open" ->
+              /\ mem' = mem
+              /\ run' = Cancelled([r EXCEPT !.at = "block"])
+         [] run.at = "block" ->
+              /\ mem' = [mem EXCEPT ![s] = run.img]
+              /\ run' = Cancelled([r EXCEPT !.at = "exit"])
+         [] run.at = "exit" ->
+              /\ mem' = mem
+              /\ run' = Cancelled([r EXCEPT !.done = @ + 1, !.due = TRUE,
+                        !.at = IF run.done + 1 < run.chosen THEN "erase"
+                               ELSE "check"])
+         [] OTHER ->
+              /\ mem' = mem
+              /\ run' = Stop(r, IF Whole(mem, run.img) THEN "written"
+                                ELSE "check_failed")
+
+Silent ==
+    LET s == Cur
+        r == [run EXCEPT !.floor = @ \/ Moves]
+        why == IF run.canceled THEN "canceled" ELSE "fail"
+    IN /\ run' = Stop(r, why)
+       /\ CASE run.at = "erase" ->
+                 mem' \in {mem, [mem EXCEPT ![s] = "E"]}
+            [] run.at = "block" ->
+                 mem' \in {mem, [mem EXCEPT ![s] = "P"],
+                           [mem EXCEPT ![s] = run.img]}
+            [] OTHER -> mem' = mem
+
+Answer ==
+    /\ Working
+    /\ run.asked
+    /\ \/ Positive
+       \/ /\ run' = Stop(run, IF run.canceled THEN "canceled" ELSE "fail")
+          /\ mem' \in IF run.at = "erase" THEN {mem, [mem EXCEPT ![Cur] = "E"]}
+                      ELSE {mem}
+       \/ /\ run.waits < MaxPending
+          /\ run' = [run EXCEPT !.waits = @ + 1, !.floor = @ \/ Moves]
+          /\ mem' = IF run.at = "erase" THEN [mem EXCEPT ![Cur] = "E"]
+                    ELSE mem
+       \/ Silent
+    /\ touched' = (touched \/ mem' # mem)
+    /\ UNCHANGED <<head, stampKept, disk, file, sess, hold, jw, runs, edits,
+                   atHandWrong>>
+
+Cancel ==
+    /\ Working
+    /\ run.at # "done"
+    /\ ~run.canceled
+    /\ run' = IF run.asked THEN [run EXCEPT !.canceled = TRUE]
+              ELSE Stop(run, "canceled")
+    /\ UNCHANGED <<head, stampKept, mem, disk, file, sess, hold, jw, runs,
+                   edits,
+                   atHandWrong, touched>>
+
+CancelClean ==
+    /\ Working
+    /\ run.at # "done"
+    /\ run.gate = "open"
+    /\ LET r == [run EXCEPT !.gate = "canceled"]
+       IN run' = IF run.asked THEN [r EXCEPT !.canceled = TRUE]
+                 ELSE Stop(r, "canceled")
+    /\ UNCHANGED <<head, stampKept, mem, disk, file, sess, hold, jw, runs,
+                   edits,
+                   atHandWrong, touched>>
+
+Held == ~Written /\ (run.floor \/ run.sent \/ run.rec)
+
+Finish ==
+    /\ Working
+    /\ run.at = "done"
+    /\ ~run.asked
+    /\ jw' = IF ~Held
+             THEN [jw EXCEPT !.busy = TRUE,
+                   !.pend = [run.next EXCEPT
+                             !.st = IF Written THEN "done" ELSE "ready",
+                             !.w = run.base + run.done]]
+             ELSE IF GoesBack /\ head /\ jw.hasBefore /\ run.posted
+             THEN [jw EXCEPT !.pend = jw.before, !.busy = TRUE]
+             ELSE jw
+    /\ run' = [run EXCEPT !.ph = "finish", !.posted = @ \/ ~Held]
+    /\ UNCHANGED <<head, stampKept, mem, disk, file, sess, hold, runs, edits,
+                   atHandWrong, touched>>
+
+FinishEnd ==
+    /\ sess = "open"
+    /\ run.ph = "finish"
+    /\ (~jw.busy \/ jw.failed)
+    /\ run' = Ended(CASE Written -> WrittenEnd
+                      [] run.floor \/ run.sent ->
+                           IF run.result = "check_failed"
+                           THEN "CHECKFAIL" ELSE "NEEDED"
+                      [] OTHER -> "NOTHING")
+    /\ hold' = IF Held THEN TRUE ELSE IF run.rec THEN FALSE ELSE hold
+    /\ UNCHANGED <<head, stampKept, mem, disk, file, sess, jw, runs, edits,
+                   atHandWrong, touched>>
+
+EditFile ==
+    /\ edits < MaxEdits
+    /\ \E x \in (Img \cup {"gone"}) \ {file.img} :
+        file' = [img |-> x, stamp |-> file.stamp + 1]
+    /\ edits' = edits + 1
+    /\ UNCHANGED <<head, stampKept, mem, disk, sess, hold, run, jw, runs,
+                   atHandWrong,
+                   touched>>
+
+SameStampEdit ==
+    /\ stampKept
+    /\ edits < MaxEdits
+    /\ file.img # "gone"
+    /\ \E x \in Img \ {file.img} : file' = [file EXCEPT !.img = x]
+    /\ edits' = edits + 1
+    /\ UNCHANGED <<head, stampKept, mem, disk, sess, hold, run, jw, runs,
+                   atHandWrong,
+                   touched>>
+
+Worker ==
+    JournalPost \/ JournalFailStop \/ Flush \/ Offer \/ Answer \/ Finish
+    \/ FinishEnd
+
+Next ==
+    \/ Connect \/ Close \/ StartFlash \/ StartRecovery \/ Worker
+    \/ Cancel \/ CancelClean \/ EditFile \/ SameStampEdit
+
+Spec ==
+    /\ Init
+    /\ [][Next]_vars
+    /\ WF_vars(JournalPost) /\ WF_vars(JournalFailStop) /\ WF_vars(Flush)
+    /\ WF_vars(Offer) /\ WF_vars(Answer) /\ WF_vars(Finish)
+    /\ WF_vars(FinishEnd)
+
+FileAtHandAdvisory == ~stampKept => ~atHandWrong
+
+WritesJournaledFile ==
+    (run.ph = "run" /\ run.hand /\ run.asked
+     /\ run.at \in {"erase", "open", "block"})
+        => run.img = run.jhash
+
+EndsTellTruth ==
+    run.ph = "ended" =>
+        /\ run.end \in {"WRITTEN", "RECOVERED"} => Whole(mem, run.img)
+        /\ run.end = "NOTHING" => ~touched
+
+SendsJournaledImages ==
+    (run.ph = "run" /\ run.asked /\ run.at \in {"erase", "open", "block"})
+        => disk.st = "writing" /\ disk.img = run.img
+
+JournalCoversPartWrite ==
+    /\ ~Settled(mem) => disk.st = "writing"
+    /\ disk.st = "writing" => \A i \in 1..disk.w : mem[i] = disk.img
+
+WrittenEndsDone ==
+    (run.ph = "ended" /\ run.end \in {"WRITTEN", "RECOVERED"})
+        => disk.st # "writing" \/ run.jfail
+
+RunsEnd == Live ~> (run.ph = "ended")
+=============================================================================

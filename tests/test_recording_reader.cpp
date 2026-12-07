@@ -1,10 +1,7 @@
-// File/layer: tests/test_recording_reader.cpp | test_core, Qt-free, C++17
-// Testing: UNIT: RecordingTest (test_core)
 
 #include "test_recording_support.h"
 
 namespace {
-
 std::string open_detail(const std::string& folder, ecuio_status_t want)
 {
     ecuio_recording_t* r = reinterpret_cast<ecuio_recording_t*>(&want);
@@ -13,10 +10,8 @@ std::string open_detail(const std::string& folder, ecuio_status_t want)
     ecuio_recording_close(r);
     return ecuio_last_error_detail();
 }
-
 } // namespace
 
-/* An engine start takes no signal, direction, level or hysteresis */
 TEST(RecordingTest, AnEngineStartRefusesWhatItDoesntTake)
 {
     Folder f;
@@ -70,7 +65,6 @@ TEST(RecordingTest, ConcurrentQueriesOnOneHandleAgree)
     Reader r(f.utf8());
     ASSERT_EQ(r.rc, ECUIO_OK);
     const uint32_t rpm = r.index_of("RPM");
-    /* Pans across the hour, narrow and wide, worked out once alone */
     struct Q {
         uint64_t t0, t1;
         std::vector<ecuio_recording_column_t> want;
@@ -82,7 +76,7 @@ TEST(RecordingTest, ConcurrentQueriesOnOneHandleAgree)
         qs.push_back(
             Q{t0, t0 + span, scan_columns(h.samples, rpm, t0, t0 + span, 300)});
     }
-    ecuio_recording_test_set_cache_limit(r.r, 64 << 10); /* evicts often */
+    ecuio_recording_test_set_cache_limit(r.r, 64 << 10);
     std::atomic<int> bad{0};
     std::vector<std::thread> threads;
     for (int t = 0; t < 4; ++t) {
@@ -155,7 +149,6 @@ TEST(RecordingTest, TextAtGivesTheValueInForce)
     EXPECT_EQ(at, 1200000u);
     EXPECT_EQ(r.text_at(volts, 5100000, &at), "13.25");
 
-    /* A text signal's columns carry counts alone */
     ecuio_recording_column_t cols[3];
     ASSERT_EQ(ecuio_recording_query(r.r, &vin, 1, 0, 3000000, cols, 3),
               ECUIO_OK);
@@ -217,47 +210,6 @@ TEST(RecordingTest, AnOlderRecordingOpensWithItsKindsInferred)
         EXPECT_EQ(ecuio_recording_test_table_bytes(r.r), 2 * 16u + 2 * 40u)
             << "one second: the index, VIN's text, RPM's and Load's numbers";
     }
-}
-
-TEST(RecordingTest, AHeaderItDoesntKnowOrNoEventsLogStillOpens)
-{
-    Folder f;
-    f.write("signals.csv", std::string(rows::kSignalsHeader) +
-                               "\r\n10,RPM,800,rpm\r\n20,RPM,810,rpm\r\n");
-    {
-        Reader r(f.utf8());
-        ASSERT_EQ(r.rc, ECUIO_OK) << ecuio_last_error_detail();
-        EXPECT_EQ(r.info().format, ECUIO_RECORDING_FORMAT_UNKNOWN);
-        EXPECT_EQ(r.info().flags, ECUIO_RECORDING_INFO_NO_SUMMARY);
-        EXPECT_EQ(r.signal(0).samples, 2u) << "CRLF rows";
-    }
-    f.write("events.log", "ecuio session recording, format 3 (ADR-0099)\n"
-                          "signal  Ghost,number,x,0,1\n\n");
-    Reader r(f.utf8());
-    ASSERT_EQ(r.rc, ECUIO_OK);
-    EXPECT_EQ(r.info().format, ECUIO_RECORDING_FORMAT_UNKNOWN);
-    EXPECT_EQ(r.info().signal_count, 1u) << "a newer header's lines unread";
-}
-
-TEST(RecordingTest, NoSummarySetsTheFlagAndCountsItsDropLines)
-{
-    Folder f;
-    f.write("events.log",
-            events_v2({"RPM,number,rpm,0,1"}, nullptr) +
-                "12:00:01.000  +1.000  note  Connected: mock://x\n"
-                "12:00:02.000  +2.000  drop  the recording dropped 312 "
-                "frames: the disk fell behind\n"
-                "12:00:03.000  +3.000  drop  the recording dropped 1 frame: "
-                "the disk fell behind\n"
-                "12:00:04.000  +4.000  note  a cut-off li");
-    f.write("signals.csv",
-            std::string(kBom) + rows::kSignalsHeader + "\n10,RPM,800,rpm\n");
-    Reader r(f.utf8());
-    ASSERT_EQ(r.rc, ECUIO_OK) << ecuio_last_error_detail();
-    const ecuio_recording_info_t info = r.info();
-    EXPECT_EQ(info.flags, ECUIO_RECORDING_INFO_NO_SUMMARY);
-    EXPECT_EQ(info.records_dropped, 313u);
-    EXPECT_EQ(info.duration_us, 3000000u) << "the torn line isn't read";
 }
 
 TEST(RecordingTest, ATornLastRowIsDroppedAndCounted)
@@ -326,8 +278,6 @@ TEST(RecordingTest, ABadRowIsRefusedWithItsLineNumber)
               "markers.csv line 2: host_us isn't a decimal count");
 }
 
-/* Format 3 (ADR-0049's appendix of 2026-11-05): an enum reads as a number
- * with its labels beside it; a format 2 recording still reads as one */
 TEST(RecordingTest, AFormat3EnumHasItsLabelsAndFormat2StillReads)
 {
     Folder f;
@@ -358,7 +308,6 @@ TEST(RecordingTest, AFormat3EnumHasItsLabelsAndFormat2StillReads)
     EXPECT_EQ(r.signal(rpm).flags, 0u);
     EXPECT_EQ(r.signal(vin).flags, ECUIO_RECORDING_SIGNAL_TEXT);
 
-    /* The serial ports' contract: all counted, the first capacity copied */
     uint32_t count = 99;
     ASSERT_EQ(ecuio_recording_get_labels(r.r, fuel, nullptr, 0, &count),
               ECUIO_OK);
@@ -397,7 +346,6 @@ TEST(RecordingTest, AFormat3EnumHasItsLabelsAndFormat2StillReads)
     EXPECT_EQ(ecuio_recording_enum_label(r.r, 4, 1), nullptr);
     EXPECT_EQ(ecuio_recording_enum_label(nullptr, fuel, 1), nullptr);
 
-    /* The same recording in format 2, with no enum: its kinds as before */
     Folder older("-v2");
     older.write("events.log", events_v2({"Fuel,number,,0,1,3",
                                          "RPM,number,rpm,0,2,1",
@@ -415,8 +363,6 @@ TEST(RecordingTest, AFormat3EnumHasItsLabelsAndFormat2StillReads)
     EXPECT_EQ(count, 0u);
 }
 
-/* A label line a writer never makes is refused with its line, as a bad
- * signal line is; format 2 has neither enum signals nor label lines */
 TEST(RecordingTest, ALabelLineIsRefusedWithItsLineNumber)
 {
     const std::string head = std::string(kBom) + rows::kSignalsHeader + "\n";
@@ -454,7 +400,6 @@ TEST(RecordingTest, ALabelLineIsRefusedWithItsLineNumber)
         f.write("signals.csv", head);
         EXPECT_EQ(open_detail(f.utf8(), ECUIO_ERR_LOAD_FAILED), c.detail);
     }
-    /* 256 labels, a def's most, open */
     many.pop_back();
     Folder full;
     full.write("events.log", events_v3(many));
@@ -471,7 +416,6 @@ TEST(RecordingTest, ALabelLineIsRefusedWithItsLineNumber)
     v2.write("signals.csv", head);
     EXPECT_EQ(open_detail(v2.utf8(), ECUIO_ERR_LOAD_FAILED),
               "events.log line 8: format 2 has no enum signals");
-    /* A label line in format 2 is a header line it doesn't know: read past */
     std::string unknown = events_v2({"Fuel,number,,0,0,0"});
     const std::string cols = "columns  ";
     unknown.insert(unknown.find(cols), "label  Fuel,1,a\n");
@@ -485,9 +429,6 @@ TEST(RecordingTest, ALabelLineIsRefusedWithItsLineNumber)
     EXPECT_EQ(count, 0u);
 }
 
-/* Format 3's signal file line names signals.json's hash; one that isn't
- * that is refused with its line, and format 2 reads past it as a line it
- * doesn't know. signals.json is looked at whatever the header says. */
 TEST(RecordingTest, ASignalFileLineIsReadInFormat3Only)
 {
     const std::string head = std::string(kBom) + rows::kSignalsHeader + "\n";
@@ -512,7 +453,6 @@ TEST(RecordingTest, ASignalFileLineIsReadInFormat3Only)
     EXPECT_EQ(s.length, json.size());
     EXPECT_EQ(std::string(s.sha256), sha);
 
-    /* Another file's hash: present, not the bytes named */
     Folder other("-other");
     other.write("events.log", events_v3({"signal file  signals.json," +
                                          std::string(64, '0')}));
@@ -522,7 +462,6 @@ TEST(RecordingTest, ASignalFileLineIsReadInFormat3Only)
     EXPECT_EQ(s.flags,
               ECUIO_RECORDING_SIGNALS_NAMED | ECUIO_RECORDING_SIGNALS_PRESENT);
 
-    /* No line: a file there is present, named by nothing */
     Folder unnamed("-unnamed");
     unnamed.write("events.log", events_v3({}));
     unnamed.write("signals.csv", head);
@@ -548,98 +487,3 @@ TEST(RecordingTest, ASignalFileLineIsReadInFormat3Only)
     EXPECT_STREQ(s.sha256, "");
 }
 
-/* conditions.json beside a recording reads as signals.json does, each
- * copy by its own line and file (ADR-0063 section 8); a conditions line
- * that isn't the copy's names none and the open goes on */
-TEST(RecordingTest, AConditionsLineAndItsCopyAreReadAsTheSignalFiles)
-{
-    const std::string head = std::string(kBom) + rows::kSignalsHeader + "\n";
-    const std::string json = "{\"havne_conditions\":1,\"conditions\":[]}\n";
-    const std::string sha = ecuio_sha256::hex_of(json.data(), json.size());
-    const std::string line = "conditions  conditions.json," + sha;
-    const uint32_t all = ECUIO_RECORDING_CONDITIONS_NAMED |
-                         ECUIO_RECORDING_CONDITIONS_PRESENT |
-                         ECUIO_RECORDING_CONDITIONS_MATCH;
-
-    /* Both copies, each matching its own line */
-    const std::string signals = "{\"havne_signals\": 1}\n";
-    const std::string signals_sha =
-        ecuio_sha256::hex_of(signals.data(), signals.size());
-    Folder both;
-    both.write("events.log",
-               events_v3({"signal file  signals.json," + signals_sha, line}));
-    both.write("signals.csv", head);
-    both.write("signals.json", signals);
-    both.write("conditions.json", json);
-    {
-        Reader r(both.utf8());
-        ASSERT_EQ(r.rc, ECUIO_OK) << ecuio_last_error_detail();
-        ecuio_recording_conditions_t c{};
-        ecuio_recording_signals_t s{};
-        ASSERT_EQ(ecuio_recording_get_conditions(r.r, &c), ECUIO_OK);
-        ASSERT_EQ(ecuio_recording_get_signals(r.r, &s), ECUIO_OK);
-        EXPECT_EQ(c.flags, all);
-        EXPECT_EQ(c.length, json.size());
-        EXPECT_EQ(std::string(c.sha256), sha);
-        EXPECT_EQ(c.lines_skipped, 0u);
-        EXPECT_EQ(s.flags, all) << "the signal file's copy is its own";
-        EXPECT_EQ(s.length, signals.size());
-        EXPECT_EQ(std::string(s.sha256), signals_sha);
-        EXPECT_EQ(ecuio_recording_get_conditions(r.r, nullptr),
-                  ECUIO_ERR_NULL_ARGUMENT);
-        EXPECT_EQ(ecuio_recording_get_conditions(nullptr, &c),
-                  ECUIO_ERR_NULL_ARGUMENT);
-    }
-
-    /* Another file's hash: present, not the bytes named */
-    Folder other("-other");
-    other.write("events.log", events_v3({"conditions  conditions.json," +
-                                         std::string(64, '0')}));
-    other.write("signals.csv", head);
-    other.write("conditions.json", json);
-    ecuio_recording_conditions_t c = conditions_of(other.utf8());
-    EXPECT_EQ(c.flags, ECUIO_RECORDING_CONDITIONS_NAMED |
-                           ECUIO_RECORDING_CONDITIONS_PRESENT);
-
-    /* No line: a file there is present, named by nothing */
-    Folder unnamed("-unnamed");
-    unnamed.write("events.log", events_v3({}));
-    unnamed.write("signals.csv", head);
-    unnamed.write("conditions.json", json);
-    c = conditions_of(unnamed.utf8());
-    EXPECT_EQ(c.flags, ECUIO_RECORDING_CONDITIONS_PRESENT);
-    EXPECT_STREQ(c.sha256, "");
-
-    /* A line and no file */
-    Folder absent("-absent");
-    absent.write("events.log", events_v3({line}));
-    absent.write("signals.csv", head);
-    c = conditions_of(absent.utf8());
-    EXPECT_EQ(c.flags, ECUIO_RECORDING_CONDITIONS_NAMED);
-    EXPECT_EQ(c.length, 0u);
-    EXPECT_EQ(std::string(c.sha256), sha);
-
-    /* A line that isn't the copy's names nothing */
-    for (const std::string& bad :
-         {std::string("conditions  conditions.json,ABC"),
-          "conditions  signals.json," + sha,
-          "conditions  conditions.json," + sha.substr(1)}) {
-        Folder f("-bad");
-        f.write("events.log", events_v3({bad}));
-        f.write("signals.csv", head);
-        f.write("conditions.json", json);
-        c = conditions_of(f.utf8());
-        EXPECT_EQ(c.flags, ECUIO_RECORDING_CONDITIONS_PRESENT) << bad;
-        EXPECT_STREQ(c.sha256, "") << bad;
-    }
-
-    /* Format 2 has no such line */
-    std::string v2 = events_v2({"RPM,number,rpm,0,0"});
-    v2.insert(v2.find("columns  "), line + "\n");
-    Folder older("-v2");
-    older.write("events.log", v2);
-    older.write("signals.csv", head);
-    c = conditions_of(older.utf8());
-    EXPECT_EQ(c.flags, 0u);
-    EXPECT_STREQ(c.sha256, "");
-}

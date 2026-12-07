@@ -1,4 +1,4 @@
-// File/layer: cli/view_lines.h | havne-cli, a recording's view as lines (ADR-0049 section 5)
+// File/layer: cli/view_lines.h | havne-cli, a recording's view as lines (ADR-0049)
 // Testing: UNIT: CliViewTest (test_cli)
 //
 // `havne-cli view`'s lines, read through the reader (recording.h): what
@@ -71,12 +71,12 @@ inline void signed_us(Line& l, int64_t us)
 // duration_us, utc_start_us|null, signals, markers, summary, rows_torn,
 // records_dropped, notes_dropped, signal_file, conditions}; signal_file
 // is null when the header names none and the folder holds none, else
-// {sha256 (the header's, or null), present, matches} (ADR-0051 section
+// {sha256 (the header's, or null), present, matches} (ADR-0051
 // 4); conditions is null when the header names no set, the folder holds
 // none and events.log has no cond line, else {sha256|null, present,
 // matches, events (every cond line that parses), lines_skipped, cut (more
 // than the reader keeps), events_lost (the events the recorder had no
-// room for and never wrote)} (ADR-0063 section 8); and with view --frames,
+// room for and never wrote)} (ADR-0063); and with view --frames,
 // frames: the profile its frames decoded through, or "signals.json" for
 // the recording's own file
 inline void opened_line(Line& l, uint32_t recording,

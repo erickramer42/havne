@@ -1,5 +1,3 @@
-// File/layer: tests/test_signals_support.h | GTest, core signal tests, C++17, Qt-free
-// Testing: UNIT: the helpers of test_signals*.cpp (test_signals)
 
 #pragma once
 
@@ -19,10 +17,6 @@ protected:
 };
 
 namespace {
-
-/* A valid 32-bit field at byte 0: only the kind, the byte order and
- * the field shape vary in the tests below. Takes ints so a test can
- * pass values no enum names. */
 inline ecuio_signal_def_t four_byte_def(int kind, int byte_order = ECUIO_BYTE_ORDER_LE)
 {
     ecuio_signal_def_t d = {};
@@ -35,5 +29,4 @@ inline ecuio_signal_def_t four_byte_def(int kind, int byte_order = ECUIO_BYTE_OR
     d.scale = 1.0;
     return d;
 }
-
 } // namespace

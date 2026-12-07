@@ -9,7 +9,6 @@
 #include <vector>
 
 namespace flash_test {
-
 using conversation_test::base64;
 using conversation_test::bytes;
 using conversation_test::Made;
@@ -31,7 +30,7 @@ struct Image {
     std::string extra;
     bytes blob = image();
     std::string sha;
-    bool bin = true; /* false: a restore's range, its bytes alone */
+    bool bin = true;
 
     std::string json() const
     {
@@ -48,7 +47,6 @@ struct Image {
     }
 };
 
-/* A flash's parts as text, each a case's to change */
 struct Flash {
     std::vector<Image> images = {Image()};
     std::string erase = "\"FF00\"";
@@ -96,7 +94,6 @@ inline Made made(const Flash& f)
     }
     return m;
 }
-
 } // namespace flash_test
 
 #endif /* ECUIO_TESTS_PLUGIN_FLASH_SUPPORT_H */

@@ -2,7 +2,7 @@
 //             no platform headers
 // Testing: UNIT: PluginOperationTest (test_core)
 //
-// An operation's plan (ADR-0066 section 4), as a plugin's manifest
+// An operation's plan (ADR-0066), as a plugin's manifest
 // declares it: an ordered list of steps on one module, and the rules a
 // plan is judged by that need no manifest to state: what each step may
 // ask, what core derives from the steps (the class, the unlock attempts,
@@ -107,7 +107,6 @@ struct closing_step {
     uint8_t bytes[ECUIO_PLUGIN_CLOSING_REQUEST_MAX] = {};
     uint8_t len = 0;
     bool functional = false;
-    bool modules = false;
 };
 
 struct plan {
@@ -128,9 +127,8 @@ struct plan {
     uint32_t unlock_pause_ms = 0;
     uint32_t step_pause_ms = 0;
     uint32_t retry_ms = 0;
-    uint32_t closing_settle_ms = 0;
-    uint32_t closing_hold_ms = 0;
     bool has_flash = false;
+    bool closing_ignored = false;
     flash writes;
     std::vector<closing_step> closing;
 };
@@ -138,12 +136,6 @@ struct plan {
 inline bool clears(const closing_step& c)
 {
     return c.bytes[0] == 0x04 || c.bytes[0] == 0x14;
-}
-
-/* 0x14 is physical only: a functional one runs as the modules sweep */
-inline bool sweeps(const closing_step& c)
-{
-    return c.modules || (c.functional && c.bytes[0] == 0x14);
 }
 
 /* 31 01 and a routine's two bytes, not the standard erase or check */
@@ -156,17 +148,14 @@ inline bool routine_fits(const closing_step& c)
 inline uint32_t clear_confirm_of(const plan& p)
 {
     uint32_t c = 0;
-    uint32_t modules = 0;
     for (const closing_step& s : p.closing) {
-        if (sweeps(s)) {
-            modules = ECUIO_CONFIRM_CLEAR_MODULES;
-        } else if (clears(s)) {
+        if (clears(s)) {
             c = s.functional ? ECUIO_CONFIRM_CLEAR_EVERY
                 : c == 0     ? ECUIO_CONFIRM_CLEAR
                              : c;
         }
     }
-    return (modules != 0 && c == ECUIO_CONFIRM_CLEAR ? 0u : c) | modules;
+    return c;
 }
 
 

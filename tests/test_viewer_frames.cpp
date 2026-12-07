@@ -178,7 +178,7 @@ bool finishedAt(const RecordingFrames& r, int n)
 
 } // namespace
 
-TEST(ViewerFramesTest, ClearEmptiesTheModelsAndSilencesARunningRead)
+TEST(ViewerFramesTest, ClearEmptiesTheModelsAndSilencesAReadRunningOrHeld)
 {
     QTemporaryDir root;
     const QString folder = writeRecording(root, 5);
@@ -196,16 +196,10 @@ TEST(ViewerFramesTest, ClearEmptiesTheModelsAndSilencesARunningRead)
     ASSERT_TRUE(finishedAt(r, before + 1)) << "the cleared read's end";
     EXPECT_EQ(r.rows(), 0) << "a read cleared away fills nothing";
     EXPECT_FALSE(r.loading());
-}
 
-// A read cleared away that cannot be stopped (one that ignores the stop
-// and ends as a complete read) still reports nothing when it ends
-TEST(ViewerFramesTest, AClearedReadThatEndsAnywayReportsNothing)
-{
-    QTemporaryDir root;
-    const QString folder = writeRecording(root, 5);
+    // A read cleared away that cannot be stopped (one that ignores the stop
+    // and ends as a complete read) still reports nothing when it ends
     std::atomic<bool> release{false};
-    RecordingFrames r;
     Releases guard{release};
     r.setReadForTesting([&](const char*, uint64_t, uint64_t,
                             ecuio_frame_row_callback_t, void*,
@@ -221,11 +215,12 @@ TEST(ViewerFramesTest, AClearedReadThatEndsAnywayReportsNothing)
     int loadedCount = 0;
     QObject::connect(&r, &RecordingFrames::loadedChanged, &r,
                      [&] { ++loadedCount; });
+    const int ended = r.finishedForTesting();
     r.load(folder, 0, 1000);
     r.clear();
     EXPECT_EQ(loadedCount, 1) << "clear() itself";
     release = true;
-    ASSERT_TRUE(finishedAt(r, 1));
+    ASSERT_TRUE(finishedAt(r, ended + 1));
     EXPECT_EQ(loadedCount, 1) << "the cleared read's end said nothing";
     EXPECT_FALSE(r.loading());
 }

@@ -8,14 +8,12 @@
 #include <vector>
 
 namespace {
-
 using Bytes = std::vector<uint8_t>;
 constexpr int64_t kMs = 1000;
 constexpr uint8_t kRange = ECUIO_ENGINE_REASON_RANGE;
 constexpr uint8_t kRead = ECUIO_ENGINE_REASON_READ;
 constexpr uint8_t kVisit = ECUIO_ENGINE_REASON_VISIT;
 
-/* A module with an extended session: 10 xx and 3E 00 answered, its DID */
 struct Ecu {
     std::vector<Bytes> heard;
     bool refuses = false;
@@ -65,7 +63,6 @@ void step(ecuio_request_engine* e, uint32_t c, int64_t* now, Ecu* ecu)
     *now += ECUIO_ENGINE_GAP_US;
 }
 
-/* Two modules with a DID each; channel 1 declares the extended session */
 void engine(ecuio_request_engine* e, bool allowed)
 {
     ASSERT_TRUE(ecuio_engine_init(e, 2));
@@ -115,7 +112,6 @@ CASE_ROW(closed_module,
     EXPECT_EQ(s.session_state, ECUIO_SESSION_STATE_ENTERED);
     EXPECT_EQ(s.session_idle, ECUIO_SESSION_IDLE_NONE);
 
-    /* The last signal on it stops being read: one 10 01, the module open */
     want(&e, kRange | kRead, kRange);
     declared.heard.clear();
     run(&e, &now, &other, &declared, 20);
@@ -131,11 +127,32 @@ CASE_ROW(closed_module,
     EXPECT_EQ(s.session_idle, ECUIO_SESSION_IDLE_NOT_READ);
     EXPECT_EQ(s.session_source, ECUIO_SESSION_SOURCE_NONE);
 
-    /* Read again: entered again */
     want(&e, kRange | kRead, kRange | kRead);
     declared.heard.clear();
     run(&e, &now, &other, &declared, 4);
     EXPECT_EQ(declared.count({0x10, 0x03}), 1u);
+}
+
+CASE_ROW(closed_module, a_declared_leave_waits_out_an_operations_hold,
+         no_fixture)
+{
+    static ecuio_request_engine e;
+    ASSERT_NO_FATAL_FAILURE(engine(&e, true));
+    want(&e, kRange | kRead, kRange | kRead);
+    int64_t now = 0;
+    Ecu other;
+    Ecu declared;
+    run(&e, &now, &other, &declared, 20);
+    ASSERT_EQ(e.chans[1].session_step, ECUIO_SESSION_STATE_ENTERED);
+    e.operation_hold = true;
+    want(&e, kRange | kRead, kRange);
+    declared.heard.clear();
+    run(&e, &now, &other, &declared, 20);
+    EXPECT_EQ(declared.count({0x10, 0x01}), 0u)
+        << "the hold allows a talk or a keep-alive alone";
+    e.operation_hold = false;
+    run(&e, &now, &other, &declared, 20);
+    EXPECT_EQ(declared.count({0x10, 0x01}), 1u);
 }
 
 CASE_ROW(closed_module, with_no_consent_nothing_is_entered, no_fixture)
@@ -269,8 +286,6 @@ CASE_ROW(closed_module,
     EXPECT_EQ(refusing.count({0x10, 0x03}), 1u);
 }
 
-/* A set of two modules, 7E9 declaring session, one DID on each; obd2's
- * engine PID too on 7E9 when standard */
 struct Declaring {
     ecuio_channel_decl_t channels[2] = {};
     ecuio_signal_set_t set{};
@@ -348,5 +363,4 @@ TEST(DeclaredSessionTest, AClosedModuleLeavesItsSessionAndEntersWhenReadAgain)
 {
     CASE_ROWS_RUN(closed_module);
 }
-
 } // namespace

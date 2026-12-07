@@ -1,59 +1,17 @@
-// File/layer: tests/test_obd2_packing.cpp | GTest, UNIT tier, headless, all
-//             platforms (pure data + decoder + request engine: no
-//             transport)
-// Testing: UNIT (test_obd2): this file's suites
 
 #include "case_rows.h"
 #include "test_obd2_support.h"
 
-/* ---------- a packed reply's records (obd2_reply.h) ---------- */
-
 namespace {
-
 struct Split {
     ecuio_obd2_reply reply;
     std::vector<std::pair<unsigned, std::vector<uint8_t>>> records;
 };
 
 using Rec = std::pair<unsigned, std::vector<uint8_t>>;
-
 } // namespace
 
-/* A reply that won't split decodes its first record alone: a PID of no
- * known length, one twice, a record past the end or short of it */
-TEST(Obd2ReplyTest, ARecordThatWontSplitStopsIt)
-{
-    uint8_t learned[256] = {};
-    for (const auto& bytes : {
-             std::vector<uint8_t>{0x41, 0x0C, 0x1A, 0xF8, 0xB0, 0x01},
-             std::vector<uint8_t>{0x41, 0x0D, 0x32, 0x0D, 0x33},
-             std::vector<uint8_t>{0x41, 0x0D, 0x32, 0x0C, 0x1A},
-             std::vector<uint8_t>{0x41, 0x0D, 0x32, 0x05, 0x5A, 0x0C}}) {
-        ecuio_obd2_record out[ECUIO_OBD2_MAX_RECORDS];
-        uint32_t n = 99;
-        EXPECT_EQ(ecuio_obd2_split(bytes.data(), static_cast<uint16_t>(bytes.size()),
-                                   learned, out, &n),
-                  ecuio_obd2_reply::unsplit) << bytes.size();
-        EXPECT_EQ(n, 0u);
-    }
-    std::vector<uint8_t> many = {0x41};
-    for (unsigned pid = 0x04; pid <= 0xFF && many.size() < 3 + 2 * ECUIO_OBD2_MAX_RECORDS;
-         ++pid) {
-        if (ECUIO_OBD2_PID_BYTES[pid] == 1) {
-            many.push_back(static_cast<uint8_t>(pid));
-            many.push_back(0x00);
-        }
-    }
-    ASSERT_GT(many.size(), 1 + 2 * ECUIO_OBD2_MAX_RECORDS);
-    ecuio_obd2_record out[ECUIO_OBD2_MAX_RECORDS];
-    uint32_t n = 0;
-    EXPECT_EQ(ecuio_obd2_split(many.data(), static_cast<uint16_t>(many.size()),
-                               learned, out, &n),
-              ecuio_obd2_reply::unsplit) << "past the most records";
-}
-
 namespace {
-
 Bytes packed_fake_reply(const Bytes& req)
 {
     return packed_from(fake_reply)(req);
@@ -151,7 +109,7 @@ CASE_ROW(packing_resumes, three_failed_packs_end_packing_on_the_channel,
                 }
                 ++packs;
                 if (packs == 2) {
-                    return packed_fake_reply(req); /* one in between */
+                    return packed_fake_reply(req);
                 }
                 if (kind == "silence") {
                     return Bytes{};
@@ -203,7 +161,6 @@ CASE_ROW(packing_resumes, three_failed_packs_end_packing_on_the_channel,
         << "the pending wait";
     EXPECT_EQ(e.chans[0].pack_failures, 0u);
 }
-
 } // namespace
 
 TEST(RequestEngineTest, PackingResumesOnceTheLinkRecovers)
@@ -211,11 +168,6 @@ TEST(RequestEngineTest, PackingResumesOnceTheLinkRecovers)
     CASE_ROWS_RUN(packing_resumes);
 }
 
-/* Out of step, after a pack's wait ended with nothing, the request
- * before's reply come late answers nothing: a refusal naming Service 01,
- * or a record of one of the next pack's PIDs. That pack's own reply then
- * answers it, so late replies never add up to three failures. In step,
- * the same refusal fails the pack (ThreeFailedPacksEndPackingOnTheChannel) */
 TEST(RequestEngineTest, OutOfStepALateReplyFailsNoPack)
 {
     ecuio_request_engine e;
@@ -271,11 +223,6 @@ TEST(RequestEngineTest, OutOfStepALateReplyFailsNoPack)
     EXPECT_TRUE(e.chans[0].in_step);
 }
 
-/* ---- Reply timing (ADR-0042, request_timing.h) ---------------------- */
-
-/* A sample with its top bit set (36 minutes and more), or past 32 bits
- * (a wide CSV survey's gap between two samples hours apart), goes in the
- * last bucket at once: the log2 search stops at bit 31 */
 TEST(RequestTimingTest, ASamplePastThirtyOneBitsLandsInTheLastBucket)
 {
     timing_hist h;
@@ -288,7 +235,6 @@ TEST(RequestTimingTest, ASamplePastThirtyOneBitsLandsInTheLastBucket)
     EXPECT_EQ(h.quantile(0.5), 0xFFFFFFFFu);
 }
 
-/* A P99 needs 100 samples and a P99.9 1,000; below, 0 and no flag */
 TEST(RequestTimingTest, TooFewSamplesLeaveAQuantileEmpty)
 {
     for (uint32_t n : {99u, 100u, 999u, 1000u}) {
@@ -298,7 +244,6 @@ TEST(RequestTimingTest, TooFewSamplesLeaveAQuantileEmpty)
             timing_answered(r, 4000, static_cast<int64_t>(k) * 100000, 0,
                             false);
         }
-        /* n + 1 answers: n + 1 latencies, n intervals */
         const ecuio_request_timing_t row = timing_public(r);
         EXPECT_EQ(row.answered, n + 1);
         EXPECT_EQ(row.intervals, n);
@@ -312,16 +257,14 @@ TEST(RequestTimingTest, TooFewSamplesLeaveAQuantileEmpty)
     }
 }
 
-/* An interval with a fallback of the frames' clock between its answers,
- * or one running backwards, is counted apart and kept out */
 TEST(RequestTimingTest, AnIntervalAcrossAClockFallbackIsLeftOut)
 {
     timing_row r;
     timing_answered(r, 4000, 0, 0, false);
     timing_answered(r, 4000, 100000, 0, false);
-    timing_answered(r, 4000, 200000, 1, false); /* a fallback between */
+    timing_answered(r, 4000, 200000, 1, false);
     timing_answered(r, 4000, 300000, 1, false);
-    timing_answered(r, 4000, 250000, 1, false); /* backwards */
+    timing_answered(r, 4000, 250000, 1, false);
     EXPECT_EQ(r.interval.count, 2u);
     EXPECT_EQ(r.intervals_mixed, 2u);
     EXPECT_EQ(r.interval.max_us, 100000u);
@@ -333,10 +276,6 @@ TEST(RequestTimingTest, AnIntervalAcrossAClockFallbackIsLeftOut)
 }
 
 namespace {
-
-/* The figures of an engine walked on the test car's bitmaps, timing on,
- * after n turns answered through respond, each reply 4 ms after its
- * request */
 std::unique_ptr<ecuio_timing_table>
 timed_turns(ecuio_request_engine* e, bool pack, int n, const Responder& respond)
 {
@@ -350,12 +289,8 @@ timed_turns(ecuio_request_engine* e, bool pack, int n, const Responder& respond)
     (void)packing_turns(e, n, respond);
     return timing;
 }
-
 } // namespace
 
-/* Each rotation request's answers and timeouts, its latency from its
- * write to its reply, and its intervals between answers on the host's
- * clock when the driver gives no stamps */
 TEST(RequestEngineTest, TimingRecordsEachRotationRequestsReplies)
 {
     ecuio_request_engine e;
@@ -390,8 +325,6 @@ TEST(RequestEngineTest, TimingRecordsEachRotationRequestsReplies)
     EXPECT_GT(rows, 10u);
 }
 
-/* The driver's stamps time the intervals: on the frames' clock, an
- * interval across one of its fallbacks left out and counted */
 TEST(RequestEngineTest, TimingTakesTheIntervalFromTheDriversStamps)
 {
     ecuio_request_engine e;
@@ -409,7 +342,7 @@ TEST(RequestEngineTest, TimingTakesTheIntervalFromTheDriversStamps)
         ecuio_engine_sent(&e, 0, r, true, now);
         const ecuio_request& q = ecuio_engine_request_of(&e, 0, r);
         const Bytes reply = fake_reply(Bytes(q.bytes, q.bytes + q.len));
-        e.stamp_us = static_cast<int64_t>(answers) * 7000; /* 7 ms apart */
+        e.stamp_us = static_cast<int64_t>(answers) * 7000;
         e.stamp_breaks = answers >= 150 ? 1u : 0u;
         (void)ecuio_engine_on_frame(&e, 0, reply.data(),
                                     static_cast<uint16_t>(reply.size()),

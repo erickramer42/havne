@@ -1,16 +1,3 @@
-# File/layer: tests/cli_paths.py | test-only, Python 3.8+, no packages
-# Testing: HARNESS (ctest CliPathTest.ANonAsciiPathWorks): havne-cli's
-#          paths from outside the process
-#
-#   python tests/cli_paths.py <havne-cli> <replay fixture folder> <signal file> <obdb file> <plugin folder>
-#
-# Every path havne-cli takes, under a folder whose name a Windows code
-# page can't hold whole (an accented letter and Greek): a replay of the
-# fixture copied there, a recording made into it, view and info of that
-# recording, signals check of a file there, an OBDb import written there,
-# and a plugin folder there. On Windows the arguments arrive as UTF-16
-# and core takes UTF-8, so each one exits 0; elsewhere they are bytes,
-# and the same holds.
 
 import os
 import shutil
@@ -20,11 +7,9 @@ import tempfile
 
 NAME = "café αβγ"
 
-
 def run(args):
     r = subprocess.run(args, capture_output=True, timeout=60)
     return r.returncode, r.stdout.decode("utf-8", "replace"), r.stderr.decode("utf-8", "replace")
-
 
 def main():
     if len(sys.argv) != 6:
@@ -75,7 +60,6 @@ def main():
     print("ok    replay, record, view, info, signals check and import, plugins list "
           "under a folder named outside any one code page")
     return 0
-
 
 if __name__ == "__main__":
     sys.exit(main())

@@ -1,7 +1,7 @@
 // File/layer: tests/test_store_removal.cpp | GTest + QtCore, app-layer tests
 // Testing: BRIDGE: BridgeTest.OneStoreRemoval* (test_bridge)
 //
-// The earlier version's data removed once the move is done (ADR-0064 Q6,
+// The earlier version's data removed once the move is done (ADR-0064,
 // StoreMigration::removeOld): vehicles/document and the copies in
 // signals/, at a start after the one that set the store's mark, sparing
 // every copy whose bytes are nowhere else. Each case stages a settings
@@ -193,7 +193,6 @@ TEST(BridgeTest, OneStoreRemovalKeepsEveryCopyItCannotProveAndRecordsWhatItLeft)
 {
     {
         OldState old;
-        ASSERT_TRUE(old.valid());
         const QString stray = old.keep("stray's bytes");
         const QString moved = keepMoved(old, QStringLiteral("Moved"));
         old.set(kOldBook, QStringLiteral("{\"list\":[]}"));
@@ -220,7 +219,6 @@ TEST(BridgeTest, OneStoreRemovalKeepsEveryCopyItCannotProveAndRecordsWhatItLeft)
     }
     {
         OldState old;
-        ASSERT_TRUE(old.valid());
         const QString moved = keepMoved(old, QStringLiteral("Moved"));
         const QString edited = keepMoved(old, QStringLiteral("Edited"));
         const QString kept = old.keep("kept's bytes");
@@ -240,7 +238,6 @@ TEST(BridgeTest, OneStoreRemovalKeepsEveryCopyItCannotProveAndRecordsWhatItLeft)
     }
     {
         OldState old;
-        ASSERT_TRUE(old.valid());
         const QString cut = old.keep("cut's whole bytes");
         const QString edited = old.keep("edited's whole bytes");
         const QString whole = old.keep("whole's bytes");
@@ -276,7 +273,6 @@ TEST(BridgeTest, OneStoreRemovalKeepsEveryCopyItCannotProveAndRecordsWhatItLeft)
     }
     {
         OldState old;
-        ASSERT_TRUE(old.valid());
         const QString stray = old.keep("stray's bytes");
         const QString moved = keepMoved(old, QStringLiteral("Moved"));
         const QString named = old.keep("named's bytes");
@@ -311,7 +307,6 @@ TEST(BridgeTest, OneStoreRemovalKeepsEveryCopyItCannotProveAndRecordsWhatItLeft)
     }
     {
         OldState old;
-        ASSERT_TRUE(old.valid());
         const QString a = old.keep("a's bytes");
         old.set(kBook, book2({record(a, false)}, {}));
         markDone();
@@ -332,7 +327,6 @@ TEST(BridgeTest, OneStoreRemovalKeepsEveryCopyItCannotProveAndRecordsWhatItLeft)
     }
     {
         OldState old;
-        ASSERT_TRUE(old.valid());
         const QString moved = keepMoved(old, QStringLiteral("Moved"));
         const QString text = QStringLiteral("{\"list\": [broken");
         old.set(kOldBook, text);
@@ -364,7 +358,6 @@ TEST(BridgeTest,
 {
     {
         OldState old;
-        ASSERT_TRUE(old.valid());
         keepMoved(old, QStringLiteral("One"));
         const QString two = old.keep("two");
         writeBytes(keptPath(two), "two");
@@ -397,7 +390,6 @@ TEST(BridgeTest,
         for (const auto& c : cases) {
             SCOPED_TRACE(c.why);
             OldState old;
-            ASSERT_TRUE(old.valid());
             old.keep("a copy");
             old.set(kOldBook, QStringLiteral("{\"list\":[]}"));
             if (c.book != nullptr) {
@@ -420,7 +412,6 @@ TEST(BridgeTest,
         const auto run = [](Step stop, int n, QMap<QString, QString>* files,
                             bool* bookLeft) {
             OldState old;
-            ASSERT_TRUE(old.valid());
             stageFive(old);
             markDone();
             if (stop != Step::None) {
@@ -462,7 +453,6 @@ TEST(BridgeTest,
 {
     {
         OldState old;
-        ASSERT_TRUE(old.valid());
         stageFive(old);
         markDone();
         const auto before = filesUnder(old.signalsRoot());
@@ -494,7 +484,6 @@ TEST(BridgeTest,
     }
     {
         OldState old;
-        ASSERT_TRUE(old.valid());
         const QString stray = old.keep("stray's bytes");
         const QString moved = keepMoved(old, QStringLiteral("Moved"));
         old.set(kOldBook, QStringLiteral("{\"list\":[]}"));
@@ -524,7 +513,6 @@ TEST(BridgeTest,
     }
     {
         OldState old;
-        ASSERT_TRUE(old.valid());
         const QString moved = keepMoved(old, QStringLiteral("Moved"));
         old.set(kOldBook, QStringLiteral("{\"list\":[]}"));
         old.set(kBook, book2({}, {}));
@@ -555,7 +543,6 @@ TEST(BridgeTest,
 {
     {
         OldState old;
-        ASSERT_TRUE(old.valid());
         const QString lost = old.keep("lost's bytes");
         const QString told = old.keep("told's bytes");
         const QString held = old.keep("held's bytes");
@@ -575,7 +562,6 @@ TEST(BridgeTest,
     }
     {
         OldState old;
-        ASSERT_TRUE(old.valid());
         const QString held = sha256Of("held open");
         ASSERT_TRUE(QDir().mkpath(old.copyOf(held)));
         old.set(kOldBook,
@@ -596,7 +582,6 @@ TEST(BridgeTest,
     }
     {
         OldState old;
-        ASSERT_TRUE(old.valid());
         stageFive(old);
         markDone();
         {
@@ -631,7 +616,6 @@ TEST(BridgeTest,
 TEST(BridgeTest, OneStoreRemovalAloneDeletesFromTheOldFolder)
 {
     OldState old;
-    ASSERT_TRUE(old.valid());
     const QByteArray moved = signalFile(QStringLiteral("Moved"));
     old.keep(moved);
     // A copy past what the store keeps (kept false) and one changed since

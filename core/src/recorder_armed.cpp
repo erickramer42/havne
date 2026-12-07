@@ -1,11 +1,12 @@
 // File/layer: core/src/recorder_armed.cpp | C++17, Qt-free; an armed
-//             recorder's windows (ADR-0063 section 7)
+//             recorder's windows (ADR-0063)
 // Testing: UNIT: ArmedRecorderTest, RecorderTest (test_core);
 //          BRIDGE: BridgeTest (test_bridge)
 //
 // The armed writer's members: the scan ahead of the tail, the windows it
 // keeps, and the tail that writes a record inside one or lets it go.
 
+#include "folder_files.h"
 #include "recorder_impl.h"
 #include "recorder_text.h"
 #include "recording_rows.h"
@@ -259,7 +260,7 @@ void ecuio_recorder::open_window(window& w, uint64_t at, uint64_t host_us)
         }
         return;
     }
-    folder = absolute(leaf);
+    folder = ecuio_files::absolute(leaf);
     errno = 0;
     if ((!window_json.empty() &&
          !write_bytes(folder + "/" + ecuio_recording_rows::kSignalFileName,

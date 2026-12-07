@@ -12,8 +12,8 @@ desktop Qt. Mobile builds set `BUILD_TESTING=OFF`:
 build host can't execute an Android or iOS binary. On a phone the
 transports are `mock://`, `replay://` and `elm327://`, to a WiFi
 adapter's address or, on Android, a Bluetooth adapter through the
-phone ([ADR-0028](adr/0028-app-fed-streams.md); Known Issue #2 says
-what has run where). Qt Creator with an Android or iOS kit is the
+phone ([ADR-0028](adr/elm327.md); the README's Status says what
+has run where). Qt Creator with an Android or iOS kit is the
 interactive alternative.
 
 *Android* (this mirrors the `android-build` CI job). On Windows, add
@@ -43,7 +43,7 @@ Qt that isn't installed, pass `-DQT_HOST_PATH=<qt-install>/<desktop kit>`.
 the icons in `res/`, the Java in `src/`, and the app's own
 `AndroidManifest.xml`. That manifest is Qt 6.12's template with its
 `%%INSERT_…%%` placeholders kept, plus what
-[ADR-0029](adr/0029-android-background-sessions.md) adds: the
+[ADR-0029](adr/releases.md) adds: the
 `android.app.background_running` meta-data and the session's
 foreground service. On a Qt upgrade, diff it against the new kit's
 `src/android/templates/AndroidManifest.xml`. The permissions come from
@@ -71,8 +71,8 @@ cmake --build build-ios --config Release -- CODE_SIGNING_ALLOWED=NO
 ```
 
 That build is unsigned and can't be installed. Running it on a phone
-needs a development team for signing, and nobody has done that here
-yet.
+needs a development team for signing; the release's sideloadable `.ipa`
+is in [apple.md](apple.md).
 
 *iOS, Simulator* (this mirrors `ios-simulator-smoke`). Qt's iOS
 simulator libraries are x86_64 only. On Apple silicon the simulator
@@ -96,7 +96,7 @@ app, and send its Qt log output to a file.
 
 ## The phone in the background
 
-([ADR-0029](adr/0029-android-background-sessions.md).) Qt's GUI loop
+([ADR-0029](adr/releases.md).) Qt's GUI loop
 keeps running in the background, and while an adapter session is up a
 `connectedDevice` foreground service holds a partial wake lock and shows
 a notification. `main.cpp` drops drawing events while the app isn't
@@ -130,6 +130,7 @@ Change the script, not its output, and commit both.
 |---|---|
 | A mobile build fails during test discovery, or tries to run a test binary | `BUILD_TESTING` is on. Cross builds must pass `-DBUILD_TESTING=OFF` (see above). |
 | Re-running a skipped `ios-simulator-smoke` skips it again | A re-run replays the original event and commit, so the job's condition comes out the same. Start a manual run instead that asks for it (Actions > CI > Run workflow and tick `ios_smoke`, or `gh workflow run ci.yml --ref <branch> -f ios_smoke=true`); `smoke_only` instead skips the other platform jobs. A commit whose message contains `[ios-smoke]` also works. |
-| `ios-simulator-smoke` passes, but the app screenshots are blank | Seen once, on the first run (2026-10-20). That run launched the app straight after a cold boot, and the frame was blank at 15 s. With the boot overlapping the build, the next run drew by 15 s. If it recurs: a blank `home.png` means the runner's simulator display is at fault. No `QSG_INFO` lines in stderr means the window was never exposed. `QSG_INFO` present with blank shots means frames aren't reaching the screen, so try another `QSG_RHI_BACKEND`. A blank 15 s shot with a drawn 45 s shot means a slow first frame. |
+| `ios-simulator-smoke` passes, but the app screenshots are blank | Launching straight after a cold boot can leave the frame blank at 15 s. A blank `home.png` means the runner's simulator display is at fault. No `QSG_INFO` lines in stderr means the window was never exposed. `QSG_INFO` present with blank shots means frames aren't reaching the screen, so try another `QSG_RHI_BACKEND`. A blank 15 s shot with a drawn 45 s shot means a slow first frame. |
 | `ios-simulator-smoke` fails with "Havne exited within 45 s", and the printed stderr says `Failed to initialize graphics backend` | Qt Quick couldn't get a Metal device from the runner VM. Check the boot step's `system_profiler` output. Before suspecting the app, try `SIMCTL_CHILD_QSG_RHI_BACKEND=opengl` on the launch line. |
 | `ios-simulator-smoke` fails with "No available iPhone simulator on iOS 18 or later" | The runner image dropped its iOS 18+ runtimes, or the job moved to a runner without them. The step prints the available devices. |
+| An Android thread stalls and no tool shows why | Run a throwaway build whose watchdog thread signals the stale thread so its handler logs its own stack. Send logcat to a file during a run away from the computer, because it rotates in minutes. |

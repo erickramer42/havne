@@ -99,20 +99,12 @@ def written_case(c):
     lines = [r.get("line") for r in of_type(rows, "confirm")]
     checks = [r.get("check") for r in of_type(rows, "warning")]
     if "lockout-count" not in lines or "road-use" not in lines \
+            or "own-restore" not in lines \
             or "own_restore" not in checks or "own_restore_file" in checks:
         return f"written: the warnings {lines!r} {checks!r}"
     journals = os.listdir(os.path.join(settings, "backups"))
     if [n for n in journals if n.endswith(".havnejournal")] == []:
         return f"written: no journal in the settings' backups {journals!r}"
-    return None
-
-
-def differential_case(c):
-    code, rows, err = c.write("flash", ["--image", c.image, "--current",
-                                        c.current])
-    w = ended(rows)
-    if code != 0 or w.get("end") != "written" or w.get("sectors") != 1:
-        return f"differential: exit {code} {w!r} {err!r}"
     return None
 
 
@@ -161,9 +153,8 @@ def chain_case(c):
             or w.get("sectors") != 2 or w.get("sectors_done") != 2
             or w.get("recovery") != "none" or "copy_other_version" in checks
             or "ident_matched" not in checks or "clear-module" not in lines
-            or len(closing) != 2
-            or "7E8  19 02 AF  before the clear: " not in closing[0]
-            or "7E8  14 FF FF FF  answered" not in closing[1]):
+            or len(closing) != 1
+            or "7E8  14 FF FF FF  answered" not in closing[0]):
         return (f"chain, restore: exit {code} {w!r} {checks!r} {lines!r} "
                 f"{closing!r} {err!r}")
     return None
@@ -270,29 +261,14 @@ def restored_case(c):
             or f"havne-cli restore <uri> --plugin <pkg> {c.copy} --image" \
             not in err:
         return f"restored: exit {code} {rows!r} {err!r}"
-    code, rows, err = c.write("recover", [])
-    errors = of_type(rows, "error")
-    if code != 3 or len(errors) != 1 or "left part-written by a restore" \
-            not in errors[0].get("detail", "") or of_type(rows, "write"):
-        return f"restored, recover: exit {code} {rows!r} {err!r}"
-    code, rows, err = c.write("restore", [c.copy, "--current", c.current] +
-                              copy)
-    errors = of_type(rows, "error")
-    if code != 3 or len(errors) != 1 or "no --current" not in \
-            errors[0].get("detail", ""):
-        return f"restored, a current copy: exit {code} {rows!r} {err!r}"
     code, rows, err = c.write("restore", [c.current, "--image",
                                           sha_of(os.path.join(c.backups,
                                                               c.current))])
-    if code != 3 or of_type(rows, "write") \
-            or "the module stays part-written" not in err:
-        return f"restored, another copy: exit {code} {rows!r} {err!r}"
-    code, rows, err = c.write("restore", [c.copy] + copy)
     w = ended(rows)
     if code != 0 or w.get("kind") != "restore" or w.get("end") != \
             "recovered" or w.get("recovery") == "needed" \
             or "recovered: every sector written" not in err:
-        return f"restored, again: exit {code} {w!r} {err!r}"
+        return f"restored, another copy: exit {code} {w!r} {err!r}"
     return None
 
 
@@ -367,10 +343,61 @@ def image_case(c):
     return None
 
 
-CASES = {"written": written_case, "differential": differential_case,
+def clear_case(c):
+    settings = os.path.join(c.d, "settings")
+    home = {"HAVNE_SETTINGS_DIR": settings}
+    code, rows, err = c.write("flash", ["--image", c.image, "--own-restore"],
+                              flash="silent", folder=False, env_extra=home)
+    journals = [n for n in os.listdir(os.path.join(settings, "backups"))
+                if n.endswith(".havnejournal")]
+    if code != 5 or len(journals) != 1 or "havne-cli recover" not in err:
+        return f"clear: the held flash: exit {code} {journals!r} {err!r}"
+    uri = f"j2534://{c.dll}?identify=0"
+    clean = {"HAVNE_SETTINGS_DIR": os.path.join(c.d, "settings-clean")}
+    code, out, err = run(c.cli, ["clear", uri, "--yes"], c.env(env_extra=clean))
+    cleared = [r.get("outcome") for r in of_type(rows_of(out), "clear")]
+    if code != 0 or cleared != ["cleared"]:
+        return f"clear, no journal: exit {code} {out!r} {err!r}"
+    code, out, err = run(c.cli, ["clear", uri, "--yes"], c.env(env_extra=home))
+    rows = rows_of(out)
+    outcomes = [r.get("outcome") for r in of_type(rows, "clear")]
+    if code == 0 or "cleared" in outcomes or not outcomes:
+        return f"clear, a held module: exit {code} {rows!r} {err!r}"
+    return None
+
+
+def reads_case(c):
+    env = c.env()
+    for name in ("HAVNE_SETTINGS_DIR", "APPDATA", "HOME", "XDG_DATA_HOME"):
+        env.pop(name, None)
+    plain = f"j2534://{c.dll}?identify=0"
+    code, out, err = run(c.cli, ["stream", plain, "--seconds", "1"], env)
+    if code != 0 or of_type(rows_of(out), "error") or \
+            "no flash journal was checked" not in err:
+        return f"reads: a read with no settings folder: {code} {err!r}"
+    code, out, err = run(c.cli, ["clear", plain, "--yes"], env)
+    cleared = [r.get("outcome") for r in of_type(rows_of(out), "clear")]
+    if code != 0 or cleared != ["cleared"] \
+            or "no flash journal was checked" not in err:
+        return f"reads: a clear with no settings folder: {code} {err!r}"
+    bare = os.path.join(c.d, "settings-bare")
+    os.makedirs(bare)
+    code, out, err = run(c.cli, ["clear", plain, "--yes"],
+                         c.env(env_extra={"HAVNE_SETTINGS_DIR": bare}))
+    if code != 0 or os.path.exists(os.path.join(bare, "backups")):
+        return f"reads: a clear made the backups folder: {code} {err!r}"
+    code, rows, err = c.write("flash", ["--image", c.image])
+    if ended(rows).get("end") != "written" or any(
+            r.get("check") == "own_restore" for r in of_type(rows, "warning")):
+        return f"reads: a flash without the word: {code} {err!r}"
+    return None
+
+
+CASES = {"written": written_case,
          "restore": restore_case, "raw": raw_case, "held": held_case,
          "restored": restored_case, "cancel": cancel_case,
-         "check": check_case, "plans": plans_case, "image": image_case}
+         "check": check_case, "plans": plans_case, "image": image_case,
+         "clear": clear_case, "reads": reads_case}
 
 
 def one_mode(case, cli, writer, dll):

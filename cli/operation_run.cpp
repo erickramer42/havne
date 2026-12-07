@@ -106,6 +106,22 @@ void show_warnings(Output& out, const ecuio_operation_state_t& s, Watch* w)
     }
 }
 
+void show_caused(Output& out, const ecuio_session_t* session,
+                 const ecuio_operation_state_t& s)
+{
+    for (uint32_t i = 0; i < s.codes; ++i) {
+        ecuio_operation_code_t c{};
+        c.struct_size = sizeof c;
+        if (ecuio_session_get_operation_code(session, i, &c) != ECUIO_OK) {
+            return;
+        }
+        char buf[cli::kDumpLineBytes];
+        cli::Line l(buf, sizeof buf);
+        cli::caused_line(l, c);
+        write_line(out, l);
+    }
+}
+
 void show_phase(Output& out, const ecuio_operation_state_t& s, Watch* w)
 {
     if (s.phase == w->phase && s.step == w->step && s.pass == w->pass) {
@@ -190,6 +206,12 @@ bool plan_at(uint32_t i, ecuio_plugin_operation_t* o)
     return ecuio_plugin_operation(g_plugin, i, o) == ECUIO_OK;
 }
 
+bool plan_loads_kernel(uint32_t i)
+{
+    ecuio_plugin_operation_t o;
+    return plan_at(i, &o) && o.kind == ECUIO_OPERATION_KIND_KERNEL_READ;
+}
+
 int pick_plan(OperationArgs* a)
 {
     uint32_t count = 0;
@@ -230,9 +252,11 @@ int pick_plan(OperationArgs* a)
 
 bool stdin_is_terminal()
 {
+#ifdef HAVNE_CLI_TEST_SEAMS
     if (cli::env_utf8("HAVNE_CLI_ASK_TERMINAL") == "1") {
         return true;
     }
+#endif
 #ifdef _WIN32
     DWORD mode = 0;
     return GetConsoleMode(GetStdHandle(STD_INPUT_HANDLE), &mode) != 0;
@@ -255,38 +279,39 @@ bool said_yes(const char* asked)
     return false;
 }
 
-uint32_t closing_confirm(uint32_t index)
+constexpr uint32_t kClearBits = ECUIO_CONFIRM_CLEAR |
+                                ECUIO_CONFIRM_CLEAR_EVERY |
+                                ECUIO_CONFIRM_CLEAR_MODULES;
+
+uint32_t closing_confirm(const OperationArgs& a)
 {
-    return cli::plan_closing(g_plugin, index);
+    return cli::plan_closing(g_plugin, a.index) |
+           (a.clear_caused ? ECUIO_CONFIRM_CLEAR_CAUSED : 0u);
 }
 
 uint32_t run_flags(const OperationArgs& a)
 {
-    const bool clears =
-        (closing_confirm(a.index) & ~ECUIO_CONFIRM_ROUTINE) != 0;
+    const bool clears = (closing_confirm(a) & kClearBits) != 0;
     return ECUIO_OPERATION_MAY_UNLOCK |
            (a.parked ? ECUIO_OPERATION_PARKED : 0u) |
            (a.battery ? ECUIO_OPERATION_BATTERY_SUPPORT : 0u) |
-           (a.yes && clears ? ECUIO_OPERATION_MAY_CLEAR : 0u);
+           (a.yes && clears ? ECUIO_OPERATION_MAY_CLEAR : 0u) |
+           (a.yes && a.clear_caused ? ECUIO_OPERATION_MAY_CLEAR_CAUSED : 0u);
 }
 
 int check_run_words(const OperationArgs& a, bool write)
 {
-    const bool battery = !write || a.battery;
-    if (stdin_is_terminal() || (a.parked && battery && a.yes)) {
+    const bool parked = a.parked || !write;
+    if (stdin_is_terminal() || (parked && a.yes)) {
         return -1;
     }
-    if (!a.parked) {
+    if (!parked) {
         std::fprintf(stderr, "havne-cli: %s, then give --parked\n",
                      kParkedWords);
     }
-    if (!battery) {
-        std::fprintf(stderr, "havne-cli: %s, then give --battery-support\n",
-                     kBatteryWords);
-    }
     if (!a.yes) {
         const bool clears =
-            (closing_confirm(a.index) & ~ECUIO_CONFIRM_ROUTINE) != 0;
+            (closing_confirm(a) & kClearBits) != 0;
         std::fprintf(stderr,
                      "havne-cli: the run shows its confirmation lines once "
                      "the module talks%s: give --yes to accept them\n",
@@ -306,16 +331,17 @@ void write_run_lines(Output& out, const ecuio_session_t* session,
     ecuio_session_get_channel_conversation(session, channel, &c);
     const uint32_t attempts = plan_at(a.index, &o) ? o.unlock_sessions : 0u;
     write_confirm(out, cli::confirm_lines(kind, attempts, c.failed,
-                                          closing_confirm(a.index)));
+                                          closing_confirm(a)));
 }
 
 bool ask_run(OperationArgs* a, bool write)
 {
-    const bool battery = !write || a->battery;
-    if (a->parked && battery && a->yes) {
+    const bool flash = write && !plan_loads_kernel(a->index);
+    const bool battery = !flash || a->battery;
+    if ((a->parked || !write) && a->yes) {
         return true;
     }
-    if (!a->parked) {
+    if (write && !a->parked) {
         std::fprintf(stderr, "havne-cli: %s.\n", kParkedWords);
     }
     if (!battery) {
@@ -324,8 +350,8 @@ bool ask_run(OperationArgs* a, bool write)
     if (!said_yes("Type yes to go on: ")) {
         return false;
     }
-    a->parked = true;
-    a->battery = a->battery || write;
+    a->parked = a->parked || write;
+    a->battery = a->battery || flash;
     a->yes = true;
     return true;
 }
@@ -461,6 +487,7 @@ ecuio_operation_state_t follow(Output& out, ecuio_session_t* session,
         out.flush();
         if (s.phase == ECUIO_OPERATION_PHASE_DONE ||
             s.end != ECUIO_OPERATION_END_NONE) {
+            show_caused(out, session, s);
             return s;
         }
         std::this_thread::sleep_for(kPoll);
@@ -472,8 +499,9 @@ int run_operation(const OperationArgs& a, const PlanRun& plan)
     Output out;
     ecuio_session_t* session = nullptr;
     std::string detail;
-    const ecuio_status_t st = create_consented(out, a.uri, &session, &detail,
-                                               /*start_first=*/true);
+    const ecuio_status_t st =
+        create_consented(out, a.uri, &session, &detail, /*start_first=*/true,
+                         JournalHold{!a.backups.empty(), a.backups});
     if (st != ECUIO_OK && consent_refused_exit() >= 0) {
         return consent_refused_exit();
     }

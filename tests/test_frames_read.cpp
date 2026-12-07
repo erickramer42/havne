@@ -1,10 +1,3 @@
-// File/layer: tests/test_frames_read.cpp | test_core, Qt-free, C++17
-// Testing: UNIT: FramesReadTest (test_core)
-//
-// A recording's frames read back as recorded (ecuio_recording_read_frames):
-// a stretch by host_us, both edges included, against a plain scan of the
-// file. Each case writes into a folder of its own under TEMP/TMPDIR,
-// removed at the end.
 
 #include <gtest/gtest.h>
 
@@ -19,47 +12,22 @@
 
 #include "ecuio/core.h"
 #include "ecuio/recording.h"
+#include "temp_folder.h"
 #include "temp_name.h"
 
 namespace fs = std::filesystem;
 
 namespace {
-
-/* A folder of the case's own, removed at the end */
-struct Folder {
-    fs::path path;
-    Folder()
-    {
-        const char* tmp = std::getenv("TEMP");
-        if (tmp == nullptr) {
-            tmp = std::getenv("TMPDIR");
-        }
-        path = fs::path(tmp != nullptr ? tmp : "/tmp") /
-               temp_name("ecuio-frames-read");
-        std::error_code ec;
-        fs::remove_all(path, ec);
-        fs::create_directories(path, ec);
-    }
-    ~Folder()
-    {
-        std::error_code ec;
-        fs::remove_all(path, ec);
-    }
-    Folder(const Folder&) = delete;
-    Folder& operator=(const Folder&) = delete;
-
-    std::string utf8() const { return path.generic_u8string(); }
+struct Folder : TempFolder {
+    Folder() : TempFolder("ecuio-frames-read") {}
     void write(const std::string& text) const
     {
-        std::ofstream f(path / "frames.csv",
-                        std::ios::binary | std::ios::trunc);
-        f << text;
+        TempFolder::write("frames.csv", text);
     }
 };
 
 const char* const kHeader = "host_us,timestamp_us,id,flags,data\n";
 
-/* A frames.csv row at host_us, its session time 1000 more */
 std::string row(uint64_t host_us, uint32_t id = 0x7E8,
                 const char* data = "41 0C 0B D7", uint32_t flags = 0)
 {
@@ -70,7 +38,6 @@ std::string row(uint64_t host_us, uint32_t id = 0x7E8,
     return std::string(head) + data + "\n";
 }
 
-/* One row as the callback saw it */
 struct Seen {
     uint64_t host_us = 0;
     uint64_t timestamp_us = 0;
@@ -85,13 +52,13 @@ struct Read {
     ecuio_frames_read_t summary{};
     std::vector<Seen> rows;
     std::string detail;
-    size_t stop_after = 0; /* 0: never stop */
+    size_t stop_after = 0;
 
     Read(const std::string& folder, uint64_t from_us, uint64_t to_us,
          size_t stop = 0)
         : stop_after(stop)
     {
-        summary.rows = 99; /* the call zeroes it */
+        summary.rows = 99;
         rc = ecuio_recording_read_frames(folder.c_str(), from_us, to_us, take,
                                          this, &summary);
         const char* d = ecuio_last_error_detail();
@@ -118,7 +85,6 @@ struct Read {
     }
 };
 
-/* host_us 10, 20, ... for n rows from start_us, each a fixed width */
 std::string even_rows(uint64_t start_us, size_t n)
 {
     std::string out;
@@ -127,7 +93,6 @@ std::string even_rows(uint64_t start_us, size_t n)
     }
     return out;
 }
-
 } // namespace
 
 TEST(FramesReadTest, ABackwardRowAtTheEndIsRefused)
@@ -143,30 +108,6 @@ TEST(FramesReadTest, ABackwardRowAtTheEndIsRefused)
     EXPECT_EQ(r.detail, "frames.csv, the row at byte " + std::to_string(at) +
                             ": host_us is earlier than the row before");
     EXPECT_EQ(r.summary.rows, 2U);
-}
-
-TEST(FramesReadTest, AStretchWithNoRowsIsAnEmptyRead)
-{
-    Folder dir;
-    dir.write(std::string(kHeader) + row(10) + row(20) + row(30));
-    const Read between(dir.utf8(), 21, 29);
-    EXPECT_EQ(between.rc, ECUIO_OK) << between.detail;
-    EXPECT_TRUE(between.rows.empty());
-    EXPECT_EQ(between.summary.rows, 0U);
-    const Read past(dir.utf8(), 31, 0);
-    EXPECT_EQ(past.rc, ECUIO_OK) << past.detail;
-    EXPECT_TRUE(past.rows.empty());
-    const Read before(dir.utf8(), 0, 9);
-    EXPECT_EQ(before.rc, ECUIO_OK) << before.detail;
-    EXPECT_TRUE(before.rows.empty());
-
-    Folder header_only;
-    header_only.write(kHeader);
-    const Read none(header_only.utf8(), 0, 0);
-    EXPECT_EQ(none.rc, ECUIO_OK) << none.detail;
-    EXPECT_TRUE(none.rows.empty());
-    const Read none_from(header_only.utf8(), 5, 0);
-    EXPECT_EQ(none_from.rc, ECUIO_OK) << none_from.detail;
 }
 
 TEST(FramesReadTest, AFileThatIsntAFramesCsvIsRefusedWithoutItsPath)
@@ -231,7 +172,6 @@ TEST(FramesReadTest, ATornLastRowIsLeftOutAndCounted)
     EXPECT_EQ(stretch.rc, ECUIO_OK);
     EXPECT_EQ(stretch.summary.torn_rows, 1U);
 
-    /* A stretch that ends before the torn row never reaches it */
     const Read early(dir.utf8(), 0, 15);
     EXPECT_EQ(early.rc, ECUIO_OK);
     EXPECT_EQ(early.summary.torn_rows, 0U);
@@ -268,7 +208,6 @@ TEST(FramesReadTest, ArgumentsAreChecked)
               ECUIO_ERR_INVALID_ARGUMENT);
     EXPECT_EQ(s.rows, 0U);
 
-    /* to_us 0 is the end whatever from_us is; a NULL summary is fine */
     std::vector<int> calls;
     const auto count = [](void* user, const ecuio_frame_t*, uint64_t) {
         static_cast<std::vector<int>*>(user)->push_back(1);

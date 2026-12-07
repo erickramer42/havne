@@ -23,12 +23,22 @@
 namespace cmd {
 
 // How long a close may hold up an interrupted --record before the
-// recorder closes without it (ADR-0049 section 1)
+// recorder closes without it (ADR-0049)
 constexpr auto kRecordingCloseWait = std::chrono::seconds(2);
+
+// A live session holds a module a failed flash left part-written through
+// its journal folder, named at connect (journal_folder.h): a flash, restore
+// or recover names folder or the settings folder's backups; every other
+// session the backups only where they exist.
+struct JournalHold {
+    bool writes = false;
+    std::string folder;
+};
 
 ecuio_status_t create_within(Output& out, const char* uri,
                              ecuio_session_t** session, std::string* detail,
-                             bool start_first = false);
+                             bool start_first = false,
+                             const JournalHold& hold = {});
 bool open_started(Output& out, const char* uri, ecuio_session_t** session,
                   ecuio_session_info_t* info);
 // create_within, then the record need_consent found applied between create
@@ -36,7 +46,8 @@ bool open_started(Output& out, const char* uri, ecuio_session_t** session,
 // destroys the session, *detail its words
 ecuio_status_t create_consented(Output& out, const char* uri,
                                 ecuio_session_t** session, std::string* detail,
-                                bool start_first = false);
+                                bool start_first = false,
+                                const JournalHold& hold = {});
 // -1, or the exit code of a refusal create_consented wrote on stderr
 int consent_refused_exit();
 // The consent a run applied (create_consented): the session line's
@@ -79,7 +90,7 @@ void poll_refused(Output& out, const ecuio_signal_set_t* set,
 void write_signals(Output& out, const ecuio_signal_set_t* set,
                    const ecuio_signal_file_t* file);
 
-// The markers typed into stream --record (ADR-0049 section 4): a thread
+// The markers typed into stream --record (ADR-0049): a thread
 // of its own reads standard input through the OS, never stdio, whose
 // lock a read waiting on a console would hold through exit's flush, and
 // queues each line; the main loop marks them, so the recorder has one
@@ -108,7 +119,7 @@ bool session_pick_only(ecuio_session_t* session);
 bool session_live(const ecuio_session_info_t& info);
 
 // stream's and log's session line, after their hold on the host's idle
-// sleep (ADR-0033's appendix "the host kept awake while a session
+// sleep (ADR-0033 "the host kept awake while a session
 // reads"): a live session holds unless --allow-sleep
 void write_held_session(Output& out, ecuio_session_t* session,
                         const ecuio_session_info_t& info, bool allow_sleep);

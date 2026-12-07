@@ -8,7 +8,6 @@
 #include <vector>
 
 namespace {
-
 using ecuio_operation::check_begin;
 using ecuio_operation::check_end;
 using ecuio_operation::check_next;
@@ -19,7 +18,6 @@ using ecuio_operation::checks;
 
 using Bytes = std::vector<uint8_t>;
 
-/* The request next, as module and PID; 0xFF for none */
 std::pair<uint32_t, uint8_t> next_of(const checks& k)
 {
     check_request q;
@@ -188,6 +186,16 @@ CASE_ROW(engine_module, the_ecus_voltage_is_asked_only_where_it_is_listed, k)
     EXPECT_EQ(next_of(k).second, 0xFF);
 }
 
+CASE_ROW(engine_module, a_moving_dump_goes_on_to_the_voltage, k)
+{
+    check_begin(k, UINT32_MAX, 0, true);
+    k.stops_moving = false;
+    reply(k, {0x41, 0x0C, 0x00, 0x00});
+    reply(k, {0x41, 0x0D, 0x0C});
+    EXPECT_TRUE(k.moving_seen && k.result == check_end::none);
+    EXPECT_EQ(next_of(k), std::make_pair(0u, uint8_t{0x40}));
+}
+
 CASE_ROW(engine_module, a_voltage_unanswered_asks_the_next_modules_list, k)
 {
     check_begin(k, 2, 0, true);
@@ -206,7 +214,6 @@ TEST(OperationChecksTest, TheEngineModuleIsAskedBeforeTheTarget)
 {
     CASE_ROWS_RUN(engine_module);
 }
-
 } // namespace
 
 TEST(OperationChecksTest, AKernelReadsBatteryIsJudgedAsADumpsAtItsStart)

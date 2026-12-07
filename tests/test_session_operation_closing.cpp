@@ -15,6 +15,7 @@ namespace {
 using engine_talk_test::Bytes;
 using session_operation::Bench;
 using session_operation::closing_lines;
+using session_operation::conversation_of;
 using session_operation::made;
 using session_operation::PlanShape;
 
@@ -81,16 +82,13 @@ CASE_ROW(closing_step,
     ASSERT_LT(obd, b.functional.size()) << "every module's clear";
     EXPECT_GT(b.functional_after[obd], leave);
     EXPECT_LE(b.functional_after[obd], clear);
-    const size_t read = at_of(b.sent, Bytes{0x19, 0x02, 0xAF});
-    EXPECT_LE(read + 1, b.functional_after[obd]) << "read before any clear";
     const std::vector<std::string> lines = closing_lines(b.s);
-    ASSERT_EQ(lines.size(), 4u);
+    ASSERT_EQ(lines.size(), 3u);
     EXPECT_EQ(lines[0].rfind("run closing  7E8  31 01 FF 02  ", 0), 0u)
         << lines[0];
-    EXPECT_EQ(lines[1], "run closing  7E8  19 02 AF  before the clear: no codes");
-    EXPECT_EQ(lines[2], "run closing  7E8  04  sent to every module");
-    EXPECT_EQ(lines[3].rfind("run closing  7E8  14 FF FF FF  ", 0), 0u)
-        << lines[3];
+    EXPECT_EQ(lines[1], "run closing  7E8  04  sent to every module");
+    EXPECT_EQ(lines[2].rfind("run closing  7E8  14 FF FF FF  ", 0), 0u)
+        << lines[2];
 }
 
 CASE_ROW(closing_step, a_closing_clear_needs_its_confirmation, fixture)
@@ -154,6 +152,21 @@ CASE_ROW(closing_step, a_closing_routine_is_skipped_outside_the_runs_session, b)
     EXPECT_LT(routine, at_of(x.sent, kClear)) << "in the extended session";
 }
 
+CASE_ROW(closing_step, a_functional_clear_the_adapter_refused_is_logged_unsent,
+         b)
+{
+    b.functional_clear_refused = true;
+    ASSERT_NO_FATAL_FAILURE(b.start(made_of(plan_of("programming", kClosing))));
+    ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
+    b.until_ended();
+    const std::vector<std::string> lines = closing_lines(b.s);
+    ASSERT_GE(lines.size(), 3u);
+    EXPECT_EQ(lines[1], "run closing  7E8  04  unsent");
+    for (const std::string& l : lines) {
+        EXPECT_EQ(l.find("sent to every module"), std::string::npos) << l;
+    }
+}
+
 CASE_ROW(closing_step,
          a_closing_steps_answer_is_logged_and_an_unsent_one_stops_the_rest,
          fixture)
@@ -201,27 +214,38 @@ CASE_ROW(closing_step,
 
 CASE_ROW(closing_step, a_part_written_module_gets_no_closing_step, b)
 {
-    ecuio_sim_flash_faults f;
-    f.silent = true;
-    session_flash::arm(b, f);
+    session_flash::arm(b, session_flash::silent());
     session_flash::Flash flash = session_flash::sim_flash();
     flash.op_extra = R"(, "closing": [{"request": "31 01 FF 02"},)"
                      R"( {"request": "14 FF FF FF"}])";
     ASSERT_NO_FATAL_FAILURE(b.start(session_flash::flash_made(flash)));
-    const ecuio_operation_request_t q = session_operation::request(
-        session_flash::kFlags | ECUIO_OPERATION_OWN_RESTORE |
-        ECUIO_OPERATION_MAY_CLEAR);
-    ASSERT_EQ(ecuio_session_operation_start_from(
-                  b.s, &q, b.folder.str().c_str(), nullptr),
-              ECUIO_OK)
+    const auto start = [&b](uint32_t flags) {
+        const ecuio_operation_request_t q = session_operation::request(
+            session_flash::kFlags | ECUIO_OPERATION_MAY_CLEAR | flags);
+        return ecuio_session_operation_start_from(
+            b.s, &q, b.folder.str().c_str(), nullptr);
+    };
+    ASSERT_EQ(start(ECUIO_OPERATION_OWN_RESTORE), ECUIO_OK)
         << ecuio_last_error_detail();
-    EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
+    ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
     EXPECT_EQ(at_of(b.sent, kRoutine), b.sent.size());
     EXPECT_EQ(at_of(b.sent, kClear), b.sent.size());
     const std::vector<std::string> lines = closing_lines(b.s);
     ASSERT_FALSE(lines.empty());
     EXPECT_EQ(lines.back(), "run closing  7E8  14 FF FF FF  skipped: the "
                             "module was left part-written");
+
+    b.node.s.flash.faults.silent = false;
+    b.node.s.flash.faults.erase = true;
+    b.node.s.flash.dead = false;
+    const size_t from = b.sent.size();
+    ASSERT_EQ(start(ECUIO_OPERATION_RECOVER), ECUIO_OK)
+        << ecuio_last_error_detail();
+    EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
+    const std::vector<Bytes> sent(b.sent.begin() + from, b.sent.end());
+    EXPECT_EQ(at_of(sent, kRoutine), sent.size())
+        << "a recovery that ends held sends no routine";
+    EXPECT_EQ(at_of(sent, kClear), sent.size());
 }
 
 CASE_ROW(closing_step, each_run_closes_from_its_first_step_under_the_hold,
@@ -248,56 +272,27 @@ CASE_ROW(closing_step, each_run_closes_from_its_first_step_under_the_hold,
     }
 }
 
-CASE_ROW(closing_step, a_recovery_that_ends_held_sends_no_routine, b)
-{
-    ecuio_sim_flash_faults f;
-    f.silent = true;
-    session_flash::arm(b, f);
-    session_flash::Flash flash = session_flash::sim_flash();
-    flash.op_extra = R"(, "closing": [{"request": "31 01 FF 02"},)"
-                     R"( {"request": "14 FF FF FF"}])";
-    ASSERT_NO_FATAL_FAILURE(b.start(session_flash::flash_made(flash)));
-    const auto start = [&b](uint32_t flags) {
-        const ecuio_operation_request_t q = session_operation::request(
-            session_flash::kFlags | ECUIO_OPERATION_MAY_CLEAR | flags);
-        return ecuio_session_operation_start_from(
-            b.s, &q, b.folder.str().c_str(), nullptr);
-    };
-    ASSERT_EQ(start(ECUIO_OPERATION_OWN_RESTORE), ECUIO_OK)
-        << ecuio_last_error_detail();
-    ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
-    b.node.s.flash.faults.silent = false;
-    b.node.s.flash.faults.erase = true;
-    b.node.s.flash.dead = false;
-    const size_t from = b.sent.size();
-    ASSERT_EQ(start(ECUIO_OPERATION_RECOVER), ECUIO_OK)
-        << ecuio_last_error_detail();
-    EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_REFUSED);
-    const std::vector<Bytes> sent(b.sent.begin() + from, b.sent.end());
-    EXPECT_EQ(at_of(sent, kRoutine), sent.size());
-    EXPECT_EQ(at_of(sent, kClear), sent.size());
-}
-
 TEST(SessionOperationTest, AClosingStepKeepsToItsRulesAndItsWord)
 {
     CASE_ROWS_RUN(closing_step);
 }
 
-/* A run under way refuses a clear, the 04's and the 14's, and a clear
- * running refuses a run's start */
 TEST(SessionOperationTest, ARunAndAClearShutEachOtherOut)
 {
     Bench b;
     ASSERT_NO_FATAL_FAILURE(b.start(made_of(plan_of("extended", ""))));
     ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
     const ecuio_module_clear_t own = {0, 0, ECUIO_MODULE_CLEAR_ALL, 0};
-    EXPECT_EQ(ecuio_session_clear_diagnostics(b.s, 0, 0), ECUIO_ERR_IN_USE);
-    EXPECT_STREQ(ecuio_last_error_detail(),
-                 "a run is under way in this session");
-    EXPECT_EQ(ecuio_session_clear_module_codes(b.s, &own, 1, 0),
-              ECUIO_ERR_IN_USE);
-    EXPECT_STREQ(ecuio_last_error_detail(),
-                 "a run is under way in this session");
+    const uint32_t gen = conversation_of(b.s).generation;
+    const std::function<ecuio_status_t()> calls[] = {
+        [&] { return ecuio_session_clear_diagnostics(b.s, 0, 0); },
+        [&] { return ecuio_session_clear_module_codes(b.s, &own, 1, 0); },
+        [&] { return ecuio_session_security_unlock(b.s, 0, 1, gen, nullptr); }};
+    for (const auto& call : calls) {
+        EXPECT_EQ(call(), ECUIO_ERR_IN_USE);
+        EXPECT_STREQ(ecuio_last_error_detail(),
+                     "a run is under way in this session");
+    }
     b.until_ended();
 
     Bench c;
@@ -312,5 +307,4 @@ TEST(SessionOperationTest, ARunAndAClearShutEachOtherOut)
     const std::lock_guard<std::mutex> lock(c.s->clear_mutex);
     c.s->clear_ended = c.s->clear_requests;
 }
-
 } // namespace

@@ -1,8 +1,8 @@
 // File/layer: cli/mark_lines.h | havne-cli, C++17, header-only, no core
 // Testing: UNIT: CliMarkLinesTest (test_cli)
 //
-// What a user types into `stream --record` while it runs (ADR-0049
-// section 4): each line a marker's label. Standard input gives its bytes
+// What a user types into `stream --record` while it runs (ADR-0049):
+// each line a marker's label. Standard input gives its bytes
 // in whatever pieces the OS reads; this makes lines of them, each without
 // its CR or LF. A line past kMax keeps its first kMax bytes, and core
 // cuts a label at 1 KB on a character's start.

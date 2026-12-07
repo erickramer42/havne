@@ -2,7 +2,7 @@
 // Testing: BRIDGE: BridgeTest.AConnectWaitsForConsent* and the other
 //          consent and unlock cases (tests/test_bridge_consent.cpp)
 //
-// The conversation tier's front in the app (ADR-0066's appendix of
+// The conversation tier's front in the app (ADR-0066 of
 // 2026-11-23), QML's Bridge.consent. At a connect whose plugin's code
 // talks to modules over a car's transport (elm327://, j2534://), the
 // bridge asks needFor before the connect thread, which runs applyFound
@@ -15,9 +15,11 @@
 // word for one unlock (unlock).
 //
 // Every store open, give, withdraw, apply and unlock runs on one worker
-// thread of this object's, in the order posted; the GUI thread never
-// waits on the store's lock. The bridge drains the worker before a
-// session's close and joins it before its destructor destroys a session.
+// thread of this object's, in the order posted; the GUI thread waits
+// on the store's lock only at a session's end: end() waits out an unlock
+// call under way, so none reaches the module after it, and the bridge
+// drains the worker before a session's close and joins it before its
+// destructor destroys a session.
 
 #pragma once
 
@@ -33,6 +35,7 @@
 #include <cstdint>
 #include <deque>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <thread>
 
@@ -119,9 +122,8 @@ public:
     // GUI thread, before the connect thread
     ConsentNeed needFor(const QString& uri, const QString& vehicleLabel);
     // The connect thread, after create: names the security store and
-    // applies a record found; never waits
-    static ConsentFound applyFound(ecuio_session_t* session,
-                                   const ConsentNeed& need);
+    // applies a record found, on the worker; never waits for the user
+    ConsentFound applyFound(ecuio_session_t* session, const ConsentNeed& need);
     // GUI thread: the session waits unstarted for the answer; done runs
     // on the GUI thread once it is given (applied or not)
     void wait(ecuio_session_t* session, const ConsentNeed& need,
@@ -174,7 +176,10 @@ signals:
     void unlockAnswered(int channel, bool ok, const QString& words);
 
 private:
-    void post(std::function<void()> job, bool counted = true);
+    static ConsentFound applyFoundNow(ecuio_session_t* session,
+                                      const ConsentNeed& need);
+    bool post(std::function<void()> job, bool counted = true);
+    void dropped(int channel, uint32_t lived);
     void work();
     void log(const QString& line);
     void decline(const QString& line);
@@ -198,7 +203,10 @@ private:
     // The started session's
     ecuio_session_t* m_session = nullptr;
     QVariantList m_ecus;
-    bool m_vehicleNamed = false; // the security store's label was given
+    uint32_t m_sessions = 0;
+    std::shared_ptr<std::atomic<uint32_t>> m_live =
+        std::make_shared<std::atomic<uint32_t>>(0);
+    std::mutex m_ending;
     uint32_t m_generations[ECUIO_MAX_CHANNELS] = {};
     bool m_asking[ECUIO_MAX_CHANNELS] = {};
     uint8_t m_unlockSeen[ECUIO_MAX_CHANNELS] = {};

@@ -1,15 +1,14 @@
-// File/layer: cli/cmd_unlock.cpp | havne-cli, stream's --unlock (ADR-0066
-//             sections 2.3 and 2.4)
+// File/layer: cli/cmd_unlock.cpp | havne-cli, stream's --unlock (ADR-0066)
 // Testing: UNIT: CliUsageTest (ctest), CliUnlockLineTest (test_cli);
 //          HARNESS: CliConsentRunTest.AnUnlockOpensTheGatedLevelOnce
 //          (tests/cli_consent.py unlock)
 //
 // Public headers only. --unlock names the word: the manifest's ECU and a
 // level the plugin declares for it, so no --yes. The security store
-// (--security-store, else security.json beside the consent store) is
-// named before start; the word goes once, when the module's conversation
-// is talking, against its report's generation, and never again once core
-// took it or refused it.
+// (--security-store, else the app's security.json, whatever --consent-store
+// names) is named before start; the word goes once, when the module's
+// conversation is talking, against its report's generation, and never again
+// once core took it or refused it.
 
 #include "conversation_lines.h"
 #include "settings_home.h"

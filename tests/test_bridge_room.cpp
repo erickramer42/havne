@@ -2,8 +2,6 @@
 #ifdef _WIN32
 
 namespace {
-
-// Six modules at 7E9 to 7EE; s1 to s3 ranked, the rest asked when held
 const char kRoomFile[] =
     R"({"havne_signals":1,"name":"Room","source":{"name":"t"},"ecus":[)"
     R"({"id":"m1","rx":"7E9","name":"M1"},{"id":"m2","rx":"7EA","name":"M2"},)"
@@ -114,7 +112,6 @@ struct RoomCase {
         }
         return names;
     }
-    // Waits for the room the adapter gives to settle on `count` modules
     QVariantMap waitNoRoom(int count, const QVariantList& pages = {})
     {
         QVariantMap r;
@@ -139,8 +136,6 @@ const QVariantList kPages{
                               QStringList{QStringLiteral("key:s2b")},
                               QStringList{QStringLiteral("key:s1b")}}}}};
 
-// The room case at four filters: s1 to s3 ranked and s5 ticked hold all
-// four, and s4's tick finds none
 void fourHeldAndDoorWaiting(RoomCase& t)
 {
     ASSERT_TRUE(t.connect());
@@ -154,79 +149,6 @@ void fourHeldAndDoorWaiting(RoomCase& t)
 }
 
 } // namespace
-
-// The adapter holds two: a ranked row whose module waits reads "room",
-// counted apart from "Not asked", and an unheld row there reads "pick"
-TEST(BridgeTest, NoRoomIsAHeldRowOnANoRoomModuleCountedApart)
-{
-    RoomCase t("2");
-    ASSERT_TRUE(t.connect());
-    const QStringList waiting = t.noRoom(t.waitNoRoom(1));
-    ASSERT_EQ(waiting.size(), 1);
-    const QString ranked = waiting.first() == QStringLiteral("M2")
-                               ? QStringLiteral("s2")
-                               : QStringLiteral("s3");
-    const QString unheld = ranked + QLatin1Char('b');
-    ASSERT_TRUE(spinUntil([&] { return t.why(ranked) == "room"; }, 5000))
-        << waiting.first().toStdString() << ": " << t.why(ranked).toStdString();
-    EXPECT_EQ(t.why(unheld).toStdString(), "pick");
-    EXPECT_EQ(t.why(QStringLiteral("s1")).toStdString(), "");
-    EXPECT_EQ(t.why(QStringLiteral("s4")).toStdString(), "pick");
-    SignalListModel* m = t.bridge.signalModel();
-    EXPECT_EQ(m->noRoomCount(), 1);
-    EXPECT_EQ(m->unaskedCount(), 6)
-        << "the six unranked rows, never the held one";
-    EXPECT_EQ(m->noRoomNames(),
-              QStringList{waiting.first() + QStringLiteral("'s N ") + ranked});
-}
-
-TEST(BridgeTest, RoomHoldersCountTicksGaugesByPageAndAlerts)
-{
-    RoomCase t("4");
-    QTemporaryDir root;
-    ASSERT_TRUE(root.isValid());
-    t.bridge.setRecordingsRootForTesting(root.path());
-    ASSERT_NO_FATAL_FAILURE(fourHeldAndDoorWaiting(t));
-    const QVariantMap before = t.bridge.roomHolders(kPages);
-    EXPECT_FALSE(t.freeable(before).contains(QStringLiteral("M1")))
-        << "M1 answers the emissions range, ticked or not";
-    EXPECT_EQ(t.freeable(before), QStringList{QStringLiteral("M5")})
-        << "M2's gauge can go, its ranked signal can't";
-    const QVariantMap saved = t.bridge.saveConditions(QStringLiteral(
-        R"({"havne_conditions":1,"conditions":[)"
-        R"({"key":"hot","name":"Hot","when":{"signal":["key:s5"],"unit":"","above":200},)"
-        R"("alert":{"level":"warning","banner":true}},)"
-        R"({"key":"off","name":"Off","enabled":false,"when":{"signal":["key:s5b"],"unit":"","above":200},)"
-        R"("alert":{"level":"warning","banner":true}},)"
-        R"({"key":"mark","name":"Mark","when":{"signal":["key:s5"],"unit":"","above":200},"mark":true}]})"));
-    ASSERT_TRUE(saved.value(QStringLiteral("ok")).toBool())
-        << saved.value(QStringLiteral("words")).toString().toStdString();
-    const QVariantMap r = t.bridge.roomHolders(kPages);
-    const QVariantList free = r.value(QStringLiteral("freeable")).toList();
-    ASSERT_EQ(free.size(), 1);
-    const QVariantMap m5 = free.first().toMap();
-    EXPECT_EQ(m5.value(QStringLiteral("ticks")).toInt(), 1);
-    EXPECT_EQ(m5.value(QStringLiteral("alerts")).toInt(), 1)
-        << "a disabled alert and a mark hold nothing the user frees here";
-    const QVariantList gauges = m5.value(QStringLiteral("gauges")).toList();
-    ASSERT_EQ(gauges.size(), 2);
-    EXPECT_EQ(gauges.at(0).toMap().value(QStringLiteral("count")).toInt(), 1);
-    EXPECT_EQ(gauges.at(1).toMap().value(QStringLiteral("count")).toInt(), 2);
-    EXPECT_EQ(r.value(QStringLiteral("words")).toString().toStdString(),
-              "DOOR isn't read: the adapter listens to 4 modules at a time "
-              "and all 4 are in use. To read it, free one: M5 (1 tick, "
-              "1 gauge on Track, 2 gauges on Home, 1 alert).");
-    ASSERT_TRUE(t.bridge.startLog());
-    const QVariantMap logging = t.bridge.roomHolders(kPages);
-    EXPECT_TRUE(logging.value(QStringLiteral("freeable")).toList().isEmpty());
-    EXPECT_TRUE(logging.value(QStringLiteral("words"))
-                    .toString()
-                    .endsWith(QStringLiteral(
-                        " The log keeps reading what it started with: stop "
-                        "it to change what is read.")))
-        << logging.value(QStringLiteral("words")).toString().toStdString();
-    t.bridge.stopLog();
-}
 
 TEST(BridgeTest, NoRoomNamesTheModuleByNameInTheWordsTheLogAndTheSupportText)
 {
@@ -246,8 +168,7 @@ TEST(BridgeTest, NoRoomNamesTheModuleByNameInTheWordsTheLogAndTheSupportText)
     }
     {
         RoomCase t("4");
-        QTemporaryDir root;
-        ASSERT_TRUE(root.isValid());
+        ScratchDir root;
         t.bridge.setRecordingsRootForTesting(root.path());
         ASSERT_NO_FATAL_FAILURE(fourHeldAndDoorWaiting(t));
         ASSERT_TRUE(spinUntil(

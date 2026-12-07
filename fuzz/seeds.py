@@ -8,7 +8,7 @@
 # and the recording fixtures; the ELM327 emulator's, the conversations its
 # hosts open with;
 # candump's, a log's lines in each form; and the CSV import's, each
-# made-up logger's map on one line before its file. Each seed is in the harness's own form (fuzz/README.md): the
+# made-up logger's map on one line before its file. Each seed is in the harness's own form (docs/testing.md): the
 # JSON harness's first byte picks its bounds, the OBDb harness's its
 # options, the plugin harness's its form, the recording and export
 # harnesses' a folder ('F', or '3' or '4' for that format's first line), with the
@@ -64,6 +64,7 @@ import struct
 import sys
 
 from seeds_dump import dump_seeds
+from seeds_flash import flash_seeds, journal_seeds
 from seeds_gateway import sim_gateway_seeds, sim_gateway_uris
 from seeds_operation import operation_seeds, sim_kernel_seeds
 from seeds_wasm import conversation_seeds, guest_seeds, wasm_seeds
@@ -220,7 +221,7 @@ def main(argv):
                   "x-expr": "obd2.map + x9"}
     write(out, "fuzz_signal_file", "digit_keys.json", json.dumps(digit_keys).encode())
 
-    # The merge (ADR-0065 section 9): a base byte (1 asks for obd2), then
+    # The merge (ADR-0065): a base byte (1 asks for obd2), then
     # up to four signal files cut at 0x1E. Each file alone with obd2 under
     # it, each ordered pair, the example plugins' variants as files of
     # their own in both orders, and after them a format 3 file of the
@@ -245,6 +246,22 @@ def main(argv):
                        {"key": "oil_margin", "name": "Oil margin", "kind": "computed",
                         "expr": "130 - oil_temp"}]}
     own = json.dumps(own).encode()
+
+    def on_module(name, rx, session, number):
+        return json.dumps({
+            "havne_signals": 3, "name": name, "source": {"name": "Havne's seeds"},
+            "ecus": [{"id": "m", "rx": rx, "session": session}],
+            "signals": [{"key": name.lower(), "name": name, "ecu": "m",
+                         "read": {"service": "22", "number": number},
+                         "field": {"byte": 0}}]}).encode()
+    asks = on_module("Asks", "7E9", "extended", "D100")
+    keeps = on_module("Keeps", "7E9", "default", "D200")
+    engine = on_module("Engine", "7E8", "extended", "D300")
+    for name, data in [("session_overruled", asks + SEP + keeps),
+                       ("session_overruled_back", keeps + SEP + asks),
+                       ("session_standard", engine)]:
+        write(out, "fuzz_signal_merge", name, b"\x00" + data)
+        write(out, "fuzz_signal_merge", name + "_obd2", b"\x01" + data)
     for name, data in [("sim_variants", sim_base + SEP + sim_2019),
                        ("sim_variants_back", sim_2019 + SEP + sim_base),
                        ("sim_variants_own", sim_base + SEP + sim_2019 + SEP + own),
@@ -327,7 +344,7 @@ def main(argv):
     for name, data in conversation_seeds().items():
         write(out, "fuzz_plugin_manifest", name, data)
     talker = conversation_seeds()["packed_conversation"][1:]
-    # A page for each form (ADR-0052's appendix on pages): the folder's
+    # A page for each form (ADR-0052): the folder's
     # pieces in the loader's order, its pages before its data files
     pages_dir = "tests/fixtures/plugins/pages"
     pages_bytes = read(pages_dir + "/manifest.json")
@@ -423,7 +440,7 @@ def main(argv):
     # A session's conditions ('3', then a fifth part, conditions.json):
     # the header's conditions line with the copy's hash, a held line,
     # changes, an unknown flag word, an eighth field and a key the reader
-    # skips (ADR-0063 section 8)
+    # skips (ADR-0063)
     conditions = (b'{"havne_conditions":1,"conditions":[{"key":"high",'
                   b'"name":"High revs","mark":true,"when":{"signal":'
                   b'["obd2.rpm"],"unit":"RPM","above":2000}}]}')
@@ -572,7 +589,7 @@ def main(argv):
             write(out, "fuzz_elm327_emulator", "%s_mode%d" % (name, mode),
                   bytes([mode]) + text)
 
-    # candump -L's lines (ADR-0054 section 4), one of each form the parser
+    # candump -L's lines (ADR-0054), one of each form the parser
     # reads: classic, 29-bit, a DLC past 8, remote, CAN FD, an error
     # frame, candump -x's direction; and a request, its reply segmented,
     # the tester's Flow Control
@@ -673,6 +690,9 @@ def main(argv):
                                     b"\x23\x24\x00\x08\x00\x00\x00\x10"],
     }.items():
         write(out, "fuzz_sim", name, sim_run(0x02, requests))
+    counted = sim_run(0x02, [b"\x10\x02", b"\x10\x02", b"\x27\x01", b"\x27\x01",
+                             sim_key(0x01), b"\x22\xF1\x90", b"\x01\x0C"])
+    write(out, "fuzz_sim", "pending-and-counts", counted[:1] + b"P\x55" + counted[1:])
     for name, data in sim_kernel_seeds(sim_run, sim_key).items():
         write(out, "fuzz_sim", name, data)
     for name, data in sim_gateway_seeds(sim_key).items():
@@ -688,6 +708,9 @@ def main(argv):
         "uri-timing-wide": "mock://sim?delay=1:10000000&seed=18446744073709551615",
         "uri-timing-refused": "mock://sim?delay=9000:3000&fc=1000001",
         "uri-busy-bus": "mock://sim?modules=2&busy=ignore,21@7E9&bus=500",
+        "uri-every-fault": "mock://sim?faults=sessionlost:2,sessionrefused:3,"
+                           "entryunanswered:1,seeddelay:2,busyrepeat:3,pending:4"
+                           "&pending_ms=2000:22",
         **sim_gateway_uris(),
     }.items():
         write(out, "fuzz_sim", name, b"\x01" + uri.encode())
@@ -756,6 +779,10 @@ def main(argv):
         write(out, "fuzz_dump_file", name, data)
     for name, data in operation_seeds().items():
         write(out, "fuzz_operation", name, data)
+    for name, data in flash_seeds().items():
+        write(out, "fuzz_operation_flash", name, data)
+    for name, data in journal_seeds().items():
+        write(out, "fuzz_operation_journal", name, data)
     for name, doc in plan_manifests().items():
         write(out, "fuzz_plugin_manifest", name,
               b"\x00" + json.dumps(doc, indent=1).encode("utf-8"))
@@ -764,10 +791,11 @@ def main(argv):
 
 def plan_manifests():
     """fuzz_plugin_manifest's packed plans, schema_fixtures.py's: a dump in
-    each session and each leave, and a kernel read"""
+    each session and each leave, a kernel read, and a flash with images and
+    one that only restores"""
     sys.path.insert(0, os.path.join(ROOT, "tests"))
     import schema_fixtures as f
-    dump, kernel = f.PACKED4, f.PACKED5
+    dump, kernel, flash = f.PACKED4, f.PACKED5, f.PACKED6
     op = f.OP + ["steps"]
     kn = f.KR + ["kernel"]
     programming = [dict(f.READ, session="programming"), dict(f.UPLOAD, session="programming")]
@@ -775,12 +803,23 @@ def plan_manifests():
         "packed_dump": dump,
         "packed_dump_programming": f.changed(dump, op, programming),
         "packed_dump_reset": f.changed(f.changed(dump, op, programming), f.OP + ["leave"], "reset"),
+        "packed_dump_routine": f.changed(
+            f.changed(f.changed(dump, op, programming), f.OP + ["leave"], "routine"),
+            f.OP + ["closing"], [{"request": "31 01 02 00"}]),
         "packed_kernel_read": kernel,
         "packed_kernel_read_unquiet": f.changed(kernel, kn + ["functional"], f.DELETE),
         "packed_kernel_read_not_staying": f.changed(kernel, kn + ["stays"], False),
         "packed_kernel_read_dfi_option": f.changed(
             f.changed(kernel, f.KR + ["steps", 0, "dfi"], "01"),
             f.KR + ["steps", 1, "option"], "A55A0FF0"),
+        "packed_flash": flash,
+        "packed_flash_restore_only": f.RESTORE_ONLY,
+        "packed_flash_safe_restore_dfi": f.changed(
+            f.changed(f.changed(flash, f.FF + ["overwrite_safe"], True), f.FF + ["restore"], True),
+            f.FL + ["steps", 0, "dfi"], "11"),
+        "packed_flash_boot_ident": f.changed(
+            f.changed(flash, f.FL + ["ident"], [{"did": "D220", "role": "hardware", "boot": True}]),
+            f.FF + ["pass"], "A5A5A5A5"),
     }
 
 
@@ -806,8 +845,9 @@ def sur_frame(payload):
 def talk_seeds():
     """fuzz_conversation's runs. Its first byte: bit 0 the bound (a
     request whole, else one frame), the rest the key's window (50 ms on in
-    steps of 50 ms). Then begin's fault and session (0 none, 1 the extended
-    one), and operations: a zero byte is a pass whose every read of the
+    steps of 50 ms). Then begin's fault and session byte b (b % 4 == 0
+    none, b % 4 == 3 b as a signed byte, so 0x83 or 0xFF a decline, else
+    the extended one), and operations: a zero byte is a pass whose every read of the
     input (the module's poll, a write's failure, a reply's fate) is a zero,
     so an honest one; 0x04 then a level's pick (0 level 01, 1 level 03) is
     the caller's word."""
@@ -820,7 +860,7 @@ def talk_seeds():
         seeds[name] = bytes([cfg, 0x00, 0x01]) + honest + bytes([0x04, pick]) + honest + honest
     seeds["two_words"] = (bytes([window_1s, 0x00, 0x01]) + honest + bytes([0x04, 0x00, 0x04, 0x01])
                           + honest + bytes([0x04, 0x01]) + honest)
-    seeds["declined"] = bytes([window_1s, 0x00, 0x03]) + honest
+    seeds["declined"] = bytes([window_1s, 0x00, 0x83]) + honest
     # A word's seed offered as the session lapses past S3, then the module
     # answering 7F 27 36 and a word after it: the seed never goes
     seeds["seed_offered_session_lapsed"] = bytes.fromhex(

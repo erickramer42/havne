@@ -1,5 +1,5 @@
 // File/layer: app/qml/SettingsAdvanced.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.settings, QmlTest.phone_* (test_qml)
+// Testing: QML: QmlTest.settings, QmlTest.phone* (test_qml)
 // Developer mode and a log's minimum time between sweeps: one part of
 // SettingsPage, which holds the state
 
@@ -37,7 +37,7 @@ ColumnLayout {
         }
     }
 
-    // The minimum time between sweeps (ADR-0056 section 4): a requesting
+    // The minimum time between sweeps (ADR-0056): a requesting
     // session's pick and its logs take it at once; Main.qml stores it
     RowLayout {
         Layout.fillWidth: true

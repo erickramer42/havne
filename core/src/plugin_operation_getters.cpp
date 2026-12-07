@@ -54,6 +54,7 @@ ecuio_status_t ecuio_plugin_operation(const ecuio_plugin_t* plugin,
     o.ident_count = static_cast<uint32_t>(p->idents.size());
     o.unlock_sessions = ecuio_operation::unlock_sessions(*p);
     o.image_bytes = ecuio_operation::image_bytes(*p);
+    o.flags = p->closing_ignored ? ECUIO_OPERATION_CLOSING_IGNORED : 0u;
     o.leave = p->leave;
     o.closing_count = static_cast<uint32_t>(p->closing.size());
     ecuio_sf::copy_text(o.id, sizeof o.id, p->id);
@@ -205,8 +206,6 @@ ecuio_plugin_operation_timing(const ecuio_plugin_t* plugin, uint32_t operation,
     t.unlock_pause_ms = p->unlock_pause_ms;
     t.step_pause_ms = p->step_pause_ms;
     t.retry_ms = p->retry_ms;
-    t.closing_settle_ms = p->closing_settle_ms;
-    t.closing_hold_ms = p->closing_hold_ms;
     *out = t;
     return ECUIO_OK;
 }
@@ -227,9 +226,7 @@ ecuio_plugin_operation_closing(const ecuio_plugin_t* plugin, uint32_t operation,
     const ecuio_operation::closing_step& c = p->closing[index];
     ecuio_plugin_operation_closing_t r{};
     r.struct_size = sizeof r;
-    r.flags =
-        (c.functional ? ECUIO_OPERATION_CLOSING_FUNCTIONAL : 0u) |
-        (ecuio_operation::sweeps(c) ? ECUIO_OPERATION_CLOSING_MODULES : 0u);
+    r.flags = c.functional ? ECUIO_OPERATION_CLOSING_FUNCTIONAL : 0u;
     r.length = c.len;
     std::memcpy(r.request, c.bytes, c.len);
     *out = r;
@@ -249,6 +246,9 @@ ecuio_status_t ecuio_plugin_operation_confirm(const ecuio_plugin_t* plugin,
     uint32_t c = ecuio_operation::clear_confirm_of(*p);
     for (const ecuio_operation::closing_step& s : p->closing) {
         c |= ecuio_operation::routine_fits(s) ? ECUIO_CONFIRM_ROUTINE : 0u;
+    }
+    if (p->helper.quiet_session != 0 && p->closing.empty()) {
+        c |= ECUIO_CONFIRM_NO_WAY_BACK;
     }
     *out = c;
     return ECUIO_OK;

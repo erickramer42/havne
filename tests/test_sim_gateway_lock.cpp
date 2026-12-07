@@ -1,13 +1,3 @@
-// File/layer: tests/test_sim_gateway_lock.cpp | C++17, Qt-free, every
-//             platform
-// Testing: UNIT: SimGatewayTest, SimSecurityTest (test_obd2)
-//
-// The simulated gateway's security access (sa=, sa_delay=, gwopt=keep-any)
-// and the gated routes it opens: locked, unlocked together, locked again
-// by its own session's end or the relock fault, the lockout and its
-// delay, never, the fixed pairs and the named transforms, each key
-// worked out in the case from the rule sim.h states, through the unbound
-// sim at the case's time.
 
 #include "sim_gateway_support.h"
 
@@ -18,7 +8,6 @@
 using namespace sim_gateway_test;
 
 namespace {
-
 constexpr uint32_t kGw = 0x6F0;
 constexpr uint32_t kModule = 0x7E1;
 constexpr int64_t kSecond = 1000000;
@@ -28,9 +17,6 @@ const Bytes kD100 = {0x22, 0xD1, 0x00};
 const Bytes kD100Answer = {0x62, 0xD1, 0x00, 0x82};
 const Bytes kLocked = {0x7F, 0x22, 0x33};
 
-/* The made-up transform's key request for a seed reply (67 <level>
- * <seed>), as sim.h states it: the seed reversed, each byte XORed with a
- * letter of HAVNE */
 Bytes made_up_key(const Bytes& seed_reply)
 {
     const size_t n = seed_reply.size() - 2;
@@ -49,25 +35,20 @@ Bytes wrong(Bytes key)
     return key;
 }
 
-/* The gateway's extended session entered and level 01's seed asked */
 Bytes seed_of(Sim& s, uint8_t level = 0x01)
 {
     EXPECT_EQ(s.one(kGw, {0x10, 0x03}).at(0), 0x50);
     return s.one(kGw, {0x27, level});
 }
 
-/* The gateway unlocked at level 01 by the made-up transform */
 void unlock(Sim& s)
 {
     const Bytes seed = seed_of(s);
     ASSERT_EQ(seed.size(), 6u);
     EXPECT_EQ(s.one(kGw, made_up_key(seed)), (Bytes{0x67, 0x02}));
 }
-
 } // namespace
 
-// gwopt=keep-any: a request the gateway lets through keeps its session;
-// one it withholds does not
 TEST(SimGatewayTest, KeepAnyKeepsTheSessionByWhatGoesThrough)
 {
     Sim s(kBase + "&sa=key&route=reads:gated,19:refuse&gwopt=keep-any");
@@ -88,9 +69,6 @@ TEST(SimGatewayTest, KeepAnyKeepsTheSessionByWhatGoesThrough)
         << "withheld requests kept no session";
 }
 
-// Fixed pairs: each level's seeds handed out in turn, each with its own
-// key, a level without a pair refused 12; xor and add over the level's
-// seed as sim.h states; each form takes sa_delay
 TEST(SimGatewayTest, FixedPairsAndNamedTransformsUnlockAsNamed)
 {
     const std::string pairs =
@@ -167,7 +145,6 @@ TEST(SimGatewayTest, FixedPairsAndNamedTransformsUnlockAsNamed)
     }
 }
 
-// sa= and sa_delay='s grammar, and what needs what
 TEST(SimGatewayTest, TheSecurityAccessKeys)
 {
     const ecuio_sim_config pairs =
@@ -185,7 +162,6 @@ TEST(SimGatewayTest, TheSecurityAccessKeys)
     EXPECT_EQ(parsed(kBase + "&sa=key&sa=never").gateway.never, true)
         << "a later sa= replaces the earlier";
     EXPECT_EQ(parsed(kBase + "&sa=never&sa=key").gateway.never, false);
-    // never:<ms>'s delay is that sa='s own; sa_delay='s outlives a later sa=
     const ecuio_sim_config again = parsed(kBase + "&sa=never:5000&sa=key");
     EXPECT_FALSE(again.gateway.delay_given);
     EXPECT_EQ(again.gateway.delay_us, 0);
@@ -241,9 +217,6 @@ TEST(SimGatewayTest, TheSecurityAccessKeys)
         << "security access is the extended session's";
 }
 
-// faults=relock:<n>: every nth request let through on a gated route, on
-// the gateway's own count, locks it again first and is withheld as the
-// route is locked; other routes' requests count nothing
 TEST(SimGatewayTest, ARelockLocksTheGatewayAgain)
 {
     for (const char* aim : {"", "@6F8"}) {
@@ -285,8 +258,6 @@ TEST(SimGatewayTest, ARelockLocksTheGatewayAgain)
         << "relock:1: the first gated request locks it";
 }
 
-// relock is the gateway's: with no gateway, or aimed at another node, it
-// is refused after the profile, beside the aims
 TEST(SimEcuTest, RelockIsTheGatewaysFault)
 {
     const ecuio_sim_config c =

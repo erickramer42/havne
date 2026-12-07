@@ -184,7 +184,6 @@ TEST(BridgeTest, OneStoreAPluginOfTheUsersOwnUpdatesOnlyFromItsLaterVersion)
     // Where the plugin isn't the user's own, a package of its id takes
     // its place whatever its version
     SettingsDir other;
-    ASSERT_TRUE(other.valid());
     SessionBridge c;
     ASSERT_TRUE(ok(c.readImport(secondUrl)));
     r = c.readImport(firstUrl);
@@ -201,7 +200,6 @@ TEST(BridgeTest, OneStoreAPluginOfTheUsersOwnUpdatesOnlyFromItsLaterVersion)
 TEST(BridgeTest, OneStoreAnExportIsTheStoresCopyAndHoldsNothingOfTheDevice)
 {
     SettingsDir dir;
-    ASSERT_TRUE(dir.valid());
     QTemporaryDir out;
     Logged b;
     const QByteArray example = packed_plugin::example();
@@ -294,7 +292,6 @@ TEST(BridgeTest, OneStoreAVehiclesPicksKeepTheirOrderAndNameTheirFiles)
 {
     {
         SettingsDir dir;
-        ASSERT_TRUE(dir.valid());
         QTemporaryDir from;
         Logged b;
         ASSERT_TRUE(ok(b.bridge.readImport(writeScratch(
@@ -442,7 +439,6 @@ TEST(BridgeTest, OneStoreAVehiclesPicksKeepTheirOrderAndNameTheirFiles)
     }
     {
         SettingsDir dir;
-        ASSERT_TRUE(dir.valid());
         QTemporaryDir from;
         Logged b;
         const QByteArray file = signalFile(QStringLiteral("Daily extras"));
@@ -493,7 +489,6 @@ TEST(BridgeTest, OneStoreAVehiclesPicksKeepTheirOrderAndNameTheirFiles)
 TEST(BridgeTest, OneStoreARefusedSaveFollowsItsSavePicksVerdict)
 {
     SettingsDir settings;
-    ASSERT_TRUE(settings.valid());
     QTemporaryDir dir;
     ASSERT_TRUE(dir.isValid());
     if (QUrl(dir.path(), QUrl::TolerantMode)

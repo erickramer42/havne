@@ -129,7 +129,8 @@ ecuio_conversation_call t_next(void*, uint8_t* buffer)
         return c; /* nothing this cycle */
     }
     if (mode % 4 == 3) { /* a length of the input's own, nothing written */
-        c.value = static_cast<int16_t>(in.byte() << 8 | in.byte());
+        const unsigned high = in.byte();
+        c.value = static_cast<int16_t>(high << 8 | in.byte());
         return c;
     }
     const uint32_t len = mode % 4 == 1 ? 3 : 1u + in.byte() % 64;

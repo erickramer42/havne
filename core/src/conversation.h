@@ -2,7 +2,7 @@
 //             platform; no clock, no file, no thread of its own
 // Testing: UNIT: ConversationTest (test_obd2); FUZZ: fuzz_conversation
 //
-// One module's conversation (ADR-0066 section 2.4): a plugin's code
+// One module's conversation (ADR-0066): a plugin's code
 // talking to one ECU on one channel of a session's request engine,
 // through a table of functions in the guest ABI's shape (guest_abi.h).
 // The table is the only way in: a module bound to a session fills it

@@ -2,7 +2,7 @@
 //             no platform headers
 // Testing: UNIT: EngineTalkTest (test_obd2)
 //
-// A talk (ADR-0066 section 2.4): one request of up to ECUIO_ENGINE_PDU_MAX
+// A talk (ADR-0066): one request of up to ECUIO_ENGINE_PDU_MAX
 // bytes that the conversation tier offers a channel, sent through the
 // channel's one-shot slot and settled once. This header is the talk by
 // itself: its state, the door every offer passes, its place in a turn, its
@@ -246,13 +246,15 @@ inline bool ecuio_talk_echo_fits(const ecuio_talk_request& q)
  * echo is 1 to 3 bytes of the request and at least its service's own
  * (ecuio_talk_echo_min); a seed or a key is what its kind says
  * (ecuio_talk_kind_fits). pdu_max is the bound for this channel on this
- * transport. A taken request is copied: q.pdu is not read after the call
+ * transport. held_off: busy for a reason outside t, judged after the door's
+ * own. A taken request is copied: q.pdu is not read after the call
  * returns. A taken seed ends the window of the seed before it and keeps
  * its own window_us and sub-function in w. */
 inline ecuio_talk_offer
 ecuio_engine_talk(ecuio_engine_talk_state& t, ecuio_key_window& w,
                   uint32_t pdu_max, const ecuio_talk_request& q, int64_t now_us,
-                  uint8_t* wide = nullptr, uint32_t wide_max = 0)
+                  uint8_t* wide = nullptr, uint32_t wide_max = 0,
+                  bool held_off = false)
 {
     if (q.pdu == nullptr || q.len == 0 || q.echo < 1 || q.echo > 3 ||
         q.echo > q.len || (q.len < 2 && ecuio_tier2_splits(q.pdu[0])) ||
@@ -266,7 +268,8 @@ ecuio_engine_talk(ecuio_engine_talk_state& t, ecuio_key_window& w,
               : q.len > pdu_max || q.len > ECUIO_ENGINE_PDU_MAX) {
         return ecuio_talk_offer::too_long;
     }
-    if (t.offered || t.out || t.result.end != ecuio_talk_end::none) {
+    if (held_off || t.offered || t.out ||
+        t.result.end != ecuio_talk_end::none) {
         return ecuio_talk_offer::busy;
     }
     const uint32_t kept =

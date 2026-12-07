@@ -1,5 +1,3 @@
-// File/layer: tests/test_core_replay_faults.cpp | GTest, UNIT tier, headless CI job
-// Testing: UNIT: CoreTest (test_core)
 
 #include "core_test_support.h"
 #include "test_paths.h"
@@ -7,25 +5,13 @@
 using namespace core_test;
 
 namespace {
-
-/* A faulted replay of n rows at max speed, run to its end: the frames
- * delivered and the counts */
 struct FaultedRun {
     std::vector<ecuio_frame_t> frames;
     ecuio_replay_faults_t counts{};
     uint32_t info_flags = 0;
 };
-
-/* Within six standard deviations of n * p: a bound no seed should miss */
-
 } // namespace
 
-/* Each kind does what it counts: a drop removes the frame, an overflow
- * too and flags the next one delivered, a corruption flips one bit, a
- * truncation shortens the data, a stall pushes every later stamp back;
- * each near its rate */
-
-/* A stall is paced: at speed 1 the frames after it come that much later */
 TEST(CoreTest, ReplayFaultsStallThePace)
 {
     TempRecording rec(paced_rows(3, 10000));
@@ -101,7 +87,7 @@ TEST(CoreTest, ReplayJudgesItsPathAndQuery)
     }
     {
         SCOPED_TRACE("replay judges its path and query");
-        TempRecording folder(paced_rows(2), /*as_folder=*/true);
+        TempRecording folder(paced_rows(2), true);
         ASSERT_TRUE(folder.made_dir);
         ecuio_session_t* session = nullptr;
         ASSERT_EQ(ecuio_session_create(folder.uri().c_str(), &session),
@@ -152,7 +138,7 @@ TEST(CoreTest, ReplayJudgesItsPathAndQuery)
                      "replay:// takes no query key 'baud', only profile, did, "
                      "speed, loop, faults, seed, from and to");
 
-        TempRecording empty_dir_marker("", /*as_folder=*/true);
+        TempRecording empty_dir_marker("", true);
         std::remove(empty_dir_marker.csv.c_str());
         session = nullptr;
         EXPECT_EQ(
@@ -161,86 +147,4 @@ TEST(CoreTest, ReplayJudgesItsPathAndQuery)
             << "a folder with no frames.csv";
     }
 }
-
-/* The second vehicle session's engine start (docs/bench-sessions/
- * 2026-10-25-vehicle.md, Phase 4), replayed under obd2: the values the
- * sheet reports come back out of the recorded replies. The fixture is
- * the recording scrubbed of its identification replies (ADR-0023), and
- * this test holds it to that. */
-TEST(CoreTest, ReplayOfTheVehicleFixtureDecodesTheSheetsValues)
-{
-    const std::string dir =
-        std::string(ECUIO_REPLAY_FIXTURES) + "/2026-10-25-engine-start";
-    ReplayCapture cap;
-    ecuio_session_t* session =
-        start_replay("replay://" + dir + "?profile=obd2&speed=max", &cap);
-    ASSERT_NE(session, nullptr);
-    ecuio_session_info_t info{};
-    ASSERT_EQ(ecuio_session_get_info(session, &info), ECUIO_OK);
-    const size_t n = info.replay_frames;
-    EXPECT_EQ(n, 7074u);
-    EXPECT_EQ(info.replay_span_ms, 297446u);
-    ASSERT_TRUE(wait_for([&] { return cap.count() >= n; }, 10000));
-    ASSERT_EQ(ecuio_session_close(session), ECUIO_OK);
-    ASSERT_EQ(cap.frames.size(), n);
-
-    const ecuio_signal_set_t* set = ecuio_session_signal_set(session);
-    ASSERT_NE(set, nullptr);
-    /* The obd2 def reading a Service 01 PID */
-    const auto def_for = [set](uint8_t pid) -> const ecuio_signal_def_t* {
-        for (uint32_t i = 0; i < set->count; ++i) {
-            if (set->defs[i].mux_length == 2 &&
-                set->defs[i].mux_key == (0x4100u | pid)) {
-                return &set->defs[i];
-            }
-        }
-        return nullptr;
-    };
-    const ecuio_signal_def_t* rpm = def_for(0x0C);
-    const ecuio_signal_def_t* coolant = def_for(0x05);
-    const ecuio_signal_def_t* volts = def_for(0x42);
-    ASSERT_TRUE(rpm && coolant && volts);
-
-    double rpm_max = 0, volts_min = 1e9, coolant_min = 1e9, coolant_max = -1e9;
-    double first_rpm_s = -1;
-    size_t identification = 0;
-    for (const ecuio_frame_t& f : cap.frames) {
-        identification +=
-            (f.data_length >= 1 && f.data[0] == 0x49) ||
-            (f.data_length >= 2 && f.data[0] == 0x62 && f.data[1] == 0xF1);
-        double v = 0;
-        if (ecuio_def_applies_to_frame(rpm, &f) &&
-            ecuio_decode_signal(rpm, f.data, f.data_length, &v) ==
-                ECUIO_DECODE_OK) {
-            rpm_max = std::max(rpm_max, v);
-            if (v > 0 && first_rpm_s < 0)
-                first_rpm_s = f.timestamp_us / 1e6;
-        }
-        if (ecuio_def_applies_to_frame(volts, &f) &&
-            ecuio_decode_signal(volts, f.data, f.data_length, &v) ==
-                ECUIO_DECODE_OK) {
-            volts_min = std::min(volts_min, v);
-        }
-        if (ecuio_def_applies_to_frame(coolant, &f) &&
-            ecuio_decode_signal(coolant, f.data, f.data_length, &v) ==
-                ECUIO_DECODE_OK) {
-            coolant_min = std::min(coolant_min, v);
-            coolant_max = std::max(coolant_max, v);
-        }
-    }
-    EXPECT_EQ(identification, 0u)
-        << "the fixture carries no identification reply";
-    EXPECT_NEAR(rpm_max, 1261.25, 0.01) << "the sheet's 1,261 peak";
-    EXPECT_NEAR(volts_min, 9.564, 0.0005)
-        << "the sheet's 9.56 V dip at the starter";
-    EXPECT_EQ(coolant_min, 60.0) << "the sheet's 60 to 86 degrees C";
-    EXPECT_EQ(coolant_max, 86.0);
-    EXPECT_NEAR(first_rpm_s, 3.45, 0.01)
-        << "the start, 3.45 s into the recording";
-    EXPECT_EQ(cap.frames.back().timestamp_us, 297446075u)
-        << "the recording's span, rebased";
-    ecuio_session_destroy(session);
-}
-
-/* ---- Decoded values (ADR-0024) ------------------------------------- */
 

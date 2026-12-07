@@ -8,7 +8,6 @@
 #include <string>
 
 namespace kernel_test {
-
 using conversation_test::base64;
 using conversation_test::bytes;
 using conversation_test::Made;
@@ -27,7 +26,6 @@ inline bytes helper(size_t n = 300)
     return b;
 }
 
-/* A kernel read's parts as text, each a case's to change */
 struct Kernel {
     bytes blob = helper();
     std::string ram = R"({"address": "00F00000", "bytes": 16384})";
@@ -36,18 +34,18 @@ struct Kernel {
     std::string functional =
         R"([{"request": "10 82"}, {"request": "3E 80", "every_ms": 2000}])";
     std::string download_address = "\"00F00000\"";
-    std::string sha; /* the download's sha256, when not the blob's own */
+    std::string sha;
     std::string routine = "\"0201\"";
-    std::string download_extra; /* keys after the download's own */
-    std::string routine_extra;  /* and after the routine's */
+    std::string download_extra;
+    std::string routine_extra;
     std::string kind = "\"kernel_read\"";
     std::string kernel_extra;
     std::string ranges =
         R"({"step": "upload", "name": "code", "session": "programming", )"
         R"("address": "00080000", "bytes": 4096, "address_bytes": 4, )"
         R"("size_bytes": 4, "dfi": "00"})";
-    std::string lead; /* the steps before the ranges, when not the two */
-    std::string plan_extra; /* the plan's own keys, each after a comma */
+    std::string lead;
+    std::string plan_extra;
 
     std::string kernel() const
     {
@@ -104,7 +102,6 @@ inline Made made(const Kernel& k)
                     base64(k.blob) + "\"}";
     return m;
 }
-
 } // namespace kernel_test
 
 #endif /* ECUIO_TESTS_PLUGIN_KERNEL_SUPPORT_H */

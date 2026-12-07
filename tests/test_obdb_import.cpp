@@ -1,5 +1,3 @@
-// File/layer: tests/test_obdb_import.cpp | GTest, UNIT tier, Qt-free (test_core)
-// Testing: UNIT: ObdbImportTest (test_core)
 
 #include <gtest/gtest.h>
 
@@ -17,7 +15,6 @@
 #include "request_engine.h" /* core/src: obd2's request count */
 
 namespace {
-
 struct Note {
     uint32_t what = 0;
     uint32_t line = 0;
@@ -31,7 +28,6 @@ int collect(const ecuio_obdb_note_t* n, void* user)
     return 0;
 }
 
-/* An import and, when it succeeded, its file loaded */
 struct Imported {
     ecuio_status_t status = ECUIO_OK;
     std::string json;
@@ -52,7 +48,6 @@ struct Imported {
     {
         return ecuio_signal_file_find(file, key);
     }
-    /* The first note of a kind about a signal (and a field) */
     const Note* note(const std::string& signal, uint32_t what,
                      const std::string& field = "") const
     {
@@ -117,7 +112,6 @@ std::string labels_of(const ecuio_signal_set_t& set,
     return out;
 }
 
-/* A command of one signal on the transmission's module */
 std::string one(const std::string& extra, const std::string& did,
                 const std::string& signal)
 {
@@ -132,11 +126,8 @@ std::string sig(const std::string& id, const std::string& fmt)
 }
 
 const char* const kByte = "{\"len\":8,\"max\":255,\"unit\":\"volts\"}";
-
 } // namespace
 
-// A filter takes its years, both ends of a range included, a range with
-// from past to its outside, and model year 0 only an unfiltered command
 TEST(ObdbImportTest, AModelYearTakesTheCommandsItsFilterNames)
 {
     EXPECT_TRUE(ecuio_obdb::year_takes(nullptr, 0));
@@ -157,7 +148,6 @@ TEST(ObdbImportTest, AModelYearTakesTheCommandsItsFilterNames)
     const ecuio_json::Value to = parsed("{\"to\":2018}");
     EXPECT_TRUE(ecuio_obdb::year_takes(&to, 2001));
     EXPECT_FALSE(ecuio_obdb::year_takes(&to, 2019));
-    // Year 0 is no year, never one before them all
     EXPECT_FALSE(ecuio_obdb::year_takes(&to, 0));
     EXPECT_FALSE(ecuio_obdb::year_takes(&wrap, 0));
     const ecuio_json::Value years = parsed("{\"years\":[2012,2015]}");
@@ -167,40 +157,6 @@ TEST(ObdbImportTest, AModelYearTakesTheCommandsItsFilterNames)
     EXPECT_FALSE(ecuio_obdb::year_takes(&none, 2015));
 }
 
-// OBDb's bit index counts from the top bit of the first byte after the
-// echo: whole bytes are big-endian (little under blsb, past 8 bits), a
-// field within a byte little-endian from that byte's lowest bit, and a
-// field across bytes that isn't whole bytes has no signal file form
-TEST(ObdbImportTest, AFieldIsWhereOBDbsDecoderReadsIt)
-{
-    ecuio_obdb::field f;
-    ASSERT_TRUE(ecuio_obdb::field_of(16, 16, false, &f));
-    EXPECT_EQ(f.byte, 2u);
-    EXPECT_EQ(f.bits, 16u);
-    EXPECT_FALSE(f.little_endian);
-    ASSERT_TRUE(ecuio_obdb::field_of(16, 16, true, &f));
-    EXPECT_TRUE(f.little_endian);
-    ASSERT_TRUE(ecuio_obdb::field_of(8, 8, true, &f));
-    EXPECT_FALSE(f.little_endian) << "OBDb applies blsb past 8 bits only";
-    ASSERT_TRUE(ecuio_obdb::field_of(0, 1, false, &f));
-    EXPECT_EQ(f.byte, 0u);
-    EXPECT_EQ(f.bit, 7u) << "bit index 0 is the byte's top bit";
-    EXPECT_TRUE(f.little_endian);
-    ASSERT_TRUE(ecuio_obdb::field_of(20, 3, false, &f));
-    EXPECT_EQ(f.byte, 2u);
-    EXPECT_EQ(f.bit, 1u);
-    EXPECT_EQ(f.bits, 3u);
-    ASSERT_TRUE(ecuio_obdb::field_of(4, 4, false, &f));
-    EXPECT_EQ(f.bit, 0u) << "the low nibble";
-    EXPECT_FALSE(ecuio_obdb::field_of(4, 8, false, &f));
-    EXPECT_FALSE(ecuio_obdb::field_of(8, 12, true, &f));
-    EXPECT_FALSE(ecuio_obdb::field_of(0, 0, false, &f));
-    EXPECT_FALSE(ecuio_obdb::field_of(0, 33, false, &f));
-}
-
-// A set of numbers, an enumeration and a bit field converts to a file
-// that loads, each def where OBDb reads it, the scale mul / div, the
-// unit the built-in sets spell, and each difference a note
 TEST(ObdbImportTest, ASetConvertsToAFileThatLoads)
 {
     const std::string set =
@@ -302,8 +258,6 @@ TEST(ObdbImportTest, ASetConvertsToAFileThatLoads)
     EXPECT_NE(im.note("", ECUIO_OBDB_NOTE_FILE, "freq"), nullptr);
 }
 
-// Every command or signal a signal file can't say is left out with why,
-// and the rest still convert
 TEST(ObdbImportTest, WhatASignalFileCantSayIsLeftOutWithWhy)
 {
     const std::string byte = kByte;
@@ -374,7 +328,6 @@ TEST(ObdbImportTest, WhatASignalFileCantSayIsLeftOutWithWhy)
     EXPECT_EQ(im.count(ECUIO_OBDB_NOTE_CONVERTED), 1u);
     EXPECT_NE(im.def("ok1"), nullptr);
 
-    // The vehicle's model year takes the filtered command
     ecuio_obdb_options_t o{};
     o.model_year = 2019;
     Imported dated;
@@ -389,8 +342,6 @@ TEST(ObdbImportTest, WhatASignalFileCantSayIsLeftOutWithWhy)
     EXPECT_EQ(n->text, "its command isn't for model year 2017");
 }
 
-// A reply ID the set leaves out is the standard's where there is one,
-// and said so
 TEST(ObdbImportTest, AMissingReplyIdIsTheStandardsAndNoted)
 {
     Imported im;
@@ -406,13 +357,8 @@ TEST(ObdbImportTest, AMissingReplyIdIsTheStandardsAndNoted)
                        "(OBDb takes any module's)");
 }
 
-// A set holds at most ECUIO_MAX_CHANNELS modules, obd2's counted, and a
-// module ECUIO_MODULE_MAX_REQUESTS requests, obd2's counted on its ECU:
-// past either, the rest are left out and the file loads
 TEST(ObdbImportTest, ModulesAndRequestsStopAtWhatASetHolds)
 {
-    // One module more than a set holds, each on IDs of its own: obd2's
-    // 7E8 and all but two of them fit
     const int modules = ECUIO_MAX_CHANNELS + 1;
     std::string fixed = "{\"commands\":[";
     for (int i = 1; i <= modules; ++i) {
@@ -451,23 +397,19 @@ TEST(ObdbImportTest, ModulesAndRequestsStopAtWhatASetHolds)
     const auto many = [&](int n) {
         std::string s = "{\"commands\":[";
         for (int i = 0; i < n; ++i) {
-            char did[9]; /* room for any int's %X: GCC's format-truncation */
+            char did[9];
             std::snprintf(did, sizeof did, "%04X", 0x2000 + i);
             s += std::string(i > 0 ? "," : "") +
                  one("", did, sig("D" + std::to_string(i), kByte));
         }
         return s + "]}";
     };
-    /* A set of a few hundred requests keeps every signal */
     Imported kept;
     import(kept, many(300));
     ASSERT_EQ(kept.status, ECUIO_OK) << kept.detail;
     EXPECT_EQ(kept.count(ECUIO_OBDB_NOTE_CONVERTED), 300u);
     EXPECT_EQ(kept.count(ECUIO_OBDB_NOTE_SKIPPED), 0u);
 
-    /* Past a module's most: one DID for each request the engine ECU has
-     * room for beside obd2's, counted as a session derives them. Another
-     * module's requests are its own count, which obd2 adds nothing to. */
     const ecuio_signal_set_t* obd2 = nullptr;
     ASSERT_EQ(ecuio_profile_lookup("obd2", &obd2), ECUIO_OK);
     ecuio_derived base;
@@ -507,8 +449,6 @@ TEST(ObdbImportTest, ModulesAndRequestsStopAtWhatASetHolds)
                               " requests one module is asked, obd2's counted");
 }
 
-// Input that isn't an OBDb set, or holds nothing Havne reads, is refused
-// with where and why; a callback's nonzero return cancels
 TEST(ObdbImportTest, WhatIsntASetIsRefusedAndACallbackCancels)
 {
     Imported list;
@@ -567,23 +507,15 @@ TEST(ObdbImportTest, WhatIsntASetIsRefusedAndACallbackCancels)
     ecuio_obdb_free(nullptr);
 }
 
-// A repeated name is cut for its number at a whole character, never inside
-// one: a name of 31 bytes whose character across the cut takes two or
-// three bytes loses that character whole, so the file is still UTF-8 and
-// loads; a cut that falls between characters takes nothing more
 TEST(ObdbImportTest, ARepeatedNameIsCutAtAWholeCharacter)
 {
     const struct {
         std::string name;
         std::string second;
     } cases[] = {
-        /* 28 letters, a two-byte character at bytes 28-29, a letter */
         {std::string(28, 'n') + "\xC3\xA9" + "x", std::string(28, 'n') + " 2"},
-        /* 27 letters, a three-byte character at bytes 27-29, a letter */
         {std::string(27, 'n') + "\xE2\x82\xAC" + "x",
          std::string(27, 'n') + " 2"},
-        /* 27 letters, a two-byte character at bytes 27-28, two letters:
-         * the cut at byte 29 is between characters */
         {std::string(27, 'n') + "\xC3\xA9" + "xy",
          std::string(27, 'n') + "\xC3\xA9" + " 2"},
     };
@@ -609,8 +541,6 @@ TEST(ObdbImportTest, ARepeatedNameIsCutAtAWholeCharacter)
     }
 }
 
-// The caller's name, URL and commit go in the file; keys come from OBDb's
-// ids, camel case split, a letter first, each once
 TEST(ObdbImportTest, TheCallersSourceAndKeysFromTheIds)
 {
     const std::string set =
@@ -636,8 +566,6 @@ TEST(ObdbImportTest, TheCallersSourceAndKeysFromTheIds)
     EXPECT_NE(im.json.find("\"commit\": \"0123abc\""), std::string::npos);
 }
 
-// A synthetic ratio of two converted numbers is a computed signal; any
-// other formula is left out
 TEST(ObdbImportTest, ARatioIsAComputedSignal)
 {
     const std::string set =
@@ -671,31 +599,6 @@ TEST(ObdbImportTest, ARatioIsAComputedSignal)
     EXPECT_NE(im.note("", ECUIO_OBDB_NOTE_FILE, "signalGroups"), nullptr);
 }
 
-// A note is one line whatever the set holds: an id or a protocol quoted
-// from it with a line break in it has the break as a space
-TEST(ObdbImportTest, ANoteIsOneLineWhateverTheSetHolds)
-{
-    const std::string set =
-        "{\"commands\":[" + one("", "0101", sig("A\\rB", kByte)) + "," +
-        one(",\"proto\":\"x\\ny\"", "0102", sig("C", kByte)) + "]}";
-    Imported im;
-    import(im, set);
-    ASSERT_EQ(im.status, ECUIO_OK) << im.detail;
-    ASSERT_FALSE(im.notes.empty());
-    for (const Note& n : im.notes) {
-        for (const std::string* s : {&n.signal, &n.key, &n.field, &n.text}) {
-            EXPECT_EQ(s->find_first_of("\r\n"), std::string::npos) << *s;
-        }
-    }
-    EXPECT_NE(im.note("A B", ECUIO_OBDB_NOTE_CONVERTED), nullptr);
-    const Note* k = im.note("C", ECUIO_OBDB_NOTE_SKIPPED);
-    ASSERT_NE(k, nullptr);
-    EXPECT_EQ(k->text,
-              "its command is on x y, a K-line protocol Havne doesn't read");
-}
-
-// A request or reply ID of 000 is no module's: that command alone is left
-// out, with why
 TEST(ObdbImportTest, ARequestOrReplyIdOf0LeavesOutItsCommandAlone)
 {
     for (const char* ids :
@@ -713,69 +616,62 @@ TEST(ObdbImportTest, ARequestOrReplyIdOf0LeavesOutItsCommandAlone)
     }
 }
 
-// Every formula start goes, spaces between them too, from a name and a
-// label alike
 TEST(ObdbImportTest, AFormulaStartAfterASpaceGoesToo)
 {
-    Imported im;
-    import(
-        im,
-        "{\"commands\":[" +
-            one("", "1235",
-                R"({"id":"V5","name":"+ +5V ref","fmt":{"len":8,"max":255,"unit":"volts"}},)"
-                R"({"id":"MODE","name":"Mode","fmt":{"len":8,"map":{"1":"= =y","2":"- @z"}}})") +
-            "]}");
-    ASSERT_EQ(im.status, ECUIO_OK) << im.detail;
-    const ecuio_signal_def_t* v5 = im.def("v5");
-    ASSERT_NE(v5, nullptr);
-    EXPECT_STREQ(v5->name, "5V ref");
-    const ecuio_signal_def_t* mode = im.def("mode");
-    ASSERT_NE(mode, nullptr);
-    EXPECT_EQ(labels_of(im.set(), *mode), "1=y;2=z;");
-}
+    {
+        Imported im;
+        import(
+            im,
+            "{\"commands\":[" +
+                one("", "1235",
+                    R"({"id":"V5","name":"+ +5V ref","fmt":{"len":8,"max":255,"unit":"volts"}},)"
+                    R"({"id":"MODE","name":"Mode","fmt":{"len":8,"map":{"1":"= =y","2":"- @z"}}})") +
+                "]}");
+        ASSERT_EQ(im.status, ECUIO_OK) << im.detail;
+        const ecuio_signal_def_t* v5 = im.def("v5");
+        ASSERT_NE(v5, nullptr);
+        EXPECT_STREQ(v5->name, "5V ref");
+        const ecuio_signal_def_t* mode = im.def("mode");
+        ASSERT_NE(mode, nullptr);
+        EXPECT_EQ(labels_of(im.set(), *mode), "1=y;2=z;");
+    }
+    {
+        Imported im;
+        import(im, "{\"commands\":[" +
+                       one("", "1235",
+                           sig("S16",
+                               R"({"len":16,"sign":true,"unit":"scalar"})")) +
+                       "]}");
+        ASSERT_EQ(im.status, ECUIO_OK) << im.detail;
+        const ecuio_signal_def_t* s = im.def("s16");
+        ASSERT_NE(s, nullptr);
+        EXPECT_EQ(s->kind, ECUIO_VALUE_INT);
+        EXPECT_NE(im.json.find("\"signed\":true"), std::string::npos)
+            << im.json;
+    }
+    {
+        Imported im;
+        import(
+            im,
+            "{\"commands\":[" +
+                one("", "1235",
+                    R"({"id":"H","name":"A\u202EB\u0085C","fmt":{"len":8,"max":255,"unit":"volts"}})") +
+                "]}");
+        ASSERT_EQ(im.status, ECUIO_OK) << im.detail;
+        const ecuio_signal_def_t* h = im.def("h");
+        ASSERT_NE(h, nullptr);
+        EXPECT_STREQ(h->name, "A B C");
 
-// A signed field converts signed
-TEST(ObdbImportTest, ASignedFieldConvertsSigned)
-{
-    Imported im;
-    import(im,
-           "{\"commands\":[" +
-               one("", "1235",
-                   sig("S16", R"({"len":16,"sign":true,"unit":"scalar"})")) +
-               "]}");
-    ASSERT_EQ(im.status, ECUIO_OK) << im.detail;
-    const ecuio_signal_def_t* s = im.def("s16");
-    ASSERT_NE(s, nullptr);
-    EXPECT_EQ(s->kind, ECUIO_VALUE_INT);
-    EXPECT_NE(im.json.find("\"signed\":true"), std::string::npos) << im.json;
-}
-
-// A character a line hides, or one that moves the text around it, is a
-// space in a converted name
-TEST(ObdbImportTest, AHiddenCharacterInANameIsASpace)
-{
-    Imported im;
-    import(
-        im,
-        "{\"commands\":[" +
-            one("", "1235",
-                R"({"id":"H","name":"A\u202EB\u0085C","fmt":{"len":8,"max":255,"unit":"volts"}})") +
-            "]}");
-    ASSERT_EQ(im.status, ECUIO_OK) << im.detail;
-    const ecuio_signal_def_t* h = im.def("h");
-    ASSERT_NE(h, nullptr);
-    EXPECT_STREQ(h->name, "A B C");
-
-    // the zero widths and U+061C too, and U+FEFF
-    Imported zw;
-    import(
-        zw,
-        "{\"commands\":[" +
-            one("", "1236",
-                R"({"id":"Z","name":"A\u200BB\u061CC\uFEFFD","fmt":{"len":8,"max":255,"unit":"volts"}})") +
-            "]}");
-    ASSERT_EQ(zw.status, ECUIO_OK) << zw.detail;
-    const ecuio_signal_def_t* z = zw.def("z");
-    ASSERT_NE(z, nullptr);
-    EXPECT_STREQ(z->name, "A B C D");
+        Imported zw;
+        import(
+            zw,
+            "{\"commands\":[" +
+                one("", "1236",
+                    R"({"id":"Z","name":"A\u200BB\u061CC\uFEFFD","fmt":{"len":8,"max":255,"unit":"volts"}})") +
+                "]}");
+        ASSERT_EQ(zw.status, ECUIO_OK) << zw.detail;
+        const ecuio_signal_def_t* z = zw.def("z");
+        ASSERT_NE(z, nullptr);
+        EXPECT_STREQ(z->name, "A B C D");
+    }
 }

@@ -65,6 +65,7 @@ public:
     Q_INVOKABLE QString localPathOf(const QUrl& url) const;
 
     Qt::HANDLE startThreadForTesting() const { return m_startThread.load(); }
+    uint32_t startFlagsForTesting() const { return m_startFlags.load(); }
 
 signals:
     void plansChanged();
@@ -82,6 +83,7 @@ private:
                   const QVariantMap& r);
     void readPlans();
     void readHeld();
+    void logCodes();
     void finish();
     void log(const QString& line);
     void copyJob(const QString& what, const std::function<QVariantMap()>& job);
@@ -93,6 +95,7 @@ private:
     std::shared_ptr<std::atomic<uint32_t>> m_live =
         std::make_shared<std::atomic<uint32_t>>(0);
     uint32_t m_copiesAsked = 0;
+    uint32_t m_warned = 0;
     Post m_post;
     std::function<void(const QString&)> m_log;
     QVariantList m_plans;
@@ -104,8 +107,10 @@ private:
     QElapsedTimer m_since;
     bool m_running = false;
     bool m_starting = false;
+    bool m_startWrites = false;
     bool m_cancelAsked = false;
     std::atomic<Qt::HANDLE> m_startThread{nullptr};
+    std::atomic<uint32_t> m_startFlags{0};
     // One job at a time: a listing holds each copy open, which fails a remove
     QThreadPool m_copyPool;
 };

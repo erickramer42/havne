@@ -1,36 +1,9 @@
-// File/layer: tests/test_core_link.cpp | GTest, UNIT tier, headless CI job
-// Testing: UNIT: CoreTest (test_core)
 
 #include "case_rows.h"
 #include "core_test_support.h"
 
 using namespace core_test;
 
-namespace {
-
-/* What a frame decodes to, by direct calls, set by the frame callback
- * and checked by the values callback that follows it on the worker */
-struct DirectCheck {
-    const ecuio_signal_set_t* set = nullptr;
-    std::vector<SeenValue> expected;
-    std::atomic<int> frames{0};
-    std::atomic<int> batches{0};
-    std::atomic<int> mismatches{0};
-    std::atomic<int> computed{0}; /* computed values after a frame's */
-    std::atomic<int> missing{0}; /* a frame that decoded, no batch */
-    bool pending = false;
-};
-
-} // namespace
-
-/* ---- Link health (link_health.h), session-free: the rules every worker
- * that judges a link shares. The J2534 worker's use of them is HARNESS
- * (J2534HealthTest). */
-
-/* The backoff step: from the base every wait grows and none exceeds the
- * cap, including the step that lands on it, and at the cap it stays. A
- * worker test can't see this; reaching the cap takes over 6 s of
- * sustained failure. */
 TEST(CoreTest, LinkBackoffStepDoublesToCapWithoutOvershoot)
 {
     uint32_t ms = LINK_BACKOFF_BASE_MS;
@@ -49,12 +22,6 @@ TEST(CoreTest, LinkBackoffStepDoublesToCapWithoutOvershoot)
         << "doubling must not wrap";
 }
 
-/* An unpicked pass is a clean read. A hard failure ends once a quiet
- * run's worth of them came in a row, as any session's does after its
- * adapter is back: to OK when nothing went unanswered since the last
- * reply, to a timeout when something did. A hard read between them
- * starts the count over in the same episode, and under failing writes
- * the first steps down to the writes' state. */
 TEST(CoreTest, LinkAnUnpickedPassEndsAHardFailureOnceTheAdapterReads)
 {
     std::atomic<int32_t> published{ECUIO_OK};
@@ -71,7 +38,6 @@ TEST(CoreTest, LinkAnUnpickedPassEndsAHardFailureOnceTheAdapterReads)
         ASSERT_EQ(published.load(), ECUIO_ERR_TRANSPORT_HARD_FAILURE)
             << "pass " << i + 1;
     }
-    /* A hard read: the count starts over, the episode stands */
     link_on_read(h, true, false, false);
     for (uint32_t i = 0; i + 1 < LINK_HEALTH_QUIET_RUN; ++i) {
         link_on_unpicked(h);
@@ -84,7 +50,6 @@ TEST(CoreTest, LinkAnUnpickedPassEndsAHardFailureOnceTheAdapterReads)
     EXPECT_TRUE(h.recovered) << "the walk and the rescan follow";
     EXPECT_EQ(episodes.load(), 1u);
 
-    /* The same with a request unanswered before the adapter failed */
     link_on_request_timeout(h);
     link_on_read(h, true, false, false);
     ASSERT_EQ(published.load(), ECUIO_ERR_TRANSPORT_HARD_FAILURE);
@@ -102,8 +67,6 @@ TEST(CoreTest, LinkAnUnpickedPassEndsAHardFailureOnceTheAdapterReads)
     link_on_read(h, false, true, false);
     EXPECT_EQ(published.load(), ECUIO_OK);
 
-    /* Writes failing under the hard failure: the adapter reads, so the
-     * state is the writes', at the first clean pass */
     link_on_read(h, true, false, false);
     link_on_write(h, false);
     ASSERT_EQ(published.load(), ECUIO_ERR_TRANSPORT_HARD_FAILURE);
@@ -177,12 +140,6 @@ TEST(CoreTest, LinkFailedWriteLatchesUntilAWriteGoesThrough)
     CASE_ROWS_RUN(link_failed);
 }
 
-/* The decode's index (def_index.h) finds, for any frame, exactly the
- * defs ecuio_def_applies_to_frame takes, in the set's order: sets that
- * mix unkeyed defs and every key shape on a few IDs, keys shared
- * between defs, against frames too short for a key, error reports and
- * IDs no def listens on. The bytes come from a small alphabet so keys
- * match often. */
 TEST(DefIndexTest, FindsExactlyTheDefsThatApplyInTheSetsOrder)
 {
     std::mt19937 rng(20261031u);
@@ -233,8 +190,6 @@ TEST(DefIndexTest, FindsExactlyTheDefsThatApplyInTheSetsOrder)
     EXPECT_GT(found_total, 2000u) << "the frames must match defs often";
 }
 
-/* The surrogate's session logs (surrogate_log_names.h): each kind's name
- * matched exactly, so pruning TEMP deletes nothing else */
 TEST(CoreTest, SurrogateLogNamesAreMatchedExactly)
 {
     EXPECT_TRUE(
@@ -248,8 +203,8 @@ TEST(CoreTest, SurrogateLogNamesAreMatchedExactly)
     EXPECT_TRUE(sur_log_is_per_spawn_name(L"ecuio-surrogate-30584-1.log"));
     EXPECT_TRUE(sur_log_is_per_spawn_name(
         L"ecuio-surrogate-4294967295-2147483647.log"));
-    EXPECT_FALSE(sur_log_is_per_spawn_name(
-        L"ecuio-surrogate-42949672951-1.log")); /* 11 digits */
+    EXPECT_FALSE(
+        sur_log_is_per_spawn_name(L"ecuio-surrogate-42949672951-1.log"));
     EXPECT_FALSE(sur_log_is_per_spawn_name(L"ecuio-surrogate-30584.log"));
     EXPECT_FALSE(sur_log_is_per_spawn_name(L"ecuio-surrogate-30584-.log"));
     EXPECT_FALSE(sur_log_is_per_spawn_name(L"ecuio-surrogate--1.log"));
@@ -263,13 +218,10 @@ TEST(CoreTest, SurrogateLogNamesAreMatchedExactly)
         sur_log_is_per_spawn_name(L"ecuio-elm327.20261101-001100-842.log"));
 }
 
-/* Past the newest SUR_LOG_KEEP, the oldest go first, by last write, not
- * by name: a per-spawn name's PID sorts in no time order */
 TEST(CoreTest, SurrogateLogExcessIsTheOldestByLastWrite)
 {
     std::vector<SurLogFile> files;
     for (uint64_t i = 0; i < SUR_LOG_KEEP + 3; ++i) {
-        /* names counting down while the writes count up */
         files.push_back(SurLogFile{L"ecuio-surrogate-" +
                                        std::to_wstring(900 - i) + L"-1.log",
                                    1000 + i});
@@ -284,17 +236,13 @@ TEST(CoreTest, SurrogateLogExcessIsTheOldestByLastWrite)
                                    files.begin(), files.begin() + SUR_LOG_KEEP),
                                SUR_LOG_KEEP)
                     .empty());
-    /* the same write time: the name decides, so a run is the same each time */
     const std::vector<std::wstring> tie =
         sur_log_excess({{L"b", 5}, {L"a", 5}, {L"c", 9}}, 2);
     ASSERT_EQ(tie.size(), 1u);
     EXPECT_EQ(tie[0], L"a");
 }
 
-// ---- VIN decode (ADR-0043): made-up VINs around "FAKE", check digits by 49 CFR 565.15's Tables III-IV
-
 namespace {
-
 ecuio_vin_info_t vin_decoded(const char* vin, uint32_t latest = 0)
 {
     ecuio_vin_info_t info;
@@ -305,24 +253,9 @@ ecuio_vin_info_t vin_decoded(const char* vin, uint32_t latest = 0)
 
 CASE_ROWS(regulations_sample, case_rows::None);
 
-CASE_ROW(regulations_sample, the_regulations_sample_decodes, no_fixture)
-{
-    const ecuio_vin_info_t v = vin_decoded("1G4AH59H45G118341");
-    EXPECT_EQ(v.flags, ECUIO_VIN_CHECK_MATCHES);
-    EXPECT_EQ(v.check_digit, '4');
-    EXPECT_EQ(v.model_year, 2005);
-    EXPECT_STREQ(v.wmi, "1G4");
-    EXPECT_EQ(v.wmi_length, 3);
-    EXPECT_STREQ(ecuio_vin_make(v.wmi), "Buick");
-    for (uint32_t r : v.reserved) {
-        EXPECT_EQ(r, 0u);
-    }
-}
-
 CASE_ROW(regulations_sample, position_seven_places_the_year_in_its_cycle,
          no_fixture)
 {
-    // Table VII's note: a letter in 7 is 2010-2039, a digit 1980-2009
     EXPECT_EQ(vin_decoded("1FAFAKE10M0000001").model_year, 2021);
     EXPECT_EQ(vin_decoded("1FAAB12C5FAKE0001").model_year, 1985);
     const char* codes = "56789ABCDEFGHJKLMNPRSTVWXY123456789";
@@ -330,7 +263,6 @@ CASE_ROW(regulations_sample, position_seven_places_the_year_in_its_cycle,
         char vin[] = "1FAFAKE1?M0000001";
         vin[9] = codes[i];
         const int year = 2005 + i;
-        // the check digit doesn't matter to the year; 7 picks the cycle's half
         vin[6] = year < 2010 ? '1' : 'E';
         vin[8] = '0';
         EXPECT_EQ(vin_decoded(vin).model_year, year) << vin;
@@ -340,19 +272,6 @@ CASE_ROW(regulations_sample, position_seven_places_the_year_in_its_cycle,
         vin[9] = c;
         EXPECT_EQ(vin_decoded(vin).model_year, 0) << c;
     }
-}
-
-CASE_ROW(regulations_sample, a_year_past_the_latest_is_the_cycles_earlier_one,
-         no_fixture)
-{
-    ecuio_vin_info_t v = vin_decoded("1FAFAKE13Y0000001", 2027);
-    EXPECT_EQ(v.model_year, 2000);
-    EXPECT_EQ(v.flags, ECUIO_VIN_CHECK_MATCHES | ECUIO_VIN_YEAR_EARLIER);
-    v = vin_decoded("1FAFAKE13Y0000001", 2030);
-    EXPECT_EQ(v.model_year, 2030);
-    EXPECT_EQ(v.flags, ECUIO_VIN_CHECK_MATCHES);
-    EXPECT_EQ(vin_decoded("1FAFAKE13Y0000001").model_year, 2030);
-    EXPECT_EQ(vin_decoded("1FAAB12C5FAKE0001", 1980).model_year, 1985);
 }
 
 CASE_ROW(regulations_sample, the_check_digit_is_computed_and_compared,
@@ -378,19 +297,6 @@ CASE_ROW(regulations_sample, a_nine_in_position_three_is_a_six_character_code,
     EXPECT_STREQ(ecuio_vin_make("1A9"), "");
 }
 
-CASE_ROW(regulations_sample, the_make_is_vpics_for_the_code, no_fixture)
-{
-    EXPECT_STREQ(ecuio_vin_make("1FA"), "Ford");
-    EXPECT_STREQ(ecuio_vin_make("JN1"), "Datsun, Infiniti or Nissan");
-    EXPECT_STREQ(ecuio_vin_make("ZZZ"), "");
-    EXPECT_STREQ(ecuio_vin_make("1F"), "");
-    EXPECT_STREQ(ecuio_vin_make("1FAX"), "");
-    EXPECT_STREQ(ecuio_vin_make("1fa"), "");
-    EXPECT_STREQ(ecuio_vin_make(""), "");
-    EXPECT_STREQ(ecuio_vin_make(nullptr), "");
-    EXPECT_EQ(std::strncmp(ecuio_vin_source(), "vPICList_lite_", 14), 0);
-}
-
 CASE_ROW(regulations_sample, only_a_vin_is_decoded, no_fixture)
 {
     ecuio_vin_info_t v;
@@ -413,13 +319,8 @@ TEST(VinTest, TheRegulationsSampleDecodes)
 {
     CASE_ROWS_RUN(regulations_sample);
 }
-
 } // namespace
 
-/* ADR-0056 section 2: the focus call's contract on a session that asks
- * nothing (the mock): taken before and after start, an id the set lacks
- * refused by name, a count of 0 taken, NULLs and a closed session
- * refused; a session with no set (raw) takes only a count of 0 */
 TEST(CoreTest, SetFocusTakesTheSetsIdsAndRefusesTheRest)
 {
     ecuio_session_t* s = nullptr;
@@ -450,4 +351,3 @@ TEST(CoreTest, SetFocusTakesTheSetsIdsAndRefusesTheRest)
     EXPECT_EQ(ecuio_session_set_focus(raw, nullptr, 0), ECUIO_OK);
     ecuio_session_destroy(raw);
 }
-

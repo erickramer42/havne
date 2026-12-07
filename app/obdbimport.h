@@ -2,7 +2,7 @@
 // Testing: BRIDGE: ObdbImportTest, BridgeTest.Obdb*, BridgeTest.OneStore*
 //          (test_bridge)
 //
-// An OBDb signal set imported in the app (ADR-0051 section 7 and its
+// An OBDb signal set imported in the app (ADR-0051 and its
 // appendix of 2026-11-06): core's converter (ecuio_obdb_import) runs on
 // the picked file's bytes and its notes come back sorted for Settings'
 // report, each field that differs and each signal left out, before the

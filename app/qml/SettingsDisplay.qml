@@ -1,5 +1,5 @@
 // File/layer: app/qml/SettingsDisplay.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.settings, QmlTest.phone_*, QmlTest.driveview{,_sheet,_platform} (test_qml)
+// Testing: QML: QmlTest.settings, QmlTest.phone*, QmlTest.driveview{,_sheet,_platform} (test_qml)
 // Zoom, the look, Night, units and the drive view's settings: one part of
 // SettingsPage, which holds the zoom's and the units' state; the drive
 // view's is stored here
@@ -17,7 +17,7 @@ ColumnLayout {
     Layout.fillWidth: true
     spacing: Theme.spacing * 2
 
-    // The drive view's settings (ADR-0059 section 9): a phone's, and the
+    // The drive view's settings (ADR-0059): a phone's, and the
     // orientation only where the phone can hold one
     property bool driveShown: Theme.mobile
     property bool orientationShown: PhoneWindow.orientationLockAvailable

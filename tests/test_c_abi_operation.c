@@ -17,6 +17,7 @@ int c_abi_operation(void)
     ecuio_operation_request_t request;
     ecuio_operation_state_t state;
     ecuio_module_recovery_t recovery;
+    ecuio_operation_code_t code;
 
     ok = ok && sizeof(ecuio_operation_request_t) == 32u &&
          offsetof(ecuio_operation_request_t, operation) == 4u &&
@@ -30,6 +31,25 @@ int c_abi_operation(void)
          offsetof(ecuio_operation_state_t, nrc) == 28u &&
          offsetof(ecuio_operation_state_t, routine_status) == 29u &&
          offsetof(ecuio_operation_state_t, routine_status_given) == 30u &&
+         offsetof(ecuio_operation_state_t, codes) == 31u &&
+         sizeof(ecuio_operation_code_t) == 32u &&
+         offsetof(ecuio_operation_code_t, rx) == 8u &&
+         offsetof(ecuio_operation_code_t, dtc) == 12u &&
+         offsetof(ecuio_operation_code_t, outcome) == 16u &&
+         offsetof(ecuio_operation_code_t, status) == 20u &&
+         ECUIO_OPERATION_CHECK_CODES_CAUSED == 0x8000u &&
+         ECUIO_OPERATION_CHECK_CODES_LEFT == 0x10000u &&
+         ECUIO_OPERATION_CHECK_CODES_UNREAD == 0x20000u &&
+         ECUIO_OPERATION_CHECK_NOT_RESTARTED == 0x40000u &&
+         ECUIO_OPERATION_CODE_CLEARED == 1u &&
+         ECUIO_OPERATION_CODE_LEFT == 2u &&
+         ECUIO_OPERATION_CODE_NO_CONSENT == 3u &&
+         ECUIO_OPERATION_CODE_SILENT_AFTER == 4u &&
+         ECUIO_OPERATION_CODE_NOT_JUDGED == 5u &&
+         ECUIO_OPERATION_CODE_STORED == 6u &&
+         ECUIO_OPERATION_MAY_CLEAR_CAUSED == 0x80u &&
+         ECUIO_OPERATION_CODE_MODULE_CLEARED == 1u &&
+         ECUIO_OPERATION_CODE_CLEAR_UNKNOWN == 2u &&
          ECUIO_OPERATION_CHECK_DFI_CLAIMED == 0x400u &&
          offsetof(ecuio_operation_state_t, bytes_done) == 32u &&
          offsetof(ecuio_operation_state_t, bytes_total) == 40u &&
@@ -59,7 +79,8 @@ int c_abi_operation(void)
          ECUIO_RECOVERY_COPY_PINNED == 1u &&
          ECUIO_RECOVERY_NOTHING_ERASED == 2u && ECUIO_RECOVERY_RESTORE == 4u &&
          ECUIO_RECOVERY_RESTORE_RAW == 8u &&
-         ECUIO_RECOVERY_OWN_RESTORE == 0x10u;
+         ECUIO_RECOVERY_OWN_RESTORE == 0x10u &&
+         ECUIO_RECOVERY_FILE_AT_HAND == 0x20u;
     ok = ok && ECUIO_OPERATION_MAY_UNLOCK == 1u &&
          ECUIO_OPERATION_PARKED == 2u && ECUIO_OPERATION_PHASE_NONE == 0u &&
          ECUIO_OPERATION_PHASE_CHECKING == 1u &&
@@ -128,6 +149,10 @@ int c_abi_operation(void)
          ecuio_session_operation_cancel_clean(NULL) == ECUIO_ERR_NULL_ARGUMENT;
     ok = ok &&
          ecuio_session_get_operation(NULL, &state) == ECUIO_ERR_NULL_ARGUMENT;
+    memset(&code, 0, sizeof code);
+    code.struct_size = sizeof code;
+    ok = ok && ecuio_session_get_operation_code(NULL, 0, &code) ==
+                   ECUIO_ERR_NULL_ARGUMENT;
     memset(&recovery, 0, sizeof recovery);
     recovery.struct_size = sizeof recovery;
     ok = ok && ecuio_session_get_module_recovery(NULL, 0, &recovery) ==

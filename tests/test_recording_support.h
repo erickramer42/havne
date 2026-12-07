@@ -1,5 +1,3 @@
-// File/layer: tests/test_recording_support.h | test_core, Qt-free, C++17
-// Testing: UNIT: the helpers of test_recording*.cpp (test_core)
 
 #pragma once
 
@@ -46,7 +44,6 @@ using recording_hour::kBom;
 using recording_hour::Sample;
 
 namespace {
-
 template <typename Predicate> bool eventually(Predicate pred, int timeout_ms)
 {
     const auto end = std::chrono::steady_clock::now() +
@@ -60,7 +57,6 @@ template <typename Predicate> bool eventually(Predicate pred, int timeout_ms)
     return pred();
 }
 
-/* A folder of the case's own, removed at the end */
 struct Folder {
     fs::path path;
     explicit Folder(const char* tag = "")
@@ -145,7 +141,6 @@ struct Reader {
     }
 };
 
-/* The fixture's hour (recording_hour.h), made once for the binary */
 inline const Hour& fixture_hour()
 {
     static std::string why;
@@ -160,7 +155,6 @@ inline const Hour& fixture_hour()
     return h;
 }
 
-/* The reader's column formula, so the scan places a sample where it does */
 inline uint32_t column_of(uint64_t t, uint64_t t0, uint64_t t1, uint32_t n)
 {
     const double c =
@@ -168,8 +162,6 @@ inline uint32_t column_of(uint64_t t, uint64_t t0, uint64_t t1, uint32_t n)
     return (std::min)(static_cast<uint32_t>(c), n - 1);
 }
 
-/* The columns a scan of the samples gives: raw rows when narrower than a
- * second, each second in the column it starts in otherwise */
 inline std::vector<ecuio_recording_column_t>
 scan_columns(const std::vector<Sample>& samples, uint32_t signal, uint64_t t0,
              uint64_t t1, uint32_t n)
@@ -226,7 +218,6 @@ inline ecuio_recording_find_t engine_start()
     return f;
 }
 
-/* signals.csv's rows of one signal: { host_us, value } each */
 inline std::string rows_of(const char* name, const char* unit,
                     const std::vector<std::pair<uint64_t, double>>& samples)
 {
@@ -240,11 +231,8 @@ inline std::string rows_of(const char* name, const char* unit,
     }
     return s;
 }
-
 } // namespace
 
-/* events.log in format 3 with these header lines (signal and label lines,
- * their keys included) and a summary */
 inline std::string events_v3(const std::vector<std::string>& header_lines)
 {
     std::string s = std::string(rows::kFormat3) +
@@ -260,7 +248,6 @@ inline std::string events_v3(const std::vector<std::string>& header_lines)
 }
 
 namespace {
-
 inline ecuio_recording_conditions_t conditions_of(const std::string& folder)
 {
     Reader r(folder);
@@ -270,9 +257,6 @@ inline ecuio_recording_conditions_t conditions_of(const std::string& folder)
     return c;
 }
 
-/* RPM across seconds 0 to 5 (second 1 and 2 whole, 3 one sample at its
- * start, 5 holding only a sample after its middle), and VIN, a text
- * signal */
 inline void write_span_folder(const Folder& f)
 {
     f.write("events.log", events_v2({"RPM,number,rpm,0,1", "VIN,text,,0,0"}));
@@ -291,5 +275,4 @@ inline void write_span_folder(const Folder& f)
                                "4000000,RPM,20,rpm\n"
                                "5500000,RPM,7,rpm\n");
 }
-
 } // namespace

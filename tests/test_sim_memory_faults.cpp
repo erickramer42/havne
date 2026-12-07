@@ -24,11 +24,10 @@ namespace {
 using namespace sim_memory_test;
 
 const char kGrammar[] =
-    " isn't <fault>:<n>: short, flip, relock, seq, refuse or ident with n "
+    " isn't <fault>:<n>: short, flip, relock, seq or refuse with n "
     "from 1 to 10000, volatile with a hex offset into the region (0 to FFFF) "
     "or block with a hex length from 1 to FFF";
 
-/* What mem=text parses to, the parse expected to pass */
 ecuio_sim_memory_faults faults_of(const std::string& text)
 {
     ecuio_sim_memory_faults f;
@@ -54,14 +53,13 @@ CASE_ROWS(relock_takes, case_rows::None);
 CASE_ROW(relock_takes, the_mem_key_names_each_fault_and_its_number, no_fixture)
 {
     const ecuio_sim_memory_faults f = faults_of(
-        "short:2,flip:3,relock:4,seq:5,refuse:6,ident:7,volatile:1F,block:82");
+        "short:2,flip:3,relock:4,seq:5,refuse:6,volatile:1F,block:82");
     EXPECT_TRUE(f.given);
     EXPECT_EQ(f.cut, 2u);
     EXPECT_EQ(f.flip, 3u);
     EXPECT_EQ(f.relock, 4u);
     EXPECT_EQ(f.seq, 5u);
     EXPECT_EQ(f.refuse, 6u);
-    EXPECT_EQ(f.ident, 7u);
     EXPECT_TRUE(f.moving);
     EXPECT_EQ(f.moving_at, 0x1Fu);
     EXPECT_EQ(f.block, 0x82);
@@ -78,7 +76,6 @@ CASE_ROW(relock_takes, the_mem_key_names_each_fault_and_its_number, no_fixture)
     EXPECT_FALSE(ecuio_sim_memory_faults{}.given);
     EXPECT_EQ(ecuio_sim_memory_faults{}.block, 0x402);
 
-    /* A second mem= key adds to the first */
     ecuio_sim_config c;
     char why[256] = {};
     ASSERT_EQ(ecuio_sim_parse_uri("mock://x?mem=flip:2,short:3&mem=flip:5", &c,
@@ -109,7 +106,6 @@ CASE_ROW(relock_takes, a_mem_refusal_names_its_item_and_the_grammar, no_fixture)
     EXPECT_EQ(refusal_of(""), "mem: names none");
     EXPECT_EQ(refusal_of("flip:2,"), "mem: names none");
 
-    /* Through the URI: the key's own words, and the key is mock://'s */
     ecuio_sim_config c;
     char why[256] = {};
     EXPECT_EQ(ecuio_sim_parse_uri("mock://x?mem=flip:0", &c, why, sizeof why),
@@ -170,7 +166,6 @@ CASE_ROW(relock_takes,
     EXPECT_EQ(e.ask(read), data_of(kBase, 16, e.m.vin));
     EXPECT_EQ(e.ask(read), nrc(0x23, 0x22));
 
-    /* A refused block leaves the upload where it was */
     e.ask(upload_of(kBase, 3000));
     EXPECT_EQ(e.ask({0x36, 0x01}).size(), 0x402u);
     EXPECT_EQ(e.ask({0x36, 0x02}), nrc(0x36, 0x22));
@@ -181,7 +176,6 @@ CASE_ROW(relock_takes,
     EXPECT_EQ(Bytes(again.begin() + 2, again.end()),
               Bytes(want.begin() + 1, want.end()));
 
-    /* Refused, a reply is neither cut nor changed, and still relocks */
     Ecu both;
     both.m.faults.refuse = 1;
     both.m.faults.cut = 1;
@@ -191,32 +185,10 @@ CASE_ROW(relock_takes,
     EXPECT_EQ(both.s.unlocked, 0);
 }
 
-CASE_ROW(relock_takes, ident_changes_the_software_did_from_the_nth_data_reply,
-         no_fixture)
-{
-    Node n;
-    n.s.memory.faults.ident = 2;
-    n.ask({0x10, 0x03});
-    n.unlock();
-    const Bytes software = ident_of(0xD221, "HAVNESIM-SW-0001");
-    EXPECT_EQ(n.ask(kSoftware), software);
-    n.ask(read_of(kBase, 16));
-    EXPECT_EQ(n.ask(kSoftware), software);
-    n.ask(read_of(kBase, 16));
-    EXPECT_EQ(n.ask(kSoftware), ident_of(0xD221, "HAVNESIM-SW-0002"));
-    EXPECT_EQ(n.ask(kHardware), ident_of(0xD220, "HAVNESIM-HW-0001"))
-        << "the hardware's never changes";
-    n.ask({0x10, 0x03});
-    EXPECT_EQ(n.ask(kSoftware), ident_of(0xD221, "HAVNESIM-SW-0002"))
-        << "a new session doesn't put it back";
-}
-
 CASE_ROW(relock_takes,
          a_mem_key_is_refused_where_a_profile_answers_for_the_engine_ecu,
          no_fixture)
 {
-    /* A set whose one module is the engine ECU's pair: its node answers
-     * the set's DIDs and has no security access, so no memory */
     static ecuio_signal_def_t def{};
     static ecuio_channel_decl_t channel{};
     static ecuio_signal_set_t set{};
@@ -248,6 +220,13 @@ CASE_ROW(relock_takes,
     EXPECT_STREQ(ecuio_last_error_detail(),
                  "mem: the engine ECU has no memory to break while a "
                  "profile's set answers for it");
+    EXPECT_EQ(ecuio_sim_create_unbound(
+                  "mock://ask?profile=sim-memory-engine&boot=1", 0, &sim),
+              ECUIO_ERR_BAD_URI);
+    EXPECT_EQ(sim, nullptr);
+    EXPECT_STREQ(ecuio_last_error_detail(),
+                 "boot: the engine ECU has no boot mode to enter while a "
+                 "profile's set answers for it");
     {
         Unbound u("mock://ask?profile=sim-memory-engine");
         ASSERT_NE(u.sim, nullptr);
@@ -261,5 +240,4 @@ TEST(SimMemoryTest, RelockTakesTheUnlockOnceTheNthDataReplyIsMade)
 {
     CASE_ROWS_RUN(relock_takes);
 }
-
 } // namespace

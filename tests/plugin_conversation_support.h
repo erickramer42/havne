@@ -1,13 +1,3 @@
-// File/layer: tests/plugin_conversation_support.h | test helper: a format 2
-//             plugin with the conversation tier, in memory
-// Testing: used by test_plugin_conversation.cpp and
-//          test_plugin_conversation_rules.cpp (test_signals)
-//
-// A conversation plugin's parts as text a case can change one at a time
-// (ADR-0066, "havne_plugin" 2): the least module the guest ABI takes
-// (wasm_builder.h writes it), its base64 and SHA-256, the "conversation"
-// group and the manifest around it; the plugin loaded packed or as a
-// folder in memory, and a table of changes each refused in its words.
 
 #ifndef ECUIO_TESTS_PLUGIN_CONVERSATION_SUPPORT_H
 #define ECUIO_TESTS_PLUGIN_CONVERSATION_SUPPORT_H
@@ -30,11 +20,8 @@
 #include <vector>
 
 namespace conversation_test {
-
 using wasm_builder::bytes;
 
-/* The least guest: the ABI's six exports, each returning a constant, and
- * one page of memory */
 inline wasm_builder::module guest()
 {
     using namespace wasm_builder;
@@ -55,7 +42,6 @@ inline wasm_builder::module guest()
     return m;
 }
 
-/* RFC 4648's base64, padded */
 inline std::string base64(const bytes& in)
 {
     static const char digits[] =
@@ -79,9 +65,8 @@ inline std::string sha_of(const bytes& module)
     return ecuio_sha256::hex_of(module.data(), module.size());
 }
 
-/* The "conversation" group: a key whose text is empty is left out */
 struct Group {
-    std::string code; /* filled by Made::json() unless a case sets it */
+    std::string code;
     std::string budget = "250000";
     std::string ecus = R"(["tcm", "pcm"])";
     std::string services = R"([{"sid": "10", "sub": ["03"]}, {"sid": "22"}, )"
@@ -91,7 +76,7 @@ struct Group {
         R"([{"ecu": "pcm", "level": "01", "seed_bytes": 4, "key_bytes": 4}, )"
         R"({"ecu": "tcm", "level": "03", "seed_bytes": 16, "key_bytes": 16, )"
         R"("delay_ms": 30000, "key_window_ms": 250}])";
-    std::string extra; /* more keys, each after a comma */
+    std::string extra;
 
     std::string json() const
     {
@@ -116,25 +101,23 @@ inline const char* const kData =
     R"("ecu": "pcm", "read": {"service": "22", "number": "F40D"}, )"
     R"("field": {"byte": 0}}]})";
 
-/* A plugin with the tier, each part a case's to change: the manifest's
- * own keys, the group, the module and how the package carries it */
 struct Made {
     std::string format = "2";
     std::string tiers = R"(["data", "conversation"])";
     std::string ecus = R"([{"id": "pcm", "rx": "7E8"}, {"id": "tcm", )"
                        R"("rx": "7E9"}, {"id": "abs", "rx": "7EA"}])";
     Group group;
-    bool has_group = true; /* the manifest has "conversation" */
-    bool has_code = true;  /* and the group has "code" */
+    bool has_group = true;
+    bool has_code = true;
     bytes module = guest().build();
-    std::string sha;    /* the code's sha256, when not the module's own */
-    std::string binary; /* guest.wasm's "files" entry, when not the module's */
-    bool has_binary = true;  /* a packed package's "files" has guest.wasm */
-    std::string files_extra; /* more of "files", each after a comma */
-    std::string variant_files = R"(["a.json"])"; /* the one variant's files */
-    std::string publisher; /* the manifest's "publisher", when not empty */
-    std::string operations;   /* its "operations", when not empty */
-    std::string data = kData; /* a.json, the variant's file */
+    std::string sha;
+    std::string binary;
+    bool has_binary = true;
+    std::string files_extra;
+    std::string variant_files = R"(["a.json"])";
+    std::string publisher;
+    std::string operations;
+    std::string data = kData;
 
     std::string conversation() const
     {
@@ -146,7 +129,6 @@ struct Made {
         return g.json();
     }
 
-    /* The manifest: a packed plugin's with its files, or a folder's */
     std::string json(bool packed = true) const
     {
         std::string out =
@@ -177,7 +159,6 @@ struct Made {
     }
 };
 
-/* A folder package in memory: manifest.json and the files by path */
 struct Folder {
     std::map<std::string, std::string> files;
     std::vector<std::string> asked;
@@ -221,7 +202,6 @@ inline Plugin load_packed(const std::string& json,
     return Plugin(p);
 }
 
-/* m as a folder: its manifest, its data file and its module's bytes */
 inline Folder folder_of(const Made& m)
 {
     Folder f;
@@ -260,8 +240,6 @@ inline ecuio_plugin_conversation_t conversation_of(const ecuio_plugin_t* p)
     return c;
 }
 
-/* The id of the i-th of all_32_ecus' ECUs: the data file's "pcm", an id
- * of the most characters one takes, then "e<i>" */
 inline std::string ecu_id(int i)
 {
     return i == 0   ? std::string("pcm")
@@ -269,9 +247,6 @@ inline std::string ecu_id(int i)
                     : "e" + std::to_string(i);
 }
 
-/* m with 32 ECUs in its manifest, replies at 0x700 + i and requests at
- * 0x600 + i, all of them the module's, in that order. The group's
- * security levels are left as they were. */
 inline void all_32_ecus(Made& m)
 {
     std::string ecus = "[";
@@ -288,7 +263,6 @@ inline void all_32_ecus(Made& m)
     m.group.ecus = ids + "]";
 }
 
-/* The index-th ECU of p's conversation, read into a struct filled first */
 inline ecuio_plugin_conversation_ecu_t ecu_of(const ecuio_plugin_t* p,
                                               uint32_t index)
 {
@@ -299,7 +273,6 @@ inline ecuio_plugin_conversation_ecu_t ecu_of(const ecuio_plugin_t* p,
     return e;
 }
 
-/* The index-th declared service, read into a struct filled first */
 inline ecuio_plugin_service_t service_of(const ecuio_plugin_t* p,
                                          uint32_t index)
 {
@@ -310,7 +283,6 @@ inline ecuio_plugin_service_t service_of(const ecuio_plugin_t* p,
     return s;
 }
 
-/* The index-th security level, read into a struct filled first */
 inline ecuio_plugin_security_level_t level_of(const ecuio_plugin_t* p,
                                               uint32_t index)
 {
@@ -321,14 +293,12 @@ inline ecuio_plugin_security_level_t level_of(const ecuio_plugin_t* p,
     return l;
 }
 
-/* A change to Made's defaults and words its refusal holds */
 struct Refusal {
     const char* what;
     std::function<void(Made&)> change;
     const char* words;
 };
 
-/* Each row's packed plugin is refused in its words, at a line and column */
 inline void expect_refused(const std::vector<Refusal>& rows)
 {
     for (const Refusal& r : rows) {
@@ -340,7 +310,6 @@ inline void expect_refused(const std::vector<Refusal>& rows)
         EXPECT_EQ(why.compare(0, 5, "line "), 0) << r.what << ": " << why;
     }
 }
-
 } // namespace conversation_test
 
 #endif /* ECUIO_TESTS_PLUGIN_CONVERSATION_SUPPORT_H */

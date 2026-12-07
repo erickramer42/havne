@@ -1,5 +1,3 @@
-// File/layer: tests/test_bench_load_judge.cpp | GTest, UNIT tier, headless CI job
-// Testing: UNIT: BenchLoadJudgeTest (test_core)
 
 #include <gtest/gtest.h>
 
@@ -12,16 +10,12 @@ using bench_judge::recordedShare;
 using bench_judge::recordedShareHolds;
 
 namespace {
-
-// A typical Linux runner: about 330,000 frames a second unrecorded, the
-// recorded run at the 0.86 median of CI's linux-build runs
 const std::vector<double> kUnrecorded = {330000.0, 322000.0, 328000.0};
 
 std::vector<double> recordedAt(double share)
 {
     return {330000.0 * share, 322000.0 * share * 0.97, 328000.0 * share * 0.98};
 }
-
 }  // namespace
 
 TEST(BenchLoadJudgeTest, EachSideTakesItsBestRunAndTheShareMeetsItsFloor)

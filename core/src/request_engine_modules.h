@@ -1,8 +1,8 @@
 // File/layer: core/src/request_engine_modules.h | internal, not
 //             ABI-exported; a part of the request engine, included by
 //             request_engine.h, whose description covers it
-// Which modules are open and how many requests they have out (ADR-0065
-// step 5): the reasons a module is open, its close once what it began
+// Which modules are open and how many requests they have out (ADR-0065):
+// the reasons a module is open, its close once what it began
 // settles and its reopen; the cap and the transport's ceiling (sections
 // 5 and 11). The gate every send passes, ecuio_engine_module_open, is in
 // request_engine_state.h, the closing module's due in _send.h, and the

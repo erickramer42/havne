@@ -1,13 +1,3 @@
-// File/layer: tests/test_wamr_build.cpp | UNIT: the vendored WAMR as third_party/wamr.cmake builds it
-// Testing: WamrBuildTest, Qt-free, every tree (build-win32's x86 core too)
-//
-// What core relies on from the vendored runtime, asked of WAMR's own API
-// with no core code between: a module runs, the instruction limit counts
-// every instruction under the dispatch this build uses, a start function
-// runs at instantiate with no limit (which is why core refuses a module
-// that has one before WAMR sees it), and a module's memory comes from the
-// embedder's allocator, as it gives it. A switch in wamr.cmake that
-// changes any of these fails here on every platform.
 
 #include <gtest/gtest.h>
 
@@ -22,11 +12,8 @@
 #include "wasm_export.h"
 
 namespace {
-
 using wasm_builder::bytes;
 
-/* The runtime, up for one test; WAMR's own allocator calls go to malloc,
- * a module's memory filled with kFill and its sizes kept */
 class WamrBuildTest : public ::testing::Test
 {
 protected:
@@ -41,7 +28,6 @@ protected:
     {
         RuntimeInitArgs init;
         std::memset(&init, 0, sizeof init);
-        /* WAMR holds its allocator's functions as void pointers */
         init.mem_alloc_type = Alloc_With_Allocator;
         init.mem_alloc_option.allocator.malloc_func =
             reinterpret_cast<void*>(&take);
@@ -56,7 +42,6 @@ protected:
     void TearDown() override { wasm_runtime_destroy(); }
 
 private:
-    /* The signatures WASM_MEM_ALLOC_WITH_USAGE gives the allocator */
     static void* take(mem_alloc_usage_t usage, unsigned int n)
     {
         void* p = std::malloc(n);
@@ -73,8 +58,6 @@ private:
     static void give(mem_alloc_usage_t, void* p) { std::free(p); }
 };
 
-/* One module loaded and instantiated; freed in reverse at the end. WAMR
- * reads the module's bytes in place, so they live as long as it does. */
 struct Instance {
     bytes code;
     char why[128] = {};
@@ -111,8 +94,6 @@ struct Instance {
     Instance(const Instance&) = delete;
     Instance& operator=(const Instance&) = delete;
 
-    /* Calls an export under limit instructions; false with the exception
-     * in why when it didn't return */
     bool call(const char* name, int limit, uint32_t* args, uint32_t count)
     {
         wasm_function_inst_t f = wasm_runtime_lookup_function(inst, name);
@@ -130,8 +111,6 @@ struct Instance {
     }
 };
 
-/* Whether countdown(n) returns under limit instructions, on an instance
- * of its own: one that hit the limit is never called again */
 bool counts_down(uint32_t n, int limit)
 {
     wasm_builder::module m;
@@ -145,11 +124,10 @@ bool counts_down(uint32_t n, int limit)
     return i.call("countdown", limit, args, 1);
 }
 
-/* The fewest instructions countdown(n) returns under */
 int fewest(uint32_t n)
 {
-    int low = 0;       /* fails */
-    int high = 100000; /* returns */
+    int low = 0;
+    int high = 100000;
     EXPECT_TRUE(counts_down(n, high));
     while (high - low > 1) {
         const int mid = low + (high - low) / 2;
@@ -226,5 +204,4 @@ TEST_F(WamrBuildTest, TheLimitCountsEveryInstruction)
         EXPECT_EQ(memory[3 * 65536 - 1], kFill);
     }
 }
-
 } // namespace

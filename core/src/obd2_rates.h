@@ -9,7 +9,7 @@
 
 #include <stdint.h>
 
-/* ADR-0039 section 3: the Service 01 PIDs asked in the fast class, those
+/* ADR-0039: the Service 01 PIDs asked in the fast class, those
  * that change within a second (load, short-term trims, fuel pressure in
  * each of J1979's forms, MAP, rpm, speed, timing, MAF, throttle, wide-range
  * lambda, commanded lambda, the pedal). Everything else is slow
@@ -27,11 +27,10 @@ constexpr uint8_t ECUIO_OBD2_FAST_PIDS[] = {
     0x49,                                           /* pedal D */
 };
 
-/* ADR-0039 section 3: fast PIDs that can read one sensor, as (keep, demote)
+/* ADR-0039: fast PIDs that can read one sensor, as (keep, demote)
  * pairs: when a channel's bitmaps list both, the second goes slow
  * (ecuio_engine_judge_duplicates). The fuel rail's gauge (23) and
- * absolute (59) forms read one value on the test car
- * (docs/bench-sessions/2026-10-31-elm327-vehicle.md). */
+ * absolute (59) forms read one value on the test car. */
 constexpr uint8_t ECUIO_OBD2_DUPLICATE_PIDS[][2] = {
     {0x23, 0x59},
 };

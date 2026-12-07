@@ -1,8 +1,3 @@
-// File/layer: tests/test_security_store_lock.cpp | test_core, Qt-free
-// Testing: UNIT: SecurityStoreTest (security_store.cpp's lock across a
-//          save, folder_files.h's lock_file: a second save waits for the
-//          first's replace, a lock held past the wait refused in words, a
-//          lock file this account can't write)
 
 #include "case_rows.h"
 #include "security_store.h"
@@ -27,8 +22,6 @@ using namespace security_store_test;
 using std::chrono::steady_clock;
 
 namespace {
-
-/* The second save, started from the first's seam before its replace */
 std::string g_path;
 store* g_second_store = nullptr;
 std::thread g_second;
@@ -44,8 +37,6 @@ void second_finds_it_held()
     ++g_held_tries;
 }
 
-/* Starts the second save and waits until it finds the lock held or has
- * saved: either way the first's replace comes after the second's look */
 void start_second_save()
 {
     g_second = std::thread([] {
@@ -59,7 +50,6 @@ void start_second_save()
     }
 }
 
-/* The seams put back, whatever a case's checks do */
 struct Seams {
     Seams() = default;
     ~Seams()
@@ -152,7 +142,6 @@ CASE_ROW(second_save, a_save_waits_for_a_held_lock_then_is_refused_in_words, f)
     EXPECT_EQ(s.on_disk, before) << "the store as it was";
     EXPECT_FALSE(partial_left(f.path, kName));
 
-    /* A lock asked with no wait is refused at once */
     ecuio_files::file_lock third;
     EXPECT_EQ(ecuio_files::lock_file((f.path / kLockName).generic_u8string(), 0,
                                      &third, &why),
@@ -168,9 +157,6 @@ TEST(SecurityStoreTest, ASecondSaveWaitsForTheFirstsReplace)
     CASE_ROWS_RUN(second_save);
 }
 
-/* A lock file this account can't write (another account's, as a run as
- * root leaves it) is opened to read and still locks: a save goes
- * through, and waits on another holder as before */
 TEST(SecurityStoreTest, ALockFileThisAccountCantWriteStillLocks)
 {
 #ifndef _WIN32
@@ -213,5 +199,4 @@ TEST(SecurityStoreTest, ALockFileThisAccountCantWriteStillLocks)
     ASSERT_EQ(store_save(f.file(), &s, &why), store_io::ok) << why;
     EXPECT_EQ(f.read(), store_text(s));
 }
-
 } // namespace
