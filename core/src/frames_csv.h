@@ -14,9 +14,9 @@
 
 #include "ecuio/core.h"
 #include "error_detail.h"
+#include "hex.h"
 
 #ifdef _WIN32
-#include "hex.h"
 #include "win_utf8.h"
 #include <share.h>
 #endif

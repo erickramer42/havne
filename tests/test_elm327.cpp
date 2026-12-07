@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "elm327_protocol.h" /* core/src */
+#include "hex.h"             /* core/src */
 #include "elm327_tcp.h"      /* core/src: a WiFi adapter's address */
 #include "request_engine.h"  /* core/src: replies reaching the engine */
 
