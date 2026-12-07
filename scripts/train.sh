@@ -5,10 +5,9 @@ GH=${TRAIN_GH:-gh}
 REMOTE=${TRAIN_REMOTE:-origin}
 MOST=4
 TRIES=${TRAIN_TRIES:-10}
-EVERY_JOB='scope test-size core-and-tests core-sanitizers fuzz clang-tidy win-build win-load
+EVERY_JOB='scope core-and-tests core-sanitizers fuzz clang-tidy win-build win-load
     win-cross macos-build linux-build linux-appimage linux-packages android-build ios-build
     macos-app macos-smoke ci-result'
-PUSH_SKIPS=' test-size '
 RUNS='.[] | "\(.headSha) \(.status)/\(.conclusion) \(.event) \(.databaseId) \(.url)"'
 TRAILERS='%H %(trailers:key=Train-PR,valueonly,separator=%x2C) %(trailers:key=Train-Head,valueonly,separator=%x2C)'
 
@@ -231,10 +230,10 @@ every_job_passed() {
     local id=$1 url=$2 jobs ref verdict
     jobs=$(jobs_of "$id") || fail "land: can't read the jobs of $url"
     ref=$(full_run_counts) || exit $?
-    verdict=$(printf '%s\n--\n%s\n' "$ref" "$(leg_counts "$jobs")" | awk -v skips="$PUSH_SKIPS" '
+    verdict=$(printf '%s\n--\n%s\n' "$ref" "$(leg_counts "$jobs")" | awk '
         $0 == "--" { run = 1; next }
         !run { want[$1] = $2; next }
-        want[$1] == 0 && index(skips, " " $1 " ") == 0 { print "unknown", $1; exit }
+        want[$1] == 0 { print "unknown", $1; exit }
         $2 == 0 || $3 > 0 || $2 < want[$1] { print "short", $1, want[$1]; exit }')
     # shellcheck disable=SC2086
     set -- $verdict
