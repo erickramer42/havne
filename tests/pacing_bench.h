@@ -67,6 +67,24 @@ inline adapter_model vx_elm_mode()
     return m;
 }
 
+inline sim_timing car_idle()
+{
+    sim_timing t;
+    t.p50_us = 3460;
+    t.p99_us = 10930;
+    t.fc_us = 4800;
+    t.cf_us = 5300;
+    return t;
+}
+
+inline sim_timing car_1118()
+{
+    sim_timing t = car_idle();
+    t.p50_us = 3800;
+    t.p99_us = 12500;
+    return t;
+}
+
 struct bench_config {
     std::string profile = "obd2";
     std::string sim_keys;

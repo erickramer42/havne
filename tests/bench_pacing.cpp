@@ -9,24 +9,6 @@
 #include <vector>
 
 namespace {
-pacing::sim_timing car_idle()
-{
-    pacing::sim_timing t;
-    t.p50_us = 3460;
-    t.p99_us = 10930;
-    t.fc_us = 4800;
-    t.cf_us = 5300;
-    return t;
-}
-
-pacing::sim_timing car_1118()
-{
-    pacing::sim_timing t = car_idle();
-    t.p50_us = 3800;
-    t.p99_us = 12500;
-    return t;
-}
-
 uint16_t id_of(const char* name)
 {
     const ecuio_signal_set_t* set = nullptr;
@@ -77,7 +59,7 @@ pacing::bench_config config_of(const row& r, int64_t seconds)
     cfg.params.gap_us = r.gap_ms < 0 ? -1 : r.gap_ms * 1000;
     cfg.params.pack = r.pack;
     cfg.params.pack_frames = r.pack_frames;
-    cfg.timing = car_idle();
+    cfg.timing = pacing::car_idle();
     cfg.picks = r.picks;
     cfg.supported = r.supported;
     cfg.seconds = seconds;
@@ -163,7 +145,7 @@ pacing::bench_config four_config(int64_t seconds, uint64_t seed)
     cfg.profile = four_modules::kName;
     cfg.model = vx_j2534();
     cfg.model.lost_under_segments = true;
-    cfg.timing = car_idle();
+    cfg.timing = pacing::car_idle();
     cfg.timing.seed = seed;
     cfg.params.identify = false;
     cfg.params.diagnose = false;
@@ -198,7 +180,7 @@ struct car_row {
 void print_car(const car_row& c)
 {
     pacing::bench_config cfg = config_of(c.shape, 60);
-    cfg.timing = car_1118();
+    cfg.timing = pacing::car_1118();
     pacing::bench b(cfg);
     std::string why;
     if (!b.open(&why)) {

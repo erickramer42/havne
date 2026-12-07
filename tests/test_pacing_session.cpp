@@ -1,77 +1,35 @@
-
-#include "pacing_bench.h"
+#include "pacing_cases.h"
 
 #include <gtest/gtest.h>
 
-#include <algorithm>
 #include <cstdio>
 #include <string>
 #include <vector>
 
 namespace {
-pacing::sim_timing car_idle()
-{
-    pacing::sim_timing t;
-    t.p50_us = 3460;
-    t.p99_us = 10930;
-    t.fc_us = 4800;
-    t.cf_us = 5300;
-    return t;
-}
+using namespace pacing_cases;
 
 uint32_t rx_of(uint32_t m)
 {
     return m < 8 ? 0x7E8 + m : 0x608 + 0x10 * (m - 8);
 }
 
-class Car
+Registered car_of(uint32_t n, int rows)
 {
-public:
-    Car(uint32_t n, int rows) : m_name("pacing-session-" + std::to_string(n))
-    {
-        uint16_t id = 1;
-        for (uint32_t m = 0; m < n; ++m) {
-            const uint32_t rx = rx_of(m);
-            m_channels.push_back(ecuio_channel_decl_t{rx, rx - 8, 0, 0, {}});
-            for (int k = 0; k < rows; ++k) {
-                ecuio_signal_def_t d{};
-                d.id = id++;
-                d.message_id = rx;
-                d.mux_length = 3;
-                d.mux_key = 0x620000u | static_cast<uint32_t>(0x1000 + k);
-                d.byte_order = ECUIO_BYTE_ORDER_BE;
-                d.start_byte = 3;
-                d.scale = 1.0;
-                d.kind = ECUIO_VALUE_UINT;
-                d.bit_length = 16;
-                std::snprintf(d.name, sizeof d.name, "%03X %04X", rx,
-                              0x1000 + k);
-                m_defs.push_back(d);
-            }
+    std::vector<ecuio_signal_def_t> defs;
+    std::vector<uint32_t> rx;
+    uint16_t id = 1;
+    for (uint32_t m = 0; m < n; ++m) {
+        rx.push_back(rx_of(m));
+        for (int k = 0; k < rows; ++k) {
+            defs.push_back(
+                did_word(id++, rx_of(m), static_cast<uint16_t>(0x1000 + k)));
         }
-        m_set.layout_version = ECUIO_SIGNAL_SET_LAYOUT;
-        m_set.count = static_cast<uint32_t>(m_defs.size());
-        m_set.defs = m_defs.data();
-        m_set.channel_count = static_cast<uint32_t>(m_channels.size());
-        m_set.channels = m_channels.data();
-        ecuio_validation_t why{};
-        EXPECT_EQ(ecuio_profile_register(m_name.c_str(), &m_set, &why),
-                  ECUIO_OK)
-            << "code " << why.code << " at " << why.index;
     }
-    ~Car() { EXPECT_EQ(ecuio_profile_unregister(m_name.c_str()), ECUIO_OK); }
-    Car(const Car&) = delete;
-    Car& operator=(const Car&) = delete;
-    const std::string& name() const { return m_name; }
+    return Registered("pacing-session-" + std::to_string(n), defs, rx);
+}
 
-private:
-    std::string m_name;
-    std::vector<ecuio_signal_def_t> m_defs;
-    std::vector<ecuio_channel_decl_t> m_channels;
-    ecuio_signal_set_t m_set{};
-};
-
-pacing::bench_config config(const Car& car, uint32_t n, int rows,
+pacing::bench_config config(const Registered& car, uint32_t n, int rows,
                             uint32_t keepalive_ms, bool pick_first = false)
 {
     pacing::bench_config cfg;
@@ -86,7 +44,7 @@ pacing::bench_config config(const Car& car, uint32_t n, int rows,
     }
     cfg.sim_keys = "profile=" + car.name() + "&sessions=1";
     cfg.model = pacing::elm327_bluetooth();
-    cfg.timing = car_idle();
+    cfg.timing = pacing::car_idle();
     cfg.params.identify = false;
     cfg.params.diagnose = false;
     if (keepalive_ms != 0) {
@@ -109,37 +67,6 @@ std::vector<uint16_t> ids(uint32_t count)
         out.push_back(static_cast<uint16_t>(ECUIO_UDS_GENERIC_SIG_ID_BASE + i));
     }
     return out;
-}
-
-pacing::bench_result run(const pacing::bench_config& cfg)
-{
-    pacing::bench b(cfg);
-    std::string why;
-    EXPECT_TRUE(b.open(&why)) << why;
-    return b.run();
-}
-
-struct seen {
-    uint32_t answered = 0;
-    double high_p50 = 0.0;
-    double worst = 0.0;
-};
-
-seen seen_of(const pacing::bench_result& r, const std::vector<uint16_t>& of)
-{
-    seen s;
-    for (uint16_t id : of) {
-        const cli::SignalTally* t = r.tally.tally_of(id);
-        if (t == nullptr || t->intervals == 0) {
-            continue;
-        }
-        ++s.answered;
-        s.high_p50 =
-            std::max(s.high_p50,
-                     static_cast<double>(cli::interval_at(*t, 0.5)) / 1000.0);
-        s.worst = std::max(s.worst, static_cast<double>(t->max_us) / 1000.0);
-    }
-    return s;
 }
 
 uint64_t keepalives(const pacing::bench_result& r)
@@ -168,7 +95,7 @@ TEST(PacingTest, FourteenModulesInTheSessionKeepTheirLapThroughTheMxPlus)
 {
     {
         SCOPED_TRACE("a session is entered on each of six modules");
-        const Car car(6, 4);
+        const Registered car = car_of(6, 4);
         const pacing::bench_result r = run(
             config(car, 6, 4,
                    static_cast<uint32_t>(ECUIO_ENGINE_KEEPALIVE_US / 1000)));
@@ -178,7 +105,7 @@ TEST(PacingTest, FourteenModulesInTheSessionKeepTheirLapThroughTheMxPlus)
     {
         SCOPED_TRACE("fourteen modules in the session keep their lap through "
                      "the mx plus");
-        const Car car(14, 4);
+        const Registered car = car_of(14, 4);
         const seen alone = seen_of(run(config(car, 14, 4, 0)), ids(56));
         const pacing::bench_result r = run(config(car, 14, 4, 500));
         const seen s = seen_of(r, ids(56));
@@ -193,7 +120,7 @@ TEST(PacingTest, FourteenModulesInTheSessionKeepTheirLapThroughTheMxPlus)
     {
         SCOPED_TRACE("a pick beside thirteen modules in the session keeps its "
                      "pace through the mx plus");
-        const Car car(14, 4);
+        const Registered car = car_of(14, 4);
         const seen alone = seen_of(run(config(car, 14, 4, 0, true)), ids(4));
         const pacing::bench_result r = run(config(car, 14, 4, 500, true));
         const seen s = seen_of(r, ids(4));
@@ -203,4 +130,3 @@ TEST(PacingTest, FourteenModulesInTheSessionKeepTheirLapThroughTheMxPlus)
         expect_every_session_kept(r, 14);
     }
 }
-

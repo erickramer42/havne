@@ -1,24 +1,14 @@
-
-#include "pacing_bench.h"
+#include "pacing_cases.h"
 
 #include <gtest/gtest.h>
 
 #include <algorithm>
 #include <cstdio>
 #include <string>
-#include <utility>
 #include <vector>
 
 namespace {
-pacing::sim_timing car_idle()
-{
-    pacing::sim_timing t;
-    t.p50_us = 3460;
-    t.p99_us = 10930;
-    t.fc_us = 4800;
-    t.cf_us = 5300;
-    return t;
-}
+using namespace pacing_cases;
 
 pacing::adapter_model the_vx()
 {
@@ -57,27 +47,6 @@ std::vector<module> joined(std::vector<module> a, const std::vector<module>& b)
     return a;
 }
 
-ecuio_signal_def_t did_def(uint16_t id, uint32_t rx, uint16_t did, int text)
-{
-    ecuio_signal_def_t d{};
-    d.id = id;
-    d.message_id = rx;
-    d.mux_length = 3;
-    d.mux_key = 0x620000u | did;
-    d.byte_order = ECUIO_BYTE_ORDER_BE;
-    d.start_byte = 3;
-    d.scale = 1.0;
-    if (text > 0) {
-        d.kind = ECUIO_VALUE_TEXT;
-        d.byte_length = static_cast<uint16_t>(text);
-    } else {
-        d.kind = ECUIO_VALUE_UINT;
-        d.bit_length = 16;
-    }
-    std::snprintf(d.name, sizeof d.name, "%03X %04X", rx, did);
-    return d;
-}
-
 std::vector<ecuio_signal_def_t> defs_of(const std::vector<module>& mods)
 {
     std::vector<ecuio_signal_def_t> defs;
@@ -97,55 +66,30 @@ std::vector<ecuio_signal_def_t> defs_of(const std::vector<module>& mods)
         }
         for (int k = 0; k < m.words; ++k) {
             defs.push_back(
-                did_def(id++, m.rx, static_cast<uint16_t>(0x1000 + k), 0));
+                did_word(id++, m.rx, static_cast<uint16_t>(0x1000 + k)));
         }
         for (int k = 0; k < m.texts; ++k) {
-            defs.push_back(
-                did_def(id++, m.rx, static_cast<uint16_t>(0x1400 + k), 16));
+            defs.push_back(did_word(
+                id++, m.rx, static_cast<uint16_t>(0x1400 + k), nullptr, 16));
         }
     }
     return defs;
 }
 
-class Registered
+std::vector<uint32_t> rx_of(const std::vector<module>& mods)
 {
-public:
-    Registered(std::string name, const std::vector<module>& mods)
-        : m_name(std::move(name)), m_defs(defs_of(mods))
-    {
-        for (const module& m : mods) {
-            m_channels.push_back(ecuio_channel_decl_t{m.rx, m.rx - 8, 0, 0, {}});
-        }
-        m_set.layout_version = ECUIO_SIGNAL_SET_LAYOUT;
-        m_set.count = static_cast<uint32_t>(m_defs.size());
-        m_set.defs = m_defs.data();
-        m_set.channel_count = static_cast<uint32_t>(m_channels.size());
-        m_set.channels = m_channels.data();
-        ecuio_validation_t why{};
-        EXPECT_EQ(ecuio_profile_register(m_name.c_str(), &m_set, &why),
-                  ECUIO_OK)
-            << m_name << ": code " << why.code << " at " << why.index;
+    std::vector<uint32_t> rx;
+    for (const module& m : mods) {
+        rx.push_back(m.rx);
     }
-    ~Registered()
-    {
-        EXPECT_EQ(ecuio_profile_unregister(m_name.c_str()), ECUIO_OK);
-    }
-    Registered(const Registered&) = delete;
-    Registered& operator=(const Registered&) = delete;
-    const std::string& name() const { return m_name; }
-    const std::vector<ecuio_signal_def_t>& defs() const { return m_defs; }
-
-private:
-    std::string m_name;
-    std::vector<ecuio_signal_def_t> m_defs;
-    std::vector<ecuio_channel_decl_t> m_channels;
-    ecuio_signal_set_t m_set{};
-};
+    return rx;
+}
 
 struct Car {
     Car(const std::vector<module>& present, const std::vector<module>& gone)
-        : session("pacing-quiet", joined(present, gone)),
-          car("pacing-quiet-car", present)
+        : session("pacing-quiet", defs_of(joined(present, gone)),
+                  rx_of(joined(present, gone))),
+          car("pacing-quiet-car", defs_of(present), rx_of(present))
     {}
     pacing::bench_config config(const pacing::adapter_model& model) const
     {
@@ -153,7 +97,7 @@ struct Car {
         cfg.profile = session.name();
         cfg.sim_keys = "profile=" + car.name();
         cfg.model = model;
-        cfg.timing = car_idle();
+        cfg.timing = pacing::car_idle();
         cfg.params.identify = false;
         cfg.params.diagnose = false;
         cfg.seconds = 70;
@@ -163,14 +107,6 @@ struct Car {
     Registered session;
     Registered car;
 };
-
-pacing::bench_result run(const pacing::bench_config& cfg)
-{
-    pacing::bench b(cfg);
-    std::string why;
-    EXPECT_TRUE(b.open(&why)) << why;
-    return b.run();
-}
 
 struct pace {
     size_t signals = 0;
