@@ -8,6 +8,7 @@
 
 #include "ecuio/core.h"    /* ECUIO_FRAME_DATA_MAX */
 #include "ecuio/signals.h" /* the defs the count digit is chosen from */
+#include "hex.h"
 #include "isotp.h"         /* a frame line's messages */
 #include "obd2_reply.h"    /* J1979's record length per PID */
 
@@ -98,20 +99,6 @@ inline size_t elm327_normalize(const char* in, size_t n, char* out)
     return k;
 }
 
-inline int elm327_hex_value(char c)
-{
-    if (c >= '0' && c <= '9') {
-        return c - '0';
-    }
-    if (c >= 'A' && c <= 'F') {
-        return c - 'A' + 10;
-    }
-    if (c >= 'a' && c <= 'f') {
-        return c - 'a' + 10;
-    }
-    return -1;
-}
-
 /* ---- Frame lines ----------------------------------------------------
  * With AT H1 each received CAN frame is one line: the ID, then the data
  * bytes as received, the ISO-TP PCI byte first and any padding after.
@@ -150,7 +137,7 @@ inline bool elm327_parse_can(const char* norm, size_t n, bool ext29,
     }
     uint32_t id = 0;
     for (size_t i = 0; i < id_digits; ++i) {
-        const int v = elm327_hex_value(norm[i]);
+        const int v = ecuio_hex::value(norm[i]);
         if (v < 0) {
             return false;
         }
@@ -163,8 +150,8 @@ inline bool elm327_parse_can(const char* norm, size_t n, bool ext29,
     f.id = id;
     f.len = static_cast<uint8_t>(bytes);
     for (size_t b = 0; b < bytes; ++b) {
-        const int hi = elm327_hex_value(norm[id_digits + 2 * b]);
-        const int lo = elm327_hex_value(norm[id_digits + 2 * b + 1]);
+        const int hi = ecuio_hex::value(norm[id_digits + 2 * b]);
+        const int lo = ecuio_hex::value(norm[id_digits + 2 * b + 1]);
         if (hi < 0 || lo < 0) {
             return false;
         }
@@ -285,7 +272,7 @@ inline elm327_line elm327_classify(const char* line, size_t n, bool overflow,
         }
     }
     if (k == 5 && norm[0] == 'E' && norm[1] == 'R' && norm[2] == 'R' &&
-        elm327_hex_value(norm[3]) >= 0 && elm327_hex_value(norm[4]) >= 0) {
+        ecuio_hex::value(norm[3]) >= 0 && ecuio_hex::value(norm[4]) >= 0) {
         return elm327_line::no_bus; /* ERRxx, ERR94 among them */
     }
     if (k >= 9 && strncmp(norm, "SEARCHING", 9) == 0) {
@@ -296,7 +283,7 @@ inline elm327_line elm327_classify(const char* line, size_t n, bool overflow,
     }
     bool all_hex = k > 0;
     for (size_t i = 0; i < k && all_hex; ++i) {
-        all_hex = elm327_hex_value(norm[i]) >= 0;
+        all_hex = ecuio_hex::value(norm[i]) >= 0;
     }
     if (!all_hex) {
         return elm327_line::text;
@@ -409,10 +396,10 @@ inline bool elm327_pps_value(const char* s, size_t n, uint8_t pp,
     }
     for (size_t i = 0; i < k; i += 6) {
         const char* e = norm + i;
-        const int p1 = elm327_hex_value(e[0]);
-        const int p0 = elm327_hex_value(e[1]);
-        const int v1 = elm327_hex_value(e[3]);
-        const int v0 = elm327_hex_value(e[4]);
+        const int p1 = ecuio_hex::value(e[0]);
+        const int p0 = ecuio_hex::value(e[1]);
+        const int v1 = ecuio_hex::value(e[3]);
+        const int v0 = ecuio_hex::value(e[4]);
         if (p1 < 0 || p0 < 0 || e[2] != ':' || v1 < 0 || v0 < 0 ||
             (e[5] != 'N' && e[5] != 'F')) {
             return false;
@@ -566,11 +553,6 @@ inline uint8_t elm327_pack_count(uint32_t reply_len, uint32_t tx_id)
     return frames <= 15 ? static_cast<uint8_t>(frames) : 0;
 }
 
-inline char elm327_hex_digit(uint32_t v)
-{
-    return "0123456789ABCDEF"[v & 0x0F];
-}
-
 /* "010C1\r": the request's bytes in hex, the response-count digit when
  * count is 1 to 15, then CR. */
 inline size_t elm327_format_request(const uint8_t* bytes, size_t n,
@@ -582,11 +564,11 @@ inline size_t elm327_format_request(const uint8_t* bytes, size_t n,
     }
     size_t k = 0;
     for (size_t i = 0; i < n; ++i) {
-        out[k++] = elm327_hex_digit(bytes[i] >> 4);
-        out[k++] = elm327_hex_digit(bytes[i]);
+        out[k++] = ecuio_hex::digit(bytes[i] >> 4);
+        out[k++] = ecuio_hex::digit(bytes[i]);
     }
     if (count > 0) {
-        out[k++] = elm327_hex_digit(count);
+        out[k++] = ecuio_hex::digit(count);
     }
     out[k++] = '\r';
     out[k] = '\0';
@@ -610,7 +592,7 @@ inline size_t elm327_format_id_command(const char* name, uint32_t id,
     memcpy(out + k, name, name_len);
     k += name_len;
     for (size_t d = digits; d > 0; --d) {
-        out[k++] = elm327_hex_digit(id >> (4 * (d - 1)));
+        out[k++] = ecuio_hex::digit(id >> (4 * (d - 1)));
     }
     out[k++] = '\r';
     out[k] = '\0';
@@ -634,8 +616,8 @@ inline size_t elm327_format_header(uint32_t id, bool ext29, char out[2][24])
     out[0][1] = 'T';
     out[0][2] = 'C';
     out[0][3] = 'P';
-    out[0][4] = elm327_hex_digit(prio >> 4);
-    out[0][5] = elm327_hex_digit(prio);
+    out[0][4] = ecuio_hex::digit(prio >> 4);
+    out[0][5] = ecuio_hex::digit(prio);
     out[0][6] = '\r';
     out[0][7] = '\0';
     char* sh = out[1];
@@ -645,7 +627,7 @@ inline size_t elm327_format_header(uint32_t id, bool ext29, char out[2][24])
     sh[k++] = 'S';
     sh[k++] = 'H';
     for (size_t d = 6; d > 0; --d) {
-        sh[k++] = elm327_hex_digit(id >> (4 * (d - 1)));
+        sh[k++] = ecuio_hex::digit(id >> (4 * (d - 1)));
     }
     sh[k++] = '\r';
     sh[k] = '\0';

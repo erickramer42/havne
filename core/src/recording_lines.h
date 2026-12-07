@@ -11,6 +11,7 @@
 #define ECUIO_RECORDING_LINES_H
 
 #include "civil_days.h"
+#include "hex.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -93,7 +94,6 @@ inline void frame_row(std::string& out, uint64_t host_us, uint64_t stamp_us,
                       uint32_t id, uint32_t flags, const uint8_t* p, size_t n,
                       size_t kept)
 {
-    static const char kHex[] = "0123456789ABCDEF";
     append_u64(out, host_us);
     out += ',';
     append_u64(out, stamp_us);
@@ -107,8 +107,8 @@ inline void frame_row(std::string& out, uint64_t host_us, uint64_t stamp_us,
             out += ' ';
         }
         const uint8_t b = kept != 0 && i >= kept ? 0 : p[i];
-        out += kHex[b >> 4];
-        out += kHex[b & 0x0F];
+        out += ecuio_hex::digit(b >> 4);
+        out += ecuio_hex::digit(b);
     }
     out += '\n';
 }

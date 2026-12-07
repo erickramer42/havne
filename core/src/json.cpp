@@ -7,6 +7,7 @@
 // parse_number, the reader the recordings use, so neither reads the
 // locale.
 
+#include "hex.h"
 #include "json.h"
 
 #include "recording_rows.h"
@@ -83,20 +84,6 @@ void append_utf8(std::string& out, uint32_t cp)
         out += static_cast<char>(0x80 | ((cp >> 6) & 0x3F));
         out += static_cast<char>(0x80 | (cp & 0x3F));
     }
-}
-
-int hex_digit(unsigned char c)
-{
-    if (c >= '0' && c <= '9') {
-        return c - '0';
-    }
-    if (c >= 'a' && c <= 'f') {
-        return c - 'a' + 10;
-    }
-    if (c >= 'A' && c <= 'F') {
-        return c - 'A' + 10;
-    }
-    return -1;
 }
 
 struct Pos {
@@ -497,7 +484,7 @@ private:
         }
         long v = 0;
         for (int i = 2; i < 6; ++i) {
-            const int d = hex_digit(p_[i]);
+            const int d = ecuio_hex::value(static_cast<char>(p_[i]));
             if (d < 0) {
                 return -1;
             }
@@ -696,7 +683,6 @@ namespace {
 
 void write_string(std::string& out, const std::string& s)
 {
-    static const char digits[] = "0123456789abcdef";
     out += '"';
     for (const char ch : s) {
         const auto c = static_cast<unsigned char>(ch);
@@ -725,8 +711,8 @@ void write_string(std::string& out, const std::string& s)
         default:
             if (c < 0x20) {
                 out += "\\u00";
-                out += digits[c >> 4];
-                out += digits[c & 0xF];
+                out += ecuio_hex::digit(c >> 4, false);
+                out += ecuio_hex::digit(c, false);
             } else {
                 out += ch;
             }

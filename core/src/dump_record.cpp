@@ -8,6 +8,7 @@
 #include "civil_days.h"
 #include "dump_file.h"
 
+#include "hex.h"
 #include "json.h"
 #include "plugin_loader.h"
 #include "plugin_rules.h"
@@ -78,17 +79,6 @@ const Value& needed(const Value& obj, const char* key, const char* context)
     return *v;
 }
 
-int hex_value(char c, bool upper)
-{
-    if (c >= '0' && c <= '9') {
-        return c - '0';
-    }
-    if (upper ? (c >= 'A' && c <= 'F') : (c >= 'a' && c <= 'f')) {
-        return c - (upper ? 'A' : 'a') + 10;
-    }
-    return -1;
-}
-
 /* v's text as lo to hi bytes of hex, upper- or lower-case */
 std::vector<uint8_t> hex_of(const Value& v, size_t lo, size_t hi, bool upper,
                             const char* what)
@@ -97,8 +87,8 @@ std::vector<uint8_t> hex_of(const Value& v, size_t lo, size_t hi, bool upper,
     std::vector<uint8_t> out;
     out.reserve(t.size() / 2);
     for (size_t i = 0; i < t.size(); i += 2) {
-        const int a = hex_value(t[i], upper);
-        const int b = i + 1 < t.size() ? hex_value(t[i + 1], upper) : -1;
+        const int a = ecuio_hex::value(t[i], upper);
+        const int b = i + 1 < t.size() ? ecuio_hex::value(t[i + 1], upper) : -1;
         if (a < 0 || b < 0) {
             refuse(v, std::string(what) + " takes pairs of 0-9 and " +
                           (upper ? "A-F" : "a-f"));
@@ -120,7 +110,7 @@ uint32_t id_of(const Value& v, const char* what)
     const std::string& t = text_of(v, 3, 8, what);
     uint32_t id = 0;
     for (char c : t) {
-        const int d = hex_value(c, true);
+        const int d = ecuio_hex::value(c, true);
         if (d < 0 || (t.size() != 3 && t.size() != 8)) {
             id = UINT32_MAX;
             break;
@@ -498,12 +488,11 @@ void put(Value& obj, const char* key, Value v)
 
 std::string upper_hex(const uint8_t* p, size_t n)
 {
-    constexpr char digits[] = "0123456789ABCDEF";
     std::string s;
     s.reserve(2 * n);
     for (size_t i = 0; i < n; ++i) {
-        s.push_back(digits[p[i] >> 4]);
-        s.push_back(digits[p[i] & 0x0F]);
+        s.push_back(ecuio_hex::digit(p[i] >> 4));
+        s.push_back(ecuio_hex::digit(p[i]));
     }
     return s;
 }
@@ -787,14 +776,14 @@ bool name_hash(std::string_view name, uint8_t out[32])
         }
     }
     for (size_t i = 0; i < tx; ++i) {
-        if (hex_value(name[9 + i], true) < 0) {
+        if (ecuio_hex::value(name[9 + i], true) < 0) {
             return false;
         }
     }
     const size_t at = 10 + tx;
     for (size_t i = 0; i < 32; ++i) {
-        const int a = hex_value(name[at + 2 * i], false);
-        const int b = hex_value(name[at + 2 * i + 1], false);
+        const int a = ecuio_hex::value(name[at + 2 * i], false);
+        const int b = ecuio_hex::value(name[at + 2 * i + 1], false);
         if (a < 0 || b < 0) {
             return false;
         }

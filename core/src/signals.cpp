@@ -1,6 +1,8 @@
 // File/layer: core/src/signals.cpp | C++17, Qt-free
 // Testing: UNIT: SignalsTest, SignalTablesTest (test_signals)
 
+#include "hex.h"
+
 #include <ecuio/signals.h>
 #include <ecuio/internal.h>
 #include <ecuio/signal_sets.h>
@@ -261,7 +263,6 @@ int ecuio_decode_text(const ecuio_signal_def_t* signal,
     const uint8_t* field = frame_payload + signal->start_byte;
     uint32_t pos = 0;
     if (signal->kind == ECUIO_VALUE_HEX) {
-        static const char digits[] = "0123456789ABCDEF";
         for (uint32_t i = 0; i < n; ++i) {
             /* A pair, its separator and the NUL must all fit, so a cut
              * text ends on a whole pair. */
@@ -272,8 +273,8 @@ int ecuio_decode_text(const ecuio_signal_def_t* signal,
             if (i > 0) {
                 out[pos++] = ' ';
             }
-            out[pos++] = digits[field[i] >> 4];
-            out[pos++] = digits[field[i] & 0x0Fu];
+            out[pos++] = ecuio_hex::digit(field[i] >> 4);
+            out[pos++] = ecuio_hex::digit(field[i]);
         }
     } else {
         for (uint32_t i = 0; i < n && pos + 1u < out_cap; ++i) {

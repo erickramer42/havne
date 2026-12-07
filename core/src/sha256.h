@@ -11,6 +11,8 @@
 #ifndef ECUIO_SHA256_H
 #define ECUIO_SHA256_H
 
+#include "hex.h"
+
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -145,11 +147,10 @@ private:
 /* A digest as 64 lowercase hex digits */
 inline std::string hex(const uint8_t digest[32])
 {
-    static const char digits[] = "0123456789abcdef";
     std::string s(64, '0');
     for (int i = 0; i < 32; ++i) {
-        s[2 * i] = digits[digest[i] >> 4];
-        s[2 * i + 1] = digits[digest[i] & 0xF];
+        s[2 * i] = ecuio_hex::digit(digest[i] >> 4, false);
+        s[2 * i + 1] = ecuio_hex::digit(digest[i], false);
     }
     return s;
 }
