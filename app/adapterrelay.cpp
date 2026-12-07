@@ -4,6 +4,7 @@
 //          phone with the MX+ (ADR-0047)
 
 #include "adapterrelay.h"
+#include "bridgeformats.h"
 
 #include <QHostAddress>
 #include <QTcpServer>
@@ -31,13 +32,13 @@ QString AdapterRelay::start(const QString& uri, int port)
     }
     // elm327://bt:<address>[?...]: a paired classic adapter, whose link
     // is one socket
-    const QString scheme = QStringLiteral("elm327://");
     QString rest = uri.trimmed();
-    if (!rest.startsWith(scheme, Qt::CaseInsensitive)) {
+    const ecuio_uri_scheme_t scheme = BridgeFormats::uriScheme(rest);
+    if (scheme.backend != ECUIO_BACKEND_ELM327) {
         return tr("A relay takes a paired Bluetooth adapter's address, "
                   "elm327://bt:<address>: select one in the list");
     }
-    rest = rest.mid(scheme.size());
+    rest = rest.mid(static_cast<qsizetype>(scheme.prefix_len));
     const qsizetype query = rest.indexOf(QLatin1Char('?'));
     if (query >= 0) {
         rest.truncate(query);

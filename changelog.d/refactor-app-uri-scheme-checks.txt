@@ -1,0 +1,3 @@
+### Fixed
+
+- An adapter URI with an upper-case scheme (ELM327://bt:...) is now recognized by the Bluetooth device list the same as one in lower case.
