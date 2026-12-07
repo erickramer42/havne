@@ -32,9 +32,13 @@ inline ecuio_signal_def_t did_word(uint16_t id, uint32_t rx, uint16_t did,
     d.byte_order = ECUIO_BYTE_ORDER_BE;
     d.start_byte = 3;
     d.scale = 1.0;
-    d.kind = text > 0 ? ECUIO_VALUE_TEXT : ECUIO_VALUE_UINT;
     d.byte_length = text;
-    d.bit_length = text > 0 ? 0 : 16;
+    if (text > 0) {
+        d.kind = ECUIO_VALUE_TEXT;
+    } else {
+        d.kind = ECUIO_VALUE_UINT;
+        d.bit_length = 16;
+    }
     if (name != nullptr) {
         std::snprintf(d.name, sizeof d.name, "%s", name);
     } else {
