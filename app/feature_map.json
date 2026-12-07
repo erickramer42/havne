@@ -50,13 +50,15 @@
    "name": "Condition row area",
    "type": "AbstractButton",
    "file": "ConditionsPanel.qml",
-   "objectName": "conditionRowArea"
+   "objectName": "conditionRowArea",
+   "id": "area"
   },
   {
    "name": "Connect to a recent or found adapter",
    "type": "ThemedButton",
    "file": "ConnectList.qml",
-   "objectName": "connectRow_*"
+   "objectName": "connectRow_*",
+   "id": "row"
   },
   {
    "name": "Connect other devices",
@@ -110,7 +112,8 @@
    "name": "Consent decline",
    "type": "ThemedButton",
    "file": "ConsentButtons.qml",
-   "objectName": "consentDecline"
+   "objectName": "consentDecline",
+   "id": "decline"
   },
   {
    "name": "Consent allow",
@@ -128,7 +131,8 @@
    "name": "Include",
    "type": "ThemedCheckBox",
    "file": "CsvGuessPreview.qml",
-   "objectName": "include"
+   "objectName": "include",
+   "id": "includeBox"
   },
   {
    "name": "Name",
@@ -146,7 +150,8 @@
    "name": "Kind",
    "type": "ThemedButton",
    "file": "CsvGuessPreview.qml",
-   "objectName": "kind"
+   "objectName": "kind",
+   "id": "kindButton"
   },
   {
    "name": "Guess notes toggle",
@@ -158,7 +163,8 @@
    "name": "Save map name",
    "type": "ThemedTextField",
    "file": "CsvGuessPreview.qml",
-   "objectName": "saveMapName"
+   "objectName": "saveMapName",
+   "id": "saveName"
   },
   {
    "name": "Save as map",
@@ -188,7 +194,8 @@
    "name": "×",
    "type": "ThemedButton",
    "file": "DashCell.qml",
-   "objectName": "cellRemove"
+   "objectName": "cellRemove",
+   "id": "removeBox"
   },
   {
    "name": "Close",
@@ -218,7 +225,8 @@
    "name": "Panel label",
    "type": "ThemedTextField",
    "file": "DashCellPanel.qml",
-   "objectName": "panelLabel"
+   "objectName": "panelLabel",
+   "id": "labelField"
   },
   {
    "name": "Change signal",
@@ -368,7 +376,8 @@
    "name": "Panel color",
    "type": "AbstractButton",
    "file": "DashCellPanel.qml",
-   "objectName": "panelColor_*"
+   "objectName": "panelColor_*",
+   "id": "swatch"
   },
   {
    "name": "Custom...",
@@ -380,19 +389,22 @@
    "name": "Panel color r",
    "type": "ChannelField",
    "file": "DashCellPanel.qml",
-   "objectName": "panelColorR"
+   "objectName": "panelColorR",
+   "id": "fieldR"
   },
   {
    "name": "Panel color g",
    "type": "ChannelField",
    "file": "DashCellPanel.qml",
-   "objectName": "panelColorG"
+   "objectName": "panelColorG",
+   "id": "fieldG"
   },
   {
    "name": "Panel color b",
    "type": "ChannelField",
    "file": "DashCellPanel.qml",
-   "objectName": "panelColorB"
+   "objectName": "panelColorB",
+   "id": "fieldB"
   },
   {
    "name": "Move earlier",
@@ -425,17 +437,6 @@
    "objectName": "panelRemove"
   },
   {
-   "name": "Field",
-   "type": "ThemedTextField",
-   "file": "DashCellPanel.qml",
-   "id": "field"
-  },
-  {
-   "name": "Field",
-   "type": "ThemedTextField",
-   "file": "DashCellPanel.qml"
-  },
-  {
    "name": "Start log",
    "type": "SheetButton",
    "file": "DashDriveSheet.qml",
@@ -451,7 +452,8 @@
    "name": "Armed",
    "type": "SheetButton",
    "file": "DashDriveSheet.qml",
-   "objectName": "driveArmed"
+   "objectName": "driveArmed",
+   "id": "driveArmedButton"
   },
   {
    "name": "Mark",
@@ -478,11 +480,6 @@
    "objectName": "driveResetPeaks"
   },
   {
-   "name": "Themed",
-   "type": "ThemedButton",
-   "file": "DashDriveSheet.qml"
-  },
-  {
    "name": "+",
    "type": "ThemedButton",
    "file": "DashPages.qml",
@@ -498,13 +495,15 @@
    "name": "Dash page tab",
    "type": "ThemedButton",
    "file": "DashPageStrip.qml",
-   "objectName": "dashPageTab_*"
+   "objectName": "dashPageTab_*",
+   "id": "tabButton"
   },
   {
    "name": "Dash page rename",
    "type": "ThemedTextField",
    "file": "DashPageStrip.qml",
-   "objectName": "dashPageRename_*"
+   "objectName": "dashPageRename_*",
+   "id": "renameField"
   },
   {
    "name": "+ Page",
@@ -516,7 +515,8 @@
    "name": "Plugpage",
    "type": "ThemedButton",
    "file": "DashPluginPages.qml",
-   "objectName": "plugpage_*_*"
+   "objectName": "plugpage_*_*",
+   "id": "pick"
   },
   {
    "name": "Back",
@@ -540,25 +540,29 @@
    "name": "Pick signal",
    "type": "ThemedButton",
    "file": "DashSignalPanel.qml",
-   "objectName": "pickSignal_*"
+   "objectName": "pickSignal_*",
+   "id": "chip"
   },
   {
    "name": "Drive",
    "type": "ThemedButton",
    "file": "DashTopBar.qml",
-   "objectName": "dashDrive"
+   "objectName": "dashDrive",
+   "id": "driveButton"
   },
   {
    "name": "Reset peaks",
    "type": "ThemedButton",
    "file": "DashTopBar.qml",
-   "objectName": "resetPeaks"
+   "objectName": "resetPeaks",
+   "id": "resetPeaksButton"
   },
   {
    "name": "Edit dashboard",
    "type": "ThemedButton",
    "file": "DashTopBar.qml",
-   "objectName": "dashEdit"
+   "objectName": "dashEdit",
+   "id": "editButton"
   },
   {
    "name": "Undo",
@@ -600,61 +604,71 @@
    "name": "More rename",
    "type": "ThemedTextField",
    "file": "DashTopBar.qml",
-   "objectName": "moreRename"
+   "objectName": "moreRename",
+   "id": "pageName"
   },
   {
    "name": "Add page",
    "type": "ThemedButton",
    "file": "DashTopBar.qml",
-   "objectName": "moreAddPage"
+   "objectName": "moreAddPage",
+   "id": "moreAddPage"
   },
   {
    "name": "Replace this page with...",
    "type": "ThemedButton",
    "file": "DashTopBar.qml",
-   "objectName": "moreReplace"
+   "objectName": "moreReplace",
+   "id": "moreReplace"
   },
   {
    "name": "Move page left",
    "type": "ThemedButton",
    "file": "DashTopBar.qml",
-   "objectName": "moreLeft"
+   "objectName": "moreLeft",
+   "id": "moreLeft"
   },
   {
    "name": "Move page right",
    "type": "ThemedButton",
    "file": "DashTopBar.qml",
-   "objectName": "moreRight"
+   "objectName": "moreRight",
+   "id": "moreRight"
   },
   {
    "name": "Remove page",
    "type": "ThemedButton",
    "file": "DashTopBar.qml",
-   "objectName": "moreRemovePage"
+   "objectName": "moreRemovePage",
+   "id": "moreRemovePage"
   },
   {
    "name": "Export layout",
    "type": "ThemedButton",
    "file": "DashTopBar.qml",
-   "objectName": "moreExport"
+   "objectName": "moreExport",
+   "id": "moreExport"
   },
   {
    "name": "Load layout (all pages)",
    "type": "ThemedButton",
    "file": "DashTopBar.qml",
-   "objectName": "moreLoad"
+   "objectName": "moreLoad",
+   "id": "moreLoad"
   },
   {
    "name": "Reset all pages",
    "type": "ThemedButton",
    "file": "DashTopBar.qml",
-   "objectName": "moreReset"
+   "objectName": "moreReset",
+   "id": "moreReset"
   },
   {
    "name": "Reset peaks",
    "type": "ThemedButton",
    "file": "DashTopBar.qml",
-   "objectName": "moreResetPeaks"
+   "objectName": "moreResetPeaks",
+   "id": "moreResetPeaks"
   },
   {
    "name": "Remove",
@@ -731,19 +745,22 @@
    "name": "Save report…",
    "type": "ThemedButton",
    "file": "DiagnosticsPage.qml",
-   "objectName": "saveReport"
+   "objectName": "saveReport",
+   "id": "saveReport"
   },
   {
    "name": "Read",
    "type": "ThemedButton",
    "file": "DiagnosticsPage.qml",
-   "objectName": "readAgain"
+   "objectName": "readAgain",
+   "id": "readAgain"
   },
   {
    "name": "Clear codes…",
    "type": "ThemedButton",
    "file": "DiagnosticsPage.qml",
-   "objectName": "clearCodes"
+   "objectName": "clearCodes",
+   "id": "clearCodes"
   },
   {
    "name": "Connect…",
@@ -779,7 +796,8 @@
    "name": "Code lookup",
    "type": "ThemedTextField",
    "file": "DiagnosticsPage.qml",
-   "objectName": "dtcLookupField"
+   "objectName": "dtcLookupField",
+   "id": "dtcLookupField"
   },
   {
    "name": "Unlock…",
@@ -821,25 +839,29 @@
    "name": "Filter ids",
    "type": "ThemedTextField",
    "file": "FrameFilterPanel.qml",
-   "objectName": "filterIds"
+   "objectName": "filterIds",
+   "id": "filterIds"
   },
   {
    "name": "Filter data",
    "type": "ThemedTextField",
    "file": "FrameFilterPanel.qml",
-   "objectName": "filterData"
+   "objectName": "filterData",
+   "id": "filterData"
   },
   {
    "name": "Filter lengths",
    "type": "ThemedTextField",
    "file": "FrameFilterPanel.qml",
-   "objectName": "filterLengths"
+   "objectName": "filterLengths",
+   "id": "filterLengths"
   },
   {
    "name": "Filter times",
    "type": "ThemedTextField",
    "file": "FrameFilterPanel.qml",
-   "objectName": "filterTimes"
+   "objectName": "filterTimes",
+   "id": "filterTimes"
   },
   {
    "name": "Direction",
@@ -851,7 +873,8 @@
    "name": "Filter flag",
    "type": "ComboBox",
    "file": "FrameFilterPanel.qml",
-   "objectName": "filterFlag"
+   "objectName": "filterFlag",
+   "id": "filterFlag"
   },
   {
    "name": "Clear the filter",
@@ -863,18 +886,14 @@
    "name": "Order toggle",
    "type": "AbstractButton",
    "file": "FrameTable.qml",
-   "objectName": "orderToggle"
+   "objectName": "orderToggle",
+   "id": "orderToggle"
   },
   {
    "name": "Latest",
    "type": "ThemedButton",
    "file": "FrameTable.qml",
    "objectName": "latestButton"
-  },
-  {
-   "name": "Themed",
-   "type": "ThemedButton",
-   "file": "HeaderButton.qml"
   },
   {
    "name": "Recover…",
@@ -904,7 +923,8 @@
    "name": "Plot check",
    "type": "ThemedCheckBox",
    "file": "LiveSignalRow.qml",
-   "objectName": "plotCheck"
+   "objectName": "plotCheck",
+   "id": "plotBox"
   },
   {
    "name": "Connect…",
@@ -1018,25 +1038,29 @@
    "name": "Link status",
    "type": "AbstractButton",
    "file": "MainHeader.qml",
-   "objectName": "linkPill"
+   "objectName": "linkPill",
+   "id": "pill"
   },
   {
    "name": "Mark",
    "type": "HeaderButton",
    "file": "MainHeader.qml",
-   "objectName": "markButton"
+   "objectName": "markButton",
+   "id": "markButton"
   },
   {
    "name": "Start log",
    "type": "HeaderButton",
    "file": "MainHeader.qml",
-   "objectName": "startLogButton"
+   "objectName": "startLogButton",
+   "id": "startLogButton"
   },
   {
    "name": "Armed",
    "type": "HeaderButton",
    "file": "MainHeader.qml",
-   "objectName": "armedButton"
+   "objectName": "armedButton",
+   "id": "armedButton"
   },
   {
    "name": "Stop log",
@@ -1054,49 +1078,43 @@
    "name": "Tab bar page",
    "type": "TabButton",
    "file": "MainTabBar.qml",
-   "objectName": "tab_*"
-  },
-  {
-   "name": "Control",
-   "type": "AbstractButton",
-   "file": "NavButton.qml",
-   "id": "control"
-  },
-  {
-   "name": "Night",
-   "type": "ThemedButton",
-   "file": "NightSwitch.qml",
-   "objectName": "nightSwitch"
+   "objectName": "tab_*",
+   "id": "btn"
   },
   {
    "name": "Operation source",
    "type": "PlainComboBox",
    "file": "OperationPanel.qml",
-   "objectName": "operationSource"
+   "objectName": "operationSource",
+   "id": "sourceBox"
   },
   {
    "name": "The vehicle is parked, its engine off and the ignition on",
    "type": "ThemedCheckBox",
    "file": "OperationPanel.qml",
-   "objectName": "operationParked"
+   "objectName": "operationParked",
+   "id": "parkedBox"
   },
   {
    "name": "A battery support unit holds the voltage",
    "type": "ThemedCheckBox",
    "file": "OperationPanel.qml",
-   "objectName": "operationBattery"
+   "objectName": "operationBattery",
+   "id": "batteryBox"
   },
   {
    "name": "I hold my own restore of this module",
    "type": "ThemedCheckBox",
    "file": "OperationPanel.qml",
-   "objectName": "operationOwnRestore"
+   "objectName": "operationOwnRestore",
+   "id": "ownRestoreBox"
   },
   {
    "name": "Operation clear caused",
    "type": "ThemedCheckBox",
    "file": "OperationPanel.qml",
-   "objectName": "operationClearCaused"
+   "objectName": "operationClearCaused",
+   "id": "clearCausedBox"
   },
   {
    "name": "Operation start",
@@ -1117,22 +1135,11 @@
    "objectName": "operationClose"
   },
   {
-   "name": "Control",
-   "type": "ComboBox",
-   "file": "PlainComboBox.qml",
-   "id": "control"
-  },
-  {
-   "name": "Item",
-   "type": "MenuItem",
-   "file": "PlainMenuItem.qml",
-   "id": "item"
-  },
-  {
    "name": "Decode choice",
    "type": "PlainComboBox",
    "file": "RecordingAbout.qml",
-   "objectName": "decodeChoice"
+   "objectName": "decodeChoice",
+   "id": "decodeChoice"
   },
   {
    "name": "Use as baseline",
@@ -1150,7 +1157,8 @@
    "name": "Compare choice",
    "type": "PlainComboBox",
    "file": "RecordingAbout.qml",
-   "objectName": "compareChoice"
+   "objectName": "compareChoice",
+   "id": "compareChoice"
   },
   {
    "name": "Stop",
@@ -1162,7 +1170,8 @@
    "name": "Align choice",
    "type": "PlainComboBox",
    "file": "RecordingAbout.qml",
-   "objectName": "alignChoice"
+   "objectName": "alignChoice",
+   "id": "alignChoice"
   },
   {
    "name": "Align pull here",
@@ -1216,7 +1225,8 @@
    "name": "Strip fold",
    "type": "ThemedButton",
    "file": "RecordingChart.qml",
-   "objectName": "stripFold"
+   "objectName": "stripFold",
+   "id": "stripFold"
   },
   {
    "name": "Values",
@@ -1235,12 +1245,6 @@
    "type": "SegmentButton",
    "file": "RecordingDetailRow.qml",
    "objectName": "detailView_about"
-  },
-  {
-   "name": "Interval row",
-   "type": "AbstractButton",
-   "file": "RecordingExportPanel.qml",
-   "id": "intervalRow"
   },
   {
    "name": "Export go",
@@ -1318,7 +1322,8 @@
    "name": "Finding row area",
    "type": "AbstractButton",
    "file": "RecordingFindings.qml",
-   "objectName": "findingRowArea"
+   "objectName": "findingRowArea",
+   "id": "findingArea"
   },
   {
    "name": "List",
@@ -1354,7 +1359,8 @@
    "name": "Import label",
    "type": "ThemedTextField",
    "file": "RecordingImportPanel.qml",
-   "objectName": "importLabel"
+   "objectName": "importLabel",
+   "id": "importLabel"
   },
   {
    "name": "CSV",
@@ -1378,7 +1384,8 @@
    "name": "Saved maps",
    "type": "PlainComboBox",
    "file": "RecordingImportPanel.qml",
-   "objectName": "savedMaps"
+   "objectName": "savedMaps",
+   "id": "savedMapChoice"
   },
   {
    "name": "Use the guess",
@@ -1390,7 +1397,8 @@
    "name": "Import interface",
    "type": "ThemedTextField",
    "file": "RecordingImportPanel.qml",
-   "objectName": "importInterface"
+   "objectName": "importInterface",
+   "id": "importInterface"
   },
   {
    "name": "←",
@@ -1426,7 +1434,8 @@
    "name": "Recording row area",
    "type": "AbstractButton",
    "file": "RecordingList.qml",
-   "objectName": "recordingRowArea"
+   "objectName": "recordingRowArea",
+   "id": "rowArea"
   },
   {
    "name": "Replay",
@@ -1444,7 +1453,8 @@
    "name": "Pane",
    "type": "ThemedButton",
    "file": "RecordingSignalRows.qml",
-   "objectName": "paneButton"
+   "objectName": "paneButton",
+   "id": "paneButton"
   },
   {
    "name": "Import",
@@ -1549,12 +1559,6 @@
    "objectName": "signalsConfirmCancel"
   },
   {
-   "name": "Seg",
-   "type": "AbstractButton",
-   "file": "SegmentButton.qml",
-   "id": "seg"
-  },
-  {
    "name": "Refresh",
    "type": "ThemedButton",
    "file": "SettingsAdapter.qml",
@@ -1588,25 +1592,29 @@
    "name": "Preset",
    "type": "ThemedButton",
    "file": "SettingsAdapter.qml",
-   "objectName": "preset_*"
+   "objectName": "preset_*",
+   "id": "preset"
   },
   {
    "name": "Developer mode",
    "type": "ThemedCheckBox",
    "file": "SettingsAdvanced.qml",
-   "objectName": "developerBox"
+   "objectName": "developerBox",
+   "id": "developerBox"
   },
   {
    "name": "Min sweep choice",
    "type": "PlainComboBox",
    "file": "SettingsAdvanced.qml",
-   "objectName": "minSweepChoice"
+   "objectName": "minSweepChoice",
+   "id": "minSweepChoice"
   },
   {
    "name": "Alert name",
    "type": "ThemedTextField",
    "file": "SettingsAlertEditor.qml",
-   "objectName": "alertNameField"
+   "objectName": "alertNameField",
+   "id": "nameInput"
   },
   {
    "name": "All of these",
@@ -1648,13 +1656,15 @@
    "name": "Alert level",
    "type": "ThemedTextField",
    "file": "SettingsAlertEditor.qml",
-   "objectName": "alertLevelField"
+   "objectName": "alertLevelField",
+   "id": "levelField"
   },
   {
    "name": "Alert clear",
    "type": "ThemedTextField",
    "file": "SettingsAlertEditor.qml",
-   "objectName": "alertClearField"
+   "objectName": "alertClearField",
+   "id": "clearField"
   },
   {
    "name": "Alert link",
@@ -1678,19 +1688,22 @@
    "name": "Alert for",
    "type": "ThemedTextField",
    "file": "SettingsAlertEditor.qml",
-   "objectName": "alertForField"
+   "objectName": "alertForField",
+   "id": "forInput"
   },
   {
    "name": "Alert clear for",
    "type": "ThemedTextField",
    "file": "SettingsAlertEditor.qml",
-   "objectName": "alertClearForField"
+   "objectName": "alertClearForField",
+   "id": "clearForInput"
   },
   {
    "name": "Alert",
    "type": "ThemedCheckBox",
    "file": "SettingsAlertEditor.qml",
-   "objectName": "alertUseAlert"
+   "objectName": "alertUseAlert",
+   "id": "alertCheck"
   },
   {
    "name": "Warning",
@@ -1708,37 +1721,43 @@
    "name": "Banner",
    "type": "ThemedCheckBox",
    "file": "SettingsAlertEditor.qml",
-   "objectName": "alertUseBanner"
+   "objectName": "alertUseBanner",
+   "id": "bannerCheck"
   },
   {
    "name": "Sound",
    "type": "ThemedCheckBox",
    "file": "SettingsAlertEditor.qml",
-   "objectName": "alertUseSound"
+   "objectName": "alertUseSound",
+   "id": "soundCheck"
   },
   {
    "name": "Record",
    "type": "ThemedCheckBox",
    "file": "SettingsAlertEditor.qml",
-   "objectName": "alertUseRecord"
+   "objectName": "alertUseRecord",
+   "id": "recordCheck"
   },
   {
    "name": "Alert before",
    "type": "ThemedTextField",
    "file": "SettingsAlertEditor.qml",
-   "objectName": "alertBeforeField"
+   "objectName": "alertBeforeField",
+   "id": "beforeInput"
   },
   {
    "name": "Alert after",
    "type": "ThemedTextField",
    "file": "SettingsAlertEditor.qml",
-   "objectName": "alertAfterField"
+   "objectName": "alertAfterField",
+   "id": "afterInput"
   },
   {
    "name": "Mark the recording",
    "type": "ThemedCheckBox",
    "file": "SettingsAlertEditor.qml",
-   "objectName": "alertUseMark"
+   "objectName": "alertUseMark",
+   "id": "markCheck"
   },
   {
    "name": "Save",
@@ -1816,7 +1835,8 @@
    "name": "Alert row",
    "type": "ThemedButton",
    "file": "SettingsAlerts.qml",
-   "objectName": "alertRow_*"
+   "objectName": "alertRow_*",
+   "id": "alertRow"
   },
   {
    "name": "Alert enabled",
@@ -1864,7 +1884,8 @@
    "name": "Uri",
    "type": "ThemedTextField",
    "file": "SettingsConnect.qml",
-   "objectName": "uriField"
+   "objectName": "uriField",
+   "id": "uriField"
   },
   {
    "name": "Connect",
@@ -1882,7 +1903,8 @@
    "name": "Keep awake",
    "type": "ThemedCheckBox",
    "file": "SettingsConnect.qml",
-   "objectName": "keepAwakeBox"
+   "objectName": "keepAwakeBox",
+   "id": "awakeBox"
   },
   {
    "name": "Consent review",
@@ -1923,25 +1945,29 @@
    "name": "Night from",
    "type": "ThemedTextField",
    "file": "SettingsDisplay.qml",
-   "objectName": "nightFrom"
+   "objectName": "nightFrom",
+   "id": "fromField"
   },
   {
    "name": "Night until",
    "type": "ThemedTextField",
    "file": "SettingsDisplay.qml",
-   "objectName": "nightUntil"
+   "objectName": "nightUntil",
+   "id": "untilField"
   },
   {
    "name": "Settings row",
    "type": "ThemedButton",
    "file": "SettingsList.qml",
-   "objectName": "settingsRow_*"
+   "objectName": "settingsRow_*",
+   "id": "row"
   },
   {
    "name": "Form expr",
    "type": "ThemedTextField",
    "file": "SettingsOwnComputed.qml",
-   "objectName": "formExpr"
+   "objectName": "formExpr",
+   "id": "formExprField"
   },
   {
    "name": "Insert signal",
@@ -1959,13 +1985,15 @@
    "name": "Form insert filter",
    "type": "ThemedTextField",
    "file": "SettingsOwnComputed.qml",
-   "objectName": "formInsertFilter"
+   "objectName": "formInsertFilter",
+   "id": "insertFilter"
   },
   {
    "name": "Form insert row",
    "type": "AbstractButton",
    "file": "SettingsOwnComputed.qml",
-   "objectName": "formInsertRow_*"
+   "objectName": "formInsertRow_*",
+   "id": "pick"
   },
   {
    "name": "Use the session's values",
@@ -1977,25 +2005,29 @@
    "name": "Form test",
    "type": "ThemedTextField",
    "file": "SettingsOwnComputed.qml",
-   "objectName": "formTest_*"
+   "objectName": "formTest_*",
+   "id": "testField"
   },
   {
    "name": "Form name",
    "type": "ThemedTextField",
    "file": "SettingsOwnForm.qml",
-   "objectName": "formName"
+   "objectName": "formName",
+   "id": "formName"
   },
   {
    "name": "7E8",
    "type": "ThemedTextField",
    "file": "SettingsOwnForm.qml",
-   "objectName": "formRx"
+   "objectName": "formRx",
+   "id": "formRx"
   },
   {
    "name": "Form tx",
    "type": "ThemedTextField",
    "file": "SettingsOwnForm.qml",
-   "objectName": "formTx"
+   "objectName": "formTx",
+   "id": "formTx"
   },
   {
    "name": "Form service",
@@ -2007,7 +2039,8 @@
    "name": "Form number",
    "type": "ThemedTextField",
    "file": "SettingsOwnForm.qml",
-   "objectName": "formNumber"
+   "objectName": "formNumber",
+   "id": "formNumber"
   },
   {
    "name": "Form kind",
@@ -2019,25 +2052,29 @@
    "name": "Byte",
    "type": "ThemedTextField",
    "file": "SettingsOwnForm.qml",
-   "objectName": "formByte"
+   "objectName": "formByte",
+   "id": "formByte"
   },
   {
    "name": "Bits",
    "type": "ThemedTextField",
    "file": "SettingsOwnForm.qml",
-   "objectName": "formBits"
+   "objectName": "formBits",
+   "id": "formBits"
   },
   {
    "name": "Form bit",
    "type": "ThemedTextField",
    "file": "SettingsOwnForm.qml",
-   "objectName": "formBit"
+   "objectName": "formBit",
+   "id": "formBit"
   },
   {
    "name": "Form bytes",
    "type": "ThemedTextField",
    "file": "SettingsOwnForm.qml",
-   "objectName": "formBytes"
+   "objectName": "formBytes",
+   "id": "formBytes"
   },
   {
    "name": "Form order",
@@ -2049,37 +2086,43 @@
    "name": "Signed",
    "type": "ThemedCheckBox",
    "file": "SettingsOwnForm.qml",
-   "objectName": "formSigned"
+   "objectName": "formSigned",
+   "id": "formSigned"
   },
   {
    "name": "Form scale",
    "type": "ThemedTextField",
    "file": "SettingsOwnForm.qml",
-   "objectName": "formScale"
+   "objectName": "formScale",
+   "id": "formScale"
   },
   {
    "name": "Form offset",
    "type": "ThemedTextField",
    "file": "SettingsOwnForm.qml",
-   "objectName": "formOffset"
+   "objectName": "formOffset",
+   "id": "formOffset"
   },
   {
    "name": "Form unit",
    "type": "ThemedTextField",
    "file": "SettingsOwnForm.qml",
-   "objectName": "formUnit"
+   "objectName": "formUnit",
+   "id": "formUnit"
   },
   {
    "name": "Form decimals",
    "type": "ThemedTextField",
    "file": "SettingsOwnForm.qml",
-   "objectName": "formDecimals"
+   "objectName": "formDecimals",
+   "id": "formDecimals"
   },
   {
    "name": "Form values",
    "type": "ThemedTextField",
    "file": "SettingsOwnForm.qml",
-   "objectName": "formValues"
+   "objectName": "formValues",
+   "id": "formValues"
   },
   {
    "name": "Form group",
@@ -2133,19 +2176,22 @@
    "name": "Did",
    "type": "ThemedTextField",
    "file": "SettingsProfile.qml",
-   "objectName": "didField"
+   "objectName": "didField",
+   "id": "didField"
   },
   {
    "name": "Extended session (10 03)",
    "type": "ThemedCheckBox",
    "file": "SettingsProfile.qml",
-   "objectName": "extSessionBox"
+   "objectName": "extSessionBox",
+   "id": "extBox"
   },
   {
    "name": "Record sessions",
    "type": "ThemedCheckBox",
    "file": "SettingsRecording.qml",
-   "objectName": "recordBox"
+   "objectName": "recordBox",
+   "id": "recordBox"
   },
   {
    "name": "Open folder",
@@ -2175,7 +2221,8 @@
    "name": "Import variant",
    "type": "ThemedTextField",
    "file": "SettingsSignals.qml",
-   "objectName": "importVariantField"
+   "objectName": "importVariantField",
+   "id": "importVariantField"
   },
   {
    "name": "Keep",
@@ -2187,7 +2234,8 @@
    "name": "Obdb year",
    "type": "ThemedTextField",
    "file": "SettingsSignals.qml",
-   "objectName": "obdbYearField"
+   "objectName": "obdbYearField",
+   "id": "obdbYearField"
   },
   {
    "name": "Obdb keep",
@@ -2217,7 +2265,8 @@
    "name": "Row pick",
    "type": "ThemedButton",
    "file": "SettingsSignals.qml",
-   "objectName": "rowPick"
+   "objectName": "rowPick",
+   "id": "pick"
   },
   {
    "name": "More",
@@ -2343,7 +2392,8 @@
    "name": "Vehicle label",
    "type": "ThemedTextField",
    "file": "SettingsVehiclePicker.qml",
-   "objectName": "vehicleLabelField"
+   "objectName": "vehicleLabelField",
+   "id": "vehicleLabelField"
   },
   {
    "name": "New",
@@ -2403,7 +2453,8 @@
    "name": "Vin lookup",
    "type": "ThemedTextField",
    "file": "SettingsVinLookup.qml",
-   "objectName": "vinLookupField"
+   "objectName": "vinLookupField",
+   "id": "vinLookupField"
   },
   {
    "name": "Filter text",
@@ -2415,7 +2466,8 @@
    "name": "Filter",
    "type": "ThemedButton",
    "file": "SignalFilterBar.qml",
-   "objectName": "filterButton"
+   "objectName": "filterButton",
+   "id": "filterButton"
   },
   {
    "name": "Plotted only",
@@ -2451,7 +2503,8 @@
    "name": "Rule",
    "type": "ThemedTextField",
    "file": "StretchesPanel.qml",
-   "objectName": "rule_*"
+   "objectName": "rule_*",
+   "id": "input"
   },
   {
    "name": "Apply",
@@ -2490,34 +2543,18 @@
    "objectName": "pullEnd_topSpeed"
   },
   {
-   "name": "Control",
-   "type": "Button",
-   "file": "ThemedButton.qml",
-   "id": "control"
-  },
-  {
-   "name": "Control",
-   "type": "CheckBox",
-   "file": "ThemedCheckBox.qml",
-   "id": "control"
-  },
-  {
-   "name": "Control",
-   "type": "TextField",
-   "file": "ThemedTextField.qml",
-   "id": "control"
-  },
-  {
    "name": "Up",
    "type": "ThemedButton",
    "file": "TogetherPartRow.qml",
-   "objectName": "togetherUp"
+   "objectName": "togetherUp",
+   "id": "upButton"
   },
   {
    "name": "Down",
    "type": "ThemedButton",
    "file": "TogetherPartRow.qml",
-   "objectName": "togetherDown"
+   "objectName": "togetherDown",
+   "id": "downButton"
   },
   {
    "name": "Unpick",
@@ -2529,7 +2566,8 @@
    "name": "Unlock level",
    "type": "ThemedButton",
    "file": "UnlockDialog.qml",
-   "objectName": "unlockLevel_*"
+   "objectName": "unlockLevel_*",
+   "id": "choice"
   },
   {
    "name": "Unlock this module",

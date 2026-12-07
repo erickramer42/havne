@@ -16,7 +16,8 @@ Detection rule:
            part is ignored), else its id, else its text or label literal
            (a field's placeholderText), else its type. Instances sharing a
            key in one file are one feature. A wrapper's own definition
-           (component X: Button {) without a selector is not an instance.
+           (a file's root element, or component X: Button {) is not an
+           instance. An entry with both an objectName and an id keeps both.
 
 usage:
   feature_map.py check      exit 1 when the QML and the map disagree
@@ -114,11 +115,21 @@ def object_name(expr):
     return key if key.strip("*") else None
 
 
+def is_definition(text, pos):
+    head = text[:pos]
+    if re.search(r"\bcomponent\s+\w+$", head.rstrip(" \t")):
+        return True
+    code = re.sub(r"/\*.*?\*/|//[^\n]*|^[ \t]*(?:import|pragma)[^\n]*", "", head, flags=re.S | re.M)
+    return not code.strip()
+
+
 def controls(root):
     found = {}
     for path in sorted((root / QML).glob("*.qml")):
         text = path.read_text(encoding="utf-8")
         for m in OPEN.finditer(text):
+            if is_definition(text, m.start()):
+                continue
             top = top_level(text, m.end())
             label = label_of(top, m.group(1))
             obj = re.search(r"^\s*objectName: (.+?)\s*$", top, re.M)
@@ -133,7 +144,8 @@ def controls(root):
             else:
                 field, value = "type", m.group(1)
             name = label or split_camel(re.sub(r"\W+", "_", value).strip("_") or value)
-            found.setdefault((path.name, field, value), (m.group(1), name))
+            both = ident.group(1) if ident and field == "objectName" else None
+            found.setdefault((path.name, field, value), (m.group(1), name, both))
     return found
 
 
@@ -145,8 +157,8 @@ def scan(root):
     return {
         "pages": [{"name": n, "file": f} for f, n in pages(root).items()],
         "controls": [
-            {"name": n, "type": t, "file": f, field: v}
-            for (f, field, v), (t, n) in controls(root).items()
+            {"name": n, "type": t, "file": f, field: v, **({"id": i} if i else {})}
+            for (f, field, v), (t, n, i) in controls(root).items()
         ],
     }
 
@@ -155,8 +167,9 @@ def keys(data):
     page = {("page", e["file"]) for e in data["pages"]}
     ctl = set()
     for e in data["controls"]:
-        field = next(k for k in ("objectName", "id", "text", "type") if k in e)
-        ctl.add((e["file"], field, e[field]))
+        own = [k for k in ("objectName", "id") if k in e]
+        for field in own or [next(k for k in ("text", "type") if k in e)]:
+            ctl.add((e["file"], field, e[field]))
     return page, ctl
 
 
@@ -230,6 +243,15 @@ def selftest():
         (root / QML / "Bare.qml").write_text("Item {\n    SegmentButton {\n        checked: true\n    }\n}\n")
         update(root)
         assert [(c["type"], c["name"]) for c in load(root)["controls"] if c["file"] == "Bare.qml"] == [("SegmentButton", "Segment")]
+        (root / QML / "Both.qml").write_text(
+            'import QtQuick\n// wrapper\nThemedButton {\n    objectName: "root"\n}\n')
+        (root / QML / "Use.qml").write_text(
+            'Item {\n    component Mine: ThemedButton {\n        flat: true\n    }\n'
+            '    ThemedButton {\n        id: go\n        objectName: "goButton"\n        text: "Go"\n    }\n}\n')
+        update(root)
+        rows = [c for c in load(root)["controls"] if c["file"] in ("Both.qml", "Use.qml")]
+        assert rows == [{"name": "Go", "type": "ThemedButton", "file": "Use.qml", "objectName": "goButton", "id": "go"}], rows
+        assert check(root) == 0
         assert "\\u" not in (root / MAP).read_text(encoding="utf-8")
     print("feature_map selftest: ok")
     return 0
