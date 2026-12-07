@@ -17,9 +17,10 @@
 #include <string>
 #include <vector>
 
+#include "hex.h"
+
 #ifdef _WIN32
 #include <windows.h>
-#include "hex.h"
 #include "win_utf8.h"
 #else
 #include <cerrno>
