@@ -83,7 +83,7 @@
    "objectName": "connectShowLog"
   },
   {
-   "name": "Other address\u2026",
+   "name": "Other address…",
    "type": "ThemedButton",
    "file": "ConnectList.qml",
    "objectName": "connectOther"
@@ -185,7 +185,7 @@
    "objectName": "dashUndoLineUndo"
   },
   {
-   "name": "\\u00D7",
+   "name": "×",
    "type": "ThemedButton",
    "file": "DashCell.qml",
    "objectName": "cellRemove"
@@ -248,31 +248,31 @@
    "name": "Panel cold below",
    "type": "OptionField",
    "file": "DashCellPanel.qml",
-   "objectName": "\"panelColdBelow\"; visible: panelCard.drawsValue; option: \"coldBelow\" }"
+   "objectName": "panelColdBelow"
   },
   {
    "name": "Panel warn below",
    "type": "OptionField",
    "file": "DashCellPanel.qml",
-   "objectName": "\"panelWarnBelow\"; visible: panelCard.drawsValue; option: \"warnBelow\" }"
+   "objectName": "panelWarnBelow"
   },
   {
    "name": "Panel danger below",
    "type": "OptionField",
    "file": "DashCellPanel.qml",
-   "objectName": "\"panelDangerBelow\"; visible: panelCard.drawsValue; option: \"dangerBelow\" }"
+   "objectName": "panelDangerBelow"
   },
   {
    "name": "Panel warn from",
    "type": "OptionField",
    "file": "DashCellPanel.qml",
-   "objectName": "\"panelWarnFrom\"; visible: panelCard.drawsValue; option: \"warnFrom\" }"
+   "objectName": "panelWarnFrom"
   },
   {
    "name": "Panel danger from",
    "type": "OptionField",
    "file": "DashCellPanel.qml",
-   "objectName": "\"panelDangerFrom\"; visible: panelCard.drawsValue; option: \"dangerFrom\" }"
+   "objectName": "panelDangerFrom"
   },
   {
    "name": "Panel decimals",
@@ -377,9 +377,22 @@
    "objectName": "panelColor_custom"
   },
   {
-   "name": "Channel",
+   "name": "Panel color r",
    "type": "ChannelField",
-   "file": "DashCellPanel.qml"
+   "file": "DashCellPanel.qml",
+   "objectName": "panelColorR"
+  },
+  {
+   "name": "Panel color g",
+   "type": "ChannelField",
+   "file": "DashCellPanel.qml",
+   "objectName": "panelColorG"
+  },
+  {
+   "name": "Panel color b",
+   "type": "ChannelField",
+   "file": "DashCellPanel.qml",
+   "objectName": "panelColorB"
   },
   {
    "name": "Move earlier",
@@ -416,11 +429,6 @@
    "type": "ThemedTextField",
    "file": "DashCellPanel.qml",
    "id": "field"
-  },
-  {
-   "name": "Themed text",
-   "type": "ThemedTextField",
-   "file": "DashCellPanel.qml"
   },
   {
    "name": "Start log",
@@ -465,11 +473,6 @@
    "objectName": "driveResetPeaks"
   },
   {
-   "name": "Themed",
-   "type": "ThemedButton",
-   "file": "DashDriveSheet.qml"
-  },
-  {
    "name": "+",
    "type": "ThemedButton",
    "file": "DashPages.qml",
@@ -503,7 +506,7 @@
    "name": "Plugpage",
    "type": "ThemedButton",
    "file": "DashPluginPages.qml",
-   "objectName": "plugpage_*"
+   "objectName": "plugpage_*_*"
   },
   {
    "name": "Back",
@@ -715,7 +718,7 @@
    "file": "DashTopBar.qml"
   },
   {
-   "name": "Save report\u2026",
+   "name": "Save report…",
    "type": "ThemedButton",
    "file": "DiagnosticsPage.qml",
    "objectName": "saveReport"
@@ -727,13 +730,13 @@
    "objectName": "readAgain"
   },
   {
-   "name": "Clear codes\u2026",
+   "name": "Clear codes…",
    "type": "ThemedButton",
    "file": "DiagnosticsPage.qml",
    "objectName": "clearCodes"
   },
   {
-   "name": "Connect\u2026",
+   "name": "Connect…",
    "type": "ThemedButton",
    "file": "DiagnosticsPage.qml",
    "objectName": "diagnosticsConnect"
@@ -769,37 +772,37 @@
    "objectName": "dtcLookupField"
   },
   {
-   "name": "Unlock\u2026",
+   "name": "Unlock…",
    "type": "ThemedButton",
    "file": "EcuCard.qml",
    "objectName": "unlockOpen"
   },
   {
-   "name": "Copy memory\u2026",
+   "name": "Copy memory…",
    "type": "ThemedButton",
    "file": "EcuCard.qml",
    "objectName": "opDump_*"
   },
   {
-   "name": "Flash\u2026",
+   "name": "Flash…",
    "type": "ThemedButton",
    "file": "EcuCard.qml",
    "objectName": "opFlash_*"
   },
   {
-   "name": "Restore\u2026",
+   "name": "Restore…",
    "type": "ThemedButton",
    "file": "EcuCard.qml",
    "objectName": "opRestore_*"
   },
   {
-   "name": "Recover\u2026",
+   "name": "Recover…",
    "type": "ThemedButton",
    "file": "EcuCard.qml",
    "objectName": "opRecover"
   },
   {
-   "name": "Clear codes\u2026",
+   "name": "Clear codes…",
    "type": "ThemedButton",
    "file": "EnhancedCodesSection.qml",
    "objectName": "enhancedClearCodes"
@@ -864,7 +867,7 @@
    "file": "HeaderButton.qml"
   },
   {
-   "name": "Recover\u2026",
+   "name": "Recover…",
    "type": "ThemedButton",
    "file": "HeldBand.qml",
    "objectName": "heldBandRecover"
@@ -894,7 +897,7 @@
    "objectName": "plotCheck"
   },
   {
-   "name": "Connect\u2026",
+   "name": "Connect…",
    "type": "ThemedButton",
    "file": "LiveViewPage.qml",
    "objectName": "liveConnect"
@@ -921,7 +924,7 @@
    "name": "Dismiss",
    "type": "ThemedButton",
    "file": "LogNotice.qml",
-   "objectName": "notice.name + \"Dismiss\""
+   "objectName": "*Dismiss"
   },
   {
    "name": "Log back",
@@ -1380,13 +1383,13 @@
    "objectName": "importInterface"
   },
   {
-   "name": "\u2190",
+   "name": "←",
    "type": "ThemedButton",
    "file": "RecordingJumpRow.qml",
    "objectName": "jumpPrevious_*"
   },
   {
-   "name": "\u2192",
+   "name": "→",
    "type": "ThemedButton",
    "file": "RecordingJumpRow.qml",
    "objectName": "jumpNext_*"
@@ -1398,13 +1401,13 @@
    "objectName": "jumpBands"
   },
   {
-   "name": "Stretches\u2026",
+   "name": "Stretches…",
    "type": "ThemedButton",
    "file": "RecordingJumpRow.qml",
    "objectName": "jumpStretches"
   },
   {
-   "name": "Conditions\u2026",
+   "name": "Conditions…",
    "type": "ThemedButton",
    "file": "RecordingJumpRow.qml",
    "objectName": "jumpConditions"
@@ -1476,19 +1479,19 @@
    "objectName": "replayView"
   },
   {
-   "name": "Save report\u2026",
+   "name": "Save report…",
    "type": "ThemedButton",
    "file": "RecordingViewerTitle.qml",
    "objectName": "saveReport"
   },
   {
-   "name": "Compare\u2026",
+   "name": "Compare…",
    "type": "ThemedButton",
    "file": "RecordingViewerTitle.qml",
    "objectName": "compareButton"
   },
   {
-   "name": "Export\u2026",
+   "name": "Export…",
    "type": "ThemedButton",
    "file": "RecordingViewerTitle.qml",
    "objectName": "exportButton"
@@ -1500,7 +1503,7 @@
    "objectName": "zoomAll"
   },
   {
-   "name": "\u2212",
+   "name": "−",
    "type": "ThemedButton",
    "file": "RecordingZoomRow.qml",
    "objectName": "zoomOut"
@@ -1578,7 +1581,7 @@
    "objectName": "preset_*"
   },
   {
-   "name": "Developer mode: tools for developers, such as the frame rate, ",
+   "name": "Developer mode",
    "type": "ThemedCheckBox",
    "file": "SettingsAdvanced.qml",
    "objectName": "developerBox"
@@ -1818,13 +1821,13 @@
    "objectName": "backupVerify"
   },
   {
-   "name": "Export\u2026",
+   "name": "Export…",
    "type": "ThemedButton",
    "file": "SettingsBackups.qml",
    "objectName": "backupExport"
   },
   {
-   "name": "Remove\u2026",
+   "name": "Remove…",
    "type": "ThemedButton",
    "file": "SettingsBackups.qml",
    "objectName": "backupRemove"
@@ -1842,7 +1845,7 @@
    "objectName": "backupRemoveConfirm"
   },
   {
-   "name": "Import a copy\u2026",
+   "name": "Import a copy…",
    "type": "ThemedButton",
    "file": "SettingsBackups.qml",
    "objectName": "backupImport"
@@ -1886,11 +1889,10 @@
   {
    "name": "Choice",
    "type": "SegmentButton",
-   "file": "SettingsDisplay.qml",
-   "objectName": "choice.prefix + modelData.key"
+   "file": "SettingsDisplay.qml"
   },
   {
-   "name": "\u2212",
+   "name": "−",
    "type": "ThemedButton",
    "file": "SettingsDisplay.qml",
    "id": "smaller"
@@ -2004,13 +2006,13 @@
    "objectName": "formKind_*"
   },
   {
-   "name": "0",
+   "name": "Byte",
    "type": "ThemedTextField",
    "file": "SettingsOwnForm.qml",
    "objectName": "formByte"
   },
   {
-   "name": "8",
+   "name": "Bits",
    "type": "ThemedTextField",
    "file": "SettingsOwnForm.qml",
    "objectName": "formBits"

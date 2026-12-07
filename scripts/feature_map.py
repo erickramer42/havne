@@ -11,8 +11,12 @@ Detection rule:
            ThemedButton, NavButton, HeaderButton, SegmentButton, SheetButton,
            PlainMenuItem, ThemedCheckBox, NightSwitch, PlainComboBox,
            ThemedTextField, OptionField, ChannelField) in a QML file, keyed by
-           its own objectName (a "prefix" + expr name keys as "prefix*"), else
-           its id, else its text or label literal. Instances sharing a key in one file are one feature.
+           its own objectName (literal parts kept, each expression part as "*",
+           so "a" + n + "b" keys as "a*b"; an objectName with no literal
+           part is ignored), else its id, else its text or label literal
+           (a field's placeholderText), else its type. Instances sharing a
+           key in one file are one feature. A wrapper's own definition
+           (component X: Button {) without a selector is not an instance.
 
 usage:
   feature_map.py check      exit 1 when the QML and the map disagree
@@ -35,34 +39,48 @@ TYPES = ("ThemedButton|NavButton|HeaderButton|SegmentButton|SheetButton|Abstract
          "SpinBox|ThemedTextField|TextField|OptionField|ChannelField|TabButton")
 OPEN = re.compile(r"(?:^[ \t]*|: )(%s) \{" % TYPES, re.M)
 STRING = re.compile(r'"(?:[^"\\]|\\.)*"')
+FIELD = re.compile(r"TextField|OptionField|ChannelField|SpinBox")
 
 
-def depth_delta(line):
-    line = STRING.sub('""', line).split("//")[0]
-    return line.count("{") - line.count("}")
-
-
-def top_lines(body):
-    depth, out = 0, []
-    for line in body.split("\n"):
-        if depth == 0:
-            out.append(line)
-        depth += depth_delta(line)
-    return "\n".join(out)
-
-
-def block_body(text, start):
-    depth, pos = 1, start
-    while depth and pos < len(text):
+def top_level(text, start):
+    depth, pos, out = 0, start, []
+    while pos < len(text):
         c = text[pos]
-        depth += (c == "{") - (c == "}")
+        if c == '"':
+            m = STRING.match(text, pos)
+            end = m.end() if m else pos + 1
+            if depth == 0:
+                out.append(text[pos:end])
+            pos = end
+            continue
+        if text.startswith("//", pos):
+            nl = text.find("\n", pos)
+            pos = len(text) if nl < 0 else nl
+            continue
+        if text.startswith("/*", pos):
+            close = text.find("*/", pos)
+            pos = len(text) if close < 0 else close + 2
+            continue
+        if c == "{":
+            depth += 1
+        elif c == "}":
+            if depth == 0:
+                return "".join(out)
+            depth -= 1
+        elif depth == 0:
+            out.append("\n" if c == ";" else c)
         pos += 1
-    return text[start:pos]
+    return "".join(out)
 
 
-def label_of(top):
-    m = re.search(r'^\s*(?:text|label): (?:qsTr\()?"([^"]*)"\)?\s*$', top, re.M)
-    return m.group(1) if m else None
+def unescape(s):
+    return re.sub(r"\\u([0-9A-Fa-f]{4})", lambda m: chr(int(m.group(1), 16)), s)
+
+
+def label_of(top, kind):
+    names = "placeholderText" if FIELD.search(kind) else "text|label"
+    m = re.search(r'^[ \t]*(?:%s): (?:qsTr\()?"((?:[^"\\]|\\.)*)"\)?[ \t]*$(?!\s*\+)' % names, top, re.M)
+    return unescape(m.group(1)) if m else None
 
 
 def split_camel(ident):
@@ -72,10 +90,27 @@ def split_camel(ident):
 
 
 def object_name(expr):
-    lit = re.match(r'"([^"]*)"(\s*\+.*)?$', expr)
-    if not lit:
-        return expr
-    return lit.group(1) + ("*" if lit.group(2) else "")
+    parts, depth, pos, cut = [], 0, 0, 0
+    while pos < len(expr):
+        m = STRING.match(expr, pos)
+        if m:
+            pos = m.end()
+            continue
+        depth += (expr[pos] in "([{") - (expr[pos] in ")]}")
+        if expr[pos] == "+" and depth == 0:
+            parts.append(expr[cut:pos].strip())
+            cut = pos + 1
+        pos += 1
+    parts.append(expr[cut:].strip())
+    pieces = []
+    for part in parts:
+        lit = STRING.fullmatch(part)
+        if lit:
+            pieces.append(unescape(part[1:-1]))
+        elif not pieces or pieces[-1] != "*":
+            pieces.append("*")
+    key = "".join(pieces)
+    return key if key.strip("*") else None
 
 
 def controls(root):
@@ -83,16 +118,19 @@ def controls(root):
     for path in sorted((root / QML).glob("*.qml")):
         text = path.read_text(encoding="utf-8")
         for m in OPEN.finditer(text):
-            top = top_lines(block_body(text, m.end()))
-            label = label_of(top)
+            top = top_level(text, m.end())
+            label = label_of(top, m.group(1))
             obj = re.search(r"^\s*objectName: (.+?)\s*$", top, re.M)
             ident = re.search(r"^\s*id: (\w+)\s*$", top, re.M)
-            if obj:
-                field, value = "objectName", object_name(obj.group(1))
+            obj_key = object_name(obj.group(1)) if obj else None
+            if obj_key:
+                field, value = "objectName", obj_key
             elif ident:
                 field, value = "id", ident.group(1)
             elif label:
                 field, value = "text", label
+            elif m.group(0).startswith(": "):
+                continue
             else:
                 field, value = "type", m.group(1)
             name = label or split_camel(re.sub(r"\W+", "_", value).strip("_") or value)
@@ -144,15 +182,16 @@ def update(root):
     for e in old["pages"]:
         names[("page", e["file"])] = e["name"]
     for e in old["controls"]:
-        field = next(k for k in ("objectName", "id", "text", "type") if k in e)
-        names[(e["file"], field, e[field])] = e["name"]
+        for field in ("type", "text", "id", "objectName"):
+            if field in e:
+                names[(e["file"], field, e[field])] = e["name"]
     new = scan(root)
     for e in new["pages"]:
         e["name"] = names.get(("page", e["file"]), e["name"])
     for e in new["controls"]:
         field = next(k for k in ("objectName", "id", "text", "type") if k in e)
         e["name"] = names.get((e["file"], field, e[field]), e["name"])
-    (root / MAP).write_text(json.dumps(new, indent=1, ensure_ascii=True) + "\n", encoding="utf-8")
+    (root / MAP).write_text(json.dumps(new, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
 def check(root):
@@ -180,6 +219,15 @@ def selftest():
         assert diff(load(root), root) == [f"control in QML, not in {MAP}: HomePage.qml objectName=nightMode"]
         (root / QML / "HomePage.qml").write_text("Item {}\n")
         assert len(diff(load(root), root)) == 1
+        (root / QML / "Keys.qml").write_text(
+            'Item {\n    ThemedButton { objectName: "a"; visible: x }\n'
+            '    ThemedButton {\n        objectName: n.name + "Go"\n        text: "\\u00D7 {"\n    }\n'
+            '    ThemedButton {\n        objectName: "p" + i + "q" + j\n    }\n'
+            '    ThemedButton {\n        objectName: model.key\n        text: "Pick"  // }\n    }\n}\n')
+        update(root)
+        got = {(c.get("objectName") or c.get("text")): c["name"] for c in load(root)["controls"] if c["file"] == "Keys.qml"}
+        assert got == {"a": "A", "*Go": "× {", "p*q*": "P", "Pick": "Pick"}, got
+        assert "\\u" not in (root / MAP).read_text(encoding="utf-8")
     print("feature_map selftest: ok")
     return 0
 
