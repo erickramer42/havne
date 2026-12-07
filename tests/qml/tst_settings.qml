@@ -225,7 +225,7 @@ SettingsKit {
             { tag: "recording", title: "Recording", summary: "off",
               parts: ["recordBox", "recordStatus"] },
             { tag: "display", title: "Display", summary: "100 % · metric · Night off",
-              parts: ["units_metric"] },
+              parts: ["choice_units_metric"] },
             { tag: "advanced", title: "Advanced", summary: "off", parts: ["developerBox"] },
         ]
     }
@@ -306,7 +306,7 @@ SettingsKit {
         verify(!find(page, "settingsList").visible, "the phone's root list is hidden")
         verify(find(page, "uriField").visible, "Connection opens first")
         find(page, "settingsRow_display").clicked()
-        verify(find(page, "units_metric").visible)
+        verify(find(page, "choice_units_metric").visible)
         verify(!find(page, "uriField").visible)
         verify(find(page, "settingsSideList").visible, "the list stays")
     }
@@ -444,12 +444,12 @@ SettingsKit {
         verify(find(find(page, "settingsDisplayPage"), "settingsBack").visible)
         page.width = 1000
         compare(page.shownKey, "display")
-        verify(find(page, "units_metric").visible)
+        verify(find(page, "choice_units_metric").visible)
         verify(find(page, "settingsSideList").visible)
         verify(!find(find(page, "settingsDisplayPage"), "settingsBack").visible, "no arrow beside the list")
         page.width = 384
         compare(page.shownKey, "display")
-        verify(find(page, "units_metric").visible)
+        verify(find(page, "choice_units_metric").visible)
         verify(!find(page, "settingsSideList").visible)
         verify(find(find(page, "settingsDisplayPage"), "settingsBack").visible)
     }
@@ -601,7 +601,7 @@ SettingsKit {
         page.open("display")
         const column = find(page, "settingsDisplayPageColumn")
         waitForPolish(column)
-        const modes = ["off", "on", "schedule"].map(n => find(page, "night_" + n))
+        const modes = ["off", "on", "schedule"].map(n => find(page, "choice_night_" + n))
         const rows = rowsOf(modes, column)
         compare(rows.length, 1, "one row: "
                 + rows.map(r => r.map(b => b.objectName + " " + b.width + "@" + b.x).join("+")).join(" / "))

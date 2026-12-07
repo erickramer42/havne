@@ -643,7 +643,7 @@ ColumnLayout {
                 font.pixelSize: Theme.fontCaption
                 color: Theme.linkColor(Bridge.linkState)
             }
-            NightSwitch {}
+            NightSwitch { objectName: "nightSwitch" }
         }
     }
 }

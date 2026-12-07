@@ -725,7 +725,8 @@
   {
    "name": "Night switch",
    "type": "NightSwitch",
-   "file": "DashTopBar.qml"
+   "file": "DashTopBar.qml",
+   "objectName": "nightSwitch"
   },
   {
    "name": "Save report…",
@@ -1897,9 +1898,10 @@
    "objectName": "consentWithdraw"
   },
   {
-   "name": "Segment",
+   "name": "Choice",
    "type": "SegmentButton",
-   "file": "SettingsDisplay.qml"
+   "file": "SettingsDisplay.qml",
+   "objectName": "choice_*"
   },
   {
    "name": "−",

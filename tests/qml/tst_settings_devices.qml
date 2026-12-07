@@ -292,17 +292,17 @@ SettingsKit {
         display.driveShown = true
         display.orientationShown = true
         waitForRendering(page)
-        mouseClick(find(page, "driveHide_" + (data.ms === 4000 ? 2000 : 4000)))
-        const seg = find(page, "driveHide_" + data.ms)
+        mouseClick(find(page, "choice_driveHide_" + (data.ms === 4000 ? 2000 : 4000)))
+        const seg = find(page, "choice_driveHide_" + data.ms)
         mouseClick(seg)
         verify(seg.selected, "the chosen segment shows it")
         for (const other of [2000, 4000, 8000, 0]) {
             if (other !== data.ms)
-                verify(!find(page, "driveHide_" + other).selected, "only one")
+                verify(!find(page, "choice_driveHide_" + other).selected, "only one")
         }
         compare(find(page, "driveSettings").driveHideMs, data.ms)
         for (const mode of ["side", "follow", "upright"]) {
-            const button = find(page, "driveOrientation_" + mode)
+            const button = find(page, "choice_driveOrientation_" + mode)
             mouseClick(button)
             compare(find(page, "driveSettings").driveOrientation, mode)
             verify(button.selected, mode + " shows it")

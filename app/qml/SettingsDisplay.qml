@@ -57,7 +57,7 @@ ColumnLayout {
                 model: choice.choices
                 SegmentButton {
                     required property var modelData
-                    objectName: choice.prefix + modelData.key
+                    objectName: "choice_" + choice.prefix + modelData.key
                     share: choice.shares
                     labelSize: Theme.fontBody
                     wrapMode: choice.shares ? Text.Wrap : Text.NoWrap
