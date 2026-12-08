@@ -2,7 +2,6 @@ import os
 import re
 import sys
 
-ENV = "ECUIO_MUTANT"
 MACRO = "ECUIO_MUTANT"
 
 HEADER = """#ifndef ECUIO_MUTANT_ON_H
@@ -23,7 +22,6 @@ static inline int ecuio_mutant_on_(int n) {
 #endif
 """
 
-ASSIGN_OPS = ("<<=", ">>=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "=")
 STATEMENT = re.compile(
     r"^(?:return\b.*"
     r"|[\w:.\->\[\]*&()]+\s*(?:<<=|>>=|[-+*/%&|^]?=)(?!=).*"
