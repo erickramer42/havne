@@ -15,17 +15,6 @@
 
 namespace {
 
-std::vector<std::string> typed()
-{
-    std::vector<std::string> out;
-    fake_elm327::with([&](fake_elm327::adapter& a) {
-        for (uint32_t i = 0; i < a.commands && i < a.kRecordDepth; ++i) {
-            out.emplace_back(a.recorded[i]);
-        }
-    });
-    return out;
-}
-
 std::string key_text(uint8_t level)
 {
     const ecuio_sim_security_level* l = ecuio_sim_security_find(level);
@@ -92,10 +81,9 @@ TEST_F(Elm327ConversationTest, TheModulesKeyUnlocksTheEngineEcu)
     const LogDir logs("elm327-conversation");
     {
         ecuio_session_t* raw = nullptr;
-        const std::string uri = std::string("elm327://") + kPort +
-                                "?profile=" + name +
-                                "&identify=0&diagnose=0&gap=100";
-        ASSERT_EQ(ecuio_session_create(uri.c_str(), &raw), ECUIO_OK)
+        const std::string u = uri(std::string("?profile=") + name +
+                                  "&identify=0&diagnose=0&gap=100");
+        ASSERT_EQ(ecuio_session_create(u.c_str(), &raw), ECUIO_OK)
             << ecuio_last_error_detail();
         conversation_session::Session s(raw);
         ASSERT_EQ(ecuio_session_security_store(s.get(), store.c_str(), "Car"),
@@ -129,7 +117,7 @@ TEST_F(Elm327ConversationTest, TheModulesKeyUnlocksTheEngineEcu)
                    r.unlock == ECUIO_UNLOCK_ENDED;
         });
         EXPECT_EQ(c.unlock, ECUIO_UNLOCK_UNLOCKED) << "nrc " << int{c.nrc};
-        const std::vector<std::string> all = typed();
+        const std::vector<std::string> all = fake_commands();
         std::string header;
         bool seed_seen = false;
         for (size_t i = 0; i < all.size(); ++i) {
@@ -197,10 +185,9 @@ static void a_key_stays_cut_in_the_log(bool unwritten)
     });
     {
         ecuio_session_t* raw = nullptr;
-        const std::string uri = std::string("elm327://") + kPort +
-                                "?profile=" + name +
-                                "&identify=0&diagnose=0&gap=100";
-        ASSERT_EQ(ecuio_session_create(uri.c_str(), &raw), ECUIO_OK)
+        const std::string u = uri(std::string("?profile=") + name +
+                                  "&identify=0&diagnose=0&gap=100");
+        ASSERT_EQ(ecuio_session_create(u.c_str(), &raw), ECUIO_OK)
             << ecuio_last_error_detail();
         conversation_session::Session s(raw);
         ASSERT_EQ(ecuio_session_security_store(s.get(), store.c_str(), "Car"),

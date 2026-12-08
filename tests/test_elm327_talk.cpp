@@ -5,6 +5,7 @@
 #include "ecuio/internal.h"
 #include "fake_elm327.h"
 #include "sim_security.h" /* core/src */
+#include "test_elm327_support.h"
 
 #include <chrono>
 #include <cstdint>
@@ -24,19 +25,11 @@ constexpr int kTooLong = 2;
 constexpr int kRefusedOffer = 3;
 constexpr int kAnswered = 1;
 
-#ifdef _WIN32
-constexpr char kPort[] = "COM7";
-#else
-constexpr char kPort[] = "/dev/fake-elm327";
-#endif
-
-const std::string kUri = std::string("elm327://") + kPort +
-                         "?profile=uds-generic&did=1E1C&did=1E1D-1E1E"
-                         "&session=03&identify=0&diagnose=0&gap=100";
-const std::string kKeepAlive = std::string("elm327://") + kPort +
-                               "?profile=uds-generic&did=1E1C&session=03"
-                               "&keepalive_ms=500&identify=0&diagnose=0"
-                               "&gap=100";
+const std::string kUri = uri("?profile=uds-generic&did=1E1C&did=1E1D-1E1E"
+                             "&session=03&identify=0&diagnose=0&gap=100");
+const std::string kKeepAlive = uri("?profile=uds-generic&did=1E1C&session=03"
+                                   "&keepalive_ms=500&identify=0&diagnose=0"
+                                   "&gap=100");
 
 const Bytes kRead = {0x22, 0x1E, 0x1C};
 const Bytes kGated = {0x22, 0xD2, 0x10};
@@ -94,22 +87,11 @@ std::string hex_of(const Bytes& b)
     return s;
 }
 
-std::vector<std::string> typed()
-{
-    std::vector<std::string> out;
-    fake_elm327::with([&](fake_elm327::adapter& a) {
-        for (uint32_t i = 0; i < a.commands && i < a.kRecordDepth; ++i) {
-            out.emplace_back(a.recorded[i]);
-        }
-    });
-    return out;
-}
-
 uint32_t typed_exactly(const std::string& command, std::string* header)
 {
     uint32_t n = 0;
     std::string last;
-    for (const std::string& c : typed()) {
+    for (const std::string& c : fake_commands()) {
         if (c.rfind("ATSH", 0) == 0) {
             last = c;
         } else if (c == command) {
@@ -215,9 +197,8 @@ TEST_F(Elm327TalkTest, APortsFailureEndsTheWindow)
 TEST_F(Elm327TalkTest, AFunctionalChannelTakesNoSeed)
 {
     ASSERT_NO_FATAL_FAILURE(
-        start_session(std::string("elm327://") + kPort +
-                      "?profile=uds-generic&did=1E1C&txid=0x7DF&identify=0"
-                      "&diagnose=0&gap=100"));
+        start_session(uri("?profile=uds-generic&did=1E1C&txid=0x7DF&identify=0"
+                          "&diagnose=0&gap=100")));
     Ended e;
     ASSERT_TRUE(talk({0x27, 0x01}, 2, kSeed, &e));
     EXPECT_EQ(e.offer, kRefusedOffer);
@@ -246,7 +227,7 @@ TEST_F(Elm327TalkTest, SevenBytesAreTypedAndEightNever)
     EXPECT_EQ(e.end, 0);
     ASSERT_TRUE(talk(kRead, 3, kPlain, &e));
     EXPECT_EQ(e.end, kAnswered);
-    for (const std::string& c : typed()) {
+    for (const std::string& c : fake_commands()) {
         EXPECT_NE(c.rfind("22D301D302D303D", 0), 0u) << c;
     }
 }
@@ -267,7 +248,7 @@ TEST_F(Elm327TalkTest, NothingOutsideTheCeilingIsTyped)
     EXPECT_EQ(e.offer, kRefusedOffer) << "a key with no seed before it";
     ASSERT_TRUE(talk(kRead, 3, kPlain, &e));
     EXPECT_EQ(e.end, kAnswered) << "the session is none the worse";
-    for (const std::string& c : typed()) {
+    for (const std::string& c : fake_commands()) {
         if (c.rfind("AT", 0) == 0 || c.rfind("ST", 0) == 0) {
             continue;
         }
