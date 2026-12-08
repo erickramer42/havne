@@ -5,6 +5,7 @@
 #include "export_engine.h"
 
 #include "json.h" /* quoted */
+#include "ecuio/recording.h"
 
 #include <cstring>
 
@@ -21,7 +22,8 @@ bool recording_export::values(const std::string& folder, bool write)
         return false;
     }
     std::string why;
-    file_ptr f(files::open_file(folder + "/signals.csv", false, &why));
+    file_ptr f(
+        files::open_file(folder + "/" ECUIO_REC_SIGNALS_FILE, false, &why));
     if (!f) {
         return fail("the folder has no signals.csv");
     }

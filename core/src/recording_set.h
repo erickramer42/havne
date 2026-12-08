@@ -23,6 +23,7 @@
 #include "uri_query.h"
 
 #include "ecuio/profile.h"
+#include "ecuio/recording.h"
 #include "ecuio/signals.h"
 
 #include <algorithm>
@@ -97,8 +98,8 @@ inline header read_header(const std::string& folder)
     namespace rows = ecuio_recording_rows;
     header h;
     std::string why;
-    detail::file_ptr f(
-        ecuio_files::open_file(folder + "/events.log", false, &why));
+    detail::file_ptr f(ecuio_files::open_file(
+        folder + "/" ECUIO_REC_EVENTS_FILE, false, &why));
     if (!f) {
         return h;
     }
@@ -186,7 +187,7 @@ public:
         own_refused_ = false;
         own_why_.clear();
         std::string why;
-        const std::string own = folder + "/signals.json";
+        const std::string own = folder + "/" ECUIO_REC_SIGNAL_SET_FILE;
         detail::file_ptr f(ecuio_files::open_file(own, false, &why));
         if (!f && ecuio_files::exists(own)) {
             own_refused_ = true;

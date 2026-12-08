@@ -29,6 +29,7 @@
 #include "signal_file_build.h" /* a loaded file's bytes */
 
 #include "ecuio/internal.h"
+#include "ecuio/recording.h"
 #include "ecuio/signals.h"
 
 #include <algorithm>
@@ -474,9 +475,9 @@ ecuio_status_t open_files(const ecuio_record_options_t* options,
         r.folder = ecuio_files::absolute(made);
         r.published = r.folder;
 
-        r.frames = open_file(made + "/frames.csv");
-        r.signals = open_file(made + "/signals.csv");
-        r.events = open_file(made + "/events.log");
+        r.frames = open_file(made + "/" ECUIO_REC_FRAMES_FILE);
+        r.signals = open_file(made + "/" ECUIO_REC_SIGNALS_FILE);
+        r.events = open_file(made + "/" ECUIO_REC_EVENTS_FILE);
         if (r.frames == nullptr || r.signals == nullptr ||
             r.events == nullptr) {
             const int e = errno;
@@ -550,8 +551,9 @@ void remove_unfinished(const std::string& made, const bool opened[3]) noexcept
         return;
     }
     try {
-        const char* const kFiles[3] = {"/frames.csv", "/signals.csv",
-                                       "/events.log"};
+        const char* const kFiles[3] = {"/" ECUIO_REC_FRAMES_FILE,
+                                       "/" ECUIO_REC_SIGNALS_FILE,
+                                       "/" ECUIO_REC_EVENTS_FILE};
         for (int k = 0; k < 3; ++k) {
             if (opened[k]) {
                 ecuio_files::remove_file(made + kFiles[k]);

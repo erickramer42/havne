@@ -108,8 +108,8 @@ cli::RecordedSignals recorded_signals(const std::string& folder)
     cli::RecordedSignals recorded;
     std::string head;
     std::string why;
-    if (!read_whole((folder + "/events.log").c_str(), 4u << 20, "events.log",
-                    &head, &why)) {
+    if (!read_whole((folder + "/" ECUIO_REC_EVENTS_FILE).c_str(), 4u << 20,
+                    ECUIO_REC_EVENTS_FILE, &head, &why)) {
         return recorded;
     }
     size_t at = 0;
@@ -167,8 +167,8 @@ int use_recording_signals(const char* uri, std::string* opened)
         return unused("doesn't match its hash");
     }
     ecuio_signal_file_t* file = nullptr;
-    ecuio_status_t st =
-        load_signal_file((folder + "/signals.json").c_str(), &file, &why, true);
+    ecuio_status_t st = load_signal_file(
+        (folder + "/" ECUIO_REC_SIGNAL_SET_FILE).c_str(), &file, &why, true);
     if (st == ECUIO_OK) {
         st = ecuio_profile_register(profile.c_str(),
                                     ecuio_signal_file_set(file), nullptr);
@@ -228,7 +228,7 @@ ecuio_condition_set_t* recording_conditions(const char* uri)
     }
     std::string bytes;
     std::string why;
-    if (!read_whole((folder + "/conditions.json").c_str(),
+    if (!read_whole((folder + "/" ECUIO_REC_CONDITIONS_FILE).c_str(),
                     ECUIO_CONDITION_FILE_MAX_BYTES, "condition file", &bytes,
                     &why)) {
         return unused("doesn't read: " + why);

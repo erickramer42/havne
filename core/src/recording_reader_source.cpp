@@ -6,6 +6,7 @@
 
 #include "recording_reader.h"
 #include "error_detail.h"
+#include "ecuio/recording.h"
 
 #include <algorithm>
 
@@ -82,7 +83,8 @@ bool ecuio_recording::read_signals(ecuio_open_progress_t progress, void* user,
     std::string line;
     bool ended = false;
     bool too_long = false;
-    if (!header_read(lines, line, "signals.csv", rows::kSignalsHeader)) {
+    if (!header_read(lines, line, ECUIO_REC_SIGNALS_FILE,
+                     rows::kSignalsHeader)) {
         return false;
     }
     end_offset = lines.offset();
@@ -283,7 +285,8 @@ bool ecuio_recording::read_frames(ecuio_open_progress_t progress, void* user,
     std::string line;
     bool ended = false;
     bool too_long = false;
-    if (!header_read(lines, line, "frames.csv", ecuio_frames_csv::kHeader)) {
+    if (!header_read(lines, line, ECUIO_REC_FRAMES_FILE,
+                     ecuio_frames_csv::kHeader)) {
         return false;
     }
     end_offset = lines.offset();

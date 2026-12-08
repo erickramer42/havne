@@ -4,6 +4,7 @@
 #include "sessionbridge.h"
 #include "bridgetext.h"
 #include "carryover.h"
+#include "ecuio/recording.h"
 
 #include <QByteArray>
 #include <QDir>
@@ -122,7 +123,7 @@ QString folderOf(ecuio_recorder_t* recorder)
 // Whether frames.csv holds a row past its header
 bool holdsFrames(const QString& folder)
 {
-    QFile frames(QDir(folder).filePath(QStringLiteral("frames.csv")));
+    QFile frames(QDir(folder).filePath(QStringLiteral(ECUIO_REC_FRAMES_FILE)));
     if (!frames.open(QIODevice::ReadOnly)) {
         return false;
     }

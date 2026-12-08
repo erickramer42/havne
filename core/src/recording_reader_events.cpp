@@ -7,6 +7,7 @@
 #include "error_detail.h"
 #include "recording_keys.h"
 #include "sha256.h"
+#include "ecuio/recording.h"
 
 #include <algorithm>
 
@@ -154,7 +155,7 @@ bool ecuio_recording::take_condition(const rows::cond_line& c)
 bool ecuio_recording::read_events(const std::string& folder)
 {
     info.flags |= ECUIO_RECORDING_INFO_NO_SUMMARY;
-    file_ptr f = open_file(folder + "/events.log");
+    file_ptr f = open_file(folder + "/" ECUIO_REC_EVENTS_FILE);
     if (!f) {
         return true;
     }

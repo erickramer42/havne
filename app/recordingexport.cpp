@@ -465,7 +465,8 @@ QString RecordingExport::fileStem(const QString& folder)
 
 bool RecordingExport::holdsValues(const QString& folder)
 {
-    return QFileInfo::exists(folder + QStringLiteral("/signals.csv"));
+    return QFileInfo::exists(folder +
+                             QStringLiteral("/" ECUIO_REC_SIGNALS_FILE));
 }
 
 int RecordingExport::removeStaleCopies(const QString& tempPath,

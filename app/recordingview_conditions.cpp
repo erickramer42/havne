@@ -34,6 +34,7 @@
 #include "ecuio/conditions.h"
 #include "ecuio/core.h"
 #include "ecuio/profile.h"
+#include "ecuio/recording.h"
 
 #include "recording_signals.h" /* cli/: events.log's profile and file lines */
 #include "view_frames.h"       /* cli/: which set decodes the frames */
@@ -58,7 +59,7 @@ namesFromSet(const ecuio_recording_t* reader, const QString& folder)
     if (ecuio_recording_get_conditions(reader, &c) != ECUIO_OK) {
         return out;
     }
-    QFile f(QDir(folder).filePath(QStringLiteral("conditions.json")));
+    QFile f(QDir(folder).filePath(QStringLiteral(ECUIO_REC_CONDITIONS_FILE)));
     if (!f.open(QIODevice::ReadOnly)) {
         return out;
     }

@@ -5,6 +5,7 @@
 #include "export_engine.h"
 
 #include "json.h" /* quoted */
+#include "ecuio/recording.h"
 
 #include <algorithm>
 #include <cmath>
@@ -273,7 +274,8 @@ bool recording_export::wide_walk(const std::string& folder, bool survey,
         return false;
     }
     std::string why;
-    file_ptr f(files::open_file(folder + "/signals.csv", false, &why));
+    file_ptr f(
+        files::open_file(folder + "/" ECUIO_REC_SIGNALS_FILE, false, &why));
     if (!f) {
         return fail("the folder has no signals.csv");
     }

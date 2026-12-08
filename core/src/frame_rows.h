@@ -14,6 +14,7 @@
 #include "frames_csv.h"
 
 #include "ecuio/core.h"
+#include "ecuio/recording.h"
 
 #include <cstdint>
 #include <cstdio>
@@ -36,7 +37,8 @@ public:
     bool open(const std::string& folder)
     {
         std::string why;
-        f_.reset(ecuio_files::open_file(folder + "/frames.csv", false, &why));
+        f_.reset(ecuio_files::open_file(folder + "/" ECUIO_REC_FRAMES_FILE,
+                                        false, &why));
         if (!f_) {
             ecuio_detail_set("the recording's frames.csv can't be opened: %s",
                              why.c_str());

@@ -16,6 +16,7 @@
 
 #include "ecuio/core.h"
 #include "ecuio/internal.h"
+#include "ecuio/recording.h"
 #include "error_detail.h"
 #include "frames_csv.h"
 #include "recording_stretch.h"
@@ -55,11 +56,12 @@ std::string source_frame_flags(const std::string& frames_csv)
     const char* const older = "from an older recording";
     const size_t slash = frames_csv.find_last_of("/\\");
     if (slash == std::string::npos ||
-        frames_csv.compare(slash + 1, std::string::npos, "frames.csv") != 0) {
+        frames_csv.compare(slash + 1, std::string::npos,
+                           ECUIO_REC_FRAMES_FILE) != 0) {
         return older;
     }
     native_path events;
-    if (!events.set(frames_csv.substr(0, slash + 1) + "events.log")) {
+    if (!events.set(frames_csv.substr(0, slash + 1) + ECUIO_REC_EVENTS_FILE)) {
         return older;
     }
     FILE* f = events.open();

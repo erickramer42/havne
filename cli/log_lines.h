@@ -303,8 +303,10 @@ template <typename SizeOf>
 uint64_t recording_bytes(const std::string& folder, SizeOf size_of)
 {
     static const char* const kFiles[] = {
-        "frames.csv",  "signals.csv",  "events.log",     "markers.csv",
-        "latency.csv", "signals.json", "conditions.json"};
+        ECUIO_REC_FRAMES_FILE,    ECUIO_REC_SIGNALS_FILE,
+        ECUIO_REC_EVENTS_FILE,    ECUIO_REC_MARKERS_FILE,
+        ECUIO_REC_LATENCY_FILE,   ECUIO_REC_SIGNAL_SET_FILE,
+        ECUIO_REC_CONDITIONS_FILE};
     uint64_t total = 0;
     for (const char* name : kFiles) {
         total += size_of(folder + "/" + name);

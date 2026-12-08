@@ -15,6 +15,7 @@
 
 #include <cstddef>
 #include <string>
+#include "ecuio/recording.h"
 
 namespace cli {
 
@@ -118,7 +119,8 @@ inline bool replay_folder(const std::string& uri, std::string* folder)
         if (tail == ".csv") {
             const size_t slash = path.find_last_of("/\\");
             if (slash == std::string::npos ||
-                path.compare(slash + 1, std::string::npos, "frames.csv") != 0) {
+                path.compare(slash + 1, std::string::npos,
+                             ECUIO_REC_FRAMES_FILE) != 0) {
                 return false;
             }
             path = path.substr(0, slash);

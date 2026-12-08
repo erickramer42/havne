@@ -62,6 +62,15 @@ typedef struct ecuio_recorder ecuio_recorder_t; /* opaque */
  * in, and nowhere outside one. A condition reads STALE as OFF here, so a signal that
  * stops answering never holds a window open.
  */
+#define ECUIO_REC_FRAMES_FILE     "frames.csv"
+#define ECUIO_REC_SIGNALS_FILE    "signals.csv"
+#define ECUIO_REC_EVENTS_FILE     "events.log"
+#define ECUIO_REC_MARKERS_FILE    "markers.csv"
+#define ECUIO_REC_LATENCY_FILE    "latency.csv"
+#define ECUIO_REC_SIGNAL_SET_FILE "signals.json"
+#define ECUIO_REC_CONDITIONS_FILE "conditions.json"
+#define ECUIO_REC_MASKS_FILE      "masks.txt"
+
 #define ECUIO_RECORD_ARMED 0x1u
 
 /* Options for ecuio_recorder_open. Pointers last (as ecuio_value_t has

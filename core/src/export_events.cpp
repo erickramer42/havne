@@ -3,6 +3,7 @@
 //          ExportCancelTest, ConditionRecordingTest (test_core)
 
 #include "export_engine.h"
+#include "ecuio/recording.h"
 
 #include <cmath>
 #include <cstring>
@@ -32,7 +33,8 @@ bool recording_export::plan_events(const std::string& folder)
         return false;
     }
     std::string why;
-    file_ptr f(files::open_file(folder + "/events.log", false, &why));
+    file_ptr f(
+        files::open_file(folder + "/" ECUIO_REC_EVENTS_FILE, false, &why));
     if (!f) {
         return true;
     }

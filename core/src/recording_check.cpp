@@ -83,7 +83,7 @@ void read_events(const std::string& folder, bool* complete,
 {
     *complete = false;
     *min_sweep_us = 0;
-    file_ptr f = open_file(folder + "/events.log");
+    file_ptr f = open_file(folder + "/" ECUIO_REC_EVENTS_FILE);
     if (f == nullptr) {
         return;
     }
@@ -183,7 +183,7 @@ ecuio_status_t run(const std::string& folder,
                    ecuio_check_finding_callback_t finding, void* user,
                    ecuio_check_summary_t* out)
 {
-    file_ptr f = open_file(folder + "/frames.csv");
+    file_ptr f = open_file(folder + "/" ECUIO_REC_FRAMES_FILE);
     if (f == nullptr) {
         ecuio_detail_set("the folder has no frames.csv");
         return ECUIO_ERR_LOAD_FAILED;

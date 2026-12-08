@@ -688,7 +688,9 @@ void write_recording(Output& out, const char* state, const char* key,
 // files, empty, so it goes as the app's goes and no list shows it
 void remove_unattached(const std::string& folder)
 {
-    for (const char* file : {"/frames.csv", "/signals.csv", "/events.log"}) {
+    for (const char* file :
+         {"/" ECUIO_REC_FRAMES_FILE, "/" ECUIO_REC_SIGNALS_FILE,
+          "/" ECUIO_REC_EVENTS_FILE}) {
         cli::remove_file(folder + file);
     }
 #ifdef _WIN32

@@ -54,7 +54,7 @@ constexpr uint32_t kTextValues = ECUIO_EXPORT_LEFT_OUT_TEXT_VALUES;
 constexpr uint32_t kVinShaped = ECUIO_EXPORT_LEFT_OUT_VIN_SHAPED;
 constexpr uint32_t kVinMasked = ECUIO_EXPORT_LEFT_OUT_VIN_MASKED;
 /* A folder copy's note on its masks, beside the files it explains */
-constexpr const char* kMaskNoteName = "masks.txt";
+constexpr const char* kMaskNoteName = ECUIO_REC_MASKS_FILE;
 constexpr const char* kUtf8Bom = "\xEF\xBB\xBF"; /* the user CSVs start with one */
 /* The wide CSV's silence (ADR-0056): a column with no sample
  * for this long, or 3x its usual interval if longer, leaves the rule */

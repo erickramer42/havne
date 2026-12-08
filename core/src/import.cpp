@@ -373,7 +373,7 @@ bool place_events(const std::string& partial, const std::string& out,
 {
     std::string why;
     std::unique_ptr<FILE, file_closer> events(
-        files::open_file(partial + "/events.log", true, &why));
+        files::open_file(partial + "/" ECUIO_REC_EVENTS_FILE, true, &why));
     if (!events) {
         return fail("events.log can't be written: %s", why);
     }
@@ -430,7 +430,7 @@ bool import_candump(const ecuio_import_options_t& o, const std::string& out,
     const std::string partial = *made;
     {
         std::unique_ptr<FILE, file_closer> frames(
-            files::open_file(partial + "/frames.csv", true, &why));
+            files::open_file(partial + "/" ECUIO_REC_FRAMES_FILE, true, &why));
         if (!frames) {
             return fail("frames.csv can't be written: %s", why);
         }
@@ -627,7 +627,7 @@ bool import_csv(const ecuio_import_options_t& o, const std::string& out,
     csv::outcome second;
     {
         std::unique_ptr<FILE, file_closer> sig(
-            files::open_file(partial + "/signals.csv", true, &why));
+            files::open_file(partial + "/" ECUIO_REC_SIGNALS_FILE, true, &why));
         if (!sig) {
             return fail("signals.csv can't be written: %s", why);
         }
@@ -726,9 +726,9 @@ ecuio_import_with(const ecuio_import_options_t* options, ecuio_cancel_t cancel,
                 return;
             }
             try {
-                files::remove_file(made + "/frames.csv");
-                files::remove_file(made + "/signals.csv");
-                files::remove_file(made + "/events.log");
+                files::remove_file(made + "/" ECUIO_REC_FRAMES_FILE);
+                files::remove_file(made + "/" ECUIO_REC_SIGNALS_FILE);
+                files::remove_file(made + "/" ECUIO_REC_EVENTS_FILE);
                 files::remove_folder(made);
             } catch (...) { // NOLINT(bugprone-empty-catch): out of memory
                             // again while unwinding; the partial stays

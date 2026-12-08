@@ -4,6 +4,7 @@
 #include "sessionbridge.h"
 #include "bridgetext.h"
 #include "uri_scheme.h" /* cli/: core's scheme table */
+#include "ecuio/recording.h"
 
 #include <QByteArray>
 #include <QRandomGenerator>
@@ -116,7 +117,7 @@ QString SessionBridge::uriLabelFor(const QString& uri)
         }
         qsizetype sep = lastSep(selector);
         if (sep > 0 &&
-            selector.mid(sep + 1).compare(QStringLiteral("frames.csv"),
+            selector.mid(sep + 1).compare(QStringLiteral(ECUIO_REC_FRAMES_FILE),
                                           Qt::CaseInsensitive) == 0) {
             sep = lastSep(selector.left(sep));
         }
