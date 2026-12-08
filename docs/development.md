@@ -136,7 +136,7 @@ Where several worktrees share a machine, run `scripts/verify-turn.sh` in
 place of `verify.sh` (same flags): builds take one slot and test runs one
 machine-wide lock, because parallel Windows test runs failed to start their
 programs (0xc0000142). `scripts/linux-turn.sh` runs a branch's scoped tests on
-a Linux host over SSH. `scripts/known-flakes.txt` lists quarantined cases.
+a Linux host over SSH. `scripts/known-flakes.txt` lists quarantined cases, one `<test name> <YYYY-MM-DD>` per line; the date is the waiver's expiry, at most 7 days ahead, and `scripts/ctest_retry.sh` fails once it has passed.
 
 - Run `git diff --cached --check` before committing after a merge or stash pop, because committed conflict markers fail every build that compiles the file while the Qt-free jobs stay green.
 - Check every PID and DID def against a public J1979 or vendor table, never memory, because the def, the fake's reply and the decode test share one mistake and stay green.

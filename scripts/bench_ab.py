@@ -131,19 +131,39 @@ def usage():
     sys.exit(2)
 
 
+def worse(name, ma, mb, pct):
+    if not ma:
+        return False
+    lower_better = bool(re.search(r"(^|[ ,])ms\b|ns a frame", name))
+    change = (mb - ma) / ma * 100 if lower_better else (ma - mb) / ma * 100
+    return change > pct
+
+
+def selftest():
+    assert worse("p99, ms", 10, 10.6, 5) and not worse("p99, ms", 10, 10.4, 5)
+    assert worse("x requests/s", 100, 94, 5) and not worse("x requests/s", 100, 96, 5)
+    assert not worse("x requests/s", 100, 150, 5) and not worse("a, ns a frame", 10, 5, 5)
+    print("bench_ab selftest: ok")
+
+
 def main():
+    if sys.argv[1:] == ["selftest"]:
+        return selftest()
     n = 5
+    fail_over = None
     b_args = []
     args = []
     given = sys.argv[1:]
     i = 0
     # The flags go before, between or after the trees and the kind
     while i < len(given):
-        if given[i] in ("-n", "--b-args"):
+        if given[i] in ("-n", "--b-args", "--fail-over"):
             if i + 1 >= len(given):
                 usage()
             if given[i] == "-n":
                 n = int(given[i + 1])
+            elif given[i] == "--fail-over":
+                fail_over = float(given[i + 1])
             else:
                 b_args = shlex.split(given[i + 1])
             i += 2
@@ -190,17 +210,22 @@ def main():
     print(f"\nA = {trees[0]}\nB = {trees[1]}{b_named}\n{n} runs each, alternated; raw output in {out_dir}\n")
     print(f"| Figure | A median (lowest to highest) | B median (lowest to highest) | B / A |")
     print("|---|---|---|---|")
+    regressed = []
     for k in figures[0]:
         a, b = figures[0][k], figures[1].get(k, [])
         if not b:
             continue
         ma, mb = statistics.median(a), statistics.median(b)
         ratio = f"{mb / ma:.2f}" if ma else "-"
+        if fail_over is not None and worse(k, ma, mb, fail_over):
+            regressed.append(k)
         print(f"| {k} | {ma:g} ({min(a):g} to {max(a):g}) | {mb:g} ({min(b):g} to {max(b):g}) | {ratio} |")
     for k, b in figures[1].items():
         if k not in figures[0]:
             mb = statistics.median(b)
             print(f"| {k} | - | {mb:g} ({min(b):g} to {max(b):g}) | - |")
+    if regressed:
+        sys.exit(f"bench_ab: B is worse than A by over {fail_over:g} %: " + "; ".join(regressed))
 
 
 if __name__ == "__main__":
