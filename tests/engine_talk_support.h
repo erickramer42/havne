@@ -9,6 +9,7 @@
 #include "../core/src/sim_security.h"
 #include "../core/src/tier2_ceiling.h"
 #include "ecuio/signal_sets.h"
+#include "sim_key.h"
 
 #include <cstring>
 #include <functional>
@@ -18,6 +19,7 @@
 
 namespace engine_talk_test {
 using Bytes = std::vector<uint8_t>;
+using ::key_for;
 constexpr int64_t kMs = 1000;
 constexpr int64_t kWindow = 1000 * kMs;
 
@@ -270,15 +272,6 @@ inline void seeded(ecuio_request_engine* e, Ecu* ecu, int64_t* now,
     ASSERT_EQ(ecu->security.seed_out, level);
     ASSERT_TRUE(ecuio_key_window_open(e->chans[0].key, *now));
     ecu->heard.clear();
-}
-
-inline Bytes key_for(uint8_t level)
-{
-    const ecuio_sim_security_level* l = ecuio_sim_security_find(level);
-    Bytes req = {0x27, static_cast<uint8_t>(level + 1)};
-    req.resize(2u + l->bytes);
-    ecuio_sim_security_key(l->seed, l->bytes, req.data() + 2);
-    return req;
 }
 
 inline Bytes long_read()

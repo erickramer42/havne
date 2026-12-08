@@ -4,6 +4,7 @@
 #include "ecuio/sim.h"
 #include "fake_ecus.h"
 #include "sim_ecu.h"
+#include "sim_key.h"
 #include "sim_security.h"
 
 #include <gtest/gtest.h>
@@ -31,15 +32,6 @@ struct Ecu {
             ecuio_sim_security_answer(s, extended, kDelay, now, req.data(),
                                       static_cast<uint32_t>(req.size()), out);
         return Bytes(out, out + n);
-    }
-
-    static Bytes key_for(uint8_t level)
-    {
-        const ecuio_sim_security_level* l = ecuio_sim_security_find(level);
-        Bytes req = {0x27, static_cast<uint8_t>(level + 1)};
-        req.resize(2u + l->bytes);
-        ecuio_sim_security_key(l->seed, l->bytes, req.data() + 2);
-        return req;
     }
 
     static Bytes wrong_key_for(uint8_t level)
@@ -92,13 +84,13 @@ CASE_ROWS(header_judges, Ecu);
 CASE_ROW(header_judges, a_seed_for_a_level_already_unlocked_is_all_zeroes, e)
 {
     e.ask({0x27, 0x01});
-    e.ask(Ecu::key_for(0x01));
+    e.ask(key_for(0x01));
     EXPECT_EQ(e.ask({0x27, 0x01}), (Bytes{0x67, 0x01, 0, 0, 0, 0}));
     EXPECT_EQ(e.s.seed_out, 0) << "no key is owed for a zero seed";
     EXPECT_EQ(e.ask({0x27, 0x03})[2], 0x11);
     EXPECT_EQ(e.s.seed_out, 0x03);
     EXPECT_EQ(e.ask({0x27, 0x01}), (Bytes{0x67, 0x01, 0, 0, 0, 0}));
-    EXPECT_EQ(e.ask(Ecu::key_for(0x03)), kNrc24);
+    EXPECT_EQ(e.ask(key_for(0x03)), kNrc24);
     EXPECT_EQ(e.s.unlocked, 0x01);
     EXPECT_EQ(e.s.wrong, 0);
 }
@@ -116,30 +108,29 @@ CASE_ROW(header_judges, each_refusal_comes_in_its_order, e)
     for (const unsigned sub : {0x00u, 0x05u, 0x06u, 0x7Fu, 0x81u, 0xFFu}) {
         EXPECT_EQ(e.ask({0x27, static_cast<uint8_t>(sub)}), kNrc12) << sub;
     }
-    EXPECT_EQ(e.ask(Ecu::key_for(0x01)), kNrc24) << "a key with no seed out";
+    EXPECT_EQ(e.ask(key_for(0x01)), kNrc24) << "a key with no seed out";
     EXPECT_EQ(e.ask({0x27, 0x02}), kNrc24)
         << "the sequence is judged before the key's length";
     EXPECT_EQ(e.ask({0x27, 0x01, 0x00}), kNrc13) << "a seed request too long";
     EXPECT_EQ(e.s.seed_out, 0);
     e.ask({0x27, 0x01});
-    EXPECT_EQ(e.ask(Ecu::key_for(0x03)), kNrc24)
-        << "another level's seed is out";
-    Bytes shorter = Ecu::key_for(0x01);
+    EXPECT_EQ(e.ask(key_for(0x03)), kNrc24) << "another level's seed is out";
+    Bytes shorter = key_for(0x01);
     shorter.pop_back();
     EXPECT_EQ(e.ask(shorter), kNrc13);
-    Bytes longer = Ecu::key_for(0x01);
+    Bytes longer = key_for(0x01);
     longer.push_back(0);
     EXPECT_EQ(e.ask(longer), kNrc13);
     EXPECT_EQ(e.s.seed_out, 0x01) << "a key of the wrong length spends no seed";
     EXPECT_EQ(e.s.wrong, 0);
-    EXPECT_EQ(e.ask(Ecu::key_for(0x01)), (Bytes{0x67, 0x02}));
+    EXPECT_EQ(e.ask(key_for(0x01)), (Bytes{0x67, 0x02}));
 }
 
 CASE_ROW(header_judges, a_key_is_asked_for_once, e)
 {
     e.ask({0x27, 0x01});
     EXPECT_EQ(e.ask(Ecu::wrong_key_for(0x01)), kNrc35);
-    EXPECT_EQ(e.ask(Ecu::key_for(0x01)), kNrc24)
+    EXPECT_EQ(e.ask(key_for(0x01)), kNrc24)
         << "the right key after a wrong one needs a new seed";
     EXPECT_EQ(e.s.unlocked, 0);
     EXPECT_EQ(e.s.wrong, 1);
@@ -148,7 +139,7 @@ CASE_ROW(header_judges, a_key_is_asked_for_once, e)
 CASE_ROW(key_seed, a_key_wrong_in_any_one_byte_is_refused, no_fixture)
 {
     for (const uint8_t level : {uint8_t{0x01}, uint8_t{0x03}}) {
-        const Bytes right = Ecu::key_for(level);
+        const Bytes right = key_for(level);
         for (size_t i = 2; i < right.size(); ++i) {
             Ecu e;
             e.ask({0x27, level});
@@ -176,14 +167,14 @@ CASE_ROW(header_judges,
     EXPECT_EQ(e.ask(Ecu::wrong_key_for(0x01)), kNrc36);
     EXPECT_EQ(e.s.delay_until_us, e.now + kDelay);
     EXPECT_EQ(e.ask({0x27, 0x01}), kNrc37);
-    EXPECT_EQ(e.ask(Ecu::key_for(0x01)), kNrc37);
+    EXPECT_EQ(e.ask(key_for(0x01)), kNrc37);
     EXPECT_EQ(e.ask({0x27, 0x03}), kNrc37);
     e.now += kDelay - 1;
     EXPECT_EQ(e.ask({0x27, 0x01}), kNrc37) << "a microsecond short";
     EXPECT_EQ(e.ask({0x27, 0x05}), kNrc12);
     e.now += 1;
     EXPECT_EQ(e.ask({0x27, 0x01}).size(), 6u) << "the delay has passed";
-    EXPECT_EQ(e.ask(Ecu::key_for(0x01)), (Bytes{0x67, 0x02}));
+    EXPECT_EQ(e.ask(key_for(0x01)), (Bytes{0x67, 0x02}));
     EXPECT_EQ(e.s.wrong, 0) << "a right key zeroes the count";
 }
 
@@ -203,7 +194,7 @@ CASE_ROW(header_judges,
     e.ask({0x27, 0x01});
     e.ask(Ecu::wrong_key_for(0x01));
     e.ask({0x27, 0x01});
-    e.ask(Ecu::key_for(0x01));
+    e.ask(key_for(0x01));
     e.ask({0x27, 0x03});
     e.ask(Ecu::wrong_key_for(0x03));
     e.ask({0x27, 0x03});
@@ -215,7 +206,7 @@ CASE_ROW(header_judges,
     EXPECT_EQ(e.s.seed_out, 0);
     EXPECT_EQ(e.s.wrong, 1);
     EXPECT_EQ(e.did(), (Bytes{0x7F, 0x22, 0x33}));
-    EXPECT_EQ(e.ask(Ecu::key_for(0x03)), kNrc24);
+    EXPECT_EQ(e.ask(key_for(0x03)), kNrc24);
 }
 
 struct Node {
@@ -247,7 +238,7 @@ struct Node {
     void unlock()
     {
         ask({0x27, 0x01});
-        EXPECT_EQ(ask(Ecu::key_for(0x01)), (Bytes{0x67, 0x02}));
+        EXPECT_EQ(ask(key_for(0x01)), (Bytes{0x67, 0x02}));
     }
 };
 
@@ -261,7 +252,7 @@ CASE_ROW(header_judges, a_strict_ecu_wants_its_key_straight_after_its_seed, e)
 {
     e.ask({0x27, 0x01});
     ecuio_sim_security_between(e.s);
-    EXPECT_EQ(e.ask(Ecu::key_for(0x01)), (Bytes{0x67, 0x02}))
+    EXPECT_EQ(e.ask(key_for(0x01)), (Bytes{0x67, 0x02}))
         << "not strict: the seed stands";
 
     Ecu strict;
@@ -270,11 +261,11 @@ CASE_ROW(header_judges, a_strict_ecu_wants_its_key_straight_after_its_seed, e)
     ASSERT_EQ(strict.s.seed_out, 0x01);
     ecuio_sim_security_between(strict.s);
     EXPECT_EQ(strict.s.seed_out, 0);
-    EXPECT_EQ(strict.ask(Ecu::key_for(0x01)), kNrc24);
+    EXPECT_EQ(strict.ask(key_for(0x01)), kNrc24);
     EXPECT_EQ(strict.s.wrong, 0) << "a sequence error is no wrong key";
     EXPECT_EQ(strict.s.unlocked, 0);
     strict.ask({0x27, 0x01});
-    EXPECT_EQ(strict.ask(Ecu::key_for(0x01)), (Bytes{0x67, 0x02}))
+    EXPECT_EQ(strict.ask(key_for(0x01)), (Bytes{0x67, 0x02}))
         << "straight after its seed";
     ecuio_sim_security_between(strict.s);
     EXPECT_EQ(strict.s.unlocked, 0x01) << "an unlock isn't a seed out";
@@ -288,12 +279,12 @@ CASE_ROW(header_judges, a_strict_ecu_wants_its_key_straight_after_its_seed, e)
         n.ask({0x10, 0x03});
         n.ask({0x27, 0x01});
         n.ask(between);
-        EXPECT_EQ(n.ask(Ecu::key_for(0x01)), kNrc24) << int{between[0]};
+        EXPECT_EQ(n.ask(key_for(0x01)), kNrc24) << int{between[0]};
         Node easy;
         easy.ask({0x10, 0x03});
         easy.ask({0x27, 0x01});
         easy.ask(between);
-        EXPECT_EQ(easy.ask(Ecu::key_for(0x01)), (Bytes{0x67, 0x02}))
+        EXPECT_EQ(easy.ask(key_for(0x01)), (Bytes{0x67, 0x02}))
             << int{between[0]};
     }
     Node n;
@@ -301,7 +292,7 @@ CASE_ROW(header_judges, a_strict_ecu_wants_its_key_straight_after_its_seed, e)
     n.ask({0x10, 0x03});
     n.ask({0x27, 0x03});
     n.ask({0x27, 0x01});
-    EXPECT_EQ(n.ask(Ecu::key_for(0x01)), (Bytes{0x67, 0x02}));
+    EXPECT_EQ(n.ask(key_for(0x01)), (Bytes{0x67, 0x02}));
 }
 
 TEST(SimSecurityTest, TheHeaderJudgesEachSeedKeyAndCount)
@@ -359,7 +350,7 @@ CASE_ROW(session_entered, a27_keeps_the_session_as_any_request_does, n)
     n.now += ECUIO_SIM_S3_US - 1;
     EXPECT_EQ(n.ask({0x27, 0x01}).size(), 6u);
     n.now += ECUIO_SIM_S3_US - 1;
-    EXPECT_EQ(n.ask(Ecu::key_for(0x01)), (Bytes{0x67, 0x02}))
+    EXPECT_EQ(n.ask(key_for(0x01)), (Bytes{0x67, 0x02}))
         << "S3 runs from the seed's request";
 }
 
@@ -439,20 +430,20 @@ CASE_ROW(unbound_sim, a_sim_is_made_strict_by_its_test_switch, no_fixture)
     EXPECT_EQ(u.ask(0x7E0, {0x10, 0x03}), kEntered);
     u.ask(0x7E0, {0x27, 0x01});
     EXPECT_EQ(u.ask(0x7E0, {0x3E, 0x00}), (Bytes{0x7E, 0x00}));
-    EXPECT_EQ(u.ask(0x7E0, Ecu::key_for(0x01)), (Bytes{0x67, 0x02}))
+    EXPECT_EQ(u.ask(0x7E0, key_for(0x01)), (Bytes{0x67, 0x02}))
         << "off by default";
 
     ecuio_sim_test_set_strict(u.sim, 1);
     EXPECT_EQ(u.ask(0x7E0, {0x10, 0x03}), kEntered);
     u.ask(0x7E0, {0x27, 0x01});
     EXPECT_EQ(u.ask(0x7E0, {0x3E, 0x00}), (Bytes{0x7E, 0x00}));
-    EXPECT_EQ(u.ask(0x7E0, Ecu::key_for(0x01)), kNrc24);
+    EXPECT_EQ(u.ask(0x7E0, key_for(0x01)), kNrc24);
     u.ask(0x7E0, {0x27, 0x01});
     (void)u.ask(0x7DF, {0x01, 0x0C});
-    EXPECT_EQ(u.ask(0x7E0, Ecu::key_for(0x01)), kNrc24)
+    EXPECT_EQ(u.ask(0x7E0, key_for(0x01)), kNrc24)
         << "a functional request spends the seed too";
     u.ask(0x7E0, {0x27, 0x01});
-    EXPECT_EQ(u.ask(0x7E0, Ecu::key_for(0x01)), (Bytes{0x67, 0x02}));
+    EXPECT_EQ(u.ask(0x7E0, key_for(0x01)), (Bytes{0x67, 0x02}));
     EXPECT_EQ(u.ask(0x7E0, kD210), kD210Data);
 
     ecuio_sim_test_set_strict(u.sim, 0);
@@ -460,7 +451,7 @@ CASE_ROW(unbound_sim, a_sim_is_made_strict_by_its_test_switch, no_fixture)
     u.ask(0x7E0, {0x27, 0x01});
     EXPECT_EQ(u.ask(0x7E0, kD210), kDenied);
     (void)u.ask(0x7DF, {0x01, 0x0C});
-    EXPECT_EQ(u.ask(0x7E0, Ecu::key_for(0x01)), (Bytes{0x67, 0x02}))
+    EXPECT_EQ(u.ask(0x7E0, key_for(0x01)), (Bytes{0x67, 0x02}))
         << "and off again";
 }
 
@@ -506,26 +497,26 @@ CASE_ROW(engine_ecu, the_engine_ecu_unlocks_in_its_session_by_its_reply_id,
     EXPECT_EQ(ask(0x7E8, kD210), kDenied);
     EXPECT_EQ(ask(0x7E8, {0x27, 0x01}),
               (Bytes{0x67, 0x01, 0x5A, 0x17, 0xC3, 0x08}));
-    EXPECT_EQ(ask(0x7E9, Ecu::key_for(0x01)), kNrc24)
+    EXPECT_EQ(ask(0x7E9, key_for(0x01)), kNrc24)
         << "the seed is out on the other ECU";
-    EXPECT_EQ(ask(0x7E8, Ecu::key_for(0x01)), (Bytes{0x67, 0x02}));
+    EXPECT_EQ(ask(0x7E8, key_for(0x01)), (Bytes{0x67, 0x02}));
     EXPECT_EQ(ask(0x7E8, kD210), kD210Data);
     EXPECT_EQ(ask(0x7E9, kD210), kDenied) << "the unlock is the ECU's own";
     EXPECT_EQ(ask(0x7E8, {0x22, 0xD2, 0x00}),
               (Bytes{0x62, 0xD2, 0x00, 0x1A, 0x2C}));
 
     ASSERT_EQ(ask(0x7E8, {0x27, 0x03}).size(), 18u);
-    EXPECT_EQ(ask(0x7E8, Ecu::key_for(0x03)), (Bytes{0x67, 0x04}));
+    EXPECT_EQ(ask(0x7E8, key_for(0x03)), (Bytes{0x67, 0x04}));
 
     EXPECT_EQ(ask(0x7E8, {0x10, 0x03}), kEntered);
     EXPECT_EQ(ask(0x7E8, kD210), kDenied) << "the session entered anew";
     ask(0x7E8, {0x27, 0x01});
-    ask(0x7E8, Ecu::key_for(0x01));
+    ask(0x7E8, key_for(0x01));
     ask(0x7E8, {0x10, 0x01});
     ask(0x7E8, {0x10, 0x03});
     EXPECT_EQ(ask(0x7E8, kD210), kDenied) << "left and entered";
     ask(0x7E8, {0x27, 0x01});
-    ask(0x7E8, Ecu::key_for(0x01));
+    ask(0x7E8, key_for(0x01));
     fake_ecu::reset_security();
     EXPECT_EQ(ask(0x7E8, kD210), kDenied) << "reset_security locks every ECU";
 }
@@ -536,7 +527,7 @@ CASE_ROW(engine_ecu, the_strict_knob_spends_a_seed_on_any_request_between,
     ask(0x7E8, {0x10, 0x03});
     ask(0x7E8, {0x27, 0x01});
     ask(0x7E8, {0x3E, 0x00});
-    EXPECT_EQ(ask(0x7E8, Ecu::key_for(0x01)), (Bytes{0x67, 0x02}))
+    EXPECT_EQ(ask(0x7E8, key_for(0x01)), (Bytes{0x67, 0x02}))
         << "off by default";
 
     fake_ecu::security_strict() = true;
@@ -545,12 +536,12 @@ CASE_ROW(engine_ecu, the_strict_knob_spends_a_seed_on_any_request_between,
                                  Bytes{0x01, 0x0C}, kD210}) {
         ask(0x7E8, {0x27, 0x01});
         ask(0x7E8, between);
-        EXPECT_EQ(ask(0x7E8, Ecu::key_for(0x01)), kNrc24) << int{between[0]};
+        EXPECT_EQ(ask(0x7E8, key_for(0x01)), kNrc24) << int{between[0]};
     }
     ask(0x7E8, {0x27, 0x01});
     ask(0x7E9, {0x3E, 0x00});
     ask(0x7E8, {0x27, 0x01});
-    EXPECT_EQ(ask(0x7E8, Ecu::key_for(0x01)), (Bytes{0x67, 0x02}));
+    EXPECT_EQ(ask(0x7E8, key_for(0x01)), (Bytes{0x67, 0x02}));
     EXPECT_EQ(ask(0x7E8, kD210), kD210Data);
 }
 
@@ -587,7 +578,7 @@ CASE_ROW(engine_ecu, the_lockouts_delay_is_the_knobs, fixture)
     }
     ASSERT_EQ(got.size(), 6u) << "the delay ended inside the case's bound";
     EXPECT_GE(clock::now() - before, std::chrono::milliseconds(300));
-    EXPECT_EQ(ask(0x7E8, Ecu::key_for(0x01)), (Bytes{0x67, 0x02}));
+    EXPECT_EQ(ask(0x7E8, key_for(0x01)), (Bytes{0x67, 0x02}));
 }
 
 TEST(FakeSecurityTest, TheEngineEcuUnlocksInItsSessionByItsReplyId)

@@ -16,6 +16,7 @@
 
 #include "j2534_backend_fixture.h"
 #include "sim_security.h"
+#include "sim_key.h"
 
 namespace {
 using Bytes = std::vector<uint8_t>;
@@ -76,15 +77,6 @@ struct Ended {
     int end = 0;
     uint8_t nrc = 0;
 };
-
-Bytes key_for(uint8_t level)
-{
-    const ecuio_sim_security_level* l = ecuio_sim_security_find(level);
-    Bytes req = {0x27, static_cast<uint8_t>(level + 1)};
-    req.resize(2u + l->bytes);
-    ecuio_sim_security_key(l->seed, l->bytes, req.data() + 2);
-    return req;
-}
 
 Bytes seed_of(uint8_t level)
 {

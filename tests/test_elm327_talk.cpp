@@ -4,6 +4,7 @@
 #include "ecuio/core.h"
 #include "ecuio/internal.h"
 #include "fake_elm327.h"
+#include "sim_key.h"
 #include "sim_security.h" /* core/src */
 #include "test_elm327_support.h"
 
@@ -66,15 +67,6 @@ struct Replies {
         return false;
     }
 };
-
-Bytes key_for(uint8_t level)
-{
-    const ecuio_sim_security_level* l = ecuio_sim_security_find(level);
-    Bytes req = {0x27, static_cast<uint8_t>(level + 1)};
-    req.resize(2u + l->bytes);
-    ecuio_sim_security_key(l->seed, l->bytes, req.data() + 2);
-    return req;
-}
 
 std::string hex_of(const Bytes& b)
 {
