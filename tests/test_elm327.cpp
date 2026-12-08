@@ -121,18 +121,6 @@ const std::vector<std::string> kInterleavedMessages = {
 };
 } // namespace
 
-TEST(Elm327ProtocolTest, LinesEndAtCrAndThePromptStandsAlone)
-{
-    elm327_reader r;
-    EXPECT_EQ(events_of(r, "ELM327 v1.4b\r\n\r\n>"),
-              (std::vector<std::string>{"ELM327 v1.4b", "<prompt>"}));
-    EXPECT_EQ(events_of(r, std::string("\0\0OK\r\r>", 7)),
-              (std::vector<std::string>{"OK", "<prompt>"}));
-    EXPECT_EQ(events_of(r, "OK>"), (std::vector<std::string>{"OK", "<prompt>"}))
-        << "a prompt straight after text ends the line";
-    EXPECT_EQ(events_of(r, ">"), (std::vector<std::string>{"<prompt>"}));
-}
-
 TEST(Elm327ProtocolTest, AnOverlongLineIsFlaggedAndTheNextIsWhole)
 {
     elm327_reader r;

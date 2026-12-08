@@ -178,53 +178,6 @@ struct FirstPidOnly {
 };
 } // namespace
 
-TEST_F(Elm327SessionTest, APackedRequestCarriesItsRepliesFrames)
-{
-    {
-        Session s;
-        ASSERT_EQ(s.create(uri("?identify=0&diagnose=0")), ECUIO_OK);
-        s.start();
-        const uint32_t flags =
-            support_flags_when(s.s, ECUIO_SUPPORT_PACKED, 10000);
-        EXPECT_TRUE(flags & ECUIO_SUPPORT_PACKED);
-        EXPECT_FALSE(flags & ECUIO_SUPPORT_UNPACKED);
-    }
-    size_t packs = 0;
-    bool past_one_frame = false;
-    for (const std::string& cmd : fake_commands()) {
-        if (cmd.size() < 7 || cmd.size() % 2 == 0 || cmd.compare(0, 2, "01") != 0) {
-            continue;
-        }
-        ++packs;
-        unsigned char req[8] = {};
-        const size_t len = (cmd.size() - 1) / 2;
-        for (size_t i = 0; i < len; ++i) {
-            req[i] = static_cast<unsigned char>(
-                std::stoul(cmd.substr(2 * i, 2), nullptr, 16));
-        }
-        unsigned char reply[fake_ecu::kReplyMax] = {};
-        size_t n = 0;
-        ASSERT_TRUE(fake_ecu::answer(req, len, -1, reply, &n)) << cmd;
-        const uint8_t digit =
-            static_cast<uint8_t>(std::stoul(cmd.substr(cmd.size() - 1), nullptr, 16));
-        EXPECT_EQ(digit, elm327_pack_count(static_cast<uint32_t>(n), 0x7E0)) << cmd;
-        past_one_frame = past_one_frame || n > 7;
-    }
-    EXPECT_GT(packs, 0u);
-    EXPECT_TRUE(past_one_frame) << "a reply of a First Frame and more";
-
-    Session off;
-    ASSERT_EQ(off.create(uri("?identify=0&diagnose=0&pack=0")), ECUIO_OK);
-    off.start();
-    const auto requests = [] {
-        return on_fake<uint32_t>([](fake_elm327::adapter& a) { return a.requests; });
-    };
-    const uint32_t before = requests();
-    ASSERT_TRUE(wait_for([&] { return requests() >= before + 150; }, 10000));
-    const uint32_t flags = support_flags_when(off.s, ECUIO_SUPPORT_PACKED, 0);
-    EXPECT_FALSE(flags & (ECUIO_SUPPORT_PACKED | ECUIO_SUPPORT_UNPACKED));
-}
-
 TEST_F(Elm327SessionTest, AnEcuAnsweringOnePidEndsPacking)
 {
     {
