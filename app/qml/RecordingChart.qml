@@ -75,7 +75,7 @@ Rectangle {
                                                    : qsTr("No signals plotted; tick a row to plot it")
         fetch: function(widthPx) { return root.host.seriesPart.series(widthPx) }
         layoutOpts: ({
-            gapMs: Theme.staleMs, minSpanUnits: 20, format: root.host.formatPart.valueText,
+            gapMs: Theme.staleMs, minSpanUnits: 20, format: NumberText.valueText,
             span: { t0: root.host.viewT0, t1: root.host.viewT1 }, absolute: true,
             caption: root.host.formatPart.captionOf,
             tags: root.host.cursorsPart.cursorTags(),

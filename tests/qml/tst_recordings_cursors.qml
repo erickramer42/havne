@@ -60,7 +60,7 @@ RecordingsKit {
         compare(find(page, "cursorTime").text, "At 5.0 s")
         const at = page.readout[0]
         verify(at.atMs >= 0 && at.atMs <= 5000, "the sample in force: " + at.atMs)
-        compare(find(row, "cursorValue").text, page.formatPart.valueText(Number(at.text), 0, "rpm"))
+        compare(find(row, "cursorValue").text, NumberText.valueText(Number(at.text), 0, "rpm"))
         compare(page.seriesPart.series(400)[0].labelValue, Number(at.text), "the label shows it too")
     }
 

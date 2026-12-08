@@ -105,10 +105,10 @@ TestCase {
         verify(cycle.every(s => s === "Done"), cycle.join(", "))
         compare(find(card, "freezeLabel").text, "Stored by P0301 (Cylinder 1 Misfire Detected)")
         const values = texts(find(card, "freezeValues"), "freezeValue")
-        compare(values, [page.valueText(0xB3 * 100 / 255, 1, "%"),
-                         page.valueText(90, 0, "°C"),
-                         page.valueText(3000, 0, "RPM"),
-                         page.valueText(80, 0, "km/h")])
+        compare(values, [NumberText.valueText(0xB3 * 100 / 255, 1, "%"),
+                         NumberText.valueText(90, 0, "°C"),
+                         NumberText.valueText(3000, 0, "RPM"),
+                         NumberText.valueText(80, 0, "km/h")])
         compare(find(page, "diagnosticsStatus").text,
                 "Read at connect · Clear codes… asks first and saves the report")
         verify(!find(card, "clearState").visible, "no clear yet")

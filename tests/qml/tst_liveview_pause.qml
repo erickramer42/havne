@@ -196,7 +196,7 @@ LiveViewKit {
                       2000, "row " + s.row + " read at the cursor")
             const tr = chart.drawn.traces.find(t => t.row === s.row)
             compare(tr.labelMs, sp[best], "row " + s.row + "'s label reads the nearest sample")
-            compare(tr.label, page.valueText(sp[best + 1], s.decimals, s.unit),
+            compare(tr.label, NumberText.valueText(sp[best + 1], s.decimals, s.unit),
                     "row " + s.row + "'s value")
             ++read
         }
