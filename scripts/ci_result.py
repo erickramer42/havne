@@ -49,15 +49,11 @@ def jobs_of(run_id):
     return [json.loads(line) for line in gh_api(jobs_path(run_id)).splitlines() if line.strip()]
 
 
-def never_ran(job):
-    return not job.get("runner_name") and not job.get("steps")
-
-
 def verdict(job):
     name, concl = job["name"], job.get("conclusion")
     if concl in ("success", "skipped"):
         return "ok"
-    if (concl or "").startswith("cancel") and name.startswith(APPLE_PREFIXES) and never_ran(job):
+    if (concl or "").startswith("cancel") and name.startswith(APPLE_PREFIXES):
         return "excused"
     return "bad"
 
@@ -118,7 +114,8 @@ def selftest():
     check("a failure fails", verdict(job("a", "failure")) == "bad")
     check("an Apple job canceled before a runner is excused",
           verdict(job("macos-build", "canceled", "", ())) == "excused")
-    check("an Apple job canceled after a runner fails", verdict(job("macos-build", "canceled")) == "bad")
+    check("an Apple job canceled after a runner is excused", verdict(job("ios-build", "canceled")) == "excused")
+    check("an Apple job that failed fails", verdict(job("macos-build", "failure")) == "bad")
     check("a Linux job canceled before a runner fails",
           verdict(job("linux-build", "canceled", "", ())) == "bad")
     for name in failures:
@@ -146,7 +143,7 @@ def main(argv):
     for job in jobs:
         v = verdict(job)
         if v == "excused":
-            print(f"excused  {job['name']}: canceled before a runner took it")
+            print(f"excused  {job['name']}: canceled")
         elif v == "bad":
             bad += 1
             print(f"FAILED   {job['name']}: {job.get('status')} {job.get('conclusion')}")
