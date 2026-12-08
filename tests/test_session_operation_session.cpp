@@ -167,11 +167,12 @@ CASE_ROW(programming_entry, an_entry_refused_or_unanswered_ends_in_its_words,
             from_default(programming ? programming_plan() : PlanShape{})));
         b.node.s.boot.entry_unanswered = programming && row.silent ? 1 : 0;
         b.script = [&row, programming](const Bytes& q, size_t, Answer* a) {
-            a->frames = {};
-            if (!row.silent) {
-                a->frames.push_back(nrc(0x10, 0x22));
+            const bool mine = q == Bytes{0x10, row.entry} &&
+                              !(programming && row.silent);
+            if (mine && !row.silent) {
+                a->frames = {nrc(0x10, 0x22)};
             }
-            return q == Bytes{0x10, row.entry} && !(programming && row.silent);
+            return mine;
         };
         ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
         const ecuio_operation_state_t v = b.until_ended();
