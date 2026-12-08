@@ -79,7 +79,8 @@ Havne is a single-maintainer project (benevolent dictator). Eric Kramer
 (@erickramer42) is the owner and lead developer and holds every role: scope,
 architecture, merges, releases, security reports, CI and repository settings.
 Proposed changes are discussed in GitHub issues, reviewed through pull
-requests and decided by the maintainer; architectural decisions are recorded
+requests, which branch protection requires an automated reviewer to approve,
+and decided by the maintainer, who merges; architectural decisions are recorded
 as ADRs in `docs/adr/`.
 
 ## Scope
@@ -260,7 +261,9 @@ Keep commits terse: the subject line says what, a short body says why, and
 5. Rebase onto `main` before requesting review. PRs are squash-merged, so
    the PR's title and description become the commit.
 
-PRs from forks get a human review; there is one maintainer, so allow time.
+Every PR, from a fork or not, needs the approval of the automated reviewer
+that `.github/CODEOWNERS` names, and the maintainer then merges it, so allow
+time for the merge.
 
 ## Handling vehicle data
 
