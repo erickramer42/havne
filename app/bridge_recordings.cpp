@@ -201,6 +201,19 @@ bool holdsRecording(const QString& folder)
            QFileInfo::exists(folder + QStringLiteral("/" ECUIO_REC_FRAMES));
 }
 
+int markerCount(const QString& folder)
+{
+    QFile markers(folder + QStringLiteral("/" ECUIO_REC_MARKERS));
+    if (!markers.open(QIODevice::ReadOnly)) {
+        return 0;
+    }
+    int rows = 0;
+    while (!markers.atEnd()) {
+        rows += markers.readLine().trimmed().isEmpty() ? 0 : 1;
+    }
+    return qMax(0, rows - 1);
+}
+
 // A recording folder's row for the Recordings page: { title, uri, folder,
 // source, profile, frames, durationMs, signals, log, marks } (recentRecordings
 // says what each holds)
@@ -271,15 +284,7 @@ QVariantMap recordingRowOf(const QFileInfo& info)
             }
         }
     }
-    // markers.csv: a header row, then one row each
-    int marks = 0;
-    QFile markers(folder + QStringLiteral("/" ECUIO_REC_MARKERS));
-    if (markers.open(QIODevice::ReadOnly)) {
-        while (!markers.atEnd()) {
-            marks += markers.readLine().trimmed().isEmpty() ? 0 : 1;
-        }
-        marks = qMax(0, marks - 1);
-    }
+    const int marks = markerCount(folder);
 
     const QRegularExpressionMatch m = kName.match(info.fileName());
     QString title = info.fileName();
