@@ -39,7 +39,8 @@ CASE_ROW(caused_codes, the_run_clears_the_codes_it_caused_and_names_the_rest,
         withdrawn,
         unsent,
         over,
-        unread_back
+        unread_back,
+        unjudged
     };
     struct Row {
         kind k;
@@ -49,6 +50,7 @@ CASE_ROW(caused_codes, the_run_clears_the_codes_it_caused_and_names_the_rest,
         const char* words;
         uint32_t n = 1;
         uint32_t earlier = 0;
+        const char* line = nullptr;
     };
     const uint32_t whole = ECUIO_OPERATION_CODE_MODULE_CLEARED;
     Bytes old = {0x59, 0x02, 0xFF};
@@ -79,8 +81,11 @@ CASE_ROW(caused_codes, the_run_clears_the_codes_it_caused_and_names_the_rest,
         over.insert(over.end(),
                     {0xC1, static_cast<uint8_t>(0x40 + i), 0x87, 9});
     }
+    Bytes later = many;
+    later[4] = 0x50;
     const Row rows[] = {
-        {kind::refused, "RRC", held, 0, left, true, kept},
+        {kind::refused, "RRC", held, 0, left, true, kept, 1, 0,
+         "run codes  608  19 02 AF  caused: U0121-87 left"},
         {kind::silent, nullptr, silent_after, 0, unread, true,
          "codes the run caused: not read after: 608"},
         {kind::no_consent, "RR", ECUIO_OPERATION_CODE_NO_CONSENT, 0, left, true,
@@ -94,7 +99,7 @@ CASE_ROW(caused_codes, the_run_clears_the_codes_it_caused_and_names_the_rest,
          2},
         {kind::stored, "RRCR", cleared, whole, caused, false,
          "codes the run caused: 1 cleared; 15 earlier codes cleared with them",
-         16, whole},
+         16, whole, "run codes  608  19 02 AF  caused: U0121-87 cleared"},
         {kind::stayed, "RRCR", held, 0, left, false,
          "codes the run caused: left: 608 U0121-87; 15 earlier codes cleared "
          "without them",
@@ -109,8 +114,11 @@ CASE_ROW(caused_codes, the_run_clears_the_codes_it_caused_and_names_the_rest,
         {kind::withdrawn, "RR", held, 0, left, true, kept},
         {kind::unsent, "RRC", held, 0, left, true, kept},
         {kind::over, "RRCR", held, unknown, left | unread, false, unsure, 2},
-        {kind::unread_back, "RRCR", held, unknown, left | unread, false,
-         unsure},
+        {kind::unread_back, "RRCR", held, unknown, left | unread, false, unsure,
+         1, 0,
+         "run codes  608  19 02 AF  not read back: U0121-87 cleared or not"},
+        {kind::unjudged, "RR", ECUIO_OPERATION_CODE_NOT_JUDGED, 0, unread, true,
+         "codes the run caused: not judged, so not cleared: 608"},
     };
     for (const Row& row : rows) {
         SCOPED_TRACE(static_cast<int>(row.k));
@@ -173,12 +181,14 @@ CASE_ROW(caused_codes, the_run_clears_the_codes_it_caused_and_names_the_rest,
                 return true;
             }
             if ((row.k == kind::many || row.k == kind::stored ||
+                 row.k == kind::unjudged ||
                  ((row.k == kind::faint || row.k == kind::over) && m.lost)) &&
                 q == kRead && clears == 0) {
                 a->frames = {row.k == kind::faint || row.k == kind::over ? faint
-                             : !m.lost                                   ? old
-                             : row.k == kind::many ? many
-                                                   : sixteen};
+                             : row.k == kind::unjudged ? (m.lost ? later : many)
+                             : !m.lost                 ? old
+                             : row.k == kind::many     ? many
+                                                       : sixteen};
                 return true;
             }
             return false;
@@ -200,12 +210,21 @@ CASE_ROW(caused_codes, the_run_clears_the_codes_it_caused_and_names_the_rest,
                       : std::string((std::max)(heard.size(), size_t{3}), 'R'))
             << "a silent module is asked again to the ceiling";
         EXPECT_EQ(m.lost, row.lost);
+        std::string last;
+        for (uint32_t i = 0; i < b.s->run_lines.count; ++i) {
+            const std::string text = b.s->run_lines.text[i];
+            last = text.rfind("run codes", 0) == 0 ? text : last;
+        }
+        if (row.line != nullptr) {
+            EXPECT_EQ(last, row.line);
+        }
         EXPECT_EQ(v.checks & (left | unread), row.checks);
         ASSERT_EQ(v.codes, row.n);
         ecuio_operation_code_t c{};
         c.struct_size = sizeof c;
         ASSERT_EQ(ecuio_session_get_operation_code(b.s, 0, &c), ECUIO_OK);
-        const bool silent = row.outcome == silent_after;
+        const bool silent = row.outcome == silent_after ||
+                            row.outcome == ECUIO_OPERATION_CODE_NOT_JUDGED;
         EXPECT_EQ(c.rx, row.k == kind::own_silent ? 0x7E8u : 0x608u);
         EXPECT_EQ(c.dtc, silent ? 0u : 0xC12187u);
         EXPECT_EQ(c.outcome, row.outcome);
@@ -252,5 +271,32 @@ TEST(SessionOperationTest, EarlierCodesGoWithTheirOwnModulesClear)
     EXPECT_STREQ(words, "codes the run caused: 1 cleared; 1 earlier codes "
                         "cleared with them; left: 618 U0121-87; 1 earlier "
                         "codes cleared without them");
+}
+TEST(SessionOperationTest, ACodeListIsNeverRecordedPastTheCausedCeiling)
+{
+    using namespace ecuio_operation;
+    const auto s = std::make_unique<ecuio_session_t>();
+    s->module_rx = {0x608};
+    for (const uint32_t before : {kCausedMost - 6, kCausedMost - 5}) {
+        SCOPED_TRACE(before);
+        const auto o = std::make_unique<session_run>();
+        o->codes_n = static_cast<uint8_t>(before);
+        o->clear_caused = true;
+        o->got_found = 6;
+        for (uint8_t i = 0; i < 6; ++i) {
+            o->got_codes[i] = 0xC12100u + i;
+            o->got_status[i] = 9;
+        }
+        module_codes& d = o->cmods[0];
+        d.before_read = true;
+        d.before_n = 2;
+        d.before[0] = o->got_codes[4];
+        d.before[1] = o->got_codes[5];
+        codes_judge(s.get(), *o, 0);
+        const bool fits = before == kCausedMost - 6;
+        EXPECT_EQ(o->codes_n, fits ? kCausedMost : before + 4);
+        EXPECT_EQ(d.count, fits ? 6u : 4u);
+        EXPECT_EQ(d.at, fits ? codes_next::clear : codes_next::done);
+    }
 }
 } // namespace
