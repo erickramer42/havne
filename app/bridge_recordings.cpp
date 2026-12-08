@@ -195,12 +195,16 @@ namespace {
 
 // A folder the viewer opens: one holding a signals.csv (values, a CSV
 // import's alone) or a frames.csv (frames, decoded through a profile)
+bool hasFile(const QString& folder, const char* name)
+{
+    return QFileInfo::exists(folder + QLatin1Char('/') +
+                             QLatin1String(name));
+}
+
 bool holdsRecording(const QString& folder)
 {
-    return QFileInfo::exists(folder +
-                             QStringLiteral("/" ECUIO_REC_SIGNALS_FILE)) ||
-           QFileInfo::exists(folder +
-                             QStringLiteral("/" ECUIO_REC_FRAMES_FILE));
+    return hasFile(folder, ECUIO_REC_SIGNALS_FILE) ||
+           hasFile(folder, ECUIO_REC_FRAMES_FILE);
 }
 
 // A recording folder's row for the Recordings page: { title, uri, folder,
@@ -303,8 +307,7 @@ QVariantMap recordingRowOf(const QFileInfo& info)
     row["profile"] = uri.mid(uri.lastIndexOf(QLatin1Char('?')) + 9)
                          .section(QLatin1Char('&'), 0, 0);
     // Replay plays frames.csv: a folder of values alone has none to play
-    row["frames"] =
-        QFileInfo::exists(folder + QStringLiteral("/" ECUIO_REC_FRAMES_FILE));
+    row["frames"] = hasFile(folder, ECUIO_REC_FRAMES_FILE);
     row["durationMs"] = durationMs;
     row["signals"] = signalCount;
     row["log"] = isLog;
