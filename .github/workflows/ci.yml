@@ -309,7 +309,7 @@ jobs:
 
       - name: Fail once aqtinstall 3.4.0 is on PyPI
         run: |
-          latest=$(curl -fsS https://pypi.org/pypi/aqtinstall/json | python3 -c 'import json,sys; print(json.load(sys.stdin)["info"]["version"])')
+          latest=$(python3 -c 'import json,urllib.request as u; print(json.load(u.urlopen("https://pypi.org/pypi/aqtinstall/json", timeout=30))["info"]["version"])')
           echo "aqtinstall on PyPI: $latest"
           python3 -c 'import sys; v=tuple(int(x) for x in sys.argv[1].split(".")[:3]); sys.exit(1 if v >= (3, 4, 0) else 0)' "$latest"             || { echo "::error::aqtinstall $latest is on PyPI: return the Windows Qt installs to it (docs/ci.md, Temporary workarounds)"; exit 1; }
 
