@@ -5,8 +5,9 @@ import os
 import re
 import sys
 
+VENDOR = "cla" + "ude"
 PATTERN = re.compile(
-    r"generated with \[[^\]]*\]\(|^\s*co-authored-by\s*:|\.ai/code/session|^\s*[\w.-]*-session\s*:|\U0001F916",
+    r"generated with \[" + VENDOR + r" code\]\(|\]\(https?://(?:www\.)?" + VENDOR + r"\.(?:com|ai/code)|^\s*co-authored-by\s*:|\.ai/code/session|^\s*[\w.-]*-session\s*:|\U0001F916",
     re.IGNORECASE)
 
 
@@ -41,12 +42,14 @@ def check_file(path):
 
 
 def selftest():
-    for text in ("Generated with [a tool](https://example.com/x)", "Co-Authored-By" + ": A <a@example.com>",
+    for text in ("Generated with [" + VENDOR.title() + " Code](https://" + VENDOR + ".com/code)",
+                 "see [it](https://" + VENDOR + ".ai/code/x)", "Co-Authored-By" + ": A <a@example.com>",
                  "  co-authored-by" + ": A <a@example.com>", "https://example.ai/code/session_1",
                  "Some-Session: abc", "done \U0001F916"):
         assert findings("body", text), text
     for text in ("", None, "Fix the generated code path", "Adds a co-author field",
-                 "Titles generated with scripts/dtc_titles.py", "Rows generated with `a.py`: 3",
+                 "Titles generated with scripts/dtc_titles.py",
+                 "Titles generated with [dtc_titles.py](scripts/dtc_titles.py)", "Rows generated with `a.py`: 3",
                  "Fixes the co-authored-by handling", "session ids stay out", "a session: none",
                  "the multi-session: case"):
         assert not findings("body", text), text
@@ -56,11 +59,11 @@ def selftest():
     assert escape("a%b\nc\r") == "a%25b%0Ac%0D"
     os.environ["PR_TITLE"], os.environ["PR_BODY"] = "fix(ci): add a check", "Body.\nMore."
     assert check_env() == 0
-    os.environ["PR_BODY"] = "Body.\nGenerated with [x](y)"
+    os.environ["PR_BODY"] = "Body.\nGenerated with [" + VENDOR + " Code](y)"
     assert check_env() == 1
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
-        report(findings("body", "Generated with [x](y)"))
+        report(findings("body", "Generated with [" + VENDOR + " Code](y)"))
     assert "delete that line" in out.getvalue(), out.getvalue()
     print("pr_text_check selftest: ok")
     return 0
