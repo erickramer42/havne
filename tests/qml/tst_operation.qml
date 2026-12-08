@@ -96,7 +96,6 @@ TestCase {
         find(p, "operationOwnRestore").checked = true
         start.clicked()
         verify(spy.signalArguments[1][0].ownRestore)
-        find(p, "operationOwnRestore").checked = false
         verify(!ask.clearCaused, "no clear of what the run sets unless ticked")
         compare(find(p, "operationClearCaused").text, "It may fail an inspection.")
         verify(!findChild(p, "operationLine_clear-caused"), "core's line is the tick's own")
@@ -106,9 +105,12 @@ TestCase {
         p.running = true
         p.running = false
         verify(!find(p, "operationClearCaused").checked, "a run takes the consent once")
+        verify(!find(p, "operationOwnRestore").checked, "a run takes the own-restore word once")
         find(p, "operationClearCaused").checked = true
+        find(p, "operationOwnRestore").checked = true
         p.plan = dumpPlan
         verify(!find(p, "operationClearCaused").checked, "another question starts unticked")
+        verify(!find(p, "operationOwnRestore").checked, "another plan starts unticked")
     }
 
     function test_oneClickStartsOneRunEvenForADump() {

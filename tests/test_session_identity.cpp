@@ -349,6 +349,11 @@ CASE_ROW(only_what,
                   "used, or once the car's identification is in");
     EXPECT_EQ(b.sent.size(), sent);
     EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::unfinished);
+    ASSERT_NO_FATAL_FAILURE(identified(b, nullptr, ECUIO_IDENTITY_UNANSWERED));
+    EXPECT_EQ(restore(b, theirs, nullptr, flags), ECUIO_ERR_NOT_IMPLEMENTED)
+        << "a car that answers no VIN leaves it unread";
+    EXPECT_NE(std::string(ecuio_last_error_detail()).find("isn't read yet"),
+              std::string::npos);
     ASSERT_NO_FATAL_FAILURE(identified(b, kOtherCar));
     ASSERT_EQ(restore(b, theirs, nullptr, flags), ECUIO_OK)
         << "its VIN is the car's once the car's is read: "
