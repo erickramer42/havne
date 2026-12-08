@@ -2764,7 +2764,7 @@ jobs:
           sparse-checkout: scripts/ci_result.py
           sparse-checkout-cone-mode: false
 
-      - name: Judge every job, excusing a macOS or iOS job no runner took
+      - name: Judge every job, excusing a canceled macOS or iOS job
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 -P scripts/ci_result.py "${{ github.run_id }}" --skip ci-result

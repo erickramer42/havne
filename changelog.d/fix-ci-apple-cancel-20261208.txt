@@ -1,0 +1,2 @@
+### Changed
+- The CI verdict excuses any canceled macOS or iOS job, not only one canceled before a runner took it.
