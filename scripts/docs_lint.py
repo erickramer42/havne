@@ -82,7 +82,7 @@ def exists(name, star, tests):
     return name in exact or any(fnmatch.fnmatchcase(name, p) for p in patterns)
 
 
-def check(path, text, tests, rel=None):
+def check(text, tests):
     """Findings as (line, name). A span that is only `.Case` is read against the line's last suite"""
     suites = {n.split(".")[0] for n in tests[0]} | {p.split(".")[0] for p in tests[1]}
     found, fence = [], False
@@ -117,8 +117,6 @@ def lint(paths):
     count = 0
     for path in files:
         rel = os.path.relpath(path, ROOT).replace("\\", "/") if os.path.isabs(path) else path
-        if paths is None or not paths:
-            pass
         if not path.endswith(".md") or is_record(rel):
             continue
         full = path if os.path.isabs(path) or os.path.exists(path) else os.path.join(ROOT, path)
@@ -127,7 +125,7 @@ def lint(paths):
                 text = fh.read()
         except OSError:
             continue
-        for n, name in check(path, text, tests):
+        for n, name in check(text, tests):
             count += 1
             print(f"{path}:{n}: unknown test: {name}")
     print(f"{count} unknown test name(s) in {len(files)} file(s)")
