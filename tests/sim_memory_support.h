@@ -7,6 +7,7 @@
 #include "fake_ecus.h"
 #include "sim_ecu.h"
 #include "sim_memory.h"
+#include "sim_key.h"
 
 #include <gtest/gtest.h>
 
@@ -17,6 +18,7 @@
 
 namespace sim_memory_test {
 using Bytes = std::vector<uint8_t>;
+using ::key_for;
 
 inline constexpr uint32_t kBase = ECUIO_SIM_MEMORY_ADDRESS;
 inline constexpr uint32_t kSize = ECUIO_SIM_MEMORY_BYTES;
@@ -51,15 +53,6 @@ inline Bytes data_of(uint32_t address, uint32_t size, const char* vin)
         want.push_back(ecuio_sim_memory_byte(m, address + i));
     }
     return want;
-}
-
-inline Bytes key_for(uint8_t level)
-{
-    const ecuio_sim_security_level* l = ecuio_sim_security_find(level);
-    Bytes req = {0x27, static_cast<uint8_t>(level + 1)};
-    req.resize(2u + l->bytes);
-    ecuio_sim_security_key(l->seed, l->bytes, req.data() + 2);
-    return req;
 }
 
 inline Bytes nrc(uint8_t service, uint8_t code)
