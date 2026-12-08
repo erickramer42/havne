@@ -79,13 +79,6 @@ public:
         }
     }
 
-    void monitor_line(const char* text, int64_t now_us)
-    {
-        if (monitoring_ && !k.hung) {
-            text_line(text, now_us);
-        }
-    }
-
     void buffer_full(int64_t now_us)
     {
         if (!monitoring_ || k.hung) {
@@ -550,9 +543,8 @@ private:
         char line[64];
         size_t n = 0;
         if (headers_) {
-            n += static_cast<size_t>(snprintf(
-                line + n, sizeof(line) - n,
-                ext29() ? "%08X" : (k.four_digit_ids ? "%04X" : "%03X"), id));
+            n += static_cast<size_t>(snprintf(line + n, sizeof(line) - n,
+                                              ext29() ? "%08X" : "%03X", id));
             if (spaces_) {
                 line[n++] = ' ';
             }

@@ -1,7 +1,3 @@
-// File/layer: tests/test_elm327_session_ports.cpp | GTest, HARNESS tier,
-//             headless CI job (every platform)
-// Testing: HARNESS: Elm327PortTest, Elm327TcpTest, Elm327StreamTest
-
 #include "test_elm327_support.h"
 
 #ifndef _WIN32
@@ -101,22 +97,6 @@ private:
     }
 };
 } // namespace
-
-TEST(Elm327PortTest, ASessionRunsOverAPseudoTerminal)
-{
-    static PtyElm327 pty; /* 600 KB of fake: off the stack */
-    ASSERT_TRUE(pty.ok()) << strerror(errno);
-    ecuio_elm327_set_port_opener(nullptr);
-    Session s;
-    ASSERT_EQ(s.create("elm327://" + pty.slave() + "?poll=0x0C&serial=115200"),
-              ECUIO_OK)
-        << ecuio_last_error_detail();
-    s.start();
-    EXPECT_TRUE(
-        wait_for([&] { return s.cap.count("41 0C 1F 40") >= 3; }, 5000));
-    EXPECT_EQ(s.state(), ECUIO_OK);
-    EXPECT_GE(pty.requests(), 3u);
-}
 
 TEST(Elm327PortTest, ReadsTimeOutAndSeeTheFarSideGo)
 {

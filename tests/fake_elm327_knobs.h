@@ -23,7 +23,6 @@ struct knobs {
     bool input_stops = false;
     const char* stopped_once = nullptr;
     long unsupported_nrc = -1;
-    bool four_digit_ids = false;
     uint8_t pp2a = 0x04;
     bool pp2a_on = false;
     bool dropped = false;

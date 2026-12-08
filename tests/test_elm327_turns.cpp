@@ -5,6 +5,7 @@
 #include "ecuio/internal.h"
 #include "ecuio/profile.h"
 #include "fake_elm327.h"
+#include "test_elm327_support.h"
 
 #include <chrono>
 #include <cstdint>
@@ -15,25 +16,6 @@
 #include <vector>
 
 namespace {
-#ifdef _WIN32
-constexpr char kPort[] = "COM7";
-#else
-constexpr char kPort[] = "/dev/fake-elm327";
-#endif
-
-template <typename Done> bool wait_for(Done done, int ms)
-{
-    const auto until =
-        std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);
-    while (!done()) {
-        if (std::chrono::steady_clock::now() >= until) {
-            return false;
-        }
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
-    }
-    return true;
-}
-
 struct Fake {
     explicit Fake(uint32_t delay_ms, const char* modules, uint32_t absent = 0)
     {
@@ -51,16 +33,6 @@ struct Fake {
     Fake(const Fake&) = delete;
     Fake& operator=(const Fake&) = delete;
     fake_elm327::installed installed;
-};
-
-struct Session {
-    ecuio_session_t* s = nullptr;
-    ~Session() { ecuio_session_destroy(s); }
-    ecuio_status_t create(const std::string& query)
-    {
-        const std::string uri = std::string("elm327://") + kPort + query;
-        return ecuio_session_create(uri.c_str(), &s);
-    }
 };
 
 ecuio_signal_def_t def_of(uint16_t id, uint32_t rx, uint32_t key, uint8_t len)
@@ -106,7 +78,7 @@ TEST(Elm327TurnsTest, TheWalkEndsWithSixChannelsOneSilent)
     ASSERT_EQ(ecuio_profile_register("elm327-turns", &set, nullptr), ECUIO_OK)
         << ecuio_last_error_detail();
     Session s;
-    ASSERT_EQ(s.create("?profile=elm327-turns&diagnose=0"), ECUIO_OK)
+    ASSERT_EQ(s.create(uri("?profile=elm327-turns&diagnose=0")), ECUIO_OK)
         << ecuio_last_error_detail();
     ASSERT_EQ(ecuio_session_start(s.s), ECUIO_OK);
     ecuio_channel_support_t sup{};
