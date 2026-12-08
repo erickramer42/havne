@@ -32,7 +32,7 @@ struct knobs {
     uint32_t cut_gap_ms = 0;
     bool monitor_eats_cfs = false;
     int longer_pid = -1;
-    uint32_t multi_frame_prompt_ms = 0;
+    uint32_t multi_frame_prompt_ms_before_fw_1_1_12_447 = 0;
     const char* banner_in_reply = nullptr;
     bool stop_resets = false;
     bool no_prompt = false;

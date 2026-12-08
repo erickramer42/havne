@@ -44,7 +44,7 @@ struct adapter_model {
     int64_t command_us = 500;
     int64_t wait_us = 20000;
     int64_t st_us = 100000;
-    int64_t late_prompt_us = 0;
+    int64_t late_prompt_us_before_fw_1_1_12_447 = 0;
 };
 
 inline adapter_model elm327_bluetooth()
@@ -718,9 +718,9 @@ inline void bench::line_elm327(uint32_t slot, int64_t end)
     m_cmd.pending = m_cmd.pending || (f.data.size() == 3 && f.data[0] == 0x7F &&
                                       f.data[2] == 0x78);
     const bool last = f.next == f.frames;
-    if (f.frames > 1 && m.late_prompt_us > 0) {
+    if (f.frames > 1 && m.late_prompt_us_before_fw_1_1_12_447 > 0) {
         if (last) {
-            prompt_at(end + m.late_prompt_us, 2);
+            prompt_at(end + m.late_prompt_us_before_fw_1_1_12_447, 2);
         }
     } else if (m_cmd.count > 0 && m_cmd.lines == m_cmd.count) {
         if (!last) {

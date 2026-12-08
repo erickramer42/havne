@@ -19,7 +19,7 @@ double median_request_gap_ms(const std::string& query, uint32_t prompt_ms,
 {
     fake_elm327::installed installed;
     fake_elm327::with([prompt_ms](fake_elm327::adapter& a) {
-        a.k.multi_frame_prompt_ms = prompt_ms;
+        a.k.multi_frame_prompt_ms_before_fw_1_1_12_447 = prompt_ms;
     });
     Session s;
     EXPECT_EQ(s.create(uri(query)), ECUIO_OK) << ecuio_last_error_detail();
@@ -46,12 +46,12 @@ double median_request_gap_ms(const std::string& query, uint32_t prompt_ms,
 
 TEST(Elm327PackTest, OneFramePacksMissTheVxsLatePrompt)
 {
-    constexpr uint32_t kPromptMs = 200;
+    constexpr uint32_t kOldFwPromptMs = 200;
     constexpr size_t kLast = 24;
     const double six =
-        median_request_gap_ms("?identify=0&diagnose=0", kPromptMs, kLast);
+        median_request_gap_ms("?identify=0&diagnose=0", kOldFwPromptMs, kLast);
     const double one = median_request_gap_ms(
-        "?identify=0&diagnose=0&packframes=1", kPromptMs, kLast);
-    EXPECT_GE(six, kPromptMs) << "a pack of six waits out the prompt";
-    EXPECT_LT(one, kPromptMs / 2.0) << "a one-frame pack doesn't";
+        "?identify=0&diagnose=0&packframes=1", kOldFwPromptMs, kLast);
+    EXPECT_GE(six, kOldFwPromptMs) << "a pack of six waits out the prompt";
+    EXPECT_LT(one, kOldFwPromptMs / 2.0) << "a one-frame pack doesn't";
 }
