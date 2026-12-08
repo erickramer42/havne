@@ -73,7 +73,7 @@ done
 if [ "$mutants" = 1 ]; then
     for patch in "$spec"/mutants/*.patch; do
         name=$(basename "$patch" .patch)
-        read -r _ property cfg < <(head -n 1 "$patch")
+        read -r _ property cfg < <(head -n 1 "$patch" | tr -d '\r')
         dir=$work/mutant-$name
         copy_spec "$dir"
         tail -n +2 "$patch" | tr -d '\r' | patch -s -d "$dir" -p1
