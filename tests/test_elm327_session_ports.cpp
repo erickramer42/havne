@@ -1,7 +1,3 @@
-// File/layer: tests/test_elm327_session_ports.cpp | GTest, HARNESS tier,
-//             headless CI job (every platform)
-// Testing: HARNESS: Elm327PortTest, Elm327TcpTest, Elm327StreamTest
-
 #include "test_elm327_support.h"
 
 #ifndef _WIN32

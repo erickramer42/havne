@@ -1,7 +1,3 @@
-// File/layer: tests/test_elm327_conversation.cpp | GTest, HARNESS tier,
-//             headless CI job (every platform)
-// Testing: HARNESS: Elm327ConversationTest (test_elm327)
-
 #include <gtest/gtest.h>
 
 #include "conversation_session_support.h"
@@ -43,7 +39,6 @@ std::string key_text(uint8_t level)
     return out;
 }
 
-/* The report once pred holds, or after 10 s */
 template <typename Pred>
 ecuio_channel_conversation_t report_when(ecuio_session_t* s, Pred pred)
 {
