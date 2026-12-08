@@ -177,6 +177,30 @@ TEST_F(Elm327SessionTest, ClosingInTheRelistenWaitEndsAtOnce)
     EXPECT_EQ(fake_count("ATMA"), monitors) << "nothing sent after the close";
 }
 
+TEST_F(Elm327SessionTest, TheMonitorKnobsModelTheMxPlus)
+{
+    for (const bool eats : {false, true}) {
+        SCOPED_TRACE(eats ? "monitor_eats_cfs" : "whole replies");
+        fake_elm327::installed fresh;
+        set_knobs([&](fake_elm327::knobs& k) { k.monitor_eats_cfs = eats; });
+        Session s;
+        listen_on(s);
+        on_bus(0x7E8, kVinReply);
+        on_bus(0x7E8, {0x41, 0x0C, 0x1A, 0xF8});
+        ASSERT_TRUE(wait_for([&] { return s.cap.count("41 0C") == 1; }, 3000));
+        EXPECT_EQ(s.cap.count("49 02"), eats ? 0u : 1u);
+    }
+    fake_elm327::installed fresh;
+    set_knobs([](fake_elm327::knobs& k) { k.full_ends_monitor = true; });
+    Session s;
+    listen_on(s);
+    fake_elm327::with([](fake_elm327::adapter& a) {
+        a.buffer_full(fake_elm327::steady_us());
+    });
+    ASSERT_TRUE(wait_for([] { return fake_count("ATMA") >= 2; }, 3000))
+        << "BUFFER FULL ended the monitor and AT MA ran again";
+}
+
 TEST_F(Elm327SessionTest, TheWireLogNamesTheMonitorsEvents)
 {
     for (const char* lines : {static_cast<const char*>(nullptr), "1"}) {

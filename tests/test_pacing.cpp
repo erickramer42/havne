@@ -62,7 +62,8 @@ TEST(PacingTest, TheVxInElmModePromptsAPackAsFirmware447Did)
 TEST(PacingTest, OneFramePacksSpareTheVxInElmModeItsLatePrompt)
 {
     pacing::bench_config cfg = one_pid_elm(pacing::vx_elm_mode());
-    cfg.model.late_prompt_us = 100000;
+    constexpr int64_t kOldFwPromptUs = 100000;
+    cfg.model.late_prompt_us_before_fw_1_1_12_447 = kOldFwPromptUs;
     cfg.picks.clear();
     cfg.supported = pacing::test_car_pids();
     const pacing::bench_result whole = run(cfg);

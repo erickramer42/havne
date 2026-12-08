@@ -727,7 +727,7 @@ private:
                 at + (int64_t{frames} - count_digit) * k.cut_gap_ms * 1000;
         }
         const int64_t end =
-            frames > 1 ? at + int64_t{k.multi_frame_prompt_ms} * 1000 : at;
+            frames > 1 ? at + int64_t{k.multi_frame_prompt_ms_before_fw_1_1_12_447} * 1000 : at;
         if (k.banner_in_reply != nullptr &&
             strcmp(cmd, k.banner_in_reply) == 0) {
             k.banner_in_reply = nullptr;

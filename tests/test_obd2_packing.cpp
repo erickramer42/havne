@@ -12,6 +12,29 @@ using Rec = std::pair<unsigned, std::vector<uint8_t>>;
 } // namespace
 
 namespace {
+void a_pack_out(ecuio_request_engine* e, int64_t* at)
+{
+    ASSERT_NO_FATAL_FAILURE(packing_engine(e));
+    (void)packing_turns(e, 200, packed_from(fake_reply));
+    int32_t r = ECUIO_ENGINE_NONE;
+    int64_t now = 10 * 1000 * kMs;
+    for (int k = 0; k < 50 && r != ECUIO_ENGINE_PACK; ++k) {
+        r = ecuio_engine_due(e, 0, now);
+        if (r != ECUIO_ENGINE_PACK && r != ECUIO_ENGINE_NONE) {
+            ecuio_engine_sent(e, 0, r, true, now);
+            const Bytes reply =
+                fake_reply({0x01, ecuio_engine_request_of(e, 0, r).bytes[1]});
+            (void)ecuio_engine_on_frame(e, 0, reply.data(),
+                                        static_cast<uint16_t>(reply.size()), now,
+                                        nullptr);
+        }
+        now += ECUIO_ENGINE_WAIT_US;
+    }
+    ASSERT_EQ(r, ECUIO_ENGINE_PACK);
+    ecuio_engine_sent(e, 0, r, true, now);
+    *at = now;
+}
+
 Bytes packed_fake_reply(const Bytes& req)
 {
     return packed_from(fake_reply)(req);
@@ -134,24 +157,8 @@ CASE_ROW(packing_resumes, three_failed_packs_end_packing_on_the_channel,
     }
 
     ecuio_request_engine e;
-    ASSERT_NO_FATAL_FAILURE(packing_engine(&e));
-    (void)packing_turns(&e, 200, packed_fake_reply);
-    int32_t r = ECUIO_ENGINE_NONE;
-    int64_t now = 10 * 1000 * kMs;
-    for (int k = 0; k < 50 && r != ECUIO_ENGINE_PACK; ++k) {
-        r = ecuio_engine_due(&e, 0, now);
-        if (r != ECUIO_ENGINE_PACK && r != ECUIO_ENGINE_NONE) {
-            ecuio_engine_sent(&e, 0, r, true, now);
-            const Bytes reply =
-                fake_reply({0x01, ecuio_engine_request_of(&e, 0, r).bytes[1]});
-            (void)ecuio_engine_on_frame(&e, 0, reply.data(),
-                                        static_cast<uint16_t>(reply.size()), now,
-                                        nullptr);
-        }
-        now += ECUIO_ENGINE_WAIT_US;
-    }
-    ASSERT_EQ(r, ECUIO_ENGINE_PACK);
-    ecuio_engine_sent(&e, 0, r, true, now);
+    int64_t now = 0;
+    ASSERT_NO_FATAL_FAILURE(a_pack_out(&e, &now));
     const uint8_t pending[3] = {0x7F, 0x01, 0x78};
     uint8_t nrc = 0;
     EXPECT_EQ(ecuio_engine_on_frame(&e, 0, pending, 3, now + kMs, &nrc),
@@ -160,6 +167,23 @@ CASE_ROW(packing_resumes, three_failed_packs_end_packing_on_the_channel,
     EXPECT_FALSE(ecuio_engine_expire(&e, 0, now + ECUIO_ENGINE_WAIT_US + kMs))
         << "the pending wait";
     EXPECT_EQ(e.chans[0].pack_failures, 0u);
+}
+
+CASE_ROW(packing_resumes, a_packs_rows_each_count_toward_the_quiet_run,
+         no_fixture)
+{
+    ecuio_request_engine e;
+    int64_t now = 0;
+    ASSERT_NO_FATAL_FAILURE(a_pack_out(&e, &now));
+    ecuio_engine_channel& ch = e.chans[0];
+    const uint32_t rows = ch.pack_count;
+    ASSERT_GE(rows, ECUIO_ENGINE_QUIET_RUN);
+    ch.quiet_run = 0;
+    ch.quiet = false;
+    ch.heard = false;
+    ASSERT_TRUE(ecuio_engine_expire(&e, 0, now + ECUIO_ENGINE_WAIT_US + kMs));
+    EXPECT_EQ(ch.quiet_run, rows);
+    EXPECT_TRUE(ch.quiet) << "one lost pack is a run of its rows";
 }
 } // namespace
 
