@@ -109,4 +109,8 @@ def test_every_pinned_layout_holds_for_the_ctypes_types():
                 wrong.append(f"{os.path.basename(path)}: {' '.join(m.group(1).split())}")
     assert not wrong, "\n".join(wrong)
     assert checked > 100, f"only {checked} asserts read: the pattern lost some"
-
+
+def test_a_dead_block_ends_at_its_own_endif():
+    text = "#if 0\n#ifdef A\n#define GONE(x) x\n#endif\n#define ALSO_GONE(x) x\n#endif\n#define LIVE(x) x\n"
+    live = ctypes_gen.without_dead_blocks(text)
+    assert "GONE" not in live and "LIVE" in live

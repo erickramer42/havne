@@ -125,9 +125,16 @@ def line_of(text, at):
 
 def call_args(text, at):
     """The text between the "(" at at and its match"""
-    depth, i = 0, at
+    depth, i, quote = 0, at, ""
     while i < len(text):
-        if text[i] == "(":
+        if quote:
+            if text[i] == "\\":
+                i += 1
+            elif text[i] == quote:
+                quote = ""
+        elif text[i] == '"':
+            quote = '"'
+        elif text[i] == "(":
             depth += 1
         elif text[i] == ")":
             depth -= 1
@@ -281,8 +288,9 @@ def check_file(tree, rel, found):
         for m in re.finditer(opener, bare):
             args = call_args(code, m.end() - 1)
             call = re.sub(r"\W", "", bare[m.start():m.end() - 1])
-            modes = re.findall(r'L?"([^"]*)"', mode_argument(call, args))
-            if any(re.search(r"[wa+]", s) for s in modes) or re.search(
+            mode = mode_argument(call, args)
+            modes = re.findall(r'L?"([^"]*)"', mode)
+            if any(re.search(r"[wa+]", s) for s in modes) or (mode.strip() and '"' not in mode) or re.search(
                     r"\b_?O_(?:WRONLY|RDWR|CREAT|APPEND|TRUNC)\b|\bGENERIC_(?:WRITE|ALL)\b"
                     r"|\bFILE_(?:WRITE|APPEND)_DATA\b", args):
                 found.append((rel, line_of(bare, m.start()), "whole-file", bare[m.start():m.end() - 1].strip()))
@@ -375,12 +383,13 @@ SELFTEST_BROKEN = {
     "core/src/a.cpp": ('#include <QString>\n#include <QtCore/QObject>\n#include <QtGui>\n#include "../../app/x.h"\n'
                        'constexpr int MOCK_DIAG_ID = 1;\n#define QT_THING 2\nint y = OBD2_Z;\n'
                        'FILE* f = std::fopen(p, "wb");\nFILE* g = _wfsopen(w, L"a+", 0);\nFILE* q = fopen_s(&h, "data.csv", "w");\n'
+                       'FILE* v = fopen(p, mode);\nFILE* m = fopen(p, MODE_WRITE);\nFILE* r = fopen(")", "w");\n'
                        'int fd = open(p,\n    O_WRONLY | O_CREAT, 0600);\n'
                        'HANDLE h = CreateFileW(w,\n  GENERIC_WRITE, 0, nullptr, CREATE_NEW, 0, nullptr);\n'
                        'std::ofstream out(p);\ndouble d = std::strtod(t, nullptr);\ndouble e = atof(t);\n'
                        'int k = sscanf(t, "%lf", &d);\nHMODULE m = LoadLibraryA(p);\n'
                        'HANDLE c = ::CreateFileA(p, 0, 0, 0, 0, 0, 0);\n',
-                       ["core-include"] * 4 + ["bare-name"] * 3 + ["whole-file"] * 6 + ["locale"] * 3
+                       ["core-include"] * 4 + ["bare-name"] * 3 + ["whole-file"] * 9 + ["locale"] * 3
                        + ["a-api"] * 2),
     "surrogate/b.cpp": ('#include "ecuio/core.h"\n#include "../core/src/sha256.h"\n#include "own.h"\n#include <QtWidgets>\n',
                         ["surrogate-include"] * 4),
