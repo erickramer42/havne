@@ -397,7 +397,7 @@ SELFTEST_BROKEN = {
 
 def blank_checks():
     fails = []
-    for text in ("int a = 0xFF'FF;\nint b;\n", "int a = 1'000;\nint b;\n", "char c = 'x'; char d = '\'';\nint b;\n",
+    for text in ("int a = 0xFF'FF;\nint b;\n", "int a = 1'000;\nint b;\n", "char c = 'x'; char d = '\\'';\nint b;\n",
                  "const char* s = \"open\n;\nint b;\n", "char c = 'x\nint b;\n"):
         for keep in (True, False):
             out = blank(text, keep)
