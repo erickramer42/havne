@@ -44,7 +44,7 @@ What isn't verified, and why it stays that way. Each line is the gap and the rea
 - The Win32 serial port has no automated test: Windows has no built-in virtual COM pair, so it is checked at BENCH and on the vehicle.
 - CI never launches the desktop app, and the QML tests read properties, not pixels: drawing, gauges, layout at each width, focus rings and the GPU backends are manual smoke only.
 - The release zip has run on a PC without Visual Studio only on mock data; no adapter has been connected on such a PC.
-- ThreadSanitizer, the Python notebook example and Discovery's registry read (it needs elevation) run by hand or not at all: no CI job carries them.
+- The Python notebook example and Discovery's registry read (it needs elevation) run by hand or not at all: no CI job carries them. ThreadSanitizer, 15-minute fuzzing and a 5 % timing-bench check run only in `nightly.yml` (daily, on demand, or when a PR gets the `perf` label, which runs the bench alone); no property-test iteration knob exists yet, so none of those run long.
 
 **Test seams and code**
 - The surrogate pipe's protections are tested on the pipe alone: nothing connects as another user or looks for a handle leaked to the child.

@@ -1,0 +1,124 @@
+name: nightly
+
+# Long runs CI keeps out of a pull request: the fuzzers for 15 minutes each,
+# a ThreadSanitizer build of core and its tests, and bench_ab's timing bench
+# of the commit against the commit 24 hours before (a perf-labeled PR: against
+# its base), failing past a 5 % regression. docs/ci.md and docs/testing.md.
+
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+  pull_request:
+    types: [labeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fuzz:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Clang and its runtimes
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang
+          VER=$(clang -dumpversion | cut -d. -f1)
+          sudo apt-get install -y "libclang-rt-${VER}-dev"
+
+      - name: Build fuzzers (Clang, ASan+UBSan)
+        run: |
+          echo "FUZZERS=$(cd fuzz && ls fuzz_*.cpp | sed 's/\.cpp$//' | tr '\n' ' ')" >> "$GITHUB_ENV"
+          cmake -B build-fuzz -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DHAVNE_BUILD_CORE_ONLY=ON -DBUILD_TESTING=OFF \
+            -DECUIO_BUILD_FUZZERS=ON \
+            -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
+          cmake --build build-fuzz --target fuzzers
+
+      - name: Run the fuzzers (15 min each)
+        run: |
+          mkdir -p artifacts fuzz-logs
+          python3 fuzz/seeds.py corpus
+          printf '%s\n' $FUZZERS | xargs -P "$(nproc)" -I{} sh -c \
+            'mkdir -p corpus/{} fuzz-corpus/{} && ./build-fuzz/fuzz/{} corpus/{} fuzz-corpus/{} -max_total_time=900 -timeout=25 -rss_limit_mb=2560 \
+               -artifact_prefix=artifacts/{}- -print_final_stats=1 > fuzz-logs/{}.log 2>&1 \
+             || echo {} >> fuzz-logs/failed'
+          if [ -f fuzz-logs/failed ]; then
+            echo "::error::found by: $(tr '\n' ' ' < fuzz-logs/failed)"
+            exit 1
+          fi
+
+      - name: Upload fuzz artifacts
+        if: success() || failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nightly-fuzz
+          path: |
+            artifacts
+            fuzz-logs
+          retention-days: 14
+          if-no-files-found: ignore
+
+  tsan:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Build core + tests with ThreadSanitizer
+        run: |
+          sudo apt-get update && sudo apt-get install -y systemtap-sdt-dev
+          sudo sysctl -w vm.mmap_rnd_bits=28
+          SAN="-fsanitize=thread -fno-omit-frame-pointer"
+          cmake -B build -DCMAKE_BUILD_TYPE=Debug -DHAVNE_BUILD_CORE_ONLY=ON -DHAVNE_CLI_TEST_SEAMS=ON \
+            -DCMAKE_C_FLAGS="$SAN" -DCMAKE_CXX_FLAGS="$SAN" \
+            -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=thread"
+          cmake --build build -j "$(nproc)"
+
+      - name: Run tests
+        env:
+          TSAN_OPTIONS: halt_on_error=1 second_deadlock_stack=1
+        run: ctest --test-dir build --output-on-failure --no-tests=error -j "$(nproc)"
+
+  bench:
+    if: github.event_name != 'pull_request' || github.event.label.name == 'perf'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Pick the baseline commit
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          base="$BASE"
+          [ -n "$base" ] || base=$(git rev-list -1 --before='24 hours ago' HEAD)
+          [ -n "$base" ] || { echo "::error::no commit older than 24 hours"; exit 1; }
+          echo "BASE_SHA=$base" >> "$GITHUB_ENV"
+          git worktree add ../base "$base"
+
+      - name: Build bench_timing at the baseline and at this commit
+        run: |
+          sudo apt-get update && sudo apt-get install -y systemtap-sdt-dev
+          for tree in ../base .; do
+            cmake -S "$tree" -B "$tree/build-bench" -DCMAKE_BUILD_TYPE=Release \
+              -DHAVNE_BUILD_CORE_ONLY=ON -DHAVNE_CLI_TEST_SEAMS=ON
+            cmake --build "$tree/build-bench" --target bench_timing -j "$(nproc)"
+          done
+
+      - name: Compare, failing past a 5 % regression
+        shell: bash
+        run: |
+          echo "Baseline: $BASE_SHA" >> "$GITHUB_STEP_SUMMARY"
+          python3 scripts/bench_ab.py -n 5 --fail-over 5 ../base/build-bench build-bench timing 10 | tee -a "$GITHUB_STEP_SUMMARY"

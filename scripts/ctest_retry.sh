@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -uo pipefail
+here=$(dirname "$0")
+py=$(command -v python3 || command -v python)
 if [ "${1:-}" = selftest ]; then
+    "$py" -I "$here/flake_waivers.py" selftest || exit 1
     work=$(mktemp -d) || exit 1
     trap 'rm -rf "$work"' EXIT
     mkdir -p "$work/bin" "$work/build/Testing/Temporary"
@@ -23,6 +26,7 @@ STUB
     echo "ctest_retry selftest: ok"
     exit 0
 fi
+"$py" -I "$here/flake_waivers.py" check || exit 1
 dir=build cfg=()
 args=("$@")
 for ((i = 0; i < ${#args[@]}; i++)); do

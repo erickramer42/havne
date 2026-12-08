@@ -1,0 +1,6 @@
+### Added
+- A nightly workflow runs 15-minute fuzzing, a ThreadSanitizer build of core with its tests, and the timing bench against the previous day's commit, failing past a 5 % regression; a `perf` label on a PR runs the bench.
+- `scripts/bench_ab.py --fail-over PCT` exits 1 when a figure is worse by more than PCT percent.
+
+### Changed
+- A flake waiver in `scripts/known-flakes.txt` carries a 7-day expiry, and an expired one fails the ctest step.
