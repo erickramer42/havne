@@ -2,6 +2,7 @@
 // Testing: BRIDGE: BridgeTest (test_bridge)
 
 #include "conditionstore.h"
+#include "ecuio/recording.h"
 
 #include <QDir>
 #include <QFile>
@@ -41,7 +42,7 @@ QString ConditionStore::path()
         dir.isEmpty()
             ? QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
             : dir;
-    return base + QStringLiteral("/conditions.json");
+    return base + QStringLiteral("/" ECUIO_REC_CONDITIONS);
 }
 
 bool ConditionStore::load(QString* words)

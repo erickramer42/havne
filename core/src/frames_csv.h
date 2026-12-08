@@ -13,6 +13,7 @@
 #define ECUIO_FRAMES_CSV_H
 
 #include "ecuio/core.h"
+#include "ecuio/recording.h"
 #include "error_detail.h"
 #include "hex.h"
 
@@ -266,7 +267,7 @@ inline void to_file(std::string& path)
                (path.back() == '/' || path.back() == '\\')) {
             path.pop_back();
         }
-        path += "/frames.csv";
+        path += "/" ECUIO_REC_FRAMES;
     }
 }
 

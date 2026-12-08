@@ -28,6 +28,7 @@
 // made for each row crosses a file (no build has link-time optimization).
 
 #include "recording_reader.h"
+#include "ecuio/recording.h"
 #include "error_detail.h"
 #include "recording_keys.h"
 #include "signal_keys.h" /* the find rule */
@@ -43,7 +44,7 @@ using namespace ecuio_recording_reader;
 
 bool ecuio_recording::read_markers(const std::string& folder)
 {
-    file_ptr f = open_file(folder + "/markers.csv");
+    file_ptr f = open_file(folder + "/" ECUIO_REC_MARKERS);
     if (!f) {
         return true; /* made by the first mark only */
     }
@@ -150,7 +151,7 @@ ecuio_status_t ecuio_recording_open(const char* folder_utf8,
                (folder.back() == '/' || folder.back() == '\\')) {
             folder.pop_back();
         }
-        r->source_path = folder + "/signals.csv";
+        r->source_path = folder + "/" ECUIO_REC_SIGNALS;
         bool canceled = false;
         r->open_progress = progress;
         r->open_user = user_data;
@@ -216,7 +217,7 @@ ecuio_status_t ecuio_recording_open_frames_with(
         }
         r->from_frames = true;
         r->info.flags |= ECUIO_RECORDING_INFO_FRAMES;
-        r->source_path = folder + "/frames.csv";
+        r->source_path = folder + "/" ECUIO_REC_FRAMES;
         r->take_set(*signal_set, set_keys);
         bool canceled = false;
         r->open_progress = progress;

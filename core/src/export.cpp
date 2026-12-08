@@ -41,6 +41,7 @@
 // like any other, so the partial goes the same way.
 
 #include "export_engine.h"
+#include "ecuio/recording.h"
 
 #include <new>
 
@@ -131,7 +132,7 @@ bool recording_export::read_header(const std::string& folder)
 
 bool recording_export::plan_frames(const std::string& folder, bool csv_out) const
 {
-    return !csv_out || (!raw_ && files::exists(folder + "/frames.csv"));
+    return !csv_out || (!raw_ && files::exists(folder + "/" ECUIO_REC_FRAMES));
 }
 
 } // namespace ecuio_export_detail

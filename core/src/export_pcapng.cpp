@@ -4,6 +4,7 @@
 //          ExportCancelTest, ConditionRecordingTest (test_core)
 
 #include "export_engine.h"
+#include "ecuio/recording.h"
 
 #include "pcapng.h"
 
@@ -138,7 +139,7 @@ bool recording_export::read_text_values(const std::string& folder)
         return false;
     }
     std::string why;
-    file_ptr f(files::open_file(folder + "/signals.csv", false, &why));
+    file_ptr f(files::open_file(folder + "/" ECUIO_REC_SIGNALS, false, &why));
     if (!f) {
         return true;
     }

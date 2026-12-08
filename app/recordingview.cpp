@@ -2,6 +2,7 @@
 // Testing: BRIDGE: RecordingViewTest (test_bridge)
 
 #include "recordingview.h"
+#include "ecuio/recording.h"
 #include "ecuio/vin.h"
 #include "recordingview_internal.h"
 
@@ -87,12 +88,12 @@ void RecordingView::run(const std::shared_ptr<Result>& res,
 {
     const QDir dir(folder);
     const double frameBytes = static_cast<double>(
-        QFileInfo(dir.filePath(QStringLiteral("frames.csv"))).size());
+        QFileInfo(dir.filePath(QStringLiteral(ECUIO_REC_FRAMES))).size());
     /* The open reads signals.csv, or frames.csv a first time */
     const double signalBytes =
         frames ? frameBytes
                : static_cast<double>(
-                     QFileInfo(dir.filePath(QStringLiteral("signals.csv")))
+                     QFileInfo(dir.filePath(QStringLiteral(ECUIO_REC_SIGNALS)))
                          .size());
     const double whole = signalBytes + frameBytes;
     const double openShare = whole > 0 ? signalBytes / whole : 1.0;
@@ -118,7 +119,7 @@ void RecordingView::run(const std::shared_ptr<Result>& res,
     }
     if (res->rc != ECUIO_OK) {
         res->detail = detailOr(res->rc);
-    } else if (!dir.exists(QStringLiteral("frames.csv"))) {
+    } else if (!dir.exists(QStringLiteral(ECUIO_REC_FRAMES))) {
         /* Values alone (a CSV import): nothing for the check to read */
         res->checkDetail = QString::fromUtf8(kNoFrames);
     } else {
@@ -141,8 +142,8 @@ void RecordingView::run(const std::shared_ptr<Result>& res,
 void RecordingView::open(const QString& folder)
 {
     const QDir dir(folder);
-    if (!dir.exists(QStringLiteral("signals.csv")) &&
-        dir.exists(QStringLiteral("frames.csv"))) {
+    if (!dir.exists(QStringLiteral(ECUIO_REC_SIGNALS)) &&
+        dir.exists(QStringLiteral(ECUIO_REC_FRAMES))) {
         openFrames(folder, QString());
         return;
     }
@@ -160,12 +161,12 @@ void RecordingView::openFrames(const QString& folder, const QString& profile)
         return;
     }
     const cli::FramesSource source = cli::frames_source(
-        profile == QStringLiteral("signals.json") ? std::string()
-                                                  : profile.toStdString(),
+        profile == QStringLiteral(ECUIO_REC_PROFILE) ? std::string()
+                                                     : profile.toStdString(),
         cli::RecordedSignals{m_recordedProfile.toStdString(),
                              m_recordedSha.toStdString(), true},
         m_ownSignalFile);
-    if (profile == QStringLiteral("signals.json") && !m_ownSignalFile) {
+    if (profile == QStringLiteral(ECUIO_REC_PROFILE) && !m_ownSignalFile) {
         fail(folder,
              QStringLiteral(
                  "its signals.json isn't the file it was recorded with"));
@@ -173,7 +174,7 @@ void RecordingView::openFrames(const QString& folder, const QString& profile)
     }
     std::shared_ptr<RecordingFrameSet> frames;
     if (source.own_file) {
-        QFile file(QDir(folder).filePath(QStringLiteral("signals.json")));
+        QFile file(QDir(folder).filePath(QStringLiteral(ECUIO_REC_PROFILE)));
         // A byte past the bound, so a longer copy is refused, never cut
         const QByteArray bytes = file.open(QIODevice::ReadOnly)
                                      ? file.read(ECUIO_SIGNAL_SET_MAX_BYTES + 1)
@@ -188,7 +189,7 @@ void RecordingView::openFrames(const QString& folder, const QString& profile)
             return;
         }
         frames = std::make_shared<RecordingFrameSet>(loaded);
-        frames->decodedWith = QStringLiteral("signals.json");
+        frames->decodedWith = QStringLiteral(ECUIO_REC_PROFILE);
     } else if (source.profile.empty()) {
         fail(
             folder,
@@ -263,7 +264,7 @@ void RecordingView::fail(const QString& folder, const QString& words)
 void RecordingView::readHeader(const QString& folder)
 {
     cli::RecordedSignals recorded;
-    QFile log(QDir(folder).filePath(QStringLiteral("events.log")));
+    QFile log(QDir(folder).filePath(QStringLiteral(ECUIO_REC_EVENTS)));
     if (log.open(QIODevice::ReadOnly)) {
         /* the header is the lines before the first blank one */
         for (int n = 0; n < 4096 && !log.atEnd(); ++n) {
@@ -278,10 +279,10 @@ void RecordingView::readHeader(const QString& folder)
     }
     m_recordedProfile = QString::fromStdString(recorded.profile);
     m_recordedSha = QString::fromStdString(recorded.sha256);
-    m_hasFrames = QDir(folder).exists(QStringLiteral("frames.csv"));
+    m_hasFrames = QDir(folder).exists(QStringLiteral(ECUIO_REC_FRAMES));
     m_ownSignalFile = false;
     if (recorded.names_file()) {
-        QFile own(QDir(folder).filePath(QStringLiteral("signals.json")));
+        QFile own(QDir(folder).filePath(QStringLiteral(ECUIO_REC_PROFILE)));
         if (own.open(QIODevice::ReadOnly) &&
             own.size() <= static_cast<qint64>(ECUIO_SIGNAL_SET_MAX_BYTES)) {
             m_ownSignalFile = QCryptographicHash::hash(
