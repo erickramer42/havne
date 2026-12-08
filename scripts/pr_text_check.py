@@ -5,8 +5,9 @@ import os
 import re
 import sys
 
+ROBOT = chr(0x1F916)
 PATTERN = re.compile(
-    r"generated with \[[^\]]*\]\(|^\s*co-authored-by\s*:|\.ai/code/session|^\s*[\w.-]*-session\s*:|\U0001F916",
+    r"generated with \[[^\]]*\]\(https?://|^\s*co-authored-by\s*:|/code/session_|^\s*[\w.-]*-session\s*:|" + ROBOT,
     re.IGNORECASE)
 
 
@@ -41,26 +42,28 @@ def check_file(path):
 
 
 def selftest():
-    for text in ("Generated with [a tool](https://example.com/x)", "Co-Authored-By" + ": A <a@example.com>",
-                 "  co-authored-by" + ": A <a@example.com>", "https://example.ai/code/session_1",
-                 "Some-Session: abc", "done \U0001F916"):
+    for text in ("Generated with [a tool](https://example.com/x)", ROBOT + " Generated with [a tool](https://example.com/x)",
+                 "Co-Authored-By" + ": A <a@example.com>",
+                 "  co-authored-by" + ": A <a@example.com>", "https://example.com/code/session_1",
+                 "Some-Session: abc", "done " + ROBOT):
         assert findings("body", text), text
     for text in ("", None, "Fix the generated code path", "Adds a co-author field",
-                 "Titles generated with scripts/dtc_titles.py", "Rows generated with `a.py`: 3",
+                 "Titles generated with scripts/dtc_titles.py",
+                 "Titles generated with [dtc_titles.py](scripts/dtc_titles.py)", "Rows generated with `a.py`: 3",
                  "Fixes the co-authored-by handling", "session ids stay out", "a session: none",
                  "the multi-session: case"):
         assert not findings("body", text), text
     got = findings("body", "ok\r\nfine\r\n\r\nCo-Authored-By" + ": x\r\n")
     assert got == [("body", 4, "Co-Authored-By" + ": x")], got
-    assert findings("title", "feat: robot \U0001F916") == [("title", 1, "feat: robot \U0001F916")]
+    assert findings("title", "feat: robot " + ROBOT) == [("title", 1, "feat: robot " + ROBOT)]
     assert escape("a%b\nc\r") == "a%25b%0Ac%0D"
     os.environ["PR_TITLE"], os.environ["PR_BODY"] = "fix(ci): add a check", "Body.\nMore."
     assert check_env() == 0
-    os.environ["PR_BODY"] = "Body.\nGenerated with [x](y)"
+    os.environ["PR_BODY"] = "Body.\nGenerated with [x](https://y)"
     assert check_env() == 1
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
-        report(findings("body", "Generated with [x](y)"))
+        report(findings("body", "Generated with [x](https://y)"))
     assert "delete that line" in out.getvalue(), out.getvalue()
     print("pr_text_check selftest: ok")
     return 0
