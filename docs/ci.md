@@ -4,15 +4,16 @@
 on demand (`gh workflow run ci.yml --ref <branch>`). The PR is the gate: each
 topic branch takes one PR, squash-merged, and a push to its branch cancels the
 run it supersedes (`main`'s runs are never canceled). A PR's `ci-result` is
-the required check. The push a squash makes to `main` runs every job, is the
-run the release job reads, and its compiler-cache saves seed the topic
-branches' runs. A `merge_group` run runs the same jobs, judged against the
+the required check. The push a squash makes to `main` runs every job. The
+release job reads that run, and its compiler-cache saves seed the runs on
+topic branches. A `merge_group` run runs the same jobs, judged against the
 queue's base commit.
 
 ## What runs when
 
-A PR runs the light tier: the fewest runners that still build and test every
-changed line. A draft runs none until it is marked ready. Labels:
+A PR to `main` runs the light tier: the build and test jobs for the paths the
+diff touches, on the fewest runners that cover them. A draft runs none until
+it is marked ready. Labels:
 
 - `safety` or `abi` add `core-sanitizers`, `fuzz`, `win-cross`, `macos-build`,
   `android-build`, `linux-appimage` and `linux-packages`; `safety` alone adds
