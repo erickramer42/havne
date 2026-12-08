@@ -197,6 +197,13 @@ def scan_cli_linkage(name, text, header_text):
     return out
 
 
+def scan_cli_blocks(texts):
+    if any(cli_top_blocks(t) for t in texts):
+        return []
+    return ["no top-level block found in namespace cmd across cli/*.cpp: the linkage scan has nothing "
+            "to check: point cli_top_blocks at the new layout"]
+
+
 def scan_cross_regex(verify_text, docs_text):
     m = re.search(r'-R "(J2534Routing\|[^"]+)"', verify_text)
     if not m:
@@ -311,9 +318,10 @@ def check():
     headers = "\n".join(p.read_text(encoding="utf-8", errors="replace")
                         for p in (ROOT / "cli").glob("*.h"))
     cli_sources = sorted((ROOT / "cli").glob("*.cpp"))
-    for p in cli_sources:
-        out += scan_cli_linkage("cli/" + p.name, p.read_text(encoding="utf-8", errors="replace"),
-                                headers)
+    cli_texts = [p.read_text(encoding="utf-8", errors="replace") for p in cli_sources]
+    out += scan_cli_blocks(cli_texts)
+    for p, text in zip(cli_sources, cli_texts):
+        out += scan_cli_linkage("cli/" + p.name, text, headers)
     out += scan_cross_regex(read("scripts/verify.sh"), read("docs/development.md"))
     files, roots = qml_roots(ROOT / "tests" / "qml")
     out += scan_kits(files, roots)
@@ -350,6 +358,10 @@ def selftest():
     bad += need("cli linkage", scan_cli_linkage(
         "x.cpp", "namespace cmd {\n\nint zzplanted_helper(int a)\n{\n    return a;\n}\n\n}\n", headers),
         "move it into the unnamed namespace")
+    bad += need("empty cli blocks", scan_cli_blocks(["int x;\n", ""]), "point cli_top_blocks")
+    if scan_cli_blocks(["namespace cmd {\n\nint f(int a)\n{\n    return a;\n}\n\n}\n"]):
+        print("selftest: cli blocks: a file with a block was refused")
+        bad += 1
     bad += need("cross regex", scan_cross_regex(verify, docs.replace("Conversation|Modules", "Conversation")), "copy it there")
     bad += need("kit name", scan_kits(files + ["Helper.qml"], roots), "rename it")
     bad += need("kit prefix", scan_kits(files, dict(roots, **{"tst_theme.qml": "SettingsKit"})), "name the kit")

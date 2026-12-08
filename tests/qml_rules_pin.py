@@ -74,7 +74,11 @@ def scan_root(root):
         out += scan_qml(rel(root, f), f.read_text(encoding="utf-8", errors="replace"))
     out += scan_unlisted([rel(root, f) for f in qml],
                          (root / "app" / "CMakeLists.txt").read_text(encoding="utf-8"))
-    for f in sorted(p for p in (root / "app").rglob("*") if p.suffix in (".cpp", ".h", ".mm")):
+    sources = sorted(p for p in (root / "app").rglob("*") if p.suffix in (".cpp", ".h", ".mm"))
+    if not sources:
+        return out + ["no .cpp, .h or .mm files under %s/app: the context-property scan has nothing "
+                      "to read" % root]
+    for f in sources:
         out += scan_context(rel(root, f), f.read_text(encoding="utf-8", errors="replace"))
     return out
 
@@ -110,6 +114,14 @@ def selftest():
     for cmake, want in [("qml/a-b.c/A.qml", 0), ("# qml/a-b.c/A.qml\n", 1), ("#[[ x\nqml/a-b.c/A.qml\n]] ", 1),
                         ('f("#x" qml/a-b.c/A.qml)', 0), ('f("a" # qml/a-b.c/A.qml)', 1)]:
         assert len(scan_unlisted(["a-b.c/A.qml", "B.qml"], cmake)) == want + 1, cmake
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        (Path(tmp) / "app" / "qml").mkdir(parents=True)
+        (Path(tmp) / "app" / "qml" / "A.qml").write_text("Item { }", encoding="utf-8")
+        (Path(tmp) / "app" / "CMakeLists.txt").write_text("qml/A.qml", encoding="utf-8")
+        assert any("no .cpp" in f for f in scan_root(tmp)), "an empty source set passed"
+        (Path(tmp) / "app" / "m.cpp").write_text("int x;", encoding="utf-8")
+        assert scan_root(tmp) == []
     print("ok")
 
 
