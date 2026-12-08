@@ -18,8 +18,8 @@ it is marked ready. Labels:
 - `safety` or `abi` add `core-sanitizers`, `fuzz`, `win-cross`, `macos-build`,
   `android-build`, `linux-appimage` and `linux-packages`; `safety` alone adds
   `tla`. `perf` or `safety` add `win-load`.
-- `build-vs`, `win-coverage`, `macos-app`, `macos-smoke`, `ios-build` and
-  `ios-simulator-smoke` never run on a PR.
+- `build-vs`, `win-coverage` and `ios-simulator-smoke` never run on a PR;
+  `macos-app`, `macos-smoke` and `ios-build` only for `own_apple` (below).
 
 A manual run on a topic branch is the light tier too; `-f deep=true` (or
 `macos_repeat`) adds macOS, iOS, Android, the Linux packages, the sanitizers
@@ -46,10 +46,10 @@ job but `cited-tests` is skipped by its `if`. A skipped matrix job appears under
 
 **A plain PR skips the slow, rarely breaking jobs unless its diff touches
 their files.** `scripts/verify_scope.py own` publishes `own_cross`,
-`own_fuzz`, `own_packages` and `own_load`: `win-cross` runs for J2534 and
+`own_fuzz`, `own_packages`, `own_load` and `own_apple`: `win-cross` runs for J2534 and
 surrogate paths, the public headers and the cross-arch script; `fuzz` for
 `fuzz/` and the public headers; `linux-appimage` and `linux-packages` for
-`packaging/`; `win-load` for the bridge (`app/bridge*`) and its load test. A
+`packaging/`; `win-load` for the bridge (`app/bridge*`) and its load test; `macos-app`, `macos-smoke` and `ios-build` for `app/ios/`, `app/macos/`, `packaging/`, any `Info.plist` and their two workflows. A
 build file, this workflow or `verify_scope.py` turns every group on, and so
 does a failure of the script.
 
@@ -180,8 +180,8 @@ committed from Windows has no executable bit, so CI calls every script through
 | `linux-appimage` | Ubuntu 22.04 x86_64, 24.04 ARM | Builds the app in Release and packs it with `packaging/linux/make-appimage.sh` ([packaging.md](packaging.md#linux-the-appimage)), with `GLIBC_MAX` at the runner's glibc, because an AppImage runs only where glibc is at least its build machine's. Uploads `havne-linux-x86_64` or `havne-linux-aarch64` (kept 14 days). |
 | `linux-packages` | Ubuntu 22.04, x86_64 and ARM | Builds the core packages twice under `reprotest` and fails on any difference, installs and uses them (`tests/package_check.sh`), builds and validates an SBOM with `pyspdxtools`, and uploads them (kept 14 days) ([packaging.md](packaging.md#linux-the-core-packages)). |
 | `android-build` | Ubuntu to arm64-v8a | Starts when `core-and-tests` ends, whatever its result. Selects NDK r27 and JDK 21, then cross-builds and packages the APK. Build only. |
-| `ios-build` | macOS arm64 to iOS device | On `main` and deep runs. Calls `ios-ipa.yml` (which `release.yml` calls too): an unsigned Xcode-generator build whose Info.plist keys, versions and lack of any signature are checked, uploaded as `havne-ios-arm64-unsigned` ([apple.md](apple.md)). Build only. |
-| `macos-app` | macOS arm64 | On `main` and deep runs. Calls `macos-app.yml` (which `release.yml` calls too): builds in Release, `macdeployqt`, ad hoc signs and checks the bundle (versions, `Info.plist`, `Signature=adhoc` without a Team ID, arm64 only, no library outside the bundle and the system), uploads `havne-macos-arm64` ([apple.md](apple.md)). Reads the Qt kit `macos-build` saves. |
+| `ios-build` | macOS arm64 to iOS device | On `main`, deep runs and a PR touching its files (`own_apple`). Calls `ios-ipa.yml` (which `release.yml` calls too): an unsigned Xcode-generator build whose Info.plist keys, versions and lack of any signature are checked, uploaded as `havne-ios-arm64-unsigned` ([apple.md](apple.md)). Build only. |
+| `macos-app` | macOS arm64 | On `main`, deep runs and a PR touching its files (`own_apple`). Calls `macos-app.yml` (which `release.yml` calls too): builds in Release, `macdeployqt`, ad hoc signs and checks the bundle (versions, `Info.plist`, `Signature=adhoc` without a Team ID, arm64 only, no library outside the bundle and the system), uploads `havne-macos-arm64` ([apple.md](apple.md)). Reads the Qt kit `macos-build` saves. |
 | `macos-smoke` | macOS arm64 | After `macos-app`: opens the app through Launch Services, checks it still runs after 15 s and 30 s, and fails on `QML FAILED TO LOAD` or a missing process. A synthetic click picks Home's `mock://demo` row and presses Connect (a refused click is a warning). Uploads screenshots, stderr and, on failure, crash reports. |
 | `ios-simulator-smoke` | macOS 15 Intel to iOS Simulator (x86_64) | On a manual run with `ios_smoke` or `smoke_only`, or a pushed commit message containing `[ios-smoke]`; about 20 minutes. Boots the newest iOS 18+ iPhone while the app builds, installs and launches it, and passes if QML loaded and the app runs 45 s later. Uploads screenshots, stderr and crash reports. |
 | `tla` | Ubuntu, Java | `scripts/tla_check.sh`: fetches tla2tools.jar at a pinned version and SHA-256 and model-checks the flash journal and its recovery (`verification/tla`, ADR-0068), then each mutant, which must break the property it names. On a `safety` PR, `main` and deep runs. |

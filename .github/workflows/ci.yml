@@ -156,6 +156,7 @@ jobs:
       own_fuzz: ${{ steps.scope.outputs.own_fuzz }}
       own_packages: ${{ steps.scope.outputs.own_packages }}
       own_load: ${{ steps.scope.outputs.own_load }}
+      own_apple: ${{ steps.scope.outputs.own_apple }}
       tidy: ${{ steps.scope.outputs.tidy }}
       build: ${{ steps.scope.outputs.build }}
     steps:
@@ -182,7 +183,7 @@ jobs:
           core=yes
           tidy=yes
           build=yes
-          own=$'own_cross=no\nown_fuzz=no\nown_packages=no\nown_load=no'
+          own=$'own_cross=no\nown_fuzz=no\nown_packages=no\nown_load=no\nown_apple=no'
           reason='a manual run on main, or with all=true, runs everything'
           range=()
           case "$EVENT" in
@@ -208,7 +209,7 @@ jobs:
             reason=$(sed -n 's/^reason=//p' <<< "$result")
             [ "$docs_only" = true ] || docs_only=false
             if [ "$docs_only" = false ]; then
-              own=$(git diff --name-only --no-renames "${range[@]}" | python3 -P scripts/verify_scope.py own) || own=$'own_cross=yes\nown_fuzz=yes\nown_packages=yes\nown_load=yes'
+              own=$(git diff --name-only --no-renames "${range[@]}" | python3 -P scripts/verify_scope.py own) || own=$'own_cross=yes\nown_fuzz=yes\nown_packages=yes\nown_load=yes\nown_apple=yes'
               echo "$own"
             fi
             if [ "$EVENT" != push ] && [ "$docs_only" = false ]; then
@@ -2475,20 +2476,20 @@ jobs:
 
   # The unsigned iOS .ipa, built and checked by ios-ipa.yml (release.yml's
   # ios job calls it too). Main's pushes and deep runs only, never a pull
-  # request; only main's pushes save the iOS kit's cache.
+  # request unless it touches the iOS files (own_apple); only main's pushes save the iOS kit's cache.
   ios-build:
     needs: scope
-    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && ((github.event_name == 'push' || github.event_name == 'merge_group') || inputs.deep) }}
+    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && ((github.event_name == 'push' || github.event_name == 'merge_group') || inputs.deep || (github.event_name == 'pull_request' && needs.scope.outputs.own_apple == 'yes')) }}
     uses: ./.github/workflows/ios-ipa.yml
     with:
       save_cache: ${{ github.ref == 'refs/heads/main' }}
 
   # The macOS app for Apple silicon, built, ad hoc signed and checked by
   # macos-app.yml (release.yml's macos-app job calls it too); macos-smoke
-  # launches the zip. Main's pushes and deep runs only, never a pull request.
+  # launches the zip. Main's pushes, deep runs and a pull request that touches the Apple files (own_apple).
   macos-app:
     needs: scope
-    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && ((github.event_name == 'push' || github.event_name == 'merge_group') || inputs.deep) }}
+    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && ((github.event_name == 'push' || github.event_name == 'merge_group') || inputs.deep || (github.event_name == 'pull_request' && needs.scope.outputs.own_apple == 'yes')) }}
     uses: ./.github/workflows/macos-app.yml
 
   # The macOS app's launch smoke: the zip as a user unpacks it, opened

@@ -448,6 +448,7 @@ OWN_TABLE = [
               r"|core/include/|tests/\w*j2534|scripts/verify\.sh$"),
     ("fuzz", r"fuzz/|core/include/"),
     ("packages", r"packaging/"),
+    ("apple", r"app/(ios|macos)/|packaging/|(?:.*/)?Info\.plist|\.github/workflows/(macos-app|ios-ipa)\.yml"),
 ]
 
 
@@ -545,7 +546,7 @@ def selftest():
     ]:
         check(f"ci tidy {paths}", ci_tidy(paths), tidy_want)
         check(f"ci build {paths}", ci_build(paths), build_want)
-    none = dict(load="no", cross="no", fuzz="no", packages="no")
+    none = dict(load="no", cross="no", fuzz="no", packages="no", apple="no")
     everything = {group: "yes" for group in none}
     for paths, want in [
         (["app/qml/Main.qml", "docs/ci.md"], none),
@@ -553,9 +554,13 @@ def selftest():
         (["core/src/j2534_loader.cpp"], {**none, "cross": "yes"}),
         (["fuzz/fuzz_vin.cpp"], {**none, "fuzz": "yes"}),
         (["core/include/ecuio/ecuio.h"], {**none, "cross": "yes", "fuzz": "yes"}),
-        (["packaging/linux/make-appimage.sh"], {**none, "packages": "yes"}),
-        (["packaging/windows/installer.nsi"], {**none, "packages": "yes"}),
-        (["app/ios/Info.plist.in"], none),
+        (["packaging/linux/make-appimage.sh"], {**none, "packages": "yes", "apple": "yes"}),
+        (["packaging/windows/installer.nsi"], {**none, "packages": "yes", "apple": "yes"}),
+        (["app/ios/Info.plist.in"], {**none, "apple": "yes"}),
+        (["app/macos/Info.plist.in"], {**none, "apple": "yes"}),
+        (["app/ios/Assets.xcassets/Contents.json"], {**none, "apple": "yes"}),
+        (["app/macos_notes.txt", "app/iosfoo/a.cpp"], none),
+        ([".github/workflows/macos-app.yml"], {**none, "apple": "yes"}),
         (["app/bridge_files.cpp"], {**none, "load": "yes"}),
         (["tests/bench_bridge.cpp"], {**none, "load": "yes"}),
         (["app/qml/Main.qml", "tests/test_bridge_session.cpp"], none),

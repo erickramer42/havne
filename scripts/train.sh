@@ -7,7 +7,7 @@ MOST=4
 TRIES=${TRAIN_TRIES:-10}
 EVERY_JOB='scope core-and-tests core-sanitizers fuzz clang-tidy win-build win-load
     win-cross macos-build linux-build linux-appimage linux-packages android-build ios-build
-    macos-app macos-smoke ci-result'
+    macos-app macos-smoke cited-tests workflow-check tla ci-result'
 RUNS='.[] | "\(.headSha) \(.status)/\(.conclusion) \(.event) \(.databaseId) \(.url)"'
 TRAILERS='%H %(trailers:key=Train-PR,valueonly,separator=%x2C) %(trailers:key=Train-Head,valueonly,separator=%x2C)'
 
@@ -24,8 +24,9 @@ train.sh: approved PRs share one CI run, then land one by one.
                              dispatched run green on that tip (when a PR is
                              labeled safety or abi, the run was dispatched
                              with all=true and deep=true and each job in
-                             EVERY_JOB passed; build-vs, win-coverage and
-                             the iOS simulator smoke are not dispatched)
+                             EVERY_JOB passed, cited-tests, workflow-check
+                             and tla among them; build-vs, win-coverage and
+                             the iOS simulator smoke stay main-only)
                              and main still its
                              base: for each PR in order, with main where the
                              last merge left it and the PR's head the one

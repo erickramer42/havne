@@ -321,22 +321,25 @@ def land_lands(w):
         "scope|core-and-tests|core-sanitizers (1/2)|core-sanitizers (2/2)|fuzz|"
         "clang-tidy (1/3)|win-build (1/4)|win-load|win-cross|macos-build (1/2)|macos-build (2/2)|"
         "linux-build (1/2)|linux-appimage (x86_64)|linux-packages (x86_64)|android-build|"
-        "ios-build / build|macos-app / build|macos-smoke|ci-result").split("|")))
+        "ios-build / build|macos-app / build|macos-smoke|cited-tests|workflow-check|tla|ci-result").split("|")))
     every = ("scope|core-and-tests|core-sanitizers (1/2)|core-sanitizers (2/2)|fuzz|"
              "clang-tidy (1/3)|win-build (1/4)|win-load|win-cross|macos-build (1/2)|macos-build (2/2)|"
              "linux-build (1/2)|linux-appimage (x86_64)|linux-packages (x86_64)|android-build|"
-             "ios-build / build|macos-app / build|macos-smoke|ci-result").split("|")
+             "ios-build / build|macos-app / build|macos-smoke|cited-tests|workflow-check|tla|ci-result").split("|")
     jobs = "".join("success %s\n" % j for j in every) + "skipped win-coverage (gtest, gtest)\n"
     docs = open(os.path.join(w.fake, "main_jobs_docs")).read()
     gates = ((jobs, docs, ""),
              (jobs.replace("success fuzz\n", "success fuzz-extra\n"), docs, "fuzz did not pass"),
              (jobs + "failure win-load (rerun)\n", docs, "win-load did not pass"),
              (jobs.replace("success macos-build (2/2)\n", ""), docs, "macos-build did not pass in every leg (2"),
-             (jobs, docs.replace("${{ matrix.shard }}", "1"), "passed no leg of core-and-tests"))
+             (jobs, docs.replace("${{ matrix.shard }}", "1"), "passed no leg of core-and-tests"),
+             (jobs.replace("success tla\n", "skipped tla\n"), docs, "tla did not pass"),
+             (jobs.replace("success cited-tests\n", ""), docs, "cited-tests did not pass"),
+             (jobs.replace("success workflow-check\n", ""), docs, "workflow-check did not pass"))
     for i, (run, ref, _) in enumerate(gates):
         w.flag("jobs.%d" % i, run)
         w.flag("docs.%d" % i, ref)
-    p = subprocess.run([w.bash, "-c", 'source "$1"; for i in 0 1 2 3 4; do '
+    p = subprocess.run([w.bash, "-c", 'source "$1"; for i in 0 1 2 3 4 5 6 7; do '
                         'cp "$FAKE/jobs.$i" "$FAKE/jobs"; cp "$FAKE/docs.$i" "$FAKE/main_jobs_docs"; '
                         'out=$(every_job_passed 7 u 2>&1); echo "== $? $out"; done', "gate", SCRIPT],
                        env=w.env, capture_output=True, text=True)
