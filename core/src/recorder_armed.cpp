@@ -7,6 +7,7 @@
 // keeps, and the tail that writes a record inside one or lets it go.
 
 #include "folder_files.h"
+#include "ecuio/recording.h"
 #include "recorder_impl.h"
 #include "recorder_text.h"
 #include "recording_rows.h"
@@ -270,9 +271,9 @@ void ecuio_recorder::open_window(window& w, uint64_t at, uint64_t host_us)
         fail(errno != 0 ? errno : EIO);
         return;
     }
-    frames = open_file(folder + "/frames.csv");
-    signals = open_file(folder + "/signals.csv");
-    events = open_file(folder + "/events.log");
+    frames = open_file(folder + "/" ECUIO_REC_FRAMES);
+    signals = open_file(folder + "/" ECUIO_REC_SIGNALS);
+    events = open_file(folder + "/" ECUIO_REC_EVENTS);
     if (frames == nullptr || signals == nullptr || events == nullptr) {
         fail(errno != 0 ? errno : EIO);
         return;

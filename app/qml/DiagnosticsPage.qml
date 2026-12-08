@@ -422,11 +422,6 @@ Page {
     readonly property int rowsMaxWidth: 480
 
     // Value plus unit at the def's decimal places, as Live formats them
-    function valueText(v, decimals, unit) {
-        const n = Number(v).toLocaleString(Qt.locale(), 'f', decimals)
-        return unit !== "" ? n + " " + unit : n
-    }
-
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: Theme.pageMargin

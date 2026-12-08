@@ -16,6 +16,7 @@
 #define ECUIO_RECORDING_ROWS_H
 
 #include "civil_days.h"
+#include "ecuio/recording.h"
 
 #include <clocale>
 #include <cmath>
@@ -58,7 +59,7 @@ constexpr const char* kFormat1End = "session recording (ADR-0017)";
 /* Format 3's "signal file  signals.json,<SHA-256>" (ADR-0051
  * 4): the signal file the recording was decoded with, copied beside it */
 constexpr const char* kSignalFileKey = "signal file  ";
-constexpr const char* kSignalFileName = "signals.json";
+constexpr const char* kSignalFileName = ECUIO_REC_PROFILE;
 constexpr size_t kSha256Hex = 64;
 /* "plugin  <id>,<version>,<variant>" after it (ADR-0052): the
  * plugin variant that decoded the recording, whose merged set the
@@ -84,7 +85,7 @@ constexpr const char* kSessionKey = "session  ";
 /* "conditions  conditions.json,<SHA-256>" after it (ADR-0063):
  * the set of conditions the session judged, copied beside it */
 constexpr const char* kConditionsKey = "conditions  ";
-constexpr const char* kConditionsName = "conditions.json";
+constexpr const char* kConditionsName = ECUIO_REC_CONDITIONS;
 
 /* A UTF-8 byte-order mark's length at the start of a header row, or 0 */
 inline size_t bom_length(const char* p, size_t n)

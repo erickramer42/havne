@@ -2,6 +2,7 @@
 // Testing: BRIDGE: RecordingViewTest (test_bridge)
 
 #include "recordingview.h"
+#include "ecuio/recording.h"
 #include "recordingview_internal.h"
 
 #include "recording_frameset.h"
@@ -58,7 +59,7 @@ namesFromSet(const ecuio_recording_t* reader, const QString& folder)
     if (ecuio_recording_get_conditions(reader, &c) != ECUIO_OK) {
         return out;
     }
-    QFile f(QDir(folder).filePath(QStringLiteral("conditions.json")));
+    QFile f(QDir(folder).filePath(QStringLiteral(ECUIO_REC_CONDITIONS)));
     if (!f.open(QIODevice::ReadOnly)) {
         return out;
     }

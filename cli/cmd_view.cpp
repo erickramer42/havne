@@ -137,7 +137,7 @@ ecuio_status_t open_viewed(const ViewArgs& args, const char* folder,
     // A folder with no frames.csv (one that isn't there, too) is refused
     // in the reader's words before a profile is asked for, as the app's
     // viewer refuses it
-    if (!is_file((std::string(folder) + "/frames.csv").c_str())) {
+    if (!is_file((std::string(folder) + "/" ECUIO_REC_FRAMES).c_str())) {
         *why = "the folder has no frames.csv";
         return ECUIO_ERR_LOAD_FAILED;
     }
@@ -162,13 +162,14 @@ ecuio_status_t open_viewed(const ViewArgs& args, const char* folder,
     const ecuio_signal_file_t* keyed = nullptr;
     if (source.own_file) {
         const ecuio_status_t st = load_signal_file(
-            (std::string(folder) + "/signals.json").c_str(), &file, why, true);
+            (std::string(folder) + "/" ECUIO_REC_PROFILE).c_str(), &file, why,
+            true);
         if (st != ECUIO_OK) {
             return st;
         }
         set = ecuio_signal_file_set(file);
         keyed = file;
-        *decoded = "signals.json";
+        *decoded = ECUIO_REC_PROFILE;
     } else if (source.profile.empty()) {
         *why = source.why;
         return ECUIO_ERR_UNKNOWN_PROFILE;

@@ -237,7 +237,7 @@ ColumnLayout {
             width: 100
             placeholderText: qsTr("Level")
             inputMethodHints: Qt.ImhFormattedNumbersOnly
-            onEditingFinished: root.host.alignLevel = root.host.comparePart.numberOf(text)
+            onEditingFinished: root.host.alignLevel = NumberText.numberOf(text)
         }
         ThemedTextField {
             objectName: "alignHysteresis"
@@ -246,7 +246,7 @@ ColumnLayout {
             placeholderText: qsTr("Hysteresis")
             inputMethodHints: Qt.ImhFormattedNumbersOnly
             onEditingFinished: {
-                const v = root.host.comparePart.numberOf(text)
+                const v = NumberText.numberOf(text)
                 root.host.alignHysteresis = v >= 0 ? v : 0
             }
         }

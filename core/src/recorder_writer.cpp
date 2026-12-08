@@ -11,6 +11,7 @@
 // row inlines them.
 
 #include "bounded_text.h"
+#include "ecuio/recording.h"
 #include "access_cut.h"
 #include "hex.h"
 #include "recorder_impl.h"
@@ -197,7 +198,7 @@ void ecuio_recorder::drop_line(uint64_t host_us, uint64_t dropped)
 void ecuio_recorder::add_marker(uint64_t host_us, const std::string& label)
 {
     if (markers == nullptr && !failed()) {
-        markers = open_file(folder + "/markers.csv");
+        markers = open_file(folder + "/" ECUIO_REC_MARKERS);
         if (markers == nullptr) {
             fail(errno != 0 ? errno : EIO);
             return;
@@ -433,7 +434,7 @@ void ecuio_recorder::take_timing(const uint8_t* body, size_t size)
         latency_out += '\n';
     }
     if (!latency_out.empty() && latency == nullptr && !failed()) {
-        latency = open_file(folder + "/latency.csv");
+        latency = open_file(folder + "/" ECUIO_REC_LATENCY);
         if (latency == nullptr) {
             fail(errno != 0 ? errno : EIO);
             return;

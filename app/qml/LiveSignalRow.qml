@@ -146,7 +146,7 @@ Rectangle {
                     ? (Bridge.replayFinished ? qsTr("Not in this recording") : qsTr("—"))
                   : signalDelegate.isText ? signalDelegate.text
                   : signalDelegate.label !== "" ? signalDelegate.label
-                  : signalDelegate.host.valueText(signalDelegate.value, signalDelegate.decimals,
+                  : NumberText.valueText(signalDelegate.value, signalDelegate.decimals,
                                    signalDelegate.unit)
             // A text value can run to kilobytes: the name
             // keeps its room

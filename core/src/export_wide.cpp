@@ -3,6 +3,7 @@
 //          ExportCancelTest, ConditionRecordingTest (test_core)
 
 #include "export_engine.h"
+#include "ecuio/recording.h"
 
 #include "json.h" /* quoted */
 
@@ -273,7 +274,7 @@ bool recording_export::wide_walk(const std::string& folder, bool survey,
         return false;
     }
     std::string why;
-    file_ptr f(files::open_file(folder + "/signals.csv", false, &why));
+    file_ptr f(files::open_file(folder + "/" ECUIO_REC_SIGNALS, false, &why));
     if (!f) {
         return fail("the folder has no signals.csv");
     }

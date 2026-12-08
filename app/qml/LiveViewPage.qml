@@ -347,11 +347,6 @@ Page {
 
     // Value plus unit at the signal's decimal places (core's
     // decimal_places), formatted the way the Dashboard's gauges are
-    function valueText(v, decimals, unit) {
-        const n = Number(v).toLocaleString(Qt.locale(), 'f', decimals)
-        return unit !== "" ? n + " " + unit : n
-    }
-
     function statusText() {
         if (root.paused) return root.pausedText()
         if (Bridge.connecting) return qsTr("Connecting…")
@@ -676,12 +671,12 @@ Page {
                 // Paused, the axis is the view's span, its ticks seconds before the pause
                 layoutOpts: root.paused
                     ? ({ gapMs: root.staleMs, minSpanUnits: root.minSpanUnits,
-                         format: root.valueText,
+                         format: NumberText.valueText,
                          span: { t0: root.viewEndMs - root.chartWindowS * 1000, t1: root.viewEndMs },
                          absolute: true,
                          caption: s => s === 0 ? qsTr("paused") : qsTr("−%1 s").arg(-s) })
                     : ({ gapMs: root.staleMs, minSpanUnits: root.minSpanUnits,
-                         format: root.valueText,
+                         format: NumberText.valueText,
                          windowMs: root.chartWindowS * 1000,
                          caption: s => s === 0 ? qsTr("now") : qsTr("−%1 s").arg(s) })
                 decorate: root.paused && !isNaN(root.cursorMs) ? root.cursorMarks : null

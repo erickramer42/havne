@@ -15,6 +15,7 @@
 // as it reads; a stop ends it before anything is written.
 
 #include "health.h"
+#include "ecuio/recording.h"
 
 #include "error_detail.h"
 #include "folder_files.h"
@@ -84,7 +85,7 @@ baseline_facts read_baseline(const std::string& folder)
     }
     std::string why;
     std::unique_ptr<FILE, file_closer> f(
-        files::open_file(folder + "/events.log", false, &why));
+        files::open_file(folder + "/" ECUIO_REC_EVENTS, false, &why));
     if (!f) {
         b.why = "its folder holds no events.log";
         return b;
@@ -215,8 +216,8 @@ bool from_folder(const ecuio_health_options_t& o, ecuio_health_report_t& r,
     namespace rs = ecuio_recording_set;
     *status = ECUIO_ERR_LOAD_FAILED;
     const std::string folder = o.folder_utf8;
-    const bool has_frames = files::exists(folder + "/frames.csv");
-    const bool has_values = files::exists(folder + "/signals.csv");
+    const bool has_frames = files::exists(folder + "/" ECUIO_REC_FRAMES);
+    const bool has_values = files::exists(folder + "/" ECUIO_REC_SIGNALS);
     if (!has_frames && !has_values) {
         return refused("the folder has no frames.csv or signals.csv");
     }

@@ -2,6 +2,7 @@
 // Testing: BRIDGE: BridgeTest (test_bridge)
 
 #include "sessionbridge.h"
+#include "ecuio/recording.h"
 #include "recording_signals.h" /* cli/: a replay's own signal file */
 #include "signal_file_lines.h" /* cli/: the profile a URI selects */
 
@@ -49,7 +50,7 @@ namespace {
 // false when there's no events.log to read
 bool readRecordedHeader(const QString& folder, cli::RecordedSignals* recorded)
 {
-    QFile events(folder + QStringLiteral("/events.log"));
+    QFile events(folder + QStringLiteral("/" ECUIO_REC_EVENTS));
     if (!events.open(QIODevice::ReadOnly)) {
         return false;
     }
@@ -81,7 +82,7 @@ void SessionBridge::logReplayMadeUnder(const QString& uri)
         return;
     }
     // A signals.csv is a header row and one row for each value
-    QFile values(folder + QStringLiteral("/signals.csv"));
+    QFile values(folder + QStringLiteral("/" ECUIO_REC_SIGNALS));
     // Each line is read in bounded pieces, as the header's is, and the rest
     // of a long one skipped: a file of one long line costs 64 KiB, not its
     // size, and its second line is still the next one
@@ -143,7 +144,7 @@ QString SessionBridge::replayUriWithOwnSignals(const QString& uri)
                             .arg(why, chosen));
         return uri;
     };
-    QFile copy(folder + QStringLiteral("/signals.json"));
+    QFile copy(folder + QStringLiteral("/" ECUIO_REC_PROFILE));
     if (!copy.open(QIODevice::ReadOnly)) {
         return as_loaded(QStringLiteral("is missing"));
     }
@@ -196,8 +197,21 @@ namespace {
 // import's alone) or a frames.csv (frames, decoded through a profile)
 bool holdsRecording(const QString& folder)
 {
-    return QFileInfo::exists(folder + QStringLiteral("/signals.csv")) ||
-           QFileInfo::exists(folder + QStringLiteral("/frames.csv"));
+    return QFileInfo::exists(folder + QStringLiteral("/" ECUIO_REC_SIGNALS)) ||
+           QFileInfo::exists(folder + QStringLiteral("/" ECUIO_REC_FRAMES));
+}
+
+int markerCount(const QString& folder)
+{
+    QFile markers(folder + QStringLiteral("/" ECUIO_REC_MARKERS));
+    if (!markers.open(QIODevice::ReadOnly)) {
+        return 0;
+    }
+    int rows = 0;
+    while (!markers.atEnd()) {
+        rows += markers.readLine().trimmed().isEmpty() ? 0 : 1;
+    }
+    return qMax(0, rows - 1);
 }
 
 // A recording folder's row for the Recordings page: { title, uri, folder,
@@ -217,7 +231,7 @@ QVariantMap recordingRowOf(const QFileInfo& info)
     int signalCount = 0;
     bool isLog = false;
     qint64 durationMs = -1;
-    QFile events(folder + QStringLiteral("/events.log"));
+    QFile events(folder + QStringLiteral("/" ECUIO_REC_EVENTS));
     if (events.open(QIODevice::ReadOnly | QIODevice::Text)) {
         // A header holds a line for each signal and each enum label, at most
         // about 140 bytes each (every name byte a quote); a file with no
@@ -270,15 +284,7 @@ QVariantMap recordingRowOf(const QFileInfo& info)
             }
         }
     }
-    // markers.csv: a header row, then one row each
-    int marks = 0;
-    QFile markers(folder + QStringLiteral("/markers.csv"));
-    if (markers.open(QIODevice::ReadOnly)) {
-        while (!markers.atEnd()) {
-            marks += markers.readLine().trimmed().isEmpty() ? 0 : 1;
-        }
-        marks = qMax(0, marks - 1);
-    }
+    const int marks = markerCount(folder);
 
     const QRegularExpressionMatch m = kName.match(info.fileName());
     QString title = info.fileName();
@@ -300,7 +306,8 @@ QVariantMap recordingRowOf(const QFileInfo& info)
     row["profile"] = uri.mid(uri.lastIndexOf(QLatin1Char('?')) + 9)
                          .section(QLatin1Char('&'), 0, 0);
     // Replay plays frames.csv: a folder of values alone has none to play
-    row["frames"] = QFileInfo::exists(folder + QStringLiteral("/frames.csv"));
+    row["frames"] =
+        QFileInfo::exists(folder + QStringLiteral("/" ECUIO_REC_FRAMES));
     row["durationMs"] = durationMs;
     row["signals"] = signalCount;
     row["log"] = isLog;
@@ -364,7 +371,7 @@ ConditionSetPtr SessionBridge::recordingConditions(const QString& uri,
         recorded.conditions_sha256.empty()) {
         return nullptr;
     }
-    QFile copy(folder + QStringLiteral("/conditions.json"));
+    QFile copy(folder + QStringLiteral("/" ECUIO_REC_CONDITIONS));
     if (!copy.open(QIODevice::ReadOnly)) {
         *unused = QStringLiteral("is missing");
         return nullptr;

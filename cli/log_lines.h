@@ -302,9 +302,10 @@ struct LogReadout {
 template <typename SizeOf>
 uint64_t recording_bytes(const std::string& folder, SizeOf size_of)
 {
-    static const char* const kFiles[] = {
-        "frames.csv",  "signals.csv",  "events.log",     "markers.csv",
-        "latency.csv", "signals.json", "conditions.json"};
+    static const char* const kFiles[] = {ECUIO_REC_FRAMES,    ECUIO_REC_SIGNALS,
+                                         ECUIO_REC_EVENTS,    ECUIO_REC_MARKERS,
+                                         ECUIO_REC_LATENCY,   ECUIO_REC_PROFILE,
+                                         ECUIO_REC_CONDITIONS};
     uint64_t total = 0;
     for (const char* name : kFiles) {
         total += size_of(folder + "/" + name);

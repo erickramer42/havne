@@ -14,6 +14,7 @@
 #define ECUIO_RECORDING_SET_H
 
 #include "error_detail.h"
+#include "ecuio/recording.h"
 #include "folder_files.h"
 #include "frames_csv.h" /* read_line */
 #include "recording_keys.h"
@@ -98,7 +99,7 @@ inline header read_header(const std::string& folder)
     header h;
     std::string why;
     detail::file_ptr f(
-        ecuio_files::open_file(folder + "/events.log", false, &why));
+        ecuio_files::open_file(folder + "/" ECUIO_REC_EVENTS, false, &why));
     if (!f) {
         return h;
     }
@@ -186,7 +187,7 @@ public:
         own_refused_ = false;
         own_why_.clear();
         std::string why;
-        const std::string own = folder + "/signals.json";
+        const std::string own = folder + "/" ECUIO_REC_PROFILE;
         detail::file_ptr f(ecuio_files::open_file(own, false, &why));
         if (!f && ecuio_files::exists(own)) {
             own_refused_ = true;

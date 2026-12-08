@@ -190,17 +190,6 @@ Item {
         part.host.alignOn = on
     }
     // A number as typed, in the locale or plain; NaN for none
-    function numberOf(text) {
-        if (text.trim() === "")
-            return NaN
-        try {
-            return Number.fromLocaleString(Qt.locale(), text.trim())
-        } catch (e) {
-            const v = Number(text.trim())
-            return isFinite(v) ? v : NaN
-        }
-    }
-
     // Lines the compared recording up on the first: its offset, whether
     // it's drawn, and the status saying so
     function align() {
@@ -234,7 +223,7 @@ Item {
                 return
             }
             const verb = part.host.alignOn === "rise" ? qsTr("rising to %1") : qsTr("falling to %1")
-            what = qsTr("%1 %2").arg(s.name).arg(verb.arg(part.host.formatPart.valueText(part.host.alignLevel, s.decimals, s.unit)))
+            what = qsTr("%1 %2").arg(s.name).arg(verb.arg(NumberText.valueText(part.host.alignLevel, s.decimals, s.unit)))
             const j = ComparePairs.pairOf(part.host.comparePairs, s.index)
             here = part.host.recording.findThreshold(s.index, part.host.alignLevel, part.host.alignHysteresis, part.host.alignOn === "rise")
             there = j !== undefined ? part.host.compare.findThreshold(j, part.host.alignLevel, part.host.alignHysteresis, part.host.alignOn === "rise") : -1

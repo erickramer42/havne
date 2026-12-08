@@ -316,7 +316,7 @@ Rectangle {
                         Label {
                             textFormat: Text.PlainText
                             objectName: "freezeValue"
-                            text: card.host.valueText(valueRow.modelData.value,
+                            text: NumberText.valueText(valueRow.modelData.value,
                                                  valueRow.modelData.decimals,
                                                  valueRow.modelData.unit)
                             font.family: Theme.monoFamily

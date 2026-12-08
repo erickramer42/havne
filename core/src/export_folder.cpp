@@ -3,6 +3,7 @@
 //          ExportCancelTest, ConditionRecordingTest (test_core)
 
 #include "export_engine.h"
+#include "ecuio/recording.h"
 #include "sha256.h"
 
 #include "ecuio/conditions.h"
@@ -37,8 +38,9 @@ bool loads(const char* name, const std::string& b)
 void recording_export::count_unknown(const std::string& folder)
 {
     static const char* const kKnown[] = {
-        "events.log",  "frames.csv",   "signals.csv",    "markers.csv",
-        "latency.csv", "signals.json", "conditions.json", kMaskNoteName};
+        ECUIO_REC_EVENTS,     ECUIO_REC_FRAMES,  ECUIO_REC_SIGNALS,
+        ECUIO_REC_MARKERS,    ECUIO_REC_LATENCY, ECUIO_REC_PROFILE,
+        ECUIO_REC_CONDITIONS, kMaskNoteName};
     std::vector<std::string> names;
     if (!files::list_folder(folder, &names)) {
         return;
@@ -209,24 +211,24 @@ bool recording_export::write_folder(const std::string& folder)
         if (!placed) {
             head.push_back(export_line());
         }
-        if (!begin_file(partial_, "events.log", scrub::kMask) ||
+        if (!begin_file(partial_, ECUIO_REC_EVENTS, scrub::kMask) ||
             !put_lines(head)) {
             return false;
         }
         buf_ += '\n';
-        if (!put_lines(events_body_) || !end_file("events.log")) {
+        if (!put_lines(events_body_) || !end_file(ECUIO_REC_EVENTS)) {
             return false;
         }
     }
     if (has_frames_ &&
-        (!begin_file(partial_, "frames.csv", scrub::kRefuse) ||
-         !write_frames(folder) || !end_file("frames.csv"))) {
+        (!begin_file(partial_, ECUIO_REC_FRAMES, scrub::kRefuse) ||
+         !write_frames(folder) || !end_file(ECUIO_REC_FRAMES))) {
         return false;
     }
     if (has_values_) {
         written_ = 0;
-        if (!begin_file(partial_, "signals.csv", scrub::kMask) ||
-            !values(folder, true) || !end_file("signals.csv")) {
+        if (!begin_file(partial_, ECUIO_REC_SIGNALS, scrub::kMask) ||
+            !values(folder, true) || !end_file(ECUIO_REC_SIGNALS)) {
             return false;
         }
         if (written_ != r_.values) {
@@ -234,13 +236,13 @@ bool recording_export::write_folder(const std::string& folder)
         }
     }
     if (has_markers_ &&
-        (!begin_file(partial_, "markers.csv", scrub::kMask) ||
-         !put_lines(markers_) || !end_file("markers.csv"))) {
+        (!begin_file(partial_, ECUIO_REC_MARKERS, scrub::kMask) ||
+         !put_lines(markers_) || !end_file(ECUIO_REC_MARKERS))) {
         return false;
     }
     if (has_latency_ &&
-        (!begin_file(partial_, "latency.csv", scrub::kRefuse) ||
-         !put_lines(latency_) || !end_file("latency.csv"))) {
+        (!begin_file(partial_, ECUIO_REC_LATENCY, scrub::kRefuse) ||
+         !put_lines(latency_) || !end_file(ECUIO_REC_LATENCY))) {
         return false;
     }
     if (raw_) {
@@ -339,8 +341,8 @@ bool recording_export::write_note()
 
 bool recording_export::run_folder(const std::string& folder, const std::string& out)
 {
-    has_frames_ = files::exists(folder + "/frames.csv");
-    has_values_ = files::exists(folder + "/signals.csv");
+    has_frames_ = files::exists(folder + "/" ECUIO_REC_FRAMES);
+    has_values_ = files::exists(folder + "/" ECUIO_REC_SIGNALS);
     if (!has_frames_ && !has_values_) {
         return fail("the folder has no frames.csv or signals.csv");
     }
@@ -354,14 +356,14 @@ bool recording_export::run_folder(const std::string& folder, const std::string& 
     }
     had_note_ = files::exists(folder + "/" + kMaskNoteName);
     if ((has_values_ && !values(folder, false)) ||
-        (!raw_ && (!mask_copy(folder, rows::kSignalFileName,
-                              ECUIO_SIGNAL_SET_MAX_BYTES, &signals_copy_) ||
-                   !mask_copy(folder, rows::kConditionsName,
-                              ECUIO_CONDITION_FILE_MAX_BYTES,
-                              &conditions_copy_))) ||
+        (!raw_ &&
+         (!mask_copy(folder, rows::kSignalFileName, ECUIO_SIGNAL_SET_MAX_BYTES,
+                     &signals_copy_) ||
+          !mask_copy(folder, rows::kConditionsName,
+                     ECUIO_CONDITION_FILE_MAX_BYTES, &conditions_copy_))) ||
         !plan_events(folder) ||
-        !plan_rows(folder, "markers.csv", true, markers_, &has_markers_) ||
-        !plan_rows(folder, "latency.csv", false, latency_, &has_latency_)) {
+        !plan_rows(folder, ECUIO_REC_MARKERS, true, markers_, &has_markers_) ||
+        !plan_rows(folder, ECUIO_REC_LATENCY, false, latency_, &has_latency_)) {
         return false;
     }
     r_.left_out[ECUIO_EXPORT_LEFT_OUT_ACTIVITY] += events_left_;

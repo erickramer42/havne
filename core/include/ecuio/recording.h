@@ -10,6 +10,14 @@
 #include "ecuio/signals.h" /* ecuio_enum_entry_t, ecuio_signal_file_t */
 #include <stddef.h>
 #include <stdint.h>
+
+#define ECUIO_REC_FRAMES     "frames.csv"
+#define ECUIO_REC_SIGNALS    "signals.csv"
+#define ECUIO_REC_EVENTS     "events.log"
+#define ECUIO_REC_MARKERS    "markers.csv"
+#define ECUIO_REC_LATENCY    "latency.csv"
+#define ECUIO_REC_PROFILE    "signals.json"
+#define ECUIO_REC_CONDITIONS "conditions.json"
 #ifdef __cplusplus
 extern "C" {
 #endif
