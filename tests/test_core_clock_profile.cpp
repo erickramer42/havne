@@ -65,7 +65,6 @@ TEST(CoreTest, APreciseWaitUntilEndsAtAStop)
     {
         SCOPED_TRACE("a precise waits fallback never ends early");
         ecuio_precise_wait w(false);
-        EXPECT_FALSE(w.high_resolution());
         const Waited got = wait_n(w, std::chrono::milliseconds(2), 5);
         EXPECT_GE(got.shortest_us, 2000) << "a wait ended early";
         RecordProperty("mean_us", static_cast<int>(got.mean_us));

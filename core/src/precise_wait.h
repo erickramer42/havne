@@ -63,16 +63,6 @@ public:
     ecuio_precise_wait(const ecuio_precise_wait&) = delete;
     ecuio_precise_wait& operator=(const ecuio_precise_wait&) = delete;
 
-    /* Whether the waits run on the high-resolution timer */
-    bool high_resolution() const
-    {
-#ifdef _WIN32
-        return m_timer != nullptr;
-#else
-        return false;
-#endif
-    }
-
     /* Waits d, never less; on the high-resolution timer when there is
      * one, else (or if setting it fails) a plain sleep */
     void sleep_for(std::chrono::microseconds d)

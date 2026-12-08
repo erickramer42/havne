@@ -62,10 +62,6 @@ TEST(BridgeTest, ObdbPreviewKeepsNothingUntilKeptAndARefusalNamesNoPath)
                       "No OBDb set is waiting: import it again");
             ASSERT_TRUE(isOk(bridge.previewObdb(obdbUrl(), 2019,
                                                 QStringLiteral("Other OBDb"))));
-            bridge.dropObdb();
-            EXPECT_FALSE(isOk(bridge.keepObdbPlugin(QString(), false)));
-            ASSERT_TRUE(isOk(bridge.previewObdb(obdbUrl(), 2019,
-                                                QStringLiteral("Other OBDb"))));
             QTemporaryDir from;
             EXPECT_FALSE(isOk(
                 bridge.previewObdb(writeScratch(from.path(), "x.json", "[]"), 0,

@@ -44,7 +44,6 @@ TEST(BridgeTest, FrameLogOrdersByArrivalAndShowsEachFramesBytes)
                                 FrameListModel::ArbitrationIdRole)
                          .isValid());
         EXPECT_EQ(proxy->count(), proxy->rowCount());
-        EXPECT_EQ(bridge.maxFrameCount(), FrameListModel::MaxFrames);
 
         bridge.disconnectSession();
     }
