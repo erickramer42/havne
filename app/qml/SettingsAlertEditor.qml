@@ -54,16 +54,6 @@ ColumnLayout {
         return typeof v === "number" ? root.alerts.shownNumber(v) : ""
     }
     // A number as typed, in the locale or plain; NaN for one that isn't
-    function numberOf(text) {
-        const t = String(text).trim()
-        if (t === "")
-            return NaN
-        try {
-            return Number.fromLocaleString(Qt.locale(), t)
-        } catch (e) {
-            return Number(t)
-        }
-    }
     // A level typed in the display unit, in the def's (D5), rounded as the
     // Dashboard's zones are where the unit system converted it
     function stored(unit, typed) {
@@ -85,7 +75,7 @@ ColumnLayout {
     function valueOf(text, was, value, unit, ordered) {
         if (String(text) === String(was) && typeof value === "number")
             return value
-        const typed = numberOf(text)
+        const typed = NumberText.numberOf(text)
         if (!isFinite(typed))
             return NaN
         return ordered ? stored(unit, typed) : typed
@@ -248,7 +238,7 @@ ColumnLayout {
             }
             if (field.text === secondsShown[key] && typeof into[key] === "number")
                 continue
-            const v = numberOf(text)
+            const v = NumberText.numberOf(text)
             if (!isFinite(v)) {
                 problem = qsTr("%1 isn't a number of seconds.").arg(text)
                 return null

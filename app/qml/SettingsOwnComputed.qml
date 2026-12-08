@@ -118,21 +118,13 @@ ColumnLayout {
 
     // A number as typed, in the locale or plain, as every other typed number
     // on these pages is read; NaN for one that isn't
-    function numberOf(t) {
-        try {
-            return Number.fromLocaleString(Qt.locale(), t)
-        } catch (e) {
-            return Number(t)
-        }
-    }
-
     // The test values typed so far, as the editor takes them: a number is
     // a value, anything else is none
     function valuesOf() {
         const out = []
         for (const l of root.checked.leaves) {
             const t = String(root.testTexts[l.ref] === undefined ? "" : root.testTexts[l.ref]).trim()
-            const n = t === "" ? NaN : root.numberOf(t)
+            const n = t === "" ? NaN : NumberText.numberOf(t)
             if (t !== "" && isFinite(n))
                 out.push({ ref: l.ref, value: n, ageMs: 0 })
         }
@@ -143,7 +135,7 @@ ColumnLayout {
     function notNumber() {
         for (const l of root.checked.leaves) {
             const t = String(root.testTexts[l.ref] === undefined ? "" : root.testTexts[l.ref]).trim()
-            if (t !== "" && !isFinite(root.numberOf(t)))
+            if (t !== "" && !isFinite(NumberText.numberOf(t)))
                 return t
         }
         return ""

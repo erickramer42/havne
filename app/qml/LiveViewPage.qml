@@ -347,11 +347,6 @@ Page {
 
     // Value plus unit at the signal's decimal places (core's
     // decimal_places), formatted the way the Dashboard's gauges are
-    function valueText(v, decimals, unit) {
-        const n = Number(v).toLocaleString(Qt.locale(), 'f', decimals)
-        return unit !== "" ? n + " " + unit : n
-    }
-
     function statusText() {
         if (root.paused) return root.pausedText()
         if (Bridge.connecting) return qsTr("Connecting…")

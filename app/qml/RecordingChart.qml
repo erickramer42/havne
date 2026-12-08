@@ -566,7 +566,7 @@ Rectangle {
                 text: !stripRow.at || stripRow.at.atMs < 0 ? qsTr("—")
                       : stripRow.modelData.isText ? stripRow.at.text
                       : stripRow.at.label ? stripRow.at.label
-                      : root.host.formatPart.valueText(Number(stripRow.at.text), stripRow.modelData.decimals,
+                      : NumberText.valueText(Number(stripRow.at.text), stripRow.modelData.decimals,
                                        stripRow.at.unit)
                 color: Theme.text
                 font.family: Theme.valueFamily

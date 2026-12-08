@@ -13,11 +13,6 @@ Item {
     required property RecordingsPage host
     visible: false
 
-    function valueText(v, decimals, unit) {
-        const n = Number(v).toLocaleString(Qt.locale(), 'f', decimals)
-        return unit !== "" ? n + " " + unit : n
-    }
-
     // 12.3 s, 1:02.3, 1:02:03; before the start (an aligned axis), -12.3 s
     function timeText(ms, tenths) {
         if (ms < 0)
