@@ -346,27 +346,6 @@ void ConditionModel::judgeStaleSince(
     }
 }
 
-void ConditionModel::clearStates()
-{
-    for (size_t i = 0; i < m_rows.size(); ++i) {
-        Row& r = m_rows[i];
-        if (!r.live) {
-            continue;
-        }
-        r.live = false;
-        r.state = ecuio_condition_state_t{};
-        r.staleJudged = false;
-        r.staleDef = UINT32_MAX;
-        r.staleReadAt = -1;
-        r.staleSinceMs = -1;
-        const QModelIndex at = index(static_cast<int>(i));
-        emit dataChanged(at, at,
-                         {LiveRole, StateRole, StaleRole, UnavailableRole,
-                          WhyRole, FiredRole, ValueRole, SinceMsRole,
-                          StaleSinceMsRole});
-    }
-}
-
 void ConditionModel::setUnitSystem(uint32_t units)
 {
     if (units == m_units) {

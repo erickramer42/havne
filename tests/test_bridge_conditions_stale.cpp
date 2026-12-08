@@ -108,7 +108,8 @@ TEST(BridgeTest, TheConditionModelJudgesEachRowOfTheSetItHolds)
             EXPECT_EQ(since(), offset + 900)
                 << "a new stretch, its stale term's time";
 
-            model.clearStates();
+            model.setConditions(set.get(), mock, nullptr);
+            model.applyTerm(0, 1);
             EXPECT_EQ(since(), -1) << "unjudged";
             readAt[ECUIO_MOCK_SIG_SPEED_ID] = -1;
             model.applyStates(&s, 1);

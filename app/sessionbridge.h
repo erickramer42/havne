@@ -298,7 +298,6 @@ public:
     // the path
     Q_INVOKABLE QVariantMap previewObdb(const QUrl& url, int modelYear,
                                         const QString& name);
-    Q_INVOKABLE void dropObdb() { m_obdbPending.clear(); }
     // The model year of the typed VIN, or with "" the session's (which
     // stays here, ADR-0027), by ADR-0043's decode; 0 for none
     Q_INVOKABLE int vinModelYear(const QString& typedVin) const;
@@ -566,7 +565,6 @@ public:
     static QString deliveryText(const DeliveryStats& stats);  /* the activity log's "Delivery:" line */
 
     Q_INVOKABLE QString statusString(int statusCode) const;
-    Q_INVOKABLE int maxFrameCount() const { return FrameListModel::MaxFrames; }
     Q_INVOKABLE void forceFrameCountForTesting(int count);
     // Test seam: the VIN a session's identification would read, and its
     // vehicleIdentified, for the QML tests (the fakes' VIN is no real one)

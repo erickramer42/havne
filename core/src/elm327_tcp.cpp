@@ -412,11 +412,6 @@ const char* elm327_tcp_example()
     return "an IPv4 address and port, like 192.168.0.10:35000";
 }
 
-void elm327_tcp_describe(int error, char* why, uint32_t why_cap)
-{
-    describe(error, why, why_cap);
-}
-
 ecuio_status_t elm327_tcp_open(const char* name, ecuio_elm327_port_t* out,
                                char* why, uint32_t why_cap)
 {

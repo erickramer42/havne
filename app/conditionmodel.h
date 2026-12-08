@@ -81,8 +81,6 @@ public:
     // stale), its bound term read longest ago. Fresh again reads -1
     void judgeStaleSince(const std::function<qint64(uint32_t)>& readAtMs,
                          qint64 wallOffsetMs);
-    // Unjudged again: the session ended
-    void clearStates();
     // ECUIO_UNITS_*; the value roles of every row are notified
     void setUnitSystem(uint32_t units);
 
