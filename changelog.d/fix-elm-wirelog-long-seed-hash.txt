@@ -1,0 +1,3 @@
+### Fixed
+
+- The ELM327 wire log now logs the SHA-256 of a security access line judged on its byte count, so a seed of 16 bytes or more gets its hash whether the adapter spaces its hex or not.

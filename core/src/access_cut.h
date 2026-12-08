@@ -16,6 +16,7 @@
 #define ECUIO_ACCESS_CUT_H
 
 #include "bounded_text.h"
+#include "hex.h"
 #include "sha256.h"
 
 #include <cstddef>
@@ -91,6 +92,15 @@ inline void ecuio_access_cut_text(const uint8_t* pdu, size_t len, char* out,
                                   size_t cap)
 {
     ecuio_capture_cut_text(pdu, len, ECUIO_ACCESS_KEPT, out, cap);
+}
+
+inline bool ecuio_line_long_cut(const char* line, size_t len)
+{
+    size_t digits = 0;
+    for (size_t i = 0; i < len; ++i) {
+        digits += ecuio_hex::value(line[i]) >= 0 ? 1 : 0;
+    }
+    return digits / 2 >= ECUIO_ACCESS_KEPT + ECUIO_CUT_HASH_MIN;
 }
 
 #endif /* ECUIO_ACCESS_CUT_H */
