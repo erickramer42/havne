@@ -21,8 +21,12 @@ train.sh: approved PRs share one CI run, then land one by one.
                              is dropped and named, and so is one stacked on a
                              dropped PR. Pushes the train and dispatches ci.yml.
   train.sh land <train>      a train this clone built and pushed, its
-                             dispatched run green on that tip (every job when
-                             a PR is labeled safety or abi) and main still its
+                             dispatched run green on that tip (when a PR is
+                             labeled safety or abi, the run was dispatched
+                             with all=true and deep=true and each job in
+                             EVERY_JOB passed; build-vs, win-coverage and
+                             the iOS simulator smoke are not dispatched)
+                             and main still its
                              base: for each PR in order, with main where the
                              last merge left it and the PR's head the one
                              built, posts ci-result on that head and

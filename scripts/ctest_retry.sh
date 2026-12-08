@@ -9,12 +9,17 @@ if [ "${1:-}" = selftest ]; then
 case " $* " in
     *" --rerun-failed "*) exit 0 ;;
 esac
+[ -n "${STUB_NORUN:-}" ] && exit 1
 echo "1:T.flaky" > "$STUB_DIR/build/Testing/Temporary/LastTestsFailed.log"
 exit 1
 STUB
     chmod +x "$work/bin/ctest"
     STUB_DIR=$work PATH="$work/bin:$PATH" "$0" --test-dir "$work/build" || { echo "ctest_retry selftest: no retry without -C" >&2; exit 1; }
     STUB_DIR=$work PATH="$work/bin:$PATH" "$0" --test-dir "$work/build" -C Release || { echo "ctest_retry selftest: no retry with -C" >&2; exit 1; }
+    echo "1:T.stale" > "$work/build/Testing/Temporary/LastTestsFailed.log"
+    if STUB_NORUN=1 STUB_DIR=$work PATH="$work/bin:$PATH" "$0" --test-dir "$work/build" 2> /dev/null; then
+        echo "ctest_retry selftest: retried a stale log" >&2; exit 1
+    fi
     echo "ctest_retry selftest: ok"
     exit 0
 fi
@@ -26,8 +31,9 @@ for ((i = 0; i < ${#args[@]}; i++)); do
         -C) cfg=(-C "${args[i+1]}") ;;
     esac
 done
-ctest ${args[@]+"${args[@]}"} && exit 0
 log="$dir/Testing/Temporary/LastTestsFailed.log"
+rm -f "$log"
+ctest ${args[@]+"${args[@]}"} && exit 0
 [ -s "$log" ] || exit 1
 count=$(wc -l < "$log")
 names=$(cut -d: -f2- "$log" | tr '\n' ' ')
