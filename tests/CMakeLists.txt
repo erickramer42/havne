@@ -1320,6 +1320,10 @@ if(TARGET havne-cli)
         app_cli_golden(ViewShowsWhatARecordingHolds view-stretches-cruise.jsonl
             -- $<TARGET_FILE:havne-cli> view ${_cli_pulls}/cruise --columns 1
                --stretches cruises)
+        app_cli_golden(ViewShowsWhatARecordingHolds view-stretches-all.jsonl
+            -- $<TARGET_FILE:havne-cli> view ${_cli_pulls}/pull-twice
+               ${_cli_pulls}/cruise --columns 1 --signal "Vehicle Speed"
+               --stretches all)
         app_cli_golden(ViewShowsWhatARecordingHolds
             view-stretches-imperial.jsonl
             -- $<TARGET_FILE:havne-cli> view ${_cli_pulls}/cruise --columns 1
@@ -1621,6 +1625,9 @@ if(TARGET havne-cli)
         "--year takes a model year, 1980 to 2100")
     app_cli_usage_says(SignalsImportAWmiWithoutAPluginIsUsage
         "signals|import|obdb|a.json|--out|b.json|--wmi|ZZZ"
+        "--wmi and --years go with --plugin")
+    app_cli_usage_says(SignalsImportYearsAloneIsUsage
+        "signals|import|obdb|a.json|--out|b.json|--years|2015-2020"
         "--wmi and --years go with --plugin")
     app_cli_usage_says(SignalsImportYearsWithoutAWmiIsUsage
         "signals|import|obdb|a.json|--out|b.json|--plugin|--years|2015-2020"
