@@ -23,10 +23,9 @@ it is marked ready. Labels:
 
 A manual run on a topic branch is the light tier too; `-f deep=true` (or
 `macos_repeat`) adds macOS, iOS, Android, the Linux packages, the sanitizers
-and fuzz, `-f all=true` runs the jobs the diff would skip (the opt-in jobs named
-next stay off), `-f ios_smoke=true` adds the iOS
-simulator smoke, `-f vs_build=true` `build-vs`, `-f coverage=true`
-`win-coverage`. `-f macos_repeat='<ctest regex>'` (with
+and fuzz, `-f all=true` runs the jobs the diff would skip (the opt-in jobs
+named next stay off), `-f ios_smoke=true` adds the iOS simulator smoke,
+`-f vs_build=true` `build-vs`, `-f coverage=true` `win-coverage`. `-f macos_repeat='<ctest regex>'` (with
 `macos_repeat_count`) has `macos-build` rerun matching tests until one fails.
 
 **A change to docs alone runs only the `scope` and `cited-tests` jobs.** `scope` diffs a PR from
@@ -42,15 +41,18 @@ manual run on `main` or with `all=true`. `verify_scope.py`'s table for
 `verify.sh --changed` is wider; `DocsOnlyTest.SelfTest` holds everything
 `docs_only.py` accepts inside it. For docs alone `scope` also checks that
 every relative link resolves (the full docs lint is local), and every other
-job but `cited-tests` is skipped by its `if`. A skipped matrix job appears under its unexpanded name, so a rule requiring a shard by name would wait forever: require `ci-result` or `scope`.
+job but `cited-tests` is skipped by its `if`. A skipped matrix job appears
+under its unexpanded name, so a rule requiring a shard by name would wait
+forever: require `ci-result` or `scope`.
 
 **A plain PR skips the slow, rarely breaking jobs unless its diff touches
 their files.** `scripts/verify_scope.py own` publishes `own_cross`,
-`own_fuzz`, `own_packages`, `own_load` and `own_apple`: `win-cross` runs for J2534 and
-surrogate paths, the public headers and the cross-arch script; `fuzz` for
-`fuzz/` and the public headers; `linux-appimage` and `linux-packages` for
-`packaging/`; `win-load` for the bridge (`app/bridge*`) and its load test; `macos-app`, `macos-smoke` and `ios-build` for `app/ios/`, `app/macos/`, `packaging/`, any `Info.plist` and their two workflows. A
-build file, this workflow or `verify_scope.py` turns every group on, and so
+`own_fuzz`, `own_packages`, `own_load` and `own_apple`: `win-cross` runs for
+J2534 and surrogate paths, the public headers and the cross-arch script; `fuzz`
+for `fuzz/` and the public headers; `linux-appimage` and `linux-packages` for
+`packaging/`; `win-load` for the bridge (`app/bridge*`) and its load test;
+`macos-app`, `macos-smoke` and `ios-build` for `app/ios/`, `app/macos/`,
+`packaging/`, any `Info.plist` and their two workflows. A build file, this workflow or `verify_scope.py` turns every group on, and so
 does a failure of the script.
 
 **A change that can't reach a job's inputs skips it.** `scripts/verify_scope.py
@@ -67,26 +69,19 @@ anyway. `ci-result` counts a skipped job as ok.
 suites are dealt over runners, each with a build of its own: `win-build` runs
 an equal share of ctest's cases (dealt by cost, every case once), `macos-build`
 alternates halves (`-I k,,2`), `linux-build` the same over the Qt tests (`-L
-qt`), `win-coverage` three legs. A PR and a topic branch use fewer shards than
-`main` (a shard whose tests are shorter than its setup and build costs more
-than it saves): `win-build` two against `main`'s four, `linux-build` one
-against two. Job names carry the count (`win-build (1/2)`) and cost data is
-cached per count. Builds and ctest run four jobs at once, the hosted runners'
+qt`), `win-coverage` three legs. A PR and a topic branch use fewer shards
+than `main` (`win-build` two against four, `linux-build` one against two); job
+names carry the count and cost data is cached per count. Builds and ctest run four jobs at once, the runners'
 core count (`CMAKE_BUILD_PARALLEL_LEVEL`, `CTEST_PARALLEL_LEVEL`);
 `win-build` and `linux-build` run ctest eight wide, CPU-bound cases (every
 `QmlTest.*`, the bridge's dense recording cases) carry `PROCESSORS 2`, cases
 sharing a fixed resource are `RUN_SERIAL`, and the `vcan0` cases take
 `RESOURCE_LOCK vcan0`.
 
-`nightly.yml` holds the long runs a pull request does not wait for. It runs at
-03:17 UTC every day and on demand, and its `bench` job also when the `perf`
-label is put on a PR. Three jobs: `fuzz` (every fuzzer 15 minutes under Clang
-with ASan and UBSan, the corpus uploaded), `tsan` (core and its tests built
-with ThreadSanitizer, the whole ctest suite run with `halt_on_error=1`) and
-`bench` (`scripts/bench_ab.py` on the timing bench of the commit against the
-commit 24 hours before, or the PR's base, failing past a 5 % regression). The
-flake-waiver expiry check is not nightly: `scripts/ctest_retry.sh` runs it
-before every ctest run it wraps.
+`nightly.yml` (03:17 UTC, on demand; `bench` also on the `perf` label) runs
+`fuzz` (15 minutes per fuzzer), `tsan` (core and its ctest suite under
+ThreadSanitizer) and `bench` (`scripts/bench_ab.py` against the commit 24 hours
+before or the PR's base, failing past 5 %).
 
 Other workflows: `release.yml` also runs nightly and on demand with `-f
 dry_run=true` as a dry run (every download built and packaged as the next
@@ -109,11 +104,10 @@ under a key of the workflow's own naming what decides the install's bytes (the
 version, the arch, any module, `--autodesktop`, aqtinstall's version or, for
 the Windows kit, its commit): one copy of each, saved by `main`'s pushes only
 and read by every other ref and by `release.yml`'s tags, so the repository
-stays under the cache's 10 GB (the iOS kit alone is about 3.6 GB). A miss
-installs from the mirrors. The jobs don't use install-qt-action's own cache,
-whose key holds the runner's kernel version and which saves on any ref. The
-other downloads that have failed a run with a 504 come from the cache the same
-way: Gradle's distribution and the Android build's dependencies (keyed on the
+stays under the cache's 10 GB. A miss installs from the mirrors. The jobs
+skip install-qt-action's own cache (its key holds the kernel version and it
+saves on any ref). The other downloads that have failed a run with a 504 come
+from the cache the same way: Gradle's distribution and the Android build's dependencies (keyed on the
 Qt version) and linuxdeploy's pinned files (keyed on `make-appimage.sh`).
 
 The compiler caches (sccache in `win-build`, `win-coverage`, `macos-build`,
@@ -134,11 +128,10 @@ and `linux-build` build with Ninja for it) work differently:
   `SCCACHE_DIR`. A run on `main` uploads it after the first shard's build when
   that build compiled 20 or more objects (uncompressed, kept 5 days);
   `seed_upload=true` uploads it from any ref. With no seed, or a download past
-  300 s, the job builds cold. The step "Seed the compiler cache" prints the
-  tier used and the build step writes it to the run's summary. A seed is
-  trusted only from a `ci.yml` run on `main`; the dispatch input `seed_run`
-  pins another run's. `scripts/ci_sccache.sh` does this for Linux and macOS, a
-  PowerShell step for `win-build` and `win-load`.
+  300 s, the job builds cold; the build step writes the tier used to the run's
+  summary. A seed is trusted only from a `ci.yml` run on `main`; the dispatch
+  input `seed_run` pins another run's. `scripts/ci_sccache.sh` does this for
+  Linux and macOS, a PowerShell step for `win-build` and `win-load`.
 - **`win-build`, `macos-build` and `linux-build`** key entries
   `sccache-<job>-3-<ref slug>-<run id>` and save on every ref; the first shard
   then deletes the same ref's older entries of its job (`actions: write`), so
@@ -151,13 +144,10 @@ and `linux-build` build with Ninja for it) work differently:
   entry, `fuzz-corpus-1-<run id>-<attempt>`. Every run restores `main`'s
   newest and fuzzes from it beside the seeds. Only a push to `main` saves:
   after a run that found nothing, each harness's corpus is minimized with
-  `-merge=1` and `main`'s older entries are deleted. A crash's input is
-  uploaded, not kept.
+  `-merge=1` and `main`'s older entries are deleted.
 - **Each cache is capped** at 500 MB (1 GB for `win-build`: a warm hit rate of
-  about 93% needs 700-900 MB of objects). A save on every ref would put about
-  1.5 GB per topic-branch run into the shared 10 GB, where eviction reaches
-  the Qt kits; one save per topic branch keeps the warm rerun and bounds the
-  cost.
+  about 93% needs 700-900 MB). One save per topic branch keeps the warm rerun
+  and stops eviction reaching the Qt kits in the shared 10 GB.
 
 GitHub drops an entry unread for 7 days and evicts the least recently used
 past 10 GB. `win-build`, `macos-build` and `linux-build` also cache ctest's
@@ -167,9 +157,9 @@ cost data (`CTestCostData.txt`, per shard) so the longest cases start first.
 
 `core-and-tests`, `core-sanitizers`, `win-build`, `macos-build` and `win-coverage` (through `scripts/coverage.sh`) configure with `-DHAVNE_CLI_TEST_SEAMS=ON`; `ECUIO_SEAMS_REQUIRED=1` fails the dump test's clear case without it.
 
-Every job has a `timeout-minutes` of roughly 3-5x its usual duration. A script
-committed from Windows has no executable bit, so CI calls every script through
-`bash`, and a new one gets `git update-index --chmod=+x`.
+Every job has a `timeout-minutes` of roughly 3-5x its usual duration. CI calls
+every script through `bash` (a script committed from Windows has no executable
+bit; a new one gets `git update-index --chmod=+x`).
 
 | Job | Runner | Does |
 |---|---|---|
@@ -195,7 +185,7 @@ committed from Windows has no executable bit, so CI calls every script through
 | `macos-smoke` | macOS arm64 | After `macos-app`: opens the app through Launch Services, checks it still runs after 15 s and 30 s, and fails on `QML FAILED TO LOAD` or a missing process. A synthetic click picks Home's `mock://demo` row and presses Connect (a refused click is a warning). Uploads screenshots, stderr and, on failure, crash reports. |
 | `ios-simulator-smoke` | macOS 15 Intel to iOS Simulator (x86_64) | On a manual run with `ios_smoke` or `smoke_only`, or a pushed commit message containing `[ios-smoke]`; about 20 minutes. Boots the newest iOS 18+ iPhone while the app builds, installs and launches it, and passes if QML loaded and the app runs 45 s later. Uploads screenshots, stderr and crash reports. |
 | `tla` | Ubuntu, Java | `scripts/tla_check.sh`: fetches tla2tools.jar at a pinned version and SHA-256 and model-checks the flash journal and its recovery (`verification/tla`, ADR-0068), then each mutant, which must break the property it names. On a `safety` PR, `main` and deep runs. |
-| `ci-result` | Ubuntu | Gives the run's verdict (`scripts/ci_result.py`, which `land.sh ci` and `merge` run too): passes when every job succeeded or was skipped, or is a canceled macOS or iOS job, whether or not a runner took it. An Apple job that failed still fails it; a job that hit its timeout reports as canceled and cannot be told apart in the job data, so it is excused too. A required check on `main` names this job, not the run. A GitHub 5xx or connection error reading the jobs is retried five times over about two minutes; a 4xx fails at once. |
+| `ci-result` | Ubuntu | Gives the run's verdict (`scripts/ci_result.py`, which `land.sh ci` and `merge` run too): passes when every job succeeded or was skipped, or is a canceled macOS or iOS job, whether or not a runner took it. An Apple job that failed still fails it; a job that hit its timeout reports as canceled and cannot be told apart in the job data, so it is excused too. A required check on `main` names this job, not the run. A GitHub 5xx or connection error reading the jobs is retried five times; a 4xx fails at once. |
 
 **"Core never links Qt" has two checks.** `core-and-tests` builds core on a
 runner with no Qt. And every configure ends with a check in the root
