@@ -1,6 +1,7 @@
 
 #include "case_rows.h"
 #include "core_test_support.h"
+#include "property_rounds.h"
 
 using namespace core_test;
 
@@ -149,7 +150,7 @@ TEST(DefIndexTest, FindsExactlyTheDefsThatApplyInTheSetsOrder)
     const uint32_t ids[] = {0x100u, 0x7E8u, 0x7E9u};
     const uint8_t alphabet[] = {0x00u, 0x01u, 0x41u, 0x0Cu};
     uint64_t found_total = 0;
-    for (int round = 0; round < 200; ++round) {
+    for (int round = 0; round < static_cast<int>(property_rounds(200)); ++round) {
         std::vector<ecuio_signal_def_t> defs(1 + pick(40));
         for (ecuio_signal_def_t& d : defs) {
             d = ecuio_signal_def_t{};

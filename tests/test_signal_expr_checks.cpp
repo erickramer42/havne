@@ -1,4 +1,5 @@
 
+#include "property_rounds.h"
 #include "test_signal_expr_support.h"
 
 #include "signal_expr.h" /* core/src: the grammar's format */
@@ -127,7 +128,7 @@ TEST(SignalExprTest, MadeUpExpressionsCheckAsTheyLoad)
         const std::string head = obd2 ? "\"extends\":\"obd2\"," : "";
         File base = load(file_of(2, more, head));
         ASSERT_TRUE(base) << ecuio_last_error_detail();
-        for (int n = 0; n < 1500; ++n) {
+        for (int n = 0; n < static_cast<int>(property_rounds(1500)); ++n) {
             std::string expr;
             const int count = 1 + static_cast<int>(rng() % 9);
             for (int k = 0; k < count && n % 2 == 0; ++k) {

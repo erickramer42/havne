@@ -3,6 +3,7 @@
 #include <ecuio/signals.h>
 #include <ecuio/signal_sets.h>
 #include "computed.h"
+#include "property_rounds.h"
 #include "test_signal_expr_support.h"
 
 #include <cmath>
@@ -426,7 +427,7 @@ TEST(SignalFileTest, RandomTreesComputeAsAWalkOfThem)
     };
     uint32_t compiled = 0;
     uint32_t compared = 0;
-    for (uint32_t seed = 1; seed <= 2000; ++seed) {
+    for (uint32_t seed = 1; seed <= property_rounds(2000); ++seed) {
         Trees t(seed);
         const Node tree = t.number(1 + static_cast<int>(t.pick(4)));
         const std::string expr = text_of(tree);
