@@ -191,59 +191,95 @@ inline void make_session(Bound* out, const conversation_test::Made& m,
 }
 
 struct Bench {
+    static constexpr uint32_t kSameChannel = UINT32_MAX;
+
     ecuio_session_t* s = nullptr;
     std::unique_ptr<ecuio_request_engine> e =
         std::make_unique<ecuio_request_engine>();
     Ecu ecu;
+    Ecu mate;
     int64_t now = 0;
     std::vector<Bytes> sent;
-    uint32_t hook_channel = 0;
+    std::vector<Bytes> mate_sent;
+    uint32_t channel = 0;
+    uint32_t mate_channel = kSameChannel;
+    uint32_t hook_channel = kSameChannel;
 
-    void start(ecuio_session_t* session)
+    void start(ecuio_session_t* session, uint32_t on = 0, bool pair = false)
     {
         s = session;
-        ASSERT_NO_FATAL_FAILURE(engine_talk_test::engine(e.get()));
-        ASSERT_EQ(
-            ecuio_engine_add(e.get(), 0, engine_talk_test::kGated.data(), 3),
-            ecuio_engine_add_result::added);
+        channel = on;
+        mate_channel = pair ? 1 - on : kSameChannel;
+        ASSERT_TRUE(ecuio_engine_init(e.get(), pair ? 2 : on + 1));
+        e->pdu_max = ECUIO_ENGINE_PDU_MAX;
+        for (const uint32_t c : {channel, mate_channel}) {
+            if (c == kSameChannel) {
+                continue;
+            }
+            for (const Bytes* row :
+                 {&engine_talk_test::kRow, &engine_talk_test::kGated}) {
+                ASSERT_EQ(ecuio_engine_add(e.get(), c, row->data(), 3),
+                          ecuio_engine_add_result::added);
+            }
+        }
         e->probe = true;
-        ecu.now = &now;
-        ecu.security.strict = true;
+        for (Ecu* who : {&ecu, &mate}) {
+            who->now = &now;
+            who->security.strict = true;
+        }
         ecuio_conversations_start(s, e.get(), now);
     }
 
-    Bytes answer(const Bytes& q)
+    Ecu& module_on(uint32_t c) { return c == channel ? ecu : mate; }
+
+    Bytes answer(const Bytes& q, uint32_t c)
     {
-        if (q == engine_talk_test::kGated && ecu.security.unlocked == 0) {
-            ecu.heard.push_back(q);
+        Ecu& who = module_on(c);
+        if (q == engine_talk_test::kGated && who.security.unlocked == 0) {
+            who.heard.push_back(q);
             return {0x7F, 0x22, 0x33};
         }
-        return ecu(q);
+        return who(q);
     }
 
-    void frame(const Bytes& b)
+    Bytes answer(const Bytes& q) { return answer(q, channel); }
+
+    void frame_on(uint32_t c, const Bytes& b)
     {
-        (void)ecuio_engine_on_frame(e.get(), 0, b.data(),
+        (void)ecuio_engine_on_frame(e.get(), c, b.data(),
                                     static_cast<uint16_t>(b.size()), now,
                                     nullptr);
-        ecuio_conversations_frame(s, e.get(), hook_channel, b.data(),
-                                  static_cast<uint32_t>(b.size()));
+        ecuio_conversations_frame(
+            s, e.get(), hook_channel == kSameChannel ? c : hook_channel,
+            b.data(), static_cast<uint32_t>(b.size()));
+    }
+
+    void frame(const Bytes& b) { frame_on(channel, b); }
+
+    void ask(uint32_t c)
+    {
+        const int32_t r = ecuio_engine_due(e.get(), c, now);
+        if (r == ECUIO_ENGINE_NONE) {
+            return;
+        }
+        const Bytes q = engine_talk_test::wire(e.get(), c, r);
+        ecuio_engine_sent(e.get(), c, r, true, now);
+        (c == channel ? sent : mate_sent).push_back(q);
+        const Bytes reply = answer(q, c);
+        if (reply.empty()) {
+            now += ECUIO_ENGINE_WAIT_US;
+            (void)ecuio_engine_expire(e.get(), c, now);
+        } else {
+            now += 4 * engine_talk_test::kMs;
+            frame_on(c, reply);
+        }
     }
 
     void pass()
     {
-        const int32_t r = ecuio_engine_due(e.get(), 0, now);
-        if (r != ECUIO_ENGINE_NONE) {
-            const Bytes q = engine_talk_test::wire(e.get(), 0, r);
-            ecuio_engine_sent(e.get(), 0, r, true, now);
-            sent.push_back(q);
-            const Bytes reply = answer(q);
-            if (reply.empty()) {
-                now += ECUIO_ENGINE_WAIT_US;
-                (void)ecuio_engine_expire(e.get(), 0, now);
-            } else {
-                now += 4 * engine_talk_test::kMs;
-                frame(reply);
+        for (uint32_t c = 0; c < e->chan_count; ++c) {
+            if (c == channel || c == mate_channel) {
+                ask(c);
             }
         }
         now += ECUIO_ENGINE_GAP_US;
@@ -257,15 +293,21 @@ struct Bench {
         }
     }
 
-    ecuio_conversation_report report(uint32_t* generation = nullptr) const
+    ecuio_conversation_report report_of(uint32_t c,
+                                        uint32_t* generation = nullptr) const
     {
         ecuio_conversation_report r;
         uint32_t g = 0;
-        EXPECT_TRUE(ecuio_conversation_report_of(s, 0, &r, &g));
+        EXPECT_TRUE(ecuio_conversation_report_of(s, c, &r, &g));
         if (generation != nullptr) {
             *generation = g;
         }
         return r;
+    }
+
+    ecuio_conversation_report report(uint32_t* generation = nullptr) const
+    {
+        return report_of(channel, generation);
     }
 
     void until_word_ended(uint32_t before, int n = 60)
@@ -284,6 +326,19 @@ struct Bench {
         return k;
     }
 };
+
+inline conversation_test::Made made_pair(const GuestShape& shape = {})
+{
+    conversation_test::Made m = made(shape);
+    m.ecus = R"([{"id": "pcm", "rx": "7E8"}, {"id": "tcm", "rx": "7E9"}])";
+    m.group.ecus = R"(["pcm", "tcm"])";
+    m.group.security =
+        R"([{"ecu": "pcm", "level": "01", "seed_bytes": 4, "key_bytes": 4, )"
+        R"("delay_ms": 1000, "key_window_ms": 1000}, )"
+        R"({"ecu": "tcm", "level": "01", "seed_bytes": 4, "key_bytes": 4, )"
+        R"("delay_ms": 1000, "key_window_ms": 1000}])";
+    return m;
+}
 
 inline conversation_test::Made made3(bool passive = false)
 {
