@@ -1,0 +1,2 @@
+### Changed
+- A flake waiver in `scripts/known-flakes.txt` names its test, added date, expiry (at most 7 days later) and root cause; `flake_waivers.py exclude` prints the ctest `-E` regex for the waived tests, and the lint job checks the file.
