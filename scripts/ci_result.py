@@ -5,7 +5,7 @@ import subprocess
 import sys
 import time
 
-USAGE = "usage: ci_result.py <run id> [--skip <job name>] [--attempt <n>] | selftest"
+USAGE = "usage: ci_result.py <run id> [--skip <job name>] | rerun <run id> <attempt> | selftest"
 APPLE_PREFIXES = ("macos-", "ios-")
 RETRY_DELAYS = (8, 16, 32, 64)
 MAX_ATTEMPTS = 3
@@ -59,17 +59,39 @@ def verdict(job):
     return "bad"
 
 
+def never_ran(job):
+    return not job.get("runner_name") and not job.get("steps")
+
+
+def rerunnable(job):
+    return ((job.get("conclusion") or "").startswith("cancel")
+            and job["name"].startswith(APPLE_PREFIXES) and never_ran(job))
+
+
+def should_rerun(jobs, attempt):
+    if attempt >= MAX_ATTEMPTS:
+        return False
+    unfinished = [j for j in jobs if j.get("conclusion") not in ("success", "skipped")]
+    return bool(unfinished) and all(rerunnable(j) for j in unfinished)
+
+
 def rerun_argv(run_id):
     return ["gh", "run", "rerun", run_id, "--failed"]
 
 
-def rerun_failed(run_id, attempt):
-    if attempt >= MAX_ATTEMPTS:
-        print(f"ci_result: attempt {attempt}, not rerunning the excused jobs")
-        return
+def rerun(run_id, attempt):
+    try:
+        jobs = jobs_of(run_id)
+    except (GhError, OSError, ValueError) as e:
+        print(f"ci_result: can't read run {run_id}'s jobs: {e}", file=sys.stderr)
+        return 2
+    if not should_rerun(jobs, attempt):
+        print(f"ci_result: run {run_id} attempt {attempt} is not rerun")
+        return 0
     done = subprocess.run(rerun_argv(run_id), capture_output=True, text=True)
     err = " ".join(done.stderr.split())
-    print(f"ci_result: rerun of the excused jobs {'requested' if done.returncode == 0 else 'refused: ' + err}")
+    print(f"ci_result: rerun of run {run_id} {'requested' if done.returncode == 0 else 'refused: ' + err}")
+    return 0 if done.returncode == 0 else 1
 
 
 def selftest():
@@ -133,12 +155,16 @@ def selftest():
     check("a Linux job canceled before a runner fails",
           verdict(job("linux-build", "canceled", "", ())) == "bad")
     check("a rerun asks for the failed jobs only", rerun_argv("7") == ["gh", "run", "rerun", "7", "--failed"])
-    calls = []
-    with mock.patch.object(subprocess, "run", lambda argv, **kw: calls.append(argv) or done(0)),             contextlib.redirect_stdout(io.StringIO()):
-        rerun_failed("7", 1)
-        rerun_failed("7", 2)
-        rerun_failed("7", MAX_ATTEMPTS)
-    check("a rerun happens only below the attempt cap", len(calls) == 2)
+    stuck = job("macos-build", "canceled", "", ())
+    check("an Apple job canceled before a runner is rerun", should_rerun([job("a", "success"), stuck], 1))
+    check("a rerun stops at the attempt cap", not should_rerun([stuck], MAX_ATTEMPTS))
+    check("a canceled Apple job that ran is not rerun", not should_rerun([job("ios-build", "canceled")], 1))
+    check("a real failure beside a stuck job is not rerun",
+          not should_rerun([stuck, job("linux-build", "failure")], 1))
+    check("a Linux job canceled before a runner is not rerun",
+          not should_rerun([job("linux-build", "canceled", "", ())], 1))
+    check("a run with every job passed is not rerun", not should_rerun([job("a", "success")], 1))
+    check("a rerun asks for the failed jobs only", rerun_argv("7") == ["gh", "run", "rerun", "7", "--failed"])
     for name in failures:
         print(f"FAIL: {name}", file=sys.stderr)
     print("ci_result selftest: " + ("failed" if failures else "ok"))
@@ -148,6 +174,8 @@ def selftest():
 def main(argv):
     if argv[1:] == ["selftest"]:
         return selftest()
+    if len(argv) == 4 and argv[1] == "rerun" and argv[2].isdigit() and argv[3].isdigit():
+        return rerun(argv[2], int(argv[3]))
     if len(argv) < 2 or not argv[1].isdigit():
         print(USAGE, file=sys.stderr)
         return 2
@@ -160,7 +188,6 @@ def main(argv):
     if not jobs:
         print(f"ci_result: run {argv[1]} has no jobs", file=sys.stderr)
         return 2
-    attempt = int(argv[argv.index("--attempt") + 1]) if "--attempt" in argv else MAX_ATTEMPTS
     bad = 0
     excused = 0
     for job in jobs:
@@ -171,8 +198,6 @@ def main(argv):
         elif v == "bad":
             bad += 1
             print(f"FAILED   {job['name']}: {job.get('status')} {job.get('conclusion')}")
-    if excused and not bad:
-        rerun_failed(argv[1], attempt)
     print(f"ci_result: run {argv[1]} {'fails' if bad else 'passes'} ({len(jobs)} jobs)")
     return 1 if bad else 0
 
