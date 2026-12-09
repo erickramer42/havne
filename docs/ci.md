@@ -78,6 +78,16 @@ core count (`CMAKE_BUILD_PARALLEL_LEVEL`, `CTEST_PARALLEL_LEVEL`);
 sharing a fixed resource are `RUN_SERIAL`, and the `vcan0` cases take
 `RESOURCE_LOCK vcan0`.
 
+`nightly.yml` holds the long runs a pull request does not wait for. It runs at
+03:17 UTC every day and on demand, and its `bench` job also when the `perf`
+label is put on a PR. Three jobs: `fuzz` (every fuzzer 15 minutes under Clang
+with ASan and UBSan, the corpus uploaded), `tsan` (core and its tests built
+with ThreadSanitizer, the whole ctest suite run with `halt_on_error=1`) and
+`bench` (`scripts/bench_ab.py` on the timing bench of the commit against the
+commit 24 hours before, or the PR's base, failing past a 5 % regression). The
+flake-waiver expiry check is not nightly: `scripts/ctest_retry.sh` runs it
+before every ctest run it wraps.
+
 Other workflows: `release.yml` also runs nightly and on demand with `-f
 dry_run=true` as a dry run (every download built and packaged as the next
 `-rc0`, SBOM and checksums checked, nothing published). `codeql.yml` and
