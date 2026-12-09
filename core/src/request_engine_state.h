@@ -531,6 +531,7 @@ struct ecuio_request_engine {
     uint8_t aside_len = 0;
     uint32_t aside_tx = 0;
     bool aside_due = false;
+    bool aside_failed = false;
     /* The set derives more requests than a rotation holds: a row takes
      * its pool row when a focus first keeps it, and with no focus every
      * row is parked (ecuio_engine_pick_only) */

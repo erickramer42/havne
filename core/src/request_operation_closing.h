@@ -21,6 +21,7 @@ inline void aside_bytes(const ecuio_session_t* s, const session_run& o,
     std::memcpy(e->aside, bytes, len);
     e->aside_len = len;
     e->aside_tx = s->module_tx[o.channel] > 0x7FFu ? 0x18DB33F1u : 0x7DFu;
+    e->aside_failed = false;
     e->aside_due = true;
 }
 

@@ -223,7 +223,7 @@ struct Bench {
         }
         if (e->aside_due && functional_clear_refused && e->aside[0] == 0x04) {
             e->aside_due = false;
-            e->aside_len = 0;
+            e->aside_failed = true;
             return;
         }
         if (e->aside_due) {
