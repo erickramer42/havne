@@ -5,9 +5,10 @@ import subprocess
 import sys
 import time
 
-USAGE = "usage: ci_result.py <run id> [--skip <job name>] | selftest"
+USAGE = "usage: ci_result.py <run id> [--skip <job name>] [--attempt <n>] | selftest"
 APPLE_PREFIXES = ("macos-", "ios-")
 RETRY_DELAYS = (8, 16, 32, 64)
+MAX_ATTEMPTS = 3
 TRANSIENT = re.compile(
     r"HTTP 5\d\d|timeout|timed out|connection (reset|refused|closed)|EOF|dial tcp"
     r"|no such host|could not resolve|TLS handshake|temporary failure|network is unreachable",
@@ -56,6 +57,19 @@ def verdict(job):
     if (concl or "").startswith("cancel") and name.startswith(APPLE_PREFIXES):
         return "excused"
     return "bad"
+
+
+def rerun_argv(run_id):
+    return ["gh", "run", "rerun", run_id, "--failed"]
+
+
+def rerun_failed(run_id, attempt):
+    if attempt >= MAX_ATTEMPTS:
+        print(f"ci_result: attempt {attempt}, not rerunning the excused jobs")
+        return
+    done = subprocess.run(rerun_argv(run_id), capture_output=True, text=True)
+    err = " ".join(done.stderr.split())
+    print(f"ci_result: rerun of the excused jobs {'requested' if done.returncode == 0 else 'refused: ' + err}")
 
 
 def selftest():
@@ -118,6 +132,13 @@ def selftest():
     check("an Apple job that failed fails", verdict(job("macos-build", "failure")) == "bad")
     check("a Linux job canceled before a runner fails",
           verdict(job("linux-build", "canceled", "", ())) == "bad")
+    check("a rerun asks for the failed jobs only", rerun_argv("7") == ["gh", "run", "rerun", "7", "--failed"])
+    calls = []
+    with mock.patch.object(subprocess, "run", lambda argv, **kw: calls.append(argv) or done(0)),             contextlib.redirect_stdout(io.StringIO()):
+        rerun_failed("7", 1)
+        rerun_failed("7", 2)
+        rerun_failed("7", MAX_ATTEMPTS)
+    check("a rerun happens only below the attempt cap", len(calls) == 2)
     for name in failures:
         print(f"FAIL: {name}", file=sys.stderr)
     print("ci_result selftest: " + ("failed" if failures else "ok"))
@@ -139,14 +160,19 @@ def main(argv):
     if not jobs:
         print(f"ci_result: run {argv[1]} has no jobs", file=sys.stderr)
         return 2
+    attempt = int(argv[argv.index("--attempt") + 1]) if "--attempt" in argv else MAX_ATTEMPTS
     bad = 0
+    excused = 0
     for job in jobs:
         v = verdict(job)
         if v == "excused":
+            excused += 1
             print(f"excused  {job['name']}: canceled")
         elif v == "bad":
             bad += 1
             print(f"FAILED   {job['name']}: {job.get('status')} {job.get('conclusion')}")
+    if excused and not bad:
+        rerun_failed(argv[1], attempt)
     print(f"ci_result: run {argv[1]} {'fails' if bad else 'passes'} ({len(jobs)} jobs)")
     return 1 if bad else 0
 

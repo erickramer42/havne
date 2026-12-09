@@ -2506,7 +2506,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
-      actions: read
+      actions: write
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -2517,4 +2517,4 @@ jobs:
       - name: Judge every job, excusing a canceled macOS or iOS job
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 -P scripts/ci_result.py "${{ github.run_id }}" --skip ci-result
+        run: python3 -P scripts/ci_result.py "${{ github.run_id }}" --skip ci-result --attempt "${{ github.run_attempt }}"
