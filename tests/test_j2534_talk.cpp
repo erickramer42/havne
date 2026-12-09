@@ -17,66 +17,10 @@
 #include "j2534_backend_fixture.h"
 #include "sim_security.h"
 #include "sim_key.h"
+#include "talk_support.h"
 
 namespace {
-using Bytes = std::vector<uint8_t>;
-
-constexpr int kPlain = 0;
-constexpr int kSeed = 1;
-constexpr int kKey = 2;
-constexpr int kTaken = 0;
-constexpr int kTooLong = 2;
-constexpr int kRefusedOffer = 3;
-constexpr int kAnswered = 1;
-constexpr int kUnsent = 4;
-
-struct Replies {
-    std::mutex mutex;
-    std::vector<Bytes> got;
-
-    static void on_frame(const ecuio_frame_t* f, void* user)
-    {
-        auto* self = static_cast<Replies*>(user);
-        if (f->arbitration_id != 0x7E8u) {
-            return;
-        }
-        const std::lock_guard<std::mutex> lock(self->mutex);
-        self->got.emplace_back(f->data, f->data + f->data_length);
-    }
-
-    bool has(const Bytes& want)
-    {
-        const std::lock_guard<std::mutex> lock(mutex);
-        for (const Bytes& b : got) {
-            if (b == want) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    std::string text()
-    {
-        const std::lock_guard<std::mutex> lock(mutex);
-        std::string out = "\n";
-        char hex[8];
-        for (const Bytes& b : got) {
-            out += " ";
-            for (const uint8_t byte : b) {
-                snprintf(hex, sizeof hex, " %02X", byte);
-                out += hex;
-            }
-            out += "\n";
-        }
-        return out;
-    }
-};
-
-struct Ended {
-    int offer = -1;
-    int end = 0;
-    uint8_t nrc = 0;
-};
+using namespace talk_test;
 
 Bytes seed_of(uint8_t level)
 {
@@ -142,18 +86,11 @@ protected:
     bool talk(const Bytes& pdu, uint8_t echo, int kind, Ended* out,
               uint32_t window_ms = 1000, int budget_ms = 8000)
     {
-        *out = Ended{};
-        if (ecuio_session_test_talk(session, 0, pdu.data(),
-                                    static_cast<uint32_t>(pdu.size()), echo,
-                                    kind, window_ms) != ECUIO_OK) {
+        if (!talk_start(session, pdu, echo, kind, window_ms, out)) {
             return false;
         }
         return j2534_backends::wait_for(
-            [&] {
-                return ecuio_session_test_talk_result(
-                           session, &out->offer, &out->end, &out->nrc) == 1;
-            },
-            budget_ms);
+            [&] { return talk_result(session, out); }, budget_ms);
     }
 
     bool wait_for_reply(const Bytes& want, int budget_ms = 3000)
