@@ -5,6 +5,7 @@
 #include "ecuio/sim.h"
 #include "fake_ecus.h"
 #include "sim_security.h"
+#include "talk_support.h"
 #include "test_vcan_fixture_support.h"
 #include "vcan_bus.h"
 
@@ -25,13 +26,9 @@
 
 namespace {
 using namespace std::chrono_literals;
-using Bytes = std::vector<uint8_t>;
+using namespace talk_test;
 
-constexpr int kPlain = 0;
-constexpr int kTaken = 0;
-constexpr int kAnswered = 1;
 constexpr int kRefused = 2;
-constexpr int kUnsent = 4;
 
 template <typename Pred>
 bool wait_for(Pred pred, std::chrono::milliseconds limit)
@@ -45,22 +42,6 @@ bool wait_for(Pred pred, std::chrono::milliseconds limit)
     }
     return true;
 }
-
-struct Replies {
-    std::mutex mutex;
-    std::vector<Bytes> got;
-
-    static void on_frame(const ecuio_frame_t* f, void* user)
-    {
-        auto* self = static_cast<Replies*>(user);
-        if (f->arbitration_id != vcan_bus::kReply ||
-            (f->flags & ECUIO_FRAME_FLAG_ERROR) != 0) {
-            return;
-        }
-        const std::lock_guard<std::mutex> lock(self->mutex);
-        self->got.emplace_back(f->data, f->data + f->data_length);
-    }
-};
 
 class Session
 {
@@ -94,18 +75,12 @@ public:
     ecuio_status_t status() const { return status_; }
     const std::string& detail() const { return detail_; }
     ecuio_session_t* get() const { return s_; }
-    Replies replies;
+    Replies replies{vcan_bus::kReply, true};
 
 private:
     ecuio_session_t* s_ = nullptr;
     ecuio_status_t status_ = ECUIO_ERR_NO_TRANSPORT;
     std::string detail_;
-};
-
-struct Ended {
-    int offer = -1;
-    int end = 0;
-    uint8_t nrc = 0;
 };
 
 bool hand(const Session& s, const Bytes& pdu, uint8_t echo, int kind = kPlain,
@@ -120,12 +95,7 @@ bool ended(const Session& s, Ended* out,
            std::chrono::milliseconds limit = 5000ms)
 {
     *out = Ended{};
-    return wait_for(
-        [&] {
-            return ecuio_session_test_talk_result(s.get(), &out->offer,
-                                                  &out->end, &out->nrc) == 1;
-        },
-        limit);
+    return wait_for([&] { return talk_result(s.get(), out); }, limit);
 }
 
 int32_t state_of(const Session& s, uint32_t* episodes = nullptr)

@@ -6,6 +6,7 @@
 #include "fake_elm327.h"
 #include "sim_key.h"
 #include "sim_security.h" /* core/src */
+#include "talk_support.h"
 #include "test_elm327_support.h"
 
 #include <chrono>
@@ -16,15 +17,7 @@
 #include <vector>
 
 namespace {
-using Bytes = std::vector<uint8_t>;
-
-constexpr int kPlain = 0;
-constexpr int kSeed = 1;
-constexpr int kKey = 2;
-constexpr int kTaken = 0;
-constexpr int kTooLong = 2;
-constexpr int kRefusedOffer = 3;
-constexpr int kAnswered = 1;
+using namespace talk_test;
 
 const std::string kUri = uri("?profile=uds-generic&did=1E1C&did=1E1D-1E1E"
                              "&session=03&identify=0&diagnose=0&gap=100");
@@ -35,38 +28,6 @@ const std::string kKeepAlive = uri("?profile=uds-generic&did=1E1C&session=03"
 const Bytes kRead = {0x22, 0x1E, 0x1C};
 const Bytes kGated = {0x22, 0xD2, 0x10};
 const Bytes kGatedData = {0x62, 0xD2, 0x10, 0x4B, 0x2D};
-
-struct Ended {
-    int offer = -1;
-    int end = 0;
-    uint8_t nrc = 0;
-};
-
-struct Replies {
-    std::mutex mutex;
-    std::vector<Bytes> got;
-
-    static void on_frame(const ecuio_frame_t* f, void* user)
-    {
-        auto* self = static_cast<Replies*>(user);
-        if (f->arbitration_id != 0x7E8u) {
-            return;
-        }
-        const std::lock_guard<std::mutex> lock(self->mutex);
-        self->got.emplace_back(f->data, f->data + f->data_length);
-    }
-
-    bool has(const Bytes& want)
-    {
-        const std::lock_guard<std::mutex> lock(mutex);
-        for (const Bytes& b : got) {
-            if (b == want) {
-                return true;
-            }
-        }
-        return false;
-    }
-};
 
 std::string hex_of(const Bytes& b)
 {
@@ -131,17 +92,13 @@ protected:
     bool talk(const Bytes& pdu, uint8_t echo, int kind, Ended* out,
               uint32_t window_ms = 1000)
     {
-        *out = Ended{};
-        if (ecuio_session_test_talk(session, 0, pdu.data(),
-                                    static_cast<uint32_t>(pdu.size()), echo,
-                                    kind, window_ms) != ECUIO_OK) {
+        if (!talk_start(session, pdu, echo, kind, window_ms, out)) {
             return false;
         }
         const auto deadline =
             std::chrono::steady_clock::now() + std::chrono::seconds(10);
         while (std::chrono::steady_clock::now() < deadline) {
-            if (ecuio_session_test_talk_result(session, &out->offer, &out->end,
-                                               &out->nrc) == 1) {
+            if (talk_result(session, out)) {
                 return true;
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(5));
