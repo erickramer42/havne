@@ -1087,6 +1087,10 @@ if(TARGET havne-cli)
         app_cli_golden(PluginsCheckReadsTheExample
             plugins-check-operation.jsonl
             -- $<TARGET_FILE:havne-cli> plugins check ${_cli_plugins}/operation.json)
+        app_cli_golden(PluginsCheckReadsTheExample
+            plugins-check-operation-download.jsonl
+            -- $<TARGET_FILE:havne-cli> plugins check
+               ${_cli_plugins}/operation-download.json)
         add_test(NAME CliPluginConversationTest.AFolderReadsAsItsPackedForm
             COMMAND ${Python3_EXECUTABLE}
                     ${CMAKE_CURRENT_SOURCE_DIR}/cli_plugin_conversation.py
