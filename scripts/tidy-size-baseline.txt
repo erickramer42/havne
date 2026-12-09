@@ -31,7 +31,6 @@ cli/cmd_check.cpp	run_conditions_check	117	-
 cli/cmd_health.cpp	run_health_session	117	-
 cli/cmd_sim.cpp	run_sim_elm327	88	-
 cli/cmd_stream.cpp	run_stream	307	80
-cli/cmd_view.cpp	run_view	497	255
 cli/diagnostics_line.h	diagnostics_line	139	65
 cli/elm327_emulator.h	at_command	88	49
 cli/elm327_emulator.h	from_host	-	41
