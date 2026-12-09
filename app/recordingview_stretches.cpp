@@ -9,26 +9,15 @@
 
 #include "healthreport.h"
 
-#include <QByteArray>
 #include <QCoreApplication>
-#include <QCryptographicHash>
-#include <QDir>
-#include <QFile>
-#include <QFileInfo>
-#include <QList>
 #include <QMetaObject>
 #include <QThreadPool>
 
 #include <algorithm>
 #include <chrono>
 #include <cmath>
-#include <limits>
 #include <memory>
 #include <new>
-#include <string>
-#include <system_error>
-#include <unordered_map>
-#include <utility>
 #include <vector>
 
 #include "ecuio/conditions.h"
