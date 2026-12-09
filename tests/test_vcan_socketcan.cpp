@@ -29,6 +29,7 @@
 
 namespace {
 using namespace std::chrono_literals;
+using vcan_bus::wait_for;
 
 struct Seen {
     uint32_t id;
@@ -166,19 +167,6 @@ bool send(int fd, canid_t id, const std::vector<uint8_t>& data,
         std::memcpy(f.data, data.data(), data.size());
     }
     return ::write(fd, &f, sizeof f) == static_cast<ssize_t>(sizeof f);
-}
-
-template <typename Pred>
-bool wait_for(Pred pred, std::chrono::milliseconds limit = 3000ms)
-{
-    const auto end = std::chrono::steady_clock::now() + limit;
-    while (!pred()) {
-        if (std::chrono::steady_clock::now() > end) {
-            return false;
-        }
-        std::this_thread::sleep_for(10ms);
-    }
-    return true;
 }
 
 class SocketCanBusTest : public vcan_bus::RequireBus

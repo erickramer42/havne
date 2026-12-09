@@ -62,18 +62,6 @@ inline std::vector<uint8_t> ask_on(const Fd& s, const std::vector<uint8_t>& req,
     return n > 0 ? std::vector<uint8_t>(buf, buf + n) : std::vector<uint8_t>{};
 }
 
-template <typename Pred>
-bool wait_for(Pred pred, std::chrono::milliseconds limit)
-{
-    const auto end = std::chrono::steady_clock::now() + limit;
-    while (!pred()) {
-        if (std::chrono::steady_clock::now() > end) {
-            return false;
-        }
-        std::this_thread::sleep_for(std::chrono::milliseconds(10));
-    }
-    return true;
-}
 } // namespace vcan_bus
 
 #endif /* ECUIO_TESTS_VCAN_SIM_H */

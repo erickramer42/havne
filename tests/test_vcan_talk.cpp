@@ -27,21 +27,9 @@
 namespace {
 using namespace std::chrono_literals;
 using namespace talk_test;
+using vcan_bus::wait_for;
 
 constexpr int kRefused = 2;
-
-template <typename Pred>
-bool wait_for(Pred pred, std::chrono::milliseconds limit)
-{
-    const auto end = std::chrono::steady_clock::now() + limit;
-    while (!pred()) {
-        if (std::chrono::steady_clock::now() > end) {
-            return false;
-        }
-        std::this_thread::sleep_for(5ms);
-    }
-    return true;
-}
 
 class Session
 {
