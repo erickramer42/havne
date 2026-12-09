@@ -358,19 +358,10 @@ jobs:
       # ISO week and run; saved on main's runs and on a lane
       # branch's first (never a PR's), when the build compiled 20 or more
       # objects. With no entry of its branch's a run takes main's seed.
-      - name: Install sccache
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release download v0.19.0 -R mozilla/sccache -p sccache-v0.19.0-x86_64-unknown-linux-musl.tar.gz -O "$RUNNER_TEMP/sccache.tar.gz" --clobber
-          echo "aa73c7270c997894038c0d8f0d297865f57569e1687883322bc431713d4bb9dd  $RUNNER_TEMP/sccache.tar.gz" | sha256sum -c -
-          mkdir "$RUNNER_TEMP/sccache-bin"
-          tar -xzf "$RUNNER_TEMP/sccache.tar.gz" -C "$RUNNER_TEMP/sccache-bin" --strip-components 1
-          echo "$RUNNER_TEMP/sccache-bin" >> "$GITHUB_PATH"
-          echo "SCCACHE_DIR=$RUNNER_TEMP/sccache-cache" >> "$GITHUB_ENV"
-          echo "SCCACHE_CACHE_SIZE=500M" >> "$GITHUB_ENV"
-          echo "SCCACHE_WEEK=$(date -u +%G-W%V)" >> "$GITHUB_ENV"
-          echo "SCCACHE_REF=${GITHUB_REF_NAME//[^A-Za-z0-9]/_}" >> "$GITHUB_ENV"
+      - name: Set up sccache
+        uses: ./.github/actions/setup-sccache
+        with:
+          week: 'true'
 
       - name: Restore the compiler cache
         id: ccache
@@ -494,19 +485,10 @@ jobs:
       # ISO week and run; saved on main's runs and on a lane
       # branch's first (never a PR's), when the build compiled 20 or more
       # objects. With no entry of its branch's a run takes main's seed.
-      - name: Install sccache
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release download v0.19.0 -R mozilla/sccache -p sccache-v0.19.0-x86_64-unknown-linux-musl.tar.gz -O "$RUNNER_TEMP/sccache.tar.gz" --clobber
-          echo "aa73c7270c997894038c0d8f0d297865f57569e1687883322bc431713d4bb9dd  $RUNNER_TEMP/sccache.tar.gz" | sha256sum -c -
-          mkdir "$RUNNER_TEMP/sccache-bin"
-          tar -xzf "$RUNNER_TEMP/sccache.tar.gz" -C "$RUNNER_TEMP/sccache-bin" --strip-components 1
-          echo "$RUNNER_TEMP/sccache-bin" >> "$GITHUB_PATH"
-          echo "SCCACHE_DIR=$RUNNER_TEMP/sccache-cache" >> "$GITHUB_ENV"
-          echo "SCCACHE_CACHE_SIZE=500M" >> "$GITHUB_ENV"
-          echo "SCCACHE_WEEK=$(date -u +%G-W%V)" >> "$GITHUB_ENV"
-          echo "SCCACHE_REF=${GITHUB_REF_NAME//[^A-Za-z0-9]/_}" >> "$GITHUB_ENV"
+      - name: Set up sccache
+        uses: ./.github/actions/setup-sccache
+        with:
+          week: 'true'
 
       - name: Restore the compiler cache
         id: ccache
@@ -660,19 +642,10 @@ jobs:
       # ISO week and run; saved on main's runs and on a lane
       # branch's first (never a PR's), when the build compiled 20 or more
       # objects. With no entry of its branch's a run takes main's seed.
-      - name: Install sccache
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release download v0.19.0 -R mozilla/sccache -p sccache-v0.19.0-x86_64-unknown-linux-musl.tar.gz -O "$RUNNER_TEMP/sccache.tar.gz" --clobber
-          echo "aa73c7270c997894038c0d8f0d297865f57569e1687883322bc431713d4bb9dd  $RUNNER_TEMP/sccache.tar.gz" | sha256sum -c -
-          mkdir "$RUNNER_TEMP/sccache-bin"
-          tar -xzf "$RUNNER_TEMP/sccache.tar.gz" -C "$RUNNER_TEMP/sccache-bin" --strip-components 1
-          echo "$RUNNER_TEMP/sccache-bin" >> "$GITHUB_PATH"
-          echo "SCCACHE_DIR=$RUNNER_TEMP/sccache-cache" >> "$GITHUB_ENV"
-          echo "SCCACHE_CACHE_SIZE=500M" >> "$GITHUB_ENV"
-          echo "SCCACHE_WEEK=$(date -u +%G-W%V)" >> "$GITHUB_ENV"
-          echo "SCCACHE_REF=${GITHUB_REF_NAME//[^A-Za-z0-9]/_}" >> "$GITHUB_ENV"
+      - name: Set up sccache
+        uses: ./.github/actions/setup-sccache
+        with:
+          week: 'true'
 
       - name: Restore the compiler cache
         id: ccache
@@ -831,29 +804,8 @@ jobs:
 
       # The same Qt install as win-build, from win-build's cache entry
       # when there is one; see the notes there. Only win-build saves it.
-      - name: Restore Qt 6.12.0 from the cache
-        id: qt-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ github.workspace }}\Qt
-          key: qt-windows-6.12.0-win64_msvc2022_64-aqt-076e1659
-
-      - name: Install aqtinstall (pinned master commit)
-        if: steps.qt-cache.outputs.cache-hit != 'true'
-        run: python -m pip install "aqtinstall @ git+https://github.com/miurahr/aqtinstall@076e1659807d0b362a3ed684d54c2e9c775eb9c7"
-
-      - name: Install Qt 6.12.0
-        if: steps.qt-cache.outputs.cache-hit != 'true'
-        run: |
-          $prefix = "${env:GITHUB_WORKSPACE}\Qt\6.12.0\msvc2022_64"
-          New-Item -ItemType Directory -Force -Path $prefix | Out-Null
-          python -m aqt install-qt windows desktop 6.12.0 win64_msvc2022_64 --outputdir "${env:GITHUB_WORKSPACE}\Qt" --external 7z
-
-      - name: Point the build at Qt
-        run: |
-          $prefix = "${env:GITHUB_WORKSPACE}\Qt\6.12.0\msvc2022_64"
-          if (-not (Test-Path "$prefix\bin\qmake.exe")) { Write-Error "no Qt at $prefix"; exit 1 }
-          "QT_PREFIX=$prefix" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Set up Qt 6.12.0
+        uses: ./.github/actions/setup-qt-windows
 
       # clang-tidy's result cache (scripts/tidy_cache.py): the three shards'
       # artifacts of the newest ci.yml run of this repository on this branch,
@@ -959,50 +911,10 @@ jobs:
       # cache's 10 GB holds the iOS kit too); every other ref, the PR's
       # and release.yml's tags included, reads the default branch's. The
       # key names everything that decides the install's bytes.
-      - name: Restore Qt 6.12.0 from the cache
-        id: qt-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Set up Qt 6.12.0
+        uses: ./.github/actions/setup-qt-windows
         with:
-          path: ${{ github.workspace }}\Qt
-          key: qt-windows-6.12.0-win64_msvc2022_64-aqt-076e1659
-
-      # aqtinstall from a pinned master commit: Qt 6.11 split the Windows
-      # x64 repository per toolchain, and the fix (aqtinstall #1000) isn't
-      # in a PyPI release yet (3.3.0 is the newest). Move back to PyPI
-      # once 3.4.0 ships, and change the cache key with it; Dependabot
-      # doesn't track a git pin.
-      - name: Install aqtinstall (pinned master commit)
-        if: steps.qt-cache.outputs.cache-hit != 'true'
-        run: python -m pip install "aqtinstall @ git+https://github.com/miurahr/aqtinstall@076e1659807d0b362a3ed684d54c2e9c775eb9c7"
-
-      # --external 7z extracts with the runner's 7-Zip instead of py7zr,
-      # which fails sporadically on Windows with Bad7zFile. aqtinstall
-      # verifies each archive's SHA-256 before extracting, so that error
-      # is py7zr's, on good bytes. install-qt-action avoids it by pinning
-      # py7zr 1.1.0, but aqtinstall master requires 1.1.3 or later.
-      - name: Install Qt 6.12.0
-        if: steps.qt-cache.outputs.cache-hit != 'true'
-        run: |
-          # aqtinstall #1002: --external 7z extracts archives in parallel
-          # and 7-Zip's directory creation races on first extract.
-          # Pre-create the install root to close the window.
-          $prefix = "${env:GITHUB_WORKSPACE}\Qt\6.12.0\msvc2022_64"
-          New-Item -ItemType Directory -Force -Path $prefix | Out-Null
-
-          python -m aqt install-qt windows desktop 6.12.0 win64_msvc2022_64 --outputdir "${env:GITHUB_WORKSPACE}\Qt" --external 7z
-
-      - name: Save Qt 6.12.0 to the cache (main only)
-        if: steps.qt-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' && matrix.shard == 1
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ github.workspace }}\Qt
-          key: ${{ steps.qt-cache.outputs.cache-primary-key }}
-
-      - name: Point the build at Qt
-        run: |
-          $prefix = "${env:GITHUB_WORKSPACE}\Qt\6.12.0\msvc2022_64"
-          if (-not (Test-Path "$prefix\bin\qmake.exe")) { Write-Error "no Qt at $prefix"; exit 1 }
-          "QT_PREFIX=$prefix" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          save: ${{ matrix.shard == 1 }}
 
       # pytest for PythonTest.* (the havne package against the shared
       # core, the J2534 case through the fake DLL and the x64 surrogate),
@@ -1026,26 +938,10 @@ jobs:
       # read only its own and the default branch's); with none, it takes
       # the newest seed artifact a main run uploaded. GitHub drops an entry
       # unread for 7 days.
-      - name: Install sccache
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          $zip = "$env:RUNNER_TEMP\sccache.zip"
-          gh release download v0.19.0 -R mozilla/sccache -p sccache-v0.19.0-x86_64-pc-windows-msvc.zip -O $zip --clobber
-          if ($LASTEXITCODE -ne 0) { Write-Error 'could not download sccache'; exit 1 }
-          $sha = (Get-FileHash -Algorithm SHA256 $zip).Hash
-          if ($sha -ne '28be8c61f6b2c89b9eb2869f6af7f78e6f992e78a8abae0ce855fcc129cbeac1') {
-            Write-Error "unexpected SHA-256 $sha"; exit 1
-          }
-          Expand-Archive $zip -DestinationPath "$env:RUNNER_TEMP\sccache-bin"
-          $bin = (Get-ChildItem "$env:RUNNER_TEMP\sccache-bin" -Recurse -Filter sccache.exe | Select-Object -First 1).DirectoryName
-          $bin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-          "SCCACHE_DIR=$env:RUNNER_TEMP\sccache-cache" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-          "SCCACHE_CACHE_SIZE=1G" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-          # The ref name with every character outside letters and digits as
-          # _, so no slug is the prefix of another (no key holds a hyphen
-          # inside it)
-          "SCCACHE_REF=$($env:GITHUB_REF_NAME -replace '[^A-Za-z0-9]', '_')" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Set up sccache
+        uses: ./.github/actions/setup-sccache
+        with:
+          cache-size: 1G
 
       - name: Restore the compiler cache
         id: ccache
@@ -1223,66 +1119,15 @@ jobs:
       # path. One copy, saved by win-build on main's pushes only; every
       # other ref reads the default branch's. The key names everything that
       # decides the install's bytes.
-      - name: Restore Qt 6.12.0 from the cache
-        id: qt-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ github.workspace }}\Qt
-          key: qt-windows-6.12.0-win64_msvc2022_64-aqt-076e1659
-
-      # aqtinstall from a pinned master commit: Qt 6.11 split the Windows
-      # x64 repository per toolchain, and the fix (aqtinstall #1000) isn't
-      # in a PyPI release yet (3.3.0 is the newest). Move back to PyPI
-      # once 3.4.0 ships, and change the cache key with it; Dependabot
-      # doesn't track a git pin.
-      - name: Install aqtinstall (pinned master commit)
-        if: steps.qt-cache.outputs.cache-hit != 'true'
-        run: python -m pip install "aqtinstall @ git+https://github.com/miurahr/aqtinstall@076e1659807d0b362a3ed684d54c2e9c775eb9c7"
-
-      # --external 7z extracts with the runner's 7-Zip instead of py7zr,
-      # which fails sporadically on Windows with Bad7zFile. aqtinstall
-      # verifies each archive's SHA-256 before extracting, so that error
-      # is py7zr's, on good bytes. install-qt-action avoids it by pinning
-      # py7zr 1.1.0, but aqtinstall master requires 1.1.3 or later.
-      - name: Install Qt 6.12.0
-        if: steps.qt-cache.outputs.cache-hit != 'true'
-        run: |
-          # aqtinstall #1002: --external 7z extracts archives in parallel
-          # and 7-Zip's directory creation races on first extract.
-          # Pre-create the install root to close the window.
-          $prefix = "${env:GITHUB_WORKSPACE}\Qt\6.12.0\msvc2022_64"
-          New-Item -ItemType Directory -Force -Path $prefix | Out-Null
-
-          python -m aqt install-qt windows desktop 6.12.0 win64_msvc2022_64 --outputdir "${env:GITHUB_WORKSPACE}\Qt" --external 7z
-
-      - name: Point the build at Qt
-        run: |
-          $prefix = "${env:GITHUB_WORKSPACE}\Qt\6.12.0\msvc2022_64"
-          if (-not (Test-Path "$prefix\bin\qmake.exe")) { Write-Error "no Qt at $prefix"; exit 1 }
-          "QT_PREFIX=$prefix" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Set up Qt 6.12.0
+        uses: ./.github/actions/setup-qt-windows
 
       # sccache as win-build installs it, restoring the same entry or seed;
       # this job never saves the cache (win-build's first shard does)
-      - name: Install sccache
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          $zip = "$env:RUNNER_TEMP\sccache.zip"
-          gh release download v0.19.0 -R mozilla/sccache -p sccache-v0.19.0-x86_64-pc-windows-msvc.zip -O $zip --clobber
-          if ($LASTEXITCODE -ne 0) { Write-Error 'could not download sccache'; exit 1 }
-          $sha = (Get-FileHash -Algorithm SHA256 $zip).Hash
-          if ($sha -ne '28be8c61f6b2c89b9eb2869f6af7f78e6f992e78a8abae0ce855fcc129cbeac1') {
-            Write-Error "unexpected SHA-256 $sha"; exit 1
-          }
-          Expand-Archive $zip -DestinationPath "$env:RUNNER_TEMP\sccache-bin"
-          $bin = (Get-ChildItem "$env:RUNNER_TEMP\sccache-bin" -Recurse -Filter sccache.exe | Select-Object -First 1).DirectoryName
-          $bin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-          "SCCACHE_DIR=$env:RUNNER_TEMP\sccache-cache" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-          "SCCACHE_CACHE_SIZE=1G" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-          # The ref name with every character outside letters and digits as
-          # _, so no slug is the prefix of another (no key holds a hyphen
-          # inside it)
-          "SCCACHE_REF=$($env:GITHUB_REF_NAME -replace '[^A-Za-z0-9]', '_')" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Set up sccache
+        uses: ./.github/actions/setup-sccache
+        with:
+          cache-size: 1G
 
       - name: Restore the compiler cache
         id: ccache
@@ -1432,43 +1277,8 @@ jobs:
       # cache's 10 GB holds the iOS kit too); every other ref, the PR's
       # and release.yml's tags included, reads the default branch's. The
       # key names everything that decides the install's bytes.
-      - name: Restore Qt 6.12.0 from the cache
-        id: qt-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ github.workspace }}\Qt
-          key: qt-windows-6.12.0-win64_msvc2022_64-aqt-076e1659
-
-      # aqtinstall from a pinned master commit: Qt 6.11 split the Windows
-      # x64 repository per toolchain, and the fix (aqtinstall #1000) isn't
-      # in a PyPI release yet (3.3.0 is the newest). Move back to PyPI
-      # once 3.4.0 ships, and change the cache key with it; Dependabot
-      # doesn't track a git pin.
-      - name: Install aqtinstall (pinned master commit)
-        if: steps.qt-cache.outputs.cache-hit != 'true'
-        run: python -m pip install "aqtinstall @ git+https://github.com/miurahr/aqtinstall@076e1659807d0b362a3ed684d54c2e9c775eb9c7"
-
-      # --external 7z extracts with the runner's 7-Zip instead of py7zr,
-      # which fails sporadically on Windows with Bad7zFile. aqtinstall
-      # verifies each archive's SHA-256 before extracting, so that error
-      # is py7zr's, on good bytes. install-qt-action avoids it by pinning
-      # py7zr 1.1.0, but aqtinstall master requires 1.1.3 or later.
-      - name: Install Qt 6.12.0
-        if: steps.qt-cache.outputs.cache-hit != 'true'
-        run: |
-          # aqtinstall #1002: --external 7z extracts archives in parallel
-          # and 7-Zip's directory creation races on first extract.
-          # Pre-create the install root to close the window.
-          $prefix = "${env:GITHUB_WORKSPACE}\Qt\6.12.0\msvc2022_64"
-          New-Item -ItemType Directory -Force -Path $prefix | Out-Null
-
-          python -m aqt install-qt windows desktop 6.12.0 win64_msvc2022_64 --outputdir "${env:GITHUB_WORKSPACE}\Qt" --external 7z
-
-      - name: Point the build at Qt
-        run: |
-          $prefix = "${env:GITHUB_WORKSPACE}\Qt\6.12.0\msvc2022_64"
-          if (-not (Test-Path "$prefix\bin\qmake.exe")) { Write-Error "no Qt at $prefix"; exit 1 }
-          "QT_PREFIX=$prefix" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Set up Qt 6.12.0
+        uses: ./.github/actions/setup-qt-windows
 
       - name: Configure and build with the Visual Studio generator
         run: |
@@ -1506,29 +1316,8 @@ jobs:
 
       # The same Qt install as win-build, from win-build's cache entry
       # when there is one; see the notes there. Only win-build saves it.
-      - name: Restore Qt 6.12.0 from the cache
-        id: qt-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ github.workspace }}\Qt
-          key: qt-windows-6.12.0-win64_msvc2022_64-aqt-076e1659
-
-      - name: Install aqtinstall (pinned master commit)
-        if: steps.qt-cache.outputs.cache-hit != 'true'
-        run: python -m pip install "aqtinstall @ git+https://github.com/miurahr/aqtinstall@076e1659807d0b362a3ed684d54c2e9c775eb9c7"
-
-      - name: Install Qt 6.12.0
-        if: steps.qt-cache.outputs.cache-hit != 'true'
-        run: |
-          $prefix = "${env:GITHUB_WORKSPACE}\Qt\6.12.0\msvc2022_64"
-          New-Item -ItemType Directory -Force -Path $prefix | Out-Null
-          python -m aqt install-qt windows desktop 6.12.0 win64_msvc2022_64 --outputdir "${env:GITHUB_WORKSPACE}\Qt" --external 7z
-
-      - name: Point the build at Qt
-        run: |
-          $prefix = "${env:GITHUB_WORKSPACE}\Qt\6.12.0\msvc2022_64"
-          if (-not (Test-Path "$prefix\bin\qmake.exe")) { Write-Error "no Qt at $prefix"; exit 1 }
-          "QT_PREFIX=$prefix" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Set up Qt 6.12.0
+        uses: ./.github/actions/setup-qt-windows
 
       # From its GitHub release, checked against its SHA-256 (winget's
       # manifest for 0.9.9.0 gives the same), rather than Chocolatey's
@@ -1582,22 +1371,10 @@ jobs:
       # generator ignores a launcher; build-vs keeps that one built),
       # so it runs from a Developer shell. The objects are /Od and /Z7, a key
       # of their own; the gtest runner saves them on main.
-      - name: Install sccache
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          $zip = "$env:RUNNER_TEMP\sccache.zip"
-          gh release download v0.19.0 -R mozilla/sccache -p sccache-v0.19.0-x86_64-pc-windows-msvc.zip -O $zip --clobber
-          if ($LASTEXITCODE -ne 0) { Write-Error 'could not download sccache'; exit 1 }
-          $sha = (Get-FileHash -Algorithm SHA256 $zip).Hash
-          if ($sha -ne '28be8c61f6b2c89b9eb2869f6af7f78e6f992e78a8abae0ce855fcc129cbeac1') {
-            Write-Error "unexpected SHA-256 $sha"; exit 1
-          }
-          Expand-Archive $zip -DestinationPath "$env:RUNNER_TEMP\sccache-bin"
-          $bin = (Get-ChildItem "$env:RUNNER_TEMP\sccache-bin" -Recurse -Filter sccache.exe | Select-Object -First 1).DirectoryName
-          $bin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-          "SCCACHE_DIR=$env:RUNNER_TEMP\sccache-cache" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-          "SCCACHE_CACHE_SIZE=500M" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Set up sccache
+        uses: ./.github/actions/setup-sccache
+        with:
+          ref: 'false'
 
       # The gtest leg saves the cache under the run's own key, on every
       # ref, when it compiled 20 or more objects, as win-build does
@@ -1747,18 +1524,8 @@ jobs:
       # branch, main's seed, cold): the objects are cached (capped by
       # SCCACHE_CACHE_SIZE) and saved by the first shard under the run's
       # own key, on every ref, when it compiled 20 or more
-      - name: Install sccache
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release download v0.19.0 -R mozilla/sccache -p sccache-v0.19.0-aarch64-apple-darwin.tar.gz -O "$RUNNER_TEMP/sccache.tar.gz" --clobber
-          echo "a35a0b7d622618774bc1bb8102d72562dfb21e619f88b153b370d7f89bc286af  $RUNNER_TEMP/sccache.tar.gz" | shasum -a 256 -c -
-          mkdir "$RUNNER_TEMP/sccache-bin"
-          tar -xzf "$RUNNER_TEMP/sccache.tar.gz" -C "$RUNNER_TEMP/sccache-bin" --strip-components 1
-          echo "$RUNNER_TEMP/sccache-bin" >> "$GITHUB_PATH"
-          echo "SCCACHE_DIR=$RUNNER_TEMP/sccache-cache" >> "$GITHUB_ENV"
-          echo "SCCACHE_CACHE_SIZE=500M" >> "$GITHUB_ENV"
-          echo "SCCACHE_REF=${GITHUB_REF_NAME//[^A-Za-z0-9]/_}" >> "$GITHUB_ENV"
+      - name: Set up sccache
+        uses: ./.github/actions/setup-sccache
 
       - name: Restore the compiler cache
         id: ccache
@@ -1947,18 +1714,8 @@ jobs:
       # under the run's own key after the build, on every ref, when it
       # compiled 20 or more objects. 500 MB keeps each entry small inside
       # the 10 GB
-      - name: Install sccache
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release download v0.19.0 -R mozilla/sccache -p sccache-v0.19.0-x86_64-unknown-linux-musl.tar.gz -O "$RUNNER_TEMP/sccache.tar.gz" --clobber
-          echo "aa73c7270c997894038c0d8f0d297865f57569e1687883322bc431713d4bb9dd  $RUNNER_TEMP/sccache.tar.gz" | sha256sum -c -
-          mkdir "$RUNNER_TEMP/sccache-bin"
-          tar -xzf "$RUNNER_TEMP/sccache.tar.gz" -C "$RUNNER_TEMP/sccache-bin" --strip-components 1
-          echo "$RUNNER_TEMP/sccache-bin" >> "$GITHUB_PATH"
-          echo "SCCACHE_DIR=$RUNNER_TEMP/sccache-cache" >> "$GITHUB_ENV"
-          echo "SCCACHE_CACHE_SIZE=500M" >> "$GITHUB_ENV"
-          echo "SCCACHE_REF=${GITHUB_REF_NAME//[^A-Za-z0-9]/_}" >> "$GITHUB_ENV"
+      - name: Set up sccache
+        uses: ./.github/actions/setup-sccache
 
       - name: Restore the compiler cache
         id: ccache
