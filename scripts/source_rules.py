@@ -70,6 +70,8 @@ FIX = {
                   "a file written as it goes joins WRITERS here with its reason",
     "locale": "parse numbers without the locale (recording_rows.h's parse_number, "
               "std::from_chars for integers): the app's Qt sets the process's locale",
+    "append-text": "an offset that adds up snprintf's returns runs past the buffer once a write truncates: "
+                   "append with ecuio_append_text (core/src/bounded_text.h)",
     "a-api": "call the W form with a UTF-16 path (win_utf8.h): an A call reads the "
              "ANSI code page",
 }
@@ -274,6 +276,8 @@ def check_file(tree, rel, found):
         for m in re.finditer(r"\b(" + "|".join(PATH_A_APIS) + r")A\s*\(", bare):
             found.append((rel, line_of(bare, m.start()), "a-api", m.group(1) + "A"))
 
+    if top in APPEND_DIRS:
+        check_append(bare, rel, found)
     if top != "core":
         return
     if rel not in LOCALE_FREE:
@@ -294,6 +298,264 @@ def check_file(tree, rel, found):
                     r"\b_?O_(?:WRONLY|RDWR|CREAT|APPEND|TRUNC)\b|\bGENERIC_(?:WRITE|ALL)\b"
                     r"|\bFILE_(?:WRITE|APPEND)_DATA\b", args):
                 found.append((rel, line_of(bare, m.start()), "whole-file", bare[m.start():m.end() - 1].strip()))
+
+
+APPEND_DIRS = ("core", "cli")
+SNPRINTF = re.compile(r"_?v?snprintf(?:_s)?$")
+CAST_CALLS = {"static_cast", "reinterpret_cast", "const_cast", "dynamic_cast"}
+TYPE_WORDS = {"int", "long", "short", "char", "unsigned", "signed", "size_t", "ssize_t", "ptrdiff_t",
+              "double", "float", "bool", "auto", "const"}
+LEADING = {"else", "do", "return", "throw", "co_return", "case"}
+HEADED = {"if", "while", "for", "switch"}
+BINARY = {",": 1, "||": 4, "&&": 5, "|": 6, "^": 7, "&": 8, "==": 9, "!=": 9, "<": 10, ">": 10, "<=": 10,
+          ">=": 10, "<<": 11, ">>": 11, "+": 12, "-": 12, "*": 13, "/": 13, "%": 13}
+ASSIGN = {"=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<=", ">>="}
+TOKEN = re.compile(r"""\s+|[A-Za-z_]\w*|\d[\w.']*|"[^"\n]*"|'[^'\n]*'|::|->|\+\+|--|<<=|>>=|[<>=!+\-*/%&|^]=|<<|>>|&&|\|\||.""")
+
+
+class Unparsed(Exception):
+    pass
+
+
+def tokens(bare):
+    """(text, line) pairs of the code, preprocessor lines dropped"""
+    out, line = [], 1
+    code = re.sub(r"^[ \t]*#(?:[^\n]*\\\n)*[^\n]*", lambda m: re.sub(r"[^\n]", " ", m.group(0)), bare, flags=re.M)
+    for m in TOKEN.finditer(code):
+        if m.group(0).isspace():
+            line += m.group(0).count("\n")
+        else:
+            out.append((m.group(0), line))
+    return out
+
+
+class Expr:
+    """One statement parsed into tuples (kind, line, ...): id, call, cast, un, bin, tern, assign, idx"""
+
+    def __init__(self, toks):
+        self.t, self.i = toks, 0
+
+    def peek(self, k=0):
+        return self.t[self.i + k][0] if self.i + k < len(self.t) else ""
+
+    def take(self):
+        if self.i >= len(self.t):
+            raise Unparsed()
+        self.i += 1
+        return self.t[self.i - 1]
+
+    def expect(self, tok):
+        if self.take()[0] != tok:
+            raise Unparsed()
+
+    def parse(self):
+        node = self.binary(1)
+        if self.i != len(self.t):
+            raise Unparsed()
+        return node
+
+    def binary(self, floor):
+        left = self.unary()
+        while True:
+            op = self.peek()
+            if op in ASSIGN and floor <= 2:
+                line = self.take()[1]
+                left = ("assign", line, op, left, self.binary(2))
+            elif op == "?" and floor <= 3:
+                line = self.take()[1]
+                yes = self.binary(1)
+                self.expect(":")
+                left = ("tern", line, left, yes, self.binary(3))
+            elif BINARY.get(op, 0) >= floor and op in BINARY:
+                line = self.take()[1]
+                left = ("bin", line, op, left, self.binary(BINARY[op] + 1))
+            else:
+                return left
+
+    def is_cast(self):
+        j, words = self.i + 1, []
+        while j < len(self.t) and re.fullmatch(r"[A-Za-z_]\w*|::|\*|&", self.t[j][0]):
+            words.append(self.t[j][0])
+            j += 1
+        named = [w for w in words if w[0].isalpha() or w[0] == "_"]
+        if not named or j + 1 >= len(self.t) or self.t[j][0] != ")":
+            return False
+        typed = named[-1].endswith("_t") if "::" in words else (
+            len(named) > 1 or named[0] in TYPE_WORDS or named[0].endswith("_t"))
+        return typed and bool(re.match(r"[\w(\"'~!:]", self.t[j + 1][0]))
+
+    def unary(self):
+        tok = self.peek()
+        if tok in ("-", "+", "!", "~", "*", "&", "++", "--"):
+            line = self.take()[1]
+            return ("un", line, self.unary())
+        if tok == "(" and self.is_cast():
+            while self.take()[0] != ")":
+                pass
+            return ("cast", self.t[self.i - 1][1], self.unary())
+        return self.postfix(self.primary())
+
+    def primary(self):
+        tok, line = self.take()
+        if tok == "(":
+            inner = self.binary(1)
+            self.expect(")")
+            return inner
+        if tok == "::":
+            return self.primary()
+        if not re.match(r"[\w\"']", tok):
+            raise Unparsed()
+        name = tok
+        while self.peek() == "::" and re.match(r"[A-Za-z_]", self.peek(1)[:1] or " "):
+            self.take()
+            name = self.take()[0]
+        if name in CAST_CALLS and self.peek() == "<":
+            depth = 0
+            while True:
+                piece = self.take()[0]
+                depth += (piece == "<") - (piece == ">") - 2 * (piece == ">>")
+                if depth <= 0:
+                    break
+            self.expect("(")
+            inner = self.binary(1)
+            self.expect(")")
+            return ("cast", line, inner)
+        while re.match(r"[A-Za-z_]", name) and re.match(r"[A-Za-z_]", self.peek()[:1] or " "):
+            name = self.take()[0]
+        return ("id", line, name)
+
+    def postfix(self, node):
+        while True:
+            tok = self.peek()
+            if tok == "(":
+                line = self.take()[1]
+                args = []
+                while self.peek() != ")":
+                    args.append(self.binary(2))
+                    if self.peek() == ",":
+                        self.take()
+                self.take()
+                node = ("call", line, node[2] if node[0] == "id" else "", args)
+            elif tok == "[":
+                line = self.take()[1]
+                inner = self.binary(1)
+                self.expect("]")
+                node = ("idx", line, node, inner)
+            elif tok in (".", "->"):
+                self.take()
+                member = self.take()
+                node = ("id", member[1], member[0])
+            elif tok in ("++", "--"):
+                self.take()
+            else:
+                return node
+
+
+def strip_casts(node):
+    while node[0] == "cast":
+        node = node[2]
+    return node
+
+
+def sized_call(node):
+    """True for an snprintf-family call that writes, not the nullptr, 0 size query"""
+    node = strip_casts(node)
+    if node[0] != "call" or not SNPRINTF.match(node[2]):
+        return False
+    first = [x[2] if x[0] == "id" else "" for x in node[3][:2]]
+    return not (len(first) == 2 and first[0] in ("nullptr", "NULL", "0") and first[1] == "0")
+
+
+def names_in(node):
+    """Names an expression reads without passing through a call, so a clamp like min(n, room) is clean"""
+    if node[0] == "id":
+        return {node[2]}
+    if node[0] == "call":
+        return set()
+    return {x for part in node[2:] if isinstance(part, tuple) for x in names_in(part)}
+
+
+def held_sum(node, held):
+    """True when node is an `=` whose right side adds a held snprintf return to another operand"""
+    lhs, rhs = node[3], strip_casts(node[4])
+    if rhs[0] != "bin" or rhs[2] != "+":
+        return False
+    ops = [strip_casts(rhs[3]), strip_casts(rhs[4])]
+    return any(o[0] == "id" and o[2] in held and o[2] != lhs[2] for o in ops)
+
+
+def sums(node, held, hits):
+    if isinstance(node, list):
+        for item in node:
+            sums(item, held, hits)
+        return
+    kind = node[0]
+    if kind == "bin" and node[2] == "+" and (sized_call(node[3]) or sized_call(node[4])):
+        hits.add(node[1])
+    elif kind == "assign" and node[2] == "+=" and (sized_call(node[4]) or names_in(node[4]) & held):
+        hits.add(node[1])
+    elif kind == "assign" and node[2] == "=":
+        if held_sum(node, held):
+            hits.add(node[1])
+        if node[3][0] == "id" and sized_call(node[4]):
+            held.add(node[3][2])
+    for part in node[2:]:
+        if isinstance(part, (tuple, list)):
+            sums(part, held, hits)
+
+
+def statements(toks):
+    """(tokens, depth) per statement, control headers split out; empty tokens mark a brace"""
+    cur, depth, i = [], 0, 0
+    while i < len(toks):
+        tok = toks[i][0]
+        if tok in ";{}":
+            if cur:
+                yield cur, depth
+            cur = []
+            if tok != ";":
+                depth += 1 if tok == "{" else -1
+                yield [], depth
+        elif tok in HEADED and all(t[0] in LEADING for t in cur) and i + 1 < len(toks) and toks[i + 1][0] == "(":
+            j, level = i + 1, 0
+            while j < len(toks):
+                level += (toks[j][0] == "(") - (toks[j][0] == ")")
+                if level == 0:
+                    break
+                j += 1
+            part = []
+            for piece in toks[i + 2:j] + [(";", 0)]:
+                if piece[0] == ";":
+                    if part:
+                        yield part, depth
+                    part = []
+                else:
+                    part.append(piece)
+            cur, i = [], j
+        else:
+            cur.append(toks[i])
+        i += 1
+    if cur:
+        yield cur, depth
+
+
+def check_append(bare, rel, found):
+    lines, scopes = set(), [set()]
+    for toks, depth in statements(tokens(bare)):
+        del scopes[depth + 1:]
+        while len(scopes) < depth + 1:
+            scopes.append(set(scopes[-1]))
+        while toks and toks[0][0] in LEADING:
+            toks = toks[1:]
+        if not toks:
+            continue
+        try:
+            tree = Expr(toks).parse()
+        except Unparsed:
+            continue
+        sums(tree, scopes[-1], lines)
+    for line in sorted(lines):
+        found.append((rel, line, "append-text", "an snprintf return added to an offset"))
 
 
 def check_lists(tree, found):
@@ -372,6 +634,14 @@ SELFTEST_CLEAN = {
                      'QT_BEGIN_NAMESPACE\nint x = QT_VERSION_CHECK(6, 12, 0);\n',
     "core/src/elm327_clean.cpp": '#include "session.h"\n#include "isotp.h"\n',
     "core/src/frame_decoder.cpp": '#include "frame_decoder.h"\n#include "def_index.h"\n',
+    "cli/append_clean.cpp": (
+        'void h(char* out, size_t cap) {\n    size_t at = 0;\n    ecuio_append_text(out, cap, at, "%d", 1);\n'
+        '    const int w = std::snprintf(out, cap, "x");\n    if (w < 0) return;\n    at += put(out, cap);\n'
+        '    const size_t len = 1 + snprintf(nullptr, 0, "x");\n    const int need = 1 + std::snprintf(nullptr, 0, "x");\n'
+        '    for (int i = 0; i < w; ++i) at = at + 1;\n    if (at + 1 > cap) return;\n'
+        '    at += (std::min)(static_cast<size_t>(w), cap);\n}\n'),
+    "cli/notes.txt": 'n += snprintf(out + n, cap - n, "x");\n',
+    "app/elsewhere.cpp": 'n += snprintf(out + n, cap - n, "x");\n',
     "tests/clean.cpp": '#include "../core/src/sha256.h"\nqputenv("QT_FORCE_STDERR_LOGGING", "1");\n',
 }
 
@@ -399,6 +669,19 @@ SELFTEST_BROKEN = {
                   '#include "../surrogate/x.h"\n#include <ecuio/j2534_ptypes.h>\n', ["app-include"] * 5),
     "core/src/replay_transport.cpp": ('#include "frame_decoder.h"\n#include "session.h"\n#include "signal_expr.h"\n',
                                       ["transport-decode"] * 2),
+    "core/src/chain.h": ('void f(char* out, size_t cap) {\n    int n = std::snprintf(out, cap, "a");\n'
+                         '    n += std::snprintf(out + n, cap - n, "b");\n}\n', ["append-text"]),
+    "core/src/split.cpp": ('void g(char* t, size_t cap, int at) {\n    at +=\n        snprintf(t + at, cap - at, "%d", 1);\n'
+                           '    at += vsnprintf(t + at, cap - at, "x", ap);\n'
+                           '    at += static_cast<int>(::snprintf(t + at, cap - at, "y"));\n'
+                           '    at = static_cast<int>(at + std::snprintf(t + at, cap - at, "z"));\n'
+                           '    at += (int)snprintf(t + at, cap - at, "a");\n'
+                           '    at += ::std::snprintf(t + at, cap - at, "b");\n'
+                           '    at += _snprintf(t + at, cap - at, "c");\n'
+                           '    if (at) at += snprintf_s(t + at, cap - at, "d");\n}\n', ["append-text"] * 8),
+    "core/src/held.cpp": ('void k(char* t, size_t cap, size_t at) {\n    const int w = snprintf(t, cap, "x");\n'
+                          '    at += static_cast<size_t>(w);\n    at = at + w;\n    at = w + at;\n'
+                          '    at += (w > 0) ? w : 0;\n    a[i] + snprintf(t, cap, "y");\n}\n', ["append-text"] * 5),
     "core/include/ecuio/stray.h": ("", ["header-list"]),
     "app/sep.cpp": ("int a = 0xFF'FF; int MOCK_A = 0;\n#define QT_MINE 1\n", ["bare-name"] * 2),
 }

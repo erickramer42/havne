@@ -607,6 +607,59 @@ CASE_ROW(mark_goes2, a_call_runs_under_the_manifests_budget, fixture)
     }
 }
 
+CASE_ROW(mark_goes2, one_session_unlocks_every_gated_module, fixture)
+{
+    Bound b;
+    ASSERT_NO_FATAL_FAILURE(
+        make_session(&b, conversation_session::made_pair()));
+    ASSERT_EQ(b.session->module_rx.size(), 2u);
+    ASSERT_EQ(b.session->module_rx[1], 0x7E9u);
+    ASSERT_EQ(ecuio_conversation_bind(b.session.get()), ECUIO_OK)
+        << ecuio_last_error_detail();
+    Bench bench;
+    ASSERT_NO_FATAL_FAILURE(bench.start(b.session.get(), 0, true));
+    bench.passes(8);
+    for (const uint32_t c : {0u, 1u}) {
+        ASSERT_EQ(bench.report_of(c).state, ecuio_conversation_state::talking)
+            << c;
+        ASSERT_EQ(ecuio_conversation_give_word(b.session.get(), c, 0x01, 7, 1),
+                  ECUIO_OK);
+    }
+    for (int i = 0; i < 60 && (bench.ecu.security.unlocked == 0 ||
+                               bench.mate.security.unlocked == 0);
+         ++i) {
+        bench.pass();
+    }
+    for (const uint32_t c : {0u, 1u}) {
+        EXPECT_EQ(bench.report_of(c).unlock, ecuio_unlock_state::unlocked) << c;
+    }
+    EXPECT_EQ(bench.ecu.security.unlocked, 0x01);
+    EXPECT_EQ(bench.mate.security.unlocked, 0x01);
+}
+
+CASE_ROW(mark_goes2, a_word_on_the_second_channel_unlocks_only_its_module,
+         fixture)
+{
+    Bound b;
+    ASSERT_NO_FATAL_FAILURE(
+        make_session(&b, conversation_session::made_pair()));
+    ASSERT_EQ(ecuio_conversation_bind(b.session.get()), ECUIO_OK)
+        << ecuio_last_error_detail();
+    Bench bench;
+    ASSERT_NO_FATAL_FAILURE(bench.start(b.session.get(), 1, true));
+    bench.passes(8);
+    ASSERT_EQ(bench.report().state, ecuio_conversation_state::talking);
+    const uint32_t before = bench.report().words_ended;
+    ASSERT_EQ(ecuio_conversation_give_word(b.session.get(), 1, 0x01, 7, 1),
+              ECUIO_OK);
+    bench.until_word_ended(before);
+    EXPECT_EQ(bench.report().unlock, ecuio_unlock_state::unlocked);
+    EXPECT_EQ(bench.ecu.security.unlocked, 0x01);
+    EXPECT_EQ(bench.mate.security.unlocked, 0);
+    EXPECT_EQ(bench.report_of(0).unlock, ecuio_unlock_state::none);
+    EXPECT_EQ(engine_talk_test::count_of(bench.mate_sent, {0x27, 0x01}), 0u);
+}
+
 CASE_ROW(mark_goes2, the_frame_hook_tells_only_its_channel, fixture)
 {
     Bound b;
