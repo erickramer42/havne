@@ -30,6 +30,7 @@ namespace {
 using namespace std::chrono_literals;
 using vcan_bus::Fd;
 using vcan_bus::Sim;
+using vcan_bus::wait_for;
 
 class Session
 {
@@ -88,19 +89,6 @@ struct Values {
         return true;
     }
 };
-
-template <typename Pred>
-bool wait_for(Pred pred, std::chrono::milliseconds limit)
-{
-    const auto end = std::chrono::steady_clock::now() + limit;
-    while (!pred()) {
-        if (std::chrono::steady_clock::now() > end) {
-            return false;
-        }
-        std::this_thread::sleep_for(10ms);
-    }
-    return true;
-}
 
 bool put(int fd, uint32_t id, std::initializer_list<uint8_t> data)
 {

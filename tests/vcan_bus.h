@@ -301,6 +301,19 @@ inline size_t play(const std::vector<Message>& messages, double speed,
     }
     return sent;
 }
+template <typename Pred>
+bool wait_for(Pred pred,
+              std::chrono::milliseconds limit = std::chrono::seconds(3))
+{
+    const auto end = std::chrono::steady_clock::now() + limit;
+    while (!pred()) {
+        if (std::chrono::steady_clock::now() > end) {
+            return false;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    return true;
+}
 } // namespace vcan_bus
 
 #endif /* ECUIO_TESTS_VCAN_BUS_H */

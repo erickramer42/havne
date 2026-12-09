@@ -91,6 +91,31 @@ inline bool talk_start(ecuio_session_t* s, const Bytes& pdu, uint8_t echo,
                                    static_cast<uint32_t>(pdu.size()), echo,
                                    kind, window_ms) == ECUIO_OK;
 }
+
+template <typename Wait>
+bool talk_and_wait(ecuio_session_t* s, const Bytes& pdu, uint8_t echo, int kind,
+                   uint32_t window_ms, Ended* out, int budget_ms, Wait wait)
+{
+    if (!talk_start(s, pdu, echo, kind, window_ms, out)) {
+        return false;
+    }
+    return wait([&] { return talk_result(s, out); }, budget_ms);
+}
+
+template <typename Wait>
+int32_t error_state_after(ecuio_session_t* s, int32_t want, int budget_ms,
+                          Wait wait)
+{
+    int32_t state = 0;
+    uint32_t count = 0;
+    wait(
+        [&] {
+            (void)ecuio_session_get_error_state(s, &state, &count);
+            return state == want;
+        },
+        budget_ms);
+    return state;
+}
 }
 
 #endif

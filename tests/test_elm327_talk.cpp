@@ -92,34 +92,18 @@ protected:
     bool talk(const Bytes& pdu, uint8_t echo, int kind, Ended* out,
               uint32_t window_ms = 1000)
     {
-        if (!talk_start(session, pdu, echo, kind, window_ms, out)) {
-            return false;
-        }
-        const auto deadline =
-            std::chrono::steady_clock::now() + std::chrono::seconds(10);
-        while (std::chrono::steady_clock::now() < deadline) {
-            if (talk_result(session, out)) {
-                return true;
-            }
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
-        }
-        return false;
+        return talk_and_wait(session, pdu, echo, kind, window_ms, out, 10000,
+                             [](const std::function<bool()>& p, int ms) {
+                                 return wait_for(p, ms);
+                             });
     }
 
     int32_t state_after_waiting_for(int32_t want, int budget_ms)
     {
-        const auto deadline = std::chrono::steady_clock::now() +
-                              std::chrono::milliseconds(budget_ms);
-        int32_t state = 0;
-        uint32_t count = 0;
-        do {
-            (void)ecuio_session_get_error_state(session, &state, &count);
-            if (state == want) {
-                break;
-            }
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
-        } while (std::chrono::steady_clock::now() < deadline);
-        return state;
+        return error_state_after(session, want, budget_ms,
+                                 [](const std::function<bool()>& p, int ms) {
+                                     return wait_for(p, ms);
+                                 });
     }
 };
 

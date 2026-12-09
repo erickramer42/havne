@@ -86,11 +86,10 @@ protected:
     bool talk(const Bytes& pdu, uint8_t echo, int kind, Ended* out,
               uint32_t window_ms = 1000, int budget_ms = 8000)
     {
-        if (!talk_start(session, pdu, echo, kind, window_ms, out)) {
-            return false;
-        }
-        return j2534_backends::wait_for(
-            [&] { return talk_result(session, out); }, budget_ms);
+        return talk_and_wait(session, pdu, echo, kind, window_ms, out,
+                             budget_ms, [](auto done, int ms) {
+                                 return j2534_backends::wait_for(done, ms);
+                             });
     }
 
     bool wait_for_reply(const Bytes& want, int budget_ms = 3000)
@@ -101,15 +100,10 @@ protected:
 
     int32_t state_after_waiting_for(int32_t want, int budget_ms)
     {
-        int32_t state = 0;
-        uint32_t count = 0;
-        j2534_backends::wait_for(
-            [&] {
-                (void)ecuio_session_get_error_state(session, &state, &count);
-                return state == want;
-            },
-            budget_ms);
-        return state;
+        return error_state_after(session, want, budget_ms,
+                                 [](auto done, int ms) {
+                                     return j2534_backends::wait_for(done, ms);
+                                 });
     }
 
     std::vector<fake_control::Write> writes_of(const Bytes& head)
