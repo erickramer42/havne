@@ -728,7 +728,7 @@ void serve_session(ecuio_socketcan_transport* t, worker_state& w)
     ecuio_step_conversations(s, &e, now_us(t));
     if (e.aside_due && t->proof.halted) {
         e.aside_due = false;
-        e.aside_len = 0;
+        e.aside_failed = true;
     } else if (e.aside_due && !w.sends.send.active && !t->proof.confirming) {
         e.aside_due = false;
         isotp_can f;
@@ -737,7 +737,7 @@ void serve_session(ecuio_socketcan_transport* t, worker_state& w)
         std::memcpy(f.data + 1, e.aside, e.aside_len);
         isotp_pad(&f, 1u + e.aside_len);
         if (!write_frame(t->fd, f, e.aside_tx > 0x7FFu)) {
-            e.aside_len = 0;
+            e.aside_failed = true;
         }
     }
     for (uint32_t c = 0; c < t->chan_count; ++c) {

@@ -235,7 +235,7 @@ void send_aside(ecuio_j2534_transport* t, ecuio_request_engine& e)
         t->handle, t->channel, msg, J2534_ADDR_LEN + e.aside_len,
         t->chans[0].addr_flags | ECUIO_PT_TX_ISO15765_FRAME_PAD, 0, &written);
     if (wst != ECUIO_OK || written < 1) {
-        e.aside_len = 0;
+        e.aside_failed = true;
     }
 }
 

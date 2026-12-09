@@ -295,9 +295,9 @@ inline bool closing_due(ecuio_session_t* s, session_run& o,
             return true;
         }
         o.closing_aside = false;
-        o.closing_stopped = o.closing_stopped || e->aside_len == 0;
+        o.closing_stopped = o.closing_stopped || e->aside_failed;
         log_closing(s, o,
-                    e->aside_len == 0 ? "unsent" : "sent to every module");
+                    e->aside_failed ? "unsent" : "sent to every module");
         ++o.closing_at;
     }
     return o.out;
