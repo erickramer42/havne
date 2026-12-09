@@ -199,11 +199,11 @@ evidence first.
 [testing.md](testing.md).
 
 **Coverage** (Windows): `scripts/coverage.sh` runs the suite under
-OpenCppCoverage. CI's `win-coverage` runs it on `main` as three legs uploading
-to Codecov ([testing.md](testing.md#coverage)), which waits for all three
-(`after_n_builds: 3` in `.github/codecov.yml`): a leg that fails before its
+OpenCppCoverage. CI's `win-coverage` runs it on `main` as four legs uploading
+to Codecov ([testing.md](testing.md#coverage)), which waits for all four
+(`after_n_builds: 4` in `.github/codecov.yml`): a leg that fails before its
 upload leaves no coverage status until the run is repeated, and a leg rerun
-alone counts as a fourth upload.
+alone counts as a fifth upload.
 
 **The tests' Python.** `PythonTest.*`, `SchemaFixturesTest` and the CLI's
 script tests run under the Python the configure found: give it pytest and
