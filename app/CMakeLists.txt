@@ -436,7 +436,7 @@ endif()
 # server's half): androiddeployqt deploys the plugin list Qt's CMake
 # writes, which honors this exclusion. packaging/android/sign-apk.sh
 # checks the release APK
-if(ANDROID AND NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
+if((ANDROID AND NOT CMAKE_BUILD_TYPE STREQUAL "Debug") OR IOS)
     qt_import_plugins(havne EXCLUDE_BY_TYPE qmltooling)
 endif()
 
