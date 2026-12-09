@@ -239,6 +239,12 @@ jobs:
           python3 -P scripts/docs_size.py selftest
           python3 -P scripts/docs_size.py check || { echo "::error::merge or cut Markdown: each failure names the file (scripts/docs_size.py)"; exit 1; }
 
+      - name: Check the flake waivers
+        shell: bash
+        run: |
+          python3 -P scripts/flake_waivers.py selftest
+          python3 -P scripts/flake_waivers.py check
+
       - name: Check the changelog.d fragments
         shell: bash
         run: |
