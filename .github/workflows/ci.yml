@@ -602,11 +602,10 @@ jobs:
     if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && needs.scope.outputs.core != 'no' && !inputs.smoke_only && ((github.event_name == 'push' || github.event_name == 'merge_group') || inputs.deep || (github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'safety') || contains(github.event.pull_request.labels.*.name, 'abi') || needs.scope.outputs.own_fuzz == 'yes'))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    # actions: read lists and downloads main's seed artifact; actions: write
-    # deletes main's older corpus entries
+    # actions: read lists and downloads main's seed artifact
     permissions:
       contents: read
-      actions: write
+      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -751,17 +750,6 @@ jobs:
           path: fuzz-corpus
           key: fuzz-corpus-1-${{ github.run_id }}-${{ github.run_attempt }}
 
-      # One corpus entry on main
-      - name: Delete main's older fuzz corpora
-        if: steps.save-corpora.outcome == 'success'
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: >-
-          scripts/ci_sccache.sh prune fuzz-corpus-1-
-          "fuzz-corpus-1-${{ github.run_id }}-${{ github.run_attempt }}"
-
       - name: Upload fuzz artifacts
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -879,11 +867,10 @@ jobs:
     if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && needs.scope.outputs.build != 'no' }}
     runs-on: windows-latest
     timeout-minutes: 60
-    # actions: read lists and downloads main's seed artifact; actions: write
-    # deletes this branch's older cache entries
+    # actions: read lists and downloads main's seed artifact
     permissions:
       contents: read
-      actions: write
+      actions: read
     env:
       CTEST_PARALLEL_LEVEL: '8'
     # Four runners on main (two on a pull request or a topic branch's run,
@@ -1026,30 +1013,6 @@ jobs:
         with:
           path: ${{ runner.temp }}\sccache-cache
           key: sccache-win-build-3-${{ env.SCCACHE_REF }}-${{ github.run_id }}
-
-      # One entry for each branch: this ref's older sccache-win-build
-      # entries go (the 10 GB cache is shared, and nothing else evicts by
-      # age). Never another ref's, main's included. A failure here is not
-      # the run's.
-      - name: Delete this branch's older compiler caches
-        if: matrix.shard == 1 && steps.save.outcome == 'success'
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          NEW_KEY: sccache-win-build-3-${{ env.SCCACHE_REF }}-${{ github.run_id }}
-        run: |
-          $all = @()
-          foreach ($prefix in "sccache-win-build-3-$($env:SCCACHE_REF)-", 'sccache-win-build-2-') {
-            $all += @(gh cache list --ref $env:GITHUB_REF --key $prefix --limit 100 --json id,key,createdAt | ConvertFrom-Json)
-          }
-          $new = $all | Where-Object { $_.key -eq $env:NEW_KEY } | Select-Object -First 1
-          if (-not $new) { Write-Host 'the new entry is not listed yet; the next run prunes'; exit 0 }
-          foreach ($c in @($all | Where-Object { $_.key -ne $env:NEW_KEY -and [datetime]$_.createdAt -lt [datetime]$new.createdAt })) {
-            Write-Host "deleting $($c.key)"
-            gh cache delete $c.id
-          }
-          exit 0
 
       # The seed: main's runs keep the cache as an artifact for a lane
       # branch's first run (docs/ci.md); seed_upload uploads it on any ref,
@@ -1445,11 +1408,10 @@ jobs:
       fail-fast: false
       matrix:
         shard: [1, 2]
-    # actions: read lists and downloads main's seed artifact; actions: write
-    # deletes this branch's older cache entries
+    # actions: read lists and downloads main's seed artifact
     permissions:
       contents: read
-      actions: write
+      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -1557,17 +1519,6 @@ jobs:
           path: ${{ runner.temp }}/sccache-cache
           key: sccache-macos-build-3-${{ env.SCCACHE_REF }}-${{ github.run_id }}
 
-      # One entry for each branch, as win-build keeps
-      - name: Delete this branch's older compiler caches
-        if: matrix.shard == 1 && steps.save.outcome == 'success'
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: >-
-          scripts/ci_sccache.sh prune "sccache-macos-build-3-$SCCACHE_REF-"
-          "sccache-macos-build-3-$SCCACHE_REF-$GITHUB_RUN_ID"
-
       # The seed: main's runs keep the cache as an artifact for a lane
       # branch's first run (docs/ci.md); seed_upload uploads it on any ref,
       # whatever the build compiled
@@ -1636,11 +1587,10 @@ jobs:
       fail-fast: false
       matrix:
         shard: ${{ fromJSON(github.ref == 'refs/heads/main' && '[1,2]' || '[1]') }}
-    # actions: read lists and downloads main's seed artifact; actions: write
-    # deletes this branch's older cache entries
+    # actions: read lists and downloads main's seed artifact
     permissions:
       contents: read
-      actions: write
+      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -1757,17 +1707,6 @@ jobs:
         with:
           path: ${{ runner.temp }}/sccache-cache
           key: sccache-linux-build-3-${{ env.SCCACHE_REF }}-${{ github.run_id }}
-
-      # One entry for each branch, as win-build keeps
-      - name: Delete this branch's older compiler caches
-        if: matrix.shard == 1 && steps.save.outcome == 'success'
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: >-
-          scripts/ci_sccache.sh prune "sccache-linux-build-3-$SCCACHE_REF-"
-          "sccache-linux-build-3-$SCCACHE_REF-$GITHUB_RUN_ID"
 
       # The seed: main's runs keep the cache as an artifact for a lane
       # branch's first run (docs/ci.md); seed_upload uploads it on any ref,
@@ -2498,11 +2437,137 @@ jobs:
       - name: Check the flash recovery model and its mutants with TLC
         run: bash scripts/tla_check.sh
 
+  # The jobs holding actions: write: each deletes older cache entries of its
+  # build job, apart from the build and its third-party code (docs/ci.md).
+  fuzz-prune:
+    needs: fuzz
+    if: ${{ (success() || failure()) && needs.fuzz.result != 'skipped' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: scripts/ci_sccache.sh
+          sparse-checkout-cone-mode: false
+
+      # One corpus entry on main
+      - name: Delete main's older fuzz corpora
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: >-
+          scripts/ci_sccache.sh prune fuzz-corpus-1-
+          "fuzz-corpus-1-${{ github.run_id }}-${{ github.run_attempt }}"
+
+
+  win-build-prune:
+    needs: win-build
+    if: ${{ (success() || failure()) && needs.win-build.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: scripts/ci_sccache.sh
+          sparse-checkout-cone-mode: false
+
+      - name: Name the ref's cache scope
+        run: echo "SCCACHE_REF=${GITHUB_REF_NAME//[^A-Za-z0-9]/_}" >> "$GITHUB_ENV"
+
+      # One entry for each branch: this ref's older sccache-win-build
+      # entries go (the 10 GB cache is shared, and nothing else evicts by
+      # age). Never another ref's, main's included. A failure here is not
+      # the run's.
+      - name: Delete this branch's older compiler caches
+        shell: pwsh
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NEW_KEY: sccache-win-build-3-${{ env.SCCACHE_REF }}-${{ github.run_id }}
+        run: |
+          $all = @()
+          foreach ($prefix in "sccache-win-build-3-$($env:SCCACHE_REF)-", 'sccache-win-build-2-') {
+            $all += @(gh cache list --ref $env:GITHUB_REF --key $prefix --limit 100 --json id,key,createdAt | ConvertFrom-Json)
+          }
+          $new = $all | Where-Object { $_.key -eq $env:NEW_KEY } | Select-Object -First 1
+          if (-not $new) { Write-Host 'the new entry is not listed yet; the next run prunes'; exit 0 }
+          foreach ($c in @($all | Where-Object { $_.key -ne $env:NEW_KEY -and [datetime]$_.createdAt -lt [datetime]$new.createdAt })) {
+            Write-Host "deleting $($c.key)"
+            gh cache delete $c.id
+          }
+          exit 0
+
+
+  macos-build-prune:
+    needs: macos-build
+    if: ${{ (success() || failure()) && needs.macos-build.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: scripts/ci_sccache.sh
+          sparse-checkout-cone-mode: false
+
+      - name: Name the ref's cache scope
+        run: echo "SCCACHE_REF=${GITHUB_REF_NAME//[^A-Za-z0-9]/_}" >> "$GITHUB_ENV"
+
+      # One entry for each branch, as win-build keeps
+      - name: Delete this branch's older compiler caches
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: >-
+          scripts/ci_sccache.sh prune "sccache-macos-build-3-$SCCACHE_REF-"
+          "sccache-macos-build-3-$SCCACHE_REF-$GITHUB_RUN_ID"
+
+
+  linux-build-prune:
+    needs: linux-build
+    if: ${{ (success() || failure()) && needs.linux-build.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: scripts/ci_sccache.sh
+          sparse-checkout-cone-mode: false
+
+      - name: Name the ref's cache scope
+        run: echo "SCCACHE_REF=${GITHUB_REF_NAME//[^A-Za-z0-9]/_}" >> "$GITHUB_ENV"
+
+      # One entry for each branch, as win-build keeps
+      - name: Delete this branch's older compiler caches
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: >-
+          scripts/ci_sccache.sh prune "sccache-linux-build-3-$SCCACHE_REF-"
+          "sccache-linux-build-3-$SCCACHE_REF-$GITHUB_RUN_ID"
+
+
   ci-result:
     needs: [scope, cited-tests, workflow-check, core-and-tests, core-sanitizers, fuzz, clang-tidy,
             win-build, win-load, win-cross, build-vs, win-coverage, macos-build,
             linux-build, linux-appimage, linux-packages, android-build, ios-build,
-            macos-app, macos-smoke, ios-simulator-smoke, tla]
+            macos-app, macos-smoke, ios-simulator-smoke, tla,
+            fuzz-prune, win-build-prune, macos-build-prune, linux-build-prune]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5

@@ -133,9 +133,9 @@ and `linux-build` build with Ninja for it) work differently:
   input `seed_run` pins another run's. `scripts/ci_sccache.sh` does this for
   Linux and macOS, a PowerShell step for `win-build` and `win-load`.
 - **`win-build`, `macos-build` and `linux-build`** key entries
-  `sccache-<job>-3-<ref slug>-<run id>` and save on every ref; the first shard
-  then deletes the same ref's older entries of its job (`actions: write`), so
-  a branch holds one entry and reruns don't fill the shared 10 GB.
+  `sccache-<job>-3-<ref slug>-<run id>` and save on every ref; a small `<job>-prune` job (the only holder of `actions: write`,
+  so the build runs with `actions: read`) deletes the same ref's older entries
+  of its job, so a branch holds one entry and reruns don't fill the shared 10 GB.
 - **`core-and-tests`, `core-sanitizers` and `fuzz`** key entries
   `sccache-<job>-3-<ref slug>-<ISO week>-<run id>`. `main` saves on every run
   that compiled 20 or more objects; a topic branch saves only when its restore
