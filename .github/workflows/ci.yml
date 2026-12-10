@@ -2437,8 +2437,6 @@ jobs:
       - name: Check the flash recovery model and its mutants with TLC
         run: bash scripts/tla_check.sh
 
-  # The jobs holding actions: write: each deletes older cache entries of its
-  # build job, apart from the build and its third-party code (docs/ci.md).
   fuzz-prune:
     needs: fuzz
     if: ${{ (success() || failure()) && needs.fuzz.result != 'skipped' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
@@ -2453,7 +2451,6 @@ jobs:
           sparse-checkout: scripts/ci_sccache.sh
           sparse-checkout-cone-mode: false
 
-      # One corpus entry on main
       - name: Delete main's older fuzz corpora
         continue-on-error: true
         env:
@@ -2481,10 +2478,6 @@ jobs:
       - name: Name the ref's cache scope
         run: echo "SCCACHE_REF=${GITHUB_REF_NAME//[^A-Za-z0-9]/_}" >> "$GITHUB_ENV"
 
-      # One entry for each branch: this ref's older sccache-win-build
-      # entries go (the 10 GB cache is shared, and nothing else evicts by
-      # age). Never another ref's, main's included. A failure here is not
-      # the run's.
       - name: Delete this branch's older compiler caches
         shell: pwsh
         continue-on-error: true
@@ -2523,7 +2516,6 @@ jobs:
       - name: Name the ref's cache scope
         run: echo "SCCACHE_REF=${GITHUB_REF_NAME//[^A-Za-z0-9]/_}" >> "$GITHUB_ENV"
 
-      # One entry for each branch, as win-build keeps
       - name: Delete this branch's older compiler caches
         continue-on-error: true
         env:
@@ -2551,7 +2543,6 @@ jobs:
       - name: Name the ref's cache scope
         run: echo "SCCACHE_REF=${GITHUB_REF_NAME//[^A-Za-z0-9]/_}" >> "$GITHUB_ENV"
 
-      # One entry for each branch, as win-build keeps
       - name: Delete this branch's older compiler caches
         continue-on-error: true
         env:
