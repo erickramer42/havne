@@ -59,6 +59,8 @@ constexpr uint32_t ELM327_READ_SLICE_MS = 20;
  * counts each window this long with no message toward the quiet run. */
 constexpr uint32_t ELM327_IDLE_READ_MS = 100;
 constexpr uint32_t ELM327_WAIT_SLICE_MS = 10;
+constexpr uint8_t ELM327_ST_BASE = 0x19;
+constexpr uint8_t ELM327_ST_MOST = 0xFF;
 
 /* A monitor with no line this long is stopped, to show the adapter is
  * there; its prompt is waited for as long. At detach the stop's prompt
@@ -116,6 +118,8 @@ struct ecuio_elm327_transport {
     bool stn = false;            /* STI answered: STVR reads the battery */
     bool header_set = false;
     bool wait_fixed = false;
+    uint8_t st = ELM327_ST_BASE;
+    int64_t read_slowest_us = 0;
     uint32_t header_tx = 0;
     uint32_t rx_ids[ECUIO_MAX_CHANNELS] = {};
     uint32_t tx_ids[ECUIO_MAX_CHANNELS] = {};
@@ -374,6 +378,7 @@ struct reply_seen {
     bool reset = false;   /* the adapter reset */
     bool pending = false; /* a channel's ECU answered 7F xx 78: busy */
     bool no_data = false; /* NO DATA: the adapter's timer ran out */
+    int64_t first_us = 0;
 };
 
 /* The wire log's lines of a request's exchange or a monitor go in only
@@ -410,7 +415,7 @@ bool read_battery(transport* t, uint32_t* mv);
 
 /* elm327_worker.cpp */
 setup_answer set_header(transport* t, uint32_t tx, char* failed_cmd);
-setup_answer set_wait(transport* t, bool fixed, char* failed_cmd);
+setup_answer set_wait(transport* t, bool fixed, uint8_t st, char* failed_cmd);
 void take_frame(transport* t, const elm327_can_line& f, reply_seen& seen,
                 bool to_engine);
 void elm327_worker(transport* t);
