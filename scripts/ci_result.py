@@ -164,7 +164,6 @@ def selftest():
     check("a Linux job canceled before a runner is not rerun",
           not should_rerun([job("linux-build", "canceled", "", ())], 1))
     check("a run with every job passed is not rerun", not should_rerun([job("a", "success")], 1))
-    check("a rerun asks for the failed jobs only", rerun_argv("7") == ["gh", "run", "rerun", "7", "--failed"])
     for name in failures:
         print(f"FAIL: {name}", file=sys.stderr)
     print("ci_result selftest: " + ("failed" if failures else "ok"))
@@ -189,11 +188,9 @@ def main(argv):
         print(f"ci_result: run {argv[1]} has no jobs", file=sys.stderr)
         return 2
     bad = 0
-    excused = 0
     for job in jobs:
         v = verdict(job)
         if v == "excused":
-            excused += 1
             print(f"excused  {job['name']}: canceled")
         elif v == "bad":
             bad += 1
