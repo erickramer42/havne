@@ -25,8 +25,9 @@ A manual run on a topic branch is the light tier too; `-f deep=true` (or
 `macos_repeat`) adds macOS, iOS, Android, the Linux packages, the sanitizers
 and fuzz, `-f all=true` runs the jobs the diff would skip (the opt-in jobs
 named next stay off), `-f ios_smoke=true` adds the iOS simulator smoke,
-`-f vs_build=true` `build-vs`, `-f coverage=true` `win-coverage`. `-f macos_repeat='<ctest regex>'` (with
-`macos_repeat_count`) has `macos-build` rerun matching tests until one fails.
+`-f vs_build=true` `build-vs`, `-f coverage=true` `win-coverage`.
+`-f macos_repeat='<ctest regex>'` (with `macos_repeat_count`) has `macos-build`
+rerun matching tests until one fails.
 
 **A change to docs alone runs only the `scope` and `cited-tests` jobs.** `scope` diffs a PR from
 its merge-base and asks `scripts/docs_only.py` whether every changed path is
@@ -52,8 +53,8 @@ J2534 and surrogate paths, the public headers and the cross-arch script; `fuzz`
 for `fuzz/` and the public headers; `linux-appimage` and `linux-packages` for
 `packaging/`; `win-load` for the bridge (`app/bridge*`) and its load test;
 `macos-app`, `macos-smoke` and `ios-build` for `app/ios/`, `app/macos/`,
-`packaging/`, any `Info.plist` and their two workflows. A build file, this workflow or `verify_scope.py` turns every group on, and so
-does a failure of the script.
+`packaging/`, any `Info.plist` and their two workflows. A build file, this
+workflow, `verify_scope.py` or a failure of the script turns every group on.
 
 **A change that can't reach a job's inputs skips it.** `scripts/verify_scope.py
 ci` answers three questions, and every doubt answers yes: `core` (when every
@@ -71,8 +72,9 @@ an equal share of ctest's cases (dealt by cost, every case once), `macos-build`
 alternates halves (`-I k,,2`), `linux-build` the same over the Qt tests (`-L
 qt`), `win-coverage` four legs. A PR and a topic branch use fewer shards
 than `main` (`win-build` two against four, `linux-build` one against two); job
-names carry the count and cost data is cached per count. Builds and ctest run four jobs at once, the runners'
-core count (`CMAKE_BUILD_PARALLEL_LEVEL`, `CTEST_PARALLEL_LEVEL`);
+names carry the count and cost data is cached per count. Builds and ctest run
+four jobs at once, the runners' core count (`CMAKE_BUILD_PARALLEL_LEVEL`,
+`CTEST_PARALLEL_LEVEL`);
 `win-build` and `linux-build` run ctest eight wide, CPU-bound cases (every
 `QmlTest.*`, the bridge's dense recording cases) carry `PROCESSORS 2`, cases
 sharing a fixed resource are `RUN_SERIAL`, and the `vcan0` cases take
@@ -85,8 +87,7 @@ before or the PR's base, failing past 5 %).
 
 Other workflows: `release.yml` also runs nightly and on demand with `-f
 dry_run=true` as a dry run (every download built and packaged as the next
-`-rc0`, SBOM and checksums checked, nothing published). `codeql.yml` and
-`scorecard.yml` are below. `pr-text.yml` runs `scripts/pr_text_check.py` on a
+`-rc0`, SBOM and checksums checked, nothing published). `pr-text.yml` runs `scripts/pr_text_check.py` on a
 PR when it is opened, edited, reopened or pushed to, in a workflow of its own
 so an edited title never re-runs `ci.yml`: the title and body come through
 env, and a line shaped like a tool's footer fails it. `repro-windows.yml`
@@ -133,9 +134,10 @@ and `linux-build` build with Ninja for it) work differently:
   input `seed_run` pins another run's. `scripts/ci_sccache.sh` does this for
   Linux and macOS, a PowerShell step for `win-build` and `win-load`.
 - **`win-build`, `macos-build` and `linux-build`** key entries
-  `sccache-<job>-3-<ref slug>-<run id>` and save on every ref; a small `<job>-prune` job (the only holder of `actions: write`,
-  so the build runs with `actions: read`) deletes the same ref's older entries
-  of its job, so a branch holds one entry and reruns don't fill the shared 10 GB.
+  `sccache-<job>-3-<ref slug>-<run id>` and save on every ref; the
+  `<job>-prune` job (the only holder of `actions: write`) deletes the same
+  ref's older entries, so a branch holds one entry and reruns don't fill the
+  shared 10 GB.
 - **`core-and-tests`, `core-sanitizers` and `fuzz`** key entries
   `sccache-<job>-3-<ref slug>-<ISO week>-<run id>`. `main` saves on every run
   that compiled 20 or more objects; a topic branch saves only when its restore
@@ -158,8 +160,11 @@ cost data (`CTestCostData.txt`, per shard) so the longest cases start first.
 `core-and-tests`, `core-sanitizers`, `win-build`, `macos-build` and `win-coverage` (through `scripts/coverage.sh`) configure with `-DHAVNE_CLI_TEST_SEAMS=ON`; `ECUIO_SEAMS_REQUIRED=1` fails the dump test's clear case without it.
 
 Every job has a `timeout-minutes` of roughly 3-5x its usual duration. CI calls
-every script through `bash` (a script committed from Windows has no executable
-bit; a new one gets `git update-index --chmod=+x`).
+every script through `bash` (a new one gets `git update-index --chmod=+x`).
+Every ctest step but the sanitizers' runs `scripts/ctest_retry.sh`: when 1 to 5
+cases fail it reruns them once, and a case that then passes is named as flaky
+in a warning and the step summary; more than 5 failures, or a second failure,
+fail the step.
 
 | Job | Runner | Does |
 |---|---|---|
@@ -194,8 +199,8 @@ runner with no Qt. And every configure ends with a check in the root
 target: it reads the link lists by name, after every subdirectory, because
 Qt's imported targets are visible only in the directory that found them.
 
-`scorecard.yml` runs the OpenSSF Scorecard. Actions are pinned to full commit
-SHAs with a `# vX.Y.Z` comment and Dependabot bumps them weekly. `codeql.yml`
+`scorecard.yml` runs the OpenSSF Scorecard; Dependabot bumps the pinned
+Actions weekly. `codeql.yml`
 runs on pushes to `main`, weekly and on dispatch: C++ from a Windows core-only
 build (core, the J2534 layer, the surrogate) and the workflows; a PR gets the
 workflow analysis only. A step filters `third_party/wamr` out of the SARIF
@@ -222,13 +227,6 @@ the `all_os` host):
 - **The iOS simulator smoke runs on `macos-15-intel`**, which GitHub retires in
   Fall 2027: move it to an arm64 runner with Rosetta and the universal iOS
   platform, or to Qt's arm64 simulator libraries if Qt ships them.
-
-### Retries and canceled runs
-
-Every ctest step but the sanitizers' runs `scripts/ctest_retry.sh`: when 1 to 5
-cases fail it runs them once more, and a case that passes the second time is
-named in a warning and the step summary as flaky; more than 5 failures, or a
-second failure, fail the step.
 
 ### Mutants
 
