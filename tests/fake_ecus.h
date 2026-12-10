@@ -7,7 +7,6 @@
 #include "sim_kernel.h"   /* core/src: the simulated ECU's, shared */
 #include "sim_memory.h"   /* core/src: the simulated ECU's, shared */
 #include "sim_security.h" /* core/src: the simulated ECU's, shared */
-#include "sim_types.h"
 
 #include <atomic>
 #include <chrono>
@@ -188,6 +187,8 @@ inline int64_t fake_now_us()
                std::chrono::steady_clock::now().time_since_epoch())
         .count();
 }
+
+constexpr int64_t kRebootUs = 1000000;
 
 inline std::atomic<uint32_t>& rebooting_rx()
 {
@@ -486,7 +487,7 @@ inline bool answer_for(uint32_t rx, const unsigned char* req, size_t req_len,
     if (req_len == 2 && req[0] == 0x11 && req[1] == 0x01 && !module) {
         set_session(rx, 0x01);
         rebooting_rx().store(rx);
-        reboot_until_us().store(fake_now_us() + ECUIO_SIM_REBOOT_US);
+        reboot_until_us().store(fake_now_us() + kRebootUs);
         (void)security_answer(rx, req, req_len, true, out);
         out[0] = 0x51;
         out[1] = 0x01;

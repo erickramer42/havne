@@ -484,52 +484,57 @@ void take_ident(run& r, const uint8_t* d, size_t n, Sink& sink)
     settle(r);
 }
 
+template <typename Sink>
+void take_block(run& r, const uint8_t* d, size_t n, Sink& sink)
+{
+    const step* s = &r.p->steps[r.step];
+    const uint32_t want = next_bytes(r);
+    const bool read = r.at == run_stage::read;
+    const size_t head = read ? 1 : 2;
+    if (read ? d[0] != 0x63 : n < 2 || d[0] != 0x76) {
+        close(r, run_end::bad_reply);
+        return;
+    }
+    const bool counted = read || d[1] == r.counter;
+    if (!counted || n != head + want) {
+        r.fault = counted ? block_fault::length : block_fault::counter;
+        r.fault_got = counted ? static_cast<uint32_t>(n - head) : d[1];
+        r.fault_want = counted ? want : r.counter;
+        close(r, run_end::bad_reply);
+        return;
+    }
+    if (read && !confirmed(r, d + head, want, r.asks > 1)) {
+        if (r.fault != block_fault::none) {
+            close(r, run_end::bad_reply);
+        }
+        return;
+    }
+    sink.data(r.step, r.offset, d + head, want);
+    r.offset += want;
+    r.handed += want;
+    r.asks = 0;
+    ++r.counter;
+    if (r.offset == s->bytes) {
+        if (read) {
+            range_done(r);
+        } else {
+            r.at = run_stage::upload_exit;
+        }
+    }
+}
+
 /* A positive answer to the request that is out */
 template <typename Sink>
 void take_positive(run& r, const uint8_t* d, size_t n, Sink& sink)
 {
-    const step* s = r.step < r.p->steps.size() ? &r.p->steps[r.step] : nullptr;
     switch (r.at) {
     case run_stage::ident_before:
         take_ident(r, d, n, sink);
         return;
     case run_stage::read:
-    case run_stage::upload_block: {
-        const uint32_t want = next_bytes(r);
-        const bool read = r.at == run_stage::read;
-        const size_t head = read ? 1 : 2;
-        if (read ? d[0] != 0x63 : n < 2 || d[0] != 0x76) {
-            close(r, run_end::bad_reply);
-            return;
-        }
-        const bool counted = read || d[1] == r.counter;
-        if (!counted || n != head + want) {
-            r.fault = counted ? block_fault::length : block_fault::counter;
-            r.fault_got = counted ? static_cast<uint32_t>(n - head) : d[1];
-            r.fault_want = counted ? want : r.counter;
-            close(r, run_end::bad_reply);
-            return;
-        }
-        if (read && !confirmed(r, d + head, want, r.asks > 1)) {
-            if (r.fault != block_fault::none) {
-                close(r, run_end::bad_reply);
-            }
-            return;
-        }
-        sink.data(r.step, r.offset, d + head, want);
-        r.offset += want;
-        r.handed += want;
-        r.asks = 0;
-        ++r.counter; /* a 36's; FF wraps to 00. A read has none */
-        if (r.offset == s->bytes) {
-            if (read) {
-                range_done(r);
-            } else {
-                r.at = run_stage::upload_exit;
-            }
-        }
+    case run_stage::upload_block:
+        take_block(r, d, n, sink);
         return;
-    }
     case run_stage::upload_open: {
         const size_t sized = n >= 2 ? d[1] >> 4 : 0;
         uint64_t most = 0;
