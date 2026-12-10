@@ -8,7 +8,6 @@ import time
 import pytest
 
 import havne
-from havne import _conversation
 
 from conftest import PLUGINS, ROOT, Emulator, havne_cli, skip_or_fail, until
 

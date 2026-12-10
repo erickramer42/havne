@@ -17,7 +17,6 @@ from conftest import FINDINGS, PLUGINS, ROOT, SIGNALS, counted, havne_cli, repla
 
 CONDITIONS = os.path.join(ROOT, "tests", "fixtures", "conditions")
 EXAMPLE = os.path.join(CONDITIONS, "example.json")
-DESK = os.path.join(CONDITIONS, "desk.json")
 
 def test_the_example_reads_field_for_field():
     s = havne.ConditionSet(path=EXAMPLE)

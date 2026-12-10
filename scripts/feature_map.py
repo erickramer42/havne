@@ -39,7 +39,6 @@ TYPES = ("ThemedButton|NavButton|HeaderButton|SegmentButton|SheetButton|Abstract
          "MenuItem|PlainMenuItem|ThemedCheckBox|CheckBox|Switch|NightSwitch|ComboBox|PlainComboBox|"
          "SpinBox|ThemedTextField|TextField|OptionField|ChannelField|TabButton")
 OPEN = re.compile(r"(?:^[ \t]*|: )(%s) \{" % TYPES, re.M)
-STRING = re.compile(r'"(?:[^"\\]|\\.)*"')
 OPAQUE = re.compile(r"\"(?:[^\"\\]|\\.)*\"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`")
 FIELD = re.compile(r"TextField|OptionField|ChannelField|SpinBox")
 

@@ -328,12 +328,6 @@ QtObject {
     function labelOf(cell) {
         return cell.label === undefined ? "" : cell.label
     }
-    function unitOf(cell) {
-        return cell.unit === undefined ? "" : cell.unit
-    }
-    function optionsOf(cell) {
-        return cell.options === undefined ? {} : cell.options
-    }
 
     function builtIn(form) {
         return { format: format, pages: [{ name: qsTr("Engine"),
