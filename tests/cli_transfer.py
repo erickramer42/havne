@@ -10,7 +10,7 @@ import tempfile
 import time
 
 from cli_kit import run_modes
-from cli_transfer_kit import LOG, one, partial_left, run, same
+from cli_transfer_kit import LOG, identical, one, partial_left, put, run, same
 
 UTC = 1700000000250000
 
@@ -57,8 +57,7 @@ def pcapng(path):
 def roundtrip(cli):
     with tempfile.TemporaryDirectory() as d:
         log = os.path.join(d, "bus.log")
-        with open(log, "w", newline="\n") as f:
-            f.write(LOG)
+        put(log, LOG)
         rec = os.path.join(d, "rec")
         imported = one(run(cli, ["import", "candump", log, rec]), "imported")
         if (imported["frames"], imported["interfaces"], imported["utc_start_us"],
@@ -95,9 +94,7 @@ def roundtrip(cli):
             raise SystemExit(f"FAIL  the section says {comment!r}")
         again = os.path.join(d, "again.pcapng")
         run(cli, ["export", rec, again, "--format", "pcapng"])
-        with open(out, "rb") as a, open(again, "rb") as b:
-            if a.read() != b.read():
-                raise SystemExit("FAIL  two exports differ")
+        identical(out, again)
         part = os.path.join(d, "part.pcapng")
         cut = one(run(cli, ["export", rec, part, "--format", "pcapng",
                             "--from", "0.1", "--to", "0.105"]), "exported")
@@ -109,8 +106,7 @@ def roundtrip(cli):
 def refusals(cli):
     with tempfile.TemporaryDirectory() as d:
         log = os.path.join(d, "two.log")
-        with open(log, "w", newline="\n") as f:
-            f.write("(1.000000) can0 100#01\n(1.100000) can1 200#02\n")
+        put(log, "(1.000000) can0 100#01\n(1.100000) can1 200#02\n")
         rec = os.path.join(d, "rec")
         error = one(run(cli, ["import", "candump", log, rec], 3), "error")
         if error["detail"] != ("the log has several interfaces: name one of "
@@ -123,10 +119,10 @@ def refusals(cli):
         spaced = " ".join(vin[i:i + 2] for i in range(0, len(vin), 2))
         echo = os.path.join(d, "echo")
         os.makedirs(echo)
-        with open(os.path.join(echo, "frames.csv"), "w", newline="\n") as f:
-            f.write("host_us,timestamp_us,id,flags,data\n"
-                    f"1000,1000,0x7E8,0x100,49 02 01 {spaced}\n"
-                    f"2000,2000,0x7E8,0x100,62 D8 01 {spaced}\n")
+        put(os.path.join(echo, "frames.csv"),
+            "host_us,timestamp_us,id,flags,data\n"
+            f"1000,1000,0x7E8,0x100,49 02 01 {spaced}\n"
+            f"2000,2000,0x7E8,0x100,62 D8 01 {spaced}\n")
         out = os.path.join(d, "echo.pcapng")
         lines = run(cli, ["export", echo, out, "--format", "pcapng"], 3)
         if one(lines, "export_failed")["class"] != "identification":
@@ -150,10 +146,10 @@ def tshark(cli):
         rec = os.path.join(d, "rec")
         os.makedirs(rec)
         message = "62 D8 01 " + " ".join("%02X" % i for i in range(17))
-        with open(os.path.join(rec, "frames.csv"), "w", newline="\n") as f:
-            f.write("host_us,timestamp_us,id,flags,data\n"
-                    "1000,1000,0x7E8,0x0,04 41 0C 1A F8\n"
-                    f"2000,2000,0x7E8,0x100,{message}\n")
+        put(os.path.join(rec, "frames.csv"),
+            "host_us,timestamp_us,id,flags,data\n"
+            "1000,1000,0x7E8,0x0,04 41 0C 1A F8\n"
+            f"2000,2000,0x7E8,0x100,{message}\n")
         out = os.path.join(d, "out.pcapng")
         run(cli, ["export", rec, out, "--format", "pcapng"])
         done = subprocess.run(
@@ -197,7 +193,6 @@ def candump(cli):
         with open(log, "w") as f:
             listener = subprocess.Popen([dump, "-L", vcan], stdout=f)
         try:
-            import time
             time.sleep(0.5)
             direct = run(cli, ["stream", "socketcan://%s?profile=obd2"
                                "&identify=0&diagnose=0" % vcan, "--values",
@@ -275,12 +270,13 @@ def csv_export(cli, recording):
                                  "--layout", "long"]), "exported")
         if (exported["layout"], exported["row_ms"]) != ("long", 0):
             raise SystemExit(f"FAIL  exported {exported}")
-        names = {r[4] for r in want}  # the signals, one per key
+        names = {r[4] for r in want}
         if (exported["values"], exported["signals"], exported["frames"],
                 exported["scrubbed"]) != (len(want), len(names), 0, True):
             raise SystemExit(f"FAIL  exported {exported}")
         comment, rows = csv_rows(out)
-        if not comment.startswith("# Havne ") or                 f"{len(want)} values of {len(names)} signals" not in comment:
+        if not comment.startswith("# Havne ") or \
+                f"{len(want)} values of {len(names)} signals" not in comment:
             raise SystemExit(f"FAIL  the comment reads {comment!r}")
         for got, row in zip(rows, want):
             if got != row:
@@ -290,9 +286,7 @@ def csv_export(cli, recording):
         again = os.path.join(d, "again.csv")
         run(cli, ["export", recording, again, "--format", "csv", "--layout",
                   "long"])
-        with open(out, "rb") as a, open(again, "rb") as b:
-            if a.read() != b.read():
-                raise SystemExit("FAIL  two exports differ")
+        identical(out, again)
         part = os.path.join(d, "part.csv")
         cut = one(run(cli, ["export", recording, part, "--format", "csv",
                             "--layout", "long", "--from", "10", "--to", "20"]),
