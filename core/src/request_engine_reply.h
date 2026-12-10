@@ -40,7 +40,10 @@ inline void ecuio_engine_sent(ecuio_request_engine* e, uint32_t c, int32_t r,
         ecuio_talk_sent(ch.talk, ch.key, sent, now_us); /* never twice */
     }
     ch.outstanding = sent ? r : ECUIO_ENGINE_NONE;
-    ch.deadline_us = now_us + ECUIO_ENGINE_WAIT_US;
+    ch.deadline_us =
+        now_us + (r == ECUIO_ENGINE_ONCE && ch.talk.out && ch.talk.wait_us > 0
+                      ? int64_t{ch.talk.wait_us}
+                      : ECUIO_ENGINE_WAIT_US);
     if (sent) {
         ch.sent_us = now_us;
         ch.last_sent_us = now_us;

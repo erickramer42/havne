@@ -74,7 +74,15 @@ inline void words_of(const session_run& o, uint32_t end, char* out, size_t cap)
 {
     const run& r = o.r;
     if (end == ECUIO_OPERATION_END_BAD_REPLY &&
-        r.fault != block_fault::none) {
+        r.fault == block_fault::confirm) {
+        std::snprintf(out, cap,
+                      "the block at offset %llu of \"%.40s\", read twice "
+                      "after a request asked again, did not match: nothing "
+                      "was kept",
+                      static_cast<unsigned long long>(r.offset),
+                      o.p->steps[r.step].name.c_str());
+    } else if (end == ECUIO_OPERATION_END_BAD_REPLY &&
+               r.fault != block_fault::none) {
         std::snprintf(out, cap,
                       "the block at offset %llu of \"%.40s\" came back with "
                       "%s %u, not %u: nothing was kept",

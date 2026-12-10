@@ -102,6 +102,10 @@ TEST_F(Elm327OperationTest, APlanThatFitsAFrameIsCopiedWhole)
         EXPECT_EQ(v.bytes_done, kLowBytes);
         ASSERT_EQ(files(), std::vector<std::string>{v.name});
         EXPECT_EQ(session_operation::image_at(folder_.at(v.name)), memory);
+        uint32_t fixed = 0;
+        fake_elm327::with(
+            [&](fake_elm327::adapter& a) { fixed = a.count("ATAT0"); });
+        EXPECT_EQ(fixed, 1u) << "no adaptive wait shorter than a slow answer";
     }
     const std::string log = logs.only_log();
     EXPECT_NE(log.find("> 231301000080"), std::string::npos) << log;

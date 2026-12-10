@@ -23,14 +23,27 @@ inline void closing_module_told(session_run& o, uint32_t m, closing_ask a,
     const bool heard =
         r.end == ecuio_talk_end::answered || r.end == ecuio_talk_end::refused;
     if (a == closing_ask::wake) {
-        o.closing_woken = heard;
-        o.closing_restarted_us = heard ? now_us : 0;
-        o.closing_due_us =
-            r.end == ecuio_talk_end::unsent ? now_us + kClosingAgainUs : now_us;
+        o.closing_quiet_seen =
+            o.closing_quiet_seen || r.end == ecuio_talk_end::unanswered;
+        o.closing_heard = o.closing_heard || heard;
+        o.closing_woken =
+            heard && (!o.closing_need_quiet || o.closing_quiet_seen);
+        o.closing_restarted_us = o.closing_woken ? now_us : 0;
+        o.closing_due_us = r.end == ecuio_talk_end::unsent
+                               ? now_us + kClosingAgainUs
+                           : heard ? now_us + kBusyGapUs
+                                   : now_us;
         return;
     }
-    o.mods[m].returned_asked = r.end != ecuio_talk_end::unsent;
-    o.mods[m].returned_heard = r.end == ecuio_talk_end::answered;
+    module_closing& d = o.mods[m];
+    const bool busy = r.end == ecuio_talk_end::refused &&
+                      r.nrc == ECUIO_NRC_BUSY_REPEAT_REQUEST;
+    const bool again = (busy || r.end == ecuio_talk_end::unanswered) &&
+                       now_us - o.closing_restarted_us < kClosingWaitUs;
+    d.returned_asked = r.end != ecuio_talk_end::unsent;
+    d.returned_heard = r.end == ecuio_talk_end::answered;
+    d.returned = !again;
+    d.due_us = busy ? now_us + kBusyGapUs : now_us;
 }
 
 inline void codes_told(ecuio_session_t* s, session_run& o, uint32_t m,
@@ -150,8 +163,15 @@ inline bool closing_back(ecuio_session_t* s, session_run& o,
 {
     const bool unheard =
         o.closing_restarting || (o.burst_sent && o.own == own_step::none);
-    if (!unheard || o.closing_woken || o.closing_silent ||
+    if (!unheard || o.closing_woken || o.closing_silent || o.closing_unseen ||
         module_part_written(s, o, e, o.channel)) {
+        return false;
+    }
+    if (now_us - o.closing_left_us >= kClosingWaitUs && o.closing_heard) {
+        o.closing_unseen = true;
+        closing_wake_line(s, o,
+                          "answered throughout, its restart not seen: the "
+                          "modules beside fall back at S3");
         return false;
     }
     if (now_us - o.closing_left_us >= kClosingWaitUs) {
@@ -201,7 +221,7 @@ inline bool closing_return(ecuio_session_t* s, session_run& o,
     if (o.closing_returned) {
         return false;
     }
-    if (!o.burst_sent || o.closing_silent) {
+    if (!o.burst_sent || o.closing_silent || o.closing_unseen) {
         o.closing_returned = true;
         return false;
     }
@@ -211,6 +231,9 @@ inline bool closing_return(ecuio_session_t* s, session_run& o,
     for (const bool closed : {false, true}) {
         for (uint32_t m = 0; m < e->chan_count; ++m) {
             module_closing& d = o.mods[m];
+            if (now_us < d.due_us && !d.returned) {
+                return true;
+            }
             if (m == o.channel || d.returned || e->chans[m].functional ||
                 e->chans[m].session_step == ECUIO_SESSION_STATE_ENTERED ||
                 ecuio_engine_module_hears(e->chans[m]) == closed ||
@@ -224,7 +247,7 @@ inline bool closing_return(ecuio_session_t* s, session_run& o,
             if (got == reach::waiting) {
                 return true;
             }
-            d.returned = true;
+            d.returned = got != reach::offered;
             if (got == reach::offered) {
                 o.ask = closing_ask::beside;
                 return true;
@@ -245,6 +268,11 @@ inline void closing_summary(const ecuio_session_t* s, const session_run& o,
                       "the closing: %X never came back, so no module was read "
                       "or cleared: turn the ignition off and on, then clear "
                       "the codes",
+                      static_cast<unsigned>(module_rx_of(s, o.channel)));
+    } else if (o.closing_unseen) {
+        std::snprintf(out, cap,
+                      "the closing: %X's restart was not seen; the modules "
+                      "beside fall back by themselves",
                       static_cast<unsigned>(module_rx_of(s, o.channel)));
     }
 }

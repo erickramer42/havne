@@ -32,6 +32,7 @@ struct ecuio_sim_session {
     ecuio_sim_kernel kernel; /* kernel=: region B through a helper alone */
     ecuio_sim_flash flash;   /* flash=: region B erased and written */
     ecuio_sim_boot boot;
+    int64_t reboot_until_us = 0;
 };
 
 static_assert(ECUIO_SIM_MEMORY_REPLY_MAX == ECUIO_SIM_REPLY_MAX,
@@ -307,6 +308,7 @@ inline uint32_t ecuio_sim_session_control(ecuio_sim_session& s,
             return refuse(0x11, 0x12, out);
         }
         ecuio_sim_session_enter(s, 0x01);
+        s.reboot_until_us = now_us + ECUIO_SIM_REBOOT_US;
         out[0] = 0x51;
         out[1] = 0x01;
         return 2;
@@ -372,6 +374,10 @@ inline uint32_t ecuio_sim_session_answer(ecuio_sim_session& s,
                                          bool* handled)
 {
     using namespace ecuio_sim_detail;
+    if (now_us < s.reboot_until_us) {
+        *handled = true;
+        return 0;
+    }
     if (const uint32_t n =
             ecuio_sim_restart_answer(s, now_us, req, len, out, handled);
         *handled) {

@@ -85,6 +85,7 @@ struct KernelDrive {
         }
         if (answer.empty()) {
             ecuio_operation::silence(r);
+            ecuio_operation::ready_given_up(r);
             return;
         }
         while (ecuio_operation::reply(r, answer.data(), answer.size(), waited,
@@ -259,7 +260,7 @@ CASE_ROW(silent_helper, a_silent_helper_ends_the_run_after_its_uploads_one_37,
         t.while_out = [](KernelDrive& k) { k.n.now += 100000; };
         EXPECT_EQ(t.go(),
                   blocks == 32 ? run_end::complete : run_end::no_answer);
-        EXPECT_EQ(t.count_of(0x36), blocks == 32 ? 34u : 57u)
+        EXPECT_EQ(t.count_of(0x36), blocks == 32 ? 34u : 56u)
             << "2 of them the helper's";
         EXPECT_EQ(t.n.ask({0x10, 0x01}).at(0), 0x50)
             << "its own stack takes the leave";

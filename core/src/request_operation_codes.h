@@ -312,10 +312,27 @@ inline void codes_reread_told(ecuio_session_t* s, session_run& o, uint32_t m,
     codes_settle_module(s, o, m, listed && o.got_found <= kCodesKept);
 }
 
+inline bool codes_busy_again(session_run& o, uint32_t m, closing_ask a,
+                             const ecuio_talk_result& r, int64_t now_us)
+{
+    const int64_t window_us =
+        a == closing_ask::caused || a == closing_ask::reread ? kCodesWaitUs : 0;
+    if (r.end != ecuio_talk_end::refused ||
+        r.nrc != ECUIO_NRC_BUSY_REPEAT_REQUEST ||
+        codes_past(o, now_us - window_us)) {
+        return false;
+    }
+    o.cmods[m].due_us = now_us + kBusyGapUs;
+    return true;
+}
+
 inline void codes_told(ecuio_session_t* s, session_run& o, uint32_t m,
                        closing_ask a, const ecuio_talk_result& r,
                        int64_t now_us)
 {
+    if (codes_busy_again(o, m, a, r, now_us)) {
+        return;
+    }
     if (a == closing_ask::before) {
         codes_before_told(s, o, m, r, nullptr);
     } else if (a == closing_ask::after) {

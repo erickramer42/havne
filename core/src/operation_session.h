@@ -105,6 +105,7 @@ struct module_closing {
     bool returned_asked = false;
     bool returned_heard = false;
     int64_t visit_until_us = 0;
+    int64_t due_us = 0;
 };
 
 struct session_run {
@@ -176,6 +177,10 @@ struct session_run {
     closing_ask ask = closing_ask::none;
     bool closing_woken = false;
     bool closing_restarting = false;
+    bool closing_need_quiet = false;
+    bool closing_quiet_seen = false;
+    bool closing_heard = false;
+    bool closing_unseen = false;
     bool kept_out = false;
     bool got_read = false;
     uint8_t got_found = 0;
@@ -199,6 +204,10 @@ struct session_run {
     int64_t pause_until_us = 0;
     int64_t word_wait_us = 0;
     int64_t pending_us = 0;
+    int64_t slowest_us = 0;
+    int64_t ready_from_us = 0;
+    bool timing_logged = false;
+    bool delay_waited = false;
     int64_t entry_first_us = 0;
     int64_t busy_since_us = 0;
     uint32_t flash_len = 0;

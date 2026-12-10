@@ -144,6 +144,7 @@ ecuio_status_t run_setup(transport* t, char* version, size_t version_cap)
 {
     t->configured = false;
     t->header_set = false;
+    t->wait_fixed = false;
     t->reader = elm327_reader{};
     setup_answer reset;
     bool reset_ok = false;
