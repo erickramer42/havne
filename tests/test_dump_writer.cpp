@@ -40,8 +40,8 @@ plan two_ranges()
     b.bytes = 5000;
     b.size_bytes = 4;
     p.steps = {a, b};
-    p.idents = {{0xD220, ECUIO_DUMP_ROLE_HARDWARE},
-                {0xD221, ECUIO_DUMP_ROLE_SOFTWARE}};
+    p.idents = {{0xD220, ECUIO_DUMP_ROLE_HARDWARE, false, {}},
+                {0xD221, ECUIO_DUMP_ROLE_SOFTWARE, false, {}}};
     return p;
 }
 

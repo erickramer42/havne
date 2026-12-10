@@ -72,8 +72,9 @@ inline plan plan_of(std::vector<step> steps, bool idents = true)
     p.level = 0x01;
     p.steps = std::move(steps);
     if (idents) {
-        p.idents = {{ECUIO_SIM_HARDWARE_DID, ECUIO_DUMP_ROLE_HARDWARE},
-                    {ECUIO_SIM_SOFTWARE_DID, ECUIO_DUMP_ROLE_SOFTWARE}};
+        p.idents = {
+            {ECUIO_SIM_HARDWARE_DID, ECUIO_DUMP_ROLE_HARDWARE, false, {}},
+            {ECUIO_SIM_SOFTWARE_DID, ECUIO_DUMP_ROLE_SOFTWARE, false, {}}};
     }
     return p;
 }
