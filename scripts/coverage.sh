@@ -194,8 +194,7 @@ for t in json.load(sys.stdin)["tests"]:
     done
     [ -z "$owned" ] || skip="$skip|^(${owned#|})\."
 fi
-# Left out: under the tool on CI's runners core's module wait runs out and the
-# Ctrl+Break child is killed (0xC000013A); both run in the plain suite
+# trap: these fail only under the coverage tool (a module wait runs out, a Ctrl+Break child is killed); the plain suite runs them
 left="CliSessionRunTest\.TheStreamNamesEachModulesSession|CliSignalTest\.CtrlBreakEndsTheStreamCleanly"
 left="$left|CliElm327RunTest\.TheEmulatorServesAHostAndTheSimulatedCar|CliTogetherTest\.TheRankedPickLeavesOutAnObd2SignalReadBeside"
 left="$left|CliRefusedRunTest\.RefusalsPastTheListAreCounted|CliReplayTest\.AReplayReadsWithItsOwnSignalFile"
