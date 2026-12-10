@@ -1,11 +1,7 @@
-// File/layer: app/qml/RecordingEvents.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.recordings*, QmlTest.phone* (test_qml)
 
 import QtQuick
 
 pragma ComponentBehavior: Bound
-
-// The Connections to the import and the bridge, a part of RecordingsPage
 
 Item {
     id: root
@@ -15,7 +11,6 @@ Item {
         target: Bridge.recordingImport
         function onGuessFinished(result) {
             root.host.importGuessing = false
-            // The panel was closed, or a map file chosen, meanwhile
             if (!root.host.importOpen || root.host.importMap.toString() !== ""
                     || root.host.importKind !== RecordingImport.Csv)
                 return
@@ -35,7 +30,6 @@ Item {
                 root.host.openPart.openFolder(result.folder)
                 root.host.importNote = root.host.openPart.importedWords(result)
             } else if (root.host.importCanceled) {
-                // The panel stays, its choices kept, for another try
                 root.host.importNote = qsTr("Import canceled: nothing was imported")
             } else {
                 root.host.importNote = result.words
@@ -47,7 +41,6 @@ Item {
 
     Connections {
         target: Bridge
-        // A recording that ended joins the list
         function onRecordingStateChanged() {
             if (!Bridge.recordingActive)
                 root.host.refreshPart.refresh()

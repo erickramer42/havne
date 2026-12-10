@@ -1,21 +1,14 @@
-// File/layer: app/qml/RecordingDecode.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.recordings*, QmlTest.phone* (test_qml)
 
 import QtQuick
 import App
 
 pragma ComponentBehavior: Bound
 
-// Decode choices and the info and check texts for the Recordings page, a part of RecordingsPage
-
 Item {
     id: part
     required property RecordingsPage host
     visible: false
 
-    // Where the values can come from (ADR-0049):
-    // as recorded (signals.csv), or the frames decoded through the
-    // recording's own signal file or a profile the app has loaded
     function decodeChoices() {
         const out = [{ text: qsTr("Values as recorded"), value: "" }]
         if (part.host.recording.ownSignalFile)
@@ -54,7 +47,6 @@ Item {
     }
     function checkText() {
         const check = part.host.recording.check
-        // A folder of values alone (a CSV import): nothing to check
         if (!part.host.recording.hasFrames)
             return qsTr("Frames check: the recording has no frames")
         if (!check.ran)

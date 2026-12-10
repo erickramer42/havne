@@ -83,14 +83,7 @@ QVariantList RecordingView::columns(const QVariantList& signalIndexes,
     return out;
 }
 
-// The reader takes no time before the start, so a window from before it
-// is split as havne-cli view splits one (cli/view_axis.h, window_of):
-// the columns wholly before the start stay empty, the one across it is a
-// query of its own from 0, and the rest another. Columns of a second or
-// more place whole seconds, each in the column it starts in, the first
-// column taking one that starts before it: there the column across the
-// start ends at its last whole second, and the second across the split
-// goes to the next column, so none is counted twice.
+// trap: the reader takes no time before the start, so a window from before it splits into empty columns, one query from 0 and the rest
 bool RecordingView::query(const std::vector<uint32_t>& ids, double t0Ms,
                           double t1Ms, uint32_t n,
                           std::vector<ecuio_recording_column_t>& cols)

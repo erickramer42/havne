@@ -1,8 +1,3 @@
-// File/layer: app/qml/RecordingChart.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.recordings*, QmlTest.phone* (test_qml)
-// The viewer's chart: the strip chart, its pan, pinch, wheel and tap, the
-// cursor handles and strip, the pane axes and seams; one part of
-// RecordingsPage, which holds the state
 
 import QtQuick
 import QtQuick.Controls
@@ -17,20 +12,15 @@ Rectangle {
     property alias chart: chart
     property alias pan: pan
     property alias pinch: pinch
-    // Maximized with Frames chosen, the table has the page instead;
-    // a phone's Stretches panel stands in the chart's place
     visible: root.host.recording.state === RecordingView.Open && !root.host.exportShown
              && !(Theme.compact && (root.host.stretchesOpen || root.host.conditionsOpen))
              && !(root.host.chartMaximized && root.host.framesShown)
     Layout.fillWidth: true
-    // A share of the page, so the rows show under it; the splitter
-    // below sets it once dragged. Maximized, it has the page
     readonly property real restingHeight: root.host.viewerSettings.chartHeight > 0
                                           ? Math.max(200, root.host.viewerSettings.chartHeight)
                                           : root.host.defaultChartHeight
     Layout.minimumHeight: root.host.chartMaximized || root.host.pinnedViewer ? 200 : restingHeight
     Layout.preferredHeight: root.host.chartMaximized ? -1 : restingHeight
-    // Pinned, it fills up to its height, so a short page shrinks it
     Layout.maximumHeight: root.host.pinnedViewer ? restingHeight : Number.POSITIVE_INFINITY
     Layout.fillHeight: root.host.chartMaximized || root.host.pinnedViewer
     color: Theme.surface
@@ -38,16 +28,9 @@ Rectangle {
     border.color: Theme.hairline
     border.width: 1
 
-    // Maximized, the cursor's values in a strip beside the chart (below
-    // it on a tall frame), as the signal rows show them otherwise; only
-    // while the cursor is in view, so until a tap the chart has the page.
-    // Its button folds it to a tab and opens it again
     readonly property bool cursorInView: root.host.hasCursor && root.host.cursorMs >= root.host.viewT0
                                          && root.host.cursorMs <= root.host.viewT1
     readonly property bool stripShown: root.host.chartMaximized && cursorInView
-    // Taller than wide (a phone upright) the values go below the
-    // chart, a band of cells, since height is what's to spare;
-    // wider than tall, beside it in a column
     readonly property bool stripBelow: height > width
     readonly property var stripModel: stripShown
         ? root.host.recording.signalList.filter(s => root.host.plotted[s.index] === true) : []
@@ -61,7 +44,6 @@ Rectangle {
         : Math.max(stripFold.height + 8,
                    Math.min(Math.ceil(stripModel.length / stripColumns) * stripCellH + 8,
                             Math.round(height * 0.4)))
-    // A cell's height: a third line with a span
     readonly property real stripCellH: root.host.hasSpan ? 56 : 40
 
     StripChart {
@@ -85,16 +67,10 @@ Rectangle {
                      assign: root.host.panesPart.assignRows(),
                      mixedLabel: qsTr("mixed") } })
         onDrawnChanged: root.host.panesPart.notePanes(drawn)
-        // Findings as bars along the plot's foot and the conditions in two
-        // rows over them, the picked condition tinted, markers as dashed
-        // lines with their labels, the cursors as solid lines over
-        // their span's tint, the extremes' dots on the traces
         decorateBelow: function(ctx, l) {
             const span = root.host.viewT1 - root.host.viewT0
             const xOf = t => l.left + (t - root.host.viewT0) / span * (l.plotW - 1)
             const plotEnd = l.left + l.plotW
-            // The condition last shown from the list, tinted the
-            // plot's height so the eye finds it after the move
             const picked = root.host.conditionList[root.host.conditionPick]
             if (picked !== undefined) {
                 const x0 = Math.max(l.left, xOf(picked.fromMs))
@@ -118,7 +94,6 @@ Rectangle {
                              && s.fromMs === chosen.fromMs
                 ctx.fillStyle = Qt.alpha(role, here ? 0.22 : 0.15)
                 ctx.fillRect(x0, l.top, x1 - x0, l.plotH)
-                // The edge along the plot's top, solid
                 ctx.fillStyle = role
                 ctx.fillRect(x0, l.top, x1 - x0, 2)
             }
@@ -174,7 +149,6 @@ Rectangle {
                 ctx.lineTo(xOf(t), l.top + l.plotH)
                 ctx.stroke()
             }
-            // The span's lowest hollow, its highest filled
             root.host.spanDots = root.host.hasSpan
                 ? ChartLayout.extremeDots(l, root.host.spanStats, root.host.viewT0, root.host.viewT1) : []
             for (const d of root.host.spanDots) {
@@ -188,7 +162,6 @@ Rectangle {
                     ctx.stroke()
                 }
             }
-            // A dot on each trace at the sample its value comes from
             for (const tr of l.traces) {
                 if (!isFinite(tr.labelMs))
                     continue
@@ -203,11 +176,6 @@ Rectangle {
         }
     }
 
-    // Drag pans, the wheel and a pinch zoom about the pointer, a
-    // tap places the cursor. A drag is sideways only, so the page
-    // scrolls up and down; one that starts while a pinch is on or
-    // just after is the pinch's last finger, and moves nothing.
-    // Under Shift or after a long press it draws the span's box
     DragHandler {
         id: pan
         objectName: "chartPan"
@@ -243,16 +211,12 @@ Rectangle {
             root.host.cursorsPart.setView(t0, t0 + span)
         }
     }
-    // A pinch zooms the time about its middle; one whose fingers
-    // lie more up and down than across as it starts, over a pane
-    // with an axis, zooms that pane's range about its middle instead
     PinchHandler {
         id: pinch
         objectName: "chartPinch"
         target: null
         property real lastScale: 1
         property double endedAt: 0
-        // The pane a vertical pinch zooms, -1 for a time zoom
         property int pane: -1
         property var startPane: null
         property real startY: 0
@@ -286,7 +250,6 @@ Rectangle {
             lastScale = activeScale
         }
     }
-    // The pinch's two fingers, for which way it runs as it starts
     PointHandler {
         id: fingerA
         acceptedDevices: PointerDevice.TouchScreen
@@ -295,11 +258,6 @@ Rectangle {
         id: fingerB
         acceptedDevices: PointerDevice.TouchScreen
     }
-    // A notch (120) in shows 0.8 of the span, out 1.25; a
-    // high-resolution wheel's or a touchpad's parts of a notch zoom
-    // by their share of it, and a sideways scroll doesn't zoom.
-    // With Ctrl, over a pane with an axis, it zooms the pane's range
-    // about the pointer instead
     WheelHandler {
         target: null
         onWheel: event => {
@@ -322,17 +280,13 @@ Rectangle {
         id: chartTap
         objectName: "chartTap"
         property point lastAt: Qt.point(0, 0)
-        // A long press fired in this press, so its drag draws a box
         property bool held: false
         onPressedChanged: if (pressed) {
             held = false
-            // A box a mouse pick focused gives the page's keys back (the
-            // chart's own item: the page's focus would leave the box's)
             root.forceActiveFocus()
         }
         onLongPressed: {
             const at = chartTap.point.position
-            // A press on a value label offers its signal's pane, on any form
             const labeled = root.host.panesPart.labelRowAt(at.x - chart.x, at.y - chart.y)
             if (labeled >= 0) {
                 held = true
@@ -346,7 +300,6 @@ Rectangle {
         }
         onTapped: (eventPoint, button) => {
             lastAt = eventPoint.position
-            // A tap on the axes' column places no cursor
             if (eventPoint.position.x - chart.x < root.host.cursorsPart.plotLeft())
                 return
             const t = root.host.cursorsPart.snapped(root.host.cursorsPart.timeAt(eventPoint.position.x))
@@ -355,14 +308,9 @@ Rectangle {
             else
                 root.host.cursorsPart.setCursor(t)
         }
-        // A double-click or double-tap maximizes it, or gives the
-        // signals back (on an axis or a seam, root.doubleTapAt);
-        // the two taps of a thumb may land a little apart
         onDoubleTap: root.host.panesPart.doubleTapAt(lastAt.x - chart.x, lastAt.y - chart.y)
     }
 
-    // On the desktop a drag on a pane's axis pans its range (a
-    // double click there, the handler above, makes it automatic again)
     Repeater {
         model: Theme.mobile ? 0 : root.host.paneBoxes.length
         delegate: Item {
@@ -392,9 +340,6 @@ Rectangle {
             }
         }
     }
-    // The seams between panes: a drag trades two neighbors' heights,
-    // kept by the count of panes; a double tap evens them (above).
-    // A count for a model, so a drag's own resize keeps its handler
     Repeater {
         model: Math.max(0, root.host.paneBoxes.length - 1)
         delegate: Item {
@@ -418,7 +363,6 @@ Rectangle {
                 id: seamDrag
                 objectName: "seamDrag"
                 target: null
-                // A touch's height on a phone, drawn as it is
                 margin: root.host.phoneShape ? Math.max(0, (Theme.touchTarget - seam.height) / 2) : 0
                 xAxis.enabled: false
                 property var startHeights: []
@@ -432,9 +376,6 @@ Rectangle {
         }
     }
 
-    // A cursor's handle at the axis's foot, its time on it; a drag
-    // moves its cursor. It reaches up over the plot to a touch's
-    // height, and takes the press from the chart's own gestures
     component CursorHandle: Item {
         id: handle
         required property bool isB
@@ -489,8 +430,6 @@ Rectangle {
                 if (!dragging && Math.abs(x - pressX) < Application.styleHints.startDragDistance)
                     return
                 dragging = true
-                // Past the plot's edge the handle would leave the view,
-                // hide, and lose the grab before the drop
                 const t = Math.min(Math.max(root.host.cursorsPart.timeAt(x), root.host.viewT0), root.host.viewT1)
                 if (handle.isB)
                     root.host.cursorsPart.setCursorB(t)
@@ -509,8 +448,6 @@ Rectangle {
         objectName: "stripFold"
         visible: root.stripShown
         compact: true
-        // Placed, not anchored: an anchor switched off keeps the
-        // size it gave, so the strip's two shapes set x and y
         x: parent.width - 4 - width
         y: root.stripBelow ? parent.height - 4 - height : 4
         text: root.stripBelow ? (root.host.viewerSettings.stripFolded ? "^" : "v")

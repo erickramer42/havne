@@ -1,58 +1,23 @@
-// File/layer: app/qml/StripChart.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.chartlayout{,_panes}, QmlTest.liveview{,_pause}, QmlTest.phone*,
-//          QmlTest.recordings* (test_qml); Manual smoke
 
 import QtQuick
 import QtQuick.Shapes
 import App
 
-// A strip chart: what ChartLayout.layout returns for the series its
-// fetch() gives. Live and the Recordings page each make one. The Canvas
-// draws the background, the grid, the captions, the panes' axes and seams
-// and the labels; the traces
-// are a Shape over it, which the scene graph draws on the GPU (rasterized
-// on the Canvas, a phone's full-resolution strokes and bands held the GUI
-// thread about 150 ms a paint), and a page's marks a Canvas over that.
-// Traces take Theme.seriesColor and Theme.seriesDash by row, so
-// a page's list rows can be its legend (a series' own dash, when it has
-// one, in place of its row's). A Canvas paints an image at its
-// own size, which Main.qml's zoom would stretch: this one is Theme.zoom
-// times the size it shows at, scaled back by as much, so its pixels meet
-// the screen's one to one, and onPaint draws in the shown size.
 Canvas {
     id: chart
 
-    // fetch(widthPx) -> series, as ChartLayout.layout takes them
     property var fetch: function(widthPx) { return [] }
-    // ChartLayout's opts but measure, which the chart supplies
     property var layoutOpts: ({})
-    // What an empty chart says
     property string emptyText: ""
-    // A crowded trace's band fill, faint so the traces under it show
     property real bandAlpha: 0.3
-    // The last layout drawn, null for none: a page places its own marks
-    // (a cursor, markers) by its plotW, top and plotH
     property var drawn: null
-    // Set, each paint passes the last layout's held to the next (the label
-    // column, each trace's crowded drawing and its range), so a scrolling
-    // chart stays still; a page sets held null to start over
     property bool holds: false
     property var held: null
-    // A page's marks, drawn over the traces: decorate(ctx, layout)
     property var decorate: null
-    // A page's marks drawn under the traces, after the grid: a band's fill
-    // (a translucent fill over a trace would shift its color)
     property var decorateBelow: null
-    // What drawing has cost since the page last zeroed them: paints, and
-    // their total and longest time in ms (onPaint's own, to the ms)
     property int paints: 0
     property real paintMs: 0
     property real paintMaxMs: 0
-    // Set while a page moves the view: the Canvases draw without
-    // antialiasing, then once more with it when the view rests (the
-    // traces, on the GPU, keep theirs). On the CPU it was most of a crowded
-    // chart's cost (a dense hour's pan on the test phone, 21 charts a
-    // second with it, 62 without; ADR-0049)
     property bool moving: false
     antialiasing: !moving
     onMovingChanged: if (!moving) requestPaint()
@@ -64,13 +29,8 @@ Canvas {
     height: shownH * zoom
     scale: 1 / zoom
     transformOrigin: Item.TopLeft
-    // Rasterized on the GUI thread, so each frame shows the chart its paint
-    // drew. Threaded falls behind: the window presents an earlier paint, and
-    // once the view stops a chart it has left stays up until later frames
     renderStrategy: Canvas.Immediate
 
-    // The traces: per trace a ShapePath of its lines, one of its bands'
-    // fill and one of their edges, made as traces first need them and kept
     property var tracePaths: []
     Shape {
         id: traceShape
@@ -81,9 +41,6 @@ Canvas {
         transformOrigin: Item.TopLeft
         preferredRendererType: Shape.CurveRenderer
     }
-    // A page's marks over the traces: a Canvas of its own above the Shape,
-    // which holds only what decorate draws and is painted in the same
-    // frame as the chart, from the layout the chart drew
     Canvas {
         id: marks
         objectName: "chartMarks"
@@ -114,7 +71,6 @@ Canvas {
         }
     }
 
-    // Only a page's marks again, for a mark that moves while the traces rest
     function repaintMarks() {
         marks.requestPaint()
     }
@@ -132,7 +88,6 @@ Canvas {
         return tracePaths[i]
     }
 
-    // A Canvas dash (px) as a pen's, in units of its width
     function stroke(path, color, width, dash, lines) {
         path.strokeColor = lines.length > 0 ? color : "transparent"
         path.strokeWidth = width
@@ -186,11 +141,6 @@ Canvas {
         paintMaxMs = Math.max(paintMaxMs, took)
     }
 
-    // Canvas text takes no font features, so tabular figures are drawn by
-    // hand: each digit in a cell as wide as the face's widest digit, any
-    // other run of text whole (its kerning, shaping and combining marks
-    // intact). The layout measures the same way. digitW is set once per
-    // draw(), for the font that draw has set.
     property real digitW: 0
     property var digitWs: []
     readonly property var runPattern: /[0-9]+|[^0-9]+/g
@@ -218,7 +168,6 @@ Canvas {
         return w
     }
 
-    // fillText with tabular digits, at ctx.textAlign's anchor
     function tabularText(ctx, text, x, y) {
         const align = ctx.textAlign
         let at = x
@@ -275,8 +224,6 @@ Canvas {
             return
         }
 
-        // Grid: a pane's value ticks (quarter lines without an axis), and
-        // one vertical per time tick through every pane
         ctx.strokeStyle = Theme.bg
         ctx.lineWidth = 1
         ctx.beginPath()
@@ -290,7 +237,6 @@ Canvas {
         }
         ctx.stroke()
 
-        // The seams between panes, a hairline across the plot
         if (l.seams.length > 0) {
             ctx.strokeStyle = Theme.outline
             ctx.beginPath()
@@ -304,8 +250,6 @@ Canvas {
         if (chart.decorateBelow)
             chart.decorateBelow(ctx, l)
 
-        // Captions under the time ticks; each pane's name at its axis's
-        // top and its value captions right-aligned against the plot
         ctx.fillStyle = Theme.textDim
         ctx.textBaseline = "top"
         for (const tick of l.ticks) {
@@ -327,13 +271,8 @@ Canvas {
             }
         }
 
-        // Traces, each piece its own polyline (a gap is a break); a band
-        // filled faintly, then its two edges: the Shape over the Canvas
         setTraces(l.traces)
 
-        // Value labels, each starting with a sample of its
-        // trace's stroke, so dashed rows read apart from solid;
-        // the layout leaves some out when the plot is short
         ctx.lineWidth = 1
         ctx.textAlign = "left"
         ctx.textBaseline = "middle"
@@ -352,8 +291,6 @@ Canvas {
         ctx.setLineDash([])
     }
 
-    // The traces and the chrome are read from Theme as they are painted:
-    // a new palette paints them again
     Connections {
         target: Theme
         function onActiveChanged() { chart.requestPaint() }

@@ -1,12 +1,8 @@
-// File/layer: app/qml/RecordingPanes.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.recordings*, QmlTest.phone* (test_qml)
 
 import QtQuick
 import App
 
 pragma ComponentBehavior: Bound
-
-// The viewer's panes: the saved arrangement by view and key, the pane menu, ranges and shares, the plotted slots, a part of RecordingsPage
 
 Item {
     id: part
@@ -23,20 +19,16 @@ Item {
         part.host.viewerSettings.views = JSON.stringify(ChartViews.viewsWith(part.host.viewsBook, part.host.viewName, patch, Date.now()))
         part.host.chart.requestPaint()
     }
-    // A signal's id: its key, else its name (ComparePairs.idOf)
     function idOf(s) {
         return ComparePairs.idOf(s)
     }
     function paneIdOf(s) {
         return part.host.panesByKey ? part.idOf(s) : s.name
     }
-    // A signal's kept pane key: by its pane id, else by its name
     function paneOf(s) {
         const kept = part.host.viewAssign[part.paneIdOf(s)]
         return kept !== undefined ? kept : part.host.viewAssign[s.name]
     }
-    // The assignment as the layout reads it: signal index -> pane key, the
-    // signals the recording lacks passed by
     function assignRows() {
         const out = {}
         for (const s of part.host.recording.signalList) {
@@ -46,11 +38,6 @@ Item {
         }
         return out
     }
-    // A signal's pane, "" for the one its unit makes; kept by its pane id.
-    // An entry kept by name is dropped only when no other signal has the
-    // name, since each of them reads it. A move that would keep more
-    // signals than the store holds (ChartViews.viewsMaxSignals) is refused
-    // and returns false
     function setPaneOf(s, key) {
         const id = part.paneIdOf(s)
         const next = Object.assign({}, part.host.viewAssign)
@@ -65,8 +52,6 @@ Item {
         part.writeView({ assign: next })
         return true
     }
-    // The panes a signal can join: each ordinary pane now drawn, named by the
-    // signals plotted in it
     function paneChoices() {
         const l = part.host.chart.drawn
         const out = []
@@ -91,7 +76,6 @@ Item {
         }
         return out.map(c => ({ key: c.key, label: c.names.join(", ") }))
     }
-    // A new pane's key: the lowest "own:n" no pane or assignment holds
     function newPaneKey() {
         const used = Object.keys(part.host.viewAssign).map(n => part.host.viewAssign[n])
         for (const c of part.paneChoices())
@@ -101,7 +85,6 @@ Item {
             ++n
         return "own:" + n
     }
-    // The pane a plotted signal is drawn in: its label, "" when not drawn
     function paneLabelOf(index) {
         const l = part.host.chart.drawn
         if (!l)
@@ -129,7 +112,6 @@ Item {
         const kept = part.setPaneOf(part.host.paneMenuSignal, key === "new" ? part.newPaneKey() : key)
         part.host.paneNote = kept ? "" : qsTr("That signal can't join a pane: a view keeps at most %1 signals").arg(ChartViews.viewsMaxSignals)
     }
-    // The signal whose value label lies at (x, y) in the chart, -1 for none
     function labelRowAt(x, y) {
         const l = part.host.chart.drawn
         if (!l)
@@ -166,9 +148,6 @@ Item {
         if (JSON.stringify(boxes) !== JSON.stringify(part.host.paneBoxes))
             part.host.paneBoxes = boxes
     }
-    // What a double tap at x, y on the chart means: a pane's axis (a touch
-    // wide on a phone) returns its range to automatic, a seam's band evens
-    // the heights, anywhere else maximizes
     function axisStripWidth(l) {
         return part.host.phoneShape ? Math.max(l.left, Theme.touchTarget) : l.left
     }
@@ -213,8 +192,6 @@ Item {
         }
         part.host.slots = next
     }
-    // Only a plotted signal is drawn, and each plotted one has a slot, so a
-    // trace never falls back to its row; the fallback is for any other caller
     function slotOf(index) {
         const slot = part.host.slots[index]
         return slot === undefined ? index : slot

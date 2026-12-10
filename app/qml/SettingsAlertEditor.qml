@@ -1,6 +1,3 @@
-// File/layer: app/qml/SettingsAlertEditor.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.alerts, QmlTest.phone* (test_qml)
-// One condition (ADR-0063): its name, up to four terms, its hold and its uses, saved through core's loader; the Alerts page's own page
 
 import QtQuick
 import QtQuick.Controls
@@ -16,19 +13,13 @@ ColumnLayout {
     Layout.fillWidth: true
     spacing: Theme.spacing * 2
 
-    // The terms as edited (a signal term's level and clear in texts)
     property var terms: []
-    // Each term's level and clear as typed, with what they showed and
-    // stored at the start: a field left as it was keeps its stored value
     property var texts: []
-    // Each seconds field's text as the load showed it, by key: a field
-    // left so keeps its stored value, past the three decimals shown
     property var secondsShown: ({})
     property string join: "all"
     property string level: "warning"
     property string problem: ""
     property bool confirmRemove: false
-    // The term whose signal is being picked, -1 for none
     property int picking: -1
     readonly property bool isNew: root.alerts.editIndex < 0
 
@@ -46,16 +37,12 @@ ColumnLayout {
         }
     }
 
-    // A level as shown, from the def's unit to the display unit
     function shownLevel(unit, v) {
         return typeof v === "number" ? root.alerts.shownNumber(Bridge.displayValue(unit, v)) : ""
     }
     function shownSeconds(v) {
         return typeof v === "number" ? root.alerts.shownNumber(v) : ""
     }
-    // A number as typed, in the locale or plain; NaN for one that isn't
-    // A level typed in the display unit, in the def's (D5), rounded as the
-    // Dashboard's zones are where the unit system converted it
     function stored(unit, typed) {
         const v = Bridge.decodedValue(unit, typed)
         return v === typed ? v : DashboardEdit.roundStored(v)
@@ -70,8 +57,6 @@ ColumnLayout {
         return { level: level, clear: clear, levelWas: level, clearWas: clear,
                  levelValue: t[c], clearValue: t.clear }
     }
-    // A field's value: as stored while its text is what it showed, else
-    // the typed number in the def's unit; NaN for text that isn't one
     function valueOf(text, was, value, unit, ordered) {
         if (String(text) === String(was) && typeof value === "number")
             return value
@@ -103,7 +88,6 @@ ColumnLayout {
         root.alerts.refreshRows()
     }
 
-    // Terms
     function rowOf(t) {
         const all = DashboardEdit.lookupRefs(t.signal ?? [], root.alerts.gaugeSets)
         for (const r of root.alerts.rows) {
@@ -112,8 +96,6 @@ ColumnLayout {
         }
         return null
     }
-    // The comparisons a term's signal takes: a named state's equals and
-    // differs, a number's above and below, all four when it isn't known
     function comparisonsOf(t) {
         const r = rowOf(t)
         if (r === null)
@@ -165,12 +147,10 @@ ColumnLayout {
         const old = ConditionBook.comparisonOf(t)
         setTerm(i, ConditionBook.withComparison(t, comparison, t[old] ?? 0))
     }
-    // The picked row's refs as a Dashboard cell builds them, and its unit
     function setSignal(i, row) {
         const t = ConditionBook.copy(terms[i])
         t.signal = DashboardEdit.counterparts(row.ref, root.alerts.gaugeSets).slice(0, ConditionBook.maxRefs)
         t.unit = row.decodedUnit
-        // Another unit reads the shown texts afresh
         if (t.unit !== terms[i].unit) {
             const x = texts.slice()
             x[i] = { level: texts[i].level, clear: texts[i].clear }
@@ -186,7 +166,6 @@ ColumnLayout {
         picking = -1
     }
 
-    // Save: the condition built from the fields, null with problem set
     function build() {
         const c = ConditionBook.copy(root.alerts.draft)
         c.name = nameInput.text.trim()
@@ -264,9 +243,6 @@ ColumnLayout {
             delete c.mark
         return c
     }
-    // Whether the fields hold anything but the condition the editor opened
-    // on: a field that isn't a number counts as a change. A key build sets
-    // again keeps its place (V4's objects do), so the texts compare
     function changed() {
         const kept = problem
         const c = build()
@@ -291,13 +267,11 @@ ColumnLayout {
         else
             refused()
     }
-    // A refusal is the editor's to say, never left on the list
     function refused() {
         problem = root.alerts.problem
         root.alerts.problem = ""
     }
 
-    // The page
     LabeledFlow {
         label: qsTr("Name:")
         ThemedTextField {
@@ -349,7 +323,6 @@ ColumnLayout {
             readonly property string kind: ConditionBook.kindOf(term)
             readonly property string comparison: ConditionBook.comparisonOf(term)
             readonly property bool ordered: comparison === "above" || comparison === "below"
-            // Reading the unit system makes the unit's binding follow it
             readonly property string shownUnit: Bridge.unitSystem >= 0 ? Bridge.displayUnit(term.unit ?? "") : ""
             property alias levelField: levelField
             property alias clearField: clearField
@@ -392,7 +365,6 @@ ColumnLayout {
                     Layout.fillWidth: true
                 }
 
-                // A signal's term
                 ThemedButton {
                     objectName: "alertTermSignal"
                     visible: termCard.kind === "signal"
@@ -416,7 +388,6 @@ ColumnLayout {
                     emptyText: qsTr("No signals: connect, or pick a plugin for your vehicle under Settings > Signals.")
                     onPicked: row => root.setSignal(termCard.index, row)
                 }
-                // Equal shares on a phone: four comparisons fit 320 px
                 SegmentRow {
                     visible: termCard.kind === "signal"
                     Layout.fillWidth: Theme.compact
@@ -485,7 +456,6 @@ ColumnLayout {
                     }
                 }
 
-                // The link's term: one of core's four words (ADR-0063)
                 Flow {
                     visible: termCard.kind === "link"
                     Layout.fillWidth: true
@@ -522,7 +492,6 @@ ColumnLayout {
         onClicked: root.addTerm()
     }
 
-    // How long: a hold before it turns on, and before it clears
     LabeledFlow {
         label: qsTr("On after:")
         ThemedTextField {
@@ -555,7 +524,6 @@ ColumnLayout {
         }
     }
 
-    // What it does
     ThemedCheckBox {
         id: alertCheck
         objectName: "alertUseAlert"

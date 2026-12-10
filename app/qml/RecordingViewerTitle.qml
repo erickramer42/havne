@@ -1,13 +1,9 @@
-// File/layer: app/qml/RecordingViewerTitle.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.recordings*, QmlTest.phone* (test_qml)
 
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
 pragma ComponentBehavior: Bound
-
-// The viewer's title row: back, the title, Replay, Save report, Compare and Export, a part of RecordingsPage
 
 RowLayout {
     id: root
@@ -16,8 +12,6 @@ RowLayout {
     visible: root.host.viewing && !root.host.chartMaximized
     Layout.fillWidth: true
     spacing: Theme.spacing
-    // On a phone a quiet back arrow at the left edge, where a back
-    // control is looked for
     ThemedButton {
         objectName: "backToList"
         flat: Theme.compact
@@ -32,12 +26,9 @@ RowLayout {
         text: root.host.openedTitle
         color: Theme.text
         font.pixelSize: Theme.fontEmphasis
-        // The folder's date is at the end
         elide: Text.ElideMiddle
         Layout.fillWidth: true
     }
-    // Replay and Save report...: here on the desktop, in About on a
-    // phone, side by side
     RowLayout {
         id: titleActions
         visible: !Theme.compact
@@ -47,9 +38,6 @@ RowLayout {
             visible: root.host.recording.state === RecordingView.Open
             Layout.fillWidth: Theme.compact
             spacing: Theme.spacing
-            // The part in view replayed as a session in one tap, as
-            // the list's Replay does; off while a session runs, as
-            // the list's is
             ThemedButton {
                 objectName: "replayView"
                 visible: root.host.recording.hasFrames
@@ -70,7 +58,6 @@ RowLayout {
                 text: qsTr("Save report…")
                 onClicked: root.host.reportDialog.open()
             }
-            // Selected while its controls are open above the chart
             ThemedButton {
                 objectName: "compareButton"
                 compact: Theme.compact
@@ -88,7 +75,6 @@ RowLayout {
         visible: root.host.recording.state === RecordingView.Open
         compact: Theme.compact
         text: qsTr("Export…")
-        // Selected while its panel is open: Save as... is the primary there
         checkable: true
         checked: root.host.exportOpen
         onClicked: {

@@ -1,15 +1,7 @@
-// File/layer: app/qml/DangerMark.qml | Qt6 Quick + Shapes, UI layer
-// Testing: QML: QmlTest.gauges (test_qml)
 
 import QtQuick
 import QtQuick.Shapes
 
-// The mark beside a readout once its value is past dangerFrom or a danger
-// alert reads its signal: a filled triangle with an exclamation point, so
-// danger is told from warning by more than hue (the night palettes draw
-// both in warm colors). The gauge shows it only while it applies; on an
-// alert's danger fill it takes the fill's text color, the point cut in
-// the fill.
 Item {
     id: mark
     objectName: "dangerMark"
@@ -23,8 +15,6 @@ Item {
     width: size
     height: size
 
-    // Never a node of its own, which would be shown and hidden at each
-    // crossing: the gauge's name says danger
     Accessible.ignored: true
 
     Shape {

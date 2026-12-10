@@ -1,8 +1,3 @@
-// File/layer: app/qml/RecordingAbout.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.recordings*, QmlTest.phone* (test_qml)
-// What applies to a recording as a whole: its info, the frames check, Save
-// report, the decode, the baseline, Compare and the alignment; one part of
-// RecordingsPage, which holds the state
 
 import QtQuick
 import QtQuick.Controls
@@ -18,7 +13,6 @@ ColumnLayout {
     parent: root.host.currentHead && root.host.aboutShown ? root.host.currentHead.toolsSlot : root.host.aboutHome
     Layout.fillWidth: true
     spacing: 10
-    // About this recording: what applies to it as a whole
     Heading {
         objectName: "aboutHeading"
         visible: root.host.recording.state === RecordingView.Open && !root.host.chartMaximized && !root.host.pinnedViewer
@@ -46,7 +40,6 @@ ColumnLayout {
     Label {
         textFormat: Text.PlainText
         objectName: "reportNote"
-        // Under Save report...: the title row's on the desktop, About's on a phone
         parent: Theme.compact ? aboutNote : root.host.topNote
         visible: root.host.reportNote !== ""
         Layout.fillWidth: true
@@ -55,33 +48,25 @@ ColumnLayout {
         color: root.host.reportFailed ? Theme.danger : Theme.textDim
     }
 
-    // Where the values come from: offered once it opened, or failed
-    // (a profile that can't decode it, a folder with frames alone)
     PlainComboBox {
         implicitHeight: Math.max(implicitBackgroundHeight + topInset + bottomInset,
                                  implicitContentHeight + topPadding + bottomPadding,
                                  implicitIndicatorHeight + topPadding + bottomPadding, root.host.touchMin)
         id: decodeChoice
         objectName: "decodeChoice"
-        // Values alone have no frames to decode through a profile
         readonly property bool shown: (root.host.recording.state === RecordingView.Open
                                        || root.host.recording.state === RecordingView.Failed)
                                       && !root.host.chartMaximized && root.host.recording.hasFrames
-        // Its own rule, not its place's: About's head hides and moves it
         visible: shown
         Layout.fillWidth: true
         textRole: "text"
         valueRole: "value"
-        // The model stays while the box is hidden: a model made again
-        // resets the index, which the binding below wouldn't set back
         model: root.host.decodePart.decodeChoices()
         currentIndex: Math.max(0, indexOfValue(root.host.recording.decodedWith))
         Accessible.name: qsTr("Where the values come from")
         onActivated: index => root.host.decodePart.decodeWith(valueAt(index))
     }
 
-    // The picked vehicle's baseline: this recording made it, or the
-    // baseline overlaid on it, lined up on their engine starts
     Flow {
         id: baselineFlow
         objectName: "baselineRow"
@@ -120,7 +105,6 @@ ColumnLayout {
         }
     }
 
-    // Another recording to overlay, and how the two line up
     RowLayout {
         parent: root.host.compareSlot
         visible: root.host.recording.state === RecordingView.Open
@@ -186,8 +170,6 @@ ColumnLayout {
             model: root.host.comparePart.pullRows(root.host.pullsHere, true)
             currentIndex: root.host.alignPullHere
             Accessible.name: qsTr("This recording's pull to align on")
-            // A pick ends the binding: put it back, so the box
-            // follows the page's choice
             onActivated: index => {
                 root.host.alignPullHere = index
                 currentIndex = Qt.binding(() => root.host.alignPullHere)
@@ -273,8 +255,6 @@ ColumnLayout {
         text: root.host.compareStatus
     }
 
-    // The frames check: what it found, each row centering the view on
-    // its finding
     Label {
         textFormat: Text.PlainText
         objectName: "checkSummary"

@@ -1,7 +1,3 @@
-// File/layer: app/qml/RecordingSignalRows.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.recordings*, QmlTest.phone* (test_qml)
-// The recording's signals, a row each with its swatch, tick and readouts:
-// one part of RecordingsPage, which holds the state
 
 import QtQuick
 import QtQuick.Controls
@@ -9,8 +5,6 @@ import QtQuick.Layouts
 
 pragma ComponentBehavior: Bound
 
-// The recording's signals: a tick plots one, and beside each its
-// value at the cursor
 ListView {
     id: root
     objectName: "signalRows"
@@ -18,7 +12,6 @@ ListView {
     visible: root.host.recording.state === RecordingView.Open && !root.host.chartMaximized && !root.host.framesShown
              && !root.host.aboutShown
     Layout.fillWidth: true
-    // On the pinned form the rest of the page, its head included
     Layout.preferredHeight: root.host.pinnedViewer ? 0 : count * root.host.rowHeight
     Layout.minimumHeight: root.host.pinnedViewer ? root.host.pinnedListMin : 0
     Layout.maximumHeight: root.host.pinnedViewer ? Number.POSITIVE_INFINITY
@@ -33,7 +26,6 @@ ListView {
         ViewHead {
             host: root.host
             role: "values"
-            // The pinned list's scrollbar lies over its right edge: the head keeps clear
             width: root.width - (root.host.pinnedViewer ? 12 : 0)
             list: root
         }
@@ -106,7 +98,6 @@ ListView {
                         font.features: Theme.valueFeatures
                     }
                 }
-                // On a phone B and the change have a line of their own
                 Label {
                     textFormat: Text.PlainText
                     objectName: "cursorSpanLine"
@@ -121,7 +112,6 @@ ListView {
                     font.features: Theme.valueFeatures
                 }
             }
-            // On the desktop, two more columns
             Label {
                 textFormat: Text.PlainText
                 objectName: "cursorBValue"
@@ -147,7 +137,6 @@ ListView {
                 font.family: Theme.valueFamily
                 font.features: Theme.valueFeatures
             }
-            // Which pane the signal is drawn in
             ThemedButton {
                 id: paneButton
                 objectName: "paneButton"
@@ -161,7 +150,6 @@ ListView {
                                      .arg(root.host.panesPart.paneLabelOf(signalRow.signalIndex))
                 onClicked: root.host.panesPart.openPaneMenu(signalRow.signalIndex, paneButton)
             }
-            // The compared recording's, at the cursor
             Label {
                 textFormat: Text.PlainText
                 objectName: "compareValue"

@@ -1,16 +1,8 @@
-// File/layer: app/qml/ChartLayout.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.chartlayout{,_panes} (test_qml); Manual smoke
 
 pragma Singleton
 import QtQml
 
-// The strip chart's layout, as arithmetic on the series: no Canvas, no
-// Theme, no text. StripChart passes the series a page gives it (Live's
-// from Bridge.signalModel.chartData(), the Recordings page's from
-// RecordingView.columns()), the chart's size and two callbacks (how wide
-// a label is, how a value is written) and strokes the result.
 QtObject {
-    // Geometry shared with the page, in logical pixels
     readonly property int labelPx: 11    // the value labels' font size
     readonly property int lineH: 14      // a value label's row, room permitting
     readonly property int swatchW: 12    // the stroke sample before a label
@@ -20,20 +12,10 @@ QtObject {
     readonly property int bottomPad: 4
     readonly property int labelGap: 14   // between the plot and the labels' column
     readonly property int minTickX: 24   // no caption left of this
-    // A trace's stroke. Where its points crowd and the line swings back
-    // and forth widely it draws as a band instead: per column, the lowest
-    // to the highest the line passes through, filled faintly and edged
-    // with a thin stroke. A signal that swings every window (lambda
-    // through fuel cut) zigzags at about a pixel a point on a phone, which
-    // hatched the plot as a line; as a band it reads as the range it
-    // swings over. A small wiggle (a sensor's noise on a ramp, the rev
-    // limiter's bounce) stays a line: banded, its edges drew it double
     readonly property int lineW: 2
     readonly property real bandEdgeW: 1.5
     readonly property int denseSpacing: 3   // px a point, below which it's dense
     readonly property int denseLeave: 4     // px per point, past which a dense trace is sparse again
-    // A held range (Live's): round ends, about heldRangeSteps steps; kept while its
-    // fresh rounding is narrowShare of it; flat until a move of flatLeave digits
     readonly property int heldRangeSteps: 8
     readonly property real narrowShare: 0.7
     readonly property real flatLeave: 1.5
@@ -41,9 +23,6 @@ QtObject {
     readonly property real bandSwingShare: 0.1   // of the plot's height, the least swing banded
     readonly property int bandSwingMin: 6        // px, the least on a short plot
 
-    // The time axis's tick step, in seconds, for a span in seconds: 1, 2
-    // or 5 by the span, raised through tickSteps until a step is at least
-    // roomPx wide at pxPerS (both optional), so captions never overlap
     readonly property var tickSteps: [1, 2, 5, 10, 15, 30, 60, 120, 300, 600]
     function tickStep(spanS, pxPerS, roomPx) {
         const floor = spanS > 12 ? 5 : spanS > 6 ? 2 : 1
@@ -55,12 +34,6 @@ QtObject {
     }
     readonly property int captionGap: 8   // px between two time captions
 
-    // Panes (the recordings viewer's; Live passes no panes option): every
-    // trace in the pane of its unit, the units of one quantity sharing one
-    // (the imperial table's pairs), stacked on one time axis, each with a
-    // y-axis at its left. At most paneMax, each at least paneMinH tall:
-    // past either, the last units fold into one mixed pane, each trace on
-    // its own scale as a chart without panes draws it
     readonly property int paneMinH: 72
     readonly property int paneMax: 4
     readonly property int paneGap: 8        // between two panes: the seam's room
@@ -78,25 +51,15 @@ QtObject {
         "L/h": "fuel flow", "gal/h": "fuel flow",
         "N·m": "torque", "lb·ft": "torque" })
 
-    // A unit's pane: its quantity's, else its own
     function paneKey(unit) {
         const q = quantities[unit]
         return q !== undefined ? q : "unit " + unit
     }
 
-    // How many panes of minH fit in room px, the seams between them
     function panesThatFit(room, minH) {
         return Math.max(1, Math.floor((room + paneGap) / (minH + paneGap)))
     }
 
-    // The traces grouped into panes in the order each group's first trace
-    // comes (a trace's own pane key first, then assign's for its row when
-    // given, in place of the unit's), folded past the limit: [{ key, units
-    // (what the pane's label lists: each trace's paneLabel, else its unit),
-    // axis, traces, pinned }]. A pane holding a pinned trace (a difference)
-    // is never folded into the mixed pane while one ordinary pane stays: the
-    // ordinary panes give way first, then the pinned ones past limit - 2
-    // share one axis-less pane of their own
     function paneGroups(traces, room, p) {
         const groups = []
         const byKey = {}
@@ -125,8 +88,6 @@ QtObject {
         const ordinary = groups.filter(g => !g.pinned)
         if (pinned.length === 0 || ordinary.length === 0 || limit < 3)
             return foldInto(groups, traces, limit, "mixed")
-        // Pinned panes first take their places, but one slot stays for the
-        // ordinary ones and, past it, one for the pinned panes that don't fit
         const slots = limit - 1
         const pinnedKept = pinned.length <= slots ? pinned : pinned.slice(0, slots - 1)
         const pinnedFolded = pinned.slice(pinnedKept.length)
@@ -141,7 +102,6 @@ QtObject {
         return out
     }
 
-    // Groups past the limit folded into one axis-less pane at its end
     function foldInto(groups, traces, limit, key) {
         const kept = groups.slice(0, limit - 1)
         const keys = kept.map(g => g.key)
@@ -157,7 +117,6 @@ QtObject {
         return kept
     }
 
-    // The traces of several groups in one axis-less pane
     function mergedGroup(list, key) {
         const traces = []
         const units = []
@@ -172,8 +131,6 @@ QtObject {
         return { key: key, units: units, axis: false, traces: traces, pinned: key === "difference" }
     }
 
-    // n panes' heights in room px: the shares (any positive numbers, one
-    // per pane) or equal ones, none under minH while room allows it
     function paneHeights(shares, n, room, minH) {
         if (room < n * minH)
             return Array(n).fill(room / n)
@@ -191,9 +148,6 @@ QtObject {
         return h.map(v => v < minH ? minH : v - deficit * (v - minH) / spare)
     }
 
-    // The round values a y-axis marks between vMin and vMax: the finest
-    // step of 1, 2, 2.5 or 5 times a power of ten that gives at most
-    // `most`, and at least 2 where any step does. { step, decimals, values }
     function valueTicks(vMin, vMax, most) {
         const span = vMax - vMin
         if (!(span > 0) || !isFinite(span))
@@ -222,9 +176,6 @@ QtObject {
         return { step: chosen.step, decimals: decimals, values: values }
     }
 
-    // A pane's automatic range: its traces' lowest to highest, one under
-    // minSpanUnits displayed digits widened about its middle as
-    // valueRange widens a trace's (a flat one too), padded panePad
     function paneRange(traces, minSpanUnits) {
         let lo = Infinity, hi = -Infinity, decimals = 0
         for (const tr of traces) {
@@ -244,8 +195,6 @@ QtObject {
         return { vMin: lo - pad, vMax: hi + pad }
     }
 
-    // A polyline cut to y0..y1: the runs inside, each ending where the
-    // line crosses an edge (a manual range draws nothing past its pane)
     function clipLine(points, y0, y1) {
         if (points.length === 1)
             return points[0].y >= y0 && points[0].y <= y1 ? [points] : []
@@ -286,7 +235,6 @@ QtObject {
         return out
     }
 
-    // A trace's pieces cut to its pane: lines clipped, bands held inside
     function clipPieces(pieces, y0, y1) {
         const hold = list => list.map(p => ({ x: p.x, y: Math.min(y1, Math.max(y0, p.y)) }))
         let out = []
@@ -299,7 +247,6 @@ QtObject {
         return out
     }
 
-    // The pane under y in a layout, -1 for none (a seam's gap is neither)
     function paneAt(l, y) {
         for (let i = 0; i < l.panes.length; ++i) {
             const p = l.panes[i]
@@ -308,15 +255,11 @@ QtObject {
         }
         return -1
     }
-    // Where a trace draws value v, null outside its pane
     function traceYAt(l, tr, v) {
         const pane = l.panes[tr.pane]
         const norm = tr.flat ? tr.lane : (v - tr.vMin) / (tr.vMax - tr.vMin)
         return norm >= 0 && norm <= 1 ? pane.top + (1 - norm) * pane.h : null
     }
-    // A span's extremes as dots on their traces, in view and in their
-    // panes: [{ row, x, y, filled }], filled for the highest. stats by row
-    // (RecordingView.stats' maps); a compared trace has none
     function extremeDots(l, stats, t0, t1) {
         const dots = []
         const xOf = t => l.left + (t - t0) / (t1 - t0) * (l.plotW - 1)
@@ -333,22 +276,17 @@ QtObject {
         }
         return dots
     }
-    // The value a pane's axis puts at y
     function valueAt(pane, y) {
         return pane.vMax - (y - pane.top) / pane.h * (pane.vMax - pane.vMin)
     }
-    // A pane's range scaled about the value at y (a factor under 1 zooms in)
     function scaledRange(pane, y, factor) {
         const v = valueAt(pane, y)
         return { vMin: v - (v - pane.vMin) * factor, vMax: v + (pane.vMax - v) * factor }
     }
-    // A range moved with a drag of dy px down an axis h px tall
     function pannedRange(range, h, dy) {
         const d = dy / h * (range.vMax - range.vMin)
         return { vMin: range.vMin + d, vMax: range.vMax + d }
     }
-    // The shares after the seam under pane i moves dy px: it and the pane
-    // below trade height, neither under minH; one share per pane
     function seamShares(heights, i, dy, minH) {
         const pair = heights[i] + heights[i + 1]
         const upper = Math.min(pair - minH, Math.max(minH, heights[i] + dy))
@@ -359,11 +297,6 @@ QtObject {
         return out.map(v => v / sum)
     }
 
-    // A series' value range. decimals is the value's displayed precision:
-    // a trace that never moves by half a displayed digit is flat, and a
-    // range narrower than minSpanUnits displayed digits is widened around
-    // its midpoint, so a one-digit step doesn't fill the plot. flatUnits
-    // (0.5 if left out) is the move in displayed digits a flat trace is under.
     function valueRange(samples, decimals, minSpanUnits, flatUnits) {
         let vMin = samples[1], vMax = samples[1]
         for (let i = 1; i < samples.length; i += 2) {
@@ -381,8 +314,6 @@ QtObject {
         return { vMin: vMin, vMax: vMax, flat: flat }
     }
 
-    // A range widened to whole steps of about an eighth of it (1, 2, 2.5
-    // or 5 times a power of ten), so a held range's ends are round
     function roundedRange(r) {
         const want = (r.vMax - r.vMin) / heldRangeSteps
         const e = Math.pow(10, Math.floor(Math.log10(want)))
@@ -397,7 +328,6 @@ QtObject {
                  vMax: Math.ceil(r.vMax / step - 1e-9) * step, flat: false }
     }
 
-    // `text` cut from its end, with an ellipsis, to fit `room` px
     function fitText(text, room, measure) {
         if (measure(text) <= room)
             return text
@@ -407,13 +337,6 @@ QtObject {
         return s.length > 0 ? s + "…" : (measure("…") <= room ? "…" : "")
     }
 
-    // Label rows pushed apart where traces end close together, and kept
-    // inside the plot's height. traces have endY; each gets labeled, and
-    // a labeled one labelY. Rows are lineH apart while they fit, closer
-    // down to labelPx (the text's own height) when they don't; past
-    // that, only as many as fit at labelPx are labeled, picked evenly
-    // down the stack so each stays near its trace. The rows above the
-    // chart show every value.
     function placeLabels(traces, plotTop, plotH) {
         const byY = traces.slice().sort((a, b) => a.endY - b.endY)
         const n = byY.length
@@ -439,65 +362,15 @@ QtObject {
         return byY
     }
 
-    // series: [{ samples: [t0, v0, t1, v1, ...] in ms, row, decimals, unit }],
-    //         or a recording's { columns: { lows: [...], highs: [...], t0,
-    //         t1 }, row, decimals, unit } over t0 to t1 in ms (opts.span
-    //         without them; wider is drawn only inside it), a column with
-    //         no sample NaN;
-    //         either may carry labelValue, the label's value (else the
-    //         newest sample's, or the last column's highest), labelMs
-    //         (that value's sample time, handed on to its trace), scaleKey
-    //         (series with the same one share a value range: one signal
-    //         in two recordings), dash (its trace's stroke, else its
-    //         row's), pane (a pane key of its own, before the row's and the
-    //         unit's) and paneLabel (what its pane's label lists in place of
-    //         its unit)
-    // opts: { gapMs, minSpanUnits, measure(text) -> width,
-    //         format(value, decimals, unit) -> text,
-    //         caption(seconds) -> text (a time tick's, 0 for now; optional),
-    //         windowMs (optional: the time axis spans that much before the
-    //         newest sample, however little history there is),
-    //         span (optional: { t0, t1 } in ms, the axis exactly; columns
-    //         need it), absolute (optional: ticks at whole steps of the
-    //         time itself, captioned caption(seconds), instead of back
-    //         from the newest sample),
-    //         panes (optional: { max, minH, shares: { <count>: [share per
-    //         pane] }, ranges: { <pane key>: { vMin, vMax } } (a range the
-    //         user set), assign: { <row>: <pane key> }, mixedLabel }),
-    //         held (optional: the held of the layout before, so a chart
-    //         that passes it back at each paint keeps its label column
-    //         and each trace's drawing steady as values come and go) }
-    // Returns null when there is nothing to draw (no series with a
-    // sample, or no time span), else:
-    // { left (the plot's x: the y-axes' column), plotW, plotH and top (the
-    //   panes' whole height and its top), hGrid: [y], ticks: [{ x,
-    //   seconds, captioned, caption, align ("right" for now, else
-    //   "center") }] newest first, or in time order when absolute,
-    //   traces: [{ row, dash, pane, segments: [[{x, y}]], pieces (what's
-    //              drawn, each a segment's line or, crowded, bandPieces'),
-    //              endY, label, labeled, labelY, labelMs, and for
-    //              traceYAt vMin, vMax, flat, lane }]
-    //   in label order top down, labelX,
-    //   panes: [{ key, label, axis, manual, top, h, vMin, vMax, ticks: [{
-    //             y, value, caption, captioned }] }] top down (one, with
-    //             no axis and no label, without the panes option),
-    //   seams: [y] between them, axisH (the time axis's height: opts.axisH
-    //   or the usual), held: { key (the series' slots, units and
-    //   decimals), labelW (the widest label column since the key last
-    //   changed), dense: { <slot>: whether its trace was drawn crowded },
-    //   ranges: { <slot>: { vMin, vMax, flat } }, a holding chart's) }
     function layout(series, width, height, opts) {
         if (!series || series.length === 0)
             return null
 
-        // Shared TIME axis across series (actual timestamps)
         let tMin = Infinity, tMax = -Infinity
         for (const s of series) {
             const sp = s.samples
             if (sp && sp.length >= 2) {
                 if (sp[0] < tMin) tMin = sp[0]
-                // flattened pairs end with a VALUE; the last timestamp is
-                // at length - 2
                 if (sp[sp.length - 2] > tMax) tMax = sp[sp.length - 2]
             }
         }
@@ -510,10 +383,6 @@ QtObject {
         if (!isFinite(tMin) || tMax <= tMin)
             return null
 
-        // Per-series VALUE scaling, kept independent, so the numbers come
-        // from the labels: one per trace, at its newest sample's height.
-        // A recording's columns scale on their lowest and highest, as
-        // samples (valueRange reads every other entry).
         const traces = []
         let labelW = 0
         for (const s of series) {
@@ -536,7 +405,6 @@ QtObject {
             }
             if (!sp || sp.length < 2)
                 continue
-            // A holding chart's range is worked out below, from what it held
             const holding = opts.held !== undefined
             const range = holding ? { vMin: NaN, vMax: NaN, flat: false }
                                   : valueRange(sp, s.decimals, opts.minSpanUnits)
@@ -544,8 +412,6 @@ QtObject {
             const label = opts.format(value, s.decimals, s.unit)
             labelW = Math.max(labelW, opts.measure(label))
             if (holding) {
-                // Its column fits the window's extremes too, so the plot keeps
-                // its width as the label's value gains a digit or a sign
                 let lo = sp[1], hi = sp[1]
                 for (let i = 3; i < sp.length; i += 2) {
                     if (sp[i] < lo) lo = sp[i]
@@ -561,15 +427,10 @@ QtObject {
         }
         if (traces.length === 0)
             return null
-        // What the layout before held, while the series are the same ones:
-        // the label column only widens, so "now" stays put
         const key = traces.map(tr => tr.slot + " " + tr.unit + " " + tr.decimals).join("|")
         const held = opts.held && opts.held.key === key ? opts.held : null
         if (held)
             labelW = Math.max(labelW, held.labelW)
-        // A holding chart (opts.held given, null at first) keeps each
-        // trace's range until the window's leaves it or shrinks past
-        // narrowShare, so a trace rescales in steps, not at every paint
         const rangesNow = {}
         if (opts.held !== undefined) {
             for (const tr of traces) {
@@ -578,8 +439,6 @@ QtObject {
                                      before && before.flat ? flatLeave : 0.5)
                 let kept = r
                 if (!r.flat) {
-                    // Judged by its fresh rounding, which is up to 1.5 times the
-                    // window's: a range just widened isn't narrowed at once
                     const fresh = roundedRange(r)
                     const inside = before && !before.flat && r.vMin >= before.vMin && r.vMax <= before.vMax
                     kept = inside && fresh.vMax - fresh.vMin >= narrowShare * (before.vMax - before.vMin)
@@ -592,8 +451,6 @@ QtObject {
             }
         }
 
-        // The panes, top down: by unit with the panes option, else one
-        // holding every trace on its own scale
         const axisRoom = opts.axisH > 0 ? opts.axisH : axisH
         const room = Math.max(1, height - axisRoom - top - bottomPad)
         const po = opts.panes
@@ -628,8 +485,6 @@ QtObject {
                     tr.flat = false
                 }
             } else {
-                // Traces sharing a scaleKey take one range over all their
-                // values, so a value sits at one height in each
                 const byKey = {}
                 for (const tr of g.traces) {
                     if (tr.scaleKey !== undefined)
@@ -647,9 +502,6 @@ QtObject {
                         tr.flat = range.flat
                     }
                 }
-                // Flat traces each get a lane of their own instead of
-                // stacking on one line, top down in list order (one a
-                // scaleKey, which shares its range); the label carries the value
                 const laneOf = tr => tr.scaleKey !== undefined ? "key " + tr.scaleKey : tr
                 const flats = []
                 for (const tr of g.traces) {
@@ -664,9 +516,6 @@ QtObject {
             panes.push(pane)
         }
 
-        // The y-axes: 2 to 4 round ticks a pane, the unit at its top, a
-        // tick too near the unit uncaptioned; the column as wide as the
-        // widest caption
         let axisW = 0
         for (const pane of panes) {
             if (pane.label !== "")
@@ -689,11 +538,8 @@ QtObject {
         const plotW = Math.max(1, width - left - Math.min(Math.ceil(labelW) + swatchW + labelGap,
                                                           width * 0.4))
         const xOf = t => left + (t - tMin) / (tMax - tMin) * (plotW - 1)
-        // Free text (an imported column's unit) can outrun its column: a pane's
-        // name is cut to the axes' column, a value's label to its own
         const labelRoom = Math.max(0, width - (left + plotW + 6) - swatchW - 4)
         for (const tr of traces) {
-            // The number stays whole; the unit goes first
             let k = tr.unit !== undefined ? String(tr.unit).length : 0
             while (opts.measure(tr.label) > labelRoom && k > 0) {
                 --k
@@ -719,23 +565,16 @@ QtObject {
         for (let i = 1; i < n; ++i)
             seams.push(panes[i].top - paneGap / 2)
 
-        // Time ticks: seconds before the newest sample, newest first. A
-        // step fits a centered caption beside its neighbor's, and beside
-        // "now", which is right-aligned at the edge. Absolute: at whole
-        // steps of the time itself, in time order, every caption centered
-        // and kept inside the plot
         const spanS = (tMax - tMin) / 1000
         const caption = opts.caption || (s => String(s))
         const ticks = []
         if (opts.absolute) {
-            // The widest caption is at an end: a time before zero has a sign
             const widest = Math.max(opts.measure(caption(Math.ceil(tMax / 1000))),
                                     opts.measure(caption(Math.floor(tMin / 1000))))
             const stepS = tickStep(spanS, (plotW - 1) / spanS, widest + captionGap)
             for (let k = Math.ceil(tMin / 1000 / stepS); k * stepS * 1000 <= tMax; ++k) {
                 const x = xOf(k * stepS * 1000)
                 const text = caption(k * stepS)
-                // A cursor's time tag sits on this row: a caption it would cover is left out
                 let covered = false
                 for (const tag of opts.tags || []) {
                     const room = (tag.width + opts.measure(text)) / 2 + 2
@@ -757,8 +596,6 @@ QtObject {
             }
         }
 
-        // Band columns counted from time 0, as chartData's slices are, so
-        // a column edge cuts the trace at the same time at every paint
         const phase = ((xOf(0) % bandColumnW) + bandColumnW) % bandColumnW
         const denseNow = {}
         const out = []
@@ -773,7 +610,6 @@ QtObject {
                 const c0 = tr.cols.t0 !== undefined ? tr.cols.t0 : tMin
                 const c1 = tr.cols.t1 !== undefined ? tr.cols.t1 : tMax
                 const colMs = (c1 - c0) / count
-                // Columns past the axis's ends are cut to it
                 const start = xOf(tMin), end = xOf(tMax)
                 const sampled = []
                 for (let c = 0; c < count; ++c) {
@@ -798,12 +634,9 @@ QtObject {
                            vMin: tr.vMin, vMax: tr.vMax, flat: tr.flat, lane: tr.lane })
                 continue
             }
-            // Its points' mean spacing across the time they cover
             const points = tr.sp.length / 2
             const spread = xOf(tr.sp[tr.sp.length - 2]) - xOf(tr.sp[0])
             const spacing = points > 1 ? spread / (points - 1) : Infinity
-            // A crowded trace stays crowded until denseLeave, so a count
-            // near the threshold doesn't redraw it the other way each paint
             const dense = spacing < (held && held.dense[tr.slot] ? denseLeave : denseSpacing)
             denseNow[tr.slot] = dense
             const segs = ChartBands.segments(tr.sp, opts.gapMs, xOf, traceY)
@@ -823,8 +656,6 @@ QtObject {
                        vMin: tr.vMin, vMax: tr.vMax, flat: tr.flat, lane: tr.lane })
         }
 
-        // A range the user set can leave a trace past its pane: cut to it.
-        // The labels are placed pane by pane, top down
         let placed = []
         for (let i = 0; i < n; ++i) {
             const pane = panes[i]

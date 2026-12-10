@@ -1,11 +1,7 @@
-// File/layer: app/qml/RecordingWatchers.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.recordings*, QmlTest.phone* (test_qml)
 
 import QtQuick
 
 pragma ComponentBehavior: Bound
-
-// The settle and refill timers, the part in view's frames and the frame test's animation, a part of RecordingsPage
 
 Item {
     id: root
@@ -20,7 +16,6 @@ Item {
         onTriggered: root.host.chart.moving = false
     }
 
-    // The part in view's frames (ADR-0049)
     RecordingFrames { id: viewFrames }
     Timer {
         id: framesRefill

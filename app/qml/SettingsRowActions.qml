@@ -1,5 +1,3 @@
-// File/layer: app/qml/SettingsRowActions.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.settings, QmlTest.settings_*  (test_qml)
 
 import QtQuick
 
@@ -8,9 +6,6 @@ pragma ComponentBehavior: Bound
 Item {
     required property SettingsPage host
 
-    // A row's actions
-    // The row whose actions show (its profile, "" for none), and within
-    // it Copy's choice of where and Export's share-alike note
     property string openRow: ""
     property bool copyShown: false
     property string exportNote: ""
@@ -32,8 +27,6 @@ Item {
         ++host.picksPart.storeRev
     }
 
-    // Copy to my plugin (ADR-0064): the variant into a new plugin of
-    // the user's own (into "") or one of theirs
     function copyVariantTo(row, into) {
         host.picksPart.signalNote = ""
         const r = Bridge.copyVariant(row.sha256, row.variant, into, "")
@@ -47,8 +40,6 @@ Item {
         return true
     }
 
-    // A variant out of a plugin of the user's own, every vehicle's pick
-    // of it undone
     function removeVariant(row) {
         host.picksPart.signalNote = ""
         const r = Bridge.dropPluginVariant(row.sha256, row.variant)
@@ -63,14 +54,10 @@ Item {
         return true
     }
 
-    // A variant of the user's own has no copy anywhere else either: its
-    // Remove asks first, as the whole plugin's does
     function askRemoveVariant(row) {
         host.confirming = "removeVariant:" + row.profile
     }
 
-    // A plugin of the user's own has no copy anywhere else, so its
-    // removal asks first
     function askRemovePlugin(sha) {
         const p = host.picksPart.pluginBySha[sha]
         if (p !== undefined && p.mine)
@@ -89,8 +76,6 @@ Item {
     function pluginQuestion(p) {
         return qsTr("Remove %1? It is yours, and no other copy exists").arg(p.name)
     }
-    // The question a row of the list asks, "" for none: a plugin's in its
-    // open row, where its Remove was pressed, and a variant's in its own
     function rowQuestion(entry, open) {
         if (open && host.confirming === "removePlugin:" + entry.sha256 && confirmingPlugin() !== null)
             return pluginQuestion(confirmingPlugin())
@@ -108,7 +93,6 @@ Item {
                   .arg(host.ownPlace.variant, p.name)
             : pluginQuestion(p)
     }
-    // The question's Remove: what it asked about goes
     function confirmRemoval() {
         const asked = host.confirming
         const p = confirmingPlugin()
@@ -129,8 +113,6 @@ Item {
         return p !== null && removePlugin(p.sha256)
     }
 
-    // A removed plugin's variants are no vehicle's pick or own variant any
-    // more, and the field reads Default when it named one
     function removePlugin(sha) {
         host.confirming = ""
         host.picksPart.signalNote = ""
@@ -149,10 +131,6 @@ Item {
         return r.ok
     }
 
-    // Saves out of the app, through the one save dialog: a variant
-    // as a signal file, a plugin's packed copy, a file that didn't move.
-    // { kind: "variant" | "plugin" | "unmigrated", sha256, variant, name,
-    // file }, null for none
     property var saving: null
 
     function openSave(what) {
@@ -167,9 +145,6 @@ Item {
         host.signalsPart.saveDialog.open()
     }
 
-    // What each save writes and the name it starts from: a variant's
-    // signal file by its plugin's id, with the variant where the plugin
-    // has several; a plugin's packed copy; a file that didn't move
     function variantSave(row) {
         return { kind: "variant", sha256: row.sha256, variant: row.variant,
                  name: host.picksPart.profileName(row.profile),
@@ -190,13 +165,11 @@ Item {
         openSave(variantSave(row))
     }
 
-    // Export plugin...: its share-alike note first, when it has one
     function exportPluginAs(sha) {
         if (!exportWaits(sha))
             openExport(sha)
     }
 
-    // True when the export waits: on its note's Save..., or refused
     function exportWaits(sha) {
         host.picksPart.signalNote = ""
         const r = Bridge.pluginExportNote(sha)
@@ -216,7 +189,6 @@ Item {
         openSave(unmigratedSave(record))
     }
 
-    // The save the dialog was opened for, to the file chosen
     function saveTo(url) {
         const what = saving
         saving = null
@@ -234,9 +206,6 @@ Item {
         return r.ok
     }
 
-    // The signal files the move into the plugin store left behind
-    // (ADR-0064): the picked vehicle's, then the book's own, each
-    // { sha256, name, words, kept, loose }
     readonly property var unmigratedRows:
         (host.pickedVehicle !== null && host.pickedVehicle.unmigrated !== undefined
          ? host.pickedVehicle.unmigrated.map(r => ({ sha256: r.sha256, name: unmigratedName(r.name), words: r.words,
@@ -245,8 +214,6 @@ Item {
                 ? host.vehicles.unmigrated.map(r => ({ sha256: r.sha256, name: unmigratedName(r.name), words: r.words,
                                                   kept: r.kept !== false, loose: true })) : [])
 
-    // A record may carry no name (a copy no vehicle lists): the row says so
-    // in words instead of leading with a lone colon
     function unmigratedName(name) {
         return typeof name === "string" && name.trim() !== "" ? name : qsTr("A signal file")
     }
@@ -259,8 +226,6 @@ Item {
     function unmigratedKey(r) {
         return (r.loose ? "book:" : "vehicle:") + r.sha256
     }
-    // A removal that deletes the kept bytes (no other record lists them)
-    // asks first: they are the file's one copy here
     function askRemoveUnmigrated(record) {
         const after = record.loose ? VehicleBook.dropLooseUnmigrated(host.vehicles, record.sha256)
                                    : VehicleBook.dropUnmigrated(host.vehicles, record.sha256)
@@ -274,8 +239,6 @@ Item {
             ? qsTr("Remove %1? Its kept copy goes with it").arg(record.name) : ""
     }
 
-    // The record out of the book; its kept bytes go once nothing lists
-    // them. The earlier version's folder is never touched
     function removeUnmigrated(record) {
         host.picksPart.signalProblem = ""
         host.picksPart.signalNote = ""
@@ -285,10 +248,6 @@ Item {
             Bridge.removeUnmigratedFile(record.sha256)
     }
 
-    // The VIN's matches
-    // The session's matches kept on the vehicle its VIN identified, so
-    // they are marked with no session (ADR-0052);
-    // only that vehicle's: a replay of another car names none
     function noteVinMatches() {
         if (host.pickedVehicle === null || host.pickedVehicle.vinKey === ""
                 || Bridge.vinKey(host.vehicles.salt) !== host.pickedVehicle.vinKey)

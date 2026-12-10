@@ -1,15 +1,3 @@
-// File/layer: app/qml/DocumentOpenDialog.qml | Qt Quick, app layer
-// Testing: QML: QmlTest.documentpicker (test_qml); MANUAL SMOKE: the Android
-//          run sheet's picker checks
-//
-// An open-mode file dialog in FileDialog's shape (title, nameFilters,
-// currentFolder, selectedFile, open(), accepted, rejected), so a page
-// changes only the type. On Android it asks DocumentPicker, which hands the
-// picked content:// URI on as it came: Qt Quick's FileDialog refuses a
-// document named with parentheses there and keeps its previous pick.
-// Elsewhere it is Qt Quick's FileDialog. selectedName is the picked
-// document's name (a provider's id like "msf:1234" says nothing);
-// failed(words) says why nothing could be picked. A cancel says nothing.
 
 import QtQuick
 import QtQuick.Dialogs
@@ -23,10 +11,7 @@ QtObject {
     property url currentFolder
     property url selectedFile
     property string selectedName
-    // The system's picker: Android's; a test sets it on the desktop
     property bool usePicker: DocumentPicker.available
-    // This dialog's pick under way, 0 for none: another dialog's answer
-    // isn't this one's
     property int request: 0
 
     signal accepted()
@@ -41,7 +26,6 @@ QtObject {
         request = DocumentPicker.pick()
     }
 
-    // A URL's last part, as a name to show
     function nameOf(url) {
         const text = decodeURIComponent(url.toString())
         return text.substring(text.lastIndexOf("/") + 1)
@@ -59,7 +43,6 @@ QtObject {
         onRejected: root.rejected()
     }
 
-    // Set only when given, so a dialog that names no folder opens as before
     Component.onCompleted: {
         if (currentFolder.toString() !== "")
             fileDialog.currentFolder = currentFolder

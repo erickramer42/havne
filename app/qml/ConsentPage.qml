@@ -1,8 +1,3 @@
-// File/layer: app/qml/ConsentPage.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.consent, QmlTest.phone* (test_qml)
-// The consent screen on a phone: a page over the window with Settings'
-// subpage's pinned title row and back arrow (Decline), one scrolling column
-// and the two buttons pinned under it (the consent words, section 3)
 
 import QtQuick
 import QtQuick.Layouts
@@ -11,7 +6,6 @@ pragma ComponentBehavior: Bound
 
 FocusScope {
     id: root
-    // The consent screen's map; shown while one waits for an answer
     property var screen: ({})
     property bool shown: false
     signal allowed()
@@ -25,7 +19,6 @@ FocusScope {
         event.accepted = true
     }
 
-    // Opaque: the window behind takes no press
     Rectangle {
         anchors.fill: parent
         color: Theme.bg
@@ -54,7 +47,6 @@ FocusScope {
                 title: facts.shortTitle
                 backShown: true
                 backName: qsTr("Decline and go back")
-                // A reader hears the whole title
                 Accessible.name: facts.title
                 onBackRequested: root.declined()
 
@@ -65,7 +57,6 @@ FocusScope {
                     Layout.fillWidth: true
                 }
             }
-            // Pinned, above the gesture area: Decline left, Allow right
             Rectangle {
                 objectName: "consentBar"
                 Layout.fillWidth: true

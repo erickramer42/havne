@@ -1,7 +1,3 @@
-// File/layer: app/qml/RecordingList.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.recordings*, QmlTest.phone* (test_qml)
-// The recordings a session saved, newest first, a row each with Open and
-// Replay: one part of RecordingsPage, which holds the state
 
 import QtQuick
 import QtQuick.Controls
@@ -32,8 +28,6 @@ ListView {
         radius: Theme.radius
         color: rowArea.hovered ? Theme.elevatedLight : Theme.elevated
 
-        // The row opens the recording: a button under the labels, so
-        // UI Automation and a screen reader can press it
         AbstractButton {
             id: rowArea
             objectName: "recordingRowArea"
@@ -81,7 +75,6 @@ ListView {
                     Layout.fillWidth: true
                 }
             }
-            // The picked vehicle's baseline
             Label {
                 textFormat: Text.PlainText
                 objectName: "baselineBadge"
@@ -106,9 +99,7 @@ ListView {
             ThemedButton {
                 objectName: "replayButton"
                 visible: recordingRow.modelData.frames !== false
-                // One tap connects; during a session it says what to do first
                 text: root.host.replayText
-                // Darker than its row, so it reads as a button there
                 baseColor: Theme.surface
                 enabled: root.host.sessionIdle
                 Layout.maximumWidth: enabled ? 96 : 160

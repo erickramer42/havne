@@ -1,5 +1,3 @@
-// File/layer: app/qml/SettingsImport.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.settings, QmlTest.settings_*  (test_qml)
 
 import QtQuick
 
@@ -8,28 +6,15 @@ pragma ComponentBehavior: Bound
 Item {
     required property SettingsPage host
 
-    // One Import (ADR-0064): a package goes in as it is, a signal
-    // file waits for As a new plugin or Into one of the user's own, an
-    // OBDb set shows its report first
-    // The file read and not yet kept: null, { kind: "signals", name, id,
-    // variant } or { kind: "obdb" }
     property var pendingImport: null
-    // The user's own plugin a waiting signal file goes into, by its
-    // sha256; "" while none is chosen. A removal or a rewrite (a variant
-    // dropped gives the plugin a new sha256) ends the choice
     property string importInto: ""
-    // Replace...'s variant, which the next file read takes the place of:
-    // { sha256, variant, name }, null for none
     property var replaceTarget: null
 
-    // The plugin's own words for a kept import, after the page's
     function saidToo(r) {
         const parts = [r.notes, r.words].filter(t => t !== undefined && t !== "")
         return parts.length === 0 ? "" : qsTr(" (%1)").arg(parts.join("; "))
     }
 
-    // An import that gave one variant is picked for the picked vehicle at
-    // once; the note ends with what happened to it
     function pickKept(profile, note) {
         if (host.pickedVehicle === null || !host.ownPart.idle || host.picksPart.picks.indexOf(profile) >= 0) {
             host.picksPart.signalNote = note
@@ -43,7 +28,6 @@ Item {
                    : qsTr("%1: picked for %2").arg(note, host.pickedVehicle.label)
     }
 
-    // The file the user chose. True when it was kept or is waiting
     function importFile(url) {
         host.picksPart.signalProblem = ""
         host.picksPart.signalNote = ""
@@ -66,7 +50,6 @@ Item {
             host.signalsPart.importVariantField.text = r.variant
             return true
         }
-        // The field first: its change converts a set that is waiting
         const y = obdbVinYear()
         host.signalsPart.obdbYearField.text = y > 0 ? String(y) : ""
         obdbYearFromVin = y > 0
@@ -75,9 +58,6 @@ Item {
         return previewObdb()
     }
 
-    // A package that went in: added, updated in place, or in an earlier
-    // version's place, whose VIN matches go with it (the new version's
-    // match may not cover the car)
     function notePackage(r) {
         const before = r.replacedProfiles !== undefined ? r.replacedProfiles : []
         if (before.length > 0)
@@ -94,18 +74,12 @@ Item {
                        ? note : qsTr("%1: pick a variant below").arg(note)
     }
 
-    // The variant id Into's field names: the typed one, else the id core
-    // makes from the waiting file's name
     function importVariantId(typed) {
         const id = String(typed).trim()
         return id !== "" || pendingImport === null || pendingImport.kind !== "signals"
             ? id : pendingImport.variant
     }
 
-    // The waiting signal file kept: as a new plugin (into ""), imported
-    // for the picked vehicle, or as the variant named of one of the
-    // user's own, picked unless it is Replace's (replacing). A refusal
-    // leaves it waiting. True when kept
     function keepPending(into, variant, replacing) {
         host.picksPart.signalNote = ""
         if (pendingImport === null || pendingImport.kind !== "signals")
@@ -147,49 +121,30 @@ Item {
         host.picksPart.signalNote = ""
     }
 
-    // Replace... on a variant of the user's own: the next file read
-    // takes its place
     function startReplace(row) {
         replaceTarget = { sha256: row.sha256, variant: row.variant, name: host.picksPart.profileName(row.profile) }
     }
 
-    // What Into's field would do in the chosen plugin: "" for a new
-    // variant, else the words for one it takes the place of
     function importReplaces(variant) {
         const p = host.picksPart.pluginBySha[importInto]
         const id = importVariantId(variant)
         return p !== undefined && p.variants.indexOf(id) >= 0 ? qsTr("replaces %1").arg(id) : ""
     }
 
-    // An OBDb set imported (ADR-0051 "the OBDb import in
-    // the app", ADR-0064)
-    // The report of the set read and not yet kept (the bridge's map, null
-    // for none) and the vehicle it was read for ("" for none)
     property var obdbReport: null
     property string obdbVehicle: ""
-    // The year in the field came from a VIN, not the user: such a year
-    // never names the variant (ADR-0064)
     property bool obdbYearFromVin: false
-    // A list's rows shown at most, the rest counted: a set of thousands
-    // of signals would otherwise lay out thousands of labels on a phone
     readonly property int obdbRowsShown: 50
     readonly property bool obdbShown: obdbReport !== null && host.ownPart.pickedId === obdbVehicle
 
-    // The name an OBDb import takes: the picked vehicle's, so its next
-    // import finds this one
     function obdbName() {
         return host.pickedVehicle !== null ? qsTr("%1 OBDb").arg(host.pickedVehicle.label) : qsTr("OBDb set")
     }
-    // The picked vehicle's earlier conversion of that name, which Keep
-    // takes the place of while it has one variant: its entry, null for none
     readonly property var obdbEarlier: host.pickedVehicle === null ? null
         : host.picksPart.pluginList.find(p => p.ok && p.obdb === true && p.importedFor === host.pickedVehicle.id
                                && p.name === obdbName()) || null
     readonly property bool obdbReplaces: obdbEarlier !== null && obdbEarlier.variants.length === 1
 
-    // The connected car's model year once its VIN names the picked
-    // vehicle (its VIN key), kept while the page lives; the VIN itself
-    // stays in the bridge, and the year is never stored
     property int obdbCarYear: 0
     property string obdbCarVehicle: ""
 
@@ -201,15 +156,12 @@ Item {
         obdbCarVehicle = host.pickedVehicle.id
     }
 
-    // The model year a VIN gives: the lookup's typed one, else the
-    // connected car's when it was the picked vehicle, else 0
     function obdbVinYear() {
         if (host.vinLookupPart.vinLookupField.text.trim() !== "")
             return Bridge.vinModelYear(host.vinLookupPart.vinLookupField.text)
         return host.pickedVehicle !== null && host.pickedVehicle.id === obdbCarVehicle ? obdbCarYear : 0
     }
 
-    // The year field as a number: 0 when empty, -1 when it isn't a year
     function obdbYear() {
         const t = host.signalsPart.obdbYearField.text.trim()
         if (t === "")
@@ -218,9 +170,6 @@ Item {
         return /^[0-9]{4}$/.test(t) && y >= 1980 && y <= 2039 ? y : -1
     }
 
-    // The held set converted for the field's year: its report shown, or
-    // the bridge's words why not. True when there's a report. While typing,
-    // one to three digits are a year on its way: no report and no refusal
     function previewObdb(typing) {
         host.picksPart.signalNote = ""
         obdbReport = null
@@ -242,7 +191,6 @@ Item {
         return true
     }
 
-    // The report's summary line
     function obdbSummary(r) {
         if (r === null)
             return ""
@@ -259,10 +207,6 @@ Item {
         return s
     }
 
-    // The report kept as a plugin of the user's own, imported for the
-    // vehicle it was read for; picks of the import it took the place of
-    // follow it. A refusal (a session reading the earlier import) keeps
-    // the report up. True when kept
     function keepObdb() {
         host.picksPart.signalNote = ""
         if (!obdbShown)

@@ -1,6 +1,3 @@
-// File/layer: app/qml/SettingsProfile.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.settings, QmlTest.phone* (test_qml)
-// The profile buttons (what to read): one part of SettingsPage, which holds the state
 
 import QtQuick
 import QtQuick.Controls
@@ -16,10 +13,6 @@ ColumnLayout {
 
     property alias didField: didField
 
-    // Profile: the URI's query (ADR-0013, ADR-0020)
-    // The chosen button is drawn as the primary color
-    // On the tab-bar form the three common profiles are one segmented row
-    // (a closed set, a tap takes effect), the others buttons under it
     readonly property var segmentNames: ["default", "raw", "uds-generic"]
     readonly property var segmentWords: ({ "default": qsTr("Default"), "raw": qsTr("Raw"),
                                            "uds-generic": qsTr("UDS DIDs") })
@@ -91,11 +84,6 @@ ColumnLayout {
             id: didField
             objectName: "didField"
             Layout.fillWidth: true
-            // The ?did= grammar as core reads it (ADR-0020); the
-            // text goes into the URI as typed, so core's words
-            // name any mistake. The validator admits only the
-            // grammar's characters, so a query metacharacter (&,
-            // =, ?, #) can't split the URI into other keys.
             placeholderText: qsTr("1E1C:u16, F190:text, 7E9:1E1C, 1E00-1EFF; "
                                   + "[ecu:]DID[-DID][:hex|text|u8…u32|i8…i32]")
             validator: RegularExpressionValidator { regularExpression: /[0-9A-Za-z:,\-\s]*/ }

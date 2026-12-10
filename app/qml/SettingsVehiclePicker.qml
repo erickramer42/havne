@@ -1,6 +1,3 @@
-// File/layer: app/qml/SettingsVehiclePicker.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.settings, QmlTest.phone* (test_qml)
-// The vehicle picker, its label and the list edits: one part of SettingsPage, which holds the state
 
 import QtQuick
 import QtQuick.Controls
@@ -15,14 +12,8 @@ ColumnLayout {
     spacing: Theme.spacing * 2
 
     property alias vehicleLabelField: vehicleLabelField
-    // Whether the row of the less common actions shows
     property bool moreShown: false
 
-    // Vehicle (ADR-0027): picked before a connect, its
-    // connection filling the field; every change to the list is
-    // made here. Locked while a session is up or in flight
-    // A later Havne's vehicle list is never written over: nothing here
-    // changes it
     enabled: !root.host.bookLater
     Label {
         textFormat: Text.PlainText
@@ -61,19 +52,13 @@ ColumnLayout {
             enabled: root.host.ownPart.idle
             onClicked: root.host.ownPart.pickVehicle("")
         }
-        // Keyed by the count, not the list: each change makes a
-        // new list, and a list model would rebuild every
-        // button (losing focus) for a pick or a rename
         Repeater {
             model: root.host.vehicles.list.length
             ThemedButton {
                 required property int index
-                // Undefined for a moment when the list shrinks,
-                // before the button goes
                 readonly property var vehicle: root.host.vehicles.list[index]
                 objectName: "vehicle_" + (vehicle?.id ?? "")
                 text: vehicle?.label ?? ""
-                // A long label wraps rather than run past a phone's edge
                 width: Math.min(implicitWidth, parent.width)
                 checkable: true
                 checked: vehicle !== undefined && root.host.vehicles.picked === vehicle.id
@@ -93,8 +78,6 @@ ColumnLayout {
         Layout.fillWidth: true
     }
 
-    // Wide, the field and its three buttons share a row; on a phone the
-    // field takes a row and the three split the next, so none wraps alone
     GridLayout {
         id: labelRow
         Layout.fillWidth: true
@@ -143,8 +126,6 @@ ColumnLayout {
         }
     }
 
-    // The minor and destructive actions apart from New, all quiet, each
-    // destructive one confirming; on a phone two share each row
     GridLayout {
         id: moreRow
         objectName: "vehicleMoreRow"
@@ -208,7 +189,6 @@ ColumnLayout {
         }
     }
 
-    // With the field empty, the defaults New and Duplicate take
     Label {
         textFormat: Text.PlainText
         objectName: "vehicleLabelHint"
@@ -223,7 +203,6 @@ ColumnLayout {
         Layout.fillWidth: true
     }
 
-    // Why a typed label can't be used
     Label {
         textFormat: Text.PlainText
         objectName: "vehicleLabelProblem"
@@ -234,7 +213,6 @@ ColumnLayout {
         color: Theme.warning
     }
 
-    // Forget asks once, in place
     Flow {
         visible: root.host.confirming === "forget" || root.host.confirming === "forgetAll"
         Layout.fillWidth: true

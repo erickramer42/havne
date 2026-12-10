@@ -1,8 +1,3 @@
-// File/layer: tests/qml/tst_unlock.qml | Qt Quick Test, QML tier
-// Testing: QML: the unlock's question (UnlockDialog) and the Diagnostics
-//          page's Unlock... and the module's unlock words. A stub list
-//          stands for Bridge.consent.conversations; the unlock itself is
-//          BridgeTest's.
 
 import QtQuick
 import QtTest
@@ -15,7 +10,6 @@ TestCase {
     width: 900
     height: 1600
 
-    // A module the plugin talks to, as the bridge's entry holds it
     function entry(over) {
         return Object.assign({
             channel: 0, ecu: "ecm", rx: 0x7E8, state: "talking", unlock: "none",
@@ -66,7 +60,6 @@ TestCase {
     function test_theQuestionShowsCoresTwoLinesInFull() {
         const d = dialog(entry({}))
         compare(find(d, "unlockTitle").text, "Unlock ECU 0x7E8 (ecm)?")
-        // Each line's text is the second child of its column
         compare(find(d, "unlockLine_engine-state").children[1].text,
                 "Keep the engine off and the ignition on.")
         compare(find(d, "unlockLine_lockout").children[1].text,
@@ -74,7 +67,6 @@ TestCase {
         compare(find(d, "unlockConfirm").text, "Unlock this module")
     }
 
-    // The level is a choice only where the module declares more than one
     function test_aLevelIsAChoiceOnlyWithMoreThanOne() {
         const one = dialog(entry({}))
         verify(!find(one, "unlockLevels").visible)
@@ -138,7 +130,6 @@ TestCase {
                 "The module asks for a wait: 30 s")
     }
 
-    // A card of the mock's one ECU, given a conversation by the stub list
     function test_aTalkingModulesCardOpensTheQuestionAndShowsARefusal() {
         const page = createTemporaryObject(pageMaker, testCase.parent)
         verify(page)
@@ -156,7 +147,6 @@ TestCase {
         verify(find(page, "unlockDialog").visible)
         compare(page.unlocking, 0)
         verify(!find(find(page, "ecu_0x7E8"), "unlockOpen").visible, "the question is open")
-        // The bridge's session talks to no module here: its words, in the question
         mouseClick(find(page, "unlockConfirm"))
         compare(find(page, "unlockNote").text, "The plugin isn't talking to this module")
         verify(!page.unlockAsking)
@@ -186,7 +176,6 @@ TestCase {
         compare(page.unlockText(entry({})), "")
     }
 
-    // The question closes by itself when its module stops talking
     function test_theQuestionClosesWhenTheModuleStopsTalking() {
         const page = createTemporaryObject(pageMaker, testCase.parent)
         verify(page)

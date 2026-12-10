@@ -1,21 +1,12 @@
-// File/layer: app/qml/DashHistory.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.dashboard{,_pages,_panel}, QmlTest.dashedit*, QmlTest.phone*,
-//          QmlTest.linkhealth, QmlTest.driveview{,_sheet,_platform} (test_qml); BENCH, Manual smoke
 
 import QtQuick
 
 pragma ComponentBehavior: Bound
 
-// The Dashboard's undo history (ADR-0057), a part of DashboardPage
-
 Item {
     id: part
     required property DashboardPage host
     visible: false
-
-    // Undo (ADR-0057). An
-    // entry keeps the text stored before its step, so an undo stores what
-    // was there: "" (nothing, the built-in layout) included
 
     property var undoStack: []       // [{ text, step }], the newest last
     property var redoStack: []
@@ -29,10 +20,8 @@ Item {
     readonly property bool canRedo: redoStack.length > 0
     readonly property string undoWords: canUndo ? undoStack[undoStack.length - 1].step.words : ""
     readonly property string redoWords: canRedo ? redoStack[redoStack.length - 1].step.words : ""
-    // The options whose control steps or toggles: a run of them is one step
     readonly property var steppedOptions: ["decimals", "peak", "cells", "digits", "window",
                                            "count", "marks", "vertical"]
-    // An option's word in a step's words, as its caption on the panel says it
     readonly property var optionWords: ({
         "from": qsTr("range"), "to": qsTr("range"), "coldBelow": qsTr("zones"),
         "warnFrom": qsTr("zones"), "dangerFrom": qsTr("zones"), "warnBelow": qsTr("zones"),
@@ -44,14 +33,11 @@ Item {
         "vertical": qsTr("standing up"), "marks": qsTr("scale marks"), "count": qsTr("lights")
     })
 
-    // A step on the page shown: its grouping key ("" never groups), its
-    // words, and its cell before and after (-1 for none)
     function stepOf(key, words, cell, cellAfter, pageAfter) {
         return { key: key, words: words, page: part.host.pageIndex,
                  pageAfter: pageAfter ?? part.host.pageIndex, cell: cell, cellAfter: cellAfter }
     }
 
-    // The text the store holds for what's shown
     function shownText() {
         return part.host.layoutStore[part.host.formKey] === "" ? "" : DashboardBook.serialize(part.host.doc)
     }
@@ -59,11 +45,9 @@ Item {
         const now = Date.now()
         const n = undoStack.length
         if (n > 0 && step.key !== "" && step.key === lastKey && now - lastAt <= groupMs) {
-            // A run: the top already holds the text from before it
             const top = undoStack[n - 1]
             const rest = undoStack.slice(0, n - 1)
             if (after === top.text) {
-                // Back where the run began, so an Undo would change nothing
                 undoStack = rest
                 lastKey = ""
             } else {
@@ -77,7 +61,6 @@ Item {
         }
         lastAt = now
         redoStack = []
-        // Edit mode's bar has Undo; outside it the line is the only way back
         if (part.host.editing)
             undoLine = ""
         else
@@ -90,14 +73,9 @@ Item {
         else
             part.host.doc = DashboardBook.parse(text, part.host.form).doc
     }
-    // With nothing stored the document is the stored read itself, so the
-    // built-in layout is drawn as at first run (builtInShown)
     function showStoredLayout() {
         part.host.doc = Qt.binding(() => part.host.parsed.doc)
     }
-    // An undo or a redo goes from (page, cell) to (toPage, toCell). The
-    // cell panel follows only when it was on the step's cell, so it never
-    // shows another cell at a moved index; Add's and a signal's close
     function travel(text, page, cell, toPage, toCell) {
         const shown = part.host.panel
         const follows = part.host.selected >= 0 && part.host.selected === cell && page === part.host.pageIndex
@@ -114,7 +92,6 @@ Item {
         part.host.selected = -1
     }
     function undo() {
-        // A field still open commits as its own step, which this then takes back
         part.host.commitTyping()
         if (!canUndo)
             return

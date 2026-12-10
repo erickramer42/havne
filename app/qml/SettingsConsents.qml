@@ -1,8 +1,3 @@
-// File/layer: app/qml/SettingsConsents.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.consent, QmlTest.phone* (test_qml)
-// The plugins whose code talks to the car, each with its consent, and the
-// consents given, each with Withdraw (ADR-0066): one part of SettingsPage's
-// Signals page. Nothing shows until a plugin talks or a consent is kept
 
 import QtQuick
 import QtQuick.Controls
@@ -15,13 +10,10 @@ ColumnLayout {
     objectName: "settingsConsents"
     required property SettingsPage host
 
-    // The bridge's lists, copied once into plain JS: a row reads them often
     readonly property var records: JSON.parse(JSON.stringify(Bridge.consent.records))
     readonly property var talking: host.picksPart.pluginList.filter(p => p.ok && p.conversation === true)
-    // What the last Review... or Withdraw said
     property string note: ""
 
-    // The words a plugin's row says of its consent
     function allowedRecord(plugin) {
         return root.records.find(r => r.fingerprint === plugin.fingerprint) ?? null
     }
@@ -77,7 +69,6 @@ ColumnLayout {
         Layout.fillWidth: true
     }
 
-    // Plugins that talk to the car: their tier and consent
     Repeater {
         model: root.talking
         RowLayout {
@@ -113,7 +104,6 @@ ColumnLayout {
             }
             ThemedButton {
                 objectName: "consentReview"
-                // A plugin with no publisher asks no consent: nothing to review
                 visible: pluginRow.modelData.publisher !== ""
                 compact: true
                 Layout.minimumWidth: Theme.touchTarget
@@ -126,7 +116,6 @@ ColumnLayout {
         }
     }
 
-    // The consents kept, newest first
     Repeater {
         model: root.records
         RowLayout {

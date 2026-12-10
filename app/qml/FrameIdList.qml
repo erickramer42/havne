@@ -1,5 +1,3 @@
-// File/layer: app/qml/FrameIdList.qml | Qt Quick, UI layer
-// Testing: QML: QmlTest.log, QmlTest.recordings*, QmlTest.phone* (test_qml)
 
 pragma ComponentBehavior: Bound
 
@@ -7,34 +5,21 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// One row per ID over the frames a table shows (FrameIdModel), the bytes
-// that changed from the ID's frame before marked.
 Rectangle {
     id: idTable
-    // The FrameIdModel: one row per ID over the frames a table shows
     required property var ids
-    // True while the list is in view: it reads the model again twice a
-    // second then
     property bool refreshing: false
-    // Shown while there is no row
     property string emptyText: ""
-    // A row tapped
     signal idTapped(var id, bool extended)
-    // A head over the rows that scrolls with them while headScrolls, the
-    // column names under it (FrameTable's)
     property Component head: null
     property bool headScrolls: false
     property Item namesSlot: null
     readonly property ListView list: idList
 
-    // Frames a second, as the rows show them
     function rateText(rate) {
         return rate <= 0 ? "-" : rate < 10 ? rate.toFixed(1) + "/s" : Math.round(rate) + "/s"
     }
 
-    // A row's payload with the bytes that changed from the frame before
-    // marked, as styled text: the payload's spaced hex and the changed
-    // positions, both from the model
     function markedPayload(hex, changed) {
         if (!changed || changed.length === 0)
             return hex
@@ -52,7 +37,6 @@ Rectangle {
     color: Theme.surface
     clip: true
 
-    // Read again twice a second while it shows (FrameIdModel)
     Timer {
         interval: 500
         repeat: true
@@ -74,7 +58,6 @@ Rectangle {
             anchors.leftMargin: 12
             anchors.rightMargin: 12
             spacing: 8
-            // Widths MUST match the delegate's columns below
             Label { textFormat: Text.PlainText; text: qsTr("ID"); color: Theme.textDim; font.pixelSize: Theme.fontCaption;
                     Layout.preferredWidth: 104 }   // a 29-bit ID and its E
             Label { textFormat: Text.PlainText; text: qsTr("Frames"); color: Theme.textDim; font.pixelSize: Theme.fontCaption;
@@ -112,8 +95,6 @@ Rectangle {
             }
         }
         model: idTable.ids
-        // The rows' Texts are ignored (the list refreshes twice a second and
-        // a new ID adds a row): the list is the one node, as the frame table
         Accessible.name: qsTr("Frames by ID")
         ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
@@ -129,7 +110,6 @@ Rectangle {
             required property var model
             required property int index
 
-            // A tap reads this ID's frames: the filter takes it
             MouseArea {
                 objectName: "idRowArea"
                 anchors.fill: parent
@@ -167,8 +147,6 @@ Rectangle {
                     font.family: Theme.monoFamily; font.pixelSize: Theme.fontCaption
                     Layout.preferredWidth: 52
                 }
-                // The bytes that changed from the ID's frame
-                // before, in the warning color and bold
                 Label {
                     Accessible.ignored: true
                     id: idPayload

@@ -1,6 +1,3 @@
-// File/layer: app/qml/SettingsConnect.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.settings, QmlTest.phone* (test_qml)
-// The connect bar (the status line, the URI field and Connect) and the keep-awake switch: one part of SettingsPage, which holds the state
 
 import QtQuick
 import QtQuick.Controls
@@ -16,7 +13,6 @@ ColumnLayout {
 
     property alias uriField: uriField
     property alias errorLabel: errorLabel
-    // Set where the words are a connect's refusal, which the Log explains
     property bool logExplains: false
 
     Label {
@@ -28,8 +24,6 @@ ColumnLayout {
               : Bridge.disconnecting ? qsTr("Disconnecting…")
               : qsTr("No session")
         color: Theme.linkColor(Bridge.linkState)
-        // A long URI breaks anywhere: unwrapped, it widened the
-        // page past a phone's edge once connected
         wrapMode: Text.WrapAnywhere
         Layout.fillWidth: true
     }
@@ -42,19 +36,12 @@ ColumnLayout {
             id: uriField
             objectName: "uriField"
             Layout.fillWidth: true
-            // ?poll= replaces the profile's PID rotation. Raw on an
-            // adapter listens to the engine ECU, so ?poll= alone
-            // asks it; under the obd2 default it also decodes.
-            // A WiFi adapter is typed: nothing lists it (ADR-0026)
             placeholderText: qsTr("Address, e.g. mock://demo, elm327://COM5, "
                                   + "elm327://192.168.0.10:35000 or "
                                   + "j2534://Vendor?profile=raw&poll=0x0C")
             enabled: root.host.ownPart.idle
             color: Theme.text
-            // A URI, not prose: a phone's keyboard capitalized
-            // "Replay://" into a scheme core doesn't know
             inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
-            // Any text the page didn't compose is read back
             onTextChanged: {
                 if (!root.host.uriPart.composing)
                     root.host.uriPart.readChoices()
@@ -69,9 +56,6 @@ ColumnLayout {
                 : Bridge.disconnecting ? qsTr("Disconnecting…")
                 : qsTr("Connect")
             highlighted: !Bridge.connected
-            // Disconnect is always offered; Connect only while idle
-            // with a URI to connect
-            // and no relay holds the adapter (ADR-0047)
             enabled: Bridge.connected
                      || (root.host.ownPart.idle && uriField.text !== "" && !Relay.running)
             onClicked: {
@@ -87,8 +71,6 @@ ColumnLayout {
         }
     }
 
-    // A refusal's words, and the Log beside them: the moment it's wanted.
-    // The row follows the words: a child's visible reads false in a hidden row
     RowLayout {
         visible: errorLabel.text !== ""
         Layout.fillWidth: true
@@ -113,11 +95,6 @@ ColumnLayout {
         }
     }
 
-    // Keep-awake (ADR-0033 "the host kept awake while a
-    // session reads"): on by default and kept between runs; it changes
-    // during a session too (off releases at once, on holds from the next
-    // connect). On a phone it gates the session service's wake lock,
-    // which a relay holds whatever it says
     ColumnLayout {
         Layout.fillWidth: true
         spacing: 0

@@ -1,9 +1,3 @@
-// File/layer: app/qml/SegmentRow.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.components, QmlTest.settings, QmlTest.phone* (test_qml)
-// The one look of a closed choice: SegmentButtons on a surface track with
-// the panel's hairline edge. Where one value is in force and a tap takes
-// effect at once, use this; a checkable ThemedButton is a toggle on its own
-// or one of a list that grows.
 
 import QtQuick
 import QtQuick.Layouts

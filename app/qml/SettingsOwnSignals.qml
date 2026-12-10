@@ -1,6 +1,3 @@
-// File/layer: app/qml/SettingsOwnSignals.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.settings, QmlTest.phone* (test_qml)
-// The vehicle's own signals and Add a signal: one part of SettingsPage, which holds the state
 
 import QtQuick
 import QtQuick.Controls
@@ -17,7 +14,6 @@ ColumnLayout {
     spacing: Theme.spacing * 2
 
 
-    // The vehicle's own signals (ADR-0051's form)
     Label {
         textFormat: Text.PlainText
         objectName: "ownSignalsTitle"
@@ -65,7 +61,6 @@ ColumnLayout {
         }
     }
 
-    // The last signal's Remove asks here, under the list it was pressed in
     RemoveQuestion {
         objectName: "ownConfirm"
         words: root.host.rowActionsPart.ownQuestion()
@@ -89,7 +84,6 @@ ColumnLayout {
         text: qsTr("Add a signal")
         enabled: root.host.confirming === ""
         onClicked: {
-            // A new signal starts from an empty form, not the last one edited
             root.host.ownPart.clearForm()
             root.host.openOwnForm()
         }

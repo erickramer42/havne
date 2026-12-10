@@ -1,6 +1,3 @@
-// File/layer: app/qml/DiagnosticsPage.qml | Qt6 Quick, UI layer
-// Testing: BRIDGE: BridgeTest (test_bridge); QML: QmlTest.diagnostics,
-//          QmlTest.phone* (test_qml)
 
 import QtCore
 import QtQuick
@@ -9,49 +6,28 @@ import QtQuick.Layouts
 
 pragma ComponentBehavior: Bound
 
-// What each ECU reports of its emissions diagnostics (ADR-0037): the
-// check-engine light, the stored, pending and permanent trouble codes,
-// the readiness monitors and the freeze frame. Bridge.diagnostics holds
-// one entry per ECU, its codes already named by core; the page formats
-// nothing but the values' decimals, as Live does. Clearing the codes
-// (ADR-0038) asks first, in place: the confirmation says what a clear
-// erases, and the bridge saves the report before anything is sent. Save
-// report writes the car's health as one scrubbed file to share (ADR-0054),
-// text or JSON.
 Page {
     id: root
     background: Rectangle { color: Theme.bg }
 
-    // Settings owns connecting; Main opens it
     signal connectRequested()
 
     readonly property var ecus: Bridge.diagnostics
-    // The vehicles, Settings' VehicleBook document (Main binds it): the
-    // report names the picked vehicle's baseline recording by its start,
-    // never its folder (ADR-0049)
     property var vehicles: VehicleBook.empty()
     readonly property var pickedVehicle: VehicleBook.picked(vehicles)
     readonly property string baselineFolder: pickedVehicle !== null ? pickedVehicle.baseline : ""
-    // Read again needs a session and a read that has settled
     readonly property bool canReadAgain: Bridge.connected &&
         ecus.some(e => (e.asked && e.complete) || e.enhanced.asked)
 
-    // The clear (ADR-0038): its confirmation open; the file the last one
-    // saved the report to; a clear that sent nothing because the report
-    // couldn't be saved
     property bool confirming: false
     property int confirmingModule: -1
-    // The confirmation opens at the top of the scrolling area
     onConfirmingChanged: if (confirming) flick.contentY = 0
     property string savedTo: ""
     property bool clearFailed: false
     property string moduleNotSent: ""
-    // The last Save report's outcome in words, "" before one
     property string reportNote: ""
     property bool reportFailed: false
     readonly property bool clearing: ecus.some(e => e.clearing || e.enhanced.clearing)
-    // A clear needs a session, an ECU the bridge would clear, none under
-    // way, and no moving vehicle's question open
     readonly property bool canClear: Bridge.connected &&
         Bridge.clearTargets.length > 0 && !clearing &&
         Bridge.clearMoving.length === 0
@@ -68,8 +44,6 @@ Page {
 
     Connections {
         target: Bridge
-        // The moving vehicle's question opens at the top of the scrolling
-        // area, as the first does
         function onClearMovingChanged() {
             if (Bridge.clearMoving.length > 0)
                 flick.contentY = 0
@@ -89,11 +63,7 @@ Page {
         }
     }
 
-    // The modules a plugin talks to (ADR-0066): the bridge's entries copied
-    // once into plain JS, which each card reads (a test sets its own list)
     property var conversations: JSON.parse(JSON.stringify(Bridge.consent.conversations))
-    // The unlock's question open on this channel (-1 for none), its word
-    // sent and not yet answered, and what each channel's last answer said
     property int unlocking: -1
     property bool unlockAsking: false
     property string unlockNote: ""
@@ -104,8 +74,6 @@ Page {
         const rx = parseInt(e.ecu, 16)
         return conversations.find(c => c.rx === rx) ?? null
     }
-    // The question's Unlock... shows for a module the plugin talks to that
-    // isn't unlocked and has no unlock under way
     function canUnlock(c) {
         return c !== null && c.state === "talking" && (c.levels ?? []).length > 0
                && ["none", "failed", "delayed", "busy", "refused"].indexOf(c.unlock) >= 0
@@ -113,7 +81,6 @@ Page {
     function delayLeftS(c) {
         return Math.max(0, Math.ceil((c.delayEndsMs - nowMs) / 1000))
     }
-    // The row's words on its unlock, "" while there is nothing to say
     function unlockText(c) {
         if (c === null)
             return ""
@@ -147,16 +114,12 @@ Page {
         unlocking = -1
         unlockAsking = false
     }
-    // The user's word: the bridge refuses at once or asks core, and the
-    // answer comes by unlockAnswered
     function unlockSend(level) {
         const r = Bridge.consent.unlock(unlocking, level)
         unlockNote = r.ok ? "" : r.words
         unlockAsking = r.ok
     }
-    // The question closes when its module stops talking or the session ends
     readonly property bool unlockShown: unlocking >= 0 && unlockEntry !== null && unlockEntry.state === "talking"
-    // A handler runs before the bindings on its property: it reads the new list itself
     onConversationsChanged: {
         nowMs = Theme.now().getTime()
         const e = conversations.find(c => c.channel === unlocking)
@@ -173,7 +136,6 @@ Page {
                 root.unlockClose()
         }
     }
-    // A running delay counts down on the rows that show it
     Timer {
         interval: 1000
         repeat: true
@@ -258,8 +220,6 @@ Page {
         clearFailed = savedTo === ""
     }
 
-    // The health report to url, its format by the dialog's filter or the
-    // file's name, naming the picked vehicle's baseline; true when written
     function saveReportTo(url, filterIndex) {
         const r = Bridge.saveHealthReport(url, filterIndex, baselineFolder)
         reportFailed = !r.ok
@@ -299,14 +259,11 @@ Page {
         return qsTr("Read")
     }
 
-    // What became of the ECU's last clear; "" when it had none
     function clearText(e) {
         switch (e.clear) {
         case "cleared":
             return qsTr("Cleared. What follows is the ECU's read after the clear")
         case "refused":
-            // J1979: an ECU that can't clear with the engine running
-            // answers conditionsNotCorrect
             if (e.clearRunning && e.clearNrc.endsWith(" 22"))
                 return qsTr("This ECU won't clear with the engine running (%1): stop and turn it off, then try again. Nothing was erased").arg(e.clearNrc)
             return qsTr("The ECU refused the clear (%1): nothing was erased").arg(e.clearNrc)
@@ -370,15 +327,12 @@ Page {
         }
     }
 
-    // Each titled code of an answered list on a line of its own (ADR-0044);
-    // a code with no title is in the codes line alone
     function titlesText(list) {
         if (list.outcome !== "answered") return ""
         return list.codes.map((c, i) => list.titles[i] !== "" ? c + "  " + list.titles[i] : "")
                          .filter(line => line !== "").join("\n")
     }
 
-    // A list's codes, or what became of its request
     function codesText(list) {
         switch (list.outcome) {
         case "answered":
@@ -408,27 +362,19 @@ Page {
         return qsTr("%1 of %2 complete").arg(done).arg(e.monitors.length)
     }
 
-    // A monitor this drive cycle (PID 41), under the "This drive" head:
-    // complete, enabled and not complete yet, or off for the rest of
-    // the cycle
     function cycleText(m) {
         if (!m.cycleEnabled)
             return qsTr("Off")
         return m.cycleComplete ? qsTr("Done") : qsTr("Not yet")
     }
 
-    // The monitors' and values' rows stop here, so a state or a value
-    // stays near its name on a wide window
     readonly property int rowsMaxWidth: 480
 
-    // Value plus unit at the def's decimal places, as Live formats them
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: Theme.pageMargin
         spacing: 12
 
-        // Wide, the title and the actions share a row, Clear codes last; on a
-        // phone the title stands alone and the actions take two rows under it
         GridLayout {
             id: headerGrid
             readonly property bool twoRows: root.width < 560
@@ -440,13 +386,10 @@ Page {
                 objectName: "diagnosticsHeader"
                 title: Theme.compact ? qsTr("Codes") : qsTr("Diagnostics")
             }
-            // The row's width: a title row alone reports its own width as
-            // its most, and the grid would stop there
             Item {
                 visible: !headerGrid.twoRows
                 Layout.fillWidth: true
             }
-            // Each cell is placed, since the order differs between the forms
             GridLayout {
                 id: actions
                 objectName: "diagnosticsActions"
@@ -455,7 +398,6 @@ Page {
                 columns: twoRows ? 2 : 3
                 columnSpacing: Theme.spacing
                 rowSpacing: Theme.spacing
-                // Whatever the read's state: a report still being read says so
                 ThemedButton {
                     id: saveReport
                     objectName: "saveReport"
@@ -507,7 +449,6 @@ Page {
             onFailed: words => { root.reportFailed = true; root.reportNote = qsTr("Report not saved: %1").arg(words) }
         }
 
-        // Status line; disconnected, the empty state with a way to connect
         RowLayout {
             Layout.fillWidth: true
             spacing: Theme.spacing
@@ -520,7 +461,6 @@ Page {
                 text: root.statusText()
                 color: Theme.textDim
             }
-            // Secondary: the header's Connect... is the window's primary
             ThemedButton {
                 objectName: "diagnosticsConnect"
                 visible: !Bridge.connected && !Bridge.connecting && !Bridge.disconnecting
@@ -557,10 +497,6 @@ Page {
                 width: flick.width - 12
                 spacing: 12
 
-                // The clear's confirmation, in place (a Popup doesn't scale with
-                // the zoom): what a clear erases, what it keeps, what it needs.
-                // It scrolls with the cards, so its buttons can be reached
-                // however tall its text runs on a short page
                 Rectangle {
                     objectName: "clearConfirmPanel"
                     visible: root.confirming && Bridge.connected
@@ -594,8 +530,6 @@ Page {
                             Layout.fillWidth: true
                             wrapMode: Text.Wrap
                             color: Theme.text
-                            // J1979: "Other manufacturer specific
-                            // clearing/resetting actions may also occur"
                             text: (root.confirmingEcu !== null
                                    ? qsTr("Clears the module's own trouble codes (UDS 14): its freeze frames and snapshots go and its readiness monitors start over. The read after shows what remains.")
                                    : (Bridge.clearFindsNothing
@@ -632,9 +566,6 @@ Page {
                     }
                 }
 
-                // The moving vehicle's question (ADR-0038 of
-                // 2026-11-01): the ECUs whose clear stopped at the vehicle
-                // speed, once every clear has ended; the speed named
                 Rectangle {
                     objectName: "clearMovingPanel"
                     visible: Bridge.connected && Bridge.clearMoving.length > 0
@@ -671,8 +602,6 @@ Page {
                             Layout.fillWidth: true
                             wrapMode: Text.Wrap
                             color: Theme.text
-                            // J1979: "Other manufacturer specific
-                            // clearing/resetting actions may also occur"
                             text: qsTr("A clear can also reset other values the manufacturer chose, so the engine may run differently for a while. The report saved before the clear holds these codes.")
                         }
                         Flow {
@@ -716,8 +645,6 @@ Page {
                     onFileWanted: imageDialog.open()
                 }
 
-                // The unlock's question, in place and scrolling with the
-                // cards: core's words in full, then the word itself
                 UnlockDialog {
                     id: unlockDialog
                     objectName: "unlockDialog"
@@ -731,8 +658,6 @@ Page {
                     onCancelChosen: root.unlockClose()
                 }
 
-                // The car's readiness by the federal inspection rule
-                // (ADR-0045), every ECU judged together, once read
                 Rectangle {
                     id: inspectionCard
                     readonly property var entry: Bridge.inspection
@@ -777,7 +702,6 @@ Page {
                     delegate: EcuCard { host: root }
                 }
 
-                // A typed code's title (ADR-0044): with or without a session
                 Rectangle {
                     objectName: "dtcLookup"
                     Layout.fillWidth: true

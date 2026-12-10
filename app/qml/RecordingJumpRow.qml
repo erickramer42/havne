@@ -1,5 +1,3 @@
-// File/layer: app/qml/RecordingJumpRow.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.recordings*, QmlTest.phone* (test_qml)
 
 import QtQuick
 import QtQuick.Controls
@@ -8,19 +6,11 @@ import App
 
 pragma ComponentBehavior: Bound
 
-// The viewer's Jump row (ADR-0056): previous and next for the
-// recording's pulls and its cruises, a line saying where the view is, the
-// switch for the stretch bands on the chart, and the switches for the
-// Stretches and Conditions panels. The page owns the list,
-// the view and the cursor; this row only asks for a jump.
 Flow {
     id: row
-    // Rows and groups a hair apart on a phone, where the chart wants the height
     spacing: Theme.compact ? 4 : Theme.spacing
 
-    // "Pull 2 of 5 · 12.9 s", "No cruise found", "Looking for stretches..."
     property string status: ""
-    // What a screen reader says in its place, when it holds more
     property string statusSpoken: ""
     property bool canPreviousPull: false
     property bool canNextPull: false
@@ -28,8 +18,6 @@ Flow {
     property bool canNextCruise: false
     property bool bandsShown: true
     property bool stretchesOpen: false
-    // The Conditions panel's switch, shown for a recording with entries or
-    // with condition events lost (the panel says the loss)
     property bool conditionsShown: false
     property bool conditionsOpen: false
     signal jumpRequested(string kind, int direction)
@@ -86,8 +74,6 @@ Flow {
         canPrevious: row.canPreviousCruise
         canNext: row.canNextCruise
     }
-    // On a phone the Bands switch is in the Stretches panel, so the row
-    // keeps to two lines
     ThemedCheckBox {
         objectName: "jumpBands"
         visible: !Theme.compact
@@ -95,7 +81,6 @@ Flow {
         checked: row.bandsShown
         onToggled: row.bandsToggled()
     }
-    // Selected while the panel of levels is open
     ThemedButton {
         objectName: "jumpStretches"
         compact: Theme.compact
@@ -105,7 +90,6 @@ Flow {
         text: qsTr("Stretches…")
         onClicked: row.stretchesToggled()
     }
-    // Selected while the list of the recording's conditions is open
     ThemedButton {
         objectName: "jumpConditions"
         visible: row.conditionsShown
@@ -119,7 +103,6 @@ Flow {
     Label {
         textFormat: Text.PlainText
         objectName: "jumpStatus"
-        // The status takes a line of its own when the groups fill the row
         width: Math.min(implicitWidth, row.width)
         height: Theme.touchTarget
         verticalAlignment: Text.AlignVCenter

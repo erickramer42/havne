@@ -1,8 +1,3 @@
-// File/layer: app/qml/RecordingImportPanel.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.recordings*, QmlTest.phone* (test_qml)
-// Import: the file picked, its kind, a CSV's column map and the guess's
-// preview, then Import and Cancel; one part of RecordingsPage, which holds the
-// state
 
 import QtQuick
 import QtQuick.Controls
@@ -10,7 +5,6 @@ import QtQuick.Layouts
 
 pragma ComponentBehavior: Bound
 
-// Import: the file picked, its kind, a CSV's column map
 ColumnLayout {
     id: root
     objectName: "importPanel"
@@ -43,8 +37,6 @@ ColumnLayout {
         ThemedButton {
             objectName: "importCancel"
             text: qsTr("Cancel")
-            // An import under way is stopped; a guess is short and
-            // runs to its end
             enabled: !root.host.importGuessing && !root.host.importStopping
             onClicked: {
                 if (Bridge.recordingImport.busy) {
@@ -67,7 +59,6 @@ ColumnLayout {
                   : root.host.importStopping ? qsTr("Stopping...") : qsTr("Importing...")
         }
     }
-    // An optional name for the recording, kept as its folder's label
     RowLayout {
         Layout.fillWidth: true
         spacing: Theme.spacing
@@ -121,7 +112,6 @@ ColumnLayout {
         }
     }
 
-    // A CSV's columns come through the logger's column map
     RowLayout {
         visible: root.host.importKind === RecordingImport.Csv
         Layout.fillWidth: true
@@ -142,7 +132,6 @@ ColumnLayout {
                                                  : qsTr("Guessed from the header")
         }
     }
-    // A map kept earlier, or back to the guess
     RowLayout {
         visible: root.host.importKind === RecordingImport.Csv
                  && (root.host.savedMaps.length > 0 || root.host.importMap.toString() !== "")
@@ -194,7 +183,6 @@ ColumnLayout {
         onMapSaved: root.host.savedMaps = Bridge.recordingImport.savedMaps()
     }
 
-    // A candump log's bus, once core has said the log holds several
     RowLayout {
         visible: root.host.importKind === RecordingImport.Candump && root.host.importAsksInterface
         Layout.fillWidth: true

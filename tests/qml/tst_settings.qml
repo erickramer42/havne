@@ -1,5 +1,3 @@
-// File/layer: tests/qml/tst_settings.qml | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.settings (test_qml)
 
 import QtCore
 import QtQuick
@@ -11,15 +9,9 @@ SettingsKit {
     id: testCase
     name: "Settings"
 
-    // A phone's width: the
-    // page scrolls only up and down, so every item lies inside its
-    // column, Connect among them. 320 px is the narrowest phone, where
-    // the URI field's natural 200 px and Connect don't fit side by side
     function test_everyItemFitsAPhonesWidth() {
         const page = createPage()
         page.width = 320
-        // The longest vehicle label, wider than the column on any font (a
-        // wider one, Linux's, put two presets past the edge)
         page.vehicles = VehicleBook.add(VehicleBook.empty(), "W".repeat(40))
         const column = find(page, "settingsConnectionPageColumn")
         tryCompare(column, "width", 320 - 2 * Theme.pageMargin)
@@ -30,14 +22,11 @@ SettingsKit {
         verify(connect.mapToItem(column, connect.width, 0).x <= column.width,
                "Connect inside the column")
 
-        // The phone run's URI, with which only "Dis" of the button showed
         find(page, "uriField").text = "elm327://192.168.4.1:23?profile=raw&poll=0x0C"
         waitForPolish(column)
         compare(pastTheEdge(column, column, []).join("; "), "",
                 "nothing past the edge with a long URI")
 
-        // Connected, the status line names it too: the third phone run's
-        // page ran past the edge then (the mock's label stands in)
         find(page, "uriField").text =
             "mock://a-label-as-long-as-the-phone-runs-wifi-uri?profile=raw"
         press(page, "connectButton")
@@ -47,8 +36,6 @@ SettingsKit {
                 "nothing past the edge once connected")
     }
 
-    // A refusal's words break at spaces, never inside a word: a refused
-    // replay address wrapped mid-word on the phone
     function test_aRefusalWrapsAtWordsNotInThem() {
         const page = createPage()
         page.width = 320
@@ -56,7 +43,6 @@ SettingsKit {
         tryCompare(column, "width", 320 - 2 * Theme.pageMargin)
         const label = find(page, "errorLabel")
         label.visible = true
-        // A word of about 0.6 of the label's width: one fits, two don't
         label.text = "W"
         waitForPolish(column)
         const word = "W".repeat(Math.floor(label.width * 0.6 / label.contentWidth))
@@ -78,8 +64,6 @@ SettingsKit {
 
     Component { id: logSpyComponent; SignalSpy {} }
 
-    // On the tab-bar form the list ends with the Log, its summary the
-    // newest activity line; a tap asks Main for the Log page, no subpage
     function test_aLogRowOpensTheLogOnThePhone() {
         Theme.compact = true
         const page = createPage(true)
@@ -100,8 +84,6 @@ SettingsKit {
         compare(page.pageKey, "", "no subpage")
         verify(find(page, "settingsListPage").visible, "the list stays")
 
-        // The display's inset lines come after a connect and say nothing about
-        // the session, so the row keeps the connect
         const spy = createTemporaryObject(logSpyComponent, testCase,
                                           { target: Bridge, signalName: "logMessage" })
         Bridge.logEvent("Connected: mock://demo")
@@ -112,7 +94,6 @@ SettingsKit {
         compare(find(row(), "settingsRowSummary").text, "Connected: mock://demo", "the Display line doesn't take it")
     }
 
-    // Beside the sidebar, which lists the Log, the row isn't there
     function test_theLogRowIsHiddenBesideTheSidebar() {
         const page = createPage(true)
         verify(!Theme.compact, "the desktop form")
@@ -120,7 +101,6 @@ SettingsKit {
         compare(findChild(find(page, "settingsSideList"), "settingsRow_log"), null)
     }
 
-    // A refusal's words have the Log beside them
     function test_aRefusalOffersTheLog() {
         const page = createPage()
         logSpy.target = page
@@ -134,9 +114,6 @@ SettingsKit {
         compare(logSpy.count, 1, "the Log asked for")
     }
 
-    // A refusal quotes what core was given, and an adapter's reply: drawn as
-    // text, never as markup (an <img> in markup loads a file: URL's host with
-    // no interceptor asked), so a tag in the address shows as typed
     function test_aRefusalDrawsItsWordsAsPlainText() {
         const page = createPage()
         page.connectFromPart.requestConnect("mock://demo?diagnose=<b>x</b>")
@@ -146,8 +123,6 @@ SettingsKit {
         compare(label.textFormat, Text.PlainText)
     }
 
-    // The connect lists offer the addresses Connection offers, no others:
-    // both read the same rows, so the URI, the title and the kind agree
     function test_theConnectListsOfferConnectionsAddresses() {
         const page = createPage()
         page.j2534Devices = [{ vendorName: "Vendor X", architecture: "x64", dllPath: "C:/x.dll" }]
@@ -165,14 +140,12 @@ SettingsKit {
                 ["J2534 adapter", "Serial port", "CAN interface", "Bluetooth", "Bluetooth LE"])
     }
 
-    // A relay's refusal is in the Log, and its Show log finds it
     function test_aRelayRefusalIsInTheLog() {
         const page = createPage()
         const show = find(page, "errorShowLog")
         verify(!show.visible, "nothing refused yet")
         const spy = createTemporaryObject(logSpyComponent, testCase,
                                           { target: Bridge, signalName: "logMessage" })
-        // the relay button, with the relay refusing what the field holds
         find(page, "relayButton").clicked()
         const words = page.connectPart.errorLabel.text
         verify(words !== "", "the relay's own words")
@@ -199,8 +172,6 @@ SettingsKit {
         Relay.stop()
     }
 
-    // A URI isn't prose: no capital first letter, no predicted words
-    // ("Replay://" is a scheme core doesn't know)
     function test_theUriFieldTakesAUriNotProse() {
         const page = createPage()
         for (const name of ["uriField", "didField"]) {
@@ -210,8 +181,6 @@ SettingsKit {
         }
     }
 
-    // A phone (384 wide) opens on the list of pages, each row naming what
-    // its page holds now; a row opens its page, whose back arrow returns
     function test_thePagesOpenFromTheListAndGoBack_data() {
         return [
             { tag: "connection", title: "Connection", summary: "1 found · Default",
@@ -254,8 +223,6 @@ SettingsKit {
             verify(!find(page, name).visible, name + " gone again")
     }
 
-    // Density on a phone (qml.md): every page of Settings at 384 x 832,
-    // 100 %, has buttons and choice boxes a touch's size and nothing past 320 px
     function test_everyPageMeetsAPhonesDensity_data() {
         return [
             { tag: "list", key: "", obj: "settingsListPage" },
@@ -299,7 +266,6 @@ SettingsKit {
         compare(pastTheEdge(column, column, []).join("; "), "", "nothing past the column at 320")
     }
 
-    // 900 wide and more: the list at the left and Connection open beside it
     function test_aWidePageShowsTheListBesideConnection() {
         const page = createPage(true)
         verify(find(page, "settingsSideList").visible)
@@ -311,12 +277,9 @@ SettingsKit {
         verify(find(page, "settingsSideList").visible, "the list stays")
     }
 
-    // The side list's value reads whole at the default zoom: the Display row
-    // goes under its title on up to two lines, in a row that holds it, and elides nothing
     function test_theSideListsDisplayValueIsWhole() {
         const page = createPage(true)
         page.width = 1000
-        // A look changes the summary, which makes the rows again: find them each time
         const row = () => find(find(page, "settingsSideList"), "settingsRow_display")
         const summary = () => find(row(), "settingsRowSummary")
         compare(Theme.zoom, 1, "the default zoom")
@@ -332,10 +295,6 @@ SettingsKit {
         Theme.look = "dark"
     }
 
-    // The list keeps its 200 and the page beside it gets the rest: a layout
-    // fills its row by default, and the list once took the whole width and
-    // pushed the pages past the edge. Geometry, since the window is 200 px
-    // and a click would miss
     function test_theListLeavesThePageItsWidth() {
         const page = createPage(true)
         const list = find(page, "settingsSideList")
@@ -355,8 +314,6 @@ SettingsKit {
         }
     }
 
-    // The back key repeats the arrow where Qt delivers it; the form's back
-    // lands on Signals, not the list
     function test_theBackKeyPopsAPage() {
         const page = createPage(true)
         page.open("display")
@@ -373,9 +330,6 @@ SettingsKit {
         compare(page.pageKey, "signals")
     }
 
-    // Save lands on Signals with its note and an empty form; Edit opens the
-    // form filled; Add starts from an empty one, so a signal edited and
-    // backed out of is not replaced by the next Save
     function test_theFormPageSavesEditsAndStartsAfresh() {
         const page = createPage()
         press(page, "vehicleNew")
@@ -404,8 +358,6 @@ SettingsKit {
         compare(page.ownSignals.map(s => s.key).sort(), ["gear", "trans_temp"], "added, not replaced")
     }
 
-    // A recording's Replay puts its URI in the field, which is on
-    // Connection: a phone lands there, not on the list or another page
     function test_aReplayOnAPhoneLandsOnConnection() {
         const page = createPage(true)
         page.width = 384
@@ -416,8 +368,6 @@ SettingsKit {
         verify(find(page, "uriField").visible)
     }
 
-    // The Bluetooth permission is asked for when Connection is seen: not
-    // while Settings is hidden, wide or not, and not at launch
     function test_theBluetoothAskWaitsUntilConnectionIsSeen() {
         const page = createPage(true)
         page.visible = false
@@ -435,8 +385,6 @@ SettingsKit {
         compare(page.bluetoothAsks, before + 2, "Connection again: one ask")
     }
 
-    // A page open at a phone's width stays when the window widens past 900
-    // (the arrow goes: the list is beside it) and when it narrows again
     function test_aResizeKeepsThePageShown() {
         const page = createPage(true)
         page.width = 384
@@ -454,10 +402,6 @@ SettingsKit {
         verify(find(find(page, "settingsDisplayPage"), "settingsBack").visible)
     }
 
-    // The rows of a page's buttons, top to bottom, each in the order given:
-    // [[button, ...], ...]. A button is in a row when its height overlaps the
-    // row's by more than half of it, since buttons of other heights centered
-    // in one row have other tops (the fonts set the heights)
     function rowsOf(buttons, within) {
         const rows = []
         for (const b of buttons) {
@@ -475,8 +419,6 @@ SettingsKit {
         return rows.sort((p, q) => p.top - q.top).map(r => r.items)
     }
 
-    // rowsOf's rule: two heights centered in a row are one row, two stacked
-    // are two
     Component {
         id: rowOfTwoComponent
         Row {
@@ -507,11 +449,8 @@ SettingsKit {
         verify(two[0][0] === first && two[1][0] === second, "top first")
     }
 
-    // A phone's page scrolled: the title row stays at the top, its back
-    // arrow quiet at the left edge, and the content runs under it
     function test_theTitleRowStaysWhileThePageScrolls() {
         const page = createPage(true)
-        // Short, so the page scrolls past its title row whatever the fonts' heights
         page.width = 384
         page.height = 240
         page.open("connection")
@@ -534,12 +473,9 @@ SettingsKit {
         compare(page.pageKey, "", "the arrow goes back")
     }
 
-    // The list's values give way whole in a narrow row (a phone zoomed far
-    // in), instead of eliding to a few letters
     function test_theListsValuesGiveWayInANarrowRow() {
         const page = createPage(true)
         page.width = 384
-        // The phone's list, not the hidden side list's row of the same name
         const row = find(find(page, "settingsList"), "settingsRow_display")
         const summary = find(row, "settingsRowSummary")
         tryVerify(() => row.width >= 200, 2000, "a phone's row")
@@ -551,9 +487,6 @@ SettingsKit {
         tryVerify(() => summary.visible, 2000, "and comes back")
     }
 
-    // The Vehicle page's rows on a phone: the field on its own row, New,
-    // Duplicate and More sharing the next, and More's four quiet actions
-    // two to a row, so no row holds one button alone
     function test_theVehicleRowsNeverLeaveAButtonAlone() {
         const page = createPage(true)
         page.width = 384
@@ -582,7 +515,6 @@ SettingsKit {
         for (const b of more.concat(top[0]))
             verify(b.width >= 48 - 0.5, b.objectName + " is " + b.width + " wide")
 
-        // Wide, each row is one row
         page.width = 1000
         const moreRow = find(page, "vehicleMoreRow")
         tryVerify(() => moreRow.parent.width >= 560, 3000, "the section widens")
@@ -593,8 +525,6 @@ SettingsKit {
         compare(rowsOf([field].concat(top[0]), column).length, 1, "one row with the field")
     }
 
-    // Night's three modes share a row under their caption on a phone,
-    // instead of Scheduled wrapping alone under Off and On
     function test_theNightModesShareARowOnAPhone() {
         const page = createPage(true)
         page.width = 320
@@ -605,7 +535,6 @@ SettingsKit {
         const rows = rowsOf(modes, column)
         compare(rows.length, 1, "one row: "
                 + rows.map(r => r.map(b => b.objectName + " " + b.width + "@" + b.x).join("+")).join(" / "))
-        // Under the caption, which has the row above to itself
         const caption = modes[0].parent.parent.parent.children[0]
         compare(caption.text, "Night:")
         verify(modes[0].mapToItem(column, 0, 0).y >= caption.mapToItem(column, 0, caption.height).y - 0.5,
@@ -616,8 +545,6 @@ SettingsKit {
                "Scheduled ends inside the column")
     }
 
-    // The signal form names what each row of choices chooses, and Save is
-    // the form's one primary
     function test_theFormNamesItsChoicesAndSaveIsPrimary() {
         const page = createPage(true)
         press(page, "vehicleNew")
@@ -637,7 +564,6 @@ SettingsKit {
         verify(find(page, "formClear").quiet)
     }
 
-    // Connect... elsewhere opens what to connect to, at the page's top
     function test_showAdaptersOpensWhatToConnectTo() {
         const page = createPage(true)
         page.width = 384
@@ -649,8 +575,6 @@ SettingsKit {
         verify(!find(page, "vehicleNew").visible, "the other pages stay away")
     }
 
-    // The bridge doesn't record a replay; the switch keeps its setting
-    // for the next live session, and the line beside it says so
     function test_theRecordLineSaysAReplayIsntRecorded() {
         const page = createPage()
         const status = find(page, "recordStatus")
@@ -665,9 +589,6 @@ SettingsKit {
         verify(status.text !== "Replays aren't recorded", "nothing to say with Record off")
     }
 
-    // The presets start closed (five buttons would fill a phone's page),
-    // open on a tap of their row, and close again; the mock's is there
-    // for everyone, and j2534:// is offered where there are J2534 drivers
     function test_thePresetsStartClosedAndOpenOnATap() {
         const page = createPage()
         const adapter = find(page, "adapterSection")
@@ -691,9 +612,6 @@ SettingsKit {
         verify(!find(page, "preset_wifi_obdx").visible, "closed again")
     }
 
-    // Back from Android's settings the page reads the permission again,
-    // only while Connection is shown (the wiring to the app's state change
-    // itself is the phone run's)
     function test_theBluetoothAnswerIsReadAgainOnlyWhileConnectionIsShown() {
         const page = createPage(true)
         page.width = 384
@@ -707,7 +625,5 @@ SettingsKit {
         page.recheckBluetoothIfSeen()
         compare(page.bluetoothAsks, asks, "a read, never an ask")
     }
-
-    // ---- The vehicle's own signals (ADR-0051's form) ----
 
 }

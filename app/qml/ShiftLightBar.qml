@@ -1,16 +1,8 @@
-// File/layer: app/qml/ShiftLightBar.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.gauges, QmlTest.kinds, QmlTest.gauges;
-//          manual smoke: DashboardPage under mock://demo; LEDs fill
-//          green -> amber -> red through the band and flash at the shift
-//          point (the 2nd/3rd-gear limiter holds show it for 5 s)
 
 import QtQuick
 
 pragma ComponentBehavior: Bound
 
-// Motorsport shift-light strip driven by RPM. `from` is where the
-// first LED lights, `to` the shift point; at or past `to` every LED
-// flashes, each in its stage's color.
 GaugeBase {
     id: gauge
 
@@ -30,8 +22,6 @@ GaugeBase {
         onRunningChanged: gauge.flashOn = flasher.running
     }
 
-    // The gap gives way before the lights shrink below 6, so a one-column
-    // cell holds the strip; the lights shrink only past that
     readonly property real gap: Math.max(1, Math.min(ledSpacing, (width - count * 6) / Math.max(1, count - 1)))
     readonly property real led: Math.max(3, Math.min(height * 0.62,
         (width - (count - 1) * gap) / count))
@@ -55,7 +45,6 @@ GaugeBase {
                                            : Theme.gaugeDanger
                 readonly property bool lit: gauge.shiftNow ? gauge.flashOn
                                                            : gauge.fraction >= pos - 1e-6
-                // A lit light keeps its stage's color, flashing or not
                 readonly property color glow: hue
 
                 width: gauge.led; height: gauge.led
@@ -82,7 +71,6 @@ GaugeBase {
         }
     }
 
-    // A stale value's word, where the strip leaves room at its end
     Text {
         textFormat: Text.PlainText
         objectName: "gaugeNote"

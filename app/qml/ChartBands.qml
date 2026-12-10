@@ -1,16 +1,8 @@
-// File/layer: app/qml/ChartBands.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.chartlayout{,_panes} (test_qml)
-
-// A dense trace's strokes as polylines and min-max bands: the sample
-// pairs cut at outages, and the pieces a band is drawn as. ChartLayout's
-// layout reads them; they read nothing of it.
 
 pragma Singleton
 import QtQml
 
 QtObject {
-    // The sample pairs as polylines, broken wherever two samples are more
-    // than gapMs apart, so an outage isn't drawn as a ramp
     function segments(samples, gapMs, xOf, yOf) {
         const out = []
         let seg = []
@@ -26,18 +18,6 @@ QtObject {
         return out
     }
 
-    // A crowded segment as pieces: per column of w px, where its line
-    // enters and leaves, its lowest and highest y, how far it travels and
-    // how often it turns back (each piece of line cut at the column
-    // edges). Over a column and its neighbors, so a turn on a column edge
-    // counts too, the travel beyond the net change per turn is the size
-    // of a swing; past swing px the column swings. Calm columns join into
-    // a line through their entries and exits; swinging ones into a band,
-    // its top and bottom edges joined to the line on either side, so a
-    // lone spike keeps its peak. The columns start at phase px (0 if
-    // left out): the layout passes where time 0 falls, so a column covers
-    // the same stretch of time at every paint as the chart scrolls.
-    // [{ band: false, points: [{x, y}] }, { band: true, top, bottom }]
     function bandPieces(seg, w, swing, phase) {
         const off = phase || 0
         const colOf = x => Math.floor((x - off) / w)
@@ -122,14 +102,6 @@ QtObject {
         return pieces
     }
 
-    // A recording's columns as pieces (RecordingView.columns: each its
-    // lowest and highest, the reader's per-second summaries when zoomed
-    // out). cols are the columns with samples, in order: { c, x0, x1, top,
-    // bottom } in px. Two more than gapCols columns apart break the trace,
-    // as a gap does a live one. A column swings when its height beyond
-    // what its neighbors' lean explains (a ramp's column is as tall as its
-    // slope) is over swing px; swinging runs draw as a band, the rest as a
-    // line through each column's middle, joined end to end.
     function columnPieces(cols, gapCols, swing) {
         let pieces = []
         let start = 0
@@ -145,7 +117,6 @@ QtObject {
     function columnRunPieces(seg, swing) {
         const n = seg.length
         const mid = k => (seg[k].top + seg[k].bottom) / 2
-        // The lean: the line's slope a column across the neighbors it has
         const swings = seg.map((col, k) => {
             const a = Math.max(0, k - 1), b = Math.min(n - 1, k + 1)
             const lean = b > a ? Math.abs(mid(b) - mid(a)) / (b - a) : 0

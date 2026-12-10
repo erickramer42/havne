@@ -1,5 +1,3 @@
-// File/layer: app/qml/AlertBand.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.alertband, QmlTest.phone* (test_qml)
 
 pragma ComponentBehavior: Bound
 
@@ -8,29 +6,18 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import App
 
-// The highest alert ON, as a band in the page (ADR-0063): danger
-// above warning, then the newest firing; the others counted as "+N more".
-// An alert stays while ON and for at least floorMs from its firing, timed
-// on Theme.now. Only an alert that asks for a banner shows, and only while
-// a session judges it. The rows are read through the model's roles, never
-// a bridge map: each read of one makes a JS wrapper (the Qt 6.12 sweep).
 Rectangle {
     id: band
 
-    // The conditions, one row each (Bridge.conditionModel's roles); a test
-    // hands in a ListModel of the same roles
     property var conditions: Bridge.conditionModel
     readonly property int floorMs: 3000
 
-    // The band's rows, the shown one first: {key, name, level, value, unit,
-    // decimals, stale, staleSinceMs}
     property var rows: []
     readonly property var shownRow: rows.length > 0 ? rows[0] : null
     readonly property bool shown: shownRow !== null
     readonly property int more: Math.max(0, rows.length - 1)
     readonly property bool danger: shown && shownRow.level === "danger"
 
-    // When each key last fired, in Theme.now's ms
     property var firedAt: ({})
 
     function noteFiring(key) {
@@ -39,7 +26,6 @@ Rectangle {
     }
     function later() { Qt.callLater(band.recompute) }
 
-    // The value the condition was settled at (its last event), not the live one
     function valueText(r) {
         if (isNaN(r.value))
             return ""
@@ -97,8 +83,6 @@ Rectangle {
         required property string unit
         required property int decimals
         required property double staleSinceMs
-        // A firing, or a set attached while ON: one change can bring both
-        // live and state, in either order, so each looks at the other
         onFiredChanged: if (live && fired > 0) band.noteFiring(key)
         onStateChanged: if (live && state === "on") band.noteFiring(key)
         onLiveChanged: if (live && state === "on") band.noteFiring(key)

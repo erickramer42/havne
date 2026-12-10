@@ -1,23 +1,13 @@
-// File/layer: app/qml/DashEdits.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.dashboard{,_pages,_panel}, QmlTest.dashedit*, QmlTest.phone*,
-//          QmlTest.linkhealth, QmlTest.driveview{,_sheet,_platform} (test_qml); BENCH, Manual smoke
 
 import QtQuick
 
 pragma ComponentBehavior: Bound
-
-// The Dashboard's edits of a cell and of the pages, a part of DashboardPage
 
 Item {
     id: part
     required property DashboardPage host
     visible: false
 
-    // The cell's panel
-
-    // The selected cell's options, on `base` when given (a write already
-    // composed for the same step). A run of a stepped option on one cell
-    // is one undo step; a typed one never groups, since a field commits once
     function setOptions(changes, base) {
         const names = Object.keys(changes).sort()
         const key = names.every(n => part.host.historyPart.steppedOptions.indexOf(n) >= 0)
@@ -37,8 +27,6 @@ Item {
                     part.host.historyPart.stepOf("size/" + part.host.pageIndex + "/" + part.host.selected,
                            qsTr("resized %1").arg(part.host.cellName(part.host.selectedCell)), part.host.selected, part.host.selected))
     }
-    // Earlier, later, to the start and to the end: the cell's place in
-    // the order, which both forms' grids follow
     function moveTo(to) {
         const t = Math.max(0, Math.min(part.host.shownCells.length - 1, to))
         if (part.host.edit(DashboardEdit.moveCell(part.host.doc, part.host.pageIndex, part.host.selected, t),
@@ -58,8 +46,6 @@ Item {
         }
     }
 
-    // The pages' edits
-
     function addPage() {
         if (part.host.edit(DashboardEdit.addPage(part.host.doc, qsTr("Page %1").arg(part.host.pages.length + 1)),
                  part.host.historyPart.stepOf("", qsTr("added a page"), -1, -1, part.host.pages.length))) {
@@ -67,12 +53,10 @@ Item {
             askForPageName()
         }
     }
-    // The new page's name is the first thing to type: the Page row opens on it
     function askForPageName() {
         part.host.moreShown = true
         part.host.pageNameWanted()
     }
-    // The preset list (the "+" tab, Add page, Replace this page with...)
     function openPresets(mode) {
         part.host.commitTyping()
         part.host.confirmReset = false
@@ -81,9 +65,6 @@ Item {
         part.host.presetList = mode
         loadPluginPages()
     }
-    // The loaded plugins' pages of this form (ADR-0052),
-    // read when the list opens: [{ id, name, picked, pages: [{ index, name }] }],
-    // the picked vehicle's plugins first. Plain copies, never the bridge's maps
     property var pluginPageList: []
     function loadPluginPages() {
         const picked = {}
@@ -98,7 +79,6 @@ Item {
                 if (g.form !== part.host.form)
                     continue
                 const r = DashboardBook.importProblem(Bridge.pluginPageText(p.id, g.index), part.host.form, [])
-                // A refused text answers with the built-in page, so only a read one gives a name
                 if ((r.problem !== "" && r.problem !== "dropped") || r.doc.pages.length !== 1)
                     continue
                 pages.push({ index: g.index, name: r.doc.pages[0].name })
@@ -109,14 +89,10 @@ Item {
         }
         pluginPageList = out.filter(e => e.picked).concat(out.filter(e => !e.picked))
     }
-    // A plugin's page as the user's own copy after the shown page; one undo
-    // step. Whole whether or not the vehicle's picks have its signals: those
-    // gauges read not in profile, and the note counts them
     function addPluginPage(id, index) {
         const entry = pluginPageList.find(e => e.id === id)
         return addPluginPageText(entry ? entry.name : id, Bridge.pluginPageText(id, index))
     }
-    // The text is a plugin's page file's: one page, or nothing is added
     function addPluginPageText(plugin, text) {
         const r = DashboardBook.importProblem(text, part.host.form, [])
         part.host.presetList = ""
@@ -156,7 +132,6 @@ Item {
         part.host.presetList = ""
         addPage()
     }
-    // A preset as a new page after the shown one; one undo step
     function addPresetPage(key) {
         const page = DashboardBook.presetPage(key, part.host.formKey)
         part.host.presetList = ""
@@ -172,8 +147,6 @@ Item {
         askForPageName()
         return true
     }
-    // True when the shown page's gauges are one preset's: replacing them
-    // loses nothing a preset doesn't give back
     function shownPageIsPreset() {
         return DashboardBook.losesNothing(part.host.pages[part.host.pageIndex], part.host.formKey)
     }
@@ -212,7 +185,6 @@ Item {
     function renamePage(name) {
         part.host.edit(DashboardEdit.renamePage(part.host.doc, part.host.pageIndex, name), part.host.historyPart.stepOf("", qsTr("renamed the page"), -1, -1))
     }
-    // Another page takes this one's index, so nothing stays selected
     function removePage() {
         part.host.confirmRemovePage = false
         part.host.selected = -1

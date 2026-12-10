@@ -1,6 +1,3 @@
-// File/layer: app/qml/SettingsList.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.settings, QmlTest.phone* (test_qml)
-// The list of Settings' pages, each row with its summary on the right
 
 import QtQuick
 import QtQuick.Controls
@@ -8,17 +5,11 @@ import QtQuick.Layouts
 
 pragma ComponentBehavior: Bound
 
-// pages: [{ key, title, summary }]; current is the key shown (the wide
-// layout's selection, "" on a phone's list)
 ColumnLayout {
     id: list
     property var pages: []
     property string current: ""
-    // The Log row's summary: a line of its own, so a new one doesn't remake
-    // the rows `pages` makes (a press in flight, the focus)
     property string logSummary: ""
-    // True beside the pages, where the list is narrow: the value goes under
-    // the title, on up to two lines, so it reads whole
     property bool stacked: false
     signal chosen(string key)
     spacing: 0
@@ -48,8 +39,6 @@ ColumnLayout {
                     font.pixelSize: Theme.fontEmphasis
                     font.weight: Font.DemiBold
                 }
-                // The value gives way whole in a narrow row (a phone zoomed
-                // far in): a few letters of it say nothing
                 Label {
                     textFormat: Text.PlainText
                     objectName: "settingsRowSummary"

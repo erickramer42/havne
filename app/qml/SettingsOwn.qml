@@ -1,5 +1,3 @@
-// File/layer: app/qml/SettingsOwn.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.settings, QmlTest.settings_*  (test_qml)
 
 import QtQuick
 
@@ -15,15 +13,9 @@ Item {
     property string formProblem: ""
     property string formNote: ""
     property var readResult: null
-    // The key of the signal Edit filled the form with, "" for a new one:
-    // its Save replaces that signal, renamed or not, and ends the Edit
     property string editingKey: ""
-    // The vehicle a Read once was asked for: its reply shows only there
     property string readOnceFor: ""
 
-    // The form and the page's notes are the picked vehicle's: a pick,
-    // New, Duplicate or Forget starts them afresh, and a question asked
-    // about the last one goes with it
     readonly property string pickedId: host.pickedVehicle !== null ? host.pickedVehicle.id : ""
     onPickedIdChanged: {
         host.confirming = ""
@@ -34,12 +26,6 @@ Item {
         dropAnotherVehiclesProfile()
     }
 
-    // A plugin's profile in the field is one vehicle's pick: once another
-    // vehicle is picked (or none), the field reads Default, so a connect
-    // never decodes with the last vehicle's signals and remembers them as
-    // this one's. A vehicle with a connection of its own then sets the
-    // field (pickVehicle); a session's URI is left as it is until the
-    // session ends, and a session's start ends the VIN's offer
     onIdleChanged: {
         if (idle)
             dropAnotherVehiclesProfile()
@@ -96,8 +82,6 @@ Item {
         editingKey = ""
     }
 
-    // The adapter Read once asks on: the field's, when it names one, else
-    // the vehicle's last
     function readOnceAdapter() {
         const typed = host.connectPart.uriField.text.trim()
         if (/^(j2534|elm327|socketcan):\/\//i.test(typed))
@@ -125,15 +109,10 @@ Item {
                               : qsTr("Asked %1: %2").arg(r.request, r.words)
     }
 
-    // The loader's words without a line and column of a file the user
-    // never sees
     function formWords(words) {
         return String(words).replace(/^line \d+, column \d+: /, "")
     }
 
-    // doc as the vehicle's own variant: put in its place, or with none
-    // yet made a plugin of the user's own, picked for the vehicle. The
-    // loader's words when it refuses it. True when saved
     function saveOwn(doc, note) {
         const file = Object.assign({}, doc)
         delete file.notes   // the variant's written header line, not the file's
@@ -159,15 +138,10 @@ Item {
         return true
     }
 
-    // The name the own plugin is made under: "<label> signals"
     function ownName(label) {
         return qsTr("%1 signals").arg(String(label).trim())
     }
 
-    // The form's signal into the own variant, made with the first; the
-    // signal Edit filled the form with replaced under the key it has
-    // (SignalForm.keyFor), or a new one's of the same name. An Edit can't
-    // take another saved signal's name: the lists tell signals by name
     function saveDraft() {
         formNote = ""
         readResult = null
@@ -185,8 +159,6 @@ Item {
         const base = host.ownFile !== null ? host.ownFile
             : SignalForm.emptyFile(host.pickedVehicle.label, ownName(host.pickedVehicle.label))
         const module = SignalForm.moduleOf(f)
-        // One request ID to a module: a typed one that differs moves the
-        // module's other signals too, and the note names them
         const move = SignalForm.requestIdMove(base, signal, module, editingKey)
         const note = move === null ? qsTr("%1 saved in %2").arg(signal.name, base.name)
             : qsTr("%1 saved in %2; %3 asks on %4 for %5 too")
@@ -205,10 +177,6 @@ Item {
         }
     }
 
-    // A copy of the picked vehicle. Its own signals are copied into a
-    // plugin of its own, picked in the place of the original's, so each
-    // vehicle's own signals change apart; that plugin not made, the copy
-    // starts with none
     function duplicateVehicle() {
         const from = host.pickedVehicle
         const text = host.ownFile === null ? "" : (() => {
@@ -230,8 +198,6 @@ Item {
         changeVehicles(doc)
     }
 
-    // The last signal's removal takes the variant with it, once asked: it
-    // was written here and has no copy elsewhere
     function removeOwnSignal(key) {
         const doc = SignalForm.withoutSignal(host.ownFile, key)
         if (doc.signals.length > 0) {
@@ -241,8 +207,6 @@ Item {
         host.confirming = "removeOwn:" + host.ownPlace.plugin.sha256
     }
 
-    // Forget and Forget all: what the store holds as imported for the
-    // vehicles goes with them; the plugins stay
     function forgetVehicles(all) {
         const id = pickedId
         changeVehicles(all ? VehicleBook.forgetAll(host.vehicles) : VehicleBook.forget(host.vehicles))
@@ -253,9 +217,6 @@ Item {
         ++host.picksPart.storeRev
     }
 
-    // Picking fills the field with the vehicle's connection as a list
-    // would connect it, read back like typed text so the profile row and
-    // the DID field follow
     function pickVehicle(id) {
         host.confirming = ""
         vinPickNote = ""
@@ -264,25 +225,19 @@ Item {
             host.connectPart.uriField.text = host.connectFromPart.listConnectUri(host.pickedVehicle.uri)
     }
 
-    // A change of the list from the page's buttons: the field empties
-    // for the next label
     function changeVehicles(doc) {
         host.confirming = ""
         host.saveVehicles(doc)
         host.vehiclePickerPart.vehicleLabelField.text = ""
     }
 
-    // Live's ticks and unticks, the picked vehicle's from now on
     function rememberPlotting() {
         host.saveVehicles(VehicleBook.rememberPlotting(host.vehicles, Bridge.signalModel.plottedKeys(),
                                                   Bridge.signalModel.unplottedKeys()))
     }
 
-    // Said beside the vehicles while the car's VIN names a vehicle the
-    // user hasn't picked (VehicleBook.pickNote); "" once the user picks
     property string vinPickNote: ""
 
-    // The VIN settled which vehicle this is (ADR-0027)
     function recognizeVehicle() {
         if (!VehicleBook.isAdapterUri(Bridge.currentUri))
             return
@@ -297,10 +252,5 @@ Item {
         Bridge.logEvent(VehicleBook.logLine(r))
     }
 
-    // No session, and none starting or ending. Every control that chooses
-    // or starts a session is enabled by this one value, so none can be
-    // used during a multi-second vendor block: the bridge refuses a
-    // connect then anyway, but a device row or a preset would otherwise
-    // rewrite the grayed field under the connect in flight.
     readonly property bool idle: !Bridge.connected && !Bridge.connecting && !Bridge.disconnecting
 }

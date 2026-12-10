@@ -1,32 +1,19 @@
-// File/layer: app/qml/DigitalGauge.qml | Qt6 Quick + Shapes, UI layer
-// Testing: QML: QmlTest.kinds, QmlTest.gauges,
-//          QmlTest.dashboard{,_pages,_panel}, QmlTest.dashedit;
-//          manual smoke: DashboardPage under mock://demo
 
 import QtQuick
 import QtQuick.Shapes
 
 pragma ComponentBehavior: Bound
 
-// Numeric tile: label, big value, an ~8 s sparkline and the session's
-// min/max. For signals read as numbers (airflow, intake temp) rather
-// than positions. The value is never eased: digits show the sample.
 GaugeBase {
     id: gauge
 
     property string description: ""   // second line under the label
     readonly property int windowMs: 8000
-    // Whether the page holding this tile is on screen: a tile on another
-    // page reads nothing, and its trace is whole when it shows again
     property bool shown: true
-    // What the trace reads (Bridge.signalModel, a test's stand-in) and the
-    // def it reads, as SparkGauge's
     property var traceSource: null
     property int signalId: -1
-    // [ts, val, ...] oldest first, as read last
     property var samples: []
 
-    // A read every 100 ms (the bridge's tick) while shown
     Timer {
         objectName: "traceReader"
         interval: 100
@@ -44,12 +31,9 @@ GaugeBase {
     onSignalIdChanged: samples = []
 
     readonly property bool roomy: height >= 160
-    // Too short for the trace and the footer: the label and the value alone
     readonly property bool brief: height < 84
     readonly property color levelColor: gauge.valueColor
 
-    // The trace's pieces for a box, newest sample on the right edge, scaled
-    // to the window's own low and high
     function tracePoints(w, h) {
         const e = traceExtent(samples)
         return tracePieces(samples, windowMs, w, h, e.lo, e.hi)
@@ -100,10 +84,7 @@ GaugeBase {
             font.features: Theme.valueFeatures
             color: gauge.levelColor
         }
-        // Past dangerFrom or at a danger alert, beside the value
         DangerMark {
-            // A danger zone keeps the slot, so the readout never moves as the mark
-            // appears; a danger alert on a gauge with none opens it (dangerSlot)
             visible: gauge.dangerSlot
             opacity: gauge.showsDanger ? 1 : 0
             size: Math.max(14, readout.font.pixelSize * 0.55)
@@ -120,7 +101,6 @@ GaugeBase {
             color: Theme.textDim
         }
     }
-    // Vertical slot the readout centers in
     Item {
         id: valueBand
         anchors { left: parent.left; right: parent.right; top: heading.bottom
@@ -153,8 +133,6 @@ GaugeBase {
             PathMultiline { paths: trace.points }
         }
     }
-    // Beside the value on a card too short for a trace; else in the trace's
-    // place, or after the holds while a stale value keeps its trace
     Text {
         textFormat: Text.PlainText
         objectName: "gaugeNote"
@@ -179,8 +157,6 @@ GaugeBase {
         visible: !gauge.brief
         anchors { left: parent.left; bottom: parent.bottom }
         spacing: 14
-        // Two fixed items: a Repeater over the holds would rebuild both at
-        // each new low or peak
         component Hold: Text {
             textFormat: Text.PlainText
             required property string tag

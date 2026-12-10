@@ -1,5 +1,3 @@
-// File/layer: app/qml/RecordingExportPanel.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.recordings*, QmlTest.phone* (test_qml)
 
 import QtCore
 import QtQuick
@@ -10,26 +8,17 @@ import App
 
 pragma ComponentBehavior: Bound
 
-// The viewer's Export (ADR-0056): the whole recording as a
-// CSV, wide or long, pcapng or a folder copy, scrubbed by core unless Raw is
-// ticked in Developer mode. The wide CSV's row interval is chosen with the
-// file's exact size beside each choice. While it writes, Cancel stands in
-// Save as...'s place. The row interval is kept between runs; everything
-// else starts over at each open.
 ColumnLayout {
     id: panel
     spacing: Theme.spacing
 
-    // The opened recording
     required property RecordingView view
-    // The viewer's ticked number signals, by name in the recording's order
     property var plottedNames: []
     signal closeRequested()
 
     property bool active: false
     property string format: "csv"
     property bool longLayout: false
-    // "own": core's rule (the focus line, else every number signal)
     property string columnChoice: "own"
     property bool raw: false
     property bool hasValues: true
@@ -49,10 +38,8 @@ ColumnLayout {
 
     readonly property bool wideCsv: format === "csv" && !longLayout
     readonly property bool rawOn: Theme.developerMode && raw
-    // A decoded view's names aren't the recording's own columns
     readonly property bool plottedOffered: view.decodedWith === "" && plottedNames.length > 0
     readonly property bool usePlotted: columnChoice === "plotted" && plottedOffered
-    // A typed interval as havne-cli's --rows takes it; -1 for none
     readonly property int customMs: {
         const t = customText.trim()
         if (!/^[0-9]+$/.test(t))
@@ -76,14 +63,12 @@ ColumnLayout {
         if (usePlotted)
             newColumns()
     }
-    // Other columns: every interval's size goes until the new ones come
     function newColumns() {
         exporter.dropEstimate()   // a sizing for the old columns must not answer
         sizes = []
         sizeTimer.restart()
     }
 
-    // The panel as it opens
     function begin() {
         hasValues = exporter.holdsValues(view.folder)
         format = hasValues ? "csv" : view.hasFrames ? "pcapng" : "folder"
@@ -117,7 +102,6 @@ ColumnLayout {
         exporter.estimate(view.folder, asked, Bridge.unitSystem, columnNames())
     }
 
-    // The row count and the size in one locale's format
     property var numberLocale: Qt.locale()
     function bytesText(n) {
         const one = x => Number(x).toLocaleString(numberLocale, 'f', 1)
@@ -129,10 +113,6 @@ ColumnLayout {
             return qsTr("%1 MB").arg(one(n / 1000000))
         return qsTr("%1 GB").arg(one(n / 1000000000))
     }
-    // "18,402 rows, 1.2 MB" for an interval; "" for none known; an
-    // interval that gives no fewer rows than every sweep (the recording is
-    // slower than it) says so, not a size that looks like a saving; with
-    // no row at all there is no rate to be slower than
     function sizeOf(ms) {
         if (ms < 0)
             return ""
@@ -151,7 +131,6 @@ ColumnLayout {
         return exporter.fileStem(view.folder) + (format === "pcapng" ? ".pcapng" : ".csv")
     }
 
-    // Asks where, as Save report does
     function go() {
         note = ""
         failed = false
@@ -163,8 +142,6 @@ ColumnLayout {
         saveDialog.open()
     }
 
-    // The export to the file picked, or for a folder copy into the folder
-    // picked; finished() follows, false when none started
     function exportTo(url) {
         const started = exporter.start({
             folder: view.folder,
@@ -224,7 +201,6 @@ ColumnLayout {
         onAccepted: panel.exportTo(folderDialog.selectedFolder)
     }
 
-    // A choice of the row interval with its file's size
     component IntervalRow: AbstractButton {
         id: intervalRow
         property string size: ""
@@ -269,7 +245,6 @@ ColumnLayout {
         text: qsTr("Export the whole recording")
     }
 
-    // At the top, so the action and what it did stay on a phone's first screen
     RowLayout {
         Layout.fillWidth: true
         spacing: Theme.spacing
@@ -446,7 +421,6 @@ ColumnLayout {
         }
     }
 
-    // The columns: the log's own, or the signals ticked in the viewer
     Label {
         textFormat: Text.PlainText
         objectName: "exportColumnsLabel"

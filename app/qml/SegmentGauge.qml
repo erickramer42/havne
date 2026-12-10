@@ -1,39 +1,21 @@
-// File/layer: app/qml/SegmentGauge.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.kinds, QmlTest.gauges, QmlTest.dashboard{,_pages,_panel},
-//          QmlTest.dashedit
 
 import QtQuick
 
 pragma ComponentBehavior: Bound
 
-// A tachometer's cells (ADR-0057): `cells` Rectangles in a row
-// along a rising curve, each taller than the one before, lit up to the
-// value. A card too narrow for them draws as many as fit at a pitch of
-// 3 px plus the gap (`drawn`), so a 64-cell option on a phone's narrow card
-// shows fewer, wider cells and never a collapsed row. The cell's color is
-// its zone's (warm, then danger past dangerFrom, the danger cells outlined
-// like the bar's), the leading cell fades in as the value reaches it, and a
-// held peak is a notch over its cell. Static items built for a size; per
-// frame only the opacities change.
 GaugeBase {
     id: gauge
 
-    // How many cells (2 to 64), and the curve's steepness: 0 gives cells
-    // of one height, 1 a straight rise, more a curve that climbs late
     property int cells: 24
     property real rise: 1.6
 
     readonly property int count: Math.max(2, Math.min(64, Math.round(cells)))
     readonly property real curve: Math.max(0, Math.min(4, rise))
     readonly property real cellGap: width > 240 ? 3 : 2
-    // The cells that fit at a pitch of at least 3 px
     readonly property int drawn: Math.max(2, Math.min(count,
         Math.floor((field.width + cellGap) / (cellGap + 3))))
-    // The room above the tallest cell, for the peak's notch
     readonly property real headroom: 7
 
-    // A cell's height as a fraction of the cells' room: 0.2 for the first,
-    // 1 for the last
     function heightOf(i) {
         return 0.2 + 0.8 * (curve === 0 ? 1 : Math.pow(i / (drawn - 1), curve))
     }
@@ -89,8 +71,6 @@ GaugeBase {
             font.features: Theme.valueFeatures
             color: gauge.valueColor
         }
-        // Past dangerFrom or at a danger alert, beside the value; a danger zone
-        // keeps its slot
         DangerMark {
             visible: gauge.dangerSlot
             opacity: gauge.showsDanger ? 1 : 0
@@ -144,7 +124,6 @@ GaugeBase {
             }
         }
 
-        // The held peak: a notch over the cell it reached
         Rectangle {
             objectName: "peakNotch"
             readonly property int at: isNaN(gauge.peakValue) ? 0
@@ -156,7 +135,6 @@ GaugeBase {
             radius: 1
             x: at * (width + gauge.cellGap)
             y: field.height - (field.height - gauge.headroom) * gauge.heightOf(at) - 6
-            // The tick color, which no zone's cell shares
             color: Theme.gaugeTick
         }
     }

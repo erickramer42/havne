@@ -1,17 +1,12 @@
-// File/layer: app/qml/RecordingKeys.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.recordings*, QmlTest.phone* (test_qml)
 
 import QtQuick
 
 pragma ComponentBehavior: Bound
 
-// The Recordings page's keys: F, the arrows, Home, End and B, a part of RecordingsPage
-
 Item {
     id: root
     required property RecordingsPage host
     visible: false
-    // F on a keyboard; a text field takes its own letters first
     Shortcut {
         sequence: "F"
         enabled: root.host.visible && root.host.recording.state === RecordingView.Open && !Theme.mobile

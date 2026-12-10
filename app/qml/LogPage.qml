@@ -1,6 +1,3 @@
-// File/layer: app/qml/LogPage.qml | Qt Quick, UI layer
-// Testing: BRIDGE: BridgeTest (test_bridge); QML: QmlTest.log,
-//          QmlTest.linkhealth, QmlTest.phone* (test_qml); Manual smoke
 
 pragma ComponentBehavior: Bound
 
@@ -11,31 +8,23 @@ import QtQuick.Layouts
 
 Pane {
     id: page
-    // Buttons and segments reach a phone's touch size; the buttons read it up their parents
     readonly property real touchMin: Theme.touchTarget
     padding: Theme.pageMargin
     background: Rectangle { color: Theme.bg }
 
-    // The page shows the activity log, or the raw frame table instead
     property string view: "activity"
     readonly property bool showingFrames: view === "frames"
     readonly property int maxLogLines: 200
 
-    // The tab-bar form's back arrow, where no tab is marked while the Log
-    // shows; Main says where it leads
     property bool backShown: false
     property string backName: qsTr("Back")
     signal backRequested
 
-    // The Frames view's table (framefilter.h)
-    // By ID instead of the frames; the filter's panel open
     property bool byId: false
     property bool filterOpen: false
-    // Export CSV's last answer: the counts, or why nothing was written
     property string exportNote: ""
     property bool exportFailed: false
 
-    // The filter's fields to the model (FrameFilterPanel)
     function applyFilter() { filterPanel.apply() }
 
     function showById() {
@@ -43,29 +32,16 @@ Pane {
         Bridge.frameIds.refresh()
     }
 
-    // A By ID row tapped: the table of that ID's frames alone
     function showIdFrames(id, extended) {
         filterPanel.showId(id, extended)
         page.filterOpen = true
         page.byId = false
     }
 
-    // Frames a second, as the By ID view shows them
     function rateText(rate) { return idTable.rateText(rate) }
 
-    // Each line is stamped with local time in the surrogate session
-    // log's format (HH:MM:SS.mmm), so the two line up, and a disconnect
-    // or a recovery can be timed from here.
     function appendLog(message) {
         activityLog.append(Qt.formatTime(new Date(), "hh:mm:ss.zzz") + "  " + message)
-        // Bound the log: QML TextArea.append keeps growing otherwise.
-        // Removes whole oldest LINES (split on "\n"), not visual rows.
-        // lineCount counts wrapped rows, so a single long wrapped
-        // message can exceed maxLogLines while the text has no newline
-        // at all; indexOf("\n") then returns -1, and remove(0, 0) would
-        // remove nothing and spin forever. The guard breaks the loop
-        // instead: such a message stays until a newline-bearing line can
-        // be trimmed.
         while (activityLog.lineCount > page.maxLogLines) {
             const nl = activityLog.text.indexOf("\n")
             if (nl < 0)
@@ -80,20 +56,15 @@ Pane {
         function onLogMessage(message) { page.appendLog(message) }
     }
 
-    // The activity at its newest line: where Show log and Settings' Log row
-    // land, the Frames view included
     function showActivityEnd() {
         page.view = "activity"
         activityLog.cursorPosition = activityLog.length
-        // The cursor is already there after a line, so it may not scroll
         Qt.callLater(() => {
             const flick = activityScroll.contentItem
             flick.contentY = Math.max(0, flick.contentHeight - flick.height)
         })
     }
 
-    // The Frames view's selected rows to the clipboard, a header line
-    // first and one tab-separated line each (FrameListModel::selectedText)
     function copySelectedFrames() {
         clipboardBuffer.text = Bridge.model.selectedText()
         clipboardBuffer.selectAll()
@@ -101,8 +72,6 @@ Pane {
         clipboardBuffer.text = ""
     }
 
-    // Export CSV (SessionBridge::exportFrames): the frames held, scrubbed
-    // by core, then those the filter shows, to the file the user chose
     function exportFramesTo(url) {
         const r = Bridge.exportFrames(url)
         exportFailed = !r.ok
@@ -122,7 +91,6 @@ Pane {
             Layout.fillWidth: true
             spacing: 10
 
-            // Quiet, at the left edge, as Settings' subpages have it
             ThemedButton {
                 objectName: "logBack"
                 visible: page.backShown
@@ -137,8 +105,6 @@ Pane {
             PageHeader {
                 title: qsTr("Activity")
 
-                // Beside the title, so it stays put when the buttons on the
-                // right change with the view; on the tab-bar form a row of its own
                 RowLayout {
                     id: wideSwitchSlot
                     visible: !Theme.compact
@@ -147,8 +113,6 @@ Pane {
 
                 Item { Layout.fillWidth: true }
 
-                // The whole activity log to the clipboard: a phone can't
-                // select it
                 ThemedButton {
                     objectName: "copyLog"
                     visible: !page.showingFrames
@@ -163,8 +127,6 @@ Pane {
             }
         }
 
-        // The Activity | Frames switch: under the title row on the tab-bar form,
-        // where the arrow, the title, the switch and Copy don't fit 320 px
         RowLayout {
             id: narrowSwitchSlot
             visible: Theme.compact
@@ -190,8 +152,6 @@ Pane {
             }
         }
 
-        // QML has no clipboard of its own: the rows go through a text
-        // field that never shows
         TextEdit {
             id: clipboardBuffer
             visible: false
@@ -204,8 +164,6 @@ Pane {
             onActivated: page.copySelectedFrames()
         }
 
-        // The activity log: every connect, link change, ECU and
-        // session line the bridge logs
         ScrollView {
             id: activityScroll
             objectName: "activityView"
@@ -217,8 +175,6 @@ Pane {
                 id: activityLog
                 objectName: "activityLog"
                 readOnly: true
-                // Prose lines: they wrap at words, in the text face (hex
-                // and raw frames are the frame table's, in mono)
                 wrapMode: TextArea.WordWrap
                 font.pixelSize: Theme.fontCaption
                 color: Theme.text
@@ -230,7 +186,6 @@ Pane {
             }
         }
 
-        // The raw frames
         ColumnLayout {
             objectName: "frameView"
             visible: page.showingFrames
@@ -238,19 +193,12 @@ Pane {
             Layout.fillHeight: true
             spacing: Theme.spacing
 
-            // Pause and Clear; while rows are selected, the selection
-            // bar in their place (Copy and Select none take no room until
-            // they're of use). A Flow, so on a phone's width they wrap
-            // rather than lay the page out past its edge
             Flow {
                 objectName: "frameTools"
                 visible: Bridge.model.selectedCount === 0
                 Layout.fillWidth: true
                 spacing: Theme.spacing
 
-                // Holds the table still so rows can be read. Frames that
-                // arrive while paused are counted but not logged; decoding,
-                // Live and the Dashboard carry on.
                 ThemedButton {
                     objectName: "pauseFrames"
                     text: Bridge.logPaused ? qsTr("Resume") : qsTr("Pause")
@@ -265,8 +213,6 @@ Pane {
                     enabled: Bridge.frameCount > 0
                     onClicked: Bridge.clearFrames()
                 }
-                // A file to share: core leaves identification out
-                // (ADR-0054), unlike Copy, which is the user's own pick
                 ThemedButton {
                     objectName: "exportFrames"
                     text: qsTr("Export CSV")
@@ -312,8 +258,6 @@ Pane {
                     color: Theme.textDim
                     font.pixelSize: Theme.fontCaption
                 }
-                // The selected rows to the clipboard, as they are: the
-                // user's own pick
                 ThemedButton {
                     objectName: "copyFrames"
                     enabled: Bridge.model.selectedCount > 0
@@ -328,7 +272,6 @@ Pane {
                 }
             }
 
-            // The table's view, and the filter
             Flow {
                 Layout.fillWidth: true
                 spacing: Theme.spacing
@@ -360,21 +303,16 @@ Pane {
                 }
             }
 
-            // The filter: the columns a bus is read by
             FrameFilterPanel {
                 id: filterPanel
                 visible: page.filterOpen
                 frames: Bridge.model
             }
 
-            // Status and bridge counters, wrapping on a phone
             Flow {
                 Layout.fillWidth: true
                 spacing: Theme.spacing
 
-                // Paused, the table alone holds still: what a new frame
-                // still reaches is said, so a pause never reads as frames
-                // lost from the recording, nor kept when nothing records
                 Label {
                     textFormat: Text.PlainText
                     objectName: "frameStatus"
@@ -394,7 +332,6 @@ Pane {
                     font.pixelSize: Theme.fontCaption
                 }
 
-                // What the filter leaves of the table
                 Label {
                     textFormat: Text.PlainText
                     objectName: "filterStatus"
@@ -416,8 +353,6 @@ Pane {
                     visible: Bridge.droppedFrames > 0
                 }
 
-                // Frames that came after the adapter lost some (its buffer
-                // overflowed), as against the ones dropped above
                 Label {
                     textFormat: Text.PlainText
                     width: Math.min(implicitWidth, parent.width)
@@ -430,9 +365,6 @@ Pane {
                     visible: Bridge.overflowFrames > 0
                 }
 
-                // Bridge diagnostics: frames delivered to the GUI thread (one
-                // queued call each, ADR-0005's per-frame baseline) and the
-                // coalesced signal batches. Left out at phone width.
                 Label {
                     textFormat: Text.PlainText
                     text: qsTr("notify %1 · batch %2")
@@ -445,7 +377,6 @@ Pane {
 
             }
 
-            // Frame table
             FrameTable {
                 visible: !page.byId
                 frames: Bridge.model          // the bridge's FrameListModel
@@ -454,8 +385,6 @@ Pane {
                          : Bridge.model.heldCount > 0 ? qsTr("No frame the filter shows")
                          : Bridge.logPaused ? qsTr("Paused")
                          : qsTr("Waiting for frames…")
-                // A tap selects the row or lets it go; a shift-click
-                // selects from the last row tapped to this one
                 onRowClicked: (index, modifiers, timestampUs) => {
                     if (modifiers & Qt.ShiftModifier)
                         Bridge.model.selectThrough(index)
@@ -464,7 +393,6 @@ Pane {
                 }
             }
 
-            // By ID: one row per ID over the frames the table shows
             FrameIdList {
                 id: idTable
                 visible: page.byId

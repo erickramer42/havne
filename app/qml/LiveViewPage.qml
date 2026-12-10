@@ -1,25 +1,17 @@
-// File/layer: app/qml/LiveViewPage.qml | Qt6 Quick, UI layer
-// Testing: BRIDGE: test_bridge; QML: QmlTest.liveview{,_pause}, QmlTest.linkhealth,
-//          QmlTest.chartlayout{,_panes}, QmlTest.phone* (test_qml); Manual smoke
 
 import QtCore
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// Lexical id scoping: lets the delegate reference signalList (outer id)
-// statically and is required for the required-property delegate pattern.
 pragma ComponentBehavior: Bound
 
 Page {
     id: root
     background: Rectangle { color: Theme.bg }
 
-    // Settings owns connecting; Main opens it
     signal connectRequested()
 
-    // The strip chart's time window, in seconds: one of chartWindows,
-    // kept between runs. The bridge keeps 120 s of history per signal
     readonly property var chartWindows: [10, 30, 60, 120]
     readonly property int chartWindowS: chartWindows.includes(liveSettings.chartWindowS)
                                         ? liveSettings.chartWindowS : 30
@@ -29,9 +21,6 @@ Page {
         chart.held = null
         chart.requestPaint()
     }
-    // One window along: direction > 0 a longer one, < 0 a shorter one,
-    // stopping at either end. A pinch and the wheel step through them,
-    // since Live's chart always ends at now
     function stepWindow(direction) {
         const i = chartWindows.indexOf(chartWindowS)
         const next = Math.max(0, Math.min(chartWindows.length - 1, i + (direction > 0 ? 1 : -1)))
@@ -41,18 +30,10 @@ Page {
         id: liveSettings
         category: "live"
         property int chartWindowS: 30
-        // The splitter's place: the list's share of the page's height,
-        // or -1 for the list sized to its rows (the default)
         property real listShare: -1
-        // The first pause's hint has shown
         property bool pauseHintSeen: false
     }
 
-    // The chart maximized: it takes the page but for the link banner and
-    // the window row. Kept apart for a short layout (a phone on its side,
-    // where it starts maximized) and a tall one, so turning the phone
-    // never undoes a choice made the other way up. Not kept between runs
-    // The splitter's share, as the page's own
     property alias listShare: liveSettings.listShare
     property bool maximizedTall: false
     property bool maximizedShort: true
@@ -63,16 +44,12 @@ Page {
         else
             maximizedTall = !maximizedTall
     }
-    // F on a keyboard; a text field takes its own letters first
     Shortcut {
         sequence: "F"
         enabled: root.visible && !Theme.mobile
         onActivated: root.toggleMaximized()
     }
 
-    // The pause (L2): the plotted signals' history as it stood, kept in the
-    // page, so the chart holds still while the rows and the session go on.
-    // Its times are ms before the pause's newest sample, which is 0
     property var snapshot: null
     readonly property bool paused: snapshot !== null
     property double snapshotEndMs: 0     // the newest sample's session time
@@ -81,10 +58,7 @@ Page {
     property double cursorMs: NaN        // the tapped time, NaN for none
     property double pausedAt: 0          // Date.now() at the pause, for its age
     property double clockNow: 0
-    // This pause shows the hint: the first pause of all, once
     property bool hintShown: false
-    // Start log is offered while a session runs that no recorder holds: not
-    // under Record sessions, not for a replay
     readonly property bool startLogOffered: !(Bridge.recordingActive
         || Bridge.currentUri.toLowerCase().startsWith("replay://"))
 
@@ -116,14 +90,12 @@ Page {
         clockNow = pausedAt
         hintShown = startLogOffered && !liveSettings.pauseHintSeen
         if (hintShown) {
-            // Stored at once, not on the store's timer: a page made next reads it
             liveSettings.pauseHintSeen = true
             liveSettings.setValue("pauseHintSeen", true)
         }
         snapshot = kept
         chart.requestPaint()
     }
-    // Follows now again, the snapshot dropped
     function resume() {
         if (!paused)
             return
@@ -134,8 +106,6 @@ Page {
         chart.held = null
         chart.requestPaint()
     }
-    // The view's end, kept so the window stays inside the snapshot (or
-    // starts at its start, when it's shorter) and never past the pause
     function clampedEnd(end) {
         const least = Math.min(0, snapshotStartMs + chartWindowS * 1000)
         return Math.max(least, Math.min(0, end))
@@ -147,7 +117,6 @@ Page {
     function plotWidth() {
         return chart.drawn ? chart.drawn.plotW : Math.max(1, chart.shownW)
     }
-    // The paused view's time at x in chartFrame's coordinates
     function timeAt(x) {
         const w = chartWindowS * 1000
         const t = viewEndMs - w + (x - chart.x) / Math.max(1, plotWidth() - 1) * w
@@ -157,13 +126,9 @@ Page {
         cursorMs = t
         chart.requestPaint()
     }
-    // The sample nearest the cursor, as an index into samples; -1 without a
-    // cursor or a sample within staleMs of it
     function cursorSample(samples) {
         if (isNaN(cursorMs))
             return -1
-        // The samples are in time order: the nearest is beside the first
-        // one at or after the cursor (the earlier of two equally near)
         let lo = 0, hi = samples.length >> 1
         while (lo < hi) {
             const mid = (lo + hi) >> 1
@@ -176,12 +141,9 @@ Page {
             best = lo * 2
         return best >= 0 && Math.abs(samples[best] - cursorMs) <= staleMs ? best : -1
     }
-    // The snapshot's samples in view, thinned to each column's lowest,
-    // highest and newest, as chartData() thins the live window
     function pausedSeries(widthPx) {
         const w = chartWindowS * 1000
         const t1 = viewEndMs, t0 = t1 - w
-        // Columns counted from time 0, as chartData's slices, so a pan keeps them
         const colMs = w / Math.max(1, widthPx)
         const out = []
         for (const s of snapshot) {
@@ -193,7 +155,6 @@ Page {
                 for (const i of keep.sort((a, b) => a - b))
                     picked.push(sp[i], sp[i + 1])
             }
-            // Samples are in time order: start at the first one in view
             let first = 0, end = sp.length >> 1
             while (first < end) {
                 const mid = (first + end) >> 1
@@ -227,8 +188,6 @@ Page {
         }
         return out
     }
-    // The cursor over the paused chart: a line, and a dot on each trace at
-    // the sample its label reads
     function cursorMarks(ctx, l) {
         const w = chartWindowS * 1000
         const xOf = t => (t - (viewEndMs - w)) / w * (l.plotW - 1)
@@ -273,10 +232,6 @@ Page {
         running: root.paused && root.visible
         onTriggered: root.clockNow = Date.now()
     }
-    // Space on a keyboard pauses and resumes; a text field takes it first,
-    // and a focused button or check box keeps it for itself (a button is
-    // told by its `checkable`: neither `instanceof` nor `as` match the
-    // style's own button types)
     Shortcut {
         sequence: "Space"
         enabled: root.visible && !Theme.mobile
@@ -284,8 +239,6 @@ Page {
                       && typeof root.Window.activeFocusItem.checkable === "boolean")
         onActivated: root.paused ? root.resume() : root.pause()
     }
-    // The snapshot goes with what it was taken of: the session, its signal
-    // set, the units it was converted to, and the page
     onVisibleChanged: if (!visible) resume()
     Connections {
         target: Bridge
@@ -317,16 +270,10 @@ Page {
     }
 
     readonly property int rowHeight: Theme.rowHeight
-    // The strip chart's least height; the list gives up rows before the
-    // chart goes below it
     readonly property int chartMinHeight: 120
 
-    // Theme.staleMs: a row that old dims, and the chart breaks its trace
-    // across the gap instead of drawing a ramp
     readonly property int staleMs: Theme.staleMs
 
-    // Bridge.alertLevels copied once per change, by def id: a bridge map read
-    // in each row's binding makes a JS wrapper per read (the Qt 6.12 sweep)
     property var alertLevels: {
         const levels = Bridge.alertLevels, copy = {}
         for (const id in levels)
@@ -334,19 +281,11 @@ Page {
         return copy
     }
 
-    // A trace's range is at least this many displayed digits, so a step
-    // of one or two (fuel level between 71 % and 73 %, the charging
-    // voltage within 0.4 V) doesn't fill the plot's height
     readonly property int minSpanUnits: 20
 
-    // Trace styles, keyed by model row (chartData's `row`), so a row's
-    // swatch matches its trace and styles hold when another signal is
-    // unsubscribed (Theme.seriesColor and Theme.seriesDash)
     function seriesColor(row) { return Theme.seriesColor(row) }
     function seriesDash(row) { return Theme.seriesDash(row) }
 
-    // Value plus unit at the signal's decimal places (core's
-    // decimal_places), formatted the way the Dashboard's gauges are
     function statusText() {
         if (root.paused) return root.pausedText()
         if (Bridge.connecting) return qsTr("Connecting…")
@@ -354,11 +293,7 @@ Page {
         if (!Bridge.connected) return qsTr("Connect a session to read live values")
         if (Bridge.liveSignalModel.shownCount === 0)
             return qsTr("This profile decodes no signals; its frames are on the Activity page")
-        // Refusals past an ECU's report list leave their rows blank: say
-        // how many, since the rows can't
         const unnamed = Bridge.refusedUnnamed !== "" ? " · " + Bridge.refusedUnnamed : ""
-        // The ticked signals, text rows among them, are what a log records:
-        // said while it runs, and where Start log is offered
         if (Bridge.logActive)
             return (Bridge.signalModel.tickedCount === 1 ? qsTr("Logging the 1 ticked signal")
                     : qsTr("Logging the %1 ticked signals").arg(Bridge.signalModel.tickedCount)) + unnamed
@@ -371,7 +306,6 @@ Page {
                        .arg(signalList.count).arg(Bridge.liveSignalModel.shownCount)
                        .arg(Bridge.signalModel.subscribedCount) + unnamed
                        + (Theme.compact ? "" : logNote)   // the phone's line is one line: the count first
-        // The 10 Hz clause is a desktop fact; a phone's line keeps the count
         if (Theme.compact)
             return qsTr("%1 of %2 plotted")
                        .arg(Bridge.signalModel.subscribedCount).arg(Bridge.liveSignalModel.shownCount) + unnamed + logNote
@@ -379,18 +313,13 @@ Page {
                    .arg(Bridge.signalModel.subscribedCount).arg(Bridge.liveSignalModel.shownCount) + unnamed + logNote
     }
 
-    // The link-health banner's message. Unknown states read as degraded,
-    // as Theme.linkColor and Theme.linkLabel treat them.
     function bannerText(state, episodes, errorCode) {
         switch (state) {
-        // Ignition off reads as quiet on a bus that still acknowledges
-        // (the first vehicle's did), so the hint goes here too
         case "quiet":    return qsTr("Vehicle not responding: quiet bus; check the ignition")
         case "refused":  return qsTr("Nothing left to read: the vehicle refused every request")
         case "requests": return qsTr("Requests failing: check the vehicle connection and ignition")
         case "fault":    return episodes === 1 ? qsTr("Adapter fault: 1 episode, retrying with backoff")
                                                : qsTr("Adapter fault: %1 episodes, retrying with backoff").arg(episodes)
-        // A replay's file changed under it (ADR-0023): nothing more will come
         case "stopped":  return qsTr("Replay stopped: the recording changed after it was opened")
         default:         return qsTr("Link degraded (error %1)").arg(errorCode)
         }
@@ -413,11 +342,8 @@ Page {
         PageHeader {
             visible: !root.chartMaximized
             title: qsTr("Live signals")
-            // On a phone the title gives way first, so the field keeps its words
             titleShrinks: Theme.compact
 
-            // Finding a signal among many (ADR-0050): the list's own
-            // filter, in the title's row so a short page loses no height
             SignalFilterBar {
                 objectName: "liveFilter"
                 Layout.fillWidth: true
@@ -429,10 +355,6 @@ Page {
             }
         }
 
-        // Link-health banner: shown for every state but ok (quiet,
-        // requests, fault, degraded) from Bridge.linkState, colored by
-        // Theme.linkColor. Transitions are mirrored in the Settings
-        // activity log.
         Rectangle {
             objectName: "linkBanner"
             visible: Bridge.connected && Bridge.linkState !== "ok"
@@ -451,8 +373,6 @@ Page {
             }
         }
 
-        // Status line; disconnected, the empty state with a way to connect.
-        // Paused, it shows over a maximized chart too
         RowLayout {
             visible: !root.chartMaximized || root.paused
             Layout.fillWidth: true
@@ -465,7 +385,6 @@ Page {
                 text: root.statusText()
                 color: Theme.textDim
             }
-            // Secondary: the header's Connect... is the window's primary
             ThemedButton {
                 objectName: "liveConnect"
                 visible: !Bridge.connected && !Bridge.connecting && !Bridge.disconnecting
@@ -473,7 +392,6 @@ Page {
                 onClicked: root.connectRequested()
             }
         }
-        // The first pause's hint, once: a paused chart isn't a recording
         Label {
             textFormat: Text.PlainText
             objectName: "pauseHint"
@@ -484,27 +402,17 @@ Page {
             text: qsTr("Start log records the session for the viewer")
         }
 
-        // Sized to its rows, capped at about half the page and at what
-        // the chart's minimum leaves below it, so on a short page (a
-        // small window, a large zoom) the list gives up rows, down to
-        // one, and the chart stays whole on the page; past the cap it
-        // scrolls, with the bar pinned on so the hidden rows are visible
-        // as such. y is the list's top, which only the rows above set.
         ListView {
             id: signalList
             objectName: "signalList"
             visible: !root.chartMaximized
             readonly property bool overflows: contentHeight > height
             readonly property real oneRow: Math.min(count, 1) * root.rowHeight
-            // Below the list: the hidden note when shown, the window row,
-            // then the chart at its minimum
             readonly property real roomAbove: column.height - y - column.spacing
                                               - (hiddenNote.visible ? hiddenNote.height + column.spacing : 0)
                                               - (noRoomNote.visible ? noRoomNote.height + column.spacing : 0)
                                               - windowRow.height - column.spacing
                                               - root.chartMinHeight
-            // The splitter's height, once dragged: within one row and
-            // what the chart leaves, and never past the rows themselves
             readonly property real dragged: liveSettings.listShare < 0 ? -1
                 : Math.max(oneRow, Math.min(liveSettings.listShare * column.height, roomAbove,
                                             count * root.rowHeight))
@@ -517,11 +425,8 @@ Page {
             Layout.minimumHeight: oneRow
             clip: true
             boundsBehavior: Flickable.StopAtBounds
-            // No current row: its default highlight animates to a row's old
-            // width, past a phone's edge
             currentIndex: -1
             highlightFollowsCurrentItem: false
-            // The rows whose PID no ECU marked unsupported (ADR-0039)
             model: Bridge.liveSignalModel
 
             ScrollBar.vertical: ScrollBar {
@@ -531,20 +436,16 @@ Page {
 
             delegate: LiveSignalRow {
                 host: root
-                // Clear of the pinned scroll bar, so values stay readable
                 width: signalList.width - (signalList.overflows ? listBar.width : 0)
             }
         }
 
-        // What the list leaves out, and why (HiddenSignals)
         HiddenSignals {
             id: hiddenNote
             visible: Bridge.signalModel.hiddenCount > 0 && !root.chartMaximized
             Layout.fillWidth: true
             rowHeight: root.rowHeight
         }
-        // What the focus leaves unasked (ADR-0056): a tick asks a
-        // row, except under a log, whose signals stay as it started
         Label {
             textFormat: Text.PlainText
             id: unaskedNote
@@ -576,21 +477,13 @@ Page {
                   ? root.noRoomText() : ""
         }
 
-        // The chart's time window: the last N seconds of every trace. The
-        // buttons share the row, so on a phone's width they narrow
-        // instead of laying the whole page out past its edge
         RowLayout {
             id: windowRow
             objectName: "chartWindowRow"
-            // Every button a touch's height on a phone (ThemedButton's touchMin)
             readonly property real touchMin: Theme.touchTarget
-            // Paused on a phone, Live takes the row's end: the label gives way
-            // and the window buttons show their numbers alone
             readonly property bool tight: root.paused && Theme.compact
             Layout.fillWidth: true
             spacing: tight ? 4 : 6
-            // The caption gives way under 360 px: with it the row's least
-            // width is past the narrowest phone's
             Label {
                 textFormat: Text.PlainText
                 visible: !windowRow.tight && root.width >= 360
@@ -604,8 +497,6 @@ Page {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 44
                     Layout.maximumWidth: 120
-                    // A phone's quarter of the row holds "120 s" on one
-                    // line only with the sides kept narrow
                     horizontalPadding: Theme.dense ? 4 : 8
                     objectName: "chartWindow_" + modelData
                     text: windowRow.tight ? String(modelData) : qsTr("%1 s").arg(modelData)
@@ -626,7 +517,6 @@ Page {
                                                      : qsTr("Give the chart the page")
                 onClicked: root.toggleMaximized()
             }
-            // Paused only: the chart follows now again
             ThemedButton {
                 objectName: "liveButton"
                 visible: root.paused
@@ -640,10 +530,6 @@ Page {
             }
         }
 
-        // Strip chart: per-signal rolling history, one repaint per
-        // coalesced batch. Each trace takes its list row's color
-        // (root.seriesColor), so the list is the legend. ChartLayout
-        // works out where everything goes; StripChart strokes it.
         Rectangle {
             objectName: "chartFrame"
             Layout.fillWidth: true
@@ -668,7 +554,6 @@ Page {
                     return root.paused ? root.pausedSeries(widthPx)
                                        : Bridge.signalModel.chartData(root.chartWindowS * 1000, widthPx)
                 }
-                // Paused, the axis is the view's span, its ticks seconds before the pause
                 layoutOpts: root.paused
                     ? ({ gapMs: root.staleMs, minSpanUnits: root.minSpanUnits,
                          format: NumberText.valueText,
@@ -697,9 +582,6 @@ Page {
                     }
                 }
             }
-            // A double-click or double-tap maximizes it, or gives the list
-            // back; the two taps of a thumb may land a little apart. Paused,
-            // a tap places the cursor
             DoubleTapHandler {
                 objectName: "chartDoubleTap"
                 onTapped: eventPoint => {
@@ -708,9 +590,6 @@ Page {
                 }
                 onDoubleTap: root.toggleMaximized()
             }
-            // A drag pauses the chart and pans it back through the snapshot;
-            // pushed past the snapshot's right edge, it follows now again.
-            // Sideways only; a pinch's last finger moves nothing
             DragHandler {
                 id: pan
                 objectName: "chartPan"
@@ -726,8 +605,6 @@ Page {
                         return
                     startEnd = root.viewEndMs
                 }
-                // A following chart pauses once the drag goes back in time: a
-                // leftward drag pauses nothing and spends no hint
                 onActiveTranslationChanged: {
                     if (!active || fromPinch)
                         return
@@ -744,9 +621,6 @@ Page {
                         root.setViewEnd(end)
                 }
             }
-            // Fingers spreading show a shorter window, closing a longer
-            // one: a step each time the scale moves by kPinchStep since the
-            // last step, so one pinch can cross several windows
             PinchHandler {
                 id: windowPinch
                 objectName: "chartPinch"
@@ -771,11 +645,6 @@ Page {
                     }
                 }
             }
-            // The wheel the same way, a step per notch: up a shorter
-            // window, down a longer one. A high-resolution wheel or a
-            // touchpad sends a notch's 120 in parts, so they add up here,
-            // the remainder kept for the next event; turning the other way
-            // starts afresh, and a sideways scroll steps nothing
             WheelHandler {
                 target: null
                 property int pending: 0
@@ -796,10 +665,6 @@ Page {
         }
     }
 
-    // The splitter: drag it to give the list or the chart more of the
-    // page, kept between runs; a double-tap sizes the list to its rows
-    // again. It sits in the column's gap below the list, outside the
-    // layout, so a short page loses no height to it
     Item {
         id: splitter
         objectName: "listSplitter"

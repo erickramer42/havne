@@ -1,30 +1,13 @@
-// File/layer: app/qml/ChartViews.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.chartlayout{,_panes} (test_qml)
-
-// The Recordings viewer's saved pane arrangements as arithmetic on a
-// parsed text (no Canvas, no Theme): ChartLayout's layout reads none of
-// it.
 
 pragma Singleton
 import QtQml
 
 QtObject {
-    // The pane arrangements the viewer keeps for each recording, as the
-    // settings hold them: { "<recording's folder name>": { used (ms since
-    // the epoch, stamped at each write and each open of a kept one),
-    // assign: { <signal id>: <pane key> } (the key, else the name an earlier
-    // version kept), shares: { <pane count>:
-    // [share per pane] } } }. A damaged or oversized text reads as none, a
-    // damaged entry is left out and the rest kept; past viewsMax entries
-    // the least recently used go first.
     readonly property int viewsMax: 100
     readonly property int viewsMaxSignals: 64
     readonly property int viewsMaxText: 262144
     readonly property int viewsMaxPanes: 8
 
-    // Whether an assignment holding `assign` can take one more under `id`:
-    // the bounds viewEntry reads back with, so a write is never one a later
-    // read throws away whole
     function canKeep(assign, id) {
         return id.length > 0 && id.length <= 200
             && (assign[id] !== undefined || Object.keys(assign).length < viewsMaxSignals)
@@ -84,9 +67,6 @@ QtObject {
         return out
     }
 
-    // The views with one recording's entry changed by patch ({ assign } and/or
-    // { shares }; a field left out stays) and stamped used at `now`; an entry
-    // left with nothing in it goes, and the least recently used past viewsMax
     function viewsWith(views, name, patch, now) {
         const next = Object.assign({}, views)
         const before = views[name] !== undefined ? views[name] : { assign: {}, shares: {} }
@@ -99,7 +79,6 @@ QtObject {
         return viewsTrim(next)
     }
 
-    // Stamped used at `now`, when the recording has an entry
     function viewsTouched(views, name, now) {
         if (views[name] === undefined)
             return views

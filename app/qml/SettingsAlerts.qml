@@ -1,6 +1,3 @@
-// File/layer: app/qml/SettingsAlerts.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.alerts, QmlTest.phone* (test_qml)
-// The app's one set of conditions (ADR-0063): its list with each one's state, Add, Add from a signal, Import and Export; one part of SettingsPage
 
 import QtCore
 import QtQuick
@@ -16,33 +13,19 @@ ColumnLayout {
     Layout.fillWidth: true
     spacing: Theme.spacing * 2
 
-    // The saved file's document (ConditionBook's), null while the saved
-    // text isn't a condition file's JSON
     property var doc: ConditionBook.empty()
-    // The last save's or import's refusal, in core's words
     property string problem: ""
     property string note: ""
-    // "", "import" (Import replaces the saved alerts), "restart"
     property string confirming: ""
     property bool pickingSignal: false
-    // What the editor opens on: the index edited (-1 a new one) and the
-    // condition, a copy
     property int editIndex: -1
     property var draft: null
 
-    // A saved file core refused reads as none: an edit of it would be
-    // refused at each save. Start again or Import replaces it, Export
-    // writes it as it is
     readonly property bool unreadable: root.doc === null || Bridge.conditionsProblem !== ""
     readonly property var conditions: root.unreadable ? [] : ConditionBook.conditions(root.doc)
 
-    // Bridge.gaugeSignals as plain arrays, made once (it is CONSTANT):
-    // each read of a bridge map makes a new JS wrapper
     readonly property var gaugeSets: DashboardEdit.copySets(Bridge.gaugeSignals)
 
-    // The rows a term can bind: numbers and named states with references,
-    // copied once into plain objects (a bridge map read per delegate
-    // makes a new wrapper at each read)
     property var rows: []
     function plainRow(r) {
         const o = {}
@@ -57,7 +40,6 @@ ColumnLayout {
                           r => root.plainRow(r))
                    .filter(r => r.ref !== "" && !r.isText)
     }
-    // Rows with a gauge's levels, for Add from a signal
     readonly property var levelRows: root.rows.filter(r => root.levelsOf(r) !== null)
 
     function reload() {
@@ -92,8 +74,6 @@ ColumnLayout {
     }
     onVisibleChanged: if (visible) refreshRows()
 
-    // A save through core's loader: true when kept. The words drop the
-    // line and column, which name the text this page made
     function saveDoc(next) {
         const r = Bridge.saveConditions(ConditionBook.text(next))
         if (!r.ok) {
@@ -108,7 +88,6 @@ ColumnLayout {
         saveDoc(ConditionBook.withEnabled(doc, i, on))
     }
 
-    // The editor's way in
     signal editRequested()
     function openEditor(i, c) {
         editIndex = i
@@ -117,7 +96,6 @@ ColumnLayout {
         note = ""
         editRequested()
     }
-    // The first "Alert N" no saved condition is named
     function addNew() {
         const taken = ConditionBook.namesOf(doc)
         let n = 1
@@ -128,9 +106,6 @@ ColumnLayout {
                          when: { signal: [], unit: "", above: 0 },
                          alert: { level: "warning", banner: true } })
     }
-    // A copy from a gauge or a signal's levels, never bound to it, named
-    // and keyed anew among the saved conditions: "" when the editor opens,
-    // else why not
     function openDraft(c) {
         if (unreadable)
             return qsTr("The saved alerts don't load: Settings > Alerts says why.")
@@ -143,7 +118,6 @@ ColumnLayout {
         return ""
     }
 
-    // Levels: a signal file's gauge, else the zone table's
     function levelsOf(row) {
         const g = ConditionBook.gaugeLevels(row.gauge)
         const levels = Object.keys(g).length > 0
@@ -169,11 +143,6 @@ ColumnLayout {
         openDraft(c)
     }
 
-    // Words
-    // A number as shown: up to three decimals, the locale's point. The
-    // editor's fields keep three, so a saved level reads back as it was; the
-    // list says a level in its signal's own decimals or as many as the level
-    // needs (up to three), whichever is more
     function shownNumber(v, decimals) {
         if (typeof v !== "number" || !isFinite(v))
             return ""
@@ -191,8 +160,6 @@ ColumnLayout {
         return row !== null ? row.name
                             : (refs ?? []).length > 0 ? qsTr("a signal not in this profile") : qsTr("no signal")
     }
-    // A signal the rows don't list, by its reference, for a screen
-    // reader's description; "" for one they list
     function unlistedRef(refs) {
         return (refs ?? []).length > 0 && rowOfRefs(refs) === null ? String(refs[0]) : ""
     }
@@ -203,7 +170,6 @@ ColumnLayout {
     readonly property var linkNames: ({
         not_ok: qsTr("the link isn't OK"), timeout: qsTr("the ECU isn't responding"),
         request_failed: qsTr("requests are failing"), hard_failure: qsTr("the adapter is lost") })
-    // One term as the list says it, its level in the display unit
     function termWords(t) {
         const kind = ConditionBook.kindOf(t)
         if (kind === "link")
@@ -216,7 +182,6 @@ ColumnLayout {
         if (comparison === "equals" || comparison === "differs")
             return (comparison === "equals" ? qsTr("%1 is %2") : qsTr("%1 isn't %2"))
                        .arg(name).arg(shownNumber(level))
-        // Reading the unit system makes a binding follow its change
         const units = Bridge.unitSystem
         const row = rowOfRefs(t.signal)
         const shown = shownNumber(Bridge.displayValue(t.unit ?? "", level),
@@ -230,8 +195,6 @@ ColumnLayout {
         const join = ConditionBook.joinOf(c) === "any" ? qsTr(" or ") : qsTr(" and ")
         return terms.join(join)
     }
-    // The state's word: off, not available, stale, ON, or nothing while
-    // it watches or no session judges it
     function stateWords(c, s) {
         if (c.enabled === false)
             return qsTr("off")
@@ -244,8 +207,6 @@ ColumnLayout {
         return s.state === "on" ? qsTr("ON") : ""
     }
 
-    // Each row's state from the model, by its key: the saved file and the
-    // set a session judges can differ while an edit waits
     property var stateOf: ({})
     component StateRow: QtObject {
         required property string key
@@ -273,7 +234,6 @@ ColumnLayout {
         }
     }
 
-    // The page
     Label {
         textFormat: Text.PlainText
         objectName: "alertsNote"
@@ -341,7 +301,6 @@ ColumnLayout {
             objectName: "alertExport"
             width: Math.min(implicitWidth, root.width)
             text: qsTr("Export...")
-            // A file core refused is exported as it is, to be mended elsewhere
             enabled: root.conditions.length > 0 || Bridge.conditionsProblem !== ""
             onClicked: exportDialog.open()
         }
@@ -356,7 +315,6 @@ ColumnLayout {
         }
     }
 
-    // A question that waits for its answer
     ColumnLayout {
         objectName: "alertConfirm"
         visible: root.confirming !== ""
@@ -419,7 +377,6 @@ ColumnLayout {
         Layout.fillWidth: true
     }
 
-    // Add from a signal's levels
     ColumnLayout {
         objectName: "alertSignalPanel"
         visible: root.pickingSignal
@@ -444,7 +401,6 @@ ColumnLayout {
         }
     }
 
-    // The list
     Label {
         textFormat: Text.PlainText
         objectName: "alertsNone"

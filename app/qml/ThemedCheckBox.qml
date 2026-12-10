@@ -1,6 +1,3 @@
-// File/layer: app/qml/ThemedCheckBox.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.components, QmlTest.settings (test_qml)
-// A CheckBox with a drawn indicator, a phone's touch size inside a page that asks for one
 
 import QtQuick
 import QtQuick.Controls
@@ -9,8 +6,6 @@ import QtQuick.Shapes
 CheckBox {
     id: control
 
-    // The nearest ancestor's touchMin (SettingsSubpage sets one), as
-    // ThemedButton takes it
     // qmllint disable missing-property
     readonly property real touchMin: {
         for (let p = control.parent; p; p = p.parent) {
@@ -22,8 +17,6 @@ CheckBox {
     // qmllint enable missing-property
     implicitHeight: Math.max(implicitContentHeight + topPadding + bottomPadding,
                              implicitIndicatorHeight + topPadding + bottomPadding, touchMin)
-    // A box with no text is a touch's width on a phone too, not just its
-    // indicator and padding (too narrow to hit)
     implicitWidth: Math.max(implicitBackgroundWidth + leftInset + rightInset,
                             implicitContentWidth + leftPadding + rightPadding,
                             control.text === "" ? Theme.touchTarget : 0)
@@ -41,7 +34,6 @@ CheckBox {
         border.width: control.visualFocus ? 2 : 1
         border.color: control.visualFocus ? Theme.text : Theme.outline
 
-        // A path, not a glyph, so every font and theme draws the same mark
         Shape {
             anchors.fill: parent
             visible: control.checked

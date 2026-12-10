@@ -2420,6 +2420,14 @@ if(NOT HAVNE_BUILD_CORE_ONLY)
                 COST ${_qml_cost_${_qml_name}})
         endif()
     endforeach()
+    add_test(NAME QmlTest.recordings_comma_locale
+             COMMAND test_qml -input ${CMAKE_CURRENT_SOURCE_DIR}/qml/tst_recordings.qml)
+    set_tests_properties(QmlTest.recordings_comma_locale PROPERTIES
+        ENVIRONMENT "${_qml_test_env};HAVNE_TEST_LOCALE=de_DE"
+        TIMEOUT 180
+        PROCESSORS 2
+        LABELS "qt"
+    )
 endif()
 
 # TIMEOUT POLICY: every J2534 suite carries a per-test 30s ceiling.

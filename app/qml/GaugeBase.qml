@@ -1,18 +1,10 @@
-// File/layer: app/qml/GaugeBase.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.kinds, QmlTest.gauges, QmlTest.dashboard{,_pages,_panel},
-//          QmlTest.dashedit
 
 import QtQuick
 
-// Value plumbing shared by the dashboard gauges: range clamping,
-// easing between the bridge's 10 Hz batches, zone colors, the
-// connect sweep and peak/low hold. Subtypes only draw.
 Item {
     id: base
 
     property real value: 0
-    // The batch's highest and lowest, which the holds take: a batch
-    // covers a 100 ms window, and `value` is only its newest
     property real windowHigh: value
     property real windowLow: value
     property bool hasValue: false   // false: parks at `from`, readout "—"
@@ -22,10 +14,7 @@ Item {
     property string label: ""
     property string unit: ""
     property string note: ""        // why there is no value, e.g. "not in profile"
-    // The card's note line: why there is no value, or that the one shown is old
     readonly property string shownNote: !hasValue ? note : stale ? qsTr("no new data") : ""
-    // A note for a missing value shares the title's line while it fits whole
-    // beside it; if not, it takes the line (two at most), led by the title
     TextMetrics {
         id: noteMetrics
         text: base.shownNote
@@ -38,53 +27,31 @@ Item {
                                          ? shownNote : qsTr("%1: %2").arg(label).arg(shownNote)
     property int decimals: 0
 
-    // Zones in value units; NaN disables one. From is at or above, Below is
-    // strictly below; danger beats warning beats cold, on either side
     property real coldBelow: NaN
     property real warnFrom: NaN
     property real dangerFrom: NaN
     property real warnBelow: NaN
     property real dangerBelow: NaN
-    // Where the low bands end on the scale: danger from the start of it to
-    // dangerBelow, warning from there to warnBelow (each clipped to the scale)
     readonly property real lowDangerEnd: isNaN(dangerBelow) ? from
                                          : Math.max(from, Math.min(to, dangerBelow))
     readonly property real lowWarnEnd: isNaN(warnBelow) ? lowDangerEnd
                                        : Math.max(lowDangerEnd, Math.min(to, warnBelow))
     readonly property bool hasDangerZone: !isNaN(dangerFrom) || !isNaN(dangerBelow)
     property color accent: Theme.gaugeValue   // normal-zone color
-    // The big value's color outside a zone: the look's, or the cell's picked one
     property color readoutColor: Theme.gaugeReadout
-    // The cell's picked color ("" for none): with no value it tints the title,
-    // so a page's color grouping shows while it is built offline; a pick the
-    // title can't be read in (under the text ratio) leaves it dim
     property string picked: ""
     readonly property color titleColor: !hasValue && picked !== "" && Theme.gaugeTextReadable(picked) ? picked : Theme.textDim
-    // The hold shown: a kind with a scale marks its peak on it (the dial's
-    // tell-tale, the bar's and the ring's mark, the cells' notch); off by
-    // default. Reset peaks clears it
     property bool showPeak: false
 
-    // A little over one batch interval, so motion never stalls between
-    // samples. Shift lights want less.
     property int smoothingMs: 180
 
-    // Drawn position 0..1: the eased value, or the sweep while it plays
     readonly property real fraction: Math.max(sweepPos, fractionOf(smoothed))
     readonly property bool sweeping: sweepAnim.running
-    // In the danger zone, past dangerFrom or under dangerBelow: the readout
-    // gains a DangerMark and the zone's stroke is heavier, so danger is more
-    // than a hue
     readonly property bool inDanger: hasValue && inDangerAt(value)
-    // The highest alert ON that reads this signal (1 warning, 2 danger): the
-    // value's text takes its role over the zone's, the zones' drawing kept
     property int alertLevel: 0
     readonly property bool showsDanger: inDanger || (hasValue && alertLevel === 2)
-    // The mark's slot: kept by a danger zone, opened by a danger alert on a
-    // gauge with none, so danger is never a hue alone
     readonly property bool dangerSlot: hasDangerZone || alertLevel === 2
     readonly property color valueColor: valueColorWith(readoutColor)
-    // An enumeration's label, shown in place of the number
     property string valueLabel: ""
     readonly property string valueText: hasValue ? (valueLabel !== "" ? valueLabel : format(value))
                                                  : qsTr("—")
@@ -96,9 +63,6 @@ Item {
 
     function fractionOf(v) { return Math.max(0, Math.min(1, (v - from) / (to - from))) }
     function format(v) { return Number(v).toLocaleString(Qt.locale(), 'f', decimals) }
-    // Scale labels carry only the decimals the value needs: none for a
-    // whole number, up to two under 10 and one under 100, whatever the
-    // readout's decimals
     function formatScale(v) {
         const n = Number(v)
         const most = Math.abs(n) < 10 ? 2 : Math.abs(n) < 100 ? 1 : 0
@@ -109,7 +73,6 @@ Item {
     function inDangerAt(v) {
         return (!isNaN(dangerFrom) && v >= dangerFrom) || (!isNaN(dangerBelow) && v < dangerBelow)
     }
-    // The value's own color, its normal one given: an alert's, else its zone's
     function valueColorWith(normal) {
         if (!hasValue) return Theme.textDim
         if (alertLevel === 2) return Theme.alertDangerFill
@@ -130,8 +93,6 @@ Item {
         peaksReset()
     }
 
-    // A trace's [ts, val, ...] (Bridge.signalModel.trace) spans its lowest and
-    // highest number, padded to 4 % of full scale so idle noise doesn't fill it
     function traceExtent(samples) {
         let lo = Infinity, hi = -Infinity
         for (let i = 1; i < samples.length; i += 2) {
@@ -150,8 +111,6 @@ Item {
         }
         return { lo: lo, hi: hi }
     }
-    // Its pieces for a w x h box, by time (the newest at the right edge): only a
-    // break (a point that isn't a number) ends one, and a lone point is a dot
     function tracePieces(samples, windowMs, w, h, lo, hi) {
         const n = samples.length
         if (n < 2 || w <= 0 || windowMs <= 0)
@@ -199,7 +158,6 @@ Item {
         }
     }
 
-    // Only fresh samples count toward the holds
     onWindowHighChanged: track()
     onWindowLowChanged: track()
     onHasValueChanged: track()
@@ -209,8 +167,6 @@ Item {
         if (isNaN(lowValue) || windowLow < lowValue) lowValue = windowLow
     }
 
-    // One line for a screen reader: each kind keeps its parts out of the tree
-    // (Accessible.ignored) and changes them by opacity, never visibility
     Accessible.role: Accessible.Indicator
     Accessible.name: hasValue ? qsTr("%1: %2 %3").arg(label).arg(valueText).arg(unit).trim()
                                 + (inDanger ? qsTr(", danger") : "")

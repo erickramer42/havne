@@ -1,5 +1,3 @@
-// File/layer: app/qml/MainHeader.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.phone*, QmlTest.linkhealth, QmlTest.driveview{,_sheet,_platform} (test_qml)
 
 import QtQuick
 import QtQuick.Controls
@@ -7,9 +5,6 @@ import QtQuick.Layouts
 
 pragma ComponentBehavior: Bound
 
-// The window's header bar: the name, the status pill, the frame rate, and
-// Mark, Start log, the armed recorder and Connect. Main makes it once and
-// reads headerBar.row's width for the log readout.
 ToolBar {
     id: headerBar
     objectName: "headerBar"
@@ -18,11 +13,9 @@ ToolBar {
     width: parent.width
     height: Theme.toolBarHeight + headerBar.host.insetTop
     visible: !headerBar.host.driving
-    // The row below pads the inset itself; the style would pad it too
     topPadding: 0
     background: Rectangle {
         color: Theme.surface
-        // The bar's rule: a hairline, as every other divider
         Rectangle {
             objectName: "headerRule"
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
@@ -39,8 +32,6 @@ ToolBar {
         anchors.rightMargin: 16
         spacing: 12
 
-        // The name gives way to Mark or the log's controls on a
-        // phone's width
         Label {
             textFormat: Text.PlainText
             id: headerTitle
@@ -54,9 +45,6 @@ ToolBar {
             color: Theme.text
         }
 
-        // The link state and address: the address elides first, the
-        // word only at a narrow phone's top zoom. With the tab bar a
-        // tap opens the Log it omits
         AbstractButton {
             id: pill
             objectName: "linkPill"
@@ -83,12 +71,10 @@ ToolBar {
             bottomPadding: 0
             enabled: headerBar.host.isCompact
             text: address !== "" ? qsTr("%1 · %2").arg(stateWord).arg(address) : stateWord
-            // What the pill shows, the recording note included
             readonly property string spoken: recordingNote.visible
                                              ? text + " " + recordingNote.text : text
             Accessible.name: enabled ? qsTr("%1: show the activity").arg(spoken) : spoken
             onClicked: headerBar.host.gotoPage(headerBar.host.logPage)
-            // A dot and a word at rest, no capsule
             background: Rectangle {
                 color: pill.down ? Theme.elevated : "transparent"
                 radius: Theme.radius
@@ -103,8 +89,6 @@ ToolBar {
                     radius: 4
                     color: pill.tone
                 }
-                // The address gives way first; the word only alone in a
-                // row under 240 units (a narrow phone at the top zoom)
                 Label {
                     textFormat: Text.PlainText
                     objectName: "linkPillText"
@@ -128,9 +112,6 @@ ToolBar {
                     color: Theme.textDim
                     text: qsTr("· %1").arg(pill.address)
                 }
-                // Record sessions on: the session is being recorded
-                // already, which is why Mark stands where Start log
-                // would; the address gives way to the word
                 Label {
                     textFormat: Text.PlainText
                     id: recordingNote
@@ -141,11 +122,9 @@ ToolBar {
                     color: Theme.textDim
                     text: qsTr("· recording")
                 }
-                // Marks the status as a button where it opens the Log
                 Label {
                     textFormat: Text.PlainText
                     objectName: "linkPillChevron"
-                    // Not where it would squeeze a connected phone's address
                     visible: pill.enabled && (pill.address === "" || headerRow.width >= 420)
                     Accessible.ignored: true
                     font.pixelSize: Theme.fontCaption
@@ -155,9 +134,6 @@ ToolBar {
             }
         }
 
-        // Developer mode: the window's frames drawn a second, in
-        // the bar so it covers no page (headerBar.host.framesPerSecond); not
-        // in a row too narrow to hold it beside the pill's word
         Label {
             textFormat: Text.PlainText
             id: frameRate
@@ -171,10 +147,6 @@ ToolBar {
 
         Item { Layout.fillWidth: true }  // Spacer
 
-        // A marker in the recording under way (a log is one: beside
-        // Stop log from 720 px of header), from any page
-        // (ADR-0049): "Mark N" at the tap, which the
-        // Recordings page aligns two runs on
         HeaderButton {
             id: markButton
             objectName: "markButton"
@@ -186,10 +158,6 @@ ToolBar {
             onClicked: Bridge.mark()
         }
 
-        // The analysis log (ADR-0056): Live's ticked rows,
-        // recorded from now on and asked alone until Stop log. A
-        // replay plays a recording already; Record sessions' own
-        // recorder is the session's one
         HeaderButton {
             id: startLogButton
             objectName: "startLogButton"
@@ -201,14 +169,6 @@ ToolBar {
             Accessible.name: qsTr("Start a log of the ticked signals")
             onClicked: Bridge.startLog()
         }
-        // The armed recorder (ADR-0063): writes nothing until
-        // a condition that records fires, then a window of its own per
-        // firing. Mark stands beside it only inside a window. Stands
-        // where Start log would, the session's one recorder; disabled
-        // with its reason (armedWhy) while no condition records. A
-        // disabled control sees no pointer, so an enabled item around
-        // it gives the reason: a tooltip on hover, and a tap says it
-        // in the Dashboard's notice (what a refused press says)
         Item {
             id: armedHost
             objectName: "armedHost"
@@ -223,7 +183,6 @@ ToolBar {
                 id: armedTip
                 visible: armedHover.hovered && armedHost.explaining
                 text: Bridge.armedWhy
-                // Basic's own content, drawn as plain text
                 contentItem: Text {
                     text: armedTip.text
                     textFormat: Text.PlainText
@@ -246,10 +205,6 @@ ToolBar {
                      && (Bridge.armedActive || Bridge.armedWhy === "")
             checkable: true
             checked: Bridge.armedActive
-            // "Recording (window N)" leaves Mark and Disconnect no room
-            // under 420 px of header row, and "Armed" beside Start log leaves
-            // the status its address: the words shorten ("Window N", "Arm"
-            // until it is on), the name doesn't
             text: Bridge.armedRecording
                   ? (headerRow.width < 420 ? qsTr("Window %1")
                                            : qsTr("Recording (window %1)")).arg(Bridge.armedWindows)
@@ -263,10 +218,6 @@ ToolBar {
             onClicked: Bridge.armedActive ? Bridge.stopArmed() : Bridge.startArmed()
         }
         }
-        // While a log runs: its time, and its folder's size once
-        // there is one to read; one line where the row has room,
-        // else the size under the time, so a ten-hour log's
-        // readout fits beside the name at 420 px
         Label {
             textFormat: Text.PlainText
             objectName: "logReadout"
@@ -289,14 +240,8 @@ ToolBar {
             onClicked: Bridge.stopLog()
         }
 
-        // Settings owns connecting: this button opens it, or ends the
-        // session from any page. On Settings itself, its Connect
-        // button is the one to use.
-        // A log's Stop log takes its place while the log runs
         HeaderButton {
             objectName: "disconnectButton"
-            // Ending a session is quiet; Connect... is primary, unless
-            // Dash or Home shows its connect list, whose Connect is the primary
             flat: Bridge.connected || Bridge.disconnecting
             highlighted: !flat && !(headerBar.host.currentPage === headerBar.host.dashboardPage
                                     && headerBar.host.dashboardItem.connectShown)
@@ -304,8 +249,6 @@ ToolBar {
                               && !Bridge.connected)
             visible: !Bridge.logActive
                      && (Bridge.connected || headerBar.host.currentPage !== headerBar.host.settingsPage)
-            // A teardown can take seconds with a wedged adapter; no
-            // connect starts until it ends
             enabled: !Bridge.connecting && !Bridge.disconnecting
             text: Bridge.connected ? qsTr("Disconnect")
                 : Bridge.disconnecting ? qsTr("Disconnecting…")

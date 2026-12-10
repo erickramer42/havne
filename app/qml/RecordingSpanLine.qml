@@ -1,13 +1,9 @@
-// File/layer: app/qml/RecordingSpanLine.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.recordings*, QmlTest.phone* (test_qml)
 
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
 pragma ComponentBehavior: Bound
-
-// The span line: the two cursors and how far apart, with Zoom and Clear, a part of RecordingsPage
 
 RowLayout {
     id: root

@@ -1,8 +1,6 @@
 import QtQuick
 import QtQuick.Controls
 
-// Sidebar item. Transparent on the sidebar panel: only the active item
-// and a hovered one draw a background.
 AbstractButton {
     id: control
     property string label: ""
@@ -16,7 +14,6 @@ AbstractButton {
         color: control.active ? Theme.elevated
              : control.hovered ? Qt.alpha(Theme.primary, 0.08)
              : "transparent"
-        // Keyboard focus ring; visualFocus stays false for mouse clicks
         border.width: control.visualFocus ? 2 : 0
         border.color: Theme.text
         Rectangle { // left accent bar when active

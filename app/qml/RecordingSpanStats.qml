@@ -1,8 +1,3 @@
-// File/layer: app/qml/RecordingSpanStats.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.recordings*, QmlTest.phone* (test_qml)
-// Each plotted signal's statistics over the span between the cursors, a table
-// on the desktop and a grid of cards on a phone: one part of RecordingsPage,
-// which holds the state
 
 import QtQuick
 import QtQuick.Controls
@@ -10,8 +5,6 @@ import QtQuick.Layouts
 
 pragma ComponentBehavior: Bound
 
-// Each plotted signal over the span: a table on the desktop, a
-// grid of cards on a phone, whose rate the span line's length gives
 ColumnLayout {
     id: root
     objectName: "spanStats"
@@ -24,8 +17,6 @@ ColumnLayout {
     spacing: 0
     component StatCell: Label {
         textFormat: Text.PlainText
-        // Shares, not widths: a width read from the page would
-        // make the column lay itself out again as it sizes
         Layout.fillWidth: true
         Layout.preferredWidth: 10
         horizontalAlignment: Text.AlignRight
@@ -95,8 +86,6 @@ ColumnLayout {
                 objectName: "statCard_" + modelData.index
                 Layout.fillWidth: true
                 Layout.preferredWidth: 1
-                // Taller where the three values take more than one line, and
-                // as tall as the card beside it
                 Layout.preferredHeight: Math.max(Theme.touchTarget, cardColumn.implicitHeight + 8)
                 Layout.fillHeight: true
                 color: Theme.surface
@@ -133,7 +122,6 @@ ColumnLayout {
                         textFormat: Text.PlainText
                         objectName: "statLine"
                         Layout.fillWidth: true
-                        // At most a value to a line: a narrow card cuts none
                         wrapMode: Text.Wrap
                         maximumLineCount: 3
                         elide: Text.ElideRight

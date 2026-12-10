@@ -1,12 +1,8 @@
-// File/layer: app/qml/RecordingDetailRow.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.recordings*, QmlTest.phone* (test_qml)
 
 import QtQuick
 import QtQuick.Layouts
 
 pragma ComponentBehavior: Bound
-
-// The signal area's switch (Values, Frames, About) and the signal filter, a part of RecordingsPage
 
 GridLayout {
     id: root
@@ -20,7 +16,6 @@ GridLayout {
     RowLayout {
         id: detailSwitchSlot
         visible: root.host.recording.hasFrames
-        // Maximized, it leads the zoom row where the row has room
         SegmentRow {
             parent: root.host.currentHead ? root.host.currentHead.switchSlot
                   : !root.host.chartMaximized ? detailSwitchSlot
@@ -41,7 +36,6 @@ GridLayout {
                 selected: root.host.framesShown
                 onClicked: root.host.detailView = "frames"
             }
-            // On the pinned form About is a view of its own
             SegmentButton {
                 tapHeight: root.host.segmentHeight
                 objectName: "detailView_about"

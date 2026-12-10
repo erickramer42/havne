@@ -1,37 +1,22 @@
-// File/layer: app/qml/DashLayoutFile.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.dashboard{,_pages,_panel}, QmlTest.dashedit*, QmlTest.phone*,
-//          QmlTest.linkhealth, QmlTest.driveview{,_sheet,_platform} (test_qml); BENCH, Manual smoke
 
 import QtQuick
 
 pragma ComponentBehavior: Bound
-
-// The Dashboard's layout file: export, load and Reset, a part of DashboardPage
 
 Item {
     id: part
     required property DashboardPage host
     visible: false
 
-    // The layout file (ADR-0057)
-
-    // What the last export or load said, in words; layoutNoteBad when it
-    // is a refusal
     property string layoutNote: ""
     property bool layoutNoteBad: false
     function noteLayout(words, bad) {
         layoutNote = words
         layoutNoteBad = bad === true
     }
-    // A form's name in the export's note and the load's words, so the two agree
     function formWord(f) {
         return f === "phone" ? qsTr("phone") : qsTr("desktop")
     }
-    // The picked vehicle's picks the store has, each as the file a layout
-    // names (ADR-0064, "Dashboards") with the references its profile
-    // gives: [{ name, sha256, from, profile, refs }]. sha256 is the
-    // variant's written file's; from the hashes of the signal files it was
-    // made from, which a layout saved by an earlier version names
     function vehicleFiles() {
         const v = VehicleBook.picked(part.host.vehicles)
         if (!v)
@@ -40,16 +25,11 @@ Item {
             name: f.name, sha256: f.sha256, from: f.from, profile: f.profile,
             refs: Bridge.profileSignals("mock://?profile=" + f.profile).map(r => r.ref) }))
     }
-    // The name a layout file is offered under
     function layoutFileName() {
         const v = VehicleBook.picked(part.host.vehicles)
         const slug = v ? v.label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") : ""
         return "dashboard-" + (slug !== "" ? slug + "-" : "") + part.host.form + ".json"
     }
-    // Writes this form's layout, and the picks' files it needs by name,
-    // to the file at url. A pick no plugin here has gives no references,
-    // so the layout can't say it needs it: the note names the pick, and
-    // counts the gauges no pick gives a key for
     function exportLayoutTo(url) {
         part.host.commitTyping()
         const files = vehicleFiles()
@@ -83,9 +63,6 @@ Item {
                    + ".")
         return true
     }
-    // Loads a layout file as this form's layout, one undo step. Refused in
-    // words for a file that can't be read, a newer one and one of the other
-    // form; never while Reset's or Remove's question is open
     function loadLayoutFrom(url, adding) {
         if (part.host.confirmReset || part.host.confirmRemovePage || part.host.confirmReplaceKey !== "") {
             noteLayout(qsTr("Answer the question first"), true)
@@ -96,8 +73,6 @@ Item {
             noteLayout(qsTr("Not loaded: %1").arg(r.words), true)
             return false
         }
-        // A pick is found by its written file's hash, or by the hash of a
-        // signal file it was made from
         const files = vehicleFiles()
         const have = []
         for (const f of files) {
@@ -124,8 +99,6 @@ Item {
                 words.push(qsTr("%1 left out because they couldn't be read").arg(part.host.droppedText(read.dropped)))
             if (read.notes.indexOf("no-form") >= 0)
                 words.push(qsTr("the file named no form, so it was read as the %1 form").arg(formWord(part.host.form)))
-            // A pick changed since the save (Replace, an edit in the form)
-            // is picked still: only its file is another
             const changedPicks = DashboardBook.changedFiles(read.missing, files)
             const absent = read.missing.filter(m => changedPicks.indexOf(m) < 0)
             if (changedPicks.length > 0)
@@ -165,8 +138,6 @@ Item {
         return false
     }
 
-    // Back to the built-in layout: nothing stored, so a later version's
-    // built-in layout reaches it. Undo stores the replaced pages again
     function resetForm() {
         if (part.host.layoutStore[part.host.formKey] !== "")
             part.host.historyPart.record(part.host.historyPart.shownText(), "", part.host.historyPart.stepOf("", qsTr("reset the layout"), -1, -1, 0))
