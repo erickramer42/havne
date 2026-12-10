@@ -167,7 +167,8 @@ inline bool closing_back(ecuio_session_t* s, session_run& o,
         module_part_written(s, o, e, o.channel)) {
         return false;
     }
-    if (now_us - o.closing_left_us >= kClosingWaitUs && o.closing_heard) {
+    if (now_us - o.closing_left_us >= kClosingWaitUs && o.closing_heard &&
+        !o.closing_quiet_seen) {
         o.closing_unseen = true;
         closing_wake_line(s, o,
                           "answered throughout, its restart not seen: the "

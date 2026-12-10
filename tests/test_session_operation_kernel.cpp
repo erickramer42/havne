@@ -107,10 +107,13 @@ CASE_ROW(kernel_read, a_started_kernel_is_read_once_it_answers, fixture)
         const char* what;
         bool deaf;
         const char* line;
+        bool refuses = false;
     } rows[] = {
         {"wakes in 500 ms", false, "run kernel  answered 3E 00 after "},
         {"never answers 3E 00", true,
          "run kernel  no answer to 3E 00 in 10000 ms: reading on"},
+        {"refuses 3E 00 in no session", false,
+         "run kernel  answered 3E 00 after ", true},
     };
     for (const auto& row : rows) {
         SCOPED_TRACE(row.what);
@@ -124,7 +127,12 @@ CASE_ROW(kernel_read, a_started_kernel_is_read_once_it_answers, fixture)
                 return true;
             }
             const bool poll = q == Bytes{0x3E, 0x00};
-            const bool waking = started >= 0 && b.now - started < 500 * kMs &&
+            if (row.refuses && poll) {
+                a->frames = {Bytes{0x7F, 0x3E, 0x7F}};
+                return true;
+            }
+            const bool waking = !row.refuses && started >= 0 &&
+                                b.now - started < 500 * kMs &&
                                 (poll || q[0] == 0x35 || q[0] == 0x23);
             return waking || (row.deaf && poll);
         };
@@ -138,7 +146,8 @@ CASE_ROW(kernel_read, a_started_kernel_is_read_once_it_answers, fixture)
             lines.begin(), lines.end(),
             [&](const std::string& t) { return t.rfind(row.line, 0) == 0; }))
             << row.line;
-        EXPECT_GT(b.count(0x3E), 1u) << "asked until it answers or the ceiling";
+        EXPECT_GE(b.count(0x3E), row.refuses ? 1u : 2u)
+            << "asked until it answers or the ceiling";
     }
 }
 

@@ -299,8 +299,11 @@ TEST(SessionOperationTest, TheRestartIsAnAnswerAfterASilence)
         const char* what;
         int64_t up_us;
         bool never;
-    } rows[] = {{"answers 400 ms before it restarts", 400 * kMs, false},
-                {"answers throughout", 0, true}};
+        int64_t down_us;
+    } rows[] = {
+        {"answers 400 ms before it restarts", 400 * kMs, false, 6000 * kMs},
+        {"answers, then never again", 400 * kMs, false, 60000 * kMs},
+        {"answers throughout", 0, true, 0}};
     for (const auto& row : rows) {
         SCOPED_TRACE(row.what);
         Bench b;
@@ -309,6 +312,7 @@ TEST(SessionOperationTest, TheRestartIsAnAnswerAfterASilence)
         r.on = true;
         r.up_us = row.up_us;
         r.never = row.never;
+        r.down_us = row.down_us;
         b.beside.resize(1);
         ASSERT_NO_FATAL_FAILURE(b.start(made_of(1, "reset")));
         ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
@@ -316,6 +320,13 @@ TEST(SessionOperationTest, TheRestartIsAnAnswerAfterASilence)
         EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
         const Beside& m = b.beside[0];
         const std::string lines = joined(closing_lines(b.s));
+        if (row.down_us > 30000 * kMs) {
+            EXPECT_NE(std::string(v.words).find("7E8 never came back"),
+                      std::string::npos)
+                << v.words;
+            EXPECT_EQ(first_after(m, kWake, 0), -1);
+            continue;
+        }
         if (!row.never) {
             ASSERT_EQ(r.restarts, 1u);
             EXPECT_GE(first_after(m, kWake, 0), r.back_us)
@@ -335,30 +346,33 @@ TEST(SessionOperationTest, TheRestartIsAnAnswerAfterASilence)
     }
 }
 
-TEST(SessionOperationTest, AModuleBesideBusyIsAskedAgainUntilItAnswers)
+TEST(SessionOperationTest, AModuleBesideBusyOrSilentIsAskedAgainUntilItAnswers)
 {
-    Bench b;
-    b.node.s.kernel.on = true;
-    b.node.s.boot.restart.on = true;
-    b.beside.resize(1);
-    Beside& m = b.beside[0];
-    m.answer = [&m](const Bytes& q, session_operation::Answer* a) {
-        if (q == kWake &&
-            std::count(m.heard.begin(), m.heard.end(), kWake) == 1) {
-            a->frames = {Bytes{0x7F, 0x10, 0x21}};
-            return true;
-        }
-        return false;
-    };
-    ASSERT_NO_FATAL_FAILURE(b.start(made_of(1, "reset")));
-    ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
-    const ecuio_operation_state_t v = b.until_ended(20000);
-    EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
-    EXPECT_EQ(std::count(m.heard.begin(), m.heard.end(), kWake), 2);
-    EXPECT_NE(joined(closing_lines(b.s))
-                  .find("restarted: 1 of 1 modules beside answered"),
-              std::string::npos)
-        << joined(closing_lines(b.s));
+    for (const bool busy : {true, false}) {
+        SCOPED_TRACE(busy ? "busy" : "silent");
+        Bench b;
+        b.node.s.kernel.on = true;
+        b.node.s.boot.restart.on = true;
+        b.beside.resize(1);
+        Beside& m = b.beside[0];
+        m.answer = [&m, busy](const Bytes& q, session_operation::Answer* a) {
+            if (q == kWake &&
+                std::count(m.heard.begin(), m.heard.end(), kWake) == 1) {
+                a->frames.assign(busy ? 1 : 0, Bytes{0x7F, 0x10, 0x21});
+                return true;
+            }
+            return false;
+        };
+        ASSERT_NO_FATAL_FAILURE(b.start(made_of(1, "reset")));
+        ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
+        const ecuio_operation_state_t v = b.until_ended(20000);
+        EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
+        EXPECT_EQ(std::count(m.heard.begin(), m.heard.end(), kWake), 2);
+        EXPECT_NE(joined(closing_lines(b.s))
+                      .find("restarted: 1 of 1 modules beside answered"),
+                  std::string::npos)
+            << joined(closing_lines(b.s));
+    }
 }
 
 TEST(SessionOperationTest, TheClosingIsNotDoneWhileAReturnIsOwed)

@@ -658,6 +658,10 @@ inline void ready_step(ecuio_session_t* s, session_run& o, int64_t now_us)
     if (o.ready_from_us == 0 || (waiting && !late)) {
         return;
     }
+    if (o.r.at == run_stage::done) {
+        o.ready_from_us = 0;
+        return;
+    }
     const int64_t ms =
         (late ? ready_most_us(o) : now_us - o.ready_from_us) / 1000;
     if (char* line = log_slot(s)) {

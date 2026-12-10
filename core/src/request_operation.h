@@ -203,7 +203,7 @@ inline void on_frame(ecuio_session_t* s, const ecuio_request_engine* e,
             end == ecuio_talk_end::refused && len == 3 &&
             (bytes[2] == ECUIO_NRC_NOT_IN_ACTIVE_SESSION ||
              bytes[2] == ECUIO_NRC_SUBFUNCTION_NOT_IN_ACTIVE_SESSION);
-        if (left && !may_go_unread(o->r)) {
+        if (left && !may_go_unread(o->r) && o->r.at != run_stage::ready) {
             stop(o->r, run_end::session_lost, bytes[2]);
         } else {
             feed(*o, bytes, len, 0);
