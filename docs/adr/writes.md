@@ -284,3 +284,17 @@ silent powertrain and latched codes no clear took); the explicit `11 01` in plac
 the module (the module never did the restart its routine asked for); the stop when the run's module stays silent
 (a closing that read and cleared through a silent powertrain); the keep-alive and burst stopping at the leave
 (a `3E 80` after the leave held the modules beside in the burst's session).
+
+**Note (2026-12-10):** a dump and a kernel read wait for answers, not clocks (owner, 2026-12-10). A run's request is
+judged silent at the module's P2* or half of S3, the shorter (2.5 s by default), and a `23` is asked again once: at
+100 ms a late `63`, which names no address, answered the next `23` and shifted the copy with every check passing. Each
+block after a re-ask is read twice and must match, until a block unlike the one before it shows the replies in step; a
+mismatch ends the run with nothing kept. A started kernel is asked `3E 00` until it answers at all (ceiling
+`entry_wait_ms`, else 10 s, then the reads go on). The closing's restart is an answer after a silence: a `10 01`
+answered right after `51 01` may come before the restart and returns nothing beside; a module that answers to the 30 s
+ceiling is "restart not seen", the modules beside fall back at S3 and the codes read after still judge the car. A
+module beside silent or answering `21`, a caused clear and a codes read answering `21` are asked again. A seed
+answered `7F 27 37` waits the module's delay once whatever `retry_ms` says, counted as one attempt as before. During a
+run an ELM327 sends `AT AT0` (a talk has no count digit: a longer `AT ST` would lapse a key's window). The simulated
+ECU is silent 150 ms after `11 01`. To prove on a car (dump 4): answer times, the kernel's start and the restart's
+silence.

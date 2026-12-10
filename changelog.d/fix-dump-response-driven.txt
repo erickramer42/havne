@@ -1,0 +1,10 @@
+### Fixed
+- A dump no longer takes a reply that came after 100 ms for the next request's: a read memory reply names no address, so one late answer could shift the copy by a block with every check passing. A request now waits for its answer up to the module's P2* or half of S3, is asked again once, and the blocks after a re-ask are each read twice and must match, or the run ends with nothing kept.
+- A kernel read asks the started kernel `3E 00` until it answers before its first read, and says how long it took.
+- The closing returns the modules beside only when the run's module answers after going silent in its restart; an answer from before the restart no longer counts. A module that answers throughout is reported as "restart not seen", nothing beside is returned, and the codes read after the closing still judge the car.
+- A module beside, a clear of the codes the run caused and a codes read answered "busy" (`7F xx 21`) are asked again until they answer.
+- A seed answered "delay not expired" (`7F 27 37`) waits the module's delay and is asked once more, whatever the plan's `retry_ms`.
+- An ELM327 turns adaptive timing off during a run, so its reply wait no longer shrinks below a slow answer.
+
+### Changed
+- A run's log has a `run timing` line (slowest answer, the silence wait, blocks read twice) and `run kernel` lines; the simulated ECU is silent for 150 ms after `11 01`, as a restarting module is.

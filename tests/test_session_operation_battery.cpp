@@ -86,7 +86,8 @@ CASE_ROW(battery_read, a_drop_under_eleven_volts_warns_and_the_read_goes_on,
         std::vector<std::string> l;
         for (uint32_t i = 0; i < b.s->run_lines.count; ++i) {
             const std::string line = b.s->run_lines.text[i];
-            if (line.rfind("run codes", 0) != 0) {
+            if (line.rfind("run codes", 0) != 0 &&
+                line.rfind("run timing", 0) != 0) {
                 l.push_back(line);
             }
         }

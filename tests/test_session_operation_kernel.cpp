@@ -12,6 +12,7 @@
 namespace {
 using namespace session_operation;
 using kernel_test::Kernel;
+constexpr int64_t kMs = engine_talk_test::kMs;
 
 ecuio_status_t start_kernel(Bench& b,
                             uint32_t flags = ECUIO_OPERATION_MAY_UNLOCK)
@@ -97,6 +98,56 @@ CASE_ROW(kernel_read, a_helpers_dfi_is_a_claim_and_its_starts_status_is_shown,
             std::string(plain.s->run_lines.text[i]).rfind("run helper", 0),
             std::string::npos)
             << plain.s->run_lines.text[i];
+    }
+}
+
+CASE_ROW(kernel_read, a_started_kernel_is_read_once_it_answers, fixture)
+{
+    const struct {
+        const char* what;
+        bool deaf;
+        const char* line;
+        bool refuses = false;
+    } rows[] = {
+        {"wakes in 500 ms", false, "run kernel  answered 3E 00 after "},
+        {"never answers 3E 00", true,
+         "run kernel  no answer to 3E 00 in 10000 ms: reading on"},
+        {"refuses 3E 00 in no session", false,
+         "run kernel  answered 3E 00 after ", true},
+    };
+    for (const auto& row : rows) {
+        SCOPED_TRACE(row.what);
+        Bench b;
+        b.node.s.kernel.on = true;
+        int64_t started = -1;
+        b.script = [&](const Bytes& q, size_t, Answer* a) {
+            if (q.size() >= 2 && q[0] == 0x31 && q[1] == 0x01) {
+                a->frames = {b.node.ask(q)};
+                started = b.now;
+                return true;
+            }
+            const bool poll = q == Bytes{0x3E, 0x00};
+            if (row.refuses && poll) {
+                a->frames = {Bytes{0x7F, 0x3E, 0x7F}};
+                return true;
+            }
+            const bool waking = !row.refuses && started >= 0 &&
+                                b.now - started < 500 * kMs &&
+                                (poll || q[0] == 0x35 || q[0] == 0x23);
+            return waking || (row.deaf && poll);
+        };
+        ASSERT_NO_FATAL_FAILURE(b.start(kernel_made(sim_kernel())));
+        ASSERT_EQ(start_kernel(b), ECUIO_OK) << ecuio_last_error_detail();
+        const ecuio_operation_state_t v = b.until_ended(20000);
+        EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
+        const ecuio_run_lines& l = b.s->run_lines;
+        const std::vector<std::string> lines(l.text, l.text + l.count);
+        EXPECT_TRUE(std::any_of(
+            lines.begin(), lines.end(),
+            [&](const std::string& t) { return t.rfind(row.line, 0) == 0; }))
+            << row.line;
+        EXPECT_GE(b.count(0x3E), row.refuses ? 1u : 2u)
+            << "asked until it answers or the ceiling";
     }
 }
 

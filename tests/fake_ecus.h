@@ -181,8 +181,30 @@ inline void set_session(uint32_t rx, unsigned char session)
     set_in_table(programming_ids(), rx, session == 0x02);
 }
 
+inline int64_t fake_now_us()
+{
+    return std::chrono::duration_cast<std::chrono::microseconds>(
+               std::chrono::steady_clock::now().time_since_epoch())
+        .count();
+}
+
+constexpr int64_t kRebootUs = 1000000;
+
+inline std::atomic<uint32_t>& rebooting_rx()
+{
+    static std::atomic<uint32_t> rx{0};
+    return rx;
+}
+
+inline std::atomic<int64_t>& reboot_until_us()
+{
+    static std::atomic<int64_t> until{0};
+    return until;
+}
+
 inline void reset_sessions()
 {
+    reboot_until_us().store(0);
     for (auto& s : extended_ids()) {
         s.store(0);
     }
@@ -412,9 +434,7 @@ inline size_t security_answer(uint32_t rx, const unsigned char* req,
         return n;
     }
     const unsigned ms = security_delay_ms().load();
-    const int64_t now = std::chrono::duration_cast<std::chrono::microseconds>(
-                            std::chrono::steady_clock::now().time_since_epoch())
-                            .count();
+    const int64_t now = fake_now_us();
     return ecuio_sim_security_answer(
         *s, in_session(rx),
         ms != 0 ? static_cast<int64_t>(ms) * 1000 : ECUIO_SIM_SECURITY_DELAY_US,
@@ -426,7 +446,8 @@ inline bool answer_for(uint32_t rx, const unsigned char* req, size_t req_len,
                        size_t* out_len)
 {
     const uint32_t absent = absent_ecu().load(std::memory_order_acquire);
-    if (absent == kEveryEcuAbsent || (rx != 0 && rx == absent)) {
+    if (absent == kEveryEcuAbsent || (rx != 0 && rx == absent) ||
+        (rx == rebooting_rx().load() && fake_now_us() < reboot_until_us())) {
         return false;
     }
     const ModuleTable& t = module_table();
@@ -465,6 +486,8 @@ inline bool answer_for(uint32_t rx, const unsigned char* req, size_t req_len,
     }
     if (req_len == 2 && req[0] == 0x11 && req[1] == 0x01 && !module) {
         set_session(rx, 0x01);
+        rebooting_rx().store(rx);
+        reboot_until_us().store(fake_now_us() + kRebootUs);
         (void)security_answer(rx, req, req_len, true, out);
         out[0] = 0x51;
         out[1] = 0x01;

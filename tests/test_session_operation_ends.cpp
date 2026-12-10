@@ -260,7 +260,7 @@ CASE_ROW(end_that, a_fault_ends_the_run_and_keeps_nothing, fixture)
         size_t asked;
     } faults[] = {
         {"refused", {nrc(0x23, 0x31)}, ECUIO_OPERATION_END_REFUSED, 0x31, 1},
-        {"silent", {}, ECUIO_OPERATION_END_NO_ANSWER, 0, 3},
+        {"silent", {}, ECUIO_OPERATION_END_NO_ANSWER, 0, 2},
         {"short", {Bytes{0x63, 1, 2, 3}}, ECUIO_OPERATION_END_BAD_REPLY, 0, 1},
         {"the session left",
          {nrc(0x23, 0x7F)},

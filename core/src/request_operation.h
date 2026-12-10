@@ -100,6 +100,7 @@ inline void drive(ecuio_session_t* s, session_run& o, ecuio_request_engine* e,
     session_kept(o, e);
     const bool reading_codes =
         !o.checking && r.at != run_stage::done && codes_before(s, o, e, now_us);
+    ready_step(s, o, now_us);
     const bool paused = o.pause_until_us != 0 && now_us < o.pause_until_us;
     if (!paused) {
         o.pause_until_us = 0;
@@ -197,11 +198,12 @@ inline void on_frame(ecuio_session_t* s, const ecuio_request_engine* e,
     if (end == ecuio_talk_end::answered || end == ecuio_talk_end::refused) {
         o->fed = true;
         o->busy_since_us = 0;
+        o->slowest_us = (std::max)(o->slowest_us, ch.heard_us - ch.sent_us);
         const bool left =
             end == ecuio_talk_end::refused && len == 3 &&
             (bytes[2] == ECUIO_NRC_NOT_IN_ACTIVE_SESSION ||
              bytes[2] == ECUIO_NRC_SUBFUNCTION_NOT_IN_ACTIVE_SESSION);
-        if (left && !may_go_unread(o->r)) {
+        if (left && !may_go_unread(o->r) && o->r.at != run_stage::ready) {
             stop(o->r, run_end::session_lost, bytes[2]);
         } else {
             feed(*o, bytes, len, 0);
@@ -261,6 +263,10 @@ inline void take_armed(ecuio_session_t* s, ecuio_request_engine* e,
     o->quiet_next_us = 0;
     o->keep_at_us = 0;
     o->pending_us = 0;
+    o->slowest_us = 0;
+    o->ready_from_us = 0;
+    o->timing_logged = false;
+    o->delay_waited = false;
     o->unlock_paused = false;
     o->step_paused = false;
     o->entry_first_us = 0;
