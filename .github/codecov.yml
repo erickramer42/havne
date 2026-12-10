@@ -3,10 +3,10 @@
 # surrogate/ and app/ over the whole suite. Two project statuses fail a
 # commit's check on main: coverage under the 90% floor, and a fall of more
 # than 1 point from the commit before. The patch status is informational.
-# Three uploads per commit (CI's win-coverage matrix): report after all of them
+# Four uploads per commit (CI's win-coverage matrix): report after all of them
 codecov:
   notify:
-    after_n_builds: 3
+    after_n_builds: 4
 
 coverage:
   status:

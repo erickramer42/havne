@@ -146,6 +146,10 @@ jobs:
           done
           [ ! -e "$app/embedded.mobileprovision" ] || fail "a provisioning profile in the bundle"
           [ ! -e "$app/_CodeSignature" ] || fail "a signature in the bundle"
+          exe="$app/$(key CFBundleExecutable)"
+          if strings -a "$exe" | grep -q 'qmldbg_'; then
+            echo "::warning::the executable links Qt's qmltooling plugins (a QML debug server)"
+          fi
           echo "Havne $(key CFBundleShortVersionString) ($(key CFBundleVersion)), iOS $(key MinimumOSVersion) or later"
           mkdir -p ipa/Payload
           ditto "$app" ipa/Payload/Havne.app

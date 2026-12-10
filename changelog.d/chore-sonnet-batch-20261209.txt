@@ -1,0 +1,5 @@
+### Changed
+- A follow-up workflow reruns the failed jobs of a finished CI run when GitHub cancels a macOS or iOS job before a runner takes it, up to the third attempt.
+- Coverage on `main` splits its ctest cases across three runners, so the slowest leg shortens.
+- The iOS build leaves out Qt's QML debug plugins.
+- The property tests take `ECUIO_PROPERTY_SCALE` to multiply their rounds; the nightly run uses 50.
