@@ -370,8 +370,6 @@ def test_a_name_two_signals_have_is_refused_with_their_keys(tmp_path):
         with pytest.raises(KeyError):
             s.set_focus(["7EA:410C:2.0:16"])
 
-SESSIONS_IN_TURN = 20
-
 @contextlib.contextmanager
 def elm327_emulator():
     emu = Emulator("mock://emu?values=canned")

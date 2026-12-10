@@ -8,8 +8,6 @@ import havne
 from conftest import FINDINGS, Asks, cli, line_of, meets_the_cancel, nothing_made, partials, replay_uri
 from havne import health
 
-NO_SUCH = "no-such-baseline"
-
 def utc_us_of(path):
     with open(path, encoding="utf-8") as f:
         body = f.read()
