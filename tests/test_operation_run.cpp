@@ -307,10 +307,10 @@ CASE_ROW(read_range, a_full_sink_holds_the_next_data_request, no_fixture)
             at.sink->full = true;
         }
     };
-    d.script = times(3, 2, Bytes{});
+    d.script = times(3, 1, Bytes{});
     EXPECT_EQ(d.go(), run_end::complete);
-    EXPECT_EQ(d.holds, 2 + 2 + 2) << "each 23 and each 36, the two asked again";
-    EXPECT_EQ(d.sent.size(), 2u + 2u + 2u + 4u);
+    EXPECT_EQ(d.holds, 2 + 1 + 2) << "each 23 and each 36, the one asked again";
+    EXPECT_EQ(d.sent.size(), 2u + 2u + 1u + 4u);
     EXPECT_EQ(d.sink->got[1], region(kBase, 2048));
 }
 

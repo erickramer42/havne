@@ -40,7 +40,8 @@ CASE_ROW(caused_codes, the_run_clears_the_codes_it_caused_and_names_the_rest,
         unsent,
         over,
         unread_back,
-        unjudged
+        unjudged,
+        busy
     };
     struct Row {
         kind k;
@@ -119,6 +120,8 @@ CASE_ROW(caused_codes, the_run_clears_the_codes_it_caused_and_names_the_rest,
          "run codes  608  19 02 AF  not read back: U0121-87 cleared or not"},
         {kind::unjudged, "RR", ECUIO_OPERATION_CODE_NOT_JUDGED, 0, unread, true,
          "codes the run caused: not judged, so not cleared: 608"},
+        {kind::busy, "RRCCR", cleared, whole, caused, false, one, 1, 0,
+         "run codes  608  19 02 AF  caused: U0121-87 cleared"},
     };
     for (const Row& row : rows) {
         SCOPED_TRACE(static_cast<int>(row.k));
@@ -148,6 +151,10 @@ CASE_ROW(caused_codes, the_run_clears_the_codes_it_caused_and_names_the_rest,
                 return true;
             }
             if (row.k == kind::late && q == kClear) {
+                return true;
+            }
+            if (row.k == kind::busy && q == kClear && clears == 1) {
+                a->frames = {Bytes{0x7F, 0x14, 0x21}};
                 return true;
             }
             if (row.k == kind::stayed && q == kRead) {

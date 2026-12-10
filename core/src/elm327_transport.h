@@ -115,6 +115,7 @@ struct ecuio_elm327_transport {
     bool set_up_passive = false; /* that setup's flow control was off */
     bool stn = false;            /* STI answered: STVR reads the battery */
     bool header_set = false;
+    bool wait_fixed = false;
     uint32_t header_tx = 0;
     uint32_t rx_ids[ECUIO_MAX_CHANNELS] = {};
     uint32_t tx_ids[ECUIO_MAX_CHANNELS] = {};
@@ -409,6 +410,7 @@ bool read_battery(transport* t, uint32_t* mv);
 
 /* elm327_worker.cpp */
 setup_answer set_header(transport* t, uint32_t tx, char* failed_cmd);
+setup_answer set_wait(transport* t, bool fixed, char* failed_cmd);
 void take_frame(transport* t, const elm327_can_line& f, reply_seen& seen,
                 bool to_engine);
 void elm327_worker(transport* t);

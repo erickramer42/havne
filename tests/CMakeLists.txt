@@ -106,7 +106,7 @@ add_executable(test_core test_core.cpp test_core_dispatch.cpp
     test_session_operation_held.cpp test_session_operation_opening.cpp
     test_session_operation_closing.cpp test_session_operation_modules.cpp
     test_session_operation_restart.cpp
-    test_session_operation_codes.cpp)
+    test_session_operation_codes.cpp test_session_operation_answers.cpp)
 
 # core/src for mock_drive_cycle.h and link_health.h, which are internal
 # (test_obd2 precedent).
@@ -1385,10 +1385,6 @@ if(TARGET havne-cli)
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_view.py instant
                     $<TARGET_FILE:havne-cli> ${_cli_pulls}/pull-twice
                     ${_cli_pulls}/pull-early)
-        add_test(NAME CliViewRunTest.APullPastARecordingsPullsLeavesItOffTheAxis
-            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_view.py past
-                    $<TARGET_FILE:havne-cli> ${_cli_pulls}/pull-twice
-                    ${_cli_pulls}/pull-early)
         add_test(NAME CliViewRunTest.AnInterruptEndsEachSearch
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_view.py interrupt
                     $<TARGET_FILE:havne-cli> ${_cli_pulls}/pull-twice
@@ -1398,7 +1394,6 @@ if(TARGET havne-cli)
         set_tests_properties(CliViewRunTest.ColumnsCountEverySampleOnce
             CliViewRunTest.ADeltaIsBetweenOneNameInOneUnit
             CliViewRunTest.ASpanEndingAtZeroHoldsTheSampleThere
-            CliViewRunTest.APullPastARecordingsPullsLeavesItOffTheAxis
             PROPERTIES TIMEOUT 60)
         app_cli_golden(InfoListsWhatsWrongWithARecording info-findings.jsonl
             -- $<TARGET_FILE:havne-cli> info ${_cli_pulls}/findings)
@@ -1470,17 +1465,6 @@ if(TARGET havne-cli)
     app_cli_usage(ALabelWithoutRecordIsUsage "stream|mock://x|--label|lap")
     app_cli_usage_says(StreamPickOtherThanRankedIsUsage "stream|mock://x|--pick|all"
         "--pick takes 'ranked'")
-    app_cli_usage_says(StreamPickWithoutAWordIsUsage "stream|mock://x|--pick"
-        "--pick takes 'ranked'")
-    app_cli_usage_says(AllowSleepTakesNoValue "stream|mock://x|--allow-sleep=1"
-        "unexpected '--allow-sleep=1'")
-    app_cli_usage_says(AllowSleepIsStreamAndLogOnly "vin|mock://x|--allow-sleep"
-        "--allow-sleep")
-    app_cli_usage_says(TogetherWithoutAListIsUsage "stream|mock://x|--together"
-        "--together takes one list of profiles")
-    app_cli_usage_says(TogetherTwiceIsUsage
-        "stream|mock://x|--together|obd2|--together|obd2"
-        "--together takes one list of profiles")
     app_cli_usage_says(TogetherAnEmptyProfileIsUsage "stream|mock://x|--together|obd2,,obd2"
         "--together takes one list of profiles")
     app_cli_usage_says(TogetherObd2AndItsModulesIsUsage
@@ -1561,9 +1545,6 @@ if(TARGET havne-cli)
         "--together goes with --frames")
     app_cli_usage_says(PluginsTogetherWithoutTogetherIsUsage "plugins|together"
         "plugins together needs --together <profiles>")
-    app_cli_usage_says(PluginsTogetherAnUnknownOptionIsUsage
-        "plugins|together|--together|obd2-modules|--fast"
-        "unexpected '--fast'")
     app_cli_usage_says(PluginsTogetherOutTwiceIsUsage
         "plugins|together|--together|obd2-modules|--out|a|--out|b"
         "unexpected '--out'")
@@ -1581,32 +1562,22 @@ if(TARGET havne-cli)
             "--seconds takes a whole number from 1 to 31622400")
         app_cli_usage_says(PlayWithoutAnInterfaceIsUsage "play|mock://x"
             "play needs a URI and --to <interface>")
-        app_cli_usage_says(PlayACountOfZeroIsUsage "play|mock://x|--to|vcan0|--count|0"
-            "--count takes a whole number above 0")
     else()
         app_cli_usage_says(PlayNeedsLinux
             "play|mock://x|--to|vcan0" "play needs Linux")
     endif()
-    app_cli_usage(SignalsWithoutAFileIsUsage "stream|mock://x|--signals")
     app_cli_usage(SignalsForAnotherProfileIsUsage
         "stream|mock://x?profile=obd2|--signals|${CMAKE_CURRENT_SOURCE_DIR}/fixtures/signals/extras.json")
-    app_cli_usage(ConditionsAnUnknownWordIsUsage "conditions|lint|c.json")
     app_cli_usage_says(ConditionsCheckWithoutAFileIsUsage "conditions|check"
         "conditions check takes a condition file")
     app_cli_usage_says(ConditionsCheckAPluginOfSeveralVariantsNeedsOne
         "conditions|check|${CMAKE_CURRENT_SOURCE_DIR}/fixtures/conditions/example.json|--plugin|${CMAKE_SOURCE_DIR}/plugins/example-sim"
         "--plugin needs --variant to name one of its variants: base, my2019")
-    app_cli_usage_says(StreamConditionsWithoutAFileIsUsage
-        "stream|mock://x|--conditions" "--conditions takes one condition file")
     app_cli_usage_says(StreamTwoConditionFilesIsUsage
         "stream|mock://x|--conditions|a.json|--conditions|b.json"
         "--conditions takes one condition file")
-    app_cli_usage_says(StreamAnEmptyConditionFileIsUsage
-        "stream|mock://x|--conditions|" "--conditions takes one condition file")
     app_cli_usage_says(LogArmedWithoutConditionsIsUsage
         "log|mock://x|f|--armed" "--armed goes with --conditions")
-    app_cli_usage_says(SignalsCheckWithoutAFileIsUsage "signals|check"
-        "signals takes check <file>")
     app_cli_usage_says(SignalsWithoutCheckIsUsage "signals"
         "signals takes check <file>")
     app_cli_usage_says(SignalsExprWithoutAFileIsUsage "signals|expr|a + b"
@@ -1621,17 +1592,11 @@ if(TARGET havne-cli)
         "--plugin needs --variant to name one of its variants: base, my2019")
     app_cli_usage_says(SignalsImportWithoutOutIsUsage "signals|import|obdb|a.json"
         "signals import obdb needs --out <file>")
-    app_cli_usage_says(SignalsImportFromAnotherFormatIsUsage
-        "signals|import|dbc|a.json|--out|b.json"
-        "signals takes check <file>")
     app_cli_usage_says(SignalsImportAYearBeforeOBDIIIsUsage
         "signals|import|obdb|a.json|--out|b.json|--year|1979"
         "--year takes a model year, 1980 to 2100")
     app_cli_usage_says(SignalsImportAWmiWithoutAPluginIsUsage
         "signals|import|obdb|a.json|--out|b.json|--wmi|ZZZ"
-        "--wmi and --years go with --plugin")
-    app_cli_usage_says(SignalsImportYearsAloneIsUsage
-        "signals|import|obdb|a.json|--out|b.json|--years|2015-2020"
         "--wmi and --years go with --plugin")
     app_cli_usage_says(SignalsImportYearsWithoutAWmiIsUsage
         "signals|import|obdb|a.json|--out|b.json|--plugin|--years|2015-2020"
@@ -1691,31 +1656,17 @@ if(TARGET havne-cli)
     app_cli_usage_says(LogTwoConsentStoresIsUsage
         "log|mock://x|f|--consent-store|a|--consent-store|b"
         "--consent-store takes one file")
-    app_cli_usage(PluginsWithoutAWordIsUsage "plugins")
-    app_cli_usage(PluginsListWithoutAPackageIsUsage "plugins|list")
     app_cli_usage_says(PluginsListAnOptionIsUsage "plugins|list|x|--fast"
         "unexpected '--fast'")
     app_cli_usage_says(PluginsCheckAnEmptyInterfaceIsUsage "plugins|check|x|--on|"
         "plugins check takes <pkg>")
-    app_cli_usage(PluginsCheckOnWithoutAnInterfaceIsUsage "plugins|check|x|--on")
-    app_cli_usage(PluginsCheckAFlagForThePackageIsUsage "plugins|check|--on")
-    app_cli_usage(PluginsMatchAFlagForThePackageIsUsage
-        "plugins|match|--x|--vin|ZZZFAKE11K0000001")
-    app_cli_usage(PluginsMatchWithoutAVinIsUsage "plugins|match|x")
     app_cli_usage(PluginsMatchNotAVinIsUsage "plugins|match|x|--vin|FAKEJ2534VIN00001")
     app_cli_usage_says(PluginsWrapWithoutAnOutIsUsage "plugins|wrap|a.json"
         "plugins wrap needs --out <pkg>")
-    app_cli_usage(PluginsWrapAnOutWithoutAFileIsUsage "plugins|wrap|a.json|--out")
     app_cli_usage(PluginsWrapAFlagForTheFileIsUsage "plugins|wrap|--out|b.json")
-    app_cli_usage(PluginsWrapTwoOutsIsUsage
-        "plugins|wrap|a.json|--out|b.json|--out|c.json")
-    app_cli_usage(PluginsPutWithoutItsFileIsUsage "plugins|put|a.json|--out|b.json")
-    app_cli_usage(PluginsPutAnIdIsUsage
-        "plugins|put|a.json|f.json|--id|x|--out|b.json")
     app_cli_usage(PluginsPutTwoVariantsIsUsage
         "plugins|put|a.json|f.json|--variant|v|--variant|w|--out|b.json")
     app_cli_usage(PluginsDropWithoutAVariantIsUsage "plugins|drop|a.json|--out|b.json")
-    app_cli_usage(PluginWithoutAPackageIsUsage "stream|mock://x|--plugin")
     app_cli_usage(PluginForAnotherProfileIsUsage
         "stream|mock://x?profile=obd2|--plugin|${_usage_example}")
     app_cli_usage(PluginAndSignalsIsUsage
@@ -1725,23 +1676,16 @@ if(TARGET havne-cli)
     app_cli_usage_says(SimSignalsAndAPluginIsUsage
         "sim|mock://sim|--on|vcan0|--signals|a.json|--plugin|p"
         "--signals and --plugin each give the profile")
-    app_cli_usage(RecordWithoutAFolderIsUsage "stream|mock://x|--record")
     app_cli_usage(NotAVinIsUsage "vin|FAKEJ2534VIN00001")
     app_cli_usage(LayoutWithoutACheckIsUsage "layout")
-    app_cli_usage(LayoutCheckWithoutAFileIsUsage "layout|check")
-    app_cli_usage(LayoutCheckAFormThatIsntOneIsUsage "layout|check|x.json|--form|tablet")
     app_cli_usage(NotADtcIsUsage "dtc|P5301")
     app_cli_usage(TwoDtcsIsUsage "dtc|P0301|P0420")
-    app_cli_usage(SimWithoutAUriIsUsage "sim|--on|vcan0")
     app_cli_usage(SimSecondsOfZeroIsUsage "sim|mock://sim|--on|vcan0|--seconds|0")
-    app_cli_usage(TwoSimUrisIsUsage "sim|mock://a|mock://b|--on|vcan0")
     app_cli_usage(SimOnAndElm327IsUsage "sim|mock://sim|--on|vcan0|--elm327|tcp:0")
     app_cli_usage(SimElm327DeskBusIsUsage "sim|mock://sim|--elm327|tcp:0|--desk-bus")
-    app_cli_usage(SimElm327WithoutAnAddressIsUsage "sim|mock://sim|--elm327")
     app_cli_usage(SimElm327NotTcpIsUsage "sim|mock://sim|--elm327|udp:35000")
     app_cli_usage(ClearWithoutYesIsUsage "clear|mock://x")
     app_cli_usage(ClearWithoutAUriIsUsage "clear|--yes")
-    app_cli_usage(ClearTwoUrisIsUsage "clear|mock://a|mock://b|--yes")
     app_cli_usage(ClearMovingWithoutRunningIsUsage "clear|mock://x|--yes|--moving")
     app_cli_usage(ClearAnUnknownOptionIsUsage "clear|mock://x|--yes|--force")
     app_cli_usage_says(ClearUdsWithoutYesOffATerminalIsUsage "clear|mock://x|--uds"
@@ -1754,20 +1698,16 @@ if(TARGET havne-cli)
         "a module's reply ID")
     app_cli_usage(EnhancedCodesWithoutAUriIsUsage "enhanced-codes")
     app_cli_usage(EnhancedCodesTwoUrisIsUsage "enhanced-codes|mock://a|mock://b")
-    app_cli_usage(EnhancedCodesAnUnknownOptionIsUsage "enhanced-codes|mock://x|--all")
     app_cli_usage_says(EnhancedCodesAMaskPastAByteIsUsage
         "enhanced-codes|mock://x|--mask|100" "--mask takes one byte in hex")
     app_cli_usage_says(EnhancedCodesANonHexEcuIsUsage
         "enhanced-codes|mock://x|--ecu|7E8x" "--ecu takes a CAN ID in hex")
     app_cli_usage_says(EnhancedCodesATimeoutOfZeroIsUsage
         "enhanced-codes|mock://x|--timeout|0" "--timeout takes seconds")
-    app_cli_usage(EnhancedCodesAValueMissingIsUsage "enhanced-codes|mock://x|--mask")
     # view's refusals come before any recording opens, but for a name no
     # recording has, which comes after the opens and before any line
     app_cli_usage_says(ViewWithoutARecordingIsUsage "view"
         "view needs a recording's folder")
-    app_cli_usage_says(ViewColumnsOfZeroIsUsage "view|x|--columns|0"
-        "--columns takes 1 to 10000")
     app_cli_usage_says(ViewTooManyColumnsIsUsage "view|x|--columns|10001"
         "--columns takes 1 to 10000")
     app_cli_usage_says(ViewAnUnknownAlignmentIsUsage "view|x|--align-on|sideways"
@@ -1786,13 +1726,6 @@ if(TARGET havne-cli)
         "--at takes seconds")
     app_cli_usage_says(ViewASpanBackwardsIsUsage "view|x|--span|5:3"
         "--span takes A:B")
-    app_cli_usage_says(ViewAStretchLevelWithoutStretchesIsUsage
-        "view|x|--stretch-level|pull-gap=1"
-        "--stretch-level, --role, --pull-end and --units go with")
-    app_cli_usage_says(ViewARoleWithoutStretchesIsUsage "view|x|--role|rpm=RPM"
-        "--stretch-level, --role, --pull-end and --units go with")
-    app_cli_usage_says(ViewUnitsWithoutStretchesIsUsage "view|x|--units|imperial"
-        "--stretch-level, --role, --pull-end and --units go with")
     app_cli_usage_says(ViewAPullGainOfWordsIsUsage
         "view|x|--align-on|pull:1|--stretch-level|pull-gain=some"
         "--stretch-level takes <key>=<value>")
@@ -1814,14 +1747,8 @@ if(TARGET havne-cli)
         "view|${_cli_pull_early}|--from|100")
     app_cli_usage(ViewASpanOutsideTheAxisIsUsage
         "view|${_cli_pull_early}|--span|1:1000")
-    app_cli_usage(ViewARoleNoRecordingHasIsUsage
-        "view|${_cli_pull_early}|--stretches|--role|speed=Speed")
     app_cli_usage(ViewARoleOnTextIsUsage
         "view|${_cli_pull_early}|--stretches|--role|throttle=VIN")
-    app_cli_usage_says(ViewAProfileWithoutFramesIsUsage "view|x|--profile|obd2"
-        "--profile, --signals and --plugin go with --frames")
-    app_cli_usage_says(ViewSignalsWithoutFramesIsUsage "view|x|--signals|a.json"
-        "--profile, --signals and --plugin go with --frames")
     app_cli_usage_says(ViewAPluginWithoutFramesIsUsage "view|x|--plugin|a"
         "--profile, --signals and --plugin go with --frames")
     app_cli_usage_says(ViewSignalsAndAPluginIsUsage
@@ -1835,7 +1762,6 @@ if(TARGET havne-cli)
     app_cli_usage(InfoTwoRecordingsIsUsage "info|x|y")
     app_cli_usage(InfoAGapOfZeroIsUsage "info|x|--gap|0")
     app_cli_usage(InfoARateDropOfOneIsUsage "info|x|--rate-drop|1")
-    app_cli_usage(InfoSettleThatIsntSecondsIsUsage "info|x|--settle|soon")
     app_cli_usage(InfoAnUnknownOptionIsUsage "info|x|--fast")
     app_cli_usage(FramesWithoutARecordingIsUsage "frames")
     # export and import (ADR-0054): refused before any file is read

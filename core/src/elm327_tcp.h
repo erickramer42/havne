@@ -38,4 +38,8 @@ const char* elm327_tcp_example();
 ecuio_status_t elm327_tcp_open(const char* name, ecuio_elm327_port_t* out,
                                char* why, uint32_t why_cap);
 
+#ifndef _WIN32
+int elm327_poll(int fd, short events, uint32_t timeout_ms);
+#endif
+
 #endif /* ECUIO_ELM327_TCP_H */

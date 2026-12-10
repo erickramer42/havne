@@ -2,16 +2,16 @@
 import csv
 import json
 import os
-import signal
 import subprocess
 import sys
 import tempfile
 import time
 from pathlib import Path
 
-sys.dont_write_bytecode = True  # no __pycache__ beside the tests
+sys.dont_write_bytecode = True
 import golden  # noqa: E402
-from cli_kit import Emulator, gave_up, header_lines, run, the_folder  # noqa: E402
+from cli_kit import (Emulator, gave_up, header_lines, run,  # noqa: E402
+                     send_interrupt, spawn, the_folder)
 
 PICKS = ["Vehicle Speed", "RPM"]
 
@@ -107,7 +107,7 @@ def armed(cli, fixture):
                 closed.get("windows") != 2:
             return gave_up(f"the closed line {json.dumps(closed)}")
         end = rows[-1]
-        folders = sorted(p for p in root.iterdir())
+        folders = sorted(root.iterdir())
         if end.get("windows") != 2 or len(folders) != 2 or \
                 Path(end.get("folder", "")) != folders[-1]:
             return gave_up(f"the end line {json.dumps(end)}, folders {folders!r}")
@@ -139,34 +139,16 @@ def armed(cli, fixture):
     return 0
 
 def interrupt(cli):
-    env = dict(os.environ)
-    env["HAVNE_CLI_LOG_EVERY_MS"] = "500"
     with tempfile.TemporaryDirectory(prefix="havne-cli-log-int-") as root:
         args = [cli, "log", "mock://interrupt", root, "--seconds", "30"]
-        if os.name == "nt":
-            p = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                 env=env,
-                                 creationflags=subprocess.CREATE_NEW_PROCESS_GROUP)
-        else:
-            p = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                 env=env)
+        p = spawn(args, HAVNE_CLI_LOG_EVERY_MS="500")
         time.sleep(1.5)
-        try:
-            if os.name == "nt":
-                p.send_signal(signal.CTRL_BREAK_EVENT)
-            else:
-                p.send_signal(signal.SIGINT)
-        except OSError as e:
-            p.kill()
-            p.communicate()
-            print(f"skip  no console to send the interrupt through: {e}")
+        got = send_interrupt(p, 15)
+        if got == "skip":
             return 77
-        try:
-            out, err = p.communicate(timeout=15)
-        except subprocess.TimeoutExpired:
-            p.kill()
-            p.communicate()
-            return gave_up("still running 15 s after the interrupt")
+        if isinstance(got, str):
+            return gave_up(got)
+        out, err, _ = got
         rows = without_summary(lines_of(out))
         if p.returncode != 0 or not rows or rows[-1].get("type") != "end" or \
                 rows[-1].get("reason") != "interrupted":
@@ -191,11 +173,10 @@ def closed_pipe(cli):
     env = dict(os.environ)
     env["HAVNE_CLI_LOG_EVERY_MS"] = "200"
     with tempfile.TemporaryDirectory(prefix="havne-cli-log-pipe-") as base:
-        for name, args in (("log", ["log", "mock://pipe", str(Path(base) / "log"),
-                                    "--seconds", "20"]),
+        for name, args in (("log", ["log", "mock://pipe", str(Path(base) / "log")]),
                            ("stream --record", ["stream", "mock://pipe", "--record",
-                                                str(Path(base) / "stream"),
-                                                "--seconds", "20"])):
+                                                str(Path(base) / "stream")])):
+            args = args + ["--seconds", "20"]
             p = subprocess.Popen([cli] + args, stdout=subprocess.PIPE,
                                  stderr=subprocess.PIPE, stdin=subprocess.DEVNULL,
                                  env=env)
@@ -216,7 +197,7 @@ def closed_pipe(cli):
             err = p.stderr.read().decode("utf-8", "replace")
             if p.returncode != 0:
                 return gave_up(f"{name}: exit {p.returncode} with the pipe closed\n{err}")
-            folder = the_folder(Path(base) / ("log" if name == "log" else "stream"))
+            folder = the_folder(Path(base) / name.split()[0])
             if not whole(folder, "havne-cli: output-failed"):
                 return 1
     print("ok    a closed output ends log and stream --record quietly, the recording whole")
@@ -377,12 +358,11 @@ def pick_cases(cli, elm):
     return 0
 
 def car_plugin(folder, plugin_id, plot):
-    most = 1024
     folder = Path(folder)
     (folder / "data").mkdir(parents=True)
     for n, (ecu, name) in enumerate((("a", "A"), ("b", "B"))):
         sigs = []
-        for i in range(most):
+        for i in range(1024):
             s = {"key": f"{ecu}{i}", "name": f"Sig {name} {i}", "ecu": ecu,
                  "read": {"service": "22", "number": f"{0x1000 + i:04X}"},
                  "field": {"byte": 0}}
@@ -440,7 +420,7 @@ def pick_only_cases(cli, elm):
         with tempfile.TemporaryDirectory(prefix="havne-cli-car-log-") as root:
             code, rows, err = run(cli, [
                 "log", uri_plain, root, "--seconds", "1"] + plain)
-            made = [p for p in Path(root).iterdir()]
+            made = list(Path(root).iterdir())
             errors = [r for r in rows if r.get("type") == "error"]
             if code != 3 or made or len(errors) != 1 or \
                     "name signals with --signal or attach conditions with " \
@@ -497,23 +477,15 @@ def pick_only(cli):
         emulator.end()
 
 def main(argv):
-    if len(argv) >= 3 and argv[1] == "pick":
-        return pick(argv[2])
-    if len(argv) >= 3 and argv[1] == "pick-only":
-        return pick_only(argv[2])
-    if len(argv) >= 4 and argv[1] == "armed":
-        return armed(argv[2], argv[3])
-    if len(argv) >= 3 and argv[1] == "interrupt":
-        return interrupt(argv[2])
-    if len(argv) >= 3 and argv[1] == "closed-pipe":
-        return closed_pipe(argv[2])
-    if len(argv) >= 4 and argv[1] == "focus-refused":
-        return focus_refused(argv[2], argv[3])
-    if len(argv) >= 5 and argv[1] == "session":
+    modes = {"pick": (3, pick), "pick-only": (3, pick_only), "armed": (4, armed),
+             "interrupt": (3, interrupt), "closed-pipe": (3, closed_pipe),
+             "focus-refused": (4, focus_refused), "pace": (3, pace)}
+    mode = argv[1] if len(argv) > 1 else ""
+    if mode == "session" and len(argv) >= 5:
         return session_line(argv[2], argv[3], argv[4], "--update" in argv[5:])
-    if len(argv) >= 3 and argv[1] == "pace":
-        return pace(argv[2])
-    print(__doc__ or "usage: cli_log.py <mode> <havne-cli> ...")
+    if mode in modes and len(argv) >= modes[mode][0]:
+        return modes[mode][1](*argv[2:modes[mode][0]])
+    print("usage: cli_log.py <mode> <havne-cli> ...")
     return 2
 
 if __name__ == "__main__":

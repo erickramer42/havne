@@ -4,7 +4,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-sys.dont_write_bytecode = True  # no __pycache__ beside the tests
+sys.dont_write_bytecode = True
 from cli_kit import Fails, header_lines, run  # noqa: E402
 
 RPM1 = "7E8:410C:2.0:16"

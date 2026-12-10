@@ -73,12 +73,13 @@ TEST(OperationChecksTest, OnlyTheFourReadingsPassTheDoor)
         << "service 01 isn't the guest's";
 }
 
-TEST(OperationChecksTest, ARunsOwnSessionTalkIsItsThreeRequestsAlone)
+TEST(OperationChecksTest, ARunsOwnSessionTalkIsItsFourRequestsAlone)
 {
     for (unsigned sid = 0; sid < 256; ++sid) {
         for (unsigned sub = 0; sub < 256; ++sub) {
             const bool want = (sid == 0x10 && (sub == 0x02 || sub == 0x01)) ||
-                              (sid == 0x11 && sub == 0x01);
+                              (sid == 0x11 && sub == 0x01) ||
+                              (sid == 0x3E && sub == 0x00);
             EXPECT_EQ(ecuio_operation_session_allowed(
                           static_cast<uint8_t>(sid), static_cast<uint8_t>(sub)),
                       want)

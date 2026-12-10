@@ -16,7 +16,7 @@ constexpr bool ecuio_check_allowed(uint8_t sid, uint8_t pid)
 constexpr bool ecuio_operation_session_allowed(uint8_t sid, uint8_t sub)
 {
     return (sid == 0x10 && (sub == 0x02 || sub == 0x01)) ||
-           (sid == 0x11 && sub == 0x01);
+           (sid == 0x11 && sub == 0x01) || (sid == 0x3E && sub == 0x00);
 }
 
 namespace ecuio_operation {

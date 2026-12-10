@@ -375,6 +375,8 @@ void arm(ecuio_session_t* s, session_run& o, const plan& p,
     o.closing_left_us = o.closing_due_us = 0;
     o.ask = ecuio_operation::closing_ask::none;
     o.closing_woken = o.closing_restarting = o.closing_silent = false;
+    o.closing_need_quiet = o.closing_quiet_seen = false;
+    o.closing_heard = o.closing_unseen = false;
     o.closing_returned = false;
     o.closing_restarted_us = 0;
     o.kept_out = false;

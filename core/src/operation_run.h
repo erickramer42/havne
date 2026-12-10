@@ -76,6 +76,7 @@ enum class block_fault : uint8_t {
     none,
     counter,
     length,
+    confirm,
 };
 
 enum class run_action : uint8_t {
@@ -98,6 +99,7 @@ enum class run_stage : uint8_t {
     leave,   /* a kernel read's session left, the last stage before complete */
     closing, /* the one 37 after a cancel or a fault in an upload */
     flash,   /* operation_flash.h's, the session entered and unlocked */
+    ready,
     done,
 };
 
@@ -139,6 +141,12 @@ struct run {
     bool boot_only = false;    /* a recovery's: what its bootloader answers */
     uint32_t wire_max = 0; /* the most bytes one request may carry */
     uint8_t wire[kWireMost] = {};
+    bool confirming = false;
+    bool second = false;
+    uint32_t confirms = 0;
+    uint32_t prev_n = 0;
+    uint8_t got[kChunkMax] = {};
+    uint8_t prev[kChunkMax] = {};
 };
 
 /* A run of p, which outlives it, at its start */
@@ -324,6 +332,9 @@ inline void write_request(run& r, run_request& out)
             std::memcpy(at, r.wire, n);
             at += n;
         }
+    } else if (r.at == run_stage::ready) {
+        *at++ = 0x3E;
+        *at++ = 0x00;
     } else if (r.at == run_stage::ident_before) {
         *at++ = 0x22;
         at = put_be(at, r.p->idents[r.ident].did, 2);
@@ -392,6 +403,8 @@ inline uint8_t asked_service(const run& r)
         return 0x36;
     case run_stage::quiet:
         return 0x10;
+    case run_stage::ready:
+        return 0x3E;
     case run_stage::helper:
         return helper_service(r.h);
     default:
@@ -414,16 +427,42 @@ inline void take_helper(run& r, const uint8_t* d, size_t n)
     if (closing) {
         r.open = false;
     } else if (t == helper_took::started) {
-        settle(r);
+        r.at = run_stage::ready;
     }
 }
 
 /* Whether the request that is out may be asked again as it is */
 inline bool may_ask_again(const run& r)
 {
-    const bool repeatable =
-        r.at == run_stage::read || r.at == run_stage::ident_before;
-    return repeatable && r.asks < kAsksMost;
+    if (r.at == run_stage::read) {
+        return r.asks < 2 && !r.confirming;
+    }
+    return r.at == run_stage::ident_before && r.asks < kAsksMost;
+}
+
+inline bool confirmed(run& r, const uint8_t* d, uint32_t n, bool reasked)
+{
+    if (r.confirming && !r.second) {
+        std::memcpy(r.got, d, n);
+        r.second = true;
+        r.asks = 0;
+        return false;
+    }
+    if (r.confirming) {
+        r.second = false;
+        ++r.confirms;
+        if (std::memcmp(r.got, d, n) != 0) {
+            r.fault = block_fault::confirm;
+            return false;
+        }
+        r.confirming = r.prev_n == n && std::memcmp(r.prev, d, n) == 0;
+    }
+    if (reasked || r.confirming) {
+        r.confirming = true;
+        std::memcpy(r.prev, d, n);
+        r.prev_n = n;
+    }
+    return true;
 }
 
 /* An identifier's answer: 62 <did> and 1 to ECUIO_DUMP_IDENT_MAX bytes */
@@ -445,46 +484,57 @@ void take_ident(run& r, const uint8_t* d, size_t n, Sink& sink)
     settle(r);
 }
 
+template <typename Sink>
+void take_block(run& r, const uint8_t* d, size_t n, Sink& sink)
+{
+    const step* s = &r.p->steps[r.step];
+    const uint32_t want = next_bytes(r);
+    const bool read = r.at == run_stage::read;
+    const size_t head = read ? 1 : 2;
+    if (read ? d[0] != 0x63 : n < 2 || d[0] != 0x76) {
+        close(r, run_end::bad_reply);
+        return;
+    }
+    const bool counted = read || d[1] == r.counter;
+    if (!counted || n != head + want) {
+        r.fault = counted ? block_fault::length : block_fault::counter;
+        r.fault_got = counted ? static_cast<uint32_t>(n - head) : d[1];
+        r.fault_want = counted ? want : r.counter;
+        close(r, run_end::bad_reply);
+        return;
+    }
+    if (read && !confirmed(r, d + head, want, r.asks > 1)) {
+        if (r.fault != block_fault::none) {
+            close(r, run_end::bad_reply);
+        }
+        return;
+    }
+    sink.data(r.step, r.offset, d + head, want);
+    r.offset += want;
+    r.handed += want;
+    r.asks = 0;
+    ++r.counter;
+    if (r.offset == s->bytes) {
+        if (read) {
+            range_done(r);
+        } else {
+            r.at = run_stage::upload_exit;
+        }
+    }
+}
+
 /* A positive answer to the request that is out */
 template <typename Sink>
 void take_positive(run& r, const uint8_t* d, size_t n, Sink& sink)
 {
-    const step* s = r.step < r.p->steps.size() ? &r.p->steps[r.step] : nullptr;
     switch (r.at) {
     case run_stage::ident_before:
         take_ident(r, d, n, sink);
         return;
     case run_stage::read:
-    case run_stage::upload_block: {
-        const uint32_t want = next_bytes(r);
-        const bool read = r.at == run_stage::read;
-        const size_t head = read ? 1 : 2;
-        if (read ? d[0] != 0x63 : n < 2 || d[0] != 0x76) {
-            close(r, run_end::bad_reply);
-            return;
-        }
-        const bool counted = read || d[1] == r.counter;
-        if (!counted || n != head + want) {
-            r.fault = counted ? block_fault::length : block_fault::counter;
-            r.fault_got = counted ? static_cast<uint32_t>(n - head) : d[1];
-            r.fault_want = counted ? want : r.counter;
-            close(r, run_end::bad_reply);
-            return;
-        }
-        sink.data(r.step, r.offset, d + head, want);
-        r.offset += want;
-        r.handed += want;
-        r.asks = 0;
-        ++r.counter; /* a 36's; FF wraps to 00. A read has none */
-        if (r.offset == s->bytes) {
-            if (read) {
-                range_done(r);
-            } else {
-                r.at = run_stage::upload_exit;
-            }
-        }
+    case run_stage::upload_block:
+        take_block(r, d, n, sink);
         return;
-    }
     case run_stage::upload_open: {
         const size_t sized = n >= 2 ? d[1] >> 4 : 0;
         uint64_t most = 0;
@@ -514,6 +564,13 @@ void take_positive(run& r, const uint8_t* d, size_t n, Sink& sink)
         r.h.running = r.h.running && r.p->helper.stays;
         range_done(r);
         return;
+    }
+}
+
+inline void ready_given_up(run& r)
+{
+    if (r.at == run_stage::ready && !r.asked) {
+        settle(r);
     }
 }
 
@@ -554,6 +611,10 @@ run_wait reply(run& r, const uint8_t* d, size_t n, uint32_t waited_ms,
         return run_wait::go_on;
     }
     if (r.at == run_stage::quiet) {
+        quiet_done(r);
+        return run_wait::go_on;
+    }
+    if (r.at == run_stage::ready) {
         quiet_done(r);
         return run_wait::go_on;
     }
@@ -601,6 +662,12 @@ inline void silence(run& r)
     }
     if (r.at == run_stage::quiet) {
         quiet_done(r);
+        return;
+    }
+    if (r.at == run_stage::ready) {
+        if (r.canceled) {
+            stop(r, run_end::canceled);
+        }
         return;
     }
     /* An unanswered 35 may have opened an upload all the same */

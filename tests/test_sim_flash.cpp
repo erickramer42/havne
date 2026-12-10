@@ -310,6 +310,8 @@ CASE_ROW(erased_sector,
               (Bytes{0xFF, 0xFF, 0xFF, 0xFF}));
     EXPECT_EQ(n.ask(kCheck), (Bytes{0x71, 0x01, 0xFF, 0x01, 0x01}));
     EXPECT_EQ(n.ask({0x11, 0x01}), (Bytes{0x51, 0x01}));
+    EXPECT_EQ(n.ask({0x01, 0x00}), Bytes{}) << "silent while it restarts";
+    n.now += ECUIO_SIM_REBOOT_US;
     EXPECT_EQ(n.ask({0x01, 0x00}), (Bytes{0x7F, 0x01, 0x11}))
         << "a failed check keeps the bootloader";
 
@@ -322,6 +324,8 @@ CASE_ROW(erased_sector,
     EXPECT_EQ(n.ask({0x01, 0x00}), (Bytes{0x7F, 0x01, 0x11}))
         << "still in the programming session";
     EXPECT_EQ(n.ask({0x11, 0x01}), (Bytes{0x51, 0x01}));
+    EXPECT_EQ(n.ask({0x01, 0x00}), Bytes{}) << "silent while it restarts";
+    n.now += ECUIO_SIM_REBOOT_US;
     const Bytes app = n.ask({0x01, 0x00});
     ASSERT_FALSE(app.empty());
     EXPECT_EQ(app[0], 0x41) << "the application runs again";

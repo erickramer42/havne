@@ -230,6 +230,24 @@ setup_answer set_header(transport* t, uint32_t tx, char* failed_cmd)
     return a;
 }
 
+// trap: a talk has no count digit: a longer AT ST lapses a key's window
+setup_answer set_wait(transport* t, bool fixed, char* failed_cmd)
+{
+    setup_answer a;
+    a.ok = true;
+    if (t->wait_fixed == fixed) {
+        return a;
+    }
+    const char* const cmd = fixed ? "ATAT0\r" : "ATAT1\r";
+    a = contract(t, cmd);
+    if (!a.ok) {
+        copy_text(failed_cmd, ELM327_CMD_MAX, cmd);
+        return a;
+    }
+    t->wait_fixed = fixed;
+    return a;
+}
+
 /* A frame line toward its message; a whole one from a channel's ECU is
  * dispatched, flagged reassembled, and handed to the engine when
  * to_engine (a monitor's
@@ -449,7 +467,10 @@ elm327_io ask(transport* t, uint32_t c, int32_t r, reply_seen& seen)
         return unsent(before);
     }
     char header_cmd[ELM327_CMD_MAX];
-    const setup_answer header = set_header(t, t->tx_ids[c], header_cmd);
+    setup_answer header = set_header(t, t->tx_ids[c], header_cmd);
+    if (header.ok) {
+        header = set_wait(t, e.operation_hold, header_cmd);
+    }
     if (!header.ok) {
         /* refused mid-session: the setup runs again */
         return unsent((header.io == elm327_io::prompt) ? elm327_io::reset

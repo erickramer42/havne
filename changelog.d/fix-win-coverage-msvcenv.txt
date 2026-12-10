@@ -1,0 +1,2 @@
+### Fixed
+- The Windows coverage run prints the output of a failing case and leaves MsvcEnvTest.SelfTest to the plain suite; QmlTest.dashboard_pages is waived to 2026-12-17.

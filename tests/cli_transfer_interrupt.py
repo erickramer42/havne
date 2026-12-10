@@ -1,14 +1,13 @@
 
 import json
 import os
-import signal
 import subprocess
 import sys
 import tempfile
-import threading
 import time
 
-from cli_kit import run_modes
+from cli_kit import (INTERRUPT, held_at, no_console, run_modes, send_interrupt,
+                     spawn)
 from cli_transfer_kit import LOG, partial_left
 
 HOLD_MS = 20000
@@ -17,36 +16,19 @@ HELD_WAIT_S = 30
 TWICE_WITHIN_S = 2
 
 def twice(cli, args, where):
-    env = dict(os.environ)
-    env["HAVNE_CLI_EXPORT_HOLD_MS"] = str(HOLD_MS)
-    env["HAVNE_CLI_EXPORT_HOLD_DEAF"] = "1000"
-    kw = {"stdout": subprocess.PIPE, "stderr": subprocess.PIPE,
-          "stdin": subprocess.DEVNULL, "env": env}
-    if os.name == "nt":
-        kw["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
-    p = subprocess.Popen([cli] + args, **kw)
-    held = []
-    reader = threading.Thread(target=lambda: held.append(p.stderr.readline()))
-    reader.start()
-    reader.join(HELD_WAIT_S)
-    if reader.is_alive() or not held or \
-            not held[0].startswith(b"havne-cli: holding the " + where + b"'s"):
-        p.kill()
-        p.communicate()
-        reader.join()
+    p = spawn([cli] + args, HAVNE_CLI_EXPORT_HOLD_MS=str(HOLD_MS),
+              HAVNE_CLI_EXPORT_HOLD_DEAF="1000")
+    if held_at(p, b"havne-cli: holding the " + where + b"'s",
+               HELD_WAIT_S) is not None:
         return f"didn't hold at the {where.decode()} within {HELD_WAIT_S} s"
-    interrupt_with = signal.CTRL_BREAK_EVENT if os.name == "nt" else signal.SIGINT
     try:
-        p.send_signal(interrupt_with)
+        p.send_signal(INTERRUPT)
         time.sleep(0.5)
         if p.poll() is not None:
             return f"the first interrupt ended it (exit {p.returncode}): the hold isn't deaf"
-        p.send_signal(interrupt_with)
+        p.send_signal(INTERRUPT)
     except OSError as e:
-        p.kill()
-        p.communicate()
-        print(f"skip  no console to send the interrupt through: {e}")
-        return "skip"
+        return no_console(p, e)
     sent = time.monotonic()
     try:
         out, err = p.communicate(timeout=TWICE_WITHIN_S)
@@ -92,36 +74,18 @@ def interrupt_twice(cli, recording):
 TAIL_MS = 1500
 
 def late(cli, args, where, result, made):
-    env = dict(os.environ)
-    env["HAVNE_CLI_EXPORT_TAIL_HOLD_MS"] = str(TAIL_MS)
-    kw = {"stdout": subprocess.PIPE, "stderr": subprocess.PIPE,
-          "stdin": subprocess.DEVNULL, "env": env}
-    if os.name == "nt":
-        kw["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
-    p = subprocess.Popen([cli] + args, **kw)
-    held = []
-    reader = threading.Thread(target=lambda: held.append(p.stderr.readline()))
-    reader.start()
-    reader.join(HELD_WAIT_S)
-    if reader.is_alive() or not held or \
-            not held[0].startswith(b"havne-cli: holding after the " + where):
-        p.kill()
-        out, err = p.communicate()
-        reader.join()
+    p = spawn([cli] + args, HAVNE_CLI_EXPORT_TAIL_HOLD_MS=str(TAIL_MS))
+    said = held_at(p, b"havne-cli: holding after the " + where, HELD_WAIT_S)
+    if said is not None:
         return (f"didn't hold after the {where.decode()}'s call within "
-                f"{HELD_WAIT_S} s: exit {p.returncode}, "
-                f"{(held[0] if held else b'') + err!r}")
-    interrupt_with = signal.CTRL_BREAK_EVENT if os.name == "nt" else signal.SIGINT
+                f"{HELD_WAIT_S} s: exit {p.returncode}, {said!r}")
     try:
-        p.send_signal(interrupt_with)
+        p.send_signal(INTERRUPT)
         time.sleep(0.3)
         if p.poll() is None:
-            p.send_signal(interrupt_with)
+            p.send_signal(INTERRUPT)
     except OSError as e:
-        p.kill()
-        p.communicate()
-        print(f"skip  no console to send the interrupt through: {e}")
-        return "skip"
+        return no_console(p, e)
     try:
         out, err = p.communicate(timeout=TAIL_MS / 1000 + 20)
     except subprocess.TimeoutExpired:
@@ -141,53 +105,36 @@ def late(cli, args, where, result, made):
 
 def canceled_late(cli, recording, root):
     out_csv = os.path.join(root, "late-check.csv")
-    env = dict(os.environ)
-    env["HAVNE_CLI_EXPORT_HOLD_MS"] = str(HOLD_MS)
-    env["HAVNE_CLI_EXPORT_TAIL_HOLD_MS"] = str(TAIL_MS)
-    kw = {"stdout": subprocess.PIPE, "stderr": subprocess.PIPE,
-          "stdin": subprocess.DEVNULL, "env": env}
-    if os.name == "nt":
-        kw["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
-    p = subprocess.Popen([cli, "export", recording, out_csv, "--format",
-                          "csv", "--signal", "Engine RPM"], **kw)
-    interrupt_with = signal.CTRL_BREAK_EVENT if os.name == "nt" else signal.SIGINT
+    p = spawn([cli, "export", recording, out_csv, "--format", "csv",
+               "--signal", "Engine RPM"],
+              HAVNE_CLI_EXPORT_HOLD_MS=str(HOLD_MS),
+              HAVNE_CLI_EXPORT_TAIL_HOLD_MS=str(TAIL_MS))
 
-    def next_line(prefix):
-        got = []
-        reader = threading.Thread(
-            target=lambda: got.append(p.stderr.readline()))
-        reader.start()
-        reader.join(HELD_WAIT_S)
-        if reader.is_alive() or not got or not got[0].startswith(prefix):
-            p.kill()
-            p.communicate()
-            reader.join()
-            return None, (f"no {prefix.decode()!r} within {HELD_WAIT_S} s: "
-                          f"{got[0] if got else b''!r}")
-        return got[0], None
+    def no_line(prefix):
+        said = held_at(p, prefix, HELD_WAIT_S)
+        if said is None:
+            return None
+        return f"no {prefix.decode()!r} within {HELD_WAIT_S} s: {said!r}"
 
-    _, why = next_line(b"havne-cli: holding the column check's first ask")
+    why = no_line(b"havne-cli: holding the column check's first ask")
     if why:
         return why
     try:
-        p.send_signal(interrupt_with)
+        p.send_signal(INTERRUPT)
     except OSError as e:
-        p.kill()
-        p.communicate()
-        print(f"skip  no console to send the interrupt through: {e}")
-        return "skip"
-    _, why = next_line(b"havne-cli: holding after the column check's call")
+        return no_console(p, e)
+    why = no_line(b"havne-cli: holding after the column check's call")
     if why:
         return why
-    held_at = time.monotonic()
-    p.send_signal(interrupt_with)
+    second_at = time.monotonic()
+    p.send_signal(INTERRUPT)
     try:
         out, err = p.communicate(timeout=TAIL_MS / 1000 + 20)
     except subprocess.TimeoutExpired:
         p.kill()
         p.communicate()
         return "still running long after its hold"
-    waited = time.monotonic() - held_at
+    waited = time.monotonic() - second_at
     lines = [json.loads(l) for l in out.decode("utf-8").splitlines()]
     if p.returncode != 1 or [l["type"] for l in lines] != ["start", "end"]             or lines[1] != {"type": "end", "reason": "interrupted"}:
         return (f"exit {p.returncode}, lines {lines}, "
@@ -239,41 +186,15 @@ def interrupt_late(cli, recording):
     return 0
 
 def interrupted(cli, args, where):
-    env = dict(os.environ)
-    env["HAVNE_CLI_EXPORT_HOLD_MS"] = str(HOLD_MS)
-    kw = {"stdout": subprocess.PIPE, "stderr": subprocess.PIPE,
-          "stdin": subprocess.DEVNULL, "env": env}
-    if os.name == "nt":
-        kw["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
-    p = subprocess.Popen([cli] + args, **kw)
-    held = []
-    reader = threading.Thread(target=lambda: held.append(p.stderr.readline()))
-    reader.start()
-    reader.join(HELD_WAIT_S)
-    if reader.is_alive() or not held or \
-            not held[0].startswith(b"havne-cli: holding the " + where + b"'s"):
-        p.kill()
-        out, err = p.communicate()
-        reader.join()
+    p = spawn([cli] + args, HAVNE_CLI_EXPORT_HOLD_MS=str(HOLD_MS))
+    said = held_at(p, b"havne-cli: holding the " + where + b"'s", HELD_WAIT_S)
+    if said is not None:
         return (f"didn't hold at the {where.decode()} within "
-                f"{HELD_WAIT_S} s: exit "
-                f"{p.returncode}, {(held[0] if held else b'') + err!r}")
-    try:
-        p.send_signal(signal.CTRL_BREAK_EVENT if os.name == "nt"
-                      else signal.SIGINT)
-    except OSError as e:
-        p.kill()
-        p.communicate()
-        print(f"skip  no console to send the interrupt through: {e}")
-        return "skip"
-    sent = time.monotonic()
-    try:
-        out, err = p.communicate(timeout=HOLD_MS / 2000)
-    except subprocess.TimeoutExpired:
-        p.kill()
-        p.communicate()
-        return f"still running {HOLD_MS / 2000:.0f} s after the interrupt"
-    took = time.monotonic() - sent
+                f"{HELD_WAIT_S} s: exit {p.returncode}, {said!r}")
+    got = send_interrupt(p, HOLD_MS / 2000)
+    if isinstance(got, str):
+        return got
+    out, err, took = got
     lines = [json.loads(l) for l in out.decode("utf-8").splitlines()]
     if p.returncode != 1 or not lines or \
             lines[-1] != {"type": "end", "reason": "interrupted"}:

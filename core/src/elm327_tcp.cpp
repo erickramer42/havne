@@ -186,29 +186,16 @@ readiness wait_on(sock_t s, bool for_write, uint32_t timeout_ms)
     }
     return FD_ISSET(s, &want) ? readiness::ready : readiness::failed;
 #else
-    pollfd p{};
-    p.fd = s;
-    p.events = for_write ? POLLOUT : POLLIN;
-    const auto deadline = std::chrono::steady_clock::now() +
-                          std::chrono::milliseconds(timeout_ms);
-    int r = 0;
-    for (;;) {
-        const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(
-            deadline - std::chrono::steady_clock::now());
-        r = poll(&p, 1,
-                 static_cast<int>((std::max<long long>)(left.count(), 0)));
-        if (r >= 0 || errno != EINTR) {
-            break;
-        }
-    }
-    if (r < 0) {
+    const short events = for_write ? POLLOUT : POLLIN;
+    const int revents = elm327_poll(s, events, timeout_ms);
+    if (revents < 0) {
         return readiness::failed;
     }
-    if (r == 0) {
+    if (revents == 0) {
         return readiness::timeout;
     }
     /* POLLIN with POLLHUP: the far side closed, and the read sees it */
-    return ((p.revents & p.events) != 0) ? readiness::ready : readiness::failed;
+    return ((revents & events) != 0) ? readiness::ready : readiness::failed;
 #endif
 }
 
@@ -456,3 +443,28 @@ ecuio_status_t elm327_tcp_open(const char* name, ecuio_elm327_port_t* out,
     out->impl = p;
     return ECUIO_OK;
 }
+
+#ifndef _WIN32
+int elm327_poll(int fd, short events, uint32_t timeout_ms)
+{
+    pollfd p{};
+    p.fd = fd;
+    p.events = events;
+    const auto deadline = std::chrono::steady_clock::now() +
+                          std::chrono::milliseconds(timeout_ms);
+    int r = 0;
+    for (;;) {
+        const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(
+            deadline - std::chrono::steady_clock::now());
+        r = poll(&p, 1,
+                 static_cast<int>((std::max<long long>)(left.count(), 0)));
+        if (r >= 0 || errno != EINTR) {
+            break;
+        }
+    }
+    if (r < 0) {
+        return -1;
+    }
+    return (r == 0) ? 0 : p.revents;
+}
+#endif

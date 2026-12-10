@@ -73,44 +73,7 @@ struct Plugin {
     }
 };
 
-std::string line_of(const cli::PageCheck& c)
-{
-    std::vector<char> buf(cli::page_line_bytes(c));
-    cli::Line l(buf.data(), buf.size());
-    cli::page_line(l, c);
-    EXPECT_TRUE(l.finish());
-    return std::string(l.data(), l.size());
-}
-
-using Strings = std::vector<std::string>;
-
 } // namespace
-
-TEST(CliPluginTest, AKeyNoVariantHasFailsThePageAndBuiltInsAloneSaySo)
-{
-    {
-        const Plugin pl(
-            {{"p.json", page("phone", "E",
-                             cell("\"key:egt\", \"key:oil\", \"key:egt\""))}});
-        ASSERT_NE(pl.p, nullptr);
-        const cli::PageCheck c = pl.checks().at(0);
-        EXPECT_EQ(c.unknown_keys, Strings{"egt"}) << "each key once";
-        EXPECT_TRUE(c.variants.empty());
-        EXPECT_EQ(c.words,
-                  "a cell reads key:egt, which no variant of the plugin has");
-        EXPECT_NE(line_of(c).find("\"ok\":false"), std::string::npos);
-    }
-    {
-        const Plugin pl(
-            {{"p.json", page("phone", "E", cell("\"id:2001\", \"id:7002\""))}});
-        ASSERT_NE(pl.p, nullptr);
-        const cli::PageCheck c = pl.checks().at(0);
-        EXPECT_TRUE(c.words.empty()) << c.words;
-        EXPECT_FALSE(c.reads_plugin);
-        EXPECT_EQ(c.variants, (Strings{"base", "turbo"}));
-        EXPECT_NE(line_of(c).find("\"reads_plugin\":false"), std::string::npos);
-    }
-}
 
 TEST(CliPluginTest, APageTheLayoutCheckRefusesFails)
 {

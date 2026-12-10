@@ -1,6 +1,9 @@
 import json
+import os
+import signal
 import subprocess
 import threading
+import time
 from pathlib import Path
 
 def header_lines(folder, word):
@@ -82,6 +85,47 @@ class Emulator:
     def clients(self):
         return [j for j in self.end()
                 if j.get("type") == "client" and j.get("event") == "connected"]
+
+INTERRUPT = signal.CTRL_BREAK_EVENT if os.name == "nt" else signal.SIGINT
+
+def spawn(args, **env):
+    kw = {"stdout": subprocess.PIPE, "stderr": subprocess.PIPE,
+          "stdin": subprocess.DEVNULL, "env": dict(os.environ, **env)}
+    if os.name == "nt":
+        kw["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
+    return subprocess.Popen(args, **kw)
+
+def held_at(p, prefix, wait_s):
+    got = []
+    reader = threading.Thread(target=lambda: got.append(p.stderr.readline()))
+    reader.start()
+    reader.join(wait_s)
+    if not reader.is_alive() and got and got[0].startswith(prefix):
+        return None
+    p.kill()
+    _, err = p.communicate()
+    reader.join()
+    return (got[0] if got else b"") + err
+
+def no_console(p, e):
+    p.kill()
+    p.communicate()
+    print(f"skip  no console to send the interrupt through: {e}")
+    return "skip"
+
+def send_interrupt(p, timeout):
+    try:
+        p.send_signal(INTERRUPT)
+    except OSError as e:
+        return no_console(p, e)
+    sent = time.monotonic()
+    try:
+        out, err = p.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        p.kill()
+        p.communicate()
+        return f"still running {timeout:.0f} s after the interrupt"
+    return out, err, time.monotonic() - sent
 
 def gave_up(what):
     print(f"FAIL  {what}")

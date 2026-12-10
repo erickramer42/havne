@@ -34,3 +34,12 @@ def one(lines, kind):
 def same(what, a, b):
     if a != b:
         raise SystemExit(f"FAIL  {what} differs: {a} then {b}")
+
+def put(path, text):
+    with open(path, "w", newline="\n") as f:
+        f.write(text)
+
+def identical(a, b):
+    with open(a, "rb") as x, open(b, "rb") as y:
+        if x.read() != y.read():
+            raise SystemExit("FAIL  two exports differ")

@@ -19,13 +19,14 @@ vcvars="$vs/VC/Auxiliary/Build/$bat"
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-printf '@call "%s" >nul 2>&1 || exit /b 1\r\n@set\r\n' "$(cygpath -w "$vcvars")" > "$tmp/env.bat"
+printf '@call "%s" >nul 2>&1\r\n@if errorlevel 1 exit /b 1\r\n@set\r\n@echo HAVNE_MSVC_ENV_DONE\r\n' "$(cygpath -w "$vcvars")" > "$tmp/env.bat"
 cmd //c set | tr -d '\r' | sort > "$tmp/before"
 cmd //c "$(cygpath -w "$tmp/env.bat")" | tr -d '\r' | sort > "$tmp/after" \
     || { echo "msvc_env: $bat failed" >&2; exit 1; }
+grep -qx HAVNE_MSVC_ENV_DONE "$tmp/after" || { echo "msvc_env: $bat failed" >&2; exit 1; }
 
 comm -13 "$tmp/before" "$tmp/after" | while IFS='=' read -r name value; do
-    case "$name" in ''|*[!A-Za-z0-9_]*) continue ;; esac
+    case "$name" in ''|HAVNE_MSVC_ENV_DONE|*[!A-Za-z0-9_]*) continue ;; esac
     [ "$name" = Path ] || [ "$name" = PATH ] && { name=PATH; value=$(cygpath -u -p "$value"); }
     printf "export %s='%s'\n" "$name" "${value//\'/\'\\\'\'}"
 done

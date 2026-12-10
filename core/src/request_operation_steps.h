@@ -205,14 +205,25 @@ inline bool word_owed(ecuio_session_t* s, session_run& o)
     return b->conversation.report.words_ended != b->ends_seen;
 }
 
+inline int64_t answer_wait_us(const session_run& o)
+{
+    return o.pending_us != 0 ? o.pending_us : ECUIO_ENGINE_PENDING_WAIT_US;
+}
+
+constexpr int64_t kSilenceMostUs = ECUIO_ENGINE_S3_US / 2;
+
+inline int64_t silence_wait_us(const session_run& o)
+{
+    return (std::min)(answer_wait_us(o), kSilenceMostUs);
+}
+
 inline bool retry_left(session_run& o, int64_t now_us)
 {
     if (o.busy_since_us == 0) {
         o.busy_since_us = now_us;
     }
-    const int64_t most = o.p->retry_ms != 0  ? int64_t{o.p->retry_ms} * 1000
-                         : o.pending_us != 0 ? o.pending_us
-                                             : ECUIO_ENGINE_PENDING_WAIT_US;
+    const int64_t most =
+        o.p->retry_ms != 0 ? int64_t{o.p->retry_ms} * 1000 : answer_wait_us(o);
     return now_us - o.busy_since_us < most;
 }
 
@@ -293,9 +304,10 @@ inline bool own_leave(session_run& o, ecuio_request_engine* e, int64_t now_us)
     if (o.own == own_step::leaving) {
         ecuio_engine_session_returned(e, o.channel);
         o.own = own_step::left;
+        o.closing_need_quiet =
+            reset && o.own_end.end == ecuio_talk_end::answered;
         o.closing_restarting =
-            o.own_end.end == ecuio_talk_end::unanswered ||
-            (reset && o.own_end.end == ecuio_talk_end::answered);
+            o.closing_need_quiet || o.own_end.end == ecuio_talk_end::unanswered;
     }
     return true;
 }
@@ -318,15 +330,28 @@ inline int64_t seed_again_us(const ecuio_bound_channel& b, const session_run& o,
     const uint32_t k = ecuio_security::find_level(v.access, o.p->level);
     const int64_t until =
         k < v.access.count ? v.access.levels[k].wait_until_us : 0;
-    const int64_t star =
-        o.pending_us != 0 ? o.pending_us : ECUIO_ENGINE_PENDING_WAIT_US;
+    const int64_t star = answer_wait_us(o);
     return (std::max)(until, now_us + (until > now_us ? kBusyGapUs : star));
 }
 
-inline void word_end(ecuio_bound_channel& b, session_run& o, int64_t now_us)
+inline void log_delay(ecuio_session_t* s, int64_t wait_us)
+{
+    if (char* line = log_slot(s)) {
+        std::snprintf(line, sizeof s->run_lines.text[0],
+                      "run unlock  7F 27 37: the seed is asked again after the "
+                      "module's delay, %lld ms",
+                      static_cast<long long>(wait_us / 1000));
+    }
+}
+
+inline void word_end(ecuio_session_t* s, ecuio_bound_channel& b, session_run& o,
+                     int64_t now_us)
 {
     const ecuio_conversation_report& r = b.conversation.report;
     const ecuio_unlock_state u = r.unlock;
+    const bool delayed = ecuio_conversation_seed_retried(r) &&
+                         r.nrc == ecuio_security::kNrcDelayNotExpired &&
+                         !o.delay_waited;
     if (u == ecuio_unlock_state::unlocked) {
         ++o.unlocks;
     }
@@ -337,6 +362,13 @@ inline void word_end(ecuio_bound_channel& b, session_run& o, int64_t now_us)
         o.busy_since_us = 0;
         entered(o.r);
         step_pause(o, now_us);
+    } else if (delayed) {
+        o.delay_waited = true;
+        o.busy_since_us = 0;
+        o.word_given = false;
+        o.word_again = true;
+        o.pause_until_us = seed_again_us(b, o, now_us);
+        log_delay(s, o.pause_until_us - now_us);
     } else if (ecuio_conversation_seed_retried(r) && retry_left(o, now_us) &&
                retry_left(o, seed_again_us(b, o, now_us))) {
         o.word_given = false;
@@ -444,7 +476,7 @@ inline void enter(ecuio_session_t* s, session_run& o, ecuio_request_engine* e,
     }
     if (o.word_given) {
         if (b->conversation.report.words_ended != o.ends_at) {
-            word_end(*b, o, now_us);
+            word_end(s, *b, o, now_us);
         }
         return;
     }
@@ -510,14 +542,18 @@ inline void offer(session_run& o, ecuio_request_engine* e, const run_request& q,
 {
     const uint8_t* pdu = q.wide != nullptr ? q.wide : q.bytes;
     const bool ident = !q.write && pdu[0] == 0x22;
+    const bool poll = !q.write && pdu[0] == 0x3E;
     ecuio_talk_request t;
     t.pdu = pdu;
     t.len = q.wide != nullptr ? q.wide_size : q.size;
-    t.echo = ident ? uint8_t{3} : uint8_t{1};
+    t.echo = ident ? uint8_t{3} : poll ? uint8_t{2} : uint8_t{1};
     t.kind = q.write ? ecuio_talk_kind::write
              : ident ? ecuio_talk_kind::plain
+             : poll  ? ecuio_talk_kind::session
                      : ecuio_talk_kind::read;
     t.pending_us = static_cast<int32_t>(o.pending_us);
+    // trap: a 63 names no address: a late one answers the next 23
+    t.wait_us = poll ? 0 : static_cast<int32_t>(silence_wait_us(o));
     if (ecuio_engine_offer_talk(e, o.channel, t, now_us) ==
         ecuio_talk_offer::taken) {
         o.out = true;
@@ -585,6 +621,60 @@ inline void log_status(ecuio_session_t* s, session_run& o)
                       "run helper  started, status %02X",
                       static_cast<unsigned>(o.r.h.status));
     }
+}
+
+inline void log_timing(ecuio_session_t* s, session_run& o)
+{
+    if (o.timing_logged || o.r.handed == 0) {
+        return;
+    }
+    o.timing_logged = true;
+    const auto ms = [](int64_t us) {
+        return static_cast<unsigned>((std::min)(us / 1000, int64_t{99999}));
+    };
+    if (char* line = log_slot(s)) {
+        std::snprintf(line, sizeof s->run_lines.text[0],
+                      "run timing  slowest answer %u ms; silent at %u ms "
+                      "(%s); read twice: %u",
+                      ms(o.slowest_us), ms(silence_wait_us(o)),
+                      o.pending_us != 0 ? "S3/2, the module's P2*"
+                                        : "S3/2, ISO's P2*",
+                      static_cast<unsigned>((std::min)(o.r.confirms, 9999u)));
+    }
+}
+
+inline int64_t ready_most_us(const session_run& o)
+{
+    return o.p->entry_wait_ms != 0 ? int64_t{o.p->entry_wait_ms} * 1000
+                                   : kEnterMostUs;
+}
+
+inline void ready_step(ecuio_session_t* s, session_run& o, int64_t now_us)
+{
+    const bool waiting = o.r.at == run_stage::ready;
+    if (waiting && o.ready_from_us == 0) {
+        o.ready_from_us = now_us;
+    }
+    const bool late =
+        waiting && !o.out && now_us - o.ready_from_us >= ready_most_us(o);
+    if (o.ready_from_us == 0 || (waiting && !late)) {
+        return;
+    }
+    if (o.r.at == run_stage::done) {
+        o.ready_from_us = 0;
+        return;
+    }
+    const int64_t ms =
+        (late ? ready_most_us(o) : now_us - o.ready_from_us) / 1000;
+    if (char* line = log_slot(s)) {
+        std::snprintf(line, sizeof s->run_lines.text[0],
+                      late ? "run kernel  no answer to 3E 00 in %lld ms: "
+                             "reading on"
+                           : "run kernel  answered 3E 00 after %lld ms",
+                      static_cast<long long>(ms));
+    }
+    o.ready_from_us = 0;
+    ready_given_up(o.r);
 }
 
 inline void log_sag(ecuio_session_t* s, const session_run& o)
@@ -700,6 +790,7 @@ inline void check_step(ecuio_session_t* s, session_run& o,
 inline void finish(ecuio_session_t* s, session_run& o, ecuio_request_engine* e,
                    int64_t now_us)
 {
+    log_timing(s, o);
     const bool word = word_waits(s, o, now_us);
     if ((o.own == own_step::none || o.own == own_step::left) &&
         closing_done(o) && !word && codes_settled(o)) {

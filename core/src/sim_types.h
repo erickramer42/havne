@@ -76,6 +76,7 @@ constexpr ecuio_sim_extended_did ECUIO_SIM_EXTENDED_DIDS[] = {
 /* ISO 14229-2's S3: an ECU in the extended session that hears no request
  * this long returns to the default session */
 constexpr int64_t ECUIO_SIM_S3_US = 5000000;
+constexpr int64_t ECUIO_SIM_REBOOT_US = 150000;
 
 /* The longest reply: a recording's, ISO-TP's longest message (the mock's
  * is a pack of six PIDs, the longest PID 13 bytes) */
