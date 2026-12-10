@@ -122,6 +122,8 @@ bool parse(const char* data, size_t size, Value* out, Error* error,
  */
 std::string write(const Value& v);
 
+void write_string(std::string& out, const std::string& s);
+
 /* A finite double as the shortest of 15, 16 or 17 significant digits
  * that recording_rows.h's parse_number reads back to it (17 when none
  * does), with a '.' whatever the locale */

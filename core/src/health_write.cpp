@@ -124,35 +124,20 @@ private:
      * holds as U+FFFD (json.h's rule, which the reader holds it to) */
     void quote(const std::string& s)
     {
-        out += '"';
+        std::string clean;
         const auto* p = reinterpret_cast<const unsigned char*>(s.data());
         const unsigned char* const end = p + s.size();
         while (p < end) {
-            const unsigned char c = *p;
-            if (c >= 0x80) {
-                const size_t n = ecuio_json::utf8_length(p, end);
-                if (n == 0) {
-                    out += "\xEF\xBF\xBD";
-                    ++p;
-                } else {
-                    out.append(reinterpret_cast<const char*>(p), n);
-                    p += n;
-                }
-                continue;
-            }
-            ++p;
-            if (c == '"' || c == '\\') {
-                out += '\\';
-                out += static_cast<char>(c);
-            } else if (c < 0x20) {
-                char b[8];
-                std::snprintf(b, sizeof b, "\\u%04X", c);
-                out += b;
+            const size_t n = *p < 0x80 ? 1 : ecuio_json::utf8_length(p, end);
+            if (n == 0) {
+                clean += "\xEF\xBF\xBD";
+                ++p;
             } else {
-                out += static_cast<char>(c);
+                clean.append(reinterpret_cast<const char*>(p), n);
+                p += n;
             }
         }
-        out += '"';
+        ecuio_json::write_string(out, clean);
     }
 
     std::vector<bool> first_;

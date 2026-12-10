@@ -595,21 +595,21 @@ private:
         std::string o = "{\n  \"havne_column_map\": 1,\n  \"header_row\": ";
         o += std::to_string(header_row_);
         o += ",\n  \"delimiter\": ";
-        json_string(o, std::string(1, delimiter_));
+        ecuio_json::write_string(o, std::string(1, delimiter_));
         o += ",\n  \"decimal\": ";
-        json_string(o, std::string(1, decimal_));
+        ecuio_json::write_string(o, std::string(1, decimal_));
         o += ",\n  \"time\": {\"column\": ";
-        json_string(o, header_[time_]);
+        ecuio_json::write_string(o, header_[time_]);
         if (unit != nullptr) {
             o += ", \"unit\": ";
-            json_string(o, unit);
+            ecuio_json::write_string(o, unit);
         }
         o += "},\n";
         if (!missing_.empty()) {
             o += "  \"missing\": [";
             for (size_t i = 0; i < missing_.size(); ++i) {
                 o += i == 0 ? "" : ", ";
-                json_string(o, missing_[i]);
+                ecuio_json::write_string(o, missing_[i]);
             }
             o += "],\n";
         }
@@ -617,12 +617,12 @@ private:
         for (size_t i = 0; i < signals_.size(); ++i) {
             const signal& s = signals_[i];
             o += "    {\"column\": ";
-            json_string(o, header_[s.at]);
+            ecuio_json::write_string(o, header_[s.at]);
             o += ", \"name\": ";
-            json_string(o, s.name);
+            ecuio_json::write_string(o, s.name);
             if (!s.unit.empty()) {
                 o += ", \"unit\": ";
-                json_string(o, s.unit);
+                ecuio_json::write_string(o, s.unit);
             }
             o += s.text ? ", \"kind\": \"text\"}" : ", \"kind\": \"number\"";
             if (!s.text) {
@@ -660,11 +660,11 @@ private:
         uint32_t left_out = 0;
         for (size_t i = 0; i < header_.size(); ++i) {
             o += "  {\"column\": ";
-            json_string(o, header_[i]);
+            ecuio_json::write_string(o, header_[i]);
             const bool used = i == time_ || used_as_signal(i);
             o += used ? ", \"used\": true" : ", \"used\": false, \"why\": ";
             if (!used) {
-                json_string(o, why_[i]);
+                ecuio_json::write_string(o, why_[i]);
                 ++left_out;
             }
             o += i + 1 < header_.size() ? "},\n" : "}\n";
@@ -677,7 +677,7 @@ private:
         }
         for (size_t i = 0; i < notes.size(); ++i) {
             o += i == 0 ? "\n  " : ",\n  ";
-            json_string(o, notes[i]);
+            ecuio_json::write_string(o, notes[i]);
         }
         o += notes.empty() ? "]\n}\n" : "\n]\n}\n";
         out.flags = flags_;

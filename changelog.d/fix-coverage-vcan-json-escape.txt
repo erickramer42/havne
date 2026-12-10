@@ -1,0 +1,2 @@
+### Changed
+- The flash journal, the health report and the CSV import guess write a control character in a string through one JSON writer: a short escape (backslash n, r, t, b, f) or a lowercase `\u00xx`, where the journal and the report wrote uppercase `\u000A` style escapes. What reads them parses the same values.

@@ -221,6 +221,25 @@ TEST(HealthTest, TheJsonIsUtf8WhateverBytesItsSourceHeld)
         << json;
 }
 
+TEST(HealthTest, AControlCharacterReadsBackAsItAlwaysDid)
+{
+    const std::string odd = "a\"b\\c\nd\x01"
+                            "e\tf";
+    Car car;
+    std::snprintf(car.info.profile, sizeof car.info.profile, "%s", odd.c_str());
+    const std::string json = car.write(ECUIO_HEALTH_JSON);
+    EXPECT_NE(json.find("a\\\"b\\\\c\\nd\\u0001e\\tf"), std::string::npos)
+        << json;
+    std::vector<std::string> facts;
+    strings_of(parsed(json), facts);
+    EXPECT_NE(std::find(facts.begin(), facts.end(), odd), facts.end());
+
+    const ecuio_json::Value earlier =
+        parsed("[\"a\\\"b\\\\c\\u000Ad\\u0001e\\u0009f\"]");
+    ASSERT_EQ(earlier.items.size(), 1u);
+    EXPECT_EQ(earlier.items[0].text, odd);
+}
+
 TEST(HealthTest, AnEnumerationValueNoTableHoldsHasNoLabel)
 {
     Car car;

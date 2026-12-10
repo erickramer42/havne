@@ -679,8 +679,6 @@ std::string number_text(double v)
     return best;
 }
 
-namespace {
-
 void write_string(std::string& out, const std::string& s)
 {
     out += '"';
@@ -720,6 +718,8 @@ void write_string(std::string& out, const std::string& s)
     }
     out += '"';
 }
+
+namespace {
 
 void write_value(std::string& out, const Value& v, size_t depth)
 {
