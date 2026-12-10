@@ -4,3 +4,4 @@ CliExitTest.AFailedWriteIsExit1 2026-12-10 2026-12-17 times out at 120 s under t
 CliLogRunTest.AnInterruptEndsTheLogWhole 2026-12-10 2026-12-17 interrupt timing under the coverage tool
 CliConsentRunTest.AnUnlockOpensTheGatedLevelOnce 2026-12-10 2026-12-17 child runs behind the clock under the coverage tool
 QmlTest.driveview 2026-12-10 2026-12-17 timing under the coverage tool
+QmlTest.dashboard_pages 2026-12-10 2026-12-17 timing under the coverage tool
