@@ -27,21 +27,9 @@ const char* state_word(journal_state s)
 
 std::string text(const std::string& s)
 {
-    std::string out = "\"";
-    for (const char c : s) {
-        if (c == '"' || c == '\\') {
-            out += '\\';
-            out += c;
-        } else if (static_cast<unsigned char>(c) < 0x20) {
-            char u[8];
-            std::snprintf(u, sizeof u, "\\u%04X",
-                          static_cast<unsigned>(static_cast<unsigned char>(c)));
-            out += u;
-        } else {
-            out += c;
-        }
-    }
-    return out + "\"";
+    std::string out;
+    ecuio_json::write_string(out, s);
+    return out;
 }
 
 std::string hex_of(uint64_t v, int digits)

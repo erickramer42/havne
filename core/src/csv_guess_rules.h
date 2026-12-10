@@ -9,6 +9,7 @@
 #define ECUIO_CSV_GUESS_RULES_H
 
 #include "csv_import.h"
+#include "json.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -213,33 +214,6 @@ inline uint8_t decimals_of(const std::string& c, char decimal)
         }
     }
     return n;
-}
-
-/* ---- JSON out ---- */
-
-inline void json_string(std::string& o, const std::string& s)
-{
-    o += '"';
-    for (char ch : s) {
-        const auto c = static_cast<unsigned char>(ch);
-        if (ch == '"' || ch == '\\') {
-            o += '\\';
-            o += ch;
-        } else if (ch == '\n') {
-            o += "\\n";
-        } else if (ch == '\r') {
-            o += "\\r";
-        } else if (ch == '\t') {
-            o += "\\t";
-        } else if (c < 0x20) {
-            char buf[8];
-            std::snprintf(buf, sizeof buf, "\\u%04x", static_cast<unsigned>(c));
-            o += buf;
-        } else {
-            o += ch; /* the reader took only valid UTF-8 */
-        }
-    }
-    o += '"';
 }
 
 /* A bounded view of the bytes as a Source */

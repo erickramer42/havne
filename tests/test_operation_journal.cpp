@@ -71,6 +71,80 @@ bool flushed(const journal_writer& j)
     return j.flushed() == j.posted();
 }
 
+std::string legacy_journal(const std::string& op, const std::string& path)
+{
+    return "{\n"
+           "  \"havne_journal\": 1,\n"
+           "  \"state\": \"writing\",\n"
+           "  \"operation\": " +
+           op +
+           ",\n"
+           "  \"plugin\": \"" +
+           std::string(64, 'a') +
+           "\",\n"
+           "  \"rx\": \"7E8\",\n"
+           "  \"copy\": null,\n"
+           "  \"path\": " +
+           path +
+           ",\n"
+           "  \"utc\": 1795000000,\n"
+           "  \"images\": [\"" +
+           std::string(64, 'b') +
+           "\"],\n"
+           "  \"sectors\": [\n"
+           "    {\"address\": \"00080000\", \"bytes\": 4096, "
+           "\"written\": true},\n"
+           "    {\"address\": \"00081000\", \"bytes\": 4096, "
+           "\"written\": false}\n"
+           "  ]\n"
+           "}\n";
+}
+
+const char kOddText[] = "a\"b\\c\nd\x01"
+                        "e\tf\r\x1f"
+                        "g";
+
+TEST(OperationJournalTest, AJournalTheEarlierWriterMadeReadsTheSame)
+{
+    Folder f;
+    const std::string folder = f.path.u8string();
+    const std::string at = journal_path(folder, 0x7E8);
+    put(at, legacy_journal(
+                "\"a\\\"b\\\\c\\u000Ad\\u0001e\\u0009f\\u000D\\u001Fg\"",
+                "\"/x/a\\\"b\\\\c\\u000Ad\\u0001e\\u0009f\\u000D\\u001Fg\""));
+    ecuio_operation::journal_record old;
+    std::string why;
+    ASSERT_EQ(ecuio_operation::journal_load(folder, 0x7E8, &old, &why),
+              journal_found::unfinished)
+        << why;
+    EXPECT_EQ(old.head.operation, kOddText);
+    EXPECT_EQ(old.head.path, std::string("/x/") + kOddText);
+    EXPECT_EQ(old.mark.written, 1u);
+    EXPECT_EQ(old.head.sectors.size(), 2u);
+
+    journal_head h = head_of();
+    h.operation = kOddText;
+    h.path = std::string("/x/") + kOddText;
+    journal_mark m = writing();
+    m.written = 1;
+    m.erased = 2;
+    const std::string now = ecuio_operation::journal_text(h, m);
+    EXPECT_NE(now.find("a\\\"b\\\\c\\nd\\u0001e\\tf\\r\\u001fg"),
+              std::string::npos);
+    put(at, now);
+    ecuio_operation::journal_record again;
+    ASSERT_EQ(ecuio_operation::journal_load(folder, 0x7E8, &again, &why),
+              journal_found::unfinished)
+        << why;
+    EXPECT_EQ(again.head.operation, old.head.operation);
+    EXPECT_EQ(again.head.path, old.head.path);
+    EXPECT_EQ(again.head.fingerprint, old.head.fingerprint);
+    EXPECT_EQ(again.head.images, old.head.images);
+    EXPECT_EQ(again.head.utc, old.head.utc);
+    EXPECT_EQ(again.mark.written, old.mark.written);
+    EXPECT_EQ(ecuio_operation::journal_text(again.head, again.mark), now);
+}
+
 TEST(OperationJournalTest, TheTextNamesWhatTheFlashWrites)
 {
     journal_mark m;
