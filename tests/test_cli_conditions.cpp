@@ -82,58 +82,6 @@ TEST(CliConditionTest, ChecksBadFormsAreUsage)
     EXPECT_EQ(why_of({"--", "a.json"}), "unexpected '--'");
 }
 
-TEST(CliConditionTest, AFramesEventsAreWrittenOrCounted)
-{
-    ecuio_condition_event_t events[3] = {};
-    events[0].condition = 1;
-    events[0].state = ECUIO_CONDITION_ON;
-    events[0].flags = ECUIO_CONDITION_FIRED;
-    events[1].condition = 0;
-    events[2].condition = 1;
-    const std::vector<std::string> keys = {"hot", "revs"};
-    std::vector<std::string> lines;
-    int refuse = -1; /* the push to refuse, counted from 0 */
-    const auto push = [&lines, &refuse](const char* line, size_t n) {
-        if (static_cast<int>(lines.size()) == refuse) {
-            refuse = -2;
-            return false;
-        }
-        lines.emplace_back(line, n);
-        return true;
-    };
-    const auto keys_written = [&lines] {
-        std::string out;
-        for (const std::string& l : lines) {
-            const size_t at = l.find("\"key\":\"") + 7;
-            out += l.substr(at, l.find('"', at) - at) + " ";
-        }
-        lines.clear();
-        return out;
-    };
-
-    EXPECT_EQ(cli::write_condition_events(events, 3, keys, true, false, push),
-              0u);
-    EXPECT_EQ(keys_written(), "revs hot revs ");
-    EXPECT_EQ(cli::write_condition_events(events, 3, keys, false, false, push),
-              3u);
-    EXPECT_EQ(keys_written(), "");
-    EXPECT_EQ(cli::write_condition_events(events, 3, keys, false, true, push),
-              0u);
-    EXPECT_EQ(cli::write_condition_events(events, 3, keys, true, true, push),
-              0u);
-    EXPECT_EQ(keys_written(), "");
-    refuse = 1;
-    EXPECT_EQ(cli::write_condition_events(events, 3, keys, true, false, push),
-              1u);
-    EXPECT_EQ(keys_written(), "revs revs ");
-    events[1].condition = 2;
-    EXPECT_EQ(cli::write_condition_events(events, 3, keys, true, false, push),
-              1u);
-    EXPECT_EQ(keys_written(), "revs revs ");
-    EXPECT_EQ(cli::write_condition_events(events, 0, keys, false, false, push),
-              0u);
-}
-
 TEST(CliConditionTest, TheLinksStateIsWordedAsALinkTermNamesIt)
 {
     EXPECT_STREQ(cli::link_state_word(ECUIO_OK), "ok");

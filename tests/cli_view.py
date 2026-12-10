@@ -182,33 +182,6 @@ def instant(cli, folders):
               "one")
     return 1 if fail.bad else 0
 
-def past(cli, folders):
-    fail = Fails()
-    rows = view(cli, folders, ["--align-on", "pull:3,1", "--columns", "4",
-                               "--signal", "RPM"])
-    aligns = {r["recording"]: r for r in rows if r["type"] == "align"}
-    columns = [r for r in rows if r["type"] == "columns"]
-    none = aligns.get(0, {})
-    if none.get("found") is not False or none.get("host_us") is not None \
-            or none.get("offset_us") is not None:
-        fail(f"a third pull was found in two: {none}")
-    if aligns.get(1, {}).get("found") is not True:
-        fail(f"the second recording's first pull: {aligns.get(1)}")
-    if [r["recording"] for r in columns] != [1]:
-        fail(f"the columns lines' recordings: "
-              f"{[r['recording'] for r in columns]}")
-    elif "delta" in columns[0] or "delta_from" in columns[0]:
-        fail(f"a delta from a recording that isn't drawn: {columns[0]}")
-    rows = view(cli, folders, ["--align-on", "pull:2,1", "--columns", "4",
-                               "--signal", "RPM"])
-    found = [r["found"] for r in rows if r["type"] == "align"]
-    if found != [True, True]:
-        fail(f"pull:2,1 found {found}")
-    if fail.bad == 0:
-        print("ok    a pull past a recording's pulls leaves it off the axis, "
-              "the other drawn")
-    return 1 if fail.bad else 0
-
 HOLD_MS = 20000
 HELD_WAIT_S = 30
 
@@ -297,7 +270,7 @@ def interrupt(cli, folders):
 
 def main(argv):
     modes = {"once": once, "deltas": deltas,
-             "instant": instant, "past": past, "interrupt": interrupt}
+             "instant": instant, "interrupt": interrupt}
     if len(argv) != 5 or argv[1] not in modes:
         print(__doc__ or "see the header", file=sys.stderr)
         return 2

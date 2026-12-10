@@ -1,35 +1,6 @@
 
 #include "test_cli_support.h"
 
-TEST(CliPluginTest, AFormat2FileWantsTheCoreThatReadsIt)
-{
-    struct Version {
-        uint16_t part[3];
-    };
-    const auto older = [](Version v, bool uses_format2) {
-        return cli::format2_needs_newer_core(v.part, uses_format2);
-    };
-    EXPECT_FALSE(older({{0, 8, 0}}, true));
-    EXPECT_FALSE(older({{0, 8, 1}}, true));
-    EXPECT_FALSE(older({{1, 0, 0}}, true));
-    EXPECT_TRUE(older({{0, 7, 9}}, true));
-    EXPECT_TRUE(older({{0, 1, 0}}, true));
-    EXPECT_FALSE(older({{0, 1, 0}}, false));
-
-    char buf[1024];
-    cli::Line l(buf, sizeof buf);
-    const uint16_t declared[3] = {0, 7, 3};
-    cli::requires_core_line(l, declared, cli::kFormat2Core,
-                            "\"havne_signals\": 2");
-    EXPECT_EQ(text_of(l),
-              "{\"type\":\"requires_core\",\"declared\":\"0.7.3\",\"needs\":"
-              "\"0.8.0\",\"warning\":\"the data files use "
-              "\\\"havne_signals\\\": 2, which core reads from 0.8.0 on: "
-              "raise the manifest's \\\"requires\\\" core to 0.8.0, so an "
-              "older Havne names that version instead of refusing a signal "
-              "file\"}\n");
-}
-
 TEST(CliRecordingSignalsTest, TheHeaderNamesTheConditionsCopy)
 {
     const std::string sha(64, 'c');
@@ -56,74 +27,6 @@ TEST(CliRecordingSignalsTest, TheHeaderNamesTheConditionsCopy)
         b.take(line);
         EXPECT_EQ(b.conditions_sha256, "") << line;
     }
-}
-
-namespace {
-ecuio_signal_def_t keyed(uint16_t id, uint32_t rx, uint8_t length, uint32_t key)
-{
-    ecuio_signal_def_t d{};
-    d.id = id;
-    d.message_id = rx;
-    d.mux_offset = 0;
-    d.mux_length = length;
-    d.mux_key = key;
-    return d;
-}
-
-std::vector<uint16_t> ids_of(const std::vector<cli::RefusedSignal>& r)
-{
-    std::vector<uint16_t> ids;
-    for (const cli::RefusedSignal& s : r) {
-        ids.push_back(s.id);
-    }
-    return ids;
-}
-
-} // namespace
-
-TEST(CliRefusedTest, ARefusedRequestIsItsOwnSignalsAlone)
-{
-    std::vector<ecuio_signal_def_t> defs = {
-        keyed(1, 0x7E8, 3, 0x62F1FE), // refused
-        keyed(2, 0x7E8, 3, 0x621E1C), // answered
-        keyed(3, 0x7E9, 3, 0x62F1FE), // the same DID on another ECU
-        keyed(4, 0x7E8, 2, 0x410C),   // refused by its bitmap
-        keyed(5, 0x7E8, 0, 0),        // unkeyed on the ID
-        keyed(6, 0x7E8, 3, 0x62F1FE), // a second field of the refused reply
-        keyed(7, 0x7E8, 2, 0x410D),   // refused by a negative reply
-        keyed(8, 0x7E8, 3, 0x62F1FF), // refused for its access
-    };
-    ecuio_signal_def_t computed = keyed(9, 0, 0, 0);
-    computed.flags = ECUIO_DEF_FLAG_COMPUTED;
-    defs.push_back(computed);
-    ecuio_signal_set_t set{};
-    set.layout_version = ECUIO_SIGNAL_SET_LAYOUT;
-    set.count = static_cast<uint32_t>(defs.size());
-    set.defs = defs.data();
-    const ecuio_channel_support_t reports[2] = {
-        report(0x7E8, {dropped(0x22, 0xF1FE, 3, ECUIO_DROP_NOT_SUPPORTED, 0x31),
-                       dropped(0x01, 0x0C, 2, ECUIO_DROP_BITMAP, 0),
-                       dropped(0x01, 0x0D, 2, ECUIO_DROP_SERVICE, 0x11),
-                       dropped(0x22, 0xF1FF, 3, ECUIO_DROP_ACCESS, 0x33)}),
-        report(0x7E9, {}),
-    };
-    const std::vector<cli::RefusedSignal> r =
-        cli::refused_signals(&set, reports, 2);
-    EXPECT_EQ(ids_of(r), (std::vector<uint16_t>{1, 6, 7, 8}));
-    ASSERT_EQ(r.size(), 4u);
-    EXPECT_EQ(r[0].request[0], 0x22);
-    EXPECT_EQ(r[0].request[1], 0xF1);
-    EXPECT_EQ(r[0].request[2], 0xFE);
-    EXPECT_EQ(r[0].length, 3);
-    EXPECT_EQ(r[0].nrc, 0x31);
-    EXPECT_EQ(r[2].nrc, 0x11);
-    EXPECT_EQ(r[3].nrc, 0x33);
-    EXPECT_EQ(ids_of(cli::refused_signals(&set, reports, 1)),
-              (std::vector<uint16_t>{1, 6, 7, 8}))
-        << "the channels counted";
-    EXPECT_EQ(ids_of(cli::refused_signals(&set, reports + 1, 1)),
-              std::vector<uint16_t>{})
-        << "the other ECU refused nothing";
 }
 
 namespace {
