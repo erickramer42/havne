@@ -5,8 +5,6 @@
 #include "elm327_port.h"
 #include "elm327_tcp.h"
 
-#include <algorithm>
-#include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <new>
@@ -220,31 +218,6 @@ struct posix_port {
     int fd = -1;
 };
 
-/* Waits up to timeout_ms for events on fd, a signal not ending it early:
- * the revents, 0 on a timeout, -1 on an error. */
-int wait_for(int fd, short events, uint32_t timeout_ms)
-{
-    pollfd p{};
-    p.fd = fd;
-    p.events = events;
-    const auto deadline = std::chrono::steady_clock::now() +
-                          std::chrono::milliseconds(timeout_ms);
-    int r = 0;
-    for (;;) {
-        const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(
-            deadline - std::chrono::steady_clock::now());
-        r = poll(&p, 1,
-                 static_cast<int>((std::max<long long>)(left.count(), 0)));
-        if (r >= 0 || errno != EINTR) {
-            break;
-        }
-    }
-    if (r < 0) {
-        return -1;
-    }
-    return (r == 0) ? 0 : p.revents;
-}
-
 bool posix_write(void* impl, const uint8_t* data, uint32_t len)
 {
     const int fd = static_cast<posix_port*>(impl)->fd;
@@ -259,7 +232,8 @@ bool posix_write(void* impl, const uint8_t* data, uint32_t len)
             continue;
         }
         if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
-            const int ev = wait_for(fd, POLLOUT, ELM327_PORT_WRITE_TIMEOUT_MS);
+            const int ev =
+                elm327_poll(fd, POLLOUT, ELM327_PORT_WRITE_TIMEOUT_MS);
             if (ev <= 0 || (ev & (POLLERR | POLLHUP | POLLNVAL)) != 0) {
                 return false;
             }
@@ -273,7 +247,7 @@ bool posix_write(void* impl, const uint8_t* data, uint32_t len)
 int32_t posix_read(void* impl, uint8_t* buf, uint32_t cap, uint32_t timeout_ms)
 {
     const int fd = static_cast<posix_port*>(impl)->fd;
-    const int ev = wait_for(fd, POLLIN, timeout_ms);
+    const int ev = elm327_poll(fd, POLLIN, timeout_ms);
     if (ev < 0) {
         return -1;
     }

@@ -6,11 +6,9 @@ import signal
 import subprocess
 import sys
 import tempfile
-import threading
-import time
 
 sys.dont_write_bytecode = True  # no __pycache__ beside the tests
-from cli_kit import Fails  # noqa: E402
+from cli_kit import Fails, held_at, send_interrupt, spawn  # noqa: E402
 
 SIGNALS = ["--signal", "RPM", "--signal", "Throttle", "--signal", "Coolant",
            "--signal", "VIN"]
@@ -215,55 +213,23 @@ HELD_WAIT_S = 30
 SECOND_HOLD_MS = 3000
 
 def interrupted_view(cli, args, second=False):
-    env = dict(os.environ)
     hold_ms = SECOND_HOLD_MS if second else HOLD_MS
-    env["HAVNE_CLI_EXPORT_HOLD_MS"] = str(hold_ms)
-    kw = {"stdout": subprocess.PIPE, "stderr": subprocess.PIPE,
-          "stdin": subprocess.DEVNULL, "env": env}
-    if os.name == "nt":
-        kw["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
-    p = subprocess.Popen([cli, "view"] + args, **kw)
-    held = []
-    reader = threading.Thread(target=lambda: held.append(p.stderr.readline()))
-    reader.start()
-    reader.join(HELD_WAIT_S)
-    if reader.is_alive() or not held or \
-            not held[0].startswith(b"havne-cli: holding the view's first"):
-        p.kill()
-        _, err = p.communicate()
-        reader.join()
+    p = spawn([cli, "view"] + args, HAVNE_CLI_EXPORT_HOLD_MS=str(hold_ms))
+    said = held_at(p, b"havne-cli: holding the view's first", HELD_WAIT_S)
+    if said is not None:
         return (f"didn't hold at the view's first ask within {HELD_WAIT_S} "
-                f"s: exit {p.returncode}, "
-                f"{(held[0] if held else b'') + err!r}")
+                f"s: exit {p.returncode}, {said!r}")
     if second:
-        reader = threading.Thread(
-            target=lambda: held.append(p.stderr.readline()))
-        reader.start()
-        reader.join(HELD_WAIT_S)
-        if reader.is_alive() or len(held) < 2 or not held[1].startswith(
-                b"havne-cli: holding the view's second search's first ask"):
-            p.kill()
-            out, err = p.communicate()
-            reader.join()
+        said = held_at(
+            p, b"havne-cli: holding the view's second search's first ask",
+            HELD_WAIT_S)
+        if said is not None:
             return (f"didn't hold at the second call's first ask within "
-                    f"{HELD_WAIT_S} s: exit {p.returncode}, "
-                    f"{b''.join(held[1:]) + err!r}")
-    try:
-        p.send_signal(signal.CTRL_BREAK_EVENT if os.name == "nt"
-                      else signal.SIGINT)
-    except OSError as e:
-        p.kill()
-        p.communicate()
-        print(f"skip  no console to send the interrupt through: {e}")
-        return "skip"
-    sent = time.monotonic()
-    try:
-        out, err = p.communicate(timeout=HOLD_MS / 2000)
-    except subprocess.TimeoutExpired:
-        p.kill()
-        p.communicate()
-        return f"still running {HOLD_MS / 2000:.0f} s after the interrupt"
-    took = time.monotonic() - sent
+                    f"{HELD_WAIT_S} s: exit {p.returncode}, {said!r}")
+    got = send_interrupt(p, HOLD_MS / 2000)
+    if isinstance(got, str):
+        return got
+    out, err, took = got
     lines = [json.loads(l) for l in out.decode("utf-8").splitlines()]
     if p.returncode != 1 or not lines or \
             lines[-1] != {"type": "end", "reason": "interrupted"}:
