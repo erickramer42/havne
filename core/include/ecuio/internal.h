@@ -236,6 +236,11 @@ ecuio_status_t ecuio_session_test_talk(ecuio_session_t* session,
                                        uint32_t len, uint8_t echo, int kind,
                                        uint32_t window_ms);
 
+ecuio_status_t
+ecuio_session_test_talk_waiting(ecuio_session_t* session, uint32_t channel,
+                                const uint8_t* pdu, uint32_t len, uint8_t echo,
+                                int kind, uint32_t window_ms, uint32_t wait_ms);
+
 /* TEST-ONLY: the request above, once it has ended: 1, with *offer (0
  * taken, 1 busy, 2 too long for the transport, 3 refused) and, when
  * taken, *end (1 answered, 2 refused with its code in *nrc, 3

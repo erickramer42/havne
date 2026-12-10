@@ -41,6 +41,7 @@ inline void ecuio_take_test_talk(ecuio_session_t* session,
         q.echo = slot.echo;
         q.kind = slot.kind;
         q.window_us = int64_t{slot.window_ms} * 1000;
+        q.wait_us = static_cast<int32_t>(int64_t{slot.wait_ms} * 1000);
         const ecuio_talk_offer offer =
             ecuio_engine_offer_talk(e, slot.channel, q, now_us);
         slot.offer = offer;

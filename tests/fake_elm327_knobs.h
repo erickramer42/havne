@@ -14,6 +14,7 @@ struct knobs {
     bool can_error = false;
     bool silent = false;
     const char* silent_on = nullptr;
+    const char* no_data_on = nullptr;
     const char* unwritten_on = nullptr;
     bool pending = false;
     uint32_t pending_count = 1;

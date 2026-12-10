@@ -16,9 +16,12 @@ using Bytes = std::vector<uint8_t>;
 inline constexpr int kPlain = 0;
 inline constexpr int kSeed = 1;
 inline constexpr int kKey = 2;
+inline constexpr int kWrite = 5;
+inline constexpr int kClosing = 7;
 inline constexpr int kTaken = 0;
 inline constexpr int kAnswered = 1;
 inline constexpr int kTooLong = 2;
+inline constexpr int kUnanswered = 3;
 inline constexpr int kRefusedOffer = 3;
 inline constexpr int kUnsent = 4;
 

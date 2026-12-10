@@ -700,6 +700,11 @@ private:
             return;
         }
         int64_t at = now + int64_t{k.reply_delay_ms} * 1000;
+        if (k.no_data_on != nullptr &&
+            strncmp(cmd, k.no_data_on, strlen(k.no_data_on)) == 0) {
+            reply("NO DATA", at + int64_t{st_ms_} * 1000);
+            return;
+        }
         if (req[0] == 0x23 && !memory_read(now, &at)) {
             return;
         }
