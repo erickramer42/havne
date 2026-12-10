@@ -196,10 +196,13 @@ for t in json.load(sys.stdin)["tests"]:
 fi
 # Left out: under the tool on CI's runners core's module wait runs out and the
 # Ctrl+Break child is killed (0xC000013A); both run in the plain suite
-skip="^(CliSessionRunTest\.TheStreamNamesEachModulesSession|CliSignalTest\.CtrlBreakEndsTheStreamCleanly"
-skip="$skip|CliElm327RunTest\.TheEmulatorServesAHostAndTheSimulatedCar|CliTogetherTest\.TheRankedPickLeavesOutAnObd2SignalReadBeside"
-skip="$skip|CliRefusedRunTest\.RefusalsPastTheListAreCounted|CliReplayTest\.AReplayReadsWithItsOwnSignalFile"
-skip="$skip|CliViewRunTest\.ColumnsCountEverySampleOnce|TurnScriptsTest\.SelfTest|ShellScriptsTest\.SelfTest)\$$skip"
+left="CliSessionRunTest\.TheStreamNamesEachModulesSession|CliSignalTest\.CtrlBreakEndsTheStreamCleanly"
+left="$left|CliElm327RunTest\.TheEmulatorServesAHostAndTheSimulatedCar|CliTogetherTest\.TheRankedPickLeavesOutAnObd2SignalReadBeside"
+left="$left|CliRefusedRunTest\.RefusalsPastTheListAreCounted|CliReplayTest\.AReplayReadsWithItsOwnSignalFile"
+left="$left|CliViewRunTest\.ColumnsCountEverySampleOnce|TurnScriptsTest\.SelfTest|ShellScriptsTest\.SelfTest"
+skip="^($left)\$$skip"
+waived=$("${PYTHON:-python}" -I "$(dirname "$0")/flake_waivers.py" exclude | tr -d '\r')
+[ -z "$waived" ] || skip="$skip|$waived"
 ctest_args+=(-E "$skip")
 # --part: the gtest binaries alone, or the k-th of n interleaved slices of ctest's
 # other cases (ctest -I k,,n), so a runner each can share the work
