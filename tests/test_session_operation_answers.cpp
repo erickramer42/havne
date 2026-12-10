@@ -60,8 +60,8 @@ TEST(SessionOperationAnswersTest, AnAnswerPastTheShortWaitIsItsRequestsOwn)
     EXPECT_EQ(asked(b, third), 1u) << "waited for, not asked again";
     EXPECT_EQ(low_of(b, v), b.region(kLowAt, kLowBytes));
     EXPECT_EQ(line_of(b.s, "run timing"),
-              "run timing  slowest answer 150 ms; silence judged at 2500 ms, "
-              "under S3 and ISO's P2*; read twice after a re-ask: 0");
+              "run timing  slowest answer 150 ms; silent at 2500 ms (S3/2, "
+              "ISO's P2*); read twice: 0");
 }
 
 TEST(SessionOperationAnswersTest, ABlockAfterAReAskIsReadTwiceAndKeptWhenInStep)
@@ -81,7 +81,7 @@ TEST(SessionOperationAnswersTest, ABlockAfterAReAskIsReadTwiceAndKeptWhenInStep)
     EXPECT_EQ(asked(b, fourth), 2u) << "the block after the re-ask, twice";
     EXPECT_EQ(asked(b, fifth), 1u) << "once a block proved the replies in step";
     EXPECT_EQ(low_of(b, v), b.region(kLowAt, kLowBytes));
-    EXPECT_NE(line_of(b.s, "run timing").find("read twice after a re-ask: 1"),
+    EXPECT_NE(line_of(b.s, "run timing").find("read twice: 1"),
               std::string::npos)
         << line_of(b.s, "run timing");
 }

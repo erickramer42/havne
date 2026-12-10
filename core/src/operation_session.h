@@ -164,6 +164,8 @@ struct session_run {
     bool step_paused = false;
     bool busy = false;
     bool resend = false;
+    bool timing_logged = false;
+    bool delay_waited = false;
     bool closing_out = false;
     bool closing_aside = false;
     bool closing_stopped = false;
@@ -206,8 +208,6 @@ struct session_run {
     int64_t pending_us = 0;
     int64_t slowest_us = 0;
     int64_t ready_from_us = 0;
-    bool timing_logged = false;
-    bool delay_waited = false;
     int64_t entry_first_us = 0;
     int64_t busy_since_us = 0;
     uint32_t flash_len = 0;

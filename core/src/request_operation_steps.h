@@ -629,15 +629,17 @@ inline void log_timing(ecuio_session_t* s, session_run& o)
         return;
     }
     o.timing_logged = true;
+    const auto ms = [](int64_t us) {
+        return static_cast<unsigned>((std::min)(us / 1000, int64_t{99999}));
+    };
     if (char* line = log_slot(s)) {
         std::snprintf(line, sizeof s->run_lines.text[0],
-                      "run timing  slowest answer %lld ms; silence judged at "
-                      "%lld ms, under S3 and %s; read twice after a re-ask: "
-                      "%u",
-                      static_cast<long long>(o.slowest_us / 1000),
-                      static_cast<long long>(silence_wait_us(o) / 1000),
-                      o.pending_us != 0 ? "the module's P2*" : "ISO's P2*",
-                      static_cast<unsigned>(o.r.confirms));
+                      "run timing  slowest answer %u ms; silent at %u ms "
+                      "(%s); read twice: %u",
+                      ms(o.slowest_us), ms(silence_wait_us(o)),
+                      o.pending_us != 0 ? "S3/2, the module's P2*"
+                                        : "S3/2, ISO's P2*",
+                      static_cast<unsigned>((std::min)(o.r.confirms, 9999u)));
     }
 }
 

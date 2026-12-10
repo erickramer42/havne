@@ -122,8 +122,8 @@ struct ecuio_engine_talk_state {
     bool after_scan = false; /* the scan's next entry goes before it */
     uint16_t wide_len = 0;   /* a write's length; its bytes are the engine's */
     int32_t pending_us = 0;
-    int32_t wait_us = 0;
     ecuio_talk_result result;
+    uint16_t wait_ms = 0;
 };
 
 /* One channel's window for a key. until_us 0: none. It closes by the
@@ -289,7 +289,10 @@ ecuio_engine_talk(ecuio_engine_talk_state& t, ecuio_key_window& w,
     t.echo = q.echo;
     t.kind = q.kind;
     t.pending_us = q.pending_us > 0 ? q.pending_us : 0;
-    t.wait_us = q.wait_us > 0 ? q.wait_us : 0;
+    t.wait_ms = static_cast<uint16_t>(q.wait_us <= 0 ? 0
+                                      : q.wait_us / 1000 > UINT16_MAX
+                                          ? UINT16_MAX
+                                          : q.wait_us / 1000);
     t.offered = true;
     if (q.kind == ecuio_talk_kind::seed) {
         w.until_us = 0;

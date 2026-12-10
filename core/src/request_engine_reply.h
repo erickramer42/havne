@@ -41,8 +41,8 @@ inline void ecuio_engine_sent(ecuio_request_engine* e, uint32_t c, int32_t r,
     }
     ch.outstanding = sent ? r : ECUIO_ENGINE_NONE;
     ch.deadline_us =
-        now_us + (r == ECUIO_ENGINE_ONCE && ch.talk.out && ch.talk.wait_us > 0
-                      ? int64_t{ch.talk.wait_us}
+        now_us + (r == ECUIO_ENGINE_ONCE && ch.talk.out && ch.talk.wait_ms > 0
+                      ? int64_t{ch.talk.wait_ms} * 1000
                       : ECUIO_ENGINE_WAIT_US);
     if (sent) {
         ch.sent_us = now_us;

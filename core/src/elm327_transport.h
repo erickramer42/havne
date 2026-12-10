@@ -115,8 +115,8 @@ struct ecuio_elm327_transport {
     bool set_up_passive = false; /* that setup's flow control was off */
     bool stn = false;            /* STI answered: STVR reads the battery */
     bool header_set = false;
-    uint32_t header_tx = 0;
     bool wait_fixed = false;
+    uint32_t header_tx = 0;
     uint32_t rx_ids[ECUIO_MAX_CHANNELS] = {};
     uint32_t tx_ids[ECUIO_MAX_CHANNELS] = {};
     uint32_t chan_count = 0;
