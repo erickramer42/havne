@@ -3,7 +3,7 @@
   "id": "example-sim",
   "name": "Example: the simulated car",
   "version": "1.0.0",
-  "notes": "requires.core names the version this tree builds as; the release commit raises it with the project's",
+  "notes": "requires.core names the oldest core that reads this plugin; it rises only when the plugin starts using something a newer core added",
   "requires": { "core": "0.4.1" },
   "source": { "name": "Written for Havne's simulated ECU", "license": "MIT" },
   "tiers": ["data"],
