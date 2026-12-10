@@ -1,8 +1,3 @@
-// File/layer: app/qml/RecordingFramesView.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.recordings*, QmlTest.phone* (test_qml)
-// The frames of the part in view, read from frames.csv: the table's tools, the
-// Frames | By ID switch and the two lists; one part of RecordingsPage, which
-// holds the state
 
 import QtQuick
 import QtQuick.Controls
@@ -10,7 +5,6 @@ import QtQuick.Layouts
 
 pragma ComponentBehavior: Bound
 
-// The frames of the part in view, read from frames.csv
 ColumnLayout {
     id: root
     objectName: "viewerFrames"
@@ -23,12 +17,10 @@ ColumnLayout {
     Layout.fillHeight: root.host.chartMaximized || root.host.pinnedViewer
     spacing: Theme.spacing
 
-    // The table's tools: here, or in the table's head on the pinned form
     ColumnLayout {
         id: framesToolsHome
         visible: framesTools.parent === framesToolsHome
         Layout.fillWidth: true
-        // A layout fills by default: this one keeps its content's height
         Layout.fillHeight: false
         ColumnLayout {
             id: framesTools
@@ -76,8 +68,6 @@ ColumnLayout {
                 frames: root.host.viewFrames.frames
             }
 
-            // How many rows the part in view has, and when it has more than
-            // the table holds, where the table begins
             Label {
                 textFormat: Text.PlainText
                 objectName: "framesWords"
@@ -98,8 +88,6 @@ ColumnLayout {
         }
     }
 
-    // A fixed height, the page scrolling and the table inside it;
-    // maximized, what the page has left
     FrameTable {
         id: viewerFrameTable
         objectName: "viewerFrameTable"
@@ -114,8 +102,6 @@ ColumnLayout {
         emptyText: root.host.viewFrames.loading ? qsTr("Reading the frames…")
                  : root.host.viewFrames.frames.heldCount > 0 ? qsTr("No frame the filter shows")
                  : qsTr("No frame in view")
-        // A tap puts the chart's cursor at the frame's time, whether
-        // or not a signal has a sample there
         onRowClicked: (index, modifiers, timestampUs) => root.host.cursorsPart.setCursor(timestampUs / 1000)
     }
     FrameIdList {

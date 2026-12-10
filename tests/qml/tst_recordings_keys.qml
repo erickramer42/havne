@@ -1,9 +1,3 @@
-// File/layer: tests/qml/tst_recordings_keys.qml | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.recordings_keys (test_qml)
-//
-// The Recordings page's signals by key (ADR-0065): a format 4
-// recording keeps its panes and names its plotted columns by key; an
-// older one keeps its panes by name, in its values and its frames alike.
 
 import QtQuick
 import QtTest
@@ -19,14 +13,12 @@ TestCase {
         RecordingsPage { width: 900; height: 900 }
     }
 
-    // A binding error in the app's QML fails the test
     function init() {
         failOnWarning(/^qrc:\/qt\/qml\/App\//)
         setStoredViews("{}")
     }
 
     function createPage() {
-        // Under the window's content item: under the TestCase, visible reads false
         const page = createTemporaryObject(pageComponent, testCase.parent)
         verify(page)
         return page
@@ -42,7 +34,6 @@ TestCase {
         title: "2026-11-03 10:00:00 · Early", uri: "replay://x?profile=obd2",
         folder: Harness.recordingFixtures + "/pull-early", source: "", profile: "obd2" })
 
-    // The Export panel over an opened recording, its sizes in
     function openExport(page) {
         find(page, "exportButton").clicked()
         const panel = find(page, "exportPanel")
@@ -57,8 +48,6 @@ TestCase {
         panel.customText = ""
     }
 
-    // The viewer's kept pane arrangements (Settings recordings/views), set
-    // or read between cases
     function setStoredViews(text) {
         const store = Qt.createQmlObject("import QtCore; Settings { category: \"recordings\" }", testCase)
         store.setValue("views", text)
@@ -73,7 +62,6 @@ TestCase {
         return text
     }
 
-    // A format 4 recording of two obd2 signals, its values kept by key
     function keyedRecording(name) {
         const folder = Harness.writeFramesRecording(name, 1, 10000)
         verify(folder !== "", "the folder is made")
@@ -95,8 +83,6 @@ TestCase {
                  profile: "obd2" }
     }
 
-    // A format 2 recording of engine speed: its values by name, and the
-    // harness's engine speed frames
     function olderRecording(name) {
         const folder = Harness.writeFramesRecording(name, 50, 100000)
         verify(folder !== "", "the folder is made")
@@ -116,9 +102,6 @@ TestCase {
                  profile: "obd2" }
     }
 
-    // A signal's pane is kept by its key; an entry an earlier version kept
-    // by name is read while the key has none, and a change writes the key
-    // and drops the name
     function test_aPaneIsKeptByKeyAndOneKeptByNameIsRead() {
         setStoredViews(JSON.stringify({ "keyed-panes": { used: 1, assign: {
             "RPM": "own:1", "Vehicle Speed": "own:2", "7E8:410D:2.0:8": "own:3" } } }))
@@ -132,7 +115,6 @@ TestCase {
         compare(page.panesPart.paneOf(speed), "own:3", "its key before its name")
         compare(page.panesPart.assignRows()[rpm.index], "own:1")
         compare(page.panesPart.assignRows()[speed.index], "own:3")
-        // A new pane from the signal's menu
         page.panesPart.openPaneMenu(rpm.index, find(page, "chart"))
         page.panesPart.choosePane("new")
         const mine = page.viewAssign["7E8:410C:2.0:16"]
@@ -146,8 +128,6 @@ TestCase {
         compare(page.viewAssign["Vehicle Speed"], undefined, "By unit drops both")
     }
 
-    // Two signals of one name share a view an earlier version kept by name:
-    // moving one leaves the other where it was
     function test_movingOneOfTwoSignalsOfAName_keepsTheOthersPane() {
         setStoredViews(JSON.stringify({ "twin-panes": { used: 1, assign: { "RPM": "own:1" } } }))
         const page = createPage()
@@ -162,7 +142,6 @@ TestCase {
         compare(page.panesPart.paneOf(e9), "own:1", "the other keeps its pane")
     }
 
-    // A pane pick the view can't keep says why on the page
     function test_aRefusedPanePickIsSaidOnThePage() {
         const page = createPage()
         page.openPart.open(keyedRecording("note-panes"))
@@ -182,7 +161,6 @@ TestCase {
         compare(page.paneNote, "", "a pick that is kept clears it")
     }
 
-    // The 65th kept signal is refused, so a view written is a view read back
     function test_aMoveBeyondTheKeptBoundIsRefused() {
         const page = createPage()
         page.openPart.open(keyedRecording("bound-panes"))
@@ -199,7 +177,6 @@ TestCase {
         page.panesPart.choosePane("own:2")
         compare(find(page, "paneNote").text, "That signal can't join a pane: a view keeps at most "
                                              + ChartViews.viewsMaxSignals + " signals")
-        // The kept ones survive a write and a read
         tryVerify(() => {
             const kept = ChartViews.viewsParse(storedViews())[page.viewName]
             return kept !== undefined && Object.keys(kept.assign).length === ChartViews.viewsMaxSignals
@@ -208,8 +185,6 @@ TestCase {
                "clearing a move needs no room")
     }
 
-    // An older recording keeps a pane by name in both decodes: one chosen
-    // in its frames open, whose rows have keys, holds for its values too
     function test_anOlderRecordingsPaneIsKeptByNameInBothDecodes() {
         const page = createPage()
         page.openPart.open(olderRecording("older-panes"))
@@ -232,8 +207,6 @@ TestCase {
         compare(page.panesPart.assignRows()[recorded.index], "own:4")
     }
 
-    // The plotted export names its columns by key in a format 4 recording,
-    // which core takes; by name in an older one
     function test_thePlottedColumnsAreKeysInAFormat4Recording() {
         const page = createPage()
         page.openPart.open(keyedRecording("keyed-export"))
@@ -257,8 +230,6 @@ TestCase {
             verify(names.indexOf(n) >= 0, n + " is a name")
     }
 
-    // A format 4 recording of two modules' RPM, each rising 10 rpm every
-    // tenth of a second from its own start
     function twoRpmRecording(name, from7E8, from7E9) {
         const folder = Harness.writeFramesRecording(name, 50, 100000)
         verify(folder !== "", "the folder is made")
@@ -281,10 +252,6 @@ TestCase {
                  profile: "obd2" }
     }
 
-    // Compare pairs a signal by key, else by a name each recording has once
-    // (RecordingView.pairsWith, havne-cli view's rule): two modules' RPM
-    // each with its own, for the dashed values, the difference and a rise's
-    // alignment, and none with an older recording's one RPM
     function test_compareGoesByKeyElseByANameEachHasOnce() {
         const page = createPage()
         page.openPart.open(twoRpmRecording("pairs-here", 800, 900))
@@ -310,7 +277,6 @@ TestCase {
         for (const p of pairs)
             compare(theirs[p.theirs].key, sigs[p.mine].key)
 
-        // Rising to 850: here at 0.5 s; there 7E8 at 0.7 s, 7E9 at 1.5 s
         page.comparePart.setAlignOn("rise")
         compare(page.alignSignal, e8.key, "the first number signal, by its key")
         page.alignLevel = 850
@@ -331,8 +297,6 @@ TestCase {
         compare(ComparePairs.pairOf(page.comparePairs, e9.index), undefined)
         compare(page.seriesPart.differencePairs().length, 0)
 
-        // The first recording opened again through its frames while
-        // comparing: its rows are made again, and their pairs with them
         page.decodePart.decodeWith("obd2")
         tryVerify(() => page.recording.state === RecordingView.Open
                         && page.recording.decodedWith === "obd2", 10000, "its frames through obd2")
@@ -341,9 +305,6 @@ TestCase {
         compare(find(page, "compareView").signalList[ComparePairs.pairOf(page.comparePairs, paired[0].index)].name, "RPM")
     }
 
-    // A rise's signal kept across another decode: an older recording's
-    // RPM by name in its values, by obd2's key through its frames, and by
-    // name again
     function test_theAlignmentsSignalOutlivesADecodeSwitch() {
         const page = createPage()
         page.openPart.open(olderRecording("align-older"))

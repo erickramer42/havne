@@ -1,15 +1,9 @@
-// File/layer: app/qml/DashAddPanel.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.dashboard{,_pages,_panel}, QmlTest.dashedit, QmlTest.phone*,
-//          QmlTest.linkhealth, QmlTest.driveview{,_sheet,_platform} (test_qml); BENCH, Manual smoke
 
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
 pragma ComponentBehavior: Bound
-
-// The Dashboard's Add panel: the kinds a new cell can be, each with a
-// still preview, which the page's panelHost loads
 
 GaugeCard {
     id: addCard
@@ -50,15 +44,11 @@ GaugeCard {
             Layout.fillWidth: true
             spacing: 8
             Repeater {
-                // A blank has no signal to keep, so a change never offers it
                 model: addCard.host.changingKind ? addCard.host.drawnKinds.filter(k => k !== "blank")
                                          : addCard.host.drawnKinds
                 ColumnLayout {
                     id: kindTile
                     required property string modelData
-                    // Comparisons, not an indexOf on an array literal: the QML
-                    // compiler's C++ for that narrows qsizetype to int, which
-                    // Xcode's -Wshorten-64-to-32 rejects
                     readonly property bool wide: modelData === "bar"
                                                  || modelData === "shift-light"
                                                  || modelData === "segments"
@@ -73,7 +63,6 @@ GaugeCard {
                                               : kindTile.wide || kindTile.modelData === "seven-segment" ? 70
                                               : 120
                         sourceComponent: addCard.host.kindComponent(kindTile.modelData)
-                        // Still: 60 percent of a 0 to 100 range, never live
                         onLoaded: {
                             const g = item as GaugeBase
                             g.from = 0
@@ -81,8 +70,6 @@ GaugeCard {
                             g.hasValue = true
                             g.value = 60
                             g.label = addCard.host.kindNames[kindTile.modelData]
-                            // A sparkline's still is a made-up trace, and it
-                            // reads nothing (no source)
                             if (kindTile.modelData === "sparkline") {
                                 const spark = item as SparkGauge
                                 spark.shown = false
@@ -98,7 +85,6 @@ GaugeCard {
                         objectName: "addKind_" + kindTile.modelData
                         Layout.fillWidth: true
                         text: addCard.host.kindNames[kindTile.modelData]
-                        // The cell's own kind is marked, and no change to it
                         readonly property bool current: addCard.host.changingKind && addCard.host.selectedCell
                                                         && addCard.host.selectedCell.kind === kindTile.modelData
                         checkable: current

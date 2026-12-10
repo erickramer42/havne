@@ -1,6 +1,3 @@
-// File/layer: app/qml/SettingsSignals.qml | Qt6 Quick + Shapes, UI layer
-// Testing: QML: QmlTest.settings, QmlTest.phone*, QmlTest.gauges (test_qml)
-// The one Import and the one list of plugins, each variant the picked vehicle's to pick (ADR-0064): one part of SettingsPage, which holds the state
 
 import QtCore
 import QtQuick
@@ -15,8 +12,6 @@ ColumnLayout {
     objectName: "settingsSignalsPart"
     required property SettingsPage host
     readonly property bool vehicle: root.host.pickedVehicle !== null
-    // Nothing changes the store or a vehicle's picks under a session, or
-    // past a question that waits for its answer
     readonly property bool canChange: root.host.ownPart.idle && root.host.confirming === ""
     Layout.fillWidth: true
     spacing: Theme.spacing * 2
@@ -30,16 +25,12 @@ ColumnLayout {
         importDialog.open()
     }
 
-    // A row's press: the pick made or undone, and the focus, when the
-    // button had it, kept on that variant's row, which a first pick
-    // moves up with its plugin
     signal focusRow(string profile)
     function pressRow(profile, focused) {
         root.host.picksPart.togglePick(profile)
         if (focused)
             root.focusRow(profile)
     }
-    // What a row shows while the list is shorter than its items
     readonly property var noRow: ({ sha256: "", id: "", name: "", version: "", variant: "",
                                     profile: "", mine: false, obd2: false, count: 0, own: 0,
                                     several: false, forCar: false, picked: false, caption: "",
@@ -88,7 +79,6 @@ ColumnLayout {
         Layout.fillWidth: true
     }
 
-    // A file read and not yet kept
     ColumnLayout {
         id: importPanel
         objectName: "importPanel"
@@ -100,8 +90,6 @@ ColumnLayout {
         spacing: Theme.spacing
         Layout.fillWidth: true
 
-        // A signal file: a plugin of its own, or a variant of one of the
-        // user's
         Label {
             textFormat: Text.PlainText
             objectName: "importText"
@@ -165,7 +153,6 @@ ColumnLayout {
             }
         }
 
-        // An OBDb set: its report first, converted again for another year
         LabeledFlow {
             visible: importPanel.isObdb
             label: qsTr("OBDb model year:")
@@ -177,9 +164,6 @@ ColumnLayout {
                 maximumLength: 4
                 placeholderText: qsTr("none")
                 inputMethodHints: Qt.ImhDigitsOnly
-                // A year typed is the user's; the page marks one it fills
-                // from a VIN after setting it. A year part typed is judged
-                // at its fourth digit or the field's end
                 onTextChanged: {
                     root.host.importPart.obdbYearFromVin = false
                     if (importPanel.isObdb)
@@ -318,7 +302,6 @@ ColumnLayout {
         canChange: root.canChange
     }
 
-    // A pick no plugin here has, so it can be seen and undone
     Repeater {
         model: root.host.picksPart.missingPicks
         RowLayout {
@@ -346,7 +329,6 @@ ColumnLayout {
         }
     }
 
-    // A kept copy that no longer loads, with the loader's words
     Repeater {
         model: root.host.picksPart.refusedPlugins
         RowLayout {
@@ -374,11 +356,6 @@ ColumnLayout {
         }
     }
 
-    // The list: a row for each variant of each plugin. A press picks
-    // it for the picked vehicle or undoes the pick; More opens the row's
-    // actions in place
-    // The model is the rows' count: a pick changes a row's data and not
-    // their number, so the items stay and a press keeps its focus
     Repeater {
         model: root.host.picksPart.variantRows.length
         ColumnLayout {
@@ -428,7 +405,6 @@ ColumnLayout {
                     onClicked: root.pressRow(row.entry.profile, activeFocus)
                     contentItem: RowLayout {
                         spacing: 10
-                        // A mark, so the pick doesn't rest on the fill alone
                         Item {
                             implicitWidth: 18; implicitHeight: 18   // layout-managed
                             Shape {
@@ -477,21 +453,17 @@ ColumnLayout {
                 ThemedButton {
                     objectName: "rowMore"
                     flat: true
-                    // One width open or closed, so the row beside it keeps its own
                     compact: true
                     Layout.minimumWidth: Theme.touchTarget
                     text: qsTr("More")
                     checkable: true
                     checked: row.open
-                    // A question asked in the open row is answered there
                     enabled: root.host.confirming === ""
                     Accessible.name: qsTr("More for %1").arg(row.title)
                     onClicked: root.host.rowActionsPart.openRow = row.open ? "" : row.entry.profile
                 }
             }
 
-            // A removal of the user's own asks in the actions' place, by the
-            // press that asked, so a phone's page never asks off screen
             RemoveQuestion {
                 id: rowQuestion
                 objectName: "signalsConfirm"
@@ -509,7 +481,6 @@ ColumnLayout {
                     objectName: "rowSave"
                     width: Math.min(implicitWidth, parent.width)
                     text: qsTr("Save as a signal file...")
-                    // Reads the copy alone, so a session may run
                     enabled: root.host.confirming === ""
                     onClicked: root.host.rowActionsPart.saveVariantAs(row.entry)
                 }
@@ -564,7 +535,6 @@ ColumnLayout {
                     onClicked: root.host.rowActionsPart.askRemovePlugin(row.entry.sha256)
                 }
             }
-            // What Mine does, said before the press
             Label {
                 textFormat: Text.PlainText
                 objectName: "rowMineLine"
@@ -575,7 +545,6 @@ ColumnLayout {
                 wrapMode: Text.Wrap
                 Layout.fillWidth: true
             }
-            // Copy to my plugin: where the copy goes
             Flow {
                 objectName: "rowCopyPanel"
                 visible: row.open && root.host.rowActionsPart.copyShown
@@ -602,7 +571,6 @@ ColumnLayout {
                     }
                 }
             }
-            // Export's share-alike note, before the save dialog
             ColumnLayout {
                 objectName: "rowExportNote"
                 visible: row.open && root.host.rowActionsPart.exportNote !== ""
@@ -650,7 +618,6 @@ ColumnLayout {
         }
     }
 
-    // The signal files the move into the plugin store left behind
     Label {
         textFormat: Text.PlainText
         objectName: "unmigratedTitle"
@@ -721,7 +688,6 @@ ColumnLayout {
         nameFilters: [qsTr("Plugins, signal files and OBDb sets (*.json)"), qsTr("All files (*)")]
         onAccepted: root.host.importPart.importFile(importDialog.selectedFile)
         onRejected: root.host.importPart.replaceTarget = null
-        // As an import's refusal: no earlier note left beside the words
         onFailed: words => {
             root.host.importPart.replaceTarget = null
             root.host.picksPart.signalNote = ""

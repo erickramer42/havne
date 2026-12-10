@@ -1,5 +1,3 @@
-// File/layer: app/qml/FrameTable.qml | Qt Quick, UI layer
-// Testing: QML: QmlTest.log, QmlTest.recordings*, QmlTest.phone* (test_qml)
 
 pragma ComponentBehavior: Bound
 
@@ -7,20 +5,12 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// A FrameListModel's rows as a table. The Activity page's live frames and the
-// recording viewer's frames share it; what a tap does is the user's.
 Rectangle {
     id: table
     objectName: "frameTable"
-    // The FrameListModel the rows come from
     required property var frames
-    // True for the live session: new rows land at one end and the view
-    // follows them. A recording's rows are a fixed set
     property bool live: true
-    // Shown while the table has no rows
     property string emptyText: ""
-    // The nearest ancestor's touchMin (the recordings page asks for a phone's
-    // touch size; the Activity page has none), as ThemedButton takes it
     // qmllint disable missing-property
     readonly property real touchMin: {
         for (let p = table.parent; p; p = p.parent) {
@@ -30,20 +20,11 @@ Rectangle {
         return 0
     }
     // qmllint enable missing-property
-    // A phone's width: the table leaves out DLC, narrows its columns and
-    // wraps the payload under itself rather than cut it off
     readonly property bool narrowTable: frameList.width < 480   // the rows' narrow too
-    // The wide table's Flags column
     readonly property int flagsWidth: 96
-    // A row tapped: its index, the keyboard modifiers held and its time in
-    // microseconds, as the table shows it
     signal rowClicked(int index, int modifiers, real timestampUs)
-    // A head over the rows (the viewer's controls on a phone), and whether
-    // it shows: then it and the column names scroll with the rows, so the
-    // table is the one thing that scrolls
     property Component head: null
     property bool headScrolls: false
-    // Where the column names go while the head scrolls: made with the head
     property Item namesSlot: null
     readonly property ListView list: frameList
 
@@ -53,7 +34,6 @@ Rectangle {
     color: Theme.surface
     clip: true
 
-    // Column header: at the top, or under the head while it scrolls
     Rectangle {
         id: columnHeader
         objectName: "frameColumnNames"
@@ -69,10 +49,6 @@ Rectangle {
             anchors.rightMargin: 12
             spacing: 8
 
-            // Widths MUST match delegate columns below. The time's
-            // header is the order: a tap turns it, and goes to the
-            // newest row (a new order resets the model, which
-            // leaves the view where it was)
             AbstractButton {
                 id: orderToggle
                 objectName: "orderToggle"
@@ -104,7 +80,6 @@ Rectangle {
                     Layout.preferredWidth: 36 }
             Label { textFormat: Text.PlainText; text: qsTr("Ext"); color: Theme.textDim; font.pixelSize: Theme.fontCaption;
                     Layout.preferredWidth: table.narrowTable ? 20 : 36 }
-            // Fits a 29-bit ID ("0x18FF0C00") in the mono face
             Label { textFormat: Text.PlainText; text: qsTr("ID"); color: Theme.textDim; font.pixelSize: Theme.fontCaption;
                     Layout.preferredWidth: table.narrowTable ? 80 : 96 }
             Label { textFormat: Text.PlainText; text: qsTr("Payload"); color: Theme.textDim; font.pixelSize: Theme.fontCaption;
@@ -140,24 +115,12 @@ Rectangle {
                 }
             }
         }
-        // Bound only while shown: each live frame inserts a row, and a hidden
-        // table would make and destroy a delegate for it on every page
         model: table.visible ? table.frames : null
         Accessible.name: qsTr("Frames")
 
-        // Oldest-first reads as a tail: new rows land at the
-        // bottom, and the view follows them while it's at the
-        // end. Scrolling up stops following; scrolling back to
-        // the end, or "Latest", resumes it. Newest-first needs no
-        // follow, since new rows land at the top.
         property bool follow: true
         readonly property bool tailing: !table.frames.newestFirst
 
-        // The newest row: the top in newest-first order, the end
-        // in oldest-first. Position first, then follow:
-        // positioning cancels a flick still coasting, and that
-        // flick's movementEnded would otherwise clear follow
-        // before the view reaches the end.
         function jumpToLatest() {
             if (tailing)
                 positionViewAtEnd()
@@ -165,15 +128,8 @@ Rectangle {
                 positionViewAtBeginning()
             follow = true
         }
-        // Named, so Qt.callLater folds a burst of frames into one
-        // reposition per event-loop turn. Re-checks follow: a
-        // scroll may have started since the call was queued.
         function followTail() { if (follow) jumpToLatest() }
 
-        // A hidden table keeps its place: the arrival number of the first
-        // row shown (rows arrive and leave while it's hidden, so an index
-        // would land on another frame, and a time can step back) and whether
-        // it followed, noted while shown and put back once it's bound again
         property real keptSeq: -1
         property bool keptFollow: true
         property bool rebinding: false
@@ -188,7 +144,6 @@ Rectangle {
             if (!table.visible) {
                 rebinding = true   // unbound while hidden, not cleared
             } else if (count === 0) {
-                // Cleared or a new session: the place noted before is gone too
                 follow = true
                 keptFollow = true
                 keptSeq = -1
@@ -203,10 +158,6 @@ Rectangle {
                 Qt.callLater(frameList.followTail)
             }
         }
-        // User scrolling decides. Following stops as a drag, flick
-        // or wheel starts, or the next frame would pull the view
-        // back to the end; where the scroll comes to rest decides
-        // whether it resumes. positionViewAtEnd emits neither.
         onMovementStarted: follow = false
         onMovementEnded: follow = atYEnd
 
@@ -217,12 +168,9 @@ Rectangle {
 
         delegate: Rectangle {
             id: frameRow
-            // The page's narrowTable, read through the view
             readonly property bool narrow: ListView.view !== null
                                            && ListView.view.width < 480
             width: ListView.view !== null ? ListView.view.width : 0
-            // Narrow, a long payload wraps onto more lines, its
-            // flags under it
             height: narrow ? Math.max(26, payloadColumn.implicitHeight + 8) : 26
             radius: 4
             color: frameRow.model.selected ? Qt.alpha(Theme.text, 0.12) : "transparent"
@@ -230,8 +178,6 @@ Rectangle {
             required property var model    // role access
             required property int  index
 
-            // A tap is the table's user's to answer (rowClicked); a drag
-            // still scrolls
             MouseArea {
                 objectName: "frameRowArea"
                 anchors.fill: parent
@@ -241,23 +187,12 @@ Rectangle {
 
             RowLayout {
                 anchors.fill: parent
-                // Under the column headers: theirs is 12 px in,
-                // the list's 4
                 anchors.leftMargin: 8
                 anchors.rightMargin: 8
                 spacing: 8
 
-                // Roles from FrameListModel::roleNames(): the model
-                // registers "arbId": bind exactly that name. A
-                // misspelled role is undefined at runtime, not a
-                // build error: the column would render empty and
-                // throw per delegate.
-                // The labels stay out of the accessibility tree: on
-                // Android each row's coming and going rebuilds a node
-                // on the main thread
                 Label {
                     textFormat: Text.PlainText
-                    // Session-relative us, shown as s.mmm
                     text: (frameRow.model.timestampUs / 1e6).toFixed(3)
                     Accessible.ignored: true
                     color: Theme.textDim
@@ -284,8 +219,6 @@ Rectangle {
                 }
                 Label {
                     textFormat: Text.PlainText
-                    // Role name is "arbId" (a quint32): hex-format
-                    // it for display.
                     text: "0x" + frameRow.model.arbId.toString(16).toUpperCase()
                     Accessible.ignored: true
                     color: Theme.textDim
@@ -307,7 +240,6 @@ Rectangle {
                         wrapMode: frameRow.narrow ? Text.WrapAnywhere : Text.NoWrap
                         elide: frameRow.narrow ? Text.ElideNone : Text.ElideRight
                     }
-                    // A phone's flags, under the payload
                     Label {
                         textFormat: Text.PlainText
                         objectName: "rowFlagsNarrow"
@@ -334,7 +266,6 @@ Rectangle {
             }
         }
 
-        // Empty state
         Label {
             textFormat: Text.PlainText
             anchors.centerIn: parent
@@ -347,9 +278,6 @@ Rectangle {
         }
     }
 
-    // Back to the newest row after a scroll away (and following
-    // again, oldest-first); on a phone there's no scroll bar to
-    // drag
     ThemedButton {
         objectName: "latestButton"
         anchors { right: parent.right; bottom: parent.bottom; margins: 12 }

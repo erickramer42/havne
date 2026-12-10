@@ -1,8 +1,3 @@
-// File/layer: app/qml/ConsentBody.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.consent, QmlTest.phone* (test_qml)
-// What a consent shows, wide and phone alike: what changed, Havne's lines,
-// the publisher, the terms whole and the fingerprint (the consent words,
-// sections 1-3). Plain text throughout; the terms are the publisher's
 
 import QtQuick
 import QtQuick.Controls
@@ -12,12 +7,8 @@ pragma ComponentBehavior: Bound
 
 ColumnLayout {
     id: root
-    // The consent screen's map (Bridge.consent.ask)
     required property var ask
-    // The phone's form: labels over their values, the terms one block of
-    // the page's scroll
     property bool compact: Theme.compact
-    // The terms box's height where it scrolls on its own
     property real termsHeight: 220
 
     readonly property bool again: (ask.changed ?? ({})).version !== undefined
@@ -29,13 +20,11 @@ ColumnLayout {
         : again ? qsTr("This plugin has changed") : qsTr("Allow this plugin?")
     readonly property string termsText: ask.terms ?? ""
     readonly property int termsKb: {
-        // The terms' bytes in UTF-8
         const bytes = encodeURIComponent(termsText).replace(/%[0-9A-Fa-f]{2}/g, "x").length
         return Math.ceil(bytes / 1024)
     }
     property bool fullShown: false
 
-    // The contact on the clipboard: QML has no clipboard of its own
     function copyContact() {
         clipboardBuffer.text = ask.publisher.contact
         clipboardBuffer.selectAll()
@@ -68,7 +57,6 @@ ColumnLayout {
         Layout.minimumWidth: 0
     }
 
-    // Havne's lines: core's constants, the same for every plugin
     ColumnLayout {
         objectName: "consentLines"
         Layout.fillWidth: true
@@ -105,7 +93,6 @@ ColumnLayout {
         }
     }
 
-    // The publisher's block, each value as text: never a link, never cut
     GridLayout {
         objectName: "consentPublisher"
         columns: root.compact ? 1 : 2
@@ -145,7 +132,6 @@ ColumnLayout {
                 text: root.ask.publisher.contact
                 color: Theme.text
                 wrapMode: Text.Wrap
-                // As wide as its text, so Copy sits beside it, and shorter when the row is
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 Layout.maximumWidth: Math.ceil(implicitWidth)
@@ -217,7 +203,6 @@ ColumnLayout {
                 text: root.fullShown ? qsTr("Hide full fingerprint") : qsTr("Show full fingerprint")
                 onClicked: root.fullShown = !root.fullShown
             }
-            // Selectable, to compare with the digits the CLI prints
             TextEdit {
                 objectName: "consentFingerprintFull"
                 visible: root.fullShown
@@ -236,9 +221,6 @@ ColumnLayout {
         }
     }
 
-    // The terms, whole. A box that scrolls on its own where there is room;
-    // a phone's is one block of the page's scroll, since a scroll inside a
-    // scroll fights the thumb. Both are read-only and take the focus
     ColumnLayout {
         Layout.fillWidth: true
         spacing: Theme.spacing / 2

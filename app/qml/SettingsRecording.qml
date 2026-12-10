@@ -1,6 +1,3 @@
-// File/layer: app/qml/SettingsRecording.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.settings, QmlTest.phone* (test_qml)
-// The recording switch and where recordings go: one part of SettingsPage, which holds the state
 
 import QtQuick
 import QtQuick.Controls
@@ -14,10 +11,6 @@ ColumnLayout {
     Layout.fillWidth: true
     spacing: Theme.spacing * 2
 
-    // Recording (ADR-0017)
-    // Off until switched on, and kept between runs. It takes effect
-    // at the next connect, so it's fixed while a session is up and
-    // each recording covers a whole session.
     Label {
         textFormat: Text.PlainText
         objectName: "recordLockedNote"
@@ -37,7 +30,6 @@ ColumnLayout {
             text: qsTr("Record sessions")
             checked: Bridge.recording
             enabled: root.host.ownPart.idle
-            // The bridge decides; the binding comes back either way
             onToggled: {
                 Bridge.recording = checked
                 checked = Qt.binding(() => Bridge.recording)
@@ -69,7 +61,6 @@ ColumnLayout {
                     ? qsTr("Frames, values and events, from the next connect")
                   : ""
         }
-        // A phone has no app that opens the app's own folders
         ThemedButton {
             text: qsTr("Open folder")
             visible: Bridge.recordingFolder !== "" && !Theme.mobile

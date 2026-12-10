@@ -1,12 +1,8 @@
-// File/layer: app/qml/RecordingDialogs.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.recordings*, QmlTest.phone* (test_qml)
 
 import QtQuick
 import QtCore
 
 pragma ComponentBehavior: Bound
-
-// The file dialogs: import's file and map, and Save report's file, a part of RecordingsPage
 
 Item {
     id: root
@@ -15,7 +11,6 @@ Item {
     property alias importDialog: importDialog
     property alias mapDialog: mapDialog
     property alias reportDialog: reportDialog
-    // Import's file and a CSV's column map
     DocumentOpenDialog {
         id: importDialog
         objectName: "importDialog"
@@ -35,7 +30,6 @@ Item {
         onFailed: words => root.host.openPart.importPickFailed(words)
     }
 
-    // Save report's file: text first, the one a shop or a buyer reads
     DocumentSaveDialog {
         id: reportDialog
         objectName: "reportDialog"

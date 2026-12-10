@@ -1,7 +1,3 @@
-// File/layer: app/qml/RemoveQuestion.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.settings, QmlTest.phone* (test_qml)
-// A removal's question, asked in place where it was asked: the words, then
-// Remove and Cancel that wrap under them on a phone
 
 import QtQuick
 import QtQuick.Controls
@@ -9,7 +5,6 @@ import QtQuick.Layouts
 
 Flow {
     id: root
-    // The question; the part shows while it isn't ""
     property string words: ""
     property bool canRemove: true
     signal removeChosen()

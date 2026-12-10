@@ -1,9 +1,3 @@
-// File/layer: app/qml/ConsentDialog.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.consent (test_qml)
-// The consent screen on a wide window: a card over the window, the title by
-// the plugin's class, the facts in a scroll, Decline and Allow pinned under
-// them (the consent words, section 1). Drawn in place, not as a Popup,
-// which would not scale with the zoom
 
 import QtQuick
 import QtQuick.Controls
@@ -13,23 +7,19 @@ pragma ComponentBehavior: Bound
 
 FocusScope {
     id: root
-    // The consent screen's map; shown while one waits for an answer
     property var screen: ({})
     property bool shown: false
     signal allowed()
     signal declined()
 
     visible: shown
-    // The card's body, for a test
     readonly property var card: cardLoader.item
 
-    // Escape is Decline, from any control in the card
     Keys.onEscapePressed: event => {
         root.declined()
         event.accepted = true
     }
 
-    // The window behind takes no press or wheel
     Rectangle {
         anchors.fill: parent
         color: "#b0000000"
@@ -53,7 +43,6 @@ FocusScope {
             width: Math.min(760, parent.width - 2 * margin)
             height: Math.min(parent.height - 2 * margin, content.implicitHeight + 2 * margin)
             radius: Theme.radiusCard
-            // The buttons are Theme.elevated: a card of that color would hide them
             color: Theme.surface
             border.width: 1
             border.color: Theme.outline

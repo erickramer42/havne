@@ -1,23 +1,17 @@
-// File/layer: app/qml/RecordingFormat.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.recordings*, QmlTest.phone* (test_qml)
 
 import QtQuick
 import App
 
 pragma ComponentBehavior: Bound
 
-// Time, length, value and finding texts for the Recordings page, a part of RecordingsPage
-
 Item {
     id: part
     required property RecordingsPage host
     visible: false
 
-    // 12.3 s, 1:02.3, 1:02:03; before the start (an aligned axis), -12.3 s
     function timeText(ms, tenths) {
         if (ms < 0)
             return "-" + part.timeText(-ms, tenths)
-        // Tenths are rounded as a whole first: 119.96 s is 2:00.0, never 1:60.0
         const s = tenths ? Math.round(ms / 100) / 10 : ms / 1000
         if (s < 60)
             return tenths ? qsTr("%1 s").arg(s.toFixed(1)) : qsTr("%1 s").arg(Math.round(s))
@@ -40,7 +34,6 @@ Item {
     function idText(f) {
         return "0x" + f.id.toString(16).toUpperCase().padStart(f.extended ? 8 : 3, "0")
     }
-    // A finding in a few words (ECUIO_CHECK_* kinds)
     function findingText(f) {
         switch (f.kind) {
         case 1: return qsTr("No frames for %1").arg(part.lengthText(f.lengthMs))

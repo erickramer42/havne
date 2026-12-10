@@ -1,5 +1,3 @@
-// File/layer: app/qml/CsvGuessPreview.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.recordings*, QmlTest.phone* (test_qml)
 
 pragma ComponentBehavior: Bound
 
@@ -7,28 +5,14 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// The Import panel's preview of a CSV's guessed column map (ADR-0054):
-// the time
-// column and its unit, then each header column with a checkbox, its name,
-// unit and kind, and the first rows of its cells. An edit changes the map
-// the import gets (mapText()); Save as map keeps it for next time. The
-// cells shown are the file's text as it splits here, for looking at only:
-// the import's reader is core's.
 ColumnLayout {
     id: preview
 
-    // Bridge.recordingImport.guess's result, ok; null for none
     property var guess: null
-    // s, ms or us for a time of plain numbers; "" until one is chosen
     property string timeUnit: ""
-    // One entry a header column but the time's, in the header's order:
-    // { column, label, include, used, why, canPutBack, name, unit, kind,
-    // samples }; label is the header's text without its padding.
-    // Edited in place by the rows below; replaced by load()
     property var columns: []
     property int included: 0
     property bool notesOpen: false
-    // The words the last Save as map gave
     property string saveNote: ""
     property bool saveFailed: false
 
@@ -36,7 +20,6 @@ ColumnLayout {
                                     : guess.timeNumbers ? timeUnit !== ""
                                     : guess.unitKnown
     readonly property bool ready: guess !== null && unitReady && included > 0
-    // Why Import waits, "" when it doesn't
     readonly property string waiting: {
         if (guess === null)
             return ""
@@ -49,7 +32,6 @@ ColumnLayout {
         return ""
     }
 
-    // A map was saved: the page lists the saved maps again
     signal mapSaved()
 
     spacing: Theme.spacing
@@ -68,8 +50,6 @@ ColumnLayout {
         }
         guess = result
         timeColumn = time
-        // Emptied first so the rows below are made anew, never kept with
-        // bindings an edit has replaced
         columns = []
         columns = list
         timeUnit = ["s", "ms", "us"].includes(result.timeUnit) ? result.timeUnit : ""
@@ -98,7 +78,6 @@ ColumnLayout {
         included = n
     }
 
-    // The map text the import takes: the guess with the edits
     function mapText() {
         const edits = columns.map(c => ({ column: c.column, include: c.include, name: c.name,
                                           unit: c.unit, kind: c.kind }))
@@ -114,7 +93,6 @@ ColumnLayout {
             mapSaved()
     }
 
-    // The time column and its unit
     Label {
         textFormat: Text.PlainText
         objectName: "guessTime"
@@ -185,7 +163,6 @@ ColumnLayout {
         text: preview.waiting
     }
 
-    // The columns
     Repeater {
         id: rows
         objectName: "guessRows"
@@ -195,7 +172,6 @@ ColumnLayout {
             id: row
             required property int index
             readonly property var col: preview.columns[index]
-            // The checkbox's state, kept here so the fields follow it
             property bool on: col.include
 
             objectName: "guessRow_" + index
@@ -217,7 +193,6 @@ ColumnLayout {
                     objectName: "include"
                     Layout.fillWidth: true
                     Layout.minimumHeight: Theme.touchTarget
-                    // A box with text sits at the row's start, beside it
                     text: row.col.label === "" ? qsTr("(no header)") : row.col.label
                     checked: row.on
                     enabled: row.col.used || row.col.canPutBack
@@ -235,7 +210,6 @@ ColumnLayout {
                         leftPadding: includeBox.indicator.width + includeBox.spacing
                     }
                 }
-                // Why a column was left out, and whether it can be put back
                 Label {
                     textFormat: Text.PlainText
                     objectName: "why"
@@ -301,7 +275,6 @@ ColumnLayout {
         }
     }
 
-    // What the guess noted
     ThemedButton {
         objectName: "guessNotesToggle"
         visible: preview.guess !== null && preview.guess.notes.length > 0
@@ -321,7 +294,6 @@ ColumnLayout {
         text: preview.guess === null ? "" : preview.guess.notes.join("\n")
     }
 
-    // Keep the map
     RowLayout {
         visible: preview.guess !== null
         Layout.fillWidth: true

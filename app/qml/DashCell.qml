@@ -1,42 +1,25 @@
-// File/layer: app/qml/DashCell.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.dashboard{,_pages,_panel}, QmlTest.dashedit*, QmlTest.phone*,
-//          QmlTest.linkhealth, QmlTest.driveview{,_sheet,_platform} (test_qml); BENCH, Manual smoke
 
 import QtQuick
 import QtQuick.Controls
 
 pragma ComponentBehavior: Bound
 
-// A cell: its gauge's inputs, from the cell and its entry
-
 GaugeCard {
     id: card
     required property DashboardPage host
     required property var cell
-    // On a page two or more away from the one shown, the gauge loads
-    // between frames, so a full document doesn't hold back the first
-    // one; on the page shown and its neighbors (a swipe drags one in)
-    // it finishes at once
     property bool later: false
-    // Whether this card's page is the one on screen and the app is
-    // active: the sparkline samples only then (a SwipeView keeps its
-    // neighbors visible)
     property bool shown: true
     property int pageNo: -1
     property int cellIndex: -1
-    // A cell its Repeater released lives on, bindings running, until its deferred
-    // delete: it takes no part in the page and builds nothing
     property bool released: false
     Component.onDestruction: card.released = true
     readonly property bool current: !released && pageNo === card.host.pageIndex
     readonly property bool editable: current && card.host.editing
     readonly property bool lifted: current && card.host.held === cellIndex
-    // The panel names this cell, in edit mode or out of it
     readonly property bool chosen: current && card.host.selected === cellIndex
                                    && (card.host.editing || card.host.panel !== "")
 
-    // What the panel's Digits and Lights show with the option unset: what
-    // the cell draws, in or out of edit mode
     Binding {
         when: card.chosen
         target: card.host
@@ -50,19 +33,14 @@ GaugeCard {
         value: card.count
     }
 
-    // A press held still lifts the cell; these go to its page's grid
     signal holdStarted(point scene)
     signal holdMoved(point scene)
     signal holdEnded(bool canceled)
 
-    // A blank cell draws its own outline in edit mode and nothing else.
-    // On a joined panel no cell paints, except the one held up: a card
-    // again, which covers what it passes over
     plain: (card.host.joined && !lifted) || kind === "blank"
     scale: lifted ? 1.03 : 1
     z: lifted ? 5 : 0
 
-    // The sweep plays on the dials, the cells and the shift lights only
     function sweep() {
         if (gauge.item && kind !== "bar" && kind !== "digital"
                 && kind !== "seven-segment" && kind !== "sparkline")
@@ -75,24 +53,18 @@ GaugeCard {
     readonly property string label: cell && typeof cell.label === "string" ? cell.label : ""
     readonly property SignalHub.Entry entry: card.host.signalHub.lookup(card.host.lookupRefs(cell && cell.refs ? cell.refs : []))
 
-    // A signal the session isn't asking has no value to show: its
-    // last one would read as no new data (the note says not asked)
     readonly property bool hasValue: Bridge.connected && entry !== null && entry.hasValue
                                      && !entry.unasked
     readonly property real value: entry ? entry.value : 0
     readonly property real windowHigh: entry ? entry.windowHigh : 0
     readonly property real windowLow: entry ? entry.windowLow : 0
-    // A trace reads the model's history of the def, kept whatever page shows
     readonly property var traceSource: Bridge.signalModel
     readonly property int signalId: entry ? entry.id : -1
-    // The highest alert ON that reads the signal; a preview cell shows none
     readonly property int alertLevel: signalId >= 0 && pageNo >= 0
                                       ? (card.host.alertLevels[String(signalId)] ?? 0) : 0
     readonly property bool stale: hasValue && entry.ageMs > Theme.staleMs
-    // An enumeration's label, which only `digital` is offered
     readonly property string valueLabel: entry && entry.isEnum ? entry.label : ""
 
-    // The row's unit against the one the cell was made for (section 6)
     readonly property string expectedUnit: card.host.shownUnit(cellUnit)
     readonly property bool mismatch: entry !== null && entry.unit !== ""
                                      && expectedUnit !== "" && entry.unit !== expectedUnit
@@ -100,17 +72,13 @@ GaugeCard {
     readonly property int decimals: options.decimals !== undefined ? options.decimals
                                     : entry ? entry.decimals : 0
 
-    // Section 3: the first state that applies
     readonly property string note: {
         let words = ""
         if (!Bridge.connected) words = qsTr("no session")
         else if (entry === null) words = card.host.missingNote(card.host.lookupRefs(cell && cell.refs ? cell.refs : []))
-        // Live's rule (hiddenCount): the ECU reported it unsupported, or
-        // never answered it
         else if (entry.hidden) words = qsTr("not sent by this ECU")
         else if (entry.refusedCode !== "") words = qsTr("refused (%1)").arg(entry.refusedCode)
         else if (entry.unasked) words = qsTr("not asked")
-        // A replay that has played its last frame will send nothing more
         else if (!entry.hasValue) words = Bridge.replayFinished ? qsTr("not in this recording")
                                                                 : qsTr("waiting for data")
         return words !== "" && mismatch ? qsTr("%1 (expected %2)").arg(words).arg(expectedUnit)
@@ -120,16 +88,11 @@ GaugeCard {
     function opt(name, fallback) {
         return options[name] !== undefined ? options[name] : fallback
     }
-    // A zone in the unit shown; none under another unit's row
     function zone(name) {
         return mismatch || options[name] === undefined ? NaN
                                                        : card.host.shown(cellUnit, options[name])
     }
 
-    // The scale: the stored ends shown in the current units (a
-    // dial's converted end snapped to its major step), or the row's
-    // own range under another unit. A step that would draw more
-    // ticks than a face holds gives a round one instead.
     readonly property var axis: {
         let a = 0, b = 100
         let snap = false
@@ -172,10 +135,7 @@ GaugeCard {
     readonly property real dangerFrom: zone("dangerFrom")
     readonly property real warnBelow: zone("warnBelow")
     readonly property real dangerBelow: zone("dangerBelow")
-    // A picked color (options.color) takes the normal zone's place; the
-    // zones, and Night, still win
     readonly property string picked: Theme.gaugeColor(opt("color", ""))
-    // A stored "info" draws as the value's own color: blue means cold alone
     readonly property color accent: {
         if (picked !== "")
             return picked
@@ -185,14 +145,10 @@ GaugeCard {
     readonly property color readoutColor: picked !== "" ? picked : Theme.gaugeReadout
     readonly property color needleColor: picked !== "" ? picked : Theme.gaugeNeedle
 
-    // Each kind's own
     readonly property real labelDivisor: opt("labelDivisor", 1)
     readonly property string caption: opt("caption", label)
     readonly property string peakLabel: opt("peakLabel", qsTr("Peak"))
     readonly property bool showPeak: opt("peak", false)
-    // The new kinds' own options (ADR-0057): the cells' count
-    // and curve, the digits, the sparkline's window, the bar standing up
-    // and its ticks
     readonly property int cells: opt("cells", 24)
     readonly property real rise: opt("rise", 1.6)
     readonly property int digits: opt("digits", DashboardEdit.digitsFor(from, to, decimals))
@@ -228,16 +184,12 @@ GaugeCard {
         "shift-light": ["count", "ledSpacing"]
     })
 
-    // A held peak, low and trace belong to the signal that made them:
-    // a cell that shows another signal starts them again
     onEntryChanged: if (gauge.item) (gauge.item as GaugeBase).resetPeaks()
 
     Loader {
         id: gauge
         objectName: "gauge"
         anchors.fill: parent
-        // Editable, the gauge leaves Remove's corner free, so the
-        // button covers no title
         anchors.rightMargin: card.editable ? Theme.touchTarget - card.padding + 2 : 0
         active: !card.released
         asynchronous: card.later
@@ -257,17 +209,12 @@ GaugeCard {
         }
     }
 
-    // A tap on a dial that shows its peak resets the peak, and in edit
-    // mode a tap opens the cell's panel. A hold, in or out of edit mode,
-    // lifts the cell. A blank cell has nothing to hold outside edit mode
     MouseArea {
         objectName: "cellTap"
         z: 1
         anchors.fill: parent
         anchors.margins: -card.padding
         enabled: card.pageNo === card.host.pageIndex && (card.kind !== "blank" || card.host.editing)
-        // Moved past the drag distance before the hold completed: a
-        // swipe or a scroll, even where nothing has taken the finger
         property bool strayed: false
         property point pressedAt: Qt.point(0, 0)
         onPressed: (mouse) => {
@@ -304,7 +251,6 @@ GaugeCard {
         onReleased: if (card.lifted) card.holdEnded(false)
         onCanceled: if (card.lifted) card.holdEnded(true)
     }
-    // The outline and Remove exist only while the cell is editable
     Loader {
         z: 2
         active: card.chosen || card.lifted
@@ -335,8 +281,6 @@ GaugeCard {
             Accessible.name: card.kind === "blank" ? qsTr("Remove blank cell")
                                                  : qsTr("Remove %1").arg(card.host.cellName(card.cell))
             onClicked: card.host.editsPart.removeCell(card.cellIndex)
-            // A touch's size drawn as a smaller raised square with an edge:
-            // a button, not an empty tile, and inside a short cell
             background: Item {
                 Rectangle {
                     objectName: "cellRemoveFace"
@@ -363,7 +307,6 @@ GaugeCard {
         }
     }
 
-    // A kind this version doesn't draw, kept so it can be removed
     Label {
         textFormat: Text.PlainText
         objectName: "unknownKind"

@@ -1,24 +1,11 @@
-// File/layer: app/qml/SegmentReadout.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.kinds, QmlTest.gauges, QmlTest.dashboard{,_pages,_panel}
 
 import QtQuick
 
 pragma ComponentBehavior: Bound
 
-// Digits of seven segments (ADR-0057), the unlit segments faint,
-// the unit beside, or under them and centered on a card where stacking draws
-// them larger. It has no scale to color, so it colors its digits by the
-// zones instead: lit in the gauge's accent, warm past warnFrom, danger past
-// dangerFrom (with the mark beside the unit). A value too long for `digits`
-// (or past 1e15, or infinite) shows dashes in every digit, never a wrong
-// number; no value shows blanks; a minus zero shows 0. The unit's box is
-// always laid out and sized from the card, never from the digits, so the
-// first value never resizes them. A digit is seven static segments whose
-// opacity follows the character.
 GaugeBase {
     id: gauge
 
-    // How many digits (1 to 8)
     property int digits: 4
 
     readonly property int count: Math.max(1, Math.min(8, Math.round(digits)))
@@ -30,8 +17,6 @@ GaugeBase {
         return out
     }
 
-    // What the digits show, one entry per digit, right aligned: the
-    // character ("0" to "9", "-" or " ") and whether its point is lit
     readonly property var shown: {
         const blank = []
         for (let i = 0; i < count; ++i)
@@ -57,8 +42,6 @@ GaugeBase {
         return chars
     }
 
-    // The segments each character lights, a to g clockwise from the top,
-    // g the middle bar
     readonly property var lit: ({
         "0": "abcdef", "1": "bc", "2": "abdeg", "3": "abcdg", "4": "bcfg",
         "5": "acdfg", "6": "acdefg", "7": "abc", "8": "abcdefg", "9": "abcdfg",
@@ -66,12 +49,9 @@ GaugeBase {
     })
     readonly property color digitColor: valueColorWith(accent)
 
-    // The unit's box: always there, its size from the card
     readonly property real unitPx: Math.max(11, Math.min(16, height * 0.16))
     readonly property real markPx: Math.max(12, Math.min(18, height * 0.2))
 
-    // Stacked, the digits have the card's width, less the unit's line in
-    // height; worth moving the unit when that draws them a fifth larger
     readonly property real unitGap: 4
     readonly property real roomBelow: height - title.height - 14
     readonly property real besideH: Math.min(roomBelow, (width - unitBox.width - 14) / (count * 0.62))
@@ -117,8 +97,6 @@ GaugeBase {
     Row {
         id: row
         objectName: "digits"
-        // The room divided among the digits (each a little over half its
-        // height wide), at most the card's own height
         readonly property real digitH: Math.max(8, gauge.tall ? gauge.stackedH : gauge.besideH)
         x: gauge.tall ? (gauge.width - width) / 2 : 0
         y: gauge.tall ? title.height + (gauge.height - title.height - digitH - gauge.unitGap
@@ -134,7 +112,6 @@ GaugeBase {
                 id: digit
                 required property int index
                 objectName: "digit"
-                // The model can outrun `shown` by a binding when `digits` changes
                 readonly property var entry: gauge.shown[index] ?? ({ ch: " ", dp: false })
                 readonly property string on: gauge.lit[entry.ch] ?? ""
                 readonly property real t: Math.max(2, row.digitH * 0.12)
@@ -142,7 +119,6 @@ GaugeBase {
                 width: w
                 height: row.digitH
 
-                // One segment: a rounded bar whose opacity is its state
                 component Seg: Rectangle {
                     required property string name
                     radius: digit.t / 2
@@ -181,14 +157,11 @@ GaugeBase {
             textFormat: Text.PlainText
             objectName: "unit"
             Accessible.ignored: true
-            // Kept laid out without a value, so the digits keep their size
             opacity: gauge.hasValue ? 1 : 0
             text: gauge.unit
             font.pixelSize: gauge.unitPx
             color: Theme.textDim
         }
-        // Past dangerFrom or at a danger alert, beside the unit; a danger zone
-        // keeps its slot
         DangerMark {
             visible: gauge.dangerSlot
             opacity: gauge.showsDanger ? 1 : 0

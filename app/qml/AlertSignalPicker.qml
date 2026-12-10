@@ -1,6 +1,3 @@
-// File/layer: app/qml/AlertSignalPicker.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.alerts, QmlTest.phone* (test_qml)
-// A signal for an alert: the rows given, found with Live's filter (ADR-0050), one button each
 
 import QtQuick
 import QtQuick.Controls
@@ -10,19 +7,13 @@ pragma ComponentBehavior: Bound
 
 ColumnLayout {
     id: picker
-    // Bridge.profileSignals rows: { ref, name, unit, group, ... }
     property var rows: []
-    // Why the list is empty when no row is given
     property string emptyText: ""
-    // The width a button may take: the page's, never this column's or its
-    // flow's, which a hidden flow takes from its buttons
     property real room: 0
     signal picked(var row)
     spacing: Theme.spacing
     Layout.fillWidth: true
 
-    // Every filter property shares one change signal, so reading active
-    // re-filters on any change
     readonly property var shownRows: {
         const f = rowFilter
         const all = picker.rows
@@ -33,8 +24,6 @@ ColumnLayout {
 
     SignalFilter { id: rowFilter }
 
-    // The text alone: a Popup doesn't take the page's zoom, and Plotted
-    // only means nothing to an alert
     SignalFilterBar {
         objectName: "alertSignalFilter"
         Layout.fillWidth: true

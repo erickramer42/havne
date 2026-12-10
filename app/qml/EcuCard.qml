@@ -9,7 +9,6 @@ Rectangle {
     required property var modelData
     required property int index
     readonly property var ecu: modelData
-    // The module's conversation, null where no plugin talks to it
     readonly property var conversation: card.host.conversationOf(modelData)
 
     objectName: "ecu_" + ecu.ecu
@@ -42,7 +41,6 @@ Rectangle {
                 text: card.host.ecuState(card.ecu)
                 color: Theme.textDim
             }
-            // A plugin that talks to this module: the question's way in
             ThemedButton {
                 objectName: "unlockOpen"
                 visible: card.host.canUnlock(card.conversation) && card.host.unlocking !== card.conversation.channel
@@ -117,7 +115,6 @@ Rectangle {
             color: Theme.danger
         }
 
-        // What the plugin's unlock of this module did, and why not
         Label {
             textFormat: Text.PlainText
             objectName: "unlockState"
@@ -128,7 +125,6 @@ Rectangle {
             Layout.fillWidth: true
         }
 
-        // The last clear's outcome, above the read that followed it
         Label {
             textFormat: Text.PlainText
             objectName: "clearState"
@@ -144,7 +140,6 @@ Rectangle {
             Layout.fillWidth: true
             spacing: 10
 
-            // The check-engine light (the MIL), from readiness
             RowLayout {
                 Layout.fillWidth: true
                 spacing: Theme.spacing
@@ -187,7 +182,6 @@ Rectangle {
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
                         text: card.host.codesText(listRow.modelData)
-                        // An empty family is a bitmap face on Windows
                         font.family: listRow.modelData.codes.length > 0 ? Theme.monoFamily
                                                                         : card.host.font.family
                         font.pixelSize: listRow.modelData.codes.length > 0 ? Theme.fontEmphasis : Theme.fontBody
@@ -226,11 +220,6 @@ Rectangle {
                 text: qsTr("The ECU reports none")
                 color: Theme.textDim
             }
-            // One row a monitor: its name, this drive cycle's state
-            // (PID 41, once answered: a column with its head) and
-            // its state since the last clear (PID 01). A grid, so
-            // the states line up under their heads; a hidden cell
-            // takes no place, so without PID 41 a row is two cells.
             GridLayout {
                 id: monitorGrid
                 objectName: "monitors"
@@ -260,7 +249,6 @@ Rectangle {
                     font.pixelSize: Theme.fontCaption
                 }
                 Repeater {
-                    // three cells a monitor: name, this drive, since the clear
                     model: card.ecu.monitors.length * 3
                     delegate: Label {
                         textFormat: Text.PlainText

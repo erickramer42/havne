@@ -1,10 +1,3 @@
-// File/layer: app/qml/UnlockDialog.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.unlock (test_qml)
-// The question before one unlock of a module the plugin talks to: core's
-// words on the engine's state and on the lockout, shown in full, the level
-// where the module declares more than one, and the word itself (ADR-0066).
-// Drawn in place on the Diagnostics page, not as a Popup, which would not
-// scale with the zoom
 
 import QtQuick
 import QtQuick.Controls
@@ -14,11 +7,8 @@ pragma ComponentBehavior: Bound
 
 Rectangle {
     id: root
-    // The module's conversation entry (Bridge.consent.conversations) and
-    // core's two lines: [{ key, heading, text }]
     property var conversation: ({})
     property var lines: []
-    // An unlock asked and not yet answered, and a refusal's words
     property bool asking: false
     property string note: ""
     signal unlockChosen(int level)
@@ -32,14 +22,12 @@ Rectangle {
         }
         return out
     }
-    // The level the user picked; the only one, or the first, until then
     property int picked: 0
     readonly property int level: levels.indexOf(picked) >= 0 ? picked : (levels.length > 0 ? levels[0] : 0)
     function hex(n) { return "0x" + n.toString(16).toUpperCase().padStart(2, "0") }
 
     implicitHeight: body.implicitHeight + 2 * Theme.pageMargin
     radius: Theme.radius
-    // The buttons are Theme.elevated: a panel of that color would hide them
     color: Theme.surface
     border.width: 1
     border.color: Theme.warning
@@ -90,7 +78,6 @@ Rectangle {
                 }
             }
         }
-        // A choice only where the module declares more than one level
         Flow {
             objectName: "unlockLevels"
             visible: root.levels.length > 1

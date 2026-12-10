@@ -1,8 +1,3 @@
-// File/layer: app/qml/ConsentButtons.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.consent, QmlTest.phone* (test_qml)
-// The consent's last words and its two buttons: what Allow does, what
-// Decline leaves, Decline and Allow side by side (the consent words,
-// sections 1 and 3)
 
 import QtQuick
 import QtQuick.Controls
@@ -10,12 +5,10 @@ import QtQuick.Layouts
 
 ColumnLayout {
     id: root
-    // The consent screen's map (Bridge.consent.ask)
     required property var ask
     readonly property bool again: (ask.changed ?? ({})).version !== undefined
     readonly property bool review: ask.review === true
     readonly property bool reading: ask.reading === true
-    // A short window drops the two notes the buttons stand without
     readonly property bool notes: !Theme.shortLayout
     readonly property alias declineButton: decline
     signal allowChosen()
@@ -45,8 +38,6 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.minimumWidth: 0
     }
-    // Decline is the default: it holds the focus, and Escape is Decline.
-    // Neither is the page's primary, so the screen doesn't steer
     RowLayout {
         Layout.fillWidth: true
         spacing: Theme.spacing

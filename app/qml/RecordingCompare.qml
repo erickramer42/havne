@@ -1,20 +1,14 @@
-// File/layer: app/qml/RecordingCompare.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.recordings*, QmlTest.phone* (test_qml)
 
 import QtQuick
 import App
 
 pragma ComponentBehavior: Bound
 
-// Compare, alignment and stretch jumping for the Recordings page, a part of RecordingsPage
-
 Item {
     id: part
     required property RecordingsPage host
     visible: false
 
-    // The compared recording's values at axis time t, by the first's
-    // signal index, each signal's pair
     function compareValuesAt(t) {
         const out = {}
         if (!part.host.compareAligned || isNaN(t) || t - part.host.compareOffsetMs < 0)
@@ -46,8 +40,6 @@ Item {
             part.host.cursorsPart.showAll()
     }
 
-    // The first recording's markers' labels, each once, and its number
-    // signals: what the alignment can be on
     function markerLabels() {
         const out = []
         for (const m of part.host.recording.markers) {
@@ -56,20 +48,16 @@ Item {
         }
         return out
     }
-    // The alignment's signal, by its id, with its name for another decode
     function chooseAlignSignal(s) {
         part.host.alignSignal = s ? part.host.panesPart.idOf(s) : ""
         part.host.alignSignalName = s ? s.name : ""
     }
-    // Asks each recording for its pulls, once: the answers align again
     function askPulls() {
         if (part.host.pullsHere === null && part.host.stretchAsk === 0)
             part.askStretches()
         if (part.host.pullsThere === null && part.host.pullsThereAsk === 0)
             part.host.pullsThereAsk = part.host.compare.stretches(true, false, part.forcedRules())
     }
-    // One ask for both kinds: only the newest ask per view is answered, so
-    // the Jump row, the bands and the alignment share it
     function askStretches() {
         if (part.host.recording.state !== RecordingView.Open)
             return
@@ -78,8 +66,6 @@ Item {
         let used = part.host.stretchRules
         let request = part.host.recording.stretches(true, true, used)
         if (request === 0 && part.host.recording.stretchesProblem !== "") {
-            // A stored level that is none today: the defaults, with the
-            // words under the panel's fields, never a refused ask
             part.host.rulesProblem = part.host.recording.stretchesProblem
             used = ({})
             request = part.host.recording.stretches(true, true, used)
@@ -93,13 +79,9 @@ Item {
             part.host.askedRules = used
         }
     }
-    // The levels in force for the compared recording's ask too, so a pull is
-    // counted by one rule in both
     function forcedRules() {
         return part.host.askedRules
     }
-    // Asks again with the levels in force, here and there: a change of unit
-    // system reads the same typed numbers in the other unit
     function reaskStretches() {
         part.host.stretchList = null
         part.host.stretchFailed = false
@@ -113,8 +95,6 @@ Item {
             part.host.pullsThereAsk = part.host.compare.stretches(true, false, part.host.askedRules)
         }
     }
-    // Asks again with the panel's levels. A refusal leaves the earlier answer
-    // standing and its words under the fields; false for a refusal
     function applyStretchRules(rules) {
         const request = part.host.recording.stretches(true, true, rules)
         if (request === 0) {
@@ -137,7 +117,6 @@ Item {
             part.host.alignPullThere = 0
             part.host.pullsThereAsk = part.host.compare.stretches(true, false, rules)
         }
-        // On a phone the panel stood where the chart is: back to it
         if (Theme.compact)
             part.host.stretchesOpen = false
         return true
@@ -145,12 +124,9 @@ Item {
     function stretchesOf(kind) {
         return part.host.stretchList === null ? [] : part.host.stretchList.filter(s => s.kind === kind)
     }
-    // Where a jump goes on from: the cursor, else the view's start
     function jumpBase() {
         return part.host.hasCursor ? part.host.cursorMs : part.host.viewT0
     }
-    // The place in a kind's list of the first stretch after the base, or
-    // of the last before it; -1 for none
     function nextStretch(kind) {
         const at = part.jumpBase()
         return part.stretchesOf(kind).findIndex(s => s.fromMs > at + 0.5)
@@ -164,7 +140,6 @@ Item {
         }
         return -1
     }
-    // The stretch in view with a margin, the cursor at its start
     function jump(kind, direction) {
         const i = direction > 0 ? part.nextStretch(kind) : part.previousStretch(kind)
         if (i < 0)
@@ -176,7 +151,6 @@ Item {
         part.host.jumpKind = kind
         part.host.jumpIndex = i
     }
-    // A recording's pulls as the choices' rows: its number, start and length
     function pullRows(pulls, here) {
         return (pulls || []).map((p, i) =>
             (here ? qsTr("Pull %1 here · %2 · %3") : qsTr("Pull %1 there · %2 · %3"))
@@ -189,9 +163,6 @@ Item {
             part.chooseAlignSignal(ComparePairs.numbers(part.host.recording.signalList)[0])
         part.host.alignOn = on
     }
-    // A number as typed, in the locale or plain; NaN for none
-    // Lines the compared recording up on the first: its offset, whether
-    // it's drawn, and the status saying so
     function align() {
         part.host.compareAligned = false
         part.host.compareStatus = part.host.compare.state === RecordingView.Failed

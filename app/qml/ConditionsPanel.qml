@@ -1,5 +1,3 @@
-// File/layer: app/qml/ConditionsPanel.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.recordings*, QmlTest.phone* (test_qml)
 
 import QtQuick
 import QtQuick.Controls
@@ -8,27 +6,18 @@ import App
 
 pragma ComponentBehavior: Bound
 
-// The viewer's Conditions panel (ADR-0063): each entry of the
-// recording's conditionSpans, an ON span or a stretch with no new data
-// while OFF, by its start. A row asks the page to show it; the page owns
-// the view, the cursor and the pick, and draws the entries on the chart.
 ColumnLayout {
     id: panel
     spacing: Theme.spacing
 
-    // The page's plain copy of RecordingView.conditionSpans, and
-    // RecordingView.info
     property var spans: []
     property var info: ({})
-    // The page's words for a time and a length
     property var timeText: function(ms) { return "" }
     property var lengthText: function(ms) { return "" }
-    // The entry last shown, -1 for none
     property int picked: -1
     signal showRequested(int index)
     signal closeRequested()
 
-    // An entry's color: its level's alert role while ON, else textDim
     function colorOf(span) {
         if (!span.on)
             return Theme.textDim
@@ -38,8 +27,6 @@ ColumnLayout {
     function levelWord(span) {
         return span.level === 2 ? qsTr("danger") : span.level === 1 ? qsTr("warning") : ""
     }
-    // How long it lasted, in the viewer's words: "ON for 10 s", "no new
-    // data for 3.1 s", with where it meets the recording's edges
     function lengthOf(span) {
         const length = panel.lengthText(span.toMs - span.fromMs)
         if (span.on && span.heldStart && span.openEnd)
@@ -49,9 +36,6 @@ ColumnLayout {
         const words = span.on ? qsTr("ON for %1").arg(length) : qsTr("no new data for %1").arg(length)
         return span.openEnd ? qsTr("%1, to the end").arg(words) : words
     }
-    // The line over the list when it doesn't hold every entry, a span's
-    // stretches with no new data are drawn as one to its end, or the
-    // recorder lost events
     function cutText() {
         const shown = info.conditionsCut === true
             ? qsTr("Showing the first %1: the recording holds more condition events than the viewer reads")
@@ -109,8 +93,6 @@ ColumnLayout {
         objectName: "conditionList"
         readonly property real rowH: Math.max(32, Theme.touchTarget)
         Layout.fillWidth: true
-        // The desktop's list shows six rows and scrolls; a phone's fills
-        // what the page has left
         Layout.preferredHeight: Theme.compact ? -1 : Math.min(count, 6) * rowH
         Layout.minimumHeight: Theme.compact ? rowH * 2 : 0
         Layout.fillHeight: Theme.compact
@@ -126,8 +108,6 @@ ColumnLayout {
             required property var modelData
             required property int index
             width: list.width
-            // A phone's row holds the name on up to two lines, the level
-            // and the length under it
             height: Theme.compact ? Math.max(list.rowH, rowGrid.implicitHeight + 8) : list.rowH
             color: area.hovered || panel.picked === entry.index ? Theme.elevatedLight : "transparent"
             AbstractButton {
@@ -146,7 +126,6 @@ ColumnLayout {
                 anchors.rightMargin: 8
                 columnSpacing: Theme.spacing
                 rowSpacing: 0
-                // The chart's mark: solid while ON, dashed with no new data
                 Row {
                     objectName: "conditionSwatch"
                     Layout.row: 0

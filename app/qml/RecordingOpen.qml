@@ -1,26 +1,19 @@
-// File/layer: app/qml/RecordingOpen.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.recordings*, QmlTest.phone* (test_qml)
 
 import QtQuick
 import App
 
 pragma ComponentBehavior: Bound
 
-// Opening a recording, the import and the baseline: the page's file functions, a part of RecordingsPage
-
 Item {
     id: part
     required property RecordingsPage host
     visible: false
 
-    // A URL's last part, as the picker named it (a content:// URI's too)
     function fileNameOf(url) {
         const text = decodeURIComponent(url.toString())
         return text.substring(text.lastIndexOf("/") + 1)
     }
 
-    // A file picked to import: its kind guessed, the rest asked for. name is
-    // the picker's for it, else the URL's last part
     function chooseImportFile(url, name) {
         part.host.importFile = url
         part.host.importFileName = name || part.fileNameOf(url)
@@ -36,7 +29,6 @@ Item {
         part.guessImportFile()
     }
 
-    // A CSV's map guessed from its header, unless a map file is chosen
     function guessImportFile() {
         part.host.guessPreview.clear()
         if (part.host.importKind !== RecordingImport.Csv || part.host.importMap.toString() !== "")
@@ -48,8 +40,6 @@ Item {
         }
     }
 
-    // A map file chosen (the dialog, or one saved earlier) instead of the
-    // guess
     function chooseImportMap(url, name) {
         part.host.importMap = url
         part.host.importMapFileName = name || part.fileNameOf(url)
@@ -58,13 +48,11 @@ Item {
         part.host.guessPreview.clear()
     }
 
-    // The picker couldn't give a file or a map
     function importPickFailed(words) {
         part.host.importNote = words
         part.host.importFailed = true
     }
 
-    // Back to the guess after a map file was chosen
     function useTheGuess() {
         part.host.importMap = ""
         part.host.importNote = ""
@@ -86,7 +74,6 @@ Item {
         }
     }
 
-    // What an import made, in words
     function importedWords(result) {
         if (part.host.importKind === RecordingImport.Candump)
             return qsTr("Imported %1 frames over %2 s")
@@ -97,8 +84,6 @@ Item {
                       : qsTr("Imported %1 values").arg(result.values)
         if (!(result.rowsNoTime > 0))
             return words
-        // A row with no time has nowhere to go: core leaves it out, counted.
-        // havne-cli's words; after a count of columns a comma would read as its
         const left = result.rowsNoTime === 1
                      ? qsTr("1 row with no time left out")
                      : qsTr("%1 rows with no time left out").arg(result.rowsNoTime)
@@ -106,7 +91,6 @@ Item {
     }
 
     function checkBaseline() {
-        // Not a ternary of the map and ({}): qmlcachegen 6.12.0 crashes on it
         if (part.host.baselineFolder === "") {
             part.host.baselineRow = null
             return
@@ -120,8 +104,6 @@ Item {
     function clearBaseline() {
         part.host.vehiclesEdited(VehicleBook.clearBaseline(part.host.vehicles))
     }
-    // The baseline overlaid on the open recording, lined up on their
-    // engine starts
     function compareWithBaseline() {
         part.checkBaseline()
         if (part.host.baselineRow === null)
@@ -133,7 +115,6 @@ Item {
 
     function open(row) {
         part.checkBaseline()
-        // An import's words belong to the import, not to the recording opened next
         part.host.importNote = ""
         part.host.importFailed = false
         part.host.openedTitle = row.title
@@ -141,8 +122,6 @@ Item {
         part.host.recording.open(row.folder)
     }
 
-    // A folder just recorded (a stopped log), opened from the list as a
-    // tap on its row would; one the list can't show stays on the list
     function openFolder(folder) {
         if (part.host.viewing)
             part.backToList()
@@ -175,9 +154,6 @@ Item {
         part.host.refreshPart.refresh()
     }
 
-    // The opened recording's replay:// URI for the part in view
-    // (ADR-0023): from and to in the
-    // recording's own seconds, none while the whole recording is in view
     function stretchUri() {
         const from = Math.max(0, Math.floor(part.host.viewT0))
         const to = Math.min(part.host.cursorsPart.durationMs(), Math.ceil(part.host.viewT1))

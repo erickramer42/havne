@@ -1,6 +1,3 @@
-// File/layer: app/qml/SettingsAdapter.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.settings, QmlTest.phone* (test_qml)
-// The adapter list and the presets: one part of SettingsPage, which holds the state
 
 import QtQuick
 import QtQuick.Controls
@@ -12,16 +9,12 @@ ColumnLayout {
     id: root
     objectName: "adapterSection"
     required property SettingsPage host
-    // The phone's words and list; a test sets it, since Theme.mobile is the platform's
     property bool mobile: Theme.mobile
-    // The adapters the connect list shows: a paired headset, watch or health
-    // device is folded under "Other paired devices" there and isn't counted
     readonly property int bluetoothFound: root.host.bluetoothAdapters.filter(a => a.other !== true).length
     Layout.fillWidth: true
     spacing: Theme.spacing * 2
 
 
-    // Adapters: J2534 interfaces and serial ports
     RowLayout {
         Layout.fillWidth: true
         spacing: Theme.spacing
@@ -57,8 +50,6 @@ ColumnLayout {
         }
     }
 
-    // Bluetooth (Android): why the list is short, and a
-    // scan for BLE adapters, which aren't paired
     RowLayout {
         Layout.fillWidth: true
         spacing: Theme.spacing
@@ -82,7 +73,6 @@ ColumnLayout {
             onClicked: Bluetooth.scan()
         }
     }
-    // Android won't show its dialog: Havne's own page in its settings
     ThemedButton {
         objectName: "bluetoothSettingsButton"
         text: qsTr("Open settings")
@@ -90,18 +80,13 @@ ColumnLayout {
         onClicked: Bluetooth.openSettings()
     }
 
-    // Sized to its rows up to deviceRowsShown, then it scrolls
     ListView {
         id: deviceList
         objectName: "deviceList"
-        // No current row: ListView gives a current one a default
-        // highlight, which animates to its size and, after the
-        // section opened at a phone's width, lay past the edge
         currentIndex: -1
         highlightFollowsCurrentItem: false
         Layout.fillWidth: true
         Layout.preferredHeight: contentHeight
-        // A phone's page alone scrolls: the list takes all its rows
         Layout.maximumHeight: root.mobile ? contentHeight
                               : root.host.deviceRowsShown * (root.host.deviceRowHeight + spacing) - spacing
         visible: count > 0
@@ -177,9 +162,6 @@ ColumnLayout {
         }
     }
 
-    // Relay (the phone, developer mode; ADR-0047): the
-    // selected Bluetooth adapter relayed to a computer over USB,
-    // for havne-cli there
     ColumnLayout {
         objectName: "relayBox"
         visible: Relay.available && Theme.developerMode
@@ -211,14 +193,12 @@ ColumnLayout {
                       .arg(root.host.byteText(Relay.bytesIn))
                       .arg(root.host.byteText(Relay.bytesOut))
                 color: Theme.textDim
-                // Beside the button on a phone's width
                 wrapMode: Text.WordWrap
                 Layout.fillWidth: true
             }
             ThemedButton {
                 objectName: "relayButton"
                 text: Relay.running ? qsTr("Stop relaying") : qsTr("Relay")
-                // Not beside a session: the adapter takes one link
                 enabled: Relay.running
                          || (root.host.ownPart.idle && /^elm327:\/\/bt:/i.test(root.host.connectPart.uriField.text))
                 onClicked: {
@@ -229,7 +209,6 @@ ColumnLayout {
                     const why = Relay.start(root.host.connectPart.uriField.text)
                     root.host.connectPart.errorLabel.text = why
                     root.host.connectPart.errorLabel.visible = why !== ""
-                    // A refusal goes to the log, so Show log has it to show
                     if (why !== "")
                         Bridge.logEvent(qsTr("Relay: %1").arg(why))
                     root.host.connectPart.logExplains = why !== ""
@@ -238,15 +217,11 @@ ColumnLayout {
         }
     }
 
-    // Presets: the URI's base, for what the list doesn't show. Closed
-    // until the row is tapped: five buttons would fill a phone's page
     property bool presetsOpen: false
-    // A J2534 interface is a Windows driver
     property bool j2534Offered: Qt.platform.os === "windows"
     LabeledFlow {
         ThemedButton {
             objectName: "presetsToggle"
-            // Expanded or not, for a screen reader
             Accessible.role: Accessible.Button
             Accessible.checkable: true
             Accessible.checked: root.presetsOpen
@@ -256,15 +231,8 @@ ColumnLayout {
         Repeater {
             model: [
                 { name: "mock", uri: "mock://demo", label: "mock://demo", hint: "" },
-                // A bare j2534:// opens the first discovered device
                 { name: "j2534", uri: "j2534://", label: qsTr("j2534:// (first device)"), hint: "" },
-                // elm327:// takes no first port: the user picks one
-                // from the list above or types a WiFi adapter's
-                // address (core's refusal says so)
                 { name: "elm327", uri: "elm327://", label: qsTr("elm327:// (type an address)"), hint: "" },
-                // WiFi adapters aren't listed (ADR-0026
-                // "WiFi over TCP"): the two common addresses, so a
-                // phone needn't type one
                 { name: "wifi_obdx", uri: "elm327://192.168.4.1:23",
                   label: qsTr("WiFi: OBDX"), hint: "192.168.4.1:23" },
                 { name: "wifi_elm", uri: "elm327://192.168.0.10:35000",
@@ -277,8 +245,6 @@ ColumnLayout {
                 text: modelData.label
                 Accessible.name: modelData.hint !== "" ? modelData.label + " " + modelData.hint
                                                        : modelData.label
-                // Wraps rather than run past a narrow page's edge
-                // (Linux's font at 320 px did)
                 width: Math.min(implicitWidth, parent.width)
                 visible: root.presetsOpen
                          && (modelData.name !== "j2534" || root.j2534Offered)
@@ -287,8 +253,6 @@ ColumnLayout {
                     root.host.uriPart.fillUri(modelData.uri)
                     root.host.showUriField()
                 }
-                // The name, and the address smaller under it. The width is
-                // stated, so the children's (the item's) don't feed back
                 contentItem: Item {
                     implicitWidth: Math.max(nameText.implicitWidth, hintText.implicitWidth)
                     implicitHeight: nameText.height + (hintText.visible ? hintText.height : 0)

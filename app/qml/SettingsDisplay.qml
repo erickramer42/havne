@@ -1,8 +1,3 @@
-// File/layer: app/qml/SettingsDisplay.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.settings, QmlTest.phone*, QmlTest.driveview{,_sheet,_platform} (test_qml)
-// Zoom, the look, Night, units and the drive view's settings: one part of
-// SettingsPage, which holds the zoom's and the units' state; the drive
-// view's is stored here
 
 import QtCore
 import QtQuick
@@ -17,8 +12,6 @@ ColumnLayout {
     Layout.fillWidth: true
     spacing: Theme.spacing * 2
 
-    // The drive view's settings (ADR-0059): a phone's, and the
-    // orientation only where the phone can hold one
     property bool driveShown: Theme.mobile
     property bool orientationShown: PhoneWindow.orientationLockAvailable
     Settings {
@@ -31,9 +24,6 @@ ColumnLayout {
     readonly property int driveHideMs: driveSettings.driveHideMs
     readonly property string driveOrientation: driveSettings.driveOrientation
 
-    // A closed choice: a caption, then a segment row under it. On a phone
-    // the segments take equal shares of the width and their words wrap, so
-    // no word can widen the page
     component ChoiceRow: ColumnLayout {
         id: choice
         property string caption
@@ -71,8 +61,6 @@ ColumnLayout {
         }
     }
 
-    // The whole UI's zoom; Main.qml applies and stores it
-    // One row of four: a button never wraps alone onto a second line
     ColumnLayout {
         Layout.fillWidth: true
         spacing: Theme.spacing
@@ -116,7 +104,6 @@ ColumnLayout {
             }
         }
     }
-    // A phone has no keyboard to zoom with
     Label {
         textFormat: Text.PlainText
         visible: !Theme.mobile
@@ -126,9 +113,6 @@ ColumnLayout {
         Layout.fillWidth: true
     }
 
-    // The look (ADR-0058): Dark, or Light for a screen read in sun.
-    // Night shows over either; Theme.qml stores it. Shown while there is
-    // more than one look to choose
     ChoiceRow {
         visible: Theme.lookNames.length > 1
         caption: qsTr("Look:")
@@ -141,9 +125,6 @@ ColumnLayout {
         onPicked: key => Theme.look = key
     }
 
-    // Night (ADR-0058): off, on, or on a schedule; and its style, amber or
-    // red on near black, for a cabin after dark. Each takes effect at once;
-    // Theme.qml stores it. The Dashboard's switch is the same control
     ChoiceRow {
         caption: qsTr("Night:")
         prefix: "night_"
@@ -155,7 +136,6 @@ ColumnLayout {
         current: Theme.clampNight(Theme.night)
         onPicked: key => Theme.night = key
     }
-    // Chosen ahead of the evening too; the Dashboard's switch shows the result
     ChoiceRow {
         caption: qsTr("Night style:")
         prefix: "nightStyle_"
@@ -166,9 +146,6 @@ ColumnLayout {
         current: Theme.clampStyle(Theme.nightStyle)
         onPicked: key => Theme.nightStyle = key
     }
-    // The schedule's window: a masked field takes a phone's numeric
-    // keyboard and the desktop's alike (a popup picker would draw outside
-    // the zoom). A time is stored when it is valid and the two differ
     ColumnLayout {
         id: schedule
         objectName: "nightSchedule"
@@ -176,10 +153,7 @@ ColumnLayout {
         visible: Theme.clampNight(Theme.night) === "schedule"
         spacing: Theme.spacing
         property string problem: ""
-        // Its words go with it: they're about a time typed here
         onVisibleChanged: if (!visible) problem = ""
-        // A field's text on leaving it: stored, or said why not; either way
-        // the field shows the stored time again, bound to it
         function commit(isFrom, text) {
             const other = isFrom ? Theme.nightUntil : Theme.nightFrom
             if (Theme.minutesOf(text) < 0) {
@@ -242,9 +216,6 @@ ColumnLayout {
         }
     }
 
-    // Units: what the pages show, converted in core (ADR-0022);
-    // recordings keep the decoded values. Main.qml stores it.
-    // Takes effect at once, connected or not.
     ChoiceRow {
         caption: qsTr("Units:")
         prefix: "units_"

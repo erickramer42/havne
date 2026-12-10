@@ -1,24 +1,9 @@
-// File/layer: app/qml/AnalogGauge.qml | Qt6 Quick + Shapes, UI layer
-// Testing: QML: QmlTest.gauges, QmlTest.kinds, QmlTest.gauges,
-//          QmlTest.dashedit;
-//          manual smoke: DashboardPage under mock://demo at 160 px
-//          (numerals shrink, then thin out) through 480 px; sweep on
-//          connect; tap clears the peak marker
-//          QML: QmlTest.dashboard{,_pages,_panel} (no negative tick count while a
-//          reused cell rebinds), QmlTest.gauges (no bezel, no face)
 
 import QtQuick
 import QtQuick.Shapes
 
 pragma ComponentBehavior: Bound
 
-// Needle dial: tach, speedo. It has no bezel or face and draws on what's
-// behind it (a card, or the phone's panel). Ticks, numerals and zones are
-// static Rectangles, Text and Shape arcs. Per frame only the needle
-// rotates and, with showProgress, the three progress
-// arcs (two glow, one core) change their sweep. No Canvas:
-// its repaint is a CPU raster of the whole dial, which a 3x phone
-// screen would pay at animation rate.
 GaugeBase {
     id: gauge
 
@@ -32,10 +17,6 @@ GaugeBase {
     property bool showProgress: false   // lit arc from `from` to the needle
     property color needleColor: Theme.gaugeNeedle
 
-    // Geometry, all from the square the dial fits in. With no bezel the
-    // drawing grows into its item, as far as keeps the widest thing it
-    // draws, the progress arc's glow, inside at every size: ringWidth's
-    // floor makes that glow relatively wider on a small dial
     readonly property real box: Math.min(width, height)
     readonly property real size: Math.max(0, Math.min(box * 1.06, (box - 10) / 0.89))
     readonly property real r: size / 2
@@ -48,11 +29,8 @@ GaugeBase {
     readonly property real ringWidth: Math.max(2.5, size * 0.013)
     readonly property real numRadius: r * 0.63
 
-    // None while a reused cell rebinds its ends one at a time
     readonly property int majorCount: Math.max(0, Math.floor((to - from) / majorStep + 1e-9) + 1)
     readonly property int minorCount: Math.max(0, Math.floor((to - from) / minorStep + 1e-9) + 1)
-    // Numerals shrink to fit the arc between them, down to 9 px; past
-    // that every other one (or more) is dropped
     readonly property real labelGap: numRadius * sweepAngle * Math.PI / 180
                                      / Math.max(1, majorCount - 1)
     readonly property real labelEm: 0.62 * formatScale(to / labelDivisor).length + 0.6
@@ -68,7 +46,6 @@ GaugeBase {
     function px(deg, radius) { return cx + radius * Math.cos(deg * Math.PI / 180) }
     function py(deg, radius) { return cy + radius * Math.sin(deg * Math.PI / 180) }
 
-    // Chapter ring and zone washes behind the ticks
     Shape {
         anchors.fill: parent
         preferredRendererType: Shape.CurveRenderer
@@ -94,7 +71,6 @@ GaugeBase {
             strokeColor: Qt.alpha(Theme.gaugeDanger, 0.30)
             strokeWidth: gauge.majorLen
         }
-        // The low side: warning under warnBelow, danger under dangerBelow
         GaugeArc {
             centerX: gauge.cx; centerY: gauge.cy
             radius: gauge.tickOuter - gauge.majorLen / 2
@@ -137,12 +113,10 @@ GaugeBase {
             startAngle: gauge.angleOf(gauge.dangerStart)
             sweepAngle: gauge.angleOf(gauge.to) - startAngle
             strokeColor: Theme.gaugeDanger
-            // Heavier than the warning stroke: danger is more than a hue
             strokeWidth: Math.max(4, gauge.size * 0.02)
         }
     }
 
-    // Progress ring: track, two-step glow, core
     Shape {
         anchors.fill: parent
         visible: gauge.showProgress
@@ -173,7 +147,6 @@ GaugeBase {
         }
     }
 
-    // Ticks: full-size items rotated about the dial center
     Repeater {
         model: gauge.minorCount
         delegate: Item {
@@ -219,7 +192,6 @@ GaugeBase {
         }
     }
 
-    // Peak tell-tale: an amber wedge between ring and rim
     Item {
         width: gauge.width; height: gauge.height
         visible: gauge.showPeak && !isNaN(gauge.peakValue)
@@ -241,19 +213,14 @@ GaugeBase {
         }
     }
 
-    // Readout: caption above the hub, value below it
     Text {
         textFormat: Text.PlainText
         Accessible.ignored: true
         anchors.horizontalCenter: parent.horizontalCenter
-        // Below the upper numerals' ring (they sit at 45 degrees off the
-        // vertical), which a small dial's text sizes would otherwise reach
         y: Math.max(gauge.cy - gauge.r * 0.36 - height / 2,
                     gauge.cy - gauge.numRadius * Math.SQRT1_2 + gauge.numSize * 0.7 + 1)
         objectName: "gaugeCaption"
         text: gauge.caption
-        // A signal's name can be long: it stays inside the face, between the
-        // numerals at the sides
         width: Math.max(0, Math.min(implicitWidth,
                                     2 * (gauge.numRadius - gauge.numSize * gauge.labelEm / 2 - 2)))
         elide: Text.ElideRight
@@ -275,17 +242,13 @@ GaugeBase {
                 objectName: "readout"
                 Accessible.ignored: true
                 text: gauge.valueText
-                // Sized to clear the end numerals beside it at full scale
                 font.pixelSize: Math.max(16, gauge.size * 0.1)
                 font.weight: Font.Bold
                 font.family: Theme.valueFamily
                 font.features: Theme.valueFeatures
                 color: gauge.valueColor
             }
-            // Past dangerFrom or at a danger alert, beside the value
             DangerMark {
-                // A danger zone keeps the slot, so the readout never moves as the mark
-                // appears; a danger alert on a gauge with none opens it (dangerSlot)
                 visible: gauge.dangerSlot
                 opacity: gauge.showsDanger ? 1 : 0
                 size: valueLabel.font.pixelSize * 0.8
@@ -316,16 +279,10 @@ GaugeBase {
         }
     }
 
-    // Needle: flat, tapered, drawn pointing at 3 o'clock
     Shape {
         id: needle
         objectName: "needle"
 
-        // The box is the square whose corners lie as far from the center
-        // as the needle's tip, so turning it never carries a corner past
-        // the dial (a dial-sized box would, by up to 41%); the path
-        // draws beyond the box, which a Shape doesn't clip. Centered on
-        // the dial, so the box's center is the rotation's
         width: body.len * Math.SQRT2; height: width
         x: gauge.cx - width / 2
         y: gauge.cy - height / 2
@@ -353,7 +310,6 @@ GaugeBase {
         }
     }
 
-    // Hub cap
     Rectangle {
         objectName: "hub"
         anchors.centerIn: parent

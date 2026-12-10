@@ -1,5 +1,3 @@
-// File/layer: app/qml/FrameFilterPanel.qml | Qt Quick, UI layer
-// Testing: QML: QmlTest.log, QmlTest.recordings*, QmlTest.phone* (test_qml)
 
 pragma ComponentBehavior: Bound
 
@@ -7,8 +5,6 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// The filter's fields over a FrameListModel (framefilter.h): the columns a
-// bus is read by. The Activity page and the recording viewer share it.
 GridLayout {
     id: panel
     objectName: "filterPanel"
@@ -17,12 +13,8 @@ GridLayout {
     columnSpacing: Theme.spacing
     rowSpacing: Theme.spacing / 2
 
-    // The FrameListModel the fields filter
     required property var frames
-    // FrameFilter::Direction's order: All, Received, Sent
     property int direction: 0
-    // The nearest ancestor's touchMin (the recordings page asks for a phone's
-    // touch size; the Activity page has none), as ThemedButton takes it
     // qmllint disable missing-property
     readonly property real touchMin: {
         for (let p = panel.parent; p; p = p.parent) {
@@ -33,8 +25,6 @@ GridLayout {
     }
     // qmllint enable missing-property
 
-    // The fields to the model, which keeps the last good part of a field
-    // that doesn't parse and says why
     function apply() {
         const r = panel.frames.setFilter(filterIds.text, filterData.text,
                                          panel.direction, filterFlag.currentIndex,
@@ -55,9 +45,6 @@ GridLayout {
         apply()
     }
 
-    // One ID's frames alone. The ID filter takes a number of either
-    // width, so the row's own width is the flag: a standard 0x7E8 leaves
-    // an extended 0x7E8 out, as an extended one leaves the standard one out
     function showId(id, extended) {
         filterIds.text = id.toString(16).toUpperCase()
         filterFlag.currentIndex = extended ? 1 : 2   // Extended (29-bit), Standard (11-bit)
@@ -112,7 +99,6 @@ GridLayout {
         Layout.preferredWidth: 0   // the panel's width, not its text's
     }
 
-    // The data length in bytes, and a span of the table's seconds
     Label { textFormat: Text.PlainText; text: qsTr("Length"); color: Theme.textDim; font.pixelSize: Theme.fontCaption }
     RowLayout {
         Layout.fillWidth: true
@@ -191,7 +177,6 @@ GridLayout {
         ComboBox {
             id: filterFlag
             objectName: "filterFlag"
-            // FrameFilter::Flag's order
             model: [qsTr("Any flag"), qsTr("Extended (29-bit)"),
                     qsTr("Standard (11-bit)"), qsTr("CAN FD"),
                     qsTr("Reassembled"), qsTr("Truncated"),
@@ -208,8 +193,6 @@ GridLayout {
             onClicked: panel.clear()
         }
     }
-    // No transport reports the frames it sends yet, so Sent
-    // shows none: said, so an empty table doesn't read as lost
     Label {
         textFormat: Text.PlainText
         objectName: "sentNote"

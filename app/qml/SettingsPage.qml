@@ -1,6 +1,3 @@
-// File/layer: app/qml/SettingsPage.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.settings, QmlTest.linkhealth, QmlTest.log,
-//          QmlTest.phone*, QmlTest.driveview{,_sheet,_platform} (test_qml)
 
 import QtCore
 import QtQuick
@@ -27,36 +24,16 @@ Pane {
     readonly property int deviceRowHeight: 56
     readonly property int deviceRowsShown: 4   // the list scrolls past this
 
-    // Discovered Pass-Thru interfaces: [{ vendorName, dllPath,
-    // architecture }, ...] with architecture "x86", "x64" or "unknown".
-    // Empty on non-Windows or when no drivers are installed.
     property var j2534Devices: []
 
-    // The machine's serial ports, for elm327:// (ADR-0026): [{ name,
-    // device }, ...], device the driver's on Windows, "" elsewhere. Every
-    // port is listed, whatever is behind it: none is opened until Connect
     property var serialPorts: []
 
-    // The machine's CAN interfaces, for socketcan:// (ADR-0032): [{
-    // name, kind, up, listenOnly, fd, bitrate, state, modes, modesKnown,
-    // modesSupported }, ...]. Empty off Linux. Listed whatever their mode;
-    // core refuses a controller in neither listen-only nor one-shot mode,
-    // and the row says so first
     property var canInterfaces: []
 
-    // The phone's Bluetooth adapters (ADR-0028): [{ name, address,
-    // kind, other }], kind "bt" (classic, paired) or "ble", other true for
-    // audio, wearable and health gear. Empty off Android
     property var bluetoothAdapters: Bluetooth.adapters
 
-    // Each device's versions as last seen at a connect, { base: text }
-    // (Bridge.adapterVersions). The list can't ask for them without
-    // opening the adapter, which the VX and VT refuse while unattached
     property var seenVersions: ({})
 
-    // The device list's rows, the interfaces, the ports, then the
-    // Bluetooth adapters: { title, detail, kind, base, versions }, base being
-    // what a click puts in the URI field and kind the connect lists' word
     readonly property var devices: j2534Devices.map(d => withVersions({
             title: d.vendorName + (d.architecture ? "  (" + d.architecture + ")" : ""),
             detail: d.dllPath,
@@ -82,14 +59,8 @@ Pane {
             other: a.other === true
         })))
 
-    // The rows the connect list shows: a paired headset, watch or health
-    // device is folded under "Other paired devices" there and isn't counted
     readonly property int devicesShown: devices.filter(d => d.other !== true).length
 
-    // A CAN interface's row: what it is, its state past error-active, and
-    // why a connect would be refused before one is tried: listen-only to
-    // listen, one-shot to send requests (ADR-0040), naming only
-    // the modes its driver offers when the kernel says which
     function canDetail(c) {
         if (c.kind === "vcan")
             return c.up ? qsTr("Virtual CAN bus, for socketcan://")
@@ -117,7 +88,6 @@ Pane {
         return qsTr("CAN interface at %1 bit/s%2, neither listen-only nor one-shot: socketcan:// refuses it until it is one").arg(c.bitrate).arg(state)
     }
 
-    // A byte count in words: 512 B, 3.4 KB, 1.2 MB
     function byteText(n) {
         if (n < 1024)
             return qsTr("%1 B").arg(n)
@@ -131,8 +101,6 @@ Pane {
         return row
     }
 
-    // A port names no adapter: whatever answered on it last is what it
-    // shows, until another connect there says otherwise
     function rememberVersions(uri, versions) {
         if (versions === "")
             return
@@ -145,24 +113,11 @@ Pane {
         sessionSettings.adapterVersions = JSON.stringify(next)
     }
 
-    // Vehicles (ADR-0027): VehicleBook's document, stored as JSON
-    // under vehicles/book (format 2, ADR-0064). A stored text that doesn't
-    // parse leaves no vehicles, and is overwritten only by the next
-    // change. The earlier format's key, vehicles/document, is an older
-    // Havne's to read and is never written
     property var vehicles: VehicleBook.empty()
     property var carryGauges: null
     readonly property var pickedVehicle: VehicleBook.picked(vehicles)
-    // A book a later Havne saved is left as it is: none shown, none saved
     readonly property bool bookLater: VehicleBook.isLater(vehicles)
-    // A removal waiting for its second press, asked where it was pressed:
-    // "", "forget", "forgetAll", "removePlugin:<sha256>" (in the plugin's
-    // open row), "removeOwn:<sha256>" (under the vehicle's own signals),
-    // "removeVariant:<profile>" (in its row) or "removeUnmigrated:<key>"
-    // (unmigratedKey, in the file's row)
     property string confirming: ""
-    // The picked vehicle's plotted signals reach Live once this session's
-    // rows exist; a change of rows before that isn't the user's
     property bool plottedApplied: false
     readonly property string typedLabel: settingsVehiclePicker.vehicleLabelField.text.trim()
     readonly property string newLabel: typedLabel !== "" ? typedLabel
@@ -195,14 +150,9 @@ Pane {
 
     readonly property SettingsOwn ownPart: own
 
-    // The vehicle's own signals (ADR-0051's form, ADR-0064): the
-    // variant the form writes, in a plugin of the user's own
-    // Where the own variant is, null for none or one the store lost
     readonly property var ownPlace: pickedVehicle === null || pickedVehicle.own === "" ? null
         : picker.placeOf(pickedVehicle.own)
 
-    // Its signal file as a document (SignalForm), null for none; the
-    // form's choices that aren't text; what Read once last said
     readonly property var ownFile: {
         if (ownPlace === null)
             return null
@@ -212,11 +162,6 @@ Pane {
 
     readonly property var ownSignals: ownFile === null ? [] : ownFile.signals
 
-    // Navigation: the list of pages, and the page shown. A phone shows
-    // one at a time (the list is the root, a page pushes over it); 900 and
-    // wider shows the list at the left and a page beside it. The pages are
-    // all made once and shown or hidden, so the state in them (a typed
-    // URI, a half-filled form) survives a visit elsewhere
     property string pageKey: ""    // "" is the list, on a phone
     readonly property bool twoPane: width >= 900
     readonly property string shownKey: twoPane && pageKey === "" ? "connection" : pageKey
@@ -249,17 +194,9 @@ Pane {
           summary: Theme.developerMode ? qsTr("developer mode") : qsTr("off") }
     ].concat(Theme.compact ? [{ key: "log", title: qsTr("Activity"), summary: "" }] : [])
 
-    // The tab-bar form has no sidebar to list the Log: its row, last, opens
-    // the Log page itself, as does Show log beside a failed connect
     signal logRequested()
-    // Back from Connection while Other address... sent the user here: the
-    // page that sent them, as Android's Back goes
     signal leaveRequested()
-    // A plugin row's Review...: Main shows the plugin's consent screen
     signal reviewRequested(string sha)
-    // The newest session event, the Log row's summary: the Log's first line
-    // until one comes. The display's inset lines are about the screen, not
-    // the session, so they don't take it
     property string lastActivity: qsTr("Ready.")
     Connections {
         target: Bridge
@@ -276,8 +213,6 @@ Pane {
         }
         pageKey = key
     }
-    // Back from a page: the form returns to Signals, an alert's editor to
-    // Alerts, the rest to the list
     function back() {
         if (backLeaves && pageKey === "connection") {
             leaveRequested()
@@ -285,22 +220,14 @@ Pane {
         }
         pageKey = pageKey === "ownform" ? "signals" : pageKey === "alertedit" ? "alerts" : ""
     }
-    // A gauge's Alert (ADR-0063): the editor on a new condition,
-    // a copy of the gauge's levels; "" when it opened, else why not (an
-    // edit waiting in the editor, no room, a file that doesn't load)
     function openAlertDraft(c) {
         if (pageKey === "alertedit" && settingsAlertEditor.changed())
             return qsTr("An alert's edit waits in Settings > Alerts: save or cancel it first.")
         return settingsAlerts.openDraft(c)
     }
-    // The form for a new signal (Add a signal), as a page of its own
     function openOwnForm() {
         open("ownform")
     }
-    // The phone's Bluetooth permission is asked for when what to connect to
-    // is seen: Connection is the page shown and Settings is on screen. Not
-    // at launch, and not when the width crosses 900 while Settings is
-    // hidden. bluetoothAsks counts the asks
     property int bluetoothAsks: 0
     function askBluetoothIfSeen() {
         if (visible && shownKey === "connection") {
@@ -308,10 +235,6 @@ Pane {
             Bluetooth.refresh(true)
         }
     }
-    // Back from Android's settings (or any other app) with Connection
-    // shown: the permission may have changed there, so the message and the
-    // Open settings button follow it with no tap. Reads the answer only:
-    // never an ask, never a scan. bluetoothRechecks counts them
     property int bluetoothRechecks: 0
     function recheckBluetoothIfSeen() {
         if (visible && shownKey === "connection") {
@@ -331,12 +254,8 @@ Pane {
     onShownKeyChanged: askBluetoothIfSeen()
     onVisibleChanged: askBluetoothIfSeen()
 
-    // Back from Connection opened through Dash's "Other address..." or a
-    // refused Replay: Main goes back to that page instead of this list, and
-    // clears it when another page than the Log is shown
     property bool backLeaves: false
     onPageKeyChanged: if (pageKey !== "connection") backLeaves = false
-    // The back key repeats the back arrow, and answers whether it had a page to close
     function closeShown() {
         if (twoPane || pageKey === "")
             return false
@@ -348,7 +267,6 @@ Pane {
         event.accepted = !backLeaves && closeShown()
     }
 
-    // Connect... on Home, Live or the header lands here: what to connect to
     function showAdapters() {
         open("connection")
         connectionPage.contentY = 0
@@ -362,8 +280,6 @@ Pane {
         return uriCompose.profileChoice
     }
 
-    // A replay plays a recording already, so the bridge doesn't record
-    // one; the Record switch keeps its setting for the next live session
     readonly property bool replayInField: /^\s*replay:\/\//i.test(settingsConnect.uriField.text)
 
     function refreshDevices() {
@@ -372,29 +288,18 @@ Pane {
         canInterfaces = Bridge.discoverCanInterfaces()
     }
 
-    // A recording's replay:// URI from the Recordings page (Main's
-    // replayRecording), under the profile it was recorded with, so a phone
-    // needs nothing typed. Set like typed text, so the profile row and the
-    // DID field read it
     function pickRecording(uri) {
-        // The field is on Connection, which a phone may not be showing
         open("connection")
         settingsConnect.uriField.text = uri
         showUriField()
     }
 
-    // The row a device or recording list shows outlined: its URI is in
-    // the field, whatever the query
     function isChosen(uri) {
         return uri !== "" && uriCompose.splitUri(settingsConnect.uriField.text).base === uriCompose.splitUri(uri).base
     }
 
-    // A row or preset fills the field: scrolls the page back to the field,
-    // Connect and the error line under them when they're above the view,
-    // as on a phone, where the pick otherwise seems to do nothing
     function showUriField() {
         const body = connectionPage.body
-        // Under the pinned title row, not behind it
         const top = settingsConnect.uriField.mapToItem(body, 0, 0).y + body.y - Theme.spacing
                     - connectionPage.headerHeight
         if (top < connectionPage.contentY)
@@ -411,10 +316,6 @@ Pane {
     readonly property SettingsConnectFrom connectFromPart: connectFrom
 
 
-    // The last URI that connected, the recent ones, the Record switch
-    // and each device's versions (seenVersions, as JSON), kept between runs
-    // as Main.qml keeps the zoom and units. Only a URI that connected is
-    // stored, so a typo or a refused query doesn't come back
     Settings {
         id: sessionSettings
         category: "session"
@@ -436,7 +337,6 @@ Pane {
             if (seen !== null && typeof seen === "object" && !Array.isArray(seen))
                 seenVersions = seen
         } catch (e) {
-            // a damaged store shows no versions until the next connect
         }
         vehicles = VehicleBook.parse(vehicleStore.book)
         const migrated = VehicleBook.migrate(vehicles)
@@ -451,11 +351,8 @@ Pane {
         Bridge.vehicleLabel = pickedVehicle !== null ? pickedVehicle.label : ""
         refreshDevices()
         Bluetooth.refresh(false)   // asked for when Connection first opens
-        // A replay or mock address an earlier version stored is dropped
         if (!connectFrom.keptUri(sessionSettings.uri))
             sessionSettings.uri = ""
-        // Set like typed text, so the profile row and the DID field read
-        // it back; as a list would connect it, like a picked vehicle's
         if (settingsConnect.uriField.text === "")
             settingsConnect.uriField.text = connectFrom.listConnectUri(sessionSettings.uri)
         connectFrom.recentUris = connectFrom.parseRecentUris(sessionSettings.recentUris, sessionSettings.uri)
@@ -484,8 +381,6 @@ Pane {
                     sessionSettings.recentUris = JSON.stringify(connectFrom.recentUris)
                 }
                 page.rememberVersions(uri, Bridge.adapterVersions)
-                // The picked vehicle's connection and plotted signals,
-                // for an adapter's session only (ADR-0027)
                 if (VehicleBook.isAdapterUri(uri) && page.pickedVehicle !== null) {
                     page.saveVehicles(VehicleBook.rememberUri(page.vehicles, keeps))
                     Bridge.signalModel.setPlotChoices(page.pickedVehicle.plotted,
@@ -498,8 +393,6 @@ Pane {
         function onConnectedChanged() {
             if (!Bridge.connected)
                 page.plottedApplied = false
-            // The session's VIN, read again at each, goes at its end; the
-            // matches it made stay on the vehicle it identified
             ++picker.vinRev
         }
 
@@ -520,11 +413,9 @@ Pane {
 
     }
 
-    // A tick or an untick on Live is the picked vehicle's from now on
     Connections {
         target: Bridge.signalModel
 
-        // Once for each change of choices, a text row's tick included
         function onTicksChanged() {
             if (page.plottedApplied && page.pickedVehicle !== null
                     && VehicleBook.isAdapterUri(Bridge.currentUri))
@@ -541,8 +432,6 @@ Pane {
             stacked: true
             visible: page.twoPane
             Layout.preferredWidth: 200
-            // A nested layout fills its row by default, which would leave
-            // the pages beside it no width
             Layout.fillWidth: false
             Layout.fillHeight: true
             Layout.alignment: Qt.AlignTop
@@ -556,7 +445,6 @@ Pane {
             Layout.fillWidth: true
             Layout.fillHeight: true
 
-            // The list, a phone's root
             SettingsSubpage {
                 objectName: "settingsListPage"
                 anchors.fill: parent
@@ -571,7 +459,6 @@ Pane {
                     onChosen: key => page.open(key)
                 }
 
-                // The phone has no Home page to show it, and a bug report needs it
                 Label {
                     textFormat: Text.PlainText
                     objectName: "settingsCoreVersion"

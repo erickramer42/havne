@@ -1,6 +1,3 @@
-// File/layer: app/qml/DashSignalPanel.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.dashboard{,_pages,_panel}, QmlTest.dashedit, QmlTest.phone*,
-//          QmlTest.linkhealth, QmlTest.driveview{,_sheet,_platform} (test_qml); BENCH, Manual smoke
 
 import QtQuick
 import QtQuick.Controls
@@ -8,27 +5,16 @@ import QtQuick.Layouts
 
 pragma ComponentBehavior: Bound
 
-// The Dashboard's signal panel: a signal for Add's kind or the edited
-// cell, which the page's panelHost loads
-
 GaugeCard {
     id: signalCard
     required property DashboardPage host
     objectName: "dashSignalPanel"
     readonly property real touchMin: Theme.touchTarget
-    // The kind the signal is for
     readonly property string kindNow: signalCard.host.addKind !== "" ? signalCard.host.addKind
                                       : signalCard.host.selectedCell ? signalCard.host.selectedCell.kind : ""
-    // The listed profile's rows; every filter property shares one change
-    // signal, so reading active re-filters on any change
     readonly property var offered: signalCard.host.addFlowPart.pickable(signalCard.kindNow)
-    // The vehicle's picked sets' own signals: sections of their own, first
     readonly property var ownSets: signalCard.host.addFlowPart.pickedOwnRows(signalCard.kindNow)
-    // A section's open state once the user has pressed its header
     property var toggled: ({})
-    // Sections [{ key, title, rows, open, hiddenFrom }]: each picked set,
-    // then the listed profile's other rows by group. The groups fold away
-    // while a picked set is on top and nothing is typed in the filter
     readonly property var sections: {
         const f = rowFilter
         const filtering = f.active
@@ -59,7 +45,6 @@ GaugeCard {
         const folded = ownSets.length > 0 && !filtering
         for (const c of order.sort((x, y) => x - y)) {
             const g = byGroup[c]
-            // The ones the ECU doesn't send go last in their group, dim
             const sent = g.rows.filter(r => !hide(r.ref))
             g.hiddenFrom = sent.length < g.rows.length ? sent.length : -1
             g.rows = sent.concat(g.rows.filter(r => hide(r.ref)))
@@ -95,7 +80,6 @@ GaugeCard {
                 onClicked: signalCard.host.panel = signalCard.host.addKind !== "" ? "add" : "cell"
             }
         }
-        // Every signal of the listed set at once, with Add's kind
         ThemedButton {
             objectName: "addAllSignals"
             readonly property var plan: signalCard.host.addKind !== "" ? signalCard.host.addFlowPart.addAllPlan(signalCard.host.addKind)
@@ -106,8 +90,6 @@ GaugeCard {
             text: signalCard.host.addFlowPart.addAllWords(plan)
             onClicked: signalCard.host.addFlowPart.addAllSignals()
         }
-        // The text alone: a Popup doesn't take the page's zoom, and
-        // Plotted only means nothing to a gauge
         SignalFilterBar {
             objectName: "signalFilter"
             Layout.fillWidth: true
@@ -161,7 +143,6 @@ GaugeCard {
                             required property var modelData
                             required property int index
                             objectName: "pickSignal_" + modelData.ref
-                            // Dim: the ECU doesn't send it (a group's last ones)
                             opacity: section.modelData.hiddenFrom >= 0 && chip.index >= section.modelData.hiddenFrom ? 0.5 : 1
                             readonly property string named: modelData.tag ? qsTr("%1, %2").arg(modelData.name, modelData.tag)
                                                                           : modelData.name

@@ -309,7 +309,6 @@ TestCase {
                 "none picked: nothing to copy")
     }
 
-    // ADR-0027's trap: an entry rebuilt from the fields it knew
     function test_everyChangeKeepsWhatAnEntryHolds_data() {
         return [
             { tag: "pick", apply: d => VehicleBook.pick(d, "v1") },

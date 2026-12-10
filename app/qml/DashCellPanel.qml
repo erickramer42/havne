@@ -1,15 +1,9 @@
-// File/layer: app/qml/DashCellPanel.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.dashboard{,_pages,_panel}, QmlTest.dashedit, QmlTest.phone*,
-//          QmlTest.linkhealth, QmlTest.driveview{,_sheet,_platform} (test_qml); BENCH, Manual smoke
 
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
 pragma ComponentBehavior: Bound
-
-// The Dashboard's panel for the selected cell (ADR-0057 "edit
-// mode as built"), which the page's panelHost loads
 
 GaugeCard {
     id: panelCard
@@ -20,9 +14,7 @@ GaugeCard {
     readonly property string kind: cell ? cell.kind : ""
     readonly property string unitShown: cell ? panelCard.host.shownUnit(cell.unit ?? "") : ""
     readonly property var range: DashboardEdit.defaultRange(cell ? cell.unit ?? "" : "")
-    // The row the cell shows, whose decimals it uses until it has its own
     readonly property SignalHub.Entry entry: panelCard.host.signalHub.lookup(panelCard.host.lookupRefs(cell && cell.refs ? cell.refs : []))
-    // With no session the hub has no row: the listed profile's row gives the decimals
     readonly property int listedDecimals: {
         const refs = cell && Array.isArray(cell.refs) ? cell.refs : []
         for (const r of panelCard.host.addFlowPart.profileRows) {
@@ -35,9 +27,7 @@ GaugeCard {
                                        ? cell.options.decimals
                                        : entry ? entry.decimals : listedDecimals
     readonly property bool phone: panelCard.host.form === "phone"
-    // Two columns of fields on a phone and in the page's side column
     readonly property bool narrow: phone || width < 480
-    // Any of the zone levels is set
     readonly property bool hasZoneLevel: {
         const o = cell && cell.options ? cell.options : null
         if (o === null)
@@ -49,10 +39,7 @@ GaugeCard {
         return false
     }
     readonly property bool hasSignal: kind !== "blank"
-    // Every kind but the shift lights draws the value's text and tone, which
-    // the zones, the decimals and the color shape; the lights read only the range
     readonly property bool drawsValue: hasSignal && kind !== "shift-light"
-    // The cell's label, or its kind's name when it has none
     readonly property string name: cell && cell.label ? cell.label
                                    : (panelCard.host.kindNames[kind] ?? kind)
     implicitHeight: panelColumn.implicitHeight + 2 * padding
@@ -82,8 +69,6 @@ GaugeCard {
             }
         }
 
-        // The cell itself, live, at a fixed size, so range, zones,
-        // color and size are seen as they change
         DashCell {
             host: panelCard.host
             objectName: "panelPreview"
@@ -98,7 +83,6 @@ GaugeCard {
                                   : panelCard.kind === "bar" || panelCard.kind === "seven-segment" ? 70 : 120
         }
 
-        // A copy of the whole cell, for this run (section 5)
         RowLayout {
             Layout.fillWidth: true
             spacing: 8
@@ -121,8 +105,6 @@ GaugeCard {
                     panelCard.host.alertOf(panelCard.cell, panelCard.cell && panelCard.cell.label
                                  ? panelCard.cell.label
                                  : panelCard.entry !== null ? panelCard.entry.name : panelCard.name)
-                // A kind that draws no zone keeps a level it can't show; a
-                // row of another unit than the cell's levels has no alert
                 readonly property bool mismatch:
                     panelCard.entry !== null && panelCard.entry.unit !== ""
                     && panelCard.unitShown !== "" && panelCard.entry.unit !== panelCard.unitShown
@@ -267,7 +249,6 @@ GaugeCard {
                 onValueModified: panelCard.host.editsPart.setOptions({ decimals: value })
             }
 
-            // The span, in the grid's units, which the words name
             Caption { text: qsTr("Columns") }
             SpinBox {
                 objectName: "panelW"
@@ -282,13 +263,10 @@ GaugeCard {
             SpinBox {
                 objectName: "panelH"
                 Accessible.name: panelCard.host.phoneForm ? qsTr("Height") : qsTr("Rows")
-                // The phone reads it in columns, the unit Columns uses
                 textFromValue: v => panelCard.host.phoneForm ? DashboardEdit.heightInColumns(v) : String(v)
                 Layout.preferredHeight: Theme.touchTarget
-                // A stored h under the phone's step stays reachable
                 from: panelCard.host.phoneForm && panelCard.cell
                       ? Math.min(panelCard.host.spanScale, panelCard.cell.h) : 1
-                // The desktop's 16, or a taller stored cell's own height
                 to: panelCard.host.phoneForm ? DashboardBook.maxRows
                     : Math.max(DashboardBook.format1MaxRows, panelCard.cell ? panelCard.cell.h : 1)
                 stepSize: panelCard.host.spanScale
@@ -298,7 +276,6 @@ GaugeCard {
                     : value)
             }
 
-            // A checkbox, as every other yes-or-no in the app
             ThemedCheckBox {
                 objectName: "panelPeak"
                 Layout.columnSpan: panelCard.narrow ? 2 : 4
@@ -312,7 +289,6 @@ GaugeCard {
                 onToggled: panelCard.host.editsPart.setOptions({ peak: checked })
             }
 
-            // The kind's own
             Caption { visible: panelCard.kind === "analog"; text: qsTr("Major step") }
             OptionField {
                 objectName: "panelMajorStep"
@@ -411,10 +387,6 @@ GaugeCard {
                 checked: panelCard.cell && panelCard.cell.options
                          ? panelCard.cell.options.vertical === true : false
                 onToggled: {
-                    // Standing up is a tall, narrow bar: the default
-                    // span follows the toggle, and a size the user
-                    // chose stays; one write, so one undo step
-                    // (the write rebinds this switch, so its state is read first)
                     const on = checked
                     const c = panelCard.cell
                     const s = panelCard.host.spanScale
@@ -452,8 +424,6 @@ GaugeCard {
             }
         }
 
-        // The value's color from a fixed set; zones and Night still win.
-        // Shift lights keep their own green, amber and red
         RowLayout {
             Layout.fillWidth: true
             visible: panelCard.drawsValue
@@ -467,20 +437,15 @@ GaugeCard {
                 Layout.preferredWidth: 0
                 Layout.minimumWidth: 0
                 spacing: 8
-                // Night draws no pick: the row dims, and stays choosable
                 opacity: Theme.nightActive ? 0.45 : 1
-                // A name this version doesn't know reads as Default, as it draws
                 readonly property string current: panelCard.cell && panelCard.cell.options
                                                   && Theme.gaugeColorNames.indexOf(panelCard.cell.options.color) >= 0
                                                   ? panelCard.cell.options.color : ""
-                // A custom color: "#rrggbb" as stored, else ""
                 readonly property string custom: panelCard.cell && panelCard.cell.options
                                                  && Theme.isGaugeHex(panelCard.cell.options.color)
                                                  ? panelCard.cell.options.color : ""
-                // The Custom entry's fields show while it is open or a custom color is set
                 property bool customOpen: false
                 readonly property bool customShown: customOpen || custom !== ""
-                // The panel is one instance for every gauge: another gauge starts closed
                 Connections {
                     target: panelCard.host
                     function onSelectedChanged() { colorRow.customOpen = false }
@@ -522,29 +487,22 @@ GaugeCard {
                     objectName: "panelColor_custom"
                     text: qsTr("Custom...")
                     Accessible.name: qsTr("Custom color")
-                    // Not checkable: a click would flip the state the row's own rules decide
                     checked: colorRow.customShown
                     onClicked: colorRow.customOpen = !colorRow.customShown || colorRow.custom === ""
                 }
             }
         }
 
-        // Three whole numbers make a color of the user's own, stored as
-        // "#rrggbb"; nothing is refused for being hard to see, it is said
         RowLayout {
             id: customRow
             objectName: "panelColorCustom"
             Layout.fillWidth: true
             visible: panelCard.drawsValue && colorRow.customShown
             spacing: 4
-            // The color the fields start from: the stored custom one, else what the gauge draws now
             readonly property color base: colorRow.custom !== "" ? colorRow.custom
                 : Theme.gaugeColor(panelCard.cell && panelCard.cell.options ? panelCard.cell.options.color : "") || Theme.gaugeValue
             function channel(i) { return Math.round([base.r, base.g, base.b][i] * 255) }
-            // True once a field's text was edited by the user since it was bound: only then is a
-            // color equal to the drawn one worth storing (a pass-through sends editingFinished too)
             property bool edited: false
-            // "#rrggbb" for three well-formed whole numbers 0 to 255, else ""
             function typed() {
                 let out = "#"
                 for (const f of [fieldR, fieldG, fieldB]) {
@@ -556,24 +514,20 @@ GaugeCard {
                 return out
             }
             readonly property string previewHex: { void fieldR.text; void fieldG.text; void fieldB.text; return typed() }
-            // The fields show the color again; what was typed is gone
             function rebind() {
                 edited = false
                 fieldR.text = Qt.binding(() => String(customRow.channel(0)))
                 fieldG.text = Qt.binding(() => String(customRow.channel(1)))
                 fieldB.text = Qt.binding(() => String(customRow.channel(2)))
             }
-            // A value that isn't a whole number 0 to 255 stays typed, with its reason under the fields
             function commit() {
                 const hex = typed()
                 if (hex === "")
                     return
-                // A focus pass-through sends editingFinished with nothing typed: nothing to store
                 if (edited || !Qt.colorEqual(hex, base))
                     panelCard.host.editsPart.setOptions({ color: hex })
                 rebind()
             }
-            // Another gauge, or the row hidden: what was left typed doesn't follow
             Connections {
                 target: colorRow
                 function onCustomShownChanged() { customRow.rebind() }
@@ -590,7 +544,6 @@ GaugeCard {
             Caption { text: "B" }
             ChannelField { id: fieldB; objectName: "panelColorB"; index: 2; row: customRow }
         }
-        // The preview, and under 3:1 what it means
         RowLayout {
             Layout.fillWidth: true
             visible: customRow.visible
@@ -616,8 +569,6 @@ GaugeCard {
                 objectName: "panelColorHard"
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
-                // The look it is hard to read in (a layout can be opened under the other one); no
-                // color is hard in both, since the two surfaces sit at the two ends of the lightness
                 readonly property var hardIn: customRow.previewHex === "" ? []
                     : Theme.lookNames.filter(l => Theme.gaugeContrast(customRow.previewHex, l) < 3)
                 visible: hardIn.length > 0
@@ -633,7 +584,6 @@ GaugeCard {
             text: qsTr("Night draws every gauge in its own tint")
         }
 
-        // A zone's own color wins over the pick while its level is reached
         Caption {
             objectName: "panelColorZones"
             Layout.fillWidth: true
@@ -644,7 +594,6 @@ GaugeCard {
             text: qsTr("A zone's color replaces this one while its level is reached")
         }
 
-        // The order: both forms' grids follow it
         GridLayout {
             Layout.fillWidth: true
             columns: panelCard.narrow ? 2 : 4
@@ -680,8 +629,6 @@ GaugeCard {
             }
         }
 
-        // Remove, last and quiet, in edit mode or out of it; Undo
-        // takes it back, so it asks nothing
         ThemedButton {
             objectName: "panelRemove"
             flat: true
@@ -691,8 +638,6 @@ GaugeCard {
         }
     }
 
-    // A number option, typed in the unit shown when `converted`; empty
-    // removes it when `clearable`, else puts the shown value back
     component OptionField: ThemedTextField {
         id: field
         required property string option
@@ -704,8 +649,6 @@ GaugeCard {
             const o = cell && cell.options ? cell.options[field.option] : undefined
             return o !== undefined ? o : field.fallback
         }
-        // A converted end shows to the signal's decimals plus one (161.5565
-        // mph at 1 decimal reads 161.56), 1 place with no row to take them from
         readonly property var entry: cell ? panelCard.host.signalHub.lookup(panelCard.host.lookupRefs(cell.refs ?? [])) : null
         readonly property int places: panelCard.decimalsNow + 1
         readonly property string shownText: cell === null ? ""
@@ -728,7 +671,6 @@ GaugeCard {
         }
     }
 
-    // One channel of the custom color: a whole number 0 to 255, committed with its two siblings
     component ChannelField: ThemedTextField {
         required property int index
         required property var row

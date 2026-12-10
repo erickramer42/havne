@@ -1,13 +1,8 @@
-// File/layer: app/qml/DashPages.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.dashboard{,_pages,_panel}, QmlTest.dashedit*, QmlTest.phone*,
-//          QmlTest.linkhealth, QmlTest.driveview{,_sheet,_platform} (test_qml); BENCH, Manual smoke
 
 import QtQuick
 import QtQuick.Controls
 
 pragma ComponentBehavior: Bound
-
-// The Dashboard's pages: one SwipeView of grids, and the edit panels they open, a part of DashboardPage
 
 SwipeView {
     id: swipe
@@ -18,14 +13,11 @@ SwipeView {
         DashCellPanel { host: swipe.host }
     }
 
-    // Add's kinds, each with a still preview
     Component {
         id: addPanel
         DashAddPanel { host: swipe.host }
     }
 
-    // A signal for Add's kind, or the edited cell's new one: the session's
-    // rows with references, or those of the profile Settings has chosen
     Component {
         id: signalPanel
         DashSignalPanel { host: swipe.host }
@@ -55,8 +47,6 @@ SwipeView {
     anchors.bottomMargin: swipe.host.drivePart.driving ? swipe.host.drivePart.driveInsetBottom : 0
     clip: true
     interactive: swipe.host.form === "phone" && swipe.host.held < 0
-    // The page shown goes in once every page is in: the first page
-    // added makes the index 0, which would override a stored one
     onCountChanged: {
         if (count === swipe.host.pages.length && currentIndex !== swipe.host.pageIndex)
             setCurrentIndex(swipe.host.pageIndex)
@@ -97,17 +87,12 @@ SwipeView {
             contentWidth: width
             contentHeight: grid.y + grid.height + swipe.host.panelMargin
             interactive: swipe.host.held < 0
-            // Shown whenever there's more below, not only while
-            // scrolling, so a short window says it scrolls
             ScrollBar.vertical: ScrollBar {
                 policy: pageView.contentHeight > pageView.height ? ScrollBar.AlwaysOn
                                                                  : ScrollBar.AsNeeded
             }
 
-            // The grid (section 4): the phone's 6 columns upright and
-            // 12 on its side, the desktop's one per 220 px from 2 to 12
             readonly property real fullGridWidth: Math.max(0, width - 2 * swipe.host.panelMargin)
-            // Counted on the full width, so opening a panel narrows the cells and moves none
             readonly property int columns: swipe.host.form === "phone"
                 ? (swipe.host.width > swipe.host.height ? 12 : 6)
                 : Math.max(2, Math.min(12, Math.round(fullGridWidth / 220)))
@@ -119,16 +104,13 @@ SwipeView {
             readonly property real columnWidth: Math.max(0, (gridWidth - (columns - 1)
                                                              * swipe.host.cellGap) / columns)
             readonly property bool shown: index === swipe.host.pageIndex
-            // In edit mode the page ends with a "+" cell while it has room
             readonly property bool addCell: swipe.host.editing && swipe.host.shown
                                             && DashboardEdit.canAddCell(swipe.host.doc, index)
-            // While a held cell moves, the order its drop would make
             readonly property bool reflowing: swipe.host.shown && swipe.host.dropAt >= 0
             readonly property var ordered: reflowing
                 ? DashboardEdit.reordered(cells, swipe.host.held, swipe.host.dropAt) : cells
             readonly property var placed: addCell
                 ? ordered.concat([{ w: swipe.host.spanScale, h: 2 * swipe.host.spanScale }]) : ordered
-            // Edit mode and a held cell show the true sizes
             readonly property var boxes: {
                 const b = DashboardBook.place(placed, columns)
                 return swipe.host.joined && !swipe.host.editing && swipe.host.held < 0
@@ -137,22 +119,15 @@ SwipeView {
             readonly property var seams: swipe.host.joined
                 ? DashboardBook.seams(placed, boxes, columns) : []
             readonly property int tallest: placed.reduce((m, c) => Math.max(m, c.h), 1)
-            // The row unit is a quarter of a column, so h = 4w is
-            // square; never so tall that the tallest cell overflows
-            // what the page shows, down to a floor of 160 px, below
-            // which the page scrolls instead
             readonly property real squarePitch: (columnWidth + swipe.host.cellGap) / 4
             readonly property real pagePitch: Math.max(1, Math.min(squarePitch,
                 (Math.max(160, height - swipe.host.gridTop - swipe.host.panelMargin) + swipe.host.cellGap) / tallest))
-            // The drive view's panel reaches the screen's foot, its rows
-            // up to twice the square; a page that already scrolls keeps its pitch
             readonly property bool fills: swipe.host.drivePart.driving && swipe.host.phoneForm && rows > 0
             readonly property real pitch: fills
                 ? Math.max(pagePitch, Math.min(2 * squarePitch,
                                                (height - swipe.host.gridTop + swipe.host.cellGap) / rows))
                 : pagePitch
             readonly property int rows: boxes.reduce((m, b) => Math.max(m, b.y + b.h), 0)
-            // The drop's places are measured on this grid
             onColumnsChanged: swipe.host.cancelHold()
             onPitchChanged: swipe.host.cancelHold()
 
@@ -160,8 +135,6 @@ SwipeView {
             function boxTop(b) { return b.y * pitch }
             function boxWidth(b) { return b.w * columnWidth + (b.w - 1) * swipe.host.cellGap }
             function boxHeight(b) { return Math.max(0, b.h * pitch - swipe.host.cellGap) }
-
-            // The held cell (section 4)
 
             property var dropCenters: []     // the held cell's center at each place
             property size heldSize: Qt.size(0, 0)
@@ -177,8 +150,6 @@ SwipeView {
                 const at = grid.mapFromItem(null, scene.x, scene.y)
                 const b = DashboardBook.place(placed, columns)[i]
                 heldSize = Qt.size(boxWidth(b), boxHeight(b))
-                // A press on the stretched part lifts the cell under
-                // the finger at its true size, not past its edge
                 grab = Qt.point(Math.max(0, Math.min(at.x - boxLeft(b), heldSize.width)),
                                 Math.max(0, Math.min(at.y - boxTop(b), heldSize.height)))
                 pressedAt = scene
@@ -206,8 +177,6 @@ SwipeView {
                 swipe.host.cancelHold()
                 if (canceled)
                     return
-                // A tremble past the slop that never left its own place: the
-                // menu; a drag elsewhere and back changes nothing
                 if (to < 0 || (to === from && !strayed))
                     swipe.host.select(from)
                 else if (swipe.host.edit(DashboardEdit.moveCell(swipe.host.doc, swipe.host.pageIndex, from, to),
@@ -216,8 +185,6 @@ SwipeView {
                          && swipe.host.selected >= 0)
                     swipe.host.selected = DashboardEdit.movedIndex(swipe.host.selected, from, to)
             }
-            // Near the view's top or bottom edge the page scrolls, at
-            // up to a quarter of the edge's width per tick
             function scrollAtTheEdge() {
                 const y = mapFromItem(null, finger.x, finger.y).y
                 const edge = Theme.touchTarget
@@ -236,7 +203,6 @@ SwipeView {
                 onTriggered: pageView.scrollAtTheEdge()
             }
 
-            // A tap between the cells reveals the drive view's bars too
             MouseArea {
                 objectName: "driveTapArea"
                 enabled: swipe.host.drivePart.driving
@@ -245,9 +211,6 @@ SwipeView {
                 onClicked: swipe.host.drivePart.driveTap()
             }
 
-            // The edit panel, in the page above its grid (never a Popup)
-            // The side column: the panel in a column of its own, as high as
-            // the page's view and held there while the grid scrolls
             Flickable {
                 id: sideHost
                 objectName: "dashSidePanel"
@@ -296,22 +259,18 @@ SwipeView {
 
             Item {
                 id: grid
-                // On whole pixels of the display, so the seams snapped inside it are
                 x: swipe.host.snap(pageView.sideColumn ? swipe.host.panelMargin : (pageView.width - width) / 2)
                 y: swipe.host.snap(swipe.y + swipe.host.gridTop + (panelHost.item && !pageView.sideColumn
                     ? (panelHost.item as Item).height + swipe.host.gap : 0)) - swipe.y
                 width: pageView.gridWidth
                 height: Math.max(0, pageView.rows * pageView.pitch - swipe.host.cellGap)
 
-                // The joined panel, under its cells: the flat surface
-                // with its edge, and the hairlines between neighbors
                 Rectangle {
                     objectName: "dashPanelSurface"
                     anchors.fill: parent
                     visible: swipe.host.joined && pageView.rows > 0
                     color: Theme.surface
                     radius: swipe.host.drivePart.driving ? 0 : Theme.radiusCard
-                    // Under the first tab while it's shown: its sheet runs straight in
                     topLeftRadius: swipe.host.stripMeetsPanel && swipe.host.pageIndex === 0 ? 0 : radius
                     border.color: Theme.hairline
                     border.width: swipe.host.drivePart.driving ? 0 : swipe.host.hairlineWidth
@@ -375,11 +334,9 @@ SwipeView {
                     }
                 }
 
-                // The "+" cell, split with Paste while a copy exists
                 Item {
                     id: addBox
                     readonly property var box: pageView.boxes[pageView.cells.length]
-                    // Off the joined panel's hairlines
                     readonly property real inset: swipe.host.joined ? 4 : 0
                     readonly property bool split: swipe.host.copied !== null
                     readonly property real half: (width - 8) / 2

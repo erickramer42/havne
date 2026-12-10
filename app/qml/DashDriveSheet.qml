@@ -1,14 +1,9 @@
-// File/layer: app/qml/DashDriveSheet.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.dashboard{,_pages,_panel}, QmlTest.dashedit, QmlTest.phone*,
-//          QmlTest.linkhealth, QmlTest.driveview{,_sheet,_platform} (test_qml); BENCH, Manual smoke
 
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
 pragma ComponentBehavior: Bound
-
-// The drive view's sheet of controls (ADR-0059), a part of DashboardPage
 
 Rectangle {
     id: driveSheet
@@ -22,7 +17,6 @@ Rectangle {
     width: driveSheet.host.width
     height: sheetGrid.implicitHeight + 2 * Theme.barGap
     color: Theme.bg
-    // Keeps a press between the controls off the gauges; driveToolsTouch counts it
     MouseArea {
         anchors.fill: parent
         enabled: driveSheet.host.drivePart.driving
@@ -70,7 +64,6 @@ Rectangle {
                 textFormat: Text.PlainText
                 objectName: "driveLogReadout"
                 visible: Bridge.logActive
-                // Gives way first, so Stop log and Mark keep their size
                 Layout.fillWidth: true
                 Layout.preferredWidth: 0
                 Layout.minimumWidth: 0
@@ -90,8 +83,6 @@ Rectangle {
                 text: qsTr("Stop log")
                 onClicked: Bridge.stopLog()
             }
-            // The armed recorder, where Start log stands (Main's armedButton):
-            // an enabled item around it, so a tap on the disabled button says why
             Item {
                 id: driveArmedHost
                 objectName: "driveArmedHost"
@@ -132,7 +123,6 @@ Rectangle {
                 onClicked: Bridge.mark()
             }
             Item { Layout.fillWidth: true; visible: !driveSheet.wide }
-            // Stop log takes its place while a log runs, as in the header
             SheetButton {
                 objectName: "driveDisconnect"
                 flat: true
@@ -170,7 +160,6 @@ Rectangle {
             Item { Layout.fillWidth: true; visible: driveSheet.wide }
         }
     }
-    // Over the controls: a press restarts the delay and goes on to them
     MouseArea {
         objectName: "driveToolsTouch"
         anchors.fill: parent
@@ -182,7 +171,6 @@ Rectangle {
         }
     }
 
-    // A touch's size each way, drawn compact, as the header's buttons
     component SheetButton: ThemedButton {
         compact: !flat
         Layout.minimumWidth: Theme.touchTarget

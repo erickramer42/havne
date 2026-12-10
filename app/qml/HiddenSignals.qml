@@ -1,5 +1,3 @@
-// File/layer: app/qml/HiddenSignals.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.liveview{,_pause}, QmlTest.phone* (test_qml)
 
 import QtQuick
 import QtQuick.Controls
@@ -7,23 +5,14 @@ import QtQuick.Layouts
 
 pragma ComponentBehavior: Bound
 
-// What Live's list leaves out, and why: rows an ECU's supported-PID
-// bitmaps mark unsupported, and fields its replies come without (core's
-// absent signals). The note counts them; a tap opens them inline, each
-// with its reason. The Dashboard keeps them.
 ColumnLayout {
     id: part
     objectName: "hiddenSignals"
 
-    // Whether the list is open; it closes when nothing is hidden
     property bool open: false
     readonly property int hiddenCount: Bridge.signalModel.hiddenCount
-    // At most this many rows' room shows before the list scrolls
     property int maxRows: 4
     property real rowHeight: Theme.rowHeight
-    // The hidden rows, { name, why }; reading hiddenCount makes a judgment
-    // of the model (a reason that moved too) run this again
-    // A plain JS copy, made once per change: a delegate never reads a C++ map
     readonly property var rows: part.open && part.hiddenCount >= 0
         ? JSON.parse(JSON.stringify(Bridge.signalModel.hiddenSignals())) : []
 
@@ -68,9 +57,6 @@ ColumnLayout {
         objectName: "hiddenList"
         visible: part.open
         Layout.fillWidth: true
-        // A row and a half's room each (a name and a reason of one or two
-        // lines), up to maxRows, then it scrolls. Not contentHeight: a list
-        // of no height builds no rows to measure.
         Layout.preferredHeight: part.open
                                 ? Math.min(count, part.maxRows) * part.rowHeight * 1.5 : 0
         clip: true
@@ -91,7 +77,6 @@ ColumnLayout {
                 color: Theme.text
                 text: row.modelData.name
             }
-            // The reason is the point of the list: it wraps, never elides
             Label {
                 textFormat: Text.PlainText
                 objectName: "hiddenWhy"

@@ -1,14 +1,9 @@
-// File/layer: app/qml/DashDriveStatus.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.dashboard{,_pages,_panel}, QmlTest.dashedit, QmlTest.phone*,
-//          QmlTest.linkhealth, QmlTest.driveview{,_sheet,_platform} (test_qml); BENCH, Manual smoke
 
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
 pragma ComponentBehavior: Bound
-
-// The drive view's status line (ADR-0059), a part of DashboardPage
 
 Item {
     id: driveStatus

@@ -1,5 +1,3 @@
-// File/layer: app/qml/SettingsPicks.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.settings, QmlTest.settings_*  (test_qml)
 
 import QtQuick
 
@@ -8,14 +6,8 @@ pragma ComponentBehavior: Bound
 Item {
     required property SettingsPage host
 
-    // The plugin store (ADR-0064): every import is a plugin, and a
-    // vehicle picks variants of them
-    // Raised after each change of the store and when the session's VIN
-    // comes or goes, so what the bridge answered is asked again
     property int storeRev: 0
     property int vinRev: 0
-    // The bridge's list: each loaded plugin with its variants, or a copy
-    // that no longer loads
     readonly property var pluginList: storeRev >= 0 ? Bridge.plugins() : []
     readonly property var pluginBySha: {
         const map = {}
@@ -25,24 +17,18 @@ Item {
         }
         return map
     }
-    // The user's own plugins, which take a variant
     readonly property var ownPlugins: pluginList.filter(p => p.ok && p.mine)
     onOwnPluginsChanged: {
         if (host.importPart.importInto !== "" && !ownPlugins.some(p => p.sha256 === host.importPart.importInto))
             host.importPart.importInto = ""
     }
-    // The copies that no longer load, each with the loader's words
     readonly property var refusedPlugins: pluginList.filter(p => !p.ok)
     readonly property var picks: picksNow()
-    // The picked vehicle's picks read from the vehicle itself: a handler
-    // of the pick's change runs before the bindings on it are evaluated
     function picksNow() {
         return host.pickedVehicle !== null && host.pickedVehicle.picks !== undefined ? host.pickedVehicle.picks : []
     }
     readonly property var pickRows: storeRev >= 0 ? Bridge.pickRow(picks, false) : []
-    // The bridge's cache holds one answer: only the picked vehicle's is asked
     readonly property var together: storeRev >= 0 ? vehicleSetNow() : null
-    // Once for each vehicle: a deliberate later gauge on obd2's signal stays
     onTogetherChanged: Qt.callLater(carryOverOnce)
     function carryOverOnce() {
         const v = host.pickedVehicle
@@ -92,12 +78,9 @@ Item {
         return v === null ? null
              : JSON.parse(JSON.stringify(Bridge.vehicleSet(picksNow(), v.own, v.label)))
     }
-    // What the last import, pick, save or removal said
     property string signalProblem: ""
     property string signalNote: ""
 
-    // The loaded plugin and variant a profile names: { plugin, variant },
-    // null for none
     function placeOf(profile) {
         for (const p of pluginList) {
             const at = p.ok ? p.profiles.indexOf(profile) : -1
@@ -107,8 +90,6 @@ Item {
         return null
     }
 
-    // A variant as the user knows it: its plugin's name, with the variant
-    // only where the plugin has several
     function variantName(plugin, variant) {
         return plugin.variants.length > 1 ? qsTr("%1: %2").arg(plugin.name, variant) : plugin.name
     }
@@ -117,12 +98,6 @@ Item {
         return place === null ? profile : variantName(place.plugin, place.variant)
     }
 
-    // The list's rows, one for each variant of each plugin. First, whole,
-    // the plugins with a variant of this car's: one a VIN matches (the
-    // lookup's, else the session's and those kept on the vehicle), one the
-    // vehicle picks, or any of a plugin imported for the vehicle.
-    // caption heads a group; unused marks a plugin's last row when no
-    // vehicle picks any of its variants
     readonly property var variantRows: {
         const offered = storeRev >= 0 && vinRev >= 0
             ? Bridge.offeredVariants(host.ownPart.pickedId, host.vinLookupPart.vinLookupField.text, picks) : []
@@ -144,7 +119,6 @@ Item {
                                     || picks.indexOf(o.profile) >= 0),
                         picked: picks.indexOf(o.profile) >= 0, caption: "", unused: false })
         }
-        // Whole: a plugin's variants never split across the two groups
         const carPlugins = rows.filter(r => r.forCar).map(r => r.sha256)
         rows.forEach(r => r.forCar = carPlugins.indexOf(r.sha256) >= 0)
         const forCar = rows.filter(r => r.forCar)
@@ -166,19 +140,16 @@ Item {
         return r.several ? qsTr("%1 %2: %3").arg(r.name, r.version, r.variant)
                          : qsTr("%1 %2").arg(r.name, r.version)
     }
-    // A profile by its row's title; the profile itself when no plugin has it
     function profileTitle(profile) {
         const place = placeOf(profile)
         return place === null ? profile
              : rowTitle({ name: place.plugin.name, version: place.plugin.version,
                           variant: place.variant, several: place.plugin.variants.length > 1 })
     }
-    // What a row reads, and whose it is
     function rowReads(r) {
         const yours = (r.mine ? qsTr(" · yours") : "") + (r.talks ? qsTr(" · talks to modules") : "")
         if (!r.obd2)
             return (r.count === 1 ? qsTr("1 signal") : qsTr("%1 signals").arg(r.count)) + yours
-        // A file on obd2 adds signals and replaces some of obd2's by name
         const swapped = r.replacedNames.length === 0 ? ""
             : r.replacedNames.length <= 2 ? qsTr("%1 replaced").arg(r.replacedNames.join(qsTr(" and ")))
             : qsTr("%1 replaced").arg(qsTr("%1 signals").arg(r.replacedNames.length))
@@ -189,8 +160,6 @@ Item {
                             : qsTr("obd2, %1, %2 more").arg(swapped, r.own)) + yours
     }
 
-    // The picks no plugin here has (a version that dropped the variant, a
-    // plugin removed elsewhere), so each can be seen and undone
     readonly property var missingPicks: pickRows.filter(r => r.missing).map(r => {
         const m = /^plugin\.([^.]+)\.(.+)$/.exec(r.profile)
         const p = m === null ? undefined : pluginList.find(e => e.ok && e.id === m[1])
@@ -199,9 +168,6 @@ Item {
                                        : qsTr("%1: not in the store").arg(r.profile) }
     })
 
-    // The Signals row's summary: the plugins counted, then the picked
-    // vehicle's first pick by name (no translation is loaded to pick a
-    // plural form)
     function signalsSummary() {
         const n = pluginList.filter(p => p.ok).length
         const plugins = n === 1 ? qsTr("1 plugin") : qsTr("%1 plugins").arg(n)
@@ -219,8 +185,6 @@ Item {
                                                            : qsTr(", %1 picks missing").arg(missing))
     }
 
-    // A press on a row: the variant picked for the vehicle, or its pick
-    // undone. A pick made while the field reads Default is read at once
     function togglePick(profile) {
         if (host.pickedVehicle === null || !host.ownPart.idle)
             return
@@ -235,9 +199,6 @@ Item {
         pickProfile(profile)
     }
 
-    // profile into the picked vehicle's picks, last: "" when refused (the
-    // words in signalProblem), "read" when the field, reading Default,
-    // now reads the vehicle's set, else "picked"
     function pickProfile(profile) {
         const r = Bridge.pickVariant(picks, profile)
         if (!r.ok) {

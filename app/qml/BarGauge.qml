@@ -1,27 +1,18 @@
-// File/layer: app/qml/BarGauge.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.kinds, QmlTest.gauges, QmlTest.dashboard{,_pages,_panel},
-//          QmlTest.dashedit
 
 import QtQuick
 
 pragma ComponentBehavior: Bound
 
-// Segmented LED-style bar for percentages (throttle, load). Plain
-// Rectangles: one opacity per segment changes as the value moves.
 GaugeBase {
     id: gauge
 
     property real segmentWidth: 7     // minimum; segments stretch to fill
     property real segmentGap: 3
     property var scaleMarks: [0, 25, 50, 75, 100]   // value units; [] hides the scale
-    // Standing up (segments stacked from the bottom, the scale beside) and
-    // the scale's ticks on or off (ADR-0057)
     property bool vertical: false
     property bool marks: true
 
     readonly property real barLength: vertical ? bar.height : bar.width
-    // At least ten when ten fit; a short bar gets as many as fit (two at
-    // least), never segments narrower than they are wide across
     readonly property int segments: Math.max(2, Math.floor((barLength + segmentGap)
                                                            / (segmentWidth + segmentGap)))
 
@@ -75,10 +66,7 @@ GaugeBase {
             font.features: Theme.valueFeatures
             color: gauge.valueColor
         }
-        // Past dangerFrom or at a danger alert, beside the value
         DangerMark {
-            // A danger zone keeps the slot, so the readout never moves as the mark
-            // appears; a danger alert on a gauge with none opens it (dangerSlot)
             visible: gauge.dangerSlot
             opacity: gauge.showsDanger ? 1 : 0
             size: 18
@@ -110,22 +98,17 @@ GaugeBase {
                 id: seg
                 objectName: "segment"
                 required property int index
-                // Zone color at the segment's midpoint; fill fraction
-                // 0..1 so the leading segment fades rather than snaps
                 readonly property color lit: gauge.zoneColor(
                     gauge.from + (index + 0.5) / gauge.segments * (gauge.to - gauge.from),
                     gauge.accent)
                 readonly property real fill: Math.max(0, Math.min(1,
                     gauge.fraction * gauge.segments - index))
 
-                // The danger zone's segments carry an outline: heavier than
-                // the others, so the zone reads apart by more than its hue
                 readonly property bool inDangerZone: gauge.inDangerAt(
                     gauge.from + (index + 0.5) / gauge.segments * (gauge.to - gauge.from))
 
                 readonly property real along: (gauge.barLength
                     - (gauge.segments - 1) * gauge.segmentGap) / gauge.segments
-                // Standing up the first segment is the lowest
                 width: gauge.vertical ? bar.width : along
                 height: gauge.vertical ? along : bar.height
                 x: gauge.vertical ? 0 : index * (along + gauge.segmentGap)
@@ -145,14 +128,12 @@ GaugeBase {
         }
     }
 
-    // The held peak: a mark across the bar at its place, only when asked for
     Rectangle {
         objectName: "peakMark"
         visible: gauge.showPeak && !isNaN(gauge.peakValue)
         readonly property real at: gauge.fractionOf(isNaN(gauge.peakValue) ? gauge.from : gauge.peakValue)
         color: Theme.gaugeTick   // no zone's color: it sits over lit segments
         radius: 1
-        // Inside the track at either end
         x: gauge.vertical ? bar.x - 3 : bar.x + Math.max(0, Math.min(bar.width - width, at * bar.width - width / 2))
         y: gauge.vertical ? bar.y + Math.max(0, Math.min(bar.height - height, (1 - at) * bar.height - height / 2))
                           : bar.y - 3
@@ -160,10 +141,6 @@ GaugeBase {
         height: gauge.vertical ? 3 : bar.height + 6
     }
 
-    // A flat bar's marks keep every stride-th label (the ends always) when
-    // the bar is too short for them all; each label is measured, as fonts
-    // differ in width by platform and the longest string isn't always the
-    // widest drawn
     FontMetrics {
         id: markMetrics
         font.pixelSize: 10
@@ -201,8 +178,6 @@ GaugeBase {
                          || (index % gauge.markStride === 0
                              && gauge.scaleMarks.length - 1 - index >= gauge.markStride)
                 readonly property real f: gauge.fractionOf(modelData)
-                // End labels align to the bar's edges, the rest center; standing
-                // up the low end is at the bottom
                 x: gauge.vertical ? 0 : f <= 0 ? 0 : f >= 1 ? parent.width - width : f * parent.width - width / 2
                 y: gauge.vertical ? (f <= 0 ? parent.height - height
                                     : f >= 1 ? 0 : (1 - f) * parent.height - height / 2) : 0

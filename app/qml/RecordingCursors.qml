@@ -1,12 +1,8 @@
-// File/layer: app/qml/RecordingCursors.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.recordings*, QmlTest.phone* (test_qml)
 
 import QtQuick
 import App
 
 pragma ComponentBehavior: Bound
-
-// The viewer's view, zoom, cursors and span: the time axis functions, a part of RecordingsPage
 
 Item {
     id: part
@@ -17,7 +13,6 @@ Item {
         return part.host.recording.durationMs > 0 ? part.host.recording.durationMs : 1000
     }
 
-    // The axis: the recording, and an aligned compared one on it
     function axisStart() {
         return part.host.compareAligned ? Math.min(0, part.host.compareOffsetMs) : 0
     }
@@ -26,8 +21,6 @@ Item {
                               : part.durationMs()
     }
 
-    // The Frames view's rows again for the part in view, once it has rested
-    // for settleMs: a drag or a pinch asks for none until it stops
     function refillFramesSoon() {
         if (part.host.framesShown)
             part.host.framesRefill.restart()
@@ -56,13 +49,10 @@ Item {
     function showAll() {
         part.setView(part.axisStart(), part.axisEnd())
     }
-    // A time placed in the middle of the view, the view's span kept
     function centerOn(t) {
         const half = (part.host.viewT1 - part.host.viewT0) / 2
         part.setView(t - half, t + half)
     }
-    // A Conditions row: the view centered on its entry and the cursor at its
-    // start, as a finding's row; a phone's panel gives the chart back
     function showCondition(i) {
         const s = part.host.conditionList[i]
         if (s === undefined)
@@ -74,8 +64,6 @@ Item {
             part.host.conditionsOpen = false
     }
 
-    // The cursors' time tags on the axis row, for the layout to keep its
-    // captions out from under them: the time and the tag's width
     function cursorTags() {
         const out = []
         for (const ms of [part.host.cursorMs, part.host.cursorBMs]) {
@@ -90,9 +78,6 @@ Item {
         return tagMetrics.advanceWidth(part.host.formatPart.timeText(ms, true))
     }
 
-    // A tapped time moved to the nearest sample of the first signal
-    // plotted, so the cursor stands where the line has a sample and reads
-    // the value drawn there; as it is with nothing plotted
     function snapSignal() {
         return part.host.recording.signalList.find(s => !s.isText && part.host.plotted[s.index] === true)
     }
@@ -130,8 +115,6 @@ Item {
         part.askSpanStats()
         part.host.chart.requestPaint()
     }
-    // The compared recording's values at the cursor the rows read: the first,
-    // or the earlier of two
     function refreshCompareReadout() {
         part.host.compareReadout = part.host.comparePart.compareValuesAt(part.host.hasSpan ? part.host.spanFromMs : part.host.cursorMs)
     }
@@ -144,7 +127,6 @@ Item {
         part.host.arrowsMoveB = false
         part.host.chart.requestPaint()
     }
-    // The second gesture at time t: with no first cursor yet it places that
     function placeSecond(t) {
         if (part.host.hasCursor)
             part.setCursorB(t)
@@ -165,7 +147,6 @@ Item {
         const pad = (part.host.spanToMs - part.host.spanFromMs) * 0.05
         part.setView(part.host.spanFromMs - pad, part.host.spanToMs + pad)
     }
-    // Keeps a cursor a key moved in the view
     function bringIntoView(t) {
         if (t < part.host.viewT0 || t > part.host.viewT1)
             part.centerOn(t)
@@ -188,11 +169,6 @@ Item {
     function cursorToEnd(last) {
         part.moveKeyed(part.snapped(last ? part.durationMs() : 0), part.host.arrowsMoveB)
     }
-    // A cursor's handle let go: on a sample, and one dropped on the other
-    // leaves a single cursor
-    // The nearest sample can lie past the view's end by half a sample when the
-    // end is off the grid (a wheel zoom): then the one in force at the end,
-    // so the handle never drops out of view
     function snappedInView(t) {
         const s = part.snapped(t)
         if (s < part.host.viewT0)
@@ -212,7 +188,6 @@ Item {
         if (part.host.hasCursorB && Math.abs(part.xOfTime(part.host.cursorMs) - part.xOfTime(part.host.cursorBMs)) <= part.host.handleDropPx)
             part.clearCursorB()
     }
-    // A time's x in the chart's frame
     function xOfTime(t) {
         return part.host.chart.x + part.plotLeft() + (t - part.host.viewT0) / (part.host.viewT1 - part.host.viewT0) * Math.max(1, part.plotWidth() - 1)
     }
@@ -234,11 +209,9 @@ Item {
         part.host.chart.requestPaint()
     }
 
-    // The plot's width as last drawn, or the chart's before its first
     function plotWidth() {
         return part.host.chart.drawn ? part.host.chart.drawn.plotW : part.host.chart.shownW
     }
-    // The plot's left edge in the chart: the panes' axes are left of it
     function plotLeft() {
         return part.host.chart.drawn ? part.host.chart.drawn.left : 0
     }

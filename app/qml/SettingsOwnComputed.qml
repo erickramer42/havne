@@ -1,9 +1,3 @@
-// File/layer: app/qml/SettingsOwnComputed.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.settings, QmlTest.phone* (test_qml)
-// The form's computed-signal part (ADR-0062): the
-// expression, checked as it is typed by core, the signals it reads, typed
-// test values and the value they give, and a list that inserts a signal's
-// name. Core judges everything (ExprEditor); this part shows its words.
 
 import QtQuick
 import QtQuick.Controls
@@ -15,7 +9,6 @@ ColumnLayout {
     id: root
     required property SettingsPage host
     property alias formExpr: formExprField
-    // What the editor last said of the expression, and the file it checks against
     property var checked: ({ ok: false, at: 0, words: "", leaves: [] })
     property var leafRefs: []
     property var testTexts: ({})
@@ -25,12 +18,9 @@ ColumnLayout {
     property var nameRows: []
     property alias editor: exprEditorItem
     readonly property bool shown: root.host.ownPart.formKind === "computed"
-    // The vehicle's own file as the editor reads it: obd2's signals named too
     readonly property var fileDoc: {
         const f = root.host.ownFile !== null ? root.host.ownFile
             : SignalForm.emptyFile(root.host.pickedVehicle !== null ? root.host.pickedVehicle.label : "")
-        // A file with no signal is refused by the loader: the editor's copy of
-        // a vehicle with none yet holds one that is never offered or saved
         return SignalForm.withExtends(f.signals.length > 0 ? f : SignalForm.withSignal(
             f, { key: "placeholder_", name: "Placeholder",
                  read: { service: "22", number: "F000" }, field: { byte: 0 } },
@@ -38,15 +28,12 @@ ColumnLayout {
     }
     readonly property string problem: !root.shown || formExprField.text.trim() === "" || root.checked.ok
         ? "" : String(root.checked.words)
-    // The name typed is one of obd2's signals (not one of the vehicle's own): core
-    // replaces that signal by name and keeps its ID, so what reads it reads this one
     readonly property string replaced: {
         const name = root.host.ownFormPart.formName.text.trim()
         if (!root.shown || name === "" || root.host.ownSignals.some(s => s.name === name))
             return ""
         return root.obd2Names.indexOf(name) >= 0 ? name : ""
     }
-    // Where these values move on the demo car: an obd2 input, or a file that extends obd2
     readonly property bool demoHint: {
         const file = root.host.ownFile
         const extendsObd2 = file !== null && file.extends === "obd2"
@@ -100,7 +87,6 @@ ColumnLayout {
     function loadFile() {
         exprEditorItem.setFile(JSON.stringify(root.fileDoc))
         exprEditorItem.setVehicleFile(root.vehicleSetText)
-        // Plain JS copies: a delegate never reads a C++ map (qml.md)
         root.nameRows = JSON.parse(JSON.stringify(exprEditorItem.names())).filter(r => r.ref !== "placeholder_")
         root.recheck()
     }
@@ -116,10 +102,6 @@ ColumnLayout {
         root.recompute()
     }
 
-    // A number as typed, in the locale or plain, as every other typed number
-    // on these pages is read; NaN for one that isn't
-    // The test values typed so far, as the editor takes them: a number is
-    // a value, anything else is none
     function valuesOf() {
         const out = []
         for (const l of root.checked.leaves) {
@@ -131,7 +113,6 @@ ColumnLayout {
         return out
     }
 
-    // The first typed text that isn't a number, "" with none
     function notNumber() {
         for (const l of root.checked.leaves) {
             const t = String(root.testTexts[l.ref] === undefined ? "" : root.testTexts[l.ref]).trim()
@@ -141,19 +122,11 @@ ColumnLayout {
         return ""
     }
 
-    // An Instantiator's object and a Repeater's item are a QObject and an Item
-    // to the linter, which doesn't see the delegate's own members
     function untyped(item) {
         return item
     }
 
-    // Fills the test values from the session's rows of the same signals
-    // (matched by id: the model's ref is its own key). The rows are read
-    // once, as the button is pressed: an Instantiator left on would follow
-    // every value's change
     function useLive() {
-        // The model shows values in the chosen unit system; a test value is
-        // in the decoded unit, which is the leaf's
         const leafOf = {}
         for (const l of root.checked.leaves)
             leafOf[l.id] = l
@@ -211,8 +184,6 @@ ColumnLayout {
         }
     }
 
-    // Puts text at the cursor, a space on a side where a name would run
-    // into its neighbor; the field keeps the focus
     function insertText(text, padded) {
         const at = formExprField.cursorPosition
         const before = formExprField.text.charAt(at - 1)
@@ -224,9 +195,6 @@ ColumnLayout {
         root.insertOpen = false
     }
 
-    // A computed signal into the own variant: checked once more as typed,
-    // the file's format raised when the expression needs it and obd2's
-    // signals read with it when an input is one, each said in the note
     function save(f) {
         const signal = SignalForm.draftComputed(f)
         const named = root.host.ownSignals.find(s => s.name === signal.name && s.key !== root.host.ownPart.editingKey)
@@ -303,11 +271,8 @@ ColumnLayout {
             width: parent.width
             onTextChanged: root.recheck()
 
-            // The refused character, marked under the field
             Rectangle {
                 objectName: "formExprMark"
-                // A rect is in the field's own coordinates, which move as the text scrolls:
-                // the cursor and the text's width tell when
                 readonly property real scrolled: formExprField.cursorRectangle.x + formExprField.contentWidth
                 readonly property rect at: formExprField.positionToRectangle(Math.max(root.checked.at - 1, 0) + 0 * scrolled)
                 readonly property rect next: formExprField.positionToRectangle(root.checked.at + 0 * scrolled)

@@ -1,6 +1,3 @@
-// File/layer: app/qml/DashTopBar.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.dashboard{,_pages,_panel}, QmlTest.dashedit, QmlTest.phone*,
-//          QmlTest.linkhealth, QmlTest.driveview{,_sheet,_platform} (test_qml); BENCH, Manual smoke
 
 import QtCore
 import QtQuick
@@ -9,16 +6,11 @@ import QtQuick.Layouts
 
 pragma ComponentBehavior: Bound
 
-// The Dashboard's header, edit mode's bars and questions, and the
-// desktop's page strip, a part of DashboardPage
-
 ColumnLayout {
     id: topBar
     required property DashboardPage host
-    // The page strip's Loader, for the page
     readonly property Loader stripLoader: stripHost
     visible: !topBar.host.drivePart.driving
-    // Over the pages, so the shown tab covers the panel's top line
     z: 1
     x: (topBar.host.width - width) / 2
     y: topBar.host.topGap
@@ -30,15 +22,9 @@ ColumnLayout {
         Layout.fillWidth: true
         title: topBar.host.phoneForm ? "" : qsTr("Dashboard")
         spacing: topBar.host.phoneForm ? 8 : 10
-        // At a narrow width the row's buttons are compact, the link
-        // state gives way first and the title last, so the row fits
-        // whatever the font's widths
         titleShrinks: true
-        // Reset peaks and Edit at a phone's touch size
         readonly property real touchMin: Theme.touchTarget
 
-        // The desktop's link state follows the title. No width of
-        // its own: it takes what the title and buttons leave
         Loader {
             objectName: "linkInRow"
             Layout.fillWidth: true
@@ -47,8 +33,6 @@ ColumnLayout {
             visible: active
             sourceComponent: linkState
         }
-        // Drive, at the start of the phone's row. Its tools sit at the
-        // right. With no session it stays, and says what it waits for
         ThemedButton {
             id: driveButton
             objectName: "dashDrive"
@@ -69,13 +53,6 @@ ColumnLayout {
             Layout.fillWidth: true
             visible: topBar.host.phoneForm
         }
-        // A row too narrow for every tool (a small window, a phone zoomed
-        // far in, or no session, whose Drive words are longer) drops Reset
-        // peaks, which edit mode's Pages row then offers (moreResetPeaks).
-        // Judged against the bar's width (the row can't shrink under its
-        // tools) and the tools' own widths, never the row's: no loop.
-        // The layout rounds each width up to a whole pixel, and each item
-        // shown ahead of the tools (the fills too) takes a spacing
         readonly property real toolsWidth: {
             let ahead = 0
             for (const item of children) {
@@ -118,18 +95,12 @@ ColumnLayout {
 
     LogNotice { name: "dashLogNotice" }
 
-    // Edit mode's bar: Undo and Redo where Drive stands outside edit
-    // mode, Add and Page, and Done in Edit's place at the end. Compact
-    // on the phone, and Add's words shortened on a narrow page, so the
-    // row holds them at a 320 px width and a large font
     RowLayout {
         objectName: "dashEditBar"
         readonly property real touchMin: Theme.touchTarget
         Layout.fillWidth: true
         visible: topBar.host.editing
-        // Tighter on a phone, where a wider face and a large font need the room
         spacing: topBar.host.form === "phone" ? 4 : 8
-        // Disabled rather than hidden with nothing to take back, so the row never moves
         ThemedButton {
             objectName: "dashUndo"
             flat: true
@@ -176,7 +147,6 @@ ColumnLayout {
         }
     }
 
-    // A page added: the name field, selected, so typing replaces "Page 2"
     Connections {
         target: topBar.host
         function onPageNameWanted() {
@@ -187,7 +157,6 @@ ColumnLayout {
         }
     }
 
-    // The desktop's edit mode in the phone form's frame (B1)
     RowLayout {
         objectName: "dashPhoneRow"
         readonly property real touchMin: Theme.touchTarget
@@ -220,7 +189,6 @@ ColumnLayout {
         }
     }
 
-    // How a gauge is reached, while no panel is open
     Label {
         textFormat: Text.PlainText
         objectName: "dashEditHint"
@@ -233,8 +201,6 @@ ColumnLayout {
                                     : qsTr("Click a gauge to change it; hold it to move it")
     }
 
-    // The pages' controls, then a gap, then Reset (it replaces every page,
-    // so it stands apart) and Reset peaks where the tool row has no room
     Flow {
         id: moreRow
         objectName: "dashMoreRow"
@@ -260,7 +226,6 @@ ColumnLayout {
                                         ? topBar.host.pages[topBar.host.pageIndex].name : "")
             }
         }
-        // The phone's only way to a new page; the desktop's is the strip's "+"
         ThemedButton {
             id: moreAddPage
             objectName: "moreAddPage"
@@ -276,7 +241,6 @@ ColumnLayout {
             text: qsTr("Replace this page with...")
             onClicked: topBar.host.editsPart.openPresets("replace")
         }
-        // Nothing to move with one page
         ThemedButton {
             id: moreLeft
             objectName: "moreLeft"
@@ -322,8 +286,6 @@ ColumnLayout {
         }
         Item {
             objectName: "moreResetGap"
-            // The bar's width and the controls' own, never the flow's: a
-            // hidden flow sizes itself from its children, and would loop
             readonly property real used: pageName.width + moreRemovePage.width + moreReplace.width
                 + moreRow.spacing * 2
                 + moreExport.width + moreLoad.width + 2 * moreRow.spacing
@@ -342,7 +304,6 @@ ColumnLayout {
             Accessible.name: qsTr("Reset all pages: replace this form's pages with the built-in layout")
             onClicked: topBar.host.confirmReset = true
         }
-        // Reset peaks, when the tool row has no room for it
         ThemedButton {
             id: moreResetPeaks
             objectName: "moreResetPeaks"
@@ -423,8 +384,6 @@ ColumnLayout {
             onClicked: topBar.host.confirmRemovePage = false
         }
     }
-    // The presets: a new page after the shown one, or the shown page's
-    // gauges replaced. Blank page and From a file only add
     Flow {
         id: presetFlow
         objectName: "dashPresetList"
@@ -433,9 +392,6 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.minimumWidth: 0
         Layout.preferredWidth: 1
-        // The bar's own width: a column narrower than its widest row's
-        // minimum still lays its children out at that minimum, and the
-        // list would follow it past a narrow page's edge
         Layout.maximumWidth: topBar.width
         visible: topBar.host.editing && topBar.host.presetList !== ""
         spacing: 8
@@ -573,8 +529,6 @@ ColumnLayout {
         }
     }
 
-    // The desktop's pages as tabs, with two or more or in edit mode;
-    // last in the column, so the panel starts at its foot
     Loader {
         id: stripHost
         objectName: "dashPageStripHost"
@@ -600,15 +554,10 @@ ColumnLayout {
         }
     }
 
-    // The desktop's link state: the dot and words, and the Night switch at
-    // their end (ADR-0058: a status with a tap)
     Component {
         id: linkState
         RowLayout {
             spacing: 10
-            // Under 60 px the label would read "N...n": the dot and the label
-            // fade (opacity, so the layout still holds them) and the header's
-            // pill carries the state alone
             Rectangle {
                 objectName: "linkDot"
                 implicitWidth: 8; implicitHeight: 8   // layout-managed
@@ -623,14 +572,8 @@ ColumnLayout {
                 Layout.fillWidth: true
                 opacity: width >= 60 ? 1 : 0
                 elide: reads !== "" ? Text.ElideRight : Text.ElideMiddle
-                // Short statuses come from Theme.linkLabel; "ok" adds the
-                // address where the row leaves room for it (the header
-                // shows it anyway). Long-form detail (episode counts,
-                // error codes) stays in LiveView's banner.
                 readonly property bool roomForAddress: width >= 150
                 readonly property string withAddress: qsTr("Live · %1").arg(SessionLabel.address(Bridge.uriLabel))
-                // The vehicle's and plugin's names follow the address when
-                // it shows whole, and elide before it does
                 readonly property string reads: roomForAddress && addressFit.advanceWidth <= width
                     ? SessionLabel.reads(topBar.host.sessionProfile, topBar.host.profileNames,
                                          Bridge.vehicleLabel) : ""

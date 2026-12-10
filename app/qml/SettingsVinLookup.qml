@@ -1,6 +1,3 @@
-// File/layer: app/qml/SettingsVinLookup.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.settings, QmlTest.phone* (test_qml)
-// The VIN lookup: one part of SettingsPage, which holds the state
 
 import QtQuick
 import QtQuick.Controls
@@ -16,7 +13,6 @@ ColumnLayout {
 
     property alias vinLookupField: vinLookupField
 
-    // A VIN looked up (ADR-0043): decoded here, never kept
     LabeledFlow {
         label: qsTr("Look up a VIN:")
 

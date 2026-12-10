@@ -1,5 +1,3 @@
-// File/layer: app/qml/DashPluginPages.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.dashedit* (test_qml); BENCH, Manual smoke
 
 import QtQuick
 import QtQuick.Controls
@@ -7,13 +5,9 @@ import QtQuick.Layouts
 
 pragma ComponentBehavior: Bound
 
-// The pages the loaded plugins carry for the shown form, listed under the
-// Add page list (ADR-0052), a part of DashTopBar
-
 ColumnLayout {
     id: part
     required property DashboardPage host
-    // The bar's own width: a Flow takes its unwrapped content as its least
     readonly property real barWidth: host.topBarItem.width
     readonly property var list: host.editsPart.pluginPageList
 
@@ -50,7 +44,6 @@ ColumnLayout {
             Label {
                 textFormat: Text.PlainText
                 objectName: "plugpage_name_" + group.index
-                // A long name stays inside the bar: a Flow lets a child run past its own width
                 width: Math.min(implicitWidth, group.width)
                 elide: Text.ElideRight
                 height: Theme.touchTarget

@@ -1,36 +1,7 @@
-// File/layer: app/qml/DashboardBook.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.dashboardbook{,_writes,_files} (test_qml)
 
 pragma Singleton
 import QtQml
 
-// The dashboards (ADR-0057) as rules on one form's document,
-// { format: 2, pages: [{ name, cells: [{ kind, w, h, label, refs, unit,
-// options }] }] }: a form is "phone" or "desktop", each stored as its
-// own text, and a page's cells are in order, placed by place().
-//
-// Format 1 is read and upgraded in memory (ADR-0057 on the
-// six columns): its bounds are checked first, then a phone document's
-// spans are scaled to the 6 and 12 column grid and a desktop document
-// only takes the new number. The stored text is rewritten by the first
-// edit, never by a read.
-//
-// Reading keeps what it can (section 7): a key it doesn't know, in the
-// document, a page, a cell or its options, and a kind or an accent it
-// doesn't know, are kept as read and written back. A known field of the
-// wrong type or out of its bounds drops its cell (or its page, for the
-// page's name and cells); the document's own bounds (pages, cells on a
-// page, the text's size) and an unreadable or newer text give the
-// built-in layout and a problem instead, the stored text left alone. A
-// read that drops a page or cell names that as its problem too, since
-// the next write stores the document without it.
-//
-// Every function takes the document and returns a new one, never
-// changing what it was given. A write that would leave a document that
-// doesn't read back as it is (an 11th page, a 25th cell, the last page
-// removed, an option of the wrong type) returns an unchanged copy, so
-// whatever the page stores reads back equal; canAddPage, canAddCell,
-// canRemovePage and cellProblem give its controls their state.
 QtObject {
     readonly property int format: 2
     readonly property int maxPages: 10
@@ -41,24 +12,14 @@ QtObject {
     readonly property int maxRows: 48
     readonly property int format1MaxRows: 16
     readonly property int format1MaxBytes: 65536
-    // Format 1's bound plus what its upgrade can add: two bytes per cell
     readonly property int maxBytes: format1MaxBytes + 2 * maxPages * maxCells
-    // A format 1 phone span times this is the same shape on the 6 and 12
-    // column grid; the phone's size control steps by it
     readonly property int phoneSpanScale: 3
-    // The kinds that draw a square face: the built-in layout's drawing
-    // never stretches them (stretched's `keepSquare`)
     readonly property var squareKinds: ["analog", "ring"]
 
-    // Append-only: a name is never reused for another drawing (section 1)
     readonly property var kinds: ["analog", "ring", "bar", "segments", "digital",
                                   "seven-segment", "sparkline", "shift-light", "blank"]
-    // The Theme roles a cell's accent names; any other string is kept and
-    // draws as "accent", the gauges' default
     readonly property var accents: ["accent", "info", "success"]
 
-    // Each known option's rule, one table for every kind: a name means
-    // one thing in each, and a kind ignores the ones it has no use for
     readonly property var optionRules: ({
         from: { type: "number" }, to: { type: "number" },
         coldBelow: { type: "number" }, warnFrom: { type: "number" },
@@ -80,7 +41,6 @@ QtObject {
         color: { type: "string" }
     })
 
-    // A new gauge's range by the unit it decodes to (section 6)
     readonly property var unitRanges: ({
         "RPM": [0, 8000], "km/h": [0, 260], "\u00B0C": [0, 150], "%": [0, 100],
         "kPa": [0, 300], "V": [0, 16], "g/s": [0, 300], "L/h": [0, 60]
@@ -94,13 +54,6 @@ QtObject {
         return accents.indexOf(name) >= 0
     }
 
-    // Reading and writing the stored text
-
-    // { doc, problem, dropped }: problem "" (read), "dropped" (read,
-    // with pages or cells left out: dropped holds their counts, { pages,
-    // cells }), "none" (no stored text), "damaged" or "newer"; doc is the
-    // built-in layout of the form for the last three, so the page always
-    // has pages to show
     function parse(text, form) {
         if (typeof text !== "string" || text === "")
             return { doc: builtIn(form), problem: "none" }
@@ -134,8 +87,6 @@ QtObject {
                 return { doc: builtIn(form), problem: "damaged" }
             upgrade(d, form)
         }
-        // What's left must be what a write stores: with no page left, or
-        // past the bound once written back (1e5 is written 100000), it isn't
         if (documentProblem(d) !== "")
             return { doc: builtIn(form), problem: "damaged" }
         const pagesDropped = pagesRead - d.pages.length
@@ -145,31 +96,17 @@ QtObject {
         return { doc: d, problem: "" }
     }
 
-    // The layout file (ADR-0057)
-    //
-    // A layout file is the form's stored document with two more
-    // document-level keys, which a stored text never holds: "form" (the
-    // form it was written from) and "files" (each signal file its
-    // references need, { name, sha256 }). havne-cli's `layout check` is a
-    // C++ port of importProblem, held equal to it by tests/data/layouts.
 
     readonly property int maxFiles: 32
     readonly property int maxFileName: 80
-    // What the two keys may add to a stored document's own bound
     readonly property int fileKeysBytes: 16384
 
-    // A file's text for a layout of `form`: "" when doc doesn't read back
-    // as it is. `files` is [{ name, sha256 }], already narrowed to the
-    // ones the layout needs (neededFiles); key order: format, form, files,
-    // the document's other keys, then the pages
     function exportText(doc, form, files) {
         if (documentProblem(doc) !== "" || (form !== "phone" && form !== "desktop")
                 || !Array.isArray(files) || files.length > maxFiles
                 || !files.every(fileFits))
             return ""
         const listed = files.map(f => ({ name: f.name, sha256: f.sha256 }))
-        // JSON escapes a control character to 6 bytes, so names that fit
-        // fileFits can still overrun the keys' room
         if (utf8Bytes(serialize(listed)) > fileKeysBytes)
             return ""
         const out = { format: doc.format, form: form, files: listed }
@@ -179,13 +116,9 @@ QtObject {
         }
         out.pages = doc.pages
         const text = serialize(out)
-        // importProblem's bound: the document's own plus the two keys' room
         return utf8Bytes(text) > maxBytes + fileKeysBytes ? "" : text
     }
 
-    // A file's name within maxFileName code points. A longer one gives
-    // way before its last ": " (a plugin's name before its variant),
-    // ending "...", so two variants of one plugin keep their own names
     function fittedFileName(name) {
         if (codePoints(name) <= maxFileName)
             return name
@@ -198,19 +131,11 @@ QtObject {
         return head.slice(0, maxFileName - codePoints(keep) - dots.length).join("") + dots + keep
     }
 
-    // Of a load's missing files, those a file of `vehicleFiles` is named
-    // as (its name as a layout writes it, or the missing name with
-    // ": <variant>" after it): the pick has changed since the layout was
-    // saved, so its file is another
     function changedFiles(missing, vehicleFiles) {
         return missing.filter(m => vehicleFiles.some(
             f => fittedFileName(f.name) === m.name || f.name.startsWith(m.name + ": ")))
     }
 
-    // The files, of `vehicleFiles` ([{ name, sha256, refs }], refs the
-    // "key:" and "id:" references the file's profile gives), that a cell
-    // of doc reads by a "key:" reference: [{ name, sha256 }], each name
-    // within the file's bound (fittedFileName)
     function neededFiles(doc, vehicleFiles) {
         const used = {}
         for (const p of doc.pages) {
@@ -227,10 +152,6 @@ QtObject {
         return out
     }
 
-    // How many cells of doc read a signal by a "key:" reference that no
-    // file of `vehicleFiles` gives, so a layout written now can't name the
-    // plugin they need (the vehicle picks none that has the key, or none
-    // is picked): a cell counts once however many keys it holds
     function unboundKeyCells(doc, vehicleFiles) {
         const given = {}
         for (const f of vehicleFiles) {
@@ -254,15 +175,6 @@ QtObject {
                && typeof f.sha256 === "string" && /^[0-9a-f]{64}$/.test(f.sha256)
     }
 
-    // Reads a layout file for `form` (the form loading it):
-    // { doc, problem, dropped, form, files, missing, notes }. problem is
-    // parse's ("none", "damaged", "newer", "dropped", "") or "otherform"
-    // (the file's form isn't the loading one: no scaling between forms,
-    // doc is the built-in layout). form is the file's own ("" for none),
-    // files its list, missing those of files whose sha256 isn't among
-    // `vehicleSha256s` (every file is missing when that isn't an array),
-    // and notes holds "no-form" when the file named none, so it was read
-    // as `form`. doc never holds the form or files keys
     function importProblem(text, form, vehicleSha256s) {
         const refused = problem => ({ doc: builtIn(form), problem: problem, form: "",
                                       files: [], missing: [], notes: [] })
@@ -303,8 +215,6 @@ QtObject {
         return out
     }
 
-    // A format 1 document, its bounds already checked, as format 2. The
-    // form is the key the text came from, never guessed from the content
     function upgrade(d, form) {
         d.format = format
         if (form !== "phone")
@@ -336,18 +246,11 @@ QtObject {
         return JSON.stringify(doc)
     }
 
-    // What the page stores on its first edit after a read: the new text,
-    // and the stored text to keep in <form>Unread ("" for none), which
-    // is the stored text only when it couldn't be read, was newer or
-    // lost a page or cell to the read
     function saveTexts(problem, stored, doc) {
         const keep = problem === "damaged" || problem === "newer" || problem === "dropped"
         return { text: serialize(doc), unread: keep ? String(stored) : "" }
     }
 
-    // The fields' rules
-
-    // "" when a page's own fields may be kept, else why not
     function pageProblem(p) {
         if (!isObject(p))
             return qsTr("A page isn't an object")
@@ -366,9 +269,6 @@ QtObject {
         return ""
     }
 
-    // "" when a cell may be kept, else why not (its own fields: the
-    // count of cells is the page's, judged where the page is). rows is
-    // the bound on h, the current format's unless the caller gives another
     function cellProblem(c, rows) {
         const rowBound = rows === undefined ? maxRows : rows
         if (!isObject(c))
@@ -413,7 +313,6 @@ QtObject {
         }
     }
 
-    // "" when the whole document reads back as it is
     function documentProblem(doc) {
         if (!isObject(doc) || doc.format !== format || !Array.isArray(doc.pages)
                 || doc.pages.length < 1 || doc.pages.length > maxPages)
@@ -426,7 +325,6 @@ QtObject {
         return utf8Bytes(serialize(doc)) > maxBytes ? "size" : ""
     }
 
-    // The fields a stored cell may leave out, read with their defaults
     function labelOf(cell) {
         return cell.label === undefined ? "" : cell.label
     }
@@ -437,8 +335,6 @@ QtObject {
         return cell.options === undefined ? {} : cell.options
     }
 
-    // The built-in layout
-
     function builtIn(form) {
         return { format: format, pages: [{ name: qsTr("Engine"),
                                            cells: form === "phone" ? phoneCells() : desktopCells() }] }
@@ -448,11 +344,6 @@ QtObject {
         return { kind: kind, w: w, h: h, label: label, refs: refs, unit: unit, options: options }
     }
 
-    // The zones a new gauge on a common signal starts with, and the built-in
-    // layouts use: the keys are Bridge.gaugeSignals', the values are in the
-    // unit a cell stores. Generic starting points for a petrol engine, not a
-    // diagnosis; a cell's own values are the user's from then on. Lambda,
-    // boost, speed, MAF, throttle and load are car-specific: none
     readonly property var zoneTable: ({
         coolant: { coldBelow: 60, warnFrom: 105, dangerFrom: 115 },
         oil: { coldBelow: 70, warnFrom: 125, dangerFrom: 140 },
@@ -460,18 +351,12 @@ QtObject {
         battery: { dangerBelow: 11.8, warnBelow: 12.4, warnFrom: 14.8, dangerFrom: 15.2 },
         rpm: { dangerFrom: 6800 }
     })
-    // The zone options of a gaugeSignals key: a copy, {} for none
     function zonesFor(key) {
         return Object.assign({}, zoneTable[key] ?? {})
     }
-    // The shift lights' band on engine speed: the first light and the shift
     readonly property var shiftBand: ({ from: 4500, to: 6500 })
-    // Every zone option, for clearing a cell's when its signal changes
     readonly property var zoneOptions: ["coldBelow", "warnFrom", "dangerFrom", "warnBelow", "dangerBelow"]
 
-    // On 6 columns: the dial 4 wide with three readouts stacked beside it,
-    // two traces across, then three readouts across. Every height is a
-    // multiple of phoneSpanScale, the step the Height control takes
     function phoneCells() {
         const rpm = ["id:1001", "id:7003"]
         const degC = "\u00B0C"
@@ -503,11 +388,6 @@ QtObject {
         ]
     }
 
-    // What a driver watches beyond the dials, shared by both forms. Boost's refs
-    // are the mock's and obd2's computed one (MAP minus baro). Its range runs from the
-    // vacuum an idle pulls to what a turbo makes (about -15 to 25 psi), and
-    // lambda's from rich to the lean a fuel cut reads. obd2's lambda is the
-    // commanded one (PID 44), so the cell says so
     function watched() {
         return {
             boost: ["id:13001", "id:7011"],
@@ -518,8 +398,6 @@ QtObject {
         }
     }
 
-    // On a grid of 5 to 8 columns the cells after the two dials fill the
-    // squares beside them and then whole rows, so none is left empty
     function desktopCells() {
         const rpm = ["id:1001", "id:7003"]
         const degC = "\u00B0C"
@@ -532,14 +410,12 @@ QtObject {
                                      labelDivisor: 1000,
                                      caption: qsTr("\u00D71000 r/min"), peak: true,
                                      progress: true }, zonesFor("rpm"))),
-            // No caption: the dial shows its unit
             gaugeCell("analog", 2, 8, qsTr("Vehicle speed"), ["id:3001", "id:7004"], "km/h",
                       { from: 0, to: 260, majorStep: 20, minorStep: 10, peak: true }),
             gaugeCell("ring", 1, 4, qsTr("Coolant"), ["id:2001", "id:7002"], degC,
                       Object.assign({ from: 0, to: 130 }, zonesFor("coolant"))),
             gaugeCell("ring", 1, 4, qsTr("Oil temp"), ["id:9001", "id:7010"], degC,
                       Object.assign({ from: 0, to: 160 }, zonesFor("oil"))),
-            // A dial this small has no room for a label: its caption names it
             gaugeCell("analog", 1, 4, qsTr("Boost"), boost.slice(), "kPa",
                       Object.assign({ caption: qsTr("Boost") }, boostOptions)),
             gaugeCell("digital", 1, 4, qsTr("IAT"), ["id:5001", "id:7005"], degC,
@@ -557,10 +433,6 @@ QtObject {
         return builtIn(form)
     }
 
-    // Presets: layout files (format 2) of one page each, compiled into
-    // the app as app/layouts/<form>/<key>.json and held valid by `havne-cli
-    // layout check` in CI. Standard is the built-in page's cells
-
     readonly property var presets: [
         { key: "standard", label: qsTr("Standard") },
         { key: "temperatures", label: qsTr("Temperatures") },
@@ -573,14 +445,11 @@ QtObject {
         return Bridge.presetLayoutText(key, form)
     }
 
-    // The preset's page ({ name, cells }), null when the file can't be read
     function presetPage(key, form) {
         const r = importProblem(presetText(key, form), form, [])
         return r.problem === "" && r.doc.pages.length === 1 ? r.doc.pages[0] : null
     }
 
-    // A value as text with object keys in order, so two cells compare
-    // whatever order their keys were written in
     function canonical(v) {
         if (Array.isArray(v))
             return "[" + v.map(canonical).join(",") + "]"
@@ -590,7 +459,6 @@ QtObject {
         return JSON.stringify(v)
     }
 
-    // Whether the page's cells are one preset's, whatever its name
     function matchesPreset(page, form) {
         if (!isObject(page) || !Array.isArray(page.cells))
             return false
@@ -601,15 +469,11 @@ QtObject {
         })
     }
 
-    // Whether replacing the page's gauges with a preset's loses nothing a
-    // preset doesn't give back: a page holding none, or one that is a preset
     function losesNothing(page, form) {
         return isObject(page) && Array.isArray(page.cells)
                && (page.cells.length === 0 || matchesPreset(page, form))
     }
 
-    // pages added after place `after` (-1 the start), in order; refused
-    // whole past the form's room
     function insertPages(doc, after, pages) {
         return write(doc, d => {
             if (!Number.isInteger(after) || after < -1 || after >= d.pages.length
@@ -620,7 +484,6 @@ QtObject {
         })
     }
 
-    // The page's gauges replaced by a page's, its name kept
     function replacePage(doc, page, with_) {
         return write(doc, d => {
             if (!hasPage(d, page) || !isObject(with_) || !Array.isArray(with_.cells)
@@ -631,13 +494,7 @@ QtObject {
         })
     }
 
-    // Placement (section 4)
-
-    // [{ x, y, w, h }] in the cells' order: each at the first free block
-    // of its span, rows top to bottom, columns left to right; a span
-    // wider than the grid takes the whole row
     function place(cells, columns) {
-        // A width not yet laid out (0 / 0) gives no count: one column
         const cols = isFinite(columns) ? Math.max(1, Math.floor(columns)) : 1
         const taken = []   // taken[y][x]
         const free = (x, y, w, h) => {
@@ -672,12 +529,6 @@ QtObject {
         return out
     }
 
-    // The lines of a joined panel (ADR-0057), as
-    // { vertical, x, y, length } in grid squares: wherever two neighboring
-    // squares belong to different cells and at least one of them is drawn.
-    // A blank cell and an empty square draw nothing, so no line runs
-    // between two of those. `placed` holds the cells in `boxes`' order;
-    // lines that continue along a boundary are one
     function seams(placed, boxes, columns) {
         const cols = isFinite(columns) ? Math.max(1, Math.floor(columns)) : 1
         const owner = []   // owner[y][x], the box drawn there
@@ -714,20 +565,6 @@ QtObject {
         return out
     }
 
-    // A joined panel's boxes as drawn outside edit mode: each gauge runs
-    // down over the empty squares under it, as far as every column it spans
-    // stays empty, within the panel's rows; a gauge alone in its rows then
-    // runs right to the panel's edge (the last cell alone in its row takes
-    // the row), so no outlined empty square is left beside it. A cell
-    // sharing its rows keeps its width: a held cell shows the true sizes,
-    // and a lift that moved it sideways would land elsewhere. A blank cell
-    // doesn't stretch and nothing stretches over one. For display only:
-    // the layout is untouched. `columns` is the grid's; left out, the
-    // boxes' right edge stands in. With `keepSquare` (the built-in layout's
-    // drawing) a dial or ring keeps its own box, and the other gauges fill
-    // what it leaves: down over the empty squares under them, then right
-    // over the empty squares beside them, so no square is empty at any
-    // column count
     function stretched(placed, boxes, columns, keepSquare) {
         const square = i => keepSquare === true && squareKinds.indexOf(placed[i].kind) >= 0
         const taken = []   // taken[y][x]
@@ -758,8 +595,6 @@ QtObject {
             }
             return { x: b.x, y: b.y, w: b.w, h: h }
         })
-        // The squares the gauges then cover: a cell is alone in its rows
-        // against what its neighbors draw, not what they were placed at
         const drawn = []   // drawn[y][x]
         for (const b of down) {
             for (let y = b.y; y < b.y + b.h; ++y) {
@@ -769,7 +604,6 @@ QtObject {
             }
         }
         if (keepSquare === true) {
-            // `drawn` grows with each widening, so a later cell sees it
             down.forEach((b, i) => {
                 if (placed[i].kind === "blank" || square(i))
                     return
@@ -800,12 +634,6 @@ QtObject {
         })
     }
 
-    // Helpers
-
-    // change(copy) edits a copy and says whether it applies. The result is
-    // the copy as stored text reads it back (a key holding undefined left
-    // out, nothing shared with the caller's arguments), kept only when the
-    // change applies and that reads back as it is
     function write(doc, change) {
         if (documentProblem(doc) !== "")
             return copy(doc)
@@ -816,12 +644,6 @@ QtObject {
         return documentProblem(out) === "" ? out : copy(doc)
     }
 
-    // Whether a value a write is given is one stored text holds as it is:
-    // null, a boolean, a finite number, text, or a list or a plain object
-    // of those (an object's key holding undefined is left out). A
-    // function, NaN, a list holding undefined or an object of a class (a
-    // Date, which stored text holds as a string) isn't, and its write is
-    // refused
     function plain(v) {
         if (v === null || typeof v === "boolean" || typeof v === "string")
             return true
@@ -855,14 +677,10 @@ QtObject {
         return Math.min(hi, Math.max(lo, v))
     }
 
-    // A label's length as a reader counts it: a character outside the
-    // BMP (an emoji) is one, not its two UTF-16 units
     function codePoints(s) {
         return s.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g, "_").length
     }
 
-    // The text's size as stored, in UTF-8 bytes (a lone surrogate as the
-    // three of its replacement character)
     function utf8Bytes(s) {
         let n = 0
         for (let i = 0; i < s.length; ++i) {

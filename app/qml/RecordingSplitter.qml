@@ -1,12 +1,8 @@
-// File/layer: app/qml/RecordingSplitter.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.recordings*, QmlTest.phone* (test_qml)
 
 import QtQuick
 import QtQuick.Layouts
 
 pragma ComponentBehavior: Bound
-
-// The splitter below the chart, a part of RecordingsPage
 
 Item {
     id: root

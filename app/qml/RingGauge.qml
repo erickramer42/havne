@@ -1,22 +1,13 @@
-// File/layer: app/qml/RingGauge.qml | Qt6 Quick + Shapes, UI layer
-// Testing: QML: QmlTest.kinds, QmlTest.gauges, QmlTest.dashboard{,_pages,_panel},
-//          QmlTest.dashedit
 
 import QtQuick
 import QtQuick.Shapes
 
-// Needle-less arc gauge for slow signals (temperatures): a thick
-// rounded arc colored by zone, a centered numeric readout, and a thin
-// zone strip outside the arc so the colors read as a scale.
 GaugeBase {
     id: gauge
 
     property real startAngle: 150   // degrees; 0 = 3 o'clock, clockwise
     property real sweepAngle: 240
 
-    // Ring centerline radius. The drawing reaches ~1.19 rr above the
-    // center (ring, zone strip) and ~0.83 rr below it (arc ends plus
-    // the min/max labels), so it fits a box of 2.4 rr by 2.05 rr.
     readonly property real rr: Math.max(1, Math.min(width / 2.4, height / 2.1))
     readonly property real ringWidth: rr * 0.17
     readonly property real zoneRadius: rr + ringWidth / 2 + rr * 0.09
@@ -31,8 +22,6 @@ GaugeBase {
     function px(deg, radius) { return cx + radius * Math.cos(deg * Math.PI / 180) }
     function py(deg, radius) { return cy + radius * Math.sin(deg * Math.PI / 180) }
 
-    // Zone boundaries, each collapsing to its neighbor when unset
-    // Cold starts where the low warning ends: the low bands win where they overlap
     readonly property real coldEnd: isNaN(coldBelow) ? lowWarnEnd : Math.max(coldBelow, lowWarnEnd)
     readonly property real dangerStart: isNaN(dangerFrom) ? to : dangerFrom
     readonly property real warnStart: isNaN(warnFrom) ? dangerStart : warnFrom
@@ -42,7 +31,6 @@ GaugeBase {
         anchors.fill: parent
         preferredRendererType: Shape.CurveRenderer
 
-        // Zone strip: low danger, low warning, cold, normal, warn, danger
         GaugeArc {
             centerX: gauge.cx; centerY: gauge.cy; radius: gauge.zoneRadius
             startAngle: gauge.startAngle
@@ -83,11 +71,9 @@ GaugeBase {
             startAngle: gauge.angleOf(gauge.dangerStart)
             sweepAngle: gauge.endAngle - startAngle
             strokeColor: Theme.gaugeDanger
-            // Heavier than the warning strip: danger is more than a hue
             strokeWidth: gauge.zoneWidth * 2
         }
 
-        // Track
         GaugeArc {
             centerX: gauge.cx; centerY: gauge.cy; radius: gauge.rr
             startAngle: gauge.startAngle; sweepAngle: gauge.sweepAngle
@@ -97,7 +83,6 @@ GaugeBase {
         }
     }
 
-    // Value arc in its own Shape: only this one changes per frame
     Shape {
         anchors.fill: parent
         visible: gauge.hasValue || gauge.sweeping
@@ -119,8 +104,6 @@ GaugeBase {
         }
     }
 
-    // The held peak: a small mark on the zone strip at its angle, only when
-    // asked for
     Rectangle {
         objectName: "peakMark"
         visible: gauge.showPeak && !isNaN(gauge.peakValue)
@@ -131,7 +114,6 @@ GaugeBase {
         color: Theme.gaugeTick   // no zone's color: it sits on the strip
     }
 
-    // Tip knob
     Rectangle {
         visible: gauge.hasValue || gauge.sweeping
         width: gauge.ringWidth * 0.46; height: width; radius: width / 2
@@ -140,7 +122,6 @@ GaugeBase {
         color: Qt.alpha(Theme.gaugeTick, 0.92)
     }
 
-    // Range ends under the arc tips
     Text {
         textFormat: Text.PlainText
         Accessible.ignored: true
@@ -182,10 +163,7 @@ GaugeBase {
                 font.features: Theme.valueFeatures
                 color: gauge.valueColor
             }
-            // Past dangerFrom or at a danger alert, beside the value
             DangerMark {
-                // A danger zone keeps the slot, so the readout never moves as the mark
-                // appears; a danger alert on a gauge with none opens it (dangerSlot)
                 visible: gauge.dangerSlot
                 opacity: gauge.showsDanger ? 1 : 0
                 size: Math.max(12, gauge.rr * 0.3)

@@ -1,8 +1,3 @@
-// File/layer: tests/qml/tst_settings_computed.qml | Qt Quick Test, QML tier
-// Testing: QML: QmlTest.settings_computed (test_qml)
-// The signal form's computed kind (ADR-0062): the
-// expression checked as it is typed, the Insert list, the test values, Save
-// and the notes it says. Core judges; these cases pin what the form shows.
 
 import QtCore
 import QtQuick
@@ -29,8 +24,6 @@ TestCase {
         category: "vehicles"
     }
 
-    // A binding error in the app's QML fails the test; each case starts
-    // with nothing stored
     function init() {
         failOnWarning(/^qrc:\/qt\/qml\/App\//)
         stored.setValue("uri", "")
@@ -80,9 +73,6 @@ TestCase {
         return page
     }
 
-    // The visible items under item whose right edge lies past column's,
-    // named by objectName, text or type; a Text's edge is its painted
-    // text's when wider
     function pastTheEdge(item, column, out) {
         for (let i = 0; i < item.children.length; ++i) {
             const child = item.children[i]
@@ -180,7 +170,6 @@ TestCase {
         compare(find(page, "formPreview").text, "= 80 kPa")
         b.text = "abc"
         compare(find(page, "formPreview").text, "abc is not a number", "the typed text is named")
-        // A value typed with the locale's decimal point reads, whichever it is
         b.text = "100" + Qt.locale().decimalPoint + "5"
         verify(find(page, "formPreview").text.indexOf("= 79") === 0, find(page, "formPreview").text)
         verify(find(page, "formPreview").text.indexOf("not a number") < 0)
@@ -210,13 +199,11 @@ TestCase {
         verify(!find(page, "formInsertPanel").visible, "the list closes")
         verify(field.activeFocus, "the field keeps the focus")
         verify(row.Accessible.name.indexOf("(obd2.baro)") >= 0, "a row is named: " + row.Accessible.name)
-        // Escape closes the list and gives the field the focus back
         press(page, "formInsert")
         tryVerify(() => filter.activeFocus, 2000, "the filter takes the focus")
         keyClick(Qt.Key_Escape)
         verify(!find(page, "formInsertPanel").visible, "Escape closes the list")
         tryVerify(() => field.activeFocus, 2000, "the field has the focus")
-        // A text signal has no number to compute with: dimmed, with its reason
         page.ownPart.clearForm()
         press(page, "formKind_text")
         typeSignal(page, "Label", "D200")
@@ -230,14 +217,12 @@ TestCase {
             2000, "the text signal's row")
         verify(!find(page, "formInsertRow_0").enabled, "a text signal can't be read")
         verify(find(page, "formInsertRow_0").contentItem.text.indexOf("no number") >= 0)
-        // obd2's computed Boost is listed, dimmed, with core's reason: it has no name to read
         filter.text = "boost"
         tryVerify(() => findChild(page, "formInsertRow_0") !== null
             && findChild(page, "formInsertRow_0").contentItem.text.toLowerCase().indexOf("boost") >= 0,
             2000, "obd2's Boost is listed")
         verify(!find(page, "formInsertRow_0").enabled)
         verify(find(page, "formInsertRow_0").contentItem.text.indexOf("no name") >= 0)
-        // A chip puts a call's start at the cursor
         const field2 = find(page, "formExpr")
         field2.text = ""
         press(page, "formChip_max")
@@ -325,8 +310,6 @@ TestCase {
         press(page, "formSave")
         verify(find(page, "formProblem").text !== "")
         compare(page.ownSignals[0].expr, "obd2.rpm * 2", "nothing was written")
-        // And the edited signal isn't offered to itself: the list says none, and
-        // another signal is there for a filter that matches it
         press(page, "formInsert")
         find(page, "formInsertFilter").text = "double"
         const list = find(page, "formInsertList")
@@ -356,7 +339,6 @@ TestCase {
         verify(find(page, "formDemoHint").visible, "a file that extends obd2, whatever is typed")
     }
 
-    // A name obd2 has is replaced by this signal, and the form says so first
     function test_aNameObd2HasSaysThisOneReplacesIt() {
         const page = ownForm()
         typeComputed(page, "Boost", "obd2.map - obd2.baro")
@@ -383,8 +365,6 @@ TestCase {
         verify(!find(page, "formReplaces").visible, "the vehicle's own Boost is not obd2's")
     }
 
-    // With obd2 unpicked the vehicle reads none of obd2's signals: the note
-    // says the name is replaced, never that the vehicle reads both
     function test_theReplacesNoteWithObd2UnpickedNeverSaysBothAreRead() {
         const page = ownForm()
         page.saveVehicles(VehicleBook.setPicks(page.vehicles, []))
@@ -396,9 +376,6 @@ TestCase {
         verify(note.text.indexOf("replaces it by name") >= 0, note.text)
     }
 
-    // The computed form at the narrowest phone: nothing past the column's
-    // edge with three inputs, their test values, the Insert list open and
-    // a refusal showing, and every control a touch's height
     function test_theComputedFormFitsAPhonesWidth() {
         Theme.compact = true
         const page = createPage()
@@ -425,10 +402,6 @@ TestCase {
         compare(pastTheEdge(form, column, []).join("; "), "", "nothing past the edge with a refusal")
     }
 
-    // The session's values fill the test values: each signal's own value, in
-    // the decoded unit though the model shows the chosen system's. The demo's
-    // key-on phase holds its values still, so a row read beside the fill is
-    // the fill's value
     Instantiator {
         id: sessionRows
         model: Bridge.signalModel
@@ -468,7 +441,6 @@ TestCase {
                    leaves[i].ref + " is " + decoded + " decoded, field " + find(page, "formTest_" + i).text)
         }
         verify(find(page, "formPreview").text.indexOf("= ") === 0, find(page, "formPreview").text)
-        // A signal the car doesn't send has no value: its field stays empty
         tryVerify(() => Bridge.signalModel.hiddenCount > 0, 10000, "the demo car lacks some PIDs")
         const hidden = Bridge.signalModel.hiddenSignals().map(h => h.name)
         const none = page.ownFormPart.computedPart.editor.names().find(r => r.usable && r.ref.startsWith("obd2.")

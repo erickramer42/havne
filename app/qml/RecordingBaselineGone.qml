@@ -1,13 +1,9 @@
-// File/layer: app/qml/RecordingBaselineGone.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.recordings*, QmlTest.phone* (test_qml)
 
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
 pragma ComponentBehavior: Bound
-
-// The note that a vehicle's baseline recording is gone, with Clear it, a part of RecordingsPage
 
 RowLayout {
     id: root

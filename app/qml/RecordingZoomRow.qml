@@ -1,8 +1,3 @@
-// File/layer: app/qml/RecordingZoomRow.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.recordings*, QmlTest.phone* (test_qml)
-// Zoom, the cursor's time, the span line and the frame test: one part of
-// RecordingsPage, which holds the state; on the pinned form it leads the shown
-// view's list
 
 import QtQuick
 import QtQuick.Controls
@@ -30,15 +25,10 @@ ColumnLayout {
         color: Theme.textDim
         font.pixelSize: Theme.fontCaption
     }
-    // Zoom, and where the cursor is
-    // Compact on a phone: at their desktop widths the buttons, Frame
-    // test among them, outgrow its width
     RowLayout {
         visible: root.host.recording.state === RecordingView.Open
         Layout.fillWidth: true
         spacing: 6
-        // Maximized, the views' switch leads the row, so either view
-        // leads back to the other
         RowLayout {
             id: zoomSwitchSlot
             visible: root.host.chartMaximized && root.host.recording.hasFrames && root.host.switchInZoomRow
@@ -75,8 +65,6 @@ ColumnLayout {
             Layout.maximumWidth: 120
             onClicked: root.host.frameTestPart.startFrameTest()
         }
-        // On a phone the hint wraps onto two caption lines where the
-        // row leaves it little width, instead of eliding to "Tap for …"
         Label {
             textFormat: Text.PlainText
             objectName: "cursorTime"
@@ -110,7 +98,6 @@ ColumnLayout {
         }
     }
 
-    // The span line, under the zoom row on a phone
     RowLayout {
         id: spanRowPhone
         visible: root.host.phoneShape && root.host.spanLineUp

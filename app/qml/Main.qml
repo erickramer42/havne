@@ -1,6 +1,3 @@
-// File/layer: app/qml/Main.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.phone*, QmlTest.linkhealth, QmlTest.driveview{,_sheet,_platform}, QmlTest.alerts (test_qml);
-//          BENCH, Manual smoke
 
 import QtCore
 import QtQuick
@@ -11,13 +8,6 @@ pragma ComponentBehavior: Bound
 
 ApplicationWindow {
     id: root
-    // A phone's window fills the screen, and follows it when the phone
-    // turns: a size short of the screen leaves bands at the right and the
-    // bottom. A desktop's
-    // opens at 1280 x 800, or less so it fits the screen (a 1080p laptop
-    // at 150 % scaling has 1280 x 720, the taskbar included), and keeps
-    // it: Component.onCompleted ends the binding, which would resize the
-    // window on another monitor
     width: Theme.mobile ? Screen.desktopAvailableWidth
                         : Math.min(1280, Screen.desktopAvailableWidth - 16)
     height: Theme.mobile ? Screen.desktopAvailableHeight
@@ -47,9 +37,6 @@ ApplicationWindow {
         diagnosticsView.recoverOpen(ecu)
     }
 
-    // Every role the Basic style reads, so stock controls (CheckBox,
-    // TextField, ScrollBar) draw from Theme whatever the OS color
-    // scheme is
     palette.window: Theme.bg
     palette.windowText: Theme.text
     palette.base: Theme.elevated
@@ -74,32 +61,16 @@ ApplicationWindow {
     palette.disabled.text: Theme.textDim
     palette.disabled.buttonText: Theme.textDim
 
-    // A phone keeps its tab bar upright and on its side: the form follows
-    // the platform (ADR-0057), not a width that a turn would cross.
-    // testMobile stands in for Theme.mobile in a test. A tablet (a short
-    // side of 600 dp or more) and a desktop go by the layout's width
     property bool testMobile: false
-    // The short side is the window's own dp, not the layout's: a phone
-    // zoomed out is still a phone
     readonly property bool phoneForm: (Theme.mobile || testMobile)
                                       && Math.min(root.width, root.height) < 600
-    // The layout width, after the zoom
     readonly property bool isCompact: phoneForm || zoomRoot.width < 720
-    // A phone on its side, or a window as short (the bars' insets apart)
     readonly property bool isShort: zoomRoot.height - zoomRoot.insetTop - zoomRoot.insetBottom < 480
     Binding { target: Theme; property: "dense"; value: root.isCompact || root.isShort }
     Binding { target: Theme; property: "shortLayout"; value: root.isShort }
     Binding { target: Theme; property: "compact"; value: root.isCompact }
 
-    // The system's bars over the window, per side: Qt's safe area, or a
-    // test's stand-in where larger (a test can't set SafeArea). The
-    // header and the tab bar paint theirs in their own color.
-    // The window's own safe area (an item's SafeArea reads its own overlap)
-    // testWindowSafe stands in for it where larger (a test's window has no
-    // bars), so zoomRoot's reach over them can be pinned
     property var testWindowSafe: ({ left: 0, top: 0, right: 0, bottom: 0 })
-    // The insets in the layout's units, and the Dash page, for the header
-    // and the tab bar
     readonly property real insetTop: zoomRoot.insetTop
     readonly property real insetBottom: zoomRoot.insetBottom
     readonly property DashboardPage dashboardItem: dashboardView
@@ -118,12 +89,9 @@ ApplicationWindow {
     }
     readonly property int currentPage: stack.currentIndex
 
-    // The drive view (ADR-0059) is the Dash page's state; the bars here
-    // follow it, and in the view they slide in over the gauges
     readonly property bool driving: dashboardView.drivePart.driving
     readonly property real barsShown: dashboardView.drivePart.barsShown
 
-    // Page indices, in the order of the sidebar and the stack
     readonly property int homePage: 0
     readonly property int dashboardPage: 1
     readonly property int livePage: 2
@@ -132,7 +100,6 @@ ApplicationWindow {
     readonly property int recordingsPage: 5
     readonly property int settingsPage: 6
 
-    // The tab bar's pages, in its order
     readonly property var tabs: [
         { label: qsTr("Dash"), page: dashboardPage },
         { label: qsTr("Live"), page: livePage },
@@ -142,18 +109,13 @@ ApplicationWindow {
     ]
 
     function gotoPage(index) { stack.currentIndex = index }
-    // The tab bar lists no Home: a phone opens on Dash, and a window
-    // narrowed past the sidebar's width leaves Home for it
     function leaveHomeForTheTabs() {
         if (isCompact && stack.currentIndex === 0)
             gotoPage(dashboardPage)
     }
     onIsCompactChanged: leaveHomeForTheTabs()
-    // The page the one shown was reached from, for Back
     property int cameFrom: -1
     property int lastPage: 0
-    // Where Settings was reached from while the Log, opened from it, is up:
-    // the Log's way back must not make the Log what Settings goes back to
     property int cameFromBeforeLog: -1
     onCurrentPageChanged: {
         const backFromLog = lastPage === logPage && currentPage === settingsPage
@@ -162,15 +124,11 @@ ApplicationWindow {
             cameFromBeforeLog = cameFrom
         cameFrom = backFromLog ? cameFromBeforeLog : lastPage
         lastPage = currentPage
-        // Settings' Back leaving for the page that sent it survives a trip
-        // to the Log (Show log beside a refusal), and nothing else
         if (settingsView && currentPage !== logPage && currentPage !== settingsPage)
             settingsView.backLeaves = false
-        // A hidden page can keep the key focus, and then Back reaches nothing
         if (Theme.mobile || testMobile)
             zoomRoot.forceActiveFocus()
     }
-    // Back out of Settings to the page that sent the user (Other address...)
     function leaveSettings() {
         const to = cameFrom
         settingsView.backLeaves = false
@@ -178,9 +136,6 @@ ApplicationWindow {
         if (to >= 0)
             gotoPage(to)
     }
-    // The consent screen (ADR-0066): a connect waiting for the user's word,
-    // else a plugin Settings' Review... asked for. The bridge's map is copied
-    // once into plain JS, so the screen's bindings don't read it again
     property var reviewScreen: ({})
     property string reviewSha: ""
     readonly property var consentScreen: Bridge.consent.waiting
@@ -195,8 +150,6 @@ ApplicationWindow {
             review: true,
             reading: Bridge.consent.records.some(r => r.fingerprint === screen.fingerprint) })
     }
-    // Allow or Decline (also Back and Escape). A review's Decline only
-    // closes it; a connect's gives the bridge the answer
     function consentAnswer(allow) {
         if (Bridge.consent.waiting) {
             Bridge.consent.answer(allow)
@@ -207,7 +160,6 @@ ApplicationWindow {
         reviewScreen = ({})
         reviewSha = ""
     }
-    // A connect that asks takes the screen from a review
     Connections {
         target: Bridge.consent
         function onAskChanged() {
@@ -218,8 +170,6 @@ ApplicationWindow {
         }
     }
 
-    // Android's Back: true when it did something here. False leaves it to the
-    // system, which goes to the launcher and keeps the session
     function goBack() {
         if (consentOpen) {
             consentAnswer(false)
@@ -243,56 +193,39 @@ ApplicationWindow {
         }
         return false
     }
-    // A page shown again, or a control that hid, leaves no item with the key
-    // focus and Back would never arrive. A window losing the front loses it
-    // too, and a field gets it back only if nothing took it meanwhile
     onActiveFocusItemChanged: {
         const f = activeFocusItem
         if (active && (Theme.mobile || testMobile)
                 && (f === null || f === contentItem || f.parent === null))
             zoomRoot.forceActiveFocus()
     }
-    // Connect... from any page: Settings, with what to connect to open
     function openConnect() {
         settingsView.showAdapters()
         gotoPage(settingsPage)
     }
-    // A connect list on screen: the ports, interfaces and Bluetooth adapters
-    // read again, Bluetooth's without asking for its permission
     function listAdapters() {
         settingsView.refreshDevices()
         Bluetooth.refresh(false)
     }
-    // Settings' Log row and Show log beside a failed connect: the Log at its
-    // newest line; Back returns to the page that asked
     function openLog() {
         logView.showActivityEnd()
         gotoPage(logPage)
     }
-    // The Log's back arrow goes where Back goes, and to Dash from no tab
     readonly property var logBackTab: tabs.find(t => t.page === cameFrom) ?? tabs[0]
     function logBack() {
         if (logBackTab.page !== cameFrom || !goBack())
             gotoPage(dashboardPage)
     }
-    // A gauge's Alert: Settings' alert editor on the new condition, or the
-    // cell's note says why not; a draft opened takes an earlier refusal away
     function openAlertDraft(condition) {
         const why = settingsView.openAlertDraft(condition)
         dashboardView.alertNote = why
         if (why === "")
             gotoPage(settingsPage)
     }
-    // A connect list's "Other address..." (Dash's, Home's): Back returns to
-    // that page, not to Settings' list
     function openConnectFromDash() {
         openConnect()
         settingsView.backLeaves = true
     }
-    // A recording's Replay connects it in one tap: the address goes through
-    // Settings' field, as a typed one would, and the result picks the page:
-    // Live once it connects, Settings' Connection page with the field's
-    // error when the core refuses it (the folder gone, the adapter held)
     property string replayPending: ""
     function replayRecording(uri) {
         settingsView.pickRecording(uri)
@@ -302,8 +235,6 @@ ApplicationWindow {
     Connections {
         target: Bridge
         function onConnectResult(uri, error) {
-            // A connect that worked on Connection, reached by Other address...,
-            // returns to the page that sent it, where the gauges are
             if (error === "" && root.currentPage === root.settingsPage && settingsView.backLeaves
                     && uri !== root.replayPending) {
                 root.leaveSettings()
@@ -317,33 +248,23 @@ ApplicationWindow {
                 return
             }
             root.gotoPage(root.settingsPage)
-            // Back from the refusal returns to Recordings, as from Other address
             settingsView.backLeaves = true
         }
     }
-    // A log's time as m:ss, or h:mm:ss past an hour; 0:00 for a value
-    // that isn't a time
     function logTimeText(ms) {
         const s = Number.isFinite(ms) ? Math.max(0, Math.floor(ms / 1000)) : 0
         const two = n => (n < 10 ? "0" : "") + n
         return s >= 3600 ? Math.floor(s / 3600) + ":" + two(Math.floor(s / 60) % 60) + ":" + two(s % 60)
                          : Math.floor(s / 60) + ":" + two(s % 60)
     }
-    // The header's readout of a running log: its time, then its size from
-    // 0.1 MB on (under that the size reads 0.0 and says nothing), beside
-    // the time on one line or under it
     readonly property int logSizeShownBytes: 104858
     readonly property bool logReadoutOneLine: headerBar.row.width >= 560
-    // The header's short state word: "Connected" ("Replaying" for a
-    // replay) where the other pages' short label says "Live", which is a tab's name
     function shortStatusWord(state) {
         if (state !== "ok")
             return Theme.linkShortLabel(state)
         return Bridge.currentUri.toLowerCase().startsWith("replay://") ? qsTr("Replaying")
                                                                        : qsTr("Connected")
     }
-    // From 720 px of header the readout says what the time is, and Mark
-    // stands beside Stop log
     readonly property bool headerHasRoom: headerBar.row.width >= 720
     function logReadoutText(ms, bytes, oneLine) {
         const time = logTimeText(ms)
@@ -352,13 +273,9 @@ ApplicationWindow {
             return time
         return oneLine ? qsTr("%1 · %2").arg(time).arg(size) : time + "\n" + size
     }
-    // The log's size from 0.1 MB on, "" under it; the drive view's line too
     function logSizeText(bytes) {
         return bytes >= logSizeShownBytes ? qsTr("%1 MB").arg((bytes / (1024 * 1024)).toFixed(1)) : ""
     }
-    // After Stop log the log opens in the viewer (ADR-0056); a
-    // log the session's end or a failed write closed leaves the page as
-    // it is, since the driver may be reading Live
     Connections {
         target: Bridge
         function onLogStopped(folder, byUser) {
@@ -369,14 +286,10 @@ ApplicationWindow {
         }
     }
 
-    // Zoom (Theme.zoom), units (Bridge.unitSystem) and developer mode
-    // (Theme.developerMode), kept between runs
     Settings {
         id: uiSettings
         category: "ui"
         property real zoom: 1.0
-        // Imperial until changed (ADR-0022); the
-        // bridge and recordings stay in core's decoded, metric units
         property int unitSystem: 1
         property bool developerMode: false
         property int minSweepMs: 0
@@ -384,7 +297,6 @@ ApplicationWindow {
     property bool zoomRestored: false
     Component.onCompleted: {
         if (!Theme.mobile) {
-            // The same size, as a value: the bindings above end
             width = width
             height = height
         }
@@ -413,14 +325,10 @@ ApplicationWindow {
                 displayTimer.restart()
         }
     }
-    // Ctrl + is Ctrl Shift = on most layouts, so Ctrl = counts too
     Shortcut { sequences: [StandardKey.ZoomIn, "Ctrl+="]; onActivated: Theme.stepZoom(1) }
     Shortcut { sequences: [StandardKey.ZoomOut]; onActivated: Theme.stepZoom(-1) }
     Shortcut { sequence: "Ctrl+0"; onActivated: Theme.zoom = 1 }
 
-    // A phone in developer mode logs its display's form and
-    // orientation when either changes; sizes, scale and insets stay out
-    // (a shared log or report would narrow the device)
     function orientationName(o) {
         return o === Qt.PortraitOrientation ? "portrait"
              : o === Qt.LandscapeOrientation ? "landscape"
@@ -436,8 +344,6 @@ ApplicationWindow {
         onTriggered: Bridge.logEvent(root.displayLine)
     }
 
-    // Over a bar in the drive view: a press restarts its hide delay and goes on
-    // to what's under it
     component BarTouch: MouseArea {
         enabled: root.driving
         onPressed: mouse => {
@@ -446,31 +352,16 @@ ApplicationWindow {
         }
     }
 
-    // The whole UI, laid out at the window's size divided by the zoom and
-    // scaled by it, so pages reflow as if the window were that size.
-    // Shapes and text are vector-drawn, so they stay sharp at any zoom.
-    // It keeps out of the insets' sides; at the top and the bottom the
-    // header and the tab bar reach the window's edge and pad their insets
-    // in their own color (Android can draw the window under its status
-    // and navigation bars, edge to edge; elsewhere the insets are 0).
     Item {
         id: zoomRoot
         objectName: "zoomRoot"
         readonly property var safe: root.insets
-        // The back key, from anything that holds the focus in here; the
-        // window's focus is kept on this item when nothing else holds it
         focus: true
         Keys.onBackPressed: event => {
-            // A held key repeats, and one press is one Back
             event.accepted = event.isAutoRepeat || root.goBack()
         }
-        // The top and bottom insets in the layout's units
         readonly property real insetTop: safe.top / Theme.zoom
         readonly property real insetBottom: safe.bottom / Theme.zoom
-        // ApplicationWindow's content item already lies inside Qt's safe
-        // area, so this item reaches back out over the top and bottom
-        // bars (the header and the tab bar paint them) and takes no side
-        // inset a second time
         readonly property var qtSafe: root.windowSafe
         x: 0
         y: -qtSafe.top
@@ -482,12 +373,8 @@ ApplicationWindow {
         ColumnLayout {
             anchors.fill: parent
             spacing: 0
-            // The consent screen holds the focus and the presses
             enabled: !root.consentOpen
 
-            // The bar's place in the column: the drive view gives it to the
-            // page and never shows the bar (its controls rise from the
-            // bottom in the page's sheet)
             Item {
                 Layout.fillWidth: true
                 Layout.preferredHeight: root.driving ? 0 : headerBar.height
@@ -498,8 +385,6 @@ ApplicationWindow {
                 }
             }
 
-            // The highest alert ON, on every page under the header; the
-            // drive view shows its own over the gauges
             AlertBand {
                 id: alertBand
                 objectName: "alertBand"
@@ -547,7 +432,6 @@ ApplicationWindow {
                 Layout.fillHeight: true
                 spacing: 0
 
-                // Sidebar (>= 720px): one full-height panel
                 Rectangle {
                     visible: !root.isCompact && !root.driving
                     Layout.fillHeight: true
@@ -610,8 +494,6 @@ ApplicationWindow {
                     Item {
                     id: dashFrame
                     objectName: "dashFrame"
-                    // The desktop's edit mode in the phone form (B1): the page
-                    // is the phone's width, centered, with its edge drawn
                     Rectangle {
                         objectName: "dashFrameEdge"
                         visible: dashboardView.phoneEdit
@@ -629,7 +511,6 @@ ApplicationWindow {
                         anchors.horizontalCenter: parent.horizontalCenter
                         width: phoneEdit ? phoneFrameWidth : dashFrame.width
                         height: dashFrame.height
-                        // The gauges join the session's default pick
                         Binding {
                             target: Bridge
                             property: "pickGauges"
@@ -665,7 +546,6 @@ ApplicationWindow {
                     DiagnosticsPage {
                         id: diagnosticsView
                         objectName: "diagnosticsPage"
-                        // The report names the picked vehicle's baseline
                         vehicles: settingsView.vehicles
                         onConnectRequested: root.openConnect()
                     }
@@ -679,7 +559,6 @@ ApplicationWindow {
                     RecordingsPage {
                         id: recordingsView
                         objectName: "recordingsPage"
-                        // A vehicle's baseline: Settings keeps the vehicles
                         vehicles: settingsView.vehicles
                         onReplayRequested: uri => root.replayRecording(uri)
                         onVehiclesEdited: doc => settingsView.saveVehicles(doc)
@@ -695,16 +574,10 @@ ApplicationWindow {
                 }
             }
 
-            // A phone's tab bar: targets a touch's size at its top (each tab
-            // keeps its own height), then a gap and the system's bottom
-            // inset, all in the bar's color, so a tap low on a tab never
-            // reaches Back or Home beside it
             MainTabBar {
                 id: tabSlot
                 host: root
             }
-            // With no tab bar (the sidebar's width), the pages keep off
-            // the bottom inset
             Item {
                 visible: !root.isCompact
                 Layout.fillWidth: true
@@ -712,7 +585,6 @@ ApplicationWindow {
             }
         }
 
-        // A card over a wide window, a page over a phone's
         ConsentDialog {
             objectName: "consentDialog"
             anchors.fill: parent
@@ -735,22 +607,18 @@ ApplicationWindow {
         }
     }
 
-    // The phone's screen stays on by ADR-0059's rule, on the
-    // phone form and in the drive view, which a tablet has too
     KeepAwake {
         mobile: root.phoneForm || root.driving
         connected: Bridge.connected
         dashShown: root.currentPage === root.dashboardPage
     }
 
-    // The zoom level, for a moment after it changes
     Rectangle {
         id: zoomBadge
         objectName: "zoomBadge"
         function show() { opacity = 1; zoomBadgeTimer.restart() }
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
-        // The content item lies inside the system's bars already
         anchors.bottomMargin: 24
         width: zoomBadgeLabel.implicitWidth + 32
         height: 36
@@ -770,12 +638,6 @@ ApplicationWindow {
         Timer { id: zoomBadgeTimer; interval: 1200; onTriggered: zoomBadge.opacity = 0 }
     }
 
-    // Developer mode: the window's drawn frames per second, read in
-    // the header (frameRate). Qt draws only when something changed, so an
-    // idle page reads 0 (the readout's own change is a frame at most each
-    // second) and a chart being panned or pinched reads its rate: the
-    // phone run's measure of the charts and the gauges. frameSwapped
-    // comes from the render thread, queued to this one.
     property int framesThisSecond: 0
     property int framesPerSecond: 0
     Connections {

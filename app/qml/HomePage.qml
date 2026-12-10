@@ -1,5 +1,3 @@
-// File/layer: app/qml/HomePage.qml | Qt6 Quick + Shapes, UI layer
-// Testing: QML: QmlTest.home, QmlTest.gauges, QmlTest.linkhealth, QmlTest.phone* (test_qml); Manual smoke
 
 import QtQuick
 import QtQuick.Controls
@@ -8,23 +6,16 @@ import QtQuick.Shapes
 
 pragma ComponentBehavior: Bound
 
-// The desktop's first page: with no session, what can be connected to
-// (the connect list Dash shows on a phone); with one, the session's card.
-// Settings owns connecting; Main hands it the chosen address
 Rectangle {
     id: home
     color: Theme.bg
 
-    // Settings' connectUris, vehicleUri and connectAdapters
     property var recents: []
     property string vehicleUri: ""
     property var adapters: []
-    // Settings' connectProfileWords and profileNames
     property var profileWords: ({})
     property var profileNames: ({})
-    // The tapped row, until the recent list changes
     property string tapped: ""
-    // False holds the logo still; tests set its rpm
     property bool animated: true
     onRecentsChanged: tapped = ""
     onVehicleUriChanged: tapped = ""
@@ -35,7 +26,6 @@ Rectangle {
     signal listShown()
     signal dashboardRequested()
 
-    // When the session on the card started, as Home saw it connect
     property var connectedAt: null
     Connections {
         target: Bridge
@@ -43,13 +33,10 @@ Rectangle {
     }
     Component.onCompleted: if (Bridge.connected) connectedAt = new Date()
 
-    // The address's profile as written, "" with none
     function profileKey(uri) {
         const found = /[?&]profile=([^&]+)/.exec(uri)
         return found ? SessionLabel.decoded(found[1]) : ""
     }
-    // The address's profile in words: profile=, a plugin's by its name,
-    // or the default
     function profileOf(uri) {
         const found = /[?&]profile=([^&]+)/.exec(uri)
         if (!found)
@@ -59,8 +46,6 @@ Rectangle {
         return plugin !== undefined ? plugin : name
     }
 
-    // Scrolls when the page is shorter than the column: a window on its
-    // side, or a long list of adapters
     Flickable {
         id: flick
         objectName: "homeFlick"
@@ -83,8 +68,6 @@ Rectangle {
                 Layout.fillWidth: true
                 spacing: 16
 
-                // Logo block: animated tachometer mark, 0..8 x1000 r/min, red
-                // from 6.5. No numerals or readout; at this size they'd crowd it.
                 Rectangle {
                     id: logo
                     objectName: "homeLogo"
@@ -103,12 +86,9 @@ Rectangle {
                                                     : Theme.success
                     readonly property real idle: 800
                     property real rpm: idle
-                    // Where the needle is headed; the spring below takes it there
                     property real target: idle
                     onTargetChanged: rpm = target
 
-                    // Hidden pages stay alive in the StackLayout, so it runs only
-                    // while Home is on screen and the app is in front
                     // qmllint disable missing-property
                     property bool appActive: Qt.application.state === Qt.ApplicationActive
                     // qmllint enable missing-property
@@ -129,11 +109,8 @@ Rectangle {
                         }
                     }
 
-                    // Degrees; 0 = 3 o'clock, clockwise, as GaugeArc takes them
                     function angleOf(v) { return 135 + v / maxRpm * 270 }
 
-                    // Once, the first time Home shows: up to the redline and
-                    // back, as a cluster does at ignition
                     SequentialAnimation {
                         id: sweep
                         NumberAnimation {
@@ -147,9 +124,6 @@ Rectangle {
                         }
                     }
 
-                    // The revs rise stiffly and fall off softly, so a blip
-                    // overshoots a little, and the fall dips under idle before
-                    // idle control catches it
                     Behavior on rpm {
                         enabled: logo.live && !logo.sweeping
                         SpringAnimation {
@@ -159,7 +133,6 @@ Rectangle {
                         }
                     }
 
-                    // A blip every few seconds, mostly small, now and then into the red
                     Timer {
                         id: blip
                         objectName: "logoBlip"
@@ -176,13 +149,11 @@ Rectangle {
                             interval = 2500 + Math.random() * 4000
                         }
                     }
-                    // The throttle closes
                     Timer {
                         id: release
                         onTriggered: logo.target = logo.idle
                     }
 
-                    // Face, lit from above
                     Shape {
                         anchors.fill: parent
                         preferredRendererType: Shape.CurveRenderer
@@ -204,8 +175,6 @@ Rectangle {
                         }
                     }
 
-                    // Redline wash behind the red ticks, brighter while the
-                    // needle is in it; lit ring from 0 to the needle on its track
                     Shape {
                         anchors.fill: parent
                         preferredRendererType: Shape.CurveRenderer
@@ -231,7 +200,6 @@ Rectangle {
                         }
                     }
 
-                    // Ticks every 500 r/min, full-size items rotated about the center
                     Repeater {
                         model: 17
                         delegate: Item {
@@ -264,7 +232,6 @@ Rectangle {
                         color: Theme.textDim
                     }
 
-                    // Needle, drawn pointing at 3 o'clock
                     Shape {
                         width: logo.width; height: logo.height
                         rotation: logo.angleOf(logo.rpm)
@@ -285,7 +252,6 @@ Rectangle {
                         }
                     }
 
-                    // Hub cap
                     Rectangle {
                         anchors.centerIn: parent
                         width: 9; height: width; radius: width / 2
@@ -335,7 +301,6 @@ Rectangle {
                 onShown: home.listShown()
             }
 
-            // The session: its state, address, profile, vehicle and start
             Rectangle {
                 objectName: "homeSession"
                 visible: Bridge.connected

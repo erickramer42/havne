@@ -1,16 +1,8 @@
-// File/layer: app/qml/DashPageStrip.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.dashboard{,_pages,_panel}, QmlTest.dashedit (test_qml)
 
 import QtQuick
 
 pragma ComponentBehavior: Bound
 
-// The desktop Dashboard's pages as tabs on the panel's upper edge
-// (ADR-0057). The shown tab is
-// the open sheet: its fill and edge run down over the panel's top
-// hairline, so tab and panel read as one. In edit mode a "+" tab ends the
-// row and adds a page. A row wider than the strip scrolls sideways, by
-// the wheel too, and follows the shown tab; there is no second row.
 Item {
     id: strip
     objectName: "dashPageStrip"
@@ -25,14 +17,12 @@ Item {
     signal addRequested()
     signal renamed(int index, string name)
 
-    // The tab being renamed in place (a double click in edit mode), -1 for none
     property int renaming: -1
     onEditingChanged: {
         if (!editing)
             renaming = -1
     }
 
-    // The touch size where Theme.compact asks for it (qml.md's density rule)
     readonly property real tabHeight: Math.max(36, Theme.touchTarget)
     implicitHeight: tabHeight
 
@@ -53,7 +43,6 @@ Item {
         if (t)
             t.forceActiveFocus()
     }
-    // Scrolls the row just far enough to show tab i whole
     function ensureVisible(i) {
         const t = tab(i)
         if (!t || view.width <= 0)
@@ -70,8 +59,6 @@ Item {
         slide.to = x
         slide.restart()
     }
-    // After the row has laid out the change; the strip's own timer, so a
-    // strip destroyed meanwhile (the form changed) never runs it
     onCurrentChanged: follow.restart()
     onWidthChanged: follow.restart()
     onPagesChanged: follow.restart()
@@ -85,14 +72,12 @@ Item {
         id: view
         objectName: "dashPageStripView"
         anchors { left: parent.left; right: parent.right; top: parent.top }
-        // A hairline past the strip's foot, where the shown tab covers the panel's edge
         height: parent.height + strip.hairlineWidth
         clip: true
         flickableDirection: Flickable.HorizontalFlick
         boundsBehavior: Flickable.StopAtBounds
         contentWidth: row.width
         contentHeight: height
-        // The shown tab's bolder name widens the row after a change
         onContentWidthChanged: follow.restart()
 
         NumberAnimation {
@@ -103,8 +88,6 @@ Item {
             easing.type: Easing.OutCubic
         }
 
-        // The wheel moves the row sideways, either way it turns; in the view,
-        // ahead of the Flickable, which takes a wheel it can't scroll by
         WheelHandler {
             objectName: "dashPageStripWheel"
             target: null
@@ -155,7 +138,6 @@ Item {
                                 selectAll()
                             }
                         }
-                        // Enter or leaving the field keeps the name; Escape drops it
                         onEditingFinished: {
                             if (finished)
                                 return
@@ -170,8 +152,6 @@ Item {
                     }
 
                     background: Item {
-                        // The open sheet: the panel's surface and edge, its foot
-                        // clipped a hairline below the tab, over the panel's top line
                         Item {
                             objectName: "tabSheet"
                             visible: tabButton.checked

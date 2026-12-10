@@ -1,7 +1,3 @@
-// File/layer: app/qml/SettingsAdvanced.qml | Qt6 Quick, UI layer
-// Testing: QML: QmlTest.settings, QmlTest.phone* (test_qml)
-// Developer mode and a log's minimum time between sweeps: one part of
-// SettingsPage, which holds the state
 
 import QtQuick
 import QtQuick.Controls
@@ -15,7 +11,6 @@ ColumnLayout {
     Layout.fillWidth: true
     spacing: Theme.spacing * 2
 
-    // Developer mode (Theme.developerMode); Main.qml stores it
     ThemedCheckBox {
         id: developerBox
         objectName: "developerBox"
@@ -37,8 +32,6 @@ ColumnLayout {
         }
     }
 
-    // The minimum time between sweeps (ADR-0056): a requesting
-    // session's pick and its logs take it at once; Main.qml stores it
     RowLayout {
         Layout.fillWidth: true
         spacing: Theme.spacing
@@ -52,7 +45,6 @@ ColumnLayout {
         PlainComboBox {
             id: minSweepChoice
             objectName: "minSweepChoice"
-            // A touch's height, as Settings' buttons take (SettingsSubpage's touchMin)
             implicitHeight: Math.max(implicitBackgroundHeight + topInset + bottomInset,
                                      implicitContentHeight + topPadding + bottomPadding,
                                      implicitIndicatorHeight + topPadding + bottomPadding, Theme.touchTarget)
