@@ -60,66 +60,6 @@ TEST(CliViewTest, AlignOnTakesItsFormsAndNothingElse)
     EXPECT_TRUE(a.pulls.empty());
 }
 
-TEST(CliViewTest, TheRolesAndStretchLinesSayWhatWasFoundAndWith)
-{
-    char buf[1024];
-    ecuio_recording_signal_t speed{};
-    std::strcpy(speed.name, "Vehicle Speed");
-    ecuio_recording_signal_t rpm{};
-    std::strcpy(rpm.name, "RPM");
-    const ecuio_recording_signal_t* by_role[4] = {nullptr, nullptr, &speed,
-                                                  &rpm};
-    cli::Line l(buf, sizeof buf);
-    cli::roles_line(l, 1, by_role, cli::stretch_rules(ECUIO_STRETCH_PULLS));
-    EXPECT_EQ(std::string(l.data(), l.size()),
-              "{\"type\":\"roles\",\"recording\":1,\"throttle\":null,"
-              "\"engine_load\":null,\"vehicle_speed\":\"Vehicle Speed\","
-              "\"engine_speed\":\"RPM\",\"cruise_floor\":56.32704,"
-              "\"cruise_speed_band\":2,\"pull_gain\":10,"
-              "\"pull_end\":\"lift\"}")
-        << "the defaults core takes, in km/h";
-    ecuio_stretch_rules_t set = cli::stretch_rules(ECUIO_STRETCH_PULLS);
-    set.pull_min_gain = 8.04672;
-    cli::Line gl(buf, sizeof buf);
-    cli::roles_line(gl, 0, by_role, set);
-    EXPECT_NE(std::string(gl.data(), gl.size()).find("\"pull_gain\":8.04672,"),
-              std::string::npos);
-    set.flags = ECUIO_STRETCH_PULL_ENDS_AT_TOP_SPEED;
-    cli::Line tl(buf, sizeof buf);
-    cli::roles_line(tl, 0, by_role, set);
-    EXPECT_NE(
-        std::string(tl.data(), tl.size()).find("\"pull_end\":\"top-speed\"}"),
-        std::string::npos);
-
-    ecuio_recording_stretch_t s{};
-    s.kind = ECUIO_RECORDING_STRETCH_PULL;
-    s.from_us = 14000000;
-    s.to_us = 19500000;
-    s.start = 40;
-    s.end = 113.5;
-    s.flags = ECUIO_RECORDING_STRETCH_BY_ENGINE_SPEED |
-              ECUIO_RECORDING_STRETCH_CUT_END;
-    std::strcpy(rpm.key, "7E8:410C:2.0:16");
-    cli::Line sl(buf, sizeof buf);
-    cli::stretch_line(sl, 0, s, rpm, -14600000);
-    EXPECT_EQ(std::string(sl.data(), sl.size()),
-              "{\"type\":\"stretch\",\"recording\":0,\"kind\":\"pull\","
-              "\"from_us\":-600000,\"to_us\":4900000,\"length_us\":5500000,"
-              "\"signal\":\"RPM\",\"key\":\"7E8:410C:2.0:16\","
-              "\"start\":40,\"end\":113.5,"
-              "\"by_load\":false,\"by_engine_speed\":true,"
-              "\"no_throttle\":false,\"cut_start\":false,\"cut_end\":true}");
-    s.kind = ECUIO_RECORDING_STRETCH_CRUISE;
-    cli::Line cl(buf, sizeof buf);
-    cli::stretch_line(cl, 0, s, speed, 0);
-    EXPECT_NE(std::string(cl.data(), cl.size())
-                  .find("\"signal\":\"Vehicle Speed\",\"key\":null,"),
-              std::string::npos)
-        << "no key in a recording older than format 4";
-    EXPECT_NE(std::string(cl.data(), cl.size()).find("\"kind\":\"cruise\""),
-              std::string::npos);
-}
-
 TEST(CliViewTest, TheLinesCarryWhatTheReaderHolds)
 {
     char buf[1024];

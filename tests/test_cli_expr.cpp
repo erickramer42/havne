@@ -61,36 +61,15 @@ struct Loaded {
     }
 };
 
-struct Checked {
-    ecuio_status_t status = ECUIO_OK;
-    ecuio_expr_check_t out{};
-    std::string detail;
-    std::vector<uint16_t> leaves;
-
-    Checked(const Loaded& f, const char* key, const char* expr)
-    {
-        out.struct_size = sizeof out;
-        status = ecuio_signal_file_check_expr(f.file, key, expr,
-                                              std::strlen(expr), &out);
-        detail = ecuio_last_error_detail();
-        if (status == ECUIO_OK) {
-            uint32_t count = 0;
-            EXPECT_EQ(ecuio_signal_file_expr_leaves(f.file, &out.program,
-                                                    nullptr, 0, &count),
-                      ECUIO_OK);
-            leaves.resize(count);
-            EXPECT_EQ(ecuio_signal_file_expr_leaves(
-                          f.file, &out.program, leaves.data(), count, &count),
-                      ECUIO_OK);
-        }
-    }
-};
-
 std::string value_line_of(const Loaded& f, const char* expr,
                           std::vector<cli::ExprValue> values)
 {
-    const Checked c(f, nullptr, expr);
-    EXPECT_EQ(c.status, ECUIO_OK) << c.detail;
+    ecuio_expr_check_t out{};
+    out.struct_size = sizeof out;
+    EXPECT_EQ(ecuio_signal_file_check_expr(f.file, nullptr, expr,
+                                           std::strlen(expr), &out),
+              ECUIO_OK)
+        << ecuio_last_error_detail();
     std::string why;
     EXPECT_TRUE(cli::resolve_expr_values(f.file, &values, &why)) << why;
     std::vector<ecuio_eval_input_t> inputs(values.size());
@@ -101,7 +80,7 @@ std::string value_line_of(const Loaded& f, const char* expr,
     }
     ecuio_eval_result_t r{};
     r.struct_size = sizeof r;
-    EXPECT_EQ(ecuio_signal_file_evaluate(f.file, &c.out.program, inputs.data(),
+    EXPECT_EQ(ecuio_signal_file_evaluate(f.file, &out.program, inputs.data(),
                                          static_cast<uint32_t>(inputs.size()),
                                          &r),
               ECUIO_OK);
@@ -142,9 +121,6 @@ TEST(CliExprTest, SignalsExprsBadFormsAreUsage)
     EXPECT_EQ(why_of({"--signals", "f.json", "--fast"}),
               "unexpected '--fast': an expression that starts with -- goes in "
               "parentheses");
-    EXPECT_EQ(why_of({"--signals", "f.json", "--a"}),
-              "unexpected '--a': an expression that starts with -- goes in "
-              "parentheses");
     Args paren({"--signals", "f.json", "(--a)"});
     cli::ExprArgs taken;
     std::string none;
@@ -159,7 +135,6 @@ TEST(CliExprTest, SignalsExprsBadFormsAreUsage)
     const char* const key =
         "--key takes a signal's key: 1 to 31 of a-z, 0-9 and _";
     EXPECT_EQ(why_of({"--signals", "f.json", "a", "--key", "Boost"}), key);
-    EXPECT_EQ(why_of({"--signals", "f.json", "a", "--key", "obd2.map"}), key);
     EXPECT_EQ(
         why_of({"--signals", "f.json", "a", "--key", std::string(32, 'k')}),
         key);

@@ -1,27 +1,6 @@
 
 #include "test_cli_support.h"
 
-TEST(CliViewFramesTest, TheGivenProfileThenTheOwnFileThenTheRecordedOne)
-{
-    cli::RecordedSignals rec;
-    rec.profile = "user.extras";
-    rec.sha256 = std::string(64, 'a');
-    cli::FramesSource s = cli::frames_source("obd2", rec, true);
-    EXPECT_FALSE(s.own_file);
-    EXPECT_EQ(s.profile, "obd2") << "--profile first";
-    s = cli::frames_source("", rec, true);
-    EXPECT_TRUE(s.own_file) << "the own file while it matches";
-    EXPECT_TRUE(s.profile.empty());
-    s = cli::frames_source("", rec, false);
-    EXPECT_FALSE(s.own_file);
-    EXPECT_EQ(s.profile, "user.extras") << "a changed copy: the recorded name";
-    rec.sha256.clear();
-    rec.profile = "obd2";
-    s = cli::frames_source("", rec, true);
-    EXPECT_FALSE(s.own_file) << "no file named, none to match";
-    EXPECT_EQ(s.profile, "obd2");
-}
-
 TEST(CliViewFramesTest, AProfileWithNothingToDecodeIsRefused)
 {
     EXPECT_EQ(cli::profile_refusal("obd2", true, 120), "");

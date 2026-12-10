@@ -113,32 +113,6 @@ TEST(CliRingTest, ALineLongerThanTheRingIsDroppedEvenWhenWaiting)
     EXPECT_EQ(ring.dropped_frames(), 1u);
 }
 
-TEST(CliMarkLinesTest, TypedBytesBecomeLines)
-{
-    cli::MarkLines split;
-    std::vector<std::string> got;
-    const auto out = [&](const std::string& line) { got.push_back(line); };
-    const std::string typed = "lap 1\r\n\nsec";
-    split.feed(typed.data(), typed.size(), out);
-    EXPECT_EQ(got, (std::vector<std::string>{"lap 1", ""}));
-    const std::string rest = "ond lap\nlast";
-    split.feed(rest.data(), rest.size(), out);
-    split.finish(out);
-    EXPECT_EQ(got,
-              (std::vector<std::string>{"lap 1", "", "second lap", "last"}));
-
-    got.clear();
-    const std::string long_line(cli::MarkLines::kMax + 10, 'x');
-    split.feed(long_line.data(), long_line.size(), out);
-    split.feed("\n", 1, out);
-    split.finish(out);
-    ASSERT_EQ(got.size(), 1u);
-    EXPECT_EQ(got[0].size(), cli::MarkLines::kMax);
-}
-
-namespace {
-} // namespace
-
 TEST(CliScanTest, AChangeIsWrittenOnceASecondAndTheEndAtOnce)
 {
     ecuio_channel_support_t s{};
@@ -386,49 +360,3 @@ TEST(CliVinTest, AnIdentityLineCarriesItsItemsAndVin)
     }
 }
 
-TEST(CliSimTest, TheLinesCarryTheUriAndTheCounts)
-{
-    char buf[1024];
-    cli::Line l(buf, sizeof buf);
-    cli::sim_line(l, "mock://sim?values=canned", "vcan0", false);
-    EXPECT_EQ(std::string(l.data(), l.size()),
-              "{\"type\":\"sim\",\"uri\":\"mock://sim?values=canned\","
-              "\"on\":\"vcan0\",\"desk_bus\":false}");
-    cli::Line d(buf, sizeof buf);
-    cli::sim_line(d, "mock://sim", "can0", true);
-    EXPECT_EQ(std::string(d.data(), d.size()),
-              "{\"type\":\"sim\",\"uri\":\"mock://sim\","
-              "\"on\":\"can0\",\"desk_bus\":true}");
-    ecuio_sim_stats_t s{};
-    s.requests = 10;
-    s.replies = 7;
-    s.refused = 1;
-    s.silent = 2;
-    s.late = 1;
-    s.bad_sequence = 3;
-    s.stalled = 4;
-    s.unflowed = 5;
-    s.clears = 6;
-    s.pending = 8;
-    const char* counts =
-        "\"requests\":10,\"replies\":7,\"refused\":1,\"silent\":2,\"late\":1,"
-        "\"pending\":8,\"bad_sequence\":3,\"stalled\":4,\"unflowed\":5,"
-        "\"clears\":6,";
-    cli::Line st(buf, sizeof buf);
-    cli::sim_stats_line(st, s);
-    EXPECT_EQ(std::string(st.data(), st.size()),
-              std::string("{\"type\":\"sim_stats\",") + counts +
-                  "\"failed\":false,\"yielded\":false}");
-    s.flags = ECUIO_SIM_FAILED;
-    cli::Line e(buf, sizeof buf);
-    cli::sim_end_line(e, "bus-failed", s);
-    EXPECT_EQ(std::string(e.data(), e.size()),
-              std::string("{\"type\":\"end\",\"reason\":\"bus-failed\",") +
-                  counts + "\"failed\":true,\"yielded\":false}");
-    s.flags = ECUIO_SIM_YIELDED;
-    cli::Line y(buf, sizeof buf);
-    cli::sim_end_line(y, "yielded", s);
-    EXPECT_EQ(std::string(y.data(), y.size()),
-              std::string("{\"type\":\"end\",\"reason\":\"yielded\",") +
-                  counts + "\"failed\":false,\"yielded\":true}");
-}

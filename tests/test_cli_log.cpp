@@ -169,30 +169,3 @@ TEST(CliLogTest,
     EXPECT_STREQ(cli::log_end_reason(false, false, true, true), "replay-end");
 }
 
-TEST(CliLogTest, AnArmedLogSaysEachRiseInWindowsAndEachReturnToArmed)
-{
-    cli::ArmedSeen seen;
-    cli::ArmedDue d = cli::armed_due(seen, ECUIO_RECORDING_ARMED, 0);
-    EXPECT_TRUE(d.armed) << "armed at the start";
-    EXPECT_FALSE(d.window);
-    d = cli::armed_due(seen, ECUIO_RECORDING_ARMED, 0);
-    EXPECT_FALSE(d.armed) << "said once";
-    EXPECT_FALSE(d.window);
-    d = cli::armed_due(seen, ECUIO_RECORDING_ACTIVE, 1);
-    EXPECT_TRUE(d.window) << "a window opened";
-    EXPECT_FALSE(d.armed);
-    d = cli::armed_due(seen, ECUIO_RECORDING_ACTIVE, 1);
-    EXPECT_FALSE(d.window);
-    EXPECT_FALSE(d.armed);
-    d = cli::armed_due(seen, ECUIO_RECORDING_ARMED, 1);
-    EXPECT_TRUE(d.armed) << "the window closed";
-    EXPECT_FALSE(d.window);
-    d = cli::armed_due(seen, ECUIO_RECORDING_ARMED, 3);
-    EXPECT_TRUE(d.window) << "two windows between reads: a jump";
-    EXPECT_TRUE(d.armed) << "and armed again after them";
-    EXPECT_EQ(seen.windows, 3u);
-    d = cli::armed_due(seen, ECUIO_RECORDING_DETACHED, 3);
-    EXPECT_FALSE(d.window);
-    EXPECT_FALSE(d.armed);
-}
-

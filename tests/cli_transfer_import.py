@@ -7,7 +7,7 @@ import sys
 import tempfile
 
 from cli_kit import run_modes
-from cli_transfer_kit import one, partial_left, run, same
+from cli_transfer_kit import one, partial_left, put, run, same
 
 LOGGERS = [
     ("logger-a", 11, 22, 1, None, 1750000,
@@ -51,8 +51,7 @@ def csv_import(cli, fixtures):
                                "such file"):
             raise SystemExit(f"FAIL  a missing map said {error}")
         bad = os.path.join(d, "bad.json")
-        with open(bad, "w", newline="\n") as f:
-            f.write('{"havne_column_map": 1, "shade": "red"}\n')
+        put(bad, '{"havne_column_map": 1, "shade": "red"}\n')
         error = one(run(cli, ["import", "csv", log, rec, "--map", bad], 3),
                     "error")
         if "'shade'" not in error["detail"]:
@@ -84,14 +83,10 @@ def slower_than_its_intervals(cli, rec, d):
                 alone["sizes"][0].get("no_fewer_than_sweep", False) != says):
             raise SystemExit(f"FAIL  --rows {rows}'s estimate {alone}")
         out = os.path.join(d, f"logger-a-{rows}.csv")
-        done = subprocess.run([cli, "export", rec, out, "--format", "csv",
-                               "--rows", rows], capture_output=True,
-                              stdin=subprocess.DEVNULL)
-        lines = [json.loads(l) for l in
-                 done.stdout.decode("utf-8").splitlines()]
-        said = done.stderr.decode("utf-8").replace("\r", "")
+        lines, said = ran(cli, ["export", rec, out, "--format", "csv",
+                                "--rows", rows])
         exported = one(lines, "exported")
-        if done.returncode != 0 or exported["rows"] != alone["sizes"][0]["rows"]:
+        if exported["rows"] != alone["sizes"][0]["rows"]:
             raise SystemExit(f"FAIL  --rows {rows} exported {lines} {said}")
         line = (f"havne-cli: every {rows} ms gives no fewer rows than every "
                 "sweep: the recording is slower than that\n")
@@ -111,7 +106,18 @@ def printed(cli, args, want=0):
     if done.returncode != want:
         raise SystemExit(f"FAIL  {' '.join(args)} exited {done.returncode}, "
                          f"not {want}: {done.stderr.decode()}")
-    return done.stdout, done.stderr.decode("utf-8")
+    return done.stdout, done.stderr.decode("utf-8").replace("\r", "")
+
+def ran(cli, args, want=0):
+    out, err = printed(cli, args, want)
+    return [json.loads(l) for l in out.decode("utf-8").splitlines()], err
+
+def printed_map(cli, name, base, log):
+    want = committed(os.path.join(base, "guessed-map.json"))
+    out, err = printed(cli, ["import", "csv", log, "--print-map"])
+    if out != want or err:
+        raise SystemExit(f"FAIL  {name}'s printed map: {out!r} {err}")
+    return want
 
 def committed(path):
     with open(path, "rb") as f:
@@ -121,15 +127,13 @@ def wide_columns(path):
     with open(path, newline="", encoding="utf-8-sig") as f:
         rows = [r for r in csv.reader(f) if r and not r[0].startswith("#")]
     head = rows[0]
-    return head, {h: [r[i] for r in rows[1:]] for i, h in enumerate(head)}
+    cells = {h: [r[i] for r in rows[1:]] for i, h in enumerate(head)}
+    return head, [c for c in cells.get("Flux counter", []) if c != ""]
 
 def logger_c(cli, fixtures, d):
     base = os.path.join(fixtures, "logger-c")
     log = os.path.join(base, "log.csv")
-    want = committed(os.path.join(base, "guessed-map.json"))
-    out, err = printed(cli, ["import", "csv", log, "--print-map"])
-    if out != want or err:
-        raise SystemExit(f"FAIL  logger-c's printed map: {out!r} {err}")
+    want = printed_map(cli, "logger-c", base, log)
     rec = os.path.join(d, "logger-c")
     lines = run(cli, ["import", "csv", log, rec])
     guessed = one(lines, "guessed")
@@ -154,12 +158,9 @@ def logger_c(cli, fixtures, d):
         raise SystemExit(f"FAIL  logger-c's modes {sorted(set(modes))}")
     for rows, count in [(None, 420), ("300", 401)]:
         out_csv = os.path.join(d, f"logger-c-{rows or 'sweep'}.csv")
-        args = ["export", rec, out_csv, "--format", "csv"]
-        if rows:
-            args += ["--rows", rows]
-        exported = one(run(cli, args), "exported")
-        head, cells = wide_columns(out_csv)
-        flux = [c for c in cells.get("Flux counter", []) if c != ""]
+        exported = one(run(cli, ["export", rec, out_csv, "--format", "csv"] +
+                           (["--rows", rows] if rows else [])), "exported")
+        head, flux = wide_columns(out_csv)
         runs = [v for k, v in enumerate(flux) if k == 0 or flux[k - 1] != v]
         if (exported["signals"] != 14 or "Flux counter" not in head or
                 runs != ["1", "2", "3", "4", "5", "6"] or
@@ -169,25 +170,16 @@ def logger_c(cli, fixtures, d):
     out_csv = os.path.join(d, "logger-c-range.csv")
     exported = one(run(cli, ["export", rec, out_csv, "--format", "csv",
                              "--from", "10", "--to", "20"]), "exported")
-    head, cells = wide_columns(out_csv)
-    flux = [c for c in cells.get("Flux counter", []) if c != ""]
+    flux = wide_columns(out_csv)[1]
     if exported["rows"] != 34 or not flux or set(flux) != {"1"}:
         raise SystemExit(f"FAIL  logger-c's range exported {exported} {flux}")
 
 def logger_d(cli, fixtures, d):
     base = os.path.join(fixtures, "logger-d")
     log = os.path.join(base, "log.csv")
-    want = committed(os.path.join(base, "guessed-map.json"))
-    out, err = printed(cli, ["import", "csv", log, "--print-map"])
-    if out != want or err:
-        raise SystemExit(f"FAIL  logger-d's printed map: {out!r} {err}")
+    printed_map(cli, "logger-d", base, log)
     rec = os.path.join(d, "logger-d")
-    done = subprocess.run([cli, "import", "csv", log, rec],
-                          capture_output=True, stdin=subprocess.DEVNULL)
-    lines = [json.loads(l) for l in done.stdout.decode("utf-8").splitlines()]
-    said = done.stderr.decode("utf-8").replace("\r", "")
-    if done.returncode != 0:
-        raise SystemExit(f"FAIL  logger-d exited {done.returncode}: {said}")
+    lines, said = ran(cli, ["import", "csv", log, rec])
     note = ("2 of the 10 rows read have no time (the first on line 5): the "
             "import leaves such a row out")
     guessed = one(lines, "guessed")
@@ -212,32 +204,24 @@ def logger_d(cli, fixtures, d):
                    "Gizmo state": 8}:
         raise SystemExit(f"FAIL  logger-d's signals {samples}")
     single = os.path.join(d, "single.csv")
-    with open(single, "w", newline="\n") as f:
-        f.write("time (s),A\n0,1\n,2\n1,3\n")
-    done = subprocess.run([cli, "import", "csv", single,
-                           os.path.join(d, "single")],
-                          capture_output=True, stdin=subprocess.DEVNULL)
-    said = done.stderr.decode("utf-8").replace("\r", "")
-    if done.returncode != 0 or said != ("havne-cli: 1 row with no time left "
-                                        "out\n"):
+    put(single, "time (s),A\n0,1\n,2\n1,3\n")
+    said = printed(cli, ["import", "csv", single, os.path.join(d, "single")])[1]
+    if said != "havne-cli: 1 row with no time left out\n":
         raise SystemExit(f"FAIL  one row with no time said {said!r}")
-    done = subprocess.run([cli, "import", "csv",
-                           os.path.join(fixtures, "logger-b", "log.csv"),
-                           os.path.join(d, "logger-b-quiet")],
-                          capture_output=True, stdin=subprocess.DEVNULL)
-    if done.returncode != 0 or done.stderr:
-        raise SystemExit(f"FAIL  a file with every time said {done.stderr!r}")
+    said = printed(cli, ["import", "csv",
+                         os.path.join(fixtures, "logger-b", "log.csv"),
+                         os.path.join(d, "logger-b-quiet")])[1]
+    if said:
+        raise SystemExit(f"FAIL  a file with every time said {said!r}")
     untimed = os.path.join(d, "untimed.csv")
-    with open(untimed, "w", newline="\n") as f:
-        f.write("time (s),A\n,1\n,2\n")
+    put(untimed, "time (s),A\n,1\n,2\n")
     for args in [[], ["--time-unit", "s"]]:
         error = one(run(cli, ["import", "csv", untimed,
                               os.path.join(d, "untimed")] + args, 3), "error")
         if error["detail"] != "no row below the header has a time":
             raise SystemExit(f"FAIL  no time said {error}")
     out, err = printed(cli, ["import", "csv", untimed, "--print-map"], 3)
-    if out or err.replace("\r", "") != ("havne-cli: no row below the header "
-                                        "has a time\n"):
+    if out or err != "havne-cli: no row below the header has a time\n":
         raise SystemExit(f"FAIL  no time printed {out!r} {err!r}")
     if os.path.exists(os.path.join(d, "untimed")):
         raise SystemExit("FAIL  a file with no time left a folder")
@@ -247,10 +231,7 @@ def csv_guess(cli, fixtures):
         for name, values in GUESSED:
             base = os.path.join(fixtures, name)
             log = os.path.join(base, "log.csv")
-            want = committed(os.path.join(base, "guessed-map.json"))
-            out, err = printed(cli, ["import", "csv", log, "--print-map"])
-            if out != want or err:
-                raise SystemExit(f"FAIL  {name}'s printed map: {out!r} {err}")
+            want = printed_map(cli, name, base, log)
             rec = os.path.join(d, name)
             lines = run(cli, ["import", "csv", log, rec])
             if [l["type"] for l in lines] != ["start", "guessed", "imported"]:
@@ -265,8 +246,7 @@ def csv_guess(cli, fixtures):
             if sorted(os.listdir(rec)) != ["events.log", "signals.csv"]:
                 raise SystemExit(f"FAIL  {name} made {os.listdir(rec)}")
         plain = os.path.join(d, "plain.csv")
-        with open(plain, "w", newline="\n") as f:
-            f.write("time,A\n0,1\n1,2\n")
+        put(plain, "time,A\n0,1\n1,2\n")
         rec = os.path.join(d, "plain")
         lines = run(cli, ["import", "csv", plain, rec])
         guessed = one(lines, "guessed")
@@ -290,8 +270,7 @@ def csv_guess(cli, fixtures):
         if (imported["values"], imported["duration_us"]) != (2, 1000000):
             raise SystemExit(f"FAIL  --time-unit imported {imported}")
         fraction = os.path.join(d, "fraction.csv")
-        with open(fraction, "w", newline="\n") as f:
-            f.write("time,A\n0.0,1\n0.5,2\n")
+        put(fraction, "time,A\n0.0,1\n0.5,2\n")
         rec = os.path.join(d, "fraction")
         lines = run(cli, ["import", "csv", fraction, rec], 3)
         if "unit" in one(lines, "guessed")["map"]["time"]:
@@ -309,9 +288,8 @@ def csv_guess(cli, fixtures):
         logger_c(cli, fixtures, d)
         logger_d(cli, fixtures, d)
         zoneless = os.path.join(d, "zoneless.csv")
-        with open(zoneless, "w", newline="\n") as f:
-            f.write("timestamp,A\n2026-11-05T22:03:22.250,1\n"
-                    "2026-11-05T22:03:22.750,2\n")
+        put(zoneless, "timestamp,A\n2026-11-05T22:03:22.250,1\n"
+                      "2026-11-05T22:03:22.750,2\n")
         rec = os.path.join(d, "zoneless")
         error = one(run(cli, ["import", "csv", zoneless, rec, "--time-unit",
                               "ms"], 3), "error")
@@ -322,8 +300,7 @@ def csv_guess(cli, fixtures):
         if "unit" in json.loads(out)["time"] or "--time-unit" in err or "zone" not in err:
             raise SystemExit(f"FAIL  a zoneless time printed {out!r} {err}")
         numbers = os.path.join(d, "numbers.csv")
-        with open(numbers, "w", newline="\n") as f:
-            f.write("1,2\n3,4\n")
+        put(numbers, "1,2\n3,4\n")
         error = one(run(cli, ["import", "csv", numbers,
                               os.path.join(d, "none")], 3), "error")
         if not error["detail"].startswith("no row within the file's first"):
@@ -337,8 +314,7 @@ def csv_guess(cli, fixtures):
           "committed and imported, logger-c's wide export with its sparse "
           "counter, logger-d's rows with no time left out and counted; "
           "a whole-number time read as ms, a fractional one refused; "
-          "a file with no header "
-          "refused")
+          "a file with no header refused")
     return 0
 
 if __name__ == "__main__":

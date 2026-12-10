@@ -1,4 +1,4 @@
-
+import contextlib
 import json
 import os
 import shutil
@@ -8,18 +8,25 @@ import tempfile
 import time
 from pathlib import Path
 
-sys.dont_write_bytecode = True  # no __pycache__ beside the tests
+sys.dont_write_bytecode = True
 import golden  # noqa: E402
 from cli_kit import gave_up, run  # noqa: E402
 
 IGNORED = {"core"}
+IFACE = os.environ.get("ECUIO_VCAN_IF", "vcan0")
 OBDB = ["--name", "Example car", "--url", "https://example.org/obdb/Example-Car",
         "--commit", "0000000"]
 
-def lf_copies(signals, root, names):
-    for name in names:
-        data = (Path(signals) / name).read_bytes().replace(b"\r\n", b"\n")
-        (Path(root) / name).write_bytes(data)
+@contextlib.contextmanager
+def staged(signals, names):
+    with tempfile.TemporaryDirectory(prefix="havne-cli-plugins-") as root:
+        for name in names:
+            data = (Path(signals) / name).read_bytes().replace(b"\r\n", b"\n")
+            (Path(root) / name).write_bytes(data)
+        yield Path(root)
+
+def listing(r):
+    return sorted(p.name for p in r.rglob("*"))
 
 def check_step(name, rows, written, gold, rewrite):
     lines = Path(gold) / "cli" / (name + ".jsonl")
@@ -38,17 +45,14 @@ def check_step(name, rows, written, gold, rewrite):
         if b"\r" in written:
             print(f"FAIL  {name}: the package holds a CR")
             return False
-        kept = package.read_bytes().replace(b"\r\n", b"\n")
-        if written != kept:
+        if written != package.read_bytes().replace(b"\r\n", b"\n"):
             print(f"FAIL  {name}: the package differs from {package} "
                   "(rewrite it from this run with --update)")
             return False
     return True
 
 def golden_run(cli, signals, obdb, gold, rewrite):
-    with tempfile.TemporaryDirectory(prefix="havne-cli-plugins-") as root:
-        r = Path(root)
-        lf_copies(signals, root, ["extras.json", "gauges.json", "modules.json"])
+    with staged(signals, ["extras.json", "gauges.json", "modules.json"]) as r:
         shutil.copyfile(obdb, r / "set.json")
         steps = [
             ("plugins-wrap", ["plugins", "wrap", r / "extras.json",
@@ -92,9 +96,8 @@ def golden_run(cli, signals, obdb, gold, rewrite):
             print(f"ok    rewrote the goldens in {gold}")
             return 0
 
-        code, rows, err = run(cli, ["signals", "import", "obdb",
-                                    r / "set.json", "--plugin",
-                                    "--out", r / "y.json"] + OBDB)
+        code, rows, err = run(cli, ["signals", "import", "obdb", r / "set.json",
+                                    "--plugin", "--out", r / "y.json"] + OBDB)
         written = [row for row in rows if row.get("type") == "written"]
         doc = json.loads((r / "y.json").read_text(encoding="utf-8"))
         if (code != 0 or len(written) != 1 or written[0]["variant"] != "base"
@@ -103,7 +106,7 @@ def golden_run(cli, signals, obdb, gold, rewrite):
             print(f"FAIL  an import with no --year: exit {code}, {written}, "
                   f"variants {doc.get('variants')}, match {doc.get('match')}")
             failed = True
-        left = sorted(p.name for p in r.iterdir())
+        left = listing(r)
         expected = sorted(["extras.json", "gauges.json", "modules.json",
                            "set.json", "a.json", "n.json", "b.json", "c.json",
                            "e.json", "d.json", "o.json", "y.json"])
@@ -126,47 +129,40 @@ def refused_step(cli, root, args, code_wanted, words, before):
     elif words not in detail:
         print(f"FAIL  {args[:2]}: the error says {detail!r}, not {words!r}")
         ok = False
-    elif root in detail or root.replace("\\", "/") in detail or root in err:
+    elif str(root) in detail or str(root).replace("\\", "/") in detail \
+            or str(root) in err:
         print(f"FAIL  {args[:2]}: the error names the path")
         ok = False
-    now = sorted(p.name for p in Path(root).rglob("*"))
+    now = listing(root)
     if now != before:
         print(f"FAIL  {args[:2]}: the folder holds {now}, not {before}")
         ok = False
     return ok
 
 def refused(cli, signals):
-    with tempfile.TemporaryDirectory(prefix="havne-cli-plugins-") as root:
-        r = Path(root)
-        lf_copies(signals, root, ["extras.json", "gauges.json", "refused.json"])
+    with staged(signals, ["extras.json", "gauges.json", "refused.json"]) as r:
         code, _, err = run(cli, ["plugins", "wrap", r / "extras.json",
                                  "--out", r / "a.json"])
         if code != 0:
             return gave_up(f"the wrap: exit {code}\n{err}")
         (r / "folder").mkdir()
-        before = sorted(p.name for p in r.rglob("*"))
-        ok = all([
-            refused_step(cli, root, ["plugins", "wrap", r / "refused.json",
-                                     "--out", r / "x.json"], 3, "line ",
-                         before),
-            refused_step(cli, root, ["plugins", "drop", r / "a.json",
-                                     "--variant", "base", "--out",
-                                     r / "x.json"], 3, "base", before),
-            refused_step(cli, root, ["plugins", "put", r / "folder",
-                                     r / "gauges.json", "--out", r / "x.json"],
-                         3, "the plugin is a folder", before),
-            refused_step(cli, root, ["plugins", "put", r / "a.json",
-                                     r / "missing.json", "--out",
-                                     r / "x.json"], 3,
-                         "the signal file can't be read", before),
-            refused_step(cli, root, ["plugins", "wrap", r / "extras.json",
-                                     "--out", r / "none" / "x.json"], 1,
-                         "the plugin can't be written: there's no such "
-                         "folder", before),
-            refused_step(cli, root, ["plugins", "wrap", r / "extras.json",
-                                     "--out", r / "folder"], 1,
-                         "the plugin can't be written: it's a folder", before),
-        ])
+        before = listing(r)
+        x = r / "x.json"
+        rows = [
+            (["wrap", r / "refused.json", "--out", x], 3, "line "),
+            (["drop", r / "a.json", "--variant", "base", "--out", x], 3,
+             "base"),
+            (["put", r / "folder", r / "gauges.json", "--out", x], 3,
+             "the plugin is a folder"),
+            (["put", r / "a.json", r / "missing.json", "--out", x], 3,
+             "the signal file can't be read"),
+            (["wrap", r / "extras.json", "--out", r / "none" / "x.json"], 1,
+             "the plugin can't be written: there's no such folder"),
+            (["wrap", r / "extras.json", "--out", r / "folder"], 1,
+             "the plugin can't be written: it's a folder"),
+        ]
+        ok = all([refused_step(cli, r, ["plugins"] + a, c, w, before)
+                  for a, c, w in rows])
         code, rows, err = run(cli, ["plugins", "put", r / "a.json",
                                     r / "gauges.json", "--out", r / "a.json"])
         doc = json.loads((r / "a.json").read_text(encoding="utf-8"))
@@ -174,7 +170,7 @@ def refused(cli, signals):
             print(f"FAIL  a put over its input: exit {code}, {doc['variants']}"
                   f"\n{err}")
             ok = False
-        now = sorted(p.name for p in r.rglob("*"))
+        now = listing(r)
         if now != before:
             print(f"FAIL  a put over its input left {now}")
             ok = False
@@ -186,9 +182,8 @@ def refused(cli, signals):
 def vcan_why():
     if not sys.platform.startswith("linux"):
         return "the bus is Linux's"
-    iface = os.environ.get("ECUIO_VCAN_IF", "vcan0")
-    if not Path("/sys/class/net", iface).exists():
-        return f"no {iface}"
+    if not Path("/sys/class/net", IFACE).exists():
+        return f"no {IFACE}"
     return None
 
 def values_by_name(rows, names):
@@ -206,14 +201,6 @@ def values_by_name(rows, names):
                     got[name] = v.get("value")
     return got
 
-def stream_values(cli, iface, args, names):
-    code, rows, err = run(cli, ["stream", f"socketcan://{iface}?" + args[0],
-                                "--values", "--seconds", "4"] + args[1:])
-    if code != 0:
-        print(f"FAIL  the stream: exit {code}\n{err}")
-        return None
-    return values_by_name(rows, names)
-
 def vcan(cli, signals):
     why = vcan_why()
     if why is not None:
@@ -221,45 +208,41 @@ def vcan(cli, signals):
             return gave_up(f"{why}, and ECUIO_VCAN_REQUIRED=1")
         print(f"skipped: {why}")
         return 77
-    iface = os.environ.get("ECUIO_VCAN_IF", "vcan0")
-    with tempfile.TemporaryDirectory(prefix="havne-cli-plugins-") as root:
-        r = Path(root)
-        lf_copies(signals, root, ["modules.json"])
+    with staged(signals, ["modules.json"]) as r:
         code, _, err = run(cli, ["plugins", "wrap", r / "modules.json",
                                  "--out", r / "m.json"])
         if code != 0:
             return gave_up(f"the wrap: exit {code}\n{err}")
         names = {"Gear Held", "Oil Pressure Desk"}
-        variant = "plugin.desk-modules.base"
         results = {}
-        for label, sim_args, stream_args in [
-            ("the plugin", ["--plugin", r / "m.json"],
-             [f"profile={variant}&identify=0&diagnose=0", "--plugin",
-              r / "m.json"]),
-            ("the file", ["--signals", r / "modules.json"],
-             ["profile=user.desk-modules&identify=0&diagnose=0", "--signals",
-              r / "modules.json"]),
-        ]:
-            profile = variant if label == "the plugin" else "user.desk-modules"
+        for label, profile, flag, path in [
+                ("the plugin", "plugin.desk-modules.base", "--plugin",
+                 r / "m.json"),
+                ("the file", "user.desk-modules", "--signals",
+                 r / "modules.json")]:
             sim = subprocess.Popen([cli, "sim", f"mock://sim?profile={profile}",
-                                    "--on", iface, "--seconds", "8"]
-                                   + [str(a) for a in sim_args],
+                                    "--on", IFACE, "--seconds", "8", flag,
+                                    str(path)],
                                    stdout=subprocess.PIPE,
                                    stderr=subprocess.PIPE)
             try:
                 time.sleep(0.5)
-                results[label] = stream_values(cli, iface, stream_args, names)
+                code, rows, err = run(
+                    cli, ["stream", f"socketcan://{IFACE}?profile={profile}"
+                          "&identify=0&diagnose=0", "--values", "--seconds",
+                          "4", flag, path])
             finally:
                 sim.terminate()
                 sim.communicate(timeout=10)
-            if results[label] is None:
-                return 1
+            if code != 0:
+                return gave_up(f"the stream: exit {code}\n{err}")
+            results[label] = values_by_name(rows, names)
         if set(results["the plugin"]) != names:
             return gave_up(f"the plugin's variant decoded {results['the plugin']}"
-                  f", not each of {sorted(names)}")
+                           f", not each of {sorted(names)}")
         if results["the plugin"] != results["the file"]:
             return gave_up(f"the plugin decoded {results['the plugin']}, the file "
-                  f"alone {results['the file']}")
+                           f"alone {results['the file']}")
         print(f"ok    the wrapped plugin decodes as the file: "
               f"{results['the plugin']}")
         return 0
@@ -272,7 +255,7 @@ def main(argv):
         return refused(argv[1], argv[2])
     if len(argv) == 3 and argv[0] == "vcan":
         return vcan(argv[1], argv[2])
-    print(__doc__ or "see the file's opening lines")
+    print("usage: golden|refused|vcan")
     return 2
 
 if __name__ == "__main__":
