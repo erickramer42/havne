@@ -213,15 +213,8 @@ if [ -z "${ctest_skip:-}" ]; then
     cover ctest 0 "$(cygpath -w "$(command -v ctest)")" ${ctest_args[@]+"${ctest_args[@]}"}
     ctest_rc=$rc
     ctest_ran=1
-    lastfail="$TREE/Testing/Temporary/LastTestsFailed.log"
-    if [ "$ctest_rc" != 0 ] && [ -s "$lastfail" ] && [ "$(wc -l < "$lastfail")" -le 5 ]; then
-        retried=$(cut -d: -f2- "$lastfail" | tr '\n' ' ')
-        cover ctest-retry 0 "$(cygpath -w "$(command -v ctest)")" --test-dir "$TREE" -C RelWithDebInfo \
-            --output-on-failure --rerun-failed
-        ctest_rc=$rc
-    fi
 fi
-cat "$LOGDIR"/cover-test_*.log "$LOGDIR/cover-ctest.log" "$LOGDIR/cover-ctest-retry.log" > "$LOGDIR/coverage.log" 2>/dev/null
+cat "$LOGDIR"/cover-test_*.log "$LOGDIR/cover-ctest.log" > "$LOGDIR/coverage.log" 2>/dev/null
 dur=$((SECONDS - start))
 
 xml=$LOGDIR/cobertura.xml
@@ -304,6 +297,6 @@ tr -d '\r' <"$LOGDIR/cover-ctest.log" | sed -nE 's/^ *[0-9]+\/[0-9]+ Test +#[0-9
 echo "report: $LOGDIR/cobertura.xml"
 [ -z "$missing" ] || exit 1
 if [ "${ctest_rc:-0}" != 0 ] || [ -n "$failed" ]; then
-    echo "FAIL: cases failed${retried:+ (retried once: $retried)}: ctest rc ${ctest_rc:-0}, binaries:${failed:- none}"
+    echo "FAIL: cases failed: ctest rc ${ctest_rc:-0}, binaries:${failed:- none}"
     exit 1
 fi
