@@ -10,8 +10,7 @@ from havne import _ecuio
 
 from conftest import PLUGINS, SIGNALS, cli, havne_cli, line_of
 
-FIRST, RPM, SPEED, LAST, BOOST = (_ecuio.ECUIO_OBD2_SIG_ENGINE_LOAD_ID, _ecuio.ECUIO_OBD2_SIG_RPM_ID,
-    _ecuio.ECUIO_OBD2_SIG_SPEED_ID, _ecuio.ECUIO_OBD2_SIG_OIL_TEMP_ID, _ecuio.ECUIO_OBD2_SIG_BOOST_ID)
+RPM = _ecuio.ECUIO_OBD2_SIG_RPM_ID
 
 def chain():
     return havne.SignalFile(path=os.path.join(SIGNALS, "chain.json"))

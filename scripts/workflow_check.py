@@ -13,7 +13,6 @@ USAGE = "usage: workflow_check.py [check [<repo root>] | selftest]"
 SHA_USES = re.compile(r"^[^@\s]+@[0-9a-f]{40}$")
 TAG_IN_RUN = re.compile(r"\$\{\{[^}]*(?:github\.ref_name|inputs\.tag|env\.TAG|github\.ref)\b[^}]*\}\}")
 NEEDS_SCOPE_EXEMPT = {"scope", "ci-result"}
-REUSABLE_ONLY = {"repro", "ios", "macos-app", "ios-build"}
 
 
 def load(path):

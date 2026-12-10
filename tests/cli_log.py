@@ -2,7 +2,6 @@
 import csv
 import json
 import os
-import signal
 import subprocess
 import sys
 import tempfile
@@ -11,7 +10,8 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 import golden  # noqa: E402
-from cli_kit import Emulator, gave_up, header_lines, run, the_folder  # noqa: E402
+from cli_kit import (Emulator, gave_up, header_lines, run,  # noqa: E402
+                     send_interrupt, spawn, the_folder)
 
 PICKS = ["Vehicle Speed", "RPM"]
 
@@ -139,30 +139,16 @@ def armed(cli, fixture):
     return 0
 
 def interrupt(cli):
-    env = dict(os.environ)
-    env["HAVNE_CLI_LOG_EVERY_MS"] = "500"
     with tempfile.TemporaryDirectory(prefix="havne-cli-log-int-") as root:
-        flags = subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
-        p = subprocess.Popen([cli, "log", "mock://interrupt", root, "--seconds", "30"],
-                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env,
-                             creationflags=flags)
+        args = [cli, "log", "mock://interrupt", root, "--seconds", "30"]
+        p = spawn(args, HAVNE_CLI_LOG_EVERY_MS="500")
         time.sleep(1.5)
-        try:
-            if os.name == "nt":
-                p.send_signal(signal.CTRL_BREAK_EVENT)
-            else:
-                p.send_signal(signal.SIGINT)
-        except OSError as e:
-            p.kill()
-            p.communicate()
-            print(f"skip  no console to send the interrupt through: {e}")
+        got = send_interrupt(p, 15)
+        if got == "skip":
             return 77
-        try:
-            out, err = p.communicate(timeout=15)
-        except subprocess.TimeoutExpired:
-            p.kill()
-            p.communicate()
-            return gave_up("still running 15 s after the interrupt")
+        if isinstance(got, str):
+            return gave_up(got)
+        out, err, _ = got
         rows = without_summary(lines_of(out))
         if p.returncode != 0 or not rows or rows[-1].get("type") != "end" or \
                 rows[-1].get("reason") != "interrupted":
