@@ -27,6 +27,7 @@ struct Image {
     std::string name = "code";
     std::string address = "00080000";
     std::string file = "code.bin";
+    int address_bytes = 4;
     std::string extra;
     bytes blob = image();
     std::string sha;
@@ -37,7 +38,8 @@ struct Image {
         const std::string head =
             R"({"step": "download", "name": ")" + name +
             R"(", "session": "programming", "address": ")" + address +
-            R"(", "address_bytes": 4, "size_bytes": 4)";
+            R"(", "address_bytes": )" + std::to_string(address_bytes) +
+            R"(, "size_bytes": 4)";
         if (!bin) {
             return head + ", \"bytes\": " + std::to_string(blob.size()) +
                    extra + "}";
@@ -54,15 +56,18 @@ struct Flash {
     std::string pass = "\"00\"";
     std::string sectors = R"([{"address": "00080000", "bytes": 256}, )"
                           R"({"address": "00080100", "bytes": 256}])";
+    std::string boot = R"([{"address": "0007F000", "bytes": 4096}])";
     std::string flash_extra;
     std::string kind = "\"flash\"";
     std::string op_extra = R"(, "leave": "reset")";
+    std::string ident = R"("ident": [{"did": "D221", "role": "hardware", )"
+                        R"("values": ["4841564E4553494D2D53572D30303031"]}])";
 
     std::string flash() const
     {
         return "{\"erase\": " + erase + ", \"check\": " + check +
                ", \"pass\": " + pass + ", \"sectors\": " + sectors +
-               flash_extra + "}";
+               ", \"boot\": " + boot + flash_extra + "}";
     }
 
     std::string json() const
@@ -74,7 +79,12 @@ struct Flash {
         return R"([{"id": "flash-code", "kind": )" + kind +
                R"(, "title": "The code", "ecu": "pcm", "level": "01", )"
                R"("flash": )" +
-               flash() + ", \"steps\": [" + steps + "]" + op_extra + "}]";
+               flash() + ", \"steps\": [" + steps + "]" + op_extra +
+               (op_extra.find("\"ident\"") == std::string::npos &&
+                        !ident.empty()
+                    ? ", " + ident
+                    : std::string()) +
+               "}]";
     }
 };
 

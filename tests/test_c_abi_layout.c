@@ -325,6 +325,8 @@ typedef char abi_plugin_flash_pass_check
     [(offsetof(ecuio_plugin_operation_flash_t, pass) == 13) ? 1 : -1];
 typedef char abi_plugin_flash_sectors_check
     [(offsetof(ecuio_plugin_operation_flash_t, sector_count) == 20) ? 1 : -1];
+typedef char abi_plugin_flash_boot_check
+    [(offsetof(ecuio_plugin_operation_flash_t, boot_count) == 24) ? 1 : -1];
 typedef char abi_plugin_sector_size_check
     [(sizeof(ecuio_plugin_operation_sector_t) == 40) ? 1 : -1];
 typedef char abi_plugin_sector_bytes_check
@@ -333,6 +335,8 @@ typedef char abi_plugin_ident_size_check
     [(sizeof(ecuio_plugin_operation_ident_t) == 32) ? 1 : -1];
 typedef char abi_plugin_ident_role_check
     [(offsetof(ecuio_plugin_operation_ident_t, role) == 12) ? 1 : -1];
+typedef char abi_plugin_ident_values_check
+    [(offsetof(ecuio_plugin_operation_ident_t, value_count) == 16) ? 1 : -1];
 typedef char abi_plugin_value_line_check[(offsetof(ecuio_plugin_value_t, line) == 12) ? 1 : -1];
 typedef char abi_plugin_value_signal_check[(offsetof(ecuio_plugin_value_t, signal) == 16) ? 1 : -1];
 typedef char abi_plugin_value_def_check[(offsetof(ecuio_plugin_value_t, def) == 64) ? 1 : -1];

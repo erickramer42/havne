@@ -27,7 +27,8 @@ std::string flashPackage()
 {
     flash_test::Flash f = session_flash::restoring_flash();
     f.op_extra = R"(, "leave": "reset", )"
-                 R"("ident": [{"did": "D220", "role": "hardware"}])";
+                 R"("ident": [{"did": "D220", "role": "hardware", )"
+                 R"("values": ["4841564E4553494D2D48572D30303031"]}])";
     return session_flash::flash_made(f).json();
 }
 

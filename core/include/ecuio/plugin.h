@@ -866,6 +866,8 @@ ecuio_status_t ecuio_plugin_security_level(const ecuio_plugin_t* plugin,
 /* A flash's sectors and its check's pass bytes, at most */
 #define ECUIO_PLUGIN_MAX_SECTORS 64u
 #define ECUIO_PLUGIN_PASS_MAX    4u
+#define ECUIO_PLUGIN_MAX_BOOT         4u
+#define ECUIO_PLUGIN_MAX_IDENT_VALUES 16u
 
 /* ecuio_plugin_operation_flash_t.flags */
 #define ECUIO_OPERATION_FLASH_OVERWRITE_SAFE 0x1u
@@ -975,7 +977,8 @@ typedef struct ecuio_plugin_operation_flash {
     uint8_t pass[ECUIO_PLUGIN_PASS_MAX];
     uint8_t reserved0[3]; /* zero */
     uint32_t sector_count;
-    uint32_t reserved[8]; /* zero; ABI growth space */
+    uint32_t boot_count;
+    uint32_t reserved[7];
 } ecuio_plugin_operation_flash_t;
 
 /* One sector of a flash: erased and written whole. POD, 40 bytes. */
@@ -996,7 +999,8 @@ typedef struct ecuio_plugin_operation_ident {
     uint32_t flags; /* ECUIO_PLUGIN_IDENT_* */
     uint32_t did;
     uint32_t role;        /* ecuio/dump.h's ECUIO_DUMP_ROLE_* */
-    uint32_t reserved[4]; /* zero; ABI growth space */
+    uint32_t value_count;
+    uint32_t reserved[3];
 } ecuio_plugin_operation_ident_t;
 
 #if defined(__cplusplus)
@@ -1028,6 +1032,8 @@ static_assert(offsetof(ecuio_plugin_operation_step_t, name) == 40,
               "plugin operation step name offset is ABI");
 static_assert(sizeof(ecuio_plugin_operation_ident_t) == 32,
               "ecuio_plugin_operation_ident_t size is ABI");
+static_assert(offsetof(ecuio_plugin_operation_ident_t, value_count) == 16,
+              "plugin operation ident value_count offset is ABI");
 static_assert(offsetof(ecuio_plugin_operation_step_t, routine_id) == 72,
               "plugin operation step routine_id offset is ABI");
 static_assert(offsetof(ecuio_plugin_operation_step_t, option_len) == 76,
@@ -1048,6 +1054,8 @@ static_assert(offsetof(ecuio_plugin_operation_flash_t, pass) == 13,
               "plugin operation flash pass offset is ABI");
 static_assert(offsetof(ecuio_plugin_operation_flash_t, sector_count) == 20,
               "plugin operation flash sector_count offset is ABI");
+static_assert(offsetof(ecuio_plugin_operation_flash_t, boot_count) == 24,
+              "plugin operation flash boot_count offset is ABI");
 static_assert(sizeof(ecuio_plugin_operation_sector_t) == 40,
               "ecuio_plugin_operation_sector_t size is ABI");
 static_assert(offsetof(ecuio_plugin_operation_sector_t, bytes) == 16,
@@ -1102,6 +1110,9 @@ ecuio_status_t ecuio_plugin_operation_step_option(const ecuio_plugin_t* plugin,
                                                   uint32_t index, uint8_t* out,
                                                   size_t capacity,
                                                   size_t* count);
+ecuio_status_t ecuio_plugin_operation_ident_value(
+    const ecuio_plugin_t* plugin, uint32_t operation, uint32_t ident,
+    uint32_t index, uint8_t* out, size_t capacity, size_t* count);
 
 /* A kernel read's helper and its bytes, which stay the plugin's (valid
  * until ecuio_plugin_free). ECUIO_ERR_INVALID_ARGUMENT for a plan with no
@@ -1134,6 +1145,10 @@ ecuio_status_t
 ecuio_plugin_operation_sector(const ecuio_plugin_t* plugin, uint32_t operation,
                               uint32_t index,
                               ecuio_plugin_operation_sector_t* out);
+ecuio_status_t
+ecuio_plugin_operation_boot(const ecuio_plugin_t* plugin, uint32_t operation,
+                            uint32_t index,
+                            ecuio_plugin_operation_sector_t* out);
 
 /* A flash download step's image; INVALID_ARGUMENT for any other step, and
  * with words for a plan that only restores a copy */

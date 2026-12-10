@@ -818,7 +818,8 @@ def plan_manifests():
             f.changed(f.changed(flash, f.FF + ["overwrite_safe"], True), f.FF + ["restore"], True),
             f.FL + ["steps", 0, "dfi"], "11"),
         "packed_flash_boot_ident": f.changed(
-            f.changed(flash, f.FL + ["ident"], [{"did": "D220", "role": "hardware", "boot": True}]),
+            f.changed(flash, f.FL + ["ident"], [{"did": "D220", "role": "hardware", "boot": True,
+                                                 "values": ["A5"]}]),
             f.FF + ["pass"], "A5A5A5A5"),
     }
 

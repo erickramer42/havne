@@ -1,0 +1,12 @@
+expect: RecoveryEnds FlashSequenceLive
+--- a/FlashSequence.tla
++++ b/FlashSequence.tla
+@@ -77,7 +77,7 @@
+
+ Start == disk # "writing" /\ Begin(FALSE)
+
+-StartRecovery == disk = "writing" /\ Begin(TRUE)
++StartRecovery == disk = "writing" /\ ModuleWhole /\ Begin(TRUE)
+
+ Request(svc) == [NoReq EXCEPT !.svc = svc]
+

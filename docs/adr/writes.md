@@ -284,3 +284,16 @@ silent powertrain and latched codes no clear took); the explicit `11 01` in plac
 the module (the module never did the restart its routine asked for); the stop when the run's module stays silent
 (a closing that read and cleared through a silent powertrain); the keep-alive and burst stopping at the leave
 (a `3E 80` after the leave held the modules beside in the burst's session).
+
+**Note (2026-12-10):** core holds what reaches the module, not the plugin's claim. A flash declares its bootloader's
+memory, `"boot"` (1 to `ECUIO_PLUGIN_MAX_BOOT` ranges; `boot_count`, `ecuio_plugin_operation_boot`), and the hardware
+ids those ranges hold for (`"values"` on each hardware ident; `value_count`, `ecuio_plugin_operation_ident_value`).
+Core has no default region: boot layout differs by chip and ECU. The loader refuses a boot range that is empty, wraps,
+meets another, a sector or an image, or doesn't fit every image's address bytes, and a flash with no listed hardware
+id. Before the first erase the module's answer must be listed, byte for byte; a recovery whose bootloader answers none
+takes the one its journal recorded, else `ECUIO_OPERATION_END_IDENTITY_UNMATCHED`. A gate decodes every erase, `34`,
+`36`, `37` and check from its own bytes at the ALFID's width and holds it to the run's sectors (each the plan's, clear
+of boot), the sector whose erase was answered, the `74`'s window and the last `76`; a refusal stops the run before the
+frame goes out (`ECUIO_OPERATION_END_OUTSIDE_PLAN`, or RECOVERY_NEEDED once an erase went). A raw image stays the
+images end to end, so it holds no boot byte. Constant change: `ECUIO_OPERATION_END_OUTSIDE_PLAN` 21,
+`ECUIO_PLUGIN_MAX_BOOT` 4, `ECUIO_PLUGIN_MAX_IDENT_VALUES` 16, all new.

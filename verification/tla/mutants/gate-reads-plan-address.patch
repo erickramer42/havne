@@ -1,0 +1,12 @@
+expect: NoBootWrite FlashSequence
+--- a/FlashSequence.tla
++++ b/FlashSequence.tla
+@@ -132,7 +132,7 @@
+
+ GatePass(q) ==
+     CASE q.svc = "erase" ->
+-            /\ q.w = Width /\ q.field \in run.claim /\ q.field \notin Boot
++            /\ q.target \in run.claim /\ q.target \notin Boot
+             /\ ~gate.open
+       [] q.svc = "open" -> q.w = Width /\ q.field = gate.erased /\ ~gate.open
+       [] q.svc = "block" ->

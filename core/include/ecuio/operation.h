@@ -127,6 +127,7 @@ extern "C" {
 #define ECUIO_OPERATION_END_RECOVERED       19u
 /* Before the floor: not the copy's module, or unmatched on a car's bus */
 #define ECUIO_OPERATION_END_IDENTITY_UNMATCHED 20u
+#define ECUIO_OPERATION_END_OUTSIDE_PLAN       21u
 
 /* A state's checks: what the run has read */
 #define ECUIO_OPERATION_CHECK_RPM 0x1u /* rpm holds the engine's answer */

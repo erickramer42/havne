@@ -1,0 +1,12 @@
+expect: NoBlockPastUnacked FlashSequence
+--- a/FlashSequence.tla
++++ b/FlashSequence.tla
+@@ -136,7 +136,7 @@
+             /\ ~gate.open
+       [] q.svc = "open" -> q.w = Width /\ q.field = gate.erased /\ ~gate.open
+       [] q.svc = "block" ->
+-            gate.open /\ q.ctr = gate.acked + 1 /\ q.ctr <= Blocks
++            gate.open /\ q.ctr <= gate.acked + 2 /\ q.ctr <= Blocks
+       [] q.svc = "exit" -> gate.open /\ gate.acked = Blocks
+       [] q.svc = "check" -> ~gate.open
+       [] OTHER -> FALSE

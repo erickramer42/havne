@@ -153,7 +153,8 @@ int c_abi_plugin(void)
                  ECUIO_PLUGIN_MAX_STARTS == 8u &&
                  ECUIO_OPERATION_KIND_FLASH == 3u &&
                  ECUIO_PLUGIN_MAX_SECTORS == 64u &&
-                 ECUIO_PLUGIN_PASS_MAX == 4u &&
+                 ECUIO_PLUGIN_PASS_MAX == 4u && ECUIO_PLUGIN_MAX_BOOT == 4u &&
+                 ECUIO_PLUGIN_MAX_IDENT_VALUES == 16u &&
                  ECUIO_OPERATION_FLASH_OVERWRITE_SAFE == 0x1u &&
                  ECUIO_OPERATION_FLASH_RESTORE == 0x2u &&
                  ECUIO_OPERATION_FLASH_RESTORE_ONLY == 0x4u &&
@@ -191,6 +192,11 @@ int c_abi_plugin(void)
                  ecuio_plugin_operation_step(plugin, 0, 0, &step) ==
                      ECUIO_ERR_INVALID_ARGUMENT &&
                  ecuio_plugin_operation_ident(plugin, 0, 0, &ident) ==
+                     ECUIO_ERR_INVALID_ARGUMENT &&
+                 ecuio_plugin_operation_ident_value(
+                     plugin, 0, 0, 0, option, sizeof option, &option_count) ==
+                     ECUIO_ERR_INVALID_ARGUMENT &&
+                 ecuio_plugin_operation_boot(plugin, 0, 0, &sector) ==
                      ECUIO_ERR_INVALID_ARGUMENT &&
                  ecuio_plugin_operation_timing(plugin, 0, &timing) ==
                      ECUIO_ERR_INVALID_ARGUMENT &&

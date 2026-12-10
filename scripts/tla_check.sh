@@ -41,23 +41,26 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
 tlc() {
-    local dir=$1 cfg=$2 out=$3
+    local dir=$1 cfg=$2 out=$3 module=$4
     (cd "$dir" && java -XX:+UseParallelGC -cp "$jar" tlc2.TLC -workers auto \
         -deadlock -cleanup -metadir "$work/states" -config "$cfg" \
-        FlashRecovery > "$out" 2>&1) || true
+        "$module" > "$out" 2>&1) || true
 }
 
 copy_spec() {
     mkdir -p "$1"
-    tr -d '\r' < "$spec/FlashRecovery.tla" > "$1/FlashRecovery.tla"
+    for tla in "$spec"/*.tla; do
+        tr -d '\r' < "$tla" > "$1/$(basename "$tla")"
+    done
 }
 
 failed=0
 copy_spec "$work/spec"
-for cfg in FlashRecovery FlashRecoveryLive; do
-    tr -d '\r' < "$spec/$cfg.cfg" > "$work/spec/$cfg.cfg"
+for path in "$spec"/*.cfg; do
+    cfg=$(basename "$path" .cfg)
+    tr -d '\r' < "$path" > "$work/spec/$cfg.cfg"
     start=$SECONDS
-    tlc "$work/spec" "$cfg.cfg" "$work/$cfg.out"
+    tlc "$work/spec" "$cfg.cfg" "$work/$cfg.out" "${cfg%Live}"
     if grep -q "^Model checking completed. No error has been found." \
         "$work/$cfg.out"; then
         states=$(grep -o '[0-9]* distinct states found, 0 states left' \
@@ -77,19 +80,22 @@ if [ "$mutants" = 1 ]; then
         dir=$work/mutant-$name
         copy_spec "$dir"
         tail -n +2 "$patch" | tr -d '\r' | patch -s -d "$dir" -p1
+        temporal=0
+        tr -d '\r' < "$spec/$cfg.cfg" | sed -n '/^PROPERTIES$/,$p' |
+            grep -qw "$property" && temporal=1
         {
             tr -d '\r' < "$spec/$cfg.cfg" |
                 sed '/^INVARIANTS$/,$d; /^PROPERTIES$/,$d'
-            if [ "$property" = RunsEnd ]; then
+            if [ "$temporal" = 1 ]; then
                 printf 'PROPERTIES\n    %s\n' "$property"
             else
                 printf 'INVARIANTS\n    %s\n' "$property"
             fi
         } > "$dir/mutant.cfg"
         caught="Invariant $property is violated"
-        [ "$property" != RunsEnd ] || caught="Temporal properties were violated"
+        [ "$temporal" = 0 ] || caught="Temporal properties were violated"
         start=$SECONDS
-        tlc "$dir" mutant.cfg "$dir/out"
+        tlc "$dir" mutant.cfg "$dir/out" "${cfg%Live}"
         if grep -q "$caught" "$dir/out"; then
             echo "ok    mutant $name breaks $property ($((SECONDS - start)) s)"
         else

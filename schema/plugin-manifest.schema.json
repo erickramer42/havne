@@ -3,7 +3,7 @@
   "$id": "https://raw.githubusercontent.com/erickramer42/havne/main/schema/plugin-manifest.schema.json",
   "title": "Havne plugin manifest",
   "description": "A Havne plugin's manifest (formats 1 to 3, ADR-0052 and ADR-0066): a folder's manifest.json, or a packed plugin, one file holding the manifest and its files under \"files\". Format 2 adds the conversation tier: a WebAssembly module that asks an ECU within the services its manifest declares. Format 3 adds the publisher, which a plugin with the conversation tier names. A folder's data files take this schema's #/$defs/dataFile. Map this schema to your files in your editor's settings: the loader refuses a \"$schema\" key, as it refuses every key it doesn't know.",
-  "$comment": "The loader (core/src/plugin_manifest.cpp, core/src/plugin_conversation.cpp, core/src/plugin_publisher.cpp, core/src/plugin_operations.cpp) is the truth; tests/schema_keys.py keeps each object's keys equal to its only_keys sets, and the signals are signal-file.schema.json's. The loader alone checks: \"havne_plugin\" and a data file's \"havne_signals\" as the first key; the sizes (1 MiB a manifest or a data file, 16 MiB a package) and JSON's rules; lengths in UTF-8 bytes; whole numbers written with no fraction or exponent; which form a manifest is (\"files\" only in a packed plugin and required there, \"fixtures\" only in a folder's); every packed file in a variant, and every variant's file in \"files\" or in the folder; \"requires.core\" no later than the core reading it; a year range's first year no later than its last; variant ids given once each; the profile name made from \"name\" at most 63 characters; a data file's signals naming the manifest's ECUs, \"extends\" in a variant's first file only, a key once in each data file, a variant's merged signals passing every rule of a signal file (at most 1024, one signal file of at most 1 MiB written out); everything signal-file.schema.json leaves to its loader; the conversation's ECUs each one of \"ecus\"; a service given once; a security level's ECU one of the conversation's, a level once for an ECU, and service 27 declared with the level's sub-function and the next; the code's file a binary file in a packed plugin's \"files\" or a file in the folder, at most 1 MiB, its SHA-256 the one stated, and a module the sandbox takes (one memory of a fixed size up to 16 pages, no import, no start function, the guest ABI's six exports); every binary file named by the manifest; the publisher's texts with no control character (the terms keep line feeds and tabs) and no character that shows as nothing or moves the text around it; an operation's ECU one of the conversation's, its level one the conversation's security declares for that ECU, and service 22 declared for its identifiers; an operation's id, an identifier's DID and a step's name given once each; an operation's steps in one session, and \"leave\" only on a programming one; a step's address and its range's end within its address bytes and its size within its size bytes; no two steps sharing an address, and at most 64 MiB of memory in one operation; a flash's images sharing no address, its sectors covering each image whole in the order of their addresses, its erase and check two routines, and each image's file a binary file pinned by its SHA-256; a page named once and by no variant, its file at most 82,400 bytes as read and as core writes it, a packed one a member of \"files\" (64 data and binary files beside the pages), and its page and cells the layout file's rules (havne-cli layout check, ADR-0057).",
+  "$comment": "The loader (core/src/plugin_manifest.cpp, core/src/plugin_conversation.cpp, core/src/plugin_publisher.cpp, core/src/plugin_operations.cpp) is the truth; tests/schema_keys.py keeps each object's keys equal to its only_keys sets, and the signals are signal-file.schema.json's. The loader alone checks: \"havne_plugin\" and a data file's \"havne_signals\" as the first key; the sizes (1 MiB a manifest or a data file, 16 MiB a package) and JSON's rules; lengths in UTF-8 bytes; whole numbers written with no fraction or exponent; which form a manifest is (\"files\" only in a packed plugin and required there, \"fixtures\" only in a folder's); every packed file in a variant, and every variant's file in \"files\" or in the folder; \"requires.core\" no later than the core reading it; a year range's first year no later than its last; variant ids given once each; the profile name made from \"name\" at most 63 characters; a data file's signals naming the manifest's ECUs, \"extends\" in a variant's first file only, a key once in each data file, a variant's merged signals passing every rule of a signal file (at most 1024, one signal file of at most 1 MiB written out); everything signal-file.schema.json leaves to its loader; the conversation's ECUs each one of \"ecus\"; a service given once; a security level's ECU one of the conversation's, a level once for an ECU, and service 27 declared with the level's sub-function and the next; the code's file a binary file in a packed plugin's \"files\" or a file in the folder, at most 1 MiB, its SHA-256 the one stated, and a module the sandbox takes (one memory of a fixed size up to 16 pages, no import, no start function, the guest ABI's six exports); every binary file named by the manifest; the publisher's texts with no control character (the terms keep line feeds and tabs) and no character that shows as nothing or moves the text around it; an operation's ECU one of the conversation's, its level one the conversation's security declares for that ECU, and service 22 declared for its identifiers; an operation's id, an identifier's DID and a step's name given once each; an operation's steps in one session, and \"leave\" only on a programming one; a step's address and its range's end within its address bytes and its size within its size bytes; no two steps sharing an address, and at most 64 MiB of memory in one operation; a flash's images sharing no address, its sectors covering each image whole in the order of their addresses, its boot ranges sharing no address with each other, a sector or an image and each fitting every image's address_bytes, at least one hardware identifier with listed values and values only on a flash's hardware identifiers, its erase and check two routines, and each image's file a binary file pinned by its SHA-256; a page named once and by no variant, its file at most 82,400 bytes as read and as core writes it, a packed one a member of \"files\" (64 data and binary files beside the pages), and its page and cells the layout file's rules (havne-cli layout check, ADR-0057).",
   "type": "object",
   "required": ["havne_plugin", "id", "name", "version", "requires", "source", "tiers", "variants"],
   "properties": {
@@ -560,6 +560,14 @@
           "description": "A flash's: the module's bootloader answers this identifier too, so a recovery reads it.",
           "type": "boolean"
         },
+        "values": {
+          "title": "Listed values",
+          "description": "A flash's hardware identifier's, and required there: the values its boot ranges hold for, 1 to 16 of 1 to 64 bytes in upper-case hex pairs. Before the first erase the module's answer must be one of them, byte for byte; a recovery whose bootloader answers none takes the one its journal recorded.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": { "type": "string", "pattern": "^(?:[0-9A-F]{2}){1,64}$" }
+        },
         "notes": { "$ref": "signal-file.schema.json#/$defs/notes" }
       },
       "patternProperties": { "^x-": { "$ref": "signal-file.schema.json#/$defs/tool" } },
@@ -909,9 +917,9 @@
     },
     "operationFlash": {
       "title": "Flash",
-      "description": "A flash's routines and its sectors: each sector is erased by the erase routine (31 01) and written whole, and the check routine (31 01) answers the pass bytes after its routine when the module takes what was written. The sectors cover every image whole, none sharing an address, in the order of their addresses.",
+      "description": "A flash's routines, its sectors and its boot ranges: each sector is erased by the erase routine (31 01) and written whole, and the check routine (31 01) answers the pass bytes after its routine when the module takes what was written. The sectors cover every image whole, none sharing an address, in the order of their addresses. The boot ranges are the bootloader's memory: no sector or image reaches one, and core refuses any erase or transfer that would.",
       "type": "object",
-      "required": ["erase", "check", "pass", "sectors"],
+      "required": ["erase", "check", "pass", "sectors", "boot"],
       "properties": {
         "erase": {
           "title": "Erase",
@@ -938,6 +946,14 @@
           "minItems": 1,
           "maxItems": 64,
           "items": { "$ref": "#/$defs/operationSector" }
+        },
+        "boot": {
+          "title": "Boot",
+          "description": "The bootloader's memory, 1 to 4 ranges, never erased or written: none shares an address with another, a sector or an image, and each fits every image's address_bytes.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": { "$ref": "#/$defs/operationBoot" }
         },
         "overwrite_safe": {
           "title": "Overwrite safe",
@@ -1008,6 +1024,30 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 67108864
+        },
+        "notes": { "$ref": "signal-file.schema.json#/$defs/notes" }
+      },
+      "patternProperties": { "^x-": { "$ref": "signal-file.schema.json#/$defs/tool" } },
+      "additionalProperties": false
+    },
+    "operationBoot": {
+      "title": "Boot range",
+      "description": "A range of the bootloader's memory: never erased or written.",
+      "type": "object",
+      "required": ["address", "bytes"],
+      "properties": {
+        "address": {
+          "title": "Address",
+          "description": "The range's first address, 2 to 8 hex digits in pairs.",
+          "type": "string",
+          "pattern": "^(?:[0-9A-F]{2}){1,4}$"
+        },
+        "bytes": {
+          "title": "Bytes",
+          "description": "The range's length, 1 byte to 4 GiB less one.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967295
         },
         "notes": { "$ref": "signal-file.schema.json#/$defs/notes" }
       },

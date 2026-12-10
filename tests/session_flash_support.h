@@ -127,7 +127,8 @@ inline Flash identified_flash()
 {
     Flash f = sim_flash();
     f.op_extra = R"(, "leave": "reset", "ident": [)"
-                 R"({"did": "D220", "role": "hardware"}, )"
+                 R"({"did": "D220", "role": "hardware", )"
+                 R"("values": ["4841564E4553494D2D48572D30303031"]}, )"
                  R"({"did": "D2FF", "role": "software"}])";
     return f;
 }

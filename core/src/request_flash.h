@@ -39,6 +39,8 @@ inline uint32_t flash_end_code(const session_run& o)
         return ECUIO_OPERATION_END_LINK_LOST;
     case flash_end::file:
         return ECUIO_OPERATION_END_FILE;
+    case flash_end::outside_plan:
+        return ECUIO_OPERATION_END_OUTSIDE_PLAN;
     default:
         return ECUIO_OPERATION_END_CANCELED;
     }
@@ -55,6 +57,8 @@ inline const char* flash_cause(const flash_run& f)
         return "an answer wasn't what its request asks for";
     case flash_end::link_lost:
         return "a request could not be sent";
+    case flash_end::outside_plan:
+        return "core stopped a request outside the plan's sectors";
     default:
         return "it was stopped";
     }
@@ -104,7 +108,8 @@ inline void flash_words_of(const session_run& o, uint32_t end, char* out,
 inline void flash_words(const session_run& o, uint32_t end, char* out,
                         size_t cap)
 {
-    if (o.recover && end == ECUIO_OPERATION_END_IDENTITY_UNMATCHED) {
+    if (o.recover && end == ECUIO_OPERATION_END_IDENTITY_UNMATCHED &&
+        !o.unlisted) {
         std::snprintf(out, cap, "%s",
                       "this module's hardware id isn't the one the journal "
                       "began on: connect the module it was flashing");
@@ -201,6 +206,9 @@ inline void resend(session_run& o, ecuio_request_engine* e, int64_t now_us)
 inline void flash_offer(session_run& o, ecuio_request_engine* e,
                         const uint8_t* pdu, uint32_t len, int64_t now_us)
 {
+    if (!flash_send_ok(o.f, pdu, len)) {
+        return;
+    }
     uint8_t gate = kGateOpen;
     if (flash_moves_floor(o.f) &&
         !o.gate.compare_exchange_strong(gate, kGatePassed) &&
@@ -274,6 +282,15 @@ inline journal_mark mark_of(const session_run& o, journal_state state,
 inline void judge_identity(session_run& o)
 {
     run& r = o.r;
+    const journal_mark& m = o.recover_before.mark;
+    if (!hardware_listed(*o.p, r.boot_only, r.ident_size, r.ident_value,
+                         o.recover ? m.idents : nullptr,
+                         o.recover ? m.ident_count : 0, o.identity_words,
+                         sizeof o.identity_words)) {
+        o.unlisted = true;
+        stop(r, run_end::identity_unmatched);
+        return;
+    }
     char why[sizeof o.identity_words] = {};
     const identity current = judge_read(*o.p, o.current_expect, r.ident_size,
                                         r.ident_value, why, sizeof why);

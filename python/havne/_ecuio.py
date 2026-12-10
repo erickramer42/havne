@@ -504,6 +504,7 @@ ECUIO_OPERATION_END_LINK_LOST = 9
 ECUIO_OPERATION_END_MOVING = 13
 ECUIO_OPERATION_END_NONE = 0
 ECUIO_OPERATION_END_NO_ANSWER = 4
+ECUIO_OPERATION_END_OUTSIDE_PLAN = 21
 ECUIO_OPERATION_END_RECOVERED = 19
 ECUIO_OPERATION_END_RECOVERY_NEEDED = 18
 ECUIO_OPERATION_END_REFUSED = 3
@@ -552,10 +553,12 @@ ECUIO_PLUGIN_ID_MAX = 31
 ECUIO_PLUGIN_KEY_MAX = 58
 ECUIO_PLUGIN_LINEAGE_LEN = 32
 ECUIO_PLUGIN_MANIFEST_MAX = 0x100000
+ECUIO_PLUGIN_MAX_BOOT = 4
 ECUIO_PLUGIN_MAX_CLOSING_STEPS = 4
 ECUIO_PLUGIN_MAX_FILES = 64
 ECUIO_PLUGIN_MAX_FIXTURES = 16
 ECUIO_PLUGIN_MAX_IDENTS = 8
+ECUIO_PLUGIN_MAX_IDENT_VALUES = 16
 ECUIO_PLUGIN_MAX_LEVELS = 32
 ECUIO_PLUGIN_MAX_OPERATIONS = 8
 ECUIO_PLUGIN_MAX_OPTION = 16
@@ -1979,14 +1982,16 @@ ecuio_plugin_operation_flash_t._fields_ = [
     ('pass', (c_uint8 * 4)),
     ('reserved0', (c_uint8 * 3)),
     ('sector_count', c_uint32),
-    ('reserved', (c_uint32 * 8)),
+    ('boot_count', c_uint32),
+    ('reserved', (c_uint32 * 7)),
 ]
 ecuio_plugin_operation_ident_t._fields_ = [
     ('struct_size', c_uint32),
     ('flags', c_uint32),
     ('did', c_uint32),
     ('role', c_uint32),
-    ('reserved', (c_uint32 * 4)),
+    ('value_count', c_uint32),
+    ('reserved', (c_uint32 * 3)),
 ]
 ecuio_plugin_operation_kernel_t._fields_ = [
     ('struct_size', c_uint32),
@@ -2640,11 +2645,13 @@ FUNCTIONS = {
     'ecuio_plugin_match': (c_int, [POINTER(ecuio_plugin_t), POINTER(ecuio_vin_info_t), POINTER(c_uint32), c_uint32, POINTER(c_uint32)]),  # plugin.h
     'ecuio_plugin_operation': (c_int, [POINTER(ecuio_plugin_t), c_uint32, POINTER(ecuio_plugin_operation_t)]),  # plugin.h
     'ecuio_plugin_operation_blob': (c_int, [POINTER(ecuio_plugin_t), c_uint32, POINTER(POINTER(c_uint8)), POINTER(c_uint64)]),  # plugin.h
+    'ecuio_plugin_operation_boot': (c_int, [POINTER(ecuio_plugin_t), c_uint32, c_uint32, POINTER(ecuio_plugin_operation_sector_t)]),  # plugin.h
     'ecuio_plugin_operation_closing': (c_int, [POINTER(ecuio_plugin_t), c_uint32, c_uint32, POINTER(ecuio_plugin_operation_closing_t)]),  # plugin.h
     'ecuio_plugin_operation_confirm': (c_int, [POINTER(ecuio_plugin_t), c_uint32, POINTER(c_uint32)]),  # plugin.h
     'ecuio_plugin_operation_count': (c_int, [POINTER(ecuio_plugin_t), POINTER(c_uint32)]),  # plugin.h
     'ecuio_plugin_operation_flash': (c_int, [POINTER(ecuio_plugin_t), c_uint32, POINTER(ecuio_plugin_operation_flash_t)]),  # plugin.h
     'ecuio_plugin_operation_ident': (c_int, [POINTER(ecuio_plugin_t), c_uint32, c_uint32, POINTER(ecuio_plugin_operation_ident_t)]),  # plugin.h
+    'ecuio_plugin_operation_ident_value': (c_int, [POINTER(ecuio_plugin_t), c_uint32, c_uint32, c_uint32, POINTER(c_uint8), c_size_t, POINTER(c_size_t)]),  # plugin.h
     'ecuio_plugin_operation_kernel': (c_int, [POINTER(ecuio_plugin_t), c_uint32, POINTER(ecuio_plugin_operation_kernel_t)]),  # plugin.h
     'ecuio_plugin_operation_sector': (c_int, [POINTER(ecuio_plugin_t), c_uint32, c_uint32, POINTER(ecuio_plugin_operation_sector_t)]),  # plugin.h
     'ecuio_plugin_operation_step': (c_int, [POINTER(ecuio_plugin_t), c_uint32, c_uint32, POINTER(ecuio_plugin_operation_step_t)]),  # plugin.h

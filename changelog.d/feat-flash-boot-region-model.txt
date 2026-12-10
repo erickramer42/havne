@@ -1,0 +1,7 @@
+### Added
+- A flash plan declares its bootloader's memory (`"boot"`) and the hardware ids it holds for (`"values"` on each hardware identifier); the loader refuses one without them, and core matches the module's hardware id byte for byte before the first erase.
+- Core checks every erase, `34`, `36`, `37` and check routine a flash sends, decoded from the request's own bytes, against the run's sectors, the boot ranges and the module's last acknowledgement, and stops the run before a request outside them goes out (`ECUIO_OPERATION_END_OUTSIDE_PLAN`).
+- A model-checked spec of the whole flash sequence (`verification/tla/FlashSequence.tla`) with power loss, adapter drops, pending answers, timeouts, wrong replies and cancels at every step.
+
+### Changed
+- A flash plugin without boot ranges or listed hardware ids no longer loads.
