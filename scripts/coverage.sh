@@ -200,6 +200,8 @@ left="CliSessionRunTest\.TheStreamNamesEachModulesSession|CliSignalTest\.CtrlBre
 left="$left|CliElm327RunTest\.TheEmulatorServesAHostAndTheSimulatedCar|CliTogetherTest\.TheRankedPickLeavesOutAnObd2SignalReadBeside"
 left="$left|CliRefusedRunTest\.RefusalsPastTheListAreCounted|CliReplayTest\.AReplayReadsWithItsOwnSignalFile"
 left="$left|CliViewRunTest\.ColumnsCountEverySampleOnce|TurnScriptsTest\.SelfTest|ShellScriptsTest\.SelfTest"
+# trap: msvc_env.sh's cmd and made-up vcvars fail under the tool in the Developer shell; the plain suite runs it
+left="$left|MsvcEnvTest\.SelfTest"
 skip="^($left)\$$skip"
 waived=$("${PYTHON:-python}" -I "$(dirname "$0")/flake_waivers.py" exclude | tr -d '\r')
 [ -z "$waived" ] || skip="$skip|$waived"
@@ -294,6 +296,9 @@ for name in $failed; do
     tr -d '\r' <"$LOGDIR/cover-$name.log" | sed -nE 's/^\[  FAILED  \] ([A-Za-z][^ ]*).*/  \1/p' | sort -u | sed -n '1,25p'
 done
 sed -n '/The following tests FAILED:/,$p' "$LOGDIR/cover-ctest.log" | sed -n '2,25p'
+tr -d '' <"$LOGDIR/cover-ctest.log" | awk '
+    /^ *[0-9]+\/[0-9]+ Test +#[0-9]+:/ { on = /\*\*\*/ }
+    on { print }' | sed -n '1,200p'
 echo "slowest cases:"
 tr -d '\r' <"$LOGDIR/cover-ctest.log" | sed -nE 's/^ *[0-9]+\/[0-9]+ Test +#[0-9]+: ([^ ]+) \.+ *(\*\*\*)?[A-Za-z]+ +([0-9.]+) sec.*/\3 \1/p' \
     | sort -rn | sed -n '1,15p' | sed 's/^/  /'
