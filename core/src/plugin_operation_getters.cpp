@@ -17,6 +17,31 @@ const plan* plan_at(const ecuio_plugin_t* plugin, uint32_t operation)
                : nullptr;
 }
 
+ecuio_status_t range_of(const ecuio_plugin_t* plugin, uint32_t operation,
+                        uint32_t index, bool boot,
+                        ecuio_plugin_operation_sector_t* out)
+{
+    if (plugin == nullptr || out == nullptr) {
+        return ECUIO_ERR_NULL_ARGUMENT;
+    }
+    const plan* p = plan_at(plugin, operation);
+    if (p == nullptr || !p->has_flash ||
+        out->struct_size < sizeof(ecuio_plugin_operation_sector_t)) {
+        return ECUIO_ERR_INVALID_ARGUMENT;
+    }
+    const std::vector<ecuio_operation::sector>& list =
+        boot ? p->writes.boot : p->writes.sectors;
+    if (index >= list.size()) {
+        return ECUIO_ERR_INVALID_ARGUMENT;
+    }
+    ecuio_plugin_operation_sector_t s{};
+    s.struct_size = sizeof s;
+    s.address = list[index].address;
+    s.bytes = list[index].bytes;
+    *out = s;
+    return ECUIO_OK;
+}
+
 } // namespace
 
 extern "C" {
@@ -129,7 +154,29 @@ ecuio_status_t ecuio_plugin_operation_ident(const ecuio_plugin_t* plugin,
     d.did = p->idents[index].did;
     d.role = p->idents[index].role;
     d.flags = p->idents[index].boot ? ECUIO_PLUGIN_IDENT_BOOT : 0u;
+    d.value_count = static_cast<uint32_t>(p->idents[index].values.size());
     *out = d;
+    return ECUIO_OK;
+}
+
+ecuio_status_t ecuio_plugin_operation_ident_value(
+    const ecuio_plugin_t* plugin, uint32_t operation, uint32_t ident,
+    uint32_t index, uint8_t* out, size_t capacity, size_t* count)
+{
+    if (plugin == nullptr || count == nullptr ||
+        (out == nullptr && capacity != 0)) {
+        return ECUIO_ERR_NULL_ARGUMENT;
+    }
+    const plan* p = plan_at(plugin, operation);
+    if (p == nullptr || ident >= p->idents.size() ||
+        index >= p->idents[ident].values.size()) {
+        return ECUIO_ERR_INVALID_ARGUMENT;
+    }
+    const std::vector<uint8_t>& v = p->idents[ident].values[index];
+    if (capacity != 0) {
+        std::memcpy(out, v.data(), (std::min)(v.size(), capacity));
+    }
+    *count = v.size();
     return ECUIO_OK;
 }
 
@@ -296,6 +343,7 @@ ecuio_status_t ecuio_plugin_operation_flash(const ecuio_plugin_t* plugin,
     f.pass_len = static_cast<uint8_t>(from.pass.size());
     std::copy(from.pass.begin(), from.pass.end(), f.pass);
     f.sector_count = static_cast<uint32_t>(from.sectors.size());
+    f.boot_count = static_cast<uint32_t>(from.boot.size());
     *out = f;
     return ECUIO_OK;
 }
@@ -305,20 +353,14 @@ ecuio_plugin_operation_sector(const ecuio_plugin_t* plugin, uint32_t operation,
                               uint32_t index,
                               ecuio_plugin_operation_sector_t* out)
 {
-    if (plugin == nullptr || out == nullptr) {
-        return ECUIO_ERR_NULL_ARGUMENT;
-    }
-    const plan* p = plan_at(plugin, operation);
-    if (p == nullptr || !p->has_flash || index >= p->writes.sectors.size() ||
-        out->struct_size < sizeof(ecuio_plugin_operation_sector_t)) {
-        return ECUIO_ERR_INVALID_ARGUMENT;
-    }
-    ecuio_plugin_operation_sector_t s{};
-    s.struct_size = sizeof s;
-    s.address = p->writes.sectors[index].address;
-    s.bytes = p->writes.sectors[index].bytes;
-    *out = s;
-    return ECUIO_OK;
+    return range_of(plugin, operation, index, false, out);
+}
+
+ecuio_status_t ecuio_plugin_operation_boot(const ecuio_plugin_t* plugin,
+                                           uint32_t operation, uint32_t index,
+                                           ecuio_plugin_operation_sector_t* out)
+{
+    return range_of(plugin, operation, index, true, out);
 }
 
 ecuio_status_t ecuio_plugin_operation_step_blob(const ecuio_plugin_t* plugin,

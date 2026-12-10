@@ -920,9 +920,11 @@ PACKED6["operations"] = [{
     "id": "flash-code", "kind": "flash", "title": "The code", "ecu": "pcm", "level": "01",
     "flash": {"erase": "FF00", "check": "FF01", "pass": "00",
               "sectors": [{"address": "00080000", "bytes": 256},
-                          {"address": "00080100", "bytes": 256}]},
+                          {"address": "00080100", "bytes": 256}],
+              "boot": [{"address": "0007F000", "bytes": 4096}]},
     "steps": [FLASH_STEP],
     "leave": "reset",
+    "ident": [{"did": "D220", "role": "hardware", "values": ["4841564E4553494D2D48572D30303031"]}],
 }]
 FL = OPS + [0]
 FF = FL + ["flash"]
@@ -945,8 +947,16 @@ FLASHES = [
     ("a flash of no sectors", PACKED6, FF + ["sectors"], [], False),
     ("a sector of no bytes", PACKED6, FF + ["sectors", 0, "bytes"], 0, False),
     ("a sector key it doesn't take", PACKED6, FF + ["sectors", 0, "erase"], True, False),
+    ("a flash with no boot", PACKED6, FF + ["boot"], DELETE, False),
+    ("a flash of no boot ranges", PACKED6, FF + ["boot"], [], False),
+    ("a flash of five boot ranges", PACKED6, FF + ["boot"],
+     [{"address": "%02X" % i, "bytes": 1} for i in range(5)], False),
+    ("a boot range of no bytes", PACKED6, FF + ["boot", 0, "bytes"], 0, False),
     ("a flash with identifiers", PACKED6, FL + ["ident"],
-     [{"did": "D220", "role": "hardware", "boot": True}], True),
+     [{"did": "D220", "role": "hardware", "boot": True, "values": ["A5"]}], True),
+    ("a hardware id's value in lower case", PACKED6, FL + ["ident", 0, "values"], ["a5"],
+     False),
+
     ("an identifier's boot that is a word", PACKED6, FL + ["ident"],
      [{"did": "D220", "role": "hardware", "boot": "yes"}], False),
     ("a dump's identifier with boot", PACKED4, ID + ["boot"], True, False),

@@ -1,5 +1,6 @@
 #include "operation_identity.h"
 
+#include "operation_journal.h"
 #include "request_engine_ident.h"
 #include "session.h"
 
@@ -55,6 +56,67 @@ car_vin car_vin_of(const ecuio_session* s)
     }
     out.state = asked && refused ? vin_state::none : vin_state::unread;
     return out;
+}
+
+static bool listed_value(const ident& d, const uint8_t* v, size_t n)
+{
+    for (const std::vector<uint8_t>& x : d.values) {
+        if (x.size() == n && std::memcmp(x.data(), v, n) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool hardware_listed(const plan& p, bool boot_only, const uint8_t* size,
+                     const uint8_t (*value)[ECUIO_DUMP_IDENT_MAX],
+                     const journal_ident* journaled, uint32_t count, char* why,
+                     size_t cap)
+{
+    bool asked = false;
+    for (size_t i = 0; i < p.idents.size(); ++i) {
+        const ident& d = p.idents[i];
+        if (d.values.empty() || (boot_only && !d.boot)) {
+            continue;
+        }
+        if (size[i] == 0 && boot_only) {
+            continue;
+        }
+        asked = true;
+        if (size[i] == 0) {
+            std::snprintf(why, cap,
+                          "the module didn't answer its hardware id %04X: "
+                          "the plan's boot ranges hold only for the "
+                          "hardware it lists",
+                          static_cast<unsigned>(d.did));
+            return false;
+        }
+        if (!listed_value(d, value[i], size[i])) {
+            std::snprintf(why, cap,
+                          "the module's hardware id %04X is none the plan "
+                          "lists: its boot ranges are for other hardware",
+                          static_cast<unsigned>(d.did));
+            return false;
+        }
+    }
+    if (asked) {
+        return true;
+    }
+    for (uint32_t k = 0; k < count; ++k) {
+        for (const ident& d : p.idents) {
+            const journal_ident& j = journaled[k];
+            if (!d.values.empty() && j.did == d.did &&
+                j.role == ECUIO_DUMP_ROLE_HARDWARE &&
+                listed_value(d, j.value, j.size)) {
+                return true;
+            }
+        }
+    }
+    std::snprintf(why, cap, "%s",
+                  "the bootloader answers none of the plan's hardware ids "
+                  "and the journal holds none it lists: the module can't be "
+                  "matched to the plan's boot ranges");
+    return false;
 }
 
 bool another_car(const module_ids& m, const car_vin& v)

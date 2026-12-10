@@ -104,7 +104,8 @@ plan plan_from(reader& in, uint32_t* wire_max)
     const unsigned steps = 1 + (head & 0x0Fu) % 3u;
     p.has_kernel = (head & 0x80) != 0;
     for (unsigned i = 0; i < ((head >> 4) & 3u) % 3u; ++i) {
-        p.idents.push_back({kFirstDid + i, ECUIO_DUMP_ROLE_SOFTWARE});
+        p.idents.push_back(
+            {kFirstDid + i, ECUIO_DUMP_ROLE_SOFTWARE, false, {}});
     }
     for (unsigned i = 0; i < steps; ++i) {
         const uint8_t shape = in.byte();

@@ -111,6 +111,15 @@
    "ecu": "pcm",
    "level": "01",
    "leave": "reset",
+   "ident": [
+    {
+     "did": "D220",
+     "role": "hardware",
+     "values": [
+      "4841564E4553494D2D48572D30303031"
+     ]
+    }
+   ],
    "flash": {
     "erase": "FF00",
     "check": "FF01",
@@ -119,6 +128,12 @@
      {
       "address": "00080000",
       "bytes": 16
+     }
+    ],
+    "boot": [
+     {
+      "address": "0007F000",
+      "bytes": 4096
      }
     ]
    },

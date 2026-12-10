@@ -1,0 +1,12 @@
+expect: InterruptedRecoverable FlashSequence
+--- a/FlashSequence.tla
++++ b/FlashSequence.tla
+@@ -261,7 +261,7 @@
+     /\ run.ph = "finish"
+     /\ wire.st = "none"
+     /\ disk' = CASE run.result = "written" -> "done"
+-                 [] ~run.sentErase /\ ~run.rec /\ disk = "writing" -> "none"
++                 [] ~run.rec /\ disk = "writing" -> "none"
+                  [] OTHER -> disk
+     /\ jmatch' = (jmatch /\ disk' = "writing")
+     /\ run' = [run EXCEPT !.ph = "leave"]

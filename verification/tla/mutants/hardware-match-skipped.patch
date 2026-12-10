@@ -1,0 +1,12 @@
+expect: EraseAfterChecks FlashSequence
+--- a/FlashSequence.tla
++++ b/FlashSequence.tla
+@@ -90,7 +90,7 @@
+     /\ UNCHANGED <<fixed, jmatch, mod, run, gate, disk, faults, runs, hist>>
+
+ HardwareMatched ==
+-    IF run.rec /\ ~bootIdent THEN jmatch ELSE hw = "listed"
++    IF run.rec /\ ~bootIdent THEN jmatch ELSE TRUE
+
+ Checks ==
+     /\ run.ph = "checks"

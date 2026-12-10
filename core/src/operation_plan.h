@@ -62,6 +62,7 @@ struct ident {
     uint32_t did = 0;
     uint32_t role = ECUIO_DUMP_ROLE_HARDWARE;
     bool boot = false;
+    std::vector<std::vector<uint8_t>> values;
 };
 
 /* A kernel read's helper and how it is downloaded and started */
@@ -99,6 +100,7 @@ struct flash {
     uint16_t check = 0;
     std::vector<uint8_t> pass;
     std::vector<sector> sectors;
+    std::vector<sector> boot;
     bool overwrite_safe = false;
     bool restore = false;
 };
@@ -301,10 +303,62 @@ inline const char* kernel_fault(const plan& p)
     return nullptr;
 }
 
+inline bool overlap(const sector& a, const sector& b)
+{
+    return a.address < b.address + b.bytes && b.address < a.address + a.bytes;
+}
+
+inline const char* boot_fault(const plan& p)
+{
+    const flash& f = p.writes;
+    if (f.boot.empty()) {
+        return "it declares no boot range";
+    }
+    for (size_t i = 0; i < f.boot.size(); ++i) {
+        const sector& b = f.boot[i];
+        if (b.bytes == 0 || b.address > UINT64_MAX - (b.bytes - 1)) {
+            return "a boot range is empty or runs past the last address";
+        }
+        for (size_t j = 0; j < i; ++j) {
+            if (overlap(f.boot[j], b)) {
+                return "two boot ranges share an address";
+            }
+        }
+        for (const step& s : p.steps) {
+            if (b.address + (b.bytes - 1) > most_of(s.address_bytes)) {
+                return "a boot range doesn't fit a download's address_bytes";
+            }
+            if (overlap(sector{s.address, s.bytes}, b)) {
+                return "a download reaches a boot range";
+            }
+        }
+        for (const sector& c : f.sectors) {
+            if (overlap(c, b)) {
+                return "a sector reaches a boot range";
+            }
+        }
+    }
+    return nullptr;
+}
+
 /* Why a flash can't run as declared, or nullptr, once its images are read */
 inline const char* flash_fault(const plan& p)
 {
     const flash& f = p.writes;
+    bool listed = false;
+    for (const ident& d : p.idents) {
+        listed = listed || !d.values.empty();
+    }
+    if (!listed) {
+        return "it lists no hardware id: its boot ranges hold only for the "
+               "hardware it lists";
+    }
+    for (const closing_step& c : p.closing) {
+        const uint16_t id = static_cast<uint16_t>(c.bytes[2] << 8 | c.bytes[3]);
+        if (c.bytes[0] == 0x31 && (id == f.erase || id == f.check)) {
+            return "its closing routine is its erase or its check";
+        }
+    }
     if (f.erase == f.check) {
         return "its erase and its check are one routine";
     }
@@ -351,7 +405,7 @@ inline const char* flash_fault(const plan& p)
     for (const sector& c : f.sectors) {
         sectors += c.bytes;
     }
-    return sectors == image_bytes(p) ? nullptr
+    return sectors == image_bytes(p) ? boot_fault(p)
                                      : "a sector lies outside every download";
 }
 

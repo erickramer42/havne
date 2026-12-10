@@ -65,7 +65,8 @@ std::string flash_plugin()
 {
     flash_test::Flash f = session_flash::restoring_flash();
     f.op_extra = R"(, "leave": "reset", )"
-                 R"("ident": [{"did": "D220", "role": "hardware"}])";
+                 R"("ident": [{"did": "D220", "role": "hardware", )"
+                 R"("values": ["4841564E4553494D2D48572D30303031"]}])";
     return session_flash::flash_made(f).json();
 }
 
@@ -96,7 +97,9 @@ std::string chain_plugin()
     const std::string ident =
         R"("ident": [{"did": "D220", "role": "hardware"}])";
     flash_test::Flash f = session_flash::restoring_flash(false);
-    f.op_extra = R"(, "leave": "reset", )" + ident +
+    f.op_extra = R"(, "leave": "reset", )"
+                 R"("ident": [{"did": "D220", "role": "hardware", )"
+                 R"("values": ["4841564E4553494D2D48572D30303031"]}])"
                  R"(, "closing": [{"request": "14 FF FF FF"}])";
     conversation_test::Made m = session_operation::made();
     m.operations =

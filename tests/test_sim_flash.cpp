@@ -269,6 +269,18 @@ CASE_ROW(refusals_come, the_uris_flash_key_takes_its_words, no_fixture)
         << "a replay ECU has no memory to write";
 }
 
+CASE_ROW(refusals_come, a_request_reaching_the_bootloader_marks_it, no_fixture)
+{
+    constexpr uint32_t boot = ECUIO_SIM_FLASH_BOOT_ADDRESS;
+    Node n = flash_node();
+    EXPECT_EQ(n.ask(download_of(kCode, kSector)),
+              (Bytes{0x7F, 0x34, ECUIO_SIM_NRC_UPLOAD}));
+    EXPECT_FALSE(n.s.flash.boot_struck) << "a code sector, unerased";
+    EXPECT_EQ(n.ask(erase_of(boot + ECUIO_SIM_FLASH_BOOT_BYTES - 1, 2)),
+              (Bytes{0x7F, 0x31, ECUIO_SIM_NRC_RANGE}));
+    EXPECT_TRUE(n.s.flash.boot_struck);
+}
+
 TEST(SimFlashTest, TheRefusalsComeInTheirOrder)
 {
     CASE_ROWS_RUN(refusals_come);

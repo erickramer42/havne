@@ -1,0 +1,342 @@
+---------------------------- MODULE FlashSequence ----------------------------
+EXTENDS Naturals
+
+CONSTANTS Rogue, MaxRuns, MaxFaults, MaxPending
+
+\* Action to code (ADR-0068). Start, StartRecovery: core_operation.cpp
+\* (flash_journal, flash_recovery_journal) and request_operation.h
+\* take_armed. SendSession and Answer of "10", "27": the run's entry and
+\* security access. Checks: request_flash.h judge_identity with
+\* operation_identity.cpp hardware_listed. JournalWrite: request_flash.h
+\* flash_step's journal post. SendFlash: operation_flash.h flash_next,
+\* then request_flash.h flash_offer through flash_send_ok and
+\* flash_gate_pass; a claim reaching Boot is flash_gate_begin's refusal.
+\* Answer: operation_flash.h flash_reply and flash_gate_answered.
+\* Timeout: flash_silence. Finish: request_flash.h flash_finish's journal
+\* mark. Leave: flash_finish's held, then own_leave. Deliver: the module
+\* (sim_flash.h). Tests: tests/test_flash_sequence.cpp.
+
+None == 9
+Addr == 0..3
+Boot == {0}
+Units == <<2, 3>>
+SectorUnits == {2, 3}
+Width == 2
+Widths == {1, 2}
+Blocks == 2
+Field(a, w) == a % (2 ^ w)
+
+NoReq == [svc |-> "none", target |-> 0, field |-> 0, w |-> Width, ctr |-> 0]
+NoWire == [st |-> "none", q |-> NoReq, pos |-> FALSE, pass |-> FALSE]
+IdleRun == [ph |-> "idle", rec |-> FALSE, i |-> 1, ctr |-> 0,
+            canceled |-> FALSE, result |-> "none", sentErase |-> FALSE,
+            chk |-> FALSE, claim |-> SectorUnits, pend |-> 0]
+OpenGate == [erased |-> None, open |-> FALSE, acked |-> 0]
+
+VARIABLES mod, run, gate, wire, disk, faults, runs,
+          eraseOk, blockOk, resetOk, hw, bootIdent, jmatch
+
+vars == <<mod, run, gate, wire, disk, faults, runs,
+          eraseOk, blockOk, resetOk, hw, bootIdent, jmatch>>
+fixed == <<hw, bootIdent>>
+hist == <<eraseOk, blockOk, resetOk>>
+
+BootIntact == \A b \in Boot : mod.mem[b] = "old"
+ModuleWhole == mod.passed /\ \A s \in SectorUnits : mod.mem[s] = "new"
+ModuleUntouched == \A s \in SectorUnits : mod.mem[s] = "old"
+Active == run.ph \notin {"idle", "ended"}
+Busy == run.ph \notin {"idle", "ended", "finish", "leave"}
+Held == run.result # "written" /\ (run.sentErase \/ run.rec)
+End(r) == [run EXCEPT !.ph = "finish", !.result = r]
+Claims == IF Rogue THEN {SectorUnits, SectorUnits \cup Boot}
+          ELSE {SectorUnits}
+
+Init ==
+    /\ mod = [sess |-> "def", unl |-> FALSE, mem |-> [a \in Addr |-> "old"],
+              win |-> None, got |-> 0, passed |-> TRUE]
+    /\ run = IdleRun
+    /\ gate = OpenGate
+    /\ wire = NoWire
+    /\ disk = "none"
+    /\ faults = 0
+    /\ runs = 0
+    /\ eraseOk = TRUE /\ blockOk = TRUE /\ resetOk = TRUE
+    /\ hw \in {"listed", "other"}
+    /\ bootIdent \in BOOLEAN
+    /\ jmatch = FALSE
+
+Begin(rec) ==
+    /\ run.ph \in {"idle", "ended"}
+    /\ wire.st = "none"
+    /\ rec \/ runs < MaxRuns
+    /\ \E c \in Claims :
+           run' = [IdleRun EXCEPT !.ph = "enter", !.rec = rec, !.claim = c]
+    /\ gate' = OpenGate
+    /\ runs' = IF rec THEN runs ELSE runs + 1
+    /\ UNCHANGED <<fixed, jmatch, mod, wire, disk, faults, hist>>
+
+Start == disk # "writing" /\ Begin(FALSE)
+
+StartRecovery == disk = "writing" /\ Begin(TRUE)
+
+Request(svc) == [NoReq EXCEPT !.svc = svc]
+
+SendSession ==
+    /\ run.ph \in {"enter", "unlock"}
+    /\ wire.st = "none"
+    /\ ~run.canceled
+    /\ wire' = [NoWire EXCEPT !.st = "req",
+                   !.q = Request(IF run.ph = "enter" THEN "10" ELSE "27")]
+    /\ UNCHANGED <<fixed, jmatch, mod, run, gate, disk, faults, runs, hist>>
+
+HardwareMatched ==
+    IF run.rec /\ ~bootIdent THEN jmatch ELSE hw = "listed"
+
+Checks ==
+    /\ run.ph = "checks"
+    /\ ~run.canceled
+    /\ IF HardwareMatched
+       THEN \/ run' = [run EXCEPT !.ph = "journal", !.chk = TRUE]
+               /\ faults' = faults
+            \/ faults < MaxFaults /\ run' = End("fail")
+               /\ faults' = faults + 1
+       ELSE run' = End("unmatched") /\ faults' = faults
+    /\ UNCHANGED <<mod, gate, wire, disk, runs, hist, fixed, jmatch>>
+
+JournalWrite ==
+    /\ run.ph = "journal"
+    /\ ~run.canceled
+    /\ \/ /\ disk' = "writing" /\ run' = [run EXCEPT !.ph = "erase"]
+          /\ jmatch' = (jmatch \/ ~run.rec)
+          /\ faults' = faults
+       \/ /\ faults < MaxFaults /\ disk' = disk /\ run' = End("fail")
+          /\ faults' = faults + 1 /\ jmatch' = jmatch
+    /\ UNCHANGED <<mod, gate, wire, runs, hist, fixed>>
+
+Targets == IF Rogue THEN Addr ELSE {Units[run.i]}
+Ws == IF Rogue THEN Widths ELSE {Width}
+Counters == IF Rogue THEN {run.ctr + 1, run.ctr + 2} ELSE {run.ctr + 1}
+
+Spans(svc) ==
+    {[svc |-> svc, target |-> t, field |-> Field(t, w), w |-> w, ctr |-> 0] :
+     t \in Targets, w \in Ws}
+
+Candidates ==
+    CASE run.ph = "erase" -> Spans("erase")
+      [] run.ph = "open" -> Spans("open")
+      [] run.ph = "block" ->
+            {[NoReq EXCEPT !.svc = "block", !.target = Units[run.i],
+                           !.field = Units[run.i], !.ctr = c] : c \in Counters}
+      [] run.ph = "exit" -> {Request("exit")}
+      [] OTHER -> {Request("check")}
+
+GatePass(q) ==
+    CASE q.svc = "erase" ->
+            /\ q.w = Width /\ q.field \in run.claim /\ q.field \notin Boot
+            /\ ~gate.open
+      [] q.svc = "open" -> q.w = Width /\ q.field = gate.erased /\ ~gate.open
+      [] q.svc = "block" ->
+            gate.open /\ q.ctr = gate.acked + 1 /\ q.ctr <= Blocks
+      [] q.svc = "exit" -> gate.open /\ gate.acked = Blocks
+      [] q.svc = "check" -> ~gate.open
+      [] OTHER -> FALSE
+
+SendFlash ==
+    /\ run.ph \in {"erase", "open", "block", "exit", "check"}
+    /\ wire.st = "none"
+    /\ ~run.canceled
+    /\ \E q \in Candidates :
+           IF GatePass(q)
+           THEN /\ wire' = [NoWire EXCEPT !.st = "req", !.q = q]
+                /\ run' = [run EXCEPT !.sentErase = @ \/ q.svc = "erase"]
+                /\ eraseOk' = (eraseOk /\ (q.svc = "erase" =>
+                                   /\ run.chk /\ disk = "writing"
+                                   /\ hw = "listed"))
+                /\ blockOk' = (blockOk /\ (q.svc = "block" =>
+                                   q.ctr = run.ctr + 1))
+           ELSE /\ run' = End("outside")
+                /\ UNCHANGED <<fixed, jmatch, wire, eraseOk, blockOk>>
+    /\ UNCHANGED <<fixed, jmatch, mod, gate, disk, faults, runs, resetOk>>
+
+Reply(m, pos, pass) ==
+    /\ mod' = m
+    /\ wire' = [wire EXCEPT !.st = "rep", !.pos = pos, !.pass = pass]
+
+Ready == mod.sess = "prog" /\ mod.unl /\ mod.win = None
+
+DeliverErase ==
+    /\ wire.st = "req"
+    /\ wire.q.svc = "erase"
+    /\ LET f == wire.q.field
+           erased == [mod EXCEPT !.mem[f] = "erased", !.passed = FALSE]
+       IN IF Ready
+          THEN \/ Reply(erased, TRUE, FALSE) /\ faults' = faults
+               \/ /\ faults < MaxFaults
+                  /\ faults' = faults + 1
+                  /\ \E did \in BOOLEAN :
+                         Reply(IF did THEN erased ELSE mod, FALSE, FALSE)
+          ELSE Reply(mod, FALSE, FALSE) /\ faults' = faults
+    /\ UNCHANGED <<fixed, jmatch, run, gate, disk, runs, hist>>
+
+DeliverOther ==
+    /\ wire.st = "req"
+    /\ wire.q.svc # "erase"
+    /\ LET q == wire.q IN
+       CASE q.svc = "10" ->
+              IF BootIntact
+              THEN Reply([mod EXCEPT !.sess = "prog", !.unl = FALSE,
+                                     !.win = None, !.got = 0], TRUE, FALSE)
+              ELSE wire' = [wire EXCEPT !.st = "lost"] /\ mod' = mod
+         [] q.svc = "27" ->
+              Reply([mod EXCEPT !.unl = (mod.sess = "prog")],
+                    mod.sess = "prog", FALSE)
+         [] q.svc = "open" ->
+              IF Ready /\ mod.mem[q.field] = "erased"
+              THEN Reply([mod EXCEPT !.win = q.field, !.got = 0], TRUE, FALSE)
+              ELSE Reply(mod, FALSE, FALSE)
+         [] q.svc = "block" ->
+              IF mod.win # None /\ q.ctr = mod.got + 1
+              THEN Reply([mod EXCEPT !.got = @ + 1,
+                             !.mem[mod.win] = IF mod.got + 1 = Blocks
+                                              THEN "new" ELSE "part"],
+                         TRUE, FALSE)
+              ELSE Reply(mod, FALSE, FALSE)
+         [] q.svc = "exit" ->
+              IF mod.win # None /\ mod.got = Blocks
+              THEN Reply([mod EXCEPT !.win = None], TRUE, FALSE)
+              ELSE Reply(mod, FALSE, FALSE)
+         [] q.svc = "check" ->
+              LET ok == \A s \in SectorUnits : mod.mem[s] = "new"
+              IN Reply([mod EXCEPT !.passed = ok], TRUE, ok)
+         [] OTHER ->
+              Reply([mod EXCEPT !.sess = "def", !.unl = FALSE, !.win = None],
+                    TRUE, FALSE)
+    /\ UNCHANGED <<fixed, jmatch, run, gate, disk, faults, runs, hist>>
+
+Deliver == DeliverErase \/ DeliverOther
+
+Advance(q) ==
+    CASE q.svc = "10" -> [run EXCEPT !.ph = "unlock"]
+      [] q.svc = "27" -> [run EXCEPT !.ph = "checks"]
+      [] q.svc = "erase" -> [run EXCEPT !.ph = "open"]
+      [] q.svc = "open" -> [run EXCEPT !.ph = "block", !.ctr = 0]
+      [] q.svc = "block" ->
+            [run EXCEPT !.ctr = q.ctr,
+                        !.ph = IF q.ctr = Blocks THEN "exit" ELSE "block"]
+      [] q.svc = "exit" ->
+            IF run.i < 2
+            THEN [run EXCEPT !.ph = "erase", !.i = @ + 1]
+            ELSE [run EXCEPT !.ph = "check"]
+      [] q.svc = "check" -> End(IF wire.pass THEN "written" ELSE "fail")
+      [] OTHER -> [run EXCEPT !.ph = "ended"]
+
+GateAnswered(q) ==
+    CASE q.svc = "erase" -> [gate EXCEPT !.erased = q.field]
+      [] q.svc = "open" -> [gate EXCEPT !.open = TRUE, !.acked = 0]
+      [] q.svc = "block" -> [gate EXCEPT !.acked = @ + 1]
+      [] q.svc = "exit" -> [gate EXCEPT !.open = FALSE, !.erased = None]
+      [] OTHER -> gate
+
+Answer ==
+    /\ wire.st = "rep"
+    /\ wire' = NoWire
+    /\ LET q == wire.q
+           r == IF wire.pos THEN Advance(q)
+                ELSE IF q.svc = "11" THEN [run EXCEPT !.ph = "ended"]
+                ELSE End("fail")
+       IN /\ gate' = IF wire.pos THEN GateAnswered(q) ELSE gate
+          /\ run' = IF run.canceled /\ r.ph \notin {"finish", "ended"}
+                    THEN [r EXCEPT !.ph = "finish", !.result = "canceled"]
+                    ELSE r
+    /\ UNCHANGED <<fixed, jmatch, mod, disk, faults, runs, hist>>
+
+Timeout ==
+    /\ wire.st = "lost"
+    /\ wire' = NoWire
+    /\ run' = IF wire.q.svc = "11" THEN [run EXCEPT !.ph = "ended"]
+              ELSE End(IF run.canceled THEN "canceled" ELSE "fail")
+    /\ UNCHANGED <<fixed, jmatch, mod, gate, disk, faults, runs, hist>>
+
+Finish ==
+    /\ run.ph = "finish"
+    /\ wire.st = "none"
+    /\ disk' = CASE run.result = "written" -> "done"
+                 [] ~run.sentErase /\ ~run.rec /\ disk = "writing" -> "none"
+                 [] OTHER -> disk
+    /\ jmatch' = (jmatch /\ disk' = "writing")
+    /\ run' = [run EXCEPT !.ph = "leave"]
+    /\ UNCHANGED <<mod, gate, wire, faults, runs, hist, fixed>>
+
+Leave ==
+    /\ run.ph = "leave"
+    /\ wire.st = "none"
+    /\ IF ~Held
+       THEN /\ wire' = [NoWire EXCEPT !.st = "req", !.q = Request("11")]
+            /\ resetOk' = (resetOk /\ (ModuleWhole \/ ModuleUntouched))
+            /\ run' = run
+       ELSE /\ run' = [run EXCEPT !.ph = "ended"]
+            /\ UNCHANGED <<fixed, jmatch, wire, resetOk>>
+    /\ UNCHANGED <<fixed, jmatch, mod, gate, disk, faults, runs, eraseOk, blockOk>>
+
+Fault(w2, m2) ==
+    /\ faults < MaxFaults
+    /\ Active
+    /\ faults' = faults + 1
+    /\ wire' = w2
+    /\ mod' = m2
+    /\ UNCHANGED <<fixed, jmatch, run, gate, disk, runs, hist>>
+
+Lost == IF wire.st \in {"req", "rep"} THEN [wire EXCEPT !.st = "lost"]
+        ELSE wire
+
+PowerLoss ==
+    Fault(Lost, [mod EXCEPT !.sess = "def", !.unl = FALSE, !.win = None,
+                            !.got = 0])
+
+Drop == wire.st \in {"req", "rep"} /\ Fault(Lost, mod)
+
+Wrong == wire.st = "rep" /\ Fault([wire EXCEPT !.pos = FALSE], mod)
+
+Pending ==
+    /\ wire.st = "req"
+    /\ run.pend < MaxPending
+    /\ run' = [run EXCEPT !.pend = @ + 1]
+    /\ UNCHANGED <<fixed, jmatch, mod, gate, wire, disk, faults, runs, hist>>
+
+Cancel ==
+    /\ Busy
+    /\ ~run.canceled
+    /\ faults < MaxFaults
+    /\ faults' = faults + 1
+    /\ run' = IF wire.st = "none"
+              THEN [End("canceled") EXCEPT !.canceled = TRUE]
+              ELSE [run EXCEPT !.canceled = TRUE]
+    /\ UNCHANGED <<fixed, jmatch, mod, gate, wire, disk, runs, hist>>
+
+Worker ==
+    SendSession \/ Checks \/ JournalWrite \/ SendFlash \/ Deliver \/ Answer
+    \/ Timeout \/ Finish \/ Leave
+
+Next ==
+    \/ Start \/ StartRecovery \/ Worker
+    \/ PowerLoss \/ Drop \/ Wrong \/ Pending \/ Cancel
+
+Spec ==
+    /\ Init
+    /\ [][Next]_vars
+    /\ WF_vars(Worker)
+    /\ WF_vars(StartRecovery)
+
+NoBootWrite == BootIntact
+
+EraseAfterChecks == eraseOk
+
+NoBlockPastUnacked == blockOk
+
+ResetAfterCheck == resetOk
+
+InterruptedRecoverable ==
+    ~(ModuleWhole \/ ModuleUntouched) => disk = "writing"
+
+RecoveryEnds == ~(ModuleWhole \/ ModuleUntouched) ~> ModuleWhole
+=============================================================================

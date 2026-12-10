@@ -762,7 +762,8 @@ CASE_ROW(close_after,
 {
     Flash f = sim_flash();
     f.op_extra = R"(, "leave": "reset", "ident": [)"
-                 R"({"did": "D220", "role": "hardware", "boot": true}, )"
+                 R"({"did": "D220", "role": "hardware", "boot": true, )"
+                 R"("values": ["4841564E4553494D2D48572D30303031"]}, )"
                  R"({"did": "D221", "role": "software"}])";
     arm(b, silent());
     ASSERT_NO_FATAL_FAILURE(b.start(flash_made(f)));
@@ -817,7 +818,8 @@ CASE_ROW(close_after, a_boot_id_the_bootloader_leaves_unread_refuses_nothing, b)
 {
     Flash f = sim_flash();
     f.op_extra = R"(, "leave": "reset", "ident": [)"
-                 R"({"did": "D220", "role": "hardware", "boot": true}])";
+                 R"({"did": "D220", "role": "hardware", "boot": true, )"
+                 R"("values": ["4841564E4553494D2D48572D30303031"]}])";
     arm(b, silent());
     ASSERT_NO_FATAL_FAILURE(b.start(flash_made(f)));
     ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();

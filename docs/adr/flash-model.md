@@ -41,3 +41,28 @@ flow down and lets a reviewer ask TLC about a new interleaving. It abstracts (on
 closing steps beyond the verdict), so a bug in what it omits or in the code-to-action mapping passes TLC. Refused:
 more unit tests (they pin the cases written down), a property-based test of the C++ (samples, where TLC covers
 every state), and TLC on every pull request (the `safety` label marks the ones that need it).
+
+**Note (2026-12-10), ADR-0066's gates:** core holds what reaches the module, not the plugin's claim. A flash declares
+its bootloader's memory, `"boot"` (1 to `ECUIO_PLUGIN_MAX_BOOT` ranges; `boot_count`, `ecuio_plugin_operation_boot`),
+and the hardware ids those ranges hold for (`"values"` on each hardware ident; `value_count`,
+`ecuio_plugin_operation_ident_value`). Core has no default region: boot layout differs by chip and ECU. The loader
+refuses a boot range that is empty, wraps, meets another, a sector or an image, or doesn't fit every image's address
+bytes, and a flash with no listed hardware id. Before the first erase the module's answer must be listed, byte for
+byte; a recovery whose bootloader answers none takes the one its journal recorded, else
+`ECUIO_OPERATION_END_IDENTITY_UNMATCHED`. A gate decodes every erase, `34`, `36`, `37` and check from its own bytes at
+the ALFID's width and holds it to the run's sectors (each the plan's, clear of boot), the sector whose erase was
+answered, the `74`'s window and the last `76`; a refusal stops the run before the frame goes out
+(`ECUIO_OPERATION_END_OUTSIDE_PLAN`, or RECOVERY_NEEDED once an erase went). A raw image stays the images end to end,
+so it holds no boot byte. Constant change: `ECUIO_OPERATION_END_OUTSIDE_PLAN` 21, `ECUIO_PLUGIN_MAX_BOOT` 4,
+`ECUIO_PLUGIN_MAX_IDENT_VALUES` 16, all new.
+
+**Note (2026-12-10):** `FlashSequence.tla` models the UDS sequence beside the journal: `10 02`, `27`, the checks with
+the hardware match, the journal, erase, `34`, `36` and `37` for each sector, the check routine and `11 01`, with power
+loss, an adapter drop, `78`, a timeout, a wrong reply and a cancel at every step. Requests may name any address at
+either ALFID width, a counter ahead or a claim reaching boot, so the gate is the only guard. TLC proves
+`NoBootWrite`, `EraseAfterChecks`, `NoBlockPastUnacked`, `ResetAfterCheck`, `InterruptedRecoverable` and
+`RecoveryEnds`, each broken by a mutant (`NoBootWrite` by two: the boot test, and the plan's address in place of the
+wire's). Assumptions: a module's hardware id never changes (the journal path takes the first run's match for the same
+reply ID), and a session entry ends any transfer. Each spec's header holds its action-to-code table (the README was
+cut); `tests/test_flash_sequence.cpp` walks every fault at every request through the gate. `scripts/tla_check.sh`
+checks each `X.cfg` and `XLive.cfg` against `X.tla`.

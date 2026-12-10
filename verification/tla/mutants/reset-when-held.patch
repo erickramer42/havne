@@ -1,0 +1,12 @@
+expect: ResetAfterCheck FlashSequence
+--- a/FlashSequence.tla
++++ b/FlashSequence.tla
+@@ -270,7 +270,7 @@
+ Leave ==
+     /\ run.ph = "leave"
+     /\ wire.st = "none"
+-    /\ IF ~Held
++    /\ IF TRUE
+        THEN /\ wire' = [NoWire EXCEPT !.st = "req", !.q = Request("11")]
+             /\ resetOk' = (resetOk /\ (ModuleWhole \/ ModuleUntouched))
+             /\ run' = run

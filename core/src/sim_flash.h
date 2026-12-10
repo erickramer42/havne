@@ -21,6 +21,8 @@ constexpr uint8_t ECUIO_SIM_NRC_VOLTAGE_LOW = 0x93;
 constexpr uint32_t ECUIO_SIM_FLASH_SILENT_AFTER = 2;
 constexpr uint8_t ECUIO_SIM_NRC_NOT_SUPPORTED = 0x11;
 constexpr uint32_t ECUIO_SIM_FLASH_PENDING_MOST_MS = 600000;
+constexpr uint32_t ECUIO_SIM_FLASH_BOOT_ADDRESS = 0x0007F000u;
+constexpr uint32_t ECUIO_SIM_FLASH_BOOT_BYTES = 0x00001000u;
 
 static_assert(ECUIO_SIM_MEMORY_CODE_BYTES % ECUIO_SIM_FLASH_SECTOR_BYTES == 0,
               "the code region is whole sectors");
@@ -56,6 +58,7 @@ struct ecuio_sim_flash {
     bool struck_volts = false;
     bool dead = false;
     bool boot = false; /* the application doesn't run: the bootloader answers */
+    bool boot_struck = false;
     bool valid = false; /* a passing check since the last erase */
     bool heard = false;
     int64_t pending_until_us = 0;
@@ -167,6 +170,14 @@ inline bool sectors_of(const uint8_t* p, uint32_t len, span* s, uint32_t* first,
     return true;
 }
 
+inline bool reaches_boot(const span& s)
+{
+    return s.size != 0 &&
+           s.address <
+               ECUIO_SIM_FLASH_BOOT_ADDRESS + ECUIO_SIM_FLASH_BOOT_BYTES &&
+           ECUIO_SIM_FLASH_BOOT_ADDRESS < s.address + s.size;
+}
+
 inline uint32_t erase(ecuio_sim_flash& f, ecuio_sim_memory& m,
                       const uint8_t* req, uint32_t len, uint8_t* out)
 {
@@ -174,6 +185,7 @@ inline uint32_t erase(ecuio_sim_flash& f, ecuio_sim_memory& m,
     uint32_t first = 0;
     uint32_t last = 0;
     if (len < 5 || !sectors_of(req + 4, len - 4, &s, &first, &last)) {
+        f.boot_struck = f.boot_struck || reaches_boot(s);
         return refuse(0x31, ECUIO_SIM_NRC_RANGE, out);
     }
     if (f.faults.erase || f.downloading) {
@@ -218,6 +230,7 @@ inline uint32_t open(ecuio_sim_flash& f, const uint8_t* req, uint32_t len,
     uint32_t last = 0;
     if (len < 4 || req[1] != 0x00 ||
         !sectors_of(req + 2, len - 2, &s, &first, &last)) {
+        f.boot_struck = f.boot_struck || reaches_boot(s);
         return refuse(0x34, ECUIO_SIM_NRC_RANGE, out);
     }
     if (f.downloading) {

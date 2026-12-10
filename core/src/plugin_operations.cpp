@@ -111,6 +111,34 @@ uint32_t word_of(const Value& v, std::initializer_list<const char*> names,
     refuse(v, what + " " + q(t) + tail);
 }
 
+void read_values(const Value& v, bool flash, ident& d)
+{
+    const Value* values = v.find("values");
+    const bool hardware = d.role == ECUIO_DUMP_ROLE_HARDWARE;
+    if (values == nullptr) {
+        if (flash && hardware) {
+            refuse(v, "a flash's hardware identification lists its values");
+        }
+        return;
+    }
+    if (!flash || !hardware) {
+        refuse(*values, "an identification's values are a flash's hardware "
+                        "id's");
+    }
+    expect(*values, Type::array, "an identification's values");
+    if (values->items.empty() ||
+        values->items.size() > ECUIO_PLUGIN_MAX_IDENT_VALUES) {
+        refuse(*values, "an identification's values list 1 to " +
+                            std::to_string(ECUIO_PLUGIN_MAX_IDENT_VALUES));
+    }
+    for (const Value& one : values->items) {
+        uint8_t bytes[ECUIO_DUMP_IDENT_MAX];
+        const size_t n = hex_bytes_of(one, 1, ECUIO_DUMP_IDENT_MAX,
+                                      "an identification's value", bytes);
+        d.values.emplace_back(bytes, bytes + n);
+    }
+}
+
 void read_ident(const Value& list, const conversation& c, plan& out)
 {
     expect(list, Type::array, "an operation's ident");
@@ -120,7 +148,7 @@ void read_ident(const Value& list, const conversation& c, plan& out)
     }
     for (const Value& v : list.items) {
         expect(v, Type::object, "an identification");
-        only_keys(v, {"did", "role", "boot"}, "an identification");
+        only_keys(v, {"did", "role", "boot", "values"}, "an identification");
         ident d;
         d.did = static_cast<uint32_t>(
             hex_of(required(v, "did", "an identification"), 2, 2,
@@ -137,6 +165,7 @@ void read_ident(const Value& list, const conversation& c, plan& out)
             expect(*boot, Type::boolean, "an identification's boot");
             d.boot = boot->boolean;
         }
+        read_values(v, out.has_flash, d);
         for (const ident& known : out.idents) {
             if (known.did == d.did) {
                 refuse(required(v, "did", "an identification"),
@@ -304,12 +333,24 @@ void read_sha(const Value& sha, const std::string& what, uint8_t* out)
     }
 }
 
+ecuio_operation::sector read_range(const Value& s, const char* what,
+                                   int64_t most)
+{
+    ecuio_operation::sector c;
+    c.address = hex_of(required(s, "address", what), 1, 4,
+                       std::string(what) + "'s address");
+    c.bytes = static_cast<uint64_t>(whole_of(
+        required(s, "bytes", what), 1, most, std::string(what) + "'s bytes"));
+    return c;
+}
+
 void read_flash(const Value& v, ecuio_operation::flash& f)
 {
     expect(v, Type::object, "the flash");
-    only_keys(
-        v, {"erase", "check", "pass", "sectors", "overwrite_safe", "restore"},
-        "the flash");
+    only_keys(v,
+              {"erase", "check", "pass", "sectors", "boot", "overwrite_safe",
+               "restore"},
+              "the flash");
     f.erase = static_cast<uint16_t>(
         hex_of(required(v, "erase", "the flash"), 2, 2, "the flash's erase"));
     f.check = static_cast<uint16_t>(
@@ -329,13 +370,19 @@ void read_flash(const Value& v, ecuio_operation::flash& f)
     for (const Value& s : list.items) {
         expect(s, Type::object, "a sector");
         only_keys(s, {"address", "bytes"}, "a sector");
-        ecuio_operation::sector c;
-        c.address = hex_of(required(s, "address", "a sector"), 1, 4,
-                           "a sector's address");
-        c.bytes = static_cast<uint64_t>(
-            whole_of(required(s, "bytes", "a sector"), 1, ECUIO_DUMP_IMAGE_MAX,
-                     "a sector's bytes"));
-        f.sectors.push_back(c);
+        f.sectors.push_back(read_range(s, "a sector", ECUIO_DUMP_IMAGE_MAX));
+    }
+    const Value& boot = required(v, "boot", "the flash");
+    expect(boot, Type::array, "the flash's boot");
+    if (boot.items.empty() || boot.items.size() > ECUIO_PLUGIN_MAX_BOOT) {
+        refuse(boot, "the flash's boot lists 1 to " +
+                         std::to_string(ECUIO_PLUGIN_MAX_BOOT) +
+                         " ranges: the bootloader's memory, never written");
+    }
+    for (const Value& b : boot.items) {
+        expect(b, Type::object, "a boot range");
+        only_keys(b, {"address", "bytes"}, "a boot range");
+        f.boot.push_back(read_range(b, "a boot range", 0xFFFFFFFFLL));
     }
     if (const Value* safe = v.find("overwrite_safe")) {
         expect(*safe, Type::boolean, "the flash's overwrite_safe");

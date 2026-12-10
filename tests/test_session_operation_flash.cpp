@@ -211,6 +211,23 @@ CASE_ROW(module_lost, an_unfinished_journal_refuses_the_flash, b)
     EXPECT_EQ(b.count(0x10), 1u) << "only the bench's own entry; nothing sent";
 }
 
+CASE_ROW(flash_erases, hardware_the_plan_doesnt_list_is_never_erased, b)
+{
+    arm(b);
+    Flash f = sim_flash();
+    f.ident = R"("ident": [{"did": "D220", "role": "hardware", )"
+              R"("values": ["4841564E4553494D2D48572D30303032"]}])";
+    ASSERT_NO_FATAL_FAILURE(b.start(flash_made(f)));
+    ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = b.until_ended(20000);
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_IDENTITY_UNMATCHED);
+    EXPECT_STREQ(v.words, "the module's hardware id D220 is none the plan "
+                          "lists: its boot ranges are for other hardware: "
+                          "nothing was written");
+    EXPECT_EQ(count_routine(b, 0xFF00), 0u);
+    EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::none);
+}
+
 CASE_ROW(flash_erases, a_failed_check_ends_in_its_own_words, b)
 {
     ecuio_sim_flash_faults f;
@@ -223,6 +240,8 @@ CASE_ROW(flash_erases, a_failed_check_ends_in_its_own_words, b)
     EXPECT_STREQ(v.words, "the module's own check of what was written "
                           "failed: recover the module before it runs");
     EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::unfinished);
+    EXPECT_EQ(b.count(0x11), 0u) << "ResetAfterCheck: no reset";
+    EXPECT_FALSE(b.node.s.flash.boot_struck);
 }
 
 CASE_ROW(flash_erases, a_block_answered_busy_is_sent_again_as_it_was, fixture)

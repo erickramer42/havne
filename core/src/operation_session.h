@@ -222,6 +222,7 @@ struct session_run {
     bool identity_judged = false;
     identity verdict = identity::unchecked;
     char identity_words[160] = {};
+    bool unlisted = false;
 
     /* What the getter reads, under the session's support mutex */
     ecuio_operation_state_t view{};

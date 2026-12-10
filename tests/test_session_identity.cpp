@@ -15,6 +15,7 @@
 #include <fstream>
 #include <functional>
 #include <mutex>
+#include <memory>
 #include <string>
 
 namespace {
@@ -53,11 +54,12 @@ copy_of(Bench& b,
     return session_flash::copy_of(b, bytes, change, sim_record());
 }
 
-conversation_test::Made
-identified_restore(const char* idents = R"({"did": "D220", )"
-                                        R"("role": "hardware"}, )"
-                                        R"({"did": "D221", )"
-                                        R"("role": "software"})")
+conversation_test::Made identified_restore(
+    const char* idents = R"({"did": "D220", )"
+                         R"("role": "hardware", )"
+                         R"("values": ["4841564E4553494D2D48572D30303031"]}, )"
+                         R"({"did": "D221", )"
+                         R"("role": "software"})")
 {
     Flash f = restoring_flash();
     f.op_extra =
@@ -117,35 +119,27 @@ CASE_ROW(only_what, another_modules_copy_ends_before_the_floor, b)
     EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::none);
 }
 
-TEST(SessionIdentityTest, AHardwareIdLeftUnreadEndsWhereACarMayBe)
+TEST(SessionIdentityTest, AListedHardwareIdLeftUnreadEndsTheRestoreAnywhere)
 {
-    const char* idents = R"({"did": "D2FF", "role": "hardware"})";
+    const char* idents = R"({"did": "D2FF", "role": "hardware", )"
+                         R"("values": ["4841564E4553494D2D48572D30303031"]})";
     const auto unread = [](ecuio_dump_file::record& r) {
         r.idents[0].did = 0xD2FF;
     };
-    {
+    for (const bool car : {true, false}) {
         Bench b;
         arm(b);
         ASSERT_NO_FATAL_FAILURE(b.start(identified_restore(idents)));
         const std::string copy = copy_of(b, unread);
-        const CarLink car(b);
+        std::unique_ptr<CarLink> link(car ? new CarLink(b) : nullptr);
         ASSERT_EQ(restore(b, copy), ECUIO_OK) << ecuio_last_error_detail();
         const ecuio_operation_state_t v = b.until_ended(20000);
         EXPECT_EQ(v.end, ECUIO_OPERATION_END_IDENTITY_UNMATCHED);
-        EXPECT_STREQ(v.words, "the module didn't answer its hardware id D2FF, "
-                              "so the image can't be matched to it where a "
-                              "car may be: nothing was written");
-        EXPECT_EQ(v.checks & ECUIO_OPERATION_CHECK_IDENT_MATCHED, 0u);
+        EXPECT_STREQ(v.words, "the module didn't answer its hardware id D2FF: "
+                              "the plan's boot ranges hold only for the "
+                              "hardware it lists: nothing was written");
         EXPECT_FALSE(erased(b));
     }
-    Bench b;
-    arm(b);
-    ASSERT_NO_FATAL_FAILURE(b.start(identified_restore(idents)));
-    ASSERT_EQ(restore(b, copy_of(b, unread)), ECUIO_OK)
-        << ecuio_last_error_detail();
-    const ecuio_operation_state_t v = b.until_ended(20000);
-    EXPECT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;
-    EXPECT_EQ(ident_of(v), ECUIO_OPERATION_CHECK_IDENT_UNCHECKED);
 }
 
 CASE_ROW(only_what, no_hardware_id_in_common_goes_only_where_no_car_is, b)

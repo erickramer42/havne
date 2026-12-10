@@ -17,6 +17,7 @@ constexpr int kStepsMost = 1000000;
 constexpr int kPendingMost = 8;
 constexpr uint64_t kBase = 0x80000;
 constexpr uint64_t kStepGap = 0x40000;
+constexpr uint64_t kBootBytes = 0x1000;
 constexpr uint16_t kErase = 0xFF00;
 constexpr uint16_t kCheck = 0xFF01;
 
@@ -81,6 +82,11 @@ bool plan_from(reader& in, setup& u)
     p.leave = ECUIO_OPERATION_LEAVE_RESET;
     p.writes.erase = kErase;
     p.writes.check = kCheck;
+    p.writes.boot.push_back({kBase - kBootBytes, kBootBytes});
+    ecuio_operation::ident hardware;
+    hardware.did = 0xD220;
+    hardware.values.push_back({0xA5});
+    p.idents.push_back(hardware);
     for (uint32_t k = 0; k <= (sizes & 3u); ++k) {
         p.writes.pass.push_back(static_cast<uint8_t>(0xA5 ^ k));
     }

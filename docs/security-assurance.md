@@ -42,9 +42,10 @@ named, and the phone's adapter relay on its own localhost, which only
     pipe, or another app on the phone trying to reach the session;
   - a compromised build dependency or CI action.
 - **Out of scope:** what a module does with a write it was sent (its
-  own checksum or signature check, and whether its bootloader survives
-  a write that stops short: core holds the plan, the gates and a
-  recovery, and a parked run on the car proves the rest), a plugin
+  own checksum or signature check, and a bootloader a plan's boot
+  ranges misdeclare: core erases and writes only the plan's sectors,
+  never a declared boot range, after the module's hardware id matched
+  the plan's list, and holds a recovery), a plugin
   whose publisher means harm and whose plan the person consented to
   (the sandbox and the ceilings bound what its code can cause, and
   Havne checks no signature), attackers beyond the adapter's own link (Havne serves nothing and

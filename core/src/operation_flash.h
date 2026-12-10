@@ -14,6 +14,214 @@ constexpr uint32_t kFlashWireMost = ECUIO_ENGINE_WRITE_MAX;
 constexpr uint32_t kFlashPauseMs = 2000;
 constexpr uint32_t kFlashPausesMost = 30;
 
+struct gate_sector {
+    uint64_t address = 0;
+    uint64_t bytes = 0;
+    uint8_t address_bytes = 0;
+    uint8_t size_bytes = 0;
+    uint8_t dfi = 0;
+};
+
+enum class gate_out : uint8_t { none, erase, open, block, exit, check };
+
+struct flash_gate {
+    const plan* p = nullptr;
+    gate_sector allowed[ECUIO_PLUGIN_MAX_SECTORS] = {};
+    uint32_t count = 0;
+    gate_out out = gate_out::none;
+    uint32_t out_sector = 0;
+    uint32_t out_len = 0;
+    uint8_t out_counter = 0;
+    int32_t erased = -1;
+    bool open = false;
+    uint64_t acked = 0;
+    uint64_t block_most = 0;
+    uint8_t counter = 0;
+};
+
+inline uint64_t gate_read(const uint8_t* at, unsigned n)
+{
+    uint64_t v = 0;
+    for (unsigned i = 0; i < n; ++i) {
+        v = v << 8 | at[i];
+    }
+    return v;
+}
+
+inline bool gate_in_boot(const plan& p, uint64_t address, uint64_t bytes)
+{
+    for (const sector& b : p.writes.boot) {
+        if (overlap(sector{address, bytes}, b)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+inline bool flash_gate_begin(flash_gate& g, const plan& p, const sector* chosen,
+                             uint32_t n)
+{
+    g = flash_gate{};
+    g.p = &p;
+    for (uint32_t i = 0; i < n && i < ECUIO_PLUGIN_MAX_SECTORS; ++i) {
+        const sector& c = chosen[i];
+        bool declared = false;
+        for (const sector& d : p.writes.sectors) {
+            declared =
+                declared || (d.address == c.address && d.bytes == c.bytes);
+        }
+        const step* home = nullptr;
+        for (const step& s : p.steps) {
+            if (c.address >= s.address && c.address - s.address < s.bytes) {
+                home = &s;
+            }
+        }
+        if (!declared || home == nullptr || c.bytes == 0 ||
+            c.address + (c.bytes - 1) > most_of(home->address_bytes) ||
+            c.bytes > most_of(home->size_bytes) ||
+            gate_in_boot(p, c.address, c.bytes)) {
+            return false;
+        }
+        g.allowed[g.count++] = {c.address, c.bytes, home->address_bytes,
+                                home->size_bytes, home->dfi};
+    }
+    return n <= ECUIO_PLUGIN_MAX_SECTORS;
+}
+
+inline int32_t gate_named(const flash_gate& g, const uint8_t* at, uint32_t n)
+{
+    const unsigned size_bytes = n < 1 ? 0 : at[0] >> 4;
+    const unsigned address_bytes = n < 1 ? 0 : at[0] & 0x0Fu;
+    if (n < 1 || n != 1u + address_bytes + size_bytes) {
+        return -1;
+    }
+    const uint64_t address = gate_read(at + 1, address_bytes);
+    const uint64_t bytes = gate_read(at + 1 + address_bytes, size_bytes);
+    for (uint32_t i = 0; i < g.count; ++i) {
+        const gate_sector& c = g.allowed[i];
+        if (c.address == address && c.bytes == bytes &&
+            c.address_bytes == address_bytes && c.size_bytes == size_bytes) {
+            return static_cast<int32_t>(i);
+        }
+    }
+    return -1;
+}
+
+inline bool gate_routine(const flash_gate& g, const uint8_t* pdu, uint32_t len,
+                         uint16_t id)
+{
+    return len >= 4 && pdu[0] == 0x31 && pdu[1] == 0x01 &&
+           pdu[2] == static_cast<uint8_t>(id >> 8) &&
+           pdu[3] == static_cast<uint8_t>(id) && g.p != nullptr;
+}
+
+inline bool gate_resend(const flash_gate& g, gate_out kind, uint32_t sector,
+                        uint32_t len, uint8_t counter)
+{
+    return g.out == kind && g.out_sector == sector && g.out_len == len &&
+           g.out_counter == counter;
+}
+
+inline bool gate_mark(flash_gate& g, gate_out kind, uint32_t sector,
+                      uint32_t len = 0, uint8_t counter = 0)
+{
+    if (g.out != gate_out::none &&
+        !gate_resend(g, kind, sector, len, counter)) {
+        return false;
+    }
+    g.out = kind;
+    g.out_sector = sector;
+    g.out_len = len;
+    g.out_counter = counter;
+    return true;
+}
+
+inline bool flash_gate_pass(flash_gate& g, const uint8_t* pdu, uint32_t len)
+{
+    if (g.p == nullptr || len < 1) {
+        return false;
+    }
+    const flash& f = g.p->writes;
+    if (gate_routine(g, pdu, len, f.erase)) {
+        const int32_t at = gate_named(g, pdu + 4, len - 4);
+        return at >= 0 && !g.open &&
+               gate_mark(g, gate_out::erase, static_cast<uint32_t>(at));
+    }
+    if (gate_routine(g, pdu, len, f.check)) {
+        return len == 4 && !g.open && gate_mark(g, gate_out::check, 0);
+    }
+    switch (pdu[0]) {
+    case 0x34: {
+        const int32_t at = len >= 2 ? gate_named(g, pdu + 2, len - 2) : -1;
+        return at >= 0 && at == g.erased && !g.open &&
+               pdu[1] == g.allowed[at].dfi &&
+               gate_mark(g, gate_out::open, static_cast<uint32_t>(at));
+    }
+    case 0x36: {
+        const uint32_t data = len >= 2 ? len - 2 : 0;
+        return g.open && data >= 1 && pdu[1] == g.counter &&
+               data + 2u <= g.block_most &&
+               g.acked + data <= g.allowed[g.erased].bytes &&
+               gate_mark(g, gate_out::block, static_cast<uint32_t>(g.erased),
+                         data, pdu[1]);
+    }
+    case 0x37:
+        return len == 1 && g.open && g.acked == g.allowed[g.erased].bytes &&
+               gate_mark(g, gate_out::exit, static_cast<uint32_t>(g.erased));
+    default:
+        return false;
+    }
+}
+
+inline void flash_gate_answered(flash_gate& g, const uint8_t* d, size_t n)
+{
+    if (g.out == gate_out::none || n < 1) {
+        return;
+    }
+    const gate_out was = g.out;
+    switch (was) {
+    case gate_out::erase:
+        if (n < 4 || d[0] != 0x71 || d[1] != 0x01 ||
+            d[2] != static_cast<uint8_t>(g.p->writes.erase >> 8) ||
+            d[3] != static_cast<uint8_t>(g.p->writes.erase)) {
+            return;
+        }
+        g.erased = static_cast<int32_t>(g.out_sector);
+        break;
+    case gate_out::open: {
+        const unsigned sized = n >= 2 ? d[1] >> 4 : 0;
+        if (d[0] != 0x74 || sized < 1 || sized > 4 || n != 2u + sized) {
+            return;
+        }
+        g.block_most = gate_read(d + 2, sized);
+        g.open = true;
+        g.acked = 0;
+        g.counter = 1;
+        break;
+    }
+    case gate_out::block:
+        if (n != 2 || d[0] != 0x76 || d[1] != g.out_counter) {
+            return;
+        }
+        g.acked += g.out_len;
+        ++g.counter;
+        break;
+    case gate_out::exit:
+        if (d[0] != 0x77) {
+            return;
+        }
+        g.open = false;
+        g.erased = -1;
+        break;
+    default:
+        if (d[0] != 0x71) {
+            return;
+        }
+        break;
+    }
+    g.out = gate_out::none;
+}
+
 enum class flash_stage : uint8_t { erase, open, block, exit, check, done };
 
 enum class flash_end : uint8_t {
@@ -26,6 +234,7 @@ enum class flash_end : uint8_t {
     check_failed,
     file,      /* the journal couldn't be written before the floor */
     link_lost, /* a request couldn't be handed to the adapter */
+    outside_plan,
 };
 
 enum class flash_action : uint8_t {
@@ -70,6 +279,7 @@ struct flash_run {
     const uint8_t* source =
         nullptr; /* the images end to end; else the plan's */
     flash_sector sectors[ECUIO_PLUGIN_MAX_SECTORS] = {};
+    flash_gate gate;
 };
 
 /* Where a sector lies among the plan's images, laid end to end */
@@ -114,6 +324,25 @@ inline uint32_t flash_select(const plan& p, flash_sector* out)
     return n;
 }
 
+inline void flash_stop(flash_run& r, flash_end e, uint8_t nrc = 0)
+{
+    r.at = flash_stage::done;
+    r.result = e;
+    r.nrc = nrc;
+    r.asked = false;
+}
+
+inline void flash_gated(flash_run& r, const plan& p)
+{
+    sector list[ECUIO_PLUGIN_MAX_SECTORS];
+    for (uint32_t i = 0; i < r.chosen; ++i) {
+        list[i] = sector{r.sectors[i].address, r.sectors[i].bytes};
+    }
+    if (!flash_gate_begin(r.gate, p, list, r.chosen)) {
+        flash_stop(r, flash_end::outside_plan);
+    }
+}
+
 inline void flash_begin(flash_run& r, const plan& p, uint32_t wire_max,
                         const uint8_t* source = nullptr)
 {
@@ -123,6 +352,7 @@ inline void flash_begin(flash_run& r, const plan& p, uint32_t wire_max,
     r.wire_max = wire_max < kFlashWireMost ? wire_max : kFlashWireMost;
     r.chosen = flash_select(p, r.sectors);
     r.at = r.chosen == 0 ? flash_stage::check : flash_stage::erase;
+    flash_gated(r, p);
 }
 
 inline void flash_begin_from(flash_run& r, const plan& p, uint32_t wire_max,
@@ -141,14 +371,7 @@ inline void flash_begin_from(flash_run& r, const plan& p, uint32_t wire_max,
         }
     }
     r.at = r.chosen == 0 ? flash_stage::check : flash_stage::erase;
-}
-
-inline void flash_stop(flash_run& r, flash_end e, uint8_t nrc = 0)
-{
-    r.at = flash_stage::done;
-    r.result = e;
-    r.nrc = nrc;
-    r.asked = false;
+    flash_gated(r, p);
 }
 
 inline uint32_t flash_block_bytes(const flash_run& r)
@@ -381,6 +604,7 @@ inline flash_wait flash_reply(flash_run& r, const uint8_t* d, size_t n)
     }
     if (!negative) {
         r.floor = r.floor || flash_moves_floor(r);
+        flash_gate_answered(r.gate, d, n);
         flash_positive(r, d, n);
     } else if (r.at == flash_stage::block && r.floor) {
         flash_refused_block(r, d[2]);
@@ -402,6 +626,15 @@ inline void flash_silence(flash_run& r)
     r.asked = false;
     r.floor = r.floor || flash_moves_floor(r);
     flash_stop(r, r.canceled ? flash_end::canceled : flash_end::no_answer);
+}
+
+inline bool flash_send_ok(flash_run& r, const uint8_t* pdu, uint32_t len)
+{
+    if (flash_gate_pass(r.gate, pdu, len)) {
+        return true;
+    }
+    flash_stop(r, flash_end::outside_plan);
+    return false;
 }
 
 inline void flash_cancel(flash_run& r)

@@ -45,6 +45,8 @@ TEST(PluginOperationTest, AFlashsDeclarationsReadBack)
     f.flash_extra = R"(, "overwrite_safe": true)";
     f.images[0].extra = R"(, "dfi": "11")";
     f.op_extra.clear();
+    f.boot = R"([{"address": "00", "bytes": 16}, )"
+             R"({"address": "0007F000", "bytes": 4096}])";
     const Plugin p = loaded(f);
     ASSERT_NE(p.get(), nullptr);
     ecuio_plugin_operation_flash_t got{};
@@ -56,6 +58,14 @@ TEST(PluginOperationTest, AFlashsDeclarationsReadBack)
     EXPECT_EQ(got.pass[1], 0x00u);
     EXPECT_EQ(got.pass[2], 0x01u);
     EXPECT_EQ(got.pass[3], 0x02u);
+    ASSERT_EQ(got.boot_count, 2u);
+    ecuio_plugin_operation_sector_t b{};
+    b.struct_size = sizeof b;
+    ASSERT_EQ(ecuio_plugin_operation_boot(p.get(), 0, 1, &b), ECUIO_OK);
+    EXPECT_EQ(b.address, 0x7F000u);
+    EXPECT_EQ(b.bytes, 4096u);
+    EXPECT_EQ(ecuio_plugin_operation_boot(p.get(), 0, 2, &b),
+              ECUIO_ERR_INVALID_ARGUMENT);
     ecuio_plugin_operation_step_t s{};
     s.struct_size = sizeof s;
     ASSERT_EQ(ecuio_plugin_operation_step(p.get(), 0, 0, &s), ECUIO_OK);
@@ -174,9 +184,69 @@ TEST(PluginOperationTest, AFlashsRefusalsSayWhy)
                       "address_bytes and size_bytes");
 
     f = Flash();
+    f.erase = "\"0202\"";
+    f.op_extra =
+        R"(, "leave": "reset", "closing": [{"request": "31 01 02 02"}])";
+    EXPECT_EQ(why(f), "operation 'flash-code': its closing routine is its "
+                      "erase or its check");
+
+    f = Flash();
+    f.ident = R"("ident": [{"did": "D221", "role": "software"}])";
+    EXPECT_EQ(why(f), "operation 'flash-code': it lists no hardware id: its "
+                      "boot ranges hold only for the hardware it lists");
+
+    f.ident = R"("ident": [{"did": "D220", "role": "hardware"}])";
+    EXPECT_NE(why(f).find("a flash's hardware identification lists its "
+                          "values"),
+              std::string::npos)
+        << why(f);
+
+    f.ident = R"("ident": [{"did": "D220", "role": "hardware", )"
+              R"("values": ["A5"]}, {"did": "D221", "role": "software", )"
+              R"("values": ["A5"]}])";
+    EXPECT_NE(why(f).find("an identification's values are a flash's "
+                          "hardware id's"),
+              std::string::npos)
+        << why(f);
+
+    f = Flash();
     f.images[0].sha = std::string(64, '0');
     EXPECT_NE(why(f).find("file 'code.bin' has SHA-256 "), std::string::npos)
         << why(f);
+}
+
+TEST(PluginOperationTest, AFlashsBootRangesAreNeverWithinReach)
+{
+    struct Case {
+        const char* boot;
+        const char* sectors;
+        const char* why;
+    };
+    const char* const two = R"([{"address": "00080000", "bytes": 256}, )"
+                            R"({"address": "00080100", "bytes": 256}])";
+    const Case cases[] = {
+        {R"([{"address": "00080100", "bytes": 1}])", two,
+         "a download reaches a boot range"},
+        {R"([{"address": "0007FFFF", "bytes": 2}])", two,
+         "a download reaches a boot range"},
+        {R"([{"address": "00", "bytes": 16}, {"address": "08", "bytes": 16}])",
+         two, "two boot ranges share an address"},
+        {R"([{"address": "FFFFFFFF", "bytes": 2}])", two,
+         "a boot range doesn't fit a download's address_bytes"},
+    };
+    for (const Case& c : cases) {
+        Flash f;
+        f.boot = c.boot;
+        f.sectors = c.sectors;
+        EXPECT_EQ(why(f), std::string("operation 'flash-code': ") + c.why)
+            << c.boot;
+    }
+    Flash narrow;
+    narrow.images[0].address_bytes = 3;
+    narrow.boot = R"([{"address": "01000000", "bytes": 16}])";
+    EXPECT_EQ(why(narrow), "operation 'flash-code': a boot range doesn't fit "
+                           "a download's address_bytes")
+        << "at 3 address bytes, 01000000 would go out as 000000";
 }
 
 TEST(PluginOperationTest, AFlashThatRestoresMayCarryNoImage)
@@ -281,7 +351,8 @@ TEST(PluginOperationTest, AFlashsIdentifiersReadBackWithTheBootloadersMark)
 {
     Flash f;
     f.op_extra = R"(, "ident": [{"did": "D220", "role": "hardware", )"
-                 R"("boot": true}, {"did": "D221", "role": "software"}])";
+                 R"("boot": true, "values": ["A5", "A5B6"]}, )"
+                 R"({"did": "D221", "role": "software"}])";
     const Plugin p = loaded(f);
     ASSERT_NE(p.get(), nullptr);
     ecuio_plugin_operation_ident_t d{};
@@ -290,8 +361,20 @@ TEST(PluginOperationTest, AFlashsIdentifiersReadBackWithTheBootloadersMark)
     EXPECT_EQ(d.did, 0xD220u);
     EXPECT_EQ(d.role, ECUIO_DUMP_ROLE_HARDWARE);
     EXPECT_EQ(d.flags, ECUIO_PLUGIN_IDENT_BOOT);
+    EXPECT_EQ(d.value_count, 2u);
+    uint8_t value[2] = {};
+    size_t n = 0;
+    ASSERT_EQ(ecuio_plugin_operation_ident_value(p.get(), 0, 0, 1, value,
+                                                 sizeof value, &n),
+              ECUIO_OK);
+    EXPECT_EQ(n, 2u);
+    EXPECT_EQ(value[1], 0xB6u);
+    EXPECT_EQ(ecuio_plugin_operation_ident_value(p.get(), 0, 0, 2, value,
+                                                 sizeof value, &n),
+              ECUIO_ERR_INVALID_ARGUMENT);
     ASSERT_EQ(ecuio_plugin_operation_ident(p.get(), 0, 1, &d), ECUIO_OK);
     EXPECT_EQ(d.flags, 0u);
+    EXPECT_EQ(d.value_count, 0u);
 
     Made m = made(f);
     m.operations = R"([{"id": "dump-code", "kind": "dump", "title": "Code", )"

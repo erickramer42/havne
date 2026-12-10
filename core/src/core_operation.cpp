@@ -458,6 +458,7 @@ ecuio_status_t start_flash(ecuio_session_t* s, session_run& o, const plan& p,
     o.identity_judged = false;
     o.verdict = ecuio_operation::identity::unchecked;
     o.identity_words[0] = 0;
+    o.unlisted = false;
     ecuio_operation::own_file own;
     own.confirmed = (flags & ECUIO_OPERATION_OWN_RESTORE) != 0;
     if (!o.restore && copy != nullptr) {
@@ -488,6 +489,7 @@ ecuio_status_t start_recovery(ecuio_session_t* s, session_run& o, const plan& p,
     o.current_expect = ecuio_operation::ident_expect{};
     o.identity_judged = false;
     o.identity_words[0] = 0;
+    o.unlisted = false;
     uint32_t sectors = 0;
     uint64_t bytes = 0;
     st = ecuio_operation::flash_recovery_journal(s, o, p, folder, &sectors,
