@@ -114,25 +114,6 @@ TEST(CsvExportTest, ARecordingWithoutValuesOrWithABadRowWritesNothing)
     expect_no_file(g, "out.csv");
 }
 
-struct Sample {
-    int ms;
-    const char* name;
-    int value;
-    const char* unit;
-};
-std::string sample_rows(std::vector<Sample> samples)
-{
-    std::stable_sort(
-        samples.begin(), samples.end(),
-        [](const Sample& a, const Sample& b) { return a.ms < b.ms; });
-    std::string s;
-    for (const Sample& x : samples) {
-        s += std::to_string(x.ms) + "000," + x.name + "," +
-             std::to_string(x.value) + "," + x.unit + "\n";
-    }
-    return s;
-}
-
 TEST(CsvExportTest, WideAValuePastTheFixedDigitsIsWrittenAsRecorded)
 {
     Folder f;

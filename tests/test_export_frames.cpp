@@ -2,28 +2,6 @@
 #include "test_export_support.h"
 
 namespace {
-std::vector<Mem> vin_on_another_id()
-{
-    const std::vector<uint8_t> p = text_bytes({0x62, 0xF1, 0x90}, kVin);
-    return {
-        {1000, 0x726, 0, {0x03, 0x22, 0xF1, 0x90, 0, 0, 0, 0}},
-        {2000, 0x72E, 0, {0x10, 0x14, p[0], p[1], p[2], p[3], p[4], p[5]}},
-        {3000, 0x726, 0, {0x30, 0, 0, 0, 0, 0, 0, 0}},
-        {4000, 0x72E, 0, {0x21, p[6], p[7], p[8], p[9], p[10], p[11], p[12]}},
-        {5000,
-         0x72E,
-         0,
-         {0x22, p[13], p[14], p[15], p[16], p[17], p[18], p[19]}},
-        {6000, 0x72E, 0, {0x23, 0, 0, 0, 0, 0, 0, 0}},
-        {7000, 0x72E, 0, {0x03, 0x7F, 0x22, 0x31, 0, 0, 0, 0}},
-        {8000, 0x72E, 0, {0x21, 1, 2, 3, 4, 5, 6, 7}},
-        {9000,
-         0x18FEF100,
-         ECUIO_FRAME_FLAG_EXTENDED,
-         {0x07, 0x49, 0x06, 0x01, 0xDE, 0xAD, 0xBE, 0xEF}},
-    };
-}
-
 std::vector<Mem> a_short_reply_on_another_id();
 
 Mem echo_of_the_vin(uint64_t t)
