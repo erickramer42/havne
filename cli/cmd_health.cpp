@@ -130,8 +130,7 @@ int run_health_session(cli::HealthArgs& a, const char* uri)
         write_error(out, st, detail.c_str());
         return ended(out, kExitConnect);
     }
-    ecuio_session_info_t info;
-    std::memset(&info, 0, sizeof info);
+    ecuio_session_info_t info{};
     ecuio_session_get_info(session, &info);
     write_session(out, session, info);
     out.flush();
