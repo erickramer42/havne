@@ -293,8 +293,7 @@ answered `7F 27 37` waits the module's delay once whatever `retry_ms` says. Duri
 100 ms and `FF`; a read's NO DATA asks again at once, a write's waits whole; a module slower than `FF` ends the run
 with nothing kept. To prove on a car (dump 4): answer times, the kernel's start and the restart's silence.
 
-**Note (2026-12-11):** the part-written hold is dropped: commercial tools never lock a person out over a file on the PC.
-A `writing` journal holds nothing; it records before the first `34` the VIN, the module's part and hardware numbers and name, the plan's ids and the images' SHA-256.
+**Note (2026-12-11):** the part-written hold is dropped: commercial tools never lock a person out over a file on the PC. A `writing` journal holds nothing; it records before the first `34` the VIN, the module's part and hardware numbers and name, the plan's ids and the images' SHA-256.
 A car finds its own journal by the VIN any module reads, else an unread VIN's, never another car's (car A's never refuses a flash on B). With no VIN and another car's
 journal, a recovery waits (`TOO_SOON`) while one may come, then refuses: a bricked engine ECU's journal is picked from `ecuio_session_get_recovery_candidate` with `ECUIO_OPERATION_RECOVER_CANDIDATE`,
 writes only the journal's image or own restore, and ends IDENTITY_UNMATCHED, nothing erased, unless the bootloader answers a pinned id (the plan's boot ids but software ones) and all alike; EcuTek and Cobb likewise pick by hand and write stock only.
