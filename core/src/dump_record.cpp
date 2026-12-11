@@ -10,6 +10,7 @@
 
 #include "hex.h"
 #include "json.h"
+#include "json_build.h"
 #include "plugin_loader.h"
 #include "plugin_rules.h"
 #include "sha256.h"
@@ -24,9 +25,14 @@ namespace ecuio_dump_file {
 
 namespace {
 
+using ecuio_json::add;
+using ecuio_json::bool_value;
+using ecuio_json::empty_of;
 using ecuio_json::Member;
+using ecuio_json::text_value;
 using ecuio_json::Type;
 using ecuio_json::Value;
+using ecuio_json::whole_value;
 using ecuio_plugin_loader::plain_of;
 using ecuio_sf::expect;
 using ecuio_sf::refuse;
@@ -72,11 +78,8 @@ void exact_keys(const Value& obj, std::initializer_list<const char*> allowed,
 
 const Value& needed(const Value& obj, const char* key, const char* context)
 {
-    const Value* v = obj.find(key);
-    if (v == nullptr) {
-        refuse(obj, std::string(context) + " needs \"" + key + "\"");
-    }
-    return *v;
+    return ecuio_sf::needed(obj, key,
+                            std::string(context) + " needs \"" + key + "\"");
 }
 
 /* v's text as lo to hi bytes of hex, upper- or lower-case */
@@ -437,55 +440,6 @@ void read_root(const Value& root, const header& h, record& r)
     read_read(needed(root, "read", "a dump's record"), r);
 }
 
-Value number(uint64_t n)
-{
-    Value v;
-    v.type = Type::number;
-    v.integer = true;
-    v.in_int64 = true;
-    v.whole = static_cast<int64_t>(n);
-    v.number = static_cast<double>(n);
-    return v;
-}
-
-Value string_of(std::string t)
-{
-    Value v;
-    v.type = Type::string;
-    v.text = std::move(t);
-    return v;
-}
-
-Value boolean(bool b)
-{
-    Value v;
-    v.type = Type::boolean;
-    v.boolean = b;
-    return v;
-}
-
-Value object()
-{
-    Value v;
-    v.type = Type::object;
-    return v;
-}
-
-Value array()
-{
-    Value v;
-    v.type = Type::array;
-    return v;
-}
-
-void put(Value& obj, const char* key, Value v)
-{
-    Member m;
-    m.key = key;
-    m.value = std::move(v);
-    obj.members.push_back(std::move(m));
-}
-
 std::string upper_hex(const uint8_t* p, size_t n)
 {
     std::string s;
@@ -507,68 +461,68 @@ std::string id_hex(uint32_t id, bool wide)
 Value module_value(const record& r)
 {
     const bool wide = r.rx_id > 0x7FFu || r.tx_id > 0x7FFu;
-    Value module = object();
-    put(module, "rx", string_of(id_hex(r.rx_id, wide)));
-    put(module, "tx", string_of(id_hex(r.tx_id, wide)));
-    Value idents = array();
+    Value module = empty_of(Type::object);
+    add(module, "rx", text_value(id_hex(r.rx_id, wide)));
+    add(module, "tx", text_value(id_hex(r.tx_id, wide)));
+    Value idents = empty_of(Type::array);
     for (const ident& d : r.idents) {
         constexpr const char* roles[] = {"hardware", "software", "base"};
         const uint8_t did[2] = {static_cast<uint8_t>(d.did >> 8),
                                 static_cast<uint8_t>(d.did)};
-        Value v = object();
-        put(v, "did", string_of(upper_hex(did, 2)));
-        put(v, "role", string_of(roles[(d.role - 1) % 3]));
-        put(v, "hex", string_of(upper_hex(d.value.data(), d.value.size())));
+        Value v = empty_of(Type::object);
+        add(v, "did", text_value(upper_hex(did, 2)));
+        add(v, "role", text_value(roles[(d.role - 1) % 3]));
+        add(v, "hex", text_value(upper_hex(d.value.data(), d.value.size())));
         idents.items.push_back(std::move(v));
     }
-    put(module, "ident", std::move(idents));
-    Value obd = object();
+    add(module, "ident", std::move(idents));
+    Value obd = empty_of(Type::object);
     if (!r.vin.empty()) {
-        put(obd, "vin", string_of(r.vin));
+        add(obd, "vin", text_value(r.vin));
     }
     if (!r.calids.empty()) {
-        Value list = array();
+        Value list = empty_of(Type::array);
         for (const std::string& c : r.calids) {
-            list.items.push_back(string_of(c));
+            list.items.push_back(text_value(c));
         }
-        put(obd, "calids", std::move(list));
+        add(obd, "calids", std::move(list));
     }
     if (!r.cvns.empty()) {
-        Value list = array();
+        Value list = empty_of(Type::array);
         for (const std::array<uint8_t, 4>& c : r.cvns) {
-            list.items.push_back(string_of(upper_hex(c.data(), c.size())));
+            list.items.push_back(text_value(upper_hex(c.data(), c.size())));
         }
-        put(obd, "cvns", std::move(list));
+        add(obd, "cvns", std::move(list));
     }
     if (!r.ecu_name.empty()) {
-        put(obd, "name", string_of(r.ecu_name));
+        add(obd, "name", text_value(r.ecu_name));
     }
     if (!obd.members.empty()) {
-        put(module, "obd", std::move(obd));
+        add(module, "obd", std::move(obd));
     }
     return module;
 }
 
 Value read_value(const record& r)
 {
-    Value read = object();
-    put(read, "passes", number(r.passes));
-    put(read, "seconds", number(r.seconds));
+    Value read = empty_of(Type::object);
+    add(read, "passes", whole_value(r.passes));
+    add(read, "seconds", whole_value(r.seconds));
     if (r.has_volts) {
-        put(read, "volts_mv", number(r.volts_mv));
+        add(read, "volts_mv", whole_value(r.volts_mv));
     }
     if (r.has_volts_min) {
-        put(read, "volts_min_mv", number(r.volts_min_mv));
+        add(read, "volts_min_mv", whole_value(r.volts_min_mv));
     }
     if (r.has_rpm) {
-        put(read, "rpm", number(r.rpm));
+        add(read, "rpm", whole_value(r.rpm));
     }
     if (r.has_kmh) {
-        put(read, "kmh", number(r.kmh));
+        add(read, "kmh", whole_value(r.kmh));
     }
-    put(read, "parked_tick", boolean(r.parked_tick));
-    put(read, "unlocks", number(r.unlocks));
-    put(read, "writes_before", number(r.writes_before));
+    add(read, "parked_tick", bool_value(r.parked_tick));
+    add(read, "unlocks", whole_value(r.unlocks));
+    add(read, "writes_before", whole_value(r.writes_before));
     return read;
 }
 
@@ -696,49 +650,50 @@ judged read_record(const char* text, size_t size, const header& h, record* out,
 
 std::string record_text(const record& r)
 {
-    Value root = object();
-    put(root, kFormatKey, number(ECUIO_DUMP_FORMAT));
-    put(root, "kind", string_of("read"));
-    put(root, "utc", number(static_cast<uint64_t>(r.utc)));
-    put(root, "core", string_of(r.core));
-    Value image = object();
-    put(image, "bytes", number(r.image_bytes));
-    put(image, "sha256", string_of(ecuio_sha256::hex(r.image_sha256)));
-    put(root, "image", std::move(image));
-    Value ranges = array();
+    Value root = empty_of(Type::object);
+    add(root, kFormatKey, whole_value(ECUIO_DUMP_FORMAT));
+    add(root, "kind", text_value("read"));
+    add(root, "utc", whole_value(static_cast<int64_t>(r.utc)));
+    add(root, "core", text_value(r.core));
+    Value image = empty_of(Type::object);
+    add(image, "bytes", whole_value(static_cast<int64_t>(r.image_bytes)));
+    add(image, "sha256", text_value(ecuio_sha256::hex(r.image_sha256)));
+    add(root, "image", std::move(image));
+    Value ranges = empty_of(Type::array);
     for (const range& g : r.ranges) {
         const uint8_t address[4] = {static_cast<uint8_t>(g.address >> 24),
                                     static_cast<uint8_t>(g.address >> 16),
                                     static_cast<uint8_t>(g.address >> 8),
                                     static_cast<uint8_t>(g.address)};
-        Value v = object();
-        put(v, "name", string_of(g.name));
-        put(v, "step",
-            string_of(g.step == ECUIO_DUMP_STEP_UPLOAD ? "upload" : "read"));
-        put(v, "session",
-            string_of(g.session == ECUIO_DUMP_SESSION_PROGRAMMING
-                          ? "programming"
-                          : "extended"));
-        put(v, "address", string_of(upper_hex(address, 4)));
-        put(v, "bytes", number(g.bytes));
-        put(v, "offset", number(g.offset));
+        Value v = empty_of(Type::object);
+        add(v, "name", text_value(g.name));
+        add(v, "step",
+            text_value(g.step == ECUIO_DUMP_STEP_UPLOAD ? "upload" : "read"));
+        add(v, "session",
+            text_value(g.session == ECUIO_DUMP_SESSION_PROGRAMMING
+                           ? "programming"
+                           : "extended"));
+        add(v, "address", text_value(upper_hex(address, 4)));
+        add(v, "bytes", whole_value(static_cast<int64_t>(g.bytes)));
+        add(v, "offset", whole_value(static_cast<int64_t>(g.offset)));
         ranges.items.push_back(std::move(v));
     }
-    put(root, "ranges", std::move(ranges));
-    put(root, "module", module_value(r));
-    Value plugin = object();
-    put(plugin, "id", string_of(r.plugin_id));
-    put(plugin, "version", string_of(r.plugin_version));
-    put(plugin, "module_sha256", string_of(ecuio_sha256::hex(r.module_sha256)));
-    put(plugin, "fingerprint", string_of(ecuio_sha256::hex(r.fingerprint)));
-    put(plugin, "operation", string_of(r.operation));
-    put(root, "plugin", std::move(plugin));
-    Value transport = object();
-    put(transport, "scheme", string_of(r.scheme));
-    put(transport, "adapter", string_of(r.adapter));
-    put(transport, "firmware", string_of(r.firmware));
-    put(root, "transport", std::move(transport));
-    put(root, "read", read_value(r));
+    add(root, "ranges", std::move(ranges));
+    add(root, "module", module_value(r));
+    Value plugin = empty_of(Type::object);
+    add(plugin, "id", text_value(r.plugin_id));
+    add(plugin, "version", text_value(r.plugin_version));
+    add(plugin, "module_sha256",
+        text_value(ecuio_sha256::hex(r.module_sha256)));
+    add(plugin, "fingerprint", text_value(ecuio_sha256::hex(r.fingerprint)));
+    add(plugin, "operation", text_value(r.operation));
+    add(root, "plugin", std::move(plugin));
+    Value transport = empty_of(Type::object);
+    add(transport, "scheme", text_value(r.scheme));
+    add(transport, "adapter", text_value(r.adapter));
+    add(transport, "firmware", text_value(r.firmware));
+    add(root, "transport", std::move(transport));
+    add(root, "read", read_value(r));
     return ecuio_json::write(root);
 }
 

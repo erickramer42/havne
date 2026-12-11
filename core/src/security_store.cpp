@@ -6,6 +6,7 @@
 
 #include "folder_files.h"
 #include "json.h"
+#include "json_build.h"
 #include "sha256.h"
 #include "signal_file_build.h"
 #include "store_file.h"
@@ -24,10 +25,15 @@ namespace ecuio_security {
 
 namespace {
 
-using ecuio_json::Member;
+using ecuio_json::add;
+using ecuio_json::bool_value;
+using ecuio_json::empty_of;
+using ecuio_json::text_value;
 using ecuio_json::Type;
 using ecuio_json::Value;
+using ecuio_json::whole_value;
 using ecuio_sf::expect;
+using ecuio_sf::needed;
 using ecuio_sf::only_keys;
 using ecuio_sf::q;
 using ecuio_sf::refuse;
@@ -77,16 +83,6 @@ store_entry* find_in(std::vector<store_entry>& list, uint64_t vehicle,
         }
     }
     return nullptr;
-}
-
-/* why a view, as text_of's what */
-const Value& needed(const Value& obj, const char* key, std::string_view why)
-{
-    const Value* v = obj.find(key);
-    if (v == nullptr) {
-        refuse(obj, std::string(why));
-    }
-    return *v;
 }
 
 /* Hex as the store writes it, 0-9 and A-F, of 16 digits at most: its
@@ -244,37 +240,9 @@ store_io read_entries(const char* bytes, size_t size,
     }
 }
 
-Value number(int64_t n)
-{
-    Value v;
-    v.type = Type::number;
-    v.integer = true;
-    v.in_int64 = true;
-    v.whole = n;
-    v.number = static_cast<double>(n);
-    return v;
-}
-
-Value string_of(const char* t)
-{
-    Value v;
-    v.type = Type::string;
-    v.text = t;
-    return v;
-}
-
-Member member(const char* key, Value v)
-{
-    Member m;
-    m.key = key;
-    m.value = std::move(v);
-    return m;
-}
-
 std::string text_of_entries(const std::vector<store_entry>& entries)
 {
-    Value list;
-    list.type = Type::array;
+    Value list = empty_of(Type::array);
     for (const store_entry& e : entries) {
         if (nothing_kept(e)) {
             continue;
@@ -284,26 +252,21 @@ std::string text_of_entries(const std::vector<store_entry>& entries)
                       static_cast<unsigned long long>(e.vehicle));
         char rx[9];
         std::snprintf(rx, sizeof rx, "%X", e.rx);
-        Value entry;
-        entry.type = Type::object;
-        entry.members.push_back(member("vehicle", string_of(vehicle)));
-        entry.members.push_back(member("rx", string_of(rx)));
-        entry.members.push_back(member("level", number(e.level)));
-        entry.members.push_back(member("failed", number(e.failed)));
-        entry.members.push_back(member("last_utc", number(e.last_utc)));
-        entry.members.push_back(member("pending_utc", number(e.pending_utc)));
+        Value entry = empty_of(Type::object);
+        add(entry, "vehicle", text_value(vehicle));
+        add(entry, "rx", text_value(rx));
+        add(entry, "level", whole_value(e.level));
+        add(entry, "failed", whole_value(e.failed));
+        add(entry, "last_utc", whole_value(e.last_utc));
+        add(entry, "pending_utc", whole_value(e.pending_utc));
         if (e.salted) {
-            Value yes;
-            yes.type = Type::boolean;
-            yes.boolean = true;
-            entry.members.push_back(member("salted", std::move(yes)));
+            add(entry, "salted", bool_value(true));
         }
         list.items.push_back(std::move(entry));
     }
-    Value root;
-    root.type = Type::object;
-    root.members.push_back(member(kFormatKey, number(kStoreFormat)));
-    root.members.push_back(member("entries", std::move(list)));
+    Value root = empty_of(Type::object);
+    add(root, kFormatKey, whole_value(kStoreFormat));
+    add(root, "entries", std::move(list));
     return ecuio_json::write(root);
 }
 

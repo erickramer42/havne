@@ -11,6 +11,7 @@
 
 #include "ecuio/internal.h"
 #include "error_detail.h"
+#include "json_build.h"
 
 #include <algorithm>
 #include <cstring>
@@ -21,6 +22,11 @@
 #include <vector>
 
 namespace ecuio_plugin_loader {
+
+using ecuio_json::add;
+using ecuio_json::empty_of;
+using ecuio_json::text_value;
+using ecuio_json::whole_value;
 
 namespace {
 
@@ -153,53 +159,35 @@ std::string loader::variant_json(const ecuio_plugin& p, const variant& v,
                                  const ecuio_sf::parts& parts,
                                  const Value* source, std::string* why) const
 {
-    Value doc;
-    doc.type = Type::object;
-    auto add = [&doc](const char* key, Value value) {
-        Member m;
-        m.key = key;
-        m.value = std::move(value);
-        doc.members.push_back(std::move(m));
-    };
-    Value format;
-    format.type = Type::number;
-    format.integer = true;
-    format.in_int64 = true;
+    Value doc = empty_of(Type::object);
     /* The newest of the variant's files: each signal reads alike in
      * it, since no format 1 expression changes its meaning in 2 */
-    format.whole = parts.format;
-    format.number = parts.format;
-    add("havne_signals", format);
-    Value text;
-    text.type = Type::string;
-    text.text = p.name;
-    add("name", text);
-    text.text = "Plugin " + p.id + " " + p.version + ", variant " + v.id +
-                ": its files' signals merged";
-    add("notes", text);
+    add(doc, "havne_signals", whole_value(parts.format));
+    add(doc, "name", text_value(p.name));
+    add(doc, "notes",
+        text_value("Plugin " + p.id + " " + p.version + ", variant " + v.id +
+                   ": its files' signals merged"));
     if (source != nullptr) {
-        add("source", *source);
+        add(doc, "source", *source);
     }
     if (parts.extends != nullptr) {
-        add("extends", *parts.extends);
+        add(doc, "extends", *parts.extends);
     }
     if (!parts.needs.empty()) {
-        Value needs;
-        needs.type = Type::array;
+        Value needs = empty_of(Type::array);
         for (const auto& need : parts.needs) {
             needs.items.push_back(*need.second);
         }
-        add("needs", std::move(needs));
+        add(doc, "needs", std::move(needs));
     }
     if (parts.ecus != nullptr) {
-        add("ecus", *parts.ecus);
+        add(doc, "ecus", *parts.ecus);
     }
-    Value list;
-    list.type = Type::array;
+    Value list = empty_of(Type::array);
     for (const Value* s : parts.signals) {
         list.items.push_back(*s);
     }
-    add("signals", std::move(list));
+    add(doc, "signals", std::move(list));
     std::string json = ecuio_json::write(doc);
 
     ecuio_signal_file_t* back = nullptr;

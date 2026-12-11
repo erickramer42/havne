@@ -12,6 +12,7 @@
 #include "folder_files.h"
 #include "frames_csv.h"
 #include "sha256.h"
+#include "signal_file_build.h"
 
 #include <algorithm>
 #include <cstring>
@@ -43,13 +44,6 @@ ecuio_status_t status_of(judged j)
 } // namespace
 
 namespace ecuio_dump_handle {
-
-void copy_text(char* dst, size_t cap, const std::string& s)
-{
-    const size_t n = s.size() < cap - 1 ? s.size() : cap - 1;
-    std::memcpy(dst, s.data(), n);
-    dst[n] = '\0';
-}
 
 ecuio_status_t open_at(const std::string& path,
                        std::unique_ptr<ecuio_dump>* out, std::string* why,
@@ -178,11 +172,11 @@ bool listed(const std::string& name)
 
 namespace {
 
-using ecuio_dump_handle::copy_text;
 using ecuio_dump_handle::hash_file;
 using ecuio_dump_handle::listed;
 using ecuio_dump_handle::open_at;
 using ecuio_dump_handle::sums;
+using ecuio_sf::copy_text;
 
 template <typename T> ecuio_status_t sized(const ecuio_dump* d, const T* out)
 {

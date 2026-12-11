@@ -195,6 +195,8 @@ void ecu_addresses(const ecuio_json::Value& ecu, uint32_t* rx, uint32_t* tx);
 [[noreturn]] void refuse(const ecuio_json::Value& at, std::string words);
 [[noreturn]] void refuse(const ecuio_json::Member& at, std::string words);
 std::string q(std::string_view text);
+const ecuio_json::Value& needed(const ecuio_json::Value& obj, const char* key,
+                                std::string_view why);
 void expect(const ecuio_json::Value& v, ecuio_json::Type t,
             const std::string& what);
 void only_keys(const ecuio_json::Value& obj,
