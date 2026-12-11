@@ -318,6 +318,25 @@ inline ecuio_status_t ecuio_assign_rows(std::vector<uint32_t>& rows,
     });
 }
 
+inline ecuio_status_t ecuio_make_focus_maps(
+    const ecuio_signal_set_t* set, const ecuio_request_engine& e,
+    const uint32_t* rx_ids, uint32_t chan_count, std::vector<uint32_t>& rows,
+    std::vector<uint8_t>& askable, std::vector<uint8_t>& unasked,
+    bool pick_only)
+{
+    const size_t defs = rows.size();
+    return ecuio_guard([&] {
+        ecuio_focus_resolve(set, e, rx_ids, chan_count, rows.data(), defs, 0);
+        askable.assign(defs, 0);
+        ecuio_focus_askable(e, rows.data(), askable.data(), defs);
+        unasked.assign(defs, 0);
+        if (pick_only) {
+            ecuio_focus_unasked(set, e, rows.data(), unasked.data(), defs);
+        }
+        return ECUIO_OK;
+    });
+}
+
 inline ecuio_status_t
 ecuio_build_requests(ecuio_session_t* session, const ecuio_signal_set_t* set,
                      const request_params& params, const uint32_t* rx_ids,
@@ -470,16 +489,8 @@ ecuio_build_requests(ecuio_session_t* session, const ecuio_signal_set_t* set,
      * the start. Made whole first, then handed over. */
     std::vector<uint8_t> askable;
     std::vector<uint8_t> unasked;
-    const ecuio_status_t made = ecuio_guard([&] {
-        ecuio_focus_resolve(set, *e, rx_ids, chan_count, rows.data(), defs, 0);
-        askable.assign(defs, 0);
-        ecuio_focus_askable(*e, rows.data(), askable.data(), defs);
-        unasked.assign(defs, 0);
-        if (pick_only) {
-            ecuio_focus_unasked(set, *e, rows.data(), unasked.data(), defs);
-        }
-        return ECUIO_OK;
-    });
+    const ecuio_status_t made = ecuio_make_focus_maps(
+        set, *e, rx_ids, chan_count, rows, askable, unasked, pick_only);
     if (made != ECUIO_OK) {
         return made;
     }
