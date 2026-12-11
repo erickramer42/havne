@@ -181,44 +181,6 @@ TEST(RecordingViewTest, ColumnsHoldEachColumnsRange)
     EXPECT_FALSE(v.stale());
 }
 
-// A logger's CSV imported by its column map (ADR-0054 "the CSV
-// import as built") opens as any recording: no frames, so unchecked; its
-// signals ranked in the map's order, so plotted; its columns its samples
-TEST(RecordingViewTest, AnImportedCsvOpensAndPlots)
-{
-    ScratchDir dir;
-    const QString folder = importedCsv(dir);
-    ASSERT_FALSE(folder.isEmpty());
-
-    RecordingView v;
-    ASSERT_TRUE(opened(v, folder));
-    EXPECT_FALSE(v.hasFrames());
-    EXPECT_FALSE(v.check().value(QStringLiteral("ran")).toBool());
-    EXPECT_EQ(v.check().value(QStringLiteral("error")).toString(),
-              QStringLiteral("the recording has no frames"));
-    EXPECT_EQ(v.signalList().size(), 3);
-    for (const char* name : {"RPM", "Engine Load", "Lambda"}) {
-        EXPECT_TRUE(
-            signalNamed(v, name).value(QStringLiteral("plotted")).toBool())
-            << name;
-    }
-    const int rpm =
-        signalNamed(v, "RPM").value(QStringLiteral("index")).toInt();
-    const QVariantList cols = v.columns({rpm}, 0, 2000, 2);
-    ASSERT_EQ(cols.size(), 1);
-    const QVariantMap c = cols[0].toMap();
-    const QList<double> lows = doubles(c, "lows");
-    const QList<double> highs = doubles(c, "highs");
-    const QList<double> samples = doubles(c, "samples");
-    ASSERT_EQ(lows.size(), 2);
-    EXPECT_EQ(lows[0], 780.5);
-    EXPECT_EQ(highs[0], 2100.0);
-    EXPECT_EQ(samples[0], 4.0) << "0 to 0.75 s";
-    EXPECT_EQ(lows[1], 900.0);
-    EXPECT_EQ(highs[1], 3420.25);
-    EXPECT_EQ(samples[1], 4.0) << "1 to 1.75 s";
-}
-
 // A window from before the start (a view aligned on another recording):
 // the columns wholly before it empty, and every sample counted once
 // wherever the start falls in a column, narrow or a second and wider

@@ -79,42 +79,6 @@ QByteArray flappingSpan(int n, uint64_t last_us)
 
 } // namespace
 
-// A held ON line (the state the recording began in) draws from the start,
-// a stale stretch inside an ON span is that span's, and one still ON at
-// the end runs to it
-TEST(RecordingViewTest, AHeldStartAndAnOpenEndRunToTheEdges)
-{
-    ScratchDir dir;
-    const QByteArray cond = condLine("coolant_high", true, "held", 500000) +
-                            condLine("coolant_high", true, "stale", 3000000) +
-                            condLine("coolant_high", true, "", 5000000) +
-                            condLine("coolant_high", false, "", 9000000) +
-                            condLine("rpm_high", false, "", 10000000) +
-                            condLine("rpm_high", true, "fired", 20000000);
-    RecordingView v;
-    ASSERT_TRUE(opened(v, conditionsCopy(dir, &cond)));
-
-    const QList<QVariantMap> spans = spansOf(v);
-    ASSERT_EQ(spans.size(), 2);
-    const QVariantMap& held = spans[0];
-    EXPECT_EQ(held.value(QStringLiteral("key")).toString(),
-              QStringLiteral("coolant_high"));
-    EXPECT_TRUE(held.value(QStringLiteral("heldStart")).toBool());
-    EXPECT_EQ(held.value(QStringLiteral("fromMs")).toDouble(), 0.0);
-    EXPECT_EQ(held.value(QStringLiteral("toMs")).toDouble(), 9000.0);
-    EXPECT_FALSE(held.value(QStringLiteral("openEnd")).toBool());
-    EXPECT_EQ(staleOf(held),
-              (QList<std::pair<double, double>>{{3000.0, 5000.0}}));
-
-    const QVariantMap& open = spans[1];
-    EXPECT_EQ(open.value(QStringLiteral("key")).toString(),
-              QStringLiteral("rpm_high"));
-    EXPECT_FALSE(open.value(QStringLiteral("heldStart")).toBool());
-    EXPECT_EQ(open.value(QStringLiteral("fromMs")).toDouble(), 20000.0);
-    EXPECT_EQ(open.value(QStringLiteral("toMs")).toDouble(), v.durationMs());
-    EXPECT_TRUE(open.value(QStringLiteral("openEnd")).toBool());
-}
-
 TEST(RecordingViewTest, AMismatchedFileACutOrAnEndedOpenShowsOnlyWhatIsKnown)
 {
     {

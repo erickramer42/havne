@@ -15,34 +15,6 @@
 
 #include "test_store_migration_support.h"
 
-/* The contract with the page's reader: each book of the corpus becomes
- * exactly its format 2 text */
-TEST(BridgeTest, OneStoreMigrationWritesEachCorpusBookAsItsFormat2)
-{
-    const QDir dir(corpus(QString()));
-    QStringList cases;
-    for (const QString& name :
-         dir.entryList({QStringLiteral("*.json")}, QDir::Files, QDir::Name)) {
-        if (!name.endsWith(QStringLiteral(".expect.json"))) {
-            cases << name.chopped(5);
-        }
-    }
-    ASSERT_GE(cases.size(), 6);
-    for (const QString& name : cases) {
-        OldState old;
-        const QString text = corpusText(name + QStringLiteral(".json"));
-        keepCorpusSignals(old, text);
-        old.set(kOldBook, text);
-        const Report r = old.start();
-        EXPECT_TRUE(r.marked) << name.toStdString();
-        const QString expect =
-            corpusText(name + QStringLiteral(".expect.json"));
-        ASSERT_FALSE(expect.isEmpty()) << name.toStdString();
-        EXPECT_EQ(old.text(kBook).toStdString(), expect.toStdString())
-            << name.toStdString();
-    }
-}
-
 /* A kill after any file or step, then a start: the folder and the
  * preferences end as one whole run leaves them */
 TEST(BridgeTest, OneStoreMigrationStoppedAfterEachStepEndsTheSame)

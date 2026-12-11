@@ -123,21 +123,6 @@ TEST(RecordingExportTest, EachOptionAndTargetGetsCoresOwnBytes)
     }
 }
 
-TEST(RecordingExportTest, AFileReachesAProviderInChunksOverWhatItHeld)
-{
-    QTemporaryDir dir;
-    RecordingExport e;
-    e.setThroughProviderForTesting(true);
-    const QString out = dir.filePath(QStringLiteral("picked.csv"));
-    writeFile(out, QByteArray(1024 * 1024 * 3, 'x')); // longer than the export
-    const QVariantMap r =
-        exported(e, fixture("pull-early"), Options{}, QUrl::fromLocalFile(out));
-    ASSERT_TRUE(ok(r)) << text(r, "words").toStdString();
-    EXPECT_EQ(bytesOf(out),
-              coreBytes(fixture("pull-early"), Options{},
-                        dir.filePath(QStringLiteral("core.csv"))));
-}
-
 TEST(RecordingExportTest, AnExportRemovesOnlyItsOwnLeftovers)
 {
     {

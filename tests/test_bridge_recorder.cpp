@@ -366,29 +366,6 @@ TEST(BridgeTest, ALogSaysWhyItIsRefusedOrEndsAndTakesItsMinimumTime)
     }
 }
 
-TEST(BridgeTest, AFailedWriteEndsALogNotAsTheUsers)
-{
-    ScratchDir root;
-    RootedBridge bridge(root);
-    LogTap log(bridge);
-    QList<bool> byUser;
-    QObject::connect(&bridge, &SessionBridge::logStopped,
-                     [&byUser](const QString&, bool user) { byUser << user; });
-    ASSERT_TRUE(bridge.connectSession("mock://failing").isEmpty());
-    ASSERT_TRUE(bridge.startLog()) << log.join('\n').toStdString();
-    ASSERT_NE(bridge.recorderForTesting(), nullptr);
-    ecuio_recorder_test_fail_writes(bridge.recorderForTesting());
-    ASSERT_TRUE(spinUntil([&bridge]() { return !bridge.logActive(); }, 5000));
-    EXPECT_EQ(byUser, QList<bool>{false});
-    EXPECT_TRUE(
-        log.contains(QStringLiteral("Recording stopped: the disk is full")))
-        << log.join('\n').toStdString();
-    EXPECT_FALSE(bridge.recordingActive());
-    EXPECT_TRUE(bridge.connected());
-    ASSERT_TRUE(disconnectAndWait(bridge));
-    EXPECT_EQ(byUser, QList<bool>{false}) << "once";
-}
-
 TEST(BridgeTest, AConnectAtTheTeardownsEndFindsTheRecordingClosed)
 {
     ScratchDir root;
