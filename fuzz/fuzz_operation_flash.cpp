@@ -455,10 +455,10 @@ void exchange(reader& in, flash_run& r, model& m, const bytes& q,
             return;
         }
         const bool floor = r.floor;
-        const flash_wait w = flash_reply(r, answer.data(), answer.size());
+        flash_reply(r, answer.data(), answer.size());
         check(!floor || r.floor);
         const bool settled = m.answer(answer);
-        check((w == flash_wait::go_on) == settled);
+        check(r.asked != settled);
         if (settled) {
             return;
         }

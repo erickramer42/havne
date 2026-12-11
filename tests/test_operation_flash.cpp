@@ -8,11 +8,11 @@
 #include <vector>
 
 namespace {
+enum class flash_wait : uint8_t { go_on, keep_waiting };
 using ecuio_operation::flash_action;
 using ecuio_operation::flash_end;
 using ecuio_operation::flash_run;
 using ecuio_operation::flash_stage;
-using ecuio_operation::flash_wait;
 using ecuio_operation::kFlashWireMost;
 using ecuio_operation::plan;
 using Bytes = std::vector<uint8_t>;
@@ -76,7 +76,8 @@ struct Wire {
 
     flash_wait answer(const Bytes& reply)
     {
-        return ecuio_operation::flash_reply(r, reply.data(), reply.size());
+        ecuio_operation::flash_reply(r, reply.data(), reply.size());
+        return r.asked ? flash_wait::keep_waiting : flash_wait::go_on;
     }
 };
 

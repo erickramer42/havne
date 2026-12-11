@@ -1,0 +1,2 @@
+### Changed
+- A dump's and a flash's reply is classified once as it arrives, a busy answer past its ceiling is refused without a made-up reply, and the engine-running and moving check is one rule shared by a run's start checks and a trouble-code clear; what each refuses is unchanged.

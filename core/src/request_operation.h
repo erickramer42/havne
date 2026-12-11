@@ -149,6 +149,62 @@ inline void p2_star(session_run& o, const uint8_t* bytes, uint32_t len)
     o.pending_us = (std::min)(star_us, int64_t{kPendingMostMs} * 1000);
 }
 
+enum class uds_reply : uint8_t { unsettled, answered, busy, left, pending };
+
+inline uds_reply classify(const ecuio_engine_channel& ch, uint8_t sid,
+                          const uint8_t* bytes, uint32_t len)
+{
+    const ecuio_talk_end end = ch.talk.result.end;
+    const bool refused3 = end == ecuio_talk_end::refused && len == 3;
+    if (refused3 && bytes[2] == ECUIO_NRC_BUSY_REPEAT_REQUEST) {
+        return uds_reply::busy;
+    }
+    if (refused3 && (bytes[2] == ECUIO_NRC_NOT_IN_ACTIVE_SESSION ||
+                     bytes[2] == ECUIO_NRC_SUBFUNCTION_NOT_IN_ACTIVE_SESSION)) {
+        return uds_reply::left;
+    }
+    if (end == ecuio_talk_end::answered || end == ecuio_talk_end::refused) {
+        return uds_reply::answered;
+    }
+    if (ch.talk.out && len == 3 && bytes[0] == ECUIO_NEGATIVE_RESPONSE &&
+        bytes[1] == sid && bytes[2] == ECUIO_NRC_RESPONSE_PENDING) {
+        return uds_reply::pending;
+    }
+    return uds_reply::unsettled;
+}
+
+inline bool settles(uds_reply k)
+{
+    return k != uds_reply::unsettled && k != uds_reply::pending;
+}
+
+// trap: the engine put the talk's deadline one pending wait after this frame
+inline uint32_t pending_waited_ms(const ecuio_engine_channel& ch)
+{
+    const int64_t waited_us = ch.deadline_us -
+                              ecuio_engine_pending_wait_us(ch, ch.outstanding) -
+                              ch.sent_us;
+    return waited_us > 0 ? static_cast<uint32_t>(waited_us / 1000) : 0;
+}
+
+inline void on_run_frame(session_run& o, const ecuio_engine_channel& ch,
+                         uds_reply k, const uint8_t* bytes, uint32_t len)
+{
+    if (settles(k)) {
+        o.fed = true;
+        o.busy_since_us = 0;
+        o.slowest_us = (std::max)(o.slowest_us, ch.heard_us - ch.sent_us);
+        if (k == uds_reply::left && !may_go_unread(o.r) &&
+            o.r.at != run_stage::ready) {
+            stop(o.r, run_end::session_lost, bytes[2]);
+        } else {
+            feed(o, bytes, len, 0);
+        }
+    } else if (k == uds_reply::pending) {
+        feed(o, bytes, len, pending_waited_ms(ch));
+    }
+}
+
 /* After the engine took a frame on channel c */
 inline void on_frame(ecuio_session_t* s, const ecuio_request_engine* e,
                      uint32_t c, const uint8_t* bytes, uint32_t len)
@@ -168,59 +224,23 @@ inline void on_frame(ecuio_session_t* s, const ecuio_request_engine* e,
         return;
     }
     const ecuio_engine_channel& ch = e->chans[c];
-    const ecuio_talk_end end = ch.talk.result.end;
+    const uds_reply k = classify(ch, o->sid, bytes, len);
     if (o->checking) {
-        if (end == ecuio_talk_end::answered || end == ecuio_talk_end::refused) {
+        if (settles(k)) {
             o->fed = true;
             check_reply(o->k, bytes, len);
         }
-        return;
-    }
-    const bool busy = end == ecuio_talk_end::refused && len == 3 &&
-                      bytes[2] == ECUIO_NRC_BUSY_REPEAT_REQUEST;
-    if (busy) {
+    } else if (k == uds_reply::busy) {
         o->fed = true;
         o->busy = true;
-        return;
-    }
-    if (o->r.at == run_stage::flash) {
-        if (end == ecuio_talk_end::answered || end == ecuio_talk_end::refused) {
-            o->fed = true;
-            o->busy_since_us = 0;
-            (void)flash_reply(o->f, bytes, len);
-        } else if (ch.talk.out && len == 3 &&
-                   bytes[0] == ECUIO_NEGATIVE_RESPONSE && bytes[1] == o->sid &&
-                   bytes[2] == ECUIO_NRC_RESPONSE_PENDING) {
-            (void)flash_reply(o->f, bytes, len);
-        }
-        return;
-    }
-    if (end == ecuio_talk_end::answered || end == ecuio_talk_end::refused) {
+    } else if (o->r.at != run_stage::flash) {
+        on_run_frame(*o, ch, k, bytes, len);
+    } else if (settles(k)) {
         o->fed = true;
         o->busy_since_us = 0;
-        o->slowest_us = (std::max)(o->slowest_us, ch.heard_us - ch.sent_us);
-        const bool left =
-            end == ecuio_talk_end::refused && len == 3 &&
-            (bytes[2] == ECUIO_NRC_NOT_IN_ACTIVE_SESSION ||
-             bytes[2] == ECUIO_NRC_SUBFUNCTION_NOT_IN_ACTIVE_SESSION);
-        if (left && !may_go_unread(o->r) && o->r.at != run_stage::ready) {
-            stop(o->r, run_end::session_lost, bytes[2]);
-        } else {
-            feed(*o, bytes, len, 0);
-        }
-        return;
-    }
-    /* A pending answer keeps the talk out: the machine bounds the wait.
-     * The engine put the talk's deadline one pending wait after this
-     * frame, which is how the frame's time is known here. */
-    if (ch.talk.out && len == 3 && bytes[0] == ECUIO_NEGATIVE_RESPONSE &&
-        bytes[1] == o->sid && bytes[2] == ECUIO_NRC_RESPONSE_PENDING) {
-        const int64_t waited_us =
-            ch.deadline_us - ecuio_engine_pending_wait_us(ch, ch.outstanding) -
-            ch.sent_us;
-        const uint32_t waited_ms =
-            waited_us > 0 ? static_cast<uint32_t>(waited_us / 1000) : 0;
-        feed(*o, bytes, len, waited_ms);
+        flash_reply(o->f, bytes, len);
+    } else if (k == uds_reply::pending) {
+        flash_reply(o->f, bytes, len);
     }
 }
 

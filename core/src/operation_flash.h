@@ -244,8 +244,6 @@ enum class flash_action : uint8_t {
     done,
 };
 
-enum class flash_wait : uint8_t { go_on, keep_waiting };
-
 struct flash_sector {
     uint32_t step = 0;
     uint64_t address = 0;
@@ -394,14 +392,6 @@ inline uint8_t flash_service(const flash_run& r)
     }
 }
 
-inline uint8_t* flash_put(uint8_t* out, uint64_t value, unsigned n)
-{
-    for (unsigned i = n < 4 ? n : 4; i > 0; --i) {
-        *out++ = static_cast<uint8_t>(value >> (8 * (i - 1)));
-    }
-    return out;
-}
-
 /* out holds kFlashWireMost bytes */
 inline uint32_t flash_request(const flash_run& r, uint8_t* out)
 {
@@ -432,8 +422,8 @@ inline uint32_t flash_request(const flash_run& r, uint8_t* out)
     const flash_sector& c = r.sectors[r.sector];
     const step& s = r.p->steps[c.step];
     *at++ = static_cast<uint8_t>((s.size_bytes << 4) | s.address_bytes);
-    at = flash_put(at, c.address, s.address_bytes);
-    at = flash_put(at, c.bytes, s.size_bytes);
+    at = put_be(at, c.address, s.address_bytes);
+    at = put_be(at, c.bytes, s.size_bytes);
     return static_cast<uint32_t>(at - out);
 }
 
@@ -584,37 +574,52 @@ inline bool flash_erase_out(const flash_run& r)
     return r.floor || r.erase_sent;
 }
 
-/* An answer to the request that is out */
-inline flash_wait flash_reply(flash_run& r, const uint8_t* d, size_t n)
+inline void flash_refused(flash_run& r, uint8_t nrc)
+{
+    r.asked = false;
+    if (r.at == flash_stage::block && r.floor) {
+        flash_refused_block(r, nrc);
+    } else {
+        flash_stop(r, flash_end::refused, nrc);
+    }
+    if (r.canceled && r.at != flash_stage::done) {
+        flash_stop(r, flash_end::canceled);
+    }
+}
+
+inline void flash_reply(flash_run& r, const uint8_t* d, size_t n)
 {
     if (!r.asked) {
-        return flash_wait::go_on;
+        return;
     }
     const uint8_t sid = flash_service(r);
     const bool negative = n == 3 && d[0] == 0x7F && d[1] == sid;
     if (negative && d[2] == 0x78) {
         r.floor = r.floor || flash_moves_floor(r);
-        return flash_wait::keep_waiting;
+        return;
+    }
+    if (negative) {
+        flash_refused(r, d[2]);
+        return;
     }
     r.asked = false;
+    r.floor = r.floor || flash_moves_floor(r);
     if (n == 0) {
-        r.floor = r.floor || flash_moves_floor(r);
         flash_stop(r, flash_end::bad_reply);
-        return flash_wait::go_on;
+        return;
     }
-    if (!negative) {
-        r.floor = r.floor || flash_moves_floor(r);
-        flash_gate_answered(r.gate, d, n);
-        flash_positive(r, d, n);
-    } else if (r.at == flash_stage::block && r.floor) {
-        flash_refused_block(r, d[2]);
-    } else {
-        flash_stop(r, flash_end::refused, d[2]);
-    }
+    flash_gate_answered(r.gate, d, n);
+    flash_positive(r, d, n);
     if (r.canceled && r.at != flash_stage::done) {
         flash_stop(r, flash_end::canceled);
     }
-    return flash_wait::go_on;
+}
+
+inline void flash_busy_refused(flash_run& r)
+{
+    if (r.asked) {
+        flash_refused(r, 0x21);
+    }
 }
 
 /* No answer came: one that may have reached the module moves the floor */

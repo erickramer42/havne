@@ -19,7 +19,6 @@ using ecuio_operation::run_action;
 using ecuio_operation::run_end;
 using ecuio_operation::run_request;
 using ecuio_operation::run_stage;
-using ecuio_operation::run_wait;
 using ecuio_operation::step;
 using sim_memory_test::Bytes;
 using sim_memory_test::kBase;
@@ -127,14 +126,16 @@ struct Drive {
         }
         if (answer.empty()) {
             ecuio_operation::silence(r);
-        } else if (ecuio_operation::reply(r, answer.data(), answer.size(),
-                                          waited,
-                                          *sink) == run_wait::keep_waiting) {
-            ++waited_on;
-            answer = ecu_answer(request);
-            EXPECT_EQ(ecuio_operation::reply(r, answer.data(), answer.size(),
-                                             waited + 10, *sink),
-                      run_wait::go_on);
+        } else {
+            ecuio_operation::reply(r, answer.data(), answer.size(), waited,
+                                   *sink);
+            if (r.asked) {
+                ++waited_on;
+                answer = ecu_answer(request);
+                ecuio_operation::reply(r, answer.data(), answer.size(),
+                                       waited + 10, *sink);
+                EXPECT_FALSE(r.asked);
+            }
         }
     }
 

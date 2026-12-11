@@ -48,14 +48,6 @@ inline uint32_t helper_block_bytes(const kernel& k, const helper_run& h)
     return static_cast<uint32_t>(left < h.block ? left : h.block);
 }
 
-inline uint8_t* helper_put_be(uint8_t* out, uint64_t value, unsigned n)
-{
-    for (unsigned i = n < 4 ? n : 4; i > 0; --i) {
-        *out++ = static_cast<uint8_t>(value >> (8 * (i - 1)));
-    }
-    return out;
-}
-
 /* out holds kWireMost bytes */
 inline uint32_t helper_request(const kernel& k, const helper_run& h,
                                uint8_t* out)
@@ -65,8 +57,8 @@ inline uint32_t helper_request(const kernel& k, const helper_run& h,
     if (h.at == helper_stage::open) {
         *at++ = k.dfi;
         *at++ = static_cast<uint8_t>((k.size_bytes << 4) | k.address_bytes);
-        at = helper_put_be(at, k.address, k.address_bytes);
-        at = helper_put_be(at, k.blob.size(), k.size_bytes);
+        at = put_be(at, k.address, k.address_bytes);
+        at = put_be(at, k.blob.size(), k.size_bytes);
     } else if (h.at == helper_stage::block) {
         const uint32_t n = helper_block_bytes(k, h);
         *at++ = h.counter;

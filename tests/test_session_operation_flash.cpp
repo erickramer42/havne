@@ -278,6 +278,44 @@ CASE_ROW(flash_erases, a_block_answered_busy_is_sent_again_as_it_was, fixture)
     }
 }
 
+CASE_ROW(flash_erases, a_block_busy_past_its_ceiling_is_refused, b)
+{
+    arm(b);
+    ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
+    b.script = [](const Bytes& q, size_t, Answer* a) {
+        if (q[0] == 0x36 && q[1] == 0x02) {
+            a->frames = {sim_memory_test::nrc(0x36, 0x21)};
+            return true;
+        }
+        return false;
+    };
+    ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = b.until_ended(20000);
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_RECOVERY_NEEDED) << v.words;
+    EXPECT_EQ(v.nrc, 0x21);
+    EXPECT_GT(b.count(0x36), 2u) << "the block sent again before the end";
+    EXPECT_EQ(b.count(0x11), 0u) << "a module that may have erased is held";
+}
+
+CASE_ROW(flash_erases, a_pending_erase_marks_the_floor_before_its_refusal, b)
+{
+    arm(b);
+    ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
+    b.script = [](const Bytes& q, size_t, Answer* a) {
+        if (q.size() > 4 && q[0] == 0x31 && q[2] == 0xFF && q[3] == 0x00) {
+            a->frames = {sim_memory_test::nrc(0x31, 0x78),
+                         sim_memory_test::nrc(0x31, 0x22)};
+            return true;
+        }
+        return false;
+    };
+    ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = b.until_ended(20000);
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_RECOVERY_NEEDED) << v.words;
+    EXPECT_EQ(v.nrc, 0x22);
+    EXPECT_TRUE(b.s->operation->f.floor);
+}
+
 CASE_ROW(flash_erases, a_flashs_start_is_refused_in_words, elm)
 {
     elm.uri = "elm327://bench";
