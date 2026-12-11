@@ -4,13 +4,11 @@
 #
 #   cmake -DCLI=<havne-cli> -DDLL=<fake_j2534.dll> -P cli_connect_deadline.cmake
 #
-# The fake DLL holds PassThruOpen 4 s in the surrogate
-# (ECUIO_FAKE_OPEN_DELAY_MS), inside core's own 8 s window, and
-# HAVNE_CLI_CONNECT_MS gives the connect 0.5 s: the CLI must write the
-# error line and exit 3 before the open returns, not stream once it does.
+# trap: the open's 15 s hold, not a fixed bound, tells a CLI that waited for it from a slow start (the coverage tool)
 
 set(ENV{HAVNE_CLI_CONNECT_MS} 500)
-set(ENV{ECUIO_FAKE_OPEN_DELAY_MS} 4000)
+set(ENV{ECUIO_FAKE_OPEN_DELAY_MS} 15000)
+set(ENV{ECUIO_SUR_OPEN_MS} 30000)
 string(TIMESTAMP started "%s")
 # VERB: stream (the default) or log, which writes nothing before its
 # connect and so gets its start line before the error line
@@ -40,6 +38,6 @@ string(FIND "${out}" "{\"type\":\"start\"" at_start)
 if(NOT at_start EQUAL 0)
     message(FATAL_ERROR "the start line isn't first:\n${out}")
 endif()
-if(took GREATER 3)
+if(took GREATER_EQUAL 15)
     message(FATAL_ERROR "havne-cli took ${took} s: it waited for the open")
 endif()

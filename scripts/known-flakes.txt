@@ -6,5 +6,3 @@ CliConsentRunTest.AnUnlockOpensTheGatedLevelOnce 2026-12-10 2026-12-17 child run
 QmlTest.driveview 2026-12-10 2026-12-17 timing under the coverage tool
 QmlTest.dashboard_pages 2026-12-10 2026-12-17 timing under the coverage tool
 CliDumpTest.ARunOnTheEmulatorKeepsRefusesAndLeaves 2026-12-10 2026-12-17 late identity subcase ends unlock_refused (exit 4) under the coverage tool
-CliConnectTest.AConnectPastItsDeadlineEnds 2026-12-10 2026-12-17 deadline timing under the coverage tool
-CliConnectTest.ALogsConnectPastItsDeadlineEndsAfterAStartLine 2026-12-10 2026-12-17 deadline timing under the coverage tool
