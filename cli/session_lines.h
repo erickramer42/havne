@@ -36,6 +36,20 @@ ecuio_status_t create_within(Output& out, const char* uri,
                              bool start_first = false,
                              const JournalHold& hold = {});
 void say_unfinished_flashes(const ecuio_session_t* session);
+constexpr auto kNoticeWait = std::chrono::seconds(10);
+struct UnfinishedNotice {
+    bool said = false;
+    std::chrono::steady_clock::time_point until =
+        std::chrono::steady_clock::now() + kNoticeWait;
+};
+// trap: a journal is its car's, so its notice waits for the car's VIN
+void poll_unfinished_flashes(const ecuio_session_t* session,
+                             UnfinishedNotice& n);
+void await_unfinished_flashes(const ecuio_session_t* session);
+struct UnfinishedAtEnd {
+    const ecuio_session_t* session;
+    ~UnfinishedAtEnd() { await_unfinished_flashes(session); }
+};
 bool open_started(Output& out, const char* uri, ecuio_session_t** session,
                   ecuio_session_info_t* info);
 // create_within, then the record need_consent found applied between create

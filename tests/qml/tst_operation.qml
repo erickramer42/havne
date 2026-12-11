@@ -121,23 +121,6 @@ TestCase {
         verify(!find(p, "operationStart").enabled, "no second run from one click")
     }
 
-    function test_aRecoveryTheVinsCantTieWaitsForItsTick() {
-        const vin = { key: "vin-unchecked", words: "The VIN is unknown.", action: true }
-        const p = panel({ kind: "recover", lines: lines.concat([vin]) })
-        find(p, "operationParked").checked = true
-        const start = find(p, "operationStart")
-        verify(!start.enabled, "not before the car is confirmed")
-        verify(!findChild(p, "operationLine_vin-unchecked"), "core's line is the tick's own")
-        find(p, "operationVinUnchecked").checked = true
-        spy.target = p
-        spy.signalName = "startChosen"
-        start.clicked()
-        verify(spy.signalArguments[0][0].vinUnchecked)
-        const known = panel({ kind: "recover" })
-        find(known, "operationParked").checked = true
-        verify(find(known, "operationStart").enabled && !find(known, "operationVinUnchecked").visible)
-    }
-
     function test_aRestoreTakesACopyOfItsModuleOrAFile() {
         const p = panel({ kind: "restore", fileOffered: true,
                           copies: [{ name: "a.havnedump", copy: true, ecu: "0x7E8" },

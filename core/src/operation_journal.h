@@ -81,7 +81,10 @@ inline const std::string& journal_image(const journal_head& h)
     return !h.restore.empty() ? h.restore : h.own;
 }
 
-std::string journal_path(const std::string& folder, uint32_t rx);
+std::string journal_key(const std::string& vin);
+std::string journal_path(const std::string& folder, uint32_t rx,
+                         const std::string& key = {});
+std::vector<std::string> journal_keys(const std::string& folder, uint32_t rx);
 std::string journal_text(const journal_head& h, const journal_mark& m);
 
 struct journal_view {
@@ -90,23 +93,25 @@ struct journal_view {
     std::string why;
 };
 
-journal_view journal_judge(const std::string& folder, uint32_t rx);
+journal_view journal_judge(const std::string& folder, uint32_t rx,
+                           const std::string& key = {});
 
 /* A journal a host kill left "writing" is unfinished; "ready" is no
  * write begun */
 inline journal_found journal_find(const std::string& folder, uint32_t rx,
-                                  std::string* why)
+                                  std::string* why, const std::string& key = {})
 {
-    journal_view v = journal_judge(folder, rx);
+    journal_view v = journal_judge(folder, rx, key);
     *why = std::move(v.why);
     return v.found;
 }
 
 /* An unfinished journal read whole; one whose fields don't read is failed */
 inline journal_found journal_load(const std::string& folder, uint32_t rx,
-                                  journal_record* out, std::string* why)
+                                  journal_record* out, std::string* why,
+                                  const std::string& key = {})
 {
-    journal_view v = journal_judge(folder, rx);
+    journal_view v = journal_judge(folder, rx, key);
     *out = std::move(v.record);
     *why = std::move(v.why);
     return v.found;
@@ -127,8 +132,8 @@ public:
     journal_writer& operator=(const journal_writer&) = delete;
     ~journal_writer();
 
-    bool claim(const std::string& folder, uint32_t rx, journal_view* view,
-               std::string* why);
+    bool claim(const std::string& folder, uint32_t rx, const std::string& key,
+               journal_view* view, std::string* why);
     /* With before, before stays the journal until the first mark posted */
     bool begin(journal_head head, std::string* why,
                const journal_mark& first = journal_mark{},
@@ -155,6 +160,7 @@ private:
     void release();
 
     std::string folder_;
+    std::string key_;
     std::string path_;
     journal_head head_;
     journal_record before_;

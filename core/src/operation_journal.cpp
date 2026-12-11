@@ -2,6 +2,7 @@
 
 #include "folder_files.h"
 #include "json.h"
+#include "sha256.h"
 #include "store_file.h"
 
 #include <chrono>
@@ -43,9 +44,11 @@ std::string hex_of(uint64_t v, int digits)
 const char* const kRoles[] = {"hardware", "software", "base"};
 constexpr char kSuffix[] = ".havnejournal";
 
-std::string name_of(uint32_t rx)
+constexpr size_t kKeyDigits = 16;
+
+std::string name_of(uint32_t rx, const std::string& key)
 {
-    return hex_of(rx, 8) + kSuffix;
+    return hex_of(rx, 8) + (key.empty() ? "" : "." + key) + kSuffix;
 }
 
 std::string idents_text(const journal_mark& m)
@@ -66,9 +69,40 @@ std::string idents_text(const journal_mark& m)
 
 } // namespace
 
-std::string journal_path(const std::string& folder, uint32_t rx)
+std::string journal_key(const std::string& vin)
 {
-    return folder + "/" + name_of(rx);
+    return vin.empty() ? std::string()
+                       : ecuio_sha256::hex_of(vin.data(), vin.size())
+                             .substr(0, kKeyDigits);
+}
+
+std::string journal_path(const std::string& folder, uint32_t rx,
+                         const std::string& key)
+{
+    return folder + "/" + name_of(rx, key);
+}
+
+std::vector<std::string> journal_keys(const std::string& folder, uint32_t rx)
+{
+    std::vector<std::string> names;
+    std::vector<std::string> keys;
+    if (!ecuio_files::list_folder(folder, &names)) {
+        return keys;
+    }
+    const std::string head = hex_of(rx, 8) + ".";
+    const size_t suffix = sizeof kSuffix - 1;
+    for (const std::string& n : names) {
+        if (n.size() != head.size() + kKeyDigits + suffix ||
+            n.compare(0, head.size(), head) != 0 ||
+            n.compare(n.size() - suffix, suffix, kSuffix) != 0) {
+            continue;
+        }
+        std::string key = n.substr(head.size(), kKeyDigits);
+        if (key.find_first_not_of("0123456789abcdef") == std::string::npos) {
+            keys.push_back(std::move(key));
+        }
+    }
+    return keys;
 }
 
 std::string journal_text(const journal_head& h, const journal_mark& m)
@@ -389,17 +423,18 @@ void failed(journal_view* v, std::string why)
 
 } // namespace
 
-journal_view journal_judge(const std::string& folder, uint32_t rx)
+journal_view journal_judge(const std::string& folder, uint32_t rx,
+                           const std::string& key)
 {
     journal_view v;
     std::string bytes;
     std::string read_why;
     const ecuio_store_file::file_read r = ecuio_store_file::read_file(
-        journal_path(folder, rx), kJournalMax, 0, &bytes, &read_why);
+        journal_path(folder, rx, key), kJournalMax, 0, &bytes, &read_why);
     if (r == ecuio_store_file::file_read::none) {
         return v;
     }
-    const std::string name = name_of(rx);
+    const std::string name = name_of(rx, key);
     if (r == ecuio_store_file::file_read::failed) {
         failed(&v, "the flash journal " + name + " " + read_why);
         return v;
@@ -480,6 +515,7 @@ void journal_writer::release()
 {
     path_.clear();
     folder_.clear();
+    key_.clear();
     wrote_ = false;
     unfinished_ = false;
     has_before_ = false;
@@ -490,7 +526,8 @@ void journal_writer::release()
 }
 
 bool journal_writer::claim(const std::string& folder, uint32_t rx,
-                           journal_view* view, std::string* why)
+                           const std::string& key, journal_view* view,
+                           std::string* why)
 {
     close(false);
     try {
@@ -499,7 +536,7 @@ bool journal_writer::claim(const std::string& folder, uint32_t rx,
             claim_ = std::make_unique<ecuio_files::file_lock>();
         }
         const ecuio_files::lock_got got = ecuio_files::lock_file(
-            journal_path(folder, rx) + ".lock", 0, claim_.get(), why);
+            journal_path(folder, rx, key) + ".lock", 0, claim_.get(), why);
         if (got != ecuio_files::lock_got::locked) {
             const bool busy = got == ecuio_files::lock_got::busy;
             refused_ = busy ? ECUIO_ERR_IN_USE : ECUIO_ERR_LOAD_FAILED;
@@ -511,8 +548,9 @@ bool journal_writer::claim(const std::string& folder, uint32_t rx,
         if (void (*hook)() = journal_test_claimed.load()) {
             hook();
         }
-        *view = journal_judge(folder, rx);
+        *view = journal_judge(folder, rx, key);
         folder_ = folder;
+        key_ = key;
         unfinished_ = view->found != journal_found::none;
         return true;
     } catch (const std::bad_alloc&) {
@@ -541,7 +579,7 @@ bool journal_writer::begin(journal_head head, std::string* why,
         return false;
     }
     try {
-        path_ = journal_path(folder_, head.rx);
+        path_ = journal_path(folder_, head.rx, key_);
         head_ = std::move(head);
         has_before_ = before != nullptr;
         at_before_ = has_before_;

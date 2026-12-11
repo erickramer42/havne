@@ -135,10 +135,12 @@ inline Flash identified_flash()
     return f;
 }
 
-inline std::string journal_file(const Bench& b)
+inline std::string journal_file(const Bench& b, const char* vin = "")
 {
-    std::ifstream in(ecuio_operation::journal_path(b.folder.str(), 0x7E8),
-                     std::ios::binary);
+    std::ifstream in(
+        ecuio_operation::journal_path(b.folder.str(), 0x7E8,
+                                      ecuio_operation::journal_key(vin)),
+        std::ios::binary);
     return std::string(std::istreambuf_iterator<char>(in), {});
 }
 
@@ -231,9 +233,11 @@ inline ecuio_sim_flash_faults silent()
     return f;
 }
 
-inline void put_journal(const Bench& b, const std::string& text)
+inline void put_journal(const Bench& b, const std::string& text,
+                        const std::string& vin = {})
 {
-    std::ofstream(ecuio_operation::journal_path(b.folder.str(), 0x7E8),
+    std::ofstream(ecuio_operation::journal_path(
+                      b.folder.str(), 0x7E8, ecuio_operation::journal_key(vin)),
                   std::ios::binary)
         << text;
 }
@@ -241,7 +245,7 @@ inline void put_journal(const Bench& b, const std::string& text)
 inline void put_journal(const Bench& b, const ecuio_operation::journal_head& h,
                         const ecuio_operation::journal_mark& m)
 {
-    put_journal(b, ecuio_operation::journal_text(h, m));
+    put_journal(b, ecuio_operation::journal_text(h, m), h.vin);
 }
 
 inline void identified(Bench& b, const char* vin,

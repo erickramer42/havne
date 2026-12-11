@@ -63,19 +63,18 @@ the simulated ECU, whose seeds, keys, bootloader and flash are fictional, before
   (`ECUIO_FRAME_FLAG_ACCESS_CUT`) with their length in the text, and their SHA-256 only when 16 bytes or more were
   cut: a seed or key of a few bytes is found again from its hash by trying every value. The hash of a long cut
   tells one capture from another and is no key into the request log.
-- **The attempts' store** (`core/src/security_store.*`). The pending mark is on disk before the seed is asked, so
-  a crash between seed and key counts one failed attempt. Every end of an offered key but a positive reply counts
-  one. An entry is keyed by vehicle (64 bits of a SHA-256 of a 16-byte random salt and an identity the host gives,
-  the salt in `<store>.salt` beside the store, made at the first unlock), address and level; the file no longer
-  matches a model's serial range or a VIN list without it. An entry under a salted number carries
-  `"salted": true`; one without is a bare hash of before the salt and moves to its salted number when its car is
-  next named, so no count is forgotten. A salt file gone while the store holds a salted entry is refused in words
-  (put the file back or remove the store) and the counts are kept; with no salted entry a new salt forgets
-  nothing. A lockout a deleted file could reset would break the rule that a count that can't be read never reads
-  as zero. A release of before refuses a store with the key, in words. The
-  store holds 256 entries in 64 KiB; a store that does not read is refused, never taken as empty; a second
-  writer is merged keeping the larger counts; the delay across sessions is rebuilt from UTC and is never over one
-  whole delay. The file is replaced by a flushed partial, so a failure leaves the old file whole.
+- **The attempts' store** (`core/src/security_store.*`). The pending mark is on disk before the seed is asked, so a
+  crash between seed and key counts one failed attempt. Every end of an offered key but a positive reply counts one. An
+  entry is keyed by vehicle (64 bits of a SHA-256 of a 16-byte random salt and an identity the host gives, the salt in
+  `<store>.salt` beside the store, made at the first unlock), address and level; the file no longer matches a model's
+  serial range or a VIN list without it. An entry under a salted number carries `"salted": true`; one without is a bare
+  hash of before the salt and moves to its salted number when its car is next named, so no count is forgotten. A salt
+  file gone while the store holds a salted entry is refused in words (put the file back or remove the store) and the
+  counts are kept; with no salted entry a new salt forgets nothing. A lockout a deleted file could reset would break the
+  rule that a count that can't be read never reads as zero. A release of before refuses a store with the key, in words.
+  The store holds 256 entries in 64 KiB; a store that does not read is refused, never taken as empty; a second writer is
+  merged keeping the larger counts; the delay across sessions is rebuilt from UTC and is never over one whole delay. The
+  file is replaced by a flushed partial, so a failure leaves the old file whole.
 - **Section 2.4, trust.** A public build runs any third-party plugin with no signature required: the sandbox, the
   declared services under core's ceiling, the services shown before a session and the write gates are the
   protection. A manifest with a `signature` key is refused in words; a publisher's detached signature is the
@@ -114,13 +113,12 @@ the simulated ECU, whose seeds, keys, bootloader and flash are fictional, before
   step, and at close each module's `end` comes while its session stands. A recording says which module talked
   (`conversation` header line). Every unlock, whatever level is open already, brings back every module's rows
   refused `33`, asked once more; a row refused again drops until the next unlock.
-- **Section 2.4, an unlock's refusal carries its own reason.** A host that words the no-name refusal its own way
-  (the app names the picked vehicle, not the CLI's label) can't learn the cause from a read after the call: a link
-  recovery may ask `22 F18C` or `09 02` again in between and move the module's identity. So
-  `ecuio_session_security_unlock_ex` fills an `ecuio_unlock_answer_t` as it refuses, its flags'
-  `ECUIO_UNLOCK_REFUSED_NO_NAME` set by core's judge at that moment, and `ecuio_session_security_unlock` stays the
-  same call without the answer. Additive: a new function, struct and flag.
-  `BridgeTest.AnUnlocksWordsFollowItsRefusalNotTheIdentityAfter`.
+- **Section 2.4, an unlock's refusal carries its own reason.** A host that words the no-name refusal its own way (the
+  app names the picked vehicle, not the CLI's label) can't learn the cause from a read after the call: a link recovery
+  may ask `22 F18C` or `09 02` again in between and move the module's identity. So `ecuio_session_security_unlock_ex`
+  fills an `ecuio_unlock_answer_t` as it refuses, its flags' `ECUIO_UNLOCK_REFUSED_NO_NAME` set by core's judge at that
+  moment, and `ecuio_session_security_unlock` stays the same call without the answer. Additive: a new function, struct
+  and flag. `BridgeTest.AnUnlocksWordsFollowItsRefusalNotTheIdentityAfter`.
 - **Section 4, gate 1, the dump.** A dump is a first-class tier-3 read operation: no flash planned, started from
   the app or `havne-cli`, after a confirmed `27`/`67` unlock. It reads by `23` or `35`/`36`/`37` as the plan names
   and never sends `31`. It stops on engine running, vehicle moving, module silent, no consent or no parked
@@ -206,30 +204,27 @@ the simulated ECU, whose seeds, keys, bootloader and flash are fictional, before
   one whole `14 FF FF FF` and one read back (none after a clear that never reached it), only with
   `ECUIO_OPERATION_MAY_CLEAR_CAUSED` (0x80; `ECUIO_OPERATION_MAY_CLEAR` is 0x40). A dump's low-voltage sag
   warning is `ECUIO_OPERATION_CHECK_VOLTS_SAG` (0x100). A module whose codes do not all fit (16 a read, 64 a run) is not cleared.
-- **The journal** (`<reply ID>.havnejournal`, format 1, in `backups/`) is a module's, not a car's. It names the
-  file being flashed by what it is (plan images and raw files by SHA-256, a copy by name; a raw file's path stays
-  in the journal only). After a failed flash the module stays held in every later session that names the folder
-  and is asked nothing, its VIN included. A recovery may resend the journal's own file over the sectors the
-  journal names, the pinned copy or own file, or any other flashable file over every sector. A raw file holds the
-  plan's ranges exactly; a copy must verify, be this module's and plugin's, and match the hardware ids; a file
-  that cannot be held to ids is written with `ECUIO_OPERATION_CHECK_IDENT_UNCHECKED`. The last whole flash is a
-  `flashed` second that never moves back, and a journal that carries one is never removed. One claim a module
-  (`.havnejournal.lock`) is taken before the journal is read. `ECUIO_RECOVERY_FILE_AT_HAND` is set only as a
-  session starts, from size and last write; a raw file is never looked up then. In `havne-cli` only `flash`,
-  `restore` and `recover` need the journal folder: they make it and are refused without one. A clear, a dump, an
-  unlock and every read name the settings folder's `backups` only where it already exists, so a module a journal
-  there holds is still refused them, and otherwise go on, saying on standard error that no flash journal was
-  checked (owner's decision, 2026-12-05).
+- **The journal** (format 1, in `backups/`) is a module's on one car: `<reply ID>.<key>.havnejournal`, the key 16 hex
+  digits of the VIN's SHA-256, or `<reply ID>.havnejournal` where the car's VIN wasn't read. It names the file being
+  flashed by what it is (plan images and raw files by SHA-256, a copy by name; a raw file's path stays in the journal
+  only). A recovery may resend the journal's own file over the sectors the journal names, the pinned copy or own file,
+  or any other flashable file over every sector. A raw file holds the plan's ranges exactly; a copy must verify, be this
+  module's and plugin's, and match the hardware ids; a file that cannot be held to ids is written with
+  `ECUIO_OPERATION_CHECK_IDENT_UNCHECKED`. One claim a journal (`.havnejournal.lock`) is taken before it is read.
+  `ECUIO_RECOVERY_FILE_AT_HAND` is set only as a session starts, from size and last write; a raw file is never looked up
+  then. In `havne-cli` only `flash`, `restore` and `recover` need the journal folder: they make it and are refused
+  without one. A clear, a dump, an unlock and every read name the settings folder's `backups` only where it already
+  exists, and otherwise go on, saying on standard error that no flash journal was checked (owner's decision,
+  2026-12-05).
 - **The first erase.** Once the adapter has taken an erase the module may have erased and still refused, so the
   flash ends RECOVERY_NEEDED, the module is held, no leave is sent and the journal stays `writing`. An erase the
   adapter never took ends with nothing written and the journal `ready`. `ecuio_session_operation_cancel_clean` is
   refused `IN_USE` once the first floor-moving request was offered.
-- **Section 8, the simulated ECU.** One model (ADR-0046) serves every transport through `ecuio_sim_ask` on an
-  unbound sim: behind the fake J2534 DLL on Windows, on `vcan` on Linux, in-process for the dry run. It models
-  security access (two levels, lockout, a gated DID), a readable memory region (a second region only in `10 02`),
-  a programming session, writable flash with a block length in `34`'s reply, `31` erase and check, and flash
-  faults: power lost, an NRC 78 storm, a refused block or checksum, `requiredTimeDelay`. The fake DLL has a
-  settable `READ_VBATT`.
+- **Section 8, the simulated ECU.** One model (ADR-0046) serves every transport through `ecuio_sim_ask` on an unbound
+  sim: behind the fake J2534 DLL on Windows, on `vcan` on Linux, in-process for the dry run. It models security access
+  (two levels, lockout, a gated DID), a readable memory region (a second region only in `10 02`), a programming session,
+  writable flash with a block length in `34`'s reply, `31` erase and check, and flash faults: power lost, an NRC 78
+  storm, a refused block or checksum, `requiredTimeDelay`. The fake DLL has a settable `READ_VBATT`.
 - **Sized structs** (`struct_size` first, growth through `reserved`): `ecuio_plugin_conversation_ecu_t` 64 bytes,
   `ecuio_plugin_service_t` 32 (`subs[14]`), `ecuio_plugin_security_level_t` 40, `ecuio_plugin_fingerprint` 32 bytes.
 - **Merged sets.** `ecuio_plugin_register_merged` keeps the plugin's conversation part under a merged set; a set
@@ -237,22 +232,21 @@ the simulated ECU, whose seeds, keys, bootloader and flash are fictional, before
 - **Tools.** `havne-cli dumps verify <file>...` checks sealed copies through the public dump calls and a
   `compare` line says whether two reads hold one image.
 
-**Why:** The safe split puts the wire, the ceiling, metering, the keep-alive, the voltage floor and the abort line
-in core and leaves the vehicle-specific sequence to the plugin, so enforcement is one place (a plugin on the
-wire would make the gates advice, and on iOS collapses back to this). Containment, not provenance, protects the
-user, so a signature would add a crypto dependency for display only. Refused: wasm3 (no metering), native sandboxes
-(not on iOS), tier 2 carrying the flash, a generic ELM327 for writes, a forced dump before a flash (the restore
-is recommended and recorded), a journal bound to a car (one backups folder serves every car, and the flash file
-usually is the restore), and one ADR per gate.
+**Why:** The safe split puts the wire, the ceiling, metering, the keep-alive, the voltage floor and the abort line in
+core and leaves the vehicle-specific sequence to the plugin, so enforcement is one place (a plugin on the wire would
+make the gates advice, and on iOS collapses back to this). Containment, not provenance, protects the user, so a
+signature would add a crypto dependency for display only. Refused: wasm3 (no metering), native sandboxes (not on iOS),
+tier 2 carrying the flash, a generic ELM327 for writes, a forced dump before a flash (the restore is recommended and
+recorded), and one ADR per gate.
 
-**Note (2026-12-05):** a flash and a restore write every sector of the plan; the delta path is cut, since no check
-could know a copy still equals the module after a dealer update, another tool or another device. Gone with it:
-`"flashed"` in the journal, section 4.5's software-id check (the hardware ids still judge a copy and a recovery), and
-`current_utf8` of `ecuio_session_operation_restore` (refused `ECUIO_ERR_NOT_IMPLEMENTED`). A flash takes no copy:
-`copy_utf8` of `ecuio_session_operation_start_from` names only the person's own restore file, any other name refused
-the same way. The restore check is an optional confirm line (`ECUIO_CONSENT_LINE_OWN_RESTORE`);
-`ECUIO_OPERATION_OWN_RESTORE` only journals that the person holds one. The run reads and journals the plan's hardware
-ids before the floor; a journal that pins a copy still recovers by it. The journal stays bound to no car (2026-12-03).
+**Note (2026-12-05):** a flash and a restore write every sector of the plan; the delta path is cut, since no check could
+know a copy still equals the module after a dealer update, another tool or another device. Gone with it: `"flashed"` in
+the journal, section 4.5's software-id check (the hardware ids still judge a copy and a recovery), and `current_utf8` of
+`ecuio_session_operation_restore` (refused `ECUIO_ERR_NOT_IMPLEMENTED`). A flash takes no copy: `copy_utf8` of
+`ecuio_session_operation_start_from` names only the person's own restore file, any other name refused the same way. The
+restore check is an optional confirm line (`ECUIO_CONSENT_LINE_OWN_RESTORE`); `ECUIO_OPERATION_OWN_RESTORE` only
+journals that the person holds one. The run reads and journals the plan's hardware ids before the floor; a journal that
+pins a copy still recovers by it.
 
 **Note (2026-12-06):** recovery by a pinned copy is cut, since a flash takes no copy to pin. Core journals `"copy"`
 as null (a journal of before that names one still reads, the name unused), never sets `ECUIO_RECOVERY_COPY_PINNED`
@@ -299,16 +293,8 @@ run an ELM327 sends `AT AT0` and `AT ST` 100 ms (`AT ST` follows every talk's re
 but `FF` for a `23`, then 1.5 times its slowest answer; a read's NO DATA asks again at once at `FF`, a write's waits
 whole. The simulated ECU is silent 150 ms after `11 01`. To prove on a car (dump 4): answer times, the kernel's start.
 
-**Note (2026-12-11):** the part-written hold is dropped (owner, 2026-12-11): it was over-complicated and pushed
-users away, and commercial tools never lock a person out over a file on the PC; they judge the module by its
-replies and check the VIN before a write. A journal left `writing` now holds nothing in the app, `havne-cli` or
-Python: reads, clears, unlocks and plans run on that module, and the start only raises a notice
-(`ecuio_session_get_module_recovery`; the app's band and card offer the recovery, every live `havne-cli` session
-names `havne-cli recover` on standard error). Both read the settings folder's `backups`. The journal's head gains
-`"vin"` (format 1, optional; the car's VIN as the flash began, none when it was unknown). A recovery on a car whose
-VIN is known and not the journal's is refused in words; where either VIN is unknown, a recovery on a car's bus needs
-the person's word (`ECUIO_OPERATION_VIN_UNCHECKED`; the app's tick, `havne-cli`'s yes or `--yes`, Python's
-`vin_unchecked`). The plugin, plan, image and hardware-id pins stand. A flash that fails in a session still holds its
-module in that session, and a new flash of a module whose journal is `writing` is still refused, so the journal is
-never written over. This replaces "a journal bound to a car" among the refusals above. Constant change:
-`ECUIO_OPERATION_VIN_UNCHECKED` 0x100, `ECUIO_RECOVERY_VIN_MATCH` 0x40, `ECUIO_RECOVERY_VIN_OTHER` 0x80, all new.
+**Note (2026-12-11):** the part-written hold is dropped: commercial tools never lock a person out over a file on the PC.
+A journal left `writing` holds nothing; once the car's VIN is read, `ecuio_session_get_module_recovery` gives the
+notice. A car finds its own journal (named by its VIN, in the head's `"vin"`), else one of an unread VIN, never another
+car's: car A's unfinished flash never refuses one on car B and is kept for A. A recovery waits (`ECUIO_ERR_TOO_SOON`)
+while the VIN is unread and a car's journal exists; a flash over its car's `writing` journal is refused.

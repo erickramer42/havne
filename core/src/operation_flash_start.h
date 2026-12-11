@@ -49,8 +49,7 @@ ecuio_status_t flash_source_judged(const plan& p, uint32_t flags,
 /* The attempt is counted in the journal before anything is sent */
 ecuio_status_t flash_recovery_journal(const ecuio_session* s, session_run& o,
                                       const plan& p, const std::string& folder,
-                                      uint32_t flags, uint32_t* sectors,
-                                      uint64_t* bytes);
+                                      uint32_t* sectors, uint64_t* bytes);
 
 } // namespace ecuio_operation
 

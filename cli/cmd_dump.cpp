@@ -198,7 +198,7 @@ int run_plan(Output& out, ecuio_session_t* session, DumpArgs& a,
         write_error(out, st, ecuio_last_error_detail());
         return kExitConnect;
     }
-    say_unfinished_flashes(session);
+    const UnfinishedAtEnd notice{session};
     const bool talking = await_talking(out, session, channel);
     if (cancel_at("start")) {
         g_interrupted.store(true);

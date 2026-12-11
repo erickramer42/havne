@@ -144,7 +144,7 @@ int run_health_session(cli::HealthArgs& a, const char* uri)
         ecuio_session_destroy(session);
         return ended(out, kExitConnect);
     }
-    say_unfinished_flashes(session);
+    await_unfinished_flashes(session);
     const uint32_t channels = module_count(info);
     const ecuio_signal_set_t* set = ecuio_session_signal_set(session);
     const auto settled_now = [&]() {

@@ -54,6 +54,7 @@ bool arm_journal(Output& out, ecuio_session_t* session, const WriteArgs& a)
 void show_recoveries(Output& out, const ecuio_session_t* session,
                      uint32_t channels)
 {
+    await_unfinished_flashes(session);
     for (uint32_t c = 0; c < channels; ++c) {
         const ecuio_module_recovery_t r = recovery_of(session, c);
         ecuio_channel_decl_t d{};
@@ -66,7 +67,6 @@ void show_recoveries(Output& out, const ecuio_session_t* session,
         cli::recovery_line(l, d.rx_id, r);
         write_line(out, l);
     }
-    say_unfinished_flashes(session);
 }
 
 void say_held(const ecuio_session_t* session, uint32_t channel)
@@ -85,15 +85,6 @@ bool restoring(cli::WriteKind k)
     return k == cli::WriteKind::restore || k == cli::WriteKind::restore_raw;
 }
 
-int refuse_held(Output& out, ecuio_status_t st, const char* words,
-                const ecuio_module_recovery_t& r)
-{
-    write_error(out, st, words);
-    std::fprintf(stderr, "havne-cli: recover the module first: %s\n",
-                 cli::recover_command(r).c_str());
-    return kExitConnect;
-}
-
 int judge_hold(Output& out, const ecuio_session_t* session, const WriteArgs& a,
                uint32_t channel, bool* recovering)
 {
@@ -106,25 +97,7 @@ int judge_hold(Output& out, const ecuio_session_t* session, const WriteArgs& a,
                     "left part-written: there is nothing to recover");
         return kExitConnect;
     }
-    if (a.kind == cli::WriteKind::flash && held) {
-        return refuse_held(out, ECUIO_ERR_IN_USE, r.words, r);
-    }
     return -1;
-}
-
-void say_vin_unchecked(const ecuio_session_t* session, WriteArgs& a,
-                       uint32_t channel, bool recovering)
-{
-    const ecuio_module_recovery_t r = recovery_of(session, channel);
-    if ((!recovering && a.kind != cli::WriteKind::recover) ||
-        (r.flags & (ECUIO_RECOVERY_VIN_MATCH | ECUIO_RECOVERY_VIN_OTHER)) !=
-            0) {
-        return;
-    }
-    a.vin_unchecked = true;
-    std::fprintf(stderr,
-                 "havne-cli: the car's VIN or the journal's is unknown: going "
-                 "on recovers the module as the one its flash began on\n");
 }
 
 bool confirm_write(Output& out, const ecuio_session_t* session, WriteArgs& a,
@@ -132,7 +105,6 @@ bool confirm_write(Output& out, const ecuio_session_t* session, WriteArgs& a,
 {
     write_run_lines(out, session, a, channel,
                     cli::confirm_of(a.kind, recovering));
-    say_vin_unchecked(session, a, channel, recovering);
     if (a.own_file != nullptr &&
         cli::car_link_uri(
             a.uri, cli::env_utf8("ECUIO_SOCKETCAN_TEST_VCAN_AS_CAN") == "1")) {
@@ -153,8 +125,7 @@ ecuio_status_t start_once(ecuio_session_t* session, const WriteArgs& a,
     ecuio_operation_request_t r{};
     r.struct_size = sizeof r;
     r.operation = a.index;
-    r.flags = run_flags(a) | (recovering ? ECUIO_OPERATION_RECOVER : 0u) |
-              (a.vin_unchecked ? ECUIO_OPERATION_VIN_UNCHECKED : 0u);
+    r.flags = run_flags(a) | (recovering ? ECUIO_OPERATION_RECOVER : 0u);
     const char* folder = a.backups.c_str();
     switch (a.kind) {
     case cli::WriteKind::flash:

@@ -67,7 +67,6 @@ extern "C" {
 #define ECUIO_OPERATION_MAY_CLEAR 0x40u
 /* The person confirmed clearing whole each module where the run set a code */
 #define ECUIO_OPERATION_MAY_CLEAR_CAUSED 0x80u
-#define ECUIO_OPERATION_VIN_UNCHECKED 0x100u
 
 /* A run's phase: closed, append-only */
 #define ECUIO_OPERATION_PHASE_NONE          0u /* no run was started */
@@ -261,8 +260,6 @@ static_assert(offsetof(ecuio_operation_state_t, sectors) == 332,
 #define ECUIO_RECOVERY_RESTORE_RAW    0x8u /* of a raw image, by its SHA-256 */
 #define ECUIO_RECOVERY_OWN_RESTORE 0x10u /* the person's own, by its SHA-256 */
 #define ECUIO_RECOVERY_FILE_AT_HAND 0x20u /* the flash's file can go again */
-#define ECUIO_RECOVERY_VIN_MATCH 0x40u
-#define ECUIO_RECOVERY_VIN_OTHER 0x80u
 
 typedef struct ecuio_module_recovery {
     uint32_t struct_size;

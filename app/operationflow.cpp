@@ -17,6 +17,7 @@
 #include <QTimer>
 
 #include <cstring>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -126,10 +127,7 @@ uint32_t requestFlags(const QVariantMap& ask, uint32_t flags)
 {
     const QString kind = ask.value(QStringLiteral("kind")).toString();
     if (kind == QLatin1String("recover")) {
-        return flags | ECUIO_OPERATION_RECOVER |
-               (ask.value(QStringLiteral("vinUnchecked")).toBool()
-                    ? ECUIO_OPERATION_VIN_UNCHECKED
-                    : 0u);
+        return flags | ECUIO_OPERATION_RECOVER;
     }
     if (kind == QLatin1String("flash") &&
         ask.value(QStringLiteral("ownRestore")).toBool()) {
@@ -257,7 +255,7 @@ void OperationFlow::readPlans()
 
 void OperationFlow::readHeld()
 {
-    m_held.clear();
+    QVariantList held;
     for (uint32_t c = 0; m_session != nullptr && c < m_channels; ++c) {
         ecuio_module_recovery_t r{};
         r.struct_size = sizeof r;
@@ -268,7 +266,7 @@ void OperationFlow::readHeld()
         }
         ecuio_channel_decl_t d{};
         (void)ecuio_session_get_module(m_session, c, &d);
-        m_held.append(QVariantMap{
+        held.append(QVariantMap{
             {QStringLiteral("channel"), c},
             {QStringLiteral("ecu"), hexId(d.rx_id)},
             {QStringLiteral("state"), recoveryWord(r.state)},
@@ -282,7 +280,10 @@ void OperationFlow::readHeld()
                  r.words, static_cast<int>(strnlen(r.words, sizeof r.words)))},
         });
     }
-    emit heldChanged();
+    if (held != m_held) {
+        m_held = std::move(held);
+        emit heldChanged();
+    }
 }
 
 bool OperationFlow::writing() const
@@ -300,14 +301,11 @@ QVariantList OperationFlow::confirmFor(int index, const QString& kind) const
         return {};
     }
     ecuio_channel_conversation_t r{};
-    ecuio_module_recovery_t held{};
-    held.struct_size = sizeof held;
     for (uint32_t ch = 0; m_session != nullptr && ch < m_channels; ++ch) {
         ecuio_channel_decl_t d{};
         if (ecuio_session_get_module(m_session, ch, &d) == ECUIO_OK &&
             d.rx_id == o.rx_id) {
             (void)ecuio_session_get_channel_conversation(m_session, ch, &r);
-            (void)ecuio_session_get_module_recovery(m_session, ch, &held);
         }
     }
     QVariantList lines;
@@ -319,17 +317,6 @@ QVariantList OperationFlow::confirmFor(int index, const QString& kind) const
             {QStringLiteral("key"), QString::fromStdString(l.key)},
             {QStringLiteral("words"), QString::fromStdString(l.words)},
             {QStringLiteral("action"), l.action},
-        });
-    }
-    if (c == cli::Confirm::recovery &&
-        (held.flags & (ECUIO_RECOVERY_VIN_MATCH | ECUIO_RECOVERY_VIN_OTHER)) ==
-            0) {
-        lines.append(QVariantMap{
-            {QStringLiteral("key"), QStringLiteral("vin-unchecked")},
-            {QStringLiteral("words"),
-             tr("The car's VIN or the journal's is unknown: this module is "
-                "the one the unfinished flash began on")},
-            {QStringLiteral("action"), true},
         });
     }
     return lines;
@@ -481,6 +468,7 @@ void OperationFlow::poll()
         return;
     }
     // NOLINTNEXTLINE(bugprone-suspicious-memory-comparison)
+    readHeld();
     if (std::memcmp(&s, &m_last, sizeof s) != 0) {
         m_last = s;
         m_warned |= shownChecks(s.checks);

@@ -89,6 +89,11 @@ struct ecuio_session_codes {
     bool askable = false;
 };
 
+struct ecuio_recovery_slot {
+    std::string key;
+    ecuio_module_recovery_t r{};
+};
+
 struct ecuio_session {
     /* The registry's set, held from create (profile_hold.h); first, so
      * it's released after every member that reads the set */
@@ -321,9 +326,7 @@ struct ecuio_session {
     std::atomic<uint32_t> part_written{0};
     /* ecuio_session_journal_folder's, set before start */
     std::string journal_folder;
-    /* each module's, under support_mutex */
-    ecuio_module_recovery_t recovery[ECUIO_MAX_CHANNELS] = {};
-    char recovery_vin[ECUIO_MAX_CHANNELS][ECUIO_VIN_TEXT_LEN] = {};
+    std::vector<ecuio_recovery_slot> recovery[ECUIO_MAX_CHANNELS];
     /* The URI create was given, for a recording's header */
     std::string uri;
     /* A replay's: its source's frame flags line (ADR-0049),

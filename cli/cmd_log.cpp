@@ -195,6 +195,7 @@ struct LogRun {
     ecuio_recorder_t* recorder = nullptr;
     bool recording_failed = false;
     std::string folder;
+    UnfinishedNotice notice;
     cli::ArmedSeen armed_seen;
     LogFrames frames;
     cli::SummaryTally tally{nullptr}; /* made for the focus before start */
@@ -413,7 +414,7 @@ int log_start(Output& out, const cli::LogArgs&, LogRun& r)
                         &recording_failed);
         return ended(out, kExitConnect);
     }
-    say_unfinished_flashes(session);
+    r.notice = UnfinishedNotice{};
     return kGoOn;
 }
 
@@ -474,6 +475,7 @@ void log_loop(Output& out, const cli::LogArgs& args, LogRun& r)
         poll_health(out, session, &last_error, &episodes);
         poll_sessions(out, session, channels, session_seen);
         poll_no_room(r);
+        poll_unfinished_flashes(r.session, r.notice);
         poll_conditions(out, session, &shown);
         reason = cli::log_end_reason(
             g_interrupted.load(), recording_failed,

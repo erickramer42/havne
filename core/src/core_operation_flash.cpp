@@ -275,26 +275,37 @@ ecuio_status_t journal_file_open(const ecuio_session* s, const plan& p,
     return st;
 }
 
-ecuio_status_t recovery_car(const ecuio_session* s, const journal_head& h,
-                            uint32_t flags)
+std::string car_key(const ecuio_session* s)
 {
     const car_vin car = car_vin_of(s);
-    if (!h.vin.empty() && car.state == vin_state::in) {
-        return h.vin == car.text
-                   ? ECUIO_OK
-                   : refuse(ECUIO_ERR_INVALID_ARGUMENT,
-                            "the flash was begun on another car: this car's "
-                            "VIN isn't the journal's, so its module isn't "
-                            "recovered here");
+    return car.state == vin_state::in ? journal_key(car.text) : std::string();
+}
+
+ecuio_status_t recovery_claim(const ecuio_session* s, session_run& o,
+                              const plan& p, const std::string& folder,
+                              journal_view* found)
+{
+    std::string why;
+    const std::string key = car_key(s);
+    for (const std::string& k : {key, std::string()}) {
+        if (!o.journal.claim(folder, p.rx_id, k, found, &why)) {
+            return refuse(o.journal.refused(), why);
+        }
+        o.journal_key = k;
+        if (found->found != journal_found::none || k.empty()) {
+            break;
+        }
     }
-    if (!car_link(s) || (flags & ECUIO_OPERATION_VIN_UNCHECKED) != 0) {
-        return ECUIO_OK;
+    if (found->found == journal_found::none && key.empty() && car_link(s) &&
+        car_vin_of(s).state == vin_state::unread &&
+        !journal_keys(folder, p.rx_id).empty()) {
+        o.journal.close(false);
+        return refuse(ECUIO_ERR_TOO_SOON,
+                      "the car's VIN isn't read yet, so its flash journal "
+                      "isn't known: recover once the car's identification "
+                      "is in");
     }
-    return refuse(ECUIO_ERR_INVALID_ARGUMENT,
-                  h.vin.empty() ? "the journal names no car: confirm the "
-                                  "module is the one its flash began on"
-                                : "the car's VIN isn't read: confirm the "
-                                  "module is the one its flash began on");
+    return ECUIO_OK;
 }
 
 ecuio_status_t recovery_found(const journal_view& v)
@@ -314,18 +325,17 @@ ecuio_status_t recovery_found(const journal_view& v)
 
 ecuio_status_t flash_recovery_journal(const ecuio_session* s, session_run& o,
                                       const plan& p, const std::string& folder,
-                                      uint32_t flags, uint32_t* sectors,
-                                      uint64_t* bytes)
+                                      uint32_t* sectors, uint64_t* bytes)
 {
     std::string why;
     journal_view found;
-    if (!o.journal.claim(folder, p.rx_id, &found, &why)) {
-        return refuse(o.journal.refused(), why);
+    ecuio_status_t st = recovery_claim(s, o, p, folder, &found);
+    if (st != ECUIO_OK) {
+        return st;
     }
     journal_record& j = found.record;
-    ecuio_status_t st = recovery_found(found);
+    st = recovery_found(found);
     st = st == ECUIO_OK ? recovery_pins(s, p, j.head) : st;
-    st = st == ECUIO_OK ? recovery_car(s, j.head, flags) : st;
     st = st == ECUIO_OK && o.src.journal_file
              ? journal_file_open(s, p, folder, j.head, &o.src)
              : st;
@@ -355,10 +365,6 @@ ecuio_status_t flash_recovery_journal(const ecuio_session* s, session_run& o,
     } else {
         recovery_retarget(o, p, by, std::move(images), matched, &j);
     }
-    if (j.head.vin.empty()) {
-        j.head.vin = car_vin_of(s).text;
-    }
-    o.journal_vin = j.head.vin;
     o.recover_matched = j.mark.matched;
     o.recover_sectors.assign(j.head.sectors.begin() + from,
                              j.head.sectors.end());
@@ -518,7 +524,9 @@ ecuio_status_t flash_journal(const ecuio_session* s, session_run& o,
 {
     std::string why;
     journal_view found;
-    if (!o.journal.claim(folder, p.rx_id, &found, &why)) {
+    const car_vin car = car_vin_of(s);
+    o.journal_key = journal_key(car.text);
+    if (!o.journal.claim(folder, p.rx_id, o.journal_key, &found, &why)) {
         return refuse(o.journal.refused(), why);
     }
     if (found.found != journal_found::none) {
@@ -531,8 +539,7 @@ ecuio_status_t flash_journal(const ecuio_session* s, session_run& o,
     h.operation = p.id;
     h.fingerprint = ecuio_sha256::hex(s->conversation->fingerprint);
     h.rx = p.rx_id;
-    h.vin = car_vin_of(s).text;
-    o.journal_vin = h.vin;
+    h.vin = car.text;
     h.own_restore = own.confirmed;
     h.own = own.sha256;
     h.path = own.path;

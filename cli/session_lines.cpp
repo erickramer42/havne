@@ -33,7 +33,9 @@
 #include "ecuio/operation.h"
 #include "ecuio/vin.h"
 
+#include <chrono>
 #include <filesystem>
+#include <thread>
 
 namespace cmd {
 
@@ -250,6 +252,36 @@ void say_unfinished_flashes(const ecuio_session_t* session)
     }
 }
 
+void poll_unfinished_flashes(const ecuio_session_t* session,
+                             UnfinishedNotice& n)
+{
+    if (n.said) {
+        return;
+    }
+    ecuio_session_info_t info{};
+    ecuio_session_get_info(session, &info);
+    bool settled = true;
+    for (uint32_t c = 0; settled && c < module_count(info); ++c) {
+        ecuio_channel_identity_t id{};
+        settled =
+            ecuio_session_get_channel_identity(session, c, &id) != ECUIO_OK ||
+            (id.flags & ECUIO_IDENTITY_COMPLETE) != 0 || id.items == 0;
+    }
+    if (settled || std::chrono::steady_clock::now() >= n.until) {
+        n.said = true;
+        say_unfinished_flashes(session);
+    }
+}
+
+void await_unfinished_flashes(const ecuio_session_t* session)
+{
+    UnfinishedNotice n;
+    for (poll_unfinished_flashes(session, n); !n.said && !g_interrupted.load();
+         poll_unfinished_flashes(session, n)) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
+}
+
 bool open_started(Output& out, const char* uri, ecuio_session_t** session,
                   ecuio_session_info_t* info)
 {
@@ -271,7 +303,7 @@ bool open_started(Output& out, const char* uri, ecuio_session_t** session,
         *session = nullptr;
         return false;
     }
-    say_unfinished_flashes(*session);
+    await_unfinished_flashes(*session);
     return true;
 }
 

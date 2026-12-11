@@ -115,22 +115,19 @@ def test_the_own_file_warning_waits_for_core_to_accept_the_start(kit, tmp_path):
                     battery_support=True, may_unlock=True)
 
 
-def test_a_stopped_flash_leaves_a_notice_and_recovers_on_the_persons_word(kit):
+def test_a_stopped_flash_leaves_a_notice_and_is_recovered(kit):
     with fake(kit, "silent") as s:
         stopped = s.flash(FLASH, kit["folder"], own_restore=True, **WORDS).wait(60)
         assert stopped.end == "recovery_needed", stopped.words
     with fake(kit) as s:
-        held = s.recoveries()[0]
+        held = until("the car's journal is read",
+                     lambda: s.recoveries()[0].state != "none" and s.recoveries()[0])
         assert (held.state, held.image) == ("needed", ""), held
         assert held.flags & havne.c.ECUIO_RECOVERY_OWN_RESTORE
         with pytest.raises(havne.Error) as flashed:
             s.flash(FLASH, kit["folder"], own_restore=True, **WORDS)
         assert flashed.value.name == "IN_USE", flashed.value.detail
-        with pytest.raises(havne.Error) as unasked:
-            s.recover(FLASH, kit["folder"], **WORDS)
-        assert "confirm the module" in unasked.value.detail
-        recovered = s.recover(FLASH, kit["folder"], vin_unchecked=True,
-                              **WORDS).wait(60)
+        recovered = s.recover(FLASH, kit["folder"], **WORDS).wait(60)
         assert recovered.end == "recovered", recovered.words
         assert s.recoveries()[0].state == "recovered"
 

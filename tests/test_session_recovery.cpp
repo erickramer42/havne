@@ -29,9 +29,9 @@ using ecuio_operation::journal_state;
 
 constexpr char kCarA[] = "ZZZFAKE11M0000001";
 constexpr char kCarB[] = "ZZZFAKE11M0000002";
-constexpr char kOtherCar[] =
-    "the flash was begun on another car: this car's VIN isn't the journal's, "
-    "so its module isn't recovered here";
+constexpr char kNothing[] =
+    "the folder holds no unfinished flash of this module: there is nothing to "
+    "recover";
 
 journal_head head_of()
 {
@@ -176,7 +176,9 @@ record_after(const ecuio_sim_flash_faults& faults, const Flash& f = sim_flash(),
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_RECOVERY_NEEDED) << v.words;
     ecuio_operation::journal_record j;
     std::string why;
-    EXPECT_EQ(ecuio_operation::journal_load(b.folder.str(), 0x7E8, &j, &why),
+    EXPECT_EQ(ecuio_operation::journal_load(
+                  b.folder.str(), 0x7E8, &j, &why,
+                  ecuio_operation::journal_key(vin != nullptr ? vin : "")),
               ecuio_operation::journal_found::unfinished)
         << why;
     return j;
@@ -210,85 +212,70 @@ size_t keys_sent(const Bench& b)
 
 CASE_ROWS(car_vin, case_rows::None);
 
-CASE_ROW(car_vin, another_cars_journal_holds_nothing_and_isnt_recovered,
+CASE_ROW(car_vin, another_cars_journal_is_kept_and_its_flash_goes_ahead,
          no_fixture)
 {
-    ecuio_operation::journal_record j = silent_record();
-    j.head.vin = kCarA;
+    const ecuio_operation::journal_record j =
+        record_after(silent(), sim_flash(), kCarA);
     Bench b;
-    ASSERT_NO_FATAL_FAILURE(reconnect(b, j, 0));
+    b.journals = true;
+    put_journal(b, j.head, j.mark);
+    arm(b);
+    ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
     ASSERT_NO_FATAL_FAILURE(identified(b, kCarB));
-    const ecuio_module_recovery_t r = recovery_of(b);
-    EXPECT_EQ(r.state, ECUIO_RECOVERY_NEEDED);
-    EXPECT_EQ(r.flags & (ECUIO_RECOVERY_VIN_MATCH | ECUIO_RECOVERY_VIN_OTHER),
-              ECUIO_RECOVERY_VIN_OTHER);
-    {
-        const CarLink car(b);
-        EXPECT_EQ(recover(b, nullptr, ECUIO_OPERATION_VIN_UNCHECKED),
-                  ECUIO_ERR_INVALID_ARGUMENT)
-            << "no word overrides another car's VIN";
-        EXPECT_STREQ(ecuio_last_error_detail(), kOtherCar);
-    }
-    EXPECT_EQ(journal_file(b).find("\"recoveries\""), std::string::npos)
-        << "nothing counted";
-    uint32_t wait_ms = 0;
-    EXPECT_NE(ecuio_session_security_unlock(b.s, 0, 0x01, 0, &wait_ms),
-              ECUIO_ERR_IN_USE)
-        << ecuio_last_error_detail();
-    b.passes(50);
-    EXPECT_NE(ecuio_session_clear_diagnostics(b.s, 0, 0), ECUIO_ERR_IN_USE)
-        << ecuio_last_error_detail();
-    (void)ecuio_session_read_diagnostics(b.s);
-    b.now += 10 * 1000000;
-    b.passes(50);
-    EXPECT_FALSE(b.sent.empty()) << "the module is asked as any other";
+    EXPECT_EQ(recovery_of(b).state, ECUIO_RECOVERY_NONE)
+        << "car A's journal is no notice on car B";
+    const CarLink car(b);
+    EXPECT_EQ(recover(b), ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_STREQ(ecuio_last_error_detail(), kNothing);
+    ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+    EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_WRITTEN);
+    EXPECT_NE(journal_file(b, kCarA).find("\"state\": \"writing\""),
+              std::string::npos)
+        << "car A's journal is kept for its recovery";
+    EXPECT_NE(journal_file(b, kCarB).find("\"state\": \"done\""),
+              std::string::npos);
+    EXPECT_EQ(journal_file(b), "") << "neither went under the unknown name";
 }
 
-CASE_ROW(car_vin, the_same_cars_journal_is_recovered_unasked, no_fixture)
+CASE_ROW(car_vin, a_car_recovers_its_own_journal_only, no_fixture)
 {
     const ecuio_operation::journal_record j =
         record_after(silent(), sim_flash(), kCarA);
     EXPECT_EQ(j.head.vin, kCarA) << "journaled as the flash began";
+    ecuio_operation::journal_record other = j;
+    other.head.vin = kCarB;
     Bench b;
     ASSERT_NO_FATAL_FAILURE(reconnect(b, j, 0));
+    put_journal(b, other.head, other.mark);
+    {
+        const CarLink car(b);
+        EXPECT_EQ(recover(b), ECUIO_ERR_TOO_SOON)
+            << "the car's VIN names its journal";
+    }
     ASSERT_NO_FATAL_FAILURE(identified(b, kCarA));
-    EXPECT_NE(recovery_of(b).flags & ECUIO_RECOVERY_VIN_MATCH, 0u);
+    EXPECT_EQ(recovery_of(b).state, ECUIO_RECOVERY_NEEDED);
     const CarLink car(b);
     ASSERT_EQ(recover(b), ECUIO_OK) << ecuio_last_error_detail();
     EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED);
+    EXPECT_EQ(recovery_of(b).state, ECUIO_RECOVERY_RECOVERED);
+    EXPECT_NE(journal_file(b, kCarB).find("\"state\": \"writing\""),
+              std::string::npos)
+        << "car B's journal is untouched";
 }
 
-CASE_ROW(car_vin, an_unknown_vin_asks_the_persons_word, no_fixture)
+CASE_ROW(car_vin, a_journal_of_an_unread_vin_is_any_cars, no_fixture)
 {
-    ecuio_operation::journal_record unnamed = silent_record();
-    ecuio_operation::journal_record named = unnamed;
-    named.head.vin = kCarA;
-    const struct {
-        const ecuio_operation::journal_record* j;
-        const char* car;
-        const char* words;
-    } rows[] = {
-        {&unnamed, kCarA,
-         "the journal names no car: confirm the module is the one its flash "
-         "began on"},
-        {&named, nullptr,
-         "the car's VIN isn't read: confirm the module is the one its flash "
-         "began on"},
-    };
-    for (const auto& row : rows) {
-        Bench b;
-        ASSERT_NO_FATAL_FAILURE(reconnect(b, *row.j, 0));
-        ASSERT_NO_FATAL_FAILURE(identified(b, row.car));
-        EXPECT_EQ(recovery_of(b).flags &
-                      (ECUIO_RECOVERY_VIN_MATCH | ECUIO_RECOVERY_VIN_OTHER),
-                  0u);
-        const CarLink car(b);
-        EXPECT_EQ(recover(b), ECUIO_ERR_INVALID_ARGUMENT);
-        EXPECT_STREQ(ecuio_last_error_detail(), row.words);
-        ASSERT_EQ(recover(b, nullptr, ECUIO_OPERATION_VIN_UNCHECKED), ECUIO_OK)
-            << ecuio_last_error_detail();
-        EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED);
-    }
+    const ecuio_operation::journal_record unnamed = silent_record();
+    EXPECT_EQ(unnamed.head.vin, "");
+    Bench b;
+    ASSERT_NO_FATAL_FAILURE(reconnect(b, unnamed, 0));
+    ASSERT_NO_FATAL_FAILURE(identified(b, kCarA));
+    EXPECT_EQ(recovery_of(b).state, ECUIO_RECOVERY_NEEDED)
+        << "a journal named as before VINs is read as one of an unread VIN";
+    const CarLink car(b);
+    ASSERT_EQ(recover(b), ECUIO_OK) << ecuio_last_error_detail();
+    EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED);
 }
 
 CASE_ROW(recovery_writes, a_recovery_writes_every_journal_sector_again,
@@ -814,7 +801,7 @@ TEST(SessionRecoveryTest, ARecoveryWritesEveryJournalSectorAgain)
     CASE_ROWS_RUN(recovery_writes);
 }
 
-TEST(SessionRecoveryTest, AJournalHoldsNothingAndItsVinJudgesTheRecovery)
+TEST(SessionRecoveryTest, AJournalIsItsCarsOwn)
 {
     CASE_ROWS_RUN(car_vin);
 }
