@@ -46,10 +46,6 @@ struct UnfinishedNotice {
 void poll_unfinished_flashes(const ecuio_session_t* session,
                              UnfinishedNotice& n);
 void await_unfinished_flashes(const ecuio_session_t* session);
-struct UnfinishedAtEnd {
-    const ecuio_session_t* session;
-    ~UnfinishedAtEnd() { await_unfinished_flashes(session); }
-};
 bool open_started(Output& out, const char* uri, ecuio_session_t** session,
                   ecuio_session_info_t* info);
 // create_within, then the record need_consent found applied between create

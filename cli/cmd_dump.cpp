@@ -185,20 +185,9 @@ int finish(Output& out, const ecuio_operation_state_t& s, const DumpArgs& a)
     return verified == 1 ? kExitOk : kExitFailed;
 }
 
-int run_plan(Output& out, ecuio_session_t* session, DumpArgs& a,
-             uint32_t channels)
+int run_started(Output& out, ecuio_session_t* session, DumpArgs& a,
+                uint32_t channel)
 {
-    uint32_t channel = 0;
-    if (!arm_store(out, session, a) ||
-        !plan_channel(out, session, a.index, channels, &channel)) {
-        return kExitConnect;
-    }
-    const ecuio_status_t st = ecuio_session_start(session);
-    if (st != ECUIO_OK) {
-        write_error(out, st, ecuio_last_error_detail());
-        return kExitConnect;
-    }
-    const UnfinishedAtEnd notice{session};
     const bool talking = await_talking(out, session, channel);
     if (cancel_at("start")) {
         g_interrupted.store(true);
@@ -230,6 +219,24 @@ int run_plan(Output& out, ecuio_session_t* session, DumpArgs& a,
     }
     const ecuio_operation_state_t s = follow(out, session, a.index);
     return finish(out, s, a);
+}
+
+int run_plan(Output& out, ecuio_session_t* session, DumpArgs& a,
+             uint32_t channels)
+{
+    uint32_t channel = 0;
+    if (!arm_store(out, session, a) ||
+        !plan_channel(out, session, a.index, channels, &channel)) {
+        return kExitConnect;
+    }
+    const ecuio_status_t st = ecuio_session_start(session);
+    if (st != ECUIO_OK) {
+        write_error(out, st, ecuio_last_error_detail());
+        return kExitConnect;
+    }
+    const int rc = run_started(out, session, a, channel);
+    await_unfinished_flashes(session);
+    return rc;
 }
 
 } // namespace
