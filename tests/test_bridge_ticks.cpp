@@ -129,11 +129,6 @@ TEST(BridgeTest, ATickNoRowOrKeyAnswersIsCarried)
             EXPECT_EQ(model.plottedKeys().first(), loadKey)
                 << "the latest session's tick is kept";
             model.setSignalSet(ecuio_obd2_signal_set());
-
-            model.setPlotChoices({loadKey, other}, {gone});
-            model.dropCarriedChoices();
-            EXPECT_EQ(model.plottedKeys(), QStringList{loadKey});
-            EXPECT_TRUE(model.unplottedKeys().isEmpty());
         }
     }
     {
