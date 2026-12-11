@@ -7,6 +7,7 @@
 
 #include "health_model.h"
 
+#include "count_words.h"
 #include "json.h" /* utf8_length */
 
 #include <cstdio>
@@ -374,12 +375,6 @@ std::string json(const model& m)
 
 /* ---- Text ---- */
 
-/* n and its noun, "1 code", "2 codes" */
-std::string counted(uint64_t n, const char* one, const char* many)
-{
-    return std::to_string(n) + " " + (n == 1 ? one : many);
-}
-
 std::string age_words(const shown& s)
 {
     if (!s.has_age) {
@@ -465,8 +460,8 @@ std::string text(const model& m)
          ", " + verdict_words(m.inspection.verdict) + "\n";
     if (m.model_year != 0) {
         t += "  Model year " + std::to_string(m.model_year) + ": " +
-             counted(m.inspection.allowed, "incomplete monitor",
-                     "incomplete monitors") +
+             ecuio_counted(m.inspection.allowed, "incomplete monitor",
+                           "incomplete monitors") +
              " allowed\n";
     } else {
         t += "  No model year: one incomplete monitor passes either "
@@ -487,8 +482,9 @@ std::string text(const model& m)
             t += " (" + e.readiness_reply + ")";
         }
         if (e.readiness_known) {
-            t += std::string(", MIL ") + (e.mil ? "on" : "off") + ", " +
-                 counted(e.dtc_count, "confirmed code", "confirmed codes");
+            t +=
+                std::string(", MIL ") + (e.mil ? "on" : "off") + ", " +
+                ecuio_counted(e.dtc_count, "confirmed code", "confirmed codes");
         }
         t += "\n";
         for (const monitor& mo : e.monitors) {
@@ -566,8 +562,8 @@ std::string text(const model& m)
         text_shown(t, "  ", m.key_values[i]);
     }
     t += "\nLeft out: " +
-         counted(m.identification_left_out, "identification text",
-                 "identification texts") +
+         ecuio_counted(m.identification_left_out, "identification text",
+                       "identification texts") +
          " (the VIN, calibration IDs, serials and the like)\n";
     return t;
 }

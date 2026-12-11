@@ -3,6 +3,7 @@
 //          QmlTest.phone; MANUAL SMOKE: the test phone (a provider's folder)
 
 #include "recordingexport.h"
+#include "countwords.h"
 #include "urlwrite.h"
 
 #include "healthreport.h"
@@ -129,13 +130,6 @@ ecuio_status_t exportTo(const Job& job, const QString& out,
         }
     }
     return ecuio_export_with(&o, stopAsked, &stop, report);
-}
-
-// One count with its noun's number
-QString counted(quint64 n, const char* one, const char* many)
-{
-    return QStringLiteral("%1 %2").arg(n).arg(
-        QLatin1String(n == 1 ? one : many));
 }
 
 QString writtenWords(const Job& job, const ecuio_export_report_t& r)

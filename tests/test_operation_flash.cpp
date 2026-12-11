@@ -8,7 +8,6 @@
 #include <vector>
 
 namespace {
-enum class flash_wait : uint8_t { go_on, keep_waiting };
 using ecuio_operation::flash_action;
 using ecuio_operation::flash_end;
 using ecuio_operation::flash_run;
@@ -74,10 +73,10 @@ struct Wire {
         }
     }
 
-    flash_wait answer(const Bytes& reply)
+    bool answer(const Bytes& reply)
     {
         ecuio_operation::flash_reply(r, reply.data(), reply.size());
-        return r.asked ? flash_wait::keep_waiting : flash_wait::go_on;
+        return r.asked;
     }
 };
 
@@ -120,7 +119,7 @@ void write_one(Wire& w, uint32_t address, uint32_t bytes,
                const Bytes& opened = kOpened, uint32_t block = 1024)
 {
     ASSERT_EQ(w.next(), open_of(address, bytes));
-    ASSERT_EQ(w.answer(opened), flash_wait::go_on);
+    ASSERT_FALSE(w.answer(opened));
     uint8_t counter = 1;
     for (uint32_t at = 0; at < bytes; at += block, ++counter) {
         const Bytes q = w.next();
@@ -128,10 +127,10 @@ void write_one(Wire& w, uint32_t address, uint32_t bytes,
         ASSERT_EQ(q.size(), 2u + n);
         ASSERT_EQ(q[0], 0x36);
         ASSERT_EQ(q[1], counter);
-        ASSERT_EQ(w.answer({0x76, counter}), flash_wait::go_on);
+        ASSERT_FALSE(w.answer({0x76, counter}));
     }
     ASSERT_EQ(w.next(), Bytes{0x37});
-    ASSERT_EQ(w.answer(kExited), flash_wait::go_on);
+    ASSERT_FALSE(w.answer(kExited));
 }
 
 CASE_ROWS(floor_moves, case_rows::None);
@@ -147,16 +146,16 @@ CASE_ROW(floor_moves, each_sector_is_erased_written_and_the_whole_checked,
     ASSERT_EQ(w.next(), erase_of(kBase, kSector));
     EXPECT_EQ(w.journals, 1u) << "the journal goes before the first erase";
     EXPECT_FALSE(w.r.floor);
-    ASSERT_EQ(w.answer(kErased), flash_wait::go_on);
+    ASSERT_FALSE(w.answer(kErased));
     EXPECT_TRUE(w.r.floor);
     write_one(w, kBase, kSector);
     ASSERT_EQ(w.next(), erase_of(kBase + kSector, kSector));
     EXPECT_EQ(w.journals, 2u) << "and again at each sector's end";
-    ASSERT_EQ(w.answer(kErased), flash_wait::go_on);
+    ASSERT_FALSE(w.answer(kErased));
     write_one(w, kBase + kSector, kSector);
     ASSERT_EQ(w.next(), kCheck);
     EXPECT_EQ(w.journals, 3u) << "the last sector's end too";
-    ASSERT_EQ(w.answer(kPassed), flash_wait::go_on);
+    ASSERT_FALSE(w.answer(kPassed));
     EXPECT_EQ(w.r.result, flash_end::written);
     EXPECT_EQ(w.r.written, 2u * kSector);
     EXPECT_EQ(w.r.done_sectors, 2u);
@@ -174,7 +173,7 @@ CASE_ROW(floor_moves, the_floor_moves_on_a_positive_pending_or_lost_reply_alone,
     Wire refused;
     ecuio_operation::flash_begin(refused.r, p, kFlashWireMost, nullptr);
     refused.next();
-    EXPECT_EQ(refused.answer({0x7F, 0x31, 0x22}), flash_wait::go_on);
+    EXPECT_FALSE(refused.answer({0x7F, 0x31, 0x22}));
     EXPECT_EQ(refused.r.result, flash_end::refused);
     EXPECT_EQ(refused.r.nrc, 0x22);
     EXPECT_FALSE(refused.r.floor) << "a refused erase is a clean abort";
@@ -182,9 +181,9 @@ CASE_ROW(floor_moves, the_floor_moves_on_a_positive_pending_or_lost_reply_alone,
     Wire pending;
     ecuio_operation::flash_begin(pending.r, p, kFlashWireMost, nullptr);
     pending.next();
-    EXPECT_EQ(pending.answer({0x7F, 0x31, 0x78}), flash_wait::keep_waiting);
+    EXPECT_TRUE(pending.answer({0x7F, 0x31, 0x78}));
     EXPECT_TRUE(pending.r.floor);
-    EXPECT_EQ(pending.answer({0x7F, 0x31, 0x22}), flash_wait::go_on);
+    EXPECT_FALSE(pending.answer({0x7F, 0x31, 0x22}));
     EXPECT_EQ(pending.r.result, flash_end::refused);
     EXPECT_TRUE(pending.r.floor) << "a refusal after a 78 leaves it moved";
 
@@ -198,7 +197,7 @@ CASE_ROW(floor_moves, the_floor_moves_on_a_positive_pending_or_lost_reply_alone,
     Wire empty;
     ecuio_operation::flash_begin(empty.r, p, kFlashWireMost, nullptr);
     empty.next();
-    EXPECT_EQ(empty.answer({}), flash_wait::go_on);
+    EXPECT_FALSE(empty.answer({}));
     EXPECT_TRUE(empty.r.floor);
 }
 
@@ -210,10 +209,10 @@ CASE_ROW(floor_moves, a_pending_module_is_waited_for_with_no_end_of_its_own,
     ecuio_operation::flash_begin(w.r, p, kFlashWireMost, nullptr);
     w.next();
     for (int i = 0; i < 10000; ++i) {
-        ASSERT_EQ(w.answer({0x7F, 0x31, 0x78}), flash_wait::keep_waiting);
+        ASSERT_TRUE(w.answer({0x7F, 0x31, 0x78}));
     }
     EXPECT_EQ(w.r.result, flash_end::none);
-    EXPECT_EQ(w.answer(kErased), flash_wait::go_on);
+    EXPECT_FALSE(w.answer(kErased));
     EXPECT_EQ(w.r.at, flash_stage::open);
 }
 
@@ -393,12 +392,12 @@ CASE_ROW(floor_moves, a_source_is_written_in_place_of_the_plans_images,
     ASSERT_EQ(w.r.chosen, 2u) << "every sector, the source's bytes";
     EXPECT_EQ(w.r.sectors[1].address, second.address);
     ASSERT_EQ(w.next(), erase_of(kBase, kSector));
-    ASSERT_EQ(w.answer(kErased), flash_wait::go_on);
+    ASSERT_FALSE(w.answer(kErased));
     ASSERT_NO_FATAL_FAILURE(write_one(w, kBase, kSector));
     ASSERT_EQ(w.next(), erase_of(kData, kSector));
-    ASSERT_EQ(w.answer(kErased), flash_wait::go_on);
+    ASSERT_FALSE(w.answer(kErased));
     ASSERT_EQ(w.next(), open_of(kData, kSector));
-    ASSERT_EQ(w.answer(kOpened), flash_wait::go_on);
+    ASSERT_FALSE(w.answer(kOpened));
     const Bytes block = w.next();
     ASSERT_EQ(block.size(), 2u + 1024u);
     EXPECT_TRUE(
@@ -408,9 +407,9 @@ CASE_ROW(floor_moves, a_source_is_written_in_place_of_the_plans_images,
     ecuio_operation::flash_begin_from(
         again.r, p, kFlashWireMost, {{second.address, kSector}}, source.data());
     ASSERT_EQ(again.next(), erase_of(kData, kSector));
-    ASSERT_EQ(again.answer(kErased), flash_wait::go_on);
+    ASSERT_FALSE(again.answer(kErased));
     ASSERT_EQ(again.next(), open_of(kData, kSector));
-    ASSERT_EQ(again.answer(kOpened), flash_wait::go_on);
+    ASSERT_FALSE(again.answer(kOpened));
     const Bytes resent = again.next();
     ASSERT_EQ(resent.size(), 2u + 1024u);
     EXPECT_EQ(resent[2 + 5], source[kSector + 5]);

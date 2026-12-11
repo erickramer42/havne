@@ -470,7 +470,7 @@ ecuio_build_requests(ecuio_session_t* session, const ecuio_signal_set_t* set,
      * the start. Made whole first, then handed over. */
     std::vector<uint8_t> askable;
     std::vector<uint8_t> unasked;
-    try {
+    const ecuio_status_t made = ecuio_guard([&] {
         ecuio_focus_resolve(set, *e, rx_ids, chan_count, rows.data(), defs, 0);
         askable.assign(defs, 0);
         ecuio_focus_askable(*e, rows.data(), askable.data(), defs);
@@ -478,8 +478,10 @@ ecuio_build_requests(ecuio_session_t* session, const ecuio_signal_set_t* set,
         if (pick_only) {
             ecuio_focus_unasked(set, *e, rows.data(), unasked.data(), defs);
         }
-    } catch (const std::bad_alloc&) {
-        return ECUIO_ERR_OUT_OF_MEMORY;
+        return ECUIO_OK;
+    });
+    if (made != ECUIO_OK) {
+        return made;
     }
     std::lock_guard<std::mutex> lock(session->focus_mutex);
     session->focus_requests = requests;
