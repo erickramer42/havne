@@ -1,0 +1,6 @@
+### Changed
+- **Coverage is held by a weekly check, not a failed commit status:** `coverage-floor.yml` reads the project's line coverage from Codecov's public API (no secret) every Monday and opens or updates one issue while it is under 90%; Codecov's statuses are informational and no CI run goes red on the number.
+- **A shipped `havne-cli` is tested to ignore `HAVNE_CLI_ASK_TERMINAL`:** a piped "yes" with the variable set is still refused with exit 2 and no consent is given, in every build configured without `-DHAVNE_CLI_TEST_SEAMS=ON`.
+
+### Fixed
+- ADR-0066's request-log line says a `27` cut is a length alone under 16 bytes, as the code has it.

@@ -170,7 +170,7 @@ the simulated ECU, whose seeds, keys, bootloader and flash are fictional, before
   the simulated ECU is allowed for CI. Restore (a copy or the user's file) and recovery re-flash are operations of
   their own under the same envelope.
 - **The request log.** A write session writes a permanent log into `backups/` with every request and reply, except
-  `27` seeds and keys and `36` payloads, which are a length and a SHA-256.
+  `27` seeds and keys and `36` payloads, which are a length (and, for a `27` cut of 16 bytes or more, a SHA-256).
 - **Multi-step plans.** A plan may be an ordered, bounded list of download, upload, routine and reset steps, each
   blob pinned by SHA-256; the only run-time value is the `27` key. A kernel-assisted read (`34` to RAM, a `31`
   to start it) is write-class and runs under the full envelope. A plan names its timings (`settle_ms`,
