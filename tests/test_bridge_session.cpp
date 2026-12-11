@@ -147,10 +147,10 @@ TEST(BridgeTest, SessionLineNamesTheAdapterOrTheReplay)
                   "channel; profile user.sim-car-own");
 
         ecuio_session_info_t later{};
-        later.backend = 7; // a backend this build doesn't know
+        later.backend = 7;
         EXPECT_EQ(SessionBridge::sessionInfoText(later).toStdString(),
                   "Session: backend 7");
-        later.backend = ECUIO_BACKEND_J2534_INPROC; // retired, never reported
+        later.backend = ECUIO_BACKEND_J2534_INPROC;
         EXPECT_EQ(SessionBridge::sessionInfoText(later).toStdString(),
                   "Session: backend 2");
     }
@@ -204,7 +204,7 @@ TEST(BridgeTest, ChannelTextSaysEachSessionStateAndWhatTheEcuDropped)
     {
         ecuio_channel_support_t s{};
         s.rx_id = 0x7E8;
-        s.session_state = ECUIO_SESSION_STATE_REFUSED; /* but none asked */
+        s.session_state = ECUIO_SESSION_STATE_REFUSED;
         s.session_nrc = 0x12;
         EXPECT_TRUE(SessionBridge::channelSessionText(s).isEmpty());
         s.session_asked = 0x03;
@@ -249,7 +249,7 @@ TEST(BridgeTest, ChannelTextSaysEachSessionStateAndWhatTheEcuDropped)
                   "(service not supported in active session, code 7F, 3 times "
                   "within 60 s): "
                   "reading in the default session");
-        s.session_state = 9; /* a state this build doesn't know */
+        s.session_state = 9;
         EXPECT_TRUE(SessionBridge::channelSessionText(s).isEmpty());
 
         ecuio_channel_support_t r{};
@@ -300,7 +300,7 @@ TEST(BridgeTest, ChannelTextSaysEachSessionStateAndWhatTheEcuDropped)
             "ECU 0x7E8: supports 44 PIDs up to 0x60, no answer past that; "
             "10 requests, 1 dropped: 01 5C (not in its supported PIDs)");
 
-        ecuio_channel_support_t later = car; // a reason this build doesn't know
+        ecuio_channel_support_t later = car;
         later.dropped_list[0].reason = 99;
         EXPECT_EQ(
             SessionBridge::channelSupportText(later).toStdString(),

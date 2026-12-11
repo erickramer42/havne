@@ -166,4 +166,4 @@ runs(const std::vector<uint32_t>& cs)
 }
 } // namespace request_turns_test
 
-#endif /* ECUIO_TESTS_REQUEST_TURNS_SUPPORT_H */
+#endif

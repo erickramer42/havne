@@ -6,7 +6,7 @@
 #include "ecuio/sim.h"
 #include "operation_plan_support.h"
 #include "plugin_kernel_support.h"
-#include "sim_kernel.h" /* core/src */
+#include "sim_kernel.h"
 #include "test_vcan_fixture_support.h"
 #include "vcan_bus.h"
 

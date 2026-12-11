@@ -1,9 +1,3 @@
-// File/layer: tests/test_recorder_modules.cpp | test_core, Qt-free, C++17
-// Testing: UNIT: RecorderModulesTest (a recording's module lines, ADR-0065:
-//          through ecuio_record_modules on a recorder attached to
-//          an unstarted mock session, this thread standing in for its
-//          worker)
-
 #include "test_condition_recording_support.h"
 
 #include "car_sized_set.h"
@@ -25,7 +19,7 @@ struct ModulesRecorded {
             EXPECT_EQ(ecuio_profile_unregister("recorder-modules-car"),
                       ECUIO_OK);
         }
-    } profile; /* before the session, which holds the set */
+    } profile;
     Root root;
     Session session{"mock://x?profile=recorder-modules-car"};
     ecuio_recorder_t* recorder = nullptr;

@@ -21,7 +21,7 @@ def main(argv):
         passed = skipped = failed = 0
 
         def pytest_collectreport(self, report):
-            if report.skipped:   # a module-level skip: no vcan0, not Windows
+            if report.skipped:
                 self.skipped += 1
 
         def pytest_runtest_logreport(self, report):

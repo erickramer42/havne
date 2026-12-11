@@ -6,7 +6,7 @@
 #include <ecuio/signals.h>
 #include <ecuio/signal_sets.h>
 #include "computed.h"
-#include "request_engine.h" /* core/src: obd2's request count */
+#include "request_engine.h"
 
 #include <cctype>
 #include <clocale>

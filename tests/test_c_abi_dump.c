@@ -1,7 +1,3 @@
-/* File/layer: tests/test_c_abi_dump.c | strict C part of test_c_abi
- * Testing: UNIT: ecuio/dump.h's layouts and refusals, compile and link, run as c_abi and c_abi_shared
- */
-
 #include "ecuio/dump.h"
 #include "ecuio/core.h"
 

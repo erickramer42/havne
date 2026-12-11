@@ -13,9 +13,9 @@
 #include <string>
 #include <vector>
 
-#include "json.h"              /* core/src: a written plugin's members */
-#include "sha256.h"            /* core/src: a lineage's hash */
-#include "signal_file_build.h" /* core/src: a variant's bytes */
+#include "json.h"
+#include "sha256.h"
+#include "signal_file_build.h"
 #include "plugin_wrap_support.h"
 #include "test_paths.h"
 

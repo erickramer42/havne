@@ -1,8 +1,3 @@
-// File/layer: tests/test_conversation.cpp | test_obd2, Qt-free
-// Testing: UNIT: ConversationTest (one module's conversation over a
-//          scripted table, the engine and the strict simulated ECU
-//          stepped with the time passed in): the unlock and its ends
-
 #include "case_rows.h"
 #include "conversation_support.h"
 
@@ -11,20 +6,16 @@ using conv_unlock = ecuio_unlock_state;
 
 namespace {
 
-/* The key the simulated ECU wants for a level, as the wire carries it */
 Bytes key_request(uint8_t lvl)
 {
     return engine_talk_test::key_for(lvl);
 }
 
-/* The bytes an unlock's end hands the module: level, result, code */
 Bytes unlock_end(uint8_t lvl, uint8_t result, uint8_t nrc = 0)
 {
     return {lvl, result, nrc};
 }
 
-/* The word for lvl given and its seed on the wire; answered when the
- * case says, the step that hands the reply to the module not yet taken */
 void seed_out(Bench& b, uint8_t lvl, bool answer = true)
 {
     ASSERT_TRUE(ecuio_conversation_unlock(b.v.get(), lvl));
@@ -52,7 +43,6 @@ void seed_out(Bench& b, uint8_t lvl, bool answer = true)
     FAIL() << "no seed went";
 }
 
-/* Whether the channel's talk is free for the next offer */
 bool talk_free(const Bench& b)
 {
     const ecuio_engine_talk_state& t = b.e->chans[0].talk;
@@ -202,7 +192,7 @@ CASE_ROW(unlock_seed2, a_key_the_door_refuses_inside_its_window_is_a_fault, b)
 {
     ASSERT_NO_FATAL_FAILURE(b.start());
     ASSERT_NO_FATAL_FAILURE(seed_out(b, 0x01));
-    b.e->chans[0].key.seed = 0x03; /* the window is another seed's */
+    b.e->chans[0].key.seed = 0x03;
     ecuio_conversation_step(b.v.get(), b.e.get(), b.now);
     EXPECT_EQ(b.v->report.state, ecuio_conversation_state::faulted);
     EXPECT_EQ(b.v->report.fault, ecuio_conversation_fault::window);
@@ -282,7 +272,7 @@ CASE_ROW(seed_waiting2, a_seed_waiting_when_the_session_is_lost_never_goes, b)
     ASSERT_TRUE(ecuio_conversation_unlock(b.v.get(), 0x01));
     ecuio_conversation_step(b.v.get(), b.e.get(), b.now);
     ASSERT_EQ(b.v->report.unlock, conv_unlock::seed_offered);
-    b.now += ECUIO_ENGINE_S3_LATE_US; /* nothing sent: the session lapsed */
+    b.now += ECUIO_ENGINE_S3_LATE_US;
     b.passes(10);
     EXPECT_EQ(b.v->report.unlock, conv_unlock::ended);
     EXPECT_EQ(b.guest.of_kind(ECUIO_GUEST_UNLOCK),
@@ -319,7 +309,7 @@ CASE_ROW(seed_waiting,
         b.passes(10);
         EXPECT_EQ(heard(b, {0x27, 0x01}), 1u) << int{nrc};
         b.now = refused + 10000 * kMs;
-        b.passes(10); /* the session, lapsed meanwhile, entered again */
+        b.passes(10);
         ASSERT_TRUE(ecuio_conversation_unlock(b.v.get(), 0x01));
         b.until_word_ended();
         EXPECT_EQ(b.v->report.unlock, conv_unlock::unlocked) << int{nrc};
@@ -336,7 +326,7 @@ CASE_ROW(seed_waiting2,
     const Bytes read = {0x22, 0xD3, 0x00};
     b.guest.requests.push_back(read);
     ASSERT_NO_FATAL_FAILURE(b.until_offered());
-    b.now += ECUIO_ENGINE_S3_LATE_US; /* nothing sent: the session lapsed */
+    b.now += ECUIO_ENGINE_S3_LATE_US;
     b.passes(10);
     EXPECT_EQ(b.e->chans[0].session_lost, 1u);
     EXPECT_EQ(heard(b, read), 1u);
@@ -356,11 +346,11 @@ CASE_ROW(seed_waiting2, a_loss_given_back_leaves_the_level_open, b)
     ASSERT_TRUE(ecuio_conversation_unlock(b.v.get(), 0x01));
     b.until_word_ended();
     ASSERT_TRUE(b.lvl(0x01).unlocked);
-    --b.e->chans[0].session_lost; /* as request_engine_session.h gives back */
+    --b.e->chans[0].session_lost;
     ecuio_conversation_step(b.v.get(), b.e.get(), b.now);
     EXPECT_TRUE(b.lvl(0x01).unlocked);
     EXPECT_EQ(b.v->report.unlock, conv_unlock::unlocked);
-    ++b.e->chans[0].session_lost; /* and a loss after it still counts */
+    ++b.e->chans[0].session_lost;
     ecuio_conversation_step(b.v.get(), b.e.get(), b.now);
     EXPECT_FALSE(b.lvl(0x01).unlocked);
     EXPECT_EQ(b.v->report.unlock, conv_unlock::lost);
@@ -426,11 +416,11 @@ CASE_ROW(unlock_seed2, a_word_while_an_attempt_runs_is_busy, b)
 {
     ASSERT_NO_FATAL_FAILURE(b.start());
     ASSERT_TRUE(ecuio_conversation_unlock(b.v.get(), 0x03));
-    EXPECT_FALSE(ecuio_conversation_unlock(b.v.get(), 0x01)); /* one waits */
+    EXPECT_FALSE(ecuio_conversation_unlock(b.v.get(), 0x01));
     ecuio_conversation_step(b.v.get(), b.e.get(), b.now);
     ASSERT_EQ(b.v->report.unlock, conv_unlock::seed_offered);
     ASSERT_TRUE(ecuio_conversation_unlock(b.v.get(), 0x01));
-    EXPECT_EQ(b.v->report.level, 0x03); /* the report stays the attempt's */
+    EXPECT_EQ(b.v->report.level, 0x03);
     EXPECT_EQ(b.v->report.unlock, conv_unlock::seed_offered);
     ecuio_conversation_step(b.v.get(), b.e.get(), b.now);
     EXPECT_EQ(b.v->report.level, 0x01);
@@ -497,9 +487,6 @@ TEST(ConversationTest, AnUnlockIsTheSeedTheModulesKeyAndTheGatedRead)
     CASE_ROWS_RUN(unlock_seed2);
 }
 
-/* Two modules' conversations share only an unlock's rejoin: one's
- * failures never reach the other's ECU, machine or code, and the other's
- * unlock asks its rows refused 33 once more */
 TEST(ConversationTest, TwoModulesConversationsShareOnlyTheRejoin)
 {
     auto e = std::make_unique<ecuio_request_engine>();

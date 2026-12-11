@@ -1,6 +1,3 @@
-// File/layer: tests/test_recording_import_map.cpp | GoogleTest, Qt6 Core, bridge tier
-// Testing: BRIDGE: BridgeTest (test_bridge)
-
 #include "test_recording_import_support.h"
 
 namespace {
@@ -302,8 +299,6 @@ TEST(BridgeTest, ImportComposesSavesAndListsAMap)
     }
 }
 
-/* The guess, imported as it is and with an edit, makes a recording; an
- * edit core refuses is refused in core's words and makes none */
 TEST(BridgeTest, ImportStartsFromTheMapsTextAndHoldsNoMapFile)
 {
     QTemporaryDir dir;

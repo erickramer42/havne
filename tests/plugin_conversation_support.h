@@ -8,7 +8,7 @@
 
 #include "wasm_builder.h"
 
-#include "sha256.h" /* core/src */
+#include "sha256.h"
 
 #include <cstdint>
 #include <cstdio>
@@ -312,4 +312,4 @@ inline void expect_refused(const std::vector<Refusal>& rows)
 }
 } // namespace conversation_test
 
-#endif /* ECUIO_TESTS_PLUGIN_CONVERSATION_SUPPORT_H */
+#endif

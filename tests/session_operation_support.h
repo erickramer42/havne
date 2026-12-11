@@ -1,14 +1,3 @@
-// File/layer: tests/session_operation_support.h | test_core, Qt-free
-// Testing: UNIT: what SessionOperationTest's files share: a bench that
-//          drives a bound session's worker half (request_conversation.h,
-//          which steps a run too) on an engine of its own against a
-//          simulated node, with the time passed in, over
-//          operation_plan_support.h's plugin
-//
-// The session is created over the plugin's set as mock://, then named a
-// requesting transport's and marked started, so the bind and the start
-// take it: the bench is its worker.
-
 #ifndef ECUIO_TESTS_SESSION_OPERATION_SUPPORT_H
 #define ECUIO_TESTS_SESSION_OPERATION_SUPPORT_H
 
@@ -66,9 +55,9 @@ struct TempStore {
 
 struct Answer {
     std::vector<Bytes> frames;
-    int64_t pending_us = 0; /* the time before each frame but the first */
-    int64_t first_us = 0;   /* before the first; 0 the bench's 4 ms */
-    bool timed = false;     /* a frame past the request's wait comes late */
+    int64_t pending_us = 0;
+    int64_t first_us = 0;
+    bool timed = false;
 };
 
 struct Beside {
@@ -81,7 +70,7 @@ struct Beside {
     bool stored = false;
     std::function<bool(const Bytes& request)> unsent;
     std::function<bool(const Bytes& request, Answer* out)> answer;
-    std::function<bool()> idle; /* takes nothing from the engine */
+    std::function<bool()> idle;
     std::vector<Bytes> heard;
     std::vector<int64_t> heard_at;
 };
@@ -101,25 +90,25 @@ struct Bench {
     std::vector<Bytes> sent;
     std::vector<int64_t> sent_at;
     Script script;
-    std::function<bool(const Bytes&)> unsent; /* the adapter takes it not */
-    std::function<void(Bench&)> while_out; /* a request is on the wire */
-    uint32_t words_at_end = 0;    /* words ended when the last end showed */
-    uint32_t ended_run = 0;       /* the generation it showed in */
+    std::function<bool(const Bytes&)> unsent;
+    std::function<void(Bench&)> while_out;
+    uint32_t words_at_end = 0;
+    uint32_t ended_run = 0;
     int64_t ended_at = 0;
-    bool steps_while_out = false; /* the worker passes between frames */
+    bool steps_while_out = false;
     bool waits_for_writer = true;
     bool battery_source = true;
     std::function<uint32_t(uint32_t nth)> battery = [](uint32_t) {
         return 12600u;
     };
     uint32_t battery_reads = 0;
-    int battery_held = 0; /* serves an ask only after this many tries */
+    int battery_held = 0;
     const char* uri = "j2534://bench";
-    bool journals = false; /* the bench's folder named before start */
+    bool journals = false;
     uint32_t write_max = ECUIO_ENGINE_WRITE_MAX;
-    std::vector<std::pair<uint32_t, Bytes>> functional; /* to, request */
+    std::vector<std::pair<uint32_t, Bytes>> functional;
     std::vector<int64_t> functional_at;
-    std::vector<size_t> functional_after; /* the requests sent before */
+    std::vector<size_t> functional_after;
     std::vector<bool> functional_after_leave;
     bool functional_a_step_late = false;
     bool functional_clear_refused = false;
@@ -628,4 +617,4 @@ inline std::vector<std::string> closing_lines(const ecuio_session_t* s)
 }
 } // namespace session_operation
 
-#endif /* ECUIO_TESTS_SESSION_OPERATION_SUPPORT_H */
+#endif

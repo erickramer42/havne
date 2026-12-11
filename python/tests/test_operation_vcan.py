@@ -1,15 +1,3 @@
-# File/layer: python/tests/test_operation_vcan.py | pytest
-# Testing: HARNESS, PythonTest.test_operation_vcan (Linux, vcan0): flash and
-#          recover on the simulated module (havne-cli sim's flash=), where
-#          the Windows fake J2534 DLL isn't
-#
-# socketcan reads no battery voltage, so a flash and a recover through
-# socketcan://vcan0 against the simulated module (flash=1) are refused
-# before anything is sent, with no own-file warning (vcan is no car link)
-# and no recovery held. Skips without Linux or vcan0, without
-# the write fixture, and fails instead under ECUIO_VCAN_REQUIRED=1 and
-# ECUIO_PYTEST_REQUIRED=1, as the C++ vcan suites do.
-
 import contextlib
 import json
 import os

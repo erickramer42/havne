@@ -9,10 +9,10 @@ TEST(BridgeTest, FrameLogOrdersByArrivalAndShowsEachFramesBytes)
 
         ecuio_frame_t first{};
         first.timestamp_us = 900000;
-        first.arbitration_id = 0x123; // not the mock's 0x0C0
+        first.arbitration_id = 0x123;
         first.data_length = 1;
         ecuio_frame_t second = first;
-        second.timestamp_us = 100; // a wrapped stamp, say
+        second.timestamp_us = 100;
         second.arbitration_id = 0x124;
         bridge.dispatchFrameForTesting(first);
         bridge.dispatchFrameForTesting(second);
@@ -79,8 +79,8 @@ TEST(BridgeTest, FrameLogOrdersByArrivalAndShowsEachFramesBytes)
                 .toULongLong();
 
         EXPECT_GE(firstAgain, last);
-        EXPECT_LE(lastAgain, first);      // 'first' = oldest captured earlier
-        EXPECT_GT(firstAgain, lastAgain); // reversal actually happened
+        EXPECT_LE(lastAgain, first);
+        EXPECT_GT(firstAgain, lastAgain);
 
         bridge.disconnectSession();
     }
@@ -89,12 +89,12 @@ TEST(BridgeTest, FrameLogOrdersByArrivalAndShowsEachFramesBytes)
         ASSERT_TRUE(bridge.connectSession("mock://short").isEmpty());
 
         ecuio_frame_t f{};
-        f.timestamp_us = 777777;  // steady-clock us from the mock won't collide
-        f.arbitration_id = 0x0C0; // telemetry ID: decodes (gate-consistent)
+        f.timestamp_us = 777777;
+        f.arbitration_id = 0x0C0;
         f.channel_id = 0;
-        f.data_length = 4;                   // the whole point: NOT 8
-        f.flags = ECUIO_FRAME_FLAG_EXTENDED; // was: f.is_extended = 1
-        f.data[0] = 0x34;                    // arbitrary RPM-looking bytes
+        f.data_length = 4;
+        f.flags = ECUIO_FRAME_FLAG_EXTENDED;
+        f.data[0] = 0x34;
         f.data[1] = 0x12;
         f.data[2] = 0xAA;
         f.data[3] = 0x55;
@@ -228,7 +228,7 @@ TEST(BridgeTest, FrameLogKeepsItsPlaceAndSelectionByArrivalUnderItsRoleNames)
         for (int i = 0; i < 5; ++i)
             append();
         EXPECT_EQ(model.selectedText(), QString());
-        model.toggleSelected(1); // newest first: the 4th frame
+        model.toggleSelected(1);
         ASSERT_EQ(model.selectedCount(), 1);
         EXPECT_TRUE(selectedAt(1));
         EXPECT_EQ(selectionSignals, 1);

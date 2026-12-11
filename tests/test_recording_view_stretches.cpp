@@ -1,10 +1,5 @@
-// File/layer: tests/test_recording_view_stretches.cpp | GTest + QtCore, app-layer tests
-// Testing: BRIDGE: RecordingViewTest (test_bridge)
-
 #include "test_recording_view_support.h"
 
-// A copy of a recording fixture's events.log and signals.csv in a folder
-// of dir, each line as edit leaves it, or left out when edit says false
 QString copiedFixture(const QTemporaryDir& dir, const char* name,
                       const std::function<bool(QByteArray&)>& edit)
 {
@@ -19,7 +14,7 @@ QString copiedFixture(const QTemporaryDir& dir, const char* name,
                 out += line + '\n';
             }
         }
-        out.chop(1); // the split's last piece had no line end
+        out.chop(1);
         QFile to(folder + QLatin1Char('/') + QLatin1String(file));
         EXPECT_TRUE(to.open(QIODevice::WriteOnly));
         to.write(out);
@@ -27,7 +22,6 @@ QString copiedFixture(const QTemporaryDir& dir, const char* name,
     return folder;
 }
 
-// pull-twice with no engine speed: a pull there is judged by its gain
 QString pullsWithoutRpm(const QTemporaryDir& dir)
 {
     return copiedFixture(dir, "pull-twice", [](QByteArray& line) {
@@ -52,7 +46,6 @@ TEST(RecordingViewTest, OnlyTheNewestStretchesAskIsAnsweredAndAFailureSaysSo)
                              answered.push_back(request);
                              sizes.push_back(s.size());
                          });
-        // No events run meanwhile, so an earlier answer is posted and waiting
         ASSERT_GT(v.stretches(true, true), 0);
         QThread::msleep(300);
         const int last = v.stretches(true, false);
@@ -97,8 +90,6 @@ TEST(RecordingViewTest, OnlyTheNewestStretchesAskIsAnsweredAndAFailureSaysSo)
     }
 }
 
-// A close stops a stretches pass under way at its next second: a pass held
-// at an ask halfway through its read and closed there ends at that ask
 TEST(RecordingViewTest, ACloseStopsAStretchesPassUnderWay)
 {
     ScratchDir dir;
@@ -108,7 +99,6 @@ TEST(RecordingViewTest, ACloseStopsAStretchesPassUnderWay)
     v.open(folder);
     ASSERT_TRUE(waitFor([&] { return settled(v); }, 60000));
     ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
-    // An unoptimized build on CI's macOS runner reads it in about 10 s
     ASSERT_GE(askedStretches(v, true, false, {}, 120000).size(), 20);
     const int whole = v.stretchesAsksForTesting();
     ASSERT_GT(whole, 100);
@@ -125,9 +115,6 @@ TEST(RecordingViewTest, ACloseStopsAStretchesPassUnderWay)
         << "a whole pass asks " << whole << " times";
 }
 
-// More stretches than a pass's first call holds: the pass asks again for
-// them all, and a stop landing in that second call ends it there, CANCELED
-// with no answer, rather than reading on to the recording's end
 TEST(RecordingViewTest, AStopInAPassesSecondCallEndsIt)
 {
     ScratchDir dir;
@@ -155,9 +142,6 @@ TEST(RecordingViewTest, AStopInAPassesSecondCallEndsIt)
     EXPECT_FALSE(waitFor([&] { return answers > 0; }, 300));
 }
 
-// A close during the asks' hold: the statistics and step reads taken
-// before it are never made, the means pass under way ends, and none is
-// answered
 TEST(RecordingViewTest, AClosedOpensStatsAndStepAreNotRead)
 {
     RecordingView v;
@@ -175,8 +159,6 @@ TEST(RecordingViewTest, AClosedOpensStatsAndStepAreNotRead)
     v.setAsksHoldForTesting(hold);
     QElapsedTimer timer;
     timer.start();
-    // The task takes the means pass alone and holds, so the two asks queue
-    // behind it and its next turn takes them together
     ASSERT_GT(v.columnMeans({rpm}, 0, 30000, 64), 0);
     ASSERT_TRUE(waitFor([&] { return v.asksHeldForTesting() > 0; }));
     ASSERT_GT(v.stats({rpm}, 0, 30000), 0);
@@ -186,7 +168,6 @@ TEST(RecordingViewTest, AClosedOpensStatsAndStepAreNotRead)
     ASSERT_TRUE(waitFor([&] { return v.asksHeldForTesting() >= 2; }));
     v.close();
     EXPECT_EQ(v.readsStoppedForTesting(), 0) << "nothing stopped yet";
-    // The step and statistics calls not made, and the means pass ended
     ASSERT_TRUE(
         waitFor([&] { return v.readsStoppedForTesting() == 3; }, hold + 2000));
     EXPECT_LT(timer.elapsed(), 2 * hold + 1000);
@@ -297,7 +278,6 @@ TEST(RecordingViewTest, TheStretchRulesAreCoresAndABadOneIsRefusedWithWords)
         EXPECT_GT(v.stretches(true, false, rule("pullHoldS", 3600)), 0);
         EXPECT_GT(v.stretches(true, false, rule("pullGain", 1000)), 0);
         EXPECT_GT(v.stretches(true, false, rule("pullRise", 1e9)), 0);
-        // 1000 km/h is 621 mph
         v.setUnitSystem(ECUIO_UNITS_IMPERIAL);
         EXPECT_GT(v.stretches(true, false, rule("cruiseFloor", 621)), 0);
         EXPECT_EQ(v.stretches(true, false, rule("cruiseFloor", 622)), 0);
@@ -331,7 +311,6 @@ TEST(RecordingViewTest, TheStretchRulesAreCoresAndABadOneIsRefusedWithWords)
         EXPECT_EQ(v.stretchDefaults().value(QStringLiteral("pullEnd")),
                   QVariant(QStringLiteral("lift")))
             << "a pull ends at the lift unless asked";
-        // pullEnd, a word with its own switch, has no name
         const QVariantMap names = v.stretchRuleNames();
         const QVariantMap defaults = v.stretchDefaults();
         EXPECT_EQ(names.size(), defaults.size() - 1);

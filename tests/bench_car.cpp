@@ -5,11 +5,11 @@
 #include <ecuio/signals.h>
 
 #include "bench_car_set.h"
-#include "health_model.h" /* core/src */
-#include "isotp.h"        /* core/src */
-#include "request_engine.h" /* core/src */
-#include "request_setup.h"  /* core/src */
-#include "session.h"        /* core/src */
+#include "health_model.h"
+#include "isotp.h"
+#include "request_engine.h"
+#include "request_setup.h"
+#include "session.h"
 
 #include <algorithm>
 #include <atomic>

@@ -7,7 +7,7 @@ import subprocess
 import sys
 import tempfile
 
-sys.dont_write_bytecode = True  # no __pycache__ beside the tests
+sys.dont_write_bytecode = True
 from cli_kit import Fails, held_at, send_interrupt, spawn  # noqa: E402
 
 SIGNALS = ["--signal", "RPM", "--signal", "Throttle", "--signal", "Coolant",

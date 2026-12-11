@@ -45,7 +45,7 @@ protected:
     ecuio_session_info_t info_of_session() const
     {
         ecuio_session_info_t info;
-        memset(&info, 0xEE, sizeof(info));   /* every byte must be written */
+        memset(&info, 0xEE, sizeof(info));
         EXPECT_EQ(ecuio_session_get_info(session, &info), ECUIO_OK);
         return info;
     }
@@ -126,7 +126,7 @@ TEST_F(J2534ConnectTest, MissingDllFailsToLoad)
         mz_only[0] = 'M';
         mz_only[1] = 'Z';
         std::string arm64 = mz_only;
-        arm64[0x3C] = 0x40; /* e_lfanew: the PE header follows at 64 */
+        arm64[0x3C] = 0x40;
         arm64 += std::string("PE\0\0", 4) + "\x64\xAA" + std::string(260, '\0');
         char tmp[MAX_PATH] = {};
         ASSERT_GT(GetTempPathA(MAX_PATH, tmp), 0u);
@@ -197,7 +197,7 @@ TEST_F(J2534ConnectTest, InfoDescribesTheAdapter)
     const ecuio_session_info_t info = info_of_session();
     EXPECT_EQ(info.backend, ECUIO_BACKEND_J2534_SURROGATE);
     EXPECT_EQ(info.dll_arch, fake_arch());
-    EXPECT_EQ(info.protocol_id, 6u);   /* ISO 15765 */
+    EXPECT_EQ(info.protocol_id, 6u);
     EXPECT_EQ(info.baud, 500000u);
     EXPECT_EQ(info.connect_flags, 0u);
     ASSERT_EQ(info.channel_count, 1u);
@@ -214,7 +214,7 @@ TEST_F(J2534ConnectTest, InfoDescribesTheAdapter)
     EXPECT_STREQ(info.firmware_version, "fake-fw 1.0");
     EXPECT_STREQ(info.dll_version, "fake_j2534 0.3");
     EXPECT_STREQ(info.api_version, "04.04");
-    EXPECT_STREQ(info.profile, "obd2");   /* j2534://'s default */
+    EXPECT_STREQ(info.profile, "obd2");
     for (uint32_t r : info.reserved) {
         EXPECT_EQ(r, 0u);
     }
@@ -228,7 +228,7 @@ TEST_F(J2534ConnectTest, InfoCarriesTheUrisBaudAndChannel)
               ECUIO_OK);
     const ecuio_session_info_t info = info_of_session();
     EXPECT_EQ(info.baud, 250000u);
-    EXPECT_EQ(info.connect_flags, 0x100u);   /* CAN_29BIT_ID */
+    EXPECT_EQ(info.connect_flags, 0x100u);
     ASSERT_EQ(info.channel_count, 1u);
     EXPECT_EQ(info.rx_ids[0], 0x18DAF110u);
     EXPECT_EQ(info.tx_ids[0], 0x18DA10F1u);
@@ -504,4 +504,4 @@ TEST_F(J2534SurrogateConnectTest, MissingSurrogateExeIsASurrogateFailure)
 
 } // namespace
 
-#endif // _WIN32
+#endif

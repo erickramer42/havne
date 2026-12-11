@@ -191,4 +191,4 @@ inline Bytes region(uint32_t address, uint32_t size)
 }
 } // namespace operation_run_test
 
-#endif /* ECUIO_TESTS_OPERATION_RUN_SUPPORT_H */
+#endif

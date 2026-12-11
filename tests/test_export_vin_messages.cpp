@@ -142,7 +142,7 @@ TEST(ExportTest, AJoinsFramesAlreadyLeftOutAreCountedOnce)
         EXPECT_EQ(copy.report.frames, 1u);
     }
     {
-        const std::vector<uint8_t> p = did_text(); /* 21 bytes */
+        const std::vector<uint8_t> p = did_text();
         const std::vector<Mem> frames = {
             {1000, 0x7A8, 0, {0x10, 0x15, p[0], p[1], p[2], p[3], p[4], p[5]}},
             {1200,

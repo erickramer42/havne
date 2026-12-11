@@ -119,4 +119,4 @@ struct AwakeSeam {
     }
 };
 
-#endif /* ECUIO_TESTS_AWAKE_SEAM_H */
+#endif

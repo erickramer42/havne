@@ -2,7 +2,7 @@
 import sys
 import tempfile
 
-sys.dont_write_bytecode = True  # no __pycache__ beside the tests
+sys.dont_write_bytecode = True
 from cli_log import Emulator, gave_up, run  # noqa: E402
 
 REFUSED = "havne-cli: couldn't keep the host awake: "

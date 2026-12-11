@@ -1,7 +1,3 @@
-// File/layer: tests/test_recording_export.cpp | GoogleTest, Qt6 Core, bridge tier
-// Testing: BRIDGE: RecordingExportTest (test_bridge)
-//
-
 #include "test_recording_export_support.h"
 
 namespace {

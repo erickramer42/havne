@@ -1,12 +1,3 @@
-// File/layer: tests/test_sim_memory_faults.cpp | C++17, Qt-free, every
-//             platform
-// Testing: UNIT: SimMemoryTest, FakeMemoryTest (test_obd2)
-//
-// The simulated memory's own faults (core/src/sim_memory.h, the URI's
-// mem=): the grammar and its refusals, each fault's period and what it
-// does to a read and to an upload, and the key through the unbound sim
-// and the fakes' knob.
-
 #include "case_rows.h"
 #include "ecuio/profile.h"
 #include "ecuio/signals.h"

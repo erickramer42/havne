@@ -9,7 +9,7 @@ def test_a_replay_s_streams_end_at_its_last_frame_with_every_frame():
         frames = s.frames(capacity=havne.c.ECUIO_QUEUE_MAX_FRAMES)
         values = s.values(capacity=havne.c.ECUIO_QUEUE_MAX_VALUES)
         s.start()
-        got = list(frames)        # ends: the replay's end, not a timeout
+        got = list(frames)
         rpm = [v.value for v in values if v.name == "RPM"]
     assert frames.ended == "stream ended" and values.ended == "stream ended"
     assert len(got) + frames.dropped == total

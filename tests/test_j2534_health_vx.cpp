@@ -1,23 +1,9 @@
-// File/layer: tests/test_j2534_health_vx.cpp | GTest, HARNESS tier
-// Testing: HARNESS: J2534HealthTest (test_j2534_health); Cross-arch
-
 #include "test_j2534_health_support.h"
 
 #ifdef _WIN32
 
 namespace {
 
-/* ====================================================================
- * The fake's VX mode (ECUIO_FAKE_VX): reads held for their timeout, a
- * short batch with STATUS_NOERROR, an empty read with ERR_BUFFER_EMPTY,
- * a TX indication after each write and the reply 4 ms later, as the
- * OBDX Pro VX measured, and a read asked to wait 0 ms held 50 ms.
- * ==================================================================== */
-
-/* The VX on a bus with no other node: three writes accepted, each with
- * an indication and no reply, then every write blocks about 500 ms and
- * fails. One "requests failing" episode, no frames, and no further
- * write accepted. Closing waits for at most the write in flight. */
 TEST_F(J2534HealthTest, VxNoAckBusAcceptsThreeWritesThenRequestsFail)
 {
     ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_VX", "1"));
@@ -32,7 +18,6 @@ TEST_F(J2534HealthTest, VxNoAckBusAcceptsThreeWritesThenRequestsFail)
     EXPECT_EQ(ec, 1u);
     EXPECT_EQ(fake_control::writes(page), 3u);
 
-    /* Refused writes keep failing; none is accepted, nothing arrives. */
     std::this_thread::sleep_for(std::chrono::milliseconds(1200));
     (void)ecuio_session_get_error_state(session, &le, &ec);
     EXPECT_EQ(le, ECUIO_ERR_REQUEST_FAILED);
@@ -49,18 +34,6 @@ TEST_F(J2534HealthTest, VxNoAckBusAcceptsThreeWritesThenRequestsFail)
     session = nullptr;
 }
 
-/* ====================================================================
- * Indications: TX done and START_OF_MESSAGE are skipped, and skipping
- * one doesn't end the read.
- * ==================================================================== */
-
-/* The surrogate holds a 1 ms timer: the fake as the VX waits for its
- * message inside the surrogate's process, in the timer's steps, so the
- * default timer sees a 4 ms reply at 15.6 ms. With Windows' default 15.6 ms timer
- * every request's median read 15.4 to 16.4 ms (bench_timing); with
- * 1 ms, 11.3 ms. 14 ms sits between, for the median
- * of the requests' medians: a slow-class PID has few replies in the
- * run, and on a loaded CI runner one median alone read 14.2 ms. */
 TEST_F(J2534HealthTest, VxRepliesAreSeenWhenTheSliceEndsNotTheTimersStep)
 {
     ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_VX", "1"));
@@ -98,11 +71,6 @@ TEST_F(J2534HealthTest, VxRepliesAreSeenWhenTheSliceEndsNotTheTimersStep)
         << "reads held to the timer's 15.6 ms step";
 }
 
-/* Beneath the worker, at the loader seam: a read that meets an
- * indication reads on, so the reply queued behind it comes back from the
- * same read (the child calls the vendor again). A read that stopped at the
- * indication would cost the reply a read slice, which no session-level
- * case can see. */
 TEST_F(J2534HealthTest, ReadPastAnIndicationReturnsTheReplyBehindIt)
 {
     struct HandleGuard {
@@ -131,9 +99,6 @@ TEST_F(J2534HealthTest, ReadPastAnIndicationReturnsTheReplyBehindIt)
     ASSERT_EQ(f.data_size, sizeof(reply));
     EXPECT_EQ(memcmp(f.data, reply, sizeof(reply)), 0);
 
-    /* A read skips at most ECUIO_PT_MAX_SKIPPED_PER_READ, then is
-     * judged like an empty one; the reply behind them waits for the
-     * next read. */
     for (uint32_t i = 0; i < ECUIO_PT_MAX_SKIPPED_PER_READ; ++i) {
         ASSERT_TRUE(fake_control::post(page, tx_done, sizeof(tx_done), 200 + i,
                                        ECUIO_PT_TX_INDICATION));
@@ -197,4 +162,4 @@ TEST_F(J2534HealthTest, AnIntervalIsTheDifferenceOfTheRepliesOwnStamps)
 
 } // namespace
 
-#endif // _WIN32
+#endif

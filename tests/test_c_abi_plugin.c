@@ -1,16 +1,8 @@
-/* File/layer: tests/test_c_abi_plugin.c | strict C part of test_c_abi
- * Testing: UNIT: the conversation tier, a wrapped signal file and its variant, compile and link, run as c_abi and c_abi_shared
- */
-
 #include "test_c_abi_parts.h"
 
 int c_abi_plugin(void)
 {
     {
-        /* A format 2 plugin's conversation tier read from C (ADR-0066):
-         * the module's size, the ECU, each service and the level, and
-         * each getter's refusal past its count. The module is
-         * tests/fixtures/plugins/conversation.json's. */
         static const char kTalker[] =
             "{\"havne_plugin\":2,\"id\":\"c-abi-talker\",\"name\":\"C ABI t"
             "alker\",\"version\":\"1.0.0\",\"requires\":{\"core\":\"0.1.0\""
@@ -92,7 +84,6 @@ int c_abi_plugin(void)
                  ECUIO_ERR_INVALID_ARGUMENT &&
              ecuio_plugin_register_merged(plugin, NULL, "x") ==
                  ECUIO_ERR_NULL_ARGUMENT;
-        /* The fingerprint: a short struct refused, then the whole one */
         ok = ok && sizeof(ecuio_plugin_fingerprint_t) == 72u &&
              offsetof(ecuio_plugin_fingerprint_t, fingerprint) == 8u &&
              ecuio_plugin_fingerprint(plugin, &print) ==
@@ -102,7 +93,6 @@ int c_abi_plugin(void)
         ok = ok && ecuio_plugin_fingerprint(plugin, &print) == ECUIO_OK &&
              print.struct_size == sizeof print && print.flags == 0u &&
              (print.fingerprint[0] | print.fingerprint[31]) != 0;
-        /* A format 2 plugin names no publisher */
         ok = ok && sizeof(ecuio_plugin_publisher_t) == 520u &&
              offsetof(ecuio_plugin_publisher_t, terms_sha256) == 456u &&
              offsetof(ecuio_plugin_publisher_t, flags) == 488u &&
@@ -111,7 +101,6 @@ int c_abi_plugin(void)
              ecuio_plugin_terms(plugin, NULL, 0, &terms) ==
                  ECUIO_ERR_INVALID_ARGUMENT &&
              terms == 7u;
-        /* The operation tier's getters: a plugin without it has no plan */
         {
             ecuio_plugin_operation_t plan;
             ecuio_plugin_operation_step_t step;
@@ -220,7 +209,6 @@ int c_abi_plugin(void)
                  ecuio_plugin_operation(plugin, 0, NULL) ==
                      ECUIO_ERR_NULL_ARGUMENT;
         }
-        /* The consent store's record, and its calls' NULL refusals */
         ok = ok && sizeof(ecuio_consent_record_t) == 416u &&
              offsetof(ecuio_consent_record_t, given_utc) == 8u &&
              offsetof(ecuio_consent_record_t, id) == 16u &&
@@ -243,7 +231,6 @@ int c_abi_plugin(void)
              ecuio_session_wants_consent(NULL, NULL) ==
                  ECUIO_ERR_NULL_ARGUMENT &&
              ECUIO_ERR_CONSENT_REQUIRED == 23;
-        /* A consent line: static text, its size by the pointer width */
         ok =
             ok &&
             sizeof(ecuio_consent_line_t) == 32u + 3u * sizeof(const char*) &&
@@ -277,8 +264,6 @@ int c_abi_plugin(void)
         }
     }
     {
-        /* A signal file wrapped, a variant put in and dropped again,
-         * from C: each text freed, the lineage read back */
         static const char kWrapped[] =
             "{\"havne_signals\":1,\"name\":\"C wrap\","
             "\"source\":{\"name\":\"Havne's tests\"},"

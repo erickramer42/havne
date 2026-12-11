@@ -38,13 +38,13 @@ def test_values_come_with_their_names_and_units():
 def test_a_slow_reader_s_drops_are_counted_and_said_once_each(caplog):
     with havne.Session("mock://py") as s:
         frames = s.frames(capacity=2)
-        counter = s.frames()   # roomy: counts what the mock has sent
+        counter = s.frames()
         s.start()
         assert len(take(counter, 8, 30)) >= 8
         with caplog.at_level(logging.WARNING, logger="havne"):
             frames.read(0)
             first = frames.dropped
-            frames.read(0)   # nothing new dropped: nothing said
+            frames.read(0)
     assert first > 0
     said = [r for r in caplog.records if "dropped so far" in r.getMessage()]
     assert len(said) == 1
@@ -264,7 +264,7 @@ def test_a_clear_of_several_channels_leaves_a_moved_report_out(monkeypatch):
     def take(handle, targets, count, flags):
         asked = [(targets[k].channel, targets[k].generation) for k in range(count)]
         calls.append(asked)
-        reports[1] = 10  # read again before the worker took the request
+        reports[1] = 10
         return c.ECUIO_ERR_REPORT_CHANGED if (1, 9) in asked else 0
     monkeypatch.setattr(module.lib, "ecuio_session_clear_diagnostics_set", take)
     with havne.Session("mock://py") as s:

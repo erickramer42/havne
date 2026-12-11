@@ -333,4 +333,4 @@ private:
 };
 } // namespace vcan_bus
 
-#endif /* ECUIO_TESTS_VCAN_RECORDING_ECU_H */
+#endif

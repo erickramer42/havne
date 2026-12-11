@@ -179,7 +179,7 @@ TEST(BridgeTest, RecordSessionsWritesAFolderOnlyWhileOnAndEndsItWithTheSession)
         EXPECT_TRUE(osEnv("ECUIO_SUR_LOG_FRAMES").isEmpty());
         ASSERT_TRUE(disconnectAndWait(bridge));
 
-        qputenv("ECUIO_SUR_LOG_FRAMES", "1"); // set at launch
+        qputenv("ECUIO_SUR_LOG_FRAMES", "1");
         bridge.setRecording(true);
         ASSERT_TRUE(bridge.connectSession("mock://env").isEmpty());
         ASSERT_TRUE(disconnectAndWait(bridge));
@@ -512,4 +512,4 @@ TEST(BridgeTest, ASocketCanRecordingNamesThePickedVehicle)
                     .contains("vehicle  Bench car"));
 }
 
-#endif // __linux__
+#endif

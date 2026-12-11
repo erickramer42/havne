@@ -1,10 +1,3 @@
-// File/layer: tests/test_bridge_consent.cpp | GTest + QtCore, app-layer tests
-// Testing: BRIDGE: a plugin's consent at connect and its unlock (ADR-0066,
-//          app/consentflow.*), over the fake J2534
-//          DLL with the format-3 plugin test_core's conversation cases build
-//          (conversation_session_support.h), in a settings folder per case
-
-// Core's internal headers before Qt's: they name members slots and signal
 #if defined(_WIN32) || defined(__linux__)
 #include "conversation_session_support.h"
 #include "operation_plan_support.h"
@@ -29,7 +22,7 @@
 
 #include "consent_words.h"
 #include "sessionbridge.h"
-#include "settings_home.h" // cli/: the CLI's store paths
+#include "settings_home.h"
 #include "bridge_support.h"
 #include "test_bridge_consent_support.h"
 
@@ -174,8 +167,6 @@ TEST(BridgeTest, ConsentStoresAreTheClisAndItsScreenAndUnlockNeedNoCar)
     }
 }
 
-// The connect's apply is a job on the consent worker, behind the jobs posted
-// before it
 TEST(BridgeTest, TheConnectsConsentApplyRunsOnTheWorkerInOrder)
 {
     SessionBridge bridge;
@@ -199,8 +190,6 @@ TEST(BridgeTest, TheConnectsConsentApplyRunsOnTheWorkerInOrder)
     EXPECT_TRUE(aheadRan);
 }
 
-// The connect thread's apply and a GUI-thread job start the worker together
-// on a fresh flow: one worker starts, both jobs run
 TEST(BridgeTest, TwoThreadsPostingFirstStartOneConsentWorker)
 {
     PluginStore store;
@@ -231,8 +220,6 @@ TEST(BridgeTest, TwoThreadsPostingFirstStartOneConsentWorker)
 
 #if defined(_WIN32) || defined(__linux__)
 
-// The words follow the refusal's own reason: a module's identity that moves
-// after core refused (a link recovery reading 22 F18C again) changes neither
 TEST(BridgeTest, AnUnlocksWordsFollowItsRefusalNotTheIdentityAfter)
 {
     QTemporaryDir folder;
@@ -283,8 +270,6 @@ TEST(BridgeTest, AnUnlocksWordsFollowItsRefusalNotTheIdentityAfter)
 
 #ifdef _WIN32
 
-// Section 1 and C6: the connect waits unstarted for the answer; Decline
-// and the limit both start it reading signals only, with nothing given
 TEST(BridgeTest, AConnectWaitsForConsentThenStartsAsData)
 {
     ConsentCase k;
@@ -315,7 +300,7 @@ TEST(BridgeTest, AConnectWaitsForConsentThenStartsAsData)
     bridge.consent()->setLimitForTesting(300);
     bridge.connectSessionAsync(k.uri());
     ASSERT_TRUE(waitsForConsent(bridge));
-    ASSERT_TRUE(connects(bridge)); // no answer
+    ASSERT_TRUE(connects(bridge));
     EXPECT_FALSE(bridge.consent()->waiting());
     EXPECT_TRUE(k.logged(QStringLiteral("No answer in")));
     EXPECT_FALSE(talks(bridge, 1000));
@@ -323,7 +308,6 @@ TEST(BridgeTest, AConnectWaitsForConsentThenStartsAsData)
     EXPECT_TRUE(disconnectAndWait(bridge));
 }
 
-// The door stands in for vcan: a part core binds unasked shows no screen
 TEST(BridgeTest, TheConsentScreenIsJudgedAgainAfterCreate)
 {
     ConsentCase k;
@@ -354,7 +338,6 @@ TEST(BridgeTest, ADeclineIsRememberedForTheRun)
         EXPECT_TRUE(k.logged(QStringLiteral("Consent declined earlier:")));
         EXPECT_TRUE(disconnectAndWait(bridge));
     }
-    // The next run asks again
     SessionBridge bridge;
     ASSERT_TRUE(answersConsent(bridge, k.uri(), false));
     EXPECT_TRUE(disconnectAndWait(bridge));
@@ -373,7 +356,6 @@ TEST(BridgeTest, AllowAppliesAndAWithdrawAsksAgain)
         given.first().toMap().value(QStringLiteral("fingerprint")).toString(),
         k.print);
     ASSERT_TRUE(disconnectAndWait(bridge));
-    // A record found is applied with no question
     bridge.connectSessionAsync(k.uri());
     ASSERT_TRUE(connects(bridge));
     EXPECT_TRUE(k.logged(QStringLiteral("Consent applied:")));
@@ -419,7 +401,6 @@ TEST(BridgeTest, AnOwnFilesRecordIsListedByNameAndWithdrawnByItsPrint)
     EXPECT_TRUE(recordsOf(bridge).isEmpty());
 }
 
-// D8: the word is the user's alone, given once, on the consent worker
 TEST(BridgeTest, AnUnlockIsAskedOnceOffTheGuiThread)
 {
     ConsentCase k;
@@ -436,7 +417,6 @@ TEST(BridgeTest, AnUnlockIsAskedOnceOffTheGuiThread)
                          ++answers;
                          asked = ok;
                      });
-    // No word before the user's
     EXPECT_EQ(bridge.consent()->conversations().first().toMap()
                   .value(QStringLiteral("unlock")).toString(),
               QStringLiteral("none"));
@@ -468,8 +448,6 @@ TEST(BridgeTest, AnUnlockIsAskedOnceOffTheGuiThread)
     EXPECT_TRUE(disconnectAndWait(bridge));
 }
 
-// An unlock posted behind a held job and ended by a disconnect never reaches
-// the module, and the page waiting on it is told so
 TEST(BridgeTest, AnUnlockQueuedBeforeADisconnectIsNeverAsked)
 {
     ConsentCase k;
@@ -509,8 +487,6 @@ TEST(BridgeTest, AnUnlockQueuedBeforeADisconnectIsNeverAsked)
     EXPECT_FALSE(bridge.consent()->busy());
 }
 
-// No VIN read and no vehicle named: core's refusal is put in the app's
-// words (the picked vehicle, Settings), not the CLI's "label"
 TEST(BridgeTest, AnUnlockWithNoVehicleNamedSaysHowToNameOne)
 {
     ConsentCase k;
@@ -532,11 +508,10 @@ TEST(BridgeTest, AnUnlockWithNoVehicleNamedSaysHowToNameOne)
     EXPECT_TRUE(disconnectAndWait(bridge));
 }
 
-#endif // _WIN32
+#endif
 
 #ifdef __linux__
 
-// A link core judges a car's waits for the screen, as ELM327's does
 TEST(BridgeTest, ASocketCanCarLinkWaitsForConsent)
 {
     const QString iface =
@@ -578,4 +553,4 @@ TEST(BridgeTest, ASocketCanCarLinkWaitsForConsent)
     EXPECT_TRUE(disconnectAndWait(bridge));
 }
 
-#endif // __linux__
+#endif

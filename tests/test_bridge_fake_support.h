@@ -26,7 +26,7 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
-#include "fake_control.h"   // the fake J2534 DLL's control page
+#include "fake_control.h"
 #endif
 #include "bridge_support.h"
 #include "car_sized_set.h"

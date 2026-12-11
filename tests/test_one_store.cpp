@@ -1,15 +1,3 @@
-// File/layer: tests/test_one_store.cpp | GTest + QtCore, app-layer tests
-// Testing: BRIDGE: BridgeTest (test_bridge)
-//
-// The one store (ADR-0064, app/pluginstore.{h,cpp} and the
-// bridge's calls over it): a signal file and an OBDb set wrapped into
-// plugins of the user's own, a package kept as it is, the store's index
-// (mine, importedFor, wrappedFrom) and what it does with a file it can't
-// trust, the update of a plugin of the user's own by its lineage and
-// version, Export plugin's bytes and its share-alike note, a variant's
-// signal file, Copy to my plugin, and a vehicle's ordered picks. Every
-// case has a settings folder of its own.
-
 #include "test_one_store_support.h"
 
 namespace {
@@ -89,7 +77,6 @@ TEST(BridgeTest, OneStoreAnImportIsToldByItsFirstKeyAndKeptOnceUnderAFreeId)
                          QStringLiteral("extras-3")}))
             << "plugins of one name are listed by id";
 
-        // An id of 31 bytes gives up two for its number
         const QString full = QStringLiteral("abcdefghij abcdefghij abcdefghi");
         r = keep(signalFile(full));
         ASSERT_TRUE(ok(r)) << words(r);
@@ -100,7 +87,6 @@ TEST(BridgeTest, OneStoreAnImportIsToldByItsFirstKeyAndKeptOnceUnderAFreeId)
         EXPECT_EQ(str(r, "id").toStdString(),
                   "abcdefghij-abcdefghij-abcdefg-2");
 
-        // A cut that ends on a '-' drops it before the number
         const QString dashed =
             QStringLiteral("abcdefghij abcdefghij abcdef hij");
         r = keep(signalFile(dashed));
@@ -163,8 +149,6 @@ TEST(BridgeTest, OneStoreAnImportIsToldByItsFirstKeyAndKeptOnceUnderAFreeId)
         EXPECT_EQ(copies().size(), 1);
         EXPECT_FALSE(QFile::exists(indexPath())) << "a package leaves no fact";
 
-        // An OBDb set is held, read once: its report converts the held
-        // bytes, as often as it is asked, with the file gone
         const QByteArray set = readBytes(QString::fromStdString(ECUIO_OBDB_FIXTURE));
         ASSERT_FALSE(set.isEmpty());
         r = b.bridge.previewObdbImport(2019, QStringLiteral("Early"));
@@ -196,7 +180,6 @@ TEST(BridgeTest, OneStoreAnImportIsToldByItsFirstKeyAndKeptOnceUnderAFreeId)
         ASSERT_TRUE(ok(b.bridge.removePlugin(held)));
         ASSERT_EQ(copies().size(), 1);
 
-        // A new read forgets what the last one held
         r = b.bridge.readImport(
             writeScratch(from.path(), QStringLiteral("set.json"), set));
         ASSERT_TRUE(ok(r)) << words(r);
@@ -206,7 +189,6 @@ TEST(BridgeTest, OneStoreAnImportIsToldByItsFirstKeyAndKeptOnceUnderAFreeId)
         r = b.bridge.previewObdbImport(2019, QStringLiteral("Held OBDb"));
         EXPECT_FALSE(ok(r));
 
-        // An editor's byte-order mark is passed by, for each kind
         const QByteArray mark("\xEF\xBB\xBF");
         const QByteArray marked = signalFile(QStringLiteral("Marked"));
         r = read("bom.json", mark + marked);
@@ -228,7 +210,6 @@ TEST(BridgeTest, OneStoreAnImportIsToldByItsFirstKeyAndKeptOnceUnderAFreeId)
         b.bridge.dropImport();
         ASSERT_EQ(copies().size(), 1);
 
-        // Leading space is passed by; the first key decides
         r = read("b.json", " \r\n\t" + signalFile(QStringLiteral("Spaced")));
         ASSERT_TRUE(ok(r)) << words(r);
         EXPECT_EQ(str(r, "kind").toStdString(), "signals");
@@ -242,7 +223,6 @@ TEST(BridgeTest, OneStoreAnImportIsToldByItsFirstKeyAndKeptOnceUnderAFreeId)
             "",
             "[1]",
             R"({"commands_":[]})",
-            // The format key must come first
             R"({"name":"x","havne_signals":1,"source":{"name":"t"},"signals":[]})",
             R"({"name":"x","havne_plugin":1})",
         };
@@ -259,7 +239,6 @@ TEST(BridgeTest, OneStoreAnImportIsToldByItsFirstKeyAndKeptOnceUnderAFreeId)
             "an OBDb signal set")))
             << b.lines();
 
-        // A signal file the loader refuses: its words, and nothing waiting
         r = read("broken-name.json",
                  signalFile(QStringLiteral("Broken"))
                      .replace("\"source\"", "\"scael\":1,\"source\""));
@@ -274,7 +253,6 @@ TEST(BridgeTest, OneStoreAnImportIsToldByItsFirstKeyAndKeptOnceUnderAFreeId)
         r = b.bridge.keepSignals(QString(), QString(), QString());
         EXPECT_FALSE(ok(r)) << "a refused file isn't held";
 
-        // Past a signal file's bound, and past a plugin's
         QByteArray large = signalFile(QStringLiteral("Large"));
         large.insert(1, QByteArray(ECUIO_SIGNAL_FILE_MAX_BYTES, ' '));
         r = read("large.json", large);
@@ -284,8 +262,6 @@ TEST(BridgeTest, OneStoreAnImportIsToldByItsFirstKeyAndKeptOnceUnderAFreeId)
         EXPECT_FALSE(ok(r));
         EXPECT_EQ(words(r), "The file is over 16 MiB, a plugin's most");
 
-        // An OBDb set at its bound is read; one byte past it is refused as
-        // what it is, by the import and by the report's own read
         QByteArray most = set;
         most.insert(1, QByteArray(ECUIO_OBDB_MAX_BYTES - set.size(), ' '));
         ASSERT_EQ(most.size(), static_cast<qsizetype>(ECUIO_OBDB_MAX_BYTES));
@@ -404,15 +380,12 @@ TEST(BridgeTest, OneStoreAConversionOrVariantChangesOnlyAPluginOfTheUsersOwn)
                            "import's place")))
             << b.lines();
 
-        // The same bytes for another vehicle: the copy is here, and stays
-        // the first vehicle's
         r = keepObdb(b.bridge, 2021, name, QStringLiteral("v3"), true);
         ASSERT_TRUE(ok(r)) << words(r);
         EXPECT_TRUE(r.value(QStringLiteral("kept")).toBool());
         EXPECT_EQ(str(r, "sha256"), second);
         EXPECT_EQ(str(r, "importedFor"), v1);
 
-        // Another vehicle's set of that name is a plugin of its own
         r = keepObdb(b.bridge, 2020, name, QStringLiteral("v2"), true);
         ASSERT_TRUE(ok(r)) << words(r);
         EXPECT_EQ(str(r, "id").toStdString(), "daily-driver-obdb-2");
@@ -420,7 +393,6 @@ TEST(BridgeTest, OneStoreAConversionOrVariantChangesOnlyAPluginOfTheUsersOwn)
         EXPECT_EQ(str(r, "importedFor").toStdString(), "v2");
         EXPECT_EQ(b.bridge.plugins().size(), 2);
 
-        // The first vehicle's again: its own goes, the other stays
         r = keepObdb(b.bridge, 2019, name, v1, true);
         ASSERT_TRUE(ok(r)) << words(r);
         EXPECT_EQ(str(r, "id").toStdString(), "daily-driver-obdb");
@@ -429,7 +401,6 @@ TEST(BridgeTest, OneStoreAConversionOrVariantChangesOnlyAPluginOfTheUsersOwn)
         EXPECT_TRUE(
             registered(QStringLiteral("plugin.daily-driver-obdb-2.my2020")));
 
-        // A file the user wrote under that name replaces nothing
         r = b.bridge.keepSignalText(QString::fromUtf8(signalFile(name)),
                                     QString(), QString(), v1);
         ASSERT_TRUE(ok(r)) << words(r);
@@ -438,7 +409,6 @@ TEST(BridgeTest, OneStoreAConversionOrVariantChangesOnlyAPluginOfTheUsersOwn)
         EXPECT_FALSE(r.value(QStringLiteral("obdb")).toBool());
         EXPECT_EQ(b.bridge.plugins().size(), 3);
 
-        // The vehicle's set under another name is another plugin
         r = keepObdb(b.bridge, 2019, QStringLiteral("Second set OBDb"), v1,
                      true);
         ASSERT_TRUE(ok(r)) << words(r);
@@ -447,8 +417,6 @@ TEST(BridgeTest, OneStoreAConversionOrVariantChangesOnlyAPluginOfTheUsersOwn)
         EXPECT_EQ(b.bridge.plugins().size(), 4);
         ASSERT_TRUE(ok(b.bridge.removePlugin(str(r, "sha256"))));
 
-        // A file the user wrote and kept for a vehicle is never taken for
-        // that vehicle's earlier conversion
         const QString solo = QStringLiteral("Solo OBDb");
         r = b.bridge.keepSignalText(QString::fromUtf8(signalFile(solo)),
                                     QString(), QString(), QStringLiteral("v5"));
@@ -463,7 +431,6 @@ TEST(BridgeTest, OneStoreAConversionOrVariantChangesOnlyAPluginOfTheUsersOwn)
         ASSERT_TRUE(ok(b.bridge.removePlugin(written)));
         EXPECT_EQ(b.bridge.plugins().size(), 3);
 
-        // A session on the earlier import: the new one waits, still pending
         ASSERT_TRUE(
             b.bridge
                 .connectSession(QStringLiteral(
@@ -493,7 +460,6 @@ TEST(BridgeTest, OneStoreAConversionOrVariantChangesOnlyAPluginOfTheUsersOwn)
         const QString theirs = str(r, "sha256");
         const QString extra = QStringLiteral("plugin.example-sim.extra");
 
-        // The file's ECU is named as the plugin's pcm, at another address
         const QByteArray file =
             signalFile(QStringLiteral("Extra file"), QStringLiteral("D150"),
                        false, QStringLiteral("7EA"));
@@ -525,7 +491,6 @@ TEST(BridgeTest, OneStoreAConversionOrVariantChangesOnlyAPluginOfTheUsersOwn)
         EXPECT_EQ(factsOf(QStringLiteral("example-sim")),
                   (QJsonObject{{QStringLiteral("mine"), true}}));
 
-        // A variant id core refuses leaves the file waiting
         r = b.bridge.keepSignals(theirs, QStringLiteral("Bad Id"), QString());
         EXPECT_FALSE(ok(r));
         EXPECT_FALSE(words(r).empty());
@@ -551,8 +516,6 @@ TEST(BridgeTest, OneStoreAConversionOrVariantChangesOnlyAPluginOfTheUsersOwn)
             "plugin.example-sim.extra); ")))
             << b.lines();
 
-        // The same id again: put in its place, no note for a shared ECU,
-        // and the file that variant was made from before is named no more
         const QByteArray other =
             signalFile(QStringLiteral("Other"), QStringLiteral("D151"));
         r = b.bridge.keepSignalText(QString::fromUtf8(other), second,
@@ -564,7 +527,6 @@ TEST(BridgeTest, OneStoreAConversionOrVariantChangesOnlyAPluginOfTheUsersOwn)
         EXPECT_EQ(madeFrom(QStringLiteral("example-sim")),
                   (QJsonObject{{sha256Of(other), QStringLiteral("extra")}}));
 
-        // No id given: the file's name as core cuts it
         const QByteArray track =
             signalFile(QStringLiteral("Track day"), QStringLiteral("D152"));
         r = b.bridge.keepSignalText(QString::fromUtf8(track), str(r, "sha256"),
@@ -598,7 +560,6 @@ TEST(BridgeTest, OneStoreAConversionOrVariantChangesOnlyAPluginOfTheUsersOwn)
                   (QJsonObject{{sha256Of(track), QStringLiteral("track-day")}}))
             << "a variant that went takes its file's name with it";
 
-        // A plugin's last variant stays
         r = b.bridge.keepSignalText(
             QString::fromUtf8(signalFile(QStringLiteral("Only one"))),
             QString(), QString(), QString());

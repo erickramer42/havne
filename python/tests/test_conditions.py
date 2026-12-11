@@ -384,7 +384,7 @@ def test_an_armed_recorder_writes_havne_clis_windows(tmp_path):
         assert r.state().state == "armed" and r.folder == ""
         s.start()
         got = [e for e in events if e.key == "high"]
-    state = r.state()   # the session's close closed it
+    state = r.state()
     fired = [e for e in got if e.fired]
     assert state.windows == len(fired) == 2
     assert state.preroll_short == 0 and state.records_dropped == 0

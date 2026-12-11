@@ -1,7 +1,3 @@
-/* File/layer: tests/test_c_abi_frames.c | strict C part of test_c_abi
- * Testing: UNIT: VIN decode, streams, the J2534 device list and the pull queue, compile and link, run as c_abi and c_abi_shared
- */
-
 #include "test_c_abi_parts.h"
 
 int c_abi_frames(void)
@@ -33,7 +29,6 @@ int c_abi_frames(void)
     ecuio_stream_received(NULL, NULL, 0);
     ecuio_stream_failed(NULL, NULL);
     ecuio_j2534_free_devices(NULL);
-    /* The pull queue (ADR-0053): its NULL refusals */
     if (ecuio_queue_open(NULL, ECUIO_QUEUE_FRAMES, 1, &queue) !=
             ECUIO_ERR_NULL_ARGUMENT ||
         queue != NULL ||

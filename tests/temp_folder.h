@@ -57,4 +57,4 @@ struct TempFolder {
     }
 };
 
-#endif /* ECUIO_TESTS_TEMP_FOLDER_H */
+#endif

@@ -87,7 +87,7 @@ struct RelayFakeState {
     int opens = 0;
     int closes = 0;
     QByteArray written;
-    RelayAdapter* live = nullptr; // the adapter, while it exists
+    RelayAdapter* live = nullptr;
 };
 
 class FakeRelayAdapter : public RelayAdapter
@@ -228,7 +228,7 @@ TEST(BridgeTest, RelayCarriesOneComputerAndEndsWithItsAdapter)
         EXPECT_TRUE(
             f.relay.status().contains(QStringLiteral("waiting for a computer")))
             << f.relay.status().toStdString();
-        f.adapterSays("stray\r"); // nobody to take it
+        f.adapterSays("stray\r");
         auto next = computerOn(f.relay);
         ASSERT_TRUE(
             spinUntil([&] { return f.relay.computerConnected(); }, 3000, 10));

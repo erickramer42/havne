@@ -10,8 +10,8 @@
 #include <ecuio/recording.h>
 #include <ecuio/signal_sets.h>
 #include <ecuio/signals.h>
-#include "link_health.h" /* core/src */
-#include "session.h"     /* core/src: judges_link */
+#include "link_health.h"
+#include "session.h"
 #include "temp_name.h"
 #include "worker_hold.h"
 

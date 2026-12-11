@@ -1,7 +1,7 @@
 
 #include "core_test_support.h"
 #include "awake_seam.h"
-#include "host_awake_platform.h" /* core/src: live_backend, judge_take */
+#include "host_awake_platform.h"
 
 using namespace core_test;
 

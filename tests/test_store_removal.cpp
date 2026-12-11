@@ -1,13 +1,3 @@
-// File/layer: tests/test_store_removal.cpp | GTest + QtCore, app-layer tests
-// Testing: BRIDGE: BridgeTest.OneStoreRemoval* (test_bridge)
-//
-// The earlier version's data removed once the move is done (ADR-0064,
-// StoreMigration::removeOld): vehicles/document and the copies in
-// signals/, at a start after the one that set the store's mark, sparing
-// every copy whose bytes are nowhere else. Each case stages a settings
-// folder (tests/old_state.h); most write the format 2 book and the mark
-// by hand, since the removal reads nothing else.
-
 #include <gtest/gtest.h>
 
 #include <QDir>
@@ -38,8 +28,6 @@ using Removal = StoreMigration::Removal;
 const QString kListRemoved =
     QStringLiteral("The earlier version's vehicle list removed");
 
-// A record of a file that didn't move; kept false when its bytes are
-// only in signals/
 QJsonObject record(const QString& sha, bool kept)
 {
     QJsonObject r{{QStringLiteral("sha256"), sha},
@@ -51,8 +39,6 @@ QJsonObject record(const QString& sha, bool kept)
     return r;
 }
 
-// A format 2 book of one vehicle with these records, and these of the
-// book's own
 QString book2(const QJsonArray& entryRecords, const QJsonArray& ownRecords)
 {
     QJsonObject entry{{QStringLiteral("id"), QStringLiteral("v1")},
@@ -70,16 +56,12 @@ QString book2(const QJsonArray& entryRecords, const QJsonArray& ownRecords)
     return QString::fromUtf8(QJsonDocument(doc).toJson(QJsonDocument::Compact));
 }
 
-// The store's mark, as a start that finished the move leaves it
 void markDone()
 {
     PluginStore store;
     ASSERT_TRUE(store.setMigrated());
 }
 
-// One start's removal, with a plugin store of its own. recorded: the
-// book's copies no vehicle names have their records already (this
-// version's move says so), false for a book v0.8.0's move wrote
 Removal removal(const OldState& old, bool recorded = true)
 {
     PluginStore store;
@@ -90,7 +72,6 @@ Removal removal(const OldState& old, bool recorded = true)
     return StoreMigration::removeOld(prefs, store);
 }
 
-// Where the move keeps the bytes of a file that didn't move
 QString keptPath(const QString& sha)
 {
     return StoreMigration::unmigratedRoot() + QLatin1Char('/') + sha +
@@ -102,7 +83,6 @@ QStringList namesIn(const QString& folder)
     return QDir(folder).entryList(QDir::Files, QDir::Name);
 }
 
-// A copy of a signal file that moved: a plugin made from its bytes
 QString keepMoved(const OldState& old, const QString& name)
 {
     const QByteArray bytes = signalFile(name);
@@ -113,9 +93,6 @@ QString keepMoved(const OldState& old, const QString& name)
     return old.keep(bytes);
 }
 
-// Copies named a to e (by their own hashes) and an old book; a's record
-// is a vehicle's with kept false, b's the book's own with kept false,
-// c's kept (its bytes in plugins/unmigrated too), d no one's, e moved
 struct Five {
     QString a, b, c, d, e;
 };
@@ -138,9 +115,6 @@ Five stageFive(const OldState& old)
 const QString kLeftOther1 =
     QStringLiteral("Other signal files left in the earlier version's "
                    "folder: 1");
-
-// Every bridge call that imports, keeps, saves or removes in the stores,
-// each once and each answered ok; what it saves goes to out
 
 } // namespace
 
@@ -332,7 +306,7 @@ TEST(BridgeTest,
         const struct {
             const char* why;
             bool mark;
-            const char* book; // nullptr: no key
+            const char* book;
         } cases[] = {
             {"no mark", false, "-"},
             {"no book", true, nullptr},
@@ -431,9 +405,6 @@ TEST(BridgeTest,
             << "the old book is still in the file";
         ASSERT_TRUE(QFile::setPermissions(old.prefsPath(), was));
 
-        // Within one process Qt hands the next QSettings the removal the failed
-        // sync never wrote, so the old book reads as gone here; a later launch
-        // reads the file and removes it then. The copies go either way
         const Removal later = removal(old);
         EXPECT_EQ(later.removed, 2);
     }

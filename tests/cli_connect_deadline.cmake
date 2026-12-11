@@ -1,17 +1,9 @@
-# File/layer: tests/cli_connect_deadline.cmake | test-only, cmake -P, Windows
-# Testing: HARNESS (CliConnectTest): havne-cli ends a connect that runs
-#          past its deadline
-#
-#   cmake -DCLI=<havne-cli> -DDLL=<fake_j2534.dll> -P cli_connect_deadline.cmake
-#
 # trap: the open's 15 s hold, not a fixed bound, tells a CLI that waited for it from a slow start (the coverage tool)
 
 set(ENV{HAVNE_CLI_CONNECT_MS} 500)
 set(ENV{ECUIO_FAKE_OPEN_DELAY_MS} 15000)
 set(ENV{ECUIO_SUR_OPEN_MS} 30000)
 string(TIMESTAMP started "%s")
-# VERB: stream (the default) or log, which writes nothing before its
-# connect and so gets its start line before the error line
 if(NOT DEFINED VERB)
     set(VERB stream)
 endif()

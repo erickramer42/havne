@@ -1,21 +1,3 @@
-# File/layer: tests/schema_keys.py | test-only, Python 3.8+, no packages
-# Testing: UNIT (ctest SchemaKeysTest.EachObjectsKeysAreItsLoaders)
-#
-#   python tests/schema_keys.py <source dir>
-#
-# Keeps schema/ in step with core's loaders (ADR-0051, ADR-0052, ADR-0063): every
-# only_keys(<object>, {<keys>}, <context>) call in the loaders is mapped
-# below to the schema object it checks, and that object's properties are
-# exactly those keys plus "notes", with "^x-" free and nothing else
-# (additionalProperties false), as only_keys allows. A call the table
-# doesn't map, an entry no call matches, and a schema object no call maps
-# all fail, so a key added on either side alone fails, but for an OPEN
-# object, whose loader checks no keys on purpose. The loaders' word
-# lists that a schema spells as an enum (kinds, groups, services, byte
-# orders, extends, tiers) are compared too, a schema's request count
-# with profile.h's ECUIO_MODULE_MAX_REQUESTS, and its ECU count with
-# signals.h's ECUIO_MAX_CHANNELS.
-
 import json
 import os
 import re
@@ -27,16 +9,12 @@ LOADERS = ("core/src/signal_file.cpp", "core/src/signal_file_parts.cpp",
            "core/src/plugin_conversation.cpp", "core/src/plugin_publisher.cpp",
            "core/src/plugin_operations.cpp", "core/src/plugin.cpp",
            "core/src/condition_file.cpp")
-# Where only_keys itself is defined
 RULES = "core/src/signal_file_rules.cpp"
 SCHEMAS = ("signal-file", "plugin-manifest", "plugin-fixtures", "condition-file")
 
-# (loader, the call's context argument as written, its place among the
-# calls with that context in that file, from 1) -> (schema, JSON pointer)
 CALLS = {
     ("signal_file_parts.cpp", '"an ECU"', 1): ("signal-file", "/$defs/ecu"),
     ("signal_file_parts.cpp", "what + \"'s read\"", 1): ("signal-file", "/$defs/read"),
-    # read_field: text and hex, then enum, then number
     ("signal_file_parts.cpp", "what + \"'s field\"", 1): ("signal-file", "/$defs/textField"),
     ("signal_file_parts.cpp", "what + \"'s field\"", 2): ("signal-file", "/$defs/enumField"),
     ("signal_file_parts.cpp", "what + \"'s field\"", 3): ("signal-file", "/$defs/numberField"),
@@ -46,7 +24,6 @@ CALLS = {
     ("signal_file_merged.cpp", '"a part"', 1): ("signal-file", "/$defs/part"),
     ("signal_file_merged.cpp", '"a part\'s plugin"', 1):
         ("signal-file", "/$defs/partPlugin"),
-    # build: computed, then text and hex, then enum, then number
     ("signal_file.cpp", "what", 1): ("signal-file", "/$defs/computedSignal"),
     ("signal_file.cpp", "what", 2): ("signal-file", "/$defs/textSignal"),
     ("signal_file.cpp", "what", 3): ("signal-file", "/$defs/enumSignal"),
@@ -84,7 +61,6 @@ CALLS = {
     ("plugin.cpp", '"a value fixture"', 1): ("plugin-fixtures", "/$defs/value"),
     ("condition_file.cpp", '"the file"', 1): ("condition-file", ""),
     ("condition_file.cpp", '"\\"checks\\""', 1): ("condition-file", "/$defs/checks"),
-    # read_signal_term, then read_term's link and check, then read_condition
     ("condition_file.cpp", "what", 1): ("condition-file", "/$defs/signalTerm"),
     ("condition_file.cpp", "what", 2): ("condition-file", "/$defs/linkTerm"),
     ("condition_file.cpp", "what", 3): ("condition-file", "/$defs/checkTerm"),
@@ -94,14 +70,11 @@ CALLS = {
     ("condition_file.cpp", "r", 1): ("condition-file", "/$defs/record"),
 }
 
-# Objects whose loader takes keys it doesn't know, on purpose -> why
 OPEN = {
     ("plugin-manifest", "/$defs/pageFile"):
         "a page is a layout file, which keeps keys it doesn't know (ADR-0057)",
 }
 
-# (source, a pattern whose group 1 is one word of the list) -> (schema,
-# pointer to the enum or const that spells it)
 WORDS = [
     ("core/src/signal_file.cpp", r'e\.kind != "([a-z]+)"',
      ("signal-file", "/$defs/signal/allOf/0/properties/kind/enum")),
@@ -115,8 +88,6 @@ WORDS = [
      ("plugin-manifest", "/properties/tiers/items/enum")),
 ]
 
-# (source, a pattern whose group 1 is a list's whole body, its words the
-# strings in it) -> (schema, pointer to the enum that spells it)
 LISTS = [
     ("core/src/condition_file.cpp", r"kLinkWords\[\] = \{(.*?)\};",
      ("condition-file", "/$defs/linkTerm/properties/link/enum")),
@@ -200,7 +171,7 @@ def loader_calls(root):
         places = {}
         for m in re.finditer(r"\bonly_keys\s*\(", text):
             if re.search(r"\bvoid\s+$", text[:m.start()]):
-                continue  # the definition
+                continue
             args = call_args(text, m.end() - 1)
             line = text.count("\n", 0, m.start()) + 1
             if len(args) != 3 or not args[1].strip().startswith("{"):
@@ -296,7 +267,6 @@ def main():
                 failures.append(f"{s}.schema.json#{ptr} is an object with "
                                 f"properties that no only_keys call maps to")
 
-    # only_keys's own rule: "notes" a string, "x-" keys skipped
     with open(os.path.join(root, RULES), encoding="utf-8") as f:
         sf = f.read()
     body = re.search(r"void only_keys\(.*?\n\}", sf, re.S)
@@ -336,9 +306,6 @@ def main():
         failures.append(f"core/src/signals.cpp's groups {groups} vs "
                         f"signal-file.schema.json#/$defs/group/enum's {sorted(spelled)}")
 
-    # A schema's request bound ("at most N requests", N alone or after the
-    # define's name) is profile.h's for one module; the signal-file schema
-    # states one
     with open(os.path.join(root, "core/include/ecuio/profile.h"), encoding="utf-8") as f:
         bound = re.search(r"#define ECUIO_MODULE_MAX_REQUESTS (\d+)", f.read())
     if bound is None:
@@ -358,8 +325,6 @@ def main():
             failures.append("signal-file.schema.json states no request bound "
                             "(\"at most N requests\"): find it again")
 
-    # A schema's ECU bound ("at most N ECUs" in words, the ecus list's
-    # maxItems) is signals.h's for a set, the base set's counted
     with open(os.path.join(root, "core/include/ecuio/signals.h"), encoding="utf-8") as f:
         channels = re.search(r"#define ECUIO_MAX_CHANNELS (\d+)", f.read())
     if channels is None:

@@ -24,16 +24,16 @@ struct Shape {
     uint32_t present;
     uint32_t absent;
     uint32_t rows;
-    bool absent_long = false; /* the others' rows read long, and answer so */
-    bool first_long = false;  /* module 0's first row too */
+    bool absent_long = false;
+    bool first_long = false;
     int64_t wake_us = 0;
 };
 
 struct Count {
-    size_t first_3s = 0; /* the present modules' rows answered */
+    size_t first_3s = 0;
     size_t lost = 0;
     size_t lost_after_wake = 0;
-    size_t lost_settled = 0; /* from a second after its first frame */
+    size_t lost_settled = 0;
 };
 
 void add_rows(Bus& b, const Shape& s)
@@ -74,7 +74,7 @@ Count run(const Shape& s, int64_t until_us = 3000 * kMs)
     };
     size_t at_wake = 0;
     size_t at_settled = 0;
-    int64_t heard_us = INT64_MAX; /* a module that slept, at its first frame */
+    int64_t heard_us = INT64_MAX;
     while (b.now < until_us) {
         for (uint32_t c = s.present; c < s.present + s.absent; ++c) {
             heard_us =

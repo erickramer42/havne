@@ -1,10 +1,3 @@
-// File/layer: tests/test_security_store_file.cpp | test_core, Qt-free
-// Testing: UNIT: SecurityStoreTest (security_store.{h,cpp}: the file read,
-//          written whole and replaced, a file that can't be opened, a
-//          second writer's entries merged three ways, an ended mark kept
-//          ended, an earlier call's Windows code, in a folder of the
-//          case's own)
-
 #include "case_rows.h"
 #include "security_store.h"
 
@@ -71,7 +64,7 @@ CASE_ROW(store_written, a_store_is_written_and_read_back, f)
     store s;
     s.entries.push_back(entry(kRx, 0x01, 2, kUtc));
     s.entries.push_back(entry(kRxLong, 0x7D, kStoreMaxFailed, kStoreMaxUtc));
-    s.entries.push_back(entry(1, 0x03, 0, kUtc)); /* a 37 on a seed */
+    s.entries.push_back(entry(1, 0x03, 0, kUtc));
     std::string why;
     ASSERT_EQ(store_save(f.file(), &s, &why), store_io::ok) << why;
     EXPECT_EQ(f.entries(), 1u) << "the store alone, no partial";

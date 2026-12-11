@@ -1,6 +1,3 @@
-// File/layer: tests/test_one_store_wrap.cpp | GTest + QtCore, app-layer tests
-// Testing: BRIDGE: BridgeTest (test_bridge)
-
 #include "test_one_store_support.h"
 
 TEST(BridgeTest, OneStoreAWrapsFactsReachTheIndexAndLeaveWithItsVehicle)
@@ -46,8 +43,6 @@ TEST(BridgeTest, OneStoreAWrapsFactsReachTheIndexAndLeaveWithItsVehicle)
                 (QStringList{QStringLiteral("plugin.daily-driver-obdb.my2019"),
                              QStringLiteral("plugin.own-extras.base")}));
 
-            // A vehicle no plugin names: nothing to release, nothing logged,
-            // the index not written (a compact text stays compact)
             const QByteArray compact =
                 QJsonDocument(
                     QJsonDocument::fromJson(readBytes(indexPath())).object())
@@ -86,7 +81,6 @@ TEST(BridgeTest, OneStoreAWrapsFactsReachTheIndexAndLeaveWithItsVehicle)
                 << "another vehicle's stays";
             EXPECT_EQ(b.bridge.plugins().size(), 3);
 
-            // The next vehicle is given the id again
             EXPECT_TRUE(own(b.bridge, v2).isEmpty());
             EXPECT_EQ(own(b.bridge, v1),
                       QStringList{QStringLiteral("plugin.other-car.base")});
@@ -102,7 +96,6 @@ TEST(BridgeTest, OneStoreAWrapsFactsReachTheIndexAndLeaveWithItsVehicle)
                       QStringList{
                           QStringLiteral("plugin.daily-driver-obdb-2.my2021")});
 
-            // Every vehicle forgotten
             r = b.bridge.forgetAllVehicleImports();
             ASSERT_TRUE(ok(r)) << words(r);
             EXPECT_EQ(r.value(QStringLiteral("count")).toInt(), 2)
@@ -115,8 +108,6 @@ TEST(BridgeTest, OneStoreAWrapsFactsReachTheIndexAndLeaveWithItsVehicle)
                 (QStringList{QStringLiteral("true"), QStringLiteral("true"),
                              QStringLiteral("true"), QStringLiteral("true")}));
 
-            // A set kept for no vehicle goes to no earlier conversion, one
-            // that is for no vehicle included
             r = keepObdb(b.bridge, 2020, name, QString(), true);
             ASSERT_TRUE(ok(r)) << words(r);
             EXPECT_EQ(str(r, "id").toStdString(), "daily-driver-obdb-3");
@@ -124,7 +115,6 @@ TEST(BridgeTest, OneStoreAWrapsFactsReachTheIndexAndLeaveWithItsVehicle)
             EXPECT_EQ(str(r, "importedFor"), QString());
             EXPECT_EQ(b.bridge.plugins().size(), 5);
         }
-        // Written: a later start finds no import for either id
         SessionBridge again;
         EXPECT_EQ(again.plugins().size(), 5);
         EXPECT_TRUE(own(again, v1).isEmpty());
@@ -171,8 +161,6 @@ TEST(BridgeTest, OneStoreAWrapsFactsReachTheIndexAndLeaveWithItsVehicle)
                  QJsonObject{{sha256Of(file), QStringLiteral("base")}}}}));
         EXPECT_EQ(copies(), QStringList{sha + kSuffix});
 
-        // The seam fails one write: the next is written, with what the
-        // failed one held
         store.failIndexWriteForTesting();
         r = store.wrap(signalFile(QStringLiteral("Second")), {});
         ASSERT_TRUE(ok(r)) << words(r);
@@ -181,8 +169,6 @@ TEST(BridgeTest, OneStoreAWrapsFactsReachTheIndexAndLeaveWithItsVehicle)
         ASSERT_TRUE(ok(store.markMine(sha)));
         EXPECT_FALSE(factsOf(QStringLiteral("second")).isEmpty());
 
-        // A forget and a Mine the index never got: the words say a later
-        // change may still write them
         store.failIndexWriteForTesting();
         r = store.forgetVehicle(QStringLiteral("v4"));
         ASSERT_TRUE(ok(r)) << words(r);
@@ -207,7 +193,6 @@ TEST(BridgeTest, OneStoreAWrapsFactsReachTheIndexAndLeaveWithItsVehicle)
                             "restart it isn't marked as yours");
         EXPECT_TRUE(factsOf(QStringLiteral("third")).isEmpty());
 
-        // The next change written carries both: a new store finds them
         ASSERT_TRUE(store.setMigrated());
         store.close();
         PluginStore later;
@@ -229,7 +214,6 @@ TEST(BridgeTest, OneStoreAWrapsFactsReachTheIndexAndLeaveWithItsVehicle)
 
 namespace {
 
-// A one-signal file whose source names a license
 QByteArray licensedFile(const QString& name, const QString& license,
                         const QString& did = QStringLiteral("D200"))
 {
@@ -242,7 +226,6 @@ QByteArray licensedFile(const QString& name, const QString& license,
         .toUtf8();
 }
 
-// A signal file's source as core reads it
 ecuio_signal_source_t sourceOf(const QByteArray& file)
 {
     ecuio_signal_source_t source{};
@@ -278,7 +261,6 @@ TEST(BridgeTest, OneStoreAVariantsFileCopyAndExportCarryItsSource)
         ASSERT_TRUE(ok(r)) << words(r);
         const QByteArray text = str(r, "text").toUtf8();
 
-        // Core's own text for the kept copy's variant
         const QByteArray copy = readBytes(copyPath(sha));
         ecuio_plugin_t* p = nullptr;
         ASSERT_EQ(ecuio_plugin_load(copy.constData(),
@@ -305,7 +287,6 @@ TEST(BridgeTest, OneStoreAVariantsFileCopyAndExportCarryItsSource)
                               .toUtf8()))
             << text.constData();
 
-        // Saved: the same bytes
         const QUrl url =
             QUrl::fromLocalFile(out.path() + QStringLiteral("/extras.json"));
         r = b.bridge.saveVariantFile(sha, QStringLiteral("base"), url);
@@ -319,7 +300,6 @@ TEST(BridgeTest, OneStoreAVariantsFileCopyAndExportCarryItsSource)
                 .arg(text.size()))
             << b.lines();
 
-        // Refusals, in words that name no path
         r = b.bridge.pluginVariantText(sha, QStringLiteral("my2019"));
         EXPECT_FALSE(ok(r));
         EXPECT_EQ(words(r), "Daily extras has no variant 'my2019'");
@@ -361,7 +341,6 @@ TEST(BridgeTest, OneStoreAVariantsFileCopyAndExportCarryItsSource)
         const QString follows =
             QStringLiteral("The copy won't follow Their car's updates to base");
 
-        // Into a new plugin of the user's own, as the variant named
         r = b.bridge.copyVariant(theirs, QStringLiteral("base"), QString(),
                                  QStringLiteral("imported"));
         ASSERT_TRUE(ok(r)) << words(r);
@@ -390,7 +369,6 @@ TEST(BridgeTest, OneStoreAVariantsFileCopyAndExportCarryItsSource)
             column(b.bridge.plugins(), "mine"),
             (QStringList{QStringLiteral("false"), QStringLiteral("true")}));
 
-        // The same variant again, under the same name, finds that plugin
         r = b.bridge.copyVariant(theirs, QStringLiteral("base"), QString(),
                                  QStringLiteral("imported"));
         ASSERT_TRUE(ok(r)) << words(r);
@@ -401,8 +379,6 @@ TEST(BridgeTest, OneStoreAVariantsFileCopyAndExportCarryItsSource)
             << b.lines();
         EXPECT_EQ(b.bridge.plugins().size(), 2);
 
-        // Into a plugin of the user's own, as a variant of its own: named,
-        // then by the file's name
         r = b.bridge.keepSignalText(
             QString::fromUtf8(signalFile(QStringLiteral("Own extras"))),
             QString(), QString(), QString());
@@ -430,8 +406,6 @@ TEST(BridgeTest, OneStoreAVariantsFileCopyAndExportCarryItsSource)
                                QStringLiteral("their-car")}));
         own = str(r, "sha256");
 
-        // Never in a variant's place, named or by the file's name, nor into
-        // the plugin it is in: nothing changes
         const QStringList before = copies();
         r = b.bridge.copyVariant(theirs, QStringLiteral("base"), own,
                                  QStringLiteral("base"));
@@ -459,8 +433,6 @@ TEST(BridgeTest, OneStoreAVariantsFileCopyAndExportCarryItsSource)
         EXPECT_STRNE(sourceOf(str(r, "text").toUtf8()).name, "OBDb")
             << "the user's own base stays";
 
-        // Never into someone else's plugin or one not here, nor from a
-        // variant not there
         r = b.bridge.copyVariant(own, QStringLiteral("base"), theirs,
                                  QStringLiteral("base"));
         EXPECT_FALSE(ok(r));
@@ -495,7 +467,6 @@ TEST(BridgeTest, OneStoreAVariantsFileCopyAndExportCarryItsSource)
         EXPECT_EQ(str(r, "note"), QString());
         EXPECT_TRUE(r.value(QStringLiteral("shareAlike")).toList().isEmpty());
 
-        // A share-alike variant and an attribution-only one beside the base
         r = b.bridge.keepSignalText(
             QString::fromUtf8(licensedFile(QStringLiteral("Shared"),
                                            QStringLiteral("CC-BY-SA-4.0"))),
@@ -528,7 +499,6 @@ TEST(BridgeTest, OneStoreAVariantsFileCopyAndExportCarryItsSource)
                 {QStringLiteral("license"), QStringLiteral("CC-BY-SA-4.0")},
                 {QStringLiteral("words"), line}}));
 
-        // An OBDb set kept as a plugin: its one variant, under OBDb's license
         r = keepObdb(b.bridge, 2021, QStringLiteral("Daily driver OBDb"),
                      QString(), false);
         ASSERT_TRUE(ok(r)) << words(r);

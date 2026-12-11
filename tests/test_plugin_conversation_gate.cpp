@@ -9,7 +9,7 @@
 #include <thread>
 
 #include "plugin_conversation_support.h"
-#include "wasm_sandbox.h" /* core/src: runtime_allocations */
+#include "wasm_sandbox.h"
 
 namespace {
 using conversation_test::conversation_of;

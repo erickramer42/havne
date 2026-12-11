@@ -33,7 +33,7 @@ def main():
                 out_lines.append(line)
                 if line.startswith(b'{"type":"frame"'):
                     first_frame.set()
-            first_frame.set()  # a stream with no frame is judged at its end
+            first_frame.set()
 
         readers = [threading.Thread(target=read_out),
                    threading.Thread(target=lambda: err_chunks.extend(p.stderr))]

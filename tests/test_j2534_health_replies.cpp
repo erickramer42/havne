@@ -198,4 +198,4 @@ TEST_F(J2534HealthTest, ACloseOnADeadLinkEndsPromptly)
 
 } // namespace
 
-#endif // _WIN32
+#endif

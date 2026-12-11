@@ -1,7 +1,7 @@
 
 #include "test_elm327_support.h"
 #include "awake_seam.h"
-#include "host_awake.h" /* core/src: ecuio_awake_core_hold */
+#include "host_awake.h"
 
 #include <atomic>
 #include <chrono>

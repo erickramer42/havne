@@ -164,7 +164,7 @@ TEST(BridgeTest, APickersUriOpensByTheTextItCameAs)
             struct Case {
                 const char* name;
                 PickMade verdict;
-                const QByteArray* bytes; // null: unreadable
+                const QByteArray* bytes;
                 bool removable;
             };
             const Case cases[] = {

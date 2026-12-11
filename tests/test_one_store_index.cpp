@@ -1,6 +1,3 @@
-// File/layer: tests/test_one_store_index.cpp | GTest + QtCore, app-layer tests
-// Testing: BRIDGE: BridgeTest (test_bridge)
-
 #include "test_one_store_support.h"
 
 TEST(BridgeTest, OneStoreAnIndexItCantTrustOrThatForgotTakesNothingFromTheUser)
@@ -24,7 +21,6 @@ TEST(BridgeTest, OneStoreAnIndexItCantTrustOrThatForgotTakesNothingFromTheUser)
                            "closes, after a restart "
                            "it isn't marked as yours");
 
-        // A hand edit's trailing comma
         const QByteArray comma =
             R"({"format":1,"migrated":1,"plugins":{"ghost":{"mine":true},}})";
         writeIndex(comma);
@@ -47,7 +43,6 @@ TEST(BridgeTest, OneStoreAnIndexItCantTrustOrThatForgotTakesNothingFromTheUser)
             EXPECT_EQ(said.size(), 1);
         }
 
-        // Each is no index: the next free name takes it, every byte kept
         const QByteArray good =
             R"({"format":1,"migrated":1,"plugins":{"ghost":{"mine":true}}})";
         const qsizetype most = 4 * 1024 * 1024;
@@ -68,7 +63,6 @@ TEST(BridgeTest, OneStoreAnIndexItCantTrustOrThatForgotTakesNothingFromTheUser)
             EXPECT_FALSE(QFile::exists(indexPath())) << n;
         }
 
-        // At its bound an index is read
         large.remove(1, 1);
         ASSERT_EQ(large.size(), most);
         writeIndex(large);
@@ -79,8 +73,6 @@ TEST(BridgeTest, OneStoreAnIndexItCantTrustOrThatForgotTakesNothingFromTheUser)
             EXPECT_FALSE(QFile::exists(aside.arg(n + 1)));
         }
 
-        // No name left to move it to: the file stays as it is, the plugin is
-        // the user's own while the app runs, and the user is told
         for (int i = 1; i <= 99; ++i) {
             if (!QFile::exists(aside.arg(i))) {
                 QFile f(aside.arg(i));
@@ -123,8 +115,6 @@ TEST(BridgeTest, OneStoreAnIndexItCantTrustOrThatForgotTakesNothingFromTheUser)
                             .toBool())
                 << "the first is still the user's own";
 
-            // A name freed: the next change moves the file there and writes
-            // what the running app held
             ASSERT_TRUE(QFile::remove(aside.arg(50)));
             ASSERT_TRUE(ok(b.bridge.markPluginMine(str(r, "sha256"))));
             EXPECT_EQ(readBytes(aside.arg(50)), comma);
@@ -137,7 +127,6 @@ TEST(BridgeTest, OneStoreAnIndexItCantTrustOrThatForgotTakesNothingFromTheUser)
             EXPECT_FALSE(factsOf(QStringLiteral("stuck-two")).isEmpty());
         }
 
-        // A later Havne's index is read and left as it is
         const QByteArray later = R"({"format":2,"shape":"new",)"
                                  R"("plugins":{"stuck":{"mine":true,"x":1}}})";
         writeIndex(later);
@@ -212,7 +201,6 @@ TEST(BridgeTest, OneStoreAnIndexItCantTrustOrThatForgotTakesNothingFromTheUser)
             ASSERT_FALSE(ok(all.at(0).toMap()));
             ASSERT_TRUE(factsOf(id).value(QStringLiteral("mine")).toBool());
 
-            // Someone else's package with that id
             const QByteArray theirs = coreWrap(
                 signalFile(QStringLiteral("Kept"), QStringLiteral("D177")));
             QVariantMap r = store.import(theirs);
@@ -221,13 +209,11 @@ TEST(BridgeTest, OneStoreAnIndexItCantTrustOrThatForgotTakesNothingFromTheUser)
             EXPECT_FALSE(r.value(QStringLiteral("mine")).toBool());
             EXPECT_EQ(str(r, "importedFor"), QString());
             EXPECT_TRUE(factsOf(id).isEmpty());
-            // Not the user's own, so any package of its id takes its place
             r = store.import(coreWrap(
                 signalFile(QStringLiteral("Kept"), QStringLiteral("D178"))));
             ASSERT_TRUE(ok(r)) << words(r);
             EXPECT_EQ(str(r, "replaced").toStdString(), "1.0.0");
 
-            // The copy that didn't load goes, and takes no other's facts
             ASSERT_TRUE(ok(store.markMine(str(r, "sha256"))));
             ASSERT_TRUE(ok(store.remove(stale)));
             EXPECT_TRUE(factsOf(id).value(QStringLiteral("mine")).toBool());
@@ -385,7 +371,6 @@ TEST(BridgeTest, OneStoreAFileFindsThePluginItMadeAndKeepsTheUsersVariants)
             << b.lines();
         const QString merged = str(r, "sha256");
 
-        // The conversion it holds, again: nothing changes, and it is said
         for (const int year : {2021, 2019}) {
             r = keepObdb(b.bridge, year, name, v1, true);
             ASSERT_TRUE(ok(r)) << words(r) << year;
@@ -409,7 +394,6 @@ TEST(BridgeTest, OneStoreAFileFindsThePluginItMadeAndKeepsTheUsersVariants)
             "kept");
         EXPECT_EQ(copies(), QStringList{merged + kSuffix});
 
-        // The year again as another variant id joins too
         r = keepObdb(b.bridge, 2021, name, v1, false);
         ASSERT_TRUE(ok(r)) << words(r);
         EXPECT_TRUE(r.value(QStringLiteral("merged")).toBool());
@@ -451,7 +435,6 @@ TEST(BridgeTest, OneStoreAFileFindsThePluginItMadeAndKeepsTheUsersVariants)
                 "plugin.extras.hill); This file made your Extras (extras), "
                 "now at 1.1.0: nothing new was kept");
 
-            // Given to a plugin as a variant, and now a plugin of its own
             r = keep(hill, QString(), QString());
             ASSERT_TRUE(ok(r)) << words(r);
             EXPECT_FALSE(r.value(QStringLiteral("kept")).toBool());
@@ -482,8 +465,6 @@ TEST(BridgeTest, OneStoreAFileFindsThePluginItMadeAndKeepsTheUsersVariants)
                 << "the plugin the file made comes before one it was given to";
             EXPECT_TRUE(store.wrappedFrom(sha256Of("neither")).isEmpty());
 
-            // A variant put in the place of the file's own: the plugin holds
-            // the file no more, so the file makes a plugin again
             const QVariantList all = store.all();
             ASSERT_EQ(column(all, "id").value(0).toStdString(), "extras");
             QVariantMap r = store.put(

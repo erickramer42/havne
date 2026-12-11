@@ -1,16 +1,3 @@
-# File/layer: tests/cli_enhanced_interrupt.py | test-only, Python 3.8+, no packages
-# Testing: HARNESS (ctest CliSignalTest.EnhancedCodesEndsAtAnInterrupt):
-#          havne-cli enhanced-codes ends at an interrupt with the
-#          interrupted end line and reads no module after it
-#
-#   <python> cli_enhanced_interrupt.py <havne-cli>
-#
-# The run is held before its first module's read
-# (HAVNE_CLI_EXPORT_HOLD_MS, which says so on stderr) and gets Ctrl+Break (a
-# process group of its own on Windows) or SIGINT there. It must exit 1, end
-# with {"type":"end","reason":"interrupted"} and carry no module's line.
-# Exit 77 where this process has no console to send the event through.
-
 import json
 import sys
 

@@ -10,8 +10,8 @@
 #include "plugin_kernel_support.h"
 #include "session_flash_support.h"
 #include "session_log_dir.h"
-#include "sim_kernel.h" /* core/src */
-#include "sha256.h" /* core/src */
+#include "sim_kernel.h"
+#include "sha256.h"
 
 #include <cstdio>
 #include <string>

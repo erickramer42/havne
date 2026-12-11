@@ -1,6 +1,3 @@
-// File/layer: tests/test_viewer_frames.cpp | GTest + QtCore, app-layer tests
-// Testing: BRIDGE: ViewerFramesTest (test_bridge)
-
 #include <gtest/gtest.h>
 
 #include <QCoreApplication>
@@ -31,10 +28,6 @@ bool waitFor(const std::function<bool()>& done, int ms = 10000)
     return done();
 }
 
-// A recording folder holding frames.csv alone (and the events.log that
-// names its format): rows frames, the nth at host_us (n + 1) * 100000 and
-// the frame's own session time 7 us later, so a table that shows the wrong
-// one is seen. The data is the row number's low byte.
 QString writeRecording(const QTemporaryDir& root, int rows,
                        const char* name = "rec")
 {
@@ -116,7 +109,7 @@ TEST(ViewerFramesTest, AReadIsClampedCappedOrRefusedInCoresWords)
     }
     {
         QTemporaryDir root;
-        constexpr double kEverything = 2000000; // ms: past the last row
+        constexpr double kEverything = 2000000;
         {
             const QString folder =
                 writeRecording(root, RecordingFrames::MaxRows, "exact");
@@ -162,15 +155,11 @@ TEST(ViewerFramesTest, AReadIsClampedCappedOrRefusedInCoresWords)
 
 namespace {
 
-// Sets a flag when it goes out of scope, declared after the object whose
-// worker waits on the flag so a failed ASSERT cannot leave the worker
-// spinning: the guard goes first, then the object joins
 struct Releases {
     std::atomic<bool>& flag;
     ~Releases() { flag = true; }
 };
 
-// Waits until n reads have ended and been taken on the GUI thread
 bool finishedAt(const RecordingFrames& r, int n)
 {
     return waitFor([&] { return r.finishedForTesting() >= n; });
@@ -192,13 +181,11 @@ TEST(ViewerFramesTest, ClearEmptiesTheModelsAndSilencesAReadRunningOrHeld)
 
     const int before = r.finishedForTesting();
     r.load(folder, 0, 1000);
-    r.clear(); // before the read ends
+    r.clear();
     ASSERT_TRUE(finishedAt(r, before + 1)) << "the cleared read's end";
     EXPECT_EQ(r.rows(), 0) << "a read cleared away fills nothing";
     EXPECT_FALSE(r.loading());
 
-    // A read cleared away that cannot be stopped (one that ignores the stop
-    // and ends as a complete read) still reports nothing when it ends
     std::atomic<bool> release{false};
     Releases guard{release};
     r.setReadForTesting([&](const char*, uint64_t, uint64_t,
@@ -225,9 +212,6 @@ TEST(ViewerFramesTest, ClearEmptiesTheModelsAndSilencesAReadRunningOrHeld)
     EXPECT_FALSE(r.loading());
 }
 
-// The object destroyed while a read is held: the destructor waits for the
-// worker, whose end is then posted to nothing. Without the join the thread
-// outlives its job and std::thread terminates
 TEST(ViewerFramesTest, DestroyingWhileAReadIsHeldWaitsForItAndPostsToNothing)
 {
     QTemporaryDir root;
@@ -252,7 +236,6 @@ TEST(ViewerFramesTest, DestroyingWhileAReadIsHeldWaitsForItAndPostsToNothing)
     r->load(folder, 100, 500);
     ASSERT_TRUE(waitFor([&] { return calls.load() == 1; }));
 
-    // The read is let go a moment after the destructor starts waiting
     std::thread releaser([&] {
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
         release = true;

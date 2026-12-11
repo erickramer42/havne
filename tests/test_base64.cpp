@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-#include "base64.h" /* core/src */
+#include "base64.h"
 
 #include "plugin_conversation_support.h"
 

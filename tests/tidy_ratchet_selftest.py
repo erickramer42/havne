@@ -1,13 +1,3 @@
-# File/layer: tests/tidy_ratchet_selftest.py | test-only, Python 3.8+, no packages
-# Testing: UNIT, over made-up size.txt and baseline files (ctest ShellScriptsTest.SelfTest)
-#
-# Runs scripts/tidy-size-ratchet.sh over fixtures and checks its exit code:
-# a clean run, a function the baseline doesn't list, a repeated name with too
-# few baseline lines, a size line the script can't read, a stale line and
-# the update that removes one; a listed function that grew in lines or in
-# complexity, one that shrank (passes, and the update lowers its numbers) and
-# one past a threshold its line lists it within. Skips (77) where no bash
-# is found.
 import os
 import re
 import shutil
@@ -21,7 +11,6 @@ SCRIPT = os.path.join(ROOT, "scripts", "tidy-size-ratchet.sh")
 
 
 def find_bash():
-    # On Windows PATH's bash can be WSL's: take Git's beside git.exe
     if os.name == "nt":
         git = shutil.which("git")
         d = os.path.dirname(git) if git else ""
@@ -48,7 +37,6 @@ def note(path, line, n):
 
 def run_one(bash, size_lines, base_lines, files, update=0, notes=None):
     if notes is None:
-        # Each size warning's note, 90 lines, as clang-tidy prints it
         notes = [note(m.group(1), int(m.group(2)), 90)
                  for m in (re.match(r"([^:]+):(\d+):\d+: warning: function .* exceeds", x)
                            for x in size_lines) if m]
@@ -67,9 +55,6 @@ def run_one(bash, size_lines, base_lines, files, update=0, notes=None):
         return p.returncode, p.stdout + p.stderr, base_after
 
 
-# Each bash spawn costs seconds on Windows, so the cases run twice: a first
-# pass records every distinct call, the calls run on a pool, and the second
-# pass reads their results.
 _calls = {}
 _recording = True
 
@@ -132,7 +117,6 @@ def cases(bash):
     expect("update drops one of two lines", rc, 0, out)
     expect("update leaves the other line", base, ["%s\trun\t90\t-" % f], str(base))
 
-    # Measured numbers: a listed function may stay or shrink, never grow
     def sized(lines, cx=None):
         w = [warn(f, 10, "run")] if lines else []
         if cx:
@@ -161,7 +145,6 @@ def cases(bash):
     expect("one measure over with the other at its number fails", rc, 1, out)
     rc, out, _ = run(bash, w, [line(96, "-")], [f], notes=n)
     expect("a function past a threshold its line lists it within fails", rc, 1, out)
-    # A size warning with no note can't be judged: it fails, never reads as 0 lines
     w, n = sized(96)
     rc, out, _ = run(bash, w, [line(96, "-")], [f], notes=[])
     expect("a size warning with no note fails", rc, 1, out)
@@ -170,8 +153,6 @@ def cases(bash):
     expect("update with a missing note keeps the recorded number", base, [line(96, "-")], str(base))
     rc, out, _ = run(bash, w, [line(96, "-")], [f], notes=[note(f, 11, 96)])
     expect("a note of another line does not join", rc, 1, out)
-    # A root or a drive letter left on the note's path still joins it, in
-    # either case of the letter; another file's note doesn't
     for root in ("E:/work/tree/", "e:/work/tree/"):
         rc, out, _ = run(bash, w, [line(96, "-")], [f], notes=[note(root + f, 10, 96)])
         expect("a note under %s joins" % root, rc, 0, out)
@@ -190,8 +171,6 @@ def cases(bash):
     rc, out, base = run(bash, w, [line(80, "-")], [f], update=1, notes=n)
     expect("update never raises a number", base, [line(80, "-")], str(base))
 
-    # A run that lowers one function and finds another grown writes the grown
-    # one back at its old number
     rc, out, base = run(bash, [warn(f, 10, "run"), warn(f, 40, "go")],
                         ["%s	run	96	-" % f, "%s	go	85	-" % f], [f], update=1,
                         notes=[note(f, 10, 90), note(f, 40, 99)])

@@ -7,9 +7,9 @@
 #include <string>
 
 #ifdef _WIN32
-#include <process.h> /* _getpid */
+#include <process.h>
 #else
-#include <unistd.h> /* getpid */
+#include <unistd.h>
 #endif
 
 inline std::string temp_name(const std::string& prefix)

@@ -136,20 +136,17 @@ TEST(CliHealthTest, ASupportedPidKeepsTheWaitUntilItsFirstValue)
     EXPECT_TRUE(cli::awaited(pid_def(0x7E8, 0x31), false, s, 2));
     EXPECT_TRUE(cli::awaited(pid_def(0x7E8, 0x4D), false, s, 2));
     EXPECT_TRUE(cli::awaited(pid_def(0x7E9, 0x21), false, s, 2));
-    EXPECT_FALSE(cli::awaited(pid_def(0x7E8, 0x31), true, s, 2)); /* has one */
-    EXPECT_FALSE(
-        cli::awaited(pid_def(0x7E8, 0x21), false, s, 2)); /* bit clear */
-    EXPECT_FALSE(
-        cli::awaited(pid_def(0x7EA, 0x31), false, s, 2)); /* no channel */
-    EXPECT_FALSE(
-        cli::awaited(pid_def(0x7E8, 0x0C), false, s, 2)); /* not shown */
+    EXPECT_FALSE(cli::awaited(pid_def(0x7E8, 0x31), true, s, 2));
+    EXPECT_FALSE(cli::awaited(pid_def(0x7E8, 0x21), false, s, 2));
+    EXPECT_FALSE(cli::awaited(pid_def(0x7EA, 0x31), false, s, 2));
+    EXPECT_FALSE(cli::awaited(pid_def(0x7E8, 0x0C), false, s, 2));
 
     ecuio_signal_def_t ranked = pid_def(0x7E8, 0x0C);
-    ranked.plot_rank = 1; /* shown: RPM, listed */
+    ranked.plot_rank = 1;
     EXPECT_TRUE(cli::awaited(ranked, false, s, 2));
 
     ecuio_channel_support_t short_chain = s[0];
-    short_chain.pids_through = 0x40; /* 4D past what was answered */
+    short_chain.pids_through = 0x40;
     EXPECT_FALSE(cli::awaited(pid_def(0x7E8, 0x4D), false, &short_chain, 1));
     EXPECT_TRUE(cli::awaited(pid_def(0x7E8, 0x31), false, &short_chain, 1));
 
@@ -168,7 +165,7 @@ TEST(CliHealthTest, ASupportedPidKeepsTheWaitUntilItsFirstValue)
 
     ecuio_signal_def_t did = pid_def(0x7E8, 0x31);
     did.mux_length = 3;
-    did.mux_key = 0x62F190u; /* a DID's reply, ranked */
+    did.mux_key = 0x62F190u;
     did.plot_rank = 2;
     EXPECT_FALSE(cli::awaited(did, false, s, 2));
 }

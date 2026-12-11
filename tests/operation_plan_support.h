@@ -3,7 +3,7 @@
 #define ECUIO_TESTS_OPERATION_PLAN_SUPPORT_H
 
 #include "conversation_session_support.h"
-#include "sim_memory.h" /* core/src */
+#include "sim_memory.h"
 
 #include <ecuio/core.h>
 #include <ecuio/dump.h>
@@ -155,4 +155,4 @@ inline std::vector<uint8_t> memory_of(const char* vin, uint32_t address,
 }
 } // namespace session_operation
 
-#endif /* ECUIO_TESTS_OPERATION_PLAN_SUPPORT_H */
+#endif

@@ -1,10 +1,5 @@
-/* File/layer: tests/test_c_abi_signalfile.c | strict C part of test_c_abi
- * Testing: UNIT: a field's span, a def's key, gauges, expressions and the signal file's source, compile and link, run as c_abi and c_abi_shared
- */
-
 #include "test_c_abi_parts.h"
 
-/* The names an expression reads, from C with no file: 1 on a failure */
 static int expr_names_fail(void)
 {
     ecuio_expr_name_t names[2];
@@ -21,8 +16,6 @@ static int expr_names_fail(void)
            count != 0u;
 }
 
-/* The module a def is read on, from C: obd2's first def is the engine's
- * and a copy of it is no def of the set: 1 on a failure */
 static int def_module_fail(void)
 {
     const ecuio_signal_set_t* obd2 = ecuio_obd2_signal_set();
@@ -34,7 +27,6 @@ static int def_module_fail(void)
 int c_abi_signalfile(void)
 {
     {
-        /* ADR-0057's two: a field's span, and a def's key */
         ecuio_signal_def_t byte_def;
         double lo = 0.0;
         double hi = 0.0;
@@ -54,10 +46,6 @@ int c_abi_signalfile(void)
         }
     }
     {
-        /* A gauge read from C: a def with one, a def without, a NULL def,
-         * and the file's format, its signals' expressions and its source;
-         * then a packed plugin's requires.core, its patch past a byte, and
-         * its variant's source, the data file's own */
         static const char kGauged[] =
             "{\"havne_signals\":1,\"name\":\"C gauges\","
             "\"source\":{\"name\":\"Havne's tests\"},"
@@ -89,7 +77,6 @@ int c_abi_signalfile(void)
         const ecuio_signal_gauge_t* gauge = NULL;
         const ecuio_signal_def_t* volts = NULL;
         const ecuio_signal_def_t* load = NULL;
-        /* A caller's struct grown past core's: core fills its own size */
         struct {
             ecuio_signal_source_t source;
             uint32_t after;
@@ -98,8 +85,6 @@ int c_abi_signalfile(void)
         uint16_t major = 1;
         uint16_t minor = 1;
         uint16_t patch = 1;
-        /* A flag the load doesn't know is refused; a set's written copy
-         * is read as any file is */
         if (ecuio_signal_file_load_with(kGauged, sizeof kGauged - 1, 0x2u,
                                         &file) != ECUIO_ERR_INVALID_ARGUMENT ||
             file != NULL ||
@@ -135,8 +120,6 @@ int c_abi_signalfile(void)
             return 1;
         }
         {
-            /* An expression checked from C: one that compiles, one refused
-             * at its character, and the name a def is read by */
             ecuio_expr_check_t checked;
             char name[ECUIO_EXPR_REF_LEN];
             memset(&checked, 0, sizeof checked);
@@ -160,8 +143,6 @@ int c_abi_signalfile(void)
                 return 1;
             }
             {
-                /* And worked out from C: the checked program's one leaf,
-                 * its value from a fresh input and none from a stale one */
                 ecuio_eval_input_t input;
                 ecuio_eval_result_t result;
                 uint16_t leaf = 0;
@@ -217,8 +198,6 @@ int c_abi_signalfile(void)
             return 1;
         }
         {
-            /* ADR-0065's keys from C: a def's address, the set's keys by
-             * the serial ports' contract, and a def named by key or name */
             const ecuio_signal_set_t* keyed = ecuio_signal_file_set(file);
             ecuio_signal_key_t key;
             ecuio_signal_key_t keys[3];

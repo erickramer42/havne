@@ -315,4 +315,4 @@ inline func plain_func(const std::string& exported, bytes body,
 }
 } // namespace wasm_builder
 
-#endif /* ECUIO_TESTS_WASM_BUILDER_H */
+#endif

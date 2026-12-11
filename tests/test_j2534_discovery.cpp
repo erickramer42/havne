@@ -51,8 +51,7 @@ TEST(J2534DiscoveryTest, DiscoverySucceedsWithConsistentResultOnAnyMachine)
             for (uint32_t i = 0; i < count; ++i) {
                 EXPECT_GT(strlen(devices[i].vendor_name), 0u);
                 EXPECT_GT(strlen(devices[i].dll_path), 0u);
-                EXPECT_EQ(devices[i].vendor_id,
-                          i); /* discovery-order indexing */
+                EXPECT_EQ(devices[i].vendor_id, i);
             }
         }
 

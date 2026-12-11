@@ -56,6 +56,6 @@ TEST_F(FakeFixture, NullArgumentsRejected)
     }
 }
 
-#endif /* _WIN32 */
+#endif
 
 } // namespace

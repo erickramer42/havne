@@ -14,7 +14,7 @@
 #include "ecuio/profile.h"
 #include "ecuio/recording.h"
 #include "ecuio/signals.h"
-#include "recording_rows.h" /* core/src */
+#include "recording_rows.h"
 #include "temp_folder.h"
 #include "temp_name.h"
 

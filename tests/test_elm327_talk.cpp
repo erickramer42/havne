@@ -5,7 +5,7 @@
 #include "ecuio/internal.h"
 #include "fake_elm327.h"
 #include "sim_key.h"
-#include "sim_security.h" /* core/src */
+#include "sim_security.h"
 #include "talk_support.h"
 #include "test_elm327_support.h"
 

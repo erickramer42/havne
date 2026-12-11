@@ -1,13 +1,3 @@
-# File/layer: tests/cli_signal.sh | test-only, POSIX sh
-# Testing: HARNESS (ctest CliSignalTest): SIGINT and SIGTERM end a
-#          running havne-cli stream cleanly (ADR-0031)
-#
-#   sh tests/cli_signal.sh <havne-cli>
-#
-# For each signal: a mock:// stream runs for a second, gets the signal,
-# and must exit 0 with an end line whose reason is "interrupted" as its
-# last line, after some frames.
-
 set -u
 cli=$1
 out=$(mktemp)

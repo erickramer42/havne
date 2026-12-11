@@ -1,12 +1,3 @@
-// File/layer: tests/test_core_conversation.cpp | test, C++17, Qt-free
-// Testing: UNIT: CoreConversationTest (test_core)
-//
-// The public calls of a bound module (core.h; core_conversation.cpp):
-// the report's copy, the store with its key (the module's serial, the
-// car's VIN, else the label), and the unlock's refusals, TOO_SOON's two
-// causes told apart by the time left alone; and a recording's
-// conversation line, read back and kept by the folder export.
-
 #include "case_rows.h"
 #include "conversation_session_support.h"
 
@@ -203,7 +194,7 @@ CASE_ROW(consent_taken2, a_key_past_the_adapters_request_is_refused_up_front,
     Bench bench;
     ASSERT_NO_FATAL_FAILURE(bound_with_store(&b, &bench, {}, "", nullptr));
     ecuio_session_talk& t = *b.session->talk;
-    t.bound[0].talk_bound.store(5); /* 2 + 4 bytes don't fit */
+    t.bound[0].talk_bound.store(5);
     EXPECT_EQ(ecuio_session_security_unlock(b.session.get(), 0, 0x01,
                                             generation_of(b.session.get()),
                                             nullptr),
@@ -278,10 +269,10 @@ CASE_ROW(consent_taken2,
          the_stores_key_is_the_serial_then_the_vin_then_the_label, fixture)
 {
     struct Row {
-        const char* serial; /* NULL: refused */
-        const char* vin;    /* NULL: none */
+        const char* serial;
+        const char* vin;
         const char* label;
-        const char* identity; /* NULL: refused, no name */
+        const char* identity;
     };
     const Row rows[] = {
         {"SN0042", "1FAFAKE10M0000001", "car", "serial:SN0042"},
@@ -513,7 +504,7 @@ CASE_ROW(recording_names, a_recording_names_the_part_that_talked, no_fixture)
         std::ifstream in(f / "events.log", std::ios::binary);
         std::stringstream all;
         all << in.rdbuf();
-        std::string text = all.str(); /* CRLF on Windows */
+        std::string text = all.str();
         text.erase(std::remove(text.begin(), text.end(), '\r'), text.end());
         return text;
     };
@@ -602,7 +593,7 @@ void recorded(Bound& b, const char* name,
         std::ifstream in(fs::u8path(folder) / file, std::ios::binary);
         std::stringstream all;
         all << in.rdbuf();
-        std::string t = all.str(); /* CRLF on Windows */
+        std::string t = all.str();
         t.erase(std::remove(t.begin(), t.end(), '\r'), t.end());
         return t;
     };

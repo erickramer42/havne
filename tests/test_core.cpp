@@ -1,21 +1,15 @@
-// File/layer: tests/test_core.cpp | GTest, UNIT tier, headless CI job
-// Testing: UNIT: CoreTest (test_core)
-
 #include "case_rows.h"
-#include "new_counter.h"   /* tests: operator new counted per thread */
+#include "new_counter.h"
 
 #include "core_test_support.h"
 
 using namespace core_test;
 
-/* new_counter's count for the binary's other files, which can't include
- * the header that replaces operator new (test_recording_check.cpp) */
 unsigned long news_on_this_thread()
 {
     return new_counter::on_this_thread();
 }
 
-/* The same for new_counter::fail_new (test_export_frames.cpp and the other core tests that fail an allocation) */
 void fail_new_on_this_thread(unsigned long n)
 {
     new_counter::fail_new(n);
@@ -198,10 +192,6 @@ TEST(CoreTest, MockSessionInfoNamesTheBackend)
     }
 }
 
-/* Out of memory at each of create's allocations in turn, for a session
- * of one module, one that walks its PIDs and one of six modules: the call
- * answers OK or OUT_OF_MEMORY, throws nothing, and hands a session back
- * only with OK, every module in it */
 TEST(CoreTest, OutOfMemoryAnywhereInCreateIsAnsweredNotThrown)
 {
     const char* const six_modules =
@@ -257,8 +247,6 @@ TEST(CoreTest, OutOfMemoryAnywhereInCreateIsAnsweredNotThrown)
     }
 }
 
-/* The simulated ECU's diagnostics (ADR-0037) are the fakes' report,
- * read at create, before start, whatever the profile */
 TEST(CoreTest, MockReportsTheFakeEcusDiagnostics)
 {
     for (const char* uri :
@@ -279,8 +267,6 @@ TEST(CoreTest, MockReportsTheFakeEcusDiagnostics)
     }
 }
 
-/* Read again on the mock reads the list once more on the worker's next
- * tick: the generation moves past a second read, the report the same */
 TEST(CoreTest, MockReadAgainReadsTheSameReport)
 {
     ecuio_session_t* s = nullptr;
@@ -300,8 +286,6 @@ TEST(CoreTest, MockReadAgainReadsTheSameReport)
     ASSERT_EQ(d.generation, again);
     fake_diagnostics::expect_report(d);
 
-    /* Two more, one read: the worker takes what has come since it last
-     * looked */
     EXPECT_EQ(ecuio_session_read_diagnostics(s), ECUIO_OK);
     EXPECT_EQ(ecuio_session_read_diagnostics(s), ECUIO_OK);
     const uint32_t third = again + 1 + fake_diagnostics::kItems;
@@ -320,8 +304,6 @@ TEST(CoreTest, MockReadAgainReadsTheSameReport)
     ecuio_session_destroy(s);
 }
 
-/* ?diagnose=0 on the mock: the channel stays, its report empty and not
- * asked, Read again or not; a bad value is refused at create */
 TEST(CoreTest, MockDiagnoseOffReportsNone)
 {
     ecuio_session_t* s = nullptr;
@@ -347,7 +329,7 @@ CASE_ROW(mock_ecu, mock_ecu_clears_only_with_the_engine_stopped, no_fixture)
 {
     auto e = std::make_unique<ecuio_request_engine>();
     ecuio_engine_init(e.get(), 1);
-    e->rpm_module = 0; /* the mock ECU is the engine module */
+    e->rpm_module = 0;
     ecuio_engine_diagnose(e.get(), ecuio_obd2_signal_set());
     const ecuio_channel_diagnostics_t& d = e->chans[0].diag;
     ecuio_mock::DriveCycle car;
@@ -377,7 +359,7 @@ CASE_ROW(mock_ecu, mock_ecu_clears_a_moving_car_only_with_the_callers_word,
 {
     auto e = std::make_unique<ecuio_request_engine>();
     ecuio_engine_init(e.get(), 1);
-    e->rpm_module = 0; /* the mock ECU is the engine module */
+    e->rpm_module = 0;
     ecuio_engine_diagnose(e.get(), ecuio_obd2_signal_set());
     const ecuio_channel_diagnostics_t& d = e->chans[0].diag;
     ecuio_mock::DriveCycle car;
@@ -517,11 +499,8 @@ TEST(CoreTest, StatusStringValidValues) {
     EXPECT_STREQ(ecuio_status_string(ECUIO_ERR_RECORDING_FAILED),
                  "the recording couldn't be made or written");
     EXPECT_STREQ(ecuio_status_string(ECUIO_ERR_CANCELED), "canceled");
-    /* Both uses: a plugin a session decodes with, and the conditions a
-     * recording holds */
     EXPECT_STREQ(ecuio_status_string(ECUIO_ERR_IN_USE), "still in use");
 
-    /* Explicit cast required by MSVC for enum conversion */
     EXPECT_STRNE(ecuio_status_string(static_cast<ecuio_status_t>(999)), nullptr);
 }
 

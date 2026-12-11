@@ -58,7 +58,7 @@ def test_a_module_answers_its_own_dids_and_the_engine_ecu_refuses_them():
                 for r in oracle.ask(bytes([0x22, did >> 8, did & 0xFF]), to=tx):
                     if r.id == rx and r.data[:3] == bytes([0x62, did >> 8, did & 0xFF]):
                         expected[(rx, did)] = r.data[3:]
-    assert expected and all(rx == 0x7E9 for rx, _ in expected)   # the engine refuses 0x22
+    assert expected and all(rx == 0x7E9 for rx, _ in expected)
 
     with havne.Sim("mock://sim?values=canned&modules=2", interface=iface):
         rc, out, err = run_example("did_scan.py", f"socketcan://{iface}",

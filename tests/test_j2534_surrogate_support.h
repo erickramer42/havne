@@ -132,4 +132,4 @@ struct EnvArm {
 
 } // namespace
 
-#endif // _WIN32
+#endif

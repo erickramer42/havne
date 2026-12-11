@@ -68,7 +68,7 @@ TEST(J2534SurrogateTest, ClientAndChildLinesShareTheSessionLog)
         }
         pos = eol + 1;
     }
-    EXPECT_GE(lines, 4);   /* client spawn line + child startup stages */
+    EXPECT_GE(lines, 4);
 }
 
 TEST(J2534SurrogateTest, TheClientsLinesNeverReachTheHostsStderr)
@@ -177,9 +177,8 @@ TEST(J2534SurrogateTest, TheSurrogateIsTheOneItWasBuiltAndNamedFor)
                   ECUIO_OK);
         unsigned long channel = 0;
         EXPECT_EQ(ecuio_j2534_sur_connect_channel(h, 0, 0, &channel), ECUIO_OK);
-        EXPECT_EQ(ecuio_j2534_sur_close(h),
-                  ECUIO_OK); /* the child exits, so the copy can go */
+        EXPECT_EQ(ecuio_j2534_sur_close(h), ECUIO_OK);
     }
 }
 
-#endif // _WIN32
+#endif

@@ -22,7 +22,7 @@ struct ConsentCase {
     FakeHooks hooks;
     QTemporaryDir folder;
     QString profile;
-    QString print; // 64 hex digits
+    QString print;
     QStringList log;
 
     bool
@@ -129,4 +129,4 @@ inline QVariantList recordsOf(SessionBridge& bridge)
     return bridge.consent()->records();
 }
 
-#endif // _WIN32
+#endif

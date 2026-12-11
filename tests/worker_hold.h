@@ -62,4 +62,4 @@ struct WorkerHold {
     };
 };
 
-#endif /* ECUIO_TESTS_WORKER_HOLD_H */
+#endif

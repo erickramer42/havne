@@ -9,22 +9,22 @@
 #include <cstring>
 #include <mutex>
 
-#define FAKE_QUEUE_DEPTH 32   /* a read's indication cap and more */
+#define FAKE_QUEUE_DEPTH 32
 
 namespace fake_j2534 {
 struct FrameSlot {
     unsigned char data[ECUIO_PT_MSG_DATA_SIZE];
     unsigned long size;
     unsigned long timestamp_us;
-    unsigned long rx_status;   /* replayed verbatim into PASSTHRU_MSG.RxStatus */
-    long long arrives_us;      /* steady clock; reads skip it until then */
-    long long window_from_us;  /* a segmented reply's First Frame, 0 none */
-    bool reply;                /* an ECU's answer (enqueue_reply_locked) */
+    unsigned long rx_status;
+    long long arrives_us;
+    long long window_from_us;
+    bool reply;
 };
 
 inline std::mutex g_lock;
-inline std::condition_variable g_arrived;      /* a message was queued */
-inline FrameSlot g_queue[FAKE_QUEUE_DEPTH];    /* in arrival order */
+inline std::condition_variable g_arrived;
+inline FrameSlot g_queue[FAKE_QUEUE_DEPTH];
 inline unsigned long g_queue_len = 0;
 
 inline long long now_us()

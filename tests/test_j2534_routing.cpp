@@ -1,6 +1,3 @@
-// File/layer: tests/test_j2534_routing.cpp | GTest, HARNESS tier
-// Testing: HARNESS: J2534RoutingTest (test_j2534_routing); Cross-arch
-
 #include <gtest/gtest.h>
 
 #include "ecuio/j2534.h"
@@ -34,8 +31,6 @@ struct LenientFake {
     }
 };
 
-/* Shared device-struct builder: direct-path selectors never touch the
- * registry, so a hand-built device is the minimal, honest input. */
 void make_device(ecuio_j2534_device_t* dev, const char* dll_path)
 {
     *dev = ecuio_j2534_device_t{};
@@ -44,8 +39,6 @@ void make_device(ecuio_j2534_device_t* dev, const char* dll_path)
               "routing-test", _TRUNCATE);
 }
 
-/* Poll until a message arrives or the deadline passes. A single read
- * can come back empty, so don't rely on the first one. */
 bool read_until(ecuio_j2534_handle_t* h, unsigned long channel,
                 ecuio_pt_rx_t* out_msg, int timeout_ms)
 {
@@ -64,8 +57,6 @@ bool read_until(ecuio_j2534_handle_t* h, unsigned long channel,
 
 const unsigned char kPayload[8] = {0x02, 0x01, 0x00, 0, 0, 0, 0, 0};
 
-/* Flattened-SCONFIG helpers (host LE, memcpy: both participants are
- * x86/x64 and both sides unflatten via memcpy). */
 void put_pair(unsigned char* buf, uint32_t param, uint32_t value)
 {
     memcpy(buf + 0, &param, 4);
@@ -81,8 +72,6 @@ uint32_t get_u32(const unsigned char* buf)
 
 } // namespace
 
-/* ---- write/ioctl/filter through the loader helpers, the x64 surrogate
- * here, the x86 one below. ---- */
 TEST(J2534RoutingTest, X64WriteIoctlFilterRoundTrips)
 {
     LenientFake lenient;
@@ -96,7 +85,6 @@ TEST(J2534RoutingTest, X64WriteIoctlFilterRoundTrips)
     unsigned long channel = 0;
     ASSERT_EQ(ecuio_j2534_connect_channel(h, 500000, 0, &channel), ECUIO_OK);
 
-    /* WRITE through the loader seam. */
     const unsigned char req[3] = {0x01, 0x0C, 0x00};
     const unsigned char expect[3] = {0x41, 0x0C, 0x00};
     uint32_t num_written = 0;
@@ -110,7 +98,6 @@ TEST(J2534RoutingTest, X64WriteIoctlFilterRoundTrips)
     EXPECT_EQ(frame.data_size, 3);
     EXPECT_EQ(memcmp(frame.data, expect, 3), 0);
 
-    /* IOCTL: SET then GET a config pair through the flattened form. */
     constexpr uint32_t kParam = 0x11;
     constexpr uint32_t kValue = 0xCAFE;
     unsigned char in[8];
@@ -128,12 +115,10 @@ TEST(J2534RoutingTest, X64WriteIoctlFilterRoundTrips)
     EXPECT_EQ(get_u32(out), kParam);
     EXPECT_EQ(get_u32(out + 4), kValue);
 
-    /* Out-of-contract ioctl refused AT THE SEAM. */
     EXPECT_EQ(ecuio_j2534_ioctl(h, channel, 0x05,
                                 nullptr, 0, nullptr, 0, nullptr),
               ECUIO_ERR_NOT_IMPLEMENTED);
 
-    /* FILTER: start, stop, stop-twice strict-vendor refusal. */
     const unsigned char mask[4]   = {0x00, 0x00, 0x07, 0xFF};
     const unsigned char pattern[4] = {0x00, 0x00, 0x07, 0xE8};
     unsigned long filter_id = 0;
@@ -152,12 +137,6 @@ TEST(J2534RoutingTest, X64WriteIoctlFilterRoundTrips)
 
 TEST(J2534RoutingTest, X86FakeSelectsSurrogateBackendAndRoundTrips)
 {
-    /* True cross-arch case: Win32-tree fake DLL + surrogate exe via
-     * env overrides, driven from this (default-tree) x64 test binary.
-     * Skipped when the env isn't configured: CI runs the x64
-     * surrogate's; the dev machine runs the topology OBDX Pro needs.
-     * It also runs a WRITE->echo round trip over the routed surrogate
-     * (the OBDX topology doing request/response with zero hardware). */
     const char* dll = std::getenv("ECUIO_FAKE_DLL");
     if (dll == nullptr || dll[0] == '\0') {
         GTEST_SKIP() << "cross-arch routing: ECUIO_FAKE_DLL unset "
@@ -185,9 +164,7 @@ TEST(J2534RoutingTest, X86FakeSelectsSurrogateBackendAndRoundTrips)
     EXPECT_EQ(memcmp(frame.data, kPayload, 8), 0);
     EXPECT_EQ(frame.timestamp, 7000u);
 
-    /* WRITE through the loader seam routes to the surrogate with no
-     * caller change: backend parity in one assertion. */
-    const unsigned char req[3] = {0x01, 0x0D, 0x00};    /* Mode 01, PID 0D */
+    const unsigned char req[3] = {0x01, 0x0D, 0x00};
     const unsigned char expect[3] = {0x41, 0x0D, 0x00};
     uint32_t num_written = 0;
     ASSERT_EQ(ecuio_j2534_write_frame(h, channel, req, 3, 0, 1000,
@@ -198,7 +175,6 @@ TEST(J2534RoutingTest, X86FakeSelectsSurrogateBackendAndRoundTrips)
     EXPECT_EQ(frame.data_size, 3);
     EXPECT_EQ(memcmp(frame.data, expect, 3), 0);
 
-    /* And the filter pair over the surrogate too. */
     const unsigned char mask[4]   = {0x00, 0x00, 0x07, 0xFF};
     const unsigned char pattern[4] = {0x00, 0x00, 0x07, 0xE8};
     unsigned long filter_id = 0;
@@ -212,10 +188,6 @@ TEST(J2534RoutingTest, X86FakeSelectsSurrogateBackendAndRoundTrips)
     EXPECT_EQ(ecuio_j2534_disconnect_channel(h, channel), ECUIO_OK);
     EXPECT_EQ(ecuio_j2534_close(h), ECUIO_OK);
 
-    /* SESSION-level smoke: the full session lifecycle over the routed
-     * surrogate. (Frame-level session
-     * verification stays loader-side: no session API reaches the
-     * inject hook.) */
     char uri[600];
     snprintf(uri, sizeof(uri), "j2534://%s?baud=500000&profile=raw", dll);
     ecuio_session_t* session = nullptr;
@@ -225,4 +197,4 @@ TEST(J2534RoutingTest, X86FakeSelectsSurrogateBackendAndRoundTrips)
     ecuio_session_destroy(session);
 }
 
-#endif /* _WIN32 */
+#endif

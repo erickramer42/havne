@@ -6,7 +6,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-sys.dont_write_bytecode = True  # no __pycache__ beside the tests
+sys.dont_write_bytecode = True
 import golden  # noqa: E402
 from cli_kit import gave_up, the_folder  # noqa: E402
 import recording_compare  # noqa: E402

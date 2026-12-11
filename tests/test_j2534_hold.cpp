@@ -215,7 +215,7 @@ TEST(J2534HoldTest, APendingReplyHoldsNoOneAndTheOthersKeepTheirSession)
     ASSERT_TRUE(ecuio_engine_session(&b.e, ECUIO_SESSION_EXTENDED,
                                      ECUIO_ENGINE_KEEPALIVE_US));
     ASSERT_NO_FATAL_FAILURE(add_row(b.e, 1, {0x22, 0x1E, 0x80}));
-    ASSERT_TRUE(ecuio_engine_scan_add(&b.e, 0, 0xF190)); /* segmented */
+    ASSERT_TRUE(ecuio_engine_scan_add(&b.e, 0, 0xF190));
     b.reply_of = [](uint32_t, const ecuio_request& q) {
         switch (q.bytes[0]) {
         case 0x10:
@@ -226,7 +226,7 @@ TEST(J2534HoldTest, APendingReplyHoldsNoOneAndTheOthersKeepTheirSession)
             break;
         }
         if (q.bytes[1] == 0xF1) {
-            return Bytes{0x7F, 0x22, 0x78}; /* its answer never comes */
+            return Bytes{0x7F, 0x22, 0x78};
         }
         return Bytes{0x62, q.bytes[1], q.bytes[2], 0x12, 0x34};
     };
@@ -329,7 +329,7 @@ TEST(J2534HoldTest, HeldAndChosenChannelsWaitOnTheOthersReply)
               ECUIO_ENGINE_WAIT_US - now)
         << "chosen";
     hold.chosen[1] = ECUIO_ENGINE_NONE;
-    hold.held = 3; /* nothing else left: the whole figure */
+    hold.held = 3;
     EXPECT_EQ(j2534_hold_next_event_us(hold, &e, now), 0);
     hold.held = 2;
     hold.on = false;

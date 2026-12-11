@@ -46,8 +46,8 @@ struct Bus {
         int64_t at;
         Bytes bytes;
         size_t exchange;
-        int64_t from;    /* a segmented reply's first frame, or -1 */
-        int64_t bus_end; /* its last frame */
+        int64_t from;
+        int64_t bus_end;
     };
     std::vector<Due> due;
 
@@ -209,4 +209,4 @@ inline void two_modules(Bus& b, uint32_t chans = 2, uint32_t seg = 0)
 
 } // namespace j2534_hold_test
 
-#endif /* ECUIO_TESTS_J2534_HOLD_SUPPORT_H */
+#endif

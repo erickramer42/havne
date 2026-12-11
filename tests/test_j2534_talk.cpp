@@ -346,4 +346,4 @@ TEST_F(J2534TalkTest, AWriteTheAdapterRefusesSettlesItUnsentAndItIsNotSentAgain)
         << "a talk is never sent twice, nor once late";
 }
 
-#endif /* _WIN32 */
+#endif

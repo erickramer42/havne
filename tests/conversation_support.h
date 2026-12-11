@@ -319,4 +319,4 @@ inline size_t heard(const Bench& b, const Bytes& q)
 }
 } // namespace conversation_run
 
-#endif /* ECUIO_TESTS_CONVERSATION_SUPPORT_H */
+#endif

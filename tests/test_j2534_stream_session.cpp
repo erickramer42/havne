@@ -179,4 +179,4 @@ TEST_F(J2534AdoptionTest, DiagnosticsReadTheFakeEcusReport)
 
 } // namespace
 
-#endif // _WIN32
+#endif

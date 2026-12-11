@@ -1,14 +1,9 @@
-// File/layer: tests/test_recording_view_passes.cpp | GTest + QtCore, app-layer tests
-// Testing: BRIDGE: RecordingViewTest (test_bridge)
-
 #include "test_recording_view_support.h"
 
 namespace {
 
-// The column means answers that arrive, with their request numbers, and
-// whether a statistics answer came, for the replacement cases
 struct MeansWatch {
-    QObject context; // its connections end with it
+    QObject context;
     QList<int> requests;
     std::vector<QList<double>> got;
     bool statsDone = false;
@@ -37,9 +32,6 @@ TEST(RecordingViewTest, ANewerMeansAskReplacesAPassThatGaveWay)
     ScratchDir dir;
     const QString folder = denseRecording(dir, 120, 100);
     ASSERT_FALSE(folder.isEmpty());
-    // A newer means ask that arrives while the older pass has given way to a
-    // statistics ask, before it resumes, ends it at its next column: only the
-    // newer ask is answered, over its own range
     {
         RecordingView v;
         v.open(folder);
@@ -49,8 +41,6 @@ TEST(RecordingViewTest, ANewerMeansAskReplacesAPassThatGaveWay)
         const std::vector<QList<double>> alone =
             askedMeans(v, ids, 1.0e6, 2.0e6, 50);
         MeansWatch w(v);
-        // Held in the turn that takes the pass and again in the one that takes
-        // the statistics it gave way to: the newer ask lands in the second hold
         const int hold = 200;
         v.setAsksHoldForTesting(hold);
         ASSERT_GT(v.columnMeans(ids, 0, 6.0e6, 65536), 0);
@@ -74,9 +64,6 @@ TEST(RecordingViewTest, ANewerMeansAskReplacesAPassThatGaveWay)
             << "the older pass read on to its end";
         EXPECT_EQ(v.readsStoppedForTesting(), 0) << "no close ended it";
     }
-    // A newer means ask that arrives while the task waits to take the
-    // statistics ask a pass gave way to replaces the pass in that take: the
-    // older pass never resumes, and only the newer ask is answered
     {
         RecordingView v;
         v.open(folder);
@@ -92,7 +79,6 @@ TEST(RecordingViewTest, ANewerMeansAskReplacesAPassThatGaveWay)
         ASSERT_TRUE(waitFor([&] { return v.asksHeldForTesting() > 0; }));
         v.setAsksHoldForTesting(0);
         ASSERT_GT(v.stats(ids, 2.9e6, 3.1e6), 0);
-        // The pass has given way, and the task waits before its next take
         ASSERT_TRUE(waitFor([&] { return v.meansYieldsForTesting() > 0; }));
         const int stopped = v.meansStoppedForTesting();
         const int newer = v.columnMeans(ids, 1.0e6, 2.0e6, 50);
@@ -110,9 +96,6 @@ TEST(RecordingViewTest, ANewerMeansAskReplacesAPassThatGaveWay)
             << "the replaced pass went uncounted";
         EXPECT_EQ(v.readsStoppedForTesting(), 0) << "no close ended it";
     }
-    // A close that lands while a means pass that gave way is in hand,
-    // before it resumes, ends it there: no answer comes, and the open's
-    // stop counts it
     {
         RecordingView v;
         v.open(folder);
@@ -131,7 +114,6 @@ TEST(RecordingViewTest, ANewerMeansAskReplacesAPassThatGaveWay)
         ASSERT_TRUE(waitFor([&] { return v.asksHeldForTesting() > 0; }));
         v.setAsksHoldForTesting(0);
         ASSERT_GT(v.stats(ids, 2.9e6, 3.1e6), 0);
-        // The pass has given way, and the task waits before its next take
         ASSERT_TRUE(waitFor([&] { return v.meansYieldsForTesting() > 0; }));
         EXPECT_EQ(v.readsStoppedForTesting(), 0) << "nothing stopped yet";
         v.close();
@@ -152,8 +134,6 @@ TEST(RecordingViewTest, ANewerStretchesAskStalesTheOlderPassOrLeavesItAlone)
     ScratchDir dir;
     const QString folder = denseRecording(dir, 120, 100);
     ASSERT_FALSE(folder.isEmpty());
-    // A newer stretches ask ends an older pass under way at its next second:
-    // it has no answer and doesn't keep the pool busy for a whole pass
     {
         RecordingView v;
         v.open(folder);
@@ -166,8 +146,6 @@ TEST(RecordingViewTest, ANewerStretchesAskStalesTheOlderPassOrLeavesItAlone)
                              requests << request;
                              counts << list.size();
                          });
-        // Held at the start, so the first pass meets the second ask before it
-        // reads
         v.setStretchesHoldForTesting(200);
         const int older = v.stretches(true, false);
         const int newer = v.stretches(true, false);
@@ -180,8 +158,6 @@ TEST(RecordingViewTest, ANewerStretchesAskStalesTheOlderPassOrLeavesItAlone)
         EXPECT_EQ(requests[0], newer);
         EXPECT_GE(counts[0], 20);
     }
-    // A stretches ask whose pass can't start leaves the pass under way alone:
-    // it reads on and is answered
     {
         RecordingView v;
         v.open(folder);
@@ -209,9 +185,6 @@ TEST(RecordingViewTest, ANewerStretchesAskStalesTheOlderPassOrLeavesItAlone)
     }
 }
 
-// A CSV import holds values alone, and Save report stays offered on it:
-// core's report takes a folder with no frames.csv, which has no ECU and
-// says so, so the save ends and succeeds rather than failing on frames
 TEST(RecordingViewTest, AnImportedCsvsReportEndsWithNoEcu)
 {
     ScratchDir dir;
@@ -237,8 +210,6 @@ TEST(RecordingViewTest, AnImportedCsvsReportEndsWithNoEcu)
               "Health report saved: 0 ECUs, 0 trouble codes, 0 key values (0 "
               "identification items left out)");
 
-    // The report says why it has no ECU, in the viewer's words, and is
-    // the whole import's: its raw profile ranks nothing, so no key values
     QFile f(url.toLocalFile());
     ASSERT_TRUE(f.open(QIODevice::ReadOnly));
     const QJsonObject doc = QJsonDocument::fromJson(f.readAll()).object();

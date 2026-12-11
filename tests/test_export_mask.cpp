@@ -1,15 +1,3 @@
-// File/layer: tests/test_export_mask.cpp | test_core, Qt-free, C++17
-// Testing: UNIT: CsvExportTest, FolderExportTest (test_core)
-//
-// A VIN-shaped token in text a user wrote (a signal's name, a marker's
-// label, a set's or a condition file's name) is masked by a scrubbed CSV
-// and a folder copy, counted, and never fails the export: in every row, over
-// several write chunks, in the wide CSV's head; the folder copy's JSON files
-// masked as its CSVs are, their hashes in events.log the copy's own, a note
-// beside them, and the copy opens. The recording's own VIN in a name, and an
-// identification value a mask would make, still fail it; a raw export masks
-// nothing. The VINs are made up.
-
 #include "case_rows.h"
 #include "test_export_support.h"
 

@@ -154,7 +154,7 @@ def test_a_sessions_report_has_no_key_values_until_a_stream_has_read_some(tmp_pa
         text = s.health_report(tmp_path / "some.txt", "text", utc_us=1)
         assert text.values == some.values
     with replayed() as s:
-        s.start()   # no values stream at all
+        s.start()
         assert s.health_report(tmp_path / "nostream.json", "json", utc_us=1).values == 0
 
 def test_values_replace_the_held_ones(tmp_path):

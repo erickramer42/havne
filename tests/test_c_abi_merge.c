@@ -1,12 +1,3 @@
-/* File/layer: tests/test_c_abi_merge.c | strict C compilation of signals.h
- * Testing: UNIT: c_abi_merge, and c_abi_merge_shared against the shared
- *          core: the structs and calls of a set made of several files
- *          (ADR-0065) parse as C, keep their sizes on both
- *          pointer widths and link unmangled.
- *
- * A translation unit of its own beside test_c_abi.c, which is held to
- * its length (scripts/filelength-baseline.txt). */
-
 #include "ecuio/signals.h"
 #include "ecuio/core.h"
 
@@ -14,7 +5,6 @@
 #include <stdio.h>
 #include <string.h>
 
-/* Negative-array-size idiom, as test_c_abi.c's: valid in every C standard */
 typedef char abi_module_size_check[(sizeof(ecuio_signal_module_t) == 136) ? 1 : -1];
 typedef char abi_module_rx_check[(offsetof(ecuio_signal_module_t, rx_id) == 8) ? 1 : -1];
 typedef char abi_module_part_check[(offsetof(ecuio_signal_module_t, part) == 16) ? 1 : -1];
@@ -57,13 +47,11 @@ static const char kNamed[] =
     "\"signals\":[{\"key\":\"a\",\"name\":\"A\",\"read\":{\"service\":\"22\","
     "\"number\":\"D100\"},\"field\":{\"byte\":0}}]}";
 
-/* One computed signal over a key another file provides */
 static const char kNeeding[] =
     "{\"havne_signals\":3,\"name\":\"N\",\"source\":{\"name\":\"n\"},"
     "\"needs\":[\"oil_t\"],\"signals\":[{\"key\":\"margin\",\"name\":"
     "\"Margin\",\"kind\":\"computed\",\"expr\":\"130 - oil_t\"}]}";
 
-/* A merged set of one plugin's part: b took the place of a */
 static const char kMerged[] =
     "{\"havne_signals\":3,\"name\":\"M\",\"source\":{\"name\":\"m\"},"
     "\"parts\":[{\"profile\":\"plugin.p.base\",\"name\":\"P\",\"format\":2,"
@@ -136,7 +124,6 @@ typedef char
 typedef char abi_options_reserved_check
     [(offsetof(ecuio_merge_options_t, reserved) == 8) ? 1 : -1];
 
-/* Another file's signal at kNamed's address */
 static const char kLater[] =
     "{\"havne_signals\":3,\"name\":\"L\",\"source\":{\"name\":\"l\"},"
     "\"ecus\":[{\"id\":\"trans\",\"rx\":\"7E9\"}],"
@@ -189,7 +176,6 @@ static int merge_from_c(void)
     }
     ecuio_signal_file_free(merged);
     merged = NULL;
-    /* obd2's modules alone, with no part: one channel and no signal */
     options.flags = ECUIO_MERGE_BASE_MODULES;
     if (!failed &&
         (ecuio_signal_file_merge(NULL, 0, &options, &merged) != ECUIO_OK ||

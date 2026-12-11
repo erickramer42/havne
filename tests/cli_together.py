@@ -5,7 +5,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-sys.dont_write_bytecode = True  # no __pycache__ beside the tests
+sys.dont_write_bytecode = True
 from cli_kit import Emulator, of_type, run  # noqa: E402
 
 OBD2_RPM = "7E8:410C:2.0:16"

@@ -38,7 +38,7 @@ def test_a_bus_with_no_ecu_fails_the_run():
 def test_an_ecu_that_goes_away_stops_the_run_at_once():
     iface = need_vcan()
     sim = havne.Sim("mock://sim?values=canned", interface=iface)
-    timer = threading.Timer(2.0, sim.close)        # mid-run: 200 cases take about 8 s
+    timer = threading.Timer(2.0, sim.close)
     timer.start()
     try:
         started = time.monotonic()
@@ -51,11 +51,11 @@ def test_an_ecu_that_goes_away_stops_the_run_at_once():
     assert rc == 1
     assert "isotp_fuzz: the ECU stopped answering (3 probes in a row)" in out, out
     assert "200 cases" not in out, out
-    assert took < 40, took                         # 200 dead probes would take 300 s and more
+    assert took < 40, took
 
 def test_a_second_ecu_on_the_bus_stops_the_run_with_words():
     iface = need_vcan()
-    with havne.Sim("mock://sim?values=canned", interface=iface):   # an ECU already there
+    with havne.Sim("mock://sim?values=canned", interface=iface):
         rc, out, _ = run_example("isotp_fuzz.py", "--interface", iface, "--cases", "200")
     assert rc == 1
     assert "another ECU answers on the bus, so the sim went silent" in out, out

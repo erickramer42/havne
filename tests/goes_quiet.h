@@ -27,4 +27,4 @@ inline bool goes_quiet(Count count, int64_t quiet_ms, int64_t limit_ms)
     return false;
 }
 
-#endif /* ECUIO_TESTS_GOES_QUIET_H */
+#endif

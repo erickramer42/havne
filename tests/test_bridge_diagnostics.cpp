@@ -488,7 +488,7 @@ TEST(BridgeTest, DiagnosticsFollowTheSessionJudgeTheInspectionAndDescribeACode)
         bridge.setUnitSystem(ECUIO_UNITS_METRIC);
         LogTap log(bridge);
         EXPECT_TRUE(bridge.diagnostics().isEmpty());
-        bridge.readDiagnostics(); // no session: nothing happens
+        bridge.readDiagnostics();
         ASSERT_TRUE(
             bridge.connectSession(QStringLiteral("mock://demo")).isEmpty());
         ASSERT_TRUE(

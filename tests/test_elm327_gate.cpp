@@ -2,7 +2,7 @@
 #include "test_elm327_support.h"
 
 #include "plugin_conversation_support.h"
-#include "wasm_sandbox.h" /* core/src: runtime_allocations */
+#include "wasm_sandbox.h"
 
 #include <ecuio/plugin.h>
 

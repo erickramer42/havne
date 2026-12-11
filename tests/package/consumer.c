@@ -1,13 +1,3 @@
-/* File/layer: tests/package/consumer.c | an outside program, strict C
- * Testing: HARNESS: tests/package_check.sh builds it against an
- *          installed core package (ADR-0035): through find_package and
- *          pkg-config from the deb, and from the unpacked tarball. It runs
- *          a mock session and exits 0 once frames arrive.
- *
- * Only the installed headers: if one of them includes a header the
- * package leaves out, or the archive needs a library its CMake package
- * or pkg-config file doesn't name, this fails to build or link. */
-
 #include <ecuio/core.h>
 #include <ecuio/version.h>
 

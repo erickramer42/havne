@@ -8,7 +8,7 @@ import sys
 import tempfile
 import threading
 
-sys.dont_write_bytecode = True  # no __pycache__ beside the tests
+sys.dont_write_bytecode = True
 from cli_kit import Emulator, fingerprint_of, give_consent, of_type, rows_of, run_modes, run_text as run  # noqa: E402
 
 

@@ -34,4 +34,4 @@ inline unsigned long open_handles()
 #endif
 }
 
-#endif /* ECUIO_TESTS_OPEN_HANDLES_H */
+#endif

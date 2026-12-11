@@ -7,7 +7,7 @@
 
 #include "plugin_conversation_support.h"
 #include "bridge_support.h"
-#include "wasm_sandbox.h" /* core/src: runtime_allocations */
+#include "wasm_sandbox.h"
 
 TEST(BridgeTest, AConversationPluginImportedAndConnectedStartsNoRuntime)
 {

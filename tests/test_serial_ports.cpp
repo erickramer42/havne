@@ -6,8 +6,8 @@
 #include <vector>
 
 #include "ecuio/serial.h"
-#include "elm327_port.h"  /* core/src: the names elm327:// takes */
-#include "serial_ports.h" /* core/src */
+#include "elm327_port.h"
+#include "serial_ports.h"
 
 namespace {
 ecuio_serial_port_t port(const char* name, const char* device)

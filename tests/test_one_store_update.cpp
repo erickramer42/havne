@@ -1,13 +1,5 @@
-// File/layer: tests/test_one_store_update.cpp | GTest + QtCore, app-layer tests
-// Testing: BRIDGE: BridgeTest (test_bridge)
-
 #include "test_one_store_support.h"
 
-/* A plugin exported on one device, imported and marked Mine on another,
- * updates in place from its next export, the index's facts kept and a
- * pick of a variant the new version lacks shown as missing. The same
- * bytes change nothing; the same lineage at the same or a lower version
- * and a package that only reuses the id are refused, nothing changed */
 TEST(BridgeTest, OneStoreAPluginOfTheUsersOwnUpdatesOnlyFromItsLaterVersion)
 {
     SettingsDir desktop;
@@ -50,7 +42,6 @@ TEST(BridgeTest, OneStoreAPluginOfTheUsersOwnUpdatesOnlyFromItsLaterVersion)
         ASSERT_TRUE(ok(b.markPluginMine(str(r, "sha256"))));
     }
     {
-        // A fact the phone holds of it, to be kept through the update
         QJsonObject index =
             QJsonDocument::fromJson(readBytes(indexPath())).object();
         QJsonObject plugins = index.value(QStringLiteral("plugins")).toObject();
@@ -167,13 +158,11 @@ TEST(BridgeTest, OneStoreAPluginOfTheUsersOwnUpdatesOnlyFromItsLaterVersion)
     EXPECT_EQ(words(r), reused);
     unchanged("another lineage");
 
-    // The later version it is, once more to be sure nothing above stuck
     r = read("higher.json", higher);
     ASSERT_TRUE(ok(r)) << words(r);
     EXPECT_EQ(str(r, "updated").toStdString(), "1.3.0");
     EXPECT_EQ(str(r, "version").toStdString(), "9.0.0");
 
-    // Versions compare as numbers: 10 is later than 9
     QByteArray ten = v130;
     ten.replace("\"version\": \"1.3.0\"", "\"version\": \"10.0.0\"");
     r = read("ten.json", ten);
@@ -181,8 +170,6 @@ TEST(BridgeTest, OneStoreAPluginOfTheUsersOwnUpdatesOnlyFromItsLaterVersion)
     EXPECT_EQ(str(r, "updated").toStdString(), "9.0.0");
     EXPECT_EQ(str(r, "version").toStdString(), "10.0.0");
 
-    // Where the plugin isn't the user's own, a package of its id takes
-    // its place whatever its version
     SettingsDir other;
     SessionBridge c;
     ASSERT_TRUE(ok(c.readImport(secondUrl)));
@@ -193,10 +180,6 @@ TEST(BridgeTest, OneStoreAPluginOfTheUsersOwnUpdatesOnlyFromItsLaterVersion)
     EXPECT_EQ(str(r, "version").toStdString(), "1.1.0");
 }
 
-/* Export plugin writes the store's copy byte for byte, for anyone
- * else's plugin and for the user's own; a plugin made for a vehicle
- * with a VIN holds no VIN, no hash of it, no match, no variant named by
- * its year and nothing of the store's index */
 TEST(BridgeTest, OneStoreAnExportIsTheStoresCopyAndHoldsNothingOfTheDevice)
 {
     SettingsDir dir;
@@ -219,7 +202,6 @@ TEST(BridgeTest, OneStoreAnExportIsTheStoresCopyAndHoldsNothingOfTheDevice)
                            .arg(example.size())))
         << b.lines();
 
-    // The user's own, from an OBDb set at the year a VIN decodes to
     const QString vin = QStringLiteral("ZZZFAKE11M0000001");
     const int year = b.bridge.vinModelYear(vin);
     ASSERT_EQ(year, 2021);
@@ -227,7 +209,6 @@ TEST(BridgeTest, OneStoreAnExportIsTheStoresCopyAndHoldsNothingOfTheDevice)
                  QStringLiteral("v7"), false);
     ASSERT_TRUE(ok(r)) << words(r);
     const QString own = str(r, "sha256");
-    // The VIN's matches, worked out as the vehicle's list does
     EXPECT_FALSE(
         b.bridge.offeredVariants(QStringLiteral("v7"), vin, {}).isEmpty());
     const QUrl ownUrl = QUrl::fromLocalFile(
@@ -261,8 +242,6 @@ TEST(BridgeTest, OneStoreAnExportIsTheStoresCopyAndHoldsNothingOfTheDevice)
     EXPECT_FALSE(factsOf(QStringLiteral("daily-driver-obdb")).isEmpty())
         << "the facts are in the index, where they stay";
 
-    // Refusals: no such plugin, a copy changed since, a file that can't
-    // be written; none writes a file or names a path
     const QString nowhere = out.path() + QStringLiteral("/none.json");
     r = b.bridge.exportPlugin(QString(64, QLatin1Char('0')),
                               QUrl::fromLocalFile(nowhere));
@@ -346,7 +325,6 @@ TEST(BridgeTest, OneStoreAVehiclesPicksKeepTheirOrderAndNameTheirFiles)
         EXPECT_EQ(list(p, "picks").size(), PluginStore::MaxPicks);
         EXPECT_EQ(list(p, "picks").last(), plain);
 
-        // The row: only the first obd2 pick stands in, and only on an adapter
         const QStringList shown = {plain, second, first,
                                    QStringLiteral("plugin.gone.base")};
         QVariantList row = b.bridge.pickRow(shown, true);
@@ -378,7 +356,6 @@ TEST(BridgeTest, OneStoreAVehiclesPicksKeepTheirOrderAndNameTheirFiles)
             (QStringList{QStringLiteral("true"), QStringLiteral("false")}))
             << "the order picked decides";
 
-        // The vehicle's list
         const QVariantMap obdb =
             keepObdb(b.bridge, 2019, QStringLiteral("Daily driver OBDb"),
                      QStringLiteral("v1"), true);
@@ -414,7 +391,6 @@ TEST(BridgeTest, OneStoreAVehiclesPicksKeepTheirOrderAndNameTheirFiles)
         EXPECT_EQ(column(offered, "name").value(1).toStdString(),
                   "Example: the simulated car");
 
-        // The VIN's matches join the imported one, each group by name
         offered = b.bridge.offeredVariants(
             QStringLiteral("v2"), QStringLiteral("ZZZFAKE11M0000001"), {});
         EXPECT_EQ(column(offered, "profile"),
@@ -431,7 +407,6 @@ TEST(BridgeTest, OneStoreAVehiclesPicksKeepTheirOrderAndNameTheirFiles)
             (QStringList{QStringLiteral("true"), QStringLiteral("true"),
                          QStringLiteral("true"), QStringLiteral("false")}));
 
-        // No vehicle: nothing is its own
         offered = b.bridge.offeredVariants(QString(), QString(), {});
         EXPECT_EQ(column(offered, "profile"), byName);
         EXPECT_FALSE(

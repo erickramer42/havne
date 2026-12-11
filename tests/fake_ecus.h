@@ -3,10 +3,10 @@
 #define ECUIO_TESTS_FAKE_ECUS_H
 
 #include "fake_ecu.h"
-#include "sim_flash.h"    /* core/src: the simulated ECU's, shared */
-#include "sim_kernel.h"   /* core/src: the simulated ECU's, shared */
-#include "sim_memory.h"   /* core/src: the simulated ECU's, shared */
-#include "sim_security.h" /* core/src: the simulated ECU's, shared */
+#include "sim_flash.h"
+#include "sim_kernel.h"
+#include "sim_memory.h"
+#include "sim_security.h"
 
 #include <atomic>
 #include <chrono>
@@ -549,4 +549,4 @@ inline bool answer_for(uint32_t rx, const unsigned char* req, size_t req_len,
 }
 } // namespace fake_ecu
 
-#endif /* ECUIO_TESTS_FAKE_ECUS_H */
+#endif

@@ -61,11 +61,11 @@ def test_the_surrogates_come_from_the_library_s_folder_unless_the_caller_names_t
     callers = str(tmp_path / "elsewhere" / x86_name)
     monkeypatch.setenv(x86, callers)
     monkeypatch.delenv(x64, raising=False)
-    _lib.set_surrogates(str(tmp_path / "empty"))      # no surrogates there: nothing set
+    _lib.set_surrogates(str(tmp_path / "empty"))
     assert x64 not in os.environ
     _lib.set_surrogates(str(tmp_path))
-    assert os.environ[x86] == callers                  # the caller's stays
+    assert os.environ[x86] == callers
     if sys.platform == "win32":
         assert os.environ[x64] == str(tmp_path / x64_name)
     else:
-        assert x64 not in os.environ                   # the surrogates are Windows'
+        assert x64 not in os.environ

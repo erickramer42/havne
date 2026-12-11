@@ -117,7 +117,7 @@ TEST(BridgeTest, ARowSaysWhenItIsUntickedUnaskedOrHidden)
         car.flags = ECUIO_SUPPORT_PROBED;
         car.rx_id = 0x7E8;
         car.generation = 1;
-        car.ranges = 0x1; /* 0x01-0x20 */
+        car.ranges = 0x1;
         std::memset(car.pid_bitmap, 0xFF, 4);
         car.pid_bitmap[(0x05 - 1) / 8] &=
             static_cast<uint8_t>(~(0x80u >> ((0x05 - 1) % 8)));
@@ -321,7 +321,7 @@ TEST(BridgeTest, LiveListFollowsAFilterOfWordsPlottedRowsAndGroups)
 
         live.filter()->setPlottedOnly(true);
         EXPECT_EQ(live.rowCount(), rows) << "the mock plots every row";
-        model.toggleSubscribed(0); /* RPM */
+        model.toggleSubscribed(0);
         EXPECT_EQ(live.rowCount(), rows - 1);
         EXPECT_FALSE(names().contains(QStringLiteral("RPM")));
         EXPECT_EQ(live.shownCount(), rows) << "the count before the filter";

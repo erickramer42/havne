@@ -1,9 +1,5 @@
-// File/layer: tests/test_recording_view_stats.cpp | GTest + QtCore, app-layer tests
-// Testing: BRIDGE: RecordingViewTest (test_bridge)
-
 #include "test_recording_view_support.h"
 
-// The answer to one statistics ask, waited for on the GUI thread
 QVariantList askedStats(RecordingView& v, const QVariantList& ids, double t0,
                         double t1)
 {
@@ -32,7 +28,6 @@ double askedStep(RecordingView& v, int signal, double t, bool forward)
     return got;
 }
 
-// A span's mean as a statistics ask gives it: [t0, t1) in ms
 double meanOver(RecordingView& v, int signal, double t0, double t1)
 {
     const QVariantList got = askedStats(v, {signal}, t0, t1 - 0.001);
@@ -90,7 +85,6 @@ TEST(RecordingViewTest, AStatsOrStepAskReadsTheSpanOrTheNextSample)
         const QVariantMap rpm = signalNamed(v, "RPM");
         const int i = rpm.value(QStringLiteral("index")).toInt();
         const double last = rpm.value(QStringLiteral("lastMs")).toDouble();
-        // RPM is sampled every 100 ms from 100 ms
         EXPECT_EQ(askedStep(v, i, 1150, true), 1200.0);
         EXPECT_EQ(askedStep(v, i, 1150, false), 1100.0);
         EXPECT_EQ(askedStep(v, i, 1200, true), 1300.0) << "strictly after";
@@ -190,7 +184,6 @@ TEST(RecordingViewTest, ALaterAskReplacesAnEarlierOneAndACloseDropsIt)
         EXPECT_EQ(answered.size(), 1u) << "an earlier ask was answered too";
         EXPECT_EQ(askedStats(v, {rpm}, 1000, 3000).size(), 1);
 
-        // No events run in the wait, so the answer before is posted and waiting
         answered.clear();
         ASSERT_GT(v.columnMeans({rpm}, 0, 30000, 500), 0);
         QThread::msleep(300);
@@ -238,7 +231,6 @@ TEST(RecordingViewTest, ALaterAskReplacesAnEarlierOneAndACloseDropsIt)
         QObject::connect(
             &v, &RecordingView::stepReady,
             [&](int request, double) { stepsAnswered.push_back(request); });
-        // No events run in the wait: the first answers are posted, waiting
         ASSERT_GT(v.stats({rpm}, 0, 1000), 0);
         ASSERT_GT(v.step(rpm, 100, true), 0);
         QThread::msleep(300);
@@ -270,7 +262,7 @@ TEST(RecordingViewTest, ALaterAskReplacesAnEarlierOneAndACloseDropsIt)
                                          [&](int, double) { ++stepAnswers; });
         ASSERT_GT(v.stats({rpm}, 0, 30000), 0);
         ASSERT_GT(v.step(rpm, 100, true), 0);
-        QThread::msleep(300); // answered and posted: no events run in the wait
+        QThread::msleep(300);
         v.close();
         EXPECT_EQ(v.stats({rpm}, 0, 30000), 0) << "closed";
         EXPECT_EQ(v.step(rpm, 100, true), 0) << "closed";

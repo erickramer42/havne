@@ -85,7 +85,7 @@ TEST_F(J2534HealthTest, WriteFailureLatchesRequestFailedAndClears)
 {
     ASSERT_NO_FATAL_FAILURE(start_session(""));
 
-    ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_WRITE_STATUS", "7"));   /* reads clean */
+    ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_WRITE_STATUS", "7"));
 
     int32_t le = 0;
     uint32_t ec = 0;
@@ -174,4 +174,4 @@ TEST_F(J2534HealthTest, BackoffRestartsWhenHardReadsResume)
 
 } // namespace
 
-#endif // _WIN32
+#endif

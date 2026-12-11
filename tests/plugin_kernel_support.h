@@ -104,4 +104,4 @@ inline Made made(const Kernel& k)
 }
 } // namespace kernel_test
 
-#endif /* ECUIO_TESTS_PLUGIN_KERNEL_SUPPORT_H */
+#endif

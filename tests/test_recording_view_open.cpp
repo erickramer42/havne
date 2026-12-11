@@ -1,6 +1,3 @@
-// File/layer: tests/test_recording_view_open.cpp | GTest + QtCore, app-layer tests
-// Testing: BRIDGE: RecordingViewTest (test_bridge)
-
 #include "test_recording_view_support.h"
 
 TEST(RecordingViewTest, AnOpenReportsProgressAndALaterOpenOrACloseDropsIt)
@@ -19,7 +16,6 @@ TEST(RecordingViewTest, AnOpenReportsProgressAndALaterOpenOrACloseDropsIt)
     {
         ScratchDir dir;
         {
-            // About 30 MB of rows: the reader reports every 4 MiB
             QFile f(dir.filePath(QStringLiteral("signals.csv")));
             ASSERT_TRUE(f.open(QIODevice::WriteOnly));
             f.write("host_us,signal,value,unit\n");
@@ -55,8 +51,6 @@ TEST(RecordingViewTest, AnOpenReportsProgressAndALaterOpenOrACloseDropsIt)
     }
 }
 
-// ---- The values from the frames (ADR-0049) ----
-
 namespace {
 
 inline QString replayFixtures()
@@ -71,7 +65,6 @@ void writeFile(const QString& path, const QByteArray& bytes)
     f.write(bytes);
 }
 
-// A signal file of one DID on 0x7E8, its profile user.frames-view
 const QByteArray kOneDid = R"({
   "havne_signals": 1,
   "name": "Frames view",
@@ -84,7 +77,6 @@ const QByteArray kOneDid = R"({
   ]
 })";
 
-// Three of that DID's replies as a listener saw them, Single Frames
 const QByteArray kOneDidFrames = "host_us,timestamp_us,id,flags,data\n"
                                  "100000,100000,0x7E8,0x0,04 62 11 11 07\n"
                                  "200000,200000,0x7E8,0x0,04 62 11 11 08\n"
@@ -188,12 +180,6 @@ TEST(RecordingViewTest, FramesDecodeThroughAProfileOrFailAtOnce)
     }
 }
 
-// ---- The health report, the viewer's Save report (ADR-0054
-// "the health report as built") ----------------------------------------
-
-// The whole recording's report, on a thread of its own: one at a time,
-// its result posted back, the folder's name (the vehicle's label) in
-// neither the words nor the line
 TEST(RecordingViewTest, HealthReportIsTheWholeRecordingsOnItsOwnThread)
 {
     ScratchDir root;
@@ -240,8 +226,6 @@ TEST(RecordingViewTest, HealthReportIsTheWholeRecordingsOnItsOwnThread)
     EXPECT_EQ(source.value(QStringLiteral("from_s")).toDouble(-1), 0.0)
         << "the whole recording";
 
-    // A folder isn't a file it can write: core's report made, the copy
-    // refused, in words that name neither
     saved.clear();
     ASSERT_TRUE(v.saveHealthReport(QUrl::fromLocalFile(root.path()), 0));
     ASSERT_TRUE(waitFor([&] { return !saved.isEmpty(); }));
@@ -255,10 +239,6 @@ TEST(RecordingViewTest, HealthReportIsTheWholeRecordingsOnItsOwnThread)
     }
 }
 
-// The baseline given goes to core on the report's thread: another
-// recording read by its start, the open one said to be the report's own,
-// a folder that's gone said so with the report still saved, none ("")
-// null; never a folder's name (the vehicle's label) in the file
 TEST(RecordingViewTest, HealthReportNamesTheBaselineItIsGiven)
 {
     ScratchDir root;
@@ -307,9 +287,6 @@ TEST(RecordingViewTest, HealthReportNamesTheBaselineItIsGiven)
     }
 }
 
-// A report under way when the viewer closes or opens another recording
-// ends unannounced: its thread runs out (only the viewer's destruction
-// stops it), and the result is dropped
 TEST(RecordingViewTest, AReportEndingAfterACloseIsDropped)
 {
     ScratchDir root;
@@ -444,9 +421,6 @@ TEST(RecordingViewTest, AReportThatEndsUnsavedFollowsThePicksVerdict)
     }
 }
 
-// A statistics ask put in while a column means pass is under way is
-// answered before the pass ends (the pass gives way and resumes), and the
-// means still arrive, the same as a pass that was never interrupted
 TEST(RecordingViewTest, AStatisticsAskDuringAMeansPassIsAnsweredBeforeItEnds)
 {
     ScratchDir dir;
@@ -460,7 +434,6 @@ TEST(RecordingViewTest, AStatisticsAskDuringAMeansPassIsAnsweredBeforeItEnds)
     const int columns = 65536;
     QElapsedTimer timer;
     timer.start();
-    // An unoptimized build on CI's macOS runner takes over 10 s
     const std::vector<QList<double>> alone =
         askedMeans(v, ids, 0, 6.0e6, columns, 120000);
     const qint64 whole = timer.elapsed();
@@ -481,8 +454,6 @@ TEST(RecordingViewTest, AStatisticsAskDuringAMeansPassIsAnsweredBeforeItEnds)
                                                .value<QList<double>>());
                          }
                      });
-    // The pass is taken and held, so the statistics ask waits before its
-    // first column and it gives way at its second
     const int hold = 100;
     v.setAsksHoldForTesting(hold);
     timer.restart();

@@ -1,7 +1,3 @@
-// File/layer: tests/fake_j2534.cpp | Fake J2534 vendor DLL, HARNESS tier;
-//             built in BOTH trees
-// Testing: loaded by the J2534 suites' sessions in the surrogate
-
 #define WIN32_LEAN_AND_MEAN
 #include "fake_j2534_state.h"
 
@@ -13,11 +9,6 @@ long __stdcall PassThruOpen(void* pName, unsigned long* pDeviceID)
         return STATUS_FAILED;
     }
 
-    /* Test-only open blocking: ECUIO_FAKE_OPEN_DELAY_MS
-     * makes PassThruOpen sleep before doing anything: the blocked-
-     * vendor-open mode. Armed via ENVIRONMENT, not a hook: the child
-     * inherits the parent's environment, so an x64 test arms the x86
-     * child's fake with zero protocol surface. */
     {
         char buf[32] = {};
         if (fake_j2534::read_knob("ECUIO_FAKE_OPEN_DELAY_MS",
@@ -50,7 +41,7 @@ long __stdcall PassThruClose(unsigned long DeviceID)
 {
     std::lock_guard<std::mutex> lk(fake_j2534::g_lock);
     if (DeviceID != fake_j2534::g_device_id) {
-        return 0x1A; /* ERR_INVALID_DEVICE_ID: the device stays open */
+        return 0x1A;
     }
     fake_j2534::g_handle = 0;
     if (fake_control::Page* page = fake_control::attach()) {
@@ -71,8 +62,6 @@ long __stdcall PassThruConnect(unsigned long DeviceID,
                                unsigned long* pChannelID)
 {
     (void)DeviceID;
-    /* Published before the checks: a refused connect still shows what
-     * was asked, which the query-param tests read. */
     if (fake_control::Page* page = fake_control::attach()) {
         fake_control::record_connect(page, ProtocolID, Flags, BaudRate);
     }
@@ -87,11 +76,7 @@ long __stdcall PassThruConnect(unsigned long DeviceID,
     if (fake_j2534::g_handle != 1) {
         return STATUS_FAILED;
     }
-    fake_j2534::g_unacked = 0;   /* each VX connect accepted three again */
-    /* Distinct from the device id (1) ON PURPOSE: if device and channel
-     * were both 1, a caller passing the channel where J2534 wants the
-     * device (READ_VBATT) would still pass. 0x55 is arbitrary, nonzero,
-     * and unrelated to any protocol constant. */
+    fake_j2534::g_unacked = 0;
     *pChannelID = fake_j2534::g_channel_id;
     return STATUS_NOERROR;
 }
@@ -100,10 +85,6 @@ extern "C" __declspec(dllexport)
 long __stdcall PassThruDisconnect(unsigned long ChannelID)
 {
 
-    /* Test-only slow teardown: ECUIO_FAKE_DISCONNECT_DELAY_MS makes
-     * every PassThruDisconnect sleep first, the slow-vendor teardown
-     * an async disconnect must keep off the GUI thread. Re-read per
-     * call and slept outside the lock, like the open delay. */
     {
         char buf[32] = {};
         if (fake_j2534::read_knob("ECUIO_FAKE_DISCONNECT_DELAY_MS",
@@ -113,9 +94,6 @@ long __stdcall PassThruDisconnect(unsigned long ChannelID)
         }
     }
 
-    /* Tolerant by design: a real vendor's second-disconnect behavior
-     * is vendor swamp we don't model: the COUNT is the contract
-     * observable, not the return code. */
     std::lock_guard<std::mutex> lk(fake_j2534::g_lock);
     if (ChannelID == fake_j2534::g_channel_id) {
         if (fake_control::Page* page = fake_control::attach()) {
@@ -155,7 +133,6 @@ long __stdcall PassThruStartMsgFilter(unsigned long ChannelID,
                                             "PassThruStartMsgFilter")) {
         return rc;
     }
-    /* the filters the fake holds at once (a number, read as knob_ms does) */
     const unsigned long most =
         fake_j2534::knob_ms("ECUIO_FAKE_FILTER_MAX", FAKE_FILTER_DEPTH);
 
@@ -217,14 +194,14 @@ long __stdcall PassThruStopMsgFilter(unsigned long ChannelID,
     bool found = false;
     for (fake_j2534::FilterRecord& f : fake_j2534::g_filters) {
         if (f.filter_id == FilterID) {
-            f.filter_id = 0; /* the slot is free */
+            f.filter_id = 0;
             found = true;
         } else if (f.filter_id != 0) {
             ++active;
         }
     }
     if (!found) {
-        return 0x16; /* ERR_INVALID_FILTER_ID: nothing counted */
+        return 0x16;
     }
     if (fake_j2534::g_last_filter.filter_id == FilterID) {
         fake_j2534::g_last_filter = fake_j2534::FilterRecord{};
@@ -234,8 +211,6 @@ long __stdcall PassThruStopMsgFilter(unsigned long ChannelID,
             }
         }
     }
-    /* Published for the detach-ordering tests; the page's lock is taken
-     * under the fake's, as the writes' record takes it */
     if (fake_control::Page* page = fake_control::attach()) {
         fake_control::record_filter_stop(
             page, FilterID, static_cast<uint32_t>(fake_j2534::g_queue_len));
@@ -245,11 +220,6 @@ long __stdcall PassThruStopMsgFilter(unsigned long ChannelID,
     return STATUS_NOERROR;
 }
 
-/* v04.04's form (DeviceID first). Like READ_VBATT, it fails for any
- * device but the one PassThruOpen returned, so a caller passing the
- * channel can't pass by coincidence. Exported by fake_j2534.def alone,
- * like PassThruIoctl, so the legacy fixture has no such export: a
- * dllexport here would export it from both. */
 extern "C"
 long __stdcall PassThruReadVersion(unsigned long DeviceID,
                                    char* pFirmwareVersion,
@@ -258,10 +228,10 @@ long __stdcall PassThruReadVersion(unsigned long DeviceID,
 {
     if (pFirmwareVersion == nullptr || pDllVersion == nullptr ||
         pApiVersion == nullptr) {
-        return 0x04;   /* ERR_NULL_PARAMETER */
+        return 0x04;
     }
     if (DeviceID != fake_j2534::g_device_id) {
-        return 0x1A;   /* ERR_INVALID_DEVICE_ID */
+        return 0x1A;
     }
     if (const long rc = fake_j2534::refusal("ECUIO_FAKE_VERSION_STATUS",
                                             "PassThruReadVersion")) {
@@ -280,7 +250,7 @@ extern "C" __declspec(dllexport)
 long __stdcall PassThruGetLastError(char* pErrorDescription)
 {
     if (pErrorDescription == nullptr) {
-        return 0x04;   /* ERR_NULL_PARAMETER */
+        return 0x04;
     }
     std::lock_guard<std::mutex> lk(fake_j2534::g_lock);
     memcpy(pErrorDescription, fake_j2534::g_last_error,
@@ -288,7 +258,6 @@ long __stdcall PassThruGetLastError(char* pErrorDescription)
     return STATUS_NOERROR;
 }
 
-/* ================= Test hooks (TEST_HOOKS_ENABLED only) ============== */
 #if defined(TEST_HOOKS_ENABLED) || defined(_DEBUG)
 
 extern "C" __declspec(dllexport) void InjectFrame(const unsigned char* data,
@@ -306,4 +275,4 @@ extern "C" __declspec(dllexport) void InjectFrame(const unsigned char* data,
     fake_j2534::enqueue_rx_locked(data, size, timestamp_us, rx_flags);
 }
 
-#endif // TEST_HOOKS_ENABLED || _DEBUG
+#endif

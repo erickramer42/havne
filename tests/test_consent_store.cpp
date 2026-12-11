@@ -4,7 +4,7 @@
 #include "folder_files.h"
 #include "sha256.h"
 #include "partial_left.h"
-#include "security_store_support.h" /* Folder: a folder for the case */
+#include "security_store_support.h"
 
 #include <gtest/gtest.h>
 #include <ecuio/core.h>

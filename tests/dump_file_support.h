@@ -216,4 +216,4 @@ inline std::vector<std::string> names_in(const std::string& folder)
 }
 } // namespace dump_file_test
 
-#endif /* ECUIO_TESTS_DUMP_FILE_SUPPORT_H */
+#endif

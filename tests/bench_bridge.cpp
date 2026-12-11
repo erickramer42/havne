@@ -17,7 +17,7 @@
 
 #include "sessionbridge.h"
 #include "ecuio/conditions.h"
-#include "ecuio/internal.h"   /* ecuio_session_dispatch_callbacks */
+#include "ecuio/internal.h"
 #include "ecuio/profile.h"
 #include "ecuio/recording.h"
 #include "ecuio/signals.h"

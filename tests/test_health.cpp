@@ -1,22 +1,3 @@
-// File/layer: tests/test_health.cpp | test_core, Qt-free, C++17
-// Testing: UNIT: HealthTest (test_core)
-//
-// The health report (ADR-0054):
-// reports built by hand through health.h, both formats holding the same
-// facts (every string the JSON holds is in the text), the VIN and the
-// identification texts never in either, the inspection with and without
-// a model year, the key values' rule and the since-cleared PIDs, the
-// check failing a report that would carry an identity text, and
-// ecuio_health_export over a mock:// session and its argument checks.
-// Then the report from a recording: a hand-written folder of replies
-// (reassembled and as they crossed the bus) rebuilt into the ECU's
-// reports, a range, the replay fixture's frames decoded for its values, a
-// recording of values alone, and a folder export's scrubbed copy. Then
-// the vehicle's baseline: named by its events.log's start, length,
-// profile and backend, never its folder; the report's own recording;
-// one that can't be read; the reader's forms of its first line. Files
-// go to a folder of their own under TEMP/TMPDIR, removed at the end.
-
 #include "case_rows.h"
 #include "test_health_support.h"
 

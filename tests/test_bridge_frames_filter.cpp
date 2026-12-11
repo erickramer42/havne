@@ -445,7 +445,7 @@ TEST(BridgeTest, FrameFilterHoldsAsTheRingWraps)
     }
     EXPECT_EQ(model.count(), FrameListModel::MaxFrames / 10);
     EXPECT_EQ(mirror.rows, model.count());
-    model.toggleSelected(0);   // the newest 0x100 frame
+    model.toggleSelected(0);
     const QString selected = model.selectedText();
 
     m.add(model, 0x200, {0xAA}, ++t);
@@ -594,7 +594,7 @@ TEST(BridgeTest, FrameCsvLeavesIdentificationOutAndWritesWhatTheFilterShows)
         << ecuio_last_error_detail();
     model.noteTextDefs(ecuio_signal_file_set(file));
     model.noteTextDefs(ecuio_signal_file_set(file));
-    ecuio_signal_file_free(file); // the copies stay
+    ecuio_signal_file_free(file);
 
     model.setFilter(QStringLiteral("7E8"), QString(), 0, 0);
     csv = model.scrubbedCsv();

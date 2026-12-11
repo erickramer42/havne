@@ -68,4 +68,4 @@ inline std::string file(unsigned n, unsigned wanted_modules)
 }
 } // namespace bench_car_set
 
-#endif // ECUIO_TESTS_BENCH_CAR_SET_H
+#endif

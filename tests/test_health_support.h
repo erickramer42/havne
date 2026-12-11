@@ -21,7 +21,7 @@
 #include "health.h"
 #include "json.h"
 #include "partial_left.h"
-#include "recording_rows.h" /* kRowMax */
+#include "recording_rows.h"
 #include "scrub.h"
 #include "temp_name.h"
 

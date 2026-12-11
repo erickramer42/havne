@@ -1,11 +1,7 @@
-// File/layer: tests/test_recording_view_conditions.cpp | GTest + QtCore, app-layer tests
-// Testing: BRIDGE: RecordingViewTest (test_bridge)
-
 #include "test_recording_view_support.h"
 
 namespace {
 
-// One cond line at host_us, as the recorder writes it
 QByteArray condLine(const char* key, bool on, const char* flags,
                     uint64_t host_us)
 {
@@ -23,9 +19,6 @@ QByteArray condLine(const char* key, bool on, const char* flags,
         .toUtf8();
 }
 
-// A copy of the conditions fixture in a folder of dir, its cond lines
-// replaced by cond (kept when cond is null) and conditions.json as
-// setEdit leaves it
 QString conditionsCopy(const QTemporaryDir& dir, const QByteArray* cond,
                        const std::function<void(QByteArray&)>& setEdit = {})
 {
@@ -50,7 +43,7 @@ QString conditionsCopy(const QTemporaryDir& dir, const QByteArray* cond,
                 }
                 out += line + '\n';
             }
-            out.chop(1); // the split's last piece had no line end
+            out.chop(1);
             bytes = out;
         }
         if (qstrcmp(file, "conditions.json") == 0 && setEdit) {
@@ -63,8 +56,6 @@ QString conditionsCopy(const QTemporaryDir& dir, const QByteArray* cond,
     return folder;
 }
 
-// One ON span from 1 ms with n stale parts, each 1 ms long every 4 ms from
-// 2 ms, ending at last_us
 QByteArray flappingSpan(int n, uint64_t last_us)
 {
     QByteArray cond = condLine("coolant_high", true, "fired", 1000);

@@ -6,9 +6,9 @@
 #include <ecuio/signal_sets.h>
 #include <ecuio/signals.h>
 #include "car_sized_set.h"
-#include "request_engine.h" /* core/src */
-#include "request_setup.h"  /* core/src */
-#include "session.h"        /* core/src */
+#include "request_engine.h"
+#include "request_setup.h"
+#include "session.h"
 
 #include <algorithm>
 #include <cstdio>
