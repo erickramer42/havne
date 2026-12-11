@@ -460,8 +460,8 @@ std::string text(const model& m)
          ", " + verdict_words(m.inspection.verdict) + "\n";
     if (m.model_year != 0) {
         t += "  Model year " + std::to_string(m.model_year) + ": " +
-             ecuio_counted(m.inspection.allowed, "incomplete monitor",
-                           "incomplete monitors") +
+             ecuio_count(m.inspection.allowed, "incomplete monitor",
+                         "incomplete monitors") +
              " allowed\n";
     } else {
         t += "  No model year: one incomplete monitor passes either "
@@ -482,9 +482,8 @@ std::string text(const model& m)
             t += " (" + e.readiness_reply + ")";
         }
         if (e.readiness_known) {
-            t +=
-                std::string(", MIL ") + (e.mil ? "on" : "off") + ", " +
-                ecuio_counted(e.dtc_count, "confirmed code", "confirmed codes");
+            t += std::string(", MIL ") + (e.mil ? "on" : "off") + ", " +
+                 ecuio_count(e.dtc_count, "confirmed code", "confirmed codes");
         }
         t += "\n";
         for (const monitor& mo : e.monitors) {
@@ -562,8 +561,8 @@ std::string text(const model& m)
         text_shown(t, "  ", m.key_values[i]);
     }
     t += "\nLeft out: " +
-         ecuio_counted(m.identification_left_out, "identification text",
-                       "identification texts") +
+         ecuio_count(m.identification_left_out, "identification text",
+                     "identification texts") +
          " (the VIN, calibration IDs, serials and the like)\n";
     return t;
 }

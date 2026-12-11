@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <string>
 
-inline std::string ecuio_counted(uint64_t n, const char* one, const char* many)
+inline std::string ecuio_count(uint64_t n, const char* one, const char* many)
 {
     return std::to_string(n) + " " + (n == 1 ? one : many);
 }

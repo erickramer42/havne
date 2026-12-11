@@ -166,8 +166,8 @@ std::string merger::replaced_words(const note& n,
     const auto read = counts.readers.find(n.key);
     if (read != counts.readers.end()) {
         out += "; " +
-               ecuio_counted(read->second, "computed signal reads",
-                             "computed signals read") +
+               ecuio_count(read->second, "computed signal reads",
+                           "computed signals read") +
                " " + q(n.key);
         if (it.unit != was.unit) {
             out += "; unit " + q(it.unit) + ", was " + q(was.unit);
@@ -256,7 +256,7 @@ std::string merger::session_words(const note& n) const
     out += n.kind == ECUIO_NOTE_SESSION_OVERRULED
                ? " (" + q(part_name(n.other_part)) + " says so)"
                : std::string(": the standard signals are read from it");
-    return out + "; " + ecuio_counted(n.count, "signal", "signals") + " of " +
+    return out + "; " + ecuio_count(n.count, "signal", "signals") + " of " +
            q(part_name(n.part)) + " on it " + (n.count == 1 ? "asks" : "ask") +
            " the extended session";
 }
@@ -279,13 +279,13 @@ std::string merger::sentence(const note& n, const note_counts& counts) const
     case ECUIO_NOTE_MODULE_LEFT_OUT:
         return "ecu " + q(n.key) + " of " + q(part_name(n.part)) +
                " is left out with its " +
-               ecuio_counted(n.count, "signal", "signals") + n.text;
+               ecuio_count(n.count, "signal", "signals") + n.text;
     case ECUIO_NOTE_SESSION_OVERRULED:
     case ECUIO_NOTE_SESSION_STANDARD:
         return session_words(n);
     case ECUIO_NOTE_PART_LEFT_OUT:
         return q(part_name(n.part)) + " is left out with its " +
-               ecuio_counted(n.count, "signal", "signals") + n.text;
+               ecuio_count(n.count, "signal", "signals") + n.text;
     default:
         return named(n.item) + " is left out: " + plain(n.text);
     }
