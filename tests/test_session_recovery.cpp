@@ -907,6 +907,32 @@ CASE_ROW(close_after, a_boot_id_the_bootloader_leaves_unread_refuses_nothing, b)
         << "asked, refused, and the recovery went on";
 }
 
+CASE_ROW(close_after, an_unmatched_file_is_unchecked_though_the_module_matched,
+         b)
+{
+    Flash f = sim_flash();
+    f.op_extra = R"(, "leave": "reset", "ident": [)"
+                 R"({"did": "D220", "role": "hardware", "boot": true, )"
+                 R"("values": ["4841564E4553494D2D48572D30303031"]}])";
+    arm(b, silent());
+    ASSERT_NO_FATAL_FAILURE(b.start(flash_made(f)));
+    ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+    ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
+    b.node.s.flash.faults.silent = false;
+    b.node.s.flash.dead = false;
+    b.node.s.flash.faults.bootid = true;
+    ASSERT_EQ(
+        restore(b, raw_of(b, image_two_sectors()), nullptr,
+                kFlags | ECUIO_OPERATION_RAW_IMAGE | ECUIO_OPERATION_RECOVER),
+        ECUIO_OK)
+        << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = b.until_ended(20000);
+    ASSERT_EQ(v.end, ECUIO_OPERATION_END_RECOVERED) << v.words;
+    EXPECT_EQ(ident_of(v), ECUIO_OPERATION_CHECK_IDENT_MATCHED |
+                               ECUIO_OPERATION_CHECK_IDENT_UNCHECKED)
+        << "the module is the journal's; the file is nobody's to match";
+}
+
 TEST(SessionRecoveryTest, ACloseAfterTheFlashBeganWritingSaysRecover)
 {
     CASE_ROWS_RUN(close_after);

@@ -264,32 +264,28 @@ HeldWorkerRun run_held_worker(BurstGate* gate = nullptr)
     return r;
 }
 
-TEST_F(SocketCanRequestTest, AReplyOnTimeSurvivesAWorkerHeldUpMidMessage)
+TEST_F(
+    SocketCanRequestTest,
+    AReplyOnTimeSurvivesAWorkerHeldUpMidMessageOrInTheSocketWhenThePassBegins)
 {
-    HeldWorkerRun r;
-    for (int run = 0; run < 3 && !(r.on_time && r.in_order); ++run) {
-        r = run_held_worker();
+    for (const bool in_the_socket : {false, true}) {
+        SCOPED_TRACE(in_the_socket
+                         ? "a reply in the socket when the pass begins"
+                         : "a worker held up mid-message");
+        HeldWorkerRun r;
+        for (int run = 0; run < 3 && !(r.on_time && r.in_order); ++run) {
+            BurstGate gate;
+            r = run_held_worker(in_the_socket ? &gate : nullptr);
+        }
+        if (!in_the_socket) {
+            EXPECT_TRUE(r.held) << "the worker was never held";
+        }
+        EXPECT_TRUE(r.segmented) << "the Consecutive Frames never went";
+        ASSERT_TRUE(r.on_time) << "the ECU's thread was late in three runs";
+        ASSERT_TRUE(r.in_order) << "the bus reordered the VIN in three runs";
+        EXPECT_EQ(r.outcome, ECUIO_IDENTITY_ANSWERED);
+        EXPECT_EQ(r.text, fake_ecu::kVin);
     }
-    EXPECT_TRUE(r.held) << "the worker was never held";
-    EXPECT_TRUE(r.segmented) << "the Consecutive Frames never went";
-    ASSERT_TRUE(r.on_time) << "the ECU's thread was late in three runs";
-    ASSERT_TRUE(r.in_order) << "the bus reordered the VIN in three runs";
-    EXPECT_EQ(r.outcome, ECUIO_IDENTITY_ANSWERED);
-    EXPECT_EQ(r.text, fake_ecu::kVin);
-}
-
-TEST_F(SocketCanRequestTest, AReplyInTheSocketWhenThePassBeginsIsOnTime)
-{
-    HeldWorkerRun r;
-    for (int run = 0; run < 3 && !(r.on_time && r.in_order); ++run) {
-        BurstGate gate;
-        r = run_held_worker(&gate);
-    }
-    EXPECT_TRUE(r.segmented) << "the Consecutive Frames never went";
-    ASSERT_TRUE(r.on_time) << "the ECU's thread was late in three runs";
-    ASSERT_TRUE(r.in_order) << "the bus reordered the VIN in three runs";
-    EXPECT_EQ(r.outcome, ECUIO_IDENTITY_ANSWERED);
-    EXPECT_EQ(r.text, fake_ecu::kVin);
 }
 
 TEST_F(SocketCanRequestTest,
