@@ -89,6 +89,11 @@ std::string journal_path(const std::string& folder, uint32_t rx,
                          const std::string& key = {});
 std::vector<std::string> journal_keys(const std::string& folder, uint32_t rx);
 std::string journal_text(const journal_head& h, const journal_mark& m);
+std::string journal_name(uint32_t rx, const std::string& key);
+bool journal_fingerprint(const std::string& hex, uint8_t out[32]);
+bool journal_name_read(const std::string& name, uint32_t* rx, std::string* key);
+bool journal_read_any(const std::string& bytes, uint32_t rx,
+                      const std::string& key, journal_record* out);
 
 struct journal_view {
     journal_found found = journal_found::none;

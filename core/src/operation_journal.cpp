@@ -107,6 +107,52 @@ std::vector<std::string> journal_keys(const std::string& folder, uint32_t rx)
     return keys;
 }
 
+std::string journal_name(uint32_t rx, const std::string& key)
+{
+    return name_of(rx, key);
+}
+
+bool journal_fingerprint(const std::string& hex, uint8_t out[32])
+{
+    std::memset(out, 0, 32);
+    if (hex.size() != 64 ||
+        hex.find_first_not_of("0123456789abcdef") != std::string::npos) {
+        return false;
+    }
+    for (size_t i = 0; i < 64; ++i) {
+        const char c = hex[i];
+        const auto d = static_cast<uint8_t>(c <= '9' ? c - '0' : c - 'a' + 10);
+        out[i / 2] =
+            static_cast<uint8_t>(out[i / 2] | (i % 2 == 0 ? d << 4 : d));
+    }
+    return true;
+}
+
+bool journal_name_read(const std::string& name, uint32_t* rx, std::string* key)
+{
+    const size_t suffix = sizeof kSuffix - 1;
+    const size_t bare = 8 + suffix;
+    if ((name.size() != bare && name.size() != bare + 1 + kKeyDigits) ||
+        name.find_first_not_of("0123456789ABCDEF") != 8) {
+        return false;
+    }
+    uint32_t at = 0;
+    for (size_t i = 0; i < 8; ++i) {
+        const char c = name[i];
+        at = (at << 4) |
+             static_cast<uint32_t>(c <= '9' ? c - '0' : c - 'A' + 10);
+    }
+    const std::string k =
+        name.size() == bare ? std::string() : name.substr(9, kKeyDigits);
+    if (k.find_first_not_of("0123456789abcdef") != std::string::npos ||
+        name_of(at, k) != name) {
+        return false;
+    }
+    *rx = at;
+    *key = k;
+    return true;
+}
+
 std::string journal_text(const journal_head& h, const journal_mark& m)
 {
     std::string t = "{\n  \"havne_journal\": 1,\n  \"state\": \"";
@@ -449,6 +495,25 @@ void failed(journal_view* v, std::string why)
     v->why = std::move(why);
 }
 
+const Value* state_of(const std::string& bytes, Value* root)
+{
+    ecuio_json::Error error;
+    ecuio_json::Limits limits;
+    limits.max_bytes = kJournalMax;
+    limits.max_depth = 4;
+    if (!ecuio_json::parse(bytes.data(), bytes.size(), root, &error, limits) ||
+        root->type != Type::object) {
+        return nullptr;
+    }
+    const Value* state = root->find("state");
+    const Value* format = root->find("havne_journal");
+    return format == nullptr || state == nullptr ||
+                   format->type != Type::number || format->number != 1 ||
+                   state->type != Type::string
+               ? nullptr
+               : state;
+}
+
 } // namespace
 
 journal_view journal_judge(const std::string& folder, uint32_t rx,
@@ -471,19 +536,8 @@ journal_view journal_judge(const std::string& folder, uint32_t rx,
         "the flash journal " + name +
         " isn't one this Havne reads: the module may be mid-flash";
     Value root;
-    ecuio_json::Error error;
-    ecuio_json::Limits limits;
-    limits.max_bytes = kJournalMax;
-    limits.max_depth = 4;
-    const Value* state = nullptr;
-    const Value* format = nullptr;
-    if (ecuio_json::parse(bytes.data(), bytes.size(), &root, &error, limits) &&
-        root.type == Type::object) {
-        state = root.find("state");
-        format = root.find("havne_journal");
-    }
-    if (format == nullptr || state == nullptr || format->type != Type::number ||
-        format->number != 1 || state->type != Type::string) {
+    const Value* state = state_of(bytes, &root);
+    if (state == nullptr) {
         failed(&v, unread);
         return v;
     }
@@ -503,6 +557,36 @@ journal_view journal_judge(const std::string& folder, uint32_t rx,
         failed(&v, unread);
     }
     return v;
+}
+
+bool journal_read_any(const std::string& bytes, uint32_t rx,
+                      const std::string& key, journal_record* out)
+{
+    *out = journal_record{};
+    Value root;
+    const Value* state = state_of(bytes, &root);
+    const journal_state states[] = {
+        journal_state::ready, journal_state::writing, journal_state::done};
+    size_t at = 0;
+    while (state != nullptr && at < 3 &&
+           state->text != state_word(states[at])) {
+        ++at;
+    }
+    if (state == nullptr || at == 3 || !head_of(root, rx, out) ||
+        (!key.empty() && journal_key(out->head.vin) != key)) {
+        *out = journal_record{};
+        return false;
+    }
+    out->mark.state = states[at];
+    const Value* ended =
+        states[at] == journal_state::done ? root.find("ended") : nullptr;
+    uint64_t end = 0;
+    if (ended != nullptr && (!whole(ended, INT64_MAX, &end) || end == 0)) {
+        *out = journal_record{};
+        return false;
+    }
+    out->mark.ended = static_cast<int64_t>(end);
+    return true;
 }
 
 journal_writer::journal_writer() = default;

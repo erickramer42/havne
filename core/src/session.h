@@ -94,6 +94,7 @@ struct ecuio_recovery_slot {
     ecuio_module_recovery_t r{};
     int64_t utc = 0;
     std::string vin;
+    std::string fingerprint;
     uint32_t pins = 0;
 };
 

@@ -93,6 +93,12 @@ CASE_ROW(unplaced, a_bricked_engine_ecu_recovers_its_own_journal_once_picked,
     EXPECT_EQ(c.pins, 1u);
     EXPECT_EQ(c.utc, j.head.utc);
     EXPECT_EQ(c.recovery.state, ECUIO_RECOVERY_NEEDED);
+    ecuio_journal_entry_t listed{};
+    listed.struct_size = sizeof listed;
+    ASSERT_EQ(ecuio_journal_get(b.folder.str().c_str(), 0, &listed), ECUIO_OK);
+    EXPECT_STREQ(c.journal, listed.name) << "the list's ref is the candidate's";
+    EXPECT_EQ(std::memcmp(c.fingerprint, listed.fingerprint, 32), 0);
+    EXPECT_NE(c.fingerprint[0] | c.fingerprint[31], 0);
     EXPECT_EQ(candidate(b, 1, &c), ECUIO_ERR_INVALID_ARGUMENT);
     EXPECT_STREQ(ecuio_last_error_detail(), "the module has no candidate 1");
     EXPECT_EQ(pick(b, 1), ECUIO_ERR_INVALID_ARGUMENT);

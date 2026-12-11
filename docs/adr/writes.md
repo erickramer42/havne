@@ -298,3 +298,4 @@ A `writing` journal holds nothing; it records before the first `34` the VIN, the
 A car finds its own journal by the VIN any module reads, else an unread VIN's, never another car's (car A's never refuses a flash on B). With no VIN and another car's
 journal, a recovery waits (`TOO_SOON`) while one may come, then refuses: a bricked engine ECU's journal is picked from `ecuio_session_get_recovery_candidate` with `ECUIO_OPERATION_RECOVER_CANDIDATE`,
 writes only the journal's image or own restore, and ends IDENTITY_UNMATCHED, nothing erased, unless the bootloader answers a pinned id (the plan's boot ids but software ones) and all alike; EcuTek and Cobb likewise pick by hand and write stock only.
+`ecuio_journal_count`/`_get` read a folder's journals with no session (Home names an unfinished flash with no car), skipping what doesn't read; `ecuio_journal_export` copies one with its image, by hash where it has one, for a bench flash. Both only read the folder.

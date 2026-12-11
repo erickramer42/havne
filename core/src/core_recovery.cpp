@@ -105,6 +105,7 @@ void journal_open(ecuio_session* s, uint32_t c, const std::string& key)
     ecuio_recovery_slot& slot = s->recovery[c][slot_index(s, c, key)];
     slot.utc = j.head.utc;
     slot.vin = j.head.vin;
+    slot.fingerprint = j.head.fingerprint;
     slot.pins = pins;
 }
 
@@ -287,6 +288,17 @@ ecuio_session_get_recovery_candidate(const ecuio_session_t* session,
     std::snprintf(out->vin, sizeof out->vin, "%s", slot->vin.c_str());
     out->recovery = slot->r;
     out->recovery.struct_size = sizeof out->recovery;
+    (void)ecuio_operation::journal_fingerprint(slot->fingerprint,
+                                               out->fingerprint);
+    try {
+        std::snprintf(out->journal, sizeof out->journal, "%s",
+                      ecuio_operation::journal_name(session->module_rx[channel],
+                                                    slot->key)
+                          .c_str());
+    } catch (const std::bad_alloc&) {
+        *out = ecuio_recovery_candidate_t{};
+        return ECUIO_ERR_OUT_OF_MEMORY;
+    }
     return ECUIO_OK;
 }
 

@@ -1,3 +1,5 @@
+### Added
+- The C ABI lists a folder's flash journals with no session or car connected (`ecuio_journal_count`, `ecuio_journal_get`: the module, the car's VIN, the plugin, when, and whether it finished), skipping and counting a file that doesn't read, and `ecuio_journal_export` copies one journal with its backup image into a folder for a bench flash, never replacing a file or leaving a partial one. A recovery candidate names its journal file and plugin fingerprint to match the list.
 ### Changed
 - An unfinished flash's journal no longer blocks anything: reads, clears, unlocks and plans run on that module in the app, `havne-cli` and Python. Once the car's VIN is read, the app shows that a flash of the module didn't finish and offers the recovery, and every live `havne-cli` session names `havne-cli recover` on standard error. Both look in the settings folder's `backups`.
 - Each car keeps its own flash journal, named by its VIN: a flash on one car never refuses a flash of the same module on another, and each car sees and recovers only its own unfinished flash. A journal of an earlier Havne still loads, as one whose car's VIN wasn't read.

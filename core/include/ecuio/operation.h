@@ -305,21 +305,70 @@ typedef struct ecuio_recovery_candidate {
     char vin[20];
     uint32_t reserved[3];
     ecuio_module_recovery_t recovery;
+    uint8_t fingerprint[32];
+    char journal[ECUIO_DUMP_NAME_MAX];
 } ecuio_recovery_candidate_t;
 
 #if defined(__cplusplus)
-static_assert(sizeof(ecuio_recovery_candidate_t) == 344,
+static_assert(sizeof(ecuio_recovery_candidate_t) == 472,
               "ecuio_recovery_candidate_t size is ABI");
 static_assert(offsetof(ecuio_recovery_candidate_t, vin) == 16,
               "recovery candidate vin offset is ABI");
 static_assert(offsetof(ecuio_recovery_candidate_t, recovery) == 48,
               "recovery candidate recovery offset is ABI");
+static_assert(offsetof(ecuio_recovery_candidate_t, journal) == 376,
+              "recovery candidate journal offset is ABI");
 #endif
 
 ecuio_status_t
 ecuio_session_get_recovery_candidate(const ecuio_session_t* session,
                                      uint32_t channel, uint32_t index,
                                      ecuio_recovery_candidate_t* out);
+
+#define ECUIO_JOURNAL_UNFINISHED 1u
+#define ECUIO_JOURNAL_DONE       2u
+#define ECUIO_JOURNAL_READY      3u
+
+typedef struct ecuio_journal_entry {
+    uint32_t struct_size;
+    uint32_t state;
+    uint32_t flags;
+    uint32_t rx;
+    int64_t utc;
+    int64_t ended;
+    uint32_t attempts;
+    uint16_t sectors;
+    uint16_t sectors_written;
+    uint8_t fingerprint[32];
+    char vin[20];
+    char operation[32];
+    char name[ECUIO_DUMP_NAME_MAX];
+    char image[ECUIO_DUMP_NAME_MAX];
+    char part[ECUIO_IDENTITY_TEXT_LEN];
+    char hardware[ECUIO_IDENTITY_TEXT_LEN];
+    char ecu_name[ECUIO_IDENTITY_TEXT_LEN];
+    uint32_t reserved[5];
+} ecuio_journal_entry_t;
+
+#if defined(__cplusplus)
+static_assert(sizeof(ecuio_journal_entry_t) == 528,
+              "ecuio_journal_entry_t size is ABI");
+static_assert(offsetof(ecuio_journal_entry_t, fingerprint) == 40,
+              "journal entry fingerprint offset is ABI");
+static_assert(offsetof(ecuio_journal_entry_t, name) == 124,
+              "journal entry name offset is ABI");
+static_assert(offsetof(ecuio_journal_entry_t, reserved) == 508,
+              "journal entry reserved offset is ABI");
+#endif
+
+ecuio_status_t ecuio_journal_count(const char* folder_utf8, uint32_t* count,
+                                   uint32_t* skipped);
+ecuio_status_t ecuio_journal_get(const char* folder_utf8, uint32_t index,
+                                 ecuio_journal_entry_t* out);
+
+ecuio_status_t ecuio_journal_export(const char* folder_utf8,
+                                    const char* name_utf8,
+                                    const char* dest_folder_utf8);
 
 /*
  * Starts the run of request->operation on a started session, the copy to

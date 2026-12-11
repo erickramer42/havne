@@ -80,6 +80,7 @@ add_executable(test_core test_core.cpp test_core_dispatch.cpp
     test_dump_record.cpp test_dump_export.cpp test_plugin_operations.cpp
     test_plugin_kernel.cpp test_plugin_flash.cpp
     test_operation_plan.cpp test_dump_writer.cpp test_operation_journal.cpp
+    test_journal_list.cpp
     test_session_operation.cpp
     test_session_operation_ends.cpp
     test_session_operation_record.cpp test_session_operation_checks.cpp
