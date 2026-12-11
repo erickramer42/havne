@@ -26,6 +26,7 @@ class OperationFlow : public QObject
     Q_PROPERTY(bool writing READ writing NOTIFY stateChanged)
     Q_PROPERTY(QVariantList held READ held NOTIFY heldChanged)
     Q_PROPERTY(QVariantList candidates READ candidates NOTIFY candidatesChanged)
+    Q_PROPERTY(QVariantList journals READ journals NOTIFY journalsChanged)
     Q_PROPERTY(QString vinSalt READ vinSalt WRITE setVinSalt NOTIFY
                    candidatesChanged)
     Q_PROPERTY(QVariantList copies READ copies NOTIFY copiesChanged)
@@ -57,6 +58,7 @@ public:
     bool writing() const;
     QVariantList held() const { return m_held; }
     QVariantList candidates() const { return m_candidates; }
+    QVariantList journals() const { return m_journals; }
     QString vinSalt() const { return m_salt; }
     void setVinSalt(const QString& salt);
     QVariantList copies() const { return m_copies; }
@@ -65,6 +67,8 @@ public:
     Q_INVOKABLE QVariantMap start(const QVariantMap& ask);
     Q_INVOKABLE QVariantMap cancel();
     Q_INVOKABLE void refreshCopies();
+    Q_INVOKABLE void refreshJournals();
+    Q_INVOKABLE void exportJournal(const QString& name, const QUrl& to);
     Q_INVOKABLE void verifyCopy(const QString& name);
     Q_INVOKABLE void exportCopy(const QString& name, const QUrl& to);
     Q_INVOKABLE void importCopy(const QUrl& from);
@@ -83,6 +87,7 @@ signals:
     void stateChanged();
     void heldChanged();
     void candidatesChanged();
+    void journalsChanged();
     void copiesChanged();
     void started(bool ok, const QString& words);
     void ended(const QString& end, const QString& words);
@@ -115,6 +120,8 @@ private:
     QVariantMap m_state;
     QVariantList m_held;
     QVariantList m_candidates;
+    QVariantList m_journals;
+    uint32_t m_journalsAsked = 0;
     QString m_salt;
     QVariantList m_copies;
     ecuio_operation_state_t m_last{};
@@ -129,4 +136,5 @@ private:
     std::atomic<int> m_startCandidate{-1};
     // One job at a time: a listing holds each copy open, which fails a remove
     QThreadPool m_copyPool;
+    QThreadPool m_journalPool;
 };

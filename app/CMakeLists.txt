@@ -233,6 +233,7 @@ qt_add_qml_module(app_ui
         qml/DiagnosticsPage.qml
         qml/EcuCard.qml
         qml/OperationPanel.qml
+        qml/HomeJournals.qml
         qml/RecoveryChecklist.qml
         qml/RecoveryPick.qml
         qml/RecoveryRetry.qml

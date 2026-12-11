@@ -341,6 +341,43 @@ TEST(BridgeTest, ARecoveryNamesTheCandidateThePersonPickedAndNoOther)
     EXPECT_EQ(picked.second, 1);
 }
 
+TEST(BridgeTest,
+     AnUnfinishedFlashIsListedWithNoCarAndItsExportSaysWhenThereIsNoImage)
+{
+    Running r;
+    ASSERT_TRUE(r.up(flashPackage()));
+    FakeEnvArm engine("ECUIO_FAKE_ENGINE_OFF", "1");
+    FakeEnvArm silent("ECUIO_FAKE_FLASH", "silent");
+    EXPECT_EQ(r.endOf(r.ask(QStringLiteral("flash"))).toStdString(),
+              "recovery_needed");
+    ASSERT_TRUE(disconnectAndWait(r.bridge));
+    r.op()->refreshJournals();
+    ASSERT_TRUE(
+        spinUntil([&]() { return !r.op()->journals().isEmpty(); }, 10000, 20));
+    const QVariantMap row = r.op()->journals().first().toMap();
+    EXPECT_FALSE(row.value(QStringLiteral("name")).toString().isEmpty());
+    EXPECT_EQ(row.value(QStringLiteral("fingerprint")).toString().size(), 64);
+    EXPECT_GT(row.value(QStringLiteral("sectors")).toInt(), 0);
+    EXPECT_GT(row.value(QStringLiteral("utc")).toLongLong(), 0);
+
+    QTemporaryDir out;
+    ASSERT_TRUE(out.isValid());
+    const CopyAnswer a = copyAnswerOf(r.op(), [&]() {
+        r.op()->exportJournal(row.value(QStringLiteral("name")).toString(),
+                              QUrl::fromLocalFile(out.path()));
+    });
+    EXPECT_FALSE(a.ok) << "a plain flash holds no backup image to export";
+    EXPECT_TRUE(a.words.contains(QStringLiteral("no image to export")))
+        << a.words.toStdString();
+    EXPECT_TRUE(QDir(out.path()).isEmpty())
+        << "a refusal leaves nothing behind";
+    const CopyAnswer none = copyAnswerOf(r.op(), [&]() {
+        r.op()->exportJournal(QStringLiteral("missing.havnejournal"),
+                              QUrl::fromLocalFile(out.path()));
+    });
+    EXPECT_FALSE(none.ok);
+}
+
 TEST(BridgeTest, ACancelBeforeTheFloorEndsTheRunCanceled)
 {
     Running r;
