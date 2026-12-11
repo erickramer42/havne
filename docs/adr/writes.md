@@ -294,7 +294,7 @@ mismatch ends the run with nothing kept. A started kernel is asked `3E 00` until
 answered right after `51 01` may come before the restart and returns nothing beside; a module that answers to the 30 s
 ceiling is "restart not seen", the modules beside fall back at S3 and the codes read after still judge the car. A
 module beside silent or answering `21`, a caused clear and a codes read answering `21` are asked again. A seed
-answered `7F 27 37` waits the module's delay once whatever `retry_ms` says, counted as one attempt as before. During a
-run an ELM327 sends `AT AT0` and `AT ST` 100 ms (`AT ST` follows every talk's reply; longer lapses a key's window)
-but `FF` for a `23`, then 1.5 times its slowest answer; a read's NO DATA asks again at once at `FF`, a write's waits
-whole. The simulated ECU is silent 150 ms after `11 01`. To prove on a car (dump 4): answer times, the kernel's start.
+answered `7F 27 37` waits the module's delay once whatever `retry_ms` says. During a run an ELM327 sends `AT AT0` and
+`AT ST` 100 ms (longer lapses a key's window) but `FF` (1.02 s) for a `23`, then 1.5 times its slowest answer between
+100 ms and `FF`; a read's NO DATA asks again at once, a write's waits whole; a module slower than `FF` ends the run
+with nothing kept. To prove on a car (dump 4): answer times, the kernel's start and the restart's silence.
