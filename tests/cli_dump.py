@@ -162,6 +162,34 @@ def before_case(cli, plain, d):
 
 
 def late_case(cli, plain, d):
+    for i in range(8):
+        why = late_once(cli, plain, d, i)
+        if why:
+            return why
+    return None
+
+
+def late_once(cli, plain, d, i):
+    logs = tempfile.mkdtemp(prefix="diag-", dir=d)
+    env = {"TMP": logs, "TEMP": logs, "TMPDIR": logs,
+           "ECUIO_SUR_LOG_FRAMES": "1"}
+    sim = Emulator(cli, "mock://sim?values=parked", 120)
+    uri = elm_uri(sim.port).replace("&identify=0", "")
+    try:
+        code, text, err = run(cli, dump_args(uri, plain, d, ["--parked"],
+                                             f"out{i}"),
+                              dict(os.environ, **env))
+    finally:
+        lines = sim.end()
+    rows = rows_of(text)
+    dumps = of_type(rows, "dump")
+    if code != 0 or len(dumps) != 1 or dumps[0].get("end") != "saved":
+        return (f"late identity: exit {code} {rows!r} {err!r}\nSIM {lines!r}"
+                f"\nWIRE {wire_of(logs)}")
+    return None
+
+
+def late_case_unused(cli, plain, d):
     code, rows, err = sim_run(cli, plain, d, "mock://sim?values=parked",
                               identify=True)
     dumps = of_type(rows, "dump")
