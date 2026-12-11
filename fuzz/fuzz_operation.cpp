@@ -451,11 +451,13 @@ void exchange(reader& in, run& r, sink& out, model& m, const run_request& q,
             ready_given_up(r);
             m.settled = true;
         }
-    } else if (reply(r, answer.data(), answer.size(), waited, out) ==
-               run_wait::keep_waiting) {
-        check(answer.size() == 3 && answer[2] == 0x78 &&
-              waited < kPendingMostMs);
-        silence(r); /* the answer never comes */
+    } else {
+        reply(r, answer.data(), answer.size(), waited, out);
+        if (r.asked) {
+            check(answer.size() == 3 && answer[2] == 0x78 &&
+                  waited < kPendingMostMs);
+            silence(r);
+        }
     }
 }
 

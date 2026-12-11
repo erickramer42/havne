@@ -168,9 +168,9 @@ inline void feed(session_run& o, const uint8_t* bytes, uint32_t len,
 {
     if (o.p->has_flash) {
         no_sink none;
-        (void)reply(o.r, bytes, len, waited_ms, none);
+        reply(o.r, bytes, len, waited_ms, none);
     } else {
-        (void)reply(o.r, bytes, len, waited_ms, *o.sink);
+        reply(o.r, bytes, len, waited_ms, *o.sink);
     }
 }
 
@@ -185,18 +185,14 @@ inline void busy_step(session_run& o, int64_t now_us)
         o.pause_until_us = now_us + kBusyGapUs;
         return;
     }
-    const uint8_t no[3] = {ECUIO_NEGATIVE_RESPONSE, o.sid,
-                           ECUIO_NRC_BUSY_REPEAT_REQUEST};
-    feed(o, no, 3, 0);
+    busy_refused(o.r);
 }
 
 inline void resend(session_run& o, ecuio_request_engine* e, int64_t now_us)
 {
     o.resend = false;
     if (o.r.canceled) {
-        const uint8_t no[3] = {ECUIO_NEGATIVE_RESPONSE, o.sid,
-                               ECUIO_NRC_BUSY_REPEAT_REQUEST};
-        feed(o, no, 3, 0);
+        busy_refused(o.r);
     } else {
         offer(o, e, o.last_q, now_us);
     }
@@ -427,9 +423,7 @@ inline void flash_busy(session_run& o, int64_t now_us)
         o.pause_until_us = now_us + kBusyGapUs;
         return;
     }
-    const uint8_t no[3] = {ECUIO_NEGATIVE_RESPONSE, o.sid,
-                           ECUIO_NRC_BUSY_REPEAT_REQUEST};
-    (void)flash_reply(o.f, no, 3);
+    flash_busy_refused(o.f);
 }
 
 /* One pass of a flash that is the worker's */

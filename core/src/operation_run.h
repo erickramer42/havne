@@ -294,17 +294,7 @@ inline void not_entered(run& r, run_end e, uint8_t nrc = 0)
     stop(r, e, nrc);
 }
 
-constexpr unsigned kNumberMax = 4;
 static_assert(kRequestMax == 3 + 2 * kNumberMax, "a 35 fits its request");
-
-/* n is bounded here so GCC can prove the request's buffer holds it */
-inline uint8_t* put_be(uint8_t* out, uint64_t value, unsigned n)
-{
-    for (unsigned i = n < kNumberMax ? n : kNumberMax; i > 0; --i) {
-        *out++ = static_cast<uint8_t>(value >> (8 * (i - 1)));
-    }
-    return out;
-}
 
 /* The data bytes the next 23 or 36 asks for */
 inline uint32_t next_bytes(const run& r)
@@ -593,40 +583,48 @@ inline void quiet_done(run& r)
     }
 }
 
-enum class run_wait : uint8_t {
-    go_on,       /* the request is settled: call next() */
-    keep_waiting /* a 78: wait on for the same request's answer */
-};
-
-/* An answer to the request that is out, waited_ms after it was sent */
-template <typename Sink>
-run_wait reply(run& r, const uint8_t* d, size_t n, uint32_t waited_ms,
-               Sink& sink)
+inline bool settled_unjudged(run& r)
 {
-    if (!r.asked) {
-        return run_wait::go_on;
-    }
     if (r.at == run_stage::closing) {
-        stop(r, r.closing_as, r.nrc); /* the 37's answer isn't judged */
-        return run_wait::go_on;
+        stop(r, r.closing_as, r.nrc);
+        return true;
     }
-    if (r.at == run_stage::quiet) {
+    if (r.at == run_stage::quiet || r.at == run_stage::ready) {
         quiet_done(r);
-        return run_wait::go_on;
+        return true;
     }
-    if (r.at == run_stage::ready) {
-        quiet_done(r);
-        return run_wait::go_on;
+    return false;
+}
+
+inline void refused(run& r, uint8_t nrc)
+{
+    if (nrc == 0x21 && may_ask_again(r)) {
+        return;
+    }
+    if (may_go_unread(r)) {
+        unread(r);
+    } else if (nrc == 0x33) {
+        stop(r, run_end::session_lost, 0x33);
+    } else {
+        close(r, run_end::refused, nrc);
+    }
+}
+
+template <typename Sink>
+void reply(run& r, const uint8_t* d, size_t n, uint32_t waited_ms, Sink& sink)
+{
+    if (!r.asked || settled_unjudged(r)) {
+        return;
     }
     const uint8_t sid = asked_service(r);
     const bool negative = n == 3 && d[0] == 0x7F && d[1] == sid;
     if (negative && d[2] == 0x78) {
         if (waited_ms < kPendingMostMs && !r.canceled) {
-            return run_wait::keep_waiting;
+            return;
         }
         r.open = r.open || opens(r);
         close(r, r.canceled ? run_end::canceled : run_end::no_answer);
-        return run_wait::go_on;
+        return;
     }
     r.asked = false;
     if (r.canceled) {
@@ -637,16 +635,22 @@ run_wait reply(run& r, const uint8_t* d, size_t n, uint32_t waited_ms,
         close(r, run_end::bad_reply);
     } else if (!negative) {
         take_positive(r, d, n, sink);
-    } else if (d[2] == 0x21 && may_ask_again(r)) {
-        /* busy: next() asks the same again */
-    } else if (may_go_unread(r)) {
-        unread(r);
-    } else if (d[2] == 0x33) {
-        stop(r, run_end::session_lost, 0x33);
     } else {
-        close(r, run_end::refused, d[2]);
+        refused(r, d[2]);
     }
-    return run_wait::go_on;
+}
+
+inline void busy_refused(run& r)
+{
+    if (!r.asked || settled_unjudged(r)) {
+        return;
+    }
+    r.asked = false;
+    if (r.canceled) {
+        close(r, run_end::canceled);
+    } else {
+        refused(r, 0x21);
+    }
 }
 
 /* The wait for the request that is out ran out with no answer */

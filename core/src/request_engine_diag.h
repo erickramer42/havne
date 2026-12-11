@@ -9,6 +9,7 @@
 #ifndef ECUIO_REQUEST_ENGINE_DIAG_H
 #define ECUIO_REQUEST_ENGINE_DIAG_H
 
+#include "operation_checks.h"
 #include "request_engine_rotation.h"
 #include "request_engine_services.h"
 
@@ -618,7 +619,7 @@ inline void ecuio_engine_judge_rpm(ecuio_request_engine* e, bool got,
     if ((e->clear_flags & ECUIO_CLEAR_ALLOW_RUNNING) != 0) {
         ecuio_engine_judge_moved(e);
         ecuio_engine_judge_speed(e, 0);
-    } else if (got && raw == 0) {
+    } else if (got && ecuio_motion_of(raw, false) != ecuio_motion::stop) {
         ecuio_engine_judge_end(e, ECUIO_CLEAR_NONE, 0);
     } else if (got) {
         ecuio_engine_judge_end(e, ECUIO_CLEAR_ENGINE_RUNNING, 0);
@@ -711,9 +712,12 @@ inline void ecuio_engine_judge_settle(ecuio_request_engine* e, uint32_t c,
     }
     ecuio_engine_judge_note(e, ECUIO_DIAG_CLEAR_KMH, data[2]);
     const bool moving_ok = (e->clear_flags & ECUIO_CLEAR_ALLOW_MOVING) != 0;
-    ecuio_engine_judge_end(
-        e, moving_ok || data[2] == 0 ? ECUIO_CLEAR_NONE : ECUIO_CLEAR_MOVING,
-        0);
+    ecuio_engine_judge_end(e,
+                           ecuio_motion_of(data[2], moving_ok) ==
+                                   ecuio_motion::stop
+                               ? ECUIO_CLEAR_MOVING
+                               : ECUIO_CLEAR_NONE,
+                           0);
 }
 
 inline void ecuio_engine_codes_start(ecuio_engine_channel& ch, uint8_t mask,

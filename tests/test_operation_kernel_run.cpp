@@ -88,9 +88,11 @@ struct KernelDrive {
             ecuio_operation::ready_given_up(r);
             return;
         }
-        while (ecuio_operation::reply(r, answer.data(), answer.size(), waited,
-                                      sink) == run_wait::keep_waiting) {
+        ecuio_operation::reply(r, answer.data(), answer.size(), waited, sink);
+        while (r.asked) {
             waited += 10000;
+            ecuio_operation::reply(r, answer.data(), answer.size(), waited,
+                                   sink);
         }
     }
 

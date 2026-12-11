@@ -19,6 +19,16 @@ constexpr bool ecuio_operation_session_allowed(uint8_t sid, uint8_t sub)
            (sid == 0x11 && sub == 0x01) || (sid == 0x3E && sub == 0x00);
 }
 
+enum class ecuio_motion : uint8_t { still, allowed, stop };
+
+// trap: raw is 01 0C's count of 0.25 rpm or 01 0D's km/h: 1 is not still
+constexpr ecuio_motion ecuio_motion_of(uint32_t raw, bool allowed)
+{
+    return raw == 0  ? ecuio_motion::still
+           : allowed ? ecuio_motion::allowed
+                     : ecuio_motion::stop;
+}
+
 namespace ecuio_operation {
 
 constexpr uint32_t kDumpWarnLowMv = 11800;
@@ -164,7 +174,7 @@ inline void check_reply(checks& k, const uint8_t* d, size_t n)
         const uint32_t raw = (uint32_t{d[2]} << 8) | d[3];
         k.has_rpm = true;
         k.rpm = (raw + 3) / 4;
-        if (raw > 0) {
+        if (ecuio_motion_of(raw, false) == ecuio_motion::stop) {
             k.result = check_end::engine_running;
             k.at = check_stage::done;
         } else {
@@ -173,13 +183,12 @@ inline void check_reply(checks& k, const uint8_t* d, size_t n)
     } else if (ours && k.at == check_stage::kmh && d[1] == 0x0D) {
         k.has_kmh = true;
         k.kmh = d[2];
-        if (d[2] > 0 && k.stops_moving) {
+        const ecuio_motion m = ecuio_motion_of(d[2], !k.stops_moving);
+        if (m == ecuio_motion::stop) {
             k.result = check_end::moving;
             k.at = check_stage::done;
-        } else if (d[2] > 0) {
-            k.moving_seen = true;
-            check_stage_unread(k);
         } else {
+            k.moving_seen = k.moving_seen || m == ecuio_motion::allowed;
             check_stage_unread(k);
         }
     } else if (ours && k.at == check_stage::volts_listed && n >= 6 &&

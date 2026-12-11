@@ -429,6 +429,28 @@ CASE_ROW(busy_answer, each_busy_answer_has_its_own_ceiling, b)
         << "the second busy answer past one ceiling from the first";
 }
 
+CASE_ROW(busy_answer, a_cancel_in_the_busy_gap_sends_nothing_again, b)
+{
+    b.node.s.kernel.on = true;
+    ASSERT_NO_FATAL_FAILURE(b.start(kernel_made(sim_kernel(""))));
+    b.script = [](const Bytes& q, size_t, Answer* a) {
+        if (q[0] == 0x34) {
+            a->frames = {sim_memory_test::nrc(q[0], 0x21)};
+            return true;
+        }
+        return false;
+    };
+    ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
+    for (int i = 0; i < 4000 && !b.s->operation->resend; ++i) {
+        b.pass();
+    }
+    ASSERT_TRUE(b.s->operation->resend) << "the busy gap began";
+    EXPECT_EQ(ecuio_session_operation_cancel(b.s), ECUIO_OK);
+    const ecuio_operation_state_t v = b.until_ended();
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_CANCELED) << v.words;
+    EXPECT_EQ(b.count(0x34), 1u) << "the busy request is never sent again";
+}
+
 CASE_ROW(busy_answer, a_conversations_poll_due_at_the_start_never_goes, b)
 {
     session_operation::GuestShape g;

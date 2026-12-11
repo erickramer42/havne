@@ -26,6 +26,17 @@ namespace ecuio_operation {
 /* A 23's data fits one ISO-TP message with its 63: 4095 less one */
 constexpr uint32_t kChunkMax = 4094;
 
+constexpr unsigned kNumberMax = 4;
+
+// trap: n is bounded here so GCC can prove the request's buffer holds it
+inline uint8_t* put_be(uint8_t* out, uint64_t value, unsigned n)
+{
+    for (unsigned i = n < kNumberMax ? n : kNumberMax; i > 0; --i) {
+        *out++ = static_cast<uint8_t>(value >> (8 * (i - 1)));
+    }
+    return out;
+}
+
 /* A plan's steps are a copy's ranges, one for one, with the same words */
 static_assert(ECUIO_PLUGIN_MAX_STEPS == ECUIO_DUMP_MAX_RANGES,
               "a copy holds a range for each step a plan may have");
