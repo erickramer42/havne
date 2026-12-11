@@ -17,10 +17,10 @@ TestCase {
                                         image: "", words: "" })
     readonly property var candidateA: ({ channel: 0, index: 0, ecu: "0x7E8", vinKey: "ka", vinKnown: true,
                                          utc: 1700000000, pins: 2, state: "needed", restore: false,
-                                         nothingErased: false, sectors: 8, sectorsWritten: 3, image: "", words: "" })
+                                         nothingErased: false, sectors: 8, sectorsWritten: 3, image: "", words: "", journal: "ja" })
     readonly property var candidateB: ({ channel: 0, index: 1, ecu: "0x7E8", vinKey: "", vinKnown: false,
                                          utc: 1700086400, pins: 2, state: "needed", restore: false,
-                                         nothingErased: true, sectors: 8, sectorsWritten: 0, image: "", words: "" })
+                                         nothingErased: true, sectors: 8, sectorsWritten: 0, image: "", words: "", journal: "jb" })
     readonly property var book: ({ salt: "s", list: [{ id: "a", label: "Bench car", vinKey: "ka" }] })
     readonly property var lines: [
         { key: "power-read", words: "Keep the battery charged.", action: false },
@@ -362,6 +362,25 @@ TestCase {
         compare(page.operationNote, "The module's bootloader didn't answer.")
         Bridge.operation.ended("recovered", "")
         compare(page.recoverNoAnswers, 0)
+    }
+
+    function test_theBenchPackageIsTheJournalOfTheModuleOrThePickedCandidate() {
+        const page = createTemporaryObject(pageMaker, testCase.parent)
+        compare(Bridge.connectSession("mock://demo"), "")
+        tryVerify(() => findChild(page, "ecu_0x7E8") !== null, 10000)
+        page.plans = [flashPlan]
+        page.recoverOpen("0x7E8")
+        compare(page.benchName(), "", "no journal listed")
+        page.journals = [{ name: "j1", ecu: "0x7E8", vinKey: "" }, { name: "j9", ecu: "0x7E9", vinKey: "" }]
+        compare(page.benchName(), "j1", "the module's one journal")
+        page.journals = [{ name: "j1", ecu: "0x7E8", vinKey: "" }, { name: "j2", ecu: "0x7E8", vinKey: "" }]
+        compare(page.benchName(), "", "two journals of a module: no guess")
+        page.candidates = [candidateA, candidateB]
+        compare(page.benchName(), "", "candidates need the person's pick first")
+        const panelItem = find(page, "operationPanel")
+        find(panelItem, "recoverCandidate_1").clicked()
+        compare(page.benchName(), "jb")
+        compare(find(panelItem, "recoverBenchExport").enabled, true)
     }
 
     function test_theBandOffersRecoveryWhenOnlyCandidatesAreFound() {

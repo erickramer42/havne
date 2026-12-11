@@ -909,6 +909,12 @@
    "objectName": "hiddenToggle"
   },
   {
+   "name": "Recover",
+   "type": "ThemedButton",
+   "file": "HomeJournals.qml",
+   "objectName": "homeRecover_*"
+  },
+  {
    "name": "Dashboard",
    "type": "ThemedButton",
    "file": "HomePage.qml",

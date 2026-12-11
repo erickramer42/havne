@@ -49,6 +49,7 @@ Rectangle {
     readonly property bool recovering: kind === "recover"
     readonly property bool needsPick: recovering && candidates.length > 0
     readonly property bool powerReady: !recovering || checklist.complete
+    readonly property string pickedJournal: needsPick && pick.picked >= 0 ? candidates[pick.picked].journal : ""
     readonly property bool pickReady: !needsPick || pick.picked >= 0
     readonly property var source: sourceBox.currentIndex >= 0 && sourceBox.currentIndex < sources.length
                                   ? sources[sourceBox.currentIndex] : null
