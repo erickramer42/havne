@@ -126,7 +126,7 @@ TEST(BridgeTest, AFiringSoundsOnceInFiveSecondsAtTheLevelTheSetAttachedGives)
             tone.play(ECUIO_ALERT_WARNING);
             ASSERT_TRUE(toneState(
                 *s, 2000, [](FakeTones::State& t) { return t.makes == 1; }));
-            tone.play(ECUIO_ALERT_DANGER); // waits behind the blocked start
+            tone.play(ECUIO_ALERT_DANGER);
             ASSERT_TRUE(spinUntil(
                 [&tone]() { return tone.staleForTesting() == 1; }, 5000))
                 << "the late danger wasn't dropped";

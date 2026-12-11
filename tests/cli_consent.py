@@ -1,30 +1,3 @@
-# File/layer: tests/cli_consent.py | test-only, Python 3.8+, no packages
-# Testing: HARNESS (ctest CliConsentTest.*): havne-cli's consent words from
-#          outside the process (ADR-0066)
-#
-#   python tests/cli_consent.py terms <havne-cli> <talker3.json> <golden.txt>
-#                                     [--update]
-#   python tests/cli_consent.py store <havne-cli> <talker3.json>
-#   python tests/cli_consent.py no-publisher <havne-cli> <format-2 package>
-#   python tests/cli_consent.py run <havne-cli> <talker3.json>
-#   python tests/cli_consent.py unlock <havne-cli> <cli_unlock_fixture>
-#
-# terms: `plugins terms`' text against its golden, byte for byte (line
-# ends aside), the package's path written as <package>. store: give, list
-# and withdraw in a scratch HAVNE_SETTINGS_DIR, whose consent.json is the
-# default store; an unreadable store is exit 3 with an error line.
-# no-publisher: a plugin with no publisher says it reads signals only, and
-# takes no consent. run: stream on the emulator's ELM327 (sim --elm327):
-# with no record exit 2, the refusal on standard error (16 digits), nothing
-# on standard output and no connection (an unreadable store exit 3, the
-# same nothing); with one its session line carries
-# the consent; a plugin whose terms changed shows the version-change block;
-# a withdrawn record refuses again. unlock: stream --unlock pcm:01 on the
-# emulator with the plugins cli_unlock_fixture writes: the right key's run
-# says asked once and reaches unlocked, its wire log one seed asked; the
-# wrong key's first run fails, and a second inside the delay says delayed
-# and asks no seed (the emulator still took its connection).
-
 import hashlib
 import json
 import os
@@ -32,7 +5,7 @@ import subprocess
 import sys
 import tempfile
 
-sys.dont_write_bytecode = True  # no __pycache__ beside the tests
+sys.dont_write_bytecode = True
 from cli_kit import Emulator, fingerprint_of, give_consent, of_type, rows_of, run_text as run  # noqa: E402
 
 
@@ -341,7 +314,6 @@ def unlock_stream(cli, package, consent, security, folder, together=False):
     return code, rows_of(out), err, wire, took
 
 
-# How the ELM327 wire log shows level 01's seed request typed
 SEED_SENT = "] > 2701"
 
 

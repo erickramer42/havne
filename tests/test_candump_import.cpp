@@ -17,7 +17,7 @@
 
 #include "candump.h"
 #include "ecuio/core.h"
-#include "ecuio/internal.h" /* ecuio_import_test_between_passes */
+#include "ecuio/internal.h"
 #include "ecuio/profile.h"
 #include "ecuio/recording.h"
 #include "partial_left.h"

@@ -1,7 +1,3 @@
-/* File/layer: tests/test_c_abi_operation.c | strict C part of test_c_abi
- * Testing: UNIT: ecuio/operation.h's layouts and NULL refusals, compile and link, run as c_abi and c_abi_shared
- */
-
 #include "ecuio/operation.h"
 #include "ecuio/core.h"
 

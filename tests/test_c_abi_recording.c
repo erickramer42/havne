@@ -1,7 +1,3 @@
-/* File/layer: tests/test_c_abi_recording.c | strict C part of test_c_abi
- * Testing: UNIT: the recorder and the recording reader, compile and link, run as c_abi and c_abi_shared
- */
-
 #include "test_c_abi_parts.h"
 
 int c_abi_recording(void)
@@ -30,7 +26,6 @@ int c_abi_recording(void)
     uint16_t core_minor = 0;
     uint16_t core_patch = 0;
 
-    /* The recorder (ADR-0049): its layout and its NULL refusals */
     memset(&record_options, 0, sizeof record_options);
     if (offsetof(ecuio_record_options_t, root_utf8) != 48 ||
         sizeof(ecuio_recorder_state_t) != 200 ||
@@ -59,7 +54,6 @@ int c_abi_recording(void)
         INTERNAL(ecuio_recorder_test_syncs(NULL), 0) != 0) {
         return 1;
     }
-    /* The reader (ADR-0049): its layout and its NULL refusals */
     memset(&reading_find, 0, sizeof reading_find);
     memset(&reading_rules, 0, sizeof reading_rules);
     if (sizeof(ecuio_recording_info_t) != 96 ||

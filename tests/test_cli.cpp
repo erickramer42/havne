@@ -17,7 +17,7 @@ TEST(CliLineTest, StringsEscapeQuotesBackslashesAndControlCharacters)
     EXPECT_EQ(str("a\"b\\c"), "\"a\\\"b\\\\c\"");
     EXPECT_EQ(str("\n\r\t\b\f"), "\"\\n\\r\\t\\b\\f\"");
     EXPECT_EQ(str("\x01\x1F"), "\"\\u0001\\u001F\"");
-    EXPECT_EQ(str("\x7F"), "\"\x7F\""); // DEL is legal in a JSON string
+    EXPECT_EQ(str("\x7F"), "\"\x7F\"");
 }
 
 TEST(CliDiagnosticsTest, AnswersNameTheirCodesAndMonitors)
@@ -213,7 +213,7 @@ TEST(CliCanTest, ALineSaysWhatAConnectIsJudgedOn)
               "[\"loopback\",\"listen-only\",\"berr-reporting\",\"0x2000\"],"
               "\"uri\":\"socketcan://can0\"}");
 
-    c.flags = ECUIO_CAN_UP | ECUIO_CAN_LISTEN_ONLY; /* a kernel before 6.0 */
+    c.flags = ECUIO_CAN_UP | ECUIO_CAN_LISTEN_ONLY;
     c.modes = ECUIO_CAN_MODE_LISTEN_ONLY;
     c.modes_supported = 0;
     cli::Line o(buf, sizeof buf);

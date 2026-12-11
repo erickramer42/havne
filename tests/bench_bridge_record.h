@@ -30,14 +30,14 @@
 
 namespace {
 constexpr int kRecordRounds = 5;
-constexpr double kMinBridgeRecordedShare = 0.9; // ADR-0049's 10%
-constexpr double kMaxRecordedNs = 75.0; // dev: 42 to 47, Windows and Linux
+constexpr double kMinBridgeRecordedShare = 0.9;
+constexpr double kMaxRecordedNs = 75.0;
 
 struct CoreRun {
-    double workerRate = 0.0;     // looping: frames a second through the worker
-    double seconds = 0.0;        // one pass: until the last frame's callback
-    double writtenSeconds = 0.0; // one pass: until the writer had every row
-    bool passed = true;          // one pass: every frame came, in time
+    double workerRate = 0.0;
+    double seconds = 0.0;
+    double writtenSeconds = 0.0;
+    bool passed = true;
     ecuio_recorder_state_t rec{};
 };
 
@@ -88,7 +88,7 @@ bool pinToCores(int n, std::string* which)
     for (const SYSTEM_LOGICAL_PROCESSOR_INFORMATION& i : info) {
         if (i.Relationship != RelationProcessorCore || i.ProcessorMask == 0)
             continue;
-        mask |= i.ProcessorMask & (~i.ProcessorMask + 1); // its first
+        mask |= i.ProcessorMask & (~i.ProcessorMask + 1);
         if (++cores == n)
             break;
     }
@@ -104,7 +104,7 @@ bool pinToCores(int n, std::string* which)
     CPU_ZERO(&allowed);
     if (sched_getaffinity(0, sizeof(allowed), &allowed) != 0)
         return false;
-    std::vector<std::pair<int, int>> seen; // (package, core)
+    std::vector<std::pair<int, int>> seen;
     cpu_set_t pick;
     CPU_ZERO(&pick);
     std::string names;

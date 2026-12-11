@@ -284,4 +284,4 @@ inline Bytes long_read()
 }
 } // namespace engine_talk_test
 
-#endif /* ECUIO_TESTS_ENGINE_TALK_SUPPORT_H */
+#endif

@@ -1,24 +1,3 @@
-# File/layer: tests/recording_compare.py | test-only, Python 3.8+, no packages
-# Testing: UNIT, its own self-test (ctest RecordingCompareTest.SelfTest);
-#          then havne-cli's recording runs (CliRecordTest)
-#
-# Compares two recording folders (ADR-0049) on what doesn't
-# depend on the run: frames.csv with host_us left out and timestamp_us
-# rebased to the first frame; signals.csv and markers.csv without host_us;
-# latency.csv without t_s; events.log's header without its times, core's
-# version, the URI and the caller lines, and core's own lines (link,
-# asleep, drop, and end's counts) without their times. Notes differ by
-# front end and are left out. A difference names the file and the line.
-#
-#   python3 tests/recording_compare.py compare <actual> <golden> [--frames-from <frames.csv>]
-#   python3 tests/recording_compare.py selftest
-#
-# The golden folder holds the files compared; --frames-from compares the
-# actual frames.csv with another recording's instead (a replay's source),
-# so a golden folder needn't carry a copy of its fixture. A file the
-# actual folder has and the golden doesn't is a difference.
-# Exit 0 on a match, 1 on a difference, 2 on an error.
-
 import argparse
 import re
 import sys
@@ -177,7 +156,6 @@ def selftest():
         for f, text in files.items():
             if changes and f in changes:
                 text = changes[f](text)
-            # As Windows writes them, CRLF
             (d / f).write_bytes(text.replace("\n", "\r\n").encode("utf-8"))
         return d
 
@@ -215,7 +193,6 @@ def selftest():
         missing = folder(base, "missing")
         (missing / "signals.csv").unlink()
         expect("a missing file", compare(missing, golden), False)
-        # --frames-from: the golden folder without frames.csv
         lean = Path(base) / "lean"
         update(folder(base, "source"), lean)
         if (lean / "frames.csv").exists():

@@ -7,7 +7,7 @@
 #include <ecuio/internal.h>
 #include <ecuio/recording.h>
 #include <ecuio/signal_sets.h>
-#include "session.h" /* the record link, for a link transition */
+#include "session.h"
 #include "sha256.h"
 #include "temp_name.h"
 

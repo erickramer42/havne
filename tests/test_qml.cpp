@@ -697,7 +697,7 @@ public slots:
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, m_settingsDir.path());
         qputenv("HAVNE_SETTINGS_DIR", m_settingsDir.path().toUtf8());
-        QQuickStyle::setStyle(QStringLiteral("Basic"));   // as main() sets it
+        QQuickStyle::setStyle(QStringLiteral("Basic"));
 
         const QStringList args = QCoreApplication::arguments();
         const bool staged =
@@ -741,9 +741,9 @@ public slots:
     {
         m_harness.clearFakeKnobs();
         RecordingFrameSet::setSignalFileText({});
-        m_bridge.reset();   // ends a session a test left up, joining its threads
+        m_bridge.reset();
         BridgeSingleton::instance = nullptr;
-        m_bluetooth.reset(); // after the bridge: its sessions are closed
+        m_bluetooth.reset();
         BluetoothDevices::instance = nullptr;
         m_relay.reset();
         AdapterRelay::instance = nullptr;

@@ -43,6 +43,6 @@ struct NonAsciiCopy {
     NonAsciiCopy& operator=(const NonAsciiCopy&) = delete;
 };
 
-#endif /* _WIN32 */
+#endif
 
-#endif /* ECUIO_TEST_NON_ASCII_COPY_H */
+#endif

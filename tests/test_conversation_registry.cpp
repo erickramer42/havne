@@ -3,8 +3,8 @@
 #include "core_test_support.h"
 #include "plugin_conversation_support.h"
 
-#include "conversation_registry.h" /* core/src */
-#include "session.h"               /* core/src */
+#include "conversation_registry.h"
+#include "session.h"
 
 #include <gtest/gtest.h>
 

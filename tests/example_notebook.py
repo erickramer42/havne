@@ -1,16 +1,3 @@
-# File/layer: tests/example_notebook.py | Python 3.11+, ctest's ExampleTest.notebook
-# Testing: HARNESS, ExampleTest.notebook
-#
-# Runs python/examples/ecu_states.ipynb top to bottom, as a reader runs
-# it, on this tree's package and library: every cell must run, and its
-# last cell's own check must hold. Exit 77 (ctest's skip) without
-# scikit-learn, nbconvert or ipykernel: CI's jobs carry no scientific
-# stack, so it runs locally (build-py-venv).
-#
-# The kernel is this Python, through a kernelspec of the test's own in a
-# temporary folder: a user's "python3" kernelspec may name another
-# interpreter, one without the package's needs.
-
 import importlib.util
 import json
 import os
@@ -23,12 +10,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 NOTEBOOK = os.path.join(ROOT, "python", "examples", "ecu_states.ipynb")
 NEEDS = ("sklearn", "numpy", "nbconvert", "nbclient", "ipykernel")
 KERNEL = "havne-example-test"
-# The run's third-party modules, SciPy's files among them: read cold from a
-# disk other builds keep busy, their import alone has taken 160 s
 WARM = ("import nbconvert, nbclient, ipykernel.kernelapp, numpy, sklearn.linear_model, "
         "sklearn.model_selection, sklearn.pipeline, sklearn.preprocessing, sklearn.tree")
 WARM_SECONDS = 600
-RUN_SECONDS = 240  # the two under ctest's TIMEOUT of 900, so the words are this script's
+RUN_SECONDS = 240
 
 
 def main():
@@ -46,8 +31,6 @@ def main():
         env = {**os.environ, "JUPYTER_PATH": tmp,
                "PYTHONPATH": os.path.join(ROOT, "python"),
                "PYTHONDONTWRITEBYTECODE": "1", "PYTHONIOENCODING": "utf-8"}
-        # The imports first, bounded apart: a slow disk then never reads as
-        # a hung notebook, and the kernel finds the files cached
         started = time.monotonic()
         try:
             warm = subprocess.run([sys.executable, "-B", "-c", WARM], capture_output=True,
@@ -61,8 +44,6 @@ def main():
             print(f"FAIL: the run's modules didn't import (exit {warm.returncode})")
             return 1
         print(f"the run's modules imported in {time.monotonic() - started:.1f} s")
-        # One bound for the notebook: the test measures that it runs to its
-        # end and its own check holds, nothing about time
         started = time.monotonic()
         try:
             run = subprocess.run([sys.executable, "-m", "nbconvert", "--to", "notebook",

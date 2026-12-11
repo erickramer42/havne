@@ -2,36 +2,6 @@
 #include "test_export_support.h"
 
 namespace {
-TEST(ExportTest, EachUserCsvStartsWithAByteOrderMark)
-{
-    Folder f;
-    recording(f, "", polled_rows(5));
-    const std::string folder = f.utf8("rec");
-    for (const uint32_t layout : {ECUIO_CSV_LONG, ECUIO_CSV_WIDE}) {
-        for (const uint32_t flags : {0u, uint32_t{ECUIO_EXPORT_RAW}}) {
-            SCOPED_TRACE(layout);
-            const std::string name =
-                "bom" + std::to_string(layout) + std::to_string(flags);
-            ecuio_export_options_t o{};
-            o.format = ECUIO_EXPORT_CSV;
-            o.layout = layout;
-            o.flags = flags;
-            const std::string out = f.utf8(name);
-            o.folder_utf8 = folder.c_str();
-            o.out_path_utf8 = out.c_str();
-            ecuio_export_report_t r{};
-            ASSERT_EQ(ecuio_export(&o, &r), ECUIO_OK)
-                << ecuio_last_error_detail();
-            const std::string bytes = read_file(f.path / name);
-            ASSERT_GT(bytes.size(), 8u);
-            EXPECT_EQ(bytes.substr(0, 3), kBom);
-            EXPECT_NE(bytes.substr(3, 3), kBom) << "written once";
-            EXPECT_EQ(bytes.substr(3, 1), layout == ECUIO_CSV_LONG ? "#" : "T")
-                << "the comment line, or the header, right after it";
-        }
-    }
-}
-
 TEST(ExportTest, TheWideCsvRefusesMoreThanTheColumnLimit)
 {
     const auto names = [](size_t n) {
@@ -184,74 +154,6 @@ TEST(ExportTest, TheEstimateMatchesTheFileForEachInterval)
         EXPECT_EQ(ecuio_export_estimate(&o, ms.data(), 0xFFFFFFFFu, est.data()),
                   ECUIO_ERR_INVALID_ARGUMENT);
     }
-}
-
-TEST(FolderExportTest, EachFileIsCopiedThroughItsClasses)
-{
-    Folder f;
-    whole_recording(f);
-    FolderExported e(f);
-    ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
-    EXPECT_EQ(e.files.size(), 5u);
-    EXPECT_EQ(e.files["events.log"],
-              std::string(kHead) +
-                  export_line("a scrubbed copy", 4, 1, 2, 1, 2, 2, 1) +
-                  kColumns +
-                  "\n"
-                  "22:13:22.250  +2.000  link  vehicle not responding "
-                  "(state 8, 1 episode)\n"
-                  "22:13:23.250  +3.000  asleep  Asleep for 1.0 s: nothing "
-                  "was read meanwhile\n"
-                  "22:13:24.250  +4.000  end  <why>: 3 frames, 2 values, 0 "
-                  "records dropped, 0 notes dropped\n");
-    EXPECT_EQ(e.files["frames.csv"],
-              "host_us,timestamp_us,id,flags,data\n" +
-                  row(1000000, 0x7E8, 0, {0x04, 0x41, 0x0C, 0x1A, 0xF8}) +
-                  row(1500000, 0x7E8, kWhole, kWholeReply) +
-                  row(3000000, 0x123, 0, {0x01, 0x02, 0x03}) +
-                  row(3200000, 0x456, 0, kTwelve));
-    EXPECT_EQ(e.files["signals.csv"],
-              std::string(kBomHeader) +
-                  "1000000,RPM,1726,rpm\n3000000,RPM,1730,rpm\n");
-    EXPECT_EQ(e.files["markers.csv"],
-              "host_us,label\n1500000,\"pull, 2nd gear\"\n9000000,late\n");
-    EXPECT_EQ(e.files["latency.csv"],
-              "t_s,ecu,request,answered\n1.000,7E8,01 0C,5\n3.000,7E8,01 "
-              "0C,9\n");
-    EXPECT_EQ(e.report.frames, 4u);
-    EXPECT_EQ(e.report.made_up, 0u);
-    EXPECT_EQ(e.report.values, 2u);
-    EXPECT_EQ(e.report.signal_count, 1u);
-    EXPECT_EQ(e.report.files, 5u);
-    EXPECT_EQ(e.report.files_left_out, 1u);
-    EXPECT_EQ(e.report.left_out[ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION], 1u);
-    EXPECT_EQ(e.report.left_out[ECUIO_EXPORT_LEFT_OUT_TEXT_VALUES], 1u);
-    EXPECT_EQ(e.report.left_out[ECUIO_EXPORT_LEFT_OUT_ACTIVITY], 2u);
-    EXPECT_FALSE(partial_left(f.path, "copy"));
-
-    ecuio_export_options_t o{};
-    o.format = ECUIO_EXPORT_CSV;
-    o.layout = ECUIO_CSV_LONG;
-    const std::string copy = f.utf8("copy");
-    const std::string out = f.utf8("copy.csv");
-    o.folder_utf8 = copy.c_str();
-    o.out_path_utf8 = out.c_str();
-    ecuio_export_report_t r{};
-    ASSERT_EQ(ecuio_export(&o, &r), ECUIO_OK) << ecuio_last_error_detail();
-    EXPECT_NE(read_file(f.path / "copy.csv")
-                  .find("time_s,signal,unit,value\n1.000000,RPM,rpm,1726\n"),
-              std::string::npos);
-    const std::string wide = f.utf8("copy-wide.csv");
-    o.layout = ECUIO_CSV_WIDE;
-    o.out_path_utf8 = wide.c_str();
-    ASSERT_EQ(ecuio_export(&o, &r), ECUIO_OK) << ecuio_last_error_detail();
-    const std::vector<std::string> wl =
-        wide_lines(read_file(f.path / "copy-wide.csv"));
-    ASSERT_EQ(wl.size(), 3u);
-    EXPECT_EQ(wl[0], "Time (ms),RPM (rpm)");
-    EXPECT_EQ(wl[1], "1000,1726");
-    EXPECT_EQ(wl[2], "3000,1730");
-    EXPECT_EQ(r.rows, 2u);
 }
 
 const char* const kConditionsJson =

@@ -24,7 +24,7 @@ const char kSmallDids[] =
 const char kSmallQuery[] = "?profile=uds-generic&identify=0&diagnose=0&did="
                            "7E9:1000:u8,7EA:1001:u8,7EB:1002:u8,7EC:1003:u8,"
                            "7ED:1004:u8,7EE:1005:u8";
-constexpr uint32_t kJoined = 6; /* 7E8's channel */
+constexpr uint32_t kJoined = 6;
 
 constexpr int kWide = 11;
 
@@ -92,7 +92,7 @@ struct Heard {
 class J2534ModulesTest : public j2534_backends::BackendTest
 {
 protected:
-    Heard heard; /* outlives the session, which TearDown closes */
+    Heard heard;
     std::unique_ptr<StartProbe> probe_;
     std::string spec_;
     std::unique_ptr<j2534_backends::EnvSwap> dids_;
@@ -319,4 +319,4 @@ TEST_F(J2534ModulesTest, AClearOfAModuleWaitingForAFilterStartsItsFilterOnce)
     EXPECT_EQ(again, ECUIO_OK) << "a later clear refused";
 }
 
-#endif /* _WIN32 */
+#endif

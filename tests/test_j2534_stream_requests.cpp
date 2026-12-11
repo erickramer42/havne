@@ -20,7 +20,7 @@ TEST_F(J2534AdoptionTest, RequestLoopWritesMode01AndReceivesStrippedEcho)
               ECUIO_OK);
     ASSERT_EQ(ecuio_session_start(session), ECUIO_OK);
 
-    wait_for_count(cap, 3, 100);   /* ~1 s budget for 3 requests */
+    wait_for_count(cap, 3, 100);
 
     const int received = cap.count.load();
     unsigned long wc = 0;
@@ -36,12 +36,12 @@ TEST_F(J2534AdoptionTest, RequestLoopWritesMode01AndReceivesStrippedEcho)
     }
 
     const Sent w = write_at(0);
-    expect_request(0, 6u, 0x7E0, 0x01, 0x0C); /* Mode 01, PID, no PCI */
+    expect_request(0, 6u, 0x7E0, 0x01, 0x0C);
     EXPECT_EQ(w.b[0] | w.b[1], 0x00u);
-    EXPECT_NE(w.flags & ECUIO_PT_TX_ISO15765_FRAME_PAD, 0u); /* adapter pads */
+    EXPECT_NE(w.flags & ECUIO_PT_TX_ISO15765_FRAME_PAD, 0u);
 
     EXPECT_EQ(cap.arbitration_ids[0], 0x7E8u);
-    EXPECT_EQ(cap.payloads[0][0], 0x41u);    /* mode echo at offset 0 */
+    EXPECT_EQ(cap.payloads[0][0], 0x41u);
     EXPECT_EQ(cap.payloads[0][1], 0x0Cu);
     EXPECT_EQ(cap.payloads[0][2], 0x1Fu);
     EXPECT_EQ(cap.payloads[0][3], 0x40u);
@@ -56,7 +56,6 @@ TEST_F(J2534AdoptionTest, PollWithoutChannelRejectedBeforeDllLoad)
     ecuio_session_t* session = nullptr;
     char uri[700];
 
-    /* A passive profile that declares no channel, with ?poll= */
     static ecuio_signal_def_t plain[1];
     plain[0] = ecuio_signal_def_t{};
     plain[0].id = 1;
@@ -79,7 +78,6 @@ TEST_F(J2534AdoptionTest, PollWithoutChannelRejectedBeforeDllLoad)
               std::string::npos);
     EXPECT_EQ(session, nullptr);
 
-    /* The same rule for a profile whose own requests have no channel. */
     static const uint8_t kPids[] = {0x0C};
     static ecuio_signal_def_t defs[1];
     static ecuio_signal_set_t set;
@@ -145,4 +143,4 @@ TEST_F(J2534AdoptionTest, RawListensToTheEngineEcu)
 
 } // namespace
 
-#endif // _WIN32
+#endif

@@ -15,7 +15,7 @@ namespace {
 struct Emu {
     ecuio_sim_t* sim = nullptr;
     cli::Elm327Emulator* emu = nullptr;
-    int64_t t = 1000000; /* the next command's time, us */
+    int64_t t = 1000000;
 
     explicit Emu(const char* uri = "mock://emu?values=canned")
     {

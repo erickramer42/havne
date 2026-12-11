@@ -5,7 +5,7 @@ import subprocess
 import sys
 import tempfile
 
-sys.dont_write_bytecode = True  # no __pycache__ beside the tests
+sys.dont_write_bytecode = True
 from cli_kit import give_consent, of_type, rows_of, run_modes, run_text as run  # noqa: E402
 
 

@@ -85,7 +85,7 @@ TEST(CliSummaryTest, TheSummaryNamesTheWorstSignalAndAShortWindow)
     for (uint64_t i = 0; i <= 10; ++i) {
         feed(t, ms(100 * i), {kRpm});
         if (i == 6 || i == 10) {
-            feed(t, ms(100 * i), {kSpeed}); /* the window: 600 to 1,000 ms */
+            feed(t, ms(100 * i), {kSpeed});
         }
     }
     std::vector<ecuio_signal_key_t> keys(3);

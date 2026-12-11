@@ -329,7 +329,7 @@ TEST(BridgeTest, AConditionsEventsReachTheModelOnTheTickOfTheirOwnSet)
         SessionBridge bridge;
         ASSERT_TRUE(
             isOk(bridge.saveConditions(QString::fromUtf8(setOf("aa", "bb")))));
-        std::vector<int> seen; // the rows whose unit changed, in order
+        std::vector<int> seen;
         int mark = -1;
         bool saved = false;
         QObject::connect(

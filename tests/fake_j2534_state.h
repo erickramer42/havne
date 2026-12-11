@@ -20,7 +20,7 @@
 #define FAKE_CONFIG_DEPTH 16
 #define STATUS_NOERROR ECUIO_PT_STATUS_NOERROR
 #define STATUS_FAILED  ECUIO_PT_STATUS_FAILED
-#define ERR_EXCEEDED_LIMIT 0x0CL /* J2534-1: no filter or message ID left */
+#define ERR_EXCEEDED_LIMIT 0x0CL
 
 namespace fake_j2534 {
 struct FilterRecord {
@@ -32,7 +32,7 @@ struct FilterRecord {
     unsigned long mask_len;
 };
 
-inline int g_handle = 0;                       /* 1 between Open and Close */
+inline int g_handle = 0;
 
 constexpr unsigned long kVxReplyDelayMs = 4;
 constexpr unsigned long kVxZeroTimeoutHoldMs = 50;
@@ -42,7 +42,7 @@ constexpr DWORD kVxRefusedWriteMs = 500;
 constexpr unsigned long kVxIndication = ECUIO_PT_TX_MSG_TYPE |
                                         ECUIO_PT_TX_INDICATION;
 constexpr unsigned long kVxRefusedEcho = 0x201;
-inline unsigned long g_unacked = 0;            /* writes accepted since connect */
+inline unsigned long g_unacked = 0;
 
 inline char g_last_error[ECUIO_PT_TEXT_LEN] = "fake_j2534: no error";
 
@@ -56,8 +56,7 @@ inline unsigned long g_cfg_len = 0;
 
 inline FilterRecord g_filters[FAKE_FILTER_DEPTH];
 inline unsigned long g_filter_seq = 0;
-inline FilterRecord g_last_filter;              /* the last started: its pattern
-                                          * heads the echo and the replies */
+inline FilterRecord g_last_filter;
 inline bool g_ioctl_delay_fired = false;
 inline bool g_read_delay_fired = false;
 

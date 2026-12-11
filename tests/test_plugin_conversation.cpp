@@ -13,7 +13,7 @@
 #include <vector>
 
 #include "case_rows.h"
-#include "wasm_check.h" /* core/src: MODULE_MAX_BYTES */
+#include "wasm_check.h"
 
 #include "plugin_conversation_support.h"
 

@@ -11,7 +11,7 @@ struct Variant {
     Since since;
     int taken;
     bool entering;
-    uint8_t sid; /* what goes out, 0 held */
+    uint8_t sid;
     int64_t keepalive_us = ECUIO_ENGINE_KEEPALIVE_US;
     bool part_written = false;
 };
@@ -38,7 +38,7 @@ void next_beside_a_segmented_reply(const Variant& v, int32_t* r, uint8_t* sid,
         ch.session_step = ECUIO_SESSION_STATE_ENTERING;
     }
     e.requests[0].reply_frames = 3;
-    ecuio_engine_sent(&e, 0, 0, true, now - kMs); /* segmented, out */
+    ecuio_engine_sent(&e, 0, 0, true, now - kMs);
     ch.identifying = v.taken == 1;
     ch.diagnosing = v.taken == 2;
     ch.scanning = v.taken == 3;

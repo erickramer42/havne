@@ -1,7 +1,3 @@
-/* File/layer: tests/test_c_abi_diag.c | strict C part of test_c_abi
- * Testing: UNIT: group names, display convert, channel reports, the sur request, lists, inspect and the sims, compile and link, run as c_abi and c_abi_shared
- */
-
 #include "test_c_abi_parts.h"
 
 int c_abi_diag(void)
@@ -126,7 +122,6 @@ int c_abi_diag(void)
         ECUIO_SIM_ALLOW_DESK_BUS != 1u) {
         return 1;
     }
-    /* The unbound sim (ADR-0055) */
     if (ecuio_sim_create_unbound(NULL, 0, &sim) != ECUIO_ERR_NULL_ARGUMENT ||
         ecuio_sim_ask(NULL, 0x7E0u, NULL, 0, ECUIO_SIM_NOW, NULL, 0, NULL) !=
             ECUIO_ERR_NULL_ARGUMENT ||
@@ -136,7 +131,6 @@ int c_abi_diag(void)
         ECUIO_SIM_REPLY_GATEWAY != 16u) {
         return 1;
     }
-    /* The simulated gateway's view */
     if (ecuio_sim_get_gateway(NULL, &gateway) != ECUIO_ERR_NULL_ARGUMENT ||
         ecuio_sim_get_gateway_override(NULL, 0, &route) !=
             ECUIO_ERR_NULL_ARGUMENT ||

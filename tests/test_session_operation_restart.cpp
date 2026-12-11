@@ -131,10 +131,10 @@ TEST(SessionOperationTest, TheModulesBesideLeaveTheBurstsSessionAtTheRestart)
     struct Row {
         const char* name;
         bool burst;
-        size_t unsent; /* the module beside whose 10 01 the adapter drops */
-        size_t own;    /* the module beside in its own declared session */
-        size_t closed; /* the module beside no filter holds open */
-        size_t shut;   /* the module beside no filter can open */
+        size_t unsent;
+        size_t own;
+        size_t closed;
+        size_t shut;
         const char* line;
     };
     constexpr size_t kNone = 3;
@@ -220,7 +220,7 @@ TEST(SessionOperationTest, ACanceledRunReturnsTheModulesBesideOnlyAtTheRestart)
     struct Row {
         const char* name;
         enum { closing, burst, unentered } at;
-        bool never; /* the run's module ignores the reset */
+        bool never;
     };
     const Row rows[] = {{"canceled in the closing", Row::closing, false},
                         {"canceled in the burst", Row::burst, false},

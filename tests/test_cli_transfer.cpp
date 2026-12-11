@@ -115,7 +115,7 @@ TEST(CliTransferTest, ImportTakesACandumpLogOrACsvAFolderAndTheirOptions)
         EXPECT_STREQ(im.options.out_folder_utf8, "rec");
         EXPECT_STREQ(im.map_path, "map.json");
         EXPECT_EQ(im.options.interface_utf8, nullptr);
-        EXPECT_EQ(im.options.column_map_utf8, nullptr); // main reads the file
+        EXPECT_EQ(im.options.column_map_utf8, nullptr);
         EXPECT_EQ(import_why({"havne-cli", "import", "csv", "log.csv", "--map",
                               "m.json"}),
                   "import needs the file and the folder to make");

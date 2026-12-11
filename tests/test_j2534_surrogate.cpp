@@ -1,6 +1,3 @@
-// File/layer: tests/test_j2534_surrogate.cpp | GTest, HARNESS tier
-// Testing: HARNESS: J2534SurrogateTest (test_j2534_surrogate)
-
 #include "test_j2534_surrogate_support.h"
 #ifdef _WIN32
 
@@ -105,8 +102,7 @@ TEST(J2534SurrogateTest, OpenConnectFilterAndWriteRoundTrip)
 
         unsigned long junk = 0;
         EXPECT_EQ(ecuio_j2534_sur_start_msg_filter(
-                      h, channel, ECUIO_PT_PASS_FILTER, mask, 4, pattern,
-                      3, /* length mismatch */
+                      h, channel, ECUIO_PT_PASS_FILTER, mask, 4, pattern, 3,
                       nullptr, 0, 0, &junk),
                   ECUIO_ERR_INVALID_ARGUMENT);
         EXPECT_EQ(ecuio_j2534_sur_start_msg_filter(
@@ -116,9 +112,8 @@ TEST(J2534SurrogateTest, OpenConnectFilterAndWriteRoundTrip)
 
         EXPECT_EQ(ecuio_j2534_sur_stop_msg_filter(h, channel, filter_id),
                   ECUIO_OK);
-        EXPECT_EQ(
-            ecuio_j2534_sur_stop_msg_filter(h, channel, filter_id),
-            ECUIO_ERR_VENDOR_REFUSED); /* already stopped: strict vendor */
+        EXPECT_EQ(ecuio_j2534_sur_stop_msg_filter(h, channel, filter_id),
+                  ECUIO_ERR_VENDOR_REFUSED);
 
         EXPECT_EQ(ecuio_j2534_sur_close(h), ECUIO_OK);
     }
@@ -130,7 +125,7 @@ TEST(J2534SurrogateTest, OpenConnectFilterAndWriteRoundTrip)
         ASSERT_EQ(ecuio_j2534_sur_connect_channel(h, 0, 0, &channel), ECUIO_OK);
 
         const unsigned char req[3] = {0x01, 0x0C, 0x00};
-        const unsigned char expect[3] = {0x41, 0x0C, 0x00}; /* +0x40 */
+        const unsigned char expect[3] = {0x41, 0x0C, 0x00};
         uint32_t num_written = 0;
         ASSERT_EQ(ecuio_j2534_sur_write_frame(h, channel, req, 3, 0, 1000,
                                               &num_written),
@@ -202,7 +197,7 @@ TEST(J2534SurrogateTest, MalformedRequestsAreRefusedAtBothEnds)
         EXPECT_EQ(
             ecuio_j2534_sur_open(FAKE_J2534_DLL_PATH, fake_dll_arch(), nullptr),
             ECUIO_ERR_NULL_ARGUMENT);
-        EXPECT_EQ(ecuio_j2534_sur_close(nullptr), ECUIO_OK); /* free(nullptr) */
+        EXPECT_EQ(ecuio_j2534_sur_close(nullptr), ECUIO_OK);
 
         const unsigned char req[6] = {0x00, 0x00, 0x07, 0xE0, 0x01, 0x0C};
         const unsigned char id[4] = {0x00, 0x00, 0x07, 0xE8};
@@ -424,4 +419,4 @@ TEST(J2534SurrogateTest, TimedOutOpDoesNotDesyncNextRequest)
     EXPECT_EQ(ecuio_j2534_sur_close(h), ECUIO_OK);
 }
 
-#endif // _WIN32
+#endif

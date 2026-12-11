@@ -1,7 +1,3 @@
-/* File/layer: tests/test_c_abi_core.c | strict C part of test_c_abi
- * Testing: UNIT: the version, validation, profile, session and values refusals, compile and link, run as c_abi and c_abi_shared
- */
-
 #include "test_c_abi_parts.h"
 
 static int c_abi_awake(void);
@@ -108,7 +104,6 @@ int c_abi_core(void)
     return c_abi_awake();
 }
 
-/* The keep-awake calls: a mock holds nothing, and the refusals */
 static int c_abi_awake(void)
 {
     ecuio_session_t* session = NULL;

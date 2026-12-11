@@ -1,6 +1,3 @@
-// File/layer: tests/test_store_migration_marks.cpp | GTest + QtCore, app-layer tests
-// Testing: BRIDGE: BridgeTest (test_bridge)
-
 #include "test_store_migration_support.h"
 
 TEST(BridgeTest,
@@ -80,8 +77,6 @@ TEST(BridgeTest,
                 << "vehicle " << rows[i].was;
         }
 
-        // A recent list that isn't an array of text is left byte for byte,
-        // and nothing else is given up for it
         for (const QString& damaged :
              {QStringLiteral("[\"elm327://COM5?profile=user.p\",5]"),
               QStringLiteral("{\"0\":\"elm327://COM5?profile=user.p\"}"),
@@ -180,7 +175,6 @@ TEST(BridgeTest,
             EXPECT_TRUE(QFile::exists(old.copyOf(badSha)));
         }
 
-        // A start that only finishes the addresses reads the copies again
         OldState old;
         old.keep(one);
         old.set(kOldBook, QStringLiteral("[]"));
@@ -215,7 +209,6 @@ TEST(BridgeTest, OneStoreMigrationSetsTheMarkOnlyOnceTheIndexAndBookAreWritten)
         EXPECT_FALSE(QDir(old.signalsRoot()).exists());
         EXPECT_FALSE(old.start().ran);
 
-        // An empty book beside copies whose delete never finished
         OldState strays;
         strays.keep(signalFile(QStringLiteral("Stray")));
         strays.keep(
@@ -237,8 +230,6 @@ TEST(BridgeTest, OneStoreMigrationSetsTheMarkOnlyOnceTheIndexAndBookAreWritten)
             << "no keep was tried: " << said(s);
         EXPECT_EQ(copies().size(), 1) << "only the file a vehicle names moved";
         EXPECT_EQ(filesUnder(strays.signalsRoot()), before);
-        /* Each copy no vehicle names has a record of the book's own, kept
-         * false: its bytes are only in the old folder */
         const QJsonArray own =
             strays.book().value(QStringLiteral("unmigrated")).toArray();
         ASSERT_EQ(own.size(), 2) << strays.text(kBook).toStdString();

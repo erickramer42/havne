@@ -59,19 +59,16 @@ def main():
 
     refused = {os.path.normpath(os.path.join(fixtures, p)) for p in REFUSED}
 
-    # Signal files
     for pattern in ("tests/fixtures/signal-files/*.json", "tests/fixtures/signals/*.json",
                     "tests/golden/obdb/*.json", "examples/*.json"):
         for path in sorted(glob.glob(os.path.join(root, pattern))):
             if os.path.normpath(path) not in refused:
                 validate("signal-file", path)
 
-    # Condition files
     for path in sorted(glob.glob(os.path.join(fixtures, "conditions", "*.json"))):
         if os.path.normpath(path) not in refused:
             validate("condition-file", path)
 
-    # Plugins: folders with their data and fixture files, and packed ones
     for path in sorted(glob.glob(os.path.join(root, "plugins", "*", "manifest.json")) +
                        glob.glob(os.path.join(fixtures, "plugins", "*", "manifest.json"))):
         validate("plugin-manifest", path)
@@ -92,7 +89,6 @@ def main():
     if len(sys.argv) == 3:
         cli = Cli(sys.argv[2], scratch)
     try:
-        # The refused files, each at its rule and in the loader's words
         listed = {os.path.normpath(p) for p in
                   glob.glob(os.path.join(fixtures, "schema", "*.json"))}
         for p in sorted(listed - refused):
@@ -110,7 +106,6 @@ def main():
                     failures.append(f"tests/fixtures/{rel}: havne-cli says "
                                     f"{'it reads' if ok else repr(detail)}, not {words!r}")
 
-        # Edge cases: one verdict from both
         cases = (list(CASES) + FORMAT2 + FORMAT3 + MERGED_SET + CONDITION_CASES +
                  CONVERSATION + PAGES + PUBLISHER + OPERATIONS + KERNELS +
                  FLASHES)

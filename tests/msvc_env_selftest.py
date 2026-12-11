@@ -1,10 +1,3 @@
-# File/layer: tests/msvc_env_selftest.py | test-only, Python 3.8+, no packages
-# Testing: HARNESS (ctest MsvcEnvTest.SelfTest): scripts/msvc_env.sh
-#
-# HAVNE_VS_DIR names a made-up Visual Studio folder: one whose vcvars .bat
-# exits 1 makes the script exit non-zero with no export line, and one that
-# sets a variable gets that variable back as an export line, exit 0. Skips
-# (77) off Windows (the script needs cmd) and where no bash is found.
 import os
 import subprocess
 import sys

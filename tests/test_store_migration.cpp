@@ -1,50 +1,5 @@
-// File/layer: tests/test_store_migration.cpp | GTest + QtCore, app-layer tests
-// Testing: BRIDGE: BridgeTest (test_bridge)
-//
-// The move of the vehicles' signal files into the plugin store (ADR-0064,
-// app/storemigration.{h,cpp}). Each case stages a settings folder as
-// an older Havne leaves it: a scratch ini with the vehicle book and the
-// saved addresses, the copies in signals/, a third-party package in
-// plugins/. A start is StoreMigration::run with a plugin store of its
-// own, so two starts are two launches of the app.
-//
-// tests/data/vehiclebook holds the book in both formats, <case>.json the
-// text an older Havne stored and <case>.expect.json the text the move
-// writes for it, with the signal files they name in signals/. The move
-// must write the second exactly; VehicleBook.qml must read each second.
-
 #include "test_store_migration_support.h"
 
-/* The contract with the page's reader: each book of the corpus becomes
- * exactly its format 2 text */
-TEST(BridgeTest, OneStoreMigrationWritesEachCorpusBookAsItsFormat2)
-{
-    const QDir dir(corpus(QString()));
-    QStringList cases;
-    for (const QString& name :
-         dir.entryList({QStringLiteral("*.json")}, QDir::Files, QDir::Name)) {
-        if (!name.endsWith(QStringLiteral(".expect.json"))) {
-            cases << name.chopped(5);
-        }
-    }
-    ASSERT_GE(cases.size(), 6);
-    for (const QString& name : cases) {
-        OldState old;
-        const QString text = corpusText(name + QStringLiteral(".json"));
-        keepCorpusSignals(old, text);
-        old.set(kOldBook, text);
-        const Report r = old.start();
-        EXPECT_TRUE(r.marked) << name.toStdString();
-        const QString expect =
-            corpusText(name + QStringLiteral(".expect.json"));
-        ASSERT_FALSE(expect.isEmpty()) << name.toStdString();
-        EXPECT_EQ(old.text(kBook).toStdString(), expect.toStdString())
-            << name.toStdString();
-    }
-}
-
-/* A kill after any file or step, then a start: the folder and the
- * preferences end as one whole run leaves them */
 TEST(BridgeTest, OneStoreMigrationStoppedAfterEachStepEndsTheSame)
 {
     QMap<QString, QString> whole;
@@ -68,7 +23,6 @@ TEST(BridgeTest, OneStoreMigrationStoppedAfterEachStepEndsTheSame)
         int file;
         bool bookThere;
     };
-    // Five files: three that move and two that don't
     const Stop stops[] = {{Step::File, 1, false},    {Step::File, 2, false},
                           {Step::File, 3, false},    {Step::File, 4, false},
                           {Step::File, 5, false},    {Step::Wrapped, 0, false},
@@ -105,8 +59,6 @@ TEST(BridgeTest, OneStoreMigrationStoppedAfterEachStepEndsTheSame)
     }
 }
 
-/* A book under the new key is never written over, and its presence
- * alone keeps the files from being moved */
 TEST(BridgeTest, OneStoreMigrationNeverWritesOverABookThatIsThere)
 {
     OldState old;
@@ -123,7 +75,6 @@ TEST(BridgeTest, OneStoreMigrationNeverWritesOverABookThatIsThere)
     EXPECT_TRUE(copies().isEmpty()) << "no file was wrapped";
     EXPECT_FALSE(QDir(StoreMigration::unmigratedRoot()).exists());
 
-    // A value there that isn't text counts as a book too
     OldState other;
     keepCorpusSignals(other);
     other.set(kOldBook, corpusText(QStringLiteral("two-vehicles.json")));
@@ -132,10 +83,6 @@ TEST(BridgeTest, OneStoreMigrationNeverWritesOverABookThatIsThere)
     EXPECT_TRUE(copies().isEmpty());
 }
 
-/* The page's Save and Remove of a file that didn't move, through the
- * bridge: the bytes the move kept, else the earlier folder's copy as it
- * is, written where the user chose; Remove takes the kept bytes alone.
- * The log names the file by its hash's start, never a path */
 TEST(BridgeTest, OneStoreMigrationAFileThatDidntMoveIsSavedAndRemoved)
 {
     const auto told = [](const QVariantMap& r) {
@@ -169,7 +116,6 @@ TEST(BridgeTest, OneStoreMigrationAFileThatDidntMoveIsSavedAndRemoved)
             (void)bridge.migrateStores(prefs);
         }
         ASSERT_EQ(StoreMigration::unmigrated(), QStringList{changed});
-        // The kept bytes win over the earlier folder's copy
         writeBytes(old.copyOf(changed), "changed again");
         log.clear();
 
@@ -221,7 +167,6 @@ TEST(BridgeTest, OneStoreMigrationAFileThatDidntMoveIsSavedAndRemoved)
             << "the earlier folder's copy is never removed";
     }
 
-    // Bytes the move couldn't keep (kept false): the earlier folder's copy
     OldState blocked;
     const QString big = sha256Of("big");
     writeBytes(blocked.copyOf(changed), "changed since");

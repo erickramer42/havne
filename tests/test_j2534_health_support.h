@@ -47,4 +47,4 @@ constexpr uint32_t kWriteReturnUs = 1000;
 
 } // namespace
 
-#endif // _WIN32
+#endif

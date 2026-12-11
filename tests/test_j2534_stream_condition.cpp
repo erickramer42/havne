@@ -69,7 +69,7 @@ TEST_F(J2534ConditionTest, AQuietBusFiresALinkTermAndAnArmedWindowHoldsIt)
     snprintf(uri, sizeof(uri),
              "j2534://%s?profile=obd2&filter=0x7E8&identify=0&diagnose=0",
              FAKE_J2534_DLL_PATH);
-    ConditionEvents ev; /* before the session: the worker calls into them */
+    ConditionEvents ev;
     StreamCapture cap;
     OwnedSession owned;
     ASSERT_EQ(ecuio_session_create(uri, &owned.s), ECUIO_OK);
@@ -186,4 +186,4 @@ TEST_F(J2534ConditionTest, AQuietBusFiresALinkTermAndAnArmedWindowHoldsIt)
 
 } // namespace
 
-#endif // _WIN32
+#endif

@@ -14,8 +14,8 @@
 #include <string>
 #include <vector>
 
-#include "json.h"              /* core/src: a written plugin's members */
-#include "signal_file_build.h" /* core/src: a variant's bytes */
+#include "json.h"
+#include "signal_file_build.h"
 
 namespace plugin_wrap_test {
 using ecuio_json::Value;
@@ -277,4 +277,4 @@ inline bool has(const std::string& text, const std::string& part)
 }
 } // namespace plugin_wrap_test
 
-#endif /* ECUIO_TESTS_PLUGIN_WRAP_SUPPORT_H */
+#endif

@@ -2,7 +2,7 @@
 #ifndef ECUIO_TESTS_FAKE_ECU_H
 #define ECUIO_TESTS_FAKE_ECU_H
 
-#include "ecuio/j2534_ptypes.h" /* ECUIO_PT_MSG_DATA_SIZE */
+#include "ecuio/j2534_ptypes.h"
 
 #include <atomic>
 #include <cstddef>
@@ -691,4 +691,4 @@ inline bool answer(const unsigned char* req, size_t req_len,
 }
 } // namespace fake_ecu
 
-#endif /* ECUIO_TESTS_FAKE_ECU_H */
+#endif

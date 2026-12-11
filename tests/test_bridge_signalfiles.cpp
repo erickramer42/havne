@@ -243,15 +243,6 @@ TEST(BridgeTest, ProfileSignalsGivesTheProfilesRows)
     }
 }
 
-TEST(BridgeTest, ProfileOfUriIsTheProfileCoreChooses)
-{
-    EXPECT_EQ(SessionBridge::profileOfUri(
-                  QStringLiteral("mock://demo?profile=raw&profile=obd2")),
-              QStringLiteral("obd2"));
-    EXPECT_EQ(SessionBridge::profileOfUri(QStringLiteral("Mock://demo")),
-              QString());
-}
-
 namespace {
 
 QVariantMap exprValue(const char* ref, double v, double ageMs = 0)

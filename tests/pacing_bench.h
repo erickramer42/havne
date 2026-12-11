@@ -769,4 +769,4 @@ inline void bench::on_prompt(const event& ev)
 }
 } // namespace pacing
 
-#endif // ECUIO_TESTS_PACING_BENCH_H
+#endif

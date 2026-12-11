@@ -1,6 +1,3 @@
-// File/layer: tests/test_bridge.cpp | GTest + QtCore/Network, app-layer tests
-// Testing: BRIDGE: BridgeTest (test_bridge)
-
 #include <gtest/gtest.h>
 
 #include <QCoreApplication>
@@ -20,19 +17,19 @@
 #include <thread>
 #include <vector>
 
-#include "sessionbridge.h"   // SessionBridge + FrameListModel
+#include "sessionbridge.h"
 #include <ecuio/profile.h>
 #include <ecuio/signals.h>
 #include <ecuio/version.h>
 #include <ecuio/serial.h>
 #include <ecuio/signal_sets.h>
-#include "ecuio/internal.h" // core's recorder seams (a failed write)
-#include <ecuio/obdb.h> // ECUIO_OBDB_MAX_BYTES
+#include "ecuio/internal.h"
+#include <ecuio/obdb.h>
 #include "bridge_support.h"
 
 int main(int argc, char** argv)
 {
-    QCoreApplication app(argc, argv);   // ONE instance, lives for the process
+    QCoreApplication app(argc, argv);
     QLocale::setDefault(QLocale::c());
     QTemporaryDir settings;
     if (!settings.isValid()) {
@@ -66,10 +63,10 @@ TEST(BridgeTest, ConnectsAreIdempotentNameTheirFailuresAndLeaveNoStraySession)
         EXPECT_TRUE(bridge.connected());
 
         bridge.disconnectSession();
-        EXPECT_FALSE(bridge.connected());    // drops at once; the teardown
-        EXPECT_TRUE(bridge.disconnecting()); // ends on its own thread
+        EXPECT_FALSE(bridge.connected());
+        EXPECT_TRUE(bridge.disconnecting());
 
-        bridge.disconnectSession(); // double + triple disconnect: no-op
+        bridge.disconnectSession();
         bridge.disconnectSession();
         EXPECT_FALSE(bridge.connected());
 
@@ -156,7 +153,7 @@ TEST(BridgeTest, ConnectsAreIdempotentNameTheirFailuresAndLeaveNoStraySession)
         bridge.connectSessionAsync(QStringLiteral("mock://first"));
         ASSERT_TRUE(
             spinUntil([&bridge]() { return bridge.connected(); }, 5000));
-        spinLoop(300); // a second connect let through completes in here
+        spinLoop(300);
         ASSERT_TRUE(tried);
         EXPECT_EQ(bridge.currentUri().toStdString(), "mock://first");
         EXPECT_TRUE(log.filter(QStringLiteral("mock://second")).isEmpty())
@@ -186,9 +183,8 @@ TEST(BridgeTest, ConnectsAreIdempotentNameTheirFailuresAndLeaveNoStraySession)
             ecuio_unregister_frame_callback(pending, countFramesCb, &frames),
             ECUIO_OK);
 
-        bridge
-            .reset(); // the queued completion is dropped; the destructor destroys `pending`
-        spinLoop(50); // nothing queued may run against the freed bridge
+        bridge.reset();
+        spinLoop(50);
         EXPECT_EQ(frames.load(), 0);
     }
 }
@@ -243,7 +239,7 @@ TEST(BridgeTest, GaugesDevicesAndPortsAreListedAsCoreGivesThem)
 
     const QVariantList devices = bridge.discoverJ2534Devices();
 
-    EXPECT_GE(devices.size(), 0);   // documents the legitimate empty case
+    EXPECT_GE(devices.size(), 0);
     for (const QVariant& v : devices) {
         ASSERT_TRUE(v.canConvert<QVariantMap>()) << "entry not a map";
         const QVariantMap m = v.toMap();
@@ -317,10 +313,6 @@ TEST(BridgeTest, UriLabelCutsADirectLoadPathToItsFileName)
         EXPECT_EQ(changed, 2);
     }
     {
-        /* A Bluetooth adapter's address is personal data, and the label reaches
-     * the phone's lock screen in the session's notification: the last two
-     * octets stay, the query too. A TCP address, a serial port, a short or
-     * empty address and another stream kind pass */
         const QString dots = QString(QChar(0x2026));
         EXPECT_EQ(SessionBridge::uriLabelFor(
                       QStringLiteral("elm327://bt:00:11:22:33:44:55")),

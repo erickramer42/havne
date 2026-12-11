@@ -85,7 +85,7 @@ TEST(J2534StreamTest, VendorClockWinsTrustBackOnlyWhenItAgreesOverASpan)
     {
         j2534_clock c;
         (void)j2534_clock_step(c, 1000u, 0);
-        (void)j2534_clock_step(c, 1000u, 20000 * kMs); /* frozen: lost */
+        (void)j2534_clock_step(c, 1000u, 20000 * kMs);
         ASSERT_TRUE(c.trust_lost);
         uint32_t raw = 1000u;
         uint64_t t = 20000 * kMs;

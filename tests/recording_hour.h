@@ -17,7 +17,7 @@
 #include "ecuio/core.h"
 #include "ecuio/profile.h"
 #include "ecuio/signals.h"
-#include "recording_rows.h" /* core/src */
+#include "recording_rows.h"
 
 namespace recording_hour {
 const char* const kBom = "\xEF\xBB\xBF";

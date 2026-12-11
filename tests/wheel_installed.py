@@ -1,21 +1,3 @@
-# File/layer: tests/wheel_installed.py | Python 3.11+, the havne wheel
-# Testing: HARNESS, WheelTest.Installed (tests/CMakeLists.txt; ADR-0053,
-#          "the wheel itself")
-#
-# The wheel as a user gets it: packaging/python/make_wheel.py over this
-# tree's shared core (its platform tag the library's own), built twice to
-# the same bytes, then packaging/python/check_wheel.py, release.yml's own
-# check: installed into a fresh venv and used from outside the tree with
-# HAVNE_LIBRARY unset, read_pids.py through it, and on Windows the fake
-# DLL through the wheel's x64 surrogate, and the x86 fake through its x86
-# one where the tree has them (CI's win-build builds no Win32 tree).
-# Exit 77 (a skip) where this Python can't make a venv with pip, unless
-# ECUIO_PYTEST_REQUIRED=1.
-#
-#   python tests/wheel_installed.py --library <ecuio> [--surrogate-x86 <exe>
-#       --surrogate-x64 <exe> --fake-dll <fake_j2534.dll>
-#       --fake-dll-x86 <the Win32 tree's fake_j2534.dll>]
-
 import argparse
 import filecmp
 import os

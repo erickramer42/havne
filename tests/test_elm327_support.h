@@ -9,11 +9,11 @@
 #include "ecuio/profile.h"
 #include "ecuio/signals.h"
 #include "ecuio/recording.h"
-#include "elm327_log.h" /* core/src */
-#include "elm327_protocol.h" /* core/src: elm327_pack_count */
-#include "elm327_port.h" /* core/src */
-#include "elm327_tcp.h"  /* core/src */
-#include "elm327_stream.h" /* core/src */
+#include "elm327_log.h"
+#include "elm327_protocol.h"
+#include "elm327_port.h"
+#include "elm327_tcp.h"
+#include "elm327_stream.h"
 #include "ecuio/stream.h"
 #include "car_sized_set.h"
 #include "fake_diagnostics.h"
@@ -43,7 +43,7 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
-#include <winsock2.h> /* before <windows.h>, which pulls in winsock.h */
+#include <winsock2.h>
 #include <ws2tcpip.h>
 #include <windows.h>
 #endif

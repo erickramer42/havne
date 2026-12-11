@@ -81,7 +81,7 @@ TEST(CliClearTest, AClearSettlesPastItsGeneration)
 {
     ecuio_channel_diagnostics_t d{};
     d.generation = 5;
-    d.clear = ECUIO_CLEAR_CLEARED; /* an earlier clear's */
+    d.clear = ECUIO_CLEAR_CLEARED;
     EXPECT_FALSE(cli::clear_settled(d, 5)) << "not taken yet";
     d.generation = 6;
     d.clear = ECUIO_CLEAR_NONE;
@@ -93,7 +93,7 @@ TEST(CliClearTest, AClearSettlesPastItsGeneration)
     d.clear = ECUIO_CLEAR_ENGINE_RUNNING;
     EXPECT_TRUE(cli::clear_settled(d, 5));
     d.clear = ECUIO_CLEAR_CLEARED;
-    d.generation = 8; /* the read after, started */
+    d.generation = 8;
     EXPECT_TRUE(cli::clear_settled(d, 5));
 
     {

@@ -124,4 +124,4 @@ inline void expect_cleared_report(const ecuio_channel_diagnostics_t& d)
 }
 } // namespace fake_diagnostics
 
-#endif /* ECUIO_TESTS_FAKE_DIAGNOSTICS_H */
+#endif

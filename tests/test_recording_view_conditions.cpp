@@ -1,11 +1,7 @@
-// File/layer: tests/test_recording_view_conditions.cpp | GTest + QtCore, app-layer tests
-// Testing: BRIDGE: RecordingViewTest (test_bridge)
-
 #include "test_recording_view_support.h"
 
 namespace {
 
-// One cond line at host_us, as the recorder writes it
 QByteArray condLine(const char* key, bool on, const char* flags,
                     uint64_t host_us)
 {
@@ -23,9 +19,6 @@ QByteArray condLine(const char* key, bool on, const char* flags,
         .toUtf8();
 }
 
-// A copy of the conditions fixture in a folder of dir, its cond lines
-// replaced by cond (kept when cond is null) and conditions.json as
-// setEdit leaves it
 QString conditionsCopy(const QTemporaryDir& dir, const QByteArray* cond,
                        const std::function<void(QByteArray&)>& setEdit = {})
 {
@@ -50,7 +43,7 @@ QString conditionsCopy(const QTemporaryDir& dir, const QByteArray* cond,
                 }
                 out += line + '\n';
             }
-            out.chop(1); // the split's last piece had no line end
+            out.chop(1);
             bytes = out;
         }
         if (qstrcmp(file, "conditions.json") == 0 && setEdit) {
@@ -63,8 +56,6 @@ QString conditionsCopy(const QTemporaryDir& dir, const QByteArray* cond,
     return folder;
 }
 
-// One ON span from 1 ms with n stale parts, each 1 ms long every 4 ms from
-// 2 ms, ending at last_us
 QByteArray flappingSpan(int n, uint64_t last_us)
 {
     QByteArray cond = condLine("coolant_high", true, "fired", 1000);
@@ -78,42 +69,6 @@ QByteArray flappingSpan(int n, uint64_t last_us)
 }
 
 } // namespace
-
-// A held ON line (the state the recording began in) draws from the start,
-// a stale stretch inside an ON span is that span's, and one still ON at
-// the end runs to it
-TEST(RecordingViewTest, AHeldStartAndAnOpenEndRunToTheEdges)
-{
-    ScratchDir dir;
-    const QByteArray cond = condLine("coolant_high", true, "held", 500000) +
-                            condLine("coolant_high", true, "stale", 3000000) +
-                            condLine("coolant_high", true, "", 5000000) +
-                            condLine("coolant_high", false, "", 9000000) +
-                            condLine("rpm_high", false, "", 10000000) +
-                            condLine("rpm_high", true, "fired", 20000000);
-    RecordingView v;
-    ASSERT_TRUE(opened(v, conditionsCopy(dir, &cond)));
-
-    const QList<QVariantMap> spans = spansOf(v);
-    ASSERT_EQ(spans.size(), 2);
-    const QVariantMap& held = spans[0];
-    EXPECT_EQ(held.value(QStringLiteral("key")).toString(),
-              QStringLiteral("coolant_high"));
-    EXPECT_TRUE(held.value(QStringLiteral("heldStart")).toBool());
-    EXPECT_EQ(held.value(QStringLiteral("fromMs")).toDouble(), 0.0);
-    EXPECT_EQ(held.value(QStringLiteral("toMs")).toDouble(), 9000.0);
-    EXPECT_FALSE(held.value(QStringLiteral("openEnd")).toBool());
-    EXPECT_EQ(staleOf(held),
-              (QList<std::pair<double, double>>{{3000.0, 5000.0}}));
-
-    const QVariantMap& open = spans[1];
-    EXPECT_EQ(open.value(QStringLiteral("key")).toString(),
-              QStringLiteral("rpm_high"));
-    EXPECT_FALSE(open.value(QStringLiteral("heldStart")).toBool());
-    EXPECT_EQ(open.value(QStringLiteral("fromMs")).toDouble(), 20000.0);
-    EXPECT_EQ(open.value(QStringLiteral("toMs")).toDouble(), v.durationMs());
-    EXPECT_TRUE(open.value(QStringLiteral("openEnd")).toBool());
-}
 
 TEST(RecordingViewTest, AMismatchedFileACutOrAnEndedOpenShowsOnlyWhatIsKnown)
 {

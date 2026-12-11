@@ -1,9 +1,3 @@
-// File/layer: tests/test_access_cut.cpp | test_core, Qt-free, C++17
-// Testing: UNIT: AccessCutTest (test_core)
-//
-// The rule every capture cuts a security access and a memory read's
-// answer by (access_cut.h): what it cuts and the words its line carries.
-
 #include "../core/src/access_cut.h"
 
 #include <gtest/gtest.h>
@@ -12,8 +6,6 @@
 #include <initializer_list>
 #include <string>
 
-/* A seed's answer and a key's request are cut past their sub-function;
- * a refusal, a bare seed request and any other service are not */
 TEST(AccessCutTest, ItCutsAServiceOf27Or67PastItsSubFunction)
 {
     const uint8_t key[] = {0x27, 0x02, 0x11, 0x22, 0x33, 0x44};
@@ -28,10 +20,6 @@ TEST(AccessCutTest, ItCutsAServiceOf27Or67PastItsSubFunction)
     EXPECT_FALSE(ecuio_access_cut(did, sizeof did));
 }
 
-/* A memory read's answer keeps its service, a transfer's answer and a
- * download's block their service and block counter, a security access's
- * its two; nothing else is cut, and nothing with no byte after what it
- * keeps */
 TEST(AccessCutTest, ACaptureKeepsEachCutAnswersFirstBytes)
 {
     const auto kept = [](std::initializer_list<uint8_t> pdu) {
@@ -49,7 +37,6 @@ TEST(AccessCutTest, ACaptureKeepsEachCutAnswersFirstBytes)
     EXPECT_EQ(kept({0x27, 0x02, 0xAA}), 2u);
     EXPECT_EQ(kept({0x27, 0x01}), 0u);
     EXPECT_EQ(ecuio_capture_kept(nullptr, 0), 0u);
-    /* other requests, refusals and every other answer are whole */
     EXPECT_EQ(kept({0x23, 0x24, 0x00, 0x01, 0x00, 0x00, 0x01, 0x00}), 0u);
     EXPECT_EQ(kept({0x75, 0x20, 0x01, 0x02}), 0u);
     EXPECT_EQ(kept({0x77, 0xAA}), 0u);
@@ -64,7 +51,6 @@ TEST(AccessCutTest, ACaptureKeepsEachCutAnswersFirstBytes)
             << sid;
     }
     EXPECT_EQ(cut, 5u);
-    /* never hashed: a chunk of a byte or two is found from its SHA-256 */
     const uint8_t read[] = {0x63, 0x11, 0x22, 0x33, 0x44};
     char text[ECUIO_ACCESS_CUT_TEXT];
     ecuio_capture_cut_text(read, sizeof read, 1, text, sizeof text);
@@ -86,8 +72,6 @@ TEST(AccessCutTest, ACaptureKeepsEachCutAnswersFirstBytes)
     }
 }
 
-/* A short cut's line is its length alone: a seed or key of a few bytes is
- * found from its SHA-256 by trying each; a long one adds the hash */
 TEST(AccessCutTest, TheLineIsTheLengthAndSha256OnlyOfALongCut)
 {
     char text[ECUIO_ACCESS_CUT_TEXT];

@@ -3,7 +3,7 @@
 
 #include "ecuio/core.h"
 #include "ecuio/profile.h"
-#include "obd2_reply.h" /* core/src: J1979's record lengths */
+#include "obd2_reply.h"
 
 #include <chrono>
 #include <cstdint>

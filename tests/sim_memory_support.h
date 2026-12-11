@@ -196,4 +196,4 @@ struct FakeMemoryTest : ::testing::Test {
 };
 } // namespace sim_memory_test
 
-#endif /* ECUIO_TESTS_SIM_MEMORY_SUPPORT_H */
+#endif

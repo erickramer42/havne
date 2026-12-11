@@ -21,7 +21,7 @@ TEST_F(J2534AdoptionTest, ProbeWalksTheChainBeforeTheRotation)
     expect_write(3, 0x01, 0x60);
     expect_write(4, 0x01, 0x80);
     expect_write(5, 0x01, 0xA0);
-    expect_write(6, 0x01, 0x04); /* the rotation: two fast, one slow */
+    expect_write(6, 0x01, 0x04);
     expect_write(7, 0x01, 0x0C);
 
     ecuio_channel_support_t s = {};
@@ -96,4 +96,4 @@ TEST_F(J2534AdoptionTest, PackedRequestsReachTheFakesEcu)
 
 } // namespace
 
-#endif // _WIN32
+#endif

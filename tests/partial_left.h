@@ -18,4 +18,4 @@ inline bool partial_left(const std::filesystem::path& dir,
     return false;
 }
 
-#endif /* ECUIO_TESTS_PARTIAL_LEFT_H */
+#endif

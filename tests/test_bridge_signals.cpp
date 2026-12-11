@@ -43,7 +43,7 @@ TEST(BridgeTest, TheBridgeShowsAWindowsEnvelopeAndRecordsDecodedUnits)
         SessionBridge bridge;
         ASSERT_TRUE(bridge.connectSession("mock://newest?profile=test-newest")
                         .isEmpty());
-        spinLoop(150); // a tick or more, so the window below starts clean
+        spinLoop(150);
         const int batches = bridge.signalBatchCount();
         uint64_t at = 0;
         for (const char* hex : {"14", "1E", "0A"}) {
@@ -165,7 +165,7 @@ TEST(BridgeTest, TheModelChartsPlottedRowsShowsTextAndLabelsAndConvertsUnits)
             batch.emplace_back(uint16_t(2001), double(t));
             model.updateValues(batch, t);
         }
-        ASSERT_EQ(emissions, 5); // one per non-empty batch, per contract
+        ASSERT_EQ(emissions, 5);
 
         model.updateValues({}, 999);
         EXPECT_EQ(emissions, 5);
@@ -181,8 +181,7 @@ TEST(BridgeTest, TheModelChartsPlottedRowsShowsTextAndLabelsAndConvertsUnits)
         ASSERT_EQ(data.size(), 1);
         EXPECT_EQ(data.at(0).toMap().value("id").toInt(), 2001);
         EXPECT_EQ(data.at(0).toMap().value("row").toInt(), 1);
-        EXPECT_EQ(data.at(0).toMap().value("samples").toList().size(),
-                  10); // still 5 samples
+        EXPECT_EQ(data.at(0).toMap().value("samples").toList().size(), 10);
 
         model.toggleSubscribed(0);
         EXPECT_EQ(model.chartData().size(), 2);
@@ -195,7 +194,7 @@ TEST(BridgeTest, TheModelChartsPlottedRowsShowsTextAndLabelsAndConvertsUnits)
         ecuio_signal_def_t defs[2];
         ecuio_signal_set_t set;
         buildTestSignalSet(defs, set);
-        defs[1].kind = ECUIO_VALUE_HEX; /* row 1, id 2001, a text row */
+        defs[1].kind = ECUIO_VALUE_HEX;
         model.setSignalSet(&set);
 
         const QModelIndex row0 = model.index(0, 0);
@@ -238,8 +237,7 @@ TEST(BridgeTest, TheModelChartsPlottedRowsShowsTextAndLabelsAndConvertsUnits)
         EXPECT_EQ(model.data(row1, SignalListModel::TextRole).toString(),
                   QStringLiteral("62 F1 90"));
         EXPECT_TRUE(model.data(row1, SignalListModel::HasValueRole).toBool());
-        EXPECT_NE(model.data(row1, SignalListModel::AgeMsRole).toInt(),
-                  -1); /* arrived */
+        EXPECT_NE(model.data(row1, SignalListModel::AgeMsRole).toInt(), -1);
         EXPECT_TRUE(notified.contains(SignalListModel::TextRole));
         EXPECT_TRUE(notified.contains(SignalListModel::HasValueRole));
         EXPECT_TRUE(notified.contains(SignalListModel::AgeMsRole));
@@ -272,8 +270,8 @@ TEST(BridgeTest, TheModelChartsPlottedRowsShowsTextAndLabelsAndConvertsUnits)
         buildTestSignalSet(defs, set);
         static const ecuio_enum_entry_t kGears[] = {
             {0, "Park"}, {3, "Drive"}, {7, "Low"}};
-        defs[1].kind = ECUIO_VALUE_ENUM; /* row 1, id 2001 */
-        defs[1].table_first = 1;         /* Drive and Low */
+        defs[1].kind = ECUIO_VALUE_ENUM;
+        defs[1].table_first = 1;
         defs[1].table_count = 2;
         set.enums = kGears;
         set.enum_count = 3;

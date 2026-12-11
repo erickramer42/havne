@@ -121,4 +121,4 @@ inline void expect_refused(std::initializer_list<refused_row> rows)
 }
 } // namespace security_store_test
 
-#endif /* ECUIO_TESTS_SECURITY_STORE_SUPPORT_H */
+#endif

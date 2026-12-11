@@ -1,10 +1,5 @@
-/* File/layer: tests/test_c_abi_exchange.c | strict C part of test_c_abi
- * Testing: UNIT: the frames check, exports, imports, the CSV guess, the health report and obdb, compile and link, run as c_abi and c_abi_shared
- */
-
 #include "test_c_abi_parts.h"
 
-/* A long call's cancel as C writes one (ecuio_cancel_t) */
 static int never_cancel(void* user_data)
 {
     (void)user_data;
@@ -27,7 +22,6 @@ int c_abi_exchange(void)
     ecuio_health_report_t health_report;
     ecuio_frames_read_t frames_read;
 
-    /* The frames check (ADR-0049): its layout and refusals */
     memset(&check_options, 0, sizeof check_options);
     check_options.flags = 1;
     if (sizeof(ecuio_check_options_t) != 56 ||
@@ -45,11 +39,10 @@ int c_abi_exchange(void)
                               &check_summary) != ECUIO_ERR_INVALID_ARGUMENT) {
         return 1;
     }
-    /* Exports and imports (ADR-0054): their layouts and refusals */
     memset(&export_options, 0, sizeof export_options);
     memset(&import_options, 0, sizeof import_options);
     export_options.format = ECUIO_EXPORT_PCAPNG;
-    export_options.folder_utf8 = "."; /* the estimate judges the format */
+    export_options.folder_utf8 = ".";
     import_options.format = ECUIO_IMPORT_CANDUMP;
     if (sizeof(ecuio_export_report_t) != 120 ||
         offsetof(ecuio_export_report_t, failed_class) != 80 ||
@@ -92,8 +85,6 @@ int c_abi_exchange(void)
             ECUIO_ERR_NULL_ARGUMENT) {
         return 1;
     }
-    /* Frames read back (ADR-0049): the summary's layout, zeroed
-     * by a refused call */
     memset(&frames_read, 0xFF, sizeof frames_read);
     if (sizeof(ecuio_frames_read_t) != 32 ||
         offsetof(ecuio_frames_read_t, torn_rows) != 8 ||
@@ -105,7 +96,6 @@ int c_abi_exchange(void)
         frames_read.reserved[1] != 0) {
         return 1;
     }
-    /* The CSV map guess (ADR-0054): its layout and refusals */
     if (sizeof(ecuio_csv_guess_t) != 48 ||
         offsetof(ecuio_csv_guess_t, rows_read) != 12 ||
         offsetof(ecuio_csv_guess_t, map_offset) != 16 ||
@@ -122,7 +112,6 @@ int c_abi_exchange(void)
                                NULL) != ECUIO_ERR_INVALID_ARGUMENT) {
         return 1;
     }
-    /* The health report (ADR-0054): its layouts and refusals */
     memset(&health_options, 0, sizeof health_options);
     health_options.format = ECUIO_HEALTH_JSON;
     if (sizeof(ecuio_health_value_t) != 32 ||

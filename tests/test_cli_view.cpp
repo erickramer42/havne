@@ -145,7 +145,7 @@ TEST(CliViewTest, TheLinesCarryWhatTheReaderHolds)
     std::strcpy(vin.name, "VIN");
     vin.flags = ECUIO_RECORDING_SIGNAL_TEXT;
     vin.samples = 1;
-    vin.group = 200; /* a group this core doesn't know: "" */
+    vin.group = 200;
     cli::Line t(buf, sizeof buf);
     cli::signal_line(t, 0, 4, vin);
     EXPECT_NE(std::string(t.data(), t.size()).find("\"group\":\"\","),

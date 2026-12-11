@@ -6,13 +6,13 @@
 #include "ecuio/j2534.h"
 #include "ecuio/conditions.h"
 #include "ecuio/core.h"
-#include "ecuio/internal.h" /* ecuio_set_unpicked_check_ms */
+#include "ecuio/internal.h"
 #include "ecuio/j2534_ptypes.h"
 #include "ecuio/profile.h"
 #include "ecuio/recording.h"
 #include "ecuio/signal_sets.h"
-#include "j2534_clock.h"     /* core/src: vendor stamps to session time */
-#include "request_engine.h"  /* core/src: ECUIO_IDENT_REQUESTS */
+#include "j2534_clock.h"
+#include "request_engine.h"
 
 #ifdef _WIN32
 #include <windows.h>
@@ -32,9 +32,9 @@
 #include <string>
 #include <thread>
 
-#include "car_sized_set.h" /* tests: a set past a rotation's most */
-#include "fake_control.h"  /* tests: the fake's control page */
-#include "fake_diagnostics.h" /* tests: the fake ECU's report */
+#include "car_sized_set.h"
+#include "fake_control.h"
+#include "fake_diagnostics.h"
 
 #include "temp_name.h"
 #endif
@@ -72,8 +72,8 @@ template <typename Done> bool wait_for(Done done, int ms)
 }
 
 inline void page_inject(const unsigned char* data, unsigned long size,
-                 unsigned long timestamp_us, unsigned long is_extended,
-                 unsigned long /*channel*/)
+                        unsigned long timestamp_us, unsigned long is_extended,
+                        unsigned long)
 {
     if (!fake_control::post(fake_page(), data, static_cast<uint32_t>(size),
                             static_cast<uint32_t>(timestamp_us),
@@ -124,10 +124,10 @@ inline Sent write_at(unsigned long i)
 struct StreamCapture {
     std::atomic<int> count{0};
     unsigned char payloads[8][8]{};
-    unsigned short payload_lens[8]{};   /* post-strip length */
-    unsigned int frame_flags[8]{};      /* ECUIO_FRAME_FLAG_* */
-    uint32_t arbitration_ids[8]{};      /* identity stamped by the transport */
-    uint64_t timestamps[8]{};           /* pass-through contract */
+    unsigned short payload_lens[8]{};
+    unsigned int frame_flags[8]{};
+    uint32_t arbitration_ids[8]{};
+    uint64_t timestamps[8]{};
 };
 
 inline void capture_cb(const ecuio_frame_t* frame, void* user_data)
@@ -293,4 +293,4 @@ struct KnobGuard {
 
 } // namespace
 
-#endif // _WIN32
+#endif

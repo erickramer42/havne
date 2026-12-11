@@ -1,7 +1,3 @@
-// File/layer: tests/fake_j2534_ioctl.cpp | Fake J2534 vendor DLL, HARNESS tier;
-//             built in BOTH trees
-// Testing: PassThruIoctl of the fake (see fake_j2534.cpp)
-
 #include "fake_j2534_state.h"
 
 #include <atomic>
@@ -14,9 +10,6 @@ long __stdcall PassThruIoctl(unsigned long ChannelID,
 {
     (void)ChannelID;
 
-    /* One-shot env-armed stall. The flag is taken under the lock and
-     * the sleep outside it, so other callers of the fake (which share
-     * the mutex) are never blocked by the stall. */
     bool do_stall = false;
     char stall_buf[32] = {};
     {
@@ -46,8 +39,6 @@ long __stdcall PassThruIoctl(unsigned long ChannelID,
         if (fake_j2534::read_knob("ECUIO_FAKE_VBATT", nb, sizeof(nb))) {
             vbatt_mv = strtoul(nb, nullptr, 10);
         }
-        /* <mv>:<n>: from the nth READ_VBATT since load on, the connect's
-         * own the first */
         if (fake_j2534::read_knob("ECUIO_FAKE_VBATT_SAG", nb, sizeof(nb))) {
             char* at = nullptr;
             const unsigned long sag = strtoul(nb, &at, 10);
@@ -71,7 +62,7 @@ long __stdcall PassThruIoctl(unsigned long ChannelID,
             return STATUS_FAILED;
         }
         for (unsigned long i = 0; i < list->NumOfParams; ++i) {
-            unsigned long value = 0xFFFFFFFF;   /* "vendor default" */
+            unsigned long value = 0xFFFFFFFF;
             for (unsigned long j = 0; j < fake_j2534::g_cfg_len; ++j) {
                 if (fake_j2534::g_cfg_param[j] ==
                     list->ConfigPtr[i].Parameter) {
@@ -114,10 +105,6 @@ long __stdcall PassThruIoctl(unsigned long ChannelID,
         return STATUS_NOERROR;
     }
     case ECUIO_PT_IOCTL_READ_VBATT:
-        /* Contract pin: v04.04 passes the DeviceID
-         * to READ_VBATT. This fake's PassThruOpen returns device 1 and
-         * PassThruConnect returns channel 0x55: a caller passing the
-         * channel FAILS here instead of passing by coincidence. */
         if (ChannelID != fake_j2534::g_device_id) {
             return STATUS_FAILED;
         }
@@ -126,7 +113,7 @@ long __stdcall PassThruIoctl(unsigned long ChannelID,
         }
         return STATUS_NOERROR;
     case ECUIO_PT_IOCTL_CLEAR_TX_BUFFER:
-        return STATUS_NOERROR; /* a write leaves at once: nothing queued */
+        return STATUS_NOERROR;
     case ECUIO_PT_IOCTL_CLEAR_RX_BUFFER:
         fake_j2534::g_queue_len = 0;
         return STATUS_NOERROR;
@@ -140,6 +127,6 @@ long __stdcall PassThruIoctl(unsigned long ChannelID,
         }
         return STATUS_NOERROR;
     default:
-        return STATUS_FAILED;   /* strict vendor: unknown = failure */
+        return STATUS_FAILED;
     }
 }

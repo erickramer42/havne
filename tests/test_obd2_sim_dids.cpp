@@ -1,8 +1,3 @@
-// File/layer: tests/test_obd2_sim_dids.cpp | GTest, UNIT tier, headless, all
-//             platforms (pure data + decoder + request engine: no
-//             transport)
-// Testing: UNIT (test_obd2): this file's suites
-
 #include "test_obd2_support.h"
 #include "test_paths.h"
 
@@ -315,7 +310,7 @@ TEST(SimRecordingTest, TheBitmapsAreTheCarsOrWorkedOut)
     ecuio_sim_recording car;
     take(car, 0, {0x41, 0x00, 0xBE, 0x3E, 0xB8, 0x11});
     take(car, 0, {0x41, 0x0C, 0x1A, 0xF8});
-    take(car, 0, {0x41, 0x2F, 0x80}); /* a PID past 0x20, its bitmap unsent */
+    take(car, 0, {0x41, 0x2F, 0x80});
     EXPECT_TRUE(car.bitmaps);
     EXPECT_EQ(rask(car, 0, {0x01, 0x00}),
               (Bytes{0x41, 0x00, 0xBE, 0x3E, 0xB8, 0x11}));
@@ -367,7 +362,7 @@ TEST(SimRecordingTest, TheEcuAnswersFromItsRecording)
     ecuio_sim_ecu e;
     e.recording = &r;
     EXPECT_EQ(ask(e, {0x01, 0x0D}), (Bytes{0x41, 0x0D, 10}));
-    for (int i = 0; i < 60; ++i) { /* 3 s of 50 ms ticks */
+    for (int i = 0; i < 60; ++i) {
         ecuio_sim_tick(e);
     }
     EXPECT_EQ(e.time_us, 3 * kSecond);

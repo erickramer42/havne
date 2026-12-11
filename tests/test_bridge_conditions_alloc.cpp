@@ -1,7 +1,7 @@
 
 #include "test_bridge_conditions_support.h"
 
-#include "new_counter.h" // operator new counted per thread: the conditions callback
+#include "new_counter.h"
 
 TEST(BridgeTest, TheConditionEventsAndThePlayerAllocateNothing)
 {

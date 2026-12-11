@@ -1,7 +1,3 @@
-// File/layer: tests/test_request_quiet.cpp | test_obd2, Qt-free
-// Testing: UNIT: RequestQuietTest (a quiet module's rule,
-//          request_engine_quiet.h, with the time passed in: through the
-
 #include "request_quiet_support.h"
 
 #include "ecuio/signal_sets.h"
@@ -146,10 +142,6 @@ TEST(RequestQuietTest, QuietModulesBelowTheLiveOnesAreAskedInTurn)
     }
 }
 
-/* A held quiet channel in its session beside a live one, with the
- * keep-alive at its least: between its steps it has nothing but its
- * keep-alive, so that gives way to the live channel's rows and goes only
- * at its urgency; the live rows keep their pace */
 TEST(RequestQuietTest, AHeldChannelsKeepAliveGivesWayToTheLiveRows)
 {
     const auto run = [](bool session) {

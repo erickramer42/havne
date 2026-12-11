@@ -1,7 +1,3 @@
-// File/layer: tests/test_j2534_stream.cpp | GTest, HARNESS tier
-// Testing: HARNESS: J2534QueryParamTest, J2534StreamTest
-//          (test_j2534_stream)
-
 #include "test_j2534_stream_support.h"
 #include "start_probe_seam.h"
 #include "test_paths.h"
@@ -10,8 +6,6 @@
 
 namespace {
 
-/* These cases pin the fake's first writes and filters: the start's probe
- * is off, and on in J2534ProbeTest's own cases */
 [[maybe_unused]] ::testing::Environment* const kStartProbeOff =
     ::testing::AddGlobalTestEnvironment(new StartProbeOff);
 
@@ -25,8 +19,6 @@ void page_connect_params(unsigned long* baud, unsigned long* flags,
     *protocol = p;
 }
 
-/* Shared helper: create + start a session on a URI and read what
- * PassThruConnect was asked, from the fake's page. */
 class J2534QueryParamTest : public ::testing::Test {
 protected:
     fn_get_connect_params get_params = page_connect_params;
@@ -50,7 +42,6 @@ protected:
             return rc;
         }
         rc = ecuio_session_start(session);
-        /* Connect happened at start; observe params before teardown. */
         unsigned long baud = 0, flags = 0, proto = 0;
         get_params(&baud, &flags, &proto);
         last_baud = baud;
@@ -71,29 +62,23 @@ TEST_F(J2534QueryParamTest, MalformedQueriesRejectedAtSessionCreate)
     {
         ecuio_session_t* session = nullptr;
 
-        /* Selector-miss still wins over a good query */
         EXPECT_EQ(ecuio_session_create("j2534://nonexistent-vendor?baud=250000",
                                        &session),
                   ECUIO_ERR_NO_TRANSPORT);
         EXPECT_EQ(session, nullptr);
 
-        /* Query splits from path; a nonexistent path fails AT LOAD:
-         * proves the filename never got '?baud=...' glued onto it. */
         EXPECT_EQ(ecuio_session_create(
                       "j2534://C:\\does\\not\\exist.dll?baud=250000", &session),
                   ECUIO_ERR_LOAD_FAILED);
         EXPECT_EQ(session, nullptr);
 
-        /* Malformed queries must reject AT PARSE, before any DLL load:
-         * asserted against the REAL fake path so a load success would
-         * prove the parse wrongly accepted the query. */
         char uri[600];
         const char* bad_queries[] = {
             "?baud=abc",
             "?baud=0",
             "?baud=0x",
-            "?flags=0x100000000", /* past a 32-bit unsigned long */
-            "?txid=0x2000000f",   /* past the 29-bit CAN ID range */
+            "?flags=0x100000000",
+            "?txid=0x2000000f",
             "?filter=0",
             "?",
             "?band=250000",
@@ -140,8 +125,6 @@ TEST_F(J2534QueryParamTest, MalformedQueriesRejectedAtSessionCreate)
             "?hold=0x1",
             "?hold=1&hold=",
             "?Hold=0",
-            /* uds-generic (ADR-0020): its DIDs come from ?did=, which no
-             * other profile takes */
             "?did=1E1C",
             "?profile=uds-generic",
             "?profile=uds-generic&did=",
@@ -152,7 +135,6 @@ TEST_F(J2534QueryParamTest, MalformedQueriesRejectedAtSessionCreate)
             "?profile=uds-generic&did=7:1E1C",
             "?profile=uds-generic&did=7E8:7E9:1E1C",
             "?profile=uds-generic&did=7E8:1E1C:u8:x:y",
-            /* 33 pairs, one past the most a query holds */
             "?probe=1&probe=1&probe=1&probe=1&probe=1&probe=1&probe=1&probe=1"
             "&probe=1&probe=1&probe=1&probe=1&probe=1&probe=1&probe=1&probe=1"
             "&probe=1&probe=1&probe=1&probe=1&probe=1&probe=1&probe=1&probe=1"
@@ -170,7 +152,6 @@ TEST_F(J2534QueryParamTest, MalformedQueriesRejectedAtSessionCreate)
                   ECUIO_ERR_NO_TRANSPORT);
         EXPECT_EQ(session, nullptr);
 
-        /* A selector longer than any DLL path can't name an adapter. */
         const std::string long_selector =
             "j2534://" + std::string(ECUIO_J2534_DLL_PATH_LEN + 44, 'a');
         EXPECT_EQ(ecuio_session_create(long_selector.c_str(), &session),
@@ -191,7 +172,6 @@ TEST_F(J2534QueryParamTest, MalformedQueriesRejectedAtSessionCreate)
         EXPECT_EQ(last_baud, 125000u);
         EXPECT_EQ(last_flags, 0x20u);
 
-        /* Decimal flags, reversed order, last-wins duplicate */
         snprintf(uri, sizeof(uri),
                  "j2534://%s?flags=10&baud=500000&baud=250000&profile=raw",
                  FAKE_J2534_DLL_PATH);
@@ -257,8 +237,6 @@ TEST_F(J2534QueryParamTest, MalformedQueriesRejectedAtSessionCreate)
                          "C:\\path\\to\\vendor.dll")
                 << u;
         }
-        /* Drive paths with either separator still reach the loader. (A UNC
-         * path would too; a miss there costs a network lookup.) */
         for (const char* u : {"j2534://C:/ecuio-not-a-real-dir/x.dll",
                               "j2534://C:\\ecuio-not-a-real-dir\\x.dll"}) {
             EXPECT_EQ(ecuio_session_create(u, &session), ECUIO_ERR_LOAD_FAILED)
@@ -270,10 +248,6 @@ TEST_F(J2534QueryParamTest, MalformedQueriesRejectedAtSessionCreate)
 
 TEST(J2534StreamTest, DirectLoadUriDeliversInjectedFramesExactly)
 {
-    /* A passive profile that declares no channel (one plain def, no
-     * requests) and no ?filter=: frames dispatch verbatim, id 0, with no
-     * scheduler writes interfering with exact-count assertions. Raw
-     * listens on the engine ECU instead (RawListensToTheEngineEcu). */
     static ecuio_signal_def_t defs[1];
     defs[0] = ecuio_signal_def_t{};
     defs[0].id = 1;
@@ -311,40 +285,29 @@ TEST(J2534StreamTest, DirectLoadUriDeliversInjectedFramesExactly)
     const unsigned char f1[8] = {0x62, 0xF1, 0x90, 0x2A, 0, 0, 0, 0};
     const unsigned char f2[8] = {0xDE, 0xAD, 0xBE, 0xEF, 1, 2, 3, 4};
 
-    /* Vendor stamps an hour into the adapter's clock, as a real one's
-     * can be at connect. */
-    inject(f0, 8, 4000000000ul, 0, 1);   /* standard */
-    inject(f1, 8, 4000001000ul, 1, 1);   /* EXTENDED: exercises the 29-bit path */
-    inject(f2, 8, 4000002000ul, 0, 1);   /* standard */
+    inject(f0, 8, 4000000000ul, 0, 1);
+    inject(f1, 8, 4000001000ul, 1, 1);
+    inject(f2, 8, 4000002000ul, 0, 1);
 
-    /* Worker polls at 20ms; budget generously, assert EXACTLY 3:
-     * a fourth would mean the fake fabricated traffic. */
     for (int i = 0; i < 200 && cap.count.load() < 3; ++i) {
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     EXPECT_EQ(cap.count.load(), 3);
 
-    /* Payload fidelity in arrival order (FIFO preserved) */
     ASSERT_EQ(memcmp(cap.payloads[0], f0, 8), 0);
     ASSERT_EQ(memcmp(cap.payloads[1], f1, 8), 0);
     ASSERT_EQ(memcmp(cap.payloads[2], f2, 8), 0);
 
-    /* Flag translation: fake's RxStatus bit -> frame flags word; an ISO
-     * 15765 channel's message is the adapter's reassembly */
     EXPECT_EQ(cap.frame_flags[0], ECUIO_FRAME_FLAG_REASSEMBLED);
     EXPECT_EQ(cap.frame_flags[1],
               ECUIO_FRAME_FLAG_EXTENDED | ECUIO_FRAME_FLAG_REASSEMBLED);
     EXPECT_EQ(cap.frame_flags[2], ECUIO_FRAME_FLAG_REASSEMBLED);
 
-    /* No channel on this session: frames dispatch VERBATIM with id 0,
-     * pinned so the channel path can't silently change this one. */
     EXPECT_EQ(cap.arbitration_ids[0], 0u);
     EXPECT_EQ(cap.arbitration_ids[1], 0u);
     EXPECT_EQ(cap.arbitration_ids[2], 0u);
     EXPECT_EQ(static_cast<unsigned>(cap.payload_lens[0]), 8u);
 
-    /* Session time (j2534_clock.h): the first frame the host's since
-     * attach, not the vendor's hour; then the vendor's 1000 us steps. */
     const uint64_t since_create = static_cast<uint64_t>(
         std::chrono::duration_cast<std::chrono::microseconds>(
             std::chrono::steady_clock::now() - before_create).count());
@@ -352,7 +315,7 @@ TEST(J2534StreamTest, DirectLoadUriDeliversInjectedFramesExactly)
     EXPECT_EQ(cap.timestamps[1] - cap.timestamps[0], uint64_t{1000});
     EXPECT_EQ(cap.timestamps[2] - cap.timestamps[1], uint64_t{1000});
 
-    EXPECT_EQ(ecuio_session_close(session), ECUIO_OK);     /* joins worker */
+    EXPECT_EQ(ecuio_session_close(session), ECUIO_OK);
     ecuio_session_destroy(session);
     fake_control::reset(fake_page());
 }
@@ -375,4 +338,4 @@ TEST(J2534StreamTest, StartIsIdempotent)
 
 } // namespace
 
-#endif // _WIN32
+#endif

@@ -1,10 +1,5 @@
-/* File/layer: tests/test_c_abi_conditions.c | strict C part of test_c_abi
- * Testing: UNIT: a condition file read from C, compile and link, run as c_abi and c_abi_shared
- */
-
 #include "test_c_abi_parts.h"
 
-/* A conditions callback as C writes one */
 static void no_conditions(const ecuio_condition_event_t* events, uint32_t count,
                           void* user_data)
 {
@@ -13,8 +8,6 @@ static void no_conditions(const ecuio_condition_event_t* events, uint32_t count,
     (void)user_data;
 }
 
-/* A condition file read from C: a condition, its term and how it binds
- * to obd2, and each call's answer to a NULL */
 int c_abi_conditions(void)
 {
     static const char kConditions[] =
@@ -73,8 +66,6 @@ int c_abi_conditions(void)
          binding.reference[0] == 1u &&
          binding.signal_id[0] == ECUIO_OBD2_SIG_RPM_ID &&
          ecuio_condition_set_get(set, 1, &info) == ECUIO_ERR_INVALID_ARGUMENT;
-    /* Attached to a session from C: its states before a frame, a queue of
-     * its events, and each call's answer to a NULL */
     if (ok) {
         ecuio_session_t* session = NULL;
         ecuio_queue_t* queue = NULL;

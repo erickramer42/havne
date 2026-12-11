@@ -106,4 +106,4 @@ inline Made made(const Flash& f)
 }
 } // namespace flash_test
 
-#endif /* ECUIO_TESTS_PLUGIN_FLASH_SUPPORT_H */
+#endif

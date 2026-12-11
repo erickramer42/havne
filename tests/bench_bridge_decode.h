@@ -42,7 +42,7 @@ const char* const kChainFile = R"({"havne_signals": 2, "name": "Bench chain",
  {"key": "c1", "name": "C1", "kind": "computed", "expr": "obd2.rpm / 100"}]})";
 
 constexpr int kDecodeRounds = 9;
-constexpr int kDecodePasses = 40; /* the fixture's frames, each pass later */
+constexpr int kDecodePasses = 40;
 
 std::vector<ecuio_frame_t> fixtureFrames()
 {
@@ -51,7 +51,7 @@ std::vector<ecuio_frame_t> fixtureFrames()
             QStringLiteral("/2026-10-25-engine-start/frames.csv"));
     if (!f.open(QIODevice::ReadOnly))
         return out;
-    f.readLine(); /* the header */
+    f.readLine();
     while (!f.atEnd()) {
         const QList<QByteArray> c = f.readLine().trimmed().split(',');
         if (c.size() != 5)
@@ -78,13 +78,13 @@ void countValues(const ecuio_value_batch_t* b, void* user)
 struct DecodeSet {
     const char* label = "";
     const char* profile = nullptr;
-    const char* file = nullptr; /* nullptr: the built-in profile alone */
+    const char* file = nullptr;
     std::string refused;
     ecuio_signal_file_t* loaded = nullptr;
     std::vector<double> ns;
     double values = 0.0;
-    std::string conditions; /* a condition file's JSON; "" for none */
-    bool consumer = true;   /* a values callback is registered */
+    std::string conditions;
+    bool consumer = true;
 };
 
 double decodeNs(const DecodeSet& set, std::vector<ecuio_frame_t>& frames,

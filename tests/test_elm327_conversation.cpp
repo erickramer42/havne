@@ -4,7 +4,7 @@
 #include "ecuio/core.h"
 #include "ecuio/internal.h"
 #include "fake_elm327.h"
-#include "sim_security.h" /* core/src */
+#include "sim_security.h"
 #include "test_elm327_support.h"
 
 #include <chrono>

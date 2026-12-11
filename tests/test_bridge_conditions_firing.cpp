@@ -6,8 +6,8 @@ struct TelemetryHold {
     std::mutex m;
     std::condition_variable cv;
     bool armed = false;
-    int parks = 0;  // the frames parked so far
-    int passed = 0; // the parked frames let go
+    int parks = 0;
+    int passed = 0;
 
     static void onFrame(const ecuio_frame_t* frame, void* user)
     {

@@ -1,7 +1,3 @@
-// File/layer: tests/test_recording_import.cpp | GoogleTest, Qt6 Core, bridge tier
-// Testing: BRIDGE: BridgeTest (test_bridge)
-//
-
 #include "test_recording_import_support.h"
 
 #include <atomic>
@@ -9,7 +5,7 @@
 #include <condition_variable>
 #include <mutex>
 
-#include "ecuio/internal.h" /* ecuio_import_test_between_passes */
+#include "ecuio/internal.h"
 
 namespace {
 
@@ -26,10 +22,6 @@ const QByteArray kOneBus = "(1700000000.000000) vcan0 7E8#03410550\n"
 const QRegularExpression
     kStamped(QStringLiteral("^[0-9]{8}-[0-9]{6}(-[0-9]+)? (.+)$"));
 
-/* core's between-passes seam held: the import parks after its partial folder
- * is made until release() (or the scope's end, so a failed ASSERT can't hang
- * the import's join); once released it passes. Declared after the importer
- * it holds */
 class ImportHold {
 public:
     ImportHold() { ecuio_import_test_between_passes(&ImportHold::hook, this); }
@@ -301,7 +293,6 @@ TEST(BridgeTest, ImportTakesTheKindBusAndLabelIntoItsRecordingsFolder)
     }
 }
 
-/* A CSV's rows with no time are left out by core: the result says how many */
 TEST(BridgeTest, ImportCountsACsvsRowsWithNoTime)
 {
     QTemporaryDir dir;
@@ -384,7 +375,7 @@ TEST(BridgeTest, ImportStoppedOrCanceledLeavesNoRecording)
                 << entries(root).join(QLatin1Char(' ')).toStdString();
         };
 
-        im.cancel(); // with nothing under way: nothing
+        im.cancel();
 
         im.setHoldForTesting(60000);
         QElapsedTimer held;

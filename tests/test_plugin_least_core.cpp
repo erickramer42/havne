@@ -10,8 +10,8 @@
 #include <cstdio>
 #include <string>
 
-#include "least_core.h" /* core/src: the loaders' least core */
-#include "request_engine.h" /* core/src: a set's requests counted */
+#include "least_core.h"
+#include "request_engine.h"
 #include "plugin_wrap_support.h"
 
 using namespace plugin_wrap_test;

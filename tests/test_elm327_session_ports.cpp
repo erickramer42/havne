@@ -313,7 +313,7 @@ public:
 private:
     SocketsUp sockets_;
     test_sock listen_ = kNoSock;
-    test_sock conn_ = kNoSock; /* the pump thread's alone */
+    test_sock conn_ = kNoSock;
     uint16_t port_ = 0;
     std::mutex lock_;
     fake_elm327::adapter adapter_;
@@ -354,7 +354,7 @@ private:
                 const auto n = recv(conn_, reinterpret_cast<char*>(buf),
                                     static_cast<int>(sizeof(buf)), 0);
                 if (n <= 0) {
-                    hang_up(); /* the transport closed its side */
+                    hang_up();
                     continue;
                 }
                 std::lock_guard<std::mutex> g(lock_);

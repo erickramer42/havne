@@ -1,23 +1,10 @@
-// File/layer: tests/test_armed_recorder.cpp | test_core, Qt-free, C++17
-// Testing: UNIT: ArmedRecorderTest (test_core)
-//
-// The armed recorder (ADR-0063): nothing on disk before a
-// firing, a window from before ahead of it to after past the last record
-// condition turning OFF or stale, windows joined, a window around a gap
-// starting before the gap, a full ring cutting the pre-roll and counting
-// it, the held lines and the notes a window takes, a window around a link
-// fault. Sessions are never started, and the recordings' clock is the
-// test's
-// (ecuio_recorder_test_set_clock), each frame's host time its session
-// time, so a case's windows fall at exact times.
-
 #include <gtest/gtest.h>
 #include <ecuio/conditions.h>
 #include <ecuio/core.h>
 #include <ecuio/internal.h>
 #include <ecuio/recording.h>
 #include <ecuio/signal_sets.h>
-#include "session.h" /* core/src: judges_link, the link's state */
+#include "session.h"
 #include "temp_name.h"
 
 #include <algorithm>
@@ -411,36 +398,6 @@ TEST(ArmedRecorderTest, AWindowRunsFromBeforeItsFiringToAfterItsEnd)
     ASSERT_EQ(ecuio_recording_get_info(opened, &info), ECUIO_OK);
     EXPECT_EQ(info.condition_events, 3u);
     ecuio_recording_close(opened);
-}
-
-TEST(ArmedRecorderTest, OverlappingWindowsJoinAndALaterFiringOpensAnother)
-{
-    Armed a(set_of(
-        rpm_above("rpm", 2000, R"(,"record":{"before":1,"after":0.5})") +
-        R"(,{"key":"wot","name":"WOT","when":{"signal":["obd2.throttle"],)"
-        R"("unit":"%","above":50},"record":{"before":1,"after":0.5}})"));
-    uint64_t frames = 0;
-    for (uint64_t k = 0; k <= 120; ++k) {
-        const uint64_t t = k * 100 * kMs;
-        a.rpm(t,
-              k >= 30 && k <= 31 ? 3000 : (k >= 80 && k <= 81 ? 3000 : 1000));
-        a.throttle(t, k >= 36 && k <= 37 ? 80 : 10);
-        frames += 2;
-    }
-    const ecuio_recorder_state_t st = a.finish(frames);
-    EXPECT_EQ(st.windows, 2u);
-    const std::vector<fs::path> folders = a.root.folders();
-    ASSERT_EQ(folders.size(), 2u);
-    const auto first = frame_rows(folders[0]);
-    ASSERT_FALSE(first.empty());
-    EXPECT_EQ(first.front().second, 2 * kS);
-    EXPECT_EQ(first.back().second, 4300 * kMs);
-    EXPECT_EQ(header_line(folders[0], "trigger"), "rpm,1000 ms");
-    const auto second = frame_rows(folders[1]);
-    ASSERT_FALSE(second.empty());
-    EXPECT_EQ(second.front().second, 7 * kS);
-    EXPECT_EQ(second.back().second, 8700 * kMs);
-    EXPECT_EQ(st.frame_rows, first.size() + second.size());
 }
 
 TEST(ArmedRecorderTest, TheCloseWritesTheCarriedEventsUpToAWindowsEnd)

@@ -29,9 +29,9 @@
 #include "ecuio/recording.h"
 #include "ecuio/signal_sets.h"
 #include "ecuio/signals.h"
-#include "mock_drive_cycle.h" /* core/src */
-#include "recording_rows.h" /* core/src */
-#include "sha256.h"         /* core/src */
+#include "mock_drive_cycle.h"
+#include "recording_rows.h"
+#include "sha256.h"
 #include "recording_hour.h"
 #include "temp_name.h"
 #include "test_paths.h"

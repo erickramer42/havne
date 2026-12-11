@@ -7,7 +7,7 @@ def test_the_engine_ecu_answers_a_script_s_requests():
         (rpm,) = sim.ask(bytes([0x01, 0x0C]))
         assert rpm.id == 0x7E8
         assert rpm.data[:2] == b"\x41\x0c"
-        assert (rpm.data[2] * 256 + rpm.data[3]) / 4 == 2000   # the canned reading
+        assert (rpm.data[2] * 256 + rpm.data[3]) / 4 == 2000
         (vin,) = sim.ask(b"\x09\x02")
         assert vin.data[:3] == b"\x49\x02\x01"
         assert vin.data[3:] == b"ZZZFAKE11M0000001"
@@ -23,7 +23,7 @@ def test_each_module_answers_its_own_codes():
         assert codes.id == 0x7E8
         assert codes.data[:3] == b"\x59\x02\xff"
         assert len(codes.data) == 3 + 4 * 4
-        assert b"\x03\x01\x00\x08" in codes.data   # P0301-00, stored in J1979 too
+        assert b"\x03\x01\x00\x08" in codes.data
         (refused,) = sim.ask(b"\x19\x02\xaf", to=0x7E1)
         assert refused.data == b"\x7f\x19\x11"
 

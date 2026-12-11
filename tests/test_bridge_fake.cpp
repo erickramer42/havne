@@ -1,6 +1,6 @@
 
 #include "test_bridge_fake_support.h"
-#include "worker_hold.h" // the worker parked in a frame
+#include "worker_hold.h"
 
 #include <functional>
 #ifdef _WIN32
@@ -90,7 +90,7 @@ TEST(BridgeTest, ATeardownRunsOffTheGuiThreadAndARefusedStartLeavesNoSession)
         EXPECT_GE(clock.elapsed(), 300)
             << "the destructor didn't wait for the teardown";
         EXPECT_EQ(hooks.disconnect_count(), disconnects_before + 1);
-        spinLoop(50); // the dropped completion must not run
+        spinLoop(50);
     }
     {
         SessionBridge bridge;
@@ -613,4 +613,4 @@ TEST(BridgeTest, AClearAskedAgainEndsOnlyWithItsOwnOutcome)
     }
 }
 
-#endif  // _WIN32
+#endif

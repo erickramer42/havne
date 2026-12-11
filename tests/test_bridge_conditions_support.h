@@ -171,9 +171,9 @@ struct FakeTones : AlertTone::Backend {
         int releases = 0;
         std::vector<std::chrono::steady_clock::time_point> makeTimes;
         std::vector<std::chrono::steady_clock::time_point> releaseTimes;
-        int failMakes = 0;    // the next n makes fail
-        int failStarts = 0;   // the next n starts fail
-        int blockFirstMs = 0; // the first start takes this long
+        int failMakes = 0;
+        int failStarts = 0;
+        int blockFirstMs = 0;
     };
     std::shared_ptr<State> s = std::make_shared<State>();
 

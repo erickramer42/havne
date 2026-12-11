@@ -8,7 +8,7 @@
 #include <thread>
 #include <vector>
 
-#include "ecuio/signals.h" /* ECUIO_MAX_CHANNELS */
+#include "ecuio/signals.h"
 #include "sandbox_cases.h"
 #include "wasm_builder.h"
 #include "wasm_check.h"

@@ -1,8 +1,3 @@
-// File/layer: tests/test_security_store.cpp | test_core, Qt-free
-// Testing: UNIT: SecurityStoreTest (security_store.{h,cpp}: the entries in
-//          memory, the reader's rules and words, a vehicle's number; the
-//          file's cases are in test_security_store_file.cpp)
-
 #include "case_rows.h"
 #include "security_store.h"
 
@@ -73,8 +68,6 @@ CASE_ROW(entry_found, an_attempts_mark_and_its_ends, no_fixture)
     EXPECT_EQ(e.failed, 0u);
     EXPECT_EQ(e.last_utc, 0);
     EXPECT_EQ(e.pending_utc, 0);
-    /* The count stops at the file's bound; a clock at or before 1970 still
-     * marks and dates */
     store_entry top = entry(kRx, 0x01, kStoreMaxFailed, kUtc);
     store_attempt_ended(top, true, false, 0);
     EXPECT_EQ(top.failed, kStoreMaxFailed);
@@ -106,7 +99,6 @@ CASE_ROW(entry_found, a_store_of_another_shape_is_refused_in_its_words,
          "list"},
         {"{\"havne_security_store\": 1, \"entries\": [], \"more\": 1}",
          "line 1, column 44: unknown key 'more' in a security store"},
-        /* A later format is refused as that, whatever keys it brings */
         {"{\"havne_security_store\": 2, \"entries\": [], \"more\": 1}",
          "line 1, column 26: this Havne reads a security store of format 1 "
          "only"},
@@ -115,7 +107,6 @@ CASE_ROW(entry_found, a_store_of_another_shape_is_refused_in_its_words,
         {with_entries(e + ", " + e),
          "line 2, column 127: an entry's vehicle, rx and level are given "
          "twice"},
-        /* An entry holds its six keys and no other */
         {entry_with("\"rx\": \"7E8\", ", ""),
          "line 2, column 14: an entry needs \"rx\""},
         {entry_with("\"level\": 1, ", ""),

@@ -1,9 +1,3 @@
-// File/layer: tests/test_security_store_salt.cpp | test_core, Qt-free
-// Testing: UNIT: SecurityStoreTest (security_store.cpp's salt and
-//          security_store_owner.cpp's vehicle_for: a salt made once beside
-//          the store, one that doesn't read refused and left, the numbers
-//          of before the salt moved to their salted ones)
-
 #include "case_rows.h"
 #include "security_store_owner.h"
 

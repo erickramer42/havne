@@ -67,7 +67,7 @@ protected:
     void TearDown() override
     {
         if (page != nullptr) {
-            fake_control::reset(page);   /* no knob reaches the next case */
+            fake_control::reset(page);
         }
     }
 
@@ -92,4 +92,4 @@ protected:
 
 } // namespace j2534_backends
 
-#endif /* ECUIO_TESTS_J2534_BACKEND_FIXTURE_H */
+#endif

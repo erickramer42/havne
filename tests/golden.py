@@ -1,7 +1,3 @@
-# File/layer: tests/golden.py | test-only, Python 3.8+, no packages
-# Testing: UNIT, its own self-test (ctest GoldenTest.SelfTest); then the
-#          command-line client's golden runs
-
 import argparse
 import json
 import subprocess

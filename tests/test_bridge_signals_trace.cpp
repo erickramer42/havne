@@ -75,7 +75,7 @@ TEST(BridgeTest, ATraceSlicesAnyNumericRowInTheUnitSystemAndBreaksOnlyAtAStall)
             ecuio_signal_def_t defs[2];
             ecuio_signal_set_t set;
             buildTestSignalSet(defs, set);
-            defs[1].kind = ECUIO_VALUE_HEX; /* id 2001, a text row */
+            defs[1].kind = ECUIO_VALUE_HEX;
             model.setSignalSet(&set);
             model.updateTexts({{uint16_t(2001), QStringLiteral("62 F1 90")}},
                               10);

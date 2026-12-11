@@ -27,9 +27,9 @@ namespace {
 constexpr quint64 kFixtureFrames = 7074;
 constexpr double kFixturePeakRpm = 1261.25;
 constexpr double kSustainSeconds = 3.0;
-constexpr double kMinWorkerFramesPerSecond = 10000.0;   // dev: about 370,000
-constexpr double kMaxPacedValueP99Ms = 1000.0;   // dev: about 112, a tick and a bit
-constexpr double kMaxPacedFrameP99Ms = 500.0;    // dev: under 1
+constexpr double kMinWorkerFramesPerSecond = 10000.0;
+constexpr double kMaxPacedValueP99Ms = 1000.0;
+constexpr double kMaxPacedFrameP99Ms = 500.0;
 constexpr double kMaxDecodeRatio = 3.0;
 constexpr double kMinDecodingShare = 0.5;
 constexpr int kDecodeFrames = 100000;
@@ -42,15 +42,15 @@ struct LoadRun {
     const char* query = "";
     const char* profile = "obd2";
     bool sustained = false;
-    bool recorded = false;       // core's recorder attached (ADR-0049)
-    double seconds = 0.0;        // one pass: until every frame is handled or dropped
-    double workerRate = 0.0;     // sustained: frames a second through the worker
-    double handledRate = 0.0;    // sustained: frames a second the GUI thread handled
+    bool recorded = false;
+    double seconds = 0.0;
+    double workerRate = 0.0;
+    double handledRate = 0.0;
     int handled = 0;
     double peakRpm = 0.0;
     SessionBridge::DeliveryStats stats;
-    ecuio_recorder_state_t rec{}; // recorded: one pass once every frame is
-    std::string conditions;       // a condition file the bridge saves and
+    ecuio_recorder_state_t rec{};
+    std::string conditions;
 };
 
 struct ScratchSettings {
@@ -146,7 +146,7 @@ void replayFixture(LoadRun& run)
             QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
         run.seconds =
             std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
-        spin(0.25);   // two more ticks: the last window's values reach the model
+        spin(0.25);
         run.stats = bridge.deliveryStats();
         const auto until =
             std::chrono::steady_clock::now() + std::chrono::seconds(5);
@@ -224,28 +224,28 @@ bool loadTest(bool withSlowRun, const std::string& conditions = std::string(),
     LoadRun recordedLoop = runs[2];
     recordedLoop.label = "full speed, looping 3 s, recorded";
     recordedLoop.recorded = true;
-    runs.push_back(recordedLoop); // runs[4]
+    runs.push_back(recordedLoop);
     LoadRun recordedPaced = runs[1];
     recordedPaced.label = "100x, one pass, recorded";
     recordedPaced.recorded = true;
-    runs.push_back(recordedPaced); // runs[5]
+    runs.push_back(recordedPaced);
     LoadRun loopAgain = runs[2];
     loopAgain.label = "full speed, looping 3 s, again";
-    runs.push_back(loopAgain); // runs[6]
+    runs.push_back(loopAgain);
     LoadRun recordedAgain = recordedLoop;
     recordedAgain.label = "full speed, looping 3 s, recorded, again";
-    runs.push_back(recordedAgain); // runs[7]
+    runs.push_back(recordedAgain);
     LoadRun loopThird = loopAgain;
     loopThird.label = "full speed, looping 3 s, a third time";
-    runs.push_back(loopThird); // runs[8]
+    runs.push_back(loopThird);
     LoadRun recordedThird = recordedLoop;
     recordedThird.label = "full speed, looping 3 s, recorded, a third time";
-    runs.push_back(recordedThird); // runs[9]
+    runs.push_back(recordedThird);
     LoadRun rawAgain = raw;
     rawAgain.label = "full speed, looping 3 s, raw, again";
-    runs.push_back(rawAgain); // runs[10]
+    runs.push_back(rawAgain);
     rawAgain.label = "full speed, looping 3 s, raw, a third time";
-    runs.push_back(rawAgain); // runs[11]
+    runs.push_back(rawAgain);
     if (withSlowRun) {
         LoadRun slow;
         slow.label = "10x, one pass";

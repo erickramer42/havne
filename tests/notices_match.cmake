@@ -1,27 +1,3 @@
-# File/layer: tests/notices_match.cmake | test-only, cmake -P
-# Testing: HARNESS (ctest NoticesTest.TheApkCarriesEachNoticeAsItsSource,
-#          NoticesTest.EachNoticeCarriesCoresData,
-#          NoticesTest.EachCitedLicenseIsInTheTree,
-#          NoticesTest.EachBundledFontIsNamed)
-#
-#   cmake -DROOT=<source dir> -DMODE=apk|core|licenses|fonts
-#         -P notices_match.cmake
-#
-# The APK's notices are committed copies under app/android/assets/havne/
-# (Qt's Android build takes app/android as its package source, so the
-# copies are there for it without a configure step): apk checks each is
-# its source byte for byte, and that the folder holds nothing else.
-# core checks that each notice a download ships carries core's data
-# notices (core/THIRD_PARTY_NOTICES.txt from its first section on) word
-# for word, since every app links core. licenses checks that every
-# licenses/<name>.txt a notice cites is in packaging/notices/licenses or
-# packaging/windows/licenses, where the packages take them from. fonts
-# checks that each font family in app/fonts (a file's name before its
-# first '-') is named in both notices, spaces ignored, since the app
-# bundles every file there.
-
-# A script run with -P takes no policies from the project, so it names its
-# version itself: under CMake 3.x, if(IN_LIST) needs CMP0057 NEW.
 cmake_minimum_required(VERSION 3.21)
 
 if(MODE STREQUAL "apk")
@@ -66,8 +42,6 @@ if(MODE STREQUAL "apk")
 elseif(MODE STREQUAL "core")
     file(READ "${ROOT}/core/THIRD_PARTY_NOTICES.txt" _core)
     string(REPLACE "\r\n" "\n" _core "${_core}")
-    # Core's header names its own package; its sections are what every
-    # notice repeats
     string(FIND "${_core}" "\n\n\n" _at)
     if(_at LESS 0)
         message(FATAL_ERROR "core/THIRD_PARTY_NOTICES.txt has no section after its header")
@@ -132,9 +106,6 @@ elseif(MODE STREQUAL "fonts")
                     packaging/windows/THIRD_PARTY_NOTICES.txt)
         file(READ "${ROOT}/${_notice}" _text)
         foreach(_family IN LISTS _families)
-            # The file's family as the notice words it ("BarlowSemiCondensed"
-            # is "Barlow Semi Condensed"), found as a whole word: "Bar" is no
-            # mention in "Barlow"
             string(REGEX REPLACE "([a-z])([A-Z])" "\\1 \\2" _spaced "${_family}")
             if(NOT _text MATCHES "(^|[^A-Za-z0-9])${_spaced}([^A-Za-z0-9]|$)")
                 list(APPEND _missing "${_notice} doesn't name ${_family}")

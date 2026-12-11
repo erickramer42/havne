@@ -91,4 +91,4 @@ NEW_COUNTER_NOINLINE void operator delete[](void* p,
     std::free(p);
 }
 
-#endif /* ECUIO_TESTS_NEW_COUNTER_H */
+#endif

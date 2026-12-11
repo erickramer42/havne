@@ -15,7 +15,7 @@
 #include "j2534_backend_fixture.h"
 
 namespace j2534_health {
-inline void count_cb(const ecuio_frame_t* /*frame*/, void* user_data)
+inline void count_cb(const ecuio_frame_t*, void* user_data)
 {
     static_cast<std::atomic<int>*>(user_data)->fetch_add(1);
 }

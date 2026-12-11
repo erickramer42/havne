@@ -122,4 +122,4 @@ TEST(BridgeTest, AHandlersDisconnectLeavesTheSessionToTheTeardown)
     disconnectsThenUnticks(bridge, true);
 }
 
-#endif // _WIN32
+#endif

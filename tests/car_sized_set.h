@@ -61,4 +61,4 @@ inline const ecuio_signal_set_t* set()
 }
 } // namespace car_sized
 
-#endif // ECUIO_TESTS_CAR_SIZED_SET_H
+#endif

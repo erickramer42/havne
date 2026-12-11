@@ -316,4 +316,4 @@ bool wait_for(Pred pred,
 }
 } // namespace vcan_bus
 
-#endif /* ECUIO_TESTS_VCAN_BUS_H */
+#endif

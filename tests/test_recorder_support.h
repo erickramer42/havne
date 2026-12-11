@@ -24,11 +24,11 @@
 #include "ecuio/profile.h"
 #include "ecuio/recording.h"
 #include "ecuio/signals.h"
-#include "link_health.h" /* core/src: a worker's link transitions */
-#include "recorder.h"    /* core/src: the signal file's bytes */
-#include "recording_rows.h" /* core/src: a focus line's fields */
-#include "session.h"     /* core/src: the session's record link */
-#include "sha256.h"      /* core/src: the file's hash */
+#include "link_health.h"
+#include "recorder.h"
+#include "recording_rows.h"
+#include "session.h"
+#include "sha256.h"
 #include "temp_name.h"
 
 unsigned long news_on_this_thread();

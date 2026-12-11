@@ -158,4 +158,4 @@ inline std::vector<std::pair<uint32_t, uint32_t>> modules(uint32_t n)
 }
 } // namespace sim_gateway_test
 
-#endif /* ECUIO_TESTS_SIM_GATEWAY_SUPPORT_H */
+#endif

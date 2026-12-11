@@ -392,4 +392,4 @@ TEST(BridgeTest, ThePickAsksTheProbesAnswererTheRankedRowsTheGaugesAndTheTicks)
     }
 }
 
-#endif  // _WIN32
+#endif

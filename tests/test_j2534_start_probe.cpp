@@ -97,4 +97,4 @@ TEST_F(J2534ProbeTest, ASilentProbeLeavesTheEngineModuleInRange)
     EXPECT_NE(reasons(0) & ECUIO_MODULE_REASON_RANGE, 0u);
 }
 
-#endif /* _WIN32 */
+#endif

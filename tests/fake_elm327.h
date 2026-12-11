@@ -888,4 +888,4 @@ struct installed {
 };
 } // namespace fake_elm327
 
-#endif /* ECUIO_TESTS_FAKE_ELM327_H */
+#endif

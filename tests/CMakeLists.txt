@@ -1,4 +1,3 @@
-# File/layer: tests/CMakeLists.txt | CMake 3.21+, all three CI platforms
 find_package(GTest QUIET)
 
 if(NOT GTest_FOUND)
@@ -8,16 +7,10 @@ if(NOT GTest_FOUND)
         GIT_REPOSITORY https://github.com/google/googletest.git
         GIT_TAG v1.14.0
     )
-    # GoogleTest's own install rules would put it in `cmake --install`'s
-    # tree beside the core package (ADR-0035)
     set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
     FetchContent_MakeAvailable(googletest)
 endif()
 
-# havne-cli reads HAVNE_CLI_ASK_TERMINAL, which makes a piped stdin count as
-# a terminal so a test can answer a run's questions, only when configured
-# with -DHAVNE_CLI_TEST_SEAMS=ON; it is off by default, and the tests that
-# need it skip when it is off
 if(TARGET havne-cli)
     option(HAVNE_CLI_TEST_SEAMS
         "havne-cli reads HAVNE_CLI_ASK_TERMINAL (tests only)" OFF)
@@ -26,22 +19,16 @@ if(TARGET havne-cli)
     endif()
 endif()
 
-# Paths reach a test through ctest's environment: a path compiled into an
-# object is reused by a compiler cache across trees (SCCACHE_BASEDIRS)
 set(_app_source_env "HAVNE_TEST_SOURCE_DIR=${CMAKE_SOURCE_DIR}")
 if(WIN32)
     set(_app_fake_props ENVIRONMENT_MODIFICATION
         "FAKE_J2534_DLL_PATH=set:$<TARGET_FILE:fake_j2534>")
 endif()
 
-# The tests fill fixed buffers with strncpy/strcpy (one deliberately
-# leaves a name unterminated) and read the fake's knobs with getenv.
-# MSVC's CRT deprecation warning (C4996) on those is noise here.
 if(MSVC)
     add_compile_definitions(_CRT_SECURE_NO_WARNINGS)
 endif()
 
-# Test code builds unoptimized for compile time; product sources and benches get Release's optimization back below
 set(_app_test_opt "")
 foreach(_lang C CXX)
     string(REGEX MATCHALL "(^| )[-/]O[0-9a-z]*" _found " ${CMAKE_${_lang}_FLAGS_RELEASE}")
@@ -55,7 +42,6 @@ foreach(_lang C CXX)
     endif()
 endforeach()
 
-# --- Core tests: MUST stay Qt-free (Ubuntu CI job has no Qt installed) ---
 add_executable(test_core test_core.cpp test_core_dispatch.cpp
     test_core_drive_cycle.cpp test_core_clock_profile.cpp test_core_replay.cpp
     test_core_uri_profile.cpp
@@ -82,7 +68,7 @@ add_executable(test_core test_core.cpp test_core_dispatch.cpp
     test_condition_recording.cpp test_condition_recording_events.cpp
     test_recorder_modules.cpp
     test_recorder_sessions.cpp
-    test_armed_recorder.cpp test_pick_only.cpp test_query_keys.cpp
+    test_armed_recorder.cpp test_pick_only.cpp
     test_key_window_setup.cpp test_security_store.cpp
     test_security_store_file.cpp test_security_store_lock.cpp
     test_security_store_owner.cpp test_security_store_salt.cpp
@@ -109,8 +95,6 @@ add_executable(test_core test_core.cpp test_core_dispatch.cpp
     test_session_operation_restart.cpp
     test_session_operation_codes.cpp test_session_operation_answers.cpp)
 
-# core/src for mock_drive_cycle.h and link_health.h, which are internal
-# (test_obd2 precedent).
 target_include_directories(test_core PRIVATE
     ${CMAKE_SOURCE_DIR}/core/src
 )
@@ -123,17 +107,10 @@ target_link_libraries(test_core PRIVATE
 
 app_enable_warnings(test_core)
 gtest_discover_tests(test_core DISCOVERY_TIMEOUT 60 PROPERTIES ENVIRONMENT "${_app_source_env}")
-# Discovery runs each test binary at build time, and its default 5 s
-# is less than a cold runner can take: every call names 60 s, which
-# tests/discovery_timeout.cmake checks across this file
 add_test(NAME DiscoveryTimeoutTest.EveryDiscoveryWaits
     COMMAND ${CMAKE_COMMAND} -DFILE=${CMAKE_CURRENT_SOURCE_DIR}/CMakeLists.txt
             -P ${CMAKE_CURRENT_SOURCE_DIR}/discovery_timeout.cmake)
 
-# The notices each download carries (LGPL-3.0 section 4): the APK's are
-# committed copies of their sources, and every notice holds core's data
-# notices (tests/notices_match.cmake); make-appimage.sh checks the
-# AppImage's as it packs
 add_test(NAME NoticesTest.TheApkCarriesEachNoticeAsItsSource
     COMMAND ${CMAKE_COMMAND} -DROOT=${CMAKE_SOURCE_DIR} -DMODE=apk
             -P ${CMAKE_CURRENT_SOURCE_DIR}/notices_match.cmake)
@@ -147,22 +124,16 @@ add_test(NAME NoticesTest.EachBundledFontIsNamed
     COMMAND ${CMAKE_COMMAND} -DROOT=${CMAKE_SOURCE_DIR} -DMODE=fonts
             -P ${CMAKE_CURRENT_SOURCE_DIR}/notices_match.cmake)
 
-# --- The reader's open, timed (ADR-0049): a measurement, not in
-# ctest. Qt-free, so an NDK tree builds it alone for the test phone
-# (docs/performance.md) ---
 add_executable(bench_recording bench_recording.cpp)
 target_include_directories(bench_recording PRIVATE ${CMAKE_SOURCE_DIR}/core/src)
 target_link_libraries(bench_recording PRIVATE ecuio-core)
 app_enable_warnings(bench_recording)
 
-# --- A car-sized set with no car (ADR-0065 "To measure"): a measurement,
-# not in ctest. Qt-free ---
 add_executable(bench_car bench_car.cpp)
 target_include_directories(bench_car PRIVATE ${CMAKE_SOURCE_DIR}/core/src)
 target_link_libraries(bench_car PRIVATE ecuio-core)
 app_enable_warnings(bench_car)
 
-# --- Signals tests: MUST stay Qt-free (Ubuntu CI job has no Qt installed) ---
 add_executable(test_signals test_signals.cpp test_signals_text.cpp test_signal_tables.cpp test_computed.cpp test_signal_file.cpp test_signal_file_gauge.cpp test_signal_expr.cpp test_signal_expr_checks.cpp test_signal_expr_names.cpp test_signal_set_module.cpp
     test_signal_file_format3.cpp test_plugin_format3.cpp test_signal_needs.cpp
     test_signal_merged_text.cpp test_signal_merge.cpp test_signal_merge_bounds.cpp test_signal_merge_base.cpp
@@ -177,8 +148,6 @@ add_executable(test_signals test_signals.cpp test_signals_text.cpp test_signal_t
     test_condition_file.cpp test_condition_file_resolve.cpp
     test_condition_eval.cpp)
 
-# test_signal_tables.cpp and test_computed.cpp check computed.h, the
-# programs' checker and stack machine, which are internal
 target_include_directories(test_signals PRIVATE
     ${CMAKE_SOURCE_DIR}/core/src
 )
@@ -187,18 +156,10 @@ target_link_libraries(test_signals PRIVATE
     ecuio-core
     GTest::gtest_main
 )
-# test_plugin.cpp loads the repository's example plugin
 
 app_enable_warnings(test_signals)
 gtest_discover_tests(test_signals DISCOVERY_TIMEOUT 60 PROPERTIES ENVIRONMENT "${_app_source_env}")
 
-# --- OBD-II set + request engine tests: MUST stay Qt-free (UNIT tier) ---
-# obd2_signal_sets.cpp is ALL-platform (signal data is transport-
-# agnostic), and request_engine.h is header-only, so this suite builds
-# and runs in the headless Ubuntu job alongside test_core/test_signals.
-# The explicit core/src include is required because request_engine.h is
-# INTERNAL: ecuio-core's PUBLIC include dirs cover only core/include,
-# and the engine is deliberately not part of the public tree.
 add_executable(test_obd2 test_obd2.cpp
     test_obd2_engine.cpp
     test_obd2_walk.cpp
@@ -249,25 +210,9 @@ target_link_libraries(test_obd2 PRIVATE
     GTest::gtest_main
 )
 
-# The Service 01 table the obd2 set and the fakes' ECU are checked against,
-# the readiness monitors' names, and the replay fixture the simulated ECU
-# loads
-
 app_enable_warnings(test_obd2)
 gtest_discover_tests(test_obd2 DISCOVERY_TIMEOUT 60 PROPERTIES ENVIRONMENT "${_app_source_env}")
 
-# --- ELM327 tests: MUST stay Qt-free (UNIT and HARNESS tiers, ADR-0026) ---
-# test_elm327.cpp: elm327_protocol.h, header-only and internal like
-# request_engine.h, which it also includes to hand it the replies.
-# test_elm327_session.cpp: the transport against the fake ELM327 behind
-# internal.h's port opener, and on POSIX the OS's port over a
-# pseudo-terminal (elm327_port.h); it is in parts by theme
-# (test_elm327_session_*.cpp, helpers in test_elm327_support.h), and
-# test_elm327_session_alloc.cpp holds the binary's new_counter.h.
-# test_serial_ports.cpp: serial-port discovery (serial.h, serial_ports.h).
-# test_elm327_talk.cpp: a talk through the test seam, against the fake.
-# test_elm327_turns.cpp: which ECU asks next (request_turns.h), against it.
-# test_elm327_pack.cpp: packs sized by their reply's frames, against it.
 add_executable(test_elm327 test_elm327.cpp test_elm327_session.cpp
     test_elm327_session_diag.cpp test_elm327_session_close.cpp
     test_elm327_session_scan.cpp test_elm327_session_listen.cpp
@@ -287,19 +232,11 @@ target_link_libraries(test_elm327 PRIVATE
     GTest::gtest_main
 )
 if(WIN32)
-    # Elm327TcpTest's loopback listener
     target_link_libraries(test_elm327 PRIVATE ws2_32)
 endif()
 app_enable_warnings(test_elm327)
 gtest_discover_tests(test_elm327 DISCOVERY_TIMEOUT 60 PROPERTIES TIMEOUT 30)
 
-# --- The sandbox: Qt-free, every platform (UNIT, ADR-0066) ---
-# test_wamr_build.cpp asks the vendored WAMR itself (third_party/wamr.cmake)
-# what core relies on; its header comes from WAMR_INCLUDE_DIR.
-# test_wasm_check.cpp, test_sandbox.cpp and test_sandbox_budget.cpp:
-# core/src's wasm_check.h and wasm_sandbox.h, internal. verify.sh's
-# cross-arch step builds and runs them all against the x86 core, which CI
-# never builds.
 add_executable(test_sandbox test_wamr_build.cpp test_wasm_check.cpp
     test_sandbox.cpp test_sandbox_budget.cpp)
 target_include_directories(test_sandbox PRIVATE ${WAMR_INCLUDE_DIR}
@@ -309,46 +246,13 @@ target_link_libraries(test_sandbox PRIVATE ecuio-core GTest::gtest_main)
 app_enable_warnings(test_sandbox)
 gtest_discover_tests(test_sandbox DISCOVERY_TIMEOUT 60 PROPERTIES TIMEOUT 60)
 
-# --- SocketCAN's rules: Qt-free, every platform (UNIT, ADR-0032, ADR-0040) ---
-# socketcan_wire.h is internal and portable (the kernel's values mirrored),
-# so its rules test everywhere; the transport on a bus is test_vcan's.
-# test_isotp.cpp: isotp.h, the ISO-TP that SocketCAN requests run on.
 add_executable(test_socketcan test_socketcan.cpp test_socketcan_clock.cpp
     test_isotp.cpp test_socketcan_send.cpp)
 target_include_directories(test_socketcan PRIVATE ${CMAKE_SOURCE_DIR}/core/src)
 target_link_libraries(test_socketcan PRIVATE ecuio-core GTest::gtest_main)
-# the simulated ECU loads the replay fixture (SimTest, Linux)
 app_enable_warnings(test_socketcan)
 gtest_discover_tests(test_socketcan DISCOVERY_TIMEOUT 60 PROPERTIES ENVIRONMENT "${_app_source_env}")
 
-# --- The simulated CAN bus: Qt-free, Linux only (SocketCAN) ---
-# test_vcan.cpp: vcan_bus.h's fake ECU through the kernel's ISO-TP and a
-# recording played onto vcan0. Each case skips without the interface;
-# CI's linux-build brings it up and sets ECUIO_VCAN_REQUIRED=1.
-# test_vcan_socketcan.cpp: the SocketCAN transport on that bus
-# (ADR-0032, SocketCanBusTest); it holds the binary's new_counter.h.
-# test_vcan_requests.cpp: socketcan:// requesting through ISO-TP against
-# that ECU (ADR-0040, SocketCanRequestTest), and against the test car's
-# recording as the ECU, its replies broken at the ISO-TP level
-# (vcan_recording_ecu.h, ADR-0041, SocketCanFaultTest); it is in
-# parts by theme (test_vcan_requests_*.cpp, helpers in
-# test_vcan_requests_support.h).
-# test_vcan_isotp.cpp: core's ISO-TP against the kernel's
-# (IsoTpConformanceTest).
-# test_vcan_talk.cpp: a request longer than a frame through a requesting
-# session, to the kernel's ISO-TP and the simulated ECU's (ADR-0066,
-# SocketCanTalkTest).
-# test_vcan_turns.cpp: two ECUs' requests overlapping, so a busy ECU's
-# pace doesn't wait on another's (SocketCanTurnsTest).
-# test_vcan_conversation.cpp: a plugin's module bound to a session,
-# unlocking the simulated ECU (SocketCanConversationTest).
-# test_vcan_memory.cpp: the simulated ECU's memory read through the
-# kernel's ISO-TP socket (SimMemoryBusTest).
-# test_vcan_operation.cpp: a plugin's dump run in a session, copying the
-# simulated ECU's memory (SocketCanOperationTest).
-# RESOURCE_LOCK vcan0: the cases share the bus, and an error frame passes
-# every session's ID filter; every vcan0 user takes the lock, so they run
-# one at a time while the rest of the suite runs beside them.
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_executable(test_vcan test_vcan.cpp test_vcan_socketcan.cpp
                    test_vcan_requests.cpp test_vcan_requests_focus.cpp
@@ -359,23 +263,13 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
                    test_vcan_memory.cpp test_vcan_operation.cpp)
     find_package(Threads REQUIRED)
     target_link_libraries(test_vcan PRIVATE ecuio-core GTest::gtest_main Threads::Threads)
-    # core/src: isotp.h, pure and internal (test_socketcan's precedent)
     target_include_directories(test_vcan PRIVATE ${CMAKE_SOURCE_DIR}/core/src)
     app_enable_warnings(test_vcan)
     gtest_discover_tests(test_vcan DISCOVERY_TIMEOUT 60 PROPERTIES ENVIRONMENT "${_app_source_env}" TIMEOUT 30 RESOURCE_LOCK vcan0)
 endif()
 
-# --- Golden-output comparator: Python 3, no packages ---
-# golden.py compares JSON-lines output with a committed golden file,
-# dropping the keys a run changes; its self-test pins those rules. Left
-# out where no Python 3 is found.
 find_package(Python3 COMPONENTS Interpreter QUIET)
-# scripts/abi_report.py, the ABI check's judge of an abidiff report
-# (growth into a struct's reserved room passes, a break fails): its
-# self-test runs over reports of real mutants, on every platform.
 if(Python3_Interpreter_FOUND)
-    # The names a CTest include sets properties on still exist (the include
-    # ignores a missing one)
     add_test(NAME CtestIncludeNamesTest.TheJ2534TimeoutNamesExist
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/ctest_include_names.py)
     set_tests_properties(CtestIncludeNamesTest.TheJ2534TimeoutNamesExist PROPERTIES TIMEOUT 60)
@@ -393,30 +287,22 @@ if(Python3_Interpreter_FOUND)
     endforeach()
     add_test(NAME GoldenTest.SelfTest
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/golden.py selftest)
-    # recording_compare.py, golden.py's like for recording folders
-    # (ADR-0049): what a run changes left out
     add_test(NAME RecordingCompareTest.SelfTest
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/recording_compare.py selftest)
     add_test(NAME AbiReportTest.SelfTest
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/abi_report.py selftest)
-    # scripts/api_check.py, the ABI check's source half: the declarations
     add_test(NAME ApiCheckTest.SelfTest
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/api_check.py selftest)
-    # scripts/verify_scope.py, which steps verify.sh --changed takes
     add_test(NAME VerifyScopeTest.SelfTest
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/verify_scope.py selftest)
-    # scripts/docs_only.py, which diffs CI runs and the release gate takes as docs alone
     add_test(NAME DocsOnlyTest.SelfTest
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/docs_only.py selftest)
     add_test(NAME ClosingCaptureTest.SelfTest
         COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/scripts/closing_capture.py selftest)
-    # scripts/pr_text_check.py, which fails a pull request whose title or body carries attribution
     add_test(NAME PrTextCheckTest.SelfTest
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/pr_text_check.py selftest)
-    # scripts/test_size.py, the case and line counts the prune-tests sweep measures
     add_test(NAME TestSizeTest.SelfTest
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/test_size.py selftest)
-    # scripts/ci_result.py, the ci-result job's judge: its GitHub retries and verdicts
     add_test(NAME CiResultTest.SelfTest
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/ci_result.py selftest)
     add_test(NAME MutSchemaTest.SelfTest
@@ -430,46 +316,32 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME TurnScriptsTest.SelfTest
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/turn_scripts_selftest.py)
     set_tests_properties(TurnScriptsTest.SelfTest PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
-    # scripts/msvc_env.sh over made-up vcvars .bat files (skip 77 off Windows)
     add_test(NAME MsvcEnvTest.SelfTest
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/msvc_env_selftest.py)
     set_tests_properties(MsvcEnvTest.SelfTest PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
-    # scripts/tidy-size-ratchet.sh and scripts/train.sh over made-up inputs (77: no bash)
     add_test(NAME ShellScriptsTest.SelfTest
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tidy_ratchet_selftest.py)
     set_tests_properties(ShellScriptsTest.SelfTest PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
-    # scripts/tidy_cache.py, clang-tidy's result cache: its command rewrite and include list
     add_test(NAME TidyCacheTest.SelfTest
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/tidy_cache.py selftest)
-    # scripts/filelength_check.py, the file-length ratchet (skip 77 where no git is found)
     add_test(NAME FileLengthTest.SelfTest
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/filelength_check.py selftest)
     set_tests_properties(FileLengthTest.SelfTest PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
-    # packaging/sbom.py, the release's SBOM (ADR-0035)
     add_test(NAME SbomTest.SelfTest
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/packaging/sbom.py selftest)
-    # scripts/vendored_check.py: third_party/wamr against its committed hashes, no network
     add_test(NAME VendoredTest.WamrIsItsListedBytes COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/vendored_check.py check)
     add_test(NAME CommentCheckTest.SelfTest COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/comment_check.py selftest)
     add_test(NAME RulesCheckTest.TreeObeysTheRules COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/rules_check.py check)
     set_tests_properties(RulesCheckTest.TreeObeysTheRules PROPERTIES TIMEOUT 300)
-    # packaging/python/make_wheel.py, the havne wheel (ADR-0053):
-    # made-up PE, ELF and Mach-O files and a made-up package
     add_test(NAME WheelTest.SelfTest
         COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/packaging/python/make_wheel.py selftest)
-    # scripts/vpic_wmi.py, the VIN table's generator (ADR-0043)
     add_test(NAME VpicWmiTest.SelfTest
         COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/scripts/vpic_wmi.py --selftest)
-    # scripts/dtc_titles.py, the trouble-code titles' generator (ADR-0044)
     add_test(NAME DtcTitlesTest.SelfTest
         COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/scripts/dtc_titles.py --selftest)
-    # schema/'s objects against the loaders' only_keys sets and word lists
-    # (ADR-0051, ADR-0052): a key on one side alone fails
     add_test(NAME SchemaKeysTest.EachObjectsKeysAreItsLoaders
         COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/schema_keys.py
                 ${CMAKE_SOURCE_DIR})
-    # Every Text and Label in app/qml sets textFormat: a text's <img> loads
-    # a file: URL's host with no interceptor asked, so outside text is plain
     add_test(NAME PlainTextPinTest.SelfTest
         COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/plaintext_pin.py --selftest)
     add_test(NAME PlainTextPinTest.EveryTextSetsItsFormat
@@ -482,13 +354,6 @@ if(Python3_Interpreter_FOUND)
                 ${CMAKE_SOURCE_DIR})
 endif()
 
-# --- havne-cli (ADR-0031): Qt-free, every desktop platform ---
-# test_cli.cpp: its line formatting and output ring (cli/, header-only;
-# the diagnostics line names codes and monitors through core).
-# The golden runs: the program as a child process, its whole output
-# against tests/golden/cli/ ("core", the version, ignored; mock's t_us
-# too, which is the host's clock). Rewrite one after a deliberate change
-# with the same command plus --update, and read its diff.
 if(TARGET havne-cli)
     add_executable(test_cli test_cli.cpp test_cli_view.cpp test_cli_files.cpp
         test_cli_signals.cpp test_cli_elm327.cpp test_cli_transfer.cpp
@@ -499,11 +364,9 @@ if(TARGET havne-cli)
         test_cli_unlock.cpp test_cli_dump.cpp test_cli_enhanced_codes.cpp
         test_cli_write.cpp)
     target_include_directories(test_cli PRIVATE ${CMAKE_SOURCE_DIR}/cli)
-    # The layout corpus havne-cli's check and the app's DashboardBook both read
     find_package(Threads REQUIRED)
     target_link_libraries(test_cli PRIVATE ecuio-core GTest::gtest_main Threads::Threads)
     app_enable_warnings(test_cli)
-    # The layout corpus nests 1024 levels: havne-cli's stack (cli/CMakeLists.txt)
     if(MSVC)
         target_link_options(test_cli PRIVATE /STACK:8388608)
     endif()
@@ -512,8 +375,6 @@ if(TARGET havne-cli)
     if(Python3_Interpreter_FOUND)
         set(_cli_golden ${CMAKE_CURRENT_SOURCE_DIR}/golden/cli)
         set(_cli_replay "replay://${CMAKE_CURRENT_SOURCE_DIR}/fixtures/replay/2026-10-25-engine-start")
-        # One call a row; a table is the rows given one name, run by one
-        # golden.py call (registered below, after the last row)
         function(app_cli_golden table golden)
             get_property(_rows GLOBAL PROPERTY CLI_GOLDEN_${table})
             if(_rows)
@@ -527,9 +388,6 @@ if(TARGET havne-cli)
         app_cli_golden(ReplayThroughObd2 replay-obd2.jsonl
             -- $<TARGET_FILE:havne-cli> stream "${_cli_replay}?profile=obd2&speed=max"
                --values --count 300)
-        # A ring of a few lines and a slow reader, so a replay at max speed
-        # meets a full ring at once: it must wait, and its end line count
-        # every frame and no drop
         app_cli_golden(ReplayRunsToItsLastFrame replay-end.jsonl --last 3 --slow
             -- $<TARGET_FILE:havne-cli> stream "${_cli_replay}?profile=obd2&speed=max"
                --values)
@@ -574,12 +432,6 @@ if(TARGET havne-cli)
             -- $<TARGET_FILE:havne-cli> sim
                "mock://sim?modules=2&gateway=1&behind=7E9&sa=key:01020304:0A0B0C0D&sa_delay=200"
                --elm327 tcp:0 --seconds 1)
-        # The emulator on 127.0.0.1, a port the system picks: a host's
-        # ELM327 exchange (its reconnects), core's own elm327:// session, a
-        # second module's DID, a module behind the gateway, enhanced codes
-        # and a UDS clear on a module that keeps its codes, and a fault
-        # aimed at one module; the made-up car's modules (its own timeout)
-        # and python-OBD (skipped without it) apart
         function(app_cli_elm327 name modes timeout)
             add_test(NAME CliElm327RunTest.${name}
                 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_elm327.py
@@ -610,11 +462,6 @@ if(TARGET havne-cli)
             -- $<TARGET_FILE:havne-cli> enhanced-codes "${_cli_replay}?profile=obd2&speed=max")
         app_cli_golden(EnhancedCodesReadsTheMock enhanced-codes-no-ecu.jsonl --exit 2
             -- $<TARGET_FILE:havne-cli> enhanced-codes mock://golden --ecu 0x7FF)
-        # export and import (ADR-0054): a candump log in, read through
-        # obd2 and out to pcapng, read back by struct; the refusals; tshark's
-        # reading where it's installed; the CSV export of a recording core
-        # wrote, read back row for row against its signals.csv; folder
-        # copies, each read and replayed as its source
         add_test(NAME CliTransferRunTest.exports
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_transfer.py
                     roundtrip,refusals,tshark,csv,folder $<TARGET_FILE:havne-cli>
@@ -622,40 +469,22 @@ if(TARGET havne-cli)
                     ${CMAKE_CURRENT_SOURCE_DIR}/golden/recording/replay-obd2)
         set_tests_properties(CliTransferRunTest.exports PROPERTIES
             TIMEOUT 300 SKIP_RETURN_CODE 77)
-        # An export to pcapng, a folder copy, a CSV's sizing, a wide CSV and
-        # its sizing during their named columns' check, and an import of a
-        # candump log and of a CSV, each interrupted mid-run: an interrupted
-        # end, nothing left behind; a second interrupt with the first held
-        # off ends an export, an import and a recording's health report at
-        # once (the end line, exit 1); interrupts once core's call has
-        # returned change nothing (the result line whole, exit 0, the file
-        # in place)
         add_test(NAME CliTransferRunTest.interrupts
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_transfer_interrupt.py
                     interrupt,interrupt-twice,interrupt-late $<TARGET_FILE:havne-cli>
                     ${CMAKE_CURRENT_SOURCE_DIR}/golden/recording/replay-obd2)
         set_tests_properties(CliTransferRunTest.interrupts PROPERTIES
             TIMEOUT 360 SKIP_RETURN_CODE 77)
-        # enhanced-codes held before its first module's read and interrupted
-        # there: the interrupted end line, exit 1, no module read
         add_test(NAME CliSignalTest.EnhancedCodesEndsAtAnInterrupt
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_enhanced_interrupt.py
                     $<TARGET_FILE:havne-cli>)
         set_tests_properties(CliSignalTest.EnhancedCodesEndsAtAnInterrupt PROPERTIES
             TIMEOUT 60 SKIP_RETURN_CODE 77)
-        # The made-up loggers' CSVs imported by their column maps and
-        # viewed (a missing map, a refused one, a folder already there),
-        # then with no map: guessed, printed as committed, imported; a time
-        # with no unit and a file with no header refused
         add_test(NAME CliTransferRunTest.imports
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_transfer_import.py
                     csv-import,csv-guess $<TARGET_FILE:havne-cli>
                     ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/import/csv)
         set_tests_properties(CliTransferRunTest.imports PROPERTIES TIMEOUT 120)
-        # The health report (ADR-0054): the mock's, a session whose
-        # reports are never asked, the simulated car as an ELM327 adapter
-        # on loopback; a recording of values alone, a range past its end
-        # and its baseline named
         add_test(NAME CliHealthRunTest.session
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_health.py
                     session $<TARGET_FILE:havne-cli>)
@@ -665,9 +494,6 @@ if(TARGET havne-cli)
                     recording $<TARGET_FILE:havne-cli>
                     ${CMAKE_CURRENT_SOURCE_DIR}/golden/recording/replay-obd2)
         set_tests_properties(CliHealthRunTest.recording PROPERTIES TIMEOUT 60)
-        # Output that fails only at its flush (standard output a file open
-        # for reading) is exit 1 with words, for each command that writes
-        # a few lines and returns
         add_test(NAME CliExitTest.AFailedWriteIsExit1
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_write_fail.py
                     $<TARGET_FILE:havne-cli>
@@ -676,10 +502,6 @@ if(TARGET havne-cli)
                     ${CMAKE_CURRENT_SOURCE_DIR}/golden/recording/replay-obd2
                     ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/replay/2026-10-25-engine-start)
         set_tests_properties(CliExitTest.AFailedWriteIsExit1 PROPERTIES TIMEOUT 120)
-        # A candump -L log of the simulated car on vcan0 imported and read
-        # through obd2: its values the direct session's (Linux; skipped
-        # without vcan0 or can-utils unless ECUIO_VCAN_REQUIRED; serial:
-        # the sim answers 0x7E0 for the bus)
         if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
             add_test(NAME CliTransferRunTest.candump
                 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_transfer.py
@@ -687,13 +509,10 @@ if(TARGET havne-cli)
             set_tests_properties(CliTransferRunTest.candump PROPERTIES
                 TIMEOUT 90 SKIP_RETURN_CODE 77 RESOURCE_LOCK vcan0)
         endif()
-        # A replay cut short under it stops early, and the stream ends
-        # with it instead of waiting for a last frame that never comes
         add_test(NAME CliReplayTest.ACutRecordingEndsTheStream
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_recording_changed.py
                     $<TARGET_FILE:havne-cli>)
         set_tests_properties(CliReplayTest.ACutRecordingEndsTheStream PROPERTIES TIMEOUT 30)
-        # A field past every reply is named on an absent line (ADR-0039)
         add_test(NAME CliReplayTest.AnAbsentFieldIsNamed
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_absent.py
                     $<TARGET_FILE:havne-cli>)
@@ -724,8 +543,6 @@ if(TARGET havne-cli)
                         fake $<TARGET_FILE:havne-cli> $<TARGET_FILE:fake_j2534>)
             set_tests_properties(CliRefusedRunTest.ADidTheFakeEcuRefusesIsNamed
                 PROPERTIES TIMEOUT 60)
-            # The refusals come before the bitmap's drops in the report, and
-            # those past its list are counted
             add_test(NAME CliRefusedRunTest.ARefusalPastTheBitmapsDropsIsNamed
                 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_refused.py
                         fake-bitmap $<TARGET_FILE:havne-cli> $<TARGET_FILE:fake_j2534>)
@@ -734,15 +551,11 @@ if(TARGET havne-cli)
                         fake-more $<TARGET_FILE:havne-cli> $<TARGET_FILE:fake_j2534>)
             set_tests_properties(CliRefusedRunTest.ARefusalPastTheBitmapsDropsIsNamed
                 CliRefusedRunTest.RefusalsPastTheListAreCounted PROPERTIES TIMEOUT 60)
-            # With ?session=03 the stream names each module's session
-            # (ADR-0060): the engine's entered, a second module's refused
             add_test(NAME CliSessionRunTest.TheStreamNamesEachModulesSession
                 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_refused.py
                         session $<TARGET_FILE:havne-cli> $<TARGET_FILE:fake_j2534>)
             set_tests_properties(CliSessionRunTest.TheStreamNamesEachModulesSession
                 PROPERTIES TIMEOUT 60)
-            # The vehicle line comes once the VIN is in, the rest of the
-            # identification still out (ADR-0027)
             add_test(NAME CliVinRunTest.TheStreamNamesTheVehicleWhileItsIdentificationIsOut
                 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_refused.py
                         vehicle $<TARGET_FILE:havne-cli> $<TARGET_FILE:fake_j2534>)
@@ -755,9 +568,6 @@ if(TARGET havne-cli)
             set_tests_properties(CliRefusedRunTest.ADidTheSimulatedEcuRefusesIsNamed
                 PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77 RESOURCE_LOCK vcan0)
         endif()
-        # A clear through core's gate against the fake DLL's ECU (Windows)
-        # or the simulated ECU on vcan0 (Linux; skipped without it unless
-        # ECUIO_VCAN_REQUIRED, and serial: it answers 0x7E0 for the bus)
         if(WIN32)
             foreach(_case EngineRunningIsNotCleared EngineOffIsCleared
                     ARefusalIsNamed MovingIsNotCleared TheWordOnMovingClears
@@ -774,8 +584,6 @@ if(TARGET havne-cli)
             set_tests_properties(CliClearRunTest.TheSimulatedEcuIsCleared
                 PROPERTIES TIMEOUT 90 SKIP_RETURN_CODE 77 RESOURCE_LOCK vcan0)
         endif()
-        # Every path havne-cli takes, under a folder named outside any one
-        # code page: on Windows its arguments come as UTF-16
         add_test(NAME CliPathTest.ANonAsciiPathWorks
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_paths.py
                     $<TARGET_FILE:havne-cli>
@@ -784,14 +592,10 @@ if(TARGET havne-cli)
                     ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/obdb/example-car.json
                     ${CMAKE_SOURCE_DIR}/plugins/example-sim)
         set_tests_properties(CliPathTest.ANonAsciiPathWorks PROPERTIES TIMEOUT 120)
-        # A last row cut short is left out and counted (ADR-0049)
         add_test(NAME CliReplayTest.ATornLastRowIsLeftOut
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_torn.py
                     $<TARGET_FILE:havne-cli>)
         set_tests_properties(CliReplayTest.ATornLastRowIsLeftOut PROPERTIES TIMEOUT 30)
-        # A recording's conditions.json a replay can't take (ADR-0063):
-        # changed, removed, refused by the loader, or the
-        # recording unopened; each said on stderr, the replay judging none
         add_test(NAME CliReplayTest.ACopyOfConditionsItCantTakeIsSaid
             COMMAND ${Python3_EXECUTABLE}
                     ${CMAKE_CURRENT_SOURCE_DIR}/cli_replay_conditions.py
@@ -799,29 +603,17 @@ if(TARGET havne-cli)
                     ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/recording/conditions)
         set_tests_properties(CliReplayTest.ACopyOfConditionsItCantTakeIsSaid
             PROPERTIES TIMEOUT 60)
-        # A live stream whose reader stalls drops condition lines, and the
-        # end line counts each one: the lines received and the count are
-        # the recording's cond lines (about 60 s: the rev limiter at 51-56 s)
-        # The script bounds a wedged child at 150 s itself: ctest's bound is
-        # past that, so a wedge ends in the script's words
         add_test(NAME CliConditionsRunTest.ADroppedEventIsCountedOnTheEndLine
             COMMAND ${Python3_EXECUTABLE}
                     ${CMAKE_CURRENT_SOURCE_DIR}/cli_conditions_drop.py
                     $<TARGET_FILE:havne-cli>)
         set_tests_properties(CliConditionsRunTest.ADroppedEventIsCountedOnTheEndLine
             PROPERTIES TIMEOUT 200 COST 70)
-        # A replay reads with its recording's own signals.json (ADR-0051):
-        # no --signals, the copy's values; its hash broken, raw
         add_test(NAME CliReplayTest.AReplayReadsWithItsOwnSignalFile
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_replay_signals.py
                     $<TARGET_FILE:havne-cli> "${_cli_replay}"
                     ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/signals/extras.json)
         set_tests_properties(CliReplayTest.AReplayReadsWithItsOwnSignalFile PROPERTIES TIMEOUT 60)
-        # stream --record (ADR-0049): the engine start recorded to its last
-        # frame, its folder against tests/golden/recording/ and its frames
-        # against the fixture's (rewrite both with the command plus
-        # --update); lines typed are markers; a folder that can't be made
-        # fails the stream
         set(_cli_record ${CMAKE_CURRENT_SOURCE_DIR}/cli_record.py)
         add_test(NAME CliRecordTest.AReplayIsRecordedAsCoreRecordsIt
             COMMAND ${Python3_EXECUTABLE} ${_cli_record} replay $<TARGET_FILE:havne-cli>
@@ -839,22 +631,16 @@ if(TARGET havne-cli)
                 $<TARGET_FILE:havne-cli>)
         set_tests_properties(CliLogRunTest.AMinimumTimeBetweenSweepsLimitsTheRows
             PROPERTIES TIMEOUT 120)
-        # --pick ranked (ADR-0056's default pick): log and stream ask the
-        # ranked signals and a recording names them on its pick line
         add_test(NAME CliLogRunTest.PickRankedAsksTheRankedSignals
             COMMAND ${Python3_EXECUTABLE} ${_cli_log} pick
                 $<TARGET_FILE:havne-cli>)
         set_tests_properties(CliLogRunTest.PickRankedAsksTheRankedSignals
             PROPERTIES TIMEOUT 120)
-        # A set past a rotation is asked only its picks (ADR-0065): the
-        # session line, stream's and log's words and log's refusal
         add_test(NAME CliLogRunTest.APickOnlySessionSaysNothingIsAsked
             COMMAND ${Python3_EXECUTABLE} ${_cli_log} pick-only
                 $<TARGET_FILE:havne-cli>)
         set_tests_properties(CliLogRunTest.APickOnlySessionSaysNothingIsAsked
             PROPERTIES TIMEOUT 120)
-        # The host kept awake (ADR-0033): a live session's line
-        # says so, --allow-sleep doesn't hold, the mock has no key
         add_test(NAME CliLogRunTest.ALiveSessionLineSaysAwake
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_awake.py
                 $<TARGET_FILE:havne-cli>)
@@ -873,14 +659,11 @@ if(TARGET havne-cli)
         set_tests_properties(CliLogRunTest.AnInterruptEndsTheLogWhole
             PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77)
         if(WIN32)
-            # A focus the session can't ask (a ?poll= session, a pick that
-            # isn't the polled PID) against the fake DLL
             add_test(NAME CliLogRunTest.AFocusTheSessionCantAskIsAnError
                 COMMAND ${Python3_EXECUTABLE} ${_cli_log} focus-refused
                         $<TARGET_FILE:havne-cli> $<TARGET_FILE:fake_j2534>)
             set_tests_properties(CliLogRunTest.AFocusTheSessionCantAskIsAnError
                 PROPERTIES TIMEOUT 60)
-            # An extended session's state: the session line stream writes
             add_test(NAME CliLogRunTest.ALogWritesTheSessionLineStreamDoes
                 COMMAND ${Python3_EXECUTABLE} ${_cli_log} session
                         $<TARGET_FILE:havne-cli> $<TARGET_FILE:fake_j2534>
@@ -905,8 +688,6 @@ if(TARGET havne-cli)
             -- $<TARGET_FILE:havne-cli> layout check ${_cli_layouts}/page-dropped.json)
         app_cli_golden(LayoutCheckReadsAFileAndNamesItsSignalFiles layout-check-missing.jsonl --exit 3
             -- $<TARGET_FILE:havne-cli> layout check ${_cli_layouts}/none.json)
-        # The Dashboard's presets (app/layouts, compiled into the app): each
-        # file reads whole for its form, nothing dropped, no plugin's file
         foreach(_form phone desktop)
             foreach(_preset standard temperatures showcase)
                 add_test(NAME CliLayoutPresetTest.${_form}_${_preset}
@@ -1126,8 +907,6 @@ if(TARGET havne-cli)
             set_tests_properties(CliConsentRunTest.SocketCanAsksOnlyACarsLink PROPERTIES
                 TIMEOUT 90 SKIP_RETURN_CODE 77 RESOURCE_LOCK vcan0)
         endif()
-        # stream --unlock on the emulator, its plugins written by a
-        # test-only program from test_core's own guest
         add_executable(cli_unlock_fixture cli_unlock_fixture.cpp)
         target_include_directories(cli_unlock_fixture PRIVATE
             ${CMAKE_SOURCE_DIR}/core/src)
@@ -1208,21 +987,11 @@ if(TARGET havne-cli)
             -- $<TARGET_FILE:havne-cli> stream
                "mock://x?profile=plugin.example-sim.base"
                --plugin ${_cli_example} --values --count 6)
-        # schema/ (ADR-0051, ADR-0052) through the jsonschema package:
-        # every committed signal file, manifest, data file and fixture file
-        # validates, tests/fixtures/schema/'s refused ones fail it and
-        # havne-cli's check alike, and edge cases get one verdict from
-        # both; skipped without jsonschema unless ECUIO_SCHEMA_REQUIRED
         add_test(NAME SchemaFixturesTest.TheSchemasAndTheLoadersAgree
             COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/schema_fixtures_run.py
                     ${CMAKE_SOURCE_DIR} $<TARGET_FILE:havne-cli>)
         set_tests_properties(SchemaFixturesTest.TheSchemasAndTheLoadersAgree
             PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
-        # Every plugin in the repository with its fixtures answered by the
-        # simulated ECU on vcan0 and decoded back (ADR-0052), and
-        # a test plugin giving one signal a value in each of two files;
-        # skipped without vcan0 unless ECUIO_VCAN_REQUIRED, and serial, as
-        # test_vcan is: the simulated ECU answers 0x7E0 for the whole bus
         if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
             add_test(NAME CliPluginRunTest.EveryPluginsFixturesPass
                 COMMAND ${Python3_EXECUTABLE}
@@ -1231,20 +1000,12 @@ if(TARGET havne-cli)
                         ${_cli_plugins}/repeat)
             set_tests_properties(CliPluginRunTest.EveryPluginsFixturesPass
                 PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77 RESOURCE_LOCK vcan0)
-            # python/examples/isotp_fuzz.py against havne-cli's sim on
-            # vcan0 (ADR-0053): outside
-            # pytest, so the sanitizer tree runs it on its ASan havne-cli
             add_test(NAME ExampleTest.isotp_fuzz_cli
                 COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/example_isotp_fuzz.py
                         $<TARGET_FILE:havne-cli>)
             set_tests_properties(ExampleTest.isotp_fuzz_cli
                 PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77 RESOURCE_LOCK vcan0 LABELS "python")
         endif()
-        # An OBDb signal set, synthetic (ADR-0051): imported for a
-        # model year, its notes and the file written whole, beside nothing
-        # else, against committed ones; an --out that can't be written
-        # writes nothing and names no path; other writers' partials of the
-        # same --out are left alone; a file that isn't a set refused
         set(_cli_obdb ${CMAKE_CURRENT_SOURCE_DIR}/cli_obdb_import.py)
         set(_obdb_set ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/obdb/example-car.json)
         add_test(NAME CliObdbImportTest.ASetConvertsToTheCommittedFile
@@ -1260,13 +1021,6 @@ if(TARGET havne-cli)
             --exit 3
             -- $<TARGET_FILE:havne-cli> signals import obdb ${_cli_signals}/extras.json
                --out never-written.json)
-        # A packed plugin made and changed (ADR-0064): plugins wrap, put
-        # and drop and signals import obdb --plugin, each command's lines
-        # and package against committed ones; each refusal's words, with
-        # nothing left; each variant's license in plugins check, an OBDb
-        # variant's share-alike line among them; on Linux's vcan0 a
-        # wrapped file decodes as the file alone (skipped without vcan0
-        # unless ECUIO_VCAN_REQUIRED, and serial, as test_vcan is)
         set(_cli_make ${CMAKE_CURRENT_SOURCE_DIR}/cli_plugin_make.py)
         set(_cli_made ${CMAKE_CURRENT_SOURCE_DIR}/golden/plugins)
         add_test(NAME CliPluginMakeTest.EachCommandsLinesAndPackageAreCommitted
@@ -1359,9 +1113,6 @@ if(TARGET havne-cli)
             view-frames-missing-folder.jsonl
             --exit 3 -- $<TARGET_FILE:havne-cli> view
                ${CMAKE_CURRENT_BINARY_DIR}/never-there --frames)
-        # A signal named by its key or by a name one signal has (ADR-0065):
-        # view and export on a recording with two signals of
-        # one name, log on the mock
         add_test(NAME CliKeysRunTest.ViewAndExportTakeAKeyOrANameOneSignalHas
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_keys.py recording
                     $<TARGET_FILE:havne-cli>)
@@ -1425,9 +1176,6 @@ if(TARGET havne-cli)
         app_cli_golden(FramesReadsAStretchAsRecorded frames-missing-folder.jsonl
             --exit 3 -- $<TARGET_FILE:havne-cli> frames
                ${CMAKE_CURRENT_BINARY_DIR}/never-there)
-        # Ctrl+Break while the fake DLL's disconnect hangs: the recording
-        # ends whole without waiting for it (skipped where there's no
-        # console, as CliSignalTest is)
         if(WIN32)
             add_test(NAME CliRecordTest.AnInterruptedCloseThatHangsStillEndsTheRecording
                 COMMAND ${Python3_EXECUTABLE} ${_cli_record} hang $<TARGET_FILE:havne-cli>
@@ -1451,8 +1199,6 @@ if(TARGET havne-cli)
             COMMAND ${CMAKE_COMMAND} -DCLI=$<TARGET_FILE:havne-cli> -DEXPECT=2
                     "-DARGS=${args}" -P ${CMAKE_CURRENT_SOURCE_DIR}/cli_exit.cmake)
     endfunction()
-    # The same, with the refusal's words on standard error: for a case
-    # another usage error could pass
     function(app_cli_usage_says name args words)
         add_test(NAME CliUsageTest.${name}
             COMMAND ${CMAKE_COMMAND} -DCLI=$<TARGET_FILE:havne-cli> -DEXPECT=2
@@ -1552,11 +1298,7 @@ if(TARGET havne-cli)
     app_cli_usage_says(PluginsTogetherObd2AloneIsUsage
         "plugins|together|--together|obd2"
         "obd2 alone is the built-in set")
-    # The cap is 366 days of seconds: one more is usage, for every command
-    # that counts --seconds out
     app_cli_usage(StreamSecondsPastTheCapIsUsage "stream|mock://x|--seconds|31622401")
-    # play exists only on Linux (cli/common.h's HAVNE_CLI_PLAY); elsewhere
-    # its every form is the one refusal
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         app_cli_usage_says(PlaySecondsPastTheCapIsUsage
             "play|mock://x|--to|vcan0|--seconds|31622401"
@@ -1583,7 +1325,6 @@ if(TARGET havne-cli)
         "signals takes check <file>")
     app_cli_usage_says(SignalsExprWithoutAFileIsUsage "signals|expr|a + b"
         "signals expr takes --signals")
-    # A value's name is read in the file, so these load one
     set(_cli_expr_chain "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/signals/chain.json")
     app_cli_usage_says(SignalsExprAValueForNoSignalIsUsage
         "signals|expr|--signals|${_cli_expr_chain}|oil|--value|oli=1"
@@ -1613,7 +1354,6 @@ if(TARGET havne-cli)
         "unexpected '--wmi'")
     app_cli_usage(SimSignalsWithoutAFileIsUsage "sim|mock://sim|--on|vcan0|--signals")
     set(_usage_example ${CMAKE_SOURCE_DIR}/plugins/example-sim)
-    # plugins terms and consent (ADR-0066)
     set(_talker3 ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/plugins/talker3.json)
     app_cli_usage(PluginsTermsAnOptionIsUsage "plugins|terms|${_talker3}|--fast")
     app_cli_usage_says(PluginsConsentGiveWithoutAValueIsUsage
@@ -1633,7 +1373,6 @@ if(TARGET havne-cli)
         "plugins|consent|--give|0000" "plugins consent takes")
     app_cli_usage_says(PluginsConsentTwoFormsIsUsage
         "plugins|consent|--list|--withdraw|talker3" "plugins consent takes")
-    # stream --unlock (ADR-0066): each bad form before a connect
     set(_talker3_run "stream|mock://x?profile=plugin.talker3.base|--plugin|${_talker3}")
     app_cli_usage_says(StreamUnlockWithoutAValueIsUsage
         "${_talker3_run}|--unlock" "--unlock takes <ecu>:<level>")
@@ -1705,8 +1444,6 @@ if(TARGET havne-cli)
         "enhanced-codes|mock://x|--ecu|7E8x" "--ecu takes a CAN ID in hex")
     app_cli_usage_says(EnhancedCodesATimeoutOfZeroIsUsage
         "enhanced-codes|mock://x|--timeout|0" "--timeout takes seconds")
-    # view's refusals come before any recording opens, but for a name no
-    # recording has, which comes after the opens and before any line
     app_cli_usage_says(ViewWithoutARecordingIsUsage "view"
         "view needs a recording's folder")
     app_cli_usage_says(ViewTooManyColumnsIsUsage "view|x|--columns|10001"
@@ -1765,14 +1502,9 @@ if(TARGET havne-cli)
     app_cli_usage(InfoARateDropOfOneIsUsage "info|x|--rate-drop|1")
     app_cli_usage(InfoAnUnknownOptionIsUsage "info|x|--fast")
     app_cli_usage(FramesWithoutARecordingIsUsage "frames")
-    # export and import (ADR-0054): refused before any file is read
     app_cli_usage(ExportWithoutAFileIsUsage "export|rec")
     app_cli_usage(ImportWithoutCandumpIsUsage "import|bus.log|rec")
-    # health (ADR-0054): refused before a session opens or a file is read
     app_cli_usage(HealthWithoutAFileIsUsage "health|mock://x")
-    # A connect held past the CLI's deadline ends it (ADR-0031):
-    # the fake DLL holds PassThruOpen longer than the
-    # deadline
     if(WIN32)
         add_test(NAME CliConnectTest.AConnectPastItsDeadlineEnds
             COMMAND ${CMAKE_COMMAND} -DCLI=$<TARGET_FILE:havne-cli>
@@ -1780,8 +1512,6 @@ if(TARGET havne-cli)
                     -P ${CMAKE_CURRENT_SOURCE_DIR}/cli_connect_deadline.cmake)
         set_tests_properties(CliConnectTest.AConnectPastItsDeadlineEnds
             PROPERTIES TIMEOUT 30)
-        # log writes nothing before its connect: the deadline's error line
-        # comes after a start line of its own
         add_test(NAME CliConnectTest.ALogsConnectPastItsDeadlineEndsAfterAStartLine
             COMMAND ${CMAKE_COMMAND} -DCLI=$<TARGET_FILE:havne-cli>
                     -DDLL=$<TARGET_FILE:fake_j2534> -DVERB=log
@@ -1802,12 +1532,6 @@ if(TARGET havne-cli)
     endif()
 endif()
 
-# --- C ABI compilation check: MUST stay Qt-free, builds everywhere ---
-# Compiles the public headers as strict C and links exported symbols
-# from a C TU: catches C++-isms and name-mangling regressions an FFI
-# consumer would hit. It is the only target that compiles headers as C:
-# ISO C11 without compiler extensions, and -pedantic where the compiler
-# has it, so a GNU-only construct in a header warns.
 set(C_ABI_SOURCES test_c_abi.c test_c_abi_layout.c test_c_abi_conditions.c
     test_c_abi_core.c test_c_abi_signalfile.c test_c_abi_plugin.c
     test_c_abi_diag.c test_c_abi_recording.c test_c_abi_exchange.c
@@ -1830,9 +1554,6 @@ target_link_libraries(test_c_abi PRIVATE
 add_test(NAME c_abi COMMAND test_c_abi)
 set_tests_properties(c_abi PROPERTIES LABELS "abi")
 
-# The structs and calls of a set made of several files (ADR-0065
-# 9), in a translation unit of their own: test_c_abi.c is held to its
-# length. Built as test_c_abi is, against the archive and the shared core.
 add_executable(test_c_abi_merge test_c_abi_merge.c)
 set_target_properties(test_c_abi_merge PROPERTIES C_EXTENSIONS OFF)
 app_enable_warnings(test_c_abi_merge)
@@ -1844,14 +1565,6 @@ target_link_libraries(test_c_abi_merge PRIVATE ecuio-core)
 add_test(NAME c_abi_merge COMMAND test_c_abi_merge)
 set_tests_properties(c_abi_merge PROPERTIES LABELS "abi")
 
-# The shared core (HAVNE_SHARED_CORE, ADR-0053 "the shared
-# core as built"): test_c_abi.c again, linked against the library rather
-# than the archive, so each call resolves through its export table
-# (internal.h's hooks left out: ECUIO_C_ABI_SHARED); and ExportsTest
-# (scripts/exports_check.py): the library exports the public headers'
-# functions and nothing else, read with the platform's own tool, and
-# everything a header hands out has its release there. Absent, not
-# failing, where the option is off (Android, iOS, a fuzzing tree).
 if(HAVNE_SHARED_CORE)
     add_executable(test_c_abi_shared ${C_ABI_SOURCES})
     set_target_properties(test_c_abi_shared PROPERTIES C_EXTENSIONS OFF)
@@ -1883,8 +1596,6 @@ if(HAVNE_SHARED_CORE)
     set_tests_properties(c_abi_merge_shared PROPERTIES LABELS "abi")
 
     if(MSVC)
-        # dumpbin ships beside link.exe, in the toolset's own folder (the
-        # x86 one in a Win32 tree)
         get_filename_component(_app_linker_dir "${CMAKE_LINKER}" DIRECTORY)
         find_program(APP_DUMPBIN dumpbin HINTS "${_app_linker_dir}" NO_DEFAULT_PATH)
         set(_app_exports_format dumpbin)
@@ -1911,18 +1622,6 @@ if(HAVNE_SHARED_CORE)
         ExportsTest.EachAllocationHasItsRelease PROPERTIES LABELS "abi")
 endif()
 
-# The havne Python package (python/, ADR-0053 and its appendix "the havne
-# package as built"): each python/tests/test_*.py a ctest of its own,
-# PythonTest.<file>, under pytest through python/tests/run.py, which
-# exits 77 (a skip) without pytest or when every case in the file
-# skipped. The package loads this tree's shared core (HAVNE_LIBRARY); on
-# Windows the J2534 case finds the fake DLL and this tree's surrogate
-# (x64, or build-win32's x86) through the environment, as a wheel's
-# package sets the surrogates from its own folder. test_vcan shares vcan0
-# with test_vcan's suites: RESOURCE_LOCK vcan0. Only where the tests' Python has
-# the tree's pointer size: a 64-bit Python can't load build-win32's x86
-# core, so that tree registers them only when configured with a 32-bit
-# Python (verify.sh's cross-arch step, HAVNE_PYTHON32).
 set(_app_python_pointer 0)
 if(HAVNE_SHARED_CORE AND Python3_Interpreter_FOUND)
     execute_process(
@@ -1951,13 +1650,13 @@ if(_app_python_pointer EQUAL CMAKE_SIZEOF_VOID_P)
             list(APPEND _app_env "HAVNE_FAKE_J2534_DLL=$<TARGET_FILE:fake_j2534>"
                  "${_app_surrogate_var}=$<TARGET_FILE:ecuio-j2534-surrogate>")
         endif()
-        if(TARGET havne-cli)   # test_read_pids' ELM327 emulator
+        if(TARGET havne-cli)
             list(APPEND _app_env "HAVNE_CLI=$<TARGET_FILE:havne-cli>")
         endif()
-        if(TARGET cli_unlock_fixture)   # test_consent's unlock plugins
+        if(TARGET cli_unlock_fixture)
             list(APPEND _app_env "HAVNE_UNLOCK_FIXTURE=$<TARGET_FILE:cli_unlock_fixture>")
         endif()
-        if(TARGET cli_dump_fixture)   # test_consent's dump and flash plugins
+        if(TARGET cli_dump_fixture)
             list(APPEND _app_env "HAVNE_DUMP_FIXTURE=$<TARGET_FILE:cli_dump_fixture>")
         endif()
         if(TARGET cli_write_fixture)
@@ -1965,30 +1664,18 @@ if(_app_python_pointer EQUAL CMAKE_SIZEOF_VOID_P)
         endif()
         set_tests_properties(PythonTest.${_app_name} PROPERTIES
             ENVIRONMENT "${_app_env}" SKIP_RETURN_CODE 77 TIMEOUT 180 LABELS "python")
-        # The cases that need vcan0 take its lock and the "vcan" label, which
-        # linux-build's run of them selects (-L vcan): a new one is named here only
         if(_app_name MATCHES "^test_(vcan|did_scan|isotp_fuzz|operation_vcan)$")
             set_tests_properties(PythonTest.${_app_name} PROPERTIES
                 RESOURCE_LOCK vcan0 LABELS "python;vcan")
         endif()
     endforeach()
 
-    # python/examples/ecu_states.ipynb run top to bottom (tests/example_notebook.py);
-    # skips without scikit-learn, nbconvert or ipykernel, as in CI. TIMEOUT
-    # covers a cold import of SciPy and scikit-learn from a busy disk
     add_test(NAME ExampleTest.notebook
         COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/example_notebook.py)
     set_tests_properties(ExampleTest.notebook PROPERTIES
         ENVIRONMENT "HAVNE_LIBRARY=$<TARGET_FILE:ecuio>;PYTHONDONTWRITEBYTECODE=1"
         SKIP_RETURN_CODE 77 TIMEOUT 900 COST 38 LABELS "python")
 
-    # The wheel itself (tests/wheel_installed.py): made from this tree's
-    # shared core, installed in a fresh venv and used from outside the
-    # tree. 64-bit trees only, since no x86 wheel ships. On Windows the x86
-    # surrogate is build-win32's when there is one (HAVNE_SURROGATE_SOURCE
-    # or the sibling tree, as the app's copy finds it). Not in a sanitizer
-    # tree (core-sanitizers): its library needs the sanitizers' runtimes,
-    # which make_wheel.py refuses as no wheel can count on them.
     if(CMAKE_SIZEOF_VOID_P EQUAL 8 AND NOT "${CMAKE_C_FLAGS} ${CMAKE_CXX_FLAGS}" MATCHES "-fsanitize")
         set(_app_wheel_args --library $<TARGET_FILE:ecuio>)
         if(WIN32)
@@ -2002,7 +1689,6 @@ if(_app_python_pointer EQUAL CMAKE_SIZEOF_VOID_P)
             endif()
             if(_app_wheel_x86)
                 list(APPEND _app_wheel_args --surrogate-x86 ${_app_wheel_x86})
-                # the Win32 tree's fake beside it, run through the wheel's x86 surrogate
                 get_filename_component(_app_wheel_win32 "${_app_wheel_x86}/../../.." ABSOLUTE)
                 if(EXISTS "${_app_wheel_win32}/tests/Release/fake_j2534.dll")
                     list(APPEND _app_wheel_args --fake-dll-x86 "${_app_wheel_win32}/tests/Release/fake_j2534.dll")
@@ -2017,10 +1703,6 @@ if(_app_python_pointer EQUAL CMAKE_SIZEOF_VOID_P)
     endif()
     list(LENGTH _app_python_tests _app_python_count)
 endif()
-# What the probes above left out, judged at test time: under
-# ECUIO_PYTEST_REQUIRED=1 a tree with no PythonTest.* case, or a 64-bit
-# tree without sanitizers with no WheelTest.Installed, fails
-# (tests/python_registered.cmake); elsewhere it says so and skips
 if(NOT DEFINED _app_python_count)
     set(_app_python_count 0)
 endif()
@@ -2038,9 +1720,6 @@ add_test(NAME RequiredTest.ThePythonTestsAreRegistered
 set_tests_properties(RequiredTest.ThePythonTestsAreRegistered PROPERTIES
     SKIP_REGULAR_EXPRESSION "skipped:" LABELS "python")
 
-# Core's USDT probes (ADR-0034) in each binary that links core and
-# ships or runs here: their ELF notes, which is all a tracer reads.
-# Only where core was built with them (Linux with <sys/sdt.h>).
 if(ECUIO_HAVE_SDT)
     find_program(APP_READELF readelf REQUIRED)
     set(_probe_binaries test_core)
@@ -2055,10 +1734,9 @@ if(ECUIO_HAVE_SDT)
     endforeach()
 endif()
 
-# --- Bridge tests: only when the full app (and Qt) is available ---
 if(NOT HAVNE_BUILD_CORE_ONLY)
 
-    find_package(Qt6 6.12 COMPONENTS Core Gui Network REQUIRED)   # app/CMakeLists.txt's minimum
+    find_package(Qt6 6.12 COMPONENTS Core Gui Network REQUIRED)
 
     add_executable(test_bridge
         test_bridge.cpp
@@ -2142,17 +1820,11 @@ if(NOT HAVNE_BUILD_CORE_ONLY)
     set_target_properties(test_bridge PROPERTIES AUTOMOC ON)
     app_enable_warnings(test_bridge)
 
-    # core/src for pid_support.h: core's judgment of the unsupported
-    # signals, fed to the model (test_core's precedent)
     target_include_directories(test_bridge PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/../app
         ${CMAKE_SOURCE_DIR}/cli
         ${CMAKE_SOURCE_DIR}/core/src
     )
-
-    # The engine-start fixture, which both decode paths read (ADR-0024),
-    # the recordings RecordingViewTest opens (ADR-0049) and the files it
-    # imports (ADR-0054)
 
     target_link_libraries(test_bridge PRIVATE
         app_bridge
@@ -2162,12 +1834,10 @@ if(NOT HAVNE_BUILD_CORE_ONLY)
         Qt6::Network
         GTest::gtest
     )
-    # windowtheme.cpp colors the title bar through dwmapi
     if(WIN32)
         target_link_libraries(test_bridge PRIVATE dwmapi)
     endif()
 
-    # Copy Qt DLLs at build time
     if(WIN32)
         add_custom_command(TARGET test_bridge POST_BUILD
             COMMAND ${CMAKE_COMMAND}
@@ -2179,18 +1849,10 @@ if(NOT HAVNE_BUILD_CORE_ONLY)
         )
     endif()
 
-    # Listing its cases loads Qt's DLLs first, which on a loaded machine
-    # took past the default 5 s and failed the build. The "qt" label marks
-    # this block's tests, which linux-build runs
     gtest_discover_tests(test_bridge DISCOVERY_TIMEOUT 60 PROPERTIES ENVIRONMENT "${_app_source_env}" ${_app_fake_props} LABELS "qt")
-    # The dense-recording cases generate and read a million-row file, so
-    # each counts as two jobs against ctest's -j; the include runs after
-    # the discovery's, which defines the tests
     set_property(DIRECTORY APPEND PROPERTY TEST_INCLUDE_FILES
                  ${CMAKE_CURRENT_SOURCE_DIR}/bridge_processors.cmake)
 
-    # The GUI thread's cost per frame by profile size, a measurement for
-    # docs/performance.md; built with the tests, never run by ctest
     add_executable(bench_bridge
         bench_bridge.cpp
     )
@@ -2199,7 +1861,6 @@ if(NOT HAVNE_BUILD_CORE_ONLY)
     target_include_directories(bench_bridge PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../app
                                                     ${CMAKE_SOURCE_DIR}/cli)
     target_link_libraries(bench_bridge PRIVATE app_bridge ecuio-core Qt6::Core)
-    # The engine-start fixture, replayed as the load test (ADR-0023)
     if(WIN32)
         add_custom_command(TARGET bench_bridge POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E copy_if_different
@@ -2208,14 +1869,8 @@ if(NOT HAVNE_BUILD_CORE_ONLY)
         )
     endif()
 
-    # Tell ctest/gtest_discover where Qt DLLs live at runtime
     get_filename_component(QT_BIN_DIR "${Qt6Core_DIR}/../../bin" REALPATH)
 
-    # --- QML tests (Qt Quick Test): the app's App module, linked
-    # from app/ (which the root adds after this directory), against a
-    # real bridge. Each qml/tst_*.qml file is a ctest case of its own,
-    # QmlTest.<name>, in its own process; offscreen and on the software
-    # renderer, so no display or GPU is needed.
     find_package(Qt6 6.12 COMPONENTS QuickTest GuiPrivate REQUIRED)
 
     add_executable(test_qml test_qml.cpp)
@@ -2227,17 +1882,10 @@ if(NOT HAVNE_BUILD_CORE_ONLY)
         app_uiplugin
         Qt6::QuickTest Qt6::GuiPrivate
     )
-    # Settings keeps only a real adapter's connect, so its cases connect to
-    # havne-cli's ELM327 emulator on every platform
-    # (Harness.startElm327Emulator)
     if(TARGET havne-cli)
         add_dependencies(test_qml havne-cli)
     endif()
 
-    # Windows: deployed like the app, into a directory of its own (the
-    # other tests' copied Qt DLLs would otherwise point Qt at plugins
-    # and QML imports that aren't there), with the offscreen platform
-    # plugin, so it runs from a shell as it does under ctest
     if(WIN32)
         set_target_properties(test_qml PROPERTIES
             RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/qmltest"
@@ -2263,13 +1911,9 @@ if(NOT HAVNE_BUILD_CORE_ONLY)
         list(APPEND _qml_test_env "HAVNE_CLI_PATH=$<TARGET_FILE:havne-cli>")
     endif()
     if(WIN32)
-        # The offscreen platform reads fonts from a directory, not the
-        # system's font list
         file(TO_CMAKE_PATH "$ENV{SystemRoot}/Fonts" _qml_fonts)
         list(APPEND _qml_test_env "QT_QPA_FONTDIR=${_qml_fonts}")
     endif()
-    # Seconds a file's entry took in a full run's
-    # CTestCostData.txt, so a tree with no history starts the long ones first
     set(_qml_cost_dashboard 8)
     set(_qml_cost_dashboard_pages 54)
     set(_qml_cost_dashboard_panel 19)
@@ -2327,10 +1971,6 @@ if(NOT HAVNE_BUILD_CORE_ONLY)
     foreach(_qml_test IN LISTS _qml_tests)
         get_filename_component(_qml_name ${_qml_test} NAME_WE)
         string(REGEX REPLACE "^tst_" "" _qml_name ${_qml_name})
-        # A file's bound is a hang guard, not a measurement: each case
-        # waits for what it checks with tryVerify, and the recordings
-        # files open a 10,200-frame recording, which a machine building
-        # beside the suite took past 60 s in all
         add_test(NAME QmlTest.${_qml_name} COMMAND test_qml -input ${_qml_test})
         set_tests_properties(QmlTest.${_qml_name} PROPERTIES
             ENVIRONMENT "${_qml_test_env}"
@@ -2357,23 +1997,14 @@ if(NOT HAVNE_BUILD_CORE_ONLY)
     )
 endif()
 
-# TIMEOUT POLICY: every J2534 suite carries a per-test 30s ceiling.
-# The slowest legitimate case (cross-arch TimedOutOp ~3.5s,
-# BlockedVendorOpen ~2.5s) has near-10x headroom, so a slow CI VM
-# cannot false-alarm, but a hang in vendor or pipe code (a blocking
-# flush, a wedged child) becomes a bounded "Failed (Timeout)" instead
-# of a wedged runner. Non-J2534 suites keep ctest defaults:
-# no known hang surface there, and mock tests are sub-2s anyway.
 set(J2534_TEST_TIMEOUT_SECONDS 30)
 
-# The cross-arch run names the x86 surrogate with ECUIO_SURROGATE_EXE instead
 function(app_deploy_surrogate target)
     if(TARGET ecuio-j2534-surrogate)
         app_copy_beside(${target} ecuio-j2534-surrogate)
     endif()
 endfunction()
 
-# J2534 discovery tests (Win32-only)
 if(WIN32)
     add_executable(test_j2534_discovery
         ../tests/test_j2534_discovery.cpp
@@ -2391,7 +2022,6 @@ if(WIN32)
     )
 endif()
 
-# Fake J2534 DLL target (Windows only, HARNESS tier)
 if(WIN32)
     add_library(fake_j2534 SHARED
         fake_j2534.cpp
@@ -2405,8 +2035,6 @@ if(WIN32)
         TEST_HOOKS_ENABLED
     )
 
-    # core/src: sim_security.h, the simulated ECU's security access that
-    # the fakes' ECU answers with (fake_ecus.h)
     target_include_directories(fake_j2534 PRIVATE
         ${CMAKE_SOURCE_DIR}/core/include
         ${CMAKE_SOURCE_DIR}/core/src
@@ -2419,12 +2047,6 @@ if(WIN32)
     )
     app_enable_warnings(fake_j2534)
 
-    # LEGACY-spelling fixture: the fallback-vendor case, exports the
-    # legacy 'PassThruIoCtl' spelling via def alias while the shared
-    # source defines the spec spelling. The everyday fake_j2534 above
-    # exports the spec spelling directly, so primary resolution is what
-    # every default test exercises and THIS fixture is what pins the
-    # fallback resolver.
     add_library(fake_j2534_legacy SHARED
         fake_j2534.cpp
         fake_j2534_read.cpp
@@ -2450,9 +2072,6 @@ if(WIN32)
     app_enable_warnings(fake_j2534_legacy)
 endif()
 
-# test_bridge's connect and disconnect thread tests run a fake J2534
-# session, and test_qml's link-health cases drive the UI through one;
-# they're compiled only on Windows
 if(WIN32 AND NOT HAVNE_BUILD_CORE_ONLY)
     add_dependencies(test_bridge fake_j2534)
     app_deploy_surrogate(test_bridge)
@@ -2460,8 +2079,6 @@ if(WIN32 AND NOT HAVNE_BUILD_CORE_ONLY)
     app_deploy_surrogate(test_qml)
 endif()
 
-# J2534 loader tests (Win32-only, HARNESS tier: open, exports and close
-# against the fake vendor DLL, through the surrogate)
 if(WIN32)
     add_executable(test_j2534_load
         ../tests/test_j2534_load.cpp
@@ -2478,7 +2095,6 @@ if(WIN32)
     )
 endif()
 
-# J2534 end-to-end stream tests (Win32-only, HARNESS tier)
 if(WIN32)
     add_executable(test_j2534_stream
         ../tests/test_j2534_stream.cpp
@@ -2495,7 +2111,6 @@ if(WIN32)
         ../tests/test_j2534_clock.cpp
         ../tests/test_j2534_pack.cpp
     )
-    # core/src for j2534_clock.h, which is internal (test_obd2 precedent).
     target_include_directories(test_j2534_stream PRIVATE
         ${CMAKE_SOURCE_DIR}/core/src
     )
@@ -2511,12 +2126,6 @@ if(WIN32)
     )
 endif()
 
-# J2534 surrogate host tests (Win32-only, HARNESS tier: real process
-# spawn: named pipe + shared ring + kill-on-close job, end to end)
-# Arch note: in this tree's configure this is the all-same-arch IPC test
-# (CI-valid); the true cross-arch case (x64 test -> x86 surrogate -> x86
-# fake) runs on a dev machine with ECUIO_SURROGATE_EXE pointing at
-# artifacts from a second, Win32 (-A Win32) configure of the same tree.
 if(WIN32)
     add_executable(test_j2534_surrogate
         test_j2534_surrogate.cpp
@@ -2529,27 +2138,14 @@ if(WIN32)
         GTest::gtest_main
     )
     add_dependencies(test_j2534_surrogate fake_j2534)
-    # The client's resolve_exe_path() finds it in its own image
-    # directory (same discipline as the baked fake-DLL path: no PATH
-    # games).
     app_deploy_surrogate(test_j2534_surrogate)
 
     app_enable_warnings(test_j2534_surrogate)
-    # RUN_SERIAL: EarlierSessionLogIsKept needs the surrogate's fixed log
-    # name, which any other test's surrogate takes first under ctest -j
-    # (it then skips, and verify.sh's cross-arch step fails on a skip).
-    # The suite is about 14 s; CMake 3.22's TEST_FILTER could serialize
-    # that one case alone.
     gtest_discover_tests(test_j2534_surrogate DISCOVERY_TIMEOUT 60
         PROPERTIES ENVIRONMENT "${_app_source_env}" ${_app_fake_props} TIMEOUT ${J2534_TEST_TIMEOUT_SECONDS} RUN_SERIAL TRUE
     )
 endif()
 
-# J2534 link-health tests (Win32-only, HARNESS tier): every case runs a
-# session through the surrogate: in this tree the x64 one beside the
-# test, in the cross-arch run the Win32 tree's. test_j2534_talk.cpp's
-# cases (a request longer than a frame, through the test seam) and
-# test_j2534_car.cpp's (18 modules on the fake) run the same way.
 if(WIN32)
     add_executable(test_j2534_health
         test_j2534_health.cpp
@@ -2567,7 +2163,6 @@ if(WIN32)
         ecuio-core
         GTest::gtest_main
     )
-    # core/src: sim_security.h, whose key the talk cases compute
     target_include_directories(test_j2534_health PRIVATE
         ${CMAKE_SOURCE_DIR}/core/src
     )
@@ -2579,8 +2174,6 @@ if(WIN32)
     )
 endif()
 
-# J2534 connect-failure tests (Win32-only, HARNESS tier): why a connect
-# failed, set up as for test_j2534_health.
 if(WIN32)
     add_executable(test_j2534_connect
         test_j2534_connect.cpp
@@ -2589,27 +2182,20 @@ if(WIN32)
         ecuio-core
         GTest::gtest_main
     )
-    # core/src for surrogate_log_names.h: the out-of-memory loop seeds the
-    # session log's folder with the names the client prunes
     target_include_directories(test_j2534_connect PRIVATE
         ${CMAKE_SOURCE_DIR}/core/src
     )
     add_dependencies(test_j2534_connect fake_j2534)
-    add_dependencies(test_j2534_connect fake_j2534_legacy)   # beside the fake
+    add_dependencies(test_j2534_connect fake_j2534_legacy)
     app_deploy_surrogate(test_j2534_connect)
     app_enable_warnings(test_j2534_connect)
     gtest_discover_tests(test_j2534_connect DISCOVERY_TIMEOUT 60
         PROPERTIES ENVIRONMENT "${_app_source_env}" ${_app_fake_props} TIMEOUT ${J2534_TEST_TIMEOUT_SECONDS}
     )
-    # The out-of-memory loop outlasts the ceiling's margin under load; the
-    # include runs after the discovery's, which defines the test
     set_property(DIRECTORY APPEND PROPERTY TEST_INCLUDE_FILES
                  ${CMAKE_CURRENT_SOURCE_DIR}/j2534_timeouts.cmake)
 endif()
 
-# J2534 routing tests (Win32-only, HARNESS tier: the surrogate chosen by
-# PE architecture: the x64 one for x64 (CI), the x86 one for x86
-# (dev-machine, env-gated via ECUIO_FAKE_DLL/ECUIO_SURROGATE_EXE))
 if(WIN32)
     add_executable(test_j2534_routing
         test_j2534_routing.cpp
@@ -2627,13 +2213,7 @@ if(WIN32)
     )
 endif()
 
-# Reply timing against the fakes' ECU through each transport this
-# platform has (ADR-0042), a measurement for docs/performance.md;
-# built with the tests, never run by ctest
 find_package(Threads REQUIRED)
-# The request engine on a simulated clock (tests/pacing_bench.h):
-# test_pacing gates the pacing on the model's figures; bench_pacing
-# prints them for docs/performance.md (not in ctest)
 add_executable(test_pacing test_pacing.cpp test_pacing_quiet.cpp
                            test_pacing_session.cpp test_pacing_stall.cpp)
 target_include_directories(test_pacing PRIVATE ${CMAKE_SOURCE_DIR}/core/src
@@ -2649,13 +2229,12 @@ app_enable_warnings(bench_pacing)
 
 add_executable(bench_timing bench_timing.cpp)
 target_link_libraries(bench_timing PRIVATE ecuio-core Threads::Threads)
-# core/src: fake_ecus.h's sim_security.h
 target_include_directories(bench_timing PRIVATE ${CMAKE_SOURCE_DIR}/core/src)
 app_enable_warnings(bench_timing)
 if(WIN32)
     add_dependencies(bench_timing fake_j2534)
     app_deploy_surrogate(bench_timing)
-    target_link_libraries(bench_timing PRIVATE winmm)   # timeBeginPeriod
+    target_link_libraries(bench_timing PRIVATE winmm)
 endif()
 
 get_property(_app_test_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)

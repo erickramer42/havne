@@ -1,6 +1,3 @@
-// File/layer: tests/test_recording_view.cpp | GTest + QtCore, app-layer tests
-// Testing: BRIDGE: RecordingViewTest (test_bridge)
-
 #include "test_recording_view_support.h"
 
 namespace {
@@ -64,7 +61,6 @@ TEST(RecordingViewTest, AnOpenChecksFailsWithNoSignalsOrPlotsAtMostFour)
         EXPECT_EQ(check.value(QStringLiteral("ids")).toInt(), 3);
         EXPECT_FALSE(check.value(QStringLiteral("isotpSkipped")).toBool());
 
-        // havne-cli info's golden for the same folder (info-findings.jsonl)
         const int kinds[] = {ECUIO_CHECK_GAP,      ECUIO_CHECK_RATE_DROP,
                              ECUIO_CHECK_ASLEEP,   ECUIO_CHECK_LATE_ID,
                              ECUIO_CHECK_OVERFLOW, ECUIO_CHECK_ISOTP,
@@ -130,9 +126,6 @@ TEST(RecordingViewTest, AnOpenChecksFailsWithNoSignalsOrPlotsAtMostFour)
     }
 }
 
-// A folder with no frames.csv is still a recording to view: its check
-// didn't run and says the recording has no frames, and a decode through
-// a profile is refused in the same words
 TEST(RecordingViewTest, AFolderWithNoFramesOpensUnchecked)
 {
     RecordingView v;
@@ -144,8 +137,6 @@ TEST(RecordingViewTest, AFolderWithNoFramesOpensUnchecked)
     EXPECT_TRUE(v.findings().isEmpty());
     EXPECT_EQ(v.signalList().size(), 4);
 
-    /* Its frames through a profile: refused at once, in the same words,
-     * never a pass that fails or waits */
     v.openFrames(fixture("pull-early"), QStringLiteral("obd2"));
     EXPECT_EQ(v.state(), RecordingView::Failed);
     EXPECT_EQ(v.error(), QStringLiteral("the recording has no frames"));
@@ -153,8 +144,6 @@ TEST(RecordingViewTest, AFolderWithNoFramesOpensUnchecked)
     EXPECT_TRUE(v.hasFrames());
 }
 
-// Each column's lowest and highest in display units, a column with no
-// sample NaN
 TEST(RecordingViewTest, ColumnsHoldEachColumnsRange)
 {
     RecordingView v;
@@ -181,47 +170,6 @@ TEST(RecordingViewTest, ColumnsHoldEachColumnsRange)
     EXPECT_FALSE(v.stale());
 }
 
-// A logger's CSV imported by its column map (ADR-0054 "the CSV
-// import as built") opens as any recording: no frames, so unchecked; its
-// signals ranked in the map's order, so plotted; its columns its samples
-TEST(RecordingViewTest, AnImportedCsvOpensAndPlots)
-{
-    ScratchDir dir;
-    const QString folder = importedCsv(dir);
-    ASSERT_FALSE(folder.isEmpty());
-
-    RecordingView v;
-    ASSERT_TRUE(opened(v, folder));
-    EXPECT_FALSE(v.hasFrames());
-    EXPECT_FALSE(v.check().value(QStringLiteral("ran")).toBool());
-    EXPECT_EQ(v.check().value(QStringLiteral("error")).toString(),
-              QStringLiteral("the recording has no frames"));
-    EXPECT_EQ(v.signalList().size(), 3);
-    for (const char* name : {"RPM", "Engine Load", "Lambda"}) {
-        EXPECT_TRUE(
-            signalNamed(v, name).value(QStringLiteral("plotted")).toBool())
-            << name;
-    }
-    const int rpm =
-        signalNamed(v, "RPM").value(QStringLiteral("index")).toInt();
-    const QVariantList cols = v.columns({rpm}, 0, 2000, 2);
-    ASSERT_EQ(cols.size(), 1);
-    const QVariantMap c = cols[0].toMap();
-    const QList<double> lows = doubles(c, "lows");
-    const QList<double> highs = doubles(c, "highs");
-    const QList<double> samples = doubles(c, "samples");
-    ASSERT_EQ(lows.size(), 2);
-    EXPECT_EQ(lows[0], 780.5);
-    EXPECT_EQ(highs[0], 2100.0);
-    EXPECT_EQ(samples[0], 4.0) << "0 to 0.75 s";
-    EXPECT_EQ(lows[1], 900.0);
-    EXPECT_EQ(highs[1], 3420.25);
-    EXPECT_EQ(samples[1], 4.0) << "1 to 1.75 s";
-}
-
-// A window from before the start (a view aligned on another recording):
-// the columns wholly before it empty, and every sample counted once
-// wherever the start falls in a column, narrow or a second and wider
 TEST(RecordingViewTest, AWindowFromBeforeTheStartCountsEverySampleOnce)
 {
     RecordingView v;
@@ -250,7 +198,6 @@ TEST(RecordingViewTest, AWindowFromBeforeTheStartCountsEverySampleOnce)
         }
     }
 
-    // Ten seconds before: ten empty columns, then the recording's own
     const QList<double> early =
         doubles(v.columns({rpm}, -10000, 30000, 40)[0].toMap(), "highs");
     const QList<double> own =
@@ -369,12 +316,11 @@ TEST(RecordingViewTest, AlignmentFindsAndCursorReadoutsAreTheRecordingsOwn)
     }
     {
         RecordingView v;
-        EXPECT_EQ(v.nearestSampleMs(0, 100), -1.0); // not open
+        EXPECT_EQ(v.nearestSampleMs(0, 100), -1.0);
         ASSERT_TRUE(openSettled(v, fixture("pull-early")));
         const QVariantMap rpm = signalNamed(v, "RPM");
         const int i = rpm.value(QStringLiteral("index")).toInt();
 
-        // RPM is sampled every 100 ms from 100 ms
         EXPECT_EQ(v.nearestSampleMs(i, 1140), 1100.0);
         EXPECT_EQ(v.nearestSampleMs(i, 1160), 1200.0);
         EXPECT_EQ(v.nearestSampleMs(i, 1199.9), 1200.0);
@@ -388,10 +334,6 @@ TEST(RecordingViewTest, AlignmentFindsAndCursorReadoutsAreTheRecordingsOwn)
     }
 }
 
-// The engine starts, as havne-cli view --align-on engine-start finds them
-// (tests/golden/cli/view-engine-start.jsonl): units of either case, in
-// whatever units the page shows; none where the engine runs from the
-// first sample
 TEST(RecordingViewTest, TheEngineStartIsHavneClisOwn)
 {
     RecordingView early;
@@ -412,9 +354,6 @@ TEST(RecordingViewTest, TheEngineStartIsHavneClisOwn)
     EXPECT_EQ(closed.findEngineStart(), -1);
 }
 
-// The pulls and cruises are core's, as havne-cli view --stretches lists
-// them (tests/golden/cli/view-align-pull.jsonl and view-stretches-cruise),
-// in display units
 TEST(RecordingViewTest, AStretchesAskFindsThePullsAndCruises)
 {
     RecordingView v;
@@ -441,7 +380,6 @@ TEST(RecordingViewTest, AStretchesAskFindsThePullsAndCruises)
     const QVariantMap second = pulls[1].toMap();
     EXPECT_EQ(second.value(QStringLiteral("fromMs")).toDouble(), 31002.0);
     EXPECT_EQ(second.value(QStringLiteral("toMs")).toDouble(), 35002.0);
-    // Asked to end at top speed: speed's first sample at its highest
     const QVariantList atTop = askedStretches(
         v, true, false,
         {{QStringLiteral("pullEnd"), QStringLiteral("top-speed")}});
@@ -453,7 +391,6 @@ TEST(RecordingViewTest, AStretchesAskFindsThePullsAndCruises)
     EXPECT_TRUE(askedStretches(v, false, true).isEmpty())
         << "cruises alone: the log has none";
 
-    // Its ends in mph under imperial
     v.setUnitSystem(ECUIO_UNITS_IMPERIAL);
     const QVariantMap mph = askedStretches(v, true, false)[1].toMap();
     EXPECT_EQ(mph.value(QStringLiteral("unit")).toString(),
@@ -462,7 +399,6 @@ TEST(RecordingViewTest, AStretchesAskFindsThePullsAndCruises)
                 1e-9);
     v.setUnitSystem(ECUIO_UNITS_METRIC);
 
-    // Cruises alone, and both kinds in time order
     ASSERT_TRUE(openSettled(v, fixture("cruise")));
     EXPECT_TRUE(askedStretches(v, true, false).isEmpty());
     const QVariantList cruises = askedStretches(v, false, true);

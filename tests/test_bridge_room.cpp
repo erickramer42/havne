@@ -193,4 +193,4 @@ TEST(BridgeTest, NoRoomNamesTheModuleByNameInTheWordsTheLogAndTheSupportText)
     }
 }
 
-#endif // _WIN32
+#endif

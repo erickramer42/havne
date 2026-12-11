@@ -1,11 +1,3 @@
-// File/layer: tests/test_recording_view_keys.cpp | GTest + QtCore, app-layer tests
-// Testing: BRIDGE: RecordingViewTest: each signal's key (test_bridge)
-//
-// The viewer's signals by key (ADR-0065): a format 4
-// recording's keys and none before it, and a frames open keyed by the
-// set's signal file: the recording's own, or a registered profile's
-// through RecordingFrameSet::setSignalFileText; and Compare's pairs.
-
 #include <gtest/gtest.h>
 
 #include <QByteArray>
@@ -62,8 +54,6 @@ QString keyOf(const RecordingView& v, const char* name)
     return signalNamed(v, name).value(QStringLiteral("key")).toString();
 }
 
-// A file on obd2 with a computed signal its author keys "krpm" (the set
-// alone gives that signal "id:<n>") and an enum signal
 QByteArray keyedFile(const char* key = "krpm",
                      const char* name = "RPM in Thousands",
                      const char* extra = "",
@@ -84,14 +74,12 @@ QByteArray keyedFile(const char* key = "krpm",
            label + R"("}})" + extra + "]}";
 }
 
-// Engine speed replies on 0x7E8, a tenth of a second apart
 const QByteArray kRpmFrames =
     "host_us,timestamp_us,id,flags,data\n"
     "100000,100000,0x7E8,0x0,04 41 0C 0C 90 00 00 00\n"
     "200000,200000,0x7E8,0x0,04 41 0C 0D 00 00 00 00\n"
     "300000,300000,0x7E8,0x0,04 41 0C 0D 70 00 00 00\n";
 
-// The hook unset again when a case ends
 struct HookScope {
     HookScope() = default;
     HookScope(const HookScope&) = delete;
@@ -137,7 +125,7 @@ TEST(RecordingViewTest, AFramesOpenIsKeyedByItsOwnFileOrAProfilesText)
             const char* tag;
             QByteArray text;
             bool hooked;
-            const char* key; // nullptr: "id:<n>"
+            const char* key;
         } cases[] = {
             {"its own text", mine, true, "krpm"},
             {"unset", QByteArray(), false, nullptr},
@@ -178,7 +166,6 @@ TEST(RecordingViewTest, AFramesOpenIsKeyedByItsOwnFileOrAProfilesText)
                          : RecordingFrameSet::SignalFileText());
             RecordingView v;
             v.openFrames(dir.path(), QString::fromUtf8(profile));
-            // The store drops the file while the open runs
             ASSERT_EQ(ecuio_profile_unregister(profile), ECUIO_OK);
             ecuio_signal_file_free(file);
             ASSERT_TRUE(opened(v)) << c.tag << ": " << v.error().toStdString();
@@ -202,8 +189,6 @@ TEST(RecordingViewTest, AFramesOpenIsKeyedByItsOwnFileOrAProfilesText)
 
 namespace {
 
-// A recording of two values for each signal line ("<key>,<name>" in
-// format 4, "<name>" before it), each a number in rpm
 void writeValues(const QString& folder, int format,
                  const std::vector<QByteArray>& heads)
 {
@@ -225,7 +210,6 @@ void writeValues(const QString& folder, int format,
     writeFile(folder + QStringLiteral("/signals.csv"), csv);
 }
 
-// Each row's pair as its key or name there, "" for none
 QStringList pairNames(RecordingView& here, RecordingView* there)
 {
     QStringList out;
@@ -243,9 +227,6 @@ QStringList pairNames(RecordingView& here, RecordingView* there)
 
 } // namespace
 
-/* Compare's pairs are havne-cli view's (cli/signal_pairs.h): by key, else
- * by a name each recording has once, so two modules' RPM each pair with
- * their own and with none of an older recording's one RPM */
 TEST(RecordingViewTest, PairsGoByKeyElseByANameEachHasOnce)
 {
     QTemporaryDir a;

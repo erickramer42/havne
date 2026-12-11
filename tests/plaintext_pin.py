@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-# File/layer: tests/plaintext_pin.py | Python, source pin for app/qml
-# Testing: ctest-only: PlainTextPinTest.EveryTextSetsItsFormat scans app/qml,
 
 import re
 import sys

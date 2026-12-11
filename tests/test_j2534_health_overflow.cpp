@@ -245,4 +245,4 @@ TEST_F(J2534HealthTest, FramesUnderErrTimeoutAreDelivered)
 
 } // namespace
 
-#endif // _WIN32
+#endif

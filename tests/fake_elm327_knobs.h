@@ -46,4 +46,4 @@ struct knobs {
 };
 } // namespace fake_elm327
 
-#endif /* ECUIO_TESTS_FAKE_ELM327_KNOBS_H */
+#endif

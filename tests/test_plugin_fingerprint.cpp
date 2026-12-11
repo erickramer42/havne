@@ -1,7 +1,7 @@
 
 #include "plugin_conversation_support.h"
 
-#include "json.h" /* core/src: packing a folder */
+#include "json.h"
 
 #include <gtest/gtest.h>
 #include <ecuio/core.h>

@@ -22,10 +22,10 @@
 #include <vector>
 
 #ifdef _WIN32
-#include <direct.h> /* _mkdir, _rmdir */
+#include <direct.h>
 #else
 #include <sys/stat.h>
-#include <time.h> /* clock_gettime: the platform's clock, for ecuio_clock_us */
+#include <time.h>
 #include <unistd.h>
 #endif
 
@@ -41,19 +41,19 @@ extern "C" {
 }
 
 #include "fake_diagnostics.h"
-#include "error_detail.h" /* core/src: a refused vendor call's words */
-#include "link_health.h"  /* core/src: the workers' link-health rules */
-#include "replay_faults.h" /* core/src: ?faults= and its draws */
+#include "error_detail.h"
+#include "link_health.h"
+#include "replay_faults.h"
 #include "mock_drive_cycle.h"
-#include "mock_ecu.h"      /* core/src: the simulated ECU's answers */
-#include "mock_pids.h"     /* core/src: the demo car's Service 01 */
-#include "def_index.h"     /* core/src: the defs a frame can match */
-#include "precise_wait.h"  /* core/src: a requesting worker's waits */
-#include "request_setup.h" /* core/src: the requests and the focus's map */
-#include "session.h"       /* core/src: the session's focus fields */
-#include "uds_generic.h"   /* core/src: the template set's identity */
-#include "surrogate_log_names.h" /* core/src: the surrogate logs pruning keeps */
-#include "temp_name.h"     /* tests: a scratch name of this process's own */
+#include "mock_ecu.h"
+#include "mock_pids.h"
+#include "def_index.h"
+#include "precise_wait.h"
+#include "request_setup.h"
+#include "session.h"
+#include "uds_generic.h"
+#include "surrogate_log_names.h"
+#include "temp_name.h"
 
 unsigned long news_on_this_thread();
 void fail_new_on_this_thread(unsigned long n);

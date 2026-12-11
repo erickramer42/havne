@@ -10,9 +10,9 @@
 #include "ecuio/profile.h"
 #include "ecuio/signal_sets.h"
 #include "ecuio/signals.h"
-#include "json.h"        /* core/src */
-#include "obdb_import.h" /* core/src: year_takes, field_of */
-#include "request_engine.h" /* core/src: obd2's request count */
+#include "json.h"
+#include "obdb_import.h"
+#include "request_engine.h"
 
 namespace {
 struct Note {

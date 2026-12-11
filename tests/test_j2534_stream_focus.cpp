@@ -155,7 +155,7 @@ struct CarSession {
             ecuio_channel_support_t sup{};
             if (ecuio_session_get_channel_support(s, c, &sup) == ECUIO_OK &&
                 (sup.flags & ECUIO_SUPPORT_CLOSED) != 0) {
-                continue; /* no answer to the start's probe, nothing picked */
+                continue;
             }
             if (ecuio_session_get_channel_identity(s, c, &id) != ECUIO_OK ||
                 ecuio_session_get_channel_diagnostics(s, c, &diag) !=
@@ -382,4 +382,4 @@ TEST_F(J2534AdoptionTest, AFocusUnderPollIsJudgedByThePolledPid)
 
 } // namespace
 
-#endif // _WIN32
+#endif

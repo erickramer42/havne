@@ -61,7 +61,7 @@ TEST(J2534StreamTest, VendorClockJudgesEachStampAgainstTheHost)
         uint64_t at = 0;
         uint64_t t = 0;
         for (int i = 0; i < 4000; ++i) {
-            t += 10 * 1000; /* a frame every 10 ms of host time */
+            t += 10 * 1000;
             at = j2534_clock_step(c, ++raw, t);
         }
         EXPECT_GE(c.host_steps, 1u);
@@ -100,4 +100,4 @@ TEST(J2534StreamTest, VendorClockJudgesEachStampAgainstTheHost)
 
 } // namespace
 
-#endif // _WIN32
+#endif

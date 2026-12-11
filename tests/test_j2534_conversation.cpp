@@ -1,14 +1,3 @@
-// File/layer: tests/test_j2534_conversation.cpp | GTest, HARNESS tier,
-//             Windows only (cross-arch too)
-// Testing: HARNESS: J2534ConversationTest (test_j2534_health)
-//
-// A plugin's module bound to a J2534 session behind the test door
-// (ADR-0066), end to end through the public calls and the
-// surrogate against the fake DLL's engine ECU, strict: the module's key
-// is the write straight after its seed, to the physical ID, and unlocks;
-// the session log keeps the seed and the key out (access_cut.h), and
-// names a consent applied or a part withheld for want of one.
-
 #include <gtest/gtest.h>
 
 #include "conversation_session_support.h"
@@ -16,7 +5,7 @@
 #include "ecuio/internal.h"
 #include "j2534_backend_fixture.h"
 #include "session_log_dir.h"
-#include "sim_security.h" /* core/src */
+#include "sim_security.h"
 
 #include <chrono>
 #include <cstdio>
@@ -29,7 +18,6 @@ namespace {
 class J2534ConversationTest : public j2534_backends::BackendTest
 {};
 
-/* bytes as the session log writes them: "27 02 11 22" */
 std::string spaced(const uint8_t* b, size_t n)
 {
     std::string out;
@@ -147,7 +135,6 @@ TEST_F(J2534ConversationTest, TheModulesKeyUnlocksTheEngineEcu)
 
 namespace {
 
-/* prefix receives the plugin fingerprint's 16 digits */
 std::string session_log_of(const std::string& base,
                            const conversation_test::Made& m, bool consented,
                            std::string* prefix)
@@ -183,8 +170,6 @@ std::string session_log_of(const std::string& base,
 
 } // namespace
 
-/* The client writes the consent line at start: applied with the
- * fingerprint's 16 digits, or withheld for want of one */
 TEST_F(J2534ConversationTest, TheSessionLogNamesAConsentAppliedOrWithheld)
 {
     std::string prefix;

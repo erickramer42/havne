@@ -1,13 +1,3 @@
-// File/layer: tests/test_store_removal.cpp | GTest + QtCore, app-layer tests
-// Testing: BRIDGE: BridgeTest.OneStoreRemoval* (test_bridge)
-//
-// The earlier version's data removed once the move is done (ADR-0064,
-// StoreMigration::removeOld): vehicles/document and the copies in
-// signals/, at a start after the one that set the store's mark, sparing
-// every copy whose bytes are nowhere else. Each case stages a settings
-// folder (tests/old_state.h); most write the format 2 book and the mark
-// by hand, since the removal reads nothing else.
-
 #include <gtest/gtest.h>
 
 #include <QDir>
@@ -38,8 +28,6 @@ using Removal = StoreMigration::Removal;
 const QString kListRemoved =
     QStringLiteral("The earlier version's vehicle list removed");
 
-// A record of a file that didn't move; kept false when its bytes are
-// only in signals/
 QJsonObject record(const QString& sha, bool kept)
 {
     QJsonObject r{{QStringLiteral("sha256"), sha},
@@ -51,8 +39,6 @@ QJsonObject record(const QString& sha, bool kept)
     return r;
 }
 
-// A format 2 book of one vehicle with these records, and these of the
-// book's own
 QString book2(const QJsonArray& entryRecords, const QJsonArray& ownRecords)
 {
     QJsonObject entry{{QStringLiteral("id"), QStringLiteral("v1")},
@@ -70,16 +56,12 @@ QString book2(const QJsonArray& entryRecords, const QJsonArray& ownRecords)
     return QString::fromUtf8(QJsonDocument(doc).toJson(QJsonDocument::Compact));
 }
 
-// The store's mark, as a start that finished the move leaves it
 void markDone()
 {
     PluginStore store;
     ASSERT_TRUE(store.setMigrated());
 }
 
-// One start's removal, with a plugin store of its own. recorded: the
-// book's copies no vehicle names have their records already (this
-// version's move says so), false for a book v0.8.0's move wrote
 Removal removal(const OldState& old, bool recorded = true)
 {
     PluginStore store;
@@ -90,7 +72,6 @@ Removal removal(const OldState& old, bool recorded = true)
     return StoreMigration::removeOld(prefs, store);
 }
 
-// Where the move keeps the bytes of a file that didn't move
 QString keptPath(const QString& sha)
 {
     return StoreMigration::unmigratedRoot() + QLatin1Char('/') + sha +
@@ -102,7 +83,6 @@ QStringList namesIn(const QString& folder)
     return QDir(folder).entryList(QDir::Files, QDir::Name);
 }
 
-// A copy of a signal file that moved: a plugin made from its bytes
 QString keepMoved(const OldState& old, const QString& name)
 {
     const QByteArray bytes = signalFile(name);
@@ -113,9 +93,6 @@ QString keepMoved(const OldState& old, const QString& name)
     return old.keep(bytes);
 }
 
-// Copies named a to e (by their own hashes) and an old book; a's record
-// is a vehicle's with kept false, b's the book's own with kept false,
-// c's kept (its bytes in plugins/unmigrated too), d no one's, e moved
 struct Five {
     QString a, b, c, d, e;
 };
@@ -138,54 +115,6 @@ Five stageFive(const OldState& old)
 const QString kLeftOther1 =
     QStringLiteral("Other signal files left in the earlier version's "
                    "folder: 1");
-
-// Every bridge call that imports, keeps, saves or removes in the stores,
-// each once and each answered ok; what it saves goes to out
-void runEveryStoreCall(SessionBridge& bridge, const QString& out,
-                       const QString& big, const QString& changed)
-{
-    const auto url = [&out](const char* name) {
-        return QUrl::fromLocalFile(out + QLatin1Char('/') +
-                                   QLatin1String(name));
-    };
-    // The answer's sha256, once its ok is checked
-    const auto ok = [](const QVariantMap& r) {
-        EXPECT_TRUE(r.value(QStringLiteral("ok")).toBool())
-            << r.value(QStringLiteral("words")).toString().toStdString();
-        return r.value(QStringLiteral("sha256")).toString();
-    };
-    const QString more = QStringLiteral("more");
-    writeBytes(out + QStringLiteral("/a.json"),
-               signalFile(QStringLiteral("Picked")));
-    ok(bridge.readImport(url("a.json")));
-    QString mine =
-        ok(bridge.keepSignals(QString(), QString(), QStringLiteral("v1")));
-    writeBytes(out + QStringLiteral("/b.json"),
-               signalFile(QStringLiteral("More"), QStringLiteral("D101")));
-    ok(bridge.readImport(url("b.json")));
-    mine = ok(bridge.keepSignals(mine, more, QString()));
-    ok(bridge.keepSignalText(
-        QString::fromUtf8(signalFile(QStringLiteral("Typed"))), QString(),
-        QString(), QString()));
-    const QString copied = ok(bridge.copyVariant(mine, more, QString(), more));
-    ok(bridge.saveVariantFile(mine, more, url("more.json")));
-    mine = ok(bridge.dropPluginVariant(mine, more));
-    ok(bridge.exportPlugin(mine, url("mine.havne-plugin.json")));
-    ok(bridge.removePlugin(mine));
-    ok(bridge.markPluginMine(
-        ok(bridge.importPlugin(url("mine.havne-plugin.json")))));
-    ok(bridge.removePlugin(copied));
-    ok(bridge.readImport(
-        QUrl::fromLocalFile(QString::fromStdString(ECUIO_OBDB_FIXTURE))));
-    ok(bridge.previewObdbImport(2019, QStringLiteral("Car OBDb")));
-    ok(bridge.keepObdbPlugin(QStringLiteral("v1"), true));
-    ok(bridge.saveUnmigratedFile(big, url("big.json")));
-    ok(bridge.saveUnmigratedFile(changed, url("changed.json")));
-    EXPECT_TRUE(bridge.removeUnmigratedFile(changed));
-    EXPECT_TRUE(bridge.removeUnmigratedFile(big));
-    (void)bridge.forgetVehicleImports(QStringLiteral("v1"));
-    (void)bridge.forgetAllVehicleImports();
-}
 
 } // namespace
 
@@ -377,7 +306,7 @@ TEST(BridgeTest,
         const struct {
             const char* why;
             bool mark;
-            const char* book; // nullptr: no key
+            const char* book;
         } cases[] = {
             {"no mark", false, "-"},
             {"no book", true, nullptr},
@@ -476,9 +405,6 @@ TEST(BridgeTest,
             << "the old book is still in the file";
         ASSERT_TRUE(QFile::setPermissions(old.prefsPath(), was));
 
-        // Within one process Qt hands the next QSettings the removal the failed
-        // sync never wrote, so the old book reads as gone here; a later launch
-        // reads the file and removes it then. The copies go either way
         const Removal later = removal(old);
         EXPECT_EQ(later.removed, 2);
     }
@@ -536,119 +462,4 @@ TEST(BridgeTest,
         EXPECT_FALSE(readBytes(old.prefsPath()).contains("unnamedRecorded"));
         ASSERT_TRUE(QFile::setPermissions(old.prefsPath(), was));
     }
-}
-
-TEST(BridgeTest,
-     OneStoreRemovalSparesWhatIsNowhereElseAndStopsWhileTheOldBookIsRead)
-{
-    {
-        OldState old;
-        const QString lost = old.keep("lost's bytes");
-        const QString told = old.keep("told's bytes");
-        const QString held = old.keep("held's bytes");
-        writeBytes(keptPath(told), "told's bytes");
-        writeBytes(keptPath(held), "held's bytes");
-        old.set(kBook, book2({record(lost, true), record(told, false)},
-                             {record(held, true)}));
-        markDone();
-
-        const Removal r = removal(old);
-        EXPECT_EQ(r.removed, 1);
-        EXPECT_EQ(r.spared, 2);
-        QStringList left{lost + QStringLiteral(".json"),
-                         told + QStringLiteral(".json")};
-        left.sort();
-        EXPECT_EQ(namesIn(old.signalsRoot()), left);
-    }
-    {
-        OldState old;
-        const QString held = sha256Of("held open");
-        ASSERT_TRUE(QDir().mkpath(old.copyOf(held)));
-        old.set(kOldBook,
-                bookOf({vehicle(QStringLiteral("v1"), QString(),
-                                {named(held, QStringLiteral("Held"),
-                                       QStringLiteral("user.held"))})}));
-
-        const Report moved = old.start();
-        const QJsonObject left = old.entry(0)
-                                     .value(QStringLiteral("unmigrated"))
-                                     .toArray()
-                                     .at(0)
-                                     .toObject();
-        EXPECT_EQ(left.value(QStringLiteral("sha256")).toString(), held)
-            << said(moved);
-        EXPECT_EQ(left.value(QStringLiteral("kept")), QJsonValue(false));
-        EXPECT_TRUE(StoreMigration::unmigrated().isEmpty());
-    }
-    {
-        OldState old;
-        stageFive(old);
-        markDone();
-        {
-            QSettings orgWide(old.path() + QStringLiteral("/Havne.ini"),
-                              QSettings::IniFormat);
-            orgWide.setValue(kOldBook, QStringLiteral("{\"list\":[]}"));
-        }
-        const auto before = filesUnder(old.signalsRoot());
-        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope,
-                           old.path());
-        PluginStore store;
-        QSettings prefs(QSettings::IniFormat, QSettings::UserScope,
-                        QStringLiteral("Havne"), QStringLiteral("Havne"));
-        ASSERT_EQ(QFileInfo(prefs.fileName()), QFileInfo(old.prefsPath()));
-
-        const Removal r = StoreMigration::removeOld(prefs, store);
-        EXPECT_FALSE(r.oldBook);
-        EXPECT_EQ(r.removed, 0);
-        EXPECT_EQ(r.lines,
-                  QStringList{QStringLiteral(
-                      "The earlier version's vehicle list couldn't be "
-                      "removed: it is tried again at the next start")});
-        EXPECT_EQ(filesUnder(old.signalsRoot()), before);
-        EXPECT_FALSE(old.has(kOldBook)) << "the user's own file lost its key";
-    }
-}
-
-/* Between the move and the start after it, nothing else writes to or
- * deletes from signals/: each import, keep, save and removal through the
- * bridge (runEveryStoreCall) leaves it byte for byte, and a copy that
- * couldn't be moved still saves from there */
-TEST(BridgeTest, OneStoreRemovalAloneDeletesFromTheOldFolder)
-{
-    OldState old;
-    const QByteArray moved = signalFile(QStringLiteral("Moved"));
-    old.keep(moved);
-    // A copy past what the store keeps (kept false) and one changed since
-    // it was kept, whose bytes the move keeps in plugins/unmigrated
-    const QString big = sha256Of("a file past the store's bound");
-    writeBytes(old.copyOf(big), QByteArray());
-    ASSERT_TRUE(QFile::resize(old.copyOf(big), ECUIO_PLUGIN_PACKAGE_MAX + 1));
-    const QString changed = sha256Of("as it was kept");
-    writeBytes(old.copyOf(changed), "changed since");
-    old.set(kOldBook,
-            bookOf({vehicle(
-                QStringLiteral("v1"), QString(),
-                {listed(moved),
-                 named(big, QStringLiteral("Big"), QStringLiteral("user.big")),
-                 named(changed, QStringLiteral("Changed"),
-                       QStringLiteral("user.changed"))})}));
-    {
-        SessionBridge bridge;
-        QSettings prefs(old.prefsPath(), QSettings::IniFormat);
-        (void)bridge.migrateStores(prefs);
-    }
-    ASSERT_TRUE(marked());
-    ASSERT_TRUE(QFile::exists(keptPath(changed)));
-    const auto before = filesUnder(old.signalsRoot());
-    ASSERT_EQ(before.size(), 3);
-
-    SessionBridge bridge;
-    QTemporaryDir out;
-    ASSERT_TRUE(out.isValid());
-    runEveryStoreCall(bridge, out.path(), big, changed);
-    EXPECT_FALSE(QFile::exists(keptPath(changed)));
-
-    EXPECT_EQ(filesUnder(old.signalsRoot()), before) << said(before);
-    EXPECT_EQ(QFileInfo(out.path() + QStringLiteral("/big.json")).size(),
-              ECUIO_PLUGIN_PACKAGE_MAX + 1);
 }

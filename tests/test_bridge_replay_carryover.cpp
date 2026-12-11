@@ -229,8 +229,7 @@ TEST(BridgeTest, AReplayDecodesUnderTheRecordingsOwnProfileAndSignalFile)
     }
 }
 
-namespace {
-QList<QByteArray> signalRows(const QString& folder)
+static QList<QByteArray> signalRows(const QString& folder)
 {
     QList<QByteArray> out;
     const QList<QByteArray> lines = readFile(folder + QStringLiteral("/signals.csv")).split('\n');
@@ -242,8 +241,6 @@ QList<QByteArray> signalRows(const QString& folder)
     }
     return out;
 }
-
-} // namespace
 
 TEST(BridgeTest, VehicleRecordingsReplayToTheirOwnValues)
 {
@@ -275,7 +272,7 @@ TEST(BridgeTest, VehicleRecordingsReplayToTheirOwnValues)
                 ++rows;
         }
         if (rows == 0)
-            continue;   // a connect that heard nothing; replay refuses it
+            continue;
 
         ScratchDir out;
         RootedBridge bridge(out);

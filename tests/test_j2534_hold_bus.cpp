@@ -1,7 +1,3 @@
-// File/layer: tests/test_j2534_hold_bus.cpp | test_j2534_health, HARNESS
-// Testing: HARNESS: J2534HealthTest (Known Issue #42 on the fake DLL:
-//          ECUIO_FAKE_LOST_UNDER_SEGMENTS at the loader seam, and the
-
 #include "j2534_health_fixture.h"
 
 #include "ecuio/internal.h"
@@ -19,17 +15,13 @@ using j2534_health::J2534HealthTest;
 
 namespace {
 
-/* 0x7E8's 1E20 answers in two frames, 0x7E9's D801 in one (with the
- * 4-byte ID, the fake's rule: over 4 + 7 bytes is segmented) */
 constexpr const char* kModules = "7E8:1E20=0102030405;7E9:D801=00";
 constexpr const char* kTwoModules =
     "?profile=uds-generic&did=7E8:1E20,7E9:D801&identify=0&diagnose=0";
 constexpr uint8_t kLong[7] = {0x00, 0x00, 0x07, 0xE0, 0x22, 0x1E, 0x20};
 constexpr uint8_t kShort[7] = {0x00, 0x00, 0x07, 0xE1, 0x22, 0xD8, 0x01};
-/* 0x7E8's refusal, 7F 22 31: a Single Frame of the long reply's own ID */
 constexpr uint8_t kOwnShort[7] = {0x00, 0x00, 0x07, 0xE0, 0x22, 0x1E, 0x21};
 
-/* The frames delivered from each module; outlives every session */
 struct ById {
     std::atomic<int> e8{0};
     std::atomic<int> e9{0};
@@ -51,7 +43,6 @@ bool is_long(const fake_control::Write& w)
     return w.size >= 4 && w.data[3] == 0xE0;
 }
 
-/* The writes the page recorded */
 std::vector<fake_control::Write> recorded(fake_control::Page* page)
 {
     const uint32_t n = fake_control::writes(page) < fake_control::kWriteDepth
@@ -64,9 +55,6 @@ std::vector<fake_control::Write> recorded(fake_control::Page* page)
     return ws;
 }
 
-/* Whether a write to 0x7E1 falls between one of the recorded writes to
- * 0x7E0 from index first on and its reply's whole arrival (reply_us
- * after it) */
 bool short_inside_a_window(fake_control::Page* page, uint32_t first,
                            uint32_t reply_us)
 {
@@ -84,12 +72,6 @@ bool short_inside_a_window(fake_control::Page* page, uint32_t first,
 
 } // namespace
 
-/* The knob at the loader seam, the fake's reply delay set for each write
- * (a long reply's First Frame comes at its write plus that delay, whole
- * 50 ms later): a Single Frame from another ID is lost when it arrives
- * inside a long reply's window, written after it or before it, and only
- * then; one of the long reply's own ID is kept; with the knob off
- * nothing is lost */
 TEST_F(J2534HealthTest, TheFakeLosesASingleFrameUnderAnotherModulesSegments)
 {
     struct HandleGuard {
@@ -120,9 +102,6 @@ TEST_F(J2534HealthTest, TheFakeLosesASingleFrameUnderAnotherModulesSegments)
     ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_MODULE_DIDS", kModules));
     ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_LONG_REPLY_DELAY_MS", "50"));
 
-    /* Two writes, the second gap_ms after the first, each with its reply
-     * delay; "after" and "before": the Single Frame written after the
-     * long request or before it. The replies read from each ID. */
     struct Case {
         const char* name;
         bool lose;
@@ -166,7 +145,6 @@ TEST_F(J2534HealthTest, TheFakeLosesASingleFrameUnderAnotherModulesSegments)
                     std::chrono::milliseconds(c.gap_ms));
             }
         }
-        /* Every reply has arrived 150 ms after the last write */
         int e8 = 0;
         int e9 = 0;
         const auto end =
@@ -194,12 +172,6 @@ TEST_F(J2534HealthTest, TheFakeLosesASingleFrameUnderAnotherModulesSegments)
     EXPECT_EQ(ecuio_j2534_disconnect_channel(guard.h, ch), ECUIO_OK);
 }
 
-/* Two modules on the VX losing as Known Issue #42 does: with the hold no
- * reply is lost after the first lap, and at most one in it (uds-generic's
- * hex defs run to the reply's end, so a first ask goes alone; below, the
- * one a held-up worker can lose), no write to 0x7E1 lands inside a 0x7E8
- * reply's window, and both modules keep a pace; 0x7E0's request waits
- * for 0x7E1's reply (the reply delay, 4 ms, after its write). */
 TEST_F(J2534HealthTest, VxTheHoldLosesNoReplyUnderSegments)
 {
     ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_VX", "1"));
@@ -212,9 +184,6 @@ TEST_F(J2534HealthTest, VxTheHoldLosesNoReplyUnderSegments)
     ASSERT_EQ(ecuio_register_frame_callback(session, by_id_cb, &g_by_id),
               ECUIO_OK);
     ASSERT_TRUE(wait_for_frames(10, 5000)) << "replies didn't arrive";
-    /* A worker held up past the 100 ms wait after 0x7E8's first ask counts
-     * its one row one frame, and the same pass asks it again before the
-     * late reply that teaches it is read */
     const uint32_t first_lap = fake_control::lost_under_segments(page);
     EXPECT_LE(first_lap, 1u);
     const int e8 = g_by_id.e8.load();
@@ -234,8 +203,6 @@ TEST_F(J2534HealthTest, VxTheHoldLosesNoReplyUnderSegments)
     }
 }
 
-/* With the hold, a module it held asks next: each write to 0x7E0 is
- * followed by one to 0x7E1 before the next to 0x7E0 */
 TEST_F(J2534HealthTest, VxTheHoldGivesTheHeldModuleTheNextTurn)
 {
     ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_VX", "1"));
@@ -260,9 +227,6 @@ TEST_F(J2534HealthTest, VxTheHoldGivesTheHeldModuleTheNextTurn)
     }
 }
 
-/* ?hold=0 on the same bus: replies are lost and 0x7E1 is asked inside
- * 0x7E8's windows, which pins the key and shows the session cases see
- * the knob */
 TEST_F(J2534HealthTest, VxHoldOffLosesUnderSegments)
 {
     ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_VX", "1"));

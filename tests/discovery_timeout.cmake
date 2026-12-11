@@ -1,13 +1,3 @@
-# File/layer: tests/discovery_timeout.cmake | test-only, cmake -P
-# Testing: HARNESS (ctest DiscoveryTimeoutTest.EveryDiscoveryWaits)
-#
-#   cmake -DFILE=<tests/CMakeLists.txt> -P discovery_timeout.cmake
-#
-# gtest_discover_tests runs each binary at build time and gives up after
-# 5 s by default, which a cold CI runner can take before the first line.
-# Every call in FILE names a DISCOVERY_TIMEOUT of its own, of at least
-# _least seconds as a plain number.
-
 file(READ "${FILE}" _text)
 string(REGEX MATCHALL "gtest_discover_tests\\([^)]*\\)" _calls "${_text}")
 list(LENGTH _calls _count)

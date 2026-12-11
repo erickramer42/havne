@@ -19,7 +19,7 @@
 #include <string>
 #include <vector>
 
-#include "signal_file_build.h" /* core/src: a variant's bytes */
+#include "signal_file_build.h"
 #include "test_paths.h"
 
 namespace plugin_test {
@@ -164,4 +164,4 @@ inline ecuio_vin_info_t vin_of(const char* wmi, uint16_t year)
 
 using namespace plugin_test;
 
-#endif /* ECUIO_TEST_PLUGIN_SUPPORT_H */
+#endif

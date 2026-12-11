@@ -1,6 +1,3 @@
-// File/layer: tests/test_j2534_surrogate_reads.cpp | GTest, HARNESS tier
-// Testing: HARNESS: J2534SurrogateTest (test_j2534_surrogate)
-
 #include "test_j2534_surrogate_support.h"
 
 #include "session_log_dir.h"
@@ -345,4 +342,4 @@ TEST(J2534SurrogateTest, FrameLogStaysInsideAnOversizedMessage)
     EXPECT_EQ(log.find("AB CD", at), std::string::npos) << "the seed uncut";
 }
 
-#endif // _WIN32
+#endif

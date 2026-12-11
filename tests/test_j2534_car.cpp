@@ -17,7 +17,7 @@
 
 namespace {
 constexpr int kModules = 18;
-constexpr uint32_t kFirstEcu = 0x40; /* made up: ECUs 0x40 to 0x51 */
+constexpr uint32_t kFirstEcu = 0x40;
 constexpr uint16_t kDid = 0x4A00;
 
 uint32_t reply_id(int i)
@@ -93,7 +93,7 @@ struct Answered {
 class J2534CarTest : public j2534_backends::BackendTest
 {
 protected:
-    Answered answered; /* outlives the session, which TearDown closes */
+    Answered answered;
     ecuio_session_t* session = nullptr;
 
     void TearDown() override
@@ -171,4 +171,4 @@ TEST_F(J2534CarTest, EighteenModulesEachAnswerThroughTheSurrogate)
         << "a module's own";
 }
 
-#endif /* _WIN32 */
+#endif

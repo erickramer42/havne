@@ -300,7 +300,7 @@ def test_the_right_key_opens_the_level_and_the_word_goes_once(tmp_path, emulator
         assert word(s, "pcm", 1) >= 0
         done = until("unlocked", lambda: unlock_is(s, "unlocked"))
         assert done.failed == 0 and done.level == 1
-        s.unlock("pcm", 1)                    # open already: the report says so, no seed asked
+        s.unlock("pcm", 1)
         again = until("already unlocked", lambda: unlock_is(s, "already_unlocked"))
         assert again.failed == 0
 

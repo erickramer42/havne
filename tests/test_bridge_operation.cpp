@@ -275,7 +275,6 @@ TEST(BridgeTest, AHeldWriteIsRecoveredAndAskedBeforeADisconnect)
             startSeen = true;
             EXPECT_TRUE(r.op()->writing()) << "a flash's start asks first";
         }
-        // ERASING shows before the first erase closes core's clean-cancel gate
         if (!askedWriting && r.op()->state().value("phase").toString() ==
                                  QLatin1String("writing")) {
             askedWriting = true;
@@ -380,4 +379,4 @@ TEST(BridgeTest, ASavedCopyIsVerifiedExportedRemovedAndImported)
     EXPECT_FALSE(a.ok);
 }
 
-#endif // _WIN32
+#endif

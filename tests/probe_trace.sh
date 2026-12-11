@@ -1,21 +1,8 @@
 #!/bin/sh
-# File/layer: tests/probe_trace.sh | test-only, POSIX sh, Linux, root
-# Testing: HARNESS (CI's linux-build, "USDT probes under bpftrace"): core's
-#          probes fire in a running havne-cli (ADR-0034)
-#
-#   sudo sh tests/probe_trace.sh <havne-cli>
-#
-# Attaches bpftrace to the three ecuio probes in the binary, streams 100
-# mock:// frames through it, and expects one session_start, one
-# session_close and at least 100 frames (core may dispatch a few more
-# before the close lands). bpftrace prints each map at its exit as
-# "@name: N"; the stream's JSON lines never start with "@".
 set -eu
 cli=$(readlink -f "$1")
 err=$(mktemp)
 trap 'rm -f "$err"' EXIT
-# bpftrace 0.25 asserts printing a warning on the hosted runner, so no warnings;
-# stderr is shown only when bpftrace fails.
 prog="usdt:$cli:ecuio:session_start { @start = count(); } usdt:$cli:ecuio:session_close { @close = count(); } usdt:$cli:ecuio:frame { @frames = count(); }"
 out=$(bpftrace --no-warnings -e "$prog" \
     -c "$cli stream mock://probes --count 100" 2>"$err") || {

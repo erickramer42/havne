@@ -43,7 +43,7 @@ TEST(BridgeTest, AFaultedReplayFinishesAndRecordsWhatItDelivered)
         const QList<QByteArray> cols = rows[i].split(',');
         ASSERT_GE(cols.size(), 4) << i;
         bool ok = false;
-        const uint32_t flags = cols[3].toUInt(&ok, 0); /* 0x80 */
+        const uint32_t flags = cols[3].toUInt(&ok, 0);
         ASSERT_TRUE(ok) << cols[3].toStdString();
         flagged += (flags & ECUIO_FRAME_FLAG_OVERFLOW) != 0 ? 1 : 0;
     }

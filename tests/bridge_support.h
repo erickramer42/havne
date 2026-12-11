@@ -20,15 +20,15 @@
 #include <cstring>
 #include <vector>
 
-#include "sessionbridge.h"   // SessionBridge + FrameListModel
+#include "sessionbridge.h"
 #include <ecuio/profile.h>
 #include <ecuio/signals.h>
 #include <ecuio/version.h>
 #include <ecuio/serial.h>
 #include <ecuio/signal_sets.h>
-#include "ecuio/internal.h" // core's recorder seams (a failed write)
-#include <ecuio/obdb.h> // ECUIO_OBDB_MAX_BYTES
-#include "pid_support.h" // core/src: core's judgment, fed to the model
+#include "ecuio/internal.h"
+#include <ecuio/obdb.h>
+#include "pid_support.h"
 
 #include "test_paths.h"
 
@@ -40,7 +40,7 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
-#include "fake_control.h"   // the fake J2534 DLL's control page
+#include "fake_control.h"
 #endif
 
 inline std::vector<uint16_t> unsupportedIds(const ecuio_channel_support_t* reports,
@@ -282,7 +282,7 @@ inline QString fakeUri()
         .arg(QString::fromUtf8(FAKE_J2534_DLL_PATH));
 }
 
-#endif  // _WIN32
+#endif
 
 inline int obd2RowOf(uint16_t id)
 {

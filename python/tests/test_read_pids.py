@@ -20,5 +20,5 @@ def test_the_script_reads_the_elm327_emulator():
         emu.close()
     assert rc == 0, err
     lines = printed(out)
-    assert lines.get("RPM") == "RPM: 2000 RPM"            # the canned engine speed
+    assert lines.get("RPM") == "RPM: 2000 RPM"
     assert {"Vehicle Speed", "Coolant Temp"} <= lines.keys()

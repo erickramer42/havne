@@ -110,4 +110,4 @@ inline seen seen_of(const pacing::bench_result& r,
 }
 } // namespace pacing_cases
 
-#endif // ECUIO_TESTS_PACING_CASES_H
+#endif

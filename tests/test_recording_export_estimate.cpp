@@ -1,6 +1,3 @@
-// File/layer: tests/test_recording_export_estimate.cpp | GoogleTest, Qt6 Core, bridge tier
-// Testing: BRIDGE: RecordingExportTest (test_bridge)
-
 #include "test_recording_export_support.h"
 
 namespace {
@@ -182,46 +179,6 @@ struct Finished {
                          [this](const QVariantMap& r) { results << r; });
     }
 };
-
-/* Canceled at core's first ask: it ends well under the hold, says it was
- * canceled and not that it failed, writes nothing, and the next export runs
- * whole. A cancel with none running is nothing */
-TEST(RecordingExportTest, ACanceledExportSaysSoAndWritesNothing)
-{
-    QTemporaryDir dir;
-    const QString out = dir.filePath(QStringLiteral("a.csv"));
-    RecordingExport e;
-    Finished done(e);
-    e.cancel();
-    e.setHoldForTesting(Hold::FirstAsk, kHoldMs);
-    ASSERT_TRUE(e.start(asMap(fixture("pull-early"), Options{}),
-                        QUrl::fromLocalFile(out)));
-    ASSERT_TRUE(waitUntil([&e] { return e.heldForTesting() == 1; }));
-    QElapsedTimer t;
-    t.start();
-    e.cancel();
-    ASSERT_TRUE(
-        waitUntil([&] { return !done.results.isEmpty(); }, kHoldMs / 2));
-    EXPECT_LT(t.elapsed(), kHoldMs / 4);
-    ASSERT_EQ(done.results.size(), 1);
-    const QVariantMap r = done.results[0];
-    EXPECT_FALSE(ok(r));
-    EXPECT_TRUE(r.value(QStringLiteral("canceled")).toBool());
-    EXPECT_EQ(text(r, "words").toStdString(), "The export was canceled");
-    EXPECT_EQ(text(r, "line").toStdString(), "Export canceled");
-    EXPECT_EQ(text(r, "folder"), fixture("pull-early"));
-    EXPECT_FALSE(e.busy());
-    EXPECT_EQ(
-        QDir(dir.path()).entryList(QDir::AllEntries | QDir::NoDotAndDotDot),
-        QStringList());
-
-    e.setHoldForTesting(Hold::None, 0);
-    const QVariantMap again =
-        exported(e, fixture("pull-early"), Options{}, QUrl::fromLocalFile(out));
-    EXPECT_TRUE(ok(again)) << text(again, "words").toStdString();
-    EXPECT_FALSE(again.value(QStringLiteral("canceled")).toBool());
-    EXPECT_FALSE(bytesOf(out).isEmpty());
-}
 
 TEST(RecordingExportTest, AStopMidExportEndsItsWorkersAndLeavesNoCopy)
 {

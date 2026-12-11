@@ -7,7 +7,7 @@ import subprocess
 import sys
 import tempfile
 
-sys.dont_write_bytecode = True  # no __pycache__ beside the tests
+sys.dont_write_bytecode = True
 from cli_kit import gave_up, of_type  # noqa: E402
 
 def run(args):

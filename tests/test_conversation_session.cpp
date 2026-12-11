@@ -1,7 +1,3 @@
-// File/layer: tests/test_conversation_session.cpp | test, C++17, Qt-free
-// Testing: UNIT: ConversationSessionTest (test_core)
-//
-
 #include "case_rows.h"
 #include "conversation_session_support.h"
 #include "core_test_support.h"
@@ -27,7 +23,6 @@ namespace {
 
 const engine_talk_test::Bytes kSeed01 = {0x27, 0x01};
 
-/* A path for a store of the case's own, gone before and after */
 struct TempStore {
     std::string path;
     explicit TempStore(const char* name)
@@ -52,7 +47,6 @@ ecuio_security::store_entry entry_on_disk(const std::string& path)
     return e;
 }
 
-/* The file's text as it is now ("" for none) */
 std::string text_of(const std::string& path)
 {
     std::string out;
@@ -67,8 +61,6 @@ std::string text_of(const std::string& path)
     return out;
 }
 
-/* A plugin bound to the gateway at 6F8, level 01 at the sim's 4 bytes,
- * reading the module behind it at 7E9 */
 conversation_test::Made gateway_made(const GuestShape& shape = {})
 {
     conversation_test::Made m = made(shape);
@@ -88,11 +80,6 @@ conversation_test::Made gateway_made(const GuestShape& shape = {})
 
 const engine_talk_test::Bytes kD100Read = {0x62, 0xD1, 0x00, 0x82};
 
-/* The worker's half on an engine of its own, a channel for each of the
- * session's modules, the module behind the gateway with its read, each
- * request asked of the simulated gateway's sim at the bench's time. The
- * module is asked first in a pass, and only while serve_module; late
- * takes its answer after the pass's last step. */
 struct GatewayBench {
     sim_gateway_test::Sim sim;
     explicit GatewayBench(const std::string& sa = "sa=key")
@@ -109,7 +96,7 @@ struct GatewayBench {
     bool late = false;
     engine_talk_test::Bytes held;
     std::vector<std::vector<engine_talk_test::Bytes>> sent;
-    std::vector<engine_talk_test::Bytes> answers; /* the module's */
+    std::vector<engine_talk_test::Bytes> answers;
 
     uint32_t channel_of(uint32_t rx) const
     {
@@ -210,8 +197,6 @@ struct GatewayBench {
         return r;
     }
 
-    /* words given in turn, each key refused, the last with last_nrc; a
-     * word given inside each delay is refused unsent */
     void refused_words(uint32_t words, uint8_t last_nrc)
     {
         const ecuio_security::level_state& level =
@@ -294,13 +279,6 @@ CASE_ROW(mark_goes2, start_refuses_a_module_it_cant_run, fixture)
     }
 }
 
-/* Bound to a simulated gateway, the module behind it on 7E1/7E9:
- * begin's 3 enters the gateway's session through the engine's own step,
- * the word unlocks the gateway with the plugin's key, and the module's
- * read refused 33 is asked once more and read: dropped before the unlock
- * and brought back by it, or sent before the unlock and refused after it.
- * A refused key brings nothing back and no seed reaches the gateway
- * inside either delay */
 TEST(ConversationSessionTest, AGatewaysUnlockBringsBackTheModuleBehindIt)
 {
     struct Row {
@@ -308,9 +286,9 @@ TEST(ConversationSessionTest, AGatewaysUnlockBringsBackTheModuleBehindIt)
         bool in_flight;
         const char* sa;
         uint8_t flip;
-        uint32_t refused; /* words, each key refused */
+        uint32_t refused;
         uint8_t last_nrc;
-        bool outlasts; /* the machine's delay covers the gateway's */
+        bool outlasts;
     };
     const Row rows[] = {
         {"refused before the unlock", false, "sa=key", 0, 0, 0, false},
@@ -493,7 +471,6 @@ CASE_ROW(mark_goes2, the_mark_goes_before_the_seed_and_the_writer_settles, open)
                                            0x0123456789ABCDEFull, 1795132800),
               ECUIO_OK);
     EXPECT_EQ(bench.heard(kSeed01), 0u);
-    /* the text, since a load counts a mark it finds as one failure */
     const std::string marked_text = text_of(file.path);
     for (const char* part : {"\"vehicle\": \"0123456789ABCDEF\"",
                              "\"rx\": \"7E8\"", "\"level\": 1,"}) {
@@ -508,7 +485,6 @@ CASE_ROW(mark_goes2, the_mark_goes_before_the_seed_and_the_writer_settles, open)
     EXPECT_EQ(bench.heard(kSeed01), 1u);
     bool settled = false;
     for (int i = 0; i < 200 && !settled; ++i) {
-        /* "" is an open that failed during the writer's replace (Windows) */
         const std::string now = text_of(file.path);
         settled = !now.empty() && now != marked_text;
         if (!settled) {
@@ -522,8 +498,6 @@ CASE_ROW(mark_goes2, the_mark_goes_before_the_seed_and_the_writer_settles, open)
     EXPECT_GT(ended.last_utc, 0);
 }
 
-/* Out of memory at each of the bind's allocations: OK or
- * OUT_OF_MEMORY, nothing thrown, and nothing bound on a refusal */
 TEST(ConversationSessionTest, OutOfMemoryAnywhereInTheBindIsAnswered)
 {
     DoorOpen open;

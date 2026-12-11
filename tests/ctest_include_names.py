@@ -1,5 +1,3 @@
-# File/layer: tests/ctest_include_names.py | ctest-only script
-# Testing: CtestIncludeNamesTest.TheJ2534TimeoutNamesExist
 """A CTest include's set_tests_properties ignores a name that no longer
 exists, so each name in j2534_timeouts.cmake's list must still be a
 TEST_F(J2534ConnectTest, <name>) in tests/test_j2534_connect*.cpp."""

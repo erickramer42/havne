@@ -421,4 +421,4 @@ inline std::string print_prefix_of(const ecuio_plugin_t* p)
 }
 } // namespace conversation_session
 
-#endif /* ECUIO_TESTS_CONVERSATION_SESSION_SUPPORT_H */
+#endif

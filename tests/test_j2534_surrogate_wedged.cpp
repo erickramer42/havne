@@ -1,13 +1,9 @@
-// File/layer: tests/test_j2534_surrogate_wedged.cpp | GTest, HARNESS tier
-// Testing: HARNESS: J2534SurrogateTest (test_j2534_surrogate)
-
 #include "test_j2534_surrogate_support.h"
 
 #include "session_log_dir.h"
 
 #ifdef _WIN32
 
-/* The deadline as shipped; the case below shortens it */
 TEST(J2534SurrogateTest, TheTransactionDeadlineIsThreeSeconds)
 {
     ecuio_j2534_sur_handle_t* h = nullptr;
@@ -21,15 +17,6 @@ TEST(J2534SurrogateTest, TheTransactionDeadlineIsThreeSeconds)
     EXPECT_EQ(ecuio_j2534_sur_close(h), ECUIO_OK);
 }
 
-/* A child that misses two deadlines in a row (a transaction's, then the
- * wait for its late reply) is wedged, not slow. Later transactions fail
- * at once instead of each costing another 3 s, which a teardown would
- * otherwise pay per filter, for the disconnect and for the close, and
- * close kills the child without waiting for a polite exit. A slow vendor
- * that answers inside the second wait still recovers
- * (TimedOutOpDoesNotDesyncNextRequest). The fake's one-shot ioctl stall
- * wedges the single-threaded child for 20 s, so both
- * deadlines here are missed whatever their length. */
 TEST(J2534SurrogateTest, UnresponsiveChildFailsFastAfterTwoMissedDeadlines)
 {
     using clock = std::chrono::steady_clock;
@@ -43,7 +30,6 @@ TEST(J2534SurrogateTest, UnresponsiveChildFailsFastAfterTwoMissedDeadlines)
     const std::string path = ecuio_j2534_sur_log_path(h);
     ecuio_j2534_sur_set_transact_ms(h, 200);
 
-    /* First deadline: the ioctl outlives the transaction timeout. */
     const auto missed_from = clock::now();
     unsigned char out[8] = {};
     uint32_t out_len = 0;
@@ -51,20 +37,16 @@ TEST(J2534SurrogateTest, UnresponsiveChildFailsFastAfterTwoMissedDeadlines)
                                     nullptr, 0, out, sizeof(out), &out_len),
               ECUIO_ERR_SURROGATE_FAILED);
 
-    /* Second: its late reply doesn't come within another timeout. */
     EXPECT_EQ(ecuio_j2534_sur_disconnect_channel(h, channel),
               ECUIO_ERR_SURROGATE_FAILED);
     EXPECT_LT(clock::now() - missed_from, std::chrono::milliseconds(4000))
         << "the handle's shortened deadline";
 
-    /* From here, every transaction fails at once. */
     auto t0 = clock::now();
     EXPECT_EQ(ecuio_j2534_sur_stop_msg_filter(h, channel, 1),
               ECUIO_ERR_SURROGATE_FAILED);
     EXPECT_LT(clock::now() - t0, std::chrono::milliseconds(500));
 
-    /* Close kills the child instead of waiting 1.5 s twice, and says
-     * it didn't shut down cleanly */
     t0 = clock::now();
     EXPECT_EQ(ecuio_j2534_sur_close(h), ECUIO_ERR_SURROGATE_FAILED);
     EXPECT_LT(clock::now() - t0, std::chrono::milliseconds(1000));
@@ -77,11 +59,6 @@ TEST(J2534SurrogateTest, UnresponsiveChildFailsFastAfterTwoMissedDeadlines)
         << log;
 }
 
-/* A child that exits on its own (a crash, or a child loop that ends on
- * a vendor status, which ADR-0014 forbids) fails the close: every test
- * that ends with sur_close == ECUIO_OK thereby asserts its child lived
- * through the refusals before it. The child is killed from outside,
- * found by the PID the fake records at PassThruOpen. */
 TEST(J2534SurrogateTest, ACloseNamesHowTheChildEnded)
 {
     {
@@ -134,7 +111,6 @@ TEST(J2534SurrogateTest, ACloseNamesHowTheChildEnded)
     }
 }
 
-/* A failed write may leave part of a request in the pipe: the handle is done */
 TEST(J2534SurrogateTest, AFailedRequestWriteEndsTheHandle)
 {
     fake_control::Page* page = fake_control::create_for_this_process();
@@ -178,13 +154,6 @@ TEST(J2534SurrogateTest, AFailedRequestWriteEndsTheHandle)
         << log;
 }
 
-/* A reply the client never asked for (the child answers OP_CONNECT
- * twice, ECUIO_SUR_TEST_REPLY_TWICE) leaves the pipe one reply behind:
- * the next transaction reads the reply before its own. That's the pipe
- * out of step for good, so the handle turns unresponsive: later calls
- * fail at once without reaching the child, and close kills it. Treated
- * as a one-off, every later call would still be sent and fail on the
- * reply before its own. */
 TEST(J2534SurrogateTest, RequestIdMismatchMakesTheChildUnresponsive)
 {
     using clock = std::chrono::steady_clock;
@@ -213,7 +182,6 @@ TEST(J2534SurrogateTest, RequestIdMismatchMakesTheChildUnresponsive)
                                           &written),
               ECUIO_ERR_SURROGATE_FAILED);
 
-    /* So does every other call, the connect-path ones with a detail. */
     unsigned long again = 0;
     EXPECT_EQ(ecuio_j2534_sur_connect_channel(h, 0, 0, &again),
               ECUIO_ERR_SURROGATE_FAILED);
@@ -246,13 +214,6 @@ TEST(J2534SurrogateTest, RequestIdMismatchMakesTheChildUnresponsive)
         << "a write reached the child after the mismatch\n" << log;
 }
 
-/* A child built against other wire limits (ECUIO_SUR_TEST_SKEW stands in
- * for one) can claim more than the client has room for. The client
- * refuses the reply before reading past it: a READ claiming more frames
- * than a batch holds, or frames on a reply that takes none, leaves the
- * pipe out of step, so the handle turns unresponsive and close kills the
- * child; an ioctl reply whose data_len is past the wire's limit is
- * refused alone, the pipe still in step. */
 static ecuio_j2534_sur_handle_t* open_skewed(uint32_t opcode)
 {
     char op[8];
@@ -323,8 +284,6 @@ TEST(J2534SurrogateTest, ARepliesClaimPastTheWireIsRefused)
         EXPECT_EQ(out_len, 0u) << "a refused reply reports no length";
         EXPECT_EQ(out[0], 0xAA) << "a refused reply copies nothing";
 
-        /* Only the one reply was skewed, and the pipe is in step: the next
-         * ioctl is the fake's 13.8 V, and the child shuts down cleanly */
         EXPECT_EQ(ecuio_j2534_sur_ioctl(h, channel, ECUIO_PT_IOCTL_READ_VBATT,
                                         nullptr, 0, out, sizeof(out), &out_len),
                   ECUIO_OK);
@@ -337,12 +296,6 @@ TEST(J2534SurrogateTest, ARepliesClaimPastTheWireIsRefused)
     }
 }
 
-/* A read the child answers past its deadline: the late reply, which
- * carries a frame, is drained and dropped before the next request, the
- * drop is logged with its count, and the next read is paired with its
- * own reply. The fake's one-shot read stall holds the first ReadMsgs
- * 1.5 s, past the 50 ms read's 550 ms deadline and well inside the
- * next transaction's 3 s. */
 TEST(J2534SurrogateTest, LateReadReplyIsDroppedAndLogged)
 {
     ecuio_j2534_sur_handle_t* h = nullptr;
@@ -363,7 +316,6 @@ TEST(J2534SurrogateTest, LateReadReplyIsDroppedAndLogged)
               ECUIO_ERR_TRANSPORT_HARD_FAILURE);
     EXPECT_FALSE(got);
 
-    /* This transaction drains the late reply first. */
     const unsigned char next[8] = {0xB2, 1, 2, 3, 4, 5, 6, 7};
     ASSERT_EQ(ecuio_j2534_sur_inject_test_frame(h, next, 8, 200, 0), ECUIO_OK);
     SurCapture cap;
@@ -380,7 +332,6 @@ TEST(J2534SurrogateTest, LateReadReplyIsDroppedAndLogged)
               std::string::npos) << log;
 }
 
-/* The knob splits the first request (OP_OPEN): the child must assemble it, not end */
 TEST(J2534SurrogateTest, ASplitRequestIsAssembledNotTakenForAClosedPipe)
 {
     ecuio_j2534_sur_handle_t* h = nullptr;
@@ -407,4 +358,4 @@ TEST(J2534SurrogateTest, ASplitRequestIsAssembledNotTakenForAClosedPipe)
         << log;
 }
 
-#endif // _WIN32
+#endif

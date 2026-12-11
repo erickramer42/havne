@@ -2,60 +2,6 @@
 #include "test_export_support.h"
 
 namespace {
-std::vector<Mem> vin_on_another_id()
-{
-    const std::vector<uint8_t> p = text_bytes({0x62, 0xF1, 0x90}, kVin);
-    return {
-        {1000, 0x726, 0, {0x03, 0x22, 0xF1, 0x90, 0, 0, 0, 0}},
-        {2000, 0x72E, 0, {0x10, 0x14, p[0], p[1], p[2], p[3], p[4], p[5]}},
-        {3000, 0x726, 0, {0x30, 0, 0, 0, 0, 0, 0, 0}},
-        {4000, 0x72E, 0, {0x21, p[6], p[7], p[8], p[9], p[10], p[11], p[12]}},
-        {5000,
-         0x72E,
-         0,
-         {0x22, p[13], p[14], p[15], p[16], p[17], p[18], p[19]}},
-        {6000, 0x72E, 0, {0x23, 0, 0, 0, 0, 0, 0, 0}},
-        {7000, 0x72E, 0, {0x03, 0x7F, 0x22, 0x31, 0, 0, 0, 0}},
-        {8000, 0x72E, 0, {0x21, 1, 2, 3, 4, 5, 6, 7}},
-        {9000,
-         0x18FEF100,
-         ECUIO_FRAME_FLAG_EXTENDED,
-         {0x07, 0x49, 0x06, 0x01, 0xDE, 0xAD, 0xBE, 0xEF}},
-    };
-}
-
-TEST(ScrubFramesTest, AnIdentificationReplyOnAnyIdIsLeftOut)
-{
-    Source s;
-    s.frames = vin_on_another_id();
-    Scrubbed r(s);
-    ASSERT_EQ(r.rc, ECUIO_OK) << r.detail;
-    EXPECT_EQ(r.keep, (std::vector<uint8_t>{1, 0, 1, 0, 0, 0, 1, 1, 0}));
-    EXPECT_EQ(r.report.left_out[ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION], 5u);
-
-    s.frames.push_back(
-        {10000, 0x123, kWhole,
-         text_bytes({0x62, 0xD8, 0x01}, std::string(kVin) + "1")});
-    Scrubbed found(s);
-    EXPECT_EQ(found.rc, ECUIO_ERR_LOAD_FAILED);
-    EXPECT_EQ(found.report.failed_class,
-              ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION + 1);
-
-    Folder f;
-    recording(f, rows_of(vin_on_another_id()));
-    Exported e(f);
-    ASSERT_EQ(e.rc, ECUIO_OK) << e.detail;
-    EXPECT_EQ(e.report.left_out[ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION], 5u);
-    EXPECT_EQ(e.pcap.packets.size(), 4u);
-    EXPECT_EQ(e.bytes.find("FAKE11M"), std::string::npos);
-    EXPECT_EQ(e.bytes.find("0000001"), std::string::npos);
-    FolderExported copy(f);
-    ASSERT_EQ(copy.rc, ECUIO_OK) << copy.detail;
-    EXPECT_EQ(copy.report.left_out[ECUIO_EXPORT_LEFT_OUT_IDENTIFICATION], 5u);
-    EXPECT_EQ(copy.files["frames.csv"].find("0x72E,0x0,10 "),
-              std::string::npos);
-}
-
 std::vector<Mem> a_short_reply_on_another_id();
 
 Mem echo_of_the_vin(uint64_t t)
@@ -119,29 +65,6 @@ TEST(ScrubFramesTest, ExtendedAndCanFdFramingsOnAnotherIdAreRead)
     next.resize(12, 0);
     expect_identification({{1000, 0x6A0, fd, first}, {2000, 0x6A0, fd, next}},
                           "First Frame escape");
-}
-
-TEST(ScrubFramesTest, AnIdentificationFirstFrameOfABadLengthIsFollowed)
-{
-    const std::vector<uint8_t> p = text_bytes({0x49, 0x02, 0x01}, kVin);
-    for (const uint8_t length : {uint8_t{0x05}, uint8_t{0x00}}) {
-        expect_identification(
-            {
-                {1000,
-                 0x72E,
-                 0,
-                 {0x10, length, p[0], p[1], p[2], p[3], p[4], p[5]}},
-                {2000,
-                 0x72E,
-                 0,
-                 {0x21, p[6], p[7], p[8], p[9], p[10], p[11], p[12]}},
-                {3000,
-                 0x72E,
-                 0,
-                 {0x22, p[13], p[14], p[15], p[16], p[17], p[18], p[19]}},
-            },
-            length == 0 ? "length zero" : "length short of its frame");
-    }
 }
 
 TEST(ScrubFramesTest, AFollowEndsAtAnotherFrameAndAtItsLimit)

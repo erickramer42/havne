@@ -64,4 +64,4 @@ inline std::vector<uint8_t> ask_on(const Fd& s, const std::vector<uint8_t>& req,
 
 } // namespace vcan_bus
 
-#endif /* ECUIO_TESTS_VCAN_SIM_H */
+#endif

@@ -1,16 +1,3 @@
-# File/layer: tests/python_registered.cmake | test-only, cmake -P
-# Testing: HARNESS (ctest RequiredTest.ThePythonTestsAreRegistered)
-#
-#   cmake -DPYTHON_TESTS=<n> -DWHEEL=<0|1> -DWHEEL_EXPECTED=<0|1> -P python_registered.cmake
-#
-# The PythonTest.* and WheelTest.Installed cases are registered only
-# where configure found what they need (the shared core, a Python of the
-# tree's pointer size), so a probe that failed would leave them out and
-# a run would pass without them. Under ECUIO_PYTEST_REQUIRED=1 (CI's
-# test jobs) none registered, or no wheel test where a 64-bit tree
-# without sanitizers should have one, fails; without it the case is
-# skipped (SKIP_REGULAR_EXPRESSION "skipped:").
-
 set(_missing "")
 if(NOT PYTHON_TESTS GREATER 0)
     list(APPEND _missing "no PythonTest.* case")

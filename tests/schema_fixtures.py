@@ -1,22 +1,3 @@
-# File/layer: tests/schema_fixtures.py | test-only, Python 3.8+, jsonschema
-# Testing: HARNESS (ctest SchemaFixturesTest.TheSchemasAndTheLoadersAgree):
-#          schema/ through the jsonschema package, and havne-cli as a child
-#
-#   python tests/schema_fixtures_run.py <source dir> [<havne-cli>]
-#
-# schema/ against the files core's loaders read (ADR-0051, ADR-0052,
-# ADR-0063, ADR-0066):
-# - every committed signal file, condition file, plugin manifest (a
-#   folder's or packed), a folder plugin's data files and value-fixture
-#   files validate;
-# - each file in tests/fixtures/schema/ (and tests/fixtures/signals/
-#   refused.json) fails validation at the rule its table entry names, and
-#   with havne-cli given, its check refuses the file in the words named;
-# - edge cases, each one change to a file both read, get the same verdict
-#   from the schema and, with havne-cli given, from its check.
-# Exits 77 (ctest's skip) when jsonschema can't be imported, unless
-# ECUIO_SCHEMA_REQUIRED=1 (CI's core-and-tests), which fails instead.
-
 import base64
 import copy
 import glob
@@ -28,8 +9,6 @@ import tempfile
 
 SKIP = 77
 
-# Refused files (relative to tests/fixtures): the schema, the keyword of
-# the rule that refuses it, and words of havne-cli's refusal
 REFUSED = {
     "schema/signal-unknown-key.json":
         ("signal-file", "additionalProperties", "unknown key 'units' in signal 'road_speed'"),
@@ -129,7 +108,6 @@ S1 = ["signals", 1]
 S3 = ["signals", 3]
 F0 = ["files", "a.json"]
 
-# (what, the base, the path changed, its value or DELETE, accepted)
 CASES = [
     ("the base signal file", SIGNAL_FILE, [], None, True),
     ("a 29-bit standard rx with no tx", SIGNAL_FILE, ["ecus", 0, "rx"], "18DAF110", True),
@@ -344,7 +322,6 @@ CONDITION_CASES = [
     ("a hold inside a term", CONDITION_FILE, W0 + ["for"], 1, False),
 ]
 
-# Paths in the package, each as a packed file's name and its variant's
 PATHS = [
     ("dir/a.json", True),
     ("./a.json", False),
@@ -384,10 +361,6 @@ def keywords(errors):
     return found
 
 
-# Format 2 files (ADR-0062), each one change or two to the base: a call, a
-# comparison and a chain take the schema's widened characters. The loader
-# alone checks which format a form needs, so no case here is a format 1 file
-# using one
 F2 = changed(SIGNAL_FILE, ["havne_signals"], 2)
 F2_CHAIN = copy.deepcopy(F2)
 F2_CHAIN["signals"].append({"key": "quarter_rpm", "name": "Quarter RPM", "kind": "computed",
@@ -409,7 +382,6 @@ FORMAT2 = [
      changed(F2, S3 + ["expr"], "max(rpm_raw, 1)" + " " * 250), False),
 ]
 
-# Format 3 (ADR-0065): a file that needs another's signal
 F3_NEEDS = changed(SIGNAL_FILE, ["havne_signals"], 3)
 F3_NEEDS["needs"] = ["oil_t"]
 F3_NEEDS["signals"].append({"key": "oil_margin", "name": "Oil margin", "kind": "computed",
@@ -426,8 +398,6 @@ FORMAT3 = [
      changed(F3_NEEDS, ["havne_signals"], 2), False),
 ]
 
-# A merged set's written form (ADR-0065): "parts", each
-# signal's "part" and the keys it "replaced"
 MERGED = changed(SIGNAL_FILE, ["havne_signals"], 3)
 MERGED["source"] = {"name": "A merge of 2 parts"}
 MERGED["parts"] = [
@@ -508,9 +478,6 @@ MERGED_SET = [
     ("a manifest's ECU with a part", PACKED, ["ecus", 0, "part"], 0, False),
 ]
 
-# A format 2 plugin with the conversation tier (ADR-0066). The module is
-# the least one the guest ABI takes: its six exports, each returning a
-# constant, and one page of memory (fuzz/seeds_wasm.py's wasm_module() wrote it)
 MODULE_B64 = ("AGFzbQEAAAABDgNgAAF/YAJ/fwF/YAAAAwcGAAABAAECBQQBAQEBB0IGCWVjdWlvX2FiaQAADGVj"
               "dWlvX2J1ZmZlcgABBWJlZ2luAAIMbmV4dF9yZXF1ZXN0AAMGYWNjZXB0AAQDZW5kAAUKHgYEAEEB"
               "CwUAQYAICwQAQQALBABBAAsEAEEACwIACw==")
@@ -615,8 +582,6 @@ CONVERSATION = [
      MODULE_B64[:-3] + "x==", False),
 ]
 
-# A Dashboard page a packed plugin carries (ADR-0052):
-# core's envelope, which the schema's pageFile states
 PAGE = {
     "format": 2, "form": "phone", "files": [],
     "pages": [{"name": "Engine", "cells": [
@@ -649,9 +614,6 @@ PAGES = [
     ("17 pages", SEVENTEEN, [], None, False),
 ]
 
-# Format 3's publisher (ADR-0066): required with
-# the conversation tier, format 3's alone, each text at its bound. The
-# loader's plain-text rule (no control or invisible character) is its own.
 PUB = {"name": "Made-up Tools", "contact": "https://example.com/help",
        "license": "MIT", "terms": "Use at your own risk.\nNo warranty."}
 PACKED3 = changed(PACKED2, ["havne_plugin"], 3)
@@ -681,11 +643,6 @@ PUBLISHER = [
     for n in (0, 1, most, most + 1)
 ]
 
-# Format 3's operation tier (ADR-0066): plans of read and
-# upload steps against one of the conversation's ECUs. Every address and
-# identifier is made up. The rules only the loader holds (an ECU and a
-# level the conversation declares, ids given once, ranges apart, what
-# fits a step's address and size bytes) are PluginOperationTest's.
 READ = {"step": "read", "name": "cal", "session": "extended", "address": "00010000",
         "bytes": 4096, "address_bytes": 4, "size_bytes": 2, "chunk": 256}
 UPLOAD = {"step": "upload", "name": "boot", "session": "extended", "address": "00020000",
@@ -796,11 +753,6 @@ OPERATIONS = [
     ("a step key it doesn't take", PACKED4, RD + ["erase"], True, False),
 ]
 
-# A kernel read: a made-up helper downloaded to a made-up RAM window and
-# started, then the range it reads. The rules only the loader holds (the
-# download inside the window, the window apart from the ranges, the
-# routine among the start list, the helper's SHA-256 and its file's kind)
-# are PluginOperationTest's.
 HELPER = bytes((i * 7 + 3) % 256 for i in range(300))
 DOWNLOAD = {"step": "download", "name": "helper", "session": "programming",
             "address": "00F00000", "address_bytes": 4, "size_bytes": 4,
@@ -907,9 +859,6 @@ KERNELS = [
 ]
 
 
-# A flash: a made-up image written to the sim's code region in two sectors.
-# The rules only the loader holds (the sectors covering each image whole,
-# the images apart, the image's SHA-256) are PluginOperationTest's.
 IMAGE = bytes((i * 13 + 5) % 256 for i in range(512))
 FLASH_STEP = {"step": "download", "name": "code", "session": "programming",
               "address": "00080000", "address_bytes": 4, "size_bytes": 4,
