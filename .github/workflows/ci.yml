@@ -245,6 +245,10 @@ jobs:
           python3 -P scripts/flake_waivers.py selftest
           python3 -P scripts/flake_waivers.py check
 
+      - name: Check the coverage floor's threshold logic
+        shell: bash
+        run: python3 -I scripts/coverage_floor.py selftest
+
       - name: Check the changelog.d fragments
         shell: bash
         run: |
