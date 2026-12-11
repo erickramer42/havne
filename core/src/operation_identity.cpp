@@ -32,16 +32,27 @@ bool record_vin(const char* text)
 car_vin car_vin_of(const ecuio_session* s)
 {
     car_vin out;
+    char text[ECUIO_VIN_TEXT_LEN] = "";
+    {
+        const std::lock_guard<std::mutex> lock(s->support_mutex);
+        out.state = car_vin_held(s, text, sizeof text);
+    }
+    if (out.state == vin_state::in) {
+        out.text = text;
+    }
+    return out;
+}
+
+vin_state car_vin_held(const ecuio_session* s, char* out, size_t cap)
+{
     bool asked = false;
     bool refused = true;
-    const std::lock_guard<std::mutex> lock(s->support_mutex);
     for (uint32_t k = 0; k < s->support_count; ++k) {
         const ecuio_channel_identity_t& id = s->identity[k];
         const ecuio_ident_vin v = ecuio_identity_vin_of(id);
         if (v.in && record_vin(v.text)) {
-            out.state = vin_state::in;
-            out.text = v.text;
-            return out;
+            std::snprintf(out, cap, "%s", v.text);
+            return vin_state::in;
         }
         const uint32_t items = id.items < ECUIO_IDENTITY_MAX_ITEMS
                                    ? id.items
@@ -54,8 +65,7 @@ car_vin car_vin_of(const ecuio_session* s)
             }
         }
     }
-    out.state = asked && refused ? vin_state::none : vin_state::unread;
-    return out;
+    return asked && refused ? vin_state::none : vin_state::unread;
 }
 
 static bool listed_value(const ident& d, const uint8_t* v, size_t n)

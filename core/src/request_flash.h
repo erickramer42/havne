@@ -137,7 +137,11 @@ inline void flash_report(ecuio_session_t* s, const session_run& o, bool written,
     const std::lock_guard<std::mutex> lock(s->support_mutex);
     ecuio_module_recovery_t& r = s->recovery[o.channel];
     const uint32_t operation = o.operation;
-    if (flash_journal_goes_back(o)) {
+    const bool back = flash_journal_goes_back(o);
+    std::snprintf(s->recovery_vin[o.channel], sizeof s->recovery_vin[0], "%s",
+                  back ? o.recover_before.head.vin.c_str()
+                       : o.journal_vin.c_str());
+    if (back) {
         ecuio_recovery_fill(r, o.recover_before);
         r.operation = operation;
         r.attempts = o.attempts;

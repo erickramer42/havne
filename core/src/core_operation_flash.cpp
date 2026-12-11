@@ -275,6 +275,28 @@ ecuio_status_t journal_file_open(const ecuio_session* s, const plan& p,
     return st;
 }
 
+ecuio_status_t recovery_car(const ecuio_session* s, const journal_head& h,
+                            uint32_t flags)
+{
+    const car_vin car = car_vin_of(s);
+    if (!h.vin.empty() && car.state == vin_state::in) {
+        return h.vin == car.text
+                   ? ECUIO_OK
+                   : refuse(ECUIO_ERR_INVALID_ARGUMENT,
+                            "the flash was begun on another car: this car's "
+                            "VIN isn't the journal's, so its module isn't "
+                            "recovered here");
+    }
+    if (!car_link(s) || (flags & ECUIO_OPERATION_VIN_UNCHECKED) != 0) {
+        return ECUIO_OK;
+    }
+    return refuse(ECUIO_ERR_INVALID_ARGUMENT,
+                  h.vin.empty() ? "the journal names no car: confirm the "
+                                  "module is the one its flash began on"
+                                : "the car's VIN isn't read: confirm the "
+                                  "module is the one its flash began on");
+}
+
 ecuio_status_t recovery_found(const journal_view& v)
 {
     if (v.found == journal_found::failed) {
@@ -292,7 +314,8 @@ ecuio_status_t recovery_found(const journal_view& v)
 
 ecuio_status_t flash_recovery_journal(const ecuio_session* s, session_run& o,
                                       const plan& p, const std::string& folder,
-                                      uint32_t* sectors, uint64_t* bytes)
+                                      uint32_t flags, uint32_t* sectors,
+                                      uint64_t* bytes)
 {
     std::string why;
     journal_view found;
@@ -302,6 +325,7 @@ ecuio_status_t flash_recovery_journal(const ecuio_session* s, session_run& o,
     journal_record& j = found.record;
     ecuio_status_t st = recovery_found(found);
     st = st == ECUIO_OK ? recovery_pins(s, p, j.head) : st;
+    st = st == ECUIO_OK ? recovery_car(s, j.head, flags) : st;
     st = st == ECUIO_OK && o.src.journal_file
              ? journal_file_open(s, p, folder, j.head, &o.src)
              : st;
@@ -331,6 +355,10 @@ ecuio_status_t flash_recovery_journal(const ecuio_session* s, session_run& o,
     } else {
         recovery_retarget(o, p, by, std::move(images), matched, &j);
     }
+    if (j.head.vin.empty()) {
+        j.head.vin = car_vin_of(s).text;
+    }
+    o.journal_vin = j.head.vin;
     o.recover_matched = j.mark.matched;
     o.recover_sectors.assign(j.head.sectors.begin() + from,
                              j.head.sectors.end());
@@ -503,6 +531,8 @@ ecuio_status_t flash_journal(const ecuio_session* s, session_run& o,
     h.operation = p.id;
     h.fingerprint = ecuio_sha256::hex(s->conversation->fingerprint);
     h.rx = p.rx_id;
+    h.vin = car_vin_of(s).text;
+    o.journal_vin = h.vin;
     h.own_restore = own.confirmed;
     h.own = own.sha256;
     h.path = own.path;

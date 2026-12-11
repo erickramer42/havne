@@ -65,9 +65,8 @@ void show_recoveries(Output& out, const ecuio_session_t* session,
         cli::Line l(buf, sizeof buf);
         cli::recovery_line(l, d.rx_id, r);
         write_line(out, l);
-        std::fprintf(stderr, "havne-cli: module 0x%03X: %s\n", d.rx_id,
-                     r.words);
     }
+    say_unfinished_flashes(session);
 }
 
 void say_held(const ecuio_session_t* session, uint32_t channel)
@@ -113,11 +112,27 @@ int judge_hold(Output& out, const ecuio_session_t* session, const WriteArgs& a,
     return -1;
 }
 
+void say_vin_unchecked(const ecuio_session_t* session, WriteArgs& a,
+                       uint32_t channel, bool recovering)
+{
+    const ecuio_module_recovery_t r = recovery_of(session, channel);
+    if ((!recovering && a.kind != cli::WriteKind::recover) ||
+        (r.flags & (ECUIO_RECOVERY_VIN_MATCH | ECUIO_RECOVERY_VIN_OTHER)) !=
+            0) {
+        return;
+    }
+    a.vin_unchecked = true;
+    std::fprintf(stderr,
+                 "havne-cli: the car's VIN or the journal's is unknown: going "
+                 "on recovers the module as the one its flash began on\n");
+}
+
 bool confirm_write(Output& out, const ecuio_session_t* session, WriteArgs& a,
                    uint32_t channel, bool recovering)
 {
     write_run_lines(out, session, a, channel,
                     cli::confirm_of(a.kind, recovering));
+    say_vin_unchecked(session, a, channel, recovering);
     if (a.own_file != nullptr &&
         cli::car_link_uri(
             a.uri, cli::env_utf8("ECUIO_SOCKETCAN_TEST_VCAN_AS_CAN") == "1")) {
@@ -138,7 +153,8 @@ ecuio_status_t start_once(ecuio_session_t* session, const WriteArgs& a,
     ecuio_operation_request_t r{};
     r.struct_size = sizeof r;
     r.operation = a.index;
-    r.flags = run_flags(a) | (recovering ? ECUIO_OPERATION_RECOVER : 0u);
+    r.flags = run_flags(a) | (recovering ? ECUIO_OPERATION_RECOVER : 0u) |
+              (a.vin_unchecked ? ECUIO_OPERATION_VIN_UNCHECKED : 0u);
     const char* folder = a.backups.c_str();
     switch (a.kind) {
     case cli::WriteKind::flash:

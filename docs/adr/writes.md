@@ -298,3 +298,17 @@ answered `7F 27 37` waits the module's delay once whatever `retry_ms` says, coun
 run an ELM327 sends `AT AT0` and `AT ST` 100 ms (`AT ST` follows every talk's reply; longer lapses a key's window)
 but `FF` for a `23`, then 1.5 times its slowest answer; a read's NO DATA asks again at once at `FF`, a write's waits
 whole. The simulated ECU is silent 150 ms after `11 01`. To prove on a car (dump 4): answer times, the kernel's start.
+
+**Note (2026-12-11):** the part-written hold is dropped (owner, 2026-12-11): it was over-complicated and pushed
+users away, and commercial tools never lock a person out over a file on the PC; they judge the module by its
+replies and check the VIN before a write. A journal left `writing` now holds nothing in the app, `havne-cli` or
+Python: reads, clears, unlocks and plans run on that module, and the start only raises a notice
+(`ecuio_session_get_module_recovery`; the app's band and card offer the recovery, every live `havne-cli` session
+names `havne-cli recover` on standard error). Both read the settings folder's `backups`. The journal's head gains
+`"vin"` (format 1, optional; the car's VIN as the flash began, none when it was unknown). A recovery on a car whose
+VIN is known and not the journal's is refused in words; where either VIN is unknown, a recovery on a car's bus needs
+the person's word (`ECUIO_OPERATION_VIN_UNCHECKED`; the app's tick, `havne-cli`'s yes or `--yes`, Python's
+`vin_unchecked`). The plugin, plan, image and hardware-id pins stand. A flash that fails in a session still holds its
+module in that session, and a new flash of a module whose journal is `writing` is still refused, so the journal is
+never written over. This replaces "a journal bound to a car" among the refusals above. Constant change:
+`ECUIO_OPERATION_VIN_UNCHECKED` 0x100, `ECUIO_RECOVERY_VIN_MATCH` 0x40, `ECUIO_RECOVERY_VIN_OTHER` 0x80, all new.

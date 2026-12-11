@@ -8,8 +8,6 @@
 
 struct ecuio_session;
 
-/* The start's, after the bind and before the worker: each module with an
- * unfinished journal in the session's journal folder is held */
 void ecuio_recovery_open(ecuio_session* s) noexcept;
 
 /* What the report says of an unfinished journal, under support_mutex;

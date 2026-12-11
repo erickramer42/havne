@@ -15,6 +15,7 @@
 #include <fstream>
 #include <functional>
 #include <iterator>
+#include <mutex>
 #include <string>
 
 namespace session_flash {
@@ -88,10 +89,11 @@ inline ecuio_status_t start(Bench& b, const char* copy = nullptr,
                                               copy);
 }
 
-inline ecuio_status_t recover(Bench& b, const char* copy = nullptr)
+inline ecuio_status_t recover(Bench& b, const char* copy = nullptr,
+                              uint32_t flags = 0)
 {
     const ecuio_operation_request_t q =
-        request(kFlags | ECUIO_OPERATION_RECOVER);
+        request(kFlags | ECUIO_OPERATION_RECOVER | flags);
     return ecuio_session_operation_start_from(b.s, &q, b.folder.str().c_str(),
                                               copy);
 }
@@ -240,6 +242,30 @@ inline void put_journal(const Bench& b, const ecuio_operation::journal_head& h,
                         const ecuio_operation::journal_mark& m)
 {
     put_journal(b, ecuio_operation::journal_text(h, m));
+}
+
+inline void identified(Bench& b, const char* vin,
+                       uint8_t outcome = ECUIO_IDENTITY_REFUSED)
+{
+    const std::lock_guard<std::mutex> lock(b.s->support_mutex);
+    ASSERT_GT(b.s->support_count, 0u);
+    ecuio_channel_identity_t& id = b.s->identity[0];
+    id = ecuio_channel_identity_t{};
+    id.flags = ECUIO_IDENTITY_COMPLETE;
+    id.items = 1;
+    ecuio_identity_item_t& it = id.list[0];
+    it.request[0] = 0x09;
+    it.request[1] = 0x02;
+    it.length = 2;
+    if (vin == nullptr) {
+        it.outcome = outcome;
+        it.nrc = outcome == ECUIO_IDENTITY_REFUSED ? 0x12 : 0;
+        return;
+    }
+    id.flags |= ECUIO_IDENTITY_VIN;
+    it.outcome = ECUIO_IDENTITY_ANSWERED;
+    std::snprintf(it.text, sizeof it.text, "%s", vin);
+    it.text_length = static_cast<uint8_t>(std::strlen(it.text));
 }
 
 inline uint32_t ident_of(const ecuio_operation_state_t& v)

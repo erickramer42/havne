@@ -19,6 +19,7 @@
 #include "together.h"
 
 #include "journal_folder.h"
+#include "write_lines.h"
 #include "partial_file.h"
 #include "settings_home.h"
 #include "profile_source.h"
@@ -230,6 +231,25 @@ void write_held_session(Output& out, ecuio_session_t* session,
     write_session(out, session, info);
 }
 
+void say_unfinished_flashes(const ecuio_session_t* session)
+{
+    ecuio_session_info_t info{};
+    ecuio_session_get_info(session, &info);
+    for (uint32_t c = 0; c < module_count(info); ++c) {
+        ecuio_module_recovery_t r{};
+        r.struct_size = sizeof r;
+        ecuio_channel_decl_t d{};
+        if (ecuio_session_get_module_recovery(session, c, &r) == ECUIO_OK &&
+            cli::recovery_holds(r.state) &&
+            ecuio_session_get_module(session, c, &d) == ECUIO_OK) {
+            std::fprintf(stderr,
+                         "havne-cli: module 0x%03X: %s; to recover "
+                         "it: %s\n",
+                         d.rx_id, r.words, cli::recover_command(r).c_str());
+        }
+    }
+}
+
 bool open_started(Output& out, const char* uri, ecuio_session_t** session,
                   ecuio_session_info_t* info)
 {
@@ -251,6 +271,7 @@ bool open_started(Output& out, const char* uri, ecuio_session_t** session,
         *session = nullptr;
         return false;
     }
+    say_unfinished_flashes(*session);
     return true;
 }
 

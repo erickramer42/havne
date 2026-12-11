@@ -142,8 +142,9 @@ class _Run:
     The person's word for each confirmation is a keyword; nothing asks."""
 
     def journal_folder(self, folder):
-        """Before start: the folder whose unfinished flash journals hold
-        their modules (the folder the runs are given)"""
+        """Before start: the folder whose unfinished flash journals the start
+        reads into recoveries() (the folder the runs are given); none holds
+        its module"""
         check(lib.ecuio_session_journal_folder(self._handle(), utf8(os.fspath(folder))),
               "ecuio_session_journal_folder")
 
@@ -238,12 +239,15 @@ class _Run:
 
     def recover(self, plan, folder, image=None, *, raw=False, parked=False,
                 battery_support=False, may_unlock=False, may_clear=False,
-                clear_caused=False):
-        """Starts the recovery of a held module: with no image the flash's
-        images again, else the copy (or with raw=True the file) its journal
-        pinned"""
+                clear_caused=False, vin_unchecked=False):
+        """Starts the recovery of a module whose flash didn't finish: with no
+        image the flash's images again, else the copy (or with raw=True the
+        file) its journal pinned. A car whose VIN isn't the journal's is
+        refused; where either VIN is unknown, vin_unchecked is the person's
+        word that the module is the one the flash began on"""
         flags = (_flags(parked, battery_support, may_unlock, may_clear, clear_caused) |
-                 e.ECUIO_OPERATION_RECOVER)
+                 e.ECUIO_OPERATION_RECOVER |
+                 (e.ECUIO_OPERATION_VIN_UNCHECKED if vin_unchecked else 0))
         if image is not None:
             return self._restore(plan, folder, image, raw, flags)
         q = self._request(plan, flags)

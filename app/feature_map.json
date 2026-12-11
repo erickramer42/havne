@@ -1111,6 +1111,13 @@
    "id": "ownRestoreBox"
   },
   {
+   "name": "Recovery: the car is the flash's",
+   "type": "ThemedCheckBox",
+   "file": "OperationPanel.qml",
+   "objectName": "operationVinUnchecked",
+   "id": "vinBox"
+  },
+  {
    "name": "Operation clear caused",
    "type": "ThemedCheckBox",
    "file": "OperationPanel.qml",

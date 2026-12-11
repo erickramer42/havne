@@ -192,6 +192,8 @@ constexpr RecoveryFlag kRecoveryFlags[] = {
     {ECUIO_RECOVERY_RESTORE_RAW, "restore_raw"},
     {ECUIO_RECOVERY_OWN_RESTORE, "own_restore"},
     {ECUIO_RECOVERY_FILE_AT_HAND, "file_at_hand"},
+    {ECUIO_RECOVERY_VIN_MATCH, "vin_match"},
+    {ECUIO_RECOVERY_VIN_OTHER, "vin_other"},
 };
 
 enum class WriteKind { flash, restore, restore_raw, recover };

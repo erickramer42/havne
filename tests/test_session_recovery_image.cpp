@@ -26,7 +26,8 @@ std::string sha_of(const Bytes& bytes)
     return ecuio_sha256::hex_of(bytes.data(), bytes.size());
 }
 
-constexpr uint32_t kRaw = ECUIO_OPERATION_RAW_IMAGE | ECUIO_OPERATION_RECOVER;
+constexpr uint32_t kRaw = ECUIO_OPERATION_RAW_IMAGE | ECUIO_OPERATION_RECOVER |
+                          ECUIO_OPERATION_VIN_UNCHECKED;
 
 constexpr uint32_t kSources = ECUIO_RECOVERY_RESTORE |
                               ECUIO_RECOVERY_RESTORE_RAW |
@@ -156,8 +157,8 @@ TEST(SessionRecoveryTest, AFlashOnTheOwnRestoreFileIsRecoveredWithThatFile)
     arm(images);
     ASSERT_NO_FATAL_FAILURE(images.start(flash_made()));
     const CarLink images_car(images);
-    const ecuio_operation_request_t q =
-        request(kFlags | ECUIO_OPERATION_RECOVER);
+    const ecuio_operation_request_t q = request(
+        kFlags | ECUIO_OPERATION_RECOVER | ECUIO_OPERATION_VIN_UNCHECKED);
     ASSERT_EQ(ecuio_session_operation_start_from(
                   images.s, &q, images.folder.str().c_str(), nullptr),
               ECUIO_OK)

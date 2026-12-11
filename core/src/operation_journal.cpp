@@ -78,6 +78,9 @@ std::string journal_text(const journal_head& h, const journal_mark& m)
     t += "\",\n  \"operation\": " + text(h.operation);
     t += ",\n  \"plugin\": " + text(h.fingerprint);
     t += ",\n  \"rx\": \"" + hex_of(h.rx, 3) + "\"";
+    if (!h.vin.empty()) {
+        t += ",\n  \"vin\": " + text(h.vin);
+    }
     t += ",\n  \"copy\": null";
     if (!h.restore.empty()) {
         t += ",\n  \"restore\": {\"";
@@ -310,6 +313,20 @@ bool own_of(const Value* v, journal_head* h)
     return true;
 }
 
+bool vin_of(const Value* v, journal_head* h)
+{
+    if (v == nullptr) {
+        return true;
+    }
+    if (v->type != Type::string || v->text.size() != 17 ||
+        v->text.find_first_not_of("0123456789ABCDEFGHJKLMNPRSTUVWXYZ") !=
+            std::string::npos) {
+        return false;
+    }
+    h->vin = v->text;
+    return true;
+}
+
 bool head_of(const Value& root, uint32_t rx, journal_record* out)
 {
     const Value* operation = root.find("operation");
@@ -338,7 +355,8 @@ bool head_of(const Value& root, uint32_t rx, journal_record* out)
     h.utc = static_cast<int64_t>(utc);
     h.recoveries = static_cast<uint32_t>(n);
     h.path = path != nullptr ? path->text : "";
-    if (!restore_of(root.find("restore"), &h) ||
+    if (!vin_of(root.find("vin"), &h) ||
+        !restore_of(root.find("restore"), &h) ||
         !file_of(root.find("file"), &h) || !own_of(root.find("own"), &h) ||
         !images_of(root.find("images"), &h) ||
         !sectors_of(root.find("sectors"), out) ||

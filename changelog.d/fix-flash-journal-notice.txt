@@ -1,0 +1,3 @@
+### Changed
+- An unfinished flash's journal no longer blocks anything: reads, clears, unlocks and plans run on that module in the app, `havne-cli` and Python. On connect the app shows that a flash of the module didn't finish and offers the recovery; every live `havne-cli` session names `havne-cli recover` on standard error. Both look in the settings folder's `backups`.
+- The flash journal records the car's VIN as the flash began. A recovery on a car with another VIN is refused; where either VIN is unknown, the recovery asks the person to confirm (the app's tick, `havne-cli`'s yes or `--yes`, Python's `vin_unchecked=True`).

@@ -4,6 +4,7 @@
 #include "conversation_registry.h"
 #include "error_detail.h"
 #include "operation_flash_start.h"
+#include "operation_identity.h"
 #include "session.h"
 
 #include <cstdio>
@@ -79,6 +80,8 @@ void ecuio_recovery_needed(ecuio_session* s, uint32_t c,
     ecuio_module_recovery_t& r = s->recovery[c];
     ecuio_recovery_fill(r, j);
     r.operation = plan_index(s, j.head.operation, j.head.rx);
+    std::snprintf(s->recovery_vin[c], sizeof s->recovery_vin[c], "%s",
+                  j.head.vin.c_str());
 }
 
 void ecuio_recovery_open(ecuio_session* s) noexcept
@@ -111,7 +114,6 @@ void ecuio_recovery_open(ecuio_session* s) noexcept
             unreadable(s, c,
                        "the flash journal couldn't be read: out of memory");
         }
-        s->part_written.fetch_or(1u << c);
     }
 }
 
@@ -156,6 +158,14 @@ ecuio_status_t ecuio_session_get_module_recovery(const ecuio_session_t* session,
     }
     *out = session->recovery[channel];
     out->struct_size = sizeof *out;
+    char car[ECUIO_VIN_TEXT_LEN] = "";
+    const char* journal = session->recovery_vin[channel];
+    if (out->state != ECUIO_RECOVERY_NONE && journal[0] != '\0' &&
+        ecuio_operation::car_vin_held(session, car, sizeof car) ==
+            ecuio_operation::vin_state::in) {
+        out->flags |= std::strcmp(car, journal) == 0 ? ECUIO_RECOVERY_VIN_MATCH
+                                                     : ECUIO_RECOVERY_VIN_OTHER;
+    }
     return ECUIO_OK;
 }
 

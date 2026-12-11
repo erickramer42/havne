@@ -247,8 +247,19 @@ TEST(BridgeTest, AHeldWriteIsRecoveredAndAskedBeforeADisconnect)
         ASSERT_TRUE(disconnectAndWait(r.bridge));
         r.bridge.connectSessionAsync(r.k.uri());
         ASSERT_TRUE(connects(r.bridge) && talks(r.bridge, 10000));
-        EXPECT_EQ(r.endOf(r.ask(QStringLiteral("recover"))).toStdString(),
-                  "recovered");
+        bool asked = false;
+        for (const QVariant& l :
+             r.op()->confirmFor(0, QStringLiteral("recover"))) {
+            asked = asked || l.toMap().value("key") == "vin-unchecked";
+        }
+        EXPECT_TRUE(asked) << "an unknown VIN is the person's word";
+        EXPECT_NE(r.endOf(r.ask(QStringLiteral("recover")))
+                      .toStdString()
+                      .find("confirm the module"),
+                  std::string::npos);
+        QVariantMap word = r.ask(QStringLiteral("recover"));
+        word.insert(QStringLiteral("vinUnchecked"), true);
+        EXPECT_EQ(r.endOf(word).toStdString(), "recovered");
     }
     silent = std::make_unique<FakeEnvArm>("ECUIO_FAKE_FLASH", "silent");
     ASSERT_TRUE(disconnectAndWait(r.bridge));
@@ -305,9 +316,10 @@ TEST(BridgeTest, AHeldWriteIsRecoveredAndAskedBeforeADisconnect)
     ASSERT_TRUE(disconnectAndWait(r.bridge));
     r.bridge.connectSessionAsync(r.k.uri());
     ASSERT_TRUE(connects(r.bridge) && talks(r.bridge, 10000));
-    EXPECT_EQ(r.op()->held().size(), 1) << "the journal holds it at connect";
-    EXPECT_EQ(r.endOf(r.ask(QStringLiteral("recover"))).toStdString(),
-              "recovered");
+    EXPECT_EQ(r.op()->held().size(), 1) << "the journal's notice at connect";
+    QVariantMap word = r.ask(QStringLiteral("recover"));
+    word.insert(QStringLiteral("vinUnchecked"), true);
+    EXPECT_EQ(r.endOf(word).toStdString(), "recovered");
     EXPECT_TRUE(r.op()->held().isEmpty());
     EXPECT_FALSE(r.op()->writing());
 }

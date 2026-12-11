@@ -67,30 +67,6 @@ conversation_test::Made identified_restore(
     return flash_made(f);
 }
 
-void identified(Bench& b, const char* vin,
-                uint8_t outcome = ECUIO_IDENTITY_REFUSED)
-{
-    const std::lock_guard<std::mutex> lock(b.s->support_mutex);
-    ASSERT_GT(b.s->support_count, 0u);
-    ecuio_channel_identity_t& id = b.s->identity[0];
-    id = ecuio_channel_identity_t{};
-    id.flags = ECUIO_IDENTITY_COMPLETE;
-    id.items = 1;
-    ecuio_identity_item_t& it = id.list[0];
-    it.request[0] = 0x09;
-    it.request[1] = 0x02;
-    it.length = 2;
-    if (vin == nullptr) {
-        it.outcome = outcome;
-        it.nrc = outcome == ECUIO_IDENTITY_REFUSED ? 0x12 : 0;
-        return;
-    }
-    id.flags |= ECUIO_IDENTITY_VIN;
-    it.outcome = ECUIO_IDENTITY_ANSWERED;
-    std::snprintf(it.text, sizeof it.text, "%s", vin);
-    it.text_length = static_cast<uint8_t>(std::strlen(it.text));
-}
-
 bool erased(const Bench& b)
 {
     return count_routine(b, 0xFF00) != 0;
@@ -280,7 +256,9 @@ CASE_ROW(only_what, a_restore_unmatched_when_it_began_is_recovered_on_a_car, b)
     ASSERT_NE(at, std::string::npos) << text;
     text.erase(at, mark.size());
     put_journal(b, text);
-    ASSERT_EQ(restore(b, copy, nullptr, kFlags | ECUIO_OPERATION_RECOVER),
+    ASSERT_EQ(restore(b, copy, nullptr,
+                      kFlags | ECUIO_OPERATION_RECOVER |
+                          ECUIO_OPERATION_VIN_UNCHECKED),
               ECUIO_OK)
         << ecuio_last_error_detail();
     const ecuio_operation_state_t v = b.until_ended(20000);
@@ -300,7 +278,8 @@ CASE_ROW(only_what, a_recovery_holds_a_copy_picked_to_the_journals_hardware_id,
     b.node.s.flash.dead = false;
     Bytes bytes = image_two_sectors();
     bytes[7] ^= 0x01;
-    const uint32_t flags = kFlags | ECUIO_OPERATION_RECOVER;
+    const uint32_t flags =
+        kFlags | ECUIO_OPERATION_RECOVER | ECUIO_OPERATION_VIN_UNCHECKED;
     const std::string theirs = copy_of(
         b, [](ecuio_dump_file::record& r) { r.idents[0].value[0] ^= 0x01; },
         bytes);
@@ -333,7 +312,8 @@ CASE_ROW(only_what,
     bytes[9] ^= 0x01;
     const std::string theirs = copy_of(
         b, [](ecuio_dump_file::record& r) { r.vin = kOtherCar; }, bytes);
-    const uint32_t flags = kFlags | ECUIO_OPERATION_RECOVER;
+    const uint32_t flags =
+        kFlags | ECUIO_OPERATION_RECOVER | ECUIO_OPERATION_VIN_UNCHECKED;
     const CarLink car(b);
     const size_t sent = b.sent.size();
     EXPECT_EQ(restore(b, theirs, nullptr, flags), ECUIO_ERR_NOT_IMPLEMENTED);
@@ -366,10 +346,11 @@ CASE_ROW(only_what, a_recovery_with_a_raw_file_on_a_car_carries_unchecked, b)
     Bytes bytes = image_two_sectors();
     bytes[9] ^= 0x01;
     const CarLink car(b);
-    ASSERT_EQ(
-        restore(b, raw_of(b, bytes), nullptr,
-                kFlags | ECUIO_OPERATION_RAW_IMAGE | ECUIO_OPERATION_RECOVER),
-        ECUIO_OK)
+    ASSERT_EQ(restore(b, raw_of(b, bytes), nullptr,
+                      kFlags | ECUIO_OPERATION_RAW_IMAGE |
+                          ECUIO_OPERATION_RECOVER |
+                          ECUIO_OPERATION_VIN_UNCHECKED),
+              ECUIO_OK)
         << ecuio_last_error_detail();
     const ecuio_operation_state_t v = b.until_ended(20000);
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_RECOVERED) << v.words;

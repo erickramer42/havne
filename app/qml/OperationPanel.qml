@@ -23,9 +23,9 @@ Rectangle {
     signal closeChosen()
     signal fileWanted()
 
-    onPlanChanged: { pickedLabel = ""; clearCausedBox.checked = false; ownRestoreBox.checked = false }
-    onKindChanged: { pickedLabel = ""; clearCausedBox.checked = false; ownRestoreBox.checked = false }
-    onRunningChanged: if (running) { clearCausedBox.checked = false; ownRestoreBox.checked = false }
+    onPlanChanged: { pickedLabel = ""; clearCausedBox.checked = false; ownRestoreBox.checked = false; vinBox.checked = false }
+    onKindChanged: { pickedLabel = ""; clearCausedBox.checked = false; ownRestoreBox.checked = false; vinBox.checked = false }
+    onRunningChanged: if (running) { clearCausedBox.checked = false; ownRestoreBox.checked = false; vinBox.checked = false }
 
     readonly property var sources: {
         const out = []
@@ -39,6 +39,7 @@ Rectangle {
     }
     readonly property var ownRestoreLine: kind === "flash" ? lines.find(l => l.key === "own-restore") ?? null : null
     readonly property var causedLine: lines.find(l => l.key === "clear-caused") ?? null
+    readonly property var vinLine: kind === "recover" ? lines.find(l => l.key === "vin-unchecked") ?? null : null
     readonly property bool needsSource: kind === "restore"
     readonly property var source: sourceBox.currentIndex >= 0 && sourceBox.currentIndex < sources.length
                                   ? sources[sourceBox.currentIndex] : null
@@ -71,6 +72,7 @@ Rectangle {
         const a = { index: plan.index, kind: kind, parked: parkedBox.checked,
                     battery: batteryBox.checked, clearCaused: root.causedLine !== null && clearCausedBox.checked,
                     ownRestore: root.ownRestoreLine !== null && ownRestoreBox.checked,
+                    vinUnchecked: root.vinLine !== null && vinBox.checked,
                     confirmed: true }
         if (kind === "restore") {
             if (source.key === "file") {
@@ -112,7 +114,7 @@ Rectangle {
             color: Theme.text
         }
         Repeater {
-            model: root.lines.filter(l => l.key !== "clear-caused" && l.key !== "own-restore")
+            model: root.lines.filter(l => l.key !== "clear-caused" && l.key !== "own-restore" && l.key !== "vin-unchecked")
             Label {
                 id: line
                 required property var modelData
@@ -196,6 +198,13 @@ Rectangle {
             color: Theme.text
         }
         ThemedCheckBox {
+            id: vinBox
+            objectName: "operationVinUnchecked"
+            visible: !root.running && root.vinLine !== null
+            Layout.fillWidth: true
+            text: root.vinLine?.words ?? ""
+        }
+        ThemedCheckBox {
             id: clearCausedBox
             objectName: "operationClearCaused"
             visible: !root.running && root.causedLine !== null
@@ -245,6 +254,7 @@ Rectangle {
                 highlighted: true
                 text: root.primaryWords()
                 enabled: (parkedBox.checked || !root.writes) && root.sourceReady && !root.spent
+                         && (root.vinLine === null || vinBox.checked)
                 onClicked: { root.spent = true; root.startChosen(root.ask()) }
             }
             ThemedButton {

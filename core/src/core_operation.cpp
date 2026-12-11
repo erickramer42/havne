@@ -133,11 +133,12 @@ ecuio_status_t judge_request(const ecuio_operation_request_t& q, bool restore)
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
                       "the request's struct_size is smaller than the struct");
     }
-    if ((q.flags & ~(ECUIO_OPERATION_MAY_UNLOCK | ECUIO_OPERATION_PARKED |
-                     ECUIO_OPERATION_BATTERY_SUPPORT | ECUIO_OPERATION_RECOVER |
-                     ECUIO_OPERATION_RAW_IMAGE | ECUIO_OPERATION_OWN_RESTORE |
-                     ECUIO_OPERATION_MAY_CLEAR |
-                     ECUIO_OPERATION_MAY_CLEAR_CAUSED)) != 0) {
+    if ((q.flags &
+         ~(ECUIO_OPERATION_MAY_UNLOCK | ECUIO_OPERATION_PARKED |
+           ECUIO_OPERATION_BATTERY_SUPPORT | ECUIO_OPERATION_RECOVER |
+           ECUIO_OPERATION_RAW_IMAGE | ECUIO_OPERATION_OWN_RESTORE |
+           ECUIO_OPERATION_MAY_CLEAR | ECUIO_OPERATION_MAY_CLEAR_CAUSED |
+           ECUIO_OPERATION_VIN_UNCHECKED)) != 0) {
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
                       "the request sets a flag this Havne doesn't know");
     }
@@ -480,7 +481,8 @@ ecuio_status_t start_flash(ecuio_session_t* s, session_run& o, const plan& p,
 }
 
 ecuio_status_t start_recovery(ecuio_session_t* s, session_run& o, const plan& p,
-                              const ecuio_bound_channel& b, const char* folder)
+                              const ecuio_bound_channel& b, const char* folder,
+                              uint32_t flags)
 {
     ecuio_status_t st = ecuio_operation::flash_fits(p, b.write_bound.load());
     if (st != ECUIO_OK) {
@@ -492,8 +494,8 @@ ecuio_status_t start_recovery(ecuio_session_t* s, session_run& o, const plan& p,
     o.unlisted = false;
     uint32_t sectors = 0;
     uint64_t bytes = 0;
-    st = ecuio_operation::flash_recovery_journal(s, o, p, folder, &sectors,
-                                                 &bytes);
+    st = ecuio_operation::flash_recovery_journal(s, o, p, folder, flags,
+                                                 &sectors, &bytes);
     o.f = ecuio_operation::flash_run{};
     o.f.chosen = sectors;
     o.f.written = bytes;
@@ -510,7 +512,7 @@ ecuio_status_t open_files(ecuio_session_t* s, session_run& o, const plan& p,
     o.journal.close(false);
     o.recover = false;
     if (p.has_flash && (flags & ECUIO_OPERATION_RECOVER) != 0) {
-        return start_recovery(s, o, p, b, folder);
+        return start_recovery(s, o, p, b, folder, flags);
     }
     if (p.has_flash) {
         return start_flash(s, o, p, b, folder, copy, flags);

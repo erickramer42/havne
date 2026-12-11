@@ -1,12 +1,6 @@
 // File/layer: cli/journal_folder.h | havne-cli, Qt-free, header-only
 // Testing: UNIT: CliJournalFolderTest (test_cli); HARNESS:
 //          CliElm327RunTest (a read's note, tests/cli_elm327.py)
-//
-// The folder a live session names for the flash journals that hold a
-// module a failed flash left part-written. A flash, restore or recover
-// names its own folder or the settings folder's backups and makes it;
-// every other session (a dump, a clear and an unlock too) names the
-// backups only where it already is, and makes nothing.
 
 #ifndef HAVNE_CLI_JOURNAL_FOLDER_H
 #define HAVNE_CLI_JOURNAL_FOLDER_H

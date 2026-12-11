@@ -126,7 +126,10 @@ uint32_t requestFlags(const QVariantMap& ask, uint32_t flags)
 {
     const QString kind = ask.value(QStringLiteral("kind")).toString();
     if (kind == QLatin1String("recover")) {
-        return flags | ECUIO_OPERATION_RECOVER;
+        return flags | ECUIO_OPERATION_RECOVER |
+               (ask.value(QStringLiteral("vinUnchecked")).toBool()
+                    ? ECUIO_OPERATION_VIN_UNCHECKED
+                    : 0u);
     }
     if (kind == QLatin1String("flash") &&
         ask.value(QStringLiteral("ownRestore")).toBool()) {
@@ -297,11 +300,14 @@ QVariantList OperationFlow::confirmFor(int index, const QString& kind) const
         return {};
     }
     ecuio_channel_conversation_t r{};
+    ecuio_module_recovery_t held{};
+    held.struct_size = sizeof held;
     for (uint32_t ch = 0; m_session != nullptr && ch < m_channels; ++ch) {
         ecuio_channel_decl_t d{};
         if (ecuio_session_get_module(m_session, ch, &d) == ECUIO_OK &&
             d.rx_id == o.rx_id) {
             (void)ecuio_session_get_channel_conversation(m_session, ch, &r);
+            (void)ecuio_session_get_module_recovery(m_session, ch, &held);
         }
     }
     QVariantList lines;
@@ -313,6 +319,17 @@ QVariantList OperationFlow::confirmFor(int index, const QString& kind) const
             {QStringLiteral("key"), QString::fromStdString(l.key)},
             {QStringLiteral("words"), QString::fromStdString(l.words)},
             {QStringLiteral("action"), l.action},
+        });
+    }
+    if (c == cli::Confirm::recovery &&
+        (held.flags & (ECUIO_RECOVERY_VIN_MATCH | ECUIO_RECOVERY_VIN_OTHER)) ==
+            0) {
+        lines.append(QVariantMap{
+            {QStringLiteral("key"), QStringLiteral("vin-unchecked")},
+            {QStringLiteral("words"),
+             tr("The car's VIN or the journal's is unknown: this module is "
+                "the one the unfinished flash began on")},
+            {QStringLiteral("action"), true},
         });
     }
     return lines;

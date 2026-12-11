@@ -301,13 +301,19 @@ void usage_operations(FILE* to)
         "         SHA-256. A restore left part-written is recovered by the\n"
         "         same restore again.\n"
         "recover  writes again what a module left part-written needs, as\n"
-        "         its journal in the backups folder names. Exit 4: a write\n"
+        "         its journal in the backups folder names. A car whose VIN\n"
+        "         isn't the journal's is refused; where either VIN is\n"
+        "         unknown the run's yes (or --yes) also confirms the car.\n"
+        "         Exit 4: a write\n"
         "         ended with nothing written; 5: the module was left\n"
         "         part-written: recover it before the vehicle is driven.\n"
         "         flash, restore and recover need a backups folder and\n"
-        "         make it; every other session checks the journals only\n"
+        "         make it; every other session reads the journals only\n"
         "         where the settings folder's backups already is, and says\n"
-        "         on standard error when no journal was checked.\n");
+        "         on standard error when no journal was checked. A journal\n"
+        "         of an unfinished flash holds nothing: each live session\n"
+        "         names its module and the recover command on standard\n"
+        "         error.\n");
 }
 
 } // namespace

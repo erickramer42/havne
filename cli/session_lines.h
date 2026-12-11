@@ -26,10 +26,6 @@ namespace cmd {
 // recorder closes without it (ADR-0049)
 constexpr auto kRecordingCloseWait = std::chrono::seconds(2);
 
-// A live session holds a module a failed flash left part-written through
-// its journal folder, named at connect (journal_folder.h): a flash, restore
-// or recover names folder or the settings folder's backups; every other
-// session the backups only where they exist.
 struct JournalHold {
     bool writes = false;
     std::string folder;
@@ -39,6 +35,7 @@ ecuio_status_t create_within(Output& out, const char* uri,
                              ecuio_session_t** session, std::string* detail,
                              bool start_first = false,
                              const JournalHold& hold = {});
+void say_unfinished_flashes(const ecuio_session_t* session);
 bool open_started(Output& out, const char* uri, ecuio_session_t** session,
                   ecuio_session_info_t* info);
 // create_within, then the record need_consent found applied between create

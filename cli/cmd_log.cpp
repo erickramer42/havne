@@ -413,6 +413,7 @@ int log_start(Output& out, const cli::LogArgs&, LogRun& r)
                         &recording_failed);
         return ended(out, kExitConnect);
     }
+    say_unfinished_flashes(session);
     return kGoOn;
 }
 

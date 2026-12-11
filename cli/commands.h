@@ -123,6 +123,7 @@ struct WriteArgs : OperationArgs {
     const char* own_file = nullptr;
     std::string own_sha;
     std::string copy_name;
+    bool vin_unchecked = false;
 };
 bool file_sha256(const char* path, std::string* hex, std::string* why);
 int run_write(const WriteArgs& args);

@@ -126,6 +126,7 @@ struct session_run {
     uint32_t recovery_flags = 0; /* the journal's, for the report */
     bool recover_matched = false;
     std::string recovery_image;
+    std::string journal_vin;
     bool marked = false;    /* an attempt's mark was saved: its word is owed */
     bool write = false;     /* the write class's envelope */
     bool held_awake = false; /* core's keep-awake claim, released at the end */

@@ -29,6 +29,7 @@ struct car_vin {
 };
 
 car_vin car_vin_of(const ecuio_session* s);
+vin_state car_vin_held(const ecuio_session* s, char* out, size_t cap);
 
 /* What a record says the module answers, by the plan's identifier */
 struct ident_expect {

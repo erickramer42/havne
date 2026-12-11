@@ -429,6 +429,7 @@ int run_stream(const StreamArgs& args)
                         &recording_failed);
         return ended(out, kExitConnect);
     }
+    say_unfinished_flashes(session);
     std::shared_ptr<MarkQueue> marks;
     if (recorder != nullptr) {
         try {
