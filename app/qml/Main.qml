@@ -32,6 +32,11 @@ ApplicationWindow {
                 root.writeAsked = ""
         }
     }
+    Binding {
+        target: Bridge.operation
+        property: "vinSalt"
+        value: settingsView.vehicles.salt ?? ""
+    }
     function openRecover(ecu) {
         gotoPage(diagnosticsPage)
         diagnosticsView.recoverOpen(ecu)

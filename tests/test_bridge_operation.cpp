@@ -16,6 +16,8 @@
 #include <QTemporaryDir>
 #include <QThread>
 
+#include <utility>
+
 #include "sessionbridge.h"
 #include "bridge_support.h"
 
@@ -310,6 +312,33 @@ TEST(BridgeTest, AHeldWriteIsRecoveredAndAskedBeforeADisconnect)
               "recovered");
     EXPECT_TRUE(r.op()->held().isEmpty());
     EXPECT_FALSE(r.op()->writing());
+}
+
+TEST(BridgeTest, ARecoveryNamesTheCandidateThePersonPickedAndNoOther)
+{
+    Running r;
+    ASSERT_TRUE(r.up(flashPackage()));
+    FakeEnvArm engine("ECUIO_FAKE_ENGINE_OFF", "1");
+    EXPECT_TRUE(r.op()->candidates().isEmpty());
+    const auto sent = [&r](int candidate) {
+        QVariantMap ask = r.ask(QStringLiteral("recover"));
+        if (candidate >= 0) {
+            ask.insert(QStringLiteral("candidate"), candidate);
+        }
+        EXPECT_TRUE(r.endOf(ask).startsWith(QStringLiteral("not started: ")))
+            << "no journal is held, so core refuses either way";
+        return std::make_pair(r.op()->startFlagsForTesting(),
+                              r.op()->startCandidateForTesting());
+    };
+    const auto none = sent(-1);
+    EXPECT_EQ(none.first & ECUIO_OPERATION_RECOVER, ECUIO_OPERATION_RECOVER);
+    EXPECT_EQ(none.first & ECUIO_OPERATION_RECOVER_CANDIDATE, 0u);
+    EXPECT_EQ(none.second, -1);
+    const auto picked = sent(1);
+    EXPECT_EQ(picked.first & (ECUIO_OPERATION_RECOVER |
+                              ECUIO_OPERATION_RECOVER_CANDIDATE),
+              ECUIO_OPERATION_RECOVER | ECUIO_OPERATION_RECOVER_CANDIDATE);
+    EXPECT_EQ(picked.second, 1);
 }
 
 TEST(BridgeTest, ACancelBeforeTheFloorEndsTheRunCanceled)
