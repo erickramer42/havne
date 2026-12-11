@@ -282,9 +282,6 @@ public:
     Q_INVOKABLE QStringList plottedKeys() const;
     Q_INVOKABLE QStringList unplottedKeys() const;
     Q_INVOKABLE void setPlotChoices(const QStringList& plotted, const QStringList& unplotted);
-    // Forgets the carried texts, which were another vehicle's: the rows'
-    // own choices stay. No signal.
-    Q_INVOKABLE void dropCarriedChoices();
 
     // Strip-chart pull API: one map per subscribed signal with history,
     // { id, row, name, unit, decimals, value, samples: [ts, val, ...] },

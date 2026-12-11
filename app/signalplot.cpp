@@ -131,12 +131,6 @@ void SignalListModel::setPlotChoices(const QStringList& plotted,
     emit ticksChanged();
 }
 
-void SignalListModel::dropCarriedChoices()
-{
-    m_carriedPlotted.clear();
-    m_carriedUnplotted.clear();
-}
-
 void SignalListModel::judgePlotted()
 {
     // The default: every numeric row (none on a pick-only session, which
