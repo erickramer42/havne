@@ -190,3 +190,29 @@ TEST_F(Elm327TalkTest, NothingOutsideTheCeilingIsTyped)
             << c << " was typed";
     }
 }
+
+TEST_F(Elm327TalkTest, AStepThatChangesTheModuleKeepsItsWaitAfterNoData)
+{
+    ASSERT_NO_FATAL_FAILURE(start_session());
+    constexpr uint32_t kWaitMs = 1500;
+    const auto ask = [&](const Bytes& pdu, int kind) {
+        return ecuio_session_test_talk_waiting(
+            session, 0, pdu.data(), static_cast<uint32_t>(pdu.size()), 1, kind,
+            0, kWaitMs);
+    };
+    Ended e;
+    ASSERT_EQ(ask(Bytes{0x36, 0x01, 0xAA}, kWrite), ECUIO_OK);
+    ASSERT_TRUE(wait_for([&] { return talk_result(session, &e); }, 10000));
+    EXPECT_EQ(e.offer, kTooLong) << "an ELM327 run sends no write";
+
+    fake_elm327::with([](fake_elm327::adapter& a) { a.k.no_data_on = "3101"; });
+    const auto from = std::chrono::steady_clock::now();
+    ASSERT_EQ(ask(Bytes{0x31, 0x01, 0xFF, 0x00}, kClosing), ECUIO_OK);
+    ASSERT_TRUE(wait_for([&] { return talk_result(session, &e); }, 10000));
+    const auto took = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now() - from);
+    ASSERT_EQ(e.offer, kTaken);
+    EXPECT_EQ(e.end, kUnanswered);
+    EXPECT_EQ(typed_exactly("3101FF00", nullptr), 1u) << "never asked again";
+    EXPECT_GE(took.count(), kWaitMs - 50) << "the module has its time";
+}

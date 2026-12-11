@@ -37,6 +37,10 @@ public:
     int64_t request_us[kRecordDepth] = {};
     uint32_t commands = 0;
     uint32_t requests = 0;
+    static constexpr uint32_t kReadDepth = 16;
+    int64_t read_us[kReadDepth] = {};
+    uint32_t read_st_ms[kReadDepth] = {};
+    uint32_t reads = 0;
     uint32_t battery_reads = 0;
     uint32_t packs = 0;
     uint32_t resets = 0;
@@ -59,7 +63,7 @@ public:
         protocol_ = '0';
         head_ = tail_ = 0;
         in_len_ = 0;
-        commands = requests = packs = resets = bare_crs = stops = 0;
+        commands = requests = packs = resets = bare_crs = stops = reads = 0;
         service04 = exact04 = speed_before_04 = 0;
         last_stop = 0;
         interrupts = 0;
@@ -243,6 +247,7 @@ private:
     uint32_t cm_ = 0;
     bool monitoring_ = false;
     int64_t busy_until_ = 0;
+    uint32_t st_ms_ = 200;
     static constexpr uint32_t kNoCount = UINT32_MAX;
     uint32_t lines_left_ = kNoCount;
 
@@ -270,6 +275,7 @@ private:
         sh_ = 0x7DF;
         cp_ = 0x18;
         cra_set_ = cfm_set_ = false;
+        st_ms_ = 200;
     }
 
     bool ext29() const { return protocol_ == '7' || protocol_ == '9'; }
@@ -492,6 +498,8 @@ private:
             reply("OK", now);
         } else if (n == 4 && strncmp(c, "ST", 2) == 0 &&
                    hex_value(c + 2, 2) >= 0) {
+            const long long st = hex_value(c + 2, 2);
+            st_ms_ = st == 0 ? 200u : static_cast<uint32_t>(st) * 4u;
             reply("OK", now);
         } else if (n == 3 && strncmp(c, "SP", 2) == 0 && hex(c[2]) >= 0) {
             protocol_ = c[2];
@@ -641,6 +649,23 @@ private:
         }
     }
 
+    bool memory_read(int64_t now, int64_t* at)
+    {
+        if (reads < kReadDepth) {
+            read_us[reads] = now;
+            read_st_ms[reads] = st_ms_;
+        }
+        ++reads;
+        const bool due = k.read_no_data > 0 && reads > k.read_no_data_at;
+        if (due || k.read_delay_ms > st_ms_) {
+            k.read_no_data -= due ? 1 : 0;
+            reply("NO DATA", *at + int64_t{st_ms_} * 1000);
+            return false;
+        }
+        *at += int64_t{k.read_delay_ms} * 1000;
+        return true;
+    }
+
     void request(const char* cmd, size_t n, int64_t now)
     {
         if (requests < kRecordDepth) {
@@ -674,7 +699,15 @@ private:
                          strncmp(cmd, k.silent_on, strlen(k.silent_on)) == 0)) {
             return;
         }
-        const int64_t at = now + int64_t{k.reply_delay_ms} * 1000;
+        int64_t at = now + int64_t{k.reply_delay_ms} * 1000;
+        if (k.no_data_on != nullptr &&
+            strncmp(cmd, k.no_data_on, strlen(k.no_data_on)) == 0) {
+            reply("NO DATA", at + int64_t{st_ms_} * 1000);
+            return;
+        }
+        if (req[0] == 0x23 && !memory_read(now, &at)) {
+            return;
+        }
         if (now < busy_until_) {
             reply("NO DATA", at);
             return;

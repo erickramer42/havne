@@ -14,12 +14,16 @@ struct knobs {
     bool can_error = false;
     bool silent = false;
     const char* silent_on = nullptr;
+    const char* no_data_on = nullptr;
     const char* unwritten_on = nullptr;
     bool pending = false;
     uint32_t pending_count = 1;
     uint32_t pending_gap_ms = 0;
     bool pending_counted = false;
     uint32_t reply_delay_ms = 0;
+    uint32_t read_delay_ms = 0;
+    uint32_t read_no_data = 0;
+    uint32_t read_no_data_at = 0;
     bool input_stops = false;
     const char* stopped_once = nullptr;
     long unsupported_nrc = -1;

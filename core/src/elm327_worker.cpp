@@ -231,20 +231,29 @@ setup_answer set_header(transport* t, uint32_t tx, char* failed_cmd)
 }
 
 // trap: a talk has no count digit: a longer AT ST lapses a key's window
-setup_answer set_wait(transport* t, bool fixed, char* failed_cmd)
+setup_answer set_wait(transport* t, bool fixed, uint8_t st, char* failed_cmd)
 {
     setup_answer a;
     a.ok = true;
-    if (t->wait_fixed == fixed) {
-        return a;
+    if (t->wait_fixed != fixed) {
+        const char* const cmd = fixed ? "ATAT0\r" : "ATAT1\r";
+        a = contract(t, cmd);
+        if (!a.ok) {
+            copy_text(failed_cmd, ELM327_CMD_MAX, cmd);
+            return a;
+        }
+        t->wait_fixed = fixed;
     }
-    const char* const cmd = fixed ? "ATAT0\r" : "ATAT1\r";
-    a = contract(t, cmd);
-    if (!a.ok) {
-        copy_text(failed_cmd, ELM327_CMD_MAX, cmd);
-        return a;
+    if (t->st != st) {
+        char cmd[ELM327_CMD_MAX];
+        std::snprintf(cmd, sizeof cmd, "ATST%02X\r", static_cast<unsigned>(st));
+        a = contract(t, cmd);
+        if (!a.ok) {
+            copy_text(failed_cmd, ELM327_CMD_MAX, cmd);
+            return a;
+        }
+        t->st = st;
     }
-    t->wait_fixed = fixed;
     return a;
 }
 
@@ -340,6 +349,9 @@ void take_reply_line(transport* t, const elm327_reader& line, reply_seen& seen)
     elm327_can_line f;
     switch (elm327_classify(line, t->ext29, &f)) {
     case elm327_line::frame:
+        if (seen.first_us == 0) {
+            seen.first_us = now_us(t);
+        }
         take_frame(t, f, seen, true);
         break;
     case elm327_line::no_bus:
@@ -446,6 +458,44 @@ void learn_reply_length(transport* t, uint32_t c, int32_t r,
     }
 }
 
+bool memory_read(const transport* t, uint32_t c, int32_t r)
+{
+    const ecuio_request_engine& e = t->engine;
+    const ecuio_engine_talk_state& k = e.chans[c].talk;
+    return e.operation_hold && r == ECUIO_ENGINE_ONCE && k.out &&
+           k.kind == ecuio_talk_kind::read;
+}
+
+uint8_t read_st(transport* t, uint32_t c, bool read)
+{
+    if (!t->engine.operation_hold) {
+        t->read_slowest_us = 0;
+    }
+    if (!read) {
+        return ELM327_ST_BASE;
+    }
+    const int64_t wait_ticks =
+        (int64_t{t->engine.chans[c].talk.wait_ms} + 3) / 4;
+    const int64_t most =
+        std::clamp<int64_t>(wait_ticks, ELM327_ST_BASE, ELM327_ST_MOST);
+    if (t->read_slowest_us == 0) {
+        return static_cast<uint8_t>(most);
+    }
+    const int64_t fit = (t->read_slowest_us * 3 / 2 + 3999) / 4000;
+    return static_cast<uint8_t>(std::clamp<int64_t>(fit, ELM327_ST_BASE, most));
+}
+
+void learn_read_wait(transport* t, int64_t sent_us, const reply_seen& seen)
+{
+    if (seen.first_us != 0) {
+        const int64_t took = seen.first_us - sent_us;
+        t->read_slowest_us =
+            (std::max)(t->read_slowest_us, (std::max)(took, int64_t{1}));
+    } else if (seen.no_data) {
+        t->read_slowest_us = 0;
+    }
+}
+
 /* Asks request r of channel c (ADR-0026): its header if another
  * channel's is set, then the request (type_request), then the reply to
  * its prompt. A 0x22 request whose digit ended the reply before its
@@ -468,8 +518,9 @@ elm327_io ask(transport* t, uint32_t c, int32_t r, reply_seen& seen)
     }
     char header_cmd[ELM327_CMD_MAX];
     setup_answer header = set_header(t, t->tx_ids[c], header_cmd);
+    const bool read = memory_read(t, c, r);
     if (header.ok) {
-        header = set_wait(t, e.operation_hold, header_cmd);
+        header = set_wait(t, e.operation_hold, read_st(t, c, read), header_cmd);
     }
     if (!header.ok) {
         /* refused mid-session: the setup runs again */
@@ -480,11 +531,15 @@ elm327_io ask(transport* t, uint32_t c, int32_t r, reply_seen& seen)
     if (!type_request(t, c, r, &typed)) {
         return unsent(elm327_io::prompt); /* never: 1 to 7 bytes */
     }
-    ecuio_engine_sent(&e, c, r, true, now_us(t));
+    const int64_t sent_us = now_us(t);
+    ecuio_engine_sent(&e, c, r, true, sent_us);
     const elm327_io io =
         command(t, typed.cmd, true, [&](const elm327_reader& line) {
             take_reply_line(t, line, seen);
         });
+    if (read) {
+        learn_read_wait(t, sent_us, seen);
+    }
     const bool cut = end_cut_reply(t, c, io);
     learn_reply_length(t, c, r, typed, cut, seen);
     return io;
@@ -586,6 +641,18 @@ elm327_io listen_pass(transport* t, worker_state& w)
     return io;
 }
 
+// trap: a write answered NO DATA keeps its wait: the module may be at it
+void end_unheard_read(transport* t, uint32_t c, const reply_seen& seen)
+{
+    ecuio_engine_channel& ch = t->engine.chans[c];
+    const ecuio_talk_kind k = ch.talk.kind;
+    if (seen.no_data && !seen.matched && ch.outstanding == ECUIO_ENGINE_ONCE &&
+        ch.talk.out &&
+        (k == ecuio_talk_kind::read || k == ecuio_talk_kind::check)) {
+        ch.deadline_us = (std::min)(ch.deadline_us, now_us(t));
+    }
+}
+
 /* Request r of channel c asked, and its reply judged for the link */
 elm327_io ask_pass(transport* t, worker_state& w, uint32_t c, int32_t r)
 {
@@ -601,6 +668,7 @@ elm327_io ask_pass(transport* t, worker_state& w, uint32_t c, int32_t r)
         } else {
             link_on_write(w.h, true);
             link_on_read(w.h, false, seen.matched, false);
+            end_unheard_read(t, c, seen);
         }
     }
     return io;

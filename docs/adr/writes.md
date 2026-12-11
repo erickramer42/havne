@@ -295,6 +295,6 @@ answered right after `51 01` may come before the restart and returns nothing bes
 ceiling is "restart not seen", the modules beside fall back at S3 and the codes read after still judge the car. A
 module beside silent or answering `21`, a caused clear and a codes read answering `21` are asked again. A seed
 answered `7F 27 37` waits the module's delay once whatever `retry_ms` says, counted as one attempt as before. During a
-run an ELM327 sends `AT AT0` (a talk has no count digit: a longer `AT ST` would lapse a key's window). The simulated
-ECU is silent 150 ms after `11 01`. To prove on a car (dump 4): answer times, the kernel's start and the restart's
-silence.
+run an ELM327 sends `AT AT0` and `AT ST` 100 ms (`AT ST` follows every talk's reply; longer lapses a key's window)
+but `FF` for a `23`, then 1.5 times its slowest answer; a read's NO DATA asks again at once at `FF`, a write's waits
+whole. The simulated ECU is silent 150 ms after `11 01`. To prove on a car (dump 4): answer times, the kernel's start.

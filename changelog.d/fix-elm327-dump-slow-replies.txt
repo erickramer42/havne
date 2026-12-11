@@ -1,0 +1,3 @@
+### Fixed
+- An ELM327 dump hears a module that answers a memory read after more than 100 ms: the first read waits the adapter's longest timeout (about 1 s), the reads after it wait half again the slowest answer seen.
+- A memory read answered NO DATA on an ELM327 is asked again at once, waiting the longest timeout, instead of after up to 2.5 s of idle.
