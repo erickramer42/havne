@@ -124,12 +124,12 @@ struct session_run {
     uint32_t attempts = 0;
     uint32_t start_checks = 0; /* the start's warnings (CHECK_*) */
     uint32_t recovery_flags = 0; /* the journal's, for the report */
-    bool recover_matched = false;
-    std::string recovery_image;
-    std::string journal_key;
     uint32_t candidate = UINT32_MAX;
     uint32_t candidate_channel = 0;
+    bool recover_matched = false;
     bool unplaced = false;
+    std::string recovery_image;
+    std::string journal_key;
     bool marked = false;    /* an attempt's mark was saved: its word is owed */
     bool write = false;     /* the write class's envelope */
     bool held_awake = false; /* core's keep-awake claim, released at the end */
