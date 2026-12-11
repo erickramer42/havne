@@ -3,6 +3,7 @@
 #include <QElapsedTimer>
 #include <QObject>
 #include <QString>
+#include <QStringList>
 #include <QThreadPool>
 #include <QUrl>
 #include <QVariantList>
@@ -24,6 +25,9 @@ class OperationFlow : public QObject
     Q_PROPERTY(bool running READ running NOTIFY stateChanged)
     Q_PROPERTY(bool writing READ writing NOTIFY stateChanged)
     Q_PROPERTY(QVariantList held READ held NOTIFY heldChanged)
+    Q_PROPERTY(QVariantList candidates READ candidates NOTIFY candidatesChanged)
+    Q_PROPERTY(QString vinSalt READ vinSalt WRITE setVinSalt NOTIFY
+                   candidatesChanged)
     Q_PROPERTY(QVariantList copies READ copies NOTIFY copiesChanged)
 
 public:
@@ -52,6 +56,9 @@ public:
     bool running() const { return m_running || m_starting; }
     bool writing() const;
     QVariantList held() const { return m_held; }
+    QVariantList candidates() const { return m_candidates; }
+    QString vinSalt() const { return m_salt; }
+    void setVinSalt(const QString& salt);
     QVariantList copies() const { return m_copies; }
 
     Q_INVOKABLE QVariantList confirmFor(int index, const QString& kind) const;
@@ -66,11 +73,16 @@ public:
 
     Qt::HANDLE startThreadForTesting() const { return m_startThread.load(); }
     uint32_t startFlagsForTesting() const { return m_startFlags.load(); }
+    int startCandidateForTesting() const
+    {
+        return m_startCandidate.load();
+    }
 
 signals:
     void plansChanged();
     void stateChanged();
     void heldChanged();
+    void candidatesChanged();
     void copiesChanged();
     void started(bool ok, const QString& words);
     void ended(const QString& end, const QString& words);
@@ -83,6 +95,7 @@ private:
                   const QVariantMap& r);
     void readPlans();
     void readHeld();
+    void readCandidates();
     void logCodes();
     void finish();
     void log(const QString& line);
@@ -101,6 +114,8 @@ private:
     QVariantList m_plans;
     QVariantMap m_state;
     QVariantList m_held;
+    QVariantList m_candidates;
+    QString m_salt;
     QVariantList m_copies;
     ecuio_operation_state_t m_last{};
     QString m_plan;
@@ -111,6 +126,7 @@ private:
     bool m_cancelAsked = false;
     std::atomic<Qt::HANDLE> m_startThread{nullptr};
     std::atomic<uint32_t> m_startFlags{0};
+    std::atomic<int> m_startCandidate{-1};
     // One job at a time: a listing holds each copy open, which fails a remove
     QThreadPool m_copyPool;
 };

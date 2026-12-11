@@ -1548,6 +1548,47 @@
    "objectName": "maximizeChart"
   },
   {
+   "name": "A battery charger of 10 to 12 A is connected and on",
+   "type": "ThemedCheckBox",
+   "file": "RecoveryChecklist.qml",
+   "objectName": "recoverCharger",
+   "id": "charger"
+  },
+  {
+   "name": "Accessories are off: lights, radio, climate control, seat heaters",
+   "type": "ThemedCheckBox",
+   "file": "RecoveryChecklist.qml",
+   "objectName": "recoverAccessories",
+   "id": "accessories"
+  },
+  {
+   "name": "The key is ON and the engine is off",
+   "type": "ThemedCheckBox",
+   "file": "RecoveryChecklist.qml",
+   "objectName": "recoverKeyOn",
+   "id": "keyOn"
+  },
+  {
+   "name": "The adapter's cable is seated firmly at the car and at this device",
+   "type": "ThemedCheckBox",
+   "file": "RecoveryChecklist.qml",
+   "objectName": "recoverCable",
+   "id": "cable"
+  },
+  {
+   "name": "Journal to recover",
+   "type": "ThemedCheckBox",
+   "file": "RecoveryPick.qml",
+   "objectName": "recoverCandidate_*",
+   "id": "row"
+  },
+  {
+   "name": "Export bench flash package…",
+   "type": "ThemedButton",
+   "file": "RecoveryRetry.qml",
+   "objectName": "recoverBenchExport"
+  },
+  {
    "name": "Remove",
    "type": "ThemedButton",
    "file": "RemoveQuestion.qml",

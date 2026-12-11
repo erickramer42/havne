@@ -7,7 +7,9 @@ pragma ComponentBehavior: Bound
 Rectangle {
     id: band
     property var held: JSON.parse(JSON.stringify(Bridge.operation.held))
-    readonly property bool shown: held.length > 0
+    property var candidates: JSON.parse(JSON.stringify(Bridge.operation.candidates))
+    readonly property bool shown: held.length > 0 || candidates.length > 0
+    readonly property string firstEcu: held.length > 0 ? held[0].ecu : candidates.length > 0 ? candidates[0].ecu : ""
     property bool canRecover: true
     signal recoverRequested(string ecu)
 
@@ -26,7 +28,9 @@ Rectangle {
             Layout.fillWidth: true
             Layout.minimumWidth: 0
             wrapMode: Text.Wrap
-            text: band.held.length > 1
+            text: band.held.length === 0
+                  ? qsTr("Unfinished flashes were found, but this car's VIN can't be read: pick the right one to recover?")
+                  : band.held.length > 1
                   ? qsTr("Flashes of %1 modules didn't finish: recover them?").arg(band.held.length)
                   : qsTr("A flash of ECU %1 didn't finish: recover it?").arg(band.held[0]?.ecu ?? "")
             color: Theme.textOnDanger
@@ -37,7 +41,7 @@ Rectangle {
             compact: true
             enabled: band.canRecover
             text: qsTr("Recover…")
-            onClicked: band.recoverRequested(band.held[0].ecu)
+            onClicked: band.recoverRequested(band.firstEcu)
         }
     }
 }

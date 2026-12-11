@@ -9,6 +9,7 @@
 #include "ecuio/profile.h"
 
 #include <QCoreApplication>
+#include <QCryptographicHash>
 #include <QDir>
 #include <QMetaObject>
 #include <QPointer>
@@ -23,6 +24,7 @@
 namespace {
 
 constexpr int kRetryMs = 250;
+constexpr uint32_t kMaxCandidates = 16;
 
 bool planAt(const ecuio_plugin_t* p, uint32_t i, ecuio_plugin_operation_t* o)
 {
@@ -123,11 +125,54 @@ QString recoveryWord(uint32_t state)
                                               : QStringLiteral("needed");
 }
 
+bool picksCandidate(const QVariantMap& ask)
+{
+    return ask.value(QStringLiteral("kind")).toString() ==
+               QLatin1String("recover") &&
+           ask.value(QStringLiteral("candidate"), -1).toInt() >= 0;
+}
+
+QVariantMap candidateRow(const ecuio_recovery_candidate_t& k, uint32_t channel,
+                         uint32_t index, const QString& ecu, const QString& vin,
+                         const QString& salt)
+{
+    const ecuio_module_recovery_t& r = k.recovery;
+    const QString key =
+        vin.isEmpty() || salt.isEmpty()
+            ? QString()
+            : QString::fromLatin1(
+                  QCryptographicHash::hash((salt + vin).toUtf8(),
+                                           QCryptographicHash::Sha256)
+                      .toHex());
+    return {
+        {QStringLiteral("channel"), channel},
+        {QStringLiteral("index"), index},
+        {QStringLiteral("ecu"), ecu},
+        {QStringLiteral("vinKey"), key},
+        {QStringLiteral("vinKnown"), !vin.isEmpty()},
+        {QStringLiteral("utc"), static_cast<qlonglong>(k.utc)},
+        {QStringLiteral("pins"), k.pins},
+        {QStringLiteral("state"), recoveryWord(r.state)},
+        {QStringLiteral("restore"), (r.flags & ECUIO_RECOVERY_RESTORE) != 0},
+        {QStringLiteral("nothingErased"),
+         (r.flags & ECUIO_RECOVERY_NOTHING_ERASED) != 0},
+        {QStringLiteral("sectors"), r.sectors},
+        {QStringLiteral("sectorsWritten"), r.sectors_written},
+        {QStringLiteral("image"),
+         QString::fromUtf8(r.image,
+                           static_cast<int>(strnlen(r.image, sizeof r.image)))},
+        {QStringLiteral("words"),
+         QString::fromUtf8(r.words,
+                           static_cast<int>(strnlen(r.words, sizeof r.words)))},
+    };
+}
+
 uint32_t requestFlags(const QVariantMap& ask, uint32_t flags)
 {
     const QString kind = ask.value(QStringLiteral("kind")).toString();
     if (kind == QLatin1String("recover")) {
-        return flags | ECUIO_OPERATION_RECOVER;
+        return flags | ECUIO_OPERATION_RECOVER |
+               (picksCandidate(ask) ? ECUIO_OPERATION_RECOVER_CANDIDATE : 0u);
     }
     if (kind == QLatin1String("flash") &&
         ask.value(QStringLiteral("ownRestore")).toBool()) {
@@ -149,6 +194,9 @@ ecuio_status_t startOn(ecuio_session_t* s, const QVariantMap& ask,
     r.struct_size = sizeof r;
     r.operation = ask.value(QStringLiteral("index")).toUInt();
     r.flags = flags;
+    r.candidate = picksCandidate(ask)
+                      ? ask.value(QStringLiteral("candidate")).toUInt()
+                      : 0u;
     const QString kind = ask.value(QStringLiteral("kind")).toString();
     const QByteArray image =
         ask.value(QStringLiteral("image")).toString().toUtf8();
@@ -207,9 +255,11 @@ void OperationFlow::end()
     m_plans.clear();
     m_state.clear();
     m_held.clear();
+    m_candidates.clear();
     emit plansChanged();
     emit stateChanged();
     emit heldChanged();
+    emit candidatesChanged();
 }
 
 void OperationFlow::readPlans()
@@ -283,6 +333,40 @@ void OperationFlow::readHeld()
     if (held != m_held) {
         m_held = std::move(held);
         emit heldChanged();
+    }
+    readCandidates();
+}
+
+void OperationFlow::setVinSalt(const QString& salt)
+{
+    if (salt == m_salt) {
+        return;
+    }
+    m_salt = salt;
+    readCandidates();
+}
+
+void OperationFlow::readCandidates()
+{
+    QVariantList rows;
+    for (uint32_t c = 0; m_session != nullptr && c < m_channels; ++c) {
+        ecuio_channel_decl_t d{};
+        (void)ecuio_session_get_module(m_session, c, &d);
+        for (uint32_t i = 0; i < kMaxCandidates; ++i) {
+            ecuio_recovery_candidate_t k{};
+            k.struct_size = sizeof k;
+            if (ecuio_session_get_recovery_candidate(m_session, c, i, &k) !=
+                ECUIO_OK) {
+                break;
+            }
+            const QString vin = QString::fromLatin1(
+                k.vin, static_cast<int>(strnlen(k.vin, sizeof k.vin)));
+            rows.append(candidateRow(k, c, i, hexId(d.rx_id), vin, m_salt));
+        }
+    }
+    if (rows != m_candidates) {
+        m_candidates = std::move(rows);
+        emit candidatesChanged();
     }
 }
 
@@ -384,6 +468,10 @@ void OperationFlow::launch(const QVariantMap& ask, uint32_t session)
             QDir().mkpath(QString::fromUtf8(folder));
             const uint32_t sent = requestFlags(ask, flags);
             m_startFlags.store(sent);
+            m_startCandidate.store(
+                picksCandidate(ask)
+                    ? ask.value(QStringLiteral("candidate")).toInt()
+                    : -1);
             const ecuio_status_t rc = startOn(s, ask, sent, folder);
             return QVariantMap{
                 {QStringLiteral("rc"), static_cast<int>(rc)},
