@@ -6,33 +6,6 @@
 #include "ecuio/vin.h"
 #include "recordingview_internal.h"
 
-#include "recording_frameset.h"
-#include "urlwrite.h"
-
-#include "healthreport.h"
-
-#include <QByteArray>
-#include <QCryptographicHash>
-#include <QDir>
-#include <QFile>
-#include <QFileInfo>
-#include <QMetaObject>
-
-#include <algorithm>
-#include <limits>
-#include <memory>
-#include <new>
-#include <string>
-#include <system_error>
-#include <vector>
-
-#include "ecuio/conditions.h"
-#include "ecuio/core.h"
-#include "ecuio/profile.h"
-
-#include "recording_signals.h" /* cli/: events.log's profile and file lines */
-#include "view_frames.h"       /* cli/: which set decodes the frames */
-
 using namespace recordingview_detail;
 
 namespace {

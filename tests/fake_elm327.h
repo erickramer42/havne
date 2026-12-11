@@ -35,9 +35,11 @@ public:
     static constexpr uint32_t kRecordDepth = 96;
     char recorded[kRecordDepth][24] = {};
     int64_t request_us[kRecordDepth] = {};
+    uint32_t request_st_ms[kRecordDepth] = {};
+    uint8_t request_sid[kRecordDepth] = {};
     uint32_t commands = 0;
     uint32_t requests = 0;
-    static constexpr uint32_t kReadDepth = 16;
+    static constexpr uint32_t kReadDepth = 64;
     int64_t read_us[kReadDepth] = {};
     uint32_t read_st_ms[kReadDepth] = {};
     uint32_t reads = 0;
@@ -657,9 +659,14 @@ private:
         }
         ++reads;
         const bool due = k.read_no_data > 0 && reads > k.read_no_data_at;
-        if (due || k.read_delay_ms > st_ms_) {
+        const bool late = k.read_delay_ms > st_ms_;
+        if (due || late) {
             k.read_no_data -= due ? 1 : 0;
             reply("NO DATA", *at + int64_t{st_ms_} * 1000);
+            if (!due && k.read_answers_past_st) {
+                *at += int64_t{k.read_delay_ms} * 1000;
+                return true;
+            }
             return false;
         }
         *at += int64_t{k.read_delay_ms} * 1000;
@@ -694,6 +701,10 @@ private:
                 return;
             }
             req[i] = static_cast<uint8_t>(v);
+        }
+        if (requests <= kRecordDepth) {
+            request_st_ms[requests - 1] = st_ms_;
+            request_sid[requests - 1] = req[0];
         }
         if (k.silent || (k.silent_on != nullptr &&
                          strncmp(cmd, k.silent_on, strlen(k.silent_on)) == 0)) {

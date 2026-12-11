@@ -10,28 +10,9 @@
 // puts are in recorder.cpp, the attach in recorder_attach.cpp.
 
 #include "recorder.h"
+#include "recorder_includes.h"
 
-#include "condition_eval.h"
-#include "error_detail.h"
-#include "recorder_impl.h"
-#include "recorder_text.h"
-#include "recording_lines.h" /* signal_line */
-#include "recording_keys.h"  /* a set's keys */
-#include "recording_rows.h"  /* kFormat4, the first line */
-#include "session.h"
-#include "sha256.h"
-#include "signal_file_build.h" /* a loaded file's bytes */
-
-#include "ecuio/internal.h"
-#include "ecuio/signals.h"
-#include "status_guard.h"
-
-#include <algorithm>
-#include <atomic>
-#include <cstring>
 #include <memory>
-#include <mutex>
-#include <string>
 #include <vector>
 
 namespace ecuio_rec {

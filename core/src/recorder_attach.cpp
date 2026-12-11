@@ -13,35 +13,17 @@
 // recorder_control.cpp.
 
 #include "recorder.h"
+#include "recorder_includes.h"
 #include "ecuio/recording.h"
 
-#include "condition_eval.h"
 #include "consent_gate.h"
 #include "conversation_bind.h" /* the channels a part talks on */
-#include "error_detail.h"
 #include "folder_files.h"
-#include "recorder_impl.h"
-#include "recorder_text.h"
-#include "recording_lines.h" /* signal_line */
-#include "recording_keys.h"  /* a set's keys */
-#include "recording_rows.h"  /* kFormat4, the first line */
-#include "session.h"
-#include "sha256.h"
-#include "signal_file_build.h" /* a loaded file's bytes */
 
-#include "ecuio/internal.h"
-#include "ecuio/signals.h"
-#include "status_guard.h"
-
-#include <algorithm>
-#include <atomic>
 #include <cerrno>
 #include <chrono>
 #include <cstdio>
-#include <cstring>
 #include <memory>
-#include <mutex>
-#include <string>
 #include <thread>
 #include <vector>
 
