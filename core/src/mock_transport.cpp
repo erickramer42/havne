@@ -14,6 +14,7 @@
 #include "request_setup.h"
 #include "consent_gate.h"
 #include "sim_session.h"
+#include "status_guard.h"
 
 #include <atomic>
 #include <chrono>
@@ -126,11 +127,13 @@ ecuio_status_t walk_pids(ecuio_mock_transport* t, ecuio_request_engine* probe)
      * its rows need no pool row */
     std::vector<uint32_t> rows;
     ecuio_derived derived;
-    try {
+    const ecuio_status_t sized = ecuio_guard([&] {
         rows.assign(set != nullptr && set->defs != nullptr ? set->count : 0,
                     ECUIO_ROW_NONE);
-    } catch (...) {
-        return ECUIO_ERR_OUT_OF_MEMORY;
+        return ECUIO_OK;
+    });
+    if (sized != ECUIO_OK) {
+        return sized;
     }
     switch (
         ecuio_engine_plan(set, t->rx_ids, t->channels, rows.data(), &derived)) {
@@ -470,12 +473,10 @@ ecuio_status_t mock_start(ecuio_session_t* session, void* impl)
          t->session->active_signal_set != nullptr && c < t->channels; ++c) {
         hold_session(t, c, true);
     }
-    try {
+    return ecuio_guard([&] {
         t->worker = std::thread(mock_worker, t);
         return ECUIO_OK;
-    } catch (...) {
-        return ECUIO_ERR_OUT_OF_MEMORY;
-    }
+    });
 }
 
 void mock_detach(ecuio_session_t* session, void* impl)
@@ -544,7 +545,7 @@ ecuio_status_t ecuio_mock_transport_attach(ecuio_session_t* session,
     }
     ecuio_mock_transport* impl = nullptr;
     std::unique_ptr<ecuio_request_engine> probe; /* attach's alone */
-    try {
+    const ecuio_status_t made = ecuio_guard([&] {
         impl = new ecuio_mock_transport();
         impl->diag.reset(new ecuio_request_engine());
         impl->diagnose = params.diagnose;
@@ -554,9 +555,11 @@ ecuio_status_t ecuio_mock_transport_attach(ecuio_session_t* session,
         }
         impl->session = session;  /* for callback dispatch */
         impl->epoch = host_clock::now();  /* session start */
-    } catch (...) {
+        return ECUIO_OK;
+    });
+    if (made != ECUIO_OK) {
         delete impl;
-        return ECUIO_ERR_OUT_OF_MEMORY;
+        return made;
     }
     std::unique_ptr<ecuio_mock_transport> held(impl);
     session->info.backend = ECUIO_BACKEND_MOCK;

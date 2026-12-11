@@ -30,6 +30,7 @@
 #include "uri_query.h"
 #include "error_detail.h"
 #include "probes.h"
+#include "status_guard.h"
 #include "ecuio/j2534_ptypes.h"   /* ecuio_pt_status_name; plain C, any OS */
 
 #include <algorithm>
@@ -141,11 +142,13 @@ ecuio_status_t ecuio_session_create(
      * and the caller's pointer is set only on success. */
     *out_session = nullptr;
     std::unique_ptr<ecuio_session> s;
-    try {
+    const ecuio_status_t made = ecuio_guard([&] {
         s = std::make_unique<ecuio_session>();
         s->record_link = std::make_shared<ecuio_record_link>();
-    } catch (...) {
-        return ECUIO_ERR_OUT_OF_MEMORY;
+        return ECUIO_OK;
+    });
+    if (made != ECUIO_OK) {
+        return made;
     }
 
     ecuio_uri::choice uri;
@@ -172,13 +175,10 @@ ecuio_status_t ecuio_session_create(
                              "DIDs to read");
             return ECUIO_ERR_BAD_URI;
         }
-        try {
+        const ecuio_status_t built = ecuio_guard([&] {
             s->uds = std::make_unique<ecuio_uds_session>();
-        } catch (...) {
-            return ECUIO_ERR_OUT_OF_MEMORY;
-        }
-        const ecuio_status_t built =
-            ecuio_uds_build(query, s->uds.get());
+            return ecuio_uds_build(query, s->uds.get());
+        });
         if (built != ECUIO_OK) {
             return built;
         }
@@ -196,13 +196,15 @@ ecuio_status_t ecuio_session_create(
 
     /* The decode's buffers (ADR-0024), sized once: the set never
      * changes after this */
-    try {
+    const ecuio_status_t prepared = ecuio_guard([&] {
         s->decoder.prepare(profile_set, true);
         /* Before attach: nothing after it allocates, so no refusal
          * frees a session with a transport attached */
         s->uri = transport_uri;
-    } catch (...) {
-        return ECUIO_ERR_OUT_OF_MEMORY;
+        return ECUIO_OK;
+    });
+    if (prepared != ECUIO_OK) {
+        return prepared;
     }
 
     const ecuio_status_t status =

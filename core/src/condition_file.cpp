@@ -13,6 +13,7 @@
 #include "error_detail.h"
 #include "json.h"
 #include "signal_file_build.h"
+#include "status_guard.h"
 
 #include <cmath>
 #include <cstring>
@@ -569,12 +570,9 @@ ecuio_status_t ecuio_condition_set_load(const char* bytes, size_t length,
                          static_cast<unsigned>(r.line),
                          static_cast<unsigned>(r.column), r.words.c_str());
         return ECUIO_ERR_INVALID_ARGUMENT;
-    } catch (const std::bad_alloc&) {
-        ecuio_detail_set("out of memory");
-        return ECUIO_ERR_OUT_OF_MEMORY;
     } catch (...) {
-        ecuio_detail_set("the file couldn't be read");
-        return ECUIO_ERR_INVALID_ARGUMENT;
+        return ecuio_status_of_throw(ECUIO_ERR_INVALID_ARGUMENT,
+                                     "the file couldn't be read");
     }
 }
 

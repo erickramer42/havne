@@ -36,6 +36,7 @@
 #include "session.h"
 #include "sha256.h"
 #include "signal_file_build.h" /* a loaded file's bytes */
+#include "status_guard.h"
 
 #include "ecuio/internal.h"
 #include "ecuio/signals.h"
@@ -651,7 +652,7 @@ ecuio_status_t ecuio_recorder_take_signals(ecuio_recorder_t* recorder,
         length > ECUIO_SIGNAL_SET_MAX_BYTES) {
         return ECUIO_ERR_INVALID_ARGUMENT;
     }
-    try {
+    const ecuio_status_t taken = ecuio_guard([&] {
         std::string json(bytes != nullptr ? bytes : "", length);
         recorder->signals_sha = ecuio_sha256::hex_of(json.data(), json.size());
         /* One header line for each line of plugin */
@@ -667,9 +668,11 @@ ecuio_status_t ecuio_recorder_take_signals(ecuio_recorder_t* recorder,
         }
         recorder->signals_plugin = std::move(lines);
         recorder->signals_json = std::move(json);
-    } catch (...) {
+        return ECUIO_OK;
+    });
+    if (taken != ECUIO_OK) {
         recorder->signals_sha.clear();
-        return ECUIO_ERR_OUT_OF_MEMORY;
+        return taken;
     }
     recorder->signals_set = set;
     return ECUIO_OK;

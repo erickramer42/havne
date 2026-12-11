@@ -44,6 +44,7 @@ const char* const ecuio_socketcan_query_keys[] = {
 #include "request_setup.h"
 #include "request_probe.h"
 #include "socketcan_netlink.h"
+#include "status_guard.h"
 
 #include <errno.h>
 #include <linux/can.h>
@@ -491,12 +492,10 @@ ecuio_status_t socketcan_start(ecuio_session_t* session, void* impl)
     if (t->worker.joinable()) {
         return ECUIO_OK; /* already running: idempotent */
     }
-    try {
+    return ecuio_guard([&] {
         t->worker = std::thread(socketcan_worker, t);
         return ECUIO_OK;
-    } catch (...) {
-        return ECUIO_ERR_OUT_OF_MEMORY;
-    }
+    });
 }
 
 void socketcan_detach(ecuio_session_t* session, void* impl)
@@ -610,7 +609,7 @@ ecuio_socketcan_transport_attach(ecuio_session_t* session, const char* uri,
     socketcan_link link;
     /* Every allocation from here is inside the try: a bad_alloc becomes
      * OUT_OF_MEMORY, never an exception out of ecuio_session_create */
-    try {
+    const ecuio_status_t made = ecuio_guard([&] {
         bool found = false;
         if (!socketcan_find_link(name, &link, &found)) {
             ecuio_detail_set("couldn't read the network interfaces: %s",
@@ -693,8 +692,10 @@ ecuio_socketcan_transport_attach(ecuio_session_t* session, const char* uri,
             new ecuio_transport_t{&kSocketCanTransportOps, nullptr};
         session->transport->impl = impl.release();
         session->judges_link = true;
-    } catch (...) {
-        return ECUIO_ERR_OUT_OF_MEMORY;
+        return ECUIO_OK;
+    });
+    if (made != ECUIO_OK) {
+        return made;
     }
     session->info.backend = ECUIO_BACKEND_SOCKETCAN;
     session->info.baud = link.is_can() && link.has_bitrate ? link.bitrate : 0;

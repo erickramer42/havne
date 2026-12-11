@@ -27,6 +27,7 @@
 #include "uri_query.h"
 #include "error_detail.h"
 #include "host_clock.h"
+#include "status_guard.h"
 
 #include <atomic>
 #include <chrono>
@@ -194,12 +195,10 @@ ecuio_status_t elm327_start(ecuio_session_t* session, void* impl)
         t->configured = false;
     }
     t->stop_requested.store(false);
-    try {
+    return ecuio_guard([&] {
         t->worker = std::thread(elm327_worker, t);
-    } catch (...) {
-        return ECUIO_ERR_OUT_OF_MEMORY;
-    }
-    return ECUIO_OK;
+        return ECUIO_OK;
+    });
 }
 
 /* Joins the worker, then closes the port. The adapter keeps the setup

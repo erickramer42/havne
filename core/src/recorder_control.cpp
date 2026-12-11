@@ -24,6 +24,7 @@
 
 #include "ecuio/internal.h"
 #include "ecuio/signals.h"
+#include "status_guard.h"
 
 #include <algorithm>
 #include <atomic>
@@ -138,7 +139,7 @@ ecuio_status_t ecuio_recorder_note(ecuio_recorder_t* recorder,
     const uint64_t now = ecuio_record_clock_us();
     const uint64_t host_us =
         now > recorder->zero_us ? now - recorder->zero_us : 0;
-    try {
+    return ecuio_guard([&] {
         std::string line = one_line(utf8_line);
         std::lock_guard<std::mutex> g(recorder->note_m);
         if (recorder->items.size() >= recorder->note_cap) {
@@ -147,10 +148,8 @@ ecuio_status_t ecuio_recorder_note(ecuio_recorder_t* recorder,
         }
         recorder->items.push_back(
             item{item_kind::note, host_us, std::move(line), {}, {}});
-    } catch (...) {
-        return ECUIO_ERR_OUT_OF_MEMORY;
-    }
-    return ECUIO_OK;
+        return ECUIO_OK;
+    });
 }
 
 ecuio_status_t ecuio_recorder_mark(ecuio_recorder_t* recorder,
@@ -168,7 +167,7 @@ ecuio_status_t ecuio_recorder_mark(ecuio_recorder_t* recorder,
     const uint64_t now = ecuio_record_clock_us();
     const uint64_t host_us =
         now > recorder->zero_us ? now - recorder->zero_us : 0;
-    try {
+    return ecuio_guard([&] {
         std::string label = one_line(utf8_label);
         std::lock_guard<std::mutex> g(recorder->note_m);
         if (recorder->items.size() >= recorder->note_cap) {
@@ -177,10 +176,8 @@ ecuio_status_t ecuio_recorder_mark(ecuio_recorder_t* recorder,
         }
         recorder->items.push_back(
             item{item_kind::mark, host_us, std::move(label), {}, {}});
-    } catch (...) {
-        return ECUIO_ERR_OUT_OF_MEMORY;
-    }
-    return ECUIO_OK;
+        return ECUIO_OK;
+    });
 }
 
 ecuio_status_t ecuio_recorder_get_state(const ecuio_recorder_t* recorder,

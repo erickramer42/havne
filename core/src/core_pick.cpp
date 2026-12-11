@@ -12,6 +12,7 @@
 #include "condition_file.h" /* the set's bytes and keys, for a recording */
 #include "sha256.h"
 #include "probes.h"
+#include "status_guard.h"
 #include <algorithm>
 #include <atomic>
 #include <cstdio>
@@ -161,7 +162,7 @@ ecuio_status_t ecuio_session_set_focus_with(ecuio_session_t* session,
     std::vector<uint16_t> ids;
     std::vector<uint8_t> picked;
     std::vector<uint8_t> marks; /* rotation_rows' */
-    try {
+    const ecuio_status_t copied = ecuio_guard([&] {
         /* Each pick once, at its first place: the recording names it once */
         std::vector<uint8_t> seen(count > 0 ? 65536u : 0u, 0);
         for (uint32_t k = 0; k < count; ++k) {
@@ -172,8 +173,10 @@ ecuio_status_t ecuio_session_set_focus_with(ecuio_session_t* session,
         }
         picked.assign(defs, 0);
         marks.assign(count > 0 ? rotation_table(session) : 0, 0);
-    } catch (...) {
-        return ECUIO_ERR_OUT_OF_MEMORY;
+        return ECUIO_OK;
+    });
+    if (copied != ECUIO_OK) {
+        return copied;
     }
     for (uint32_t k = 0; k < count; ++k) {
         bool found = false;

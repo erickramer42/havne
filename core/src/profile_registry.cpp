@@ -8,6 +8,7 @@
 #include "request_engine.h"
 #include "session.h"
 #include "uds_generic.h"
+#include "status_guard.h"
 
 #include <algorithm>
 #include <cstring>
@@ -163,7 +164,7 @@ ecuio_status_t judge(const char* name, const ecuio_signal_set_t* signal_set,
 ecuio_status_t put(const char* name, const ecuio_signal_set_t* set,
                    const ecuio_conversation_part_ref& part)
 {
-    try {
+    return ecuio_guard([&] {
         std::string key(name);
         std::lock_guard<std::mutex> lock(registry_mutex());
         bool added = false;
@@ -194,9 +195,7 @@ ecuio_status_t put(const char* name, const ecuio_signal_set_t* set,
             forget_if_unnamed(was);
         }
         return ECUIO_OK;
-    } catch (...) {
-        return ECUIO_ERR_OUT_OF_MEMORY;
-    }
+    });
 }
 
 } // namespace
@@ -219,7 +218,7 @@ ecuio_status_t ecuio_profile_unregister(const char* name)
     if (is_built_in(name)) {
         return ECUIO_ERR_INVALID_ARGUMENT;
     }
-    try {
+    return ecuio_guard([&] {
         std::lock_guard<std::mutex> lock(registry_mutex());
         Registry& r = registry();
         const auto it = r.find(std::string(name));
@@ -229,9 +228,7 @@ ecuio_status_t ecuio_profile_unregister(const char* name)
             forget_if_unnamed(set);
         }
         return ECUIO_OK;
-    } catch (...) {
-        return ECUIO_ERR_OUT_OF_MEMORY;
-    }
+    });
 }
 
 ecuio_status_t ecuio_profile_lookup(const char* name,
@@ -240,7 +237,7 @@ ecuio_status_t ecuio_profile_lookup(const char* name,
     if (name == nullptr || out_set == nullptr) {
         return ECUIO_ERR_NULL_ARGUMENT;
     }
-    try {
+    return ecuio_guard([&] {
         std::lock_guard<std::mutex> lock(registry_mutex());
         auto it = registry().find(std::string(name));
         if (it == registry().end()) {
@@ -249,9 +246,7 @@ ecuio_status_t ecuio_profile_lookup(const char* name,
         }
         *out_set = it->second;   /* may be NULL: that IS "raw" */
         return ECUIO_OK;
-    } catch (...) {
-        return ECUIO_ERR_OUT_OF_MEMORY;
-    }
+    });
 }
 
 } // extern "C"
@@ -274,7 +269,7 @@ ecuio_status_t ecuio_profile_acquire(const char* name,
     if (name == nullptr || out_set == nullptr) {
         return ECUIO_ERR_NULL_ARGUMENT;
     }
-    try {
+    return ecuio_guard([&] {
         std::lock_guard<std::mutex> lock(registry_mutex());
         auto it = registry().find(std::string(name));
         if (it == registry().end()) {
@@ -285,9 +280,7 @@ ecuio_status_t ecuio_profile_acquire(const char* name,
         }
         *out_set = it->second;
         return ECUIO_OK;
-    } catch (...) {
-        return ECUIO_ERR_OUT_OF_MEMORY;
-    }
+    });
 }
 
 void ecuio_profile_release(const ecuio_signal_set_t* set) noexcept
@@ -315,7 +308,7 @@ ecuio_profile_unregister_unused(const ecuio_signal_set_t* const* sets,
     if (count > 0 && sets == nullptr) {
         return ECUIO_ERR_NULL_ARGUMENT;
     }
-    try {
+    return ecuio_guard([&] {
         std::lock_guard<std::mutex> lock(registry_mutex());
         for (size_t i = 0; i < count; ++i) {
             if (sets[i] != nullptr && uses().count(sets[i]) != 0) {
@@ -329,9 +322,7 @@ ecuio_profile_unregister_unused(const ecuio_signal_set_t* const* sets,
             it = mine ? registry().erase(it) : std::next(it);
         }
         return ECUIO_OK;
-    } catch (...) {
-        return ECUIO_ERR_OUT_OF_MEMORY;
-    }
+    });
 }
 
 extern "C" {

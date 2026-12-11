@@ -31,6 +31,7 @@
 #include "session.h"
 #include "talk_seam.h"
 #include "uri_query.h"
+#include "status_guard.h"
 
 #include <atomic>
 #include <cstdint>
@@ -325,10 +326,12 @@ ecuio_build_requests(ecuio_session_t* session, const ecuio_signal_set_t* set,
                                                                 : set;
     std::vector<uint32_t> rows;
     ecuio_derived derived;
-    try {
+    const ecuio_status_t sized = ecuio_guard([&] {
         rows.assign(defs, ECUIO_ROW_NONE);
-    } catch (...) {
-        return ECUIO_ERR_OUT_OF_MEMORY;
+        return ECUIO_OK;
+    });
+    if (sized != ECUIO_OK) {
+        return sized;
     }
     if (asked != nullptr && asked->count > defs) {
         asked = nullptr; /* the head is the set's own first defs */

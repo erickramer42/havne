@@ -1,0 +1,2 @@
+### Changed
+- A recording whose writer thread cannot start for want of memory now says "out of memory" in `ecuio_last_error_detail()`; every core call maps a thrown `std::bad_alloc` to `ECUIO_ERR_OUT_OF_MEMORY` through one rule, with no status code changed.

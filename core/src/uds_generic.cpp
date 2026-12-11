@@ -8,6 +8,7 @@
 #include "ecuio/signal_sets.h"
 #include "error_detail.h"
 #include "uri_query.h"
+#include "status_guard.h"
 
 #include <cstdio>
 #include <cstring>
@@ -309,7 +310,7 @@ bool ecuio_uds_query_has_did(const ecuio_uri_query& query)
 ecuio_status_t ecuio_uds_build(const ecuio_uri_query& query,
                                ecuio_uds_session* out)
 {
-    try {
+    return ecuio_guard([&] {
         std::vector<item> items;
         bool any = false;
         uint32_t polled = 0;
@@ -409,9 +410,7 @@ ecuio_status_t ecuio_uds_build(const ecuio_uri_query& query,
         out->set.channel_count = static_cast<uint32_t>(out->channels.size());
         out->set.channels = out->channels.data();
         return ECUIO_OK;
-    } catch (...) {
-        return ECUIO_ERR_OUT_OF_MEMORY;
-    }
+    });
 }
 
 const ecuio_signal_set_t* ecuio_uds_generic_template_set()

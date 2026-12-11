@@ -17,6 +17,7 @@
 #include "signal_expr.h"
 #include "signal_file_build.h"
 #include "signal_file_parts.h"
+#include "status_guard.h"
 
 #include <cmath>
 #include <cstdio>
@@ -613,12 +614,9 @@ ecuio_status_t load(const char* bytes, size_t length, size_t max_bytes,
         ecuio_detail_set("line %u, column %u: %s", static_cast<unsigned>(r.line),
                          static_cast<unsigned>(r.column), r.words.c_str());
         return ECUIO_ERR_INVALID_ARGUMENT;
-    } catch (const std::bad_alloc&) {
-        ecuio_detail_set("out of memory");
-        return ECUIO_ERR_OUT_OF_MEMORY;
     } catch (...) {
-        ecuio_detail_set("the file couldn't be read");
-        return ECUIO_ERR_INVALID_ARGUMENT;
+        return ecuio_status_of_throw(ECUIO_ERR_INVALID_ARGUMENT,
+                                     "the file couldn't be read");
     }
 }
 

@@ -19,6 +19,7 @@
 #include "plugin_rules.h"
 #include "profile_hold.h"
 #include "signal_file_build.h"
+#include "status_guard.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -229,12 +230,9 @@ ecuio_status_t ecuio_plugin_load(const char* manifest, size_t length,
         ecuio_detail_set("%s", r.words.c_str());
         return r.out_of_memory ? ECUIO_ERR_OUT_OF_MEMORY
                                : ECUIO_ERR_INVALID_ARGUMENT;
-    } catch (const std::bad_alloc&) {
-        ecuio_detail_set("out of memory");
-        return ECUIO_ERR_OUT_OF_MEMORY;
     } catch (...) {
-        ecuio_detail_set("the plugin couldn't be read");
-        return ECUIO_ERR_INVALID_ARGUMENT;
+        return ecuio_status_of_throw(ECUIO_ERR_INVALID_ARGUMENT,
+                                     "the plugin couldn't be read");
     }
 }
 
@@ -514,12 +512,9 @@ ecuio_status_t ecuio_plugin_values(const ecuio_plugin_t* plugin,
         ecuio_detail_set("%s", r.words.c_str());
         return r.out_of_memory ? ECUIO_ERR_OUT_OF_MEMORY
                                : ECUIO_ERR_INVALID_ARGUMENT;
-    } catch (const std::bad_alloc&) {
-        ecuio_detail_set("out of memory");
-        return ECUIO_ERR_OUT_OF_MEMORY;
     } catch (...) {
-        ecuio_detail_set("the fixture file couldn't be read");
-        return ECUIO_ERR_INVALID_ARGUMENT;
+        return ecuio_status_of_throw(ECUIO_ERR_INVALID_ARGUMENT,
+                                     "the fixture file couldn't be read");
     }
 }
 

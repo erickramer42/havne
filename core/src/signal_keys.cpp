@@ -10,6 +10,7 @@
 #include "bounded_text.h"
 #include "signal_file_build.h" /* a file's keys by def */
 #include "signal_keys.h"
+#include "status_guard.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -101,13 +102,15 @@ ecuio_status_t ecuio_signal_set_keys(const ecuio_signal_set_t* set,
     std::vector<uint32_t> order;
     std::vector<const char*> authors; /* by def, NULL with none */
     std::vector<uint8_t> own;         /* by def: its address is its key */
-    try {
+    const ecuio_status_t sized = ecuio_guard([&] {
         made.resize(n);
         order.resize(n);
         authors.assign(n, nullptr);
         own.assign(n, 0);
-    } catch (...) {
-        return ECUIO_ERR_OUT_OF_MEMORY;
+        return ECUIO_OK;
+    });
+    if (sized != ECUIO_OK) {
+        return sized;
     }
     if (file != nullptr) {
         for (const auto& k : file->keys) {

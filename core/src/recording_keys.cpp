@@ -4,6 +4,7 @@
 // recording_keys.h's calls that aren't inline.
 
 #include "recording_keys.h"
+#include "status_guard.h"
 
 namespace ecuio_recording_keys {
 
@@ -15,10 +16,12 @@ ecuio_status_t set_keys(const ecuio_signal_set_t* set,
     if (set == nullptr || set->defs == nullptr || set->count == 0) {
         return ECUIO_OK;
     }
-    try {
+    const ecuio_status_t sized = ecuio_guard([&] {
         out->resize(set->count);
-    } catch (...) {
-        return ECUIO_ERR_OUT_OF_MEMORY;
+        return ECUIO_OK;
+    });
+    if (sized != ECUIO_OK) {
+        return sized;
     }
     uint32_t count = 0;
     const ecuio_status_t s =

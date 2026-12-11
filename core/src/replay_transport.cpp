@@ -24,6 +24,7 @@
 #include "replay_faults.h"
 #include "session.h"
 #include "uri_query.h"
+#include "status_guard.h"
 
 #include <atomic>
 #include <chrono>
@@ -389,12 +390,10 @@ ecuio_status_t replay_start(ecuio_session_t* session, void* impl)
     if (t->worker.joinable()) {
         return ECUIO_OK; /* already running: idempotent */
     }
-    try {
+    return ecuio_guard([&] {
         t->worker = std::thread(replay_worker, t);
         return ECUIO_OK;
-    } catch (...) {
-        return ECUIO_ERR_OUT_OF_MEMORY;
-    }
+    });
 }
 
 void replay_detach(ecuio_session_t* session, void* impl)
@@ -491,7 +490,7 @@ ecuio_status_t ecuio_replay_transport_attach(ecuio_session_t* session,
      * OUT_OF_MEMORY, never an exception out of ecuio_session_create */
     file_plan plan;
     uint32_t torn = 0;
-    try {
+    const ecuio_status_t made = ecuio_guard([&] {
         std::string path(body, body_len);
         if (!is_absolute(path)) {
             ecuio_detail_set("the recording's path must be absolute, like "
@@ -539,8 +538,10 @@ ecuio_status_t ecuio_replay_transport_attach(ecuio_session_t* session,
         session->transport =
             new ecuio_transport_t{&kReplayTransportOps, nullptr};
         session->transport->impl = impl.release();
-    } catch (...) {
-        return ECUIO_ERR_OUT_OF_MEMORY;
+        return ECUIO_OK;
+    });
+    if (made != ECUIO_OK) {
+        return made;
     }
     session->info.backend = ECUIO_BACKEND_REPLAY;
     session->info.replay_frames = plan.frames > UINT32_MAX

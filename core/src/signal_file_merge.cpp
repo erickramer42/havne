@@ -17,6 +17,7 @@
 #include "signal_file_build.h"
 #include "sha256.h"
 #include "signal_file_merge.h"
+#include "status_guard.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -562,12 +563,9 @@ ecuio_status_t ecuio_signal_file_merge(const ecuio_signal_file_t* const* parts,
     } catch (const ecuio_merge::refusal& r) {
         ecuio_detail_set("%s", r.words.c_str());
         return ECUIO_ERR_INVALID_ARGUMENT;
-    } catch (const std::bad_alloc&) {
-        ecuio_detail_set("out of memory");
-        return ECUIO_ERR_OUT_OF_MEMORY;
     } catch (...) {
-        ecuio_detail_set("the parts couldn't be merged");
-        return ECUIO_ERR_INVALID_ARGUMENT;
+        return ecuio_status_of_throw(ECUIO_ERR_INVALID_ARGUMENT,
+                                     "the parts couldn't be merged");
     }
 }
 
