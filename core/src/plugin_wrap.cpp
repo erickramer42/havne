@@ -18,6 +18,7 @@
 #include "plugin_rules.h"
 #include "sha256.h"
 #include "signal_file_build.h"
+#include "status_guard.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -750,12 +751,9 @@ ecuio_status_t answer(bool missing, char** out, size_t* out_length, Make make,
     } catch (const refusal& r) {
         ecuio_detail_set("%s", r.words.c_str());
         return ECUIO_ERR_INVALID_ARGUMENT;
-    } catch (const std::bad_alloc&) {
-        ecuio_detail_set("out of memory");
-        return ECUIO_ERR_OUT_OF_MEMORY;
     } catch (...) {
-        ecuio_detail_set("the plugin couldn't be written");
-        return ECUIO_ERR_INVALID_ARGUMENT;
+        return ecuio_status_of_throw(ECUIO_ERR_INVALID_ARGUMENT,
+                                     "the plugin couldn't be written");
     }
 }
 

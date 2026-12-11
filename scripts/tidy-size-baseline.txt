@@ -48,7 +48,7 @@ core/src/condition_file.cpp	read_signal_term	85	-
 core/src/core.cpp	ecuio_session_create	199	57
 core/src/core_dispatch.cpp	ecuio_session_dispatch_callbacks	131	57
 core/src/core_pick.cpp	ecuio_session_set_conditions	155	47
-core/src/core_pick.cpp	ecuio_session_set_focus_with	110	-
+core/src/core_pick.cpp	ecuio_session_set_focus_with	98	-
 core/src/csv_guess.h	decide_signals	162	104
 core/src/csv_guess.h	decide_time	95	53
 core/src/csv_guess.h	sample	88	-
@@ -93,11 +93,11 @@ core/src/recording_reader_source.cpp	read_frames	132	64
 core/src/recording_reader_source.cpp	read_signals	125	62
 core/src/recording_rows.h	nearest_double	-	46
 core/src/recording_rows.h	parse_number	100	66
-core/src/replay_transport.cpp	ecuio_replay_transport_attach	131	-
+core/src/replay_transport.cpp	ecuio_replay_transport_attach	86	-
 core/src/replay_transport.cpp	replay_worker	102	59
 core/src/request_engine_ident.h	ecuio_identity_format	-	41
 core/src/request_params.h	ecuio_request_param	91	54
-core/src/request_setup.h	ecuio_build_requests	167	57
+core/src/request_setup.h	ecuio_build_requests	166	55
 core/src/signal_expr.cpp	call	-	43
 core/src/signal_expr.cpp	emit	-	41
 core/src/signal_expr.cpp	factor	104	50
@@ -107,6 +107,5 @@ core/src/signals.cpp	ecuio_decode_signal	89	-
 core/src/signals.cpp	ecuio_validate_signal	122	59
 core/src/sim_pids.h	pid_data	105	-
 core/src/socketcan_link.h	socketcan_send_refusal	85	-
-core/src/uds_generic.cpp	ecuio_uds_build	104	48
 surrogate/surrogate_main.cpp	handle_op_read	171	-
 surrogate/surrogate_main.cpp	wmain	337	122

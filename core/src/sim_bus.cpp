@@ -21,6 +21,7 @@
 #include "error_detail.h"
 #include "socketcan_netlink.h"
 #include "socketcan_wire.h"
+#include "status_guard.h"
 
 #include <chrono>
 #include <cstring>
@@ -548,14 +549,15 @@ ecuio_status_t open_bus(ecuio_sim* s, const char* ifname, uint32_t options)
         }
         return ECUIO_ERR_LOAD_FAILED;
     }
-    try {
+    const ecuio_status_t started = ecuio_guard([&] {
         s->worker = std::thread(run, s);
-    } catch (...) {
+        return ECUIO_OK;
+    });
+    if (started != ECUIO_OK) {
         close(s->fd);
         close(s->stop_fd);
-        return ECUIO_ERR_OUT_OF_MEMORY;
     }
-    return ECUIO_OK;
+    return started;
 }
 
 void close_bus(ecuio_sim* sim)

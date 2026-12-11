@@ -30,6 +30,7 @@
 #include "request_engine.h"
 #include "obdb_import_words.h"
 #include "obdb_importer.h"
+#include "status_guard.h"
 
 #include <algorithm>
 #include <cmath>
@@ -118,12 +119,9 @@ ecuio_status_t ecuio_obdb_import(const char* bytes, size_t length,
                              static_cast<unsigned>(n.column), n.words.c_str());
         }
         return ECUIO_ERR_INVALID_ARGUMENT;
-    } catch (const std::bad_alloc&) {
-        ecuio_detail_set("out of memory");
-        return ECUIO_ERR_OUT_OF_MEMORY;
     } catch (...) {
-        ecuio_detail_set("the set couldn't be read");
-        return ECUIO_ERR_INVALID_ARGUMENT;
+        return ecuio_status_of_throw(ECUIO_ERR_INVALID_ARGUMENT,
+                                     "the set couldn't be read");
     }
 }
 

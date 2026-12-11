@@ -31,6 +31,7 @@
 
 #include "ecuio/internal.h"
 #include "ecuio/signals.h"
+#include "status_guard.h"
 
 #include <algorithm>
 #include <atomic>
@@ -299,7 +300,7 @@ void header_signals(const ecuio_signal_set_t* set,
 ecuio_status_t attach_prepare(ecuio_session_t* session,
                               const ecuio_recorder_t* recorder, attach_build& b)
 {
-    try {
+    return ecuio_guard([&] {
         const ecuio_signal_set_t* set = session->active_signal_set;
         b.rx_ids = session->module_rx; /* fixed since create */
         b.header = std::string(ecuio_recording_rows::kFormat4) + "\n";
@@ -324,10 +325,8 @@ ecuio_status_t attach_prepare(ecuio_session_t* session,
         header_focus_link(session, recorder, b);
         header_sessions(session, b);
         header_signals(set, keys, recorder, b);
-    } catch (...) {
-        return ECUIO_ERR_OUT_OF_MEMORY;
-    }
-    return ECUIO_OK;
+        return ECUIO_OK;
+    });
 }
 
 /* An armed recorder that nothing could open a window for is refused, so
@@ -512,7 +511,7 @@ void queue_caller_lines(const ecuio_record_options_t* options,
 ecuio_status_t open_and_start(const ecuio_record_options_t* options,
                               ecuio_recorder& r, std::string& made)
 {
-    try {
+    const ecuio_status_t opened = ecuio_guard([&] {
         std::string root = options->root_utf8;
         while (root.size() > 1 && (root.back() == '/' || root.back() == '\\')) {
             root.pop_back();
@@ -528,18 +527,16 @@ ecuio_status_t open_and_start(const ecuio_record_options_t* options,
             return st;
         }
         queue_caller_lines(options, r);
-    } catch (...) {
-        return ECUIO_ERR_OUT_OF_MEMORY;
+        return ECUIO_OK;
+    });
+    if (opened != ECUIO_OK) {
+        return opened;
     }
-    try {
-        r.writer = std::thread([rec = &r] { rec->run(); });
-    } catch (const std::bad_alloc&) {
-        return ECUIO_ERR_OUT_OF_MEMORY;
-    } catch (...) {
-        ecuio_detail_set("can't start the recording's writer");
-        return ECUIO_ERR_RECORDING_FAILED;
-    }
-    return ECUIO_OK;
+    return ecuio_guard(ECUIO_ERR_RECORDING_FAILED,
+                       "can't start the recording's writer", [&] {
+                           r.writer = std::thread([rec = &r] { rec->run(); });
+                           return ECUIO_OK;
+                       });
 }
 
 /* What a refused open made in the recording's folder, once the recorder
@@ -582,15 +579,17 @@ ecuio_status_t ecuio_recorder_open(const ecuio_record_options_t* options,
     }
 
     std::unique_ptr<ecuio_recorder> r;
-    try {
+    const ecuio_status_t sized = ecuio_guard([&] {
         r = std::make_unique<ecuio_recorder>();
         r->cap =
             options->ring_bytes != 0 ? options->ring_bytes : kDefaultRingBytes;
         r->ring.reset(new uint8_t[r->cap]);
         r->note_cap =
             options->note_lines != 0 ? options->note_lines : kDefaultNoteLines;
-    } catch (...) {
-        return ECUIO_ERR_OUT_OF_MEMORY;
+        return ECUIO_OK;
+    });
+    if (sized != ECUIO_OK) {
+        return sized;
     }
 
     /* A failure from here frees the recorder, its files closed, and takes
@@ -622,7 +621,7 @@ ecuio_status_t ecuio_recorder_signal_file(ecuio_recorder_t* recorder,
     /* A merged set names each part that is a plugin's variant, in merge
      * order (ADR-0065); a variant's file names its own */
     std::string plugins;
-    try {
+    const ecuio_status_t named = ecuio_guard([&] {
         plugins = file->plugin;
         for (const ecuio_signal_file::part& p : file->parts) {
             if (p.has_plugin) {
@@ -630,8 +629,10 @@ ecuio_status_t ecuio_recorder_signal_file(ecuio_recorder_t* recorder,
                            p.plugin_version + "," + p.plugin_variant;
             }
         }
-    } catch (...) {
-        return ECUIO_ERR_OUT_OF_MEMORY;
+        return ECUIO_OK;
+    });
+    if (named != ECUIO_OK) {
+        return named;
     }
     const std::string& bytes = ecuio_sf::bytes_of(*file);
     s = ecuio_recorder_take_signals(recorder, &file->set, bytes.data(),
@@ -684,10 +685,12 @@ ecuio_status_t ecuio_session_record(ecuio_session_t* session,
         if (const auto hook = g_before_record_attach.load()) {
             hook(g_before_record_attach_user.load());
         }
-        try {
+        const ecuio_status_t committed = ecuio_guard([&] {
             attach_commit(recorder, b, conditions, generation, link);
-        } catch (...) {
-            return ECUIO_ERR_OUT_OF_MEMORY;
+            return ECUIO_OK;
+        });
+        if (committed != ECUIO_OK) {
+            return committed;
         }
         link->zero_us.store(b.zero_us, std::memory_order_relaxed);
         link->active.store(recorder, std::memory_order_release);

@@ -24,6 +24,7 @@
 #include "replay_faults.h"
 #include "session.h"
 #include "uri_query.h"
+#include "status_guard.h"
 
 #include <atomic>
 #include <chrono>
@@ -389,12 +390,10 @@ ecuio_status_t replay_start(ecuio_session_t* session, void* impl)
     if (t->worker.joinable()) {
         return ECUIO_OK; /* already running: idempotent */
     }
-    try {
+    return ecuio_guard([&] {
         t->worker = std::thread(replay_worker, t);
         return ECUIO_OK;
-    } catch (...) {
-        return ECUIO_ERR_OUT_OF_MEMORY;
-    }
+    });
 }
 
 void replay_detach(ecuio_session_t* session, void* impl)
@@ -416,6 +415,63 @@ void replay_detach(ecuio_session_t* session, void* impl)
 }
 
 const ecuio_transport_ops_t kReplayTransportOps = {replay_start, replay_detach};
+
+ecuio_status_t load_recording(ecuio_session_t* session, const char* body,
+                              size_t body_len, uint32_t speed, bool loop,
+                              const replay_faults& faults,
+                              const ecuio_stretch::stretch& stretch,
+                              file_plan* plan, uint32_t* torn)
+{
+    return ecuio_guard([&] {
+        std::string path(body, body_len);
+        if (!is_absolute(path)) {
+            ecuio_detail_set("the recording's path must be absolute, like "
+#ifdef _WIN32
+                             "C:\\path\\to\\recording"
+#else
+                             "/path/to/recording"
+#endif
+            );
+            return ECUIO_ERR_BAD_URI;
+        }
+        to_file(path);
+
+        std::unique_ptr<ecuio_replay_transport> impl(
+            new ecuio_replay_transport());
+        if (!impl->path.set(path)) {
+            ecuio_detail_set("couldn't open the recording's frames.csv");
+            return ECUIO_ERR_LOAD_FAILED;
+        }
+        impl->line.resize(kLineMax + 2);
+        impl->frame.reset(new ecuio_frame_t());
+        const ecuio_status_t checked = check_file(
+            impl->path, impl->line, impl->frame.get(), stretch, plan, torn);
+        if (checked != ECUIO_OK) {
+            return checked;
+        }
+        impl->skip = plan->skip;
+        impl->rows = plan->rows;
+        // trap: a pass with no span never waits, so the worker would spin
+        if (loop && plan->span_us == 0) {
+            ecuio_detail_set(stretch.given()
+                                 ? "?loop=1 needs a stretch that spans time; "
+                                   "this one's frames all share one time"
+                                 : "?loop=1 needs a recording that spans "
+                                   "time; this one's frames all share one "
+                                   "time");
+            return ECUIO_ERR_BAD_URI;
+        }
+        session->source_frame_flags = source_frame_flags(path);
+        impl->session = session;
+        impl->speed_milli = speed;
+        impl->loop = loop;
+        impl->faults = faults;
+        session->transport =
+            new ecuio_transport_t{&kReplayTransportOps, nullptr};
+        session->transport->impl = impl.release();
+        return ECUIO_OK;
+    });
+}
 
 } // namespace
 
@@ -491,56 +547,10 @@ ecuio_status_t ecuio_replay_transport_attach(ecuio_session_t* session,
      * OUT_OF_MEMORY, never an exception out of ecuio_session_create */
     file_plan plan;
     uint32_t torn = 0;
-    try {
-        std::string path(body, body_len);
-        if (!is_absolute(path)) {
-            ecuio_detail_set("the recording's path must be absolute, like "
-#ifdef _WIN32
-                             "C:\\path\\to\\recording"
-#else
-                             "/path/to/recording"
-#endif
-            );
-            return ECUIO_ERR_BAD_URI;
-        }
-        to_file(path);
-
-        std::unique_ptr<ecuio_replay_transport> impl(
-            new ecuio_replay_transport());
-        if (!impl->path.set(path)) {
-            ecuio_detail_set("couldn't open the recording's frames.csv");
-            return ECUIO_ERR_LOAD_FAILED;
-        }
-        impl->line.resize(kLineMax + 2);
-        impl->frame.reset(new ecuio_frame_t());
-        const ecuio_status_t checked = check_file(
-            impl->path, impl->line, impl->frame.get(), stretch, &plan, &torn);
-        if (checked != ECUIO_OK) {
-            return checked;
-        }
-        impl->skip = plan.skip;
-        impl->rows = plan.rows;
-        /* A pass with no span would never wait: the worker would spin,
-         * sending the same instant again and again */
-        if (loop && plan.span_us == 0) {
-            ecuio_detail_set(stretch.given()
-                                 ? "?loop=1 needs a stretch that spans time; "
-                                   "this one's frames all share one time"
-                                 : "?loop=1 needs a recording that spans "
-                                   "time; this one's frames all share one "
-                                   "time");
-            return ECUIO_ERR_BAD_URI;
-        }
-        session->source_frame_flags = source_frame_flags(path);
-        impl->session = session;
-        impl->speed_milli = speed;
-        impl->loop = loop;
-        impl->faults = faults;
-        session->transport =
-            new ecuio_transport_t{&kReplayTransportOps, nullptr};
-        session->transport->impl = impl.release();
-    } catch (...) {
-        return ECUIO_ERR_OUT_OF_MEMORY;
+    const ecuio_status_t made = load_recording(
+        session, body, body_len, speed, loop, faults, stretch, &plan, &torn);
+    if (made != ECUIO_OK) {
+        return made;
     }
     session->info.backend = ECUIO_BACKEND_REPLAY;
     session->info.replay_frames = plan.frames > UINT32_MAX

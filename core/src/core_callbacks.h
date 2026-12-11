@@ -6,6 +6,7 @@
 #define ECUIO_CORE_CALLBACKS_H
 
 #include "ecuio/core.h"
+#include "status_guard.h"
 #include <algorithm>
 #include <cstring>
 #include <vector>
@@ -65,12 +66,10 @@ namespace {
                 return ECUIO_OK;
             }
         }
-        try {
+        return ecuio_guard([&] {
             list.emplace_back(callback, user_data);
             return ECUIO_OK;
-        } catch (...) {
-            return ECUIO_ERR_OUT_OF_MEMORY;
-        }
+        });
     }
 
     /* Removes (callback, user_data) from list, if there; the caller

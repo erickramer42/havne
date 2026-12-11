@@ -57,6 +57,7 @@ extern "C" const char* const ecuio_j2534_query_keys[] = {
                                       TX_ISO15765_FRAME_PAD */
 #include "win_utf8.h"              /* ecuio_is_absolute_path */
 #include "precise_wait.h"          /* the wait after an empty read */
+#include "status_guard.h"
 
 namespace {
 using namespace ecuio_j2534;
@@ -276,15 +277,16 @@ ecuio_status_t j2534_start(ecuio_session_t* session, void* impl)
     }
 
     t->stop_requested.store(false);
-    try {
+    const ecuio_status_t started = ecuio_guard([&] {
         t->worker = std::thread(j2534_worker, t);
-    } catch (...) {
+        return ECUIO_OK;
+    });
+    if (started != ECUIO_OK) {
         for (uint32_t c = 0; c < t->chan_count; ++c) {
             j2534_filter_close(t, c);
         }
-        return ECUIO_ERR_OUT_OF_MEMORY;
     }
-    return ECUIO_OK;
+    return started;
 }
 
 /* detach(session, impl): void per internal.h, called exactly once from

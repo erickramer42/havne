@@ -17,6 +17,7 @@
 #include "error_detail.h"
 #include "j2534_surrogate_client.h" /* sur_log */
 #include "win_utf8.h"
+#include "status_guard.h"
 
 #include <algorithm>
 #include <new>
@@ -220,7 +221,7 @@ ecuio_status_t ecuio_j2534_discover_devices(ecuio_j2534_device_t** devices_out,
     *devices_out = nullptr;
     *device_count = 0;
 
-    try {
+    return ecuio_guard([&] {
         std::vector<ecuio_j2534_device_t> devices;
         /* Room for every device the sweeps list (enumerate_view stops at the
          * cap), so no push_back allocates while a registry key is open */
@@ -262,9 +263,7 @@ ecuio_status_t ecuio_j2534_discover_devices(ecuio_j2534_device_t** devices_out,
         *devices_out = copy;
         *device_count = static_cast<uint32_t>(unique.size());
         return ECUIO_OK;
-    } catch (...) {
-        return ECUIO_ERR_OUT_OF_MEMORY;
-    }
+    });
 }
 
 void ecuio_j2534_free_devices(ecuio_j2534_device_t* devices)

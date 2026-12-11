@@ -14,6 +14,7 @@
 #include "conversation_bind.h"
 #include "request_engine.h"
 #include "session.h"
+#include "status_guard.h"
 
 #include <atomic>
 #include <cstdint>
@@ -38,15 +39,17 @@ inline ecuio_status_t ecuio_session_set_modules(ecuio_session_t* session,
     std::vector<ecuio_channel_identity_t> identity;
     std::vector<ecuio_channel_diagnostics_t> diagnostics;
     std::vector<ecuio_module_codes_t> codes;
-    try {
+    const ecuio_status_t sized = ecuio_guard([&] {
         rx.assign(rx_ids, rx_ids + count);
         tx.assign(tx_ids, tx_ids + count);
         support.assign(count, ecuio_channel_support_t{});
         identity.assign(count, ecuio_channel_identity_t{});
         diagnostics.assign(count, ecuio_channel_diagnostics_t{});
         codes.assign(count, ecuio_module_codes_t{});
-    } catch (...) {
-        return ECUIO_ERR_OUT_OF_MEMORY;
+        return ECUIO_OK;
+    });
+    if (sized != ECUIO_OK) {
+        return sized;
     }
     std::lock_guard<std::mutex> lock(session->support_mutex);
     session->module_rx.swap(rx);

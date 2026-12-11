@@ -31,6 +31,7 @@
 #include "session.h"
 #include "talk_seam.h"
 #include "uri_query.h"
+#include "status_guard.h"
 
 #include <atomic>
 #include <cstdint>
@@ -308,6 +309,15 @@ inline bool ecuio_declare_sessions(ecuio_request_engine* e,
     return any;
 }
 
+inline ecuio_status_t ecuio_assign_rows(std::vector<uint32_t>& rows,
+                                        size_t defs)
+{
+    return ecuio_guard([&] {
+        rows.assign(defs, ECUIO_ROW_NONE);
+        return ECUIO_OK;
+    });
+}
+
 inline ecuio_status_t
 ecuio_build_requests(ecuio_session_t* session, const ecuio_signal_set_t* set,
                      const request_params& params, const uint32_t* rx_ids,
@@ -325,10 +335,9 @@ ecuio_build_requests(ecuio_session_t* session, const ecuio_signal_set_t* set,
                                                                 : set;
     std::vector<uint32_t> rows;
     ecuio_derived derived;
-    try {
-        rows.assign(defs, ECUIO_ROW_NONE);
-    } catch (...) {
-        return ECUIO_ERR_OUT_OF_MEMORY;
+    const ecuio_status_t sized = ecuio_assign_rows(rows, defs);
+    if (sized != ECUIO_OK) {
+        return sized;
     }
     if (asked != nullptr && asked->count > defs) {
         asked = nullptr; /* the head is the set's own first defs */

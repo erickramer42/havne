@@ -5,6 +5,7 @@
 #include "elm327_port.h" /* ELM327_PORT_NAME_MAX */
 
 #include "ecuio/stream.h"
+#include "status_guard.h"
 
 #include <chrono>
 #include <condition_variable>
@@ -267,10 +268,12 @@ ecuio_stream_register(const char* name, const ecuio_stream_callbacks_t* cb,
     if (find(r, name) != nullptr) {
         return ECUIO_ERR_INVALID_ARGUMENT;
     }
-    try {
+    const ecuio_status_t listed = ecuio_guard([&] {
         r.streams.push_back(s.get());
-    } catch (...) {
-        return ECUIO_ERR_OUT_OF_MEMORY;
+        return ECUIO_OK;
+    });
+    if (listed != ECUIO_OK) {
+        return listed;
     }
     *out = s.release();
     return ECUIO_OK;
