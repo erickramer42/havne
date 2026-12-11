@@ -17,6 +17,7 @@
 #include "frames_csv.h"
 #include "scrub.h"
 #include "sha256.h"
+#include "signal_file_build.h"
 #include "store_file.h"
 
 #include <algorithm>
@@ -35,7 +36,6 @@
 #endif
 
 using ecuio_dump_file::kHeaderBytes;
-using ecuio_dump_handle::copy_text;
 using ecuio_dump_handle::drop;
 using ecuio_dump_handle::flush_folder_of;
 using ecuio_dump_handle::hash_file;
@@ -43,6 +43,7 @@ using ecuio_dump_handle::kDamagedWords;
 using ecuio_dump_handle::kPiece;
 using ecuio_dump_handle::open_at;
 using ecuio_dump_handle::sums;
+using ecuio_sf::copy_text;
 
 namespace files = ecuio_files;
 

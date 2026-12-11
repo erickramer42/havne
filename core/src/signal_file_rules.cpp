@@ -39,6 +39,15 @@ std::string q(std::string_view text)
     return ecuio_json::quoted(text);
 }
 
+const Value& needed(const Value& obj, const char* key, std::string_view why)
+{
+    const Value* v = obj.find(key);
+    if (v == nullptr) {
+        refuse(obj, std::string(why));
+    }
+    return *v;
+}
+
 const char* type_words(Type t)
 {
     switch (t) {

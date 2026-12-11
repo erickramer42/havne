@@ -41,6 +41,7 @@ using ecuio_plugin_rules::older;
 using ecuio_plugin_rules::parse_version;
 using ecuio_plugin_rules::wmi_ok;
 using ecuio_sf::expect;
+using ecuio_sf::needed;
 using ecuio_sf::only_keys;
 using ecuio_sf::q;
 using ecuio_sf::refuse;

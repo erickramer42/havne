@@ -52,9 +52,6 @@ struct sums {
     uint8_t file[32] = {};
 };
 
-/* s into dst, cut to cap - 1 bytes, with its NUL */
-void copy_text(char* dst, size_t cap, const std::string& s);
-
 /* The file at path as a handle in *out, with no detail set: LOAD_FAILED
  * with *why, or OUT_OF_MEMORY. *file_bytes, when given, is the file's
  * size wherever it could be opened. */

@@ -6,6 +6,7 @@
 
 #include "folder_files.h"
 #include "json.h"
+#include "json_build.h"
 #include "plugin_loader.h"
 #include "sha256.h"
 #include "signal_file_build.h"
@@ -21,10 +22,14 @@ namespace ecuio_consent {
 
 namespace {
 
-using ecuio_json::Member;
+using ecuio_json::add;
+using ecuio_json::empty_of;
+using ecuio_json::text_value;
 using ecuio_json::Type;
 using ecuio_json::Value;
+using ecuio_json::whole_value;
 using ecuio_sf::expect;
+using ecuio_sf::needed;
 using ecuio_sf::only_keys;
 using ecuio_sf::refuse;
 using ecuio_sf::text_of;
@@ -48,15 +53,6 @@ constexpr size_t kRecordTextMax =
     ECUIO_PLUGIN_ID_MAX + 15 + 64 + 64 + 2 * ECUIO_PLUGIN_PUBLISHER_NAME_MAX;
 static_assert(kStoreMaxEntries * kRecordTextMax + 128 <= kStoreMaxBytes,
               "the longest records fit the file's bound");
-
-const Value& needed(const Value& obj, const char* key, std::string_view why)
-{
-    const Value* v = obj.find(key);
-    if (v == nullptr) {
-        refuse(obj, std::string(why));
-    }
-    return *v;
-}
 
 /* 64 lower-case hex digits into out */
 void digest_of(const Value& v, const char* what, uint8_t out[32])
@@ -179,33 +175,6 @@ void read_root(const Value& root, std::vector<record>& list)
     }
 }
 
-Value number(int64_t n)
-{
-    Value v;
-    v.type = Type::number;
-    v.integer = true;
-    v.in_int64 = true;
-    v.whole = n;
-    v.number = static_cast<double>(n);
-    return v;
-}
-
-Value string_of(std::string t)
-{
-    Value v;
-    v.type = Type::string;
-    v.text = std::move(t);
-    return v;
-}
-
-Member member(const char* key, Value v)
-{
-    Member m;
-    m.key = key;
-    m.value = std::move(v);
-    return m;
-}
-
 bool same(const record& a, const record& b)
 {
     return std::memcmp(a.fingerprint, b.fingerprint, 32) == 0;
@@ -326,8 +295,8 @@ store_io load_bytes(std::string bytes, store* out, std::string* why)
 void text_members(const record& r, Value& entry)
 {
     if (r.text_version != 0) {
-        entry.members.push_back(member("text_version", number(r.text_version)));
-        entry.members.push_back(member("set", number(r.set)));
+        add(entry, "text_version", whole_value(r.text_version));
+        add(entry, "set", whole_value(r.set));
     }
 }
 
@@ -377,35 +346,30 @@ store_io store_read(const char* bytes, size_t size, std::vector<record>* out,
 
 std::string store_text(const std::vector<record>& records)
 {
-    Value list;
-    list.type = Type::array;
+    Value list = empty_of(Type::array);
     for (const record& r : records) {
-        Value entry;
-        entry.type = Type::object;
+        Value entry = empty_of(Type::object);
         if (r.file) {
-            entry.members.push_back(member("file", string_of(r.name)));
-            entry.members.push_back(member(
-                "fingerprint", string_of(ecuio_sha256::hex(r.fingerprint))));
-            entry.members.push_back(member("given_utc", number(r.given_utc)));
+            add(entry, "file", text_value(r.name));
+            add(entry, "fingerprint",
+                text_value(ecuio_sha256::hex(r.fingerprint)));
+            add(entry, "given_utc", whole_value(r.given_utc));
             text_members(r, entry);
             list.items.push_back(std::move(entry));
             continue;
         }
-        entry.members.push_back(member("id", string_of(r.id)));
-        entry.members.push_back(member("version", string_of(r.version)));
-        entry.members.push_back(
-            member("fingerprint", string_of(ecuio_sha256::hex(r.fingerprint))));
-        entry.members.push_back(
-            member("terms", string_of(ecuio_sha256::hex(r.terms_sha256))));
-        entry.members.push_back(member("publisher", string_of(r.publisher)));
-        entry.members.push_back(member("given_utc", number(r.given_utc)));
+        add(entry, "id", text_value(r.id));
+        add(entry, "version", text_value(r.version));
+        add(entry, "fingerprint", text_value(ecuio_sha256::hex(r.fingerprint)));
+        add(entry, "terms", text_value(ecuio_sha256::hex(r.terms_sha256)));
+        add(entry, "publisher", text_value(r.publisher));
+        add(entry, "given_utc", whole_value(r.given_utc));
         text_members(r, entry);
         list.items.push_back(std::move(entry));
     }
-    Value root;
-    root.type = Type::object;
-    root.members.push_back(member(kFormatKey, number(kStoreFormat)));
-    root.members.push_back(member("entries", std::move(list)));
+    Value root = empty_of(Type::object);
+    add(root, kFormatKey, whole_value(kStoreFormat));
+    add(root, "entries", std::move(list));
     return ecuio_json::write(root);
 }
 

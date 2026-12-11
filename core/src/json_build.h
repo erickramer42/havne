@@ -28,6 +28,14 @@ inline Value whole_value(int64_t n)
     return v;
 }
 
+inline Value bool_value(bool b)
+{
+    Value v;
+    v.type = Type::boolean;
+    v.boolean = b;
+    return v;
+}
+
 inline Value empty_of(Type t)
 {
     Value v;
