@@ -158,6 +158,9 @@ QVariantMap candidateRow(const ecuio_recovery_candidate_t& k, uint32_t channel,
          (r.flags & ECUIO_RECOVERY_NOTHING_ERASED) != 0},
         {QStringLiteral("sectors"), r.sectors},
         {QStringLiteral("sectorsWritten"), r.sectors_written},
+        {QStringLiteral("journal"),
+         QString::fromUtf8(k.journal, static_cast<int>(strnlen(
+                                          k.journal, sizeof k.journal)))},
         {QStringLiteral("image"),
          QString::fromUtf8(r.image,
                            static_cast<int>(strnlen(r.image, sizeof r.image)))},
@@ -221,6 +224,7 @@ ecuio_status_t startOn(ecuio_session_t* s, const QVariantMap& ask,
 OperationFlow::OperationFlow(QObject* parent) : QObject(parent)
 {
     m_copyPool.setMaxThreadCount(1);
+    m_journalPool.setMaxThreadCount(1);
 }
 
 QString OperationFlow::folder()
@@ -344,6 +348,7 @@ void OperationFlow::setVinSalt(const QString& salt)
     }
     m_salt = salt;
     readCandidates();
+    refreshJournals();
 }
 
 void OperationFlow::readCandidates()
@@ -598,6 +603,7 @@ void OperationFlow::finish()
                   .arg(m_plan, end, words));
     readHeld();
     refreshCopies();
+    refreshJournals();
     emit stateChanged();
     emit ended(end, words);
 }

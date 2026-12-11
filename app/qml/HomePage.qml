@@ -17,6 +17,9 @@ Rectangle {
     property var profileNames: ({})
     property string tapped: ""
     property bool animated: true
+    property var vehicles: ({})
+    property var journals: JSON.parse(JSON.stringify(Bridge.operation.journals))
+    property var storePlugins: []
     onRecentsChanged: tapped = ""
     onVehicleUriChanged: tapped = ""
 
@@ -25,13 +28,19 @@ Rectangle {
     signal logRequested()
     signal listShown()
     signal dashboardRequested()
+    signal recoverRequested(var journal)
 
     property var connectedAt: null
     Connections {
         target: Bridge
         function onConnectedChanged() { home.connectedAt = Bridge.connected ? new Date() : null }
     }
-    Component.onCompleted: if (Bridge.connected) connectedAt = new Date()
+    Component.onCompleted: {
+        if (Bridge.connected)
+            connectedAt = new Date()
+        Bridge.operation.refreshJournals()
+    }
+    onJournalsChanged: storePlugins = journals.length > 0 ? JSON.parse(JSON.stringify(Bridge.plugins())) : []
 
     function profileKey(uri) {
         const found = /[?&]profile=([^&]+)/.exec(uri)
@@ -282,6 +291,17 @@ Rectangle {
                         color: Theme.textDim
                     }
                 }
+            }
+
+            HomeJournals {
+                objectName: "homeJournals"
+                visible: home.journals.length > 0
+                Layout.fillWidth: true
+                journals: home.journals
+                vehicles: home.vehicles
+                plugins: home.storePlugins
+                connected: Bridge.connected
+                onRecoverRequested: j => home.recoverRequested(j)
             }
 
             ConnectList {

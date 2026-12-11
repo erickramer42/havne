@@ -173,6 +173,53 @@ TestCase {
         tryVerify(() => !card.visible && find(page, "homeConnectList").visible, 5000, "the list again")
     }
 
+    readonly property var journalRow: ({ name: "00000.havnejournal", ecu: "0x7E8", ecuName: "Engine", utc: 1700000000,
+                                         vinKnown: true, vinKey: "ka", fingerprint: "ab", sectors: 8, sectorsWritten: 3,
+                                         nothingErased: false, restore: false, attempts: 0 })
+
+    function journalPage(w, rows) {
+        const page = createPage(w, 800)
+        page.vehicles = { salt: "s", list: [{ id: "a", label: "Bench car", vinKey: "ka" }] }
+        page.journals = rows
+        page.storePlugins = [{ fingerprint: "ab", name: "Engine plugin" }]
+        waitForPolish(find(page, "homeColumn"))
+        return page
+    }
+
+    function test_unfinishedFlashesShowWithNoCarAndEachHasItsRecover() {
+        verify(!Bridge.connected)
+        const none = journalPage(380, [])
+        verify(!find(none, "homeJournals").visible, "no journal, no list")
+        const other = Object.assign({}, journalRow, { name: "1.havnejournal", vinKnown: false, vinKey: "", fingerprint: "zz" })
+        const page = journalPage(380, [journalRow, other])
+        verify(find(page, "homeJournals").visible)
+        compare(find(page, "homeJournalsTitle").text, "Flashes that didn't finish")
+        compare(find(page, "homeJournalCar_0").text, "Bench car")
+        compare(find(page, "homeJournalCar_1").text, "A car whose VIN wasn't recorded")
+        const detail = find(page, "homeJournalDetail_0").text
+        verify(detail.indexOf("Engine plugin") >= 0, detail)
+        verify(detail.indexOf("Engine (ECU 0x7E8)") >= 0, detail)
+        verify(detail.indexOf("3 of 8 sectors written") >= 0, detail)
+        verify(detail.indexOf("2023-11-1") >= 0, detail)
+        verify(find(page, "homeJournalDetail_1").text.indexOf("A plugin that isn't installed") >= 0)
+        verify(find(page, "homeJournalsHint").visible, "no car: connect first")
+        compare(find(page, "homeRecover_0").text, "Recover")
+        compare(find(page, "homeRecover_1").text, "Recover")
+        const spy = createTemporaryObject(spyComponent, testCase, { target: page, signalName: "recoverRequested" })
+        find(page, "homeRecover_1").clicked()
+        compare(spy.count, 1)
+        compare(spy.signalArguments[0][0].name, "1.havnejournal")
+        waitForPolish(find(page, "homeColumn"))
+        compare(pastTheEdge(page, page, []).join("; "), "", "nothing past the page's right edge")
+        page.journals = [journalRow]
+        compare(find(page, "homeJournalsTitle").text, "A flash didn't finish")
+    }
+
+    Component {
+        id: spyComponent
+        SignalSpy {}
+    }
+
     function test_uprightEverythingFitsTheWidth() {
         Theme.developerMode = true
         const page = createPage(380, 800)
