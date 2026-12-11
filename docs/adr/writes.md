@@ -294,7 +294,7 @@ but `FF` for a `23`, then 1.5 times its slowest answer; a read's NO DATA asks ag
 whole. The simulated ECU is silent 150 ms after `11 01`. To prove on a car (dump 4): answer times, the kernel's start.
 
 **Note (2026-12-11):** the part-written hold is dropped: commercial tools never lock a person out over a file on the PC.
-A journal left `writing` holds nothing; once the car's VIN is read, `ecuio_session_get_module_recovery` gives the
-notice. A car finds its own journal (named by its VIN, in the head's `"vin"`), else one of an unread VIN, never another
-car's: car A's unfinished flash never refuses one on car B and is kept for A. A recovery waits (`ECUIO_ERR_TOO_SOON`)
-while the VIN is unread and a car's journal exists; a flash over its car's `writing` journal is refused.
+A `writing` journal holds nothing; it records before the first `34` the VIN, the module's part and hardware numbers and name, the plan's ids and the images' SHA-256.
+A car finds its own journal by the VIN any module reads, else an unread VIN's, never another car's (car A's never refuses a flash on B). With no VIN and another car's
+journal, a recovery waits (`TOO_SOON`) while one may come, then refuses: a bricked engine ECU's journal is picked from `ecuio_session_get_recovery_candidate` with `ECUIO_OPERATION_RECOVER_CANDIDATE`,
+writes only the journal's image or own restore, and ends IDENTITY_UNMATCHED, nothing erased, unless the bootloader answers a pinned id (the plan's boot ids but software ones) and all alike; EcuTek and Cobb likewise pick by hand and write stock only.

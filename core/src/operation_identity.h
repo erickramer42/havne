@@ -30,6 +30,7 @@ struct car_vin {
 
 car_vin car_vin_of(const ecuio_session* s);
 vin_state car_vin_held(const ecuio_session* s, char* out, size_t cap);
+bool vin_may_come(const ecuio_session* s);
 
 /* What a record says the module answers, by the plan's identifier */
 struct ident_expect {
@@ -45,6 +46,14 @@ bool another_car(const module_ids& m, const car_vin& v);
 ident_expect expect_of(const plan& p, const module_ids& m, const car_vin& v);
 
 struct journal_ident;
+struct journal_mark;
+
+ident_expect pins_of(const plan& p, const journal_mark& m);
+uint32_t pin_count(const ident_expect& x);
+
+bool pins_held(const plan& p, const ident_expect& x, const uint8_t* size,
+               const uint8_t (*value)[ECUIO_DUMP_IDENT_MAX], char* why,
+               size_t cap);
 
 bool hardware_listed(const plan& p, bool boot_only, const uint8_t* size,
                      const uint8_t (*value)[ECUIO_DUMP_IDENT_MAX],

@@ -108,6 +108,10 @@ inline void flash_words_of(const session_run& o, uint32_t end, char* out,
 inline void flash_words(const session_run& o, uint32_t end, char* out,
                         size_t cap)
 {
+    if (o.unplaced && end == ECUIO_OPERATION_END_IDENTITY_UNMATCHED) {
+        std::snprintf(out, cap, "%s", o.identity_words);
+        return;
+    }
     if (o.recover && end == ECUIO_OPERATION_END_IDENTITY_UNMATCHED &&
         !o.unlisted) {
         std::snprintf(out, cap, "%s",
@@ -293,6 +297,12 @@ inline void judge_identity(session_run& o)
         return;
     }
     char why[sizeof o.identity_words] = {};
+    if (o.unplaced &&
+        !pins_held(*o.p, o.current_expect, r.ident_size, r.ident_value,
+                   o.identity_words, sizeof o.identity_words)) {
+        stop(r, run_end::identity_unmatched);
+        return;
+    }
     const identity current = judge_read(*o.p, o.current_expect, r.ident_size,
                                         r.ident_value, why, sizeof why);
     if (current == identity::mismatch) {

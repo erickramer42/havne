@@ -28,6 +28,9 @@ struct journal_head {
     std::string fingerprint; /* the plugin's, 64 hex */
     uint32_t rx = 0;
     std::string vin;
+    std::string part;
+    std::string hardware;
+    std::string ecu_name;
     std::vector<std::string> images; /* each step's SHA-256, hex */
     std::vector<sector> sectors;     /* the ones the run writes */
     std::string restore; /* the copy restored, or a raw image's SHA-256 */

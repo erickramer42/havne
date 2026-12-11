@@ -8,6 +8,7 @@
 #include <string>
 
 struct ecuio_session;
+struct ecuio_recovery_slot;
 
 void ecuio_recovery_open(ecuio_session* s) noexcept;
 
@@ -19,6 +20,10 @@ ecuio_module_recovery_t& ecuio_recovery_made(ecuio_session* s, uint32_t channel,
 ecuio_module_recovery_t ecuio_recovery_shown(const ecuio_session* s,
                                              uint32_t channel,
                                              const std::string& car_key);
+
+const ecuio_recovery_slot* ecuio_recovery_candidate(const ecuio_session* s,
+                                                    uint32_t channel,
+                                                    uint32_t index);
 
 /* What the report says of an unfinished journal, under support_mutex;
  * fill leaves the plan's index to its caller */

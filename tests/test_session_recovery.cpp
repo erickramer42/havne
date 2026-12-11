@@ -161,44 +161,9 @@ TEST(SessionRecoveryTest, TheCallsRefuseWhatTheyDontTake)
     EXPECT_STREQ(ecuio_last_error_detail(), "") << "cleared on entry";
 }
 
-ecuio_operation::journal_record
-record_after(const ecuio_sim_flash_faults& faults, const Flash& f = sim_flash(),
-             const char* vin = nullptr)
-{
-    Bench b;
-    arm(b, faults);
-    b.start(flash_made(f));
-    if (vin != nullptr) {
-        identified(b, vin);
-    }
-    EXPECT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
-    const ecuio_operation_state_t v = b.until_ended(20000);
-    EXPECT_EQ(v.end, ECUIO_OPERATION_END_RECOVERY_NEEDED) << v.words;
-    ecuio_operation::journal_record j;
-    std::string why;
-    EXPECT_EQ(ecuio_operation::journal_load(
-                  b.folder.str(), 0x7E8, &j, &why,
-                  ecuio_operation::journal_key(vin != nullptr ? vin : "")),
-              ecuio_operation::journal_found::unfinished)
-        << why;
-    return j;
-}
-
 ecuio_operation::journal_record silent_record(const Flash& f = sim_flash())
 {
     return record_after(silent(), f);
-}
-
-void reconnect(Bench& b, const ecuio_operation::journal_record& j,
-               uint32_t erased, ecuio_sim_flash_faults faults = {},
-               const Flash& f = sim_flash(), const char* store = nullptr)
-{
-    b.journals = true;
-    put_journal(b, j.head, j.mark);
-    faults.boot = true;
-    faults.boot_erased = erased;
-    arm(b, faults);
-    b.start(flash_made(f), ECUIO_ENGINE_PDU_MAX, store);
 }
 
 size_t keys_sent(const Bench& b)

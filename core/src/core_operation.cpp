@@ -134,11 +134,12 @@ ecuio_status_t judge_request(const ecuio_operation_request_t& q, bool restore)
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
                       "the request's struct_size is smaller than the struct");
     }
-    if ((q.flags & ~(ECUIO_OPERATION_MAY_UNLOCK | ECUIO_OPERATION_PARKED |
-                     ECUIO_OPERATION_BATTERY_SUPPORT | ECUIO_OPERATION_RECOVER |
-                     ECUIO_OPERATION_RAW_IMAGE | ECUIO_OPERATION_OWN_RESTORE |
-                     ECUIO_OPERATION_MAY_CLEAR |
-                     ECUIO_OPERATION_MAY_CLEAR_CAUSED)) != 0) {
+    if ((q.flags &
+         ~(ECUIO_OPERATION_MAY_UNLOCK | ECUIO_OPERATION_PARKED |
+           ECUIO_OPERATION_BATTERY_SUPPORT | ECUIO_OPERATION_RECOVER |
+           ECUIO_OPERATION_RAW_IMAGE | ECUIO_OPERATION_OWN_RESTORE |
+           ECUIO_OPERATION_MAY_CLEAR | ECUIO_OPERATION_MAY_CLEAR_CAUSED |
+           ECUIO_OPERATION_RECOVER_CANDIDATE)) != 0) {
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
                       "the request sets a flag this Havne doesn't know");
     }
@@ -147,6 +148,15 @@ ecuio_status_t judge_request(const ecuio_operation_request_t& q, bool restore)
             return refuse(ECUIO_ERR_INVALID_ARGUMENT,
                           "the request's reserved words are zero");
         }
+    }
+    const bool picked = (q.flags & ECUIO_OPERATION_RECOVER_CANDIDATE) != 0;
+    if (picked && (q.flags & ECUIO_OPERATION_RECOVER) == 0) {
+        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
+                      "a candidate journal is picked only for a recovery");
+    }
+    if (!picked && q.candidate != 0) {
+        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
+                      "the request names a candidate with no pick");
     }
     const bool own = (q.flags & ECUIO_OPERATION_OWN_RESTORE) != 0;
     if ((q.flags & ECUIO_OPERATION_RAW_IMAGE) != 0 && !restore && !own) {
@@ -510,6 +520,7 @@ ecuio_status_t open_files(ecuio_session_t* s, session_run& o, const plan& p,
 {
     o.journal.close(false);
     o.recover = false;
+    o.unplaced = false;
     if (p.has_flash && (flags & ECUIO_OPERATION_RECOVER) != 0) {
         return start_recovery(s, o, p, b, folder);
     }
@@ -734,6 +745,10 @@ ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& q,
     session_run* o = run_of(s);
     o->restore = restore;
     o->src = std::move(src);
+    o->candidate = (q.flags & ECUIO_OPERATION_RECOVER_CANDIDATE) != 0
+                       ? q.candidate
+                       : UINT32_MAX;
+    o->candidate_channel = channel;
     std::unique_ptr<dump_sink> sink;
     st = open_run(s, *o, *p, *b, channel, folder, copy, q.flags, open, &sink);
     if (st != ECUIO_OK) {

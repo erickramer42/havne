@@ -47,7 +47,7 @@ CASE_ROW(run_keeps, the_start_refuses_in_words, b)
     refused(ECUIO_ERR_INVALID_ARGUMENT,
             "the request sets a flag this Havne doesn't know");
     q = request();
-    q.reserved[4] = 1;
+    q.reserved[3] = 1;
     refused(ECUIO_ERR_INVALID_ARGUMENT,
             "the request's reserved words are zero");
     q = request(ECUIO_OPERATION_MAY_UNLOCK);

@@ -5,6 +5,7 @@
 #include "sha256.h"
 #include "store_file.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
@@ -102,6 +103,7 @@ std::vector<std::string> journal_keys(const std::string& folder, uint32_t rx)
             keys.push_back(std::move(key));
         }
     }
+    std::sort(keys.begin(), keys.end());
     return keys;
 }
 
@@ -114,6 +116,11 @@ std::string journal_text(const journal_head& h, const journal_mark& m)
     t += ",\n  \"rx\": \"" + hex_of(h.rx, 3) + "\"";
     if (!h.vin.empty()) {
         t += ",\n  \"vin\": " + text(h.vin);
+    }
+    if (!h.part.empty() || !h.hardware.empty() || !h.ecu_name.empty()) {
+        t += ",\n  \"module\": {\"part\": " + text(h.part) +
+             ", \"hardware\": " + text(h.hardware) +
+             ", \"name\": " + text(h.ecu_name) + "}";
     }
     t += ",\n  \"copy\": null";
     if (!h.restore.empty()) {
@@ -361,6 +368,27 @@ bool vin_of(const Value* v, journal_head* h)
     return true;
 }
 
+bool module_of(const Value* v, journal_head* h)
+{
+    if (v == nullptr) {
+        return true;
+    }
+    if (v->type != Type::object || v->members.size() != 3) {
+        return false;
+    }
+    std::string* const fields[] = {&h->part, &h->hardware, &h->ecu_name};
+    const char* const names[] = {"part", "hardware", "name"};
+    for (size_t i = 0; i < 3; ++i) {
+        const Value* f = v->find(names[i]);
+        if (f == nullptr || f->type != Type::string ||
+            f->text.size() >= ECUIO_IDENTITY_TEXT_LEN) {
+            return false;
+        }
+        *fields[i] = f->text;
+    }
+    return true;
+}
+
 bool head_of(const Value& root, uint32_t rx, journal_record* out)
 {
     const Value* operation = root.find("operation");
@@ -389,7 +417,7 @@ bool head_of(const Value& root, uint32_t rx, journal_record* out)
     h.utc = static_cast<int64_t>(utc);
     h.recoveries = static_cast<uint32_t>(n);
     h.path = path != nullptr ? path->text : "";
-    if (!vin_of(root.find("vin"), &h) ||
+    if (!vin_of(root.find("vin"), &h) || !module_of(root.find("module"), &h) ||
         !restore_of(root.find("restore"), &h) ||
         !file_of(root.find("file"), &h) || !own_of(root.find("own"), &h) ||
         !images_of(root.find("images"), &h) ||

@@ -542,6 +542,7 @@ ECUIO_OPERATION_PHASE_VERIFYING = 11
 ECUIO_OPERATION_PHASE_WRITING = 10
 ECUIO_OPERATION_RAW_IMAGE = 16
 ECUIO_OPERATION_RECOVER = 8
+ECUIO_OPERATION_RECOVER_CANDIDATE = 0x100
 ECUIO_PART_PLUGIN = 1
 ECUIO_PLUGIN_BUDGET_MAX = 0xf4240
 ECUIO_PLUGIN_CLOSING_REQUEST_MAX = 4
@@ -1194,6 +1195,9 @@ class ecuio_recording_stretch_t(Structure):
     pass
 
 class ecuio_recording_t(Structure):
+    pass
+
+class ecuio_recovery_candidate_t(Structure):
     pass
 
 class ecuio_replay_faults_t(Structure):
@@ -1903,7 +1907,8 @@ ecuio_operation_request_t._fields_ = [
     ('struct_size', c_uint32),
     ('operation', c_uint32),
     ('flags', c_uint32),
-    ('reserved', (c_uint32 * 5)),
+    ('candidate', c_uint32),
+    ('reserved', (c_uint32 * 4)),
 ]
 ecuio_operation_state_t._fields_ = [
     ('struct_size', c_uint32),
@@ -2250,6 +2255,14 @@ ecuio_recording_stretch_t._fields_ = [
     ('flags', c_uint32),
     ('reserved0', c_uint32),
     ('reserved', (c_uint64 * 2)),
+]
+ecuio_recovery_candidate_t._fields_ = [
+    ('struct_size', c_uint32),
+    ('pins', c_uint32),
+    ('utc', c_int64),
+    ('vin', (c_char * 20)),
+    ('reserved', (c_uint32 * 3)),
+    ('recovery', ecuio_module_recovery_t),
 ]
 ecuio_replay_faults_t._fields_ = [
     ('frames', c_uint64),
@@ -2742,6 +2755,7 @@ FUNCTIONS = {
     'ecuio_session_get_module_recovery': (c_int, [POINTER(ecuio_session_t), c_uint32, POINTER(ecuio_module_recovery_t)]),  # operation.h
     'ecuio_session_get_operation': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_operation_state_t)]),  # operation.h
     'ecuio_session_get_operation_code': (c_int, [POINTER(ecuio_session_t), c_uint32, POINTER(ecuio_operation_code_t)]),  # operation.h
+    'ecuio_session_get_recovery_candidate': (c_int, [POINTER(ecuio_session_t), c_uint32, c_uint32, POINTER(ecuio_recovery_candidate_t)]),  # operation.h
     'ecuio_session_get_replay_faults': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_replay_faults_t)]),  # core.h
     'ecuio_session_get_timing': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_session_timing_t), POINTER(ecuio_request_timing_t), c_uint32, POINTER(c_uint32)]),  # profile.h
     'ecuio_session_get_unasked_signals': (c_int, [POINTER(ecuio_session_t), POINTER(c_uint16), c_uint32, POINTER(c_uint32)]),  # profile.h

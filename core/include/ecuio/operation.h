@@ -67,6 +67,7 @@ extern "C" {
 #define ECUIO_OPERATION_MAY_CLEAR 0x40u
 /* The person confirmed clearing whole each module where the run set a code */
 #define ECUIO_OPERATION_MAY_CLEAR_CAUSED 0x80u
+#define ECUIO_OPERATION_RECOVER_CANDIDATE 0x100u
 
 /* A run's phase: closed, append-only */
 #define ECUIO_OPERATION_PHASE_NONE          0u /* no run was started */
@@ -173,7 +174,8 @@ typedef struct ecuio_operation_request {
     uint32_t operation;   /* its index among the session's plugin's
                              (ecuio_plugin_operation) */
     uint32_t flags;       /* ECUIO_OPERATION_* */
-    uint32_t reserved[5]; /* zero; ABI growth space */
+    uint32_t candidate;
+    uint32_t reserved[4];
 } ecuio_operation_request_t;
 
 typedef struct ecuio_operation_state {
@@ -295,6 +297,29 @@ ecuio_status_t ecuio_session_journal_folder(ecuio_session_t* session,
 ecuio_status_t ecuio_session_get_module_recovery(const ecuio_session_t* session,
                                                  uint32_t channel,
                                                  ecuio_module_recovery_t* out);
+
+typedef struct ecuio_recovery_candidate {
+    uint32_t struct_size;
+    uint32_t pins;
+    int64_t utc;
+    char vin[20];
+    uint32_t reserved[3];
+    ecuio_module_recovery_t recovery;
+} ecuio_recovery_candidate_t;
+
+#if defined(__cplusplus)
+static_assert(sizeof(ecuio_recovery_candidate_t) == 344,
+              "ecuio_recovery_candidate_t size is ABI");
+static_assert(offsetof(ecuio_recovery_candidate_t, vin) == 16,
+              "recovery candidate vin offset is ABI");
+static_assert(offsetof(ecuio_recovery_candidate_t, recovery) == 48,
+              "recovery candidate recovery offset is ABI");
+#endif
+
+ecuio_status_t
+ecuio_session_get_recovery_candidate(const ecuio_session_t* session,
+                                     uint32_t channel, uint32_t index,
+                                     ecuio_recovery_candidate_t* out);
 
 /*
  * Starts the run of request->operation on a started session, the copy to

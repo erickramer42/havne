@@ -5,6 +5,7 @@
 #include "error_detail.h"
 #include "folder_files.h"
 #include "operation_session.h"
+#include "recovery_open.h"
 #include "session.h"
 #include "sha256.h"
 
@@ -12,6 +13,7 @@
 #include <cstdio>
 #include <cstring>
 #include <memory>
+#include <mutex>
 #include <utility>
 #include <vector>
 
@@ -28,28 +30,6 @@ ecuio_status_t refuse(ecuio_status_t status, const std::string& words)
 struct dump_closer {
     void operator()(ecuio_dump_t* d) const { ecuio_dump_close(d); }
 };
-
-/* A recovery's: the hardware ids its bootloader answers, as journaled */
-ident_expect journal_expect(const plan& p, const journal_mark& m)
-{
-    ident_expect x;
-    x.on = true;
-    x.holder = "its journal";
-    for (size_t i = 0; i < p.idents.size(); ++i) {
-        for (uint32_t k = 0; k < m.ident_count; ++k) {
-            const journal_ident& d = m.idents[k];
-            if (p.idents[i].boot &&
-                p.idents[i].role == ECUIO_DUMP_ROLE_HARDWARE &&
-                d.did == p.idents[i].did &&
-                d.role == ECUIO_DUMP_ROLE_HARDWARE) {
-                x.size[i] = d.size;
-                std::memcpy(x.value[i], d.value, d.size);
-                x.compared = true;
-            }
-        }
-    }
-    return x;
-}
 
 bool ids_of(const ecuio_dump_t* d, const ecuio_dump_info_t& info,
             const std::string& name, module_ids* out)
@@ -275,10 +255,75 @@ ecuio_status_t journal_file_open(const ecuio_session* s, const plan& p,
     return st;
 }
 
+void module_read(const ecuio_session* s, uint32_t rx, journal_head* h)
+{
+    const std::lock_guard<std::mutex> lock(s->support_mutex);
+    for (uint32_t c = 0; c < s->support_count && c < s->module_rx.size(); ++c) {
+        const ecuio_channel_identity_t& id = s->identity[c];
+        for (uint32_t i = 0; s->module_rx[c] == rx && i < id.items &&
+                             i < ECUIO_IDENTITY_MAX_ITEMS;
+             ++i) {
+            const ecuio_identity_item_t& it = id.list[i];
+            const uint32_t q = (uint32_t{it.request[0]} << 16) |
+                               (uint32_t{it.request[1]} << 8) | it.request[2];
+            std::string* to = q == 0x22F187u   ? &h->part
+                              : q == 0x22F191u ? &h->hardware
+                              : q == 0x090A00u ? &h->ecu_name
+                                               : nullptr;
+            if (to != nullptr && it.outcome == ECUIO_IDENTITY_ANSWERED) {
+                *to = std::string(it.text, it.text_length);
+            }
+        }
+    }
+}
+
 std::string car_key(const ecuio_session* s)
 {
     const car_vin car = car_vin_of(s);
     return car.state == vin_state::in ? journal_key(car.text) : std::string();
+}
+
+ecuio_status_t candidate_key(const ecuio_session* s, const session_run& o,
+                             std::string* key)
+{
+    char vin[ECUIO_VIN_TEXT_LEN] = "";
+    if (car_vin_held(s, vin, sizeof vin) == vin_state::in) {
+        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
+                      "the car's VIN is read, so its own journal is the one "
+                      "recovered, not a candidate");
+    }
+    const ecuio_recovery_slot* slot =
+        o.candidate_channel < ECUIO_MAX_CHANNELS
+            ? ecuio_recovery_candidate(s, o.candidate_channel, o.candidate)
+            : nullptr;
+    if (slot == nullptr) {
+        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
+                      "the module has no such candidate journal");
+    }
+    *key = slot->key;
+    return ECUIO_OK;
+}
+
+ecuio_status_t unplaced_refusal(const ecuio_session* s)
+{
+    bool may_come = false;
+    {
+        const std::lock_guard<std::mutex> lock(s->support_mutex);
+        bool asked = false;
+        for (uint32_t c = 0; c < s->support_count; ++c) {
+            asked = asked || s->identity[c].items > 0;
+        }
+        may_come = !asked || vin_may_come(s);
+    }
+    return may_come ? refuse(ECUIO_ERR_TOO_SOON,
+                             "the car's VIN isn't read yet, so its flash "
+                             "journal isn't known: recover once the car's "
+                             "identification is in")
+                    : refuse(ECUIO_ERR_INVALID_ARGUMENT,
+                             "no module answered the car's VIN, so its flash "
+                             "journal can't be told from another car's: pick "
+                             "it among the module's candidates and confirm "
+                             "it is this car's");
 }
 
 ecuio_status_t recovery_claim(const ecuio_session* s, session_run& o,
@@ -286,8 +331,16 @@ ecuio_status_t recovery_claim(const ecuio_session* s, session_run& o,
                               journal_view* found)
 {
     std::string why;
-    const std::string key = car_key(s);
-    for (const std::string& k : {key, std::string()}) {
+    std::vector<std::string> keys = {car_key(s), std::string()};
+    if (o.candidate != UINT32_MAX) {
+        const std::lock_guard<std::mutex> lock(s->support_mutex);
+        keys.resize(1);
+        const ecuio_status_t st = candidate_key(s, o, &keys[0]);
+        if (st != ECUIO_OK) {
+            return st;
+        }
+    }
+    for (const std::string& k : keys) {
         if (!o.journal.claim(folder, p.rx_id, k, found, &why)) {
             return refuse(o.journal.refused(), why);
         }
@@ -296,16 +349,35 @@ ecuio_status_t recovery_claim(const ecuio_session* s, session_run& o,
             break;
         }
     }
-    if (found->found == journal_found::none && key.empty() && car_link(s) &&
-        car_vin_of(s).state == vin_state::unread &&
+    o.unplaced = o.candidate != UINT32_MAX;
+    if (found->found == journal_found::none && !o.unplaced && keys[0].empty() &&
+        car_vin_of(s).state != vin_state::in &&
         !journal_keys(folder, p.rx_id).empty()) {
         o.journal.close(false);
-        return refuse(ECUIO_ERR_TOO_SOON,
-                      "the car's VIN isn't read yet, so its flash journal "
-                      "isn't known: recover once the car's identification "
-                      "is in");
+        return unplaced_refusal(s);
     }
     return ECUIO_OK;
+}
+
+ecuio_status_t unplaced_image(const session_run& o, recovery_by by,
+                              const ident_expect& pins)
+{
+    if (!o.unplaced) {
+        return ECUIO_OK;
+    }
+    if (pin_count(pins) == 0) {
+        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
+                      "the journal holds none of the ids the plan says the "
+                      "bootloader answers, so it can't be matched to this "
+                      "module: a journal the car's VIN can't place is "
+                      "recovered only on a match");
+    }
+    return by == recovery_by::other
+               ? refuse(ECUIO_ERR_INVALID_ARGUMENT,
+                        "a journal the car's VIN can't place is recovered "
+                        "only with its own image or the restore file it "
+                        "names")
+               : ECUIO_OK;
 }
 
 ecuio_status_t recovery_found(const journal_view& v)
@@ -342,6 +414,8 @@ ecuio_status_t flash_recovery_journal(const ecuio_session* s, session_run& o,
     std::vector<std::string> images = o.restore ? o.src.images : plan_images(p);
     const recovery_by by = recovery_choice(o, j.head, images);
     bool matched = false;
+    const ident_expect pins = pins_of(p, j.mark);
+    st = st == ECUIO_OK ? unplaced_image(o, by, pins) : st;
     st =
         st == ECUIO_OK ? recovery_image_judged(s, o, j.mark, by, &matched) : st;
     if (st != ECUIO_OK) {
@@ -351,7 +425,7 @@ ecuio_status_t flash_recovery_journal(const ecuio_session* s, session_run& o,
     o.src.checks |=
         o.restore && !matched ? ECUIO_OPERATION_CHECK_IDENT_UNCHECKED : 0u;
     o.verdict = identity::unchecked;
-    o.current_expect = journal_expect(p, j.mark);
+    o.current_expect = pins;
     o.recover_before = j;
     journal_record before = j;
     ++before.head.recoveries;
@@ -540,6 +614,7 @@ ecuio_status_t flash_journal(const ecuio_session* s, session_run& o,
     h.fingerprint = ecuio_sha256::hex(s->conversation->fingerprint);
     h.rx = p.rx_id;
     h.vin = car.text;
+    module_read(s, p.rx_id, &h);
     h.own_restore = own.confirmed;
     h.own = own.sha256;
     h.path = own.path;

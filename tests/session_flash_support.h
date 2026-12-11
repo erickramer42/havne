@@ -249,11 +249,18 @@ inline void put_journal(const Bench& b, const ecuio_operation::journal_head& h,
 }
 
 inline void identified(Bench& b, const char* vin,
-                       uint8_t outcome = ECUIO_IDENTITY_REFUSED)
+                       uint8_t outcome = ECUIO_IDENTITY_REFUSED,
+                       uint32_t channel = 0)
 {
     const std::lock_guard<std::mutex> lock(b.s->support_mutex);
     ASSERT_GT(b.s->support_count, 0u);
-    ecuio_channel_identity_t& id = b.s->identity[0];
+    if (channel >= b.s->support_count) {
+        b.s->support.resize(channel + 1);
+        b.s->identity.resize(channel + 1);
+        b.s->diagnostics.resize(channel + 1);
+        b.s->support_count = channel + 1;
+    }
+    ecuio_channel_identity_t& id = b.s->identity[channel];
     id = ecuio_channel_identity_t{};
     id.flags = ECUIO_IDENTITY_COMPLETE;
     id.items = 1;
@@ -270,6 +277,41 @@ inline void identified(Bench& b, const char* vin,
     it.outcome = ECUIO_IDENTITY_ANSWERED;
     std::snprintf(it.text, sizeof it.text, "%s", vin);
     it.text_length = static_cast<uint8_t>(std::strlen(it.text));
+}
+
+inline ecuio_operation::journal_record
+record_after(const ecuio_sim_flash_faults& faults, const Flash& f = sim_flash(),
+             const char* vin = nullptr)
+{
+    Bench b;
+    arm(b, faults);
+    b.start(flash_made(f));
+    if (vin != nullptr) {
+        identified(b, vin);
+    }
+    EXPECT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = b.until_ended(20000);
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_RECOVERY_NEEDED) << v.words;
+    ecuio_operation::journal_record j;
+    std::string why;
+    EXPECT_EQ(ecuio_operation::journal_load(
+                  b.folder.str(), 0x7E8, &j, &why,
+                  ecuio_operation::journal_key(vin != nullptr ? vin : "")),
+              ecuio_operation::journal_found::unfinished)
+        << why;
+    return j;
+}
+
+inline void reconnect(Bench& b, const ecuio_operation::journal_record& j,
+                      uint32_t erased, ecuio_sim_flash_faults faults = {},
+                      const Flash& f = sim_flash(), const char* store = nullptr)
+{
+    b.journals = true;
+    put_journal(b, j.head, j.mark);
+    faults.boot = true;
+    faults.boot_erased = erased;
+    arm(b, faults);
+    b.start(flash_made(f), ECUIO_ENGINE_PDU_MAX, store);
 }
 
 inline uint32_t ident_of(const ecuio_operation_state_t& v)

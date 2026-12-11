@@ -92,6 +92,9 @@ struct ecuio_session_codes {
 struct ecuio_recovery_slot {
     std::string key;
     ecuio_module_recovery_t r{};
+    int64_t utc = 0;
+    std::string vin;
+    uint32_t pins = 0;
 };
 
 struct ecuio_session {

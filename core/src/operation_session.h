@@ -127,6 +127,9 @@ struct session_run {
     bool recover_matched = false;
     std::string recovery_image;
     std::string journal_key;
+    uint32_t candidate = UINT32_MAX;
+    uint32_t candidate_channel = 0;
+    bool unplaced = false;
     bool marked = false;    /* an attempt's mark was saved: its word is owed */
     bool write = false;     /* the write class's envelope */
     bool held_awake = false; /* core's keep-awake claim, released at the end */

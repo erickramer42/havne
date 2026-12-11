@@ -18,7 +18,8 @@ int c_abi_operation(void)
     ok = ok && sizeof(ecuio_operation_request_t) == 32u &&
          offsetof(ecuio_operation_request_t, operation) == 4u &&
          offsetof(ecuio_operation_request_t, flags) == 8u &&
-         offsetof(ecuio_operation_request_t, reserved) == 12u;
+         offsetof(ecuio_operation_request_t, candidate) == 12u &&
+         offsetof(ecuio_operation_request_t, reserved) == 16u;
     ok = ok && sizeof(ecuio_operation_state_t) == 336u &&
          offsetof(ecuio_operation_state_t, generation) == 4u &&
          offsetof(ecuio_operation_state_t, phase) == 12u &&
@@ -76,7 +77,14 @@ int c_abi_operation(void)
          ECUIO_RECOVERY_NOTHING_ERASED == 2u && ECUIO_RECOVERY_RESTORE == 4u &&
          ECUIO_RECOVERY_RESTORE_RAW == 8u &&
          ECUIO_RECOVERY_OWN_RESTORE == 0x10u &&
-         ECUIO_RECOVERY_FILE_AT_HAND == 0x20u;
+         ECUIO_RECOVERY_FILE_AT_HAND == 0x20u &&
+         sizeof(ecuio_recovery_candidate_t) == 344u &&
+         offsetof(ecuio_recovery_candidate_t, pins) == 4u &&
+         offsetof(ecuio_recovery_candidate_t, utc) == 8u &&
+         offsetof(ecuio_recovery_candidate_t, vin) == 16u &&
+         offsetof(ecuio_recovery_candidate_t, reserved) == 36u &&
+         offsetof(ecuio_recovery_candidate_t, recovery) == 48u &&
+         ECUIO_OPERATION_RECOVER_CANDIDATE == 0x100u;
     ok = ok && ECUIO_OPERATION_MAY_UNLOCK == 1u &&
          ECUIO_OPERATION_PARKED == 2u && ECUIO_OPERATION_PHASE_NONE == 0u &&
          ECUIO_OPERATION_PHASE_CHECKING == 1u &&
