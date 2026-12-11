@@ -111,6 +111,27 @@ void store_modules(ecuio_session_t* session)
 /* ecuio_session_test_after_conditions_handover's (internal.h) */
 std::atomic<void (*)(void*)> g_after_conditions_handover{nullptr};
 std::atomic<void*> g_after_conditions_handover_user{nullptr};
+
+ecuio_status_t copy_picks(ecuio_session_t* session, const uint16_t* signal_ids,
+                          uint32_t count, uint32_t defs,
+                          std::vector<uint16_t>& ids,
+                          std::vector<uint8_t>& picked,
+                          std::vector<uint8_t>& marks)
+{
+    return ecuio_guard([&] {
+        std::vector<uint8_t> seen(count > 0 ? 65536u : 0u, 0);
+        for (uint32_t k = 0; k < count; ++k) {
+            if (seen[signal_ids[k]] == 0) {
+                seen[signal_ids[k]] = 1;
+                ids.push_back(signal_ids[k]);
+            }
+        }
+        picked.assign(defs, 0);
+        marks.assign(count > 0 ? rotation_table(session) : 0, 0);
+        return ECUIO_OK;
+    });
+}
+
 } // namespace
 
 extern "C" {
@@ -162,19 +183,8 @@ ecuio_status_t ecuio_session_set_focus_with(ecuio_session_t* session,
     std::vector<uint16_t> ids;
     std::vector<uint8_t> picked;
     std::vector<uint8_t> marks; /* rotation_rows' */
-    const ecuio_status_t copied = ecuio_guard([&] {
-        /* Each pick once, at its first place: the recording names it once */
-        std::vector<uint8_t> seen(count > 0 ? 65536u : 0u, 0);
-        for (uint32_t k = 0; k < count; ++k) {
-            if (seen[signal_ids[k]] == 0) {
-                seen[signal_ids[k]] = 1;
-                ids.push_back(signal_ids[k]);
-            }
-        }
-        picked.assign(defs, 0);
-        marks.assign(count > 0 ? rotation_table(session) : 0, 0);
-        return ECUIO_OK;
-    });
+    const ecuio_status_t copied =
+        copy_picks(session, signal_ids, count, defs, ids, picked, marks);
     if (copied != ECUIO_OK) {
         return copied;
     }

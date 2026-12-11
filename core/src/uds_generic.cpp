@@ -281,6 +281,111 @@ const ecuio_signal_set_t kTemplate = [] {
     return s;
 }();
 
+ecuio_status_t parse_dids(const ecuio_uri_query& query,
+                          std::vector<item>& items, uint32_t& polled)
+{
+    bool any = false;
+    uint32_t scanned = 0;
+    for (size_t i = 0; i < query.count; ++i) {
+        const ecuio_uri::param& p = query.params[i];
+        if (!p.is("did")) {
+            continue;
+        }
+        if (p.val_len == 0) {
+            ecuio_detail_set("?did= needs at least one DID");
+            return ECUIO_ERR_BAD_URI;
+        }
+        view rest = {p.val, p.val_len};
+        for (;;) {
+            view head, tail;
+            const bool more = cut(rest, ',', &head, &tail);
+            const view one = more ? head : rest;
+            entry en;
+            refusal why = {kShape, one};
+            if (one.n == 0 || !parse_entry(one, &en, &why)) {
+                refuse(why);
+                return ECUIO_ERR_BAD_URI;
+            }
+            any = true;
+            const uint32_t span = en.last - en.first + 1u;
+            if (en.range && span > ECUIO_ENGINE_SCAN_MAX) {
+                refuse_too_many_scanned(span);
+                return ECUIO_ERR_BAD_URI;
+            }
+            for (uint32_t did = en.first; did <= en.last; ++did) {
+                add_item(items, en.rx, static_cast<uint16_t>(did), en.type,
+                         en.range, polled, scanned);
+            }
+            if (polled > ECUIO_PROFILE_MAX_REQUESTS) {
+                refuse_too_many_polled(polled);
+                return ECUIO_ERR_BAD_URI;
+            }
+            if (scanned > ECUIO_ENGINE_SCAN_MAX) {
+                refuse_too_many_scanned(scanned);
+                return ECUIO_ERR_BAD_URI;
+            }
+            if (!more) {
+                break;
+            }
+            rest = tail;
+        }
+    }
+    if (!any) {
+        ecuio_detail_set("?did= needs at least one DID");
+        return ECUIO_ERR_BAD_URI;
+    }
+    return ECUIO_OK;
+}
+
+ecuio_status_t fill_session(const std::vector<item>& items, uint32_t polled,
+                            ecuio_uds_session* out)
+{
+    out->defs.clear();
+    out->channels.clear();
+    out->scan.clear();
+    for (const item& it : items) {
+        bool known = false;
+        for (const ecuio_channel_decl_t& c : out->channels) {
+            known = known || c.rx_id == it.rx;
+        }
+        if (!known) {
+            uint32_t tx = 0;
+            (void)ecuio_uds_tx_for_rx(it.rx, &tx);
+            out->channels.push_back(ecuio_channel_decl_t{it.rx, tx, 0, 0, {}});
+        }
+    }
+    if (out->channels.size() > ECUIO_MAX_CHANNELS) {
+        ecuio_detail_set("?did= names %u ECUs, more than the %u channels "
+                         "a session has",
+                         static_cast<unsigned>(out->channels.size()),
+                         static_cast<unsigned>(ECUIO_MAX_CHANNELS));
+        return ECUIO_ERR_BAD_URI;
+    }
+    out->defs.reserve(items.size());
+    for (int pass = 0; pass < 2; ++pass) {
+        const bool scan = pass == 1;
+        for (const item& it : items) {
+            if (it.scan != scan) {
+                continue;
+            }
+            const uint16_t id = static_cast<uint16_t>(
+                ECUIO_UDS_GENERIC_SIG_ID_BASE + out->defs.size());
+            out->defs.push_back(def_for(it, id));
+            if (scan) {
+                out->scan.push_back(ecuio_uds_scan_target{it.rx, it.did});
+            }
+        }
+    }
+    out->polled = polled;
+    out->set = ecuio_signal_set_t{};
+    out->set.layout_version = ECUIO_SIGNAL_SET_LAYOUT;
+    out->set.count = static_cast<uint32_t>(out->defs.size());
+    out->set.defs = out->defs.data();
+    out->set.channel_count = static_cast<uint32_t>(out->channels.size());
+    out->set.channels = out->channels.data();
+    return ECUIO_OK;
+}
+
 } // namespace
 
 bool ecuio_uds_tx_for_rx(uint32_t rx, uint32_t* out_tx)
@@ -312,104 +417,9 @@ ecuio_status_t ecuio_uds_build(const ecuio_uri_query& query,
 {
     return ecuio_guard([&] {
         std::vector<item> items;
-        bool any = false;
         uint32_t polled = 0;
-        uint32_t scanned = 0;
-        for (size_t i = 0; i < query.count; ++i) {
-            const ecuio_uri::param& p = query.params[i];
-            if (!p.is("did")) {
-                continue;
-            }
-            if (p.val_len == 0) {
-                ecuio_detail_set("?did= needs at least one DID");
-                return ECUIO_ERR_BAD_URI;
-            }
-            view rest = {p.val, p.val_len};
-            for (;;) {
-                view head, tail;
-                const bool more = cut(rest, ',', &head, &tail);
-                const view one = more ? head : rest;
-                entry en;
-                refusal why = {kShape, one};
-                if (one.n == 0 || !parse_entry(one, &en, &why)) {
-                    refuse(why);
-                    return ECUIO_ERR_BAD_URI;
-                }
-                any = true;
-                /* The limits are checked as the list grows, a range before
-                 * it expands, so a 0000-FFFF never costs 65536 lookups. */
-                const uint32_t span = en.last - en.first + 1u;
-                if (en.range && span > ECUIO_ENGINE_SCAN_MAX) {
-                    refuse_too_many_scanned(span);
-                    return ECUIO_ERR_BAD_URI;
-                }
-                for (uint32_t did = en.first; did <= en.last; ++did) {
-                    add_item(items, en.rx, static_cast<uint16_t>(did), en.type,
-                             en.range, polled, scanned);
-                }
-                if (polled > ECUIO_PROFILE_MAX_REQUESTS) {
-                    refuse_too_many_polled(polled);
-                    return ECUIO_ERR_BAD_URI;
-                }
-                if (scanned > ECUIO_ENGINE_SCAN_MAX) {
-                    refuse_too_many_scanned(scanned);
-                    return ECUIO_ERR_BAD_URI;
-                }
-                if (!more) {
-                    break;
-                }
-                rest = tail;
-            }
-        }
-        if (!any) {
-            ecuio_detail_set("?did= needs at least one DID");
-            return ECUIO_ERR_BAD_URI;
-        }
-
-        out->defs.clear();
-        out->channels.clear();
-        out->scan.clear();
-        for (const item& it : items) {
-            bool known = false;
-            for (const ecuio_channel_decl_t& c : out->channels) {
-                known = known || c.rx_id == it.rx;
-            }
-            if (!known) {
-                uint32_t tx = 0;
-                (void)ecuio_uds_tx_for_rx(it.rx, &tx);   /* parse checked it */
-                out->channels.push_back(ecuio_channel_decl_t{it.rx, tx, 0, 0, {}});
-            }
-        }
-        if (out->channels.size() > ECUIO_MAX_CHANNELS) {
-            ecuio_detail_set("?did= names %u ECUs, more than the %u channels "
-                             "a session has",
-                             static_cast<unsigned>(out->channels.size()),
-                             static_cast<unsigned>(ECUIO_MAX_CHANNELS));
-            return ECUIO_ERR_BAD_URI;
-        }
-        out->defs.reserve(items.size());
-        for (int pass = 0; pass < 2; ++pass) {
-            const bool scan = pass == 1;   /* polled first, then scanned */
-            for (const item& it : items) {
-                if (it.scan != scan) {
-                    continue;
-                }
-                const uint16_t id = static_cast<uint16_t>(
-                    ECUIO_UDS_GENERIC_SIG_ID_BASE + out->defs.size());
-                out->defs.push_back(def_for(it, id));
-                if (scan) {
-                    out->scan.push_back(ecuio_uds_scan_target{it.rx, it.did});
-                }
-            }
-        }
-        out->polled = polled;
-        out->set = ecuio_signal_set_t{};
-        out->set.layout_version = ECUIO_SIGNAL_SET_LAYOUT;
-        out->set.count = static_cast<uint32_t>(out->defs.size());
-        out->set.defs = out->defs.data();
-        out->set.channel_count = static_cast<uint32_t>(out->channels.size());
-        out->set.channels = out->channels.data();
-        return ECUIO_OK;
+        const ecuio_status_t parsed = parse_dids(query, items, polled);
+        return parsed != ECUIO_OK ? parsed : fill_session(items, polled, out);
     });
 }
 

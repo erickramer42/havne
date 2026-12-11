@@ -309,6 +309,15 @@ inline bool ecuio_declare_sessions(ecuio_request_engine* e,
     return any;
 }
 
+inline ecuio_status_t ecuio_assign_rows(std::vector<uint32_t>& rows,
+                                        size_t defs)
+{
+    return ecuio_guard([&] {
+        rows.assign(defs, ECUIO_ROW_NONE);
+        return ECUIO_OK;
+    });
+}
+
 inline ecuio_status_t
 ecuio_build_requests(ecuio_session_t* session, const ecuio_signal_set_t* set,
                      const request_params& params, const uint32_t* rx_ids,
@@ -326,10 +335,7 @@ ecuio_build_requests(ecuio_session_t* session, const ecuio_signal_set_t* set,
                                                                 : set;
     std::vector<uint32_t> rows;
     ecuio_derived derived;
-    const ecuio_status_t sized = ecuio_guard([&] {
-        rows.assign(defs, ECUIO_ROW_NONE);
-        return ECUIO_OK;
-    });
+    const ecuio_status_t sized = ecuio_assign_rows(rows, defs);
     if (sized != ECUIO_OK) {
         return sized;
     }
