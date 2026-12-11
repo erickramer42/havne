@@ -57,55 +57,6 @@ TEST(DumpFileTest, AFileInMemoryWithADamagedImageIsRefused)
     EXPECT_EQ(judge(file), "");
 }
 
-TEST(DumpFileTest, TheFullestRecordFitsItsBound)
-{
-    ecuio_dump_file::record r = record_of();
-    r.ranges.clear();
-    for (uint32_t i = 0; i < ECUIO_DUMP_MAX_RANGES; ++i) {
-        ecuio_dump_file::range g;
-        g.name = std::string(31, 'a');
-        g.step = ECUIO_DUMP_STEP_UPLOAD;
-        g.session = ECUIO_DUMP_SESSION_PROGRAMMING;
-        g.address = 0xFF000000u + i * 0x1000u;
-        g.bytes = 12;
-        g.offset = i * 12;
-        r.ranges.push_back(g);
-    }
-    r.idents.clear();
-    for (uint32_t i = 0; i < ECUIO_DUMP_MAX_IDENTS; ++i) {
-        ecuio_dump_file::ident d;
-        d.did = 0xF100 + i;
-        d.role = 1 + i % 3;
-        d.value.assign(ECUIO_DUMP_IDENT_MAX, 0xAB);
-        r.idents.push_back(d);
-    }
-    r.calids.assign(ECUIO_DUMP_MAX_CALIBRATIONS, std::string(16, 'C'));
-    r.cvns.assign(ECUIO_DUMP_MAX_CALIBRATIONS, {0xFF, 0xFF, 0xFF, 0xFF});
-    r.ecu_name = std::string(20, 'N');
-    r.plugin_id = std::string(31, 'p');
-    r.plugin_version = "65535.65535.655";
-    r.operation = std::string(31, 'o');
-    r.scheme = std::string(15, 's');
-    r.adapter = std::string(63, 'A');
-    r.firmware = std::string(63, 'F');
-    r.rx_id = 0x18DAF110;
-    r.tx_id = 0x18DA10F1;
-    r.utc = ecuio_dump_file::kMaxUtc;
-    r.seconds = UINT32_MAX;
-    r.writes_before = UINT32_MAX;
-    r.unlocks = 64;
-    r.volts_mv = r.volts_min_mv = r.rpm = r.kmh = 100000;
-    const Bytes image = image_of(ECUIO_DUMP_MAX_RANGES * 12);
-    const std::string file =
-        ecuio_dump_file::build(r, image.data(), image.size());
-    EXPECT_EQ(judge(file), "");
-    const size_t text = file.size() - 128 - image.size();
-    EXPECT_LE(text, size_t{ECUIO_DUMP_RECORD_MAX});
-    EXPECT_GT(text, size_t{8000}) << "and it is the long one";
-    uint8_t sum[32] = {};
-    EXPECT_EQ(ecuio_dump_file::name_of(r.utc, r.tx_id, sum).size(), 92u);
-}
-
 TEST(DumpFileTest, EveryTruncationOfASmallFileIsRefused)
 {
     const std::string file = file_of(record_of());

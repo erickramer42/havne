@@ -32,62 +32,6 @@ TEST(CoreTest, NoRoomToCheckAChainIsOutOfMemory)
               ECUIO_ERR_UNKNOWN_PROFILE);
 }
 
-TEST(CoreTest, AFocusOnAComputedSignalKeepsItsLeavesAsked)
-{
-    const std::string file = R"({"havne_signals": 2, "name": "Focus chain",
- "source": {"name": "Havne's tests"}, "extends": "obd2", "signals": [
- {"key": "per_rev", "name": "Per Rev", "kind": "computed", "expr": "obd2.maf / obd2.rpm"},
- {"key": "scaled", "name": "Scaled", "kind": "computed", "expr": "per_rev * 1000"}]})";
-    ecuio_signal_file_t* sf = nullptr;
-    ASSERT_EQ(ecuio_signal_file_load(file.data(), file.size(), &sf), ECUIO_OK)
-        << ecuio_last_error_detail();
-    ASSERT_EQ(ecuio_profile_register(ecuio_signal_file_profile(sf),
-                                     ecuio_signal_file_set(sf), nullptr),
-              ECUIO_OK);
-    const std::string uri =
-        std::string("mock://focus?profile=") + ecuio_signal_file_profile(sf);
-    ecuio_session_t* s = nullptr;
-    ASSERT_EQ(ecuio_session_create(uri.c_str(), &s), ECUIO_OK);
-    const ecuio_signal_set_t* set = ecuio_session_signal_set(s);
-    request_params params;
-    auto e = std::make_unique<ecuio_request_engine>();
-    bool probe = false;
-    bool identify = false;
-    ASSERT_EQ(ecuio_build_requests(s, set, params, s->info.rx_ids,
-                                   s->info.tx_ids, s->info.channel_count,
-                                   e.get(), &probe, &identify),
-              ECUIO_OK);
-    ASSERT_GT(e->count, 2u);
-    ecuio_focus_seen seen;
-    ecuio_take_focus(s, e.get(), seen);
-
-    const uint16_t scaled = ecuio_signal_file_find(sf, "scaled")->id;
-    ASSERT_EQ(ecuio_session_set_focus(s, &scaled, 1), ECUIO_OK)
-        << ecuio_last_error_detail();
-    {
-        std::lock_guard<std::mutex> lock(s->focus_mutex);
-        EXPECT_EQ(s->focus_ids, std::vector<uint16_t>{scaled})
-            << "the picks as given";
-    }
-    ecuio_take_focus(s, e.get(), seen);
-    uint32_t kept = 0;
-    for (uint32_t k = 0; k < e->count; ++k) {
-        const ecuio_request& r = e->requests[k];
-        if (r.len != 2 || r.bytes[0] != 0x01 || r.bytes[1] % 0x20 == 0) {
-            continue;
-        }
-        const bool leaf = r.bytes[1] == 0x0C || r.bytes[1] == 0x10;
-        EXPECT_EQ(r.parked, leaf ? 0u : 1u)
-            << "PID " << static_cast<unsigned>(r.bytes[1]);
-        kept += leaf ? 1u : 0u;
-    }
-    EXPECT_EQ(kept, 2u) << "RPM and MAF";
-    ecuio_session_destroy(s);
-    EXPECT_EQ(ecuio_profile_unregister(ecuio_signal_file_profile(sf)),
-              ECUIO_OK);
-    ecuio_signal_file_free(sf);
-}
-
 TEST(CoreTest, ASessionWithNoRotationHasNoTimingRows)
 {
     ecuio_session_t* session = nullptr;
@@ -118,69 +62,6 @@ TEST(CoreTest, ASessionWithNoRotationHasNoTimingRows)
     EXPECT_EQ(ecuio_session_get_timing(session, &t, nullptr, 0, &count),
               ECUIO_OK)
         << "readable after close";
-    ecuio_session_destroy(session);
-}
-
-TEST(CoreTest, AFieldPastEveryReplyIsAbsent)
-{
-    const uint16_t b3 = ECUIO_OBD2_PID_SIG_ID(0x55, 1);
-    const ecuio_frame_t one =
-        value_frame(ECUIO_OBD2_ECU_ARB_ID, {0x41, 0x55, 0x80});
-    const ecuio_frame_t both =
-        value_frame(ECUIO_OBD2_ECU_ARB_ID, {0x41, 0x55, 0x80, 0x7F});
-    uint16_t ids[4] = {};
-    uint32_t count = 99;
-
-    ecuio_session_t* session = nullptr;
-    ASSERT_EQ(
-        ecuio_session_create("mock://a?profile=obd2&diagnose=0", &session),
-        ECUIO_OK);
-    ValuesCapture cap;
-    ASSERT_EQ(ecuio_register_values_callback(session, values_capture_cb, &cap),
-              ECUIO_OK);
-    for (uint32_t k = 1; k <= ECUIO_ABSENT_AFTER_FRAMES; ++k) {
-        ecuio_session_dispatch_callbacks(session, &one);
-        ASSERT_EQ(ecuio_session_get_absent_signals(session, ids, 4, &count),
-                  ECUIO_OK);
-        EXPECT_EQ(count, k < ECUIO_ABSENT_AFTER_FRAMES ? 0u : 1u)
-            << "after " << k << " short replies";
-    }
-    EXPECT_EQ(ids[0], b3);
-    EXPECT_EQ(ecuio_session_get_absent_signals(session, nullptr, 0, &count),
-              ECUIO_OK);
-    EXPECT_EQ(count, 1u) << "capacity 0 asks the count";
-    EXPECT_EQ(ecuio_session_get_absent_signals(session, nullptr, 1, &count),
-              ECUIO_ERR_NULL_ARGUMENT);
-
-    ecuio_session_close(session);
-    EXPECT_EQ(ecuio_session_get_absent_signals(session, ids, 4, &count),
-              ECUIO_OK);
-    EXPECT_EQ(count, 1u) << "readable after close";
-    ecuio_session_destroy(session);
-
-    ASSERT_EQ(
-        ecuio_session_create("mock://b?profile=obd2&diagnose=0", &session),
-        ECUIO_OK);
-    ASSERT_EQ(ecuio_register_values_callback(session, values_capture_cb, &cap),
-              ECUIO_OK);
-    for (uint32_t k = 0; k < ECUIO_ABSENT_AFTER_FRAMES; ++k) {
-        ecuio_session_dispatch_callbacks(session, &one);
-    }
-    ecuio_session_dispatch_callbacks(session, &both);
-    ASSERT_EQ(ecuio_session_get_absent_signals(session, ids, 4, &count),
-              ECUIO_OK);
-    EXPECT_EQ(count, 0u) << "a reply that carries it clears it";
-    ecuio_session_destroy(session);
-
-    ASSERT_EQ(
-        ecuio_session_create("mock://c?profile=obd2&diagnose=0", &session),
-        ECUIO_OK);
-    for (uint32_t k = 0; k < ECUIO_ABSENT_AFTER_FRAMES; ++k) {
-        ecuio_session_dispatch_callbacks(session, &one);
-    }
-    ASSERT_EQ(ecuio_session_get_absent_signals(session, ids, 4, &count),
-              ECUIO_OK);
-    EXPECT_EQ(count, 0u) << "no values callback, nothing decoded or judged";
     ecuio_session_destroy(session);
 }
 

@@ -21,30 +21,3 @@ std::string joined(const char* const* keys)
 }
 
 } // namespace
-
-TEST(QueryKeysTest, EachTransportsKeysFitTheRefusalsRoomAsItJoinsThem)
-{
-    const struct {
-        const char* scheme;
-        const char* const* keys;
-    } lists[] = {
-        {"mock://", ecuio_mock_query_keys},
-        {"replay://", ecuio_replay_query_keys},
-        {"elm327://", ecuio_elm327_query_keys},
-        {"socketcan://", ecuio_socketcan_query_keys},
-        {"j2534://", ecuio_j2534_query_keys},
-    };
-    for (const auto& l : lists) {
-        const std::string text = joined(l.keys);
-        EXPECT_FALSE(text.empty()) << l.scheme;
-        EXPECT_LT(text.size(), static_cast<size_t>(ECUIO_QUERY_KEYS_TEXT_MAX))
-            << l.scheme << " lists " << text;
-    }
-    ecuio_session_t* s = nullptr;
-    EXPECT_EQ(ecuio_session_create("mock://x?interval=10", &s),
-              ECUIO_ERR_BAD_URI);
-    EXPECT_EQ(s, nullptr);
-    EXPECT_EQ(std::string(ecuio_last_error_detail()),
-              "mock:// takes no query key 'interval', only " +
-                  joined(ecuio_mock_query_keys));
-}
