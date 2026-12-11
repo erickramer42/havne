@@ -96,7 +96,7 @@ with every file a day newer, and fails when any `.exe` or `.dll` differs
 (`packaging/windows/repro-compare.ps1`); it runs on a push to `build/**` or
 `main` that changes `CMakeLists.txt`, `packaging/windows` or the workflow, on
 demand, or called by `release.yml`'s `repro` job, takes about 30 minutes and
-is not part of `ci.yml` ([ADR-0035](adr/releases.md)).
+is not part of `ci.yml` ([ADR-0035](adr/releases.md)). `coverage-floor.yml` (Mondays 06:23 UTC, on demand) reads the project's line coverage from Codecov's public API, which needs no secret, and opens or updates one issue titled "Line coverage is below the 90% floor" while the number is under 90%; no run goes red on the number, and an unreadable answer fails only that workflow (`scripts/coverage_floor.py`; its threshold logic's self-test runs in `scope` and in the workflow).
 
 ## Caches
 

@@ -895,6 +895,15 @@ if(TARGET havne-cli)
                     $<TARGET_FILE:havne-cli> ${_cli_plugins}/talker3.json)
         set_tests_properties(CliConsentRunTest.ARunTalksOnlyWithAConsentRecord
             PROPERTIES TIMEOUT 120)
+        add_test(NAME CliConsentRunTest.AShippedBuildIgnoresTheTerminalSeam
+            COMMAND ${Python3_EXECUTABLE} ${_cli_consent} seam
+                    $<TARGET_FILE:havne-cli> ${_cli_plugins}/talker3.json)
+        set_tests_properties(CliConsentRunTest.AShippedBuildIgnoresTheTerminalSeam
+            PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77 LABELS "qt")
+        if(HAVNE_CLI_TEST_SEAMS)
+            set_property(TEST CliConsentRunTest.AShippedBuildIgnoresTheTerminalSeam
+                APPEND PROPERTY ENVIRONMENT HAVNE_CLI_TEST_SEAMS=1)
+        endif()
         add_test(NAME CliConsentRunTest.ADeclaredSessionIsAskedOnlyWithItsFilesRecord
             COMMAND ${Python3_EXECUTABLE} ${_cli_consent} declared
                     $<TARGET_FILE:havne-cli>)

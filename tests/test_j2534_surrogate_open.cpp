@@ -41,10 +41,32 @@ TEST(J2534SurrogateTest, BlockedVendorOpenFailsAtHandshakeTimeout)
 
 TEST(J2534SurrogateTest, ClientAndChildLinesShareTheSessionLog)
 {
+    char dir[MAX_PATH] = {};
+    char err_path[MAX_PATH] = {};
+    ASSERT_GT(GetTempPathA(MAX_PATH, dir), 0u);
+    ASSERT_NE(GetTempFileNameA(dir, "ers", 0, err_path), 0u);
+    fflush(stderr);
+    const int saved = _dup(_fileno(stderr));
+    const int into = _open(err_path, _O_WRONLY | _O_TRUNC);
+    ASSERT_GE(saved, 0);
+    ASSERT_GE(into, 0);
+    ASSERT_EQ(_dup2(into, _fileno(stderr)), 0);
     ecuio_j2534_sur_handle_t* h = nullptr;
-    ASSERT_EQ(ecuio_j2534_sur_open(fake_dll_path(), fake_dll_arch(), &h), ECUIO_OK);
-    const std::string path = ecuio_j2534_sur_log_path(h);
-    ASSERT_EQ(ecuio_j2534_sur_close(h), ECUIO_OK);
+    const ecuio_status_t opened =
+        ecuio_j2534_sur_open(fake_dll_path(), fake_dll_arch(), &h);
+    const std::string path =
+        opened == ECUIO_OK ? ecuio_j2534_sur_log_path(h) : std::string();
+    const ecuio_status_t closed = ecuio_j2534_sur_close(h);
+    fflush(stderr);
+    _dup2(saved, _fileno(stderr));
+    _close(saved);
+    _close(into);
+    const std::string err = read_session_log(err_path);
+    DeleteFileA(err_path);
+    ASSERT_EQ(opened, ECUIO_OK);
+    ASSERT_EQ(closed, ECUIO_OK);
+    EXPECT_EQ(err.find("[sur "), std::string::npos)
+        << "the host's stderr: " << err;
     ASSERT_FALSE(path.empty()) << "the session ran without a log";
 
     const std::string log = read_session_log(path);
@@ -69,33 +91,6 @@ TEST(J2534SurrogateTest, ClientAndChildLinesShareTheSessionLog)
         pos = eol + 1;
     }
     EXPECT_GE(lines, 4);
-}
-
-TEST(J2534SurrogateTest, TheClientsLinesNeverReachTheHostsStderr)
-{
-    char dir[MAX_PATH] = {};
-    char path[MAX_PATH] = {};
-    ASSERT_GT(GetTempPathA(MAX_PATH, dir), 0u);
-    ASSERT_NE(GetTempFileNameA(dir, "ers", 0, path), 0u);
-    fflush(stderr);
-    const int saved = _dup(_fileno(stderr));
-    const int into = _open(path, _O_WRONLY | _O_TRUNC);
-    ASSERT_GE(saved, 0);
-    ASSERT_GE(into, 0);
-    ASSERT_EQ(_dup2(into, _fileno(stderr)), 0);
-    ecuio_j2534_sur_handle_t* h = nullptr;
-    const ecuio_status_t opened =
-        ecuio_j2534_sur_open(fake_dll_path(), fake_dll_arch(), &h);
-    const ecuio_status_t closed = ecuio_j2534_sur_close(h);
-    fflush(stderr);
-    _dup2(saved, _fileno(stderr));
-    _close(saved);
-    _close(into);
-    EXPECT_EQ(opened, ECUIO_OK);
-    EXPECT_EQ(closed, ECUIO_OK);
-    const std::string err = read_session_log(path);
-    DeleteFileA(path);
-    EXPECT_EQ(err.find("[sur "), std::string::npos) << err;
 }
 
 using j2534_backends::EnvSwap;

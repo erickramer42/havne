@@ -1,0 +1,33 @@
+name: coverage-floor
+
+# Reads the project's line coverage from Codecov's public API (no secret)
+# and opens or updates one issue while it is under 90%. Nothing fails on
+# the number: scripts/coverage_floor.py, docs/ci.md.
+
+on:
+  schedule:
+    - cron: '23 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: coverage-floor
+  cancel-in-progress: false
+
+jobs:
+  floor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Read the coverage and file the issue when it is under the floor
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          python3 -I scripts/coverage_floor.py selftest
+          python3 -I scripts/coverage_floor.py check "$REPO"

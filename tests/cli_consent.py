@@ -470,6 +470,35 @@ def classes_case(cli, writer, talker):
     return 0
 
 
+def seam_ignored_case(cli, package):
+    """Only a build configured with the test seams reads
+    HAVNE_CLI_ASK_TERMINAL: any other asks no one on a pipe, so a script
+    with no record is refused with exit 2 and the module is never reached"""
+    if os.environ.get("HAVNE_CLI_TEST_SEAMS") == "1":
+        print("skipped: havne-cli was built with -DHAVNE_CLI_TEST_SEAMS=ON")
+        return 77
+    with tempfile.TemporaryDirectory(prefix="havne-cli-seam-") as d:
+        store = os.path.join(d, "consent.json")
+        sim = Emulator(cli)
+        uri = (f"elm327://127.0.0.1:{sim.port}?profile=plugin.talker3.base"
+               "&identify=0&diagnose=0&probe=0")
+        env = dict(os.environ, HAVNE_CLI_ASK_TERMINAL="1")
+        done = subprocess.run(
+            [cli, "stream", uri, "--plugin", package, "--consent-store",
+             store, "--count", "1"], capture_output=True, text=True,
+            encoding="utf-8", errors="replace", env=env,
+            input="yes\nyes\n", timeout=120)
+        took = sim.clients()
+    if (done.returncode != 2 or done.stdout or took
+            or "this plugin needs your consent" not in done.stderr
+            or os.path.exists(store)):
+        print(f"FAIL  a piped yes with the seam variable set: exit "
+              f"{done.returncode} {done.stdout!r} {done.stderr!r} {took!r}")
+        return 1
+    print("ok    the shipped build ignores HAVNE_CLI_ASK_TERMINAL")
+    return 0
+
+
 def main(argv):
     if len(argv) == 5 and argv[1] == "classes":
         return classes_case(argv[2], argv[3], argv[4])
@@ -477,6 +506,8 @@ def main(argv):
         return unlock_case(argv[2], argv[3])
     if len(argv) == 4 and argv[1] == "run":
         return run_case(argv[2], argv[3])
+    if len(argv) == 4 and argv[1] == "seam":
+        return seam_ignored_case(argv[2], argv[3])
     if len(argv) == 3 and argv[1] == "declared":
         return declared_case(argv[2])
     if len(argv) == 4 and argv[1] == "vcan":
