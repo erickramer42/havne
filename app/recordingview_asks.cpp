@@ -4,32 +4,6 @@
 #include "recordingview.h"
 #include "recordingview_internal.h"
 
-#include "recording_frameset.h"
-#include "urlwrite.h"
-
-#include "healthreport.h"
-
-#include <QCoreApplication>
-#include <QList>
-#include <QMetaObject>
-#include <QThreadPool>
-
-#include <algorithm>
-#include <chrono>
-#include <cmath>
-#include <limits>
-#include <memory>
-#include <new>
-#include <utility>
-#include <vector>
-
-#include "ecuio/conditions.h"
-#include "ecuio/core.h"
-#include "ecuio/profile.h"
-
-#include "recording_signals.h" /* cli/: events.log's profile and file lines */
-#include "view_frames.h"       /* cli/: which set decodes the frames */
-
 using namespace recordingview_detail;
 
 bool RecordingView::haveAsks()

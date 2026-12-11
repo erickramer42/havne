@@ -1,0 +1,2 @@
+### Fixed
+- An ELM327 dump fits its memory-read wait afresh for each run, so a run no longer starts with the run before's slowest answer.

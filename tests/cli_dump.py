@@ -85,15 +85,26 @@ def verify_case(cli, path, d):
     return None
 
 
+def run_wire(wire):
+    lines = wire.splitlines()
+    at = next((k for k, x in enumerate(lines) if "run envelope" in x), 0)
+    return "\n".join(lines[at:at + 40])
+
+
 def sim_run(cli, plain, d, sim_uri, env=(), out="out", identify=False):
     sim = Emulator(cli, sim_uri, 120)
     uri = elm_uri(sim.port)
+    logs = tempfile.mkdtemp(prefix="wire-", dir=d)
+    env = dict(os.environ, TMP=logs, TEMP=logs, TMPDIR=logs,
+               ECUIO_SUR_LOG_FRAMES="1", **dict(env))
     try:
         code, text, err = run(cli, dump_args(
             uri.replace("&identify=0", "") if identify else uri, plain, d,
-            ["--parked"], out), dict(os.environ, **dict(env)))
+            ["--parked"], out), env)
     finally:
         sim.end()
+    if "unlock_refused" in text:
+        err += "\nthe run's wire:\n" + run_wire(wire_of(logs))
     return code, rows_of(text), err
 
 

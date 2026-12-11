@@ -3,6 +3,7 @@
 
 #include "healthreport.h"
 
+#include "countwords.h"
 #include "urlwrite.h"
 
 #include <QByteArray>
@@ -28,13 +29,6 @@ uint64_t healthUtcNow()
 }
 
 namespace {
-
-// "1 ECU", "2 ECUs", "0 ECUs"
-QString counted(qulonglong n, const char* one, const char* many)
-{
-    return n == 1 ? QStringLiteral("1 %1").arg(QLatin1String(one))
-                  : QStringLiteral("%1 %2").arg(n).arg(QLatin1String(many));
-}
 
 QVariantMap failed(const QString& words)
 {

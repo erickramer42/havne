@@ -468,9 +468,6 @@ bool memory_read(const transport* t, uint32_t c, int32_t r)
 
 uint8_t read_st(transport* t, uint32_t c, bool read)
 {
-    if (!t->engine.operation_hold) {
-        t->read_slowest_us = 0;
-    }
     if (!read) {
         return ELM327_ST_BASE;
     }
@@ -594,6 +591,9 @@ int64_t expire_waits(transport* t, worker_state& w)
 {
     ecuio_request_engine& e = t->engine;
     link_judge_waiting(w.h);
+    if (!e.operation_hold) {
+        t->read_slowest_us = 0;
+    }
     const int64_t now = now_us(t);
     ecuio_key_windows_judge(&e, w.h);
     for (uint32_t c = 0; c < e.chan_count; ++c) {

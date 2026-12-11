@@ -25,29 +25,10 @@
 // recorder_text.cpp.
 
 #include "recorder.h"
+#include "recorder_includes.h"
 
-#include "condition_eval.h"
-#include "error_detail.h"
-#include "recorder_impl.h"
-#include "recorder_text.h"
-#include "recording_lines.h" /* signal_line */
-#include "recording_keys.h"  /* a set's keys */
-#include "recording_rows.h"  /* kFormat4, the first line */
-#include "session.h"
-#include "sha256.h"
-#include "signal_file_build.h" /* a loaded file's bytes */
-#include "status_guard.h"
-
-#include "ecuio/internal.h"
-#include "ecuio/signals.h"
-
-#include <algorithm>
-#include <atomic>
 #include <chrono>
 #include <cstdio>
-#include <cstring>
-#include <mutex>
-#include <string>
 #include <thread>
 
 namespace ecuio_rec {

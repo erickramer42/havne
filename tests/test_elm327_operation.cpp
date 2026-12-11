@@ -237,3 +237,64 @@ TEST_F(Elm327OperationTest, AReadAnsweredNoDataIsAskedAgainAtOnce)
         EXPECT_EQ(a.read_st_ms[3], 0xFFu * 4u) << "asked again waiting most";
     });
 }
+
+TEST_F(Elm327OperationTest, OnlyAMemoryReadWaitsPastTheAdaptersHundredMs)
+{
+    fake_elm327::with([](fake_elm327::adapter& a) { a.k.read_delay_ms = 150; });
+    conversation_session::Session s;
+    ASSERT_NO_FATAL_FAILURE(open(session_operation::one_frame_plan(), &s));
+    ASSERT_EQ(begin(s.get()), ECUIO_OK) << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = session_operation::ended(s.get());
+    ASSERT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
+    fake_elm327::with([](fake_elm327::adapter& a) {
+        uint32_t others = 0;
+        for (uint32_t i = 0; i < a.requests && i < a.kRecordDepth; ++i) {
+            if (a.request_sid[i] != 0x23) {
+                ++others;
+                EXPECT_EQ(a.request_st_ms[i], 0x19u * 4u)
+                    << "request " << i << " (service " << std::hex
+                    << int{a.request_sid[i]} << ")";
+            }
+        }
+        EXPECT_GT(others, 3u) << "the run's steps were checked";
+    });
+}
+
+TEST_F(Elm327OperationTest, ANewRunsFirstReadWaitsMostAgain)
+{
+    fake_elm327::with([](fake_elm327::adapter& a) { a.k.read_delay_ms = 150; });
+    conversation_session::Session s;
+    ASSERT_NO_FATAL_FAILURE(open(session_operation::one_frame_plan(), &s));
+    ASSERT_EQ(begin(s.get()), ECUIO_OK) << ecuio_last_error_detail();
+    ASSERT_EQ(session_operation::ended(s.get()).end, ECUIO_OPERATION_END_SAVED);
+    uint32_t first_of_second = 0;
+    fake_elm327::with([&](fake_elm327::adapter& a) {
+        first_of_second = a.reads;
+        ASSERT_LT(first_of_second, a.kReadDepth);
+        EXPECT_LT(a.read_st_ms[first_of_second - 1], 0xFFu * 4u)
+            << "the first run fitted its waits";
+    });
+    const dump_file_test::Folder again;
+    ASSERT_EQ(begin(s.get(), again), ECUIO_OK) << ecuio_last_error_detail();
+    ASSERT_EQ(session_operation::ended(s.get()).end, ECUIO_OPERATION_END_SAVED);
+    fake_elm327::with([&](fake_elm327::adapter& a) {
+        ASSERT_GT(a.reads, first_of_second);
+        ASSERT_LT(first_of_second, a.kReadDepth);
+        EXPECT_EQ(a.read_st_ms[first_of_second], 0xFFu * 4u)
+            << "nothing carried over from the run before";
+    });
+}
+
+TEST_F(Elm327OperationTest, AModuleSlowerThanTheLongestWaitLeavesNoCopy)
+{
+    fake_elm327::with([](fake_elm327::adapter& a) {
+        a.k.read_delay_ms = 1200;
+        a.k.read_answers_past_st = true;
+    });
+    conversation_session::Session s;
+    ASSERT_NO_FATAL_FAILURE(open(session_operation::one_frame_plan(), &s));
+    ASSERT_EQ(begin(s.get()), ECUIO_OK) << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = session_operation::ended(s.get());
+    EXPECT_NE(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
+    EXPECT_TRUE(files().empty()) << "no copy kept from a shifted reply";
+}
