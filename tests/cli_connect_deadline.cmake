@@ -1,9 +1,8 @@
-# trap: the open's 15 s hold, not a fixed bound, tells a CLI that waited for it from a slow start (the coverage tool)
+# trap: the open is held past this run's limit, so an exit at all is the CLI's own deadline: no clock judges a slow start (the coverage tool)
 
 set(ENV{HAVNE_CLI_CONNECT_MS} 500)
-set(ENV{ECUIO_FAKE_OPEN_DELAY_MS} 15000)
-set(ENV{ECUIO_SUR_OPEN_MS} 30000)
-string(TIMESTAMP started "%s")
+set(ENV{ECUIO_FAKE_OPEN_DELAY_MS} 60000)
+set(ENV{ECUIO_SUR_OPEN_MS} 120000)
 if(NOT DEFINED VERB)
     set(VERB stream)
 endif()
@@ -16,11 +15,9 @@ execute_process(COMMAND ${CLI} ${args}
     RESULT_VARIABLE code
     OUTPUT_VARIABLE out
     ERROR_VARIABLE err
-    TIMEOUT 20)
-string(TIMESTAMP ended "%s")
-math(EXPR took "${ended} - ${started}")
+    TIMEOUT 50)
 if(NOT code STREQUAL "3")
-    message(FATAL_ERROR "havne-cli exited ${code}, not 3\n${out}\n${err}")
+    message(FATAL_ERROR "havne-cli exited ${code}, not 3 (a timeout: it waited for the open)\n${out}\n${err}")
 endif()
 if(NOT out MATCHES "\"type\":\"error\"" OR
    NOT out MATCHES "the connect didn't finish within 1 s")
@@ -29,7 +26,4 @@ endif()
 string(FIND "${out}" "{\"type\":\"start\"" at_start)
 if(NOT at_start EQUAL 0)
     message(FATAL_ERROR "the start line isn't first:\n${out}")
-endif()
-if(took GREATER_EQUAL 15)
-    message(FATAL_ERROR "havne-cli took ${took} s: it waited for the open")
 endif()

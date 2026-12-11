@@ -1511,13 +1511,13 @@ if(TARGET havne-cli)
                     -DDLL=$<TARGET_FILE:fake_j2534>
                     -P ${CMAKE_CURRENT_SOURCE_DIR}/cli_connect_deadline.cmake)
         set_tests_properties(CliConnectTest.AConnectPastItsDeadlineEnds
-            PROPERTIES TIMEOUT 30)
+            PROPERTIES TIMEOUT 90)
         add_test(NAME CliConnectTest.ALogsConnectPastItsDeadlineEndsAfterAStartLine
             COMMAND ${CMAKE_COMMAND} -DCLI=$<TARGET_FILE:havne-cli>
                     -DDLL=$<TARGET_FILE:fake_j2534> -DVERB=log
                     -P ${CMAKE_CURRENT_SOURCE_DIR}/cli_connect_deadline.cmake)
         set_tests_properties(CliConnectTest.ALogsConnectPastItsDeadlineEndsAfterAStartLine
-            PROPERTIES TIMEOUT 30)
+            PROPERTIES TIMEOUT 90)
     endif()
     if(UNIX)
         add_test(NAME CliSignalTest.InterruptEndsTheStreamCleanly
