@@ -120,6 +120,7 @@ struct ecuio_elm327_transport {
     bool wait_fixed = false;
     uint8_t st = ELM327_ST_BASE;
     int64_t read_slowest_us = 0;
+    uint32_t read_owed = 0;
     uint32_t header_tx = 0;
     uint32_t rx_ids[ECUIO_MAX_CHANNELS] = {};
     uint32_t tx_ids[ECUIO_MAX_CHANNELS] = {};

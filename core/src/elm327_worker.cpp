@@ -646,6 +646,10 @@ void end_unheard_read(transport* t, uint32_t c, const reply_seen& seen)
 {
     ecuio_engine_channel& ch = t->engine.chans[c];
     const ecuio_talk_kind k = ch.talk.kind;
+    if (seen.no_data && memory_read(t, c, ch.outstanding)) {
+        t->read_owed |= 1u << c;
+        return;
+    }
     if (seen.no_data && !seen.matched && ch.outstanding == ECUIO_ENGINE_ONCE &&
         ch.talk.out &&
         (k == ecuio_talk_kind::read || k == ecuio_talk_kind::check)) {
@@ -670,6 +674,56 @@ elm327_io ask_pass(transport* t, worker_state& w, uint32_t c, int32_t r)
             link_on_read(w.h, false, seen.matched, false);
             end_unheard_read(t, c, seen);
         }
+    }
+    return io;
+}
+
+int32_t owed_read(transport* t)
+{
+    for (uint32_t c = 0; c < t->engine.chan_count; ++c) {
+        if ((t->read_owed & (1u << c)) == 0) {
+            continue;
+        }
+        if (memory_read(t, c, t->engine.chans[c].outstanding)) {
+            return static_cast<int32_t>(c);
+        }
+        t->read_owed &= ~(1u << c);
+    }
+    return -1;
+}
+
+// trap: an ELM327 hears only within a reply's wait, AT ST FF at most
+elm327_io listen_owed(transport* t, worker_state& w, uint32_t c, int64_t now)
+{
+    static constexpr uint8_t kListen[2] = {0x3E, 0x80};
+    const exchange_scope scope(t);
+    elm327_io io = drain(t, 0);
+    if (io != elm327_io::prompt) {
+        return io;
+    }
+    char failed[ELM327_CMD_MAX];
+    setup_answer a = set_header(t, t->tx_ids[c], failed);
+    const int64_t left = (t->engine.chans[c].deadline_us - now + 3999) / 4000;
+    if (a.ok) {
+        a = set_wait(t, true,
+                     static_cast<uint8_t>(std::clamp<int64_t>(
+                         left, ELM327_ST_BASE, ELM327_ST_MOST)),
+                     failed);
+    }
+    if (!a.ok) {
+        return (a.io == elm327_io::prompt) ? elm327_io::reset : a.io;
+    }
+    char cmd[ELM327_CMD_MAX];
+    (void)elm327_format_request(kListen, sizeof kListen, 0, cmd, sizeof cmd);
+    reply_seen seen;
+    io = command(t, cmd, true, [&](const elm327_reader& line) {
+        take_reply_line(t, line, seen);
+    });
+    if (io == elm327_io::prompt && seen.reset) {
+        io = elm327_io::reset;
+    } else if (io == elm327_io::prompt) {
+        link_on_write(w.h, !(seen.no_bus || seen.refused));
+        link_on_read(w.h, false, seen.matched, false);
     }
     return io;
 }
@@ -732,6 +786,10 @@ elm327_io adapter_pass(transport* t, worker_state& w, int64_t now)
     }
     if (r != ECUIO_ENGINE_NONE) {
         return ask_pass(t, w, c, r);
+    }
+    const int32_t owed = owed_read(t);
+    if (owed >= 0) {
+        return listen_owed(t, w, static_cast<uint32_t>(owed), now);
     }
     return idle_pass(t, w, now, floor_us, held_left);
 }
