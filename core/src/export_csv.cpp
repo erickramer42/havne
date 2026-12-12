@@ -181,22 +181,7 @@ bool recording_export::write_csv(const std::string& folder)
     buf_ += csv_comment();
     buf_ += header_.keyed ? "time_s,signal,unit,value,key\n"
                           : "time_s,signal,unit,value\n";
-    if (!values(folder, true) || !flush(true)) {
-        return false;
-    }
-    if (written_ != r_.values) {
-        return fail("the recording changed while it was exported");
-    }
-    if (!raw_) {
-        const uint32_t found = file_check_->finish();
-        if (found != 0) {
-            r_.failed_class = found;
-            return fail("the check found %s in the export's file: nothing "
-                        "was written",
-                        scrub::failed_words(found));
-        }
-    }
-    return true;
+    return values(folder, true) && flush(true) && finish_file(r_.values);
 }
 
 } // namespace ecuio_export_detail

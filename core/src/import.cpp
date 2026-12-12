@@ -736,10 +736,7 @@ ecuio_import_with(const ecuio_import_options_t* options, ecuio_cancel_t cancel,
         }
     };
     try {
-        std::string out = options->out_folder_utf8;
-        while (out.size() > 1 && (out.back() == '/' || out.back() == '\\')) {
-            out.pop_back();
-        }
+        std::string out = ecuio_frames_csv::folder_of(options->out_folder_utf8);
         partial_guard g;
         stopper st;
         st.cancel = cancel;
