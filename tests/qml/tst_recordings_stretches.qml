@@ -217,6 +217,7 @@ RecordingsKit {
         const page = openEarly()
         verify(page.viewEntry !== undefined)
         tryVerify(() => page.viewEntry.used > 1000000000000, 3000, "stamped now: " + page.viewEntry.used)
+        tryVerify(() => JSON.parse(storedViews())["pull-early"].used > 1000000000000, 10000, "the stamp is stored")
         page.openPart.backToList()
         const before = storedViews()
         page.openPart.open(lateRow)
