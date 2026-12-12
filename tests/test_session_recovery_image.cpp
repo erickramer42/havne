@@ -299,3 +299,37 @@ TEST(SessionRecoveryTest, TheJournalsFileIsHeldToTheSha256ItNames)
                  "the file the journal names has changed since the flash: "
                  "name the file to recover the module with");
 }
+
+TEST(SessionRecoveryTest, ARawJournalsFileGoneOrUnnamedIsRefusedBeforeASend)
+{
+    Bench b;
+    arm(b, silent());
+    ASSERT_NO_FATAL_FAILURE(b.start(restore_made()));
+    const std::string file = raw_of(b, image_two_sectors());
+    ASSERT_EQ(restore(b, file, nullptr, kFlags | ECUIO_OPERATION_RAW_IMAGE),
+              ECUIO_OK)
+        << ecuio_last_error_detail();
+    ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
+    ecuio_operation::journal_record j;
+    std::string why;
+    ASSERT_EQ(ecuio_operation::journal_load(b.folder.str(), 0x7E8, &j, &why),
+              ecuio_operation::journal_found::unfinished)
+        << why;
+    b.node.s.flash.faults.silent = false;
+    b.node.s.flash.dead = false;
+
+    j.head.path.clear();
+    put_journal(b, j.head, j.mark);
+    EXPECT_EQ(restore(b, "", nullptr, kFlags | kRaw),
+              ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_STREQ(ecuio_last_error_detail(),
+                 "the journal names no file by its path: name the file to "
+                 "recover the module with");
+
+    j.head.path = file;
+    put_journal(b, j.head, j.mark);
+    fs::remove(fs::u8path(file));
+    EXPECT_NE(restore(b, "", nullptr, kFlags | kRaw), ECUIO_OK);
+    EXPECT_STREQ(ecuio_last_error_detail(), "the image can't be read: there's no such file");
+    EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::unfinished);
+}
