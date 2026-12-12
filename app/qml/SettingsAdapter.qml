@@ -60,14 +60,15 @@ ColumnLayout {
             objectName: "bluetoothStatus"
             text: Bluetooth.status !== ""
                   ? Bluetooth.status
-                  : qsTr("Paired adapters are listed; pair one in Android's "
-                         + "Bluetooth settings")
+                  : qsTr("Paired adapters are listed; pair one in %1")
+                        .arg(Bluetooth.pairingPlace)
             color: Bluetooth.statusWarns ? Theme.warning : Theme.textDim
             wrapMode: Text.WordWrap
             Layout.fillWidth: true
         }
         ThemedButton {
             objectName: "bleScanButton"
+            visible: Bluetooth.bleScan
             text: Bluetooth.scanning ? qsTr("Scanning…") : qsTr("Scan for BLE")
             enabled: root.host.ownPart.idle && !Bluetooth.scanning
             onClicked: Bluetooth.scan()

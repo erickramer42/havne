@@ -41,8 +41,9 @@ show** on Connection has a `mock://demo` button: a simulated car that runs every
   there.
 - **Windows:** pair the adapter in Windows' Bluetooth settings. It gets a COM port, which Home and Settings
   list; **More Bluetooth settings, COM Ports** says which one is its.
-- **Linux:** bind the paired adapter with `rfcomm` ([linux.md, Adapters](linux.md#adapters)); it is listed
-  as `/dev/rfcomm0`.
+- **Linux:** pair the adapter in the system's Bluetooth settings; a Classic adapter then appears under
+  **Adapters** (press **Refresh** after pairing). `havne-cli` uses a bound port instead
+  ([linux.md, Adapters](linux.md#adapters)).
 
 On Linux a serial port belongs to the `dialout` group (`uucp` on Arch); without it a connect fails with
 "permission denied". Add yourself once (`sudo usermod -aG dialout "$USER"`), then log out and back in.

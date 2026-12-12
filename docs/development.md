@@ -54,7 +54,8 @@ aqtinstall (3.3.x) can't install Qt 6.11+
 ([#959](https://github.com/miurahr/aqtinstall/issues/959)): install it from
 git (`pip install "git+https://github.com/miurahr/aqtinstall.git"`, then
 `python -m aqt install-qt windows desktop 6.12.0 win64_msvc2022_64 -O <path>`;
-the Qt online installer isn't affected). Pin it from PyPI here and in CI
+the Qt online installer isn't affected). A Linux or Android app build also needs
+QtBluetooth (`-m qtconnectivity`). Pin it from PyPI here and in CI
 ("Temporary workarounds" in [ci.md](ci.md)) once a release carries the fix.
 
 ## Build configurations

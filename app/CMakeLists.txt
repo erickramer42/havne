@@ -306,16 +306,14 @@ if(IOS)
     target_link_libraries(app_ui PRIVATE "-framework UIKit")
 endif()
 
-# The phone's Bluetooth (ADR-0028): the links behind core's app-fed
-# streams, on Android only, so no desktop build ships it unverified.
-# Elsewhere the Bluetooth singleton lists nothing.
-if(ANDROID)
+if(ANDROID OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
     find_package(Qt6 6.12 REQUIRED COMPONENTS Bluetooth)
     target_sources(app_ui PRIVATE btstream.cpp btstream.h)
-    # A paired adapter relayed to a computer over USB (ADR-0047)
-    target_sources(app_ui PRIVATE btrelay.cpp btrelay.h)
     target_link_libraries(app_ui PUBLIC Qt6::Bluetooth)
     target_compile_definitions(app_ui PUBLIC APP_BLUETOOTH)
+endif()
+if(ANDROID)
+    target_sources(app_ui PRIVATE btrelay.cpp btrelay.h)
     # The foreground service held while an adapter session is up
     # (ADR-0029; its Java half is in android/src)
     target_sources(app_ui PRIVATE androidsession.cpp androidsession.h)

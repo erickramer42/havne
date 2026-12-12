@@ -113,13 +113,36 @@ PhoneKit {
         compare(allow.text, "Open settings", "asked no more: the settings")
         list.bluetoothNeedsSettings = false
         list.bluetoothPermission = "granted"
+        list.bluetoothScan = true
         verify(waitForPolish(main), "laid out")
         verify(!allow.visible, "allowed: no Allow")
+        verify(!find(list, "connectRefresh").visible, "a phone scans, so no Refresh")
         verify(find(list, "connectBluetoothNone").visible && find(list, "connectScan").visible,
                "nothing paired: where to pair, and Scan")
         find(main.contentItem, "settingsPage").bluetoothAdapters =
             [{ name: "OBD adapter", address: "00:11:22:33:44:55", kind: "bt" }]
         tryVerify(() => !find(list, "connectBluetoothNone").visible, 2000, "one paired: its row instead")
+        list.bluetoothAvailable = false
+        list.bluetoothPermission = "unavailable"
+    }
+
+    function test_withoutScanningTheNoneNoticeOffersRefresh() {
+        const main = phoneMain()
+        const list = connectListOn(main, [])
+        list.bluetoothAvailable = true
+        list.bluetoothPermission = "granted"
+        list.bluetoothScan = false
+        list.bluetoothPairing = "your system's Bluetooth settings"
+        verify(waitForPolish(main), "laid out")
+        const none = find(list, "connectBluetoothNone")
+        verify(none.visible, "nothing paired: where to pair")
+        compare(none.text, "Pair an adapter in your system's Bluetooth settings, then Refresh")
+        verify(!find(list, "connectScan").visible, "no BLE scan to offer")
+        const refresh = find(list, "connectRefresh")
+        verify(refresh.visible, "Refresh instead")
+        const before = list.bluetoothAsks
+        mouseClick(refresh)
+        compare(list.bluetoothAsks, before + 1, "a tap lists again")
         list.bluetoothAvailable = false
         list.bluetoothPermission = "unavailable"
     }
@@ -375,9 +398,12 @@ PhoneKit {
         compare(list.chosen, "mock://third")
     }
 
-    function test_aComputerHasNoBluetoothPermissionToAsk() {
-        verify(!Bluetooth.available, "no Bluetooth in this build")
-        compare(Bluetooth.permission, "unavailable")
+    function test_onlyAndroidAndLinuxBuildsReachBluetooth() {
+        const reaches = Qt.platform.os === "android" || Qt.platform.os === "linux"
+        compare(Bluetooth.available, reaches)
+        compare(Bluetooth.bleScan, Qt.platform.os === "android")
+        if (!reaches)
+            compare(Bluetooth.permission, "unavailable")
     }
 
     function test_backFromTheLogReturnsToSettings() {

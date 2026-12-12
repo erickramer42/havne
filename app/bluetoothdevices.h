@@ -16,19 +16,9 @@ class SessionBridge;
 #ifdef APP_BLUETOOTH
 class BtLink;
 class QBluetoothDeviceDiscoveryAgent;
+class QBluetoothLocalDevice;
 #endif
 
-// The phone's Bluetooth adapters for Settings, and the links core reads
-// them through (ADR-0028). The paired adapters come from Android's own
-// list, a BLE adapter from a scan Settings starts; each row is
-// elm327://bt:<address> (classic, the SPP service) or elm327://ble:<address>.
-// Before a connect the bridge asks prepare(), which registers that
-// address's app-fed stream with core (btstream.h) the first time.
-// Pairing stays in Android's settings.
-//
-// Built with QtBluetooth on Android only (APP_BLUETOOTH); elsewhere
-// `available` is false, the list empty, and a bt: or ble: URI is refused
-// with what to use instead. Exposed to QML as the `Bluetooth` singleton.
 class BluetoothDevices : public QObject
 {
     Q_OBJECT
@@ -36,6 +26,8 @@ class BluetoothDevices : public QObject
     QML_SINGLETON
     // This build reaches Bluetooth adapters
     Q_PROPERTY(bool available READ available CONSTANT)
+    Q_PROPERTY(bool bleScan READ bleScan CONSTANT)
+    Q_PROPERTY(QString pairingPlace READ pairingPlace CONSTANT)
     // [{ name, address, kind }], kind "bt" or "ble": the paired adapters,
     // then those the last scan found that aren't paired
     Q_PROPERTY(QVariantList adapters READ adapters NOTIFY adaptersChanged)
@@ -68,6 +60,8 @@ public:
     void attachTo(SessionBridge* bridge);
 
     bool available() const;
+    static bool bleScan();
+    static QString pairingPlace();
     QVariantList adapters() const;
     bool scanning() const { return m_scanning; }
     QString status() const { return m_status; }
@@ -119,5 +113,13 @@ private:
     void scanNow();
     std::map<QString, BtLink*> m_links; // by stream name, owned (children)
     QBluetoothDeviceDiscoveryAgent* m_agent = nullptr;
+#ifndef Q_OS_ANDROID
+    void listClassic();
+    void publishClassic();
+    bool linkInUse() const;
+    QVariantList m_classic;
+    QBluetoothLocalDevice* m_local = nullptr;
+    QBluetoothDeviceDiscoveryAgent* m_pairedAgent = nullptr;
+#endif
 #endif
 };

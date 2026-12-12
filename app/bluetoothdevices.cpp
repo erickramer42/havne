@@ -20,6 +20,7 @@
 #include <QBluetoothLocalDevice>
 #include <QCoreApplication>
 #include <QPermissions>
+#include <QTimer>
 #endif
 
 #ifdef Q_OS_ANDROID
@@ -33,6 +34,20 @@ namespace {
 #ifdef APP_BLUETOOTH
 // How long a scan looks for BLE adapters
 constexpr int kScanMs = 8000;
+constexpr int kListMs = 3000;
+
+void sortByName(QVariantList& rows)
+{
+    std::sort(
+        rows.begin(), rows.end(), [](const QVariant& a, const QVariant& b) {
+            return a.toMap()
+                       .value(QStringLiteral("name"))
+                       .toString()
+                       .compare(
+                           b.toMap().value(QStringLiteral("name")).toString(),
+                           Qt::CaseInsensitive) < 0;
+        });
+}
 #endif
 
 #ifdef Q_OS_ANDROID
@@ -99,13 +114,7 @@ QVariantList bondedDevices()
                                                       : QStringLiteral("bt")}});
     }
     env.checkAndClearExceptions();
-    std::sort(out.begin(), out.end(), [](const QVariant& a, const QVariant& b) {
-        return a.toMap()
-                   .value(QStringLiteral("name"))
-                   .toString()
-                   .compare(b.toMap().value(QStringLiteral("name")).toString(),
-                            Qt::CaseInsensitive) < 0;
-    });
+    sortByName(out);
     return out;
 }
 #endif
@@ -141,6 +150,24 @@ bool BluetoothDevices::available() const
     return true;
 #else
     return false;
+#endif
+}
+
+bool BluetoothDevices::bleScan()
+{
+#ifdef Q_OS_ANDROID
+    return true;
+#else
+    return false;
+#endif
+}
+
+QString BluetoothDevices::pairingPlace()
+{
+#ifdef Q_OS_ANDROID
+    return tr("Android's Bluetooth settings");
+#else
+    return tr("your system's Bluetooth settings");
 #endif
 }
 
@@ -315,10 +342,12 @@ void BluetoothDevices::userRefresh()
 
 void BluetoothDevices::openSettings()
 {
+#ifdef Q_OS_ANDROID
     const QJniObject context = QNativeInterface::QAndroidApplication::context();
     QJniObject::callStaticMethod<void>(
         "io/github/erickramer42/havne/SessionService", "openAppSettings",
         "(Landroid/content/Context;)V", context.object());
+#endif
 }
 
 void BluetoothDevices::refresh(bool ask)
@@ -346,13 +375,86 @@ void BluetoothDevices::listPaired()
     setStatus({});
 #ifdef Q_OS_ANDROID
     m_paired = bondedDevices();
+    emit adaptersChanged();
+#else
+    listClassic();
 #endif
+}
+
+#ifndef Q_OS_ANDROID
+bool BluetoothDevices::linkInUse() const
+{
+    return std::any_of(m_links.cbegin(), m_links.cend(),
+                       [](const auto& link) { return link.second->inUse(); });
+}
+
+void BluetoothDevices::listClassic()
+{
+    if ((m_pairedAgent != nullptr && m_pairedAgent->isActive()) ||
+        linkInUse()) {
+        return;
+    }
+    if (m_pairedAgent == nullptr) {
+        m_local = new QBluetoothLocalDevice(this);
+        m_pairedAgent = new QBluetoothDeviceDiscoveryAgent(this);
+        connect(
+            m_pairedAgent, &QBluetoothDeviceDiscoveryAgent::deviceDiscovered,
+            this, [this](const QBluetoothDeviceInfo& info) {
+                if (info.coreConfigurations() ==
+                        QBluetoothDeviceInfo::LowEnergyCoreConfiguration ||
+                    m_local->pairingStatus(info.address()) ==
+                        QBluetoothLocalDevice::Unpaired) {
+                    return;
+                }
+                const QString address = info.address().toString();
+                for (const QVariant& v : std::as_const(m_classic)) {
+                    if (v.toMap().value(QStringLiteral("address")).toString() ==
+                        address) {
+                        return;
+                    }
+                }
+                const auto major = info.majorDeviceClass();
+                const bool other =
+                    major == QBluetoothDeviceInfo::AudioVideoDevice ||
+                    major == QBluetoothDeviceInfo::WearableDevice ||
+                    major == QBluetoothDeviceInfo::HealthDevice;
+                m_classic.append(QVariantMap{
+                    {QStringLiteral("name"), info.name()},
+                    {QStringLiteral("address"), address},
+                    {QStringLiteral("other"), other},
+                    {QStringLiteral("kind"), QStringLiteral("bt")}});
+            });
+        connect(m_pairedAgent, &QBluetoothDeviceDiscoveryAgent::finished, this,
+                &BluetoothDevices::publishClassic);
+        connect(m_pairedAgent, &QBluetoothDeviceDiscoveryAgent::canceled, this,
+                &BluetoothDevices::publishClassic);
+        connect(m_pairedAgent, &QBluetoothDeviceDiscoveryAgent::errorOccurred,
+                this, [this](QBluetoothDeviceDiscoveryAgent::Error) {
+                    setStatus(tr("Listing the paired adapters failed: %1")
+                                  .arg(m_pairedAgent->errorString()),
+                              true);
+                });
+    }
+    m_classic.clear();
+    m_pairedAgent->start(QBluetoothDeviceDiscoveryAgent::ClassicMethod);
+    QTimer::singleShot(kListMs, m_pairedAgent, [agent = m_pairedAgent] {
+        if (agent->isActive()) {
+            agent->stop();
+        }
+    });
+}
+
+void BluetoothDevices::publishClassic()
+{
+    sortByName(m_classic);
+    m_paired = m_classic;
     emit adaptersChanged();
 }
+#endif
 
 void BluetoothDevices::scan()
 {
-    if (!m_scanning && permitted(true, true, true)) {
+    if (bleScan() && !m_scanning && permitted(true, true, true)) {
         scanNow();
     }
 }
@@ -417,6 +519,24 @@ QString BluetoothDevices::prepare(const QString& uri)
                   "Bluetooth adapters: allow it, then connect again");
     }
     const bool ble = name.startsWith(QLatin1String("ble:"));
+    if (ble && !bleScan()) {
+        return tr("%1: Bluetooth LE adapters open in the Android app; here, "
+                  "pair a Classic adapter")
+            .arg(name);
+    }
+#ifndef Q_OS_ANDROID
+    // trap: Qt's socket crashes in its own service discovery with no adapter
+    const QBluetoothLocalDevice local;
+    if (!local.isValid()) {
+        return tr("This device has no Bluetooth");
+    }
+    if (local.hostMode() == QBluetoothLocalDevice::HostPoweredOff) {
+        return tr("Bluetooth is off: turn it on, then connect again");
+    }
+    if (m_pairedAgent != nullptr && m_pairedAgent->isActive()) {
+        m_pairedAgent->stop();
+    }
+#endif
     const QString address = name.mid(name.indexOf(QLatin1Char(':')) + 1);
     auto* link = new BtLink(
         ble ? BtLink::Kind::LowEnergy : BtLink::Kind::Classic, address, this);

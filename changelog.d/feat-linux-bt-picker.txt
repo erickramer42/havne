@@ -1,0 +1,2 @@
+### Added
+- On Linux the app lists the paired Bluetooth Classic adapters through BlueZ and connects over its own RFCOMM socket: no root, `rfcomm bind` or ModemManager rule. `havne-cli` still uses `elm327:///dev/rfcomm0`.

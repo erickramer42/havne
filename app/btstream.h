@@ -44,6 +44,8 @@ public:
     // Registers the stream as name: "" or why core refused it
     QString registerAs(const QString& name);
 
+    bool inUse() const;
+
 private:
     // Core's callbacks, on core's threads
     static void onOpen(void* user);

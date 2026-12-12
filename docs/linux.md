@@ -103,7 +103,7 @@ same bytes.
 |---|---|
 | ELM327 over USB (an OBDLink, the OBDX Pro in its ELM mode) | `elm327:///dev/ttyUSB0` (or `ttyACM0`). Settings lists `ttyUSB*`, `ttyACM*` and `rfcomm*` |
 | ELM327 over WiFi | `elm327://192.168.0.10:35000` once the computer has joined the adapter's network |
-| ELM327 over Bluetooth Classic | bind the paired adapter to a serial device, `sudo rfcomm bind 0 <address>`, then `elm327:///dev/rfcomm0` |
+| ELM327 over Bluetooth Classic | pair it in the system's Bluetooth settings; the app lists it (Connection, Home) and connects over its own RFCOMM socket. `havne-cli`: bind it, `sudo rfcomm bind 0 <address>`, then `elm327:///dev/rfcomm0` |
 | A CAN interface (candleLight, CANable, PEAK, Kvaser) | `socketcan://can0`, listen-only, or `socketcan://can0?profile=obd2&baud=500000` to ask the car (below) |
 | J2534 | Windows only: J2534 drivers are Windows DLLs |
 
@@ -136,8 +136,9 @@ made within a few hundred milliseconds of a close can fail with "the
 port failed (reading the reply to ATZ)"; 500 ms or more after a close
 is reliable.
 
-The Bluetooth adapter picker and BLE adapters are Android's; on the
-Linux desktop a Classic adapter goes through `rfcomm` as above.
+The app's Bluetooth path needs BlueZ and no root, bind or ModemManager
+rule; BLE adapters are Android's. An `rfcomm` port, which `havne-cli` and a
+typed `elm327:///dev/rfcomm0` use, needs the rules above.
 
 ### SocketCAN
 

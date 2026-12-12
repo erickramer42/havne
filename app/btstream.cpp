@@ -57,6 +57,14 @@ QString BtLink::registerAs(const QString& name)
     return {};
 }
 
+bool BtLink::inUse() const
+{
+    if (m_kind == Kind::Classic) {
+        return m_classic.wanted() || m_classic.up() || m_classic.connecting();
+    }
+    return m_opening || m_up;
+}
+
 // Core's three calls return at once: the work is queued to this object's
 // thread, in the order core made them. A call still queued when the
 // object goes is dropped with it.
