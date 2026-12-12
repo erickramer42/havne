@@ -155,6 +155,13 @@ CASE_ROW(unlock_seed2, a_key_past_its_window_never_goes_and_counts_nothing, b)
     EXPECT_EQ(b.lvl(0x01).wait_until_us, 0);
     EXPECT_EQ(b.guest.of_kind(ECUIO_GUEST_UNLOCK),
               std::vector<Bytes>(2, unlock_end(0x01, ECUIO_GUEST_ENDED)));
+
+    int stalls = 1;
+    b.guest.on_seed = [&b, &stalls] { b.now += stalls-- > 0 ? 1500 * kMs : 0; };
+    ASSERT_TRUE(ecuio_conversation_unlock(b.v.get(), 0x01));
+    b.until_word_ended();
+    EXPECT_EQ(b.v->report.unlock, conv_unlock::unlocked) << "the next word";
+    EXPECT_EQ(heard(b, Bytes{0x27, 0x01}), 4u);
 }
 
 CASE_ROW(unlock_seed,

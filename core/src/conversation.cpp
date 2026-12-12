@@ -125,7 +125,6 @@ void word_ended(ecuio_conversation* v, ecuio_request_engine* e, conv_unlock u,
     r.level = v->access.levels[v->access.in_flight].level;
     r.unlock = u;
     r.nrc = nrc;
-    v->late_asked = false;
     ++r.words_ended;
     tell_end(v, e, result, nrc);
 }
