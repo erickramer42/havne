@@ -76,14 +76,7 @@ SessionBridge::SessionBridge(QObject* parent)
     connect(m_operation, &OperationFlow::started, this,
             [this](bool ok, const QString&) {
                 if (ok) {
-                    m_pickIds.clear();
-                    m_pickSet = true;
-                    m_pickLineCore = false;
-                    m_pickLine = QStringLiteral(
-                        "Asking no signal: a plan's run asks the module no "
-                        "row from its start on. Tick signals on Live or "
-                        "place gauges to ask again");
-                    writePickLine();
+                    notePickParked();
                 }
             });
     m_conditionModel = new ConditionModel(this);
