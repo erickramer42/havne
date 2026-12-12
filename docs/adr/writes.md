@@ -57,8 +57,10 @@ the simulated ECU, whose seeds, keys, bootloader and flash are fictional, before
   The first `27` to a module needs the front end's word, which names the plugin, the level and the lockout cost.
 - **The key's window.** `key_window_ms` reads 50 to 4,000. Between a seed and its key the engine sends nothing
   else to that ECU, and nothing to a functional address while any window is open. A key offered outside its
-  seed's window is refused; one whose window lapses is settled `lapsed` and never written, counting nothing. A
-  talk is one request of 1 to 60 bytes (echo length 1 to 3) sent once, segmented on SocketCAN with N_Bs 75 ms; an ELM327 carries 7 bytes at most, so a longer one is refused
+  seed's window is refused; one offered goes past its channel's `?gap=` floor; one whose window lapses is
+  settled `lapsed` and never written, counting nothing. A
+  talk is one request of 1 to 60 bytes (echo length 1 to 3) sent once, segmented on SocketCAN with N_Bs 75 ms; the
+  J2534 hold counts its reply segmented but a key's and a seed's that fits a frame; an ELM327 carries 7 bytes at most, so a longer one is refused
   before anything is typed. Seeds and keys stay out of every capture: bytes after the sub-function zeroed
   (`ECUIO_FRAME_FLAG_ACCESS_CUT`) with their length in the text, and their SHA-256 only when 16 bytes or more were
   cut: a seed or key of a few bytes is found again from its hash by trying every value. The hash of a long cut

@@ -75,7 +75,7 @@ What isn't verified, and why it stays that way. Each line is the gap and the rea
 
 The smoke tiers earn their place: they have caught bugs no C++ test could see, such as a strip-chart indexing bug in QML paint code and a narrow window's off-center status card.
 
-`scripts/verify.sh --changed` picks the steps from the paths a branch changes, and `--suite` runs named suites, to shorten the edit-and-check loop. Neither counts as verification: the table in `scripts/verify_scope.py` is conservative, but only the plain `scripts/verify.sh` runs every tier the change could reach. `VerifyScopeTest.SelfTest` pins that table. `scripts/docs_only.py`'s shorter list, which decides that CI runs no tests for a change ([ci.md](ci.md)), has its own `DocsOnlyTest.SelfTest`, which also holds it inside that table.
+`scripts/verify.sh --changed` picks the steps from the paths a branch changes, and `--suite` runs named suites, to shorten the edit-and-check loop. Neither counts as verification: the table in `scripts/verify_scope.py` is conservative, but only the plain `scripts/verify.sh` runs every tier the change could reach. `VerifyScopeTest.SelfTest` pins that table. `scripts/docs_only.py`'s shorter list, which decides that CI runs no tests for a change ([ci.md](ci.md)), has its own `DocsOnlyTest.SelfTest`, which also holds it inside that table. A change to docs alone runs `DocsOnlyTest.Lint`, its link and anchor check.
 
 ## Suites
 

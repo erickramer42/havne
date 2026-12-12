@@ -101,14 +101,15 @@ inline int64_t ecuio_engine_turn_own_us(const ecuio_request_engine* e,
         return INT64_MAX;
     }
     if (e->operation_hold) {
-        return ecuio_engine_hold_asks(ch) ? ch.next_send_us : INT64_MAX;
+        return ecuio_engine_hold_asks(ch) ? ecuio_engine_floor_us(ch)
+                                          : INT64_MAX;
     }
     if (ecuio_engine_obd_holds(ch)) {
         return ecuio_engine_obd_at_us(ch);
     }
     int64_t at = INT64_MAX;
     if (ch.check_due || ecuio_engine_once_waiting(ch)) {
-        at = ch.next_send_us;
+        at = ecuio_engine_floor_us(ch);
     } else if (ch.requests > 0) {
         at = (e->min_sweep_us > 0 && ch.next_sweep_us > ch.next_send_us)
                  ? ch.next_sweep_us
