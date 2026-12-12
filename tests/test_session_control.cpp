@@ -161,6 +161,25 @@ CASE_ROW(several_held, the_engine_never_sends_a_session_its_list_refuses,
     EXPECT_FALSE(ecuio_engine_session_leave(&e, 0, &q));
 }
 
+CASE_ROW(several_held, a_run_after_one_that_left_is_left_by_the_close,
+         no_fixture)
+{
+    static ecuio_request_engine e;
+    uds_engine(&e);
+    ASSERT_TRUE(ecuio_engine_session(&e, 0x03, ECUIO_ENGINE_KEEPALIVE_US));
+    Ecu ecu;
+    int64_t now = 0;
+    ASSERT_TRUE(is(step(&e, 0, &now, std::ref(ecu)), {0x10, 0x03}));
+    ecuio_engine_session_handed(&e, 0, now);
+    e.chans[0].run_left = true;
+    ecuio_engine_session_returned(&e, 0);
+    ecuio_request q;
+    EXPECT_FALSE(ecuio_engine_session_leave(&e, 0, &q));
+    ecuio_engine_session_handed(&e, 0, now);
+    EXPECT_TRUE(ecuio_engine_session_leave(&e, 0, &q))
+        << "the second run's session is left whatever the first left";
+}
+
 CASE_ROW(several_held, a_scanned_did_refused_for_a_lost_session_is_asked_again,
          no_fixture)
 {

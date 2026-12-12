@@ -135,6 +135,10 @@ def saved_case(cli, plain, d):
 
 
 def refusals_case(cli, plain, kernel, d):
+    code, out, err = run(cli, dump_args("mock://?profile=plugin.talker.base",
+                                        plain, d))
+    if code != 3 or "a simulated one runs none" not in err:
+        return f"a dump on mock://: exit {code} {out!r} {err!r}"
     sim = Emulator(cli, "mock://sim?values=canned", 120)
     try:
         code, out, err = run(cli, dump_args(elm_uri(sim.port), plain, d))

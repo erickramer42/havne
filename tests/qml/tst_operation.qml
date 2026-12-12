@@ -15,6 +15,13 @@ TestCase {
                                         ecu: "0x7E8", restores: true, restoreOnly: false })
     readonly property var heldEntry: ({ channel: 0, ecu: "0x7E8", state: "needed", restore: false,
                                         image: "", words: "" })
+    readonly property var candidateA: ({ channel: 0, index: 0, ecu: "0x7E8", vinKey: "ka", vinKnown: true,
+                                         utc: 1700000000, pins: 2, state: "needed", restore: false,
+                                         nothingErased: false, sectors: 8, sectorsWritten: 3, image: "", words: "", journal: "ja" })
+    readonly property var candidateB: ({ channel: 0, index: 1, ecu: "0x7E8", vinKey: "", vinKnown: false,
+                                         utc: 1700086400, pins: 2, state: "needed", restore: false,
+                                         nothingErased: true, sectors: 8, sectorsWritten: 0, image: "", words: "", journal: "jb" })
+    readonly property var book: ({ salt: "s", list: [{ id: "a", label: "Bench car", vinKey: "ka" }] })
     readonly property var lines: [
         { key: "power-read", words: "Keep the battery charged.", action: false },
         { key: "road-use", words: "Don't drive it until it ends.", action: true },
@@ -251,6 +258,142 @@ TestCase {
         waitForPolish(band)
         verify(within(find(band, "heldBandRecover"), band), "Recover fits 320 px")
         band.held = []
+        verify(!band.shown)
+    }
+
+    function recoverPanel(props) {
+        return panel(Object.assign({ kind: "recover", plan: flashPlan, vehicles: book }, props))
+    }
+    function tickPower(p, names) {
+        for (const n of names)
+            find(p, n).checked = true
+    }
+    readonly property var powerBoxes: ["recoverCharger", "recoverAccessories", "recoverKeyOn", "recoverCable"]
+
+    function test_aRecoveryAsksThePowerChecklistBeforeItStarts() {
+        const p = recoverPanel({})
+        const start = find(p, "operationStart")
+        verify(!find(p, "operationParked").visible, "the checklist replaces the single tick")
+        compare(find(p, "recoverCharger").text, "A battery charger of 10 to 12 A is connected and on")
+        compare(find(p, "recoverKeyOn").text, "The key is ON and the engine is off")
+        verify(find(p, "recoverDontUnplug").text.indexOf("don't pull a fuse") >= 0)
+        verify(find(p, "recoverDontUnplug").text.indexOf("Don't unplug") >= 0)
+        for (let i = 0; i < powerBoxes.length - 1; ++i) {
+            find(p, powerBoxes[i]).checked = true
+            verify(!start.enabled, "not before all four are ticked")
+        }
+        find(p, powerBoxes[3]).checked = true
+        verify(start.enabled)
+        spy.target = p
+        spy.signalName = "startChosen"
+        start.clicked()
+        compare(spy.count, 1)
+        const ask = spy.signalArguments[0][0]
+        compare(ask.kind, "recover")
+        verify(ask.parked && ask.battery && ask.confirmed)
+        compare(ask.candidate, -1, "a car with a VIN names no candidate")
+        p.clearAnswers()
+        for (const n of powerBoxes)
+            verify(!find(p, n).checked, "every run asks again")
+    }
+
+    function test_aRecoveryWithNoVinMakesThePersonPickTheJournal() {
+        const p = recoverPanel({ candidates: [candidateB, candidateA] })
+        const start = find(p, "operationStart")
+        tickPower(p, powerBoxes)
+        verify(find(p, "recoveryPick").visible)
+        compare(find(p, "recoverPickTitle").text, "Is this the car connected now?")
+        const why = find(p, "recoverPickWhy").text
+        verify(why.indexOf("A wrong pick makes the recovery fail") >= 0, why)
+        verify(why.indexOf("boot ids are checked") >= 0, why)
+        verify(!find(p, "recoverCandidate_0").checked && !find(p, "recoverCandidate_1").checked, "nothing preselected")
+        verify(!start.enabled, "no start without a pick")
+        compare(find(p, "recoverCandidate_0").text.indexOf("A car whose VIN wasn't recorded"), 0)
+        verify(find(p, "recoverCandidate_1").text.indexOf("Bench car") === 0, find(p, "recoverCandidate_1").text)
+        verify(find(p, "recoverCandidate_1").text.indexOf("3 of 8 sectors written") > 0)
+        find(p, "recoverCandidate_1").clicked()
+        verify(find(p, "recoverCandidate_1").checked && !find(p, "recoverCandidate_0").checked)
+        find(p, "recoverCandidate_1").toggle()
+        find(p, "recoverCandidate_1").toggled()
+        verify(find(p, "recoverCandidate_1").checked, "a second tap keeps the pick")
+        verify(start.enabled)
+        spy.target = p
+        spy.signalName = "startChosen"
+        start.clicked()
+        compare(spy.signalArguments[0][0].candidate, candidateA.index, "the pick maps to the candidate's own index")
+        p.candidates = [candidateA]
+        verify(!find(p, "recoverCandidate_0").checked, "a changed list drops the pick")
+    }
+
+    function test_aBootloaderThatStaysSilentGetsARetryThenABenchPackage() {
+        const p = recoverPanel({ noAnswers: 0 })
+        verify(!find(p, "recoveryRetry").visible)
+        p.noAnswers = 1
+        verify(find(p, "recoveryRetry").visible)
+        compare(find(p, "operationStart").text, "Recover again")
+        compare(find(p, "recoverRetryStep_0").text, "1. Turn the key OFF.")
+        compare(find(p, "recoverRetryStep_1").text, "2. Press Recover.")
+        compare(find(p, "recoverRetryStep_2").text, "3. Turn the key ON within a few seconds.")
+        verify(!find(p, "recoverBenchExport").visible, "one failure offers the retry alone")
+        p.noAnswers = 2
+        verify(!findChild(p, "recoverRetryStep_0"), "the retry steps give way to the bench package")
+        verify(find(p, "recoverBenchExport").visible)
+        verify(find(p, "recoverBenchWords").text.indexOf("bench tool") >= 0)
+        verify(find(p, "recoverBenchWords").text.indexOf("journal and its backup image") >= 0)
+        spy.target = p
+        spy.signalName = "benchExportChosen"
+        find(p, "recoverBenchExport").clicked()
+        compare(spy.count, 1)
+    }
+
+    function test_theRecoveryEndsAreWorded() {
+        const page = createTemporaryObject(pageMaker, testCase.parent)
+        compare(Bridge.connectSession("mock://demo"), "")
+        tryVerify(() => findChild(page, "ecu_0x7E8") !== null, 10000)
+        page.plans = [flashPlan]
+        page.recoverOpen("0x7E8")
+        verify(page.operating !== null)
+        Bridge.operation.ended("identity_unmatched", "the bootloader's id 0042 isn't the journal's")
+        verify(page.operationNote.indexOf("nothing was erased or written") >= 0, page.operationNote)
+        verify(page.operationNote.indexOf("0042") >= 0, page.operationNote)
+        verify(page.operationNote.indexOf("identity_unmatched") < 0, "never the raw code")
+        compare(page.recoverNoAnswers, 0)
+        Bridge.operation.ended("no_answer", "")
+        Bridge.operation.ended("no_answer", "")
+        compare(page.recoverNoAnswers, 2)
+        compare(page.operationNote, "The module's bootloader didn't answer.")
+        Bridge.operation.ended("recovered", "")
+        compare(page.recoverNoAnswers, 0)
+    }
+
+    function test_theBenchPackageIsTheJournalOfTheModuleOrThePickedCandidate() {
+        const page = createTemporaryObject(pageMaker, testCase.parent)
+        compare(Bridge.connectSession("mock://demo"), "")
+        tryVerify(() => findChild(page, "ecu_0x7E8") !== null, 10000)
+        page.plans = [flashPlan]
+        page.recoverOpen("0x7E8")
+        compare(page.benchName(), "", "no journal listed")
+        page.journals = [{ name: "j1", ecu: "0x7E8", vinKey: "" }, { name: "j9", ecu: "0x7E9", vinKey: "" }]
+        compare(page.benchName(), "j1", "the module's one journal")
+        page.journals = [{ name: "j1", ecu: "0x7E8", vinKey: "" }, { name: "j2", ecu: "0x7E8", vinKey: "" }]
+        compare(page.benchName(), "", "two journals of a module: no guess")
+        page.candidates = [candidateA, candidateB]
+        compare(page.benchName(), "", "candidates need the person's pick first")
+        const panelItem = find(page, "operationPanel")
+        find(panelItem, "recoverCandidate_1").clicked()
+        compare(page.benchName(), "jb")
+        compare(find(panelItem, "recoverBenchExport").enabled, true)
+    }
+
+    function test_theBandOffersRecoveryWhenOnlyCandidatesAreFound() {
+        const band = createTemporaryObject(bandMaker, testCase.parent, { held: [], candidates: [candidateA] })
+        verify(band.shown)
+        verify(find(band, "heldBandText").text.indexOf("VIN can't be read") >= 0)
+        spy.target = band
+        spy.signalName = "recoverRequested"
+        find(band, "heldBandRecover").clicked()
+        compare(spy.signalArguments[0][0], "0x7E8")
+        band.candidates = []
         verify(!band.shown)
     }
 
