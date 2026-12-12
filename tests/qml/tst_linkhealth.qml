@@ -144,6 +144,7 @@ TestCase {
     function test_requests() {
         requireFake()
         Harness.armFakeKnob("ECUIO_FAKE_WRITE_STATUS", "7")   // ERR_FAILED
+        Harness.armFakeKnob("ECUIO_FAKE_WRITE_STATUS_FROM", "2")
         const main = createMain()
         connect(fakeUri(""))
         tryCompare(Bridge, "linkState", "requests", 5000)

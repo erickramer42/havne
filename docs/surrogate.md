@@ -208,9 +208,9 @@ x86 child's fake).
   `ECUIO_FAKE_UNTOUCHED_COUNT_STATUS`: the status with the count and
   buffer left as passed, as a vendor that doesn't write its outputs on
   error. Both are re-read per call.
-- `ECUIO_FAKE_WRITE_STATUS`: every `WriteMsgs` returns this status
-  without recording or answering, the count left as passed (the VX's
-  no-ACK failure); `ECUIO_FAKE_WRITE_ZERO_COUNT=1`: it returns
+- `ECUIO_FAKE_WRITE_STATUS`: each `WriteMsgs` from a connect's
+  `ECUIO_FAKE_WRITE_STATUS_FROM`th (default 1) returns this status unrecorded,
+  the count as passed; `ECUIO_FAKE_WRITE_ZERO_COUNT=1`: it returns
   `STATUS_NOERROR` with a count of 0, a success for a message never
   sent. Both are re-read per call.
 - `ECUIO_FAKE_SPEC_READ_SEMANTICS=1`: `ReadMsgs` follows J2534-1: up to
