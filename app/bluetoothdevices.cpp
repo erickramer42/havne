@@ -403,9 +403,13 @@ void BluetoothDevices::listPaired()
     bool ok = false;
     m_paired = pairedClassicDevices(&ok);
     if (!ok) {
+#ifdef Q_OS_LINUX
         setStatus(tr("The system's Bluetooth service can't be reached: is "
                      "BlueZ running?"),
                   true);
+#else
+        setStatus(tr("The system's Bluetooth service can't be reached"), true);
+#endif
     }
     sortByName(m_paired);
     emit adaptersChanged();

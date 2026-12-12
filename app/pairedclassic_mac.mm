@@ -12,8 +12,9 @@ QVariantList pairedClassicDevices(bool* ok)
             if (address == nil) {
                 continue;
             }
+            NSString* name = [device name];
             rows.append(pairedRow(
-                QString::fromNSString([device name]),
+                name != nil ? QString::fromNSString(name) : QString(),
                 QString::fromNSString(address)
                     .replace(QLatin1Char('-'), QLatin1Char(':'))
                     .toUpper(),
