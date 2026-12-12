@@ -258,36 +258,4 @@ inline void ecuio_engine_modules_apply(ecuio_request_engine* e,
     }
 }
 
-/* The reasons that want module c (ECUIO_ENGINE_REASON_*), worked out by
- * the worker: any opens it (asking again only what it never answered),
- * none starts its close, which ends once what it began has settled
- * (ecuio_engine_modules_settle). A closing module wanted again is open
- * at once. */
-inline void ecuio_engine_module_want(ecuio_request_engine* e, uint32_t c,
-                                     uint8_t reasons)
-{
-    ecuio_engine_channel& ch = e->chans[c];
-    ch.reasons = static_cast<uint8_t>(reasons |
-                                      (ch.reasons & ECUIO_ENGINE_REASON_VISIT));
-    if (reasons != 0) {
-        ecuio_engine_visit_hold(e, c);
-    }
-    if (reasons == 0) {
-        if (ch.module_state == ECUIO_MODULE_STATE_OPEN) {
-            ch.module_state = ECUIO_MODULE_STATE_CLOSING;
-        }
-        return;
-    }
-    if (ch.module_state == ECUIO_MODULE_STATE_OPEN) {
-        return;
-    }
-    const bool closed = ch.module_state != ECUIO_MODULE_STATE_CLOSING;
-    ch.module_state = ECUIO_MODULE_STATE_OPEN;
-    if (closed) {
-        ++ch.generation;
-    }
-    ecuio_engine_module_reopen(e, c);
-    ecuio_engine_session_follow(e, c);
-}
-
 #endif
