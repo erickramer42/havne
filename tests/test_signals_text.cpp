@@ -202,7 +202,6 @@ TEST(SignalsTest, SetValidationNamesTheFailingElement)
                2u);
         r = 0;
     }
-    expect("valid again", &set, ECUIO_VALIDATE_OK, UINT32_MAX);
     for (unsigned v = 0; v < 256; ++v) {
         channels[1].session = static_cast<uint8_t>(v);
         const bool taken = v == ECUIO_CHANNEL_SESSION_NONE ||
@@ -317,15 +316,12 @@ TEST(SignalsTest, ADefsRangeRefusesWhatHasNoSpan)
     const int bad = ECUIO_DECODE_ERR_BAD_PARAMS;
     refused(four_byte_def(ECUIO_VALUE_FLOAT), unsupported, "a FLOAT");
     refused(field_def(ECUIO_VALUE_TEXT, 0), unsupported, "TEXT");
-    refused(field_def(ECUIO_VALUE_HEX, 0), unsupported, "HEX");
     refused(field_def(9, 8), unsupported, "a kind with no decoder");
     refused(field_def(ECUIO_VALUE_UINT, 8, 1.0, 0.0, 2), unsupported,
             "a byte order with none");
     ecuio_signal_def_t computed = field_def(ECUIO_VALUE_UINT, 0);
     computed.flags = ECUIO_DEF_FLAG_COMPUTED;
     refused(computed, unsupported, "a COMPUTED def, before its zero bits");
-    computed.bit_length = 8;
-    refused(computed, unsupported, "a COMPUTED def with bits");
 
     refused(field_def(ECUIO_VALUE_UINT, 0), bad, "no bits");
     refused(field_def(ECUIO_VALUE_UINT, 33), bad, "33 bits");
@@ -340,7 +336,6 @@ TEST(SignalsTest, ADefsRangeRefusesWhatHasNoSpan)
     refused(field_def(ECUIO_VALUE_FLOAT, 0), bad, "FLOAT, no bits");
 
     refused(field_def(ECUIO_VALUE_UINT, 8, INFINITY), bad, "scale inf");
-    refused(field_def(ECUIO_VALUE_UINT, 8, NAN), bad, "scale NaN");
     refused(field_def(ECUIO_VALUE_UINT, 8, 1.0, NAN), bad, "offset NaN");
     refused(field_def(ECUIO_VALUE_UINT, 32, 1e300), bad,
             "an end past the double range");

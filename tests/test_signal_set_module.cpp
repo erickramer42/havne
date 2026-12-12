@@ -84,17 +84,14 @@ struct Set {
 };
 } // namespace
 
-TEST(SignalSetModuleTest, ADefOnNoDeclaredReplyIsChannelZerosAsEnrolmentHasIt)
+TEST(SignalSetModuleTest, ADefTakesItsModuleAsEnrolmentHasIt)
 {
-    const Set s({did_def(30000, 0x7EC, 0xF40C), heard_def(30001, 0x7EA),
-                 heard_def(30002, 0x7EC)});
-    EXPECT_EQ(s.module(0), 0u);
-    EXPECT_EQ(s.module(1), 1u);
-    EXPECT_EQ(s.module(2), kNone);
-}
+    const Set heard({did_def(30000, 0x7EC, 0xF40C), heard_def(30001, 0x7EA),
+                     heard_def(30002, 0x7EC)});
+    EXPECT_EQ(heard.module(0), 0u) << "no declared reply: channel zero";
+    EXPECT_EQ(heard.module(1), 1u);
+    EXPECT_EQ(heard.module(2), kNone);
 
-TEST(SignalSetModuleTest, AComputedDefTakesItsLeavesModuleWhenTheyShareOne)
-{
     const ecuio_signal_set_t* obd2 = ecuio_obd2_signal_set();
     bool found = false;
     for (uint32_t i = 0; i < obd2->count; ++i) {
@@ -104,35 +101,29 @@ TEST(SignalSetModuleTest, AComputedDefTakesItsLeavesModuleWhenTheyShareOne)
         }
     }
     EXPECT_TRUE(found);
-    const Set s({did_def(30000, 0x7E8, 0xF40C), did_def(30001, 0x7EA, 0x1E1C),
-                 did_def(30002, 0x7EA, 0x1E1D), calc_def(30003, 0),
-                 calc_def(30004, 1)},
-                {reads({30001, 30002}), reads({30003, 30001})});
-    EXPECT_EQ(s.module(3), 1u);
-    EXPECT_EQ(s.module(4), 1u);
-}
+    const Set shared(
+        {did_def(30000, 0x7E8, 0xF40C), did_def(30001, 0x7EA, 0x1E1C),
+         did_def(30002, 0x7EA, 0x1E1D), calc_def(30003, 0), calc_def(30004, 1)},
+        {reads({30001, 30002}), reads({30003, 30001})});
+    EXPECT_EQ(shared.module(3), 1u) << "a computed def takes its leaves'";
+    EXPECT_EQ(shared.module(4), 1u);
 
-TEST(SignalSetModuleTest, AComputedDefOnTwoModulesHasNone)
-{
-    const Set s({did_def(30000, 0x7E8, 0xF40C), did_def(30001, 0x7EA, 0x1E1C),
-                 heard_def(30002, 0x7EC), calc_def(30003, 0),
-                 calc_def(30004, 1), calc_def(30005, 2)},
-                {reads({30001, 30000}), reads({30001, 30002}), reads({30003})});
-    EXPECT_EQ(s.module(3), kNone);
-    EXPECT_EQ(s.module(4), kNone);
-    EXPECT_EQ(s.module(5), kNone);
-}
+    const Set split(
+        {did_def(30000, 0x7E8, 0xF40C), did_def(30001, 0x7EA, 0x1E1C),
+         heard_def(30002, 0x7EC), calc_def(30003, 0), calc_def(30004, 1),
+         calc_def(30005, 2)},
+        {reads({30001, 30000}), reads({30001, 30002}), reads({30003})});
+    EXPECT_EQ(split.module(3), kNone) << "leaves on two modules";
+    EXPECT_EQ(split.module(4), kNone);
+    EXPECT_EQ(split.module(5), kNone);
 
-TEST(SignalSetModuleTest, AForeignDefHasNone)
-{
-    Set s({did_def(30000, 0x7E8, 0xF40C), did_def(30001, 0x7EA, 0x1E1C)});
-    const ecuio_signal_def_t copy = s.defs[0];
-    EXPECT_EQ(ecuio_signal_set_def_module(&s.set, &copy), kNone);
-    const ecuio_signal_set_t* obd2 = ecuio_obd2_signal_set();
-    EXPECT_EQ(ecuio_signal_set_def_module(&s.set, &obd2->defs[0]), kNone);
-    EXPECT_EQ(ecuio_signal_set_def_module(nullptr, &s.defs[0]), kNone);
-    EXPECT_EQ(ecuio_signal_set_def_module(&s.set, nullptr), kNone);
-    s.set.channel_count = 0;
-    s.set.channels = nullptr;
-    EXPECT_EQ(s.module(0), kNone);
+    Set foreign({did_def(30000, 0x7E8, 0xF40C), did_def(30001, 0x7EA, 0x1E1C)});
+    const ecuio_signal_def_t copy = foreign.defs[0];
+    EXPECT_EQ(ecuio_signal_set_def_module(&foreign.set, &copy), kNone);
+    EXPECT_EQ(ecuio_signal_set_def_module(&foreign.set, &obd2->defs[0]), kNone);
+    EXPECT_EQ(ecuio_signal_set_def_module(nullptr, &foreign.defs[0]), kNone);
+    EXPECT_EQ(ecuio_signal_set_def_module(&foreign.set, nullptr), kNone);
+    foreign.set.channel_count = 0;
+    foreign.set.channels = nullptr;
+    EXPECT_EQ(foreign.module(0), kNone);
 }

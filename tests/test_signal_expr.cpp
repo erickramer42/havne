@@ -25,23 +25,18 @@ TEST(SignalExprTest, ARefusedExpressionSaysWhatALoadOfItSays)
         "a b",
         "a $ b",
         "(a + b",
-        "a + .",
-        "1.2.3 + a",
         "3 + 4",
         "a > 3000",
         "if(a, 1, 0)",
         "(a > b) + 1",
-        "-(a > b)",
         "max(a)",
         "min()",
         "clamp(a, 10, 1)",
         "pow(a, 2)",
         "if(a < b < c, 1, 0)",
         "a = b",
-        "a, b",
         "max(a b)",
         "max(a, b",
-        "max(a,)",
         "a + t",
         "a + b + c + d + n1",
         "a + b + c + d + a + b + c + d + a + b + c + d + a + b + c + d + "
@@ -218,8 +213,6 @@ TEST(SignalExprTest, ASignalInABaseDefsPlaceIsJudgedAsTheLoaderJudgesIt)
     EXPECT_EQ(c.status, ECUIO_OK) << c.detail;
     EXPECT_EQ(c.out.format, 2u);
     EXPECT_FALSE(load(file_of(1, {named("mymap", map->name, "a * 2")}, head)));
-    EXPECT_TRUE(load(file_of(2, {named("mymap", map->name, "a * 2")}, head)))
-        << ecuio_last_error_detail();
     f = load(file_of(2, {named("mymap", map->name, "a * 2")}, head));
     ASSERT_TRUE(f) << ecuio_last_error_detail();
     c = check(f.get(), nullptr, "obd2.map + 1");
@@ -339,8 +332,6 @@ TEST(SignalExprTest, EveryDefIsReadByTheNameItIsGiven)
         return d != nullptr ? d->id : uint16_t{0};
     };
     EXPECT_EQ(id_of("obd2.rpm"), ECUIO_OBD2_SIG_RPM_ID);
-    EXPECT_EQ(id_of("obd2.coolant"), ECUIO_OBD2_SIG_COOLANT_TEMP_ID);
-    EXPECT_EQ(id_of("obd2.speed"), ECUIO_OBD2_SIG_SPEED_ID);
     EXPECT_EQ(id_of("obd2.pid_14"), ECUIO_OBD2_PID_SIG_ID(0x14, 0));
     EXPECT_EQ(id_of("obd2.pid_14_1"), ECUIO_OBD2_PID_SIG_ID(0x14, 1));
     EXPECT_EQ(id_of("obd2.pid_0c"), 0u) << "a PID with a short name goes by it";

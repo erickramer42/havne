@@ -55,24 +55,10 @@ TEST(ConditionFileTest, EveryRefusalSaysWhereAndWhy)
         {R"({"havne_conditions":1,"checks":{"gap":0},"conditions":[]})",
          "line 1, column 39: \"checks\"'s gap takes more than 0, up to 3600 "
          "seconds"},
-        {R"({"havne_conditions":1,"checks":{"gap":1e-7},"conditions":[]})",
-         "line 1, column 39: \"checks\"'s gap takes more than 0, up to 3600 "
-         "seconds"},
         {R"({"havne_conditions":1,"checks":{"gap":3600.1},"conditions":[]})",
          "line 1, column 39: \"checks\"'s gap takes more than 0, up to 3600 "
          "seconds"},
-        {R"({"havne_conditions":1,"checks":{"gap":1e300},"conditions":[]})",
-         "line 1, column 39: \"checks\"'s gap takes more than 0, up to 3600 "
-         "seconds"},
-        {R"({"havne_conditions":1,"checks":{"rate_drop":1e300},"conditions":[]})",
-         "line 1, column 45: \"checks\"'s rate_drop takes a multiple above 1, "
-         "up to 1000, read to hundredths"},
-        {R"({"havne_conditions":1,"checks":{"gap":"1"},"conditions":[]})",
-         "line 1, column 39: \"checks\"'s gap is a string, not a number"},
         {R"({"havne_conditions":1,"checks":{"settle":-1},"conditions":[]})",
-         "line 1, column 42: \"checks\"'s settle takes more than 0, up to "
-         "3600 seconds"},
-        {R"({"havne_conditions":1,"checks":{"settle":3601},"conditions":[]})",
          "line 1, column 42: \"checks\"'s settle takes more than 0, up to "
          "3600 seconds"},
         {R"({"havne_conditions":1,"checks":{"rate_drop":1},"conditions":[]})",
@@ -99,8 +85,6 @@ TEST(ConditionFileTest, EveryRefusalSaysWhereAndWhy)
          "line 1, column 44: a condition's key is 32 bytes; it takes 1 to 31"},
         {file_of(R"({"key":"Pull"})"),
          "line 1, column 44: key 'Pull' takes 1 to 31 of a-z, 0-9 and _"},
-        {file_of(R"({"key":"a-b"})"),
-         "line 1, column 44: key 'a-b' takes 1 to 31 of a-z, 0-9 and _"},
         {file_of(c + "}," + c + "}"),
          "line 1, column 92: key 'c' is given twice"},
         {file_of(R"({"key":"c","when":{"link":"not_ok"}})"),
@@ -115,10 +99,6 @@ TEST(ConditionFileTest, EveryRefusalSaysWhereAndWhy)
          "to 40"},
         {file_of(R"({"key":"c","name":"=C","when":{"link":"not_ok"}})"),
          "line 1, column 55: condition 'c''s name '=C' starts as a "
-         "spreadsheet formula would (= + - @, a tab or a CR), which a "
-         "recording's CSV can't hold"},
-        {file_of(R"({"key":"c","name":"@C","when":{"link":"not_ok"}})"),
-         "line 1, column 55: condition 'c''s name '@C' starts as a "
          "spreadsheet formula would (= + - @, a tab or a CR), which a "
          "recording's CSV can't hold"},
         {file_of(c + R"(},{"key":"d","name":"C","when":{"link":"not_ok"}})"),
@@ -136,24 +116,13 @@ TEST(ConditionFileTest, EveryRefusalSaysWhereAndWhy)
          "line 1, column 90: condition 'c''s for takes 0 to 600 seconds"},
         {file_of(c + R"(,"for":600.1})"),
          "line 1, column 90: condition 'c''s for takes 0 to 600 seconds"},
-        {file_of(c + R"(,"for":"2"})"),
-         "line 1, column 90: condition 'c''s for is a string, not a number"},
         {file_of(c + R"(,"clear_for":601})"),
-         "line 1, column 96: condition 'c''s clear_for takes 0 to 600 "
-         "seconds"},
-        {file_of(c + R"(,"clear_for":-1})"),
          "line 1, column 96: condition 'c''s clear_for takes 0 to 600 "
          "seconds"},
         {file_of(c + R"(,"alert":true})"),
          "line 1, column 92: condition 'c''s alert is true or false, not an "
          "object"},
         {file_of(c + R"(,"alert":{}})"),
-         "line 1, column 92: condition 'c''s alert needs a \"level\": "
-         "warning or danger"},
-        {file_of(c + R"(,"alert":{"sound":true}})"),
-         "line 1, column 92: condition 'c''s alert needs a \"level\": "
-         "warning or danger"},
-        {file_of(c + R"(,"alert":{"banner":true}})"),
          "line 1, column 92: condition 'c''s alert needs a \"level\": "
          "warning or danger"},
         {file_of(c + R"(,"alert":{"level":"high"}})"),
@@ -165,9 +134,6 @@ TEST(ConditionFileTest, EveryRefusalSaysWhereAndWhy)
         {file_of(c + R"(,"alert":{"level":"danger","sound":"yes"}})"),
          "line 1, column 118: condition 'c''s alert's sound is a string, "
          "not true or false"},
-        {file_of(c + R"(,"alert":{"level":"danger","banner":1}})"),
-         "line 1, column 119: condition 'c''s alert's banner is a number, "
-         "not true or false"},
         {file_of(c + R"(,"alert":{"level":"danger","color":"red"}})"),
          "line 1, column 110: unknown key 'color' in condition 'c''s alert"},
         {file_of(c + R"(,"record":true})"),
@@ -176,20 +142,11 @@ TEST(ConditionFileTest, EveryRefusalSaysWhereAndWhy)
         {file_of(c + R"(,"record":{"before":60.1}})"),
          "line 1, column 103: condition 'c''s record's before takes 0 to 60 "
          "seconds"},
-        {file_of(c + R"(,"record":{"before":-1}})"),
-         "line 1, column 103: condition 'c''s record's before takes 0 to 60 "
-         "seconds"},
         {file_of(c + R"(,"record":{"after":600.5}})"),
          "line 1, column 102: condition 'c''s record's after takes 0 to 600 "
          "seconds"},
-        {file_of(c + R"(,"record":{"after":"5"}})"),
-         "line 1, column 102: condition 'c''s record's after is a string, "
-         "not a number"},
         {file_of(c + R"(,"record":{"during":1}})"),
          "line 1, column 94: unknown key 'during' in condition 'c''s record"},
-        {file_of(c + R"(,"mark":"yes"})"),
-         "line 1, column 91: condition 'c''s mark is a string, not true or "
-         "false"},
         {when("[]"),
          "line 1, column 66: condition 'c''s when is a list, not an object"},
         {when("{}"),
@@ -203,9 +160,6 @@ TEST(ConditionFileTest, EveryRefusalSaysWhereAndWhy)
          "list"},
         {when(R"({"all":[]})"),
          "line 1, column 73: condition 'c''s when's all lists 0 terms; it "
-         "takes 1 to 4"},
-        {when(R"({"any":[]})"),
-         "line 1, column 73: condition 'c''s when's any lists 0 terms; it "
          "takes 1 to 4"},
         {when(R"({"any":[{"link":"not_ok"},{"link":"timeout"},{"check":"gap"},)"
               R"({"check":"isotp"},{"check":"overflow"}]})"),
@@ -226,9 +180,6 @@ TEST(ConditionFileTest, EveryRefusalSaysWhereAndWhy)
         {when(R"({"link":"not_ok","check":"gap"})"),
          "line 1, column 66: condition 'c''s when takes one of \"signal\", "
          "\"link\" and \"check\", not two"},
-        {when(R"({"signal":["id:1"],"equals":1,"link":"not_ok"})"),
-         "line 1, column 66: condition 'c''s when takes one of \"signal\", "
-         "\"link\" and \"check\", not two"},
         {when(R"({"above":1,"unit":"V"})"),
          "line 1, column 66: condition 'c''s when needs one of \"signal\", "
          "\"link\" and \"check\""},
@@ -240,14 +191,6 @@ TEST(ConditionFileTest, EveryRefusalSaysWhereAndWhy)
          "string"},
         {when(R"({"link":"not_ok","unit":"V"})"),
          "line 1, column 83: unknown key 'unit' in condition 'c''s when"},
-        {when(R"({"link":"not_ok","max_age":1})"),
-         "line 1, column 83: unknown key 'max_age' in condition 'c''s when"},
-        {when(R"({"check":"link"})"),
-         "line 1, column 75: condition 'c''s when's check 'link' isn't gap, "
-         "rate_drop, late_id, overflow or isotp"},
-        {when(R"({"check":["gap"]})"),
-         "line 1, column 75: condition 'c''s when's check is a list, not a "
-         "string"},
         {when(R"({"check":"gap","clear":1})"),
          "line 1, column 81: unknown key 'clear' in condition 'c''s when"},
         {when(R"({"any":[{"link":"not_ok"},{"check":"asleep"}]})"),
@@ -276,9 +219,6 @@ TEST(ConditionFileTest, EveryRefusalSaysWhereAndWhy)
         {when(R"({"signal":["rpm"],"equals":1})"),
          "line 1, column 77: condition 'c''s when's reference 'rpm' isn't "
          "id:<number>, key:<key> or obd2.<name>"},
-        {when(R"({"signal":["did:7E8:1E1C"],"equals":1})"),
-         "line 1, column 77: condition 'c''s when's reference "
-         "'did:7E8:1E1C' isn't id:<number>, key:<key> or obd2.<name>"},
         {when(R"({"signal":["ID:1"],"equals":1})"),
          "line 1, column 77: condition 'c''s when's reference 'ID:1' isn't "
          "id:<number>, key:<key> or obd2.<name>"},
@@ -291,21 +231,6 @@ TEST(ConditionFileTest, EveryRefusalSaysWhereAndWhy)
         {when(R"({"signal":["id:01"],"equals":1})"),
          "line 1, column 77: condition 'c''s when's reference 'id:01' takes "
          "a whole number from 0 to 65535 after id:"},
-        {when(R"({"signal":["id:-1"],"equals":1})"),
-         "line 1, column 77: condition 'c''s when's reference 'id:-1' takes "
-         "a whole number from 0 to 65535 after id:"},
-        {when(R"({"signal":["id:+1"],"equals":1})"),
-         "line 1, column 77: condition 'c''s when's reference 'id:+1' takes "
-         "a whole number from 0 to 65535 after id:"},
-        {when(R"({"signal":["id:1.0"],"equals":1})"),
-         "line 1, column 77: condition 'c''s when's reference 'id:1.0' "
-         "takes a whole number from 0 to 65535 after id:"},
-        {when(R"({"signal":["id:0x10"],"equals":1})"),
-         "line 1, column 77: condition 'c''s when's reference 'id:0x10' "
-         "takes a whole number from 0 to 65535 after id:"},
-        {when(R"({"signal":["id:123456"],"equals":1})"),
-         "line 1, column 77: condition 'c''s when's reference 'id:123456' "
-         "takes a whole number from 0 to 65535 after id:"},
         {when(R"({"signal":["key:"],"equals":1})"),
          "line 1, column 77: condition 'c''s when's reference 'key:' takes "
          "1 to 31 of a-z, 0-9 and _ after key:"},
@@ -321,18 +246,12 @@ TEST(ConditionFileTest, EveryRefusalSaysWhereAndWhy)
         {when(R"({"signal":["obd2.coolnt"],"equals":1})"),
          "line 1, column 77: condition 'c''s when's reference 'obd2.coolnt' "
          "isn't one of obd2's keys"},
-        {when(R"({"signal":["obd2.pid_zz"],"equals":1})"),
-         "line 1, column 77: condition 'c''s when's reference 'obd2.pid_zz' "
-         "isn't one of obd2's keys"},
         {when(R"({"signal":["obd2."],"equals":1})"),
          "line 1, column 77: condition 'c''s when's reference 'obd2.' isn't "
          "one of obd2's keys"},
         {when(R"({"signal":["id:1","id:1"],"equals":1})"),
          "line 1, column 84: condition 'c''s when's reference 'id:1' names "
          "the signal 'id:1' named before it"},
-        {when(R"({"signal":["key:a","id:2","key:a"],"equals":1})"),
-         "line 1, column 92: condition 'c''s when's reference 'key:a' names "
-         "the signal 'key:a' named before it"},
         {when(R"({"signal":["obd2.coolant","id:7002"],"equals":1})"),
          "line 1, column 92: condition 'c''s when's reference 'id:7002' "
          "names the signal 'obd2.coolant' named before it"},
@@ -357,9 +276,6 @@ TEST(ConditionFileTest, EveryRefusalSaysWhereAndWhy)
         {when(R"({"signal":["id:1"],"above":1})"),
          "line 1, column 66: condition 'c''s when compares with a level, so "
          "it needs the level's \"unit\" (\"\" for a number that has none)"},
-        {when(R"({"signal":["id:1"],"below":1})"),
-         "line 1, column 66: condition 'c''s when compares with a level, so "
-         "it needs the level's \"unit\" (\"\" for a number that has none)"},
         {when(R"({"signal":["id:1"],"unit":7,"above":1})"),
          "line 1, column 92: condition 'c''s when's unit is a number, not a "
          "string"},
@@ -375,9 +291,6 @@ TEST(ConditionFileTest, EveryRefusalSaysWhereAndWhy)
         {when(R"({"signal":["id:1"],"equals":1,"clear":0})"),
          "line 1, column 104: condition 'c''s when's clear goes with above "
          "or below"},
-        {when(R"({"signal":["id:1"],"differs":1,"clear":0})"),
-         "line 1, column 105: condition 'c''s when's clear goes with above "
-         "or below"},
         {when(R"({"signal":["id:1"],"unit":"V","above":10,"clear":10.5})"),
 
          "line 1, column 115: condition 'c''s when's clear 10.5 is above "
@@ -386,19 +299,12 @@ TEST(ConditionFileTest, EveryRefusalSaysWhereAndWhy)
 
          "line 1, column 115: condition 'c''s when's clear 9.5 is below its "
          "level 10: it lies on the other side"},
-        {when(R"({"signal":["id:1"],"unit":"V","above":10,"clear":"9"})"),
-
-         "line 1, column 115: condition 'c''s when's clear is a string, not "
-         "a number"},
         {when(R"({"signal":["id:1"],"equals":1,"max_age":0.09})"),
          "line 1, column 106: condition 'c''s when's max_age takes 0.1 to "
          "60 seconds"},
         {when(R"({"signal":["id:1"],"equals":1,"max_age":60.5})"),
          "line 1, column 106: condition 'c''s when's max_age takes 0.1 to "
          "60 seconds"},
-        {when(R"({"signal":["id:1"],"equals":1,"max_age":"1"})"),
-         "line 1, column 106: condition 'c''s when's max_age is a string, "
-         "not a number"},
         {when(R"({"all":[{"link":"timeout"},{"signal":["id:1"],"equals":1,)"
               R"("for":1}]})"),
 

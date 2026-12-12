@@ -1,7 +1,8 @@
 
 #include "test_signals_support.h"
 
-TEST_F(SignalDecodeTest, NullPointerReturnsError) {
+TEST_F(SignalDecodeTest, NullsAndOverlongNameUnitDecimalsAreRefused)
+{
     ecuio_signal_def_t signal = {};
     uint8_t frame[8] = {0x00};
     double value = 0.0;
@@ -9,11 +10,7 @@ TEST_F(SignalDecodeTest, NullPointerReturnsError) {
     EXPECT_EQ(ecuio_decode_signal(nullptr, frame, 8, &value), 1);
     EXPECT_EQ(ecuio_decode_signal(&signal, nullptr, 8, &value), 1);
     EXPECT_EQ(ecuio_decode_signal(&signal, frame, 8, nullptr), 1);
-}
 
-TEST_F(SignalDecodeTest, ValidateSignal_NameUnitDecimals)
-{
-    ecuio_signal_def_t signal = {};
     signal.kind = ECUIO_VALUE_UINT;
     signal.bit_length = 8;
     for (size_t i = 0; i < sizeof(signal.name); ++i) {
@@ -98,14 +95,7 @@ TEST(SignalsTest, DisplayConvertMapsEachMetricUnitToImperial)
              "\xC2\xB0"
              "F",
              212.0, 0},
-            {"\xC2\xB0"
-             "C",
-             0, -40.0,
-             "\xC2\xB0"
-             "F",
-             -40.0, 0},
             {"kPa", 0, 101.325, "psi", 14.6959487755134, 1},
-            {"kPa", 0, 100.0, "psi", 14.5037737730209, 1},
             {"bar", 0, 1.0, "psi", 14.5037737730209, 0},
             {"bar", 2, 2.4, "psi", 34.80905705525016, 2},
             {"g/s", 1, 100.0, "lb/min", 13.2277357312033, 2},

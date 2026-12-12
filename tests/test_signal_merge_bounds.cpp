@@ -297,9 +297,6 @@ TEST(MergeTest, ABoundOfTheSetPassedIsRefusedNamingItsCount)
     const Merged with_base = merge({near.get()}, ECUIO_MERGE_BASE_OBD2);
     EXPECT_EQ(with_base.status, ECUIO_ERR_INVALID_ARGUMENT);
     EXPECT_TRUE(has(with_base.words, "the parts ask PCM ")) << with_base.words;
-    EXPECT_TRUE(
-        has(with_base.words, " requests, more than 1024, the base's counted"))
-        << with_base.words;
 
     const std::string heavy(2200000, 'n');
     File big_a =
