@@ -125,6 +125,7 @@ struct ecuio_engine_talk_state {
     int32_t pending_us = 0;
     ecuio_talk_result result;
     uint16_t wait_ms = 0;
+    uint16_t reply_len = 0;
 };
 
 /* One channel's window for a key. until_us 0: none. It closes by the
@@ -152,6 +153,7 @@ struct ecuio_talk_request {
     int64_t window_us = 0;
     int32_t pending_us = 0;
     int32_t wait_us = 0;
+    uint16_t reply_len = 0;
 };
 
 /* The fewest bytes a reply to service sid must echo to be that request's
@@ -295,6 +297,7 @@ ecuio_engine_talk(ecuio_engine_talk_state& t, ecuio_key_window& w,
                                           ? UINT16_MAX
                                           : q.wait_us / 1000);
     t.offered = true;
+    t.reply_len = q.kind == ecuio_talk_kind::seed ? q.reply_len : uint16_t{0};
     if (q.kind == ecuio_talk_kind::seed) {
         w.until_us = 0;
         w.window_us = static_cast<int32_t>(q.window_us);

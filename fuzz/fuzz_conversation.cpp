@@ -73,6 +73,8 @@ struct harness {
     uint32_t seeds = 0;    /* seeds on the wire */
     uint8_t seed_open = 0; /* the level whose seed the last reply gave */
     bool key_sent = false; /* a key went, or lapsed, for that seed */
+    bool key_due = false;
+    bool seed_asked_again = false;
     int64_t blocked_until[256] = {};
     uint32_t failed[256] = {}; /* keys' ends but 67, since the last 67 */
     int ends = 0;
@@ -228,13 +230,17 @@ void judge_wire(const uint8_t* q, uint32_t len, bool talk)
     if (q[0] == 0x27) {
         check(talk && len >= 2);
         if ((q[1] & 1) != 0) {
-            check(len == 2 && ++h.seeds <= h.words - h.refused);
+            check(len == 2);
+            h.seed_asked_again = h.key_due && !h.seed_asked_again;
+            h.key_due = false;
+            check(h.seed_asked_again || ++h.seeds <= h.words - h.refused);
             check(h.now >= h.blocked_until[q[1]]);
             return;
         }
         check(h.seed_open != 0 && q[1] == h.seed_open + 1 && !h.key_sent);
         check(len == 2u + (h.seed_open == 0x01 ? 4u : 16u));
         h.key_sent = true;
+        h.key_due = false;
         return;
     }
     h.seed_open = 0;
@@ -265,6 +271,7 @@ void judge_end(const uint8_t* q, uint32_t len, const ecuio_talk_result& r,
                 zero = zero && reply[k] == 0;
             }
             h.seed_open = zero ? 0 : level;
+            h.key_due = !zero;
         } else if (r.end == ecuio_talk_end::refused &&
                    (r.nrc == 0x36 || r.nrc == 0x37)) {
             h.blocked_until[level] = h.now + kDelayUs;

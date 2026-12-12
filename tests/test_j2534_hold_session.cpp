@@ -127,3 +127,34 @@ TEST(J2534HoldTest, AHeldChannelsSessionRequestGoesThroughOnlyNearS3)
         }
     }
 }
+
+TEST(J2534HoldTest, AHeldChannelsSessionGateIsAnEvent)
+{
+    ecuio_request_engine e;
+    ASSERT_TRUE(ecuio_engine_init(&e, 2));
+    ASSERT_TRUE(ecuio_engine_session(&e, ECUIO_SESSION_EXTENDED,
+                                     ECUIO_ENGINE_KEEPALIVE_US));
+    ASSERT_NO_FATAL_FAILURE(add_row(e, 0, {0x22, 0x1E, 0x00}));
+    ASSERT_NO_FATAL_FAILURE(add_row(e, 1, {0x22, 0x1E, 0x80}));
+    const int64_t now = 6000 * kMs;
+    for (uint32_t c = 0; c < 2; ++c) {
+        e.chans[c].session_step = ECUIO_SESSION_STATE_ENTERED;
+    }
+    const int64_t gate = ECUIO_ENGINE_S3_US - J2534_HOLD_S3_MARGIN_US;
+    const int64_t in = ECUIO_ENGINE_WAIT_US / 4;
+    e.chans[1].last_sent_us = now - gate + in;
+    e.requests[0].reply_frames = 3;
+    ecuio_engine_sent(&e, 0, 0, true, now);
+    j2534_hold hold;
+    uint32_t held = 0;
+    ASSERT_EQ(j2534_hold_next(hold, &e, 1, now, &held), ECUIO_ENGINE_NONE);
+    ASSERT_EQ(held, 2u);
+    j2534_hold_pass_end(hold, held);
+    EXPECT_EQ(j2534_hold_next_event_us(hold, &e, now), in)
+        << "the gate, ahead of channel 0's wait";
+    held = 0;
+    const int32_t r = j2534_hold_next(hold, &e, 1, now + in, &held);
+    ASSERT_EQ(r, ECUIO_ENGINE_ONCE);
+    EXPECT_EQ(e.chans[1].once.bytes[0], 0x3E);
+    EXPECT_LT(gate, ECUIO_ENGINE_S3_LATE_US) << "before the re-entry";
+}

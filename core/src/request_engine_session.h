@@ -153,6 +153,11 @@ inline int64_t ecuio_engine_key_held_until(const ecuio_request_engine* e,
     return latest;
 }
 
+inline int64_t ecuio_engine_floor_us(const ecuio_engine_channel& ch)
+{
+    return ecuio_talk_key_waits(ch.talk) ? 0 : ch.next_send_us;
+}
+
 /* Whether a functional channel was asked into a session. Another
  * channel's window would hold its keep-alive, a long one past S3, and
  * the 10 03 that follows returns every module that hears it to a new

@@ -269,8 +269,9 @@ TEST(RequestEngineTest, EveryIdentificationAndDiagnosticsItemIsSegmented)
         diags += e.chans[0].diagnosing ? 1u : 0u;
         EXPECT_TRUE(segmented(e, ECUIO_ENGINE_ONCE)) << "item " << i;
         e.chans[0].talk.out = true;
-        EXPECT_FALSE(segmented(e, ECUIO_ENGINE_ONCE)) << "a talk";
-        e.chans[0].talk.out = false;
+        e.chans[0].talk.kind = ecuio_talk_kind::key;
+        EXPECT_FALSE(segmented(e, ECUIO_ENGINE_ONCE)) << "a talk's own";
+        e.chans[0].talk = ecuio_engine_talk_state{};
         ecuio_engine_sent(&e, 0, r, true, now);
         const uint8_t sid = e.chans[0].once.bytes[0];
         const Bytes refused = {0x7F, sid, 0x31};
@@ -302,6 +303,25 @@ TEST(RequestEngineTest, EveryIdentificationAndDiagnosticsItemIsSegmented)
     EXPECT_FALSE(ecuio_engine_reply_segmented(&walk, 0, ECUIO_ENGINE_ONCE));
 }
 
+TEST(RequestEngineTest, ATalkIsSegmentedButAKeyOrASeedThatFitsAFrame)
+{
+    ecuio_engine_talk_state t;
+    for (const ecuio_talk_kind k :
+         {ecuio_talk_kind::plain, ecuio_talk_kind::read, ecuio_talk_kind::check,
+          ecuio_talk_kind::write, ecuio_talk_kind::session,
+          ecuio_talk_kind::closing}) {
+        t.kind = k;
+        EXPECT_TRUE(ecuio_engine_talk_segmented(t)) << int(k);
+    }
+    t.kind = ecuio_talk_kind::key;
+    EXPECT_FALSE(ecuio_engine_talk_segmented(t)) << "67 and its sub-function";
+    t.kind = ecuio_talk_kind::seed;
+    for (const uint16_t len : {uint16_t{0}, uint16_t{7}, uint16_t{8}}) {
+        t.reply_len = len;
+        EXPECT_EQ(ecuio_engine_talk_segmented(t), len != 7) << len;
+    }
+}
+
 TEST(RequestEngineTest, ARowsWaitsRunOutBeforeAnyAnswerAreCountedForEver)
 {
     ecuio_request q{};
@@ -319,4 +339,36 @@ TEST(RequestEngineTest, ARowsWaitsRunOutBeforeAnyAnswerAreCountedForEver)
     ecuio_engine_row_ran_out(q);
     EXPECT_EQ(q.reply_frames, 3u) << "an answered row keeps its frames";
     EXPECT_EQ(q.ran_out, 0u);
+}
+
+TEST(RequestEngineTest, APacksAnswerEndsTheWaitsRunOutOfTheRowsItAnswers)
+{
+    ecuio_request_engine e;
+    ASSERT_TRUE(ecuio_engine_init(&e, 1));
+    e.pack = true;
+    ecuio_engine_channel& ch = e.chans[0];
+    for (const uint8_t pid : {uint8_t{0x0C}, uint8_t{0x0D}, uint8_t{0x05}}) {
+        const uint8_t q[2] = {0x01, pid};
+        ASSERT_EQ(ecuio_engine_add(&e, 0, q, 2),
+                  ecuio_engine_add_result::added);
+        ch.supported[(pid - 1) / 8] |=
+            static_cast<uint8_t>(0x80u >> ((pid - 1) % 8));
+        ch.pid_len[pid] = static_cast<uint8_t>(ECUIO_OBD2_PID_BYTES[pid]);
+        for (int k = 0; k < 3; ++k) {
+            ecuio_engine_row_ran_out(e.requests[e.count - 1]);
+        }
+    }
+    ASSERT_EQ(ecuio_engine_due(&e, 0, 0), ECUIO_ENGINE_PACK);
+    ASSERT_EQ(ch.pack_count, 3u);
+    ecuio_engine_sent(&e, 0, ECUIO_ENGINE_PACK, true, 0);
+    const Bytes two = {0x41, 0x0C, 0x1A, 0xF8, 0x0D, 0x32};
+    ASSERT_EQ(ecuio_engine_on_frame(&e, 0, two.data(),
+                                    static_cast<uint16_t>(two.size()), 4 * kMs,
+                                    nullptr),
+              ecuio_reply::positive);
+    for (uint32_t i = 0; i < 2; ++i) {
+        EXPECT_EQ(e.requests[i].ran_out, 0u) << i;
+        EXPECT_EQ(e.requests[i].reply_frames, 1u) << i;
+    }
+    EXPECT_EQ(e.requests[2].ran_out, 3u) << "its record never came";
 }

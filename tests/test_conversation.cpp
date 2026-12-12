@@ -190,6 +190,25 @@ CASE_ROW(unlock_seed,
     }
 }
 
+CASE_ROW(unlock_seed2, a_word_refused_while_a_seed_is_asked_again_asks_no_third,
+         b)
+{
+    ASSERT_NO_FATAL_FAILURE(b.start());
+    b.guest.on_seed = [&b] { b.now += 1500 * kMs; };
+    ASSERT_TRUE(ecuio_conversation_unlock(b.v.get(), 0x01));
+    for (int i = 0; i < 40 && heard(b, Bytes{0x27, 0x01}) < 2; ++i) {
+        b.pass();
+    }
+    ASSERT_EQ(heard(b, Bytes{0x27, 0x01}), 2u);
+    ASSERT_TRUE(ecuio_conversation_unlock(b.v.get(), 0x01));
+    b.passes(20);
+    EXPECT_EQ(heard(b, Bytes{0x27, 0x01}), 2u) << "asked again once";
+    EXPECT_EQ(heard(b, key_request(0x01)), 0u);
+    EXPECT_EQ(b.v->report.unlock, conv_unlock::ended);
+    EXPECT_EQ(b.v->report.words_ended, 2u) << "the refused word and the first";
+    EXPECT_EQ(b.lvl(0x01).failed, 0u);
+}
+
 CASE_ROW(unlock_seed2, a_loss_before_the_seed_asked_again_ends_the_word, b)
 {
     ASSERT_NO_FATAL_FAILURE(b.start());
@@ -321,6 +340,8 @@ CASE_ROW(seed_waiting2, a_seed_waiting_when_the_session_is_lost_never_goes, b)
     ASSERT_TRUE(ecuio_conversation_unlock(b.v.get(), 0x01));
     ecuio_conversation_step(b.v.get(), b.e.get(), b.now);
     ASSERT_EQ(b.v->report.unlock, conv_unlock::seed_offered);
+    EXPECT_EQ(b.e->chans[0].talk.reply_len, 2u + b.lvl(0x01).seed_bytes)
+        << "the hold judges its reply by the declared seed";
     b.now += ECUIO_ENGINE_S3_LATE_US;
     b.passes(10);
     EXPECT_EQ(b.v->report.unlock, conv_unlock::ended);
