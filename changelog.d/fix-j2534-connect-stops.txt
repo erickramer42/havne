@@ -1,0 +1,2 @@
+### Fixed
+- A J2534 connect to a bus where nothing acknowledges a frame (the key off, no module awake) now stops at the start in words, "no module answers: is the key ON?", instead of going on to read every module as not reached while the adapter resends its request. A silent start probe asks its functional `01 00` again, each after the last one's wait, up to four times, so an adapter that queues unacknowledged frames shows its refusal.
