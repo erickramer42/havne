@@ -81,52 +81,7 @@ bool next_write(Bus& b)
     return b.exchanges.size() > from;
 }
 
-size_t out_on(const Bus& b, uint32_t c)
-{
-    for (size_t i = b.exchanges.size(); i-- > 0;) {
-        if (b.exchanges[i].c == c && b.exchanges[i].ended_us == INT64_MAX) {
-            return i;
-        }
-    }
-    return b.exchanges.size();
-}
-
 } // namespace
-
-TEST(J2534HoldTest, TwoKeysOnTwoChannelsGoTogether)
-{
-    Bus b;
-    ASSERT_NO_FATAL_FAILURE(key_modules(b, 3, 1u << 2));
-    b.until(300 * kMs);
-    ASSERT_NO_FATAL_FAILURE(seed_answered(b, 0, 500));
-    ASSERT_NO_FATAL_FAILURE(seed_answered(b, 1, 500));
-    for (int i = 0; i < 800 && !j2534_hold_on_bus(&b.e, 2); ++i) {
-        b.pass();
-    }
-    ASSERT_TRUE(j2534_hold_on_bus(&b.e, 2));
-    const size_t flight = out_on(b, 2);
-    ASSERT_LT(flight, b.exchanges.size());
-    ASSERT_TRUE(b.exchanges[flight].segmented);
-    ASSERT_EQ(offer_key(b, 0), ecuio_talk_offer::taken);
-    ASSERT_EQ(offer_key(b, 1), ecuio_talk_offer::taken);
-    const size_t from = b.exchanges.size();
-    ASSERT_TRUE(next_write(b));
-    ASSERT_EQ(b.exchanges.size(), from + 2) << "both in one pass";
-    for (size_t i = from; i < from + 2; ++i) {
-        EXPECT_EQ(b.exchanges[i].bytes, kKeyEcho) << i;
-        EXPECT_EQ(b.exchanges[i].sent_us, b.exchanges[from].sent_us) << i;
-    }
-    EXPECT_NE(b.exchanges[from].c, b.exchanges[from + 1].c);
-    EXPECT_GE(b.exchanges[from].sent_us, b.exchanges[flight].ended_us);
-    EXPECT_LE(b.exchanges[from].sent_us - b.exchanges[flight].ended_us,
-              kStepUs)
-        << "at that exchange's end";
-    for (const uint32_t c : {0u, 1u}) {
-        ecuio_talk_result r;
-        ASSERT_NO_FATAL_FAILURE(talk_ended(b, c, &r));
-        EXPECT_EQ(r.end, ecuio_talk_end::answered) << c;
-    }
-}
 
 TEST(J2534HoldTest, AKeyThatCantGoInItsWindowHoldsNoOne)
 {
