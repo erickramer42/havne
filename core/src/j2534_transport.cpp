@@ -389,6 +389,7 @@ void probe_read(ecuio_j2534_handle_t* handle, unsigned long channel,
             return;
         }
         if (got && rx.data_size > J2534_ADDR_LEN) {
+            p->heard_any_reply = true;
             const uint32_t id =
                 ((uint32_t{rx.data[0]} << 24) | (uint32_t{rx.data[1]} << 16) |
                  (uint32_t{rx.data[2]} << 8) | rx.data[3]) &
@@ -397,6 +398,27 @@ void probe_read(ecuio_j2534_handle_t* handle, unsigned long channel,
                              rx.data_size - J2534_ADDR_LEN);
         }
     }
+}
+
+void probe_ask_while_silent(ecuio_j2534_handle_t* handle, unsigned long channel,
+                            uint32_t tx, unsigned long wide, ecuio_probe* p)
+{
+    uint8_t msg[J2534_ADDR_LEN + 2];
+    pack_be32(msg, tx);
+    msg[J2534_ADDR_LEN] = ECUIO_PROBE_REQUEST[0];
+    msg[J2534_ADDR_LEN + 1] = ECUIO_PROBE_REQUEST[1];
+    do {
+        uint32_t written = 0;
+        if (ecuio_j2534_write_frame(handle, channel, msg, sizeof msg,
+                                    wide | ECUIO_PT_TX_ISO15765_FRAME_PAD, 0,
+                                    &written) != ECUIO_OK ||
+            written < 1) {
+            p->adapter_refused_a_write = true;
+            return;
+        }
+        ++p->requests;
+        probe_read(handle, channel, p);
+    } while (!p->heard_any_reply && p->requests < ECUIO_PROBE_SILENT_WRITES);
 }
 
 /* The start's emissions probe (request_probe.h) on the connected channel,
@@ -437,23 +459,13 @@ void run_probe(ecuio_j2534_handle_t* handle, unsigned long channel,
                 break;
             }
         }
-        uint8_t msg[J2534_ADDR_LEN + 2];
-        pack_be32(msg, tx);
-        msg[J2534_ADDR_LEN] = ECUIO_PROBE_REQUEST[0];
-        msg[J2534_ADDR_LEN + 1] = ECUIO_PROBE_REQUEST[1];
-        uint32_t written = 0;
-        if (started == n &&
-            ecuio_j2534_write_frame(handle, channel, msg, sizeof msg,
-                                    wide | ECUIO_PT_TX_ISO15765_FRAME_PAD, 0,
-                                    &written) == ECUIO_OK &&
-            written >= 1) {
-            ++p->requests;
-            probe_read(handle, channel, p);
+        if (started == n) {
+            probe_ask_while_silent(handle, channel, tx, wide, p);
         }
         for (uint32_t k = 0; k < started; ++k) {
             (void)ecuio_j2534_stop_msg_filter(handle, channel, ids[k]);
         }
-        if (started != n) {
+        if (started != n || p->adapter_refused_a_write) {
             break;
         }
     }
@@ -478,6 +490,15 @@ ecuio_status_t probe_modules(ecuio_session_t* session,
     ecuio_probe p;
     if (ecuio_start_probe_on().load()) {
         run_probe(t->handle, t->channel, *t, wide, &p);
+    }
+    if (ecuio_probe_bus_silent(p)) {
+        char line[160];
+        ecuio_probe_describe(p, line, sizeof line);
+        ecuio_j2534_log_line(t->handle, line);
+        ecuio_detail_set("no module answers: is the key ON? (the adapter "
+                         "couldn't send a request: nothing on the bus "
+                         "acknowledged one)");
+        return ECUIO_ERR_REQUEST_FAILED;
     }
     const uint32_t before = t->chan_count;
     if (params.req.rx_id == 0 && !params.req.has_poll &&
