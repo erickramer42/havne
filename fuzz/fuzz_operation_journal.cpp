@@ -62,9 +62,11 @@ const std::string& folder()
     return g_folder;
 }
 
-void put(const std::string& text)
+constexpr const char* kOtherKey = "0123456789abcdef";
+
+void put(const std::string& text, const std::string& key = {})
 {
-    std::ofstream out(fs::u8path(journal_path(folder(), kRx)),
+    std::ofstream out(fs::u8path(journal_path(folder(), kRx, key)),
                       std::ios::binary | std::ios::trunc);
     out.write(text.data(), static_cast<std::streamsize>(text.size()));
     check(out.good());
@@ -133,6 +135,38 @@ bool same(const journal_record& a, const journal_record& b)
     return ok;
 }
 
+void check_keyed(const std::string& text, const journal_record& any,
+                 bool read, journal_found bare)
+{
+    const std::string key = journal_key(any.head.vin);
+    journal_record keyed;
+    journal_record other;
+    std::string wrong = key.empty() ? std::string(kOtherKey) : key;
+    wrong[0] = wrong[0] == 'f' ? '0' : 'f';
+    check(journal_read_any(text, kRx, wrong, &other) == false &&
+          same(other, journal_record{}));
+    if (read) {
+        check(key.empty() ? !journal_read_any(text, kRx, kOtherKey, &keyed)
+                          : journal_read_any(text, kRx, key, &keyed) &&
+                                same(any, keyed));
+    } else {
+        check(!journal_read_any(text, kRx, kOtherKey, &keyed) &&
+              same(keyed, journal_record{}));
+    }
+    put(text, kOtherKey);
+    const journal_view view = journal_judge(folder(), kRx, kOtherKey);
+    check(view.found == bare);
+    if (view.found == journal_found::unfinished) {
+        check(same(view.record, any));
+    }
+    std::error_code ec;
+    fs::remove(fs::u8path(journal_path(folder(), kRx)), ec);
+    check(journal_judge(folder(), kRx).found == journal_found::none);
+    check(journal_judge(folder(), kRx, kOtherKey).found == view.found);
+    put(text);
+    fs::remove(fs::u8path(journal_path(folder(), kRx, kOtherKey)), ec);
+}
+
 void check_words(const std::string& why)
 {
     check(!why.empty() && why.find('\n') == std::string::npos);
@@ -154,8 +188,10 @@ void check_any(const std::string& text)
     const journal_found got = journal_judge(folder(), kRx).found;
     if (!journal_read_any(text, kRx, {}, &any)) {
         check(got != journal_found::unfinished && same(any, journal_record{}));
+        check_keyed(text, any, false, got);
         return;
     }
+    check_keyed(text, any, true, got);
     check(any.mark.ended == 0 || any.mark.state == journal_state::done);
     if (any.mark.state == journal_state::writing) {
         check(journal_load(folder(), kRx, &loaded, &why) ==
