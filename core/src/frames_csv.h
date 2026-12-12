@@ -255,6 +255,16 @@ inline bool is_absolute(const std::string& p)
 #endif
 }
 
+inline std::string folder_of(const char* utf8)
+{
+    std::string folder = utf8;
+    while (folder.size() > 1 &&
+           (folder.back() == '/' || folder.back() == '\\')) {
+        folder.pop_back();
+    }
+    return folder;
+}
+
 /* A recording's path to its frames.csv: a path ending in .csv is the
  * file, anything else the folder holding it */
 inline void to_file(std::string& path)
