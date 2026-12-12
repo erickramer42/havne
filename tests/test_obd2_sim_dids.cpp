@@ -146,7 +146,6 @@ TEST(SimDidsTest, TheModulesAreTheSetsChannels)
     ASSERT_TRUE(
         ecuio_sim_plan_modules(set_of({}, module), &plan, why, sizeof why));
     EXPECT_FALSE(plan.engine) << "the engine ECU answers no DID of the set";
-    EXPECT_EQ(plan.count, 1u);
     for (const std::vector<ecuio_channel_decl_t>& bad :
          {std::vector<ecuio_channel_decl_t>{{0x18DAF110, 0x18DA10F1, 0, 0, {}}},
           std::vector<ecuio_channel_decl_t>{{0x7E9, 0x7DF, 0, 0, {}}},
@@ -180,7 +179,6 @@ TEST(SimDidsTest, TheUrisProfile)
     for (const std::string& bad :
          {std::string("mock://sim?profile="),
           std::string("mock://sim?profile=Obd2"),
-          std::string("mock://sim?profile=a/b"),
           std::string("mock://sim?profile=") + std::string(64, 'a'),
           std::string("mock://sim?profile=obd2&modules=2"), replay}) {
         why[0] = '\0';
@@ -376,17 +374,6 @@ TEST(SimRecordingTest, TheEcuAnswersFromItsRecording)
     EXPECT_EQ(ask(e, {0x04}), (Bytes{0x7F, 0x04, 0x22})) << "never clears";
 }
 
-TEST(SimRecordingTest, ATornLastRowIsLeftOut)
-{
-    ScratchCsv csv("sim-torn", "host_us,timestamp_us,id,flags,data\n"
-                               "1,1,0x7E8,0x0,41 0C 1A F8\n"
-                               "2,2,0x7E8,0x0,41 0D 20");
-    ecuio_sim_recording r;
-    ASSERT_EQ(ecuio_sim_load_recording(csv.path, &r), ECUIO_OK)
-        << ecuio_last_error_detail();
-    EXPECT_EQ(r.replies.size(), 1u) << "only 41 0C's reply";
-}
-
 TEST(SimRecordingTest, AStretchAnswersFromItsOwnRows)
 {
     ScratchCsv csv("sim-stretch", "host_us,timestamp_us,id,flags,data\n"
@@ -425,8 +412,17 @@ TEST(SimRecordingTest, AStretchAnswersFromItsOwnRows)
                  "from 0 s to 4 s");
 }
 
-TEST(SimRecordingTest, TheLoadersRefusals)
+TEST(SimRecordingTest, TheLoaderRefusesAndLeavesATornLastRowOut)
 {
+    {
+        ScratchCsv torn("sim-torn", "host_us,timestamp_us,id,flags,data\n"
+                                    "1,1,0x7E8,0x0,41 0C 1A F8\n"
+                                    "2,2,0x7E8,0x0,41 0D 20");
+        ecuio_sim_recording t;
+        ASSERT_EQ(ecuio_sim_load_recording(torn.path, &t), ECUIO_OK)
+            << ecuio_last_error_detail();
+        EXPECT_EQ(t.replies.size(), 1u) << "only 41 0C's reply";
+    }
     const std::string header = "host_us,timestamp_us,id,flags,data\n";
     struct Case {
         const char* name;

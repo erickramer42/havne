@@ -34,10 +34,10 @@ using Channels = std::vector<std::pair<uint32_t, uint32_t>>;
 
 TEST(MergeTest, BaseModulesGivesObd2sChannelsAndNoSignal)
 {
+    File body = load(doc("Body", num("door", "D100"), "", 3, kBody));
+    ASSERT_TRUE(body) << ecuio_last_error_detail();
     {
         SCOPED_TRACE("base modules gives obd2s channels and no signal");
-        File body = load(doc("Body", num("door", "D100"), "", 3, kBody));
-        ASSERT_TRUE(body) << ecuio_last_error_detail();
         const Merged m = merge({body.get()}, ECUIO_MERGE_BASE_MODULES);
         ASSERT_EQ(m.status, ECUIO_OK) << m.words;
         const ecuio_signal_file_t* f = m.file.get();
@@ -79,8 +79,6 @@ TEST(MergeTest, BaseModulesGivesObd2sChannelsAndNoSignal)
     }
     {
         SCOPED_TRACE("base modules with base obd2 is refused");
-        File body = load(doc("Body", num("door", "D100"), "", 3, kBody));
-        ASSERT_TRUE(body) << ecuio_last_error_detail();
         const Merged both = merge({body.get()}, ECUIO_MERGE_BASE_OBD2 |
                                                     ECUIO_MERGE_BASE_MODULES);
         EXPECT_EQ(both.status, ECUIO_ERR_INVALID_ARGUMENT);
@@ -91,7 +89,6 @@ TEST(MergeTest, BaseModulesGivesObd2sChannelsAndNoSignal)
     }
     {
         SCOPED_TRACE("a part extending obd2 makes base modules the full base");
-        File body = load(doc("Body", num("door", "D100"), "", 3, kBody));
         File fast = load(doc("Fast", calc("half_rpm", "obd2.rpm / 2"),
                              R"("extends":"obd2",)"));
         ASSERT_TRUE(body && fast) << ecuio_last_error_detail();
@@ -110,8 +107,6 @@ TEST(MergeTest, BaseModulesGivesObd2sChannelsAndNoSignal)
     }
     {
         SCOPED_TRACE("a merged set with no part is refused as a part");
-        File body = load(doc("Body", num("door", "D100"), "", 3, kBody));
-        ASSERT_TRUE(body) << ecuio_last_error_detail();
         const Merged none = merge({}, ECUIO_MERGE_BASE_MODULES);
         ASSERT_EQ(none.status, ECUIO_OK) << none.words;
         File back = read_back(none.file.get());

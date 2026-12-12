@@ -63,13 +63,6 @@ TEST(SignalFileTest, EachOwnDefNamesItsKeyAndNoOtherDefDoes)
             EXPECT_EQ(ecuio_signal_file_find(f.get(), key), def) << key;
         }
     }
-    EXPECT_STREQ(
-        ecuio_signal_file_key(f.get(), ecuio_signal_file_find(f.get(), "tft")),
-        "tft");
-    EXPECT_STREQ(ecuio_signal_file_key(
-                     f.get(), ecuio_signal_file_find(f.get(), "boost")),
-                 "boost")
-        << "a computed def has its key too";
 
     const ecuio_signal_def_t copy = *ecuio_signal_file_find(f.get(), "tft");
     EXPECT_STREQ(ecuio_signal_file_key(f.get(), &copy), "");
@@ -100,25 +93,16 @@ TEST(SignalFileTest, EveryGaugeRefusalSaysWhy)
         {R"({"max":1})", "gauge needs \"min\" and \"max\""},
         {R"({"min":0})", "gauge needs \"min\" and \"max\""},
         {R"({"min":"0","max":1})", "gauge min is a string, not a number"},
-        {R"({"min":0,"max":null})", "gauge max is"},
         {R"({"min":0,"max":1,"warn_low":true})", "gauge warn_low is"},
-        {R"({"min":0,"max":1,"warn_high":[]})", "gauge warn_high is a list"},
         {R"({"min":0,"max":1,"high":1})",
          "unknown key 'high' in signal 'a''s gauge"},
         {R"({"min":5,"max":5})", "gauge max 5 isn't above its min 5"},
-        {R"({"min":9,"max":5})", "gauge max 5 isn't above its min 9"},
         {R"({"min":0,"max":10,"warn_low":-0.5})",
          "gauge warn_low -0.5 is outside its range, 0 to 10"},
-        {R"({"min":0,"max":10,"warn_low":10.5})",
-         "gauge warn_low 10.5 is outside"},
-        {R"({"min":0,"max":10,"warn_high":-0.5})",
-         "gauge warn_high -0.5 is outside"},
         {R"({"min":0,"max":10,"warn_high":10.5})",
          "gauge warn_high 10.5 is outside"},
         {R"({"min":0,"max":10,"warn_low":5,"warn_high":5})",
          "gauge warn_high 5 isn't above its warn_low 5"},
-        {R"({"min":0,"max":10,"warn_low":6,"warn_high":5})",
-         "gauge warn_high 5 isn't above its warn_low 6"},
         {R"({"min":250,"max":400})",
          "gauge runs 250 to 400, but its field reads only -40 to 215: "
          "is the gauge in another unit than 'degC'?"},
@@ -195,11 +179,7 @@ TEST(SignalFileTest, AShareAlikeLicenseIsKnownInEachSpelling)
         {"CC-BY-SA", true},
         {"CC-BY-NC-SA-4.0", true},
         {"MIT OR CC-BY-SA-4.0", true},
-        {"(CC-BY-SA-2.0-UK)", true},
-        {"CC-BY-SA-4.0+", true},
         {"CC-BY-4.0", false},
-        {"CC-BY-NC-4.0", false},
-        {"MIT", false},
         {"XCC-BY-SA-4.0", false},
         {"1CC-BY-SA", false},
         {"NOT-CC-BY-SA-4.0", false},

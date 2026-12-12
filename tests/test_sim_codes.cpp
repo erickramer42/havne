@@ -40,7 +40,7 @@ struct Sim {
 const Bytes kListAf = {0x19, 0x02, 0xAF};
 } // namespace
 
-TEST(SimAskTest, TheCodesKeyAimsAtOneModule)
+TEST(SimAskTest, TheCodesKeyAimsAtOneModuleAndExtendedNeedsTheSession)
 {
     {
         Sim s("mock://a?modules=2&codes=refused@7E9");
@@ -52,9 +52,17 @@ TEST(SimAskTest, TheCodesKeyAimsAtOneModule)
         EXPECT_TRUE(s.ask(0x7E1, kListAf).empty());
         EXPECT_EQ(s.ask(0x7E0, kListAf).size(), 3u + 4 * 4);
     }
-    Sim s("mock://a?modules=2&codes=none");
-    EXPECT_EQ(s.ask(0x7E0, kListAf), (Bytes{0x59, 0x02, 0xFF}));
-    EXPECT_EQ(s.ask(0x7E1, kListAf), (Bytes{0x59, 0x02, 0xFF}));
+    {
+        Sim s("mock://a?modules=2&codes=none");
+        EXPECT_EQ(s.ask(0x7E0, kListAf), (Bytes{0x59, 0x02, 0xFF}));
+        EXPECT_EQ(s.ask(0x7E1, kListAf), (Bytes{0x59, 0x02, 0xFF}));
+    }
+    Sim s("mock://a?codes=extended");
+    EXPECT_EQ(s.ask(0x7E0, kListAf), (Bytes{0x7F, 0x19, 0x7F}));
+    const Bytes entered = s.ask(0x7E0, {0x10, 0x03});
+    ASSERT_FALSE(entered.empty());
+    ASSERT_EQ(entered[0], 0x50);
+    EXPECT_EQ(s.ask(0x7E0, kListAf).size(), 3u + 4 * 4);
 }
 
 TEST(SimEcuTest, ACodesKeyRefusalNamesTheKeys)
@@ -76,16 +84,6 @@ TEST(SimEcuTest, ACodesKeyRefusalNamesTheKeys)
     EXPECT_NE(std::string(ecuio_last_error_detail()).find("faults, codes,"),
               std::string::npos)
         << ecuio_last_error_detail();
-}
-
-TEST(SimAskTest, AModuleReadsItsCodesOnlyInTheSessionUnderExtended)
-{
-    Sim s("mock://a?codes=extended");
-    EXPECT_EQ(s.ask(0x7E0, kListAf), (Bytes{0x7F, 0x19, 0x7F}));
-    const Bytes entered = s.ask(0x7E0, {0x10, 0x03});
-    ASSERT_FALSE(entered.empty());
-    ASSERT_EQ(entered[0], 0x50);
-    EXPECT_EQ(s.ask(0x7E0, kListAf).size(), 3u + 4 * 4);
 }
 
 TEST(SimAskTest, AFourteenTakesTheNodesCodes)

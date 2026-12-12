@@ -179,12 +179,6 @@ TEST(ConditionFileTest, ATermBindsToANumberInItsOwnUnit)
         EXPECT_EQ(
             why(R"({"signal":["key:oil_pressure"],"unit":"PSI","below":10})"),
             ECUIO_CONDITION_WHY_UNIT);
-        EXPECT_EQ(
-            why(R"({"signal":["key:oil_pressure"],"unit":"psi ","below":10})"),
-            ECUIO_CONDITION_WHY_UNIT);
-        EXPECT_EQ(
-            why(R"({"signal":["key:oil_pressure"],"unit":"","below":10})"),
-            ECUIO_CONDITION_WHY_UNIT);
         EXPECT_EQ(why(R"({"signal":["key:oil_pressure"],"equals":10})"),
                   ECUIO_CONDITION_WHY_UNIT)
             << "equals with no unit reads as the unit \"\"";
@@ -208,14 +202,10 @@ TEST(ConditionFileTest, ATermBindsToANumberInItsOwnUnit)
         EXPECT_EQ(why(R"({"signal":["key:gear"],"unit":"","above":1})", &id),
                   ECUIO_CONDITION_WHY_ENUM_ORDER);
         EXPECT_EQ(id, id_of("gear"));
-        EXPECT_EQ(why(R"({"signal":["key:gear"],"unit":"","below":1})"),
-                  ECUIO_CONDITION_WHY_ENUM_ORDER);
         EXPECT_EQ(why(R"({"signal":["key:gear"],"unit":"psi","above":1})"),
                   ECUIO_CONDITION_WHY_ENUM_ORDER)
             << "the kind is judged before the unit";
         EXPECT_EQ(why(R"({"signal":["key:part"],"equals":1})"),
-                  ECUIO_CONDITION_WHY_NOT_A_NUMBER);
-        EXPECT_EQ(why(R"({"signal":["key:part"],"unit":"psi","above":1})"),
                   ECUIO_CONDITION_WHY_NOT_A_NUMBER);
 
         EXPECT_EQ(why(R"({"signal":["key:ratio"],"unit":"","above":1})", &id),

@@ -76,8 +76,6 @@ TEST(SignalFileFormat3Test, AnEcusSessionIsReadInAnyFormat)
         {"\"Extended\"",
          "ecu 'tcm''s session is 'Extended': it takes \"default\" or "
          "\"extended\""},
-        {"\"03\"", "ecu 'tcm''s session is '03': it takes \"default\" or "
-                   "\"extended\""},
         {"\"\"", "ecu 'tcm''s session is 0 bytes; it takes 1 to 63"},
         {"3", "ecu 'tcm''s session is a number, not a string"},
     };

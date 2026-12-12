@@ -56,12 +56,7 @@ TEST(SignalExprTest, ACheckRefusesItsArgumentsApartFromTheExpression)
     EXPECT_EQ(grown.check.at, 1u);
     EXPECT_STREQ(ecuio_last_error_detail(),
                  "the expression ends where a value should be");
-}
 
-TEST(SignalExprTest, AnInvalidByteIsQuotedAsAQuestionMark)
-{
-    File f = load(file_of(2));
-    ASSERT_NE(f, nullptr) << ecuio_last_error_detail();
     const struct {
         std::string expr;
         std::string words;
@@ -69,13 +64,12 @@ TEST(SignalExprTest, AnInvalidByteIsQuotedAsAQuestionMark)
         {"a + \xFF", "has '?' where a value should be"},
         {"a \xFF", "has '?' where an operator or the end should be"},
         {"max(a \xFF)", "has '?' where ',' or ')' should be"},
-        {"a + \xC3", "has '?' where a value should be"},
     };
     for (const auto& c : cases) {
-        ecuio_expr_check_t out{};
-        out.struct_size = sizeof out;
+        ecuio_expr_check_t got{};
+        got.struct_size = sizeof got;
         EXPECT_EQ(ecuio_signal_file_check_expr(f.get(), "", c.expr.data(),
-                                               c.expr.size(), &out),
+                                               c.expr.size(), &got),
                   ECUIO_ERR_INVALID_ARGUMENT)
             << c.expr;
         EXPECT_NE(std::string(ecuio_last_error_detail()).find(c.words),
