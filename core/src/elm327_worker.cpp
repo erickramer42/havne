@@ -646,6 +646,10 @@ void end_unheard_read(transport* t, uint32_t c, const reply_seen& seen)
 {
     ecuio_engine_channel& ch = t->engine.chans[c];
     const ecuio_talk_kind k = ch.talk.kind;
+    if (seen.no_data && memory_read(t, c, ch.outstanding)) {
+        t->read_owed |= 1u << c;
+        return;
+    }
     if (seen.no_data && !seen.matched && ch.outstanding == ECUIO_ENGINE_ONCE &&
         ch.talk.out &&
         (k == ecuio_talk_kind::read || k == ecuio_talk_kind::check)) {
@@ -656,6 +660,7 @@ void end_unheard_read(transport* t, uint32_t c, const reply_seen& seen)
 /* Request r of channel c asked, and its reply judged for the link */
 elm327_io ask_pass(transport* t, worker_state& w, uint32_t c, int32_t r)
 {
+    t->read_owed &= ~(1u << c);
     reply_seen seen;
     elm327_io io = ask(t, c, r, seen);
     if (io == elm327_io::prompt) {
@@ -674,21 +679,76 @@ elm327_io ask_pass(transport* t, worker_state& w, uint32_t c, int32_t r)
     return io;
 }
 
+int32_t owed_read(transport* t)
+{
+    for (uint32_t c = 0; c < t->engine.chan_count; ++c) {
+        if ((t->read_owed & (1u << c)) == 0) {
+            continue;
+        }
+        if (memory_read(t, c, t->engine.chans[c].outstanding)) {
+            return static_cast<int32_t>(c);
+        }
+        t->read_owed &= ~(1u << c);
+    }
+    return -1;
+}
+
+int64_t engine_due_us(transport* t, int64_t now, int64_t floor_us,
+                      int64_t held_left)
+{
+    const int64_t next_us =
+        (floor_us > 0) ? floor_us : ecuio_engine_next_event_us(&t->engine, now);
+    return (next_us == 0 && held_left != INT64_MAX) ? held_left : next_us;
+}
+
+// trap: an ELM327 hears only within a reply's wait, AT ST FF at most
+elm327_io listen_owed(transport* t, worker_state& w, uint32_t c, int64_t now,
+                      int64_t next_us)
+{
+    static constexpr uint8_t kListen[2] = {0x3E, 0x80};
+    const exchange_scope scope(t);
+    elm327_io io = drain(t, 0);
+    if (io != elm327_io::prompt) {
+        return io;
+    }
+    char failed[ELM327_CMD_MAX];
+    setup_answer a = set_header(t, t->tx_ids[c], failed);
+    const int64_t until =
+        (std::min)(t->engine.chans[c].deadline_us - now, next_us);
+    const int64_t left = (until + 3999) / 4000;
+    if (a.ok) {
+        a = set_wait(t, true,
+                     static_cast<uint8_t>(std::clamp<int64_t>(
+                         left, ELM327_ST_BASE, ELM327_ST_MOST)),
+                     failed);
+    }
+    if (!a.ok) {
+        return (a.io == elm327_io::prompt) ? elm327_io::reset : a.io;
+    }
+    char cmd[ELM327_CMD_MAX];
+    (void)elm327_format_request(kListen, sizeof kListen, 0, cmd, sizeof cmd);
+    reply_seen seen;
+    io = command(t, cmd, true, [&](const elm327_reader& line) {
+        take_reply_line(t, line, seen);
+    });
+    if (io == elm327_io::prompt && seen.reset) {
+        io = elm327_io::reset;
+    } else if (io == elm327_io::prompt) {
+        link_on_write(w.h, !(seen.no_bus || seen.refused));
+        link_on_read(w.h, false, seen.matched, false);
+    }
+    return io;
+}
+
 /* Nothing due: the wait to the next event, or with nothing left to ask
  * the idle read, then what came unasked */
 elm327_io idle_pass(transport* t, worker_state& w, int64_t now,
                     int64_t floor_us, int64_t held_left)
 {
     ecuio_request_engine& e = t->engine;
-    /* the turn's channel waits out its own floor */
-    int64_t next_us =
-        (floor_us > 0) ? floor_us : ecuio_engine_next_event_us(&e, now);
-    if (next_us == 0 && held_left != INT64_MAX) {
-        /* what's due is a held channel's: until its hold ends */
-        next_us = held_left;
-    }
-    next_us =
-        (std::min)(next_us, ecuio_conversations_next_us(t->session, &e, now));
+    const int64_t next_us =
+        (std::min)(engine_due_us(t, now, floor_us, held_left),
+                   ecuio_conversations_next_us(t->session, &e, now));
     const bool asking = next_us != INT64_MAX;
     uint32_t wait = ELM327_IDLE_READ_MS;
     if (asking) {
@@ -732,6 +792,11 @@ elm327_io adapter_pass(transport* t, worker_state& w, int64_t now)
     }
     if (r != ECUIO_ENGINE_NONE) {
         return ask_pass(t, w, c, r);
+    }
+    const int32_t owed = owed_read(t);
+    if (owed >= 0) {
+        return listen_owed(t, w, static_cast<uint32_t>(owed), now,
+                           engine_due_us(t, now, floor_us, held_left));
     }
     return idle_pass(t, w, now, floor_us, held_left);
 }
