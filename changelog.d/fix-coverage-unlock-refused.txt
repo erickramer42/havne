@@ -1,0 +1,2 @@
+### Fixed
+- A dump or flash whose key missed its window because the host stalled between the seed and the key (nothing reached the module, no attempt counted) asks the seed again once instead of ending "the module's level stayed locked"; a second miss still ends the run.

@@ -73,7 +73,7 @@ inline void ecuio_conversation_publish(ecuio_session_t* s,
     const ecuio_conversation_report& r = b.conversation.report;
     if (r.words_ended != b.ends_seen) {
         b.ends_seen = r.words_ended;
-        if (b.hold_settle && ecuio_conversation_seed_retried(r)) {
+        if (b.hold_settle && (ecuio_conversation_seed_retried(r) || r.late)) {
             b.settle_held = true;
         } else {
             b.settle_held = false;

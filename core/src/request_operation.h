@@ -287,6 +287,7 @@ inline void take_armed(ecuio_session_t* s, ecuio_request_engine* e,
     o->ready_from_us = 0;
     o->timing_logged = false;
     o->delay_waited = false;
+    o->late_asked = false;
     o->unlock_paused = false;
     o->step_paused = false;
     o->entry_first_us = 0;

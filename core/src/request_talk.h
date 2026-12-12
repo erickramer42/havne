@@ -109,6 +109,7 @@ enum class ecuio_talk_kind : uint8_t {
 struct ecuio_talk_result {
     ecuio_talk_end end = ecuio_talk_end::none;
     uint8_t nrc = 0;
+    bool late = false;
 };
 
 /* One channel's talk */
@@ -316,6 +317,7 @@ inline bool ecuio_talk_key_lapsed(ecuio_engine_talk_state& t,
     if (!ecuio_talk_key_waits(t) || ecuio_key_window_open(w, now_us)) {
         return false;
     }
+    t.result.late = w.until_us != 0;
     w.until_us = 0;
     t.offered = false;
     t.result.end = ecuio_talk_end::lapsed;
