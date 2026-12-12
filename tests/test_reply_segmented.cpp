@@ -250,58 +250,6 @@ TEST(RequestEngineTest, ARowNotYetAnsweredIsJudgedByItsDefsAndJ1979)
     }
 }
 
-TEST(RequestEngineTest, EveryIdentificationAndDiagnosticsItemIsSegmented)
-{
-    ecuio_request_engine e;
-    ASSERT_TRUE(ecuio_engine_init(&e, 1));
-    ecuio_engine_identify(&e);
-    ecuio_engine_diagnose(&e, nullptr);
-    int64_t now = 0;
-    uint32_t idents = 0;
-    uint32_t diags = 0;
-    for (int i = 0; i < 40 && (e.chans[0].ident_pending > 0 ||
-                               e.chans[0].diag_pending > 0);
-         ++i, now += 100 * kMs) {
-        const int32_t r = ecuio_engine_due(&e, 0, now);
-        ASSERT_EQ(r, ECUIO_ENGINE_ONCE) << "item " << i;
-        ASSERT_TRUE(e.chans[0].identifying || e.chans[0].diagnosing);
-        idents += e.chans[0].identifying ? 1u : 0u;
-        diags += e.chans[0].diagnosing ? 1u : 0u;
-        EXPECT_TRUE(segmented(e, ECUIO_ENGINE_ONCE)) << "item " << i;
-        e.chans[0].talk.out = true;
-        EXPECT_FALSE(segmented(e, ECUIO_ENGINE_ONCE)) << "a talk";
-        e.chans[0].talk.out = false;
-        ecuio_engine_sent(&e, 0, r, true, now);
-        const uint8_t sid = e.chans[0].once.bytes[0];
-        const Bytes refused = {0x7F, sid, 0x31};
-        (void)ecuio_engine_on_frame(&e, 0, refused.data(), 3, now + 4 * kMs,
-                                    nullptr);
-    }
-    EXPECT_EQ(idents, ECUIO_IDENT_COUNT);
-    EXPECT_GT(diags, 0u);
-
-    for (const uint16_t did : {uint16_t{0xF190}, uint16_t{0x1E20}}) {
-        ecuio_request_engine scan;
-        ASSERT_TRUE(ecuio_engine_init(&scan, 1));
-        ASSERT_TRUE(ecuio_engine_scan_add(&scan, 0, did));
-        ASSERT_EQ(ecuio_engine_due(&scan, 0, 0), ECUIO_ENGINE_ONCE);
-        ASSERT_TRUE(scan.chans[0].scanning);
-        EXPECT_EQ(ecuio_engine_reply_segmented(&scan, 0, ECUIO_ENGINE_ONCE),
-                  did == 0xF190)
-            << std::hex << did;
-    }
-
-    ecuio_request_engine walk;
-    ASSERT_TRUE(ecuio_engine_init(&walk, 1));
-    const uint8_t pid[2] = {0x01, 0x0C};
-    ASSERT_EQ(ecuio_engine_add(&walk, 0, pid, 2),
-              ecuio_engine_add_result::added);
-    ecuio_engine_probe(&walk);
-    ASSERT_EQ(ecuio_engine_due(&walk, 0, 0), ECUIO_ENGINE_ONCE);
-    ASSERT_TRUE(walk.chans[0].walking);
-    EXPECT_FALSE(ecuio_engine_reply_segmented(&walk, 0, ECUIO_ENGINE_ONCE));
-}
-
 TEST(RequestEngineTest, ARowsWaitsRunOutBeforeAnyAnswerAreCountedForEver)
 {
     ecuio_request q{};

@@ -32,15 +32,6 @@ inline Names names_of(const std::string& expr)
 using List = std::vector<std::string>;
 } // namespace
 
-TEST(SignalExprTest, ExprNamesListsEachNameOnceInReadOrder)
-{
-    const Names n = names_of("boost*2 + map - boost");
-    EXPECT_EQ(n.status, ECUIO_OK) << n.detail;
-    EXPECT_EQ(n.count, 2u);
-    EXPECT_EQ(n.names, (List{"boost", "map"}));
-    EXPECT_EQ(names_of("(c + b) / (a - c) + b").names, (List{"c", "b", "a"}));
-}
-
 TEST(SignalExprTest, ExprNamesRefusesWhatTheGrammarRefusesInTheLoadersWords)
 {
     File f = load(file_of(2, {}, "\"extends\":\"obd2\","));

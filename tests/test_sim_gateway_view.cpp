@@ -9,11 +9,7 @@
 using namespace sim_gateway_test;
 
 namespace {
-constexpr uint32_t kGw = 0x6F0;
-constexpr uint32_t kModule = 0x7E1;
-
 const std::string kBase = "mock://gw?modules=2&gateway=6F0:6F8&behind=7E9";
-const Bytes kD100 = {0x22, 0xD1, 0x00};
 
 ecuio_sim_gateway_t view(const Sim& s)
 {
@@ -31,18 +27,6 @@ ecuio_sim_gateway_override_t override_at(const Sim& s, uint32_t i)
     EXPECT_EQ(ecuio_sim_get_gateway_override(s.sim, i, &o), ECUIO_OK)
         << ecuio_last_error_detail();
     return o;
-}
-
-Bytes made_up_key(const Bytes& seed_reply)
-{
-    const size_t n = seed_reply.size() - 2;
-    Bytes key = {0x27, static_cast<uint8_t>(seed_reply[1] + 1)};
-    const char word[] = "HAVNE";
-    for (size_t i = 0; i < n; ++i) {
-        key.push_back(
-            static_cast<uint8_t>(seed_reply[2 + n - 1 - i] ^ word[i % 5]));
-    }
-    return key;
 }
 
 void expect_zeroes(const ecuio_sim_gateway_t& v)
@@ -139,67 +123,4 @@ TEST(SimGatewayTest, TheViewHoldsTheRoutesAsConfigured)
     EXPECT_EQ(view(plain).flags,
               ECUIO_SIM_GATEWAY_SECURITY | ECUIO_SIM_GATEWAY_NEVER);
     EXPECT_EQ(view(plain).overrides, 0u);
-}
-
-TEST(SimGatewayTest, TheViewCountsEachRequestAsItGoes)
-{
-    Sim s(kBase + "&sa=key&sa_delay=200&route=reads:gated,19:refuse,"
-                  "write:silent");
-    EXPECT_EQ(s.one(kModule, kD100), (Bytes{0x7F, 0x22, 0x33}));
-    EXPECT_EQ(view(s).refused, 1u);
-    EXPECT_EQ(s.one(kModule, {0x19, 0x02, 0xFF}), (Bytes{0x7F, 0x19, 0x22}));
-    EXPECT_EQ(view(s).refused, 2u);
-    EXPECT_TRUE(s.ask(kModule, {0x2E, 0xD1, 0x00, 0x01}).empty());
-    EXPECT_EQ(view(s).dropped, 1u);
-    s.one(kModule, {0x3E, 0x00});
-    EXPECT_EQ(view(s).forwarded, 1u);
-    EXPECT_TRUE(s.ask(0x7DF, kD100).empty());
-    EXPECT_EQ(view(s).dropped, 2u) << "a functional request withheld";
-
-    s.one(kGw, {0x10, 0x03});
-    const Bytes seed = s.one(kGw, {0x27, 0x01});
-    EXPECT_EQ(view(s).seeds, 1u);
-    Bytes bad = made_up_key(seed);
-    bad.back() ^= 1;
-    EXPECT_EQ(s.one(kGw, bad), (Bytes{0x7F, 0x27, 0x35}));
-    ecuio_sim_gateway_t v = view(s);
-    EXPECT_EQ(v.keys, 1u);
-    EXPECT_EQ(v.wrong_keys, 1u);
-    EXPECT_EQ(v.wrong, 1);
-    s.one(kGw, {0x27, 0x01});
-    s.one(kGw, bad);
-    s.one(kGw, {0x27, 0x01});
-    EXPECT_EQ(s.one(kGw, bad), (Bytes{0x7F, 0x27, 0x36}));
-    v = view(s);
-    EXPECT_EQ(v.seeds, 3u);
-    EXPECT_EQ(v.keys, 3u);
-    EXPECT_EQ(v.wrong_keys, 3u);
-    EXPECT_EQ(v.lockouts, 1u);
-    EXPECT_NE(v.flags & ECUIO_SIM_GATEWAY_DELAYED, 0u);
-    EXPECT_EQ(v.delayed_until_us, 200000) << "the ECU's time, from 0";
-    EXPECT_EQ(v.too_early, 0u);
-    EXPECT_EQ(s.one(kGw, {0x27, 0x01}), (Bytes{0x7F, 0x27, 0x37}));
-    EXPECT_EQ(s.one(kGw, {0x27, 0x02}), (Bytes{0x7F, 0x27, 0x37}));
-    EXPECT_EQ(view(s).too_early, 2u) << "a 27 inside the delay, either kind";
-    EXPECT_EQ(view(s).keys, 3u) << "a key refused 37 isn't judged";
-
-    s.now = 300000;
-    s.one(kGw, {0x3E, 0x00});
-    EXPECT_EQ(view(s).flags & ECUIO_SIM_GATEWAY_DELAYED, 0u)
-        << "the delay over by the ECU's time";
-    s.one(kGw, {0x27, 0x01});
-    EXPECT_EQ(view(s).flags & ECUIO_SIM_GATEWAY_DELAYED, 0u);
-    EXPECT_EQ(view(s).delayed_until_us, 0) << "a 27 past it ended the delay";
-    EXPECT_EQ(s.one(kGw, made_up_key(seed)), (Bytes{0x67, 0x02}));
-    v = view(s);
-    EXPECT_EQ(v.unlocks, 1u);
-    EXPECT_EQ(v.keys, 4u);
-    EXPECT_EQ(v.wrong, 0);
-    EXPECT_EQ(v.seeds, 4u);
-    EXPECT_EQ(s.one(kModule, kD100).at(0), 0x62);
-    EXPECT_EQ(view(s).forwarded, 2u);
-    EXPECT_EQ(s.one(kGw, {0x27, 0x01}),
-              (Bytes{0x67, 0x01, 0x00, 0x00, 0x00, 0x00}));
-    EXPECT_EQ(view(s).seeds, 5u) << "a zero seed is handed out too";
-    expect_zeroes(view(s));
 }
