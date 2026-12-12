@@ -44,7 +44,7 @@ Rectangle {
         return out
     }
     readonly property var ownRestoreLine: kind === "flash" ? lines.find(l => l.key === "own-restore") ?? null : null
-    readonly property var causedLine: lines.find(l => l.key === "clear-caused") ?? null
+    readonly property var causedLine: kind !== "dump" ? lines.find(l => l.key === "clear-caused") ?? null : null
     readonly property bool needsSource: kind === "restore"
     readonly property bool recovering: kind === "recover"
     readonly property bool needsPick: recovering && candidates.length > 0
@@ -128,7 +128,7 @@ Rectangle {
             color: Theme.text
         }
         Repeater {
-            model: root.lines.filter(l => l.key !== "clear-caused" && l.key !== "own-restore")
+            model: root.lines.filter(l => (l.key !== "clear-caused" || root.kind === "dump") && l.key !== "own-restore")
             Label {
                 id: line
                 required property var modelData

@@ -304,6 +304,7 @@ CASE_ROW(words_move, each_confirmation_shows_its_lines_in_order, no_fixture)
         confirmed(ECUIO_CONFIRM_DUMP),
         (std::vector<uint32_t>{es, lo, lc, ECUIO_CONSENT_LINE_POWER_READ,
                                ECUIO_CONSENT_LINE_RESTORE_LIMITS,
+                               ECUIO_CONSENT_LINE_CLEAR_CAUSED,
                                ECUIO_CONSENT_LINE_EMISSIONS_READ,
                                ECUIO_CONSENT_LINE_WARRANTY_READ, data, own}));
     EXPECT_EQ(
@@ -327,6 +328,7 @@ CASE_ROW(words_move, each_confirmation_shows_its_lines_in_order, no_fixture)
                                ECUIO_CONSENT_LINE_RESTORE_LIMITS,
                                ECUIO_CONSENT_LINE_CLOSING_ROUTINE,
                                ECUIO_CONSENT_LINE_CLEAR_MODULE,
+                               ECUIO_CONSENT_LINE_CLEAR_CAUSED,
                                ECUIO_CONSENT_LINE_EMISSIONS_READ,
                                ECUIO_CONSENT_LINE_WARRANTY_READ, data, own}));
     EXPECT_EQ(confirmed(ECUIO_CONFIRM_FLASH | ECUIO_CONFIRM_CLEAR |
@@ -610,7 +612,7 @@ CASE_ROW(words_move, the_words_move_only_with_their_text_version, no_fixture)
            "ECUIO_CONSENT_TEXT_VERSION together";
     EXPECT_EQ(
         hashed(confirm_lines(), shown),
-        "5b1e54987490b7cd14086ae05e4b3b9ad1c99b78f384089db807054607763da9")
+        "138add8302f9fb5fbcf47e2930a640ef21b7dbd3d6ccaa191740bd0781f3c490")
         << "a confirmation's own words";
 }
 } // namespace

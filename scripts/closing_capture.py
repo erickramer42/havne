@@ -6,6 +6,7 @@ LINE = re.compile(r"\((\d+\.\d+)\)\s+\S+\s+([0-9A-Fa-f]{3})#([0-9A-Fa-f]*)")
 ANSWER_S = 0.15
 RETURN_S = 2.5
 CODES_MASK = 0xAF
+FUNCTIONAL = 0x7DF
 
 
 def frames_of(lines):
@@ -50,6 +51,17 @@ def beside_back(msgs, rx, reset_at, back, before):
     return not late, "; ".join(late) if late else "every module beside back within %.1f s" % RETURN_S
 
 
+def freed(msgs, rx, back):
+    free = [m[0] for m in msgs if m[1] == FUNCTIONAL and m[2] == b"\x10\x81" and m[0] >= back]
+    first = min([m[0] for m in msgs if m[1] != rx - 8 and m[1] != FUNCTIONAL and m[2] == b"\x10\x01"
+                 and m[0] >= back] + [float("inf")])
+    if not free or free[0] - back > RETURN_S:
+        return False, "no functional 10 81 within %.1f s of the restart" % RETURN_S
+    if free[0] > first:
+        return False, "the functional 10 81 after a module beside's 10 01"
+    return True, "functional 10 81 %.3f s after the restart" % (free[0] - back)
+
+
 def judge(lines, rx):
     tx = rx - 8
     msgs = messages_of(frames_of(lines))
@@ -71,12 +83,12 @@ def judge(lines, rx):
     polls = [m[0] for m in msgs if m[1] == tx and m[2] == b"\x10\x01" and m[0] > answer[0]]
     replies = [m[0] for m in msgs if m[1] == rx]
 
-    def answered(at):
-        return any(at < r <= at + ANSWER_S for r in replies)
+    def answered(at, until):
+        return any(at < r <= min(at + ANSWER_S, until) for r in replies)
 
     missed, back = 0, None
-    for p in polls:
-        if answered(p):
+    for p, until in zip(polls, polls[1:] + [float("inf")]):
+        if answered(p, until):
             back = p
             break
         missed += 1
@@ -90,6 +102,8 @@ def judge(lines, rx):
             (before if t < reset[0] else after)[can_id] = data
     if back is not None:
         result("beside", *beside_back(msgs, rx, reset[0], back, before))
+        if any(m[1] == FUNCTIONAL and m[2] == b"\x10\x82" for m in msgs if m[0] < reset[0]):
+            result("free", *freed(msgs, rx, back))
     for can_id in sorted(before):
         data = after.get(can_id)
         codes = [] if data is None else [data[i:i + 3].hex().upper() for i in range(3, len(data) - 3, 4)
@@ -117,17 +131,21 @@ def sf(t, can_id, data):
     return frame(t, can_id, ("%02X" % len(data)) + data.hex().upper())
 
 
-def capture(gone=(0.0, 8.0), codes=b"", rpm=0, beside_s=0.1):
+def capture(gone=(0.0, 8.0), codes=b"", rpm=0, beside_s=0.1, every=0.15, burst=False, free_s=None):
     lines = [sf(0.0, 0x7E0, b"\x19\x02\xaf"), sf(0.01, 0x7E8, b"\x59\x02\xff"),
              sf(0.02, 0x600, b"\x19\x02\xaf"), sf(0.03, 0x608, b"\x59\x02\xff"),
              sf(10.0, 0x7E0, b"\x11\x01"), sf(10.004, 0x7E8, b"\x51\x01")]
+    if burst:
+        lines.insert(4, sf(1.0, 0x7DF, b"\x10\x82"))
     t = 10.01
     while t < 20.0:
         lines.append(sf(t, 0x7E0, b"\x10\x01"))
         if not gone[0] <= t - 10.0 < gone[1]:
             lines.append(sf(t + 0.004, 0x7E8, b"\x50\x01\x00\x32\x01\xf4"))
             break
-        t += 0.15
+        t += every
+    if free_s is not None:
+        lines.append(sf(t + free_s, 0x7DF, b"\x10\x81"))
     if beside_s is not None:
         woke = t + beside_s
         lines += [sf(woke, 0x600, b"\x10\x01"), sf(woke + 0.004, 0x608, b"\x50\x01\x00\x32\x01\xf4")]
@@ -162,6 +180,10 @@ def selftest():
         ("a module beside left to S3", capture(beside_s=None), ["beside"]),
         ("a module beside back 3 s after the restart", capture(beside_s=3.0), ["beside"]),
         ("a module beside woken during the restart", capture(beside_s=-3.0), ["beside"]),
+        ("a restart quicker than the answer wait", capture(gone=(0.0, 0.1), every=0.118), []),
+        ("a burst's modules freed at the restart", capture(burst=True, free_s=0.05), []),
+        ("a burst's modules never freed", capture(burst=True), ["free"]),
+        ("a burst's modules freed after a 10 01", capture(burst=True, free_s=0.2), ["free"]),
     ]
     bad = 0
     for name, lines, want in cases:
@@ -186,6 +208,7 @@ def main(argv):
                     "11 01 to the run's module answered 51 01, its 10 01 polls unanswered "
                     "and then answered (the restart), every other module read before the run "
                     "answering a 10 01 within 2.5 s of that answer and asked none before it, "
+                    "after a 10 82 burst a functional 10 81 at that answer before any 10 01, "
                     "no code after the run on any module whose codes were read before it, "
                     "no engine start.")
     sub = p.add_subparsers(dest="command", required=True)

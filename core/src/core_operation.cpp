@@ -388,7 +388,7 @@ void arm(ecuio_session_t* s, session_run& o, const plan& p,
     o.closing_woken = o.closing_restarting = o.closing_silent = false;
     o.closing_need_quiet = o.closing_quiet_seen = false;
     o.closing_heard = o.closing_unseen = false;
-    o.closing_returned = false;
+    o.closing_returned = o.closing_freeing = o.closing_freed = false;
     o.closing_restarted_us = 0;
     o.kept_out = false;
     for (ecuio_operation::module_closing& m : o.mods) {
@@ -401,7 +401,7 @@ void arm(ecuio_session_t* s, session_run& o, const plan& p,
     o.codes_first = static_cast<uint8_t>(channel);
     o.codes_checks = 0;
     o.codes_from_us = 0;
-    o.codes_own_silent = false;
+    o.codes_own_silent = o.codes_again = false;
     for (ecuio_operation::module_codes& m : o.cmods) {
         m = ecuio_operation::module_codes{};
     }
@@ -763,7 +763,8 @@ ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& q,
         }
     }
     claim.on = false;
-    o->clear_caused = (q.flags & ECUIO_OPERATION_MAY_CLEAR_CAUSED) != 0;
+    o->clear_caused =
+        !p->has_flash || (q.flags & ECUIO_OPERATION_MAY_CLEAR_CAUSED) != 0;
     arm(s, *o, *p, std::move(sink), channel, q.operation, !open, write, checks,
         held);
     return ECUIO_OK;

@@ -229,11 +229,14 @@ struct Bench {
                                          e->aside_len);
             const bool burst =
                 e->aside_len == 2 && e->aside[0] == 0x10 && e->aside[1] == 0x82;
+            const bool free =
+                e->aside_len == 2 && e->aside[0] == 0x10 && e->aside[1] == 0x81;
             for (Beside& b : beside) {
                 b.lost = b.lost || burst;
                 const bool held = b.held_us >= 0 && b.default_us < 0 &&
                                   now - b.held_us < Beside::kS3Us;
-                b.held_us = burst || held ? now : b.held_us;
+                b.default_us = free && held ? now : b.default_us;
+                b.held_us = burst || (held && !free) ? now : b.held_us;
             }
         }
     }

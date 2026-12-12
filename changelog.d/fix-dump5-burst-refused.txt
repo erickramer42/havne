@@ -1,0 +1,2 @@
+### Changed
+- A dump clears trouble codes under the dump's own consent: the clear line is one of the dump's confirmation lines, the app shows it without a tick, and `havne-cli dump` no longer lists `--clear-caused` (still accepted). A flash, restore or recovery still asks for it.

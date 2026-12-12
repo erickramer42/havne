@@ -1,0 +1,2 @@
+### Fixed
+- A dump or write reads each module's codes once more after every module's clear has answered, so a code the run set after its first read is caught and cleared; a code cleared and found set again is reported as set again (`set_again` in `havne-cli`'s caused line and the Python `OperationCode`), never cleared in a loop.

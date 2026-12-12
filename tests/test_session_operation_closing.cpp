@@ -202,7 +202,6 @@ CASE_ROW(closing_step,
     ASSERT_NO_FATAL_FAILURE(u.start(made_of(plan_of("programming", kClosing))));
     ASSERT_EQ(u.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
     u.until_ended();
-    EXPECT_EQ(at_of(u.sent, kClear), u.sent.size());
     EXPECT_TRUE(u.functional.empty() ||
                 u.functional.back().second != kObdClear);
     const std::vector<std::string> lines = closing_lines(u.s);
@@ -210,6 +209,8 @@ CASE_ROW(closing_step,
     EXPECT_EQ(lines[0], "run closing  7E8  31 01 FF 02  unsent");
     EXPECT_EQ(lines[1],
               "run closing  7E8  04  skipped: a closing request wasn't sent");
+    EXPECT_EQ(lines[2], "run closing  7E8  14 FF FF FF  skipped: a closing "
+                        "request wasn't sent");
 }
 
 CASE_ROW(closing_step, a_part_written_module_gets_no_closing_step, b)

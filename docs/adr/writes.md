@@ -128,8 +128,7 @@ the simulated ECU, whose seeds, keys, bootloader and flash are fictional, before
   Each range is read once; the file exists under its name only after every block is held to its request (counter,
   length, `77` on exit) and the whole file is read back against its checksums. The module's identification DIDs
   are read once, before the reads, and never again after (the Dump identity note below). The first miss ends the
-  run with nothing kept. Bytes are written by a ring and a writer thread, never the worker; every end but SAVED
-  leaves the folder empty. Dump data is zeroed in captures.
+  run with nothing kept. Bytes are written by a ring and a writer thread, never the worker; every end but SAVED leaves the folder empty. Dump data is zeroed in captures.
   A copy is never pruned and never deleted unasked; an export is scrubbed, says raw bytes may still hold identity
   data, and states the restore-versus-privacy trade on Android; the export is always the user's action.
 - **Sections 5 and 7, the envelope.** A write is judged once at its start: refused under 11.5 V or with no reading,
@@ -156,8 +155,7 @@ the simulated ECU, whose seeds, keys, bootloader and flash are fictional, before
   `11 01`. The erase precedes the download, so the whole transfer runs past the point of no return. Core owns the
   counter, keep-alive and P2/P2* timing, and computes CRC-16, CRC-32 and running sums itself (a nonstandard
   checksum is fed to the guest in bounded chunks). The plan declares the `dfi`; core sends the plaintext image as
-  given and never decrypts or produces a protected vendor format. A read-back compares byte for byte only for
-  `dfi=00`; otherwise the `31` check is the verification.
+  given and never decrypts or produces a protected vendor format. A read-back compares byte for byte only for `dfi=00`; otherwise the `31` check is the verification.
 - **The restore check.** A flash writes every sector of its plan and reads no copy: `start_flash` looks in no folder.
   Its confirm shows an optional own-restore line (`ECUIO_CONSENT_LINE_OWN_RESTORE`); `ECUIO_OPERATION_OWN_RESTORE`
   journals the person's word that they hold a restore of the module, and with `ECUIO_OPERATION_RAW_IMAGE` names that
@@ -165,8 +163,7 @@ the simulated ECU, whose seeds, keys, bootloader and flash are fictional, before
 - **Transport.** Writes run on J2534 only, so real writes are Windows-only; a write-qualified transport carries
   whole PDUs with standard ISO-TP timing and no silent retries, reads voltage or requires a stable-supply
   confirmation, and requires a declared recoverable failure path. A generic ELM327 is refused. A `vcan` write to
-  the simulated ECU is allowed for CI. Restore (a copy or the user's file) and recovery re-flash are operations of
-  their own under the same envelope.
+  the simulated ECU is allowed for CI. Restore (a copy or the user's file) and recovery re-flash are operations of their own under the same envelope.
 - **The request log.** A write session writes a permanent log into `backups/` with every request and reply, except
   `27` seeds and keys and `36` payloads, which are a length (and, for a `27` cut of 16 bytes or more, a SHA-256).
 - **Multi-step plans.** A plan may be an ordered, bounded list of download, upload, routine and reset steps, each
@@ -185,25 +182,19 @@ the simulated ECU, whose seeds, keys, bootloader and flash are fictional, before
 - **The closing.** A programming plan leaves by `"default"` (`10 01`) or `"reset"` (`11 01`; a flash always). Each
   step waits for the module's answer; a time is only a give-up ceiling. After a reset, a leave left unanswered, or a
   `10 82` burst sent before the module's session was entered (a run canceled then sends no leave), the run's
-  module is asked `10 01` again at each unanswered one until it answers or 30 s pass. Only at that
-  answer do the modules a functional `10 82` held get one physical `10 01` each, a canceled run's too, never while
-  the run's module is silent. A module beside that holds no filter, or is not opened within the 2 s visit, is skipped, not asked (Known Issue #51). A module silent past the ceiling stops the closing: nothing is read or cleared and
-  the end words say to turn the ignition off and on. `"leave": "routine"`, a closing step's `"modules"`,
+  module is asked `10 01` again at each unanswered one until it answers or 30 s pass. At that answer, never while
+  the run's module is silent and none while a module is part-written, a functional suppressed `10 81` goes first, then the modules a functional `10 82` held get one physical `10 01` each, a canceled run's too; one that holds no filter, is not opened within the 2 s visit, or never answered its codes read before the run is not asked, the `10 81` being its return (Known Issue #51).
+  A module silent past the ceiling stops the closing: nothing is read or cleared and the end words say to turn the ignition off and on. `"leave": "routine"`, a closing step's `"modules"`,
   `ECUIO_OPERATION_CHECK_NOT_RESTARTED`, `ECUIO_CONFIRM_CLEAR_MODULES`, `ECUIO_CONSENT_LINE_CLEAR_MODULES` and
   `ECUIO_OPERATION_CLOSING_MODULES` are unused since v0.9.1; a plan that states `"leave": "routine"`, a `"modules"`, `closing_settle_ms` or
   `closing_hold_ms` still loads (the default leave, the values ignored) with `ECUIO_OPERATION_CLOSING_IGNORED` in the
   operation's `flags`, which `havne-cli plugins check` shows as a `warning`; `ecuio_plugin_operation_timing_t` (48 bytes) keeps
-  `reserved[5]` at 28, whose first two words held `closing_settle_ms` and `closing_hold_ms`, read and ignored.
-  `ecuio_plugin_operation_closing_t` is 40 bytes.
+  `reserved[5]` at 28, whose first two words held `closing_settle_ms` and `closing_hold_ms`, read and ignored. `ecuio_plugin_operation_closing_t` is 40 bytes.
 - **Dump identity (2026-12-06).** A dump reads the identification DIDs once, before its reads, and never again
   after: a module swapped mid-dump is not a case the run guards, and the per-block counter and length checks and the
-  file's SHA-256 stand. `ECUIO_OPERATION_END_IDENTITY_CHANGED` stays defined and is unused since v0.9.1; the
-  simulator's `ident:<n>` fault is gone.
-- **Caused codes.** Every dump and flash reads each module's codes (`19 02 AF`) before the run and, after the
-  closing, again on each module read before; a new code is recorded in the run's code list, then the module gets
-  one whole `14 FF FF FF` and one read back (none after a clear that never reached it), only with
-  `ECUIO_OPERATION_MAY_CLEAR_CAUSED` (0x80; `ECUIO_OPERATION_MAY_CLEAR` is 0x40). A dump's low-voltage sag
-  warning is `ECUIO_OPERATION_CHECK_VOLTS_SAG` (0x100). A module whose codes do not all fit (16 a read, 64 a run) is not cleared.
+  file's SHA-256 stand. `ECUIO_OPERATION_END_IDENTITY_CHANGED` stays defined and is unused since v0.9.1; the simulator's `ident:<n>` fault is gone.
+- **Caused codes.** Every dump and flash reads each module's codes (`19 02 AF`) before the run and, after the closing, again on each module read before; a new code is recorded in the run's code list (64 a run) for the report. Every module judged (read before and after, no read over 16 codes) gets
+  one whole `14 FF FF FF` and one read back (none after a clear that never reached it), whether the run set a code there or not: a dump always, under its own consent, a write only with `ECUIO_OPERATION_MAY_CLEAR_CAUSED` (0x80; `ECUIO_OPERATION_MAY_CLEAR` is 0x40). The second read clears a module again only for a new caused code, never where a code it cleared is set again. A dump's low-voltage sag warning is `ECUIO_OPERATION_CHECK_VOLTS_SAG` (0x100).
 - **The journal** (format 1, in `backups/`) is a module's on one car: `<reply ID>.<key>.havnejournal`, the key 16 hex
   digits of the VIN's SHA-256, or `<reply ID>.havnejournal` where the car's VIN wasn't read. It names the file being
   flashed by what it is (plan images and raw files by SHA-256, a copy by name; a raw file's path stays in the journal
@@ -297,4 +288,12 @@ with nothing kept. To prove on a car (dump 4): answer times, the kernel's start 
 A car finds its own journal by the VIN any module reads, else an unread VIN's, never another car's (car A's never refuses a flash on B). With no VIN and another car's
 journal, a recovery waits (`TOO_SOON`) while one may come, then refuses: a bricked engine ECU's journal is picked from `ecuio_session_get_recovery_candidate` with `ECUIO_OPERATION_RECOVER_CANDIDATE`,
 writes only the journal's image or own restore, and ends IDENTITY_UNMATCHED, nothing erased, unless the bootloader answers a pinned id (the plan's boot ids but software ones) and all alike; EcuTek and Cobb likewise pick by hand and write stock only.
-`ecuio_journal_count`/`_get` read a folder's journals with no session (Home names an unfinished flash with no car), skipping what doesn't read; `ecuio_journal_export` copies one with its image, by hash where it has one, for a bench flash. Both only read the folder. **Note (2026-12-11, later):** a plan's frames are all a run sends (owner, probe runs of 2026-12-11). A programming plan's answered leave (`10 01`, or `11 01`) leaves its module in default: the engine no longer enters a conversation's extended session again after the run, and the close sends that module no second `10 01`; a data row refused `31` afterwards enters the session again, as for a session never entered. The close's `10 01` after an extended plan stays: core owns the session it entered (section 2.5), and the commercial tool's read close also ends with `10 01`.
+`ecuio_journal_count`/`_get` read a folder's journals with no session (Home names an unfinished flash with no car), skipping what doesn't read; `ecuio_journal_export` copies one with its image, by hash where it has one, for a bench flash. Both only read the folder.
+
+**Note (2026-12-11):** dump 4 returned every module beside it named within 0.55 s of the restart, yet two brake modules logged a park brake module lost, one still failing 33 s on: the burst also holds modules no channel names, which no physical `10 01` reaches. So the return starts with a functional suppressed `10 81` (option A, for every burst), and a module silent at its read before the run is no longer polled to the 30 s ceiling. To prove on a car (dump 5): `closing_capture.py check` passes; Known Issue #51 stays open until it does.
+
+**Note (2026-12-11, dump 5):** the functional `10 81` returned every module, but one module beside answered each of the burst's `10 82` with `7F 10 22` and stayed live through the run, logging every module it lost; in the reference tool's read and in dump 4 the same module took the session. Core judges no answer to the burst (owner, 2026-12-11: no stop or warning for it), and a dump's own consent now clears whole each module where the run set a code, a write still asking `ECUIO_OPERATION_MAY_CLEAR_CAUSED`. Codes the run sets late (a brake module's was active 16.6 s after the restart, past core's read after) are caught by a second read: once every module's clear has its last answer, each module judged on its read after is read once more, each read following an answer (no wait, no poll), and its new caused codes are judged and cleared alike. A code cleared and then found set again is reported as left (`ECUIO_OPERATION_CODE_SET_AGAIN`), never cleared again. Known Issue #51 stays open.
+
+**Note (2026-12-11, owner's ruling):** the close now clears every module it judged (read before and after, every code kept), whether the run set a code there or not, as the reference tool clears all 15 of the test car's modules, each clear asked after the previous answer; codes from before the run go too. The caused-code judgment stays for the report, as do the second read and `ECUIO_OPERATION_CODE_SET_AGAIN`: the second read clears a module again only for a new caused code. A write still asks `ECUIO_OPERATION_MAY_CLEAR_CAUSED`, a module not judged (over 16 codes a read) is not cleared, and the run list's 64-code ceiling no longer holds a clear back. Known Issue #51 stays open.
+
+**Note (2026-12-11, later):** a plan's frames are all a run sends (owner, probe runs of 2026-12-11). A programming plan's answered leave (`10 01`, or `11 01`) leaves its module in default: the engine no longer enters a conversation's extended session again after the run, and the close sends that module no second `10 01`; a data row refused `31` afterwards enters the session again, as for a session never entered. The close's `10 01` after an extended plan stays: core owns the session it entered (section 2.5), and the commercial tool's read close also ends with `10 01`.
