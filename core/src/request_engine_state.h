@@ -376,6 +376,7 @@ struct ecuio_engine_channel {
     uint32_t pack_failures = 0; /* failed packs in a row */
     bool packed = false;        /* a pack was answered with several records */
     bool unpacked = false;      /* packing ended until a rescan */
+    bool run_left = false;
     /* A focus's minimum time between sweeps (ecuio_engine_count_sweep):
      * the rows asked since this sweep started, those of them dropped
      * since, when it started, and the time before which the next one
@@ -415,7 +416,6 @@ struct ecuio_engine_channel {
      * entered again by the engine */
     bool handed = false;
     uint8_t handed_prior = ECUIO_SESSION_STATE_NOT_ASKED;
-    bool run_left = false;
     uint16_t session_entries = 0; /* each 50 03 */
     uint16_t session_lost = 0;    /* each re-entry */
     uint32_t refused_losses = 0;  /* 7E or 7F re-entries in this window */
