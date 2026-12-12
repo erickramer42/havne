@@ -67,30 +67,6 @@ conversation_test::Made identified_restore(
     return flash_made(f);
 }
 
-void identified(Bench& b, const char* vin,
-                uint8_t outcome = ECUIO_IDENTITY_REFUSED)
-{
-    const std::lock_guard<std::mutex> lock(b.s->support_mutex);
-    ASSERT_GT(b.s->support_count, 0u);
-    ecuio_channel_identity_t& id = b.s->identity[0];
-    id = ecuio_channel_identity_t{};
-    id.flags = ECUIO_IDENTITY_COMPLETE;
-    id.items = 1;
-    ecuio_identity_item_t& it = id.list[0];
-    it.request[0] = 0x09;
-    it.request[1] = 0x02;
-    it.length = 2;
-    if (vin == nullptr) {
-        it.outcome = outcome;
-        it.nrc = outcome == ECUIO_IDENTITY_REFUSED ? 0x12 : 0;
-        return;
-    }
-    id.flags |= ECUIO_IDENTITY_VIN;
-    it.outcome = ECUIO_IDENTITY_ANSWERED;
-    std::snprintf(it.text, sizeof it.text, "%s", vin);
-    it.text_length = static_cast<uint8_t>(std::strlen(it.text));
-}
-
 bool erased(const Bench& b)
 {
     return count_routine(b, 0xFF00) != 0;

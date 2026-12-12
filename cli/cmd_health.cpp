@@ -130,8 +130,7 @@ int run_health_session(cli::HealthArgs& a, const char* uri)
         write_error(out, st, detail.c_str());
         return ended(out, kExitConnect);
     }
-    ecuio_session_info_t info;
-    std::memset(&info, 0, sizeof info);
+    ecuio_session_info_t info{};
     ecuio_session_get_info(session, &info);
     write_session(out, session, info);
     out.flush();
@@ -144,6 +143,7 @@ int run_health_session(cli::HealthArgs& a, const char* uri)
         ecuio_session_destroy(session);
         return ended(out, kExitConnect);
     }
+    await_unfinished_flashes(session);
     const uint32_t channels = module_count(info);
     const ecuio_signal_set_t* set = ecuio_session_signal_set(session);
     const auto settled_now = [&]() {

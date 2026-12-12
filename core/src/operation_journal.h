@@ -27,6 +27,10 @@ struct journal_head {
     std::string operation;
     std::string fingerprint; /* the plugin's, 64 hex */
     uint32_t rx = 0;
+    std::string vin;
+    std::string part;
+    std::string hardware;
+    std::string ecu_name;
     std::vector<std::string> images; /* each step's SHA-256, hex */
     std::vector<sector> sectors;     /* the ones the run writes */
     std::string restore; /* the copy restored, or a raw image's SHA-256 */
@@ -80,8 +84,16 @@ inline const std::string& journal_image(const journal_head& h)
     return !h.restore.empty() ? h.restore : h.own;
 }
 
-std::string journal_path(const std::string& folder, uint32_t rx);
+std::string journal_key(const std::string& vin);
+std::string journal_path(const std::string& folder, uint32_t rx,
+                         const std::string& key = {});
+std::vector<std::string> journal_keys(const std::string& folder, uint32_t rx);
 std::string journal_text(const journal_head& h, const journal_mark& m);
+std::string journal_name(uint32_t rx, const std::string& key);
+bool journal_fingerprint(const std::string& hex, uint8_t out[32]);
+bool journal_name_read(const std::string& name, uint32_t* rx, std::string* key);
+bool journal_read_any(const std::string& bytes, uint32_t rx,
+                      const std::string& key, journal_record* out);
 
 struct journal_view {
     journal_found found = journal_found::none;
@@ -89,23 +101,25 @@ struct journal_view {
     std::string why;
 };
 
-journal_view journal_judge(const std::string& folder, uint32_t rx);
+journal_view journal_judge(const std::string& folder, uint32_t rx,
+                           const std::string& key = {});
 
 /* A journal a host kill left "writing" is unfinished; "ready" is no
  * write begun */
 inline journal_found journal_find(const std::string& folder, uint32_t rx,
-                                  std::string* why)
+                                  std::string* why, const std::string& key = {})
 {
-    journal_view v = journal_judge(folder, rx);
+    journal_view v = journal_judge(folder, rx, key);
     *why = std::move(v.why);
     return v.found;
 }
 
 /* An unfinished journal read whole; one whose fields don't read is failed */
 inline journal_found journal_load(const std::string& folder, uint32_t rx,
-                                  journal_record* out, std::string* why)
+                                  journal_record* out, std::string* why,
+                                  const std::string& key = {})
 {
-    journal_view v = journal_judge(folder, rx);
+    journal_view v = journal_judge(folder, rx, key);
     *out = std::move(v.record);
     *why = std::move(v.why);
     return v.found;
@@ -126,8 +140,8 @@ public:
     journal_writer& operator=(const journal_writer&) = delete;
     ~journal_writer();
 
-    bool claim(const std::string& folder, uint32_t rx, journal_view* view,
-               std::string* why);
+    bool claim(const std::string& folder, uint32_t rx, const std::string& key,
+               journal_view* view, std::string* why);
     /* With before, before stays the journal until the first mark posted */
     bool begin(journal_head head, std::string* why,
                const journal_mark& first = journal_mark{},
@@ -154,6 +168,7 @@ private:
     void release();
 
     std::string folder_;
+    std::string key_;
     std::string path_;
     journal_head head_;
     journal_record before_;

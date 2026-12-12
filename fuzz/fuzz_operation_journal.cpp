@@ -141,10 +141,38 @@ void check_words(const std::string& why)
 
 } // namespace
 
+void check_any(const std::string& text)
+{
+    uint32_t rx = 0;
+    std::string key;
+    if (journal_name_read(text, &rx, &key)) {
+        check(journal_name(rx, key) == text);
+    }
+    journal_record any;
+    std::string why;
+    journal_record loaded;
+    const journal_found got = journal_judge(folder(), kRx).found;
+    if (!journal_read_any(text, kRx, {}, &any)) {
+        check(got != journal_found::unfinished && same(any, journal_record{}));
+        return;
+    }
+    check(any.mark.ended == 0 || any.mark.state == journal_state::done);
+    if (any.mark.state == journal_state::writing) {
+        check(journal_load(folder(), kRx, &loaded, &why) ==
+                  journal_found::unfinished &&
+              same(any, loaded));
+    }
+    const std::string written = journal_text(any.head, any.mark);
+    journal_record again;
+    check(written.size() > kJournalMax ||
+          (journal_read_any(written, kRx, {}, &again) && same(any, again)));
+}
+
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 {
     const std::string text(reinterpret_cast<const char*>(data), size);
     put(text);
+    check_any(text);
     journal_record a;
     journal_record b;
     std::string why;

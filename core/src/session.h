@@ -89,6 +89,15 @@ struct ecuio_session_codes {
     bool askable = false;
 };
 
+struct ecuio_recovery_slot {
+    std::string key;
+    ecuio_module_recovery_t r{};
+    int64_t utc = 0;
+    std::string vin;
+    std::string fingerprint;
+    uint32_t pins = 0;
+};
+
 struct ecuio_session {
     /* The registry's set, held from create (profile_hold.h); first, so
      * it's released after every member that reads the set */
@@ -318,13 +327,10 @@ struct ecuio_session {
     /* The publishing worker's alone: each module's session as last recorded */
     uint8_t session_said[ECUIO_MAX_CHANNELS] = {};
     uint16_t session_lost_said[ECUIO_MAX_CHANNELS] = {};
-    /* a flash's modules left part-written, or held by a journal at start;
-     * a recovery clears its own */
     std::atomic<uint32_t> part_written{0};
     /* ecuio_session_journal_folder's, set before start */
     std::string journal_folder;
-    /* each module's, under support_mutex */
-    ecuio_module_recovery_t recovery[ECUIO_MAX_CHANNELS] = {};
+    std::vector<ecuio_recovery_slot> recovery[ECUIO_MAX_CHANNELS];
     /* The URI create was given, for a recording's header */
     std::string uri;
     /* A replay's: its source's frame flags line (ADR-0049),

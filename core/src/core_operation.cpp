@@ -25,6 +25,7 @@
 #include "recorder.h"
 #include "request_engine_ident.h"
 #include "part_written.h"
+#include "recovery_open.h"
 #include "session.h"
 
 #include <atomic>
@@ -133,11 +134,12 @@ ecuio_status_t judge_request(const ecuio_operation_request_t& q, bool restore)
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
                       "the request's struct_size is smaller than the struct");
     }
-    if ((q.flags & ~(ECUIO_OPERATION_MAY_UNLOCK | ECUIO_OPERATION_PARKED |
-                     ECUIO_OPERATION_BATTERY_SUPPORT | ECUIO_OPERATION_RECOVER |
-                     ECUIO_OPERATION_RAW_IMAGE | ECUIO_OPERATION_OWN_RESTORE |
-                     ECUIO_OPERATION_MAY_CLEAR |
-                     ECUIO_OPERATION_MAY_CLEAR_CAUSED)) != 0) {
+    if ((q.flags &
+         ~(ECUIO_OPERATION_MAY_UNLOCK | ECUIO_OPERATION_PARKED |
+           ECUIO_OPERATION_BATTERY_SUPPORT | ECUIO_OPERATION_RECOVER |
+           ECUIO_OPERATION_RAW_IMAGE | ECUIO_OPERATION_OWN_RESTORE |
+           ECUIO_OPERATION_MAY_CLEAR | ECUIO_OPERATION_MAY_CLEAR_CAUSED |
+           ECUIO_OPERATION_RECOVER_CANDIDATE)) != 0) {
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
                       "the request sets a flag this Havne doesn't know");
     }
@@ -146,6 +148,15 @@ ecuio_status_t judge_request(const ecuio_operation_request_t& q, bool restore)
             return refuse(ECUIO_ERR_INVALID_ARGUMENT,
                           "the request's reserved words are zero");
         }
+    }
+    const bool picked = (q.flags & ECUIO_OPERATION_RECOVER_CANDIDATE) != 0;
+    if (picked && (q.flags & ECUIO_OPERATION_RECOVER) == 0) {
+        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
+                      "a candidate journal is picked only for a recovery");
+    }
+    if (!picked && q.candidate != 0) {
+        return refuse(ECUIO_ERR_INVALID_ARGUMENT,
+                      "the request names a candidate with no pick");
     }
     const bool own = (q.flags & ECUIO_OPERATION_OWN_RESTORE) != 0;
     if ((q.flags & ECUIO_OPERATION_RAW_IMAGE) != 0 && !restore && !own) {
@@ -509,6 +520,7 @@ ecuio_status_t open_files(ecuio_session_t* s, session_run& o, const plan& p,
 {
     o.journal.close(false);
     o.recover = false;
+    o.unplaced = false;
     if (p.has_flash && (flags & ECUIO_OPERATION_RECOVER) != 0) {
         return start_recovery(s, o, p, b, folder);
     }
@@ -595,6 +607,10 @@ ecuio_status_t open_run(ecuio_session_t* s, session_run& o, const plan& p,
     ecuio_status_t st = ECUIO_OK;
     try {
         st = open_files(s, o, p, b, folder, copy, flags, sink);
+        if (st == ECUIO_OK && p.has_flash && channel < ECUIO_MAX_CHANNELS) {
+            const std::lock_guard<std::mutex> lock(s->support_mutex);
+            (void)ecuio_recovery_made(s, channel, o.journal_key);
+        }
         st = st == ECUIO_OK && !open ? mark_word(s, o, p, b, channel) : st;
     } catch (...) {
         o.src = ecuio_operation::restore_source{};
@@ -729,6 +745,10 @@ ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& q,
     session_run* o = run_of(s);
     o->restore = restore;
     o->src = std::move(src);
+    o->candidate = (q.flags & ECUIO_OPERATION_RECOVER_CANDIDATE) != 0
+                       ? q.candidate
+                       : UINT32_MAX;
+    o->candidate_channel = channel;
     std::unique_ptr<dump_sink> sink;
     st = open_run(s, *o, *p, *b, channel, folder, copy, q.flags, open, &sink);
     if (st != ECUIO_OK) {
@@ -737,7 +757,10 @@ ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& q,
     checks |= o->src.checks;
     if (recover && channel < ECUIO_MAX_CHANNELS) {
         const std::lock_guard<std::mutex> lock(s->support_mutex);
-        s->recovery[channel].attempts = o->attempts;
+        if (ecuio_module_recovery_t* r =
+                ecuio_recovery_of(s, channel, o->journal_key)) {
+            r->attempts = o->attempts;
+        }
     }
     claim.on = false;
     o->clear_caused = (q.flags & ECUIO_OPERATION_MAY_CLEAR_CAUSED) != 0;

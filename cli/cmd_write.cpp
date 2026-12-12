@@ -54,6 +54,7 @@ bool arm_journal(Output& out, ecuio_session_t* session, const WriteArgs& a)
 void show_recoveries(Output& out, const ecuio_session_t* session,
                      uint32_t channels)
 {
+    await_unfinished_flashes(session);
     for (uint32_t c = 0; c < channels; ++c) {
         const ecuio_module_recovery_t r = recovery_of(session, c);
         ecuio_channel_decl_t d{};
@@ -65,8 +66,6 @@ void show_recoveries(Output& out, const ecuio_session_t* session,
         cli::Line l(buf, sizeof buf);
         cli::recovery_line(l, d.rx_id, r);
         write_line(out, l);
-        std::fprintf(stderr, "havne-cli: module 0x%03X: %s\n", d.rx_id,
-                     r.words);
     }
 }
 
@@ -86,15 +85,6 @@ bool restoring(cli::WriteKind k)
     return k == cli::WriteKind::restore || k == cli::WriteKind::restore_raw;
 }
 
-int refuse_held(Output& out, ecuio_status_t st, const char* words,
-                const ecuio_module_recovery_t& r)
-{
-    write_error(out, st, words);
-    std::fprintf(stderr, "havne-cli: recover the module first: %s\n",
-                 cli::recover_command(r).c_str());
-    return kExitConnect;
-}
-
 int judge_hold(Output& out, const ecuio_session_t* session, const WriteArgs& a,
                uint32_t channel, bool* recovering)
 {
@@ -106,9 +96,6 @@ int judge_hold(Output& out, const ecuio_session_t* session, const WriteArgs& a,
                     "no journal in the backups folder says this module was "
                     "left part-written: there is nothing to recover");
         return kExitConnect;
-    }
-    if (a.kind == cli::WriteKind::flash && held) {
-        return refuse_held(out, ECUIO_ERR_IN_USE, r.words, r);
     }
     return -1;
 }

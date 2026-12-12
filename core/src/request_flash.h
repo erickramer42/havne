@@ -108,6 +108,10 @@ inline void flash_words_of(const session_run& o, uint32_t end, char* out,
 inline void flash_words(const session_run& o, uint32_t end, char* out,
                         size_t cap)
 {
+    if (o.unplaced && end == ECUIO_OPERATION_END_IDENTITY_UNMATCHED) {
+        std::snprintf(out, cap, "%s", o.identity_words);
+        return;
+    }
     if (o.recover && end == ECUIO_OPERATION_END_IDENTITY_UNMATCHED &&
         !o.unlisted) {
         std::snprintf(out, cap, "%s",
@@ -135,7 +139,12 @@ inline void flash_report(ecuio_session_t* s, const session_run& o, bool written,
         return;
     }
     const std::lock_guard<std::mutex> lock(s->support_mutex);
-    ecuio_module_recovery_t& r = s->recovery[o.channel];
+    ecuio_module_recovery_t* slot =
+        ecuio_recovery_of(s, o.channel, o.journal_key);
+    if (slot == nullptr) {
+        return;
+    }
+    ecuio_module_recovery_t& r = *slot;
     const uint32_t operation = o.operation;
     if (flash_journal_goes_back(o)) {
         ecuio_recovery_fill(r, o.recover_before);
@@ -288,6 +297,12 @@ inline void judge_identity(session_run& o)
         return;
     }
     char why[sizeof o.identity_words] = {};
+    if (o.unplaced &&
+        !pins_held(*o.p, o.current_expect, r.ident_size, r.ident_value,
+                   o.identity_words, sizeof o.identity_words)) {
+        stop(r, run_end::identity_unmatched);
+        return;
+    }
     const identity current = judge_read(*o.p, o.current_expect, r.ident_size,
                                         r.ident_value, why, sizeof why);
     if (current == identity::mismatch) {

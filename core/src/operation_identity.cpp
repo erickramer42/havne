@@ -32,16 +32,27 @@ bool record_vin(const char* text)
 car_vin car_vin_of(const ecuio_session* s)
 {
     car_vin out;
+    char text[ECUIO_VIN_TEXT_LEN] = "";
+    {
+        const std::lock_guard<std::mutex> lock(s->support_mutex);
+        out.state = car_vin_held(s, text, sizeof text);
+    }
+    if (out.state == vin_state::in) {
+        out.text = text;
+    }
+    return out;
+}
+
+vin_state car_vin_held(const ecuio_session* s, char* out, size_t cap)
+{
     bool asked = false;
     bool refused = true;
-    const std::lock_guard<std::mutex> lock(s->support_mutex);
     for (uint32_t k = 0; k < s->support_count; ++k) {
         const ecuio_channel_identity_t& id = s->identity[k];
         const ecuio_ident_vin v = ecuio_identity_vin_of(id);
         if (v.in && record_vin(v.text)) {
-            out.state = vin_state::in;
-            out.text = v.text;
-            return out;
+            std::snprintf(out, cap, "%s", v.text);
+            return vin_state::in;
         }
         const uint32_t items = id.items < ECUIO_IDENTITY_MAX_ITEMS
                                    ? id.items
@@ -54,8 +65,81 @@ car_vin car_vin_of(const ecuio_session* s)
             }
         }
     }
-    out.state = asked && refused ? vin_state::none : vin_state::unread;
-    return out;
+    return asked && refused ? vin_state::none : vin_state::unread;
+}
+
+bool vin_may_come(const ecuio_session* s)
+{
+    for (uint32_t c = 0; c < s->support_count; ++c) {
+        const ecuio_channel_identity_t& id = s->identity[c];
+        for (uint32_t i = 0; i < id.items && i < ECUIO_IDENTITY_MAX_ITEMS;
+             ++i) {
+            if (ecuio_ident_item_is_vin(id.list[i]) &&
+                id.list[i].outcome == ECUIO_IDENTITY_UNASKED) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+ident_expect pins_of(const plan& p, const journal_mark& m)
+{
+    ident_expect x;
+    x.on = true;
+    x.holder = "its journal";
+    for (size_t i = 0; i < p.idents.size(); ++i) {
+        const ident& d = p.idents[i];
+        if (!d.boot || d.role == ECUIO_DUMP_ROLE_SOFTWARE) {
+            continue;
+        }
+        for (uint32_t k = 0; k < m.ident_count; ++k) {
+            const journal_ident& j = m.idents[k];
+            if (j.did == d.did && j.role == d.role) {
+                x.size[i] = j.size;
+                std::memcpy(x.value[i], j.value, j.size);
+                x.compared = true;
+            }
+        }
+    }
+    return x;
+}
+
+uint32_t pin_count(const ident_expect& x)
+{
+    uint32_t n = 0;
+    for (const uint8_t size : x.size) {
+        n += size > 0 ? 1u : 0u;
+    }
+    return n;
+}
+
+bool pins_held(const plan& p, const ident_expect& x, const uint8_t* size,
+               const uint8_t (*value)[ECUIO_DUMP_IDENT_MAX], char* why,
+               size_t cap)
+{
+    bool matched = false;
+    for (size_t i = 0; i < p.idents.size(); ++i) {
+        if (x.size[i] == 0 || size[i] == 0) {
+            continue;
+        }
+        if (size[i] != x.size[i] ||
+            std::memcmp(value[i], x.value[i], size[i]) != 0) {
+            std::snprintf(why, cap,
+                          "the bootloader's id %04X isn't the journal's: the "
+                          "journal is another module's, not this one's",
+                          static_cast<unsigned>(p.idents[i].did));
+            return false;
+        }
+        matched = true;
+    }
+    if (!matched) {
+        std::snprintf(why, cap, "%s",
+                      "the bootloader answered none of the journal's pinned "
+                      "ids: a journal the car's VIN can't place is recovered "
+                      "only on a match");
+    }
+    return matched;
 }
 
 static bool listed_value(const ident& d, const uint8_t* v, size_t n)
@@ -168,10 +252,10 @@ identity judge_read(const plan& p, const ident_expect& x, const uint8_t* size,
             ++unread;
         } else if (size[i] != x.size[i] ||
                    std::memcmp(value[i], x.value[i], size[i]) != 0) {
+            const bool hw = p.idents[i].role == ECUIO_DUMP_ROLE_HARDWARE;
             std::snprintf(why, cap,
-                          "the module's hardware id %04X isn't the one %s "
-                          "holds",
-                          did, x.holder);
+                          "the module's %s %04X isn't the one %s holds",
+                          hw ? "hardware id" : "id", did, x.holder);
             return identity::mismatch;
         }
     }

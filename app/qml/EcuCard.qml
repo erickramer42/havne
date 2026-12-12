@@ -111,7 +111,7 @@ Rectangle {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             text: actions.held === null ? ""
-                  : qsTr("Its software was left part-written: recover it before the vehicle is driven")
+                  : qsTr("A flash of this module didn't finish: recover it?")
             color: Theme.danger
         }
 

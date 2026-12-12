@@ -429,6 +429,7 @@ int run_stream(const StreamArgs& args)
                         &recording_failed);
         return ended(out, kExitConnect);
     }
+    UnfinishedNotice notice;
     std::shared_ptr<MarkQueue> marks;
     if (recorder != nullptr) {
         try {
@@ -480,6 +481,7 @@ int run_stream(const StreamArgs& args)
 
         poll_identity(out, session, channels, identity_generations,
                       vehicle_vin);
+        poll_unfinished_flashes(session, notice);
         poll_diagnostics(out, session, channels, diag_generations);
         poll_scan(out, session, channels, scan_seen, session_seen,
                   scan_reports);

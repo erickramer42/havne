@@ -28,7 +28,8 @@ bool open(journal_writer& j, const std::string& folder, journal_head h,
           std::string* why, const journal_mark& first = journal_mark{})
 {
     journal_view v;
-    return j.claim(folder, h.rx, &v, why) && j.begin(std::move(h), why, first);
+    return j.claim(folder, h.rx, {}, &v, why) &&
+           j.begin(std::move(h), why, first);
 }
 
 journal_mark writing()
@@ -492,7 +493,7 @@ CASE_ROW(own_restore, a_claim_out_of_memory_says_so, folder)
     std::string why;
     const std::string dir = folder.str();
     fail_new_on_this_thread(1);
-    const bool claimed = j.claim(dir, 0x7E8, &v, &why);
+    const bool claimed = j.claim(dir, 0x7E8, {}, &v, &why);
     fail_new_on_this_thread(0);
     EXPECT_FALSE(claimed);
     EXPECT_EQ(j.refused(), ECUIO_ERR_OUT_OF_MEMORY);
@@ -583,7 +584,7 @@ CASE_ROW(own_restore, the_journals_are_judged_under_the_claim, f)
     journal_writer j;
     journal_view v;
     std::string why;
-    const bool claimed = j.claim(folder, 0x7E8, &v, &why);
+    const bool claimed = j.claim(folder, 0x7E8, {}, &v, &why);
     ecuio_operation::journal_test_claimed = nullptr;
     ASSERT_TRUE(claimed) << why;
     EXPECT_EQ(v.found, journal_found::unfinished)
@@ -602,7 +603,7 @@ CASE_ROW(own_restore, a_writer_that_never_claimed_removes_nothing, f)
     ASSERT_TRUE(open(holder, folder, head_of(), &why)) << why;
     journal_writer late;
     journal_view v;
-    EXPECT_FALSE(late.claim(folder, 0x7E8, &v, &why));
+    EXPECT_FALSE(late.claim(folder, 0x7E8, {}, &v, &why));
     EXPECT_EQ(late.refused(), ECUIO_ERR_IN_USE);
     EXPECT_FALSE(late.begin(head_of(), &why));
     late.close(true);

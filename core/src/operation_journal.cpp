@@ -2,8 +2,10 @@
 
 #include "folder_files.h"
 #include "json.h"
+#include "sha256.h"
 #include "store_file.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
@@ -43,9 +45,11 @@ std::string hex_of(uint64_t v, int digits)
 const char* const kRoles[] = {"hardware", "software", "base"};
 constexpr char kSuffix[] = ".havnejournal";
 
-std::string name_of(uint32_t rx)
+constexpr size_t kKeyDigits = 16;
+
+std::string name_of(uint32_t rx, const std::string& key)
 {
-    return hex_of(rx, 8) + kSuffix;
+    return hex_of(rx, 8) + (key.empty() ? "" : "." + key) + kSuffix;
 }
 
 std::string idents_text(const journal_mark& m)
@@ -66,9 +70,87 @@ std::string idents_text(const journal_mark& m)
 
 } // namespace
 
-std::string journal_path(const std::string& folder, uint32_t rx)
+std::string journal_key(const std::string& vin)
 {
-    return folder + "/" + name_of(rx);
+    return vin.empty() ? std::string()
+                       : ecuio_sha256::hex_of(vin.data(), vin.size())
+                             .substr(0, kKeyDigits);
+}
+
+std::string journal_path(const std::string& folder, uint32_t rx,
+                         const std::string& key)
+{
+    return folder + "/" + name_of(rx, key);
+}
+
+std::vector<std::string> journal_keys(const std::string& folder, uint32_t rx)
+{
+    std::vector<std::string> names;
+    std::vector<std::string> keys;
+    if (!ecuio_files::list_folder(folder, &names)) {
+        return keys;
+    }
+    const std::string head = hex_of(rx, 8) + ".";
+    const size_t suffix = sizeof kSuffix - 1;
+    for (const std::string& n : names) {
+        if (n.size() != head.size() + kKeyDigits + suffix ||
+            n.compare(0, head.size(), head) != 0 ||
+            n.compare(n.size() - suffix, suffix, kSuffix) != 0) {
+            continue;
+        }
+        std::string key = n.substr(head.size(), kKeyDigits);
+        if (key.find_first_not_of("0123456789abcdef") == std::string::npos) {
+            keys.push_back(std::move(key));
+        }
+    }
+    std::sort(keys.begin(), keys.end());
+    return keys;
+}
+
+std::string journal_name(uint32_t rx, const std::string& key)
+{
+    return name_of(rx, key);
+}
+
+bool journal_fingerprint(const std::string& hex, uint8_t out[32])
+{
+    std::memset(out, 0, 32);
+    if (hex.size() != 64 ||
+        hex.find_first_not_of("0123456789abcdef") != std::string::npos) {
+        return false;
+    }
+    for (size_t i = 0; i < 64; ++i) {
+        const char c = hex[i];
+        const auto d = static_cast<uint8_t>(c <= '9' ? c - '0' : c - 'a' + 10);
+        out[i / 2] =
+            static_cast<uint8_t>(out[i / 2] | (i % 2 == 0 ? d << 4 : d));
+    }
+    return true;
+}
+
+bool journal_name_read(const std::string& name, uint32_t* rx, std::string* key)
+{
+    const size_t suffix = sizeof kSuffix - 1;
+    const size_t bare = 8 + suffix;
+    if ((name.size() != bare && name.size() != bare + 1 + kKeyDigits) ||
+        name.find_first_not_of("0123456789ABCDEF") != 8) {
+        return false;
+    }
+    uint32_t at = 0;
+    for (size_t i = 0; i < 8; ++i) {
+        const char c = name[i];
+        at = (at << 4) |
+             static_cast<uint32_t>(c <= '9' ? c - '0' : c - 'A' + 10);
+    }
+    const std::string k =
+        name.size() == bare ? std::string() : name.substr(9, kKeyDigits);
+    if (k.find_first_not_of("0123456789abcdef") != std::string::npos ||
+        name_of(at, k) != name) {
+        return false;
+    }
+    *rx = at;
+    *key = k;
+    return true;
 }
 
 std::string journal_text(const journal_head& h, const journal_mark& m)
@@ -78,6 +160,14 @@ std::string journal_text(const journal_head& h, const journal_mark& m)
     t += "\",\n  \"operation\": " + text(h.operation);
     t += ",\n  \"plugin\": " + text(h.fingerprint);
     t += ",\n  \"rx\": \"" + hex_of(h.rx, 3) + "\"";
+    if (!h.vin.empty()) {
+        t += ",\n  \"vin\": " + text(h.vin);
+    }
+    if (!h.part.empty() || !h.hardware.empty() || !h.ecu_name.empty()) {
+        t += ",\n  \"module\": {\"part\": " + text(h.part) +
+             ", \"hardware\": " + text(h.hardware) +
+             ", \"name\": " + text(h.ecu_name) + "}";
+    }
     t += ",\n  \"copy\": null";
     if (!h.restore.empty()) {
         t += ",\n  \"restore\": {\"";
@@ -310,6 +400,41 @@ bool own_of(const Value* v, journal_head* h)
     return true;
 }
 
+bool vin_of(const Value* v, journal_head* h)
+{
+    if (v == nullptr) {
+        return true;
+    }
+    if (v->type != Type::string || v->text.size() != 17 ||
+        v->text.find_first_not_of("0123456789ABCDEFGHJKLMNPRSTUVWXYZ") !=
+            std::string::npos) {
+        return false;
+    }
+    h->vin = v->text;
+    return true;
+}
+
+bool module_of(const Value* v, journal_head* h)
+{
+    if (v == nullptr) {
+        return true;
+    }
+    if (v->type != Type::object || v->members.size() != 3) {
+        return false;
+    }
+    std::string* const fields[] = {&h->part, &h->hardware, &h->ecu_name};
+    const char* const names[] = {"part", "hardware", "name"};
+    for (size_t i = 0; i < 3; ++i) {
+        const Value* f = v->find(names[i]);
+        if (f == nullptr || f->type != Type::string ||
+            f->text.size() >= ECUIO_IDENTITY_TEXT_LEN) {
+            return false;
+        }
+        *fields[i] = f->text;
+    }
+    return true;
+}
+
 bool head_of(const Value& root, uint32_t rx, journal_record* out)
 {
     const Value* operation = root.find("operation");
@@ -338,7 +463,8 @@ bool head_of(const Value& root, uint32_t rx, journal_record* out)
     h.utc = static_cast<int64_t>(utc);
     h.recoveries = static_cast<uint32_t>(n);
     h.path = path != nullptr ? path->text : "";
-    if (!restore_of(root.find("restore"), &h) ||
+    if (!vin_of(root.find("vin"), &h) || !module_of(root.find("module"), &h) ||
+        !restore_of(root.find("restore"), &h) ||
         !file_of(root.find("file"), &h) || !own_of(root.find("own"), &h) ||
         !images_of(root.find("images"), &h) ||
         !sectors_of(root.find("sectors"), out) ||
@@ -369,19 +495,39 @@ void failed(journal_view* v, std::string why)
     v->why = std::move(why);
 }
 
+const Value* state_of(const std::string& bytes, Value* root)
+{
+    ecuio_json::Error error;
+    ecuio_json::Limits limits;
+    limits.max_bytes = kJournalMax;
+    limits.max_depth = 4;
+    if (!ecuio_json::parse(bytes.data(), bytes.size(), root, &error, limits) ||
+        root->type != Type::object) {
+        return nullptr;
+    }
+    const Value* state = root->find("state");
+    const Value* format = root->find("havne_journal");
+    return format == nullptr || state == nullptr ||
+                   format->type != Type::number || format->number != 1 ||
+                   state->type != Type::string
+               ? nullptr
+               : state;
+}
+
 } // namespace
 
-journal_view journal_judge(const std::string& folder, uint32_t rx)
+journal_view journal_judge(const std::string& folder, uint32_t rx,
+                           const std::string& key)
 {
     journal_view v;
     std::string bytes;
     std::string read_why;
     const ecuio_store_file::file_read r = ecuio_store_file::read_file(
-        journal_path(folder, rx), kJournalMax, 0, &bytes, &read_why);
+        journal_path(folder, rx, key), kJournalMax, 0, &bytes, &read_why);
     if (r == ecuio_store_file::file_read::none) {
         return v;
     }
-    const std::string name = name_of(rx);
+    const std::string name = name_of(rx, key);
     if (r == ecuio_store_file::file_read::failed) {
         failed(&v, "the flash journal " + name + " " + read_why);
         return v;
@@ -390,19 +536,8 @@ journal_view journal_judge(const std::string& folder, uint32_t rx)
         "the flash journal " + name +
         " isn't one this Havne reads: the module may be mid-flash";
     Value root;
-    ecuio_json::Error error;
-    ecuio_json::Limits limits;
-    limits.max_bytes = kJournalMax;
-    limits.max_depth = 4;
-    const Value* state = nullptr;
-    const Value* format = nullptr;
-    if (ecuio_json::parse(bytes.data(), bytes.size(), &root, &error, limits) &&
-        root.type == Type::object) {
-        state = root.find("state");
-        format = root.find("havne_journal");
-    }
-    if (format == nullptr || state == nullptr || format->type != Type::number ||
-        format->number != 1 || state->type != Type::string) {
+    const Value* state = state_of(bytes, &root);
+    if (state == nullptr) {
         failed(&v, unread);
         return v;
     }
@@ -422,6 +557,36 @@ journal_view journal_judge(const std::string& folder, uint32_t rx)
         failed(&v, unread);
     }
     return v;
+}
+
+bool journal_read_any(const std::string& bytes, uint32_t rx,
+                      const std::string& key, journal_record* out)
+{
+    *out = journal_record{};
+    Value root;
+    const Value* state = state_of(bytes, &root);
+    const journal_state states[] = {
+        journal_state::ready, journal_state::writing, journal_state::done};
+    size_t at = 0;
+    while (state != nullptr && at < 3 &&
+           state->text != state_word(states[at])) {
+        ++at;
+    }
+    if (state == nullptr || at == 3 || !head_of(root, rx, out) ||
+        (!key.empty() && journal_key(out->head.vin) != key)) {
+        *out = journal_record{};
+        return false;
+    }
+    out->mark.state = states[at];
+    const Value* ended =
+        states[at] == journal_state::done ? root.find("ended") : nullptr;
+    uint64_t end = 0;
+    if (ended != nullptr && (!whole(ended, INT64_MAX, &end) || end == 0)) {
+        *out = journal_record{};
+        return false;
+    }
+    out->mark.ended = static_cast<int64_t>(end);
+    return true;
 }
 
 journal_writer::journal_writer() = default;
@@ -462,6 +627,7 @@ void journal_writer::release()
 {
     path_.clear();
     folder_.clear();
+    key_.clear();
     wrote_ = false;
     unfinished_ = false;
     has_before_ = false;
@@ -472,7 +638,8 @@ void journal_writer::release()
 }
 
 bool journal_writer::claim(const std::string& folder, uint32_t rx,
-                           journal_view* view, std::string* why)
+                           const std::string& key, journal_view* view,
+                           std::string* why)
 {
     close(false);
     try {
@@ -481,7 +648,7 @@ bool journal_writer::claim(const std::string& folder, uint32_t rx,
             claim_ = std::make_unique<ecuio_files::file_lock>();
         }
         const ecuio_files::lock_got got = ecuio_files::lock_file(
-            journal_path(folder, rx) + ".lock", 0, claim_.get(), why);
+            journal_path(folder, rx, key) + ".lock", 0, claim_.get(), why);
         if (got != ecuio_files::lock_got::locked) {
             const bool busy = got == ecuio_files::lock_got::busy;
             refused_ = busy ? ECUIO_ERR_IN_USE : ECUIO_ERR_LOAD_FAILED;
@@ -493,8 +660,9 @@ bool journal_writer::claim(const std::string& folder, uint32_t rx,
         if (void (*hook)() = journal_test_claimed.load()) {
             hook();
         }
-        *view = journal_judge(folder, rx);
+        *view = journal_judge(folder, rx, key);
         folder_ = folder;
+        key_ = key;
         unfinished_ = view->found != journal_found::none;
         return true;
     } catch (const std::bad_alloc&) {
@@ -523,7 +691,7 @@ bool journal_writer::begin(journal_head head, std::string* why,
         return false;
     }
     try {
-        path_ = journal_path(folder_, head.rx);
+        path_ = journal_path(folder_, head.rx, key_);
         head_ = std::move(head);
         has_before_ = before != nullptr;
         at_before_ = has_before_;

@@ -4,6 +4,7 @@
 #include "conversation_registry.h"
 #include "error_detail.h"
 #include "operation_flash_start.h"
+#include "operation_identity.h"
 #include "session.h"
 
 #include <cstdio>
@@ -12,6 +13,7 @@
 #include <mutex>
 #include <new>
 #include <string>
+#include <utility>
 
 namespace {
 
@@ -32,10 +34,11 @@ uint32_t plan_index(const ecuio_session* s, const std::string& id, uint32_t rx)
     return UINT32_MAX;
 }
 
-void unreadable(ecuio_session* s, uint32_t c, const char* why) noexcept
+void unreadable(ecuio_session* s, uint32_t c, const std::string& key,
+                const char* why)
 {
     const std::lock_guard<std::mutex> lock(s->support_mutex);
-    ecuio_module_recovery_t& r = s->recovery[c];
+    ecuio_module_recovery_t& r = ecuio_recovery_made(s, c, key);
     r = ecuio_module_recovery_t{};
     r.state = ECUIO_RECOVERY_UNREADABLE;
     r.operation = UINT32_MAX;
@@ -54,7 +57,71 @@ uint32_t at_hand(const ecuio_session* s,
     }
 }
 
+template <typename Session>
+auto slot_of(Session* s, uint32_t c, const std::string& key) noexcept
+    -> decltype(&s->recovery[c][0].r)
+{
+    for (auto& slot : s->recovery[c]) {
+        if (slot.key == key) {
+            return &slot.r;
+        }
+    }
+    return nullptr;
+}
+
+size_t slot_index(const ecuio_session* s, uint32_t c, const std::string& key)
+{
+    size_t i = 0;
+    while (i < s->recovery[c].size() && s->recovery[c][i].key != key) {
+        ++i;
+    }
+    return i;
+}
+
+void journal_open(ecuio_session* s, uint32_t c, const std::string& key)
+{
+    ecuio_operation::journal_record j;
+    std::string why;
+    const ecuio_operation::journal_found found = ecuio_operation::journal_load(
+        s->journal_folder, s->module_rx[c], &j, &why, key);
+    if (found == ecuio_operation::journal_found::none) {
+        return;
+    }
+    if (found == ecuio_operation::journal_found::failed) {
+        unreadable(s, c, key, why.c_str());
+        return;
+    }
+    const uint32_t file = at_hand(s, j.head);
+    const uint32_t at = plan_index(s, j.head.operation, j.head.rx);
+    const uint32_t pins =
+        at == UINT32_MAX ? 0u
+                         : ecuio_operation::pin_count(ecuio_operation::pins_of(
+                               s->conversation->operations[at], j.mark));
+    const std::lock_guard<std::mutex> lock(s->support_mutex);
+    ecuio_module_recovery_t& r = ecuio_recovery_made(s, c, key);
+    ecuio_recovery_fill(r, j);
+    r.operation = at;
+    r.flags |= file;
+    ecuio_recovery_slot& slot = s->recovery[c][slot_index(s, c, key)];
+    slot.utc = j.head.utc;
+    slot.vin = j.head.vin;
+    slot.fingerprint = j.head.fingerprint;
+    slot.pins = pins;
+}
+
 } // namespace
+
+const ecuio_recovery_slot* ecuio_recovery_candidate(const ecuio_session* s,
+                                                    uint32_t c, uint32_t index)
+{
+    uint32_t n = 0;
+    for (const ecuio_recovery_slot& slot : s->recovery[c]) {
+        if (slot.r.state != ECUIO_RECOVERY_NONE && n++ == index) {
+            return &slot;
+        }
+    }
+    return nullptr;
+}
 
 void ecuio_recovery_fill(ecuio_module_recovery_t& r,
                          const ecuio_operation::journal_record& j) noexcept
@@ -73,12 +140,33 @@ void ecuio_recovery_fill(ecuio_module_recovery_t& r,
                 nothing ? sizeof kNothingErasedWords : sizeof kNeededWords);
 }
 
-void ecuio_recovery_needed(ecuio_session* s, uint32_t c,
-                           const ecuio_operation::journal_record& j) noexcept
+ecuio_module_recovery_t* ecuio_recovery_of(ecuio_session* s, uint32_t c,
+                                           const std::string& key) noexcept
 {
-    ecuio_module_recovery_t& r = s->recovery[c];
-    ecuio_recovery_fill(r, j);
-    r.operation = plan_index(s, j.head.operation, j.head.rx);
+    return c < ECUIO_MAX_CHANNELS ? slot_of(s, c, key) : nullptr;
+}
+
+ecuio_module_recovery_t& ecuio_recovery_made(ecuio_session* s, uint32_t c,
+                                             const std::string& key)
+{
+    if (ecuio_module_recovery_t* r = slot_of(s, c, key)) {
+        return *r;
+    }
+    ecuio_recovery_slot slot;
+    slot.key = key;
+    s->recovery[c].push_back(std::move(slot));
+    return s->recovery[c].back().r;
+}
+
+ecuio_module_recovery_t ecuio_recovery_shown(const ecuio_session* s, uint32_t c,
+                                             const std::string& car_key)
+{
+    const ecuio_module_recovery_t* own = slot_of(s, c, car_key);
+    if (own == nullptr || own->state == ECUIO_RECOVERY_NONE) {
+        const ecuio_module_recovery_t* unknown = slot_of(s, c, std::string());
+        own = unknown != nullptr ? unknown : own;
+    }
+    return own != nullptr ? *own : ecuio_module_recovery_t{};
 }
 
 void ecuio_recovery_open(ecuio_session* s) noexcept
@@ -91,27 +179,19 @@ void ecuio_recovery_open(ecuio_session* s) noexcept
                          : size_t{ECUIO_MAX_CHANNELS};
     for (uint32_t c = 0; c < n; ++c) {
         try {
-            ecuio_operation::journal_record j;
-            std::string why;
-            const ecuio_operation::journal_found found =
-                ecuio_operation::journal_load(s->journal_folder,
-                                              s->module_rx[c], &j, &why);
-            if (found == ecuio_operation::journal_found::none) {
-                continue;
-            }
-            if (found == ecuio_operation::journal_found::failed) {
-                unreadable(s, c, why.c_str());
-            } else {
-                const uint32_t file = at_hand(s, j.head);
-                const std::lock_guard<std::mutex> lock(s->support_mutex);
-                ecuio_recovery_needed(s, c, j);
-                s->recovery[c].flags |= file;
+            journal_open(s, c, std::string());
+            for (const std::string& key : ecuio_operation::journal_keys(
+                     s->journal_folder, s->module_rx[c])) {
+                journal_open(s, c, key);
             }
         } catch (const std::bad_alloc&) {
-            unreadable(s, c,
-                       "the flash journal couldn't be read: out of memory");
+            try {
+                unreadable(s, c, std::string(),
+                           "the flash journal couldn't be read: out of memory");
+                // NOLINTNEXTLINE(bugprone-empty-catch): no room to say it in
+            } catch (const std::bad_alloc&) {
+            }
         }
-        s->part_written.fetch_or(1u << c);
     }
 }
 
@@ -154,8 +234,71 @@ ecuio_status_t ecuio_session_get_module_recovery(const ecuio_session_t* session,
         ecuio_detail_set("the session has no module %u", channel);
         return ECUIO_ERR_INVALID_ARGUMENT;
     }
-    *out = session->recovery[channel];
+    char car[ECUIO_VIN_TEXT_LEN] = "";
+    try {
+        const bool known =
+            ecuio_operation::car_vin_held(session, car, sizeof car) ==
+            ecuio_operation::vin_state::in;
+        *out = ecuio_recovery_shown(session, channel,
+                                    known ? ecuio_operation::journal_key(car)
+                                          : std::string());
+    } catch (const std::bad_alloc&) {
+        return ECUIO_ERR_OUT_OF_MEMORY;
+    }
     out->struct_size = sizeof *out;
+    return ECUIO_OK;
+}
+
+ecuio_status_t
+ecuio_session_get_recovery_candidate(const ecuio_session_t* session,
+                                     uint32_t channel, uint32_t index,
+                                     ecuio_recovery_candidate_t* out)
+{
+    ecuio_detail_clear();
+    if (session == nullptr || out == nullptr) {
+        return ECUIO_ERR_NULL_ARGUMENT;
+    }
+    if (out->struct_size < sizeof *out) {
+        ecuio_detail_set("the candidate's struct_size is smaller than the "
+                         "struct");
+        return ECUIO_ERR_INVALID_ARGUMENT;
+    }
+    const std::lock_guard<std::mutex> lock(session->support_mutex);
+    if (channel >= ECUIO_MAX_CHANNELS || channel >= session->module_rx.size()) {
+        ecuio_detail_set("the session has no module %u", channel);
+        return ECUIO_ERR_INVALID_ARGUMENT;
+    }
+    char car[ECUIO_VIN_TEXT_LEN] = "";
+    if (ecuio_operation::car_vin_held(session, car, sizeof car) ==
+        ecuio_operation::vin_state::in) {
+        ecuio_detail_set("the car's VIN is read: its own journal is the one "
+                         "shown");
+        return ECUIO_ERR_INVALID_ARGUMENT;
+    }
+    const ecuio_recovery_slot* slot =
+        ecuio_recovery_candidate(session, channel, index);
+    if (slot == nullptr) {
+        ecuio_detail_set("the module has no candidate %u", index);
+        return ECUIO_ERR_INVALID_ARGUMENT;
+    }
+    *out = ecuio_recovery_candidate_t{};
+    out->struct_size = sizeof *out;
+    out->pins = slot->pins;
+    out->utc = slot->utc;
+    std::snprintf(out->vin, sizeof out->vin, "%s", slot->vin.c_str());
+    out->recovery = slot->r;
+    out->recovery.struct_size = sizeof out->recovery;
+    (void)ecuio_operation::journal_fingerprint(slot->fingerprint,
+                                               out->fingerprint);
+    try {
+        std::snprintf(out->journal, sizeof out->journal, "%s",
+                      ecuio_operation::journal_name(session->module_rx[channel],
+                                                    slot->key)
+                          .c_str());
+    } catch (const std::bad_alloc&) {
+        *out = ecuio_recovery_candidate_t{};
+        return ECUIO_ERR_OUT_OF_MEMORY;
+    }
     return ECUIO_OK;
 }
 

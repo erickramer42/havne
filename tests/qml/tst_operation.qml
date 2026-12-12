@@ -241,7 +241,7 @@ TestCase {
         const band = createTemporaryObject(bandMaker, testCase.parent, { held: [heldEntry] })
         verify(band.shown)
         compare(find(band, "heldBandText").text,
-                "A module's software was left part-written: recover it before the vehicle is driven")
+                "A flash of ECU 0x7E8 didn't finish: recover it?")
         spy.target = band
         spy.signalName = "recoverRequested"
         find(band, "heldBandRecover").clicked()

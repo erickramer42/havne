@@ -7,6 +7,35 @@
 
 #include "test_c_abi_parts.h"
 
+static int journal_calls_refuse(void)
+{
+    ecuio_journal_entry_t entry;
+    uint32_t count = 7u;
+    uint32_t skipped = 7u;
+    int ok =
+        ecuio_journal_count(NULL, &count, NULL) == ECUIO_ERR_NULL_ARGUMENT &&
+        ecuio_journal_count("", NULL, NULL) == ECUIO_ERR_NULL_ARGUMENT &&
+        ecuio_journal_get(NULL, 0, &entry) == ECUIO_ERR_NULL_ARGUMENT &&
+        ecuio_journal_get("", 0, NULL) == ECUIO_ERR_NULL_ARGUMENT &&
+        ecuio_journal_export(NULL, "", "") == ECUIO_ERR_NULL_ARGUMENT &&
+        ecuio_journal_export("", NULL, "") == ECUIO_ERR_NULL_ARGUMENT &&
+        ecuio_journal_export("", "", NULL) == ECUIO_ERR_NULL_ARGUMENT;
+    ok = ok &&
+         ecuio_journal_count("no-such-journal-folder", &count, &skipped) ==
+             ECUIO_OK &&
+         count == 0u && skipped == 0u;
+    memset(&entry, 0, sizeof entry);
+    entry.struct_size = sizeof entry - 1u;
+    ok = ok && ecuio_journal_get("no-such-journal-folder", 0, &entry) ==
+                   ECUIO_ERR_INVALID_ARGUMENT;
+    entry.struct_size = sizeof entry;
+    ok = ok && ecuio_journal_get("no-such-journal-folder", 0, &entry) ==
+                   ECUIO_ERR_INVALID_ARGUMENT;
+    ok = ok && ecuio_journal_export("no-such-journal-folder", "../x", "out") ==
+                   ECUIO_ERR_INVALID_ARGUMENT;
+    return ok;
+}
+
 int c_abi_operation(void)
 {
     int ok = 1;
@@ -18,7 +47,8 @@ int c_abi_operation(void)
     ok = ok && sizeof(ecuio_operation_request_t) == 32u &&
          offsetof(ecuio_operation_request_t, operation) == 4u &&
          offsetof(ecuio_operation_request_t, flags) == 8u &&
-         offsetof(ecuio_operation_request_t, reserved) == 12u;
+         offsetof(ecuio_operation_request_t, candidate) == 12u &&
+         offsetof(ecuio_operation_request_t, reserved) == 16u;
     ok = ok && sizeof(ecuio_operation_state_t) == 336u &&
          offsetof(ecuio_operation_state_t, generation) == 4u &&
          offsetof(ecuio_operation_state_t, phase) == 12u &&
@@ -76,7 +106,36 @@ int c_abi_operation(void)
          ECUIO_RECOVERY_NOTHING_ERASED == 2u && ECUIO_RECOVERY_RESTORE == 4u &&
          ECUIO_RECOVERY_RESTORE_RAW == 8u &&
          ECUIO_RECOVERY_OWN_RESTORE == 0x10u &&
-         ECUIO_RECOVERY_FILE_AT_HAND == 0x20u;
+         ECUIO_RECOVERY_FILE_AT_HAND == 0x20u &&
+         sizeof(ecuio_recovery_candidate_t) == 472u &&
+         offsetof(ecuio_recovery_candidate_t, pins) == 4u &&
+         offsetof(ecuio_recovery_candidate_t, utc) == 8u &&
+         offsetof(ecuio_recovery_candidate_t, vin) == 16u &&
+         offsetof(ecuio_recovery_candidate_t, reserved) == 36u &&
+         offsetof(ecuio_recovery_candidate_t, recovery) == 48u &&
+         offsetof(ecuio_recovery_candidate_t, fingerprint) == 344u &&
+         offsetof(ecuio_recovery_candidate_t, journal) == 376u &&
+         ECUIO_OPERATION_RECOVER_CANDIDATE == 0x100u;
+    ok = ok && sizeof(ecuio_journal_entry_t) == 528u &&
+         offsetof(ecuio_journal_entry_t, state) == 4u &&
+         offsetof(ecuio_journal_entry_t, flags) == 8u &&
+         offsetof(ecuio_journal_entry_t, rx) == 12u &&
+         offsetof(ecuio_journal_entry_t, utc) == 16u &&
+         offsetof(ecuio_journal_entry_t, ended) == 24u &&
+         offsetof(ecuio_journal_entry_t, attempts) == 32u &&
+         offsetof(ecuio_journal_entry_t, sectors) == 36u &&
+         offsetof(ecuio_journal_entry_t, sectors_written) == 38u &&
+         offsetof(ecuio_journal_entry_t, fingerprint) == 40u &&
+         offsetof(ecuio_journal_entry_t, vin) == 72u &&
+         offsetof(ecuio_journal_entry_t, operation) == 92u &&
+         offsetof(ecuio_journal_entry_t, name) == 124u &&
+         offsetof(ecuio_journal_entry_t, image) == 220u &&
+         offsetof(ecuio_journal_entry_t, part) == 316u &&
+         offsetof(ecuio_journal_entry_t, hardware) == 380u &&
+         offsetof(ecuio_journal_entry_t, ecu_name) == 444u &&
+         offsetof(ecuio_journal_entry_t, reserved) == 508u &&
+         ECUIO_JOURNAL_UNFINISHED == 1u && ECUIO_JOURNAL_DONE == 2u &&
+         ECUIO_JOURNAL_READY == 3u;
     ok = ok && ECUIO_OPERATION_MAY_UNLOCK == 1u &&
          ECUIO_OPERATION_PARKED == 2u && ECUIO_OPERATION_PHASE_NONE == 0u &&
          ECUIO_OPERATION_PHASE_CHECKING == 1u &&
@@ -156,6 +215,7 @@ int c_abi_operation(void)
                    ECUIO_ERR_NULL_ARGUMENT;
     ok =
         ok && ecuio_session_journal_folder(NULL, "") == ECUIO_ERR_NULL_ARGUMENT;
+    ok = ok && journal_calls_refuse();
     if (!ok) {
         fprintf(stderr, "c_abi: an operation call's refusal moved\n");
         return 1;

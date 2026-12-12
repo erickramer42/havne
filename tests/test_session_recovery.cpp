@@ -27,8 +27,11 @@ using ecuio_operation::journal_head;
 using ecuio_operation::journal_mark;
 using ecuio_operation::journal_state;
 
-constexpr char kHeld[] =
-    "the module's software was left part-written: recover it first";
+constexpr char kCarA[] = "ZZZFAKE11M0000001";
+constexpr char kCarB[] = "ZZZFAKE11M0000002";
+constexpr char kNothing[] =
+    "the folder holds no unfinished flash of this module: there is nothing to "
+    "recover";
 
 journal_head head_of()
 {
@@ -53,7 +56,7 @@ journal_mark writing(uint32_t erased, uint32_t written)
 
 CASE_ROWS(close_after, Bench);
 
-CASE_ROW(close_after, an_unfinished_journal_holds_the_module_from_the_start, b)
+CASE_ROW(close_after, an_unfinished_journal_is_a_notice_from_the_start, b)
 {
     b.journals = true;
     put_journal(b, head_of(), writing(2, 1));
@@ -68,23 +71,11 @@ CASE_ROW(close_after, an_unfinished_journal_holds_the_module_from_the_start, b)
     EXPECT_EQ(r.sectors_written, 1u);
     EXPECT_STREQ(r.words, "a flash of this module didn't finish: recover it "
                           "before it runs");
-    EXPECT_TRUE(b.sent.empty()) << "nothing is asked of a held module";
-    (void)ecuio_session_read_diagnostics(b.s);
-    (void)ecuio_session_read_diagnostics_channel(b.s, 0);
-    (void)ecuio_session_read_module_codes(b.s, 0, 0, nullptr);
-    (void)ecuio_session_keep_awake(b.s, ECUIO_AWAKE_SYSTEM, "a flash");
-    b.now += 10 * 1000000;
-    b.passes(50);
-    EXPECT_TRUE(b.sent.empty())
-        << "no read, codes, diagnostics or keep-alive asked of it";
-    EXPECT_EQ(start(b), ECUIO_ERR_IN_USE);
-    EXPECT_STREQ(ecuio_last_error_detail(), kHeld);
-    uint32_t wait_ms = 0;
-    EXPECT_EQ(ecuio_session_security_unlock(b.s, 0, 0x01, 0, &wait_ms),
-              ECUIO_ERR_IN_USE);
-    EXPECT_STREQ(ecuio_last_error_detail(), kHeld);
-    EXPECT_EQ(ecuio_session_clear_diagnostics(b.s, 0, 0), ECUIO_ERR_IN_USE);
-    EXPECT_STREQ(ecuio_last_error_detail(), kHeld);
+    EXPECT_EQ(start(b), ECUIO_ERR_IN_USE)
+        << "its journal is never written over";
+    EXPECT_STREQ(ecuio_last_error_detail(),
+                 "the flash journal 000007E8.havnejournal says a flash of this "
+                 "module didn't finish: the module may be mid-flash");
 }
 
 CASE_ROW(close_after, a_journal_with_no_erase_marked_says_likely_intact, b)
@@ -98,7 +89,7 @@ CASE_ROW(close_after, a_journal_with_no_erase_marked_says_likely_intact, b)
     EXPECT_STREQ(r.words, "the flash stopped before anything was erased; the "
                           "module is likely intact: recovering it is still "
                           "offered");
-    EXPECT_EQ(start(b), ECUIO_ERR_IN_USE) << "and held as any other";
+    EXPECT_EQ(start(b), ECUIO_ERR_IN_USE) << "no flash over its journal";
 }
 
 CASE_ROW(close_after, an_erase_marked_sent_gets_no_intact_words, fixture)
@@ -120,7 +111,7 @@ CASE_ROW(close_after, an_erase_marked_sent_gets_no_intact_words, fixture)
     }
 }
 
-CASE_ROW(close_after, a_journal_that_doesnt_read_holds_the_module_in_its_words,
+CASE_ROW(close_after, a_journal_that_doesnt_read_refuses_a_flash_in_its_words,
          b)
 {
     b.journals = true;
@@ -170,38 +161,9 @@ TEST(SessionRecoveryTest, TheCallsRefuseWhatTheyDontTake)
     EXPECT_STREQ(ecuio_last_error_detail(), "") << "cleared on entry";
 }
 
-ecuio_operation::journal_record
-record_after(const ecuio_sim_flash_faults& faults, const Flash& f = sim_flash())
-{
-    Bench b;
-    arm(b, faults);
-    b.start(flash_made(f));
-    EXPECT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
-    const ecuio_operation_state_t v = b.until_ended(20000);
-    EXPECT_EQ(v.end, ECUIO_OPERATION_END_RECOVERY_NEEDED) << v.words;
-    ecuio_operation::journal_record j;
-    std::string why;
-    EXPECT_EQ(ecuio_operation::journal_load(b.folder.str(), 0x7E8, &j, &why),
-              ecuio_operation::journal_found::unfinished)
-        << why;
-    return j;
-}
-
 ecuio_operation::journal_record silent_record(const Flash& f = sim_flash())
 {
     return record_after(silent(), f);
-}
-
-void reconnect(Bench& b, const ecuio_operation::journal_record& j,
-               uint32_t erased, ecuio_sim_flash_faults faults = {},
-               const Flash& f = sim_flash(), const char* store = nullptr)
-{
-    b.journals = true;
-    put_journal(b, j.head, j.mark);
-    faults.boot = true;
-    faults.boot_erased = erased;
-    arm(b, faults);
-    b.start(flash_made(f), ECUIO_ENGINE_PDU_MAX, store);
 }
 
 size_t keys_sent(const Bench& b)
@@ -211,6 +173,74 @@ size_t keys_sent(const Bench& b)
         n += q.size() >= 2 && q[0] == 0x27 && (q[1] & 0x01) == 0 ? 1u : 0u;
     }
     return n;
+}
+
+CASE_ROWS(car_vin, case_rows::None);
+
+CASE_ROW(car_vin, another_cars_journal_is_kept_and_its_flash_goes_ahead,
+         no_fixture)
+{
+    const ecuio_operation::journal_record j =
+        record_after(silent(), sim_flash(), kCarA);
+    Bench b;
+    b.journals = true;
+    put_journal(b, j.head, j.mark);
+    arm(b);
+    ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
+    ASSERT_NO_FATAL_FAILURE(identified(b, kCarB));
+    EXPECT_EQ(recovery_of(b).state, ECUIO_RECOVERY_NONE)
+        << "car A's journal is no notice on car B";
+    const CarLink car(b);
+    EXPECT_EQ(recover(b), ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_STREQ(ecuio_last_error_detail(), kNothing);
+    ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+    EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_WRITTEN);
+    EXPECT_NE(journal_file(b, kCarA).find("\"state\": \"writing\""),
+              std::string::npos)
+        << "car A's journal is kept for its recovery";
+    EXPECT_NE(journal_file(b, kCarB).find("\"state\": \"done\""),
+              std::string::npos);
+    EXPECT_EQ(journal_file(b), "") << "neither went under the unknown name";
+}
+
+CASE_ROW(car_vin, a_car_recovers_its_own_journal_only, no_fixture)
+{
+    const ecuio_operation::journal_record j =
+        record_after(silent(), sim_flash(), kCarA);
+    EXPECT_EQ(j.head.vin, kCarA) << "journaled as the flash began";
+    ecuio_operation::journal_record other = j;
+    other.head.vin = kCarB;
+    Bench b;
+    ASSERT_NO_FATAL_FAILURE(reconnect(b, j, 0));
+    put_journal(b, other.head, other.mark);
+    {
+        const CarLink car(b);
+        EXPECT_EQ(recover(b), ECUIO_ERR_TOO_SOON)
+            << "the car's VIN names its journal";
+    }
+    ASSERT_NO_FATAL_FAILURE(identified(b, kCarA));
+    EXPECT_EQ(recovery_of(b).state, ECUIO_RECOVERY_NEEDED);
+    const CarLink car(b);
+    ASSERT_EQ(recover(b), ECUIO_OK) << ecuio_last_error_detail();
+    EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED);
+    EXPECT_EQ(recovery_of(b).state, ECUIO_RECOVERY_RECOVERED);
+    EXPECT_NE(journal_file(b, kCarB).find("\"state\": \"writing\""),
+              std::string::npos)
+        << "car B's journal is untouched";
+}
+
+CASE_ROW(car_vin, a_journal_of_an_unread_vin_is_any_cars, no_fixture)
+{
+    const ecuio_operation::journal_record unnamed = silent_record();
+    EXPECT_EQ(unnamed.head.vin, "");
+    Bench b;
+    ASSERT_NO_FATAL_FAILURE(reconnect(b, unnamed, 0));
+    ASSERT_NO_FATAL_FAILURE(identified(b, kCarA));
+    EXPECT_EQ(recovery_of(b).state, ECUIO_RECOVERY_NEEDED)
+        << "a journal named as before VINs is read as one of an unread VIN";
+    const CarLink car(b);
+    ASSERT_EQ(recover(b), ECUIO_OK) << ecuio_last_error_detail();
+    EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED);
 }
 
 CASE_ROW(recovery_writes, a_recovery_writes_every_journal_sector_again,
@@ -734,6 +764,11 @@ CASE_ROW(close_after, a_close_after_the_flash_began_writing_says_recover, b)
 TEST(SessionRecoveryTest, ARecoveryWritesEveryJournalSectorAgain)
 {
     CASE_ROWS_RUN(recovery_writes);
+}
+
+TEST(SessionRecoveryTest, AJournalIsItsCarsOwn)
+{
+    CASE_ROWS_RUN(car_vin);
 }
 
 CASE_ROW(close_after, a_recovery_reads_no_identifier_and_keeps_the_journals, b)

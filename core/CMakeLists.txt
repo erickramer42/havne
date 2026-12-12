@@ -110,6 +110,7 @@ add_library(ecuio-core STATIC
     src/operation_identity.cpp
     src/operation_restore.cpp
     src/core_recovery.cpp
+    src/journal_list.cpp
     src/core_consent.cpp
     src/security_store_owner.cpp
     src/conversation.cpp

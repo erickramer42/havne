@@ -101,7 +101,7 @@ ENGINE_WIDE = area(INNER, "all", True)
 SESSION_WIDE = area(INNER + ["abi"], "all", True)
 OPERATION_GROUPS = ["engine", "elm", "j2534", "can", "bridge", "cli", "signals", "abi"]
 AREA_TABLE = [
-    (r"core/src/(operation_|dump_|core_operation|core_recovery)\w*\.cpp$", area(OPERATION_GROUPS, "operation", True)),
+    (r"core/src/(operation_|dump_|core_operation|core_recovery|journal_list)\w*\.cpp$", area(OPERATION_GROUPS, "operation", True)),
     (r"core/src/(consent_|core_consent)\w*\.cpp$", area(OPERATION_GROUPS, "consent", True)),
     (r"core/src/(conversation|core_conversation)\w*\.cpp$", area(OPERATION_GROUPS, "conversation", True)),
     (r"core/src/store_file\.cpp$", area(OPERATION_GROUPS, "all", True)),
