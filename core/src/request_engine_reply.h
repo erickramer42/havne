@@ -516,13 +516,11 @@ inline void ecuio_engine_functional_heard(ecuio_request_engine* e, uint32_t c,
     if (sid == 0 || len == 0) {
         return;
     }
-    int64_t& until = e->chans[c].functional_until_us;
+    int64_t& pending = e->chans[c].functional_pending_us;
     if (len >= 3 && data[0] == ECUIO_NEGATIVE_RESPONSE && data[1] == sid) {
-        until = data[2] == ECUIO_NRC_RESPONSE_PENDING
-                    ? now_us + ECUIO_ENGINE_PENDING_WAIT_US
-                    : 0;
+        pending = data[2] == ECUIO_NRC_RESPONSE_PENDING ? now_us : 0;
     } else if (data[0] == static_cast<uint8_t>(sid + 0x40)) {
-        until = 0;
+        pending = 0;
     }
 }
 
@@ -535,11 +533,11 @@ inline ecuio_reply ecuio_engine_on_frame(ecuio_request_engine* e, uint32_t c,
                                          const uint8_t* data, uint16_t len,
                                          int64_t now_us, uint8_t* out_nrc)
 {
+    ecuio_engine_functional_heard(e, c, data, len, now_us);
     if (!ecuio_engine_module_hears(e->chans[c])) {
         return ecuio_reply::none;
     }
     e->answering |= 1u << c;
-    ecuio_engine_functional_heard(e, c, data, len, now_us);
     const ecuio_reply r =
         ecuio_engine_take_frame(e, c, data, len, now_us, out_nrc);
     ecuio_engine_quiet_heard(e, c, now_us);

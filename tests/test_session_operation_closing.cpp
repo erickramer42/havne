@@ -95,20 +95,41 @@ CASE_ROW(closing_step,
          a_module_pending_on_the_functional_clear_is_asked_after_its_answer,
          fixture)
 {
-    const char* const closings[] = {
-        kClosing, R"("closing": [{"request": "31 01 FF 02"},)"
-                  R"( {"request": "04", "functional": true}], )"};
-    for (const char* closing : closings) {
-        SCOPED_TRACE(closing);
+    const struct {
+        const char* closing;
+        uint16_t star;
+        int64_t answer_ms;
+    } rows[] = {
+        {kClosing, 0, 1000},
+        {R"("closing": [{"request": "31 01 FF 02"},)"
+         R"( {"request": "04", "functional": true}], )",
+         0, 1000},
+        {R"("closing": [{"request": "04", "functional": true},)"
+         R"( {"request": "14 FF FF FF", "functional": true}], )",
+         0, 1000},
+        {kClosing, 800, 6500},
+    };
+    for (const auto& row : rows) {
+        SCOPED_TRACE(row.closing);
         Bench b;
         int64_t pending_at = -1;
         int64_t answer_at = -1;
         int64_t answered_at = -1;
-        b.on_functional = [&b, &pending_at, &answer_at](const Bytes& q) {
+        b.on_functional = [&](const Bytes& q) {
             if (q == kObdClear) {
                 pending_at = b.now + ECUIO_ENGINE_GAP_US;
-                answer_at = b.now + 1000 * engine_talk_test::kMs;
+                answer_at = b.now + row.answer_ms * engine_talk_test::kMs;
             }
+        };
+        b.script = [&](const Bytes& q, size_t, session_operation::Answer* a) {
+            if (row.star == 0 || q != Bytes{0x10, 0x02}) {
+                return false;
+            }
+            (void)b.node.ask(q);
+            a->frames = {{0x50, 0x02, 0x00, 0x32,
+                          static_cast<uint8_t>(row.star >> 8),
+                          static_cast<uint8_t>(row.star & 0xFF)}};
+            return true;
         };
         b.each_pass = [&](Bench& x) {
             if (pending_at >= 0 && x.now >= pending_at) {
@@ -122,9 +143,9 @@ CASE_ROW(closing_step,
             }
         };
         ASSERT_NO_FATAL_FAILURE(
-            b.start(made_of(plan_of("programming", closing))));
+            b.start(made_of(plan_of("programming", row.closing))));
         ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
-        const ecuio_operation_state_t v = b.until_ended();
+        const ecuio_operation_state_t v = b.until_ended(20000);
         EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
         size_t obd = b.functional.size();
         for (size_t i = 0; i < b.functional.size(); ++i) {
@@ -136,6 +157,10 @@ CASE_ROW(closing_step,
         ASSERT_GE(answered_at, 0);
         EXPECT_GE(b.sent_at[next], answered_at)
             << "asked while its 04 was pending";
+        if (obd + 1 < b.functional.size()) {
+            EXPECT_GE(b.functional_at[obd + 1], answered_at)
+                << "a functional request while the 04 was pending";
+        }
     }
 }
 

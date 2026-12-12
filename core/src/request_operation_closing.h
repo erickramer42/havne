@@ -97,13 +97,33 @@ inline ecuio_talk_offer offer_closing(session_run& o, ecuio_request_engine* e,
     return offer_closing_to(o, e, o.channel, c, now_us);
 }
 
+inline int64_t answer_wait_us(const session_run& o)
+{
+    return o.pending_us != 0 ? o.pending_us : ECUIO_ENGINE_PENDING_WAIT_US;
+}
+
 inline bool functional_answer_owed(const session_run& o,
                                    const ecuio_request_engine* e, uint32_t m,
                                    int64_t now_us)
 {
+    const int64_t pending = e->chans[m].functional_pending_us;
+    const int64_t star =
+        m == o.channel ? answer_wait_us(o) : ECUIO_ENGINE_PENDING_WAIT_US;
     return o.functional_sent_us != 0 &&
            (now_us - o.functional_sent_us < ECUIO_ENGINE_P2_US ||
-            e->chans[m].functional_until_us > now_us);
+            (pending != 0 && now_us - pending < star));
+}
+
+inline bool functional_answers_owed(const session_run& o,
+                                    const ecuio_request_engine* e,
+                                    int64_t now_us)
+{
+    for (uint32_t m = 0; m < e->chan_count; ++m) {
+        if (functional_answer_owed(o, e, m, now_us)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 inline bool routine_restarts(const session_run& o)

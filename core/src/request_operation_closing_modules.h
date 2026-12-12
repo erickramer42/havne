@@ -344,7 +344,9 @@ inline bool closing_due(ecuio_session_t* s, session_run& o,
             ++o.closing_at;
             continue;
         }
-        if (!c.functional && functional_answer_owed(o, e, o.channel, now_us)) {
+        if (!o.closing_aside &&
+            (c.functional ? functional_answers_owed(o, e, now_us)
+                          : functional_answer_owed(o, e, o.channel, now_us))) {
             return true;
         }
         if (!c.functional) {
@@ -363,7 +365,7 @@ inline bool closing_due(ecuio_session_t* s, session_run& o,
             aside_bytes(s, o, e, c.bytes, c.len);
             e->functional_sid = c.bytes[0];
             for (uint32_t m = 0; m < e->chan_count; ++m) {
-                e->chans[m].functional_until_us = 0;
+                e->chans[m].functional_pending_us = 0;
             }
             o.closing_aside = true;
             return true;

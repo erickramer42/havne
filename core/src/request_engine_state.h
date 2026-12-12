@@ -415,7 +415,7 @@ struct ecuio_engine_channel {
      * entered again by the engine */
     bool handed = false;
     uint8_t handed_prior = ECUIO_SESSION_STATE_NOT_ASKED;
-    int64_t functional_until_us = 0;
+    int64_t functional_pending_us = 0;
     uint16_t session_entries = 0; /* each 50 03 */
     uint16_t session_lost = 0;    /* each re-entry */
     uint32_t refused_losses = 0;  /* 7E or 7F re-entries in this window */

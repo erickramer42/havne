@@ -205,11 +205,6 @@ inline bool word_owed(ecuio_session_t* s, session_run& o)
     return b->conversation.report.words_ended != b->ends_seen;
 }
 
-inline int64_t answer_wait_us(const session_run& o)
-{
-    return o.pending_us != 0 ? o.pending_us : ECUIO_ENGINE_PENDING_WAIT_US;
-}
-
 constexpr int64_t kSilenceMostUs = ECUIO_ENGINE_S3_US / 2;
 
 inline int64_t silence_wait_us(const session_run& o)
