@@ -356,4 +356,6 @@ struct ecuio_session {
     ecuio_awake_state awake;
 };
 
+void ecuio_focus_no_rows(ecuio_session_t* session);
+
 #endif /* ECUIO_SESSION_H */

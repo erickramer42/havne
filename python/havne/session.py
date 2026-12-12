@@ -522,7 +522,7 @@ class Session(_Talk, _Run):
             raise ValueError(f"a signal id is 0-65535, not {s}")
         return s
 
-    def set_focus(self, signals, min_sweep_ms=0, default_pick=False):
+    def set_focus(self, signals, min_sweep_ms=0, default_pick=False, no_rows=False):
         """Asks only the requests that carry these signals, until called
         again (ADR-0056): ids, keys or names one signal has of
         the session's set, in any order; an empty list asks the whole set
@@ -540,13 +540,17 @@ class Session(_Talk, _Run):
         INVALID_ARGUMENT. default_pick: the focus is a front end's default
         pick, not a log's (ECUIO_FOCUS_DEFAULT_PICK), so a recording's
         header says "pick" in place of "focus"; with an empty list it is
-        core's INVALID_ARGUMENT (an empty pick sets no focus)."""
+        core's INVALID_ARGUMENT (an empty pick sets no focus). no_rows: with
+        an empty list, ask no row of the set until called again
+        (ECUIO_FOCUS_NO_ROWS), as havne-cli's runs do before start; a plan's
+        run sets it itself (dump(), flash(), restore(), recover())."""
         if (isinstance(min_sweep_ms, bool) or not isinstance(min_sweep_ms, int)
                 or not 0 <= min_sweep_ms <= 0xFFFFFFFF):
             raise ValueError(f"min_sweep_ms is a whole number, not {min_sweep_ms!r}")
         ids = [self._signal_id(s, "the session's set") for s in signals]
         picks = (ctypes.c_uint16 * len(ids))(*ids) if ids else None
-        flags = e.ECUIO_FOCUS_DEFAULT_PICK if default_pick else 0
+        flags = ((e.ECUIO_FOCUS_DEFAULT_PICK if default_pick else 0) |
+                 (e.ECUIO_FOCUS_NO_ROWS if no_rows else 0))
         check(lib.ecuio_session_set_focus_with(self._handle(), picks, len(ids),
                                                min_sweep_ms, flags),
               "ecuio_session_set_focus_with")

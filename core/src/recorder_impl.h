@@ -164,11 +164,13 @@ struct def_entry {
 struct focus_named {
     std::vector<uint16_t> ids;
     bool pick = false;
+    bool no_rows = false;
     uint32_t min_sweep_ms = 0;
 
     bool operator==(const focus_named& o) const
     {
-        return ids == o.ids && pick == o.pick && min_sweep_ms == o.min_sweep_ms;
+        return ids == o.ids && pick == o.pick && no_rows == o.no_rows &&
+               min_sweep_ms == o.min_sweep_ms;
     }
 };
 

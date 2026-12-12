@@ -188,11 +188,15 @@ TEST(RecorderTest, TheHeaderHoldsTheFocusAndTheLinkAtTheAttach)
                       ECUIO_OK);
             ASSERT_EQ(ecuio_session_set_focus(rec.session, nullptr, 0),
                       ECUIO_OK);
+            ASSERT_EQ(ecuio_session_set_focus_with(rec.session, nullptr, 0, 0,
+                                                   ECUIO_FOCUS_NO_ROWS),
+                      ECUIO_OK);
             ASSERT_EQ(rec.finish(), ECUIO_OK);
             const std::string events = rec.file("events.log");
             EXPECT_EQ(activity_of(events, "focus"),
-                      (std::vector<std::string>{"1 signal: 100::0.0:8",
-                                                "none: every signal asked"}))
+                      (std::vector<std::string>{
+                          "1 signal: 100::0.0:8", "none: every signal asked",
+                          "no rows: nothing of the set asked"}))
                 << events;
             EXPECT_EQ(
                 activity_of(events, "pick"),

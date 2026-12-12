@@ -1517,6 +1517,7 @@ ecuio_status_t ecuio_session_set_focus(
  * the flag afresh: a call without it (ecuio_session_set_focus among
  * them) clears it */
 #define ECUIO_FOCUS_DEFAULT_PICK 0x1u
+#define ECUIO_FOCUS_NO_ROWS      0x2u
 
 /*
  * ecuio_session_set_focus, with a minimum time between sweeps (ADR-0056),
@@ -1532,7 +1533,6 @@ ecuio_status_t ecuio_session_set_focus(
  * "Not responding" is ten unanswered requests in a row whatever the
  * minimum, so with one request a sweep an ECU that stops answering is
  * reported after ten times min_sweep_ms.
- * flags: 0, or ECUIO_FOCUS_DEFAULT_PICK.
  * ECUIO_ERR_INVALID_ARGUMENT, nothing changed and the reason in the
  * detail, for any other flag, a time past ECUIO_FOCUS_MIN_SWEEP_MAX_MS, a
  * time with no signals picked, ECUIO_FOCUS_DEFAULT_PICK with no signals

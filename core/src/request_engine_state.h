@@ -539,6 +539,7 @@ struct ecuio_request_engine {
      * its pool row when a focus first keeps it, and with no focus every
      * row is parked (ecuio_engine_pick_only) */
     bool pick_only = false;
+    bool no_rows = false;
     /* The floor between the starts of two writes on a channel */
     int64_t gap_us = ECUIO_ENGINE_GAP_US;
     /* The last row a held quiet channel asked, any channel's: the next

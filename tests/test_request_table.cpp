@@ -189,6 +189,10 @@ TEST(RequestTableTest, APickOnlyTableAsksNothingUntilAFocusKeepsARow)
         const uint8_t none[4] = {};
         ecuio_engine_focus(whole.get(), none);
         EXPECT_FALSE(ecuio_engine_unpicked(whole.get()));
+        whole->no_rows = true;
+        EXPECT_TRUE(ecuio_engine_unpicked(whole.get()));
+        EXPECT_FALSE(ecuio_engine_ask_check(whole.get(), 0))
+            << "no row goes as a link check either";
     }
     {
         SCOPED_TRACE("a check is timed only at a row a focus once kept");

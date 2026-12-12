@@ -134,6 +134,20 @@ ecuio_status_t copy_picks(ecuio_session_t* session, const uint16_t* signal_ids,
 
 } // namespace
 
+void ecuio_focus_no_rows(ecuio_session_t* session)
+{
+    {
+        std::lock_guard<std::mutex> lock(session->focus_mutex);
+        session->focus_ids.clear();
+        session->focus_defs.clear();
+        session->focus_min_sweep_ms = 0;
+        session->focus_flags = ECUIO_FOCUS_NO_ROWS;
+        store_modules(session);
+    }
+    session->focus_generation.fetch_add(1);
+    ecuio_record_focus(session);
+}
+
 extern "C" {
 
 ecuio_status_t ecuio_session_set_focus(ecuio_session_t* session,
@@ -153,10 +167,16 @@ ecuio_status_t ecuio_session_set_focus_with(ecuio_session_t* session,
     if (session == nullptr || (signal_ids == nullptr && count > 0)) {
         return ECUIO_ERR_NULL_ARGUMENT;
     }
-    if ((flags & ~ECUIO_FOCUS_DEFAULT_PICK) != 0) {
-        ecuio_detail_set(
-            "the focus takes no flag 0x%x",
-            static_cast<unsigned>(flags & ~ECUIO_FOCUS_DEFAULT_PICK));
+    constexpr uint32_t known = ECUIO_FOCUS_DEFAULT_PICK | ECUIO_FOCUS_NO_ROWS;
+    if ((flags & ~known) != 0) {
+        ecuio_detail_set("the focus takes no flag 0x%x",
+                         static_cast<unsigned>(flags & ~known));
+        return ECUIO_ERR_INVALID_ARGUMENT;
+    }
+    if ((flags & ECUIO_FOCUS_NO_ROWS) != 0 &&
+        (flags != ECUIO_FOCUS_NO_ROWS || count > 0 || min_sweep_ms != 0)) {
+        ecuio_detail_set("asking no rows takes no signals, no minimum time "
+                         "between sweeps and no other flag");
         return ECUIO_ERR_INVALID_ARGUMENT;
     }
     if (min_sweep_ms > ECUIO_FOCUS_MIN_SWEEP_MAX_MS) {
