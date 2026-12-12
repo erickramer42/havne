@@ -27,7 +27,6 @@ ColumnLayout {
     property alias forField: forInput
     property alias soundBox: soundCheck
     property alias recordBox: recordCheck
-    property alias afterField: afterInput
 
     Connections {
         target: root.alerts
