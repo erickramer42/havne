@@ -18,13 +18,19 @@ Rectangle {
     property string note: ""
     property string pickedFile: ""
     property string pickedLabel: ""
+    property var candidates: []
+    property var vehicles: ({})
+    property int noAnswers: 0
+    property bool benchOffered: true
     signal startChosen(var ask)
     signal cancelChosen()
     signal closeChosen()
     signal fileWanted()
+    signal benchExportChosen()
 
-    onPlanChanged: { pickedLabel = ""; clearCausedBox.checked = false; ownRestoreBox.checked = false }
-    onKindChanged: { pickedLabel = ""; clearCausedBox.checked = false; ownRestoreBox.checked = false }
+    onPlanChanged: { pickedLabel = ""; clearCausedBox.checked = false; ownRestoreBox.checked = false; pick.picked = -1; checklist.clear() }
+    onKindChanged: { pickedLabel = ""; clearCausedBox.checked = false; ownRestoreBox.checked = false; pick.picked = -1; checklist.clear() }
+    onCandidatesChanged: pick.picked = -1
     onRunningChanged: if (running) { clearCausedBox.checked = false; ownRestoreBox.checked = false }
 
     readonly property var sources: {
@@ -40,6 +46,11 @@ Rectangle {
     readonly property var ownRestoreLine: kind === "flash" ? lines.find(l => l.key === "own-restore") ?? null : null
     readonly property var causedLine: lines.find(l => l.key === "clear-caused") ?? null
     readonly property bool needsSource: kind === "restore"
+    readonly property bool recovering: kind === "recover"
+    readonly property bool needsPick: recovering && candidates.length > 0
+    readonly property bool powerReady: !recovering || checklist.complete
+    readonly property string pickedJournal: needsPick && pick.picked >= 0 ? candidates[pick.picked].journal : ""
+    readonly property bool pickReady: !needsPick || pick.picked >= 0
     readonly property var source: sourceBox.currentIndex >= 0 && sourceBox.currentIndex < sources.length
                                   ? sources[sourceBox.currentIndex] : null
     readonly property bool sourceReady: !needsSource || (source !== null
@@ -50,7 +61,7 @@ Rectangle {
         case "dump": return qsTr("Copy this module's memory")
         case "flash": return qsTr("Flash this module")
         case "restore": return qsTr("Restore this module")
-        default: return qsTr("Recover this module")
+        default: return noAnswers > 0 ? qsTr("Recover again") : qsTr("Recover this module")
         }
     }
     function titleWords() {
@@ -66,10 +77,15 @@ Rectangle {
         spent = false
         parkedBox.checked = false
         batteryBox.checked = false
+        checklist.clear()
+        pick.picked = -1
     }
     function ask() {
-        const a = { index: plan.index, kind: kind, parked: parkedBox.checked,
-                    battery: batteryBox.checked, clearCaused: root.causedLine !== null && clearCausedBox.checked,
+        const a = { index: plan.index, kind: kind,
+                    parked: recovering ? checklist.keyOnChecked : parkedBox.checked,
+                    battery: recovering ? checklist.chargerChecked : batteryBox.checked,
+                    candidate: needsPick && pick.picked >= 0 ? root.candidates[pick.picked].index : -1,
+                    clearCaused: root.causedLine !== null && clearCausedBox.checked,
                     ownRestore: root.ownRestoreLine !== null && ownRestoreBox.checked,
                     confirmed: true }
         if (kind === "restore") {
@@ -165,17 +181,31 @@ Rectangle {
                 color: Theme.textDim
             }
         }
+        RecoveryPick {
+            id: pick
+            objectName: "recoveryPick"
+            visible: root.needsPick && !root.running
+            Layout.fillWidth: true
+            candidates: root.candidates
+            vehicles: root.vehicles
+        }
+        RecoveryChecklist {
+            id: checklist
+            objectName: "recoveryChecklist"
+            visible: root.recovering && !root.running
+            Layout.fillWidth: true
+        }
         ThemedCheckBox {
             id: parkedBox
             objectName: "operationParked"
-            visible: !root.running && root.writes
+            visible: !root.running && root.writes && !root.recovering
             Layout.fillWidth: true
             text: qsTr("The vehicle is parked, its engine off and the ignition on")
         }
         ThemedCheckBox {
             id: batteryBox
             objectName: "operationBattery"
-            visible: !root.running && root.kind !== "dump"
+            visible: !root.running && root.kind !== "dump" && !root.recovering
             Layout.fillWidth: true
             text: qsTr("A battery support unit holds the voltage")
         }
@@ -236,6 +266,14 @@ Rectangle {
             text: root.note
             color: Theme.warning
         }
+        RecoveryRetry {
+            objectName: "recoveryRetry"
+            visible: root.recovering && root.noAnswers > 0 && !root.running
+            Layout.fillWidth: true
+            noAnswers: root.noAnswers
+            exportable: root.benchOffered
+            onExportChosen: root.benchExportChosen()
+        }
         Flow {
             Layout.fillWidth: true
             spacing: Theme.spacing
@@ -244,7 +282,8 @@ Rectangle {
                 visible: !root.running
                 highlighted: true
                 text: root.primaryWords()
-                enabled: (parkedBox.checked || !root.writes) && root.sourceReady && !root.spent
+                enabled: (root.recovering ? root.powerReady : (parkedBox.checked || !root.writes))
+                         && root.pickReady && root.sourceReady && !root.spent
                 onClicked: { root.spent = true; root.startChosen(root.ask()) }
             }
             ThemedButton {

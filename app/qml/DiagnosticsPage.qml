@@ -3,6 +3,7 @@ import QtCore
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Dialogs
 
 pragma ComponentBehavior: Bound
 
@@ -145,6 +146,11 @@ Page {
 
     property var plans: JSON.parse(JSON.stringify(Bridge.operation.plans))
     property var held: JSON.parse(JSON.stringify(Bridge.operation.held))
+    property var candidates: JSON.parse(JSON.stringify(Bridge.operation.candidates))
+    property var journals: JSON.parse(JSON.stringify(Bridge.operation.journals))
+    property string benchTarget: ""
+    property int recoverNoAnswers: 0
+    property string recoverEcu: ""
     readonly property var copies: JSON.parse(JSON.stringify(Bridge.operation.copies))
     readonly property var operationState: JSON.parse(JSON.stringify(Bridge.operation.state))
     property var operating: null
@@ -155,6 +161,36 @@ Page {
         pickedImage = ""
     }
     function sameEcu(a, b) { return parseInt(a, 16) === parseInt(b, 16) }
+    function candidatesOf(ecu) { return candidates.filter(c => sameEcu(c.ecu, ecu)) }
+    function benchName() {
+        if (operating === null)
+            return ""
+        if (operationPanel.pickedJournal !== "")
+            return operationPanel.pickedJournal
+        if (operationPanel.needsPick)
+            return ""
+        const rows = journals.filter(j => sameEcu(j.ecu, operating.plan.ecu))
+        const mine = Bridge.vinKey(vehicles.salt ?? "")
+        const own = mine !== "" ? rows.find(j => j.vinKey === mine) : undefined
+        return own !== undefined ? own.name : rows.length === 1 ? rows[0].name : ""
+    }
+    function benchExportOpen() {
+        benchTarget = benchName()
+        if (benchTarget === "")
+            operationNote = qsTr("Pick the journal to export first")
+        else
+            benchDialog.open()
+    }
+    function endNote(end, words) {
+        const recovering = operating !== null && operating.kind === "recover"
+        if (end === "identity_unmatched" && recovering) {
+            const why = words !== "" ? " (" + words + ")" : ""
+            return qsTr("This module doesn't match the journal, so nothing was erased or written%1. If you picked the journal, pick another one; otherwise connect the module the journal was flashing.").arg(why)
+        }
+        if (end === "no_answer" && recovering)
+            return qsTr("The module's bootloader didn't answer.")
+        return words !== "" ? qsTr("Ended %1: %2").arg(end).arg(words) : qsTr("Ended %1").arg(end)
+    }
     function plansOf(e) { return plans.filter(p => sameEcu(p.ecu, e.ecu)) }
     function heldOf(e) { return held.find(h => sameEcu(h.ecu, e.ecu)) ?? null }
     readonly property bool canOperate: Bridge.connected && !Bridge.operation.running && operating === null
@@ -177,6 +213,9 @@ Page {
             return
         }
         reportNote = ""
+        if (recoverEcu !== ecu)
+            recoverNoAnswers = 0
+        recoverEcu = ecu
         operationOpen(plan, "recover")
     }
     function operationStart(ask) {
@@ -197,9 +236,15 @@ Page {
                 operationPanel.spent = false
             }
         }
+        function onCopyAnswered(what, name, ok, words) {
+            if (what === "journal")
+                root.operationNote = words
+        }
         function onEnded(end, words) {
-            root.operationNote = words !== "" ? qsTr("Ended %1: %2").arg(end).arg(words)
-                                              : qsTr("Ended %1").arg(end)
+            if (root.operating !== null && root.operating.kind === "recover")
+                root.recoverNoAnswers = end === "no_answer" ? root.recoverNoAnswers + 1
+                                        : end === "recovered" ? 0 : root.recoverNoAnswers
+            root.operationNote = root.endNote(end, words)
             root.operationAsksAgain()
         }
     }
@@ -634,6 +679,11 @@ Page {
                     kind: root.operating !== null ? root.operating.kind : ""
                     lines: root.operating !== null ? root.operating.lines : []
                     copies: root.copies
+                    candidates: root.operating !== null ? root.candidatesOf(root.operating.plan.ecu) : []
+                    vehicles: root.vehicles
+                    noAnswers: root.recoverNoAnswers
+                    benchOffered: root.benchName() !== ""
+                    onBenchExportChosen: root.benchExportOpen()
                     runState: root.operationState
                     running: Bridge.operation.running
                     fileOffered: !Theme.mobile
@@ -643,6 +693,14 @@ Page {
                     onCancelChosen: root.operationCancel()
                     onCloseChosen: root.operating = null
                     onFileWanted: imageDialog.open()
+                }
+
+                FolderDialog {
+                    id: benchDialog
+                    objectName: "benchFolderDialog"
+                    title: qsTr("Choose where to put the bench flash package")
+                    currentFolder: StandardPaths.writableLocation(StandardPaths.DocumentsLocation)
+                    onAccepted: Bridge.operation.exportJournal(root.benchTarget, selectedFolder)
                 }
 
                 UnlockDialog {

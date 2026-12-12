@@ -32,6 +32,17 @@ ApplicationWindow {
                 root.writeAsked = ""
         }
     }
+    Binding {
+        target: Bridge.operation
+        property: "vinSalt"
+        value: settingsView.vehicles.salt ?? ""
+    }
+    function recoverJournal(journal) {
+        if (Bridge.connected)
+            openRecover(journal.ecu)
+        else
+            openConnect()
+    }
     function openRecover(ecu) {
         gotoPage(diagnosticsPage)
         diagnosticsView.recoverOpen(ecu)
@@ -490,6 +501,8 @@ ApplicationWindow {
                         onLogRequested: root.openLog()
                         onListShown: root.listAdapters()
                         onDashboardRequested: root.gotoPage(root.dashboardPage)
+                        vehicles: settingsView.vehicles
+                        onRecoverRequested: j => root.recoverJournal(j)
                     }
                     Item {
                     id: dashFrame
