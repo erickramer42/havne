@@ -334,5 +334,7 @@ TEST_F(Elm327OperationTest, ALateAnswerToAnEarlierReadIsNeverKeptAsTheNext)
         EXPECT_EQ(a.lates_heard, 3u)
             << "the first read's answer, then the one asked again in the "
                "next read's wait, then the next read's own";
+        a.clear();
+        EXPECT_EQ(a.lates_heard, 0u) << "the next case counts from none";
     });
 }

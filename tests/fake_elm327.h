@@ -67,12 +67,15 @@ public:
         head_ = tail_ = 0;
         in_len_ = 0;
         commands = requests = packs = resets = bare_crs = stops = reads = 0;
-        service04 = exact04 = speed_before_04 = 0;
+        service04 = exact04 = speed_before_04 = lates_heard = 0;
+        for (late_reply& l : late_) {
+            l.len = 0;
+        }
         last_stop = 0;
         interrupts = 0;
         monitor_us = stop_us = first_stop_us = monitor_after_stop_us = 0;
         second_stop_us = 0;
-        held_ = late_reset_ = false;
+        held_ = late_reset_ = owe_late_ = false;
         busy_until_ = 0;
         k = knobs{};
     }
