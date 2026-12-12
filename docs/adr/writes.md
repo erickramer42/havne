@@ -185,7 +185,7 @@ the simulated ECU, whose seeds, keys, bootloader and flash are fictional, before
   step waits for the module's answer; a time is only a give-up ceiling. After a reset, a leave left unanswered, or a
   `10 82` burst sent before the module's session was entered (a run canceled then sends no leave), the run's
   module is asked `10 01` again at each unanswered one until it answers or 30 s pass. At that answer, never while
-  the run's module is silent and none while a module is part-written, a functional suppressed `10 81` goes first, then the modules a functional `10 82` held get one physical `10 01` each, a canceled run's too; one that holds no filter, is not opened within the 2 s visit, or never answered its codes read before the run is not asked, the `10 81` being its return.
+  the run's module is silent and none while a module is part-written, a functional suppressed `10 81` goes first, then the modules a functional `10 82` held get one physical `10 01` each, a canceled run's too; one that holds no filter, is not opened within the 2 s visit, or never answered its codes read before the run is not asked, the `10 81` being its return (Known Issue #51).
   A module silent past the ceiling stops the closing: nothing is read or cleared and
   the end words say to turn the ignition off and on. `"leave": "routine"`, a closing step's `"modules"`,
   `ECUIO_OPERATION_CHECK_NOT_RESTARTED`, `ECUIO_CONFIRM_CLEAR_MODULES`, `ECUIO_CONSENT_LINE_CLEAR_MODULES` and
@@ -296,4 +296,5 @@ with nothing kept. To prove on a car (dump 4): answer times, the kernel's start 
 **Note (2026-12-11):** dump 4 returned every module beside it named within 0.55 s of the restart, yet two brake modules logged
 a park brake module lost, one still failing 33 s on: the burst also holds modules no channel names, which no physical `10 01`
 reaches. So the return starts with a functional suppressed `10 81` (option A, for every burst), and a module silent at its read
-before the run is no longer polled to the 30 s ceiling. To prove on a car (dump 5): `closing_capture.py check` passes.
+before the run is no longer polled to the 30 s ceiling. To prove on a car (dump 5): `closing_capture.py check` passes;
+Known Issue #51 stays open until it does.
