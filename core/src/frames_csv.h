@@ -273,11 +273,7 @@ inline void to_file(std::string& path)
                      (path.compare(path.size() - 4, 4, ".csv") == 0 ||
                       path.compare(path.size() - 4, 4, ".CSV") == 0);
     if (!csv) {
-        while (path.size() > 1 &&
-               (path.back() == '/' || path.back() == '\\')) {
-            path.pop_back();
-        }
-        path += "/" ECUIO_REC_FRAMES;
+        path = folder_of(path.c_str()) + "/" ECUIO_REC_FRAMES;
     }
 }
 

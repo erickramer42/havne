@@ -295,11 +295,7 @@ ecuio_status_t ecuio_recording_check(const char* folder_utf8,
     }
     ecuio_detail_clear();
     try {
-        std::string folder = folder_utf8;
-        while (folder.size() > 1 &&
-               (folder.back() == '/' || folder.back() == '\\')) {
-            folder.pop_back();
-        }
+        const std::string folder = ecuio_frames_csv::folder_of(folder_utf8);
         return run(folder, o, progress, finding, user_data, out);
     } catch (const std::bad_alloc&) {
         return ECUIO_ERR_OUT_OF_MEMORY;

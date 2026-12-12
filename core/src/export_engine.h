@@ -386,6 +386,23 @@ private:
         return true;
     }
 
+    bool finish_file(uint64_t expected)
+    {
+        if (written_ != expected) {
+            return fail("the recording changed while it was exported");
+        }
+        if (!raw_) {
+            const uint32_t found = file_check_->finish();
+            if (found != 0) {
+                r_.failed_class = found;
+                return fail("the check found %s in the export's file: nothing "
+                            "was written",
+                            scrub::failed_words(found));
+            }
+        }
+        return true;
+    }
+
     /* The file's check: scrub::kMask for text a user wrote (names,
      * labels, markers), kRefuse for bytes core writes */
     void start_check(uint32_t mode)

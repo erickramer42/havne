@@ -526,22 +526,7 @@ bool recording_export::write(const std::string& folder)
                 put(f, host_us, nullptr);
             }
         });
-    if (!walked || !flush(true)) {
-        return false;
-    }
-    if (written_ != r_.frames) {
-        return fail("the recording changed while it was exported");
-    }
-    if (!raw_) {
-        const uint32_t found = file_check_->finish();
-        if (found != 0) {
-            r_.failed_class = found;
-            return fail("the check found %s in the export's file: nothing "
-                        "was written",
-                        scrub::failed_words(found));
-        }
-    }
-    return true;
+    return walked && flush(true) && finish_file(r_.frames);
 }
 
 } // namespace ecuio_export_detail
