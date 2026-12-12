@@ -103,6 +103,9 @@ def journal_seeds():
         "journal_written_after_a_gap": journal(written=1).replace(
             b'"written": false', b'"written": true').replace(
             b'"written": true}', b'"written": false}', 1),
+        "journal_with_vin": journal().replace(
+            b'"rx": "7E8",', b'"vin": "1FAFAKE10M0000001",'
+            b'\n  "rx": "7E8",'),
         "journal_other_module": journal(rx="7E9"),
         "journal_state_unknown": journal(state="erasing"),
         "journal_format_2": journal().replace(b'"havne_journal": 1', b'"havne_journal": 2'),
