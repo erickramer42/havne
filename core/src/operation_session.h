@@ -94,8 +94,8 @@ struct module_codes {
     bool before_read = false;
     bool before_silent = false;
     bool before_more = false;
+    bool again = false;
     uint8_t before_n = 0;
-    uint8_t first = 0;
     uint8_t count = 0;
     uint32_t before[kCodesKept] = {};
     int64_t due_us = 0;
@@ -198,6 +198,7 @@ struct session_run {
     module_closing mods[ECUIO_MAX_CHANNELS];
     bool clear_caused = false;
     bool codes_own_silent = false;
+    bool codes_again = false;
     codes_stage codes = codes_stage::off;
     uint8_t codes_n = 0;
     uint32_t codes_over = 0;
