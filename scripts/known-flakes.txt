@@ -1,3 +1,1 @@
 # <ctest test name> <added YYYY-MM-DD> <expiry, at most 7 days after added> <root-cause note or issue>
-QmlTest.driveview 2026-12-10 2026-12-17 timing under the coverage tool
-QmlTest.dashboard_pages 2026-12-10 2026-12-17 timing under the coverage tool
