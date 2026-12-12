@@ -220,8 +220,8 @@ CASE_ROW(programming_entry, a_programming_plan_unlocks_in_its_own_session, b)
     EXPECT_EQ(info.unlocks, 1u);
 }
 
-CASE_ROW(programming_entry, an_extended_conversation_stays_where_the_leave_put_it,
-         b)
+CASE_ROW(programming_entry,
+         an_extended_conversation_stays_where_the_leave_put_it, b)
 {
     ASSERT_NO_FATAL_FAILURE(b.start(made({}, programming_plan())));
     ASSERT_TRUE(b.node.s.extended);

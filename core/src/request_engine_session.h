@@ -112,11 +112,11 @@ inline void ecuio_engine_session_returned(ecuio_request_engine* e, uint32_t c)
     }
     ch.handed = false;
     ch.taken = false;
-    ecuio_engine_session_step(
-        ch, ch.run_left ? ECUIO_SESSION_STATE_NOT_ASKED
-            : ch.handed_prior == ECUIO_SESSION_STATE_ENTERED
-                ? ECUIO_SESSION_STATE_ENTERING
-                : ch.handed_prior);
+    ecuio_engine_session_step(ch,
+                              ch.run_left ? ECUIO_SESSION_STATE_NOT_ASKED
+                              : ch.handed_prior == ECUIO_SESSION_STATE_ENTERED
+                                  ? ECUIO_SESSION_STATE_ENTERING
+                                  : ch.handed_prior);
     ++ch.session_handed;
     ++ch.generation;
 }
