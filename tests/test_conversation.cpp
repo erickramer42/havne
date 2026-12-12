@@ -147,30 +147,97 @@ CASE_ROW(unlock_seed2, a_key_past_its_window_never_goes_and_counts_nothing, b)
     ASSERT_TRUE(ecuio_conversation_unlock(b.v.get(), 0x01));
     b.until_word_ended();
     EXPECT_EQ(b.v->report.unlock, conv_unlock::ended);
+    EXPECT_EQ(b.v->report.words_ended, 1u);
     EXPECT_EQ(b.v->report.state, ecuio_conversation_state::talking);
     EXPECT_EQ(heard(b, key_request(0x01)), 0u);
+    EXPECT_EQ(heard(b, Bytes{0x27, 0x01}), 2u) << "asked again once";
     EXPECT_EQ(b.lvl(0x01).failed, 0u);
     EXPECT_EQ(b.lvl(0x01).wait_until_us, 0);
     EXPECT_EQ(b.guest.of_kind(ECUIO_GUEST_UNLOCK),
-              std::vector<Bytes>{unlock_end(0x01, ECUIO_GUEST_ENDED)});
+              std::vector<Bytes>(2, unlock_end(0x01, ECUIO_GUEST_ENDED)));
+
+    int stalls = 1;
+    b.guest.on_seed = [&b, &stalls] { b.now += stalls-- > 0 ? 1500 * kMs : 0; };
+    ASSERT_TRUE(ecuio_conversation_unlock(b.v.get(), 0x01));
+    b.until_word_ended();
+    EXPECT_EQ(b.v->report.unlock, conv_unlock::unlocked) << "the next word";
+    EXPECT_EQ(heard(b, Bytes{0x27, 0x01}), 4u);
 }
 
 CASE_ROW(unlock_seed,
-         a_key_whose_window_closed_before_its_step_ends_the_attempt, no_fixture)
+         a_key_past_its_window_once_asks_its_seed_again_and_unlocks, no_fixture)
 {
-    for (int cause = 0; cause < 3; ++cause) {
-        SCOPED_TRACE(cause);
+    for (const bool offered : {false, true}) {
+        SCOPED_TRACE(offered ? "with its key offered" : "before its offer");
+        Bench b;
+        ASSERT_NO_FATAL_FAILURE(b.start());
+        ASSERT_NO_FATAL_FAILURE(seed_out(b, 0x01));
+        if (offered) {
+            ecuio_conversation_step(b.v.get(), b.e.get(), b.now);
+            ASSERT_TRUE(ecuio_talk_key_waits(b.e->chans[0].talk));
+        }
+        b.now = b.e->chans[0].key.until_us + 10 * kMs;
+        b.until_word_ended();
+        EXPECT_EQ(b.v->report.unlock, conv_unlock::unlocked);
+        EXPECT_TRUE(b.v->report.late);
+        EXPECT_EQ(b.v->report.words_ended, 1u) << "one end, under one mark";
+        EXPECT_EQ(heard(b, Bytes{0x27, 0x01}), 2u);
+        EXPECT_EQ(heard(b, key_request(0x01)), 1u);
+        EXPECT_EQ(b.lvl(0x01).failed, 0u);
+        EXPECT_EQ(b.guest.of_kind(ECUIO_GUEST_UNLOCK),
+                  (std::vector<Bytes>{unlock_end(0x01, ECUIO_GUEST_ENDED),
+                                      unlock_end(0x01, ECUIO_GUEST_UNLOCKED)}));
+    }
+}
+
+CASE_ROW(unlock_seed2, a_word_refused_while_a_seed_is_asked_again_asks_no_third,
+         b)
+{
+    ASSERT_NO_FATAL_FAILURE(b.start());
+    b.guest.on_seed = [&b] { b.now += 1500 * kMs; };
+    ASSERT_TRUE(ecuio_conversation_unlock(b.v.get(), 0x01));
+    for (int i = 0; i < 40 && heard(b, Bytes{0x27, 0x01}) < 2; ++i) {
+        b.pass();
+    }
+    ASSERT_EQ(heard(b, Bytes{0x27, 0x01}), 2u);
+    ASSERT_TRUE(ecuio_conversation_unlock(b.v.get(), 0x01));
+    b.passes(20);
+    EXPECT_EQ(heard(b, Bytes{0x27, 0x01}), 2u) << "asked again once";
+    EXPECT_EQ(heard(b, key_request(0x01)), 0u);
+    EXPECT_EQ(b.v->report.unlock, conv_unlock::ended);
+    EXPECT_EQ(b.v->report.words_ended, 2u) << "the refused word and the first";
+    EXPECT_EQ(b.lvl(0x01).failed, 0u);
+}
+
+CASE_ROW(unlock_seed2, a_loss_before_the_seed_asked_again_ends_the_word, b)
+{
+    ASSERT_NO_FATAL_FAILURE(b.start());
+    ASSERT_NO_FATAL_FAILURE(seed_out(b, 0x01));
+    b.now = b.e->chans[0].key.until_us + 10 * kMs;
+    ++b.e->chans[0].session_lost;
+    ecuio_conversation_step(b.v.get(), b.e.get(), b.now);
+    EXPECT_EQ(b.v->report.unlock, conv_unlock::ended);
+    EXPECT_EQ(b.v->report.words_ended, 1u);
+    b.passes(6);
+    EXPECT_EQ(heard(b, Bytes{0x27, 0x01}), 1u);
+    EXPECT_EQ(b.guest.of_kind(ECUIO_GUEST_SEED).size(), 1u);
+    EXPECT_EQ(b.lvl(0x01).failed, 0u);
+}
+
+CASE_ROW(unlock_seed, a_key_window_closed_by_a_loss_never_asks_its_seed_again,
+         no_fixture)
+{
+    for (const bool session : {false, true}) {
+        SCOPED_TRACE(session ? "session lost" : "link lost");
         Bench b;
         ASSERT_NO_FATAL_FAILURE(b.start());
         ASSERT_NO_FATAL_FAILURE(seed_out(b, 0x01));
         ASSERT_GT(b.e->chans[0].key.until_us, b.now);
-        if (cause == 0) {
-            ecuio_engine_key_windows_end(b.e.get());
-        } else if (cause == 1) {
+        if (session) {
             ecuio_engine_session_step(b.e->chans[0],
                                       ECUIO_SESSION_STATE_ENTERING);
         } else {
-            b.now = b.e->chans[0].key.until_us;
+            ecuio_engine_key_windows_end(b.e.get());
         }
         ecuio_conversation_step(b.v.get(), b.e.get(), b.now);
         EXPECT_EQ(b.v->report.state, ecuio_conversation_state::talking);
@@ -182,6 +249,7 @@ CASE_ROW(unlock_seed,
                   std::vector<Bytes>{unlock_end(0x01, ECUIO_GUEST_ENDED)});
         b.passes(6);
         EXPECT_EQ(heard(b, key_request(0x01)), 0u);
+        EXPECT_EQ(heard(b, Bytes{0x27, 0x01}), 1u) << "never asked again";
         EXPECT_EQ(b.lvl(0x01).failed, 0u);
         EXPECT_EQ(b.lvl(0x01).wait_until_us, 0);
         EXPECT_EQ(b.v->report.state, ecuio_conversation_state::talking);
@@ -272,6 +340,8 @@ CASE_ROW(seed_waiting2, a_seed_waiting_when_the_session_is_lost_never_goes, b)
     ASSERT_TRUE(ecuio_conversation_unlock(b.v.get(), 0x01));
     ecuio_conversation_step(b.v.get(), b.e.get(), b.now);
     ASSERT_EQ(b.v->report.unlock, conv_unlock::seed_offered);
+    EXPECT_EQ(b.e->chans[0].talk.reply_len, 2u + b.lvl(0x01).seed_bytes)
+        << "the hold judges its reply by the declared seed";
     b.now += ECUIO_ENGINE_S3_LATE_US;
     b.passes(10);
     EXPECT_EQ(b.v->report.unlock, conv_unlock::ended);

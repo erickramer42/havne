@@ -347,7 +347,7 @@ inline void log_late(ecuio_session_t* s)
     if (char* line = log_slot(s)) {
         std::snprintf(line, sizeof s->run_lines.text[0],
                       "run unlock  the key's window ran out before it went "
-                      "(nothing reached the module): the seed is asked "
+                      "(nothing reached the module): the seed was asked "
                       "again once");
     }
 }
@@ -360,6 +360,9 @@ inline void word_end(ecuio_session_t* s, ecuio_bound_channel& b, session_run& o,
     const bool delayed = ecuio_conversation_seed_retried(r) &&
                          r.nrc == ecuio_security::kNrcDelayNotExpired &&
                          !o.delay_waited;
+    if (r.late) {
+        log_late(s);
+    }
     if (u == ecuio_unlock_state::unlocked) {
         ++o.unlocks;
     }
@@ -382,13 +385,6 @@ inline void word_end(ecuio_session_t* s, ecuio_bound_channel& b, session_run& o,
         o.word_given = false;
         o.word_again = true;
         o.pause_until_us = seed_again_us(b, o, now_us);
-    } else if (u == ecuio_unlock_state::ended && r.late && !o.late_asked &&
-               retry_left(o, now_us)) {
-        o.late_asked = true;
-        o.word_given = false;
-        o.word_again = true;
-        o.pause_until_us = now_us + kBusyGapUs;
-        log_late(s);
     } else {
         let_settle(b);
         not_entered(o.r, run_end::unlock_refused, r.nrc);

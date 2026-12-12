@@ -284,6 +284,9 @@ jobs:
       - name: Refuse a doc that cites a test the tree lacks
         run: python3 -P scripts/docs_lint.py lint
 
+      - name: Refuse a doc link to a missing file or heading
+        run: python3 -P scripts/docs_only.py lint
+
   workflow-check:
     needs: scope
     if: ${{ needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only }}
