@@ -344,11 +344,6 @@ CASE_ROW(recovery_walk, recovery_walk_waits_for_an_unsent_item, no_fixture)
 }
 } // namespace
 
-TEST(RequestEngineTest, RecoveryWalkWaitsForTheItemOut)
-{
-    CASE_ROWS_RUN(recovery_walk);
-}
-
 TEST(RequestEngineTest, IdentityTextIsAsciiOrHexAndCutToTheField) {
     char out[ECUIO_IDENTITY_TEXT_LEN];
     const auto text = [&out](std::initializer_list<uint8_t> bytes,

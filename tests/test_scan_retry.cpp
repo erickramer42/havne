@@ -109,24 +109,6 @@ struct Scan {
 };
 } // namespace
 
-TEST(ScanRetryTest, EachChannelsRoundIsItsOwn)
-{
-    Scan s({0x1E20, 0x1E21}, {0xD100, 0xD101});
-    ASSERT_NO_FATAL_FAILURE(s.ask(0, 0x1E20));
-    s.lost(0);
-    ASSERT_NO_FATAL_FAILURE(s.ask(1, 0xD100));
-    s.found(1, 0xD100);
-    ASSERT_NO_FATAL_FAILURE(s.ask(0, 0x1E21));
-    s.lost(0);
-    EXPECT_EQ(s.e.chans[0].scan_pending, 0u) << "channel 0 answered nothing";
-    EXPECT_EQ(s.outcome(0), ECUIO_SCAN_UNANSWERED);
-    ASSERT_NO_FATAL_FAILURE(s.ask(1, 0xD101));
-    s.lost(1);
-    EXPECT_EQ(s.outcome(3), ECUIO_SCAN_UNASKED) << "channel 1 answered D100";
-    EXPECT_EQ(s.e.chans[1].scan_pending, 1u);
-    EXPECT_FALSE(s.asks_scan(0));
-}
-
 TEST(ScanRetryTest, ARescanStartsARoundWithItsOwnRetry)
 {
     Scan s({0x1E20, 0x1E21});

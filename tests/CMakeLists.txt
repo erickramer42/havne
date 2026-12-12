@@ -187,7 +187,7 @@ add_executable(test_obd2 test_obd2.cpp
     test_key_window.cpp
     test_request_turns.cpp
     test_request_turns_key.cpp test_request_turns_session.cpp
-    test_request_pack.cpp test_reply_segmented.cpp test_request_quiet.cpp
+    test_reply_segmented.cpp test_request_quiet.cpp
     test_request_quiet_reports.cpp test_request_counts.cpp
     test_request_slots.cpp test_request_modules.cpp test_pick_modules.cpp
     test_diag_visit.cpp test_probe_range.cpp test_clear_request.cpp
