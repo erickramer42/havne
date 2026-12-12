@@ -135,7 +135,7 @@ bool asked_again(ecuio_conversation* v, ecuio_request_engine* e, bool late)
         return false;
     }
     ecuio_conversation_report& r = v->report;
-    v->late_asked = true;
+    v->word_again = true;
     v->word = true;
     v->word_level = v->access.levels[v->access.in_flight].level;
     r.late = true;
@@ -310,8 +310,9 @@ void check_session(ecuio_conversation* v, ecuio_request_engine* e,
     if (running) {
         word_ended(v, e, counted ? conv_unlock::failed : conv_unlock::ended,
                    counted ? ECUIO_GUEST_REFUSED : ECUIO_GUEST_ENDED, 0);
-    } else if (v->late_asked && v->word) {
+    } else if (v->word_again) {
         v->word = false;
+        v->word_again = false;
         word_ended(v, e, conv_unlock::ended, ECUIO_GUEST_ENDED, 0);
     } else if (open) {
         v->report.unlock = conv_unlock::lost;
@@ -354,6 +355,8 @@ void take_word(ecuio_conversation* v, ecuio_request_engine* e, int64_t now_us)
         return; /* the module's own request first */
     }
     v->word = false;
+    v->late_asked = v->word_again;
+    v->word_again = false;
     const ecuio_security::asked a =
         ecuio_security::ask(v->access, v->word_level,
                             ecuio_engine_talk_bound(e, v->channel), now_us);
@@ -614,7 +617,6 @@ bool ecuio_conversation_unlock(ecuio_conversation* v, uint8_t level)
     }
     v->word = true;
     v->word_level = level;
-    v->late_asked = false;
     if (v->access.at != phase::idle) {
         return true; /* the report stays the running attempt's until the step */
     }
