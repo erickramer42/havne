@@ -138,6 +138,7 @@ struct ecuio_conversation_report {
     uint8_t level = 0;
     ecuio_unlock_state unlock = ecuio_unlock_state::none;
     uint8_t nrc = 0;          /* a refused seed's or key's code; 0 for none */
+    bool late = false;
     int64_t left_us = 0;      /* delayed: the delay left at the step */
     uint32_t words_ended = 0; /* each word's end: a settle to save */
     uint32_t requests = 0;    /* the module's requests the door took */

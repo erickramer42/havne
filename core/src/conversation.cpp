@@ -116,6 +116,7 @@ void word_ended(ecuio_conversation* v, ecuio_request_engine* e, conv_unlock u,
     r.level = v->access.levels[v->access.in_flight].level;
     r.unlock = u;
     r.nrc = nrc;
+    r.late = false;
     ++r.words_ended;
     v->buffer[0] = r.level;
     v->buffer[1] = result;
@@ -169,7 +170,9 @@ void offer_key(ecuio_conversation* v, ecuio_request_engine* e, uint32_t n,
         if (!ecuio_key_window_open(chan(e, v).key, now_us)) {
             /* closed by the session, the link or a late step: not the
              * module's doing (its own time never moves now_us) */
+            const bool late = chan(e, v).key.until_us != 0;
             word_ended(v, e, conv_unlock::ended, ECUIO_GUEST_ENDED, 0);
+            r.late = late;
             return;
         }
         r.unlock = conv_unlock::ended;
@@ -222,6 +225,7 @@ void settle_key(ecuio_conversation* v, ecuio_request_engine* e,
         return;
     case ecuio_security::key_answer::not_counted:
         word_ended(v, e, conv_unlock::ended, ECUIO_GUEST_ENDED, 0);
+        v->report.late = res.late;
         return;
     default: /* told already, as a lost session */
         return;

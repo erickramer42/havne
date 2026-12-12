@@ -195,6 +195,7 @@ struct session_run {
     bool resend = false;
     bool timing_logged = false;
     bool delay_waited = false;
+    bool late_asked = false;
     bool closing_out = false;
     bool closing_aside = false;
     bool closing_stopped = false;

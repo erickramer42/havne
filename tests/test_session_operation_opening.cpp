@@ -467,6 +467,63 @@ CASE_ROW(busy_answer, a_conversations_poll_due_at_the_start_never_goes, b)
         << "none while the run holds the module";
 }
 
+TEST(SessionOperationTest, AKeyPastItsWindowAsksItsSeedAgainOnce)
+{
+    const struct {
+        const char* what;
+        bool after_offer;
+        int stalls;
+        uint32_t end;
+        size_t keys;
+    } rows[] = {
+        {"stalled with the key offered", true, 1, ECUIO_OPERATION_END_SAVED, 1},
+        {"stalled before the key's offer", false, 1, ECUIO_OPERATION_END_SAVED,
+         1},
+        {"stalled twice", true, 2, ECUIO_OPERATION_END_UNLOCK_REFUSED, 0},
+    };
+    for (const auto& row : rows) {
+        TempStore file("session_operation_key_late.json");
+        Bench b;
+        ASSERT_NO_FATAL_FAILURE(
+            b.start(made(), ECUIO_ENGINE_PDU_MAX, file.path.c_str()));
+        int left = row.stalls;
+        const auto stall = [&left](Bench& x) {
+            const ecuio_key_window& w = x.e->chans[0].key;
+            if (left > 0 && w.until_us != 0) {
+                --left;
+                x.now = w.until_us + 10 * kMs;
+            }
+        };
+        const auto key_waits = [](const Bench& x) {
+            return ecuio_talk_key_waits(x.e->chans[0].talk);
+        };
+        b.after_answer = [&](Bench& x) {
+            if (!row.after_offer && !x.sent.empty() && x.sent.back() == kSeed) {
+                stall(x);
+            }
+        };
+        b.each_pass = [&](Bench& x) {
+            if (row.after_offer && key_waits(x)) {
+                stall(x);
+            }
+        };
+        ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
+        const ecuio_operation_state_t v = b.until_ended();
+        EXPECT_EQ(v.end, row.end) << row.what << ": " << v.words;
+        EXPECT_EQ(left, 0) << row.what;
+        EXPECT_EQ(count_of(b.sent, kSeed), 2u) << row.what;
+        size_t keys = 0;
+        for (const Bytes& q : b.sent) {
+            keys += q.size() > 2 && q[0] == 0x27 && q[1] == 0x02 ? 1u : 0u;
+        }
+        EXPECT_EQ(keys, row.keys) << row.what;
+        b.passes(4);
+        EXPECT_EQ(ecuio_bound_channel_of(b.s, 0)->box.posted.load(), 1u)
+            << row.what << ": the late key settles once, under one mark";
+        EXPECT_EQ(conversation_of(b.s).failed, 0u) << row.what;
+    }
+}
+
 TEST(SessionOperationTest, EachBusyAnswerHasItsOwnCeiling)
 {
     CASE_ROWS_RUN(busy_answer);

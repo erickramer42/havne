@@ -95,6 +95,7 @@ struct Bench {
     std::function<void(Bench&)> while_out;
     std::function<void(Bench&)> each_pass;
     std::function<void(const Bytes&)> on_functional;
+    std::function<void(Bench&)> after_answer;
     uint32_t words_at_end = 0;
     uint32_t ended_run = 0;
     int64_t ended_at = 0;
@@ -413,6 +414,9 @@ struct Bench {
                     (void)ecuio_engine_expire(e.get(), 0, now);
                 }
                 frame(a.frames[i]);
+            }
+            if (after_answer) {
+                after_answer(*this);
             }
             while (e->chans[0].outstanding != ECUIO_ENGINE_NONE) {
                 now = e->chans[0].deadline_us;
