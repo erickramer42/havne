@@ -1,4 +1,5 @@
 #include "plugin_kernel_support.h"
+#include "sim_kernel_image.h"
 #include "session_operation_support.h"
 
 #include <gtest/gtest.h>

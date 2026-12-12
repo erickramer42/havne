@@ -5,6 +5,17 @@
 #include <gtest/gtest.h>
 
 namespace {
+bool ecuio_sim_session_in(const ecuio_sim_session& s, uint8_t session)
+{
+    if (session == ECUIO_STEP_SESSION_PROGRAMMING) {
+        return s.programming;
+    }
+    if (session == ECUIO_STEP_SESSION_EXTENDED) {
+        return s.extended;
+    }
+    return session == 0x01 && !s.extended && !s.programming;
+}
+
 using sim_memory_test::Bytes;
 using sim_memory_test::data_of;
 using sim_memory_test::Node;

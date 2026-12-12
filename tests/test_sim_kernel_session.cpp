@@ -1,4 +1,5 @@
 #include "sim_memory_support.h"
+#include "sim_kernel_image.h"
 
 #include "../core/src/sim_session.h"
 #include "../core/src/sim_uri.h"

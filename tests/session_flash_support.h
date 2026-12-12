@@ -160,8 +160,7 @@ inline std::string hardware_line()
 
 inline ecuio_operation::journal_found journal_of(const Bench& b)
 {
-    std::string why;
-    return ecuio_operation::journal_find(b.folder.str(), 0x7E8, &why);
+    return ecuio_operation::journal_judge(b.folder.str(), 0x7E8).found;
 }
 
 inline std::string

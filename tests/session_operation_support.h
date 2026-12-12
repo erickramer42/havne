@@ -5,6 +5,7 @@
 #include "dump_file_support.h"
 #include "operation_plan_support.h"
 #include "plugin_kernel_support.h"
+#include "sim_kernel_image.h"
 #include "sim_memory_support.h"
 
 #include "../core/src/operation_session.h"
