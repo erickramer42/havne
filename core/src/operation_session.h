@@ -148,6 +148,7 @@ struct session_run {
     int64_t closing_left_us = 0;
     int64_t closing_due_us = 0;
     int64_t closing_restarted_us = 0;
+    int64_t functional_sent_us = 0;
     int64_t codes_from_us = 0;
     int64_t quiet_first_us = 0;
     int64_t quiet_next_us = 0;
@@ -210,6 +211,7 @@ struct session_run {
     bool closing_quiet_seen = false;
     bool closing_heard = false;
     bool closing_unseen = false;
+    bool closing_routine_ran = false;
     bool kept_out = false;
     bool got_read = false;
     uint8_t got_found = 0;

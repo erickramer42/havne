@@ -508,6 +508,22 @@ inline void ecuio_engine_write_refused(ecuio_request_engine* e)
     ecuio_engine_count(e->writes_refused);
 }
 
+inline void ecuio_engine_functional_heard(ecuio_request_engine* e, uint32_t c,
+                                          const uint8_t* data, uint16_t len,
+                                          int64_t now_us)
+{
+    const uint8_t sid = e->functional_sid;
+    if (sid == 0 || len == 0) {
+        return;
+    }
+    int64_t& pending = e->chans[c].functional_pending_us;
+    if (len >= 3 && data[0] == ECUIO_NEGATIVE_RESPONSE && data[1] == sid) {
+        pending = data[2] == ECUIO_NRC_RESPONSE_PENDING ? now_us : 0;
+    } else if (data[0] == static_cast<uint8_t>(sid + 0x40)) {
+        pending = 0;
+    }
+}
+
 /* The driver's call for a frame received on channel c:
  * ecuio_engine_take_frame, and the channel's ECU is answering and heard,
  * whatever the frame answered, which ends a quiet state. A closed
@@ -517,6 +533,7 @@ inline ecuio_reply ecuio_engine_on_frame(ecuio_request_engine* e, uint32_t c,
                                          const uint8_t* data, uint16_t len,
                                          int64_t now_us, uint8_t* out_nrc)
 {
+    ecuio_engine_functional_heard(e, c, data, len, now_us);
     if (!ecuio_engine_module_hears(e->chans[c])) {
         return ecuio_reply::none;
     }

@@ -92,6 +92,8 @@ struct Bench {
     Script script;
     std::function<bool(const Bytes&)> unsent;
     std::function<void(Bench&)> while_out;
+    std::function<void(Bench&)> each_pass;
+    std::function<void(const Bytes&)> on_functional;
     uint32_t words_at_end = 0;
     uint32_t ended_run = 0;
     int64_t ended_at = 0;
@@ -227,6 +229,9 @@ struct Bench {
                 s->operation && s->operation->closing_left_us != 0);
             ecuio_sim_session_functional(node.s, true, now, e->aside,
                                          e->aside_len);
+            if (on_functional) {
+                on_functional(functional.back().second);
+            }
             const bool burst =
                 e->aside_len == 2 && e->aside[0] == 0x10 && e->aside[1] == 0x82;
             const bool free =
@@ -374,6 +379,9 @@ struct Bench {
 
     void pass()
     {
+        if (each_pass) {
+            each_pass(*this);
+        }
         serve_battery();
         if (!beside.empty()) {
             (void)ecuio_take_modules(s, e.get(), seen, now);

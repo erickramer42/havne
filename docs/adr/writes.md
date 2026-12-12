@@ -179,17 +179,17 @@ the simulated ECU, whose seeds, keys, bootloader and flash are fictional, before
   (never `FF00` or `FF01`), `04` and `14 FF FF FF` (one frame, 4 bytes, at most
   `ECUIO_PLUGIN_MAX_CLOSING_STEPS`), never to a part-written module; answers are logged, never judged. A clear
   needs `ECUIO_OPERATION_MAY_CLEAR`. The routine goes before the leave, the clears after it.
-- **The closing.** A programming plan leaves by `"default"` (`10 01`) or `"reset"` (`11 01`; a flash always). Each
+- **The closing.** A programming plan leaves by `"default"` (`10 01`), `"reset"` (`11 01`; a flash always) or `"routine"` (`10 01` after the closing routine; a routine answered restarts the module, waited for as a reset's). Each
   step waits for the module's answer; a time is only a give-up ceiling. After a reset, a leave left unanswered, or a
   `10 82` burst sent before the module's session was entered (a run canceled then sends no leave), the run's
   module is asked `10 01` again at each unanswered one until it answers or 30 s pass. At that answer, never while
   the run's module is silent and none while a module is part-written, a functional suppressed `10 81` goes first, then the modules a functional `10 82` held get one physical `10 01` each, a canceled run's too; one that holds no filter, is not opened within the 2 s visit, or never answered its codes read before the run is not asked, the `10 81` being its return (Known Issue #51).
-  A module silent past the ceiling stops the closing: nothing is read or cleared and the end words say to turn the ignition off and on. `"leave": "routine"`, a closing step's `"modules"`,
+  A module silent past the ceiling stops the closing: nothing is read or cleared and the end words say to turn the ignition off and on. A closing step's `"modules"`,
   `ECUIO_OPERATION_CHECK_NOT_RESTARTED`, `ECUIO_CONFIRM_CLEAR_MODULES`, `ECUIO_CONSENT_LINE_CLEAR_MODULES` and
-  `ECUIO_OPERATION_CLOSING_MODULES` are unused since v0.9.1; a plan that states `"leave": "routine"`, a `"modules"`, `closing_settle_ms` or
-  `closing_hold_ms` still loads (the default leave, the values ignored) with `ECUIO_OPERATION_CLOSING_IGNORED` in the
+  `ECUIO_OPERATION_CLOSING_MODULES` are unused since v0.9.1; a plan that states a `"modules"`, `closing_settle_ms` or
+  `closing_hold_ms` still loads (the values ignored) with `ECUIO_OPERATION_CLOSING_IGNORED` in the
   operation's `flags`, which `havne-cli plugins check` shows as a `warning`; `ecuio_plugin_operation_timing_t` (48 bytes) keeps
-  `reserved[5]` at 28, whose first two words held `closing_settle_ms` and `closing_hold_ms`, read and ignored. `ecuio_plugin_operation_closing_t` is 40 bytes.
+  `reserved[5]` at 28, whose first two words held `closing_settle_ms` and `closing_hold_ms`, read and ignored. `ecuio_plugin_operation_closing_t` is 40 bytes. **Note (2026-12-11, dump 6's close):** the close copies the reference tool's read close, adding no stop: `"leave": "routine"` is a leave again (`10 01` after the closing routine), and a routine that answered `71` restarts the module, so the close asks `10 01` until it goes silent and answers again (30 s give-up, as after a reset); a refused routine means no restart. The functional `3E 80` stops at the last block's (`36`) answer: the reference tool sends none through the `37`'s pending answers or before its routine. After a functional closing request, a module gets nothing until P2 has passed and, if it answered pending (`78`), until its final answer or its P2* ends (the run's module's from its `50 02`, ISO's 5 s for a module beside), and a later functional request waits so for every module: in dump 5 the engine module's ~3 s silence after `04` was that pending answer, not a restart, and every request sent it meanwhile went unanswered.
 - **Dump identity (2026-12-06).** A dump reads the identification DIDs once, before its reads, and never again
   after: a module swapped mid-dump is not a case the run guards, and the per-block counter and length checks and the
   file's SHA-256 stand. `ECUIO_OPERATION_END_IDENTITY_CHANGED` stays defined and is unused since v0.9.1; the simulator's `ident:<n>` fault is gone.

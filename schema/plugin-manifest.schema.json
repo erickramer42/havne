@@ -430,7 +430,7 @@
         },
         "leave": {
           "title": "Leave",
-          "description": "How a programming plan's run leaves its session: \"default\" (10 01, when left out) or \"reset\" (11 01, after which the closing waits for the module's answer) or \"routine\" (unused since v0.9.1: read as \"default\", the closing routine still runs before the leave). An extended plan takes none: its session stays after the run.",
+          "description": "How a programming plan's run leaves its session: \"default\" (10 01, when left out) or \"reset\" (11 01, after which the closing waits for the module's answer) or \"routine\" (10 01 after the closing routine; when the routine answered, the closing waits for the module's restart: an unanswered 10 01, then an answer). An extended plan takes none: its session stays after the run.",
           "enum": ["default", "reset", "routine"]
         },
         "entry_wait_ms": {

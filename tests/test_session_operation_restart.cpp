@@ -82,8 +82,10 @@ TEST(SessionOperationTest, TheLeaveFollowsTheClosingRoutineAtOnce)
         const char* leave;
         Bytes sent;
     };
-    const Row rows[] = {
-        {nullptr, kWake}, {"default", kWake}, {"reset", kReset}};
+    const Row rows[] = {{nullptr, kWake},
+                        {"default", kWake},
+                        {"reset", kReset},
+                        {"routine", kWake}};
     for (const Row& row : rows) {
         SCOPED_TRACE(row.leave == nullptr ? "(none)" : row.leave);
         Bench b;
@@ -125,6 +127,48 @@ TEST(SessionOperationTest, AResetModuleIsWaitedForByItsAnswer)
     EXPECT_GE(b.sent_at[read], r.back_us) << "its codes once it answered";
     EXPECT_GE(first_after(b.beside[0], kRead, r.answered_us), r.back_us)
         << "the modules beside after it too";
+}
+
+TEST(SessionOperationTest, ARoutineLeaveWaitsForTheRestartItsRoutineBegan)
+{
+    struct Row {
+        const char* name;
+        uint16_t routine;
+        bool restarts;
+    };
+    const Row rows[] = {{"answered", 0x0200, true}, {"refused", 0, false}};
+    for (const Row& row : rows) {
+        SCOPED_TRACE(row.name);
+        Bench b;
+        b.node.s.kernel.on = true;
+        ecuio_sim_restart& r = b.node.s.boot.restart;
+        r.on = true;
+        r.routine = row.routine;
+        r.up_us = 300 * kMs;
+        ASSERT_NO_FATAL_FAILURE(b.start(made_of(0, "routine")));
+        ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
+        const ecuio_operation_state_t v = b.until_ended(20000);
+        EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
+        EXPECT_EQ(r.restarts, row.restarts ? 1u : 0u);
+        const size_t routine = at_of(b, kRoutine);
+        const auto read = static_cast<size_t>(
+            std::find(b.sent.begin() + static_cast<std::ptrdiff_t>(routine),
+                      b.sent.end(), kRead) -
+            b.sent.begin());
+        ASSERT_LT(read, b.sent.size());
+        const auto polls = static_cast<size_t>(std::count(
+            b.sent.begin() + static_cast<std::ptrdiff_t>(routine),
+            b.sent.begin() + static_cast<std::ptrdiff_t>(read), kWake));
+        if (!row.restarts) {
+            EXPECT_EQ(polls, 1u) << "the leave's answer is its return";
+            continue;
+        }
+        EXPECT_GT(polls, 2u) << "asked through its answers and its silence";
+        EXPECT_GE(b.sent_at[read], r.back_us) << "its codes once it is back";
+        ecuio_request close{};
+        EXPECT_TRUE(ecuio_engine_session_leave(b.e.get(), 0, &close))
+            << "the close's own 10 01 still goes after a restart";
+    }
 }
 
 TEST(SessionOperationTest, TheModulesBesideLeaveTheBurstsSessionAtTheRestart)

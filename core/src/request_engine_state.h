@@ -416,6 +416,7 @@ struct ecuio_engine_channel {
      * entered again by the engine */
     bool handed = false;
     uint8_t handed_prior = ECUIO_SESSION_STATE_NOT_ASKED;
+    int64_t functional_pending_us = 0;
     uint16_t session_entries = 0; /* each 50 03 */
     uint16_t session_lost = 0;    /* each re-entry */
     uint32_t refused_losses = 0;  /* 7E or 7F re-entries in this window */
@@ -533,6 +534,7 @@ struct ecuio_request_engine {
     uint32_t aside_tx = 0;
     bool aside_due = false;
     bool aside_failed = false;
+    uint8_t functional_sid = 0;
     /* The set derives more requests than a rotation holds: a row takes
      * its pool row when a focus first keeps it, and with no focus every
      * row is parked (ecuio_engine_pick_only) */

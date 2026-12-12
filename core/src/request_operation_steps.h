@@ -205,11 +205,6 @@ inline bool word_owed(ecuio_session_t* s, session_run& o)
     return b->conversation.report.words_ended != b->ends_seen;
 }
 
-inline int64_t answer_wait_us(const session_run& o)
-{
-    return o.pending_us != 0 ? o.pending_us : ECUIO_ENGINE_PENDING_WAIT_US;
-}
-
 constexpr int64_t kSilenceMostUs = ECUIO_ENGINE_S3_US / 2;
 
 inline int64_t silence_wait_us(const session_run& o)
@@ -303,11 +298,11 @@ inline bool own_leave(session_run& o, ecuio_request_engine* e, int64_t now_us)
     }
     if (o.own == own_step::leaving) {
         e->chans[o.channel].run_left =
-            o.own_end.end == ecuio_talk_end::answered;
+            o.own_end.end == ecuio_talk_end::answered && !routine_restarts(o);
         ecuio_engine_session_returned(e, o.channel);
         o.own = own_step::left;
-        o.closing_need_quiet =
-            reset && o.own_end.end == ecuio_talk_end::answered;
+        o.closing_need_quiet = (reset || routine_restarts(o)) &&
+                               o.own_end.end == ecuio_talk_end::answered;
         o.closing_restarting =
             o.closing_need_quiet || o.own_end.end == ecuio_talk_end::unanswered;
     }
@@ -865,8 +860,8 @@ inline void functional_step(const ecuio_session_t* s, session_run& o,
         o.kept_out = false;
         o.burst_sent = o.burst_sent || e->aside[0] == ECUIO_SESSION_CONTROL;
     }
-    const bool over = o.r.at == run_stage::done || o.own == own_step::leaving ||
-                      o.own == own_step::left;
+    const bool over = o.r.at == run_stage::done || last_upload_exit(o.r) ||
+                      o.own == own_step::leaving || o.own == own_step::left;
     if (o.quiet_out && (over || o.r.canceled)) {
         o.quiet_out = false;
         o.quiet_next_us = 0;
