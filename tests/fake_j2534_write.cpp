@@ -12,9 +12,14 @@ long __stdcall PassThruWriteMsgs(unsigned long ChannelID,
     }
 
     {
+        const unsigned long nth = ++fake_j2534::g_writes_since_connect;
         char wb[32] = {};
-        if (fake_j2534::read_knob("ECUIO_FAKE_WRITE_STATUS",
-                                  wb, sizeof(wb))) {
+        char from[32] = {};
+        const bool due = !fake_j2534::read_knob("ECUIO_FAKE_WRITE_STATUS_FROM",
+                                                from, sizeof(from)) ||
+                         nth >= strtoul(from, nullptr, 0);
+        if (due &&
+            fake_j2534::read_knob("ECUIO_FAKE_WRITE_STATUS", wb, sizeof(wb))) {
             const long code = strtol(wb, nullptr, 0);
             if (code != 0) {
                 return code;

@@ -44,6 +44,8 @@ constexpr char kBatteryWords[] =
 const char* conversation_word(uint32_t state)
 {
     switch (state) {
+    case ECUIO_CONVERSATION_NONE:
+        return "no plugin code runs on this link (a simulated one runs none)";
     case ECUIO_CONVERSATION_DECLINED:
         return "its begin declined";
     case ECUIO_CONVERSATION_FAULTED:
@@ -435,7 +437,8 @@ bool await_talking(Output& out, ecuio_session_t* session, uint32_t channel)
     while (!g_interrupted.load()) {
         r = ecuio_channel_conversation_t{};
         ecuio_session_get_channel_conversation(session, channel, &r);
-        const bool over = r.state == ECUIO_CONVERSATION_DECLINED ||
+        const bool over = r.state == ECUIO_CONVERSATION_NONE ||
+                          r.state == ECUIO_CONVERSATION_DECLINED ||
                           r.state == ECUIO_CONVERSATION_FAULTED ||
                           r.state == ECUIO_CONVERSATION_ENDED;
         if (r.state == ECUIO_CONVERSATION_TALKING || over ||

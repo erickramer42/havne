@@ -221,7 +221,7 @@ CASE_ROW(programming_entry, a_programming_plan_unlocks_in_its_own_session, b)
 }
 
 CASE_ROW(programming_entry,
-         an_extended_conversation_goes_back_to_its_session_after, b)
+         an_extended_conversation_stays_where_the_leave_put_it, b)
 {
     ASSERT_NO_FATAL_FAILURE(b.start(made({}, programming_plan())));
     ASSERT_TRUE(b.node.s.extended);
@@ -229,17 +229,24 @@ CASE_ROW(programming_entry,
     const ecuio_operation_state_t v = b.until_ended();
     ASSERT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
     b.passes(8);
-    size_t left = 0;
-    for (size_t i = 0; i < b.sent.size(); ++i) {
-        left = b.sent[i] == Bytes{0x10, 0x01} ? i : left;
-    }
-    ASSERT_GT(left, 0u);
-    bool entered = false;
-    for (size_t i = left; i < b.sent.size(); ++i) {
-        entered = entered || b.sent[i] == Bytes{0x10, 0x03};
-    }
-    EXPECT_TRUE(entered) << "the module's own session is entered again";
+    ASSERT_EQ(last_session(b.sent), (Bytes{0x10, 0x01}));
+    EXPECT_FALSE(b.node.s.extended) << "no 10 03 the plan doesn't hold";
+    ecuio_request close{};
+    EXPECT_FALSE(ecuio_engine_session_leave(b.e.get(), 0, &close))
+        << "the close sends no second 10 01";
+
+    b.script = [&b](const Bytes& q, size_t, Answer* a) {
+        if (q == engine_talk_test::kRow && !b.node.s.extended) {
+            a->frames = {nrc(0x22, 0x31)};
+            return true;
+        }
+        return false;
+    };
+    b.passes(8);
+    EXPECT_EQ(last_session(b.sent), (Bytes{0x10, 0x03}))
+        << "a row refused outside the session enters it";
     EXPECT_TRUE(b.node.s.extended);
+    EXPECT_TRUE(ecuio_engine_session_leave(b.e.get(), 0, &close));
 }
 
 TEST(SessionOperationTest, AProgrammingEntryRefusedOrUnansweredEndsAndLeaves)

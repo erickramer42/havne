@@ -36,7 +36,17 @@ struct ecuio_probe {
     uint32_t answered_count = 0;
     uint32_t requests = 0;
     int64_t took_us = 0;
+    bool heard_any_reply = false;
+    bool adapter_refused_a_write = false;
 };
+
+// trap: the VX queues three frames nothing acknowledges, then refuses one
+constexpr uint32_t ECUIO_PROBE_SILENT_WRITES = 4;
+
+inline bool ecuio_probe_bus_silent(const ecuio_probe& p)
+{
+    return !p.heard_any_reply && p.adapter_refused_a_write;
+}
 
 /* Whether an attach probes (internal.h's ecuio_set_start_probe, a test's
  * switch); off, a session is attached as one the probe heard no answer on */
@@ -169,7 +179,10 @@ inline void ecuio_probe_describe(const ecuio_probe& p, char* out, size_t cap)
                       static_cast<unsigned>(p.requests),
                       static_cast<long long>(p.took_us / 1000));
     if (p.answered_count == 0) {
-        ecuio_append_text(out, cap, at, "no answer");
+        ecuio_append_text(out, cap, at,
+                          p.adapter_refused_a_write
+                              ? "no answer, a write refused"
+                              : "no answer");
         return;
     }
     ecuio_append_text(out, cap, at, "answered by");

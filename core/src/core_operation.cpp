@@ -402,7 +402,7 @@ void arm(ecuio_session_t* s, session_run& o, const plan& p,
     o.codes_first = static_cast<uint8_t>(channel);
     o.codes_checks = 0;
     o.codes_from_us = 0;
-    o.codes_own_silent = false;
+    o.codes_own_silent = o.codes_again = false;
     for (ecuio_operation::module_codes& m : o.cmods) {
         m = ecuio_operation::module_codes{};
     }

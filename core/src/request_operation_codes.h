@@ -182,6 +182,17 @@ inline bool codes_known(session_run& o, uint32_t rx, uint32_t code,
     return true;
 }
 
+inline bool codes_set_again(const session_run& o, uint32_t rx)
+{
+    for (uint32_t i = 0; i < o.codes_n; ++i) {
+        const ecuio_operation_code_t& c = o.codes_list[i];
+        if (c.rx == rx && (c.flags & ECUIO_OPERATION_CODE_SET_AGAIN) != 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
 inline void codes_judge(const ecuio_session_t* s, session_run& o, uint32_t m)
 {
     module_codes& d = o.cmods[m];
@@ -210,7 +221,7 @@ inline void codes_judge(const ecuio_session_t* s, session_run& o, uint32_t m)
         (void)codes_add(s, o, m, 0, ECUIO_OPERATION_CODE_NOT_JUDGED);
     }
     const bool clear = o.clear_caused && judged && o.got_found <= kCodesKept &&
-                       (any || !o.codes_again);
+                       (!o.codes_again || (any && !codes_set_again(o, rx)));
     for (uint32_t i = 0; clear && any && i < kept; ++i) {
         if (codes_entry(o, rx, o.got_codes[i]) == nullptr) {
             (void)codes_add(s, o, m, o.got_codes[i],

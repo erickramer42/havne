@@ -1,0 +1,7 @@
+### Added
+- Home lists the flashes that didn't finish as soon as the app starts, with no car connected: the car's name, when it started, the plugin, the module and how far it got, and a Recover button for each.
+- A recovery asks you to tick a power checklist first (a 10 to 12 A battery charger, accessories off, key ON with the engine off, the cable seated) and says not to unplug anything or pull a fuse until it ends.
+- When a car's VIN can't be read, a recovery lists the unfinished flashes and asks "Is this the car connected now?": nothing is preselected, and it says that a wrong pick makes the recovery fail because the module's boot ids are checked.
+- A module whose bootloader doesn't answer gets a guided retry (key off, press Recover, key on) and, if it still stays silent, an export of a bench flash package (the journal and its backup image) for a bench tool.
+### Changed
+- A recovery that ends because the module doesn't match the journal says so in words, and that nothing was erased or written.

@@ -286,6 +286,32 @@ TEST(SessionOperationTest, TheRunClearsTheCodesItCausedAndNamesTheRest)
     CASE_ROWS_RUN(caused_codes);
 }
 
+TEST(SessionOperationTest, ARunArmedAgainReadsAndClearsAsItsFirst)
+{
+    Bench b;
+    b.node.s.kernel.on = true;
+    b.beside.resize(1);
+    Beside& m = b.beside[0];
+    m.answer = [&](const Bytes& q, Answer* a) {
+        if (q != kRead) {
+            return false;
+        }
+        a->frames = {Bytes{0x59, 2, 0xFF, 0xC4, 2, 0, 9}};
+        return true;
+    };
+    ASSERT_NO_FATAL_FAILURE(b.start(made_of(1, false, "")));
+    for (int run = 0; run < 2; ++run) {
+        SCOPED_TRACE(run);
+        const size_t from = m.heard.size();
+        ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
+        const ecuio_operation_state_t v = b.until_ended(20000);
+        EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
+        std::string heard = heard_of(m).substr(from);
+        heard.erase(std::remove(heard.begin(), heard.end(), 'W'), heard.end());
+        EXPECT_EQ(heard, "RRCRR");
+    }
+}
+
 TEST(SessionOperationTest, EarlierCodesGoWithTheirOwnModulesClear)
 {
     using namespace ecuio_operation;
@@ -347,8 +373,10 @@ TEST(SessionOperationTest, EveryJudgedModuleIsClearedUnderConsent)
         uint8_t found;
         bool clear;
         uint8_t recorded;
+        bool cleared_before = false;
     };
     const Row rows[] = {
+        {true, true, true, false, 2, false, 2, true},
         {true, false, false, false, 2, true, 0},
         {true, false, true, false, 2, true, 2},
         {false, false, false, false, 2, false, 0},
@@ -367,6 +395,12 @@ TEST(SessionOperationTest, EveryJudgedModuleIsClearedUnderConsent)
         for (uint8_t i = 0; i < kCodesKept; ++i) {
             o->got_codes[i] = 0xC12100u + i;
             o->got_status[i] = 9;
+        }
+        if (row.cleared_before) {
+            ecuio_operation_code_t& c = o->codes_list[o->codes_n++];
+            c.rx = 0x608;
+            c.dtc = o->got_codes[1];
+            c.outcome = ECUIO_OPERATION_CODE_CLEARED;
         }
         module_codes& d = o->cmods[0];
         d.before_read = true;

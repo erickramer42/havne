@@ -95,6 +95,30 @@ TEST_F(J2534ProbeTest, ASilentProbeLeavesTheEngineModuleInRange)
     KnobGuard absent("ECUIO_FAKE_ABSENT_ECU", "7E8");
     ASSERT_NO_FATAL_FAILURE(create("?identify=0&diagnose=0"));
     EXPECT_NE(reasons(0) & ECUIO_MODULE_REASON_RANGE, 0u);
+    unsigned long writes = 0;
+    get_write_count(&writes);
+    EXPECT_EQ(writes, 4u)
+        << "a silent probe asks again, each after its wait, to its bound";
+}
+
+TEST_F(J2534ProbeTest, ABusNothingAcknowledgesStopsTheConnectInWords)
+{
+    KnobGuard vx("ECUIO_FAKE_VX", "1");
+    KnobGuard no_ack("ECUIO_FAKE_NO_ACK", "1");
+    char uri[512];
+    snprintf(uri, sizeof uri, "j2534://%s?identify=0&diagnose=0",
+             FAKE_J2534_DLL_PATH);
+    EXPECT_EQ(ecuio_session_create(uri, &session), ECUIO_ERR_REQUEST_FAILED);
+    EXPECT_EQ(session, nullptr);
+    EXPECT_NE(std::string(ecuio_last_error_detail())
+                  .find("no module answers: is the key ON?"),
+              std::string::npos)
+        << ecuio_last_error_detail();
+    unsigned long writes = 0;
+    get_write_count(&writes);
+    EXPECT_EQ(writes, 3u) << "three taken unacknowledged, the fourth refused";
+    EXPECT_EQ(fake_control::disconnects(fake_page()), 1u);
+    EXPECT_EQ(fake_control::closes(fake_page()), 1u);
 }
 
 #endif

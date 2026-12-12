@@ -297,6 +297,8 @@ inline bool own_leave(session_run& o, ecuio_request_engine* e, int64_t now_us)
         return false;
     }
     if (o.own == own_step::leaving) {
+        e->chans[o.channel].run_left =
+            o.own_end.end == ecuio_talk_end::answered && !routine_restarts(o);
         ecuio_engine_session_returned(e, o.channel);
         o.own = own_step::left;
         o.closing_need_quiet = (reset || routine_restarts(o)) &&

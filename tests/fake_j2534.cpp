@@ -77,6 +77,7 @@ long __stdcall PassThruConnect(unsigned long DeviceID,
         return STATUS_FAILED;
     }
     fake_j2534::g_unacked = 0;
+    fake_j2534::g_writes_since_connect = 0;
     *pChannelID = fake_j2534::g_channel_id;
     return STATUS_NOERROR;
 }
