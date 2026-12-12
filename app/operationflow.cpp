@@ -17,6 +17,7 @@
 #include <QTimer>
 
 #include <cstring>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -254,7 +255,7 @@ void OperationFlow::readPlans()
 
 void OperationFlow::readHeld()
 {
-    m_held.clear();
+    QVariantList held;
     for (uint32_t c = 0; m_session != nullptr && c < m_channels; ++c) {
         ecuio_module_recovery_t r{};
         r.struct_size = sizeof r;
@@ -265,7 +266,7 @@ void OperationFlow::readHeld()
         }
         ecuio_channel_decl_t d{};
         (void)ecuio_session_get_module(m_session, c, &d);
-        m_held.append(QVariantMap{
+        held.append(QVariantMap{
             {QStringLiteral("channel"), c},
             {QStringLiteral("ecu"), hexId(d.rx_id)},
             {QStringLiteral("state"), recoveryWord(r.state)},
@@ -279,7 +280,10 @@ void OperationFlow::readHeld()
                  r.words, static_cast<int>(strnlen(r.words, sizeof r.words)))},
         });
     }
-    emit heldChanged();
+    if (held != m_held) {
+        m_held = std::move(held);
+        emit heldChanged();
+    }
 }
 
 bool OperationFlow::writing() const
@@ -464,6 +468,7 @@ void OperationFlow::poll()
         return;
     }
     // NOLINTNEXTLINE(bugprone-suspicious-memory-comparison)
+    readHeld();
     if (std::memcmp(&s, &m_last, sizeof s) != 0) {
         m_last = s;
         m_warned |= shownChecks(s.checks);

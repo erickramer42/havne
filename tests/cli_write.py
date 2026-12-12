@@ -359,10 +359,12 @@ def clear_case(c):
     if code != 0 or cleared != ["cleared"]:
         return f"clear, no journal: exit {code} {out!r} {err!r}"
     code, out, err = run(c.cli, ["clear", uri, "--yes"], c.env(env_extra=home))
-    rows = rows_of(out)
-    outcomes = [r.get("outcome") for r in of_type(rows, "clear")]
-    if code == 0 or "cleared" in outcomes or not outcomes:
-        return f"clear, a held module: exit {code} {rows!r} {err!r}"
+    outcomes = [r.get("outcome") for r in of_type(rows_of(out), "clear")]
+    if code != 0 or outcomes != ["cleared"] \
+            or "0x7E8: a flash of this module didn't finish" not in err \
+            or "havne-cli recover" not in err:
+        return f"clear, an unfinished flash's notice: exit {code} {out!r} " \
+            f"{err!r}"
     return None
 
 

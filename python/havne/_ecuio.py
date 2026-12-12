@@ -385,6 +385,9 @@ ECUIO_INSPECTION_YEAR_NEEDED = 4
 ECUIO_J2534_DLL_PATH_LEN = 0x100
 ECUIO_J2534_MAX_VENDORS = 16
 ECUIO_J2534_VENDOR_NAME_LEN = 64
+ECUIO_JOURNAL_DONE = 2
+ECUIO_JOURNAL_READY = 3
+ECUIO_JOURNAL_UNFINISHED = 1
 ECUIO_MAX_CHANNELS = 32
 ECUIO_MERGE_BASE_MODULES = 2
 ECUIO_MERGE_BASE_OBD2 = 1
@@ -542,6 +545,7 @@ ECUIO_OPERATION_PHASE_VERIFYING = 11
 ECUIO_OPERATION_PHASE_WRITING = 10
 ECUIO_OPERATION_RAW_IMAGE = 16
 ECUIO_OPERATION_RECOVER = 8
+ECUIO_OPERATION_RECOVER_CANDIDATE = 0x100
 ECUIO_PART_PLUGIN = 1
 ECUIO_PLUGIN_BUDGET_MAX = 0xf4240
 ECUIO_PLUGIN_CLOSING_REQUEST_MAX = 4
@@ -1058,6 +1062,9 @@ class ecuio_j2534_device_t(Structure):
 class ecuio_j2534_handle_t(Structure):
     pass
 
+class ecuio_journal_entry_t(Structure):
+    pass
+
 class ecuio_merge_options_t(Structure):
     pass
 
@@ -1194,6 +1201,9 @@ class ecuio_recording_stretch_t(Structure):
     pass
 
 class ecuio_recording_t(Structure):
+    pass
+
+class ecuio_recovery_candidate_t(Structure):
     pass
 
 class ecuio_replay_faults_t(Structure):
@@ -1820,6 +1830,26 @@ ecuio_j2534_device_t._fields_ = [
     ('supported_protocols', c_uint32),
     ('reserved', (c_uint32 * 8)),
 ]
+ecuio_journal_entry_t._fields_ = [
+    ('struct_size', c_uint32),
+    ('state', c_uint32),
+    ('flags', c_uint32),
+    ('rx', c_uint32),
+    ('utc', c_int64),
+    ('ended', c_int64),
+    ('attempts', c_uint32),
+    ('sectors', c_uint16),
+    ('sectors_written', c_uint16),
+    ('fingerprint', (c_uint8 * 32)),
+    ('vin', (c_char * 20)),
+    ('operation', (c_char * 32)),
+    ('name', (c_char * 96)),
+    ('image', (c_char * 96)),
+    ('part', (c_char * 64)),
+    ('hardware', (c_char * 64)),
+    ('ecu_name', (c_char * 64)),
+    ('reserved', (c_uint32 * 5)),
+]
 ecuio_merge_options_t._fields_ = [
     ('struct_size', c_uint32),
     ('flags', c_uint32),
@@ -1903,7 +1933,8 @@ ecuio_operation_request_t._fields_ = [
     ('struct_size', c_uint32),
     ('operation', c_uint32),
     ('flags', c_uint32),
-    ('reserved', (c_uint32 * 5)),
+    ('candidate', c_uint32),
+    ('reserved', (c_uint32 * 4)),
 ]
 ecuio_operation_state_t._fields_ = [
     ('struct_size', c_uint32),
@@ -2250,6 +2281,16 @@ ecuio_recording_stretch_t._fields_ = [
     ('flags', c_uint32),
     ('reserved0', c_uint32),
     ('reserved', (c_uint64 * 2)),
+]
+ecuio_recovery_candidate_t._fields_ = [
+    ('struct_size', c_uint32),
+    ('pins', c_uint32),
+    ('utc', c_int64),
+    ('vin', (c_char * 20)),
+    ('reserved', (c_uint32 * 3)),
+    ('recovery', ecuio_module_recovery_t),
+    ('fingerprint', (c_uint8 * 32)),
+    ('journal', (c_char * 96)),
 ]
 ecuio_replay_faults_t._fields_ = [
     ('frames', c_uint64),
@@ -2623,6 +2664,9 @@ FUNCTIONS = {
     'ecuio_j2534_discover_devices': (c_int, [POINTER(POINTER(ecuio_j2534_device_t)), POINTER(c_uint32)]),  # j2534.h
     'ecuio_j2534_free_devices': (None, [POINTER(ecuio_j2534_device_t)]),  # j2534.h
     'ecuio_j2534_open': (c_int, [POINTER(ecuio_j2534_device_t), POINTER(POINTER(ecuio_j2534_handle_t))]),  # j2534.h
+    'ecuio_journal_count': (c_int, [c_char_p, POINTER(c_uint32), POINTER(c_uint32)]),  # operation.h
+    'ecuio_journal_export': (c_int, [c_char_p, c_char_p, c_char_p]),  # operation.h
+    'ecuio_journal_get': (c_int, [c_char_p, c_uint32, POINTER(ecuio_journal_entry_t)]),  # operation.h
     'ecuio_last_error_detail': (c_char_p, []),  # core.h
     'ecuio_latest_model_year': (c_uint32, []),  # vin.h
     'ecuio_mock_signal_set': (POINTER(ecuio_signal_set_t), []),  # signals.h
@@ -2742,6 +2786,7 @@ FUNCTIONS = {
     'ecuio_session_get_module_recovery': (c_int, [POINTER(ecuio_session_t), c_uint32, POINTER(ecuio_module_recovery_t)]),  # operation.h
     'ecuio_session_get_operation': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_operation_state_t)]),  # operation.h
     'ecuio_session_get_operation_code': (c_int, [POINTER(ecuio_session_t), c_uint32, POINTER(ecuio_operation_code_t)]),  # operation.h
+    'ecuio_session_get_recovery_candidate': (c_int, [POINTER(ecuio_session_t), c_uint32, c_uint32, POINTER(ecuio_recovery_candidate_t)]),  # operation.h
     'ecuio_session_get_replay_faults': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_replay_faults_t)]),  # core.h
     'ecuio_session_get_timing': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_session_timing_t), POINTER(ecuio_request_timing_t), c_uint32, POINTER(c_uint32)]),  # profile.h
     'ecuio_session_get_unasked_signals': (c_int, [POINTER(ecuio_session_t), POINTER(c_uint16), c_uint32, POINTER(c_uint32)]),  # profile.h

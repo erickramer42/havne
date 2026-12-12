@@ -27,8 +27,8 @@ Rectangle {
             Layout.minimumWidth: 0
             wrapMode: Text.Wrap
             text: band.held.length > 1
-                  ? qsTr("%1 modules' software was left part-written: recover them before the vehicle is driven").arg(band.held.length)
-                  : qsTr("A module's software was left part-written: recover it before the vehicle is driven")
+                  ? qsTr("Flashes of %1 modules didn't finish: recover them?").arg(band.held.length)
+                  : qsTr("A flash of ECU %1 didn't finish: recover it?").arg(band.held[0]?.ecu ?? "")
             color: Theme.textOnDanger
             font.weight: Font.DemiBold
         }

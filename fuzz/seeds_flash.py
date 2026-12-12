@@ -106,4 +106,6 @@ def journal_seeds():
         "journal_other_module": journal(rx="7E9"),
         "journal_state_unknown": journal(state="erasing"),
         "journal_format_2": journal().replace(b'"havne_journal": 1', b'"havne_journal": 2'),
+        "journal_name_keyed": b"000007E8.0123456789abcdef.havnejournal",
+        "journal_name_bare": b"000007E8.havnejournal",
     }

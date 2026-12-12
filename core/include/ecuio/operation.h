@@ -67,6 +67,7 @@ extern "C" {
 #define ECUIO_OPERATION_MAY_CLEAR 0x40u
 /* The person confirmed clearing whole each module where the run set a code */
 #define ECUIO_OPERATION_MAY_CLEAR_CAUSED 0x80u
+#define ECUIO_OPERATION_RECOVER_CANDIDATE 0x100u
 
 /* A run's phase: closed, append-only */
 #define ECUIO_OPERATION_PHASE_NONE          0u /* no run was started */
@@ -173,7 +174,8 @@ typedef struct ecuio_operation_request {
     uint32_t operation;   /* its index among the session's plugin's
                              (ecuio_plugin_operation) */
     uint32_t flags;       /* ECUIO_OPERATION_* */
-    uint32_t reserved[5]; /* zero; ABI growth space */
+    uint32_t candidate;
+    uint32_t reserved[4];
 } ecuio_operation_request_t;
 
 typedef struct ecuio_operation_state {
@@ -249,8 +251,6 @@ static_assert(offsetof(ecuio_operation_state_t, sectors) == 332,
               "operation state sectors offset is ABI");
 #endif
 
-/* A module's recovery: closed, append-only. NEEDED and UNREADABLE hold
- * the module: nothing but a recovery names it. */
 #define ECUIO_RECOVERY_NONE       0u
 #define ECUIO_RECOVERY_NEEDED     1u
 #define ECUIO_RECOVERY_UNREADABLE 2u
@@ -289,8 +289,6 @@ static_assert(offsetof(ecuio_module_recovery_t, words) == 24,
               "module recovery words offset is ABI");
 #endif
 
-/* Before start: the folder whose unfinished flash journals hold their
- * modules from the start on */
 ecuio_status_t ecuio_session_journal_folder(ecuio_session_t* session,
                                             const char* folder_utf8);
 
@@ -299,6 +297,78 @@ ecuio_status_t ecuio_session_journal_folder(ecuio_session_t* session,
 ecuio_status_t ecuio_session_get_module_recovery(const ecuio_session_t* session,
                                                  uint32_t channel,
                                                  ecuio_module_recovery_t* out);
+
+typedef struct ecuio_recovery_candidate {
+    uint32_t struct_size;
+    uint32_t pins;
+    int64_t utc;
+    char vin[20];
+    uint32_t reserved[3];
+    ecuio_module_recovery_t recovery;
+    uint8_t fingerprint[32];
+    char journal[ECUIO_DUMP_NAME_MAX];
+} ecuio_recovery_candidate_t;
+
+#if defined(__cplusplus)
+static_assert(sizeof(ecuio_recovery_candidate_t) == 472,
+              "ecuio_recovery_candidate_t size is ABI");
+static_assert(offsetof(ecuio_recovery_candidate_t, vin) == 16,
+              "recovery candidate vin offset is ABI");
+static_assert(offsetof(ecuio_recovery_candidate_t, recovery) == 48,
+              "recovery candidate recovery offset is ABI");
+static_assert(offsetof(ecuio_recovery_candidate_t, journal) == 376,
+              "recovery candidate journal offset is ABI");
+#endif
+
+ecuio_status_t
+ecuio_session_get_recovery_candidate(const ecuio_session_t* session,
+                                     uint32_t channel, uint32_t index,
+                                     ecuio_recovery_candidate_t* out);
+
+#define ECUIO_JOURNAL_UNFINISHED 1u
+#define ECUIO_JOURNAL_DONE       2u
+#define ECUIO_JOURNAL_READY      3u
+
+typedef struct ecuio_journal_entry {
+    uint32_t struct_size;
+    uint32_t state;
+    uint32_t flags;
+    uint32_t rx;
+    int64_t utc;
+    int64_t ended;
+    uint32_t attempts;
+    uint16_t sectors;
+    uint16_t sectors_written;
+    uint8_t fingerprint[32];
+    char vin[20];
+    char operation[32];
+    char name[ECUIO_DUMP_NAME_MAX];
+    char image[ECUIO_DUMP_NAME_MAX];
+    char part[ECUIO_IDENTITY_TEXT_LEN];
+    char hardware[ECUIO_IDENTITY_TEXT_LEN];
+    char ecu_name[ECUIO_IDENTITY_TEXT_LEN];
+    uint32_t reserved[5];
+} ecuio_journal_entry_t;
+
+#if defined(__cplusplus)
+static_assert(sizeof(ecuio_journal_entry_t) == 528,
+              "ecuio_journal_entry_t size is ABI");
+static_assert(offsetof(ecuio_journal_entry_t, fingerprint) == 40,
+              "journal entry fingerprint offset is ABI");
+static_assert(offsetof(ecuio_journal_entry_t, name) == 124,
+              "journal entry name offset is ABI");
+static_assert(offsetof(ecuio_journal_entry_t, reserved) == 508,
+              "journal entry reserved offset is ABI");
+#endif
+
+ecuio_status_t ecuio_journal_count(const char* folder_utf8, uint32_t* count,
+                                   uint32_t* skipped);
+ecuio_status_t ecuio_journal_get(const char* folder_utf8, uint32_t index,
+                                 ecuio_journal_entry_t* out);
+
+ecuio_status_t ecuio_journal_export(const char* folder_utf8,
+                                    const char* name_utf8,
+                                    const char* dest_folder_utf8);
 
 /*
  * Starts the run of request->operation on a started session, the copy to

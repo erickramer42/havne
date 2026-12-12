@@ -15,6 +15,7 @@
 #include <fstream>
 #include <functional>
 #include <iterator>
+#include <mutex>
 #include <string>
 
 namespace session_flash {
@@ -88,10 +89,11 @@ inline ecuio_status_t start(Bench& b, const char* copy = nullptr,
                                               copy);
 }
 
-inline ecuio_status_t recover(Bench& b, const char* copy = nullptr)
+inline ecuio_status_t recover(Bench& b, const char* copy = nullptr,
+                              uint32_t flags = 0)
 {
     const ecuio_operation_request_t q =
-        request(kFlags | ECUIO_OPERATION_RECOVER);
+        request(kFlags | ECUIO_OPERATION_RECOVER | flags);
     return ecuio_session_operation_start_from(b.s, &q, b.folder.str().c_str(),
                                               copy);
 }
@@ -133,10 +135,12 @@ inline Flash identified_flash()
     return f;
 }
 
-inline std::string journal_file(const Bench& b)
+inline std::string journal_file(const Bench& b, const char* vin = "")
 {
-    std::ifstream in(ecuio_operation::journal_path(b.folder.str(), 0x7E8),
-                     std::ios::binary);
+    std::ifstream in(
+        ecuio_operation::journal_path(b.folder.str(), 0x7E8,
+                                      ecuio_operation::journal_key(vin)),
+        std::ios::binary);
     return std::string(std::istreambuf_iterator<char>(in), {});
 }
 
@@ -229,9 +233,11 @@ inline ecuio_sim_flash_faults silent()
     return f;
 }
 
-inline void put_journal(const Bench& b, const std::string& text)
+inline void put_journal(const Bench& b, const std::string& text,
+                        const std::string& vin = {})
 {
-    std::ofstream(ecuio_operation::journal_path(b.folder.str(), 0x7E8),
+    std::ofstream(ecuio_operation::journal_path(
+                      b.folder.str(), 0x7E8, ecuio_operation::journal_key(vin)),
                   std::ios::binary)
         << text;
 }
@@ -239,7 +245,73 @@ inline void put_journal(const Bench& b, const std::string& text)
 inline void put_journal(const Bench& b, const ecuio_operation::journal_head& h,
                         const ecuio_operation::journal_mark& m)
 {
-    put_journal(b, ecuio_operation::journal_text(h, m));
+    put_journal(b, ecuio_operation::journal_text(h, m), h.vin);
+}
+
+inline void identified(Bench& b, const char* vin,
+                       uint8_t outcome = ECUIO_IDENTITY_REFUSED,
+                       uint32_t channel = 0)
+{
+    const std::lock_guard<std::mutex> lock(b.s->support_mutex);
+    ASSERT_GT(b.s->support_count, 0u);
+    if (channel >= b.s->support_count) {
+        b.s->support.resize(channel + 1);
+        b.s->identity.resize(channel + 1);
+        b.s->diagnostics.resize(channel + 1);
+        b.s->support_count = channel + 1;
+    }
+    ecuio_channel_identity_t& id = b.s->identity[channel];
+    id = ecuio_channel_identity_t{};
+    id.flags = ECUIO_IDENTITY_COMPLETE;
+    id.items = 1;
+    ecuio_identity_item_t& it = id.list[0];
+    it.request[0] = 0x09;
+    it.request[1] = 0x02;
+    it.length = 2;
+    if (vin == nullptr) {
+        it.outcome = outcome;
+        it.nrc = outcome == ECUIO_IDENTITY_REFUSED ? 0x12 : 0;
+        return;
+    }
+    id.flags |= ECUIO_IDENTITY_VIN;
+    it.outcome = ECUIO_IDENTITY_ANSWERED;
+    std::snprintf(it.text, sizeof it.text, "%s", vin);
+    it.text_length = static_cast<uint8_t>(std::strlen(it.text));
+}
+
+inline ecuio_operation::journal_record
+record_after(const ecuio_sim_flash_faults& faults, const Flash& f = sim_flash(),
+             const char* vin = nullptr)
+{
+    Bench b;
+    arm(b, faults);
+    b.start(flash_made(f));
+    if (vin != nullptr) {
+        identified(b, vin);
+    }
+    EXPECT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = b.until_ended(20000);
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_RECOVERY_NEEDED) << v.words;
+    ecuio_operation::journal_record j;
+    std::string why;
+    EXPECT_EQ(ecuio_operation::journal_load(
+                  b.folder.str(), 0x7E8, &j, &why,
+                  ecuio_operation::journal_key(vin != nullptr ? vin : "")),
+              ecuio_operation::journal_found::unfinished)
+        << why;
+    return j;
+}
+
+inline void reconnect(Bench& b, const ecuio_operation::journal_record& j,
+                      uint32_t erased, ecuio_sim_flash_faults faults = {},
+                      const Flash& f = sim_flash(), const char* store = nullptr)
+{
+    b.journals = true;
+    put_journal(b, j.head, j.mark);
+    faults.boot = true;
+    faults.boot_erased = erased;
+    arm(b, faults);
+    b.start(flash_made(f), ECUIO_ENGINE_PDU_MAX, store);
 }
 
 inline uint32_t ident_of(const ecuio_operation_state_t& v)
