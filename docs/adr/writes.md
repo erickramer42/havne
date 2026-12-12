@@ -1,7 +1,7 @@
 # Write decisions
 
 What a plugin may send to a module, what core enforces before and during a write, and how an interrupted
-flash is recovered. The model that checks that recovery is in [flash-model.md](flash-model.md).
+flash is recovered. The flash, its journal and recovery are in [flash.md](flash.md).
 
 ## ADR-0066: The conversation tier and the write gates
 
@@ -150,16 +150,6 @@ the simulated ECU, whose seeds, keys, bootloader and flash are fictional, before
   record (plugin id and version, plan and image SHA-256). It adopts the plan's range, block length and routine ids
   and stubs the unlock. It proves sequencing, block counting, the covering-copy check, the floor, the journal and
   the log; it does not prove the real key, the ECU's acceptance, that bytes land, or the voltage floor.
-- **The flash sequence** (declarative plan): `10 02`, `27`, optional `2E`, erase `31` (`FF00` by default), `34`,
-  `36` blocks with a wrapping counter (usable data is the `34` reply's value minus 2), `37`, check `31` (`FF01`),
-  `11 01`. The erase precedes the download, so the whole transfer runs past the point of no return. Core owns the
-  counter, keep-alive and P2/P2* timing, and computes CRC-16, CRC-32 and running sums itself (a nonstandard
-  checksum is fed to the guest in bounded chunks). The plan declares the `dfi`; core sends the plaintext image as
-  given and never decrypts or produces a protected vendor format. A read-back compares byte for byte only for `dfi=00`; otherwise the `31` check is the verification.
-- **The restore check.** A flash writes every sector of its plan and reads no copy: `start_flash` looks in no folder.
-  Its confirm shows an optional own-restore line (`ECUIO_CONSENT_LINE_OWN_RESTORE`); `ECUIO_OPERATION_OWN_RESTORE`
-  journals the person's word that they hold a restore of the module, and with `ECUIO_OPERATION_RAW_IMAGE` names that
-  file by its path and SHA-256. A flash without it runs and journals no word. Havne keeps no stock-image database.
 - **Transport.** Writes run on J2534 only, so real writes are Windows-only; a write-qualified transport carries
   whole PDUs with standard ISO-TP timing and no silent retries, reads voltage or requires a stable-supply
   confirmation, and requires a declared recoverable failure path. A generic ELM327 is refused. A `vcan` write to
@@ -195,22 +185,6 @@ the simulated ECU, whose seeds, keys, bootloader and flash are fictional, before
   file's SHA-256 stand. `ECUIO_OPERATION_END_IDENTITY_CHANGED` stays defined and is unused since v0.9.1; the simulator's `ident:<n>` fault is gone.
 - **Caused codes.** Every dump and flash reads each module's codes (`19 02 AF`) before the run and, after the closing, again on each module read before; a new code is recorded in the run's code list (64 a run) for the report. Every module judged (read before and after, no read over 16 codes) gets
   one whole `14 FF FF FF` and one read back (none after a clear that never reached it), whether the run set a code there or not: a dump always, under its own consent, a write only with `ECUIO_OPERATION_MAY_CLEAR_CAUSED` (0x80; `ECUIO_OPERATION_MAY_CLEAR` is 0x40). The second read clears a module again only for a new caused code, never where a code it cleared is set again. A dump's low-voltage sag warning is `ECUIO_OPERATION_CHECK_VOLTS_SAG` (0x100).
-- **The journal** (format 1, in `backups/`) is a module's on one car: `<reply ID>.<key>.havnejournal`, the key 16 hex
-  digits of the VIN's SHA-256, or `<reply ID>.havnejournal` where the car's VIN wasn't read. It names the file being
-  flashed by what it is (plan images and raw files by SHA-256, a copy by name; a raw file's path stays in the journal
-  only). A recovery may resend the journal's own file over the sectors the journal names, the pinned copy or own file,
-  or any other flashable file over every sector. A raw file holds the plan's ranges exactly; a copy must verify, be this
-  module's and plugin's, and match the hardware ids; a file that cannot be held to ids is written with
-  `ECUIO_OPERATION_CHECK_IDENT_UNCHECKED`. One claim a journal (`.havnejournal.lock`) is taken before it is read.
-  `ECUIO_RECOVERY_FILE_AT_HAND` is set only as a session starts, from size and last write; a raw file is never looked up
-  then. In `havne-cli` only `flash`, `restore` and `recover` need the journal folder: they make it and are refused
-  without one. A clear, a dump, an unlock and every read name the settings folder's `backups` only where it already
-  exists, and otherwise go on, saying on standard error that no flash journal was checked (owner's decision,
-  2026-12-05).
-- **The first erase.** Once the adapter has taken an erase the module may have erased and still refused, so the
-  flash ends RECOVERY_NEEDED, the module is held, no leave is sent and the journal stays `writing`. An erase the
-  adapter never took ends with nothing written and the journal `ready`. `ecuio_session_operation_cancel_clean` is
-  refused `IN_USE` once the first floor-moving request was offered.
 - **Section 8, the simulated ECU.** One model (ADR-0046) serves every transport through `ecuio_sim_ask` on an unbound
   sim: behind the fake J2534 DLL on Windows, on `vcan` on Linux, in-process for the dry run. It models security access
   (two levels, lockout, a gated DID), a readable memory region (a second region only in `10 02`), a programming session,
@@ -229,25 +203,6 @@ make the gates advice, and on iOS collapses back to this). Containment, not prov
 signature would add a crypto dependency for display only. Refused: wasm3 (no metering), native sandboxes (not on iOS),
 tier 2 carrying the flash, a generic ELM327 for writes, a forced dump before a flash (the restore is recommended and
 recorded), and one ADR per gate.
-
-**Note (2026-12-05):** a flash and a restore write every sector of the plan; the delta path is cut, since no check could
-know a copy still equals the module after a dealer update, another tool or another device. Gone with it: `"flashed"` in
-the journal, section 4.5's software-id check (the hardware ids still judge a copy and a recovery), and `current_utf8` of
-`ecuio_session_operation_restore` (refused `ECUIO_ERR_NOT_IMPLEMENTED`). A flash takes no copy: `copy_utf8` of
-`ecuio_session_operation_start_from` names only the person's own restore file, any other name refused the same way. The
-restore check is an optional confirm line (`ECUIO_CONSENT_LINE_OWN_RESTORE`); `ECUIO_OPERATION_OWN_RESTORE` only
-journals that the person holds one. The run reads and journals the plan's hardware ids before the floor; a journal that
-pins a copy still recovers by it.
-
-**Note (2026-12-06):** recovery by a pinned copy is cut, since a flash takes no copy to pin. Core journals `"copy"`
-as null (a journal of before that names one still reads, the name unused), never sets `ECUIO_RECOVERY_COPY_PINNED`
-(kept in the header, append-only), and a copy named for a recovery goes over every sector of the plan.
-
-**Note (2026-12-06):** the journal's removal is `journal_writer::close(remove)`, which deletes the file only when
-`remove` is set and no unfinished journal of the module was found at the start. A flash or restore asks for it at
-its end only before its first erase was offered (canceled clean, or refused after the journal was written); a run
-past that point, a recovery and a clean write all keep the file, state `done` once the run ended written or
-recovered. The `flashed` second is cut, so a kept journal no longer owes that to it.
 
 **Note, 2026-12-06 (v0.9.1):** Sections 4, 5 and 7 are amended by the owner's rule of 2026-11-26 (a dump's only
 hard stop is diagnostic mode: engine off, ignition on; everything else warns) and the cuts of 2026-12-06. A dump
@@ -283,12 +238,6 @@ answered `7F 27 37` waits the module's delay once whatever `retry_ms` says. Duri
 `AT ST` 100 ms (longer lapses a key's window) but `FF` (1.02 s) for a `23`, then 1.5 times its slowest answer between
 100 ms and `FF`; a read's NO DATA asks again at once, a write's waits whole; a module slower than `FF` ends the run
 with nothing kept. To prove on a car (dump 4): answer times, the kernel's start and the restart's silence.
-
-**Note (2026-12-11):** the part-written hold is dropped: commercial tools never lock a person out over a file on the PC. A `writing` journal holds nothing; it records before the first `34` the VIN, the module's part and hardware numbers and name, the plan's ids and the images' SHA-256.
-A car finds its own journal by the VIN any module reads, else an unread VIN's, never another car's (car A's never refuses a flash on B). With no VIN and another car's
-journal, a recovery waits (`TOO_SOON`) while one may come, then refuses: a bricked engine ECU's journal is picked from `ecuio_session_get_recovery_candidate` with `ECUIO_OPERATION_RECOVER_CANDIDATE`,
-writes only the journal's image or own restore, and ends IDENTITY_UNMATCHED, nothing erased, unless the bootloader answers a pinned id (the plan's boot ids but software ones) and all alike; EcuTek and Cobb likewise pick by hand and write stock only.
-`ecuio_journal_count`/`_get` read a folder's journals with no session (Home names an unfinished flash with no car), skipping what doesn't read; `ecuio_journal_export` copies one with its image, by hash where it has one, for a bench flash. Both only read the folder.
 
 **Note (2026-12-11):** dump 4 returned every module beside it named within 0.55 s of the restart, yet two brake modules logged a park brake module lost, one still failing 33 s on: the burst also holds modules no channel names, which no physical `10 01` reaches. So the return starts with a functional suppressed `10 81` (option A, for every burst), and a module silent at its read before the run is no longer polled to the 30 s ceiling. To prove on a car (dump 5): `closing_capture.py check` passes; Known Issue #51 stays open until it does.
 

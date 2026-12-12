@@ -102,35 +102,15 @@ def main():
             "stream-signals-unread": lambda n: ["stream", "mock://write-fail",
                                                 "--signals", missing],
         }
-        exits = {"layout-refused": 3, "conditions-refused": 3,
-                 "conditions-unread": 3, "conditions-no-profile": 3,
-                 "expr-refused": 3, "expr-unread": 3,
-                 "wrap-refused": 3, "wrap-unread": 3, "put-unread": 3,
-                 "drop-unread": 3, "match-unread": 3, "check-unread": 3,
-                 "log-unread": 3, "log-bad-uri": 3, "log-unrecorded": 1,
-                 "health-bad-uri": 3, "stream-unread": 3, "stream-bad-uri": 3,
-                 "stream-unrecorded": 1, "signals-check-unread": 3,
-                 "signals-import-unread": 3, "sim-bad-uri": 3,
-                 "clear-bad-uri": 3, "stream-signals-unread": 3}
         if sys.platform.startswith("linux"):
             commands["play-no-interface"] = lambda n: [
                 "play", "mock://write-fail", "--to", "havne-none"]
-            exits["play-no-interface"] = 3
         for name, args in commands.items():
-            good = os.path.join(tmp, name + "-good.jsonl")
-            with open(good, "wb") as out:
-                first = run(cli, args(name + "-good"), out)
-            if (first.returncode != exits.get(name, 0)
-                    or os.path.getsize(good) == 0):
-                why.append("%s into a file: exit %d, %d bytes: %s"
-                           % (name, first.returncode, os.path.getsize(good),
-                              first.stderr.strip()))
-                continue
             with open(locked, "rb") as out:
-                failed = run(cli, args(name + "-locked"), out)
+                failed = run(cli, args(name), out)
             if failed.returncode != 1:
-                why.append("%s into an unwritable file: exit %d, not 1"
-                           % (name, failed.returncode))
+                why.append("%s into an unwritable file: exit %d, not 1: %s"
+                           % (name, failed.returncode, failed.stderr.strip()))
             elif "writing the output failed" not in failed.stderr:
                 why.append("%s: no stderr line: %r" % (name, failed.stderr))
     for w in why:

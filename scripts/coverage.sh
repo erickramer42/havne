@@ -130,7 +130,7 @@ if [ ! -f "$fakedll" ]; then
     exit 1
 fi
 export FAKE_J2534_DLL_PATH="$(cygpath -w "$PWD/$fakedll")"
-ctest_args=(--test-dir "$TREE" -C RelWithDebInfo --output-on-failure --no-tests=error)
+ctest_args=(--test-dir "$(cygpath -m "$PWD/$TREE")" -C RelWithDebInfo --output-on-failure --no-tests=error)
 [ -n "$regex" ] && ctest_args+=(-R "$regex")
 rm -rf "$LOGDIR/html" "$LOGDIR"/rc-* "$LOGDIR"/raw*.xml "$LOGDIR"/cover-*.log "$LOGDIR/cobertura.xml"
 # A program the tool starts runs under a debugger, which gives it Windows'
@@ -207,15 +207,32 @@ waived=$("${PYTHON:-python}" -I "$(dirname "$0")/flake_waivers.py" exclude | tr 
 ctest_args+=(-E "$skip")
 # --part: the gtest binaries alone, or the k-th of n interleaved slices of ctest's
 # other cases (ctest -I k,,n), so a runner each can share the work
+k=1 n=1
 case "$part" in
     all) ;;
     gtest) ctest_skip=1 ;;
-    [1-9]*/[1-9]*) ctest_args+=(-I "${part%/*},,${part#*/}") ;;
+    [1-9]*/[1-9]*) k=${part%/*} n=${part#*/} ;;
 esac
+# trap: one tool serves all its processes from one debugger thread (a start costs about 1 s), so cases side by side under it wait on each other
+shares=${COVERAGE_JOBS:-${CTEST_PARALLEL_LEVEL:-3}}
+[ -z "$regex" ] || shares=1
+cover_share() {
+    local j=$1
+    echo 1 > "$LOGDIR/rc-ctest-$j"
+    mkdir -p "$LOGDIR/work-ctest-$j" && cd "$LOGDIR/work-ctest-$j" || return 1
+    cover "ctest-$j" 0 "$(cygpath -w "$(command -v ctest)")" ${ctest_args[@]+"${ctest_args[@]}"} \
+        -j 1 -I "$((k + n * (j - 1))),,$((n * shares))"
+    echo "$rc" > "$LOGDIR/rc-ctest-$j"
+}
 ctest_ran=0
 if [ -z "${ctest_skip:-}" ]; then
-    cover ctest 0 "$(cygpath -w "$(command -v ctest)")" ${ctest_args[@]+"${ctest_args[@]}"}
-    ctest_rc=$rc
+    for j in $(seq 1 "$shares"); do (cover_share "$j") & done
+    wait
+    ctest_rc=0
+    for j in $(seq 1 "$shares"); do
+        [ "$(cat "$LOGDIR/rc-ctest-$j")" = 0 ] || ctest_rc=1
+    done
+    cat "$LOGDIR"/cover-ctest-*.log > "$LOGDIR/cover-ctest.log"
     ctest_ran=1
 fi
 cat "$LOGDIR"/cover-test_*.log "$LOGDIR/cover-ctest.log" > "$LOGDIR/coverage.log" 2>/dev/null
@@ -272,7 +289,9 @@ summary=$(awk -v prefix="$prefix" -v out="$xml" '
         for (a in avalid)
             printf "  %-16s %5.1f%%  %5d/%-5d\n", a, 100 * acov[a] / avalid[a], acov[a], avalid[a]
     }' "$LOGDIR"/raw-*.xml)
-tests=$(grep -oE '[0-9]+% tests passed.* out of [0-9]+' "$LOGDIR/cover-ctest.log" | tail -n 1)
+tests=$(tr -d '\r' <"$LOGDIR/cover-ctest.log" 2>/dev/null | awk '
+    /% tests passed.* out of [0-9]+/ { t += $NF; if (match($0, /[0-9]+ tests failed/)) f += substr($0, RSTART) + 0 }
+    END { if (t) printf "%d%% tests passed, %d failed out of %d", 100 * (t - f) / t, f, t }')
 gtests=$(cat "$LOGDIR"/cover-test_*.log 2>/dev/null | tr -d '\r' | awk '
     /^\[  PASSED  \] [0-9]+ test/ { p += $4 }
     /^\[  FAILED  \] [0-9]+ test/ { f += $4 }
@@ -283,7 +302,11 @@ missing=""
 for name in $failed; do
     [ -e "$LOGDIR/raw-$name.xml" ] || missing="$missing $name"
 done
-[ "$ctest_ran" = 0 ] || [ -e "$LOGDIR/raw-ctest.xml" ] || missing="$missing ctest"
+if [ "$ctest_ran" = 1 ]; then
+    for j in $(seq 1 "$shares"); do
+        [ -e "$LOGDIR/raw-ctest-$j.xml" ] || missing="$missing ctest-$j"
+    done
+fi
 if [ -n "$missing" ]; then
     line coverage FAIL "$dur" "NO REPORT from:$missing (the figure lacks their lines); $(head -n 1 <<<"$summary")"
 else
@@ -294,8 +317,9 @@ for name in $failed; do
     echo "FAILED: $name (see $LOGDIR/cover-$name.log)"
     tr -d '\r' <"$LOGDIR/cover-$name.log" | sed -nE 's/^\[  FAILED  \] ([A-Za-z][^ ]*).*/  \1/p' | sort -u | sed -n '1,25p'
 done
-sed -n '/The following tests FAILED:/,$p' "$LOGDIR/cover-ctest.log" | sed -n '2,25p'
-tr -d '' <"$LOGDIR/cover-ctest.log" | awk '
+tr -d '\r' <"$LOGDIR/cover-ctest.log" | awk '/The following tests FAILED:/ { on = 1; next }
+    on && !/^[[:space:]]+[0-9]+ - / { on = 0 } on' | sed -n '1,24p'
+tr -d '\r' <"$LOGDIR/cover-ctest.log" | awk '
     /^ *[0-9]+\/[0-9]+ Test +#[0-9]+:/ { on = /\*\*\*/ }
     on { print }' | sed -n '1,200p'
 echo "slowest cases:"
