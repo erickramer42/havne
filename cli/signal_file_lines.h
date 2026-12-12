@@ -198,6 +198,23 @@ inline size_t def_line_bytes(const ecuio_signal_set_t& set,
     return 1024 + kGaugeBytes + kExprBytes + labels_bytes(count);
 }
 
+inline void ecus_field(Line& l, const ecuio_signal_set_t& set)
+{
+    l.key("ecus");
+    l.ch('[');
+    for (uint32_t i = 0; i < set.channel_count; ++i) {
+        if (i > 0) {
+            l.ch(',');
+        }
+        l.raw("{\"rx\":");
+        l.hex_id(set.channels[i].rx_id);
+        l.key("tx");
+        l.hex_id(set.channels[i].tx_id);
+        l.ch('}');
+    }
+    l.ch(']');
+}
+
 // {"type":"signal_file", name, profile, format (the file's, or its
 // newest file's for a plugin's variant), signals (the file's own), base
 // (its base set's; 0 without extends), ecus [{rx, tx}] (the base's
@@ -223,19 +240,8 @@ inline void signal_file_line(Line& l, const ecuio_signal_file_t* file,
     l.u64(own);
     l.key("base");
     l.u64(set.count - own);
-    l.key("ecus");
-    l.ch('[');
-    for (uint32_t i = 0; i < set.channel_count; ++i) {
-        if (i > 0) {
-            l.ch(',');
-        }
-        l.raw("{\"rx\":");
-        l.hex_id(set.channels[i].rx_id);
-        l.key("tx");
-        l.hex_id(set.channels[i].tx_id);
-        l.ch('}');
-    }
-    l.raw("]}");
+    ecus_field(l, set);
+    l.ch('}');
 }
 
 // {"type":"signal_def", id, name, kind, unit, decimals, group, rank, its

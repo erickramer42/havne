@@ -308,19 +308,7 @@ inline void variant_line(Line& l, const char* id, const std::string& profile,
     l.u64(own);
     l.key("base");
     l.u64(set.count - own);
-    l.key("ecus");
-    l.ch('[');
-    for (uint32_t i = 0; i < set.channel_count; ++i) {
-        if (i > 0) {
-            l.ch(',');
-        }
-        l.raw("{\"rx\":");
-        l.hex_id(set.channels[i].rx_id);
-        l.key("tx");
-        l.hex_id(set.channels[i].tx_id);
-        l.ch('}');
-    }
-    l.ch(']');
+    ecus_field(l, set);
     l.key("license");
     if (source.license[0] != '\0') {
         l.string(source.license, std::strlen(source.license));
