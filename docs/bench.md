@@ -14,13 +14,11 @@ undocumented. Rules for every run:
   Clearing codes (Service 04) stays behind the Diagnostics page's confirmation and is not part of a run. Any
   other write needs its gates and the owner's say.
 - Parked (Park or neutral, brake set), outdoors or ventilated while the engine idles.
-- Battery: ignition on with the engine off for a couple of minutes at most, with lights, blower and radio off
-  and doors shut. Never leave the ignition on between connects: start the engine or key off. Under 12.0 V on
-  the connector, start the engine first. The laptop runs on its own charged battery, not an inverter on the
-  car.
-- Abort at once on a new warning lamp, a misbehaving gauge, relays clicking repeatedly, a hot adapter or an
-  app crash. Order: Disconnect (or close the app), unplug the adapter, key off. Write down what happened
-  first.
+- Battery: ignition on with the engine off for a couple of minutes at most, with lights, blower and radio off and
+  doors shut. Never leave the ignition on between connects: start the engine or key off. Under 12.0 V on the
+  connector, start the engine first. The laptop runs on its own charged battery, not an inverter.
+- Abort on a new warning lamp, a misbehaving gauge, relays clicking repeatedly, a hot adapter or an app crash.
+  Order: Disconnect or close the app, unplug the adapter, key off. Write down what happened first.
 - Scrub before anything is committed: VINs, calibration IDs, ECU serials (`49 02`, `49 04` and `62 F1 xx`
   replies), adapter serials, Bluetooth and Wi-Fi MACs, account names and local paths become placeholders such
   as `<BT address>` and `<path>`. The car is "the test car" and the phone "the test phone". A recording kept
@@ -35,18 +33,17 @@ undocumented. Rules for every run:
   before `build` (the app build prints "Deploying Win32 J2534 surrogate next to havne.exe"; without it an x86
   adapter fails with "no surrogate", [development.md](development.md#build-configurations)).
   `scripts/verify.sh` passes ([development.md](development.md#running-tests)).
-- The vendor driver is installed (Settings lists the VX twice, as "x86" and as "x64", one per vendor DLL) and the vendor app and any other J2534 tool
-  are closed: one process holds a device. Laptop: on battery, sleep never, lid does nothing, USB selective
-  suspend off, updates paused.
+- The vendor driver is installed (Settings lists the VX twice, as "x86" and as "x64", one per vendor DLL) and the
+  vendor app and any other J2534 tool are closed: one process holds a device. Laptop: on battery, sleep never,
+  lid does nothing, USB suspend off, updates paused.
 - Note the start time so no test run or log pruning deletes the run's logs before they are pulled, and tick
   **Record sessions** before the first connect; it also turns on the surrogate's payload logging
   ([surrogate.md](surrogate.md)). Each connect keeps the previous surrogate log as
   `ecuio-surrogate.<stamp>.log`, the newest 50.
 - A reference for values: the gauges, and a second scan tool between connects with Havne disconnected, never
   on the bus together.
-- Rehearse once against the x86 fake (`j2534://<full path to fake_j2534.dll in build-win32>`) and warm up
-  `havne-cli` after any rebuild (`havne-cli devices`, a 5 s stream): antivirus can hold a new surrogate's
-  first connect.
+- Rehearse once on the x86 fake (`j2534://<path to fake_j2534.dll in build-win32>`) and warm up `havne-cli` after
+  a rebuild (`havne-cli devices`, a 5 s stream): antivirus can hold a new surrogate's first connect.
 
 ### Run
 
@@ -112,9 +109,8 @@ The VX on the OBD port with the VX's driver on the laptop.
   rotation; the ECU line reads `ECU 0x7E8: supports N PIDs; M requests, k dropped`; the identity line follows
   (scrub it). Engine-off values: RPM, speed and load 0, battery 11.8-12.6 V within 0.1 V of the "Session:"
   line. Idle: RPM near 600-900 matching the tachometer, values stay bright.
-- Trouble codes at idle (#28): the Diagnostics page's MIL, stored, pending and permanent codes, readiness and
-  freeze frame, then the same from a second scan tool with Havne disconnected. Never press **Clear
-  codes...**.
+- Trouble codes at idle (#28): Diagnostics' MIL, stored, pending and permanent codes, readiness and freeze frame,
+  then the same from a second tool with Havne disconnected. Never press **Clear codes...**.
 - Several PIDs per request (#31), app disconnected: `havne-cli stream "j2534://OBDX Pro - VX" --seconds 60 >
   pack-on.jsonl` and again with `?pack=0`; compare the `timing` lines (packed counts, refresh, latency).
 - Restart: the worker backs off from 100 ms to a 5 s cap, so more than about 10 s from restart to the first
@@ -129,8 +125,7 @@ The MX+ over Bluetooth or the VX in ELM mode by USB, with the same safety.
 - Ignition off, MX+ paired: `elm327://COMn` 30 s, quiet or "Requests failing" on a sleeping bus. Ignition on,
   then start: the ECU line within seconds, reply IDs printed as `7E8` or `07E8` (#14), any `7F xx 78` line
   (#17), PID 0x42 within 0.2 V of the "Session:" battery.
-- Rate: `?poll=0x0C` 15 s (replies a second from `frames.csv`); the VX in ELM mode gives the same values
-  (#14).
+- Rate: `?poll=0x0C` 15 s (replies a second from `frames.csv`); the VX in ELM mode matches (#14).
 
 ## The phone (Android)
 
@@ -142,16 +137,15 @@ Copy the Activity log after each step.
   wide), landscape and back relays the page, values move, and Home 30 s and screen off 30 s leave it
   connected (#21). With Record sessions on, `mock://demo` 20 s: the "Recording:" line says where files land
   and the recent recordings list replays one (#23).
-- The VX's WiFi: mobile data off, join its network (stay connected without internet),
-  `elm327://192.168.4.1:23?profile=raw&poll=0x0C` connects, then "Link quiet" (#15). Disconnect before
-  leaving the network (#20). With mobile data on, record whether it connects or fails "no answer within 2 s"
-  (#22).
+- The VX's WiFi: mobile data off, join its network (stay on it without internet),
+  `elm327://192.168.4.1:23?profile=raw&poll=0x0C` connects, then "Link quiet" (#15). Disconnect before leaving
+  the network (#20). With mobile data on, record whether it connects or fails "no answer within 2 s" (#22).
 - Files: `adb exec-out run-as <package> cat cache/<log> > <log>` per `ecuio-elm327.*.log` (`adb shell pm list
   packages havne` names the package; `ls -R cache files` lists them).
-- Bluetooth on a computer, an adapter paired in the system's settings (Windows, Linux, macOS): Connection
-  lists it by name after Refresh, a connect reaches the ELM327 with no COM port or `rfcomm` bound, a second
-  connect right after a disconnect works, the list stays put while connected, and Bluetooth off says so
-  rather than hanging. Linux needs BlueZ; macOS asks once for Bluetooth. Desktop BLE is refused.
+- Bluetooth on a computer, adapter paired in the system settings (Windows, Linux, macOS): Connection lists it by
+  name after Refresh, a connect reaches the ELM327 with no COM port or `rfcomm` bound, a reconnect right after a
+  disconnect works, the list stays put while connected, and Bluetooth off says so. Linux needs BlueZ; macOS asks
+  once. Desktop BLE is refused.
 - Bluetooth, no adapter: Adapter asks for Nearby devices once; paired devices list; **Scan for BLE** runs
   about 8 s; a non-adapter row fills `elm327://bt:<address>` and Connect errors without blocking; Bluetooth
   off then Refresh, and a denied permission, each say what to do (#24).
