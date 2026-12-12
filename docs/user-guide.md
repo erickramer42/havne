@@ -39,11 +39,12 @@ show** on Connection has a `mock://demo` button: a simulated car that runs every
   Havne the nearby-devices permission; the paired adapter then appears under **Adapters**. A Bluetooth LE
   adapter isn't paired: press **Scan**. If Android stops asking, **Open settings** goes to Havne's page
   there.
-- **Windows:** pair the adapter in Windows' Bluetooth settings. It gets a COM port, which Home and Settings
-  list; **More Bluetooth settings, COM Ports** says which one is its.
-- **Linux:** pair the adapter in the system's Bluetooth settings; a Classic adapter then appears under
-  **Adapters** (press **Refresh** after pairing). `havne-cli` uses a bound port instead
-  ([linux.md, Adapters](linux.md#adapters)).
+- **Windows, Linux, macOS:** pair the adapter in the system's Bluetooth settings; a Classic adapter then
+  appears under **Adapters** by name (press **Refresh** after pairing) and connects with no port to pick. On
+  macOS the system asks once whether Havne may use Bluetooth: allow it. A Bluetooth LE adapter isn't offered
+  on a computer (Android's alone). On Windows the adapter's COM port still works: **More Bluetooth settings,
+  COM Ports** says which one is its. On Linux and macOS a bound or `/dev/cu.*` port works too, and
+  `havne-cli` uses one ([linux.md, Adapters](linux.md#adapters)).
 
 On Linux a serial port belongs to the `dialout` group (`uucp` on Arch); without it a connect fails with
 "permission denied". Add yourself once (`sudo usermod -aG dialout "$USER"`), then log out and back in.

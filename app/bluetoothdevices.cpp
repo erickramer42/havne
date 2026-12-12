@@ -20,7 +20,9 @@
 #include <QBluetoothLocalDevice>
 #include <QCoreApplication>
 #include <QPermissions>
-#include <QTimer>
+#ifndef Q_OS_ANDROID
+#include "pairedclassic.h"
+#endif
 #endif
 
 #ifdef Q_OS_ANDROID
@@ -34,7 +36,19 @@ namespace {
 #ifdef APP_BLUETOOTH
 // How long a scan looks for BLE adapters
 constexpr int kScanMs = 8000;
-constexpr int kListMs = 3000;
+
+QString permissionWord(Qt::PermissionStatus status)
+{
+    switch (status) {
+    case Qt::PermissionStatus::Granted:
+        return QStringLiteral("granted");
+    case Qt::PermissionStatus::Denied:
+        return QStringLiteral("denied");
+    case Qt::PermissionStatus::Undetermined:
+        break;
+    }
+    return QStringLiteral("undetermined");
+}
 
 void sortByName(QVariantList& rows)
 {
@@ -121,7 +135,14 @@ QVariantList bondedDevices()
 
 } // namespace
 
-BluetoothDevices::BluetoothDevices(QObject* parent) : QObject(parent) {}
+BluetoothDevices::BluetoothDevices(QObject* parent) : QObject(parent)
+{
+#ifdef APP_BLUETOOTH
+    QBluetoothPermission permission;
+    permission.setCommunicationModes(QBluetoothPermission::Access);
+    m_permission = permissionWord(qApp->checkPermission(permission));
+#endif
+}
 
 // The links' streams unregister with them (BtLink's destructor); the
 // bridge has closed its sessions by now (attachTo)
@@ -147,7 +168,7 @@ void BluetoothDevices::attachTo(SessionBridge* bridge)
 bool BluetoothDevices::available() const
 {
 #ifdef APP_BLUETOOTH
-    return true;
+    return !m_off;
 #else
     return false;
 #endif
@@ -164,17 +185,29 @@ bool BluetoothDevices::bleScan()
 
 QString BluetoothDevices::pairingPlace()
 {
-#ifdef Q_OS_ANDROID
+#if defined(Q_OS_ANDROID)
     return tr("Android's Bluetooth settings");
-#else
+#elif defined(Q_OS_WIN)
+    return tr("Windows' Bluetooth settings");
+#elif defined(Q_OS_MACOS)
+    return tr("System Settings > Bluetooth");
+#elif defined(APP_BLUETOOTH)
     return tr("your system's Bluetooth settings");
+#else
+    return {};
 #endif
+}
+
+QString BluetoothDevices::noBluetooth(const QString& name)
+{
+    return tr("%1: this build has no Bluetooth: use the adapter's serial port")
+        .arg(name);
 }
 
 QString BluetoothDevices::permission() const
 {
 #ifdef APP_BLUETOOTH
-    return m_permission;
+    return m_off ? QStringLiteral("unavailable") : m_permission;
 #else
     return QStringLiteral("unavailable");
 #endif
@@ -247,9 +280,7 @@ QString BluetoothDevices::prepare(const QString& uri)
     if (name.isEmpty()) {
         return {};
     }
-    return tr("%1: Bluetooth links open in the Android app; on a computer, "
-              "pair the adapter and connect to its serial port")
-        .arg(name);
+    return noBluetooth(name);
 }
 
 #else
@@ -260,25 +291,17 @@ void BluetoothDevices::deniedStatus()
 {
     // All three set before the one emit, so a binding never sees the
     // status with the button not yet shown
+#ifdef Q_OS_ANDROID
     m_status = tr("Allow Nearby devices for Havne: Android settings > Apps > "
                   "Havne > Permissions");
-    m_statusWarns = true;
     m_needsSettings = true;
+#else
+    m_status = tr("Allow Havne to use Bluetooth: System Settings > Privacy & "
+                  "Security > Bluetooth");
+    m_needsSettings = false;
+#endif
+    m_statusWarns = true;
     emit statusChanged();
-}
-
-// Qt's answer as the permission property's word
-static QString permissionWord(Qt::PermissionStatus status)
-{
-    switch (status) {
-    case Qt::PermissionStatus::Granted:
-        return QStringLiteral("granted");
-    case Qt::PermissionStatus::Denied:
-        return QStringLiteral("denied");
-    case Qt::PermissionStatus::Undetermined:
-        break;
-    }
-    return QStringLiteral("undetermined");
 }
 
 void BluetoothDevices::setPermission(const QString& permission)
@@ -335,7 +358,7 @@ bool BluetoothDevices::permitted(bool ask, bool forScan, bool user)
 
 void BluetoothDevices::userRefresh()
 {
-    if (permitted(true, false, true)) {
+    if (!m_off && permitted(true, false, true)) {
         listPaired();
     }
 }
@@ -352,7 +375,7 @@ void BluetoothDevices::openSettings()
 
 void BluetoothDevices::refresh(bool ask)
 {
-    if (permitted(ask, false)) {
+    if (!m_off && permitted(ask, false)) {
         listPaired();
     }
 }
@@ -377,84 +400,21 @@ void BluetoothDevices::listPaired()
     m_paired = bondedDevices();
     emit adaptersChanged();
 #else
-    listClassic();
-#endif
-}
-
-#ifndef Q_OS_ANDROID
-bool BluetoothDevices::linkInUse() const
-{
-    return std::any_of(m_links.cbegin(), m_links.cend(),
-                       [](const auto& link) { return link.second->inUse(); });
-}
-
-void BluetoothDevices::listClassic()
-{
-    if ((m_pairedAgent != nullptr && m_pairedAgent->isActive()) ||
-        linkInUse()) {
-        return;
+    bool ok = false;
+    m_paired = pairedClassicDevices(&ok);
+    if (!ok) {
+        setStatus(tr("The system's Bluetooth service can't be reached: is "
+                     "BlueZ running?"),
+                  true);
     }
-    if (m_pairedAgent == nullptr) {
-        m_local = new QBluetoothLocalDevice(this);
-        m_pairedAgent = new QBluetoothDeviceDiscoveryAgent(this);
-        connect(
-            m_pairedAgent, &QBluetoothDeviceDiscoveryAgent::deviceDiscovered,
-            this, [this](const QBluetoothDeviceInfo& info) {
-                if (info.coreConfigurations() ==
-                        QBluetoothDeviceInfo::LowEnergyCoreConfiguration ||
-                    m_local->pairingStatus(info.address()) ==
-                        QBluetoothLocalDevice::Unpaired) {
-                    return;
-                }
-                const QString address = info.address().toString();
-                for (const QVariant& v : std::as_const(m_classic)) {
-                    if (v.toMap().value(QStringLiteral("address")).toString() ==
-                        address) {
-                        return;
-                    }
-                }
-                const auto major = info.majorDeviceClass();
-                const bool other =
-                    major == QBluetoothDeviceInfo::AudioVideoDevice ||
-                    major == QBluetoothDeviceInfo::WearableDevice ||
-                    major == QBluetoothDeviceInfo::HealthDevice;
-                m_classic.append(QVariantMap{
-                    {QStringLiteral("name"), info.name()},
-                    {QStringLiteral("address"), address},
-                    {QStringLiteral("other"), other},
-                    {QStringLiteral("kind"), QStringLiteral("bt")}});
-            });
-        connect(m_pairedAgent, &QBluetoothDeviceDiscoveryAgent::finished, this,
-                &BluetoothDevices::publishClassic);
-        connect(m_pairedAgent, &QBluetoothDeviceDiscoveryAgent::canceled, this,
-                &BluetoothDevices::publishClassic);
-        connect(m_pairedAgent, &QBluetoothDeviceDiscoveryAgent::errorOccurred,
-                this, [this](QBluetoothDeviceDiscoveryAgent::Error) {
-                    setStatus(tr("Listing the paired adapters failed: %1")
-                                  .arg(m_pairedAgent->errorString()),
-                              true);
-                });
-    }
-    m_classic.clear();
-    m_pairedAgent->start(QBluetoothDeviceDiscoveryAgent::ClassicMethod);
-    QTimer::singleShot(kListMs, m_pairedAgent, [agent = m_pairedAgent] {
-        if (agent->isActive()) {
-            agent->stop();
-        }
-    });
-}
-
-void BluetoothDevices::publishClassic()
-{
-    sortByName(m_classic);
-    m_paired = m_classic;
+    sortByName(m_paired);
     emit adaptersChanged();
-}
 #endif
+}
 
 void BluetoothDevices::scan()
 {
-    if (bleScan() && !m_scanning && permitted(true, true, true)) {
+    if (!m_off && bleScan() && !m_scanning && permitted(true, true, true)) {
         scanNow();
     }
 }
@@ -514,9 +474,12 @@ QString BluetoothDevices::prepare(const QString& uri)
     if (name.isEmpty() || m_links.count(name) != 0) {
         return {};
     }
+    if (m_off) {
+        return noBluetooth(name);
+    }
     if (!permitted(true, false)) {
-        return tr("Havne needs the Nearby devices permission to reach "
-                  "Bluetooth adapters: allow it, then connect again");
+        return tr("Havne needs permission to use Bluetooth: allow it, then "
+                  "connect again");
     }
     const bool ble = name.startsWith(QLatin1String("ble:"));
     if (ble && !bleScan()) {
@@ -532,9 +495,6 @@ QString BluetoothDevices::prepare(const QString& uri)
     }
     if (local.hostMode() == QBluetoothLocalDevice::HostPoweredOff) {
         return tr("Bluetooth is off: turn it on, then connect again");
-    }
-    if (m_pairedAgent != nullptr && m_pairedAgent->isActive()) {
-        m_pairedAgent->stop();
     }
 #endif
     const QString address = name.mid(name.indexOf(QLatin1Char(':')) + 1);

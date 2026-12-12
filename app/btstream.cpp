@@ -1,5 +1,4 @@
 // File/layer: app/btstream.cpp | Qt6 Core/Bluetooth, app layer, C++17;
-//             built on Android only (APP_BLUETOOTH)
 // Testing: CI android-build (compiles it); BENCH, Vehicle (the test phone)
 
 #include "btstream.h"
@@ -55,14 +54,6 @@ QString BtLink::registerAs(const QString& name)
             .arg(name, QString::fromUtf8(ecuio_status_string(st)));
     }
     return {};
-}
-
-bool BtLink::inUse() const
-{
-    if (m_kind == Kind::Classic) {
-        return m_classic.wanted() || m_classic.up() || m_classic.connecting();
-    }
-    return m_opening || m_up;
 }
 
 // Core's three calls return at once: the work is queued to this object's

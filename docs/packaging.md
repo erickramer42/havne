@@ -195,8 +195,8 @@ Beside them: the Windows PDBs and `havne-cli`'s Linux debug info, an SPDX SBOM o
   minimum macOS, `macdeployqt` with the app's QML folder and no `qmltooling`, every Mach-O file
   thinned to arm64 and stripped of absolute rpaths, then one ad hoc signature (`codesign --force
   --deep --sign -`: Apple silicon won't run an unsigned arm64 binary). It fails unless the bundle's
-  versions are the tag's, `Info.plist` has `NSLocalNetworkUsageDescription` and
-  `LSMinimumSystemVersion`, `codesign -dv` says `Signature=adhoc` with no Team ID, the signature
+  versions are the tag's, `Info.plist` has `NSLocalNetworkUsageDescription`,
+  `NSBluetoothAlwaysUsageDescription` and `LSMinimumSystemVersion`, `codesign -dv` says `Signature=adhoc` with no Team ID, the signature
   verifies (also on a copy unzipped from the finished file), and no library links outside the bundle
   and the system. The zip is `ditto -c -k --keepParent`, which keeps links and signature.
 - **`publish`: the SBOM.** `sbom.py build` over every download except the symbols and debug files,

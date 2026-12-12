@@ -16,7 +16,7 @@ runs:
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ github.workspace }}\Qt
-        key: qt-windows-6.12.0-win64_msvc2022_64-aqt-076e1659
+        key: qt-windows-6.12.0-win64_msvc2022_64-qtconnectivity-aqt-076e1659
 
     # aqtinstall from a pinned master commit: Qt 6.11 split the Windows
     # x64 repository per toolchain, and the fix (aqtinstall #1000) isn't
@@ -42,7 +42,7 @@ runs:
         # Pre-create the install root to close the window.
         $prefix = "${env:GITHUB_WORKSPACE}\Qt\6.12.0\msvc2022_64"
         New-Item -ItemType Directory -Force -Path $prefix | Out-Null
-        $p = Start-Process python -PassThru -NoNewWindow -ArgumentList @('-m', 'aqt', 'install-qt', 'windows', 'desktop', '6.12.0', 'win64_msvc2022_64', '--outputdir', "${env:GITHUB_WORKSPACE}\Qt", '--external', '7z')
+        $p = Start-Process python -PassThru -NoNewWindow -ArgumentList @('-m', 'aqt', 'install-qt', 'windows', 'desktop', '6.12.0', 'win64_msvc2022_64', '-m', 'qtconnectivity', '--outputdir', "${env:GITHUB_WORKSPACE}\Qt", '--external', '7z')
         if (-not $p.WaitForExit(600000)) { taskkill /F /T /PID $p.Id | Out-Null; Write-Error 'Qt install timed out'; exit 1 }
         if ($p.ExitCode -ne 0) { exit $p.ExitCode }
 

@@ -16,7 +16,6 @@ class SessionBridge;
 #ifdef APP_BLUETOOTH
 class BtLink;
 class QBluetoothDeviceDiscoveryAgent;
-class QBluetoothLocalDevice;
 #endif
 
 class BluetoothDevices : public QObject
@@ -58,6 +57,7 @@ public:
     // Hands the bridge prepare() for every connect. Destroy this after the
     // bridge's sessions are closed: the streams unregister here.
     void attachTo(SessionBridge* bridge);
+    static void setOff(bool off) { m_off = off; }
 
     bool available() const;
     static bool bleScan();
@@ -93,6 +93,7 @@ signals:
     void statusChanged();
 
 private:
+    static QString noBluetooth(const QString& name);
     void setStatus(const QString& status, bool warns = false);
     void setScanning(bool scanning);
 
@@ -100,6 +101,7 @@ private:
     QVariantList m_scanned;
     bool m_scanning = false;
     QString m_status;
+    inline static bool m_off = false;
     bool m_statusWarns = false;
     bool m_needsSettings = false;
 #ifdef APP_BLUETOOTH
@@ -113,13 +115,5 @@ private:
     void scanNow();
     std::map<QString, BtLink*> m_links; // by stream name, owned (children)
     QBluetoothDeviceDiscoveryAgent* m_agent = nullptr;
-#ifndef Q_OS_ANDROID
-    void listClassic();
-    void publishClassic();
-    bool linkInUse() const;
-    QVariantList m_classic;
-    QBluetoothLocalDevice* m_local = nullptr;
-    QBluetoothDeviceDiscoveryAgent* m_pairedAgent = nullptr;
-#endif
 #endif
 };

@@ -1,5 +1,4 @@
 // File/layer: app/btstream.h | Qt6 Core/Bluetooth, app layer, C++17;
-//             built on Android only (APP_BLUETOOTH)
 // Testing: CI android-build (compiles it); BENCH, Vehicle (the test phone)
 
 #pragma once
@@ -43,8 +42,6 @@ public:
 
     // Registers the stream as name: "" or why core refused it
     QString registerAs(const QString& name);
-
-    bool inUse() const;
 
 private:
     // Core's callbacks, on core's threads

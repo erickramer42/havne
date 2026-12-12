@@ -137,7 +137,7 @@ port failed (reading the reply to ATZ)"; 500 ms or more after a close
 is reliable.
 
 The app's Bluetooth path needs BlueZ and no root, bind or ModemManager
-rule; BLE adapters are Android's. An `rfcomm` port, which `havne-cli` and a
+rule; BLE adapters are Android's (a desktop refuses `ble:`). An `rfcomm` port, which `havne-cli` and a
 typed `elm327:///dev/rfcomm0` use, needs the rules above.
 
 ### SocketCAN

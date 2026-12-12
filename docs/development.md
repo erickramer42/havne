@@ -49,8 +49,8 @@ only for a real adapter; the tests use the in-tree fake.
 ## Installing Qt with aqtinstall
 
 Compiler minimums are Qt 6.12's (a core-only build needs just C++17); Android
-builds need NDK r27 and JDK 21, iOS builds Xcode 16+ on macOS, Linux and Android
-app builds need QtBluetooth (`-m qtconnectivity`). Released aqtinstall (3.3.x)
+builds need NDK r27 and JDK 21, iOS builds Xcode 16+ on macOS, every app build but iOS
+needs QtBluetooth (`-m qtconnectivity`). Released aqtinstall (3.3.x)
 can't install Qt 6.11+ ([#959](https://github.com/miurahr/aqtinstall/issues/959)):
 install it from git (`pip install "git+https://github.com/miurahr/aqtinstall.git"`,
 then `python -m aqt install-qt windows desktop 6.12.0 win64_msvc2022_64 -O <path>`;

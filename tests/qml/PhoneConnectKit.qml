@@ -398,12 +398,11 @@ PhoneKit {
         compare(list.chosen, "mock://third")
     }
 
-    function test_onlyAndroidAndLinuxBuildsReachBluetooth() {
-        const reaches = Qt.platform.os === "android" || Qt.platform.os === "linux"
-        compare(Bluetooth.available, reaches)
+    function test_theHostsBluetoothStaysOutOfTheTests() {
+        compare(Bluetooth.available, false)
+        compare(Bluetooth.permission, "unavailable")
         compare(Bluetooth.bleScan, Qt.platform.os === "android")
-        if (!reaches)
-            compare(Bluetooth.permission, "unavailable")
+        compare(Bluetooth.pairingPlace === "", Qt.platform.os === "ios")
     }
 
     function test_backFromTheLogReturnsToSettings() {

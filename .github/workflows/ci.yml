@@ -1430,7 +1430,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/Qt
-          key: qt-mac-6.12.0-clang_64-aqt-3.3
+          key: qt-mac-6.12.0-clang_64-qtconnectivity-aqt-3.3
 
       # On a hit the action installs no Qt (no-qt-binaries) but still sets
       # up its Python, as on a miss; the next step sets the environment
@@ -1446,6 +1446,7 @@ jobs:
           host: 'mac'
           target: 'desktop'
           arch: 'clang_64'
+          modules: 'qtconnectivity'
 
       - name: Save Qt 6.12.0 to the cache (main only)
         if: steps.qt-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' && matrix.shard == 1

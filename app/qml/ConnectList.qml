@@ -300,7 +300,7 @@ Rectangle {
                     wrapMode: Text.WordWrap
                     font.pixelSize: Theme.fontCaption
                     color: Theme.textDim
-                    text: qsTr("Havne needs Android's permission to list paired adapters")
+                    text: qsTr("Havne needs permission to list paired adapters")
                 }
                 ThemedButton {
                     objectName: "connectAllow"

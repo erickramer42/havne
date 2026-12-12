@@ -148,6 +148,10 @@ Copy the Activity log after each step.
   (#22).
 - Files: `adb exec-out run-as <package> cat cache/<log> > <log>` per `ecuio-elm327.*.log` (`adb shell pm list
   packages havne` names the package; `ls -R cache files` lists them).
+- Bluetooth on a computer, an adapter paired in the system's settings (Windows, Linux, macOS): Connection
+  lists it by name after Refresh, a connect reaches the ELM327 with no COM port or `rfcomm` bound, a second
+  connect right after a disconnect works, the list stays put while connected, and Bluetooth off says so
+  rather than hanging. Linux needs BlueZ; macOS asks once for Bluetooth. Desktop BLE is refused.
 - Bluetooth, no adapter: Adapter asks for Nearby devices once; paired devices list; **Scan for BLE** runs
   about 8 s; a non-adapter row fills `elm327://bt:<address>` and Connect errors without blocking; Bluetooth
   off then Refresh, and a denied permission, each say what to do (#24).
