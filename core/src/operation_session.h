@@ -113,10 +113,12 @@ struct session_run {
     /* The start's, read by the worker once armed */
     const plan* p = nullptr; /* the session's part's, which outlives it */
     std::unique_ptr<dump_sink> sink;
-    ident_expect current_expect;
-    restore_source src;
     std::vector<sector> recover_sectors;
+    std::string recovery_image;
+    std::string journal_key;
+    ident_expect current_expect;
     journal_record recover_before; /* put back when the start fails */
+    restore_source src;
     journal_writer journal; /* a flash's */
     uint32_t channel = 0;   /* the plan's module among the session's */
     uint32_t operation = 0; /* its index, for the view */
@@ -129,8 +131,6 @@ struct session_run {
     uint32_t candidate_channel = 0;
     bool recover_matched = false;
     bool unplaced = false;
-    std::string recovery_image;
-    std::string journal_key;
     bool marked = false;    /* an attempt's mark was saved: its word is owed */
     bool write = false;     /* the write class's envelope */
     bool held_awake = false; /* core's keep-awake claim, released at the end */
@@ -142,16 +142,44 @@ struct session_run {
     std::atomic<uint8_t> gate{kGateOpen};
 
     /* The worker's */
-    run r;
-    checks k;
-    volts v;
-    uint32_t volts_asked = 0; /* the battery's want this run waits on */
     int64_t volts_at_us = 0;
+    int64_t began_us = 0;
+    int64_t entering_us = 0;
+    int64_t closing_left_us = 0;
+    int64_t closing_due_us = 0;
+    int64_t closing_restarted_us = 0;
+    int64_t codes_from_us = 0;
+    int64_t quiet_first_us = 0;
+    int64_t quiet_next_us = 0;
+    int64_t keep_at_us = 0;
+    int64_t pause_until_us = 0;
+    int64_t word_wait_us = 0;
+    int64_t pending_us = 0;
+    int64_t slowest_us = 0;
+    int64_t ready_from_us = 0;
+    int64_t entry_first_us = 0;
+    int64_t busy_since_us = 0;
+    run_request last_q;
+    module_closing mods[ECUIO_MAX_CHANNELS];
+    module_codes cmods[ECUIO_MAX_CHANNELS];
+    flash_run f;
+    run r;
+    uint32_t volts_asked = 0; /* the battery's want this run waits on */
     uint32_t volts_step = 0;
+    uint32_t talk_at = 0;
+    uint32_t ends_at = 0;
+    uint32_t unlocks = 0;
+    uint32_t status_logged = 0;
+    uint32_t codes_over = 0;
+    uint32_t codes_checks = 0;
+    uint32_t flash_len = 0;
+    volts v;
+    checks k;
+    uint32_t got_codes[kCodesKept] = {};
+    ecuio_operation_code_t codes_list[kCausedMost] = {};
     bool checking = false;
     bool word_again = false;
     bool word_late = false;
-    uint32_t talk_at = 0;    /* the channel the run's talk is offered on */
     bool out = false;        /* that channel's talk is the run's */
     bool fed = false;        /* its answer reached the machine with its frame */
     bool orphan = false;     /* the machine gave it up: its settle is dropped */
@@ -159,11 +187,6 @@ struct session_run {
     bool closed_sink = false; /* the sink was sealed or abandoned */
     uint8_t sid = 0;          /* the service of the talk that is out */
     uint8_t closing_at = 0;
-    uint32_t ends_at = 0;     /* the report's words_ended at the word */
-    uint32_t unlocks = 0;     /* attempts that opened the level */
-    uint32_t status_logged = 0; /* the helper's starts whose status is logged */
-    int64_t began_us = 0;
-    int64_t entering_us = 0; /* when the entry was first asked; 0 not yet */
     bool quiet_out = false;  /* the machine's functional request is due */
     bool unlock_paused = false;
     bool step_paused = false;
@@ -180,9 +203,6 @@ struct session_run {
     bool closing_freeing = false;
     bool closing_freed = false;
     bool burst_sent = false; /* the 10 82 written, not only queued */
-    int64_t closing_left_us = 0;
-    int64_t closing_due_us = 0;
-    int64_t closing_restarted_us = 0;
     closing_ask ask = closing_ask::none;
     bool closing_woken = false;
     bool closing_restarting = false;
@@ -195,44 +215,24 @@ struct session_run {
     bool kept_out = false;
     bool got_read = false;
     uint8_t got_found = 0;
-    uint32_t got_codes[kCodesKept] = {};
-    uint8_t got_status[kCodesKept] = {};
-    module_closing mods[ECUIO_MAX_CHANNELS];
     bool clear_caused = false;
     bool codes_own_silent = false;
     bool codes_again = false;
     codes_stage codes = codes_stage::off;
     uint8_t codes_n = 0;
-    uint32_t codes_over = 0;
     bool codes_unkept = false;
     uint8_t codes_first = 0;
-    uint32_t codes_checks = 0;
-    int64_t codes_from_us = 0;
-    module_codes cmods[ECUIO_MAX_CHANNELS];
-    ecuio_operation_code_t codes_list[kCausedMost] = {};
-    int64_t quiet_first_us = 0;
-    int64_t quiet_next_us = 0;
-    int64_t keep_at_us = 0;  /* the next functional 3E 80; 0 none */
-    int64_t pause_until_us = 0;
-    int64_t word_wait_us = 0;
-    int64_t pending_us = 0;
-    int64_t slowest_us = 0;
-    int64_t ready_from_us = 0;
-    int64_t entry_first_us = 0;
-    int64_t busy_since_us = 0;
-    uint32_t flash_len = 0;
-    run_request last_q;
-    flash_run f;
     own_step own = own_step::none;
     bool own_out = false; /* the talk out is the session's */
     bool journal_closed = false;
-    ecuio_talk_result own_end;
-    ecuio_talk_result closing_end;
     bool closing_told = true;
     bool identity_judged = false;
     identity verdict = identity::unchecked;
-    char identity_words[160] = {};
     bool unlisted = false;
+    ecuio_talk_result own_end;
+    ecuio_talk_result closing_end;
+    uint8_t got_status[kCodesKept] = {};
+    char identity_words[160] = {};
 
     /* What the getter reads, under the session's support mutex */
     ecuio_operation_state_t view{};
