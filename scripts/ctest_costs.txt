@@ -8,6 +8,8 @@ QmlTest.dashboard_panel 56
 QmlTest.dashedit_undo 50
 QmlTest.dashedit_gesture 46
 CliDumpTest.ARunOnTheEmulatorKeepsRefusesAndLeaves 43
+CliTransferRunTest.csv_import 45
+CliTransferRunTest.csv_guess 45
 CliHealthRunTest.session 38
 CliElm327RunTest.TheEmulatorServesAHostAndTheSimulatedCar 32
 PythonTest.test_operation 31
@@ -265,4 +267,3 @@ CoreTest.TheMockSendsTheDemoCarsPidsAndDisclaimsTheRest 1
 BridgeTest.ExprJudgesNamesAndEvaluatesAgainstItsFile 1
 ConsentSessionTest.AConsentAppliedBindsAndTheUnlockOpensTheGatedLevel 1
 PythonTest.test_frames_read 1
-CliTransferRunTest.imports 1
