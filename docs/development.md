@@ -203,10 +203,8 @@ OpenCppCoverage. CI's `win-coverage` runs it on `main` as four legs uploading
 to Codecov ([testing.md](testing.md#coverage)), which waits for all four
 (`after_n_builds: 4` in `.github/codecov.yml`): a leg that fails before its
 upload leaves no coverage status until the run is repeated, and a leg rerun
-alone counts as a fifth upload. A leg's script cases run in shares, a tool
-each (`COVERAGE_JOBS`, else `CTEST_PARALLEL_LEVEL`), one case at a time in
-each: the tool serves every process it covers from one debugger thread, so
-cases side by side under one tool wait on each other's process starts.
+alone counts as a fifth upload. Script cases run one at a time per tool, in
+`COVERAGE_JOBS` (else `CTEST_PARALLEL_LEVEL`) tools side by side.
 
 **The tests' Python.** `PythonTest.*`, `SchemaFixturesTest` and the CLI's
 script tests run under the Python the configure found: give it pytest and
