@@ -376,6 +376,7 @@ struct ecuio_engine_channel {
     uint32_t pack_failures = 0; /* failed packs in a row */
     bool packed = false;        /* a pack was answered with several records */
     bool unpacked = false;      /* packing ended until a rescan */
+    bool run_left = false;
     /* A focus's minimum time between sweeps (ecuio_engine_count_sweep):
      * the rows asked since this sweep started, those of them dropped
      * since, when it started, and the time before which the next one

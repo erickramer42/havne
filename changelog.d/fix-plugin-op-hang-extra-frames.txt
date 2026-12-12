@@ -1,0 +1,3 @@
+### Fixed
+- `havne-cli dump`, `flash`, `restore` and `recover` on a link that runs no plugin code (`mock://`, `replay://`) stop at once with the reason, where they waited 60 s for the plugin's code to begin.
+- A plan in the programming session leaves its module in the session its leave put it in: the module's extended session is no longer entered again after the run's `10 01` or `11 01`, and the close sends no second `10 01`. A data row refused with `31` afterwards still enters the session again.
