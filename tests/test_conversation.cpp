@@ -321,6 +321,8 @@ CASE_ROW(seed_waiting2, a_seed_waiting_when_the_session_is_lost_never_goes, b)
     ASSERT_TRUE(ecuio_conversation_unlock(b.v.get(), 0x01));
     ecuio_conversation_step(b.v.get(), b.e.get(), b.now);
     ASSERT_EQ(b.v->report.unlock, conv_unlock::seed_offered);
+    EXPECT_EQ(b.e->chans[0].talk.reply_len, 2u + b.lvl(0x01).seed_bytes)
+        << "the hold judges its reply by the declared seed";
     b.now += ECUIO_ENGINE_S3_LATE_US;
     b.passes(10);
     EXPECT_EQ(b.v->report.unlock, conv_unlock::ended);

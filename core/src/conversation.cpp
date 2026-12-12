@@ -370,6 +370,8 @@ void take_word(ecuio_conversation* v, ecuio_request_engine* e, int64_t now_us)
     q.echo = 2;
     q.kind = ecuio_talk_kind::seed;
     q.window_us = v->access.levels[a.index].window_us;
+    q.reply_len =
+        static_cast<uint16_t>(2u + v->access.levels[a.index].seed_bytes);
     if (ecuio_engine_offer_talk(e, v->channel, q, now_us) !=
         ecuio_talk_offer::taken) {
         (void)ecuio_security::drop(v->access);

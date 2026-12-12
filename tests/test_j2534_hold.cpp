@@ -430,3 +430,37 @@ TEST(J2534HoldTest, ARowWhoseFirstReplyWasLostCostsOneExchange)
         EXPECT_GT(ones, 25u);
     }
 }
+
+TEST(J2534HoldTest, ALongTalkBesideASingleFrameModuleLosesNothing)
+{
+    Bus b;
+    ASSERT_TRUE(ecuio_engine_init(&b.e, 2));
+    b.e.gap_us = 5 * kMs;
+    ASSERT_NO_FATAL_FAILURE(add_row(b.e, 0, {0x22, 0x1E, 0x00}));
+    ASSERT_NO_FATAL_FAILURE(add_row(b.e, 0, {0x22, 0x1E, 0x01}));
+    const Bytes talk = {0x22, 0xD3, 0x01};
+    b.reply_of = [&talk](uint32_t c, const ecuio_request& q) {
+        if (c == 1 && Bytes(q.bytes, q.bytes + q.len) == talk) {
+            Bytes out = {0x62, 0xD3, 0x01};
+            out.insert(out.end(), 15u, uint8_t{0x2A});
+            return out;
+        }
+        return Bytes{0x62, q.bytes[1], q.bytes[2], 0x12, 0x34};
+    };
+    b.lose = true;
+    ecuio_talk_request q;
+    q.pdu = talk.data();
+    q.len = 3;
+    q.echo = 3;
+    uint32_t answered = 0;
+    while (b.now < 3000 * kMs) {
+        ecuio_talk_result r;
+        if (ecuio_engine_talk_take(b.e.chans[1].talk, &r)) {
+            answered += r.end == ecuio_talk_end::answered ? 1u : 0u;
+        }
+        (void)ecuio_engine_offer_talk(&b.e, 1, q, b.now);
+        b.pass();
+    }
+    EXPECT_GT(answered, 20u);
+    EXPECT_EQ(b.lost, 0u) << "an 18-byte reply held its bus alone";
+}

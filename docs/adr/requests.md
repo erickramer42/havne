@@ -214,8 +214,8 @@ and the simulated ECU only.
 - Tester present: S3 is 5 s (`ECUIO_ENGINE_S3_US`). Any request resets it; a channel idle for `keepalive_ms`
   sends `3E 00`, never `3E 80` (the reply keeps link health and one-outstanding whole), and a bare keep-alive
   gives way to other channels' rows. A channel idle for `ECUIO_ENGINE_S3_LATE_US` (S3 less 250 ms) enters again
-  and counts a loss in place of `3E 00`; the J2534 hold's session gate opens 300 ms before S3
-  (`core/src/j2534_hold.h`, `ecuio_engine_due_session`).
+  and counts a loss in place of `3E 00`; the J2534 hold's session gate opens 300 ms before S3, an event of a held
+  channel's own (`core/src/j2534_hold.h`, `ecuio_engine_due_session`).
 - A `7F <sid> 7E` or `7F <sid> 7F` to another request means the session was lost: `10 03` again, and the
   request asked again first (a one-shot goes back unasked). The same code from that request again before it has
   answered is its own answer: it drops with the probe on (`ECUIO_DROP_ACCESS`) and the first loss is given back
