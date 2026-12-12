@@ -1,2 +1,3 @@
 ### Fixed
 - A dump or flash whose key missed its window because the host stalled between the seed and the key (nothing reached the module, no attempt counted) asks the seed again once instead of ending "the module's level stayed locked"; a second miss still ends the run.
+- The rule: only a key whose window ran out by time is asked again, never one whose window a session or link loss closed. The second seed goes under the same mark and settles once. A key is never resent, and a key that never reached the bus counts no attempt.
