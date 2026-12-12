@@ -763,7 +763,8 @@ ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& q,
         }
     }
     claim.on = false;
-    o->clear_caused = (q.flags & ECUIO_OPERATION_MAY_CLEAR_CAUSED) != 0;
+    o->clear_caused =
+        !p->has_flash || (q.flags & ECUIO_OPERATION_MAY_CLEAR_CAUSED) != 0;
     arm(s, *o, *p, std::move(sink), channel, q.operation, !open, write, checks,
         held);
     return ECUIO_OK;

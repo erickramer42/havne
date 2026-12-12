@@ -27,7 +27,7 @@ CASE_ROW(caused_codes, the_run_clears_the_codes_it_caused_and_names_the_rest,
     enum class kind {
         refused,
         silent,
-        no_consent,
+        implied,
         own_silent,
         many,
         stored,
@@ -89,9 +89,7 @@ CASE_ROW(caused_codes, the_run_clears_the_codes_it_caused_and_names_the_rest,
          "run codes  608  19 02 AF  caused: U0121-87 left"},
         {kind::silent, nullptr, silent_after, 0, unread, true,
          "codes the run caused: not read after: 608"},
-        {kind::no_consent, "RR", ECUIO_OPERATION_CODE_NO_CONSENT, 0, left, true,
-         "codes the run caused: left with no consent to clear: 608 "
-         "U0121-87"},
+        {kind::implied, "RRCR", cleared, whole, caused, false, one},
         {kind::own_silent, "R", silent_after, 0, unread, true,
          "codes the run caused: not read after: 7E8"},
         {kind::many, "RR", ECUIO_OPERATION_CODE_LEFT, 0, left | unread, true,
@@ -201,7 +199,7 @@ CASE_ROW(caused_codes, the_run_clears_the_codes_it_caused_and_names_the_rest,
             return false;
         };
         ASSERT_NO_FATAL_FAILURE(b.start(made_of(1, false, "")));
-        ASSERT_EQ(b.begin(row.k == kind::no_consent
+        ASSERT_EQ(b.begin(row.k == kind::implied
                               ? kMayClear & ~ECUIO_OPERATION_MAY_CLEAR_CAUSED
                               : kMayClear),
                   ECUIO_OK)

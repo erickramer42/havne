@@ -117,6 +117,8 @@ TestCase {
         const kernel = panel({ kind: "dump", plan: Object.assign({}, dumpPlan, { writes: true }) })
         verify(find(kernel, "operationParked").visible && !find(kernel, "operationStart").enabled)
         const p = panel({ kind: "dump" })
+        compare(find(p, "operationLine_clear-caused").text, "It may fail an inspection.")
+        verify(!find(p, "operationClearCaused").visible, "a dump's own word clears what it caused")
         find(p, "operationStart").clicked()
         verify(!find(p, "operationStart").enabled, "no second run from one click")
     }
