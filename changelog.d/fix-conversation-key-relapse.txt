@@ -1,2 +1,2 @@
 ### Fixed
-- An unlock of a module's level asked outside a dump or flash whose key missed its window because the host stalled asks the seed again once under the same mark, as a dump's or flash's run does: the key is never resent and nothing is counted. A key window closed by a session or link loss still ends the unlock with no second seed.
+- An unlock of a module's level asked outside a dump or flash whose key missed its window because the host stalled asks the seed again once under the same mark, as a dump's or flash's run does: the key is never resent, nothing is counted, and an unlock asked while that seed runs is refused as busy without asking a third. A key window closed by a session or link loss still ends the unlock with no second seed.

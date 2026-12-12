@@ -11,7 +11,11 @@ def talk_seeds():
 
     Inputs the fuzzer found: seed_offered_session_lapsed, a word's seed
     offered as the session lapses past S3, then the module answering
-    7F 27 36 and a word after it (the seed never goes)."""
+    7F 27 36 and a word after it (the seed never goes);
+    late_key_then_busy_word, a key past its window, its seed asked again
+    and a word refused as busy while it runs (one seed more, never two);
+    late_key_twice_then_busy_word, the same with the second key past its
+    window too (no third seed)."""
     window_1s = 0x99
     honest = bytes(40)
     seeds = {}
@@ -28,4 +32,10 @@ def talk_seeds():
         "0c0c0c99001d1d1d1d1d03e5e536000000e50004e5e5e5e500005e0000000c0c0100"
         "770c0c0c0c0c0c0ce5e5ec0c0c0c0c0c0c0c0c0c0c990003e5e50000000036000000"
         "e50004e5e5e5e50000000c0c0c0c0c71717171717171710c0c0c0c0c")
+    seeds["late_key_then_busy_word"] = bytes.fromhex(
+        "01000100000000000000003c0000000c0ce5e5910c0c0c0c0c00340c0c0c991300e5e5000000ff")
+    seeds["late_key_twice_then_busy_word"] = bytes.fromhex(
+        "01000100000000006cfee29e4dbc0c0ce5df0000000c0c000000010001000010007e000000003c4000"
+        "000c0ce5e5910c0c0c2c0c0c00340c0c0c990000e5e5130000ff0000000012000100010000002d2d2d"
+        "00000000")
     return seeds
