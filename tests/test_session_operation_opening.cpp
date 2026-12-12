@@ -524,6 +524,35 @@ TEST(SessionOperationTest, AKeyPastItsWindowAsksItsSeedAgainOnce)
     }
 }
 
+TEST(SessionOperationTest, AKeyWindowClosedByALossNeverAsksItsSeedAgain)
+{
+    for (const bool session : {true, false}) {
+        const char* what = session ? "session lost" : "link lost";
+        TempStore file("session_operation_key_lost.json");
+        Bench b;
+        ASSERT_NO_FATAL_FAILURE(
+            b.start(made(), ECUIO_ENGINE_PDU_MAX, file.path.c_str()));
+        bool closed = false;
+        b.each_pass = [&](Bench& x) {
+            if (!closed && ecuio_talk_key_waits(x.e->chans[0].talk)) {
+                closed = true;
+                if (session) {
+                    ecuio_engine_session_step(x.e->chans[0],
+                                              ECUIO_SESSION_STATE_ENTERING);
+                } else {
+                    ecuio_engine_key_windows_end(x.e.get());
+                }
+            }
+        };
+        ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
+        const ecuio_operation_state_t v = b.until_ended();
+        EXPECT_TRUE(closed) << what;
+        EXPECT_EQ(count_of(b.sent, kSeed), 1u) << what << ": " << v.words;
+        EXPECT_EQ(v.end, ECUIO_OPERATION_END_UNLOCK_REFUSED)
+            << what << ": " << v.words;
+    }
+}
+
 TEST(SessionOperationTest, EachBusyAnswerHasItsOwnCeiling)
 {
     CASE_ROWS_RUN(busy_answer);
