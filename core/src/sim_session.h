@@ -62,18 +62,6 @@ inline bool ecuio_sim_declared_gated(const uint8_t* req, uint32_t len)
     return len >= 3 && req[0] == 0x22 && req[1] != 0xF1;
 }
 
-/* Whether s is in session (ECUIO_STEP_SESSION_*, or 01 the default) */
-inline bool ecuio_sim_session_in(const ecuio_sim_session& s, uint8_t session)
-{
-    if (session == ECUIO_STEP_SESSION_PROGRAMMING) {
-        return s.programming;
-    }
-    if (session == ECUIO_STEP_SESSION_EXTENDED) {
-        return s.extended;
-    }
-    return session == 0x01 && !s.extended && !s.programming;
-}
-
 /* Whether a 23 or a 35 may reach region B, the code: the one judgment
  * both ask, its lock judged after it as region A's is */
 inline bool ecuio_sim_memory_code_readable(const ecuio_sim_session& s)

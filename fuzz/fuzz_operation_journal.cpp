@@ -215,17 +215,17 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
     std::string again;
     const journal_found got = journal_load(folder(), kRx, &a, &why);
     check(journal_load(folder(), kRx, &b, &again) == got && same(a, b));
-    std::string found_why;
-    const journal_found found = journal_find(folder(), kRx, &found_why);
+    const journal_view judged = journal_judge(folder(), kRx);
+    const journal_found found = judged.found;
     check(found == got ||
           (got == journal_found::failed && found == journal_found::unfinished));
     if (got == journal_found::none) {
         check(same(a, journal_record{}));
         return 0;
     }
-    check(why == again && (found != got || why == found_why));
+    check(why == again && (found != got || why == judged.why));
     check_words(why);
-    check_words(found_why);
+    check_words(judged.why);
     if (got == journal_found::failed) {
         check(same(a, journal_record{}));
         return 0;

@@ -1,4 +1,5 @@
 #include "case_rows.h"
+#include "sim_kernel_image.h"
 #include "operation_run_support.h"
 
 #include "../core/src/sim_session.h"
