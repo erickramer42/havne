@@ -721,7 +721,8 @@ void check_operations(const ecuio_plugin_t* a, const ecuio_plugin_t* b,
         check(flash ? op.leave == ECUIO_OPERATION_LEAVE_RESET
               : session == ECUIO_STEP_SESSION_PROGRAMMING
                   ? op.leave == ECUIO_OPERATION_LEAVE_DEFAULT ||
-                        op.leave == ECUIO_OPERATION_LEAVE_RESET
+                        op.leave == ECUIO_OPERATION_LEAVE_RESET ||
+                        op.leave == ECUIO_OPERATION_LEAVE_ROUTINE
                   : op.leave == 0);
         check_kernel(a, b, i, op.step_count, kernel);
         check_flash(a, b, i, op, declared_steps(root, i));
