@@ -269,6 +269,10 @@ TEST(J2534HoldTest, RowsAModuleNeverAnswersHoldNoChosenRequestUntilItAnswers)
                     << half.long_rows_interval() / kMs << " ms against "
                     << paced / kMs;
                 EXPECT_EQ(half.b.lost, 0u);
+                const BesideUnanswered pairs(
+                    rows, [](unsigned k, int64_t) { return k % 4 < 2; });
+                EXPECT_LE(pairs.long_rows_interval(), 2 * paced);
+                EXPECT_EQ(pairs.b.lost, 0u) << "two unanswered side by side";
             }
         }
         {

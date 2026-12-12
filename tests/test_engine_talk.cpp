@@ -86,6 +86,25 @@ TEST(EngineTalkTest, ARequestPastTheTransportsBoundIsTooLong)
         << "a channel the engine lacks";
 }
 
+TEST(EngineTalkTest, ADueKeyPassesItsChannelsFloor)
+{
+    static ecuio_request_engine e;
+    Ecu ecu;
+    int64_t now = 0;
+    entered(&e, &ecu, &now);
+    e.gap_us = 800 * kMs;
+    const int64_t window = 500 * kMs;
+    seeded(&e, &ecu, &now, 0x03, window);
+    const int64_t until = e.chans[0].key.until_us;
+    ASSERT_GE(e.chans[0].next_send_us, until) << "the floor past the window";
+    ASSERT_EQ(offer_key(&e, now, key_for(0x03)), ecuio_talk_offer::taken);
+    EXPECT_EQ(ecuio_engine_next_event_us(&e, now), 0);
+    EXPECT_EQ(step(&e, 0, &now, std::ref(ecu)), key_for(0x03));
+    EXPECT_LT(now, until);
+    EXPECT_EQ(taken(&e), ecuio_talk_end::answered);
+    EXPECT_EQ(ecu.security.unlocked, 0x03);
+}
+
 TEST(EngineTalkTest, AnOfferedTalkIsSomethingToSend)
 {
     static ecuio_request_engine e;

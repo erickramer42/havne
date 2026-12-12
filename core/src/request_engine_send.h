@@ -87,7 +87,8 @@ inline bool ecuio_engine_due_lead(ecuio_request_engine* e, uint32_t c,
                                   int64_t now_us, int32_t* r)
 {
     ecuio_engine_channel& ch = e->chans[c];
-    if (ch.outstanding != ECUIO_ENGINE_NONE || now_us < ch.next_send_us) {
+    if (ch.outstanding != ECUIO_ENGINE_NONE ||
+        now_us < ecuio_engine_floor_us(ch)) {
         *r = ECUIO_ENGINE_NONE;
         return true;
     }
@@ -784,7 +785,7 @@ inline int64_t ecuio_engine_open_at_us(const ecuio_request_engine* e,
     if (ecuio_engine_obd_holds(ch) && !e->operation_hold) {
         return ecuio_engine_obd_at_us(ch);
     }
-    int64_t at = ch.next_send_us;
+    int64_t at = ecuio_engine_floor_us(ch);
     if (e->min_sweep_us > 0 && !ecuio_engine_once_waiting(ch) &&
         ch.next_sweep_us > at) {
         at = ch.next_sweep_us;

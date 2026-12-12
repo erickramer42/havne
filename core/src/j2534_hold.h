@@ -70,18 +70,6 @@
 // or less away (or past): then it goes through, so no session ages past
 // S3.
 //
-// A key (request_talk.h) has a window to go in, so it goes ahead of every
-// other channel's next request: while one is offered with its window
-// open and its channel's floor before the window's end (?gap= can put it
-// past) no other channel starts a request but a key of its own or its
-// session request near S3 (both Single Frames), a chosen one waits on
-// too, and the key itself waits only for a segmented exchange already on
-// the bus (its Single Frame reply could be lost beside it), so for one
-// exchange at most. A key whose window passes while it waits is settled
-// lapsed at that pass and never written. The window is over before its
-// own channel's session gate opens, so no key is offered on a channel
-// whose session request goes through.
-//
 // A hold's chosen rows are its engine's table rows, so a hold lives no
 // longer than the ecuio_engine_init it follows. The hold applies with two
 // or more channels and ?hold= on (the default); otherwise the pass is the
@@ -228,21 +216,12 @@ inline bool j2534_hold_key_waits(const ecuio_request_engine* e, uint32_t k,
            ecuio_key_window_open(ch.key, now_us);
 }
 
-/* Whether channel k's key waits at now and its floor comes before its
- * window's end: one that can't go in its window holds no one */
-inline bool j2534_hold_key_can_go(const ecuio_request_engine* e, uint32_t k,
-                                  int64_t now_us)
-{
-    return j2534_hold_key_waits(e, k, now_us) &&
-           e->chans[k].next_send_us < e->chans[k].key.until_us;
-}
-
 /* Whether a channel but c has a key waiting at now that can still go */
 inline bool j2534_hold_other_key(const ecuio_request_engine* e, uint32_t c,
                                  int64_t now_us)
 {
     for (uint32_t k = 0; k < e->chan_count; ++k) {
-        if (k != c && j2534_hold_key_can_go(e, k, now_us)) {
+        if (k != c && j2534_hold_key_waits(e, k, now_us)) {
             return true;
         }
     }
@@ -422,6 +401,19 @@ inline bool j2534_hold_session_due(const ecuio_request_engine* e, uint32_t c,
     return ecuio_engine_session_next_us(e, ch) <= now_us;
 }
 
+inline int64_t j2534_hold_session_gate_us(const ecuio_request_engine* e,
+                                          uint32_t c)
+{
+    const ecuio_engine_channel& ch = e->chans[c];
+    if (ch.session_step != ECUIO_SESSION_STATE_ENTERED) {
+        return INT64_MAX;
+    }
+    const int64_t gate =
+        ch.last_sent_us + (ECUIO_ENGINE_S3_US - J2534_HOLD_S3_MARGIN_US);
+    const int64_t due = ecuio_engine_session_next_us(e, ch);
+    return due > gate ? due : gate;
+}
+
 /* Whether chosen request r on channel c may still go: a row that was in
  * the rotation when chosen while it still is, a pack while each of its
  * rows is, anything else always */
@@ -518,6 +510,18 @@ inline void j2534_hold_answered(j2534_hold& h, ecuio_request_engine* e,
     h.heard |= 1u << c;
 }
 
+inline bool j2534_hold_miss_counts(const j2534_hold& h,
+                                   const ecuio_request_engine* e, uint32_t c)
+{
+    const int32_t r = e->chans[c].outstanding;
+    if (((h.heard >> c) & 1u) == 0 || r < 0 ||
+        static_cast<uint32_t>(r) >= e->count) {
+        return true;
+    }
+    const ecuio_request& q = e->requests[r];
+    return q.reply_frames != 0 && q.ran_out == 0;
+}
+
 /* The link recovered: every channel is asked again, none silent */
 inline void j2534_hold_recovered(j2534_hold& h)
 {
@@ -563,8 +567,9 @@ inline void j2534_hold_pass(j2534_hold& h, ecuio_request_engine* e,
         return;
     }
     for (uint32_t c = 0; c < e->chan_count; ++c) {
+        const bool counts = j2534_hold_miss_counts(h, e, c);
         if (ecuio_engine_expire(e, c, now_us)) {
-            ++h.misses[c];
+            h.misses[c] += counts ? 1u : 0u;
             timed_out(c);
         }
     }
@@ -594,11 +599,6 @@ inline void j2534_hold_pass(j2534_hold& h, ecuio_request_engine* e,
     j2534_hold_pass_end(h, held_now);
 }
 
-/* The engine's next event, with the held channels and those whose chosen
- * request waits left out while the hold applies: they wait on another
- * channel's reply, which is in the figure. The whole figure when nothing
- * else is left. A waiting key keeps one event of its own, its window's
- * end, where the pass settles it, held or behind its own floor. */
 inline int64_t j2534_hold_next_event_us(const j2534_hold& h,
                                         const ecuio_request_engine* e,
                                         int64_t now_us)
@@ -618,6 +618,12 @@ inline int64_t j2534_hold_next_event_us(const j2534_hold& h,
         if (j2534_hold_key_waits(e, c, now_us) &&
             e->chans[c].key.until_us - now_us < next) {
             next = e->chans[c].key.until_us - now_us;
+        }
+        const int64_t gate = ((skip >> c) & 1u) != 0
+                                 ? j2534_hold_session_gate_us(e, c)
+                                 : INT64_MAX;
+        if (gate != INT64_MAX && gate > now_us && gate - now_us < next) {
+            next = gate - now_us;
         }
     }
     return next;
