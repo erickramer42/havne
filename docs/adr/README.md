@@ -141,8 +141,9 @@ The conversation tier and the write gates.
 
 - The conversation tier and the write gates (0066)
 
-## [flash-model](flash-model.md)
+## [flash](flash.md)
 
-The model-checked flash journal and its recovery.
+The flash sequence, its journal and recovery, and the model that checks them.
 
+- The flash sequence, the journal and recovery (0066, the flash part)
 - A model-checked spec of the flash journal and its recovery (0068)
