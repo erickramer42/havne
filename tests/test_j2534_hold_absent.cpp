@@ -316,3 +316,27 @@ TEST(J2534HoldTest, AModuleWakingLateIsReadAtItsNextStepOrByTheHoldsProbe)
         EXPECT_LE(worst, 41000 * kMs) << worst / kMs << " ms";
     }
 }
+
+TEST(J2534HoldTest, AHeardModuleThatAnswersNoRowFallsAsleep)
+{
+    Bus b;
+    ASSERT_TRUE(ecuio_engine_init(&b.e, 2));
+    b.e.gap_us = 5 * kMs;
+    ASSERT_NO_FATAL_FAILURE(add_row(b.e, 0, {0x22, 0x1E, 0x00}));
+    for (uint8_t k = 0; k < 4; ++k) {
+        ASSERT_NO_FATAL_FAILURE(add_row(b.e, 1, {0x22, 0x1F, k}));
+    }
+    b.reply_of = [](uint32_t c, const ecuio_request& q) {
+        return c == 0 ? did_reply(q, 2) : Bytes{};
+    };
+    b.hold.heard = 2u;
+    b.e.chans[1].heard = true;
+    b.until(ECUIO_ENGINE_QUIET_SILENCE_US * 3 / 4);
+    ASSERT_FALSE(b.e.chans[1].quiet);
+    EXPECT_GE(b.hold.misses[1], J2534_HOLD_ASLEEP_MISSES)
+        << "every row's wait ran out, lap after lap";
+    j2534_hold_answered(b.hold, &b.e, 1);
+    for (uint32_t i = 1; i < b.e.count; ++i) {
+        EXPECT_EQ(b.e.requests[i].ran_out, 0u) << "judged by its defs again";
+    }
+}

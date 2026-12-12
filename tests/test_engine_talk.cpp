@@ -105,6 +105,21 @@ TEST(EngineTalkTest, ADueKeyPassesItsChannelsFloor)
     EXPECT_EQ(ecu.security.unlocked, 0x03);
 }
 
+TEST(EngineTalkTest, AKeyPastItsWindowLapsesBehindItsChannelsFloor)
+{
+    static ecuio_request_engine e;
+    Ecu ecu;
+    int64_t now = 0;
+    entered(&e, &ecu, &now);
+    e.gap_us = 800 * kMs;
+    seeded(&e, &ecu, &now, 0x03, 500 * kMs);
+    ASSERT_EQ(offer_key(&e, now, key_for(0x03)), ecuio_talk_offer::taken);
+    now = e.chans[0].key.until_us;
+    ASSERT_GT(e.chans[0].next_send_us, now) << "the floor past the window";
+    EXPECT_EQ(ecuio_engine_due(&e, 0, now), ECUIO_ENGINE_NONE);
+    EXPECT_EQ(taken(&e), ecuio_talk_end::lapsed);
+}
+
 TEST(EngineTalkTest, AnOfferedTalkIsSomethingToSend)
 {
     static ecuio_request_engine e;

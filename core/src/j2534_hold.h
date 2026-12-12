@@ -96,6 +96,7 @@ struct j2534_hold {
     bool rotating[ECUIO_MAX_CHANNELS] = {}; /* a chosen row in the rotation
                                                when chosen */
     uint32_t misses[ECUIO_MAX_CHANNELS] = {}; /* waits run out in a row */
+    uint32_t all_misses[ECUIO_MAX_CHANNELS] = {};
     uint32_t heard = 0; /* a bit for each channel a frame has come from */
 
     j2534_hold()
@@ -507,6 +508,7 @@ inline void j2534_hold_answered(j2534_hold& h, ecuio_request_engine* e,
         ecuio_engine_forget_ran_out(e, c);
     }
     h.misses[c] = 0;
+    h.all_misses[c] = 0;
     h.heard |= 1u << c;
 }
 
@@ -525,8 +527,9 @@ inline bool j2534_hold_miss_counts(const j2534_hold& h,
 /* The link recovered: every channel is asked again, none silent */
 inline void j2534_hold_recovered(j2534_hold& h)
 {
-    for (uint32_t& m : h.misses) {
-        m = 0;
+    for (uint32_t c = 0; c < ECUIO_MAX_CHANNELS; ++c) {
+        h.misses[c] = 0;
+        h.all_misses[c] = 0;
     }
 }
 
@@ -569,7 +572,10 @@ inline void j2534_hold_pass(j2534_hold& h, ecuio_request_engine* e,
     for (uint32_t c = 0; c < e->chan_count; ++c) {
         const bool counts = j2534_hold_miss_counts(h, e, c);
         if (ecuio_engine_expire(e, c, now_us)) {
-            h.misses[c] += counts ? 1u : 0u;
+            ++h.all_misses[c];
+            h.misses[c] = h.all_misses[c] >= e->chans[c].requests
+                              ? h.all_misses[c]
+                              : h.misses[c] + (counts ? 1u : 0u);
             timed_out(c);
         }
     }

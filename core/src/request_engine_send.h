@@ -87,8 +87,12 @@ inline bool ecuio_engine_due_lead(ecuio_request_engine* e, uint32_t c,
                                   int64_t now_us, int32_t* r)
 {
     ecuio_engine_channel& ch = e->chans[c];
-    if (ch.outstanding != ECUIO_ENGINE_NONE ||
-        now_us < ecuio_engine_floor_us(ch)) {
+    if (ch.outstanding != ECUIO_ENGINE_NONE) {
+        *r = ECUIO_ENGINE_NONE;
+        return true;
+    }
+    (void)ecuio_talk_key_lapsed(ch.talk, ch.key, now_us);
+    if (now_us < ecuio_engine_floor_us(ch)) {
         *r = ECUIO_ENGINE_NONE;
         return true;
     }
@@ -104,7 +108,6 @@ inline bool ecuio_engine_due_lead(ecuio_request_engine* e, uint32_t c,
         *r = ECUIO_ENGINE_ONCE;
         return true;
     }
-    (void)ecuio_talk_key_lapsed(ch.talk, ch.key, now_us);
     if (ecuio_talk_turn(ch.talk, true, false)) {
         *r = ecuio_engine_talk_slot(ch, c);
         return true;
