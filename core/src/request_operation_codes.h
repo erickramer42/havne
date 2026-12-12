@@ -189,42 +189,35 @@ inline void codes_judge(const ecuio_session_t* s, session_run& o, uint32_t m)
     const uint32_t kept =
         (std::min)(static_cast<uint32_t>(o.got_found), kCodesKept);
     const bool judged = d.before_read && !d.before_more;
-    bool recorded = o.got_found <= kCodesKept;
     bool any = false;
-    uint32_t stored = 0;
     for (uint32_t i = 0; i < kept; ++i) {
         const uint32_t code = o.got_codes[i];
         if (!judged) {
             (void)codes_add(s, o, m, 0, ECUIO_OPERATION_CODE_NOT_JUDGED);
             break;
         }
-        if (codes_known(o, rx, code, o.got_status[i])) {
-            continue;
-        }
-        if (codes_holds(d, code) ||
+        if (codes_known(o, rx, code, o.got_status[i]) || codes_holds(d, code) ||
             (o.got_status[i] & ECUIO_MODULE_CODES_MASK_DEFAULT) == 0) {
-            ++stored;
             continue;
         }
-        const uint32_t outcome = o.clear_caused
-                                     ? ECUIO_OPERATION_CODE_LEFT
-                                     : ECUIO_OPERATION_CODE_NO_CONSENT;
-        recorded = codes_add(s, o, m, code, outcome, o.got_status[i]) && recorded;
-        any = any || outcome == ECUIO_OPERATION_CODE_LEFT;
+        (void)codes_add(s, o, m, code,
+                        o.clear_caused ? ECUIO_OPERATION_CODE_LEFT
+                                       : ECUIO_OPERATION_CODE_NO_CONSENT,
+                        o.got_status[i]);
+        any = true;
     }
     if (judged && o.got_found > kCodesKept) {
         (void)codes_add(s, o, m, 0, ECUIO_OPERATION_CODE_NOT_JUDGED);
     }
-    recorded = recorded && o.codes_n + stored <= kCausedMost;
-    for (uint32_t i = 0; recorded && any && i < kept; ++i) {
-        if ((codes_holds(d, o.got_codes[i]) ||
-             (o.got_status[i] & ECUIO_MODULE_CODES_MASK_DEFAULT) == 0) &&
-            codes_entry(o, rx, o.got_codes[i]) == nullptr) {
+    const bool clear = o.clear_caused && judged && o.got_found <= kCodesKept &&
+                       (any || !o.codes_again);
+    for (uint32_t i = 0; clear && any && i < kept; ++i) {
+        if (codes_entry(o, rx, o.got_codes[i]) == nullptr) {
             (void)codes_add(s, o, m, o.got_codes[i],
                             ECUIO_OPERATION_CODE_STORED, o.got_status[i]);
         }
     }
-    d.at = recorded && any ? codes_next::clear : codes_next::done;
+    d.at = clear ? codes_next::clear : codes_next::done;
 }
 
 inline void codes_set_again_line(ecuio_session_t* s, session_run& o, uint32_t m)
@@ -327,12 +320,14 @@ inline void codes_settle_module(ecuio_session_t* s, session_run& o, uint32_t m,
     ecuio_append_text(
         what, sizeof what, at, "%s",
         read || d.clear == codes_clear::refused ? "caused:" : "not read back:");
+    bool named = false;
     for (uint32_t i = 0; i < o.codes_n; ++i) {
         ecuio_operation_code_t& c = o.codes_list[i];
         if (c.rx != rx) {
             continue;
         }
         const bool caused = c.outcome == ECUIO_OPERATION_CODE_LEFT;
+        named = named || caused;
         codes_settle(c, d.clear, read,
                      std::find(o.got_codes, o.got_codes + kept, c.dtc) !=
                          o.got_codes + kept);
@@ -345,6 +340,11 @@ inline void codes_settle_module(ecuio_session_t* s, session_run& o, uint32_t m,
                     ? " cleared or not"
                     : " left");
         }
+    }
+    if (!named && read) {
+        codes_text("read back:", o.got_found, o.got_codes, what, sizeof what);
+    } else if (!named) {
+        std::snprintf(what, sizeof what, "not read back");
     }
     codes_line(s, rx, kClosingRead, sizeof kClosingRead, what);
     d.at = codes_next::done;

@@ -43,7 +43,8 @@ CASE_ROW(caused_codes, the_run_clears_the_codes_it_caused_and_names_the_rest,
         unjudged,
         busy,
         after_all,
-        set_again
+        set_again,
+        untouched
     };
     struct Row {
         kind k;
@@ -120,13 +121,15 @@ CASE_ROW(caused_codes, the_run_clears_the_codes_it_caused_and_names_the_rest,
          "codes the run caused: not judged, so not cleared: 608"},
         {kind::busy, "RRCCRR", cleared, whole, caused, false, one, 1, 0,
          "run codes  608  19 02 AF  caused: U0121-87 cleared"},
-        {kind::after_all, "RRRCR", cleared, whole, caused, false, one, 1, 0,
+        {kind::after_all, "RRCRRCR", cleared, whole, caused, false, one, 1, 0,
          "run codes  608  19 02 AF  caused: U0121-87 cleared"},
         {kind::set_again, "RRCRR", held, ECUIO_OPERATION_CODE_SET_AGAIN, left,
          false,
          "codes the run caused: set again after its clear, so not cleared "
          "again: 608 U0121-87",
          1, 0, "run codes  608  19 02 AF  set again after its clear: U0121-87"},
+        {kind::untouched, "RRCRR", 0, 0, 0, false, "", 0, 0,
+         "run codes  608  19 02 AF  read back: no codes"},
     };
     for (const Row& row : rows) {
         SCOPED_TRACE(static_cast<int>(row.k));
@@ -158,6 +161,11 @@ CASE_ROW(caused_codes, the_run_clears_the_codes_it_caused_and_names_the_rest,
                 a->frames = {reads == 2
                                  ? Bytes{0x59, 2, 0xFF}
                                  : Bytes{0x59, 2, 0xFF, 0xC1, 0x21, 0x87, 9}};
+                return true;
+            }
+            if (row.k == kind::untouched && q == kRead) {
+                a->frames = {clears > 0 ? Bytes{0x59, 2, 0xFF}
+                                        : Bytes{0x59, 2, 0xFF, 0xC4, 2, 0, 9}};
                 return true;
             }
             if (q == kRead && clears > 0 &&
@@ -245,6 +253,11 @@ CASE_ROW(caused_codes, the_run_clears_the_codes_it_caused_and_names_the_rest,
         ASSERT_EQ(v.codes, row.n);
         ecuio_operation_code_t c{};
         c.struct_size = sizeof c;
+        if (row.n == 0) {
+            EXPECT_EQ(ecuio_session_get_operation_code(b.s, 0, &c),
+                      ECUIO_ERR_INVALID_ARGUMENT);
+            continue;
+        }
         ASSERT_EQ(ecuio_session_get_operation_code(b.s, 0, &c), ECUIO_OK);
         const bool silent = row.outcome == silent_after ||
                             row.outcome == ECUIO_OPERATION_CODE_NOT_JUDGED;
@@ -317,9 +330,53 @@ TEST(SessionOperationTest, ACodeListIsNeverRecordedPastTheCausedCeiling)
         d.before[1] = o->got_codes[5];
         codes_judge(s.get(), *o, 0);
         const bool fits = before == kCausedMost - 6;
-        EXPECT_EQ(o->codes_n, fits ? kCausedMost : before + 4);
-        EXPECT_EQ(d.count, fits ? 6u : 4u);
-        EXPECT_EQ(d.at, fits ? codes_next::clear : codes_next::done);
+        EXPECT_EQ(o->codes_n, kCausedMost);
+        EXPECT_EQ(d.count, fits ? 6u : 5u);
+        EXPECT_EQ(o->codes_unkept, !fits);
+        EXPECT_EQ(d.at, codes_next::clear);
+    }
+}
+
+TEST(SessionOperationTest, EveryJudgedModuleIsClearedUnderConsent)
+{
+    using namespace ecuio_operation;
+    const auto s = std::make_unique<ecuio_session_t>();
+    s->module_rx = {0x608};
+    struct Row {
+        bool consent, again, caused, more_before;
+        uint8_t found;
+        bool clear;
+        uint8_t recorded;
+    };
+    const Row rows[] = {
+        {true, false, false, false, 2, true, 0},
+        {true, false, true, false, 2, true, 2},
+        {false, false, false, false, 2, false, 0},
+        {false, false, true, false, 2, false, 1},
+        {true, true, false, false, 2, false, 0},
+        {true, true, true, false, 2, true, 2},
+        {true, false, false, true, 2, false, 1},
+        {true, false, false, false, 17, false, 15},
+    };
+    for (const Row& row : rows) {
+        SCOPED_TRACE(&row - rows);
+        const auto o = std::make_unique<session_run>();
+        o->clear_caused = row.consent;
+        o->codes_again = row.again;
+        o->got_found = row.found;
+        for (uint8_t i = 0; i < kCodesKept; ++i) {
+            o->got_codes[i] = 0xC12100u + i;
+            o->got_status[i] = 9;
+        }
+        module_codes& d = o->cmods[0];
+        d.before_read = true;
+        d.before_more = row.more_before;
+        d.before_n = row.caused ? 1 : 2;
+        d.before[0] = o->got_codes[1];
+        d.before[1] = o->got_codes[0];
+        codes_judge(s.get(), *o, 0);
+        EXPECT_EQ(d.at, row.clear ? codes_next::clear : codes_next::done);
+        EXPECT_EQ(o->codes_n, row.recorded);
     }
 }
 } // namespace
