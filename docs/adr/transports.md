@@ -240,3 +240,38 @@ wrong. Real sessions lose frames silently or to an overflow, flip bits, cut repl
 default so a failure repeats. The ISO-TP faults use fixed periods because seeded chances break three packs in
 a row now and then and the session then rightly unpacks, failing a test at random. The kernel's ISO-TP cannot
 break a frame, so the raw socket does, and the kernel stays the check of frames done right.
+
+## ADR-0069: Legacy OBD-II through an ELM327: the adapter inits the bus, core asks functionally and joins the lines
+
+**Status:** Accepted.
+
+**Context:** Cars before CAN OBD-II speak SAE J1850 (PWM, VPW), ISO 9141-2 or ISO 14230-4 (KWP2000) on one
+wire at 10.4 or 41.6 kbit/s. An ELM327 runs them as protocols 1 to 5 and does their slow or fast init and the
+keep-alive itself. The VX has no K-line or PWM, so this is the MX+'s and the clones'. With `AT H1` a reply line
+is three header bytes (priority or format, target, source), the data and the check byte (J1850's CRC-8, the
+K-line's sum); a KWP format byte carries the data length. No ISO-TP: a long answer (the VIN, a code list) is
+several whole messages.
+
+**Decision:**
+- `elm327://<port>?protocol=j1850pwm|j1850vpw|iso9141|kwp5baud|kwpfast` sets `AT SP 1..5`; `auto` sets `AT SP 0`,
+  asks `01 00` once in the setup and reads `AT DPN`, refusing a CAN answer (connect without `?protocol=`), and
+  every later setup sends the found number. `can` is the default. `baud`, `session`, `keepalive_ms` and a
+  session that only listens are refused at create.
+- Channels stay the profile's: a reply's source address `0x10`..`0x17` is the CAN reply ID `0x7E8`..`0x7EF`
+  (ECU #1 to #8), so every profile decodes unchanged; any other source is dropped. A channel's `tx` up to
+  `0x7FF` asks through the protocol's functional header (`61 6A F1`, `68 6A F1`, `C1 33 F1`); `?txid=` of three
+  bytes is typed as the header. No receive filter and no start probe.
+- A line whose check byte or KWP length is wrong is malformed and dropped. `BUS INIT: ...ERROR` is no bus.
+- Lines of `43`, `47`, `4A` and `49 02/04/06/0A` from one source are joined at the prompt into the CAN form
+  (`43 <count> <codes>`, `49 <pid> <count> <data by sequence>`), so diagnostics and identification read them
+  as they do on CAN. Everything else is one message per line.
+- No count digit (the header is functional, several ECUs may answer), no packs (J1979 allows one PID a request
+  off CAN), and a module's floor between requests is 100 ms unless `?gap=` (about 10 values a second).
+- Read only: a request whose service is not `01`, `02`, `03`, `07`, `09`, `0A` or `22` is never typed; its wait
+  runs out (a clear's `04` ends unanswered). `protocol_id` is J2534's (1 VPW, 2 PWM, 3 ISO 9141, 4 ISO 14230)
+  and `baud` the bus rate.
+
+**Why:** The adapter already owns the init and keep-alive timing a host can't hold over a serial link. Mapping
+addresses onto CAN's reply IDs keeps profiles, recordings and the Dashboard on one key. Joining in the
+transport keeps the engine one format. Proven on the fake ELM327 with recorded-style lines per protocol
+(`test_elm327_legacy.cpp`); no car run yet.

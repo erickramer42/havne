@@ -190,6 +190,12 @@ ecuio_status_t run_setup(transport* t, char* version, size_t version_cap)
             return refuse(t, cmd, a, "OK");
         }
     }
+    if (t->protocol == ELM327_PROTOCOL_AUTO) {
+        const ecuio_status_t found = detect_protocol(t);
+        if (found != ECUIO_OK) {
+            return found;
+        }
+    }
     char header_cmd[ELM327_CMD_MAX] = {};
     const setup_answer header = set_header(t, t->tx_ids[0], header_cmd);
     if (!header.ok) {
@@ -224,6 +230,9 @@ ecuio_status_t receive_filter(transport* t, const uint32_t* rx_ids,
  * nothing typed while none hears */
 ecuio_status_t hearing_filter(transport* t)
 {
+    if (legacy(t)) {
+        return ECUIO_OK;
+    }
     uint32_t ids[ECUIO_MAX_CHANNELS];
     uint32_t n = 0;
     for (uint32_t c = 0; c < t->chan_count && c < ECUIO_MAX_CHANNELS; ++c) {
@@ -285,6 +294,48 @@ ecuio_status_t run_probe(transport* t, ecuio_probe* p)
     return ECUIO_OK;
 }
 
+ecuio_status_t detect_protocol(transport* t)
+{
+    setup_answer search;
+    search.io = command(t, "0100\r", false, [&](const elm327_reader& r) {
+        if (search.first[0] == '\0' &&
+            elm327_classify(r, false, nullptr) != elm327_line::searching) {
+            quote(r, search.first);
+        }
+    });
+    if (search.io != elm327_io::prompt) {
+        return refuse(t, "0100\r", search, "a reply");
+    }
+    setup_answer dpn;
+    char found = 0;
+    dpn.io = command(t, "ATDPN\r", false, [&](const elm327_reader& r) {
+        if (found == 0) {
+            found = elm327_dpn_protocol(r.line, r.len);
+        }
+        if (dpn.first[0] == '\0') {
+            quote(r, dpn.first);
+        }
+    });
+    if (dpn.io == elm327_io::prompt && found == 0) {
+        return refuse(t, "0100\r", search, "a reply on a legacy bus");
+    }
+    if (dpn.io != elm327_io::prompt) {
+        return refuse(t, "ATDPN\r", dpn, "a protocol number");
+    }
+    if (!elm327_is_legacy(found)) {
+        ecuio_detail_set("the search on %s found protocol %c, %s, not a "
+                         "legacy bus (1 to 5): connect without ?protocol=",
+                         t->port_name, found,
+                         ecuio_hex::value(found) >= 6 ? "CAN" : "none");
+        elm327_log_write(t->log, "the setup failed: %s",
+                         ecuio_last_error_detail());
+        return ECUIO_ERR_VENDOR_REFUSED;
+    }
+    elm327_log_write(t->log, "the search found protocol %c", found);
+    t->protocol = found;
+    return ECUIO_OK;
+}
+
 namespace {
 
 /* A reading's first line that matches (ADR-0026): anything else,
@@ -324,6 +375,10 @@ void describe_session(transport* t, const char* reset_version,
     info->backend = ECUIO_BACKEND_ELM327;
     info->protocol_id = static_cast<uint32_t>(ECUIO_PT_PROTOCOL_ISO15765);
     info->baud = static_cast<uint32_t>(t->can_baud);
+    if (legacy(t)) {
+        info->protocol_id = elm327_legacy_pt(t->protocol);
+        info->baud = elm327_legacy_bit_rate(t->protocol);
+    }
 
     char version[ELM327_LINE_MAX + 1] = {};
     if (!reading(t, "ATI\r", version, sizeof(version),

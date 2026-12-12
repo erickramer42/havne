@@ -44,6 +44,7 @@ struct knobs {
     const char* vbatt = nullptr;
     const char* vbatt_sag = nullptr;
     uint32_t vbatt_sag_at = 0;
+    char bus = 0;
 };
 } // namespace fake_elm327
 
