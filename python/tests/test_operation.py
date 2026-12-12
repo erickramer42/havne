@@ -202,7 +202,8 @@ def test_a_caused_code_reads_as_havne_cli_writes_it(monkeypatch):
     from havne import _ecuio as e, _operation
 
     codes = [(e.ECUIO_OPERATION_CODE_LEFT, e.ECUIO_OPERATION_CODE_CLEAR_UNKNOWN),
-             (e.ECUIO_OPERATION_CODE_SILENT_AFTER, 0)]
+             (e.ECUIO_OPERATION_CODE_SILENT_AFTER, 0),
+             (e.ECUIO_OPERATION_CODE_LEFT, e.ECUIO_OPERATION_CODE_SET_AGAIN)]
 
     class Core:
         def ecuio_session_get_operation(self, handle, state):
@@ -221,5 +222,6 @@ def test_a_caused_code_reads_as_havne_cli_writes_it(monkeypatch):
 
     monkeypatch.setattr(_operation, "lib", Core())
     assert _operation.Operation(Owner()).codes() == [
-        havne.OperationCode(0x608, "U0121-87", "left", False, 9, True),
-        havne.OperationCode(0x608, None, "not_read_after", False, 9, False)]
+        havne.OperationCode(0x608, "U0121-87", "left", False, 9, True, False),
+        havne.OperationCode(0x608, None, "not_read_after", False, 9, False, False),
+        havne.OperationCode(0x608, "U0121-87", "left", False, 9, False, True)]

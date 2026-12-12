@@ -113,6 +113,10 @@ inline void caused_line(Line& l, const ecuio_operation_code_t& c)
         l.key("clear_unknown");
         l.raw("true");
     }
+    if ((c.flags & ECUIO_OPERATION_CODE_SET_AGAIN) != 0) {
+        l.key("set_again");
+        l.raw("true");
+    }
     l.ch('}');
 }
 
