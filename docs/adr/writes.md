@@ -193,11 +193,8 @@ the simulated ECU, whose seeds, keys, bootloader and flash are fictional, before
 - **Dump identity (2026-12-06).** A dump reads the identification DIDs once, before its reads, and never again
   after: a module swapped mid-dump is not a case the run guards, and the per-block counter and length checks and the
   file's SHA-256 stand. `ECUIO_OPERATION_END_IDENTITY_CHANGED` stays defined and is unused since v0.9.1; the simulator's `ident:<n>` fault is gone.
-- **Caused codes.** Every dump and flash reads each module's codes (`19 02 AF`) before the run and, after the
-  closing, again on each module read before; a new code is recorded in the run's code list, then the module gets
-  one whole `14 FF FF FF` and one read back (none after a clear that never reached it), only with
-  `ECUIO_OPERATION_MAY_CLEAR_CAUSED` (0x80; `ECUIO_OPERATION_MAY_CLEAR` is 0x40). A dump's low-voltage sag
-  warning is `ECUIO_OPERATION_CHECK_VOLTS_SAG` (0x100). A module whose codes do not all fit (16 a read, 64 a run) is not cleared.
+- **Caused codes.** Every dump and flash reads each module's codes (`19 02 AF`) before the run and, after the closing, again on each module read before; a new code is recorded in the run's code list, then the module gets
+  one whole `14 FF FF FF` and one read back (none after a clear that never reached it): a dump always, under its own consent, a write only with `ECUIO_OPERATION_MAY_CLEAR_CAUSED` (0x80; `ECUIO_OPERATION_MAY_CLEAR` is 0x40). A dump's low-voltage sag warning is `ECUIO_OPERATION_CHECK_VOLTS_SAG` (0x100). A module whose codes do not all fit (16 a read, 64 a run) is not cleared.
 - **The journal** (format 1, in `backups/`) is a module's on one car: `<reply ID>.<key>.havnejournal`, the key 16 hex
   digits of the VIN's SHA-256, or `<reply ID>.havnejournal` where the car's VIN wasn't read. It names the file being
   flashed by what it is (plan images and raw files by SHA-256, a copy by name; a raw file's path stays in the journal
@@ -298,3 +295,5 @@ a park brake module lost, one still failing 33 s on: the burst also holds module
 reaches. So the return starts with a functional suppressed `10 81` (option A, for every burst), and a module silent at its read
 before the run is no longer polled to the 30 s ceiling. To prove on a car (dump 5): `closing_capture.py check` passes;
 Known Issue #51 stays open until it does.
+
+**Note (2026-12-11, dump 5):** the functional `10 81` returned every module, but one module beside answered each of the burst's `10 82` with `7F 10 22` and stayed live through the run, logging every module it lost; in the reference tool's read and in dump 4 the same module took the session. Core judges no answer to the burst (owner, 2026-12-11: no stop or warning for it), and a dump's own consent now clears whole each module where the run set a code, a write still asking `ECUIO_OPERATION_MAY_CLEAR_CAUSED`. Known Issue #51 stays open.
