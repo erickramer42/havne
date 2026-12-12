@@ -193,8 +193,8 @@ the simulated ECU, whose seeds, keys, bootloader and flash are fictional, before
 - **Dump identity (2026-12-06).** A dump reads the identification DIDs once, before its reads, and never again
   after: a module swapped mid-dump is not a case the run guards, and the per-block counter and length checks and the
   file's SHA-256 stand. `ECUIO_OPERATION_END_IDENTITY_CHANGED` stays defined and is unused since v0.9.1; the simulator's `ident:<n>` fault is gone.
-- **Caused codes.** Every dump and flash reads each module's codes (`19 02 AF`) before the run and, after the closing, again on each module read before; a new code is recorded in the run's code list, then the module gets
-  one whole `14 FF FF FF` and one read back (none after a clear that never reached it): a dump always, under its own consent, a write only with `ECUIO_OPERATION_MAY_CLEAR_CAUSED` (0x80; `ECUIO_OPERATION_MAY_CLEAR` is 0x40). A dump's low-voltage sag warning is `ECUIO_OPERATION_CHECK_VOLTS_SAG` (0x100). A module whose codes do not all fit (16 a read, 64 a run) is not cleared.
+- **Caused codes.** Every dump and flash reads each module's codes (`19 02 AF`) before the run and, after the closing, again on each module read before; a new code is recorded in the run's code list (64 a run) for the report. Every module judged (read before and after, no read over 16 codes) gets
+  one whole `14 FF FF FF` and one read back (none after a clear that never reached it), whether the run set a code there or not: a dump always, under its own consent, a write only with `ECUIO_OPERATION_MAY_CLEAR_CAUSED` (0x80; `ECUIO_OPERATION_MAY_CLEAR` is 0x40). The second read clears a module again only for a new caused code, never where a code it cleared is set again. A dump's low-voltage sag warning is `ECUIO_OPERATION_CHECK_VOLTS_SAG` (0x100).
 - **The journal** (format 1, in `backups/`) is a module's on one car: `<reply ID>.<key>.havnejournal`, the key 16 hex
   digits of the VIN's SHA-256, or `<reply ID>.havnejournal` where the car's VIN wasn't read. It names the file being
   flashed by what it is (plan images and raw files by SHA-256, a copy by name; a raw file's path stays in the journal
