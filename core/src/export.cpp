@@ -201,17 +201,6 @@ ecuio_status_t check_options(const ecuio_export_options_t* options,
     return ECUIO_OK;
 }
 
-/* The folder's path with no trailing separators */
-std::string folder_of(const char* utf8)
-{
-    std::string folder = utf8;
-    while (folder.size() > 1 &&
-           (folder.back() == '/' || folder.back() == '\\')) {
-        folder.pop_back();
-    }
-    return folder;
-}
-
 } // namespace
 
 using namespace ecuio_export_detail;
@@ -240,7 +229,7 @@ ecuio_export_with(const ecuio_export_options_t* options, ecuio_cancel_t cancel,
     bool ok = false;
     ecuio_status_t failed = ECUIO_ERR_LOAD_FAILED;
     try {
-        const std::string folder = folder_of(options->folder_utf8);
+        const std::string folder = csv::folder_of(options->folder_utf8);
         out = options->out_path_utf8;
         {
             /* closed before its partial is removed: Windows removes no
@@ -307,7 +296,8 @@ ecuio_export_estimate_with(const ecuio_export_options_t* options,
     try {
         recording_export e(*options, r);
         e.set_cancel(cancel, user_data);
-        if (!e.estimate(folder_of(options->folder_utf8), row_ms, count, out)) {
+        if (!e.estimate(csv::folder_of(options->folder_utf8), row_ms, count,
+                        out)) {
             return e.status();
         }
     } catch (const std::bad_alloc&) {
