@@ -726,7 +726,7 @@ OPERATIONS = [
     ("a programming plan left by a reset", PACKED4, OP,
      dict(PACKED4["operations"][0], steps=[dict(READ, session="programming")],
           leave="reset"), True),
-    ("a programming plan left by its closing routine, unused since v0.9.1", PACKED4, OP,
+    ("a programming plan left by its closing routine", PACKED4, OP,
      dict(PACKED4["operations"][0], steps=[dict(READ, session="programming")],
           leave="routine", closing=[{"request": "31 01 02 00"}]), True),
     ("a leave it doesn't take", PACKED4, OP + ["leave"], "exit", False),

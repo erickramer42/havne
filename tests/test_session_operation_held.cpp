@@ -22,7 +22,8 @@ constexpr int64_t kEveryUs = 2000 * kMs;
 const std::vector<size_t> kHeldAt = {100, 250, 400};
 const char kNoKeepAlive[] = R"([{"request": "10 82"}])";
 
-conversation_test::Made long_read(const std::string& functional = {})
+conversation_test::Made long_read(const std::string& functional = {},
+                                  const char* more = "")
 {
     Kernel k;
     k.blob.resize(2000);
@@ -34,7 +35,7 @@ conversation_test::Made long_read(const std::string& functional = {})
         R"({"step": "upload", "name": "code", "session": "programming", )"
         R"("address": "00080000", "bytes": )" +
         std::to_string(kBytes) +
-        R"(, "address_bytes": 4, "size_bytes": 4, "dfi": "00"})";
+        R"(, "address_bytes": 4, "size_bytes": 4, "dfi": "00"})" + more;
     conversation_test::Made m = made();
     m.operations = k.json();
     m.files_extra = R"(, "kernel.bin": {"kind": "bin", "base64": ")" +
@@ -154,4 +155,47 @@ TEST(SessionOperationTest,
     ASSERT_EQ(names.size(), 1u);
     EXPECT_EQ(image_at((b.folder.path / names[0]).generic_u8string()),
               memory_of(ECUIO_SIM_DEFAULT_VIN, 0x00080000, kBytes));
+}
+
+TEST(SessionOperationTest, TheKeepAliveEndsAtTheLastBlock)
+{
+    Bench b;
+    b.steps_while_out = true;
+    b.node.s.kernel.on = true;
+    b.script = [&b](const Bytes& q, size_t, Answer* out) {
+        if (q != Bytes{0x37}) {
+            return false;
+        }
+        const Bytes wait = {0x7F, 0x37, 0x78};
+        out->frames = {wait, wait, wait, b.node.ask(q)};
+        out->pending_us = 1500 * kMs;
+        return true;
+    };
+    ASSERT_NO_FATAL_FAILURE(b.start(
+        long_read({}, R"(, {"step": "upload", "name": "data", "session": )"
+                      R"("programming", "address": "00088000", "bytes": 4096, )"
+                      R"("address_bytes": 4, "size_bytes": 4, "dfi": "00"})")));
+    ASSERT_EQ(start_read(b), ECUIO_OK) << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = b.until_ended(20000);
+    ASSERT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
+    const auto opened =
+        std::find_if(b.sent.begin(), b.sent.end(),
+                     [](const Bytes& q) { return q[0] == 0x35; });
+    const size_t first_exit = static_cast<size_t>(
+        std::find(opened, b.sent.end(), Bytes{0x37}) - b.sent.begin());
+    size_t last = 0;
+    for (size_t i = 0; i < b.sent.size(); ++i) {
+        last = is_block_ask(b.sent[i]) ? i : last;
+    }
+    ASSERT_LT(first_exit, last) << "two ranges";
+    size_t between = 0;
+    for (size_t i = 0; i < b.functional.size(); ++i) {
+        if (b.functional[i].second != Bytes{0x3E, 0x80}) {
+            continue;
+        }
+        between += b.functional_after[i] == first_exit + 1 ? 1u : 0u;
+        EXPECT_LE(b.functional_after[i], last)
+            << "a keep-alive after the last 36, at " << b.functional_at[i];
+    }
+    EXPECT_GT(between, 0u) << "kept through the first range's 37";
 }

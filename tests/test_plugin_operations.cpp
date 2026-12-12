@@ -537,7 +537,8 @@ CASE_ROW(plan_reads, a_programming_plan_names_how_its_session_is_left,
     op.extra =
         R"(, "leave": "routine", "closing": [{"request": "31 01 02 00"}])";
     o = loaded(op);
-    EXPECT_EQ(o.leave, ECUIO_OPERATION_LEAVE_DEFAULT) << "routine is 10 01";
+    EXPECT_EQ(o.leave, ECUIO_OPERATION_LEAVE_ROUTINE);
+    EXPECT_EQ(o.flags, 0u) << "a routine leave ignores nothing";
     op.extra = R"(, "closing": [{"request": "14 FF FF FF", "modules": "all"}])";
     EXPECT_EQ(o.flags | loaded(op).flags, ECUIO_OPERATION_CLOSING_IGNORED);
 

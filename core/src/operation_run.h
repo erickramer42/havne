@@ -347,6 +347,11 @@ inline void write_request(run& r, run_request& out)
     out.size = static_cast<uint32_t>(at - out.bytes);
 }
 
+inline bool last_upload_exit(const run& r)
+{
+    return r.at == run_stage::upload_exit && r.step + 1 == r.p->steps.size();
+}
+
 /* What to do now. A sink is asked room(n) before a request whose answer
  * brings n data bytes. Call it only while no request is out. */
 template <typename Sink> run_action next(run& r, run_request& out, Sink& sink)

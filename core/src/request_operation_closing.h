@@ -97,6 +97,20 @@ inline ecuio_talk_offer offer_closing(session_run& o, ecuio_request_engine* e,
     return offer_closing_to(o, e, o.channel, c, now_us);
 }
 
+inline bool functional_answer_owed(const session_run& o,
+                                   const ecuio_request_engine* e, uint32_t m,
+                                   int64_t now_us)
+{
+    return o.functional_sent_us != 0 &&
+           (now_us - o.functional_sent_us < ECUIO_ENGINE_P2_US ||
+            e->chans[m].functional_until_us > now_us);
+}
+
+inline bool routine_restarts(const session_run& o)
+{
+    return o.p->leave == ECUIO_OPERATION_LEAVE_ROUTINE && o.closing_routine_ran;
+}
+
 inline bool module_held(const session_run& o, const ecuio_request_engine* e)
 {
     return o.closing_held || e->chans[o.channel].part_written;

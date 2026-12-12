@@ -190,6 +190,8 @@ struct session_run {
     bool closing_quiet_seen = false;
     bool closing_heard = false;
     bool closing_unseen = false;
+    bool closing_routine_ran = false;
+    int64_t functional_sent_us = 0;
     bool kept_out = false;
     bool got_read = false;
     uint8_t got_found = 0;

@@ -83,6 +83,9 @@ inline void closing_told(ecuio_session_t* s, session_run& o,
                       static_cast<unsigned>(r.nrc));
     }
     log_closing(s, o, what);
+    o.closing_routine_ran =
+        o.closing_routine_ran || (r.end == ecuio_talk_end::answered &&
+                                  o.p->closing[o.closing_at].bytes[0] == 0x31);
     ++o.closing_at;
 }
 
@@ -116,6 +119,9 @@ inline reach closing_reach(session_run& o, ecuio_request_engine* e, uint32_t m,
 {
     ecuio_engine_channel& ch = e->chans[m];
     int64_t& until = o.mods[m].visit_until_us;
+    if (functional_answer_owed(o, e, m, now_us)) {
+        return reach::waiting;
+    }
     if (!ecuio_engine_module_hears(ch)) {
         if (ch.closing_unopened || (until != 0 && now_us >= until)) {
             ch.closing_unopened = false;
@@ -338,6 +344,9 @@ inline bool closing_due(ecuio_session_t* s, session_run& o,
             ++o.closing_at;
             continue;
         }
+        if (!c.functional && functional_answer_owed(o, e, o.channel, now_us)) {
+            return true;
+        }
         if (!c.functional) {
             if (offer_closing(o, e, c, now_us) != ecuio_talk_offer::taken) {
                 o.closing_stopped = true;
@@ -352,9 +361,14 @@ inline bool closing_due(ecuio_session_t* s, session_run& o,
         }
         if (!o.closing_aside) {
             aside_bytes(s, o, e, c.bytes, c.len);
+            e->functional_sid = c.bytes[0];
+            for (uint32_t m = 0; m < e->chan_count; ++m) {
+                e->chans[m].functional_until_us = 0;
+            }
             o.closing_aside = true;
             return true;
         }
+        o.functional_sent_us = e->aside_failed ? 0 : now_us;
         o.closing_aside = false;
         o.closing_stopped = o.closing_stopped || e->aside_failed;
         log_closing(s, o,
