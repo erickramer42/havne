@@ -171,19 +171,12 @@ CASE_ROW(unlock_seed,
         SCOPED_TRACE(offered ? "with its key offered" : "before its offer");
         Bench b;
         ASSERT_NO_FATAL_FAILURE(b.start());
-        int stalls = 1;
-        b.guest.on_seed = [&b, &stalls, offered] {
-            if (!offered && stalls > 0) {
-                --stalls;
-                b.now += 1500 * kMs;
-            }
-        };
         ASSERT_NO_FATAL_FAILURE(seed_out(b, 0x01));
-        ecuio_conversation_step(b.v.get(), b.e.get(), b.now);
         if (offered) {
+            ecuio_conversation_step(b.v.get(), b.e.get(), b.now);
             ASSERT_TRUE(ecuio_talk_key_waits(b.e->chans[0].talk));
-            b.now = b.e->chans[0].key.until_us + 10 * kMs;
         }
+        b.now = b.e->chans[0].key.until_us + 10 * kMs;
         b.until_word_ended();
         EXPECT_EQ(b.v->report.unlock, conv_unlock::unlocked);
         EXPECT_TRUE(b.v->report.late);
