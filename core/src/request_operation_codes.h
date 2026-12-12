@@ -148,6 +148,7 @@ inline void codes_before_told(ecuio_session_t* s, session_run& o, uint32_t m,
         std::memcpy(d.before, o.got_codes, sizeof d.before);
         codes_text("before:", o.got_found, o.got_codes, what, sizeof what);
     } else {
+        d.before_silent = why == nullptr && r.end == ecuio_talk_end::unanswered;
         codes_why("before:", r, why, what, sizeof what);
     }
     d.at = codes_next::live;

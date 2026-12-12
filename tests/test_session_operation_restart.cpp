@@ -19,6 +19,7 @@ using session_operation::sim_kernel;
 
 const Bytes kWake = {0x10, 0x01};
 const Bytes kReset = {0x11, 0x01};
+const Bytes kFree = {0x10, 0x81};
 const Bytes kRead = {0x19, 0x02, 0xAF};
 const Bytes kRoutine = {0x31, 0x01, 0x02, 0x00};
 constexpr uint32_t kMayClear =
@@ -135,20 +136,23 @@ TEST(SessionOperationTest, TheModulesBesideLeaveTheBurstsSessionAtTheRestart)
         size_t own;
         size_t closed;
         size_t shut;
+        size_t silent;
         const char* line;
     };
     constexpr size_t kNone = 3;
     const Row rows[] = {
-        {"a burst held them", true, kNone, kNone, kNone, kNone,
+        {"a burst held them", true, kNone, kNone, kNone, kNone, kNone,
          "restarted: 3 of 3 modules beside"},
-        {"no burst", false, kNone, kNone, kNone, kNone, nullptr},
-        {"one 10 01 unsent", true, 1, kNone, kNone, kNone,
+        {"no burst", false, kNone, kNone, kNone, kNone, kNone, nullptr},
+        {"one 10 01 unsent", true, 1, kNone, kNone, kNone, kNone,
          "restarted: 2 of 2 modules beside"},
-        {"one in its own session", true, kNone, 2, kNone, kNone,
+        {"one in its own session", true, kNone, 2, kNone, kNone, kNone,
          "restarted: 2 of 2 modules beside"},
-        {"one closed", true, kNone, kNone, 0, kNone,
+        {"one closed", true, kNone, kNone, 0, kNone, kNone,
          "restarted: 3 of 3 modules beside"},
-        {"one never opened", true, kNone, kNone, kNone, 0,
+        {"one never opened", true, kNone, kNone, kNone, 0, kNone,
+         "restarted: 2 of 2 modules beside"},
+        {"one silent before the run", true, kNone, kNone, kNone, kNone, 1,
          "restarted: 2 of 2 modules beside"},
     };
     for (const Row& row : rows) {
@@ -169,6 +173,10 @@ TEST(SessionOperationTest, TheModulesBesideLeaveTheBurstsSessionAtTheRestart)
                 return q == kWake;
             };
         }
+        if (row.silent != kNone) {
+            b.beside[row.silent].answer =
+                [](const Bytes&, session_operation::Answer*) { return true; };
+        }
         ASSERT_NO_FATAL_FAILURE(b.start(made_of(3, "reset", row.burst)));
         ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
         const ecuio_operation::session_run& o = *b.s->operation;
@@ -184,15 +192,32 @@ TEST(SessionOperationTest, TheModulesBesideLeaveTheBurstsSessionAtTheRestart)
         for (size_t i = 0; i < b.beside.size(); ++i) {
             const Beside& m = b.beside[i];
             EXPECT_EQ(std::count(m.heard.begin(), m.heard.end(), kWake),
-                      row.burst && i != row.own && i != row.shut ? 1 : 0)
+                      row.burst && i != row.own && i != row.shut &&
+                              i != row.silent
+                          ? 1
+                          : 0)
                 << "one 10 01 each, only to a module a burst held";
-            if (row.burst && i != row.unsent && i != row.own && i != row.shut) {
+            if (row.burst && i != row.own) {
                 EXPECT_GE(m.default_us, r.back_us)
-                    << "a 10 01 at the restart, not before";
+                    << "back at the restart, not before";
             }
         }
-        if (row.burst && row.unsent == kNone && row.own == kNone &&
-            row.shut == kNone) {
+        std::vector<int64_t> frees;
+        for (size_t i = 0; i < b.functional.size(); ++i) {
+            if (b.functional[i].second == kFree) {
+                frees.push_back(b.functional_at[i]);
+            }
+        }
+        ASSERT_EQ(frees.size(), row.burst ? 1u : 0u)
+            << "one functional 10 81, for the modules no 10 01 reaches";
+        if (row.burst) {
+            EXPECT_GE(frees[0], r.back_us) << "at the restart, not before";
+            for (const Beside& m : b.beside) {
+                EXPECT_EQ(first_after(m, kWake, 0) != -1 &&
+                              first_after(m, kWake, 0) < frees[0],
+                          false)
+                    << "the functional 10 81 first";
+            }
             EXPECT_LT(b.beside_held_after_return(), 2500 * kMs)
                 << "the run's module ran alone past the vehicle's 2.5 s";
         }

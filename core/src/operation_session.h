@@ -92,6 +92,7 @@ struct module_codes {
     codes_next at = codes_next::before;
     codes_clear clear = codes_clear::none;
     bool before_read = false;
+    bool before_silent = false;
     bool before_more = false;
     uint8_t before_n = 0;
     uint8_t first = 0;
@@ -172,6 +173,8 @@ struct session_run {
     bool closing_held = false; /* a flash's end leaves the module held */
     bool closing_silent = false;
     bool closing_returned = false;
+    bool closing_freeing = false;
+    bool closing_freed = false;
     bool burst_sent = false; /* the 10 82 written, not only queued */
     int64_t closing_left_us = 0;
     int64_t closing_due_us = 0;
