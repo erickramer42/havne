@@ -241,6 +241,16 @@ Rectangle {
             text: root.running ? root.progressText() : ""
             color: Theme.text
         }
+        Label {
+            textFormat: Text.PlainText
+            objectName: "operationIgnitionOff"
+            visible: root.running && root.runState.phase === "ignition_off"
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            text: qsTr("Turn the ignition off now. The codes are cleared once the module stops answering.")
+            font.weight: Font.DemiBold
+            color: Theme.warning
+        }
         Repeater {
             objectName: "operationWarnings"
             model: root.runState.warnings ?? []

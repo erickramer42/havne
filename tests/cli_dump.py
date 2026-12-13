@@ -288,6 +288,34 @@ def clear_case(cli, writer, d):
     return None
 
 
+def keyoff_case(cli, writer, d):
+    """An ignition-off close: the question on stderr and as a phase, the
+    module's first unanswered 10 01 ends it, then the clears in order, the
+    silent module's unanswered, and the copy saved"""
+    package = os.path.join(d, "keyoff.json")
+    done = subprocess.run([writer, "--keyoff", package], capture_output=True)
+    if done.returncode != 0:
+        return f"the key-off fixture: {done.stderr!r}"
+    give_consent(cli, package, os.path.join(d, "consent.json"))
+    wires = []
+    code, rows, err = sim_run(
+        cli, package, d, "mock://sim?values=parked&boot=keyoff:300",
+        wires=wires)
+    dumps = of_type(rows, "dump")
+    closing = [x.split("run closing  ", 1)[1].strip()
+               for x in wires[0].splitlines() if "run closing  " in x]
+    want = ["7E8  10 01  unanswered: the ignition is off",
+            "7E8  04  unanswered",
+            "7E8  14 FF FF FF  unanswered"]
+    at = [closing.index(w) if w in closing else -1 for w in want]
+    if (code != 0 or len(dumps) != 1 or dumps[0].get("end") != "saved"
+            or "ignition_off" not in [p["phase"] for p in of_type(rows, "phase")]
+            or "turn the ignition off now" not in err
+            or -1 in at or at != sorted(at)):
+        return f"key off: exit {code} {dumps!r} {closing!r} {err!r}"
+    return None
+
+
 def fake_env(dll_knobs):
     env = {k: v for k, v in os.environ.items()
            if not k.startswith("ECUIO_FAKE_")}
@@ -551,6 +579,8 @@ def one_mode(case, cli, writer, dll):
     with tempfile.TemporaryDirectory(prefix="havne-cli-dump-") as d:
         if case == "chain":
             return chain_case(cli, writer, d)
+        if case == "keyoff":
+            return keyoff_case(cli, writer, d)
         packages = fixtures(writer, d, case == "held")
         plain, kernel, claimed = packages[0], packages[1], packages[2]
         for package in packages:
@@ -590,7 +620,7 @@ def main(argv):
     spec, cli, writer = argv[1], argv[2], argv[3]
     dll = argv[4] if len(argv) > 4 else None
     names = ("saved refusals abort before late late-out clear kernel held "
-             "chain").split()
+             "chain keyoff").split()
     return run_modes({n: (lambda n=n: one_mode(n, cli, writer, dll))
                       for n in names}, spec)
 

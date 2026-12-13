@@ -82,6 +82,14 @@ int main(int argc, char** argv)
         return write_text(argv[2], session_operation::made({}, p).json()) ? 0
                                                                           : 1;
     }
+    if (argc == 3 && std::string(argv[1]) == "--keyoff") {
+        session_operation::PlanShape p = session_operation::one_frame_plan();
+        p.extra =
+            R"("close": "ignition_off", "closing": [{"request": "04", )"
+            R"("to": "pcm"}, {"request": "14 FF FF FF", "each": true}], )";
+        return write_text(argv[2], session_operation::made({}, p).json()) ? 0
+                                                                          : 1;
+    }
     if (argc != 4 && argc != 6) {
         std::fprintf(stderr, "usage: cli_dump_fixture <plain.json> "
                              "<kernel.json> <claimed.json> "

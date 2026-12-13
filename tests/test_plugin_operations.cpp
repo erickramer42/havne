@@ -772,6 +772,62 @@ CASE_ROW(plan_reads2, a_plans_closing_steps_read_back_and_are_judged, op)
     }
 }
 
+CASE_ROW(plan_reads2, an_ignition_off_close_reads_back_and_is_judged, op)
+{
+    op.extra = R"(, "close": "ignition_off", "closing": [)"
+               R"({"request": "04", "functional": true},)"
+               R"( {"request": "04", "to": "abs"},)"
+               R"( {"request": "14 FF FF FF", "each": true}])";
+    ecuio_status_t s = ECUIO_ERR_NULL_ARGUMENT;
+    const Plugin p = load_packed(made(op).json(), &s);
+    ASSERT_EQ(s, ECUIO_OK) << ecuio_last_error_detail();
+    EXPECT_EQ(operation_of(p.get(), 0).flags,
+              ECUIO_OPERATION_CLOSE_IGNITION_OFF);
+    const struct {
+        uint32_t flags;
+        uint32_t to_rx;
+    } want[] = {{ECUIO_OPERATION_CLOSING_FUNCTIONAL, 0},
+                {ECUIO_OPERATION_CLOSING_TO, 0x7EA},
+                {ECUIO_OPERATION_CLOSING_EACH, 0}};
+    for (uint32_t i = 0; i < 3; ++i) {
+        ecuio_plugin_operation_closing_t c{};
+        c.struct_size = sizeof c;
+        ASSERT_EQ(ecuio_plugin_operation_closing(p.get(), 0, i, &c), ECUIO_OK);
+        EXPECT_EQ(c.flags, want[i].flags) << i;
+        EXPECT_EQ(c.to_rx, want[i].to_rx) << i;
+    }
+    uint32_t confirm = 0;
+    ASSERT_EQ(ecuio_plugin_operation_confirm(p.get(), 0, &confirm), ECUIO_OK);
+    EXPECT_EQ(confirm, ECUIO_CONFIRM_CLEAR_EVERY);
+
+    const std::string what = "operation 'dump-calibration'";
+    const struct {
+        const char* extra;
+        std::string words;
+    } refused[] = {
+        {R"(, "closing": [{"request": "04", "to": "abs"}])",
+         what + "'s closing's \"to\" and \"each\" go with \"close\": "
+                "\"ignition_off\" alone"},
+        {R"(, "close": "ignition_off", "closing": [{"request": "04", )"
+         R"("to": "bcm"}])",
+         what + "'s closing's to 'bcm' isn't one \"ecus\" lists"},
+        {R"(, "close": "ignition_off", "closing": [{"request": "04", )"
+         R"("functional": true, "each": true}])",
+         what + "'s closing's \"to\" or \"each\" goes with one physical "
+                "\"04\" or \"14 FF FF FF\""},
+        {R"(, "close": "ignition_off", "closing": [{"request": )"
+         R"("31 01 FF 02"}])",
+         what + "'s \"ignition_off\" close needs a clear in its \"closing\""},
+        {R"(, "close": "key_off", "closing": [{"request": "04"}])",
+         what + "'s close 'key_off' isn't one this Havne runs: "
+                "\"ignition_off\""},
+    };
+    for (const auto& row : refused) {
+        op.extra = row.extra;
+        EXPECT_EQ(why(op), row.words) << row.extra;
+    }
+}
+
 TEST(PluginOperationTest, APlanReadsBackPackedAndFromAFolder)
 {
     CASE_ROWS_RUN(plan_reads);

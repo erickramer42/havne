@@ -1,0 +1,141 @@
+#include "plugin_kernel_support.h"
+#include "session_operation_support.h"
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace {
+
+using engine_talk_test::Bytes;
+using session_operation::Bench;
+using session_operation::Beside;
+using session_operation::closing_lines;
+using session_operation::sim_kernel;
+
+const Bytes kWake = {0x10, 0x01};
+const Bytes kRoutine = {0x31, 0x01, 0x02, 0x00};
+const Bytes kObdClear = {0x04};
+const Bytes kClearAll = {0x14, 0xFF, 0xFF, 0xFF};
+constexpr uint32_t kMayClear =
+    ECUIO_OPERATION_MAY_UNLOCK | ECUIO_OPERATION_MAY_CLEAR;
+constexpr int64_t kMs = engine_talk_test::kMs;
+
+conversation_test::Made keyoff_made()
+{
+    kernel_test::Kernel k = sim_kernel();
+    k.plan_extra =
+        R"(, "leave": "routine", "close": "ignition_off", "closing": [)"
+        R"({"request": "31 01 02 00"}, {"request": "04", "functional": true},)"
+        R"( {"request": "04", "to": "m0"},)"
+        R"( {"request": "14 FF FF FF", "each": true}])";
+    conversation_test::Made m = session_operation::kernel_made(k);
+    m.ecus = R"([{"id": "pcm", "rx": "7E8"}, {"id": "m0", "rx": "608", )"
+             R"("tx": "600"}, {"id": "m1", "rx": "618", "tx": "610"}])";
+    return m;
+}
+
+size_t last_of(const std::vector<Bytes>& v, const Bytes& q)
+{
+    const auto at = std::find(v.rbegin(), v.rend(), q);
+    return at == v.rend() ? v.size() : static_cast<size_t>(v.rend() - at) - 1u;
+}
+
+int64_t heard_at(const Beside& m, const Bytes& q)
+{
+    const size_t at = last_of(m.heard, q);
+    return at < m.heard.size() ? m.heard_at[at] : -1;
+}
+
+void key_off_after(Bench& b, int64_t up_us)
+{
+    b.node.s.kernel.on = true;
+    ecuio_sim_restart& r = b.node.s.boot.restart;
+    r.on = true;
+    r.routine = 0x0200;
+    r.up_us = up_us;
+    r.down_us = 600000 * kMs;
+    r.never = up_us < 0;
+    b.beside.resize(2);
+}
+
+TEST(SessionOperationTest, AnIgnitionOffCloseAsksWaitsForSilenceThenClears)
+{
+    Bench b;
+    key_off_after(b, 300 * kMs);
+    bool asked = false;
+    b.each_pass = [&asked](Bench& x) {
+        asked = asked || x.state().phase == ECUIO_OPERATION_PHASE_IGNITION_OFF;
+    };
+    ASSERT_NO_FATAL_FAILURE(b.start(keyoff_made()));
+    ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = b.until_ended(20000);
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
+    EXPECT_TRUE(asked) << "the person was asked to turn the ignition off";
+
+    const size_t routine = last_of(b.sent, kRoutine);
+    const size_t polled = last_of(b.sent, kWake);
+    ASSERT_LT(routine, polled);
+    EXPECT_GT(std::count(b.sent.begin() + static_cast<std::ptrdiff_t>(routine),
+                         b.sent.end(), kWake),
+              2)
+        << "polled while it answered, until it went silent";
+    const auto obd =
+        std::find_if(b.functional.begin(), b.functional.end(),
+                     [](const auto& f) { return f.second == kObdClear; });
+    ASSERT_NE(obd, b.functional.end());
+    EXPECT_GT(
+        b.functional_after[static_cast<size_t>(obd - b.functional.begin())],
+        polled)
+        << "the functional 04 only after the unanswered poll";
+
+    const size_t own = last_of(b.sent, kClearAll);
+    ASSERT_LT(own, b.sent.size()) << "the silent module is cleared too";
+    const int64_t to_m0 = heard_at(b.beside[0], kObdClear);
+    const int64_t m0 = heard_at(b.beside[0], kClearAll);
+    const int64_t m1 = heard_at(b.beside[1], kClearAll);
+    ASSERT_GE(to_m0, 0);
+    ASSERT_GE(m0, 0);
+    ASSERT_GE(m1, 0);
+    EXPECT_LE(to_m0, b.sent_at[own]) << "the 04 to its module first";
+    EXPECT_LE(b.sent_at[own], m0) << "then the manifest's order";
+    EXPECT_LE(m0, m1);
+
+    const std::vector<std::string> lines = closing_lines(b.s);
+    const auto has = [&lines](const std::string& want) {
+        return std::find(lines.begin(), lines.end(), want) != lines.end();
+    };
+    EXPECT_TRUE(
+        has("run closing  7E8  10 01  unanswered: the ignition is off"));
+    EXPECT_TRUE(has("run closing  7E8  14 FF FF FF  unanswered"));
+    EXPECT_TRUE(has("run closing  618  14 FF FF FF  answered"));
+    EXPECT_EQ(v.checks & ECUIO_OPERATION_CHECK_CODES_LEFT, 0u);
+}
+
+TEST(SessionOperationTest, ACancelAtTheIgnitionOffQuestionKeepsTheCopy)
+{
+    Bench b;
+    key_off_after(b, -1);
+    ASSERT_NO_FATAL_FAILURE(b.start(keyoff_made()));
+    ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
+    b.until_phase(ECUIO_OPERATION_PHASE_IGNITION_OFF, 20000);
+    ASSERT_EQ(b.state().phase, ECUIO_OPERATION_PHASE_IGNITION_OFF);
+    b.passes(20);
+    EXPECT_EQ(b.state().phase, ECUIO_OPERATION_PHASE_IGNITION_OFF)
+        << "no timer ends the question while the module answers";
+    ASSERT_EQ(ecuio_session_operation_cancel(b.s), ECUIO_OK);
+    const ecuio_operation_state_t v = b.until_ended(20000);
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
+    EXPECT_EQ(last_of(b.sent, kClearAll), b.sent.size());
+    for (const auto& f : b.functional) {
+        EXPECT_NE(f.second, kObdClear);
+    }
+    EXPECT_TRUE(b.beside[0].heard.empty() ||
+                last_of(b.beside[0].heard, kClearAll) ==
+                    b.beside[0].heard.size());
+}
+
+}

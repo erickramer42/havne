@@ -28,6 +28,7 @@
 #include "recovery_open.h"
 #include "session.h"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstring>
@@ -240,7 +241,12 @@ ecuio_status_t judge_closing(const ecuio_session_t* s, const plan& p,
     }
     const uint32_t clear = ecuio_operation::clear_confirm_of(p);
     const bool every = (clear & ECUIO_CONFIRM_CLEAR_EVERY) != 0;
-    if (every && scheme_of(s->uri) == "elm327") {
+    const bool functional =
+        std::any_of(p.closing.begin(), p.closing.end(),
+                    [](const ecuio_operation::closing_step& c) {
+                        return ecuio_operation::clears(c) && c.functional;
+                    });
+    if (functional && scheme_of(s->uri) == "elm327") {
         return refuse(ECUIO_ERR_NOT_IMPLEMENTED,
                       "the plan ends by clearing every module's codes, a "
                       "functional request this ELM327 run doesn't send");
@@ -391,6 +397,9 @@ void arm(ecuio_session_t* s, session_run& o, const plan& p,
     o.functional_sent_us = 0;
     o.closing_returned = o.closing_freeing = o.closing_freed = false;
     o.closing_restarted_us = 0;
+    o.keyoff = ecuio_operation::keyoff_step::none;
+    o.keyoff_each = 0;
+    o.keyoff_rx = 0;
     o.kept_out = false;
     for (ecuio_operation::module_closing& m : o.mods) {
         m = ecuio_operation::module_closing{};

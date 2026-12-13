@@ -7,6 +7,7 @@
 // and their getters. A plan is data: nothing here sends or runs one.
 
 #include "hex.h"
+#include "least_core.h"
 #include "operation_plan.h"
 #include "plugin_loader.h"
 #include "plugin_operation_read.h"
@@ -656,14 +657,15 @@ void read_pauses(const Value& op, plan& out)
     }
 }
 
-plan read_operation(const Value& op, const conversation& c)
+plan read_operation(const Value& op, const conversation& c,
+                    const std::vector<conversation_ecu>& ecus)
 {
     expect(op, Type::object, "an operation");
     only_keys(op,
               {"id", "kind", "title", "ecu", "level", "ident", "kernel",
                "flash", "steps", "leave", "entry_wait_ms", "settle_ms",
                "unlock_pause_ms", "step_pause_ms", "retry_ms", "closing",
-               "closing_settle_ms", "closing_hold_ms"},
+               "closing_settle_ms", "closing_hold_ms", "close"},
               "an operation");
     plan out;
     out.id = id_of(required(op, "id", "an operation"), "an operation's id");
@@ -710,8 +712,9 @@ plan read_operation(const Value& op, const conversation& c)
     }
     read_leave(op, out);
     read_pauses(op, out);
+    read_close(op, out);
     if (const Value* list = op.find("closing")) {
-        read_closing(*list, out);
+        read_closing(*list, ecus, out);
     }
     return out;
 }
@@ -747,12 +750,16 @@ void loader::read_operations(const Value& root, ecuio_plugin& p)
         refuse(*ops, "\"operations\" lists 1 to " +
                          std::to_string(ECUIO_PLUGIN_MAX_OPERATIONS));
     }
+    const std::vector<conversation_ecu> ecus = manifest_ecus(root);
     for (const Value& op : ops->items) {
-        plan next = read_operation(op, *p.conversation);
+        plan next = read_operation(op, *p.conversation, ecus);
         for (const plan& known : p.operations) {
             if (known.id == next.id) {
                 refuse(op, "operation " + q(next.id) + " is given twice");
             }
+        }
+        if (next.close_ignition_off) {
+            ecuio_least::raise(p.least, ecuio_least::kCloseIgnitionOff);
         }
         p.operations.push_back(std::move(next));
     }

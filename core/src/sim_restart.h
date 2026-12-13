@@ -6,6 +6,7 @@
 struct ecuio_sim_restart {
     bool on = false;
     bool never = false;
+    bool keyoff = false;
     uint16_t routine = 0;
     int64_t up_us = 0;
     int64_t down_us = 6000000;
@@ -52,6 +53,15 @@ inline void ecuio_sim_restart_begin(ecuio_sim_restart& r, int64_t now_us)
     r.returned = false;
     r.gone_us = r.never ? -1 : now_us + r.up_us;
     r.back_us = r.never ? -1 : r.gone_us + r.down_us;
+}
+
+inline void ecuio_sim_restart_keyoff(ecuio_sim_restart& r, int64_t now_us,
+                                     const uint8_t* req, uint32_t len)
+{
+    if (r.keyoff && r.gone_us < 0 && len == 2 && req[0] == 0x10 &&
+        req[1] == 0x01) {
+        ecuio_sim_restart_begin(r, now_us);
+    }
 }
 
 inline void ecuio_sim_restart_left(ecuio_sim_restart& r, int64_t now_us)

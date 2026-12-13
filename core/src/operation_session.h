@@ -73,6 +73,8 @@ enum class closing_ask : uint8_t {
     none,
     wake,
     beside,
+    keyoff,
+    keyoff_clear,
     before,
     after,
     caused,
@@ -81,6 +83,8 @@ enum class closing_ask : uint8_t {
 
 constexpr uint32_t kCodesKept = 16;
 constexpr uint32_t kCausedMost = 64;
+
+enum class keyoff_step : uint8_t { none, asking, off, done };
 
 enum class codes_stage : uint8_t { off, before, live, after, done };
 
@@ -205,6 +209,9 @@ struct session_run {
     bool closing_freed = false;
     bool burst_sent = false; /* the 10 82 written, not only queued */
     closing_ask ask = closing_ask::none;
+    keyoff_step keyoff = keyoff_step::none;
+    uint8_t keyoff_each = 0;
+    uint32_t keyoff_rx = 0;
     bool closing_woken = false;
     bool closing_restarting = false;
     bool closing_need_quiet = false;

@@ -141,6 +141,8 @@ void show_phase(Output& out, const ecuio_operation_state_t& s, Watch* w)
     if (ranged) {
         std::fprintf(stderr, "havne-cli: %s '%s'\n",
                      cli::dump_phase_word(s.phase), name.c_str());
+    } else if (s.phase == ECUIO_OPERATION_PHASE_IGNITION_OFF) {
+        std::fprintf(stderr, "havne-cli: %s\n", cli::kIgnitionOffWords);
     } else if (s.phase != ECUIO_OPERATION_PHASE_DONE) {
         std::fprintf(stderr, "havne-cli: %s\n", cli::dump_phase_word(s.phase));
     }

@@ -52,6 +52,10 @@ inline void closing_module_told(session_run& o, uint32_t m, closing_ask a,
 inline void codes_told(ecuio_session_t* s, session_run& o, uint32_t m,
                        closing_ask a, const ecuio_talk_result& r,
                        int64_t now_us);
+inline void keyoff_told(ecuio_session_t* s, session_run& o, closing_ask a,
+                        const ecuio_talk_result& r, int64_t now_us);
+inline bool keyoff_due(ecuio_session_t* s, session_run& o,
+                       ecuio_request_engine* e, int64_t now_us);
 
 inline void closing_told(ecuio_session_t* s, session_run& o,
                          ecuio_request_engine* e, int64_t now_us)
@@ -67,6 +71,10 @@ inline void closing_told(ecuio_session_t* s, session_run& o,
         e->chans[o.talk_at].closing_visit = false;
         if (a >= closing_ask::before) {
             codes_told(s, o, o.talk_at, a, r, now_us);
+            return;
+        }
+        if (a == closing_ask::keyoff || a == closing_ask::keyoff_clear) {
+            keyoff_told(s, o, a, r, now_us);
             return;
         }
         closing_module_told(o, o.talk_at, a, r, now_us);
@@ -326,6 +334,9 @@ inline bool closing_due(ecuio_session_t* s, session_run& o,
         o.closing_due_us = now_us;
     }
     e->closing_quiet = true;
+    if (o.p->close_ignition_off) {
+        return keyoff_due(s, o, e, now_us);
+    }
     if (!o.out && closing_back(s, o, e, now_us)) {
         return true;
     }

@@ -146,6 +146,9 @@ inline uint32_t phase_of(const session_run& o)
     if (o.checking) {
         return ECUIO_OPERATION_PHASE_PRECONDITIONS;
     }
+    if (o.keyoff == keyoff_step::asking) {
+        return ECUIO_OPERATION_PHASE_IGNITION_OFF;
+    }
     if (o.own == own_step::leaving ||
         ((o.own == own_step::entered || o.own == own_step::tried) &&
          o.r.at == run_stage::done)) {

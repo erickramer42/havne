@@ -5,6 +5,7 @@
 #include "plugin_loader.h"
 
 #include <string>
+#include <vector>
 
 namespace ecuio_plugin_loader {
 
@@ -31,8 +32,10 @@ inline int upper_hex(char c)
                                     : -1;
 }
 
-void read_closing(const Value& list, ecuio_operation::plan& out);
-
+std::vector<conversation_ecu> manifest_ecus(const Value& root);
+void read_close(const Value& op, ecuio_operation::plan& out);
+void read_closing(const Value& list, const std::vector<conversation_ecu>& ecus,
+                  ecuio_operation::plan& out);
 }
 
 #endif

@@ -120,6 +120,8 @@ struct closing_step {
     uint8_t bytes[ECUIO_PLUGIN_CLOSING_REQUEST_MAX] = {};
     uint8_t len = 0;
     bool functional = false;
+    bool each = false;
+    uint32_t to_rx = 0;
 };
 
 struct plan {
@@ -142,8 +144,10 @@ struct plan {
     uint32_t retry_ms = 0;
     bool has_flash = false;
     bool closing_ignored = false;
+    bool close_ignition_off = false;
     flash writes;
     std::vector<closing_step> closing;
+    std::vector<uint32_t> each_rx;
 };
 
 inline bool clears(const closing_step& c)
@@ -163,9 +167,10 @@ inline uint32_t clear_confirm_of(const plan& p)
     uint32_t c = 0;
     for (const closing_step& s : p.closing) {
         if (clears(s)) {
-            c = s.functional ? ECUIO_CONFIRM_CLEAR_EVERY
-                : c == 0     ? ECUIO_CONFIRM_CLEAR
-                             : c;
+            c = s.functional || s.each || s.to_rx != 0
+                    ? ECUIO_CONFIRM_CLEAR_EVERY
+                : c == 0 ? ECUIO_CONFIRM_CLEAR
+                         : c;
         }
     }
     return c;

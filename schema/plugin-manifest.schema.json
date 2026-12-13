@@ -454,6 +454,11 @@
           "maxItems": 4,
           "items": {"$ref": "#/$defs/operationClosing"}
         },
+        "close": {
+          "title": "Close",
+          "description": "\"ignition_off\" (not a flash; its closing holds a clear): after the leave the person is asked to turn the ignition off and 10 01 is polled until the module leaves one unanswered; then the clears go in order, each after the last one's final answer or its give-up, and no code is read after the run. A cancel at the question keeps the copy and sends no clear.",
+          "const": "ignition_off"
+        },
         "closing_settle_ms": {
           "title": "Closing ceiling",
           "description": "Unused since v0.9.1: read and ignored, whatever its value."
@@ -986,6 +991,14 @@
           "description": "Sent to every module: a clear's alone.",
           "type": "boolean"
         },
+        "to": {
+          "description": "An \"ignition_off\" close's clear sent to this ECU of \"ecus\" alone.",
+          "type": "string"
+        },
+        "each": {
+          "description": "An \"ignition_off\" close's clear sent to every ECU of \"ecus\", in its order.",
+          "type": "boolean"
+        },
         "modules": {
           "description": "Unused since v0.9.1: read and ignored (the modules read before the run get the run's one caused clear). A physical \"14 FF FF FF\" alone.",
           "const": "all"
@@ -997,6 +1010,13 @@
         {
           "if": {"properties": {"request": {"pattern": "^31"}}},
           "then": {"properties": {"functional": {"const": false}}}
+        },
+        {
+          "if": {"anyOf": [{"required": ["to"]}, {"required": ["each"]}]},
+          "then": {
+            "properties": {"request": {"enum": ["04", "14 FF FF FF"]}, "functional": {"const": false}},
+            "not": {"anyOf": [{"required": ["modules"]}, {"required": ["to", "each"]}]}
+          }
         },
         {
           "if": {"required": ["modules"]},
