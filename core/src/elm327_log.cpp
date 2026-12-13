@@ -104,22 +104,12 @@ std::string log_dir()
 
 #ifdef _WIN32
 
-bool wide(const std::string& path, std::wstring& out)
-{
-    out.assign(path.size() + 1, L'\0');
-    if (!ecuio_utf8_to_wide(path.c_str(), &out[0], out.size())) {
-        return false;
-    }
-    out.resize(wcslen(out.c_str()));
-    return true;
-}
-
 /* A new file at path, or none (*exists when one was there) */
 elm327_log_file create_new(const std::string& path, bool* exists)
 {
     *exists = false;
-    std::wstring w;
-    if (!wide(path, w)) {
+    const std::wstring w = ecuio_utf8_wide(path);
+    if (w.empty()) {
         return ELM327_LOG_NONE;
     }
     HANDLE h = CreateFileW(w.c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr,
@@ -151,8 +141,8 @@ struct find_closer {
  * catches it) */
 void list_logs(const std::string& dir, std::vector<std::string>& names)
 {
-    std::wstring pattern;
-    if (!wide(dir + kPrefix + "*", pattern)) {
+    const std::wstring pattern = ecuio_utf8_wide(dir + kPrefix + "*");
+    if (pattern.empty()) {
         return;
     }
     WIN32_FIND_DATAW fd;
@@ -171,8 +161,8 @@ void list_logs(const std::string& dir, std::vector<std::string>& names)
 
 void remove_file(const std::string& path)
 {
-    std::wstring w;
-    if (wide(path, w)) {
+    const std::wstring w = ecuio_utf8_wide(path);
+    if (!w.empty()) {
         (void)DeleteFileW(w.c_str());
     }
 }

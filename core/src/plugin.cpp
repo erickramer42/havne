@@ -45,15 +45,6 @@ bool copy_out(const std::string& s, char* out, size_t cap)
     return true;
 }
 
-void copy_field(char* dst, size_t cap, const std::string& s)
-{
-    size_t n = 0;
-    for (; n + 1 < cap && n < s.size(); ++n) {
-        dst[n] = s[n];
-    }
-    dst[n] = '\0';
-}
-
 /* A value fixture file's entries, or a placed thrown with its words
  * ("line L, column C: why"); std::bad_alloc too */
 std::vector<ecuio_plugin_value_t> read_values(const ecuio_plugin& p,
@@ -138,7 +129,7 @@ std::vector<ecuio_plugin_value_t> read_values(const ecuio_plugin& p,
             v.value = value->number;
             v.variant = index;
             v.line = e.line;
-            copy_field(v.signal, sizeof v.signal, key);
+            ecuio_sf::copy_text(v.signal, sizeof v.signal, key);
             v.def = def;
             out.push_back(v);
         }
@@ -248,9 +239,9 @@ ecuio_status_t ecuio_plugin_info(const ecuio_plugin_t* plugin,
     ecuio_plugin_info_t info{};
     info.struct_size = sizeof(ecuio_plugin_info_t);
     info.tiers = plugin->tiers;
-    copy_field(info.id, sizeof info.id, plugin->id);
-    copy_field(info.version, sizeof info.version, plugin->version);
-    copy_field(info.name, sizeof info.name, plugin->name);
+    ecuio_sf::copy_text(info.id, sizeof info.id, plugin->id);
+    ecuio_sf::copy_text(info.version, sizeof info.version, plugin->version);
+    ecuio_sf::copy_text(info.name, sizeof info.name, plugin->name);
     info.variant_count = static_cast<uint32_t>(plugin->variants.size());
     info.fixture_count = static_cast<uint32_t>(plugin->fixtures.size());
     info.page_count = static_cast<uint32_t>(plugin->pages.size());
@@ -314,9 +305,9 @@ ecuio_status_t ecuio_plugin_publisher(const ecuio_plugin_t* plugin,
     ecuio_plugin_publisher_t f{};
     f.struct_size = sizeof f;
     f.terms_len = static_cast<uint32_t>(pub.terms.size());
-    copy_field(f.name, sizeof f.name, pub.name);
-    copy_field(f.contact, sizeof f.contact, pub.contact);
-    copy_field(f.license, sizeof f.license, pub.license);
+    ecuio_sf::copy_text(f.name, sizeof f.name, pub.name);
+    ecuio_sf::copy_text(f.contact, sizeof f.contact, pub.contact);
+    ecuio_sf::copy_text(f.license, sizeof f.license, pub.license);
     std::memcpy(f.terms_sha256, pub.terms_sha256, sizeof f.terms_sha256);
     *out = f;
     return ECUIO_OK;
@@ -438,7 +429,7 @@ ecuio_plugin_conversation_ecu(const ecuio_plugin_t* plugin, uint32_t index,
     ecu.struct_size = sizeof(ecuio_plugin_conversation_ecu_t);
     ecu.rx_id = from.rx;
     ecu.tx_id = from.tx;
-    copy_field(ecu.id, sizeof ecu.id, from.id);
+    ecuio_sf::copy_text(ecu.id, sizeof ecu.id, from.id);
     *out = ecu;
     return ECUIO_OK;
 }
