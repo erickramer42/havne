@@ -123,3 +123,70 @@ wire's). Assumptions: a module's hardware id never changes (the journal path tak
 reply ID), and a session entry ends any transfer. Each spec's header holds its action-to-code table (the README was
 cut); `tests/test_flash_sequence.cpp` walks every fault at every request through the gate. `scripts/tla_check.sh`
 checks each `X.cfg` and `XLive.cfg` against `X.tla`.
+
+## ADR-0070: The module's memory map: an allow-list core holds every write to
+
+**Status:** Proposed.
+
+**Context:** The worst failure of a flash is an erase or a write reaching the bootloader: the module then needs
+removing and a repair shop. ADR-0066's gates (the 2026-12-10 note) decode every erase, `34`, `36` and `37` from its
+own bytes and hold it to the plan's sectors, clear of the plan's `"boot"`. Four gaps remain. A boot region left out
+of `"boot"` (it may sit anywhere and be split, by chip maker, car maker and use) is writable, since only what is
+listed is protected. A kernel read's helper is downloaded by `34`/`36` to the `ram` its plan names, checked against
+no boot range, and its start routines may name any id. A chip erases whole physical blocks, so a sector that shares
+one with boot erases boot whatever the request says. And the ranges are a plan's, while the boot region is the
+module's: two plans for one module may say two things.
+
+**Decision:**
+
+- **An allow-list.** A manifest declares each memory map once, top-level (`"memory"`): an `id`, the hardware id
+  values it holds for (the hardware ident's `"values"` move here), its erase routine ids, and its ranges, each
+  `boot`, `flash` (with its `erase_unit`) or `ram`. Every byte no range names is protected, as `boot` is. Boot is
+  still declared, at least one range, as a second statement: the loader refuses a map whose `boot` meets a `flash`
+  or `ram` range, a range that is empty, wraps or meets another, a `flash` range whose bounds aren't whole erase
+  units, and a map with no `boot`. Core has no default map.
+- **Where it comes from.** The plugin manifest only, under its fingerprint and consent, bound to the module by the
+  hardware id read before the first floor-moving request (no listed value, IDENTITY_UNMATCHED, nothing sent). Every
+  write-class plan and every kernel read names its map (`"memory"`); the loader refuses one that names none. A
+  plan's `"boot"` stays readable (`ecuio_plugin_operation_boot` returns the map's boot ranges).
+- **The refusal points.** At load: a plan's sector not wholly inside one `flash` range, or not whole erase units of
+  it; a helper's `ram` not wholly inside one `ram` range; a kernel start routine that is one of the map's erase ids.
+  At a run's start (first run, resume and recovery alike): each sector the run (or its journal) names must be the
+  current plan's and pass the load checks again, else OUTSIDE_PLAN before any request. On the wire, before the frame
+  goes out: an erase is a `31 01` with one of the map's erase ids whose option record is exactly an ALFID, address
+  and size naming a chosen sector at the plan's widths (no option, a block index or extra bytes is refused); a `34`
+  names exactly the sector whose erase was answered `71`, or for a helper exactly its `ram`; each `36` has the next
+  counter, fits the `74`'s window and keeps the bytes sent within the open range, so a block's address is the
+  range's start plus the bytes already acknowledged; `37` only at the range's end. Outside a flash's gate no
+  request with an erase id goes out, and `3D` is never sent.
+- **A mismatch mid-transfer** stops the run before the frame goes out, with no retry, re-erase or reset: the
+  module stays in its programming session, no leave is sent, the journal stays `writing`, and the run ends
+  RECOVERY_NEEDED once an erase was sent (OUTSIDE_PLAN before). Only a byte-identical resend after a `78` or a
+  timeout passes.
+- **ABI** (append-only): `ecuio_plugin_memory_map_t` (`struct_size`, `flags`, `id[32]`, `value_count`,
+  `range_count`, `erase_count`, `reserved`), `ecuio_plugin_memory_range_t` (`struct_size`, `kind`
+  `ECUIO_MEMORY_BOOT` 1, `ECUIO_MEMORY_FLASH` 2, `ECUIO_MEMORY_RAM` 3, `address`, `bytes`, `erase_unit`,
+  `reserved`), getters by index for maps, ranges, erase ids and values; `ecuio_plugin_operation_t.reserved[0]`
+  becomes `memory_map` (the map's index plus one). New ends reuse `ECUIO_OPERATION_END_OUTSIDE_PLAN`.
+- **The model.** `FlashSequence.tla` takes a split boot, unlisted bytes, a `ram` range and erase units wider than
+  a request (an erase clears every unit it touches); a rogue plan or journal may name any range, and a helper
+  download is a write. `FlashRecovery.tla` adds a journal whose sector the current plan no longer holds or which
+  now meets boot. Both prove `NoProtectedWrite`:
+  `\A a \in Addr \ (FlashRanges \cup RamRanges) : mod.mem[a] = Init[a]`, with
+  `WireInMap == \A q \in Sent : q.kind \in {"erase", "34", "36"} => Span(q) \subseteq Allowed(q)`,
+  `Allowed` the chosen sector for an erase and a flash `34`/`36`, the helper's `ram` for a helper's. Mutants, each
+  breaking `NoProtectedWrite`: the deny-list (unlisted bytes writable), no erase-unit check, the plan's address in
+  place of the wire's, an ungated helper download, a journal sector unchecked at recovery, an erase id let out
+  of the gate.
+
+**Why:** a deny-list fails open on an omission, and an omitted split boot fragment is the mistake most likely;
+an allow-list fails closed, and declaring boot too means one mistake must be made twice to pass. One map per
+module and hardware id rather than per plan gives every plan one region to be held to, a helper's download
+included. A separate module profile was refused: written by the same author it adds no independence, it would
+need its own fingerprint and consent, and Havne keeps no layout database of its own. Block-index erases were
+refused rather than mapped: an explicit address and size is the one form core can check. Stopping on a mismatch
+without retry is the simpler rule; the module is held and recovery takes it from the journal.
+
+**Assumptions:** the map's erase units are the chip's; a module erases no more than the units its request
+touches; a helper's own code is the plugin's (core holds what it sends, not what the helper does once started);
+the hardware id names the layout.

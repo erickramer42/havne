@@ -150,3 +150,4 @@ The flash sequence, its journal and recovery, and the model that checks them.
 
 - The flash sequence, the journal and recovery (0066, the flash part)
 - A model-checked spec of the flash journal and its recovery (0068)
+- The module's memory map, an allow-list core holds every write to (0070)
