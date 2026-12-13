@@ -228,7 +228,6 @@ inline int64_t now_us(const transport* t)
             .count());
 }
 
-/* elm327_worker.cpp */
 void bare_command(const char* cmd, char* out);
 void copy_text(char* dst, size_t cap, const char* src);
 bool logging(const transport* t);
