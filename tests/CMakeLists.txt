@@ -94,6 +94,7 @@ add_executable(test_core test_core.cpp test_core_dispatch.cpp
     test_session_operation_held.cpp test_session_operation_opening.cpp
     test_session_operation_closing.cpp test_session_operation_modules.cpp
     test_session_operation_restart.cpp
+    test_session_operation_keyoff.cpp
     test_session_operation_codes.cpp test_session_operation_answers.cpp)
 
 target_include_directories(test_core PRIVATE
@@ -940,7 +941,7 @@ if(TARGET havne-cli)
         target_link_libraries(cli_dump_fixture PRIVATE ecuio-core GTest::gtest)
         app_enable_warnings(cli_dump_fixture)
         set(_cli_dump ${CMAKE_CURRENT_SOURCE_DIR}/cli_dump.py)
-        set(_dump_modes saved,refusals,abort,before,late,late-out,clear)
+        set(_dump_modes saved,refusals,abort,before,late,late-out,clear,keyoff)
         set(_dump_dll)
         if(WIN32)
             set(_dump_modes ${_dump_modes},kernel)

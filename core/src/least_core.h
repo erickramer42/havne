@@ -79,6 +79,7 @@ inline constexpr version kEcuSession = {{0, 9, 1}};
 /* An ECU's "reads": false, in a signal file or a manifest of any format
  * (v0.9.1) */
 inline constexpr version kEcuReads = {{0, 9, 1}};
+inline constexpr version kCloseIgnitionOff = {{0, 9, 2}};
 
 /* Each "havne_signals" by its number: [0] stands for none */
 inline constexpr version kSignalFormatSince[] = {kSignalFile, kSignalFile,

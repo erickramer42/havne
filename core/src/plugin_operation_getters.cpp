@@ -79,7 +79,8 @@ ecuio_status_t ecuio_plugin_operation(const ecuio_plugin_t* plugin,
     o.ident_count = static_cast<uint32_t>(p->idents.size());
     o.unlock_sessions = ecuio_operation::unlock_sessions(*p);
     o.image_bytes = ecuio_operation::image_bytes(*p);
-    o.flags = p->closing_ignored ? ECUIO_OPERATION_CLOSING_IGNORED : 0u;
+    o.flags = (p->closing_ignored ? ECUIO_OPERATION_CLOSING_IGNORED : 0u) |
+              (p->close_ignition_off ? ECUIO_OPERATION_CLOSE_IGNITION_OFF : 0u);
     o.leave = p->leave;
     o.closing_count = static_cast<uint32_t>(p->closing.size());
     ecuio_sf::copy_text(o.id, sizeof o.id, p->id);
@@ -273,7 +274,10 @@ ecuio_plugin_operation_closing(const ecuio_plugin_t* plugin, uint32_t operation,
     const ecuio_operation::closing_step& c = p->closing[index];
     ecuio_plugin_operation_closing_t r{};
     r.struct_size = sizeof r;
-    r.flags = c.functional ? ECUIO_OPERATION_CLOSING_FUNCTIONAL : 0u;
+    r.flags = (c.functional ? ECUIO_OPERATION_CLOSING_FUNCTIONAL : 0u) |
+              (c.to_rx != 0 ? ECUIO_OPERATION_CLOSING_TO : 0u) |
+              (c.each ? ECUIO_OPERATION_CLOSING_EACH : 0u);
+    r.to_rx = c.to_rx;
     r.length = c.len;
     std::memcpy(r.request, c.bytes, c.len);
     *out = r;

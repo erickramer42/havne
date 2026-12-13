@@ -330,7 +330,8 @@ inline taken take_boot(const ecuio_uri::param& p, ecuio_sim_config* out,
     std::snprintf(why, why_cap,
                   "boot takes 1, or burst:<n>, gap:<ms>, switch:<ms>, "
                   "p2:<ms>, p2star:<ms> (in tens), early:<ms>, "
-                  "restart:<ms>, down:<ms>, short:<ms> and norestart, "
+                  "restart:<ms>, down:<ms>, short:<ms>, keyoff:<ms> and "
+                  "norestart, "
                   "comma-separated");
     return taken::bad;
 }

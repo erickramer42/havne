@@ -35,7 +35,7 @@ TEST(CliDumpLineTest, EveryPhaseAndEndHasItsWord)
     const std::vector<std::string> phases = {
         "none",      "checking",  "preconditions", "unlocking", "reading",
         "comparing", "saving",    "leaving",       "done",      "erasing",
-        "writing",   "verifying", "unknown"};
+        "writing",   "verifying", "ignition_off", "unknown"};
     for (uint32_t i = 0; i < phases.size(); ++i) {
         EXPECT_EQ(cli::dump_phase_word(i), phases[i]);
     }

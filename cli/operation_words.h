@@ -13,9 +13,9 @@ namespace cli {
 inline const char* dump_phase_word(uint32_t phase)
 {
     static const char* const words[] = {
-        "none",    "checking",  "preconditions", "unlocking",
-        "reading", "comparing", "saving",        "leaving",
-        "done",    "erasing",   "writing",       "verifying"};
+        "none",      "checking",  "preconditions", "unlocking", "reading",
+        "comparing", "saving",    "leaving",       "done",      "erasing",
+        "writing",   "verifying", "ignition_off"};
     return phase < sizeof words / sizeof words[0] ? words[phase] : "unknown";
 }
 
@@ -71,6 +71,10 @@ constexpr DumpWarning kDumpWarnings[] = {
     {ECUIO_OPERATION_CHECK_MOVING, "moving"},
     {ECUIO_OPERATION_CHECK_NO_BATTERY_SUPPORT, "no_battery_support"},
 };
+
+constexpr char kIgnitionOffWords[] =
+    "turn the ignition off now: the codes are cleared once the module stops "
+    "answering";
 
 constexpr char kPastFloorWords[] =
     "past the point of no return: the write runs to its end; recover the "
