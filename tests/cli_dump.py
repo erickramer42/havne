@@ -290,7 +290,7 @@ def clear_case(cli, writer, d):
 
 def keyoff_case(cli, writer, d):
     """An ignition-off close: the question on stderr and as a phase, the
-    module's first unanswered 10 01 ends it, then the clears in order, the
+    module's third unanswered 10 01 in a row ends it, then the clears in order, the
     silent module's unanswered, and the copy saved"""
     package = os.path.join(d, "keyoff.json")
     done = subprocess.run([writer, "--keyoff", package], capture_output=True)

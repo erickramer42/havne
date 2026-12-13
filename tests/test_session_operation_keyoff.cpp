@@ -34,8 +34,21 @@ conversation_test::Made keyoff_made()
         R"( {"request": "14 FF FF FF", "each": true}])";
     conversation_test::Made m = session_operation::kernel_made(k);
     m.ecus = R"([{"id": "pcm", "rx": "7E8"}, {"id": "m0", "rx": "608", )"
-             R"("tx": "600"}, {"id": "m1", "rx": "618", "tx": "610"}])";
+             R"("tx": "600"}, {"id": "m1", "rx": "618", "tx": "610"}, )"
+             R"({"id": "m2", "rx": "628", "tx": "620", "reads": false}])";
     return m;
+}
+
+bool has_line(const std::vector<std::string>& lines, const std::string& want)
+{
+    return std::find(lines.begin(), lines.end(), want) != lines.end();
+}
+
+bool has_prefix(const std::vector<std::string>& lines, const std::string& head)
+{
+    return std::any_of(lines.begin(), lines.end(), [&head](const auto& l) {
+        return l.compare(0, head.size(), head) == 0;
+    });
 }
 
 size_t last_of(const std::vector<Bytes>& v, const Bytes& q)
@@ -55,11 +68,13 @@ void key_off_after(Bench& b, int64_t up_us)
     b.node.s.kernel.on = true;
     ecuio_sim_restart& r = b.node.s.boot.restart;
     r.on = true;
-    r.routine = 0x0200;
+    r.routine = up_us < 0 ? 0x0200 : 0;
+    r.keyoff = up_us >= 0;
     r.up_us = up_us;
     r.down_us = 600000 * kMs;
     r.never = up_us < 0;
-    b.beside.resize(2);
+    b.beside.resize(3);
+    b.beside[2].no_reads = true;
 }
 
 TEST(SessionOperationTest, AnIgnitionOffCloseAsksWaitsForSilenceThenClears)
@@ -105,14 +120,62 @@ TEST(SessionOperationTest, AnIgnitionOffCloseAsksWaitsForSilenceThenClears)
     EXPECT_LE(m0, m1);
 
     const std::vector<std::string> lines = closing_lines(b.s);
-    const auto has = [&lines](const std::string& want) {
-        return std::find(lines.begin(), lines.end(), want) != lines.end();
-    };
-    EXPECT_TRUE(
-        has("run closing  7E8  10 01  unanswered: the ignition is off"));
-    EXPECT_TRUE(has("run closing  7E8  14 FF FF FF  unanswered"));
-    EXPECT_TRUE(has("run closing  618  14 FF FF FF  answered"));
+    EXPECT_TRUE(has_line(
+        lines, "run closing  7E8  10 01  unanswered: the ignition is off"));
+    EXPECT_TRUE(has_line(lines, "run closing  7E8  14 FF FF FF  unanswered"));
+    const char* const rx[] = {"608", "618", "628"};
+    for (size_t i = 0; i < b.beside.size(); ++i) {
+        const std::string head =
+            std::string("run closing  ") + rx[i] + "  14 FF FF FF  ";
+        EXPECT_TRUE(has_line(lines, head + "answered") ||
+                    has_prefix(lines, head + "skipped"))
+            << rx[i] << ": every manifest module's 14, reads or not";
+        EXPECT_TRUE(heard_at(b.beside[i], kClearAll) >= 0 ||
+                    has_prefix(lines, head + "skipped"))
+            << rx[i] << ": sent on its own channel";
+    }
     EXPECT_EQ(v.checks & ECUIO_OPERATION_CHECK_CODES_LEFT, 0u);
+}
+
+TEST(SessionOperationTest, KeyOffNeedsThreeUnansweredPollsInARow)
+{
+    struct Drops {
+        uint32_t mask;
+        bool off;
+    };
+    for (const Drops d : {Drops{0x2u, false}, Drops{0x36u, false},
+                          Drops{0x7u, false}, Drops{0xEu, true}}) {
+        SCOPED_TRACE(d.mask);
+        Bench b;
+        key_off_after(b, -1);
+        b.node.s.boot.restart.wake_drops = d.mask;
+        ASSERT_NO_FATAL_FAILURE(b.start(keyoff_made()));
+        ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
+        if (d.off) {
+            const ecuio_operation_state_t v = b.until_ended(20000);
+            EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
+            EXPECT_LT(last_of(b.sent, kClearAll), b.sent.size());
+            EXPECT_EQ(b.node.s.boot.restart.wakes, 4u);
+            continue;
+        }
+        b.until_phase(ECUIO_OPERATION_PHASE_IGNITION_OFF, 20000);
+        for (int i = 0; i < 20000 && b.node.s.boot.restart.wakes < 8u; ++i) {
+            b.passes(1);
+        }
+        ASSERT_GE(b.node.s.boot.restart.wakes, 8u);
+        EXPECT_EQ(b.state().phase, ECUIO_OPERATION_PHASE_IGNITION_OFF)
+            << "an answer after a dropped poll keeps the question";
+        EXPECT_EQ(last_of(b.sent, kClearAll), b.sent.size());
+        for (const auto& f : b.functional) {
+            EXPECT_NE(f.second, kObdClear) << "no clear at a live car";
+        }
+        EXPECT_EQ(has_line(closing_lines(b.s),
+                           "run closing  7E8  10 01  unanswered: asked again"),
+                  d.mask != 0x7u)
+            << "silence before the first answer is a restart, not counted";
+        ASSERT_EQ(ecuio_session_operation_cancel(b.s), ECUIO_OK);
+        b.until_ended(20000);
+    }
 }
 
 TEST(SessionOperationTest, ACancelAtTheIgnitionOffQuestionKeepsTheCopy)

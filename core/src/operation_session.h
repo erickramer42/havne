@@ -211,6 +211,8 @@ struct session_run {
     closing_ask ask = closing_ask::none;
     keyoff_step keyoff = keyoff_step::none;
     uint8_t keyoff_each = 0;
+    uint8_t keyoff_silent = 0;
+    bool keyoff_heard = false;
     uint32_t keyoff_rx = 0;
     bool closing_woken = false;
     bool closing_restarting = false;

@@ -334,14 +334,14 @@ inline bool closing_due(ecuio_session_t* s, session_run& o,
         o.closing_due_us = now_us;
     }
     e->closing_quiet = true;
-    if (o.p->close_ignition_off) {
-        return keyoff_due(s, o, e, now_us);
-    }
     if (!o.out && closing_back(s, o, e, now_us)) {
         return true;
     }
     if (!o.out && closing_return(s, o, e, now_us)) {
         return true;
+    }
+    if (o.p->close_ignition_off) {
+        return keyoff_due(s, o, e, now_us);
     }
     while (!o.out && o.closing_at < o.p->closing.size()) {
         const closing_step& c = o.p->closing[o.closing_at];

@@ -19,7 +19,19 @@ struct ecuio_sim_restart {
     bool returned = false;
     uint32_t restarts = 0;
     uint32_t short_restarts = 0;
+    uint32_t wake_drops = 0;
+    uint32_t wakes = 0;
 };
+
+inline bool ecuio_sim_restart_drops_wake(ecuio_sim_restart& r,
+                                         const uint8_t* req, uint32_t len)
+{
+    if (r.answered_us < 0 || len != 2 || req[0] != 0x10 || req[1] != 0x01 ||
+        r.wakes >= 32u) {
+        return false;
+    }
+    return ((r.wake_drops >> r.wakes++) & 1u) != 0;
+}
 
 inline bool ecuio_sim_restart_gone(const ecuio_sim_restart& r, int64_t now_us)
 {

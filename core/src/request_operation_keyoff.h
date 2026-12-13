@@ -7,6 +7,8 @@
 
 namespace ecuio_operation {
 
+constexpr uint8_t kKeyoffSilentPolls = 3;
+
 inline uint32_t keyoff_channel_of(const ecuio_session_t* s,
                                   const ecuio_request_engine* e, uint32_t rx)
 {
@@ -55,12 +57,25 @@ inline void keyoff_told(ecuio_session_t* s, session_run& o, closing_ask a,
                         const ecuio_talk_result& r, int64_t now_us)
 {
     if (a == closing_ask::keyoff) {
-        if (r.end == ecuio_talk_end::unanswered) {
+        if (r.end != ecuio_talk_end::unanswered) {
+            if (r.end != ecuio_talk_end::unsent) {
+                o.keyoff_silent = 0;
+                o.keyoff_heard = true;
+            }
+            o.closing_due_us = now_us + kClosingAgainUs;
+            return;
+        }
+        if (!o.keyoff_heard) {
+            o.closing_due_us = now_us + kClosingAgainUs;
+            return;
+        }
+        if (++o.keyoff_silent >= kKeyoffSilentPolls) {
             o.keyoff = keyoff_step::off;
             closing_wake_line(s, o, "unanswered: the ignition is off");
             return;
         }
-        o.closing_due_us = now_us + kClosingAgainUs;
+        closing_wake_line(s, o, "unanswered: asked again");
+        o.closing_due_us = now_us;
         return;
     }
     const closing_step& c = o.p->closing[o.closing_at];
@@ -114,6 +129,7 @@ inline bool keyoff_functional(ecuio_session_t* s, session_run& o,
     }
     o.functional_sent_us = e->aside_failed ? 0 : now_us;
     o.closing_aside = false;
+    o.closing_stopped = o.closing_stopped || e->aside_failed;
     log_closing(s, o, e->aside_failed ? "unsent" : "sent to every module");
     ++o.closing_at;
     return false;
@@ -189,24 +205,28 @@ inline bool keyoff_routines(ecuio_session_t* s, session_run& o,
 inline bool keyoff_due(ecuio_session_t* s, session_run& o,
                        ecuio_request_engine* e, int64_t now_us)
 {
-    o.closing_returned = true;
     if (o.out) {
         return true;
     }
-    if (o.keyoff == keyoff_step::none && keyoff_routines(s, o, e, now_us)) {
+    if (o.keyoff == keyoff_step::none && !o.closing_silent &&
+        keyoff_routines(s, o, e, now_us)) {
         return true;
     }
-    if (o.keyoff == keyoff_step::none && o.r.result != run_end::complete) {
+    if (o.keyoff == keyoff_step::none &&
+        (o.r.result != run_end::complete || o.closing_silent)) {
         closing_wake_line(s, o,
-                          "the read didn't finish: no ignition-off "
-                          "close");
+                          o.closing_silent
+                              ? "never came back: no ignition-off close"
+                              : "the read didn't finish: no ignition-off "
+                                "close");
         o.closing_at = static_cast<uint8_t>(o.p->closing.size());
         o.keyoff = keyoff_step::done;
     }
     if (o.keyoff == keyoff_step::none) {
         o.keyoff = keyoff_step::asking;
         o.closing_due_us = now_us;
-        closing_wake_line(s, o, "ignition off asked: polled until unanswered");
+        closing_wake_line(
+            s, o, "ignition off asked: polled until 3 in a row go unanswered");
     }
     if (o.keyoff == keyoff_step::asking) {
         return keyoff_asking(s, o, e, now_us);
