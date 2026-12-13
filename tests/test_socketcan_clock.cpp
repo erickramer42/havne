@@ -154,9 +154,9 @@ TEST(SocketCanTest, TheUriIsCheckedBeforeAnyInterface)
     EXPECT_EQ(c.status, ECUIO_ERR_BAD_URI);
     EXPECT_NE(c.detail.find("a frame count from 1 to 15"), std::string::npos)
         << c.detail;
-    c = create("socketcan://vcan0?profile=obd2&gap=1001");
+    c = create("socketcan://vcan0?profile=obd2&gap=60001");
     EXPECT_EQ(c.status, ECUIO_ERR_BAD_URI);
-    EXPECT_NE(c.detail.find("a time in ms from 0 to 1000"), std::string::npos)
+    EXPECT_NE(c.detail.find("a time in ms from 0 to 60000"), std::string::npos)
         << c.detail;
     c = create("socketcan://vcan0?profile=obd2&poll=0x1G");
     EXPECT_EQ(c.status, ECUIO_ERR_BAD_URI);
