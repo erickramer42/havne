@@ -45,8 +45,6 @@ constexpr int64_t ECUIO_ENGINE_PROBE_BUDGET_US = 1000000;
  * sets the cap */
 constexpr uint32_t ECUIO_ENGINE_INFLIGHT_DEFAULT = 4;
 
-/* A reply taken later than P2 after its request is late (ADR-0065
- * 's counters) */
 constexpr int64_t ECUIO_ENGINE_P2_US = 50000;
 static_assert(ECUIO_ENGINE_P2_US < ECUIO_ENGINE_WAIT_US,
               "a reply inside the wait can be late");
