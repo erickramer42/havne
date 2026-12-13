@@ -43,7 +43,7 @@ struct request_params {
 };
 
 /* The most ?gap= takes, in ms */
-constexpr unsigned long ECUIO_REQUEST_GAP_MAX_MS = 1000;
+constexpr unsigned long ECUIO_REQUEST_GAP_MAX_MS = 60000;
 
 /* The most ?packframes= takes: ELM327's count digit stops at 15 */
 constexpr unsigned long ECUIO_REQUEST_PACK_FRAMES_MAX = 15;
@@ -117,8 +117,6 @@ inline bool ecuio_parse_number(const char* s, size_t len,
  *   scan     turns or first: uds-generic's DID scan taking turns with
  *            the rotation (the default), or asked back to back with the
  *            rotation waiting until it ends (ADR-0020)
- *   gap      0..1000, decimal ms: the least time between the starts of
- *            two requests on a channel (the engine's floor)
  *   session  01 or 03: uds-generic reads in the default session (01, the
  *            default: no session request at all) or enters the extended
  *            one first (ADR-0060); never 02
@@ -183,7 +181,7 @@ inline bool ecuio_request_param(const ecuio_uri::param& q, request_params* p,
                          (q.val[1] == 'x' || q.val[1] == 'X');
         if (hex || !ecuio_parse_number(q.val, q.val_len, &v) ||
             v > ECUIO_REQUEST_GAP_MAX_MS) {
-            *wanted = "a time in ms from 0 to 1000";
+            *wanted = "a time in ms from 0 to 60000";
         } else {
             p->gap_us = static_cast<int64_t>(v) * 1000;
         }

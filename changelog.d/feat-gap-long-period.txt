@@ -1,0 +1,2 @@
+### Added
+- `?gap=` takes up to 60000 ms (it stopped at 1000), so one read loop can run a slow period, such as one request every few seconds.

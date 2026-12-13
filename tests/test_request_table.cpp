@@ -2,6 +2,7 @@
 #include <gtest/gtest.h>
 
 #include "../core/src/request_engine.h"
+#include "../core/src/request_params.h"
 
 #include <ecuio/signal_sets.h>
 
@@ -415,5 +416,23 @@ TEST(RequestTableTest, ATableAskedWholeGivesEachRequestItsRowAsItJoins)
             (void)ecuio_engine_on_frame(&e, 0, reply, 4, now + kMs, nullptr);
             now += ECUIO_ENGINE_GAP_US;
         }
+    }
+}
+
+TEST(RequestGapTest, TheLongestPeriodIsTakenAndOneMoreIsRefused)
+{
+    struct Case {
+        const char* val;
+        bool taken;
+        int64_t gap_us;
+    };
+    for (const Case& c : {Case{"60000", true, 60000 * kMs},
+                          Case{"60001", false, -1}}) {
+        ecuio_uri::param q = {"gap", 3, c.val, strlen(c.val)};
+        request_params p;
+        const char* wanted = nullptr;
+        EXPECT_TRUE(ecuio_request_param(q, &p, &wanted)) << c.val;
+        EXPECT_EQ(wanted == nullptr, c.taken) << c.val;
+        EXPECT_EQ(p.gap_us, c.gap_us) << c.val;
     }
 }
