@@ -471,12 +471,12 @@ bool has_child(const ecuio_j2534_sur_handle_t* h)
 bool child_exited(ecuio_j2534_sur_handle_t* h, uint32_t wait_ms,
                   uint32_t* out_code)
 {
-    DWORD code = STILL_ACTIVE;
     if (h->process == nullptr ||
-        WaitForSingleObject(h->process, wait_ms) != WAIT_OBJECT_0 ||
-        !GetExitCodeProcess(h->process, &code) || code == STILL_ACTIVE) {
+        WaitForSingleObject(h->process, wait_ms) != WAIT_OBJECT_0) {
         return false;
     }
+    DWORD code = 0;
+    (void)GetExitCodeProcess(h->process, &code);
     *out_code = code;
     return true;
 }

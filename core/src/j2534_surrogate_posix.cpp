@@ -32,6 +32,10 @@
 #include "j2534_surrogate_client.h"
 #include "surrogate_log_names.h"
 
+namespace ecuio_sur_client {
+int poll_for(int fd, short events, uint32_t timeout_ms);
+}
+
 namespace {
 
 constexpr const char* kExeName = "ecuio-j2534-surrogate";
@@ -39,6 +43,7 @@ constexpr const char* kExeEnv = "ECUIO_SURROGATE_EXE";
 constexpr int kChildFd = 3;
 constexpr int kAboveStd = 64;
 constexpr int kNameTries = 8;
+constexpr uint32_t kExecReportMs = 8000;
 const int kModuleAnchor = 0;
 
 std::string temp_dir()
@@ -208,7 +213,8 @@ void close_from(int first, int last)
 {
     (void)prctl(PR_SET_PDEATHSIG, SIGKILL);
     if (getppid() != parent) {
-        _exit(1);
+        errno = ESRCH;
+        child_failed(report);
     }
     const int out = fcntl(report, F_DUPFD_CLOEXEC, kAboveStd);
     const int s = fcntl(sock, F_DUPFD, kAboveStd);
@@ -273,7 +279,8 @@ void keep_child(ecuio_j2534_sur_handle_t* h, start* s)
             exec_err = errno;
         }
         (void)close(report[1]);
-        if (pid > 0) {
+        if (pid > 0 &&
+            ecuio_sur_client::poll_for(report[0], POLLIN, kExecReportMs) > 0) {
             ssize_t got;
             do {
                 got = read(report[0], &exec_err, sizeof(exec_err));
@@ -305,9 +312,11 @@ void keep_child(ecuio_j2534_sur_handle_t* h, start* s)
     int status = 0;
     {
         std::lock_guard<std::mutex> g(h->m);
-        while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {
-        }
-        h->exit_code = code_of(status);
+        pid_t reaped;
+        do {
+            reaped = waitpid(pid, &status, 0);
+        } while (reaped < 0 && errno == EINTR);
+        h->exit_code = reaped == pid ? code_of(status) : 255u;
         h->exited = true;
     }
     h->cv.notify_all();
@@ -417,6 +426,8 @@ bool pipe_write(ecuio_j2534_sur_handle_t* h, const void* buf, uint32_t len,
         if (ev <= 0 || (ev & POLLOUT) == 0) {
             if (ev == 0) {
                 errno = ETIMEDOUT;
+            } else if (ev > 0) {
+                errno = EPIPE;
             }
             return false;
         }
