@@ -364,7 +364,7 @@ TEST(J2534SurrogateTest, ASplitRequestIsAssembledNotTakenForAClosedPipe)
 
 #ifndef _WIN32
 
-TEST(J2534SurrogateTest, AHostIgnoringSigchldKeepsItsChildUntilTheClose)
+TEST(J2534SurrogateTest, AHostIgnoringSigchldClosesItsChildCleanly)
 {
     fake_control::Page* page = fake_control::create_for_this_process();
     ASSERT_NE(page, nullptr);
@@ -382,13 +382,14 @@ TEST(J2534SurrogateTest, AHostIgnoringSigchldKeepsItsChildUntilTheClose)
     const ecuio_status_t connected =
         opened == ECUIO_OK ? ecuio_j2534_sur_connect_channel(h, 0, 0, &channel)
                            : opened;
-    (void)ecuio_j2534_sur_close(h);
+    const ecuio_status_t closed = ecuio_j2534_sur_close(h);
     const bool gone = wait_until(
         [pid] { return kill(static_cast<pid_t>(pid), 0) != 0; }, 5000);
     sigaction(SIGCHLD, &old, nullptr);
     fake_control::reset(page);
     ASSERT_EQ(opened, ECUIO_OK);
     EXPECT_EQ(connected, ECUIO_OK);
+    EXPECT_EQ(closed, ECUIO_OK);
     ASSERT_NE(pid, 0u);
     EXPECT_TRUE(gone) << "the child outlived its close";
 }

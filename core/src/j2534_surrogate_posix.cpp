@@ -252,22 +252,25 @@ struct start {
     int exec_err = 0;
 };
 
-uint32_t code_of(int status)
+uint32_t code_of(const siginfo_t& info)
 {
-    if (WIFEXITED(status)) {
-        return static_cast<uint32_t>(WEXITSTATUS(status));
+    if (info.si_code == CLD_EXITED) {
+        return static_cast<uint32_t>(info.si_status) & 0xFFu;
     }
-    return WIFSIGNALED(status) ? 128u + static_cast<uint32_t>(WTERMSIG(status))
-                               : 255u;
+    return info.si_code == CLD_KILLED || info.si_code == CLD_DUMPED
+               ? 128u + static_cast<uint32_t>(info.si_status)
+               : 255u;
 }
 
-int open_pidfd(pid_t pid)
+// trap: the pidfd comes with the child, so a host that reaps it (SIGCHLD ignored, waitpid(-1)) leaves no PID for a kill to reach
+pid_t clone_child(int* pidfd)
 {
-#ifdef SYS_pidfd_open
-    return static_cast<int>(syscall(SYS_pidfd_open, pid, 0));
+    constexpr long kFlags = 0x00001000L | SIGCHLD;
+    *pidfd = -1;
+#if defined(__s390__) || defined(__s390x__)
+    return static_cast<pid_t>(syscall(SYS_clone, 0L, kFlags, pidfd, 0L, 0L));
 #else
-    (void)pid;
-    return -1;
+    return static_cast<pid_t>(syscall(SYS_clone, kFlags, 0L, pidfd, 0L, 0L));
 #endif
 }
 
@@ -280,48 +283,88 @@ void kill_pidfd(int pidfd)
 #endif
 }
 
-int poll_for_exit(int pidfd)
+int wait_pidfd(int pidfd, siginfo_t* info, int options)
 {
-    pollfd p{pidfd, POLLIN, 0};
-    return poll(&p, 1, -1);
+    const idtype_t kByPidfd = static_cast<idtype_t>(3);
+    int r;
+    do {
+        r = waitid(kByPidfd, static_cast<id_t>(pidfd), info, options);
+    } while (r < 0 && errno == EINTR);
+    return r;
+}
+
+bool pidfd_waitable(int pidfd)
+{
+    siginfo_t info{};
+    return pidfd >= 0 &&
+           (wait_pidfd(pidfd, &info, WEXITED | WNOHANG | WNOWAIT) == 0 ||
+            errno == ECHILD);
+}
+
+uint32_t wait_for_exit(int pidfd)
+{
+    siginfo_t info{};
+    return wait_pidfd(pidfd, &info, WEXITED) == 0
+               ? code_of(info)
+               : ecuio_sur_client::kExitUnknown;
+}
+
+int read_exec_report(int fd)
+{
+    int err = 0;
+    if (ecuio_sur_client::poll_for(fd, POLLIN, kExecReportMs) <= 0) {
+        return 0;
+    }
+    ssize_t got;
+    do {
+        got = read(fd, &err, sizeof(err));
+    } while (got < 0 && errno == EINTR);
+    return got == static_cast<ssize_t>(sizeof(err)) ? err : 0;
+}
+
+pid_t start_child(ecuio_j2534_sur_handle_t* h, start* s, int* pidfd,
+                  int* exec_err)
+{
+    int report[2] = {-1, -1};
+    if (pipe2(report, O_CLOEXEC) != 0) {
+        *exec_err = errno;
+        return -1;
+    }
+    const pid_t parent = getpid();
+    const pid_t pid = clone_child(pidfd);
+    if (pid == 0) {
+        exec_child(s->exe.c_str(), s->dll.c_str(), s->child_sock, h->log,
+                   s->null_in, report[1], parent);
+    }
+    *exec_err = pid < 0 ? errno : 0;
+    (void)close(report[1]);
+    if (pid > 0 && !pidfd_waitable(*pidfd)) {
+        if (*pidfd >= 0) {
+            (void)close(*pidfd);
+            *pidfd = -1;
+        }
+        (void)kill(pid, SIGKILL);
+        (void)waitpid(pid, nullptr, 0);
+        *exec_err = ENOSYS;
+        (void)close(report[0]);
+        return -1;
+    }
+    if (pid > 0) {
+        *exec_err = read_exec_report(report[0]);
+    }
+    (void)close(report[0]);
+    return pid;
 }
 
 void keep_child(ecuio_j2534_sur_handle_t* h, start* s)
 {
-    int report[2] = {-1, -1};
-    pid_t pid = -1;
+    int pidfd = -1;
     int exec_err = 0;
-    if (pipe2(report, O_CLOEXEC) != 0) {
-        exec_err = errno;
-    } else {
-        const pid_t parent = getpid();
-        pid = fork();
-        if (pid == 0) {
-            exec_child(s->exe.c_str(), s->dll.c_str(), s->child_sock, h->log,
-                       s->null_in, report[1], parent);
-        }
-        if (pid < 0) {
-            exec_err = errno;
-        }
-        (void)close(report[1]);
-        if (pid > 0 &&
-            ecuio_sur_client::poll_for(report[0], POLLIN, kExecReportMs) > 0) {
-            ssize_t got;
-            do {
-                got = read(report[0], &exec_err, sizeof(exec_err));
-            } while (got < 0 && errno == EINTR);
-            if (got != static_cast<ssize_t>(sizeof(exec_err))) {
-                exec_err = 0;
-            }
-        }
-        (void)close(report[0]);
-    }
+    const pid_t pid = start_child(h, s, &pidfd, &exec_err);
     {
         std::lock_guard<std::mutex> g(h->m);
         h->pid = pid > 0 ? pid : 0;
-        if (pid > 0) {
-            h->pidfd = open_pidfd(pid);
-        }
+        h->pidfd = pidfd;
     }
     {
         std::lock_guard<std::mutex> g(s->m);
@@ -332,29 +375,14 @@ void keep_child(ecuio_j2534_sur_handle_t* h, start* s)
     if (pid <= 0) {
         return;
     }
-    if (h->pidfd >= 0) {
-        while (poll_for_exit(h->pidfd) < 0 && errno == EINTR) {
-        }
-    } else {
-        siginfo_t info{};
-        while (waitid(P_PID, static_cast<id_t>(pid), &info,
-                      WEXITED | WNOWAIT) != 0 &&
-               errno == EINTR) {
-        }
-    }
-    int status = 0;
+    const uint32_t code = wait_for_exit(pidfd);
     {
         std::lock_guard<std::mutex> g(h->m);
-        pid_t reaped;
-        do {
-            reaped = waitpid(pid, &status, h->pidfd >= 0 ? WNOHANG : 0);
-        } while (reaped < 0 && errno == EINTR);
-        h->exit_code = reaped == pid ? code_of(status) : 255u;
+        h->exit_code = code;
         h->exited = true;
     }
     h->cv.notify_all();
 }
-
 }
 
 namespace ecuio_sur_client {
@@ -561,8 +589,6 @@ void child_kill(ecuio_j2534_sur_handle_t* h)
     std::lock_guard<std::mutex> g(h->m);
     if (h->pidfd >= 0) {
         kill_pidfd(h->pidfd);
-    } else if (h->pid > 0 && !h->exited) {
-        (void)kill(h->pid, SIGKILL);
     }
 }
 

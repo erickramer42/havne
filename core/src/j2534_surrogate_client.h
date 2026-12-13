@@ -71,6 +71,8 @@ struct ecuio_j2534_sur_handle {
 
 namespace ecuio_sur_client {
 
+constexpr uint32_t kExitUnknown = 0xFFFFFFFFu;
+
 void sur_log(const ecuio_j2534_sur_handle_t* h, const char* fmt, ...);
 
 /* One request and its reply (the definition says how) */
