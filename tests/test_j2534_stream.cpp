@@ -105,7 +105,7 @@ TEST_F(J2534QueryParamTest, MalformedQueriesRejectedAtSessionCreate)
             "?pack=on",
             "?gap=",
             "?gap=-1",
-            "?gap=1001",
+            "?gap=60001",
             "?gap=0x5",
             "?gap=1.5",
             "?gap=5ms",

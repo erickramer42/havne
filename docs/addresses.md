@@ -236,7 +236,7 @@ These apply to `elm327://`, `j2534://` and a requesting `socketcan://`.
 | `pack` | `0` or `1` | 1 | Ask several Service 01 PIDs in one request. Only with the probe on; `0` asks one per request. |
 | `packframes` | 1 to 15 | no limit | The most CAN frames a packed reply may take (`1` packs only what fits one frame). Refused with `pack=0`, `probe=0` or `poll=`. |
 | `scan` | `turns` or `first` | `turns` | With `uds-generic` ranges: `turns` alternates the scan with the polled DIDs, `first` scans fully before polling. `first` is refused with any other profile. |
-| `gap` | `0` to `1000`, decimal ms | the transport's floor (5 ms on `j2534://`, 20 ms on `elm327://` and `socketcan://`) | The least time between the starts of two requests on a channel. |
+| `gap` | `0` to `60000`, decimal ms | the transport's floor (5 ms on `j2534://`, 20 ms on `elm327://` and `socketcan://`) | The least time between the starts of two requests on a channel. |
 | `hold` | `0` or `1` | 1 | `j2534://` only, two or more modules: no other module is asked while one's reply comes in segments. A reading a module has never answered stops holding the others after two unanswered waits, but for every eighth ask. `0` turns it off. |
 | `session` | `01` or `03` | `01` | With `uds-generic`: `03` enters the extended session before the reads, keeps it alive and returns to the default at the end; a module that refuses it is read in the default session, the refusal named. `01` sends no session request. `03` is refused with any other profile. `3` and `0x03` are `03`. |
 | `keepalive_ms` | 500 to 4500 | 2000 | Time with nothing sent before a tester-present goes out; a module with readings due sends none. Needs `session=03`. |

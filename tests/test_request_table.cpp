@@ -417,3 +417,21 @@ TEST(RequestTableTest, ATableAskedWholeGivesEachRequestItsRowAsItJoins)
         }
     }
 }
+
+TEST(RequestGapTest, TheLongestPeriodIsTakenAndOneMoreIsRefused)
+{
+    struct Case {
+        const char* val;
+        bool taken;
+        int64_t gap_us;
+    };
+    for (const Case& c : {Case{"60000", true, 60000 * kMs},
+                          Case{"60001", false, -1}}) {
+        ecuio_uri::param q = {"gap", 3, c.val, strlen(c.val)};
+        request_params p;
+        const char* wanted = nullptr;
+        EXPECT_TRUE(ecuio_request_param(q, &p, &wanted)) << c.val;
+        EXPECT_EQ(wanted == nullptr, c.taken) << c.val;
+        EXPECT_EQ(p.gap_us, c.gap_us) << c.val;
+    }
+}
