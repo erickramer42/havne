@@ -45,6 +45,7 @@ hold. A well-formed one can still fail at the hardware.
 | `filter` | no | no | yes | yes | yes |
 | `txid`, `poll`, `probe`, `identify`, `pack`, `packframes`, `scan`, `gap`, `session`, `keepalive_ms` | no | no | yes | requesting only | yes |
 | `hold` | no | no | no | no | yes |
+| `protocol` | no | no | yes | no | no |
 
 "Requesting only" on `socketcan://` means a profile that asks an ECU
 (`obd2`, `uds-generic`, or a signal file's or plugin's that declares

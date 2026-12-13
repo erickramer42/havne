@@ -38,273 +38,7 @@ constexpr int64_t ELM327_CUT_MARGIN_US = 50000;
 constexpr int64_t ELM327_CUT_HOLD_MAX_US = 1000000;
 constexpr uint8_t ELM327_CUT_RETRIES = 2;
 
-int64_t now_us(const transport* t)
-{
-    return static_cast<int64_t>(
-        std::chrono::duration_cast<std::chrono::microseconds>(
-            host_clock::now() - t->epoch)
-            .count());
-}
-
 } // namespace
-
-/* A command without its CR, for the echo test and a detail. */
-void bare_command(const char* cmd, char* out)
-{
-    size_t n = 0;
-    for (; cmd[n] != '\0' && cmd[n] != '\r' && n + 1 < ELM327_CMD_MAX; ++n) {
-        out[n] = cmd[n];
-    }
-    out[n] = '\0';
-}
-
-/* src into dst (cap bytes), cut to fit, always terminated. */
-void copy_text(char* dst, size_t cap, const char* src)
-{
-    size_t n = 0;
-    for (; src[n] != '\0' && n + 1 < cap; ++n) {
-        dst[n] = src[n];
-    }
-    dst[n] = '\0';
-}
-
-/* Whether the exchange under way goes in the wire log: all but a
- * request's, which goes in only with frame logging (elm327_log.h) */
-bool logging(const transport* t)
-{
-    return elm327_log_is_open(t->log) && (!t->in_ask || t->log.requests);
-}
-
-/* Whether sent's reply is cut from the log, and its own form there: a
- * security access's "27NN" and its key's length (and SHA-256 when long); a
- * memory read's (23, 36) whole, since only its reply holds the module's bytes */
-void cut_command(transport* t, const char* sent)
-{
-    const int s1 = ecuio_hex::value(sent[0]);
-    const int s2 = s1 < 0 ? -1 : ecuio_hex::value(sent[1]);
-    t->cut_memory =
-        s2 >= 0 && ecuio_memory_request(static_cast<uint8_t>(s1 << 4 | s2));
-    t->cutting = t->cut_memory || (sent[0] == '2' && sent[1] == '7');
-    if (t->cut_memory) {
-        std::snprintf(t->cut_sent, sizeof t->cut_sent, "%s", sent);
-    }
-    if (!t->cutting || t->cut_memory) {
-        return;
-    }
-    uint8_t pdu[ELM327_CMD_MAX / 2] = {};
-    size_t n = 0;
-    for (; n < sizeof pdu; ++n) {
-        const int hi = ecuio_hex::value(sent[2 * n]);
-        const int lo = hi < 0 ? -1 : ecuio_hex::value(sent[2 * n + 1]);
-        if (lo < 0) {
-            break;
-        }
-        pdu[n] = static_cast<uint8_t>(hi << 4 | lo);
-    }
-    const int k = std::snprintf(t->cut_sent, sizeof t->cut_sent, "%.4s", sent);
-    if (ecuio_access_cut(pdu, n)) {
-        std::snprintf(t->cut_sent + k, sizeof t->cut_sent - k, " (");
-        ecuio_access_cut_text(pdu, n, t->cut_sent + k + 2,
-                              sizeof t->cut_sent - k - 3);
-        const size_t end = strlen(t->cut_sent);
-        std::snprintf(t->cut_sent + end, sizeof t->cut_sent - end, ")");
-    }
-}
-
-/* A line with no command out (sent nullptr) always goes in */
-void log_line(transport* t, const char* sent, const elm327_reader& r)
-{
-    if (!elm327_log_is_open(t->log) || (sent != nullptr && !logging(t))) {
-        return;
-    }
-    char text[ELM327_LINE_MAX * 4 + 1];
-    if (t->cut_memory) {
-        /* no hash: a frame's few bytes could be searched for */
-        std::snprintf(text, sizeof text,
-                      "(a memory read's line, cut: %u characters)",
-                      static_cast<unsigned>(r.len));
-    } else if (t->cutting && !ecuio_line_long_cut(r.line, r.len)) {
-        std::snprintf(text, sizeof text,
-                      "(a security access's line, cut: %u characters)",
-                      static_cast<unsigned>(r.len));
-    } else if (t->cutting) {
-        ecuio_sha256::hasher h;
-        h.add(r.line, r.len);
-        uint8_t d[32];
-        h.finish(d);
-        size_t n = 0;
-        ecuio_append_text(
-            text, sizeof text, n,
-            "(a security access's line, cut: %u characters, SHA-256 ",
-            static_cast<unsigned>(r.len));
-        for (uint8_t b : d) {
-            ecuio_append_text(text, sizeof text, n, "%02x", b);
-        }
-        ecuio_append_text(text, sizeof text, n, ")");
-    } else {
-        elm327_log_text(r.line, r.len, text, sizeof(text));
-    }
-    elm327_log_write(t->log, "%s %s%s", sent == nullptr ? "unasked:" : "<",
-                     text,
-                     r.overflow ? " (cut: longer than a line holds)" : "");
-}
-
-/* A prompt: a command's with its time since the send, to a tenth of a
- * millisecond; one with no command out is dropped, and always logged */
-void log_prompt(transport* t, const char* sent)
-{
-    if (sent == nullptr) {
-        elm327_log_write(t->log, "unasked prompt, dropped");
-        return;
-    }
-    if (!logging(t)) {
-        return;
-    }
-    const long long us = static_cast<long long>(
-        std::chrono::duration_cast<std::chrono::microseconds>(
-            std::chrono::steady_clock::now() - t->sent_at)
-            .count());
-    elm327_log_write(t->log, "prompt %lld.%lld ms after %s", us / 1000,
-                     (us % 1000) / 100, said(t, sent));
-}
-
-/* What arrived while no command was out: nothing should have, so a line
- * here is unsolicited. Reads what's there, waiting up to timeout_ms for
- * the first byte; a stray prompt is dropped, so it can never end the
- * next command's reply early. reset when a line says the adapter reset,
- * failed when the port did; otherwise prompt. */
-elm327_io drain(transport* t, uint32_t timeout_ms)
-{
-    bool reset = false;
-    auto on_line = [&](const elm327_reader& r) {
-        reset = reset ||
-                elm327_classify(r, t->ext29, nullptr) == elm327_line::reset;
-    };
-    bool line = false;
-    while (take_bytes(t, nullptr, on_line, &line)) {
-    }
-    uint32_t wait = timeout_ms;
-    for (;;) {
-        const int32_t n =
-            t->port.ops->read(t->port.impl, t->rx_buf, sizeof(t->rx_buf), wait);
-        if (n < 0) {
-            elm327_log_write(t->log, "the port failed (a read with no "
-                                     "command out)");
-            return elm327_io::failed;
-        }
-        if (n == 0) {
-            break;
-        }
-        t->rx_len = static_cast<uint32_t>(n);
-        t->rx_pos = 0;
-        while (take_bytes(t, nullptr, on_line, &line)) {
-        }
-        wait = 0;
-    }
-    t->reader = elm327_reader{}; /* a partial line goes with them */
-    return reset ? elm327_io::reset : elm327_io::prompt;
-}
-
-/* AT SH (and AT CP for 29-bit) for transmit ID tx, unless it's the one
- * set: an OK answer, or the first that wasn't, with its command in
- * failed_cmd (ELM327_CMD_MAX bytes). */
-setup_answer set_header(transport* t, uint32_t tx, char* failed_cmd)
-{
-    setup_answer a;
-    a.ok = true;
-    if (t->header_set && t->header_tx == tx) {
-        return a;
-    }
-    char cmds[2][24];
-    const size_t n = elm327_format_header(tx, t->ext29, cmds);
-    for (size_t i = 0; i < n; ++i) {
-        a = contract(t, cmds[i]);
-        if (!a.ok) {
-            t->header_set = false;
-            copy_text(failed_cmd, ELM327_CMD_MAX, cmds[i]);
-            return a;
-        }
-    }
-    t->header_set = true;
-    t->header_tx = tx;
-    return a;
-}
-
-// trap: a talk has no count digit: a longer AT ST lapses a key's window
-setup_answer set_wait(transport* t, bool fixed, uint8_t st, char* failed_cmd)
-{
-    setup_answer a;
-    a.ok = true;
-    if (t->wait_fixed != fixed) {
-        const char* const cmd = fixed ? "ATAT0\r" : "ATAT1\r";
-        a = contract(t, cmd);
-        if (!a.ok) {
-            copy_text(failed_cmd, ELM327_CMD_MAX, cmd);
-            return a;
-        }
-        t->wait_fixed = fixed;
-    }
-    if (t->st != st) {
-        char cmd[ELM327_CMD_MAX];
-        std::snprintf(cmd, sizeof cmd, "ATST%02X\r", static_cast<unsigned>(st));
-        a = contract(t, cmd);
-        if (!a.ok) {
-            copy_text(failed_cmd, ELM327_CMD_MAX, cmd);
-            return a;
-        }
-        t->st = st;
-    }
-    return a;
-}
-
-/* A frame line toward its message; a whole one from a channel's ECU is
- * dispatched, flagged reassembled, and handed to the engine when
- * to_engine (a monitor's
- * messages answer no request of ours). One from another ID got past the
- * receive filter's mask and is dropped, as J2534's are. */
-void take_frame(transport* t, const elm327_can_line& f, reply_seen& seen,
-                bool to_engine)
-{
-    isotp_message m;
-    if (isotp_take(t->isotp, f, 0, &m) != isotp_result::complete) {
-        return;
-    }
-    for (uint32_t c = 0; c < t->chan_count; ++c) {
-        if (t->rx_ids[c] != m.id) {
-            continue;
-        }
-        ecuio_frame_t& frame = t->rx_frame;
-        const int64_t at = now_us(t);
-        frame.timestamp_us = static_cast<uint64_t>(at);
-        frame.arbitration_id = m.id;
-        /* A reply's payload or a monitored message's, either way core's
-         * ISO-TP put it together from the adapter's lines */
-        frame.flags = (t->ext29 ? ECUIO_FRAME_FLAG_EXTENDED : 0u) |
-                      ECUIO_FRAME_FLAG_REASSEMBLED;
-        if (t->overflow_pending) {
-            frame.flags |= ECUIO_FRAME_FLAG_OVERFLOW;
-            t->overflow_pending = false;
-            ecuio_engine_overflowed(&t->engine);
-        }
-        frame.reserved = 0;
-        /* ISO-TP's longest message, 4095 bytes, fits the frame whole */
-        memcpy(frame.data, m.data, m.len);
-        frame.data_length = m.len;
-        if (m.len == 3 && m.data[0] == ECUIO_NEGATIVE_RESPONSE &&
-            m.data[2] == ECUIO_NRC_RESPONSE_PENDING) {
-            seen.pending = true;
-        }
-        ecuio_session_dispatch_callbacks(t->session, &frame);
-        if (to_engine) {
-            (void)ecuio_engine_on_frame(&t->engine, c, frame.data,
-                                        frame.data_length, at, nullptr);
-            ecuio_conversations_frame(t->session, &t->engine, c, frame.data,
-                                      frame.data_length);
-        }
-        seen.matched = true;
-        return;
-    }
-}
 
 namespace {
 
@@ -332,9 +66,10 @@ bool type_request(transport* t, uint32_t c, int32_t r, typed_request* out)
     const uint8_t* pdu =
         ecuio_engine_pdu_of(e.chans[c].talk, talk, q.bytes, q.len, &len);
     out->count = out->pack ? elm327_pack_count(q.reply_len, t->tx_ids[c])
-                 : talk    ? uint8_t{0}
-                           : elm327_response_count(q.bytes, q.len, t->tx_ids[c],
-                                                   t->one_frame, t->long_dids);
+                 : (talk || legacy(t))
+                     ? uint8_t{0}
+                     : elm327_response_count(q.bytes, q.len, t->tx_ids[c],
+                                             t->one_frame, t->long_dids);
     /* The one-shot settles in the reply */
     out->pid = q.bytes[1];
     out->did_ask = !out->pack && !talk && q.len == 3 && q.bytes[0] == 0x22;
@@ -343,16 +78,45 @@ bool type_request(transport* t, uint32_t c, int32_t r, typed_request* out)
                                  sizeof(out->cmd)) != 0;
 }
 
-/* A line of a request's reply, by its kind */
+void take_legacy_line(transport* t, const elm327_legacy_line& l,
+                      reply_seen& seen)
+{
+    if (!elm327_legacy_joins(l.data, l.len) || !elm327_join_take(t->join, l)) {
+        deliver(t, elm327_legacy_reply_id(l.source), l.data, l.len, 0u, seen,
+                true);
+    }
+}
+
+void flush_legacy(transport* t, reply_seen& seen)
+{
+    elm327_join_flush(t->join, [&](uint8_t source, const uint8_t* m, size_t n) {
+        deliver(t, elm327_legacy_reply_id(source), m, n,
+                ECUIO_FRAME_FLAG_REASSEMBLED, seen, true);
+    });
+}
+
+elm327_line classify_reply(transport* t, const elm327_reader& line,
+                           elm327_can_line* f, elm327_legacy_line* l)
+{
+    return legacy(t) ? elm327_classify_legacy(line.line, line.len,
+                                              line.overflow, t->protocol, l)
+                     : elm327_classify(line, t->ext29, f);
+}
+
 void take_reply_line(transport* t, const elm327_reader& line, reply_seen& seen)
 {
     elm327_can_line f;
-    switch (elm327_classify(line, t->ext29, &f)) {
+    elm327_legacy_line l;
+    switch (classify_reply(t, line, &f, &l)) {
     case elm327_line::frame:
         if (seen.first_us == 0) {
             seen.first_us = now_us(t);
         }
-        take_frame(t, f, seen, true);
+        if (legacy(t)) {
+            take_legacy_line(t, l, seen);
+        } else {
+            take_frame(t, f, seen, true);
+        }
         break;
     case elm327_line::no_bus:
         seen.no_bus = true;
@@ -530,10 +294,20 @@ elm327_io ask(transport* t, uint32_t c, int32_t r, reply_seen& seen)
     }
     const int64_t sent_us = now_us(t);
     ecuio_engine_sent(&e, c, r, true, sent_us);
+    if (legacy(t) && !elm327_legacy_reads(typed.cmd)) {
+        elm327_log_write(t->log,
+                         "%.2s is not a read: a legacy bus is read "
+                         "only, so it is never sent",
+                         typed.cmd);
+        return elm327_io::prompt;
+    }
     const elm327_io io =
         command(t, typed.cmd, true, [&](const elm327_reader& line) {
             take_reply_line(t, line, seen);
         });
+    if (legacy(t)) {
+        flush_legacy(t, seen);
+    }
     if (read) {
         learn_read_wait(t, sent_us, seen);
     }

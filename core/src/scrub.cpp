@@ -556,8 +556,8 @@ bool kept_query_key(const std::string& key)
         "profile", "did",          "baud",       "serial",   "filter",
         "txid",    "poll",         "probe",      "identify", "diagnose",
         "pack",    "speed",        "loop",       "from",     "to",
-        "session", "keepalive_ms", "packframes", "scan",
-        "gap",     "hold"};
+        "session", "keepalive_ms", "packframes", "scan",     "gap",
+        "hold",    "protocol"};
     for (const char* k : kKeys) {
         if (key == k) {
             return true;
