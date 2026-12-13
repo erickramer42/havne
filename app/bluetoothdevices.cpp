@@ -295,9 +295,18 @@ void BluetoothDevices::deniedStatus()
     m_status = tr("Allow Nearby devices for Havne: Android settings > Apps > "
                   "Havne > Permissions");
     m_needsSettings = true;
-#else
+#elif defined(Q_OS_MACOS)
     m_status = tr("Allow Havne to use Bluetooth: System Settings > Privacy & "
                   "Security > Bluetooth");
+    m_needsSettings = false;
+#elif defined(Q_OS_WIN)
+    m_status = tr("Bluetooth is not available to Havne: turn Bluetooth on in "
+                  "Windows Settings > Bluetooth & devices");
+    m_needsSettings = false;
+#else
+    m_status = tr("Bluetooth is not available to Havne: check that the "
+                  "adapter is on (bluetoothctl power on) and that your user "
+                  "may use BlueZ");
     m_needsSettings = false;
 #endif
     m_statusWarns = true;
