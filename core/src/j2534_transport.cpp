@@ -58,6 +58,15 @@ extern "C" const char* const ecuio_j2534_query_keys[] = {
 namespace {
 using namespace ecuio_j2534;
 
+#ifndef _WIN32
+ecuio_status_t refuse_unnamed_library()
+{
+    ecuio_detail_set("name the J2534 library by its absolute path, like "
+                     "j2534://" ECUIO_J2534_PATH_EXAMPLE);
+    return ECUIO_ERR_BAD_URI;
+}
+#endif
+
 /* Collected URI query parameters: parse_query fills, attach stores into
  * the transport impl. One struct rather than a six-pointer parse
  * signature, and one place for the coupling rule to live.
@@ -165,13 +174,6 @@ ecuio_status_t parse_query(const ecuio_uri_query* query, j2534_uri_params* p)
  * device; path-like = direct load, absolute only; else vendor-name
  * match. A relative or too-long path is ECUIO_ERR_BAD_URI; every miss
  * ECUIO_ERR_NO_TRANSPORT. */
-ecuio_status_t refuse_unnamed_library()
-{
-    ecuio_detail_set("name the J2534 library by its absolute path, like "
-                     "j2534://" ECUIO_J2534_PATH_EXAMPLE);
-    return ECUIO_ERR_BAD_URI;
-}
-
 ecuio_status_t resolve_uri(const char* uri, ecuio_j2534_device_t* dev)
 {
     const char* rest = uri + 8;   /* core.cpp verified the prefix */

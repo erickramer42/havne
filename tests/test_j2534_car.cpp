@@ -2,6 +2,7 @@
 #include <gtest/gtest.h>
 
 #include "ecuio/core.h"
+#include "ecuio/internal.h"
 
 #if ECUIO_HAVE_J2534
 #include <chrono>
@@ -27,7 +28,7 @@ uint32_t reply_id(int i)
 
 std::string text_of(int i)
 {
-    char t[16];
+    char t[32];
     snprintf(t, sizeof t, "MODULE NO %02d", i + 1);
     return t;
 }

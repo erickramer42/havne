@@ -261,6 +261,31 @@ uint32_t code_of(int status)
                                : 255u;
 }
 
+int open_pidfd(pid_t pid)
+{
+#ifdef SYS_pidfd_open
+    return static_cast<int>(syscall(SYS_pidfd_open, pid, 0));
+#else
+    (void)pid;
+    return -1;
+#endif
+}
+
+void kill_pidfd(int pidfd)
+{
+#ifdef SYS_pidfd_send_signal
+    (void)syscall(SYS_pidfd_send_signal, pidfd, SIGKILL, nullptr, 0u);
+#else
+    (void)pidfd;
+#endif
+}
+
+int poll_for_exit(int pidfd)
+{
+    pollfd p{pidfd, POLLIN, 0};
+    return poll(&p, 1, -1);
+}
+
 void keep_child(ecuio_j2534_sur_handle_t* h, start* s)
 {
     int report[2] = {-1, -1};
@@ -294,6 +319,9 @@ void keep_child(ecuio_j2534_sur_handle_t* h, start* s)
     {
         std::lock_guard<std::mutex> g(h->m);
         h->pid = pid > 0 ? pid : 0;
+        if (pid > 0) {
+            h->pidfd = open_pidfd(pid);
+        }
     }
     {
         std::lock_guard<std::mutex> g(s->m);
@@ -304,17 +332,22 @@ void keep_child(ecuio_j2534_sur_handle_t* h, start* s)
     if (pid <= 0) {
         return;
     }
-    siginfo_t info{};
-    while (waitid(P_PID, static_cast<id_t>(pid), &info, WEXITED | WNOWAIT) !=
-               0 &&
-           errno == EINTR) {
+    if (h->pidfd >= 0) {
+        while (poll_for_exit(h->pidfd) < 0 && errno == EINTR) {
+        }
+    } else {
+        siginfo_t info{};
+        while (waitid(P_PID, static_cast<id_t>(pid), &info,
+                      WEXITED | WNOWAIT) != 0 &&
+               errno == EINTR) {
+        }
     }
     int status = 0;
     {
         std::lock_guard<std::mutex> g(h->m);
         pid_t reaped;
         do {
-            reaped = waitpid(pid, &status, 0);
+            reaped = waitpid(pid, &status, h->pidfd >= 0 ? WNOHANG : 0);
         } while (reaped < 0 && errno == EINTR);
         h->exit_code = reaped == pid ? code_of(status) : 255u;
         h->exited = true;
@@ -526,7 +559,9 @@ bool child_exited(ecuio_j2534_sur_handle_t* h, uint32_t wait_ms,
 void child_kill(ecuio_j2534_sur_handle_t* h)
 {
     std::lock_guard<std::mutex> g(h->m);
-    if (h->pid > 0 && !h->exited) {
+    if (h->pidfd >= 0) {
+        kill_pidfd(h->pidfd);
+    } else if (h->pid > 0 && !h->exited) {
         (void)kill(h->pid, SIGKILL);
     }
 }
@@ -536,6 +571,9 @@ void release(ecuio_j2534_sur_handle_t* h)
     child_kill(h);
     if (h->keeper.joinable()) {
         h->keeper.join();
+    }
+    if (h->pidfd >= 0) {
+        (void)close(h->pidfd);
     }
     if (h->sock >= 0) {
         (void)close(h->sock);

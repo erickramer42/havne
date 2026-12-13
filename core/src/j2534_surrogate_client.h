@@ -49,6 +49,7 @@ struct ecuio_j2534_sur_handle {
     int log = -1;
     // trap: the child's parent-death signal follows the thread that forked it, so the keeper forks and lives until close
     pid_t pid = 0;
+    int pidfd = -1;
     std::thread keeper;
     std::mutex m;
     std::condition_variable cv;

@@ -2,6 +2,7 @@
 #include <gtest/gtest.h>
 
 #include "ecuio/core.h"
+#include "ecuio/internal.h"
 #include "ecuio/signal_sets.h"
 
 #if ECUIO_HAVE_J2534

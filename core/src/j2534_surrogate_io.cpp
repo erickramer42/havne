@@ -25,7 +25,9 @@
 #include "error_detail.h"
 #include "j2534_sur_reply.h"
 #include "j2534_surrogate_client.h"
+#ifdef _WIN32
 #include "j2534_surrogate_log.h"
+#endif
 
 using ecuio_sur_client::pipe_rd;
 
