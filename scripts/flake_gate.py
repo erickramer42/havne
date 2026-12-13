@@ -7,6 +7,7 @@ import subprocess
 import sys
 
 REPEAT = 20
+FAILED = r"^\[  FAILED  \] ([\w/]+\.[\w/]+)"
 MACRO = re.compile(r"^\s*(TEST|TEST_F|TEST_P)\s*\(\s*(\w+)\s*,\s*(\w+)\s*\)", re.M)
 
 
@@ -35,7 +36,7 @@ def changed_cases(diff, read):
             m = re.match(r"@@ -\S+ \+(\d+)(?:,(\d+))? @@", line)
             start = int(m.group(1))
             count = int(m.group(2)) if m.group(2) is not None else 1
-            lines[path].update(range(start, start + count))
+            lines[path].update(range(start, start + max(count, 1)))
     for path, touched in lines.items():
         if not touched or not re.search(r"(^|/)tests/.*\.cpp$", path):
             continue
@@ -87,7 +88,7 @@ def run(groups, repeat):
         print("flake gate: %s x%d: %s" % (os.path.basename(exe), repeat, " ".join(names)), flush=True)
         r = subprocess.run(cmd, cwd=cwd, env=dict(os.environ, **dict(env)), capture_output=True, text=True)
         if r.returncode != 0:
-            failed = sorted(set(re.findall(r"^\[  FAILED  \] (\S+?)(?:,|\s|$)", r.stdout, re.M)))
+            failed = sorted(set(re.findall(FAILED, r.stdout, re.M)))
             print(r.stdout[-6000:])
             print(r.stderr[-2000:], file=sys.stderr)
             bad += failed or ["%s (exit %d)" % (os.path.basename(exe), r.returncode)]
@@ -127,6 +128,9 @@ def selftest():
     assert changed_cases(diff, lambda p: src) == ["*C.Three/*", "A.One"], changed_cases(diff, lambda p: src)
     assert changed_cases("+++ b/tests/a.cpp\n@@ -1,2 +0,0 @@\n", lambda p: src) == []
     assert changed_cases("+++ b/tests/a.cpp\n@@ -1 +1 @@\n+int x;\n", lambda p: src) == []
+    assert changed_cases("+++ b/tests/a.cpp\n@@ -3,2 +2,0 @@\n", lambda p: src) == ["A.One"]
+    out = "[  FAILED  ] 1 test, listed below:\n[  FAILED  ] A.One\n[  FAILED  ] I/C.Three/0, where GetParam() = 1\n[  FAILED  ] 2 FAILED TESTS\n"
+    assert sorted(set(re.findall(FAILED, out, re.M))) == ["A.One", "I/C.Three/0"]
     tests = [
         {"name": "A.One", "command": ["/b/t", "--gtest_filter=A.One"], "properties": [{"name": "ENVIRONMENT", "value": ["K=V"]}]},
         {"name": "C.Three/0", "command": ["/b/t", "--gtest_filter=C.Three/0"], "properties": [{"name": "ENVIRONMENT", "value": ["K=V"]}]},
