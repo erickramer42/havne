@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -95,7 +96,7 @@ module largest()
     return m;
 }
 
-TEST(SandboxTest, AnInstancesMemoryIsReachedOnlyInsideItsBounds)
+TEST(SandboxTest, AnInstancesMemoryStartsZeroed)
 {
     Made m(everything(), kAll, kAllCount);
     ASSERT_EQ(m.status, ECUIO_OK) << m.why;
@@ -115,6 +116,15 @@ TEST(SandboxTest, AnInstancesMemoryIsReachedOnlyInsideItsBounds)
     EXPECT_EQ(m.call(PEEK).value, 0x12345678u);
     EXPECT_EQ(m.call(POKE).end, call_end::returned);
     EXPECT_EQ(base[0], 7);
+
+    for (int round = 0; round < 3; ++round) {
+        Made again(everything(), kAll, kAllCount);
+        uint8_t* fresh = ecuio_wasm::instance_memory(again.i, 0, page);
+        ASSERT_NE(fresh, nullptr);
+        EXPECT_EQ(std::count(fresh, fresh + page, 0), std::ptrdiff_t{page})
+            << round;
+        std::memset(fresh, 0xA5, page);
+    }
 }
 
 TEST(SandboxTest, AllInstancesTogetherStayUnderTheRuntimesBound)
