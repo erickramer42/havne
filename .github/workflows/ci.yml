@@ -437,7 +437,6 @@ jobs:
         if: ${{ github.event_name == 'pull_request' }}
         shell: bash
         run: |
-          git fetch -q --no-tags --depth=2 origin "$GITHUB_SHA"
           py=$(command -v python3 || command -v python)
           "$py" -I scripts/flake_gate.py check HEAD^1 HEAD build Release || { echo "::error::a case this pull request adds or changes fails under --gtest_repeat --gtest_shuffle (scripts/flake_gate.py): the log names it"; exit 1; }
 
