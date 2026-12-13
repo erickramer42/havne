@@ -7,8 +7,7 @@ and its single-threaded shape). This is its operational detail on
 Windows ([ADR-0070](adr/j2534.md) for the Linux child); [j2534.md](j2534.md) covers the rest.
 
 **Spawn.** The client opens the session log, finds the exe, and creates
-the pipe and the job object. It launches the surrogate
-(`<exe> <dll> <pipe>`) suspended, inside a `KILL_ON_JOB_CLOSE` job.
+the pipe and the job object. It launches the surrogate (`<exe> <dll> <pipe>`) suspended, inside a `KILL_ON_JOB_CLOSE` job.
 **The child connects the pipe FIRST**, then loads the DLL, resolves its
 exports, and performs `PassThruOpen` only when `OP_OPEN` arrives, inside
 the request loop. The child's startup (resumed to its pipe connected)
