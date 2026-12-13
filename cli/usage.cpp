@@ -17,8 +17,8 @@ void usage_stream(FILE* to)
         to,
         "stream   opens the session <uri> names (mock://, replay://, "
         "elm327://,\n"
-        "         j2534:// on Windows, socketcan:// on Linux) and writes its\n"
-        "         frames as JSON lines;\n"
+        "         j2534:// on Windows and Linux, socketcan:// on Linux) and\n"
+        "         writes its frames as JSON lines;\n"
         "         --values adds the values its profile decodes. Ends at "
         "Ctrl+C,\n"
         "         after N frames, after S seconds, or at a replay's last "
