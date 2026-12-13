@@ -320,6 +320,20 @@ TEST(BridgeTest, AHeldWriteIsRecoveredAndAskedBeforeADisconnect)
     EXPECT_FALSE(r.op()->writing());
 }
 
+TEST(BridgeTest, AReadOnAHeldModuleEndsAtCoresRefusalNotAtTheStepLimit)
+{
+    Running r;
+    ASSERT_TRUE(r.up(flashPackage()));
+    FakeEnvArm engine("ECUIO_FAKE_ENGINE_OFF", "1");
+    FakeEnvArm silent("ECUIO_FAKE_FLASH", "silent");
+    EXPECT_EQ(r.endOf(r.ask(QStringLiteral("flash"))).toStdString(),
+              "recovery_needed");
+    ASSERT_EQ(r.op()->held().size(), 1);
+    r.bridge.readModuleCodes();
+    EXPECT_TRUE(spinUntil([&]() { return !r.bridge.readingCodes(); }, 3000))
+        << "a held module gets no read, so none is waited for";
+}
+
 TEST(BridgeTest, ARecoveryNamesTheCandidateThePersonPickedAndNoOther)
 {
     Running r;

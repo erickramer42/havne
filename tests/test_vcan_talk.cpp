@@ -1,5 +1,6 @@
 
 #include "case_rows.h"
+#include "did_read_support.h"
 #include "ecuio/core.h"
 #include "ecuio/internal.h"
 #include "ecuio/sim.h"
@@ -321,5 +322,16 @@ CASE_ROW(flow_control, a_flow_control_proves_the_rate_so_the_send_goes_on,
 TEST_F(SocketCanTalkTest, NoFlowControlFromOneModuleLeavesTheLinkOk)
 {
     CASE_ROWS_RUN(flow_control);
+}
+
+TEST_F(SocketCanTalkTest, ADidReadSplitsWhatTheModuleEchoedAndSeesItsRefusal)
+{
+    const Clean clean;
+    vcan_bus::Ecu ecu;
+    Session s(kOneModule);
+    ASSERT_EQ(s.status(), ECUIO_OK) << s.detail();
+    ASSERT_NO_FATAL_FAILURE(did_read_test::expect_three_dids_split(s.get()));
+    ASSERT_NO_FATAL_FAILURE(
+        did_read_test::expect_unknown_dids_refused(s.get()));
 }
 } // namespace

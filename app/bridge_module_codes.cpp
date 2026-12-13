@@ -257,10 +257,12 @@ void SessionBridge::advanceCodesVisit()
         if (v.step == Step::standard_start) {
             if (have && (d.flags & ECUIO_DIAG_ASKED) != 0) {
                 v.generation = d.generation;
-                (void)ecuio_session_read_diagnostics_channel(m_session, c);
-                v.clock.restart();
-                v.step = Step::standard_wait;
-                return;
+                if (ecuio_session_read_diagnostics_channel(m_session, c) ==
+                    ECUIO_OK) {
+                    v.clock.restart();
+                    v.step = Step::standard_wait;
+                    return;
+                }
             }
             v.step = Step::codes_start;
         } else if (v.step == Step::standard_wait) {
