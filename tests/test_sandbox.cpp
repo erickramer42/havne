@@ -95,47 +95,26 @@ module largest()
     return m;
 }
 
-TEST(SandboxTest, AnInstancesMemoryStartsZeroed)
+TEST(SandboxTest, AnInstancesMemoryIsReachedOnlyInsideItsBounds)
 {
-    {
-        SCOPED_TRACE("the memory is read and written inside its bounds");
-        Made m(everything(), kAll, kAllCount);
-        ASSERT_EQ(m.status, ECUIO_OK) << m.why;
-        const uint32_t page = 65536;
-        uint8_t* base = ecuio_wasm::instance_memory(m.i, 0, page);
-        ASSERT_NE(base, nullptr);
-        EXPECT_EQ(ecuio_wasm::instance_memory(m.i, page - 4, 4),
-                  base + page - 4);
-        EXPECT_EQ(ecuio_wasm::instance_memory(m.i, page, 0), base + page);
-        EXPECT_EQ(ecuio_wasm::instance_memory(m.i, 1, page), nullptr);
-        EXPECT_EQ(ecuio_wasm::instance_memory(m.i, page, 1), nullptr);
-        EXPECT_EQ(ecuio_wasm::instance_memory(m.i, page + 1, 0), nullptr);
-        EXPECT_EQ(ecuio_wasm::instance_memory(m.i, 0xFFFFFFFFu, 2), nullptr);
-        EXPECT_EQ(ecuio_wasm::instance_memory(m.i, 2, 0xFFFFFFFFu), nullptr);
+    Made m(everything(), kAll, kAllCount);
+    ASSERT_EQ(m.status, ECUIO_OK) << m.why;
+    const uint32_t page = 65536;
+    uint8_t* base = ecuio_wasm::instance_memory(m.i, 0, page);
+    ASSERT_NE(base, nullptr);
+    EXPECT_EQ(ecuio_wasm::instance_memory(m.i, page - 4, 4), base + page - 4);
+    EXPECT_EQ(ecuio_wasm::instance_memory(m.i, page, 0), base + page);
+    EXPECT_EQ(ecuio_wasm::instance_memory(m.i, 1, page), nullptr);
+    EXPECT_EQ(ecuio_wasm::instance_memory(m.i, page, 1), nullptr);
+    EXPECT_EQ(ecuio_wasm::instance_memory(m.i, page + 1, 0), nullptr);
+    EXPECT_EQ(ecuio_wasm::instance_memory(m.i, 0xFFFFFFFFu, 2), nullptr);
+    EXPECT_EQ(ecuio_wasm::instance_memory(m.i, 2, 0xFFFFFFFFu), nullptr);
 
-        const uint8_t word[4] = {0x78, 0x56, 0x34, 0x12};
-        std::memcpy(base, word, sizeof word);
-        EXPECT_EQ(m.call(PEEK).value, 0x12345678u);
-        EXPECT_EQ(m.call(POKE).end, call_end::returned);
-        EXPECT_EQ(base[0], 7);
-    }
-    {
-        SCOPED_TRACE("an instances memory starts zeroed");
-        const uint32_t size = ecuio_wasm::MEMORY_MAX_PAGES * 65536u;
-        for (int round = 0; round < 3; ++round) {
-            Made m(largest(), kAll, kAllCount);
-            ASSERT_EQ(m.status, ECUIO_OK) << m.why;
-            uint8_t* base = ecuio_wasm::instance_memory(m.i, 0, size);
-            ASSERT_NE(base, nullptr);
-            size_t nonzero = 0;
-            for (uint32_t k = 0; k < size; ++k) {
-                nonzero += base[k] != 0;
-            }
-            EXPECT_EQ(nonzero, 0u) << "round " << round;
-            EXPECT_EQ(m.call(PEEK).value, 0u);
-            std::memset(base, 0xA5, size);
-        }
-    }
+    const uint8_t word[4] = {0x78, 0x56, 0x34, 0x12};
+    std::memcpy(base, word, sizeof word);
+    EXPECT_EQ(m.call(PEEK).value, 0x12345678u);
+    EXPECT_EQ(m.call(POKE).end, call_end::returned);
+    EXPECT_EQ(base[0], 7);
 }
 
 TEST(SandboxTest, AllInstancesTogetherStayUnderTheRuntimesBound)

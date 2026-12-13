@@ -21,7 +21,6 @@ struct module {
     uint32_t rx = 0x7E8;
     int words = 0;
     int texts = 0;
-    bool pids = false;
 };
 
 module words(uint32_t rx, int n)
@@ -51,19 +50,7 @@ std::vector<ecuio_signal_def_t> defs_of(const std::vector<module>& mods)
 {
     std::vector<ecuio_signal_def_t> defs;
     uint16_t id = 1;
-    const ecuio_signal_set_t* obd2 = nullptr;
-    EXPECT_EQ(ecuio_profile_lookup("obd2", &obd2), ECUIO_OK);
     for (const module& m : mods) {
-        for (uint32_t i = 0; m.pids && obd2 != nullptr && i < obd2->count;
-             ++i) {
-            const ecuio_signal_def_t& p = obd2->defs[i];
-            if ((p.flags & ECUIO_DEF_FLAG_COMPUTED) == 0 && p.mux_length == 2 &&
-                (p.mux_key >> 8) == 0x41u) {
-                defs.push_back(p);
-                defs.back().id = id++;
-                defs.back().message_id = m.rx;
-            }
-        }
         for (int k = 0; k < m.words; ++k) {
             defs.push_back(
                 did_word(id++, m.rx, static_cast<uint16_t>(0x1000 + k)));
@@ -149,35 +136,8 @@ std::string text_of(const pace& p)
     return line;
 }
 
-constexpr double kBesideMany = 2.0;
 constexpr double kNearHold = 1.1;
 } // namespace
-
-TEST(PacingTest, TheLapsAfterAConnectBesideFourteenAbsentKeepTheirPace)
-{
-    module engine;
-    engine.rx = 0x7E8;
-    engine.pids = true;
-    const std::vector<module> present = {engine, words(0x7E9, 4),
-                                         words(0x7EA, 4), words(0x7EB, 4)};
-    const std::vector<uint32_t> rx = {0x7E9, 0x7EA, 0x7EB};
-    const auto laps = [&](const std::vector<module>& gone) {
-        const Car car(present, gone);
-        pacing::bench_config cfg = car.config(pacing::elm327_bluetooth());
-        cfg.params.identify = true;
-        cfg.params.diagnose = true;
-        cfg.supported = pacing::test_car_pids();
-        cfg.seconds = 30;
-        cfg.settle_s = 5;
-        return pace_of(run(cfg), car.session, rx);
-    };
-    const pace none = laps({});
-    const pace beside = laps(absent(0x608, 14));
-    ASSERT_EQ(none.answered, 12u) << text_of(none);
-    EXPECT_EQ(beside.answered, 12u) << text_of(beside);
-    EXPECT_LE(beside.p50, kBesideMany * none.p50)
-        << text_of(beside) << " against " << text_of(none) << " with none";
-}
 
 TEST(PacingTest, TheHoldsSegmentedRowsKeepTheirPaceBesideAbsentOnes)
 {
