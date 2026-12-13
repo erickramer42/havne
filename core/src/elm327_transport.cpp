@@ -27,6 +27,7 @@
 #include "uri_query.h"
 #include "error_detail.h"
 #include "host_clock.h"
+#include "precise_wait.h"
 #include "status_guard.h"
 
 #include <atomic>
@@ -138,20 +139,10 @@ bool reconnect(transport* t)
  * Returns true if stop was requested. */
 bool backoff_sleep(transport* t, uint32_t ms)
 {
-    const auto deadline =
-        std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);
-    while (!t->stop_requested.load()) {
-        const auto now = std::chrono::steady_clock::now();
-        if (now >= deadline) {
-            return false;
-        }
-        auto chunk = deadline - now;
-        if (chunk > std::chrono::milliseconds(20)) {
-            chunk = std::chrono::milliseconds(20);
-        }
-        std::this_thread::sleep_for(chunk);
-    }
-    return true;
+    ecuio_precise_wait plain(false);
+    return plain.sleep_until(std::chrono::steady_clock::now() +
+                                 std::chrono::milliseconds(ms),
+                             t->stop_requested);
 }
 
 namespace {

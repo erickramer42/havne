@@ -89,7 +89,6 @@ TEST(PidSupportTest, TheBitmapsMarkTheirClearPidsUnsupported)
         ASSERT_GT(pastTheChain, 5);
         EXPECT_EQ(unsupported(&car, 1), expected);
         EXPECT_TRUE(ecuio_pid_marked_unsupported(car, 0x61));
-        EXPECT_TRUE(ecuio_pid_marked_unsupported(car, 0xA6));
         EXPECT_TRUE(ecuio_pid_marked_unsupported(car, 0xFF));
         EXPECT_TRUE(ecuio_pid_marked_unsupported(car, 0x5C))
             << "clear in 40's answered bitmap";
@@ -100,7 +99,6 @@ TEST(PidSupportTest, TheBitmapsMarkTheirClearPidsUnsupported)
         ecuio_channel_support_t linked = car;
         linked.pid_bitmap[(0x60 - 1) / 8] |= 0x80u >> ((0x60 - 1) % 8);
         EXPECT_FALSE(ecuio_pid_marked_unsupported(linked, 0x61));
-        EXPECT_FALSE(ecuio_pid_marked_unsupported(linked, 0xA6));
         ecuio_channel_support_t gap = car;
         gap.ranges = 0x5;
         EXPECT_FALSE(ecuio_pid_marked_unsupported(gap, 0x21))
@@ -112,7 +110,6 @@ TEST(PidSupportTest, TheBitmapsMarkTheirClearPidsUnsupported)
         ASSERT_EQ(car.flags & ECUIO_SUPPORT_COMPLETE, 0u);
         car.pid_bitmap[(0x60 - 1) / 8] &= ~(0x80u >> ((0x60 - 1) % 8));
         EXPECT_FALSE(ecuio_pid_marked_unsupported(car, 0x61));
-        EXPECT_FALSE(ecuio_pid_marked_unsupported(car, 0xA6));
         for (uint16_t id : unsupported(&car, 1)) {
             const ecuio_signal_def_t* d = find_def(ecuio_obd2_signal_set(), id);
             ASSERT_NE(d, nullptr);

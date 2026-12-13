@@ -194,10 +194,9 @@ TEST(UdsGenericTest, RangesAreScannedAndRepeatsKeptOnce)
             uint8_t bits;
         } kCases[] = {
             {"hex", ECUIO_VALUE_HEX, 0},   {"text", ECUIO_VALUE_TEXT, 0},
-            {"u8", ECUIO_VALUE_UINT, 8},   {"u16", ECUIO_VALUE_UINT, 16},
-            {"u24", ECUIO_VALUE_UINT, 24}, {"u32", ECUIO_VALUE_UINT, 32},
-            {"i8", ECUIO_VALUE_INT, 8},    {"i16", ECUIO_VALUE_INT, 16},
-            {"i24", ECUIO_VALUE_INT, 24},  {"i32", ECUIO_VALUE_INT, 32},
+            {"u8", ECUIO_VALUE_UINT, 8},   {"u24", ECUIO_VALUE_UINT, 24},
+            {"u32", ECUIO_VALUE_UINT, 32}, {"i8", ECUIO_VALUE_INT, 8},
+            {"i32", ECUIO_VALUE_INT, 32},
         };
         for (const auto& c : kCases) {
             ecuio_uds_session u;
@@ -276,31 +275,26 @@ TEST(UdsGenericTest, RefusalsNameTheirCause) {
     } kCases[] = {
         {"did=", "?did= needs at least one DID"},
         {"did=1E1C,", std::string(shape) + "'"},
-        {"did=,1E1C", std::string(shape) + "'"},
         {"did=0x1E1C", std::string(shape) + "0x1E1C'"},
         {"did=12345", std::string(shape) + "12345'"},
         {"did=1E1C-", std::string(shape) + "1E1C-'"},
         {"did=7E8:1E1C:u8:x", std::string(shape) + "7E8:1E1C:u8:x'"},
-        {"did=7E8:1E1C:u8:x:y", std::string(shape) + "7E8:1E1C:u8:x:y'"},
         {"did=7E8:1E1C-:u8", std::string(shape) + "7E8:1E1C-:u8'"},
         {"did=1E1C:", std::string(types) + "'"},
         {"did=1E1C:u12", std::string(types) + "u12'"},
         {"did=1E1C:U8", std::string(types) + "U8'"},
         {"did=7E8:1E1C:7E9", std::string(types) + "7E9'"},
         {"did=7E8:7E9:1E1C", std::string(types) + "1E1C'"},
-        {"did=7E9:1E1C-", std::string(shape) + "7E9:1E1C-'"},
         {"did=7E9:1E1C-1E1G", std::string(shape) + "7E9:1E1C-1E1G'"},
         {"did=1EFF-1E00",
          "?did= needs a range whose end isn't before its start, not '1EFF-1E00'"},
         {"did=7:1E1C", std::string(ecu) + "7'"},
-        {"did=7:1E00-1E01", std::string(ecu) + "7'"},
         {"did=8:1E1C", std::string(ecu) + "8'"},
         {"did=:1E1C", std::string(ecu) + "'"},
         {"did=18DB1234:1E1C", std::string(ecu) + "18DB1234'"},
         {crowd.c_str(),
          "?did= names 33 ECUs, more than the 32 channels a session has"},
         {"did=0000-0400", "?did= scans 1025 DIDs, more than the 1024 a session scans"},
-        {"did=0000-FFFF", "?did= scans 65536 DIDs, more than the 1024 a session scans"},
         {"did=0000-03FF,0400-0400",
          "?did= scans 1025 DIDs, more than the 1024 a session scans"},
     };

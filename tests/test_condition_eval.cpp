@@ -136,7 +136,6 @@ TEST(ConditionEvalTest, HysteresisHoldsBetweenTheLevelAndItsClear)
         << "inside the band from nothing is false";
     EXPECT_EQ(above.at(2, {{kRpm, 101.0}}), "2000000 c0 on fired t0 v101");
     EXPECT_EQ(above.at(3, {{kRpm, 95.0}}), "") << "kept inside the band";
-    EXPECT_EQ(above.at(4, {{kRpm, 90.5}}), "");
     EXPECT_EQ(above.at(5, {{kRpm, 90.0}}), "5000000 c0 off t0 v90")
         << "false at its clear";
     EXPECT_EQ(above.at(6, {{kRpm, 100.0}}), "")

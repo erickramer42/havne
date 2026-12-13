@@ -244,20 +244,10 @@ void send_aside(ecuio_j2534_transport* t, ecuio_request_engine& e)
  * Returns true if stop was requested (caller should exit promptly). */
 bool backoff_sleep(ecuio_j2534_transport* t, uint32_t ms)
 {
-    const auto deadline = std::chrono::steady_clock::now() +
-        std::chrono::milliseconds(ms);
-    while (!t->stop_requested.load()) {
-        auto now = std::chrono::steady_clock::now();
-        if (now >= deadline) {
-            return false;
-        }
-        auto chunk = deadline - now;
-        if (chunk > std::chrono::milliseconds(20)) {
-            chunk = std::chrono::milliseconds(20);
-        }
-        std::this_thread::sleep_for(chunk);
-    }
-    return true;
+    ecuio_precise_wait plain(false);
+    return plain.sleep_until(std::chrono::steady_clock::now() +
+                                 std::chrono::milliseconds(ms),
+                             t->stop_requested);
 }
 
 /* The engine's clock: microseconds since attach. */
