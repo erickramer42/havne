@@ -26,6 +26,8 @@
 #include "ecuio/socketcan.h"
 #include "ecuio/signals.h"
 
+#include <vector>
+
 namespace cmd {
 
 // usage.cpp
@@ -323,6 +325,15 @@ struct EnhancedCodesArgs {
 };
 int run_enhanced_codes(const EnhancedCodesArgs& args);
 int cmd_enhanced_codes(int argc, char** argv);
+struct DidsArgs {
+    const char* uri = nullptr;
+    bool has_ecu = false;
+    uint32_t ecu = 0;
+    uint64_t timeout_s = 10;
+    std::vector<uint16_t> dids;
+};
+int run_dids(const DidsArgs& args);
+int cmd_dids(int argc, char** argv);
 int run_vin(const char* typed);
 int run_dtc(const char* typed);
 int run_devices();

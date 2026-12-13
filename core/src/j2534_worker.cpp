@@ -602,6 +602,7 @@ void serve_session(ecuio_j2534_transport* t, worker_state& w)
         ecuio_take_clear_requests(t->session, &e, &w.clear_seen);
         ecuio_take_codes_requests(t->session, &e);
         ecuio_take_test_talk(t->session, &e, engine_now_us(t));
+        ecuio_take_did_read(t->session, &e, engine_now_us(t));
         ecuio_take_focus(t->session, &e, w.focus_seen);
         (void)ecuio_take_modules(t->session, &e, w.modules_seen,
                                  engine_now_us(t));

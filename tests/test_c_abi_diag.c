@@ -54,6 +54,8 @@ int c_abi_diag(void)
             ECUIO_ERR_NULL_ARGUMENT ||
         ecuio_session_get_module_codes(NULL, 0, NULL) !=
             ECUIO_ERR_NULL_ARGUMENT ||
+        ecuio_session_read_dids(NULL, NULL, NULL) != ECUIO_ERR_NULL_ARGUMENT ||
+        ecuio_session_get_did_answer(NULL, NULL) != ECUIO_ERR_NULL_ARGUMENT ||
         ecuio_session_set_focus(NULL, NULL, 0) != ECUIO_ERR_NULL_ARGUMENT ||
         ecuio_session_set_focus_with(NULL, NULL, 0, 0, 0) !=
             ECUIO_ERR_NULL_ARGUMENT ||

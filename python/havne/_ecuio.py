@@ -267,6 +267,20 @@ ECUIO_DIAG_STORED = 0
 ECUIO_DIAG_UNANSWERED = 3
 ECUIO_DIAG_UNASKED = 0
 ECUIO_DIAG_UNSUPPORTED = 4
+ECUIO_DID_ANSWER_AMBIGUOUS = 2
+ECUIO_DID_ANSWER_UNMATCHED = 1
+ECUIO_DID_READ_ANSWERED = 2
+ECUIO_DID_READ_BUSY = 6
+ECUIO_DID_READ_MAX = 6
+ECUIO_DID_READ_NONE = 0
+ECUIO_DID_READ_NOT_ALLOWED = 8
+ECUIO_DID_READ_REFUSED = 3
+ECUIO_DID_READ_REQUEST_MAX = 16
+ECUIO_DID_READ_TOO_LONG = 7
+ECUIO_DID_READ_UNANSWERED = 4
+ECUIO_DID_READ_UNSENT = 5
+ECUIO_DID_READ_WAITING = 1
+ECUIO_DID_REPLY_MAX = 0x1000
 ECUIO_DISPLAY_ERR_NULL = 1
 ECUIO_DISPLAY_ERR_UNITS = 2
 ECUIO_DISPLAY_OK = 0
@@ -978,6 +992,12 @@ class ecuio_csv_guess_t(Structure):
 class ecuio_declared_print_t(Structure):
     pass
 
+class ecuio_did_answer_t(Structure):
+    pass
+
+class ecuio_did_read_t(Structure):
+    pass
+
 class ecuio_display_value_t(Structure):
     pass
 
@@ -1583,6 +1603,29 @@ ecuio_declared_print_t._fields_ = [
     ('flags', c_uint32),
     ('fingerprint', (c_uint8 * 32)),
     ('reserved', (c_uint32 * 4)),
+]
+ecuio_did_answer_t._fields_ = [
+    ('read_id', c_uint32),
+    ('state', c_uint32),
+    ('nrc', c_uint32),
+    ('elapsed_us', c_uint32),
+    ('flags', c_uint32),
+    ('asked_count', c_uint32),
+    ('asked', (c_uint16 * 6)),
+    ('record_offset', (c_uint16 * 6)),
+    ('record_length', (c_uint16 * 6)),
+    ('reserved16', (c_uint16 * 2)),
+    ('channel', c_uint32),
+    ('reply_length', c_uint32),
+    ('reply', (c_uint8 * 4096)),
+    ('reserved', (c_uint32 * 2)),
+]
+ecuio_did_read_t._fields_ = [
+    ('channel', c_uint32),
+    ('length', c_uint32),
+    ('request', (c_uint8 * 16)),
+    ('flags', c_uint32),
+    ('reserved', c_uint32),
 ]
 ecuio_display_value_t._fields_ = [
     ('value', c_double),
@@ -2786,6 +2829,7 @@ FUNCTIONS = {
     'ecuio_session_get_channel_identity': (c_int, [POINTER(ecuio_session_t), c_uint32, POINTER(ecuio_channel_identity_t)]),  # core.h
     'ecuio_session_get_channel_support': (c_int, [POINTER(ecuio_session_t), c_uint32, POINTER(ecuio_channel_support_t)]),  # core.h
     'ecuio_session_get_condition_states': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_condition_state_t), c_uint32, POINTER(c_uint32)]),  # conditions.h
+    'ecuio_session_get_did_answer': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_did_answer_t)]),  # core.h
     'ecuio_session_get_error_state': (c_int, [POINTER(ecuio_session_t), POINTER(c_int32), POINTER(c_uint32)]),  # core.h
     'ecuio_session_get_info': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_session_info_t)]),  # core.h
     'ecuio_session_get_module': (c_int, [POINTER(ecuio_session_t), c_uint32, POINTER(ecuio_channel_decl_t)]),  # profile.h
@@ -2808,6 +2852,7 @@ FUNCTIONS = {
     'ecuio_session_operation_start_from': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_operation_request_t), c_char_p, c_char_p]),  # operation.h
     'ecuio_session_read_diagnostics': (c_int, [POINTER(ecuio_session_t)]),  # core.h
     'ecuio_session_read_diagnostics_channel': (c_int, [POINTER(ecuio_session_t), c_uint32]),  # core.h
+    'ecuio_session_read_dids': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_did_read_t), POINTER(c_uint32)]),  # core.h
     'ecuio_session_read_module_codes': (c_int, [POINTER(ecuio_session_t), c_uint32, c_uint8, POINTER(c_uint32)]),  # core.h
     'ecuio_session_receive': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_frame_t), c_uint32]),  # core.h
     'ecuio_session_record': (c_int, [POINTER(ecuio_session_t), POINTER(ecuio_recorder_t)]),  # recording.h

@@ -160,6 +160,18 @@ typedef char abi_module_codes_clear_group_check[(offsetof(ecuio_module_codes_t, 
 typedef char abi_module_codes_reserved_check[(offsetof(ecuio_module_codes_t, reserved) == 52) ? 1 : -1];
 typedef char abi_module_clear_size_check[(sizeof(ecuio_module_clear_t) == 16) ? 1 : -1];
 typedef char abi_module_codes_codes_check[(offsetof(ecuio_module_codes_t, codes) == 56) ? 1 : -1];
+typedef char
+    abi_did_read_request_check[(offsetof(ecuio_did_read_t, request) == 8) ? 1
+                                                                          : -1];
+typedef char abi_did_read_flags_check[(offsetof(ecuio_did_read_t, flags) == 24)
+                                          ? 1
+                                          : -1];
+typedef char abi_did_answer_asked_check
+    [(offsetof(ecuio_did_answer_t, asked) == 24) ? 1 : -1];
+typedef char abi_did_answer_channel_check
+    [(offsetof(ecuio_did_answer_t, channel) == 64) ? 1 : -1];
+typedef char abi_did_answer_reply_check
+    [(offsetof(ecuio_did_answer_t, reply) == 72) ? 1 : -1];
 typedef char abi_display_size_check[(sizeof(ecuio_display_value_t) == 32) ? 1 : -1];
 typedef char abi_display_unit_check[(offsetof(ecuio_display_value_t, unit) == 8) ? 1 : -1];
 typedef char abi_display_decimals_check[(offsetof(ecuio_display_value_t, decimal_places) == 24) ? 1 : -1];

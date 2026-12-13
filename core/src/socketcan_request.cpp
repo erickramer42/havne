@@ -722,6 +722,7 @@ void serve_session(ecuio_socketcan_transport* t, worker_state& w)
     ecuio_take_clear_requests(s, &e, &w.clear_seen);
     ecuio_take_codes_requests(s, &e);
     ecuio_take_test_talk(s, &e, now_us(t));
+    ecuio_take_did_read(s, &e, now_us(t));
     ecuio_take_focus(s, &e, w.focus_seen);
     (void)ecuio_take_modules(s, &e, w.modules_seen, now_us(t));
     follow_modules(t, w);

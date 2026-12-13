@@ -232,6 +232,7 @@ void usage_operations_synopsis(FILE* to)
 {
     std::fprintf(
         to,
+        "       havne-cli dids <uri> <DID>... [--ecu <rx>] [--timeout <s>]\n"
         "       havne-cli dump <uri> --plugin <pkg> --out <folder> "
         "[--operation <id>]\n"
         "                      [--parked] [--yes]\n"
@@ -314,6 +315,21 @@ void usage_operations(FILE* to)
         "         of an unfinished flash holds nothing: once the car's VIN\n"
         "         is in, each live session names its module and the recover\n"
         "         command on standard error.\n");
+}
+
+void usage_dids(FILE* to)
+{
+    std::fprintf(
+        to,
+        "dids     reads 1 to 6 DIDs (hex, two bytes each) in one UDS 0x22\n"
+        "         request to the module --ecu names (the first unless\n"
+        "         given) and prints one dids line: each DID the module\n"
+        "         echoed with its record, in request order, the DIDs it\n"
+        "         left out (not_echoed), a refusal's code and name, and the\n"
+        "         time from the send to the answer in microseconds. An\n"
+        "         ELM327 sends 7 bytes, so it reads 3 DIDs at most\n"
+        "         (too_long). Reads only. Exit 1 unless the module answered\n"
+        "         or refused.\n");
 }
 
 } // namespace
@@ -451,6 +467,7 @@ void usage(FILE* to)
         "         module that answered nothing says no_response. --ecu\n"
         "         names one module by its reply ID; --timeout is seconds a\n"
         "         module. Exit 1 when a module was not reached.\n");
+    usage_dids(to);
     usage_operations(to);
     std::fprintf(
         to,

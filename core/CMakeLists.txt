@@ -3,6 +3,7 @@ add_library(ecuio-core STATIC
     src/core.cpp
     src/core_awake.cpp
     src/core_detail.cpp
+    src/core_did_read.cpp
     src/core_getters.cpp
     src/core_dispatch.cpp
     src/core_pick.cpp
