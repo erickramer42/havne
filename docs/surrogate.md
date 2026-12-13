@@ -14,14 +14,14 @@ exports, and performs `PassThruOpen` only when `OP_OPEN` arrives, inside
 the request loop. The child's startup (resumed to its pipe connected)
 times out after 8 s, and so does `OP_OPEN`'s reply.
 
-**Build fingerprint.** The client and the child compile the shared
-headers in separate trees, so each carries `ECUIO_SUR_FINGERPRINT`, 32
-bits of a SHA-256 over `j2534_ptypes.h` and `surrogate_protocol.h`
-(`generated/ecuio/sur_fingerprint.h`). `OP_OPEN` carries the client's; a
-child with a different one answers `STATUS_FAILED` without calling the
-vendor, and every child echoes its own in the reply, which the client
-checks too. Either way the open fails with `ECUIO_ERR_SURROGATE_FAILED`
-and the session log names both.
+**Build fingerprint.** The client and the child compile the shared headers in
+separate trees, so each carries `ECUIO_SUR_FINGERPRINT`, 32 bits of a SHA-256
+over `j2534_ptypes.h` and `surrogate_protocol.h`
+(`generated/ecuio/sur_fingerprint.h`). `OP_OPEN` carries the client's; a child
+with a different one answers `STATUS_FAILED` without calling the vendor, and
+every child echoes its own in the reply, which the client checks too. Either
+way the open fails with `ECUIO_ERR_SURROGATE_FAILED` and the session log names
+both.
 
 - **The exe** is chosen by the DLL's architecture:
   `ecuio-j2534-surrogate.exe` for x86, `ecuio-j2534-surrogate-x64.exe`
@@ -100,19 +100,19 @@ late reply so the next isn't paired with it. A late `OP_READ` reply's
 frames are dropped with it (`drain_pending: dropped N frame(s)`); that
 takes a read the child answers more than 500 ms past its own timeout.
 
-**Unresponsive children.** If the late reply doesn't arrive within the
-next request's timeout either, the child is wedged, not slow: the client
-logs `child unresponsive` and every later transaction fails at once,
-since otherwise a teardown would pay a full 3 s per filter. Close then
-kills the child through the job object without waiting for a polite
-exit. A disconnect from a wedged child costs about 6 s at worst.
+**Unresponsive children.** If the late reply doesn't arrive within the next
+request's timeout either, the child is wedged, not slow: the client logs `child
+unresponsive` and every later transaction fails at once, since otherwise a
+teardown would pay a full 3 s per filter. Close then kills the child through
+the job object without waiting for a polite exit. A disconnect from a wedged
+child costs about 6 s at worst.
 
-**Replies out of step.** The child answers one reply per request, in
-order, so a reply whose request ID isn't the request's (a write that
-timed out but went through; a skewed child) means this request's own
-reply is still in the pipe. The client logs `DESYNC` and marks the child
-unresponsive as above: later calls fail at once ("Adapter fault" on the
-session's reads) and close kills the child.
+**Replies out of step.** The child answers one reply per request, in order, so
+a reply whose request ID isn't the request's (a write that timed out but went
+through; a skewed child) means this request's own reply is still in the pipe.
+The client logs `DESYNC` and marks the child unresponsive as above: later calls
+fail at once ("Adapter fault" on the session's reads) and close kills the
+child.
 
 The wire itself is the diagnostic:
 - Handshake times out, child alive: process startup stalled before any
@@ -133,20 +133,19 @@ The wire itself is the diagnostic:
 - A failed handshake cancels the pending `ConnectNamedPipe` before the
   client releases its event and pipe.
 
-**One thread, one request at a time** ([ADR-0014](adr/j2534.md)). The
-child reads a request, makes at most one vendor call, writes the
-response and loops, so vendor calls are serialized by construction and
-no lock exists. The vendor status in each response is data: a refused
-ioctl, a failed filter stop or an empty read is answered and the loop
-continues. Only `OP_SHUTDOWN` or a broken pipe ends it, after which the
-child disconnects any open channel, closes the device and unloads the
-DLL. Open state is tracked with explicit flags, not by treating ID 0 as
-"none": J2534 doesn't reserve 0. A vendor call that never returns leaves
-the child hung; the client's transaction times out and the
-kill-on-close job reaps it. `ecuio_j2534_sur_close` returns `ECUIO_OK`
-only when the child was still running, answered `OP_SHUTDOWN` and exited
-0, else `ECUIO_ERR_SURROGATE_FAILED` with a session-log line; the
-transport ignores it at teardown, the tests' closes assert it.
+**One thread, one request at a time** ([ADR-0014](adr/j2534.md)). The child
+reads a request, makes at most one vendor call, writes the response and loops,
+so vendor calls are serialized by construction and no lock exists. The vendor
+status in each response is data: a refused ioctl, a failed filter stop or an
+empty read is answered and the loop continues. Only `OP_SHUTDOWN` or a broken
+pipe ends it, after which the child disconnects any open channel, closes the
+device and unloads the DLL. Open state is tracked with explicit flags, not by
+treating ID 0 as "none": J2534 doesn't reserve 0. A vendor call that never
+returns leaves the child hung; the client's transaction times out and the
+kill-on-close job reaps it. `ecuio_j2534_sur_close` returns `ECUIO_OK` only
+when the child was still running, answered `OP_SHUTDOWN` and exited 0, else
+`ECUIO_ERR_SURROGATE_FAILED` with a session-log line; the transport ignores it
+at teardown, the tests' closes assert it.
 
 ## Child exit codes
 
@@ -264,41 +263,38 @@ x86 child's fake).
 
 ## Data plane
 
-Reads travel over the pipe as `OP_READ`. The child asks the vendor for
-one message a call with the caller's timeout (another after a call that
-brought only indications, with what's left of the timeout), copies the
-message whole (`ecuio_pt_rx_t`: `RxStatus`, the stamp and `Data` with
-the CAN ID in front, up to `PASSTHRU_MSG`'s 4128 bytes) and writes it
-after the response, so a reply carries at most one frame
-(`ECUIO_SUR_MAX_FRAMES_PER_READ`, 1). The child's vendor buffer keeps
-room for 16 messages, so a vendor that returns more than it asked writes
-into room of its own (the rest counted lost). The client reads a reply
-exactly, in as many pieces as the pipe hands over, caches the frame and
-hands it to the next `read_msg` call, sending a new `OP_READ` only when
-the cache is empty; the transport makes each message a frame
-(`pump_one`), cut at `ECUIO_FRAME_DATA_MAX` and marked
-`ECUIO_FRAME_FLAG_TRUNCATED` when longer. Its transaction timeout is the
-read timeout plus 500 ms. A tree built from other headers is refused at
-`OP_OPEN`, and a reply cut off part way, carrying frames on another
-opcode's reply, or answering another request, marks the child
+Reads travel over the pipe as `OP_READ`. The child asks the vendor for one
+message a call with the caller's timeout (another after a call that brought
+only indications, with what's left of the timeout), copies the message whole
+(`ecuio_pt_rx_t`: `RxStatus`, the stamp and `Data` with the CAN ID in front, up
+to `PASSTHRU_MSG`'s 4128 bytes) and writes it after the response, so a reply
+carries at most one frame (`ECUIO_SUR_MAX_FRAMES_PER_READ`, 1). The child's
+vendor buffer keeps room for 16 messages, so a vendor that returns more than it
+asked writes into room of its own (the rest counted lost). The client reads a
+reply exactly, in as many pieces as the pipe hands over, caches the frame and
+hands it to the next `read_msg` call, sending a new `OP_READ` only when the
+cache is empty; the transport makes each message a frame (`pump_one`), cut at
+`ECUIO_FRAME_DATA_MAX` and marked `ECUIO_FRAME_FLAG_TRUNCATED` when longer. Its
+transaction timeout is the read timeout plus 500 ms. A tree built from other
+headers is refused at `OP_OPEN`, and a reply cut off part way, carrying frames
+on another opcode's reply, or answering another request, marks the child
 unresponsive.
 
-**One message form each way.** Both backends build vendor messages with
-the same functions in `j2534_ptypes.h`: `ecuio_pt_fill_msg` (a write, a
-filter's mask, pattern and flow-control; zeroed, ISO 15765,
-`ExtraDataIndex` = `DataSize`), `ecuio_pt_sconfig_flatten` / `_unflatten`
-and `ecuio_pt_rx_from_msg`.
+**One message form each way.** Both backends build vendor messages with the
+same functions in `j2534_ptypes.h`: `ecuio_pt_fill_msg` (a write, a filter's
+mask, pattern and flow-control; zeroed, ISO 15765, `ExtraDataIndex` =
+`DataSize`), `ecuio_pt_sconfig_flatten` / `_unflatten` and
+`ecuio_pt_rx_from_msg`.
 
-**Why one message, never 0 ms.** Per J2534-1, a read for N messages
-with a nonzero timeout waits for all N and returns `ERR_TIMEOUT` with
-however many arrived; the client delivers such a batch and consults the
-status only when it is empty. The child asks for one message so the read
-answers as soon as it arrives. No call asks for 0 ms (J2534-1: "return
-at once"; the VX holds it about 50 ms), and none follows for the rest of
-a batch (the VX holds a call asked to wait under 10 ms for about 10 ms,
-nearly always empty): messages already queued come back in the next
-reads, each returning at once. A vendor that holds every read for its
-full timeout is why reads hold at most 10 ms while requests are served
-([j2534.md](j2534.md#requests)). The VX returns a short batch with
-`STATUS_NOERROR` and an empty read with `ERR_BUFFER_EMPTY`; both are
-handled, as are frames under `ERR_TIMEOUT`.
+**Why one message, never 0 ms.** Per J2534-1, a read for N messages with a
+nonzero timeout waits for all N and returns `ERR_TIMEOUT` with however many
+arrived; the client delivers such a batch and consults the status only when it
+is empty. The child asks for one message so the read answers as soon as it
+arrives. No call asks for 0 ms (J2534-1: "return at once"; the VX holds it
+about 50 ms), and none follows for the rest of a batch (the VX holds a call
+asked to wait under 10 ms for about 10 ms, nearly always empty): messages
+already queued come back in the next reads, each returning at once. A vendor
+that holds every read for its full timeout is why reads hold at most 10 ms
+while requests are served ([j2534.md](j2534.md#requests)). The VX returns a
+short batch with `STATUS_NOERROR` and an empty read with `ERR_BUFFER_EMPTY`;
+both are handled, as are frames under `ERR_TIMEOUT`.
