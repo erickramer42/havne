@@ -470,7 +470,7 @@ if(WIN32)
     endif()
 endif()
 
-if(WIN32 AND TARGET ecuio-j2534-surrogate)
+if(TARGET ecuio-j2534-surrogate)
     app_copy_beside(havne ecuio-j2534-surrogate)
 endif()
 
