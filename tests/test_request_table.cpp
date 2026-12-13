@@ -2,6 +2,7 @@
 #include <gtest/gtest.h>
 
 #include "../core/src/request_engine.h"
+#include "../core/src/request_params.h"
 
 #include <ecuio/signal_sets.h>
 
