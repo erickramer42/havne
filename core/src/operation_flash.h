@@ -1,6 +1,7 @@
 #ifndef ECUIO_OPERATION_FLASH_H
 #define ECUIO_OPERATION_FLASH_H
 
+#include "memory_map.h"
 #include "operation_plan.h"
 #include "request_talk.h"
 
@@ -79,7 +80,8 @@ inline bool flash_gate_begin(flash_gate& g, const plan& p, const sector* chosen,
         if (!declared || home == nullptr || c.bytes == 0 ||
             c.address + (c.bytes - 1) > most_of(home->address_bytes) ||
             c.bytes > most_of(home->size_bytes) ||
-            gate_in_boot(p, c.address, c.bytes)) {
+            gate_in_boot(p, c.address, c.bytes) || !p.has_map ||
+            !sector_in_map(p.memory, c.address, c.bytes)) {
             return false;
         }
         g.allowed[g.count++] = {c.address, c.bytes, home->address_bytes,
@@ -101,6 +103,22 @@ inline int32_t gate_named(const flash_gate& g, const uint8_t* at, uint32_t n)
         const gate_sector& c = g.allowed[i];
         if (c.address == address && c.bytes == bytes &&
             c.address_bytes == address_bytes && c.size_bytes == size_bytes) {
+            return static_cast<int32_t>(i);
+        }
+    }
+    return -1;
+}
+
+inline int32_t gate_erased(const flash_gate& g, const uint8_t* at, uint32_t n)
+{
+    if (g.p->memory.erase_alfid) {
+        return gate_named(g, at, n);
+    }
+    for (uint32_t i = 0; i < g.count; ++i) {
+        const gate_sector& c = g.allowed[i];
+        if (n == 0u + c.address_bytes + c.size_bytes &&
+            gate_read(at, c.address_bytes) == c.address &&
+            gate_read(at + c.address_bytes, c.size_bytes) == c.bytes) {
             return static_cast<int32_t>(i);
         }
     }
@@ -143,7 +161,7 @@ inline bool flash_gate_pass(flash_gate& g, const uint8_t* pdu, uint32_t len)
     }
     const flash& f = g.p->writes;
     if (gate_routine(g, pdu, len, f.erase)) {
-        const int32_t at = gate_named(g, pdu + 4, len - 4);
+        const int32_t at = gate_erased(g, pdu + 4, len - 4);
         return at >= 0 && !g.open &&
                gate_mark(g, gate_out::erase, static_cast<uint32_t>(at));
     }
@@ -361,15 +379,21 @@ inline void flash_begin_from(flash_run& r, const plan& p, uint32_t wire_max,
     r.p = &p;
     r.source = source;
     r.wire_max = wire_max < kFlashWireMost ? wire_max : kFlashWireMost;
+    bool placed = list.size() <= ECUIO_PLUGIN_MAX_SECTORS;
     for (const sector& c : list) {
         uint64_t flat = 0;
         if (r.chosen < ECUIO_PLUGIN_MAX_SECTORS &&
             flash_locate(p, c, &r.sectors[r.chosen], &flat)) {
             ++r.chosen;
+        } else {
+            placed = false;
         }
     }
     r.at = r.chosen == 0 ? flash_stage::check : flash_stage::erase;
     flash_gated(r, p);
+    if (!placed) {
+        flash_stop(r, flash_end::outside_plan);
+    }
 }
 
 inline uint32_t flash_block_bytes(const flash_run& r)
@@ -421,7 +445,9 @@ inline uint32_t flash_request(const flash_run& r, uint8_t* out)
     }
     const flash_sector& c = r.sectors[r.sector];
     const step& s = r.p->steps[c.step];
-    *at++ = static_cast<uint8_t>((s.size_bytes << 4) | s.address_bytes);
+    if (r.at == flash_stage::open || r.p->memory.erase_alfid) {
+        *at++ = static_cast<uint8_t>((s.size_bytes << 4) | s.address_bytes);
+    }
     at = put_be(at, c.address, s.address_bytes);
     at = put_be(at, c.bytes, s.size_bytes);
     return static_cast<uint32_t>(at - out);

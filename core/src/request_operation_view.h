@@ -38,6 +38,8 @@ inline uint32_t end_code(run_end e)
         return ECUIO_OPERATION_END_VOLTAGE_LOW;
     case run_end::voltage_high:
         return ECUIO_OPERATION_END_VOLTAGE_HIGH;
+    case run_end::outside_plan:
+        return ECUIO_OPERATION_END_OUTSIDE_PLAN;
     default:
         return ECUIO_OPERATION_END_FILE;
     }
@@ -64,6 +66,9 @@ inline const char* end_words(uint32_t end)
         return "the module's level stayed locked: nothing was read";
     case ECUIO_OPERATION_END_LINK_LOST:
         return "a request could not be sent: nothing was kept";
+    case ECUIO_OPERATION_END_OUTSIDE_PLAN:
+        return "core stopped a request outside the plan's memory map before "
+               "it went out: nothing was kept";
     default:
         return "the copy could not be written";
     }

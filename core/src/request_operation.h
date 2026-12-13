@@ -65,6 +65,16 @@ inline void quiet_begin(ecuio_session_t* s, session_run& o,
                           : 0;
 }
 
+inline void kernel_bound(session_run& o)
+{
+    run& r = o.r;
+    if (!hardware_listed(*o.p, false, r.ident_size, r.ident_value, nullptr, 0,
+                         o.identity_words, sizeof o.identity_words)) {
+        o.unlisted = true;
+        stop(r, run_end::identity_unmatched);
+    }
+}
+
 /* One pass of a run that is the worker's */
 inline void drive(ecuio_session_t* s, session_run& o, ecuio_request_engine* e,
                   int64_t now_us)
@@ -110,6 +120,11 @@ inline void drive(ecuio_session_t* s, session_run& o, ecuio_request_engine* e,
            !t.out && t.result.end == ecuio_talk_end::none) {
         if (o.resend) {
             resend(o, e, now_us);
+            continue;
+        }
+        if (binds_first(*o.p) && r.before && !o.identity_judged) {
+            o.identity_judged = true;
+            kernel_bound(o);
             continue;
         }
         run_request q;
@@ -194,6 +209,7 @@ inline void on_run_frame(session_run& o, const ecuio_engine_channel& ch,
         o.fed = true;
         o.busy_since_us = 0;
         o.slowest_us = (std::max)(o.slowest_us, ch.heard_us - ch.sent_us);
+        wire_answered(o.hg, bytes, len);
         if (k == uds_reply::left && !may_go_unread(o.r) &&
             o.r.at != run_stage::ready) {
             stop(o.r, run_end::session_lost, bytes[2]);
@@ -244,6 +260,18 @@ inline void on_frame(ecuio_session_t* s, const ecuio_request_engine* e,
     }
 }
 
+inline void refuse_unsent(ecuio_session_t* s, session_run& o, int64_t now_us)
+{
+    stop(o.r, run_end::complete);
+    if (ecuio_bound_channel* b = ecuio_bound_channel_of(s, o.channel)) {
+        drop_word(*b, o);
+    }
+    end_run(s, o, ECUIO_OPERATION_END_OUTSIDE_PLAN,
+            "a sector the run would write isn't its plan's, or its memory "
+            "map doesn't allow it: nothing was sent",
+            now_us);
+}
+
 /* before the conversations' step: none asks in the arming pass */
 inline void take_armed(ecuio_session_t* s, ecuio_request_engine* e,
                        int64_t now_us)
@@ -258,12 +286,19 @@ inline void take_armed(ecuio_session_t* s, ecuio_request_engine* e,
     if (o->recover) {
         flash_begin_from(o->f, *o->p, e->write_max, o->recover_sectors,
                          o->restore ? o->src.bytes.data() : nullptr);
-        e->chans[o->channel].part_written = false;
     } else {
         flash_begin(o->f, *o->p, e->write_max,
                     o->restore ? o->src.bytes.data() : nullptr);
     }
+    if (o->p->has_flash && o->f.result == flash_end::outside_plan) {
+        refuse_unsent(s, *o, now_us);
+        return;
+    }
+    if (o->recover) {
+        e->chans[o->channel].part_written = false;
+    }
     o->pause_until_us = 0;
+    o->hg = helper_gate{};
     o->journal_closed = false;
     check_begin(o->k, check_engine_of(e, o->channel), o->channel, false);
     o->k.stops_moving = o->write;

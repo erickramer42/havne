@@ -272,6 +272,30 @@ CASE_ROW(recovery_writes, a_recovery_writes_every_journal_sector_again,
         << "the hold is lifted";
 }
 
+CASE_ROW(recovery_writes,
+         a_journal_sector_its_plan_no_longer_holds_sends_nothing, no_fixture)
+{
+    ecuio_operation::journal_record j = silent_record();
+    j.mark.written = 1;
+    j.mark.erased = 2;
+    j.head.sectors[1].address = kCode + 2 * kSector;
+    Bench b;
+    ASSERT_NO_FATAL_FAILURE(reconnect(b, j, 1));
+    ASSERT_EQ(recovery_of(b).state, ECUIO_RECOVERY_NEEDED);
+    const size_t before = b.sent.size();
+    EXPECT_EQ(recover(b), ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_STREQ(ecuio_last_error_detail(),
+                 "the journal's sectors aren't this plan's");
+    for (int i = 0; i < 20; ++i) {
+        b.pass();
+    }
+    for (const uint8_t sid : {0x10, 0x11, 0x27, 0x31, 0x34, 0x36}) {
+        EXPECT_EQ(b.count(sid, before), 0u) << "service " << int{sid};
+    }
+    EXPECT_EQ(recovery_of(b).state, ECUIO_RECOVERY_NEEDED)
+        << "the module is still part-written";
+}
+
 CASE_ROW(recovery_writes, an_overwrite_safe_plan_skips_the_sectors_written,
          no_fixture)
 {
@@ -796,9 +820,9 @@ CASE_ROW(close_after,
          a_recovery_holds_the_bootloaders_hardware_id_to_the_journal, b)
 {
     Flash f = sim_flash();
+    bound(f);
     f.op_extra = R"(, "leave": "reset", "ident": [)"
-                 R"({"did": "D220", "role": "hardware", "boot": true, )"
-                 R"("values": ["4841564E4553494D2D48572D30303031"]}, )"
+                 R"({"did": "D220", "role": "hardware", "boot": true}, )"
                  R"({"did": "D221", "role": "software"}])";
     arm(b, silent());
     ASSERT_NO_FATAL_FAILURE(b.start(flash_made(f)));
@@ -852,9 +876,9 @@ CASE_ROW(close_after,
 CASE_ROW(close_after, a_boot_id_the_bootloader_leaves_unread_refuses_nothing, b)
 {
     Flash f = sim_flash();
+    bound(f);
     f.op_extra = R"(, "leave": "reset", "ident": [)"
-                 R"({"did": "D220", "role": "hardware", "boot": true, )"
-                 R"("values": ["4841564E4553494D2D48572D30303031"]}])";
+                 R"({"did": "D220", "role": "hardware", "boot": true}])";
     arm(b, silent());
     ASSERT_NO_FATAL_FAILURE(b.start(flash_made(f)));
     ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
@@ -876,9 +900,9 @@ CASE_ROW(close_after, an_unmatched_file_is_unchecked_though_the_module_matched,
          b)
 {
     Flash f = sim_flash();
+    bound(f);
     f.op_extra = R"(, "leave": "reset", "ident": [)"
-                 R"({"did": "D220", "role": "hardware", "boot": true, )"
-                 R"("values": ["4841564E4553494D2D48572D30303031"]}])";
+                 R"({"did": "D220", "role": "hardware", "boot": true}])";
     arm(b, silent());
     ASSERT_NO_FATAL_FAILURE(b.start(flash_made(f)));
     ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();

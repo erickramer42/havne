@@ -157,3 +157,18 @@ TEST(SessionOperationTest, AKernelReadKeepsToItsLinkItsQuietAndItsStarts)
     CASE_ROWS_RUN(kernel_read);
 }
 } // namespace
+
+CASE_ROW(kernel_read, a_module_its_map_doesnt_list_gets_no_helper, b)
+{
+    Kernel k = sim_kernel();
+    k.map.values = R"(["4841564E4553494D2D53572D30303032"])";
+    b.node.s.kernel.on = true;
+    ASSERT_NO_FATAL_FAILURE(b.start(kernel_made(k)));
+    ASSERT_EQ(start_kernel(b), ECUIO_OK) << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = b.until_ended();
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_IDENTITY_UNMATCHED) << v.words;
+    EXPECT_EQ(b.count(0x34), 0u) << "no download";
+    EXPECT_EQ(std::count(b.sent.begin(), b.sent.end(), Bytes{0x22, 0xD2, 0x21}),
+              1)
+        << "its identifier read before the burst";
+}

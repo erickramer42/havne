@@ -68,6 +68,10 @@ inline ecuio_talk_offer offer_talk_to(session_run& o, ecuio_request_engine* e,
                                       int64_t now_us)
 {
     t.pending_us = static_cast<int32_t>(o.pending_us);
+    helper_gate none;
+    if (!wire_ok(none, *o.p, t.pdu, t.len)) {
+        return ecuio_talk_offer::refused;
+    }
     const ecuio_talk_offer taken = ecuio_engine_offer_talk(e, m, t, now_us);
     if (taken != ecuio_talk_offer::taken) {
         return taken;

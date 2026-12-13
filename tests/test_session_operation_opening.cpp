@@ -88,9 +88,11 @@ CASE_ROW(programming_run, a_programming_run_takes_the_conversations_session, b)
     ASSERT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
     const size_t entry = first_of(b.sent, kEntry, armed);
     ASSERT_LT(entry, b.sent.size());
-    EXPECT_EQ(count_of(b.sent, Bytes{0x3E, 0x00}, armed, entry), 0u)
+    const size_t bound = first_of(b.sent, Bytes{0x22, 0xD2, 0x21}, armed) + 1;
+    ASSERT_LT(bound, entry) << "its map's identifier is read before the burst";
+    EXPECT_EQ(count_of(b.sent, Bytes{0x3E, 0x00}, bound, entry), 0u)
         << "no keep-alive of the conversation's through the settle";
-    EXPECT_EQ(count_of(b.sent, Bytes{0x10, 0x03}, armed, entry), 0u);
+    EXPECT_EQ(count_of(b.sent, Bytes{0x10, 0x03}, bound, entry), 0u);
     EXPECT_EQ(b.count(0x27, armed) - b.count(0x27, entry), 0u);
     EXPECT_EQ(b.count(0x27, entry), 2u) << "the seed and the key, in 02";
     ASSERT_FALSE(b.functional_at.empty());
