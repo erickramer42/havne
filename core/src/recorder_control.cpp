@@ -23,6 +23,7 @@ focus_named focus_now(const ecuio_session_t* session)
     focus_named f;
     f.ids = session->focus_ids;
     f.pick = (session->focus_flags & ECUIO_FOCUS_DEFAULT_PICK) != 0;
+    f.no_rows = (session->focus_flags & ECUIO_FOCUS_NO_ROWS) != 0;
     /* Only a session that asks has one: the others take it and change
      * nothing */
     f.min_sweep_ms = session->focus_requests ? session->focus_min_sweep_ms : 0;
@@ -41,7 +42,8 @@ void push_focus(ecuio_recorder_t* r, const focus_named& f)
     const std::vector<std::string> parts = focus_parts(r->defs, f.ids, &named);
     std::string lines;
     if (parts.empty()) {
-        lines = "none: every signal asked";
+        lines = f.no_rows ? "no rows: nothing of the set asked"
+                          : "none: every signal asked";
     }
     for (size_t k = 0; k < parts.size(); ++k) {
         if (k == 0) {

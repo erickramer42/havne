@@ -1,0 +1,2 @@
+### Fixed
+- An ELM327 dump keeps the data of a module slower than the adapter's longest wait (about 1 s): after NO DATA the adapter keeps listening for that read's answer to the end of its wait instead of asking again, so the run no longer ends with nothing kept.

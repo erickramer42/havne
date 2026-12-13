@@ -1,0 +1,5 @@
+### Added
+- `ECUIO_FOCUS_NO_ROWS`, a focus flag that asks no data row until the next focus call; Python's `set_focus([], no_rows=True)` sets it.
+
+### Changed
+- A dump, flash, restore or recover asks the module no data row (`22` reads of the profile's signals): `havne-cli` asks none before or after the run, and the app and Python ask none from the run's start on. Identification, the run's checks and the keep-alive go on; in the app, ticking a signal or placing a gauge asks rows again.

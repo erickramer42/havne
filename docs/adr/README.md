@@ -126,7 +126,7 @@ The simulated ECU as a product.
 
 ## [transports](transports.md)
 
-Transport selection by URI, connect failures, replay, fault injection and SocketCAN.
+Transport selection by URI, connect failures, replay, fault injection, SocketCAN and legacy OBD-II.
 
 - Transports selected by URI; failures surface at create (0007)
 - Connect failures say why (0018)
@@ -134,6 +134,7 @@ Transport selection by URI, connect failures, replay, fault injection and Socket
 - SocketCAN (0032)
 - SocketCAN requests (0040)
 - Fault injection on a replay (0041)
+- Legacy OBD-II through an ELM327 (0069)
 
 ## [writes](writes.md)
 

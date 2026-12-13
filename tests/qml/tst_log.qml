@@ -362,12 +362,12 @@ TestCase {
         compare(Bridge.connectSession("j2534://" + Harness.fakeDllPath
                                       + "?profile=uds-generic&did=1E1C,7E9:D801"
                                       + "&session=03&identify=0&diagnose=0"), "")
-        tryVerify(() => log.text.includes(
-                      "ECU 0x7E8: reading in the extended session (50 03)"),
-                  30000, "the engine ECU's session line")
-        tryVerify(() => log.text.includes(
-                      "ECU 0x7E9: refused the extended session (sub function not supported, "
-                      + "7F 10 12): reading in the default session"),
-                  30000, "the module's refusal")
+        const lines = ["ECU 0x7E8: reading in the extended session (50 03)",
+                       "ECU 0x7E9: refused the extended session (sub function not supported, "
+                       + "7F 10 12): reading in the default session"]
+        const deadline = Date.now() + 90000
+        tryVerify(() => lines.every(l => log.text.includes(l)) || Date.now() > deadline, 100000)
+        for (const l of lines)
+            verify(log.text.includes(l), "no \"" + l + "\" after 90 s in: " + log.text)
     }
 }

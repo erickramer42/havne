@@ -25,7 +25,7 @@ TEST_F(Elm327SessionTest, RefusalsNameTheirCause)
         {uri("?flags=0"), ECUIO_ERR_BAD_URI,
          "elm327:// takes no query key 'flags', only baud, serial, filter, "
          "txid, poll, probe, identify, diagnose, pack, scan, gap, profile, "
-         "did, session, keepalive_ms and packframes"},
+         "did, session, keepalive_ms, packframes and protocol"},
         {uri("?gap=1001"), ECUIO_ERR_BAD_URI,
          "?gap= needs a time in ms from 0 to 1000, not '1001'"},
         {uri("?packframes=0"), ECUIO_ERR_BAD_URI,

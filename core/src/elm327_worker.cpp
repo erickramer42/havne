@@ -216,7 +216,9 @@ setup_answer set_header(transport* t, uint32_t tx, char* failed_cmd)
         return a;
     }
     char cmds[2][24];
-    const size_t n = elm327_format_header(tx, t->ext29, cmds);
+    const size_t n = legacy(t)
+                         ? elm327_format_legacy_header(t->protocol, tx, cmds)
+                         : elm327_format_header(tx, t->ext29, cmds);
     for (size_t i = 0; i < n; ++i) {
         a = contract(t, cmds[i]);
         if (!a.ok) {
@@ -269,29 +271,34 @@ void take_frame(transport* t, const elm327_can_line& f, reply_seen& seen,
     if (isotp_take(t->isotp, f, 0, &m) != isotp_result::complete) {
         return;
     }
+    deliver(t, m.id, m.data, m.len,
+            (t->ext29 ? ECUIO_FRAME_FLAG_EXTENDED : 0u) |
+                ECUIO_FRAME_FLAG_REASSEMBLED,
+            seen, to_engine);
+}
+
+void deliver(transport* t, uint32_t id, const uint8_t* data, size_t len,
+             uint32_t flags, reply_seen& seen, bool to_engine)
+{
     for (uint32_t c = 0; c < t->chan_count; ++c) {
-        if (t->rx_ids[c] != m.id) {
+        if (t->rx_ids[c] != id) {
             continue;
         }
         ecuio_frame_t& frame = t->rx_frame;
         const int64_t at = now_us(t);
         frame.timestamp_us = static_cast<uint64_t>(at);
-        frame.arbitration_id = m.id;
-        /* A reply's payload or a monitored message's, either way core's
-         * ISO-TP put it together from the adapter's lines */
-        frame.flags = (t->ext29 ? ECUIO_FRAME_FLAG_EXTENDED : 0u) |
-                      ECUIO_FRAME_FLAG_REASSEMBLED;
+        frame.arbitration_id = id;
+        frame.flags = flags;
         if (t->overflow_pending) {
             frame.flags |= ECUIO_FRAME_FLAG_OVERFLOW;
             t->overflow_pending = false;
             ecuio_engine_overflowed(&t->engine);
         }
         frame.reserved = 0;
-        /* ISO-TP's longest message, 4095 bytes, fits the frame whole */
-        memcpy(frame.data, m.data, m.len);
-        frame.data_length = m.len;
-        if (m.len == 3 && m.data[0] == ECUIO_NEGATIVE_RESPONSE &&
-            m.data[2] == ECUIO_NRC_RESPONSE_PENDING) {
+        memcpy(frame.data, data, len);
+        frame.data_length = static_cast<uint16_t>(len);
+        if (len == 3 && data[0] == ECUIO_NEGATIVE_RESPONSE &&
+            data[2] == ECUIO_NRC_RESPONSE_PENDING) {
             seen.pending = true;
         }
         ecuio_session_dispatch_callbacks(t->session, &frame);
@@ -332,9 +339,10 @@ bool type_request(transport* t, uint32_t c, int32_t r, typed_request* out)
     const uint8_t* pdu =
         ecuio_engine_pdu_of(e.chans[c].talk, talk, q.bytes, q.len, &len);
     out->count = out->pack ? elm327_pack_count(q.reply_len, t->tx_ids[c])
-                 : talk    ? uint8_t{0}
-                           : elm327_response_count(q.bytes, q.len, t->tx_ids[c],
-                                                   t->one_frame, t->long_dids);
+                 : (talk || legacy(t))
+                     ? uint8_t{0}
+                     : elm327_response_count(q.bytes, q.len, t->tx_ids[c],
+                                             t->one_frame, t->long_dids);
     /* The one-shot settles in the reply */
     out->pid = q.bytes[1];
     out->did_ask = !out->pack && !talk && q.len == 3 && q.bytes[0] == 0x22;
@@ -343,16 +351,45 @@ bool type_request(transport* t, uint32_t c, int32_t r, typed_request* out)
                                  sizeof(out->cmd)) != 0;
 }
 
-/* A line of a request's reply, by its kind */
+void take_legacy_line(transport* t, const elm327_legacy_line& l,
+                      reply_seen& seen)
+{
+    if (!elm327_legacy_joins(l.data, l.len) || !elm327_join_take(t->join, l)) {
+        deliver(t, elm327_legacy_reply_id(l.source), l.data, l.len, 0u, seen,
+                true);
+    }
+}
+
+void flush_legacy(transport* t, reply_seen& seen)
+{
+    elm327_join_flush(t->join, [&](uint8_t source, const uint8_t* m, size_t n) {
+        deliver(t, elm327_legacy_reply_id(source), m, n,
+                ECUIO_FRAME_FLAG_REASSEMBLED, seen, true);
+    });
+}
+
+elm327_line classify_reply(transport* t, const elm327_reader& line,
+                           elm327_can_line* f, elm327_legacy_line* l)
+{
+    return legacy(t) ? elm327_classify_legacy(line.line, line.len,
+                                              line.overflow, t->protocol, l)
+                     : elm327_classify(line, t->ext29, f);
+}
+
 void take_reply_line(transport* t, const elm327_reader& line, reply_seen& seen)
 {
     elm327_can_line f;
-    switch (elm327_classify(line, t->ext29, &f)) {
+    elm327_legacy_line l;
+    switch (classify_reply(t, line, &f, &l)) {
     case elm327_line::frame:
         if (seen.first_us == 0) {
             seen.first_us = now_us(t);
         }
-        take_frame(t, f, seen, true);
+        if (legacy(t)) {
+            take_legacy_line(t, l, seen);
+        } else {
+            take_frame(t, f, seen, true);
+        }
         break;
     case elm327_line::no_bus:
         seen.no_bus = true;
@@ -530,10 +567,20 @@ elm327_io ask(transport* t, uint32_t c, int32_t r, reply_seen& seen)
     }
     const int64_t sent_us = now_us(t);
     ecuio_engine_sent(&e, c, r, true, sent_us);
+    if (legacy(t) && !elm327_legacy_reads(typed.cmd)) {
+        elm327_log_write(t->log,
+                         "%.2s is not a read: a legacy bus is read "
+                         "only, so it is never sent",
+                         typed.cmd);
+        return elm327_io::prompt;
+    }
     const elm327_io io =
         command(t, typed.cmd, true, [&](const elm327_reader& line) {
             take_reply_line(t, line, seen);
         });
+    if (legacy(t)) {
+        flush_legacy(t, seen);
+    }
     if (read) {
         learn_read_wait(t, sent_us, seen);
     }
@@ -646,6 +693,10 @@ void end_unheard_read(transport* t, uint32_t c, const reply_seen& seen)
 {
     ecuio_engine_channel& ch = t->engine.chans[c];
     const ecuio_talk_kind k = ch.talk.kind;
+    if (seen.no_data && memory_read(t, c, ch.outstanding)) {
+        t->read_owed |= 1u << c;
+        return;
+    }
     if (seen.no_data && !seen.matched && ch.outstanding == ECUIO_ENGINE_ONCE &&
         ch.talk.out &&
         (k == ecuio_talk_kind::read || k == ecuio_talk_kind::check)) {
@@ -656,6 +707,7 @@ void end_unheard_read(transport* t, uint32_t c, const reply_seen& seen)
 /* Request r of channel c asked, and its reply judged for the link */
 elm327_io ask_pass(transport* t, worker_state& w, uint32_t c, int32_t r)
 {
+    t->read_owed &= ~(1u << c);
     reply_seen seen;
     elm327_io io = ask(t, c, r, seen);
     if (io == elm327_io::prompt) {
@@ -674,21 +726,76 @@ elm327_io ask_pass(transport* t, worker_state& w, uint32_t c, int32_t r)
     return io;
 }
 
+int32_t owed_read(transport* t)
+{
+    for (uint32_t c = 0; c < t->engine.chan_count; ++c) {
+        if ((t->read_owed & (1u << c)) == 0) {
+            continue;
+        }
+        if (memory_read(t, c, t->engine.chans[c].outstanding)) {
+            return static_cast<int32_t>(c);
+        }
+        t->read_owed &= ~(1u << c);
+    }
+    return -1;
+}
+
+int64_t engine_due_us(transport* t, int64_t now, int64_t floor_us,
+                      int64_t held_left)
+{
+    const int64_t next_us =
+        (floor_us > 0) ? floor_us : ecuio_engine_next_event_us(&t->engine, now);
+    return (next_us == 0 && held_left != INT64_MAX) ? held_left : next_us;
+}
+
+// trap: an ELM327 hears only within a reply's wait, AT ST FF at most
+elm327_io listen_owed(transport* t, worker_state& w, uint32_t c, int64_t now,
+                      int64_t next_us)
+{
+    static constexpr uint8_t kListen[2] = {0x3E, 0x80};
+    const exchange_scope scope(t);
+    elm327_io io = drain(t, 0);
+    if (io != elm327_io::prompt) {
+        return io;
+    }
+    char failed[ELM327_CMD_MAX];
+    setup_answer a = set_header(t, t->tx_ids[c], failed);
+    const int64_t until =
+        (std::min)(t->engine.chans[c].deadline_us - now, next_us);
+    const int64_t left = (until + 3999) / 4000;
+    if (a.ok) {
+        a = set_wait(t, true,
+                     static_cast<uint8_t>(std::clamp<int64_t>(
+                         left, ELM327_ST_BASE, ELM327_ST_MOST)),
+                     failed);
+    }
+    if (!a.ok) {
+        return (a.io == elm327_io::prompt) ? elm327_io::reset : a.io;
+    }
+    char cmd[ELM327_CMD_MAX];
+    (void)elm327_format_request(kListen, sizeof kListen, 0, cmd, sizeof cmd);
+    reply_seen seen;
+    io = command(t, cmd, true, [&](const elm327_reader& line) {
+        take_reply_line(t, line, seen);
+    });
+    if (io == elm327_io::prompt && seen.reset) {
+        io = elm327_io::reset;
+    } else if (io == elm327_io::prompt) {
+        link_on_write(w.h, !(seen.no_bus || seen.refused));
+        link_on_read(w.h, false, seen.matched, false);
+    }
+    return io;
+}
+
 /* Nothing due: the wait to the next event, or with nothing left to ask
  * the idle read, then what came unasked */
 elm327_io idle_pass(transport* t, worker_state& w, int64_t now,
                     int64_t floor_us, int64_t held_left)
 {
     ecuio_request_engine& e = t->engine;
-    /* the turn's channel waits out its own floor */
-    int64_t next_us =
-        (floor_us > 0) ? floor_us : ecuio_engine_next_event_us(&e, now);
-    if (next_us == 0 && held_left != INT64_MAX) {
-        /* what's due is a held channel's: until its hold ends */
-        next_us = held_left;
-    }
-    next_us =
-        (std::min)(next_us, ecuio_conversations_next_us(t->session, &e, now));
+    const int64_t next_us =
+        (std::min)(engine_due_us(t, now, floor_us, held_left),
+                   ecuio_conversations_next_us(t->session, &e, now));
     const bool asking = next_us != INT64_MAX;
     uint32_t wait = ELM327_IDLE_READ_MS;
     if (asking) {
@@ -732,6 +839,11 @@ elm327_io adapter_pass(transport* t, worker_state& w, int64_t now)
     }
     if (r != ECUIO_ENGINE_NONE) {
         return ask_pass(t, w, c, r);
+    }
+    const int32_t owed = owed_read(t);
+    if (owed >= 0) {
+        return listen_owed(t, w, static_cast<uint32_t>(owed), now,
+                           engine_due_us(t, now, floor_us, held_left));
     }
     return idle_pass(t, w, now, floor_us, held_left);
 }

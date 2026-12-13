@@ -6,6 +6,7 @@
 #include "ecuio/internal.h"
 #include "fake_ecus.h"
 #include "fake_elm327_knobs.h"
+#include "fake_elm327_legacy.h"
 
 #include <chrono>
 #include <condition_variable>
@@ -43,6 +44,7 @@ public:
     int64_t read_us[kReadDepth] = {};
     uint32_t read_st_ms[kReadDepth] = {};
     uint32_t reads = 0;
+    uint32_t lates_heard = 0;
     uint32_t battery_reads = 0;
     uint32_t packs = 0;
     uint32_t resets = 0;
@@ -66,12 +68,15 @@ public:
         head_ = tail_ = 0;
         in_len_ = 0;
         commands = requests = packs = resets = bare_crs = stops = reads = 0;
-        service04 = exact04 = speed_before_04 = 0;
+        service04 = exact04 = speed_before_04 = lates_heard = 0;
+        for (late_reply& l : late_) {
+            l.len = 0;
+        }
         last_stop = 0;
         interrupts = 0;
         monitor_us = stop_us = first_stop_us = monitor_after_stop_us = 0;
         second_stop_us = 0;
-        held_ = late_reset_ = false;
+        held_ = late_reset_ = owe_late_ = false;
         busy_until_ = 0;
         k = knobs{};
     }
@@ -232,6 +237,60 @@ private:
     char in_[64] = {};
     size_t in_len_ = 0;
     uint8_t answer_[fake_ecu::kReplyMax] = {};
+    struct late_reply {
+        uint8_t bytes[fake_ecu::kReplyMax] = {};
+        size_t len = 0;
+        uint32_t rx = 0;
+        int64_t due = 0;
+    };
+    static constexpr size_t kLateDepth = 4;
+    late_reply late_[kLateDepth];
+    bool owe_late_ = false;
+
+    bool searched_ = false;
+    bool bus_init_ = false;
+
+    void legacy_text_line(const legacy_line& l, int64_t at)
+    {
+        char line[64];
+        size_t n = 0;
+        const size_t from = headers_ ? 0 : 3;
+        const size_t to = headers_ ? l.n : l.n - 1;
+        for (size_t i = from; i < to; ++i) {
+            n += static_cast<size_t>(
+                snprintf(line + n, sizeof(line) - n,
+                         spaces_ && i + 1 < to ? "%02X " : "%02X", l.b[i]));
+        }
+        line[n] = '\0';
+        text_line(line, at);
+    }
+
+    void legacy_request(const uint8_t* req, size_t len, int64_t at)
+    {
+        if (protocol_ != k.bus) {
+            reply(legacy_kline(protocol_) ? "BUS INIT: ...ERROR"
+                  : legacy_bus(protocol_) ? "NO DATA"
+                                          : "UNABLE TO CONNECT",
+                  at);
+            return;
+        }
+        if (legacy_kline(protocol_) && !bus_init_) {
+            text_line("BUS INIT: ...OK", at);
+            bus_init_ = true;
+        }
+        size_t n = 0;
+        if (k.no_data ||
+            !fake_ecu::answer_for(0x7E8, req, len, k.unsupported_nrc, answer_,
+                                  &n) ||
+            !legacy_reply(
+                protocol_, kLegacyEngine, answer_, n,
+                [&](const legacy_line& l) { legacy_text_line(l, at); })) {
+            reply("NO DATA", at);
+            return;
+        }
+        end_line(at);
+        prompt(at);
+    }
 
     bool echo_ = true;
     bool linefeeds_ = false;
@@ -278,6 +337,7 @@ private:
         cp_ = 0x18;
         cra_set_ = cfm_set_ = false;
         st_ms_ = 200;
+        searched_ = bus_init_ = false;
     }
 
     bool ext29() const { return protocol_ == '7' || protocol_ == '9'; }
@@ -485,8 +545,8 @@ private:
             text_line("00:FF F  01:FF F  02:FF F  03:32 F", now);
             reply(line, now);
         } else if (is("DPN")) {
-            char p[2] = {protocol_, '\0'};
-            reply(p, now);
+            char p[3] = {'A', protocol_, '\0'};
+            reply(searched_ ? p : p + 1, now);
         } else if (is("D")) {
             settings_defaults();
             reply("OK", now);
@@ -651,26 +711,98 @@ private:
         }
     }
 
-    bool memory_read(int64_t now, int64_t* at)
+    uint32_t read_delay_ms() const
+    {
+        return k.read_slow_reads == 0 || reads <= k.read_slow_reads
+                   ? k.read_delay_ms
+                   : 0;
+    }
+
+    void unanswered(int64_t now, int64_t heard)
+    {
+        if (heard == 0) {
+            reply("NO DATA", now + int64_t{st_ms_} * 1000);
+            return;
+        }
+        end_line(heard + int64_t{st_ms_} * 1000);
+        prompt(heard + int64_t{st_ms_} * 1000);
+    }
+
+    int64_t hear_late(int64_t now, bool quiet)
+    {
+        int64_t heard = 0;
+        for (;;) {
+            late_reply* next = nullptr;
+            for (late_reply& l : late_) {
+                if (l.len != 0 && l.due <= now) {
+                    l.len = 0;
+                }
+                if (l.len != 0 && (next == nullptr || l.due < next->due)) {
+                    next = &l;
+                }
+            }
+            const int64_t end =
+                (heard != 0 ? heard : now) + int64_t{st_ms_} * 1000;
+            if (!quiet || next == nullptr || next->due > end) {
+                return heard;
+            }
+            message(next->rx, next->bytes, next->len, next->due);
+            heard = next->due;
+            next->len = 0;
+            ++lates_heard;
+        }
+    }
+
+    void owe_late(uint32_t rx, size_t len, int64_t due)
+    {
+        for (late_reply& l : late_) {
+            if (l.len == 0) {
+                memcpy(l.bytes, answer_, len);
+                l.len = len;
+                l.rx = rx;
+                l.due = due;
+                return;
+            }
+        }
+    }
+
+    bool memory_read(int64_t now, int64_t heard, int64_t* at)
     {
         if (reads < kReadDepth) {
             read_us[reads] = now;
             read_st_ms[reads] = st_ms_;
         }
         ++reads;
+        const uint32_t delay_ms = read_delay_ms();
         const bool due = k.read_no_data > 0 && reads > k.read_no_data_at;
-        const bool late = k.read_delay_ms > st_ms_;
+        const bool late = delay_ms > st_ms_;
         if (due || late) {
             k.read_no_data -= due ? 1 : 0;
-            reply("NO DATA", *at + int64_t{st_ms_} * 1000);
+            unanswered(*at, heard);
             if (!due && k.read_answers_past_st) {
-                *at += int64_t{k.read_delay_ms} * 1000;
+                *at += int64_t{delay_ms} * 1000;
+                owe_late_ = true;
                 return true;
             }
             return false;
         }
-        *at += int64_t{k.read_delay_ms} * 1000;
+        *at += int64_t{delay_ms} * 1000;
         return true;
+    }
+
+    bool quiet_window(const uint8_t* req, size_t len) const
+    {
+        if (len == 2 && req[0] == 0x3E && req[1] == 0x80) {
+            return true;
+        }
+        const uint32_t next = reads + 1;
+        const uint32_t delay_ms =
+            k.read_slow_reads == 0 || next <= k.read_slow_reads
+                ? k.read_delay_ms
+                : 0;
+        return req[0] == 0x23 &&
+               (delay_ms > st_ms_ ||
+                (k.read_no_data > 0 && next > k.read_no_data_at));
     }
 
     void request(const char* cmd, size_t n, int64_t now)
@@ -679,6 +811,7 @@ private:
             request_us[requests] = now;
         }
         ++requests;
+        owe_late_ = false;
         const size_t digits = (n % 2 == 1) ? n - 1 : n;
         const int count_digit = (n % 2 == 1) ? hex(cmd[n - 1]) : 0;
         if (digits >= 6 && cmd[0] == '0' && cmd[1] == '1') {
@@ -716,11 +849,25 @@ private:
             reply("NO DATA", at + int64_t{st_ms_} * 1000);
             return;
         }
-        if (req[0] == 0x23 && !memory_read(now, &at)) {
+        const int64_t heard = hear_late(now, quiet_window(req, len));
+        if (len == 2 && req[0] == 0x3E && req[1] == 0x80) {
+            unanswered(now, heard);
+            return;
+        }
+        if (req[0] == 0x23 && !memory_read(now, heard, &at)) {
             return;
         }
         if (now < busy_until_) {
             reply("NO DATA", at);
+            return;
+        }
+        if (protocol_ == '0') {
+            text_line("SEARCHING...", at);
+            protocol_ = k.bus != 0 ? k.bus : '6';
+            searched_ = true;
+        }
+        if (k.bus != 0 || legacy_bus(protocol_)) {
+            legacy_request(req, len, at);
             return;
         }
         if (k.can_error) {
@@ -758,6 +905,12 @@ private:
         }
         if (!k.pending || !k.pending_counted) {
             lines_left_ = lines;
+        }
+        if (owe_late_) {
+            owe_late_ = false;
+            lines_left_ = kNoCount;
+            owe_late(rx, answer_len, at);
+            return;
         }
         message(rx, answer_, answer_len, at);
         lines_left_ = kNoCount;

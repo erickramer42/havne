@@ -771,6 +771,14 @@ ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& q,
     return ECUIO_OK;
 }
 
+ecuio_status_t no_rows_on(ecuio_session_t* s, ecuio_status_t st)
+{
+    if (st == ECUIO_OK) {
+        ecuio_focus_no_rows(s);
+    }
+    return st;
+}
+
 } // namespace
 
 void ecuio_operation_free(ecuio_operation::session_run* o) noexcept
@@ -800,7 +808,8 @@ ecuio_session_operation_start(ecuio_session_t* session,
         return ECUIO_ERR_SESSION_CLOSED;
     }
     try {
-        return start(session, *request, folder_utf8, nullptr);
+        return no_rows_on(session,
+                          start(session, *request, folder_utf8, nullptr));
     } catch (const std::bad_alloc&) {
         return ECUIO_ERR_OUT_OF_MEMORY;
     }
@@ -819,7 +828,8 @@ ecuio_status_t ecuio_session_operation_start_from(
         return ECUIO_ERR_SESSION_CLOSED;
     }
     try {
-        return start(session, *request, folder_utf8, copy_utf8);
+        return no_rows_on(session,
+                          start(session, *request, folder_utf8, copy_utf8));
     } catch (const std::bad_alloc&) {
         return ECUIO_ERR_OUT_OF_MEMORY;
     }
@@ -844,7 +854,8 @@ ecuio_status_t ecuio_session_operation_restore(
         return ECUIO_ERR_SESSION_CLOSED;
     }
     try {
-        return start(session, *request, folder_utf8, nullptr, image_utf8);
+        return no_rows_on(session, start(session, *request, folder_utf8,
+                                         nullptr, image_utf8));
     } catch (const std::bad_alloc&) {
         return ECUIO_ERR_OUT_OF_MEMORY;
     }

@@ -329,10 +329,10 @@ def script_tests(root):
     return found
 
 
-def scripts_regex(root, paths):
-    """The ctest -R regex of the self-tests of paths, or None when any path has none"""
+def scripts_regex(root, paths, lint_docs=False):
+    """The ctest -R regex of the self-tests of paths (and the docs lint when lint_docs), or None when any path has none"""
     tests = script_tests(root)
-    names = set()
+    names = {"DocsOnlyTest.Lint"} if lint_docs else set()
     for p in paths:
         if p.startswith(".github/workflows/") and p.endswith((".yml", ".yaml")):
             got = [n for s in WORKFLOW_SCRIPTS for n in tests.get(s, [])]
@@ -358,7 +358,7 @@ def plan(paths, root=None):
         return SCRIPTS, "only docs and markdown changed (" + plural(len(paths), "file") + "): runs the docs link and anchor lint", \
             DOCS_LINT, False
     try:
-        own = scripts_regex(root or ROOT, [p for p, k in zip(paths, kinds) if k != NONE])
+        own = scripts_regex(root or ROOT, [p for p, k in zip(paths, kinds) if k != NONE], NONE in kinds)
     except OSError:
         own = None
     if own:
@@ -754,6 +754,10 @@ def selftest():
     check("a script skips the others", any(re.search(regex, n) for n in
           ["VerifyScopeTest.SelfTest", "CoreTest.x", "BridgeTest.x", "QmlTest.home", "DocsOnlyTest.SelfTestMore"]), False)
     check("scripts and docs", own("docs/a.md", "scripts/verify_scope.py", "README.md")[:1], (SCRIPTS,))
+    regex = own("docs/a.md", "scripts/docs_only.py")[1]
+    check("docs beside a script run the docs lint and its self-test", (bool(re.search(regex, "DocsOnlyTest.Lint")),
+          bool(re.search(regex, "DocsOnlyTest.SelfTest"))), (True, True))
+    check("a script alone skips the docs lint", bool(re.search(own("scripts/docs_only.py")[1], "DocsOnlyTest.Lint")), False)
     check("two scripts run both self-tests", all(re.search(own("scripts/api_check.py", "scripts/abi_report.py")[1], n)
           for n in ["ApiCheckTest.SelfTest", "AbiReportTest.SelfTest"]), True)
     kind, regex, cross = own(".github/workflows/ci.yml", ".github/workflows/release.yaml")

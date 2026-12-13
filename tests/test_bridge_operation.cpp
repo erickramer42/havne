@@ -214,6 +214,12 @@ TEST(BridgeTest, AnOperationRunsOffTheGuiThreadToItsEnd)
                 << "an unticked flash names no raw image";
         }
         EXPECT_EQ(r.endOf(r.ask(kind)).toStdString(), row.end);
+        EXPECT_EQ(r.k.log
+                      .filter(QStringLiteral("a plan's run asks the module "
+                                             "no row"))
+                      .size(),
+                  1)
+            << r.k.log.join('\n').toStdString();
         EXPECT_NE(r.op()->startThreadForTesting(), nullptr);
         EXPECT_NE(r.op()->startThreadForTesting(), QThread::currentThreadId());
         EXPECT_FALSE(r.op()->running());

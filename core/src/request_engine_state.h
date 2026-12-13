@@ -45,8 +45,6 @@ constexpr int64_t ECUIO_ENGINE_PROBE_BUDGET_US = 1000000;
  * sets the cap */
 constexpr uint32_t ECUIO_ENGINE_INFLIGHT_DEFAULT = 4;
 
-/* A reply taken later than P2 after its request is late (ADR-0065
- * 's counters) */
 constexpr int64_t ECUIO_ENGINE_P2_US = 50000;
 static_assert(ECUIO_ENGINE_P2_US < ECUIO_ENGINE_WAIT_US,
               "a reply inside the wait can be late");
@@ -531,14 +529,15 @@ struct ecuio_request_engine {
      * as one Single Frame to aside_tx and clears aside_due */
     uint8_t aside[4] = {};
     uint8_t aside_len = 0;
+    uint8_t functional_sid = 0;
     uint32_t aside_tx = 0;
     bool aside_due = false;
     bool aside_failed = false;
-    uint8_t functional_sid = 0;
     /* The set derives more requests than a rotation holds: a row takes
      * its pool row when a focus first keeps it, and with no focus every
      * row is parked (ecuio_engine_pick_only) */
     bool pick_only = false;
+    bool no_rows = false;
     /* The floor between the starts of two writes on a channel */
     int64_t gap_us = ECUIO_ENGINE_GAP_US;
     /* The last row a held quiet channel asked, any channel's: the next
@@ -575,9 +574,9 @@ struct ecuio_request_engine {
      * stamp_breaks (how often that clock has taken the host's delta);
      * otherwise the intervals are on the host's clock, from now_us. */
     ecuio_timing_table* timing = nullptr;
-    bool stamp_set = false;
     int64_t stamp_us = 0;
     uint32_t stamp_breaks = 0;
+    bool stamp_set = false;
     /* The longest request the transport sends, a talk's bound: attach
      * sets ECUIO_ENGINE_PDU_MAX where a request goes out as ISO-TP */
     uint32_t pdu_max = ECUIO_ENGINE_PDU_SINGLE;

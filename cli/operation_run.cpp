@@ -519,6 +519,8 @@ int run_operation(const OperationArgs& a, const PlanRun& plan)
     write_session(out, session, info);
     write_plan(out, a.index);
     out.flush();
+    (void)ecuio_session_set_focus_with(session, nullptr, 0, 0,
+                                       ECUIO_FOCUS_NO_ROWS);
     install_handlers();
     const int code = plan(out, session, module_count(info));
     ecuio_session_destroy(session);
