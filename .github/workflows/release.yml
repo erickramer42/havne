@@ -212,7 +212,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ github.workspace }}\Qt
-          key: qt-windows-6.12.0-win64_msvc2022_64-aqt-076e1659
+          key: qt-windows-6.12.0-win64_msvc2022_64-qtconnectivity-aqt-076e1659
 
       - name: Install aqtinstall (pinned master commit)
         if: steps.qt-cache.outputs.cache-hit != 'true'
@@ -227,7 +227,7 @@ jobs:
         run: |
           $prefix = "${env:GITHUB_WORKSPACE}\Qt\6.12.0\msvc2022_64"
           New-Item -ItemType Directory -Force -Path $prefix | Out-Null
-          python -m aqt install-qt windows desktop 6.12.0 win64_msvc2022_64 --outputdir "${env:GITHUB_WORKSPACE}\Qt" --external 7z
+          python -m aqt install-qt windows desktop 6.12.0 win64_msvc2022_64 -m qtconnectivity --outputdir "${env:GITHUB_WORKSPACE}\Qt" --external 7z
 
       - name: Point the build at Qt
         run: |
@@ -461,7 +461,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/Qt
-          key: qt-${{ matrix.qt_host }}-6.12.0-${{ matrix.qt_arch }}-aqt-3.3
+          key: qt-${{ matrix.qt_host }}-6.12.0-${{ matrix.qt_arch }}-qtconnectivity-aqt-3.3
 
       - name: Install Qt 6.12.0 desktop (${{ matrix.qt_arch }})
         uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
@@ -475,6 +475,7 @@ jobs:
           host: ${{ matrix.qt_host }}
           target: 'desktop'
           arch: ${{ matrix.qt_arch }}
+          modules: 'qtconnectivity'
 
       # ci.yml linux-appimage's step of the same name
       - name: Point the build at the kit

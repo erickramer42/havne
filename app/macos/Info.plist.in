@@ -49,5 +49,10 @@
 	     network, which macOS 15 asks the user about once, showing this -->
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Havne connects to a WiFi OBD-II adapter on this network.</string>
+
+	<!-- A Bluetooth Classic adapter's list and RFCOMM link: macOS asks
+	     once, showing this -->
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Havne lists your paired Bluetooth OBD-II adapters and connects to the one you pick.</string>
 </dict>
 </plist>

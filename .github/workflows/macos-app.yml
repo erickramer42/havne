@@ -63,7 +63,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/Qt
-          key: qt-mac-6.12.0-clang_64-aqt-3.3
+          key: qt-mac-6.12.0-clang_64-qtconnectivity-aqt-3.3
 
       - name: Setup Qt 6.12.0
         uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
@@ -76,6 +76,7 @@ jobs:
           host: 'mac'
           target: 'desktop'
           arch: 'clang_64'
+          modules: 'qtconnectivity'
 
       - name: Point the build at the kit
         run: |
@@ -150,6 +151,8 @@ jobs:
             fail "CFBundleIdentifier is '$(key CFBundleIdentifier)'"
           [ -n "$(key NSLocalNetworkUsageDescription)" ] ||
             fail "no NSLocalNetworkUsageDescription in Info.plist"
+          [ -n "$(key NSBluetoothAlwaysUsageDescription)" ] ||
+            fail "no NSBluetoothAlwaysUsageDescription in Info.plist"
           [ -n "$(key LSMinimumSystemVersion)" ] || fail "no LSMinimumSystemVersion in Info.plist"
           VERSION=$(sed -n '/^project(Havne/,/)/s/^ *VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
           [ -n "$VERSION" ] || fail "no VERSION in project(Havne ...)"

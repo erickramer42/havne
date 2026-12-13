@@ -20,8 +20,6 @@
 
 #ifdef Q_OS_ANDROID
 #include "androidsession.h"
-#endif
-#ifdef APP_BLUETOOTH
 #include "btrelay.h"
 #endif
 #include "adapterrelay.h"
@@ -151,7 +149,7 @@ int main(int argc, char *argv[])
     // phone's build alone has a factory, so elsewhere it can't start
     AdapterRelay relay;
     AdapterRelay::instance = &relay;
-#ifdef APP_BLUETOOTH
+#ifdef Q_OS_ANDROID
     relay.setFactory([](const QString& address) {
         return std::unique_ptr<RelayAdapter>(new BtRelayAdapter(address));
     });
