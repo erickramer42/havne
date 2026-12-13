@@ -1,6 +1,5 @@
 #ifdef _WIN32
-#include "session_flash_support.h"
-#include "test_bridge_consent_support.h"
+#include "bridge_property_support.h"
 #endif
 
 #include <gtest/gtest.h>
@@ -25,14 +24,7 @@
 
 namespace {
 
-std::string flashPackage()
-{
-    flash_test::Flash f = session_flash::restoring_flash();
-    f.op_extra = R"(, "leave": "reset", )"
-                 R"("ident": [{"did": "D220", "role": "hardware", )"
-                 R"("values": ["4841564E4553494D2D48572D30303031"]}])";
-    return session_flash::flash_made(f).json();
-}
+using bridge_property::flashPackage;
 
 using Stamps = QHash<QString, QDateTime>;
 
