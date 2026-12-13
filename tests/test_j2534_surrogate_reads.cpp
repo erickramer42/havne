@@ -5,6 +5,8 @@
 #include <filesystem>
 #include <regex>
 
+#if ECUIO_HAVE_J2534
+
 #ifdef _WIN32
 
 namespace {
@@ -172,6 +174,8 @@ TEST(J2534SurrogateTest, EarlierSessionLogIsKept)
                   "the last session's log\n");
     }
 }
+
+#endif
 
 TEST(J2534SurrogateTest, SpecTimeoutReadDeliversPartialBatch)
 {

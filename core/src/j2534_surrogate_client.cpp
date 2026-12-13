@@ -1,8 +1,3 @@
-// File/layer: core/src/j2534_surrogate_client.cpp | C++17, Qt-free, Win32-guarded:
-//             the surrogate client: ecuio_j2534_sur_open
-// Testing: UNIT: CoreTest (test_core); HARNESS: every test_j2534_* binary;
-//          Cross-arch
-
 #include "ecuio/j2534_surrogate.h"
 #include "ecuio/core.h"
 #include "ecuio/j2534.h"
@@ -15,25 +10,37 @@
 #include <new>
 #include <cstdlib>
 
-#ifdef _WIN32
+#include "ecuio/internal.h"
 
+#if ECUIO_HAVE_J2534
+
+#ifdef _WIN32
 #include <windows.h>
 #include <bcrypt.h>
+#endif
 #include <cstdarg>
 #include <cstdio>
 #include <cwchar>
 
+#ifdef _WIN32
 #include "win_utf8.h"
+#endif
 #include "bounded_text.h"
 #include "error_detail.h"
 #include "j2534_sur_reply.h"
 #include "j2534_surrogate_client.h"
+#ifdef _WIN32
 #include "j2534_surrogate_log.h"
+#endif
 
+using ecuio_sur_client::child_exited;
+using ecuio_sur_client::child_kill;
 using ecuio_sur_client::fetch_vendor_text;
 using ecuio_sur_client::transact;
 
 namespace {
+
+#ifdef _WIN32
 
 /* One surrogate per DLL architecture (ADR-0025): x86, and x64, which also
  * hosts a PE for any other machine so Windows answers it as the app's own
@@ -58,20 +65,6 @@ const SurrogateExe& surrogate_for(uint32_t dll_arch)
 /* The child's startup, from resuming it to its pipe connecting: fixed,
  * so a test that shrinks the open's window can't fail on a slow start */
 constexpr DWORD kStartupTimeoutMs = 8000;
-constexpr DWORD kOpenTimeoutMs_default = 8000;
-
-/* The OP_OPEN reply's window: the vendor's DllMain and PassThruOpen */
-DWORD open_timeout_ms()
-{
-    char buf[32] = {};
-    const DWORD n =
-        GetEnvironmentVariableA("ECUIO_SUR_OPEN_MS", buf, sizeof(buf));
-    if (n > 0 && n < sizeof(buf)) {
-        const DWORD v = static_cast<DWORD>(strtoul(buf, nullptr, 10));
-        if (v >= 100) return v;
-    }
-    return kOpenTimeoutMs_default;
-}
 
 /* The surrogate exe: its variable (ECUIO_SURROGATE_EXE or
  * ECUIO_SURROGATE_X64_EXE) when set, else the one next to the running exe.
@@ -154,86 +147,112 @@ bool make_pipe_name(LONG seq, char* out, size_t cap)
     return at > 0;
 }
 
-/* Decode the child's exit code (surrogate.md "Child exit codes") so a spawn
- * failure names its stage in the session log. Returns the code, or
- * STILL_ACTIVE while the child runs (it then logs nothing). */
-DWORD log_child_exit(const ecuio_j2534_sur_handle_t* h)
+#endif /* _WIN32 */
+
+constexpr uint32_t kOpenTimeoutMs_default = 8000;
+
+#ifdef _WIN32
+constexpr const char* kLoadStage = "LoadLibraryEx of the vendor DLL failed";
+constexpr const char* kErrorWord = "Windows error";
+constexpr const char* kLogPlace = "%TEMP%";
+constexpr const char* kRebuild = "rebuild build-win32, then build";
+#else
+constexpr const char* kLoadStage = "dlopen of the vendor library failed";
+constexpr const char* kErrorWord = "error";
+constexpr const char* kLogPlace = "$TMPDIR or /tmp";
+constexpr const char* kRebuild = "rebuild the surrogate with the app";
+#endif
+
+uint32_t open_timeout_ms()
 {
-    DWORD code = STILL_ACTIVE;
-    if (h->process == nullptr || !GetExitCodeProcess(h->process, &code)) {
-        return STILL_ACTIVE;
+    char buf[32] = {};
+#ifdef _WIN32
+    const DWORD n =
+        GetEnvironmentVariableA("ECUIO_SUR_OPEN_MS", buf, sizeof(buf));
+#else
+    const char* env = getenv("ECUIO_SUR_OPEN_MS");
+    const size_t n = env != nullptr ? strlen(env) : 0;
+    if (n < sizeof(buf) && env != nullptr)
+        memcpy(buf, env, n + 1);
+#endif
+    if (n > 0 && n < sizeof(buf)) {
+        const uint32_t v = static_cast<uint32_t>(strtoul(buf, nullptr, 10));
+        if (v >= 100)
+            return v;
     }
-    if (code == STILL_ACTIVE) return code;
-    const char* stage =
-        (code == 1) ? "bad argument count"
-      : (code == 4) ? "LoadLibraryEx of the vendor DLL failed"
-      : (code == 5) ? "a mandatory export is missing (named in the child log)"
-      : (code == 7) ? "could not connect to the app's pipe"
-      :               "unknown";
-    SUR_LOG(h, "open: child exited with code %lu (%s)\n", code, stage);
-    return code;
+    return kOpenTimeoutMs_default;
 }
 
-/* A child that exited during startup: a DLL that won't load is the
- * DLL's fault (LOAD_FAILED); anything else is the surrogate's. */
-ecuio_status_t child_exit_failed(DWORD code)
+bool log_child_exit(ecuio_j2534_sur_handle_t* h, uint32_t* out_code)
+{
+    uint32_t code = 0;
+    if (!child_exited(h, 0, &code)) {
+        return false;
+    }
+    *out_code = code;
+    const char* stage =
+        (code == 1)   ? "bad argument count"
+        : (code == 4) ? kLoadStage
+        : (code == 5) ? "a mandatory export is missing (named in the child log)"
+        : (code == 7) ? "could not connect to the app's pipe"
+                      : "unknown";
+    SUR_LOG(h, "open: child exited with code %lu (%s)\n",
+            static_cast<unsigned long>(code), stage);
+    return true;
+}
+
+ecuio_status_t child_exit_failed(uint32_t code)
 {
     switch (code) {
     case 4:
-        ecuio_detail_set("the surrogate couldn't load the DLL (the Windows "
-                         "error is in its session log, in %%TEMP%%)");
+        ecuio_detail_set("the surrogate couldn't load the DLL (the %s "
+                         "is in its session log, in %s)",
+                         kErrorWord, kLogPlace);
         return ECUIO_ERR_LOAD_FAILED;
     case 5:
         ecuio_detail_set("the DLL lacks a mandatory J2534 export (the "
-                         "surrogate's session log, in %%TEMP%%, names it)");
+                         "surrogate's session log, in %s, names it)",
+                         kLogPlace);
         return ECUIO_ERR_LOAD_FAILED;
     case 7:
         ecuio_detail_set("the surrogate couldn't connect to the app's pipe");
         return ECUIO_ERR_SURROGATE_FAILED;
     default:
         ecuio_detail_set("the surrogate exited during startup with code %lu",
-                         code);
+                         static_cast<unsigned long>(code));
         return ECUIO_ERR_SURROGATE_FAILED;
     }
 }
 
-/* A surrogate that couldn't be started; the session log has the same
- * stage and error. */
-ecuio_status_t spawn_failed(const char* stage, DWORD err)
+} // namespace
+
+namespace ecuio_sur_client {
+
+ecuio_status_t spawn_failed(const char* stage, unsigned long err)
 {
     if (err != 0) {
-        ecuio_detail_set("couldn't start the surrogate: %s (Windows error %lu)",
-                         stage, err);
+        ecuio_detail_set("couldn't start the surrogate: %s (%s %lu)", stage,
+                         kErrorWord, err);
     } else {
         ecuio_detail_set("couldn't start the surrogate: %s", stage);
     }
     return ECUIO_ERR_SURROGATE_FAILED;
 }
 
-} // namespace
+#ifdef _WIN32
 
-extern "C" {
-
-ecuio_status_t ecuio_j2534_sur_open(const char* dll_path, uint32_t dll_arch,
-                                    ecuio_j2534_sur_handle_t** out_handle)
+ecuio_status_t spawn(ecuio_j2534_sur_handle_t* h, const char* dll_path,
+                     uint32_t dll_arch)
 {
-    if (dll_path == nullptr || out_handle == nullptr || dll_path[0] == '\0') {
-        return ECUIO_ERR_NULL_ARGUMENT;
-    }
-    *out_handle = nullptr;
-
-    /* The DLL path reaches the child as UTF-16 on its command line. */
     wchar_t wdll[ECUIO_J2534_DLL_PATH_LEN];
     if (!ecuio_utf8_to_wide(dll_path, wdll, _countof(wdll))) {
         ecuio_detail_set("the DLL path isn't valid UTF-8, or is too long");
+        ecuio_j2534_sur_close(h);
         return ECUIO_ERR_LOAD_FAILED;
     }
 
     static volatile LONG counter = 0;
     const LONG seq = InterlockedIncrement(&counter);
-
-    ecuio_j2534_sur_handle_t* h = new (std::nothrow) ecuio_j2534_sur_handle_t();
-    if (h == nullptr) return ECUIO_ERR_OUT_OF_MEMORY;
 
     /* The log opens first, so every startup failure lands in it. Inheritable
      * only until the spawn: the child gets it as stdout/stderr, and the
@@ -395,7 +414,8 @@ ecuio_status_t ecuio_j2534_sur_open(const char* dll_path, uint32_t dll_arch,
     BOOL conn = ConnectNamedPipe(h->pipe, &ov);
     DWORD cerr = GetLastError();
     bool connected = false;
-    DWORD exit_code = STILL_ACTIVE;
+    bool exited = false;
+    uint32_t exit_code = 0;
     bool handshake_timed_out = false;
     if (conn || cerr == ERROR_PIPE_CONNECTED) {
         connected = true;
@@ -406,7 +426,7 @@ ecuio_status_t ecuio_j2534_sur_open(const char* dll_path, uint32_t dll_arch,
             DWORD xfer = 0;
             connected = GetOverlappedResult(h->pipe, &ov, &xfer, FALSE);
         } else if (wr == WAIT_OBJECT_0 + 1) {
-            exit_code = log_child_exit(h);
+            exited = log_child_exit(h, &exit_code);
         } else {
             handshake_timed_out = true;
             SUR_LOG(h,
@@ -428,7 +448,7 @@ ecuio_status_t ecuio_j2534_sur_open(const char* dll_path, uint32_t dll_arch,
     if (!connected) {
         SUR_LOG(h, "open: handshake failed, child never connected\n");
         ecuio_j2534_sur_close(h);
-        if (exit_code != STILL_ACTIVE) {
+        if (exited) {
             return child_exit_failed(exit_code);
         }
         if (handshake_timed_out) {
@@ -440,49 +460,102 @@ ecuio_status_t ecuio_j2534_sur_open(const char* dll_path, uint32_t dll_arch,
     }
 
     h->pipe_connected = true;
+    return ECUIO_OK;
+}
 
-    /* OP_OPEN covers LoadLibraryEx (the vendor's DllMain), export resolution
-     * and PassThruOpen: the child connects the pipe before loading. A load or
-     * export failure exits the child (codes 4/5); a refusal is a non-success
-     * status; no reply from a live child is a vendor blocked, typically on
-     * absent hardware. It carries this build's fingerprint of the shared
-     * headers; the child refuses one not its own. */
+bool has_child(const ecuio_j2534_sur_handle_t* h)
+{
+    return h->process != nullptr;
+}
+
+bool child_exited(ecuio_j2534_sur_handle_t* h, uint32_t wait_ms,
+                  uint32_t* out_code)
+{
+    DWORD code = STILL_ACTIVE;
+    if (h->process == nullptr ||
+        WaitForSingleObject(h->process, wait_ms) != WAIT_OBJECT_0 ||
+        !GetExitCodeProcess(h->process, &code) || code == STILL_ACTIVE) {
+        return false;
+    }
+    *out_code = code;
+    return true;
+}
+
+void child_kill(ecuio_j2534_sur_handle_t* h)
+{
+    if (h->process != nullptr) {
+        TerminateProcess(h->process, 1);
+    }
+}
+
+void release(ecuio_j2534_sur_handle_t* h)
+{
+    if (h->pipe != INVALID_HANDLE_VALUE)
+        CloseHandle(h->pipe);
+    if (h->io_event != nullptr)
+        CloseHandle(h->io_event);
+    if (h->process != nullptr)
+        CloseHandle(h->process);
+    if (h->job != nullptr)
+        CloseHandle(h->job);
+    if (h->log != INVALID_HANDLE_VALUE)
+        CloseHandle(h->log);
+}
+
+#endif
+
+}
+
+extern "C" {
+
+ecuio_status_t ecuio_j2534_sur_open(const char* dll_path, uint32_t dll_arch,
+                                    ecuio_j2534_sur_handle_t** out_handle)
+{
+    if (dll_path == nullptr || out_handle == nullptr || dll_path[0] == '\0') {
+        return ECUIO_ERR_NULL_ARGUMENT;
+    }
+    *out_handle = nullptr;
+
+    ecuio_j2534_sur_handle_t* h = new (std::nothrow) ecuio_j2534_sur_handle_t();
+    if (h == nullptr)
+        return ECUIO_ERR_OUT_OF_MEMORY;
+    const ecuio_status_t spawned =
+        ecuio_sur_client::spawn(h, dll_path, dll_arch);
+    if (spawned != ECUIO_OK) {
+        return spawned;
+    }
+
     ecuio_sur_request_t req = {};
     req.request_id = h->next_request_id++;
     req.opcode = ECUIO_SUR_OP_OPEN;
     req.u.open.fingerprint = ECUIO_SUR_FINGERPRINT;
     ecuio_sur_response_t resp = {};
-    const DWORD open_ms = open_timeout_ms();
+    const uint32_t open_ms = open_timeout_ms();
     if (!transact(h, req, &resp, open_ms)) {
-        /* Classify by why the transaction failed, not by liveness: a timeout
-         * with the child alive is a wedged vendor, but a broken pipe is the
-         * child exiting with code 4 or 5 (the pipe closes before the process
-         * handle signals), so wait for the exit and let log_child_exit name
-         * the stage. */
         const bool timed_out = (h->pending_response_id == req.request_id);
         bool vendor_blocked = false;
-        if (timed_out && WaitForSingleObject(h->process, 0) != WAIT_OBJECT_0) {
+        uint32_t code = 0;
+        if (timed_out && !child_exited(h, 0, &code)) {
             SUR_LOG(h,
                     "open: no reply to OP_OPEN after %lu ms, child alive "
                     "(vendor blocked in DllMain or PassThruOpen)\n",
-                    open_ms);
+                    static_cast<unsigned long>(open_ms));
             vendor_blocked = true;
         } else {
-            WaitForSingleObject(h->process, 1000);
+            (void)child_exited(h, 1000, &code);
         }
-        const DWORD code = log_child_exit(h);
-        /* Wait out the kill so close skips the OP_SHUTDOWN it could never
-         * get answered. */
-        TerminateProcess(h->process, 1);
-        WaitForSingleObject(h->process, 1000);
+        const bool exited = log_child_exit(h, &code);
+        child_kill(h);
+        uint32_t killed = 0;
+        (void)child_exited(h, 1000, &killed);
         ecuio_j2534_sur_close(h);
         if (vendor_blocked) {
             ecuio_detail_set("PassThruOpen didn't return within %lu ms; the "
                              "driver may be waiting for its adapter",
-                             open_ms);
+                             static_cast<unsigned long>(open_ms));
             return ECUIO_ERR_VENDOR_REFUSED;
         }
-        if (code != STILL_ACTIVE) {
+        if (exited) {
             return child_exit_failed(code);
         }
         ecuio_detail_set("the surrogate stopped answering during PassThruOpen");
@@ -491,13 +564,15 @@ ecuio_status_t ecuio_j2534_sur_open(const char* dll_path, uint32_t dll_arch,
     /* Checked before the status: a child older than the check echoes nothing
      * and opens the device anyway; the close shuts that down. */
     if (resp.aux != ECUIO_SUR_FINGERPRINT) {
-        SUR_LOG(h, "open: the surrogate was built from other shared headers "
-                "(surrogate %08x, client %08x): rebuild build-win32, then build\n",
+        SUR_LOG(h,
+                "open: the surrogate was built from other shared headers "
+                "(surrogate %08x, client %08x): %s\n",
                 static_cast<unsigned>(resp.aux),
-                static_cast<unsigned>(ECUIO_SUR_FINGERPRINT));
+                static_cast<unsigned>(ECUIO_SUR_FINGERPRINT), kRebuild);
         ecuio_j2534_sur_close(h);
         ecuio_detail_set("the surrogate was built from other shared headers: "
-                         "rebuild build-win32, then build");
+                         "%s",
+                         kRebuild);
         return ECUIO_ERR_SURROGATE_FAILED;
     }
     if (resp.status != static_cast<int32_t>(ECUIO_PT_STATUS_NOERROR)) {
@@ -525,4 +600,4 @@ ecuio_status_t ecuio_j2534_sur_open(const char*, uint32_t,
 
 } // extern "C"
 
-#endif /* _WIN32 */
+#endif

@@ -8,7 +8,7 @@
 #include "ecuio/j2534_ptypes.h"
 #include "ecuio/profile.h"
 
-#ifdef _WIN32
+#if ECUIO_HAVE_J2534
 #include <algorithm>
 #include <atomic>
 #include <chrono>

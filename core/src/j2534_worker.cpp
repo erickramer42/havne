@@ -1,4 +1,3 @@
-// File/layer: core/src/j2534_worker.cpp | C++17, Qt-free, Windows only
 // Testing: HARNESS: test_j2534_stream, test_j2534_health; Cross-arch
 //          Reply timing on the adapter's clock (ADR-0042):
 //          J2534HealthTest.VxTimingReportsEachRequestOnTheAdaptersClock.
@@ -20,7 +19,9 @@
 // link-health feed and the close's 10 01. j2534_transport.cpp starts it
 // (attach, start, detach); j2534_transport.h is what they share.
 
-#ifdef _WIN32
+#include "ecuio/internal.h"
+
+#if ECUIO_HAVE_J2534
 
 #include "j2534_transport.h"
 #include "ecuio/core.h"
@@ -712,4 +713,4 @@ void ecuio_j2534::j2534_worker(ecuio_j2534_transport* t)
     end_worker(t, w);
 }
 
-#endif /* _WIN32 */
+#endif

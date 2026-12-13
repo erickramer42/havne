@@ -1,8 +1,3 @@
-// File/layer: core/src/j2534_surrogate_io.cpp | C++17, Qt-free, Win32-guarded:
-//             the pipe I/O, transact, the client log lines
-// Testing: UNIT: CoreTest (test_core); HARNESS: every test_j2534_* binary;
-//          Cross-arch
-
 #include "ecuio/j2534_surrogate.h"
 #include "ecuio/core.h"
 #include "ecuio/j2534.h"
@@ -15,21 +10,28 @@
 #include <new>
 #include <cstdlib>
 
-#ifdef _WIN32
+#include "ecuio/internal.h"
 
+#if ECUIO_HAVE_J2534
+
+#ifdef _WIN32
 #include <windows.h>
-#include <bcrypt.h>
+#endif
+#include <chrono>
 #include <cstdarg>
 #include <cstdio>
 #include <cwchar>
 
-#include "win_utf8.h"
 #include "error_detail.h"
 #include "j2534_sur_reply.h"
 #include "j2534_surrogate_client.h"
 #include "j2534_surrogate_log.h"
 
+using ecuio_sur_client::pipe_rd;
+
 namespace {
+
+#ifdef _WIN32
 
 bool ov_write(HANDLE pipe, HANDLE event, const void* buf, DWORD len,
               DWORD timeout_ms)
@@ -101,56 +103,66 @@ read_result ov_read(HANDLE pipe, HANDLE event, void* buf, DWORD len,
     return res;
 }
 
+#endif
+
 /* Read exactly len bytes within timeout_ms (a byte-mode pipe may deliver a
  * reply in pieces). RD_TIMEOUT: nothing arrived, the reply may still come
  * whole later; RD_SHORT_READ: cut off part way, the pipe is out of step. */
-read_result read_exact(ecuio_j2534_sur_handle_t* h, void* buf, DWORD len,
-                       DWORD timeout_ms, DWORD* out_got, DWORD* out_err)
+pipe_rd read_exact(ecuio_j2534_sur_handle_t* h, void* buf, uint32_t len,
+                   uint32_t timeout_ms, uint32_t* out_got,
+                   unsigned long* out_err)
 {
-    const ULONGLONG deadline = GetTickCount64() + timeout_ms;
-    DWORD total = 0;
+    using clock = std::chrono::steady_clock;
+    const clock::time_point deadline =
+        clock::now() + std::chrono::milliseconds(timeout_ms);
+    uint32_t total = 0;
     *out_got = 0;
     for (;;) {
-        const ULONGLONG now = GetTickCount64();
-        const DWORD left = (now < deadline)
-                           ? static_cast<DWORD>(deadline - now) : 0;
-        DWORD got = 0;
-        const read_result rr = ov_read(h->pipe, h->io_event,
-                                       static_cast<char*>(buf) + total,
-                                       len - total, left, &got, out_err);
+        const clock::time_point now = clock::now();
+        const uint32_t left =
+            (now < deadline)
+                ? static_cast<uint32_t>(
+                      std::chrono::duration_cast<std::chrono::milliseconds>(
+                          deadline - now)
+                          .count())
+                : 0;
+        uint32_t got = 0;
+        const pipe_rd rr =
+            ecuio_sur_client::pipe_read(h, static_cast<char*>(buf) + total,
+                                        len - total, left, &got, out_err);
         total += got;
         *out_got = total;
-        if (rr == RD_OK || rr == RD_OS_ERROR) {
+        if (rr == pipe_rd::ok || rr == pipe_rd::os_error) {
             return rr;
         }
-        if (total == 0 && rr == RD_TIMEOUT) {
-            return RD_TIMEOUT;
+        if (total == 0 && rr == pipe_rd::timeout) {
+            return pipe_rd::timeout;
         }
         if (got == 0 || left == 0) {
-            return RD_SHORT_READ;
+            return pipe_rd::short_read;
         }
     }
 }
 
 /* read_exact as j2534_sur_reply.h's read: got, want and err keep the
  * last read's for the log */
-struct pipe_read {
+struct reply_reader {
     ecuio_j2534_sur_handle_t* h;
-    DWORD timeout_ms;
-    DWORD got = 0;
-    DWORD want = 0;
-    DWORD err = 0;
+    uint32_t timeout_ms;
+    uint32_t got = 0;
+    uint32_t want = 0;
+    unsigned long err = 0;
     sur_piece operator()(void* buf, size_t len)
     {
-        want = static_cast<DWORD>(len);
+        want = static_cast<uint32_t>(len);
         switch (read_exact(h, buf, want, timeout_ms, &got, &err)) {
-        case RD_OK:
+        case pipe_rd::ok:
             return sur_piece::whole;
-        case RD_TIMEOUT:
+        case pipe_rd::timeout:
             return sur_piece::timeout;
-        case RD_SHORT_READ:
+        case pipe_rd::short_read:
             return sur_piece::cut;
-        case RD_OS_ERROR:
+        case pipe_rd::os_error:
             break;
         }
         return sur_piece::failed;
@@ -163,11 +175,11 @@ struct pipe_read {
  *
  * An OP_READ's late frames are dropped with it (rare: the child answered
  * over 500 ms past its own timeout); the drop is logged. */
-bool drain_pending(ecuio_j2534_sur_handle_t* h, DWORD timeout_ms)
+bool drain_pending(ecuio_j2534_sur_handle_t* h, uint32_t timeout_ms)
 {
     ecuio_sur_response_t stale = {};
     ecuio_pt_rx_t scratch;
-    pipe_read read{h, timeout_ms};
+    reply_reader read{h, timeout_ms};
     switch (sur_drop_reply(read, h->pending_response_id, &stale, &scratch)) {
     case sur_reply::whole:
         if (stale.num_frames > 0) {
@@ -203,7 +215,7 @@ bool drain_pending(ecuio_j2534_sur_handle_t* h, DWORD timeout_ms)
 void log_refused_reply(const ecuio_j2534_sur_handle_t* h,
                        const ecuio_sur_request_t& req,
                        const ecuio_sur_response_t& resp, sur_reply r,
-                       const pipe_read& read)
+                       const reply_reader& read)
 {
     switch (r) {
     case sur_reply::whole:
@@ -218,7 +230,7 @@ void log_refused_reply(const ecuio_j2534_sur_handle_t* h,
                 r == sur_reply::cut       ? "SHORT-READ"
                 : r == sur_reply::timeout ? "TIMEOUT"
                                           : "OS-ERROR",
-                read.got, sizeof(resp), read.err);
+                static_cast<unsigned long>(read.got), sizeof(resp), read.err);
         break;
     case sur_reply::frames_unasked:
         SUR_LOG(h,
@@ -230,7 +242,8 @@ void log_refused_reply(const ecuio_j2534_sur_handle_t* h,
         SUR_LOG(h,
                 "transact: the reply's frames didn't arrive whole "
                 "(req_id=%u got=%lu/%lu err=%lu); child unresponsive\n",
-                req.request_id, read.got, read.want, read.err);
+                req.request_id, static_cast<unsigned long>(read.got),
+                static_cast<unsigned long>(read.want), read.err);
         break;
     case sur_reply::wrong_id:
         /* This request's reply is still in the pipe, so every later read
@@ -247,20 +260,73 @@ void log_refused_reply(const ecuio_j2534_sur_handle_t* h,
 
 namespace ecuio_sur_client {
 
-/* One WriteFile per line; never stderr, whose handle a host's dup2 can free for a pipe to reuse */
-void sur_log(const ecuio_j2534_sur_handle_t* h, const char* fmt, ...)
+#ifdef _WIN32
+
+bool pipe_write(ecuio_j2534_sur_handle_t* h, const void* buf, uint32_t len,
+                uint32_t timeout_ms)
 {
-    if (h == nullptr || h->log == INVALID_HANDLE_VALUE) {
+    return ov_write(h->pipe, h->io_event, buf, len, timeout_ms);
+}
+
+pipe_rd pipe_read(ecuio_j2534_sur_handle_t* h, void* buf, uint32_t len,
+                  uint32_t timeout_ms, uint32_t* out_got,
+                  unsigned long* out_err)
+{
+    DWORD got = 0;
+    DWORD err = 0;
+    const read_result r =
+        ov_read(h->pipe, h->io_event, buf, len, timeout_ms, &got, &err);
+    *out_got = got;
+    *out_err = err;
+    switch (r) {
+    case RD_OK:
+        return pipe_rd::ok;
+    case RD_SHORT_READ:
+        return pipe_rd::short_read;
+    case RD_TIMEOUT:
+        return pipe_rd::timeout;
+    case RD_OS_ERROR:
+        break;
+    }
+    return pipe_rd::os_error;
+}
+
+unsigned long last_error()
+{
+    return GetLastError();
+}
+
+void log_write(const ecuio_j2534_sur_handle_t* h, const char* line, size_t len)
+{
+    if (h->log == INVALID_HANDLE_VALUE) {
         return;
     }
+    DWORD written = 0;
+    (void)WriteFile(h->log, line, static_cast<DWORD>(len), &written, nullptr);
+}
+
+void local_stamp(char* out, size_t cap)
+{
     SYSTEMTIME t;
     GetLocalTime(&t);
+    (void)snprintf(
+        out, cap, "%02u:%02u:%02u.%03u", static_cast<unsigned>(t.wHour),
+        static_cast<unsigned>(t.wMinute), static_cast<unsigned>(t.wSecond),
+        static_cast<unsigned>(t.wMilliseconds));
+}
+
+#endif
+
+// trap: one write per line and never stderr, whose handle a host's dup2 can free for a pipe to reuse
+void sur_log(const ecuio_j2534_sur_handle_t* h, const char* fmt, ...)
+{
+    if (h == nullptr) {
+        return;
+    }
+    char stamp[16];
+    local_stamp(stamp, sizeof(stamp));
     char line[512];
-    const int n = snprintf(line, sizeof(line) - 2, "[sur %02u:%02u:%02u.%03u] ",
-                           static_cast<unsigned>(t.wHour),
-                           static_cast<unsigned>(t.wMinute),
-                           static_cast<unsigned>(t.wSecond),
-                           static_cast<unsigned>(t.wMilliseconds));
+    const int n = snprintf(line, sizeof(line) - 2, "[sur %s] ", stamp);
     if (n < 0) return;
     va_list ap;
     va_start(ap, fmt);
@@ -269,10 +335,11 @@ void sur_log(const ecuio_j2534_sur_handle_t* h, const char* fmt, ...)
     va_end(ap);
     size_t len = strlen(line);
     while (len > 0 && (line[len - 1] == '\n' || line[len - 1] == '\r')) --len;
+#ifdef _WIN32
     line[len++] = '\r';
+#endif
     line[len++] = '\n';
-    DWORD written = 0;
-    (void)WriteFile(h->log, line, static_cast<DWORD>(len), &written, nullptr);
+    log_write(h, line, len);
 }
 
 /* One request and its reply. frames receives a READ's messages (room for
@@ -281,7 +348,7 @@ void sur_log(const ecuio_j2534_sur_handle_t* h, const char* fmt, ...)
  * (sur_reply_out_of_step) turns the handle unresponsive; one that timed
  * out is drained by the next transaction. */
 bool transact(ecuio_j2534_sur_handle_t* h, const ecuio_sur_request_t& req,
-              ecuio_sur_response_t* out_resp, DWORD timeout_ms,
+              ecuio_sur_response_t* out_resp, uint32_t timeout_ms,
               ecuio_pt_rx_t* frames, const uint8_t* tail, uint32_t tail_len)
 {
     if (h->unresponsive) {
@@ -293,16 +360,15 @@ bool transact(ecuio_j2534_sur_handle_t* h, const ecuio_sur_request_t& req,
         }
         h->pending_response_id = 0;
     }
-    if (!ov_write(h->pipe, h->io_event, &req, sizeof(req), timeout_ms) ||
-        (tail_len > 0 &&
-         !ov_write(h->pipe, h->io_event, tail, tail_len, timeout_ms))) {
+    if (!pipe_write(h, &req, sizeof(req), timeout_ms) ||
+        (tail_len > 0 && !pipe_write(h, tail, tail_len, timeout_ms))) {
         SUR_LOG(h, "transact: ov_write failed (req_id=%u op=%u err=%lu)\n",
-                req.request_id, req.opcode, GetLastError());
+                req.request_id, req.opcode, last_error());
         /* A canceled write can leave part of the request in the pipe */
         h->unresponsive = true;
         return false;
     }
-    pipe_read read{h, timeout_ms};
+    reply_reader read{h, timeout_ms};
     const sur_reply r = sur_take_reply(read, req.request_id, out_resp, frames);
     if (r == sur_reply::timeout) {
         h->pending_response_id = req.request_id;
@@ -334,4 +400,4 @@ void fetch_vendor_text(ecuio_j2534_sur_handle_t* h, char* out)
 
 } // namespace ecuio_sur_client
 
-#endif /* _WIN32 */
+#endif

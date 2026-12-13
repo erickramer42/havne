@@ -18,11 +18,21 @@
 #   round runs the same test suite from the Win32 configure, or on the dev
 #   machine with ECUIO_SURROGATE_EXE pointing at the Win32 artifacts.
 
-if(NOT WIN32)
-    return()   # surrogate is a Win32-only executable; no-op target elsewhere
+if(NOT WIN32 AND NOT (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID))
+    return()
 endif()
 
-add_executable(ecuio-j2534-surrogate surrogate_main.cpp)
+if(NOT WIN32)
+    add_executable(ecuio-j2534-surrogate surrogate_main.cpp surrogate_posix.cpp)
+    target_include_directories(ecuio-j2534-surrogate PRIVATE
+        ${CMAKE_SOURCE_DIR}/core/include
+        ${CMAKE_BINARY_DIR}/generated)
+    app_enable_warnings(ecuio-j2534-surrogate)
+    target_link_libraries(ecuio-j2534-surrogate PRIVATE ${CMAKE_DL_LIBS})
+    return()
+endif()
+
+add_executable(ecuio-j2534-surrogate surrogate_main.cpp surrogate_win.cpp)
 
 target_include_directories(ecuio-j2534-surrogate PRIVATE
     ${CMAKE_SOURCE_DIR}/core/include

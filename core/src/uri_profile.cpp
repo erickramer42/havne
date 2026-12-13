@@ -51,7 +51,7 @@ constexpr ecuio_uri::attach_fn kSocketcanAttach =
 #else
 constexpr ecuio_uri::attach_fn kSocketcanAttach = nullptr;
 #endif
-#ifdef _WIN32
+#if ECUIO_HAVE_J2534
 constexpr ecuio_uri::attach_fn kJ2534Attach = ecuio_j2534_transport_attach;
 #else
 constexpr ecuio_uri::attach_fn kJ2534Attach = nullptr;
@@ -69,7 +69,7 @@ const ecuio_uri::scheme_row kSchemes[] = {
      "socketcan:// needs Linux, where a CAN interface is a network device",
      ecuio_socketcan_query_keys, "raw"},
     {"j2534://", "j2534", ECUIO_BACKEND_J2534_SURROGATE, true, kJ2534Attach,
-     "j2534:// needs Windows, where J2534 adapters have their drivers",
+     "j2534:// needs Windows or Linux, where J2534 adapters have their drivers",
      ecuio_j2534_query_keys, "obd2"},
 };
 

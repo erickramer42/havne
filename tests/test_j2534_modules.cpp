@@ -4,7 +4,7 @@
 #include "ecuio/core.h"
 #include "ecuio/signal_sets.h"
 
-#ifdef _WIN32
+#if ECUIO_HAVE_J2534
 #include <chrono>
 #include <cstdio>
 #include <functional>

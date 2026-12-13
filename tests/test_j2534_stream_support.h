@@ -14,8 +14,8 @@
 #include "j2534_clock.h"
 #include "request_engine.h"
 
-#ifdef _WIN32
-#include <windows.h>
+#if ECUIO_HAVE_J2534
+#include "win32_shim.h"
 #include <atomic>
 #include <chrono>
 #include <cstdio>
@@ -39,7 +39,7 @@
 #include "temp_name.h"
 #endif
 
-#ifdef _WIN32
+#if ECUIO_HAVE_J2534
 
 namespace {
 typedef void (*fn_inject_frame)(const unsigned char*, unsigned long,

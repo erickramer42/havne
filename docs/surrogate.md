@@ -3,8 +3,8 @@
 The surrogate is the out-of-process host that loads a vendor J2534 DLL
 and relays the session's calls over a pipe ([ADR-0025](adr/j2534.md);
 [ADR-0008](adr/j2534.md) and [ADR-0014](adr/j2534.md) for the design
-and its single-threaded shape). This is its operational detail;
-[j2534.md](j2534.md) covers the rest of the J2534 stack.
+and its single-threaded shape). This is its operational detail on
+Windows ([ADR-0070](adr/j2534.md) for the Linux child); [j2534.md](j2534.md) covers the rest.
 
 **Spawn.** The client opens the session log, finds the exe, and creates
 the pipe and the job object. It launches the surrogate

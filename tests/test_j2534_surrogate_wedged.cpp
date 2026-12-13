@@ -2,7 +2,7 @@
 
 #include "session_log_dir.h"
 
-#ifdef _WIN32
+#if ECUIO_HAVE_J2534
 
 TEST(J2534SurrogateTest, TheTransactionDeadlineIsThreeSeconds)
 {
@@ -88,7 +88,8 @@ TEST(J2534SurrogateTest, ACloseNamesHowTheChildEnded)
 
         EXPECT_EQ(ecuio_j2534_sur_close(h), ECUIO_ERR_SURROGATE_FAILED);
         const std::string log = read_session_log(path);
-        EXPECT_NE(log.find("close: the child had already exited (code 9)"),
+        EXPECT_NE(log.find("close: the child had already exited "
+                           "(code " ECUIO_TEST_KILLED_CODE ")"),
                   std::string::npos)
             << log;
     }
@@ -149,8 +150,11 @@ TEST(J2534SurrogateTest, AFailedRequestWriteEndsTheHandle)
         ++writes;
     }
     EXPECT_EQ(writes, 1u) << log;
-    EXPECT_NE(log.find("close: the child had already exited (code 9)"),
-              std::string::npos)
+    EXPECT_NE(
+        log.find(
+            "close: the child had already exited (code " ECUIO_TEST_KILLED_CODE
+            ")"),
+        std::string::npos)
         << log;
 }
 

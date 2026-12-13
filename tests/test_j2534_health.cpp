@@ -2,7 +2,7 @@
 #include "test_j2534_health_support.h"
 #include "start_probe_seam.h"
 
-#ifdef _WIN32
+#if ECUIO_HAVE_J2534
 
 namespace {
 [[maybe_unused]] ::testing::Environment* const kStartProbeOff =
