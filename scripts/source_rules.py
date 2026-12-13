@@ -28,6 +28,7 @@ WRITERS = {
     "core/src/recorder_text.cpp": "a recording's files, written as it records into its own new folder",
     "core/src/elm327_log.cpp": "the wire log, appended as the session runs",
     "core/src/j2534_surrogate_log.cpp": "the surrogate's session log, appended as the session runs",
+    "core/src/j2534_surrogate_posix.cpp": "the Linux surrogate's session log, appended as the session runs",
     "core/src/elm327_port.cpp": "a serial port, not a file",
 }
 LOCALE_FREE = {"core/src/recording_rows.h": "parse_number's C-locale fallback"}

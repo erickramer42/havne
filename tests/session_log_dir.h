@@ -80,4 +80,70 @@ private:
     Saved saved_[2] = {{L"TMP", false, {}}, {L"TEMP", false, {}}};
 };
 
+#else
+
+#include <unistd.h>
+
+#include <atomic>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+#include <string>
+#include <system_error>
+
+inline std::atomic<unsigned> session_log_dirs{0};
+
+class SessionLogDir
+{
+public:
+    SessionLogDir()
+    {
+        dir_ = std::filesystem::temp_directory_path() /
+               ("havne-sur-log-" + std::to_string(getpid()) + "-" +
+                std::to_string(++session_log_dirs));
+        std::error_code ec;
+        std::filesystem::remove_all(dir_, ec);
+        std::filesystem::create_directories(dir_, ec);
+        const char* old = getenv("TMPDIR");
+        had_ = old != nullptr;
+        if (had_) {
+            old_ = old;
+        }
+        setenv("TMPDIR", dir_.c_str(), 1);
+    }
+    ~SessionLogDir()
+    {
+        if (had_) {
+            setenv("TMPDIR", old_.c_str(), 1);
+        } else {
+            unsetenv("TMPDIR");
+        }
+        std::error_code ec;
+        std::filesystem::remove_all(dir_, ec);
+    }
+    SessionLogDir(const SessionLogDir&) = delete;
+    SessionLogDir& operator=(const SessionLogDir&) = delete;
+
+    const std::filesystem::path& path() const { return dir_; }
+
+    std::string text() const
+    {
+        std::string out;
+        std::error_code ec;
+        for (const auto& e : std::filesystem::directory_iterator(dir_, ec)) {
+            std::ifstream in(e.path(), std::ios::binary);
+            std::ostringstream all;
+            all << in.rdbuf();
+            out += all.str();
+        }
+        return out;
+    }
+
+private:
+    std::filesystem::path dir_;
+    bool had_ = false;
+    std::string old_;
+};
+
 #endif

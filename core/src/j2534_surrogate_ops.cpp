@@ -1,8 +1,3 @@
-// File/layer: core/src/j2534_surrogate_ops.cpp | C++17, Qt-free, Win32-guarded:
-//             the calls after open: channels, frames, filters, close
-// Testing: UNIT: CoreTest (test_core); HARNESS: every test_j2534_* binary;
-//          Cross-arch
-
 #include "ecuio/j2534_surrogate.h"
 #include "ecuio/core.h"
 #include "ecuio/j2534.h"
@@ -15,20 +10,19 @@
 #include <new>
 #include <cstdlib>
 
-#ifdef _WIN32
+#include "ecuio/internal.h"
 
-#include <windows.h>
-#include <bcrypt.h>
+#if ECUIO_HAVE_J2534
+
 #include <cstdarg>
 #include <cstdio>
 #include <cwchar>
 
-#include "win_utf8.h"
 #include "error_detail.h"
 #include "j2534_sur_reply.h"
 #include "j2534_surrogate_client.h"
-#include "j2534_surrogate_log.h"
 
+using ecuio_sur_client::child_exited;
 using ecuio_sur_client::fetch_vendor_text;
 using ecuio_sur_client::sur_log;
 using ecuio_sur_client::transact;
@@ -349,9 +343,10 @@ ecuio_status_t ecuio_j2534_sur_close(ecuio_j2534_sur_handle_t* h)
      * OP_SHUTDOWN, exiting 0. Anything else is SURROGATE_FAILED, so a test's
      * close asserts the child survived every refusal before it (ADR-0014). */
     bool clean = false;
-    const bool alive = h->process != nullptr &&
-                       WaitForSingleObject(h->process, 0) != WAIT_OBJECT_0;
-    if (h->pipe_connected && h->pipe != INVALID_HANDLE_VALUE && alive) {
+    const bool had_child = ecuio_sur_client::has_child(h);
+    uint32_t code = 0;
+    const bool alive = had_child && !child_exited(h, 0, &code);
+    if (h->pipe_connected && alive) {
         ecuio_sur_request_t req = {};
         req.request_id = h->next_request_id++;
         req.opcode = ECUIO_SUR_OP_SHUTDOWN;
@@ -361,17 +356,18 @@ ecuio_status_t ecuio_j2534_sur_close(ecuio_j2534_sur_handle_t* h)
                 resp.status == ECUIO_PT_STATUS_NOERROR;
     }
     /* An unresponsive child won't exit on its own: the job close kills it. */
-    DWORD code = STILL_ACTIVE;
-    if (h->process != nullptr && (!alive || !h->unresponsive) &&
-        WaitForSingleObject(h->process, 1500) == WAIT_OBJECT_0) {
-        (void)GetExitCodeProcess(h->process, &code);
+    bool exited = had_child && !alive;
+    if (alive && !h->unresponsive) {
+        exited = child_exited(h, 1500, &code);
     }
-    clean = clean && code == 0;
-    if (h->process != nullptr && !clean) {
+    clean = clean && exited &&
+            (code == 0 || (ecuio_sur_client::kExitUnknownIsClean &&
+                           code == ecuio_sur_client::kExitUnknown));
+    if (had_child && !clean) {
         if (!alive) {
             sur_log(h, "close: the child had already exited (code %lu)",
                     static_cast<unsigned long>(code));
-        } else if (h->unresponsive || code == STILL_ACTIVE) {
+        } else if (h->unresponsive || !exited) {
             sur_log(h, "close: the child didn't shut down cleanly (%s)",
                     h->unresponsive ? "unresponsive, killed"
                                     : "still running, killed");
@@ -381,12 +377,7 @@ ecuio_status_t ecuio_j2534_sur_close(ecuio_j2534_sur_handle_t* h)
                     static_cast<unsigned long>(code));
         }
     }
-    if (h->pipe != INVALID_HANDLE_VALUE) CloseHandle(h->pipe);
-    if (h->io_event != nullptr) CloseHandle(h->io_event);
-    if (h->process != nullptr) CloseHandle(h->process);
-    if (h->job != nullptr) CloseHandle(h->job);
-    if (h->log != INVALID_HANDLE_VALUE) CloseHandle(h->log);
-    const bool had_child = h->process != nullptr;
+    ecuio_sur_client::release(h);
     delete h;
     return clean || !had_child ? ECUIO_OK : ECUIO_ERR_SURROGATE_FAILED;
 }
@@ -456,4 +447,4 @@ uint32_t ecuio_j2534_sur_get_transact_ms(const ecuio_j2534_sur_handle_t*)
 
 } // extern "C"
 
-#endif /* _WIN32 */
+#endif

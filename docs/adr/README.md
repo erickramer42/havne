@@ -66,7 +66,7 @@ What leaves the program and what comes in: scrubbed exports, PCAP, candump and C
 
 ## [j2534](j2534.md)
 
-J2534 on Windows: the x86 surrogate, loader routing, the shared types and the vendor-call relay.
+J2534 on Windows and Linux: the surrogates, loader routing, the shared types and the vendor-call relay.
 
 - Host 32-bit J2534 DLLs in an x86 surrogate process (0008)
 - Route in-proc vs surrogate at the loader by PE machine type (0009)
@@ -75,6 +75,7 @@ J2534 on Windows: the x86 surrogate, loader routing, the shared types and the ve
 - J2534 transport adoption (0012)
 - Single-threaded surrogate child; reads travel over the pipe (0014)
 - One J2534 backend (0025)
+- J2534 on Linux loads a library named by path in a child process (0070)
 
 ## [recordings](recordings.md)
 

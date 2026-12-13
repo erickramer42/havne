@@ -1,7 +1,7 @@
 
 #include "test_j2534_health_support.h"
 
-#ifdef _WIN32
+#if ECUIO_HAVE_J2534
 
 namespace {
 const char kPollRpm[] = "?profile=raw&filter=0x7E8&poll=0x0C";

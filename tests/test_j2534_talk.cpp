@@ -5,7 +5,7 @@
 #include "ecuio/internal.h"
 #include "ecuio/j2534_ptypes.h"
 
-#ifdef _WIN32
+#if ECUIO_HAVE_J2534
 #include <chrono>
 #include <cstdio>
 #include <cstring>

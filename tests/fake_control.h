@@ -1,7 +1,12 @@
 #ifndef ECUIO_TESTS_FAKE_CONTROL_H
 #define ECUIO_TESTS_FAKE_CONTROL_H
 
-#include <windows.h>
+#include "win32_shim.h"
+
+#ifndef _WIN32
+#include <fcntl.h>
+#include <sys/mman.h>
+#endif
 
 #include <atomic>
 #include <cstdint>
@@ -108,6 +113,42 @@ inline void copy_bounded(char* dst, const char* src, size_t cap)
     dst[i] = '\0';
 }
 
+#ifdef _WIN32
+inline void* map_page(const char* name)
+{
+    HANDLE mapping = OpenFileMappingA(FILE_MAP_ALL_ACCESS, FALSE, name);
+    if (mapping == nullptr) {
+        return nullptr;
+    }
+    void* view =
+        MapViewOfFile(mapping, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(Page));
+    CloseHandle(mapping);
+    return view;
+}
+
+inline void unmap_page(void* view)
+{
+    UnmapViewOfFile(view);
+}
+#else
+inline void* map_page(const char* name)
+{
+    const int fd = shm_open(name, O_RDWR | O_CLOEXEC, 0600);
+    if (fd < 0) {
+        return nullptr;
+    }
+    void* view =
+        mmap(nullptr, sizeof(Page), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    close(fd);
+    return view == MAP_FAILED ? nullptr : view;
+}
+
+inline void unmap_page(void* view)
+{
+    munmap(view, sizeof(Page));
+}
+#endif
+
 inline Page* attach()
 {
     static std::atomic<Page*> cached{nullptr};
@@ -120,24 +161,18 @@ inline Page* attach()
     if (n == 0 || n >= sizeof(name)) {
         return nullptr;
     }
-    HANDLE mapping = OpenFileMappingA(FILE_MAP_ALL_ACCESS, FALSE, name);
-    if (mapping == nullptr) {
-        return nullptr;
-    }
-    void* view = MapViewOfFile(mapping, FILE_MAP_ALL_ACCESS, 0, 0,
-                               sizeof(Page));
-    CloseHandle(mapping);
+    void* view = map_page(name);
     if (view == nullptr) {
         return nullptr;
     }
     page = static_cast<Page*>(view);
     if (page->magic != kMagic || page->layout != kLayout) {
-        UnmapViewOfFile(view);
+        unmap_page(view);
         return nullptr;
     }
     Page* expected = nullptr;
     if (!cached.compare_exchange_strong(expected, page)) {
-        UnmapViewOfFile(view);
+        unmap_page(view);
         return expected;
     }
     return page;
@@ -150,6 +185,7 @@ inline Page* create_for_this_process()
         return page;
     }
     char name[96];
+#ifdef _WIN32
     snprintf(name, sizeof(name), "Local\\ecuio-fake-control-%lu",
              static_cast<unsigned long>(GetCurrentProcessId()));
     HANDLE mapping = CreateFileMappingA(INVALID_HANDLE_VALUE, nullptr,
@@ -164,6 +200,29 @@ inline Page* create_for_this_process()
         CloseHandle(mapping);
         return nullptr;
     }
+#else
+    snprintf(name, sizeof(name), "/ecuio-fake-control-%lu",
+             static_cast<unsigned long>(GetCurrentProcessId()));
+    static char s_name[96];
+    memcpy(s_name, name, sizeof(s_name));
+    const int fd = shm_open(name, O_RDWR | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+    if (fd < 0) {
+        return nullptr;
+    }
+    if (ftruncate(fd, sizeof(Page)) != 0) {
+        close(fd);
+        shm_unlink(name);
+        return nullptr;
+    }
+    void* view =
+        mmap(nullptr, sizeof(Page), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    close(fd);
+    if (view == MAP_FAILED) {
+        shm_unlink(name);
+        return nullptr;
+    }
+    atexit([] { shm_unlink(s_name); });
+#endif
     Page* p = static_cast<Page*>(view);
     memset(view, 0, sizeof(Page));
     p->magic = kMagic;
