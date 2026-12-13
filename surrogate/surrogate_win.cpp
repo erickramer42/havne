@@ -59,8 +59,9 @@ void* host_symbol(const char* name)
 void host_unload()
 {
     FreeLibrary(g_module);
-    if (g_pipe != INVALID_HANDLE_VALUE)
+    if (g_pipe != INVALID_HANDLE_VALUE) {
         CloseHandle(g_pipe);
+    }
     if (g_fine_timer) {
         timeEndPeriod(1);
     }

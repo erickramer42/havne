@@ -172,13 +172,15 @@ uint32_t open_timeout_ms()
 #else
     const char* env = getenv("ECUIO_SUR_OPEN_MS");
     const size_t n = env != nullptr ? strlen(env) : 0;
-    if (n < sizeof(buf) && env != nullptr)
+    if (n < sizeof(buf) && env != nullptr) {
         memcpy(buf, env, n + 1);
+    }
 #endif
     if (n > 0 && n < sizeof(buf)) {
         const uint32_t v = static_cast<uint32_t>(strtoul(buf, nullptr, 10));
-        if (v >= 100)
+        if (v >= 100) {
             return v;
+        }
     }
     return kOpenTimeoutMs_default;
 }
@@ -490,16 +492,21 @@ void child_kill(ecuio_j2534_sur_handle_t* h)
 
 void release(ecuio_j2534_sur_handle_t* h)
 {
-    if (h->pipe != INVALID_HANDLE_VALUE)
+    if (h->pipe != INVALID_HANDLE_VALUE) {
         CloseHandle(h->pipe);
-    if (h->io_event != nullptr)
+    }
+    if (h->io_event != nullptr) {
         CloseHandle(h->io_event);
-    if (h->process != nullptr)
+    }
+    if (h->process != nullptr) {
         CloseHandle(h->process);
-    if (h->job != nullptr)
+    }
+    if (h->job != nullptr) {
         CloseHandle(h->job);
-    if (h->log != INVALID_HANDLE_VALUE)
+    }
+    if (h->log != INVALID_HANDLE_VALUE) {
         CloseHandle(h->log);
+    }
 }
 
 #endif
@@ -517,8 +524,9 @@ ecuio_status_t ecuio_j2534_sur_open(const char* dll_path, uint32_t dll_arch,
     *out_handle = nullptr;
 
     ecuio_j2534_sur_handle_t* h = new (std::nothrow) ecuio_j2534_sur_handle_t();
-    if (h == nullptr)
+    if (h == nullptr) {
         return ECUIO_ERR_OUT_OF_MEMORY;
+    }
     const ecuio_status_t spawned =
         ecuio_sur_client::spawn(h, dll_path, dll_arch);
     if (spawned != ECUIO_OK) {
