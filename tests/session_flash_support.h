@@ -117,6 +117,9 @@ inline Bytes leave_of(const Bench& b)
     EXPECT_EQ(b.sent.back(), kCodesRead) << "the codes after the leave";
     const Bytes wake = {0x10, 0x01};
     size_t at = b.sent.size() < 2 ? 0 : b.sent.size() - 2;
+    while (at > 0 && b.sent[at] == kCodesRead) {
+        --at;
+    }
     while (at > 0 && b.sent[at] == wake && b.sent[at - 1] == wake) {
         --at;
     }
@@ -157,8 +160,7 @@ inline std::string hardware_line()
 
 inline ecuio_operation::journal_found journal_of(const Bench& b)
 {
-    std::string why;
-    return ecuio_operation::journal_find(b.folder.str(), 0x7E8, &why);
+    return ecuio_operation::journal_judge(b.folder.str(), 0x7E8).found;
 }
 
 inline std::string

@@ -20,6 +20,9 @@
 #include <QBluetoothLocalDevice>
 #include <QCoreApplication>
 #include <QPermissions>
+#ifndef Q_OS_ANDROID
+#include "pairedclassic.h"
+#endif
 #endif
 
 #ifdef Q_OS_ANDROID
@@ -33,6 +36,32 @@ namespace {
 #ifdef APP_BLUETOOTH
 // How long a scan looks for BLE adapters
 constexpr int kScanMs = 8000;
+
+QString permissionWord(Qt::PermissionStatus status)
+{
+    switch (status) {
+    case Qt::PermissionStatus::Granted:
+        return QStringLiteral("granted");
+    case Qt::PermissionStatus::Denied:
+        return QStringLiteral("denied");
+    case Qt::PermissionStatus::Undetermined:
+        break;
+    }
+    return QStringLiteral("undetermined");
+}
+
+void sortByName(QVariantList& rows)
+{
+    std::sort(
+        rows.begin(), rows.end(), [](const QVariant& a, const QVariant& b) {
+            return a.toMap()
+                       .value(QStringLiteral("name"))
+                       .toString()
+                       .compare(
+                           b.toMap().value(QStringLiteral("name")).toString(),
+                           Qt::CaseInsensitive) < 0;
+        });
+}
 #endif
 
 #ifdef Q_OS_ANDROID
@@ -99,20 +128,21 @@ QVariantList bondedDevices()
                                                       : QStringLiteral("bt")}});
     }
     env.checkAndClearExceptions();
-    std::sort(out.begin(), out.end(), [](const QVariant& a, const QVariant& b) {
-        return a.toMap()
-                   .value(QStringLiteral("name"))
-                   .toString()
-                   .compare(b.toMap().value(QStringLiteral("name")).toString(),
-                            Qt::CaseInsensitive) < 0;
-    });
+    sortByName(out);
     return out;
 }
 #endif
 
 } // namespace
 
-BluetoothDevices::BluetoothDevices(QObject* parent) : QObject(parent) {}
+BluetoothDevices::BluetoothDevices(QObject* parent) : QObject(parent)
+{
+#ifdef APP_BLUETOOTH
+    QBluetoothPermission permission;
+    permission.setCommunicationModes(QBluetoothPermission::Access);
+    m_permission = permissionWord(qApp->checkPermission(permission));
+#endif
+}
 
 // The links' streams unregister with them (BtLink's destructor); the
 // bridge has closed its sessions by now (attachTo)
@@ -138,16 +168,46 @@ void BluetoothDevices::attachTo(SessionBridge* bridge)
 bool BluetoothDevices::available() const
 {
 #ifdef APP_BLUETOOTH
+    return !m_off;
+#else
+    return false;
+#endif
+}
+
+bool BluetoothDevices::bleScan()
+{
+#ifdef Q_OS_ANDROID
     return true;
 #else
     return false;
 #endif
 }
 
+QString BluetoothDevices::pairingPlace()
+{
+#if defined(Q_OS_ANDROID)
+    return tr("Android's Bluetooth settings");
+#elif defined(Q_OS_WIN)
+    return tr("Windows' Bluetooth settings");
+#elif defined(Q_OS_MACOS)
+    return tr("System Settings > Bluetooth");
+#elif defined(APP_BLUETOOTH)
+    return tr("your system's Bluetooth settings");
+#else
+    return {};
+#endif
+}
+
+QString BluetoothDevices::noBluetooth(const QString& name)
+{
+    return tr("%1: this build has no Bluetooth: use the adapter's serial port")
+        .arg(name);
+}
+
 QString BluetoothDevices::permission() const
 {
 #ifdef APP_BLUETOOTH
-    return m_permission;
+    return m_off ? QStringLiteral("unavailable") : m_permission;
 #else
     return QStringLiteral("unavailable");
 #endif
@@ -220,9 +280,7 @@ QString BluetoothDevices::prepare(const QString& uri)
     if (name.isEmpty()) {
         return {};
     }
-    return tr("%1: Bluetooth links open in the Android app; on a computer, "
-              "pair the adapter and connect to its serial port")
-        .arg(name);
+    return noBluetooth(name);
 }
 
 #else
@@ -233,25 +291,26 @@ void BluetoothDevices::deniedStatus()
 {
     // All three set before the one emit, so a binding never sees the
     // status with the button not yet shown
+#ifdef Q_OS_ANDROID
     m_status = tr("Allow Nearby devices for Havne: Android settings > Apps > "
                   "Havne > Permissions");
-    m_statusWarns = true;
     m_needsSettings = true;
+#elif defined(Q_OS_MACOS)
+    m_status = tr("Allow Havne to use Bluetooth: System Settings > Privacy & "
+                  "Security > Bluetooth");
+    m_needsSettings = false;
+#elif defined(Q_OS_WIN)
+    m_status = tr("Bluetooth is not available to Havne: turn Bluetooth on in "
+                  "Windows Settings > Bluetooth & devices");
+    m_needsSettings = false;
+#else
+    m_status = tr("Bluetooth is not available to Havne: check that the "
+                  "adapter is on (bluetoothctl power on) and that your user "
+                  "may use BlueZ");
+    m_needsSettings = false;
+#endif
+    m_statusWarns = true;
     emit statusChanged();
-}
-
-// Qt's answer as the permission property's word
-static QString permissionWord(Qt::PermissionStatus status)
-{
-    switch (status) {
-    case Qt::PermissionStatus::Granted:
-        return QStringLiteral("granted");
-    case Qt::PermissionStatus::Denied:
-        return QStringLiteral("denied");
-    case Qt::PermissionStatus::Undetermined:
-        break;
-    }
-    return QStringLiteral("undetermined");
 }
 
 void BluetoothDevices::setPermission(const QString& permission)
@@ -308,22 +367,24 @@ bool BluetoothDevices::permitted(bool ask, bool forScan, bool user)
 
 void BluetoothDevices::userRefresh()
 {
-    if (permitted(true, false, true)) {
+    if (!m_off && permitted(true, false, true)) {
         listPaired();
     }
 }
 
 void BluetoothDevices::openSettings()
 {
+#ifdef Q_OS_ANDROID
     const QJniObject context = QNativeInterface::QAndroidApplication::context();
     QJniObject::callStaticMethod<void>(
         "io/github/erickramer42/havne/SessionService", "openAppSettings",
         "(Landroid/content/Context;)V", context.object());
+#endif
 }
 
 void BluetoothDevices::refresh(bool ask)
 {
-    if (permitted(ask, false)) {
+    if (!m_off && permitted(ask, false)) {
         listPaired();
     }
 }
@@ -346,13 +407,27 @@ void BluetoothDevices::listPaired()
     setStatus({});
 #ifdef Q_OS_ANDROID
     m_paired = bondedDevices();
-#endif
     emit adaptersChanged();
+#else
+    bool ok = false;
+    m_paired = pairedClassicDevices(&ok);
+    if (!ok) {
+#ifdef Q_OS_LINUX
+        setStatus(tr("The system's Bluetooth service can't be reached: is "
+                     "BlueZ running?"),
+                  true);
+#else
+        setStatus(tr("The system's Bluetooth service can't be reached"), true);
+#endif
+    }
+    sortByName(m_paired);
+    emit adaptersChanged();
+#endif
 }
 
 void BluetoothDevices::scan()
 {
-    if (!m_scanning && permitted(true, true, true)) {
+    if (!m_off && bleScan() && !m_scanning && permitted(true, true, true)) {
         scanNow();
     }
 }
@@ -412,15 +487,33 @@ QString BluetoothDevices::prepare(const QString& uri)
     if (name.isEmpty() || m_links.count(name) != 0) {
         return {};
     }
+    if (m_off) {
+        return noBluetooth(name);
+    }
     if (!permitted(true, false)) {
-        return tr("Havne needs the Nearby devices permission to reach "
-                  "Bluetooth adapters: allow it, then connect again");
+        return tr("Havne needs permission to use Bluetooth: allow it, then "
+                  "connect again");
     }
     const bool ble = name.startsWith(QLatin1String("ble:"));
+    if (ble && !bleScan()) {
+        return tr("%1: Bluetooth LE adapters open in the Android app; here, "
+                  "pair a Classic adapter")
+            .arg(name);
+    }
+#ifndef Q_OS_ANDROID
+    // trap: Qt's socket crashes in its own service discovery with no adapter
+    const QBluetoothLocalDevice local;
+    if (!local.isValid()) {
+        return tr("This device has no Bluetooth");
+    }
+    if (local.hostMode() == QBluetoothLocalDevice::HostPoweredOff) {
+        return tr("Bluetooth is off: turn it on, then connect again");
+    }
+#endif
     const QString address = name.mid(name.indexOf(QLatin1Char(':')) + 1);
     auto* link = new BtLink(
         ble ? BtLink::Kind::LowEnergy : BtLink::Kind::Classic, address, this);
-    const QString refused = link->registerAs(name);
+    QString refused = link->registerAs(name);
     if (!refused.isEmpty()) {
         delete link;
         return refused;

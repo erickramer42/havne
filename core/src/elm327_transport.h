@@ -14,6 +14,7 @@
 #include "ecuio/internal.h"
 #include "access_cut.h"
 #include "session.h"
+#include "elm327_legacy.h"
 #include "elm327_log.h"
 #include "elm327_port.h"
 #include "elm327_protocol.h"
@@ -101,6 +102,7 @@ struct ecuio_elm327_transport {
     unsigned long can_baud = ELM327_CAN_BAUD_DEFAULT;
     bool ext29 = false;  /* the channels' addressing mode */
     char protocol = '6'; /* AT SP's: the mode at the CAN rate */
+    char asked_protocol = 0;
     /* port_name is a WiFi adapter's address, or an app-fed stream's name
      * (ADR-0028); ?serial= was in the URI */
     bool tcp = false;
@@ -120,6 +122,7 @@ struct ecuio_elm327_transport {
     bool wait_fixed = false;
     uint8_t st = ELM327_ST_BASE;
     int64_t read_slowest_us = 0;
+    uint32_t read_owed = 0;
     uint32_t header_tx = 0;
     uint32_t rx_ids[ECUIO_MAX_CHANNELS] = {};
     uint32_t tx_ids[ECUIO_MAX_CHANNELS] = {};
@@ -163,6 +166,7 @@ struct ecuio_elm327_transport {
     uint32_t rx_pos = 0;
     elm327_reader reader;
     isotp_rx isotp;
+    elm327_legacy_join join;
     /* Session time counts from the end of attach, as mock's does; the
      * frame dispatched from here. */
     host_clock::time_point epoch{};
@@ -202,6 +206,11 @@ struct ecuio_elm327_transport {
 
 using transport = ecuio_elm327_transport;
 
+inline bool legacy(const transport* t)
+{
+    return t->asked_protocol != 0;
+}
+
 /* elm327_transport.cpp */
 uint32_t prompt_timeout_ms();
 uint64_t slept_us();
@@ -211,7 +220,14 @@ void close_port(transport* t);
 bool reconnect(transport* t);
 bool backoff_sleep(transport* t, uint32_t ms);
 
-/* elm327_worker.cpp */
+inline int64_t now_us(const transport* t)
+{
+    return static_cast<int64_t>(
+        std::chrono::duration_cast<std::chrono::microseconds>(
+            host_clock::now() - t->epoch)
+            .count());
+}
+
 void bare_command(const char* cmd, char* out);
 void copy_text(char* dst, size_t cap, const char* src);
 bool logging(const transport* t);
@@ -412,12 +428,15 @@ ecuio_status_t run_probe(transport* t, ecuio_probe* p);
 void describe_session(transport* t, const char* reset_version,
                       ecuio_session_info_t* info);
 bool read_battery(transport* t, uint32_t* mv);
+ecuio_status_t detect_protocol(transport* t);
 
 /* elm327_worker.cpp */
 setup_answer set_header(transport* t, uint32_t tx, char* failed_cmd);
 setup_answer set_wait(transport* t, bool fixed, uint8_t st, char* failed_cmd);
 void take_frame(transport* t, const elm327_can_line& f, reply_seen& seen,
                 bool to_engine);
+void deliver(transport* t, uint32_t id, const uint8_t* data, size_t len,
+             uint32_t flags, reply_seen& seen, bool to_engine);
 void elm327_worker(transport* t);
 
 /* elm327_listen.cpp */

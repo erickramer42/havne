@@ -49,11 +49,11 @@ only for a real adapter; the tests use the in-tree fake.
 ## Installing Qt with aqtinstall
 
 Compiler minimums are Qt 6.12's (a core-only build needs just C++17); Android
-builds need NDK r27 and JDK 21, iOS builds Xcode 16+ on macOS. Released
-aqtinstall (3.3.x) can't install Qt 6.11+
-([#959](https://github.com/miurahr/aqtinstall/issues/959)): install it from
-git (`pip install "git+https://github.com/miurahr/aqtinstall.git"`, then
-`python -m aqt install-qt windows desktop 6.12.0 win64_msvc2022_64 -O <path>`;
+builds need NDK r27 and JDK 21, iOS builds Xcode 16+ on macOS, every app build but iOS
+needs QtBluetooth (`-m qtconnectivity`). Released aqtinstall (3.3.x)
+can't install Qt 6.11+ ([#959](https://github.com/miurahr/aqtinstall/issues/959)):
+install it from git (`pip install "git+https://github.com/miurahr/aqtinstall.git"`,
+then `python -m aqt install-qt windows desktop 6.12.0 win64_msvc2022_64 -O <path>`;
 the Qt online installer isn't affected). Pin it from PyPI here and in CI
 ("Temporary workarounds" in [ci.md](ci.md)) once a release carries the fix.
 
@@ -203,7 +203,8 @@ OpenCppCoverage. CI's `win-coverage` runs it on `main` as four legs uploading
 to Codecov ([testing.md](testing.md#coverage)), which waits for all four
 (`after_n_builds: 4` in `.github/codecov.yml`): a leg that fails before its
 upload leaves no coverage status until the run is repeated, and a leg rerun
-alone counts as a fifth upload.
+alone counts as a fifth upload. Script cases run one at a time per tool, in
+`COVERAGE_JOBS` (else `CTEST_PARALLEL_LEVEL`) tools side by side.
 
 **The tests' Python.** `PythonTest.*`, `SchemaFixturesTest` and the CLI's
 script tests run under the Python the configure found: give it pytest and

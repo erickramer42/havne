@@ -41,6 +41,7 @@ AREAS = "areas"
 SCRIPTS = "scripts"
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 RANK = {NONE: 0, QML: 1, AREAS: 2, FULL: 3}
+DOCS_LINT = r"^DocsOnlyTest\.Lint$"
 WORKFLOW_SCRIPTS = ("scripts/docs_only.py", "scripts/verify_scope.py")
 
 CPP = (".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx", ".inc")
@@ -328,10 +329,10 @@ def script_tests(root):
     return found
 
 
-def scripts_regex(root, paths):
-    """The ctest -R regex of the self-tests of paths, or None when any path has none"""
+def scripts_regex(root, paths, lint_docs=False):
+    """The ctest -R regex of the self-tests of paths (and the docs lint when lint_docs), or None when any path has none"""
     tests = script_tests(root)
-    names = set()
+    names = {"DocsOnlyTest.Lint"} if lint_docs else set()
     for p in paths:
         if p.startswith(".github/workflows/") and p.endswith((".yml", ".yaml")):
             got = [n for s in WORKFLOW_SCRIPTS for n in tests.get(s, [])]
@@ -354,9 +355,10 @@ def plan(paths, root=None):
     kinds = [classify_path(p) for p in paths]
     worst = max(kinds, key=RANK.get)
     if worst == NONE:
-        return NONE, "only docs and markdown changed (" + plural(len(paths), "file") + ")", "", False
+        return SCRIPTS, "only docs and markdown changed (" + plural(len(paths), "file") + "): runs the docs link and anchor lint", \
+            DOCS_LINT, False
     try:
-        own = scripts_regex(root or ROOT, [p for p, k in zip(paths, kinds) if k != NONE])
+        own = scripts_regex(root or ROOT, [p for p, k in zip(paths, kinds) if k != NONE], NONE in kinds)
     except OSError:
         own = None
     if own:
@@ -597,7 +599,8 @@ def selftest():
         check(path, classify_path(path), want)
 
     check("no paths", plan([])[0], NONE)
-    check("docs only", plan(["docs/a.md", "README.md"])[0], NONE)
+    check("docs only", plan(["docs/a.md", "README.md"])[::3], (SCRIPTS, False))
+    check("docs only runs the docs lint", plan(["docs/a.md"])[2], DOCS_LINT)
     check("QML only", plan(["app/qml/A.qml", "tests/qml/tst_a.qml"])[0], QML)
     check("QML and docs", plan(["docs/a.md", "app/qml/A.qml"])[0], QML)
     check("docs then QML then C++", plan(["docs/a.md", "app/qml/A.qml", "core/a.cpp"])[0], FULL)
@@ -605,8 +608,8 @@ def selftest():
     check("full names its path", plan(["docs/a.md", "core/a.cpp"])[1],
           "core/a.cpp is outside the table of areas")
     check("a build file says so", plan(["app/CMakeLists.txt"])[1], "app/CMakeLists.txt changes the build")
-    check("one file", plan(["docs/a.md"])[1], "only docs and markdown changed (1 file)")
-    check("two files", plan(["docs/a.md", "b.md"])[1], "only docs and markdown changed (2 files)")
+    check("one file", plan(["docs/a.md"])[1], "only docs and markdown changed (1 file): runs the docs link and anchor lint")
+    check("two files", plan(["docs/a.md", "b.md"])[1], "only docs and markdown changed (2 files): runs the docs link and anchor lint")
 
     root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
     universe = suite_universe(root)
@@ -751,6 +754,10 @@ def selftest():
     check("a script skips the others", any(re.search(regex, n) for n in
           ["VerifyScopeTest.SelfTest", "CoreTest.x", "BridgeTest.x", "QmlTest.home", "DocsOnlyTest.SelfTestMore"]), False)
     check("scripts and docs", own("docs/a.md", "scripts/verify_scope.py", "README.md")[:1], (SCRIPTS,))
+    regex = own("docs/a.md", "scripts/docs_only.py")[1]
+    check("docs beside a script run the docs lint and its self-test", (bool(re.search(regex, "DocsOnlyTest.Lint")),
+          bool(re.search(regex, "DocsOnlyTest.SelfTest"))), (True, True))
+    check("a script alone skips the docs lint", bool(re.search(own("scripts/docs_only.py")[1], "DocsOnlyTest.Lint")), False)
     check("two scripts run both self-tests", all(re.search(own("scripts/api_check.py", "scripts/abi_report.py")[1], n)
           for n in ["ApiCheckTest.SelfTest", "AbiReportTest.SelfTest"]), True)
     kind, regex, cross = own(".github/workflows/ci.yml", ".github/workflows/release.yaml")
@@ -813,7 +820,7 @@ def selftest():
           "plan=none\nreason=nothing changed\ntidy=no\ntidy_why=no C++ changed\n")
     check("a form feed and a next line are inside a path",
           classify_text("docs/a\x0cb.md\ndocs/c\x85d.md\n").split("\n")[1],
-          "reason=only docs and markdown changed (2 files)")
+          "reason=only docs and markdown changed (2 files): runs the docs link and anchor lint")
     check("a path's trailing space is its own",
           classify_text("README.md \n").split("\n")[0], "plan=full")
 

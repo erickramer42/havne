@@ -27,6 +27,7 @@
 #include "uri_query.h"
 #include "error_detail.h"
 #include "host_clock.h"
+#include "precise_wait.h"
 #include "status_guard.h"
 
 #include <atomic>
@@ -39,9 +40,9 @@
 
 /* The query keys attach reads, for create's check (internal.h). */
 extern "C" const char* const ecuio_elm327_query_keys[] = {
-    "baud",     "serial",   "filter",       "txid",       "poll", "probe",
-    "identify", "diagnose", "pack",         "scan",       "gap",  "profile",
-    "did",      "session",  "keepalive_ms", "packframes", nullptr};
+    "baud",     "serial",   "filter",       "txid",       "poll",     "probe",
+    "identify", "diagnose", "pack",         "scan",       "gap",      "profile",
+    "did",      "session",  "keepalive_ms", "packframes", "protocol", nullptr};
 
 namespace ecuio_elm327 {
 
@@ -138,20 +139,10 @@ bool reconnect(transport* t)
  * Returns true if stop was requested. */
 bool backoff_sleep(transport* t, uint32_t ms)
 {
-    const auto deadline =
-        std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);
-    while (!t->stop_requested.load()) {
-        const auto now = std::chrono::steady_clock::now();
-        if (now >= deadline) {
-            return false;
-        }
-        auto chunk = deadline - now;
-        if (chunk > std::chrono::milliseconds(20)) {
-            chunk = std::chrono::milliseconds(20);
-        }
-        std::this_thread::sleep_for(chunk);
-    }
-    return true;
+    ecuio_precise_wait plain(false);
+    return plain.sleep_until(std::chrono::steady_clock::now() +
+                                 std::chrono::milliseconds(ms),
+                             t->stop_requested);
 }
 
 namespace {
@@ -249,6 +240,11 @@ ecuio_status_t parse_query(const ecuio_uri_query* query, transport* t,
                 t->serial_baud = static_cast<uint32_t>(v);
                 t->serial_given = true;
             }
+        } else if (q.is("protocol")) {
+            if (!elm327_protocol_named(q.val, q.val_len, &t->asked_protocol)) {
+                wanted = "can, auto, j1850pwm, j1850vpw, iso9141, kwp5baud or "
+                         "kwpfast";
+            }
         } else {
             (void)ecuio_request_param(q, req, &wanted);
         }
@@ -289,6 +285,13 @@ ecuio_status_t read_uri(const char* uri, const ecuio_uri_query* query,
     if (st != ECUIO_OK) {
         return st;
     }
+    for (size_t i = 0; legacy(t) && i < query->count; ++i) {
+        if (query->params[i].is("baud")) {
+            ecuio_detail_set("?baud= is the CAN rate, and a legacy bus "
+                             "(?protocol=) has its own");
+            return ECUIO_ERR_BAD_URI;
+        }
+    }
     /* A socket has no serial rate; a run sheet that carries one over from
      * a USB session is told so rather than ignored */
     if ((t->tcp || t->stream) && t->serial_given) {
@@ -301,27 +304,60 @@ ecuio_status_t read_uri(const char* uri, const ecuio_uri_query* query,
     return ECUIO_OK;
 }
 
+ecuio_status_t legacy_channels(transport* t, request_params* asked)
+{
+    for (uint32_t i = 0; i < t->chan_count; ++i) {
+        if (t->rx_ids[i] < ELM327_CAN_FIRST_REPLY ||
+            t->rx_ids[i] > ELM327_CAN_LAST_REPLY || t->tx_ids[i] > 0xFFFFFFu) {
+            ecuio_detail_set("a legacy bus's modules are the replies 0x7E8 to "
+                             "0x7EF (addresses 0x10 to 0x17), each asked "
+                             "through a three-byte header in ?txid=");
+            return ECUIO_ERR_BAD_URI;
+        }
+    }
+    if (asked->session != 0 || asked->keepalive_ms != 0) {
+        ecuio_detail_set("a legacy bus is read with OBD-II's services alone: "
+                         "?session= and ?keepalive_ms= don't apply");
+        return ECUIO_ERR_BAD_URI;
+    }
+    t->ext29 = false;
+    t->protocol = t->asked_protocol;
+    asked->pack = false;
+    if (asked->gap_us < 0) {
+        asked->gap_us = ELM327_LEGACY_GAP_US;
+    }
+    return ECUIO_OK;
+}
+
 /* The channels' addressing mode and their requests, as the channels
  * stand. One mode for the session: AT SP takes one */
 ecuio_status_t build_channels(ecuio_session_t* session,
                               const request_params& req, transport* t)
 {
     const ecuio_signal_set_t* set = ecuio_session_signal_set(session);
-    uint32_t wide = 0;
-    for (uint32_t i = 0; i < t->chan_count; ++i) {
-        if (ecuio_channel_is_29bit(t->rx_ids[i], t->tx_ids[i])) {
-            ++wide;
+    request_params asked = req;
+    if (legacy(t)) {
+        const ecuio_status_t ok = legacy_channels(t, &asked);
+        if (ok != ECUIO_OK) {
+            return ok;
         }
+    } else {
+        uint32_t wide = 0;
+        for (uint32_t i = 0; i < t->chan_count; ++i) {
+            if (ecuio_channel_is_29bit(t->rx_ids[i], t->tx_ids[i])) {
+                ++wide;
+            }
+        }
+        if (wide != 0 && wide != t->chan_count) {
+            ecuio_detail_set("the channels mix 11-bit and 29-bit IDs, which "
+                             "one connection can't carry");
+            return ECUIO_ERR_BAD_URI;
+        }
+        t->ext29 = wide != 0;
+        t->protocol = elm327_protocol_for(t->ext29, t->can_baud);
     }
-    if (wide != 0 && wide != t->chan_count) {
-        ecuio_detail_set("the channels mix 11-bit and 29-bit IDs, which "
-                         "one connection can't carry");
-        return ECUIO_ERR_BAD_URI;
-    }
-    t->ext29 = wide != 0;
-    t->protocol = elm327_protocol_for(t->ext29, t->can_baud);
     const ecuio_status_t st = ecuio_build_requests(
-        session, set, req, t->rx_ids, t->tx_ids, t->chan_count, &t->engine,
+        session, set, asked, t->rx_ids, t->tx_ids, t->chan_count, &t->engine,
         &t->probe, &t->identify);
     if (st != ECUIO_OK) {
         return st;
@@ -352,6 +388,11 @@ ecuio_status_t plan_requests(ecuio_session_t* session,
                          "that declares a channel");
         return ECUIO_ERR_NOT_IMPLEMENTED;
     }
+    if (asks_nothing(t) && legacy(t)) {
+        ecuio_detail_set("a legacy bus is read by asking: listening on one "
+                         "isn't supported, so this session needs requests");
+        return ECUIO_ERR_NOT_IMPLEMENTED;
+    }
     return ECUIO_OK;
 }
 
@@ -376,13 +417,18 @@ void log_heading(transport* t, const char* uri)
         snprintf(link, sizeof(link), "at %u bit/s",
                  static_cast<unsigned>(t->serial_baud));
     }
-    elm327_log_write(
-        t->log, "%s %s; CAN at %lu bit/s, protocol %c; %s", t->port_name,
-        link, t->can_baud, t->protocol,
-        t->log.requests
-            ? "every request and reply (ECUIO_SUR_LOG_FRAMES=1)"
-            : "the setup, the readings and the link's events; the "
-              "requests with ECUIO_SUR_LOG_FRAMES=1");
+    char bus[48];
+    if (legacy(t)) {
+        snprintf(bus, sizeof(bus), "a legacy bus");
+    } else {
+        snprintf(bus, sizeof(bus), "CAN at %lu bit/s", t->can_baud);
+    }
+    elm327_log_write(t->log, "%s %s; %s, protocol %c; %s", t->port_name, link,
+                     bus, t->protocol,
+                     t->log.requests
+                         ? "every request and reply (ECUIO_SUR_LOG_FRAMES=1)"
+                         : "the setup, the readings and the link's events; the "
+                           "requests with ECUIO_SUR_LOG_FRAMES=1");
 }
 
 /* The port, then the adapter's setup and readings; the port closed again
@@ -421,8 +467,9 @@ ecuio_status_t probe_modules(ecuio_session_t* session,
         return ECUIO_OK;
     }
     ecuio_probe p;
-    ecuio_status_t st =
-        ecuio_start_probe_on().load() ? run_probe(t, &p) : ECUIO_OK;
+    ecuio_status_t st = ecuio_start_probe_on().load() && !legacy(t)
+                            ? run_probe(t, &p)
+                            : ECUIO_OK;
     if (st == ECUIO_OK && req.rx_id == 0 && !req.has_poll &&
         ecuio_probe_join(p, t->rx_ids, t->tx_ids, &t->chan_count) > 0) {
         st = build_channels(session, req, t);

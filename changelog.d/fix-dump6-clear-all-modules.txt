@@ -1,0 +1,2 @@
+### Changed
+- A dump or write that may clear codes now clears every module it read before and after the run, one at a time, not only those where it set a code; codes from before the run go too. The run still names the codes it caused and any left, and the clear's consent words say so.

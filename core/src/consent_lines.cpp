@@ -163,12 +163,13 @@ constexpr line_row kLines[] = {
      "again."},
     {ECUIO_CONSENT_LINE_CLEAR_CAUSED, 0, kAction, "clear-caused", "",
      "Havne reads every module's trouble codes before the run and again "
-     "after it. A module with a code that is new afterwards, once all its "
-     "codes are recorded, is cleared whole: every stored code and its "
-     "freeze frame is gone, and its emissions readiness monitors start "
-     "over. The vehicle may fail an inspection until it has been driven "
-     "enough for them to complete again. What wasn't cleared is listed "
-     "when the run ends."},
+     "after it, then clears the codes on all of those modules, one at a "
+     "time, not only where the run set a code: every stored code and its "
+     "freeze frame is gone, those from before the run too, and the "
+     "emissions readiness monitors start over. The vehicle may fail an "
+     "inspection until it has been driven enough for them to complete "
+     "again. The codes the run caused are listed when the run ends, with "
+     "any that weren't cleared."},
     {ECUIO_CONSENT_LINE_NO_WAY_BACK, 0, kAction, "no-way-back", "",
      "This plan holds the vehicle's modules in a special session and has "
      "no closing step to bring them back. If a run of it stops early, a "
@@ -261,8 +262,8 @@ constexpr confirm_row kConfirm[] = {
      ECUIO_CONFIRM_CLEAR_EVERY},
     {ECUIO_CONSENT_LINE_CLEAR_MODULES, kDump | kWrites,
      ECUIO_CONFIRM_CLEAR_MODULES},
-    {ECUIO_CONSENT_LINE_CLEAR_CAUSED, kDump | kWrites,
-     ECUIO_CONFIRM_CLEAR_CAUSED},
+    {ECUIO_CONSENT_LINE_CLEAR_CAUSED, kDump},
+    {ECUIO_CONSENT_LINE_CLEAR_CAUSED, kWrites, ECUIO_CONFIRM_CLEAR_CAUSED},
     {ECUIO_CONSENT_LINE_NO_WAY_BACK, kDump | kWrites,
      ECUIO_CONFIRM_NO_WAY_BACK},
     {ECUIO_CONSENT_LINE_MONITORS, kWrites},

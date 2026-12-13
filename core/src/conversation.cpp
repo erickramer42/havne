@@ -104,6 +104,15 @@ bool tell(ecuio_conversation* v, ecuio_request_engine* e, int32_t kind,
     return answered(v, e, c);
 }
 
+void tell_end(ecuio_conversation* v, ecuio_request_engine* e, uint8_t result,
+              uint8_t nrc)
+{
+    v->buffer[0] = v->access.levels[v->access.in_flight].level;
+    v->buffer[1] = result;
+    v->buffer[2] = nrc;
+    (void)tell(v, e, ECUIO_GUEST_UNLOCK, 3);
+}
+
 /* The word's attempt has ended as u: reported, the settle counted, and
  * the module told the level, its result and the module's code */
 void word_ended(ecuio_conversation* v, ecuio_request_engine* e, conv_unlock u,
@@ -117,10 +126,22 @@ void word_ended(ecuio_conversation* v, ecuio_request_engine* e, conv_unlock u,
     r.unlock = u;
     r.nrc = nrc;
     ++r.words_ended;
-    v->buffer[0] = r.level;
-    v->buffer[1] = result;
-    v->buffer[2] = nrc;
-    (void)tell(v, e, ECUIO_GUEST_UNLOCK, 3);
+    tell_end(v, e, result, nrc);
+}
+
+bool asked_again(ecuio_conversation* v, ecuio_request_engine* e, bool late)
+{
+    if (!late || v->late_asked || v->word) {
+        return false;
+    }
+    ecuio_conversation_report& r = v->report;
+    v->word_again = true;
+    v->word = true;
+    v->word_level = v->access.levels[v->access.in_flight].level;
+    r.late = true;
+    r.unlock = conv_unlock::waiting;
+    tell_end(v, e, ECUIO_GUEST_ENDED, 0);
+    return true;
 }
 
 /* The module's reply, or its timeout, to the module */
@@ -169,7 +190,9 @@ void offer_key(ecuio_conversation* v, ecuio_request_engine* e, uint32_t n,
         if (!ecuio_key_window_open(chan(e, v).key, now_us)) {
             /* closed by the session, the link or a late step: not the
              * module's doing (its own time never moves now_us) */
-            word_ended(v, e, conv_unlock::ended, ECUIO_GUEST_ENDED, 0);
+            if (!asked_again(v, e, chan(e, v).key.until_us != 0)) {
+                word_ended(v, e, conv_unlock::ended, ECUIO_GUEST_ENDED, 0);
+            }
             return;
         }
         r.unlock = conv_unlock::ended;
@@ -221,7 +244,9 @@ void settle_key(ecuio_conversation* v, ecuio_request_engine* e,
         word_ended(v, e, conv_unlock::failed, ECUIO_GUEST_REFUSED, res.nrc);
         return;
     case ecuio_security::key_answer::not_counted:
-        word_ended(v, e, conv_unlock::ended, ECUIO_GUEST_ENDED, 0);
+        if (!asked_again(v, e, res.late)) {
+            word_ended(v, e, conv_unlock::ended, ECUIO_GUEST_ENDED, 0);
+        }
         return;
     default: /* told already, as a lost session */
         return;
@@ -285,6 +310,10 @@ void check_session(ecuio_conversation* v, ecuio_request_engine* e,
     if (running) {
         word_ended(v, e, counted ? conv_unlock::failed : conv_unlock::ended,
                    counted ? ECUIO_GUEST_REFUSED : ECUIO_GUEST_ENDED, 0);
+    } else if (v->word_again) {
+        v->word = false;
+        v->word_again = false;
+        word_ended(v, e, conv_unlock::ended, ECUIO_GUEST_ENDED, 0);
     } else if (open) {
         v->report.unlock = conv_unlock::lost;
     }
@@ -326,6 +355,8 @@ void take_word(ecuio_conversation* v, ecuio_request_engine* e, int64_t now_us)
         return; /* the module's own request first */
     }
     v->word = false;
+    v->late_asked = v->word_again;
+    v->word_again = false;
     const ecuio_security::asked a =
         ecuio_security::ask(v->access, v->word_level,
                             ecuio_engine_talk_bound(e, v->channel), now_us);
@@ -342,6 +373,8 @@ void take_word(ecuio_conversation* v, ecuio_request_engine* e, int64_t now_us)
     q.echo = 2;
     q.kind = ecuio_talk_kind::seed;
     q.window_us = v->access.levels[a.index].window_us;
+    q.reply_len =
+        static_cast<uint16_t>(2u + v->access.levels[a.index].seed_bytes);
     if (ecuio_engine_offer_talk(e, v->channel, q, now_us) !=
         ecuio_talk_offer::taken) {
         (void)ecuio_security::drop(v->access);
@@ -591,6 +624,7 @@ bool ecuio_conversation_unlock(ecuio_conversation* v, uint8_t level)
     r.level = level;
     r.unlock = conv_unlock::waiting;
     r.nrc = 0;
+    r.late = false;
     r.left_us = 0;
     return true;
 }

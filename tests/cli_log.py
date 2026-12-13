@@ -5,7 +5,6 @@ import os
 import subprocess
 import sys
 import tempfile
-import time
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -138,18 +137,31 @@ def armed(cli, fixture):
     print("ok    an armed log writes a folder per window and names each")
     return 0
 
+def logging_lines(p):
+    """The lines up to the first log line with values in, or None when the
+    child's output ends before one"""
+    seen = []
+    for line in iter(p.stdout.readline, b""):
+        seen.append(line)
+        if line.startswith(b'{"type":"log"') and json.loads(line)["values"] > 0:
+            return b"".join(seen)
+    p.communicate()
+    return None
+
 def interrupt(cli):
     with tempfile.TemporaryDirectory(prefix="havne-cli-log-int-") as root:
         args = [cli, "log", "mock://interrupt", root, "--seconds", "30"]
         p = spawn(args, HAVNE_CLI_LOG_EVERY_MS="500")
-        time.sleep(1.5)
+        before = logging_lines(p)
+        if before is None:
+            return gave_up(f"exit {p.returncode} before a log line with values")
         got = send_interrupt(p, 15)
         if got == "skip":
             return 77
         if isinstance(got, str):
             return gave_up(got)
         out, err, _ = got
-        rows = without_summary(lines_of(out))
+        rows = without_summary(lines_of(before + out))
         if p.returncode != 0 or not rows or rows[-1].get("type") != "end" or \
                 rows[-1].get("reason") != "interrupted":
             return gave_up(f"exit {p.returncode}, last line {rows[-1:] !r}\n"

@@ -23,6 +23,7 @@ focus_named focus_now(const ecuio_session_t* session)
     focus_named f;
     f.ids = session->focus_ids;
     f.pick = (session->focus_flags & ECUIO_FOCUS_DEFAULT_PICK) != 0;
+    f.no_rows = (session->focus_flags & ECUIO_FOCUS_NO_ROWS) != 0;
     /* Only a session that asks has one: the others take it and change
      * nothing */
     f.min_sweep_ms = session->focus_requests ? session->focus_min_sweep_ms : 0;
@@ -41,7 +42,8 @@ void push_focus(ecuio_recorder_t* r, const focus_named& f)
     const std::vector<std::string> parts = focus_parts(r->defs, f.ids, &named);
     std::string lines;
     if (parts.empty()) {
-        lines = "none: every signal asked";
+        lines = f.no_rows ? "no rows: nothing of the set asked"
+                          : "none: every signal asked";
     }
     for (size_t k = 0; k < parts.size(); ++k) {
         if (k == 0) {
@@ -67,6 +69,33 @@ void push_focus(ecuio_recorder_t* r, const focus_named& f)
                                 f.pick ? "pick" : "focus", std::move(lines),
                                 f});
     }
+}
+
+ecuio_status_t push_text(ecuio_recorder_t* recorder, const char* utf8,
+                         item_kind kind)
+{
+    if (recorder == nullptr || utf8 == nullptr) {
+        return ECUIO_ERR_NULL_ARGUMENT;
+    }
+    if (!recorder->attached.load(std::memory_order_acquire)) {
+        return ECUIO_ERR_INVALID_ARGUMENT;
+    }
+    if (recorder->failed()) {
+        return ECUIO_ERR_RECORDING_FAILED;
+    }
+    const uint64_t now = ecuio_record_clock_us();
+    const uint64_t host_us =
+        now > recorder->zero_us ? now - recorder->zero_us : 0;
+    return ecuio_guard([&] {
+        std::string text = one_line(utf8);
+        std::lock_guard<std::mutex> g(recorder->note_m);
+        if (recorder->items.size() >= recorder->note_cap) {
+            recorder->notes_dropped.fetch_add(1, std::memory_order_relaxed);
+            return ECUIO_OK;
+        }
+        recorder->items.push_back(item{kind, host_us, std::move(text), {}, {}});
+        return ECUIO_OK;
+    });
 }
 
 } // namespace
@@ -108,57 +137,13 @@ extern "C" {
 ecuio_status_t ecuio_recorder_note(ecuio_recorder_t* recorder,
                                    const char* utf8_line)
 {
-    if (recorder == nullptr || utf8_line == nullptr) {
-        return ECUIO_ERR_NULL_ARGUMENT;
-    }
-    if (!recorder->attached.load(std::memory_order_acquire)) {
-        return ECUIO_ERR_INVALID_ARGUMENT;
-    }
-    if (recorder->failed()) {
-        return ECUIO_ERR_RECORDING_FAILED;
-    }
-    const uint64_t now = ecuio_record_clock_us();
-    const uint64_t host_us =
-        now > recorder->zero_us ? now - recorder->zero_us : 0;
-    return ecuio_guard([&] {
-        std::string line = one_line(utf8_line);
-        std::lock_guard<std::mutex> g(recorder->note_m);
-        if (recorder->items.size() >= recorder->note_cap) {
-            recorder->notes_dropped.fetch_add(1, std::memory_order_relaxed);
-            return ECUIO_OK;
-        }
-        recorder->items.push_back(
-            item{item_kind::note, host_us, std::move(line), {}, {}});
-        return ECUIO_OK;
-    });
+    return push_text(recorder, utf8_line, item_kind::note);
 }
 
 ecuio_status_t ecuio_recorder_mark(ecuio_recorder_t* recorder,
                                    const char* utf8_label)
 {
-    if (recorder == nullptr || utf8_label == nullptr) {
-        return ECUIO_ERR_NULL_ARGUMENT;
-    }
-    if (!recorder->attached.load(std::memory_order_acquire)) {
-        return ECUIO_ERR_INVALID_ARGUMENT;
-    }
-    if (recorder->failed()) {
-        return ECUIO_ERR_RECORDING_FAILED;
-    }
-    const uint64_t now = ecuio_record_clock_us();
-    const uint64_t host_us =
-        now > recorder->zero_us ? now - recorder->zero_us : 0;
-    return ecuio_guard([&] {
-        std::string label = one_line(utf8_label);
-        std::lock_guard<std::mutex> g(recorder->note_m);
-        if (recorder->items.size() >= recorder->note_cap) {
-            recorder->notes_dropped.fetch_add(1, std::memory_order_relaxed);
-            return ECUIO_OK;
-        }
-        recorder->items.push_back(
-            item{item_kind::mark, host_us, std::move(label), {}, {}});
-        return ECUIO_OK;
-    });
+    return push_text(recorder, utf8_label, item_kind::mark);
 }
 
 ecuio_status_t ecuio_recorder_get_state(const ecuio_recorder_t* recorder,

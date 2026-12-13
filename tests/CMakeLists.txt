@@ -224,7 +224,8 @@ add_executable(test_elm327 test_elm327.cpp test_elm327_session.cpp
     test_elm327_pack.cpp test_elm327_gate.cpp
     test_elm327_conversation.cpp test_elm327_operation.cpp
     test_elm327_modules.cpp
-    test_elm327_awake.cpp test_elm327_consent.cpp test_elm327_declared.cpp)
+    test_elm327_awake.cpp test_elm327_consent.cpp test_elm327_declared.cpp
+    test_elm327_legacy.cpp)
 target_include_directories(test_elm327 PRIVATE
     ${CMAKE_SOURCE_DIR}/core/src
 )
@@ -298,6 +299,9 @@ if(Python3_Interpreter_FOUND)
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/verify_scope.py selftest)
     add_test(NAME DocsOnlyTest.SelfTest
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/docs_only.py selftest)
+    add_test(NAME DocsOnlyTest.Lint
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/docs_only.py lint
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
     add_test(NAME ClosingCaptureTest.SelfTest
         COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/scripts/closing_capture.py selftest)
     add_test(NAME PrTextCheckTest.SelfTest
@@ -481,11 +485,14 @@ if(TARGET havne-cli)
                     $<TARGET_FILE:havne-cli>)
         set_tests_properties(CliSignalTest.EnhancedCodesEndsAtAnInterrupt PROPERTIES
             TIMEOUT 60 SKIP_RETURN_CODE 77)
-        add_test(NAME CliTransferRunTest.imports
-            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_transfer_import.py
-                    csv-import,csv-guess $<TARGET_FILE:havne-cli>
-                    ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/import/csv)
-        set_tests_properties(CliTransferRunTest.imports PROPERTIES TIMEOUT 120)
+        foreach(_mode csv-import csv-guess)
+            string(REPLACE "-" "_" _case "${_mode}")
+            add_test(NAME CliTransferRunTest.${_case}
+                COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_transfer_import.py
+                        ${_mode} $<TARGET_FILE:havne-cli>
+                        ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/import/csv)
+            set_tests_properties(CliTransferRunTest.${_case} PROPERTIES TIMEOUT 120)
+        endforeach()
         add_test(NAME CliHealthRunTest.session
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_health.py
                     session $<TARGET_FILE:havne-cli>)

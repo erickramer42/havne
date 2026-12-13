@@ -15,7 +15,7 @@ void fail_new_on_this_thread(unsigned long n);
 
 namespace {
 using dump_file_test::Folder;
-using ecuio_operation::journal_find;
+using ecuio_operation::journal_judge;
 using ecuio_operation::journal_found;
 using ecuio_operation::journal_head;
 using ecuio_operation::journal_mark;
@@ -187,23 +187,24 @@ CASE_ROW(own_restore, it_is_written_ahead_and_reads_back_unfinished, f)
 {
     const std::string folder = f.path.u8string();
     std::string why;
-    EXPECT_EQ(journal_find(folder, 0x7E8, &why), journal_found::none);
+    EXPECT_EQ(journal_judge(folder, 0x7E8).found, journal_found::none);
     journal_writer j;
     ASSERT_TRUE(open(j, folder, head_of(), &why)) << why;
     const std::string path = ecuio_operation::journal_path(folder, 0x7E8);
     EXPECT_NE(read_all(path).find("\"state\": \"ready\""), std::string::npos)
         << "on the disk before the start returns";
-    EXPECT_EQ(journal_find(folder, 0x7E8, &why), journal_found::none)
+    EXPECT_EQ(journal_judge(folder, 0x7E8).found, journal_found::none)
         << "a journal still ready began no write";
 
     journal_mark m;
     m.state = journal_state::writing;
     j.post(m);
     ASSERT_TRUE(flushed(j));
-    EXPECT_EQ(journal_find(folder, 0x7E8, &why), journal_found::unfinished);
-    EXPECT_EQ(why, "the flash journal 000007E8.havnejournal says a flash of "
+    const journal_view unfinished = journal_judge(folder, 0x7E8);
+    EXPECT_EQ(unfinished.found, journal_found::unfinished);
+    EXPECT_EQ(unfinished.why, "the flash journal 000007E8.havnejournal says a flash of "
                    "this module didn't finish: the module may be mid-flash");
-    EXPECT_EQ(journal_find(folder, 0x7E9, &why), journal_found::none)
+    EXPECT_EQ(journal_judge(folder, 0x7E9).found, journal_found::none)
         << "a journal is its module's";
 
     m.written = 2;
@@ -213,17 +214,17 @@ CASE_ROW(own_restore, it_is_written_ahead_and_reads_back_unfinished, f)
     const std::string text = read_all(path);
     EXPECT_EQ(text.find("\"written\": false"), std::string::npos);
     j.close(false);
-    EXPECT_EQ(journal_find(folder, 0x7E8, &why), journal_found::unfinished)
+    EXPECT_EQ(journal_judge(folder, 0x7E8).found, journal_found::unfinished)
         << "a close past the floor keeps it";
 
     journal_writer again;
     EXPECT_FALSE(open(again, folder, head_of(), &why))
         << "a new flash never writes over it";
     again.close(true);
-    EXPECT_EQ(journal_find(folder, 0x7E8, &why), journal_found::unfinished);
+    EXPECT_EQ(journal_judge(folder, 0x7E8).found, journal_found::unfinished);
     ASSERT_TRUE(open(again, folder, head_of(), &why, writing())) << why;
     again.close(true);
-    EXPECT_EQ(journal_find(folder, 0x7E8, &why), journal_found::unfinished)
+    EXPECT_EQ(journal_judge(folder, 0x7E8).found, journal_found::unfinished)
         << "a recovery's close keeps the module part-written";
 }
 
@@ -235,7 +236,7 @@ CASE_ROW(own_restore, a_failed_write_is_told, f)
     journal_writer refused;
     EXPECT_FALSE(open(refused, folder, head_of(), &why));
     EXPECT_EQ(why.rfind("the flash journal can't be written: ", 0), 0u) << why;
-    EXPECT_EQ(journal_find(folder, 0x7E8, &why), journal_found::none);
+    EXPECT_EQ(journal_judge(folder, 0x7E8).found, journal_found::none);
 
     journal_writer j;
     ASSERT_TRUE(open(j, folder, head_of(), &why)) << why;
@@ -264,16 +265,14 @@ CASE_ROW(own_restore, a_journal_no_havne_reads_is_taken_as_mid_flash, f)
           "{\"state\": \"ready\"}", "[1]",
           "{\"havne_journal\": 1, \"state\": 3}"}) {
         put(path, text);
-        std::string why;
-        EXPECT_EQ(journal_find(folder, 0x7E8, &why), journal_found::failed)
-            << text;
-        EXPECT_EQ(why, "the flash journal 000007E8.havnejournal isn't one "
+        const journal_view v = journal_judge(folder, 0x7E8);
+        EXPECT_EQ(v.found, journal_found::failed) << text;
+        EXPECT_EQ(v.why, "the flash journal 000007E8.havnejournal isn't one "
                        "this Havne reads: the module may be mid-flash");
     }
     std::ofstream(path, std::ios::binary | std::ios::trunc)
         << "{\"havne_journal\": 1, \"state\": \"done\"}";
-    std::string why;
-    EXPECT_EQ(journal_find(folder, 0x7E8, &why), journal_found::none);
+    EXPECT_EQ(journal_judge(folder, 0x7E8).found, journal_found::none);
 }
 
 CASE_ROW(own_restore, a_second_past_its_bound_doesnt_read, f)
@@ -440,9 +439,9 @@ CASE_ROW(own_restore, a_state_it_doesnt_know_refuses_the_next_flash, f)
     const std::string folder = f.path.u8string();
     std::ofstream(journal_path(folder, 0x7E8), std::ios::binary)
         << R"({"havne_journal": 1, "state": "erasing"})";
-    std::string why;
-    EXPECT_EQ(journal_find(folder, 0x7E8, &why), journal_found::failed);
-    EXPECT_EQ(why, "the flash journal 000007E8.havnejournal isn't one this "
+    const journal_view v = journal_judge(folder, 0x7E8);
+    EXPECT_EQ(v.found, journal_found::failed);
+    EXPECT_EQ(v.why, "the flash journal 000007E8.havnejournal isn't one this "
                    "Havne reads: the module may be mid-flash");
 }
 
@@ -454,8 +453,7 @@ CASE_ROW(own_restore, a_closed_writers_later_remove_keeps_the_file, f)
     ASSERT_TRUE(open(j, folder, head_of(), &why)) << why;
     j.close(false);
     j.close(true);
-    std::string found;
-    EXPECT_EQ(journal_find(folder, 0x7E8, &found), journal_found::none);
+    EXPECT_EQ(journal_judge(folder, 0x7E8).found, journal_found::none);
     EXPECT_TRUE(std::ifstream(journal_path(folder, 0x7E8)).good());
 }
 
@@ -514,7 +512,7 @@ CASE_ROW(own_restore, a_finished_flashs_journal_is_removed_and_none_is_carried,
     ASSERT_TRUE(flushed(j));
     j.close(true);
     EXPECT_FALSE(std::ifstream(path).good());
-    EXPECT_EQ(journal_find(folder, 0x7E8, &why), journal_found::none);
+    EXPECT_EQ(journal_judge(folder, 0x7E8).found, journal_found::none);
 }
 
 CASE_ROW(own_restore, the_file_stamp_reads_back_and_an_odd_one_doesnt, f)

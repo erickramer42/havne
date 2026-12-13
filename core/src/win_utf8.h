@@ -16,6 +16,8 @@
 #include <windows.h>
 
 #include <cstddef>
+#include <cwchar>
+#include <string>
 
 /* UTF-8 to UTF-16, terminator included. False, with out empty, when the
  * input isn't valid UTF-8 or doesn't fit in cap wide characters. */
@@ -42,6 +44,16 @@ inline bool ecuio_wide_to_utf8(const wchar_t* in, char* out, size_t cap)
         return false;
     }
     return true;
+}
+
+inline std::wstring ecuio_utf8_wide(const std::string& utf8)
+{
+    std::wstring w(utf8.size() + 1, L'\0');
+    if (!ecuio_utf8_to_wide(utf8.c_str(), &w[0], w.size())) {
+        return std::wstring();
+    }
+    w.resize(wcslen(w.c_str()));
+    return w;
 }
 
 #endif /* _WIN32 */

@@ -168,6 +168,7 @@ inline void drop_word(ecuio_bound_channel& b, session_run& o)
     r.level = o.p->level;
     r.unlock = ecuio_unlock_state::ended;
     r.nrc = 0;
+    r.late = false;
     ++r.words_ended;
 }
 
@@ -203,11 +204,6 @@ inline bool word_owed(ecuio_session_t* s, session_run& o)
     }
     drop_word(*b, o);
     return b->conversation.report.words_ended != b->ends_seen;
-}
-
-inline int64_t answer_wait_us(const session_run& o)
-{
-    return o.pending_us != 0 ? o.pending_us : ECUIO_ENGINE_PENDING_WAIT_US;
 }
 
 constexpr int64_t kSilenceMostUs = ECUIO_ENGINE_S3_US / 2;
@@ -303,11 +299,11 @@ inline bool own_leave(session_run& o, ecuio_request_engine* e, int64_t now_us)
     }
     if (o.own == own_step::leaving) {
         e->chans[o.channel].run_left =
-            o.own_end.end == ecuio_talk_end::answered;
+            o.own_end.end == ecuio_talk_end::answered && !routine_restarts(o);
         ecuio_engine_session_returned(e, o.channel);
         o.own = own_step::left;
-        o.closing_need_quiet =
-            reset && o.own_end.end == ecuio_talk_end::answered;
+        o.closing_need_quiet = (reset || routine_restarts(o)) &&
+                               o.own_end.end == ecuio_talk_end::answered;
         o.closing_restarting =
             o.closing_need_quiet || o.own_end.end == ecuio_talk_end::unanswered;
     }
@@ -346,6 +342,16 @@ inline void log_delay(ecuio_session_t* s, int64_t wait_us)
     }
 }
 
+inline void log_late(ecuio_session_t* s)
+{
+    if (char* line = log_slot(s)) {
+        std::snprintf(line, sizeof s->run_lines.text[0],
+                      "run unlock  the key's window ran out before it went "
+                      "(nothing reached the module): the seed was asked "
+                      "again once");
+    }
+}
+
 inline void word_end(ecuio_session_t* s, ecuio_bound_channel& b, session_run& o,
                      int64_t now_us)
 {
@@ -354,6 +360,9 @@ inline void word_end(ecuio_session_t* s, ecuio_bound_channel& b, session_run& o,
     const bool delayed = ecuio_conversation_seed_retried(r) &&
                          r.nrc == ecuio_security::kNrcDelayNotExpired &&
                          !o.delay_waited;
+    if (r.late) {
+        log_late(s);
+    }
     if (u == ecuio_unlock_state::unlocked) {
         ++o.unlocks;
     }
@@ -865,8 +874,8 @@ inline void functional_step(const ecuio_session_t* s, session_run& o,
         o.kept_out = false;
         o.burst_sent = o.burst_sent || e->aside[0] == ECUIO_SESSION_CONTROL;
     }
-    const bool over = o.r.at == run_stage::done || o.own == own_step::leaving ||
-                      o.own == own_step::left;
+    const bool over = o.r.at == run_stage::done || last_upload_exit(o.r) ||
+                      o.own == own_step::leaving || o.own == own_step::left;
     if (o.quiet_out && (over || o.r.canceled)) {
         o.quiet_out = false;
         o.quiet_next_us = 0;

@@ -1,0 +1,4 @@
+### Fixed
+- At the run's module's restart the closing first sends one functional suppressed `10 81`, so a module the `10 82` burst held that no channel names or opens is sent its return too (Known Issue #51 stays open until a car run shows it returns); the modules beside still get their physical `10 01` after it.
+- A module beside whose codes read before the run never answered is no longer asked `10 01` until the 30 s ceiling at the closing.
+- `scripts/closing_capture.py check` counts a reply as an answer to the latest poll before it, so a restart quicker than its answer window is no longer judged "answered its first poll", and after a burst it requires the functional `10 81` at the restart before any `10 01` beside.

@@ -19,6 +19,8 @@ Rectangle {
     property string bluetoothPermission: Bluetooth.permission
     property bool bluetoothNeedsSettings: Bluetooth.needsSettings
     property bool bluetoothScanning: Bluetooth.scanning
+    property bool bluetoothScan: Bluetooth.bleScan
+    property string bluetoothPairing: Bluetooth.pairingPlace
     property real rowHeight: Theme.touchTarget
     readonly property int maxAdapterRows: 6
 
@@ -298,7 +300,7 @@ Rectangle {
                     wrapMode: Text.WordWrap
                     font.pixelSize: Theme.fontCaption
                     color: Theme.textDim
-                    text: qsTr("Havne needs Android's permission to list paired adapters")
+                    text: qsTr("Havne needs permission to list paired adapters")
                 }
                 ThemedButton {
                     objectName: "connectAllow"
@@ -318,11 +320,22 @@ Rectangle {
                     wrapMode: Text.WordWrap
                     font.pixelSize: Theme.fontCaption
                     color: Theme.textDim
-                    text: qsTr("Pair an adapter in Android's Bluetooth settings, or scan")
+                    text: list.bluetoothScan
+                          ? qsTr("Pair an adapter in %1, or scan").arg(list.bluetoothPairing)
+                          : qsTr("Pair an adapter in %1, then Refresh").arg(list.bluetoothPairing)
+                }
+                ThemedButton {
+                    objectName: "connectRefresh"
+                    flat: true
+                    visible: !list.bluetoothScan
+                    enabled: !list.busy
+                    text: qsTr("Refresh")
+                    onClicked: list.askBluetooth()
                 }
                 ThemedButton {
                     objectName: "connectScan"
                     flat: true
+                    visible: list.bluetoothScan
                     enabled: !list.bluetoothScanning && !list.busy
                     text: list.bluetoothScanning ? qsTr("Scanning…") : qsTr("Scan")
                     onClicked: Bluetooth.scan()

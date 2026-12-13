@@ -168,6 +168,7 @@ extern "C" {
 
 #define ECUIO_OPERATION_CODE_MODULE_CLEARED 0x1u
 #define ECUIO_OPERATION_CODE_CLEAR_UNKNOWN  0x2u
+#define ECUIO_OPERATION_CODE_SET_AGAIN      0x4u
 
 typedef struct ecuio_operation_request {
     uint32_t struct_size; /* the caller's sizeof, at least this one's */

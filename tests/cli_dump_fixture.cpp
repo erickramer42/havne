@@ -1,7 +1,7 @@
 #include "operation_plan_support.h"
 #include "plugin_flash_support.h"
 #include "plugin_kernel_support.h"
-#include "sim_kernel.h"
+#include "sim_kernel_image.h"
 
 #include <cstdio>
 #include <string>

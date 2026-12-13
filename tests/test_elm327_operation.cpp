@@ -8,8 +8,10 @@
 #include "operation_plan_support.h"
 #include "test_elm327_support.h"
 
+#include <chrono>
 #include <cstdio>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -137,6 +139,36 @@ TEST_F(Elm327OperationTest, APlanThatFitsAFrameIsCopiedWhole)
     EXPECT_EQ(log.find(bare), std::string::npos) << bare;
 }
 
+TEST_F(Elm327OperationTest, NoRowIsAskedFromTheRunsStartOn)
+{
+    const EnvSet frame_logging("ECUIO_SUR_LOG_FRAMES", "1");
+    const LogDir logs("elm327-operation");
+    {
+        conversation_session::Session s;
+        ASSERT_NO_FATAL_FAILURE(open(session_operation::one_frame_plan(), &s));
+        ASSERT_EQ(begin(s.get()), ECUIO_OK) << ecuio_last_error_detail();
+        ASSERT_EQ(session_operation::ended(s.get()).end,
+                  ECUIO_OPERATION_END_SAVED);
+        uint32_t id = 0;
+        ASSERT_EQ(ecuio_session_read_module_codes(s.get(), 0, 0, &id), ECUIO_OK)
+            << ecuio_last_error_detail();
+        ecuio_module_codes_t r{};
+        for (int i = 0; i < 400; ++i) {
+            ASSERT_EQ(ecuio_session_get_module_codes(s.get(), 0, &r), ECUIO_OK);
+            if ((r.flags & ECUIO_MODULE_CODES_COMPLETE) != 0 &&
+                r.read_id >= id) {
+                break;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+        ASSERT_NE(r.flags & ECUIO_MODULE_CODES_COMPLETE, 0u);
+    }
+    const std::string log = logs.only_log();
+    const size_t run = log.find("run envelope");
+    ASSERT_NE(run, std::string::npos) << log;
+    EXPECT_EQ(log.find("> 22F40D", run), std::string::npos) << log.substr(run);
+}
+
 TEST_F(Elm327OperationTest, APlanAskedInMoreThanAFrameIsRefusedAtTheStart)
 {
     conversation_session::Session s;
@@ -217,7 +249,7 @@ TEST_F(Elm327OperationTest, AReadSlowerThanTheSetupsWaitIsHeardThenFitted)
     });
 }
 
-TEST_F(Elm327OperationTest, AReadAnsweredNoDataIsAskedAgainAtOnce)
+TEST_F(Elm327OperationTest, AReadAnsweredNoDataIsListenedForThenAskedAgain)
 {
     fake_elm327::with([](fake_elm327::adapter& a) {
         a.k.read_no_data = 1;
@@ -231,9 +263,19 @@ TEST_F(Elm327OperationTest, AReadAnsweredNoDataIsAskedAgainAtOnce)
     fake_elm327::with([](fake_elm327::adapter& a) {
         ASSERT_GE(a.reads, 4u);
         EXPECT_LT(a.read_st_ms[2], 0xFFu * 4u) << "fitted before the NO DATA";
-        const int64_t gap_ms =
-            (a.read_us[3] - a.read_us[2]) / 1000 - int64_t{a.read_st_ms[2]};
-        EXPECT_LT(gap_ms, 500) << "no idle after NO DATA";
+        const int64_t unheard = a.read_us[2] + int64_t{a.read_st_ms[2]} * 1000;
+        int64_t listen = 0;
+        for (uint32_t i = 0; i < a.requests && i < a.kRecordDepth; ++i) {
+            if (a.request_sid[i] == 0x3E && a.request_us[i] > unheard) {
+                listen = a.request_us[i];
+                break;
+            }
+        }
+        ASSERT_NE(listen, 0) << "listened for after NO DATA";
+        EXPECT_LT((listen - unheard) / 1000, 500) << "no idle after NO DATA";
+        const int64_t again_ms = (a.read_us[3] - a.read_us[2]) / 1000;
+        EXPECT_GE(again_ms, 2500) << "asked again once its wait ran out";
+        EXPECT_LT(again_ms, 2900) << "the listening ends with the wait";
         EXPECT_EQ(a.read_st_ms[3], 0xFFu * 4u) << "asked again waiting most";
     });
 }
@@ -285,16 +327,46 @@ TEST_F(Elm327OperationTest, ANewRunsFirstReadWaitsMostAgain)
     });
 }
 
-TEST_F(Elm327OperationTest, AModuleSlowerThanTheLongestWaitLeavesNoCopy)
+TEST_F(Elm327OperationTest, AModulePastTheLongestWaitIsHeardWithoutAskingAgain)
 {
     fake_elm327::with([](fake_elm327::adapter& a) {
-        a.k.read_delay_ms = 1200;
+        a.k.read_delay_ms = 1100;
+        a.k.read_answers_past_st = true;
+        a.k.read_slow_reads = 3;
+    });
+    conversation_session::Session s;
+    ASSERT_NO_FATAL_FAILURE(open(session_operation::one_frame_plan(), &s));
+    ASSERT_EQ(begin(s.get()), ECUIO_OK) << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = session_operation::ended(s.get());
+    ASSERT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
+    EXPECT_EQ(session_operation::image_at(folder_.at(v.name)),
+              session_operation::memory_of(fake_ecu::kVin, kLowAt, kLowBytes));
+    fake_elm327::with([](fake_elm327::adapter& a) {
+        EXPECT_EQ(a.lates_heard, 3u) << "each slow answer heard late";
+        EXPECT_EQ(a.reads, kLowBytes / 0x80) << "no block asked again";
+    });
+}
+
+TEST_F(Elm327OperationTest, ALateAnswerToAnEarlierReadIsNeverKeptAsTheNext)
+{
+    fake_elm327::with([](fake_elm327::adapter& a) {
+        a.k.read_delay_ms = 3000;
         a.k.read_answers_past_st = true;
     });
     conversation_session::Session s;
     ASSERT_NO_FATAL_FAILURE(open(session_operation::one_frame_plan(), &s));
     ASSERT_EQ(begin(s.get()), ECUIO_OK) << ecuio_last_error_detail();
     const ecuio_operation_state_t v = session_operation::ended(s.get());
-    EXPECT_NE(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_BAD_REPLY) << v.words;
+    EXPECT_STREQ(v.words, "the block at offset 128 of \"low\", read twice "
+                          "after a request asked again, did not match: "
+                          "nothing was kept");
     EXPECT_TRUE(files().empty()) << "no copy kept from a shifted reply";
+    fake_elm327::with([](fake_elm327::adapter& a) {
+        EXPECT_EQ(a.lates_heard, 3u)
+            << "the first read's answer, then the one asked again in the "
+               "next read's wait, then the next read's own";
+        a.clear();
+        EXPECT_EQ(a.lates_heard, 0u) << "the next case counts from none";
+    });
 }

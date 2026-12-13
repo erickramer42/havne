@@ -88,7 +88,7 @@ signature holds the iPhone's ID: keep that copy to yourself.
 | `mock://demo`, a simulated car | Works with no hardware. Home's list ends with its Demo data row |
 | An ELM327 adapter on a USB serial port | macOS only: pick its port in Settings; the adapter's driver must give the Mac a serial port (`/dev/cu.*`) |
 | A WiFi ELM327 adapter | Join the adapter's WiFi, then pick its preset in Settings: "WiFi: OBDX (192.168.4.1:23)" or "WiFi: most others (192.168.0.10:35000)". The system asks once whether Havne may find devices on the local network: allow it |
-| A Bluetooth adapter | Not here: Havne's Bluetooth is Android's alone, and iOS opens classic Bluetooth serial links only to Apple-certified (MFi) accessories |
+| A Bluetooth adapter | macOS: pair it in System Settings > Bluetooth; Connection lists it and connects over its own RFCOMM link (the system asks once whether Havne may use Bluetooth: allow it); unvalidated, no Mac has run it. iOS: not here, it opens classic Bluetooth serial links only to Apple-certified (MFi) accessories. BLE adapters are Android's |
 | J2534 and SocketCAN | Windows and Linux only |
 
 Worth reporting: whether it opens and draws, the Dashboard and Live on

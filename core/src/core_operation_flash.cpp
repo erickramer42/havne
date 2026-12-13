@@ -222,8 +222,6 @@ void recovery_retarget(const session_run& o, const plan& p, recovery_by by,
     journal_head& h = j->head;
     if (by == recovery_by::other) {
         h.sectors = plan_sectors(p);
-        j->mark.erased =
-            j->mark.erased == 0 ? 0 : static_cast<uint32_t>(h.sectors.size());
         j->mark.matched = matched;
     }
     h.images = std::move(images);

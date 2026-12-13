@@ -40,8 +40,8 @@ workflow). The path and its mode decide: a symlink, an executable or a type
 change is not docs, and neither is an empty diff, a diff git can't give, a
 manual run on `main` or with `all=true`. `verify_scope.py`'s table for
 `verify.sh --changed` is wider; `DocsOnlyTest.SelfTest` holds everything
-`docs_only.py` accepts inside it. For docs alone `scope` also checks that
-every relative link resolves (the full docs lint is local), and every other
+`docs_only.py` accepts inside it. For docs alone `scope` also runs the
+docs link lint, and every other
 job but `cited-tests` is skipped by its `if`. A skipped matrix job appears
 under its unexpanded name, so a rule requiring a shard by name would wait
 forever: require `ci-result` or `scope`.
@@ -165,11 +165,12 @@ Every ctest step but the sanitizers' runs `scripts/ctest_retry.sh`: when 1 to 5
 cases fail it reruns them once, and a case that then passes is named as flaky
 in a warning and the step summary; more than 5 failures, or a second failure,
 fail the step.
+A pull request's `core-and-tests`, `win-build` and `macos-build` (first shard) also repeat each gtest case the diff adds or changes under `tests/`, 20 times shuffled in its own binary (`scripts/flake_gate.py`); a failure names the case.
 
 | Job | Runner | Does |
 |---|---|---|
 | `scope` | Ubuntu | Judges docs-alone and the groups above, checks the docs' relative links, then (unless docs alone or smoke only) runs the cheap repository checks as steps: `scripts/source_rules.py check` (layering and portability rules, and a snprintf return added to an offset: use `ecuio_append_text` in `core/src/bounded_text.h`; each finding with a fix line), and on a PR or a topic branch's manual run `scripts/filelength_check.py` (a new source file past 1,000 lines, or a listed one that grew). A failed check fails `scope`, so the rule is named in the run's first minute and no other job starts. |
-| `cited-tests` | Ubuntu | Fails when a committed Markdown file (records excepted) cites a `Suite.Case` that no test defines: gtest cases by source scan, ctest-only names read from the CMake files (`scripts/docs_lint.py lint`). It runs on a docs-only change too, the one change that can cite a missing test. A `` `.Case` `` after a named suite on the same line is read against it. |
+| `cited-tests` | Ubuntu | Fails when a committed Markdown file (records excepted) cites a `Suite.Case` that no test defines: gtest cases by source scan, ctest-only names read from the CMake files (`scripts/docs_lint.py lint`). It runs on a docs-only change too, the one change that can cite a missing test. A `` `.Case` `` after a named suite on the same line is read against it. The job also runs `scripts/docs_only.py lint` on every change: each relative link in a docs Markdown file names a file that exists, and a `#anchor` names a heading of that file by GitHub's slug rules (or an `id` or `name` attribute); `DocsOnlyTest.Lint` is the same check in `verify.sh`. |
 | `workflow-check` | Ubuntu | Runs `scripts/workflow_check.py selftest` and `check` (every `uses:` pinned to a full SHA with a version comment, a `timeout-minutes` on every job that runs steps, every `ci.yml` job reaching `scope` through `needs` except `ci-result`, `ci-result` needing every job, and the tag reaching `release.yml`'s scripts only through `env`), `actionlint` v1.7.12 over the workflows, and a step that fails once PyPI lists aqtinstall 3.4.0 or later (the Windows Qt installs then return to PyPI; "Temporary workarounds" below). Skips a docs-only change. |
 | `core-and-tests` | Ubuntu, GCC, no Qt | Builds core and the Qt-free tests; ctest on a push, a manual run and a deep run, and on a PR only what nothing else runs there (`PythonTest.*`, the schema suites, `WheelTest`, `ProbeNotesTest.*`). The tests' Python is a venv with hash-pinned jsonschema and pytest. Then installs libabigail and runs `scripts/abi-check.sh` ([The C ABI check](#the-c-abi-check)) into the run's summary. Builds under sccache. |
 | `core-sanitizers` (1/2, 2/2) | Ubuntu, GCC, no Qt | The same tests in Debug under ASan, UBSan and LeakSanitizer, each shard every second case (`-I k,,2`). Brings up `vcan0` and requires the vcan suites (`ECUIO_VCAN_REQUIRED`), so the SocketCAN worker runs sanitized; the first shard also runs the interface-down case under sudo and `CliTransferRunTest.candump`. Blocking. |

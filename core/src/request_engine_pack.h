@@ -11,6 +11,7 @@
 
 #include "isotp.h"
 #include "request_engine_rotation.h"
+#include "request_engine_scan.h"
 
 /* Whether request i of channel c may go in a pack: packing on and not
  * ended, the walk over, a Service 01 PID the bitmaps list that isn't a
@@ -30,6 +31,13 @@ inline bool ecuio_engine_packable(const ecuio_request_engine* e, uint32_t c,
            ch.pid_len[pid] != 0 && ch.pid_len[pid] != ECUIO_ENGINE_PID_LONG;
 }
 
+inline bool ecuio_engine_talk_segmented(const ecuio_engine_talk_state& t)
+{
+    const bool seed_fits = t.kind == ecuio_talk_kind::seed &&
+                           t.reply_len != 0 && isotp_frames(t.reply_len) == 1;
+    return t.kind != ecuio_talk_kind::key && !seed_fits;
+}
+
 /* Whether the reply to request r of channel c is expected to take more
  * than one CAN frame (Known Issue #42's hold): a pack by its records'
  * lengths, a table row by its last answer, and always an identification
@@ -40,8 +48,7 @@ inline bool ecuio_engine_packable(const ecuio_request_engine* e, uint32_t c,
  * a Service 01 PID, J1979's length: segmented when either reaches past a
  * Single Frame, so its first ask shares the bus with no one while it is
  * out. A row whose wait ran out before any answer counts as one frame
- * until a recovery or its module's waking (ran_out), as does any other
- * one-shot, and a talk is never judged. */
+ */
 inline bool ecuio_engine_reply_segmented(const ecuio_request_engine* e,
                                          uint32_t c, int32_t r)
 {
@@ -57,8 +64,10 @@ inline bool ecuio_engine_reply_segmented(const ecuio_request_engine* e,
                             q.bytes[1] == 0xF1 && q.bytes[2] == 0x90;
         const bool list =
             ch.codes.out && ch.codes.step == ECUIO_CODES_STEP_LIST;
-        return !ch.talk.out &&
-               (ch.identifying || ch.diagnosing || list || vin_09 || vin_22);
+        if (ch.talk.out) {
+            return ecuio_engine_talk_segmented(ch.talk);
+        }
+        return ch.identifying || ch.diagnosing || list || vin_09 || vin_22;
     }
     if (r < 0 || static_cast<uint32_t>(r) >= e->count) {
         return false;
@@ -140,6 +149,21 @@ inline void ecuio_engine_pack_failed(ecuio_request_engine* e, uint32_t c)
     }
 }
 
+inline void ecuio_engine_pack_rows_answered(ecuio_request_engine* e, uint32_t c,
+                                            const uint8_t* data, uint32_t end)
+{
+    const ecuio_engine_channel& ch = e->chans[c];
+    for (uint32_t at = 1; at < end; at += 1u + ch.pid_len[data[at]]) {
+        for (uint32_t k = 0; k < ch.pack_count; ++k) {
+            if (ch.pack.bytes[1 + k] == data[at]) {
+                ecuio_engine_row_frames(
+                    e->requests[ch.pack_rows[k]],
+                    ecuio_engine_reply_frames(2u + ch.pid_len[data[at]]));
+            }
+        }
+    }
+}
+
 /* A frame on channel c while its pack is out: a positive reply whose
  * first record's PID is one of the pack's answers it, and succeeds when
  * its records, each of a PID the pack asked at the length its own reply
@@ -177,6 +201,7 @@ inline ecuio_reply ecuio_engine_pack_reply(ecuio_request_engine* e,
         }
         ch.outstanding = ECUIO_ENGINE_NONE;
         ch.in_step = true;
+        ecuio_engine_pack_rows_answered(e, c, data, at);
         if (filled) {
             ch.pack_failures = 0;
             if (!ch.packed) {

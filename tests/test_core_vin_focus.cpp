@@ -228,9 +228,19 @@ CASE_ROW(set_focus, set_focus_with_checks_its_minimum_and_the_worker_takes_it,
         << "the mock asks nothing";
     const uint32_t generation = s->focus_generation.load();
     EXPECT_EQ(ecuio_session_set_focus_with(s, &rpm, 1, 100,
-                                           ECUIO_FOCUS_DEFAULT_PICK | 0x2u),
+                                           ECUIO_FOCUS_DEFAULT_PICK | 0x4u),
               ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_STREQ(ecuio_last_error_detail(), "the focus takes no flag 0x2");
+    EXPECT_STREQ(ecuio_last_error_detail(), "the focus takes no flag 0x4");
+    for (const uint32_t count : {0u, 1u}) {
+        EXPECT_EQ(ecuio_session_set_focus_with(
+                      s, &rpm, count, 0,
+                      ECUIO_FOCUS_NO_ROWS |
+                          (count == 0 ? ECUIO_FOCUS_DEFAULT_PICK : 0u)),
+                  ECUIO_ERR_INVALID_ARGUMENT);
+        EXPECT_STREQ(ecuio_last_error_detail(),
+                     "asking no rows takes no signals, no minimum time "
+                     "between sweeps and no other flag");
+    }
     EXPECT_EQ(ecuio_session_set_focus_with(s, nullptr, 0, 0,
                                            ECUIO_FOCUS_DEFAULT_PICK),
               ECUIO_ERR_INVALID_ARGUMENT);
@@ -279,8 +289,18 @@ CASE_ROW(set_focus, set_focus_with_checks_its_minimum_and_the_worker_takes_it,
     EXPECT_EQ(in_rotation(), 1u);
     EXPECT_EQ(s->focus_flags, 0u);
 
+    ASSERT_EQ(
+        ecuio_session_set_focus_with(s, nullptr, 0, 0, ECUIO_FOCUS_NO_ROWS),
+        ECUIO_OK);
+    ecuio_take_focus(s, e.get(), seen);
+    EXPECT_TRUE(e->focused);
+    EXPECT_TRUE(e->no_rows);
+    EXPECT_EQ(in_rotation(), 0u);
+
     ASSERT_EQ(ecuio_session_set_focus_with(s, &rpm, 1, 250, 0), ECUIO_OK);
     ecuio_take_focus(s, e.get(), seen);
+    EXPECT_FALSE(e->no_rows);
+    EXPECT_EQ(in_rotation(), 1u);
     ASSERT_EQ(ecuio_session_set_focus_with(s, nullptr, 0, 0, 0), ECUIO_OK);
     ecuio_take_focus(s, e.get(), seen);
     EXPECT_FALSE(e->focused);

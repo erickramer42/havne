@@ -331,7 +331,8 @@ TEST(CliWriteLineTest, AClosingAddsItsLinesToTheRunsConfirmation)
         {cli::Confirm::dump,
          fixture_closing(1),
          {"closing-routine", "clear-every"}},
-        {cli::Confirm::dump, ECUIO_CONFIRM_CLEAR_CAUSED, {"clear-caused"}},
+        {cli::Confirm::dump, ECUIO_CONFIRM_CLEAR_CAUSED, {}},
+        {cli::Confirm::flash, ECUIO_CONFIRM_CLEAR_CAUSED, {"clear-caused"}},
     };
     for (const auto& row : rows) {
         const std::vector<std::string> plain = keys_of(row.kind);
@@ -344,6 +345,8 @@ TEST(CliWriteLineTest, AClosingAddsItsLinesToTheRunsConfirmation)
         }
         EXPECT_EQ(added, row.added) << row.closing;
     }
+    EXPECT_TRUE(has(keys_of(cli::Confirm::dump), "clear-caused"));
+    EXPECT_FALSE(has(keys_of(cli::Confirm::flash), "clear-caused"));
 }
 
 TEST(CliJournalFolderTest, AReadNamesTheBackupsOnlyWhereTheyAreAndMakesNone)

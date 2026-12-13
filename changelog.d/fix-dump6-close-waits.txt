@@ -1,0 +1,6 @@
+### Changed
+- A plan's `"leave": "routine"` is a leave again: `10 01` after the closing routine, and when the routine answered, the closing asks `10 01` until the module has gone silent and answers again (its own restart, 30 s at most) before any module is read or cleared. A refused routine means no restart. `havne-cli plugins check` no longer warns about it.
+
+### Fixed
+- A kernel read's functional `3E 80` keep-alive stops at the last block's answer, as the reference tool's does, instead of running through the transfer's end and up to the closing routine.
+- After a functional closing request such as `04`, a module that answered "pending" (`7F 04 78`) gets its next request, and every module the next functional request, only after its final answer (or its pending wait, the module's own P2* where it gave one, ends), where it was asked at once and ignored the clear and the reads.

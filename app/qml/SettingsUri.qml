@@ -170,7 +170,7 @@ Item {
                   "did", "hold"],
         "elm327": ["baud", "serial", "filter", "txid", "poll", "probe", "identify", "diagnose",
                    "pack", "packframes", "scan", "gap", "session", "keepalive_ms", "profile",
-                   "did"],
+                   "did", "protocol"],
         "socketcan": ["profile", "did", "baud", "filter", "txid", "poll", "probe", "identify",
                       "diagnose", "pack", "packframes", "scan", "gap", "session",
                       "keepalive_ms"]

@@ -5,6 +5,7 @@
 #include "dump_file_support.h"
 #include "operation_plan_support.h"
 #include "plugin_kernel_support.h"
+#include "sim_kernel_image.h"
 #include "sim_memory_support.h"
 
 #include "../core/src/operation_session.h"
@@ -92,6 +93,9 @@ struct Bench {
     Script script;
     std::function<bool(const Bytes&)> unsent;
     std::function<void(Bench&)> while_out;
+    std::function<void(Bench&)> each_pass;
+    std::function<void(const Bytes&)> on_functional;
+    std::function<void(Bench&)> after_answer;
     uint32_t words_at_end = 0;
     uint32_t ended_run = 0;
     int64_t ended_at = 0;
@@ -227,13 +231,19 @@ struct Bench {
                 s->operation && s->operation->closing_left_us != 0);
             ecuio_sim_session_functional(node.s, true, now, e->aside,
                                          e->aside_len);
+            if (on_functional) {
+                on_functional(functional.back().second);
+            }
             const bool burst =
                 e->aside_len == 2 && e->aside[0] == 0x10 && e->aside[1] == 0x82;
+            const bool free =
+                e->aside_len == 2 && e->aside[0] == 0x10 && e->aside[1] == 0x81;
             for (Beside& b : beside) {
                 b.lost = b.lost || burst;
                 const bool held = b.held_us >= 0 && b.default_us < 0 &&
                                   now - b.held_us < Beside::kS3Us;
-                b.held_us = burst || held ? now : b.held_us;
+                b.default_us = free && held ? now : b.default_us;
+                b.held_us = burst || (held && !free) ? now : b.held_us;
             }
         }
     }
@@ -371,6 +381,9 @@ struct Bench {
 
     void pass()
     {
+        if (each_pass) {
+            each_pass(*this);
+        }
         serve_battery();
         if (!beside.empty()) {
             (void)ecuio_take_modules(s, e.get(), seen, now);
@@ -401,6 +414,9 @@ struct Bench {
                     (void)ecuio_engine_expire(e.get(), 0, now);
                 }
                 frame(a.frames[i]);
+            }
+            if (after_answer) {
+                after_answer(*this);
             }
             while (e->chans[0].outstanding != ECUIO_ENGINE_NONE) {
                 now = e->chans[0].deadline_us;

@@ -816,10 +816,6 @@ ecuio_status_t ecuio_plugin_security_level(const ecuio_plugin_t* plugin,
  *     the run ends, saved or not, its answers logged: "31 01" with a
  *     routine's two bytes and no option, never FF00 or FF01 (the module's,
  *     before the leave), then "04" or "14 FF FF FF", "functional": true
- *     for every module, after it. The run's own clear is core's: after
- *     the leave (and a reset's answer) each module read before the run
- *     is read again, and one where the run set a code is cleared whole
- *     and read back once (ECUIO_OPERATION_MAY_CLEAR_CAUSED).
  *
  * A step kind or a session this Havne doesn't run is refused by its
  * name, so a later Havne's plan never half-loads. Core derives three
@@ -836,9 +832,6 @@ ecuio_status_t ecuio_plugin_security_level(const ecuio_plugin_t* plugin,
 #define ECUIO_OPERATION_CLOSING_FUNCTIONAL 0x1u
 #define ECUIO_OPERATION_CLOSING_MODULES    0x2u /* unused since v0.9.1 */
 
-/* ecuio_plugin_operation_t.flags: the plan states a closing value unused
- * since v0.9.1 ("leave": "routine", a step's "modules", closing_settle_ms,
- * closing_hold_ms); it loaded with the nearest kept behavior */
 #define ECUIO_OPERATION_CLOSING_IGNORED 0x1u
 
 /* ecuio_plugin_operation_t.kind, append-only */
@@ -883,7 +876,7 @@ ecuio_status_t ecuio_plugin_security_level(const ecuio_plugin_t* plugin,
  * session, append-only; 0 for an extended one's, which stays */
 #define ECUIO_OPERATION_LEAVE_DEFAULT 1u /* 10 01 */
 #define ECUIO_OPERATION_LEAVE_RESET   2u /* 11 01 */
-#define ECUIO_OPERATION_LEAVE_ROUTINE 3u /* unused since v0.9.1 */
+#define ECUIO_OPERATION_LEAVE_ROUTINE 3u
 
 /* One plan. POD, 160 bytes. */
 typedef struct ecuio_plugin_operation {

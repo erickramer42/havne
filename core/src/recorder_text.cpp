@@ -202,16 +202,6 @@ std::string write_reason(int err)
 }
 
 #ifdef _WIN32
-std::wstring wide(const std::string& utf8)
-{
-    std::wstring w(utf8.size() + 1, L'\0');
-    if (!ecuio_utf8_to_wide(utf8.c_str(), &w[0], w.size())) {
-        return std::wstring();
-    }
-    w.resize(wcslen(w.c_str()));
-    return w;
-}
-
 std::string os_reason(DWORD code)
 {
     wchar_t* text = nullptr;
@@ -241,7 +231,7 @@ std::string os_reason(DWORD code)
 
 FILE* open_file(const std::string& path)
 {
-    const std::wstring w = wide(path);
+    const std::wstring w = ecuio_utf8_wide(path);
     /* Text mode, as the app writes them (CRLF on Windows), and shared
      * for reading, so the reader can open a recording being written */
     return w.empty() ? nullptr : _wfsopen(w.c_str(), L"w", _SH_DENYWR);
@@ -258,7 +248,7 @@ FILE* open_file(const std::string& path)
 bool write_bytes(const std::string& path, const std::string& bytes)
 {
 #ifdef _WIN32
-    const std::wstring w = wide(path);
+    const std::wstring w = ecuio_utf8_wide(path);
     FILE* f = w.empty() ? nullptr : _wfsopen(w.c_str(), L"wb", _SH_DENYWR);
 #else
     FILE* f = std::fopen(path.c_str(), "wb");
@@ -288,7 +278,7 @@ bool make_root(const std::string& root, std::string* why)
             continue;
         }
 #ifdef _WIN32
-        const std::wstring w = wide(prefix);
+        const std::wstring w = ecuio_utf8_wide(prefix);
         if (w.empty()) {
             *why = "the folder's name isn't valid UTF-8";
             return false;
@@ -316,7 +306,7 @@ bool make_leaf(const std::string& path, bool* taken, std::string* why)
 {
     *taken = false;
 #ifdef _WIN32
-    const std::wstring w = wide(path);
+    const std::wstring w = ecuio_utf8_wide(path);
     if (w.empty()) {
         *why = "the folder's name isn't valid UTF-8";
         return false;

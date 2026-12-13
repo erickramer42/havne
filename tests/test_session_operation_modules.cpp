@@ -151,6 +151,48 @@ CASE_ROW(all_modules, a_module_that_reads_false_is_neither_asked_nor_opened, b)
     }
 }
 
+CASE_ROW(all_modules, a_closed_module_pending_on_the_functional_clear_waits, b)
+{
+    b.node.s.kernel.on = true;
+    b.beside.resize(1);
+    int64_t pending_at = -1, answer_at = -1, answered_at = -1, cleared_at = -1;
+    b.on_functional = [&](const Bytes& q) {
+        if (q == kObdClear) {
+            cleared_at = b.now;
+            pending_at = b.now + ECUIO_ENGINE_GAP_US;
+            answer_at = b.now + 1000 * kMs;
+        }
+    };
+    b.each_pass = [&](Bench& x) {
+        const bool pend = pending_at >= 0 && x.now >= pending_at;
+        const bool answer = answer_at >= 0 && x.now >= answer_at;
+        if (pend || answer) {
+            uint8_t& state = x.e->chans[1].module_state;
+            const uint8_t was = state;
+            state = ECUIO_MODULE_STATE_CLOSED;
+            const Bytes f = pend ? Bytes{0x7F, 0x04, 0x78} : Bytes{0x44};
+            (void)ecuio_engine_on_frame(x.e.get(), 1, f.data(),
+                                        static_cast<uint16_t>(f.size()), x.now,
+                                        nullptr);
+            state = was;
+            answered_at = pend ? answered_at : x.now;
+            (pend ? pending_at : answer_at) = -1;
+        }
+    };
+    ASSERT_NO_FATAL_FAILURE(b.start(made_of(
+        1, false,
+        R"([{"request": "31 01 02 00"}, {"request": "04", "functional": true}])")));
+    ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = b.until_ended(20000);
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
+    ASSERT_GE(answered_at, 0);
+    const std::vector<int64_t>& at = b.beside[0].heard_at;
+    const auto next = std::find_if(at.begin(), at.end(),
+                                   [&](int64_t t) { return t > cleared_at; });
+    ASSERT_NE(next, at.end()) << "read after the clear";
+    EXPECT_GE(*next, answered_at) << "asked while its 04 was pending";
+}
+
 TEST(SessionOperationTest, TheClosingKeepsTheModulesAndTheQuietToTheirRules)
 {
     CASE_ROWS_RUN(all_modules);

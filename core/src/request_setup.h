@@ -771,12 +771,13 @@ inline void ecuio_take_focus(ecuio_session_t* session, ecuio_request_engine* e,
     {
         std::lock_guard<std::mutex> lock(session->focus_mutex);
         const bool picks = !session->focus_ids.empty();
-        focused = picks || e->pick_only;
+        e->no_rows = (session->focus_flags & ECUIO_FOCUS_NO_ROWS) != 0;
+        focused = picks || e->pick_only || e->no_rows;
         min_sweep_us = int64_t{session->focus_min_sweep_ms} * 1000;
         const size_t defs = session->focus_defs.size();
         const size_t watched = session->condition_defs.size();
         const size_t rows = session->focus_rows.size();
-        for (size_t i = 0; focused && i < rows; ++i) {
+        for (size_t i = 0; focused && !e->no_rows && i < rows; ++i) {
             const bool kept =
                 (picks && i < defs && session->focus_defs[i] != 0) ||
                 (i < watched && session->condition_defs[i] != 0);

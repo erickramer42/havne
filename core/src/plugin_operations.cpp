@@ -610,7 +610,8 @@ void read_leave(const Value& op, plan& out)
     const Value* leave = op.find("leave");
     const char* const words =
         " isn't one of \"default\" (10 01), \"reset\" (11 01) and "
-        "\"routine\" (unused since v0.9.1: the default leave)";
+        "\"routine\" (10 01 after the closing routine, then its restart "
+        "when the routine answered)";
     if (out.has_flash) {
         if (leave != nullptr &&
             word_of(*leave, {"default", "reset", "routine"}, what + "'s leave",
@@ -633,10 +634,6 @@ void read_leave(const Value& op, plan& out)
                     ? ECUIO_OPERATION_LEAVE_DEFAULT
                     : word_of(*leave, {"default", "reset", "routine"},
                               what + "'s leave", words);
-    if (out.leave == ECUIO_OPERATION_LEAVE_ROUTINE) {
-        out.leave = ECUIO_OPERATION_LEAVE_DEFAULT;
-        out.closing_ignored = true;
-    }
 }
 
 void read_pauses(const Value& op, plan& out)

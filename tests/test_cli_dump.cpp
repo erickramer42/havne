@@ -61,6 +61,8 @@ TEST(CliDumpLineTest, EveryPhaseAndEndHasItsWord)
          R"(no_consent","code":"U0121-87","status":"09","module_cleared":false})"},
         {ECUIO_OPERATION_CODE_SILENT_AFTER, 0,
          R"(not_read_after","module_cleared":false})"},
+        {ECUIO_OPERATION_CODE_LEFT, ECUIO_OPERATION_CODE_SET_AGAIN,
+         R"(left","code":"U0121-87","status":"09","module_cleared":false,"set_again":true})"},
         {99, 0,
          R"(unknown","code":"U0121-87","status":"09","module_cleared":false})"},
     };

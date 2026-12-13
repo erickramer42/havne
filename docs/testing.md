@@ -75,7 +75,7 @@ What isn't verified, and why it stays that way. Each line is the gap and the rea
 
 The smoke tiers earn their place: they have caught bugs no C++ test could see, such as a strip-chart indexing bug in QML paint code and a narrow window's off-center status card.
 
-`scripts/verify.sh --changed` picks the steps from the paths a branch changes, and `--suite` runs named suites, to shorten the edit-and-check loop. Neither counts as verification: the table in `scripts/verify_scope.py` is conservative, but only the plain `scripts/verify.sh` runs every tier the change could reach. `VerifyScopeTest.SelfTest` pins that table. `scripts/docs_only.py`'s shorter list, which decides that CI runs no tests for a change ([ci.md](ci.md)), has its own `DocsOnlyTest.SelfTest`, which also holds it inside that table.
+`scripts/verify.sh --changed` picks the steps from the paths a branch changes, and `--suite` runs named suites, to shorten the edit-and-check loop. Neither counts as verification: the table in `scripts/verify_scope.py` is conservative, but only the plain `scripts/verify.sh` runs every tier the change could reach. `VerifyScopeTest.SelfTest` pins that table. `scripts/docs_only.py`'s shorter list, which decides that CI runs no tests for a change ([ci.md](ci.md)), has its own `DocsOnlyTest.SelfTest`, which also holds it inside that table. A change to docs alone runs `DocsOnlyTest.Lint`, its link and anchor check.
 
 ## Suites
 
@@ -177,7 +177,7 @@ A crash leaves `crash-<hash>` in the working directory (the CI job uploads its `
 
 ## Model check: the flash journal in TLA+
 
-`verification/tla/FlashRecovery.tla` models a module's flash, its journal and its recovery, and `FlashSequence.tla` the UDS sequence with the boot ranges, the wire gate and the hardware match ([ADR-0068](adr/flash-model.md)); each `X.cfg` checks the safety properties and `XLive.cfg` the liveness. Run them, and every mutant, with `scripts/tla_check.sh` (add `--no-mutants` for the two checks alone). It needs Java 11 or later and fetches tla2tools.jar into `~/.cache/havne-tla` (`HAVNE_TLA_CACHE` moves it). A change to the flash, journal or recovery code in `core/src/` (`operation_flash.h`, `request_flash.h`, `operation_journal.cpp`, `core_operation_flash.cpp`, `core_recovery.cpp`) updates the model's matching action.
+`verification/tla/FlashRecovery.tla` models a module's flash, its journal and its recovery, and `FlashSequence.tla` the UDS sequence with the boot ranges, the wire gate and the hardware match ([ADR-0068](adr/flash.md#adr-0068-a-model-checked-spec-of-the-flash-journal-and-its-recovery)); each `X.cfg` checks the safety properties and `XLive.cfg` the liveness. Run them, and every mutant, with `scripts/tla_check.sh` (add `--no-mutants` for the two checks alone). It needs Java 11 or later and fetches tla2tools.jar into `~/.cache/havne-tla` (`HAVNE_TLA_CACHE` moves it). A change to the flash, journal or recovery code in `core/src/` (`operation_flash.h`, `request_flash.h`, `operation_journal.cpp`, `core_operation_flash.cpp`, `core_recovery.cpp`) updates the model's matching action.
 
 Each `verification/tla/mutants/*.patch` changes one line of the spec; its first line names the property TLC must then report broken and the configuration it runs under.
 

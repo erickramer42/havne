@@ -282,7 +282,8 @@ def vcan_case(cli, package):
 
 
 def unlock_stream(cli, package, consent, security, folder, together=False):
-    """stream --unlock pcm:01 for 4 s on an emulator of its own, the
+    """stream --unlock pcm:01 until the unlock settles (60 s at most) on
+    an emulator of its own, the
     exchanges logged in a temporary folder of its own and the settings
     folder folder/settings: (exit, rows, standard error, the wire logs'
     text, the emulator's connections)"""
@@ -297,12 +298,10 @@ def unlock_stream(cli, package, consent, security, folder, together=False):
         uri += "&profile=plugin.talker.base"
         args = []
     try:
-        code, out, err = run(cli, ["stream", uri, "--plugin", package,
-                                   "--consent-store", consent,
-                                   "--unlock", "pcm:01",
-                                   "--security-store", security,
-                                   "--vehicle", "bench", "--seconds", "4"]
-                             + args, env)
+        code, rows, err = until_settled(
+            [cli, "stream", uri, "--plugin", package, "--consent-store",
+             consent, "--unlock", "pcm:01", "--security-store", security,
+             "--vehicle", "bench", "--seconds", "60"] + args, env)
     finally:
         took = sim.clients()
     wire = ""
@@ -311,7 +310,27 @@ def unlock_stream(cli, package, consent, security, folder, together=False):
             with open(os.path.join(logs, name), encoding="utf-8",
                       errors="replace") as f:
                 wire += f.read()
-    return code, rows_of(out), err, wire, took
+    return code, rows, err, wire, took
+
+
+def until_settled(args, env):
+    """A stream read until its conversation settles the unlock, then its
+    output closed (a quiet end): (exit, rows, standard error)"""
+    p = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                         stdin=subprocess.DEVNULL, env=env)
+    rows = []
+    for line in iter(p.stdout.readline, b""):
+        if not line.strip():
+            continue
+        row = json.loads(line)
+        rows.append(row)
+        if (row["type"] == "unlock" and row.get("outcome") != "asked") or \
+                (row["type"] == "conversation" and
+                 row.get("unlock") in ("unlocked", "failed")):
+            break
+    p.stdout.close()
+    err = p.stderr.read().decode("utf-8", "replace")
+    return p.wait(), rows, err
 
 
 SEED_SENT = "] > 2701"

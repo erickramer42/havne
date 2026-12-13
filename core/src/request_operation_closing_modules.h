@@ -14,6 +14,9 @@ namespace ecuio_operation {
 
 constexpr uint8_t kClosingWake[2] = {ECUIO_SESSION_CONTROL,
                                      ECUIO_SESSION_DEFAULT};
+constexpr uint8_t kSuppressPositive = 0x80;
+constexpr uint8_t kClosingFree[2] = {ECUIO_SESSION_CONTROL,
+                                     ECUIO_SESSION_DEFAULT | kSuppressPositive};
 constexpr uint8_t kClosingRead[3] = {0x19, 0x02,
                                      ECUIO_MODULE_CODES_MASK_DEFAULT};
 
@@ -80,6 +83,9 @@ inline void closing_told(ecuio_session_t* s, session_run& o,
                       static_cast<unsigned>(r.nrc));
     }
     log_closing(s, o, what);
+    o.closing_routine_ran =
+        o.closing_routine_ran || (r.end == ecuio_talk_end::answered &&
+                                  o.p->closing[o.closing_at].bytes[0] == 0x31);
     ++o.closing_at;
 }
 
@@ -113,6 +119,9 @@ inline reach closing_reach(session_run& o, ecuio_request_engine* e, uint32_t m,
 {
     ecuio_engine_channel& ch = e->chans[m];
     int64_t& until = o.mods[m].visit_until_us;
+    if (functional_answer_owed(o, e, m, now_us)) {
+        return reach::waiting;
+    }
     if (!ecuio_engine_module_hears(ch)) {
         if (ch.closing_unopened || (until != 0 && now_us >= until)) {
             ch.closing_unopened = false;
@@ -214,6 +223,31 @@ inline void closing_return_line(ecuio_session_t* s, const session_run& o,
     closing_wake_line(s, o, what);
 }
 
+inline bool closing_free(ecuio_session_t* s, session_run& o,
+                         ecuio_request_engine* e)
+{
+    if (o.closing_freed) {
+        return false;
+    }
+    if (e->aside_due) {
+        return true;
+    }
+    if (!o.closing_freeing && s->part_written.load() == 0) {
+        aside_bytes(s, o, e, kClosingFree, sizeof kClosingFree);
+        o.closing_freeing = true;
+        return true;
+    }
+    o.closing_freed = true;
+    if (o.closing_freeing) {
+        closing_step c;
+        std::memcpy(c.bytes, kClosingFree, sizeof kClosingFree);
+        c.len = sizeof kClosingFree;
+        log_closing_at(s, c, module_rx_of(s, o.channel),
+                       e->aside_failed ? "unsent" : "sent to every module");
+    }
+    return false;
+}
+
 /* true while a module a burst held is still to be asked 10 01: only once
  * the run's module answered after its leave, never while it is silent */
 inline bool closing_return(ecuio_session_t* s, session_run& o,
@@ -229,6 +263,9 @@ inline bool closing_return(ecuio_session_t* s, session_run& o,
     if (o.closing_restarted_us == 0) {
         o.closing_restarted_us = now_us;
     }
+    if (closing_free(s, o, e)) {
+        return true;
+    }
     for (const bool closed : {false, true}) {
         for (uint32_t m = 0; m < e->chan_count; ++m) {
             module_closing& d = o.mods[m];
@@ -236,6 +273,7 @@ inline bool closing_return(ecuio_session_t* s, session_run& o,
                 return true;
             }
             if (m == o.channel || d.returned || e->chans[m].functional ||
+                o.cmods[m].before_silent ||
                 e->chans[m].session_step == ECUIO_SESSION_STATE_ENTERED ||
                 ecuio_engine_module_hears(e->chans[m]) == closed ||
                 module_part_written(s, o, e, m)) {
@@ -306,6 +344,11 @@ inline bool closing_due(ecuio_session_t* s, session_run& o,
             ++o.closing_at;
             continue;
         }
+        if (!o.closing_aside &&
+            (c.functional ? functional_answers_owed(o, e, now_us)
+                          : functional_answer_owed(o, e, o.channel, now_us))) {
+            return true;
+        }
         if (!c.functional) {
             if (offer_closing(o, e, c, now_us) != ecuio_talk_offer::taken) {
                 o.closing_stopped = true;
@@ -320,9 +363,14 @@ inline bool closing_due(ecuio_session_t* s, session_run& o,
         }
         if (!o.closing_aside) {
             aside_bytes(s, o, e, c.bytes, c.len);
+            e->functional_sid = c.bytes[0];
+            for (uint32_t m = 0; m < e->chan_count; ++m) {
+                e->chans[m].functional_pending_us = 0;
+            }
             o.closing_aside = true;
             return true;
         }
+        o.functional_sent_us = e->aside_failed ? 0 : now_us;
         o.closing_aside = false;
         o.closing_stopped = o.closing_stopped || e->aside_failed;
         log_closing(s, o,

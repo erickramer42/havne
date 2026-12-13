@@ -67,6 +67,7 @@ from seeds_dump import dump_seeds
 from seeds_flash import flash_seeds, journal_seeds
 from seeds_gateway import sim_gateway_seeds, sim_gateway_uris
 from seeds_operation import operation_seeds, sim_kernel_seeds
+from seeds_talk import talk_seeds
 from seeds_wasm import conversation_seeds, guest_seeds, wasm_seeds
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -841,36 +842,6 @@ def sur_reply(rid, status=0, num_frames=0, data=b"", data_len=None, text=b""):
 
 def sur_frame(payload):
     return struct.pack("<III", 0, 0x1234, len(payload)) + payload.ljust(PT_DATA, b"\0")
-
-
-def talk_seeds():
-    """fuzz_conversation's runs. Its first byte: bit 0 the bound (a
-    request whole, else one frame), the rest the key's window (50 ms on in
-    steps of 50 ms). Then begin's fault and session byte b (b % 4 == 0
-    none, b % 4 == 3 b as a signed byte, so 0x83 or 0xFF a decline, else
-    the extended one), and operations: a zero byte is a pass whose every read of the
-    input (the module's poll, a write's failure, a reply's fate) is a zero,
-    so an honest one; 0x04 then a level's pick (0 level 01, 1 level 03) is
-    the caller's word."""
-    window_1s = 0x99  # bound 60, window 50 + 50 x 19 = 1000 ms
-    honest = bytes(40)
-    seeds = {}
-    for name, cfg, pick in (("unlock_01", window_1s, 0), ("unlock_03", window_1s, 1),
-                            ("unlock_01_one_frame", window_1s - 1, 0),
-                            ("unlock_01_short_window", 0x01, 0)):
-        seeds[name] = bytes([cfg, 0x00, 0x01]) + honest + bytes([0x04, pick]) + honest + honest
-    seeds["two_words"] = (bytes([window_1s, 0x00, 0x01]) + honest + bytes([0x04, 0x00, 0x04, 0x01])
-                          + honest + bytes([0x04, 0x01]) + honest)
-    seeds["declined"] = bytes([window_1s, 0x00, 0x83]) + honest
-    # A word's seed offered as the session lapses past S3, then the module
-    # answering 7F 27 36 and a word after it: the seed never goes
-    seeds["seed_offered_session_lapsed"] = bytes.fromhex(
-        "99000300000300000c0c0c0c00000c0c0c0c000001007748e27eda000300000c0c0c"
-        "0c000c990c0ce5e5e50c0c0c0c0c0c0c0c0c0c99001d1d1d1d1d03e5e536000000e5"
-        "0c0c0c99001d1d1d1d1d03e5e536000000e50004e5e5e5e500005e0000000c0c0100"
-        "770c0c0c0c0c0c0ce5e5ec0c0c0c0c0c0c0c0c0c0c990003e5e50000000036000000"
-        "e50004e5e5e5e50000000c0c0c0c0c71717171717171710c0c0c0c0c")
-    return seeds
 
 
 def sur_seeds():

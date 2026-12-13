@@ -83,6 +83,8 @@ class LogDir
 public:
     explicit LogDir(const char* name) : dir_(g_log_root / name)
     {
+        std::error_code ec;
+        fs::remove_all(dir_, ec);
         fs::create_directories(dir_);
         ecuio_elm327_set_log_dir(dir_.u8string().c_str());
     }

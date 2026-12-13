@@ -33,6 +33,8 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
+import urllib.parse
 
 TOP_LEVEL = ("README.md", "CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md",
              "CODE_OF_CONDUCT.md")
@@ -100,34 +102,85 @@ def git_diff(args):
 
 
 def link_targets(text):
+    """(target, path, fragment) for each relative link; path is empty for a #anchor in the file itself"""
     text = re.sub(r"```.*?```", "", text, flags=re.S)
     text = re.sub(r"`[^`\n]*`", "", text)
     for m in re.finditer(r"\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)", text):
         target = m.group(1)
-        if re.match(r"[A-Za-z][A-Za-z0-9+.-]*:|#|<", target):
+        if re.match(r"[A-Za-z][A-Za-z0-9+.-]*:|<", target):
             continue
-        path = target.split("#")[0]
-        if path:
-            yield target, path
+        path, _, fragment = target.partition("#")
+        if path or fragment:
+            yield target, path, fragment
+
+
+def slug(heading):
+    heading = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", heading)
+    heading = re.sub(r"<[^>]*>|[`*]", "", heading)
+    heading = re.sub(r"[ \t]+#+[ \t]*$", "", heading).strip().lower()
+    return re.sub(r"[^\w -]", "", heading).replace(" ", "-")
+
+
+def anchors(text):
+    """The fragments a Markdown file offers: heading slugs and id or name attributes"""
+    found = set(re.findall(r"""<[^>]*?\b(?:id|name)=["']([^"']+)["']""", text))
+    seen = {}
+    fence = None
+    for line in text.splitlines():
+        mark = re.match(r" {0,3}(`{3,}|~{3,})", line)
+        if mark:
+            if fence is None:
+                fence = mark.group(1)[0]
+            elif mark.group(1)[0] == fence:
+                fence = None
+            continue
+        heading = re.match(r" {0,3}#{1,6}[ \t]+(.*)", line) if fence is None else None
+        if heading:
+            base = slug(heading.group(1))
+            found.add(base if base not in seen else f"{base}-{seen[base]}")
+            seen[base] = seen.get(base, 0) + 1
+    return found
+
+
+def read_utf8(path):
+    with open(path, "rb") as handle:
+        return handle.read().decode("utf-8")
+
+
+def link_fails(rel, text, root, cache):
+    fails = []
+    for target, path, fragment in link_targets(text):
+        where = os.path.normpath(os.path.join(root, os.path.dirname(rel), path or os.path.basename(rel)))
+        if not os.path.exists(where):
+            fails.append(f"{rel}: the link {target} names no file")
+            continue
+        if not fragment or not (os.path.isfile(where) and where.endswith(".md")):
+            continue
+        if where not in cache:
+            try:
+                cache[where] = anchors(read_utf8(where))
+            except (OSError, UnicodeDecodeError):
+                cache[where] = None
+        if cache[where] is not None and urllib.parse.unquote(fragment) not in cache[where]:
+            fails.append(f"{rel}: the link {target} names no heading of {path or rel}")
+    return fails
 
 
 def lint(root="."):
-    """Every docs file is UTF-8 and every relative link in it names a file that exists"""
+    """Every docs file is UTF-8 and every relative link in it names a file that exists, at a heading it has"""
     listed = subprocess.run(["git", "ls-files", "-z"], cwd=root, stdout=subprocess.PIPE, check=True)
     fails = []
+    cache = {}
     for rel in listed.stdout.decode("utf-8", "surrogateescape").split("\0"):
         if not rel.endswith(".md") or not is_docs_path(rel):
             continue
         try:
-            with open(os.path.join(root, rel), "rb") as handle:
-                text = handle.read().decode("utf-8")
+            text = read_utf8(os.path.join(root, rel))
         except (OSError, UnicodeDecodeError) as error:
             fails.append(f"{rel}: unreadable ({error})")
             continue
-        for target, path in link_targets(text):
-            where = os.path.normpath(os.path.join(root, os.path.dirname(rel), path))
-            if not os.path.exists(where):
-                fails.append(f"{rel}: the link {target} names no file")
+        cache[os.path.normpath(os.path.join(root, rel))] = anchors(text)
+        fails += link_fails(rel, text, root, cache)
     return fails
 
 
@@ -142,6 +195,29 @@ def verify_scope():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+def selftest_anchors(check):
+    check("slug", [slug(h) for h in (
+        "Plain words", "The `code` and **bold** [link](x.md) <b>tag</b>", "Dots. Commas, (parens): 1/2 & more!",
+        "snake_case - dash", "Closing hashes ##", "Caf\u00e9 Menu")],
+        ["plain-words", "the-code-and-bold-link-tag", "dots-commas-parens-12--more",
+         "snake_case---dash", "closing-hashes", "caf\u00e9-menu"])
+    text = ("# One\n## Two\n```\n# not a heading\n```\n## Two\n~~~\n## nor this\n~~~\n"
+            "## Two\n<a id=\"named\"></a>\n    # indented code\n")
+    check("anchors", sorted(anchors(text)), ["named", "one", "two", "two-1", "two-2"])
+    pages = {"docs/a.md": "# A\n[self](#a) [bad](#nope) [b](b.md#sec-tion) [bad b](b.md#a) [none](c.md#x)\n"
+                          "[code](../x.py#L1) [pct](b.md#sec%2Dtion) [url](https://x/y#z)\n",
+             "docs/b.md": "# Sec-tion\n", "x.py": "x\n"}
+    with tempfile.TemporaryDirectory() as root:
+        os.makedirs(os.path.join(root, "docs"))
+        for rel, body in pages.items():
+            with open(os.path.join(root, rel), "w", encoding="utf-8", newline="") as handle:
+                handle.write(body)
+        check("anchor failures", link_fails("docs/a.md", pages["docs/a.md"], root, {}), [
+            "docs/a.md: the link #nope names no heading of docs/a.md",
+            "docs/a.md: the link b.md#a names no heading of b.md",
+            "docs/a.md: the link c.md#x names no file"])
 
 
 def selftest():
@@ -189,9 +265,10 @@ def selftest():
     check("raw torn", classify_raw(":100644 100644 aa bb M\0")[0], False)
     check("raw no meta", classify_raw("docs/a.md\0")[0], False)
 
-    check("link targets", [t for t, _ in link_targets(
+    check("link targets", [t for t, _, _ in link_targets(
         "[a](b.md) [c](https://x/y) [d](#e) [f](g.md#h) `[i](j.md)` [k](l.md \"t\")\n```\n[m](n.md)\n```")],
-        ["b.md", "g.md#h", "l.md"])
+        ["b.md", "#e", "g.md#h", "l.md"])
+    selftest_anchors(check)
 
     # Everything accepted here is NONE in verify_scope's table, a path outside
     # its docs rows included

@@ -83,7 +83,7 @@ bool next_write(Bus& b)
 
 } // namespace
 
-TEST(J2534HoldTest, AKeyThatCantGoInItsWindowHoldsNoOne)
+TEST(J2534HoldTest, AKeyPastItsWindowHoldsNoOneAndOneInsideGoes)
 {
     {
         SCOPED_TRACE("a key past its window holds no one");
@@ -114,7 +114,7 @@ TEST(J2534HoldTest, AKeyThatCantGoInItsWindowHoldsNoOne)
         EXPECT_EQ(held, 0u);
     }
     {
-        SCOPED_TRACE("a key that cant go in its window holds no one");
+        SCOPED_TRACE("a key goes inside its window past its floor");
         Bus b;
         ASSERT_NO_FATAL_FAILURE(key_modules(b, 2, 1u << 0));
         b.e.gap_us = 100 * kMs;
@@ -123,30 +123,14 @@ TEST(J2534HoldTest, AKeyThatCantGoInItsWindowHoldsNoOne)
         const int64_t until = b.e.chans[1].key.until_us;
         ASSERT_GE(b.e.chans[1].next_send_us, until)
             << "the key's floor past it";
-        ASSERT_GT(b.e.chans[0].next_send_us, b.now);
-        ASSERT_LT(b.e.chans[0].next_send_us, until)
-            << "channel 0 due inside it";
-        const int64_t floor0 = b.e.chans[0].next_send_us;
         ASSERT_EQ(offer_key(b, 1), ecuio_talk_offer::taken);
         const size_t from = b.exchanges.size();
         ASSERT_TRUE(next_write(b));
-        EXPECT_EQ(b.exchanges[from].c, 0u);
-        EXPECT_LE(b.exchanges[from].sent_us - floor0, kStepUs)
-            << "at channel 0's floor, not held for the key";
-        EXPECT_EQ(j2534_hold_next_event_us(b.hold, &b.e, b.now), until - b.now)
-            << "the window's end, ahead of the key's floor";
-        while (b.now < until) {
-            b.pass();
-        }
+        EXPECT_EQ(b.exchanges[from].c, 1u);
+        EXPECT_EQ(b.exchanges[from].bytes, kKeyEcho);
+        EXPECT_LT(b.exchanges[from].sent_us, until);
         ecuio_talk_result r;
-        EXPECT_FALSE(ecuio_engine_talk_take(b.e.chans[1].talk, &r));
-        b.pass();
-        ASSERT_TRUE(ecuio_engine_talk_take(b.e.chans[1].talk, &r))
-            << "settled at the window's end";
-        EXPECT_EQ(r.end, ecuio_talk_end::lapsed);
-        b.until(b.now + 300 * kMs);
-        for (size_t i = from; i < b.exchanges.size(); ++i) {
-            EXPECT_NE(b.exchanges[i].bytes, kKeyEcho) << "request " << i;
-        }
+        ASSERT_NO_FATAL_FAILURE(talk_ended(b, 1, &r));
+        EXPECT_EQ(r.end, ecuio_talk_end::answered);
     }
 }

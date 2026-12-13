@@ -23,6 +23,7 @@ struct knobs {
     uint32_t reply_delay_ms = 0;
     uint32_t read_delay_ms = 0;
     bool read_answers_past_st = false;
+    uint32_t read_slow_reads = 0;
     uint32_t read_no_data = 0;
     uint32_t read_no_data_at = 0;
     bool input_stops = false;
@@ -44,6 +45,7 @@ struct knobs {
     const char* vbatt = nullptr;
     const char* vbatt_sag = nullptr;
     uint32_t vbatt_sag_at = 0;
+    char bus = 0;
 };
 } // namespace fake_elm327
 

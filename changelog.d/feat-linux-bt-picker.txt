@@ -1,0 +1,2 @@
+### Added
+- On Windows, macOS and Linux the app lists the paired Bluetooth Classic adapters by name (from the system's own paired list) and connects over its own RFCOMM socket: no COM port to guess, no `rfcomm bind` or ModemManager rule. A COM port, `/dev/cu.*` or `/dev/rfcomm0` still works, and `havne-cli` keeps using one. Bluetooth LE stays Android's.

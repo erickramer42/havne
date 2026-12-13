@@ -104,16 +104,6 @@ struct journal_view {
 journal_view journal_judge(const std::string& folder, uint32_t rx,
                            const std::string& key = {});
 
-/* A journal a host kill left "writing" is unfinished; "ready" is no
- * write begun */
-inline journal_found journal_find(const std::string& folder, uint32_t rx,
-                                  std::string* why, const std::string& key = {})
-{
-    journal_view v = journal_judge(folder, rx, key);
-    *why = std::move(v.why);
-    return v.found;
-}
-
 /* An unfinished journal read whole; one whose fields don't read is failed */
 inline journal_found journal_load(const std::string& folder, uint32_t rx,
                                   journal_record* out, std::string* why,

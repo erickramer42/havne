@@ -1,4 +1,4 @@
-#include "sim_kernel.h"
+#include "sim_kernel_image.h"
 
 #include <gtest/gtest.h>
 
