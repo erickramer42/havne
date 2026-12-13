@@ -732,7 +732,8 @@ private:
             late_reply* next = nullptr;
             for (late_reply& l : late_) {
                 if (l.len != 0 && l.due <= now) {
-                    l.len = 0;
+                    l.due = now;
+                    l.len = k.late_waits_for_window ? l.len : 0;
                 }
                 if (l.len != 0 && (next == nullptr || l.due < next->due)) {
                     next = &l;
