@@ -38,14 +38,6 @@ constexpr int64_t ELM327_CUT_MARGIN_US = 50000;
 constexpr int64_t ELM327_CUT_HOLD_MAX_US = 1000000;
 constexpr uint8_t ELM327_CUT_RETRIES = 2;
 
-int64_t now_us(const transport* t)
-{
-    return static_cast<int64_t>(
-        std::chrono::duration_cast<std::chrono::microseconds>(
-            host_clock::now() - t->epoch)
-            .count());
-}
-
 } // namespace
 
 /* A command without its CR, for the echo test and a detail. */

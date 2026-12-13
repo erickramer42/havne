@@ -220,6 +220,14 @@ void close_port(transport* t);
 bool reconnect(transport* t);
 bool backoff_sleep(transport* t, uint32_t ms);
 
+inline int64_t now_us(const transport* t)
+{
+    return static_cast<int64_t>(
+        std::chrono::duration_cast<std::chrono::microseconds>(
+            host_clock::now() - t->epoch)
+            .count());
+}
+
 /* elm327_worker.cpp */
 void bare_command(const char* cmd, char* out);
 void copy_text(char* dst, size_t cap, const char* src);
