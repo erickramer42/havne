@@ -400,7 +400,7 @@ void arm(ecuio_session_t* s, session_run& o, const plan& p,
     o.keyoff = ecuio_operation::keyoff_step::none;
     o.keyoff_each = 0;
     o.keyoff_silent = 0;
-    o.keyoff_heard = false;
+    o.keyoff_heard = o.keyoff_routine_out = false;
     o.keyoff_rx = 0;
     o.kept_out = false;
     for (ecuio_operation::module_closing& m : o.mods) {

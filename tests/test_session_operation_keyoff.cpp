@@ -187,6 +187,48 @@ TEST(SessionOperationTest, KeyOffNeedsThreeUnansweredPollsInARow)
     }
 }
 
+TEST(SessionOperationTest, AClosingRoutinesRestartIsNotTakenForTheKeyOff)
+{
+    Bench b;
+    int64_t restarted = -1;
+    b.script = [&b, &restarted](const Bytes& q, size_t, Answer* a) {
+        if (q == kRoutine) {
+            a->frames = {Bytes{0x71, 0x01, 0x02, 0x00}};
+            restarted = b.now;
+            return true;
+        }
+        return q == kWake && restarted >= 0 && b.now >= restarted + 300 * kMs &&
+               b.now < restarted + 3300 * kMs;
+    };
+    session_operation::PlanShape p;
+    p.upload = false;
+    p.ident = false;
+    p.extra = R"("close": "ignition_off", "closing": [{"request": )"
+              R"("31 01 02 00"}, {"request": "14 FF FF FF"}], )";
+    session_operation::GuestShape g;
+    g.begin = 0;
+    ASSERT_NO_FATAL_FAILURE(b.start(session_operation::made(g, p)));
+    ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
+    for (int i = 0;
+         i < 40000 && (restarted < 0 || b.now < restarted + 3300 * kMs); ++i) {
+        b.passes(1);
+    }
+    const size_t back = b.sent.size();
+    for (int i = 0;
+         i < 40000 &&
+         std::count(b.sent.begin() + static_cast<std::ptrdiff_t>(back),
+                    b.sent.end(), kWake) < 3;
+         ++i) {
+        b.passes(1);
+    }
+    EXPECT_EQ(b.state().phase, ECUIO_OPERATION_PHASE_IGNITION_OFF)
+        << "the routine's restart is waited out, not judged the key off";
+    EXPECT_EQ(last_of(b.sent, kClearAll), b.sent.size())
+        << "no clear with the key on";
+    ASSERT_EQ(ecuio_session_operation_cancel(b.s), ECUIO_OK);
+    b.until_ended(20000);
+}
+
 TEST(SessionOperationTest, ACancelAtTheIgnitionOffQuestionKeepsTheCopy)
 {
     Bench b;

@@ -213,6 +213,7 @@ struct session_run {
     uint8_t keyoff_each = 0;
     uint8_t keyoff_silent = 0;
     bool keyoff_heard = false;
+    bool keyoff_routine_out = false;
     uint32_t keyoff_rx = 0;
     bool closing_woken = false;
     bool closing_restarting = false;

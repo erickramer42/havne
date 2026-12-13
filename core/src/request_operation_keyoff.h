@@ -180,9 +180,30 @@ inline bool keyoff_clears(ecuio_session_t* s, session_run& o,
     return o.out;
 }
 
+inline bool keyoff_restart(session_run& o, const ecuio_talk_result& r,
+                           int64_t now_us)
+{
+    const bool answered = r.end == ecuio_talk_end::answered;
+    if (!answered && r.end != ecuio_talk_end::unanswered) {
+        return false;
+    }
+    o.closing_need_quiet = answered;
+    o.closing_restarting = true;
+    o.closing_woken = o.closing_quiet_seen = false;
+    o.closing_heard = o.closing_unseen = false;
+    o.closing_left_us = o.closing_due_us = now_us;
+    return true;
+}
+
 inline bool keyoff_routines(ecuio_session_t* s, session_run& o,
                             ecuio_request_engine* e, int64_t now_us)
 {
+    if (o.keyoff_routine_out) {
+        o.keyoff_routine_out = false;
+        if (keyoff_restart(o, o.closing_end, now_us)) {
+            return true;
+        }
+    }
     while (o.closing_at < o.p->closing.size() &&
            !clears(o.p->closing[o.closing_at])) {
         const closing_step& c = o.p->closing[o.closing_at];
@@ -197,6 +218,7 @@ inline bool keyoff_routines(ecuio_session_t* s, session_run& o,
             ++o.closing_at;
             continue;
         }
+        o.keyoff_routine_out = true;
         return true;
     }
     return false;
