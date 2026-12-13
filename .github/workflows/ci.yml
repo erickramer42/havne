@@ -244,6 +244,7 @@ jobs:
         run: |
           python3 -P scripts/flake_waivers.py selftest
           python3 -P scripts/flake_waivers.py check
+          python3 -P scripts/flake_gate.py selftest
 
       - name: Check the coverage floor's threshold logic
         shell: bash
@@ -432,6 +433,13 @@ jobs:
             only=(-R '^(PythonTest|SchemaFixturesTest|SchemaKeysTest|WheelTest|ProbeNotesTest)\.')
           fi
           scripts/ctest_retry.sh --test-dir build -C Release --output-on-failure --no-tests=error "${only[@]}"
+      - name: Repeat the cases the pull request adds or changes, shuffled
+        if: ${{ github.event_name == 'pull_request' }}
+        shell: bash
+        run: |
+          git fetch -q --no-tags --depth=2 origin "$GITHUB_SHA"
+          py=$(command -v python3 || command -v python)
+          "$py" -I scripts/flake_gate.py check HEAD^1 HEAD build Release || { echo "::error::a case this pull request adds or changes fails under --gtest_repeat --gtest_shuffle (scripts/flake_gate.py): the log names it"; exit 1; }
 
       # The C ABI against the newest release's (scripts/abi-check.sh,
       # libabigail): an incompatible change fails, an addition is reported.
@@ -1053,6 +1061,13 @@ jobs:
           python -I scripts/ctest_shard.py selftest
           python -I scripts/ctest_shard.py plan build Release scripts/ctest_costs.txt ${{ matrix.shard }} ${{ strategy.job-total }} build/shard-cases.txt
           scripts/ctest_retry.sh --test-dir build -C Release --output-on-failure --no-tests=error --tests-from-file shard-cases.txt
+      - name: Repeat the cases the pull request adds or changes, shuffled
+        if: ${{ github.event_name == 'pull_request' && matrix.shard == 1 }}
+        shell: bash
+        run: |
+          git fetch -q --no-tags --depth=2 origin "$GITHUB_SHA"
+          py=$(command -v python3 || command -v python)
+          "$py" -I scripts/flake_gate.py check HEAD^1 HEAD build Release || { echo "::error::a case this pull request adds or changes fails under --gtest_repeat --gtest_shuffle (scripts/flake_gate.py): the log names it"; exit 1; }
       - name: Save the tests' cost data
         if: success() || failure()
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -1555,6 +1570,13 @@ jobs:
         run: |
           scripts/ctest_retry.sh selftest
           scripts/ctest_retry.sh --test-dir build --output-on-failure --no-tests=error -I ${{ matrix.shard }},,2
+      - name: Repeat the cases the pull request adds or changes, shuffled
+        if: ${{ github.event_name == 'pull_request' && matrix.shard == 1 }}
+        shell: bash
+        run: |
+          git fetch -q --no-tags --depth=2 origin "$GITHUB_SHA"
+          py=$(command -v python3 || command -v python)
+          "$py" -I scripts/flake_gate.py check HEAD^1 HEAD build - || { echo "::error::a case this pull request adds or changes fails under --gtest_repeat --gtest_shuffle (scripts/flake_gate.py): the log names it"; exit 1; }
       - name: Save the tests' cost data
         if: success() || failure()
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
