@@ -673,6 +673,7 @@
           "description": "A flash's: the module's bootloader answers this identifier too, so a recovery reads it.",
           "type": "boolean"
         },
+        "values": false,
         "notes": { "$ref": "signal-file.schema.json#/$defs/notes" }
       },
       "patternProperties": { "^x-": { "$ref": "signal-file.schema.json#/$defs/tool" } },
@@ -1052,7 +1053,8 @@
           "maxItems": 64,
           "items": { "$ref": "#/$defs/operationSector" }
         },
-        "overwrite_safe": {
+"boot": false,
+                "overwrite_safe": {
           "title": "Overwrite safe",
           "description": "Whether a sector may be written again without its erase (false when left out).",
           "type": "boolean"

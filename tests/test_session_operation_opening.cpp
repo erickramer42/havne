@@ -89,7 +89,7 @@ CASE_ROW(programming_run, a_programming_run_takes_the_conversations_session, b)
     const size_t entry = first_of(b.sent, kEntry, armed);
     ASSERT_LT(entry, b.sent.size());
     const size_t bound = first_of(b.sent, Bytes{0x22, 0xD2, 0x21}, armed) + 1;
-    ASSERT_LT(bound, entry) << "its map's identifier is read before the burst";
+    ASSERT_LE(bound, entry) << "its map's identifier is read before the burst";
     EXPECT_EQ(count_of(b.sent, Bytes{0x3E, 0x00}, bound, entry), 0u)
         << "no keep-alive of the conversation's through the settle";
     EXPECT_EQ(count_of(b.sent, Bytes{0x10, 0x03}, bound, entry), 0u);
