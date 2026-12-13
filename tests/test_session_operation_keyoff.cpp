@@ -144,9 +144,12 @@ TEST(SessionOperationTest, KeyOffNeedsThreeUnansweredPollsInARow)
     struct Drops {
         uint32_t mask;
         bool off;
+        bool counted;
     };
-    for (const Drops d : {Drops{0x2u, false}, Drops{0x36u, false},
-                          Drops{0x7u, false}, Drops{0xEu, true}}) {
+    for (const Drops d :
+         {Drops{0x2u, false, true}, Drops{0x36u, false, true},
+          Drops{0x7u, false, false}, Drops{0xFFFFFFFFu, false, false},
+          Drops{0xEu, true, true}}) {
         SCOPED_TRACE(d.mask);
         Bench b;
         key_off_after(b, -1);
@@ -181,10 +184,11 @@ TEST(SessionOperationTest, KeyOffNeedsThreeUnansweredPollsInARow)
         }
         EXPECT_EQ(has_line(closing_lines(b.s),
                            "run closing  7E8  10 01  unanswered: asked again"),
-                  d.mask != 0x7u)
+                  d.counted)
             << "silence before the first answer is a restart, not counted";
         ASSERT_EQ(ecuio_session_operation_cancel(b.s), ECUIO_OK);
-        b.until_ended(20000);
+        EXPECT_NE(b.until_ended(20000).end, ECUIO_OPERATION_END_NONE)
+            << "a module silent from the first poll waits for the cancel";
     }
 }
 
@@ -204,39 +208,50 @@ TEST(SessionOperationTest, AClosingRoutinesRestartIsNotTakenForTheKeyOff)
 {
     Bench b;
     int64_t restarted = -1;
-    uint32_t before = 0, after = 0;
+    uint32_t before = 0, silent = 0, back = 0, off = 0;
+    uint32_t back_at_clear = 0, off_at_clear = 0;
+    bool asked = false;
+    b.each_pass = [&asked](Bench& x) {
+        asked = asked || x.state().phase == ECUIO_OPERATION_PHASE_IGNITION_OFF;
+    };
     b.script = [&](const Bytes& q, size_t, Answer* a) {
         if (q == kRoutine) {
             a->frames = {Bytes{0x71, 0x01, 0x02, 0x00}};
             restarted = b.now;
             return true;
         }
+        if (q == kClearAll) {
+            back_at_clear = back;
+            off_at_clear = off;
+            return true;
+        }
         if (q != kWake || restarted < 0) {
             return false;
         }
         const int64_t t = b.now - restarted;
-        if (t >= 300 * kMs && t < 3300 * kMs) {
-            return true;
+        const bool answered =
+            t < 300 * kMs || (t >= 3300 * kMs && t < 4300 * kMs);
+        ++(t < 300 * kMs ? before
+                         : (t < 3300 * kMs ? silent : (answered ? back : off)));
+        if (answered) {
+            a->frames = {Bytes{0x50, 0x01, 0x00, 0x32, 0x01, 0xF4}};
         }
-        ++(t < 300 * kMs ? before : after);
-        return false;
+        return true;
     };
     ASSERT_NO_FATAL_FAILURE(b.start(routine_made()));
     ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
-    for (int i = 0; i < 40000 && after < 3u &&
-                    last_of(b.sent, kClearAll) == b.sent.size() &&
-                    b.state().end == ECUIO_OPERATION_END_NONE;
-         ++i) {
-        b.passes(1);
-    }
+    const ecuio_operation_state_t v = b.until_ended(40000);
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
+    EXPECT_TRUE(asked) << "the person was asked to turn the ignition off";
     EXPECT_GE(before, 1u) << "a poll answered before the restart's silence";
-    EXPECT_EQ(last_of(b.sent, kClearAll), b.sent.size())
-        << "no clear with the key on";
-    EXPECT_GE(after, 3u) << "the module back after its restart";
-    EXPECT_EQ(b.state().phase, ECUIO_OPERATION_PHASE_IGNITION_OFF)
-        << "the routine's restart is waited out, not judged the key off";
-    ASSERT_EQ(ecuio_session_operation_cancel(b.s), ECUIO_OK);
-    b.until_ended(20000);
+    EXPECT_GE(silent, 3u) << "three polls unanswered in the restart";
+    ASSERT_LT(last_of(b.sent, kClearAll), b.sent.size());
+    EXPECT_GE(back_at_clear, 1u) << "no clear before the module came back";
+    EXPECT_GE(off_at_clear, 3u)
+        << "the clear only after three unanswered polls after an answer";
+    EXPECT_TRUE(
+        has_line(closing_lines(b.s),
+                 "run closing  7E8  10 01  unanswered: the ignition is off"));
 }
 
 TEST(SessionOperationTest, AnUnfinishedReadSendsNoClosingRoutine)
