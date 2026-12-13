@@ -31,7 +31,7 @@ CASE_ROW(module_stays, a_closed_modules_frame_is_not_taken, m)
 {
     ASSERT_NO_FATAL_FAILURE(m.make(2));
     ASSERT_NO_FATAL_FAILURE(m.row(1, 0x0C));
-    ecuio_engine_module_want(&m.e, 1, 0);
+    want_module(&m.e, 1, 0);
     (void)ecuio_engine_modules_settle(&m.e, 0);
     const Bytes rpm = {0x41, 0x0C, 0x1A, 0xF8};
     EXPECT_EQ(ecuio_engine_on_frame(&m.e, 1, rpm.data(), 4, 0, nullptr),
@@ -44,13 +44,13 @@ CASE_ROW(module_stays, reasons_add_up_and_each_drop_closes_only_the_last, m)
 {
     ASSERT_NO_FATAL_FAILURE(m.make(1));
     ASSERT_NO_FATAL_FAILURE(m.row(0, 0x0C));
-    ecuio_engine_module_want(&m.e, 0, kRange);
+    want_module(&m.e, 0, kRange);
     (void)ecuio_engine_modules_settle(&m.e, 0);
     EXPECT_EQ(m.state(0), ECUIO_MODULE_STATE_OPEN) << "RANGE still holds it";
-    ecuio_engine_module_want(&m.e, 0, 0);
+    want_module(&m.e, 0, 0);
     (void)ecuio_engine_modules_settle(&m.e, 0);
     EXPECT_EQ(m.state(0), ECUIO_MODULE_STATE_CLOSED);
-    ecuio_engine_module_want(&m.e, 0, kRead);
+    want_module(&m.e, 0, kRead);
     EXPECT_EQ(m.state(0), ECUIO_MODULE_STATE_OPEN);
 }
 
@@ -69,7 +69,7 @@ CASE_ROW(module_stays, a_module_stays_open_while_its_clear_runs, m)
     ASSERT_TRUE(d.flags & ECUIO_DIAG_COMPLETE);
     m.e.rpm_module = 0;
     ASSERT_TRUE(ecuio_engine_clear(&m.e, 0, d.generation));
-    ecuio_engine_module_want(&m.e, 0, 0);
+    want_module(&m.e, 0, 0);
     bool closed_mid_clear = false;
     bool cleared = false;
     while (m.now < 6000 * kMs) {
@@ -102,18 +102,18 @@ CASE_ROW(module_stays,
                                       ECUIO_ENGINE_KEEPALIVE_US));
     m.until(200 * kMs);
     ASSERT_EQ(m.e.chans[0].session_step, ECUIO_SESSION_STATE_ENTERED);
-    ecuio_engine_module_want(&m.e, 0, 0);
+    want_module(&m.e, 0, 0);
     const size_t at = m.sent.size();
     m.until(m.now + 200 * kMs);
     ASSERT_EQ(m.sent.size(), at + 1);
     EXPECT_EQ(m.sent[at].bytes, (Bytes{0x10, 0x01}));
     EXPECT_EQ(m.state(0), ECUIO_MODULE_STATE_CLOSED);
-    ecuio_engine_module_want(&m.e, 0, kRange);
+    want_module(&m.e, 0, kRange);
     EXPECT_EQ(m.e.chans[0].session_step, ECUIO_SESSION_STATE_NOT_ASKED);
-    ecuio_engine_module_want(&m.e, 0, 0);
+    want_module(&m.e, 0, 0);
     m.until(m.now + 200 * kMs);
     ASSERT_EQ(m.state(0), ECUIO_MODULE_STATE_CLOSED);
-    ecuio_engine_module_want(&m.e, 0, kRange | kRead);
+    want_module(&m.e, 0, kRange | kRead);
     EXPECT_EQ(m.e.chans[0].session_step, ECUIO_SESSION_STATE_ENTERING);
 }
 } // namespace

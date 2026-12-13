@@ -49,11 +49,11 @@ only for a real adapter; the tests use the in-tree fake.
 ## Installing Qt with aqtinstall
 
 Compiler minimums are Qt 6.12's (a core-only build needs just C++17); Android
-builds need NDK r27 and JDK 21, iOS builds Xcode 16+ on macOS. Released
-aqtinstall (3.3.x) can't install Qt 6.11+
-([#959](https://github.com/miurahr/aqtinstall/issues/959)): install it from
-git (`pip install "git+https://github.com/miurahr/aqtinstall.git"`, then
-`python -m aqt install-qt windows desktop 6.12.0 win64_msvc2022_64 -O <path>`;
+builds need NDK r27 and JDK 21, iOS builds Xcode 16+ on macOS, every app build but iOS
+needs QtBluetooth (`-m qtconnectivity`). Released aqtinstall (3.3.x)
+can't install Qt 6.11+ ([#959](https://github.com/miurahr/aqtinstall/issues/959)):
+install it from git (`pip install "git+https://github.com/miurahr/aqtinstall.git"`,
+then `python -m aqt install-qt windows desktop 6.12.0 win64_msvc2022_64 -O <path>`;
 the Qt online installer isn't affected). Pin it from PyPI here and in CI
 ("Temporary workarounds" in [ci.md](ci.md)) once a release carries the fix.
 

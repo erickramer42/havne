@@ -35,14 +35,14 @@ show** on Connection has a `mock://demo` button: a simulated car that runs every
 
 ### Bluetooth adapters
 
-- **Android:** pair the adapter in Android's Bluetooth settings first. On Dash, press **Allow** to give
-  Havne the nearby-devices permission; the paired adapter then appears under **Adapters**. A Bluetooth LE
-  adapter isn't paired: press **Scan**. If Android stops asking, **Open settings** goes to Havne's page
-  there.
-- **Windows:** pair the adapter in Windows' Bluetooth settings. It gets a COM port, which Home and Settings
-  list; **More Bluetooth settings, COM Ports** says which one is its.
-- **Linux:** bind the paired adapter with `rfcomm` ([linux.md, Adapters](linux.md#adapters)); it is listed
-  as `/dev/rfcomm0`.
+- **Android:** pair the adapter in Android's Bluetooth settings first. On Dash, press **Allow** to give Havne the
+  nearby-devices permission; the paired adapter then appears under **Adapters**. A Bluetooth LE adapter isn't
+  paired: press **Scan**. If Android stops asking, **Open settings** goes to Havne's page.
+- **Windows, Linux, macOS:** pair the adapter in the system's Bluetooth settings; a Classic adapter then appears
+  under **Adapters** by name (press **Refresh** after pairing) and connects with no port to pick. macOS asks once
+  whether Havne may use Bluetooth: allow it. A Bluetooth LE adapter is Android's alone. A COM port still works
+  (on Windows, **More Bluetooth settings, COM Ports** names it), as does a bound or `/dev/cu.*` port, and
+  `havne-cli` uses one ([linux.md, Adapters](linux.md#adapters)).
 
 On Linux a serial port belongs to the `dialout` group (`uucp` on Arch); without it a connect fails with
 "permission denied". Add yourself once (`sudo usermod -aG dialout "$USER"`), then log out and back in.
@@ -55,8 +55,7 @@ On Linux a serial port belongs to the `dialout` group (`uucp` on Arch); without 
    large to ask whole, nothing is asked until you tick signals or place gauges.
 2. Tick a row to plot it; untick it to take it off. **Find a signal** narrows the list by name or unit,
    **Filter** by the part of the car a signal reads, or to the plotted rows (**Plotted only**).
-3. **Window** sets how many seconds the chart shows. **Chart** gives it the whole page, and **List** brings
-   the list back.
+3. **Window** sets the seconds the chart shows. **Chart** gives it the whole page; **List** brings the list back.
 4. Drag the chart to pause it and look back through the last two minutes while the values keep updating; a
    tap reads each trace's value at that moment. **Live** (or Space on a desktop) follows now again.
 
@@ -144,9 +143,8 @@ Alerts** lists them.
 
 ## View and export a recording
 
-1. Open **Recordings** (Recs). **All recordings** lists them, newest first, each row saying its length,
-   whether it is a log of chosen signals or a whole session, its signal count and its marks; press one to
-   open it.
+1. Open **Recordings** (Recs). **All recordings** lists them, newest first, each row giving its length, whether
+   it logs chosen signals or a whole session, its signal count and its marks; press one to open it.
 2. Tick signals to plot them. **+** and the button beside it zoom, **All** shows the whole recording, and
    **Values** and **Frames** switch between decoded values and raw frames.
 3. **Export...** opens the choices: the format (**CSV**, **pcapng** for Wireshark, or **Folder**, a copy of

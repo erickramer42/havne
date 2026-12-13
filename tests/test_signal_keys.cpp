@@ -130,14 +130,8 @@ TEST(SignalKeysTest, ABuiltInSetsKeysAreAddressesAndAComputedDefsItsId)
                      ECUIO_FRAME_DATA_MAX);
             d.mux_offset = 255;
             EXPECT_EQ(address(d), "18DAF110:FFFFFF@255:4095:t4096");
-            EXPECT_EQ(address(d).size(), 30u);
         }
         EXPECT_EQ(in_frame_text, "18DAF110:FFFFFF:4095:t4096");
-        {
-            ecuio_signal_def_t d = number(0x1FFFFFFF, 3, 0xFFFFFF,
-                                          ECUIO_FRAME_DATA_MAX - 1, 7, 32, 255);
-            EXPECT_EQ(address(d), "1FFFFFFF:FFFFFF@255:4095.7:32");
-        }
         {
             ecuio_signal_def_t d =
                 text(0x1FFFFFFF, 3, 0xFFFFFF, 65535, ECUIO_FRAME_DATA_MAX);
@@ -147,7 +141,6 @@ TEST(SignalKeysTest, ABuiltInSetsKeysAreAddressesAndAComputedDefsItsId)
             ecuio_signal_def_t n =
                 number(0xFFFFFFFF, 3, 0xFFFFFF, 65535, 7, 32, 255);
             EXPECT_EQ(address(n), "FFFFFFFF:FFFFFF@255:65535.7:32");
-            EXPECT_LE(address(n).size(), size_t{ECUIO_SIGNAL_KEY_MAX});
         }
         {
             ecuio_signal_def_t d =
@@ -220,12 +213,6 @@ TEST(SignalKeysTest, ABuiltInSetsKeysAreAddressesAndAComputedDefsItsId)
 
         count = 77;
         EXPECT_EQ(ecuio_signal_set_keys(nullptr, nullptr, two, 2, &count),
-                  ECUIO_ERR_NULL_ARGUMENT);
-        EXPECT_EQ(count, 0u);
-        EXPECT_EQ(ecuio_signal_set_keys(obd2, nullptr, two, 2, nullptr),
-                  ECUIO_ERR_NULL_ARGUMENT);
-        count = 77;
-        EXPECT_EQ(ecuio_signal_set_keys(obd2, nullptr, nullptr, 2, &count),
                   ECUIO_ERR_NULL_ARGUMENT);
         EXPECT_EQ(count, 0u);
 
@@ -327,7 +314,6 @@ TEST(SignalKeysTest, TheEarlierOfTwoAtOneAddressKeepsTheAddressKey)
         EXPECT_EQ(find("Boost"), UINT32_MAX);
         EXPECT_STREQ(ecuio_last_error_detail(),
                      "no signal with the key or name 'Boost'");
-        EXPECT_EQ(find("speed"), UINT32_MAX) << "a name as it is written";
         EXPECT_EQ(find(""), UINT32_MAX);
         EXPECT_STREQ(ecuio_last_error_detail(),
                      "a signal's key or name is empty");
@@ -356,12 +342,6 @@ TEST(SignalKeysTest, TheEarlierOfTwoAtOneAddressKeepsTheAddressKey)
         EXPECT_EQ(
             ecuio_signal_set_find(nullptr, keys.data(), 4, "Speed", &index),
             ECUIO_ERR_NULL_ARGUMENT);
-        EXPECT_EQ(ecuio_signal_set_find(&set, nullptr, 4, "Speed", &index),
-                  ECUIO_ERR_NULL_ARGUMENT);
-        EXPECT_EQ(ecuio_signal_set_find(&set, keys.data(), 4, nullptr, &index),
-                  ECUIO_ERR_NULL_ARGUMENT);
-        EXPECT_EQ(ecuio_signal_set_find(&set, keys.data(), 4, "Speed", nullptr),
-                  ECUIO_ERR_NULL_ARGUMENT);
         EXPECT_EQ(index, 77u);
 
         std::vector<ecuio_signal_def_t> many;

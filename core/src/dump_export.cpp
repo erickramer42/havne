@@ -474,7 +474,7 @@ bool removable_name(const std::string& name)
 ecuio_status_t remove_at(const std::string& utf8, std::string* why)
 {
 #ifdef _WIN32
-    const std::wstring w = files::wide(utf8);
+    const std::wstring w = ecuio_utf8_wide(utf8);
     const DWORD was =
         w.empty() ? INVALID_FILE_ATTRIBUTES : GetFileAttributesW(w.c_str());
     if (was == INVALID_FILE_ATTRIBUTES) {
@@ -522,7 +522,7 @@ bool drop(const std::string& utf8) noexcept
 {
     try {
 #ifdef _WIN32
-        const std::wstring w = files::wide(utf8);
+        const std::wstring w = ecuio_utf8_wide(utf8);
         if (w.empty()) {
             return false;
         }
@@ -572,7 +572,7 @@ bool flush_folder_of(const std::string& utf8, std::string* why)
 bool set_read_only(const std::string& utf8, std::string* why)
 {
 #ifdef _WIN32
-    const std::wstring w = files::wide(utf8);
+    const std::wstring w = ecuio_utf8_wide(utf8);
     if (!w.empty() && SetFileAttributesW(w.c_str(), FILE_ATTRIBUTE_READONLY)) {
         return true;
     }

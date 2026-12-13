@@ -36,45 +36,31 @@ TEST(WasmCheckTest, TheMemoryMustStateItsWholeSizeWithinTheCap)
     module none = good();
     none.memory = false;
     EXPECT_EQ(refusal(none), "the module has 0 memories: it needs exactly one");
-
-    module open = good();
-    open.memory_max = -1;
-    EXPECT_EQ(refusal(open),
-              "the module's memory states no maximum (minimum 1): a "
-              "plugin's is one fixed size (link with --max-memory equal "
-              "to --initial-memory)");
-
-    module grows = good();
-    grows.memory_max = 2;
-    EXPECT_EQ(refusal(grows),
-              "the module's memory grows from 1 to 2 pages: a plugin's "
-              "is one fixed size (link with --max-memory equal to "
-              "--initial-memory)");
-
-    module large = good();
-    large.memory_min = 17;
-    large.memory_max = 17;
-    EXPECT_EQ(refusal(large),
-              "the module's memory is 17 pages: 1 to 16 (1 MiB) are "
-              "allowed");
-
-    module empty = good();
-    empty.memory_min = 0;
-    empty.memory_max = 0;
-    EXPECT_EQ(refusal(empty),
-              "the module's memory is 0 pages: 1 to 16 (1 MiB) are "
-              "allowed");
-
     module shared = good();
     shared.memory_flags = 0x03;
-    EXPECT_EQ(refusal(shared),
-              "the module's memory is shared or 64-bit, which a "
-              "plugin's can't be");
+    EXPECT_EQ(refusal(shared), "the module's memory is shared or 64-bit, "
+                               "which a plugin's can't be");
 
-    module full = good();
-    full.memory_min = 16;
-    full.memory_max = 16;
-    EXPECT_EQ(refusal(full), "") << "the cap itself is allowed";
+    const std::string fixed = ": a plugin's is one fixed size (link with "
+                              "--max-memory equal to --initial-memory)";
+    const std::string range = " pages: 1 to 16 (1 MiB) are allowed";
+    const struct {
+        uint32_t min;
+        int32_t max;
+        std::string why;
+    } rows[] = {
+        {1, -1, "the module's memory states no maximum (minimum 1)" + fixed},
+        {1, 2, "the module's memory grows from 1 to 2 pages" + fixed},
+        {17, 17, "the module's memory is 17" + range},
+        {0, 0, "the module's memory is 0" + range},
+        {16, 16, ""},
+    };
+    for (const auto& r : rows) {
+        module m = good();
+        m.memory_min = r.min;
+        m.memory_max = r.max;
+        EXPECT_EQ(refusal(m), r.why) << r.min << " to " << r.max;
+    }
 }
 
 TEST(WasmCheckTest, AWantedExportMustBeAFunctionOfItsType)
@@ -99,6 +85,15 @@ TEST(WasmCheckTest, AWantedExportMustBeAFunctionOfItsType)
     EXPECT_EQ(
         refusal(m, missing, 1),
         "the module's export begin isn't a function of type (i32, i32) -> i32");
+
+    EXPECT_EQ(refusal(good(), nullptr, 0), "");
+    module twice = good();
+    twice.funcs.push_back(add_func("add"));
+    EXPECT_EQ(refusal(twice), "the module exports add twice");
+    module other = good();
+    other.funcs.push_back(add_func("sum"));
+    other.funcs.push_back(add_func("sum"));
+    EXPECT_EQ(refusal(other), "") << "an unwanted name is the runtime's";
 }
 
 TEST(WasmCheckTest, ARepeatedOrMisplacedSectionHidesNothing)
@@ -176,21 +171,6 @@ TEST(WasmCheckTest, AnExportNameHoldingANulIsRefused)
         m.funcs.push_back(store_func(text, 7));
         EXPECT_EQ(refusal(m), "the module exports a name that holds a NUL");
     }
-}
-
-TEST(WasmCheckTest, AWantedExportIsExportedOnce)
-{
-    EXPECT_EQ(refusal(good()), "");
-    EXPECT_EQ(refusal(good(), nullptr, 0), "") << "no export wanted";
-    module twice = good();
-    twice.funcs.push_back(add_func("add"));
-    EXPECT_EQ(refusal(twice), "the module exports add twice");
-
-    module other = good();
-    other.funcs.push_back(add_func("sum"));
-    other.funcs.push_back(add_func("sum"));
-    EXPECT_EQ(refusal(other), "")
-        << "an unwanted name is the runtime's to judge";
 }
 
 TEST(WasmCheckTest, TheFunctionTypesAreCounted)

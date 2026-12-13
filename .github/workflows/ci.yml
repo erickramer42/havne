@@ -244,6 +244,7 @@ jobs:
         run: |
           python3 -P scripts/flake_waivers.py selftest
           python3 -P scripts/flake_waivers.py check
+          python3 -P scripts/flake_gate.py selftest
 
       - name: Check the coverage floor's threshold logic
         shell: bash
@@ -432,6 +433,12 @@ jobs:
             only=(-R '^(PythonTest|SchemaFixturesTest|SchemaKeysTest|WheelTest|ProbeNotesTest)\.')
           fi
           scripts/ctest_retry.sh --test-dir build -C Release --output-on-failure --no-tests=error "${only[@]}"
+      - name: Repeat the cases the pull request adds or changes, shuffled
+        if: ${{ github.event_name == 'pull_request' }}
+        shell: bash
+        run: |
+          py=$(command -v python3 || command -v python)
+          "$py" -I scripts/flake_gate.py check HEAD^1 HEAD build Release || { echo "::error::a case this pull request adds or changes fails under --gtest_repeat --gtest_shuffle (scripts/flake_gate.py): the log names it"; exit 1; }
 
       # The C ABI against the newest release's (scripts/abi-check.sh,
       # libabigail): an incompatible change fails, an addition is reported.
@@ -1053,6 +1060,13 @@ jobs:
           python -I scripts/ctest_shard.py selftest
           python -I scripts/ctest_shard.py plan build Release scripts/ctest_costs.txt ${{ matrix.shard }} ${{ strategy.job-total }} build/shard-cases.txt
           scripts/ctest_retry.sh --test-dir build -C Release --output-on-failure --no-tests=error --tests-from-file shard-cases.txt
+      - name: Repeat the cases the pull request adds or changes, shuffled
+        if: ${{ github.event_name == 'pull_request' && matrix.shard == 1 }}
+        shell: bash
+        run: |
+          git fetch -q --no-tags --depth=2 origin "$GITHUB_SHA"
+          py=$(command -v python3 || command -v python)
+          "$py" -I scripts/flake_gate.py check HEAD^1 HEAD build Release || { echo "::error::a case this pull request adds or changes fails under --gtest_repeat --gtest_shuffle (scripts/flake_gate.py): the log names it"; exit 1; }
       - name: Save the tests' cost data
         if: success() || failure()
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -1433,7 +1447,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/Qt
-          key: qt-mac-6.12.0-clang_64-aqt-3.3
+          key: qt-mac-6.12.0-clang_64-qtconnectivity-aqt-3.3
 
       # On a hit the action installs no Qt (no-qt-binaries) but still sets
       # up its Python, as on a miss; the next step sets the environment
@@ -1449,6 +1463,7 @@ jobs:
           host: 'mac'
           target: 'desktop'
           arch: 'clang_64'
+          modules: 'qtconnectivity'
 
       - name: Save Qt 6.12.0 to the cache (main only)
         if: steps.qt-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' && matrix.shard == 1
@@ -1555,6 +1570,13 @@ jobs:
         run: |
           scripts/ctest_retry.sh selftest
           scripts/ctest_retry.sh --test-dir build --output-on-failure --no-tests=error -I ${{ matrix.shard }},,2
+      - name: Repeat the cases the pull request adds or changes, shuffled
+        if: ${{ github.event_name == 'pull_request' && matrix.shard == 1 }}
+        shell: bash
+        run: |
+          git fetch -q --no-tags --depth=2 origin "$GITHUB_SHA"
+          py=$(command -v python3 || command -v python)
+          "$py" -I scripts/flake_gate.py check HEAD^1 HEAD build - || { echo "::error::a case this pull request adds or changes fails under --gtest_repeat --gtest_shuffle (scripts/flake_gate.py): the log names it"; exit 1; }
       - name: Save the tests' cost data
         if: success() || failure()
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -1609,7 +1631,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/Qt
-          key: qt-linux-6.12.0-linux_gcc_64-aqt-3.3
+          key: qt-linux-6.12.0-linux_gcc_64-qtconnectivity-aqt-3.3
 
       # Qt 6.7+ names the Linux desktop arch linux_gcc_64 (gcc_64 no
       # longer resolves for 6.12.0). On a hit the action installs no Qt
@@ -1625,6 +1647,7 @@ jobs:
           host: 'linux'
           target: 'desktop'
           arch: 'linux_gcc_64'
+          modules: 'qtconnectivity'
 
       - name: Save Qt 6.12.0 to the cache (main only)
         if: steps.qt-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' && matrix.shard == 1
@@ -1806,7 +1829,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/Qt
-          key: qt-${{ matrix.qt_host }}-6.12.0-${{ matrix.qt_arch }}-aqt-3.3
+          key: qt-${{ matrix.qt_host }}-6.12.0-${{ matrix.qt_arch }}-qtconnectivity-aqt-3.3
 
       - name: Install Qt 6.12.0 desktop (${{ matrix.qt_arch }})
         uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
@@ -1819,6 +1842,7 @@ jobs:
           host: ${{ matrix.qt_host }}
           target: 'desktop'
           arch: ${{ matrix.qt_arch }}
+          modules: 'qtconnectivity'
 
       - name: Save Qt 6.12.0 to the cache (main only)
         if: steps.qt-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' && matrix.arch == 'aarch64'

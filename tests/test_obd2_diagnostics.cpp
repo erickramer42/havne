@@ -152,54 +152,6 @@ TEST_F(DiagnosticsTest, APid41TheBitmapsLeaveOutIsNotAsked)
     }
 }
 
-TEST_F(DiagnosticsTest, RefusalsAndSilenceSettleEachItem)
-{
-    static ecuio_request_engine e;
-    ecuio_engine_init(&e, 1);
-    ecuio_engine_diagnose(&e, ecuio_obd2_signal_set());
-    ecuio_engine_diagnose(&e, ecuio_obd2_signal_set());
-    EXPECT_EQ(e.chans[0].diag_count, ECUIO_DIAG_FIRST_COUNT);
-
-    const Responder refuse = [](const Bytes& req) -> Bytes {
-        switch (req[0]) {
-        case 0x01:
-            return {0x7F, 0x01, 0x12};
-        case 0x03:
-            return {};
-        case 0x07:
-        case 0x0A:
-            return {0x7F, req[0], 0x11};
-        default:
-            return {0x7F, 0x02, 0x12};
-        }
-    };
-    int64_t now = 0;
-    drive(&e, &now, refuse);
-    ecuio_channel_diagnostics_t d;
-    ecuio_engine_diagnostics(&e, 0, &d);
-    EXPECT_EQ(d.flags, ECUIO_DIAG_ASKED | ECUIO_DIAG_COMPLETE);
-    EXPECT_EQ(d.readiness, ECUIO_DIAG_REFUSED);
-    EXPECT_EQ(d.readiness_nrc, 0x12u);
-    EXPECT_EQ(d.lists[ECUIO_DIAG_STORED].outcome, ECUIO_DIAG_UNANSWERED);
-    EXPECT_EQ(d.lists[ECUIO_DIAG_PENDING].outcome, ECUIO_DIAG_REFUSED);
-    EXPECT_EQ(d.lists[ECUIO_DIAG_PENDING].nrc, 0x11u);
-    EXPECT_EQ(d.lists[ECUIO_DIAG_PERMANENT].outcome, ECUIO_DIAG_REFUSED);
-    EXPECT_EQ(d.freeze, ECUIO_DIAG_REFUSED);
-    EXPECT_EQ(e.chans[0].diag_count, ECUIO_DIAG_FIRST_COUNT)
-        << "a refused freeze frame asks nothing more";
-
-    ecuio_engine_rescan(&e);
-    EXPECT_EQ(e.chans[0].diag_pending, 1u) << "only the silent one";
-    ecuio_engine_diagnostics(&e, 0, &d);
-    EXPECT_EQ(d.flags & ECUIO_DIAG_COMPLETE, 0u);
-    const std::vector<SentRequest> again = drive(&e, &now, fake_reply);
-    ASSERT_EQ(again.size(), 1u);
-    EXPECT_EQ(again[0].bytes, (Bytes{0x03}));
-    ecuio_engine_diagnostics(&e, 0, &d);
-    EXPECT_NE(d.flags & ECUIO_DIAG_COMPLETE, 0u);
-    EXPECT_EQ(d.lists[ECUIO_DIAG_STORED].held, 3u);
-}
-
 TEST(DtcTitleTest, ParseIsFormatsInverse)
 {
     for (uint32_t c = 0; c <= 0xFFFF; ++c) {

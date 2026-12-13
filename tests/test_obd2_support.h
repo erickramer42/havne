@@ -67,6 +67,18 @@ inline ecuio_signal_set_t set_of(const ecuio_signal_def_t* defs, uint32_t n)
     return s;
 }
 
+inline void want_module(ecuio_request_engine* e, uint32_t c, uint8_t reasons)
+{
+    uint8_t r[ECUIO_MAX_CHANNELS] = {};
+    for (uint32_t i = 0; i < e->chan_count; ++i) {
+        r[i] = static_cast<uint8_t>(e->chans[i].reasons &
+                                    ~ECUIO_ENGINE_REASON_VISIT);
+    }
+    r[c] = reasons;
+    e->modules_taken = true;
+    ecuio_engine_modules_apply(e, r, nullptr, 0);
+}
+
 inline void one_channel_of(ecuio_request_engine* e,
                     std::initializer_list<uint8_t> pids)
 {
@@ -165,17 +177,6 @@ inline void obd2_walked(ecuio_request_engine* e,
         now += ECUIO_ENGINE_GAP_US;
     }
     ASSERT_FALSE(e->chans[0].walking) << "the last bitmap ends the walk";
-}
-
-inline int class_of(const ecuio_request_engine& e, uint8_t pid)
-{
-    for (uint32_t i = 0; i < e.count; ++i) {
-        const ecuio_request& r = e.requests[i];
-        if (r.len == 2 && r.bytes[0] == 0x01 && r.bytes[1] == pid) {
-            return r.dropped != 0 ? -1 : r.slow;
-        }
-    }
-    return -1;
 }
 
 const std::vector<std::pair<uint8_t, uint32_t>> kTestCar = {

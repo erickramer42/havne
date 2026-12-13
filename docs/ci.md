@@ -165,6 +165,7 @@ Every ctest step but the sanitizers' runs `scripts/ctest_retry.sh`: when 1 to 5
 cases fail it reruns them once, and a case that then passes is named as flaky
 in a warning and the step summary; more than 5 failures, or a second failure,
 fail the step.
+A pull request's `core-and-tests`, `win-build` and `macos-build` (first shard) also repeat each gtest case the diff adds or changes under `tests/`, 20 times shuffled in its own binary (`scripts/flake_gate.py`); a failure names the case.
 
 | Job | Runner | Does |
 |---|---|---|

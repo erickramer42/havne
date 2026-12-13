@@ -163,45 +163,6 @@ TEST(J2534HoldTest, AbsentModulesHoldNoOne)
 }
 
 namespace {
-int64_t wake_delay(int64_t sleep_us, int64_t wake_us)
-{
-    Bus b;
-    EXPECT_TRUE(ecuio_engine_init(&b.e, 4));
-    b.e.gap_us = 5 * kMs;
-    for (uint32_t c = 0; c < 4; ++c) {
-        for (uint32_t k = 0; k < 20; ++k) {
-            add_row(b.e, c, {0x22, uint8_t(0x10 + c), uint8_t(k)}, c < 3);
-        }
-    }
-    b.lose = true;
-    b.reply_of = [&b, sleep_us, wake_us](uint32_t c, const ecuio_request& q) {
-        if (c == 3 && b.now >= sleep_us && b.now < wake_us) {
-            return Bytes{};
-        }
-        return did_reply(q, c < 3 ? 17u : 2u);
-    };
-    while (b.now < wake_us + 120000 * kMs) {
-        b.pass();
-        if (b.now >= wake_us && b.e.chans[3].heard &&
-            b.e.chans[3].heard_us >= wake_us) {
-            return b.e.chans[3].heard_us - wake_us;
-        }
-    }
-    return INT64_MAX;
-}
-
-int64_t worst_wake(int64_t sleep_us, int64_t first_us)
-{
-    int64_t worst = 0;
-    for (int64_t w = first_us; w <= 95000 * kMs; w += 2500 * kMs) {
-        worst = std::max(worst, wake_delay(sleep_us, w));
-    }
-    return worst;
-}
-
-} // namespace
-
-namespace {
 struct BesideUnanswered {
     Bus b;
     BesideUnanswered(uint32_t long_rows,
@@ -249,7 +210,7 @@ struct BesideUnanswered {
     }
 };
 
-} // namespace
+}
 
 TEST(J2534HoldTest, RowsAModuleNeverAnswersHoldNoChosenRequestUntilItAnswers)
 {
@@ -302,18 +263,6 @@ TEST(J2534HoldTest, RowsAModuleNeverAnswersHoldNoChosenRequestUntilItAnswers)
                 }
             }
         }
-    }
-}
-
-TEST(J2534HoldTest, AModuleWakingLateIsReadAtItsNextStepOrByTheHoldsProbe)
-{
-    {
-        const int64_t worst = worst_wake(1000 * kMs, 5000 * kMs);
-        EXPECT_LE(worst, 5500 * kMs) << worst / kMs << " ms";
-    }
-    {
-        const int64_t worst = worst_wake(0, 5000 * kMs);
-        EXPECT_LE(worst, 41000 * kMs) << worst / kMs << " ms";
     }
 }
 

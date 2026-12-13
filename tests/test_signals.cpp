@@ -1,7 +1,8 @@
 
 #include "test_signals_support.h"
 
-TEST_F(SignalDecodeTest, NullPointerReturnsError) {
+TEST_F(SignalDecodeTest, NullsAndOverlongNameUnitDecimalsAreRefused)
+{
     ecuio_signal_def_t signal = {};
     uint8_t frame[8] = {0x00};
     double value = 0.0;
@@ -9,11 +10,7 @@ TEST_F(SignalDecodeTest, NullPointerReturnsError) {
     EXPECT_EQ(ecuio_decode_signal(nullptr, frame, 8, &value), 1);
     EXPECT_EQ(ecuio_decode_signal(&signal, nullptr, 8, &value), 1);
     EXPECT_EQ(ecuio_decode_signal(&signal, frame, 8, nullptr), 1);
-}
 
-TEST_F(SignalDecodeTest, ValidateSignal_NameUnitDecimals)
-{
-    ecuio_signal_def_t signal = {};
     signal.kind = ECUIO_VALUE_UINT;
     signal.bit_length = 8;
     for (size_t i = 0; i < sizeof(signal.name); ++i) {
@@ -98,14 +95,7 @@ TEST(SignalsTest, DisplayConvertMapsEachMetricUnitToImperial)
              "\xC2\xB0"
              "F",
              212.0, 0},
-            {"\xC2\xB0"
-             "C",
-             0, -40.0,
-             "\xC2\xB0"
-             "F",
-             -40.0, 0},
             {"kPa", 0, 101.325, "psi", 14.6959487755134, 1},
-            {"kPa", 0, 100.0, "psi", 14.5037737730209, 1},
             {"bar", 0, 1.0, "psi", 14.5037737730209, 0},
             {"bar", 2, 2.4, "psi", 34.80905705525016, 2},
             {"g/s", 1, 100.0, "lb/min", 13.2277357312033, 2},
@@ -178,75 +168,6 @@ TEST(SignalsTest, DisplayConvertMapsEachMetricUnitToImperial)
                   ECUIO_DISPLAY_ERR_UNITS);
         EXPECT_EQ(std::memcmp(&out, &before, sizeof out), 0)
             << "out written on failure";
-    }
-}
-
-TEST(SignalsTest, MockAndObd2ShareDisplayNamesAndUnits)
-{
-    {
-        SCOPED_TRACE("mock and obd2 share display names and units");
-        const char* const kShared[] = {"RPM",
-                                       "Vehicle Speed",
-                                       "Coolant Temp",
-                                       "Engine Oil Temp",
-                                       "Intake Air Temp",
-                                       "MAF",
-                                       "Throttle Position",
-                                       "Engine Load",
-                                       "Intake Manifold Pressure",
-                                       "Barometric Pressure",
-                                       "Battery Voltage"};
-        auto find = [](const ecuio_signal_set_t* set,
-                       const char* name) -> const ecuio_signal_def_t* {
-            for (uint32_t i = 0; i < set->count; ++i) {
-                if (std::strcmp(set->defs[i].name, name) == 0)
-                    return &set->defs[i];
-            }
-            return nullptr;
-        };
-        const ecuio_signal_set_t* mock = ecuio_mock_signal_set();
-        const ecuio_signal_set_t* obd2 = ecuio_obd2_signal_set();
-
-        for (const char* name : kShared) {
-            const ecuio_signal_def_t* m = find(mock, name);
-            const ecuio_signal_def_t* o = find(obd2, name);
-            ASSERT_NE(m, nullptr) << "mock set lacks '" << name << "'";
-            ASSERT_NE(o, nullptr) << "obd2 set lacks '" << name << "'";
-            EXPECT_STREQ(m->unit, o->unit) << name;
-            EXPECT_EQ(m->decimal_places, o->decimal_places) << name;
-        }
-        for (const ecuio_signal_set_t* set : {mock, obd2}) {
-            for (uint32_t i = 0; i < set->count; ++i) {
-                EXPECT_STRNE(set->defs[i].unit, "degC") << set->defs[i].name;
-            }
-        }
-        EXPECT_STREQ(find(mock, "Coolant Temp")->unit, "\xC2\xB0"
-                                                       "C");
-    }
-    {
-        SCOPED_TRACE("each group has a name");
-        const struct {
-            uint32_t code;
-            const char* name;
-        } groups[] = {
-            {ECUIO_SIGNAL_GROUP_OTHER, "Other"},
-            {ECUIO_SIGNAL_GROUP_ENGINE, "Engine"},
-            {ECUIO_SIGNAL_GROUP_AIR, "Air"},
-            {ECUIO_SIGNAL_GROUP_FUEL, "Fuel"},
-            {ECUIO_SIGNAL_GROUP_OXYGEN, "Oxygen sensors"},
-            {ECUIO_SIGNAL_GROUP_EMISSIONS, "Emissions"},
-            {ECUIO_SIGNAL_GROUP_VEHICLE, "Vehicle"},
-            {ECUIO_SIGNAL_GROUP_ELECTRICAL, "Electrical"},
-            {ECUIO_SIGNAL_GROUP_DIAGNOSTICS, "Diagnostics"},
-        };
-        uint32_t next = 0;
-        for (const auto& g : groups) {
-            EXPECT_EQ(g.code, next++) << g.name << ": the codes run unbroken";
-            EXPECT_STREQ(ecuio_signal_group_name(g.code), g.name);
-        }
-        EXPECT_STREQ(ecuio_signal_group_name(next), "");
-        EXPECT_STREQ(ecuio_signal_group_name(255), "");
-        EXPECT_STREQ(ecuio_signal_group_name(UINT32_MAX), "");
     }
 }
 

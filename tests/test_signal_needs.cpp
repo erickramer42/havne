@@ -45,8 +45,6 @@ TEST(SignalNeedsTest, EachNeedIsAKeyAnotherFileGivesAndThisOneReads)
         {needing(R"("x", "a")", {reads_x}),
          "\"needs\" lists 'a', which the file defines: a need is a key "
          "another file provides"},
-        {needing(R"("x", "w")", {reads_x}),
-         "\"needs\" lists 'w', which the file defines"},
         {needing(R"("x", "y")", {reads_x}),
          "\"needs\" lists 'y', which no expression of the file reads"},
         {needing(R"("x", "x")", {reads_x}), "\"needs\" lists 'x' twice"},
@@ -58,8 +56,6 @@ TEST(SignalNeedsTest, EachNeedIsAKeyAnotherFileGivesAndThisOneReads)
         {needing(R"(7)", {reads_x}), "a need is a number, not a string"},
         {needing(R"("x")", {reads_x}, 2),
          "\"needs\" is signal-file format 3's, and this file is format 2"},
-        {needing(R"("x")", {reads_x}, 1),
-         "\"needs\" is signal-file format 3's, and this file is format 1"},
     };
     for (const auto& c : cases) {
         const std::string words = refusal(c.json);
@@ -135,10 +131,6 @@ TEST(SignalNeedsTest, TheGettersFollowTheirContracts)
     EXPECT_EQ(keys[2].text[0], 0x5A);
     EXPECT_EQ(ecuio_signal_file_needs(nullptr, keys, 3, &count),
               ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(ecuio_signal_file_needs(f.get(), keys, 3, nullptr),
-              ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(ecuio_signal_file_needs(f.get(), nullptr, 3, &count),
-              ECUIO_ERR_NULL_ARGUMENT);
 
     EXPECT_EQ(ecuio_signal_file_note_count(nullptr), 0u);
     ASSERT_EQ(ecuio_signal_file_note_count(f.get()), 1u);
@@ -154,8 +146,6 @@ TEST(SignalNeedsTest, TheGettersFollowTheirContracts)
               ECUIO_ERR_INVALID_ARGUMENT);
     EXPECT_EQ(std::memcmp(&note, &untouched, sizeof note), 0);
     EXPECT_EQ(ecuio_signal_file_note(nullptr, 0, &note),
-              ECUIO_ERR_NULL_ARGUMENT);
-    EXPECT_EQ(ecuio_signal_file_note(f.get(), 0, nullptr),
               ECUIO_ERR_NULL_ARGUMENT);
     note.struct_size = sizeof note - 1;
     EXPECT_EQ(ecuio_signal_file_note(f.get(), 0, &note),

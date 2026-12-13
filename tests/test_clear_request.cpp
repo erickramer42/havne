@@ -379,7 +379,7 @@ CASE_ROW(target_or, a_module_stays_open_until_its_after_read_ends, fixture)
     static Clears m;
     ASSERT_NO_FATAL_FAILURE(m.make(2));
     ASSERT_TRUE(m.request({1}));
-    ecuio_engine_module_want(&m.e, 1, 0);
+    want_module(&m.e, 1, 0);
     const ecuio_engine_channel& ch = m.e.chans[1];
     EXPECT_EQ(ch.module_state, ECUIO_MODULE_STATE_CLOSING);
     for (int i = 0; i < 3000 && ch.diag.clear != ECUIO_CLEAR_CLEARED; ++i) {
@@ -399,7 +399,7 @@ CASE_ROW(target_or, a_clear_of_a_closed_never_read_module_is_report_changed,
 {
     static Clears m;
     ASSERT_NO_FATAL_FAILURE(m.make(2));
-    ecuio_engine_module_want(&m.e, 1, 0);
+    want_module(&m.e, 1, 0);
     m.until(m.now + 100 * kMs);
     ASSERT_EQ(m.e.chans[1].module_state, ECUIO_MODULE_STATE_CLOSED);
     ecuio_engine_diagnose_again(&m.e);
