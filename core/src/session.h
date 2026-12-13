@@ -89,6 +89,16 @@ struct ecuio_session_codes {
     bool askable = false;
 };
 
+struct ecuio_did_read_slot {
+    std::mutex mutex;
+    uint32_t asked = 0;
+    uint32_t taken = 0;
+    ecuio_did_read_t request{};
+    std::atomic<bool> out{false};
+    bool kept = false;
+    ecuio_did_answer_t answer{};
+};
+
 struct ecuio_recovery_slot {
     std::string key;
     ecuio_module_recovery_t r{};
@@ -259,6 +269,7 @@ struct ecuio_session {
      * (ecuio_take_diag_request) */
     std::atomic<uint32_t> diag_requests{0};
     ecuio_session_codes codes;
+    mutable ecuio_did_read_slot did_read;
     /* ecuio_session_clear_diagnostics_set's request, from any thread,
      * under clear_mutex: its targets and flags, the requests made, and
      * the last one the worker has seen to its end

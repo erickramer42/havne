@@ -263,3 +263,30 @@ release), `havne-cli`'s output (JSON lines with a `schema` number, ADR-0031) and
 from a feature); `AnyNewerVersion` for the CMake package while 0.x (a 0.x MINOR may break the ABI, so the package
 says what semver says, as Cargo's `^0.4` does); alpha and beta suffixes (they collide with `-rcN` and add
 nothing the MINOR number doesn't). Every feature release asks a CMake consumer to re-request the new MINOR.
+
+## ADR-0071: One multi-DID 0x22 read through the request engine, never a raw exchange
+
+**Status:** Accepted.
+
+**Context:** The car speed benchmark asks what one ReadDataByIdentifier carrying several DIDs costs on each
+adapter. ISO 14229-1 lets one 0x22 name several DIDs; the module answers in one 62 that echoes each DID then its
+record, in request order, leaves an unsupported DID out without a word, and refuses the whole with one code (13,
+14, 22, 31, 33). No record says its length. `ecuio_session_send` and `_receive` are stubs, and a raw frame would
+skip the engine's turn, pacing, hold and ISO-TP handling, map to nothing on an ELM327's text, and open every
+service.
+
+**Decision:**
+- `ecuio_session_read_dids` asks one 0x22 of 1 to 6 DIDs on a channel; `ecuio_session_get_did_answer` gives its
+  state, code, the raw reply and the time from the send to the end on the engine's clock. Any first byte but
+  0x22, an even length, 0 or more than 6 DIDs are refused before anything is sent. The stubs stay.
+- It rides the engine as a talk of its own kind (`dids`): the door holds it to 22 and 1 to 6 DIDs, it takes
+  plain's turn, and its reply is matched on the service alone, since a dropped first DID changes the echo.
+  Every requesting transport and the mock's engine ECU take it. An ELM327 sends single frames of 7 bytes, so
+  it reads 3 DIDs at most (`TOO_LONG` past that), and a benchmark row through one tops out at 3.
+- Core splits the 62: the split that keeps the most asked DIDs, each record at least a byte, a repeated DID
+  kept every time or never; a tie is `AMBIGUOUS`, no split `UNMATCHED`. `havne-cli dids` prints the records,
+  the DIDs left out, a refusal's code by name and the time.
+
+**Why:** One narrow read keeps the reads-only rule by construction and measures what the engine really does.
+Refused: building send and receive (no pacing, every service, per-transport framing); splitting in the UI (the CLI
+and Python need it too).

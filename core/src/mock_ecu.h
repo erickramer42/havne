@@ -211,19 +211,74 @@ inline uint8_t ecuio_mock_ecu_reply(ecuio_mock_ecu* ecu, const ecuio_request& q,
                         : find(ECUIO_MOCK_ANSWERS);
 }
 
+struct ecuio_mock_did {
+    uint16_t did;
+    uint8_t record[4];
+    uint8_t len;
+};
+constexpr ecuio_mock_did ECUIO_MOCK_DIDS[] = {
+    {0xF186, {0x01}, 1},
+    {0xF195, {0x4D, 0x31, 0x2E, 0x30}, 4},
+    {0xF18A, {0x48, 0x56}, 2},
+};
+constexpr uint16_t ECUIO_MOCK_DID_SECURED = 0x0123;
+constexpr uint16_t ECUIO_MOCK_DID_CONDITIONS = 0x0456;
+constexpr uint32_t ECUIO_MOCK_DID_READ_MAX = 6;
+constexpr uint32_t ECUIO_MOCK_DID_REPLY_MAX = 1 + ECUIO_MOCK_DID_READ_MAX * 6;
+
+inline uint32_t ecuio_mock_did_reply(const uint8_t* q, uint32_t len,
+                                     uint8_t* out)
+{
+    const auto refuse = [out](uint8_t nrc) {
+        out[0] = 0x7F;
+        out[1] = 0x22;
+        out[2] = nrc;
+        return 3u;
+    };
+    if (len < 3 || (len & 1u) == 0 || (len - 1) / 2 > ECUIO_MOCK_DID_READ_MAX) {
+        return refuse(0x13);
+    }
+    uint32_t n = 0;
+    out[n++] = 0x62;
+    for (uint32_t i = 1; i + 1 < len; i += 2) {
+        const uint16_t did = static_cast<uint16_t>((q[i] << 8) | q[i + 1]);
+        if (did == ECUIO_MOCK_DID_SECURED) {
+            return refuse(0x33);
+        }
+        if (did == ECUIO_MOCK_DID_CONDITIONS) {
+            return refuse(0x22);
+        }
+        for (const ecuio_mock_did& d : ECUIO_MOCK_DIDS) {
+            if (d.did == did) {
+                out[n++] = q[i];
+                out[n++] = q[i + 1];
+                std::memcpy(out + n, d.record, d.len);
+                n += d.len;
+            }
+        }
+    }
+    return n == 1 ? refuse(0x31) : n;
+}
+
+struct ecuio_mock_no_reply {
+    void operator()(const uint8_t*, uint32_t) const {}
+};
+
 /* Runs channel 0's diagnostics list, and a clear it has started, to
  * their end against the ECU, on the engine's own clock (*now_us, which
  * only moves forward), with nothing else asked; channel 0, the one ECU,
  * is the engine module a clear judges by. No sleep: the engine's gaps
  * and waits pass on the clock alone. */
+template <typename OnReply = ecuio_mock_no_reply>
 inline void ecuio_mock_ecu_read(ecuio_request_engine* e, ecuio_mock_ecu* ecu,
-                                int64_t* now_us)
+                                int64_t* now_us, OnReply on_reply = {})
 {
     e->rpm_module = 0;
     const ecuio_engine_channel& ch = e->chans[0];
     for (int step = 0; step < 256; ++step) {
         if (ch.diag_pending == 0 && !ch.diagnosing &&
             !ecuio_engine_clear_on(ch) && !ecuio_engine_codes_asks(ch) &&
+            !ch.talk.offered && !ch.talk.out &&
             ch.outstanding == ECUIO_ENGINE_NONE) {
             return;
         }
@@ -235,12 +290,19 @@ inline void ecuio_mock_ecu_read(ecuio_request_engine* e, ecuio_mock_ecu* ecu,
             *now_us += ECUIO_ENGINE_GAP_US;
             continue;
         }
-        uint8_t reply[ECUIO_MOCK_REPLY_MAX];
-        const uint8_t n =
-            ecuio_mock_ecu_reply(ecu, ecuio_engine_request_of(e, 0, r), reply);
+        uint8_t reply[ECUIO_MOCK_REPLY_MAX > ECUIO_MOCK_DID_REPLY_MAX
+                          ? ECUIO_MOCK_REPLY_MAX
+                          : ECUIO_MOCK_DID_REPLY_MAX];
+        const bool talk = r == ECUIO_ENGINE_ONCE && ch.talk.out;
+        const uint32_t n =
+            talk ? ecuio_mock_did_reply(ch.talk.pdu, ch.talk.len, reply)
+                 : ecuio_mock_ecu_reply(ecu, ecuio_engine_request_of(e, 0, r),
+                                        reply);
         ecuio_engine_sent(e, 0, r, true, *now_us);
         if (n > 0) {
-            (void)ecuio_engine_on_frame(e, 0, reply, n, *now_us, nullptr);
+            (void)ecuio_engine_on_frame(e, 0, reply, static_cast<uint16_t>(n),
+                                        *now_us, nullptr);
+            on_reply(reply, n);
         } else {
             *now_us += ECUIO_ENGINE_WAIT_US;
         }

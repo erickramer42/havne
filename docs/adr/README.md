@@ -37,6 +37,7 @@ The Qt-free core and its C ABI: callbacks, backpressure, frame ABI, decoding on 
 - Frame ABI v0.3 and the session close/destroy split (0006)
 - Decoding on the worker (0024)
 - Semantic versioning from v0.4.0 (0048)
+- One multi-DID 0x22 read through the request engine (0071)
 
 ## [diagnostics](diagnostics.md)
 

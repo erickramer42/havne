@@ -35,6 +35,7 @@ constexpr Command kCommands[] = {
     {"play", cmd_play},
     {"clear", cmd_clear},
     {"enhanced-codes", cmd_enhanced_codes},
+    {"dids", cmd_dids},
     {"sim", cmd_sim},
     {"plugins", cmd_plugins},
     {"conditions", cmd_conditions},

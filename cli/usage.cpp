@@ -328,7 +328,8 @@ void usage(FILE* to)
         "       havne-cli clear <uri> --uds [--ecu <rx>]... [--group <hex>]\n"
         "                      [--yes] [--engine-running [--moving]]\n"
         "       havne-cli enhanced-codes <uri> [--ecu <rx>] [--mask <hex>]\n"
-        "                      [--timeout <s>]\n");
+        "                      [--timeout <s>]\n"
+        "       havne-cli dids <uri> <DID>... [--ecu <rx>] [--timeout <s>]\n");
     usage_operations_synopsis(to);
     std::fprintf(
         to,
@@ -450,7 +451,16 @@ void usage(FILE* to)
         "         lamp and the emissions lists that hold the same code. A\n"
         "         module that answered nothing says no_response. --ecu\n"
         "         names one module by its reply ID; --timeout is seconds a\n"
-        "         module. Exit 1 when a module was not reached.\n");
+        "         module. Exit 1 when a module was not reached.\n"
+        "dids     reads 1 to 6 DIDs (hex, two bytes each) in one UDS 0x22\n"
+        "         request to the module --ecu names (the first unless\n"
+        "         given) and prints one dids line: each DID the module\n"
+        "         echoed with its record, in request order, the DIDs it\n"
+        "         left out (not_echoed), a refusal's code and name, and the\n"
+        "         time from the send to the answer in microseconds. An\n"
+        "         ELM327 sends 7 bytes, so it reads 3 DIDs at most\n"
+        "         (too_long). Reads only. Exit 1 unless the module answered\n"
+        "         or refused.\n");
     usage_operations(to);
     std::fprintf(
         to,

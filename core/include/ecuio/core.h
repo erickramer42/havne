@@ -1431,6 +1431,69 @@ ecuio_status_t ecuio_session_get_module_codes(
     ecuio_module_codes_t* out_codes
 );
 
+#define ECUIO_DID_READ_MAX         6
+#define ECUIO_DID_READ_REQUEST_MAX 16
+#define ECUIO_DID_REPLY_MAX        4096
+
+typedef struct ecuio_did_read {
+    uint32_t channel;
+    uint32_t length;
+    uint8_t request[ECUIO_DID_READ_REQUEST_MAX];
+    uint32_t flags;
+    uint32_t reserved;
+} ecuio_did_read_t;
+
+#if defined(__cplusplus)
+static_assert(sizeof(ecuio_did_read_t) == 32, "ecuio_did_read_t size is ABI");
+#elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+_Static_assert(sizeof(ecuio_did_read_t) == 32, "ecuio_did_read_t size is ABI");
+#endif
+
+#define ECUIO_DID_READ_NONE        0
+#define ECUIO_DID_READ_WAITING     1
+#define ECUIO_DID_READ_ANSWERED    2
+#define ECUIO_DID_READ_REFUSED     3
+#define ECUIO_DID_READ_UNANSWERED  4
+#define ECUIO_DID_READ_UNSENT      5
+#define ECUIO_DID_READ_BUSY        6
+#define ECUIO_DID_READ_TOO_LONG    7
+#define ECUIO_DID_READ_NOT_ALLOWED 8
+
+#define ECUIO_DID_ANSWER_UNMATCHED 0x00000001u
+#define ECUIO_DID_ANSWER_AMBIGUOUS 0x00000002u
+
+typedef struct ecuio_did_answer {
+    uint32_t read_id;
+    uint32_t state;
+    uint32_t nrc;
+    uint32_t elapsed_us;
+    uint32_t flags;
+    uint32_t asked_count;
+    uint16_t asked[ECUIO_DID_READ_MAX];
+    uint16_t record_offset[ECUIO_DID_READ_MAX];
+    uint16_t record_length[ECUIO_DID_READ_MAX];
+    uint16_t reserved16[2];
+    uint32_t channel;
+    uint32_t reply_length;
+    uint8_t reply[ECUIO_DID_REPLY_MAX];
+    uint32_t reserved[2];
+} ecuio_did_answer_t;
+
+#if defined(__cplusplus)
+static_assert(sizeof(ecuio_did_answer_t) == 4176,
+              "ecuio_did_answer_t size is ABI");
+#elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+_Static_assert(sizeof(ecuio_did_answer_t) == 4176,
+               "ecuio_did_answer_t size is ABI");
+#endif
+
+ecuio_status_t ecuio_session_read_dids(ecuio_session_t* session,
+                                       const ecuio_did_read_t* read,
+                                       uint32_t* out_read_id);
+
+ecuio_status_t ecuio_session_get_did_answer(const ecuio_session_t* session,
+                                            ecuio_did_answer_t* out_answer);
+
 #define ECUIO_MODULE_CLEAR_ALL           0x00FFFFFFu
 
 typedef struct ecuio_module_clear {

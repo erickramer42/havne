@@ -104,12 +104,16 @@ enum class ecuio_talk_kind : uint8_t {
     write,   /* an operation's write-class request (ecuio_tier3_write_allowed) */
     session, /* a run's own session (ecuio_operation_session_allowed) */
     closing, /* a plan's closing step (ecuio_tier3_closing_allowed) */
+    dids,
 };
+
+constexpr uint32_t ECUIO_TALK_DIDS_MAX_LEN = 13;
 
 struct ecuio_talk_result {
     ecuio_talk_end end = ecuio_talk_end::none;
     uint8_t nrc = 0;
     bool late = false;
+    uint32_t elapsed_us = 0;
 };
 
 /* One channel's talk */
@@ -126,6 +130,8 @@ struct ecuio_engine_talk_state {
     ecuio_talk_result result;
     uint16_t wait_ms = 0;
     uint16_t reply_len = 0;
+    bool went = false;
+    int64_t went_us = 0;
 };
 
 /* One channel's window for a key. until_us 0: none. It closes by the
@@ -188,6 +194,10 @@ inline bool ecuio_talk_kind_fits(const ecuio_talk_request& q,
         q.kind == ecuio_talk_kind::session) {
         return q.len == 2;
     }
+    if (q.kind == ecuio_talk_kind::dids) {
+        return q.echo == 1 && q.pdu[0] == 0x22 && q.len >= 3 &&
+               q.len <= ECUIO_TALK_DIDS_MAX_LEN && (q.len & 1u) == 1;
+    }
     if (q.kind == ecuio_talk_kind::write ||
         q.kind == ecuio_talk_kind::closing) {
         return !access;
@@ -227,7 +237,7 @@ inline bool ecuio_talk_inside_ceiling(const ecuio_talk_request& q)
     if (q.kind == ecuio_talk_kind::closing) {
         return ecuio_tier3_closing_allowed(q.pdu[0], sub);
     }
-    return q.kind == ecuio_talk_kind::plain
+    return q.kind == ecuio_talk_kind::plain || q.kind == ecuio_talk_kind::dids
                ? ecuio_tier2_guest_may_send(q.pdu[0], sub)
                : ecuio_tier2_allowed(q.pdu[0], sub);
 }
@@ -236,7 +246,7 @@ inline bool ecuio_talk_inside_ceiling(const ecuio_talk_request& q)
  * (ecuio_talk_kind_fits): a 63, a 75 and a 77 echo nothing more */
 inline bool ecuio_talk_echo_fits(const ecuio_talk_request& q)
 {
-    return q.kind == ecuio_talk_kind::read ||
+    return q.kind == ecuio_talk_kind::read || q.kind == ecuio_talk_kind::dids ||
            q.kind == ecuio_talk_kind::write ||
            q.kind == ecuio_talk_kind::closing ||
            q.echo >= ecuio_talk_echo_min(q.pdu[0]);
@@ -407,6 +417,10 @@ inline void ecuio_talk_settle(ecuio_engine_talk_state& t, ecuio_key_window& w,
     t.out = false;
     t.result.end = end;
     t.result.nrc = nrc;
+    const int64_t took = t.went ? now_us - t.went_us : 0;
+    t.result.elapsed_us = static_cast<uint32_t>(took <= 0          ? 0
+                                                : took > INT32_MAX ? INT32_MAX
+                                                                   : took);
 }
 
 /* The driver's write of the talk out, at now_us: one that failed settles
@@ -416,6 +430,10 @@ inline void ecuio_talk_settle(ecuio_engine_talk_state& t, ecuio_key_window& w,
 inline void ecuio_talk_sent(ecuio_engine_talk_state& t, ecuio_key_window& w,
                             bool sent, int64_t now_us)
 {
+    if (sent) {
+        t.went = true;
+        t.went_us = now_us;
+    }
     if (!sent) {
         ecuio_talk_settle(t, w, ecuio_talk_end::unsent, 0, now_us);
     } else if (t.kind == ecuio_talk_kind::seed && w.until_us == 0) {

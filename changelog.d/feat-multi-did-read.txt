@@ -1,0 +1,3 @@
+### Added
+- `havne-cli dids <uri> <DID>...` reads 1 to 6 DIDs in one UDS 0x22 request and prints each echoed DID with its record, the DIDs the module left out, a refusal's code by name and the time to the answer (3 DIDs at most through an ELM327).
+- The C ABI's `ecuio_session_read_dids` and `ecuio_session_get_did_answer` send that read through the request engine on every transport and split the reply by DID (ADR-0071).

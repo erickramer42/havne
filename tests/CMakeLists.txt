@@ -48,7 +48,7 @@ add_executable(test_core test_core.cpp test_core_dispatch.cpp
     test_core_replay_faults.cpp test_core_values.cpp test_core_chains.cpp test_core_merge.cpp
     test_status_guard.cpp
     test_core_demo_pids.cpp test_core_link.cpp test_core_vin_focus.cpp
-    test_core_module_codes.cpp
+    test_core_module_codes.cpp test_core_did_read.cpp
     test_json.cpp test_obdb_import.cpp test_bench_load_judge.cpp
     test_recorder.cpp test_recorder_replay.cpp test_recorder_focus.cpp
     test_recorder_attach.cpp test_recorder_file.cpp
@@ -467,6 +467,10 @@ if(TARGET havne-cli)
             -- $<TARGET_FILE:havne-cli> enhanced-codes "${_cli_replay}?profile=obd2&speed=max")
         app_cli_golden(EnhancedCodesReadsTheMock enhanced-codes-no-ecu.jsonl --exit 2
             -- $<TARGET_FILE:havne-cli> enhanced-codes mock://golden --ecu 0x7FF)
+        app_cli_golden(DidsReadsTheMock dids-mock.jsonl
+            -- $<TARGET_FILE:havne-cli> dids mock://golden 1234 F195 F186 --ecu 7E8)
+        app_cli_golden(DidsReadsTheMock dids-mock-refused.jsonl
+            -- $<TARGET_FILE:havne-cli> dids mock://golden F186 0123)
         add_test(NAME CliTransferRunTest.exports
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_transfer.py
                     roundtrip,refusals,tshark,csv,folder $<TARGET_FILE:havne-cli>
@@ -1454,6 +1458,9 @@ if(TARGET havne-cli)
     app_cli_usage_says(ClearUdsAMissingEcuIsUsage "clear|mock://x|--uds|--yes|--ecu"
         "a module's reply ID")
     app_cli_usage(EnhancedCodesWithoutAUriIsUsage "enhanced-codes")
+    app_cli_usage_says(DidsWithNoDidIsUsage "dids|mock://x" "1 to 6 DIDs")
+    app_cli_usage_says(DidsSevenDidsIsUsage "dids|mock://x|1|2|3|4|5|6|7"
+        "1 to 6 DIDs")
     app_cli_usage(EnhancedCodesTwoUrisIsUsage "enhanced-codes|mock://a|mock://b")
     app_cli_usage_says(EnhancedCodesAMaskPastAByteIsUsage
         "enhanced-codes|mock://x|--mask|100" "--mask takes one byte in hex")
