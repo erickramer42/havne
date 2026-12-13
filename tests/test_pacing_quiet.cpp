@@ -3,7 +3,6 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
-#include <cstdio>
 #include <string>
 #include <vector>
 
@@ -96,47 +95,27 @@ struct Car {
 };
 
 struct pace {
-    size_t signals = 0;
     size_t answered = 0;
     double p50 = 0.0;
-    double worst = 0.0;
 };
 
-pace pace_of(const pacing::bench_result& r, const Registered& set,
-             const std::vector<uint32_t>& rx, bool texts_only = false)
+pace texts_pace(const pacing::bench_result& r, const Registered& set)
 {
     pace p;
     std::vector<double> p50s;
     for (const ecuio_signal_def_t& d : set.defs()) {
-        if (std::find(rx.begin(), rx.end(), d.message_id) == rx.end() ||
-            (texts_only && d.kind != ECUIO_VALUE_TEXT)) {
-            continue;
-        }
-        ++p.signals;
         const cli::SignalTally* t = r.tally.tally_of(d.id);
-        if (t == nullptr || t->intervals == 0) {
-            continue;
+        if (d.kind == ECUIO_VALUE_TEXT && t != nullptr && t->intervals > 0) {
+            p50s.push_back(static_cast<double>(cli::interval_at(*t, 0.5)));
         }
-        ++p.answered;
-        p50s.push_back(static_cast<double>(cli::interval_at(*t, 0.5)) / 1000.0);
-        p.worst = std::max(p.worst, static_cast<double>(t->max_us) / 1000.0);
     }
+    p.answered = p50s.size();
     if (!p50s.empty()) {
         std::sort(p50s.begin(), p50s.end());
-        p.p50 = p50s[p50s.size() / 2];
+        p.p50 = p50s[p50s.size() / 2] / 1000.0;
     }
     return p;
 }
-
-std::string text_of(const pace& p)
-{
-    char line[96];
-    std::snprintf(line, sizeof line, "P50 %.1f ms, worst %.1f ms, %zu of %zu",
-                  p.p50, p.worst, p.answered, p.signals);
-    return line;
-}
-
-constexpr double kNearHold = 1.1;
 } // namespace
 
 TEST(PacingTest, TheHoldsSegmentedRowsKeepTheirPaceBesideAbsentOnes)
@@ -149,15 +128,15 @@ TEST(PacingTest, TheHoldsSegmentedRowsKeepTheirPaceBesideAbsentOnes)
         const Car car(present, absent(0x508, gone));
         pacing::bench_config cfg = car.config(the_vx());
         cfg.settle_s = 30;
-        return pace_of(run(cfg), car.session, {0x7E8}, true);
+        return texts_pace(run(cfg), car.session);
     };
     const pace none = texts(0);
-    ASSERT_EQ(none.answered, 20u) << text_of(none);
+    ASSERT_EQ(none.answered, 20u);
     for (int gone : {1, 4, 14}) {
         const pace beside = texts(gone);
         EXPECT_EQ(beside.answered, 20u) << gone << " absent";
-        EXPECT_LE(beside.p50, kNearHold * none.p50)
-            << gone << " absent: " << text_of(beside) << " against "
-            << text_of(none) << " with none";
+        EXPECT_LE(beside.p50, 1.1 * none.p50)
+            << gone << " absent: P50 " << beside.p50 << " ms against "
+            << none.p50 << " with none";
     }
 }

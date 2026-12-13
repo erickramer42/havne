@@ -2,6 +2,7 @@
 #define ECUIO_TESTS_PACING_CASES_H
 
 #include "pacing_bench.h"
+#include "uds_generic.h"
 
 #include <gtest/gtest.h>
 
@@ -82,6 +83,15 @@ private:
     std::vector<ecuio_channel_decl_t> m_channels;
     ecuio_signal_set_t m_set{};
 };
+
+inline std::vector<uint16_t> uds_ids(uint32_t count)
+{
+    std::vector<uint16_t> out;
+    for (uint32_t i = 0; i < count; ++i) {
+        out.push_back(static_cast<uint16_t>(ECUIO_UDS_GENERIC_SIG_ID_BASE + i));
+    }
+    return out;
+}
 
 struct seen {
     uint32_t answered = 0;
