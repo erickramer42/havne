@@ -7,7 +7,8 @@ LOADERS = ("core/src/signal_file.cpp", "core/src/signal_file_parts.cpp",
            "core/src/signal_file_source.cpp", "core/src/signal_file_merged.cpp",
            "core/src/plugin_manifest.cpp",
            "core/src/plugin_conversation.cpp", "core/src/plugin_publisher.cpp",
-           "core/src/plugin_operations.cpp", "core/src/plugin.cpp",
+           "core/src/plugin_operations.cpp",
+           "core/src/plugin_operation_closing.cpp", "core/src/plugin.cpp",
            "core/src/condition_file.cpp")
 RULES = "core/src/signal_file_rules.cpp"
 SCHEMAS = ("signal-file", "plugin-manifest", "plugin-fixtures", "condition-file")
@@ -54,7 +55,7 @@ CALLS = {
     ("plugin_operations.cpp", '"the flash"', 1): ("plugin-manifest", "/$defs/operationFlash"),
     ("plugin_operations.cpp", '"a sector"', 1): ("plugin-manifest", "/$defs/operationSector"),
     ("plugin_operations.cpp", '"a boot range"', 1): ("plugin-manifest", "/$defs/operationBoot"),
-    ("plugin_operations.cpp", '"a closing step"', 1):
+    ("plugin_operation_closing.cpp", '"a closing step"', 1):
         ("plugin-manifest", "/$defs/operationClosing"),
     ("plugin_operations.cpp", "\"a flash's step\"", 1): ("plugin-manifest", "/$defs/operationImage"),
     ("plugin.cpp", '"a fixture file"', 1): ("plugin-fixtures", ""),

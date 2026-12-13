@@ -164,11 +164,36 @@ inline bool keyoff_clears(ecuio_session_t* s, session_run& o,
     return o.out;
 }
 
+inline bool keyoff_routines(ecuio_session_t* s, session_run& o,
+                            ecuio_request_engine* e, int64_t now_us)
+{
+    while (o.closing_at < o.p->closing.size() &&
+           !clears(o.p->closing[o.closing_at])) {
+        const closing_step& c = o.p->closing[o.closing_at];
+        if (const char* why = closing_skip(s, o, e, c)) {
+            log_closing(s, o, why);
+            ++o.closing_at;
+            continue;
+        }
+        if (offer_closing(o, e, c, now_us) != ecuio_talk_offer::taken) {
+            o.closing_stopped = true;
+            log_closing(s, o, "unsent");
+            ++o.closing_at;
+            continue;
+        }
+        return true;
+    }
+    return false;
+}
+
 inline bool keyoff_due(ecuio_session_t* s, session_run& o,
                        ecuio_request_engine* e, int64_t now_us)
 {
     o.closing_returned = true;
     if (o.out) {
+        return true;
+    }
+    if (o.keyoff == keyoff_step::none && keyoff_routines(s, o, e, now_us)) {
         return true;
     }
     if (o.keyoff == keyoff_step::none && o.r.result != run_end::complete) {
