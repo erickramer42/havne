@@ -11,6 +11,7 @@
 namespace {
 
 using engine_talk_test::Bytes;
+using session_operation::Answer;
 using session_operation::Bench;
 using session_operation::Beside;
 using session_operation::closing_lines;
@@ -148,21 +149,29 @@ TEST(SessionOperationTest, KeyOffNeedsThreeUnansweredPollsInARow)
         SCOPED_TRACE(d.mask);
         Bench b;
         key_off_after(b, -1);
-        b.node.s.boot.restart.wake_drops = d.mask;
+        uint32_t polls = 0;
+        b.script = [&b, &polls, d](const Bytes& q, size_t, Answer*) {
+            if (q != kWake ||
+                b.state().phase != ECUIO_OPERATION_PHASE_IGNITION_OFF ||
+                polls >= 32u) {
+                return false;
+            }
+            return ((d.mask >> polls++) & 1u) != 0;
+        };
         ASSERT_NO_FATAL_FAILURE(b.start(keyoff_made()));
         ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
         if (d.off) {
             const ecuio_operation_state_t v = b.until_ended(20000);
             EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
             EXPECT_LT(last_of(b.sent, kClearAll), b.sent.size());
-            EXPECT_EQ(b.node.s.boot.restart.wakes, 4u);
+            EXPECT_EQ(polls, 4u);
             continue;
         }
         b.until_phase(ECUIO_OPERATION_PHASE_IGNITION_OFF, 20000);
-        for (int i = 0; i < 20000 && b.node.s.boot.restart.wakes < 8u; ++i) {
+        for (int i = 0; i < 20000 && polls < 8u; ++i) {
             b.passes(1);
         }
-        ASSERT_GE(b.node.s.boot.restart.wakes, 8u);
+        ASSERT_GE(polls, 8u);
         EXPECT_EQ(b.state().phase, ECUIO_OPERATION_PHASE_IGNITION_OFF)
             << "an answer after a dropped poll keeps the question";
         EXPECT_EQ(last_of(b.sent, kClearAll), b.sent.size());
