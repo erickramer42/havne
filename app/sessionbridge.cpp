@@ -120,7 +120,6 @@ SessionBridge::SessionBridge(QObject* parent)
             });
 }
 
-
 void SessionBridge::onCoalesceTick()
 {
     notifyFrameCounts();
