@@ -952,7 +952,7 @@ if(TARGET havne-cli)
         set(_dump_modes saved,refusals,abort,before,late,late-out,clear,keyoff)
         set(_dump_dll)
         if(WIN32)
-            set(_dump_modes ${_dump_modes},kernel)
+            set(_dump_modes ${_dump_modes},kernel,dll-keyoff)
             set(_dump_dll $<TARGET_FILE:fake_j2534>)
         endif()
         add_test(NAME CliDumpTest.ARunOnTheEmulatorKeepsRefusesAndLeaves
