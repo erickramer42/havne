@@ -253,4 +253,68 @@ TEST(SessionOperationTest, AProgrammingEntryRefusedOrUnansweredEndsAndLeaves)
 {
     CASE_ROWS_RUN(programming_entry);
 }
+
+TEST(SessionOperationTest, AnEntryHeldForOBDItemsGoesOutUnderTheRunsHold)
+{
+    Bench b;
+    ASSERT_NO_FATAL_FAILURE(b.start(from_default(PlanShape{})));
+    ASSERT_FALSE(b.node.s.extended);
+    ecuio_engine_diag_list(b.e->chans[0]);
+    uint8_t idle = ECUIO_SESSION_IDLE_NONE;
+    bool armed = false;
+    b.each_pass = [&](Bench& x) {
+        if (!armed && x.e->chans[0].run_entry) {
+            armed = true;
+            ecuio_engine_channel declared = x.e->chans[0];
+            declared.session_declared = true;
+            idle = ecuio_engine_session_idle(declared);
+        }
+    };
+    ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = b.until_ended(20000);
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
+    EXPECT_GT(b.count(0x27), 0u);
+    ASSERT_TRUE(armed);
+    EXPECT_EQ(idle, ECUIO_SESSION_IDLE_OBD_ITEM)
+        << "the report names the items the run's entry goes ahead of";
+    for (int i = 0; i < 400 && b.e->chans[0].diag_pending > 0; ++i) {
+        b.pass();
+    }
+    EXPECT_EQ(b.e->chans[0].diag_pending, 0u)
+        << "the items go out once the hold ends";
+}
+
+TEST(SessionOperationTest,
+     AnOBDItemOutWhenTheRunBeginsHoldsItsEntryTillAnswered)
+{
+    Bench b;
+    ASSERT_NO_FATAL_FAILURE(b.start(from_default(PlanShape{})));
+    ecuio_engine_diag_list(b.e->chans[0]);
+    size_t item = 0;
+    bool owed = false;
+    b.while_out = [&](Bench& x) {
+        const Bytes& q = x.sent.back();
+        if (item != 0 || q.empty() || !ecuio_engine_obd_service(q[0])) {
+            return;
+        }
+        item = x.sent.size();
+        ASSERT_EQ(x.begin(), ECUIO_OK) << ecuio_last_error_detail();
+        x.serve_battery();
+        x.step();
+        const ecuio_engine_channel& ch = x.e->chans[0];
+        owed = ch.outstanding != ECUIO_ENGINE_NONE && !ch.sessioning;
+    };
+    for (int i = 0; i < 400 && item == 0; ++i) {
+        b.pass();
+    }
+    ASSERT_NE(item, 0u);
+    EXPECT_TRUE(owed) << "the begin keeps the item's answer owed";
+    const ecuio_operation_state_t v = b.until_ended(20000);
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
+    size_t entry = 0;
+    for (size_t i = 0; i < b.sent.size() && entry == 0; ++i) {
+        entry = b.sent[i] == Bytes{0x10, 0x03} ? i + 1 : 0;
+    }
+    EXPECT_GT(entry, item) << "the run's entry follows the item's answer";
+}
 } // namespace
