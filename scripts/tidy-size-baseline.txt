@@ -68,7 +68,7 @@ core/src/health_write.cpp	text	164	103
 core/src/import.cpp	import_csv	108	-
 core/src/import.cpp	write_frames	97	-
 core/src/isotp.h	isotp_take	91	41
-core/src/j2534_surrogate_client.cpp	ecuio_j2534_sur_open	299	50
+core/src/j2534_surrogate_client.cpp	spawn	218	-
 core/src/j2534_transport.cpp	j2534_attach	119	-
 core/src/json.cpp	number	-	42
 core/src/mock_drive_cycle.h	drive_script	140	67
@@ -108,4 +108,4 @@ core/src/signals.cpp	ecuio_validate_signal	122	59
 core/src/sim_pids.h	pid_data	105	-
 core/src/socketcan_link.h	socketcan_send_refusal	85	-
 surrogate/surrogate_main.cpp	handle_op_read	171	-
-surrogate/surrogate_main.cpp	wmain	337	122
+surrogate/surrogate_main.cpp	surrogate_serve	239	94

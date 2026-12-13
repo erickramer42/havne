@@ -2,7 +2,7 @@
 #include "start_probe_seam.h"
 #include "test_paths.h"
 
-#ifdef _WIN32
+#if ECUIO_HAVE_J2534
 
 namespace {
 
@@ -62,13 +62,19 @@ TEST_F(J2534QueryParamTest, MalformedQueriesRejectedAtSessionCreate)
     {
         ecuio_session_t* session = nullptr;
 
+#ifdef _WIN32
+        const ecuio_status_t by_name = ECUIO_ERR_NO_TRANSPORT;
+        const char* missing = "j2534://C:\\does\\not\\exist.dll?baud=250000";
+#else
+        const ecuio_status_t by_name = ECUIO_ERR_BAD_URI;
+        const char* missing = "j2534:///does/not/exist.so?baud=250000";
+#endif
         EXPECT_EQ(ecuio_session_create("j2534://nonexistent-vendor?baud=250000",
                                        &session),
-                  ECUIO_ERR_NO_TRANSPORT);
+                  by_name);
         EXPECT_EQ(session, nullptr);
 
-        EXPECT_EQ(ecuio_session_create(
-                      "j2534://C:\\does\\not\\exist.dll?baud=250000", &session),
+        EXPECT_EQ(ecuio_session_create(missing, &session),
                   ECUIO_ERR_LOAD_FAILED);
         EXPECT_EQ(session, nullptr);
 
@@ -78,6 +84,7 @@ TEST_F(J2534QueryParamTest, MalformedQueriesRejectedAtSessionCreate)
             "?baud=0",
             "?baud=0x",
             "?flags=0x100000000",
+            "?baud=4294967296",
             "?txid=0x2000000f",
             "?filter=0",
             "?",
@@ -148,8 +155,7 @@ TEST_F(J2534QueryParamTest, MalformedQueriesRejectedAtSessionCreate)
             EXPECT_EQ(session, nullptr) << "query: " << q;
         }
 
-        EXPECT_EQ(ecuio_session_create("j2534://junk", &session),
-                  ECUIO_ERR_NO_TRANSPORT);
+        EXPECT_EQ(ecuio_session_create("j2534://junk", &session), by_name);
         EXPECT_EQ(session, nullptr);
 
         const std::string long_selector =
@@ -225,6 +231,7 @@ TEST_F(J2534QueryParamTest, MalformedQueriesRejectedAtSessionCreate)
     SetUp();
     {
         ecuio_session_t* session = nullptr;
+#ifdef _WIN32
         for (const char* u :
              {"j2534://fake_j2534.dll", "j2534://Release/fake_j2534.dll",
               "j2534://.\\fake_j2534.dll", "j2534://\\fake_j2534.dll",
@@ -239,6 +246,21 @@ TEST_F(J2534QueryParamTest, MalformedQueriesRejectedAtSessionCreate)
         }
         for (const char* u : {"j2534://C:/ecuio-not-a-real-dir/x.dll",
                               "j2534://C:\\ecuio-not-a-real-dir\\x.dll"}) {
+#else
+        for (const char* u :
+             {"j2534://fake_j2534.so", "j2534://Release/fake_j2534.so",
+              "j2534://./fake_j2534.so", "j2534://?profile=raw"}) {
+            EXPECT_EQ(ecuio_session_create(u, &session), ECUIO_ERR_BAD_URI)
+                << u;
+            EXPECT_EQ(session, nullptr) << u;
+            EXPECT_STREQ(ecuio_last_error_detail(),
+                         "name the J2534 library by its absolute path, like "
+                         "j2534:///path/to/libj2534.so")
+                << u;
+        }
+        for (const char* u :
+             {"j2534:///ecuio-not-a-real-dir/x.so", "j2534:///etc/hostname"}) {
+#endif
             EXPECT_EQ(ecuio_session_create(u, &session), ECUIO_ERR_LOAD_FAILED)
                 << u;
             EXPECT_EQ(session, nullptr) << u;

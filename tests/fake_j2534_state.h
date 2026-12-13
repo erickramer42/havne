@@ -1,7 +1,7 @@
 
 #pragma once
 
-#include <windows.h>
+#include "win32_shim.h"
 
 #include "ecuio/j2534_ptypes.h"
 #include "fake_control.h"
@@ -116,6 +116,9 @@ inline bool in_a_surrogate()
         return false;
     }
     const char* name = strrchr(path, '\\');
+    const char* fwd = strrchr(path, '/');
+    if (fwd != nullptr && (name == nullptr || fwd > name))
+        name = fwd;
     name = (name != nullptr) ? name + 1 : path;
     return _strnicmp(name, "ecuio-j2534-surrogate", 21) == 0;
 }

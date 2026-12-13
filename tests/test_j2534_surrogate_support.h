@@ -8,16 +8,20 @@
 #include "ecuio/core.h"
 #include "ecuio/j2534_ptypes.h"
 
-#ifdef _WIN32
+#include "ecuio/internal.h"
+
+#if ECUIO_HAVE_J2534
 
 #include <atomic>
 #include <chrono>
 #include <cstring>
+#include <fstream>
+#include <sstream>
 #include <string>
 #include <thread>
 #include <vector>
 #include <cstdlib>
-#include <windows.h>
+#include "win32_shim.h"
 
 #include "fake_control.h"
 #include "non_ascii_copy.h"
@@ -36,6 +40,8 @@ inline uint32_t fake_dll_arch()
                                                : ECUIO_DLL_ARCH_X64;
 }
 
+#ifdef _WIN32
+#define ECUIO_TEST_KILLED_CODE "9"
 inline const char* surrogate_env()
 {
     return fake_dll_arch() == ECUIO_DLL_ARCH_X86 ? "ECUIO_SURROGATE_EXE"
@@ -47,6 +53,17 @@ inline const char* surrogate_name()
                ? "ecuio-j2534-surrogate.exe"
                : "ecuio-j2534-surrogate-x64.exe";
 }
+#else
+#define ECUIO_TEST_KILLED_CODE "137"
+inline const char* surrogate_env()
+{
+    return "ECUIO_SURROGATE_EXE";
+}
+inline const char* surrogate_name()
+{
+    return "ecuio-j2534-surrogate";
+}
+#endif
 
 namespace {
 struct SurCapture {
@@ -102,6 +119,12 @@ inline uint32_t get_u32(const unsigned char* buf)
 
 inline std::string read_session_log(const std::string& path)
 {
+#ifndef _WIN32
+    std::ifstream in(path, std::ios::binary);
+    std::ostringstream all;
+    all << in.rdbuf();
+    return all.str();
+#else
     std::string out;
     wchar_t wpath[MAX_PATH + 64] = {};
     if (MultiByteToWideChar(CP_UTF8, 0, path.c_str(), -1, wpath,
@@ -119,6 +142,7 @@ inline std::string read_session_log(const std::string& path)
     }
     CloseHandle(f);
     return out;
+#endif
 }
 
 namespace {

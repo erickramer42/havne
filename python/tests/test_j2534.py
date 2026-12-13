@@ -8,11 +8,13 @@ import pytest
 
 import havne
 
-if sys.platform != "win32":
-    pytest.skip("J2534 needs Windows", allow_module_level=True)
+if sys.platform not in ("win32", "linux"):
+    pytest.skip("J2534 needs Windows or Linux", allow_module_level=True)
 
 FAKE = os.environ.get("HAVNE_FAKE_J2534_DLL", "")
-SURROGATE = "ECUIO_SURROGATE_X64_EXE" if struct.calcsize("P") == 8 else "ECUIO_SURROGATE_EXE"
+SURROGATE = ("ECUIO_SURROGATE_X64_EXE"
+             if sys.platform == "win32" and struct.calcsize("P") == 8
+             else "ECUIO_SURROGATE_EXE")
 
 def test_the_fake_dll_through_the_surrogate():
     assert FAKE and os.path.isfile(FAKE), "ctest names the fake DLL"

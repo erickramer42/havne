@@ -1,7 +1,7 @@
 
 #include "test_j2534_stream_support.h"
 
-#ifdef _WIN32
+#if ECUIO_HAVE_J2534
 
 namespace {
 

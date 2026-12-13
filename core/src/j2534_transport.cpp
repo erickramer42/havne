@@ -1,8 +1,5 @@
-// File/layer: core/src/j2534_transport.cpp | C++17, Qt-free, Win32-guarded
 // Testing: UNIT: CoreTest (test_core); HARNESS: test_j2534_connect;
 //          test_j2534_stream; test_j2534_health; Cross-arch
-// CI: non-Windows builds a linking stub; core.cpp routes j2534://
-//     only on _WIN32, so the stub is unreachable there;
 //          Reply timing on the adapter's clock (ADR-0042):
 //          J2534HealthTest.VxTimingReportsEachRequestOnTheAdaptersClock.
 //          A recording's link lines (ADR-0049) come through link_health.h,
@@ -51,16 +48,24 @@ extern "C" const char* const ecuio_j2534_query_keys[] = {
     "identify", "diagnose", "pack",         "scan",       "gap",  "profile",
     "did",      "session",  "keepalive_ms", "packframes", "hold", nullptr};
 
-#ifdef _WIN32
+#if ECUIO_HAVE_J2534
 
 #include "ecuio/j2534_ptypes.h"    /* FLOW_CONTROL_FILTER, CAN_29BIT_ID,
                                       TX_ISO15765_FRAME_PAD */
-#include "win_utf8.h"              /* ecuio_is_absolute_path */
 #include "precise_wait.h"          /* the wait after an empty read */
 #include "status_guard.h"
 
 namespace {
 using namespace ecuio_j2534;
+
+#ifndef _WIN32
+ecuio_status_t refuse_unnamed_library()
+{
+    ecuio_detail_set("name the J2534 library by its absolute path, like "
+                     "j2534://" ECUIO_J2534_PATH_EXAMPLE);
+    return ECUIO_ERR_BAD_URI;
+}
+#endif
 
 /* Collected URI query parameters: parse_query fills, attach stores into
  * the transport impl. One struct rather than a six-pointer parse
@@ -124,13 +129,14 @@ ecuio_status_t parse_query(const ecuio_uri_query* query, j2534_uri_params* p)
         /* What a refused value should have been. */
         const char* wanted = nullptr;
         if (q.is("baud")) {
-            if (!ecuio_parse_number(q.val, q.val_len, &v) || v == 0) {
+            if (!ecuio_parse_number(q.val, q.val_len, &v) || v == 0 ||
+                v > UINT32_MAX) {
                 wanted = "a nonzero decimal";
             } else {
                 p->baud = v;
             }
         } else if (q.is("flags")) {
-            if (!ecuio_parse_number(q.val, q.val_len, &v)) {
+            if (!ecuio_parse_number(q.val, q.val_len, &v) || v > UINT32_MAX) {
                 wanted = "a decimal or 0x-hex number";
             } else {
                 p->flags = v;
@@ -185,6 +191,12 @@ ecuio_status_t resolve_uri(const char* uri, ecuio_j2534_device_t* dev)
     memcpy(selector, rest, n);
     selector[n] = '\0';
 
+#ifndef _WIN32
+    if (!ecuio_j2534_path_is_absolute(selector)) {
+        return refuse_unnamed_library();
+    }
+#endif
+
     ecuio_j2534_device_t* devices = nullptr;
     uint32_t count = 0;
 
@@ -209,13 +221,12 @@ ecuio_status_t resolve_uri(const char* uri, ecuio_j2534_device_t* dev)
      * be absolute: with LOAD_WITH_ALTERED_SEARCH_PATH a relative path
      * follows the standard search order, the current directory included,
      * and could load another DLL of that name. */
-    if (strchr(selector, '\\') != nullptr ||
-        strchr(selector, '/') != nullptr ||
+    if (strchr(selector, '\\') != nullptr || strchr(selector, '/') != nullptr ||
         (strlen(selector) >= 4 &&
-         _stricmp(selector + strlen(selector) - 4, ".dll") == 0)) {
-        if (!ecuio_is_absolute_path(selector)) {
-            ecuio_detail_set("the DLL path must be absolute, like "
-                             "C:\\path\\to\\vendor.dll");
+         ECUIO_J2534_STRICMP(selector + strlen(selector) - 4, ".dll") == 0)) {
+        if (!ecuio_j2534_path_is_absolute(selector)) {
+            ecuio_detail_set("the DLL path must be absolute, "
+                             "like " ECUIO_J2534_PATH_EXAMPLE);
             return ECUIO_ERR_BAD_URI;
         }
         if (strlen(selector) >= ECUIO_J2534_DLL_PATH_LEN) {
@@ -733,11 +744,8 @@ extern "C" ecuio_status_t ecuio_j2534_transport_attach(
     return j2534_attach(session, uri, query);
 }
 
-#else /* !_WIN32 */
+#else
 
-/* Linking stub: core.cpp routes j2534:// only on _WIN32, but the
- * symbol must exist for the headless-Unix CI build (core links
- * without Win32 J2534). */
 extern "C" ecuio_status_t ecuio_j2534_transport_attach(
     ecuio_session_t* session, const char* uri, const ecuio_uri_query* query)
 {
@@ -747,4 +755,4 @@ extern "C" ecuio_status_t ecuio_j2534_transport_attach(
     return ECUIO_ERR_NO_TRANSPORT;
 }
 
-#endif /* _WIN32 */
+#endif

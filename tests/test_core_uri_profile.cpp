@@ -31,7 +31,7 @@ std::vector<UriRow> uriRows()
         {fixture(), 0, ECUIO_OK, "raw", true},
         {fixture() + "?profile=obd2&speed=max", 0, ECUIO_OK, "obd2", true},
         {"elm327://COM9", 0, ECUIO_OK, "obd2"},
-#ifdef _WIN32
+#if ECUIO_HAVE_J2534
         {"j2534://dev0", 0, ECUIO_OK, "obd2"},
 #else
         {"j2534://dev0", 0, ECUIO_ERR_NO_TRANSPORT, ""},

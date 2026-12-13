@@ -54,4 +54,19 @@ inline int ecuio_j2534_pick(const ecuio_j2534_device_t* devices,
     return first;
 }
 
+#ifdef _WIN32
+#include "absolute_path.h"
+#define ECUIO_J2534_PATH_EXAMPLE "C:\\path\\to\\vendor.dll"
+inline bool ecuio_j2534_path_is_absolute(const char* p)
+{
+    return ecuio_is_absolute_path(p);
+}
+#else
+#define ECUIO_J2534_PATH_EXAMPLE "/path/to/libj2534.so"
+inline bool ecuio_j2534_path_is_absolute(const char* p)
+{
+    return p[0] == '/';
+}
+#endif
+
 #endif

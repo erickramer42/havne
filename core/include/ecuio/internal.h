@@ -91,6 +91,12 @@ extern const char* const ecuio_socketcan_query_keys[];
 #define ECUIO_HAVE_SOCKETCAN 0
 #endif
 
+#if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
+#define ECUIO_HAVE_J2534 1
+#else
+#define ECUIO_HAVE_J2534 0
+#endif
+
 /* Mock transport factory: attaches a transport to a session
  * (idempotent). Its keys, profile and did, are core's, so it reads
  * nothing from the query; under uds-generic its worker answers the

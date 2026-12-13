@@ -4,7 +4,7 @@
 #include "session_log_dir.h"
 #include "test_paths.h"
 
-#ifdef _WIN32
+#if ECUIO_HAVE_J2534
 
 namespace {
 class J2534ProbeTest : public J2534AdoptionTest

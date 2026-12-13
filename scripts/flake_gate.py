@@ -59,6 +59,37 @@ def listed(build, config):
     return json.loads(subprocess.run(cmd, check=True, capture_output=True).stdout)["tests"]
 
 
+def modify(env, item):
+    name, _, rest = item.partition("=")
+    op, _, value = rest.partition(":")
+    now = env.get(name, os.environ.get(name, ""))
+    sep = os.pathsep if op.startswith("path_list") else ";"
+    if op == "reset":
+        env.pop(name, None)
+    elif op == "set":
+        env[name] = value
+    elif op == "unset":
+        env[name] = None
+    elif op == "string_append":
+        env[name] = (now or "") + value
+    elif op == "string_prepend":
+        env[name] = value + (now or "")
+    elif op.endswith("_append"):
+        env[name] = (now + sep if now else "") + value
+    elif op.endswith("_prepend"):
+        env[name] = value + (sep + now if now else "")
+
+
+def environment(env):
+    out = dict(os.environ)
+    for k, v in env:
+        if v is None:
+            out.pop(k, None)
+        else:
+            out[k] = v
+    return out
+
+
 def plan(patterns, tests):
     groups = {}
     for t in tests:
@@ -74,6 +105,9 @@ def plan(patterns, tests):
                 for item in prop["value"]:
                     k, _, v = item.partition("=")
                     env[k] = v
+            elif prop["name"] == "ENVIRONMENT_MODIFICATION":
+                for item in prop["value"]:
+                    modify(env, item)
             elif prop["name"] == "WORKING_DIRECTORY":
                 cwd = prop["value"]
         key = (cmd[0], cwd, tuple(sorted(env.items())))
@@ -83,10 +117,10 @@ def plan(patterns, tests):
 
 def run(groups, repeat):
     bad = []
-    for (exe, cwd, env), names in sorted(groups.items()):
+    for (exe, cwd, env), names in sorted(groups.items(), key=repr):
         cmd = [exe, "--gtest_filter=" + ":".join(names), "--gtest_repeat=%d" % repeat, "--gtest_shuffle"]
         print("flake gate: %s x%d: %s" % (os.path.basename(exe), repeat, " ".join(names)), flush=True)
-        r = subprocess.run(cmd, cwd=cwd, env=dict(os.environ, **dict(env)), capture_output=True, text=True)
+        r = subprocess.run(cmd, cwd=cwd, env=environment(env), capture_output=True, text=True)
         if r.returncode != 0:
             failed = sorted(set(re.findall(FAILED, r.stdout, re.M)))
             print(r.stdout[-6000:])
@@ -140,6 +174,11 @@ def selftest():
     groups = plan(["*C.Three/*", "A.One"], tests)
     assert list(groups.values()) == [["A.One", "C.Three/0"]], groups
     assert plan(["A.One"], [tests[3]]) == {}
+    mod = [{"name": "A.One", "command": ["/b/t", "--gtest_filter=A.One"],
+            "properties": [{"name": "ENVIRONMENT_MODIFICATION", "value": ["DLL=set:/b/f.so", "GONE=unset:"]}]}]
+    (key, _), = plan(["A.One"], mod).items()
+    assert dict(key[2]) == {"DLL": "/b/f.so", "GONE": None}, key
+    assert "GONE" not in environment(key[2]) and environment(key[2])["DLL"] == "/b/f.so"
     print("flake_gate selftest: ok")
     return 0
 

@@ -3,12 +3,11 @@
 The surrogate is the out-of-process host that loads a vendor J2534 DLL
 and relays the session's calls over a pipe ([ADR-0025](adr/j2534.md);
 [ADR-0008](adr/j2534.md) and [ADR-0014](adr/j2534.md) for the design
-and its single-threaded shape). This is its operational detail;
-[j2534.md](j2534.md) covers the rest of the J2534 stack.
+and its single-threaded shape). This is its operational detail on
+Windows ([ADR-0070](adr/j2534.md) for the Linux child); [j2534.md](j2534.md) covers the rest.
 
 **Spawn.** The client opens the session log, finds the exe, and creates
-the pipe and the job object. It launches the surrogate
-(`<exe> <dll> <pipe>`) suspended, inside a `KILL_ON_JOB_CLOSE` job.
+the pipe and the job object. It launches the surrogate (`<exe> <dll> <pipe>`) suspended, inside a `KILL_ON_JOB_CLOSE` job.
 **The child connects the pipe FIRST**, then loads the DLL, resolves its
 exports, and performs `PassThruOpen` only when `OP_OPEN` arrives, inside
 the request loop. The child's startup (resumed to its pipe connected)
@@ -19,9 +18,8 @@ separate trees, so each carries `ECUIO_SUR_FINGERPRINT`, 32 bits of a SHA-256
 over `j2534_ptypes.h` and `surrogate_protocol.h`
 (`generated/ecuio/sur_fingerprint.h`). `OP_OPEN` carries the client's; a child
 with a different one answers `STATUS_FAILED` without calling the vendor, and
-every child echoes its own in the reply, which the client checks too. Either
-way the open fails with `ECUIO_ERR_SURROGATE_FAILED` and the session log names
-both.
+every child echoes its own in the reply, which the client checks too. Either way
+the open fails with `ECUIO_ERR_SURROGATE_FAILED` and the session log names both.
 
 - **The exe** is chosen by the DLL's architecture:
   `ecuio-j2534-surrogate.exe` for x86, `ecuio-j2534-surrogate-x64.exe`
@@ -142,10 +140,12 @@ pipe ends it, after which the child disconnects any open channel, closes the
 device and unloads the DLL. Open state is tracked with explicit flags, not by
 treating ID 0 as "none": J2534 doesn't reserve 0. A vendor call that never
 returns leaves the child hung; the client's transaction times out and the
-kill-on-close job reaps it. `ecuio_j2534_sur_close` returns `ECUIO_OK` only
-when the child was still running, answered `OP_SHUTDOWN` and exited 0, else
+kill-on-close job reaps it. `ecuio_j2534_sur_close` returns `ECUIO_OK` only when
+the child was still running, answered `OP_SHUTDOWN` and exited 0 (on Linux the
+child writes its code to descriptor 4 before returning, so a host that reaps it
+still shows it; a code left unknown lets the answer stand), else
 `ECUIO_ERR_SURROGATE_FAILED` with a session-log line; the transport ignores it
-at teardown, the tests' closes assert it.
+at teardown and the tests' closes assert it.
 
 ## Child exit codes
 

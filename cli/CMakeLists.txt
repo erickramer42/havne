@@ -44,6 +44,6 @@ app_add_version_resource(havne-cli havne-cli "Havne command-line client")
 install(TARGETS havne-cli RUNTIME DESTINATION bin)   # the core package (ADR-0035)
 
 # So the build tree's havne-cli runs the fake DLL
-if(WIN32 AND TARGET ecuio-j2534-surrogate)
+if(TARGET ecuio-j2534-surrogate)
     app_copy_beside(havne-cli ecuio-j2534-surrogate)
 endif()

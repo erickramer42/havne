@@ -192,7 +192,8 @@ endif()
 # time (dlopen), so it needs only the dl library; macOS its power
 # assertions. Neither is Qt.
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID)
-    target_sources(ecuio-core PRIVATE src/host_awake_linux.cpp)
+    target_sources(ecuio-core PRIVATE src/host_awake_linux.cpp
+                                      src/j2534_surrogate_posix.cpp)
     target_link_libraries(ecuio-core PRIVATE ${CMAKE_DL_LIBS})
 elseif(APPLE AND NOT IOS)
     target_link_libraries(ecuio-core PRIVATE "-framework IOKit" "-framework CoreFoundation")

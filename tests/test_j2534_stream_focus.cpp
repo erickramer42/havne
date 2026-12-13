@@ -3,7 +3,7 @@
 #include "test_j2534_stream_support.h"
 #include "test_paths.h"
 
-#ifdef _WIN32
+#if ECUIO_HAVE_J2534
 
 namespace {
 ecuio_session_t* open_raw_obd2()

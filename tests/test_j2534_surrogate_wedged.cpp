@@ -2,7 +2,9 @@
 
 #include "session_log_dir.h"
 
-#ifdef _WIN32
+#include "../core/src/j2534_surrogate_client.h"
+
+#if ECUIO_HAVE_J2534
 
 TEST(J2534SurrogateTest, TheTransactionDeadlineIsThreeSeconds)
 {
@@ -88,7 +90,8 @@ TEST(J2534SurrogateTest, ACloseNamesHowTheChildEnded)
 
         EXPECT_EQ(ecuio_j2534_sur_close(h), ECUIO_ERR_SURROGATE_FAILED);
         const std::string log = read_session_log(path);
-        EXPECT_NE(log.find("close: the child had already exited (code 9)"),
+        EXPECT_NE(log.find("close: the child had already exited "
+                           "(code " ECUIO_TEST_KILLED_CODE ")"),
                   std::string::npos)
             << log;
     }
@@ -149,8 +152,11 @@ TEST(J2534SurrogateTest, AFailedRequestWriteEndsTheHandle)
         ++writes;
     }
     EXPECT_EQ(writes, 1u) << log;
-    EXPECT_NE(log.find("close: the child had already exited (code 9)"),
-              std::string::npos)
+    EXPECT_NE(
+        log.find(
+            "close: the child had already exited (code " ECUIO_TEST_KILLED_CODE
+            ")"),
+        std::string::npos)
         << log;
 }
 
@@ -357,5 +363,85 @@ TEST(J2534SurrogateTest, ASplitRequestIsAssembledNotTakenForAClosedPipe)
     EXPECT_NE(log.find("read in two pieces, 8 bytes"), std::string::npos)
         << log;
 }
+
+#ifndef _WIN32
+
+TEST(J2534SurrogateTest, AHostIgnoringSigchldClosesItsChildCleanly)
+{
+    fake_control::Page* page = fake_control::create_for_this_process();
+    ASSERT_NE(page, nullptr);
+    fake_control::reset(page);
+    struct sigaction ignore{};
+    struct sigaction old{};
+    ignore.sa_handler = SIG_IGN;
+    ASSERT_EQ(sigaction(SIGCHLD, &ignore, &old), 0);
+    ecuio_j2534_sur_handle_t* h = nullptr;
+    const ecuio_status_t opened =
+        ecuio_j2534_sur_open(fake_dll_path(), fake_dll_arch(), &h);
+    const DWORD pid = fake_control::opener_pid(page);
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    unsigned long channel = 0;
+    const ecuio_status_t connected =
+        opened == ECUIO_OK ? ecuio_j2534_sur_connect_channel(h, 0, 0, &channel)
+                           : opened;
+    const ecuio_status_t closed = ecuio_j2534_sur_close(h);
+    const bool gone = wait_until(
+        [pid] { return kill(static_cast<pid_t>(pid), 0) != 0; }, 5000);
+    sigaction(SIGCHLD, &old, nullptr);
+    fake_control::reset(page);
+    ASSERT_EQ(opened, ECUIO_OK);
+    EXPECT_EQ(connected, ECUIO_OK);
+    EXPECT_EQ(closed, ECUIO_OK);
+    ASSERT_NE(pid, 0u);
+    EXPECT_TRUE(gone) << "the child outlived its close";
+}
+
+TEST(J2534SurrogateTest, AHostIgnoringSigchldStillHearsALibraryThatWontLoad)
+{
+    struct sigaction ignore{};
+    struct sigaction old{};
+    ignore.sa_handler = SIG_IGN;
+    ASSERT_EQ(sigaction(SIGCHLD, &ignore, &old), 0);
+    ecuio_j2534_sur_handle_t* h = nullptr;
+    const ecuio_status_t opened = ecuio_j2534_sur_open(
+        "/ecuio-definitely-missing/libj2534.so", fake_dll_arch(), &h);
+    const std::string detail = ecuio_last_error_detail();
+    sigaction(SIGCHLD, &old, nullptr);
+    EXPECT_EQ(opened, ECUIO_ERR_LOAD_FAILED) << detail;
+    EXPECT_EQ(h, nullptr);
+}
+
+TEST(J2534SurrogateTest, TheKeeperReapsTheChildOnlyUnderTheHandlesLock)
+{
+    ecuio_j2534_sur_handle_t* h = nullptr;
+    ASSERT_EQ(ecuio_j2534_sur_open(fake_dll_path(), fake_dll_arch(), &h),
+              ECUIO_OK);
+    const std::string stat = "/proc/" + std::to_string(h->pid) + "/stat";
+    const auto state = [&stat] {
+        std::ifstream in(stat);
+        std::string line;
+        std::getline(in, line);
+        const size_t paren = line.rfind(')');
+        return paren == std::string::npos || paren + 2 >= line.size()
+                   ? '-'
+                   : line[paren + 2];
+    };
+    bool zombie = false;
+    bool reaped = false;
+    {
+        std::lock_guard<std::mutex> g(h->m);
+        EXPECT_EQ(kill(h->pid, SIGKILL), 0);
+        zombie = wait_until([&state] { return state() == 'Z'; }, 2000);
+        reaped = wait_until([&state] { return state() != 'Z'; }, 300);
+    }
+    uint32_t code = 0;
+    EXPECT_TRUE(ecuio_sur_client::child_exited(h, 2000, &code));
+    EXPECT_EQ(ecuio_j2534_sur_close(h), ECUIO_ERR_SURROGATE_FAILED);
+    EXPECT_TRUE(zombie);
+    EXPECT_FALSE(reaped) << "the keeper reaped the child outside the lock";
+    EXPECT_EQ(code, 137u);
+}
+
+#endif
 
 #endif
