@@ -361,7 +361,8 @@ ecuio_status_t ecuio_j2534_sur_close(ecuio_j2534_sur_handle_t* h)
         exited = child_exited(h, 1500, &code);
     }
     clean = clean && exited &&
-            (code == 0 || code == ecuio_sur_client::kExitUnknown);
+            (code == 0 || (ecuio_sur_client::kExitUnknownIsClean &&
+                           code == ecuio_sur_client::kExitUnknown));
     if (had_child && !clean) {
         if (!alive) {
             sur_log(h, "close: the child had already exited (code %lu)",

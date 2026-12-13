@@ -274,15 +274,6 @@ pid_t clone_child(int* pidfd)
 #endif
 }
 
-void kill_pidfd(int pidfd)
-{
-#ifdef SYS_pidfd_send_signal
-    (void)syscall(SYS_pidfd_send_signal, pidfd, SIGKILL, nullptr, 0u);
-#else
-    (void)pidfd;
-#endif
-}
-
 int wait_pidfd(int pidfd, siginfo_t* info, int options)
 {
     const idtype_t kByPidfd = static_cast<idtype_t>(3);
@@ -291,6 +282,29 @@ int wait_pidfd(int pidfd, siginfo_t* info, int options)
         r = waitid(kByPidfd, static_cast<id_t>(pidfd), info, options);
     } while (r < 0 && errno == EINTR);
     return r;
+}
+
+bool pidfd_signaled(int pidfd)
+{
+#ifdef SYS_pidfd_send_signal
+    return syscall(SYS_pidfd_send_signal, pidfd, SIGKILL, nullptr, 0u) == 0;
+#else
+    (void)pidfd;
+    errno = ENOSYS;
+    return false;
+#endif
+}
+
+// trap: kill(pid) only while waitid still sees the child unreaped; a reaped PID can be another process's
+void kill_child(int pidfd, pid_t pid)
+{
+    if (pidfd < 0 || pidfd_signaled(pidfd) || errno == ESRCH || pid <= 0) {
+        return;
+    }
+    siginfo_t info{};
+    if (wait_pidfd(pidfd, &info, WEXITED | WNOHANG | WNOWAIT) == 0) {
+        (void)kill(pid, SIGKILL);
+    }
 }
 
 bool pidfd_waitable(int pidfd)
@@ -339,11 +353,13 @@ pid_t start_child(ecuio_j2534_sur_handle_t* h, start* s, int* pidfd,
     *exec_err = pid < 0 ? errno : 0;
     (void)close(report[1]);
     if (pid > 0 && !pidfd_waitable(*pidfd)) {
+        if (*pidfd < 0 || !pidfd_signaled(*pidfd)) {
+            (void)kill(pid, SIGKILL);
+        }
         if (*pidfd >= 0) {
             (void)close(*pidfd);
             *pidfd = -1;
         }
-        (void)kill(pid, SIGKILL);
         (void)waitpid(pid, nullptr, 0);
         *exec_err = ENOSYS;
         (void)close(report[0]);
@@ -587,9 +603,7 @@ bool child_exited(ecuio_j2534_sur_handle_t* h, uint32_t wait_ms,
 void child_kill(ecuio_j2534_sur_handle_t* h)
 {
     std::lock_guard<std::mutex> g(h->m);
-    if (h->pidfd >= 0) {
-        kill_pidfd(h->pidfd);
-    }
+    kill_child(h->pidfd, h->pid);
 }
 
 void release(ecuio_j2534_sur_handle_t* h)
