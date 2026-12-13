@@ -91,7 +91,8 @@ def run_wire(wire):
     return "\n".join(lines[at:at + 40])
 
 
-def sim_run(cli, plain, d, sim_uri, env=(), out="out", identify=False):
+def sim_run(cli, plain, d, sim_uri, env=(), out="out", identify=False,
+            wires=None):
     sim = Emulator(cli, sim_uri, 120)
     uri = elm_uri(sim.port)
     logs = tempfile.mkdtemp(prefix="wire-", dir=d)
@@ -105,6 +106,8 @@ def sim_run(cli, plain, d, sim_uri, env=(), out="out", identify=False):
         sim.end()
     if "unlock_refused" in text:
         err += "\nthe run's wire:\n" + run_wire(wire_of(logs))
+    if wires is not None:
+        wires.append(wire_of(logs))
     return code, rows_of(text), err
 
 
@@ -176,15 +179,25 @@ def before_case(cli, plain, d):
     return None
 
 
+def sent(wire):
+    return [x.split("] > ", 1)[1].strip() for x in wire.splitlines()
+            if "] > " in x]
+
+
 def late_case(cli, plain, d):
+    wires = []
     code, rows, err = sim_run(cli, plain, d, "mock://sim?values=parked",
-                              identify=True)
+                              identify=True, wires=wires)
     dumps = of_type(rows, "dump")
     if code != 0 or of_type(rows, "error") or len(dumps) != 1 \
             or dumps[0].get("end") != "saved" \
             or kept(d) != [dumps[0]["name"]] \
             or err.count("waiting for the module's identity") != 1:
         return f"late identity: exit {code} {rows!r} {err!r}"
+    asked = sent(wires[0])
+    if any(x.startswith("22F40D") for x in asked) or "0902" not in asked \
+            or not any(x.startswith("22F18C") for x in asked):
+        return f"an operation asks its identity and no row: {asked!r}"
     return None
 
 

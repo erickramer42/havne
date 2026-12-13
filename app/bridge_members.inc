@@ -94,6 +94,7 @@
     void countLogBytes();
     // The tick: a write that failed stops the recording, once
     void pollRecording();
+    void onCoalesceTick();
     // An activity line core's recording writes in its own form (a link
     // transition, a sleep): shown, never noted
     void logUnnoted(const QString& line);
@@ -103,6 +104,7 @@
     void holdAwake(ecuio_session_t* session);
     void applyAwake(ecuio_session_t* session);
     void writePickLine();
+    void notePickParked();
     void notifyDropped();   // GUI thread: emit droppedFramesChanged if the count moved
     void notifyFrameCounts();   // GUI thread: frameCount and guiNotifyCount, if they moved
     void destroySessionLocked();  // the destructor's teardown; disconnectSession tears down on its own thread

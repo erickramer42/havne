@@ -26,6 +26,17 @@ void SessionBridge::writePickLine()
     }
 }
 
+void SessionBridge::notePickParked()
+{
+    m_pickIds.clear();
+    m_pickSet = true;
+    m_pickLineCore = false;
+    m_pickLine = QStringLiteral(
+        "Asking no signal: a plan's run asks the module no row from its "
+        "start on. Tick signals on Live or place gauges to ask again");
+    writePickLine();
+}
+
 SessionBridge::DeliveryStats SessionBridge::deliveryStats() const
 {
     DeliveryStats s;

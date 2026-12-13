@@ -155,6 +155,10 @@ def test_a_mock_session_answers_its_plain_questions():
             with pytest.raises(havne.Error) as e:
                 s.set_focus(args, min_sweep_ms=ms)
             assert e.value.name == "INVALID_ARGUMENT" and words in e.value.detail
+        s.set_focus([], no_rows=True)
+        with pytest.raises(havne.Error) as e:
+            s.set_focus([sid], no_rows=True)
+        assert e.value.name == "INVALID_ARGUMENT" and "no rows" in e.value.detail
         s.start()
         s.set_focus([sid])
         assert s.session_state(0) is None

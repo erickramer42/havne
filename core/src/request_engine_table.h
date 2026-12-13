@@ -103,7 +103,7 @@ inline void ecuio_engine_pick_only(ecuio_request_engine* e)
  * another matter: those were asked, and count as any table's. */
 inline bool ecuio_engine_unpicked(const ecuio_request_engine* e)
 {
-    return e->pick_only && e->kept == 0;
+    return (e->pick_only || e->no_rows) && e->kept == 0;
 }
 
 /* Such a table while some ECU answers: a wait that ran out then says
@@ -143,7 +143,8 @@ inline int32_t ecuio_engine_check_row(const ecuio_request_engine* e, uint32_t c)
  * changed, for a channel with no such request or not open. */
 inline bool ecuio_engine_ask_check(ecuio_request_engine* e, uint32_t c)
 {
-    if (c >= e->chan_count || !ecuio_engine_module_open(e->chans[c]) ||
+    if (e->no_rows || c >= e->chan_count ||
+        !ecuio_engine_module_open(e->chans[c]) ||
         ecuio_engine_check_row(e, c) < 0) {
         return false;
     }
