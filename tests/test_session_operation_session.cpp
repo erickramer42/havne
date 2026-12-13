@@ -253,4 +253,19 @@ TEST(SessionOperationTest, AProgrammingEntryRefusedOrUnansweredEndsAndLeaves)
 {
     CASE_ROWS_RUN(programming_entry);
 }
+
+TEST(SessionOperationTest, AnEntryHeldForOBDItemsGoesOutUnderTheRunsHold)
+{
+    Bench b;
+    ASSERT_NO_FATAL_FAILURE(b.start(from_default(PlanShape{})));
+    ASSERT_FALSE(b.node.s.extended);
+    ecuio_engine_diag_list(b.e->chans[0]);
+    ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = b.until_ended(20000);
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
+    EXPECT_GT(b.count(0x27), 0u);
+    b.passes(40);
+    EXPECT_EQ(b.e->chans[0].diag_pending, 0u)
+        << "the items go out once the hold ends";
+}
 } // namespace

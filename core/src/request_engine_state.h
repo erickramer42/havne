@@ -686,7 +686,8 @@ inline bool ecuio_engine_obd_waits(const ecuio_engine_channel& ch)
 
 inline bool ecuio_engine_obd_holds(const ecuio_engine_channel& ch)
 {
-    if (ch.handed) {
+    // trap: the run's hold sends no OBD item, so one listed held its entry
+    if (ch.handed || ch.run_entry) {
         return false;
     }
     const bool entering = ch.session_step == ECUIO_SESSION_STATE_ENTERING;
