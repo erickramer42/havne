@@ -332,6 +332,7 @@ TEST_F(Elm327OperationTest, AModulePastTheLongestWaitIsHeardWithoutAskingAgain)
     fake_elm327::with([](fake_elm327::adapter& a) {
         a.k.read_delay_ms = 1100;
         a.k.read_answers_past_st = true;
+        a.k.late_waits_for_window = true;
         a.k.read_slow_reads = 3;
     });
     conversation_session::Session s;
