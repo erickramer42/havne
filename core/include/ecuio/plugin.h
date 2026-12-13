@@ -865,6 +865,16 @@ ecuio_status_t ecuio_plugin_security_level(const ecuio_plugin_t* plugin,
 #define ECUIO_PLUGIN_MAX_BOOT         4u
 #define ECUIO_PLUGIN_MAX_IDENT_VALUES 16u
 
+#define ECUIO_PLUGIN_MAX_MAPS   4u
+#define ECUIO_PLUGIN_MAX_RANGES 16u
+#define ECUIO_PLUGIN_MAX_ERASES 4u
+
+#define ECUIO_MEMORY_BOOT  1u
+#define ECUIO_MEMORY_FLASH 2u
+#define ECUIO_MEMORY_RAM   3u
+
+#define ECUIO_MEMORY_ERASE_BARE 0x1u
+
 /* ecuio_plugin_operation_flash_t.flags */
 #define ECUIO_OPERATION_FLASH_OVERWRITE_SAFE 0x1u
 #define ECUIO_OPERATION_FLASH_RESTORE        0x2u
@@ -898,7 +908,8 @@ typedef struct ecuio_plugin_operation {
     char title[64];
     uint32_t leave;       /* ECUIO_OPERATION_LEAVE_* */
     uint32_t closing_count;
-    uint32_t reserved[2]; /* zero; ABI growth space */
+    uint32_t memory_map;
+    uint32_t reserved[1];
 } ecuio_plugin_operation_t;
 
 typedef struct ecuio_plugin_operation_closing {
@@ -987,6 +998,26 @@ typedef struct ecuio_plugin_operation_sector {
     uint32_t reserved[4]; /* zero; ABI growth space */
 } ecuio_plugin_operation_sector_t;
 
+typedef struct ecuio_plugin_memory_map {
+    uint32_t struct_size;
+    uint32_t flags;
+    char id[32];
+    uint32_t did;
+    uint32_t value_count;
+    uint32_t range_count;
+    uint32_t erase_count;
+    uint32_t reserved[4];
+} ecuio_plugin_memory_map_t;
+
+typedef struct ecuio_plugin_memory_range {
+    uint32_t struct_size;
+    uint32_t kind;
+    uint64_t address;
+    uint64_t bytes;
+    uint64_t erase_unit;
+    uint32_t reserved[4];
+} ecuio_plugin_memory_range_t;
+
 /* ecuio_plugin_operation_ident_t.flags */
 #define ECUIO_PLUGIN_IDENT_BOOT 0x1u /* a flash's: its bootloader answers it */
 
@@ -1011,6 +1042,16 @@ static_assert(offsetof(ecuio_plugin_operation_t, leave) == 144,
               "plugin operation leave offset is ABI");
 static_assert(offsetof(ecuio_plugin_operation_t, closing_count) == 148,
               "plugin operation closing_count offset is ABI");
+static_assert(offsetof(ecuio_plugin_operation_t, memory_map) == 152,
+              "plugin operation memory_map offset is ABI");
+static_assert(sizeof(ecuio_plugin_memory_map_t) == 72,
+              "ecuio_plugin_memory_map_t size is ABI");
+static_assert(offsetof(ecuio_plugin_memory_map_t, did) == 40,
+              "plugin memory map did offset is ABI");
+static_assert(sizeof(ecuio_plugin_memory_range_t) == 48,
+              "ecuio_plugin_memory_range_t size is ABI");
+static_assert(offsetof(ecuio_plugin_memory_range_t, erase_unit) == 24,
+              "plugin memory range erase_unit offset is ABI");
 static_assert(sizeof(ecuio_plugin_operation_closing_t) == 40,
               "ecuio_plugin_operation_closing_t size is ABI");
 static_assert(offsetof(ecuio_plugin_operation_closing_t, request) == 12,
@@ -1074,6 +1115,10 @@ _Static_assert(sizeof(ecuio_plugin_operation_flash_t) == 56,
                "ecuio_plugin_operation_flash_t size is ABI");
 _Static_assert(sizeof(ecuio_plugin_operation_sector_t) == 40,
                "ecuio_plugin_operation_sector_t size is ABI");
+_Static_assert(sizeof(ecuio_plugin_memory_map_t) == 72,
+               "ecuio_plugin_memory_map_t size is ABI");
+_Static_assert(sizeof(ecuio_plugin_memory_range_t) == 48,
+               "ecuio_plugin_memory_range_t size is ABI");
 #endif
 
 /* How many plans plugin has: 0 without the tier. ECUIO_ERR_NULL_ARGUMENT
@@ -1146,6 +1191,22 @@ ecuio_status_t
 ecuio_plugin_operation_boot(const ecuio_plugin_t* plugin, uint32_t operation,
                             uint32_t index,
                             ecuio_plugin_operation_sector_t* out);
+
+ecuio_status_t ecuio_plugin_memory_map_count(const ecuio_plugin_t* plugin,
+                                             uint32_t* count);
+ecuio_status_t ecuio_plugin_memory_map(const ecuio_plugin_t* plugin,
+                                       uint32_t index,
+                                       ecuio_plugin_memory_map_t* out);
+ecuio_status_t ecuio_plugin_memory_range(const ecuio_plugin_t* plugin,
+                                         uint32_t map, uint32_t index,
+                                         ecuio_plugin_memory_range_t* out);
+ecuio_status_t ecuio_plugin_memory_erase(const ecuio_plugin_t* plugin,
+                                         uint32_t map, uint32_t index,
+                                         uint16_t* out);
+ecuio_status_t ecuio_plugin_memory_value(const ecuio_plugin_t* plugin,
+                                         uint32_t map, uint32_t index,
+                                         uint8_t* out, size_t capacity,
+                                         size_t* count);
 
 /* A flash download step's image; INVALID_ARGUMENT for any other step, and
  * with words for a plan that only restores a copy */

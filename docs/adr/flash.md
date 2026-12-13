@@ -124,9 +124,12 @@ reply ID), and a session entry ends any transfer. Each spec's header holds its a
 cut); `tests/test_flash_sequence.cpp` walks every fault at every request through the gate. `scripts/tla_check.sh`
 checks each `X.cfg` and `XLive.cfg` against `X.tla`.
 
+**Note (2026-12-13):** ADR-0072 moves `"boot"` and the identifier's `"values"` into the manifest's memory map;
+`scripts/tla_check.sh` checks each `X*.cfg` against the spec whose name it begins with.
+
 ## ADR-0072: The module's memory map: an allow-list core holds every write to
 
-**Status:** Proposed.
+**Status:** Accepted.
 
 **Context:** The worst failure of a flash is an erase or a write reaching the bootloader: the module then needs
 removing and a repair shop. ADR-0066's gates (the 2026-12-10 note) decode every erase, `34`, `36` and `37` from its
@@ -139,23 +142,27 @@ module's: two plans for one module may say two things.
 
 **Decision:**
 
-- **An allow-list.** A manifest declares each memory map once, top-level (`"memory"`): an `id`, the hardware id
-  values it holds for (the hardware ident's `"values"` move here), its erase routine ids, and its ranges, each
+- **An allow-list.** A manifest declares each memory map once, top-level (`"memory"`): an `id`, the identifier
+  (`"did"`) and the values it holds for (the ident's `"values"` move here; the DID may be any role's, since a
+  module may answer no hardware number), its erase routine ids, how an erase names its sector
+  (`"erase_record"`: `"alfid"`, or `"address_size"` with no ALFID at the plan's widths), and its ranges, each
   `boot`, `flash` (with its `erase_unit`) or `ram`. Every byte no range names is protected, as `boot` is. Boot is
   still declared, at least one range, as a second statement: the loader refuses a map whose `boot` meets a `flash`
   or `ram` range, a range that is empty, wraps or meets another, a `flash` range whose bounds aren't whole erase
   units, and a map with no `boot`. Core has no default map.
 - **Where it comes from.** The plugin manifest only, under its fingerprint and consent, bound to the module by the
-  hardware id read before the first floor-moving request (no listed value, IDENTITY_UNMATCHED, nothing sent). Every
+  map's identifier, read in the extended session before the plan's own (a kernel read too) and before the first
+  floor-moving request (no listed value, IDENTITY_UNMATCHED, nothing sent). Every
   write-class plan and every kernel read names its map (`"memory"`); the loader refuses one that names none. A
   plan's `"boot"` stays readable (`ecuio_plugin_operation_boot` returns the map's boot ranges).
 - **The refusal points.** At load: a plan's sector not wholly inside one `flash` range, or not whole erase units of
   it; a helper's `ram` not wholly inside one `ram` range; a kernel start routine that is one of the map's erase ids.
   At a run's start (first run, resume and recovery alike): each sector the run (or its journal) names must be the
   current plan's and pass the load checks again, else OUTSIDE_PLAN before any request. On the wire, before the frame
-  goes out: an erase is a `31 01` with one of the map's erase ids whose option record is exactly an ALFID, address
-  and size naming a chosen sector at the plan's widths (no option, a block index or extra bytes is refused); a `34`
-  names exactly the sector whose erase was answered `71`, or for a helper exactly its `ram`; each `36` has the next
+  goes out: an erase is a `31 01` with one of the map's erase ids whose option record is exactly the map's record
+  (an ALFID, address and size, or the address and size alone) naming a chosen sector at the plan's widths (no
+  option, a block index or extra bytes is refused); a `34` names exactly the sector whose erase was answered `71`,
+  or for a helper exactly its download, inside its `ram` and one of the map's ram ranges; each `36` has the next
   counter, fits the `74`'s window and keeps the bytes sent within the open range, so a block's address is the
   range's start plus the bytes already acknowledged; `37` only at the range's end. Outside a flash's gate no
   request with an erase id goes out, and `3D` is never sent.
@@ -163,11 +170,13 @@ module's: two plans for one module may say two things.
   module stays in its programming session, no leave is sent, the journal stays `writing`, and the run ends
   RECOVERY_NEEDED once an erase was sent (OUTSIDE_PLAN before). Only a byte-identical resend after a `78` or a
   timeout passes.
-- **ABI** (append-only): `ecuio_plugin_memory_map_t` (`struct_size`, `flags`, `id[32]`, `value_count`,
-  `range_count`, `erase_count`, `reserved`), `ecuio_plugin_memory_range_t` (`struct_size`, `kind`
-  `ECUIO_MEMORY_BOOT` 1, `ECUIO_MEMORY_FLASH` 2, `ECUIO_MEMORY_RAM` 3, `address`, `bytes`, `erase_unit`,
+- **ABI** (append-only): `ecuio_plugin_memory_map_t` (`struct_size`, `flags` `ECUIO_MEMORY_ERASE_BARE`, `id[32]`,
+  `did`, `value_count`, `range_count`, `erase_count`, `reserved`), `ecuio_plugin_memory_range_t` (`struct_size`,
+  `kind` `ECUIO_MEMORY_BOOT` 1, `ECUIO_MEMORY_FLASH` 2, `ECUIO_MEMORY_RAM` 3, `address`, `bytes`, `erase_unit`,
   `reserved`), getters by index for maps, ranges, erase ids and values; `ecuio_plugin_operation_t.reserved[0]`
-  becomes `memory_map` (the map's index plus one). New ends reuse `ECUIO_OPERATION_END_OUTSIDE_PLAN`.
+  becomes `memory_map` (the map's index plus one). New ends reuse `ECUIO_OPERATION_END_OUTSIDE_PLAN`. Constant
+  change: `ECUIO_PLUGIN_MAX_MAPS` 4, `ECUIO_PLUGIN_MAX_RANGES` 16, `ECUIO_PLUGIN_MAX_ERASES` 4, the three kinds and
+  `ECUIO_MEMORY_ERASE_BARE` 0x1, all new.
 - **The model.** `FlashSequence.tla` takes a split boot, unlisted bytes, a `ram` range and erase units wider than
   a request (an erase clears every unit it touches); a rogue plan or journal may name any range, and a helper
   download is a write. `FlashRecovery.tla` adds a journal whose sector the current plan no longer holds or which

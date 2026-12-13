@@ -90,6 +90,7 @@ add_library(ecuio-core STATIC
     src/plugin_operation_closing.cpp
     src/plugin_operations.cpp
     src/plugin_operation_getters.cpp
+    src/plugin_memory.cpp
     src/plugin_conversation.cpp
     src/plugin_fingerprint.cpp
     src/plugin_publisher.cpp

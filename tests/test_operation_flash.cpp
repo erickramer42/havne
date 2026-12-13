@@ -1,3 +1,4 @@
+#include "memory_map_support.h"
 #include "../core/src/operation_flash.h"
 #include "case_rows.h"
 
@@ -44,6 +45,7 @@ plan flash_plan(uint32_t sectors = 2, uint32_t sector_bytes = kSector)
     for (uint32_t i = 0; i < sectors; ++i) {
         p.writes.sectors.push_back({kBase + i * sector_bytes, sector_bytes});
     }
+    memory_test::bind_map(p, sector_bytes);
     return p;
 }
 

@@ -8,6 +8,7 @@
 
 #include "hex.h"
 #include "least_core.h"
+#include "memory_map.h"
 #include "operation_plan.h"
 #include "plugin_loader.h"
 #include "plugin_operation_read.h"
@@ -25,6 +26,8 @@ namespace {
 using ecuio_operation::ident;
 using ecuio_operation::plan;
 using ecuio_operation::step;
+
+}
 
 /* v's text as whole bytes of upper-case hex, lo to hi of them */
 uint64_t hex_of(const Value& v, size_t lo, size_t hi, const std::string& what)
@@ -91,33 +94,7 @@ uint32_t word_of(const Value& v, std::initializer_list<const char*> names,
     refuse(v, what + " " + q(t) + tail);
 }
 
-void read_values(const Value& v, bool flash, ident& d)
-{
-    const Value* values = v.find("values");
-    const bool hardware = d.role == ECUIO_DUMP_ROLE_HARDWARE;
-    if (values == nullptr) {
-        if (flash && hardware) {
-            refuse(v, "a flash's hardware identification lists its values");
-        }
-        return;
-    }
-    if (!flash || !hardware) {
-        refuse(*values, "an identification's values are a flash's hardware "
-                        "id's");
-    }
-    expect(*values, Type::array, "an identification's values");
-    if (values->items.empty() ||
-        values->items.size() > ECUIO_PLUGIN_MAX_IDENT_VALUES) {
-        refuse(*values, "an identification's values list 1 to " +
-                            std::to_string(ECUIO_PLUGIN_MAX_IDENT_VALUES));
-    }
-    for (const Value& one : values->items) {
-        uint8_t bytes[ECUIO_DUMP_IDENT_MAX];
-        const size_t n = hex_bytes_of(one, 1, ECUIO_DUMP_IDENT_MAX,
-                                      "an identification's value", bytes);
-        d.values.emplace_back(bytes, bytes + n);
-    }
-}
+namespace {
 
 void read_ident(const Value& list, const conversation& c, plan& out)
 {
@@ -145,7 +122,10 @@ void read_ident(const Value& list, const conversation& c, plan& out)
             expect(*boot, Type::boolean, "an identification's boot");
             d.boot = boot->boolean;
         }
-        read_values(v, out.has_flash, d);
+        if (const Value* values = v.find("values")) {
+            refuse(*values, "an identification's values are its memory "
+                            "map's: the manifest's \"memory\"");
+        }
         for (const ident& known : out.idents) {
             if (known.did == d.did) {
                 refuse(required(v, "did", "an identification"),
@@ -352,17 +332,9 @@ void read_flash(const Value& v, ecuio_operation::flash& f)
         only_keys(s, {"address", "bytes"}, "a sector");
         f.sectors.push_back(read_range(s, "a sector", ECUIO_DUMP_IMAGE_MAX));
     }
-    const Value& boot = required(v, "boot", "the flash");
-    expect(boot, Type::array, "the flash's boot");
-    if (boot.items.empty() || boot.items.size() > ECUIO_PLUGIN_MAX_BOOT) {
-        refuse(boot, "the flash's boot lists 1 to " +
-                         std::to_string(ECUIO_PLUGIN_MAX_BOOT) +
-                         " ranges: the bootloader's memory, never written");
-    }
-    for (const Value& b : boot.items) {
-        expect(b, Type::object, "a boot range");
-        only_keys(b, {"address", "bytes"}, "a boot range");
-        f.boot.push_back(read_range(b, "a boot range", 0xFFFFFFFFLL));
+    if (const Value* boot = v.find("boot")) {
+        refuse(*boot, "the flash's boot ranges are its memory map's: the "
+                      "manifest's \"memory\"");
     }
     if (const Value* safe = v.find("overwrite_safe")) {
         expect(*safe, Type::boolean, "the flash's overwrite_safe");
@@ -658,14 +630,31 @@ void read_pauses(const Value& op, plan& out)
 }
 
 plan read_operation(const Value& op, const conversation& c,
-                    const std::vector<conversation_ecu>& ecus)
+                    const std::vector<conversation_ecu>& ecus,
+                    const std::vector<ecuio_operation::memory_map>& maps)
 {
     expect(op, Type::object, "an operation");
     only_keys(op,
-              {"id", "kind", "title", "ecu", "level", "ident", "kernel",
-               "flash", "steps", "leave", "entry_wait_ms", "settle_ms",
-               "unlock_pause_ms", "step_pause_ms", "retry_ms", "closing",
-               "closing_settle_ms", "closing_hold_ms", "close"},
+              {"id",
+               "kind",
+               "title",
+               "ecu",
+               "level",
+               "ident",
+               "kernel",
+               "flash",
+               "steps",
+               "leave",
+               "entry_wait_ms",
+               "settle_ms",
+               "unlock_pause_ms",
+               "step_pause_ms",
+               "retry_ms",
+               "closing",
+               "closing_settle_ms",
+               "closing_hold_ms",
+               "close",
+               "memory"},
               "an operation");
     plan out;
     out.id = id_of(required(op, "id", "an operation"), "an operation's id");
@@ -701,6 +690,7 @@ plan read_operation(const Value& op, const conversation& c,
     if (const Value* list = op.find("ident")) {
         read_ident(*list, c, out);
     }
+    bind_map(op, maps, out);
     read_steps(required(op, "steps", what), out);
     if (out.has_flash) {
         judge_images(required(op, "steps", what), out, what);
@@ -735,6 +725,10 @@ void loader::read_operations(const Value& root, ecuio_plugin& p)
         refuse(*ops, "\"operations\" is the operation tier's, which "
                      "\"tiers\" doesn't list");
     }
+    if (const Value* memory = root.find("memory"); memory != nullptr && !tier) {
+        refuse(*memory, "\"memory\" is the operation tier's, which \"tiers\" "
+                        "doesn't list");
+    }
     if (!tier) {
         return;
     }
@@ -751,8 +745,12 @@ void loader::read_operations(const Value& root, ecuio_plugin& p)
                          std::to_string(ECUIO_PLUGIN_MAX_OPERATIONS));
     }
     const std::vector<conversation_ecu> ecus = manifest_ecus(root);
+    read_maps(root, p.maps);
+    if (!p.maps.empty()) {
+        ecuio_least::raise(p.least, ecuio_least::kMemoryMap);
+    }
     for (const Value& op : ops->items) {
-        plan next = read_operation(op, *p.conversation, ecus);
+        plan next = read_operation(op, *p.conversation, ecus, p.maps);
         for (const plan& known : p.operations) {
             if (known.id == next.id) {
                 refuse(op, "operation " + q(next.id) + " is given twice");
@@ -817,6 +815,7 @@ void loader::read_blobs(const Value& root, ecuio_plugin& p)
         const char* fault = op.has_kernel  ? ecuio_operation::kernel_fault(op)
                             : op.has_flash ? ecuio_operation::flash_fault(op)
                                            : nullptr;
+        fault = fault != nullptr ? fault : ecuio_operation::plan_map_fault(op);
         if (fault != nullptr) {
             refuse(at, "operation " + q(op.id) + ": " + fault);
         }

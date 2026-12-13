@@ -760,9 +760,17 @@ DOWNLOAD = {"step": "download", "name": "helper", "session": "programming",
 ROUTINE = {"step": "routine", "name": "start", "session": "programming", "routine": "0201"}
 PACKED5 = changed(PACKED4, ["files", "kernel.bin"],
                   {"kind": "bin", "base64": base64.b64encode(HELPER).decode()})
+MAP = {"id": "pcm-map", "did": "D220", "values": ["4841564E4553494D2D48572D30303031"],
+       "erase": ["FF00"],
+       "ranges": [{"kind": "boot", "address": "0007F000", "bytes": 4096},
+                  {"kind": "flash", "address": "00080000", "bytes": 65536,
+                   "erase_unit": 256},
+                  {"kind": "ram", "address": "00F00000", "bytes": 16384}]}
+PACKED5["memory"] = [MAP]
 PACKED5["operations"] = [{
     "id": "kernel-read", "kind": "kernel_read", "title": "Through the helper",
-    "ecu": "pcm", "level": "01",
+    "ecu": "pcm", "level": "01", "memory": "pcm-map",
+    "ident": [{"did": "D220", "role": "hardware"}],
     "kernel": {"ram": {"address": "00F00000", "bytes": 16384}, "start": ["0201"],
                "stays": True,
                "functional": [{"request": "10 82"}, {"request": "3E 80", "every_ms": 2000}]},
@@ -869,14 +877,16 @@ PACKED6["operations"] = [{
     "id": "flash-code", "kind": "flash", "title": "The code", "ecu": "pcm", "level": "01",
     "flash": {"erase": "FF00", "check": "FF01", "pass": "00",
               "sectors": [{"address": "00080000", "bytes": 256},
-                          {"address": "00080100", "bytes": 256}],
-              "boot": [{"address": "0007F000", "bytes": 4096}]},
+                          {"address": "00080100", "bytes": 256}]},
     "steps": [FLASH_STEP],
     "leave": "reset",
-    "ident": [{"did": "D220", "role": "hardware", "values": ["4841564E4553494D2D48572D30303031"]}],
+    "memory": "pcm-map",
+    "ident": [{"did": "D220", "role": "hardware"}],
 }]
 FL = OPS + [0]
 FF = FL + ["flash"]
+MM = ["memory", 0]
+PACKED6["memory"] = [MAP]
 RESTORE_ONLY = changed(changed(PACKED6, FF + ["restore"], True), ["files", "code.bin"], DELETE)
 RESTORE_ONLY["operations"][0]["steps"] = [
     dict({k: v for k, v in FLASH_STEP.items() if k not in ("file", "sha256")}, bytes=512)]
@@ -896,14 +906,35 @@ FLASHES = [
     ("a flash of no sectors", PACKED6, FF + ["sectors"], [], False),
     ("a sector of no bytes", PACKED6, FF + ["sectors", 0, "bytes"], 0, False),
     ("a sector key it doesn't take", PACKED6, FF + ["sectors", 0, "erase"], True, False),
-    ("a flash with no boot", PACKED6, FF + ["boot"], DELETE, False),
-    ("a flash of no boot ranges", PACKED6, FF + ["boot"], [], False),
-    ("a flash of five boot ranges", PACKED6, FF + ["boot"],
-     [{"address": "%02X" % i, "bytes": 1} for i in range(5)], False),
-    ("a boot range of no bytes", PACKED6, FF + ["boot", 0, "bytes"], 0, False),
+    ("a flash with its own boot", PACKED6, FF + ["boot"],
+     [{"address": "0007F000", "bytes": 4096}], False),
+    ("a flash with no map", PACKED6, FL + ["memory"], DELETE, False),
+    ("a flash with no identifiers", PACKED6, FL + ["ident"], DELETE, False),
+    ("a kernel read with no map", PACKED5, KR + ["memory"], DELETE, False),
+    ("a dump with a map", PACKED6, FL + ["kind"], "dump", False),
     ("a flash with identifiers", PACKED6, FL + ["ident"],
-     [{"did": "D220", "role": "hardware", "boot": True, "values": ["A5"]}], True),
-    ("a hardware id's value in lower case", PACKED6, FL + ["ident", 0, "values"], ["a5"],
+     [{"did": "D220", "role": "hardware", "boot": True}], True),
+    ("an identifier with values", PACKED6, FL + ["ident", 0, "values"], ["A5"], False),
+    ("a map with no boot range", PACKED6, MM + ["ranges"], [MAP["ranges"][1]], False),
+    ("a map of no ranges", PACKED6, MM + ["ranges"], [], False),
+    ("a map's value in lower case", PACKED6, MM + ["values"], ["a5"], False),
+    ("a map of no values", PACKED6, MM + ["values"], [], False),
+    ("a map with no did", PACKED6, MM + ["did"], DELETE, False),
+    ("a map of no erase routines", PACKED6, MM + ["erase"], [], False),
+    ("a map's erase routine twice", PACKED6, MM + ["erase"], ["FF00", "FF00"], False),
+    ("a map's erase record of address and size", PACKED6, MM + ["erase_record"],
+     "address_size", True),
+    ("a map's erase record of a block", PACKED6, MM + ["erase_record"], "block", False),
+    ("a flash range with no erase unit", PACKED6, MM + ["ranges", 1, "erase_unit"],
+     DELETE, False),
+    ("a boot range with an erase unit", PACKED6, MM + ["ranges", 0, "erase_unit"], 256,
+     False),
+    ("a range of no bytes", PACKED6, MM + ["ranges", 0, "bytes"], 0, False),
+    ("a range of a kind it doesn't know", PACKED6, MM + ["ranges", 0, "kind"], "rom",
+     False),
+    ("a map key it doesn't take", PACKED6, MM + ["units"], 256, False),
+    ("no maps", PACKED6, ["memory"], [], False),
+    ("a map without the operation tier", changed(PACKED3, ["memory"], [MAP]), [], None,
      False),
 
     ("an identifier's boot that is a word", PACKED6, FL + ["ident"],

@@ -83,6 +83,7 @@ ecuio_status_t ecuio_plugin_operation(const ecuio_plugin_t* plugin,
               (p->close_ignition_off ? ECUIO_OPERATION_CLOSE_IGNITION_OFF : 0u);
     o.leave = p->leave;
     o.closing_count = static_cast<uint32_t>(p->closing.size());
+    o.memory_map = p->has_map ? p->map_index + 1 : 0u;
     ecuio_sf::copy_text(o.id, sizeof o.id, p->id);
     ecuio_sf::copy_text(o.title, sizeof o.title, p->title);
     *out = o;

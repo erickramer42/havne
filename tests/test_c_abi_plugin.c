@@ -110,6 +110,9 @@ int c_abi_plugin(void)
             ecuio_plugin_operation_closing_t closing;
             ecuio_plugin_operation_flash_t flash;
             ecuio_plugin_operation_sector_t sector;
+            ecuio_plugin_memory_map_t map;
+            ecuio_plugin_memory_range_t range;
+            uint16_t erase = 0;
             const uint8_t* blob = NULL;
             uint64_t blob_bytes = 0;
             uint32_t plans = 7u;
@@ -123,6 +126,10 @@ int c_abi_plugin(void)
             closing.struct_size = sizeof closing;
             memset(&flash, 0, sizeof flash);
             flash.struct_size = sizeof flash;
+            memset(&map, 0, sizeof map);
+            map.struct_size = sizeof map;
+            memset(&range, 0, sizeof range);
+            range.struct_size = sizeof range;
             memset(&sector, 0, sizeof sector);
             sector.struct_size = sizeof sector;
             kernel.struct_size = sizeof kernel;
@@ -207,6 +214,29 @@ int c_abi_plugin(void)
                  ecuio_plugin_operation_flash(NULL, 0, &flash) ==
                      ECUIO_ERR_NULL_ARGUMENT &&
                  ecuio_plugin_operation(plugin, 0, NULL) ==
+                     ECUIO_ERR_NULL_ARGUMENT &&
+                 sizeof(ecuio_plugin_memory_map_t) == 72u &&
+                 offsetof(ecuio_plugin_memory_map_t, did) == 40u &&
+                 sizeof(ecuio_plugin_memory_range_t) == 48u &&
+                 offsetof(ecuio_plugin_memory_range_t, erase_unit) == 24u &&
+                 offsetof(ecuio_plugin_operation_t, memory_map) == 152u &&
+                 ECUIO_MEMORY_BOOT == 1u && ECUIO_MEMORY_FLASH == 2u &&
+                 ECUIO_MEMORY_RAM == 3u && ECUIO_MEMORY_ERASE_BARE == 0x1u &&
+                 ECUIO_PLUGIN_MAX_MAPS == 4u &&
+                 ECUIO_PLUGIN_MAX_RANGES == 16u &&
+                 ECUIO_PLUGIN_MAX_ERASES == 4u &&
+                 ecuio_plugin_memory_map_count(plugin, &plans) == ECUIO_OK &&
+                 plans == 0u &&
+                 ecuio_plugin_memory_map(plugin, 0, &map) ==
+                     ECUIO_ERR_INVALID_ARGUMENT &&
+                 ecuio_plugin_memory_range(plugin, 0, 0, &range) ==
+                     ECUIO_ERR_INVALID_ARGUMENT &&
+                 ecuio_plugin_memory_erase(plugin, 0, 0, &erase) ==
+                     ECUIO_ERR_INVALID_ARGUMENT &&
+                 ecuio_plugin_memory_value(plugin, 0, 0, option, sizeof option,
+                                           &option_count) ==
+                     ECUIO_ERR_INVALID_ARGUMENT &&
+                 ecuio_plugin_memory_map_count(NULL, &plans) ==
                      ECUIO_ERR_NULL_ARGUMENT;
         }
         ok = ok && sizeof(ecuio_consent_record_t) == 416u &&

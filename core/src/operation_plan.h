@@ -116,6 +116,22 @@ struct flash {
     bool restore = false;
 };
 
+struct memory_range {
+    uint32_t kind = 0;
+    uint64_t address = 0;
+    uint64_t bytes = 0;
+    uint64_t erase_unit = 0;
+};
+
+struct memory_map {
+    std::string id;
+    uint32_t did = 0;
+    std::vector<std::vector<uint8_t>> values;
+    std::vector<uint16_t> erases;
+    bool erase_alfid = true;
+    std::vector<memory_range> ranges;
+};
+
 struct closing_step {
     uint8_t bytes[ECUIO_PLUGIN_CLOSING_REQUEST_MAX] = {};
     uint8_t len = 0;
@@ -146,6 +162,9 @@ struct plan {
     bool closing_ignored = false;
     bool close_ignition_off = false;
     flash writes;
+    bool has_map = false;
+    uint32_t map_index = 0;
+    memory_map memory;
     std::vector<closing_step> closing;
     std::vector<uint32_t> each_rx;
 };

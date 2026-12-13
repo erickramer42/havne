@@ -215,8 +215,8 @@ CASE_ROW(flash_erases, hardware_the_plan_doesnt_list_is_never_erased, b)
 {
     arm(b);
     Flash f = sim_flash();
-    f.ident = R"("ident": [{"did": "D220", "role": "hardware", )"
-              R"("values": ["4841564E4553494D2D48572D30303032"]}])";
+    bound(f, "D220", "4841564E4553494D2D48572D30303032");
+    f.ident = R"("ident": [{"did": "D220", "role": "hardware"}])";
     ASSERT_NO_FATAL_FAILURE(b.start(flash_made(f)));
     ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
     const ecuio_operation_state_t v = b.until_ended(20000);

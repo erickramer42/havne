@@ -61,12 +61,18 @@ Bytes restored()
     return b;
 }
 
+void bound_by_hardware(flash_test::Flash& f)
+{
+    f.map.did = "D220";
+    f.map.values = R"(["4841564E4553494D2D48572D30303031"])";
+}
+
 std::string flash_plugin()
 {
     flash_test::Flash f = session_flash::restoring_flash();
+    bound_by_hardware(f);
     f.op_extra = R"(, "leave": "reset", )"
-                 R"("ident": [{"did": "D220", "role": "hardware", )"
-                 R"("values": ["4841564E4553494D2D48572D30303031"]}])";
+                 R"("ident": [{"did": "D220", "role": "hardware"}])";
     return session_flash::flash_made(f).json();
 }
 
@@ -97,9 +103,9 @@ std::string chain_plugin()
     const std::string ident =
         R"("ident": [{"did": "D220", "role": "hardware"}])";
     flash_test::Flash f = session_flash::restoring_flash(false);
+    bound_by_hardware(f);
     f.op_extra = R"(, "leave": "reset", )"
-                 R"("ident": [{"did": "D220", "role": "hardware", )"
-                 R"("values": ["4841564E4553494D2D48572D30303031"]}])"
+                 R"("ident": [{"did": "D220", "role": "hardware"}])"
                  R"(, "closing": [{"request": "14 FF FF FF"}])";
     conversation_test::Made m = session_operation::made();
     m.operations =
@@ -111,6 +117,7 @@ std::string chain_plugin()
         R"("bytes": 8192, "address_bytes": 4, "size_bytes": 4, )"
         R"("dfi": "00"}]}, )" +
         f.json().substr(1);
+    m.memory = f.map.json();
     return m.json();
 }
 
