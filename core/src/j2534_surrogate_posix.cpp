@@ -41,6 +41,7 @@ namespace {
 constexpr const char* kExeName = "ecuio-j2534-surrogate";
 constexpr const char* kExeEnv = "ECUIO_SURROGATE_EXE";
 constexpr int kChildFd = 3;
+constexpr int kStatusFd = 4;
 constexpr int kAboveStd = 64;
 constexpr int kNameTries = 8;
 constexpr uint32_t kExecReportMs = 8000;
@@ -209,7 +210,8 @@ void close_from(int first, int last)
 }
 
 [[noreturn]] void exec_child(const char* exe, const char* dll, int sock,
-                             int log, int null_in, int report, pid_t parent)
+                             int status, int log, int null_in, int report,
+                             pid_t parent)
 {
     (void)prctl(PR_SET_PDEATHSIG, SIGKILL);
     if (getppid() != parent) {
@@ -218,25 +220,27 @@ void close_from(int first, int last)
     }
     const int out = fcntl(report, F_DUPFD_CLOEXEC, kAboveStd);
     const int s = fcntl(sock, F_DUPFD, kAboveStd);
+    const int st = fcntl(status, F_DUPFD, kAboveStd);
     const int l = log >= 0 ? fcntl(log, F_DUPFD, kAboveStd) : -1;
     const int n = null_in >= 0 ? fcntl(null_in, F_DUPFD, kAboveStd) : -1;
     if (out < 0) {
         child_failed(report);
     }
-    if (s < 0 || (log >= 0 && l < 0) || (null_in >= 0 && n < 0) ||
+    if (s < 0 || st < 0 || (log >= 0 && l < 0) || (null_in >= 0 && n < 0) ||
         (n >= 0 && dup2(n, 0) < 0) ||
         (l >= 0 && (dup2(l, 1) < 0 || dup2(l, 2) < 0)) ||
-        dup2(s, kChildFd) < 0) {
+        dup2(s, kChildFd) < 0 || dup2(st, kStatusFd) < 0) {
         child_failed(out);
     }
-    close_from(kChildFd + 1, out - 1);
+    close_from(kStatusFd + 1, out - 1);
     close_from(out + 1, 0x7FFFFFFF);
     sigset_t none;
     sigemptyset(&none);
     (void)sigprocmask(SIG_SETMASK, &none, nullptr);
     char fd_arg[] = {static_cast<char>('0' + kChildFd), '\0'};
+    char status_arg[] = {static_cast<char>('0' + kStatusFd), '\0'};
     char* const argv[] = {const_cast<char*>(exe), const_cast<char*>(dll),
-                          fd_arg, nullptr};
+                          fd_arg, status_arg, nullptr};
     execv(exe, argv);
     child_failed(out);
 }
@@ -245,6 +249,8 @@ struct start {
     std::string exe;
     std::string dll;
     int child_sock = -1;
+    int child_status = -1;
+    int status = -1;
     int null_in = -1;
     std::mutex m;
     std::condition_variable cv;
@@ -295,15 +301,17 @@ bool pidfd_signaled(int pidfd)
 #endif
 }
 
-// trap: kill(pid) only while waitid still sees the child unreaped; a reaped PID can be another process's
-void kill_child(int pidfd, pid_t pid)
+// trap: kill(pid) only under h->m while waitid sees the child unreaped (the keeper reaps under h->m); a reaped PID can be another process's
+void kill_child(ecuio_j2534_sur_handle_t* h)
 {
-    if (pidfd < 0 || pidfd_signaled(pidfd) || errno == ESRCH || pid <= 0) {
+    const int pidfd = h->pidfd;
+    if (h->exited || pidfd < 0 || pidfd_signaled(pidfd) || errno == ESRCH ||
+        h->pid <= 0) {
         return;
     }
     siginfo_t info{};
     if (wait_pidfd(pidfd, &info, WEXITED | WNOHANG | WNOWAIT) == 0) {
-        (void)kill(pid, SIGKILL);
+        (void)kill(h->pid, SIGKILL);
     }
 }
 
@@ -315,12 +323,33 @@ bool pidfd_waitable(int pidfd)
             errno == ECHILD);
 }
 
-uint32_t wait_for_exit(int pidfd)
+uint32_t reported_code(int status)
+{
+    unsigned char code = 0;
+    if (status < 0 || ecuio_sur_client::poll_for(status, POLLIN, 0) <= 0) {
+        return ecuio_sur_client::kExitUnknown;
+    }
+    ssize_t got;
+    do {
+        got = read(status, &code, sizeof(code));
+    } while (got < 0 && errno == EINTR);
+    return got == 1 ? code : ecuio_sur_client::kExitUnknown;
+}
+
+void wait_for_exit(ecuio_j2534_sur_handle_t* h, int pidfd, int status)
 {
     siginfo_t info{};
-    return wait_pidfd(pidfd, &info, WEXITED) == 0
-               ? code_of(info)
-               : ecuio_sur_client::kExitUnknown;
+    (void)wait_pidfd(pidfd, &info, WEXITED | WNOWAIT);
+    const uint32_t reported = reported_code(status);
+    {
+        std::lock_guard<std::mutex> g(h->m);
+        info = siginfo_t{};
+        const bool reaped = wait_pidfd(pidfd, &info, WEXITED | WNOHANG) == 0 &&
+                            info.si_pid != 0;
+        h->exit_code = reaped ? code_of(info) : reported;
+        h->exited = true;
+    }
+    h->cv.notify_all();
 }
 
 int read_exec_report(int fd)
@@ -347,8 +376,8 @@ pid_t start_child(ecuio_j2534_sur_handle_t* h, start* s, int* pidfd,
     const pid_t parent = getpid();
     const pid_t pid = clone_child(pidfd);
     if (pid == 0) {
-        exec_child(s->exe.c_str(), s->dll.c_str(), s->child_sock, h->log,
-                   s->null_in, report[1], parent);
+        exec_child(s->exe.c_str(), s->dll.c_str(), s->child_sock,
+                   s->child_status, h->log, s->null_in, report[1], parent);
     }
     *exec_err = pid < 0 ? errno : 0;
     (void)close(report[1]);
@@ -374,6 +403,7 @@ pid_t start_child(ecuio_j2534_sur_handle_t* h, start* s, int* pidfd,
 
 void keep_child(ecuio_j2534_sur_handle_t* h, start* s)
 {
+    const int status = s->status;
     int pidfd = -1;
     int exec_err = 0;
     const pid_t pid = start_child(h, s, &pidfd, &exec_err);
@@ -388,16 +418,12 @@ void keep_child(ecuio_j2534_sur_handle_t* h, start* s)
         s->done = true;
         s->cv.notify_all();
     }
-    if (pid <= 0) {
-        return;
+    if (pid > 0) {
+        wait_for_exit(h, pidfd, status);
     }
-    const uint32_t code = wait_for_exit(pidfd);
-    {
-        std::lock_guard<std::mutex> g(h->m);
-        h->exit_code = code;
-        h->exited = true;
+    if (status >= 0) {
+        (void)close(status);
     }
-    h->cv.notify_all();
 }
 }
 
@@ -437,10 +463,21 @@ ecuio_status_t spawn(ecuio_j2534_sur_handle_t* h, const char* dll_path,
     }
     h->sock = pair[0];
     s.child_sock = pair[1];
+    int status[2] = {-1, -1};
+    if (pipe2(status, O_CLOEXEC) != 0) {
+        const int err = errno;
+        (void)close(s.child_sock);
+        ecuio_j2534_sur_close(h);
+        return spawn_failed("the status pipe", static_cast<unsigned long>(err));
+    }
+    s.status = status[0];
+    s.child_status = status[1];
     s.null_in = open("/dev/null", O_RDONLY | O_CLOEXEC);
     try {
         h->keeper = std::thread(keep_child, h, &s);
     } catch (const std::system_error&) {
+        (void)close(s.status);
+        (void)close(s.child_status);
         (void)close(s.child_sock);
         if (s.null_in >= 0) {
             (void)close(s.null_in);
@@ -453,6 +490,7 @@ ecuio_status_t spawn(ecuio_j2534_sur_handle_t* h, const char* dll_path,
         s.cv.wait(g, [&s] { return s.done; });
     }
     (void)close(s.child_sock);
+    (void)close(s.child_status);
     if (s.null_in >= 0) {
         (void)close(s.null_in);
     }
@@ -603,7 +641,7 @@ bool child_exited(ecuio_j2534_sur_handle_t* h, uint32_t wait_ms,
 void child_kill(ecuio_j2534_sur_handle_t* h)
 {
     std::lock_guard<std::mutex> g(h->m);
-    kill_child(h->pidfd, h->pid);
+    kill_child(h);
 }
 
 void release(ecuio_j2534_sur_handle_t* h)

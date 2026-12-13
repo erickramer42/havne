@@ -12,6 +12,7 @@
 
 namespace {
 constexpr int kPipeFd = 3;
+constexpr int kStatusFd = 4;
 void* g_library = nullptr;
 }
 
@@ -91,19 +92,29 @@ void host_unload()
     (void)close(kPipeFd);
 }
 
-int main(int argc, char* argv[])
+namespace {
+int load_and_serve(const char* library)
 {
-    if (argc < 3 || strcmp(argv[2], "3") != 0) {
-        return 1;
-    }
     stage("pipe connected");
     surrogate_read_knobs();
-    g_library = dlopen(argv[1], RTLD_NOW | RTLD_LOCAL);
+    g_library = dlopen(library, RTLD_NOW | RTLD_LOCAL);
     if (g_library == nullptr) {
         const char* why = dlerror();
-        stage("dlopen failed for '%s' (%s)", argv[1],
+        stage("dlopen failed for '%s' (%s)", library,
               why != nullptr ? why : "no reason given");
         return 4;
     }
     return surrogate_serve();
+}
+}
+
+int main(int argc, char* argv[])
+{
+    if (argc < 4 || strcmp(argv[2], "3") != 0 || strcmp(argv[3], "4") != 0) {
+        return 1;
+    }
+    const int code = load_and_serve(argv[1]);
+    const unsigned char reported = static_cast<unsigned char>(code);
+    (void)!write(kStatusFd, &reported, sizeof(reported));
+    return code;
 }

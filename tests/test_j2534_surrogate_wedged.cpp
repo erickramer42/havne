@@ -2,6 +2,8 @@
 
 #include "session_log_dir.h"
 
+#include "../core/src/j2534_surrogate_client.h"
+
 #if ECUIO_HAVE_J2534
 
 TEST(J2534SurrogateTest, TheTransactionDeadlineIsThreeSeconds)
@@ -392,6 +394,52 @@ TEST(J2534SurrogateTest, AHostIgnoringSigchldClosesItsChildCleanly)
     EXPECT_EQ(closed, ECUIO_OK);
     ASSERT_NE(pid, 0u);
     EXPECT_TRUE(gone) << "the child outlived its close";
+}
+
+TEST(J2534SurrogateTest, AHostIgnoringSigchldStillHearsALibraryThatWontLoad)
+{
+    struct sigaction ignore{};
+    struct sigaction old{};
+    ignore.sa_handler = SIG_IGN;
+    ASSERT_EQ(sigaction(SIGCHLD, &ignore, &old), 0);
+    ecuio_j2534_sur_handle_t* h = nullptr;
+    const ecuio_status_t opened = ecuio_j2534_sur_open(
+        "/ecuio-definitely-missing/libj2534.so", fake_dll_arch(), &h);
+    const std::string detail = ecuio_last_error_detail();
+    sigaction(SIGCHLD, &old, nullptr);
+    EXPECT_EQ(opened, ECUIO_ERR_LOAD_FAILED) << detail;
+    EXPECT_EQ(h, nullptr);
+}
+
+TEST(J2534SurrogateTest, TheKeeperReapsTheChildOnlyUnderTheHandlesLock)
+{
+    ecuio_j2534_sur_handle_t* h = nullptr;
+    ASSERT_EQ(ecuio_j2534_sur_open(fake_dll_path(), fake_dll_arch(), &h),
+              ECUIO_OK);
+    const std::string stat = "/proc/" + std::to_string(h->pid) + "/stat";
+    const auto state = [&stat] {
+        std::ifstream in(stat);
+        std::string line;
+        std::getline(in, line);
+        const size_t paren = line.rfind(')');
+        return paren == std::string::npos || paren + 2 >= line.size()
+                   ? '-'
+                   : line[paren + 2];
+    };
+    bool zombie = false;
+    bool reaped = false;
+    {
+        std::lock_guard<std::mutex> g(h->m);
+        EXPECT_EQ(kill(h->pid, SIGKILL), 0);
+        zombie = wait_until([&state] { return state() == 'Z'; }, 2000);
+        reaped = wait_until([&state] { return state() != 'Z'; }, 300);
+    }
+    uint32_t code = 0;
+    EXPECT_TRUE(ecuio_sur_client::child_exited(h, 2000, &code));
+    EXPECT_EQ(ecuio_j2534_sur_close(h), ECUIO_ERR_SURROGATE_FAILED);
+    EXPECT_TRUE(zombie);
+    EXPECT_FALSE(reaped) << "the keeper reaped the child outside the lock";
+    EXPECT_EQ(code, 137u);
 }
 
 #endif
