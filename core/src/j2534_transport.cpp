@@ -165,6 +165,13 @@ ecuio_status_t parse_query(const ecuio_uri_query* query, j2534_uri_params* p)
  * device; path-like = direct load, absolute only; else vendor-name
  * match. A relative or too-long path is ECUIO_ERR_BAD_URI; every miss
  * ECUIO_ERR_NO_TRANSPORT. */
+ecuio_status_t refuse_unnamed_library()
+{
+    ecuio_detail_set("name the J2534 library by its absolute path, like "
+                     "j2534://" ECUIO_J2534_PATH_EXAMPLE);
+    return ECUIO_ERR_BAD_URI;
+}
+
 ecuio_status_t resolve_uri(const char* uri, ecuio_j2534_device_t* dev)
 {
     const char* rest = uri + 8;   /* core.cpp verified the prefix */
@@ -184,9 +191,7 @@ ecuio_status_t resolve_uri(const char* uri, ecuio_j2534_device_t* dev)
 
 #ifndef _WIN32
     if (!ecuio_j2534_path_is_absolute(selector)) {
-        ecuio_detail_set("name the J2534 library by its absolute path, like "
-                         "j2534://" ECUIO_J2534_PATH_EXAMPLE);
-        return ECUIO_ERR_BAD_URI;
+        return refuse_unnamed_library();
     }
 #endif
 
