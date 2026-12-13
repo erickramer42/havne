@@ -230,6 +230,10 @@ x86 child's fake).
   (default 0, or 4 under `ECUIO_FAKE_VX`).
 - `ECUIO_FAKE_PENDING=1`: each request is answered first with "response
   pending" (`7F <service> 78`).
+- `ECUIO_FAKE_KEY_OFF_MS`: the ignition goes off this many ms after the
+  first `10 01` of a connect: every later `10 01` is accepted and
+  answered by nothing, as `mock://sim?boot=keyoff:<ms>` does. `0` or
+  unset keeps the key on.
 - `ECUIO_FAKE_UNSUPPORTED_NRC`: the code of the negative reply to an
   unsupported PID or DID, in hex or decimal, instead of `0x12` and
   `0x31`; `0` answers nothing.
