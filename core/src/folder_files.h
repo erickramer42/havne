@@ -62,16 +62,6 @@ inline std::string errno_words(int err)
 }
 
 #ifdef _WIN32
-inline std::wstring wide(const std::string& utf8)
-{
-    std::wstring w(utf8.size() + 1, L'\0');
-    if (!ecuio_utf8_to_wide(utf8.c_str(), &w[0], w.size())) {
-        return std::wstring();
-    }
-    w.resize(wcslen(w.c_str()));
-    return w;
-}
-
 inline std::string os_words(DWORD code)
 {
     switch (code) {
@@ -103,7 +93,7 @@ inline std::string os_words(int err)
 inline std::string absolute(const std::string& path)
 {
 #ifdef _WIN32
-    const std::wstring w = wide(path);
+    const std::wstring w = ecuio_utf8_wide(path);
     wchar_t buf[4096];
     const DWORD n = GetFullPathNameW(w.c_str(), 4096, buf, nullptr);
     if (n == 0 || n >= 4096) {
@@ -162,7 +152,7 @@ inline std::string absolute(const std::string& path)
 inline FILE* open_file(const std::string& utf8, bool write, std::string* why)
 {
 #ifdef _WIN32
-    const std::wstring w = wide(utf8);
+    const std::wstring w = ecuio_utf8_wide(utf8);
     if (w.empty()) {
         *why = "the name isn't valid UTF-8";
         return nullptr;
@@ -215,7 +205,7 @@ inline FILE* open_existing(const std::string& utf8, bool* none,
 {
     *none = false;
 #ifdef _WIN32
-    const std::wstring w = wide(utf8);
+    const std::wstring w = ecuio_utf8_wide(utf8);
     if (w.empty()) {
         *why = "the name isn't valid UTF-8";
         return nullptr;
@@ -247,7 +237,7 @@ inline FILE* open_existing(const std::string& utf8, bool* none,
 inline bool exists(const std::string& utf8)
 {
 #ifdef _WIN32
-    const std::wstring w = wide(utf8);
+    const std::wstring w = ecuio_utf8_wide(utf8);
     return !w.empty() &&
            GetFileAttributesW(w.c_str()) != INVALID_FILE_ATTRIBUTES;
 #else
@@ -265,7 +255,7 @@ inline bool stamp_of(const std::string& utf8, uint64_t* bytes,
     int64_t at = 0;
 #ifdef _WIN32
     WIN32_FILE_ATTRIBUTE_DATA a{};
-    const std::wstring w = wide(utf8);
+    const std::wstring w = ecuio_utf8_wide(utf8);
     if (w.empty() ||
         !GetFileAttributesExW(w.c_str(), GetFileExInfoStandard, &a) ||
         (a.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0) {
@@ -301,7 +291,7 @@ inline bool stamp_of(const std::string& utf8, uint64_t* bytes,
 inline bool make_folder(const std::string& utf8, std::string* why)
 {
 #ifdef _WIN32
-    const std::wstring w = wide(utf8);
+    const std::wstring w = ecuio_utf8_wide(utf8);
     if (w.empty()) {
         *why = "the name isn't valid UTF-8";
         return false;
@@ -443,8 +433,8 @@ inline bool rename_to(const std::string& from, const std::string& to,
                       bool replace, std::string* why)
 {
 #ifdef _WIN32
-    const std::wstring a = wide(from);
-    const std::wstring b = wide(to);
+    const std::wstring a = ecuio_utf8_wide(from);
+    const std::wstring b = ecuio_utf8_wide(to);
     if (a.empty() || b.empty()) {
         *why = "the name isn't valid UTF-8";
         return false;
@@ -512,8 +502,8 @@ inline bool replace_with(const std::string& from, const std::string& to,
     bool* moved = renamed != nullptr ? renamed : &ignored;
     *moved = false;
 #ifdef _WIN32
-    const std::wstring a = wide(from);
-    const std::wstring b = wide(to);
+    const std::wstring a = ecuio_utf8_wide(from);
+    const std::wstring b = ecuio_utf8_wide(to);
     if (a.empty() || b.empty()) {
         *why = "the name isn't valid UTF-8";
         return false;
@@ -566,7 +556,7 @@ inline bool replace_with(const std::string& from, const std::string& to,
 inline void remove_file(const std::string& utf8)
 {
 #ifdef _WIN32
-    const std::wstring w = wide(utf8);
+    const std::wstring w = ecuio_utf8_wide(utf8);
     if (!w.empty()) {
         DeleteFileW(w.c_str());
     }
@@ -578,7 +568,7 @@ inline void remove_file(const std::string& utf8)
 inline void remove_folder(const std::string& utf8)
 {
 #ifdef _WIN32
-    const std::wstring w = wide(utf8);
+    const std::wstring w = ecuio_utf8_wide(utf8);
     if (!w.empty()) {
         RemoveDirectoryW(w.c_str());
     }
@@ -642,7 +632,7 @@ inline lock_got lock_once(const std::string& utf8, file_lock* lock,
 {
 #ifdef _WIN32
     if (lock->handle == INVALID_HANDLE_VALUE) {
-        const std::wstring w = wide(utf8);
+        const std::wstring w = ecuio_utf8_wide(utf8);
         if (w.empty()) {
             *why = "the name isn't valid UTF-8";
             return lock_got::failed;
@@ -763,7 +753,7 @@ inline bool list_folder(const std::string& utf8,
 {
     names->clear();
 #ifdef _WIN32
-    const std::wstring w = wide(utf8 + "\\*");
+    const std::wstring w = ecuio_utf8_wide(utf8 + "\\*");
     if (w.empty()) {
         return false;
     }
