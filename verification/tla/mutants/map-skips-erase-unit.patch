@@ -1,0 +1,12 @@
+expect: NoProtectedWrite FlashSequenceWideUnit
+--- a/FlashSequence.tla
++++ b/FlashSequence.tla
+@@ -29,7 +29,7 @@
+ RamRanges == {3}
+ HelperRam == {3}
+ UnitOf(a) == IF Layout = "wide" /\ a \in {2, 4} THEN {2, 4} ELSE {a}
+-Allowed(a) == UnitOf(a) \subseteq FlashRanges
++Allowed(a) == a \in FlashRanges
+ Units == <<4, 5>>
+ SectorUnits == {4, 5}
+ Width == 3

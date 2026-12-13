@@ -47,6 +47,12 @@ tlc() {
         "$module" > "$out" 2>&1) || true
 }
 
+module_of() {
+    for tla in "$spec"/*.tla; do
+        case $1 in "$(basename "$tla" .tla)"*) basename "$tla" .tla; return ;; esac
+    done
+}
+
 copy_spec() {
     mkdir -p "$1"
     for tla in "$spec"/*.tla; do
@@ -60,7 +66,7 @@ for path in "$spec"/*.cfg; do
     cfg=$(basename "$path" .cfg)
     tr -d '\r' < "$path" > "$work/spec/$cfg.cfg"
     start=$SECONDS
-    tlc "$work/spec" "$cfg.cfg" "$work/$cfg.out" "${cfg%Live}"
+    tlc "$work/spec" "$cfg.cfg" "$work/$cfg.out" "$(module_of "$cfg")"
     if grep -q "^Model checking completed. No error has been found." \
         "$work/$cfg.out"; then
         states=$(grep -o '[0-9]* distinct states found, 0 states left' \
@@ -95,7 +101,7 @@ if [ "$mutants" = 1 ]; then
         caught="Invariant $property is violated"
         [ "$temporal" = 0 ] || caught="Temporal properties were violated"
         start=$SECONDS
-        tlc "$dir" mutant.cfg "$dir/out" "${cfg%Live}"
+        tlc "$dir" mutant.cfg "$dir/out" "$(module_of "$cfg")"
         if grep -q "$caught" "$dir/out"; then
             echo "ok    mutant $name breaks $property ($((SECONDS - start)) s)"
         else
