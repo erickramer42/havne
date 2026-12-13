@@ -10,6 +10,10 @@ FUNCTIONAL = 0x7DF
 KEY_OFF_POLLS = 3
 
 
+def polled_replies(msgs, rx):
+    return [m[0] for m in msgs if m[1] == rx and (m[2][:2] == b"\x50\x01" or m[2][:2] == b"\x7f\x10")]
+
+
 def frames_of(lines):
     out = []
     for line in lines:
@@ -82,7 +86,7 @@ def judge(lines, rx):
     if answer is None:
         return results
     polls = [m[0] for m in msgs if m[1] == tx and m[2] == b"\x10\x01" and m[0] > answer[0]]
-    replies = [m[0] for m in msgs if m[1] == rx]
+    replies = polled_replies(msgs, rx)
 
     def answered(at, until):
         return any(at < r <= min(at + ANSWER_S, until) for r in replies)
@@ -122,7 +126,7 @@ def judge_off(lines, rx):
     tx = rx - 8
     msgs = messages_of(frames_of(lines))
     results = []
-    replies = [m[0] for m in msgs if m[1] == rx]
+    replies = polled_replies(msgs, rx)
     heard, silent, off = False, 0, None
     polls = [m[0] for m in msgs if m[1] == tx and m[2] == b"\x10\x01"]
     for p, until in zip(polls, polls[1:] + [float("inf")]):
@@ -224,8 +228,16 @@ def off_selftest():
     reset_midway = off_capture(answered=2, silent=2) + [
         sf(11.5, 0x7E0, b"\x10\x01"), sf(11.504, 0x7E8, b"\x50\x01\x00\x32\x01\xf4"),
         sf(12.0, 0x7E0, b"\x14\xff\xff\xff")]
+    late_clear_reply = off_capture(answered=1, silent=3) + [
+        sf(11.55, 0x7E0, b"\x04"), sf(11.604, 0x7E8, b"\x44"),
+        sf(12.0, 0x7E0, b"\x14\xff\xff\xff"), sf(12.004, 0x7E8, b"\x54")]
+    negative_answer = off_capture(answered=1, silent=2) + [
+        sf(11.5, 0x7E0, b"\x10\x01"), sf(11.504, 0x7E8, b"\x7f\x10\x22"),
+        sf(12.0, 0x7E0, b"\x14\xff\xff\xff")]
     cases = [
         ("a key-off then the clear", off_capture(clear_at=-1), []),
+        ("a clear's 44 inside the last poll's window", late_clear_reply, []),
+        ("a 7F 10 22 answering a poll", negative_answer, ["clear", "key off"]),
         ("a key-off with no clear", off_capture(), ["clear"]),
         ("a clear before the key-off", off_capture(clear_at=11.0), ["clear"]),
         ("a clear after two unanswered polls only", off_capture(silent=2, clear_at=-1), ["clear", "key off"]),
