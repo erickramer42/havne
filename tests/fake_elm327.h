@@ -6,6 +6,7 @@
 #include "ecuio/internal.h"
 #include "fake_ecus.h"
 #include "fake_elm327_knobs.h"
+#include "fake_elm327_legacy.h"
 
 #include <chrono>
 #include <condition_variable>
@@ -246,6 +247,51 @@ private:
     late_reply late_[kLateDepth];
     bool owe_late_ = false;
 
+    bool searched_ = false;
+    bool bus_init_ = false;
+
+    void legacy_text_line(const legacy_line& l, int64_t at)
+    {
+        char line[64];
+        size_t n = 0;
+        const size_t from = headers_ ? 0 : 3;
+        const size_t to = headers_ ? l.n : l.n - 1;
+        for (size_t i = from; i < to; ++i) {
+            n += static_cast<size_t>(
+                snprintf(line + n, sizeof(line) - n,
+                         spaces_ && i + 1 < to ? "%02X " : "%02X", l.b[i]));
+        }
+        line[n] = '\0';
+        text_line(line, at);
+    }
+
+    void legacy_request(const uint8_t* req, size_t len, int64_t at)
+    {
+        if (protocol_ != k.bus) {
+            reply(legacy_kline(protocol_) ? "BUS INIT: ...ERROR"
+                  : legacy_bus(protocol_) ? "NO DATA"
+                                          : "UNABLE TO CONNECT",
+                  at);
+            return;
+        }
+        if (legacy_kline(protocol_) && !bus_init_) {
+            text_line("BUS INIT: ...OK", at);
+            bus_init_ = true;
+        }
+        size_t n = 0;
+        if (k.no_data ||
+            !fake_ecu::answer_for(0x7E8, req, len, k.unsupported_nrc, answer_,
+                                  &n) ||
+            !legacy_reply(
+                protocol_, kLegacyEngine, answer_, n,
+                [&](const legacy_line& l) { legacy_text_line(l, at); })) {
+            reply("NO DATA", at);
+            return;
+        }
+        end_line(at);
+        prompt(at);
+    }
+
     bool echo_ = true;
     bool linefeeds_ = false;
     bool spaces_ = true;
@@ -291,6 +337,7 @@ private:
         cp_ = 0x18;
         cra_set_ = cfm_set_ = false;
         st_ms_ = 200;
+        searched_ = bus_init_ = false;
     }
 
     bool ext29() const { return protocol_ == '7' || protocol_ == '9'; }
@@ -498,8 +545,8 @@ private:
             text_line("00:FF F  01:FF F  02:FF F  03:32 F", now);
             reply(line, now);
         } else if (is("DPN")) {
-            char p[2] = {protocol_, '\0'};
-            reply(p, now);
+            char p[3] = {'A', protocol_, '\0'};
+            reply(searched_ ? p : p + 1, now);
         } else if (is("D")) {
             settings_defaults();
             reply("OK", now);
@@ -812,6 +859,15 @@ private:
         }
         if (now < busy_until_) {
             reply("NO DATA", at);
+            return;
+        }
+        if (protocol_ == '0') {
+            text_line("SEARCHING...", at);
+            protocol_ = k.bus != 0 ? k.bus : '6';
+            searched_ = true;
+        }
+        if (k.bus != 0 || legacy_bus(protocol_)) {
+            legacy_request(req, len, at);
             return;
         }
         if (k.can_error) {
