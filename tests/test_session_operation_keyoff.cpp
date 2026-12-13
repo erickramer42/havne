@@ -1,4 +1,5 @@
 #include "plugin_kernel_support.h"
+#include "request_operation_keyoff.h"
 #include "session_operation_support.h"
 
 #include <gtest/gtest.h>
@@ -187,19 +188,8 @@ TEST(SessionOperationTest, KeyOffNeedsThreeUnansweredPollsInARow)
     }
 }
 
-TEST(SessionOperationTest, AClosingRoutinesRestartIsNotTakenForTheKeyOff)
+conversation_test::Made routine_made()
 {
-    Bench b;
-    int64_t restarted = -1;
-    b.script = [&b, &restarted](const Bytes& q, size_t, Answer* a) {
-        if (q == kRoutine) {
-            a->frames = {Bytes{0x71, 0x01, 0x02, 0x00}};
-            restarted = b.now;
-            return true;
-        }
-        return q == kWake && restarted >= 0 && b.now >= restarted + 300 * kMs &&
-               b.now < restarted + 3300 * kMs;
-    };
     session_operation::PlanShape p;
     p.upload = false;
     p.ident = false;
@@ -207,26 +197,80 @@ TEST(SessionOperationTest, AClosingRoutinesRestartIsNotTakenForTheKeyOff)
               R"("31 01 02 00"}, {"request": "14 FF FF FF"}], )";
     session_operation::GuestShape g;
     g.begin = 0;
-    ASSERT_NO_FATAL_FAILURE(b.start(session_operation::made(g, p)));
+    return session_operation::made(g, p);
+}
+
+TEST(SessionOperationTest, AClosingRoutinesRestartIsNotTakenForTheKeyOff)
+{
+    Bench b;
+    int64_t restarted = -1;
+    uint32_t before = 0, after = 0;
+    b.script = [&](const Bytes& q, size_t, Answer* a) {
+        if (q == kRoutine) {
+            a->frames = {Bytes{0x71, 0x01, 0x02, 0x00}};
+            restarted = b.now;
+            return true;
+        }
+        if (q != kWake || restarted < 0) {
+            return false;
+        }
+        const int64_t t = b.now - restarted;
+        if (t >= 300 * kMs && t < 3300 * kMs) {
+            return true;
+        }
+        ++(t < 300 * kMs ? before : after);
+        return false;
+    };
+    ASSERT_NO_FATAL_FAILURE(b.start(routine_made()));
     ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
-    for (int i = 0;
-         i < 40000 && (restarted < 0 || b.now < restarted + 3300 * kMs); ++i) {
-        b.passes(1);
-    }
-    const size_t back = b.sent.size();
-    for (int i = 0;
-         i < 40000 &&
-         std::count(b.sent.begin() + static_cast<std::ptrdiff_t>(back),
-                    b.sent.end(), kWake) < 3;
+    for (int i = 0; i < 40000 && after < 3u &&
+                    last_of(b.sent, kClearAll) == b.sent.size() &&
+                    b.state().end == ECUIO_OPERATION_END_NONE;
          ++i) {
         b.passes(1);
     }
-    EXPECT_EQ(b.state().phase, ECUIO_OPERATION_PHASE_IGNITION_OFF)
-        << "the routine's restart is waited out, not judged the key off";
+    EXPECT_GE(before, 1u) << "a poll answered before the restart's silence";
     EXPECT_EQ(last_of(b.sent, kClearAll), b.sent.size())
         << "no clear with the key on";
+    EXPECT_GE(after, 3u) << "the module back after its restart";
+    EXPECT_EQ(b.state().phase, ECUIO_OPERATION_PHASE_IGNITION_OFF)
+        << "the routine's restart is waited out, not judged the key off";
     ASSERT_EQ(ecuio_session_operation_cancel(b.s), ECUIO_OK);
     b.until_ended(20000);
+}
+
+TEST(SessionOperationTest, AnUnfinishedReadSendsNoClosingRoutine)
+{
+    Bench b;
+    ASSERT_NO_FATAL_FAILURE(b.start(routine_made()));
+    ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
+    b.until_phase(ECUIO_OPERATION_PHASE_READING, 20000);
+    ASSERT_EQ(b.state().phase, ECUIO_OPERATION_PHASE_READING);
+    ASSERT_EQ(ecuio_session_operation_cancel(b.s), ECUIO_OK);
+    b.until_ended(20000);
+    EXPECT_EQ(last_of(b.sent, kRoutine), b.sent.size())
+        << "a read that didn't finish asks nothing";
+    EXPECT_EQ(last_of(b.sent, kClearAll), b.sent.size());
+    EXPECT_TRUE(has_line(closing_lines(b.s),
+                         "run closing  7E8  10 01  the read didn't finish: no "
+                         "ignition-off close"));
+}
+
+TEST(SessionOperationTest, AKeyOffPollThatNeverWentIsNeitherAnswerNorSilence)
+{
+    for (const ecuio_talk_end end :
+         {ecuio_talk_end::lapsed, ecuio_talk_end::unsent}) {
+        ecuio_operation::session_run o;
+        o.keyoff = ecuio_operation::keyoff_step::asking;
+        o.keyoff_heard = true;
+        o.keyoff_silent = 2;
+        ecuio_talk_result r{};
+        r.end = end;
+        ecuio_operation::keyoff_told(
+            nullptr, o, ecuio_operation::closing_ask::keyoff, r, 0);
+        EXPECT_EQ(o.keyoff_silent, 2u) << "the count is kept";
+        EXPECT_EQ(o.keyoff, ecuio_operation::keyoff_step::asking);
+    }
 }
 
 TEST(SessionOperationTest, ACancelAtTheIgnitionOffQuestionKeepsTheCopy)

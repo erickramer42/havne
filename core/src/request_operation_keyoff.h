@@ -58,7 +58,8 @@ inline void keyoff_told(ecuio_session_t* s, session_run& o, closing_ask a,
 {
     if (a == closing_ask::keyoff) {
         if (r.end != ecuio_talk_end::unanswered) {
-            if (r.end != ecuio_talk_end::unsent) {
+            if (r.end == ecuio_talk_end::answered ||
+                r.end == ecuio_talk_end::refused) {
                 o.keyoff_silent = 0;
                 o.keyoff_heard = true;
             }
@@ -230,10 +231,6 @@ inline bool keyoff_due(ecuio_session_t* s, session_run& o,
     if (o.out) {
         return true;
     }
-    if (o.keyoff == keyoff_step::none && !o.closing_silent &&
-        keyoff_routines(s, o, e, now_us)) {
-        return true;
-    }
     if (o.keyoff == keyoff_step::none &&
         (o.r.result != run_end::complete || o.closing_silent)) {
         closing_wake_line(s, o,
@@ -243,6 +240,9 @@ inline bool keyoff_due(ecuio_session_t* s, session_run& o,
                                 "close");
         o.closing_at = static_cast<uint8_t>(o.p->closing.size());
         o.keyoff = keyoff_step::done;
+    }
+    if (o.keyoff == keyoff_step::none && keyoff_routines(s, o, e, now_us)) {
+        return true;
     }
     if (o.keyoff == keyoff_step::none) {
         o.keyoff = keyoff_step::asking;
