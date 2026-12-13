@@ -823,7 +823,6 @@ inline void finish(ecuio_session_t* s, session_run& o, ecuio_request_engine* e,
         return;
     }
     ecuio_engine_session_returned(e, o.channel);
-    e->chans[o.channel].run_entry = false;
     e->operation_hold = false;
     e->closing_quiet = false;
     if (o.r.result != run_end::complete) {

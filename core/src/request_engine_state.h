@@ -731,9 +731,8 @@ inline uint8_t ecuio_engine_session_idle(const ecuio_engine_channel& ch)
     if (ch.retry_us != 0) {
         return uint8_t{ECUIO_SESSION_IDLE_RETRY};
     }
-    return ecuio_engine_obd_holds(ch) || ecuio_engine_obd_ahead(ch)
-               ? uint8_t{ECUIO_SESSION_IDLE_OBD_ITEM}
-               : uint8_t{ECUIO_SESSION_IDLE_NONE};
+    return ecuio_engine_obd_holds(ch) ? uint8_t{ECUIO_SESSION_IDLE_OBD_ITEM}
+                                      : uint8_t{ECUIO_SESSION_IDLE_NONE};
 }
 
 inline bool ecuio_engine_codes_asks(const ecuio_engine_channel& ch)
