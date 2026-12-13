@@ -504,7 +504,7 @@ QString BluetoothDevices::prepare(const QString& uri)
     const QString address = name.mid(name.indexOf(QLatin1Char(':')) + 1);
     auto* link = new BtLink(
         ble ? BtLink::Kind::LowEnergy : BtLink::Kind::Classic, address, this);
-    const QString refused = link->registerAs(name);
+    QString refused = link->registerAs(name);
     if (!refused.isEmpty()) {
         delete link;
         return refused;

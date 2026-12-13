@@ -329,7 +329,7 @@ void BtLink::serviceDiscovered()
         fail(tr("the adapter has no service that carries ELM327 text"));
         return;
     }
-    m_service = m_services[size_t(pick.service)];
+    m_service = m_services[static_cast<size_t>(pick.service)];
     const QList<QLowEnergyCharacteristic> chars = m_service->characteristics();
     m_writeTo = chars[pick.write];
     m_notifyFrom = chars[pick.notify];
