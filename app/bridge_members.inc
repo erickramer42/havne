@@ -94,6 +94,7 @@
     void countLogBytes();
     // The tick: a write that failed stops the recording, once
     void pollRecording();
+    void onCoalesceTick();
     // An activity line core's recording writes in its own form (a link
     // transition, a sleep): shown, never noted
     void logUnnoted(const QString& line);

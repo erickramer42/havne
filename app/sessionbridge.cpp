@@ -82,32 +82,8 @@ SessionBridge::SessionBridge(QObject* parent)
     m_conditionModel = new ConditionModel(this);
     loadSavedConditions();
 
-    connect(m_coalesceTimer, &QTimer::timeout, this, [this]() {
-        notifyFrameCounts();
-        pollLinkHealth();   // every tick while connected: transitions only
-        pollChannelSupport();
-        pollAbsentSignals();
-        pollDefaultPick(); // after the reports: their drops judge it
-        pollUnaskedSignals();
-        pollChannelIdentity();
-        pollChannelDiagnostics();
-        pollModuleCodes();
-        m_consent->poll(m_channelCount);
-        m_operation->poll();
-        pollSleep();
-        // Fires even when nothing arrived this window: dimming exists for
-        // rows that stopped updating. 100 ms is well inside the 3 s dim
-        // threshold, and the emission is one signal for the whole model.
-        m_signalModel->refreshAges();
-        // Drop count at tick rate rather than per frame; onFrame also
-        // queues a report as it drops (at most one pending).
-        notifyDropped();
-        flushValues();
-        pollReplayEnd();  // after the flush: the settle reads the model
-        flushConditions(
-            m_session); // after the values: a firing's value is shown
-        pollRecording();
-    });
+    connect(m_coalesceTimer, &QTimer::timeout, this,
+            [this]() { onCoalesceTick(); });
     // A tick asks its row: the default pick follows on the next tick
     connect(m_signalModel, &SignalListModel::ticksChanged, this,
             [this]() { m_pickDirty = true; });
@@ -144,6 +120,29 @@ SessionBridge::SessionBridge(QObject* parent)
             });
 }
 
+
+void SessionBridge::onCoalesceTick()
+{
+    notifyFrameCounts();
+    pollLinkHealth();
+    pollChannelSupport();
+    pollAbsentSignals();
+    pollDefaultPick();
+    pollUnaskedSignals();
+    pollChannelIdentity();
+    pollChannelDiagnostics();
+    pollModuleCodes();
+    m_consent->poll(m_channelCount);
+    m_operation->poll();
+    pollSleep();
+    m_signalModel->refreshAges();
+    notifyDropped();
+    flushValues();
+    // trap: after flushValues, the replay settle and conditions read the model
+    pollReplayEnd();
+    flushConditions(m_session);
+    pollRecording();
+}
 
 SessionBridge::~SessionBridge()
 {
