@@ -124,7 +124,7 @@ reply ID), and a session entry ends any transfer. Each spec's header holds its a
 cut); `tests/test_flash_sequence.cpp` walks every fault at every request through the gate. `scripts/tla_check.sh`
 checks each `X.cfg` and `XLive.cfg` against `X.tla`.
 
-## ADR-0070: The module's memory map: an allow-list core holds every write to
+## ADR-0072: The module's memory map: an allow-list core holds every write to
 
 **Status:** Proposed.
 
