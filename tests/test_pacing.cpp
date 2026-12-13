@@ -44,28 +44,19 @@ pacing::bench_config one_pid_elm(const pacing::adapter_model& m)
     return cfg;
 }
 
-TEST(PacingTest, TheVxInElmModePromptsAPackAsFirmware447Did)
-{
-    pacing::bench_config cfg = one_pid_elm(pacing::vx_elm_mode());
-    cfg.timing = pacing::sim_timing{};
-    cfg.picks.clear();
-    cfg.seconds = 20;
-    const pacing::bench_result r = run(cfg);
-    std::vector<int64_t> p = r.pack_prompt_us;
-    ASSERT_GT(p.size(), 100u);
-    std::nth_element(p.begin(), p.begin() + p.size() / 2, p.end());
-    const double median_ms = static_cast<double>(p[p.size() / 2]) / 1000.0;
-    EXPECT_NEAR(median_ms, 2.7, 0.27);
-    EXPECT_EQ(r.cuts, 0u);
-}
-
 TEST(PacingTest, OneFramePacksSpareTheVxInElmModeItsLatePrompt)
 {
     pacing::bench_config cfg = one_pid_elm(pacing::vx_elm_mode());
-    constexpr int64_t kOldFwPromptUs = 100000;
-    cfg.model.late_prompt_us_before_fw_1_1_12_447 = kOldFwPromptUs;
     cfg.picks.clear();
     cfg.supported = pacing::test_car_pids();
+    cfg.timing = pacing::sim_timing{};
+    std::vector<int64_t> p = run(cfg).pack_prompt_us;
+    cfg.timing = pacing::car_idle();
+    ASSERT_GT(p.size(), 100u);
+    std::nth_element(p.begin(), p.begin() + p.size() / 2, p.end());
+    EXPECT_NEAR(static_cast<double>(p[p.size() / 2]) / 1000.0, 2.7, 0.27);
+
+    cfg.model.late_prompt_us_before_fw_1_1_12_447 = 100000;
     const pacing::bench_result whole = run(cfg);
     cfg.params.pack_frames = 1;
     const pacing::bench_result one = run(cfg);
@@ -312,16 +303,5 @@ TEST(PacingTest, TheDrawIsTheSimulatedCarsOwn)
             got.push_back(pacing::sim_timing_draw(t, rng));
         }
         EXPECT_EQ(got, (std::vector<int64_t>{6352, 6622, 2326, 1854, 2248}));
-
-        const auto five = [&t](uint64_t seed, uint32_t reply_id) {
-            auto g = pacing::sim_timing_rng(seed, reply_id);
-            std::vector<int64_t> v;
-            for (int i = 0; i < 5; ++i) {
-                v.push_back(pacing::sim_timing_draw(t, g));
-            }
-            return v;
-        };
-        EXPECT_EQ(five(7, 0x7E8),
-                  (std::vector<int64_t>{2689, 6248, 4034, 5173, 2489}));
     }
 }

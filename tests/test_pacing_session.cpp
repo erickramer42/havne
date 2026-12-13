@@ -53,20 +53,10 @@ pacing::bench_config config(const Registered& car, uint32_t n, int rows,
     }
     cfg.seconds = 70;
     cfg.settle_s = 15;
-    for (int k = 0; pick_first && k < rows; ++k) {
-        cfg.picks.push_back(
-            static_cast<uint16_t>(ECUIO_UDS_GENERIC_SIG_ID_BASE + k));
+    if (pick_first) {
+        cfg.picks = uds_ids(static_cast<uint32_t>(rows));
     }
     return cfg;
-}
-
-std::vector<uint16_t> ids(uint32_t count)
-{
-    std::vector<uint16_t> out;
-    for (uint32_t i = 0; i < count; ++i) {
-        out.push_back(static_cast<uint16_t>(ECUIO_UDS_GENERIC_SIG_ID_BASE + i));
-    }
-    return out;
 }
 
 uint64_t keepalives(const pacing::bench_result& r)
@@ -99,16 +89,16 @@ TEST(PacingTest, FourteenModulesInTheSessionKeepTheirLapThroughTheMxPlus)
         const pacing::bench_result r = run(
             config(car, 6, 4,
                    static_cast<uint32_t>(ECUIO_ENGINE_KEEPALIVE_US / 1000)));
-        EXPECT_EQ(seen_of(r, ids(24)).answered, 24u);
+        EXPECT_EQ(seen_of(r, uds_ids(24)).answered, 24u);
         expect_every_session_kept(r, 6);
     }
     {
         SCOPED_TRACE("fourteen modules in the session keep their lap through "
                      "the mx plus");
         const Registered car = car_of(14, 4);
-        const seen alone = seen_of(run(config(car, 14, 4, 0)), ids(56));
+        const seen alone = seen_of(run(config(car, 14, 4, 0)), uds_ids(56));
         const pacing::bench_result r = run(config(car, 14, 4, 500));
-        const seen s = seen_of(r, ids(56));
+        const seen s = seen_of(r, uds_ids(56));
         EXPECT_EQ(s.answered, 56u);
         EXPECT_LT(s.high_p50, 1.1 * alone.high_p50)
             << s.high_p50 << " ms against " << alone.high_p50 << " alone";
@@ -121,9 +111,10 @@ TEST(PacingTest, FourteenModulesInTheSessionKeepTheirLapThroughTheMxPlus)
         SCOPED_TRACE("a pick beside thirteen modules in the session keeps its "
                      "pace through the mx plus");
         const Registered car = car_of(14, 4);
-        const seen alone = seen_of(run(config(car, 14, 4, 0, true)), ids(4));
+        const seen alone =
+            seen_of(run(config(car, 14, 4, 0, true)), uds_ids(4));
         const pacing::bench_result r = run(config(car, 14, 4, 500, true));
-        const seen s = seen_of(r, ids(4));
+        const seen s = seen_of(r, uds_ids(4));
         EXPECT_EQ(s.answered, 4u);
         EXPECT_LT(s.high_p50, 1.25 * alone.high_p50)
             << s.high_p50 << " ms against " << alone.high_p50 << " alone";

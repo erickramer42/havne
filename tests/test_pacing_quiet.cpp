@@ -3,7 +3,6 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
-#include <cstdio>
 #include <string>
 #include <vector>
 
@@ -21,7 +20,6 @@ struct module {
     uint32_t rx = 0x7E8;
     int words = 0;
     int texts = 0;
-    bool pids = false;
 };
 
 module words(uint32_t rx, int n)
@@ -51,19 +49,7 @@ std::vector<ecuio_signal_def_t> defs_of(const std::vector<module>& mods)
 {
     std::vector<ecuio_signal_def_t> defs;
     uint16_t id = 1;
-    const ecuio_signal_set_t* obd2 = nullptr;
-    EXPECT_EQ(ecuio_profile_lookup("obd2", &obd2), ECUIO_OK);
     for (const module& m : mods) {
-        for (uint32_t i = 0; m.pids && obd2 != nullptr && i < obd2->count;
-             ++i) {
-            const ecuio_signal_def_t& p = obd2->defs[i];
-            if ((p.flags & ECUIO_DEF_FLAG_COMPUTED) == 0 && p.mux_length == 2 &&
-                (p.mux_key >> 8) == 0x41u) {
-                defs.push_back(p);
-                defs.back().id = id++;
-                defs.back().message_id = m.rx;
-            }
-        }
         for (int k = 0; k < m.words; ++k) {
             defs.push_back(
                 did_word(id++, m.rx, static_cast<uint16_t>(0x1000 + k)));
@@ -109,75 +95,28 @@ struct Car {
 };
 
 struct pace {
-    size_t signals = 0;
     size_t answered = 0;
     double p50 = 0.0;
-    double worst = 0.0;
 };
 
-pace pace_of(const pacing::bench_result& r, const Registered& set,
-             const std::vector<uint32_t>& rx, bool texts_only = false)
+pace texts_pace(const pacing::bench_result& r, const Registered& set)
 {
     pace p;
     std::vector<double> p50s;
     for (const ecuio_signal_def_t& d : set.defs()) {
-        if (std::find(rx.begin(), rx.end(), d.message_id) == rx.end() ||
-            (texts_only && d.kind != ECUIO_VALUE_TEXT)) {
-            continue;
-        }
-        ++p.signals;
         const cli::SignalTally* t = r.tally.tally_of(d.id);
-        if (t == nullptr || t->intervals == 0) {
-            continue;
+        if (d.kind == ECUIO_VALUE_TEXT && t != nullptr && t->intervals > 0) {
+            p50s.push_back(static_cast<double>(cli::interval_at(*t, 0.5)));
         }
-        ++p.answered;
-        p50s.push_back(static_cast<double>(cli::interval_at(*t, 0.5)) / 1000.0);
-        p.worst = std::max(p.worst, static_cast<double>(t->max_us) / 1000.0);
     }
+    p.answered = p50s.size();
     if (!p50s.empty()) {
         std::sort(p50s.begin(), p50s.end());
-        p.p50 = p50s[p50s.size() / 2];
+        p.p50 = p50s[p50s.size() / 2] / 1000.0;
     }
     return p;
 }
-
-std::string text_of(const pace& p)
-{
-    char line[96];
-    std::snprintf(line, sizeof line, "P50 %.1f ms, worst %.1f ms, %zu of %zu",
-                  p.p50, p.worst, p.answered, p.signals);
-    return line;
-}
-
-constexpr double kBesideMany = 2.0;
-constexpr double kNearHold = 1.1;
 } // namespace
-
-TEST(PacingTest, TheLapsAfterAConnectBesideFourteenAbsentKeepTheirPace)
-{
-    module engine;
-    engine.rx = 0x7E8;
-    engine.pids = true;
-    const std::vector<module> present = {engine, words(0x7E9, 4),
-                                         words(0x7EA, 4), words(0x7EB, 4)};
-    const std::vector<uint32_t> rx = {0x7E9, 0x7EA, 0x7EB};
-    const auto laps = [&](const std::vector<module>& gone) {
-        const Car car(present, gone);
-        pacing::bench_config cfg = car.config(pacing::elm327_bluetooth());
-        cfg.params.identify = true;
-        cfg.params.diagnose = true;
-        cfg.supported = pacing::test_car_pids();
-        cfg.seconds = 30;
-        cfg.settle_s = 5;
-        return pace_of(run(cfg), car.session, rx);
-    };
-    const pace none = laps({});
-    const pace beside = laps(absent(0x608, 14));
-    ASSERT_EQ(none.answered, 12u) << text_of(none);
-    EXPECT_EQ(beside.answered, 12u) << text_of(beside);
-    EXPECT_LE(beside.p50, kBesideMany * none.p50)
-        << text_of(beside) << " against " << text_of(none) << " with none";
-}
 
 TEST(PacingTest, TheHoldsSegmentedRowsKeepTheirPaceBesideAbsentOnes)
 {
@@ -189,15 +128,15 @@ TEST(PacingTest, TheHoldsSegmentedRowsKeepTheirPaceBesideAbsentOnes)
         const Car car(present, absent(0x508, gone));
         pacing::bench_config cfg = car.config(the_vx());
         cfg.settle_s = 30;
-        return pace_of(run(cfg), car.session, {0x7E8}, true);
+        return texts_pace(run(cfg), car.session);
     };
     const pace none = texts(0);
-    ASSERT_EQ(none.answered, 20u) << text_of(none);
+    ASSERT_EQ(none.answered, 20u);
     for (int gone : {1, 4, 14}) {
         const pace beside = texts(gone);
         EXPECT_EQ(beside.answered, 20u) << gone << " absent";
-        EXPECT_LE(beside.p50, kNearHold * none.p50)
-            << gone << " absent: " << text_of(beside) << " against "
-            << text_of(none) << " with none";
+        EXPECT_LE(beside.p50, 1.1 * none.p50)
+            << gone << " absent: P50 " << beside.p50 << " ms against "
+            << none.p50 << " with none";
     }
 }

@@ -1,5 +1,4 @@
 #include "pacing_cases.h"
-#include "uds_generic.h"
 
 #include <gtest/gtest.h>
 
@@ -159,11 +158,7 @@ TEST(PacingTest, AKeepAliveTakesNoTurnBeforeItsTimeThroughTheMxPlus)
     cfg.seconds = 40;
     cfg.settle_s = 5;
     const pacing::bench_result r = run(cfg);
-    std::vector<uint16_t> ids;
-    for (uint16_t i = 0; i < 3; ++i) {
-        ids.push_back(static_cast<uint16_t>(ECUIO_UDS_GENERIC_SIG_ID_BASE + i));
-    }
-    const seen s = seen_of(r, ids);
+    const seen s = seen_of(r, uds_ids(3));
     EXPECT_EQ(s.answered, 3u) << "the session's DID and the module's two";
     EXPECT_LT(s.high_p50, 1.25 * s.low_p50)
         << s.low_p50 << " to " << s.high_p50 << " ms: no row gets more turns";
