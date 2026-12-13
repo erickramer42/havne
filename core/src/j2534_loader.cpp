@@ -3,20 +3,27 @@
 //          test_j2534_stream; test_j2534_routing; J2534DiscoveryTest
 //          (test_j2534_discovery); a line of core's own in the session
 //          log: J2534ProbeTest.TheProbeWritesItsLineInTheSessionLog
-// CI: non-Windows gets linking stubs only; core.cpp guards routing
 
 #include "ecuio/j2534.h"
 #include "ecuio/core.h"
 #include "ecuio/internal.h"
 #include "ecuio/j2534_surrogate.h"
 
-#ifdef _WIN32
+#if ECUIO_HAVE_J2534
 
+#ifdef _WIN32
 #include <windows.h>
+#include "win_utf8.h"
+#else
+#include <fcntl.h>
+#include <unistd.h>
+
+#include <cerrno>
+#endif
 #include "ecuio/j2534_ptypes.h"
 #include "error_detail.h"
+#include "j2534_pick.h"
 #include "j2534_surrogate_client.h" /* sur_log */
-#include "win_utf8.h"
 #include "status_guard.h"
 
 #include <algorithm>
@@ -37,6 +44,8 @@ struct ecuio_j2534_handle {
 };
 
 namespace {
+
+#ifdef _WIN32
 
 /* Root registry keys swept by discovery: SAE J2534-1 v4.04 section 5.3
  * ("Pass-Thru Support.04.04") plus the no-hyphen variant some installers
@@ -207,6 +216,48 @@ void enumerate_view(const wchar_t* root_path,
     RegCloseKey(hroot);
 }
 
+constexpr const char* kNotLibrary = "the file isn't a Windows DLL";
+
+#else
+
+struct PeSniff {
+    enum Kind { kUnreadable, kNotPe, kPe };
+    Kind kind = kUnreadable;
+    uint32_t arch = ECUIO_DLL_ARCH_UNKNOWN;
+    unsigned long error = 0;
+};
+
+PeSniff sniff_pe(const char* dll_path)
+{
+    PeSniff out;
+    const int fd = open(dll_path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) {
+        out.error = static_cast<unsigned long>(errno);
+        return out;
+    }
+    unsigned char head[20] = {};
+    const ssize_t got = read(fd, head, sizeof(head));
+    (void)close(fd);
+    out.kind = PeSniff::kNotPe;
+    if (got != static_cast<ssize_t>(sizeof(head)) || head[0] != 0x7F ||
+        head[1] != 'E' || head[2] != 'L' || head[3] != 'F') {
+        return out;
+    }
+    out.kind = PeSniff::kPe;
+    const unsigned machine =
+        head[5] == 1 ? head[18] | (head[19] << 8) : (head[18] << 8) | head[19];
+    if (machine == 3) {
+        out.arch = ECUIO_DLL_ARCH_X86;
+    } else if (machine == 62) {
+        out.arch = ECUIO_DLL_ARCH_X64;
+    }
+    return out;
+}
+
+constexpr const char* kNotLibrary = "the file isn't an ELF shared library";
+
+#endif
+
 } // namespace
 
 extern "C" {
@@ -221,6 +272,9 @@ ecuio_status_t ecuio_j2534_discover_devices(ecuio_j2534_device_t** devices_out,
     *devices_out = nullptr;
     *device_count = 0;
 
+#ifndef _WIN32
+    return ECUIO_ERR_NOT_IMPLEMENTED;
+#else
     return ecuio_guard([&] {
         std::vector<ecuio_j2534_device_t> devices;
         /* Room for every device the sweeps list (enumerate_view stops at the
@@ -264,6 +318,7 @@ ecuio_status_t ecuio_j2534_discover_devices(ecuio_j2534_device_t** devices_out,
         *device_count = static_cast<uint32_t>(unique.size());
         return ECUIO_OK;
     });
+#endif
 }
 
 void ecuio_j2534_free_devices(ecuio_j2534_device_t* devices)
@@ -284,9 +339,9 @@ ecuio_status_t ecuio_j2534_open(const ecuio_j2534_device_t* device,
      * relative path would follow the search order, the current directory
      * included. Checked before the sniff opens the file, so a URI's
      * selector, a registry entry and a direct caller meet the same rule. */
-    if (!ecuio_is_absolute_path(device->dll_path)) {
-        ecuio_detail_set("the DLL path must be absolute, like "
-                         "C:\\path\\to\\vendor.dll");
+    if (!ecuio_j2534_path_is_absolute(device->dll_path)) {
+        ecuio_detail_set(
+            "the DLL path must be absolute, like " ECUIO_J2534_PATH_EXAMPLE);
         return ECUIO_ERR_LOAD_FAILED;
     }
 
@@ -300,13 +355,18 @@ ecuio_status_t ecuio_j2534_open(const ecuio_j2534_device_t* device,
         if (pe.error == 0) {
             ecuio_detail_set("the DLL path isn't valid UTF-8, or is too long");
         } else {
+#ifdef _WIN32
             ecuio_detail_set("couldn't open the DLL (Windows error %lu)",
                              pe.error);
+#else
+            ecuio_detail_set("couldn't open the library (%s)",
+                             strerror(static_cast<int>(pe.error)));
+#endif
         }
         return ECUIO_ERR_LOAD_FAILED;
     }
     if (pe.kind == PeSniff::kNotPe) {
-        ecuio_detail_set("the file isn't a Windows DLL");
+        ecuio_detail_set("%s", kNotLibrary);
         return ECUIO_ERR_LOAD_FAILED;
     }
 
@@ -744,4 +804,4 @@ ecuio_status_t ecuio_j2534_inject_test_frame(ecuio_j2534_handle_t* /*h*/,
 
 } // extern "C"
 
-#endif /* _WIN32 */
+#endif

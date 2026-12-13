@@ -82,6 +82,7 @@ extern "C" {
 #define ECUIO_OPERATION_PHASE_ERASING       9u /* a flash's sector erased */
 #define ECUIO_OPERATION_PHASE_WRITING       10u
 #define ECUIO_OPERATION_PHASE_VERIFYING     11u /* the module's own check */
+#define ECUIO_OPERATION_PHASE_IGNITION_OFF  12u
 
 /* How a run ended: closed, append-only. Only SAVED keeps a copy.
  *   NONE              it runs, or none was started

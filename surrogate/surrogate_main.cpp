@@ -2,15 +2,18 @@
 // Testing: HARNESS: J2534HealthTest (test_j2534_health);
 //          test_j2534_surrogate; Cross-arch
 
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <timeapi.h>
+#endif
 
 #include "ecuio/j2534.h"
 #include "ecuio/j2534_ptypes.h"
 #include "ecuio/surrogate_protocol.h"
 #include "ecuio/sur_fingerprint.h"
 #include "../core/src/access_cut.h" /* what the log keeps out */
+#include "surrogate_host.h"
 
 #include <chrono>
 #include <cstdio>
@@ -18,7 +21,6 @@
 #include <cstdlib>
 #include <cstring>
 
-static HMODULE g_module = nullptr;
 static unsigned long g_device_id = 0;
 static unsigned long g_channel = 0;
 /* Presence flags, not 0-sentinels: J2534 does not reserve 0 as an
@@ -26,25 +28,28 @@ static unsigned long g_channel = 0;
  * treated as "not open" and never read or closed. */
 static bool g_have_device = false;
 static bool g_have_channel = false;
-/* The 1 ms timer this process asked for (wmain), given back at shutdown */
-static bool g_fine_timer = false;
-
-typedef long (__stdcall *fn_pt_open)(void*, unsigned long*);
-typedef long (__stdcall *fn_pt_close)(unsigned long);
-typedef long (__stdcall *fn_pt_connect)(unsigned long, unsigned long, unsigned long,
-                                        unsigned long, unsigned long*);
-typedef long (__stdcall *fn_pt_disconnect)(unsigned long);
-typedef long (__stdcall *fn_pt_read_msgs)(unsigned long, PASSTHRU_MSG*,
-                                          unsigned long*, unsigned long);
-typedef long (__stdcall *fn_pt_write_msgs)(unsigned long, PASSTHRU_MSG*,
-                                           unsigned long*, unsigned long);
-typedef long (__stdcall *fn_pt_ioctl)(unsigned long, long, void*, void*);
-typedef long (__stdcall *fn_pt_start_filter)(unsigned long, unsigned long,
-                                              PASSTHRU_MSG*, PASSTHRU_MSG*,
-                                              PASSTHRU_MSG*, unsigned long*);
-typedef long (__stdcall *fn_pt_stop_filter)(unsigned long, unsigned long);
-typedef long (__stdcall *fn_pt_get_last_error)(char*);
-typedef long (__stdcall *fn_pt_read_version)(unsigned long, char*, char*, char*);
+typedef pt_status(ECUIO_PT_CALL* fn_pt_open)(void*, unsigned long*);
+typedef pt_status(ECUIO_PT_CALL* fn_pt_close)(unsigned long);
+typedef pt_status(ECUIO_PT_CALL* fn_pt_connect)(unsigned long, unsigned long,
+                                                unsigned long, unsigned long,
+                                                unsigned long*);
+typedef pt_status(ECUIO_PT_CALL* fn_pt_disconnect)(unsigned long);
+typedef pt_status(ECUIO_PT_CALL* fn_pt_read_msgs)(unsigned long, PASSTHRU_MSG*,
+                                                  unsigned long*,
+                                                  unsigned long);
+typedef pt_status(ECUIO_PT_CALL* fn_pt_write_msgs)(unsigned long, PASSTHRU_MSG*,
+                                                   unsigned long*,
+                                                   unsigned long);
+typedef pt_status(ECUIO_PT_CALL* fn_pt_ioctl)(unsigned long, long, void*,
+                                              void*);
+typedef pt_status(ECUIO_PT_CALL* fn_pt_start_filter)(
+    unsigned long, unsigned long, PASSTHRU_MSG*, PASSTHRU_MSG*, PASSTHRU_MSG*,
+    unsigned long*);
+typedef pt_status(ECUIO_PT_CALL* fn_pt_stop_filter)(unsigned long,
+                                                    unsigned long);
+typedef pt_status(ECUIO_PT_CALL* fn_pt_get_last_error)(char*);
+typedef pt_status(ECUIO_PT_CALL* fn_pt_read_version)(unsigned long, char*,
+                                                     char*, char*);
 
 static fn_pt_open         g_open;
 static fn_pt_close        g_close;
@@ -57,8 +62,6 @@ static fn_pt_start_filter g_start_filter;
 static fn_pt_stop_filter  g_stop_filter;
 static fn_pt_get_last_error g_get_last_error;   /* optional: may be null */
 static fn_pt_read_version g_read_version;       /* optional: may be null */
-
-static HANDLE g_pipe = INVALID_HANDLE_VALUE;
 
 /* Read buffer: a call asks for one message; the room for more takes a
  * vendor that returns more than it asked (counted lost).
@@ -105,7 +108,7 @@ static uint32_t g_skew = 0;
 /* ECUIO_SUR_TEST_SPLIT_REQUEST=<n>: the first request is read n bytes, then the rest */
 static bool g_split_read = false;
 
-static void stage(const char* fmt, ...)
+void stage(const char* fmt, ...)
 {
     /* Local wall-clock time, the same stamp the client puts on its
      * "[sur ...]" lines in this file, so the session log reads as one
@@ -113,15 +116,10 @@ static void stage(const char* fmt, ...)
      * and written with one WriteFile, so a client line can't land in
      * the middle of it. Lines still start with "[surrogate", so a grep
      * for that prefix matches. */
-    SYSTEMTIME t;
-    GetLocalTime(&t);
+    char stamp[16];
+    host_stamp(stamp, sizeof(stamp));
     char line[512];
-    const int n = snprintf(line, sizeof(line) - 2,
-                           "[surrogate %02u:%02u:%02u.%03u] ",
-                           static_cast<unsigned>(t.wHour),
-                           static_cast<unsigned>(t.wMinute),
-                           static_cast<unsigned>(t.wSecond),
-                           static_cast<unsigned>(t.wMilliseconds));
+    const int n = snprintf(line, sizeof(line) - 2, "[surrogate %s] ", stamp);
     if (n < 0) return;
     va_list ap;
     va_start(ap, fmt);
@@ -129,11 +127,11 @@ static void stage(const char* fmt, ...)
                     fmt, ap);
     va_end(ap);
     size_t len = strlen(line);
+#ifdef _WIN32
     line[len++] = '\r';
+#endif
     line[len++] = '\n';
-    DWORD written = 0;
-    (void)WriteFile(GetStdHandle(STD_ERROR_HANDLE), line,
-                    static_cast<DWORD>(len), &written, nullptr);
+    host_line(line, len);
 }
 
 /* " +N" past ECUIO_SUR_MSG_MAX bytes keeps a message inside stage()'s line */
@@ -176,14 +174,19 @@ static void copy_text(char* dst, const char* src, size_t cap)
     dst[n] = '\0';
 }
 
-static FARPROC resolve_export(HMODULE mod, const char* primary,
-                              const char* alternate)
+static void* resolve_export(const char* primary, const char* alternate)
 {
-    FARPROC p = GetProcAddress(mod, primary);
+    void* p = host_symbol(primary);
     if (p == nullptr && alternate != nullptr) {
-        p = GetProcAddress(mod, alternate);
+        p = host_symbol(alternate);
     }
     return p;
+}
+
+template <typename F>
+static F export_of(const char* primary, const char* alternate = nullptr)
+{
+    return reinterpret_cast<F>(resolve_export(primary, alternate));
 }
 
 /* Order check at the trust boundary: an op that passes the device ID
@@ -209,7 +212,7 @@ static int handle_op_open(void)
 {
     stage("OP_OPEN: calling PassThruOpen");
     unsigned long device = 0;
-    long rc = g_open(nullptr, &device);
+    const long rc = g_open(nullptr, &device);
     stage("OP_OPEN: vendor status %ld, device_id=%lu", rc, device);
     if (rc == ECUIO_PT_STATUS_NOERROR) {
         g_device_id = device;
@@ -567,25 +570,23 @@ static int handle_op_stop_filter(unsigned long channel_id, unsigned long filter_
 /* A byte-mode pipe may split a request; a failed or zero-byte read is the client gone */
 static bool read_request(ecuio_sur_request_t* req)
 {
-    DWORD want = sizeof(*req);
+    size_t want = sizeof(*req);
     char split[16] = {};
-    if (!g_split_read && GetEnvironmentVariableA("ECUIO_SUR_TEST_SPLIT_REQUEST",
-                                                 split, sizeof(split)) > 0) {
-        const DWORD n = static_cast<DWORD>(strtoul(split, nullptr, 0));
+    if (!g_split_read &&
+        host_env("ECUIO_SUR_TEST_SPLIT_REQUEST", split, sizeof(split))) {
+        const size_t n = strtoul(split, nullptr, 0);
         if (n > 0 && n < want) {
             want = n;
             stage("the first request is read in two pieces, %lu bytes then the "
                   "rest (ECUIO_SUR_TEST_SPLIT_REQUEST)",
-                  want);
+                  static_cast<unsigned long>(want));
         }
     }
     g_split_read = true;
-    DWORD have = 0;
+    size_t have = 0;
     while (have < sizeof(*req)) {
-        DWORD rd = 0;
-        if (!ReadFile(g_pipe, reinterpret_cast<char*>(req) + have, want - have,
-                      &rd, nullptr) ||
-            rd == 0) {
+        size_t rd = 0;
+        if (!host_read(reinterpret_cast<char*>(req) + have, want - have, &rd)) {
             return false;
         }
         have += rd;
@@ -605,11 +606,10 @@ static bool read_long_data(const ecuio_sur_request_t& req)
               static_cast<unsigned long>(n));
         return false;
     }
-    DWORD have = 0;
+    size_t have = 0;
     while (have < n) {
-        DWORD rd = 0;
-        if (!ReadFile(g_pipe, g_long + have, n - have, &rd, nullptr) ||
-            rd == 0) {
+        size_t rd = 0;
+        if (!host_read(g_long + have, n - have, &rd)) {
             return false;
         }
         have += rd;
@@ -642,6 +642,8 @@ static int op_write(const ecuio_sur_request_t& req, uint32_t* aux)
                            req.u.write.data_len, req.u.write.tx_flags,
                            req.u.write.timeout_ms, aux);
 }
+
+#ifdef _WIN32
 
 /* Wide entry point: the client passes the DLL path as UTF-16, so a
  * non-ASCII path survives (an ANSI argv would mangle it). */
@@ -682,31 +684,43 @@ int wmain(int argc, wchar_t* argv[])
     stage(g_fine_timer ? "timer resolution 1 ms"
                        : "timer resolution: 1 ms refused, the default kept");
 
+    surrogate_read_knobs();
+
+    g_module = LoadLibraryExW(dll_path, nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
+    if (g_module == nullptr) {
+        stage("LoadLibraryExW failed for '%s' (err=%lu)", dll_path8,
+              GetLastError());
+        return 4;
+    }
+    return surrogate_serve();
+}
+
+#endif
+
+void surrogate_read_knobs()
+{
     char log_frames[4] = {};
-    if (GetEnvironmentVariableA("ECUIO_SUR_LOG_FRAMES", log_frames,
-                                sizeof(log_frames)) > 0 &&
+    if (host_env("ECUIO_SUR_LOG_FRAMES", log_frames, sizeof(log_frames)) &&
         strcmp(log_frames, "1") == 0) {
         g_log_frames = true;
         stage("frame logging on (ECUIO_SUR_LOG_FRAMES=1)");
     }
     char test_fp[16] = {};
-    if (GetEnvironmentVariableA("ECUIO_SUR_TEST_FINGERPRINT", test_fp,
-                                sizeof(test_fp)) > 0) {
+    if (host_env("ECUIO_SUR_TEST_FINGERPRINT", test_fp, sizeof(test_fp))) {
         g_fingerprint = static_cast<uint32_t>(strtoul(test_fp, nullptr, 0));
         stage("fingerprint %08x (ECUIO_SUR_TEST_FINGERPRINT)",
               static_cast<unsigned>(g_fingerprint));
     }
     char test_twice[16] = {};
-    if (GetEnvironmentVariableA("ECUIO_SUR_TEST_REPLY_TWICE", test_twice,
-                                sizeof(test_twice)) > 0) {
+    if (host_env("ECUIO_SUR_TEST_REPLY_TWICE", test_twice,
+                 sizeof(test_twice))) {
         g_reply_twice = static_cast<uint32_t>(strtoul(test_twice, nullptr, 0));
         if (g_reply_twice == ECUIO_SUR_OP_READ) g_reply_twice = 0;
         stage("the first reply to opcode %u goes twice "
               "(ECUIO_SUR_TEST_REPLY_TWICE)", static_cast<unsigned>(g_reply_twice));
     }
     char test_skew[16] = {};
-    if (GetEnvironmentVariableA("ECUIO_SUR_TEST_SKEW", test_skew,
-                                sizeof(test_skew)) > 0) {
+    if (host_env("ECUIO_SUR_TEST_SKEW", test_skew, sizeof(test_skew))) {
         g_skew = static_cast<uint32_t>(strtoul(test_skew, nullptr, 0));
         if (g_skew == ECUIO_SUR_OP_OPEN || g_skew == ECUIO_SUR_OP_SHUTDOWN) {
             g_skew = 0;
@@ -715,27 +729,24 @@ int wmain(int argc, wchar_t* argv[])
               "limits (ECUIO_SUR_TEST_SKEW)",
               static_cast<unsigned>(g_skew));
     }
+}
 
-    g_module = LoadLibraryExW(dll_path, nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
-    if (g_module == nullptr) {
-        stage("LoadLibraryExW failed for '%s' (err=%lu)", dll_path8,
-              GetLastError());
-        return 4;
-    }
+int surrogate_serve()
+{
     stage("dll loaded");
 
     /* Resolve the nine mandatory exports. Ioctl falls back to the
      * legacy 'PassThruIoCtl' spelling after the spec's 'PassThruIoctl'
      * (SAE J2534-1 section 7.3.19; the OBDX Pro VX exports that). */
-    g_open         = reinterpret_cast<fn_pt_open>(resolve_export(g_module, "PassThruOpen", nullptr));
-    g_close        = reinterpret_cast<fn_pt_close>(resolve_export(g_module, "PassThruClose", nullptr));
-    g_connect      = reinterpret_cast<fn_pt_connect>(resolve_export(g_module, "PassThruConnect", nullptr));
-    g_disconnect   = reinterpret_cast<fn_pt_disconnect>(resolve_export(g_module, "PassThruDisconnect", nullptr));
-    g_read_msgs    = reinterpret_cast<fn_pt_read_msgs>(resolve_export(g_module, "PassThruReadMsgs", nullptr));
-    g_write_msgs   = reinterpret_cast<fn_pt_write_msgs>(resolve_export(g_module, "PassThruWriteMsgs", nullptr));
-    g_ioctl        = reinterpret_cast<fn_pt_ioctl>(resolve_export(g_module, "PassThruIoctl", "PassThruIoCtl"));
-    g_start_filter = reinterpret_cast<fn_pt_start_filter>(resolve_export(g_module, "PassThruStartMsgFilter", nullptr));
-    g_stop_filter  = reinterpret_cast<fn_pt_stop_filter>(resolve_export(g_module, "PassThruStopMsgFilter", nullptr));
+    g_open = export_of<fn_pt_open>("PassThruOpen");
+    g_close = export_of<fn_pt_close>("PassThruClose");
+    g_connect = export_of<fn_pt_connect>("PassThruConnect");
+    g_disconnect = export_of<fn_pt_disconnect>("PassThruDisconnect");
+    g_read_msgs = export_of<fn_pt_read_msgs>("PassThruReadMsgs");
+    g_write_msgs = export_of<fn_pt_write_msgs>("PassThruWriteMsgs");
+    g_ioctl = export_of<fn_pt_ioctl>("PassThruIoctl", "PassThruIoCtl");
+    g_start_filter = export_of<fn_pt_start_filter>("PassThruStartMsgFilter");
+    g_stop_filter = export_of<fn_pt_stop_filter>("PassThruStopMsgFilter");
 
     if (!g_open || !g_close || !g_connect || !g_disconnect || !g_read_msgs ||
         !g_write_msgs || !g_ioctl || !g_start_filter || !g_stop_filter) {
@@ -756,13 +767,11 @@ int wmain(int argc, wchar_t* argv[])
     stage("exports resolved");
     /* Optional: the text behind a refused call, and the versions in
      * the session info. */
-    g_get_last_error = reinterpret_cast<fn_pt_get_last_error>(
-        GetProcAddress(g_module, "PassThruGetLastError"));
+    g_get_last_error = export_of<fn_pt_get_last_error>("PassThruGetLastError");
     if (g_get_last_error == nullptr) {
         stage("no PassThruGetLastError export: refusals carry no vendor text");
     }
-    g_read_version = reinterpret_cast<fn_pt_read_version>(
-        GetProcAddress(g_module, "PassThruReadVersion"));
+    g_read_version = export_of<fn_pt_read_version>("PassThruReadVersion");
     if (g_read_version == nullptr) {
         stage("no PassThruReadVersion export: the session reports no versions");
     }
@@ -897,8 +906,7 @@ int wmain(int argc, wchar_t* argv[])
         case ECUIO_SUR_OP_INJECT: {
             typedef void (*fn_inject)(const unsigned char*, unsigned long,
                                       unsigned long, unsigned long, unsigned long);
-            fn_inject inject = reinterpret_cast<fn_inject>(
-                GetProcAddress(g_module, "InjectFrame"));
+            fn_inject inject = export_of<fn_inject>("InjectFrame");
             if (inject != nullptr) {
                 /* The DLL reads len bytes of data: never more than the
                  * request carries. */
@@ -916,8 +924,7 @@ int wmain(int argc, wchar_t* argv[])
              * 1.5 s timeout. A failed write doesn't matter; we exit
              * either way. */
             resp.status = ECUIO_PT_STATUS_NOERROR;
-            DWORD swr = 0;
-            (void)WriteFile(g_pipe, &resp, sizeof(resp), &swr, nullptr);
+            (void)host_write(&resp, sizeof(resp));
             goto shutdown;
         }
         default:
@@ -941,9 +948,7 @@ int wmain(int argc, wchar_t* argv[])
                 resp.num_frames = 1;
             }
         }
-        DWORD wr = 0;
-        if (!WriteFile(g_pipe, &resp, sizeof(resp), &wr, nullptr) ||
-            wr != sizeof(resp)) {
+        if (!host_write(&resp, sizeof(resp))) {
             break;
         }
         if (skewed) {
@@ -951,16 +956,12 @@ int wmain(int argc, wchar_t* argv[])
         }
         if (g_reply_twice != 0 && req.opcode == g_reply_twice) {
             g_reply_twice = 0;
-            if (!WriteFile(g_pipe, &resp, sizeof(resp), &wr, nullptr) ||
-                wr != sizeof(resp)) {
+            if (!host_write(&resp, sizeof(resp))) {
                 break;
             }
         }
-        const DWORD frame_bytes =
-            static_cast<DWORD>(resp.num_frames * sizeof(ecuio_pt_rx_t));
-        if (frame_bytes > 0 &&
-            (!WriteFile(g_pipe, s_read_frames, frame_bytes, &wr, nullptr) ||
-             wr != frame_bytes)) {
+        const size_t frame_bytes = resp.num_frames * sizeof(ecuio_pt_rx_t);
+        if (frame_bytes > 0 && !host_write(s_read_frames, frame_bytes)) {
             break;
         }
     }
@@ -968,10 +969,6 @@ int wmain(int argc, wchar_t* argv[])
 shutdown:
     if (g_have_channel) g_disconnect(g_channel);
     if (g_have_device) g_close(g_device_id);
-    FreeLibrary(g_module);
-    if (g_pipe != INVALID_HANDLE_VALUE) CloseHandle(g_pipe);
-    if (g_fine_timer) {
-        timeEndPeriod(1);
-    }
+    host_unload();
     return 0;
 }

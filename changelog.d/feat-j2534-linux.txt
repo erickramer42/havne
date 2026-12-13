@@ -1,0 +1,2 @@
+### Added
+- J2534 on Linux: `j2534:///path/to/libj2534.so` loads a driver's library in a child process, `ecuio-j2534-surrogate`, as the Windows surrogate loads a DLL, so a library that crashes or hangs ends its child, not the app. The session log is `ecuio-surrogate-<pid>-<n>.log` in `$TMPDIR` or `/tmp`.

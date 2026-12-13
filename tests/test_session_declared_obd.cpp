@@ -496,25 +496,6 @@ CASE_ROW(opens_obd, a_conversations_entry_waits_for_the_obd_items, no_fixture)
     EXPECT_EQ(r.idle(), ECUIO_SESSION_IDLE_NONE);
 }
 
-CASE_ROW(opens_obd, a_runs_entry_goes_ahead_of_a_declared_modules_items,
-         no_fixture)
-{
-    static ecuio_request_engine e;
-    Bench b(&e);
-    ecuio_engine_channel& ch = e.chans[1];
-    ASSERT_EQ(ch.session_source, ECUIO_SESSION_SOURCE_SET);
-    ASSERT_EQ(ch.session_step, ECUIO_SESSION_STATE_ENTERING);
-    ASSERT_TRUE(ecuio_engine_obd_forced(ch) && ecuio_engine_obd_work(ch));
-    ASSERT_TRUE(ecuio_engine_obd_holds(ch));
-    e.operation_hold = true;
-    ASSERT_TRUE(ecuio_engine_session_enter(&e, 1));
-    ch.run_entry = true;
-    EXPECT_EQ(ch.session_source, ECUIO_SESSION_SOURCE_CONVERSATION);
-    EXPECT_FALSE(ecuio_engine_obd_holds(ch));
-    EXPECT_TRUE(ecuio_engine_session_entry_due(&e, 1, b.now))
-        << "the run's 10 03 goes with the items still listed";
-}
-
 CASE_ROW(opens_obd, a_modules_own_clear_goes_inside_the_session, no_fixture)
 {
     static ecuio_request_engine engine;

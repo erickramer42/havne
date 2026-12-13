@@ -157,10 +157,14 @@ TEST(SimEcuTest, TheBootKeyAndItsFaultsTakeTheirItems)
     EXPECT_EQ(r.restart.down_us, 4000000);
     EXPECT_EQ(r.restart.short_us, 200000);
     EXPECT_TRUE(parsed("mock://sim?boot=norestart").boot.restart.never);
+    const ecuio_sim_restart k =
+        parsed("mock://sim?boot=keyoff:300").boot.restart;
+    EXPECT_TRUE(k.on && k.keyoff);
+    EXPECT_EQ(k.up_us, 300000);
     const std::string words =
         "boot takes 1, or burst:<n>, gap:<ms>, switch:<ms>, p2:<ms>, "
         "p2star:<ms> (in tens), early:<ms>, restart:<ms>, down:<ms>, "
-        "short:<ms> and norestart, comma-separated";
+        "short:<ms>, keyoff:<ms> and norestart, comma-separated";
     for (const char* bad :
          {"mock://sim?boot=p2star:4005", "mock://sim?boot=burst:0",
           "mock://sim?boot=on", "mock://sim?boot=down:0"}) {

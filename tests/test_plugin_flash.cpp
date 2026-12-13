@@ -325,6 +325,11 @@ TEST(PluginOperationTest, AFlashsShapeIsItsOwn)
                       "\"reset\" (11 01)");
 
     f = Flash();
+    f.op_extra = R"(, "close": "ignition_off", "closing": [{"request": "04"}])";
+    EXPECT_EQ(why(f), "operation 'flash-code' is a flash, whose close isn't "
+                      "\"ignition_off\"");
+
+    f = Flash();
     f.op_extra = R"(, "kernel": {})";
     EXPECT_EQ(why(f), "operation 'flash-code' is a flash, which takes no "
                       "\"kernel\"");

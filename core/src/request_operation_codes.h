@@ -2,7 +2,7 @@
 #define ECUIO_REQUEST_OPERATION_CODES_H
 
 #include "bounded_text.h"
-#include "request_operation_closing_modules.h"
+#include "request_operation_keyoff.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -579,6 +579,11 @@ inline bool codes_read_again(session_run& o, uint32_t n, int64_t now_us)
 inline bool codes_after(ecuio_session_t* s, session_run& o,
                         ecuio_request_engine* e, int64_t now_us)
 {
+    if (o.p->close_ignition_off && o.codes != codes_stage::off &&
+        o.codes != codes_stage::done) {
+        o.codes_checks = codes_checks_of(o);
+        o.codes = codes_stage::done;
+    }
     if (o.codes == codes_stage::live && o.closing_silent) {
         if (o.cmods[o.channel].before_read) {
             (void)codes_add(s, o, o.channel, 0,

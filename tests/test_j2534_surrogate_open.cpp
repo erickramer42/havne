@@ -1,13 +1,15 @@
 
 #include "test_j2534_surrogate_support.h"
 
-#ifdef _WIN32
+#if ECUIO_HAVE_J2534
 
 #include "j2534_backend_fixture.h"
 #include "session_log_dir.h"
 
+#ifdef _WIN32
 #include <fcntl.h>
 #include <io.h>
+#endif
 
 TEST(J2534SurrogateTest, BlockedVendorOpenFailsAtHandshakeTimeout)
 {
@@ -31,13 +33,17 @@ TEST(J2534SurrogateTest, BlockedVendorOpenFailsAtHandshakeTimeout)
     EXPECT_EQ(detail, "PassThruOpen didn't return within 2000 ms; the "
                       "driver may be waiting for its adapter");
     EXPECT_EQ(h, nullptr);
+#ifdef _WIN32
     EXPECT_NE(log.find("waiting up to 8000 ms for its pipe"), std::string::npos)
         << log;
+#endif
     EXPECT_NE(log.find("no reply to OP_OPEN after 2000 ms, child alive"),
               std::string::npos)
         << log;
     EXPECT_GE(elapsed, 2000);
 }
+
+#ifdef _WIN32
 
 TEST(J2534SurrogateTest, ClientAndChildLinesShareTheSessionLog)
 {
@@ -175,5 +181,7 @@ TEST(J2534SurrogateTest, TheSurrogateIsTheOneItWasBuiltAndNamedFor)
         EXPECT_EQ(ecuio_j2534_sur_close(h), ECUIO_OK);
     }
 }
+
+#endif
 
 #endif

@@ -115,6 +115,7 @@ inline uint32_t ecuio_sim_restart_answer(ecuio_sim_session& s, int64_t now_us,
     if (!r.on || *handled) {
         return 0;
     }
+    ecuio_sim_restart_keyoff(r, now_us, req, len);
     if (len == 2 && req[0] == 0x10 && req[1] == 0x01) {
         ecuio_sim_restart_left(r, now_us);
     }

@@ -41,12 +41,12 @@ inline bool sur_log_is_kept_name(const wchar_t* name)
 
 /* "ecuio-surrogate-" then two runs of 1 to 10 digits split by '-', then
  * ".log": a process ID and the client's session count */
-inline bool sur_log_is_per_spawn_name(const wchar_t* name)
+template <typename C> inline bool sur_log_is_per_spawn_name(const C* name)
 {
-    static const wchar_t kHead[] = L"ecuio-surrogate-";
+    static const char kHead[] = "ecuio-surrogate-";
     size_t i = 0;
-    for (; kHead[i] != L'\0'; ++i) {
-        if (name[i] != kHead[i]) {
+    for (; kHead[i] != '\0'; ++i) {
+        if (name[i] != static_cast<C>(kHead[i])) {
             return false;
         }
     }
@@ -65,25 +65,33 @@ inline bool sur_log_is_per_spawn_name(const wchar_t* name)
             return false;
         }
     }
-    return std::wstring(name + i) == L".log";
+    static const char kTail[] = ".log";
+    for (size_t k = 0; k < sizeof(kTail); ++k, ++i) {
+        if (name[i] != static_cast<C>(kTail[k])) {
+            return false;
+        }
+    }
+    return true;
 }
 
-struct SurLogFile {
-    std::wstring name;
-    uint64_t written; /* the last write, any monotonic unit (FILETIME) */
+template <typename C> struct SurLogFileOf {
+    std::basic_string<C> name;
+    uint64_t written;
 };
+using SurLogFile = SurLogFileOf<wchar_t>;
 
 /* The logs past the newest `keep` to delete, oldest first: by last
  * write, a name breaking a tie */
-inline std::vector<std::wstring> sur_log_excess(std::vector<SurLogFile> files,
-                                                size_t keep)
+template <typename C>
+inline std::vector<std::basic_string<C>>
+sur_log_excess_of(std::vector<SurLogFileOf<C>> files, size_t keep)
 {
-    std::vector<std::wstring> out;
+    std::vector<std::basic_string<C>> out;
     if (files.size() <= keep) {
         return out;
     }
     std::sort(files.begin(), files.end(),
-              [](const SurLogFile& a, const SurLogFile& b) {
+              [](const SurLogFileOf<C>& a, const SurLogFileOf<C>& b) {
                   return a.written != b.written ? a.written < b.written
                                                 : a.name < b.name;
               });
@@ -91,6 +99,12 @@ inline std::vector<std::wstring> sur_log_excess(std::vector<SurLogFile> files,
         out.push_back(files[i].name);
     }
     return out;
+}
+
+inline std::vector<std::wstring> sur_log_excess(std::vector<SurLogFile> files,
+                                                size_t keep)
+{
+    return sur_log_excess_of<wchar_t>(std::move(files), keep);
 }
 
 #endif

@@ -1,4 +1,5 @@
 #include "case_rows.h"
+#include "session_flash_support.h"
 #include "session_operation_support.h"
 
 #include <ecuio/dump.h>
@@ -256,32 +257,89 @@ TEST(SessionOperationTest, AProgrammingEntryRefusedOrUnansweredEndsAndLeaves)
 
 TEST(SessionOperationTest, AnEntryHeldForOBDItemsGoesOutUnderTheRunsHold)
 {
+    for (const bool declared : {false, true}) {
+        SCOPED_TRACE(declared ? "a declared module's own items" : "listed");
+        Bench b;
+        ASSERT_NO_FATAL_FAILURE(b.start(from_default(PlanShape{})));
+        ASSERT_FALSE(b.node.s.extended);
+        ecuio_engine_channel& ch = b.e->chans[0];
+        ecuio_engine_diag_list(ch);
+        if (declared) {
+            ch.session_declared = true;
+            ch.session_source = ECUIO_SESSION_SOURCE_SET;
+            ch.obd_leave = true;
+            ecuio_engine_session_step(ch, ECUIO_SESSION_STATE_ENTERING);
+            ASSERT_TRUE(ecuio_engine_obd_holds(ch));
+        }
+        uint8_t idle = ECUIO_SESSION_IDLE_OBD_ITEM;
+        bool armed = false;
+        b.each_pass = [&](Bench& x) {
+            if (!armed && x.e->chans[0].run_entry) {
+                armed = true;
+                ecuio_engine_channel seen = x.e->chans[0];
+                seen.session_declared = true;
+                idle = ecuio_engine_session_idle(seen);
+            }
+        };
+        ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
+        const ecuio_operation_state_t v = b.until_ended(20000);
+        EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
+        EXPECT_GT(b.count(0x27), 0u);
+        ASSERT_TRUE(armed);
+        EXPECT_EQ(idle, ECUIO_SESSION_IDLE_NONE)
+            << "nothing holds the run's entry: its items wait behind it";
+        for (int i = 0; i < 400 && ch.diag_pending > 0; ++i) {
+            b.pass();
+        }
+        EXPECT_EQ(ch.diag_pending, 0u) << "the items go out once the hold ends";
+    }
+}
+
+TEST(SessionOperationTest, AConversationsEntryAfterARunWaitsForTheOBDItems)
+{
     Bench b;
-    ASSERT_NO_FATAL_FAILURE(b.start(from_default(PlanShape{})));
+    session_flash::arm(b);
+    session_operation::GuestShape from_default;
+    from_default.begin = 0;
+    ASSERT_NO_FATAL_FAILURE(b.start(
+        session_flash::flash_made(session_flash::sim_flash(), from_default)));
     ASSERT_FALSE(b.node.s.extended);
-    ecuio_engine_diag_list(b.e->chans[0]);
-    uint8_t idle = ECUIO_SESSION_IDLE_NONE;
-    bool armed = false;
-    b.each_pass = [&](Bench& x) {
-        if (!armed && x.e->chans[0].run_entry) {
-            armed = true;
-            ecuio_engine_channel declared = x.e->chans[0];
-            declared.session_declared = true;
-            idle = ecuio_engine_session_idle(declared);
+    bool canceled = false;
+    b.while_out = [&](Bench& x) {
+        if (!canceled && x.sent.back() == Bytes{0x10, 0x03}) {
+            canceled = true;
+            ASSERT_EQ(ecuio_session_operation_cancel(x.s), ECUIO_OK);
         }
     };
-    ASSERT_EQ(b.begin(), ECUIO_OK) << ecuio_last_error_detail();
+    ASSERT_EQ(session_flash::start(b), ECUIO_OK) << ecuio_last_error_detail();
     const ecuio_operation_state_t v = b.until_ended(20000);
-    EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
-    EXPECT_GT(b.count(0x27), 0u);
-    ASSERT_TRUE(armed);
-    EXPECT_EQ(idle, ECUIO_SESSION_IDLE_OBD_ITEM)
-        << "the report names the items the run's entry goes ahead of";
-    for (int i = 0; i < 400 && b.e->chans[0].diag_pending > 0; ++i) {
+    ASSERT_TRUE(canceled);
+    ASSERT_EQ(v.end, ECUIO_OPERATION_END_CANCELED) << v.words;
+    b.while_out = nullptr;
+    ecuio_engine_channel& ch = b.e->chans[0];
+    ecuio_request leave{};
+    (void)ecuio_engine_session_leave(b.e.get(), 0, &leave);
+    b.passes(8);
+    ecuio_engine_diag_list(ch);
+    const size_t from = b.sent.size();
+    ASSERT_TRUE(ecuio_engine_session_enter(b.e.get(), 0));
+    for (int i = 0;
+         i < 400 && (ch.session_step != ECUIO_SESSION_STATE_ENTERED ||
+                     ch.diag_pending > 0);
+         ++i) {
         b.pass();
     }
-    EXPECT_EQ(b.e->chans[0].diag_pending, 0u)
-        << "the items go out once the hold ends";
+    size_t entry = 0;
+    size_t last_obd = 0;
+    for (size_t i = from; i < b.sent.size(); ++i) {
+        const Bytes& q = b.sent[i];
+        entry = entry == 0 && q == Bytes{0x10, 0x03} ? i + 1 : entry;
+        last_obd =
+            !q.empty() && ecuio_engine_obd_service(q[0]) ? i + 1 : last_obd;
+    }
+    ASSERT_NE(entry, 0u);
+    ASSERT_NE(last_obd, 0u);
+    EXPECT_GT(entry, last_obd) << "no OBD item inside the extended session";
 }
 
 TEST(SessionOperationTest,

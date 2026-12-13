@@ -75,7 +75,6 @@ typedef struct ecuio_j2534_handle ecuio_j2534_handle_t;
  *   ecuio_last_error_detail says why (ADR-0018)
  * - On error: *out_handle = NULL
  * - Caller owns the handle; release with ecuio_j2534_close()
- * - Non-Windows: ECUIO_ERR_NOT_IMPLEMENTED
  */
 ecuio_status_t ecuio_j2534_open(const ecuio_j2534_device_t* device,
                                 ecuio_j2534_handle_t** out_handle);

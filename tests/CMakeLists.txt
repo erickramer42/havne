@@ -20,7 +20,11 @@ if(TARGET havne-cli)
 endif()
 
 set(_app_source_env "HAVNE_TEST_SOURCE_DIR=${CMAKE_SOURCE_DIR}")
-if(WIN32)
+set(_app_j2534 OFF)
+if(WIN32 OR (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID))
+    set(_app_j2534 ON)
+endif()
+if(_app_j2534)
     set(_app_fake_props ENVIRONMENT_MODIFICATION
         "FAKE_J2534_DLL_PATH=set:$<TARGET_FILE:fake_j2534>")
 endif()
@@ -94,6 +98,7 @@ add_executable(test_core test_core.cpp test_core_dispatch.cpp
     test_session_operation_held.cpp test_session_operation_opening.cpp
     test_session_operation_closing.cpp test_session_operation_modules.cpp
     test_session_operation_restart.cpp
+    test_session_operation_keyoff.cpp
     test_session_operation_codes.cpp test_session_operation_answers.cpp)
 
 target_include_directories(test_core PRIVATE
@@ -940,7 +945,7 @@ if(TARGET havne-cli)
         target_link_libraries(cli_dump_fixture PRIVATE ecuio-core GTest::gtest)
         app_enable_warnings(cli_dump_fixture)
         set(_cli_dump ${CMAKE_CURRENT_SOURCE_DIR}/cli_dump.py)
-        set(_dump_modes saved,refusals,abort,before,late,late-out,clear)
+        set(_dump_modes saved,refusals,abort,before,late,late-out,clear,keyoff)
         set(_dump_dll)
         if(WIN32)
             set(_dump_modes ${_dump_modes},kernel)
@@ -1650,7 +1655,7 @@ if(HAVNE_SHARED_CORE AND Python3_Interpreter_FOUND)
     endif()
 endif()
 if(_app_python_pointer EQUAL CMAKE_SIZEOF_VOID_P)
-    if(CMAKE_SIZEOF_VOID_P EQUAL 8)
+    if(WIN32 AND CMAKE_SIZEOF_VOID_P EQUAL 8)
         set(_app_surrogate_var ECUIO_SURROGATE_X64_EXE)
     else()
         set(_app_surrogate_var ECUIO_SURROGATE_EXE)
@@ -1663,7 +1668,7 @@ if(_app_python_pointer EQUAL CMAKE_SIZEOF_VOID_P)
             COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/python/tests/run.py ${_app_py}
             WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/python/tests)
         set(_app_env "HAVNE_LIBRARY=$<TARGET_FILE:ecuio>" "PYTHONDONTWRITEBYTECODE=1")
-        if(WIN32)
+        if(_app_j2534)
             list(APPEND _app_env "HAVNE_FAKE_J2534_DLL=$<TARGET_FILE:fake_j2534>"
                  "${_app_surrogate_var}=$<TARGET_FILE:ecuio-j2534-surrogate>")
         endif()
@@ -2039,13 +2044,13 @@ if(WIN32)
     )
 endif()
 
-if(WIN32)
+if(_app_j2534)
     add_library(fake_j2534 SHARED
         fake_j2534.cpp
         fake_j2534_read.cpp
         fake_j2534_write.cpp
         fake_j2534_ioctl.cpp
-        fake_j2534.def
+        $<$<BOOL:${WIN32}>:fake_j2534.def>
     )
 
     target_compile_definitions(fake_j2534 PRIVATE
@@ -2063,7 +2068,13 @@ if(WIN32)
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>"
     )
     app_enable_warnings(fake_j2534)
+    if(NOT WIN32)
+        find_package(Threads REQUIRED)
+        target_link_libraries(fake_j2534 PRIVATE Threads::Threads rt)
+    endif()
+endif()
 
+if(WIN32)
     add_library(fake_j2534_legacy SHARED
         fake_j2534.cpp
         fake_j2534_read.cpp
@@ -2112,7 +2123,7 @@ if(WIN32)
     )
 endif()
 
-if(WIN32)
+if(_app_j2534)
     add_executable(test_j2534_stream
         ../tests/test_j2534_stream.cpp
         ../tests/test_j2534_stream_requests.cpp
@@ -2143,7 +2154,7 @@ if(WIN32)
     )
 endif()
 
-if(WIN32)
+if(_app_j2534)
     add_executable(test_j2534_surrogate
         test_j2534_surrogate.cpp
         test_j2534_surrogate_open.cpp
@@ -2163,7 +2174,7 @@ if(WIN32)
     )
 endif()
 
-if(WIN32)
+if(_app_j2534)
     add_executable(test_j2534_health
         test_j2534_health.cpp
         test_j2534_health_vx.cpp

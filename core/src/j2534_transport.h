@@ -1,5 +1,4 @@
 // File/layer: core/src/j2534_transport.h | internal, C++17, Qt-free,
-//             Windows only
 // Testing: HARNESS: test_j2534_connect, test_j2534_stream,
 //          test_j2534_health (through the transport they build)
 //
@@ -12,10 +11,11 @@
 #ifndef ECUIO_J2534_TRANSPORT_H
 #define ECUIO_J2534_TRANSPORT_H
 
-#ifdef _WIN32
+#include "ecuio/internal.h"
+
+#if ECUIO_HAVE_J2534
 
 #include "ecuio/core.h"
-#include "ecuio/internal.h"
 #include "ecuio/j2534.h"
 #include "session.h"
 #include "request_engine.h"
@@ -157,6 +157,6 @@ ecuio_status_t j2534_filters_follow(ecuio_j2534_transport* t, bool at_start);
 
 } // namespace ecuio_j2534
 
-#endif /* _WIN32 */
+#endif
 
 #endif // ECUIO_J2534_TRANSPORT_H

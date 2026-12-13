@@ -7,7 +7,7 @@
 #include "ecuio/core.h"
 #include "ecuio/internal.h"
 
-#include <windows.h>
+#include "win32_shim.h"
 
 #include <chrono>
 #include <cstdio>

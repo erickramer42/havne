@@ -1,7 +1,6 @@
 // File/layer: core/include/ecuio/j2534_surrogate.h | C ABI, surrogate client (x86 and x64)
 // Testing: HARNESS: test_j2534_surrogate spawns the real surrogate
 //          hosting the fake DLL, end to end over the pipe.
-//          Non-Windows: stubs only.
 
 #ifndef ECUIO_J2534_SURROGATE_H
 #define ECUIO_J2534_SURROGATE_H

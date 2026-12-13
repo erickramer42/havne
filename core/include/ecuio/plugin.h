@@ -833,6 +833,9 @@ ecuio_status_t ecuio_plugin_security_level(const ecuio_plugin_t* plugin,
 #define ECUIO_OPERATION_CLOSING_MODULES    0x2u /* unused since v0.9.1 */
 
 #define ECUIO_OPERATION_CLOSING_IGNORED 0x1u
+#define ECUIO_OPERATION_CLOSE_IGNITION_OFF 0x2u
+#define ECUIO_OPERATION_CLOSING_TO         0x4u
+#define ECUIO_OPERATION_CLOSING_EACH       0x8u
 
 /* ecuio_plugin_operation_t.kind, append-only */
 #define ECUIO_OPERATION_KIND_DUMP 1u
@@ -903,7 +906,8 @@ typedef struct ecuio_plugin_operation_closing {
     uint32_t flags; /* ECUIO_OPERATION_CLOSING_FUNCTIONAL */
     uint32_t length;
     uint8_t request[16];
-    uint32_t reserved[3];
+    uint32_t to_rx;
+    uint32_t reserved[2];
 } ecuio_plugin_operation_closing_t;
 
 typedef struct ecuio_plugin_operation_timing {

@@ -71,6 +71,13 @@ inline bool word(const char* text, size_t n, ecuio_sim_boot* out)
         out->restart.up_us = int64_t{v} * 1000;
         return true;
     }
+    if (number_after(text, n, "keyoff", 0, 60000, &v)) {
+        out->restart.on = true;
+        out->restart.keyoff = true;
+        out->restart.up_us = int64_t{v} * 1000;
+        out->restart.down_us = 600000000;
+        return true;
+    }
     if (number_after(text, n, "down", 1, 60000, &v)) {
         out->restart.down_us = int64_t{v} * 1000;
         return true;
