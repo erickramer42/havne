@@ -78,8 +78,9 @@ ecuio_status_t ecuio_session_read_dids(ecuio_session_t* session,
     d.answer.channel = read->channel;
     d.answer.asked_count = (read->length - 1) / 2;
     for (uint32_t k = 0; k < d.answer.asked_count; ++k) {
-        d.answer.asked[k] = static_cast<uint16_t>(
-            (read->request[1 + 2 * k] << 8) | read->request[2 + 2 * k]);
+        d.answer.asked[k] =
+            static_cast<uint16_t>((uint32_t{read->request[1 + 2 * k]} << 8u) |
+                                  uint32_t{read->request[2 + 2 * k]});
     }
     if (out_read_id != nullptr) {
         *out_read_id = d.answer.read_id;

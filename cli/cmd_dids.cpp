@@ -75,7 +75,7 @@ int run_dids(const DidsArgs& args)
     q.request[0] = 0x22;
     q.length = 1;
     for (const uint16_t did : args.dids) {
-        q.request[q.length++] = static_cast<uint8_t>(did >> 8);
+        q.request[q.length++] = static_cast<uint8_t>(uint32_t{did} >> 8u);
         q.request[q.length++] = static_cast<uint8_t>(did);
     }
     uint32_t id = 0;

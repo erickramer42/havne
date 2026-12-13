@@ -241,7 +241,8 @@ inline uint32_t ecuio_mock_did_reply(const uint8_t* q, uint32_t len,
     uint32_t n = 0;
     out[n++] = 0x62;
     for (uint32_t i = 1; i + 1 < len; i += 2) {
-        const uint16_t did = static_cast<uint16_t>((q[i] << 8) | q[i + 1]);
+        const uint16_t did =
+            static_cast<uint16_t>((uint32_t{q[i]} << 8u) | q[i + 1]);
         if (did == ECUIO_MOCK_DID_SECURED) {
             return refuse(0x33);
         }

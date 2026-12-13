@@ -10,7 +10,8 @@ namespace ecuio_did {
 inline bool echo_at(const uint8_t* reply, uint32_t len, uint32_t p,
                     uint16_t did)
 {
-    return p + 2 <= len && reply[p] == static_cast<uint8_t>(did >> 8) &&
+    return p + 2 <= len &&
+           reply[p] == static_cast<uint8_t>(uint32_t{did} >> 8u) &&
            reply[p + 1] == static_cast<uint8_t>(did);
 }
 
