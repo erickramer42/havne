@@ -325,6 +325,9 @@ inline void on_pass(ecuio_session_t* s, ecuio_request_engine* e, int64_t now_us)
     } else {
         drive(s, *o, e, now_us);
     }
+    if (o->r.at == run_stage::done) {
+        e->chans[o->channel].run_entry = false;
+    }
     if (o->stage.load(std::memory_order_relaxed) == kStageRunning) {
         publish(s, *o);
     }

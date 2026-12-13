@@ -44,9 +44,10 @@ inline Flash sim_flash()
     return f;
 }
 
-inline conversation_test::Made flash_made(const Flash& f = sim_flash())
+inline conversation_test::Made flash_made(const Flash& f = sim_flash(),
+                                          const GuestShape& guest = {})
 {
-    conversation_test::Made m = made();
+    conversation_test::Made m = session_operation::made(guest);
     m.operations = f.json();
     m.files_extra = R"(, "code.bin": {"kind": "bin", "base64": ")" +
                     conversation_test::base64(f.images[0].blob) + "\"}";
