@@ -90,6 +90,7 @@ struct World {
     QString reviewing;
     bool consentGiven = false;
     QVariantMap grant;
+    QVariantMap asked;
     QString action;
     Tally before{};
     Tally after{};
@@ -125,17 +126,33 @@ struct World {
     int planOf(const QString& wanted) const
     {
         const QVariantList plans = op()->plans();
+        const QVariantList heldNow = op()->held();
         for (int i = 0; i < plans.size(); ++i) {
             const QVariantMap p = plans.at(i).toMap();
             const QString kindOf = p.value(QStringLiteral("kind")).toString();
             const bool restores = p.value(QStringLiteral("restores")).toBool();
             if (kindOf == wanted ||
                 (wanted == QLatin1String("restore") &&
-                 kindOf == QLatin1String("flash") && restores)) {
+                 kindOf == QLatin1String("flash") && restores) ||
+                (wanted == QLatin1String("recover") &&
+                 kindOf == QLatin1String("flash") &&
+                 heldEcu(heldNow, p.value(QStringLiteral("ecu")).toString()))) {
                 return i;
             }
         }
         return -1;
+    }
+    static bool heldEcu(const QVariantList& held, const QString& ecu)
+    {
+        const uint ours = ecu.toUInt(nullptr, 16);
+        for (const QVariant& h : held) {
+            const QString theirs =
+                h.toMap().value(QStringLiteral("ecu")).toString();
+            if (theirs.toUInt(nullptr, 16) == ours) {
+                return true;
+            }
+        }
+        return false;
     }
     bool wait(const std::function<bool()>& done, int ms)
     {
@@ -168,10 +185,16 @@ inline void tick(World& w, const char* answer)
 
 inline void start(World& w)
 {
+    const int index = w.planOf(w.kind);
+    if (index < 0) {
+        ADD_FAILURE() << "no plan for kind " << qPrintable(w.kind);
+        return;
+    }
     QVariantMap ask = w.answers;
     ask.insert(QStringLiteral("kind"), w.kind);
-    ask.insert(QStringLiteral("index"), w.planOf(w.kind));
+    ask.insert(QStringLiteral("index"), index);
     ask.insert(QStringLiteral("confirmed"), true);
+    w.asked = ask;
     bool answered = false;
     bool ok = false;
     const QMetaObject::Connection c = QObject::connect(

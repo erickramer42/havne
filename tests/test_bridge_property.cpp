@@ -30,7 +30,7 @@ QString noEraseOrTransferBeforeConsent(const World& w)
             ->plans()
             .value(w.grant.value(QStringLiteral("index")).toInt())
             .toMap();
-    const bool writes = w.grant.value(QStringLiteral("kind")).toString() !=
+    const bool writes = w.asked.value(QStringLiteral("kind")).toString() !=
                             QLatin1String("dump") ||
                         plan.value(QStringLiteral("writes")).toBool();
     if (!w.grant.isEmpty() && writes &&
@@ -51,7 +51,7 @@ QString noClearWithTheKeyOn(const World& w)
 
 QString aHeldModuleGetsNoReads(const World& w)
 {
-    if (w.grant.value(QStringLiteral("kind")).toString() ==
+    if (w.asked.value(QStringLiteral("kind")).toString() ==
         QLatin1String("recover")) {
         return {};
     }
@@ -192,6 +192,29 @@ TEST(BridgePropertyTest, AHeldModuleGetsNoReads)
         "");
     EXPECT_EQ(w.end, QStringLiteral("recovery_needed"));
     EXPECT_EQ(w.op()->held().size(), 1);
+}
+
+TEST(BridgePropertyTest, ARecoverStartsWithTheFlashPlansIndex)
+{
+    World w;
+    ASSERT_TRUE(w.up(flashPackage()));
+    FakeEnvArm engine("ECUIO_FAKE_ENGINE_OFF", "1");
+    EXPECT_EQ(
+        walk(w, {"Connect", "Consent allow",
+                 "fake: the module goes silent mid-write", "Flash…",
+                 "The vehicle is parked, its engine off and the "
+                 "ignition on",
+                 "A battery support unit holds the voltage", "Operation start",
+                 "fake: the run ends", "Recover…", "Operation start"})
+            .join('\n')
+            .toStdString(),
+        "");
+    const int flash = w.planOf(QStringLiteral("flash"));
+    ASSERT_GE(flash, 0);
+    EXPECT_EQ(w.planOf(QStringLiteral("recover")), flash);
+    EXPECT_EQ(w.asked.value(QStringLiteral("kind")).toString(),
+              QStringLiteral("recover"));
+    EXPECT_EQ(w.asked.value(QStringLiteral("index")).toInt(), flash);
 }
 
 TEST(BridgePropertyTest, ACancelEndsTheRun)
