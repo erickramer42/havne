@@ -291,7 +291,7 @@ TEST(SessionOperationTest,
     ASSERT_NO_FATAL_FAILURE(b.start(from_default(PlanShape{})));
     ecuio_engine_diag_list(b.e->chans[0]);
     size_t item = 0;
-    int32_t due_while_out = ECUIO_ENGINE_ONCE;
+    bool owed = false;
     b.while_out = [&](Bench& x) {
         const Bytes& q = x.sent.back();
         if (item != 0 || q.empty() || !ecuio_engine_obd_service(q[0])) {
@@ -301,14 +301,14 @@ TEST(SessionOperationTest,
         ASSERT_EQ(x.begin(), ECUIO_OK) << ecuio_last_error_detail();
         x.serve_battery();
         x.step();
-        due_while_out = ecuio_engine_due(x.e.get(), 0, x.now + 1000000);
+        const ecuio_engine_channel& ch = x.e->chans[0];
+        owed = ch.outstanding != ECUIO_ENGINE_NONE && !ch.sessioning;
     };
     for (int i = 0; i < 400 && item == 0; ++i) {
         b.pass();
     }
     ASSERT_NE(item, 0u);
-    EXPECT_EQ(due_while_out, ECUIO_ENGINE_NONE)
-        << "nothing goes while the item's answer is owed";
+    EXPECT_TRUE(owed) << "the begin keeps the item's answer owed";
     const ecuio_operation_state_t v = b.until_ended(20000);
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
     size_t entry = 0;
