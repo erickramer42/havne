@@ -727,6 +727,7 @@ public slots:
                 return bridge->signalFileTextOfSet(set);
             });
         m_bluetooth = std::make_unique<BluetoothDevices>();
+        BluetoothDevices::setOff(true);
         BluetoothDevices::instance = m_bluetooth.get();
         m_bluetooth->attachTo(m_bridge.get());
         m_relay = std::make_unique<AdapterRelay>();

@@ -146,11 +146,7 @@ ecuio_status_t ecuio_recording_open(const char* folder_utf8,
     ecuio_detail_clear();
     try {
         std::unique_ptr<ecuio_recording> r(new ecuio_recording);
-        std::string folder = folder_utf8;
-        while (folder.size() > 1 &&
-               (folder.back() == '/' || folder.back() == '\\')) {
-            folder.pop_back();
-        }
+        const std::string folder = ecuio_frames_csv::folder_of(folder_utf8);
         r->source_path = folder + "/" ECUIO_REC_SIGNALS;
         bool canceled = false;
         r->open_progress = progress;
@@ -210,11 +206,7 @@ ecuio_status_t ecuio_recording_open_frames_with(
     }
     try {
         std::unique_ptr<ecuio_recording> r(new ecuio_recording);
-        std::string folder = folder_utf8;
-        while (folder.size() > 1 &&
-               (folder.back() == '/' || folder.back() == '\\')) {
-            folder.pop_back();
-        }
+        const std::string folder = ecuio_frames_csv::folder_of(folder_utf8);
         r->from_frames = true;
         r->info.flags |= ECUIO_RECORDING_INFO_FRAMES;
         r->source_path = folder + "/" ECUIO_REC_FRAMES;

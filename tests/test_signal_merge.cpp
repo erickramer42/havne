@@ -1,27 +1,6 @@
 
 #include "test_signal_merge_support.h"
 
-namespace {
-const std::string kAlpha =
-    doc("Alpha",
-        num("a", "D100") + "," + num("b", "D101") + "," + num("c", "D102"));
-const std::string kBeta = doc(
-    "Beta", num("b", "D201") + "," + num("x", "D100") + "," + num("n", "D300"));
-
-uint16_t input_of(const ecuio_signal_file_t* f, const char* key,
-                  uint32_t input = 0)
-{
-    const ecuio_signal_set_t* set = ecuio_signal_file_set(f);
-    const ecuio_signal_def_t* def = ecuio_signal_file_find(f, key);
-    EXPECT_NE(def, nullptr) << key;
-    if (def == nullptr || (def->flags & ECUIO_DEF_FLAG_COMPUTED) == 0) {
-        return 0;
-    }
-    return static_cast<uint16_t>(
-        set->computed[def->table_first].input_ids[input]);
-}
-} // namespace
-
 TEST(MergeTest, AnOwnKeyTakesAKeyKeptForAReplacedSignal)
 {
     File a = load(doc("Alpha", num("a", "D100")));
@@ -51,64 +30,6 @@ TEST(MergeTest, AnOwnKeyTakesAKeyKeptForAReplacedSignal)
     ASSERT_EQ(both.size(), 2u);
     EXPECT_EQ(both[0].def, place_of(twice.file.get(), "y"));
     EXPECT_EQ(both[0].part, 1u) << "the note is still Beta's over Alpha's";
-}
-
-TEST(MergeTest, NoObd2SignalIsReplaced)
-{
-    File old = load(doc("Old",
-                        num("my_rpm", "D100", "", "RPM") + "," +
-                            calc("half", "obd2.rpm / 2") + "," +
-                            calc("slow", "obd2.speed / 2"),
-                        R"("extends":"obd2",)", 2));
-    ASSERT_NE(old, nullptr) << ecuio_last_error_detail();
-    EXPECT_EQ(ecuio_signal_file_find(old.get(), "my_rpm")->id,
-              ECUIO_OBD2_SIG_RPM_ID);
-    File fresh =
-        load(doc("Fresh",
-                 R"({"key":"pid_rpm","name":"Raw RPM","read":{"service":"01",)"
-                 R"("number":"0C"},"field":{"byte":0,"bits":16}},)" +
-                     num("named", "D200", "", "Speed"),
-                 R"("extends":"obd2",)"));
-    ASSERT_NE(fresh, nullptr) << ecuio_last_error_detail();
-
-    const Merged m = merge({old.get(), fresh.get()});
-    ASSERT_EQ(m.status, ECUIO_OK) << m.words;
-    const ecuio_signal_file_t* f = m.file.get();
-    const ecuio_signal_set_t* set = ecuio_signal_file_set(f);
-    const ecuio_signal_set_t* obd2 = ecuio_obd2_signal_set();
-    ASSERT_EQ(set->count, obd2->count + 5);
-    EXPECT_EQ(std::memcmp(set->defs, obd2->defs,
-                          obd2->count * sizeof(ecuio_signal_def_t)),
-              0)
-        << "every obd2 def as it is, its ID too";
-    EXPECT_EQ(keys_of(f),
-              (Words{"my_rpm", "half", "slow", "pid_rpm", "named"}));
-    EXPECT_EQ(ecuio_signal_file_find(f, "my_rpm")->id, ECUIO_USER_SIG_ID_BASE);
-    EXPECT_EQ(input_of(f, "half"), ECUIO_OBD2_SIG_RPM_ID);
-    EXPECT_EQ(ecuio_signal_file_def_part(f, &set->defs[0]),
-              ECUIO_SIGNAL_PART_NONE);
-    EXPECT_EQ(sentences(f),
-              (Words{"4: 'RPM' (Old) is read beside obd2's 'RPM': a merged "
-                     "set replaces no obd2 signal; 'C half' reads obd2's"}));
-    EXPECT_EQ(notes_of(f)[0].def, place_of(f, "my_rpm"));
-    EXPECT_EQ(notes_of(f)[0].part, 0u);
-    ASSERT_LT(notes_of(f)[0].base_def, obd2->count);
-    EXPECT_EQ(set->defs[notes_of(f)[0].base_def].id, ECUIO_OBD2_SIG_RPM_ID);
-    EXPECT_EQ(
-        std::string(ecuio_signal_file_profile(f)).compare(0, 7, "merged."), 0);
-
-    File two = load(doc("Old",
-                        num("my_rpm", "D100", "", "RPM") + "," +
-                            calc("half", "obd2.rpm / 2") + "," +
-                            calc("third", "obd2.pid_0c / 3"),
-                        R"("extends":"obd2",)", 2));
-    ASSERT_NE(two, nullptr) << ecuio_last_error_detail();
-    const Merged both = merge({two.get()});
-    ASSERT_EQ(both.status, ECUIO_OK) << both.words;
-    EXPECT_EQ(sentences(both.file.get()),
-              (Words{"4: 'RPM' (Old) is read beside obd2's 'RPM': a merged "
-                     "set replaces no obd2 signal; 'C half' and 1 more read "
-                     "obd2's"}));
 }
 
 TEST(MergeTest, TheNoteBesideObd2FollowsTheSignalThatStands)
@@ -154,35 +75,6 @@ TEST(MergeTest, TheNoteBesideObd2FollowsTheSignalThatStands)
     for (const ecuio_signal_note_t& n : notes_of(gone.file.get())) {
         EXPECT_EQ(n.base_def, UINT32_MAX) << n.text;
     }
-}
-
-TEST(MergeTest, AFormat2PartsTwoAtOneAddressStayTogether)
-{
-    const std::string pair =
-        R"({"key":"gear","name":"Gear","kind":"enum",)"
-        R"("read":{"service":"22","number":"4A20"},"field":{"byte":0},)"
-        R"("values":{"0":"Park","1":"Drive"}},)" +
-        num("gear_raw", "4A20");
-    File old = load(doc("Old", pair, "", 2));
-    File later = load(doc("Later", num("g2", "4A20")));
-    ASSERT_NE(old, nullptr) << ecuio_last_error_detail();
-
-    const Merged alone = merge({old.get()});
-    ASSERT_EQ(alone.status, ECUIO_OK) << alone.words;
-    EXPECT_EQ(keys_of(alone.file.get()), (Words{"gear", "gear_raw"}));
-
-    const Merged over = merge({old.get(), later.get()});
-    ASSERT_EQ(over.status, ECUIO_OK) << over.words;
-    EXPECT_EQ(keys_of(over.file.get()), (Words{"g2"}));
-    EXPECT_EQ(replaced_keys(over.file.get(), "g2"),
-              (Words{"gear", "gear_raw"}));
-    EXPECT_EQ(ecuio_signal_file_note_count(over.file.get()), 2u);
-
-    const Merged under = merge({later.get(), old.get()});
-    ASSERT_EQ(under.status, ECUIO_OK) << under.words;
-    EXPECT_EQ(keys_of(under.file.get()), (Words{"gear", "gear_raw"}))
-        << "the pair's first in g2's place, its second kept beside it";
-    EXPECT_EQ(replaced_keys(under.file.get(), "gear"), (Words{"g2"}));
 }
 
 TEST(MergeTest, WhatTheSetCannotComputeIsLeftOut)

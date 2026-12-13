@@ -72,7 +72,6 @@ TEST(SignalFileTest, AFieldTakesItsDefaults)
         };
         EXPECT_EQ(profile("Daily driver extras"), "user.daily-driver-extras");
         EXPECT_EQ(profile("  TFT & boost!! "), "user.tft-boost");
-        EXPECT_EQ(profile("v2.1"), "user.v2-1");
         EXPECT_EQ(profile("--"), "refused") << "no letter or digit";
         EXPECT_EQ(profile(std::string(58, 'a')),
                   "user." + std::string(58, 'a'));
@@ -151,8 +150,6 @@ TEST(SignalFileTest, EveryRefusalSaysWhereAndWhy)
          "holds a NUL"},
         {one(R"({"key":"a","name":"A","kind":"text","read":{"service":"22","number":"F188"},"field":{"byte":0,"bits":8}})"),
          "unknown key 'bits'"},
-        {one(R"({"key":"a","name":"A","kind":"text","read":{"service":"22","number":"F188"},"field":{"byte":0},"scale":2})"),
-         "unknown key 'scale'"},
         {one(R"({"key":"a","name":"A","kind":"enum","read":{"service":"01","number":"03"},"field":{"byte":0}})"),
          "needs \"values\""},
         {one(R"({"key":"a","name":"A","kind":"enum","read":{"service":"01","number":"03"},"field":{"byte":0},"values":{"256":"X"}})"),

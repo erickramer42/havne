@@ -73,6 +73,12 @@
    "objectName": "connectAllow"
   },
   {
+   "name": "Refresh",
+   "type": "ThemedButton",
+   "file": "ConnectList.qml",
+   "objectName": "connectRefresh"
+  },
+  {
    "name": "Connect scan",
    "type": "ThemedButton",
    "file": "ConnectList.qml",
