@@ -402,4 +402,13 @@ TEST(FlashSequenceTest, TheListedHardwareIsMatchedBeforeTheFirstErase)
                       "ids and the journal holds none it lists: the module "
                       "can't be matched to the plan's boot ranges");
     EXPECT_FALSE(listed(true, nullptr, 0));
+
+    p.idents[0].role = ECUIO_DUMP_ROLE_SOFTWARE;
+    j.role = ECUIO_DUMP_ROLE_SOFTWARE;
+    EXPECT_FALSE(listed(true, &j, 1));
+    EXPECT_STREQ(why, "the bootloader answers none of the plan's software "
+                      "ids and the journal holds none it lists: the module "
+                      "can't be matched to the plan's boot ranges");
+    j.value[1] = 0x02;
+    EXPECT_TRUE(listed(true, &j, 1)) << "a map bound by a software id";
 }
