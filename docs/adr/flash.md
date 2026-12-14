@@ -59,6 +59,17 @@ journal, a recovery waits (`TOO_SOON`) while one may come, then refuses: a brick
 writes only the journal's image or own restore, and ends IDENTITY_UNMATCHED, nothing erased, unless the bootloader answers a pinned id (the plan's boot ids but software ones) and all alike; EcuTek and Cobb likewise pick by hand and write stock only.
 `ecuio_journal_count`/`_get` read a folder's journals with no session (Home names an unfinished flash with no car), skipping what doesn't read; `ecuio_journal_export` copies one with its image, by hash where it has one, for a bench flash. Both only read the folder.
 
+**Note (2026-12-14):** a dfi=00 flash is read back. Once the module's check passes, core reads every written sector of a
+`dfi=00` step again through a read the plugin declares for the module (a dump plan's `23` or `35` step in the programming
+session at the flash's level, since the run is already there) and compares it byte for byte with the image. A differing
+byte, a refused or unanswered read, or a wrong answer ends RECOVERY_NEEDED with the first differing or unread address
+in the words; the module is held and the journal stays `writing`. Only a run whose every written sector was read back
+equal sets `ECUIO_OPERATION_CHECK_READ_BACK` (the phase stays VERIFYING meanwhile); a plugin that declares no such read keeps the `31` check as the
+verification, without the bit. Past the check the gate passes reads of the run's sectors alone, so a read stays inside the memory map's flash
+ranges and out of boot (ADR-0072); `WireInMap` covers the reads. `FlashSequence.tla`
+adds the read-back and a block the module takes wrong while its check passes; TLC proves `WrittenIsWhole`. Constant
+change: `ECUIO_OPERATION_CHECK_READ_BACK` 0x400000, new.
+
 ## ADR-0068: A model-checked spec of the flash journal and its recovery
 
 **Status:** Accepted.

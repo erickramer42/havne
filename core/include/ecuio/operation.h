@@ -159,6 +159,7 @@ extern "C" {
 #define ECUIO_OPERATION_CHECK_MOVING     0x100000u
 /* A write's warning: no battery support confirmed */
 #define ECUIO_OPERATION_CHECK_NO_BATTERY_SUPPORT 0x200000u
+#define ECUIO_OPERATION_CHECK_READ_BACK          0x400000u
 
 #define ECUIO_OPERATION_CODE_CLEARED      1u
 #define ECUIO_OPERATION_CODE_LEFT         2u
