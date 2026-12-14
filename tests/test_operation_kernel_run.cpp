@@ -1,3 +1,4 @@
+#include "memory_map_support.h"
 #include "case_rows.h"
 #include "sim_kernel_image.h"
 #include "operation_run_support.h"
@@ -37,6 +38,7 @@ plan kernel_plan(uint64_t bytes = 3000, bool stays = true)
     k.keepalive_ms = 2000;
     k.blob.resize(kHelperBytes);
     ecuio_sim_kernel_image(k.blob.data(), kHelperBytes);
+    memory_test::bind_map(p);
     return p;
 }
 

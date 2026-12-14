@@ -56,12 +56,13 @@ copy_of(Bench& b,
 
 conversation_test::Made identified_restore(
     const char* idents = R"({"did": "D220", )"
-                         R"("role": "hardware", )"
-                         R"("values": ["4841564E4553494D2D48572D30303031"]}, )"
+                         R"("role": "hardware"}, )"
                          R"({"did": "D221", )"
-                         R"("role": "software"})")
+                         R"("role": "software"})",
+    const char* did = "D220")
 {
     Flash f = restoring_flash();
+    bound(f, did);
     f.op_extra =
         std::string(R"(, "leave": "reset", "ident": [)") + idents + "]";
     return flash_made(f);
@@ -97,15 +98,14 @@ CASE_ROW(only_what, another_modules_copy_ends_before_the_floor, b)
 
 TEST(SessionIdentityTest, AListedHardwareIdLeftUnreadEndsTheRestoreAnywhere)
 {
-    const char* idents = R"({"did": "D2FF", "role": "hardware", )"
-                         R"("values": ["4841564E4553494D2D48572D30303031"]})";
+    const char* idents = R"({"did": "D2FF", "role": "hardware"})";
     const auto unread = [](ecuio_dump_file::record& r) {
         r.idents[0].did = 0xD2FF;
     };
     for (const bool car : {true, false}) {
         Bench b;
         arm(b);
-        ASSERT_NO_FATAL_FAILURE(b.start(identified_restore(idents)));
+        ASSERT_NO_FATAL_FAILURE(b.start(identified_restore(idents, "D2FF")));
         const std::string copy = copy_of(b, unread);
         std::unique_ptr<CarLink> link(car ? new CarLink(b) : nullptr);
         ASSERT_EQ(restore(b, copy), ECUIO_OK) << ecuio_last_error_detail();

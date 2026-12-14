@@ -45,8 +45,8 @@ TEST(PluginOperationTest, AFlashsDeclarationsReadBack)
     f.flash_extra = R"(, "overwrite_safe": true)";
     f.images[0].extra = R"(, "dfi": "11")";
     f.op_extra.clear();
-    f.boot = R"([{"address": "00", "bytes": 16}, )"
-             R"({"address": "0007F000", "bytes": 4096}])";
+    f.map.boot = R"({"kind": "boot", "address": "00", "bytes": 16}, )"
+                 R"({"kind": "boot", "address": "0007F000", "bytes": 4096})";
     const Plugin p = loaded(f);
     ASSERT_NE(p.get(), nullptr);
     ecuio_plugin_operation_flash_t got{};
@@ -191,21 +191,14 @@ TEST(PluginOperationTest, AFlashsRefusalsSayWhy)
                       "erase or its check");
 
     f = Flash();
-    f.ident = R"("ident": [{"did": "D221", "role": "software"}])";
-    EXPECT_EQ(why(f), "operation 'flash-code': it lists no hardware id: its "
-                      "boot ranges hold only for the hardware it lists");
-
     f.ident = R"("ident": [{"did": "D220", "role": "hardware"}])";
-    EXPECT_NE(why(f).find("a flash's hardware identification lists its "
-                          "values"),
+    EXPECT_NE(why(f).find("reads no identification of its memory map's did"),
               std::string::npos)
         << why(f);
 
-    f.ident = R"("ident": [{"did": "D220", "role": "hardware", )"
-              R"("values": ["A5"]}, {"did": "D221", "role": "software", )"
+    f.ident = R"("ident": [{"did": "D221", "role": "hardware", )"
               R"("values": ["A5"]}])";
-    EXPECT_NE(why(f).find("an identification's values are a flash's "
-                          "hardware id's"),
+    EXPECT_NE(why(f).find("an identification's values are its memory map's"),
               std::string::npos)
         << why(f);
 
@@ -224,26 +217,26 @@ TEST(PluginOperationTest, AFlashsBootRangesAreNeverWithinReach)
     };
     const char* const two = R"([{"address": "00080000", "bytes": 256}, )"
                             R"({"address": "00080100", "bytes": 256}])";
+    const char* const kFar = R"({"kind": "flash", "address": "00200000", )"
+                             R"("bytes": 4096, "erase_unit": 256})";
     const Case cases[] = {
-        {R"([{"address": "00080100", "bytes": 1}])", two,
+        {R"({"kind": "boot", "address": "00080100", "bytes": 1})", two,
          "a download reaches a boot range"},
-        {R"([{"address": "0007FFFF", "bytes": 2}])", two,
+        {R"({"kind": "boot", "address": "0007FFFF", "bytes": 2})", two,
          "a download reaches a boot range"},
-        {R"([{"address": "00", "bytes": 16}, {"address": "08", "bytes": 16}])",
-         two, "two boot ranges share an address"},
-        {R"([{"address": "FFFFFFFF", "bytes": 2}])", two,
-         "a boot range doesn't fit a download's address_bytes"},
     };
     for (const Case& c : cases) {
         Flash f;
-        f.boot = c.boot;
+        f.map.boot = c.boot;
+        f.map.flash = kFar;
         f.sectors = c.sectors;
         EXPECT_EQ(why(f), std::string("operation 'flash-code': ") + c.why)
             << c.boot;
     }
     Flash narrow;
     narrow.images[0].address_bytes = 3;
-    narrow.boot = R"([{"address": "01000000", "bytes": 16}])";
+    narrow.map.flash = kFar;
+    narrow.map.boot = R"({"kind": "boot", "address": "01000000", "bytes": 16})";
     EXPECT_EQ(why(narrow), "operation 'flash-code': a boot range doesn't fit "
                            "a download's address_bytes")
         << "at 3 address bytes, 01000000 would go out as 000000";
@@ -355,9 +348,10 @@ TEST(PluginOperationTest, AFlashsShapeIsItsOwn)
 TEST(PluginOperationTest, AFlashsIdentifiersReadBackWithTheBootloadersMark)
 {
     Flash f;
+    f.map.did = "D220";
+    f.map.values = R"(["A5", "A5B6"])";
     f.op_extra = R"(, "ident": [{"did": "D220", "role": "hardware", )"
-                 R"("boot": true, "values": ["A5", "A5B6"]}, )"
-                 R"({"did": "D221", "role": "software"}])";
+                 R"("boot": true}, {"did": "D221", "role": "software"}])";
     const Plugin p = loaded(f);
     ASSERT_NE(p.get(), nullptr);
     ecuio_plugin_operation_ident_t d{};

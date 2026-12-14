@@ -1,3 +1,4 @@
+#include "memory_map_support.h"
 #include "../core/src/operation_flash.h"
 #include "../core/src/operation_identity.h"
 #include "../core/src/operation_journal.h"
@@ -43,6 +44,7 @@ static plan sequence_plan()
     p.writes.pass = {0x00};
     p.writes.sectors = {{kBase, kSector}, {kBase + kSector, kSector}};
     p.writes.boot = {{kBoot, kBootBytes}};
+    memory_test::bind_map(p, kSector);
     return p;
 }
 

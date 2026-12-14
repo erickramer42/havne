@@ -141,6 +141,7 @@ struct ecuio_plugin {
     std::unique_ptr<ecuio_plugin_loader::conversation> conversation;
     /* The operation tier's plans (plugin_operations.cpp); none without it */
     std::vector<ecuio_operation::plan> operations;
+    std::vector<ecuio_operation::memory_map> maps;
     /* conversation's copy for the registry, made at the first register */
     std::shared_ptr<const ecuio_conversation_part> conversation_part;
     std::vector<ecuio_plugin_loader::match_rule> match;

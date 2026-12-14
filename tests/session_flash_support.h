@@ -39,6 +39,8 @@ inline Flash sim_flash()
 {
     Flash f;
     f.images[0].blob = image_two_sectors();
+    f.map.flash = R"({"kind": "flash", "address": "00080000", )"
+                  R"("bytes": 65536, "erase_unit": 4096})";
     f.sectors = R"([{"address": "00080000", "bytes": 4096}, )"
                 R"({"address": "00081000", "bytes": 4096}])";
     return f;
@@ -49,6 +51,7 @@ inline conversation_test::Made flash_made(const Flash& f = sim_flash(),
 {
     conversation_test::Made m = session_operation::made(guest);
     m.operations = f.json();
+    m.memory = f.map.json();
     m.files_extra = R"(, "code.bin": {"kind": "bin", "base64": ")" +
                     conversation_test::base64(f.images[0].blob) + "\"}";
     return m;
@@ -70,6 +73,7 @@ inline conversation_test::Made restore_made(bool bins = true)
     }
     conversation_test::Made m = made();
     m.operations = f.json();
+    m.memory = f.map.json();
     return m;
 }
 
@@ -129,12 +133,19 @@ inline Bytes leave_of(const Bench& b)
     return b.sent.size() < 2 ? Bytes{} : b.sent[reset ? at - 1 : at];
 }
 
+inline void bound(Flash& f, const char* did = "D220",
+                  const char* value = "4841564E4553494D2D48572D30303031")
+{
+    f.map.did = did;
+    f.map.values = std::string("[\"") + value + "\"]";
+}
+
 inline Flash identified_flash()
 {
     Flash f = sim_flash();
+    bound(f);
     f.op_extra = R"(, "leave": "reset", "ident": [)"
-                 R"({"did": "D220", "role": "hardware", )"
-                 R"("values": ["4841564E4553494D2D48572D30303031"]}, )"
+                 R"({"did": "D220", "role": "hardware"}, )"
                  R"({"did": "D2FF", "role": "software"}])";
     return f;
 }

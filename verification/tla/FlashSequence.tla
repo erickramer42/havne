@@ -1,7 +1,7 @@
 ---------------------------- MODULE FlashSequence ----------------------------
 EXTENDS Naturals
 
-CONSTANTS Rogue, MaxRuns, MaxFaults, MaxPending
+CONSTANTS Rogue, MaxRuns, MaxFaults, MaxPending, Layout
 
 \* Action to code (ADR-0068). Start, StartRecovery: core_operation.cpp
 \* (flash_journal, flash_recovery_journal) and request_operation.h
@@ -15,18 +15,30 @@ CONSTANTS Rogue, MaxRuns, MaxFaults, MaxPending
 \* Timeout: flash_silence. Finish: request_flash.h flash_finish's journal
 \* mark. Leave: flash_finish's held, then own_leave. Deliver: the module
 \* (sim_flash.h). Tests: tests/test_flash_sequence.cpp.
+\* The map (ADR-0072): Allowed is memory_map.h sector_in_map, held by
+\* flash_gate_begin and gate_erased; "hdl" and "start" are a kernel read's
+\* download and start, held by memory_gate.h wire_ok. Layout "split"
+\* leaves a boot fragment out of the map, "wide" gives a sector an erase
+\* unit it shares with an unlisted byte.
 
 None == 9
-Addr == 0..3
-Boot == {0}
-Units == <<2, 3>>
-SectorUnits == {2, 3}
-Width == 2
-Widths == {1, 2}
+Addr == 0..5
+BootDecl == {0}
+Boot == IF Layout = "split" THEN {0, 2} ELSE BootDecl
+FlashRanges == {4, 5}
+RamRanges == {3}
+HelperRam == {3}
+UnitOf(a) == IF Layout = "wide" /\ a \in {2, 4} THEN {2, 4} ELSE {a}
+Allowed(a) == UnitOf(a) \subseteq FlashRanges
+Units == <<4, 5>>
+SectorUnits == {4, 5}
+Width == 3
+Widths == {2, 3}
 Blocks == 2
 Field(a, w) == a % (2 ^ w)
 
-NoReq == [svc |-> "none", target |-> 0, field |-> 0, w |-> Width, ctr |-> 0]
+NoReq == [svc |-> "none", target |-> 0, field |-> 0, w |-> Width, ctr |-> 0,
+          id |-> "none"]
 NoWire == [st |-> "none", q |-> NoReq, pos |-> FALSE, pass |-> FALSE]
 IdleRun == [ph |-> "idle", rec |-> FALSE, i |-> 1, ctr |-> 0,
             canceled |-> FALSE, result |-> "none", sentErase |-> FALSE,
@@ -34,12 +46,12 @@ IdleRun == [ph |-> "idle", rec |-> FALSE, i |-> 1, ctr |-> 0,
 OpenGate == [erased |-> None, open |-> FALSE, acked |-> 0]
 
 VARIABLES mod, run, gate, wire, disk, faults, runs,
-          eraseOk, blockOk, resetOk, hw, bootIdent, jmatch
+          eraseOk, blockOk, resetOk, hw, bootIdent, jmatch, sent
 
 vars == <<mod, run, gate, wire, disk, faults, runs,
-          eraseOk, blockOk, resetOk, hw, bootIdent, jmatch>>
+          eraseOk, blockOk, resetOk, hw, bootIdent, jmatch, sent>>
 fixed == <<hw, bootIdent>>
-hist == <<eraseOk, blockOk, resetOk>>
+hist == <<eraseOk, blockOk, resetOk, sent>>
 
 BootIntact == \A b \in Boot : mod.mem[b] = "old"
 ModuleWhole == mod.passed /\ \A s \in SectorUnits : mod.mem[s] = "new"
@@ -48,7 +60,8 @@ Active == run.ph \notin {"idle", "ended"}
 Busy == run.ph \notin {"idle", "ended", "finish", "leave"}
 Held == run.result # "written" /\ (run.sentErase \/ run.rec)
 End(r) == [run EXCEPT !.ph = "finish", !.result = r]
-Claims == IF Rogue THEN {SectorUnits, SectorUnits \cup Boot}
+Claims == IF Rogue THEN {SectorUnits} \cup
+                         {SectorUnits \cup {a} : a \in Addr \ SectorUnits}
           ELSE {SectorUnits}
 
 Init ==
@@ -64,6 +77,7 @@ Init ==
     /\ hw \in {"listed", "other"}
     /\ bootIdent \in BOOLEAN
     /\ jmatch = FALSE
+    /\ sent = {}
 
 Begin(rec) ==
     /\ run.ph \in {"idle", "ended"}
@@ -98,6 +112,8 @@ Checks ==
     /\ IF HardwareMatched
        THEN \/ run' = [run EXCEPT !.ph = "journal", !.chk = TRUE]
                /\ faults' = faults
+            \/ run' = [run EXCEPT !.ph = "helper", !.chk = TRUE]
+               /\ faults' = faults
             \/ faults < MaxFaults /\ run' = End("fail")
                /\ faults' = faults + 1
        ELSE run' = End("unmatched") /\ faults' = faults
@@ -118,11 +134,19 @@ Ws == IF Rogue THEN Widths ELSE {Width}
 Counters == IF Rogue THEN {run.ctr + 1, run.ctr + 2} ELSE {run.ctr + 1}
 
 Spans(svc) ==
-    {[svc |-> svc, target |-> t, field |-> Field(t, w), w |-> w, ctr |-> 0] :
+    {[svc |-> svc, target |-> t, field |-> Field(t, w), w |-> w, ctr |-> 0,
+      id |-> "none"] :
      t \in Targets, w \in Ws}
 
+Ids == IF Rogue THEN {"go", "erase"} ELSE {"go"}
+
 Candidates ==
-    CASE run.ph = "erase" -> Spans("erase")
+    CASE run.ph = "helper" ->
+            {[NoReq EXCEPT !.svc = "hdl", !.target = t, !.field = t] :
+             t \in IF Rogue THEN Addr ELSE HelperRam}
+      [] run.ph = "hstart" ->
+            {[NoReq EXCEPT !.svc = "start", !.id = i] : i \in Ids}
+      [] run.ph = "erase" -> Spans("erase")
       [] run.ph = "open" -> Spans("open")
       [] run.ph = "block" ->
             {[NoReq EXCEPT !.svc = "block", !.target = Units[run.i],
@@ -131,8 +155,10 @@ Candidates ==
       [] OTHER -> {Request("check")}
 
 GatePass(q) ==
-    CASE q.svc = "erase" ->
-            /\ q.w = Width /\ q.field \in run.claim /\ q.field \notin Boot
+    CASE q.svc = "hdl" -> q.field \in HelperRam
+      [] q.svc = "start" -> q.id # "erase"
+      [] q.svc = "erase" ->
+            /\ q.w = Width /\ q.field \in run.claim /\ Allowed(q.field)
             /\ ~gate.open
       [] q.svc = "open" -> q.w = Width /\ q.field = gate.erased /\ ~gate.open
       [] q.svc = "block" ->
@@ -142,7 +168,8 @@ GatePass(q) ==
       [] OTHER -> FALSE
 
 SendFlash ==
-    /\ run.ph \in {"erase", "open", "block", "exit", "check"}
+    /\ run.ph \in {"helper", "hstart", "erase", "open", "block", "exit",
+                   "check"}
     /\ wire.st = "none"
     /\ ~run.canceled
     /\ \E q \in Candidates :
@@ -154,8 +181,12 @@ SendFlash ==
                                    /\ hw = "listed"))
                 /\ blockOk' = (blockOk /\ (q.svc = "block" =>
                                    q.ctr = run.ctr + 1))
+                /\ sent' = sent \cup
+                       (IF q.svc \in {"erase", "hdl", "start"}
+                        THEN {[svc |-> q.svc, field |-> q.field, id |-> q.id]}
+                        ELSE {})
            ELSE /\ run' = End("outside")
-                /\ UNCHANGED <<fixed, jmatch, wire, eraseOk, blockOk>>
+                /\ UNCHANGED <<fixed, jmatch, wire, eraseOk, blockOk, sent>>
     /\ UNCHANGED <<fixed, jmatch, mod, gate, disk, faults, runs, resetOk>>
 
 Reply(m, pos, pass) ==
@@ -168,7 +199,10 @@ DeliverErase ==
     /\ wire.st = "req"
     /\ wire.q.svc = "erase"
     /\ LET f == wire.q.field
-           erased == [mod EXCEPT !.mem[f] = "erased", !.passed = FALSE]
+           erased == [mod EXCEPT !.mem = [a \in Addr |->
+                                     IF a \in UnitOf(f) THEN "erased"
+                                     ELSE mod.mem[a]],
+                                 !.passed = FALSE]
        IN IF Ready
           THEN \/ Reply(erased, TRUE, FALSE) /\ faults' = faults
                \/ /\ faults < MaxFaults
@@ -187,6 +221,13 @@ DeliverOther ==
               THEN Reply([mod EXCEPT !.sess = "prog", !.unl = FALSE,
                                      !.win = None, !.got = 0], TRUE, FALSE)
               ELSE wire' = [wire EXCEPT !.st = "lost"] /\ mod' = mod
+         [] q.svc = "hdl" ->
+              Reply([mod EXCEPT !.mem[q.field] = "helper"], TRUE, FALSE)
+         [] q.svc = "start" /\ q.id = "erase" ->
+              \E a \in Addr :
+                  Reply([mod EXCEPT !.mem[a] = "erased", !.passed = FALSE],
+                        TRUE, FALSE)
+         [] q.svc = "start" /\ q.id # "erase" -> Reply(mod, TRUE, FALSE)
          [] q.svc = "27" ->
               Reply([mod EXCEPT !.unl = (mod.sess = "prog")],
                     mod.sess = "prog", FALSE)
@@ -217,6 +258,8 @@ Deliver == DeliverErase \/ DeliverOther
 
 Advance(q) ==
     CASE q.svc = "10" -> [run EXCEPT !.ph = "unlock"]
+      [] q.svc = "hdl" -> [run EXCEPT !.ph = "hstart"]
+      [] q.svc = "start" -> [run EXCEPT !.ph = "journal"]
       [] q.svc = "27" -> [run EXCEPT !.ph = "checks"]
       [] q.svc = "erase" -> [run EXCEPT !.ph = "open"]
       [] q.svc = "open" -> [run EXCEPT !.ph = "block", !.ctr = 0]
@@ -276,7 +319,8 @@ Leave ==
             /\ run' = run
        ELSE /\ run' = [run EXCEPT !.ph = "ended"]
             /\ UNCHANGED <<fixed, jmatch, wire, resetOk>>
-    /\ UNCHANGED <<fixed, jmatch, mod, gate, disk, faults, runs, eraseOk, blockOk>>
+    /\ UNCHANGED <<fixed, jmatch, mod, gate, disk, faults, runs, eraseOk, blockOk,
+                   sent>>
 
 Fault(w2, m2) ==
     /\ faults < MaxFaults
@@ -337,6 +381,15 @@ ResetAfterCheck == resetOk
 
 InterruptedRecoverable ==
     ~(ModuleWhole \/ ModuleUntouched) => disk = "writing"
+
+NoProtectedWrite ==
+    \A a \in Addr \ (FlashRanges \cup RamRanges) : mod.mem[a] = "old"
+
+WireInMap ==
+    \A q \in sent :
+        CASE q.svc = "erase" -> UnitOf(q.field) \subseteq FlashRanges
+          [] q.svc = "hdl" -> q.field \in HelperRam
+          [] OTHER -> q.id # "erase"
 
 RecoveryEnds == ~(ModuleWhole \/ ModuleUntouched) ~> ModuleWhole
 =============================================================================

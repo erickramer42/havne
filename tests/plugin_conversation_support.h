@@ -117,6 +117,7 @@ struct Made {
     std::string variant_files = R"(["a.json"])";
     std::string publisher;
     std::string operations;
+    std::string memory;
     std::string data = kData;
 
     std::string conversation() const
@@ -154,6 +155,9 @@ struct Made {
         }
         if (!operations.empty()) {
             out += ", \"operations\": " + operations;
+        }
+        if (!memory.empty()) {
+            out += ", \"memory\": " + memory;
         }
         return out + "}";
     }

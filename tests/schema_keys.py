@@ -9,6 +9,7 @@ LOADERS = ("core/src/signal_file.cpp", "core/src/signal_file_parts.cpp",
            "core/src/plugin_conversation.cpp", "core/src/plugin_publisher.cpp",
            "core/src/plugin_operations.cpp",
            "core/src/plugin_operation_closing.cpp", "core/src/plugin.cpp",
+           "core/src/plugin_memory.cpp",
            "core/src/condition_file.cpp")
 RULES = "core/src/signal_file_rules.cpp"
 SCHEMAS = ("signal-file", "plugin-manifest", "plugin-fixtures", "condition-file")
@@ -54,7 +55,8 @@ CALLS = {
     ("plugin_operations.cpp", '"a routine"', 1): ("plugin-manifest", "/$defs/operationRoutine"),
     ("plugin_operations.cpp", '"the flash"', 1): ("plugin-manifest", "/$defs/operationFlash"),
     ("plugin_operations.cpp", '"a sector"', 1): ("plugin-manifest", "/$defs/operationSector"),
-    ("plugin_operations.cpp", '"a boot range"', 1): ("plugin-manifest", "/$defs/operationBoot"),
+    ("plugin_memory.cpp", '"a memory map"', 1): ("plugin-manifest", "/$defs/memoryMap"),
+    ("plugin_memory.cpp", '"a memory range"', 1): ("plugin-manifest", "/$defs/memoryRange"),
     ("plugin_operation_closing.cpp", '"a closing step"', 1):
         ("plugin-manifest", "/$defs/operationClosing"),
     ("plugin_operations.cpp", "\"a flash's step\"", 1): ("plugin-manifest", "/$defs/operationImage"),

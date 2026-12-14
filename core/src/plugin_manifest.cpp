@@ -257,7 +257,8 @@ void loader::read_format(const Value& root, ecuio_plugin& p)
     only_keys(root,
               {"havne_plugin", "id", "name", "version", "requires", "lineage",
                "source", "tiers", "match", "ecus", "variants", "fixtures",
-               "files", "conversation", "pages", "publisher", "operations"},
+               "files", "conversation", "pages", "publisher", "operations",
+               "memory"},
               "the manifest");
 }
 

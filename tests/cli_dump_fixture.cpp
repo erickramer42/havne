@@ -54,6 +54,7 @@ conversation_test::Made kernel_package(const char* bytes = nullptr,
     }
     conversation_test::Made m = session_operation::made();
     m.operations = k.json();
+    m.memory = k.map.json();
     m.files_extra = R"(, "kernel.bin": {"kind": "bin", "base64": ")" +
                     conversation_test::base64(k.blob) + "\"}";
     return m;

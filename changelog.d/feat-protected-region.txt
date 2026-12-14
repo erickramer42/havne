@@ -1,0 +1,9 @@
+### Added
+- A plugin manifest declares its modules' memory maps under `"memory"` (ADR-0072): boot (1 to 4 ranges), flash ranges with their erase unit, and RAM, the module's erase routines, how an erase names its sector, and the identifier values the map holds for. Every byte no range names is protected, and a flash or kernel read names the map it is held to.
+- Core holds every write to the map: a sector outside whole erase units of a flash range, a helper outside a RAM range, or a start, check or closing routine (a dump's too) that is an erase is refused at load; a run or recovery whose sectors the map doesn't hold ends OUTSIDE_PLAN before its first request; on the wire no erase routine leaves outside the flash's own gate, no `3D` is sent, and a helper's download is held to its exact bytes, block by block.
+- `ecuio_plugin_memory_map_count`, `ecuio_plugin_memory_map`, `ecuio_plugin_memory_range`, `ecuio_plugin_memory_erase` and `ecuio_plugin_memory_value` read the maps; `ecuio_plugin_operation_t.memory_map` names a plan's.
+- The flash models check `NoProtectedWrite` and `WireInMap`, with a split boot, an erase unit wider than a sector and a journal the plan no longer holds.
+
+### Changed
+- A flash or kernel read whose manifest has no memory map is refused at load; a flash's `"boot"` and an identifier's `"values"` move to the map.
+- A kernel read reads its identifiers in the extended session before its own, and runs only on a module whose identifier the map lists.

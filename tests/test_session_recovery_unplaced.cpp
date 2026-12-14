@@ -28,9 +28,9 @@ constexpr uint32_t kPick =
 static Flash pinned_flash()
 {
     Flash f = sim_flash();
+    bound(f);
     f.op_extra = R"(, "leave": "reset", "ident": [)"
-                 R"({"did": "D220", "role": "hardware", "boot": true, )"
-                 R"("values": ["4841564E4553494D2D48572D30303031"]}])";
+                 R"({"did": "D220", "role": "hardware", "boot": true}])";
     return f;
 }
 

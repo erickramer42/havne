@@ -70,6 +70,7 @@ enum class run_end : uint8_t {
     moving,
     voltage_low,
     voltage_high,
+    outside_plan,
 };
 
 enum class block_fault : uint8_t {
@@ -138,6 +139,7 @@ struct run {
     uint8_t ident_value[ECUIO_PLUGIN_MAX_IDENTS][ECUIO_DUMP_IDENT_MAX] = {};
     helper_run h;
     bool left = false;
+    bool quieted = false;
     bool boot_only = false;    /* a recovery's: what its bootloader answers */
     uint32_t wire_max = 0; /* the most bytes one request may carry */
     uint8_t wire[kWireMost] = {};
@@ -149,13 +151,19 @@ struct run {
     uint8_t prev[kChunkMax] = {};
 };
 
+inline bool binds_first(const plan& p)
+{
+    return p.has_flash || (p.has_kernel && p.has_map);
+}
+
 /* A run of p, which outlives it, at its start */
 inline void begin(run& r, const plan& p, uint32_t wire_max = 0)
 {
     r = run{};
     r.p = &p;
     r.wire_max = wire_max;
-    if (p.has_kernel && p.helper.quiet_session != 0) {
+    if (p.has_kernel && p.helper.quiet_session != 0 && !binds_first(p)) {
+        r.quieted = true;
         r.at = run_stage::quiet;
     }
 }
@@ -191,7 +199,7 @@ inline void close(run& r, run_end e, uint8_t nrc = 0)
 
 inline bool flash_idents_due(const run& r)
 {
-    return r.p->has_flash && !r.before && r.ident < r.p->idents.size();
+    return binds_first(*r.p) && !r.before && r.ident < r.p->idents.size();
 }
 
 inline uint32_t session_wanted(const run& r)
@@ -218,7 +226,13 @@ inline void settle(run& r)
            !p.idents[r.ident].boot) {
         ++r.ident;
     }
-    r.before = r.before || (p.has_flash && !flash_idents_due(r));
+    r.before = r.before || (binds_first(p) && !flash_idents_due(r));
+    if (p.has_kernel && p.helper.quiet_session != 0 && r.before &&
+        !r.quieted) {
+        r.quieted = true;
+        r.at = run_stage::quiet;
+        return;
+    }
     if (session_wanted(r) != r.session) {
         r.at = run_stage::enter;
         return;
@@ -277,7 +291,7 @@ inline void left(run& r)
 /* A flash's identifiers before its own session */
 inline bool may_go_unread(const run& r)
 {
-    return r.at == run_stage::ident_before && r.p->has_flash;
+    return r.at == run_stage::ident_before && binds_first(*r.p);
 }
 
 /* The identifier asked is left unread, a warning */
