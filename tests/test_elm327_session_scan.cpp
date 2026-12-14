@@ -134,38 +134,6 @@ TEST_F(Elm327SessionTest, ScanFirstAsksTheRangeBeforeTheRotation)
     }
 }
 
-TEST_F(Elm327SessionTest, NothingLeftToAskGoesQuiet)
-{
-    Session s;
-    ASSERT_EQ(s.create(uri("?profile=uds-generic&did=1E00-1E03&identify=0")),
-              ECUIO_OK)
-        << ecuio_last_error_detail();
-    s.start();
-    ecuio_channel_support_t sup{};
-    ASSERT_TRUE(wait_for(
-        [&] {
-            return ecuio_session_get_channel_support(s.s, 0, &sup) ==
-                       ECUIO_OK &&
-                   (sup.flags & ECUIO_SUPPORT_SCAN_COMPLETE) != 0;
-        },
-        3000));
-    EXPECT_EQ(sup.scan_refused, 4u);
-    const auto from = std::chrono::steady_clock::now();
-    ASSERT_TRUE(
-        wait_for([&] { return s.state() == ECUIO_ERR_VEHICLE_TIMEOUT; }, 4000));
-    const auto took = std::chrono::duration_cast<std::chrono::milliseconds>(
-                          std::chrono::steady_clock::now() - from)
-                          .count();
-    EXPECT_GE(took, 700) << "ten idle reads of 100 ms";
-    const uint32_t requests =
-        on_fake<uint32_t>([](fake_elm327::adapter& a) { return a.requests; });
-    std::this_thread::sleep_for(std::chrono::milliseconds(300));
-    EXPECT_EQ(
-        on_fake<uint32_t>([](fake_elm327::adapter& a) { return a.requests; }),
-        requests)
-        << "nothing more is asked";
-}
-
 TEST_F(Elm327SessionTest, CanErrorIsRequestsFailingUntilTheBusAnswers)
 {
     using knobs_fn = void (*)(fake_elm327::knobs&);

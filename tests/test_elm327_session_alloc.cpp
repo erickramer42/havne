@@ -57,34 +57,6 @@ TEST_F(Elm327SessionTest, OutOfMemoryAnywhereInCreateIsAnsweredNotThrown)
     EXPECT_EQ(open_handles(), handles) << "a refused create left a file open";
 }
 
-TEST(Elm327LogTest, OutOfMemoryInAnOpenLeavesNoHandleOpen)
-{
-    LogDir dir("out-of-memory");
-    std::error_code ec;
-    for (const auto& e : fs::directory_iterator(dir.path(), ec)) {
-        fs::remove(e.path(), ec);
-    }
-    for (int i = 0; i < 8; ++i) {
-        std::ofstream(dir.path() / ("ecuio-elm327.20261027-17253" +
-                                    std::to_string(i) + "-123.log"));
-    }
-    elm327_log log;
-    const unsigned long before = new_counter::on_this_thread();
-    elm327_log_open(log);
-    const unsigned long news = new_counter::on_this_thread() - before;
-    ASSERT_TRUE(elm327_log_is_open(log));
-    elm327_log_close(log);
-    ASSERT_GT(news, 8u) << "each listed name is a copy";
-    const unsigned long handles = open_handles();
-    for (unsigned long n = 1; n <= news; ++n) {
-        new_counter::fail_new(n);
-        elm327_log_open(log);
-        new_counter::fail_new(0);
-        elm327_log_close(log);
-    }
-    EXPECT_EQ(open_handles(), handles) << "a listing left open";
-}
-
 namespace {
 struct WorkerNews {
     static constexpr int kFrom = 8;

@@ -403,10 +403,6 @@ inline bool fake_monitoring()
         [](fake_elm327::adapter& a) { return a.monitoring(); });
 }
 
-const std::vector<uint8_t> kVinReply = {0x49, 0x02, 0x01, 'F', 'A', 'K', 'E',
-                                        'M',  'O',  'N',  'I', 'T', 'O', 'R',
-                                        'V',  'I',  'N',  '0', '0', '1'};
-
 inline void listen_on(Session& s, const std::string& u = uri("?profile=raw"))
 {
     ASSERT_EQ(s.create(u), ECUIO_OK) << ecuio_last_error_detail();

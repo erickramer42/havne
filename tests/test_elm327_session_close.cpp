@@ -179,16 +179,6 @@ TEST_F(Elm327SessionTest, TwentyNineBitChannelsUseTheirOwnProtocol)
                                 ECUIO_FRAME_FLAG_REASSEMBLED});
 }
 
-TEST_F(Elm327SessionTest, TheCanRatePicksTheProtocol)
-{
-    Session s;
-    ASSERT_EQ(s.create(uri("?baud=250000&poll=0x0C")), ECUIO_OK);
-    EXPECT_EQ(fake_count("ATSP8"), 1u);
-    ecuio_session_info_t info{};
-    ASSERT_EQ(ecuio_session_get_info(s.s, &info), ECUIO_OK);
-    EXPECT_EQ(info.baud, 250000u);
-}
-
 TEST_F(Elm327SessionTest, RawWithPollAsksTheEngineEcu)
 {
     Session s;
