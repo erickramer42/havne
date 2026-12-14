@@ -135,8 +135,8 @@ TEST(SessionOperationTest, AnIgnitionOffCloseAsksWaitsForSilenceThenClears)
         EXPECT_TRUE(heard_at(b.beside[i], kClearAll) >= 0 ||
                     has_prefix(lines, head + "skipped"))
             << rx[i] << ": sent on its own channel";
-        EXPECT_LE(std::count(b.beside[i].heard.begin(),
-                             b.beside[i].heard.end(), kClearAll),
+        EXPECT_LE(std::count(b.beside[i].heard.begin(), b.beside[i].heard.end(),
+                             kClearAll),
                   1)
             << rx[i] << ": one clear per module";
     }
