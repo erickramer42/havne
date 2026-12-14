@@ -157,12 +157,18 @@ inline bool binds_first(const plan& p)
 }
 
 /* A run of p, which outlives it, at its start */
-inline void begin(run& r, const plan& p, uint32_t wire_max = 0)
+inline void begin(run& r, const plan& p, uint32_t wire_max = 0,
+                  bool boot_only = false)
 {
     r = run{};
     r.p = &p;
     r.wire_max = wire_max;
-    if (p.has_kernel && p.helper.quiet_session != 0 && !binds_first(p)) {
+    r.boot_only = boot_only;
+    const bool boot_ident =
+        std::any_of(p.idents.begin(), p.idents.end(),
+                    [](const ident& d) { return d.boot; });
+    if (p.has_kernel && p.helper.quiet_session != 0 &&
+        (!binds_first(p) || (boot_only && !boot_ident))) {
         r.quieted = true;
         r.at = run_stage::quiet;
     }
@@ -599,6 +605,7 @@ inline bool opens(const run& r)
 inline void quiet_done(run& r)
 {
     r.asked = false;
+    r.session = 0;
     if (r.canceled) {
         stop(r, run_end::canceled);
     } else {

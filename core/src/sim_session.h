@@ -158,6 +158,9 @@ inline bool ecuio_sim_session_functional(ecuio_sim_session& s, bool programs,
             w.heard != 0 && now_us - w.last_us < w.gap_us ? w.heard + 1 : 1;
         w.last_us = now_us;
     }
+    if (req[0] == 0x10 && s.programming && s.security.unlocked) {
+        ecuio_sim_session_enter(s, ECUIO_STEP_SESSION_PROGRAMMING);
+    }
     if (req[0] == 0x10 && !s.programming && (!w.on || w.heard >= w.burst)) {
         ecuio_sim_session_enter(s, ECUIO_STEP_SESSION_PROGRAMMING);
         w.heard = 0;

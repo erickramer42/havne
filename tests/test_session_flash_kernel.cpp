@@ -15,27 +15,6 @@ using namespace session_flash;
 static const Bytes kStart = {0x31, 0x01, 0x02, 0x01};
 static const Bytes kReset = {0x11, 0x81};
 
-static Flash kernel_flash()
-{
-    Flash f = sim_flash();
-    bound(f);
-    f.helper = true;
-    f.k = sim_kernel();
-    f.map.extra = R"(, "erase_record": "address_size")";
-    f.op_extra = R"(, "leave": "functional_reset", )"
-                 R"("ident": [{"did": "D220", "role": "hardware"}])";
-    return f;
-}
-
-static conversation_test::Made
-kernel_flash_made(const Flash& f = kernel_flash())
-{
-    conversation_test::Made m = flash_made(f);
-    m.files_extra += R"(, "kernel.bin": {"kind": "bin", "base64": ")" +
-                     conversation_test::base64(f.k.blob) + "\"}";
-    return m;
-}
-
 static ecuio_sim_flash_faults kf(ecuio_sim_flash_faults f = {})
 {
     f.bare = true;
@@ -73,6 +52,21 @@ static size_t resets(const Bench& b)
 
 static const Bytes kErase = {0x31, 0x01, 0xFF, 0x00};
 
+static void quiet_first(const Bench& b)
+{
+    const auto q = std::find_if(b.functional.begin(), b.functional.end(),
+                                [](const std::pair<uint32_t, Bytes>& f) {
+                                    return f.second == Bytes{0x10, 0x82};
+                                });
+    ASSERT_NE(q, b.functional.end());
+    const size_t at = b.functional_after[static_cast<size_t>(
+        q - b.functional.begin())];
+    EXPECT_LE(at, first_of(b, {0x10, 0x02}))
+        << "the quiet goes before the session the helper needs";
+    EXPECT_LT(first_of(b, {0x10, 0x02}), first_of(b, {0x27}));
+    EXPECT_LT(first_of(b, {0x27}), first_of(b, {0x34}));
+}
+
 TEST(SessionFlashKernelTest,
      TheHelperRunsBeforeTheErasesAndTheLeaveIsAFunctionalReset)
 {
@@ -94,8 +88,7 @@ TEST(SessionFlashKernelTest,
     EXPECT_EQ(b.node.s.flash.erases, 2u);
     EXPECT_EQ(first_of(b, {0x11}), b.sent.size()) << "no physical reset";
     ASSERT_EQ(resets(b), 1u);
-    ASSERT_FALSE(b.functional.empty());
-    EXPECT_EQ(b.functional.front().second, (Bytes{0x10, 0x82}));
+    quiet_first(b);
 }
 
 TEST(SessionFlashKernelTest, AHelperRefusedEndsBeforeTheFloorAndLeaves)
@@ -162,6 +155,7 @@ TEST(SessionFlashKernelTest,
     ASSERT_EQ(recover(b), ECUIO_OK) << ecuio_last_error_detail();
     const ecuio_operation_state_t v = b.until_ended(20000);
     ASSERT_EQ(v.end, ECUIO_OPERATION_END_RECOVERED) << v.words;
+    quiet_first(b);
     EXPECT_LT(first_of(b, kStart), first_of(b, kErase))
         << "the helper never survives a restart: it goes again";
     EXPECT_EQ(b.region(kCode, 2 * kSector), image_two_sectors());
