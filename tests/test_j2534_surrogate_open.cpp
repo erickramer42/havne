@@ -9,6 +9,9 @@
 #ifdef _WIN32
 #include <fcntl.h>
 #include <io.h>
+#else
+#include <sys/wait.h>
+#include <unistd.h>
 #endif
 
 TEST(J2534SurrogateTest, BlockedVendorOpenFailsAtHandshakeTimeout)
@@ -180,6 +183,64 @@ TEST(J2534SurrogateTest, TheSurrogateIsTheOneItWasBuiltAndNamedFor)
         EXPECT_EQ(ecuio_j2534_sur_connect_channel(h, 0, 0, &channel), ECUIO_OK);
         EXPECT_EQ(ecuio_j2534_sur_close(h), ECUIO_OK);
     }
+}
+
+#endif
+
+#ifndef _WIN32
+
+TEST(J2534SurrogateTest, AChildEndingWithoutItsStatusByteIsAFailure)
+{
+    {
+        EnvArm arm("ECUIO_FAKE_EXIT_ON_OPEN", "1");
+        ecuio_j2534_sur_handle_t* h = nullptr;
+        EXPECT_EQ(ecuio_j2534_sur_open(fake_dll_path(), fake_dll_arch(), &h),
+                  ECUIO_ERR_LOAD_FAILED)
+            << ecuio_last_error_detail();
+        EXPECT_EQ(h, nullptr);
+    }
+    ecuio_j2534_sur_handle_t* h = nullptr;
+    {
+        EnvArm arm("ECUIO_FAKE_EXIT_ON_CLOSE", "1");
+        EnvArm code("ECUIO_FAKE_EXIT_CODE", "0");
+        ASSERT_EQ(ecuio_j2534_sur_open(fake_dll_path(), fake_dll_arch(), &h),
+                  ECUIO_OK);
+    }
+    EXPECT_EQ(ecuio_j2534_sur_close(h), ECUIO_ERR_SURROGATE_FAILED)
+        << "an exit(0) in PassThruClose wrote no status";
+}
+
+TEST(J2534SurrogateTest, ASurrogateGivenBadArgumentsWritesItsStatus)
+{
+    std::string exe;
+    if (const char* set = std::getenv(surrogate_env())) {
+        exe = set;
+    } else {
+        char self[4096] = {};
+        const ssize_t n = readlink("/proc/self/exe", self, sizeof self - 1);
+        ASSERT_GT(n, 0);
+        exe = std::string(self, static_cast<size_t>(n));
+        exe = exe.substr(0, exe.rfind('/') + 1) + surrogate_name();
+    }
+    int st[2] = {-1, -1};
+    ASSERT_EQ(pipe(st), 0);
+    const pid_t pid = fork();
+    ASSERT_GE(pid, 0);
+    if (pid == 0) {
+        if (dup2(st[1], 4) < 0) {
+            _exit(126);
+        }
+        execl(exe.c_str(), exe.c_str(), "lib.so", nullptr);
+        _exit(127);
+    }
+    (void)close(st[1]);
+    unsigned char code = 0;
+    EXPECT_EQ(read(st[0], &code, 1), 1) << exe;
+    EXPECT_EQ(code, 1u);
+    (void)close(st[0]);
+    int status = 0;
+    ASSERT_EQ(waitpid(pid, &status, 0), pid);
+    EXPECT_TRUE(WIFEXITED(status) && WEXITSTATUS(status) == 1) << status;
 }
 
 #endif

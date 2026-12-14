@@ -197,7 +197,9 @@ bool log_child_exit(ecuio_j2534_sur_handle_t* h, uint32_t* out_code)
         : (code == 4) ? kLoadStage
         : (code == 5) ? "a mandatory export is missing (named in the child log)"
         : (code == 7) ? "could not connect to the app's pipe"
-                      : "unknown";
+        : (code == ecuio_sur_client::kExitUnknown)
+            ? "no status byte (the library may have ended it)"
+            : "unknown";
     SUR_LOG(h, "open: child exited with code %lu (%s)\n",
             static_cast<unsigned long>(code), stage);
     return true;
@@ -219,6 +221,12 @@ ecuio_status_t child_exit_failed(uint32_t code)
     case 7:
         ecuio_detail_set("the surrogate couldn't connect to the app's pipe");
         return ECUIO_ERR_SURROGATE_FAILED;
+    case ecuio_sur_client::kExitUnknown:
+        ecuio_detail_set("the surrogate ended while loading the library "
+                         "without saying why (its session log, in %s, may "
+                         "say more)",
+                         kLogPlace);
+        return ECUIO_ERR_LOAD_FAILED;
     default:
         ecuio_detail_set("the surrogate exited during startup with code %lu",
                          static_cast<unsigned long>(code));
