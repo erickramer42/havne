@@ -260,6 +260,7 @@ CASE_ROW(speeds_are, no_engine_module_means_no_rpm_for_every_target, fixture)
     static Clears held;
     ASSERT_NO_FATAL_FAILURE(held.make(2));
     held.e.chans[0].part_written = true;
+    EXPECT_FALSE(held.request({0})) << "a part-written target";
     ASSERT_TRUE(held.request({1}));
     held.until(held.now + 3000 * kMs);
     EXPECT_TRUE(held.senders(kRpm).empty()) << "a part-written engine module";
