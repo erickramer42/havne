@@ -41,8 +41,7 @@ jobs:
           for c in $(git rev-list "$BASE..$HEAD"); do
             if ! out=$(git log -1 --format=%B "$c" | python3 -P scripts/docs_lint.py message -); then
               rc=1
-              printf '%s
-' "$out" | sed "s/^/${c:0:8} /"
+              printf '%s\n' "$out" | sed "s/^/${c:0:8} /"
             fi
           done
           exit $rc
