@@ -221,7 +221,8 @@ inline ecuio_reply ecuio_engine_pack_reply(ecuio_request_engine* e,
         *out_nrc = data[2];
     }
     if (data[2] == ECUIO_NRC_RESPONSE_PENDING) {
-        ch.deadline_us = now_us + ECUIO_ENGINE_PENDING_WAIT_US;
+        ch.deadline_us = ecuio_engine_pending_until(
+            ch, now_us, ECUIO_ENGINE_PENDING_WAIT_US);
         return ecuio_reply::pending;
     }
     ch.outstanding = ECUIO_ENGINE_NONE;

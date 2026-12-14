@@ -140,6 +140,9 @@ inline void ecuio_engine_support_scan(const ecuio_request_engine* e, uint32_t c,
         } else if (s.outcome == ECUIO_SCAN_REFUSED) {
             ++out->scan_done;
             ++out->scan_refused;
+        } else if (s.outcome == ECUIO_SCAN_UNANSWERED &&
+                   s.nrc == ECUIO_NRC_RESPONSE_PENDING) {
+            ++out->scan_capped;
         }
     }
     if (out->scan_total > 0 && out->scan_done == out->scan_total) {

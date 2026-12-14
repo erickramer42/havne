@@ -1446,7 +1446,7 @@ ecuio_channel_support_t._fields_ = [
     ('scan_found', c_uint16),
     ('scan_refused', c_uint16),
     ('scan_polled', c_uint16),
-    ('scan_reserved', c_uint16),
+    ('scan_capped', c_uint16),
     ('pids_supported', c_uint16),
     ('pids_through', c_uint16),
     ('session_asked', c_uint8),

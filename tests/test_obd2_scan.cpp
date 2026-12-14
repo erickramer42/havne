@@ -326,3 +326,41 @@ TEST(UdsGenericTest, RefusalsNameTheirCause) {
     EXPECT_EQ(u.scan.size(), size_t{ECUIO_ENGINE_SCAN_MAX});
     EXPECT_EQ(ecuio_validate_signal_set(&u.set, nullptr), ECUIO_VALIDATE_OK);
 }
+
+TEST(RequestEngineTest, ADidAnsweringOnly78IsGivenUpAtTheBoundAndTheScanMovesOn)
+{
+    ecuio_request_engine e;
+    ecuio_engine_init(&e, 1);
+    ASSERT_TRUE(ecuio_engine_scan_add(&e, 0, 0xF110));
+    ASSERT_TRUE(ecuio_engine_scan_add(&e, 0, 0xF111));
+    int64_t now = 0;
+    ASSERT_NO_FATAL_FAILURE(send_scan_request(&e, 0, 0xF110, now));
+    const int64_t sent = now;
+    for (now = sent + 5 * kMs; now < sent + ECUIO_ENGINE_PENDING_MOST_US;
+         now += 4990 * kMs) {
+        EXPECT_FALSE(ecuio_engine_expire(&e, 0, now));
+        EXPECT_EQ(answer_negative(&e, 0, 0x22, 0x78, now),
+                  ecuio_reply::pending);
+    }
+    EXPECT_EQ(e.chans[0].deadline_us, sent + ECUIO_ENGINE_PENDING_MOST_US)
+        << "the last 78 waits only to the bound";
+    EXPECT_FALSE(
+        ecuio_engine_expire(&e, 0, sent + ECUIO_ENGINE_PENDING_MOST_US - 1));
+    now = sent + ECUIO_ENGINE_PENDING_MOST_US;
+    EXPECT_TRUE(ecuio_engine_expire(&e, 0, now));
+    EXPECT_EQ(e.scan[0].outcome, ECUIO_SCAN_UNANSWERED);
+    EXPECT_EQ(e.scan[0].nrc, 0x78u);
+
+    ASSERT_NO_FATAL_FAILURE(send_scan_request(&e, 0, 0xF111, now))
+        << "the next DID runs";
+    EXPECT_EQ(answer_did(&e, 0, 0xF111, now + 4 * kMs), ecuio_reply::positive);
+    now += ECUIO_ENGINE_GAP_US;
+    ASSERT_NO_FATAL_FAILURE(send_rotation(&e, 0, 0, now))
+        << "F110 isn't asked again to wait out the bound once more";
+
+    ecuio_channel_support_t s;
+    ecuio_engine_support(&e, 0, &s);
+    EXPECT_EQ(s.scan_found, 1u);
+    EXPECT_EQ(s.scan_capped, 1u);
+    EXPECT_EQ(s.scan_done, 1u);
+}

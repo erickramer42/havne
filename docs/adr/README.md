@@ -80,10 +80,11 @@ J2534 on Windows and Linux: the surrogates, loader routing, the shared types and
 
 ## [recordings](recordings.md)
 
-Session recordings, the shared writer and reader, the session clock and the one store.
+Session recordings, the shared writer and reader, the session clock, reply timing and the one store.
 
 - Session recording (0017)
 - Session time counts sleep (0033)
+- Reply timing per request (0042)
 - Recordings in core (0049)
 - One store (0064)
 
@@ -98,13 +99,12 @@ Release engineering: signed Android builds, background sessions, symbols, SBOM a
 
 ## [requests](requests.md)
 
-The request engine, protocol profiles, session info, reply timing and declared sessions.
+The request engine, protocol profiles, session info and declared sessions.
 
 - Protocol profiles (0013)
 - Request engine (0015)
 - Sessions say what they run on (0019)
 - `uds-generic` (0020)
-- Reply timing per request (0042)
 - Reads in the extended session (0060)
 - A module's session declared by its signals (0067)
 
