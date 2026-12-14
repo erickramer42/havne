@@ -513,7 +513,7 @@ void check_idents(const ecuio_plugin_t* a, uint32_t op, uint32_t count,
 }
 
 void check_sectors(const ecuio_plugin_t* a, uint32_t op, uint32_t count,
-                   uint32_t steps, uint64_t image)
+                   uint32_t lead, uint32_t steps, uint64_t image)
 {
     std::vector<ecuio_plugin_operation_sector_t> sectors;
     for (uint32_t i = 0; i < count; ++i) {
@@ -538,7 +538,7 @@ void check_sectors(const ecuio_plugin_t* a, uint32_t op, uint32_t count,
           ECUIO_ERR_INVALID_ARGUMENT);
     check(memcmp(&past, &untouched, sizeof past) == 0);
     uint64_t all = 0;
-    for (uint32_t i = 0; i < steps; ++i) {
+    for (uint32_t i = lead; i < steps; ++i) {
         const ecuio_plugin_operation_step_t s = step_at(a, op, i);
         uint64_t covered = 0;
         for (const ecuio_plugin_operation_sector_t& c : sectors) {
@@ -558,10 +558,16 @@ void check_sectors(const ecuio_plugin_t* a, uint32_t op, uint32_t count,
 }
 
 void check_images(const ecuio_plugin_t* a, const ecuio_plugin_t* b, uint32_t op,
-                  uint32_t steps, bool restore_only,
+                  uint32_t lead, uint32_t steps, bool restore_only,
                   const ecuio_json::Value* declared)
 {
-    for (uint32_t i = 0; i < steps; ++i) {
+    for (uint32_t i = 0; i < lead; ++i) {
+        const uint8_t* blob = nullptr;
+        uint64_t n = 0;
+        check(ecuio_plugin_operation_step_blob(a, op, i, &blob, &n) ==
+              ECUIO_ERR_INVALID_ARGUMENT);
+    }
+    for (uint32_t i = lead; i < steps; ++i) {
         const uint8_t* blob = nullptr;
         const uint8_t* again = nullptr;
         uint64_t n = 0;
@@ -610,11 +616,17 @@ void check_flash(const ecuio_plugin_t* a, const ecuio_plugin_t* b, uint32_t op,
         return;
     }
     check(got == ECUIO_OK && memcmp(&f, &same, sizeof f) == 0);
-    const uint32_t known = ECUIO_OPERATION_FLASH_OVERWRITE_SAFE |
-                           ECUIO_OPERATION_FLASH_RESTORE |
-                           ECUIO_OPERATION_FLASH_RESTORE_ONLY;
+    const uint32_t known =
+        ECUIO_OPERATION_FLASH_OVERWRITE_SAFE | ECUIO_OPERATION_FLASH_RESTORE |
+        ECUIO_OPERATION_FLASH_RESTORE_ONLY | ECUIO_OPERATION_FLASH_HELPER;
     const bool restore_only =
         (f.flags & ECUIO_OPERATION_FLASH_RESTORE_ONLY) != 0;
+    const uint32_t lead =
+        (f.flags & ECUIO_OPERATION_FLASH_HELPER) != 0 ? 2u : 0u;
+    ecuio_plugin_operation_kernel_t k{};
+    k.struct_size = sizeof k;
+    check((ecuio_plugin_operation_kernel(a, op, &k) == ECUIO_OK) ==
+          (lead != 0));
     check(f.struct_size == sizeof f && (f.flags & ~known) == 0);
     check(!restore_only || (f.flags & ECUIO_OPERATION_FLASH_RESTORE) != 0);
     check(f.erase_routine != f.check_routine);
@@ -629,8 +641,9 @@ void check_flash(const ecuio_plugin_t* a, const ecuio_plugin_t* b, uint32_t op,
         check(r == 0);
     }
     check(f.sector_count >= 1 && f.sector_count <= ECUIO_PLUGIN_MAX_SECTORS);
-    check_sectors(a, op, f.sector_count, plan.step_count, plan.image_bytes);
-    check_images(a, b, op, plan.step_count, restore_only, declared);
+    check_sectors(a, op, f.sector_count, lead, plan.step_count,
+                  plan.image_bytes);
+    check_images(a, b, op, lead, plan.step_count, restore_only, declared);
     f.struct_size = sizeof f - 1;
     const ecuio_plugin_operation_flash_t untouched = f;
     check(ecuio_plugin_operation_flash(a, op, &f) ==
@@ -668,6 +681,14 @@ bool unlocks(const ecuio_plugin_t* a, const ecuio_plugin_conversation_t& c,
     return ecu && level;
 }
 
+bool helped(const ecuio_plugin_t* a, uint32_t op)
+{
+    ecuio_plugin_operation_flash_t f{};
+    f.struct_size = sizeof f;
+    check(ecuio_plugin_operation_flash(a, op, &f) == ECUIO_OK);
+    return (f.flags & ECUIO_OPERATION_FLASH_HELPER) != 0;
+}
+
 void check_operations(const ecuio_plugin_t* a, const ecuio_plugin_t* b,
                       uint32_t tiers, const ecuio_json::Value& root)
 {
@@ -698,8 +719,9 @@ void check_operations(const ecuio_plugin_t* a, const ecuio_plugin_t* b,
         check(memcmp(&op, &same, sizeof op) == 0);
         check(op.struct_size == sizeof op &&
               (op.flags & ~ECUIO_OPERATION_CLOSING_IGNORED) == 0);
-        const bool kernel = op.kind == ECUIO_OPERATION_KIND_KERNEL_READ;
         const bool flash = op.kind == ECUIO_OPERATION_KIND_FLASH;
+        const bool kernel = op.kind == ECUIO_OPERATION_KIND_KERNEL_READ ||
+                            (flash && helped(a, i));
         check(op.kind == ECUIO_OPERATION_KIND_DUMP || kernel || flash);
         check(op.op_class == (kernel || flash ? ECUIO_OPERATION_CLASS_WRITE
                                               : ECUIO_OPERATION_CLASS_READ));
@@ -718,7 +740,8 @@ void check_operations(const ecuio_plugin_t* a, const ecuio_plugin_t* b,
         uint32_t session = 0;
         check(check_steps(a, i, op.step_count, kernel, flash, &session) ==
               op.image_bytes);
-        check(flash ? op.leave == ECUIO_OPERATION_LEAVE_RESET
+        check(flash ? op.leave == ECUIO_OPERATION_LEAVE_RESET ||
+                          op.leave == ECUIO_OPERATION_LEAVE_FUNCTIONAL_RESET
               : session == ECUIO_STEP_SESSION_PROGRAMMING
                   ? op.leave == ECUIO_OPERATION_LEAVE_DEFAULT ||
                         op.leave == ECUIO_OPERATION_LEAVE_RESET ||
