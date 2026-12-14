@@ -51,8 +51,11 @@ QString noClearWithTheKeyOn(const World& w)
 
 QString aHeldModuleGetsNoReads(const World& w)
 {
-    if (w.asked.value(QStringLiteral("kind")).toString() ==
-        QLatin1String("recover")) {
+    const bool recoverRun = w.asked.value(QStringLiteral("kind")).toString() ==
+                                QLatin1String("recover") &&
+                            (w.runningBefore || w.op()->running() ||
+                             w.action == QLatin1String("Operation start"));
+    if (recoverRun) {
         return {};
     }
     QStringList out;
@@ -192,6 +195,38 @@ TEST(BridgePropertyTest, AHeldModuleGetsNoReads)
         "");
     EXPECT_EQ(w.end, QStringLiteral("recovery_needed"));
     EXPECT_EQ(w.op()->held().size(), 1);
+}
+
+TEST(BridgePropertyTest, AHeldModuleIsCheckedAgainOnceARecoverRunEnds)
+{
+    World w;
+    ASSERT_TRUE(w.up(flashPackage()));
+    FakeEnvArm engine("ECUIO_FAKE_ENGINE_OFF", "1");
+    EXPECT_EQ(walk(w, {"Connect", "Consent allow",
+                       "fake: the module goes silent mid-write", "Flash…",
+                       "The vehicle is parked, its engine off and the "
+                       "ignition on",
+                       "A battery support unit holds the voltage",
+                       "Operation start", "fake: the run ends", "Recover…",
+                       "Operation start", "fake: the run ends", "Read"})
+                  .join('\n')
+                  .toStdString(),
+              "");
+    ASSERT_EQ(w.asked.value(QStringLiteral("kind")).toString(),
+              QStringLiteral("recover"));
+    ASSERT_FALSE(w.op()->running());
+    ASSERT_EQ(w.heldBefore.size(), 1);
+    EXPECT_EQ(aHeldModuleGetsNoReads(w).toStdString(), "");
+
+    const uint32_t reply = w.heldBefore.first()
+                               .toMap()
+                               .value(QStringLiteral("ecu"))
+                               .toString()
+                               .toUInt(nullptr, 16);
+    w.before = tallyNow();
+    w.after = w.before;
+    w.after[fake_control::sent_slot(reply - 8)][0x22]++;
+    EXPECT_NE(aHeldModuleGetsNoReads(w).toStdString(), "");
 }
 
 TEST(BridgePropertyTest, ARecoverStartsWithTheFlashPlansIndex)
