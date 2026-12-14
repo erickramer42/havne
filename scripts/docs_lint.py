@@ -2,6 +2,7 @@
 """Cited test names: a backticked `Suite.Case` in a committed .md names a test the tree defines.
 
   docs_lint.py lint [FILE...]   whole tree (tracked .md) or the given files; exit 1 on findings
+  docs_lint.py message FILE...  commit message files (- for stdin): refuse owner attribution; exit 1 on findings
   docs_lint.py names            every known name, one per line
 """
 import fnmatch
@@ -132,7 +133,23 @@ def lint(paths):
     return count
 
 
+def message(paths):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("pr_text_check", os.path.join(ROOT, "scripts", "pr_text_check.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    count = 0
+    for path in paths:
+        text = sys.stdin.read() if path == "-" else read(path)
+        for label, n, line in mod.owner_findings(path, text):
+            count += 1
+            print(f"{label}:{n}: attributes to the owner: {line}: {mod.OWNER_HINT}")
+    return count
+
+
 def main(argv):
+    if argv[:1] == ["message"]:
+        return 1 if message(argv[1:]) else 0
     if argv[:1] == ["lint"]:
         return 1 if lint(argv[1:]) else 0
     if argv[:1] == ["names"]:
