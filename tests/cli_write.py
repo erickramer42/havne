@@ -236,7 +236,7 @@ def unverified(c, why, env_extra, words):
 def read_back_case(c):
     return unverified(c, "read back, a corrupt block the check passes",
                       {"ECUIO_FAKE_FLASH_CORRUPT": "2,pass"},
-                      "differs from the image at 00081")
+                      "differs from the image at 00080400")
 
 
 def read_silent_case(c):
