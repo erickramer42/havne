@@ -330,27 +330,35 @@ def surrogate_wire(logs):
     return wire
 
 
-def dll_keyoff_case(cli, writer, dll, d):
-    """An ignition-off close on the fake DLL, whose 10 01 goes unanswered
-    300 ms after the first: saved, the phase seen, the clear after the
-    key-off, no 10 01 to 7E0 after its 14"""
+def dll_keyoff_run(cli, writer, dll, d, knobs=None):
     package = os.path.join(d, "keyoff.json")
     done = subprocess.run([writer, "--keyoff", package], capture_output=True)
     if done.returncode != 0:
         return f"the key-off fixture: {done.stderr!r}"
     give_consent(cli, package, os.path.join(d, "consent.json"))
     logs = tempfile.mkdtemp(prefix="wire-", dir=d)
-    env = fake_env({"ECUIO_FAKE_ENGINE_OFF": "1", "ECUIO_FAKE_KEY_OFF_MS": "300"})
+    env = fake_env(dict({"ECUIO_FAKE_ENGINE_OFF": "1",
+                         "ECUIO_FAKE_KEY_OFF_MS": "300"}, **(knobs or {})))
     env.update(TMP=logs, TEMP=logs, TMPDIR=logs, ECUIO_SUR_LOG_FRAMES="1")
     uri = f"j2534://{dll}?profile=plugin.talker.base&identify=0&diagnose=0"
     code, out, err = run(cli, dump_args(uri, package, d, ["--parked"]), env)
-    rows = rows_of(out)
-    dumps = of_type(rows, "dump")
     wire = surrogate_wire(logs).splitlines()
     closing = [x.split("run closing  ", 1)[1].strip()
                for x in wire if "run closing  " in x]
     sent = [x.rsplit(": ", 1)[1].strip() for x in wire
             if "OP_WRITE frame" in x and ": 00 00 07 E0 " in x]
+    return code, rows_of(out), err, closing, sent
+
+
+def dll_keyoff_case(cli, writer, dll, d):
+    """An ignition-off close on the fake DLL, whose 10 01 goes unanswered
+    300 ms after the first: saved, the phase seen, the clear after the
+    key-off, no 10 01 to 7E0 after its 14"""
+    got = dll_keyoff_run(cli, writer, dll, d)
+    if isinstance(got, str):
+        return got
+    code, rows, err, closing, sent = got
+    dumps = of_type(rows, "dump")
     last_clear = max((k for k, x in enumerate(sent)
                       if x.endswith("07 E0 14 FF FF FF")), default=-1)
     if last_clear < 0 or "00 00 07 E0 10 01" in sent[last_clear:]:
@@ -364,6 +372,32 @@ def dll_keyoff_case(cli, writer, dll, d):
             or "turn the ignition off now" not in err
             or off < 0 or clear < off):
         return f"dll key off: exit {code} {dumps!r} {closing!r} {err!r}"
+    return None
+
+
+def dll_keyoff_slow_case(cli, writer, dll, d):
+    """The key-off clears on a VX whose module answers late: each clear
+    answered 78 and then 600 ms on, or plainly 60 ms on, is heard and
+    asked once, the 14 only after the 04's answer"""
+    for name, knobs in (("pending", {"ECUIO_FAKE_CLEAR_PENDING": "1",
+                                     "ECUIO_FAKE_CLEAR_DELAY_MS": "600"}),
+                        ("late", {"ECUIO_FAKE_CLEAR_DELAY_MS": "60"})):
+        at = os.path.join(d, name)
+        os.makedirs(at)
+        got = dll_keyoff_run(cli, writer, dll, at,
+                             dict(knobs, ECUIO_FAKE_VX="1"))
+        if isinstance(got, str):
+            return got
+        code, rows, err, closing, sent = got
+        dumps = of_type(rows, "dump")
+        want = ["7E8  04  answered", "7E8  14 FF FF FF  answered"]
+        where = [closing.index(w) if w in closing else -1 for w in want]
+        clears = [sum(x.endswith(" 07 E0 " + q) for x in sent)
+                  for q in ("04", "14 FF FF FF")]
+        if (code != 0 or len(dumps) != 1 or dumps[0].get("end") != "saved"
+                or -1 in where or where != sorted(where) or clears != [1, 1]):
+            return (f"dll key off, {name} clears: exit {code} {dumps!r} "
+                    f"{closing!r} {clears!r} {err!r}")
     return None
 
 
@@ -634,6 +668,8 @@ def one_mode(case, cli, writer, dll):
             return keyoff_case(cli, writer, d)
         if case == "dll-keyoff":
             return dll_keyoff_case(cli, writer, dll, d)
+        if case == "dll-keyoff-slow":
+            return dll_keyoff_slow_case(cli, writer, dll, d)
         packages = fixtures(writer, d, case == "held")
         plain, kernel, claimed = packages[0], packages[1], packages[2]
         for package in packages:
@@ -673,7 +709,7 @@ def main(argv):
     spec, cli, writer = argv[1], argv[2], argv[3]
     dll = argv[4] if len(argv) > 4 else None
     names = ("saved refusals abort before late late-out clear kernel held "
-             "chain keyoff dll-keyoff").split()
+             "chain keyoff dll-keyoff dll-keyoff-slow").split()
     return run_modes({n: (lambda n=n: one_mode(n, cli, writer, dll))
                       for n in names}, spec)
 
