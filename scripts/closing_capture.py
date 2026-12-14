@@ -7,6 +7,11 @@ ANSWER_S = 0.15
 RETURN_S = 2.5
 CODES_MASK = 0xAF
 FUNCTIONAL = 0x7DF
+KEY_OFF_POLLS = 3
+
+
+def polled_replies(msgs, rx):
+    return [m[0] for m in msgs if m[1] == rx and (m[2][:2] == b"\x50\x01" or m[2][:2] == b"\x7f\x10")]
 
 
 def frames_of(lines):
@@ -81,7 +86,7 @@ def judge(lines, rx):
     if answer is None:
         return results
     polls = [m[0] for m in msgs if m[1] == tx and m[2] == b"\x10\x01" and m[0] > answer[0]]
-    replies = [m[0] for m in msgs if m[1] == rx]
+    replies = polled_replies(msgs, rx)
 
     def answered(at, until):
         return any(at < r <= min(at + ANSWER_S, until) for r in replies)
@@ -114,6 +119,42 @@ def judge(lines, rx):
            if d[:2] == b"\x41\x0c" and len(d) >= 4 and t > reset[0]]
     result("engine", not any(r > 0 for r in rpm),
            "no rpm read" if not rpm else "highest rpm %.0f" % max(rpm))
+    return results
+
+
+def judge_off(lines, rx):
+    tx = rx - 8
+    msgs = messages_of(frames_of(lines))
+    results = []
+    replies = polled_replies(msgs, rx)
+    heard, silent, off = False, 0, None
+    polls = [m[0] for m in msgs if m[1] == tx and m[2] == b"\x10\x01"]
+    for p, until in zip(polls, polls[1:] + [float("inf")]):
+        if any(p < r <= min(p + ANSWER_S, until) for r in replies):
+            heard, silent = True, 0
+        elif heard:
+            silent += 1
+            if silent == KEY_OFF_POLLS and off is None:
+                off = p
+    clear = next((m[0] for m in msgs if m[1] in (tx, FUNCTIONAL) and m[2][:1] == b"\x14"), None)
+    if off is not None:
+        why = "%X silent for %d polls in a row at %.3f after an answer" % (rx, KEY_OFF_POLLS, off)
+    elif not heard:
+        why = "%X never answered a 10 01: not judged off" % rx
+    else:
+        why = "%X answered, then fewer than %d unanswered polls in a row" % (rx, KEY_OFF_POLLS)
+    results.append(("key off", off is not None, why))
+    if clear is None:
+        results.append(("clear", off is None, "no clear sent" if off is None else "no clear after the key-off"))
+    elif not heard:
+        results.append(("clear", False, "a clear at %.3f with no answer heard" % clear))
+    else:
+        after = off is not None and clear > off
+        results.append(("clear", after, "clear at %.3f, %s" % (
+            clear, "after the key-off at %.3f" % off if after else "before the key-off")))
+    restart = next((m[0] for m in msgs if m[1] == tx and m[2] == b"\x11\x01"), None)
+    results.append(("no restart", restart is None,
+                    "no 11 01 sent" if restart is None else "11 01 sent at %.3f" % restart))
     return results
 
 
@@ -165,6 +206,56 @@ def capture(gone=(0.0, 8.0), codes=b"", rpm=0, beside_s=0.1, every=0.15, burst=F
     return lines
 
 
+def off_capture(answered=4, silent=3, clear_at=None, restart=False):
+    lines = [sf(0.0, 0x7E0, b"\x19\x02\xaf"), sf(0.01, 0x7E8, b"\x59\x02\xff")]
+    t = 10.0
+    for k in range(answered + silent):
+        lines.append(sf(t, 0x7E0, b"\x10\x01"))
+        if k < answered:
+            lines.append(sf(t + 0.004, 0x7E8, b"\x50\x01\x00\x32\x01\xf4"))
+        t += 0.5
+    if restart:
+        lines.append(sf(t, 0x7E0, b"\x11\x01"))
+    if clear_at is not None:
+        lines.append(sf(clear_at if clear_at > 0 else t + 0.1, 0x7E0, b"\x14\xff\xff\xff"))
+    return lines
+
+
+def off_selftest():
+    def failed(lines):
+        return sorted(name for name, ok, _ in judge_off(lines, 0x7E8) if not ok)
+
+    reset_midway = off_capture(answered=2, silent=2) + [
+        sf(11.5, 0x7E0, b"\x10\x01"), sf(11.504, 0x7E8, b"\x50\x01\x00\x32\x01\xf4"),
+        sf(12.0, 0x7E0, b"\x14\xff\xff\xff")]
+    late_clear_reply = off_capture(answered=1, silent=3) + [
+        sf(11.55, 0x7E0, b"\x04"), sf(11.604, 0x7E8, b"\x44"),
+        sf(12.0, 0x7E0, b"\x14\xff\xff\xff"), sf(12.004, 0x7E8, b"\x54")]
+    negative_answer = off_capture(answered=1, silent=2) + [
+        sf(11.5, 0x7E0, b"\x10\x01"), sf(11.504, 0x7E8, b"\x7f\x10\x22"),
+        sf(12.0, 0x7E0, b"\x14\xff\xff\xff")]
+    cases = [
+        ("a key-off then the clear", off_capture(clear_at=-1), []),
+        ("a clear's 44 inside the last poll's window", late_clear_reply, []),
+        ("a 7F 10 22 answering a poll", negative_answer, ["clear", "key off"]),
+        ("a key-off with no clear", off_capture(), ["clear"]),
+        ("a clear before the key-off", off_capture(clear_at=11.0), ["clear"]),
+        ("a clear after two unanswered polls only", off_capture(silent=2, clear_at=-1), ["clear", "key off"]),
+        ("a module silent from the first poll", off_capture(answered=0, silent=5), ["key off"]),
+        ("a silent module cleared", off_capture(answered=0, silent=5, clear_at=-1), ["clear", "key off"]),
+        ("a canceled run, no clear", off_capture(answered=2, silent=2), ["key off"]),
+        ("an answer resetting the count", reset_midway, ["clear", "key off"]),
+        ("a restart close in an ignition-off run", off_capture(clear_at=-1, restart=True), ["no restart"]),
+    ]
+    bad = 0
+    for name, lines, want in cases:
+        got = failed(lines)
+        if got != want:
+            bad += 1
+            print("selftest: ignition off: %s: failed %s, want %s" % (name, got, want))
+    return bad, len(cases)
+
+
 def selftest():
     def failed(lines):
         return sorted(name for name, ok, _ in judge(lines, 0x7E8) if not ok)
@@ -198,7 +289,9 @@ def selftest():
     if judge(["no frames"], 0x7E8) != [("reset", False, "no 11 01 to 7E0")]:
         bad += 1
         print("selftest: an empty capture")
-    print("selftest: %d of %d failed" % (bad, len(cases) + 2))
+    more, count = off_selftest()
+    bad += more
+    print("selftest: %d of %d failed" % (bad, len(cases) + 2 + count))
     return 1 if bad else 0
 
 
@@ -210,17 +303,22 @@ def main(argv):
                     "answering a 10 01 within 2.5 s of that answer and asked none before it, "
                     "after a 10 82 burst a functional 10 81 at that answer before any 10 01, "
                     "no code after the run on any module whose codes were read before it, "
-                    "no engine start.")
+                    "no engine start. With --close ignition_off: 10 01 polls answered at "
+                    "least once and then unanswered 3 in a row, the clear only after that, "
+                    "no 11 01; a module silent from its first poll is never judged off.")
     sub = p.add_subparsers(dest="command", required=True)
     check = sub.add_parser("check", help="judge a candump -L log; exit 1 on any FAIL")
     check.add_argument("log")
     check.add_argument("--rx", default="7E8", help="the run's module's reply ID (hex)")
+    check.add_argument("--close", choices=("restart", "ignition_off"), default="restart",
+                       help="the plan's declared close")
     sub.add_parser("selftest")
     args = p.parse_args(argv)
     if args.command == "selftest":
         return selftest()
     with open(args.log, encoding="utf-8", errors="replace") as f:
-        return report(judge(f, int(args.rx, 16)))
+        judged = judge_off if args.close == "ignition_off" else judge
+        return report(judged(f, int(args.rx, 16)))
 
 
 if __name__ == "__main__":

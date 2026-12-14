@@ -189,12 +189,26 @@ long __stdcall PassThruWriteMsgs(unsigned long ChannelID,
             ((n == 6 && (req[4] == 0x01 || req[4] == 0x09 || req[4] == 0x10 ||
                          req[4] == 0x11 || req[4] == 0x3E)) ||
              (n >= 7 && n <= 11 && req[4] == 0x01) ||
-             (n == 7 && (req[4] == 0x22 || req[4] == 0x02 || req[4] == 0x19)) ||
+             (n == 7 && (req[4] == 0x02 || req[4] == 0x19)) ||
+             (n >= 7 && n <= 17 && (n & 1u) == 1u && req[4] == 0x22) ||
              (n >= 5 && (req[4] == 0x27 || req[4] == 0x23 || req[4] == 0x31 ||
                          (req[4] >= 0x34 && req[4] <= 0x37))) ||
              (n == 5 && (req[4] == 0x03 || req[4] == 0x04 || req[4] == 0x07 ||
                          req[4] == 0x0A)));
 
+        if (request && n == 6 && req[4] == 0x10 && req[5] == 0x01) {
+            const unsigned long off_ms =
+                fake_j2534::knob_ms("ECUIO_FAKE_KEY_OFF_MS", 0);
+            if (off_ms > 0) {
+                if (fake_j2534::g_keyoff_from_us < 0) {
+                    fake_j2534::g_keyoff_from_us = written_us;
+                }
+                if (written_us - fake_j2534::g_keyoff_from_us >=
+                    1000LL * static_cast<long long>(off_ms)) {
+                    return STATUS_NOERROR;
+                }
+            }
+        }
         if (request && req[4] == held_service) {
             unsigned char pending[7];
             unsigned long pending_len = 0;

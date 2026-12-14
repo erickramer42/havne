@@ -2,6 +2,7 @@
 #include <gtest/gtest.h>
 
 #include "ecuio/core.h"
+#include "did_read_support.h"
 #include "ecuio/internal.h"
 #include "fake_elm327.h"
 #include "sim_key.h"
@@ -215,4 +216,24 @@ TEST_F(Elm327TalkTest, AStepThatChangesTheModuleKeepsItsWaitAfterNoData)
     EXPECT_EQ(e.end, kUnanswered);
     EXPECT_EQ(typed_exactly("3101FF00", nullptr), 1u) << "never asked again";
     EXPECT_GE(took.count(), kWaitMs - 50) << "the module has its time";
+}
+
+TEST_F(Elm327TalkTest, ADidReadSplitsWhatTheModuleEchoedAndSeesItsRefusal)
+{
+    ASSERT_NO_FATAL_FAILURE(start_session());
+    ASSERT_NO_FATAL_FAILURE(did_read_test::expect_three_dids_split(session));
+    EXPECT_EQ(typed_exactly("22F1891234F18A", nullptr), 1u);
+    ASSERT_NO_FATAL_FAILURE(
+        did_read_test::expect_unknown_dids_refused(session));
+}
+
+TEST_F(Elm327TalkTest, MoreThanThreeDidsAreTooLongAndNothingIsTyped)
+{
+    ASSERT_NO_FATAL_FAILURE(start_session());
+    const auto a =
+        did_read_test::read_dids(session, {0xF189, 0xF18A, 0xF187, 0xF188});
+    EXPECT_EQ(a->state, ECUIO_DID_READ_TOO_LONG);
+    EXPECT_EQ(typed_exactly("22F189F18AF187F188", nullptr), 0u);
+    const auto b = did_read_test::read_dids(session, {0xF189});
+    EXPECT_EQ(b->state, ECUIO_DID_READ_ANSWERED) << "the refusal costs no turn";
 }

@@ -110,10 +110,9 @@ int load_and_serve(const char* library)
 
 int main(int argc, char* argv[])
 {
-    if (argc < 4 || strcmp(argv[2], "3") != 0 || strcmp(argv[3], "4") != 0) {
-        return 1;
-    }
-    const int code = load_and_serve(argv[1]);
+    const bool args_ok =
+        argc >= 4 && strcmp(argv[2], "3") == 0 && strcmp(argv[3], "4") == 0;
+    const int code = args_ok ? load_and_serve(argv[1]) : 1;
     const unsigned char reported = static_cast<unsigned char>(code);
     (void)!write(kStatusFd, &reported, sizeof(reported));
     return code;

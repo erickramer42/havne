@@ -253,6 +253,9 @@ inline bool keyoff_due(ecuio_session_t* s, session_run& o,
     if (o.keyoff == keyoff_step::asking) {
         return keyoff_asking(s, o, e, now_us);
     }
+    if (o.keyoff == keyoff_step::off) {
+        e->chans[o.channel].run_left = true;
+    }
     return keyoff_clears(s, o, e, now_us);
 }
 

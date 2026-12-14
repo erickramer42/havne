@@ -291,7 +291,7 @@ def clear_case(cli, writer, d):
 def keyoff_case(cli, writer, d):
     """An ignition-off close: the question on stderr and as a phase, the
     module's third unanswered 10 01 in a row ends it, then the clears in order, the
-    silent module's unanswered, and the copy saved"""
+    silent module's unanswered, no 10 01 after the 14, and the copy saved"""
     package = os.path.join(d, "keyoff.json")
     done = subprocess.run([writer, "--keyoff", package], capture_output=True)
     if done.returncode != 0:
@@ -308,11 +308,62 @@ def keyoff_case(cli, writer, d):
             "7E8  04  unanswered",
             "7E8  14 FF FF FF  unanswered"]
     at = [closing.index(w) if w in closing else -1 for w in want]
+    sent = [x.rsplit("> ", 1)[1].strip() for x in wires[0].splitlines()
+            if "] > " in x]
+    if "14FFFFFF" not in sent or "1001" in sent[sent.index("14FFFFFF"):]:
+        return f"key off: a 10 01 after the 14: {sent[-4:]!r}"
     if (code != 0 or len(dumps) != 1 or dumps[0].get("end") != "saved"
             or "ignition_off" not in [p["phase"] for p in of_type(rows, "phase")]
             or "turn the ignition off now" not in err
             or -1 in at or at != sorted(at)):
         return f"key off: exit {code} {dumps!r} {closing!r} {err!r}"
+    return None
+
+
+def surrogate_wire(logs):
+    wire = ""
+    for name in sorted(os.listdir(logs)):
+        if name.startswith("ecuio-surrogate"):
+            with open(os.path.join(logs, name), encoding="utf-8",
+                      errors="replace") as f:
+                wire += f.read()
+    return wire
+
+
+def dll_keyoff_case(cli, writer, dll, d):
+    """An ignition-off close on the fake DLL, whose 10 01 goes unanswered
+    300 ms after the first: saved, the phase seen, the clear after the
+    key-off, no 10 01 to 7E0 after its 14"""
+    package = os.path.join(d, "keyoff.json")
+    done = subprocess.run([writer, "--keyoff", package], capture_output=True)
+    if done.returncode != 0:
+        return f"the key-off fixture: {done.stderr!r}"
+    give_consent(cli, package, os.path.join(d, "consent.json"))
+    logs = tempfile.mkdtemp(prefix="wire-", dir=d)
+    env = fake_env({"ECUIO_FAKE_ENGINE_OFF": "1", "ECUIO_FAKE_KEY_OFF_MS": "300"})
+    env.update(TMP=logs, TEMP=logs, TMPDIR=logs, ECUIO_SUR_LOG_FRAMES="1")
+    uri = f"j2534://{dll}?profile=plugin.talker.base&identify=0&diagnose=0"
+    code, out, err = run(cli, dump_args(uri, package, d, ["--parked"]), env)
+    rows = rows_of(out)
+    dumps = of_type(rows, "dump")
+    wire = surrogate_wire(logs).splitlines()
+    closing = [x.split("run closing  ", 1)[1].strip()
+               for x in wire if "run closing  " in x]
+    sent = [x.rsplit(": ", 1)[1].strip() for x in wire
+            if "OP_WRITE frame" in x and ": 00 00 07 E0 " in x]
+    last_clear = max((k for k, x in enumerate(sent)
+                      if x.endswith("07 E0 14 FF FF FF")), default=-1)
+    if last_clear < 0 or "00 00 07 E0 10 01" in sent[last_clear:]:
+        return f"dll key off: a 7E0 10 01 after the 14: {sent[-4:]!r}"
+    off = next((k for k, x in enumerate(closing)
+                if x.startswith("7E8  10 01  unanswered")), -1)
+    clear = next((k for k, x in enumerate(closing)
+                  if x.startswith("7E8  14 FF FF FF")), -1)
+    if (code != 0 or len(dumps) != 1 or dumps[0].get("end") != "saved"
+            or "ignition_off" not in [p["phase"] for p in of_type(rows, "phase")]
+            or "turn the ignition off now" not in err
+            or off < 0 or clear < off):
+        return f"dll key off: exit {code} {dumps!r} {closing!r} {err!r}"
     return None
 
 
@@ -581,6 +632,8 @@ def one_mode(case, cli, writer, dll):
             return chain_case(cli, writer, d)
         if case == "keyoff":
             return keyoff_case(cli, writer, d)
+        if case == "dll-keyoff":
+            return dll_keyoff_case(cli, writer, dll, d)
         packages = fixtures(writer, d, case == "held")
         plain, kernel, claimed = packages[0], packages[1], packages[2]
         for package in packages:
@@ -620,7 +673,7 @@ def main(argv):
     spec, cli, writer = argv[1], argv[2], argv[3]
     dll = argv[4] if len(argv) > 4 else None
     names = ("saved refusals abort before late late-out clear kernel held "
-             "chain keyoff").split()
+             "chain keyoff dll-keyoff").split()
     return run_modes({n: (lambda n=n: one_mode(n, cli, writer, dll))
                       for n in names}, spec)
 

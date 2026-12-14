@@ -741,6 +741,9 @@ CASE_ROW(modules_own, a_modules_clear_call_refuses_then_clears_the_mock,
     s->part_written.fetch_or(1u);
     EXPECT_EQ(ecuio_session_clear_module_codes(s, &ok, 1, 0), ECUIO_ERR_IN_USE)
         << "part-written";
+    EXPECT_EQ(ecuio_session_read_module_codes(s, 0, 0, &id), ECUIO_ERR_IN_USE)
+        << "a held module gets no read";
+    EXPECT_EQ(ecuio_session_read_diagnostics_channel(s, 0), ECUIO_ERR_IN_USE);
     s->part_written.fetch_and(~1u);
     const uint32_t tx = s->module_tx[0];
     s->module_tx[0] = 0x7DF;

@@ -649,6 +649,56 @@ class Session(_Talk, _Run, _Focus):
                 reports.append(report)
         return reports, not_reached
 
+    def read_dids(self, dids, channel=0):
+        """Asks channel's module for one to ECUIO_DID_READ_MAX DIDs in a single
+        UDS 0x22 request. Returns the read's id; did_answer and
+        wait_did_answer give the answer"""
+        dids = list(dids)
+        q = e.ecuio_did_read_t()
+        q.channel = channel
+        if not 1 <= len(dids) <= e.ECUIO_DID_READ_MAX:
+            raise ValueError("read_dids reads 1 to %d DIDs, not %d" % (e.ECUIO_DID_READ_MAX,
+                                                                      len(dids)))
+        q.request[0] = 0x22
+        q.length = 1
+        for did in dids:
+            q.request[q.length] = (did >> 8) & 0xFF
+            q.request[q.length + 1] = did & 0xFF
+            q.length += 2
+        read_id = ctypes.c_uint32()
+        check(lib.ecuio_session_read_dids(self._handle(), ctypes.byref(q), ctypes.byref(read_id)),
+              "ecuio_session_read_dids")
+        return read_id.value
+
+    def did_answer(self):
+        """The last DID read's answer: core's ecuio_did_answer_t"""
+        out = e.ecuio_did_answer_t()
+        check(lib.ecuio_session_get_did_answer(self._handle(), ctypes.byref(out)),
+              "ecuio_session_get_did_answer")
+        return out
+
+    def wait_did_answer(self, read_id, timeout_s=10):
+        """The answer once the read read_id has left WAITING, None when
+        timeout_s seconds pass first"""
+        deadline = time.monotonic() + timeout_s
+        while True:
+            answer = self.did_answer()
+            if answer.read_id == read_id and answer.state != e.ECUIO_DID_READ_WAITING:
+                return answer
+            if time.monotonic() >= deadline:
+                return None
+            time.sleep(0.005)
+
+    @staticmethod
+    def did_records(answer):
+        """An answer's records, one (did, bytes) a DID asked in request order;
+        bytes is None for a DID the module left out"""
+        raw = bytes(answer.reply[:answer.reply_length])
+        return [(answer.asked[k],
+                 raw[answer.record_offset[k]:answer.record_offset[k] + answer.record_length[k]]
+                 if answer.record_offset[k] else None)
+                for k in range(answer.asked_count)]
+
     def clear(self, channel=0, report=None, confirm=False, engine_running=False,
               moving=False):
         """Asks the ECU of channel, or of each channel in a list, to clear

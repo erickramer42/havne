@@ -22,6 +22,10 @@ long __stdcall PassThruOpen(void* pName, unsigned long* pDeviceID)
         InterlockedExchange(&page->opener_pid,
                             static_cast<LONG>(GetCurrentProcessId()));
     }
+    if (fake_j2534::knob_on("ECUIO_FAKE_EXIT_ON_OPEN") &&
+        fake_j2534::in_a_surrogate()) {
+        TerminateProcess(GetCurrentProcess(), 0);
+    }
     if (const long rc = fake_j2534::refusal("ECUIO_FAKE_OPEN_STATUS",
                                             "PassThruOpen")) {
         return rc;
@@ -49,7 +53,9 @@ long __stdcall PassThruClose(unsigned long DeviceID)
     }
     if (fake_j2534::knob_on("ECUIO_FAKE_EXIT_ON_CLOSE") &&
         fake_j2534::in_a_surrogate()) {
-        TerminateProcess(GetCurrentProcess(), 11);
+        TerminateProcess(GetCurrentProcess(),
+                         static_cast<unsigned>(
+                             fake_j2534::knob_ms("ECUIO_FAKE_EXIT_CODE", 11)));
     }
     return STATUS_NOERROR;
 }
@@ -78,6 +84,7 @@ long __stdcall PassThruConnect(unsigned long DeviceID,
     }
     fake_j2534::g_unacked = 0;
     fake_j2534::g_writes_since_connect = 0;
+    fake_j2534::g_keyoff_from_us = -1;
     *pChannelID = fake_j2534::g_channel_id;
     return STATUS_NOERROR;
 }

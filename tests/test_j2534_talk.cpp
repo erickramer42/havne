@@ -14,6 +14,7 @@
 #include <thread>
 #include <vector>
 
+#include "did_read_support.h"
 #include "j2534_backend_fixture.h"
 #include "sim_security.h"
 #include "sim_key.h"
@@ -344,6 +345,17 @@ TEST_F(J2534TalkTest, AWriteTheAdapterRefusesSettlesItUnsentAndItIsNotSentAgain)
     EXPECT_EQ(e.end, kAnswered);
     EXPECT_TRUE(writes_of({0x2C, 0x01}).empty())
         << "a talk is never sent twice, nor once late";
+}
+
+TEST_F(J2534TalkTest, ADidReadSplitsWhatTheModuleEchoedAndSeesItsRefusal)
+{
+    ASSERT_NO_FATAL_FAILURE(start_session(kQuery));
+    ASSERT_NO_FATAL_FAILURE(did_read_test::expect_three_dids_split(session));
+    const std::vector<fake_control::Write> sent = writes_of({0x22, 0xF1, 0x89});
+    ASSERT_EQ(sent.size(), 1u) << writes_text();
+    EXPECT_EQ(sent[0].size, 4u + 7u) << "the three DIDs go in one write";
+    ASSERT_NO_FATAL_FAILURE(
+        did_read_test::expect_unknown_dids_refused(session));
 }
 
 #endif

@@ -72,11 +72,6 @@ struct ecuio_j2534_sur_handle {
 namespace ecuio_sur_client {
 
 constexpr uint32_t kExitUnknown = 0xFFFFFFFFu;
-#ifdef _WIN32
-constexpr bool kExitUnknownIsClean = false;
-#else
-constexpr bool kExitUnknownIsClean = true;
-#endif
 
 void sur_log(const ecuio_j2534_sur_handle_t* h, const char* fmt, ...);
 
