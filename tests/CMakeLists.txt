@@ -1805,6 +1805,7 @@ if(NOT HAVNE_BUILD_CORE_ONLY)
         test_bridge_fake_pick.cpp
         test_bridge_fake_awake.cpp
         test_bridge_consent.cpp test_bridge_operation.cpp test_bridge_property.cpp
+        test_bridge_property_driver.cpp
         test_bridge_declared.cpp
         test_bridge_signals.cpp
         test_bridge_signals_trace.cpp

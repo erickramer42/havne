@@ -25,6 +25,7 @@ TestCase {
         Bridge.disconnectSession()
         tryVerify(() => !Bridge.disconnecting, 5000, "disconnect ends")
         Harness.clearFakeKnobs()
+        extraInvariants = []
         main = null
     }
 
@@ -148,5 +149,124 @@ TestCase {
         for (let n = 0; n < steps.length && out.length === 0; ++n)
             out = step(n, steps[n][0], steps[n][1])
         return out.join("\n")
+    }
+
+    property var extraInvariants: []
+    property real budgetMs: 4000
+
+    function generator(seed) {
+        let s = seed >>> 0
+        return () => {
+            s = (s + 0x6D2B79F5) >>> 0
+            let t = Math.imul(s ^ (s >>> 15), s | 1)
+            t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+            return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+        }
+    }
+    function uris() {
+        const all = ["mock://demo"]
+        if (Harness.fakeDllPath !== "")
+            all.push(fakeUri("?profile=raw"), fakeUri("?profile=raw&filter=0x7E8"))
+        return all
+    }
+    function argFor(a, rnd) {
+        const key = a.control || a.feature
+        if (key === "connectButton")
+            return uris()[Math.floor(rnd() * uris().length)]
+        if (key === "navBtn" || key === "tab_*")
+            return Math.floor(rnd() * pageNames.length)
+        return key === "fake: reads fail" ? "7" : undefined
+    }
+    function keyOf(a, arg) {
+        const key = a.control || a.feature
+        return key === "tab_*" ? ["tab_*", arg] : [key, arg]
+    }
+    function pickStep(rnd) {
+        const open = alphabet.filter(a => a.pre()
+                                     && (a.feature !== "fake: reads fail" || Harness.fakeDllPath !== ""))
+        const a = open[Math.floor(rnd() * open.length)]
+        return keyOf(a, argFor(a, rnd))
+    }
+    function checked(n, key, arg) {
+        const lines = step(n, key, arg)
+        if (lines.length > 0)
+            return lines
+        return extraInvariants.map(i => i.check() === "" ? "" : "step " + n + " " + key + ": " + i.name + ": " + i.check())
+                              .filter(line => line !== "")
+    }
+    function resetWorld() {
+        Bridge.disconnectSession()
+        tryVerify(() => !Bridge.disconnecting, 5000, "disconnect ends")
+        Harness.clearFakeKnobs()
+        if (main)
+            main.destroy()
+        main = null
+    }
+    function explore(seed, length) {
+        const rnd = generator(seed)
+        const begun = Date.now()
+        const ran = []
+        main = createTemporaryObject(mainComponent, kit)
+        cameFrom = -1
+        let out = []
+        while (ran.length < length && Date.now() - begun < budgetMs && out.length === 0) {
+            const s = pickStep(rnd)
+            ran.push(s)
+            out = checked(ran.length - 1, s[0], s[1])
+        }
+        resetWorld()
+        return { broke: out, ran: ran }
+    }
+    function replay(steps) {
+        const ran = []
+        main = createTemporaryObject(mainComponent, kit)
+        cameFrom = -1
+        let out = []
+        for (const s of steps) {
+            const a = alphabet.find(r => (r.control || r.feature) === s[0])
+            if (!a || !a.pre())
+                continue
+            ran.push(s)
+            out = checked(ran.length - 1, s[0], s[1])
+            if (out.length > 0)
+                break
+        }
+        resetWorld()
+        return { broke: out, ran: ran }
+    }
+    function invariantOf(lines) {
+        if (lines.length === 0)
+            return ""
+        const hit = invariants.concat(extraInvariants).find(i => lines[0].includes(": " + i.name + ": "))
+        return hit ? hit.name : lines[0]
+    }
+    function shrink(steps, name, limitMs) {
+        const begun = Date.now()
+        let again = true
+        while (again && Date.now() - begun < limitMs) {
+            again = false
+            for (let i = steps.length - 1; i >= 0 && Date.now() - begun < limitMs; --i) {
+                const r = replay(steps.filter((_, k) => k !== i))
+                if (invariantOf(r.broke) === name) {
+                    steps = r.ran
+                    again = true
+                    break
+                }
+            }
+        }
+        return steps
+    }
+    function sweep(first, count, length) {
+        for (let seed = first; seed < first + count; ++seed) {
+            const r = explore(seed, length)
+            if (r.broke.length === 0)
+                continue
+            const name = invariantOf(r.broke)
+            const again = replay(r.ran)
+            const small = invariantOf(again.broke) === name ? shrink(again.ran, name, 60000) : r.ran
+            return "seed " + seed + " broke " + name + " (" + r.broke[0] + ")\nshrunk to " + small.length
+                   + " of " + r.ran.length + " steps: " + JSON.stringify(small)
+        }
+        return ""
     }
 }
