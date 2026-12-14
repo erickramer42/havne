@@ -90,7 +90,7 @@ dry_run=true` as a dry run (every download built and packaged as the next
 `-rc0`, SBOM and checksums checked, nothing published). `pr-text.yml` runs `scripts/pr_text_check.py` on a
 PR when it is opened, edited, reopened or pushed to, in a workflow of its own
 so an edited title never re-runs `ci.yml`: the title and body come through
-env, and a line shaped like a tool's footer fails it. `repro-windows.yml`
+env, and a line shaped like a tool's footer fails it. So does a line that attributes a decision to the owner (`(owner`, "the owner merges", "accepted by the owner"): the text states the decision as fact. `scripts/docs_lint.py message FILE...` applies the same pattern to commit messages; `pr-text.yml` runs it over every commit of the PR. `repro-windows.yml`
 builds the Windows release targets twice, the second copy in another folder
 with every file a day newer, and fails when any `.exe` or `.dll` differs
 (`packaging/windows/repro-compare.ps1`); it runs on a push to `build/**` or
