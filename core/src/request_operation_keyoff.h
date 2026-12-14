@@ -81,6 +81,7 @@ inline void keyoff_told(ecuio_session_t* s, session_run& o, closing_ask a,
     }
     const closing_step& c = o.p->closing[o.closing_at];
     log_closing_at(s, c, o.keyoff_rx, keyoff_end_word(r));
+    plan_clear_told(o, o.talk_at, c.bytes[0], r);
     keyoff_next(o, c);
 }
 
