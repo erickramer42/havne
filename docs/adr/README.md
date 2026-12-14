@@ -98,13 +98,18 @@ Release engineering: signed Android builds, background sessions, symbols, SBOM a
 
 ## [requests](requests.md)
 
-The request engine, protocol profiles, session info, reply timing and declared sessions.
+The request engine, protocol profiles, session info and reply timing.
 
 - Protocol profiles (0013)
 - Request engine (0015)
 - Sessions say what they run on (0019)
 - `uds-generic` (0020)
 - Reply timing per request (0042)
+
+## [sessions](sessions.md)
+
+The extended diagnostic session and sessions declared by signals.
+
 - Reads in the extended session (0060)
 - A module's session declared by its signals (0067)
 
