@@ -55,7 +55,8 @@ inline void plan_clear_told(session_run& o, uint32_t m, uint8_t sid,
     const bool reached = r.end == ecuio_talk_end::answered ||
                          r.end == ecuio_talk_end::unanswered ||
                          r.end == ecuio_talk_end::refused;
-    o.cmods[m].plan_cleared = o.cmods[m].plan_cleared || (reached && sid == 0x14);
+    o.cmods[m].plan_cleared =
+        o.cmods[m].plan_cleared || (reached && sid == 0x14);
 }
 
 inline void codes_told(ecuio_session_t* s, session_run& o, uint32_t m,

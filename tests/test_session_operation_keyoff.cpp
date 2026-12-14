@@ -150,9 +150,9 @@ TEST(SessionOperationTest, APlanClearToAnotherModuleIsThatModulesOneClear)
         const char* closing;
         uint32_t cleared;
     };
-    for (const Row& w : {Row{R"({"request": "14 FF FF FF", "to": "m0"})", 0x2u},
-                         Row{R"({"request": "14 FF FF FF", "each": true})",
-                             0xFu}}) {
+    for (const Row& w :
+         {Row{R"({"request": "14 FF FF FF", "to": "m0"})", 0x2u},
+          Row{R"({"request": "14 FF FF FF", "each": true})", 0xFu}}) {
         SCOPED_TRACE(w.closing);
         Bench b;
         key_off_after(b, 300 * kMs);
