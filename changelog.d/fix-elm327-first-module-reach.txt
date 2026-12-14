@@ -1,0 +1,2 @@
+### Fixed
+- `havne-cli enhanced-codes` gives a module's codes read its own `--timeout`, started when the read is asked, instead of what its standard-codes wait left over, so the first module of a long read on a slow adapter is no longer reported not reached with no line.

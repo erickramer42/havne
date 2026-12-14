@@ -55,11 +55,12 @@ ecuio_status_t visit_module(ecuio_session_t* session, uint32_t c,
                             const EnhancedCodesArgs& args,
                             std::vector<char>& text, Output& out, Tally& t)
 {
-    const auto deadline = clock::now() + std::chrono::seconds(args.timeout_s);
+    const auto standard_by =
+        clock::now() + std::chrono::seconds(args.timeout_s);
     ecuio_channel_diagnostics_t standard;
     std::memset(&standard, 0, sizeof standard);
     bool have_standard = false;
-    wait_for(deadline, [&] {
+    wait_for(standard_by, [&] {
         if (ecuio_session_get_channel_diagnostics(session, c, &standard) !=
             ECUIO_OK) {
             return true;
@@ -75,6 +76,7 @@ ecuio_status_t visit_module(ecuio_session_t* session, uint32_t c,
         ++t.not_reached;
         return st;
     }
+    const auto deadline = clock::now() + std::chrono::seconds(args.timeout_s);
     ecuio_module_codes_t codes;
     std::memset(&codes, 0, sizeof codes);
     const bool done = wait_for(deadline, [&] {
