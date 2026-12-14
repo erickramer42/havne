@@ -24,3 +24,16 @@ jobs:
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_BODY: ${{ github.event.pull_request.body }}
         run: python3 -P scripts/pr_text_check.py env
+
+      - name: Fail on owner attribution in the commit messages
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          rc=0
+          for c in $(git rev-list "$BASE..$HEAD"); do
+            git log -1 --format=%B "$c" | python3 -P scripts/docs_lint.py message - | sed "s/^/${c:0:8} /" | tee -a out.txt
+          done
+          [ ! -s out.txt ] || rc=1
+          exit $rc

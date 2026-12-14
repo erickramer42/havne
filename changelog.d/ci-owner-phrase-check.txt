@@ -1,2 +1,2 @@
 ### Changed
-- The pull request text check refuses lines that attribute a decision to the owner ("(owner, ...)", "the owner merges", "accepted by the owner"); state the decision as fact. `scripts/docs_lint.py message FILE...` checks commit messages with the same pattern.
+- The pull request text check refuses lines that attribute a decision to the owner ("(owner, ...)", "the owner merges", "accepted by the owner"); state the decision as fact. `scripts/docs_lint.py message FILE...` checks commit messages with the same pattern, and the PR text job runs it over the pull request's commits.
