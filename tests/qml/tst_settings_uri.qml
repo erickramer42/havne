@@ -12,13 +12,13 @@ SettingsKit {
     function test_thePresetsOfferJ2534OnlyWhereThereIsADriverAndFillWifiAddresses() {
         const page = createPage()
         const adapter = find(page, "adapterSection")
-        compare(adapter.j2534Offered, Qt.platform.os === "windows",
-                "by platform: only Windows has a J2534 driver")
+        compare(adapter.j2534Offered, Qt.platform.os === "windows" || Qt.platform.os === "linux",
+                "by platform: Windows and Linux reach a J2534 driver")
         adapter.presetsOpen = true
         adapter.j2534Offered = false
         verify(!find(page, "preset_j2534").visible, "no J2534 drivers here")
         adapter.j2534Offered = true
-        verify(find(page, "preset_j2534").visible, "Windows offers it")
+        verify(find(page, "preset_j2534").visible, "Windows and Linux offer it")
         compare(find(page, "preset_wifi_obdx").text, "WiFi: OBDX")
         compare(find(page, "preset_wifi_obdx").Accessible.name, "WiFi: OBDX 192.168.4.1:23")
         compare(find(page, "preset_wifi_elm").text, "WiFi: other adapters")

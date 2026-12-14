@@ -1739,6 +1739,9 @@ if(_app_python_pointer EQUAL CMAKE_SIZEOF_VOID_P)
                 endif()
             endif()
         endif()
+        if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID)
+            list(APPEND _app_wheel_args --surrogate $<TARGET_FILE:ecuio-j2534-surrogate>)
+        endif()
         add_test(NAME WheelTest.Installed
             COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tests/wheel_installed.py ${_app_wheel_args})
         set_tests_properties(WheelTest.Installed PROPERTIES

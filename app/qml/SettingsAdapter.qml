@@ -219,7 +219,7 @@ ColumnLayout {
     }
 
     property bool presetsOpen: false
-    property bool j2534Offered: Qt.platform.os === "windows"
+    property bool j2534Offered: Qt.platform.os === "windows" || Qt.platform.os === "linux"
     LabeledFlow {
         ThemedButton {
             objectName: "presetsToggle"
@@ -232,7 +232,8 @@ ColumnLayout {
         Repeater {
             model: [
                 { name: "mock", uri: "mock://demo", label: "mock://demo", hint: "" },
-                { name: "j2534", uri: "j2534://", label: qsTr("j2534:// (first device)"), hint: "" },
+                { name: "j2534", uri: "j2534://", label: Qt.platform.os === "linux" ? qsTr("j2534:// (type a library path)")
+                                                    : qsTr("j2534:// (first device)"), hint: "" },
                 { name: "elm327", uri: "elm327://", label: qsTr("elm327:// (type an address)"), hint: "" },
                 { name: "wifi_obdx", uri: "elm327://192.168.4.1:23",
                   label: qsTr("WiFi: OBDX"), hint: "192.168.4.1:23" },

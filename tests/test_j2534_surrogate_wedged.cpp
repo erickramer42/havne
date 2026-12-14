@@ -442,6 +442,33 @@ TEST(J2534SurrogateTest, TheKeeperReapsTheChildOnlyUnderTheHandlesLock)
     EXPECT_EQ(code, 137u);
 }
 
+TEST(J2534SurrogateTest, ASessionWithNoLogLeavesTheHostsOutputAlone)
+{
+    const char* old = getenv("TMPDIR");
+    const std::string kept = old != nullptr ? old : "";
+    setenv("TMPDIR", "/ecuio-definitely-missing", 1);
+    testing::internal::CaptureStdout();
+    testing::internal::CaptureStderr();
+    ecuio_j2534_sur_handle_t* h = nullptr;
+    const ecuio_status_t opened =
+        ecuio_j2534_sur_open(fake_dll_path(), fake_dll_arch(), &h);
+    const std::string path =
+        opened == ECUIO_OK ? ecuio_j2534_sur_log_path(h) : "x";
+    const ecuio_status_t closed = ecuio_j2534_sur_close(h);
+    const std::string out = testing::internal::GetCapturedStdout();
+    const std::string err = testing::internal::GetCapturedStderr();
+    if (old != nullptr) {
+        setenv("TMPDIR", kept.c_str(), 1);
+    } else {
+        unsetenv("TMPDIR");
+    }
+    ASSERT_EQ(opened, ECUIO_OK);
+    EXPECT_EQ(closed, ECUIO_OK);
+    EXPECT_EQ(path, "");
+    EXPECT_EQ(out, "");
+    EXPECT_EQ(err, "");
+}
+
 #endif
 
 #endif

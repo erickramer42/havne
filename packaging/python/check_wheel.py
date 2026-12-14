@@ -39,6 +39,11 @@ if sys.platform == "win32":
                       ("ECUIO_SURROGATE_X64_EXE", "ecuio-j2534-surrogate-x64.exe")):
         if os.path.isfile(os.path.join(package, name)):   # a tree with no x86 one: CI's
             assert os.path.samefile(os.environ[var], os.path.join(package, name)), var
+if sys.platform.startswith("linux"):
+    sur = os.path.join(package, "ecuio-j2534-surrogate")
+    if os.path.isfile(sur):
+        assert os.access(sur, os.X_OK), "the surrogate is executable"
+        print("surrogate beside the library")
 # The export and health modules are in the wheel too: a pcapng and a report of an imported log
 import pathlib, tempfile
 with tempfile.TemporaryDirectory() as t:

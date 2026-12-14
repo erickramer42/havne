@@ -17,11 +17,13 @@ def main(argv):
     p.add_argument("--library", required=True)
     p.add_argument("--surrogate-x86")
     p.add_argument("--surrogate-x64")
+    p.add_argument("--surrogate")
     p.add_argument("--fake-dll")
     p.add_argument("--fake-dll-x86")
     args = p.parse_args(argv)
     version = make_wheel.package_version(os.path.join(ROOT, "python", "havne"))
-    surrogates = {k: v for k, v in (("x86", args.surrogate_x86), ("x64", args.surrogate_x64)) if v}
+    surrogates = {k: v for k, v in (("x86", args.surrogate_x86), ("x64", args.surrogate_x64),
+                                   ("native", args.surrogate)) if v}
 
     with tempfile.TemporaryDirectory(prefix="havne-wheel-") as tmp:
         wheels = [make_wheel.build(version, args.library, os.path.join(tmp, d),
