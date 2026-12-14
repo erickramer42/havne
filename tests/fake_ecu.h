@@ -420,6 +420,31 @@ inline void pid_bitmap(unsigned base, unsigned char* out)
     }
 }
 
+inline bool put_dids(const unsigned char* req, size_t req_len,
+                     unsigned char* out, size_t* out_len)
+{
+    size_t n = 1;
+    out[0] = 0x62;
+    for (size_t at = 1; at + 1 < req_len; at += 2) {
+        const uint16_t did =
+            static_cast<uint16_t>((req[at] << 8) | req[at + 1]);
+        const unsigned long len = did_length(did);
+        if (len == 0 || n + 2 + len > kReplyMax) {
+            continue;
+        }
+        out[n++] = req[at];
+        out[n++] = req[at + 1];
+        const char* text = did_text(did);
+        for (unsigned long i = 0; i < len; ++i) {
+            out[n++] = (text != nullptr) ? static_cast<unsigned char>(text[i])
+                       : (did == kDid)   ? kDidValue[i]
+                                         : static_cast<unsigned char>(i & 0xFF);
+        }
+    }
+    *out_len = n;
+    return n > 1;
+}
+
 inline bool answer(const unsigned char* req, size_t req_len,
                    long unsupported_nrc, unsigned char* out, size_t* out_len)
 {
@@ -435,22 +460,10 @@ inline bool answer(const unsigned char* req, size_t req_len,
         *out_len = 3;
         return true;
     };
-    if (req[0] == 0x22 && req_len == 3) {
-        const uint16_t did = static_cast<uint16_t>((req[1] << 8) | req[2]);
-        const unsigned long n = did_length(did);
-        if (n == 0) {
+    if (req[0] == 0x22 && req_len >= 3 && (req_len & 1u) == 1u) {
+        if (!put_dids(req, req_len, out, out_len)) {
             return refuse(0x31);
         }
-        out[0] = 0x62;
-        out[1] = req[1];
-        out[2] = req[2];
-        const char* text = did_text(did);
-        for (unsigned long i = 0; i < n; ++i) {
-            out[3 + i] = (text != nullptr) ? static_cast<unsigned char>(text[i])
-                         : (did == kDid) ? kDidValue[i]
-                                         : static_cast<unsigned char>(i & 0xFF);
-        }
-        *out_len = 3 + n;
         return true;
     }
     Diagnostics& diag = diagnostics();

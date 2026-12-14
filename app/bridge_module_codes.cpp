@@ -237,72 +237,94 @@ void SessionBridge::advanceCodesVisit()
 {
     using Step = CodesVisit::Step;
     CodesVisit& v = m_codesVisit;
-    const auto next = [&v, this]() {
-        v.step = ++v.at < v.queue.size() ? Step::standard_start : Step::idle;
-        if (v.step == Step::idle) {
-            emit readingCodesChanged();
-        }
-    };
     while (v.step != Step::idle) {
         if (m_session == nullptr) {
             v.step = Step::idle;
             emit readingCodesChanged();
             return;
         }
-        const uint32_t c = v.queue[v.at];
-        ecuio_channel_diagnostics_t d{};
-        const bool have =
-            ecuio_session_get_channel_diagnostics(m_session, c, &d) == ECUIO_OK;
-        const bool late = v.clock.isValid() && v.clock.elapsed() > kStepMs;
-        if (v.step == Step::standard_start) {
-            if (have && (d.flags & ECUIO_DIAG_ASKED) != 0) {
-                v.generation = d.generation;
-                (void)ecuio_session_read_diagnostics_channel(m_session, c);
-                v.clock.restart();
-                v.step = Step::standard_wait;
-                return;
-            }
-            v.step = Step::codes_start;
-        } else if (v.step == Step::standard_wait) {
-            if (!have ||
-                ((d.flags & ECUIO_DIAG_COMPLETE) != 0 &&
-                 d.generation != v.generation) ||
-                late) {
-                v.step = Step::codes_start;
-            } else {
-                return;
-            }
-        } else if (v.step == Step::codes_start) {
-            if (ecuio_session_read_module_codes(m_session, c, 0, &v.read_id) !=
-                ECUIO_OK) {
-                ++v.not_reached;
-                next();
-            } else {
-                v.clock.restart();
-                v.step = Step::codes_wait;
-                return;
-            }
-        } else {
-            ecuio_module_codes_t r{};
-            if ((ecuio_session_get_module_codes(m_session, c, &r) == ECUIO_OK &&
-                 (r.flags & ECUIO_MODULE_CODES_COMPLETE) != 0 &&
-                 r.read_id >= v.read_id)) {
-                if ((r.flags & ECUIO_MODULE_CODES_NOT_OPENED) != 0) {
-                    ++v.not_reached;
-                }
-                next();
-            } else if (late) {
-                ++v.not_reached;
-                next();
-            } else {
-                return;
-            }
+        if (!stepCodesVisit()) {
+            return;
         }
         if (v.step == Step::idle && v.not_reached > 0) {
             emit logMessage(QStringLiteral("Enhanced codes: %1 not reached")
                                 .arg(v.not_reached));
         }
     }
+}
+
+void SessionBridge::nextCodesModule()
+{
+    using Step = CodesVisit::Step;
+    CodesVisit& v = m_codesVisit;
+    v.step = ++v.at < v.queue.size() ? Step::standard_start : Step::idle;
+    if (v.step == Step::idle) {
+        emit readingCodesChanged();
+    }
+}
+
+bool SessionBridge::stepCodesVisit()
+{
+    using Step = CodesVisit::Step;
+    CodesVisit& v = m_codesVisit;
+    const uint32_t c = v.queue[v.at];
+    ecuio_channel_diagnostics_t d{};
+    const bool have =
+        ecuio_session_get_channel_diagnostics(m_session, c, &d) == ECUIO_OK;
+    const bool late = v.clock.isValid() && v.clock.elapsed() > kStepMs;
+    if (v.step == Step::standard_start || v.step == Step::standard_wait) {
+        return stepStandardCodes(c, have, d, late);
+    }
+    if (v.step == Step::codes_start) {
+        if (ecuio_session_read_module_codes(m_session, c, 0, &v.read_id) !=
+            ECUIO_OK) {
+            ++v.not_reached;
+            nextCodesModule();
+            return true;
+        }
+        v.clock.restart();
+        v.step = Step::codes_wait;
+        return false;
+    }
+    ecuio_module_codes_t r{};
+    if ((ecuio_session_get_module_codes(m_session, c, &r) == ECUIO_OK &&
+         (r.flags & ECUIO_MODULE_CODES_COMPLETE) != 0 &&
+         r.read_id >= v.read_id)) {
+        if ((r.flags & ECUIO_MODULE_CODES_NOT_OPENED) != 0) {
+            ++v.not_reached;
+        }
+    } else if (late) {
+        ++v.not_reached;
+    } else {
+        return false;
+    }
+    nextCodesModule();
+    return true;
+}
+
+bool SessionBridge::stepStandardCodes(uint32_t c, bool have,
+                                      const ecuio_channel_diagnostics_t& d,
+                                      bool late)
+{
+    using Step = CodesVisit::Step;
+    CodesVisit& v = m_codesVisit;
+    if (v.step == Step::standard_start) {
+        if (have && (d.flags & ECUIO_DIAG_ASKED) != 0) {
+            v.generation = d.generation;
+            if (ecuio_session_read_diagnostics_channel(m_session, c) ==
+                ECUIO_OK) {
+                v.clock.restart();
+                v.step = Step::standard_wait;
+                return false;
+            }
+        }
+    } else if (have && !late &&
+               ((d.flags & ECUIO_DIAG_COMPLETE) == 0 ||
+                d.generation == v.generation)) {
+        return false;
+    }
+    v.step = Step::codes_start;
+    return true;
 }
 
 /* Each module's enhanced-codes report, logged once per read that ends;

@@ -187,8 +187,9 @@ TEST(SessionOperationTest, KeyOffNeedsThreeUnansweredPollsInARow)
                   d.counted)
             << "silence before the first answer is a restart, not counted";
         ASSERT_EQ(ecuio_session_operation_cancel(b.s), ECUIO_OK);
-        EXPECT_NE(b.until_ended(20000).end, ECUIO_OPERATION_END_NONE)
-            << "a module silent from the first poll waits for the cancel";
+        const ecuio_operation_state_t v = b.until_ended(20000);
+        EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED)
+            << "a cancel at the prompt keeps the saved copy: " << v.words;
     }
 }
 

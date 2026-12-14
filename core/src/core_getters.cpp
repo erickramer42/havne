@@ -309,6 +309,9 @@ ecuio_status_t ecuio_session_read_module_codes(ecuio_session_t* session,
                          static_cast<unsigned>(count));
         return ECUIO_ERR_INVALID_ARGUMENT;
     }
+    if (ecuio_module_part_written(session, channel)) {
+        return ecuio_refuse_part_written(session, channel);
+    }
     std::lock_guard<std::mutex> lock(session->codes.mutex);
     const uint32_t id = ++session->codes.asked[channel];
     session->codes.mask[channel] = status_mask;
@@ -337,6 +340,9 @@ ecuio_status_t ecuio_session_read_diagnostics_channel(ecuio_session_t* session,
                          static_cast<unsigned>(channel),
                          static_cast<unsigned>(count));
         return ECUIO_ERR_INVALID_ARGUMENT;
+    }
+    if (ecuio_module_part_written(session, channel)) {
+        return ecuio_refuse_part_written(session, channel);
     }
     session->codes.diag_channels.fetch_or(1u << channel);
     return ECUIO_OK;

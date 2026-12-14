@@ -176,6 +176,10 @@
                              const uint32_t* channels, uint32_t n) const;
     QString saveClearFile(const QByteArray& text);
     void advanceCodesVisit();
+    void nextCodesModule();
+    bool stepCodesVisit();
+    bool stepStandardCodes(uint32_t c, bool have,
+                           const ecuio_channel_diagnostics_t& d, bool late);
     QVariantMap previewObdbBytes(const QByteArray& bytes,
                                  const QString& refusal, int modelYear,
                                  const QString& name);

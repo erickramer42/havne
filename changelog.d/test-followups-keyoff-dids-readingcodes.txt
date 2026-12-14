@@ -1,0 +1,5 @@
+### Added
+- Python: `Session.read_dids`, `did_answer`, `wait_did_answer` and `did_records` read 1 to 6 DIDs in one 0x22 request and split the answer by DID.
+
+### Fixed
+- Reading codes from a module held part-written ends at once: `ecuio_session_read_module_codes` and `ecuio_session_read_diagnostics_channel` return `ECUIO_ERR_IN_USE` for it, and the app's Read drops its busy state instead of waiting out a 15 s step limit.
