@@ -554,6 +554,20 @@ if(TARGET havne-cli)
             set_tests_properties(CliLogRunTest.ALogNamesTheSignalsTheAdapterHasNoRoomFor
                 PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
         endif()
+        set(_cli_dids_pace ${CMAKE_CURRENT_SOURCE_DIR}/cli_dids_pace.py)
+        add_test(NAME CliDidsRunTest.Elm327TakesGapAndPackframesNotHold
+            COMMAND ${Python3_EXECUTABLE} ${_cli_dids_pace} elm $<TARGET_FILE:havne-cli>)
+        set_tests_properties(CliDidsRunTest.Elm327TakesGapAndPackframesNotHold PROPERTIES TIMEOUT 60)
+        if(WIN32)
+            add_test(NAME CliDidsRunTest.TwoToSixDidsAnswerInOneRequest
+                COMMAND ${Python3_EXECUTABLE} ${_cli_dids_pace} many
+                        $<TARGET_FILE:havne-cli> $<TARGET_FILE:fake_j2534>)
+            add_test(NAME CliDidsRunTest.AReadPeriodOverOneSecondPaces
+                COMMAND ${Python3_EXECUTABLE} ${_cli_dids_pace} slow
+                        $<TARGET_FILE:havne-cli> $<TARGET_FILE:fake_j2534>)
+            set_tests_properties(CliDidsRunTest.TwoToSixDidsAnswerInOneRequest
+                CliDidsRunTest.AReadPeriodOverOneSecondPaces PROPERTIES TIMEOUT 60)
+        endif()
         if(WIN32)
             add_test(NAME CliRefusedRunTest.ADidTheFakeEcuRefusesIsNamed
                 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_refused.py
