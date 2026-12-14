@@ -149,7 +149,9 @@ TEST(FlashMapTest, AJournalSectorThePlanNoLongerHoldsSendsNothing)
     ecuio_operation::flash_begin_from(r, p, kFlashWireMost,
                                       {{kBase + kSector, kSector}});
     EXPECT_EQ(r.result, flash_end::none) << "a sector of the plan's resumes";
-    EXPECT_EQ(next_request(r)[0], 0x31);
+    const Bytes resumed = next_request(r);
+    ASSERT_FALSE(resumed.empty());
+    EXPECT_EQ(resumed[0], 0x31);
 }
 
 TEST(FlashMapTest, AMismatchPastTheEraseIsWithheldAndHoldsTheModule)
@@ -164,6 +166,7 @@ TEST(FlashMapTest, AMismatchPastTheEraseIsWithheldAndHoldsTheModule)
     const Bytes erased = {0x71, 0x01, 0xFF, 0x00};
     ecuio_operation::flash_reply(r, erased.data(), erased.size());
     const Bytes open = next_request(r);
+    ASSERT_FALSE(open.empty());
     ASSERT_EQ(open[0], 0x34);
     Bytes other = open;
     other.back() ^= 0x01;

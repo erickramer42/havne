@@ -795,25 +795,54 @@ TEST(SessionRecoveryTest, AJournalIsItsCarsOwn)
     CASE_ROWS_RUN(car_vin);
 }
 
-CASE_ROW(close_after, a_recovery_reads_no_identifier_and_keeps_the_journals, b)
+CASE_ROW(close_after, a_recovery_reads_no_identifier_and_keeps_the_journals,
+         fixture)
 {
-    arm(b, silent());
-    ASSERT_NO_FATAL_FAILURE(b.start(flash_made(identified_flash())));
-    ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
-    ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
-    ASSERT_NE(journal_file(b).find(hardware_line()), std::string::npos);
-    b.node.s.flash.faults.silent = false;
-    b.node.s.flash.dead = false;
-    const size_t from = b.sent.size();
-    ASSERT_EQ(recover(b), ECUIO_OK) << ecuio_last_error_detail();
-    ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED);
-    for (size_t i = from; i < b.sent.size(); ++i) {
-        EXPECT_FALSE(b.sent[i].size() == 3 && b.sent[i][0] == 0x22 &&
-                     b.sent[i][1] == 0xD2)
-            << "request " << i;
+    const struct {
+        const char* did;
+        const char* value;
+        const char* line;
+        uint32_t end;
+    } rows[] = {
+        {"D220", "4841564E4553494D2D48572D30303031", "\"role\": \"hardware\"",
+         ECUIO_OPERATION_END_RECOVERED},
+        {"D221", "4841564E4553494D2D53572D30303031",
+         R"({"did": "D221", "role": "software", "hex": )"
+         R"("4841564E4553494D2D53572D30303031"})",
+         ECUIO_OPERATION_END_IDENTITY_UNMATCHED},
+    };
+    for (const auto& row : rows) {
+        SCOPED_TRACE(row.did);
+        Bench b;
+        Flash f = sim_flash();
+        bound(f, row.did, row.value);
+        f.op_extra = R"(, "leave": "reset", "ident": [)"
+                     R"({"did": "D220", "role": "hardware"}, )"
+                     R"({"did": "D221", "role": "software"}])";
+        arm(b, silent());
+        ASSERT_NO_FATAL_FAILURE(b.start(flash_made(f)));
+        ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+        ASSERT_EQ(b.until_ended(20000).end,
+                  ECUIO_OPERATION_END_RECOVERY_NEEDED);
+        ASSERT_NE(journal_file(b).find(hardware_line()), std::string::npos);
+        ASSERT_NE(journal_file(b).find(row.line), std::string::npos)
+            << "every identifier read is journaled with its role";
+        b.node.s.flash.faults.silent = false;
+        b.node.s.flash.dead = false;
+        const size_t from = b.sent.size();
+        ASSERT_EQ(recover(b), ECUIO_OK) << ecuio_last_error_detail();
+        const ecuio_operation_state_t v = b.until_ended(20000);
+        ASSERT_EQ(v.end, row.end)
+            << "a journaled hardware id places it, a software one never: "
+            << v.words;
+        for (size_t i = from; i < b.sent.size(); ++i) {
+            EXPECT_FALSE(b.sent[i].size() == 3 && b.sent[i][0] == 0x22 &&
+                         b.sent[i][1] == 0xD2)
+                << "request " << i;
+        }
+        EXPECT_NE(journal_file(b).find(hardware_line()), std::string::npos)
+            << journal_file(b);
     }
-    EXPECT_NE(journal_file(b).find(hardware_line()), std::string::npos)
-        << journal_file(b);
 }
 
 CASE_ROW(close_after,

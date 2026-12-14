@@ -84,12 +84,15 @@ bool plan_from(reader& in, setup& u)
     p.writes.check = kCheck;
     p.writes.boot.push_back({kBase - kBootBytes, kBootBytes});
     p.has_map = true;
+    p.memory.id = "fuzz-map";
+    p.memory.did = 0xD220;
+    p.memory.values.push_back({0xA5});
     p.memory.erases.push_back(kErase);
     p.memory.ranges.push_back(
         {ECUIO_MEMORY_BOOT, kBase - kBootBytes, kBootBytes, 0});
     ecuio_operation::ident hardware;
-    hardware.did = 0xD220;
-    hardware.values.push_back({0xA5});
+    hardware.did = p.memory.did;
+    hardware.values = p.memory.values;
     p.idents.push_back(hardware);
     for (uint32_t k = 0; k <= (sizes & 3u); ++k) {
         p.writes.pass.push_back(static_cast<uint8_t>(0xA5 ^ k));
@@ -118,7 +121,8 @@ bool plan_from(reader& in, setup& u)
         flat += s.bytes;
         p.steps.push_back(std::move(s));
     }
-    if (flash_fault(p) != nullptr) {
+    if (flash_fault(p) != nullptr || map_fault(p.memory) != nullptr ||
+        plan_map_fault(p) != nullptr) {
         return false;
     }
     if (u.copy) {

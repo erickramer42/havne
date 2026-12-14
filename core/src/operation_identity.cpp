@@ -27,6 +27,41 @@ bool record_vin(const char* text)
     return n == 17;
 }
 
+const char* role_word(uint32_t role)
+{
+    return role == ECUIO_DUMP_ROLE_SOFTWARE ? "software"
+           : role == ECUIO_DUMP_ROLE_BASE   ? "base"
+                                            : "hardware";
+}
+
+bool asked_of(const ident& d, bool boot_only)
+{
+    return !d.values.empty() && (!boot_only || d.boot);
+}
+
+void asked_roles(const plan& p, bool boot_only, char* out, size_t cap)
+{
+    const char* words[3] = {};
+    size_t n = 0;
+    for (const uint32_t role :
+         {uint32_t{ECUIO_DUMP_ROLE_HARDWARE},
+          uint32_t{ECUIO_DUMP_ROLE_SOFTWARE}, uint32_t{ECUIO_DUMP_ROLE_BASE}}) {
+        for (const ident& d : p.idents) {
+            if (asked_of(d, boot_only) &&
+                role_word(d.role) == role_word(role)) {
+                words[n++] = role_word(role);
+                break;
+            }
+        }
+    }
+    std::snprintf(out, cap, "%s%s%s%s%s", n > 0 ? words[0] : "",
+                  n > 2   ? ", "
+                  : n > 1 ? " or "
+                          : "",
+                  n > 1 ? words[1] : "", n > 2 ? " or " : "",
+                  n > 2 ? words[2] : "");
+}
+
 } // namespace
 
 car_vin car_vin_of(const ecuio_session* s)
@@ -160,26 +195,31 @@ bool hardware_listed(const plan& p, bool boot_only, const uint8_t* size,
     bool asked = false;
     for (size_t i = 0; i < p.idents.size(); ++i) {
         const ident& d = p.idents[i];
-        if (d.values.empty() || (boot_only && !d.boot)) {
+        if (!asked_of(d, boot_only)) {
             continue;
         }
         if (size[i] == 0 && boot_only) {
             continue;
         }
         asked = true;
+        const char* role = role_word(d.role);
         if (size[i] == 0) {
             std::snprintf(why, cap,
-                          "the module didn't answer its hardware id %04X: "
-                          "the plan's boot ranges hold only for the "
-                          "hardware it lists",
-                          static_cast<unsigned>(d.did));
+                          "the module didn't answer its %s id %04X: the "
+                          "plan's %s only for the %s it lists",
+                          role, static_cast<unsigned>(d.did),
+                          p.has_flash ? "boot ranges hold" : "memory map holds",
+                          role);
             return false;
         }
         if (!listed_value(d, value[i], size[i])) {
             std::snprintf(why, cap,
-                          "the module's hardware id %04X is none the plan "
-                          "lists: its boot ranges are for other hardware",
-                          static_cast<unsigned>(d.did));
+                          "the module's %s id %04X is none the plan lists: "
+                          "%s for other %s",
+                          role, static_cast<unsigned>(d.did),
+                          p.has_flash ? "its boot ranges are"
+                                      : "its memory map is",
+                          role);
             return false;
         }
     }
@@ -189,16 +229,29 @@ bool hardware_listed(const plan& p, bool boot_only, const uint8_t* size,
     for (uint32_t k = 0; k < count; ++k) {
         for (const ident& d : p.idents) {
             const journal_ident& j = journaled[k];
-            if (!d.values.empty() && j.did == d.did && j.role == d.role &&
+            if (d.role != ECUIO_DUMP_ROLE_SOFTWARE && !d.values.empty() &&
+                j.did == d.did && j.role == d.role &&
                 listed_value(d, j.value, j.size)) {
                 return true;
             }
         }
     }
-    std::snprintf(why, cap, "%s",
-                  "the bootloader answers none of the plan's hardware ids "
-                  "and the journal holds none it lists: the module can't be "
-                  "matched to the plan's boot ranges");
+    char roles[32] = {};
+    asked_roles(p, boot_only, roles, sizeof roles);
+    const char* map = p.has_flash ? "boot ranges" : "memory map";
+    if (roles[0] == '\0') {
+        std::snprintf(why, cap,
+                      "the bootloader is asked none of the plan's ids and the "
+                      "journal holds no hardware or base id it lists: the "
+                      "plan's %s can't be matched",
+                      map);
+        return false;
+    }
+    std::snprintf(why, cap,
+                  "the bootloader answers none of the plan's %s ids and the "
+                  "journal holds no hardware or base id it lists: the plan's "
+                  "%s can't be matched",
+                  roles, map);
     return false;
 }
 
