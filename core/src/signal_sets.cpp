@@ -4,23 +4,12 @@
 
 #include <ecuio/signals.h>
 #include <ecuio/signal_sets.h>
+#include "bounded_text.h"
 #include "computed.h"
 #include <string.h>
 
 #include <memory>
 #include <new>
-
-/* Bounded copy into a fixed-width buffer, always null-terminated.
- * Portable stand-in for strncpy_s, which is MSVC-only. */
-static void copy_str(char* dst, size_t dst_size, const char* src)
-{
-    size_t n = strlen(src);
-    if (n >= dst_size) {
-        n = dst_size - 1;
-    }
-    memcpy(dst, src, n);
-    dst[n] = '\0';
-}
 
 static ecuio_signal_def_t mk(uint16_t id, const char* name,
                              ecuio_value_kind_t kind,
@@ -47,8 +36,8 @@ static ecuio_signal_def_t mk(uint16_t id, const char* name,
     d.mux_offset = 0;
     d.mux_length = 0;           /* mux disabled */
     d.mux_key = 0;
-    copy_str(d.name, sizeof(d.name), name);
-    copy_str(d.unit, sizeof(d.unit), unit);
+    ecuio_copy_text(d.name, sizeof(d.name), name);
+    ecuio_copy_text(d.unit, sizeof(d.unit), unit);
     return d;
 }
 
@@ -69,8 +58,8 @@ static ecuio_signal_def_t computed_def(uint16_t id, const char* name,
     d.decimal_places = dp;
     d.group = group;
     d.table_first = program;
-    copy_str(d.name, sizeof(d.name), name);
-    copy_str(d.unit, sizeof(d.unit), unit);
+    ecuio_copy_text(d.name, sizeof(d.name), name);
+    ecuio_copy_text(d.unit, sizeof(d.unit), unit);
     return d;
 }
 

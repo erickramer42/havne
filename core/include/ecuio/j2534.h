@@ -74,6 +74,7 @@ typedef struct ecuio_j2534_handle ecuio_j2534_handle_t;
  *   ECUIO_ERR_SURROGATE_FAILED. No module is left loaded, and
  *   ecuio_last_error_detail says why (ADR-0018)
  * - On error: *out_handle = NULL
+ * trap: a build with no J2534 (macOS, Android) returns ECUIO_ERR_NOT_IMPLEMENTED
  * - Caller owns the handle; release with ecuio_j2534_close()
  */
 ecuio_status_t ecuio_j2534_open(const ecuio_j2534_device_t* device,

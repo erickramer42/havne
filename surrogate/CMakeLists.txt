@@ -29,6 +29,7 @@ if(NOT WIN32)
         ${CMAKE_BINARY_DIR}/generated)
     app_enable_warnings(ecuio-j2534-surrogate)
     target_link_libraries(ecuio-j2534-surrogate PRIVATE ${CMAKE_DL_LIBS})
+    install(TARGETS ecuio-j2534-surrogate RUNTIME DESTINATION bin)
     return()
 endif()
 

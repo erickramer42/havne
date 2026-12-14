@@ -205,7 +205,7 @@ TestCase {
         const mock = find(page, "preset_mock")
         verify(!box.checked)
         find(page, "presetsToggle").clicked()   // the presets start closed
-        verify(find(page, "preset_j2534").visible === (Qt.platform.os === "windows"),
+        verify(find(page, "preset_j2534").visible === (Qt.platform.os === "windows" || Qt.platform.os === "linux"),
                "j2534:// where there is a J2534 driver")
         verify(find(page, "preset_elm327").visible)
 

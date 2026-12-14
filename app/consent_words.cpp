@@ -9,7 +9,7 @@ namespace consentwords {
 
 QString phrase(uint8_t nrc)
 {
-    const QString name = bridgetext::nrcWords(cli::nrc_name(nrc));
+    const QString name = bridgetext::nrcText(nrc);
     const QString code = QStringLiteral("0x") + bridgetext::hexByte(nrc);
     return name.isEmpty() ? code : QStringLiteral("%1 (%2)").arg(name, code);
 }

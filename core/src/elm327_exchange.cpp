@@ -1,3 +1,4 @@
+#include "bounded_text.h"
 #include "elm327_transport.h"
 
 #include "request_conversation.h"
@@ -15,15 +16,6 @@ void bare_command(const char* cmd, char* out)
         out[n] = cmd[n];
     }
     out[n] = '\0';
-}
-
-void copy_text(char* dst, size_t cap, const char* src)
-{
-    size_t n = 0;
-    for (; src[n] != '\0' && n + 1 < cap; ++n) {
-        dst[n] = src[n];
-    }
-    dst[n] = '\0';
 }
 
 bool logging(const transport* t)
@@ -164,7 +156,7 @@ setup_answer set_header(transport* t, uint32_t tx, char* failed_cmd)
         a = contract(t, cmds[i]);
         if (!a.ok) {
             t->header_set = false;
-            copy_text(failed_cmd, ELM327_CMD_MAX, cmds[i]);
+            ecuio_copy_text(failed_cmd, ELM327_CMD_MAX, cmds[i]);
             return a;
         }
     }
@@ -182,7 +174,7 @@ setup_answer set_wait(transport* t, bool fixed, uint8_t st, char* failed_cmd)
         const char* const cmd = fixed ? "ATAT0\r" : "ATAT1\r";
         a = contract(t, cmd);
         if (!a.ok) {
-            copy_text(failed_cmd, ELM327_CMD_MAX, cmd);
+            ecuio_copy_text(failed_cmd, ELM327_CMD_MAX, cmd);
             return a;
         }
         t->wait_fixed = fixed;
@@ -192,7 +184,7 @@ setup_answer set_wait(transport* t, bool fixed, uint8_t st, char* failed_cmd)
         std::snprintf(cmd, sizeof cmd, "ATST%02X\r", static_cast<unsigned>(st));
         a = contract(t, cmd);
         if (!a.ok) {
-            copy_text(failed_cmd, ELM327_CMD_MAX, cmd);
+            ecuio_copy_text(failed_cmd, ELM327_CMD_MAX, cmd);
             return a;
         }
         t->st = st;

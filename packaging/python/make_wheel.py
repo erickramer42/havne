@@ -53,6 +53,7 @@ HOME = "https://github.com/erickramer42/havne"
 REQUIRES_PYTHON = ">=3.11"
 SURROGATES = (("x86", "ecuio-j2534-surrogate.exe", 0x14C),
               ("x64", "ecuio-j2534-surrogate-x64.exe", 0x8664))
+LINUX_SURROGATE = "ecuio-j2534-surrogate"
 LICENSES = (("LICENSE", "LICENSE"), ("core/THIRD_PARTY_NOTICES.txt", "THIRD_PARTY_NOTICES.txt"))
 
 CRT_IMPORT = re.compile(r"^(vcruntime|msvcp|ucrtbase|concrt|vccorlib|api-ms-win-crt)", re.I)
@@ -273,6 +274,27 @@ def check_surrogate(path, name, machine):
     return data
 
 
+def check_linux_surrogate(path, lib, tag):
+    """The Linux surrogate fits the library's wheel: an executable ELF of
+    the library's machine, needing nothing past manylinux's set and tag"""
+    with open(path, "rb") as f:
+        data = f.read()
+    if kind_of(data) != "elf":
+        raise Refused(f"{LINUX_SURROGATE}: not an ELF file")
+    machine, needed, soname, glibc = elf_info(data)
+    if machine != elf_info(lib)[0]:
+        raise Refused(f"{LINUX_SURROGATE}: machine {machine}, not the library's")
+    if soname:
+        raise Refused(f"{LINUX_SURROGATE} has a SONAME: a library, not the program")
+    outside = sorted(set(needed) - MANYLINUX_LIBS)
+    if outside:
+        raise Refused(f"{LINUX_SURROGATE} needs {', '.join(outside)}, outside manylinux's set")
+    m = re.fullmatch(r"manylinux_(\d+)_(\d+)_\w+", tag)
+    if m and (int(m.group(1)), int(m.group(2))) < glibc:
+        raise Refused(f"tag {tag}, but {LINUX_SURROGATE} needs GLIBC_{glibc[0]}.{glibc[1]}")
+    return data
+
+
 # ---- the version
 
 def pep440(version):
@@ -349,10 +371,17 @@ def build(version, library, out, tag="auto", surrogates=None, package_dir=None,
                     continue
                 raise Refused(f"a Windows wheel needs the {arch} surrogate ({name})")
             files.append((f"{NAME}/{name}", check_surrogate(surrogates[arch], name, machine), True))
-    elif surrogates:
-        raise Refused("surrogates go only in a Windows wheel")
     elif kind == "elf":
         files.append((f"{NAME}/{elf_info(lib)[2]}", lib, True))
+        native = (surrogates or {}).get("native")
+        if set(surrogates or {}) - {"native"}:
+            raise Refused("a Linux wheel takes only the native surrogate")
+        if native:
+            files.append((f"{NAME}/{LINUX_SURROGATE}", check_linux_surrogate(native, lib, tag), True))
+        elif not missing_surrogates_ok:
+            raise Refused(f"a Linux wheel needs the surrogate ({LINUX_SURROGATE})")
+    elif surrogates:
+        raise Refused("surrogates go only in a Windows or Linux wheel")
     else:
         files.append((f"{NAME}/libecuio.dylib", lib, True))
 
@@ -588,8 +617,12 @@ def selftest():
             f.write(elf)
         args = dict(package_dir=pkg, licenses=[(lic, "LICENSE")], epoch=1767225600,
                     version_of=lambda path: "0.6.0")
-        a = build("0.6.0", so, os.path.join(d, "a"), **args)
-        b = build("0.6.0", so, os.path.join(d, "b"), **args)
+        sur = os.path.join(d, "ecuio-j2534-surrogate")
+        with open(sur, "wb") as f:
+            f.write(make_elf(62, ["libstdc++.so.6", "libc.so.6"], "", ["GLIBC_2.34"]))
+        linux = dict(args, surrogates={"native": sur})
+        a = build("0.6.0", so, os.path.join(d, "a"), **linux)
+        b = build("0.6.0", so, os.path.join(d, "b"), **linux)
         with open(a, "rb") as fa, open(b, "rb") as fb:
             check(fa.read() == fb.read(), "two builds are the same bytes")
         check(os.path.basename(a) == "havne-0.6.0-py3-none-manylinux_2_39_x86_64.whl",
@@ -607,6 +640,9 @@ def selftest():
             check(ok and len(rows) == len(names), "RECORD hashes every entry")
             check("Tag: py3-none-manylinux_2_39_x86_64" in z.read("havne-0.6.0.dist-info/WHEEL").decode(),
                   "WHEEL names the tag")
+            check("havne/ecuio-j2534-surrogate" in names and
+                  z.getinfo("havne/ecuio-j2534-surrogate").external_attr >> 16 == 0o100755,
+                  "a Linux wheel holds the surrogate, executable, beside the library")
             info = z.getinfo("havne/libecuio.so.0.6")
             check(info.external_attr >> 16 == 0o100755 and info.date_time == (2026, 1, 1, 0, 0, 0),
                   "the library executable, every time the epoch's")
@@ -617,12 +653,12 @@ def selftest():
               "the component list names the wheel and its glibc")
         check(not [f for f in os.listdir(os.path.join(d, "a")) if f.endswith(".partial")],
               "no partial left")
-        rc = build("0.6.0-rc1", so, os.path.join(d, "rc"), **args)
+        rc = build("0.6.0-rc1", so, os.path.join(d, "rc"), **linux)
         check(os.path.basename(rc).startswith("havne-0.6.0rc1-"), "an rc's wheel is 0.6.0rc1")
-        refused(lambda: build("0.7.0", so, os.path.join(d, "c"), **args),
+        refused(lambda: build("0.7.0", so, os.path.join(d, "c"), **linux),
                 "_version.py says 0.6.0", "a _version.py of another version")
         refused(lambda: build("0.6.0", so, os.path.join(d, "c"),
-                              **{**args, "version_of": lambda p: "0.5.1"}),
+                              **{**linux, "version_of": lambda p: "0.5.1"}),
                 "the library is core 0.5.1", "a library of another version")
         dll = os.path.join(d, "ecuio.dll")
         with open(dll, "wb") as f:
@@ -650,7 +686,22 @@ def selftest():
                 "imports the C runtime", "a surrogate importing the C runtime")
         refused(lambda: build("0.6.0", so, os.path.join(d, "c"),
                               surrogates={"x86": sur86, "x64": sur64}, **args),
-                "only in a Windows wheel", "surrogates in a Linux wheel")
+                "only the native surrogate", "Windows surrogates in a Linux wheel")
+        refused(lambda: build("0.6.0", so, os.path.join(d, "c"), **args),
+                "needs the surrogate", "a Linux wheel without its surrogate")
+        refused(lambda: build("0.6.0", dll, os.path.join(d, "c"), surrogates={"native": sur}, **args),
+                "needs the x86 surrogate",
+                "the native surrogate does not stand in for a Windows wheel's")
+        for why, bytes_, words in (
+                ("outside manylinux's set", make_elf(62, ["libfoo.so"], "", []), "outside manylinux"),
+                ("a library, not the program", make_elf(62, ["libc.so.6"], "libx.so.1", []), "SONAME"),
+                ("the wrong machine", make_elf(183, ["libc.so.6"], "", []), "not the library's"),
+                ("a glibc past the tag", make_elf(62, ["libc.so.6"], "", ["GLIBC_2.40"]), "needs GLIBC_2.40")):
+            odd = os.path.join(d, "odd")
+            with open(odd, "wb") as f:
+                f.write(bytes_)
+            refused(lambda: build("0.6.0", so, os.path.join(d, "c"), **dict(args, surrogates={"native": odd})),
+                    words, f"a Linux surrogate {why}")
 
     print(f"{'FAIL' if failures else 'ok'}: {len(failures)} failed")
     return 1 if failures else 0
@@ -665,12 +716,14 @@ def main(argv):
     b.add_argument("--platform-tag", default="auto")
     b.add_argument("--surrogate-x86")
     b.add_argument("--surrogate-x64")
+    b.add_argument("--surrogate", help="the Linux wheel's ecuio-j2534-surrogate")
     b.add_argument("--out", required=True)
     sub.add_parser("selftest")
     args = p.parse_args(argv)
     if args.cmd == "selftest":
         return selftest()
-    surrogates = {k: v for k, v in (("x86", args.surrogate_x86), ("x64", args.surrogate_x64)) if v}
+    surrogates = {k: v for k, v in (("x86", args.surrogate_x86), ("x64", args.surrogate_x64),
+                                    ("native", args.surrogate)) if v}
     try:
         whl = build(args.version, args.library, args.out, args.platform_tag, surrogates or None)
     except (Refused, OSError) as e:

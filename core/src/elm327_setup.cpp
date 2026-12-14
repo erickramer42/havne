@@ -109,7 +109,7 @@ setup_answer identify(transport* t, const char* cmd, char* version,
         if (elm327_is_version(r.line, r.len)) {
             a.ok = true;
             if (version != nullptr) {
-                copy_text(version, version_cap, r.line);
+                ecuio_copy_text(version, version_cap, r.line);
             }
         } else if (plain_ok != nullptr &&
                    elm327_classify(r, t->ext29, nullptr) == elm327_line::ok) {
@@ -347,7 +347,7 @@ bool reading(transport* t, const char* cmd, char* out, size_t cap,
     bool found = false;
     const elm327_io io = command(t, cmd, false, [&](const elm327_reader& r) {
         if (!found && match(r)) {
-            copy_text(out, cap, r.line);
+            ecuio_copy_text(out, cap, r.line);
             found = true;
         }
     });
@@ -385,7 +385,7 @@ void describe_session(transport* t, const char* reset_version,
                  [](const elm327_reader& r) {
                      return elm327_is_version(r.line, r.len);
                  })) {
-        copy_text(version, sizeof(version), reset_version);
+        ecuio_copy_text(version, sizeof(version), reset_version);
     }
     char stn[ELM327_LINE_MAX + 1] = {};
     const bool is_stn =
@@ -393,12 +393,12 @@ void describe_session(transport* t, const char* reset_version,
             return elm327_is_stn(r.line, r.len);
         });
     char* fw = info->firmware_version;
-    copy_text(fw, sizeof(info->firmware_version), version);
+    ecuio_copy_text(fw, sizeof(info->firmware_version), version);
     if (is_stn) {
         const size_t used = strlen(fw);
-        copy_text(fw + used, sizeof(info->firmware_version) - used, ", ");
-        copy_text(fw + strlen(fw), sizeof(info->firmware_version) - strlen(fw),
-                  stn);
+        ecuio_copy_text(fw + used, sizeof(info->firmware_version) - used, ", ");
+        ecuio_copy_text(fw + strlen(fw),
+                        sizeof(info->firmware_version) - strlen(fw), stn);
     }
     ecuio_text_one_line(info->firmware_version);
     if (info->firmware_version[0] != '\0') {

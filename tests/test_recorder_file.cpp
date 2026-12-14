@@ -7,6 +7,7 @@ TEST(RecorderTest, TheWriterSyncsEveryTwoSeconds)
     Root root;
     Recording rec(root, "mock://sync");
     EXPECT_EQ(ecuio_recorder_test_syncs(rec.recorder), 0u);
+    ecuio_recorder_test_skew_sync(rec.recorder, 2000);
     EXPECT_TRUE(eventually(
         [&] { return ecuio_recorder_test_syncs(rec.recorder) >= 1; }, 3500));
     EXPECT_LE(ecuio_recorder_test_syncs(rec.recorder), 2u);

@@ -1,5 +1,6 @@
 #include "ecuio/operation.h"
 
+#include "bounded_text.h"
 #include "error_detail.h"
 #include "folder_files.h"
 #include "operation_journal.h"
@@ -112,7 +113,7 @@ uint32_t state_of(ecuio_operation::journal_state s)
 
 template <size_t N> void put_text(char (&to)[N], const std::string& from)
 {
-    std::snprintf(to, N, "%s", from.c_str());
+    ecuio_copy_text(to, N, from.c_str());
 }
 
 void fill(const listed& l, ecuio_journal_entry_t* out)

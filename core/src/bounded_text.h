@@ -32,4 +32,16 @@ inline void ecuio_append_text(char* out, size_t cap, size_t& at,
     at += (std::min)(static_cast<size_t>(n), room);
 }
 
+inline void ecuio_copy_text(char* dst, size_t cap, const char* src)
+{
+    if (cap == 0) {
+        return;
+    }
+    size_t n = 0;
+    for (; src[n] != '\0' && n + 1 < cap; ++n) {
+        dst[n] = src[n];
+    }
+    dst[n] = '\0';
+}
+
 #endif /* ECUIO_BOUNDED_TEXT_H */
