@@ -22,9 +22,11 @@ class Case:
         self.raw = os.path.join(d, "image.bin")
         self.plans = os.path.join(d, "plans.json")
         self.chain = os.path.join(d, "chain.json")
+        self.kernel = os.path.join(d, "kernel.json")
         os.makedirs(self.backups)
         done = subprocess.run([writer, self.plugin, self.backups, self.raw,
-                               self.plans, self.chain], capture_output=True,
+                               self.plans, self.chain, self.kernel],
+                              capture_output=True,
                               text=True)
         if done.returncode != 0:
             raise SystemExit(f"FAIL  the fixture writer: {done.stderr!r}")
@@ -305,6 +307,45 @@ def held_case(c):
     return None
 
 
+def kernel_write(c, command, extra, flash):
+    logs = tempfile.mkdtemp(prefix="wire-", dir=c.d)
+    code, rows, err = c.write(
+        command, extra, flash=flash, plugin=c.kernel,
+        env_extra={"ECUIO_FAKE_KERNEL": "1", "ECUIO_SUR_LOG_FRAMES": "1",
+                   "TMP": logs, "TEMP": logs})
+    sent = [x.split(": ", 2)[2].split()[2:] for x in
+            surrogate_log(logs).splitlines() if "OP_WRITE frame:" in x]
+    return code, rows, err, [" ".join(f) for f in sent]
+
+
+def first_at(sent, head):
+    return next((i for i, f in enumerate(sent) if f.startswith(head)),
+                len(sent))
+
+
+def kernel_case(c):
+    give_consent(c.cli, c.kernel, c.store())
+    own = ["--image", plan_images(c, c.kernel, "flash-code")[-1],
+           "--own-restore"]
+    code, rows, err, sent = kernel_write(c, "flash", own, "helper,bare")
+    w = ended(rows)
+    if (code != 0 or w.get("end") != "written" or w.get("recovery") != "none"
+            or w.get("sectors_done") != 2 or "07 DF 11 81" not in sent):
+        return f"kernel, written: exit {code} {w!r} {err!r}"
+    code, rows, err, sent = kernel_write(c, "flash", own, "helper,bare,silent")
+    w = ended(rows)
+    past = sent[first_at(sent, "07 E0 31 01 FF 00"):]
+    if (code != 5 or w.get("recovery") != "needed" or not past
+            or "writing" not in c.journal()
+            or any(f.split()[2] not in ("31", "34", "36", "37") for f in past)):
+        return f"kernel, held: exit {code} {w!r} {past[-4:]!r} {err!r}"
+    code, rows, err, sent = kernel_write(c, "recover", [], "helper,bare")
+    if (code != 0 or ended(rows).get("end") != "recovered"
+            or first_at(sent, "07 DF 10 82") > first_at(sent, "07 E0 10 02")):
+        return f"kernel, recover: exit {code} {sent[:30]!r} {err!r}"
+    return None
+
+
 def restored_case(c):
     copy = ["--image", sha_of(os.path.join(c.backups, c.copy))]
     code, rows, err = c.write("restore", [c.copy] + copy, flash="silent")
@@ -450,7 +491,7 @@ CASES = {"written": written_case,
          "restore": restore_case, "corrupt": corrupt_case, "raw": raw_case, "held": held_case,
          "restored": restored_case, "cancel": cancel_case,
          "check": check_case, "plans": plans_case, "image": image_case,
-         "clear": clear_case, "reads": reads_case}
+         "clear": clear_case, "reads": reads_case, "kernel": kernel_case}
 
 
 def one_mode(case, cli, writer, dll):
