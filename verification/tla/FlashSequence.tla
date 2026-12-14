@@ -12,7 +12,10 @@ CONSTANTS Rogue, MaxRuns, MaxFaults, MaxPending
 \* then request_flash.h flash_offer through flash_send_ok and
 \* flash_gate_pass; a claim reaching Boot is flash_gate_begin's refusal.
 \* Answer: operation_flash.h flash_reply and flash_gate_answered.
-\* Timeout: flash_silence. Finish: request_flash.h flash_finish's journal
+\* Timeout: flash_silence. Read: the read-back after a passed check
+\* (operation_flash.h flash_read_back_taken, flash_verify.h), the plan
+\* declaring a read of every sector; CorruptBlock is a block the module
+\* takes wrong while its check still passes. Finish: request_flash.h flash_finish's journal
 \* mark. Leave: flash_finish's held, then own_leave. Deliver: the module
 \* (sim_flash.h). Tests: tests/test_flash_sequence.cpp.
 
@@ -31,7 +34,7 @@ NoWire == [st |-> "none", q |-> NoReq, pos |-> FALSE, pass |-> FALSE]
 IdleRun == [ph |-> "idle", rec |-> FALSE, i |-> 1, ctr |-> 0,
             canceled |-> FALSE, result |-> "none", sentErase |-> FALSE,
             chk |-> FALSE, claim |-> SectorUnits, pend |-> 0]
-OpenGate == [erased |-> None, open |-> FALSE, acked |-> 0]
+OpenGate == [erased |-> None, open |-> FALSE, acked |-> 0, checked |-> FALSE]
 
 VARIABLES mod, run, gate, wire, disk, faults, runs,
           eraseOk, blockOk, resetOk, hw, bootIdent, jmatch
@@ -128,21 +131,24 @@ Candidates ==
             {[NoReq EXCEPT !.svc = "block", !.target = Units[run.i],
                            !.field = Units[run.i], !.ctr = c] : c \in Counters}
       [] run.ph = "exit" -> {Request("exit")}
+      [] run.ph = "verify" -> Spans("read")
       [] OTHER -> {Request("check")}
 
 GatePass(q) ==
     CASE q.svc = "erase" ->
             /\ q.w = Width /\ q.field \in run.claim /\ q.field \notin Boot
-            /\ ~gate.open
-      [] q.svc = "open" -> q.w = Width /\ q.field = gate.erased /\ ~gate.open
+            /\ ~gate.open /\ ~gate.checked
+      [] q.svc = "open" ->
+            q.w = Width /\ q.field = gate.erased /\ ~gate.open /\ ~gate.checked
       [] q.svc = "block" ->
             gate.open /\ q.ctr = gate.acked + 1 /\ q.ctr <= Blocks
       [] q.svc = "exit" -> gate.open /\ gate.acked = Blocks
-      [] q.svc = "check" -> ~gate.open
+      [] q.svc = "check" -> ~gate.open /\ ~gate.checked
+      [] q.svc = "read" -> gate.checked /\ q.field \in run.claim
       [] OTHER -> FALSE
 
 SendFlash ==
-    /\ run.ph \in {"erase", "open", "block", "exit", "check"}
+    /\ run.ph \in {"erase", "open", "block", "exit", "check", "verify"}
     /\ wire.st = "none"
     /\ ~run.canceled
     /\ \E q \in Candidates :
@@ -197,7 +203,9 @@ DeliverOther ==
          [] q.svc = "block" ->
               IF mod.win # None /\ q.ctr = mod.got + 1
               THEN Reply([mod EXCEPT !.got = @ + 1,
-                             !.mem[mod.win] = IF mod.got + 1 = Blocks
+                             !.mem[mod.win] = IF mod.mem[mod.win] = "bad"
+                                              THEN "bad"
+                                              ELSE IF mod.got + 1 = Blocks
                                               THEN "new" ELSE "part"],
                          TRUE, FALSE)
               ELSE Reply(mod, FALSE, FALSE)
@@ -206,14 +214,26 @@ DeliverOther ==
               THEN Reply([mod EXCEPT !.win = None], TRUE, FALSE)
               ELSE Reply(mod, FALSE, FALSE)
          [] q.svc = "check" ->
-              LET ok == \A s \in SectorUnits : mod.mem[s] = "new"
+              LET ok == \A s \in SectorUnits : mod.mem[s] \in {"new", "bad"}
               IN Reply([mod EXCEPT !.passed = ok], TRUE, ok)
+         [] q.svc = "read" ->
+              Reply(mod, Ready, mod.mem[q.field] = "new")
          [] OTHER ->
               Reply([mod EXCEPT !.sess = "def", !.unl = FALSE, !.win = None],
                     TRUE, FALSE)
     /\ UNCHANGED <<fixed, jmatch, run, gate, disk, faults, runs, hist>>
 
 Deliver == DeliverErase \/ DeliverOther
+
+CorruptBlock ==
+    /\ faults < MaxFaults
+    /\ wire.st = "req"
+    /\ wire.q.svc = "block"
+    /\ mod.win # None
+    /\ wire.q.ctr = mod.got + 1
+    /\ faults' = faults + 1
+    /\ Reply([mod EXCEPT !.got = @ + 1, !.mem[mod.win] = "bad"], TRUE, FALSE)
+    /\ UNCHANGED <<fixed, jmatch, run, gate, disk, runs, hist>>
 
 Advance(q) ==
     CASE q.svc = "10" -> [run EXCEPT !.ph = "unlock"]
@@ -227,7 +247,13 @@ Advance(q) ==
             IF run.i < 2
             THEN [run EXCEPT !.ph = "erase", !.i = @ + 1]
             ELSE [run EXCEPT !.ph = "check"]
-      [] q.svc = "check" -> End(IF wire.pass THEN "written" ELSE "fail")
+      [] q.svc = "check" ->
+            IF wire.pass THEN [run EXCEPT !.ph = "verify", !.i = 1]
+            ELSE End("fail")
+      [] q.svc = "read" ->
+            IF ~wire.pass THEN End("fail")
+            ELSE IF run.i < 2 THEN [run EXCEPT !.i = @ + 1]
+            ELSE End("written")
       [] OTHER -> [run EXCEPT !.ph = "ended"]
 
 GateAnswered(q) ==
@@ -235,6 +261,7 @@ GateAnswered(q) ==
       [] q.svc = "open" -> [gate EXCEPT !.open = TRUE, !.acked = 0]
       [] q.svc = "block" -> [gate EXCEPT !.acked = @ + 1]
       [] q.svc = "exit" -> [gate EXCEPT !.open = FALSE, !.erased = None]
+      [] q.svc = "check" -> [gate EXCEPT !.checked = TRUE]
       [] OTHER -> gate
 
 Answer ==
@@ -319,7 +346,7 @@ Worker ==
 
 Next ==
     \/ Start \/ StartRecovery \/ Worker
-    \/ PowerLoss \/ Drop \/ Wrong \/ Pending \/ Cancel
+    \/ PowerLoss \/ Drop \/ Wrong \/ Pending \/ Cancel \/ CorruptBlock
 
 Spec ==
     /\ Init
@@ -334,6 +361,9 @@ EraseAfterChecks == eraseOk
 NoBlockPastUnacked == blockOk
 
 ResetAfterCheck == resetOk
+
+WrittenIsWhole ==
+    run.result = "written" => \A s \in SectorUnits : mod.mem[s] = "new"
 
 InterruptedRecoverable ==
     ~(ModuleWhole \/ ModuleUntouched) => disk = "writing"

@@ -263,6 +263,9 @@ inline void take_armed(ecuio_session_t* s, ecuio_request_engine* e,
         flash_begin(o->f, *o->p, e->write_max,
                     o->restore ? o->src.bytes.data() : nullptr);
     }
+    if (o->p->has_flash) {
+        flash_read_back_plan(o->f, s->conversation->operations);
+    }
     o->pause_until_us = 0;
     o->journal_closed = false;
     check_begin(o->k, check_engine_of(e, o->channel), o->channel, false);

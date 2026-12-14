@@ -205,7 +205,8 @@ add_executable(test_obd2 test_obd2.cpp
     test_conversation_requests.cpp test_operation_run.cpp
     test_operation_checks.cpp test_sim_programming.cpp
     test_sim_kernel_session.cpp test_operation_kernel_run.cpp
-    test_sim_flash.cpp test_operation_flash.cpp test_flash_sequence.cpp)
+    test_sim_flash.cpp test_operation_flash.cpp test_flash_sequence.cpp
+    test_flash_verify.cpp)
 
 target_include_directories(test_obd2 PRIVATE
     ${CMAKE_SOURCE_DIR}/core/src
@@ -996,7 +997,7 @@ if(TARGET havne-cli)
             set(_cli_write ${CMAKE_CURRENT_SOURCE_DIR}/cli_write.py)
             add_test(NAME CliWriteTest.TheWritesRunThroughTheFakeFlash
                 COMMAND ${Python3_EXECUTABLE} ${_cli_write}
-                        written,restore,corrupt,raw,held,cancel,check,restored,plans,image,clear,reads
+                        written,restore,corrupt,read_back,read_silent,raw,held,cancel,check,restored,plans,image,clear,reads
                         $<TARGET_FILE:havne-cli>
                         $<TARGET_FILE:cli_write_fixture>
                         $<TARGET_FILE:fake_j2534>)

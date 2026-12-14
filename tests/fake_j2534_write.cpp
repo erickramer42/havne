@@ -154,14 +154,18 @@ long __stdcall PassThruWriteMsgs(unsigned long ChannelID,
                 : nullptr);
         char kept[512];
         char corrupt[16];
+        char readback[16];
         fake_ecu::set_flash_memory(
             fake_j2534::read_knob("ECUIO_FAKE_FLASH_MEMORY", kept, sizeof(kept))
                 ? kept
                 : nullptr,
             fake_j2534::read_knob("ECUIO_FAKE_FLASH_CORRUPT", corrupt,
                                   sizeof(corrupt))
-                ? static_cast<uint32_t>(strtoul(corrupt, nullptr, 10))
-                : 0u);
+                ? corrupt
+                : "",
+            fake_j2534::read_knob("ECUIO_FAKE_FLASH_READBACK", readback,
+                                  sizeof(readback)) &&
+                strcmp(readback, "silent") == 0);
     }
 
     std::unique_lock<std::mutex> lk(fake_j2534::g_lock);
