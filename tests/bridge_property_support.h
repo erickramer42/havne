@@ -420,7 +420,8 @@ inline const std::vector<Invariant>& invariants()
     return v;
 }
 
-inline QStringList step(World& w, size_t n, const char* feature)
+inline QStringList step(World& w, size_t n, const char* feature,
+                        const std::vector<Invariant>& checks = invariants())
 {
     const Action* a = actionNamed(feature);
     if (a == nullptr || !a->pre(w)) {
@@ -449,7 +450,7 @@ inline QStringList step(World& w, size_t n, const char* feature)
                 qPrintable(grew(w.before, w.after, all).join(' ')));
     }
     QStringList out;
-    for (const Invariant& i : invariants()) {
+    for (const Invariant& i : checks) {
         const QString words = i.check(w);
         if (!words.isEmpty()) {
             out << QStringLiteral("step %1 %2: %3: %4")
