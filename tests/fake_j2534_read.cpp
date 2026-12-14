@@ -195,6 +195,8 @@ long __stdcall PassThruReadMsgs(unsigned long ChannelID,
         }
         if (!have_match_at_head) {
             *pNumMsgs = 0;
+            lk.unlock();
+            Sleep(fake_j2534::knob_ms("ECUIO_FAKE_EMPTY_RETURN_DELAY_MS", 0));
             if (lenient) {
                 return STATUS_NOERROR;
             }

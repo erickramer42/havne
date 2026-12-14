@@ -64,6 +64,7 @@ TEST_F(J2534HealthTest, VxAReplyEndsTheReadThatWaitsForIt)
 TEST_F(J2534HealthTest, AReplyInTheAdapterWhenItsWaitRunsOutAnswersIt)
 {
     ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_REPLY_DELAY_MS", "94"));
+    ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_EMPTY_RETURN_DELAY_MS", "8"));
     ASSERT_NO_FATAL_FAILURE(start_session(kPollRpm));
     ecuio_session_timing_t t{};
     std::vector<ecuio_request_timing_t> rows(ECUIO_PROFILE_MAX_REQUESTS);
