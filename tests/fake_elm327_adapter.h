@@ -83,7 +83,7 @@ public:
     void bus(uint32_t id, const uint8_t* m, size_t len, int64_t now_us)
     {
         if (monitoring_ && !k.hung && passes(id)) {
-            message(id, m, len, now_us, k.monitor_eats_cfs);
+            message(id, m, len, now_us);
         }
     }
 
@@ -93,11 +93,6 @@ public:
             return;
         }
         text_line("BUFFER FULL", now_us);
-        if (k.full_ends_monitor) {
-            monitoring_ = false;
-            end_line(now_us);
-            prompt(now_us);
-        }
     }
 
     void end_monitor(const char* word, int64_t now_us)
@@ -633,8 +628,7 @@ private:
         text_line(line, at);
     }
 
-    void message(uint32_t id, const uint8_t* m, size_t len, int64_t at,
-                 bool first_only = false)
+    void message(uint32_t id, const uint8_t* m, size_t len, int64_t at)
     {
         uint8_t f[8];
         if (!headers_) {
@@ -668,9 +662,6 @@ private:
                     return;
                 }
                 text_line(line, at);
-                if (first_only) {
-                    return;
-                }
             }
             return;
         }
@@ -690,9 +681,6 @@ private:
             return;
         }
         frame_line(id, f, at);
-        if (first_only) {
-            return;
-        }
         size_t i = 6;
         for (uint8_t seq = 1; i < len;
              seq = static_cast<uint8_t>((seq + 1) & 0x0F)) {
