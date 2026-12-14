@@ -152,6 +152,16 @@ long __stdcall PassThruWriteMsgs(unsigned long ChannelID,
             fake_j2534::read_knob("ECUIO_FAKE_FLASH", flash, sizeof(flash))
                 ? flash
                 : nullptr);
+        char kept[512];
+        char corrupt[16];
+        fake_ecu::set_flash_memory(
+            fake_j2534::read_knob("ECUIO_FAKE_FLASH_MEMORY", kept, sizeof(kept))
+                ? kept
+                : nullptr,
+            fake_j2534::read_knob("ECUIO_FAKE_FLASH_CORRUPT", corrupt,
+                                  sizeof(corrupt))
+                ? static_cast<uint32_t>(strtoul(corrupt, nullptr, 10))
+                : 0u);
     }
 
     std::unique_lock<std::mutex> lk(fake_j2534::g_lock);

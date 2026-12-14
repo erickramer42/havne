@@ -11,8 +11,10 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <mutex>
+#include <vector>
 
 namespace fake_ecu {
 constexpr uint32_t kModuleRowsMax = 64;
@@ -233,6 +235,7 @@ struct SecuritySlot {
     ecuio_sim_memory memory;
     ecuio_sim_kernel kernel;
     ecuio_sim_flash flash;
+    bool corrupted = false;
 };
 
 struct SecurityTable {
@@ -243,6 +246,8 @@ struct SecurityTable {
     ecuio_sim_kernel_faults kernel_faults;
     bool flash = false;
     ecuio_sim_flash_faults flash_faults;
+    char flash_file[512] = {};
+    uint32_t corrupt_block = 0;
 };
 
 inline SecurityTable& security_table()
@@ -327,6 +332,61 @@ inline bool set_flash(const char* spec)
     return true;
 }
 
+inline void set_flash_memory(const char* path, uint32_t corrupt_block)
+{
+    SecurityTable& t = security_table();
+    const std::lock_guard<std::mutex> lock(t.m);
+    const size_t n = path != nullptr ? strlen(path) : 0;
+    if (n < sizeof t.flash_file) {
+        memcpy(t.flash_file, n != 0 ? path : "", n + 1);
+    }
+    t.corrupt_block = corrupt_block;
+}
+
+inline void flash_memory_load(const SecurityTable& t, ecuio_sim_memory& m)
+{
+    std::FILE* f =
+        t.flash_file[0] != 0 ? std::fopen(t.flash_file, "rb") : nullptr;
+    if (f == nullptr) {
+        return;
+    }
+    std::vector<uint8_t> code(ECUIO_SIM_MEMORY_CODE_BYTES);
+    if (std::fread(code.data(), 1, code.size(), f) == code.size()) {
+        m.code.swap(code);
+    }
+    std::fclose(f);
+}
+
+inline void flash_memory_save(const SecurityTable& t, const ecuio_sim_memory& m)
+{
+    std::FILE* f =
+        t.flash_file[0] != 0 ? std::fopen(t.flash_file, "wb") : nullptr;
+    if (f != nullptr) {
+        (void)std::fwrite(m.code.data(), 1, m.code.size(), f);
+        std::fclose(f);
+    }
+}
+
+inline void flash_kept(SecurityTable& t, SecuritySlot& s, const uint8_t* req,
+                       uint32_t n, uint8_t* out, size_t out_len)
+{
+    if (req[0] == 0x31 && n >= 4 && out_len == 5 && out[0] == 0x71 &&
+        s.corrupted) {
+        s.flash.valid = false;
+        out[4] = ECUIO_SIM_FLASH_FAILED;
+    }
+    if (req[0] == 0x36 && out_len == 2 && out[0] == 0x76 &&
+        s.flash.blocks == t.corrupt_block) {
+        const uint32_t at =
+            s.flash.next - (n - 2) - ECUIO_SIM_MEMORY_CODE_ADDRESS;
+        s.memory.code[at] = static_cast<uint8_t>(s.memory.code[at] ^ 0xFF);
+        s.corrupted = true;
+    }
+    if (out_len != 0 && out[0] != 0x7F) {
+        flash_memory_save(t, s.memory);
+    }
+}
+
 inline bool flash_answer(uint32_t rx, const unsigned char* req, size_t req_len,
                          unsigned char* out, size_t* out_len)
 {
@@ -336,9 +396,12 @@ inline bool flash_answer(uint32_t rx, const unsigned char* req, size_t req_len,
     if (slot == nullptr || !t.flash) {
         return false;
     }
-    if (!slot->flash.on &&
-        !ecuio_sim_flash_arm(slot->flash, slot->memory, t.flash_faults)) {
-        return false;
+    if (!slot->flash.on) {
+        if (!ecuio_sim_flash_arm(slot->flash, slot->memory, t.flash_faults)) {
+            return false;
+        }
+        flash_memory_load(t, slot->memory);
+        slot->corrupted = false;
     }
     const uint32_t n = static_cast<uint32_t>(req_len);
     if (n == 2 && req[0] == 0x11) {
@@ -351,6 +414,7 @@ inline bool flash_answer(uint32_t rx, const unsigned char* req, size_t req_len,
     }
     *out_len = ecuio_sim_flash_answer(slot->flash, slot->memory, slot->state,
                                       in_programming(rx), req, n, out);
+    flash_kept(t, *slot, req, n, out, *out_len);
     return true;
 }
 
