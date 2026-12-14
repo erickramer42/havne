@@ -552,7 +552,8 @@ inline void offer(session_run& o, ecuio_request_engine* e, const run_request& q,
                   int64_t now_us)
 {
     const uint8_t* pdu = q.wide != nullptr ? q.wide : q.bytes;
-    if (!wire_ok(o.hg, *o.p, pdu, q.wide != nullptr ? q.wide_size : q.size)) {
+    if (!wire_ok(o.hg, *o.p, pdu, q.wide != nullptr ? q.wide_size : q.size,
+                 o.r.at == run_stage::closing)) {
         stop(o.r, run_end::outside_plan);
         return;
     }

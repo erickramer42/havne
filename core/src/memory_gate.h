@@ -46,7 +46,7 @@ inline bool helper_open_ok(const plan& p, const uint8_t* pdu, uint32_t len)
 }
 
 inline bool helper_wire_ok(helper_gate& g, const plan& p, const uint8_t* pdu,
-                           uint32_t len)
+                           uint32_t len, bool closing)
 {
     switch (pdu[0]) {
     case 0x34:
@@ -58,23 +58,24 @@ inline bool helper_wire_ok(helper_gate& g, const plan& p, const uint8_t* pdu,
         return len >= 3 && pdu[1] == g.counter && len <= g.block_most &&
                g.acked + (len - 2) <= p.helper.blob.size();
     case 0x37:
-        return len == 1 && (!g.open || g.acked == p.helper.blob.size());
+        return len == 1 &&
+               (!g.open || closing || g.acked == p.helper.blob.size());
     default:
         return true;
     }
 }
 
 inline bool wire_ok(helper_gate& g, const plan& p, const uint8_t* pdu,
-                    uint32_t len)
+                    uint32_t len, bool closing = false)
 {
     if (len < 1 || pdu[0] == 0x3D) {
         return false;
     }
-    if (len >= 4 && pdu[0] == 0x31 && pdu[1] == 0x01 &&
+    if (len >= 4 && pdu[0] == 0x31 &&
         erase_id(p.memory, static_cast<uint16_t>(pdu[2] << 8 | pdu[3]))) {
         return false;
     }
-    if (!helper_wire_ok(g, p, pdu, len)) {
+    if (!helper_wire_ok(g, p, pdu, len, closing)) {
         return false;
     }
     const bool download =

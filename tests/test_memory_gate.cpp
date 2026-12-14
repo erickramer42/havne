@@ -71,6 +71,9 @@ TEST(MemoryGateTest, NoRunSendsA3DOrAnEraseRoutine)
     EXPECT_FALSE(ok(g, p, {0x3D, 0x44, 0x00, 0xF0, 0x00, 0x00, 0x01, 0x00}));
     EXPECT_FALSE(ok(g, p, {0x31, 0x01, 0xFF, 0x00, 0x00, 0x08, 0x00, 0x00}))
         << "the map's erase outside the flash's gate";
+    for (const uint8_t sub : {0x02, 0x03}) {
+        EXPECT_FALSE(ok(g, p, {0x31, sub, 0xFF, 0x00})) << int{sub};
+    }
     EXPECT_TRUE(ok(g, p, {0x31, 0x01, 0x02, 0x01})) << "the helper's start";
     EXPECT_TRUE(ok(g, p, {0x23, 0x44, 0, 8, 0, 0, 0, 0, 0x10, 0}))
         << "a read writes nothing";

@@ -196,3 +196,38 @@ CASE_ROW(kernel_read, a_second_kernel_read_judges_its_module_again, b)
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_IDENTITY_UNMATCHED) << v.words;
     EXPECT_EQ(b.count(0x34, before), 0u) << "no second download";
 }
+
+CASE_ROW(kernel_read, a_helper_download_cut_short_is_closed_by_its_37, fixture)
+{
+    const struct {
+        const char* what;
+        bool cancel;
+        uint32_t end;
+    } rows[] = {
+        {"a bad block answer", false, ECUIO_OPERATION_END_BAD_REPLY},
+        {"a cancel", true, ECUIO_OPERATION_END_CANCELED},
+    };
+    for (const auto& row : rows) {
+        SCOPED_TRACE(row.what);
+        Bench b;
+        b.node.s.kernel.on = true;
+        b.script = [&](const Bytes& q, size_t, Answer* a) {
+            if (row.cancel || q.empty() || q[0] != 0x36) {
+                return false;
+            }
+            a->frames = {Bytes{0x76, 0x09}};
+            return true;
+        };
+        b.while_out = [&row](Bench& at) {
+            if (row.cancel && at.count(0x36) == 1 && at.sent.back()[0] == 0x36) {
+                EXPECT_EQ(ecuio_session_operation_cancel(at.s), ECUIO_OK);
+            }
+        };
+        ASSERT_NO_FATAL_FAILURE(b.start(kernel_made(sim_kernel())));
+        ASSERT_EQ(start_kernel(b), ECUIO_OK) << ecuio_last_error_detail();
+        const ecuio_operation_state_t v = b.until_ended(20000);
+        EXPECT_EQ(b.count(0x36), 1u) << "cut after its first block";
+        EXPECT_EQ(v.end, row.end) << v.words;
+        EXPECT_EQ(b.count(0x37), 1u) << "the open download closed";
+    }
+}
