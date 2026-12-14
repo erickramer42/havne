@@ -69,7 +69,7 @@ A URI picks the transport, and an optional `?profile=` picks how frames decode.
 |---|---|---|
 | `mock://[label][?profile=…]` | Mock, on every platform | `mock` |
 | `replay://<recording folder or frames.csv>[?query]` | Replay, on every platform ([ADR-0023](adr/transports.md)) | `raw` |
-| `j2534://[vendor or DLL path][?query]` | J2534, Windows only | `obd2` |
+| `j2534://[vendor or DLL path][?query]` | J2534: Windows by vendor or path; Linux by an absolute library path, through the surrogate | `obd2` |
 | `elm327://<port>[?query]` | An ELM327-compatible adapter on a serial port (`COM5`, `/dev/ttyUSB0`) or at a WiFi adapter's address (`192.168.4.1:23`), on every platform ([ADR-0026](adr/elm327.md)) | `obd2` |
 | `socketcan://<ifname>[?query]` | SocketCAN, Linux only ([ADR-0032](adr/transports.md), [ADR-0040](adr/transports.md)) | `raw` |
 | any URI with `?profile=raw` | as above | `raw` (log only, no decode) |

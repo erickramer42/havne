@@ -149,10 +149,15 @@ export OUTPUT=$out/$name
 # the libraries it took; the second packs it
 "linuxdeploy-$arch.AppImage" --appdir "$appdir" \
     --executable "$app" \
+    --executable "$build/surrogate/ecuio-j2534-surrogate" \
     --desktop-file packaging/linux/havne.desktop \
     --icon-file packaging/icons/app.svg --icon-filename havne \
     --plugin qt > "$build/appimage.log" 2>&1 \
     || { tail -n 30 "$build/appimage.log"; die "linuxdeploy failed (log: $build/appimage.log)"; }
+
+[ -x "$appdir/usr/bin/ecuio-j2534-surrogate" ] && [ -x "$appdir/usr/bin/havne" ] \
+    || die "the AppImage holds no ecuio-j2534-surrogate beside havne"
+echo "J2534 surrogate: beside the app"
 
 # ---- Check: no QML debugging
 # -quit: find stops at the first, so grep -q never cuts a pipe short (a
