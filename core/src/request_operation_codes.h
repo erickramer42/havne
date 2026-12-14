@@ -220,7 +220,8 @@ inline void codes_judge(const ecuio_session_t* s, session_run& o, uint32_t m)
     if (judged && o.got_found > kCodesKept) {
         (void)codes_add(s, o, m, 0, ECUIO_OPERATION_CODE_NOT_JUDGED);
     }
-    const bool clear = o.clear_caused && judged && o.got_found <= kCodesKept &&
+    const bool clear = o.clear_caused && !d.plan_cleared && judged &&
+                       o.got_found <= kCodesKept &&
                        (!o.codes_again || (any && !codes_set_again(o, rx)));
     for (uint32_t i = 0; clear && any && i < kept; ++i) {
         if (codes_entry(o, rx, o.got_codes[i]) == nullptr) {

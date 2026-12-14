@@ -91,9 +91,13 @@ inline void closing_told(ecuio_session_t* s, session_run& o,
                       static_cast<unsigned>(r.nrc));
     }
     log_closing(s, o, what);
-    o.closing_routine_ran =
-        o.closing_routine_ran || (r.end == ecuio_talk_end::answered &&
-                                  o.p->closing[o.closing_at].bytes[0] == 0x31);
+    const uint8_t sid = o.p->closing[o.closing_at].bytes[0];
+    const bool answered = r.end == ecuio_talk_end::answered;
+    o.closing_routine_ran = o.closing_routine_ran || (answered && sid == 0x31);
+    const bool reached = answered || r.end == ecuio_talk_end::unanswered ||
+                         r.end == ecuio_talk_end::refused;
+    o.cmods[o.channel].plan_cleared =
+        o.cmods[o.channel].plan_cleared || (reached && sid == 0x14);
     ++o.closing_at;
 }
 
