@@ -285,8 +285,6 @@ TEST(BridgeTest, AConditionsEventsReachTheModelOnTheTickOfTheirOwnSet)
             {QString::number(ECUIO_MOCK_SIG_COOLANT_ID), 2}};
         EXPECT_EQ(bridge.alertLevels(), levels)
             << "a mark-only condition names no level";
-        EXPECT_EQ(bridge.alertLevelOf(ECUIO_MOCK_SIG_COOLANT_ID), 2);
-        EXPECT_EQ(bridge.alertLevelOf(ECUIO_MOCK_SIG_SPEED_ID), 0);
 
         const int connected = static_cast<int>(
             log.indexOf(QStringLiteral("Connected: mock://conditions")));

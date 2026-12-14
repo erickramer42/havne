@@ -50,10 +50,6 @@ QtObject {
         return kinds.indexOf(kind) >= 0
     }
 
-    function knownAccent(name) {
-        return accents.indexOf(name) >= 0
-    }
-
     function parse(text, form) {
         if (typeof text !== "string" || text === "")
             return { doc: builtIn(form), problem: "none" }

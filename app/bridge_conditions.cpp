@@ -382,11 +382,6 @@ QVariantMap SessionBridge::exportConditions(const QUrl& url)
     return {{QStringLiteral("ok"), written}, {QStringLiteral("words"), words}};
 }
 
-int SessionBridge::alertLevelOf(int defId) const
-{
-    return m_alertLevels.value(QString::number(defId)).toInt();
-}
-
 void SessionBridge::judgeAlertLevels()
 {
     QVariantMap levels;

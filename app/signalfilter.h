@@ -51,7 +51,6 @@ public:
                              int module = -1) const;
     Q_INVOKABLE bool chosen(int group) const;
     Q_INVOKABLE void toggleGroup(int group);
-    Q_INVOKABLE bool moduleChosen(int module) const;
     Q_INVOKABLE void toggleModule(int module);
     void keepModules(const QVariantList& choices);
     Q_INVOKABLE void clear();
