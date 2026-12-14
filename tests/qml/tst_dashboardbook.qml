@@ -60,7 +60,7 @@ DashboardBookKit {
             compare(c.unit, unit, label)
             compare([c.w, c.h], span, label)
             const accent = c.options.accent
-            verify(accent === undefined || DashboardBook.knownAccent(accent), label)
+            verify(accent === undefined || DashboardBook.accents.indexOf(accent) >= 0, label)
         }
         compare(cells[0].options, { from: 4500, to: 6500, count: data.count })
         verify(cells[0].refs !== cells[1].refs)
@@ -156,8 +156,6 @@ DashboardBookKit {
         compare(DashboardBook.serialize(r.doc), JSON.stringify(d))
         verify(!DashboardBook.knownKind("needle"))
         verify(DashboardBook.knownKind("seven-segment"))
-        verify(!DashboardBook.knownAccent("amber"))
-        verify(DashboardBook.knownAccent("info"))
         const w = DashboardEdit.renamePage(r.doc, 1, "Laps")
         compare(w.theme, { night: true })
         compare(w.pages[0].cells[2], d.pages[0].cells[2])

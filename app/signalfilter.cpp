@@ -107,11 +107,6 @@ void SignalFilter::toggleGroup(int group)
     emit changed();
 }
 
-bool SignalFilter::moduleChosen(int module) const
-{
-    return m_modules.count(module) != 0;
-}
-
 void SignalFilter::toggleModule(int module)
 {
     if (module < 0) {
