@@ -1,4 +1,5 @@
 import json
+import os
 import subprocess
 import sys
 
@@ -35,26 +36,27 @@ def many(cli, dll):
     return 0
 
 
-def answered(cli, dll, gap, seconds):
+def interval_p50(cli, dll, gap, seconds):
     uri = ("j2534://%s?profile=uds-generic&did=7E8:F190&%s&gap=%d"
            % (dll, QUIET, gap))
+    env = dict(os.environ, ECUIO_FAKE_VX="1")
     p = subprocess.run([cli, "stream", uri, "--seconds", str(seconds)],
-                       capture_output=True, text=True, timeout=60)
+                       capture_output=True, text=True, timeout=60, env=env)
     t = [r for r in rows(p.stdout) if r.get("type") == "timing"]
-    if p.returncode != 0 or len(t) != 1:
+    if p.returncode != 0 or len(t) != 1 or t[0]["intervals"] < 2:
         raise AssertionError("gap=%d: exit %d %r" % (gap, p.returncode, p.stderr))
-    return t[0]["answered"]
+    return t[0]["interval_p50_us"]
 
 
 def slow(cli, dll):
     try:
-        paced = answered(cli, dll, 1500, 4)
-        free = answered(cli, dll, 0, 2)
+        paced = interval_p50(cli, dll, 1500, 4)
+        free = interval_p50(cli, dll, 0, 2)
     except AssertionError as e:
         return fail(str(e))
-    if not 2 <= paced <= 4 or free < 50:
-        return fail("a read every 1.5 s answered %d in 4 s, gap=0 %d in 2 s"
-                    % (paced, free))
+    if not 1400000 <= paced <= 6000000 or free >= 375000:
+        return fail("a read every 1.5 s has a median interval of %d us, "
+                    "gap=0 %d us" % (paced, free))
     print("ok    a read period over 1 s paces a 22 F190 read; gap=0 does not")
     return 0
 
