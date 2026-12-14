@@ -141,10 +141,6 @@ void read_close(const Value& op, plan& out)
         refuse(*close, what + "'s close " + q(word) +
                            " isn't one this Havne runs: \"ignition_off\"");
     }
-    if (out.has_flash) {
-        refuse(*close, what + " is a flash, whose close isn't "
-                              "\"ignition_off\"");
-    }
     const Value* list = op.find("closing");
     bool clear = false;
     if (list != nullptr && list->type == Type::array) {

@@ -174,6 +174,9 @@ inline uint32_t flash_phase_of(const session_run& o)
     if (o.checking) {
         return ECUIO_OPERATION_PHASE_PRECONDITIONS;
     }
+    if (o.keyoff == keyoff_step::asking) {
+        return ECUIO_OPERATION_PHASE_IGNITION_OFF;
+    }
     if (o.own == own_step::leaving || o.r.at == run_stage::done) {
         return ECUIO_OPERATION_PHASE_LEAVING;
     }

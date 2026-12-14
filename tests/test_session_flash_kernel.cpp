@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 using namespace session_operation;
@@ -160,4 +161,92 @@ TEST(SessionFlashKernelTest,
         << "the helper never survives a restart: it goes again";
     EXPECT_EQ(b.region(kCode, 2 * kSector), image_two_sectors());
     EXPECT_EQ(recovery_of(b).state, ECUIO_RECOVERY_RECOVERED);
+}
+
+static const Bytes kWake = {0x10, 0x01};
+static const Bytes kClearAll = {0x14, 0xFF, 0xFF, 0xFF};
+
+static conversation_test::Made closing_made()
+{
+    Flash f = kernel_flash();
+    f.op_extra += R"(, "close": "ignition_off", )"
+                  R"("closing": [{"request": "14 FF FF FF"}])";
+    return kernel_flash_made(f);
+}
+
+static bool has_line(const Bench& b, const std::string& want)
+{
+    const std::vector<std::string> lines = closing_lines(b.s);
+    return std::find(lines.begin(), lines.end(), want) != lines.end();
+}
+
+TEST(SessionFlashKernelTest, AWrittenFlashClosesWithTheIgnitionOffAfterItsReset)
+{
+    Bench b;
+    armed(b, {});
+    ecuio_sim_restart& r = b.node.s.boot.restart;
+    r.on = true;
+    r.keyoff = true;
+    r.up_us = 300 * engine_talk_test::kMs;
+    r.down_us = 600000 * engine_talk_test::kMs;
+    bool asked = false;
+    b.each_pass = [&asked](Bench& x) {
+        asked = asked || x.state().phase == ECUIO_OPERATION_PHASE_IGNITION_OFF;
+    };
+    b.start(closing_made());
+    ASSERT_EQ(start(b, nullptr, ECUIO_OPERATION_MAY_CLEAR), ECUIO_OK)
+        << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = b.until_ended(20000);
+    ASSERT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;
+    EXPECT_TRUE(asked) << "the person was asked to turn the ignition off";
+    ASSERT_EQ(resets(b), 1u);
+    const auto reset = std::find_if(
+        b.functional.begin(), b.functional.end(),
+        [](const std::pair<uint32_t, Bytes>& f) { return f.second == kReset; });
+    const size_t left =
+        b.functional_after[static_cast<size_t>(reset - b.functional.begin())];
+    const size_t cleared = first_of(b, kClearAll, left);
+    ASSERT_LT(cleared, b.sent.size()) << "the clear goes after the 11 81";
+    EXPECT_EQ(std::count(b.sent.begin(), b.sent.end(), kClearAll), 1);
+    EXPECT_GE(std::count(b.sent.begin() + static_cast<std::ptrdiff_t>(left),
+                         b.sent.begin() + static_cast<std::ptrdiff_t>(cleared),
+                         kWake),
+              3)
+        << "polled until three in a row went unanswered";
+    EXPECT_EQ(first_of(b, kWake, cleared), b.sent.size());
+    EXPECT_TRUE(has_line(
+        b, "run closing  7E8  10 01  unanswered: the ignition is off"));
+}
+
+TEST(SessionFlashKernelTest, AFlashThatDidntWriteSendsNoIgnitionOffClose)
+{
+    for (const bool held : {true, false}) {
+        SCOPED_TRACE(held ? "held past the erase" : "refused before it");
+        Bench b;
+        b.journals = true;
+        ecuio_sim_kernel_faults k;
+        k.refuse = !held;
+        armed(b, held ? silent() : ecuio_sim_flash_faults{}, k);
+        bool asked = false;
+        b.each_pass = [&asked](Bench& x) {
+            asked =
+                asked || x.state().phase == ECUIO_OPERATION_PHASE_IGNITION_OFF;
+        };
+        b.start(closing_made());
+        ASSERT_EQ(start(b, nullptr, ECUIO_OPERATION_MAY_CLEAR), ECUIO_OK)
+            << ecuio_last_error_detail();
+        const ecuio_operation_state_t v = b.until_ended(20000);
+        EXPECT_EQ(v.end, held ? ECUIO_OPERATION_END_RECOVERY_NEEDED
+                              : ECUIO_OPERATION_END_REFUSED)
+            << v.words;
+        EXPECT_FALSE(asked);
+        EXPECT_EQ(resets(b), held ? 0u : 1u);
+        EXPECT_EQ(first_of(b, kClearAll), b.sent.size());
+        EXPECT_TRUE(has_line(b, "run closing  7E8  10 01  the flash didn't "
+                                "finish: no ignition-off close"));
+        if (held) {
+            EXPECT_EQ(first_of(b, kWake, first_of(b, kErase)), b.sent.size())
+                << "a held module gets no traffic";
+        }
+    }
 }

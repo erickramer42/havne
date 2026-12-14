@@ -121,14 +121,23 @@ std::string chain_plugin()
     return m.json();
 }
 
+std::string kernel_close_plugin()
+{
+    flash_test::Flash f = session_flash::kernel_flash();
+    f.op_extra += R"(, "close": "ignition_off", )"
+                  R"("closing": [{"request": "14 FF FF FF"}])";
+    return session_flash::kernel_flash_made(f).json();
+}
+
 } // namespace
 
 int main(int argc, char** argv)
 {
-    if (argc < 5 || argc > 7) {
+    if (argc < 5 || argc > 8) {
         std::fprintf(stderr, "usage: cli_write_fixture <plugin.json> "
                              "<backups folder> <raw image> <plans.json> "
-                             "[<chain.json> [<kernel.json>]]\n");
+                             "[<chain.json> [<kernel.json> "
+                             "[<kernel-close.json>]]]\n");
         return 2;
     }
     const Bytes raw = restored();
@@ -138,8 +147,9 @@ int main(int argc, char** argv)
         !write_text(argv[4], plans_plugin()) ||
         !write_text(argv[3], std::string(raw.begin(), raw.end())) ||
         (argc >= 6 && !write_text(argv[5], chain_plugin())) ||
-        (argc == 7 &&
+        (argc >= 7 &&
          !write_text(argv[6], session_flash::kernel_flash_made().json())) ||
+        (argc == 8 && !write_text(argv[7], kernel_close_plugin())) ||
         copy.empty() || current.empty()) {
         std::fprintf(stderr, "cli_write_fixture: a file didn't write\n");
         return 1;

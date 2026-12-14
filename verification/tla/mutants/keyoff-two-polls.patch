@@ -1,0 +1,13 @@
+expect: KeyOffIsReal FlashSequence
+
+--- a/FlashSequence.tla
++++ b/FlashSequence.tla
+@@ -59,7 +59,7 @@
+ Width == 3
+ Widths == {2, 3}
+ Blocks == 2
+-KeyOffPolls == 3
++KeyOffPolls == 2
+ CloseStages == {"wake", "ask", "clear"}
+ Field(a, w) == a % (2 ^ w)
+ 
