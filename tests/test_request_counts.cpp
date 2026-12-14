@@ -53,7 +53,8 @@ TEST(RequestEngineTest, AWaitRunOutThatNoReadCoveredIsUnread)
 TEST(RequestEngineTest, AReadCoversToItsEndOnlyEmptyAndWaitedOut)
 {
     EXPECT_EQ(ecuio_engine_read_covers(90, 100, 10, false), 100);
-    EXPECT_EQ(ecuio_engine_read_covers(90, 101, 10, false), 101);
+    EXPECT_EQ(ecuio_engine_read_covers(90, 108, 10, false), 100)
+        << "a stall after the adapter looked";
     EXPECT_EQ(ecuio_engine_read_covers(90, 99, 10, false), 90) << "early";
     EXPECT_EQ(ecuio_engine_read_covers(90, 100, 10, true), 90) << "a frame";
 }

@@ -75,13 +75,12 @@ inline bool ecuio_engine_awaiting(const ecuio_request_engine* e)
     return false;
 }
 
-/* How far a read from read_at to read_end covered, asked to wait
- * timeout_us: an empty read that waited it out to its end, so a vendor
- * that holds its reads costs no read more; any other to its start */
+// trap: read_end may follow a stall after the adapter looked, so cover to read_at + timeout_us
 inline int64_t ecuio_engine_read_covers(int64_t read_at, int64_t read_end,
                                         int64_t timeout_us, bool got)
 {
-    return !got && read_end - read_at >= timeout_us ? read_end : read_at;
+    return !got && read_end - read_at >= timeout_us ? read_at + timeout_us
+                                                    : read_at;
 }
 
 /* Whether a wait has run out at now that no read covered: its deadline
