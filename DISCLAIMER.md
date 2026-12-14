@@ -58,8 +58,8 @@ that you allowed in the consent store, while a signal on it is read,
 Havne first asks the ECU to enter the extended diagnostic session (UDS
 `10 03`), keeps it there with tester present (`3E 00`) while it reads,
 and returns it to the default session (`10 01`) when the reading or the
-session ends ([ADR-0060](docs/adr/sessions.md),
-[ADR-0067](docs/adr/sessions.md)). It sends no
+session ends ([ADR-0060](docs/adr/requests.md),
+[ADR-0067](docs/adr/requests.md)). It sends no
 write, routine or security-access request in that session. An ECU may
 refuse the session (Havne then reads it in the default one), and some
 behave differently while a tester holds them in it, so run it parked.
