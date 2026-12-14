@@ -18,9 +18,21 @@ bool write_text(const char* path, const std::string& text)
     return std::fclose(f) == 0 && ok;
 }
 
-std::string kernel_package(const char* bytes = nullptr,
-                           const char* functional = nullptr,
-                           bool claimed = false)
+// trap: a coverage stall of about 1 s outlasts a 1000 ms seed-to-key window
+bool write_made(const char* path, conversation_test::Made m)
+{
+    const std::string from = R"("key_window_ms": 1000)";
+    std::string& s = m.group.security;
+    for (size_t at = s.find(from); at != std::string::npos;
+         at = s.find(from, at)) {
+        s.replace(at, from.size(), R"("key_window_ms": 4000)");
+    }
+    return write_text(path, m.json());
+}
+
+conversation_test::Made kernel_package(const char* bytes = nullptr,
+                                       const char* functional = nullptr,
+                                       bool claimed = false)
 {
     kernel_test::Kernel k;
     if (bytes != nullptr) {
@@ -44,10 +56,10 @@ std::string kernel_package(const char* bytes = nullptr,
     m.operations = k.json();
     m.files_extra = R"(, "kernel.bin": {"kind": "bin", "base64": ")" +
                     conversation_test::base64(k.blob) + "\"}";
-    return m.json();
+    return m;
 }
 
-std::string chain_package()
+conversation_test::Made chain_package()
 {
     conversation_test::Made m = session_operation::made();
     m.ecus = R"([{"id": "pcm", "rx": "7E8", "session": "extended"}])";
@@ -61,7 +73,7 @@ std::string chain_package()
         R"([{"step": "upload", "name": "code", "session": "programming", )"
         R"("address": "00080000", "bytes": 8192, "address_bytes": 4, )"
         R"("size_bytes": 4, "dfi": "00"}]}])";
-    return m.json();
+    return m;
 }
 
 } // namespace
@@ -69,26 +81,23 @@ std::string chain_package()
 int main(int argc, char** argv)
 {
     if (argc == 3 && std::string(argv[1]) == "--chain") {
-        return write_text(argv[2], chain_package()) ? 0 : 1;
+        return write_made(argv[2], chain_package()) ? 0 : 1;
     }
     if (argc == 3 && std::string(argv[1]) == "--flash") {
-        return write_text(argv[2], flash_test::made(flash_test::Flash()).json())
-                   ? 0
-                   : 1;
+        return write_made(argv[2], flash_test::made(flash_test::Flash())) ? 0
+                                                                          : 1;
     }
     if (argc == 3 && std::string(argv[1]) == "--clear") {
         session_operation::PlanShape p = session_operation::one_frame_plan();
         p.extra = R"("closing": [{"request": "04"}], )";
-        return write_text(argv[2], session_operation::made({}, p).json()) ? 0
-                                                                          : 1;
+        return write_made(argv[2], session_operation::made({}, p)) ? 0 : 1;
     }
     if (argc == 3 && std::string(argv[1]) == "--keyoff") {
         session_operation::PlanShape p = session_operation::one_frame_plan();
         p.extra =
             R"("close": "ignition_off", "closing": [{"request": "04", )"
             R"("to": "pcm"}, {"request": "14 FF FF FF", "each": true}], )";
-        return write_text(argv[2], session_operation::made({}, p).json()) ? 0
-                                                                          : 1;
+        return write_made(argv[2], session_operation::made({}, p)) ? 0 : 1;
     }
     if (argc != 4 && argc != 6) {
         std::fprintf(stderr, "usage: cli_dump_fixture <plain.json> "
@@ -96,14 +105,14 @@ int main(int argc, char** argv)
                              "[<long.json> <bare.json>]\n");
         return 2;
     }
-    const std::string plain =
-        session_operation::made({}, session_operation::one_frame_plan()).json();
-    bool ok = write_text(argv[1], plain) &&
-              write_text(argv[2], kernel_package(nullptr, "")) &&
-              write_text(argv[3], kernel_package(nullptr, nullptr, true));
+    bool ok =
+        write_made(argv[1], session_operation::made(
+                                {}, session_operation::one_frame_plan())) &&
+        write_made(argv[2], kernel_package(nullptr, "")) &&
+        write_made(argv[3], kernel_package(nullptr, nullptr, true));
     if (argc == 6) {
-        ok = ok && write_text(argv[4], kernel_package("16384")) &&
-             write_text(argv[5],
+        ok = ok && write_made(argv[4], kernel_package("16384")) &&
+             write_made(argv[5],
                         kernel_package("16384", R"([{"request": "10 82"}])"));
     }
     if (!ok) {
