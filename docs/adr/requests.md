@@ -1,7 +1,7 @@
 # Requests, sessions and timing decisions
 
-How a session chooses a profile, asks the ECU, enters a diagnostic session, reports what it connected to and
-measures how fast the car answers.
+How a session chooses a profile, asks the ECU, enters a diagnostic session and reports what it connected to.
+Reply timing (ADR-0042) is in [recordings.md](recordings.md).
 
 ## ADR-0013: Protocol profiles, selection by URI, capability by probe
 
@@ -162,45 +162,6 @@ profile is static, and a block of 256 DIDs is mostly refused and must not sit in
 **Why:** The engine already enrols, correlates and drops, so only the set needed building. Refused: `did=`
 implying the profile; an `rx/tx` pair per ECU; scanning before the rotation (26 s of silence for 256 DIDs);
 hiding unanswered rows (the set is fixed at create); a def flag for scanned DIDs (an ABI change).
-
-## ADR-0042: Reply timing per request: latency on the host's clock, the refresh interval on the frames' own
-
-**Status:** Accepted.
-
-**Context:** Only the worker sees both ends of a request (the host clock, including adapter, link and bus), while
-frames carry stamps of their own (J2534 adapter clock, SocketCAN kernel time, the host's for an ELM327 line).
-
-**Decision:**
-- The engine keeps per rotation request (a PID, or a DID under `uds-generic`; one-shots, walk and scan are not
-  rows): outcomes (answered, refused, timeouts; a pack's PIDs share its outcome, a PID the reply leaves out gets
-  nothing, `packed` counts pack answers), latency (write to completing reply, host clock, a pending reply extends
-  it) and refresh interval (one answer to the next, on the frames' stamps; one with a clock fallback between is
-  left out and counted `interval_mixed`). The interval clock is named `adapter` (J2534), `kernel` (SocketCAN) or
-  `host` (ELM327).
-- Each figure is a fixed-memory log-linear histogram (`app/latencystats.h`: eight buckets to a power of two,
-  exact below 16 microseconds, a quantile at most 12.5% high and never low, maximum exact), recorded with no
-  lock and no allocation.
-- `ecuio_session_get_timing(session, &timing, rows, capacity, &count)` (`profile.h`) copies the report, readable
-  any time and after close. A row (`ecuio_request_timing_t`, 80 bytes) holds channel, request bytes, outcomes,
-  latency and interval quantiles (P50, P99, P99.9, max; the interval's count and mixed count) and flags; a P99
-  needs 100 samples and a P99.9 1,000, else its flag is clear. The session part (`ecuio_session_timing_t`) holds
-  the snapshot time, the interval clock and ISO-TP counts (ADR-0040 section 5). A session with no rotation
-  reports none. The worker publishes at most once a second and once as it stops. Rows are a pool of
-  `ECUIO_PROFILE_MAX_REQUESTS` taken as requests enter the rotation; one kept after that is counted `untimed`.
-- `latency.csv` and the CLI's `timing` lines are the same snapshot in the same columns (`ECUIO_TIMING_COLUMNS`):
-  every 10 s of session time and at the end, rows whose counts changed, cumulative from connect, so a request's
-  last row is its total. The recorder appends from the bridge's tick (a crash loses at most the last snapshot)
-  with `t_s` as the recording's time; the CLI writes session time and its `end` line carries ISO-TP counts.
-- The surrogate holds a 1 ms timer for its life (`timeBeginPeriod`), and the J2534 and ELM327 workers' waits use
-  a high-resolution waitable timer (`core/src/precise_wait.h`), so waits do not round up to Windows' 15.6 ms step.
-- The pacing model (`tests/pacing_bench.h`, `bench_pacing`, pinned by `PacingTest`) runs the real engine on a
-  simulated clock over the simulated ECU's timing (ADR-0046). A pacing lever ships when the model shows its gain,
-  a bench (`bench_timing`) shows it loses nothing and a car run lands within 10% of the model.
-
-**Why:** Every session measures its own timing, kept with its recording, and the two writers cannot drift.
-Refused: a raw row per request (70,000 rows per half hour); latency on the adapter's clock (its meaning is the
-vendor's); host-clock intervals everywhere (host scheduling in every interval); rewriting `latency.csv` whole (a
-crash loses the file); a recorder thread for one file.
 
 ## ADR-0060: Reads in the extended session, one built-in step
 
