@@ -163,19 +163,32 @@ TEST(BridgePropertyTest, NoEraseOrTransferBeforeConsent)
 
 TEST(BridgePropertyTest, NoClearWithTheKeyOn)
 {
+    session_operation::PlanShape p;
+    p.extra = R"("close": "ignition_off", "closing": [{"request": "04"}, )"
+              R"({"request": "14 FF FF FF"}], )";
     World w;
-    ASSERT_TRUE(w.up(flashPackage()));
+    ASSERT_TRUE(w.up(session_operation::made({}, p).json()));
     FakeEnvArm engine("ECUIO_FAKE_ENGINE_OFF", "1");
-    FakeEnvArm flash("ECUIO_FAKE_FLASH", "1");
-    EXPECT_EQ(walk(w, {"Connect", "Consent allow", "Flash…",
-                       "The vehicle is parked, its engine off and the "
-                       "ignition on",
-                       "A battery support unit holds the voltage",
-                       "Operation start", "fake: the run ends"})
+    ASSERT_EQ(
+        walk(w, {"Connect", "Consent allow", "Copy memory…",
+                 "The vehicle is parked, its engine off and the "
+                 "ignition on",
+                 "A battery support unit holds the voltage", "Operation start"})
+            .join('\n')
+            .toStdString(),
+        "");
+    ASSERT_TRUE(w.wait(
+        [&]() {
+            return w.op()->state().value(QStringLiteral("phase")) ==
+                   QLatin1String("ignition_off");
+        },
+        kRunMs));
+    EXPECT_EQ(walk(w, {"fake: time passes", "fake: time passes", "Cancel",
+                       "fake: the run ends"})
                   .join('\n')
                   .toStdString(),
               "");
-    EXPECT_EQ(w.end, QStringLiteral("written"));
+    EXPECT_EQ(w.end, QStringLiteral("saved"));
 }
 
 TEST(BridgePropertyTest, AHeldModuleGetsNoReads)
