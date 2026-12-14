@@ -135,8 +135,50 @@ TEST(SessionOperationTest, AnIgnitionOffCloseAsksWaitsForSilenceThenClears)
         EXPECT_TRUE(heard_at(b.beside[i], kClearAll) >= 0 ||
                     has_prefix(lines, head + "skipped"))
             << rx[i] << ": sent on its own channel";
+        EXPECT_LE(std::count(b.beside[i].heard.begin(), b.beside[i].heard.end(),
+                             kClearAll),
+                  1)
+            << rx[i] << ": one clear per module";
     }
+    EXPECT_EQ(std::count(b.sent.begin(), b.sent.end(), kClearAll), 1);
     EXPECT_EQ(v.checks & ECUIO_OPERATION_CHECK_CODES_LEFT, 0u);
+}
+
+TEST(SessionOperationTest, APlanClearToAnotherModuleIsThatModulesOneClear)
+{
+    struct Row {
+        const char* closing;
+        uint32_t cleared;
+    };
+    for (const Row& w :
+         {Row{R"({"request": "14 FF FF FF", "to": "m0"})", 0x2u},
+          Row{R"({"request": "14 FF FF FF", "each": true})", 0xFu}}) {
+        SCOPED_TRACE(w.closing);
+        Bench b;
+        key_off_after(b, 300 * kMs);
+        kernel_test::Kernel k = sim_kernel();
+        k.plan_extra =
+            std::string(R"(, "close": "ignition_off", "closing": [)") +
+            w.closing + "]";
+        conversation_test::Made m = session_operation::kernel_made(k);
+        m.ecus = keyoff_made().ecus;
+        ASSERT_NO_FATAL_FAILURE(b.start(m));
+        ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
+        const ecuio_operation_state_t v = b.until_ended(20000);
+        EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
+        const ecuio_operation::session_run* o = b.s->operation.get();
+        ASSERT_NE(o, nullptr);
+        for (uint32_t c = 0; c <= b.beside.size(); ++c) {
+            const std::vector<Bytes>& heard =
+                c == 0 ? b.sent : b.beside[c - 1].heard;
+            const bool one = ((w.cleared >> c) & 1u) != 0;
+            EXPECT_EQ(std::count(heard.begin(), heard.end(), kClearAll),
+                      one ? 1 : 0)
+                << "channel " << c;
+            EXPECT_EQ(o->cmods[c].plan_cleared, one)
+                << "channel " << c << ": the module the 14 went to";
+        }
+    }
 }
 
 TEST(SessionOperationTest, KeyOffNeedsThreeUnansweredPollsInARow)

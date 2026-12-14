@@ -49,6 +49,16 @@ inline void closing_module_told(session_run& o, uint32_t m, closing_ask a,
     d.due_us = busy ? now_us + kBusyGapUs : now_us;
 }
 
+inline void plan_clear_told(session_run& o, uint32_t m, uint8_t sid,
+                            const ecuio_talk_result& r)
+{
+    const bool reached = r.end == ecuio_talk_end::answered ||
+                         r.end == ecuio_talk_end::unanswered ||
+                         r.end == ecuio_talk_end::refused;
+    o.cmods[m].plan_cleared =
+        o.cmods[m].plan_cleared || (reached && sid == 0x14);
+}
+
 inline void codes_told(ecuio_session_t* s, session_run& o, uint32_t m,
                        closing_ask a, const ecuio_talk_result& r,
                        int64_t now_us);
@@ -91,9 +101,10 @@ inline void closing_told(ecuio_session_t* s, session_run& o,
                       static_cast<unsigned>(r.nrc));
     }
     log_closing(s, o, what);
-    o.closing_routine_ran =
-        o.closing_routine_ran || (r.end == ecuio_talk_end::answered &&
-                                  o.p->closing[o.closing_at].bytes[0] == 0x31);
+    const uint8_t sid = o.p->closing[o.closing_at].bytes[0];
+    const bool answered = r.end == ecuio_talk_end::answered;
+    o.closing_routine_ran = o.closing_routine_ran || (answered && sid == 0x31);
+    plan_clear_told(o, o.talk_at, sid, r);
     ++o.closing_at;
 }
 
