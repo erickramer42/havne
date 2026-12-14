@@ -286,6 +286,9 @@ inline void take_armed(ecuio_session_t* s, ecuio_request_engine* e,
         refuse_unsent(s, *o, now_us);
         return;
     }
+    if (o->p->has_flash) {
+        flash_read_back_plan(o->f, s->conversation->operations);
+    }
     if (o->recover) {
         e->chans[o->channel].part_written = false;
     }

@@ -128,6 +128,7 @@ ecuio_status_t ecuio_j2534_sur_inject_test_frame(ecuio_j2534_sur_handle_t* handl
                                                  uint32_t rx_flags);
 
 /* Polite SHUTDOWN, bounded wait, then job-object kill. NULL-safe.
+ * trap: Linux kills through the child's pidfd, and a child the host reaped itself counts as exit 0
  * ECUIO_OK when the child was still running, answered the shutdown and
  * exited 0 (or there was no child); ECUIO_ERR_SURROGATE_FAILED when it
  * had exited on its own, wedged or exited otherwise. The handle is
@@ -140,7 +141,7 @@ ecuio_status_t ecuio_j2534_sur_close(ecuio_j2534_sur_handle_t* handle);
  * after its last write (the newest 50 are kept). A session opened while
  * another session, or a reader that doesn't share delete access, holds
  * that file gets %TEMP%\ecuio-surrogate-<pid>-<n>.log.
- * "" when the session has no log (or handle is NULL, or not Windows).
+ * trap: "" when the session has no log, its std streams then /dev/null; Linux: $TMPDIR/ecuio-surrogate-<pid>-<n>.log, 0600
  * Valid until ecuio_j2534_sur_close. */
 const char* ecuio_j2534_sur_log_path(const ecuio_j2534_sur_handle_t* handle);
 

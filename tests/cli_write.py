@@ -180,7 +180,8 @@ def chain_case(c):
     if (code != 0 or w.get("end") != "written" or w.get("kind") != "restore"
             or w.get("sectors") != 2 or w.get("sectors_done") != 2
             or w.get("recovery") != "none" or "copy_other_version" in checks
-            or "ident_matched" not in checks or "clear-module" not in lines
+            or "ident_matched" not in checks or "read_back" not in checks
+            or "clear-module" not in lines
             or len(closing) != 1
             or "7E8  14 FF FF FF  answered" not in closing[0]):
         return (f"chain, restore: exit {code} {w!r} {checks!r} {lines!r} "
@@ -211,6 +212,39 @@ def corrupt_case(c):
     if len(was) != len(now) or len(differ) != 1:
         return f"corrupt: the dump after differs at {differ[:8]!r}"
     return None
+
+
+def journal_in(folder):
+    names = [n for n in os.listdir(folder) if n.endswith(".havnejournal")]
+    if len(names) != 1:
+        return ""
+    with open(os.path.join(folder, names[0])) as f:
+        return f.read()
+
+
+def unverified(c, why, env_extra, words):
+    folder, kept, first, err = chain_start(c)
+    if err:
+        return f"{why}, dump: {err}"
+    code, rows, err = chain_restore(c, folder, first,
+                                    dict(kept, **env_extra))
+    w = ended(rows)
+    checks = [r.get("check") for r in of_type(rows, "warning")]
+    if code != 5 or w.get("end") != "recovery_needed"             or w.get("recovery") != "needed" or "read_back" in checks             or words not in (w.get("words") or "")             or "writing" not in journal_in(folder):
+        return f"{why}: exit {code} {w!r} {checks!r} {err!r}"
+    return None
+
+
+def read_back_case(c):
+    return unverified(c, "read back, a corrupt block the check passes",
+                      {"ECUIO_FAKE_FLASH_CORRUPT": "2,pass"},
+                      "differs from the image at 00080400")
+
+
+def read_silent_case(c):
+    return unverified(c, "read back, a block unanswered",
+                      {"ECUIO_FAKE_FLASH_READBACK": "silent"},
+                      "couldn't be read back at 00080000")
 
 
 def restore_case(c):
@@ -488,7 +522,8 @@ def reads_case(c):
 
 
 CASES = {"written": written_case,
-         "restore": restore_case, "corrupt": corrupt_case, "raw": raw_case, "held": held_case,
+         "restore": restore_case, "corrupt": corrupt_case,
+         "read_back": read_back_case, "read_silent": read_silent_case, "raw": raw_case, "held": held_case,
          "restored": restored_case, "cancel": cancel_case,
          "check": check_case, "plans": plans_case, "image": image_case,
          "clear": clear_case, "reads": reads_case, "kernel": kernel_case}

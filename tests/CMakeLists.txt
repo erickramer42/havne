@@ -207,7 +207,7 @@ add_executable(test_obd2 test_obd2.cpp
     test_operation_checks.cpp test_sim_programming.cpp
     test_sim_kernel_session.cpp test_operation_kernel_run.cpp
     test_sim_flash.cpp test_operation_flash.cpp test_flash_sequence.cpp
-    test_memory_gate.cpp test_flash_map.cpp)
+    test_flash_verify.cpp test_memory_gate.cpp test_flash_map.cpp)
 
 target_include_directories(test_obd2 PRIVATE
     ${CMAKE_SOURCE_DIR}/core/src
@@ -998,7 +998,7 @@ if(TARGET havne-cli)
             set(_cli_write ${CMAKE_CURRENT_SOURCE_DIR}/cli_write.py)
             add_test(NAME CliWriteTest.TheWritesRunThroughTheFakeFlash
                 COMMAND ${Python3_EXECUTABLE} ${_cli_write}
-                        written,restore,corrupt,raw,held,cancel,check,restored,plans,image,clear,reads,kernel
+                        written,restore,corrupt,read_back,read_silent,raw,held,cancel,check,restored,plans,image,clear,reads,kernel
                         $<TARGET_FILE:havne-cli>
                         $<TARGET_FILE:cli_write_fixture>
                         $<TARGET_FILE:fake_j2534>)
@@ -1739,6 +1739,9 @@ if(_app_python_pointer EQUAL CMAKE_SIZEOF_VOID_P)
                     list(APPEND _app_wheel_args --fake-dll-x86 "${_app_wheel_win32}/tests/Release/fake_j2534.dll")
                 endif()
             endif()
+        endif()
+        if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID)
+            list(APPEND _app_wheel_args --surrogate $<TARGET_FILE:ecuio-j2534-surrogate>)
         endif()
         add_test(NAME WheelTest.Installed
             COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tests/wheel_installed.py ${_app_wheel_args})

@@ -592,8 +592,11 @@ jobs:
           lib="$RUNNER_TEMP/$(basename "$(readlink -f build-packages/core/libecuio.so)")"
           cp "$(readlink -f build-packages/core/libecuio.so)" "$lib"
           strip --strip-debug "$lib"
+          sur="$RUNNER_TEMP/ecuio-j2534-surrogate"
+          cp build-packages/surrogate/ecuio-j2534-surrogate "$sur"
+          strip --strip-debug --strip-unneeded "$sur"
           "$PY" packaging/python/make_wheel.py build --version "$VERSION" --library "$lib" \
-            --platform-tag "$tag" --out dist
+            --surrogate "$sur" --platform-tag "$tag" --out dist
           "$PY" packaging/python/check_wheel.py dist/havne-*-py3-none-"$tag".whl
 
       - name: Upload the Linux files

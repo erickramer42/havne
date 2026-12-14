@@ -70,6 +70,7 @@ constexpr DumpWarning kDumpWarnings[] = {
     {ECUIO_OPERATION_CHECK_NOT_PARKED, "not_parked"},
     {ECUIO_OPERATION_CHECK_MOVING, "moving"},
     {ECUIO_OPERATION_CHECK_NO_BATTERY_SUPPORT, "no_battery_support"},
+    {ECUIO_OPERATION_CHECK_READ_BACK, "read_back"},
 };
 
 constexpr char kIgnitionOffWords[] =
@@ -158,6 +159,8 @@ inline std::string dump_warning_words(uint32_t bit,
     case ECUIO_OPERATION_CHECK_NO_BATTERY_SUPPORT:
         return "no battery support was confirmed: connect a charger in its "
                "power-supply mode";
+    case ECUIO_OPERATION_CHECK_READ_BACK:
+        return "every byte written was read back and equals the image";
     default:
         return "";
     }

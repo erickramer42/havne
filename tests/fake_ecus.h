@@ -12,6 +12,7 @@
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <mutex>
 #include <vector>
@@ -236,6 +237,7 @@ struct SecuritySlot {
     ecuio_sim_kernel kernel;
     ecuio_sim_flash flash;
     bool corrupted = false;
+    bool checked = false;
 };
 
 struct SecurityTable {
@@ -248,6 +250,8 @@ struct SecurityTable {
     ecuio_sim_flash_faults flash_faults;
     char flash_file[512] = {};
     uint32_t corrupt_block = 0;
+    bool corrupt_passes = false;
+    bool readback_silent = false;
 };
 
 inline SecurityTable& security_table()
@@ -332,8 +336,12 @@ inline bool set_flash(const char* spec)
     return true;
 }
 
-inline void set_flash_memory(const char* path, uint32_t corrupt_block)
+inline void set_flash_memory(const char* path, const char* corrupt,
+                             bool readback_silent)
 {
+    char* end = nullptr;
+    const auto corrupt_block =
+        static_cast<uint32_t>(strtoul(corrupt, &end, 10));
     SecurityTable& t = security_table();
     const std::lock_guard<std::mutex> lock(t.m);
     const size_t n = path != nullptr ? strlen(path) : 0;
@@ -341,6 +349,8 @@ inline void set_flash_memory(const char* path, uint32_t corrupt_block)
         memcpy(t.flash_file, n != 0 ? path : "", n + 1);
     }
     t.corrupt_block = corrupt_block;
+    t.corrupt_passes = strcmp(end, ",pass") == 0;
+    t.readback_silent = readback_silent;
 }
 
 inline void flash_memory_load(const SecurityTable& t, ecuio_sim_memory& m)
@@ -370,8 +380,9 @@ inline void flash_memory_save(const SecurityTable& t, const ecuio_sim_memory& m)
 inline void flash_kept(SecurityTable& t, SecuritySlot& s, const uint8_t* req,
                        uint32_t n, uint8_t* out, size_t out_len)
 {
+    s.checked = s.checked || (req[0] == 0x31 && out_len == 5 && out[0] == 0x71);
     if (req[0] == 0x31 && n >= 4 && out_len == 5 && out[0] == 0x71 &&
-        s.corrupted) {
+        s.corrupted && !t.corrupt_passes) {
         s.flash.valid = false;
         out[4] = ECUIO_SIM_FLASH_FAILED;
     }
@@ -402,6 +413,7 @@ inline bool flash_answer(uint32_t rx, const unsigned char* req, size_t req_len,
         }
         flash_memory_load(t, slot->memory);
         slot->corrupted = false;
+        slot->checked = false;
     }
     const uint32_t n = static_cast<uint32_t>(req_len);
     if (n == 2 && req[0] == 0x11) {
@@ -417,6 +429,16 @@ inline bool flash_answer(uint32_t rx, const unsigned char* req, size_t req_len,
                                       slot->kernel.running);
     flash_kept(t, *slot, req, n, out, *out_len);
     return true;
+}
+
+inline bool readback_silenced(uint32_t rx, const unsigned char* req,
+                              size_t req_len)
+{
+    SecurityTable& t = security_table();
+    const std::lock_guard<std::mutex> guard(t.m);
+    const SecuritySlot* slot = slot_of(t, rx, false);
+    return slot != nullptr && slot->checked && t.readback_silent &&
+           req_len >= 1 && req[0] == 0x36;
 }
 
 inline void security_between(uint32_t rx)
@@ -536,6 +558,9 @@ inline bool answer_for(uint32_t rx, const unsigned char* req, size_t req_len,
     }
     if (!module && !(req_len >= 1 && req[0] == 0x27)) {
         security_between(rx);
+    }
+    if (!module && readback_silenced(rx, req, req_len)) {
+        return false;
     }
     if (!module && flash_answer(rx, req, req_len, out, out_len)) {
         return *out_len != 0;

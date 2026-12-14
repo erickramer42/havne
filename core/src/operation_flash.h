@@ -1,6 +1,7 @@
 #ifndef ECUIO_OPERATION_FLASH_H
 #define ECUIO_OPERATION_FLASH_H
 
+#include "flash_verify.h"
 #include "memory_map.h"
 #include "operation_plan.h"
 #include "request_talk.h"
@@ -38,6 +39,7 @@ struct flash_gate {
     uint64_t acked = 0;
     uint64_t block_most = 0;
     uint8_t counter = 0;
+    bool checked = false;
 };
 
 inline uint64_t gate_read(const uint8_t* at, unsigned n)
@@ -154,10 +156,42 @@ inline bool gate_mark(flash_gate& g, gate_out kind, uint32_t sector,
     return true;
 }
 
+inline bool gate_read_back(const flash_gate& g, const uint8_t* pdu,
+                           uint32_t len)
+{
+    if (pdu[0] == 0x36 || pdu[0] == 0x37) {
+        return len == (pdu[0] == 0x36 ? 2u : 1u);
+    }
+    const bool upload = pdu[0] == 0x35;
+    const uint32_t head = upload ? 3 : 2;
+    if ((!upload && pdu[0] != 0x23) || len < head || (upload && pdu[1] != 0)) {
+        return false;
+    }
+    const unsigned size_bytes = pdu[head - 1] >> 4;
+    const unsigned address_bytes = pdu[head - 1] & 0x0Fu;
+    if (address_bytes < 1 || address_bytes > 4 || size_bytes < 1 ||
+        size_bytes > 4 || len != head + address_bytes + size_bytes) {
+        return false;
+    }
+    const uint64_t address = gate_read(pdu + head, address_bytes);
+    const uint64_t bytes = gate_read(pdu + head + address_bytes, size_bytes);
+    for (uint32_t i = 0; i < g.count; ++i) {
+        const gate_sector& c = g.allowed[i];
+        if (bytes != 0 && address >= c.address && bytes <= c.bytes &&
+            address - c.address <= c.bytes - bytes) {
+            return true;
+        }
+    }
+    return false;
+}
+
 inline bool flash_gate_pass(flash_gate& g, const uint8_t* pdu, uint32_t len)
 {
     if (g.p == nullptr || len < 1) {
         return false;
+    }
+    if (g.checked) {
+        return gate_read_back(g, pdu, len);
     }
     const flash& f = g.p->writes;
     if (gate_routine(g, pdu, len, f.erase)) {
@@ -235,12 +269,21 @@ inline void flash_gate_answered(flash_gate& g, const uint8_t* d, size_t n)
         if (d[0] != 0x71) {
             return;
         }
+        g.checked = was == gate_out::check;
         break;
     }
     g.out = gate_out::none;
 }
 
-enum class flash_stage : uint8_t { erase, open, block, exit, check, done };
+enum class flash_stage : uint8_t {
+    erase,
+    open,
+    block,
+    exit,
+    check,
+    read_back,
+    done
+};
 
 enum class flash_end : uint8_t {
     none,
@@ -253,6 +296,7 @@ enum class flash_end : uint8_t {
     file,      /* the journal couldn't be written before the floor */
     link_lost, /* a request couldn't be handed to the adapter */
     outside_plan,
+    read_back,
 };
 
 enum class flash_action : uint8_t {
@@ -296,6 +340,8 @@ struct flash_run {
         nullptr; /* the images end to end; else the plan's */
     flash_sector sectors[ECUIO_PLUGIN_MAX_SECTORS] = {};
     flash_gate gate;
+    flash_verify v;
+    bool verified = false;
 };
 
 /* Where a sector lies among the plan's images, laid end to end */
@@ -405,6 +451,8 @@ inline uint32_t flash_block_bytes(const flash_run& r)
 inline uint8_t flash_service(const flash_run& r)
 {
     switch (r.at) {
+    case flash_stage::read_back:
+        return verify_service(r.v);
     case flash_stage::open:
         return 0x34;
     case flash_stage::block:
@@ -419,6 +467,9 @@ inline uint8_t flash_service(const flash_run& r)
 /* out holds kFlashWireMost bytes */
 inline uint32_t flash_request(const flash_run& r, uint8_t* out)
 {
+    if (r.at == flash_stage::read_back) {
+        return verify_request(r.v, out);
+    }
     uint8_t* at = out;
     *at++ = flash_service(r);
     if (r.at == flash_stage::block) {
@@ -520,7 +571,43 @@ inline void flash_checked(flash_run& r, const uint8_t* d, size_t n)
     }
     const bool passed = n >= 4 + pass.size() &&
                         std::memcmp(d + 4, pass.data(), pass.size()) == 0;
+    if (passed && r.v.count != 0) {
+        verify_begin(r.v);
+        r.at = flash_stage::read_back;
+        return;
+    }
     flash_stop(r, passed ? flash_end::written : flash_end::check_failed);
+}
+
+inline void flash_read_back_plan(flash_run& r, const std::vector<plan>& ops)
+{
+    sector list[ECUIO_PLUGIN_MAX_SECTORS];
+    const uint8_t* images[ECUIO_PLUGIN_MAX_SECTORS];
+    for (uint32_t i = 0; i < r.chosen; ++i) {
+        list[i] = sector{r.sectors[i].address, r.sectors[i].bytes};
+        images[i] = flash_image(*r.p, r.source, r.sectors[i]);
+    }
+    verify_plan(r.v, ops, *r.p, list, images, r.chosen);
+}
+
+inline void flash_read_back_taken(flash_run& r, const uint8_t* d, size_t n)
+{
+    verify_taken(r.v, d, n);
+    if (r.v.stage != verify_stage::done) {
+        return;
+    }
+    if (r.v.fault != verify_fault::none) {
+        flash_stop(r, flash_end::read_back);
+        return;
+    }
+    r.verified = verify_whole(r.v);
+    flash_stop(r, flash_end::written);
+}
+
+inline void flash_unread(flash_run& r, uint8_t nrc)
+{
+    verify_unread(r.v);
+    flash_stop(r, flash_end::read_back, nrc);
 }
 
 inline void flash_block_taken(flash_run& r)
@@ -568,6 +655,9 @@ inline void flash_positive(flash_run& r, const uint8_t* d, size_t n)
         r.journal_due = true;
         r.at = ++r.sector < r.chosen ? flash_stage::erase : flash_stage::check;
         return;
+    case flash_stage::read_back:
+        flash_read_back_taken(r, d, n);
+        return;
     default:
         flash_checked(r, d, n);
         return;
@@ -605,6 +695,8 @@ inline void flash_refused(flash_run& r, uint8_t nrc)
     r.asked = false;
     if (r.at == flash_stage::block && r.floor) {
         flash_refused_block(r, nrc);
+    } else if (r.at == flash_stage::read_back) {
+        flash_unread(r, nrc);
     } else {
         flash_stop(r, flash_end::refused, nrc);
     }
@@ -630,6 +722,10 @@ inline void flash_reply(flash_run& r, const uint8_t* d, size_t n)
     }
     r.asked = false;
     r.floor = r.floor || flash_moves_floor(r);
+    if (n == 0 && r.at == flash_stage::read_back) {
+        flash_unread(r, 0);
+        return;
+    }
     if (n == 0) {
         flash_stop(r, flash_end::bad_reply);
         return;
@@ -656,6 +752,10 @@ inline void flash_silence(flash_run& r)
     }
     r.asked = false;
     r.floor = r.floor || flash_moves_floor(r);
+    if (r.at == flash_stage::read_back && !r.canceled) {
+        flash_unread(r, 0);
+        return;
+    }
     flash_stop(r, r.canceled ? flash_end::canceled : flash_end::no_answer);
 }
 

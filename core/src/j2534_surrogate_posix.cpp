@@ -228,6 +228,7 @@ void close_from(int first, int last)
     }
     if (s < 0 || st < 0 || (log >= 0 && l < 0) || (null_in >= 0 && n < 0) ||
         (n >= 0 && dup2(n, 0) < 0) ||
+        (l < 0 && (n < 0 || dup2(n, 1) < 0 || dup2(n, 2) < 0)) ||
         (l >= 0 && (dup2(l, 1) < 0 || dup2(l, 2) < 0)) ||
         dup2(s, kChildFd) < 0 || dup2(st, kStatusFd) < 0) {
         child_failed(out);
@@ -476,7 +477,7 @@ ecuio_status_t spawn(ecuio_j2534_sur_handle_t* h, const char* dll_path,
     }
     s.status = status[0];
     s.child_status = status[1];
-    s.null_in = open("/dev/null", O_RDONLY | O_CLOEXEC);
+    s.null_in = open("/dev/null", O_RDWR | O_CLOEXEC);
     try {
         h->keeper = std::thread(keep_child, h, &s);
     } catch (const std::system_error&) {

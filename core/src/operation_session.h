@@ -100,6 +100,7 @@ struct module_codes {
     bool before_silent = false;
     bool before_more = false;
     bool again = false;
+    bool plan_cleared = false;
     uint8_t before_n = 0;
     uint8_t count = 0;
     uint32_t before[kCodesKept] = {};

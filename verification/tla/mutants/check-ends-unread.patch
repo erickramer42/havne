@@ -1,0 +1,13 @@
+expect: WrittenIsWhole FlashSequence
+
+--- a/FlashSequence.tla
++++ b/FlashSequence.tla
+@@ -248,7 +248,7 @@
+             THEN [run EXCEPT !.ph = "erase", !.i = @ + 1]
+             ELSE [run EXCEPT !.ph = "check"]
+       [] q.svc = "check" ->
+-            IF wire.pass THEN [run EXCEPT !.ph = "verify", !.i = 1]
++            IF wire.pass THEN End("written")
+             ELSE End("checkfail")
+       [] q.svc = "read" ->
+             IF ~wire.pass THEN End("fail")

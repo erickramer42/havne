@@ -26,6 +26,7 @@
 #define ECUIO_SIM_TIMING_H
 
 #include "hex.h"
+#include "sim_faults.h"
 
 #include <cmath>
 #include <cstddef>
@@ -497,33 +498,16 @@ inline bool aims_land(const timings& t, const uint32_t* ids, uint32_t count,
 {
     for (uint32_t i = 0; i < t.count; ++i) {
         const aim& a = t.items[i];
-        bool lands = false;
-        for (uint32_t k = 0; k < count && !lands; ++k) {
-            lands = ids[k] == a.reply_id;
-        }
-        if (lands) {
+        if (ecuio_sim_id_in(ids, count, a.reply_id)) {
             continue;
         }
-        size_t n = 0;
-        const auto add = [&](int wrote) {
-            if (wrote > 0) {
-                n += static_cast<size_t>(wrote);
-            }
-            if (n >= why_cap) {
-                n = why_cap - 1;
-            }
-        };
-        add(std::snprintf(why, why_cap,
+        ecuio_sim_why_ids(
+            why, why_cap,
+            std::snprintf(why, why_cap,
                           "%s: an item @%X aims at a module the simulated car "
                           "hasn't; it answers on",
-                          detail::name_of(a.what), a.reply_id));
-        for (uint32_t k = 0; k < count && k < 8; ++k) {
-            add(std::snprintf(why + n, why_cap - n, "%s %X", k == 0 ? "" : ",",
-                              ids[k]));
-        }
-        if (count > 8) {
-            add(std::snprintf(why + n, why_cap - n, " and %u more", count - 8));
-        }
+                          detail::name_of(a.what), a.reply_id),
+            ids, count);
         return false;
     }
     return true;

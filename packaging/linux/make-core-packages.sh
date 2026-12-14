@@ -101,6 +101,10 @@ cp "$cli" "$stripped"
 strip --strip-debug --strip-unneeded "$stripped"
 objcopy --add-gnu-debuglink="$dbgroot/$dbgrel" "$stripped"
 for root in "$debroot/usr" "$tarroot"; do cp "$stripped" "$root/bin/havne-cli"; done
+for root in "$debroot/usr" "$tarroot"; do
+    [ -x "$root/bin/ecuio-j2534-surrogate" ] || die "the package holds no ecuio-j2534-surrogate beside havne-cli"
+    strip --strip-debug --strip-unneeded "$root/bin/ecuio-j2534-surrogate"
+done
 
 readelf -n "$stripped" | grep -q "Build ID: $id" || die "the stripped havne-cli lost its build ID"
 probes=$(readelf -n "$stripped" | grep -c 'Provider: ecuio' || true)

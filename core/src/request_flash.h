@@ -87,6 +87,15 @@ inline void flash_words_of(const session_run& o, uint32_t end, char* out,
         std::snprintf(out, cap,
                       "the module's own check of what was written "
                       "failed: recover the module before it runs");
+    } else if (f.result == flash_end::read_back) {
+        std::snprintf(out, cap,
+                      f.v.fault == verify_fault::differ
+                          ? "the module's memory read back differs from the "
+                            "image at %08llX: recover the module before it "
+                            "runs"
+                          : "the module's memory couldn't be read back at "
+                            "%08llX: recover the module before it runs",
+                      static_cast<unsigned long long>(f.v.fault_at));
     } else if (end == ECUIO_OPERATION_END_RECOVERY_NEEDED && f.nrc != 0) {
         std::snprintf(out, cap,
                       "the flash stopped after it began writing (%s, code "
@@ -227,6 +236,11 @@ inline void flash_offer(session_run& o, ecuio_request_engine* e,
     t.len = len;
     t.echo = 1;
     t.kind = ecuio_talk_kind::write;
+    if (o.f.at == flash_stage::read_back) {
+        t.kind = ecuio_talk_kind::read;
+        t.pending_us = static_cast<int32_t>(o.pending_us);
+        t.wait_us = static_cast<int32_t>(silence_wait_us(o));
+    }
     if (ecuio_engine_offer_talk(e, o.channel, t, now_us) ==
         ecuio_talk_offer::taken) {
         o.out = true;

@@ -184,6 +184,7 @@ inline uint32_t flash_phase_of(const session_run& o)
     case flash_stage::erase:
         return ECUIO_OPERATION_PHASE_ERASING;
     case flash_stage::check:
+    case flash_stage::read_back:
         return ECUIO_OPERATION_PHASE_VERIFYING;
     case flash_stage::done:
         return ECUIO_OPERATION_PHASE_LEAVING;
@@ -210,6 +211,7 @@ inline uint32_t checks_of(const session_run& o)
                 : 0u) |
            (o.verdict == identity::match ? ECUIO_OPERATION_CHECK_IDENT_MATCHED
                                          : 0u) |
+           (o.f.verified ? ECUIO_OPERATION_CHECK_READ_BACK : 0u) |
            ((o.restore || o.current_expect.on) && o.identity_judged &&
                     o.verdict == identity::unchecked
                 ? ECUIO_OPERATION_CHECK_IDENT_UNCHECKED

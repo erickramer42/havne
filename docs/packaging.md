@@ -61,7 +61,7 @@ architecture (`dpkg --print-architecture`: `amd64` or `arm64`):
 
 | File | Holds |
 |---|---|
-| `havne-core_<version>_amd64.deb` | `/usr/bin/havne-cli`, `/usr/lib/libecuio-core.a`, the public headers in `/usr/include/ecuio/`, a CMake package (`find_package(ecuio)`, target `ecuio::core`) and `ecuio.pc` |
+| `havne-core_<version>_amd64.deb` | `/usr/bin/havne-cli` and `/usr/bin/ecuio-j2534-surrogate`, `/usr/lib/libecuio-core.a`, the public headers in `/usr/include/ecuio/`, a CMake package (`find_package(ecuio)`, target `ecuio::core`) and `ecuio.pc` |
 | `havne-core-<version>-linux-x86_64.tar.gz` | the same tree under one folder, relocatable |
 | `havne-core-dbgsym_<version>_amd64.deb`, `...-debug.tar.gz` | `havne-cli`'s debug info under `/usr/lib/debug/.build-id/` |
 
@@ -106,7 +106,7 @@ A version tag publishes these downloads through `.github/workflows/release.yml`:
   the oldest Ubuntu each can build on.
 - **The Python wheel,** for Windows x64, Linux x86_64 and aarch64 (`manylinux_2_35`) and macOS arm64
   (13.0 or later): the `havne` package with core's shared library, and on Windows both J2534
-  surrogates ([ADR-0053](adr/clients.md)). An `-rcN` tag's wheel is `<version>rcN` (PEP 440).
+  surrogates, on Linux the one surrogate beside the library ([ADR-0053](adr/clients.md)). An `-rcN` tag's wheel is `<version>rcN` (PEP 440).
 - **iOS arm64,** an unsigned `.ipa` for sideloading, and **macOS arm64,** a zip of `Havne.app`, ad
   hoc signed and not notarized ([apple.md](apple.md)). The `.ipa` holds no signature and no device's
   ID, so it is never replaced by a signed copy.

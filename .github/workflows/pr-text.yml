@@ -15,7 +15,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          sparse-checkout: scripts/pr_text_check.py
+          fetch-depth: 0
+          sparse-checkout: |
+            scripts/pr_text_check.py
+            scripts/docs_lint.py
           sparse-checkout-cone-mode: false
 
       - name: Fail on attribution in the pull request title or body
@@ -24,3 +27,21 @@ jobs:
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_BODY: ${{ github.event.pull_request.body }}
         run: python3 -P scripts/pr_text_check.py env
+
+      - name: Fail on owner attribution in the commit messages
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -eu
+          git rev-parse --verify --quiet "$BASE^{commit}" >/dev/null || { echo "::error::base $BASE does not resolve"; exit 1; }
+          git rev-parse --verify --quiet "$HEAD^{commit}" >/dev/null || { echo "::error::head $HEAD does not resolve"; exit 1; }
+          rc=0
+          for c in $(git rev-list "$BASE..$HEAD"); do
+            if ! out=$(git log -1 --format=%B "$c" | python3 -P scripts/docs_lint.py message -); then
+              rc=1
+              printf '%s\n' "$out" | sed "s/^/${c:0:8} /"
+            fi
+          done
+          exit $rc

@@ -144,3 +144,26 @@ TEST(EngineHoldTest, AVisitingModuleSendsNothingUntilTheHoldEnds)
     s.until(s.now + 500 * kMs);
     EXPECT_GT(s.on(1, from), 0u);
 }
+
+TEST(EngineHoldTest, APartWrittenModuleIsNeverWokenToAsk)
+{
+    ecuio_request_engine open;
+    ASSERT_NO_FATAL_FAILURE(engine(&open, 1));
+    open.chans[0].part_written = true;
+    EXPECT_EQ(ecuio_engine_next_event_us(&open, 0), INT64_MAX) << "its row";
+
+    ecuio_request_engine closing;
+    ASSERT_NO_FATAL_FAILURE(engine(&closing, 1));
+    ecuio_engine_channel& c = closing.chans[0];
+    c.module_state = ECUIO_MODULE_STATE_CLOSING;
+    c.diag_pending = 1;
+    c.part_written = true;
+    EXPECT_EQ(ecuio_engine_turn_next_us(&closing, c), INT64_MAX)
+        << "its closing read";
+
+    closing.operation_hold = true;
+    c.closing_visit = true;
+    c.talk.offered = true;
+    EXPECT_EQ(ecuio_engine_turn_next_us(&closing, c), INT64_MAX)
+        << "its closing visit's talk";
+}
