@@ -982,7 +982,7 @@ if(TARGET havne-cli)
             set(_cli_write ${CMAKE_CURRENT_SOURCE_DIR}/cli_write.py)
             add_test(NAME CliWriteTest.TheWritesRunThroughTheFakeFlash
                 COMMAND ${Python3_EXECUTABLE} ${_cli_write}
-                        written,restore,raw,held,cancel,check,restored,plans,image,clear,reads
+                        written,restore,corrupt,raw,held,cancel,check,restored,plans,image,clear,reads
                         $<TARGET_FILE:havne-cli>
                         $<TARGET_FILE:cli_write_fixture>
                         $<TARGET_FILE:fake_j2534>)

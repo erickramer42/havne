@@ -123,27 +123,53 @@ def image_of(path):
         return f.read()[128:128 + 8192]
 
 
-def chain_case(c):
-    give_consent(c.cli, c.chain, c.store())
-    folder = os.path.join(c.d, "chain")
-    os.makedirs(folder)
+def kept_memory(c, seed):
+    path = os.path.join(c.d, "module.bin")
+    with open(path, "wb") as f:
+        f.write(bytes((i * seed + 3) & 0xFF for i in range(0x10000)))
+    return {"ECUIO_FAKE_FLASH_MEMORY": path}
+
+
+def chain_dump(c, folder, kept):
     dump = c.args("dump", ["--operation", "dump-code", "--out", folder],
                   folder=False, plugin=c.chain)
     dump.remove("--battery-support")
-    code, out, err = run(c.cli, dump, c.env())
+    code, out, err = run(c.cli, dump, c.env(env_extra=kept))
     dumps = of_type(rows_of(out), "dump")
     if (code != 0 or len(dumps) != 1 or dumps[0].get("end") != "saved"
             or dumps[0].get("verified") is not True):
-        return f"chain, dump: exit {code} {dumps!r} {err!r}"
-    if (image_of(dumps[0]["path"])
-            != image_of(os.path.join(c.backups, c.current))):
-        return "chain, dump: the copy isn't the module's code"
+        return None, f"exit {code} {dumps!r} {err!r}"
+    return dumps[0], None
+
+
+def chain_restore(c, folder, dump, env_extra):
+    return c.write(
+        "restore", [dump["name"], "--image", sha_of(dump["path"]),
+                    "--operation", "flash-code", "--folder", folder],
+        env_extra=env_extra, folder=False, plugin=c.chain)
+
+
+def chain_start(c):
+    give_consent(c.cli, c.chain, c.store())
+    folder = os.path.join(c.d, "chain")
+    os.makedirs(folder)
+    kept = kept_memory(c, 5)
+    first, why = chain_dump(c, folder, kept)
+    return folder, kept, first, why
+
+
+def chain_case(c):
+    folder, kept, first, why = chain_start(c)
+    if why:
+        return f"chain, dump: {why}"
+    if image_of(first["path"]) == image_of(os.path.join(c.backups,
+                                                        c.current)):
+        return "chain, dump: the copy isn't the kept module's code"
+    kept_memory(c, 11)
     logs = os.path.join(c.d, "logs")
     os.makedirs(logs)
-    code, rows, err = c.write(
-        "restore", [dumps[0]["name"], "--image", sha_of(dumps[0]["path"]),
-                    "--operation", "flash-code", "--folder", folder],
-        env_extra={"TMP": logs, "TEMP": logs}, folder=False, plugin=c.chain)
+    code, rows, err = chain_restore(c, folder, first,
+                                    dict(kept, TMP=logs, TEMP=logs))
     w = ended(rows)
     checks = [r.get("check") for r in of_type(rows, "warning")]
     lines = [r.get("line") for r in of_type(rows, "confirm")]
@@ -157,6 +183,31 @@ def chain_case(c):
             or "7E8  14 FF FF FF  answered" not in closing[0]):
         return (f"chain, restore: exit {code} {w!r} {checks!r} {lines!r} "
                 f"{closing!r} {err!r}")
+    again, why = chain_dump(c, os.path.join(c.d, "again"), kept)
+    if why:
+        return f"chain, the dump after: {why}"
+    if image_of(again["path"]) != image_of(first["path"]):
+        return "chain: the module's code after the restore isn't the copy"
+    return None
+
+
+def corrupt_case(c):
+    folder, kept, first, why = chain_start(c)
+    if why:
+        return f"corrupt, dump: {why}"
+    code, rows, err = chain_restore(
+        c, folder, first, dict(kept, ECUIO_FAKE_FLASH_CORRUPT="2"))
+    w = ended(rows)
+    if code != 5 or w.get("end") != "check_failed" \
+            or w.get("recovery") != "needed":
+        return f"corrupt, restore: exit {code} {w!r} {err!r}"
+    again, why = chain_dump(c, os.path.join(c.d, "again"), kept)
+    if why:
+        return f"corrupt, the dump after: {why}"
+    was, now = image_of(first["path"]), image_of(again["path"])
+    differ = [i for i in range(len(was)) if was[i] != now[i]]
+    if len(was) != len(now) or len(differ) != 1:
+        return f"corrupt: the dump after differs at {differ[:8]!r}"
     return None
 
 
@@ -396,7 +447,7 @@ def reads_case(c):
 
 
 CASES = {"written": written_case,
-         "restore": restore_case, "raw": raw_case, "held": held_case,
+         "restore": restore_case, "corrupt": corrupt_case, "raw": raw_case, "held": held_case,
          "restored": restored_case, "cancel": cancel_case,
          "check": check_case, "plans": plans_case, "image": image_case,
          "clear": clear_case, "reads": reads_case}
