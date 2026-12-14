@@ -65,10 +65,30 @@ inline bool helper_wire_ok(helper_gate& g, const plan& p, const uint8_t* pdu,
     }
 }
 
+inline bool helper_asks(const plan& p, const uint8_t* pdu, uint32_t len)
+{
+    if (pdu[0] == 0x34 || pdu[0] == 0x36 || pdu[0] == 0x37) {
+        return true;
+    }
+    if (len < 4 || pdu[0] != 0x31 || pdu[1] != 0x01) {
+        return false;
+    }
+    const uint16_t id = static_cast<uint16_t>(pdu[2] << 8 | pdu[3]);
+    for (const uint16_t start : p.helper.starts) {
+        if (start == id) {
+            return true;
+        }
+    }
+    return false;
+}
+
 inline bool wire_ok(helper_gate& g, const plan& p, const uint8_t* pdu,
-                    uint32_t len, bool closing = false)
+                    uint32_t len, bool closing = false, bool past_floor = false)
 {
     if (len < 1 || pdu[0] == 0x3D) {
+        return false;
+    }
+    if (past_floor && helper_asks(p, pdu, len)) {
         return false;
     }
     if (len >= 4 && pdu[0] == 0x31 &&

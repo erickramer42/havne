@@ -1,7 +1,8 @@
 expect: FileAtHandAdvisory FlashRecovery
+
 --- a/FlashRecovery.tla
 +++ b/FlashRecovery.tla
-@@ -41,7 +41,7 @@
+@@ -65,7 +65,7 @@
  
  AtHand(j) ==
      IF j.kind = "plan" THEN j.img = PlanImg

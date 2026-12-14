@@ -441,8 +441,9 @@ bool read_kernel_step(const Value& v, plan& out, uint32_t at)
         id_of(required(v, "name", "a step"), "a step's name");
     const std::string what = "step " + q(name);
     if (!out.has_kernel || at != (download ? 0u : 1u)) {
-        refuse(v, what + ": a kernel read's download and its routine are its "
-                         "first two steps, and only a kernel read's");
+        refuse(v, what + ": a helper's download and its routine are the "
+                         "first two steps of a plan with a kernel, and only "
+                         "of one");
     }
     (void)word_of(required(v, "session", what), {"programming"},
                   what + "'s session", " isn't the helper's: \"programming\"");
@@ -475,8 +476,19 @@ void read_steps(const Value& list, plan& out)
     }
     uint32_t at = 0;
     for (const Value& v : list.items) {
+        if (out.has_flash && out.has_kernel && at < 2) {
+            if (!read_kernel_step(v, out, at++)) {
+                refuse(v, "a flash with a kernel takes its helper's download "
+                          "and its routine first");
+            }
+            continue;
+        }
         if (out.has_flash) {
             step s = read_flash_step(v);
+            if (s.name == out.helper.download_name ||
+                s.name == out.helper.routine_name) {
+                refuse(v, "step " + q(s.name) + " is given twice");
+            }
             for (const step& known : out.steps) {
                 if (known.name == s.name) {
                     refuse(v, "step " + q(s.name) + " is given twice");
@@ -564,14 +576,21 @@ void read_leave(const Value& op, plan& out)
         " isn't one of \"default\" (10 01), \"reset\" (11 01) and "
         "\"routine\" (10 01 after the closing routine, then its restart "
         "when the routine answered)";
+    static_assert(ECUIO_OPERATION_LEAVE_FUNCTIONAL_RESET == 4,
+                  "the words' order is the leaves'");
     if (out.has_flash) {
-        if (leave != nullptr &&
-            word_of(*leave, {"default", "reset", "routine"}, what + "'s leave",
-                    words) != ECUIO_OPERATION_LEAVE_RESET) {
+        out.leave =
+            leave == nullptr
+                ? ECUIO_OPERATION_LEAVE_RESET
+                : word_of(*leave,
+                          {"default", "reset", "routine", "functional_reset"},
+                          what + "'s leave", words);
+        if (out.leave != ECUIO_OPERATION_LEAVE_RESET &&
+            out.leave != ECUIO_OPERATION_LEAVE_FUNCTIONAL_RESET) {
             refuse(*leave, what + " is a flash, which ends with \"reset\" "
-                                  "(11 01)");
+                                  "(11 01) or \"functional_reset\" (a "
+                                  "functional 11 81)");
         }
-        out.leave = ECUIO_OPERATION_LEAVE_RESET;
         return;
     }
     if (!ecuio_operation::programming_of(out)) {
@@ -629,6 +648,24 @@ void read_pauses(const Value& op, plan& out)
     }
 }
 
+void read_plan_kernel(const Value& op, plan& out, const std::string& what)
+{
+    const Value* kernel = op.find("kernel");
+    out.has_kernel = out.kind == ECUIO_OPERATION_KIND_KERNEL_READ ||
+                     (out.kind == ECUIO_OPERATION_KIND_FLASH && kernel);
+    if (out.has_kernel) {
+        read_kernel(required(op, "kernel", what), out.helper);
+    } else if (kernel != nullptr) {
+        refuse(*kernel, what + " is a dump, which takes no \"kernel\"");
+    }
+    if (out.kind == ECUIO_OPERATION_KIND_FLASH && kernel != nullptr &&
+        !out.helper.stays) {
+        refuse(*kernel->find("stays"),
+               what + " is a flash, whose helper stays for every sector: "
+                      "its kernel's \"stays\" is true");
+    }
+}
+
 plan read_operation(const Value& op, const conversation& c,
                     const std::vector<conversation_ecu>& ecus,
                     const std::vector<ecuio_operation::memory_map>& maps)
@@ -666,17 +703,7 @@ plan read_operation(const Value& op, const conversation& c,
                        {"dump", "kernel_read", "flash"}, what + "'s kind",
                        " isn't one this Havne runs: \"dump\", "
                        "\"kernel_read\" and \"flash\"");
-    const Value* kernel = op.find("kernel");
-    out.has_kernel = out.kind == ECUIO_OPERATION_KIND_KERNEL_READ;
-    if (out.has_kernel) {
-        read_kernel(required(op, "kernel", what), out.helper);
-    } else if (kernel != nullptr) {
-        refuse(*kernel,
-               what +
-                   (out.kind == ECUIO_OPERATION_KIND_FLASH ? " is a flash"
-                                                           : " is a dump") +
-                   ", which takes no \"kernel\"");
-    }
+    read_plan_kernel(op, out, what);
     const Value* flash = op.find("flash");
     out.has_flash = out.kind == ECUIO_OPERATION_KIND_FLASH;
     if (out.has_flash) {
@@ -692,13 +719,16 @@ plan read_operation(const Value& op, const conversation& c,
     }
     bind_map(op, maps, out);
     read_steps(required(op, "steps", what), out);
-    if (out.has_flash) {
-        judge_images(required(op, "steps", what), out, what);
-    }
     if (out.has_kernel &&
         (out.helper.routine_name.empty() || out.steps.empty())) {
-        refuse(op, what + " is a kernel read: a download, its routine, then "
-                          "the ranges the helper reads");
+        refuse(op, what + (out.has_flash
+                               ? " is a flash with a kernel: a download, its "
+                                 "routine, then its images"
+                               : " is a kernel read: a download, its "
+                                 "routine, then the ranges the helper reads"));
+    }
+    if (out.has_flash) {
+        judge_images(required(op, "steps", what), out, what);
     }
     read_leave(op, out);
     read_pauses(op, out);
@@ -805,16 +835,20 @@ void loader::read_blobs(const Value& root, ecuio_plugin& p)
             read_blob(*steps.items[0].find("file"), op.helper.file,
                       op.helper.sha256, op.helper.blob);
         }
+        const size_t lead = op.has_kernel ? 2u : 0u;
         for (size_t s = 0; op.has_flash && !ecuio_operation::restore_only(op) &&
                            s < op.steps.size();
              ++s) {
             step& d = op.steps[s];
-            read_blob(*steps.items[s].find("file"), d.file, d.sha256, d.blob);
+            read_blob(*steps.items[s + lead].find("file"), d.file, d.sha256,
+                      d.blob);
             d.bytes = d.blob.size();
         }
-        const char* fault = op.has_kernel  ? ecuio_operation::kernel_fault(op)
-                            : op.has_flash ? ecuio_operation::flash_fault(op)
-                                           : nullptr;
+        const char* fault =
+            op.has_kernel ? ecuio_operation::kernel_fault(op) : nullptr;
+        fault = fault == nullptr && op.has_flash
+                    ? ecuio_operation::flash_fault(op)
+                    : fault;
         fault = fault != nullptr ? fault : ecuio_operation::plan_map_fault(op);
         fault = fault != nullptr
                     ? fault

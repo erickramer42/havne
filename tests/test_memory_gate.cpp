@@ -140,3 +140,25 @@ TEST(MemoryGateTest, EachBlockIsTheNextInsideTheWindowAndTheHelper)
     answer(g, {0x77});
     EXPECT_FALSE(ok(g, p, block(3, 1))) << "closed again";
 }
+
+TEST(MemoryGateTest, PastTheFloorNoHelperIsDownloadedOrStartedAgain)
+{
+    plan p = helper_plan();
+    p.has_flash = true;
+    p.writes.erase = 0xFF00;
+    p.writes.check = 0xFF01;
+    const Bytes start = {0x31, 0x01, 0x02, 0x01};
+    helper_gate g;
+    EXPECT_TRUE(ok(g, p, start)) << "before the floor";
+    const auto past = [&](const Bytes& q) {
+        helper_gate fresh;
+        return wire_ok(fresh, p, q.data(), static_cast<uint32_t>(q.size()),
+                       false, true);
+    };
+    EXPECT_FALSE(past(open_of(kRam + 0x800, kHelper)));
+    EXPECT_FALSE(past({0x36, 0x01, 0xA5}));
+    EXPECT_FALSE(past({0x37}));
+    EXPECT_FALSE(past(start));
+    EXPECT_TRUE(past({0x31, 0x01, 0x03, 0x04})) << "a routine no start lists";
+    EXPECT_TRUE(past({0x22, 0xF1, 0x90}));
+}

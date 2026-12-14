@@ -156,10 +156,14 @@ inline const char* plan_map_fault(const plan& p)
         return p.has_flash || p.has_kernel ? "it names no memory map" : nullptr;
     }
     const memory_map& m = p.memory;
-    if (p.has_kernel) {
-        return kernel_map_fault(p, m);
+    const char* fault = p.has_kernel ? kernel_map_fault(p, m) : nullptr;
+    for (const uint16_t id : p.helper.starts) {
+        if (fault == nullptr && p.has_flash && p.has_kernel &&
+            id == p.writes.check) {
+            fault = "a start routine of its kernel is its check";
+        }
     }
-    return p.has_flash ? flash_map_fault(p, m) : nullptr;
+    return fault == nullptr && p.has_flash ? flash_map_fault(p, m) : fault;
 }
 
 inline bool sectors_in_map(const plan& p, const sector* list, uint32_t n)

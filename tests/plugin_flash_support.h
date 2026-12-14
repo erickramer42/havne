@@ -62,6 +62,8 @@ struct Flash {
     std::string ident = R"("ident": [{"did": "D221", "role": "hardware"}])";
     std::string memory = R"(, "memory": "pcm-map")";
     kernel_test::Map map;
+    bool helper = false;
+    kernel_test::Kernel k;
 
     std::string flash() const
     {
@@ -72,14 +74,16 @@ struct Flash {
 
     std::string json() const
     {
-        std::string steps;
+        std::string steps =
+            helper ? k.download() + ", " + k.routine_step() : std::string();
         for (const Image& i : images) {
             steps += (steps.empty() ? "" : ", ") + i.json();
         }
         return R"([{"id": "flash-code", "kind": )" + kind +
                R"(, "title": "The code", "ecu": "pcm", "level": "01", )"
                R"("flash": )" +
-               flash() + ", \"steps\": [" + steps + "]" + memory + op_extra +
+               flash() + (helper ? ", \"kernel\": " + k.kernel() : "") +
+               ", \"steps\": [" + steps + "]" + memory + op_extra +
                (op_extra.find("\"ident\"") == std::string::npos &&
                         !ident.empty()
                     ? ", " + ident
@@ -96,6 +100,10 @@ inline Made made(const Flash& f)
     m.publisher = kernel_test::kPublisher;
     m.operations = f.json();
     m.memory = f.map.json();
+    if (f.helper) {
+        m.files_extra = R"(, "kernel.bin": {"kind": "bin", "base64": ")" +
+                        base64(f.k.blob) + "\"}";
+    }
     for (const Image& i : f.images) {
         if (!i.bin) {
             continue;

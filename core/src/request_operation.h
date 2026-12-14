@@ -53,19 +53,6 @@ inline void session_kept(session_run& o, const ecuio_request_engine* e)
     }
 }
 
-inline void quiet_begin(ecuio_session_t* s, session_run& o,
-                        ecuio_request_engine* e, const run_request& q,
-                        int64_t now_us)
-{
-    aside_kept(s, o, e, q.bytes[0], q.bytes[1]);
-    ecuio_engine_session_taken(e, o.channel);
-    o.quiet_out = true;
-    o.quiet_first_us = now_us;
-    o.quiet_next_us = o.p->helper.quiet_every_ms != 0
-                          ? now_us + int64_t{o.p->helper.quiet_every_ms} * 1000
-                          : 0;
-}
-
 inline void kernel_bound(session_run& o)
 {
     run& r = o.r;
@@ -135,7 +122,7 @@ inline void drive(ecuio_session_t* s, session_run& o, ecuio_request_engine* e,
         } else if (a == run_action::send) {
             o.last_q = q;
             offer(o, e, q, now_us);
-        } else if (a == run_action::leave && own_leave(o, e, now_us)) {
+        } else if (a == run_action::leave && own_leave(s, o, e, now_us)) {
             left(r);
         } else if (a == run_action::enter) {
             enter(s, o, e, now_us);
@@ -314,10 +301,11 @@ inline void take_armed(ecuio_session_t* s, ecuio_request_engine* e,
     o->talk_at = o->channel;
     o->own = own_step::none;
     o->own_out = false;
+    o->own_aside = false;
     o->own_end = ecuio_talk_result{};
     o->v = volts{};
     o->v.write = o->write;
-    o->v.ram_only = o->p->has_kernel;
+    o->v.ram_only = kernel_read(*o->p);
     o->volts_asked = 0;
     o->volts_at_us = 0;
     o->volts_step = 0;

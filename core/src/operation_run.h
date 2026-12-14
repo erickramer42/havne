@@ -242,7 +242,9 @@ inline void settle(run& r)
         return;
     }
     if (p.has_flash) {
-        r.at = run_stage::flash;
+        r.h.at = helper_stage::open;
+        r.at =
+            p.has_kernel && !r.h.running ? run_stage::helper : run_stage::flash;
         return;
     }
     if (!r.before && r.ident < p.idents.size()) {
@@ -435,6 +437,8 @@ inline void take_helper(run& r, const uint8_t* d, size_t n)
     r.asks = 0;
     if (closing) {
         r.open = false;
+    } else if (t == helper_took::started && r.p->has_flash) {
+        settle(r);
     } else if (t == helper_took::started) {
         r.at = run_stage::ready;
     }

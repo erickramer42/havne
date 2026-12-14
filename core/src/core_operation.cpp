@@ -293,7 +293,7 @@ ecuio_status_t judge_gates(const ecuio_session_t* s, uint32_t channel,
         return link;
     }
     /* A kernel read writes only to RAM: the flash's gates aren't its */
-    const bool flash = write && !p.has_kernel;
+    const bool flash = write && !ecuio_operation::kernel_read(p);
     if (b == nullptr && ecuio_session_channel_wants_consent(s, channel)) {
         return refuse(ECUIO_ERR_CONSENT_REQUIRED,
                       "no consent was given to the plugin whose code talks "
@@ -746,7 +746,7 @@ ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& q,
     checks |= !write && (q.flags & ECUIO_OPERATION_PARKED) == 0
                   ? ECUIO_OPERATION_CHECK_NOT_PARKED
                   : 0u;
-    checks |= write && !p->has_kernel &&
+    checks |= write && !ecuio_operation::kernel_read(*p) &&
                       (q.flags & ECUIO_OPERATION_BATTERY_SUPPORT) == 0
                   ? ECUIO_OPERATION_CHECK_NO_BATTERY_SUPPORT
                   : 0u;

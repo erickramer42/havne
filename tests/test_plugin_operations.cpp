@@ -436,8 +436,9 @@ CASE_ROW(plan_reads, each_step_rule_refuses_in_its_words, no_fixture)
     }
     for (const char* kind : {"download", "routine"}) {
         EXPECT_EQ(step_why(read_with("step", std::string("\"") + kind + "\"")),
-                  "step 'calibration': a kernel read's download and its "
-                  "routine are its first two steps, and only a kernel read's");
+                  "step 'calibration': a helper's download and its routine "
+                  "are the first two steps of a plan with a kernel, and only "
+                  "of one");
     }
     EXPECT_EQ(step_why(read_with("session", "\"safety\"")),
               "step 'calibration''s session 'safety' isn't one this Havne "

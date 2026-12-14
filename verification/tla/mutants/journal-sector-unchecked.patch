@@ -1,7 +1,8 @@
 expect: NoProtectedWrite FlashRecoveryRogueJournal
+
 --- a/FlashRecovery.tla
 +++ b/FlashRecovery.tla
-@@ -204,7 +204,6 @@
+@@ -218,7 +218,6 @@
      /\ run.ph \in {"idle", "ended"}
      /\ disk.st = "writing"
      /\ runs < MaxRuns

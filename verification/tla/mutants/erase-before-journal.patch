@@ -1,12 +1,13 @@
 expect: EraseAfterChecks FlashSequence
+
 --- a/FlashSequence.tla
 +++ b/FlashSequence.tla
-@@ -110,7 +110,7 @@
+@@ -122,7 +122,7 @@
      /\ run.ph = "checks"
      /\ ~run.canceled
      /\ IF HardwareMatched
 -       THEN \/ run' = [run EXCEPT !.ph = "journal", !.chk = TRUE]
 +       THEN \/ run' = [run EXCEPT !.ph = "erase", !.chk = TRUE]
-                /\ faults' = faults
+                /\ faults' = faults /\ ~kern
              \/ run' = [run EXCEPT !.ph = "helper", !.chk = TRUE]
-                /\ faults' = faults
+                /\ faults' = faults /\ kern

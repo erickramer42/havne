@@ -1,0 +1,14 @@
+expect: ResetAfterCheck FlashSequence
+
+--- a/FlashSequence.tla
++++ b/FlashSequence.tla
+@@ -68,7 +68,8 @@
+ ModuleUntouched == \A s \in SectorUnits : mod.mem[s] = "old"
+ Active == run.ph \notin {"idle", "ended"}
+ Busy == run.ph \notin {"idle", "ended", "finish", "leave"}
+-Held == run.result # "written" /\ (run.sentErase \/ run.rec)
++Held == run.result \notin {"written", "checkfail"} /\
++        (run.sentErase \/ run.rec)
+ End(r) == [run EXCEPT !.ph = "finish", !.result = r]
+ Claims == IF Rogue THEN {SectorUnits} \cup
+                          {SectorUnits \cup {a} : a \in Addr \ SectorUnits}

@@ -1,7 +1,8 @@
 expect: InterruptedRecoverable FlashSequence
+
 --- a/FlashSequence.tla
 +++ b/FlashSequence.tla
-@@ -261,7 +261,7 @@
+@@ -331,7 +331,7 @@
      /\ run.ph = "finish"
      /\ wire.st = "none"
      /\ disk' = CASE run.result = "written" -> "done"

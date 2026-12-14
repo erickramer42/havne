@@ -1,8 +1,9 @@
 expect: WrittenEndsDone FlashRecovery
+
 --- a/FlashRecovery.tla
 +++ b/FlashRecovery.tla
-@@ -40,7 +40,7 @@
- Working == sess = "open" /\ run.ph = "run"
+@@ -58,7 +58,7 @@
+ Clean == ~Faulty /\ run.rec
  Written == run.result = "written"
  FlashWhole == Written /\ run.ph = "finish"
 -GoesBack == run.rec /\ ~run.floor /\ ~run.sent /\ ~FlashWhole

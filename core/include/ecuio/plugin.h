@@ -880,6 +880,7 @@ ecuio_status_t ecuio_plugin_security_level(const ecuio_plugin_t* plugin,
 #define ECUIO_OPERATION_FLASH_RESTORE        0x2u
 /* derived: the plan carries no image, so it runs only as a restore */
 #define ECUIO_OPERATION_FLASH_RESTORE_ONLY 0x4u
+#define ECUIO_OPERATION_FLASH_HELPER       0x8u
 
 /* ecuio_plugin_operation_step_t.session: the session's own byte */
 #define ECUIO_STEP_SESSION_PROGRAMMING 2u
@@ -890,6 +891,7 @@ ecuio_status_t ecuio_plugin_security_level(const ecuio_plugin_t* plugin,
 #define ECUIO_OPERATION_LEAVE_DEFAULT 1u /* 10 01 */
 #define ECUIO_OPERATION_LEAVE_RESET   2u /* 11 01 */
 #define ECUIO_OPERATION_LEAVE_ROUTINE 3u
+#define ECUIO_OPERATION_LEAVE_FUNCTIONAL_RESET 4u
 
 /* One plan. POD, 160 bytes. */
 typedef struct ecuio_plugin_operation {

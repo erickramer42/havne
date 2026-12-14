@@ -280,13 +280,45 @@ inline void own_settle(session_run& o, ecuio_request_engine* e, int64_t now_us)
     }
 }
 
+constexpr uint8_t kFunctionalReset[2] = {kEcuReset, 0x80 | kHardReset};
+
+inline bool functional_reset(ecuio_session_t* s, session_run& o,
+                             ecuio_request_engine* e)
+{
+    if (o.own == own_step::entered || o.own == own_step::tried) {
+        if (!e->aside_due) {
+            aside_bytes(s, o, e, kFunctionalReset, sizeof kFunctionalReset);
+            o.own = own_step::leaving;
+            o.own_aside = true;
+            e->closing_quiet = true;
+        }
+        return false;
+    }
+    if (o.own == own_step::leaving && o.own_aside) {
+        if (e->aside_due) {
+            return false;
+        }
+        o.own_aside = false;
+        e->chans[o.channel].run_left = false;
+        ecuio_engine_session_returned(e, o.channel);
+        o.own = own_step::left;
+        o.closing_need_quiet = !e->aside_failed;
+        o.closing_restarting = true;
+    }
+    return true;
+}
+
 /* The own session left at the run's end, whatever the end: the plan's
  * routine, then its leave once nothing else is out, their answers not
  * judged. True once nothing is left to leave. */
-inline bool own_leave(session_run& o, ecuio_request_engine* e, int64_t now_us)
+inline bool own_leave(ecuio_session_t* s, session_run& o,
+                      ecuio_request_engine* e, int64_t now_us)
 {
     if (o.own == own_step::entered && closing_routine(o, e, now_us)) {
         return false;
+    }
+    if (o.p->leave == ECUIO_OPERATION_LEAVE_FUNCTIONAL_RESET) {
+        return functional_reset(s, o, e);
     }
     const bool reset = o.p->leave == ECUIO_OPERATION_LEAVE_RESET;
     if (o.own == own_step::entered || o.own == own_step::tried) {
@@ -553,7 +585,7 @@ inline void offer(session_run& o, ecuio_request_engine* e, const run_request& q,
 {
     const uint8_t* pdu = q.wide != nullptr ? q.wide : q.bytes;
     if (!wire_ok(o.hg, *o.p, pdu, q.wide != nullptr ? q.wide_size : q.size,
-                 o.r.at == run_stage::closing)) {
+                 o.r.at == run_stage::closing, flash_erase_out(o.f))) {
         stop(o.r, run_end::outside_plan);
         return;
     }
@@ -817,7 +849,7 @@ inline void finish(ecuio_session_t* s, session_run& o, ecuio_request_engine* e,
         return; /* a talk given up is taken first: the slot is left free */
     }
     closing_told(s, o, e, now_us);
-    if (!own_leave(o, e, now_us)) {
+    if (!own_leave(s, o, e, now_us)) {
         return; /* the hold stands until the session is left */
     }
     if (o.closing_left_us == 0 && e->aside_due) {

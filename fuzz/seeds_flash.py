@@ -2,11 +2,12 @@ import json
 
 
 def flash(steps=2, sectors=2, sector_bytes=512, dfi=False, three=False, copy=False,
-          start=0, pass_len=1, size_bytes=4, wire=4095, block=0x0402, mask=0):
+          start=0, pass_len=1, size_bytes=4, wire=4095, block=0x0402, mask=0, helper=None):
     shape = ((steps - 1) | (sectors - 1) << 1 | (8 if dfi else 0) | (0x10 if three else 0) |
              (0x20 if copy else 0) | start << 6)
     n = sector_bytes - 1
-    return bytes([shape, n & 0xFF, n >> 8, (pass_len - 1) | (size_bytes - 1) << 2,
+    kernel = 0 if helper is None else 0x10 | helper << 5
+    return bytes([shape, n & 0xFF, n >> 8, (pass_len - 1) | (size_bytes - 1) << 2 | kernel,
                   wire & 0xFF, wire >> 8, block & 0xFF, block >> 8, mask])
 
 
@@ -47,6 +48,10 @@ def flash_seeds():
         "flash_cancel_first": one + bytes([0xFF]),
         "flash_cancel_in_block": one + head + bytes([0xFE, 0]),
         "flash_cancel_in_erase": one + bytes([0, 0xFE, 4, 0x40, 0]),
+        "flash_helper_first": flash(helper=1),
+        "flash_helper_of_blocks": flash(helper=7, block=0x40),
+        "flash_helper_opened_wrong": flash(helper=1) + bytes([0xFD]),
+        "flash_helper_start_refused": flash(helper=1) + bytes([0, 0, 0, 0xFD]),
     }
 
 
