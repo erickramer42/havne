@@ -4,6 +4,7 @@
 #include "operation_plan.h"
 #include "plugin_loader.h"
 
+#include <initializer_list>
 #include <string>
 #include <vector>
 
@@ -32,7 +33,19 @@ inline int upper_hex(char c)
                                     : -1;
 }
 
+uint64_t hex_of(const Value& v, size_t lo, size_t hi, const std::string& what);
+size_t hex_bytes_of(const Value& v, size_t lo, size_t hi,
+                    const std::string& what, uint8_t* out);
+const std::string& id_of(const Value& v, const std::string& what);
+uint32_t word_of(const Value& v, std::initializer_list<const char*> names,
+                 const std::string& what, const char* tail);
+
 std::vector<conversation_ecu> manifest_ecus(const Value& root);
+void read_maps(const Value& root,
+               std::vector<ecuio_operation::memory_map>& out);
+void bind_map(const Value& op,
+              const std::vector<ecuio_operation::memory_map>& maps,
+              ecuio_operation::plan& out);
 void read_close(const Value& op, ecuio_operation::plan& out);
 void read_closing(const Value& list, const std::vector<conversation_ecu>& ecus,
                   ecuio_operation::plan& out);

@@ -1,0 +1,11 @@
+expect: NoProtectedWrite FlashRecoveryRogueJournal
+--- a/FlashRecovery.tla
++++ b/FlashRecovery.tla
+@@ -204,7 +204,6 @@
+     /\ run.ph \in {"idle", "ended"}
+     /\ disk.st = "writing"
+     /\ runs < MaxRuns
+-    /\ InMap(disk)
+     /\ \E c \in Choices :
+         LET from == IF c.by = "same" /\ OverwriteSafe THEN disk.w ELSE 0
+             next == [c.rec EXCEPT !.st = "writing", !.w = from]

@@ -25,6 +25,28 @@ PropertyKit {
                       ["homeDisconnect"]]), "")
     }
 
+    function test_seededWalksHoldEveryInvariant() {
+        const one = Harness.propertySeed() !== ""
+        const first = one ? Number(Harness.propertySeed()) : 1
+        compare(sweep(first, one ? 1 : Harness.propertyRounds(3), 40), "")
+    }
+
+    function test_aPlantedBreakShrinksToItsShortestSequence() {
+        extraInvariants = [{ name: "planted", check: () => action === "Keep awake" && Bridge.connected ? "planted" : "" }]
+        const steps = [["connectButton", "mock://demo"], ["navBtn", 2], ["Back key"],
+                       ["developerBox"], ["keepAwakeBox"]]
+        const r = replay(steps)
+        compare(invariantOf(r.broke), "planted")
+        const small = shrink(r.ran, "planted", 60000)
+        verify(small.length <= 2, JSON.stringify(small))
+        compare(small[small.length - 1][0], "keepAwakeBox")
+    }
+
+    function test_aWalkIsTheSameForTheSameSeed() {
+        const a = explore(7, 6).ran
+        compare(JSON.stringify(explore(7, 6).ran), JSON.stringify(a))
+    }
+
     function test_connectAndDisconnectEnd() {
         const steps = [["connectButton", "mock://demo"], ["disconnectButton"],
                        ["keepAwakeBox"], ["connectButton", "mock://demo"], ["homeDisconnect"],

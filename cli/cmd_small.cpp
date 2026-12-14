@@ -351,24 +351,20 @@ int clear_value(const std::string& a, const char* v, ModuleClearArgs& m)
         return -1;
     }
     const bool ecu = a == "--ecu";
-    char* end = nullptr;
-    const bool signed_text =
-        v == nullptr || *v == '\0' || *v == '-' || *v == '+';
-    const unsigned long n = signed_text ? 0 : std::strtoul(v, &end, 16);
-    if (end == nullptr || *end != '\0' ||
-        n > (ecu ? 0x1FFFFFFFul : 0xFFFFFFul) || (ecu && n == 0)) {
+    uint32_t n = 0;
+    if (!parse_hex(v, ecu ? 0x1FFFFFFFu : 0xFFFFFFu, n) || (ecu && n == 0)) {
         std::fprintf(stderr, "havne-cli: %s takes %s in hex, not '%s'\n",
                      a.c_str(), ecu ? "a module's reply ID" : "a 3-byte group",
                      v == nullptr ? "" : v);
         return kExitUsage;
     }
     if (ecu) {
-        const auto rx = static_cast<uint32_t>(n);
+        const uint32_t rx = n;
         if (std::find(m.ecus.begin(), m.ecus.end(), rx) == m.ecus.end()) {
             m.ecus.push_back(rx);
         }
     } else {
-        m.group = static_cast<uint32_t>(n);
+        m.group = n;
     }
     return 0;
 }

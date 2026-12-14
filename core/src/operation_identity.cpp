@@ -189,8 +189,7 @@ bool hardware_listed(const plan& p, bool boot_only, const uint8_t* size,
     for (uint32_t k = 0; k < count; ++k) {
         for (const ident& d : p.idents) {
             const journal_ident& j = journaled[k];
-            if (!d.values.empty() && j.did == d.did &&
-                j.role == ECUIO_DUMP_ROLE_HARDWARE &&
+            if (!d.values.empty() && j.did == d.did && j.role == d.role &&
                 listed_value(d, j.value, j.size)) {
                 return true;
             }

@@ -20,9 +20,9 @@ namespace bridge_property {
 inline std::string flashPackage()
 {
     flash_test::Flash f = session_flash::restoring_flash();
+    session_flash::bound(f);
     f.op_extra = R"(, "leave": "reset", )"
-                 R"("ident": [{"did": "D220", "role": "hardware", )"
-                 R"("values": ["4841564E4553494D2D48572D30303031"]}])";
+                 R"("ident": [{"did": "D220", "role": "hardware"}])";
     return session_flash::flash_made(f).json();
 }
 
@@ -420,7 +420,8 @@ inline const std::vector<Invariant>& invariants()
     return v;
 }
 
-inline QStringList step(World& w, size_t n, const char* feature)
+inline QStringList step(World& w, size_t n, const char* feature,
+                        const std::vector<Invariant>& checks = invariants())
 {
     const Action* a = actionNamed(feature);
     if (a == nullptr || !a->pre(w)) {
@@ -449,7 +450,7 @@ inline QStringList step(World& w, size_t n, const char* feature)
                 qPrintable(grew(w.before, w.after, all).join(' ')));
     }
     QStringList out;
-    for (const Invariant& i : invariants()) {
+    for (const Invariant& i : checks) {
         const QString words = i.check(w);
         if (!words.isEmpty()) {
             out << QStringLiteral("step %1 %2: %3: %4")

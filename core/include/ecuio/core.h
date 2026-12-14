@@ -674,7 +674,7 @@ typedef struct ecuio_channel_support {
     uint16_t scan_found;      /* answered positive */
     uint16_t scan_refused;    /* answered negative */
     uint16_t scan_polled;     /* found ones now in the rotation */
-    uint16_t scan_reserved;   /* zero */
+    uint16_t scan_capped;
     uint16_t pids_supported;  /* the data PIDs the bitmaps list: the
                                  chain's own (0x20, 0x40, ...) not
                                  counted */

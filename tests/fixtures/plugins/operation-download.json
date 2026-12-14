@@ -114,10 +114,7 @@
    "ident": [
     {
      "did": "D220",
-     "role": "hardware",
-     "values": [
-      "4841564E4553494D2D48572D30303031"
-     ]
+     "role": "hardware"
     }
    ],
    "flash": {
@@ -128,12 +125,6 @@
      {
       "address": "00080000",
       "bytes": 16
-     }
-    ],
-    "boot": [
-     {
-      "address": "0007F000",
-      "bytes": 4096
      }
     ]
    },
@@ -147,6 +138,32 @@
      "size_bytes": 4,
      "file": "code.bin",
      "sha256": "c5e97a2fa9e501892f2a1477cd644311bf34f2dcf351ee1155ec3d8970cfc83a"
+    }
+   ],
+   "memory": "pcm-map"
+  }
+ ],
+ "memory": [
+  {
+   "id": "pcm-map",
+   "did": "D220",
+   "values": [
+    "4841564E4553494D2D48572D30303031"
+   ],
+   "erase": [
+    "FF00"
+   ],
+   "ranges": [
+    {
+     "kind": "boot",
+     "address": "0007F000",
+     "bytes": 4096
+    },
+    {
+     "kind": "flash",
+     "address": "00080000",
+     "bytes": 65536,
+     "erase_unit": 16
     }
    ]
   }

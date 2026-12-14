@@ -404,6 +404,10 @@ ECUIO_JOURNAL_DONE = 2
 ECUIO_JOURNAL_READY = 3
 ECUIO_JOURNAL_UNFINISHED = 1
 ECUIO_MAX_CHANNELS = 32
+ECUIO_MEMORY_BOOT = 1
+ECUIO_MEMORY_ERASE_BARE = 1
+ECUIO_MEMORY_FLASH = 2
+ECUIO_MEMORY_RAM = 3
 ECUIO_MERGE_BASE_MODULES = 2
 ECUIO_MERGE_BASE_OBD2 = 1
 ECUIO_MERGE_MAX_PARTS = 16
@@ -580,14 +584,17 @@ ECUIO_PLUGIN_LINEAGE_LEN = 32
 ECUIO_PLUGIN_MANIFEST_MAX = 0x100000
 ECUIO_PLUGIN_MAX_BOOT = 4
 ECUIO_PLUGIN_MAX_CLOSING_STEPS = 4
+ECUIO_PLUGIN_MAX_ERASES = 4
 ECUIO_PLUGIN_MAX_FILES = 64
 ECUIO_PLUGIN_MAX_FIXTURES = 16
 ECUIO_PLUGIN_MAX_IDENTS = 8
 ECUIO_PLUGIN_MAX_IDENT_VALUES = 16
 ECUIO_PLUGIN_MAX_LEVELS = 32
+ECUIO_PLUGIN_MAX_MAPS = 4
 ECUIO_PLUGIN_MAX_OPERATIONS = 8
 ECUIO_PLUGIN_MAX_OPTION = 16
 ECUIO_PLUGIN_MAX_PAGES = 16
+ECUIO_PLUGIN_MAX_RANGES = 16
 ECUIO_PLUGIN_MAX_SECTORS = 64
 ECUIO_PLUGIN_MAX_SERVICES = 16
 ECUIO_PLUGIN_MAX_STARTS = 8
@@ -1137,6 +1144,12 @@ class ecuio_plugin_fingerprint_t(Structure):
 class ecuio_plugin_info_t(Structure):
     pass
 
+class ecuio_plugin_memory_map_t(Structure):
+    pass
+
+class ecuio_plugin_memory_range_t(Structure):
+    pass
+
 class ecuio_plugin_operation_closing_t(Structure):
     pass
 
@@ -1447,7 +1460,7 @@ ecuio_channel_support_t._fields_ = [
     ('scan_found', c_uint16),
     ('scan_refused', c_uint16),
     ('scan_polled', c_uint16),
-    ('scan_reserved', c_uint16),
+    ('scan_capped', c_uint16),
     ('pids_supported', c_uint16),
     ('pids_through', c_uint16),
     ('session_asked', c_uint8),
@@ -2047,6 +2060,24 @@ ecuio_plugin_info_t._fields_ = [
     ('page_count', c_uint32),
     ('reserved', (c_uint32 * 1)),
 ]
+ecuio_plugin_memory_map_t._fields_ = [
+    ('struct_size', c_uint32),
+    ('flags', c_uint32),
+    ('id', (c_char * 32)),
+    ('did', c_uint32),
+    ('value_count', c_uint32),
+    ('range_count', c_uint32),
+    ('erase_count', c_uint32),
+    ('reserved', (c_uint32 * 4)),
+]
+ecuio_plugin_memory_range_t._fields_ = [
+    ('struct_size', c_uint32),
+    ('kind', c_uint32),
+    ('address', c_uint64),
+    ('bytes', c_uint64),
+    ('erase_unit', c_uint64),
+    ('reserved', (c_uint32 * 4)),
+]
 ecuio_plugin_operation_closing_t._fields_ = [
     ('struct_size', c_uint32),
     ('flags', c_uint32),
@@ -2131,7 +2162,8 @@ ecuio_plugin_operation_t._fields_ = [
     ('title', (c_char * 64)),
     ('leave', c_uint32),
     ('closing_count', c_uint32),
-    ('reserved', (c_uint32 * 2)),
+    ('memory_map', c_uint32),
+    ('reserved', (c_uint32 * 1)),
 ]
 ecuio_plugin_operation_timing_t._fields_ = [
     ('struct_size', c_uint32),
@@ -2738,6 +2770,11 @@ FUNCTIONS = {
     'ecuio_plugin_lineage': (c_int, [POINTER(ecuio_plugin_t), c_char_p, c_size_t]),  # plugin.h
     'ecuio_plugin_load': (c_int, [c_char_p, c_size_t, ecuio_plugin_read_t, c_void_p, POINTER(POINTER(ecuio_plugin_t))]),  # plugin.h
     'ecuio_plugin_match': (c_int, [POINTER(ecuio_plugin_t), POINTER(ecuio_vin_info_t), POINTER(c_uint32), c_uint32, POINTER(c_uint32)]),  # plugin.h
+    'ecuio_plugin_memory_erase': (c_int, [POINTER(ecuio_plugin_t), c_uint32, c_uint32, POINTER(c_uint16)]),  # plugin.h
+    'ecuio_plugin_memory_map': (c_int, [POINTER(ecuio_plugin_t), c_uint32, POINTER(ecuio_plugin_memory_map_t)]),  # plugin.h
+    'ecuio_plugin_memory_map_count': (c_int, [POINTER(ecuio_plugin_t), POINTER(c_uint32)]),  # plugin.h
+    'ecuio_plugin_memory_range': (c_int, [POINTER(ecuio_plugin_t), c_uint32, c_uint32, POINTER(ecuio_plugin_memory_range_t)]),  # plugin.h
+    'ecuio_plugin_memory_value': (c_int, [POINTER(ecuio_plugin_t), c_uint32, c_uint32, POINTER(c_uint8), c_size_t, POINTER(c_size_t)]),  # plugin.h
     'ecuio_plugin_operation': (c_int, [POINTER(ecuio_plugin_t), c_uint32, POINTER(ecuio_plugin_operation_t)]),  # plugin.h
     'ecuio_plugin_operation_blob': (c_int, [POINTER(ecuio_plugin_t), c_uint32, POINTER(POINTER(c_uint8)), POINTER(c_uint64)]),  # plugin.h
     'ecuio_plugin_operation_boot': (c_int, [POINTER(ecuio_plugin_t), c_uint32, c_uint32, POINTER(ecuio_plugin_operation_sector_t)]),  # plugin.h

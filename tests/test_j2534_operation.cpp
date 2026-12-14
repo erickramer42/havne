@@ -170,6 +170,7 @@ TEST_F(J2534OperationTest, AKernelReadCopiesTheCodeThroughItsHelper)
     ASSERT_EQ(ecuio_sim_kernel_image(k.blob.data(), 2000), 2000u);
     conversation_test::Made m = session_operation::made();
     m.operations = k.json();
+    m.memory = k.map.json();
     m.files_extra = R"(, "kernel.bin": {"kind": "bin", "base64": ")" +
                     conversation_test::base64(k.blob) + "\"}";
     const conversation_test::Plugin helper =

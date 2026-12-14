@@ -80,6 +80,7 @@ inline constexpr version kEcuSession = {{0, 9, 1}};
  * (v0.9.1) */
 inline constexpr version kEcuReads = {{0, 9, 1}};
 inline constexpr version kCloseIgnitionOff = {{0, 9, 2}};
+inline constexpr version kMemoryMap = {{0, 9, 2}};
 
 /* Each "havne_signals" by its number: [0] stands for none */
 inline constexpr version kSignalFormatSince[] = {kSignalFile, kSignalFile,

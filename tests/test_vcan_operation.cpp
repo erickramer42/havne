@@ -36,6 +36,7 @@ void kernel_read(const kernel_test::Kernel& k, ecuio_operation_state_t* out)
         << ecuio_last_error_detail();
     conversation_test::Made m = session_operation::made();
     m.operations = k.json();
+    m.memory = k.map.json();
     m.files_extra = R"(, "kernel.bin": {"kind": "bin", "base64": ")" +
                     conversation_test::base64(k.blob) + "\"}";
     conversation_test::Plugin plugin = conversation_test::load_packed(m.json());

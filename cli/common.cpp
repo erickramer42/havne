@@ -428,6 +428,21 @@ bool parse_count(const char* text, uint64_t& out)
     return true;
 }
 
+bool parse_hex(const char* text, uint32_t max, uint32_t& out)
+{
+    if (text == nullptr || *text == '\0' || *text == '-' || *text == '+') {
+        return false;
+    }
+    char* end = nullptr;
+    errno = 0;
+    const unsigned long v = std::strtoul(text, &end, 16);
+    if (errno != 0 || *end != '\0' || v > max) {
+        return false;
+    }
+    out = static_cast<uint32_t>(v);
+    return true;
+}
+
 bool parse_run_seconds(const char* text, uint64_t& out)
 {
     return parse_count(text, out) && out <= cli::kMaxRunSeconds;

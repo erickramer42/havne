@@ -22,6 +22,7 @@
 
 #include "ecuio/operation.h"
 #include "ecuio/signals.h"
+#include "memory_gate.h"
 #include "operation_checks.h"
 #include "operation_flash.h"
 #include "operation_identity.h"
@@ -237,6 +238,7 @@ struct session_run {
     bool journal_closed = false;
     bool closing_told = true;
     bool identity_judged = false;
+    helper_gate hg;
     identity verdict = identity::unchecked;
     bool unlisted = false;
     ecuio_talk_result own_end;

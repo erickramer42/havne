@@ -157,3 +157,77 @@ TEST(SessionOperationTest, AKernelReadKeepsToItsLinkItsQuietAndItsStarts)
     CASE_ROWS_RUN(kernel_read);
 }
 } // namespace
+
+CASE_ROW(kernel_read, a_module_its_map_doesnt_list_gets_no_helper, b)
+{
+    Kernel k = sim_kernel();
+    k.map.values = R"(["4841564E4553494D2D53572D30303032"])";
+    b.node.s.kernel.on = true;
+    ASSERT_NO_FATAL_FAILURE(b.start(kernel_made(k)));
+    ASSERT_EQ(start_kernel(b), ECUIO_OK) << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = b.until_ended();
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_IDENTITY_UNMATCHED) << v.words;
+    EXPECT_EQ(b.count(0x34), 0u) << "no download";
+    EXPECT_EQ(std::count(b.sent.begin(), b.sent.end(), Bytes{0x22, 0xD2, 0x21}),
+              1)
+        << "its identifier read before the burst";
+}
+
+CASE_ROW(kernel_read, a_second_kernel_read_judges_its_module_again, b)
+{
+    b.node.s.kernel.on = true;
+    ASSERT_NO_FATAL_FAILURE(b.start(kernel_made(sim_kernel())));
+    ASSERT_EQ(start_kernel(b), ECUIO_OK) << ecuio_last_error_detail();
+    ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_SAVED);
+    const size_t before = b.sent.size();
+    b.script = [&](const Bytes& q, size_t, Answer* a) {
+        if (q != Bytes{0x22, 0xD2, 0x21}) {
+            return false;
+        }
+        Bytes other = {0x62, 0xD2, 0x21};
+        for (const char c : std::string("HAVNESIM-SW-0002")) {
+            other.push_back(static_cast<uint8_t>(c));
+        }
+        a->frames = {other};
+        return true;
+    };
+    ASSERT_EQ(start_kernel(b), ECUIO_OK) << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = b.until_ended();
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_IDENTITY_UNMATCHED) << v.words;
+    EXPECT_EQ(b.count(0x34, before), 0u) << "no second download";
+}
+
+CASE_ROW(kernel_read, a_helper_download_cut_short_is_closed_by_its_37, fixture)
+{
+    const struct {
+        const char* what;
+        bool cancel;
+        uint32_t end;
+    } rows[] = {
+        {"a bad block answer", false, ECUIO_OPERATION_END_BAD_REPLY},
+        {"a cancel", true, ECUIO_OPERATION_END_CANCELED},
+    };
+    for (const auto& row : rows) {
+        SCOPED_TRACE(row.what);
+        Bench b;
+        b.node.s.kernel.on = true;
+        b.script = [&](const Bytes& q, size_t, Answer* a) {
+            if (row.cancel || q.empty() || q[0] != 0x36) {
+                return false;
+            }
+            a->frames = {Bytes{0x76, 0x09}};
+            return true;
+        };
+        b.while_out = [&row](Bench& at) {
+            if (row.cancel && at.count(0x36) == 1 && at.sent.back()[0] == 0x36) {
+                EXPECT_EQ(ecuio_session_operation_cancel(at.s), ECUIO_OK);
+            }
+        };
+        ASSERT_NO_FATAL_FAILURE(b.start(kernel_made(sim_kernel())));
+        ASSERT_EQ(start_kernel(b), ECUIO_OK) << ecuio_last_error_detail();
+        const ecuio_operation_state_t v = b.until_ended(20000);
+        EXPECT_EQ(b.count(0x36), 1u) << "cut after its first block";
+        EXPECT_EQ(v.end, row.end) << v.words;
+        EXPECT_EQ(b.count(0x37), 1u) << "the open download closed";
+    }
+}

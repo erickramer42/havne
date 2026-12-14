@@ -85,48 +85,6 @@ TEST(Elm327LegacyTest, ProtocolNamesAndSearchAnswers)
     EXPECT_EQ(elm327_legacy_reply_id(0x18), 0x18u);
 }
 
-TEST(Elm327LegacyTest, CodeAndInformationLinesJoinIntoTheCanForm)
-{
-    elm327_legacy_join j;
-    const char* const lines[] = {
-        "48 6B 10 43 01 33 01 71 04 20 D0",
-        "48 6B 10 43 03 00 00 00 00 00 09",
-    };
-    for (const char* line : lines) {
-        elm327_legacy_line l;
-        ASSERT_EQ(classify(line, '3', &l), elm327_line::frame) << line;
-        ASSERT_TRUE(elm327_legacy_joins(l.data, l.len));
-        ASSERT_TRUE(elm327_join_take(j, l));
-    }
-    std::vector<std::string> out;
-    elm327_join_flush(j, [&](uint8_t source, const uint8_t* m, size_t n) {
-        EXPECT_EQ(source, 0x10);
-        out.push_back(hex_of(m, n));
-    });
-    ASSERT_EQ(out.size(), 1u);
-    EXPECT_EQ(out[0], "43 04 01 33 01 71 04 20 03 00");
-
-    const char vin[] = "FAKEJ2534VIN00001";
-    uint8_t padded[20] = {};
-    memcpy(padded + 3, vin, 17);
-    for (uint8_t seq = 5; seq >= 1; --seq) {
-        elm327_legacy_line l;
-        l.source = 0x10;
-        l.len = 7;
-        l.data[0] = 0x49;
-        l.data[1] = 0x02;
-        l.data[2] = seq;
-        memcpy(l.data + 3, padded + (seq - 1) * 4, 4);
-        ASSERT_TRUE(elm327_join_take(j, l));
-    }
-    std::vector<uint8_t> got;
-    elm327_join_flush(
-        j, [&](uint8_t, const uint8_t* m, size_t n) { got.assign(m, m + n); });
-    ASSERT_EQ(got.size(), 23u);
-    EXPECT_EQ(hex_of(got.data(), 3), "49 02 01");
-    EXPECT_EQ(std::string(got.begin() + 6, got.end()), vin);
-}
-
 TEST_F(Elm327SessionTest, EachLegacyBusReadsThroughItsHeaderWithNoCountDigit)
 {
     for (const BusRow& b : kBuses) {

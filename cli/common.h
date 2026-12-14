@@ -73,6 +73,7 @@ unsigned long env_ms(const char* name, unsigned long fallback);
 bool parse_count(const char* text, uint64_t& out);
 // --seconds of stream, play and sim: a whole number up to the shared cap
 bool parse_run_seconds(const char* text, uint64_t& out);
+bool parse_hex(const char* text, uint32_t max, uint32_t& out);
 
 extern std::atomic<bool> g_interrupted;
 

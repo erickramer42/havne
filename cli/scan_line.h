@@ -44,6 +44,8 @@ inline void scan_line(Line& l, const ecuio_channel_support_t& s)
     l.u64(s.scan_total > s.scan_done ? s.scan_total - s.scan_done : 0);
     l.key("polled");
     l.u64(s.scan_polled);
+    l.key("capped");
+    l.u64(s.scan_capped);
     l.key("complete");
     l.raw((s.flags & ECUIO_SUPPORT_SCAN_COMPLETE) ? "true" : "false");
     if (s.session_asked != 0) {
@@ -183,6 +185,7 @@ inline bool session_due(const ecuio_channel_support_t& s, SessionSeen& seen)
 struct ScanSeen {
     uint32_t done = 0;
     uint32_t found = 0;
+    uint32_t capped = 0;
     bool complete = false;
     bool written = false;
     uint64_t at_us = 0;
@@ -200,7 +203,9 @@ inline bool scan_due(const ecuio_channel_support_t& s, ScanSeen& seen,
     }
     const bool complete = (s.flags & ECUIO_SUPPORT_SCAN_COMPLETE) != 0;
     const bool changed = !seen.written || s.scan_done != seen.done ||
-                         s.scan_found != seen.found || complete != seen.complete;
+                         s.scan_found != seen.found ||
+                         s.scan_capped != seen.capped ||
+                         complete != seen.complete;
     if (!changed) {
         return false;
     }
@@ -211,6 +216,7 @@ inline bool scan_due(const ecuio_channel_support_t& s, ScanSeen& seen,
     }
     seen.done = s.scan_done;
     seen.found = s.scan_found;
+    seen.capped = s.scan_capped;
     seen.complete = complete;
     seen.written = true;
     seen.at_us = now_us;

@@ -34,6 +34,7 @@
 #include <ecuio/plugin.h>
 
 #include "conditionstore.h"
+#include "property_rounds.h"
 #include "packed_plugin.h"
 #include "pluginstore.h"
 #include "recordingexport.h"
@@ -453,6 +454,15 @@ public:
         }
 #endif
         m_armed.clear();
+    }
+
+    Q_INVOKABLE int propertyRounds(int base) const
+    {
+        return static_cast<int>(property_rounds(static_cast<uint32_t>(base)));
+    }
+    Q_INVOKABLE QString propertySeed() const
+    {
+        return qEnvironmentVariable("ECUIO_PROPERTY_SEED");
     }
 
     Q_INVOKABLE bool hasHavneCli() const { return !havneCli().isEmpty(); }

@@ -352,7 +352,7 @@ LiveViewKit {
         const body = findChild(bar.options.contentItem, "module_" + bar.modules[1].index)
         verify(body !== null && body.visible)
         body.toggled()
-        verify(Bridge.liveSignalModel.filter.moduleChosen(bar.modules[1].index))
+        verify(Bridge.liveSignalModel.filter.modules.indexOf(bar.modules[1].index) >= 0)
         verify(findChild(bar, "filterButton").checked, "Filter reads checked")
         tryCompare(list, "count", 2, 2000, "Body's two rows")
         bar.options.close()

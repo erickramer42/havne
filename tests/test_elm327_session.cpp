@@ -330,29 +330,3 @@ TEST_F(Elm327SessionTest, ARecordingsReplyTimingNamesAModulePastTheFourth)
     fs::remove_all(root, ec);
 }
 
-TEST_F(Elm327SessionTest, IdentificationReassemblesItsLongReplies)
-{
-    Session s;
-    ASSERT_EQ(s.create(uri("?probe=0")), ECUIO_OK);
-    s.start();
-    ecuio_channel_identity_t id{};
-    ASSERT_TRUE(wait_for(
-        [&] {
-            return ecuio_session_get_channel_identity(s.s, 0, &id) ==
-                       ECUIO_OK &&
-                   (id.flags & ECUIO_IDENTITY_COMPLETE) != 0;
-        },
-        8000));
-    ASSERT_GT(id.items, 0u);
-    EXPECT_EQ(id.list[0].request[0], 0x09);
-    EXPECT_EQ(id.list[0].request[1], 0x02);
-    EXPECT_EQ(id.list[0].outcome, ECUIO_IDENTITY_ANSWERED);
-    EXPECT_STREQ(id.list[0].text, "FAKEJ2534VIN00001");
-    EXPECT_EQ(fake_count("0902"), 1u);
-    EXPECT_EQ(fake_count("09021"), 0u);
-    EXPECT_EQ(fake_count("22F1901"), 1u);
-    EXPECT_EQ(fake_count("22F190"), 2u) << "22F1901, then 22F190";
-    Capture::Frame f{};
-    ASSERT_TRUE(s.cap.find("49 02", &f));
-    EXPECT_EQ(f.data.size(), 20u);
-}

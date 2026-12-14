@@ -1,3 +1,4 @@
+#include "memory_map_support.h"
 #include "../core/src/operation_flash.h"
 
 #include <gtest/gtest.h>
@@ -40,6 +41,7 @@ plan flash_plan()
     p.writes.check = 0xFF01;
     p.writes.pass = {0x00};
     p.writes.sectors = {{kBase, kSector}, {kBase + kSector, kSector}};
+    memory_test::bind_map(p, kSector);
     return p;
 }
 
@@ -263,6 +265,19 @@ TEST(FlashVerifyTest, PastTheCheckTheGatePassesReadsOfTheRunsSectorsAlone)
     past[9] = 0x10;
     EXPECT_FALSE(ecuio_operation::flash_gate_pass(
         g, past.data(), static_cast<uint32_t>(past.size())));
+    for (const uint32_t at : {0x0007F800u, 0x000C0000u, 0x00100000u}) {
+        Bytes mapped = {0x23, 0x44};
+        for (const uint8_t x : be4(at)) {
+            mapped.push_back(x);
+        }
+        for (const uint8_t x : be4(0x20)) {
+            mapped.push_back(x);
+        }
+        EXPECT_FALSE(ecuio_operation::flash_gate_pass(
+            g, mapped.data(), static_cast<uint32_t>(mapped.size())))
+            << "a read of boot, of a sector the run never wrote, or past "
+               "the map";
+    }
     Bytes erase = {0x31, 0x01, 0xFF, 0x00, 0x44};
     for (const uint8_t b : be4(kBase)) {
         erase.push_back(b);

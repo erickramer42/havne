@@ -17,6 +17,33 @@ inline const char kPublisher[] =
     R"({"name": "Made-up Tools", "contact": "c", "license": "MIT", )"
     R"("terms": "t"})";
 
+inline const char kSimValue[] = "4841564E4553494D2D53572D30303031";
+
+struct Map {
+    std::string id = "pcm-map";
+    std::string did = "D221";
+    std::string values = std::string("[\"") + kSimValue + "\"]";
+    std::string erase = R"(["FF00"])";
+    std::string extra;
+    std::string boot = R"({"kind": "boot", "address": "0007F000", )"
+                       R"("bytes": 4096})";
+    std::string flash = R"({"kind": "flash", "address": "00080000", )"
+                        R"("bytes": 524288, "erase_unit": 256})";
+    std::string ram = R"({"kind": "ram", "address": "00F00000", )"
+                      R"("bytes": 16384})";
+
+    std::string json() const
+    {
+        std::string ranges;
+        for (const std::string* r : {&boot, &flash, &ram}) {
+            ranges += r->empty() ? "" : (ranges.empty() ? "" : ", ") + *r;
+        }
+        return R"([{"id": ")" + id + R"(", "did": ")" + did +
+               R"(", "values": )" + values + R"(, "erase": )" + erase + extra +
+               R"(, "ranges": [)" + ranges + "]}]";
+    }
+};
+
 inline bytes helper(size_t n = 300)
 {
     bytes b(n);
@@ -46,6 +73,9 @@ struct Kernel {
         R"("size_bytes": 4, "dfi": "00"})";
     std::string lead;
     std::string plan_extra;
+    std::string bind = R"(, "ident": [{"did": "D221", "role": "software"}], )"
+                       R"("memory": "pcm-map")";
+    Map map;
 
     std::string kernel() const
     {
@@ -87,7 +117,7 @@ struct Kernel {
         return R"([{"id": "kernel-read", "kind": )" + kind +
                R"(, "title": "Through the helper", "ecu": "pcm", )"
                R"("level": "01", "kernel": )" +
-               kernel() + ", \"steps\": " + steps() + plan_extra + "}]";
+               kernel() + ", \"steps\": " + steps() + bind + plan_extra + "}]";
     }
 };
 
@@ -98,6 +128,7 @@ inline Made made(const Kernel& k)
     m.tiers = R"(["data", "conversation", "operation"])";
     m.publisher = kPublisher;
     m.operations = k.json();
+    m.memory = k.map.json();
     m.files_extra = R"(, "kernel.bin": {"kind": "bin", "base64": ")" +
                     base64(k.blob) + "\"}";
     return m;

@@ -117,6 +117,14 @@
       "maxItems": 8,
       "items": { "$ref": "#/$defs/operation" }
     },
+    "memory": {
+      "title": "Memory maps",
+      "description": "The operation tier's memory maps (ADR-0072), 1 to 4, each id once: every flash and kernel read is held to the one it names.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 4,
+      "items": { "$ref": "#/$defs/memoryMap" }
+    },
     "publisher": { "$ref": "#/$defs/publisher" },
     "notes": { "$ref": "signal-file.schema.json#/$defs/notes" }
   },
@@ -152,7 +160,9 @@
         },
         "required": ["operations"]
       },
-      "else": { "not": { "required": ["operations"] } }
+      "else": {
+        "not": { "anyOf": [{ "required": ["operations"] }, { "required": ["memory"] }] }
+      }
     },
     {
       "$comment": "The publisher is format 3's, and format 3 names it with the conversation tier",
@@ -421,6 +431,12 @@
         },
         "kernel": { "$ref": "#/$defs/operationKernel" },
         "flash": { "$ref": "#/$defs/operationFlash" },
+        "memory": {
+          "title": "Memory map",
+          "description": "A flash's or a kernel read's, and required there: the id of the manifest's memory map it is held to. The plan reads the map's \"did\" among its identifiers.",
+          "type": "string",
+          "pattern": "^[a-z0-9](?:[a-z0-9-]{0,29}[a-z0-9])?$"
+        },
         "steps": {
           "title": "Steps",
           "description": "The plan's steps in order, 1 to 64, each name once, no two sharing an address, 64 MiB of memory in all; a kernel read's first two are its helper's download and routine.",
@@ -499,7 +515,7 @@
             "required": ["kind"]
           },
           "then": {
-            "required": ["kernel"],
+            "required": ["kernel", "memory", "ident"],
             "properties": {
               "steps": {
                 "minItems": 3,
@@ -519,7 +535,7 @@
             "required": ["kind"]
           },
           "then": {
-            "required": ["flash"],
+            "required": ["flash", "memory", "ident"],
             "properties": {
               "leave": { "const": "reset" },
               "steps": { "items": { "$ref": "#/$defs/operationImage" } }
@@ -538,10 +554,103 @@
             "required": ["kind"]
           },
           "then": {
-            "properties": { "steps": { "items": { "$ref": "#/$defs/operationStep" } } }
+            "properties": {
+              "memory": false,
+              "steps": { "items": { "$ref": "#/$defs/operationStep" } }
+            }
           }
         }
       ]
+    },
+    "memoryMap": {
+      "title": "Memory map",
+      "description": "A module's memory map (ADR-0072), an allow-list: every byte no range names is protected, as boot is. Boot is declared too, and meets no flash or ram range; no two ranges share an address. It holds only for a module whose identifier \"did\" answers one of its values.",
+      "type": "object",
+      "required": ["id", "did", "values", "erase", "ranges"],
+      "properties": {
+        "id": {
+          "title": "ID",
+          "description": "The map's id, 1 to 31 of a-z, 0-9 and -, a letter or digit at each end; once among the maps.",
+          "type": "string",
+          "pattern": "^[a-z0-9](?:[a-z0-9-]{0,29}[a-z0-9])?$"
+        },
+        "did": {
+          "title": "DID",
+          "description": "The identifier the map is bound by, four hex digits: each plan holding to the map reads it before its first write.",
+          "type": "string",
+          "pattern": "^[0-9A-F]{4}$"
+        },
+        "values": {
+          "title": "Values",
+          "description": "The identifier's values the map holds for, 1 to 16 of 1 to 64 bytes in upper-case hex pairs, matched byte for byte; a recovery whose bootloader answers none takes the one its journal recorded.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": { "type": "string", "pattern": "^(?:[0-9A-F]{2}){1,64}$" }
+        },
+        "erase": {
+          "title": "Erase routines",
+          "description": "The module's erase routine ids, 1 to 4, four hex digits each, once: only a flash's erase, gated, sends one, and no start, check or closing routine is one.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[0-9A-F]{4}$" }
+        },
+        "erase_record": {
+          "title": "Erase record",
+          "description": "How an erase names its sector after the routine: \"alfid\" (when left out) an ALFID, then the address and size at the plan's widths; \"address_size\" the address and size alone.",
+          "enum": ["alfid", "address_size"]
+        },
+        "ranges": {
+          "title": "Ranges",
+          "description": "1 to 16 ranges, 1 to 4 of them boot.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "contains": { "properties": { "kind": { "const": "boot" } } },
+          "maxContains": 4,
+          "items": { "$ref": "#/$defs/memoryRange" }
+        },
+        "notes": { "$ref": "signal-file.schema.json#/$defs/notes" }
+      },
+      "patternProperties": { "^x-": { "$ref": "signal-file.schema.json#/$defs/tool" } },
+      "additionalProperties": false
+    },
+    "memoryRange": {
+      "title": "Memory range",
+      "description": "Bytes of the module's memory: \"boot\" never written, \"flash\" erased and written in whole erase units, \"ram\" a helper's. Each ends inside 4 address bytes.",
+      "type": "object",
+      "required": ["kind", "address", "bytes"],
+      "properties": {
+        "kind": { "title": "Kind", "enum": ["boot", "flash", "ram"] },
+        "address": {
+          "title": "Address",
+          "description": "Its first address, 1 to 4 bytes of upper-case hex.",
+          "type": "string",
+          "pattern": "^(?:[0-9A-F]{2}){1,4}$"
+        },
+        "bytes": {
+          "title": "Bytes",
+          "description": "Its length, 1 or more.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967296
+        },
+        "erase_unit": {
+          "title": "Erase unit",
+          "description": "A flash range's, and required there: the bytes the chip erases at once. The range's address and length are whole units of it.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967296
+        },
+        "notes": { "$ref": "signal-file.schema.json#/$defs/notes" }
+      },
+      "patternProperties": { "^x-": { "$ref": "signal-file.schema.json#/$defs/tool" } },
+      "additionalProperties": false,
+      "if": { "properties": { "kind": { "const": "flash" } } },
+      "then": { "required": ["erase_unit"] },
+      "else": { "properties": { "erase_unit": false } }
     },
     "operationIdent": {
       "title": "Identification",
@@ -565,14 +674,7 @@
           "description": "A flash's: the module's bootloader answers this identifier too, so a recovery reads it.",
           "type": "boolean"
         },
-        "values": {
-          "title": "Listed values",
-          "description": "A flash's hardware identifier's, and required there: the values its boot ranges hold for, 1 to 16 of 1 to 64 bytes in upper-case hex pairs. Before the first erase the module's answer must be one of them, byte for byte; a recovery whose bootloader answers none takes the one its journal recorded.",
-          "type": "array",
-          "minItems": 1,
-          "maxItems": 16,
-          "items": { "type": "string", "pattern": "^(?:[0-9A-F]{2}){1,64}$" }
-        },
+        "values": false,
         "notes": { "$ref": "signal-file.schema.json#/$defs/notes" }
       },
       "patternProperties": { "^x-": { "$ref": "signal-file.schema.json#/$defs/tool" } },
@@ -922,9 +1024,9 @@
     },
     "operationFlash": {
       "title": "Flash",
-      "description": "A flash's routines, its sectors and its boot ranges: each sector is erased by the erase routine (31 01) and written whole, and the check routine (31 01) answers the pass bytes after its routine when the module takes what was written. The sectors cover every image whole, none sharing an address, in the order of their addresses. The boot ranges are the bootloader's memory: no sector or image reaches one, and core refuses any erase or transfer that would.",
+      "description": "A flash's routines and its sectors: each sector is erased by the erase routine (31 01) and written whole, and the check routine (31 01) answers the pass bytes after its routine when the module takes what was written. The sectors cover every image whole, none sharing an address, in the order of their addresses; each is whole erase units of one of its memory map's flash ranges, and core refuses any erase or transfer outside them.",
       "type": "object",
-      "required": ["erase", "check", "pass", "sectors", "boot"],
+      "required": ["erase", "check", "pass", "sectors"],
       "properties": {
         "erase": {
           "title": "Erase",
@@ -952,15 +1054,8 @@
           "maxItems": 64,
           "items": { "$ref": "#/$defs/operationSector" }
         },
-        "boot": {
-          "title": "Boot",
-          "description": "The bootloader's memory, 1 to 4 ranges, never erased or written: none shares an address with another, a sector or an image, and each fits every image's address_bytes.",
-          "type": "array",
-          "minItems": 1,
-          "maxItems": 4,
-          "items": { "$ref": "#/$defs/operationBoot" }
-        },
-        "overwrite_safe": {
+"boot": false,
+                "overwrite_safe": {
           "title": "Overwrite safe",
           "description": "Whether a sector may be written again without its erase (false when left out).",
           "type": "boolean"
@@ -1044,30 +1139,6 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 67108864
-        },
-        "notes": { "$ref": "signal-file.schema.json#/$defs/notes" }
-      },
-      "patternProperties": { "^x-": { "$ref": "signal-file.schema.json#/$defs/tool" } },
-      "additionalProperties": false
-    },
-    "operationBoot": {
-      "title": "Boot range",
-      "description": "A range of the bootloader's memory: never erased or written.",
-      "type": "object",
-      "required": ["address", "bytes"],
-      "properties": {
-        "address": {
-          "title": "Address",
-          "description": "The range's first address, 2 to 8 hex digits in pairs.",
-          "type": "string",
-          "pattern": "^(?:[0-9A-F]{2}){1,4}$"
-        },
-        "bytes": {
-          "title": "Bytes",
-          "description": "The range's length, 1 byte to 4 GiB less one.",
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 4294967295
         },
         "notes": { "$ref": "signal-file.schema.json#/$defs/notes" }
       },

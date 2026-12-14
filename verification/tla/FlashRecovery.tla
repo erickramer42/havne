@@ -1,7 +1,15 @@
 ---------------------------- MODULE FlashRecovery ----------------------------
 EXTENDS Naturals
 
-CONSTANTS N, MaxRuns, MaxEdits, MaxPending, JournalCanFail, OverwriteSafe
+CONSTANTS N, MaxRuns, MaxEdits, MaxPending, JournalCanFail, OverwriteSafe,
+          RogueJournal
+
+\* The map at recovery (ADR-0072): a journal's sectors are judged again at
+\* the run's start (operation_flash.h flash_begin_from and
+\* flash_gate_begin through memory_map.h sector_in_map; request_operation.h
+\* refuse_unsent). A journal of before may name a sector the current plan no
+\* longer holds or that now meets boot ("out"); prot is the protected
+\* memory such a sector reaches.
 
 Img == {"O", "A", "B"}
 PlanImg == "A"
@@ -9,12 +17,13 @@ Sectors == 1..N
 None == "none"
 
 NoJournal == [st |-> "none", img |-> None, kind |-> None, src |-> None,
-              hash |-> None, stamp |-> 0, pin |-> None, w |-> 0]
+              hash |-> None, stamp |-> 0, pin |-> None, w |-> 0,
+              out |-> FALSE]
 
 IdleRun == [ph |-> "idle", rec |-> FALSE, img |-> None, base |-> 0,
             chosen |-> 0, done |-> 0, at |-> "done", floor |-> FALSE,
             asked |-> FALSE, sent |-> FALSE, canceled |-> FALSE,
-            gate |-> "open",
+            gate |-> "open", out |-> FALSE,
             due |-> FALSE, waits |-> 0, result |-> None, end |-> None,
             next |-> NoJournal, posted |-> FALSE, hand |-> FALSE,
             jhash |-> None, jfail |-> FALSE]
@@ -23,10 +32,11 @@ IdleWriter == [pend |-> NoJournal, busy |-> FALSE, failed |-> FALSE,
                before |-> NoJournal, hasBefore |-> FALSE]
 
 VARIABLES head, mem, disk, file, sess, hold, run, jw, runs, edits,
-          atHandWrong, touched, stampKept
+          atHandWrong, touched, stampKept, prot, wireOut
 
 vars == <<head, mem, disk, file, sess, hold, run, jw, runs, edits,
-          atHandWrong, touched, stampKept>>
+          atHandWrong, touched, stampKept, prot, wireOut>>
+mapped == <<prot, wireOut>>
 
 Settled(m) == \E v \in Img : \A i \in Sectors : m[i] = v
 Whole(m, x) == \A i \in Sectors : m[i] = x
@@ -64,6 +74,8 @@ Init ==
     /\ edits = 0
     /\ atHandWrong = FALSE
     /\ touched = FALSE
+    /\ prot = "O"
+    /\ wireOut = FALSE
 
 Connect ==
     /\ sess = "closed"
@@ -73,7 +85,7 @@ Connect ==
                        (head /\ disk.st = "writing" /\ disk.kind = "restore"
                         /\ disk.src = "F" /\ AtHand(disk)
                         /\ file.img # disk.hash))
-    /\ UNCHANGED <<head, stampKept, mem, disk, file, run, jw, runs, edits,
+    /\ UNCHANGED <<mapped, head, stampKept, mem, disk, file, run, jw, runs, edits,
                    touched>>
 
 CloseBefore ==
@@ -109,7 +121,7 @@ Close ==
     /\ hold' = FALSE
     /\ mem' \in InFlight
     /\ touched' = (touched \/ mem' # mem)
-    /\ UNCHANGED <<head, stampKept, file, runs, edits, atHandWrong>>
+    /\ UNCHANGED <<mapped, head, stampKept, file, runs, edits, atHandWrong>>
 
 FlashSources ==
     {[kind |-> "plan", img |-> PlanImg, src |-> "copy", hash |-> None,
@@ -135,7 +147,7 @@ StartFlash ==
     /\ \E s \in FlashSources :
         LET j == [st |-> "ready", img |-> s.img, kind |-> s.kind,
                   src |-> s.src, hash |-> s.hash, stamp |-> s.stamp,
-                  pin |-> s.pin, w |-> 0]
+                  pin |-> s.pin, w |-> 0, out |-> FALSE]
             chosen == IF s.src = "copy" /\ Whole(mem, s.img) THEN 0 ELSE N
         IN /\ ~(s.kind = "restore" /\ Whole(mem, s.img))
            /\ disk' = j
@@ -144,7 +156,7 @@ StartFlash ==
     /\ jw' = IdleWriter
     /\ runs' = runs + 1
     /\ touched' = FALSE
-    /\ UNCHANGED <<head, stampKept, mem, file, sess, hold, edits, atHandWrong>>
+    /\ UNCHANGED <<mapped, head, stampKept, mem, file, sess, hold, edits, atHandWrong>>
 
 Retarget(x, src) ==
     [disk EXCEPT !.img = x, !.kind = "restore", !.src = src, !.hash = x,
@@ -185,16 +197,19 @@ Choices ==
            x \in {y \in Img \ {disk.img} : FileIs(y)}}
      ELSE {})
 
+InMap(j) == ~j.out
+
 StartRecovery ==
     /\ sess = "open"
     /\ run.ph \in {"idle", "ended"}
     /\ disk.st = "writing"
     /\ runs < MaxRuns
+    /\ InMap(disk)
     /\ \E c \in Choices :
         LET from == IF c.by = "same" /\ OverwriteSafe THEN disk.w ELSE 0
             next == [c.rec EXCEPT !.st = "writing", !.w = from]
         IN /\ run' = [Fresh(TRUE, c.img, from, N - from, next) EXCEPT
-                      !.hand = c.hand, !.jhash = disk.hash]
+                      !.hand = c.hand, !.jhash = disk.hash, !.out = disk.out]
            /\ IF head
               THEN /\ disk' = disk
                    /\ jw' = [IdleWriter EXCEPT !.before = disk,
@@ -203,7 +218,7 @@ StartRecovery ==
                    /\ jw' = IdleWriter
     /\ runs' = runs + 1
     /\ touched' = FALSE
-    /\ UNCHANGED <<head, stampKept, mem, file, sess, hold, edits, atHandWrong>>
+    /\ UNCHANGED <<mapped, head, stampKept, mem, file, sess, hold, edits, atHandWrong>>
 
 JournalPost ==
     /\ Working
@@ -214,7 +229,7 @@ JournalPost ==
     /\ jw' = [jw EXCEPT !.pend = [run.next EXCEPT !.w = run.base + run.done],
               !.busy = TRUE]
     /\ run' = [run EXCEPT !.due = FALSE, !.posted = TRUE]
-    /\ UNCHANGED <<head, stampKept, mem, disk, file, sess, hold, runs, edits,
+    /\ UNCHANGED <<mapped, head, stampKept, mem, disk, file, sess, hold, runs, edits,
                    atHandWrong, touched>>
 
 JournalFailStop ==
@@ -225,7 +240,7 @@ JournalFailStop ==
     /\ jw.failed
     /\ ~run.floor
     /\ run' = Stop(run, "file")
-    /\ UNCHANGED <<head, stampKept, mem, disk, file, sess, hold, jw, runs,
+    /\ UNCHANGED <<mapped, head, stampKept, mem, disk, file, sess, hold, jw, runs,
                    edits,
                    atHandWrong, touched>>
 
@@ -237,7 +252,7 @@ Flush ==
        \/ /\ JournalCanFail
           /\ jw' = [jw EXCEPT !.failed = TRUE]
           /\ UNCHANGED disk
-    /\ UNCHANGED <<head, stampKept, mem, file, sess, hold, run, runs, edits,
+    /\ UNCHANGED <<mapped, head, stampKept, mem, file, sess, hold, run, runs, edits,
                    atHandWrong, touched>>
 
 Offer ==
@@ -252,6 +267,8 @@ Offer ==
             IN \/ run' = [passed EXCEPT !.asked = TRUE, !.waits = 0,
                                        !.sent = @ \/ Moves]
                \/ run' = Stop(passed, "fail")
+    /\ wireOut' = (wireOut \/ (run.out /\ Moves))
+    /\ prot' = IF run.out /\ run.at = "erase" THEN "E" ELSE prot
     /\ UNCHANGED <<head, stampKept, mem, disk, file, sess, hold, jw, runs,
                    edits,
                    atHandWrong, touched>>
@@ -306,7 +323,7 @@ Answer ==
                     ELSE mem
        \/ Silent
     /\ touched' = (touched \/ mem' # mem)
-    /\ UNCHANGED <<head, stampKept, disk, file, sess, hold, jw, runs, edits,
+    /\ UNCHANGED <<mapped, head, stampKept, disk, file, sess, hold, jw, runs, edits,
                    atHandWrong>>
 
 Cancel ==
@@ -315,7 +332,7 @@ Cancel ==
     /\ ~run.canceled
     /\ run' = IF run.asked THEN [run EXCEPT !.canceled = TRUE]
               ELSE Stop(run, "canceled")
-    /\ UNCHANGED <<head, stampKept, mem, disk, file, sess, hold, jw, runs,
+    /\ UNCHANGED <<mapped, head, stampKept, mem, disk, file, sess, hold, jw, runs,
                    edits,
                    atHandWrong, touched>>
 
@@ -326,7 +343,7 @@ CancelClean ==
     /\ LET r == [run EXCEPT !.gate = "canceled"]
        IN run' = IF run.asked THEN [r EXCEPT !.canceled = TRUE]
                  ELSE Stop(r, "canceled")
-    /\ UNCHANGED <<head, stampKept, mem, disk, file, sess, hold, jw, runs,
+    /\ UNCHANGED <<mapped, head, stampKept, mem, disk, file, sess, hold, jw, runs,
                    edits,
                    atHandWrong, touched>>
 
@@ -345,7 +362,7 @@ Finish ==
              THEN [jw EXCEPT !.pend = jw.before, !.busy = TRUE]
              ELSE jw
     /\ run' = [run EXCEPT !.ph = "finish", !.posted = @ \/ ~Held]
-    /\ UNCHANGED <<head, stampKept, mem, disk, file, sess, hold, runs, edits,
+    /\ UNCHANGED <<mapped, head, stampKept, mem, disk, file, sess, hold, runs, edits,
                    atHandWrong, touched>>
 
 FinishEnd ==
@@ -358,7 +375,7 @@ FinishEnd ==
                            THEN "CHECKFAIL" ELSE "NEEDED"
                       [] OTHER -> "NOTHING")
     /\ hold' = IF Held THEN TRUE ELSE IF run.rec THEN FALSE ELSE hold
-    /\ UNCHANGED <<head, stampKept, mem, disk, file, sess, jw, runs, edits,
+    /\ UNCHANGED <<mapped, head, stampKept, mem, disk, file, sess, jw, runs, edits,
                    atHandWrong, touched>>
 
 EditFile ==
@@ -366,7 +383,7 @@ EditFile ==
     /\ \E x \in (Img \cup {"gone"}) \ {file.img} :
         file' = [img |-> x, stamp |-> file.stamp + 1]
     /\ edits' = edits + 1
-    /\ UNCHANGED <<head, stampKept, mem, disk, sess, hold, run, jw, runs,
+    /\ UNCHANGED <<mapped, head, stampKept, mem, disk, sess, hold, run, jw, runs,
                    atHandWrong,
                    touched>>
 
@@ -376,9 +393,29 @@ SameStampEdit ==
     /\ file.img # "gone"
     /\ \E x \in Img \ {file.img} : file' = [file EXCEPT !.img = x]
     /\ edits' = edits + 1
-    /\ UNCHANGED <<head, stampKept, mem, disk, sess, hold, run, jw, runs,
+    /\ UNCHANGED <<mapped, head, stampKept, mem, disk, sess, hold, run, jw, runs,
                    atHandWrong,
                    touched>>
+
+RefuseOutside ==
+    /\ sess = "open"
+    /\ run.ph \in {"idle", "ended"}
+    /\ disk.st = "writing"
+    /\ runs < MaxRuns
+    /\ ~InMap(disk)
+    /\ run' = Ended("OUTSIDE")
+    /\ runs' = runs + 1
+    /\ UNCHANGED <<head, stampKept, mem, disk, file, sess, hold, jw, edits,
+                   atHandWrong, touched, mapped>>
+
+PlanChanged ==
+    /\ RogueJournal
+    /\ disk.st = "writing"
+    /\ ~disk.out
+    /\ ~Live
+    /\ disk' = [disk EXCEPT !.out = TRUE]
+    /\ UNCHANGED <<head, stampKept, mem, file, sess, hold, run, jw, runs,
+                   edits, atHandWrong, touched, mapped>>
 
 Worker ==
     JournalPost \/ JournalFailStop \/ Flush \/ Offer \/ Answer \/ Finish
@@ -387,6 +424,7 @@ Worker ==
 Next ==
     \/ Connect \/ Close \/ StartFlash \/ StartRecovery \/ Worker
     \/ Cancel \/ CancelClean \/ EditFile \/ SameStampEdit
+    \/ RefuseOutside \/ PlanChanged
 
 Spec ==
     /\ Init
@@ -418,6 +456,10 @@ JournalCoversPartWrite ==
 WrittenEndsDone ==
     (run.ph = "ended" /\ run.end \in {"WRITTEN", "RECOVERED"})
         => disk.st # "writing" \/ run.jfail
+
+NoProtectedWrite == prot = "O"
+
+WireInMap == ~wireOut
 
 RunsEnd == Live ~> (run.ph = "ended")
 =============================================================================

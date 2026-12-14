@@ -180,6 +180,29 @@ CASE_ROW(several_held, a_run_after_one_that_left_is_left_by_the_close,
         << "the second run's session is left whatever the first left";
 }
 
+CASE_ROW(several_held, a_session_taken_twice_is_back_after_one_return,
+         no_fixture)
+{
+    static ecuio_request_engine e;
+    uds_engine(&e);
+    ASSERT_TRUE(ecuio_engine_session(&e, 0x03, ECUIO_ENGINE_KEEPALIVE_US));
+    Ecu ecu;
+    int64_t now = 0;
+    ASSERT_TRUE(is(step(&e, 0, &now, std::ref(ecu)), {0x10, 0x03}));
+    ecuio_engine_session_handed(&e, 0, now);
+    ecuio_engine_session_taken(&e, 0);
+    const auto generation = e.chans[0].generation;
+    ecuio_engine_session_step(e.chans[0], ECUIO_SESSION_STATE_NOT_ASKED);
+    ecuio_engine_session_taken(&e, 0);
+    EXPECT_EQ(e.chans[0].generation, generation) << "the second take is none";
+    ecuio_engine_session_returned(&e, 0);
+    EXPECT_FALSE(e.chans[0].handed);
+    EXPECT_EQ(e.chans[0].session_step, ECUIO_SESSION_STATE_ENTERING)
+        << "its session from before the first take";
+    ecuio_engine_session_returned(&e, 0);
+    EXPECT_EQ(e.chans[0].generation, generation + 1) << "returned once";
+}
+
 CASE_ROW(several_held, a_scanned_did_refused_for_a_lost_session_is_asked_again,
          no_fixture)
 {

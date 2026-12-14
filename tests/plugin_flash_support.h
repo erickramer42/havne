@@ -56,18 +56,18 @@ struct Flash {
     std::string pass = "\"00\"";
     std::string sectors = R"([{"address": "00080000", "bytes": 256}, )"
                           R"({"address": "00080100", "bytes": 256}])";
-    std::string boot = R"([{"address": "0007F000", "bytes": 4096}])";
     std::string flash_extra;
     std::string kind = "\"flash\"";
     std::string op_extra = R"(, "leave": "reset")";
-    std::string ident = R"("ident": [{"did": "D221", "role": "hardware", )"
-                        R"("values": ["4841564E4553494D2D53572D30303031"]}])";
+    std::string ident = R"("ident": [{"did": "D221", "role": "hardware"}])";
+    std::string memory = R"(, "memory": "pcm-map")";
+    kernel_test::Map map;
 
     std::string flash() const
     {
         return "{\"erase\": " + erase + ", \"check\": " + check +
                ", \"pass\": " + pass + ", \"sectors\": " + sectors +
-               ", \"boot\": " + boot + flash_extra + "}";
+               flash_extra + "}";
     }
 
     std::string json() const
@@ -79,7 +79,7 @@ struct Flash {
         return R"([{"id": "flash-code", "kind": )" + kind +
                R"(, "title": "The code", "ecu": "pcm", "level": "01", )"
                R"("flash": )" +
-               flash() + ", \"steps\": [" + steps + "]" + op_extra +
+               flash() + ", \"steps\": [" + steps + "]" + memory + op_extra +
                (op_extra.find("\"ident\"") == std::string::npos &&
                         !ident.empty()
                     ? ", " + ident
@@ -95,6 +95,7 @@ inline Made made(const Flash& f)
     m.tiers = R"(["data", "conversation", "operation"])";
     m.publisher = kernel_test::kPublisher;
     m.operations = f.json();
+    m.memory = f.map.json();
     for (const Image& i : f.images) {
         if (!i.bin) {
             continue;

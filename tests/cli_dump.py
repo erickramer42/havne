@@ -1,6 +1,7 @@
 import hashlib
 import json
 import os
+import re
 import signal
 import struct
 import subprocess
@@ -330,6 +331,35 @@ def surrogate_wire(logs):
     return wire
 
 
+def candump_of(wire):
+    """The surrogate's logged messages as a candump -L log of single frames"""
+    out = []
+    for line in wire:
+        m = re.search(r"\[surrogate (\d+):(\d+):(\d+)\.(\d+)\] OP_(READ|WRITE) "
+                      r"frame: .*?: ((?:[0-9A-F]{2} ?)+)(\(indication)?", line)
+        if not m or m.group(7):
+            continue
+        h, mi, sec, ms = (int(m.group(k)) for k in range(1, 5))
+        raw = bytes.fromhex(m.group(6).replace(" ", ""))
+        if 4 < len(raw) <= 11:
+            out.append("(%.6f) can0 %03X#%02X%s" % (
+                h * 3600 + mi * 60 + sec + ms / 1000 + len(out) * 1e-6,
+                int.from_bytes(raw[:4], "big"), len(raw) - 4, raw[4:].hex().upper()))
+    return out
+
+
+def closing_capture_says(wire, d):
+    log = os.path.join(d, "keyoff.candump")
+    with open(log, "w", encoding="ascii") as f:
+        f.write("\n".join(candump_of(wire)) + "\n")
+    script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..",
+                          "scripts", "closing_capture.py")
+    done = subprocess.run([sys.executable, "-I", script, "check", "--close",
+                           "ignition_off", "--rx", "7E8", log],
+                          capture_output=True, text=True)
+    return None if done.returncode == 0 else done.stdout + done.stderr
+
+
 def dll_keyoff_run(cli, writer, dll, d, knobs=None):
     package = os.path.join(d, "keyoff.json")
     done = subprocess.run([writer, "--keyoff", package], capture_output=True)
@@ -347,7 +377,7 @@ def dll_keyoff_run(cli, writer, dll, d, knobs=None):
                for x in wire if "run closing  " in x]
     sent = [x.rsplit(": ", 1)[1].strip() for x in wire
             if "OP_WRITE frame" in x and ": 00 00 07 E0 " in x]
-    return code, rows_of(out), err, closing, sent
+    return code, rows_of(out), err, closing, sent, wire
 
 
 def dll_keyoff_case(cli, writer, dll, d):
@@ -357,7 +387,7 @@ def dll_keyoff_case(cli, writer, dll, d):
     got = dll_keyoff_run(cli, writer, dll, d)
     if isinstance(got, str):
         return got
-    code, rows, err, closing, sent = got
+    code, rows, err, closing, sent, wire = got
     dumps = of_type(rows, "dump")
     last_clear = max((k for k, x in enumerate(sent)
                       if x.endswith("07 E0 14 FF FF FF")), default=-1)
@@ -372,7 +402,8 @@ def dll_keyoff_case(cli, writer, dll, d):
             or "turn the ignition off now" not in err
             or off < 0 or clear < off):
         return f"dll key off: exit {code} {dumps!r} {closing!r} {err!r}"
-    return None
+    says = closing_capture_says(wire, d)
+    return None if says is None else f"dll key off: closing_capture: {says}"
 
 
 def dll_keyoff_slow_case(cli, writer, dll, d):
@@ -388,7 +419,7 @@ def dll_keyoff_slow_case(cli, writer, dll, d):
                              dict(knobs, ECUIO_FAKE_VX="1"))
         if isinstance(got, str):
             return got
-        code, rows, err, closing, sent = got
+        code, rows, err, closing, sent, _ = got
         dumps = of_type(rows, "dump")
         want = ["7E8  04  answered", "7E8  14 FF FF FF  answered"]
         where = [closing.index(w) if w in closing else -1 for w in want]

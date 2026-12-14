@@ -368,6 +368,45 @@ struct importer {
         return id;
     }
 
+    std::string signal_name(const Value& s, const std::string& key,
+                            std::vector<change>* changes)
+    {
+        bool cut = false;
+        std::string name = trimmed(clean(text_at(s, "name"), 31, &cut));
+        if (cut) {
+            changes->push_back({"name", "cut to 31 bytes"});
+        }
+        if (unformula(&name)) {
+            changes->push_back({"name",
+                                "its leading = + - or @ dropped: a "
+                                "spreadsheet would run it as a formula"});
+            name = trimmed(name);
+        }
+        if (name.empty()) {
+            name = key;
+            changes->push_back(
+                {"name", "none Havne can show: the key instead"});
+        }
+        bool repeated = false;
+        name = unique_name(name, names, &repeated);
+        if (repeated) {
+            changes->push_back(
+                {"name", "the same as another signal's: a number added"});
+        }
+        return name;
+    }
+
+    static void add_group(std::string& e, const Value& s)
+    {
+        const std::string path = text_at(s, "path");
+        const std::string first = path.substr(0, path.find('.'));
+        for (const path_group& g : kGroups) {
+            if (first == g.path) {
+                e += ",\"group\":\"" + std::string(g.group) + "\"";
+            }
+        }
+    }
+
     /* One signal of a command; true when it converted */
     bool signal(const Value& s, const std::string& module_id,
                 const std::string& read,
@@ -450,27 +489,7 @@ struct importer {
         }
         std::vector<change> changes = command_changes;
         const std::string key = unique_key(key_base(id), keys);
-        bool cut = false;
-        std::string name = trimmed(clean(text_at(s, "name"), 31, &cut));
-        if (cut) {
-            changes.push_back({"name", "cut to 31 bytes"});
-        }
-        if (unformula(&name)) {
-            changes.push_back({"name",
-                               "its leading = + - or @ dropped: a "
-                               "spreadsheet would run it as a formula"});
-            name = trimmed(name);
-        }
-        if (name.empty()) {
-            name = key;
-            changes.push_back({"name", "none Havne can show: the key instead"});
-        }
-        bool repeated = false;
-        name = unique_name(name, names, &repeated);
-        if (repeated) {
-            changes.push_back({"name",
-                               "the same as another signal's: a number added"});
-        }
+        const std::string name = signal_name(s, key, &changes);
 
         std::string e = "{\"key\":";
         add_string(e, key);
@@ -501,13 +520,7 @@ struct importer {
             return false;
         }
 
-        const std::string path = text_at(s, "path");
-        const std::string first = path.substr(0, path.find('.'));
-        for (const path_group& g : kGroups) {
-            if (first == g.path) {
-                e += ",\"group\":\"" + std::string(g.group) + "\"";
-            }
-        }
+        add_group(e, s);
         const std::string description = text_at(s, "description");
         if (!description.empty()) {
             bool long_text = false;
@@ -749,25 +762,7 @@ struct importer {
         }
         std::vector<change> changes;
         const std::string key = unique_key(key_base(id), keys);
-        bool cut = false;
-        std::string name = trimmed(clean(text_at(s, "name"), 31, &cut));
-        if (cut) {
-            changes.push_back({"name", "cut to 31 bytes"});
-        }
-        if (unformula(&name)) {
-            changes.push_back({"name", "its leading = + - or @ dropped"});
-            name = trimmed(name);
-        }
-        if (name.empty()) {
-            name = key;
-            changes.push_back({"name", "none Havne can show: the key instead"});
-        }
-        bool repeated = false;
-        name = unique_name(name, names, &repeated);
-        if (repeated) {
-            changes.push_back({"name",
-                               "the same as another signal's: a number added"});
-        }
+        const std::string name = signal_name(s, key, &changes);
         std::string e = "{\"key\":";
         add_string(e, key);
         e += ",\"name\":";
@@ -782,13 +777,7 @@ struct importer {
             }
         }
         e += ",\"decimals\":2";
-        const std::string path = text_at(s, "path");
-        const std::string first = path.substr(0, path.find('.'));
-        for (const path_group& g : kGroups) {
-            if (first == g.path) {
-                e += ",\"group\":\"" + std::string(g.group) + "\"";
-            }
-        }
+        add_group(e, s);
         e += "}";
         if (!signals.empty()) {
             signals += ",\n    ";

@@ -477,7 +477,7 @@ inline void enter(ecuio_session_t* s, session_run& o, ecuio_request_engine* e,
         }
         return;
     }
-    if (!programming && o.p->has_flash) {
+    if (!programming && binds_first(*o.p)) {
         entered(o.r); /* its identifiers, read with no unlock */
         return;
     }
@@ -552,6 +552,11 @@ inline void offer(session_run& o, ecuio_request_engine* e, const run_request& q,
                   int64_t now_us)
 {
     const uint8_t* pdu = q.wide != nullptr ? q.wide : q.bytes;
+    if (!wire_ok(o.hg, *o.p, pdu, q.wide != nullptr ? q.wide_size : q.size,
+                 o.r.at == run_stage::closing)) {
+        stop(o.r, run_end::outside_plan);
+        return;
+    }
     const bool ident = !q.write && pdu[0] == 0x22;
     const bool poll = !q.write && pdu[0] == 0x3E;
     ecuio_talk_request t;
