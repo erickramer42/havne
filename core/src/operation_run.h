@@ -605,7 +605,9 @@ inline bool opens(const run& r)
 inline void quiet_done(run& r)
 {
     r.asked = false;
-    r.session = 0;
+    if (r.at == run_stage::quiet) {
+        r.session = 0;
+    }
     if (r.canceled) {
         stop(r, run_end::canceled);
     } else {
