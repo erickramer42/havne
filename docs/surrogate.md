@@ -142,8 +142,8 @@ treating ID 0 as "none": J2534 doesn't reserve 0. A vendor call that never
 returns leaves the child hung; the client's transaction times out and the
 kill-on-close job reaps it. `ecuio_j2534_sur_close` returns `ECUIO_OK` only when
 the child was still running, answered `OP_SHUTDOWN` and exited 0 (on Linux the
-child writes its code to descriptor 4 before returning, so a host that reaps it
-still shows it; a code left unknown lets the answer stand), else
+child writes its code, bad arguments' too, to descriptor 4 before returning; no
+byte (a library's `exit`) fails the open as a load failure, else the close), else
 `ECUIO_ERR_SURROGATE_FAILED` with a session-log line; the transport ignores it
 at teardown and the tests' closes assert it.
 

@@ -346,7 +346,11 @@ void wait_for_exit(ecuio_j2534_sur_handle_t* h, int pidfd, int status)
         info = siginfo_t{};
         const bool reaped = wait_pidfd(pidfd, &info, WEXITED | WNOHANG) == 0 &&
                             info.si_pid != 0;
-        h->exit_code = reaped ? code_of(info) : reported;
+        const uint32_t os_code = reaped ? code_of(info) : 0u;
+        h->exit_code = reported;
+        if (reported == ecuio_sur_client::kExitUnknown && os_code != 0u) {
+            h->exit_code = os_code;
+        }
         h->exited = true;
     }
     h->cv.notify_all();
