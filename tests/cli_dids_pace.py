@@ -1,0 +1,87 @@
+import json
+import subprocess
+import sys
+
+sys.dont_write_bytecode = True
+from cli_kit import Emulator, run_text  # noqa: E402
+
+SKIP = 77
+QUIET = "identify=0&diagnose=0"
+DIDS = ["F187", "F188", "F189", "F18A", "F18C", "F190"]
+
+
+def rows(text):
+    return [json.loads(l) for l in text.splitlines() if l.strip()]
+
+
+def fail(what):
+    print("FAIL  " + what)
+    return 1
+
+
+def many(cli, dll):
+    for n in range(2, 7):
+        uri = "j2534://%s?%s&hold=0&packframes=2&gap=0" % (dll, QUIET)
+        code, out, err = run_text(cli, ["dids", uri] + DIDS[:n])
+        line = [r for r in rows(out) if r.get("type") == "dids"]
+        if code != 0 or len(line) != 1:
+            return fail("%d DIDs: exit %d %r" % (n, code, err))
+        l = line[0]
+        echoed = [r["did"] for r in l.get("records", [])]
+        want = ["0x" + d for d in DIDS[:n]]
+        if l["outcome"] != "answered" or echoed != want or l["not_echoed"]:
+            return fail("%d DIDs: %r" % (n, l))
+    print("ok    dids reads 2 to 6 DIDs in one request, hold=0 packframes=2 gap=0")
+    return 0
+
+
+def answered(cli, dll, gap, seconds):
+    uri = ("j2534://%s?profile=uds-generic&did=7E8:F190&%s&gap=%d"
+           % (dll, QUIET, gap))
+    p = subprocess.run([cli, "stream", uri, "--seconds", str(seconds)],
+                       capture_output=True, text=True, timeout=60)
+    t = [r for r in rows(p.stdout) if r.get("type") == "timing"]
+    if p.returncode != 0 or len(t) != 1:
+        raise AssertionError("gap=%d: exit %d %r" % (gap, p.returncode, p.stderr))
+    return t[0]["answered"]
+
+
+def slow(cli, dll):
+    try:
+        paced = answered(cli, dll, 1500, 4)
+        free = answered(cli, dll, 0, 2)
+    except AssertionError as e:
+        return fail(str(e))
+    if not 2 <= paced <= 4 or free < 50:
+        return fail("a read every 1.5 s answered %d in 4 s, gap=0 %d in 2 s"
+                    % (paced, free))
+    print("ok    a read period over 1 s paces a 22 F190 read; gap=0 does not")
+    return 0
+
+
+def elm(cli):
+    emu = Emulator(cli, "mock://sim?values=canned", seconds=20)
+    try:
+        uri = "elm327://127.0.0.1:%d?%s&gap=0&packframes=2" % (emu.port, QUIET)
+        code, out, err = run_text(cli, ["dids", uri, "F195", "F186"])
+        line = [r for r in rows(out) if r.get("type") == "dids"]
+        hold = run_text(cli, ["dids", uri + "&hold=0", "F195"])
+    finally:
+        emu.end()
+    if code != 0 or len(line) != 1 or line[0]["outcome"] != "refused":
+        return fail("the ELM327 sim: exit %d %r %r" % (code, out, err))
+    if hold[0] == 0 or "no query key 'hold'" not in hold[2]:
+        return fail("elm327:// took hold=: exit %d %r" % (hold[0], hold[2]))
+    print("ok    elm327:// takes gap=0 and packframes=2 and refuses hold=")
+    return 0
+
+
+def main():
+    case, cli = sys.argv[1], sys.argv[2]
+    if case == "elm":
+        return elm(cli)
+    return {"many": many, "slow": slow}[case](cli, sys.argv[3])
+
+
+if __name__ == "__main__":
+    sys.exit(main())
