@@ -233,6 +233,10 @@ x86 child's fake).
   first `10 01` of a connect: every later `10 01` is accepted and
   answered by nothing, as `mock://sim?boot=keyoff:<ms>` does. `0` or
   unset keeps the key on.
+- `ECUIO_FAKE_CLEAR_DELAY_MS` and `ECUIO_FAKE_CLEAR_PENDING=1`: a clear
+  (`04`, or `14 FF FF FF`) is answered this many ms later than any other
+  request, and with `CLEAR_PENDING` first with `7F <service> 78` at once,
+  as a module answers a clear with the key off.
 - `ECUIO_FAKE_UNSUPPORTED_NRC`: the code of the negative reply to an
   unsupported PID or DID, in hex or decimal, instead of `0x12` and
   `0x31`; `0` answers nothing.

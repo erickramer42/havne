@@ -51,6 +51,12 @@ long __stdcall PassThruWriteMsgs(unsigned long ChannelID,
     const unsigned long long_delay_ms =
         fake_j2534::knob_ms("ECUIO_FAKE_LONG_REPLY_DELAY_MS", 0);
     const bool pending_first = fake_j2534::knob_on("ECUIO_FAKE_PENDING");
+    const bool clear_asked =
+        (n == 5 && pMsg->Data[4] == 0x04) || (n == 8 && pMsg->Data[4] == 0x14);
+    const unsigned long clear_delay_ms =
+        clear_asked ? fake_j2534::knob_ms("ECUIO_FAKE_CLEAR_DELAY_MS", 0) : 0;
+    const bool clear_pending =
+        clear_asked && fake_j2534::knob_on("ECUIO_FAKE_CLEAR_PENDING");
     const bool lose = fake_j2534::knob_on("ECUIO_FAKE_LOST_UNDER_SEGMENTS");
     long held_service = -1;
     {
@@ -242,8 +248,16 @@ long __stdcall PassThruWriteMsgs(unsigned long ChannelID,
             echo_len = n;
         }
 
-        const unsigned long delay_ms =
-            reply_delay_ms + (echo_len > 4 + 7 ? long_delay_ms : 0);
+        if (clear_pending) {
+            unsigned char pending[7];
+            unsigned long pending_len = 0;
+            fake_j2534::build_negative(req, 0x78, pending, &pending_len);
+            fake_j2534::enqueue_rx_locked(pending, pending_len,
+                                          fake_j2534::vendor_stamp(written_us),
+                                          0, written_us);
+        }
+        const unsigned long delay_ms = reply_delay_ms + clear_delay_ms +
+                                       (echo_len > 4 + 7 ? long_delay_ms : 0);
         const long long arrives_us =
             written_us + 1000LL * static_cast<long long>(delay_ms);
         static unsigned long resp_ts = 0x1000;
