@@ -77,11 +77,18 @@ inline const char* ident_role_word(uint32_t role)
                                               : "unknown";
 }
 
-// The services a plan's steps send, each once, in the order of their
-// numbers: [{"sid", "name"}]
-inline void operation_services(Line& l, const ecuio_plugin_t* p,
-                               uint32_t operation, uint32_t steps,
-                               uint32_t leave, uint32_t unlocks)
+struct OperationUses {
+    bool programming = false;
+    bool reads = false;
+    bool uploads = false;
+    bool downloads = false;
+    bool routines = false;
+    bool obd_clear = false;
+    bool clear = false;
+};
+
+inline OperationUses operation_uses(const ecuio_plugin_t* p, uint32_t operation,
+                                    uint32_t steps)
 {
     bool programming = false;
     bool reads = false;
@@ -120,6 +127,14 @@ inline void operation_services(Line& l, const ecuio_plugin_t* p,
             }
         }
     }
+    return {programming, reads, uploads, downloads, routines, obd_clear, clear};
+}
+
+inline void operation_services(Line& l, const ecuio_plugin_t* p,
+                               uint32_t operation, uint32_t steps,
+                               uint32_t leave, uint32_t unlocks)
+{
+    const OperationUses u = operation_uses(p, operation, steps);
     bool first = true;
     const auto service = [&](const char* sid, const char* name) {
         l.raw(first ? "{\"sid\":\"" : ",{\"sid\":\"");
@@ -130,35 +145,35 @@ inline void operation_services(Line& l, const ecuio_plugin_t* p,
         first = false;
     };
     l.ch('[');
-    if (obd_clear) {
+    if (u.obd_clear) {
         service("04", "clear emission-related diagnostic information");
     }
-    if (programming) {
+    if (u.programming) {
         service("10", "diagnostic session control");
     }
     if (leave == ECUIO_OPERATION_LEAVE_RESET ||
         leave == ECUIO_OPERATION_LEAVE_FUNCTIONAL_RESET) {
         service("11", "ECU reset");
     }
-    if (clear) {
+    if (u.clear) {
         service("14", "clear diagnostic information");
     }
-    if (reads) {
+    if (u.reads) {
         service("23", "read memory by address");
     }
     if (unlocks > 0) {
         service("27", "security access");
     }
-    if (routines) {
+    if (u.routines) {
         service("31", "routine control");
     }
-    if (downloads) {
+    if (u.downloads) {
         service("34", "request download");
     }
-    if (uploads) {
+    if (u.uploads) {
         service("35", "request upload");
     }
-    if (uploads || downloads) {
+    if (u.uploads || u.downloads) {
         service("36", "transfer data");
         service("37", "request transfer exit");
     }
