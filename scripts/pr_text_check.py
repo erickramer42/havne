@@ -12,7 +12,7 @@ PATTERN = re.compile(
 
 OWNER_VERBS = "merges|merged|arms|armed|accepts|accepted|decides|decided|asks|asked|approves|approved|wants|said|runs"
 OWNER_PATTERN = re.compile(
-    r"\(owner\b|\bowner(?:'s)?\s+(?:decision|rule|call|request|approval)\b|\bowner-(?:approved|accepted)\b|"
+    r"\(owner(?:,|\s+20\d\d)|\bowner(?:'s)?\s+(?:decision|rule|call|request|approval)\b|\bowner-(?:approved|accepted)\b|"
     r"\bthe owner\s+(?:" + OWNER_VERBS + r")\b|\b(?:accepted|decided|asked|approved|requested)\s+by\s+the\s+owner\b",
     re.IGNORECASE)
 OWNER_HINT = "state the decision as fact or in the passive (\"accepted\", \"merged after review\"), not as the owner's"
@@ -74,11 +74,11 @@ def selftest():
         assert not findings("body", text), text
     for text in ("accepted (owner, 2026-12-13)", "the owner merges", "The owner arms auto-merge", "owner decision: x",
                  "per the owner's rule", "Owner's rule applies", "accepted by the owner", "decided by the Owner",
-                 "the owner asked for it", "owner-approved", "(owner)"):
+                 "the owner asked for it", "owner-approved", "(owner 2026-12-13)", "fixed (owner, 12-13)"):
         assert owner_findings("body", text), text
     for text in ("See CONTRIBUTING.md: the owner of a lane reviews", "docs/bench.md lists the owner field",
                  "the owner field is unset", "ownership moves", "co-owner of the file", "the car owner's phone",
-                 "the owner"):
+                 "the owner", "(owner)", "(owner field)", "(ownership of the lane)", "(owner of the file)"):
         assert not owner_findings("body", text), text
     assert findings("body", "accepted (owner, 2026-12-13)")
     got = findings("body", "ok\r\nfine\r\n\r\nCo-Authored-By" + ": x\r\n")
