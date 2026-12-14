@@ -186,10 +186,11 @@ CASE_ROW(kernel_read, a_second_kernel_read_judges_its_module_again, b)
     const auto first = std::find(b.sent.begin(), b.sent.end(), ask);
     EXPECT_EQ(std::count(b.sent.begin(), b.sent.end(), ask), 1)
         << "read once, never again after the last byte";
-    EXPECT_LT(first - b.sent.begin(),
-              std::find_if(b.sent.begin(), b.sent.end(), [](const Bytes& q) {
-                  return q[0] == 0x34;
-              }) - b.sent.begin());
+    const auto download =
+        std::find_if(b.sent.begin(), b.sent.end(),
+                     [](const Bytes& q) { return !q.empty() && q[0] == 0x34; });
+    ASSERT_NE(download, b.sent.end()) << "no download was sent";
+    EXPECT_LT(first, download) << "read before the download";
     const size_t before = b.sent.size();
     b.script = [&](const Bytes& q, size_t, Answer* a) {
         if (q != Bytes{0x22, 0xD2, 0x21}) {

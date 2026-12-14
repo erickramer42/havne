@@ -802,11 +802,14 @@ CASE_ROW(close_after, a_recovery_reads_no_identifier_and_keeps_the_journals,
         const char* did;
         const char* value;
         const char* line;
+        uint32_t end;
     } rows[] = {
-        {"D220", "4841564E4553494D2D48572D30303031", "\"role\": \"hardware\""},
+        {"D220", "4841564E4553494D2D48572D30303031", "\"role\": \"hardware\"",
+         ECUIO_OPERATION_END_RECOVERED},
         {"D221", "4841564E4553494D2D53572D30303031",
          R"({"did": "D221", "role": "software", "hex": )"
-         R"("4841564E4553494D2D53572D30303031"})"},
+         R"("4841564E4553494D2D53572D30303031"})",
+         ECUIO_OPERATION_END_IDENTITY_UNMATCHED},
     };
     for (const auto& row : rows) {
         SCOPED_TRACE(row.did);
@@ -829,8 +832,9 @@ CASE_ROW(close_after, a_recovery_reads_no_identifier_and_keeps_the_journals,
         const size_t from = b.sent.size();
         ASSERT_EQ(recover(b), ECUIO_OK) << ecuio_last_error_detail();
         const ecuio_operation_state_t v = b.until_ended(20000);
-        ASSERT_EQ(v.end, ECUIO_OPERATION_END_RECOVERED)
-            << "the map's id matched by the journal's: " << v.words;
+        ASSERT_EQ(v.end, row.end)
+            << "a journaled hardware id places it, a software one never: "
+            << v.words;
         for (size_t i = from; i < b.sent.size(); ++i) {
             EXPECT_FALSE(b.sent[i].size() == 3 && b.sent[i][0] == 0x22 &&
                          b.sent[i][1] == 0xD2)

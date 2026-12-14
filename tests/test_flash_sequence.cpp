@@ -405,10 +405,34 @@ TEST(FlashSequenceTest, TheListedHardwareIsMatchedBeforeTheFirstErase)
 
     p.idents[0].role = ECUIO_DUMP_ROLE_SOFTWARE;
     j.role = ECUIO_DUMP_ROLE_SOFTWARE;
-    EXPECT_FALSE(listed(true, &j, 1));
+    j.value[1] = 0x02;
+    EXPECT_FALSE(listed(true, &j, 1))
+        << "a journaled software id is listed, never a pin";
     EXPECT_STREQ(why, "the bootloader answers none of the plan's software "
                       "ids and the journal holds none it lists: the module "
                       "can't be matched to the plan's boot ranges");
-    j.value[1] = 0x02;
-    EXPECT_TRUE(listed(true, &j, 1)) << "a map bound by a software id";
+
+    ecuio_operation::ident base;
+    base.did = 0xD222;
+    base.role = ECUIO_DUMP_ROLE_BASE;
+    base.boot = true;
+    base.values = {{0x01}};
+    p.idents.push_back(base);
+    p.idents[0].role = ECUIO_DUMP_ROLE_HARDWARE;
+    EXPECT_FALSE(listed(true, nullptr, 0));
+    EXPECT_STREQ(why, "the bootloader answers none of the plan's hardware "
+                      "or base ids and the journal holds none it lists: the "
+                      "module can't be matched to the plan's boot ranges");
+    p.idents[0].boot = false;
+    EXPECT_FALSE(listed(true, nullptr, 0));
+    EXPECT_STREQ(why, "the bootloader answers none of the plan's base ids "
+                      "and the journal holds none it lists: the module "
+                      "can't be matched to the plan's boot ranges")
+        << "an id the bootloader isn't asked is never named";
+    p.idents[1].boot = false;
+    p.has_flash = false;
+    EXPECT_FALSE(listed(true, nullptr, 0));
+    EXPECT_STREQ(why, "the bootloader is asked none of the plan's ids and the "
+                      "journal holds none it lists: the module can't be "
+                      "matched to the plan's memory map");
 }
