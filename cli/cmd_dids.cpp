@@ -7,7 +7,6 @@
 
 #include "ecuio/core.h"
 
-#include <cerrno>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -21,21 +20,6 @@ namespace cmd {
 namespace {
 
 constexpr uint64_t kMaxDidTimeoutS = 3600;
-
-bool parse_hex_did(const char* text, uint32_t max, uint32_t& out)
-{
-    if (text == nullptr || *text == '\0' || *text == '-' || *text == '+') {
-        return false;
-    }
-    char* end = nullptr;
-    errno = 0;
-    const unsigned long v = std::strtoul(text, &end, 16);
-    if (errno != 0 || *end != '\0' || v > max) {
-        return false;
-    }
-    out = static_cast<uint32_t>(v);
-    return true;
-}
 
 int usage_error(const char* fmt, const char* what)
 {
@@ -118,7 +102,7 @@ int cmd_dids(int argc, char** argv)
             const char* v = argv[++i];
             uint64_t s = 0;
             if (o == "--ecu") {
-                a.has_ecu = parse_hex_did(v, 0x1FFFFFFF, a.ecu);
+                a.has_ecu = parse_hex(v, 0x1FFFFFFF, a.ecu);
                 if (!a.has_ecu) {
                     return usage_error(
                         "havne-cli: --ecu takes a CAN ID in hex, not '%s'\n",
@@ -140,7 +124,7 @@ int cmd_dids(int argc, char** argv)
             a.uri = argv[i];
         } else {
             uint32_t did = 0;
-            if (!parse_hex_did(argv[i], 0xFFFF, did)) {
+            if (!parse_hex(argv[i], 0xFFFF, did)) {
                 return usage_error(
                     "havne-cli: a DID is two bytes in hex, not '%s'\n",
                     argv[i]);
