@@ -4,6 +4,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 sys.dont_write_bytecode = True
@@ -41,6 +42,10 @@ def expect(cond, what):
 
 def uri_of(emu, query=""):
     return "elm327://127.0.0.1:%d%s" % (emu.port, query)
+
+
+def uri_of_port(sock, query=""):
+    return "elm327://127.0.0.1:%d%s" % (sock.getsockname()[1], query)
 
 
 def names_of(lines):
@@ -334,6 +339,44 @@ def codes_silent(cli):
            end[0]["not_reached"] == 0, "end: %r" % end)
 
 
+def slow_adapter(cli):
+    emu = Emulator(cli, "mock://emu?modules=2")
+    lag = socket.socket()
+    lag.bind(("127.0.0.1", 0))
+    lag.listen(1)
+
+    def pump(src, dst, delay):
+        try:
+            while True:
+                data = src.recv(4096)
+                if not data:
+                    break
+                time.sleep(delay)
+                dst.sendall(data)
+        except OSError:
+            pass
+        for s in (src, dst):
+            s.close()
+
+    def serve():
+        host, _ = lag.accept()
+        car = socket.create_connection(("127.0.0.1", emu.port))
+        threading.Thread(target=pump, args=(host, car, 0), daemon=True).start()
+        threading.Thread(target=pump, args=(car, host, 0.15), daemon=True).start()
+
+    threading.Thread(target=serve, daemon=True).start()
+    try:
+        lines, _ = cli_rows(cli, ["enhanced-codes", uri_of_port(lag, UDS),
+                                  "--timeout", "5"], 0, timeout=120)
+    finally:
+        emu.end()
+        lag.close()
+    end = [l for l in lines if l["type"] == "enhanced_codes_end"]
+    expect(sorted(l["rx"] for l in lines if l["type"] == "enhanced_codes") ==
+           ["0x7E8", "0x7E9"], "each module's own wait: %r" % lines)
+    expect(end[0]["read"] == 2 and end[0]["not_reached"] == 0, "end: %r" % end)
+
+
 def interrupt(cli):
     emu = Emulator(cli, "mock://emu?modules=2&codes=silent@7E8")
     kw = {"stdout": subprocess.PIPE, "stderr": subprocess.PIPE, "text": True}
@@ -392,7 +435,8 @@ def main():
     spec, cli, package = sys.argv[1], sys.argv[2], sys.argv[3]
     modes = {"adapter": adapter, "reconnect": reconnect, "session": session,
              "modules": modules, "gateway": gateway, "journal-note": journal_note,
-             "codes-silent": codes_silent, "interrupt": interrupt,
+             "codes-silent": codes_silent, "slow-adapter": slow_adapter,
+             "interrupt": interrupt,
              "clear-keeps": clear_keeps, "python-obd": python_obd}
     modes = {k: (lambda f=f: f(cli)) for k, f in modes.items()}
     modes["aimed"] = lambda: aimed(cli, package)
