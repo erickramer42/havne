@@ -1,0 +1,2 @@
+### Fixed
+- A flash or kernel read refused for a module its memory map does not list names the role of the identifier the map is bound by (hardware, software or base), and a kernel read names its memory map rather than boot ranges.
