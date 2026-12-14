@@ -399,8 +399,8 @@ TEST(FlashSequenceTest, TheListedHardwareIsMatchedBeforeTheFirstErase)
     j.value[1] = 0x09;
     EXPECT_FALSE(listed(true, &j, 1));
     EXPECT_STREQ(why, "the bootloader answers none of the plan's hardware "
-                      "ids and the journal holds none it lists: the module "
-                      "can't be matched to the plan's boot ranges");
+                      "ids and the journal holds no hardware or base id it "
+                      "lists: the plan's boot ranges can't be matched");
     EXPECT_FALSE(listed(true, nullptr, 0));
 
     p.idents[0].role = ECUIO_DUMP_ROLE_SOFTWARE;
@@ -409,8 +409,8 @@ TEST(FlashSequenceTest, TheListedHardwareIsMatchedBeforeTheFirstErase)
     EXPECT_FALSE(listed(true, &j, 1))
         << "a journaled software id is listed, never a pin";
     EXPECT_STREQ(why, "the bootloader answers none of the plan's software "
-                      "ids and the journal holds none it lists: the module "
-                      "can't be matched to the plan's boot ranges");
+                      "ids and the journal holds no hardware or base id it "
+                      "lists: the plan's boot ranges can't be matched");
 
     ecuio_operation::ident base;
     base.did = 0xD222;
@@ -421,18 +421,19 @@ TEST(FlashSequenceTest, TheListedHardwareIsMatchedBeforeTheFirstErase)
     p.idents[0].role = ECUIO_DUMP_ROLE_HARDWARE;
     EXPECT_FALSE(listed(true, nullptr, 0));
     EXPECT_STREQ(why, "the bootloader answers none of the plan's hardware "
-                      "or base ids and the journal holds none it lists: the "
-                      "module can't be matched to the plan's boot ranges");
+                      "or base ids and the journal holds no hardware or base "
+                      "id it lists: the plan's boot ranges can't be "
+                      "matched");
     p.idents[0].boot = false;
     EXPECT_FALSE(listed(true, nullptr, 0));
     EXPECT_STREQ(why, "the bootloader answers none of the plan's base ids "
-                      "and the journal holds none it lists: the module "
-                      "can't be matched to the plan's boot ranges")
+                      "and the journal holds no hardware or base id it "
+                      "lists: the plan's boot ranges can't be matched")
         << "an id the bootloader isn't asked is never named";
     p.idents[1].boot = false;
     p.has_flash = false;
     EXPECT_FALSE(listed(true, nullptr, 0));
     EXPECT_STREQ(why, "the bootloader is asked none of the plan's ids and the "
-                      "journal holds none it lists: the module can't be "
-                      "matched to the plan's memory map");
+                      "journal holds no hardware or base id it lists: the "
+                      "plan's memory map can't be matched");
 }
