@@ -95,6 +95,13 @@ native profile callbacks as the plugin seam (deadlock and teardown risk, allow-l
 request service; pruning on timeout (ignition off would empty the rotation); interleaving turns by channel (an
 `AT SH` per switch pushed values past the 3 s dimming age).
 
+**Note (2026-12-14):** a chain of `7F xx 78` holds a request at most `ECUIO_ENGINE_PENDING_MOST_US` (five pending
+waits, 25.25 s) from its write: each 78 still waits on, but never past that bound, which then times the request
+out. A scanned DID given up this way keeps 78 as its code, is not asked again in its round's retry, and counts in
+`ecuio_channel_support_t.scan_capped` (`"capped"` on havne-cli's scan line). A conversation's talk (an operation,
+a flash) keeps its own bound. Why: a module that answered 78 every 5 s for hours held a DID scan on one DID until
+the scan's own ceiling.
+
 ## ADR-0019: Sessions say what they run on, an info struct and the activity log's "Session:" line
 
 **Status:** Accepted. Amends ADR-0011's ioctl relay, which took an output capacity in-proc only.

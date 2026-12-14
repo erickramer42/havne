@@ -40,6 +40,7 @@ inline void ecuio_engine_sent(ecuio_request_engine* e, uint32_t c, int32_t r,
         ecuio_talk_sent(ch.talk, ch.key, sent, now_us); /* never twice */
     }
     ch.outstanding = sent ? r : ECUIO_ENGINE_NONE;
+    ch.pending_capped = false;
     ch.deadline_us =
         now_us + (r == ECUIO_ENGINE_ONCE && ch.talk.out && ch.talk.wait_ms > 0
                       ? int64_t{ch.talk.wait_ms} * 1000
@@ -161,7 +162,9 @@ inline bool ecuio_engine_expire(ecuio_request_engine* e, uint32_t c,
     } else if (once && ch.diagnosing) {
         ecuio_engine_diag_settle(e, c, ECUIO_DIAG_UNANSWERED, 0, nullptr, 0);
     } else if (once && ch.scanning) {
-        ecuio_engine_scan_settle(e, c, ECUIO_SCAN_UNANSWERED, 0);
+        ecuio_engine_scan_settle(e, c, ECUIO_SCAN_UNANSWERED,
+                                 ch.pending_capped ? ECUIO_NRC_RESPONSE_PENDING
+                                                   : uint8_t{0});
     } else if (once && ch.talk.out) {
         ecuio_talk_settle(ch.talk, ch.key, ecuio_talk_end::unanswered, 0,
                           now_us);
@@ -460,7 +463,10 @@ inline ecuio_reply ecuio_engine_take_reply(ecuio_request_engine* e, uint32_t c,
         *out_nrc = code;
     }
     if (code == ECUIO_NRC_RESPONSE_PENDING) {
-        ch.deadline_us = now_us + ecuio_engine_pending_wait_us(ch, out);
+        const int64_t wait_us = ecuio_engine_pending_wait_us(ch, out);
+        ch.deadline_us = out == ECUIO_ENGINE_ONCE && ch.talk.out
+                             ? now_us + wait_us
+                             : ecuio_engine_pending_until(ch, now_us, wait_us);
         return ecuio_reply::pending;
     }
     return ecuio_engine_take_negative(e, c, out, r, code, now_us);

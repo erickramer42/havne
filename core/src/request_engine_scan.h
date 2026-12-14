@@ -161,6 +161,9 @@ inline void ecuio_engine_scan_settle(ecuio_request_engine* e, uint32_t c,
     ch.scanning = false;
     s.outcome = outcome;
     s.nrc = nrc;
+    if (outcome == ECUIO_SCAN_UNANSWERED && nrc == ECUIO_NRC_RESPONSE_PENDING) {
+        s.retried = 1;
+    }
     if (outcome == ECUIO_SCAN_FOUND) {
         ecuio_engine_scan_poll(e, c, s, reply_len);
     }

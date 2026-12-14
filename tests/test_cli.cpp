@@ -127,6 +127,14 @@ TEST(CliScanTest, AChangeIsWrittenOnceASecondAndTheEndAtOnce)
     EXPECT_TRUE(cli::scan_due(s, seen, 2500000, true)) << "the last read";
     s.scan_done = 3;
     EXPECT_TRUE(cli::scan_due(s, seen, 3500001));
+    s.scan_capped = 1;
+    EXPECT_TRUE(cli::scan_due(s, seen, 4600000)) << "a DID given up on 78s";
+    char buf[256];
+    cli::Line l(buf, sizeof buf);
+    cli::scan_line(l, s);
+    ASSERT_TRUE(l.finish());
+    EXPECT_NE(std::string(l.data(), l.size()).find("\"capped\":1"),
+              std::string::npos);
     s.scan_done = 4;
     s.flags = ECUIO_SUPPORT_SCAN_COMPLETE;
     EXPECT_TRUE(cli::scan_due(s, seen, 3500002)) << "the end, at once";

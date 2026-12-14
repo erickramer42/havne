@@ -37,6 +37,8 @@
  * bitmap request goes out after it. */
 constexpr int64_t ECUIO_ENGINE_WAIT_US = 100000;
 constexpr int64_t ECUIO_ENGINE_PENDING_WAIT_US = 5050000;
+constexpr int64_t ECUIO_ENGINE_PENDING_MOST_US =
+    5 * ECUIO_ENGINE_PENDING_WAIT_US;
 constexpr int64_t ECUIO_ENGINE_GAP_US = 20000;
 constexpr int64_t ECUIO_ENGINE_PROBE_BUDGET_US = 1000000;
 
@@ -300,6 +302,7 @@ struct ecuio_engine_channel {
     uint32_t quiet_item = 0; /* with no rows, where its next item ask starts */
     bool in_step = true;        /* no request has timed out since the last
                                  * positive reply: see ecuio_engine_on_frame */
+    bool pending_capped = false;
     bool heard = false; /* a frame came from it since the start or a rescan */
     bool quiet = false; /* judged quiet (ecuio_engine_quiet_expired) */
     bool quiet_settled = false; /* items settled unasked while held */
@@ -448,6 +451,14 @@ struct ecuio_engine_channel {
 };
 
 /* Whether module ch asks anything new: open */
+inline int64_t ecuio_engine_pending_until(ecuio_engine_channel& ch,
+                                          int64_t now_us, int64_t wait_us)
+{
+    const int64_t most = ch.sent_us + ECUIO_ENGINE_PENDING_MOST_US;
+    ch.pending_capped = now_us + wait_us >= most;
+    return ch.pending_capped ? most : now_us + wait_us;
+}
+
 inline bool ecuio_engine_module_open(const ecuio_engine_channel& ch)
 {
     return ch.module_state == ECUIO_MODULE_STATE_OPEN;
