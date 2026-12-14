@@ -17,7 +17,7 @@ namespace fake_control {
 
 constexpr const char* kEnvName = "ECUIO_FAKE_CONTROL";
 constexpr uint32_t kMagic = 0x43464345u;
-constexpr uint32_t kLayout = 10;
+constexpr uint32_t kLayout = 11;
 constexpr uint32_t kMaxKnobs = 16;
 constexpr uint32_t kNameLen = 48;
 constexpr uint32_t kValueLen = 32;
@@ -26,6 +26,7 @@ constexpr uint32_t kMsgMax = 64;
 constexpr uint32_t kWriteDepth = 16;
 constexpr uint32_t kFilterMax = 12;
 constexpr uint32_t kReadDepth = 16;
+constexpr uint32_t kSentIds = 10;
 
 struct Knob {
     char name[kNameLen];
@@ -82,10 +83,11 @@ struct Page {
     volatile LONG filters_peak;
     volatile LONG filters_refused;
     volatile LONG filters_started;
+    volatile LONG sent[kSentIds][256];
 };
 static_assert(sizeof(Page) == 12 + kMaxKnobs * 80 + kInboxDepth * 76 + 20 +
                                   kWriteDepth * 84 + 12 + 48 + 4 + 4 +
-                                  kReadDepth * 4 + 4 + 4 + 16,
+                                  kReadDepth * 4 + 4 + 4 + 16 + kSentIds * 1024,
               "the page's layout must match in x86 and x64 builds");
 
 class Guard {
@@ -301,6 +303,7 @@ inline void reset(Page* p)
     InterlockedExchange(&p->filters_peak, 0);
     InterlockedExchange(&p->filters_refused, 0);
     InterlockedExchange(&p->filters_started, 0);
+    memset(const_cast<LONG*>(&p->sent[0][0]), 0, sizeof(p->sent));
 }
 
 inline bool post(Page* p, const uint8_t* data, uint32_t size,
@@ -344,9 +347,23 @@ inline uint32_t write_sum(const uint8_t* data, uint32_t size)
     return h;
 }
 
+inline uint32_t sent_slot(uint32_t id)
+{
+    return id >= 0x7E0 && id <= 0x7E7 ? id - 0x7E0 : id == 0x7DF ? 8 : 9;
+}
+
+inline uint32_t id_of(const uint8_t* data)
+{
+    return (uint32_t(data[0]) << 24) | (uint32_t(data[1]) << 16) |
+           (uint32_t(data[2]) << 8) | data[3];
+}
+
 inline void record_write(Page* p, const uint8_t* data, uint32_t size,
                          uint32_t tx_flags, uint32_t us)
 {
+    if (size >= 5) {
+        InterlockedIncrement(&p->sent[sent_slot(id_of(data))][data[4]]);
+    }
     Guard g(p);
     const LONG i = InterlockedCompareExchange(&p->writes, 0, 0);
     if (i >= 0 && static_cast<uint32_t>(i) < kWriteDepth) {
@@ -447,6 +464,12 @@ inline void clear_filters_peak(Page* p)
 inline uint32_t writes(Page* p)
 {
     return static_cast<uint32_t>(InterlockedCompareExchange(&p->writes, 0, 0));
+}
+
+inline uint32_t sent(Page* p, uint32_t id, uint8_t service)
+{
+    return static_cast<uint32_t>(
+        InterlockedCompareExchange(&p->sent[sent_slot(id)][service], 0, 0));
 }
 
 inline uint32_t reads(Page* p)
