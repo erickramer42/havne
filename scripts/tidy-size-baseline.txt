@@ -77,7 +77,6 @@ core/src/obdb_importer.h	command	162	53
 core/src/obdb_importer.h	enum_values	83	-
 core/src/obdb_importer.h	number_fields	83	-
 core/src/obdb_importer.h	signal	157	45
-core/src/obdb_importer.h	synthetic	88	-
 core/src/plugin.cpp	read_values	89	-
 core/src/plugin_wrap.cpp	wrapped	93	-
 core/src/recorder.cpp	ecuio_recorder_put_frame	105	-
