@@ -83,6 +83,10 @@ bool plan_from(reader& in, setup& u)
     p.writes.erase = kErase;
     p.writes.check = kCheck;
     p.writes.boot.push_back({kBase - kBootBytes, kBootBytes});
+    p.has_map = true;
+    p.memory.erases.push_back(kErase);
+    p.memory.ranges.push_back(
+        {ECUIO_MEMORY_BOOT, kBase - kBootBytes, kBootBytes, 0});
     ecuio_operation::ident hardware;
     hardware.did = 0xD220;
     hardware.values.push_back({0xA5});
@@ -109,6 +113,8 @@ bool plan_from(reader& in, setup& u)
             p.writes.sectors.push_back(
                 {s.address + k * sector_bytes, sector_bytes});
         }
+        p.memory.ranges.push_back(
+            {ECUIO_MEMORY_FLASH, s.address, s.bytes, sector_bytes});
         flat += s.bytes;
         p.steps.push_back(std::move(s));
     }

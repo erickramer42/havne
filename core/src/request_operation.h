@@ -264,6 +264,11 @@ inline void on_frame(ecuio_session_t* s, const ecuio_request_engine* e,
 inline void refuse_unsent(ecuio_session_t* s, session_run& o, int64_t now_us)
 {
     stop(o.r, run_end::complete);
+    if (flash_journal_goes_back(o)) {
+        o.journal.post_before();
+    }
+    o.journal.close(!o.recover);
+    o.journal_closed = true;
     if (ecuio_bound_channel* b = ecuio_bound_channel_of(s, o.channel)) {
         drop_word(*b, o);
     }
@@ -301,6 +306,8 @@ inline void take_armed(ecuio_session_t* s, ecuio_request_engine* e,
     o->pause_until_us = 0;
     o->hg = helper_gate{};
     o->journal_closed = false;
+    o->identity_judged = false;
+    o->unlisted = false;
     check_begin(o->k, check_engine_of(e, o->channel), o->channel, false);
     o->k.stops_moving = o->write;
     o->checking = true;

@@ -147,7 +147,7 @@ void bind_map(const Value& op, const std::vector<memory_map>& maps,
         refuse(*named, what + " is a dump, which writes nothing and names "
                               "no memory map");
     }
-    const std::string& id = id_of(*named, what + "'s memory");
+    const std::string id = id_of(*named, what + "'s memory");
     const auto at =
         std::find_if(maps.begin(), maps.end(),
                      [&](const memory_map& m) { return m.id == id; });

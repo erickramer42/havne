@@ -917,6 +917,9 @@ FLASHES = [
     ("an identifier with values", PACKED6, FL + ["ident", 0, "values"], ["A5"], False),
     ("a map with no boot range", PACKED6, MM + ["ranges"], [MAP["ranges"][1]], False),
     ("a map of no ranges", PACKED6, MM + ["ranges"], [], False),
+    ("a map of five boot ranges", PACKED6, MM + ["ranges"],
+     MAP["ranges"] + [{"kind": "boot", "address": "%08X" % (0x70000 + 16 * i), "bytes": 16}
+                      for i in range(4)], False),
     ("a map's value in lower case", PACKED6, MM + ["values"], ["a5"], False),
     ("a map of no values", PACKED6, MM + ["values"], [], False),
     ("a map with no did", PACKED6, MM + ["did"], DELETE, False),

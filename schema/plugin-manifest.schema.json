@@ -604,11 +604,12 @@
         },
         "ranges": {
           "title": "Ranges",
-          "description": "1 to 16 ranges, at least one boot.",
+          "description": "1 to 16 ranges, 1 to 4 of them boot.",
           "type": "array",
           "minItems": 1,
           "maxItems": 16,
           "contains": { "properties": { "kind": { "const": "boot" } } },
+          "maxContains": 4,
           "items": { "$ref": "#/$defs/memoryRange" }
         },
         "notes": { "$ref": "signal-file.schema.json#/$defs/notes" }

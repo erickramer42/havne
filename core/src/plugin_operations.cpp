@@ -816,6 +816,9 @@ void loader::read_blobs(const Value& root, ecuio_plugin& p)
                             : op.has_flash ? ecuio_operation::flash_fault(op)
                                            : nullptr;
         fault = fault != nullptr ? fault : ecuio_operation::plan_map_fault(op);
+        fault = fault != nullptr
+                    ? fault
+                    : ecuio_operation::closing_map_fault(op, p.maps);
         if (fault != nullptr) {
             refuse(at, "operation " + q(op.id) + ": " + fault);
         }

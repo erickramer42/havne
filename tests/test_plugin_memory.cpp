@@ -132,6 +132,12 @@ TEST(PluginMemoryTest, AMapThatCantHoldAWriteIsRefused)
          "a flash range's bounds are whole erase units"},
         {"flash size", boot, range("flash", "00080000", "300", "256"), ram,
          "a flash range's bounds are whole erase units"},
+        {"five boot ranges",
+         boot + ", " + range("boot", "00070000", "16") + ", " +
+             range("boot", "00070010", "16") + ", " +
+             range("boot", "00070020", "16") + ", " +
+             range("boot", "00070030", "16"),
+         flash, ram, "it declares more than 4 boot ranges"},
     };
     for (const Case& c : cases) {
         Flash f;
@@ -203,8 +209,8 @@ TEST(PluginMemoryTest, APlanItsMapDoesntHoldIsRefused)
     f.map.erase = R"(["FF00", "0202"])";
     f.op_extra =
         R"(, "leave": "reset", "closing": [{"request": "31 01 02 02"}])";
-    EXPECT_EQ(flash_why(f), prefix + "its closing routine is one of its map's "
-                                     "erase routines");
+    EXPECT_EQ(flash_why(f), prefix + "its closing routine is one of the "
+                                     "manifest's erase routines");
 }
 
 TEST(PluginMemoryTest, AKernelReadIsHeldToItsMapsRam)
@@ -237,7 +243,9 @@ TEST(PluginMemoryTest, AKernelReadIsHeldToItsMapsRam)
 
 TEST(PluginMemoryTest, OnlyAWritingPlanNamesAMap)
 {
-    conversation_test::Made m = kernel_test::made(Kernel());
+    Kernel k;
+    k.map.erase = R"(["FF00", "0202"])";
+    conversation_test::Made m = kernel_test::made(k);
     m.operations =
         R"([{"id": "dump", "kind": "dump", "title": "T", "ecu": "pcm", )"
         R"("level": "01", "memory": "pcm-map", "steps": [{"step": )"
@@ -248,6 +256,13 @@ TEST(PluginMemoryTest, OnlyAWritingPlanNamesAMap)
     EXPECT_NE(packed_refusal(m).find("is a dump, which writes nothing"),
               std::string::npos)
         << packed_refusal(m);
+    const size_t named = m.operations.find(R"("memory": "pcm-map", )");
+    m.operations.erase(named, std::string(R"("memory": "pcm-map", )").size());
+    m.operations.insert(m.operations.size() - 2,
+                        R"(, "closing": [{"request": "31 01 02 02"}])");
+    EXPECT_EQ(why(m), "operation 'dump': its closing routine is one of the "
+                      "manifest's erase routines")
+        << "a dump's closing is held to every map's erase ids";
     m.tiers = R"(["data", "conversation"])";
     m.operations.clear();
     EXPECT_NE(packed_refusal(m).find("\"memory\" is the operation tier's"),

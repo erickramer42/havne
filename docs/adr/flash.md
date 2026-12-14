@@ -147,16 +147,18 @@ module's: two plans for one module may say two things.
   module may answer no hardware number), its erase routine ids, how an erase names its sector
   (`"erase_record"`: `"alfid"`, or `"address_size"` with no ALFID at the plan's widths), and its ranges, each
   `boot`, `flash` (with its `erase_unit`) or `ram`. Every byte no range names is protected, as `boot` is. Boot is
-  still declared, at least one range, as a second statement: the loader refuses a map whose `boot` meets a `flash`
-  or `ram` range, a range that is empty, wraps or meets another, a `flash` range whose bounds aren't whole erase
-  units, and a map with no `boot`. Core has no default map.
+  still declared, as a second statement: the loader refuses a map whose `boot` meets a `flash` or `ram` range, a
+  range that is empty, wraps or meets another, a `flash` range whose bounds aren't whole erase units, and a map
+  with no `boot` or more than `ECUIO_PLUGIN_MAX_BOOT` (a flash's `boot_count` keeps that bound). Core has no
+  default map.
 - **Where it comes from.** The plugin manifest only, under its fingerprint and consent, bound to the module by the
   map's identifier, read in the extended session before the plan's own (a kernel read too) and before the first
   floor-moving request (no listed value, IDENTITY_UNMATCHED, nothing sent). Every
   write-class plan and every kernel read names its map (`"memory"`); the loader refuses one that names none. A
   plan's `"boot"` stays readable (`ecuio_plugin_operation_boot` returns the map's boot ranges).
 - **The refusal points.** At load: a plan's sector not wholly inside one `flash` range, or not whole erase units of
-  it; a helper's `ram` not wholly inside one `ram` range; a kernel start routine that is one of the map's erase ids.
+  it; a helper's `ram` not wholly inside one `ram` range; a kernel start routine that is one of the map's erase
+  ids; any plan's closing routine (a dump's too, which names no map) that is one of any map's erase ids.
   At a run's start (first run, resume and recovery alike): each sector the run (or its journal) names must be the
   current plan's and pass the load checks again, else OUTSIDE_PLAN before any request. On the wire, before the frame
   goes out: an erase is a `31 01` with one of the map's erase ids whose option record is exactly the map's record

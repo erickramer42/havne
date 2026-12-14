@@ -172,3 +172,27 @@ CASE_ROW(kernel_read, a_module_its_map_doesnt_list_gets_no_helper, b)
               1)
         << "its identifier read before the burst";
 }
+
+CASE_ROW(kernel_read, a_second_kernel_read_judges_its_module_again, b)
+{
+    b.node.s.kernel.on = true;
+    ASSERT_NO_FATAL_FAILURE(b.start(kernel_made(sim_kernel())));
+    ASSERT_EQ(start_kernel(b), ECUIO_OK) << ecuio_last_error_detail();
+    ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_SAVED);
+    const size_t before = b.sent.size();
+    b.script = [&](const Bytes& q, size_t, Answer* a) {
+        if (q != Bytes{0x22, 0xD2, 0x21}) {
+            return false;
+        }
+        Bytes other = {0x62, 0xD2, 0x21};
+        for (const char c : std::string("HAVNESIM-SW-0002")) {
+            other.push_back(static_cast<uint8_t>(c));
+        }
+        a->frames = {other};
+        return true;
+    };
+    ASSERT_EQ(start_kernel(b), ECUIO_OK) << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = b.until_ended();
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_IDENTITY_UNMATCHED) << v.words;
+    EXPECT_EQ(b.count(0x34, before), 0u) << "no second download";
+}

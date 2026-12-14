@@ -73,15 +73,17 @@ inline const char* range_fault(const memory_range& r)
     return nullptr;
 }
 
+static_assert(ECUIO_PLUGIN_MAX_BOOT == 4, "map_fault's words name the bound");
+
 inline const char* map_fault(const memory_map& m)
 {
-    bool boot = false;
+    uint32_t boot = 0;
     for (size_t i = 0; i < m.ranges.size(); ++i) {
         const memory_range& r = m.ranges[i];
         if (const char* f = range_fault(r)) {
             return f;
         }
-        boot = boot || r.kind == ECUIO_MEMORY_BOOT;
+        boot += r.kind == ECUIO_MEMORY_BOOT ? 1u : 0u;
         for (size_t j = 0; j < i; ++j) {
             const memory_range& o = m.ranges[j];
             if (!meets(o, r.address, r.bytes)) {
@@ -93,15 +95,22 @@ inline const char* map_fault(const memory_map& m)
                        : "two ranges share an address";
         }
     }
-    return boot ? nullptr : "it declares no boot range";
+    if (boot > ECUIO_PLUGIN_MAX_BOOT) {
+        return "it declares more than 4 boot ranges";
+    }
+    return boot != 0 ? nullptr : "it declares no boot range";
 }
 
-inline const char* closing_map_fault(const plan& p, const memory_map& m)
+inline const char* closing_map_fault(const plan& p,
+                                     const std::vector<memory_map>& maps)
 {
     for (const closing_step& c : p.closing) {
         const uint16_t id = static_cast<uint16_t>(c.bytes[2] << 8 | c.bytes[3]);
-        if (c.bytes[0] == 0x31 && erase_id(m, id)) {
-            return "its closing routine is one of its map's erase routines";
+        for (const memory_map& m : maps) {
+            if (c.len >= 4 && c.bytes[0] == 0x31 && erase_id(m, id)) {
+                return "its closing routine is one of the manifest's erase "
+                       "routines";
+            }
         }
     }
     return nullptr;
@@ -147,9 +156,6 @@ inline const char* plan_map_fault(const plan& p)
         return p.has_flash || p.has_kernel ? "it names no memory map" : nullptr;
     }
     const memory_map& m = p.memory;
-    if (const char* f = closing_map_fault(p, m)) {
-        return f;
-    }
     if (p.has_kernel) {
         return kernel_map_fault(p, m);
     }
