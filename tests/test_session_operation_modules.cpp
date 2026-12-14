@@ -193,6 +193,44 @@ CASE_ROW(all_modules, a_closed_module_pending_on_the_functional_clear_waits, b)
     EXPECT_GE(*next, answered_at) << "asked while its 04 was pending";
 }
 
+CASE_ROW(all_modules, a_part_written_module_is_neither_swept_nor_hangs_the_end,
+         b)
+{
+    b.node.s.kernel.on = true;
+    b.beside.resize(1);
+    ASSERT_NO_FATAL_FAILURE(
+        b.start(made_of(1, false, R"([{"request": "14 FF FF FF"}])")));
+    b.s->part_written.fetch_or(1u << 1);
+    ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = b.until_ended(20000);
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
+    EXPECT_EQ(count_of(b.beside[0], kClear), 0u);
+    EXPECT_GE(std::count(b.sent.begin(), b.sent.end(), kClear), 1)
+        << "the run's own module still gets its own clear";
+}
+
+CASE_ROW(all_modules, a_clear_to_every_module_meets_a_part_written_one_at_start,
+         b)
+{
+    const char* const rows[] = {R"([{"request": "14 FF FF FF", "each": true}])",
+                                R"([{"request": "14 FF FF FF", "to": "m0"}])"};
+    for (const char* closing : rows) {
+        SCOPED_TRACE(closing);
+        Bench x;
+        x.node.s.kernel.on = true;
+        x.beside.resize(1);
+        ASSERT_NO_FATAL_FAILURE(x.start(made_of(1, false, closing, nullptr,
+                                          R"(, "leave": "routine", "close": "ignition_off")")));
+        x.s->part_written.fetch_or(1u << 1);
+        EXPECT_EQ(x.begin(kMayClear), ECUIO_ERR_IN_USE);
+        EXPECT_STREQ(ecuio_last_error_detail(),
+                     "a module was left part-written: a clear sent to every "
+                     "module would reach it; reconnect to recover it");
+        EXPECT_EQ(count_of(x.beside[0], kClear), 0u);
+        EXPECT_EQ(std::count(x.sent.begin(), x.sent.end(), kClear), 0);
+    }
+}
+
 TEST(SessionOperationTest, TheClosingKeepsTheModulesAndTheQuietToTheirRules)
 {
     CASE_ROWS_RUN(all_modules);

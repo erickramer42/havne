@@ -196,6 +196,33 @@ TEST_F(Elm327OperationTest, APlanAskedInMoreThanAFrameIsRefusedAtTheStart)
                  "functional request this ELM327 run doesn't send");
 }
 
+TEST_F(Elm327OperationTest,
+       AFunctionalClearIsRefusedAtTheStartWhateverItsService)
+{
+    const char* const rows[] = {
+        R"("closing": [{"request": "14 FF FF FF", "functional": true}], )",
+        R"("closing": [{"request": "04", "functional": true},)"
+        R"( {"request": "14 FF FF FF", "functional": true}], )",
+        R"("closing": [{"request": "31 01 FF 02"},)"
+        R"( {"request": "14 FF FF FF", "functional": true}], )"};
+    for (const char* row : rows) {
+        SCOPED_TRACE(row);
+        conversation_session::Session s;
+        session_operation::PlanShape plan = session_operation::one_frame_plan();
+        plan.extra = row;
+        ASSERT_NO_FATAL_FAILURE(open(plan, &s));
+        const ecuio_operation_request_t q = session_operation::request(
+            ECUIO_OPERATION_MAY_UNLOCK | ECUIO_OPERATION_MAY_CLEAR);
+        EXPECT_EQ(
+            ecuio_session_operation_start(s.get(), &q, folder_.str().c_str()),
+            ECUIO_ERR_NOT_IMPLEMENTED);
+        EXPECT_STREQ(ecuio_last_error_detail(),
+                     "the plan ends by clearing every module's codes, a "
+                     "functional request this ELM327 run doesn't send");
+        EXPECT_EQ(files(), std::vector<std::string>{});
+    }
+}
+
 TEST_F(Elm327OperationTest, TheBatteryIsReadThroughTheRun)
 {
     {
