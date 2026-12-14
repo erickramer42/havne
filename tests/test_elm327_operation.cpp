@@ -223,6 +223,33 @@ TEST_F(Elm327OperationTest,
     }
 }
 
+TEST_F(Elm327OperationTest, ARunsOwnClearAndTheClosingsSweepSendOneClear)
+{
+    const EnvSet frame_logging("ECUIO_SUR_LOG_FRAMES", "1");
+    const LogDir logs("elm327-operation");
+    {
+        conversation_session::Session s;
+        session_operation::PlanShape plan = session_operation::one_frame_plan();
+        plan.extra = R"("closing": [{"request": "14 FF FF FF"}], )";
+        ASSERT_NO_FATAL_FAILURE(open(plan, &s));
+        const ecuio_operation_request_t q = session_operation::request(
+            ECUIO_OPERATION_MAY_UNLOCK | ECUIO_OPERATION_MAY_CLEAR);
+        ASSERT_EQ(
+            ecuio_session_operation_start(s.get(), &q, folder_.str().c_str()),
+            ECUIO_OK)
+            << ecuio_last_error_detail();
+        const ecuio_operation_state_t v = session_operation::ended(s.get());
+        ASSERT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
+    }
+    const std::string log = logs.only_log();
+    size_t clears = 0;
+    for (size_t at = log.find("> 14FFFFFF"); at != std::string::npos;
+         at = log.find("> 14FFFFFF", at + 1)) {
+        ++clears;
+    }
+    EXPECT_EQ(clears, 1u) << log;
+}
+
 TEST_F(Elm327OperationTest, TheBatteryIsReadThroughTheRun)
 {
     {
