@@ -110,7 +110,9 @@ Checks ==
     /\ run.ph = "checks"
     /\ ~run.canceled
     /\ IF HardwareMatched
-       THEN \/ run' = [run EXCEPT !.ph = "helper", !.chk = TRUE]
+       THEN \/ run' = [run EXCEPT !.ph = "journal", !.chk = TRUE]
+               /\ faults' = faults
+            \/ run' = [run EXCEPT !.ph = "helper", !.chk = TRUE]
                /\ faults' = faults
             \/ faults < MaxFaults /\ run' = End("fail")
                /\ faults' = faults + 1
