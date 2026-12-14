@@ -142,10 +142,8 @@ treating ID 0 as "none": J2534 doesn't reserve 0. A vendor call that never
 returns leaves the child hung; the client's transaction times out and the
 kill-on-close job reaps it. `ecuio_j2534_sur_close` returns `ECUIO_OK` only when
 the child was still running, answered `OP_SHUTDOWN` and exited 0 (on Linux the
-child writes its code to descriptor 4 before returning, bad arguments included,
-so a host that reaps it still shows it; a child that ends without that byte, as
-when a vendor library calls `exit`, is a failure: a load failure while
-`OP_OPEN` is unanswered, else a surrogate failure), else
+child writes its code, bad arguments' too, to descriptor 4 before returning; no
+byte (a library's `exit`) fails the open as a load failure, else the close), else
 `ECUIO_ERR_SURROGATE_FAILED` with a session-log line; the transport ignores it
 at teardown and the tests' closes assert it.
 
@@ -203,9 +201,6 @@ x86 child's fake).
   deadlines).
 - `ECUIO_FAKE_EXIT_ON_READ=1`: the next `ReadMsgs` ends the process
   (exit 9), a vendor DLL that crashes, but only in a surrogate.
-  `ECUIO_FAKE_EXIT_ON_OPEN=1` ends it with 0 in `PassThruOpen`, and
-  `ECUIO_FAKE_EXIT_ON_CLOSE=1` in `PassThruClose` with
-  `ECUIO_FAKE_EXIT_CODE` (default 11): a vendor that calls `exit`.
 - `ECUIO_FAKE_ZERO_IDS=1`: device and channel IDs 0, read at open.
 - `ECUIO_FAKE_READ_STATUS`: every `ReadMsgs` returns this vendor status
   with no messages (`0x09` a quiet bus, `0x07` a dead adapter);
