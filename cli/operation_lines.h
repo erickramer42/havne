@@ -64,7 +64,9 @@ inline const char* operation_leave_word(uint32_t leave)
     return leave == ECUIO_OPERATION_LEAVE_DEFAULT   ? "default"
            : leave == ECUIO_OPERATION_LEAVE_RESET   ? "reset"
            : leave == ECUIO_OPERATION_LEAVE_ROUTINE ? "routine"
-                                                    : "unknown";
+           : leave == ECUIO_OPERATION_LEAVE_FUNCTIONAL_RESET
+               ? "functional_reset"
+               : "unknown";
 }
 
 inline const char* ident_role_word(uint32_t role)
@@ -134,7 +136,8 @@ inline void operation_services(Line& l, const ecuio_plugin_t* p,
     if (programming) {
         service("10", "diagnostic session control");
     }
-    if (leave == ECUIO_OPERATION_LEAVE_RESET) {
+    if (leave == ECUIO_OPERATION_LEAVE_RESET ||
+        leave == ECUIO_OPERATION_LEAVE_FUNCTIONAL_RESET) {
         service("11", "ECU reset");
     }
     if (clear) {

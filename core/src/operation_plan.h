@@ -327,7 +327,8 @@ inline const char* kernel_fault(const plan& p)
     for (const step& s : p.steps) {
         if (s.address < k.ram_address + k.ram_bytes &&
             k.ram_address < s.address + s.bytes) {
-            return "its RAM window shares an address with a range it reads";
+            return "its RAM window shares an address with a range the plan "
+                   "reads or writes";
         }
     }
     bool listed = false;
