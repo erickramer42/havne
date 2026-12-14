@@ -327,6 +327,38 @@ inline int64_t ecuio_sim_pending_wait_us(int64_t pending_us,
                : ECUIO_SIM_PENDING_US;
 }
 
+inline bool ecuio_sim_id_in(const uint32_t* ids, uint32_t count, uint32_t id)
+{
+    for (uint32_t k = 0; k < count; ++k) {
+        if (ids[k] == id) {
+            return true;
+        }
+    }
+    return false;
+}
+
+inline void ecuio_sim_why_ids(char* why, size_t why_cap, int wrote,
+                              const uint32_t* ids, uint32_t count)
+{
+    size_t n = 0;
+    const auto add = [&](int w) {
+        if (w > 0) {
+            n += static_cast<size_t>(w);
+        }
+        if (n >= why_cap) {
+            n = why_cap - 1;
+        }
+    };
+    add(wrote);
+    for (uint32_t k = 0; k < count && k < 8; ++k) {
+        add(std::snprintf(why + n, why_cap - n, "%s %X", k == 0 ? "" : ",",
+                          ids[k]));
+    }
+    if (count > 8) {
+        add(std::snprintf(why + n, why_cap - n, " and %u more", count - 8));
+    }
+}
+
 /* Whether every aim names a reply ID one of a sim's ECUs answers on
  * (ids, count of them); false with why naming the first that doesn't
  * and the first 8 of ids */
@@ -335,33 +367,16 @@ inline bool ecuio_sim_aims_land(const ecuio_sim_aims& aims, const uint32_t* ids,
 {
     for (uint32_t i = 0; i < aims.count; ++i) {
         const ecuio_sim_aim& a = aims.items[i];
-        bool lands = false;
-        for (uint32_t k = 0; k < count && !lands; ++k) {
-            lands = ids[k] == a.reply_id;
-        }
-        if (lands) {
+        if (ecuio_sim_id_in(ids, count, a.reply_id)) {
             continue;
         }
-        size_t n = 0;
-        const auto add = [&](int wrote) {
-            if (wrote > 0) {
-                n += static_cast<size_t>(wrote);
-            }
-            if (n >= why_cap) {
-                n = why_cap - 1;
-            }
-        };
-        add(std::snprintf(why, why_cap,
+        ecuio_sim_why_ids(
+            why, why_cap,
+            std::snprintf(why, why_cap,
                           "faults: %s:%u@%X aims at a module the simulated "
                           "car hasn't; it answers on",
-                          ecuio_sim_fault_name(a.kind), a.every, a.reply_id));
-        for (uint32_t k = 0; k < count && k < 8; ++k) {
-            add(std::snprintf(why + n, why_cap - n, "%s %X", k == 0 ? "" : ",",
-                              ids[k]));
-        }
-        if (count > 8) {
-            add(std::snprintf(why + n, why_cap - n, " and %u more", count - 8));
-        }
+                          ecuio_sim_fault_name(a.kind), a.every, a.reply_id),
+            ids, count);
         return false;
     }
     return true;

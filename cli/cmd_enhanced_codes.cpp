@@ -30,21 +30,6 @@ bool wait_for(clock::time_point deadline, const std::function<bool()>& done)
     return true;
 }
 
-bool parse_hex(const char* text, uint32_t max, uint32_t& out)
-{
-    if (text == nullptr || *text == '\0' || *text == '-' || *text == '+') {
-        return false;
-    }
-    char* end = nullptr;
-    errno = 0;
-    const unsigned long v = std::strtoul(text, &end, 16);
-    if (errno != 0 || *end != '\0' || v > max) {
-        return false;
-    }
-    out = static_cast<uint32_t>(v);
-    return true;
-}
-
 struct Tally {
     uint32_t read = 0;
     uint32_t silent = 0;
