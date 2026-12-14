@@ -467,6 +467,28 @@ bool read_kernel_step(const Value& v, plan& out, uint32_t at)
     return true;
 }
 
+void read_image_step(const Value& v, plan& out, uint32_t at)
+{
+    if (out.has_kernel && at < 2) {
+        if (!read_kernel_step(v, out, at)) {
+            refuse(v, "a flash with a kernel takes its helper's download and "
+                      "its routine first");
+        }
+        return;
+    }
+    step s = read_flash_step(v);
+    if (s.name == out.helper.download_name ||
+        s.name == out.helper.routine_name) {
+        refuse(v, "step " + q(s.name) + " is given twice");
+    }
+    for (const step& known : out.steps) {
+        if (known.name == s.name) {
+            refuse(v, "step " + q(s.name) + " is given twice");
+        }
+    }
+    out.steps.push_back(std::move(s));
+}
+
 void read_steps(const Value& list, plan& out)
 {
     expect(list, Type::array, "an operation's steps");
@@ -476,25 +498,8 @@ void read_steps(const Value& list, plan& out)
     }
     uint32_t at = 0;
     for (const Value& v : list.items) {
-        if (out.has_flash && out.has_kernel && at < 2) {
-            if (!read_kernel_step(v, out, at++)) {
-                refuse(v, "a flash with a kernel takes its helper's download "
-                          "and its routine first");
-            }
-            continue;
-        }
         if (out.has_flash) {
-            step s = read_flash_step(v);
-            if (s.name == out.helper.download_name ||
-                s.name == out.helper.routine_name) {
-                refuse(v, "step " + q(s.name) + " is given twice");
-            }
-            for (const step& known : out.steps) {
-                if (known.name == s.name) {
-                    refuse(v, "step " + q(s.name) + " is given twice");
-                }
-            }
-            out.steps.push_back(std::move(s));
+            read_image_step(v, out, at++);
             continue;
         }
         if (read_kernel_step(v, out, at++)) {
