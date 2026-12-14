@@ -152,9 +152,34 @@ def judge_off(lines, rx):
         after = off is not None and clear > off
         results.append(("clear", after, "clear at %.3f, %s" % (
             clear, "after the key-off at %.3f" % off if after else "before the key-off")))
+    results += clears_judged(msgs)
     restart = next((m[0] for m in msgs if m[1] == tx and m[2] == b"\x11\x01"), None)
     results.append(("no restart", restart is None,
                     "no 11 01 sent" if restart is None else "11 01 sent at %.3f" % restart))
+    return results
+
+
+def clears_judged(msgs):
+    results = []
+    sent = {}
+    for t, can_id, data in msgs:
+        if can_id != FUNCTIONAL and data[:1] == b"\x14" and 0x700 <= can_id < 0x7F0:
+            sent.setdefault(can_id, []).append(t)
+    for tx in sorted(sent):
+        times = sent[tx]
+        replies = sorted((m[0], m[2]) for m in msgs if m[1] == tx + 8 and m[0] > times[0]
+                         and (m[2][:1] == b"\x54" or m[2][:2] == b"\x7f\x14"))
+        pending = [r for r in replies if r[1] == b"\x7f\x14\x78"]
+        final = [r for r in replies if r[1] != b"\x7f\x14\x78"]
+        if len(times) > 1:
+            ok, why = False, "%d 14 sent, one is the rule (a refusal is final)" % len(times)
+        elif pending and not final:
+            ok, why = False, "78 at %.3f never followed to a final answer" % pending[-1][0]
+        elif final:
+            ok, why = True, "answered %s at %.3f" % (final[0][1].hex().upper(), final[0][0])
+        else:
+            ok, why = True, "14 unanswered (module off)"
+        results.append(("14 %X" % tx, ok, why))
     return results
 
 
@@ -234,8 +259,17 @@ def off_selftest():
     negative_answer = off_capture(answered=1, silent=2) + [
         sf(11.5, 0x7E0, b"\x10\x01"), sf(11.504, 0x7E8, b"\x7f\x10\x22"),
         sf(12.0, 0x7E0, b"\x14\xff\xff\xff")]
+    slow_clear = off_capture(clear_at=-1) + [
+        sf(13.7, 0x7E8, b"\x7f\x14\x78"), sf(18.7, 0x7E8, b"\x7f\x14\x78"), sf(23.7, 0x7E8, b"\x54")]
+    stuck_clear = off_capture(clear_at=-1) + [sf(13.7, 0x7E8, b"\x7f\x14\x78")]
+    refused_clear = off_capture(clear_at=-1) + [sf(13.7, 0x7E8, b"\x7f\x14\x22")]
+    retried_clear = refused_clear + [sf(14.0, 0x7E0, b"\x14\xff\xff\xff")]
     cases = [
         ("a key-off then the clear", off_capture(clear_at=-1), []),
+        ("a 14 answered 78 twice then 54", slow_clear, []),
+        ("a 14 answered 78 and never again", stuck_clear, ["14 7E0"]),
+        ("a 14 refused, once", refused_clear, []),
+        ("a refused 14 sent again", retried_clear, ["14 7E0"]),
         ("a clear's 44 inside the last poll's window", late_clear_reply, []),
         ("a 7F 10 22 answering a poll", negative_answer, ["clear", "key off"]),
         ("a key-off with no clear", off_capture(), ["clear"]),

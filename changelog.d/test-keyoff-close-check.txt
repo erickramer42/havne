@@ -1,0 +1,2 @@
+### Changed
+- `scripts/closing_capture.py check --close ignition_off` also judges the clear: one `14` per module, a `78` followed to its final answer, a refusal final (no second `14`). The fake J2534 DLL's key-off case feeds its wire log through this check.
