@@ -15,7 +15,9 @@ CONSTANTS Rogue, MaxRuns, MaxFaults, MaxPending
 \* Timeout: flash_silence. Read: the read-back after a passed check
 \* (operation_flash.h flash_read_back_taken, flash_verify.h), the plan
 \* declaring a read of every sector; CorruptBlock is a block the module
-\* takes wrong while its check still passes. Finish: request_flash.h flash_finish's journal
+\* takes wrong while its check still passes. A read names the sector its
+\* answer is judged against (flash_verify.h builds both), so Rogue draws no
+\* read. Finish: request_flash.h flash_finish's journal
 \* mark. Leave: flash_finish's held, then own_leave. Deliver: the module
 \* (sim_flash.h). Tests: tests/test_flash_sequence.cpp.
 
@@ -131,15 +133,16 @@ Candidates ==
             {[NoReq EXCEPT !.svc = "block", !.target = Units[run.i],
                            !.field = Units[run.i], !.ctr = c] : c \in Counters}
       [] run.ph = "exit" -> {Request("exit")}
-      [] run.ph = "verify" -> Spans("read")
+      [] run.ph = "verify" ->
+            {[NoReq EXCEPT !.svc = "read", !.target = Units[run.i],
+                           !.field = Units[run.i]]}
       [] OTHER -> {Request("check")}
 
 GatePass(q) ==
     CASE q.svc = "erase" ->
             /\ q.w = Width /\ q.field \in run.claim /\ q.field \notin Boot
-            /\ ~gate.open /\ ~gate.checked
-      [] q.svc = "open" ->
-            q.w = Width /\ q.field = gate.erased /\ ~gate.open /\ ~gate.checked
+            /\ ~gate.open
+      [] q.svc = "open" -> q.w = Width /\ q.field = gate.erased /\ ~gate.open
       [] q.svc = "block" ->
             gate.open /\ q.ctr = gate.acked + 1 /\ q.ctr <= Blocks
       [] q.svc = "exit" -> gate.open /\ gate.acked = Blocks
