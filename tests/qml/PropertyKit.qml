@@ -25,6 +25,7 @@ TestCase {
         Bridge.disconnectSession()
         tryVerify(() => !Bridge.disconnecting, 5000, "disconnect ends")
         Harness.clearFakeKnobs()
+        extraInvariants = []
         main = null
     }
 
@@ -234,7 +235,10 @@ TestCase {
         return { broke: out, ran: ran }
     }
     function invariantOf(lines) {
-        return lines.length > 0 ? lines[0].split(": ")[1] : ""
+        if (lines.length === 0)
+            return ""
+        const hit = invariants.concat(extraInvariants).find(i => lines[0].includes(": " + i.name + ": "))
+        return hit ? hit.name : lines[0]
     }
     function shrink(steps, name, limitMs) {
         const begun = Date.now()

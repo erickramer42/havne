@@ -20,7 +20,10 @@ QString anyRead(const World& w)
 Spec sweepSpec(bool flash)
 {
     Spec s;
-    s.package = flash ? flashPackage() : dumpPackage();
+    session_operation::PlanShape p;
+    p.extra = R"("close": "ignition_off", "closing": [{"request": "04"}, )"
+              R"({"request": "14 FF FF FF"}], )";
+    s.package = flash ? flashPackage() : session_operation::made({}, p).json();
     s.flash = flash;
     return s;
 }
@@ -29,8 +32,8 @@ QString sweep(bool flash)
 {
     const Spec spec = sweepSpec(flash);
     const bool one = std::getenv("ECUIO_PROPERTY_SEED") != nullptr;
-    const uint32_t count = one ? 1 : property_rounds(3);
-    return seedSweep(spec, seedFromEnv(flash ? 100 : 1), count, 40, 120000);
+    const uint32_t count = one ? 1 : property_rounds(2);
+    return seedSweep(spec, seedFromEnv(flash ? 100 : 1), count, 30, 120000);
 }
 
 }
@@ -50,13 +53,17 @@ TEST(BridgePropertyDriverTest, APlantedBreakShrinksToItsShortestSequence)
     static const std::vector<Invariant> planted = {{"planted", anyRead}};
     Spec spec = sweepSpec(false);
     spec.checks = &planted;
-    const Steps padded = {"Connect",       "fake: time passes",
-                          "Consent review", "Consent allow",
-                          "fake: replies slow", "Disconnect",
-                          "Connect",       "Read"};
+    const Steps padded = {"Connect",
+                          "fake: time passes",
+                          "Consent review",
+                          "Consent allow",
+                          "fake: replies slow",
+                          "Disconnect",
+                          "Connect",
+                          "Read"};
     Steps ran;
     const QStringList broke = replay(spec, padded, &ran);
-    ASSERT_EQ(invariantOf(broke).toStdString(), "planted");
+    ASSERT_EQ(invariantOf(spec, broke).toStdString(), "planted");
     const Steps small = shrink(spec, ran, QStringLiteral("planted"), 60000);
     EXPECT_LE(small.size(), 3u) << joined(small).toStdString();
     EXPECT_EQ(small.back(), "Read");

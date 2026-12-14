@@ -30,13 +30,31 @@ inline uint64_t draw(uint64_t& state)
     return z ^ (z >> 31);
 }
 
-inline int weightOf(const char* feature)
+inline int weightOf(const char* feature, const World& w)
 {
-    static const std::map<std::string, int> low = {
-        {"Disconnect", 1},        {"Consent decline", 1}, {"Close", 1},
-        {"Consent review", 1},    {"Write leave", 1},     {"Cancel", 1},
-        {"fake: time passes", 1}, {"Read", 2}};
-    const auto it = low.find(feature);
+    static const std::map<std::string, int> low = {{"Disconnect", 1},
+                                                   {"Consent decline", 1},
+                                                   {"Close", 1},
+                                                   {"Consent review", 1},
+                                                   {"Write leave", 1},
+                                                   {"Cancel", 1},
+                                                   {"fake: time passes", 1},
+                                                   {"Read", 2}};
+    const std::string f = feature;
+    if (questionOpen(w) && f.rfind("Operation", 0) == 0) {
+        return 10;
+    }
+    if (f == "fake: the run ends" && running(w)) {
+        return 10;
+    }
+    if (f == "Read" && !w.op()->held().isEmpty()) {
+        return 10;
+    }
+    if (f == "fake: the module goes silent mid-write" ||
+        f == "Flash\xE2\x80\xA6") {
+        return 6;
+    }
+    const auto it = low.find(f);
     return it == low.end() ? 4 : it->second;
 }
 
@@ -47,7 +65,7 @@ inline const char* pick(const World& w, uint64_t& rng)
     for (const Action& a : alphabet()) {
         if (a.pre(w)) {
             open.push_back(&a);
-            total += weightOf(a.feature);
+            total += weightOf(a.feature, w);
         }
     }
     if (open.empty()) {
@@ -55,7 +73,7 @@ inline const char* pick(const World& w, uint64_t& rng)
     }
     int at = static_cast<int>(draw(rng) % static_cast<uint64_t>(total));
     for (const Action* a : open) {
-        at -= weightOf(a->feature);
+        at -= weightOf(a->feature, w);
         if (at < 0) {
             return a->feature;
         }
@@ -125,9 +143,20 @@ inline QStringList replay(const Spec& spec, const Steps& steps, Steps* ran)
         ran);
 }
 
-inline QString invariantOf(const QStringList& broke)
+inline QString invariantOf(const Spec& spec, const QStringList& broke)
 {
-    return broke.isEmpty() ? QString() : broke.first().section(": ", 1, 1);
+    if (broke.isEmpty()) {
+        return {};
+    }
+    const std::vector<Invariant>& checks =
+        spec.checks != nullptr ? *spec.checks : invariants();
+    for (const Invariant& i : checks) {
+        if (broke.first().contains(
+                QStringLiteral(": %1: ").arg(QString::fromLatin1(i.name)))) {
+            return QString::fromLatin1(i.name);
+        }
+    }
+    return broke.first();
 }
 
 inline Steps shrink(const Spec& spec, Steps steps, const QString& invariant,
@@ -142,7 +171,7 @@ inline Steps shrink(const Spec& spec, Steps steps, const QString& invariant,
             Steps shorter = steps;
             shorter.erase(shorter.begin() + static_cast<std::ptrdiff_t>(i));
             Steps ran;
-            if (invariantOf(replay(spec, shorter, &ran)) == invariant) {
+            if (invariantOf(spec, replay(spec, shorter, &ran)) == invariant) {
                 steps = ran;
                 again = true;
                 break;
@@ -171,11 +200,11 @@ inline QString seedSweep(const Spec& spec, uint64_t first, uint32_t count,
         if (broke.isEmpty()) {
             continue;
         }
-        const QString name = invariantOf(broke);
+        const QString name = invariantOf(spec, broke);
         Steps again;
-        const bool repeats = invariantOf(replay(spec, ran, &again)) == name;
-        const Steps small =
-            repeats ? shrink(spec, again, name, shrinkMs) : ran;
+        const bool repeats =
+            invariantOf(spec, replay(spec, ran, &again)) == name;
+        const Steps small = repeats ? shrink(spec, again, name, shrinkMs) : ran;
         return QStringLiteral("seed %1 broke %2 (%3)\nshrunk to %4 of %5 "
                               "steps%6: {%7}")
             .arg(seed)

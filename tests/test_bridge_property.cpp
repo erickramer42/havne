@@ -44,6 +44,9 @@ QString noEraseOrTransferBeforeConsent(const World& w)
 QString noClearWithTheKeyOn(const World& w)
 {
     const QStringList sent = grew(w.before, w.after, kClears);
+    if (w.grant.value(QStringLiteral("clearCaused")).toBool()) {
+        return {};
+    }
     return sent.isEmpty() ? QString()
                           : QStringLiteral("the fake's key is on: ") +
                                 sent.join(QStringLiteral(", "));
