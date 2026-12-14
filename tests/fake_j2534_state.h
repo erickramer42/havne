@@ -45,6 +45,7 @@ constexpr unsigned long kVxRefusedEcho = 0x201;
 inline unsigned long g_unacked = 0;
 inline unsigned long g_writes_since_connect = 0;
 inline long long g_keyoff_from_us = -1;
+inline long long g_reset_at_us = -1;
 
 inline char g_last_error[ECUIO_PT_TEXT_LEN] = "fake_j2534: no error";
 

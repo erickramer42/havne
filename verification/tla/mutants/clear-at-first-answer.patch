@@ -1,0 +1,13 @@
+expect: ClearAfterKeyOff FlashSequence
+
+--- a/FlashSequence.tla
++++ b/FlashSequence.tla
+@@ -476,7 +476,7 @@
+     /\ wire.st = "rep"
+     /\ wire.q.svc = "p"
+     /\ wire' = NoWire
+-    /\ run' = [run EXCEPT !.ph = "ask"]
++    /\ run' = [run EXCEPT !.ph = IF run.ph = "ask" THEN "clear" ELSE "ask"]
+     /\ IF run.ph = "ask"
+        THEN /\ cls' = [cls EXCEPT !.heard = TRUE, !.silent = 0]
+             /\ seen' = [seen EXCEPT !.heard = TRUE, !.tail = 0]

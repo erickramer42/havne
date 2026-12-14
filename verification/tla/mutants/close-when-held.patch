@@ -1,0 +1,13 @@
+expect: HeldStaysQuiet FlashSequence
+
+--- a/FlashSequence.tla
++++ b/FlashSequence.tla
+@@ -415,7 +415,7 @@
+        THEN /\ wire' = [NoWire EXCEPT !.st = "req", !.q = Request("11")]
+             /\ resetOk' = (resetOk /\ (ModuleWhole \/ ModuleUntouched))
+             /\ run' = run
+-       ELSE /\ run' = [run EXCEPT !.ph = "ended"]
++       ELSE /\ run' = [run EXCEPT !.ph = "wake"]
+             /\ UNCHANGED <<fixed, closed, jmatch, wire, resetOk>>
+     /\ UNCHANGED <<fixed, closed, jmatch, mod, gate, disk, faults, runs, eraseOk, blockOk,
+                    sent, late>>

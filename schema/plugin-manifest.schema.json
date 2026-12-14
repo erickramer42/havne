@@ -472,7 +472,7 @@
         },
         "close": {
           "title": "Close",
-          "description": "\"ignition_off\" (not a flash; its closing holds a clear): after the leave, the module's return and the restart of a closing routine sent after that return (its silence, then an answer), the person is asked to turn the ignition off and 10 01 is polled to the module, each poll after the last one's answer or its give-up; three polls in a row left unanswered, after the module answered one, are the key off, and any answer starts the count again. Then the clears go in order, each after the last one's final answer or its give-up, and no code is read after the run. A cancel at the question keeps the copy and sends no clear.",
+          "description": "\"ignition_off\" (its closing holds a clear; a flash closes so only once every sector is written and read back, and a held or unwritten flash sends nothing after its leave): after the leave, the module's return and the restart of a closing routine sent after that return (its silence, then an answer), the person is asked to turn the ignition off and 10 01 is polled to the module, each poll after the last one's answer or its give-up; three polls in a row left unanswered, after the module answered one, are the key off, and any answer starts the count again. Then the clears go in order, each after the last one's final answer or its give-up, and no code is read after the run. A cancel at the question keeps the copy and sends no clear.",
           "const": "ignition_off"
         },
         "closing_settle_ms": {

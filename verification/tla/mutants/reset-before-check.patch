@@ -2,10 +2,10 @@ expect: ResetAfterCheck FlashSequence
 
 --- a/FlashSequence.tla
 +++ b/FlashSequence.tla
-@@ -68,7 +68,8 @@
+@@ -88,7 +88,8 @@
  ModuleUntouched == \A s \in SectorUnits : mod.mem[s] = "old"
  Active == run.ph \notin {"idle", "ended"}
- Busy == run.ph \notin {"idle", "ended", "finish", "leave"}
+ Busy == run.ph \notin {"idle", "ended", "finish", "leave"} \cup CloseStages
 -Held == run.result # "written" /\ (run.sentErase \/ run.rec)
 +Held == run.result \notin {"written", "checkfail"} /\
 +        (run.sentErase \/ run.rec)

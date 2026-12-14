@@ -1,0 +1,13 @@
+expect: KeyOffByRule FlashSequence
+
+--- a/FlashSequence.tla
++++ b/FlashSequence.tla
+@@ -489,7 +489,7 @@
+     /\ wire' = NoWire
+     /\ seen' = IF run.ph = "ask" /\ seen.tail < KeyOffPolls
+                 THEN [seen EXCEPT !.tail = @ + 1] ELSE seen
+-    /\ IF run.ph = "ask" /\ cls.heard
++    /\ IF run.ph = "ask"
+        THEN LET n == cls.silent + 1 IN
+             /\ cls' = [cls EXCEPT !.silent = n, !.off = n >= KeyOffPolls]
+             /\ run' = IF n >= KeyOffPolls THEN [run EXCEPT !.ph = "clear"]
