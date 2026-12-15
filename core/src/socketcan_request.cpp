@@ -419,6 +419,9 @@ struct worker_state : ecuio_worker_turn {
     const isotp_rx* isotp() const { return &iso; }
     void follow_modules();
     void serve_run_lines();
+    void on_recovered() {}
+    void serve_battery() {}
+    bool rest() { return false; }
     void send_aside();
     ecuio_pass pass();
     void leave() { leave_sessions(t); }

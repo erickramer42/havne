@@ -31,11 +31,6 @@ struct ecuio_worker_turn {
                       bool asks, bool probes)
         : s(session), e(engine), requests(asks), probe(probes)
     {}
-
-    void on_recovered() {}
-    void serve_battery() {}
-    void send_aside() {}
-    bool rest() { return false; }
 };
 
 template <class W> void ecuio_turn_begin(W& w)

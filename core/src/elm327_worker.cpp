@@ -359,6 +359,8 @@ struct worker_state : ecuio_worker_turn {
     uint32_t rx_id(uint32_t c) const { return t->rx_ids[c]; }
     const isotp_rx* isotp() const { return &t->isotp; }
     void follow_modules();
+    void on_recovered() {}
+    void send_aside() {}
     void serve_battery();
     void serve_run_lines();
     ecuio_pass pass();
