@@ -299,6 +299,13 @@ TEST(BridgeTest, UriLabelCutsADirectLoadPathToItsFileName)
                       QString(), false),
                   QStringLiteral("Relaying elm327://bt:") + dots +
                       QStringLiteral(":44:55 to a computer"));
+        EXPECT_EQ(SessionBridge::uriLabelFor(QStringLiteral(
+                      "ELM327://ble:00:11:22:33:44:55?serial=0")),
+                  QStringLiteral("ELM327://ble:") + dots +
+                      QStringLiteral(":44:55?serial=0"));
+        EXPECT_EQ(SessionBridge::uriLabelFor(
+                      QStringLiteral("elm327://BT:00:11:22:33:44:55")),
+                  QStringLiteral("elm327://BT:00:11:22:33:44:55"));
 
         SessionBridge bridge;
         EXPECT_TRUE(bridge.uriLabel().isEmpty());

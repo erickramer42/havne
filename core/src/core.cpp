@@ -216,10 +216,11 @@ ecuio_status_t ecuio_session_create(
      * no car is on; the worker hasn't started, so no lock */
     s->conversation_consent =
         s->conversation != nullptr && ecuio_plugin_code_may_run(s.get());
-    if (s->focus_requests || ecuio_session_may_talk(s.get())) {
+    const bool requests = s->focus.requests();
+    if (requests || ecuio_session_may_talk(s.get())) {
         s->info.flags |= ECUIO_SESSION_INFO_REQUESTS;
     }
-    if (s->focus_requests && s->focus_pick_only) {
+    if (requests && s->focus.pick_only()) {
         s->info.flags |= ECUIO_SESSION_INFO_PICK_ONLY;
     }
     static_assert(ECUIO_PROFILE_NAME_MAX < ECUIO_SESSION_INFO_PROFILE_LEN,

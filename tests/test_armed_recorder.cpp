@@ -443,6 +443,20 @@ TEST(ArmedRecorderTest, TheCloseWritesTheCarriedEventsUpToAWindowsEnd)
         << "the end at the carried event's time: " << lines.back();
 }
 
+TEST(ArmedRecorderTest, AWindowTheWriterHadNotReachedCountsOnceDrained)
+{
+    Armed a(set_of(
+        rpm_above("high", 2000, R"(,"record":{"before":1,"after":0.5})")));
+    ecuio_recorder_test_hold(a.rec, 1);
+    ASSERT_NO_FATAL_FAILURE(a.settle());
+    for (uint64_t k = 0; k <= 20; ++k) {
+        a.rpm(k * 100 * kMs, k >= 15 ? 3000 : 1000);
+    }
+    EXPECT_EQ(a.state().windows, 0u);
+    ecuio_recorder_test_hold(a.rec, 0);
+    EXPECT_EQ(a.finish(21).windows, 1u);
+}
+
 TEST(ArmedRecorderTest, AnOpenWindowsCloseWritesAnOperationLineStillCarried)
 {
     Armed a(set_of(rpm_above("high", 2000,

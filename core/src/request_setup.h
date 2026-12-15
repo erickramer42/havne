@@ -494,13 +494,8 @@ ecuio_build_requests(ecuio_session_t* session, const ecuio_signal_set_t* set,
     if (made != ECUIO_OK) {
         return made;
     }
-    std::lock_guard<std::mutex> lock(session->focus_mutex);
-    session->focus_requests = requests;
-    session->focus_pick_only = pick_only;
-    session->focus_rows.swap(rows);
-    session->focus_askable.swap(askable);
-    session->focus_unasked.swap(unasked);
-    session->focus_table = e->count;
+    session->focus.set_maps(requests, pick_only, rows, askable, unasked,
+                            e->count);
     return ECUIO_OK;
 }
 
@@ -698,9 +693,6 @@ inline void ecuio_take_clear_requests(ecuio_session_t* session,
     }
 }
 
-/* What ecuio_take_focus has taken, the worker's own: the count of
- * focus_generation, and the table's stamp the askable map was worked out
- * at (ecuio_focus_table_stamp) */
 struct ecuio_focus_seen {
     uint32_t generation = 0;
     uint64_t table = 0;
@@ -720,43 +712,20 @@ inline uint64_t ecuio_focus_table_stamp(const ecuio_request_engine& e)
     return stamp;
 }
 
-/* Takes a focus (ecuio_session_set_focus, ADR-0056) the
- * worker hasn't taken, or resolves the stored picks again when a request
- * joined parked under it (focus_joined: a scanned DID found): under the
- * session's lock, each picked def's row (focus_rows, the def-to-row map)
- * is marked kept, and so is each attached condition's signal's
- * (condition_defs); then the engine parks the rest, or ends the focus on
- * a count of 0. A table that asks only its picks keeps the conditions'
- * rows with no focus too (ADR-0065). First, when the table
- * changed, the map takes the rows that joined and the askable map is
- * worked out again in place, and, while a focus is on, the unasked map
- * after it and after each focus taken. The marks are the engine's, sized
- * with its table: no allocation on the worker. */
 inline void ecuio_take_focus(ecuio_session_t* session, ecuio_request_engine* e,
                              ecuio_focus_seen& seen)
 {
-    const auto unasked = [&] {
-        ecuio_focus_unasked(
-            session->active_signal_set, *e, session->focus_rows.data(),
-            session->focus_unasked.data(), session->focus_unasked.size());
-    };
     const uint64_t table = ecuio_focus_table_stamp(*e);
     if (table != seen.table) {
         seen.table = table;
-        std::lock_guard<std::mutex> lock(session->focus_mutex);
-        ecuio_focus_resolve(
-            session->active_signal_set, *e, session->module_rx.data(),
-            session->info.module_count, session->focus_rows.data(),
-            session->focus_rows.size(), seen.rows);
+        ecuio_focus_scope scope;
+        scope.set = session->active_signal_set;
+        scope.module_rx = session->module_rx.data();
+        scope.module_count = session->info.module_count;
+        session->focus.table_moved(scope, *e, seen.rows, e->focused);
         seen.rows = e->count;
-        ecuio_focus_askable(*e, session->focus_rows.data(),
-                            session->focus_askable.data(),
-                            session->focus_askable.size());
-        if (e->focused) {
-            unasked();
-        }
     }
-    const uint32_t asked = session->focus_generation.load();
+    const uint32_t asked = session->focus.generation();
     if (asked == seen.generation && !e->focus_joined) {
         return;
     }
@@ -766,26 +735,11 @@ inline void ecuio_take_focus(ecuio_session_t* session, ecuio_request_engine* e,
     if (e->count > 0) {
         std::memset(keep, 0, e->count);
     }
-    bool focused = false;
+    bool no_rows = false;
     int64_t min_sweep_us = 0;
-    {
-        std::lock_guard<std::mutex> lock(session->focus_mutex);
-        const bool picks = !session->focus_ids.empty();
-        e->no_rows = (session->focus_flags & ECUIO_FOCUS_NO_ROWS) != 0;
-        focused = picks || e->pick_only || e->no_rows;
-        min_sweep_us = int64_t{session->focus_min_sweep_ms} * 1000;
-        const size_t defs = session->focus_defs.size();
-        const size_t watched = session->condition_defs.size();
-        const size_t rows = session->focus_rows.size();
-        for (size_t i = 0; focused && !e->no_rows && i < rows; ++i) {
-            const bool kept =
-                (picks && i < defs && session->focus_defs[i] != 0) ||
-                (i < watched && session->condition_defs[i] != 0);
-            if (kept && session->focus_rows[i] < e->count) {
-                keep[session->focus_rows[i]] = 1;
-            }
-        }
-    }
+    const bool focused =
+        session->focus.keep(keep, e->count, e->pick_only, no_rows, min_sweep_us);
+    e->no_rows = no_rows;
     const bool was_focused = e->focused;
     if (focused && asked_again) {
         ecuio_engine_focus(e, keep, min_sweep_us);
@@ -796,8 +750,7 @@ inline void ecuio_take_focus(ecuio_session_t* session, ecuio_request_engine* e,
     }
     /* With no focus the map stays zeroed: once more as a focus ends */
     if (e->focused || was_focused) {
-        std::lock_guard<std::mutex> lock(session->focus_mutex);
-        unasked();
+        session->focus.unasked(session->active_signal_set, *e);
     }
 }
 

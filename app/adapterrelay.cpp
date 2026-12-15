@@ -34,21 +34,17 @@ QString AdapterRelay::start(const QString& uri, int port)
     // is one socket
     QString rest = uri.trimmed();
     const ecuio_uri_scheme_t scheme = BridgeFormats::uriScheme(rest);
-    if (scheme.backend != ECUIO_BACKEND_ELM327) {
-        return tr("A relay takes a paired Bluetooth adapter's address, "
-                  "elm327://bt:<address>: select one in the list");
+    const QString link = BridgeFormats::streamLink(rest);
+    if (link == QLatin1String("ble")) {
+        return tr("A relay takes a classic Bluetooth adapter (bt:), not a "
+                  "BLE one");
     }
     rest = rest.mid(static_cast<qsizetype>(scheme.prefix_len));
     const qsizetype query = rest.indexOf(QLatin1Char('?'));
     if (query >= 0) {
         rest.truncate(query);
     }
-    if (rest.startsWith(QLatin1String("ble:"), Qt::CaseInsensitive)) {
-        return tr("A relay takes a classic Bluetooth adapter (bt:), not a "
-                  "BLE one");
-    }
-    if (!rest.startsWith(QLatin1String("bt:"), Qt::CaseInsensitive) ||
-        rest.size() <= 3) {
+    if (link != QLatin1String("bt") || rest.size() <= 3) {
         return tr("A relay takes a paired Bluetooth adapter's address, "
                   "elm327://bt:<address>: select one in the list");
     }

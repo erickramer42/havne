@@ -226,7 +226,7 @@ CASE_ROW(set_focus, set_focus_with_checks_its_minimum_and_the_worker_takes_it,
     ASSERT_EQ(ecuio_session_get_info(s, &info), ECUIO_OK);
     EXPECT_EQ(info.flags & ECUIO_SESSION_INFO_REQUESTS, 0u)
         << "the mock asks nothing";
-    const uint32_t generation = s->focus_generation.load();
+    const uint32_t generation = s->focus.generation();
     EXPECT_EQ(ecuio_session_set_focus_with(s, &rpm, 1, 100,
                                            ECUIO_FOCUS_DEFAULT_PICK | 0x4u),
               ECUIO_ERR_INVALID_ARGUMENT);
@@ -254,7 +254,7 @@ CASE_ROW(set_focus, set_focus_with_checks_its_minimum_and_the_worker_takes_it,
                  "a minimum time between sweeps is at most 60000 ms");
     EXPECT_EQ(ecuio_session_set_focus_with(s, nullptr, 0, 100, 0),
               ECUIO_ERR_INVALID_ARGUMENT);
-    EXPECT_EQ(s->focus_generation.load(), generation) << "nothing changed";
+    EXPECT_EQ(s->focus.generation(), generation) << "nothing changed";
 
     ASSERT_EQ(ecuio_session_set_focus_with(s, &rpm, 1,
                                            ECUIO_FOCUS_MIN_SWEEP_MAX_MS, 0),
@@ -280,14 +280,14 @@ CASE_ROW(set_focus, set_focus_with_checks_its_minimum_and_the_worker_takes_it,
     ecuio_take_focus(s, e.get(), seen);
     EXPECT_TRUE(e->focused);
     EXPECT_EQ(in_rotation(), 1u);
-    EXPECT_EQ(s->focus_flags, ECUIO_FOCUS_DEFAULT_PICK);
+    EXPECT_TRUE(s->focus.named().pick);
 
     ASSERT_EQ(ecuio_session_set_focus(s, &rpm, 1), ECUIO_OK);
     ecuio_take_focus(s, e.get(), seen);
     EXPECT_TRUE(e->focused);
     EXPECT_EQ(e->min_sweep_us, 0);
     EXPECT_EQ(in_rotation(), 1u);
-    EXPECT_EQ(s->focus_flags, 0u);
+    EXPECT_FALSE(s->focus.named().pick || s->focus.named().no_rows);
 
     ASSERT_EQ(
         ecuio_session_set_focus_with(s, nullptr, 0, 0, ECUIO_FOCUS_NO_ROWS),
@@ -364,9 +364,9 @@ TEST(CoreTest, AFocusKeepsAnAttachedConditionsSignalsAsked)
     ecuio_focus_seen seen;
     ecuio_take_focus(s, e.get(), seen);
 
-    const uint32_t before = s->focus_generation.load();
+    const uint32_t before = s->focus.generation();
     ASSERT_EQ(attach(s, on("t", "obd2.throttle", "%", "")), ECUIO_OK);
-    EXPECT_EQ(s->focus_generation.load(), before);
+    EXPECT_EQ(s->focus.generation(), before);
     ecuio_take_focus(s, e.get(), seen);
     for (uint32_t k = 0; k < e->count; ++k) {
         EXPECT_EQ(e->requests[k].parked, 0) << "row " << k;
@@ -375,14 +375,11 @@ TEST(CoreTest, AFocusKeepsAnAttachedConditionsSignalsAsked)
     ASSERT_EQ(ecuio_session_set_focus(s, &rpm, 1), ECUIO_OK);
     ecuio_take_focus(s, e.get(), seen);
     EXPECT_EQ(kept(*e), (std::vector<int>{0x0C, 0x11})) << "throttle kept";
-    {
-        std::lock_guard<std::mutex> lock(s->focus_mutex);
-        EXPECT_EQ(s->focus_ids, std::vector<uint16_t>{rpm});
-    }
+    EXPECT_EQ(s->focus.named().ids, std::vector<uint16_t>{rpm});
 
-    const uint32_t focused = s->focus_generation.load();
+    const uint32_t focused = s->focus.generation();
     ASSERT_EQ(attach(s, on("t", "obd2.throttle", "%", "")), ECUIO_OK);
-    EXPECT_EQ(s->focus_generation.load(), focused);
+    EXPECT_EQ(s->focus.generation(), focused);
 
     ASSERT_EQ(
         attach(s, on("b", "id:7011", "kPa", "") + "," +

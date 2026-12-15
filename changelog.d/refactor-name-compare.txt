@@ -1,0 +1,2 @@
+### Changed
+- The Android adapter relay reads `bt:` and `ble:` in lower case only, as a connect does: `elm327://BT:...` is refused.

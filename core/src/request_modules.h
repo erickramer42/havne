@@ -109,10 +109,6 @@ inline void ecuio_modules_add_def(ecuio_modules_read& m,
     }
 }
 
-/* The modules picked (one byte per def, 1 picked, a computed pick's
- * leaves marked) and conditions (the attached conditions' defs, or NULL)
- * read, ids the picks in the caller's order; defs bytes each. Allocates
- * nothing: the caller's thread, under focus_mutex. */
 inline ecuio_modules_read
 ecuio_modules_wanted(const ecuio_signal_set_t* set, const uint32_t* module_rx,
                      uint32_t module_count, const uint16_t* ids,
@@ -192,7 +188,7 @@ inline uint32_t ecuio_take_modules(ecuio_session_t* session,
                                    ecuio_request_engine* e,
                                    ecuio_modules_seen& seen, int64_t now_us)
 {
-    const uint32_t asked = session->focus_generation.load();
+    const uint32_t asked = session->focus.generation();
     for (uint32_t c = 0; !seen.taken && c < e->chan_count; ++c) {
         ecuio_engine_session_allow(e, c,
                                    ecuio_declared_session_allowed(session, c));
@@ -202,17 +198,8 @@ inline uint32_t ecuio_take_modules(ecuio_session_t* session,
         seen.generation = asked;
         uint8_t reasons[ECUIO_MAX_CHANNELS] = {};
         uint8_t order[ECUIO_MAX_CHANNELS] = {};
-        uint32_t read = 0;
         uint32_t count = 0;
-        {
-            std::lock_guard<std::mutex> lock(session->focus_mutex);
-            const bool whole = session->focus_ids.empty() && !e->pick_only;
-            read = whole ? UINT32_MAX : session->focus_modules;
-            count = whole ? 0u : session->focus_module_count;
-            for (uint32_t k = 0; k < count && k < ECUIO_MAX_CHANNELS; ++k) {
-                order[k] = session->focus_module_order[k];
-            }
-        }
+        const uint32_t read = session->focus.modules(e->pick_only, order, count);
         const ecuio_session_talk* talk = session->talk.get();
         for (uint32_t k = 0; talk != nullptr && k < talk->count; ++k) {
             const uint32_t c = talk->bound[k].conversation.channel;

@@ -109,7 +109,7 @@ AREA_TABLE = [
     (r"core/src/sha256\.(cpp|h)$", area(OPERATION_GROUPS, "all", True)),
     (r"core/src/obdb_import\.cpp$", area(["signals", "bridge", "cli", "abi"], "obdb", True)),
     (r"core/src/shared_core\.cpp$", area(["abi"], "none", True)),
-    (r"core/src/(core|core_\w+|host_awake\w*|host_power|replay_transport|session_listeners|uri_profile)\.cpp$", SESSION_WIDE),
+    (r"core/src/(core|core_\w+|host_awake\w*|host_power|replay_transport|session_focus|session_listeners|uri_profile)\.cpp$", SESSION_WIDE),
     (r"core/src/(elm327_|dvi_)|core/src/serial_ports\.", area(["elm", "bridge"], "elm327", True)),
     (r"core/src/j2534_|core/src/surrogate_log_names\.h|surrogate/[^/]*$",
      area(["j2534", "bridge"], "j2534", True)),

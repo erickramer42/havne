@@ -180,6 +180,21 @@ void wait_for_writer(const ecuio_recorder_t* recorder, uint64_t frames)
     }
 }
 
+// trap: an armed window can open only once the session is destroyed
+void wait_for_drain(const ecuio_recorder_t* recorder)
+{
+    const auto give_up =
+        std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    ecuio_recorder_state_t st;
+    while (recorder != nullptr &&
+           ecuio_recorder_get_state(recorder, &st) == ECUIO_OK &&
+           st.state != ECUIO_RECORDING_FAILED &&
+           (st.flags & ECUIO_RECORDER_DRAINED) == 0 &&
+           std::chrono::steady_clock::now() < give_up) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+}
+
 // What run_log's phases share: the session and its lines, the focus,
 // the recording, the loop's clock and its end
 struct LogRun {
@@ -548,7 +563,11 @@ int log_end(Output& out, const cli::LogArgs& args, LogRun& r)
     int code = kExitOk;
     wait_for_writer(recorder, frames.covered.load(std::memory_order_acquire));
     poll_recording(out, recorder, nullptr, &recording_failed);
+    const std::vector<std::string> summary =
+        summary_lines(r.set, r.ids, r.tally);
+    ecuio_session_destroy(session);
     if (args.armed) {
+        wait_for_drain(recorder);
         poll_armed(out, recorder, &armed_seen, &folder);
     }
     const cli::LogReadout last =
@@ -568,9 +587,6 @@ int log_end(Output& out, const cli::LogArgs& args, LogRun& r)
         const std::string text(noted.data(), noted.size());
         ecuio_recorder_note(recorder, text.c_str());
     }
-    const std::vector<std::string> summary =
-        summary_lines(r.set, r.ids, r.tally);
-    ecuio_session_destroy(session);
     const std::string why_closed = std::string("havne-cli: ") + reason;
     close_recording(out, &recorder, why_closed.c_str(), &recording_failed,
                     args.armed);
