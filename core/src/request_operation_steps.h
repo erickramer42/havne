@@ -537,7 +537,7 @@ inline void enter(ecuio_session_t* s, session_run& o, ecuio_request_engine* e,
     if (o.marked) {
         give_word(*b, o, now_us);
     } else if (open) {
-        entered(o.r);
+        run_entered(o);
         step_pause(o, now_us);
     } else {
         not_entered(o.r, run_end::unlock_refused);

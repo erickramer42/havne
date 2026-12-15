@@ -58,9 +58,9 @@ bool ok(helper_gate& g, const plan& p, const Bytes& q)
     return wire_ok(g, p, q.data(), static_cast<uint32_t>(q.size()));
 }
 
-void answer(helper_gate& g, const Bytes& a)
+void answer(helper_gate& g, const plan& p, const Bytes& a)
 {
-    wire_answered(g, a.data(), a.size());
+    wire_answered(g, p, a.data(), a.size());
 }
 
 Bytes block(uint8_t counter, size_t n, size_t from)
@@ -82,7 +82,7 @@ const Bytes kStart = {0x31, 0x01, 0x02, 0x01};
 void open_helper(helper_gate& g, const plan& p)
 {
     ASSERT_TRUE(ok(g, p, open_of(kRam + 0x800, kHelper)));
-    answer(g, {0x74, 0x20, 0x04, 0x02});
+    answer(g, p, {0x74, 0x20, 0x04, 0x02});
 }
 
 helper_gate loaded(const plan& p)
@@ -90,11 +90,11 @@ helper_gate loaded(const plan& p)
     helper_gate g;
     open_helper(g, p);
     EXPECT_TRUE(ok(g, p, block(1, kWindow)));
-    answer(g, {0x76, 0x01});
+    answer(g, p, {0x76, 0x01});
     EXPECT_TRUE(ok(g, p, block(2, kHelper - kWindow)));
-    answer(g, {0x76, 0x02});
+    answer(g, p, {0x76, 0x02});
     EXPECT_TRUE(ok(g, p, {0x37}));
-    answer(g, {0x77});
+    answer(g, p, {0x77});
     return g;
 }
 }
@@ -158,7 +158,7 @@ TEST(MemoryGateTest, EachBlockIsTheNextInsideTheWindowAndTheHelper)
     EXPECT_TRUE(ok(g, p, {0x36, 0x01})) << "an upload's request carries none";
     ASSERT_TRUE(ok(g, p, open_of(kRam + 0x800, kHelper)));
     EXPECT_TRUE(ok(g, p, open_of(kRam + 0x800, kHelper))) << "the same again";
-    answer(g, {0x74, 0x20, 0x04, 0x02});
+    answer(g, p, {0x74, 0x20, 0x04, 0x02});
     EXPECT_FALSE(ok(g, p, open_of(kRam + 0x800, kHelper)))
         << "one download at a time";
     EXPECT_FALSE(ok(g, p, block(2, 16))) << "not the next counter";
@@ -166,12 +166,12 @@ TEST(MemoryGateTest, EachBlockIsTheNextInsideTheWindowAndTheHelper)
     EXPECT_FALSE(ok(g, p, {0x37})) << "an exit before the last byte";
     ASSERT_TRUE(ok(g, p, block(1, 1024)));
     EXPECT_TRUE(ok(g, p, block(1, 1024))) << "the same block again";
-    answer(g, {0x76, 0x01});
+    answer(g, p, {0x76, 0x01});
     EXPECT_FALSE(ok(g, p, block(2, 257))) << "past the helper's bytes";
     ASSERT_TRUE(ok(g, p, block(2, 256)));
-    answer(g, {0x76, 0x02});
+    answer(g, p, {0x76, 0x02});
     EXPECT_TRUE(ok(g, p, {0x37}));
-    answer(g, {0x77});
+    answer(g, p, {0x77});
     EXPECT_FALSE(ok(g, p, block(3, 1))) << "closed again";
 }
 
@@ -213,18 +213,18 @@ TEST(MemoryGateTest, AStartGoesOutOnlyAfterAWholeAnsweredDownloadOfTheBlob)
          [](helper_gate& g, const plan& q) {
              open_helper(g, q);
              ASSERT_TRUE(ok(g, q, block(1, kWindow)));
-             answer(g, {0x76, 0x01});
+             answer(g, q, {0x76, 0x01});
              const uint8_t exit = 0x37;
              ASSERT_TRUE(wire_ok(g, q, &exit, 1, true));
-             answer(g, {0x77});
+             answer(g, q, {0x77});
          }},
         {"the last 37 unanswered", false,
          [](helper_gate& g, const plan& q) {
              open_helper(g, q);
              ASSERT_TRUE(ok(g, q, block(1, kWindow)));
-             answer(g, {0x76, 0x01});
+             answer(g, q, {0x76, 0x01});
              ASSERT_TRUE(ok(g, q, block(2, kHelper - kWindow)));
-             answer(g, {0x76, 0x02});
+             answer(g, q, {0x76, 0x02});
              ASSERT_TRUE(ok(g, q, {0x37}));
          }},
         {"a session entered after it", false,
@@ -260,7 +260,7 @@ TEST(MemoryGateTest, EachHelperBlockCarriesTheBlobsBytesAtItsOffset)
     EXPECT_FALSE(ok(g, p, changed)) << "one byte not the blob's";
     EXPECT_FALSE(ok(g, p, block(1, 16, 1))) << "the blob's bytes one on";
     ASSERT_TRUE(ok(g, p, block(1, kWindow)));
-    answer(g, {0x76, 0x01});
+    answer(g, p, {0x76, 0x01});
     EXPECT_FALSE(ok(g, p, block(2, 16, 0))) << "the first block's bytes again";
     EXPECT_TRUE(ok(g, p, block(2, 16)));
 }

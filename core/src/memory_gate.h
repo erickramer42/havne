@@ -16,7 +16,6 @@ struct helper_gate {
     uint8_t counter = 0;
     uint32_t asked_len = 0;
     uint64_t acked = 0;
-    uint64_t whole = 0;
     uint64_t block_most = 0;
 };
 
@@ -112,9 +111,6 @@ inline bool wire_ok(helper_gate& g, const plan& p, const uint8_t* pdu,
     if (pdu[0] == 0x10 || pdu[0] == 0x11 || pdu[0] == 0x34) {
         g.loaded = false;
     }
-    if (pdu[0] == 0x34) {
-        g.whole = p.helper.blob.size();
-    }
     const bool download =
         pdu[0] == 0x34 || (g.open && (pdu[0] == 0x36 || pdu[0] == 0x37));
     g.asked = download ? pdu[0] : uint8_t{0};
@@ -122,7 +118,8 @@ inline bool wire_ok(helper_gate& g, const plan& p, const uint8_t* pdu,
     return true;
 }
 
-inline void wire_answered(helper_gate& g, const uint8_t* d, size_t n)
+inline void wire_answered(helper_gate& g, const plan& p, const uint8_t* d,
+                          size_t n)
 {
     const uint8_t was = g.asked;
     if (was == 0 || n < 1 || d[0] != static_cast<uint8_t>(was + 0x40)) {
@@ -142,7 +139,7 @@ inline void wire_answered(helper_gate& g, const uint8_t* d, size_t n)
         g.acked += g.asked_len - 2;
         ++g.counter;
     } else if (was == 0x37) {
-        g.loaded = g.acked == g.whole;
+        g.loaded = g.acked == p.helper.blob.size();
         g.open = false;
     }
 }

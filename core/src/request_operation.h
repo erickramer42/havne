@@ -196,7 +196,7 @@ inline void on_run_frame(session_run& o, const ecuio_engine_channel& ch,
         o.fed = true;
         o.busy_since_us = 0;
         o.slowest_us = (std::max)(o.slowest_us, ch.heard_us - ch.sent_us);
-        wire_answered(o.hg, bytes, len);
+        wire_answered(o.hg, *o.p, bytes, len);
         if (k == uds_reply::left && !may_go_unread(o.r) &&
             o.r.at != run_stage::ready) {
             stop(o.r, run_end::session_lost, bytes[2]);
