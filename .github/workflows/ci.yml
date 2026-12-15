@@ -2593,7 +2593,7 @@ jobs:
   # Under 90% fails a pull request or a manual run; on main it warns.
   diff-coverage:
     needs: [scope, core-sanitizers, win-coverage]
-    if: ${{ (success() || failure()) && needs.scope.result == 'success' && (contains(fromJSON('["success","failure"]'), needs.core-sanitizers.result) || contains(fromJSON('["success","failure"]'), needs.win-coverage.result)) }}
+    if: ${{ always() && needs.scope.result == 'success' && (contains(fromJSON('["success","failure"]'), needs.core-sanitizers.result) || contains(fromJSON('["success","failure"]'), needs.win-coverage.result)) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
