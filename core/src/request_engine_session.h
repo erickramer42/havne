@@ -121,6 +121,16 @@ inline void ecuio_engine_session_returned(ecuio_request_engine* e, uint32_t c)
     ++ch.generation;
 }
 
+inline void ecuio_engine_session_keyed_off(ecuio_request_engine* e, uint32_t c)
+{
+    ecuio_engine_channel& ch = e->chans[c];
+    ch.run_left = true;
+    if (!ch.handed && ch.session_step != ECUIO_SESSION_STATE_NOT_ASKED) {
+        ecuio_engine_session_step(ch, ECUIO_SESSION_STATE_NOT_ASKED);
+        ++ch.generation;
+    }
+}
+
 /* Whether channel c has a session to enter or keep */
 inline bool ecuio_engine_session_live(const ecuio_request_engine* e,
                                       const ecuio_engine_channel& ch)

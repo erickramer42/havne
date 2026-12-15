@@ -1,0 +1,3 @@
+### Fixed
+- A plan's functional `14 FF FF FF` in the closing counts as the one clear of every module that hears its address, so the closing's codes sweep sends those modules no second `14`.
+- After an ignition-off close judged the module off, the session sends it no more session changes: no `10 03` while the session runs and no `10 01` at its close.

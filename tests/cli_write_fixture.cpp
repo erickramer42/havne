@@ -18,6 +18,17 @@ bool write_text(const std::string& path, const std::string& text)
     return static_cast<bool>(f.flush());
 }
 
+// trap: a coverage stall of about 1 s outlasts a 1000 ms seed-to-key window
+bool write_plugin(const std::string& path, std::string text)
+{
+    const std::string from = R"("key_window_ms": 1000)";
+    for (size_t at = text.find(from); at != std::string::npos;
+         at = text.find(from, at)) {
+        text.replace(at, from.size(), R"("key_window_ms": 4000)");
+    }
+    return write_text(path, text);
+}
+
 std::string copy_of(const std::string& folder, const Bytes& bytes)
 {
     ecuio_dump_file::record r = dump_file_test::record_of();
@@ -143,13 +154,13 @@ int main(int argc, char** argv)
     const Bytes raw = restored();
     const std::string copy = copy_of(argv[2], restored());
     const std::string current = copy_of(argv[2], held_now());
-    if (!write_text(argv[1], flash_plugin()) ||
-        !write_text(argv[4], plans_plugin()) ||
+    if (!write_plugin(argv[1], flash_plugin()) ||
+        !write_plugin(argv[4], plans_plugin()) ||
         !write_text(argv[3], std::string(raw.begin(), raw.end())) ||
-        (argc >= 6 && !write_text(argv[5], chain_plugin())) ||
+        (argc >= 6 && !write_plugin(argv[5], chain_plugin())) ||
         (argc >= 7 &&
-         !write_text(argv[6], session_flash::kernel_flash_made().json())) ||
-        (argc == 8 && !write_text(argv[7], kernel_close_plugin())) ||
+         !write_plugin(argv[6], session_flash::kernel_flash_made().json())) ||
+        (argc == 8 && !write_plugin(argv[7], kernel_close_plugin())) ||
         copy.empty() || current.empty()) {
         std::fprintf(stderr, "cli_write_fixture: a file didn't write\n");
         return 1;

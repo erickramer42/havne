@@ -384,8 +384,8 @@ def kernel_case(c):
 
 def keyoff_case(c):
     """A written kernel flash's ignition-off close: the question after the
-    11 81, the 14 only after three unanswered 10 01 in a row, and no poll
-    after it (the session's own end, 10 03 then 10 01, may follow)"""
+    11 81, the 14 only after three unanswered 10 01 in a row, and no
+    session change after it, the session's own end included"""
     give_consent(c.cli, c.kernel_close, c.store())
     own = ["--image", plan_images(c, c.kernel_close, "flash-code")[-1],
            "--own-restore"]
@@ -397,10 +397,10 @@ def keyoff_case(c):
     reset = first_at(sent, "07 DF 11 81")
     clear = first_at(sent, "07 E0 14 FF FF FF")
     polls = [f for f in sent[reset:clear] if f == "07 E0 10 01"]
-    after = sent[clear + 1:first_at(sent[clear:], "07 E0 10 03") + clear]
+    after = [f for f in sent[clear + 1:] if f.startswith("07 E0 10 ")]
     if (code != 0 or w.get("end") != "written" or clear == len(sent)
             or reset > clear or len(polls) < 3
-            or "07 E0 10 01" in after
+            or after
             or "ignition_off" not in [p["phase"] for p in of_type(rows, "phase")]
             or "turn the ignition off now" not in err):
         return f"key off: exit {code} {w!r} {sent[-6:]!r} {err!r}"

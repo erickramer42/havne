@@ -213,9 +213,18 @@ TEST(SessionFlashKernelTest, AWrittenFlashClosesWithTheIgnitionOffAfterItsReset)
                          kWake),
               3)
         << "polled until three in a row went unanswered";
-    EXPECT_EQ(first_of(b, kWake, cleared), b.sent.size());
     EXPECT_TRUE(has_line(
         b, "run closing  7E8  10 01  unanswered: the ignition is off"));
+    const int64_t after = b.now + 3000 * engine_talk_test::kMs;
+    for (int i = 0; i < 20000 && b.now < after; ++i) {
+        b.pass();
+    }
+    EXPECT_EQ(first_of(b, {0x10}, cleared), b.sent.size())
+        << "no session change after the key-off close";
+    ecuio_request q{};
+    EXPECT_FALSE(
+        ecuio_engine_session_leave(b.e.get(), b.s->operation->channel, &q))
+        << "no 10 01 at the session's close";
 }
 
 TEST(SessionFlashKernelTest, AFlashThatDidntWriteSendsNoIgnitionOffClose)

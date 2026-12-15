@@ -207,6 +207,25 @@ CASE_ROW(all_modules, a_plans_own_clear_and_the_sweep_send_each_module_one, b)
     EXPECT_EQ(count_of(b.beside[0], kClear), 1u) << "the module beside";
 }
 
+CASE_ROW(all_modules, a_functional_plan_clear_is_each_modules_one, b)
+{
+    b.node.s.kernel.on = true;
+    b.beside.resize(1);
+    ASSERT_NO_FATAL_FAILURE(b.start(made_of(
+        1, false, R"([{"request": "14 FF FF FF", "functional": true}])")));
+    ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = b.until_ended(20000);
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
+    size_t functional = 0;
+    for (const auto& f : b.functional) {
+        functional += f.second == kClear ? 1u : 0u;
+    }
+    EXPECT_EQ(functional, 1u);
+    EXPECT_EQ(std::count(b.sent.begin(), b.sent.end(), kClear), 0)
+        << "the run's module";
+    EXPECT_EQ(count_of(b.beside[0], kClear), 0u) << "the module beside";
+}
+
 CASE_ROW(all_modules, a_part_written_module_is_neither_swept_nor_hangs_the_end,
          b)
 {
