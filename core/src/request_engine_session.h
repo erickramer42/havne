@@ -162,7 +162,8 @@ bool ecuio_engine_session_leave(ecuio_request_engine* e, uint32_t c,
 
 int64_t ecuio_engine_leave_wait_until(const ecuio_request_engine* e,
                                       const bool* leave,
-                                      int64_t start_us);
+                                      int64_t start_us,
+                                      int64_t ceiling_us);
 
 bool ecuio_engine_pending_out(const ecuio_request_engine* e);
 

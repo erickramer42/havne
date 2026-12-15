@@ -198,8 +198,8 @@ and the simulated ECU only.
   answered `STOPPED`, each read ending 1 s after its send, the whole within 2 s (`ELM327_CLOSE_MS`). SocketCAN
   waits as J2534 does (`ecuio_engine_leave_wait_until`), answers Flow Control, writes `10 01` as a Single Frame
   and leaves its answer unread. A hard failure ends a close at once.
-  **Note (2026-12-15):** a request answered `7F xx 78` is waited for on any channel to P2* from the close's start
-  (the first 5 s), so its final answer, a multi-frame one's Flow Control included, is read before the channel
+  **Note (2026-12-15):** a request answered `7F xx 78` is waited for on any channel to its own deadline, never past the
+  close's ceiling (200 ms, J2534 and SocketCAN alike), so its final answer, a multi-frame one's Flow Control included, is read before the channel
   closes. A `dids` read waits while the rotation's own identical ask is out.
 - Allow-list: `ecuio_engine_session_request_allowed` names the only session requests sent (`10 03`, `10 01`,
   `3E 00`), built only through it; `ecuio_engine_service_allowed` is unchanged (0x10 and 0x3E never enter a
