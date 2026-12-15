@@ -209,10 +209,9 @@ void say_end(const WriteArgs& a, const ecuio_operation_state_t& s,
 {
     const char* kind = cli::write_kind_word(a.kind);
     if (cli::recovery_holds(r.state)) {
-        std::fprintf(stderr,
-                     "havne-cli: the %s ended (%s): %s. Recover the module "
-                     "before the vehicle is driven: %s\n",
-                     kind, cli::dump_end_word(s.end), r.words,
+        std::fprintf(stderr, "havne-cli: the %s ended (%s): %s: %s\n", kind,
+                     cli::dump_end_word(s.end),
+                     s.words[0] != '\0' ? s.words : r.words,
                      cli::recover_command(r).c_str());
     } else if (cli::write_ended_whole(a.kind, s.end)) {
         std::fprintf(stderr,

@@ -331,6 +331,33 @@ TEST(SessionOperationTest, AKeyOffPollThatNeverWentIsNeitherAnswerNorSilence)
     }
 }
 
+TEST(SessionOperationTest, AModulesUnaskedFloodIsNoAnswerToAKeyOffPoll)
+{
+    Bench b;
+    key_off_after(b, 300 * kMs);
+    b.node.s.boot.restart.keyoff = false;
+    int polls = 0;
+    b.script = [&b, &polls](const Bytes& q, size_t, Answer* out) {
+        if (q != kWake ||
+            b.s->operation->keyoff != ecuio_operation::keyoff_step::asking) {
+            return false;
+        }
+        out->frames = {Bytes{0x41, 0x05, 0x3E}, Bytes{0x41, 0x05, 0x3E}};
+        if (polls++ == 0) {
+            out->frames.push_back({0x50, 0x01, 0x00, 0x32, 0x01, 0xF4});
+        }
+        return true;
+    };
+    ASSERT_NO_FATAL_FAILURE(b.start(keyoff_made()));
+    ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
+    EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_SAVED);
+    EXPECT_EQ(polls, 4) << "one answered, then three flooded and unanswered";
+    EXPECT_LT(last_of(b.sent, kClearAll), b.sent.size());
+    EXPECT_TRUE(
+        has_line(closing_lines(b.s),
+                 "run closing  7E8  10 01  unanswered: the ignition is off"));
+}
+
 TEST(SessionOperationTest, AKeyOffEndsEveryModulesSessionChanges)
 {
     Bench b;

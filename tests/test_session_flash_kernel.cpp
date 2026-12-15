@@ -259,3 +259,90 @@ TEST(SessionFlashKernelTest, AFlashThatDidntWriteSendsNoIgnitionOffClose)
         }
     }
 }
+
+static void keys_off(Bench& b, bool* asked)
+{
+    ecuio_sim_restart& r = b.node.s.boot.restart;
+    r.on = true;
+    r.keyoff = true;
+    r.up_us = 300 * engine_talk_test::kMs;
+    r.down_us = 600000 * engine_talk_test::kMs;
+    b.each_pass = [asked](Bench& x) {
+        *asked =
+            *asked || x.state().phase == ECUIO_OPERATION_PHASE_IGNITION_OFF;
+    };
+}
+
+static void closed_keyed_off(const Bench& b, bool asked, size_t from)
+{
+    EXPECT_TRUE(asked) << "the person was asked to turn the ignition off";
+    const size_t cleared = first_of(b, kClearAll, from);
+    ASSERT_LT(cleared, b.sent.size());
+    EXPECT_GE(std::count(b.sent.begin() + static_cast<std::ptrdiff_t>(from),
+                         b.sent.begin() + static_cast<std::ptrdiff_t>(cleared),
+                         kWake),
+              3)
+        << "polled until three in a row went unanswered";
+    EXPECT_TRUE(has_line(
+        b, "run closing  7E8  10 01  unanswered: the ignition is off"));
+}
+
+TEST(SessionFlashKernelTest, AWholeRecoveryOrRestoreClosesAsACleanFlashDoes)
+{
+    ecuio_operation::journal_record j;
+    {
+        Bench b;
+        b.journals = true;
+        armed(b, silent());
+        b.start(closing_made());
+        ASSERT_EQ(start(b, nullptr, ECUIO_OPERATION_MAY_CLEAR), ECUIO_OK)
+            << ecuio_last_error_detail();
+        ASSERT_EQ(b.until_ended(20000).end,
+                  ECUIO_OPERATION_END_RECOVERY_NEEDED);
+        std::string why;
+        ASSERT_EQ(
+            ecuio_operation::journal_load(b.folder.str(), 0x7E8, &j, &why),
+            ecuio_operation::journal_found::unfinished)
+            << why;
+    }
+    {
+        SCOPED_TRACE("a recovery");
+        Bench b;
+        b.journals = true;
+        put_journal(b, j.head, j.mark);
+        ecuio_sim_flash_faults boot = kf();
+        boot.boot = true;
+        boot.boot_erased = 0;
+        armed(b, boot);
+        bool asked = false;
+        keys_off(b, &asked);
+        b.start(closing_made());
+        ASSERT_EQ(recover(b, nullptr, ECUIO_OPERATION_MAY_CLEAR), ECUIO_OK)
+            << ecuio_last_error_detail();
+        const ecuio_operation_state_t v = b.until_ended(20000);
+        ASSERT_EQ(v.end, ECUIO_OPERATION_END_RECOVERED) << v.words;
+        closed_keyed_off(b, asked, first_of(b, kErase));
+    }
+    SCOPED_TRACE("a restore");
+    Bench b;
+    armed(b, {});
+    bool asked = false;
+    keys_off(b, &asked);
+    Flash f = kernel_flash();
+    f.flash_extra = R"(, "restore": true)";
+    f.op_extra += R"(, "close": "ignition_off", )"
+                  R"("closing": [{"request": "14 FF FF FF"}])";
+    b.start(kernel_flash_made(f));
+    const std::string hw = ECUIO_SIM_HARDWARE_TEXT;
+    const std::string copy = copy_of(
+        b, b.region(kCode, 2 * kSector), [&hw](ecuio_dump_file::record& r) {
+            r.idents = {{0xD220, ECUIO_DUMP_ROLE_HARDWARE,
+                         Bytes(hw.begin(), hw.end())}};
+        });
+    ASSERT_EQ(restore(b, copy, nullptr, kFlags | ECUIO_OPERATION_MAY_CLEAR),
+              ECUIO_OK)
+        << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = b.until_ended(20000);
+    ASSERT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;
+    closed_keyed_off(b, asked, first_of(b, kErase));
+}

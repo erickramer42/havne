@@ -246,6 +246,10 @@ Page {
                                         : end === "recovered" ? 0 : root.recoverNoAnswers
             root.operationNote = root.endNote(end, words)
             root.operationAsksAgain()
+            if (root.operating !== null && root.operating.kind !== "recover"
+                    && root.heldOf(root.operating.plan) !== null)
+                root.operating = { plan: root.operating.plan, kind: "recover",
+                                   lines: JSON.parse(JSON.stringify(Bridge.operation.confirmFor(root.operating.plan.index, "recover"))) }
         }
     }
 

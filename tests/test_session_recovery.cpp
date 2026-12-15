@@ -69,8 +69,9 @@ CASE_ROW(close_after, an_unfinished_journal_is_a_notice_from_the_start, b)
     EXPECT_EQ(r.operation, 0u);
     EXPECT_EQ(r.sectors, 2u);
     EXPECT_EQ(r.sectors_written, 1u);
-    EXPECT_STREQ(r.words, "a flash of this module didn't finish: recover it "
-                          "before it runs");
+    EXPECT_STREQ(r.words, "a flash of this module didn't finish: keep the "
+                          "ignition on, don't disconnect the adapter or "
+                          "battery, don't start the engine: recover now");
     EXPECT_EQ(start(b), ECUIO_ERR_IN_USE)
         << "its journal is never written over";
     EXPECT_STREQ(ecuio_last_error_detail(),
@@ -462,9 +463,7 @@ CASE_ROW(recovery_writes,
     EXPECT_EQ(b.count(0x27), 1u) << "one seed asked, never again";
     EXPECT_EQ(keys_sent(b), 0u);
     EXPECT_EQ(count_routine(b, 0xFF00), 0u);
-    EXPECT_NE(std::string(v.words).find("still part-written"),
-              std::string::npos)
-        << v.words;
+    EXPECT_EQ(std::string(v.words).find(kEcuioHeldWords), 0u) << v.words;
     const ecuio_module_recovery_t r = recovery_of(b);
     EXPECT_EQ(r.state, ECUIO_RECOVERY_NEEDED);
     EXPECT_EQ(r.attempts, 1u);
@@ -501,9 +500,7 @@ CASE_ROW(recovery_writes,
     EXPECT_NE(v.end, ECUIO_OPERATION_END_RECOVERED);
     EXPECT_NE(v.end, ECUIO_OPERATION_END_RECOVERY_NEEDED) << v.words;
     EXPECT_EQ(count_routine(b, 0xFF00), 0u);
-    EXPECT_NE(std::string(v.words).find("still part-written"),
-              std::string::npos)
-        << v.words;
+    EXPECT_EQ(std::string(v.words).find(kEcuioHeldWords), 0u) << v.words;
     EXPECT_EQ(recovery_of(b).state, ECUIO_RECOVERY_NEEDED);
     EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::unfinished);
     EXPECT_EQ(start(b), ECUIO_ERR_IN_USE);

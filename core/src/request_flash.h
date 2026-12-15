@@ -75,10 +75,19 @@ inline const char* flash_cause(const flash_run& f)
     return "it was stopped";
 }
 
+inline void held_words(char* out, size_t cap, const char* why)
+{
+    const int room =
+        static_cast<int>(cap) - static_cast<int>(sizeof kEcuioHeldWords) - 3;
+    std::snprintf(out, cap, "%s (%.*s)", kEcuioHeldWords, room > 0 ? room : 0,
+                  why);
+}
+
 inline void flash_words_of(const session_run& o, uint32_t end, char* out,
                            size_t cap)
 {
     const flash_run& f = o.f;
+    char why[64];
     if (f.result == flash_end::none) {
         words_of(o, end, out, cap);
     } else if (end == ECUIO_OPERATION_END_WRITTEN && o.journal.failed()) {
@@ -95,28 +104,21 @@ inline void flash_words_of(const session_run& o, uint32_t end, char* out,
                end == ECUIO_OPERATION_END_RECOVERED) {
         std::snprintf(out, cap, "%s", "");
     } else if (end == ECUIO_OPERATION_END_CHECK_FAILED) {
-        std::snprintf(out, cap,
-                      "the module's own check of what was written "
-                      "failed: recover the module before it runs");
+        held_words(out, cap,
+                   "the module's own check of what was written failed");
     } else if (f.result == flash_end::read_back) {
-        std::snprintf(out, cap,
+        std::snprintf(why, sizeof why,
                       f.v.fault == verify_fault::differ
-                          ? "the module's memory read back differs from the "
-                            "image at %08llX: recover the module before it "
-                            "runs"
-                          : "the module's memory couldn't be read back at "
-                            "%08llX: recover the module before it runs",
+                          ? "the memory read back differs from the image at "
+                            "%08llX"
+                          : "the memory couldn't be read back at %08llX",
                       static_cast<unsigned long long>(f.v.fault_at));
+        held_words(out, cap, why);
     } else if (end == ECUIO_OPERATION_END_RECOVERY_NEEDED && f.nrc != 0) {
-        std::snprintf(out, cap,
-                      "the flash stopped after it began writing (%s, code "
-                      "%02X): recover the module before it runs",
-                      flash_cause(f), f.nrc);
+        std::snprintf(why, sizeof why, "%s, code %02X", flash_cause(f), f.nrc);
+        held_words(out, cap, why);
     } else if (end == ECUIO_OPERATION_END_RECOVERY_NEEDED) {
-        std::snprintf(out, cap,
-                      "the flash stopped after it began writing (%s): "
-                      "recover the module before it runs",
-                      flash_cause(f));
+        held_words(out, cap, flash_cause(f));
     } else if (end == ECUIO_OPERATION_END_FILE) {
         std::snprintf(out, cap, "%.138s: nothing was written",
                       o.journal.words());
@@ -146,10 +148,7 @@ inline void flash_words(const session_run& o, uint32_t end, char* out,
         std::snprintf(out, cap, "%s", words);
         return;
     }
-    std::snprintf(out, cap,
-                  "%.90s; the module is still part-written: recover it "
-                  "again before it runs",
-                  words);
+    held_words(out, cap, words);
 }
 
 inline void flash_report(ecuio_session_t* s, const session_run& o, bool written,
@@ -186,9 +185,8 @@ inline void flash_report(ecuio_session_t* s, const session_run& o, bool written,
     r.state = ECUIO_RECOVERY_NEEDED;
     r.sectors_written =
         static_cast<uint16_t>(o.journal_base + o.f.done_sectors);
-    std::snprintf(r.words, sizeof r.words, "%s",
-                  "a flash of this module didn't finish: recover it before "
-                  "it runs");
+    std::snprintf(r.words, sizeof r.words,
+                  "a flash of this module didn't finish: %s", kEcuioHeldWords);
 }
 
 /* A flash's run has no sink */

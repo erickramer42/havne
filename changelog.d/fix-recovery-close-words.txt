@@ -1,0 +1,2 @@
+### Changed
+- A flash, restore or recovery that ends with the module held now says what to do: keep the ignition on, don't disconnect the adapter or battery, don't start the engine, and recover now. Recovery is the one action offered: the app turns the open question into the recovery's and hides the module's other plans while it is held, and `havne-cli` names its `recover` command.
