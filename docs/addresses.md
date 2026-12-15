@@ -179,8 +179,8 @@ j2534://<the adapter's name>?profile=raw&poll=0x0C
 ### profile
 
 `profile=<name>` chooses how frames are read; the default is `mock` for `mock://`, `raw` for `replay://` and
-`socketcan://`, `obd2` for `elm327://` and `j2534://`. The name is 1 to 63 characters, matched exactly; an
-unknown name is refused.
+`socketcan://`, `obd2` for `elm327://`, `dvi://` and `j2534://`. The name is 1 to 63 characters, matched
+exactly; an unknown name is refused.
 
 | Profile | What it does |
 |---|---|

@@ -99,8 +99,16 @@ def judge(gaps, baseline):
     return new, stale
 
 
+def baseline_arg(argv, default):
+    if "--baseline" not in argv:
+        return None
+    rest = argv[argv.index("--baseline") + 1:]
+    return rest[0] if rest and not rest[0].startswith("--") else default
+
+
 def main(argv, baseline_path, docs_map):
     gaps = find_gaps(docs_map)
+    baseline_path = baseline_arg(argv, baseline_path) or baseline_path
     if "--write" in argv:
         with open(baseline_path, "w", encoding="utf-8", newline="\n") as handle:
             handle.write("".join(g + "\n" for g in gaps))

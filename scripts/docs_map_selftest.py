@@ -49,6 +49,9 @@ def gaps_cases(g, check):
     check("fragments", g.fragment_gaps(fragments, "dvi:// is here"), ["fragment fix-b.txt"])
     check("judge", g.judge(["a", "b"], ["b", "c"]), (["a"], ["c"]))
     check("folded", g.folded("fragment no-such-fragment.txt"), True)
+    check("baseline file", g.baseline_arg(["--baseline", "b.txt"], "d.txt"), "b.txt")
+    check("baseline default", g.baseline_arg(["--baseline", "--write"], "d.txt"), "d.txt")
+    check("no baseline", g.baseline_arg(["--write"], "d.txt"), None)
 
 
 def run(m):
