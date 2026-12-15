@@ -289,6 +289,7 @@ ecuio_status_t ecuio_recorder_close(ecuio_recorder_t* recorder,
     return r->failed() ? ECUIO_ERR_RECORDING_FAILED : ECUIO_OK;
 }
 
+#ifdef ECUIO_TEST_SEAMS
 void ecuio_recorder_test_hold(ecuio_recorder_t* recorder, int hold)
 {
     if (recorder != nullptr) {
@@ -328,5 +329,6 @@ uint64_t ecuio_recorder_test_syncs(const ecuio_recorder_t* recorder)
     return recorder != nullptr ? recorder->syncs.load(std::memory_order_relaxed)
                                : 0;
 }
+#endif
 
 } // extern "C"

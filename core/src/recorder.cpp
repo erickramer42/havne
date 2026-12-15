@@ -661,10 +661,12 @@ ecuio_status_t ecuio_recorder_take_signals(ecuio_recorder_t* recorder,
 
 extern "C" {
 
+#ifdef ECUIO_TEST_SEAMS
 void ecuio_recorder_test_set_clock(int on, uint64_t now_us)
 {
     g_test_clock_us.store(now_us, std::memory_order_release);
     g_test_clock_on.store(on != 0, std::memory_order_release);
 }
+#endif
 
 } // extern "C"

@@ -712,6 +712,7 @@ ecuio_socketcan_transport_attach(ecuio_session_t* session, const char* uri,
     return ECUIO_OK;
 }
 
+#ifdef ECUIO_TEST_SEAMS
 extern "C" void ecuio_socketcan_set_vcan_unproven(int64_t quiet_us)
 {
     g_vcan_unproven_us.store(quiet_us > 0 ? quiet_us : 0);
@@ -721,5 +722,6 @@ extern "C" void ecuio_socketcan_test_vcan_as_can(int on)
 {
     g_vcan_as_can.store(on != 0);
 }
+#endif
 
 #endif /* ECUIO_HAVE_SOCKETCAN */

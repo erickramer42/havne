@@ -109,7 +109,7 @@ fi
 
 if [ -n "$QT_KIT" ] && [ ! -f "$DB" ]; then
     echo "...   configuring $TREE (Ninja, Qt at $QT_KIT, a compile database)" >&2
-    cmake -B "$TREE" -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF \
+    cmake -B "$TREE" -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DECUIO_TEST_SEAMS=ON \
         -DCMAKE_PREFIX_PATH="$QT_KIT" -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
         -DCMAKE_AUTOGEN_ORIGIN_DEPENDS=OFF > /dev/null || {
         echo "configuring $TREE failed: see the top of $0" >&2; exit 2; }
@@ -118,7 +118,7 @@ elif [ -n "$QT_KIT" ] && ! grep -q '^CMAKE_AUTOGEN_ORIGIN_DEPENDS:[A-Z]*=OFF$' "
         echo "reconfiguring $TREE failed" >&2; exit 2; }
 elif [ ! -f "$DB" ]; then
     echo "...   configuring $TREE (Ninja, core only, a compile database)" >&2
-    cmake -B "$TREE" -G Ninja -DHAVNE_BUILD_CORE_ONLY=ON -DBUILD_TESTING=OFF \
+    cmake -B "$TREE" -G Ninja -DHAVNE_BUILD_CORE_ONLY=ON -DBUILD_TESTING=OFF -DECUIO_TEST_SEAMS=ON \
         -DCMAKE_EXPORT_COMPILE_COMMANDS=ON > /dev/null || {
         echo "configuring $TREE failed: see the top of $0" >&2; exit 2; }
 fi

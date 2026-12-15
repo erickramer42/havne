@@ -26,6 +26,7 @@
 #include "frames_csv.h"      /* kHeader */
 #include "recording_lines.h" /* csv_quoted, signal_line, frame_row */
 #include "recording_rows.h"  /* kFormat2, kFormat3, append_value */
+#include "test_hook.h"
 
 #include "ecuio/core.h"
 #include "ecuio/internal.h" /* ecuio_import_test_between_passes */
@@ -45,9 +46,7 @@ namespace dump = ecuio_candump;
 using ecuio_recording_lines::append_u64;
 namespace files = ecuio_files;
 
-/* The test seam's hook (internal.h), NULL outside a test */
-void (*g_between_passes)(void*) = nullptr;
-void* g_between_passes_user = nullptr;
+ecuio_seam::hook g_between_passes;
 
 /* A frame stamped this much before the one before it takes that one's
  * time: candump stamps each frame on the CPU that took it, so two CPUs'
@@ -359,9 +358,7 @@ bool make_partial(FILE* in, const std::string& out, std::string* made,
         made->clear();
         return fail("the recording's folder can't be made: %s", why);
     }
-    if (g_between_passes != nullptr) {
-        g_between_passes(g_between_passes_user);
-    }
+    g_between_passes.call();
     if (!ecuio_frames_csv::seek_to(in, 0)) {
         return fail(unreadable);
     }
@@ -850,8 +847,9 @@ extern "C" ecuio_status_t ecuio_import_csv_guess(const char* path_utf8,
     return ECUIO_OK;
 }
 
+#ifdef ECUIO_TEST_SEAMS
 void ecuio_import_test_between_passes(void (*hook)(void* user), void* user)
 {
-    g_between_passes = hook;
-    g_between_passes_user = user;
+    g_between_passes.set(hook, user);
 }
+#endif

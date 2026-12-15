@@ -14,6 +14,7 @@
 #include "ecuio/sur_fingerprint.h"
 #include "../core/src/access_cut.h" /* what the log keeps out */
 #include "surrogate_host.h"
+#include "surrogate_test.h"
 
 #include <chrono>
 #include <cstdio>
@@ -84,29 +85,7 @@ static bool s_lost_carry = false;
  * environment is fixed at spawn. */
 static bool g_log_frames = false;
 
-/* This build's fingerprint of the shared headers, which OP_OPEN must
- * carry. ECUIO_SUR_TEST_FINGERPRINT replaces it, so a test can stand in
- * for a child built from other headers; it can only make opens fail. */
 static uint32_t g_fingerprint = ECUIO_SUR_FINGERPRINT;
-
-/* ECUIO_SUR_TEST_REPLY_TWICE=<opcode> sends the first reply to that
- * opcode twice, standing in for a request the client thinks it never
- * sent, so a test can put the pipe out of step. Never OP_READ, whose
- * reply carries frames. 0 (the default) is off. */
-static uint32_t g_reply_twice = 0;
-
-/* ECUIO_SUR_TEST_SKEW=<opcode> skews the first reply to that opcode
- * past the wire's limits, standing in for a child built against other
- * limits, so a test reaches the client's checks: an OP_READ claims one
- * frame more than a batch holds, an OP_IOCTL a data_len past
- * ECUIO_SUR_IOCTL_DATA_MAX, and any other opcode a frame on a reply that
- * takes none. The frames claimed are never sent: the client must refuse
- * the reply before reading them. Never OP_OPEN or OP_SHUTDOWN. 0 (the
- * default) is off. */
-static uint32_t g_skew = 0;
-
-/* ECUIO_SUR_TEST_SPLIT_REQUEST=<n>: the first request is read n bytes, then the rest */
-static bool g_split_read = false;
 
 void stage(const char* fmt, ...)
 {
@@ -570,19 +549,7 @@ static int handle_op_stop_filter(unsigned long channel_id, unsigned long filter_
 /* A byte-mode pipe may split a request; a failed or zero-byte read is the client gone */
 static bool read_request(ecuio_sur_request_t* req)
 {
-    size_t want = sizeof(*req);
-    char split[16] = {};
-    if (!g_split_read &&
-        host_env("ECUIO_SUR_TEST_SPLIT_REQUEST", split, sizeof(split))) {
-        const size_t n = strtoul(split, nullptr, 0);
-        if (n > 0 && n < want) {
-            want = n;
-            stage("the first request is read in two pieces, %lu bytes then the "
-                  "rest (ECUIO_SUR_TEST_SPLIT_REQUEST)",
-                  static_cast<unsigned long>(want));
-        }
-    }
-    g_split_read = true;
+    size_t want = sur_test_first_read(sizeof(*req));
     size_t have = 0;
     while (have < sizeof(*req)) {
         size_t rd = 0;
@@ -697,6 +664,179 @@ int wmain(int argc, wchar_t* argv[])
 
 #endif
 
+typedef void (*op_serve)(const ecuio_sur_request_t& req,
+                         ecuio_sur_response_t* resp);
+
+static void serve_open(const ecuio_sur_request_t& req,
+                       ecuio_sur_response_t* resp)
+{
+    resp->aux = g_fingerprint;
+    if (req.u.open.fingerprint != g_fingerprint) {
+        stage("OP_OPEN: refused, built from other shared headers "
+              "(client fingerprint %08x, surrogate %08x)",
+              static_cast<unsigned>(req.u.open.fingerprint),
+              static_cast<unsigned>(g_fingerprint));
+        return;
+    }
+    resp->status = handle_op_open();
+}
+
+static void serve_connect(const ecuio_sur_request_t& req,
+                          ecuio_sur_response_t* resp)
+{
+    if (refuse_before_open("OP_CONNECT", false)) {
+        return;
+    }
+    resp->status = handle_op_connect(req.u.connect.protocol_id,
+                                     req.u.connect.flags, req.u.connect.baud,
+                                     &resp->handle_or_channel);
+}
+
+static void serve_disconnect(const ecuio_sur_request_t& req,
+                             ecuio_sur_response_t* resp)
+{
+    if (refuse_before_open("OP_DISCONNECT", true)) {
+        return;
+    }
+    resp->status = handle_op_disconnect(req.u.disconnect.channel_id);
+}
+
+static void serve_read(const ecuio_sur_request_t& req,
+                       ecuio_sur_response_t* resp)
+{
+    resp->status = handle_op_read(g_channel, req.u.read.timeout_ms, resp);
+}
+
+static void serve_write(const ecuio_sur_request_t& req,
+                        ecuio_sur_response_t* resp)
+{
+    resp->status = op_write(req, &resp->aux);
+}
+
+static void serve_ioctl(const ecuio_sur_request_t& req,
+                        ecuio_sur_response_t* resp)
+{
+    if (req.u.ioctl.input_len > ECUIO_SUR_IOCTL_DATA_MAX ||
+        refuse_before_open("OP_IOCTL", req.u.ioctl.ioctl_id !=
+                                           ECUIO_PT_IOCTL_READ_VBATT)) {
+        return;
+    }
+    resp->status = handle_op_ioctl(req.u.ioctl.channel_id, req.u.ioctl.ioctl_id,
+                                   req.u.ioctl.input, req.u.ioctl.input_len,
+                                   resp->data, &resp->data_len);
+}
+
+static void serve_start_filter(const ecuio_sur_request_t& req,
+                               ecuio_sur_response_t* resp)
+{
+    const auto& f = req.u.start_filter;
+    if (!ecuio_sur_filter_lengths_ok(f.filter_type, f.mask_len,
+                                     f.pattern_len, f.fc_len) ||
+        refuse_before_open("OP_START_FILTER", true)) {
+        return;
+    }
+    resp->status = handle_op_start_filter(
+        f.channel_id, f.filter_type, f.mask, f.mask_len, f.pattern,
+        f.pattern_len, f.flow_control, f.fc_len, f.tx_flags,
+        &resp->handle_or_channel);
+}
+
+static void serve_stop_filter(const ecuio_sur_request_t& req,
+                              ecuio_sur_response_t* resp)
+{
+    if (refuse_before_open("OP_STOP_FILTER", true)) {
+        return;
+    }
+    resp->status = handle_op_stop_filter(req.u.stop_filter.channel_id,
+                                         req.u.stop_filter.filter_id);
+}
+
+static void serve_get_last_error(const ecuio_sur_request_t&,
+                                 ecuio_sur_response_t* resp)
+{
+    if (g_get_last_error == nullptr) {
+        resp->status = ECUIO_PT_STATUS_NOT_SUPPORTED;
+        return;
+    }
+    char text[256] = {};
+    const long rc = g_get_last_error(text);
+    copy_text(resp->text[0], text, sizeof(text));
+    resp->status = static_cast<int32_t>(rc);
+    stage("OP_GET_LAST_ERROR: vendor status %ld: %s", rc, resp->text[0]);
+}
+
+static void serve_read_version(const ecuio_sur_request_t&,
+                               ecuio_sur_response_t* resp)
+{
+    if (g_read_version == nullptr) {
+        resp->status = ECUIO_PT_STATUS_NOT_SUPPORTED;
+        return;
+    }
+    if (refuse_before_open("OP_READ_VERSION", false)) {
+        return;
+    }
+    char text[ECUIO_SUR_TEXT_FIELDS][256] = {};
+    const long rc = g_read_version(g_device_id, text[0], text[1], text[2]);
+    if (rc == ECUIO_PT_STATUS_NOERROR) {
+        for (int i = 0; i < ECUIO_SUR_TEXT_FIELDS; ++i) {
+            copy_text(resp->text[i], text[i], sizeof(text[i]));
+        }
+    }
+    resp->status = static_cast<int32_t>(rc);
+    stage("OP_READ_VERSION: vendor status %ld: firmware '%s', DLL '%s', "
+          "API '%s'", rc, resp->text[0], resp->text[1], resp->text[2]);
+}
+
+struct op_row {
+    uint32_t opcode;
+    op_serve serve;
+};
+
+static const op_row kOps[] = {
+    {ECUIO_SUR_OP_OPEN, serve_open},
+    {ECUIO_SUR_OP_CONNECT, serve_connect},
+    {ECUIO_SUR_OP_IOCTL, serve_ioctl},
+    {ECUIO_SUR_OP_WRITE, serve_write},
+    {ECUIO_SUR_OP_READ, serve_read},
+    {ECUIO_SUR_OP_DISCONNECT, serve_disconnect},
+#ifdef ECUIO_TEST_SEAMS
+    {ECUIO_SUR_OP_INJECT, sur_test_inject},
+#endif
+    {ECUIO_SUR_OP_START_FILTER, serve_start_filter},
+    {ECUIO_SUR_OP_STOP_FILTER, serve_stop_filter},
+    {ECUIO_SUR_OP_GET_LAST_ERROR, serve_get_last_error},
+    {ECUIO_SUR_OP_READ_VERSION, serve_read_version},
+    {ECUIO_SUR_OP_WRITE_LONG, serve_write},
+};
+
+static void serve(const ecuio_sur_request_t& req, ecuio_sur_response_t* resp)
+{
+    for (const op_row& row : kOps) {
+        if (row.opcode == req.opcode) {
+            row.serve(req, resp);
+            return;
+        }
+    }
+}
+
+static bool reply(const ecuio_sur_request_t& req,
+                  ecuio_sur_response_t* resp)
+{
+    const bool skewed = sur_test_skew(req.opcode, resp);
+    if (!host_write(resp, sizeof(*resp))) {
+        return false;
+    }
+    if (skewed) {
+        return true;
+    }
+    if (sur_test_reply_twice(req.opcode) &&
+        !host_write(resp, sizeof(*resp))) {
+        return false;
+    }
+    const size_t frame_bytes = resp->num_frames * sizeof(ecuio_pt_rx_t);
+    return frame_bytes == 0 || host_write(s_read_frames, frame_bytes);
+}
+
 void surrogate_read_knobs()
 {
     char log_frames[4] = {};
@@ -705,36 +845,11 @@ void surrogate_read_knobs()
         g_log_frames = true;
         stage("frame logging on (ECUIO_SUR_LOG_FRAMES=1)");
     }
-    char test_fp[16] = {};
-    if (host_env("ECUIO_SUR_TEST_FINGERPRINT", test_fp, sizeof(test_fp))) {
-        g_fingerprint = static_cast<uint32_t>(strtoul(test_fp, nullptr, 0));
-        stage("fingerprint %08x (ECUIO_SUR_TEST_FINGERPRINT)",
-              static_cast<unsigned>(g_fingerprint));
-    }
-    char test_twice[16] = {};
-    if (host_env("ECUIO_SUR_TEST_REPLY_TWICE", test_twice,
-                 sizeof(test_twice))) {
-        g_reply_twice = static_cast<uint32_t>(strtoul(test_twice, nullptr, 0));
-        if (g_reply_twice == ECUIO_SUR_OP_READ) g_reply_twice = 0;
-        stage("the first reply to opcode %u goes twice "
-              "(ECUIO_SUR_TEST_REPLY_TWICE)", static_cast<unsigned>(g_reply_twice));
-    }
-    char test_skew[16] = {};
-    if (host_env("ECUIO_SUR_TEST_SKEW", test_skew, sizeof(test_skew))) {
-        g_skew = static_cast<uint32_t>(strtoul(test_skew, nullptr, 0));
-        if (g_skew == ECUIO_SUR_OP_OPEN || g_skew == ECUIO_SUR_OP_SHUTDOWN) {
-            g_skew = 0;
-        }
-        stage("the first reply to opcode %u is skewed past the wire's "
-              "limits (ECUIO_SUR_TEST_SKEW)",
-              static_cast<unsigned>(g_skew));
-    }
+    sur_test_read_knobs(&g_fingerprint);
 }
 
-int surrogate_serve()
+static bool resolve_exports()
 {
-    stage("dll loaded");
-
     /* Resolve the nine mandatory exports. Ioctl falls back to the
      * legacy 'PassThruIoCtl' spelling after the spec's 'PassThruIoctl'
      * (SAE J2534-1 section 7.3.19; the OBDX Pro VX exports that). */
@@ -762,7 +877,7 @@ int surrogate_serve()
         if (!g_ioctl)       stage("  PassThruIoctl (alt 'PassThruIoCtl' missing too)");
         if (!g_start_filter) stage("  PassThruStartMsgFilter");
         if (!g_stop_filter) stage("  PassThruStopMsgFilter");
-        return 5;
+        return false;
     }
     stage("exports resolved");
     /* Optional: the text behind a refused call, and the versions in
@@ -775,198 +890,39 @@ int surrogate_serve()
     if (g_read_version == nullptr) {
         stage("no PassThruReadVersion export: the session reports no versions");
     }
+    return true;
+}
+
+int surrogate_serve()
+{
+    stage("dll loaded");
+    if (!resolve_exports()) {
+        return 5;
+    }
 
     while (true) {
         ecuio_sur_request_t req = {};
         if (!read_whole_request(&req)) {
             break;
         }
-
         ecuio_sur_response_t resp = {};
         resp.request_id = req.request_id;
         resp.status = ECUIO_PT_STATUS_FAILED;
-
-        /* Trust-boundary checks BEFORE calling handlers:
-         * the pipe is an untrusted boundary */
-        switch (req.opcode) {
-        case ECUIO_SUR_OP_OPEN:
-            resp.aux = g_fingerprint;
-            if (req.u.open.fingerprint != g_fingerprint) {
-                stage("OP_OPEN: refused, built from other shared headers "
-                      "(client fingerprint %08x, surrogate %08x)",
-                      static_cast<unsigned>(req.u.open.fingerprint),
-                      static_cast<unsigned>(g_fingerprint));
-                break;
-            }
-            resp.status = handle_op_open();
-            break;
-        case ECUIO_SUR_OP_CONNECT:
-            if (refuse_before_open("OP_CONNECT", false)) {
-                break;
-            }
-            resp.status = handle_op_connect(req.u.connect.protocol_id,
-                                            req.u.connect.flags,
-                                            req.u.connect.baud,
-                                            &resp.handle_or_channel);
-            break;
-        case ECUIO_SUR_OP_DISCONNECT:
-            if (refuse_before_open("OP_DISCONNECT", true)) {
-                break;
-            }
-            resp.status = handle_op_disconnect(req.u.disconnect.channel_id);
-            break;
-        case ECUIO_SUR_OP_READ:
-            resp.status = handle_op_read(g_channel,
-                                         req.u.read.timeout_ms,
-                                         &resp);
-            break;
-        case ECUIO_SUR_OP_WRITE:
-        case ECUIO_SUR_OP_WRITE_LONG:
-            resp.status = op_write(req, &resp.aux);
-            break;
-        case ECUIO_SUR_OP_IOCTL:
-            /* Trust boundary: validate input length. READ_VBATT is
-             * device-scoped; every other ioctl names a channel. */
-            if (req.u.ioctl.input_len > ECUIO_SUR_IOCTL_DATA_MAX ||
-                refuse_before_open("OP_IOCTL", req.u.ioctl.ioctl_id !=
-                                                   ECUIO_PT_IOCTL_READ_VBATT)) {
-                resp.status = ECUIO_PT_STATUS_FAILED;
-                break;
-            }
-            resp.status = handle_op_ioctl(req.u.ioctl.channel_id,
-                                          req.u.ioctl.ioctl_id,
-                                          req.u.ioctl.input,
-                                          req.u.ioctl.input_len,
-                                          resp.data, &resp.data_len);
-            break;
-        case ECUIO_SUR_OP_START_FILTER:
-            /* Trust boundary: the loader's length rule, judged again */
-            if (!ecuio_sur_filter_lengths_ok(req.u.start_filter.filter_type,
-                                             req.u.start_filter.mask_len,
-                                             req.u.start_filter.pattern_len,
-                                             req.u.start_filter.fc_len) ||
-                refuse_before_open("OP_START_FILTER", true)) {
-                resp.status = ECUIO_PT_STATUS_FAILED;
-                break;
-            }
-            resp.status = handle_op_start_filter(
-                req.u.start_filter.channel_id,
-                req.u.start_filter.filter_type,
-                req.u.start_filter.mask,
-                req.u.start_filter.mask_len,
-                req.u.start_filter.pattern,
-                req.u.start_filter.pattern_len,
-                req.u.start_filter.flow_control,
-                req.u.start_filter.fc_len,
-                req.u.start_filter.tx_flags,
-                &resp.handle_or_channel);
-            break;
-        case ECUIO_SUR_OP_STOP_FILTER:
-            if (refuse_before_open("OP_STOP_FILTER", true)) {
-                break;
-            }
-            resp.status = handle_op_stop_filter(
-                req.u.stop_filter.channel_id,
-                req.u.stop_filter.filter_id);
-            break;
-        case ECUIO_SUR_OP_GET_LAST_ERROR: {
-            if (g_get_last_error == nullptr) {
-                resp.status = ECUIO_PT_STATUS_NOT_SUPPORTED;
-                break;
-            }
-            /* Room past the spec's 80 for a vendor that overruns it. */
-            char text[256] = {};
-            const long rc = g_get_last_error(text);
-            copy_text(resp.text[0], text, sizeof(text));
-            resp.status = static_cast<int32_t>(rc);
-            stage("OP_GET_LAST_ERROR: vendor status %ld: %s", rc, resp.text[0]);
-            break;
-        }
-        case ECUIO_SUR_OP_READ_VERSION: {
-            if (g_read_version == nullptr) {
-                resp.status = ECUIO_PT_STATUS_NOT_SUPPORTED;
-                break;
-            }
-            if (refuse_before_open("OP_READ_VERSION", false)) {
-                break;
-            }
-            char text[ECUIO_SUR_TEXT_FIELDS][256] = {};
-            const long rc = g_read_version(g_device_id, text[0], text[1],
-                                           text[2]);
-            if (rc == ECUIO_PT_STATUS_NOERROR) {
-                for (int i = 0; i < ECUIO_SUR_TEXT_FIELDS; ++i) {
-                    copy_text(resp.text[i], text[i], sizeof(text[i]));
-                }
-            }
-            resp.status = static_cast<int32_t>(rc);
-            stage("OP_READ_VERSION: vendor status %ld: firmware '%s', DLL '%s', "
-                  "API '%s'", rc, resp.text[0], resp.text[1], resp.text[2]);
-            break;
-        }
-        case ECUIO_SUR_OP_INJECT: {
-            typedef void (*fn_inject)(const unsigned char*, unsigned long,
-                                      unsigned long, unsigned long, unsigned long);
-            fn_inject inject = export_of<fn_inject>("InjectFrame");
-            if (inject != nullptr) {
-                /* The DLL reads len bytes of data: never more than the
-                 * request carries. */
-                const uint32_t len = (req.u.inject.len > ECUIO_SUR_MSG_MAX)
-                                     ? ECUIO_SUR_MSG_MAX : req.u.inject.len;
-                inject(req.u.inject.data, len,
-                       req.u.inject.timestamp, req.u.inject.rx_flags, 0);
-                resp.status = ECUIO_PT_STATUS_NOERROR;
-            }
-            break;
-        }
-        case ECUIO_SUR_OP_SHUTDOWN: {
+        if (req.opcode == ECUIO_SUR_OP_SHUTDOWN) {
             /* Reply before tearing down, so the client's polite
              * shutdown completes at once instead of waiting out its
              * 1.5 s timeout. A failed write doesn't matter; we exit
              * either way. */
             resp.status = ECUIO_PT_STATUS_NOERROR;
             (void)host_write(&resp, sizeof(resp));
-            goto shutdown;
-        }
-        default:
             break;
         }
-
-        /* A vendor status is data, not a reason to exit (ADR-0014):
-         * the child stays alive across ERR_TIMEOUT, ERR_BUFFER_EMPTY,
-         * refused ioctls, failed writes and unknown opcodes, and the
-         * client maps each status. Only a broken pipe or OP_SHUTDOWN
-         * ends the loop. A READ's frames follow its response. */
-        bool skewed = false;
-        if (g_skew != 0 && req.opcode == g_skew) {
-            g_skew = 0;
-            skewed = true;
-            if (req.opcode == ECUIO_SUR_OP_READ) {
-                resp.num_frames = ECUIO_SUR_MAX_FRAMES_PER_READ + 1;
-            } else if (req.opcode == ECUIO_SUR_OP_IOCTL) {
-                resp.data_len = ECUIO_SUR_IOCTL_DATA_MAX + 1;
-            } else {
-                resp.num_frames = 1;
-            }
-        }
-        if (!host_write(&resp, sizeof(resp))) {
-            break;
-        }
-        if (skewed) {
-            continue; /* the frames it claims are never sent */
-        }
-        if (g_reply_twice != 0 && req.opcode == g_reply_twice) {
-            g_reply_twice = 0;
-            if (!host_write(&resp, sizeof(resp))) {
-                break;
-            }
-        }
-        const size_t frame_bytes = resp.num_frames * sizeof(ecuio_pt_rx_t);
-        if (frame_bytes > 0 && !host_write(s_read_frames, frame_bytes)) {
+        serve(req, &resp);
+        if (!reply(req, &resp)) {
             break;
         }
     }
 
-shutdown:
     if (g_have_channel) g_disconnect(g_channel);
     if (g_have_device) g_close(g_device_id);
     host_unload();

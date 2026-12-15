@@ -352,6 +352,7 @@ void ecuio_recording_close(ecuio_recording_t* r)
     delete r;
 }
 
+#ifdef ECUIO_TEST_SEAMS
 uint64_t ecuio_recording_test_table_bytes(const ecuio_recording_t* r)
 {
     if (r == nullptr) {
@@ -385,5 +386,6 @@ uint64_t ecuio_recording_test_cache_bytes(const ecuio_recording_t* r)
     std::lock_guard<std::mutex> g(r->cache_m);
     return r->cache_bytes;
 }
+#endif
 
 } // extern "C"

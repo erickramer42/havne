@@ -13,6 +13,7 @@
 #include "sha256.h"
 #include "probes.h"
 #include "status_guard.h"
+#include "test_hook.h"
 #include <algorithm>
 #include <atomic>
 #include <cstdio>
@@ -109,8 +110,7 @@ void store_modules(ecuio_session_t* session)
 }
 
 /* ecuio_session_test_after_conditions_handover's (internal.h) */
-std::atomic<void (*)(void*)> g_after_conditions_handover{nullptr};
-std::atomic<void*> g_after_conditions_handover_user{nullptr};
+ecuio_seam::hook g_after_conditions_handover;
 
 ecuio_status_t copy_picks(ecuio_session_t* session, const uint16_t* signal_ids,
                           uint32_t count, uint32_t defs,
@@ -430,22 +430,17 @@ ecuio_status_t ecuio_session_set_conditions(ecuio_session_t* session,
             session->focus_generation.fetch_add(1);
         }
     }
-    if (const auto hook = g_after_conditions_handover.load()) {
-        hook(g_after_conditions_handover_user.load());
-    }
+    g_after_conditions_handover.call();
     return ECUIO_OK;
 }
 
+#ifdef ECUIO_TEST_SEAMS
 void ecuio_session_test_after_conditions_handover(void (*hook)(void* user),
                                                   void* user)
 {
-    /* The user before the hook, and a clear leaves the user: a reader
-     * that took the old hook still finds its own */
-    if (hook != nullptr) {
-        g_after_conditions_handover_user.store(user);
-    }
-    g_after_conditions_handover.store(hook);
+    g_after_conditions_handover.set(hook, user);
 }
+#endif
 
 namespace {
 

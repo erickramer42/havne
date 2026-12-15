@@ -244,6 +244,12 @@ endfunction()
 # app_wamr_objects and WAMR_INCLUDE_DIR, for core and the tests
 include(third_party/wamr.cmake)
 
+include(CTest)
+option(ECUIO_TEST_SEAMS "core's and the surrogate's test seams" ${BUILD_TESTING})
+if(BUILD_TESTING AND NOT ECUIO_TEST_SEAMS)
+    message(FATAL_ERROR "the tests need -DECUIO_TEST_SEAMS=ON")
+endif()
+
 add_subdirectory(core)
 add_subdirectory(surrogate)
 
@@ -253,7 +259,6 @@ if(NOT ANDROID AND NOT IOS AND NOT ECUIO_BUILD_FUZZERS)
     add_subdirectory(cli)
 endif()
 
-include(CTest)
 if(BUILD_TESTING)
     add_subdirectory(tests)
 endif()

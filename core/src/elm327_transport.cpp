@@ -571,6 +571,7 @@ ecuio_elm327_transport_attach(ecuio_session_t* session, const char* uri,
     return elm327_attach(session, uri, query);
 }
 
+#ifdef ECUIO_TEST_SEAMS
 extern "C" void ecuio_elm327_set_port_opener(ecuio_elm327_port_open_t open)
 {
     g_opener.store(open);
@@ -594,3 +595,4 @@ extern "C" void ecuio_elm327_get_timeouts_ms(uint32_t* prompt_ms,
     *prompt_ms = prompt_timeout_ms();
     *check_ms = monitor_check_ms();
 }
+#endif

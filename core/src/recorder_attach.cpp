@@ -19,6 +19,7 @@
 #include "consent_gate.h"
 #include "conversation_bind.h" /* the channels a part talks on */
 #include "folder_files.h"
+#include "test_hook.h"
 
 #include <cerrno>
 #include <chrono>
@@ -38,8 +39,7 @@ constexpr size_t kConditionsLineMax = 96;
 namespace {
 
 /* ecuio_session_test_before_record_attach's (internal.h) */
-std::atomic<void (*)(void*)> g_before_record_attach{nullptr};
-std::atomic<void*> g_before_record_attach_user{nullptr};
+ecuio_seam::hook g_before_record_attach;
 
 /* What ecuio_session_record builds before it takes the link: the
  * recorder changes only once the link is taken, so a refused attach
@@ -664,9 +664,7 @@ ecuio_status_t ecuio_session_record(ecuio_session_t* session,
         if (attach_armed_refused(recorder, conditions)) {
             return ECUIO_ERR_INVALID_ARGUMENT;
         }
-        if (const auto hook = g_before_record_attach.load()) {
-            hook(g_before_record_attach_user.load());
-        }
+        g_before_record_attach.call();
         const ecuio_status_t committed = ecuio_guard([&] {
             attach_commit(recorder, b, conditions, generation, link);
             return ECUIO_OK;
@@ -684,15 +682,12 @@ ecuio_status_t ecuio_session_record(ecuio_session_t* session,
     return ECUIO_OK;
 }
 
+#ifdef ECUIO_TEST_SEAMS
 void ecuio_session_test_before_record_attach(void (*hook)(void* user),
                                              void* user)
 {
-    /* The user before the hook, and a clear leaves the user: a reader
-     * that took the old hook still finds its own */
-    if (hook != nullptr) {
-        g_before_record_attach_user.store(user);
-    }
-    g_before_record_attach.store(hook);
+    g_before_record_attach.set(hook, user);
 }
+#endif
 
 } // extern "C"

@@ -24,6 +24,10 @@ endif()
 
 if(NOT WIN32)
     add_executable(ecuio-j2534-surrogate surrogate_main.cpp surrogate_posix.cpp)
+    if(ECUIO_TEST_SEAMS)
+        target_sources(ecuio-j2534-surrogate PRIVATE surrogate_test.cpp)
+        target_compile_definitions(ecuio-j2534-surrogate PRIVATE ECUIO_TEST_SEAMS=1)
+    endif()
     target_include_directories(ecuio-j2534-surrogate PRIVATE
         ${CMAKE_SOURCE_DIR}/core/include
         ${CMAKE_BINARY_DIR}/generated)
@@ -34,6 +38,10 @@ if(NOT WIN32)
 endif()
 
 add_executable(ecuio-j2534-surrogate surrogate_main.cpp surrogate_win.cpp)
+if(ECUIO_TEST_SEAMS)
+    target_sources(ecuio-j2534-surrogate PRIVATE surrogate_test.cpp)
+    target_compile_definitions(ecuio-j2534-surrogate PRIVATE ECUIO_TEST_SEAMS=1)
+endif()
 
 target_include_directories(ecuio-j2534-surrogate PRIVATE
     ${CMAKE_SOURCE_DIR}/core/include

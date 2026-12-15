@@ -373,8 +373,10 @@ void elm327_log_close(elm327_log& log)
     log = elm327_log{};
 }
 
+#ifdef ECUIO_TEST_SEAMS
 extern "C" void ecuio_elm327_set_log_dir(const char* dir)
 {
     std::lock_guard<std::mutex> g(g_dir_lock);
     g_dir = (dir != nullptr) ? dir : "";
 }
+#endif

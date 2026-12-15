@@ -199,9 +199,11 @@ void platform_release(platform_hold*)
 
 } // namespace host_awake
 
+#ifdef ECUIO_TEST_SEAMS
 extern "C" void ecuio_test_set_awake_platform(
     ecuio_test_awake_take_t take, ecuio_test_awake_release_t release)
 {
     g_seam_release.store(release);
     g_seam_take.store(take);
 }
+#endif

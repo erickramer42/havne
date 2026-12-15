@@ -66,7 +66,6 @@ add_library(ecuio-core STATIC
     src/socketcan_interfaces.cpp
     src/socketcan_request.cpp
     src/socketcan_transport.cpp
-    src/talk_seam.cpp
     src/signals.cpp
     src/signal_file.cpp
     src/signal_file_parts.cpp
@@ -139,6 +138,10 @@ app_wamr_objects(ecuio-wamr)
 target_sources(ecuio-core PRIVATE $<TARGET_OBJECTS:ecuio-wamr>)
 target_include_directories(ecuio-core PRIVATE ${WAMR_INCLUDE_DIR})
 target_compile_definitions(ecuio-core PRIVATE ${WAMR_EMBED_DEFINITIONS})
+if(ECUIO_TEST_SEAMS)
+    target_sources(ecuio-core PRIVATE src/talk_seam.cpp)
+    target_compile_definitions(ecuio-core PUBLIC ECUIO_TEST_SEAMS=1)
+endif()
 # WAMR's Android port writes through the system log
 if(ANDROID)
     target_link_libraries(ecuio-core PRIVATE log)
