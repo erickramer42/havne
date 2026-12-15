@@ -177,6 +177,8 @@ CASE_ROW(module_lost, a_module_lost_past_the_floor_needs_the_flash_again, b)
     const ecuio_operation_state_t v = b.until_ended(20000);
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
     EXPECT_EQ(v.words, held(" (the module stopped answering)"));
+    EXPECT_EQ(recovery_of(b).words, "a flash of this module didn't finish: " +
+                                        std::string(kEcuioHeldWords));
     EXPECT_EQ(b.count(0x11), 0u) << "no reset of a half-written module";
     EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::unfinished);
     const size_t ended_at = b.sent.size();
