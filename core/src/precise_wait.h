@@ -18,9 +18,10 @@
 #ifndef ECUIO_PRECISE_WAIT_H
 #define ECUIO_PRECISE_WAIT_H
 
-#include <atomic>
 #include <chrono>
 #include <thread>
+
+#include "stop_signal.h"
 
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -83,25 +84,36 @@ public:
         std::this_thread::sleep_for(d);
     }
 
-    /* Waits until `until` in pieces of at most `piece`, checking stop between
-     * them, so a stop is seen within a piece; true when it ended at a stop */
-    bool
-    sleep_until(std::chrono::steady_clock::time_point until,
-                const std::atomic<bool>& stop,
-                std::chrono::microseconds piece = std::chrono::milliseconds(20))
+    bool sleep_until(std::chrono::steady_clock::time_point until,
+                     ecuio_stop_signal& stop)
     {
-        for (;;) {
-            if (stop.load()) {
-                return true;
+#ifdef _WIN32
+        if (m_timer != nullptr && stop.event() != nullptr) {
+            for (;;) {
+                if (stop.requested()) {
+                    return true;
+                }
+                const auto left = until - std::chrono::steady_clock::now();
+                if (left <= std::chrono::steady_clock::duration::zero()) {
+                    return false;
+                }
+                LARGE_INTEGER due;
+                due.QuadPart =
+                    -10LL *
+                    std::chrono::ceil<std::chrono::microseconds>(left).count();
+                if (!SetWaitableTimer(m_timer, &due, 0, nullptr, nullptr,
+                                      FALSE)) {
+                    break;
+                }
+                const HANDLE both[2] = {m_timer, stop.event()};
+                if (WaitForMultipleObjects(2, both, FALSE, INFINITE) ==
+                    WAIT_FAILED) {
+                    break;
+                }
             }
-            const auto left = until - std::chrono::steady_clock::now();
-            if (left <= std::chrono::steady_clock::duration::zero()) {
-                return false;
-            }
-            const auto us =
-                std::chrono::duration_cast<std::chrono::microseconds>(left);
-            sleep_for(us < piece ? us : piece);
         }
+#endif
+        return stop.wait_until(until);
     }
 
 private:

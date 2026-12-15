@@ -287,7 +287,7 @@ ecuio_status_t j2534_start(ecuio_session_t* session, void* impl)
         ecuio_j2534_log_line(t->handle, line);
     }
 
-    t->stop_requested.store(false);
+    t->stop.reset();
     const ecuio_status_t started = ecuio_guard([&] {
         t->worker = std::thread(j2534_worker, t);
         return ECUIO_OK;
@@ -310,7 +310,7 @@ void j2534_detach(ecuio_session_t* session, void* impl)
     (void)session;
     auto* t = static_cast<ecuio_j2534_transport*>(impl);
     if (t->worker.joinable()) {
-        t->stop_requested.store(true);
+        t->stop.request();
         t->worker.join();
     }
     for (uint32_t c = 0; c < t->chan_count; ++c) {

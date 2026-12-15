@@ -23,6 +23,7 @@
 #include "request_probe.h"
 #include "link_health.h"
 #include "host_clock.h"
+#include "stop_signal.h"
 
 #include <atomic>
 #include <chrono>
@@ -178,7 +179,7 @@ struct ecuio_elm327_transport {
     ecuio_frame_t rx_frame{};
     std::thread worker;
     elm327_log log; /* the wire log (elm327_log.h) */
-    std::atomic<bool> stop_requested{false};
+    ecuio_stop_signal stop;
     /* The close's 10 01 is under way (leave_sessions): a command waits
      * for its prompt whatever the stop, until close_by at the latest */
     bool leaving = false;
@@ -296,7 +297,7 @@ elm327_io reply_to(transport* t, const char* sent, OnLine& on_line)
         if (line) {
             last = now;
         }
-        if (t->stop_requested.load() && !t->leaving) {
+        if (t->stop.requested() && !t->leaving) {
             t->prompt_owed = true;
             ecuio_copy_text(t->owed_cmd, sizeof(t->owed_cmd), sent);
             return elm327_io::stopped;
