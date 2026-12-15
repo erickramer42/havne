@@ -10,6 +10,8 @@
 #ifndef HAVNE_CLI_JSONL_H
 #define HAVNE_CLI_JSONL_H
 
+#include "hex_digit.h"
+
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -22,12 +24,11 @@ namespace cli {
 
 inline std::string hex_text(const uint8_t* b, size_t n)
 {
-    static const char digits[] = "0123456789abcdef";
     std::string out;
     out.reserve(n * 2);
     for (size_t i = 0; i < n; ++i) {
-        out += digits[b[i] >> 4];
-        out += digits[b[i] & 0xF];
+        out += hex_digit(b[i] >> 4);
+        out += hex_digit(b[i] & 0xF);
     }
     return out;
 }
@@ -85,7 +86,6 @@ public:
     // Bytes as uppercase hex pairs with a space between, frames.csv's form
     void hex_bytes(const uint8_t* p, size_t n)
     {
-        static const char digits[] = "0123456789ABCDEF";
         if (m_full || 2 + (n ? 3 * n - 1 : 0) > room()) {
             m_full = true;
             return;
@@ -95,8 +95,8 @@ public:
             if (i) {
                 m_buf[m_len++] = ' ';
             }
-            m_buf[m_len++] = digits[p[i] >> 4];
-            m_buf[m_len++] = digits[p[i] & 0x0F];
+            m_buf[m_len++] = hex_digit(p[i] >> 4, true);
+            m_buf[m_len++] = hex_digit(p[i] & 0x0F, true);
         }
         m_buf[m_len++] = '"';
     }
