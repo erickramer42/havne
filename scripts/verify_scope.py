@@ -76,7 +76,7 @@ GROUPS = [
     ("pkg", r"(Wheel|Example|Notices|Sbom|Docs|Tidy|VerifyScope|Golden|RecordingCompare"
             r"|AbiReport|ApiCheck|PlainTextPin|VpicWmi|DtcTitles|Required"
             r"|SchemaFixtures|ProbeNotes|CtestIncludeNames|DiscoveryTimeout)\w*"),
-    ("elm", r"(Elm327|SerialPorts|CliElm327)\w*"),
+    ("elm", r"(Elm327|Dvi|SerialPorts|CliElm327)\w*"),
     ("j2534", r"(J2534\w*|FakeFixture)"),
     ("can", r"(SocketCan|IsoTp|Vcan|SimBus|SimCarBus|CliCan)\w*"),
     ("sandbox", r"(Sandbox|Wasm|Wamr|Vendored)\w*"),
@@ -110,7 +110,7 @@ AREA_TABLE = [
     (r"core/src/obdb_import\.cpp$", area(["signals", "bridge", "cli", "abi"], "obdb", True)),
     (r"core/src/shared_core\.cpp$", area(["abi"], "none", True)),
     (r"core/src/(core|core_\w+|host_awake\w*|host_power|replay_transport|session_listeners|uri_profile)\.cpp$", SESSION_WIDE),
-    (r"core/src/elm327_|core/src/serial_ports\.", area(["elm", "bridge"], "elm327", True)),
+    (r"core/src/(elm327_|dvi_)|core/src/serial_ports\.", area(["elm", "bridge"], "elm327", True)),
     (r"core/src/j2534_|core/src/surrogate_log_names\.h|surrogate/[^/]*$",
      area(["j2534", "bridge"], "j2534", True)),
     (r"core/src/socketcan_", area(["can"], "none", True)),
@@ -129,7 +129,7 @@ AREA_TABLE = [
     (r"core/include/ecuio/socketcan\.h$", area(["can", "bridge", "cli", "qml", "abi"], "all", True)),
     (r"cli/[^/]*\.(cpp|h)$", area(["cli"], "none", False)),
     (r"app/[^/]*\.(cpp|h|mm)$", area(["bridge", "qml"], "all", False)),
-    (r"tests/test_elm327", area(["elm"])),
+    (r"tests/test_(elm327|dvi)|tests/fake_dvi", area(["elm"])),
     (r"tests/test_cli_elm327|tests/fake_elm327", area(["elm", "bridge"])),
     (r"tests/(test_j2534|fake_j2534)", area(["j2534"])),
     (r"tests/test_(socketcan|vcan)", area(["can"])),
