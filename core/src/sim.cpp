@@ -659,12 +659,14 @@ ecuio_status_t ecuio_sim_get_gateway_override(const ecuio_sim_t* sim,
     return ECUIO_OK;
 }
 
+#ifdef ECUIO_TEST_SEAMS
 void ecuio_sim_test_set_strict(ecuio_sim_t* sim, int on)
 {
     if (sim != nullptr) {
         sim->strict.store(on != 0, std::memory_order_relaxed);
     }
 }
+#endif
 
 ecuio_status_t ecuio_sim_set_value(ecuio_sim_t* sim, uint16_t signal_id,
                                    double value)

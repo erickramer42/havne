@@ -306,6 +306,7 @@ ecuio_status_t ecuio_j2534_sur_read_msg(ecuio_j2534_sur_handle_t* h,
     return sur_read_msg(&h->batch, read, out_msg, got_msg);
 }
 
+#ifdef ECUIO_TEST_SEAMS
 ecuio_status_t ecuio_j2534_sur_inject_test_frame(ecuio_j2534_sur_handle_t* h,
                                                  const uint8_t* data,
                                                  uint32_t len,
@@ -335,6 +336,7 @@ ecuio_status_t ecuio_j2534_sur_inject_test_frame(ecuio_j2534_sur_handle_t* h,
     }
     return ECUIO_OK;
 }
+#endif
 
 ecuio_status_t ecuio_j2534_sur_close(ecuio_j2534_sur_handle_t* h)
 {
@@ -430,9 +432,11 @@ ecuio_status_t ecuio_j2534_sur_stop_msg_filter(ecuio_j2534_sur_handle_t*, unsign
 ecuio_status_t ecuio_j2534_sur_read_msg(ecuio_j2534_sur_handle_t*, unsigned long,
                                         ecuio_pt_rx_t*, uint32_t, bool*)
 { return ECUIO_ERR_NOT_IMPLEMENTED; }
+#ifdef ECUIO_TEST_SEAMS
 ecuio_status_t ecuio_j2534_sur_inject_test_frame(ecuio_j2534_sur_handle_t*, const uint8_t*,
                                                   uint32_t, uint32_t, uint32_t)
 { return ECUIO_ERR_NOT_IMPLEMENTED; }
+#endif
 ecuio_status_t ecuio_j2534_sur_close(ecuio_j2534_sur_handle_t*)
 { return ECUIO_ERR_NOT_IMPLEMENTED; }
 const char* ecuio_j2534_sur_log_path(const ecuio_j2534_sur_handle_t*)

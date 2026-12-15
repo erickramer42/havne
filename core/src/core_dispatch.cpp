@@ -8,6 +8,7 @@
 #include "core_callbacks.h"
 #include "condition_eval.h"
 #include "probes.h"
+#include "test_hook.h"
 #include <algorithm>
 #include <atomic>
 #include <mutex>
@@ -16,8 +17,7 @@
 
 namespace {
 /* ecuio_session_test_after_dispatch_takes's (internal.h) */
-std::atomic<void (*)(void*)> g_after_dispatch_takes{nullptr};
-std::atomic<void*> g_after_dispatch_takes_user{nullptr};
+ecuio_seam::hook g_after_dispatch_takes;
 } // namespace
 
 extern "C" {
@@ -82,16 +82,13 @@ ecuio_status_t ecuio_unregister_values_callback(
     return ECUIO_OK;
 }
 
+#ifdef ECUIO_TEST_SEAMS
 void ecuio_session_test_after_dispatch_takes(void (*hook)(void* user),
                                              void* user)
 {
-    /* The user before the hook, and a clear leaves the user: a reader
-     * that took the old hook still finds its own */
-    if (hook != nullptr) {
-        g_after_dispatch_takes_user.store(user);
-    }
-    g_after_dispatch_takes.store(hook);
+    g_after_dispatch_takes.set(hook, user);
 }
+#endif
 
 ecuio_status_t
 ecuio_register_conditions_callback(ecuio_session_t* session,
@@ -224,9 +221,7 @@ void ecuio_session_dispatch_callbacks(
     if (took && conditions != nullptr) {
         conditions->set_link(session->last_error.load());
     }
-    if (const auto hook = g_after_dispatch_takes.load()) {
-        hook(g_after_dispatch_takes_user.load());
-    }
+    g_after_dispatch_takes.call();
 
     if (frames_taken) {
         for (size_t i = 0; i < frames.size(); ++i) {

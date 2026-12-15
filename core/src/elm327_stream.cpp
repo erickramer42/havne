@@ -364,7 +364,9 @@ extern "C" void ecuio_stream_failed(ecuio_stream_t* stream, const char* reason)
     stream->changed.notify_all();
 }
 
+#ifdef ECUIO_TEST_SEAMS
 extern "C" void ecuio_elm327_set_stream_open_ms(uint32_t ms)
 {
     g_open_ms.store(ms);
 }
+#endif

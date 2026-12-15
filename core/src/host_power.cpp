@@ -107,7 +107,9 @@ host_power::reading host_power::read()
     return platform();
 }
 
+#ifdef ECUIO_TEST_SEAMS
 extern "C" void ecuio_test_set_host_power(ecuio_test_host_power_t read)
 {
     g_seam.store(read);
 }
+#endif

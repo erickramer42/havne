@@ -341,6 +341,7 @@ ecuio_status_t ecuio_session_receive(
     return ECUIO_ERR_NOT_IMPLEMENTED;
 }
 
+#ifdef ECUIO_TEST_SEAMS
 void ecuio_set_j2534_clock_lag_us(uint64_t us)
 {
     j2534_clock_lag_override_us().store(us);
@@ -356,5 +357,6 @@ void ecuio_set_unpicked_check_ms(uint32_t ms)
     ecuio_unpicked_check_us().store(ms == 0 ? ECUIO_UNPICKED_CHECK_US
                                             : static_cast<int64_t>(ms) * 1000);
 }
+#endif
 
 } // extern "C"

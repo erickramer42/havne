@@ -635,6 +635,7 @@ uint32_t ecuio_j2534_dll_arch(const ecuio_j2534_handle_t* handle)
     return (handle != nullptr) ? handle->dll_arch : ECUIO_DLL_ARCH_UNKNOWN;
 }
 
+#ifdef ECUIO_TEST_SEAMS
 /* TEST-ONLY: forward an injected frame into the child's fake DLL
  * (OP_INJECT). InjectFrame isn't a J2534 export, so the child resolves it
  * lazily and a DLL without it answers ECUIO_ERR_NOT_IMPLEMENTED rather
@@ -654,6 +655,7 @@ ecuio_status_t ecuio_j2534_inject_test_frame(ecuio_j2534_handle_t* handle,
     return ecuio_j2534_sur_inject_test_frame(handle->sur, data, len,
                                              timestamp, rx_flags);
 }
+#endif
 
 } // extern "C"
 
@@ -793,6 +795,7 @@ uint32_t ecuio_j2534_dll_arch(const ecuio_j2534_handle_t* /*handle*/)
     return ECUIO_DLL_ARCH_UNKNOWN;
 }
 
+#ifdef ECUIO_TEST_SEAMS
 ecuio_status_t ecuio_j2534_inject_test_frame(ecuio_j2534_handle_t* /*h*/,
                                               const uint8_t* /*d*/,
                                               uint32_t /*len*/,
@@ -801,6 +804,7 @@ ecuio_status_t ecuio_j2534_inject_test_frame(ecuio_j2534_handle_t* /*h*/,
 {
     return ECUIO_ERR_NOT_IMPLEMENTED;
 }
+#endif
 
 } // extern "C"
 

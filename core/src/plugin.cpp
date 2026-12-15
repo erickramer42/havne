@@ -636,6 +636,7 @@ ecuio_least::version ecuio_least::of_plugin(const ecuio_plugin_t* plugin)
 
 std::atomic<uint64_t> ecuio_plugin_rules::g_test_core{0};
 
+#ifdef ECUIO_TEST_SEAMS
 extern "C" void ecuio_plugin_test_set_core_version(int on, uint32_t major,
                                                    uint32_t minor,
                                                    uint32_t patch)
@@ -646,3 +647,4 @@ extern "C" void ecuio_plugin_test_set_core_version(int on, uint32_t major,
                       (uint64_t{minor & 0xFFFF} << 16) | (patch & 0xFFFF),
         std::memory_order_relaxed);
 }
+#endif

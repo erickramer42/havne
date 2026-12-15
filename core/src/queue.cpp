@@ -336,11 +336,13 @@ ecuio_status_t ecuio_queue_read_conditions(ecuio_queue_t* queue,
                       });
 }
 
+#ifdef ECUIO_TEST_SEAMS
 uint32_t ecuio_queue_test_waiting(ecuio_queue_t* queue)
 {
     std::lock_guard<std::mutex> lock(queue->m);
     return queue->waiting;
 }
+#endif
 
 void ecuio_queue_close(ecuio_queue_t* queue)
 {

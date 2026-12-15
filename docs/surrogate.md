@@ -167,10 +167,10 @@ x86 name decoration.
 
 ## Environment knobs
 
-Test-oriented; unset in production. The fake's knobs are read by
-whichever fake instance serves the session, the child's included (the
-child inherits the parent's environment, so an x64 test process arms the
-x86 child's fake).
+Test-oriented; a release child reads no `ECUIO_SUR_TEST_*` knob. The
+fake's knobs are read by whichever fake instance serves the session, the
+child's included (the child inherits the parent's environment, so an x64
+test process arms the x86 child's fake).
 
 - `ECUIO_SUR_OPEN_MS`: replaces the 8000 ms window for `OP_OPEN`'s reply
   (floor 100 ms), not the child's startup.

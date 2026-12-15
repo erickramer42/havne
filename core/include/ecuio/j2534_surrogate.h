@@ -119,6 +119,7 @@ ecuio_status_t ecuio_j2534_sur_read_msg(ecuio_j2534_sur_handle_t* handle,
                                         uint32_t timeout_ms,
                                         bool* got_msg);
 
+#ifdef ECUIO_TEST_SEAMS
 /* TEST-ONLY: forward an injected frame through the surrogate into the
  * loaded module's InjectFrame export (fake DLL). UNIT/HARNESS use. */
 ecuio_status_t ecuio_j2534_sur_inject_test_frame(ecuio_j2534_sur_handle_t* handle,
@@ -126,6 +127,7 @@ ecuio_status_t ecuio_j2534_sur_inject_test_frame(ecuio_j2534_sur_handle_t* handl
                                                  uint32_t len,
                                                  uint32_t timestamp,
                                                  uint32_t rx_flags);
+#endif
 
 /* Polite SHUTDOWN, bounded wait, then job-object kill. NULL-safe.
  * trap: Linux kills through the child's pidfd, and a child the host reaped itself counts as exit 0

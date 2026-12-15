@@ -23,10 +23,12 @@
 
 std::atomic<bool> g_ecuio_conversation_door{false};
 
+#ifdef ECUIO_TEST_SEAMS
 extern "C" void ecuio_test_conversation_binding(int on)
 {
     g_ecuio_conversation_door.store(on != 0, std::memory_order_relaxed);
 }
+#endif
 
 namespace {
 

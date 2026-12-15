@@ -1,0 +1,2 @@
+### Changed
+- Release builds leave out core's test-only calls, the J2534 helper's `ECUIO_SUR_TEST_*` knobs and its frame-inject opcode: they are built only with `-DECUIO_TEST_SEAMS=ON`, which follows `BUILD_TESTING`.

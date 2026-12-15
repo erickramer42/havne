@@ -1,5 +1,6 @@
 
 #include "core_test_support.h"
+#include "test_hook.h"
 
 using namespace core_test;
 
@@ -393,3 +394,40 @@ TEST(CoreTest, MockFramesDecodeAgainstMockSignalSet)
     }
 }
 
+TEST(TestHookTest, ACallMeetsTheHookWithItsOwnUser)
+{
+    static int a = 0;
+    static int b = 0;
+    static std::atomic<int> calls{0};
+    static std::atomic<int> torn{0};
+    struct On {
+        static void a_hook(void* user)
+        {
+            calls.fetch_add(1);
+            if (user != &a) torn.fetch_add(1);
+        }
+        static void b_hook(void* user)
+        {
+            calls.fetch_add(1);
+            if (user != &b) torn.fetch_add(1);
+        }
+    };
+    ecuio_seam::hook hook;
+    std::atomic<bool> stop{false};
+    std::vector<std::thread> callers;
+    for (int t = 0; t < 3; ++t) {
+        callers.emplace_back([&] {
+            while (!stop.load()) hook.call();
+        });
+    }
+    for (int k = 0; k < 20000; ++k) {
+        hook.set(&On::a_hook, &a);
+        hook.set(&On::b_hook, &b);
+        hook.set(nullptr, nullptr);
+    }
+    hook.set(&On::a_hook, &a);
+    while (calls.load() == 0) std::this_thread::yield();
+    stop.store(true);
+    for (std::thread& c : callers) c.join();
+    EXPECT_EQ(torn.load(), 0);
+}

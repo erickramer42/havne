@@ -177,6 +177,14 @@ typedef ecuio_status_t (*ecuio_elm327_port_open_t)(const char* name,
                                                    char* why,
                                                    uint32_t why_cap);
 
+typedef ecuio_status_t (*ecuio_test_awake_take_t)(uint32_t level,
+                                                  const char* why,
+                                                  void** out_handle,
+                                                  const char** out_detail);
+typedef void (*ecuio_test_awake_release_t)(void* handle);
+typedef int (*ecuio_test_host_power_t)(int* percent);
+
+#ifdef ECUIO_TEST_SEAMS
 /* TEST-ONLY: the opener ELM327 sessions created after this call use;
  * NULL restores the OS's serial ports. HARNESS use (the session tests'
  * fake ELM327, tests/fake_elm327.h): it replaces only the port, so the
@@ -287,6 +295,7 @@ void ecuio_socketcan_test_vcan_as_can(int on);
  * The session tests keep their logs, and their pruning, out of the
  * user's. */
 void ecuio_elm327_set_log_dir(const char* dir);
+#endif
 
 /*
  * J2534 transport factory (Win32). URI grammar:
@@ -460,6 +469,7 @@ ecuio_status_t ecuio_j2534_read_version(ecuio_j2534_handle_t* handle,
 uint32_t ecuio_j2534_backend(const ecuio_j2534_handle_t* handle);
 uint32_t ecuio_j2534_dll_arch(const ecuio_j2534_handle_t* handle);
 
+#ifdef ECUIO_TEST_SEAMS
 /* TEST-ONLY: inject a frame into the child's fake DLL through its
  * InjectFrame hook (OP_INJECT). HARNESS use: never in product paths;
  * real messages arrive via ecuio_j2534_read_msg. */
@@ -468,7 +478,9 @@ ecuio_status_t ecuio_j2534_inject_test_frame(ecuio_j2534_handle_t* handle,
                                              uint32_t len,
                                              uint32_t timestamp,
                                              uint32_t rx_flags);
+#endif
 
+#ifdef ECUIO_TEST_SEAMS
 /* Test-only (ADR-0049), never in recording.h: hold keeps the
  * recorder's writer from draining its ring until released, so a test
  * fills it; fail_writes makes its next write fail as a full disk does;
@@ -542,24 +554,19 @@ void ecuio_session_test_after_dispatch_takes(void (*hook)(void* user),
  * set, or a refusal with *out_detail the words core puts in the detail.
  * A hold keeps the release it was taken under; NULL for both restores the
  * platform's. One for the process. */
-typedef ecuio_status_t (*ecuio_test_awake_take_t)(uint32_t level,
-                                                  const char* why,
-                                                  void** out_handle,
-                                                  const char** out_detail);
-typedef void (*ecuio_test_awake_release_t)(void* handle);
 void ecuio_test_set_awake_platform(ecuio_test_awake_take_t take,
                                    ecuio_test_awake_release_t release);
 
 /* Test-only: read stands in for the host's power (core/src/host_power.h):
  * -1 unknown, 0 on its battery, 1 on mains, *percent the battery's (-1
  * none). NULL restores the platform's. One for the process. */
-typedef int (*ecuio_test_host_power_t)(int* percent);
 void ecuio_test_set_host_power(ecuio_test_host_power_t read);
 
 /* Test-only: every run's start judges its plan write-class (1) or by its
  * steps (0), so the write envelope is reached before a write step exists.
  * One for the process. */
 void ecuio_test_operation_write_class(int on);
+#endif
 
 #ifdef __cplusplus
 }

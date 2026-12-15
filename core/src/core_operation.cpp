@@ -799,10 +799,12 @@ void ecuio_operation_free(ecuio_operation::session_run* o) noexcept
 
 extern "C" {
 
+#ifdef ECUIO_TEST_SEAMS
 void ecuio_test_operation_write_class(int on)
 {
     g_write_class.store(on != 0);
 }
+#endif
 
 ecuio_status_t
 ecuio_session_operation_start(ecuio_session_t* session,
