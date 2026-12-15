@@ -28,6 +28,22 @@ add_library(ecuio-core STATIC
     src/obdb_import.cpp
     src/profile_registry.cpp
     src/queue.cpp
+    src/request_engine_declared.cpp
+    src/request_engine_diag.cpp
+    src/request_engine_focus.cpp
+    src/request_engine_ident.cpp
+    src/request_engine_modules.cpp
+    src/request_engine_pack.cpp
+    src/request_engine_quiet.cpp
+    src/request_engine_reply.cpp
+    src/request_engine_rotation.cpp
+    src/request_engine_scan.cpp
+    src/request_engine_send.cpp
+    src/request_engine_services.cpp
+    src/request_engine_session.cpp
+    src/request_engine_state.cpp
+    src/request_engine_table.cpp
+    src/request_engine_walk.cpp
     src/recorder.cpp
     src/recorder_armed.cpp
     src/recorder_attach.cpp
