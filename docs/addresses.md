@@ -18,7 +18,7 @@ hold. A well-formed one can still fail at the hardware.
 
 ## Rules every address follows
 
-- Keys are lower case. `Profile=obd2` is refused.
+- The scheme takes any case; keys, `bt:` and `ble:` are lower case.
 - A key the scheme doesn't take is refused, listing the keys it does.
 - A key given twice takes its last value, except `did`, whose values add
   up. Every value given is checked, a bad first one included.

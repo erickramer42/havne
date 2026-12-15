@@ -233,20 +233,16 @@ QVariantList BluetoothDevices::adapters() const
 
 QString BluetoothDevices::streamName(const QString& uri)
 {
-    const ecuio_uri_scheme_t scheme = BridgeFormats::uriScheme(uri);
-    if (scheme.backend != ECUIO_BACKEND_ELM327) {
+    if (BridgeFormats::streamLink(uri).isEmpty()) {
         return {};
     }
+    const ecuio_uri_scheme_t scheme = BridgeFormats::uriScheme(uri);
     QString port = uri.mid(static_cast<qsizetype>(scheme.prefix_len));
     const qsizetype q = port.indexOf(QLatin1Char('?'));
     if (q >= 0) {
         port.truncate(q);
     }
-    if (port.startsWith(QLatin1String("bt:")) ||
-        port.startsWith(QLatin1String("ble:"))) {
-        return port;
-    }
-    return {};
+    return port;
 }
 
 void BluetoothDevices::setStatus(const QString& status, bool warns)

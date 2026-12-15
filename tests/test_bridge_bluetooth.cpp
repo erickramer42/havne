@@ -273,7 +273,8 @@ TEST(BridgeTest, RelayCarriesOneComputerAndEndsWithItsAdapter)
         RelayFixture f;
         for (const char* uri :
              {"elm327://ble:00:11:22:33:44:55", "elm327://COM5",
-              "elm327://bt:", "mock://demo", "elm327://192.168.0.10:35000"}) {
+              "elm327://bt:", "mock://demo", "elm327://192.168.0.10:35000",
+              "elm327://BT:00:11:22:33:44:55"}) {
             EXPECT_FALSE(f.relay.start(uri, 0).isEmpty()) << uri;
             EXPECT_FALSE(f.relay.running()) << uri;
         }
