@@ -25,6 +25,12 @@ static_assert(ECUIO_STEP_SESSION_EXTENDED == ECUIO_SESSION_EXTENDED,
 constexpr uint8_t kEcuReset = 0x11;
 constexpr uint8_t kHardReset = 0x01;
 
+inline void run_entered(session_run& o)
+{
+    o.hg = helper_gate{};
+    entered(o.r);
+}
+
 /* The view follows the machine: taken under the lock only when it moved.
  * The worker alone writes the view while the run is its own, so it reads
  * its own fields without the lock. */
@@ -403,7 +409,7 @@ inline void word_end(ecuio_session_t* s, ecuio_bound_channel& b, session_run& o,
         b.hold_settle = false;
         b.settle_held = false;
         o.busy_since_us = 0;
-        entered(o.r);
+        run_entered(o);
         step_pause(o, now_us);
     } else if (delayed) {
         o.delay_waited = true;
@@ -510,7 +516,7 @@ inline void enter(ecuio_session_t* s, session_run& o, ecuio_request_engine* e,
         return;
     }
     if (!programming && binds_first(*o.p)) {
-        entered(o.r); /* its identifiers, read with no unlock */
+        run_entered(o);
         return;
     }
     if (programming && o.own == own_step::none) {
@@ -529,7 +535,7 @@ inline void enter(ecuio_session_t* s, session_run& o, ecuio_request_engine* e,
     if (o.marked) {
         give_word(*b, o, now_us);
     } else if (open) {
-        entered(o.r);
+        run_entered(o);
         step_pause(o, now_us);
     } else {
         not_entered(o.r, run_end::unlock_refused);

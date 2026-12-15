@@ -26,7 +26,12 @@ CONSTANTS Rogue, MaxRuns, MaxFaults, MaxPending, Layout
 \* whose past_floor withholds a helper 34/36/37 and every start routine
 \* once an erase was sent (HelperGate). kern is a plan that carries one;
 \* the module (sim_kernel.h) drops it on any session entry, reset or power
-\* loss, and answers an erase or a write only while it runs. Leave is the
+\* loss, and answers an erase or a write only while it runs. hclaim is the
+\* plan's helper window, held to the map's ram by helper_open_ok;
+\* gate.loaded is helper_gate.loaded (a whole download answered 77, void
+\* at a 10, an 11 or a new 34, and at run_entered). RAM holds the helper
+\* only until a session entry, reset or power loss; a start on RAM that
+\* does not hold it runs whatever is there and may write any address. Leave is the
 \* plan's leave, request_operation_steps.h own_leave ("functional_reset":
 \* a suppressed 11 81, after the check passed or before any erase).
 \* The map (ADR-0072): Allowed is memory_map.h sector_in_map, held by
@@ -51,6 +56,7 @@ Boot == IF Layout = "split" THEN {0, 2} ELSE BootDecl
 FlashRanges == {4, 5}
 RamRanges == {3}
 HelperRam == {3}
+HClaims == IF Rogue THEN {0, 3, 4} ELSE HelperRam
 StartIds == {"go"}
 UnitOf(a) == IF Layout = "wide" /\ a \in {2, 4} THEN {2, 4} ELSE {a}
 Allowed(a) == UnitOf(a) \subseteq FlashRanges
@@ -68,8 +74,9 @@ NoReq == [svc |-> "none", target |-> 0, field |-> 0, w |-> Width, ctr |-> 0,
 NoWire == [st |-> "none", q |-> NoReq, pos |-> FALSE, pass |-> FALSE]
 IdleRun == [ph |-> "idle", rec |-> FALSE, i |-> 1, ctr |-> 0,
             canceled |-> FALSE, result |-> "none", sentErase |-> FALSE,
-            chk |-> FALSE, claim |-> SectorUnits, pend |-> 0]
-OpenGate == [erased |-> None, open |-> FALSE, acked |-> 0, checked |-> FALSE]
+            chk |-> FALSE, claim |-> SectorUnits, hclaim |-> 3, pend |-> 0]
+OpenGate == [erased |-> None, open |-> FALSE, acked |-> 0, checked |-> FALSE,
+             loaded |-> FALSE]
 IdleClose == [heard |-> FALSE, silent |-> 0, off |-> FALSE]
 
 VARIABLES mod, run, gate, wire, disk, faults, runs,
@@ -119,8 +126,9 @@ Begin(rec) ==
     /\ run.ph \in {"idle", "ended"}
     /\ wire.st = "none"
     /\ rec \/ runs < MaxRuns
-    /\ \E c \in Claims :
-           run' = [IdleRun EXCEPT !.ph = "enter", !.rec = rec, !.claim = c]
+    /\ \E c \in Claims, h \in HClaims :
+           run' = [IdleRun EXCEPT !.ph = "enter", !.rec = rec, !.claim = c,
+                                  !.hclaim = h]
     /\ gate' = OpenGate
     /\ runs' = IF rec THEN runs ELSE runs + 1
     /\ key' = "on"
@@ -187,7 +195,9 @@ Late == IF Rogue
 Candidates ==
     CASE run.ph = "helper" ->
             {[NoReq EXCEPT !.svc = "hdl", !.target = t, !.field = t] :
-             t \in IF Rogue THEN Addr ELSE HelperRam}
+             t \in IF Rogue THEN Addr ELSE {run.hclaim}}
+            \cup (IF Rogue THEN {[NoReq EXCEPT !.svc = "start", !.id = "go"]}
+                  ELSE {})
       [] run.ph = "hstart" ->
             {[NoReq EXCEPT !.svc = "start", !.id = i] : i \in Ids}
       [] run.ph = "erase" -> Spans("erase") \cup Late
@@ -205,8 +215,9 @@ Candidates ==
 HelperGate == ~run.sentErase
 
 GatePass(q) ==
-    CASE q.svc = "hdl" -> q.field \in HelperRam /\ HelperGate
-      [] q.svc = "start" -> q.id \in StartIds /\ HelperGate
+    CASE q.svc = "hdl" ->
+            q.field = run.hclaim /\ q.field \in RamRanges /\ HelperGate
+      [] q.svc = "start" -> q.id \in StartIds /\ HelperGate /\ gate.loaded
       [] q.svc = "erase" ->
             /\ q.w = Width /\ q.field \in run.claim /\ Allowed(q.field)
             /\ ~gate.open
@@ -246,6 +257,9 @@ Reply(m, pos, pass) ==
     /\ wire' = [wire EXCEPT !.st = "rep", !.pos = pos, !.pass = pass]
 
 Ready == mod.sess = "prog" /\ mod.unl /\ mod.win = None
+RamLost(m) == [m EXCEPT !.mem = [a \in Addr |->
+                                    IF a \in RamRanges THEN "old"
+                                    ELSE m.mem[a]]]
 HelperRuns == ~kern \/ mod.helper
 
 DeliverErase ==
@@ -271,9 +285,9 @@ DeliverOther ==
     /\ LET q == wire.q IN
        CASE q.svc = "10" ->
               IF BootIntact
-              THEN Reply([mod EXCEPT !.sess = "prog", !.unl = FALSE,
-                                     !.win = None, !.got = 0,
-                                     !.helper = FALSE], TRUE, FALSE)
+              THEN Reply([RamLost(mod) EXCEPT !.sess = "prog", !.unl = FALSE,
+                                              !.win = None, !.got = 0,
+                                              !.helper = FALSE], TRUE, FALSE)
               ELSE wire' = [wire EXCEPT !.st = "lost"] /\ mod' = mod
          [] q.svc = "hdl" ->
               Reply([mod EXCEPT !.mem[q.field] = "helper"], TRUE, FALSE)
@@ -282,9 +296,13 @@ DeliverOther ==
                   Reply([mod EXCEPT !.mem[a] = "erased", !.passed = FALSE],
                         TRUE, FALSE)
          [] q.svc = "start" /\ q.id # "erase" ->
-              IF mod.sess = "prog" /\ mod.unl
+              IF ~(mod.sess = "prog" /\ mod.unl)
+              THEN Reply(mod, FALSE, FALSE)
+              ELSE IF \A r \in HelperRam : mod.mem[r] = "helper"
               THEN Reply([mod EXCEPT !.helper = TRUE], TRUE, FALSE)
-              ELSE Reply(mod, FALSE, FALSE)
+              ELSE \E a \in Addr :
+                       Reply([mod EXCEPT !.mem[a] = "erased", !.passed = FALSE],
+                             TRUE, FALSE)
          [] q.svc = "27" ->
               Reply([mod EXCEPT !.unl = (mod.sess = "prog")],
                     mod.sess = "prog", FALSE)
@@ -312,17 +330,17 @@ DeliverOther ==
               Reply(mod, Ready, mod.mem[q.field] = "new")
          [] q.svc = "p" ->
               IF key = "on" /\ ~mod.rst
-              THEN Reply([mod EXCEPT !.sess = "def", !.unl = FALSE,
-                                     !.win = None, !.helper = FALSE],
+              THEN Reply([RamLost(mod) EXCEPT !.sess = "def", !.unl = FALSE,
+                                              !.win = None, !.helper = FALSE],
                          TRUE, FALSE)
               ELSE wire' = [wire EXCEPT !.st = "lost"] /\ mod' = mod
          [] q.svc = "14" ->
               \/ Reply(mod, TRUE, FALSE)
               \/ wire' = [wire EXCEPT !.st = "lost"] /\ mod' = mod
          [] OTHER ->
-              LET m == [mod EXCEPT !.sess = "def", !.unl = FALSE,
-                                   !.win = None, !.helper = FALSE,
-                                   !.rst = TRUE]
+              LET m == [RamLost(mod) EXCEPT !.sess = "def", !.unl = FALSE,
+                                            !.win = None, !.helper = FALSE,
+                                            !.rst = TRUE]
               IN \/ Reply(m, TRUE, FALSE)
                  \/ wire' = [wire EXCEPT !.st = "lost"] /\ mod' = m
     /\ UNCHANGED <<fixed, closed, jmatch, run, gate, disk, faults, runs, hist>>
@@ -364,6 +382,8 @@ Advance(q) ==
 
 GateAnswered(q) ==
     CASE q.svc = "erase" -> [gate EXCEPT !.erased = q.field]
+      [] q.svc = "hdl" -> [gate EXCEPT !.loaded = TRUE]
+      [] q.svc = "10" -> [gate EXCEPT !.loaded = FALSE]
       [] q.svc = "open" -> [gate EXCEPT !.open = TRUE, !.acked = 0]
       [] q.svc = "block" -> [gate EXCEPT !.acked = @ + 1]
       [] q.svc = "exit" -> [gate EXCEPT !.open = FALSE, !.erased = None]
@@ -432,8 +452,8 @@ Lost == IF wire.st \in {"req", "rep"} THEN [wire EXCEPT !.st = "lost"]
         ELSE wire
 
 PowerLoss ==
-    Fault(Lost, [mod EXCEPT !.sess = "def", !.unl = FALSE, !.win = None,
-                            !.got = 0, !.helper = FALSE])
+    Fault(Lost, [RamLost(mod) EXCEPT !.sess = "def", !.unl = FALSE,
+                                     !.win = None, !.got = 0, !.helper = FALSE])
 
 Drop == wire.st \in {"req", "rep"} /\ Fault(Lost, mod)
 
@@ -571,6 +591,8 @@ WireInMap ==
           [] q.svc = "hdl" -> q.field \in HelperRam
           [] q.svc = "read" -> q.field \in FlashRanges \ Boot
           [] OTHER -> q.id # "erase"
+
+HelperInRam == \A q \in sent : q.svc = "hdl" => q.field \in RamRanges
 
 HelperBeforeFloor == ~late
 

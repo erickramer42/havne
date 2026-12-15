@@ -1,0 +1,13 @@
+expect: NoProtectedWrite FlashSequence
+
+--- a/FlashSequence.tla
++++ b/FlashSequence.tla
+@@ -216,7 +216,7 @@
+ 
+ GatePass(q) ==
+     CASE q.svc = "hdl" ->
+-            q.field = run.hclaim /\ q.field \in RamRanges /\ HelperGate
++            q.field = run.hclaim /\ HelperGate
+       [] q.svc = "start" -> q.id \in StartIds /\ HelperGate /\ gate.loaded
+       [] q.svc = "erase" ->
+             /\ q.w = Width /\ q.field \in run.claim /\ Allowed(q.field)

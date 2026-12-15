@@ -236,3 +236,15 @@ helper-after-floor, start-id-is-erase, recovery-skips-helper, reset-before-check
 Constant change: `ECUIO_OPERATION_FLASH_HELPER` 0x8 (derived, `ecuio_plugin_operation_flash_t.flags`) and
 `ECUIO_OPERATION_LEAVE_FUNCTIONAL_RESET` 4, both new; no struct grows. A flash's `step_count` counts the helper's two
 steps, `image_bytes` the images alone, and `ecuio_plugin_operation_kernel` answers for it.
+
+**Note (2026-12-15), the helper that starts is the plan's blob, whole:** the start routine jumps into RAM with the
+module unlocked, the one request whose effect the map cannot bound, so `wire_ok` now holds it to the fingerprinted
+bytes, for a flash's helper and a kernel read's alike: each helper `36` carries the blob's bytes at the acknowledged
+offset (a byte-identical resend passes); a `31 01` with one of the kernel's start ids goes out only while the gate
+holds a whole download, its `37` let out with every byte acknowledged and answered `77`; a `10`, an `11`, a new `34`
+or the run's session entry voids that. A refusal is the existing outside-the-plan end, before the frame goes out, so
+before the floor; first run, resume and recovery go through the same gate. `FlashSequence.tla` makes the helper
+window a plan claim held to the map's ram (`HelperInRam`), lets RAM hold the helper only until a session entry, reset
+or power loss, and lets a start on RAM that does not hold it write any address; mutants start-before-download and
+helper-window-by-plan break `NoProtectedWrite`. `FlashRecovery.tla` is unchanged: it abstracts the helper as one
+step before each run's erase. Constant change: none.

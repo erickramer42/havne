@@ -5,11 +5,13 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 
 namespace ecuio_operation {
 
 struct helper_gate {
     bool open = false;
+    bool loaded = false;
     uint8_t asked = 0;
     uint8_t counter = 0;
     uint32_t asked_len = 0;
@@ -56,7 +58,9 @@ inline bool helper_wire_ok(helper_gate& g, const plan& p, const uint8_t* pdu,
             return len == 2;
         }
         return len >= 3 && pdu[1] == g.counter && len <= g.block_most &&
-               g.acked + (len - 2) <= p.helper.blob.size();
+               g.acked + (len - 2) <= p.helper.blob.size() &&
+               std::memcmp(pdu + 2, p.helper.blob.data() + g.acked, len - 2) ==
+                   0;
     case 0x37:
         return len == 1 &&
                (!g.open || closing || g.acked == p.helper.blob.size());
@@ -65,11 +69,8 @@ inline bool helper_wire_ok(helper_gate& g, const plan& p, const uint8_t* pdu,
     }
 }
 
-inline bool helper_asks(const plan& p, const uint8_t* pdu, uint32_t len)
+inline bool helper_start(const plan& p, const uint8_t* pdu, uint32_t len)
 {
-    if (pdu[0] == 0x34 || pdu[0] == 0x36 || pdu[0] == 0x37) {
-        return true;
-    }
     if (len < 4 || pdu[0] != 0x31 || pdu[1] != 0x01) {
         return false;
     }
@@ -80,6 +81,12 @@ inline bool helper_asks(const plan& p, const uint8_t* pdu, uint32_t len)
         }
     }
     return false;
+}
+
+inline bool helper_asks(const plan& p, const uint8_t* pdu, uint32_t len)
+{
+    return pdu[0] == 0x34 || pdu[0] == 0x36 || pdu[0] == 0x37 ||
+           helper_start(p, pdu, len);
 }
 
 inline bool wire_ok(helper_gate& g, const plan& p, const uint8_t* pdu,
@@ -95,8 +102,14 @@ inline bool wire_ok(helper_gate& g, const plan& p, const uint8_t* pdu,
         erase_id(p.memory, static_cast<uint16_t>(pdu[2] << 8 | pdu[3]))) {
         return false;
     }
+    if (helper_start(p, pdu, len) && !g.loaded) {
+        return false;
+    }
     if (!helper_wire_ok(g, p, pdu, len, closing)) {
         return false;
+    }
+    if (pdu[0] == 0x10 || pdu[0] == 0x11 || pdu[0] == 0x34) {
+        g.loaded = false;
     }
     const bool download =
         pdu[0] == 0x34 || (g.open && (pdu[0] == 0x36 || pdu[0] == 0x37));
@@ -105,7 +118,8 @@ inline bool wire_ok(helper_gate& g, const plan& p, const uint8_t* pdu,
     return true;
 }
 
-inline void wire_answered(helper_gate& g, const uint8_t* d, size_t n)
+inline void wire_answered(helper_gate& g, const plan& p, const uint8_t* d,
+                          size_t n)
 {
     const uint8_t was = g.asked;
     if (was == 0 || n < 1 || d[0] != static_cast<uint8_t>(was + 0x40)) {
@@ -125,6 +139,7 @@ inline void wire_answered(helper_gate& g, const uint8_t* d, size_t n)
         g.acked += g.asked_len - 2;
         ++g.counter;
     } else if (was == 0x37) {
+        g.loaded = g.acked == p.helper.blob.size();
         g.open = false;
     }
 }

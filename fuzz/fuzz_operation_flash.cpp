@@ -515,7 +515,7 @@ bool helper_ran(reader& in, const setup& u)
         if (in.byte() == 0xFD) {
             answer.back() ^= 0x01;
         }
-        wire_answered(g, answer.data(), answer.size());
+        wire_answered(g, u.p, answer.data(), answer.size());
         const helper_took t =
             helper_take(k, h, u.wire, answer.data(), answer.size());
         if (t == helper_took::bad) {
