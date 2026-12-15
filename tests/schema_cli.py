@@ -1,3 +1,4 @@
+import itertools
 import json
 import os
 import subprocess
@@ -7,13 +8,12 @@ class Cli:
     def __init__(self, exe, scratch):
         self.exe = exe
         self.scratch = scratch
-        self.count = 0
+        self.count = itertools.count(1)
 
     def check(self, kind, doc=None, path=None):
         """(accepted, the refusal's detail) from signals or plugins check"""
         if path is None:
-            self.count += 1
-            path = os.path.join(self.scratch, f"case{self.count}.json")
+            path = os.path.join(self.scratch, f"case{next(self.count)}.json")
             with open(path, "w", encoding="utf-8", newline="\n") as f:
                 json.dump(doc, f, ensure_ascii=False, indent=1)
         word = {"signal-file": "signals", "condition-file": "conditions"}.get(kind, "plugins")

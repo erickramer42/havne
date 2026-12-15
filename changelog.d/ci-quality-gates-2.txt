@@ -1,0 +1,6 @@
+### Added
+- CI's `diff-coverage` job fails a `safety` or `abi` pull request when fewer than 90% of its changed product lines that a coverage report measures ran (`scripts/diff_cover.py`); `core-sanitizers` builds with `--coverage` for it, and on `main` it warns with `win-coverage`'s reports too.
+- CI's `core-tsan` job runs core and its tests under ThreadSanitizer on `safety` and `abi` pull requests and on `main`, report-only for now, with the known races waived in `scripts/tsan-waivers.txt`.
+
+### Changed
+- ThreadSanitizer no longer runs in the nightly workflow; `core-tsan` replaces it.

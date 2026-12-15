@@ -212,6 +212,17 @@ named `file:line` with its text. A case that times out counts as a kill. Bounded
 A whole-tree run would take hours, and `agent_tools affected` lives outside the repository. Diff coverage,
 property tests and a TSan PR job are separate gates.
 
+**Note (2026-12-15):** The other gates. `diff-coverage` fails a PR or a manual run when fewer than 90% of its changed
+product lines that a coverage report measures ran (`scripts/diff_cover.py`). `win-coverage` stays off pull requests,
+so the PR's counts come from `core-sanitizers` built with `--coverage`: a `safety` or `abi` PR is judged on core and
+`havne-cli` lines, and `main` warns on every merge with the app's too. `core-tsan` moves ThreadSanitizer from the nightly
+run into CI for the same PRs and `main`. The tree is not clean (a re-armed run in `core_operation.cpp` races the
+worker's read of the ended one, and two tests read their captures unsynchronized), so it starts report-only with those
+races in `scripts/tsan-waivers.txt`; it fails on a race outside the list once that core race is fixed. Property tests
+need no new library: every fuzz harness aborts on a broken invariant (an ISO-TP round trip, a recording that reads
+twice alike) and runs on these PRs, the hand-written property cases scale by `ECUIO_PROPERTY_SCALE` nightly, and the Python package
+is ctypes over the same core, so RapidCheck and Hypothesis would repeat them.
+
 ## ADR-0075: A change updates its docs or CI refuses it
 
 **Status:** Accepted.
