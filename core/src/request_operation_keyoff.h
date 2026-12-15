@@ -259,7 +259,7 @@ inline bool keyoff_due(ecuio_session_t* s, session_run& o,
         return keyoff_asking(s, o, e, now_us);
     }
     if (o.keyoff == keyoff_step::off) {
-        ecuio_engine_session_keyed_off(e, o.channel);
+        ecuio_engine_session_keyed_off(e);
     }
     return keyoff_clears(s, o, e, now_us);
 }

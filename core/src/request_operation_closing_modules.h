@@ -59,16 +59,22 @@ inline void plan_clear_told(session_run& o, uint32_t m, uint8_t sid,
         o.cmods[m].plan_cleared || (reached && sid == 0x14);
 }
 
+inline bool iso15765_functional_listener(uint32_t tx, uint32_t functional)
+{
+    return functional > 0x7FFu ? (tx & 0xFFFF00FFu) == 0x18DA00F1u
+                               : tx >= 0x7E0u && tx <= 0x7E7u;
+}
+
 inline void functional_clear_told(const ecuio_session_t* s, session_run& o,
                                   const ecuio_request_engine* e, uint8_t sid)
 {
     if (sid != 0x14 || e->aside_failed) {
         return;
     }
-    const bool wide = e->aside_tx > 0x7FFu;
     for (uint32_t m = 0; m < e->chan_count && m < s->module_tx.size(); ++m) {
         o.cmods[m].plan_cleared =
-            o.cmods[m].plan_cleared || (s->module_tx[m] > 0x7FFu) == wide;
+            o.cmods[m].plan_cleared ||
+            iso15765_functional_listener(s->module_tx[m], e->aside_tx);
     }
 }
 

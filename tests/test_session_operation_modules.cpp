@@ -210,9 +210,12 @@ CASE_ROW(all_modules, a_plans_own_clear_and_the_sweep_send_each_module_one, b)
 CASE_ROW(all_modules, a_functional_plan_clear_is_each_modules_one, b)
 {
     b.node.s.kernel.on = true;
-    b.beside.resize(1);
-    ASSERT_NO_FATAL_FAILURE(b.start(made_of(
-        1, false, R"([{"request": "14 FF FF FF", "functional": true}])")));
+    b.beside.resize(2);
+    conversation_test::Made m = made_of(
+        1, false, R"([{"request": "14 FF FF FF", "functional": true}])");
+    m.ecus.pop_back();
+    m.ecus += R"(, {"id": "tcm", "rx": "7E9", "tx": "7E1"}])";
+    ASSERT_NO_FATAL_FAILURE(b.start(m));
     ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
     const ecuio_operation_state_t v = b.until_ended(20000);
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
@@ -223,7 +226,9 @@ CASE_ROW(all_modules, a_functional_plan_clear_is_each_modules_one, b)
     EXPECT_EQ(functional, 1u);
     EXPECT_EQ(std::count(b.sent.begin(), b.sent.end(), kClear), 0)
         << "the run's module";
-    EXPECT_EQ(count_of(b.beside[0], kClear), 0u) << "the module beside";
+    EXPECT_EQ(count_of(b.beside[0], kClear), 1u)
+        << "a module at 600 may not hear 7DF: the sweep clears it";
+    EXPECT_EQ(count_of(b.beside[1], kClear), 0u) << "the module at 7E1";
 }
 
 CASE_ROW(all_modules, a_part_written_module_is_neither_swept_nor_hangs_the_end,
