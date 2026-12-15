@@ -2516,6 +2516,7 @@ jobs:
 
       - name: Fail on a surviving mutant
         if: success() || failure()
+        shell: bash
         run: python3 -P scripts/mut_gate.py judge "$RUNNER_TEMP/plan.json" "$RUNNER_TEMP/mut-gate.json" | tee -a "$GITHUB_STEP_SUMMARY"
 
   fuzz-prune:
