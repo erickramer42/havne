@@ -18,6 +18,7 @@
 #include "pid_support.h"
 #include "request_talk.h"
 #include "request_timing.h"
+#include "uds_ids.h"
 
 #include <algorithm>
 #include <cstring>
@@ -50,17 +51,6 @@ constexpr uint32_t ECUIO_ENGINE_INFLIGHT_DEFAULT = 4;
 constexpr int64_t ECUIO_ENGINE_P2_US = 50000;
 static_assert(ECUIO_ENGINE_P2_US < ECUIO_ENGINE_WAIT_US,
               "a reply inside the wait can be late");
-
-/* Negative responses: 7F <service> <code> (ISO 14229-1). */
-constexpr uint8_t ECUIO_NEGATIVE_RESPONSE = 0x7F;
-constexpr uint8_t ECUIO_NRC_SERVICE_NOT_SUPPORTED = 0x11;
-constexpr uint8_t ECUIO_NRC_SUBFUNCTION_NOT_SUPPORTED = 0x12;
-constexpr uint8_t ECUIO_NRC_REQUEST_OUT_OF_RANGE = 0x31;
-constexpr uint8_t ECUIO_NRC_BUSY_REPEAT_REQUEST = 0x21;
-constexpr uint8_t ECUIO_NRC_SECURITY_ACCESS_DENIED = 0x33;
-constexpr uint8_t ECUIO_NRC_RESPONSE_PENDING = 0x78;
-constexpr uint8_t ECUIO_NRC_SUBFUNCTION_NOT_IN_ACTIVE_SESSION = 0x7E;
-constexpr uint8_t ECUIO_NRC_NOT_IN_ACTIVE_SESSION = 0x7F;
 
 /* Session control (ADR-0060): the one session core enters, the one a
  * close returns to, and tester present. ISO 14229-2's S3 server time is

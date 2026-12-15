@@ -5,6 +5,7 @@
 #include "memory_map.h"
 #include "operation_plan.h"
 #include "request_talk.h"
+#include "uds_ids.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -711,12 +712,11 @@ inline void flash_reply(flash_run& r, const uint8_t* d, size_t n)
         return;
     }
     const uint8_t sid = flash_service(r);
-    const bool negative = n == 3 && d[0] == 0x7F && d[1] == sid;
-    if (negative && d[2] == 0x78) {
+    if (uds_pending_for(sid, d, n)) {
         r.floor = r.floor || flash_moves_floor(r);
         return;
     }
-    if (negative) {
+    if (uds_negative_for(sid, d, n)) {
         flash_refused(r, d[2]);
         return;
     }
@@ -740,7 +740,7 @@ inline void flash_reply(flash_run& r, const uint8_t* d, size_t n)
 inline void flash_busy_refused(flash_run& r)
 {
     if (r.asked) {
-        flash_refused(r, 0x21);
+        flash_refused(r, ECUIO_NRC_BUSY_REPEAT_REQUEST);
     }
 }
 
