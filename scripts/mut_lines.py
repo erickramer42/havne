@@ -273,7 +273,6 @@ def configure(tree, ms):
     if ms:
         hdr = tree.b / "mutant_on.h"
         hdr.write_text(ms.HEADER)
-        cmd.append(f"-DCMAKE_C_FLAGS=-include {hdr}")
         cxx += f" -include {hdr}"
     cmd.append(f"-DCMAKE_CXX_FLAGS={cxx}")
     for step in (cmd, None):
