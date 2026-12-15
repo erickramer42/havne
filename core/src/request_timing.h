@@ -36,7 +36,8 @@ struct timing_hist {
         if (v < 2 * kSub) {
             return static_cast<int>(v);
         }
-        int b = 0;
+        static_assert(2 * kSub == 1 << 4, "v >= 2 * kSub has log2 >= 4");
+        int b = 4;
         while (b < 31 && (v >> (b + 1)) != 0) {
             ++b; /* floor(log2 v), at least 4; 31 at most (a shift by the
                     width is undefined, and on x86 shifts by nothing) */
