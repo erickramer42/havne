@@ -211,3 +211,30 @@ named `file:line` with its text. A case that times out counts as a kill. Bounded
 **Why:** Mutating only the changed lines and only their cases keeps the gate inside one PR's CI cycle.
 A whole-tree run would take hours, and `agent_tools affected` lives outside the repository. Diff coverage,
 property tests and a TSan PR job are separate gates.
+
+## ADR-0075: A change updates its docs or CI refuses it
+
+**Status:** Accepted.
+
+**Context:** Docs were brought up to date by a manual pass before a release, so a how-to could go stale for weeks:
+`dvi://` merged with no address section, and the memory map's refusals and the dump, flash and recovery steps had
+no user doc at all.
+
+**Decision:**
+- **A docs map.** `scripts/docs_map.json` maps user-visible paths (address schemes' transports, `havne-cli`
+  commands, the public headers, the app's pages, `schema/`) to the doc, and where it fits the heading, that
+  describes them. `pr-text.yml` fails a PR that changes a mapped path and none of its docs, unless the body holds
+  `Docs: none (<why>)`. A doc counts as changed by its file, not its section. `docs_map.py lint` holds the map to
+  the tree: every entry points at what exists, and every scheme, command, header, page and schema is mapped.
+- **Executable how-tos.** `scripts/doc_blocks.py` runs each shell block of README.md and the user guide against
+  the built `havne-cli` (`DocBlocksTest.TheHowTosRun`), checks an `output` block's lines in order, and takes a
+  block that can't run only with `<!-- doc-run: skip (<why>) -->`. In every user doc, a `havne-cli` command must
+  name a real command and only options its usage lists.
+- **Gaps.** `docs_map.py gaps` lists ADRs no user doc cites, schemes with no heading in addresses.md, commands
+  and ABI functions no doc names, and feat or fix fragments none of whose code spans a user doc holds. CI fails a
+  new gap and a baseline line that is no longer one (`scripts/docs-gaps-baseline.txt`, which only shrinks).
+
+**Why:** The change that alters a surface is the one that knows its doc; a waiver in words keeps a refactor
+cheap and leaves the reason in the PR. A file-level touch is a weak proof but never refuses a right change; the
+spans' check and the run blocks catch a doc that names what no longer exists. Generated references (the CLI's
+usage, the manifest's fields from `schema/`) are the next step and clear the command gaps.

@@ -323,6 +323,13 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME DocsOnlyTest.Lint
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/docs_only.py lint
         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+    add_test(NAME DocsMapTest.SelfTest
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/docs_map.py selftest)
+    add_test(NAME DocsMapTest.Lint
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/docs_map.py lint
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+    add_test(NAME DocBlocksTest.SelfTest
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/doc_blocks.py selftest)
     add_test(NAME ClosingCaptureTest.SelfTest
         COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/scripts/closing_capture.py selftest)
     add_test(NAME PrTextCheckTest.SelfTest
@@ -1043,6 +1050,11 @@ if(TARGET havne-cli)
             -- $<TARGET_FILE:havne-cli> stream
                "mock://x?profile=plugin.example-sim.base"
                --plugin ${_cli_example} --values --count 6)
+        add_test(NAME DocBlocksTest.TheHowTosRun
+            COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/scripts/doc_blocks.py
+                    run $<TARGET_FILE:havne-cli>
+            WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+        set_tests_properties(DocBlocksTest.TheHowTosRun PROPERTIES TIMEOUT 300)
         add_test(NAME SchemaFixturesTest.TheSchemasAndTheLoadersAgree
             COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/schema_fixtures_run.py
                     ${CMAKE_SOURCE_DIR} $<TARGET_FILE:havne-cli>)

@@ -1,56 +1,53 @@
 # Addresses
 
-An address tells Havne where a session's frames come from and how to
-read them. It is the text in Settings' Connection field, the argument
-`havne-cli` takes (`stream`, `log`, `clear` and the rest) and what the
-Python bindings take to open a session. The [user guide](user-guide.md)
-says where each task starts; this page is every form and option.
+An address tells Havne where a session's frames come from and how to read them. It is the text in Settings'
+Connection field, the argument `havne-cli` takes (`stream`, `log`, `clear` and the rest) and what the Python
+bindings take to open a session. The [user guide](user-guide.md) says where each task starts; this page is
+every form and option.
 
 ```
 <scheme>://<where>[?<key>=<value>[&<key>=<value>...]]
 ```
 
-The scheme is `mock://`, `replay://`, `elm327://`, `socketcan://` or
-`j2534://`; `<where>` is a label, recording, port, interface or adapter;
-options are separated by `&`. A malformed address is refused before any
-port, driver or interface is opened, naming the key and what it should
-hold. A well-formed one can still fail at the hardware.
+The scheme is `mock://`, `replay://`, `elm327://`, `dvi://`, `socketcan://` or `j2534://`; `<where>` is a
+label, recording, port, interface or adapter; options are separated by `&`. A malformed address is refused
+before any port, driver or interface is opened, naming the key and what it should hold. A well-formed one can
+still fail at the hardware.
 
 ## Rules every address follows
 
 - The scheme takes any case; keys, `bt:` and `ble:` are lower case.
 - A key the scheme doesn't take is refused, listing the keys it does.
-- A key given twice takes its last value, except `did`, whose values add
-  up. Every value given is checked, a bad first one included.
-- An option with no `=` or nothing after it, an empty option (`&&`, a
-  leading or trailing `&`) and a bare trailing `?` are refused.
+- A key given twice takes its last value, except `did`, whose values add up. Every value given is checked, a
+  bad first one included.
+- An option with no `=` or nothing after it, an empty option (`&&`, a leading or trailing `&`) and a bare
+  trailing `?` are refused.
 - At most 16 `key=value` pairs.
-- Numbers are decimal, or hexadecimal with a `0x` prefix (`0x7E8`). A DID
-  in `did=` is bare hexadecimal with no prefix.
+- Numbers are decimal, or hexadecimal with a `0x` prefix (`0x7E8`). A DID in `did=` is bare hexadecimal with
+  no prefix.
 - Nothing is percent-decoded; a path or value can't hold `?` or `&`.
-- Paths must be absolute: on Windows a drive (`C:\` or `C:/`) or a
-  network share (`\\server\...`), elsewhere a leading `/`.
+- Paths must be absolute: on Windows a drive (`C:\` or `C:/`) or a network share (`\\server\...`), elsewhere a
+  leading `/`.
 
 ## Which scheme takes which option
 
-| Option | `mock://` | `replay://` | `elm327://` | `socketcan://` | `j2534://` |
-|---|---|---|---|---|---|
-| `profile` | yes | yes | yes | yes | yes |
-| `did` | yes | yes | yes | yes | yes |
-| `diagnose` | yes | no | yes | requesting only | yes |
-| `speed`, `loop`, `from`, `to`, `faults`, `seed` | no | yes | no | no | no |
-| `baud` | no | no | yes | yes | yes |
-| `serial` | no | no | yes | no | no |
-| `flags` | no | no | no | no | yes |
-| `filter` | no | no | yes | yes | yes |
-| `txid`, `poll`, `probe`, `identify`, `pack`, `packframes`, `scan`, `gap`, `session`, `keepalive_ms` | no | no | yes | requesting only | yes |
-| `hold` | no | no | no | no | yes |
-| `protocol` | no | no | yes | no | no |
+| Option | `mock://` | `replay://` | `elm327://` | `dvi://` | `socketcan://` | `j2534://` |
+|---|---|---|---|---|---|---|
+| `profile` | yes | yes | yes | yes | yes | yes |
+| `did` | yes | yes | yes | yes | yes | yes |
+| `diagnose` | yes | no | yes | yes | requesting only | yes |
+| `speed`, `loop`, `from`, `to`, `faults`, `seed` | no | yes | no | no | no | no |
+| `baud` | no | no | yes | yes | yes | yes |
+| `serial` | no | no | yes | yes | no | no |
+| `flags` | no | no | no | no | no | yes |
+| `filter` | no | no | yes | yes | yes | yes |
+| `txid`, `poll`, `probe`, `identify`, `pack`, `packframes`, `scan`, `gap`, `session`, `keepalive_ms` | no | no | yes | yes | requesting only | yes |
+| `hold` | no | no | no | no | no | yes |
+| `protocol` | no | no | yes | no | no | no |
 
-"Requesting only" on `socketcan://` means a profile that asks an ECU
-(`obd2`, `uds-generic`, or a signal file's or plugin's that declares
-ECUs); a listening session refuses those keys. `did` with any profile
-but `uds-generic` is refused.
+"Requesting only" on `socketcan://` means a profile that asks an ECU (`obd2`, `uds-generic`, or a signal
+file's or plugin's that declares ECUs); a listening session refuses those keys. `did` with any profile but
+`uds-generic` is refused.
 
 ## The sources
 
@@ -60,15 +57,12 @@ but `uds-generic` is refused.
 mock://<label>[?profile=<name>][&did=<entries>][&diagnose=0|1]
 ```
 
-A simulated vehicle that needs no hardware; the label is free text. The
-default profile `mock` is a drive cycle with a diagnostic report.
-`diagnose=0` turns off the simulated trouble codes, readiness and freeze
-frame (default on). Under `profile=obd2`, or a file or plugin that
-extends it, the car answers the OBD-II PIDs its drive cycle gives; the
-rest of `obd2`'s signals read as not sent. A profile that reads other
-ECUs (`ecus` of a signal file or plugin, `uds-generic`'s `<ecu>:`) gets
-a channel each after the engine ECU's, four in all; those ECUs answer no
-OBD-II PID.
+A simulated vehicle that needs no hardware; the label is free text. The default profile `mock` is a drive
+cycle with a diagnostic report. `diagnose=0` turns off the simulated trouble codes, readiness and freeze frame
+(default on). Under `profile=obd2`, or a file or plugin that extends it, the car answers the OBD-II PIDs its
+drive cycle gives; the rest of `obd2`'s signals read as not sent. A profile that reads other ECUs (`ecus` of a
+signal file or plugin, `uds-generic`'s `<ecu>:`) gets a channel each after the engine ECU's, four in all;
+those ECUs answer no OBD-II PID.
 
 ### replay://
 
@@ -76,10 +70,9 @@ OBD-II PID.
 replay://<absolute path>[?speed=<factor>][&loop=0|1][&from=<s>][&to=<s>][&faults=<list>][&seed=<n>][&profile=<name>][&did=<entries>]
 ```
 
-Plays a recording back. The path is a recording's folder or its
-`frames.csv` (a path ending `.csv`, any case, is the file); a relative
-path is refused. The default profile is `raw` (frames, no decoding); a
-recording made under a profile reads with it through `profile=`.
+Plays a recording back. The path is a recording's folder or its `frames.csv` (a path ending `.csv`, any case,
+is the file); a relative path is refused. The default profile is `raw` (frames, no decoding); a recording made
+under a profile reads with it through `profile=`.
 
 | Option | Holds | Default | Meaning |
 |---|---|---|---|
@@ -100,9 +93,8 @@ replay:///data/recordings/run1?faults=drop:2,stall:0.5:200&seed=7
 elm327://<port>[?baud=<rate>][&serial=<rate>][&profile=...][&<request options>]
 ```
 
-An ELM327 or STN adapter on a USB or paired Bluetooth port: `COM1` to
-`COM255` on Windows (`COM05` is refused), a `/dev/` path elsewhere. The
-default profile is `obd2`.
+An ELM327 or STN adapter on a USB or paired Bluetooth port: `COM1` to `COM255` on Windows (`COM05` is
+refused), a `/dev/` path elsewhere. The default profile is `obd2`.
 
 | Option | Holds | Default | Meaning |
 |---|---|---|---|
@@ -119,18 +111,26 @@ elm327:///dev/ttyUSB0?baud=250000&profile=raw
 elm327://<a.b.c.d>:<port>[?baud=<rate>][&profile=...][&<request options>]
 ```
 
-A WiFi adapter, or `havne-cli sim --elm327`, as a socket: four decimal
-numbers 0 to 255, a colon and a port 1 to 65535 (no host names, IPv6 or
-leading zeros). `serial` is refused; the other options are the serial
-form's.
-
+A WiFi adapter, or `havne-cli sim --elm327`, as a socket: four decimal numbers 0 to 255, a colon and a port 1
+to 65535 (no host names, IPv6 or leading zeros). `serial` is refused; the other options are the serial form's.
 
 ### elm327:// over an app's stream
 
-`elm327://bt:<address>` (paired adapter) or `elm327://ble:<address>`
-(Bluetooth LE): a link the app opens and hands to the session, written
-when an adapter is picked; only a stream the app opened connects.
-`serial` is refused; the other options are the serial form's.
+`elm327://bt:<address>` (paired adapter) or `elm327://ble:<address>` (Bluetooth LE): a link the app opens and
+hands to the session, written when an adapter is picked; only a stream the app opened connects. `serial` is
+refused; the other options are the serial form's.
+
+### dvi:// (an OBDX Pro)
+
+```
+dvi://<port>[?baud=<rate>][&serial=<rate>][&profile=...][&<request options>]
+```
+
+An OBDX Pro read through its own binary DVI frames rather than ELM327 text, on any port `elm327://` takes
+(serial, TCP or the app's stream) and with its options, `protocol` aside; `baud` is 500000 or 250000, the
+profile `obd2`. The session enters DVI from ELM327 mode with `DXDP1`, which `elm327://` never sends; an
+adapter that answers it `?` is refused, pointing at `elm327://` ([ADR-0074](adr/transports.md)). Proven
+against a fake adapter only.
 
 ### socketcan:// (Linux)
 
@@ -138,11 +138,9 @@ when an adapter is picked; only a stream the app opened connects.
 socketcan://<interface>[?profile=...][&baud=<rate>][&filter=<ids>][&<request options>]
 ```
 
-A CAN interface already up (`can0`, `vcan0`; Havne never configures
-it), 1 to 15 letters, digits, `_`, `-` or `.`. Not on Windows, macOS or
-Android. The default profile `raw` listens and sends nothing (a
-listen-only controller or `vcan` will do); a profile that asks an ECU
-needs a controller that can send, at the right rate.
+A CAN interface already up (`can0`, `vcan0`; Havne never configures it), 1 to 15 letters, digits, `_`, `-` or
+`.`. Not on Windows, macOS or Android. The default profile `raw` listens and sends nothing (a listen-only
+controller or `vcan` will do); a profile that asks an ECU needs a controller that can send, at the right rate.
 
 | Option | Holds | Default | Meaning |
 |---|---|---|---|
@@ -159,8 +157,7 @@ socketcan://can0?baud=500000&filter=0x7E8,0x7E9
 j2534://[<selector>][?baud=<rate>][&flags=<bits>][&profile=...][&<request options>]
 ```
 
-A J2534 pass-thru adapter through its vendor's driver; Windows only. The
-default profile is `obd2`.
+A J2534 pass-thru adapter through its vendor's driver; Windows only. The default profile is `obd2`.
 
 | Selector | Meaning |
 |---|---|
@@ -181,9 +178,8 @@ j2534://<the adapter's name>?profile=raw&poll=0x0C
 
 ### profile
 
-`profile=<name>` chooses how frames are read; the default is `mock` for
-`mock://`, `raw` for `replay://` and `socketcan://`, `obd2` for
-`elm327://` and `j2534://`. The name is 1 to 63 characters, matched
+`profile=<name>` chooses how frames are read; the default is `mock` for `mock://`, `raw` for `replay://` and
+`socketcan://`, `obd2` for `elm327://`, `dvi://` and `j2534://`. The name is 1 to 63 characters, matched
 exactly; an unknown name is refused.
 
 | Profile | What it does |
@@ -197,8 +193,8 @@ exactly; an unknown name is refused.
 
 ### did
 
-`did=<entry>[,<entry>...]` lists the DIDs `uds-generic` reads. It is
-required with that profile and refused with any other.
+`did=<entry>[,<entry>...]` lists the DIDs `uds-generic` reads. It is required with that profile and refused
+with any other.
 
 ```
 entry := [<ecu>:]<DID>[-<DID>][:<type>]
@@ -223,7 +219,7 @@ j2534://?profile=uds-generic&did=7E9:1E00-1E1F,7E9:1E1C:u16
 
 ## Request options
 
-These apply to `elm327://`, `j2534://` and a requesting `socketcan://`.
+These apply to `elm327://`, `dvi://`, `j2534://` and a requesting `socketcan://`.
 
 | Option | Holds | Default | Meaning |
 |---|---|---|---|
@@ -236,7 +232,7 @@ These apply to `elm327://`, `j2534://` and a requesting `socketcan://`.
 | `pack` | `0` or `1` | 1 | Ask several Service 01 PIDs in one request. Only with the probe on; `0` asks one per request. |
 | `packframes` | 1 to 15 | no limit | The most CAN frames a packed reply may take (`1` packs only what fits one frame). Refused with `pack=0`, `probe=0` or `poll=`. |
 | `scan` | `turns` or `first` | `turns` | With `uds-generic` ranges: `turns` alternates the scan with the polled DIDs, `first` scans fully before polling. `first` is refused with any other profile. |
-| `gap` | `0` to `60000`, decimal ms | the transport's floor (5 ms on `j2534://`, 20 ms on `elm327://` and `socketcan://`) | The least time between the starts of two requests on a channel. |
+| `gap` | `0` to `60000`, decimal ms | the transport's floor (5 ms on `j2534://`, 20 ms on `elm327://`, `dvi://` and `socketcan://`) | The least time between the starts of two requests on a channel. |
 | `hold` | `0` or `1` | 1 | `j2534://` only, two or more modules: no other module is asked while one's reply comes in segments. A reading a module has never answered stops holding the others after two unanswered waits, but for every eighth ask. `0` turns it off. |
 | `session` | `01` or `03` | `01` | With `uds-generic`: `03` enters the extended session before the reads, keeps it alive and returns to the default at the end; a module that refuses it is read in the default session, the refusal named. `01` sends no session request. `03` is refused with any other profile. `3` and `0x03` are `03`. |
 | `keepalive_ms` | 500 to 4500 | 2000 | Time with nothing sent before a tester-present goes out; a module with readings due sends none. Needs `session=03`. |
@@ -293,8 +289,8 @@ j2534://?profile=uds-generic&did=7E9:D200-D203&session=03&keepalive_ms=1500
 
 ## Why
 
-The decisions behind the grammar are in the ADRs: [profiles, the request
-engine, uds-generic and the extended session](adr/requests.md),
+The decisions behind the grammar are in the ADRs: [profiles, the request engine, uds-generic and the extended
+session](adr/requests.md),
 [replay, replay faults and SocketCAN](adr/transports.md), [the simulated ECU](adr/simulator.md),
 [J2534](adr/j2534.md), [ELM327 and app streams](adr/elm327.md) and
 [Service 01 coverage](adr/signals.md).

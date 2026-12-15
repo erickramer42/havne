@@ -1,0 +1,68 @@
+adr ADR-0004
+adr ADR-0006
+adr ADR-0009
+adr ADR-0012
+adr ADR-0041
+adr ADR-0043
+adr ADR-0044
+adr ADR-0045
+adr ADR-0050
+adr ADR-0061
+adr ADR-0062
+command havne-cli clear
+command havne-cli enhanced-codes
+command havne-cli export
+command havne-cli frames
+command havne-cli health
+command havne-cli import
+command havne-cli vin
+abi ecuio_condition_set_checks
+abi ecuio_condition_set_count
+abi ecuio_condition_set_free
+abi ecuio_condition_set_get
+abi ecuio_condition_set_get_term
+abi ecuio_condition_set_name
+abi ecuio_dtc_format_uds
+abi ecuio_dtc_status_class
+abi ecuio_dtc_status_lamp
+abi ecuio_dtc_status_state
+abi ecuio_dtc_title_uds
+abi ecuio_dump_close
+abi ecuio_dump_export
+abi ecuio_dump_get_calibration
+abi ecuio_dump_get_ident
+abi ecuio_dump_get_info
+abi ecuio_dump_get_range
+abi ecuio_dump_import
+abi ecuio_dump_list
+abi ecuio_dump_open
+abi ecuio_dump_read
+abi ecuio_dump_remove
+abi ecuio_dump_verify
+abi ecuio_j2534_close
+abi ecuio_j2534_free_devices
+abi ecuio_module_code_emissions_lists
+abi ecuio_monitor_short_name
+abi ecuio_pt_sconfig_unflatten
+abi ecuio_pt_status_name
+abi ecuio_register_conditions_callback
+abi ecuio_register_frame_callback
+abi ecuio_session_clear_diagnostics_set
+abi ecuio_session_get_channel_conversation
+abi ecuio_session_get_module_codes
+abi ecuio_session_read_diagnostics_channel
+abi ecuio_session_read_module_codes
+abi ecuio_session_receive
+abi ecuio_session_security_store
+abi ecuio_sha256_digest
+abi ecuio_shutdown
+abi ecuio_status_string
+abi ecuio_unregister_conditions_callback
+abi ecuio_unregister_frame_callback
+abi ecuio_uri_profile
+abi ecuio_uri_scheme
+abi ecuio_version_string
+fragment fix-app-async-connect.txt
+fragment fix-coverage-vcan-json-escape.txt
+fragment fix-elm327-first-module-reach.txt
+fragment fix-operation-no-rows.txt

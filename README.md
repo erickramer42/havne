@@ -48,6 +48,21 @@ For users:
 
 Every page, on a desktop and on the phone: [docs/user-guide.md](docs/user-guide.md).
 
+Dark is the default look; Light and Night (amber or red) are chosen in **Settings, Display**. All are
+`mock://demo` on the Windows app or the test phone.
+
+- Desktop: Dashboard in [Light](docs/images/desktop-dashboard-light.png), [Night
+  amber](docs/images/desktop-dashboard-amber.png) and [Night red](docs/images/desktop-dashboard-red.png); Live in
+  [amber](docs/images/desktop-live-amber.png) and [red](docs/images/desktop-live-red.png);
+  [Activity](docs/images/desktop-log-activity.png); a [recording](docs/images/viewer.png) and its
+  [Conditions](docs/images/desktop-viewer-conditions.png); [link health](docs/images/desktop-link-health.png);
+  [Home](docs/images/desktop-home.png).
+- Phone: Dashboard in [Dark](docs/images/phone-dashboard-dark.png), [Light](docs/images/phone-dashboard-light.png),
+  [amber](docs/images/phone-dashboard-amber.png) and [red](docs/images/phone-dashboard-night.png); Live in
+  [Dark](docs/images/phone-live.png), [amber](docs/images/phone-live-amber.png), [red](docs/images/phone-live-red.png) and
+  [on its side](docs/images/phone-live-landscape.png); [Codes](docs/images/phone-codes.png),
+  [Activity](docs/images/phone-log.png) and [Settings](docs/images/phone-settings-display.png).
+
 ## Architecture
 
 Three rules shape it: the core never links Qt, the UI receives final display values so decoding and units have one home, and the C ABI is the boundary. Five transports sit under it, from a simulated car to J2534. [docs/architecture.md](docs/architecture.md) walks through it, a frame's path from transport to screen included.
@@ -75,8 +90,23 @@ Download from the [latest release](https://github.com/erickramer42/havne/release
 
 Then press **Demo data** on Home and **Connect**; with **Record sessions** on, each run opens afterward on the Recordings page.
 
+From a terminal, `havne-cli` (beside `havne.exe`, or in the `.deb`) streams the simulated car and looks up a code:
+
+```sh
+havne-cli stream mock://demo --values --count 4
+havne-cli dtc P0420
+```
+
+```output
+{"type":"start","schema":1,...}
+{"type":"session","backend":"mock",...}
+{"type":"end","reason":"count","frames":4,...}
+{"type":"dtc","code":"P0420","title":"Catalyst System Efficiency Below Threshold Bank 1",...}
+```
+
 To build from source you need CMake 3.21+, Qt 6.12 and a C++17 compiler:
 
+<!-- doc-run: skip (builds the whole tree; CI's build jobs run these steps) -->
 ```sh
 cmake -B build -DCMAKE_PREFIX_PATH=<qt-install>/<kit>
 cmake --build build --config Release
