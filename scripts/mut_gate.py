@@ -1,0 +1,190 @@
+#!/usr/bin/env python3
+"""Changed-line mutation gate for a safety pull request (ADR-0073).
+
+  plan <base> <head> <plan.json> [--cap N]   the range's changed core lines,
+                                             each with the ctest names that
+                                             cite its file
+  judge <plan.json> <out.json>               exit 1 on a surviving mutant
+  selftest
+"""
+import argparse
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path, PurePosixPath
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import mut_lines  # noqa: E402
+
+PRODUCT = re.compile(r"^core/src/.+\.(?:c|cc|cpp|h|hpp)$")
+TEST_SOURCE = re.compile(r"^tests/.+\.(?:c|cc|cpp|h|hpp)$")
+HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
+TESTING = re.compile(r"^\s*(?://+|\*|/\*+)\s*Testing:\s*(.*)$")
+GOES_ON = re.compile(r"^\s*(?://+|\*)\s{2,}(\S.*)$")
+CITED = re.compile(r"(?<![\w.])([A-Z][A-Za-z0-9_]*Test)(?:\.([A-Za-z0-9_]+))?")
+SUITE = re.compile(r"^\s*(?:TYPED_)?TEST(?:_F|_P)?\s*\(\s*(\w+)\s*,", re.M)
+
+
+def git(*args):
+    return subprocess.run(["git", *args], capture_output=True, text=True, check=True,
+                          encoding="utf-8", errors="replace").stdout
+
+
+def changed_lines(diff):
+    out, path = {}, None
+    for line in diff.splitlines():
+        if line.startswith("+++ "):
+            name = line[4:]
+            path = name[2:] if name.startswith("b/") else None
+        elif path and (m := HUNK.match(line)):
+            start, count = int(m.group(1)), int(m.group(2) or 1)
+            out.setdefault(path, []).extend(range(start, start + count))
+    return out
+
+
+def testing_header(text):
+    lines = text.splitlines()[:40]
+    for i, line in enumerate(lines):
+        if m := TESTING.match(line):
+            parts = [m.group(1)]
+            for more in lines[i + 1:]:
+                if not (c := GOES_ON.match(more)):
+                    break
+                parts.append(c.group(1))
+            return " ".join(parts)
+    return ""
+
+
+def cited(text):
+    return [f"{s}.{c}" if c else s for s, c in CITED.findall(text)]
+
+
+def suites(text):
+    return SUITE.findall(text)
+
+
+def includers(stem, tests):
+    pat = re.compile(r'#\s*include\s*[<"](?:[\w/]*/)?' + re.escape(stem) + r'\.h[>"]')
+    return [s for text in tests.values() if pat.search(text) for s in suites(text)]
+
+
+def file_cands(path, show, tests, changed_tests):
+    p = PurePosixPath(path)
+    names = []
+    for own in dict.fromkeys([path, str(p.with_suffix(".h")), str(p.with_suffix(".cpp"))]):
+        names += cited(testing_header(show(own)))
+    for t in changed_tests:
+        names += suites(tests.get(t, ""))
+    if not names:
+        names = includers(p.stem, tests)
+    return sorted(dict.fromkeys(names))
+
+
+def build_plan(by_file, show, tests, changed_tests, cap):
+    plan, over = [], []
+    for path in sorted(by_file):
+        if not PRODUCT.match(path):
+            continue
+        text = show(path).split("\n")
+        cands = file_cands(path, show, tests, changed_tests)
+        for ln in sorted(set(by_file[path])):
+            if ln - 1 < len(text) and mut_lines.mutants_of(text[ln - 1].rstrip("\r")):
+                entry = {"file": path, "line": ln, "cands": cands, "remaining": []}
+                (plan if len(plan) < cap else over).append(entry)
+    return plan, over
+
+
+def plan_cmd(a):
+    def show(path):
+        try:
+            return git("show", f"{a.head}:{path}")
+        except subprocess.CalledProcessError:
+            return ""
+    diff = git("diff", "-U0", "--no-renames", f"{a.base}...{a.head}", "--", "core/src", "tests")
+    by_file = changed_lines(diff)
+    tracked = git("ls-tree", "-r", "--name-only", a.head, "--", "tests").split()
+    tests = {t: show(t) for t in tracked if TEST_SOURCE.match(t)}
+    plan, over = build_plan(by_file, show, tests, [f for f in by_file if TEST_SOURCE.match(f)], a.cap)
+    with open(a.plan, "w") as fh:
+        json.dump(plan, fh, indent=1)
+    print(f"{len(plan)} changed core lines to mutate in {len({p['file'] for p in plan})} files")
+    for p in over:
+        print(f"::warning file={p['file']},line={p['line']}::past the gate's cap of {a.cap} lines: not mutated")
+    return 0
+
+
+def verdicts(plan, res):
+    survived, unjudged = [], []
+    for p in plan:
+        e = res.get(f"{p['file']}:{p['line']}")
+        if e is None:
+            unjudged.append(p)
+        elif e.get("mutant") and not e.get("cand_kills") and not e.get("timeouts"):
+            survived.append((p, e))
+    return survived, unjudged
+
+
+def judge_cmd(a):
+    plan = json.load(open(a.plan))
+    try:
+        res = json.load(open(a.out))
+    except FileNotFoundError:
+        res = {}
+    survived, unjudged = verdicts(plan, res)
+    for p in unjudged:
+        print(f"::warning file={p['file']},line={p['line']}::not judged inside the gate's time cap")
+    for p, e in survived:
+        why = "no case cites this file" if not p["cands"] else f"{len(p['cands'])} cited names ran and passed"
+        print(f"::error file={p['file']},line={p['line']}::surviving mutant ({why}): {e['mutant']}")
+        print(f"SURVIVED {p['file']}:{p['line']}: {e['mutant']}")
+    print(f"{len(plan)} lines planned, {len(plan) - len(unjudged)} judged, {len(survived)} survived")
+    return 1 if survived else 0
+
+
+def selftest():
+    diff = ("+++ b/core/src/a.cpp\n@@ -3,0 +4,2 @@\n+x\n+y\n@@ -9 +11 @@\n-z\n+w\n"
+            "+++ /dev/null\n@@ -1 +0,0 @@\n-gone\n")
+    assert changed_lines(diff) == {"core/src/a.cpp": [4, 5, 11]}
+    hdr = "#pragma once\n// Testing: UNIT: FooTest.Bar, BazTest (test_core),\n//   QuxTest\nint x;\n"
+    assert cited(testing_header(hdr)) == ["FooTest.Bar", "BazTest", "QuxTest"]
+    tests = {"tests/t.cpp": '#include "core/src/thing.h"\nTEST(ThingTest, A) {}\nTEST_F(OtherTest, B) {}\n'}
+    assert includers("thing", tests) == ["ThingTest", "OtherTest"]
+    src = {"core/src/thing.cpp": "int f() {\n    return a == b;\n}\n", "core/src/thing.h": ""}
+    plan, over = build_plan({"core/src/thing.cpp": [1, 2, 3], "app/x.cpp": [1]},
+                            lambda p: src.get(p, ""), tests, [], 5)
+    assert [p["line"] for p in plan] == [2] and not over
+    assert plan[0]["cands"] == ["OtherTest", "ThingTest"]
+    _, over = build_plan({"core/src/thing.cpp": [2]}, lambda p: src.get(p, ""), tests, [], 0)
+    assert len(over) == 1
+    plan = [{"file": "f", "line": n, "cands": ["T"], "remaining": []} for n in (1, 2, 3, 4)]
+    res = {"f:1": {"mutant": "m", "cand_kills": ["T.a"]}, "f:2": {"mutant": "m", "cand_kills": []},
+           "f:3": {"mutant": None}}
+    s, u = verdicts(plan, res)
+    assert [p["line"] for p, _ in s] == [2] and [p["line"] for p in u] == [4]
+    res["f:2"]["timeouts"] = ["T.b"]
+    assert verdicts(plan, res)[0] == []
+    print("mut_gate selftest: ok")
+    return 0
+
+
+def main(argv):
+    ap = argparse.ArgumentParser()
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("plan")
+    p.add_argument("base")
+    p.add_argument("head")
+    p.add_argument("plan")
+    p.add_argument("--cap", type=int, default=40)
+    j = sub.add_parser("judge")
+    j.add_argument("plan")
+    j.add_argument("out")
+    sub.add_parser("selftest")
+    a = ap.parse_args(argv[1:])
+    if a.cmd == "selftest":
+        return selftest()
+    return plan_cmd(a) if a.cmd == "plan" else judge_cmd(a)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

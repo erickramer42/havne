@@ -142,6 +142,13 @@ class Tree:
         return out
 
 
+def expand(names, tests):
+    out = []
+    for n in names:
+        out += [n] if n in tests else [t for t in tests if t.startswith(n + ".")]
+    return list(dict.fromkeys(out))
+
+
 def judge(tree, entry, p, mutant):
     cr = tree.run_many(p["cands"], mutant)
     entry["cand_kills"] = [c for c, r in cr.items() if killed(r)]
@@ -160,6 +167,7 @@ def selftest():
     assert killed(1) and killed(-9) and not killed(0) and not killed(77)
     assert not killed("timeout")
     assert timed_out({"a": "timeout", "b": 1, "c": 0}) == ["a"]
+    assert expand(["A.x", "B", "Bx"], {"A.x": 0, "B.y": 0, "B.z": 0, "Bxy.q": 0}) == ["A.x", "B.y", "B.z"]
 
     class Tree:
         def run_many(self, names, mutant=None):
@@ -287,6 +295,8 @@ def run(a):
     tree = Tree(src, src / ("build-mut-schema" if ms else "build-mut"), a.timeout, a.jobs)
     configure(tree, ms)
     tree.load_tests()
+    for p in plan:
+        p["cands"], p["remaining"] = expand(p["cands"], tree.tests), expand(p["remaining"], tree.tests)
     outp = Path(a.out)
     res = json.loads(outp.read_text()) if outp.exists() else {}
     save(outp, res)

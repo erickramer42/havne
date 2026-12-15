@@ -96,6 +96,7 @@ Release engineering: signed Android builds, background sessions, symbols, SBOM a
 - Signed Android releases (0030)
 - Debug symbols with each release (0034)
 - Linux downloads (0035)
+- A changed-line mutation gate on safety pull requests (0073)
 
 ## [requests](requests.md)
 
