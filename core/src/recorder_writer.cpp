@@ -13,6 +13,7 @@
 #include "bounded_text.h"
 #include "ecuio/recording.h"
 #include "access_cut.h"
+#include "folder_files.h"
 #include "hex.h"
 #include "recorder_impl.h"
 #include "recorder_text.h"
@@ -118,7 +119,7 @@ void ecuio_recorder::fail(int err)
         if (failed()) {
             return;
         }
-        reason = write_reason(err);
+        reason = ecuio_files::errno_words(err);
     }
     state.store(ECUIO_RECORDING_FAILED, std::memory_order_release);
 }
