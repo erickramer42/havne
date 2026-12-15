@@ -1,0 +1,2 @@
+### Changed
+- A kernel read's or a flash's helper is started only after its whole download, every block carrying the plugin's own helper bytes, was answered; a start before it, a block with other bytes, or a start after a session entry, reset or new download ends the run outside its plan before anything goes out.

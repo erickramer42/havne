@@ -16,6 +16,12 @@ namespace {
 
 constexpr uint32_t kRam = 0x00F00000;
 constexpr uint32_t kHelper = 1280;
+constexpr size_t kWindow = 1024;
+
+uint8_t helper_byte(size_t at)
+{
+    return static_cast<uint8_t>(at * 7 + (at >> 8) + 3);
+}
 
 plan helper_plan()
 {
@@ -27,7 +33,9 @@ plan helper_plan()
     p.helper.address = kRam + 0x800;
     p.helper.starts = {0x0201};
     p.helper.routine = 0x0201;
-    p.helper.blob.assign(kHelper, 0xA5);
+    for (size_t i = 0; i < kHelper; ++i) {
+        p.helper.blob.push_back(helper_byte(i));
+    }
     memory_test::bind_map(p);
     return p;
 }
@@ -55,13 +63,40 @@ void answer(helper_gate& g, const Bytes& a)
     wire_answered(g, a.data(), a.size());
 }
 
-Bytes block(uint8_t counter, size_t n)
+Bytes block(uint8_t counter, size_t n, size_t from)
 {
     Bytes q = {0x36, counter};
-    q.resize(2 + n, 0xA5);
+    for (size_t i = 0; i < n; ++i) {
+        q.push_back(helper_byte(from + i));
+    }
     return q;
 }
 
+Bytes block(uint8_t counter, size_t n)
+{
+    return block(counter, n, (counter - 1u) * kWindow);
+}
+
+const Bytes kStart = {0x31, 0x01, 0x02, 0x01};
+
+void open_helper(helper_gate& g, const plan& p)
+{
+    ASSERT_TRUE(ok(g, p, open_of(kRam + 0x800, kHelper)));
+    answer(g, {0x74, 0x20, 0x04, 0x02});
+}
+
+helper_gate loaded(const plan& p)
+{
+    helper_gate g;
+    open_helper(g, p);
+    EXPECT_TRUE(ok(g, p, block(1, kWindow)));
+    answer(g, {0x76, 0x01});
+    EXPECT_TRUE(ok(g, p, block(2, kHelper - kWindow)));
+    answer(g, {0x76, 0x02});
+    EXPECT_TRUE(ok(g, p, {0x37}));
+    answer(g, {0x77});
+    return g;
+}
 }
 
 TEST(MemoryGateTest, NoRunSendsA3DOrAnEraseRoutine)
@@ -74,7 +109,6 @@ TEST(MemoryGateTest, NoRunSendsA3DOrAnEraseRoutine)
     for (const uint8_t sub : {0x02, 0x03}) {
         EXPECT_FALSE(ok(g, p, {0x31, sub, 0xFF, 0x00})) << int{sub};
     }
-    EXPECT_TRUE(ok(g, p, {0x31, 0x01, 0x02, 0x01})) << "the helper's start";
     EXPECT_TRUE(ok(g, p, {0x23, 0x44, 0, 8, 0, 0, 0, 0, 0x10, 0}))
         << "a read writes nothing";
     plan dump;
@@ -147,11 +181,11 @@ TEST(MemoryGateTest, PastTheFloorNoHelperIsDownloadedOrStartedAgain)
     p.has_flash = true;
     p.writes.erase = 0xFF00;
     p.writes.check = 0xFF01;
-    const Bytes start = {0x31, 0x01, 0x02, 0x01};
-    helper_gate g;
+    const Bytes start = kStart;
+    helper_gate g = loaded(p);
     EXPECT_TRUE(ok(g, p, start)) << "before the floor";
     const auto past = [&](const Bytes& q) {
-        helper_gate fresh;
+        helper_gate fresh = loaded(p);
         return wire_ok(fresh, p, q.data(), static_cast<uint32_t>(q.size()),
                        false, true);
     };
@@ -161,4 +195,72 @@ TEST(MemoryGateTest, PastTheFloorNoHelperIsDownloadedOrStartedAgain)
     EXPECT_FALSE(past(start));
     EXPECT_TRUE(past({0x31, 0x01, 0x03, 0x04})) << "a routine no start lists";
     EXPECT_TRUE(past({0x22, 0xF1, 0x90}));
+}
+
+TEST(MemoryGateTest, AStartGoesOutOnlyAfterAWholeAnsweredDownloadOfTheBlob)
+{
+    const plan p = helper_plan();
+    struct Case {
+        const char* label;
+        bool starts;
+        void (*to)(helper_gate&, const plan&);
+    };
+    const Case cases[] = {
+        {"no download", false, [](helper_gate&, const plan&) {}},
+        {"a whole download answered 77", true,
+         [](helper_gate& g, const plan& q) { g = loaded(q); }},
+        {"a part download closed by its 37", false,
+         [](helper_gate& g, const plan& q) {
+             open_helper(g, q);
+             ASSERT_TRUE(ok(g, q, block(1, kWindow)));
+             answer(g, {0x76, 0x01});
+             const uint8_t exit = 0x37;
+             ASSERT_TRUE(wire_ok(g, q, &exit, 1, true));
+             answer(g, {0x77});
+         }},
+        {"the last 37 unanswered", false,
+         [](helper_gate& g, const plan& q) {
+             open_helper(g, q);
+             ASSERT_TRUE(ok(g, q, block(1, kWindow)));
+             answer(g, {0x76, 0x01});
+             ASSERT_TRUE(ok(g, q, block(2, kHelper - kWindow)));
+             answer(g, {0x76, 0x02});
+             ASSERT_TRUE(ok(g, q, {0x37}));
+         }},
+        {"a session entered after it", false,
+         [](helper_gate& g, const plan& q) {
+             g = loaded(q);
+             ASSERT_TRUE(ok(g, q, {0x10, 0x02}));
+         }},
+        {"a reset after it", false,
+         [](helper_gate& g, const plan& q) {
+             g = loaded(q);
+             ASSERT_TRUE(ok(g, q, {0x11, 0x01}));
+         }},
+        {"a new download opened after it", false,
+         [](helper_gate& g, const plan& q) {
+             g = loaded(q);
+             ASSERT_TRUE(ok(g, q, open_of(kRam + 0x800, kHelper)));
+         }},
+    };
+    for (const Case& c : cases) {
+        helper_gate g;
+        c.to(g, p);
+        EXPECT_EQ(ok(g, p, kStart), c.starts) << c.label;
+    }
+}
+
+TEST(MemoryGateTest, EachHelperBlockCarriesTheBlobsBytesAtItsOffset)
+{
+    const plan p = helper_plan();
+    helper_gate g;
+    open_helper(g, p);
+    Bytes changed = block(1, kWindow);
+    changed[2 + 513] ^= 0x01;
+    EXPECT_FALSE(ok(g, p, changed)) << "one byte not the blob's";
+    EXPECT_FALSE(ok(g, p, block(1, 16, 1))) << "the blob's bytes one on";
+    ASSERT_TRUE(ok(g, p, block(1, kWindow)));
+    answer(g, {0x76, 0x01});
+    EXPECT_FALSE(ok(g, p, block(2, 16, 0))) << "the first block's bytes again";
+    EXPECT_TRUE(ok(g, p, block(2, 16)));
 }
