@@ -166,25 +166,6 @@ inline const char* plan_map_fault(const plan& p)
     return fault == nullptr && p.has_flash ? flash_map_fault(p, m) : fault;
 }
 
-inline bool sectors_in_map(const plan& p, const sector* list, uint32_t n)
-{
-    if (!p.has_map) {
-        return false;
-    }
-    for (uint32_t i = 0; i < n; ++i) {
-        bool declared = false;
-        for (const sector& d : p.writes.sectors) {
-            declared = declared || (d.address == list[i].address &&
-                                    d.bytes == list[i].bytes);
-        }
-        if (!declared ||
-            !sector_in_map(p.memory, list[i].address, list[i].bytes)) {
-            return false;
-        }
-    }
-    return true;
-}
-
 }
 
 #endif

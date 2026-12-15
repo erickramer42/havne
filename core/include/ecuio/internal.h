@@ -79,6 +79,7 @@ extern const char* const ecuio_j2534_query_keys[];
 extern const char* const ecuio_replay_query_keys[];
 extern const char* const ecuio_elm327_query_keys[];
 extern const char* const ecuio_socketcan_query_keys[];
+extern const char* const ecuio_dvi_query_keys[];
 /* The room create's refusal joins a list into ("a, b and c", its NUL
  * too); QueryKeysTest holds every list to it */
 #define ECUIO_QUERY_KEYS_TEXT_MAX 256
@@ -132,6 +133,10 @@ ecuio_status_t ecuio_replay_transport_attach(ecuio_session_t* session,
 ecuio_status_t ecuio_elm327_transport_attach(ecuio_session_t* session,
                                               const char* uri,
                                               const struct ecuio_uri_query* query);
+
+ecuio_status_t ecuio_dvi_transport_attach(ecuio_session_t* session,
+                                          const char* uri,
+                                          const struct ecuio_uri_query* query);
 
 /* SocketCAN transport factory (ADR-0032), Linux only
  * (ECUIO_HAVE_SOCKETCAN):

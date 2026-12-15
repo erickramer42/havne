@@ -28,6 +28,14 @@ add_library(ecuio-core STATIC
     src/import.cpp
     src/json.cpp
     src/obdb_import.cpp
+    src/request_engine_declared.cpp
+    src/request_engine_diag.cpp
+    src/request_engine_ident.cpp
+    src/request_engine_modules.cpp
+    src/request_engine_pack.cpp
+    src/request_engine_scan.cpp
+    src/request_engine_table.cpp
+    src/request_engine_walk.cpp
     src/profile_registry.cpp
     src/queue.cpp
     src/request_engine_focus.cpp
@@ -68,6 +76,9 @@ add_library(ecuio-core STATIC
     src/elm327_port.cpp
     src/elm327_tcp.cpp
     src/elm327_stream.cpp
+    src/dvi_setup.cpp
+    src/dvi_transport.cpp
+    src/dvi_worker.cpp
     src/elm327_log.cpp
     src/serial_ports.cpp
     src/sim.cpp

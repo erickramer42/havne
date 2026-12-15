@@ -138,6 +138,7 @@ Transport selection by URI, connect failures, replay, fault injection, SocketCAN
 - SocketCAN requests (0040)
 - Fault injection on a replay (0041)
 - Legacy OBD-II through an ELM327 (0069)
+- dvi:// enters OBDX's DVI from ELM327 mode on the same byte stream (0074)
 
 ## [writes](writes.md)
 

@@ -36,4 +36,6 @@ ecuio_status_t elm327_port_open_os(const char* name, uint32_t serial_baud,
                                    ecuio_elm327_port_t* out, char* why,
                                    uint32_t why_cap);
 
+ecuio_elm327_port_open_t elm327_port_opener();
+
 #endif /* ECUIO_ELM327_PORT_H */
