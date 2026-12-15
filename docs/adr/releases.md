@@ -238,3 +238,10 @@ no user doc at all.
 cheap and leaves the reason in the PR. A file-level touch is a weak proof but never refuses a right change; the
 spans' check and the run blocks catch a doc that names what no longer exists. Generated references (the CLI's
 usage, the manifest's fields from `schema/`) are the next step and clear the command gaps.
+
+**Note (2026-12-15):** The generated references landed. `scripts/docs_ref.py` writes `docs/reference/cli.md` (the
+usage text, split by command) and `docs/reference/plugin-manifest.md` (every key of the plugin manifest and the
+fixtures file, from `schema/`); `DocsRefTest.ThePagesMatchTheCode` fails when a committed page differs from what the
+code gives, and `docs_map.json` maps `cli/usage.cpp` and the plugin schemas to them. They are generated files, so
+`docs_size.py` exempts that folder from its caps. The plugin guide, `docs/plugins.md`, runs its shell blocks as
+README.md's and the user guide's do; a repository path in a block is read from where it is.

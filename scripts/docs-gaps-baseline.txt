@@ -9,13 +9,6 @@ adr ADR-0045
 adr ADR-0050
 adr ADR-0061
 adr ADR-0062
-command havne-cli clear
-command havne-cli enhanced-codes
-command havne-cli export
-command havne-cli frames
-command havne-cli health
-command havne-cli import
-command havne-cli vin
 abi ecuio_condition_set_checks
 abi ecuio_condition_set_count
 abi ecuio_condition_set_free
@@ -64,5 +57,4 @@ abi ecuio_uri_scheme
 abi ecuio_version_string
 fragment fix-app-async-connect.txt
 fragment fix-coverage-vcan-json-escape.txt
-fragment fix-elm327-first-module-reach.txt
 fragment fix-operation-no-rows.txt

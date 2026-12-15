@@ -85,7 +85,7 @@ Download from the [latest release](https://github.com/erickramer42/havne/release
 - **Windows 10 or 11 (x64):** unzip and run `havne.exe`. It isn't code-signed, so SmartScreen may ask first (**More info**, then **Run anyway**).
 - **Android 12 or later:** open the APK; each release installs over the last.
 - **Linux (x86_64, glibc 2.35 or later; 64-bit ARM, glibc 2.39 or later):** make the AppImage executable and run it ([docs/linux.md](docs/linux.md)).
-- **macOS (Apple silicon, 14.4 or later) and iPhone (iOS 18 or later):** unnotarized and unsigned builds ([docs/apple.md](docs/apple.md)).
+- **macOS (Apple silicon, 14.4 or later) and iPhone (iOS 18 or later):** unnotarized and unsigned builds ([docs/mobile-build.md](docs/mobile-build.md#havne-on-ios-and-macos)).
 - **Python 3.11 or later:** `pip install` the wheel, then `python read_pids.py mock://demo` ([`read_pids.py`](python/examples/read_pids.py)).
 
 Then press **Demo data** on Home and **Connect**; with **Record sessions** on, each run opens afterward on the Recordings page.
@@ -136,7 +136,7 @@ These numbers are stable IDs that code and docs cite.
 - **#13. One device per registry entry.** The picker treats one registry entry as one device; several adapters behind one vendor DLL can't be told apart.
 - **#41. The MX+ hears Single Frames only.** A listening session hears no segmented replies; use a SocketCAN controller in listen-only mode, or the VX in ELM mode.
 - **#42. The VX loses a second module's replies.** Through the OBDX Pro VX on firmware 1.1.12.447, about 1% are lost during the first's segmented reply with the hold off (`?hold=0`); with it, on by default, none were on the desk ([ADR-0065](docs/adr/app.md)).
-- **#50. The macOS app is unvalidated.** No person has run it on a Mac, and it is not notarized ([docs/apple.md](docs/apple.md)).
+- **#50. The macOS app is unvalidated.** No person has run it on a Mac, and it is not notarized ([docs/mobile-build.md](docs/mobile-build.md#havne-on-ios-and-macos)).
 - **#51. A module beside a restarting module that holds no filter is not sent a physical return.** The modules beside get one physical `10 01` after the run's module answers; one not opened within the 2 s visit (on J2534, no filter free) gets only the functional suppressed `10 81` sent first at that answer ([ADR-0066](docs/adr/writes.md)). Only a car run (dump 5) can show that it returns; it is open until then.
 
 ## Documentation
@@ -146,8 +146,9 @@ These numbers are stable IDs that code and docs cite.
 | [user-guide.md](docs/user-guide.md), [addresses.md](docs/addresses.md) | Using the app task by task; every address form and option |
 | [architecture.md](docs/architecture.md), [docs/adr/](docs/adr/README.md) | How the parts fit and why; the decision records |
 | [testing.md](docs/testing.md), [performance.md](docs/performance.md) | Test tiers and gaps; measured costs |
-| [signal-files.md](docs/signal-files.md), [condition-files.md](docs/condition-files.md), [plugins/README.md](plugins/README.md) | Writing your own signals, conditions and plugins |
-| [j2534.md](docs/j2534.md), [surrogate.md](docs/surrogate.md), [elm327.md](docs/elm327.md), [linux.md](docs/linux.md), [apple.md](docs/apple.md) | Each transport and platform |
+| [signal-files.md](docs/signal-files.md), [condition-files.md](docs/condition-files.md), [plugins.md](docs/plugins.md) | Writing your own signals, conditions and plugins |
+| [reference/cli.md](docs/reference/cli.md), [reference/plugin-manifest.md](docs/reference/plugin-manifest.md) | Generated: every `havne-cli` command and option, every plugin manifest key |
+| [j2534.md](docs/j2534.md), [surrogate.md](docs/surrogate.md), [elm327.md](docs/elm327.md), [linux.md](docs/linux.md) | Each transport and platform |
 | [development.md](docs/development.md), [ci.md](docs/ci.md), [mobile-build.md](docs/mobile-build.md), [packaging.md](docs/packaging.md) | Builds, tests, CI, mobile builds, packages and releases |
 | [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) | Where to start; reporting a vulnerability |
 

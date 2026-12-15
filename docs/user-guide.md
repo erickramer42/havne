@@ -264,7 +264,7 @@ answer with a key) names its publisher, and Havne asks your consent before that 
 
 ## Copy, flash and recover a module
 
-A [plugin](../plugins/README.md) with a module's plans and your consent (above) adds **Copy memory...**,
+A [plugin](plugins.md) with a module's plans and your consent (above) adds **Copy memory...**,
 **Flash...**, **Restore...** and **Recover...** to its Diagnostics card. Park, engine off, ignition on; a
 write has run only against the simulated ECU, never on a car.
 

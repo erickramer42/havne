@@ -185,7 +185,7 @@ exactly; an unknown name is refused.
 | Profile | What it does |
 |---|---|
 | `mock` | The simulated vehicle's signals. |
-| `raw` | Frames only: no decoding, no requests. On `elm327://` and `j2534://` it listens to the engine ECU, and with `poll=` it asks. |
+| `raw` | Frames only: no decoding, no requests. On `elm327://`, `dvi://` and `j2534://` it listens to the engine ECU, and with `poll=` it asks. |
 | `obd2` | The standard OBD-II readings: requests, supported-PID probe, vehicle identification, trouble codes. |
 | `uds-generic` | Service 0x22 reads of the DIDs `did=` lists. |
 | `user.<name>` | A signal file loaded by the app or `havne-cli --signals` ([signal-files.md](signal-files.md)). |
@@ -225,7 +225,7 @@ These apply to `elm327://`, `dvi://`, `j2534://` and a requesting `socketcan://`
 |---|---|---|---|
 | `filter` | a CAN ID, 1 to 0x1FFFFFFF | the profile's | The receive ID. Replaces the profile's ECUs with this one. |
 | `txid` | a CAN ID, 1 to 0x1FFFFFFF | the profile's, else 0x7E0 | The transmit ID. With no `filter`, every ECU of the profile asks on it. |
-| `poll` | a PID, 0x00 to 0xFF | none | Asks this one Service 01 PID, over and over, instead of the profile's rotation. `0x00` asks the supported-PID bitmap. Needs a channel, from `filter` or the profile. On `raw` over `elm327://` or `j2534://` it makes the session ask; `socketcan://` refuses it with `raw`. |
+| `poll` | a PID, 0x00 to 0xFF | none | Asks this one Service 01 PID, over and over, instead of the profile's rotation. `0x00` asks the supported-PID bitmap. Needs a channel, from `filter` or the profile. On `raw` over `elm327://`, `dvi://` or `j2534://` it makes the session ask; `socketcan://` refuses it with `raw`. |
 | `probe` | `0` or `1` | 1 | Walk the supported-PID bitmaps first and drop what the car can't answer; `0` sends the profile's requests as written. Off with `poll`. |
 | `identify` | `0` or `1` | 1 | Read the VIN, calibration IDs and other identification at the start. Off with `poll`; only in a session that asks. |
 | `diagnose` | `0` or `1` | 1 | Read trouble codes, readiness and freeze frame at the start. Off with `poll`; only in a session that asks. |

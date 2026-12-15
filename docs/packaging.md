@@ -108,7 +108,7 @@ A version tag publishes these downloads through `.github/workflows/release.yml`:
   (13.0 or later): the `havne` package with core's shared library, and on Windows both J2534
   surrogates, on Linux the one surrogate beside the library ([ADR-0053](adr/clients.md)). An `-rcN` tag's wheel is `<version>rcN` (PEP 440).
 - **iOS arm64,** an unsigned `.ipa` for sideloading, and **macOS arm64,** a zip of `Havne.app`, ad
-  hoc signed and not notarized ([apple.md](apple.md)). The `.ipa` holds no signature and no device's
+  hoc signed and not notarized ([mobile-build.md](mobile-build.md#havne-on-ios-and-macos)). The `.ipa` holds no signature and no device's
   ID, so it is never replaced by a signed copy.
 
 Beside them: the Windows PDBs and `havne-cli`'s Linux debug info, an SPDX SBOM of every download,
