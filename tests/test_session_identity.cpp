@@ -217,7 +217,7 @@ CASE_ROW(only_what, a_hardware_id_beside_the_maps_did_is_still_compared, b)
         part_number_restore(b,
                             R"({"did": "D220", "role": "hardware"}, )"
                             R"({"did": "D221", "role": "software"})",
-                            "HAVNESIM-HW-0002");
+                            std::string(ECUIO_DUMP_IDENT_MAX, 'H').c_str());
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_IDENTITY_UNMATCHED) << v.words;
     EXPECT_FALSE(erased(b));
 }
