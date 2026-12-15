@@ -42,6 +42,16 @@
 
 namespace ecuio_files {
 
+#ifndef _WIN32
+// trap: strerror_r is GNU (returns the text) or XSI (returns 0 or an error)
+inline const char* errno_text(const char* r, const char*) { return r; }
+inline const char* errno_text(int r, const char* buf)
+{
+    return r == 0 ? buf : nullptr;
+}
+
+#endif
+
 /* The C library's errno, in words */
 inline std::string errno_words(int err)
 {
@@ -61,9 +71,17 @@ inline std::string errno_words(int err)
     case EIO:
         return "the storage stopped answering";
     default: {
-        const char* s = std::strerror(err);
-        return s != nullptr && *s != '\0' ? std::string(s)
-                                          : "error " + std::to_string(err);
+        char buf[128] = {};
+#ifdef _WIN32
+        const bool ok = strerror_s(buf, sizeof buf, err) == 0;
+        const char* s = buf;
+#else
+        const auto r = strerror_r(err, buf, sizeof buf);
+        const char* s = errno_text(r, buf);
+        const bool ok = s != nullptr;
+#endif
+        return ok && *s != '\0' ? std::string(s)
+                                : "error " + std::to_string(err);
     }
     }
 }
