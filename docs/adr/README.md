@@ -97,6 +97,7 @@ Release engineering: signed Android builds, background sessions, symbols, SBOM a
 - Debug symbols with each release (0034)
 - Linux downloads (0035)
 - A changed-line mutation gate on safety pull requests (0073)
+- A change updates its docs or CI refuses it (0075)
 
 ## [requests](requests.md)
 
