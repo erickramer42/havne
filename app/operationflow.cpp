@@ -1,5 +1,6 @@
 #include "operationflow.h"
 
+#include "bridgetext.h"
 #include "consentflow.h"
 #include "confirm_lines.h"   /* cli/ */
 #include "dump_lines.h"      /* cli/ */
@@ -31,11 +32,6 @@ bool planAt(const ecuio_plugin_t* p, uint32_t i, ecuio_plugin_operation_t* o)
     *o = ecuio_plugin_operation_t{};
     o->struct_size = sizeof *o;
     return p != nullptr && ecuio_plugin_operation(p, i, o) == ECUIO_OK;
-}
-
-QString hexId(uint32_t id)
-{
-    return QStringLiteral("0x") + QString::number(id, 16).toUpper();
 }
 
 uint32_t confirmOf(const ecuio_plugin_t* p, uint32_t i)
@@ -297,7 +293,7 @@ void OperationFlow::readPlans()
                 {QStringLiteral("kind"),
                  flash ? QStringLiteral("flash") : QStringLiteral("dump")},
                 {QStringLiteral("writes"), o.kind != ECUIO_OPERATION_KIND_DUMP},
-                {QStringLiteral("ecu"), hexId(o.rx_id)},
+                {QStringLiteral("ecu"), bridgetext::hexId(o.rx_id)},
                 {QStringLiteral("restores"),
                  flash && (f.flags & ECUIO_OPERATION_FLASH_RESTORE) != 0},
                 {QStringLiteral("restoreOnly"),
@@ -323,7 +319,7 @@ void OperationFlow::readHeld()
         (void)ecuio_session_get_module(m_session, c, &d);
         held.append(QVariantMap{
             {QStringLiteral("channel"), c},
-            {QStringLiteral("ecu"), hexId(d.rx_id)},
+            {QStringLiteral("ecu"), bridgetext::hexId(d.rx_id)},
             {QStringLiteral("state"), recoveryWord(r.state)},
             {QStringLiteral("restore"),
              (r.flags & ECUIO_RECOVERY_RESTORE) != 0},
@@ -367,7 +363,8 @@ void OperationFlow::readCandidates()
             }
             const QString vin = QString::fromLatin1(
                 k.vin, static_cast<int>(strnlen(k.vin, sizeof k.vin)));
-            rows.append(candidateRow(k, c, i, hexId(d.rx_id), vin, m_salt));
+            rows.append(
+                candidateRow(k, c, i, bridgetext::hexId(d.rx_id), vin, m_salt));
         }
     }
     if (rows != m_candidates) {
@@ -635,7 +632,7 @@ void OperationFlow::refreshCopies()
                 {QStringLiteral("copy"), e.state == ECUIO_DUMP_STATE_COPY},
                 {QStringLiteral("unfinished"),
                  e.state == ECUIO_DUMP_STATE_UNFINISHED},
-                {QStringLiteral("ecu"), hexId(e.rx_id)},
+                {QStringLiteral("ecu"), bridgetext::hexId(e.rx_id)},
                 {QStringLiteral("utc"), static_cast<qulonglong>(e.utc)},
                 {QStringLiteral("imageBytes"),
                  static_cast<qulonglong>(e.image_bytes)},

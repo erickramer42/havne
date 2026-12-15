@@ -73,7 +73,6 @@ public:
 
     // ISO 14229-1's name for a negative response code, "" for one it
     // doesn't name
-    static QString nrcName(uint8_t nrc);
 
     // The request ID the standard gives a reply ID (rx - 8 for 11-bit
     // 7E8 to 7EF, 18DAxxF1 for 18DAF1xx), 0 where it gives none
