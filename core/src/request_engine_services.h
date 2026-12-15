@@ -116,20 +116,6 @@ static_assert(ecuio_engine_codes_request_allowed(0x19, 0x01) &&
  * since the engine never unlocks, and enters only the extended session it
  * was asked for; 0 for any code that can pass, like 0x22 (conditions not
  * correct) or 0x21 (busy). */
-inline uint8_t ecuio_engine_drop_reason(uint8_t nrc)
-{
-    switch (nrc) {
-    case ECUIO_NRC_SUBFUNCTION_NOT_SUPPORTED:
-    case ECUIO_NRC_REQUEST_OUT_OF_RANGE:
-        return ECUIO_DROP_NOT_SUPPORTED;
-    case ECUIO_NRC_SERVICE_NOT_SUPPORTED:
-        return ECUIO_DROP_SERVICE;
-    case ECUIO_NRC_SECURITY_ACCESS_DENIED:
-    case ECUIO_NRC_NOT_IN_ACTIVE_SESSION:
-        return ECUIO_DROP_ACCESS;
-    default:
-        return 0;
-    }
-}
+uint8_t ecuio_engine_drop_reason(uint8_t nrc);
 
 #endif

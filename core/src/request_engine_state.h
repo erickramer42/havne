@@ -97,12 +97,7 @@ constexpr uint8_t ECUIO_ENGINE_REENTRY_CLEAR = 1;
 constexpr uint8_t ECUIO_ENGINE_REENTRY_RETRIED = 2;
 
 /* A count that stops at the ABI's 65535 */
-inline void ecuio_engine_count16(uint16_t& n)
-{
-    if (n < UINT16_MAX) {
-        ++n;
-    }
-}
+void ecuio_engine_count16(uint16_t& n);
 
 /* Fast requests a channel sends for each slow one (ADR-0039). */
 constexpr uint32_t ECUIO_ENGINE_FAST_PER_SLOW = 2;
@@ -262,12 +257,7 @@ struct ecuio_engine_counts {
 };
 
 /* Adds one to a count, which stops at its most */
-inline void ecuio_engine_count(uint32_t& n)
-{
-    if (n != UINT32_MAX) {
-        ++n;
-    }
-}
+void ecuio_engine_count(uint32_t& n);
 
 struct ecuio_engine_channel {
     bool part_written = false;  /* a flash failed past its floor: never asked */
@@ -442,43 +432,21 @@ struct ecuio_engine_channel {
 };
 
 /* Whether module ch asks anything new: open */
-inline int64_t ecuio_engine_pending_until(ecuio_engine_channel& ch,
-                                          int64_t now_us, int64_t wait_us)
-{
-    const int64_t most = ch.sent_us + ECUIO_ENGINE_PENDING_MOST_US;
-    ch.pending_capped = now_us + wait_us >= most;
-    return ch.pending_capped ? most : now_us + wait_us;
-}
+int64_t ecuio_engine_pending_until(ecuio_engine_channel& ch,
+                                   int64_t now_us, int64_t wait_us);
 
-inline bool ecuio_engine_module_open(const ecuio_engine_channel& ch)
-{
-    return ch.module_state == ECUIO_MODULE_STATE_OPEN;
-}
+bool ecuio_engine_module_open(const ecuio_engine_channel& ch);
 
 /* Whether module ch is open or closing: a frame from it is still its own */
-inline bool ecuio_engine_module_hears(const ecuio_engine_channel& ch)
-{
-    return ch.module_state <= ECUIO_MODULE_STATE_CLOSING;
-}
+bool ecuio_engine_module_hears(const ecuio_engine_channel& ch);
 
 /* The session channel ch is in or asks: a run's hand-over holds the
  * extended one, 0 for none */
-inline uint8_t ecuio_engine_session_sub(const ecuio_engine_channel& ch)
-{
-    return ch.handed ? ECUIO_SESSION_EXTENDED : ch.session_asked;
-}
+uint8_t ecuio_engine_session_sub(const ecuio_engine_channel& ch);
 
 /* Sets channel ch's session step. A key's window lasts only while the
  * session is entered: every other step ends it (request_talk.h). */
-inline void ecuio_engine_session_step(ecuio_engine_channel& ch, uint8_t step)
-{
-    ch.session_step = ch.keyed_off && step == ECUIO_SESSION_STATE_ENTERING
-                          ? ECUIO_SESSION_STATE_NOT_ASKED
-                          : step;
-    if (step != ECUIO_SESSION_STATE_ENTERED) {
-        ch.key.until_us = 0;
-    }
-}
+void ecuio_engine_session_step(ecuio_engine_channel& ch, uint8_t step);
 
 /* A table row with no reply-timing row: none yet, and none ever (the
  * pool was spent when it first entered the rotation) */
@@ -625,132 +593,44 @@ struct ecuio_request_engine {
 
 /* Whether module ch has a clear under way: a target's step, or the
  * judgment's request on it */
-inline bool ecuio_engine_clear_on(const ecuio_engine_channel& ch)
-{
-    return ch.clear_step != ECUIO_CLEAR_STEP_NONE ||
-           ch.judge_step != ECUIO_CLEAR_STEP_NONE;
-}
+bool ecuio_engine_clear_on(const ecuio_engine_channel& ch);
 
 /* Whether module ch has a clear's request to send: the judgment's, or
  * its own 04 (a target waiting on the judgment sends nothing) */
-inline bool ecuio_engine_clear_asks(const ecuio_engine_channel& ch)
-{
-    return ch.judge_step != ECUIO_CLEAR_STEP_NONE ||
-           ch.clear_step == ECUIO_CLEAR_STEP_CLEAR;
-}
+bool ecuio_engine_clear_asks(const ecuio_engine_channel& ch);
 
-inline bool ecuio_engine_obd_service(uint8_t sid)
-{
-    return sid >= 0x01 && sid <= 0x0A;
-}
+bool ecuio_engine_obd_service(uint8_t sid);
 
-inline bool ecuio_engine_ident_unasked(const ecuio_engine_channel& ch, bool obd)
-{
-    for (uint32_t i = 0; i < ch.ident_count; ++i) {
-        if (ch.ident[i].outcome == ECUIO_IDENTITY_UNASKED &&
-            ecuio_engine_obd_service(ch.ident[i].request[0]) == obd) {
-            return true;
-        }
-    }
-    return false;
-}
+bool ecuio_engine_ident_unasked(const ecuio_engine_channel& ch, bool obd);
 
 /* A module's own 14 is no OBD service; the judgment's 01 0C and 01 0D are */
-inline bool ecuio_engine_clear_obd(const ecuio_engine_channel& ch)
-{
-    return ch.judge_step != ECUIO_CLEAR_STEP_NONE ||
-           (ch.clear_service != ECUIO_CLEAR_UDS_SERVICE &&
-            (ch.clear_step != ECUIO_CLEAR_STEP_NONE || ch.clearing));
-}
+bool ecuio_engine_clear_obd(const ecuio_engine_channel& ch);
 
-inline bool ecuio_engine_obd_work(const ecuio_engine_channel& ch)
-{
-    return ecuio_engine_clear_obd(ch) || ch.diag_pending > 0 || ch.diagnosing ||
-           (ch.identifying &&
-            ecuio_engine_obd_service(ch.ident[ch.ident_index].request[0])) ||
-           ecuio_engine_ident_unasked(ch, true);
-}
+bool ecuio_engine_obd_work(const ecuio_engine_channel& ch);
 
-inline bool ecuio_engine_obd_in_session(const ecuio_engine_channel& ch)
-{
-    return ch.session_source == ECUIO_SESSION_SOURCE_SET && !ch.handed &&
-           ch.session_step == ECUIO_SESSION_STATE_ENTERED;
-}
+bool ecuio_engine_obd_in_session(const ecuio_engine_channel& ch);
 
 /* Core's own re-asks are never forced: they wait for the next pass out */
-inline bool ecuio_engine_obd_forced(const ecuio_engine_channel& ch)
-{
-    return ch.obd_leave || ecuio_engine_clear_obd(ch);
-}
+bool ecuio_engine_obd_forced(const ecuio_engine_channel& ch);
 
-inline bool ecuio_engine_obd_waits(const ecuio_engine_channel& ch)
-{
-    return ecuio_engine_obd_in_session(ch) && !ecuio_engine_obd_forced(ch);
-}
+bool ecuio_engine_obd_waits(const ecuio_engine_channel& ch);
 
-inline bool ecuio_engine_obd_ahead(const ecuio_engine_channel& ch)
-{
-    return !ch.handed &&
-           ch.session_source == ECUIO_SESSION_SOURCE_CONVERSATION &&
-           ch.session_step == ECUIO_SESSION_STATE_ENTERING &&
-           ecuio_engine_obd_work(ch);
-}
+bool ecuio_engine_obd_ahead(const ecuio_engine_channel& ch);
 
-inline bool ecuio_engine_obd_holds(const ecuio_engine_channel& ch)
-{
-    if (ch.handed) {
-        return false;
-    }
-    if (ch.session_source == ECUIO_SESSION_SOURCE_CONVERSATION) {
-        // trap: the run's hold sends no OBD item, so one listed held its entry
-        return !ch.run_entry && ecuio_engine_obd_ahead(ch);
-    }
-    const bool entering = ch.session_step == ECUIO_SESSION_STATE_ENTERING;
-    return ch.session_source == ECUIO_SESSION_SOURCE_SET &&
-           (ch.obd_out || ch.retry_us != 0 ||
-            (entering && ecuio_engine_obd_forced(ch) &&
-             ecuio_engine_obd_work(ch)));
-}
+bool ecuio_engine_obd_holds(const ecuio_engine_channel& ch);
 
-inline bool ecuio_engine_ident_due(const ecuio_engine_channel& ch)
-{
-    return ch.ident_pending > 0 && (!ecuio_engine_obd_waits(ch) ||
-                                    ecuio_engine_ident_unasked(ch, false));
-}
+bool ecuio_engine_ident_due(const ecuio_engine_channel& ch);
 
-inline bool ecuio_engine_diag_due(const ecuio_engine_channel& ch)
-{
-    return ch.diag_pending > 0 && !ecuio_engine_obd_waits(ch);
-}
+bool ecuio_engine_diag_due(const ecuio_engine_channel& ch);
 
 /* Why channel ch's declared session isn't in force now */
-inline uint8_t ecuio_engine_session_idle(const ecuio_engine_channel& ch)
-{
-    if (!ch.session_declared) {
-        return ch.session_idle;
-    }
-    if (ch.session_source == ECUIO_SESSION_SOURCE_NONE) {
-        return uint8_t{ECUIO_SESSION_IDLE_NOT_READ};
-    }
-    if (ch.retry_us != 0) {
-        return uint8_t{ECUIO_SESSION_IDLE_RETRY};
-    }
-    return ecuio_engine_obd_holds(ch) ? uint8_t{ECUIO_SESSION_IDLE_OBD_ITEM}
-                                      : uint8_t{ECUIO_SESSION_IDLE_NONE};
-}
+uint8_t ecuio_engine_session_idle(const ecuio_engine_channel& ch);
 
-inline bool ecuio_engine_codes_asks(const ecuio_engine_channel& ch)
-{
-    return (ch.codes.step != ECUIO_CODES_STEP_NONE && !ch.codes.out) ||
-           ch.codes.again;
-}
+bool ecuio_engine_codes_asks(const ecuio_engine_channel& ch);
 
 /* Whether request r is asked in the rotation: not dropped by the probe
  * and not parked by a focus (ADR-0056) */
-inline bool ecuio_engine_in_rotation(const ecuio_request& r)
-{
-    return r.dropped == 0 && r.parked == 0;
-}
+bool ecuio_engine_in_rotation(const ecuio_request& r);
 
 /* How a frame on a channel relates to its outstanding request. */
 enum class ecuio_reply {

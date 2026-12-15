@@ -25,88 +25,13 @@
 
 namespace {
 
-
-/* The session's table rows, when a rotation could pass its most
- * (ECUIO_PROFILE_MAX_REQUESTS): 0 for a table that fits one whole, which
- * needs no count. The size of rotation_rows' marks. */
-size_t rotation_table(const ecuio_session_t* session)
+ecuio_focus_scope focus_scope(const ecuio_session_t* session)
 {
-    std::lock_guard<std::mutex> lock(session->focus_mutex);
-    return session->focus_table > ECUIO_PROFILE_MAX_REQUESTS
-               ? session->focus_table
-               : 0;
-}
-
-/* The requests a rotation of these defs holds: the table rows of a's and
- * b's marked defs (one byte for each def; either may be short or empty)
- * through the session's def-to-row map, each row once. marks holds one
- * zeroed byte for each table row. Under focus_mutex. */
-uint32_t rotation_rows(const ecuio_session_t* session,
-                       const std::vector<uint8_t>& a,
-                       const std::vector<uint8_t>& b,
-                       std::vector<uint8_t>& marks)
-{
-    uint32_t rows = 0;
-    for (size_t i = 0; i < session->focus_rows.size(); ++i) {
-        const uint32_t row = session->focus_rows[i];
-        const bool marked =
-            (i < a.size() && a[i] != 0) || (i < b.size() && b[i] != 0);
-        if (marked && row < marks.size() && marks[row] == 0) {
-            marks[row] = 1;
-            ++rows;
-        }
-    }
-    return rows;
-}
-
-} // namespace
-
-namespace {
-void store_modules(ecuio_session_t* session);
-
-/* The picks handed over, under focus_mutex, with the modules they read */
-void store_picks(ecuio_session_t* session, std::vector<uint16_t>& ids,
-                 std::vector<uint8_t>& picked, uint32_t min_sweep_ms,
-                 uint32_t flags)
-{
-    session->focus_ids.swap(ids);
-    session->focus_defs.swap(picked);
-    session->focus_min_sweep_ms = min_sweep_ms;
-    session->focus_flags = flags;
-    store_modules(session);
-}
-
-/* The conditions' signals handed over, under focus_mutex, with the
- * modules they read; whether the map moved */
-bool store_watched(ecuio_session_t* session, std::vector<uint8_t>& watched)
-{
-    const bool moved = watched != session->condition_defs;
-    session->condition_defs.swap(watched);
-    store_modules(session);
-    return moved;
-}
-
-/* The modules the stored picks and conditions read (ADR-0065),
- * under focus_mutex, before focus_generation moves */
-void store_modules(ecuio_session_t* session)
-{
-    const ecuio_signal_set_t* set = session->active_signal_set;
-    const size_t defs =
-        (set != nullptr && set->defs != nullptr) ? set->count : 0;
-    const auto bytes = [defs](const std::vector<uint8_t>& v) {
-        return v.size() >= defs && defs > 0 ? v.data() : nullptr;
-    };
-    const ecuio_modules_read m = ecuio_modules_wanted(
-        set, session->module_rx.data(),
-        static_cast<uint32_t>(session->module_rx.size()),
-        session->focus_ids.data(),
-        static_cast<uint32_t>(session->focus_ids.size()),
-        bytes(session->focus_defs), bytes(session->condition_defs), defs);
-    session->focus_modules = m.mask;
-    session->focus_module_count = m.count;
-    for (uint32_t k = 0; k < m.count; ++k) {
-        session->focus_module_order[k] = m.order[k];
-    }
+    ecuio_focus_scope scope;
+    scope.set = session->active_signal_set;
+    scope.module_rx = session->module_rx.data();
+    scope.module_count = static_cast<uint32_t>(session->module_rx.size());
+    return scope;
 }
 
 /* ecuio_session_test_after_conditions_handover's (internal.h) */
@@ -127,7 +52,7 @@ ecuio_status_t copy_picks(ecuio_session_t* session, const uint16_t* signal_ids,
             }
         }
         picked.assign(defs, 0);
-        marks.assign(count > 0 ? rotation_table(session) : 0, 0);
+        marks.assign(count > 0 ? session->focus.rotation_table() : 0, 0);
         return ECUIO_OK;
     });
 }
@@ -169,15 +94,7 @@ ecuio_status_t check_focus_args(uint32_t count, uint32_t min_sweep_ms,
 
 void ecuio_focus_no_rows(ecuio_session_t* session)
 {
-    {
-        std::lock_guard<std::mutex> lock(session->focus_mutex);
-        session->focus_ids.clear();
-        session->focus_defs.clear();
-        session->focus_min_sweep_ms = 0;
-        session->focus_flags = ECUIO_FOCUS_NO_ROWS;
-        store_modules(session);
-    }
-    session->focus_generation.fetch_add(1);
+    session->focus.no_rows(focus_scope(session));
     ecuio_record_focus(session);
 }
 
@@ -212,7 +129,7 @@ ecuio_status_t ecuio_session_set_focus_with(ecuio_session_t* session,
         (set != nullptr && set->defs != nullptr) ? set->count : 0;
     std::vector<uint16_t> ids;
     std::vector<uint8_t> picked;
-    std::vector<uint8_t> marks; /* rotation_rows' */
+    std::vector<uint8_t> marks;
     const ecuio_status_t copied =
         copy_picks(session, signal_ids, count, defs, ids, picked, marks);
     if (copied != ECUIO_OK) {
@@ -233,47 +150,14 @@ ecuio_status_t ecuio_session_set_focus_with(ecuio_session_t* session,
             return ECUIO_ERR_INVALID_ARGUMENT;
         }
     }
-    /* A computed pick carries no request: the number defs under it are
-     * what the worker keeps asked (ADR-0062). focus_ids keeps the picks
-     * as given. */
     if (defs > 0) {
         ecuio_computed_mark_leaves(set, picked.data());
     }
-    {
-        std::lock_guard<std::mutex> lock(session->focus_mutex);
-        /* A session that asks requests refuses a focus with no askable
-         * pick; one that asks nothing (mock, replay, listening) takes any. */
-        if (count > 0 && session->focus_requests) {
-            bool asks = false;
-            for (uint32_t i = 0;
-                 i < defs && i < session->focus_askable.size() && !asks; ++i) {
-                asks = picked[i] != 0 && session->focus_askable[i] != 0;
-            }
-            if (!asks) {
-                ecuio_detail_set("the focus leaves nothing to request: none "
-                                 "of the picked signals is asked on this "
-                                 "session");
-                return ECUIO_ERR_INVALID_ARGUMENT;
-            }
-        }
-        /* The picks' rotation, the conditions' signals in it (ADR-0065)
-         * */
-        if (!marks.empty()) {
-            const uint32_t rows =
-                rotation_rows(session, picked, session->condition_defs, marks);
-            if (rows > ECUIO_PROFILE_MAX_REQUESTS) {
-                ecuio_detail_set(
-                    "the picked signals, with the attached conditions', ask "
-                    "%u requests: a session asks %u at a time",
-                    static_cast<unsigned>(rows),
-                    static_cast<unsigned>(ECUIO_PROFILE_MAX_REQUESTS));
-                return ECUIO_ERR_INVALID_ARGUMENT;
-            }
-        }
-        store_picks(session, ids, picked, min_sweep_ms, flags);
+    const ecuio_status_t stored = session->focus.pick(
+        focus_scope(session), ids, picked, marks, min_sweep_ms, flags);
+    if (stored != ECUIO_OK) {
+        return stored;
     }
-    /* The picks first: a worker that sees the count moved reads them */
-    session->focus_generation.fetch_add(1);
     ecuio_record_focus(session);
     return ECUIO_OK;
 }
@@ -359,21 +243,11 @@ ecuio_status_t ecuio_session_set_conditions(ecuio_session_t* session,
          * judged before anything is handed over, the focus's picks
          * counted while a focus is on. The session's one caller makes
          * no focus call meanwhile. */
-        std::vector<uint8_t> marks(rotation_table(session), 0);
+        std::vector<uint8_t> marks(session->focus.rotation_table(), 0);
         if (!marks.empty()) {
-            std::lock_guard<std::mutex> lock(session->focus_mutex);
-            static const std::vector<uint8_t> none;
-            const uint32_t rows = rotation_rows(
-                session,
-                session->focus_ids.empty() ? none : session->focus_defs,
-                watched, marks);
-            if (rows > ECUIO_PROFILE_MAX_REQUESTS) {
-                ecuio_detail_set(
-                    "the conditions' signals, with the focus's, ask %u "
-                    "requests: a session asks %u at a time",
-                    static_cast<unsigned>(rows),
-                    static_cast<unsigned>(ECUIO_PROFILE_MAX_REQUESTS));
-                return ECUIO_ERR_INVALID_ARGUMENT;
+            const ecuio_status_t fits = session->focus.fits(watched, marks);
+            if (fits != ECUIO_OK) {
+                return fits;
             }
         }
     } catch (const std::bad_alloc&) {
@@ -397,18 +271,7 @@ ecuio_status_t ecuio_session_set_conditions(ecuio_session_t* session,
                                      session->condition_states, retired,
                                      untaken);
     }
-    {
-        /* A focus keeps the conditions' signals asked (ADR-0063),
-         * and a session that asks only its picks asks them with no focus
-         * (ADR-0065). A new generation restarts every sweep, so
-         * only a changed map moves it, under a focus or on such a session;
-         * otherwise the next focus call moves it. */
-        std::lock_guard<std::mutex> lock(session->focus_mutex);
-        if (store_watched(session, watched) &&
-            (!session->focus_ids.empty() || session->focus_pick_only)) {
-            session->focus_generation.fetch_add(1);
-        }
-    }
+    session->focus.watch(focus_scope(session), watched);
     g_after_conditions_handover.call();
     return ECUIO_OK;
 }
@@ -466,20 +329,7 @@ void defs_not_received(const ecuio_session_t* session,
     }
     /* A def with a request whose row is gone from the table */
     std::vector<uint8_t> dropped(set->count, 0);
-    {
-        std::lock_guard<std::mutex> lock(session->focus_mutex);
-        for (uint32_t i = 0; session->focus_requests && i < set->count &&
-                             i < session->focus_askable.size();
-             ++i) {
-            uint8_t req[3] = {};
-            uint8_t len = 0;
-            dropped[i] =
-                session->focus_askable[i] == 0 &&
-                        ecuio_engine_request_for_def(&set->defs[i], req, &len)
-                    ? 1
-                    : 0;
-        }
-    }
+    session->focus.dropped(set, dropped);
     /* A computed def judged over every leaf not received at once, so
      * inputs gone for different reasons count together */
     std::vector<uint8_t> leaves(set->count, 0);

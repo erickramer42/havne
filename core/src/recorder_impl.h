@@ -18,6 +18,7 @@
 
 #include "recorder.h"
 #include "recording_lines.h" /* csv_quoted */
+#include "session_focus.h"
 
 #include "ecuio/signals.h"
 
@@ -159,23 +160,7 @@ struct def_entry {
     std::string unit;
 };
 
-/* A focus as a recording names it: the picks in order, its kind word,
- * and the minimum time between sweeps of a session that asks */
-struct focus_named {
-    std::vector<uint16_t> ids;
-    bool pick = false;
-    bool no_rows = false;
-    uint32_t min_sweep_ms = 0;
-
-    bool operator==(const focus_named& o) const
-    {
-        return ids == o.ids && pick == o.pick && no_rows == o.no_rows &&
-               min_sweep_ms == o.min_sweep_ms;
-    }
-};
-
-/* The session's focus; the caller holds focus_mutex (recorder_control.cpp) */
-focus_named focus_now(const ecuio_session_t* session);
+using focus_named = ecuio_focus_named;
 
 /* What the caller's threads hand the writer; asleep is an armed writer's
  * own, held with the notes until it knows the window it falls in */
@@ -287,8 +272,6 @@ struct ecuio_recorder {
     uint32_t note_cap = kDefaultNoteLines;
     std::atomic<uint64_t> notes_dropped{0};
 
-    /* The focus the header or the last focus line named: set at attach,
-     * then read and written under the session's focus_mutex */
     focus_named named_focus;
 
     std::thread writer;

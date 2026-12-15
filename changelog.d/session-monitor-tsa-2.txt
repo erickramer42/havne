@@ -1,0 +1,2 @@
+### Fixed
+- `havne-cli log --armed` names its last window in a window line even when the window opened only as the session ended.
