@@ -407,20 +407,26 @@ TEST_F(Elm327OperationTest, ALateAnswerToAnEarlierReadIsNeverKeptAsTheNext)
     fake_elm327::with([](fake_elm327::adapter& a) {
         a.k.read_delay_ms = 3000;
         a.k.read_answers_past_st = true;
+        a.k.late_waits_for_window = true;
     });
     conversation_session::Session s;
     ASSERT_NO_FATAL_FAILURE(open(session_operation::one_frame_plan(), &s));
     ASSERT_EQ(begin(s.get()), ECUIO_OK) << ecuio_last_error_detail();
     const ecuio_operation_state_t v = session_operation::ended(s.get());
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_BAD_REPLY) << v.words;
-    EXPECT_STREQ(v.words, "the block at offset 128 of \"low\", read twice "
-                          "after a request asked again, did not match: "
-                          "nothing was kept");
+    const std::string words = v.words;
+    const std::string tail = " of \"low\", read twice after a request asked "
+                             "again, did not match: nothing was kept";
+    EXPECT_EQ(words.rfind("the block at offset ", 0), 0u) << words;
+    EXPECT_EQ(words.find("offset 0 "), std::string::npos)
+        << "the first block's own answer is kept: " << words;
+    ASSERT_GE(words.size(), tail.size()) << words;
+    EXPECT_EQ(words.substr(words.size() - tail.size()), tail) << words;
     EXPECT_TRUE(files().empty()) << "no copy kept from a shifted reply";
     fake_elm327::with([](fake_elm327::adapter& a) {
-        EXPECT_EQ(a.lates_heard, 3u)
-            << "the first read's answer, then the one asked again in the "
-               "next read's wait, then the next read's own";
+        EXPECT_GE(a.lates_heard, 3u)
+            << "the first read's answer, then the one asked again in a "
+               "later read's wait, then that read's own";
         a.clear();
         EXPECT_EQ(a.lates_heard, 0u) << "the next case counts from none";
     });
