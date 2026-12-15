@@ -180,9 +180,10 @@ ecuio_status_t restore_identity(const ecuio_session* s, const plan& p,
             : src->expect.compared
                 ? "the car's VIN isn't read yet, so the copy can't be matched "
                   "to it: restore it once the car's identification is in"
-                : "the copy shares no hardware id with this plan, so it can't "
-                  "be matched to the module: this Havne restores it only on a "
-                  "bus no car is on");
+                : "the copy shares neither a hardware id nor its memory map's "
+                  "id with this plan, so it can't be matched to the module: "
+                  "this "
+                  "Havne restores it only on a bus no car is on");
         return ECUIO_ERR_NOT_IMPLEMENTED;
     }
     src->checks |= ECUIO_OPERATION_CHECK_IDENT_UNCHECKED;

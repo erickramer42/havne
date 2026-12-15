@@ -35,7 +35,7 @@ bool vin_may_come(const ecuio_session* s);
 /* What a record says the module answers, by the plan's identifier */
 struct ident_expect {
     bool on = false;
-    bool compared = false; /* a hardware DID in common */
+    bool compared = false;
     bool vin_unread = false;
     const char* holder = "its copy";
     uint8_t size[ECUIO_PLUGIN_MAX_IDENTS] = {};

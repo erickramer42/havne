@@ -1,0 +1,2 @@
+### Fixed
+- A restore on a car matches the copy to the module by the plugin's memory-map identifier too, whatever its role, so a plugin that binds by a part number restores its original copy instead of refusing it for sharing no hardware id.

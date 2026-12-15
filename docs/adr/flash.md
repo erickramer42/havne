@@ -213,6 +213,14 @@ without retry is the simpler rule; the module is held and recovery takes it from
 touches; a helper's own code is the plugin's (core holds what it sends, not what the helper does once started);
 the hardware id names the layout.
 
+**Note (2026-12-15), a restore binds by the map's DID:** a restore on a car link matches the copy to the module by
+the plan's hardware ids and by its map's `"did"`, whatever that DID's role, each held in the copy under the plan's
+role; a plugin that binds by a part number (`F112`, say) had no hardware id in common and was
+refused. A part number stays the same under a custom calibration, so the original goes back over a custom flash. A
+calibration id changes with every calibration written and is never a binding (a map bound by one refuses its own original, failing
+closed); the VIN and a serial never bind. The copy's size is then held to the plan's ranges and the confirm asked,
+as before. Constant change: none.
+
 **Note (2026-12-14), a flash through a helper:** some bootloaders erase and write only through a helper the tool
 downloads to RAM and starts first (a commercial tool's capture: `10 82`, `10 02`, `27`, `34`/`36`/`37` to RAM,
 `31 01` start, then an address-and-size erase of each sector, the writes, the check, and a functional `11 81`).

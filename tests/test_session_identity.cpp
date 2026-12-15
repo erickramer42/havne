@@ -54,15 +54,16 @@ copy_of(Bench& b,
     return session_flash::copy_of(b, bytes, change, sim_record());
 }
 
-conversation_test::Made identified_restore(
-    const char* idents = R"({"did": "D220", )"
-                         R"("role": "hardware"}, )"
-                         R"({"did": "D221", )"
-                         R"("role": "software"})",
-    const char* did = "D220")
+conversation_test::Made
+identified_restore(const char* idents = R"({"did": "D220", )"
+                                        R"("role": "hardware"}, )"
+                                        R"({"did": "D221", )"
+                                        R"("role": "software"})",
+                   const char* did = "D220",
+                   const char* value = "4841564E4553494D2D48572D30303031")
 {
     Flash f = restoring_flash();
-    bound(f, did);
+    bound(f, did, value);
     f.op_extra =
         std::string(R"(, "leave": "reset", "ident": [)") + idents + "]";
     return flash_made(f);
@@ -71,6 +72,21 @@ conversation_test::Made identified_restore(
 bool erased(const Bench& b)
 {
     return count_routine(b, 0xFF00) != 0;
+}
+
+ecuio_operation_state_t
+part_number_restore(Bench& b, const char* idents,
+                    const char* hardware = ECUIO_SIM_HARDWARE_TEXT)
+{
+    EXPECT_NO_FATAL_FAILURE(b.start(identified_restore(
+        idents, "D221", "4841564E4553494D2D53572D30303031")));
+    const std::string copy = copy_of(b, [&](ecuio_dump_file::record& r) {
+        r.idents[0].value = text_bytes(hardware);
+        r.idents[1].value = text_bytes(ECUIO_SIM_SOFTWARE_TEXT);
+    });
+    const CarLink car(b);
+    EXPECT_EQ(restore(b, copy), ECUIO_OK) << ecuio_last_error_detail();
+    return b.until_ended(20000);
 }
 } // namespace
 
@@ -129,9 +145,10 @@ CASE_ROW(only_what, no_hardware_id_in_common_goes_only_where_no_car_is, b)
         const CarLink car(b);
         EXPECT_EQ(restore(b, copy), ECUIO_ERR_NOT_IMPLEMENTED);
         EXPECT_STREQ(ecuio_last_error_detail(),
-                     "the copy shares no hardware id with this plan, so it "
-                     "can't be matched to the module: this Havne restores it "
-                     "only on a bus no car is on");
+                     "the copy shares neither a hardware id nor its memory "
+                     "map's id with this plan, so it can't be matched to the "
+                     "module: this Havne restores it only on a bus no car is "
+                     "on");
         EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::none);
         const std::string raw = raw_of(b, image_two_sectors());
         EXPECT_EQ(restore(b, raw, nullptr, kFlags | ECUIO_OPERATION_RAW_IMAGE),
@@ -144,6 +161,27 @@ CASE_ROW(only_what, no_hardware_id_in_common_goes_only_where_no_car_is, b)
     const ecuio_operation_state_t v = b.until_ended(20000);
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;
     EXPECT_EQ(ident_of(v), ECUIO_OPERATION_CHECK_IDENT_UNCHECKED);
+}
+
+CASE_ROW(only_what, the_maps_did_binds_a_copy_on_a_car_whatever_its_role, b)
+{
+    arm(b);
+    const ecuio_operation_state_t v =
+        part_number_restore(b, R"({"did": "D221", "role": "software"})");
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;
+    EXPECT_NE(v.checks & ECUIO_OPERATION_CHECK_IDENT_MATCHED, 0u);
+}
+
+CASE_ROW(only_what, a_hardware_id_beside_the_maps_did_is_still_compared, b)
+{
+    arm(b);
+    const ecuio_operation_state_t v =
+        part_number_restore(b,
+                            R"({"did": "D220", "role": "hardware"}, )"
+                            R"({"did": "D221", "role": "software"})",
+                            "HAVNESIM-HW-0002");
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_IDENTITY_UNMATCHED) << v.words;
+    EXPECT_FALSE(erased(b));
 }
 
 CASE_ROW(only_what, only_what_the_plan_calls_hardware_is_compared, b)
