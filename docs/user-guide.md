@@ -188,7 +188,8 @@ To clear the codes:
    sent. The page then shows what the ECU reports after the clear.
 
 A clear sets the readiness monitors back to incomplete, so the car can fail an emissions inspection until
-some driving completes them.
+some driving completes them. `havne-cli dids <uri> <DID>...` reads 1 to 6 of a module's DIDs in one
+request and prints each answer, or the refusal by name ([ADR-0071](adr/core.md)).
 
 ![Diagnostics: the inspection verdict, an ECU's codes with their titles, and the readiness monitors](images/desktop-diagnostics.png)
 
