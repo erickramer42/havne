@@ -233,8 +233,10 @@ inline bool keyoff_due(ecuio_session_t* s, session_run& o,
     if (o.out) {
         return true;
     }
-    const bool finished = o.p->has_flash ? o.f.result == flash_end::written
-                                         : o.r.result == run_end::complete;
+    const bool finished =
+        o.p->has_flash ? o.f.result == flash_end::written
+                       : o.r.result == run_end::complete ||
+                             (o.r.result == run_end::canceled && o.burst_sent);
     if (o.keyoff == keyoff_step::none && (!finished || o.closing_silent)) {
         closing_wake_line(s, o,
                           o.closing_silent ? "never came back: no ignition-off "
@@ -252,6 +254,7 @@ inline bool keyoff_due(ecuio_session_t* s, session_run& o,
     if (o.keyoff == keyoff_step::none) {
         o.keyoff = keyoff_step::asking;
         o.closing_due_us = now_us;
+        o.cancel.store(false, std::memory_order_relaxed);
         closing_wake_line(
             s, o, "ignition off asked: polled until 3 in a row go unanswered");
     }

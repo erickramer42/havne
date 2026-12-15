@@ -18,6 +18,7 @@ void ecuio_engine_sent(ecuio_request_engine* e, uint32_t c, int32_t r,
     }
     ch.outstanding = sent ? r : ECUIO_ENGINE_NONE;
     ch.pending_capped = false;
+    ch.pending_heard = false;
     ch.deadline_us =
         now_us + (r == ECUIO_ENGINE_ONCE && ch.talk.out && ch.talk.wait_ms > 0
                       ? int64_t{ch.talk.wait_ms} * 1000
@@ -376,6 +377,7 @@ ecuio_reply ecuio_engine_take_reply(ecuio_request_engine* e, uint32_t c,
         *out_nrc = code;
     }
     if (code == ECUIO_NRC_RESPONSE_PENDING) {
+        ch.pending_heard = true;
         const int64_t wait_us = ecuio_engine_pending_wait_us(ch, out);
         ch.deadline_us = out == ECUIO_ENGINE_ONCE && ch.talk.out
                              ? now_us + wait_us

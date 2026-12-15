@@ -82,7 +82,7 @@ public:
         : s_(s), channels_(std::move(channels)), group_(group), flags_(flags),
           io_(io), wait_(wait), poll_(poll), codes_(channels_.size()),
           asked_(channels_.size(), 0), state_(channels_.size(), kAsking),
-          text_(kEnhancedCodesLineBytes)
+          unanswered_(channels_.size(), false), text_(kEnhancedCodesLineBytes)
     {}
 
     ClearResult run()
@@ -113,7 +113,7 @@ public:
         const bool settled = settle_all(r);
         end_all(kAsked, "no-outcome");
         io_.flush();
-        const bool read = settled && read_after();
+        const bool read = settled && read_after(r);
         io_.flush();
         r.not_cleared = count() - r.cleared;
         r.reason = !settled || !read   ? "interrupted"
@@ -286,17 +286,28 @@ private:
             r.no_engine_speed |= c.clear == ECUIO_CLEAR_NO_ENGINE_SPEED;
             asked_[k] = c.generation;
             state_[k] = clear_reads_again(c.clear) ? kSettled : kDone;
+            unanswered_[k] = c.clear == ECUIO_CLEAR_UNANSWERED;
             if (state_[k] == kSettled &&
                 (c.flags & ECUIO_MODULE_CODES_COMPLETE) != 0) {
                 codes_line(k);
                 state_[k] = kDone;
+                gone_after(k, r);
             }
             return true;
         });
     }
 
+    void gone_after(size_t k, ClearResult& r)
+    {
+        const ecuio_module_codes_t& c = codes_[k];
+        if (unanswered_[k] && c.count_outcome == ECUIO_DIAG_ANSWERED &&
+            c.list_outcome == ECUIO_DIAG_ANSWERED && c.count == 0) {
+            ++r.cleared;
+        }
+    }
+
     // core marks the report reading at the settle
-    bool read_after()
+    bool read_after(ClearResult& r)
     {
         const bool whole = until(kSettled, [&](size_t k) {
             if ((codes_[k].flags & ECUIO_MODULE_CODES_COMPLETE) == 0 ||
@@ -305,6 +316,7 @@ private:
             }
             codes_line(k);
             state_[k] = kDone;
+            gone_after(k, r);
             return true;
         });
         for (size_t k = 0; k < channels_.size(); ++k) {
@@ -323,6 +335,7 @@ private:
     std::vector<ecuio_module_codes_t> codes_;
     std::vector<uint32_t> asked_;
     std::vector<uint8_t> state_;
+    std::vector<bool> unanswered_;
     std::vector<char> text_;
 };
 

@@ -271,6 +271,9 @@ long __stdcall PassThruWriteMsgs(unsigned long ChannelID,
             echo_len = n;
         }
 
+        if (n == 8 && req[4] == 0x14) {
+            fake_ecu::diagnostics().module_cleared = true;
+        }
         if (clear_pending) {
             unsigned char pending[7];
             unsigned long pending_len = 0;

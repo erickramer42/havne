@@ -26,9 +26,14 @@ constexpr uint32_t kMayClear =
     ECUIO_OPERATION_MAY_UNLOCK | ECUIO_OPERATION_MAY_CLEAR;
 constexpr int64_t kMs = engine_talk_test::kMs;
 
-conversation_test::Made keyoff_made()
+conversation_test::Made keyoff_made(bool burst = false)
 {
     kernel_test::Kernel k = sim_kernel();
+    if (burst) {
+        k.functional =
+            R"([{"request": "10 82", "every_ms": 100, "for_ms": 300},)"
+            R"( {"request": "3E 80", "every_ms": 2000}])";
+    }
     k.plan_extra =
         R"(, "leave": "routine", "close": "ignition_off", "closing": [)"
         R"({"request": "31 01 02 00"}, {"request": "04", "functional": true},)"
@@ -235,6 +240,14 @@ TEST(SessionOperationTest, KeyOffNeedsThreeUnansweredPollsInARow)
     }
 }
 
+void until_burst_sent(Bench& b)
+{
+    for (int i = 0; i < 20000 && !b.s->operation->burst_sent; ++i) {
+        b.pass();
+    }
+    ASSERT_TRUE(b.s->operation->burst_sent) << "the burst is written";
+}
+
 conversation_test::Made routine_made()
 {
     session_operation::PlanShape p;
@@ -245,6 +258,44 @@ conversation_test::Made routine_made()
     session_operation::GuestShape g;
     g.begin = 0;
     return session_operation::made(g, p);
+}
+
+TEST(SessionOperationTest, AnAbortPastTheBurstRunsTheIgnitionOffClose)
+{
+    Bench b;
+    key_off_after(b, 300 * kMs);
+    ASSERT_NO_FATAL_FAILURE(b.start(keyoff_made(true)));
+    ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
+    ASSERT_NO_FATAL_FAILURE(until_burst_sent(b));
+    ASSERT_EQ(ecuio_session_operation_cancel(b.s), ECUIO_OK);
+    const ecuio_operation_state_t v = b.until_ended(40000);
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_CANCELED) << v.words;
+    EXPECT_LT(last_of(b.sent, kClearAll), b.sent.size())
+        << "the abort's close clears as a clean dump's does";
+    EXPECT_TRUE(
+        has_line(closing_lines(b.s),
+                 "run closing  7E8  10 01  unanswered: the ignition is off"));
+    EXPECT_FALSE(has_prefix(closing_lines(b.s),
+                            "run closing  7E8  10 01  the read didn't finish"));
+}
+
+TEST(SessionOperationTest, ACancelAfterAnAbortStillEndsTheIgnitionOffQuestion)
+{
+    Bench b;
+    key_off_after(b, -1);
+    ASSERT_NO_FATAL_FAILURE(b.start(keyoff_made(true)));
+    ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
+    ASSERT_NO_FATAL_FAILURE(until_burst_sent(b));
+    ASSERT_EQ(ecuio_session_operation_cancel(b.s), ECUIO_OK);
+    b.until_phase(ECUIO_OPERATION_PHASE_IGNITION_OFF, 40000);
+    ASSERT_EQ(b.state().phase, ECUIO_OPERATION_PHASE_IGNITION_OFF)
+        << "the abort's close asks, it doesn't skip the question";
+    b.passes(20);
+    EXPECT_EQ(b.state().phase, ECUIO_OPERATION_PHASE_IGNITION_OFF);
+    ASSERT_EQ(ecuio_session_operation_cancel(b.s), ECUIO_OK);
+    const ecuio_operation_state_t v = b.until_ended(20000);
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_CANCELED) << v.words;
+    EXPECT_EQ(last_of(b.sent, kClearAll), b.sent.size());
 }
 
 TEST(SessionOperationTest, AClosingRoutinesRestartIsNotTakenForTheKeyOff)

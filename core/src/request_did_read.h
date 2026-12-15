@@ -56,6 +56,15 @@ inline void ecuio_did_read_settle(ecuio_did_read_slot& d,
     }
 }
 
+inline bool ecuio_did_read_polled_now(const ecuio_request_engine* e, uint32_t c,
+                                      const ecuio_did_read_t& q)
+{
+    const int32_t r = e->chans[c].outstanding;
+    return r >= 0 && static_cast<uint32_t>(r) < e->count &&
+           e->requests[r].channel == c && e->requests[r].len == q.length &&
+           std::memcmp(e->requests[r].bytes, q.request, q.length) == 0;
+}
+
 inline void ecuio_take_did_read(ecuio_session_t* s, ecuio_request_engine* e,
                                 int64_t now_us)
 {
@@ -68,8 +77,11 @@ inline void ecuio_take_did_read(ecuio_session_t* s, ecuio_request_engine* e,
     if (d.asked == d.taken) {
         return;
     }
-    d.taken = d.asked;
     const uint32_t c = d.request.channel;
+    if (c < e->chan_count && ecuio_did_read_polled_now(e, c, d.request)) {
+        return;
+    }
+    d.taken = d.asked;
     if (c >= e->chan_count) {
         d.answer.state = ECUIO_DID_READ_UNANSWERED;
         return;

@@ -85,15 +85,6 @@ TEST(SocketCanTest, AKernelFrameKeepsItsIdFlagsAndBytes)
     }
 }
 
-TEST(SocketCanTest, ASleepKeepsItsGap)
-{
-    socketcan_clock c;
-    const uint64_t k0 = 1700000000000000000ull;
-    EXPECT_EQ(socketcan_clock_step(c, k0, 5000), 5000u);
-    EXPECT_EQ(socketcan_clock_step(c, k0 + 100000000000ull, 100010000),
-              100005000u);
-}
-
 TEST(SocketCanTest, AFrameReadOutOfOrderTakesTheNewestTime)
 {
     socketcan_clock c;

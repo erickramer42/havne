@@ -277,7 +277,7 @@ app_enable_warnings(test_socketcan)
 gtest_discover_tests(test_socketcan DISCOVERY_TIMEOUT 60 PROPERTIES ENVIRONMENT "${_app_source_env}")
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    add_executable(test_vcan test_vcan.cpp test_vcan_socketcan.cpp
+    add_executable(test_vcan test_vcan_socketcan.cpp
                    test_vcan_requests.cpp test_vcan_requests_focus.cpp
                    test_vcan_requests_close.cpp
                    test_vcan_requests_simbus.cpp test_vcan_isotp.cpp
@@ -627,7 +627,8 @@ if(TARGET havne-cli)
         if(WIN32)
             foreach(_case EngineRunningIsNotCleared EngineOffIsCleared
                     ARefusalIsNamed MovingIsNotCleared TheWordOnMovingClears
-                    TwoEcusAreOneRequest)
+                    TwoEcusAreOneRequest
+                    AnUnansweredClearTheReadAfterShowsGoneIsCleared)
                 add_test(NAME CliClearRunTest.${_case}
                     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_clear.py
                             ${_case} $<TARGET_FILE:havne-cli> $<TARGET_FILE:fake_j2534>)

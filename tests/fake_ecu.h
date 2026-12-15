@@ -155,6 +155,7 @@ constexpr uint8_t kFreeze0DSpeed = 80;
 
 struct Diagnostics {
     std::atomic<bool> cleared{false};
+    std::atomic<bool> module_cleared{false};
     std::atomic<unsigned> clears{0};
     std::atomic<int> clear_nrc{0};
     std::atomic<bool> engine_off{false};
@@ -171,6 +172,7 @@ inline void reset_diagnostics()
 {
     Diagnostics& d = diagnostics();
     d.cleared = false;
+    d.module_cleared = false;
     d.clears = 0;
     d.clear_nrc = 0;
     d.engine_off = false;
@@ -279,7 +281,7 @@ inline bool answer_codes(const unsigned char* req, size_t req_len,
         for (uint32_t i = 0; i < 200; ++i) {
             put(0x010000 + i, 0x08);
         }
-    } else if (mode != CodesMode::none) {
+    } else if (mode != CodesMode::none && !diagnostics().module_cleared) {
         for (const ModuleCode& c : kModuleCodes) {
             put(c.code, c.status);
         }

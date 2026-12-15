@@ -325,7 +325,7 @@ void leave_sessions(ecuio_j2534_transport* t, link_health& h)
         leave[c] = ecuio_engine_session_leave(&e, c, &q[c]);
         any = any || leave[c];
     }
-    if (!any) {
+    if (!any && !ecuio_engine_pending_out(&e)) {
         return;
     }
     const int64_t start = engine_now_us(t);
