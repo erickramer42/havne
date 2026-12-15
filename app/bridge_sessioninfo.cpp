@@ -43,6 +43,11 @@ bool BridgeFormats::adapterUri(const QString& uri)
     return cli::live_uri(uri.toUtf8().constData());
 }
 
+QString BridgeFormats::streamLink(const QString& uri)
+{
+    return QString::fromLatin1(cli::elm327_link(uri.toUtf8().constData()));
+}
+
 QString BridgeFormats::folderLabel(const QString& label)
 {
     QString out;
@@ -90,12 +95,9 @@ QString SessionBridge::uriLabelFor(const QString& uri)
     const qsizetype end = query < 0 ? uri.size() : query;
     QString selector = uri.mid(scheme.size(), end - scheme.size());
     if (kind.backend == ECUIO_BACKEND_ELM327) {
-        const qsizetype colon = selector.indexOf(QLatin1Char(':'));
-        const QString link = selector.left(colon);
+        const QString link = streamLink(uri);
         const qsizetype kept = 6; // ":AB:CD"
-        if (colon > 0 &&
-            (link == QLatin1String("bt") || link == QLatin1String("ble")) &&
-            selector.size() - colon - 1 > kept) {
+        if (!link.isEmpty() && selector.size() - link.size() - 1 > kept) {
             return scheme + link + QLatin1Char(':') + QChar(0x2026) +
                    selector.right(kept) + uri.mid(end);
         }
