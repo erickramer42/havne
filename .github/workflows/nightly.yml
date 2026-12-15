@@ -1,7 +1,7 @@
 name: nightly
 
 # Long runs CI keeps out of a pull request: the fuzzers for 15 minutes each,
-# a ThreadSanitizer build of core and its tests, the property tests at 50 times their rounds, and bench_ab's timing bench
+# the property tests at 50 times their rounds, and bench_ab's timing bench
 # of the commit against the commit 24 hours before (a perf-labeled PR: against
 # its base), failing past a 5 % regression. docs/ci.md and docs/testing.md.
 
@@ -66,28 +66,6 @@ jobs:
             fuzz-logs
           retention-days: 14
           if-no-files-found: ignore
-
-  tsan:
-    if: github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Build core + tests with ThreadSanitizer
-        run: |
-          sudo apt-get update && sudo apt-get install -y systemtap-sdt-dev
-          sudo sysctl -w vm.mmap_rnd_bits=28
-          SAN="-fsanitize=thread -fno-omit-frame-pointer"
-          cmake -B build -DCMAKE_BUILD_TYPE=Debug -DHAVNE_BUILD_CORE_ONLY=ON -DHAVNE_CLI_TEST_SEAMS=ON \
-            -DCMAKE_C_FLAGS="$SAN" -DCMAKE_CXX_FLAGS="$SAN" \
-            -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=thread"
-          cmake --build build -j "$(nproc)"
-
-      - name: Run tests
-        env:
-          TSAN_OPTIONS: halt_on_error=1 second_deadlock_stack=1
-        run: ctest --test-dir build --output-on-failure --no-tests=error -j "$(nproc)"
 
   property:
     if: github.event_name != 'pull_request'

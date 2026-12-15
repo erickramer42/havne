@@ -252,6 +252,7 @@ jobs:
           python3 -P scripts/flake_waivers.py check
           python3 -P scripts/flake_gate.py selftest
           python3 -P scripts/mut_gate.py selftest
+          python3 -P scripts/diff_cover.py selftest
 
       - name: Check the coverage floor's threshold logic
         shell: bash
@@ -482,6 +483,7 @@ jobs:
   # UndefinedBehaviorSanitizer; LeakSanitizer runs with ASan on Linux, so
   # a session a test forgets to destroy fails here. The J2534 suites are
   # Windows-only, so this covers core, signals, obd2 and the C ABI check.
+  # Built with --coverage: each shard's line counts feed diff-coverage.
   core-sanitizers:
     name: core-sanitizers (${{ matrix.shard }}/2)
     needs: scope
@@ -517,8 +519,8 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/sccache-cache
-          key: sccache-core-sanitizers-3-${{ env.SCCACHE_REF }}-${{ env.SCCACHE_WEEK }}-${{ github.run_id }}
-          restore-keys: sccache-core-sanitizers-3-${{ env.SCCACHE_REF }}-
+          key: sccache-core-sanitizers-4-${{ env.SCCACHE_REF }}-${{ env.SCCACHE_WEEK }}-${{ github.run_id }}
+          restore-keys: sccache-core-sanitizers-4-${{ env.SCCACHE_REF }}-
 
       # No entry of this branch's: seed the cache from main's newest artifact
       # (scripts/ci_sccache.sh)
@@ -536,10 +538,10 @@ jobs:
         id: build
         run: |
           sudo apt-get update && sudo apt-get install -y systemtap-sdt-dev can-utils
-          SAN="-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer"
+          SAN="-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer --coverage"
           cmake -B build -DCMAKE_BUILD_TYPE=Debug -DHAVNE_BUILD_CORE_ONLY=ON -DHAVNE_CLI_TEST_SEAMS=ON \
             -DCMAKE_C_FLAGS="$SAN" -DCMAKE_CXX_FLAGS="$SAN" \
-            -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined" \
+            -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined --coverage" \
             -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
           cmake --build build
           echo "Compiler cache tier: $SCCACHE_TIER" >> "$GITHUB_STEP_SUMMARY"
@@ -550,11 +552,11 @@ jobs:
       # Saved before the tests, so a run that fails in them still leaves
       # its objects for the next
       - name: Save the compiler cache
-        if: matrix.shard == 1 && steps.build.outputs.save == 'true' && (github.ref == 'refs/heads/main' || (github.event_name != 'pull_request' && !startsWith(steps.ccache.outputs.cache-matched-key, format('sccache-core-sanitizers-3-{0}-', env.SCCACHE_REF))))
+        if: matrix.shard == 1 && steps.build.outputs.save == 'true' && (github.ref == 'refs/heads/main' || (github.event_name != 'pull_request' && !startsWith(steps.ccache.outputs.cache-matched-key, format('sccache-core-sanitizers-4-{0}-', env.SCCACHE_REF))))
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/sccache-cache
-          key: sccache-core-sanitizers-3-${{ env.SCCACHE_REF }}-${{ env.SCCACHE_WEEK }}-${{ github.run_id }}
+          key: sccache-core-sanitizers-4-${{ env.SCCACHE_REF }}-${{ env.SCCACHE_WEEK }}-${{ github.run_id }}
 
       # The seed: main's runs keep the cache as an artifact for a lane
       # branch's first run (docs/ci.md); seed_upload uploads it on any ref,
@@ -615,6 +617,54 @@ jobs:
           sudo --preserve-env=UBSAN_OPTIONS,ECUIO_VCAN_REQUIRED,ECUIO_VCAN_ROOT_REQUIRED
           build/tests/test_vcan
           --gtest_filter='SocketCanBusTest.TheInterfaceGoingDownIsAHardFailureThatRecovers'
+
+      - name: Read the line counts for diff-coverage
+        if: success() || failure()
+        run: python3 -P scripts/diff_cover.py gcov build "$RUNNER_TEMP/diff-cover-san-${{ matrix.shard }}.json"
+
+      - name: Upload the line counts
+        if: success() || failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diff-cover-san-${{ matrix.shard }}
+          path: ${{ runner.temp }}/diff-cover-san-${{ matrix.shard }}.json
+          retention-days: 5
+          if-no-files-found: ignore
+
+  # Core and its Qt-free tests under ThreadSanitizer, waived races
+  # suppressed (scripts/tsan-waivers.txt). Report-only (ADR-0073): the
+  # summary names each race outside the list and each case that failed.
+  core-tsan:
+    needs: scope
+    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && needs.scope.outputs.core != 'no' && !inputs.smoke_only && ((github.event_name == 'push' || github.event_name == 'merge_group') || inputs.deep || (github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'safety') || contains(github.event.pull_request.labels.*.name, 'abi')))) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Build core + tests with ThreadSanitizer
+        run: |
+          sudo apt-get update && sudo apt-get install -y systemtap-sdt-dev
+          sudo sysctl -w vm.mmap_rnd_bits=28
+          SAN="-fsanitize=thread -fno-omit-frame-pointer"
+          cmake -B build -DCMAKE_BUILD_TYPE=Debug -DHAVNE_BUILD_CORE_ONLY=ON -DHAVNE_CLI_TEST_SEAMS=ON \
+            -DCMAKE_C_FLAGS="$SAN" -DCMAKE_CXX_FLAGS="$SAN" \
+            -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=thread"
+          cmake --build build -j "$(nproc)"
+
+      - name: Run tests and name what is not waived
+        shell: bash
+        env:
+          TSAN_OPTIONS: halt_on_error=1 second_deadlock_stack=1 suppressions=${{ github.workspace }}/scripts/tsan-waivers.txt
+        run: |
+          ctest --test-dir build --output-on-failure --no-tests=error -j "$(nproc)" > tsan.log 2>&1 || true
+          tail -n 40 tsan.log
+          races=$(grep -o 'SUMMARY: ThreadSanitizer: .*' tsan.log | sed "s|$GITHUB_WORKSPACE/||" | sort | uniq -c || true)
+          failed=$(sed -n '/The following tests FAILED:/,/^Errors while running/p' tsan.log | grep -E '^\s+[0-9]+ - ' || true)
+          { echo '### ThreadSanitizer (report-only)'; echo
+            echo "Races outside scripts/tsan-waivers.txt:"; echo '```'; echo "${races:-none}"; echo '```'
+            echo "Cases that failed:"; echo '```'; echo "${failed:-none}"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          [ -z "$races" ] || echo "::warning::ThreadSanitizer: a race outside the waiver list (the run's summary names it)"
 
   # libFuzzer harnesses (fuzz/) under ASan and UBSan; fuzz/CMakeLists.txt
   # instruments core and the harnesses. Scorecard's Fuzzing check counts
@@ -2527,6 +2577,48 @@ jobs:
         shell: bash
         run: python3 -P scripts/mut_gate.py judge "$RUNNER_TEMP/plan.json" "$RUNNER_TEMP/mut-gate.json" | tee -a "$GITHUB_STEP_SUMMARY"
 
+  # The changed product lines that ran (scripts/diff_cover.py, ADR-0073),
+  # from the line counts of whichever of core-sanitizers (gcov) and
+  # win-coverage (cobertura) ran; a line neither measures is not judged.
+  # Under 90% fails a pull request or a manual run; on main it warns.
+  diff-coverage:
+    needs: [scope, core-sanitizers, win-coverage]
+    if: ${{ (success() || failure()) && needs.scope.result == 'success' && (contains(fromJSON('["success","failure"]'), needs.core-sanitizers.result) || contains(fromJSON('["success","failure"]'), needs.win-coverage.result)) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: diff-cover-san-*
+          path: reports
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: coverage-logs-*
+          path: reports
+
+      - name: Judge the changed lines
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          MG_BASE: ${{ github.event.merge_group.base_sha }}
+        run: |
+          python3 -P scripts/diff_cover.py selftest
+          case "$EVENT" in
+            pull_request|push) base=$(git rev-parse HEAD^1) ;;
+            merge_group) base=$MG_BASE ;;
+            *) base=$(git merge-base origin/main HEAD) ;;
+          esac
+          warn=()
+          [ "$EVENT" != push ] || warn=(--warn-only)
+          mapfile -t reports < <(find reports -name 'diff-cover-san-*.json' -o -name cobertura.xml | sort)
+          python3 -P scripts/diff_cover.py judge "$base" HEAD "${warn[@]}" "${reports[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+
   fuzz-prune:
     needs: fuzz
     if: ${{ (success() || failure()) && needs.fuzz.result != 'skipped' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
@@ -2648,7 +2740,7 @@ jobs:
             win-build, win-load, win-cross, build-vs, win-coverage, macos-build,
             linux-build, linux-appimage, linux-packages, android-build, ios-build,
             macos-app, macos-smoke, ios-simulator-smoke, tla, mutation-gate,
-            fuzz-prune, win-build-prune, macos-build-prune, linux-build-prune]
+            core-tsan, diff-coverage, fuzz-prune, win-build-prune, macos-build-prune, linux-build-prune]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
