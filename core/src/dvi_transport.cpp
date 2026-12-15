@@ -203,6 +203,13 @@ ecuio_status_t build_channels(ecuio_session_t* session,
                          "connection can't carry");
         return ECUIO_ERR_BAD_URI;
     }
+    if (t->chan_count > DVI_FILTERS_MAX) {
+        ecuio_detail_set("dvi:// holds one adapter filter per channel, at "
+                         "most %u, and this session has %u channels",
+                         static_cast<unsigned>(DVI_FILTERS_MAX),
+                         static_cast<unsigned>(t->chan_count));
+        return ECUIO_ERR_BAD_URI;
+    }
     t->ext29 = wide != 0;
     const ecuio_status_t st = ecuio_build_requests(
         session, set, req, t->rx_ids, t->tx_ids, t->chan_count, &t->engine,

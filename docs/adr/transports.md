@@ -284,11 +284,14 @@ ELM327 mode's link, entered by `DXDP1`: no vendor DLL.
 
 **Decision:**
 - `dvi://<port>[?query]` is its own scheme (`ECUIO_BACKEND_DVI` 7, profile `obd2`), so `elm327://`'s rules (no
-  `DX` command) hold. Port, opener and request keys are `elm327://`'s; `baud` is 500000 or 250000.
+  `DX` command) hold, and `DXDP1` is sent by `dvi://` alone. Port, opener and request keys are `elm327://`'s;
+  `baud` is 500000 or 250000. Constant change: `ECUIO_BACKEND_DVI` 7.
 - Entry: `25 00 DA` and a CR (a tool left in DVI reboots; an ELM327 reads an unknown line), `ATZ`, `DXDP1`
   answering `OK`; a `?` is `VENDOR_REFUSED`, pointing at `elm327://`. Close: network off, `31 02 06 00`.
 - Setup: HS CAN, the rate, a FLOW filter per channel (the adapter sends Flow Control); a listening session
-  gets PASS filters and listen-only mode, which never transmits. The adapter frames writes.
+  gets PASS filters and listen-only mode, which never transmits. A session of more than 8 channels is a bad
+  address at create, before the port opens (the fake models 8 filter slots; the real count is a bench check).
+  The adapter frames writes.
 - A request is one write `10 LEN ID4 bytes` (`11` past 255); replies are `08` frames with the PCI, reassembled
   by `isotp.h` as for SocketCAN. One request is out at a time; link health is ELM327's. Left out: frame `06`
   and adapter timestamps, the start probe, hardware reassembly, BLE, the app.

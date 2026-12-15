@@ -2,6 +2,7 @@
 
 #include "ecuio/core.h"
 #include "ecuio/internal.h"
+#include "ecuio/profile.h"
 #include "dvi_wire.h"
 #include "fake_dvi.h"
 #include "temp_name.h"
@@ -366,6 +367,8 @@ TEST_F(DviSessionTest, TheEntryAndTheSetupGoInOrder)
     EXPECT_NE(info.flags & ECUIO_SESSION_INFO_VERSIONS, 0u);
     EXPECT_NE(info.flags & ECUIO_SESSION_INFO_VBATT, 0u);
     EXPECT_EQ(info.vbatt_mv, fake_dvi::kVbattMv);
+    EXPECT_NE(info.flags & ECUIO_SESSION_INFO_REQUESTS, 0u)
+        << "a session that asks is marked, as every transport's is";
 }
 
 TEST_F(DviSessionTest, ARequestAndItsReplyCrossTheAdapter)
@@ -426,6 +429,50 @@ TEST_F(DviSessionTest, ASessionThatAsksNothingListensAndWritesNothing)
     ASSERT_TRUE(wait_for([&] { return s.cap.count("41 0D 20") == 1; }, 3000));
     EXPECT_EQ(s.cap.count("41 0C"), 0u);
     EXPECT_EQ(fake([](fake_dvi::adapter& a) { return a.writes; }), 0u);
+    ecuio_session_info_t info{};
+    ASSERT_EQ(ecuio_session_get_info(s.s, &info), ECUIO_OK);
+    EXPECT_EQ(info.flags & ECUIO_SESSION_INFO_REQUESTS, 0u);
+    EXPECT_NE(info.flags & ECUIO_SESSION_INFO_LISTEN_ONLY, 0u);
+}
+
+TEST_F(DviSessionTest, MoreChannelsThanTheAdaptersFiltersAreRefusedBeforeThePortOpens)
+{
+    constexpr uint32_t kChannels = DVI_FILTERS_MAX + 1;
+    static ecuio_channel_decl_t channels[kChannels];
+    static ecuio_signal_def_t defs[kChannels];
+    for (uint32_t i = 0; i < kChannels; ++i) {
+        channels[i] = {0x7E8 + i, 0x7E0 + i, 0, 0, {}};
+        defs[i] = ecuio_signal_def_t{};
+        defs[i].id = static_cast<uint16_t>(100 + i);
+        defs[i].message_id = channels[i].rx_id;
+        defs[i].mux_length = 3;
+        defs[i].mux_key = 0x620000u | (0x1000u + i);
+        defs[i].kind = ECUIO_VALUE_UINT;
+        defs[i].byte_order = ECUIO_BYTE_ORDER_BE;
+        defs[i].start_byte = 3;
+        defs[i].bit_length = 8;
+        defs[i].scale = 1.0;
+        snprintf(defs[i].name, sizeof defs[i].name, "Signal %u", i);
+    }
+    static ecuio_signal_set_t wide = {};
+    wide.layout_version = ECUIO_SIGNAL_SET_LAYOUT;
+    wide.count = kChannels;
+    wide.defs = defs;
+    wide.channel_count = kChannels;
+    wide.channels = channels;
+    ecuio_validation_t v{};
+    ASSERT_EQ(ecuio_profile_register("dvi-nine-channels", &wide, &v), ECUIO_OK)
+        << v.code << " at " << v.index;
+    {
+        Session s;
+        EXPECT_EQ(s.create(uri("?profile=dvi-nine-channels")),
+                  ECUIO_ERR_BAD_URI);
+        EXPECT_EQ(std::string(ecuio_last_error_detail()),
+                  "dvi:// holds one adapter filter per channel, at most 8, "
+                  "and this session has 9 channels");
+        EXPECT_EQ(fake_dvi::state().opens, 0u);
+    }
+    EXPECT_EQ(ecuio_profile_unregister("dvi-nine-channels"), ECUIO_OK);
 }
 
 TEST_F(DviSessionTest, AnAdapterThatTakesNoDxdp1IsRefusedInWords)

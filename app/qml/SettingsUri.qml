@@ -191,7 +191,7 @@ Item {
         const keys = schemeKeys[scheme]
         if (keys !== undefined && scheme !== schemeOf(host.connectPart.uriField.text)) {
             pairs = pairs.filter(p => keys.indexOf(p[0]) >= 0)
-            if (profileChoice === "mock" && (scheme === "j2534" || scheme === "elm327"))
+            if (profileChoice === "mock" && (scheme === "j2534" || scheme === "elm327" || scheme === "dvi"))
                 profileChoice = "default"
             if (scheme === "socketcan" && ["default", "raw", "mock"].indexOf(profileChoice) >= 0)
                 pairs = pairs.filter(p => socketcanListenKeys.indexOf(p[0]) >= 0)

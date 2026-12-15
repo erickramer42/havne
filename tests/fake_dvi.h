@@ -57,7 +57,7 @@ public:
     uint8_t net_mode = DVI_MODE_OFF;
     bool tx_framing = false;
     bool rx_reassembly = true;
-    filter filters[8];
+    filter filters[DVI_FILTERS_MAX];
 
     void clear()
     {
@@ -124,6 +124,9 @@ public:
     size_t to_host(uint8_t* buf, size_t cap)
     {
         const size_t n = out_.size() < cap ? out_.size() : cap;
+        if (n == 0) {
+            return 0;
+        }
         memcpy(buf, out_.data(), n);
         out_.erase(out_.begin(), out_.begin() + static_cast<long>(n));
         return n;
@@ -266,7 +269,7 @@ private:
             }
             break;
         case DVI_SUB_FILTER:
-            if (m.len == 17 && m.body[1] < 8) {
+            if (m.len == 17 && m.body[1] < DVI_FILTERS_MAX) {
                 filter& f = filters[m.body[1]];
                 f.used = true;
                 f.f.number = m.body[1];

@@ -26,6 +26,8 @@ constexpr size_t DVI_READ_MAX = 64;
 
 constexpr size_t DVI_WRITE_MAX = 255;
 
+constexpr uint32_t DVI_FILTERS_MAX = 8;
+
 constexpr uint8_t DVI_SUB_PROTOCOL = 0x01;
 constexpr uint8_t DVI_SUB_MODE = 0x02;
 constexpr uint8_t DVI_SUB_BAUD = 0x15;
