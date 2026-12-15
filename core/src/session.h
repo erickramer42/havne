@@ -30,6 +30,7 @@
 #include <vector>
 
 #include "condition_eval.h"
+#include "session_listeners.h"
 
 /* The transports' own cases' talk (ecuio_session_test_talk, internal.h;
  * talk_seam.h has the rules): one request on its way to the requesting
@@ -154,58 +155,12 @@ struct ecuio_session {
     /* started's copy for any thread: the conditions' states judge what the
      * session gets only once it runs */
     std::atomic<bool> ran{false};
-    std::mutex callback_mutex;
-    std::vector<std::pair<ecuio_frame_callback_t, void*>> callbacks;
-    /* Under the same mutex: the values callbacks (ADR-0024) */
-    std::vector<std::pair<ecuio_values_callback_t, void*>> values_callbacks;
-    /* Under the same mutex: the conditions callbacks, and the conditions
-     * attached (ADR-0063, condition_eval.h) in three slots.
-     * `conditions` is the worker's: only dispatch replaces it, inside the
-     * lock it takes for each frame, and reads it outside. The caller
-     * (ecuio_session_set_conditions) puts the next set in
-     * conditions_pending and sets conditions_swap; dispatch then moves
-     * its own into conditions_retired and takes the pending one. The
-     * caller frees a retired set and a pending one the worker never took
-     * at its next call, so the worker frees nothing and the caller never
-     * frees one the worker holds. */
-    std::vector<std::pair<ecuio_conditions_callback_t, void*>>
-        conditions_callbacks;
-    std::unique_ptr<ecuio_condition_eval> conditions;
-    std::unique_ptr<ecuio_condition_eval> conditions_pending;
-    std::unique_ptr<ecuio_condition_eval> conditions_retired;
-    bool conditions_swap = false;
-    /* conditions_swap's copy for a worker's look outside the lock (set
-     * with it, cleared by the take): ecuio_session_conditions_waiting */
-    std::atomic<bool> conditions_waiting{false};
-    /* Under the same mutex: the attaches so far, and what a recording
-     * keeps of the newest attach's set (recorder.h; NULL with none) */
-    uint32_t conditions_generation = 0;
-    std::shared_ptr<const ecuio_condition_record> conditions_record;
-    /* The states of the newest attach (ecuio_session_get_condition_states),
-     * under their mutex: set whole by the attach before the worker can
-     * take its set (their mutex inside callback_mutex, never the other
-     * way), then each one by the worker when it changes, which a set
-     * since replaced no longer does */
-    mutable std::mutex condition_states_mutex;
-    std::vector<ecuio_condition_state_t> condition_states;
-    uint32_t condition_states_generation = 0;
+    ecuio_session_listeners listeners;
+    ecuio_condition_states condition_states;
+    using condition_read = ecuio_condition_read;
     /* A bit for each channel whose declared session a consent allows
      * (apply's, before start) */
     uint32_t declared_allowed = 0;
-    /* Set with the states: each condition's signal terms' def ids and its
-     * join, for the getter's ECUIO_CONDITION_WHY_NOT_RECEIVED (count 0 for
-     * one the bind left unavailable), and its terms sampled since the
-     * attach (a bit each), which the worker sets at a signal's first
-     * sample (ecuio_condition_eval::sampled_terms) */
-    struct condition_read {
-        uint16_t ids[ECUIO_CONDITION_MAX_TERMS] = {};
-        uint8_t count = 0;
-        uint8_t any = 0;
-        uint8_t sampled = 0; /* a bit per term */
-    };
-    static_assert(ECUIO_CONDITION_MAX_TERMS <= 8,
-                  "condition_read's sampled holds a bit per term");
-    std::vector<condition_read> condition_reads;
     ecuio_transport_t* transport = nullptr;
     /* The profile's set: the registry's static one, or, under
      * uds-generic, the session's own below (ADR-0020). */
@@ -350,9 +305,7 @@ struct ecuio_session {
     /* The recorder's link (ADR-0049, recorder.h): made at create and kept
      * until the session is freed, so the worker reads it without a lock;
      * ecuio_session_record puts its recorder in it, before or after start
-     * (ADR-0056). Its mutex comes before callback_mutex:
-     * ecuio_session_set_conditions takes both, so a set never changes
-     * under an attaching recorder */
+     */
     std::shared_ptr<ecuio_record_link> record_link;
     /* The pull queues' links (queue.h, pull_queue.h), set before start and
      * kept until the session is freed (lock-free reads); value_queues
