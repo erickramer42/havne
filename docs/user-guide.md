@@ -227,9 +227,8 @@ someone else's variant), **Replace...**, **Mine** and **Remove**. **Look up a VI
 decodes a VIN's model year and make on the device and marks the variants it matches; the VIN isn't saved.
 
 **Add a signal**, under **Your own signals**, writes one signal at a time into the vehicle's own plugin;
-**Edit** changes a saved one, and a new name keeps every gauge bound to it. **A computed signal** is a
-number worked out from other signals, such as boost as manifold pressure less barometric pressure: set the
-type to computed.
+**Edit** changes a saved one, and a new name keeps every gauge bound to it. **A computed signal** (type
+computed) is worked out from other signals, such as boost as manifold pressure less barometric pressure.
 
 1. Give it a name. Its key is made from the name once and kept on rename, so gauges and alerts stay bound.
 2. Type the expression: `+ - * /`, brackets, numbers, and the functions `min`, `max`, `abs`, `clamp`,
@@ -240,9 +239,8 @@ type to computed.
    connected, **Use the session's values** fills them in. Unit and decimals are optional.
 
 A note on Save explains a file-format change ("This file now needs Havne 0.8.0 or newer": an older Havne
-can't read it) or that the vehicle's signals now extend obd2's (the car is asked obd2's PIDs as well as your
-DIDs). A name that is one of obd2's signals replaces it. To see a computed signal move without a car,
-connect `mock://demo`.
+can't read it) or that the vehicle's signals now extend obd2's (the car is asked obd2's PIDs and your DIDs).
+A name that is one of obd2's signals replaces it. Connect `mock://demo` to see a computed signal move without a car.
 
 ### A plugin that talks to a module: consent and unlock
 
@@ -262,8 +260,6 @@ answer with a key) names its publisher, and Havne asks your consent before that 
   dialog repeats the engine and lockout warnings, and **Unlock this module** is your word for one attempt:
   the plugin's code works out the key and Havne sends it once. A wrong key counts against the module's own
   limit. `havne-cli stream --unlock <ecu>:<level>` and Python's `Session.unlock` do the same.
-- **A flash that stops part-written.** Keep the ignition on, don't disconnect the adapter or battery and don't start
-  the engine: recover now. Until the module is whole, **Recover...** (`havne-cli recover`, Python's `recover`) is all it offers.
 - **Signatures.** Havne doesn't check a plugin's signature; check one with a tool of your own first.
 
 ## Copy, flash and recover a module
@@ -279,9 +275,10 @@ write has run only against the simulated ECU, never on a car.
 3. Every write is held to the module's **memory map** in the plugin ([ADR-0072](adr/flash.md)): a flash
    naming no map is refused at import, a module whose identifier (hardware, software or base) the map
    doesn't list is refused before anything is sent, and a request outside the map never goes out.
-4. An unfinished flash is listed on Home from the start, with **Recover** (`havne-cli recover <uri> --plugin
-   <pkg>`): tick the power checklist, unplug nothing until it ends. With no VIN read it asks **Is this the
-   car connected now?**, nothing preselected; a silent bootloader gets a retry, then a bench flash package.
+4. A flash that stops part-written leaves only **Recover...** until the module is whole; Home lists it from the start
+   (`havne-cli recover <uri> --plugin <pkg>`, Python's `recover`). Recover now: tick the power checklist, keep the
+   ignition on, the engine off and the adapter and battery connected until it ends. With no VIN read it asks **Is
+   this the car connected now?**, nothing preselected; a silent bootloader gets a retry, then a bench flash package.
 
 ## The Activity page, Settings and the drive view
 
