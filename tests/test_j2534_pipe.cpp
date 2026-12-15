@@ -2,6 +2,7 @@
 #include <gtest/gtest.h>
 
 #include "ecuio/j2534_surrogate.h"
+#include "win_utf8.h"
 
 #include <windows.h>
 #include <aclapi.h>
@@ -20,14 +21,9 @@ std::string pipe_name(const char* what)
     return buf;
 }
 
-std::wstring wide(const std::string& s)
-{
-    return std::wstring(s.begin(), s.end());
-}
-
 std::wstring remote(const std::string& name)
 {
-    return L"\\\\localhost\\pipe\\" + wide(name.substr(9));
+    return L"\\\\localhost\\pipe\\" + ecuio_utf8_wide(name.substr(9));
 }
 
 struct Handle {
@@ -72,7 +68,7 @@ HANDLE made(const std::string& name, uint32_t* err)
 
 HANDLE plain_pipe(const std::string& name, DWORD instances)
 {
-    return CreateNamedPipeW(wide(name).c_str(),
+    return CreateNamedPipeW(ecuio_utf8_wide(name).c_str(),
                             PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED,
                             PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT |
                                 PIPE_ACCEPT_REMOTE_CLIENTS,
@@ -125,7 +121,7 @@ TEST(J2534PipeTest, ARemoteClientIsRefused)
     const DWORD refused = GetLastError();
     EXPECT_FALSE(from_afar.ok()) << "a remote client got in";
     EXPECT_EQ(refused, static_cast<DWORD>(ERROR_ACCESS_DENIED));
-    Handle local(client(wide(name)));
+    Handle local(client(ecuio_utf8_wide(name)));
     EXPECT_TRUE(local.ok()) << "Windows error " << GetLastError();
 }
 
@@ -166,9 +162,9 @@ TEST(J2534PipeTest, ThePipeIsOneInstanceForThisUserOnly)
         Handle again(plain_pipe(name, 1));
         EXPECT_FALSE(again.ok()) << "a second instance of the name was made";
 
-        Handle first(client(wide(name)));
+        Handle first(client(ecuio_utf8_wide(name)));
         ASSERT_TRUE(first.ok()) << "Windows error " << GetLastError();
-        Handle second(client(wide(name)));
+        Handle second(client(ecuio_utf8_wide(name)));
         const DWORD busy = GetLastError();
         EXPECT_FALSE(second.ok()) << "a second client got in";
         EXPECT_EQ(busy, static_cast<DWORD>(ERROR_PIPE_BUSY));

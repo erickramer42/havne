@@ -4,6 +4,7 @@
 #ifndef HAVNE_CLI_LAYOUT_TEXT_H
 #define HAVNE_CLI_LAYOUT_TEXT_H
 
+#include "hex_digit.h"
 #include "layout_json.h"
 
 #include <cmath>
@@ -88,7 +89,6 @@ inline void put_utf8(std::string* out, uint32_t cp)
 // lone surrogate unescaped, which DashboardBook's utf8Bytes counts as 3 bytes
 inline void write_string(std::string* out, const std::u16string& s)
 {
-    static const char* hex = "0123456789abcdef";
     *out += '"';
     for (size_t i = 0; i < s.size(); ++i) {
         const unsigned u = s[i];
@@ -114,8 +114,8 @@ inline void write_string(std::string* out, const std::u16string& s)
             *out += "\\t";
         } else if (u < 0x20) {
             *out += "\\u00";
-            *out += hex[u >> 4];
-            *out += hex[u & 0xF];
+            *out += hex_digit(u >> 4);
+            *out += hex_digit(u & 0xF);
         } else {
             put_utf8(out, u);
         }

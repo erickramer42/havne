@@ -2256,6 +2256,7 @@ if(WIN32)
         test_j2534_routing.cpp
         test_j2534_pipe.cpp
     )
+    target_include_directories(test_j2534_routing PRIVATE ${CMAKE_SOURCE_DIR}/core/src)
     target_link_libraries(test_j2534_routing PRIVATE
         ecuio-core
         GTest::gtest_main
