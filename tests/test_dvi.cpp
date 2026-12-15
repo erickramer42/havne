@@ -435,6 +435,17 @@ TEST_F(DviSessionTest, ASessionThatAsksNothingListensAndWritesNothing)
     EXPECT_NE(info.flags & ECUIO_SESSION_INFO_LISTEN_ONLY, 0u);
 }
 
+TEST_F(DviSessionTest, RawWithPollAsksTheEngineEcu)
+{
+    Session s;
+    ASSERT_EQ(s.create(uri("?profile=raw&poll=0x0C")), ECUIO_OK)
+        << ecuio_last_error_detail();
+    s.start();
+    ASSERT_TRUE(wait_for([&] { return s.cap.count("41 0C") >= 3; }, 10000));
+    EXPECT_EQ(s.cap.count("41 0D"), 0u) << "only ?poll='s request";
+    EXPECT_GT(fake([](fake_dvi::adapter& a) { return a.writes; }), 0u);
+}
+
 TEST_F(DviSessionTest, ABurstPastTheReadersFrameSizeLosesNoFrame)
 {
     constexpr size_t kFrames = 12;
