@@ -9,6 +9,7 @@ TRANSPORTS = {
     "elm327": ("core/src/elm327_transport.cpp", "ecuio_elm327_query_keys"),
     "j2534": ("core/src/j2534_transport.cpp", "ecuio_j2534_query_keys"),
     "socketcan": ("core/src/socketcan_transport.cpp", "ecuio_socketcan_query_keys"),
+    "dvi": ("core/src/dvi_transport.cpp", "ecuio_dvi_query_keys"),
 }
 QUOTED = re.compile(r'"([^"\n]*)"')
 

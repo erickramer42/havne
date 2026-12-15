@@ -162,6 +162,8 @@ const char* backend_name(uint32_t backend)
         return "elm327";
     case ECUIO_BACKEND_SOCKETCAN:
         return "socketcan";
+    case ECUIO_BACKEND_DVI:
+        return "dvi";
     default:
         return "unknown";
     }
@@ -202,7 +204,8 @@ bool session_live(const ecuio_session_info_t& info)
 {
     return info.backend == ECUIO_BACKEND_ELM327 ||
            info.backend == ECUIO_BACKEND_J2534_SURROGATE ||
-           info.backend == ECUIO_BACKEND_SOCKETCAN;
+           info.backend == ECUIO_BACKEND_SOCKETCAN ||
+           info.backend == ECUIO_BACKEND_DVI;
 }
 
 namespace {

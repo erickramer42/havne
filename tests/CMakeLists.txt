@@ -246,6 +246,20 @@ endif()
 app_enable_warnings(test_elm327)
 gtest_discover_tests(test_elm327 DISCOVERY_TIMEOUT 60 PROPERTIES TIMEOUT 30)
 
+add_executable(test_dvi test_dvi.cpp)
+target_include_directories(test_dvi PRIVATE
+    ${CMAKE_SOURCE_DIR}/core/src
+)
+target_link_libraries(test_dvi PRIVATE
+    ecuio-core
+    GTest::gtest_main
+)
+if(WIN32)
+    target_link_libraries(test_dvi PRIVATE ws2_32)
+endif()
+app_enable_warnings(test_dvi)
+gtest_discover_tests(test_dvi DISCOVERY_TIMEOUT 60 PROPERTIES TIMEOUT 30)
+
 add_executable(test_sandbox test_wamr_build.cpp test_wasm_check.cpp
     test_sandbox.cpp test_sandbox_budget.cpp)
 target_include_directories(test_sandbox PRIVATE ${WAMR_INCLUDE_DIR}

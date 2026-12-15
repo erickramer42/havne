@@ -562,6 +562,11 @@ ecuio_status_t elm327_attach(ecuio_session_t* session, const char* uri,
 
 using namespace ecuio_elm327;
 
+ecuio_elm327_port_open_t elm327_port_opener()
+{
+    return g_opener.load();
+}
+
 extern "C" ecuio_status_t
 ecuio_elm327_transport_attach(ecuio_session_t* session, const char* uri,
                               const ecuio_uri_query* query)

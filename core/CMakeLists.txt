@@ -76,6 +76,9 @@ add_library(ecuio-core STATIC
     src/elm327_port.cpp
     src/elm327_tcp.cpp
     src/elm327_stream.cpp
+    src/dvi_setup.cpp
+    src/dvi_transport.cpp
+    src/dvi_worker.cpp
     src/elm327_log.cpp
     src/serial_ports.cpp
     src/sim.cpp

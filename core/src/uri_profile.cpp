@@ -64,6 +64,8 @@ const ecuio_uri::scheme_row kSchemes[] = {
      ecuio_replay_transport_attach, nullptr, ecuio_replay_query_keys, "raw"},
     {"elm327://", "elm327", ECUIO_BACKEND_ELM327, true,
      ecuio_elm327_transport_attach, nullptr, ecuio_elm327_query_keys, "obd2"},
+    {"dvi://", "dvi", ECUIO_BACKEND_DVI, true, ecuio_dvi_transport_attach,
+     nullptr, ecuio_dvi_query_keys, "obd2"},
     {"socketcan://", "socketcan", ECUIO_BACKEND_SOCKETCAN, true,
      kSocketcanAttach,
      "socketcan:// needs Linux, where a CAN interface is a network device",
@@ -96,7 +98,7 @@ ecuio_status_t refuse_scheme(const ecuio_uri::scheme_row* row, bool say)
         ecuio_detail_set("%s", row->elsewhere);
     } else {
         ecuio_detail_set("unsupported URI scheme: expected mock://, "
-                         "replay://, j2534://, elm327:// or socketcan://");
+                         "replay://, j2534://, elm327://, dvi:// or socketcan://");
     }
     return ECUIO_ERR_NO_TRANSPORT;
 }

@@ -372,6 +372,7 @@ ecuio_status_t ecuio_session_get_error_state(
                                                  (ADR-0026) */
 #define ECUIO_BACKEND_SOCKETCAN          6u   /* a Linux CAN interface,
                                                  listening (ADR-0032) */
+#define ECUIO_BACKEND_DVI                7u
 
 /* dll_arch: the adapter DLL's PE machine, as discovery's reserved[0]
  * reports it (j2534.h) */

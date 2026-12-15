@@ -25,6 +25,9 @@ Havne is an ECU reader and logger. A Qt-free C++17 **core** sits behind a C ABI.
    │              WiFi adapter's TCP socket, or a link the app opens
    │              (Bluetooth on a phone): an ELM327-compatible adapter's
    │              AT commands, one at a time
+   ├── dvi://     worker thread → the same port, in OBDX's binary DVI
+   │              frames (entered from ELM327 mode): writes framed by the
+   │              adapter, replies reassembled in core
    ├── socketcan:// worker thread → a CAN_RAW socket on a Linux CAN
    │              interface: every frame, the kernel's times; requests
    │              through ISO-TP in core
@@ -71,13 +74,14 @@ A URI picks the transport, and an optional `?profile=` picks how frames decode.
 | `replay://<recording folder or frames.csv>[?query]` | Replay, on every platform ([ADR-0023](adr/transports.md)) | `raw` |
 | `j2534://[vendor or DLL path][?query]` | J2534: Windows by vendor or path; Linux by an absolute library path, through the surrogate | `obd2` |
 | `elm327://<port>[?query]` | An ELM327-compatible adapter on a serial port (`COM5`, `/dev/ttyUSB0`) or at a WiFi adapter's address (`192.168.4.1:23`), on every platform ([ADR-0026](adr/elm327.md)) | `obd2` |
+| `dvi://<port>[?query]` | An OBDX Pro's DVI frames on the port `elm327://` takes ([ADR-0074](adr/transports.md)) | `obd2` |
 | `socketcan://<ifname>[?query]` | SocketCAN, Linux only ([ADR-0032](adr/transports.md), [ADR-0040](adr/transports.md)) | `raw` |
 | any URI with `?profile=raw` | as above | `raw` (log only, no decode) |
 | any URI with `?profile=uds-generic&did=…` | as above | `uds-generic`: the DIDs the URI names, polled or scanned ([ADR-0020](adr/requests.md)) |
 | any URI with `?profile=user.<name>` | as above | a signal file's set, the user's own PIDs and DIDs ([ADR-0051](adr/signals.md)) |
 | any URI with `?profile=plugin.<id>.<variant>` | as above | a plugin variant's set, its files merged ([ADR-0052](adr/clients.md)) |
 
-Every scheme shares one strict query grammar (`core/src/uri_query.h`; every form and default is in [addresses.md](addresses.md)). `ecuio_session_create` splits the query once and refuses any key the scheme's transport doesn't take, before anything attaches. `j2534://`, `elm327://` and `socketcan://` share the request keys (the values are `core/src/request_params.h`) and derive their channels and requests the same way (`core/src/request_setup.h`), so a run sheet's query means the same on each.
+Every scheme shares one strict query grammar (`core/src/uri_query.h`; every form and default is in [addresses.md](addresses.md)). `ecuio_session_create` splits the query once and refuses any key the scheme's transport doesn't take, before anything attaches. `j2534://`, `elm327://`, `dvi://` and `socketcan://` share the request keys (the values are `core/src/request_params.h`) and derive their channels and requests the same way (`core/src/request_setup.h`), so a run sheet's query means the same on each.
 
 A **replay** plays a recording's `frames.csv` ([ADR-0017](adr/recordings.md)) back through the frame API, each frame when the recording's own session time over the speed has passed. It holds only what the bridge received, never the requests, so it's passive: no request engine and no link health. Its default profile is `raw`, which can't decode a recording wrongly. A file that changed after create stops playback early with `ECUIO_ERR_RECORDING_CHANGED`, which the link state shows as `stopped`.
 

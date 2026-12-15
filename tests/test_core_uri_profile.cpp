@@ -117,6 +117,7 @@ TEST(CoreTest, UriSchemeNamesEverySchemeInAnyCaseOnEveryPlatform)
         {"socketcan://can0", ECUIO_OK, ECUIO_BACKEND_SOCKETCAN, live, 12},
         {"SocketCAN://can0", ECUIO_OK, ECUIO_BACKEND_SOCKETCAN, live, 12},
         {"j2534://dev0", ECUIO_OK, ECUIO_BACKEND_J2534_SURROGATE, live, 8},
+        {"dvi://COM9", ECUIO_OK, ECUIO_BACKEND_DVI, live, 6},
         {"mock:/demo", ECUIO_ERR_NO_TRANSPORT, 0, 0, 0},
         {"bogus://x", ECUIO_ERR_NO_TRANSPORT, 0, 0, 0},
         {"", ECUIO_ERR_NO_TRANSPORT, 0, 0, 0},
