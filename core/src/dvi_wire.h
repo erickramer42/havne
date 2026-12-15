@@ -24,6 +24,8 @@ constexpr uint8_t DVI_REPLY_ADD = 0x10;
 
 constexpr size_t DVI_READ_MAX = 64;
 
+constexpr size_t DVI_RX_CHUNK = 256;
+
 constexpr size_t DVI_WRITE_MAX = 255;
 
 constexpr uint32_t DVI_FILTERS_MAX = 8;
@@ -209,6 +211,8 @@ public:
         }
     }
 
+    size_t room() const { return sizeof buf_ - len_; }
+
     bool take(dvi_message* out)
     {
         drop(used_);
@@ -227,7 +231,7 @@ public:
             const size_t body = (lb == 2) ? (size_t{buf_[1]} << 8) | buf_[2]
                                           : size_t{buf_[1]};
             const size_t total = 1 + lb + body + 1;
-            if (total > sizeof buf_) {
+            if (total > DVI_READ_MAX) {
                 drop(1);
                 ++bad;
                 continue;
@@ -265,7 +269,7 @@ private:
         memmove(buf_, buf_ + n, len_);
     }
 
-    uint8_t buf_[DVI_READ_MAX] = {};
+    uint8_t buf_[DVI_READ_MAX + DVI_RX_CHUNK] = {};
     size_t len_ = 0;
     size_t used_ = 0;
 };

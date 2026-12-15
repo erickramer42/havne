@@ -3,6 +3,7 @@
 #include "bounded_text.h"
 #include "error_detail.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
@@ -306,8 +307,13 @@ bool write_all(transport* t, const uint8_t* data, size_t n)
 
 dvi_io read_into_reader(transport* t, uint32_t ms)
 {
-    const int32_t n =
-        t->port.ops->read(t->port.impl, t->rx_buf, sizeof(t->rx_buf), ms);
+    const size_t room = t->reader.room();
+    if (room == 0) {
+        return dvi_io::ok;
+    }
+    const int32_t n = t->port.ops->read(
+        t->port.impl, t->rx_buf,
+        static_cast<uint32_t>(std::min(sizeof(t->rx_buf), room)), ms);
     if (n < 0) {
         elm327_log_write(t->log, "the port failed (reading)");
         return dvi_io::failed;

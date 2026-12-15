@@ -62,7 +62,7 @@ struct ecuio_dvi_transport {
     bool write_open = false;
     uint32_t write_c = 0;
     int32_t write_r = ECUIO_ENGINE_NONE;
-    uint8_t rx_buf[256] = {};
+    uint8_t rx_buf[DVI_RX_CHUNK] = {};
     dvi_reader reader;
     isotp_rx isotp;
     host_clock::time_point epoch{};

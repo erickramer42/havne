@@ -435,6 +435,27 @@ TEST_F(DviSessionTest, ASessionThatAsksNothingListensAndWritesNothing)
     EXPECT_NE(info.flags & ECUIO_SESSION_INFO_LISTEN_ONLY, 0u);
 }
 
+TEST_F(DviSessionTest, ABurstPastTheReadersFrameSizeLosesNoFrame)
+{
+    constexpr size_t kFrames = 12;
+    static_assert(kFrames * 15 > DVI_READ_MAX * 2,
+                  "one read holds several times a frame's most");
+    Session s;
+    ASSERT_EQ(s.create(uri("?profile=raw&filter=0x7E9")), ECUIO_OK)
+        << ecuio_last_error_detail();
+    s.start();
+    fake([&](fake_dvi::adapter& a) {
+        for (size_t i = 0; i < kFrames; ++i) {
+            const uint8_t f[8] = {0x03, 0x41, 0x0D, static_cast<uint8_t>(i),
+                                  0xAA, 0xAA, 0xAA, 0xAA};
+            a.bus(0x7E9, f, sizeof f);
+        }
+    });
+    ASSERT_TRUE(
+        wait_for([&] { return s.cap.count("41 0D") == kFrames; }, 3000))
+        << s.cap.count("41 0D") << " of " << kFrames << " frames";
+}
+
 TEST_F(DviSessionTest, MoreChannelsThanTheAdaptersFiltersAreRefusedBeforeThePortOpens)
 {
     constexpr uint32_t kChannels = DVI_FILTERS_MAX + 1;
