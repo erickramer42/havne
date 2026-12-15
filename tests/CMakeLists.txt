@@ -330,6 +330,8 @@ if(Python3_Interpreter_FOUND)
         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
     add_test(NAME DocBlocksTest.SelfTest
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/doc_blocks.py selftest)
+    add_test(NAME DocsRefTest.SelfTest
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/docs_ref.py selftest)
     add_test(NAME ClosingCaptureTest.SelfTest
         COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/scripts/closing_capture.py selftest)
     add_test(NAME PrTextCheckTest.SelfTest
@@ -1055,6 +1057,10 @@ if(TARGET havne-cli)
                     run $<TARGET_FILE:havne-cli>
             WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
         set_tests_properties(DocBlocksTest.TheHowTosRun PROPERTIES TIMEOUT 300)
+        add_test(NAME DocsRefTest.ThePagesMatchTheCode
+            COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/scripts/docs_ref.py
+                    check $<TARGET_FILE:havne-cli>
+            WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
         add_test(NAME SchemaFixturesTest.TheSchemasAndTheLoadersAgree
             COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/schema_fixtures_run.py
                     ${CMAKE_SOURCE_DIR} $<TARGET_FILE:havne-cli>)

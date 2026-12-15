@@ -6,7 +6,8 @@
 
 A shell block (sh, shell, console) in RUN_DOCS runs line by line, each line a havne-cli command, and must exit 0.
 An `output` block right after it lists lines its output must hold, in order; `...` in a line matches anything. A
-block that can't run says why on the line before it: <!-- doc-run: skip (<why>) -->. In every user doc, each
+block that can't run says why on the line before it: <!-- doc-run: skip (<why>) -->. A block runs in an empty
+folder, and a path of the repository (plugins/example-car) in it is read from where it is. In every user doc, each
 havne-cli command in a span or a shell block names a real command and only options its usage lists.
 """
 import os
@@ -16,11 +17,12 @@ import subprocess
 import sys
 import tempfile
 
-RUN_DOCS = ("README.md", "docs/user-guide.md")
+RUN_DOCS = ("README.md", "docs/user-guide.md", "docs/plugins.md")
 SHELL = ("sh", "shell", "console")
 SKIP = re.compile(r"^<!-- doc-run: skip \((?P<why>[^)]*\S[^)]*)\) -->$")
 FENCE = re.compile(r"^ {0,3}(`{3,})\s*([\w-]*)")
 NOT_USER_DOCS = ("docs/adr/", "docs/releases/", "third_party/", "CHANGELOG.md")
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def blocks(text):
@@ -71,12 +73,19 @@ def holds(output, expected):
     return None
 
 
+def from_repo(words, cwd):
+    """A word naming a file or folder of the repository, and none of the block's own, as its absolute path"""
+    return [os.path.join(ROOT, w) if "/" in w and not os.path.exists(os.path.join(cwd, w))
+            and os.path.exists(os.path.join(ROOT, w)) else w for w in words]
+
+
 def run_block(cli, line, commands, expected, cwd):
     fails, output = [], ""
     for command in commands:
         words = shlex.split(command, comments=True)
         if words[:1] != ["havne-cli"]:
             return [f"line {line}: `{command}` is no havne-cli command: mark the block doc-run: skip (<why>)"]
+        words = from_repo(words, cwd)
         done = subprocess.run([cli] + words[1:], cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                               timeout=120)
         output += done.stdout.decode("utf-8", "replace")
@@ -169,6 +178,10 @@ def selftest():
     check("output", got[1][2], ["{...P0420...}"])
     check("no output", got[2][2], None)
     check("empty why", got[3][3], None)
+    check("repo path", from_repo(["havne-cli", "plugins", "plugins/README.md", "out/x", "-v"], ROOT),
+          ["havne-cli", "plugins", "plugins/README.md", "out/x", "-v"])
+    check("repo path from elsewhere", from_repo(["a", "plugins/README.md", "out/x"], os.path.join(ROOT, "docs"))[1:],
+          [os.path.join(ROOT, "plugins/README.md"), "out/x"])
     check("holds", holds("a\n{\"code\":\"P0420\"}\n", ["{...P0420...}"]), None)
     check("order", holds("b\na\n", ["a", "b"]), "b")
     check("wildcard line", holds("x\n", ["...", "x"]), None)

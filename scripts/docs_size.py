@@ -14,7 +14,7 @@ import sys
 
 FILES = 42
 LINES = 300
-EXEMPT = ("third_party/",)
+EXEMPT = ("third_party/", "docs/reference/")
 
 
 def counted(path):
@@ -56,6 +56,7 @@ def selftest():
     check("one line too many", judge({"CHANGELOG.md": LINES + 1}),
           [f"CHANGELOG.md: {LINES + 1} lines, the cap is {LINES}: cut it or split by purpose"])
     check("third_party is exempt", judge({"third_party/wamr/README.md": 5000}), [])
+    check("generated pages are exempt", judge({"docs/reference/cli.md": 5000}), [])
     check("not Markdown", judge({"docs/a.txt": 5000, "docs/a.mdx": 5000}), [])
     many = {f"third_party/{i}.md": 1 for i in range(FILES + 1)}
     check("third_party adds no files", judge(many), [])
