@@ -160,16 +160,7 @@ ecuio_status_t ecuio_session_get_unasked_signals(const ecuio_session_t* session,
     if (set == nullptr || set->defs == nullptr) {
         return ECUIO_OK;
     }
-    std::lock_guard<std::mutex> lock(session->focus_mutex);
-    const size_t n = session->focus_unasked.size();
-    for (uint32_t i = 0; i < set->count && i < n; ++i) {
-        if (session->focus_unasked[i] != 0) {
-            if (*count < capacity) {
-                ids[*count] = set->defs[i].id;
-            }
-            ++*count;
-        }
-    }
+    *count = session->focus.unasked_ids(set, ids, capacity);
     return ECUIO_OK;
 }
 

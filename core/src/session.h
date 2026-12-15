@@ -30,6 +30,7 @@
 #include <vector>
 
 #include "condition_eval.h"
+#include "session_focus.h"
 #include "session_listeners.h"
 
 /* The transports' own cases' talk (ecuio_session_test_talk, internal.h;
@@ -240,46 +241,7 @@ struct ecuio_session {
     uint32_t clear_ended = 0;
     ecuio_battery_slot battery;
     ecuio_run_lines run_lines;
-    /* ecuio_session_set_focus's picks (ADR-0056): the ids in the
-     * caller's order and one byte per def (1 picked), under the mutex;
-     * focus_generation moves with each call and a requesting worker takes
-     * the picks (ecuio_take_focus). No ids is no focus. */
-    /* Also under the mutex: focus_requests (the worker asks requests) and
-     * focus_askable (one byte per def: its request is in the table, not
-     * dropped), which refuse a focus with no askable pick;
-     * focus_min_sweep_ms is the minimum time between sweeps (section 4), 0
-     * for none; condition_defs (one byte per def, empty with no conditions)
-     * the attached conditions' signals, a computed one's inputs among them,
-     * which any focus keeps asked (ADR-0063). */
-    mutable std::mutex focus_mutex;
-    std::vector<uint16_t> focus_ids;
-    std::vector<uint8_t> focus_defs;
-    std::vector<uint8_t> condition_defs;
-    uint32_t focus_min_sweep_ms = 0;
-    /* ecuio_session_set_focus_with's flags (ECUIO_FOCUS_DEFAULT_PICK), for
-     * a recording's header word */
-    uint32_t focus_flags = 0;
-    std::atomic<uint32_t> focus_generation{0};
-    bool focus_requests = false;
-    std::vector<uint8_t> focus_askable;
-    /* Set with focus_askable by attach (ecuio_build_requests): each def's
-     * row in the worker's table (ECUIO_ROW_NONE: none), which the worker
-     * adds to as a scanned DID joins; whether the session asks only its
-     * picks (ADR-0065: the set derives more requests than a
-     * rotation holds) and that table's rows, which never grow */
-    std::vector<uint32_t> focus_rows;
-    bool focus_pick_only = false;
-    uint32_t focus_table = 0;
-    /* One byte per def, sized with focus_askable: 1 for a def the focus the
-     * worker took leaves unasked (ecuio_focus_unasked), under the mutex */
-    std::vector<uint8_t> focus_unasked;
-    /* The modules the picks and the attached conditions read (ADR-0065
-     * 's READ, ecuio_modules_wanted), worked out with them under
-     * the mutex before focus_generation moves: one bit per module, and
-     * those modules in the order of their first pick */
-    uint32_t focus_modules = 0;
-    uint8_t focus_module_order[ECUIO_MAX_CHANNELS] = {};
-    uint32_t focus_module_count = 0;
+    ecuio_session_focus focus;
     /* The modules that answered the start's emissions probe (RANGE,
      * request_probe.h), a bit each; every module when no probe ran (the
      * mock, ?poll=). Set by attach, read-only afterwards. */

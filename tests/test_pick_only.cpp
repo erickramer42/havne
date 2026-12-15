@@ -140,10 +140,10 @@ TEST(PickOnlyTest, AConditionsSignalsAreAskedWithNoFocusAndCountInTheRotation)
     car.take();
     ASSERT_TRUE(car.asked().empty());
 
-    const uint32_t before = car.s->focus_generation.load();
+    const uint32_t before = car.s->focus.generation();
     ASSERT_EQ(attach(car.s, on_def("a", 40)), ECUIO_OK)
         << ecuio_last_error_detail();
-    EXPECT_NE(car.s->focus_generation.load(), before)
+    EXPECT_NE(car.s->focus.generation(), before)
         << "the worker is told, with no focus on";
     car.take();
     EXPECT_EQ(car.asked(), (std::vector<uint32_t>{40}));
@@ -173,7 +173,7 @@ TEST(PickOnlyTest, AConditionsSignalsAreAskedWithNoFocusAndCountInTheRotation)
               ECUIO_OK);
     ASSERT_EQ(count, 1u);
     const uint32_t held = states[0].generation;
-    const uint32_t focus_generation = car.s->focus_generation.load();
+    const uint32_t focus_generation = car.s->focus.generation();
     EXPECT_EQ(attach(car.s, on_def("in", 5) + "," + on_def("out", kMost + 9)),
               ECUIO_ERR_INVALID_ARGUMENT);
     EXPECT_STREQ(ecuio_last_error_detail(),
@@ -184,7 +184,7 @@ TEST(PickOnlyTest, AConditionsSignalsAreAskedWithNoFocusAndCountInTheRotation)
               ECUIO_OK);
     EXPECT_EQ(after, 1u) << "the set attached before stays";
     EXPECT_EQ(states[0].generation, held) << "no new attach";
-    EXPECT_EQ(car.s->focus_generation.load(), focus_generation);
+    EXPECT_EQ(car.s->focus.generation(), focus_generation);
     EXPECT_EQ(attach(car.s, on_def("in", 5) + "," + on_def("too", 6)), ECUIO_OK)
         << ecuio_last_error_detail();
 
@@ -214,7 +214,7 @@ TEST(PickOnlyTest, OutOfMemoryInAFocusOrAnAttachChangesNothing)
     ASSERT_GT(news, 2u) << "the picks, their marks and the table's";
     ASSERT_EQ(car.focus(first), ECUIO_OK);
     for (unsigned long n = 1; n <= news; ++n) {
-        const uint32_t generation = car.s->focus_generation.load();
+        const uint32_t generation = car.s->focus.generation();
         ecuio_status_t rc = ECUIO_OK;
         bool threw = false;
         fail_new_on_this_thread(n);
@@ -226,12 +226,12 @@ TEST(PickOnlyTest, OutOfMemoryInAFocusOrAnAttachChangesNothing)
         fail_new_on_this_thread(0);
         ASSERT_FALSE(threw) << "the focus threw at allocation " << n;
         if (rc == ECUIO_OK) {
-            EXPECT_EQ(car.s->focus_ids, next) << "at " << n;
+            EXPECT_EQ(car.s->focus.named().ids, next) << "at " << n;
             ASSERT_EQ(car.focus(first), ECUIO_OK);
         } else {
             EXPECT_EQ(rc, ECUIO_ERR_OUT_OF_MEMORY) << "at " << n;
-            EXPECT_EQ(car.s->focus_ids, first) << "at " << n;
-            EXPECT_EQ(car.s->focus_generation.load(), generation) << "at " << n;
+            EXPECT_EQ(car.s->focus.named().ids, first) << "at " << n;
+            EXPECT_EQ(car.s->focus.generation(), generation) << "at " << n;
         }
     }
 
@@ -268,12 +268,7 @@ TEST(PickOnlyTest, OutOfMemoryInAFocusOrAnAttachChangesNothing)
         } else {
             EXPECT_EQ(rc, ECUIO_ERR_OUT_OF_MEMORY) << "at " << n;
             EXPECT_EQ(held, 0u) << "at " << n << ": nothing attached";
-            EXPECT_TRUE(
-                car.s->condition_defs.empty() ||
-                std::count(car.s->condition_defs.begin(),
-                           car.s->condition_defs.end(), 0) ==
-                    static_cast<std::ptrdiff_t>(car.s->condition_defs.size()))
-                << "at " << n;
+            EXPECT_FALSE(car.s->focus.watching()) << "at " << n;
         }
     }
     ecuio_condition_set_free(set);
