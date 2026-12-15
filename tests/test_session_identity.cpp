@@ -76,17 +76,36 @@ bool erased(const Bench& b)
 
 ecuio_operation_state_t
 part_number_restore(Bench& b, const char* idents,
-                    const char* hardware = ECUIO_SIM_HARDWARE_TEXT)
+                    const char* hardware = ECUIO_SIM_HARDWARE_TEXT,
+                    uint32_t role = ECUIO_DUMP_ROLE_SOFTWARE)
 {
     EXPECT_NO_FATAL_FAILURE(b.start(identified_restore(
         idents, "D221", "4841564E4553494D2D53572D30303031")));
     const std::string copy = copy_of(b, [&](ecuio_dump_file::record& r) {
         r.idents[0].value = text_bytes(hardware);
         r.idents[1].value = text_bytes(ECUIO_SIM_SOFTWARE_TEXT);
+        r.idents[1].role = role;
     });
     const CarLink car(b);
     EXPECT_EQ(restore(b, copy), ECUIO_OK) << ecuio_last_error_detail();
     return b.until_ended(20000);
+}
+
+void unbound_by(Bench& b, const char* did, uint32_t value)
+{
+    arm(b);
+    const std::string ident =
+        std::string(R"({"did": ")") + did + R"(", "role": "software"})";
+    ASSERT_NO_FATAL_FAILURE(b.start(identified_restore(
+        ident.c_str(), did, "4841564E4553494D2D53572D30303031")));
+    const std::string copy = copy_of(b, [&](ecuio_dump_file::record& r) {
+        r.idents[0].role = ECUIO_DUMP_ROLE_SOFTWARE;
+        r.idents[1].did = value;
+        r.idents[1].value = text_bytes(ECUIO_SIM_SOFTWARE_TEXT);
+    });
+    const CarLink car(b);
+    EXPECT_EQ(restore(b, copy), ECUIO_ERR_NOT_IMPLEMENTED)
+        << "a VIN or a serial never binds a copy";
 }
 } // namespace
 
@@ -138,9 +157,8 @@ CASE_ROW(only_what, no_hardware_id_in_common_goes_only_where_no_car_is, b)
 {
     arm(b);
     ASSERT_NO_FATAL_FAILURE(b.start(identified_restore()));
-    const std::string copy = copy_of(b, [](ecuio_dump_file::record& r) {
-        r.idents[0].role = ECUIO_DUMP_ROLE_SOFTWARE;
-    });
+    const std::string copy = copy_of(
+        b, [](ecuio_dump_file::record& r) { r.idents[0].did = 0xD2FE; });
     {
         const CarLink car(b);
         EXPECT_EQ(restore(b, copy), ECUIO_ERR_NOT_IMPLEMENTED);
@@ -170,6 +188,26 @@ CASE_ROW(only_what, the_maps_did_binds_a_copy_on_a_car_whatever_its_role, b)
         part_number_restore(b, R"({"did": "D221", "role": "software"})");
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;
     EXPECT_NE(v.checks & ECUIO_OPERATION_CHECK_IDENT_MATCHED, 0u);
+}
+
+CASE_ROW(only_what, the_maps_did_binds_under_any_role_the_copy_gave_it, b)
+{
+    arm(b);
+    const ecuio_operation_state_t v =
+        part_number_restore(b, R"({"did": "D221", "role": "software"})",
+                            ECUIO_SIM_HARDWARE_TEXT, ECUIO_DUMP_ROLE_HARDWARE);
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;
+    EXPECT_NE(v.checks & ECUIO_OPERATION_CHECK_IDENT_MATCHED, 0u);
+}
+
+CASE_ROW(only_what, a_map_bound_by_the_vin_binds_no_copy, b)
+{
+    unbound_by(b, "F190", 0xF190);
+}
+
+CASE_ROW(only_what, a_map_bound_by_a_serial_binds_no_copy, b)
+{
+    unbound_by(b, "F18C", 0xF18C);
 }
 
 CASE_ROW(only_what, a_hardware_id_beside_the_maps_did_is_still_compared, b)

@@ -175,10 +175,17 @@ inline ecuio_operation::journal_found journal_of(const Bench& b)
     return ecuio_operation::journal_judge(b.folder.str(), 0x7E8).found;
 }
 
+inline ecuio_dump_file::record unbound_record()
+{
+    ecuio_dump_file::record r = dump_file_test::record_of();
+    r.idents[1].did = 0xD222;
+    return r;
+}
+
 inline std::string
 copy_of(Bench& b, const Bytes& bytes,
         const std::function<void(ecuio_dump_file::record&)>& change = {},
-        ecuio_dump_file::record r = dump_file_test::record_of())
+        ecuio_dump_file::record r = unbound_record())
 {
     ecuio_dump_file::range code;
     code.name = "code";
