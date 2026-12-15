@@ -2,12 +2,12 @@ expect: WrittenIsWhole FlashSequence
 
 --- a/FlashSequence.tla
 +++ b/FlashSequence.tla
-@@ -217,7 +217,7 @@
+@@ -309,7 +309,7 @@
                LET ok == \A s \in SectorUnits : mod.mem[s] \in {"new", "bad"}
                IN Reply([mod EXCEPT !.passed = ok], TRUE, ok)
           [] q.svc = "read" ->
 -              Reply(mod, Ready, mod.mem[q.field] = "new")
 +              Reply(mod, Ready, TRUE)
-          [] OTHER ->
-               Reply([mod EXCEPT !.sess = "def", !.unl = FALSE, !.win = None],
-                     TRUE, FALSE)
+          [] q.svc = "p" ->
+               IF key = "on" /\ ~mod.rst
+               THEN Reply([mod EXCEPT !.sess = "def", !.unl = FALSE,

@@ -23,9 +23,11 @@ class Case:
         self.plans = os.path.join(d, "plans.json")
         self.chain = os.path.join(d, "chain.json")
         self.kernel = os.path.join(d, "kernel.json")
+        self.kernel_close = os.path.join(d, "kernel-close.json")
         os.makedirs(self.backups)
         done = subprocess.run([writer, self.plugin, self.backups, self.raw,
-                               self.plans, self.chain, self.kernel],
+                               self.plans, self.chain, self.kernel,
+                               self.kernel_close],
                               capture_output=True,
                               text=True)
         if done.returncode != 0:
@@ -341,12 +343,12 @@ def held_case(c):
     return None
 
 
-def kernel_write(c, command, extra, flash):
+def kernel_write(c, command, extra, flash, plugin=None, env_extra=None):
     logs = tempfile.mkdtemp(prefix="wire-", dir=c.d)
     code, rows, err = c.write(
-        command, extra, flash=flash, plugin=c.kernel,
+        command, extra, flash=flash, plugin=plugin or c.kernel,
         env_extra={"ECUIO_FAKE_KERNEL": "1", "ECUIO_SUR_LOG_FRAMES": "1",
-                   "TMP": logs, "TEMP": logs})
+                   "TMP": logs, "TEMP": logs, **(env_extra or {})})
     sent = [x.split(": ", 2)[2].split()[2:] for x in
             surrogate_log(logs).splitlines() if "OP_WRITE frame:" in x]
     return code, rows, err, [" ".join(f) for f in sent]
@@ -377,6 +379,31 @@ def kernel_case(c):
     if (code != 0 or ended(rows).get("end") != "recovered"
             or first_at(sent, "07 DF 10 82") > first_at(sent, "07 E0 10 02")):
         return f"kernel, recover: exit {code} {sent[:30]!r} {err!r}"
+    return None
+
+
+def keyoff_case(c):
+    """A written kernel flash's ignition-off close: the question after the
+    11 81, the 14 only after three unanswered 10 01 in a row, and no poll
+    after it (the session's own end, 10 03 then 10 01, may follow)"""
+    give_consent(c.cli, c.kernel_close, c.store())
+    own = ["--image", plan_images(c, c.kernel_close, "flash-code")[-1],
+           "--own-restore"]
+    code, rows, err, sent = kernel_write(
+        c, "flash", own, "helper,bare", plugin=c.kernel_close,
+        env_extra={"ECUIO_FAKE_KEY_OFF_MS": "300",
+                   "ECUIO_FAKE_RESET_SILENT_MS": "150"})
+    w = ended(rows)
+    reset = first_at(sent, "07 DF 11 81")
+    clear = first_at(sent, "07 E0 14 FF FF FF")
+    polls = [f for f in sent[reset:clear] if f == "07 E0 10 01"]
+    after = sent[clear + 1:first_at(sent[clear:], "07 E0 10 03") + clear]
+    if (code != 0 or w.get("end") != "written" or clear == len(sent)
+            or reset > clear or len(polls) < 3
+            or "07 E0 10 01" in after
+            or "ignition_off" not in [p["phase"] for p in of_type(rows, "phase")]
+            or "turn the ignition off now" not in err):
+        return f"key off: exit {code} {w!r} {sent[-6:]!r} {err!r}"
     return None
 
 
@@ -526,7 +553,8 @@ CASES = {"written": written_case,
          "read_back": read_back_case, "read_silent": read_silent_case, "raw": raw_case, "held": held_case,
          "restored": restored_case, "cancel": cancel_case,
          "check": check_case, "plans": plans_case, "image": image_case,
-         "clear": clear_case, "reads": reads_case, "kernel": kernel_case}
+         "clear": clear_case, "reads": reads_case, "kernel": kernel_case,
+         "keyoff": keyoff_case}
 
 
 def one_mode(case, cli, writer, dll):

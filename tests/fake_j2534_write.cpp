@@ -216,6 +216,15 @@ long __stdcall PassThruWriteMsgs(unsigned long ChannelID,
              (n == 5 && (req[4] == 0x03 || req[4] == 0x04 || req[4] == 0x07 ||
                          req[4] == 0x0A)));
 
+        const long long reset_ms = static_cast<long long>(
+            fake_j2534::knob_ms("ECUIO_FAKE_RESET_SILENT_MS", 0));
+        if (request && reset_ms > 0 && req[4] == 0x11) {
+            fake_j2534::g_reset_at_us = written_us;
+        }
+        if (request && fake_j2534::g_reset_at_us >= 0 &&
+            written_us - fake_j2534::g_reset_at_us < 1000LL * reset_ms) {
+            return STATUS_NOERROR;
+        }
         if (request && n == 6 && req[4] == 0x10 && req[5] == 0x01) {
             const unsigned long off_ms =
                 fake_j2534::knob_ms("ECUIO_FAKE_KEY_OFF_MS", 0);

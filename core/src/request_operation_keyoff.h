@@ -232,13 +232,16 @@ inline bool keyoff_due(ecuio_session_t* s, session_run& o,
     if (o.out) {
         return true;
     }
-    if (o.keyoff == keyoff_step::none &&
-        (o.r.result != run_end::complete || o.closing_silent)) {
+    const bool finished = o.p->has_flash ? o.f.result == flash_end::written
+                                         : o.r.result == run_end::complete;
+    if (o.keyoff == keyoff_step::none && (!finished || o.closing_silent)) {
         closing_wake_line(s, o,
-                          o.closing_silent
-                              ? "never came back: no ignition-off close"
-                              : "the read didn't finish: no ignition-off "
-                                "close");
+                          o.closing_silent ? "never came back: no ignition-off "
+                                             "close"
+                          : o.p->has_flash ? "the flash didn't finish: no "
+                                             "ignition-off close"
+                                           : "the read didn't finish: no "
+                                             "ignition-off close");
         o.closing_at = static_cast<uint8_t>(o.p->closing.size());
         o.keyoff = keyoff_step::done;
     }
