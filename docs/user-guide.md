@@ -260,6 +260,8 @@ answer with a key) names its publisher, and Havne asks your consent before that 
   dialog repeats the engine and lockout warnings, and **Unlock this module** is your word for one attempt:
   the plugin's code works out the key and Havne sends it once. A wrong key counts against the module's own
   limit. `havne-cli stream --unlock <ecu>:<level>` and Python's `Session.unlock` do the same.
+- **A flash that stops part-written.** Keep the ignition on, don't disconnect the adapter or battery and don't start
+  the engine: recover now. Until the module is whole, **Recover...** (`havne-cli recover`, Python's `recover`) is all it offers.
 - **Signatures.** Havne doesn't check a plugin's signature; check one with a tool of your own first.
 
 ## The Activity page, Settings and the drive view
