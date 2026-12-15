@@ -775,6 +775,7 @@ void ecuio_recorder::run()
             kSyncEvery) {
             sync_all();
             last_sync = now;
+            sync_skew_ms.store(0, std::memory_order_relaxed);
         }
         if (stopping) {
             return;
