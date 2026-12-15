@@ -655,9 +655,10 @@ jobs:
       - name: Run tests and name what is not waived
         shell: bash
         env:
-          TSAN_OPTIONS: halt_on_error=1 second_deadlock_stack=1 suppressions=${{ github.workspace }}/scripts/tsan-waivers.txt
+          TSAN_OPTIONS: halt_on_error=1 second_deadlock_stack=1 print_suppressions=1 suppressions=${{ github.workspace }}/scripts/tsan-waivers.txt
         run: |
           ctest --test-dir build --output-on-failure --no-tests=error -j "$(nproc)" > tsan.log 2>&1 || true
+          grep -E -A3 'WARNING: ThreadSanitizer|Previous (read|write)|Suppressions used|^ +[0-9]+ +race:' tsan.log | head -n 200 || true
           tail -n 40 tsan.log
           races=$(grep -o 'SUMMARY: ThreadSanitizer: .*' tsan.log | sed "s|$GITHUB_WORKSPACE/||" | sort | uniq -c || true)
           failed=$(sed -n '/The following tests FAILED:/,/^Errors while running/p' tsan.log | grep -E '^\s+[0-9]+ - ' || true)
@@ -665,6 +666,15 @@ jobs:
             echo "Races outside scripts/tsan-waivers.txt:"; echo '```'; echo "${races:-none}"; echo '```'
             echo "Cases that failed:"; echo '```'; echo "${failed:-none}"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           [ -z "$races" ] || echo "::warning::ThreadSanitizer: a race outside the waiver list (the run's summary names it)"
+
+      - name: Upload the ThreadSanitizer log
+        if: success() || failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: core-tsan-log
+          path: tsan.log
+          retention-days: 14
+          if-no-files-found: ignore
 
   # libFuzzer harnesses (fuzz/) under ASan and UBSan; fuzz/CMakeLists.txt
   # instruments core and the harnesses. Scorecard's Fuzzing check counts

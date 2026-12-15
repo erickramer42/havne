@@ -2,6 +2,6 @@
 # core/src/core_operation.cpp arm: a new run re-arms session_run while the worker's on_pass (request_operation.h) still reads the ended run's channel
 race:^arm$
 # tests/test_core_dispatch.cpp capture_payload_cb: the test reads its capture while the worker writes it
-race:^capture_payload_cb$
+race:capture_payload_cb
 # tests/test_j2534_stream.cpp: the test reads cap.payloads while the worker writes them
 race:J2534StreamTest_DirectLoadUriDeliversInjectedFramesExactly_Test
