@@ -6,9 +6,8 @@ connecting to a car.
 
 The desktop's pages are in the sidebar: Home, Dashboard, Live, Diagnostics, Activity, Recordings and
 Settings. A phone has five tabs: Dash (the Dashboard), Live, Codes (Diagnostics), Recs (Recordings) and
-Settings; Activity opens from the status at the top. Below, a page is named as the desktop names it, with
-the phone's tab beside it where it differs. The screenshots show the simulated car (`mock://demo`) in US
-units.
+Settings; Activity opens from the status at the top. Below, a page is named as the desktop names it, the
+phone's tab beside it; the screenshots are the simulated car (`mock://demo`) in US units.
 
 ## Connect
 
@@ -29,6 +28,8 @@ Connection**: pick the adapter (or type an address), pick a **Profile** (Default
 diagnostic session first), then **Connect**. The other options go after `?` in the address
 ([addresses.md](addresses.md)). A WiFi adapter isn't listed: **WiFi and other addresses: show** offers the
 two common WiFi addresses, and the computer or phone must be on the adapter's network first.
+An OBDX Pro also reads through its DVI frames: type `dvi://` and the port or WiFi address `elm327://` would
+take ([addresses.md](addresses.md#dvi-an-obdx-pro)); it is proven against a simulated adapter only.
 
 **Without a car:** Home's and Dash's lists end with a **Demo data** row, and **WiFi and other addresses:
 show** on Connection has a `mock://demo` button: a simulated car that runs every page.
@@ -197,7 +198,8 @@ To clear the codes:
    sent. The page then shows what the ECU reports after the clear.
 
 A clear sets the readiness monitors back to incomplete, so the car can fail an emissions inspection until
-some driving completes them.
+some driving completes them. `havne-cli dids <uri> <DID>...` reads 1 to 6 of a module's DIDs in one
+request and prints each answer, or the refusal by name ([ADR-0071](adr/core.md)).
 
 ![Diagnostics: the inspection verdict, an ECU's codes with their titles, and the readiness monitors](images/desktop-diagnostics.png)
 
@@ -264,6 +266,23 @@ answer with a key) names its publisher, and Havne asks your consent before that 
   the engine: recover now. Until the module is whole, **Recover...** (`havne-cli recover`, Python's `recover`) is all it offers.
 - **Signatures.** Havne doesn't check a plugin's signature; check one with a tool of your own first.
 
+## Copy, flash and recover a module
+
+A [plugin](../plugins/README.md) with a module's plans and your consent (above) adds **Copy memory...**,
+**Flash...**, **Restore...** and **Recover...** to its Diagnostics card. Park, engine off, ignition on; a
+write has run only against the simulated ECU, never on a car.
+
+1. **Copy memory...** saves a copy, listed in **Settings, Backups** (**Verify**, **Export...**, **Import a
+   copy...**); `havne-cli dump <uri> --plugin <pkg> --out <folder> --yes` and `havne-cli dumps verify <file>`.
+2. **Flash...** writes an image once a copy of the module was taken (or **I hold my own restore of this
+   module**); **Restore...** writes a copy back (`havne-cli flash`, `havne-cli restore`).
+3. Every write is held to the module's **memory map** in the plugin ([ADR-0072](adr/flash.md)): a flash
+   naming no map is refused at import, a module whose identifier (hardware, software or base) the map
+   doesn't list is refused before anything is sent, and a request outside the map never goes out.
+4. An unfinished flash is listed on Home from the start, with **Recover** (`havne-cli recover <uri> --plugin
+   <pkg>`): tick the power checklist, unplug nothing until it ends. With no VIN read it asks **Is this the
+   car connected now?**, nothing preselected; a silent bootloader gets a retry, then a bench flash package.
+
 ## The Activity page, Settings and the drive view
 
 **Activity** has the activity log and, in its **Frames** view, the raw frames, filtered by ID, data bytes,
@@ -275,25 +294,9 @@ test, Export's raw frames and the adapter relay.
 
 On a phone, **Drive** on Dash shows the gauges with every bar hidden and keeps the screen on. Tap the gauges
 to bring the controls up (Start log or Stop log, Armed, Mark, Disconnect, Reset peaks, Night and **Exit
-drive**); they slide away by themselves. On gesture navigation a back swipe doesn't leave the view: tap the gauges, then **Exit drive**. An alert whose condition has a banner shows over the gauges, and
-the status line stays. Left on, the view comes back at the next connect made from Dash. **Settings,
-Display** has **Hide the drive view's bars after** and **Drive view orientation**.
+drive**); they slide away by themselves. On gesture navigation a back swipe doesn't leave the view: tap the
+gauges, then **Exit drive**. An alert whose condition has a banner shows over the gauges, and the status line
+stays. Left on, the view comes back at the next connect made from Dash. **Settings, Display** has **Hide the
+drive view's bars after** and **Drive view orientation**.
 
 ![The phone's drive view: every bar hidden, the gauges filling the screen in a pull](images/phone-drive-view.png)
-
-## Screenshots
-
-Dark is the default look; Light and Night (amber or red) are chosen in **Settings, Display**. All are
-`mock://demo` on the Windows app or the test phone.
-
-- Desktop: Dashboard in [Light](images/desktop-dashboard-light.png), [Night
-  amber](images/desktop-dashboard-amber.png) and [Night red](images/desktop-dashboard-red.png); Live in
-  [amber](images/desktop-live-amber.png) and [red](images/desktop-live-red.png);
-  [Activity](images/desktop-log-activity.png); a [recording](images/viewer.png) and its
-  [Conditions](images/desktop-viewer-conditions.png); [link health](images/desktop-link-health.png);
-  [Home](images/desktop-home.png).
-- Phone: Dashboard in [Dark](images/phone-dashboard-dark.png), [Light](images/phone-dashboard-light.png),
-  [amber](images/phone-dashboard-amber.png) and [red](images/phone-dashboard-night.png); Live in
-  [Dark](images/phone-live.png), [amber](images/phone-live-amber.png), [red](images/phone-live-red.png) and
-  [on its side](images/phone-live-landscape.png); [Codes](images/phone-codes.png),
-  [Activity](images/phone-log.png) and [Settings](images/phone-settings-display.png).

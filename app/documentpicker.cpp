@@ -62,7 +62,7 @@ const char* verdictWords(PickMade made)
 
 int DocumentPicker::requestOfCode(int code) const
 {
-    return requestCodeOf(m_pending) == code ? m_pending : 0;
+    return codeOf(m_pending) == code ? m_pending : 0;
 }
 
 int DocumentPicker::pick()
@@ -404,7 +404,7 @@ void DocumentPicker::start(int request)
     bool started = false;
     if (launch != nullptr) {
         env->CallVoidMethod(activity.object(), launch, intent.object(),
-                            static_cast<jint>(requestCodeOf(request)));
+                            static_cast<jint>(codeOf(request)));
         started = !env->ExceptionCheck();
     }
     if (!started) {
