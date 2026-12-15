@@ -30,10 +30,11 @@ TEST(CoreTest, AMockOrReplaySessionHoldsNothing)
 {
     {
         SCOPED_TRACE("only a live backend holds awake");
-        for (uint32_t b = 0; b <= ECUIO_BACKEND_SOCKETCAN + 1; ++b) {
+        for (uint32_t b = 0; b <= ECUIO_BACKEND_DVI + 1; ++b) {
             const bool live = b == ECUIO_BACKEND_ELM327 ||
                               b == ECUIO_BACKEND_J2534_SURROGATE ||
-                              b == ECUIO_BACKEND_SOCKETCAN;
+                              b == ECUIO_BACKEND_SOCKETCAN ||
+                              b == ECUIO_BACKEND_DVI;
             EXPECT_EQ(host_awake::live_backend(b), live) << "backend " << b;
         }
     }

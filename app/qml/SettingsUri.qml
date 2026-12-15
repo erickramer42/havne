@@ -171,6 +171,9 @@ Item {
         "elm327": ["baud", "serial", "filter", "txid", "poll", "probe", "identify", "diagnose",
                    "pack", "packframes", "scan", "gap", "session", "keepalive_ms", "profile",
                    "did", "protocol"],
+        "dvi": ["baud", "serial", "filter", "txid", "poll", "probe", "identify", "diagnose",
+                "pack", "packframes", "scan", "gap", "session", "keepalive_ms", "profile",
+                "did"],
         "socketcan": ["profile", "did", "baud", "filter", "txid", "poll", "probe", "identify",
                       "diagnose", "pack", "packframes", "scan", "gap", "session",
                       "keepalive_ms"]
