@@ -151,6 +151,7 @@ def expand(names, tests):
 
 def judge(tree, entry, p, mutant):
     cr = tree.run_many(p["cands"], mutant)
+    entry["cases_run"] = len(cr)
     entry["cand_kills"] = [c for c, r in cr.items() if killed(r)]
     timeouts = timed_out(cr)
     if entry["cand_kills"]:

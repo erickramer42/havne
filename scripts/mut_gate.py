@@ -125,6 +125,15 @@ def verdicts(plan, res):
     return survived, unjudged
 
 
+def survival_reason(p, e):
+    ran = e.get("cases_run", 0)
+    if ran:
+        return f"{ran} cases ran and passed"
+    if p["cands"]:
+        return "no registered case matches the names cited for this file: " + ", ".join(p["cands"])
+    return "no case cites this file"
+
+
 def judge_cmd(a):
     plan = json.load(open(a.plan))
     try:
@@ -135,7 +144,7 @@ def judge_cmd(a):
     for p in unjudged:
         print(f"::warning file={p['file']},line={p['line']}::not judged inside the gate's time cap")
     for p, e in survived:
-        why = "no case cites this file" if not p["cands"] else f"{len(p['cands'])} cited names ran and passed"
+        why = survival_reason(p, e)
         print(f"::error file={p['file']},line={p['line']}::surviving mutant ({why}): {e['mutant']}")
         print(f"SURVIVED {p['file']}:{p['line']}: {e['mutant']}")
     print(f"{len(plan)} lines planned, {len(plan) - len(unjudged)} judged, {len(survived)} survived")
@@ -162,6 +171,9 @@ def selftest():
            "f:3": {"mutant": None}}
     s, u = verdicts(plan, res)
     assert [p["line"] for p, _ in s] == [2] and [p["line"] for p in u] == [4]
+    assert survival_reason(plan[1], {"mutant": "m", "cases_run": 3}) == "3 cases ran and passed"
+    assert survival_reason(plan[1], {"mutant": "m", "cases_run": 0}).startswith("no registered case matches")
+    assert survival_reason({"cands": []}, {"mutant": "m"}) == "no case cites this file"
     res["f:2"]["timeouts"] = ["T.b"]
     assert verdicts(plan, res)[0] == []
     print("mut_gate selftest: ok")
