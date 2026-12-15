@@ -249,69 +249,11 @@ void SessionBridge::applyConnectedState(ecuio_session_t* session, const QString&
     }
 }
 
-QString SessionBridge::connectSession(const QString& typed)
+void SessionBridge::connectSessionAsync(const QString& typed)
 {
     // Spaces around a pasted URI are the field's, not the URI's: core
     // matches the scheme at the first character
     QString uri = typed.trimmed();
-    if (m_disconnecting) {
-        return QStringLiteral("Disconnect in progress");
-    }
-    if (m_connected.load(std::memory_order_acquire) || m_connecting) {
-        return {};
-    }
-    if (m_readOnce.busy()) {
-        return QStringLiteral("Read once is using the adapter");
-    }
-    uri = replayUriWithOwnSignals(uri);
-
-    QString err = m_streamPreparer ? m_streamPreparer(uri) : QString();
-    if (!err.isEmpty()) {
-        emit logMessage(
-            QStringLiteral("Connect failed: %1 (%2)").arg(uri, err));
-        return err;
-    }
-    applyFrameLoggingEnv();
-    const ConsentNeed need = m_consent->needFor(uri, m_vehicleLabel);
-    if (!need.refused.isEmpty()) {
-        emit logMessage(
-            QStringLiteral("Connect failed: %1 (%2)").arg(uri, need.refused));
-        return need.refused;
-    }
-    holdUriSet(uri);
-    ecuio_session_t* session = nullptr;
-    err = connectCoreOnly(uri, &session);
-    if (err.isEmpty()) {
-        m_heldSet = ecuio_session_signal_set(session);
-        // Nothing waits for an answer here: with no record it reads only
-        for (const QString& line : m_consent->applyFound(session, need).lines) {
-            emit logMessage(line);
-        }
-        err = startSession(session, uri);
-    }
-    if (!err.isEmpty()) {
-        m_heldSet = nullptr;
-        releaseTogether(false);
-        emit logMessage(QStringLiteral("Connect failed: %1 (%2)").arg(uri, err));
-        return err;
-    }
-    // Before the apply's emits, so a handler's disconnect ends it
-    m_consent->begin(session, need);
-    applyConnectedState(session, uri);
-    if (m_session == session) {
-        applyAwake(session);
-        QString sha;
-        m_operation->begin(
-            session, m_pluginStore.pluginOfProfile(profileOfUri(uri), &sha),
-            m_channelCount);
-    }
-    releaseTogether(false);
-    return {};
-}
-
-void SessionBridge::connectSessionAsync(const QString& typed)
-{
-    QString uri = typed.trimmed(); // as connectSession does
     if (m_connected.load(std::memory_order_acquire) || m_connecting
         || m_disconnecting) {
         return;   // one attempt at a time, none during a teardown; the

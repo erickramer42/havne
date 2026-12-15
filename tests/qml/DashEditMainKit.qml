@@ -61,7 +61,7 @@ DashEditKit {
                 { tag: "imperial", units: 1, from: "32", to: "302" }]
     }
     function test_addTakesTheDecodedUnitAndRange(data) {
-        compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
+        compare(Harness.connectNow("mock://demo"), "", "mock://demo connects")
         Bridge.unitSystem = data.units
         const page = pageOf({}, docOf([cellOf("A", "analog")]))
         click(page, "dashEdit")
@@ -121,7 +121,7 @@ DashEditKit {
         return [{ tag: "metric", units: 0 }, { tag: "imperial", units: 1 }]
     }
     function test_aNewGaugeStartsWithItsSignalsZones(data) {
-        compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
+        compare(Harness.connectNow("mock://demo"), "", "mock://demo connects")
         Bridge.unitSystem = data.units
         const page = editing(pageOf({}, docOf([cellOf("A", "analog")])))
         for (const key in DashboardBook.zoneTable) {
@@ -151,7 +151,7 @@ DashEditKit {
     }
 
     function test_aNewShiftLightStartsFromTheShiftBandOnRpm() {
-        compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
+        compare(Harness.connectNow("mock://demo"), "", "mock://demo connects")
         Bridge.unitSystem = 0
         const page = editing(pageOf({}, docOf([cellOf("A", "analog")])))
         let cell = addGauge(page, "shift-light", "rpm")
@@ -213,7 +213,7 @@ DashEditKit {
                                    gauge: { min: 0, max: 50 } }] }
         const r = keptFile(JSON.stringify(file))
         verify(r.ok, "the file imports")
-        compare(Bridge.connectSession("mock://demo?profile=" + r.profile), "", "the file's profile connects")
+        compare(Harness.connectNow("mock://demo?profile=" + r.profile), "", "the file's profile connects")
         const page = editing(pageOf({}, docOf([cellOf("A", "analog")])))
         chooseKind(page, "analog")
         click(page, "pickSignal_key:a")
@@ -240,7 +240,7 @@ DashEditKit {
                                    field: { byte: 0, bits: 8 }, unit: "V" }] }
         const r = keptFile(JSON.stringify(file))
         verify(r.ok, "the file imports")
-        compare(Bridge.connectSession("mock://demo?profile=" + r.profile), "", "the file's profile connects")
+        compare(Harness.connectNow("mock://demo?profile=" + r.profile), "", "the file's profile connects")
         const page = editing(pageOf({}, docOf([cellOf("A", "analog")])))
         chooseKind(page, "analog")
         click(page, "pickSignal_key:a")
@@ -257,7 +257,7 @@ DashEditKit {
     }
 
     function test_changeSignalReplacesTheZonesWithTheNewSignalsTable() {
-        compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
+        compare(Harness.connectNow("mock://demo"), "", "mock://demo connects")
         const page = editing(pageOf({}, docOf([cellOf("A", "analog")])))
         let cell = addGauge(page, "analog", "battery")
         compare([cell.options.dangerBelow, cell.options.warnBelow], [11.8, 12.4])
@@ -275,7 +275,7 @@ DashEditKit {
     }
 
     function test_thePickerOffersWhatTheKindCanShow() {
-        compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
+        compare(Harness.connectNow("mock://demo"), "", "mock://demo connects")
         const page = editing(pageOf({}, docOf([cellOf("A", "analog")])))
         page.addFlowPart.refreshRows()
         const rows = page.addFlowPart.profileRows
@@ -387,7 +387,7 @@ DashEditKit {
     }
 
     function test_theSignalsTheEcuDoesntSendComeLastInTheirGroup() {
-        compare(Bridge.connectSession("mock://demo?profile=obd2"), "", "the demo connects")
+        compare(Harness.connectNow("mock://demo?profile=obd2"), "", "the demo connects")
         const page = editing(pageOf({}, docOf([cellOf("A", "analog")])))
         chooseKind(page, "bar")
         const panel = find(page, "dashSignalPanel")
@@ -505,7 +505,7 @@ DashEditKit {
     }
 
     function test_anotherSignalDropsTheZones() {
-        compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
+        compare(Harness.connectNow("mock://demo"), "", "mock://demo connects")
         const zoned = cellOf("A", "analog")
         zoned.options.coldBelow = 500
         zoned.options.warnFrom = 6000

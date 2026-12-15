@@ -75,7 +75,7 @@ struct DeclaredCase {
         const QString uri =
             QStringLiteral("elm327://%1?profile=%2&identify=0&diagnose=0")
                 .arg(QLatin1String(kPort), QLatin1String(kProfile));
-        EXPECT_EQ(bridge.connectSession(uri), QString());
+        EXPECT_EQ(connectNow(bridge, uri), QString());
         EXPECT_TRUE(bridge.connected());
     }
 

@@ -200,7 +200,7 @@ TEST(BridgeTest,
         bridge.setPickGauges(
             {QVariant(QStringList{QStringLiteral("id:7006")})});
         ASSERT_TRUE(
-            bridge.connectSession(QStringLiteral("mock://demo?profile=obd2"))
+            connectNow(bridge, QStringLiteral("mock://demo?profile=obd2"))
                 .isEmpty());
         bridge.signalModel()->toggleSubscribed(0);
         spinLoop(400);

@@ -28,6 +28,7 @@
 #include <ecuio/signal_sets.h>
 #include "ecuio/internal.h"
 #include <ecuio/obdb.h>
+#include "connect_now.h"
 #include "pid_support.h"
 
 #include "test_paths.h"
@@ -374,10 +375,10 @@ inline QString recordWithSignalFile(SessionBridge& bridge, const QString& root,
         << kept.value(QStringLiteral("words")).toString().toStdString();
     bridge.setRecordingsRootForTesting(root);
     bridge.setRecording(true);
-    EXPECT_TRUE(bridge
-                    .connectSession(QStringLiteral(
-                        "mock://rec?profile=plugin.recorded.base"))
-                    .isEmpty());
+    EXPECT_TRUE(
+        connectNow(bridge,
+                   QStringLiteral("mock://rec?profile=plugin.recorded.base"))
+            .isEmpty());
     EXPECT_TRUE(spinUntil(
         [&bridge]() {
             return !std::isnan(liveValue(bridge, QStringLiteral("A")));
@@ -413,7 +414,7 @@ inline QString replayFolder(SessionBridge& bridge, const QString& folder,
         SessionBridge::replayUriFor(
             folder, QStringLiteral("mock://rec?profile=plugin.recorded.base")) +
         QStringLiteral("&speed=max");
-    const QString err = bridge.connectSession(uri);
+    const QString err = connectNow(bridge, uri);
     if (err.isEmpty() && expectValue) {
         EXPECT_TRUE(spinUntil(
             [&bridge]() {

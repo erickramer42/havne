@@ -232,8 +232,8 @@ TEST(BridgeTest, AConditionsEventsReachTheModelOnTheTickOfTheirOwnSet)
                   QVariantList{-1})
             << "bound to no session's signals";
 
-        ASSERT_TRUE(bridge.connectSession(QStringLiteral("mock://conditions"))
-                        .isEmpty());
+        ASSERT_TRUE(
+            connectNow(bridge, QStringLiteral("mock://conditions")).isEmpty());
         ASSERT_TRUE(rowReads(bridge, 0, "on"));
         ASSERT_TRUE(rowReads(bridge, 1, "on"));
         row = conditionRow(model, 0);
@@ -345,8 +345,8 @@ TEST(BridgeTest, AConditionsEventsReachTheModelOnTheTickOfTheirOwnSet)
                         0, [&]() { mark = static_cast<int>(seen.size()); });
                 }
             });
-        ASSERT_TRUE(bridge.connectSession(QStringLiteral("mock://conditions"))
-                        .isEmpty());
+        ASSERT_TRUE(
+            connectNow(bridge, QStringLiteral("mock://conditions")).isEmpty());
         ASSERT_TRUE(spinUntil([&mark]() { return mark >= 0; }, 5000, 10));
         EXPECT_EQ(mark, 1) << "the tick's other pair was left alone: "
                            << seen.size();
@@ -358,8 +358,8 @@ TEST(BridgeTest, AConditionsEventsReachTheModelOnTheTickOfTheirOwnSet)
         LogTap log(bridge);
         ASSERT_TRUE(
             isOk(bridge.saveConditions(QString::fromUtf8(mockConditions()))));
-        ASSERT_TRUE(bridge.connectSession(QStringLiteral("mock://generations"))
-                        .isEmpty());
+        ASSERT_TRUE(
+            connectNow(bridge, QStringLiteral("mock://generations")).isEmpty());
         ASSERT_TRUE(rowReads(bridge, 0, "on"));
         EXPECT_EQ(bridge.conditionsGenerationForTesting(), 1u);
 
@@ -473,7 +473,7 @@ TEST(BridgeTest, AConditionsEventsReachTheModelOnTheTickOfTheirOwnSet)
         ASSERT_TRUE(
             isOk(bridge.saveConditions(QString::fromUtf8(mockConditions()))));
         ASSERT_TRUE(
-            bridge.connectSession(QStringLiteral("mock://nested")).isEmpty());
+            connectNow(bridge, QStringLiteral("mock://nested")).isEmpty());
         ASSERT_TRUE(rowReads(bridge, 0, "on"));
         ASSERT_EQ(bridge.conditionsGenerationForTesting(), 1u);
 

@@ -186,7 +186,7 @@ DashEditKit {
         ]
     }
     function test_aMovedCellDoesNotKeepTheOthersHolds(data) {
-        compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
+        compare(Harness.connectNow("mock://demo"), "", "mock://demo connects")
         const a = cellOf("A", data.kind)
         a.refs = [Bridge.gaugeSignals["coolant"][0]]
         const b = cellOf("B", data.kind)
@@ -381,7 +381,7 @@ DashEditKit {
     }
 
     function test_aDigitalTileOnAnotherPageReadsNothing() {
-        compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
+        compare(Harness.connectNow("mock://demo"), "", "mock://demo connects")
         const d = docOf([cellOf("A", "digital")])
         d.pages.push({ name: "P2", cells: [cellOf("B", "digital")] })
         const page = pageOf({}, d)

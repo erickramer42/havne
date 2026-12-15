@@ -71,7 +71,7 @@ struct HeldFiring {
         QObject::connect(&bridge, &SessionBridge::logMessage,
                          [this](const QString& line) { log << line; });
         if (!dir.valid() ||
-            !bridge.connectSession(QStringLiteral("mock://held")).isEmpty() ||
+            !connectNow(bridge, QStringLiteral("mock://held")).isEmpty() ||
             ecuio_register_frame_callback(bridge.sessionForTesting(),
                                           &TelemetryHold::onFrame,
                                           &hold) != ECUIO_OK ||
@@ -136,7 +136,7 @@ TEST(BridgeTest, AReplacedSetKeepsItsFiringAndAnEditWaitsForARecordingsEnd)
         ASSERT_TRUE(
             isOk(bridge.saveConditions(QString::fromUtf8(mockConditions()))));
         ASSERT_TRUE(
-            bridge.connectSession(QStringLiteral("mock://edit")).isEmpty());
+            connectNow(bridge, QStringLiteral("mock://edit")).isEmpty());
         ASSERT_TRUE(rowReads(bridge, 0, "on"));
         ASSERT_TRUE(bridge.startLog());
 
@@ -190,7 +190,7 @@ TEST(BridgeTest, AReplacedSetKeepsItsFiringAndAnEditWaitsForARecordingsEnd)
         ASSERT_TRUE(
             isOk(bridge.saveConditions(QString::fromUtf8(mockConditions()))));
         ASSERT_TRUE(
-            bridge.connectSession(QStringLiteral("mock://recorded")).isEmpty());
+            connectNow(bridge, QStringLiteral("mock://recorded")).isEmpty());
         ASSERT_TRUE(rowReads(bridge, 0, "on"));
         ASSERT_TRUE(
             spinUntil([&bridge]() { return bridge.frameCount() > 10; }, 5000));
@@ -207,7 +207,7 @@ TEST(BridgeTest, AReplacedSetKeepsItsFiringAndAnEditWaitsForARecordingsEnd)
             rows.first().toMap().value(QStringLiteral("folder")).toString();
 
         log.clear();
-        ASSERT_TRUE(bridge.connectSession(uri).isEmpty());
+        ASSERT_TRUE(connectNow(bridge, uri).isEmpty());
         EXPECT_TRUE(bridge.conditionsFromRecording());
         EXPECT_TRUE(log.contains(
             QStringLiteral("Alerts: judging the recording's own 3 conditions")))
@@ -238,7 +238,7 @@ TEST(BridgeTest, AReplacedSetKeepsItsFiringAndAnEditWaitsForARecordingsEnd)
             copy.write(" ");
         }
         log.clear();
-        ASSERT_TRUE(bridge.connectSession(uri).isEmpty());
+        ASSERT_TRUE(connectNow(bridge, uri).isEmpty());
         EXPECT_FALSE(bridge.conditionsFromRecording());
         const qsizetype unmatched = log.indexOf(QStringLiteral(
             "Replay: the recording's conditions.json doesn't match its hash; "
@@ -260,7 +260,7 @@ TEST(BridgeTest, AReplacedSetKeepsItsFiringAndAnEditWaitsForARecordingsEnd)
             QStringList lines;
             QObject::connect(&fresh, &SessionBridge::logMessage,
                              [&lines](const QString& line) { lines << line; });
-            ASSERT_TRUE(fresh.connectSession(uri).isEmpty());
+            ASSERT_TRUE(connectNow(fresh, uri).isEmpty());
             EXPECT_TRUE(lines.contains(QStringLiteral(
                 "Replay: the recording's conditions.json doesn't match its "
                 "hash; judging none")))
@@ -278,7 +278,7 @@ TEST(BridgeTest, AReplacedSetKeepsItsFiringAndAnEditWaitsForARecordingsEnd)
         }
         bridge.failConditionsAttachesForTesting(1);
         log.clear();
-        ASSERT_TRUE(bridge.connectSession(uri).isEmpty());
+        ASSERT_TRUE(connectNow(bridge, uri).isEmpty());
         EXPECT_FALSE(bridge.conditionsFromRecording());
         EXPECT_FALSE(
             linesStarting(log, QStringLiteral("Replay: the recording's "

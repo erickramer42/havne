@@ -14,7 +14,7 @@ TEST(BridgeTest, AFaultedReplayFinishesAndRecordsWhatItDelivered)
         QStringLiteral("/2026-10-25-engine-start?profile=obd2&speed=100&"
                        "faults=drop:10,overflow:5,corrupt:2,truncate:2,"
                        "stall:1:5&seed=3");
-    ASSERT_TRUE(bridge.connectSession(uri).isEmpty());
+    ASSERT_TRUE(connectNow(bridge, uri).isEmpty());
     const QString finished = QStringLiteral(
         "Replay finished: 7074 frames, faults injected: 735 dropped, 296 lost "
         "to an overflow, 119 corrupted, 109 cut short, 70 held back; the "

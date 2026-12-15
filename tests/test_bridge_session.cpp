@@ -158,7 +158,7 @@ TEST(BridgeTest, SessionLineNamesTheAdapterOrTheReplay)
         SessionBridge bridge;
         LogTap log(bridge);
         ASSERT_TRUE(
-            bridge.connectSession(QStringLiteral("mock://demo")).isEmpty());
+            connectNow(bridge, QStringLiteral("mock://demo")).isEmpty());
         ASSERT_GE(log.size(), 2);
         EXPECT_EQ(log.at(log.size() - 2),
                   QStringLiteral("Connected: mock://demo"));

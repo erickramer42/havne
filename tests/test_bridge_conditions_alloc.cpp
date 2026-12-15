@@ -12,7 +12,7 @@ TEST(BridgeTest, TheConditionEventsAndThePlayerAllocateNothing)
         ASSERT_TRUE(
             isOk(bridge.saveConditions(QString::fromUtf8(mockConditions()))));
         ASSERT_TRUE(
-            bridge.connectSession(QStringLiteral("mock://news")).isEmpty());
+            connectNow(bridge, QStringLiteral("mock://news")).isEmpty());
         ASSERT_TRUE(rowReads(bridge, 0, "on"));
         const uint32_t g = bridge.conditionsGenerationForTesting();
         ecuio_condition_event_t events[3] = {

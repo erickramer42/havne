@@ -41,7 +41,7 @@ struct ArmedRig {
     }
     bool connectMock()
     {
-        return bridge.connectSession("mock://armed").isEmpty() &&
+        return connectNow(bridge, "mock://armed").isEmpty() &&
                spinUntil([this]() { return bridge.frameCount() > 2; }, 5000);
     }
     bool logHas(const QString& prefix) const
@@ -125,11 +125,11 @@ TEST(BridgeTest, ArmedOpensAWindowOnAFiringAndIsRefusedWhereItCantArm)
         {
             ArmedRig rig(armedConditions(true));
             ASSERT_TRUE(
-                rig.bridge
-                    .connectSession(
-                        QStringLiteral("replay://%1/2026-10-25-engine-start"
-                                       "?profile=obd2&speed=100")
-                            .arg(QString::fromStdString(ECUIO_REPLAY_FIXTURES)))
+                connectNow(
+                    rig.bridge,
+                    QStringLiteral("replay://%1/2026-10-25-engine-start"
+                                   "?profile=obd2&speed=100")
+                        .arg(QString::fromStdString(ECUIO_REPLAY_FIXTURES)))
                     .isEmpty());
             EXPECT_EQ(rig.bridge.armedWhy(),
                       QStringLiteral("a replay plays a recording already"));

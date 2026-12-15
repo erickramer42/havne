@@ -84,7 +84,7 @@ TestCase {
     }
 
     function connect(uri) {
-        compare(Bridge.connectSession(uri), "", uri + " connects")
+        compare(Harness.connectNow(uri), "", uri + " connects")
     }
 
     function gauges(page) {

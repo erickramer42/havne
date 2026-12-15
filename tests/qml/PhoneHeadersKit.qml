@@ -20,7 +20,7 @@ PhoneKit {
         const title = find(main.contentItem, "headerTitle")
         const row = find(main.contentItem, "headerRow")
         verify(!start.visible, "nothing to log before a connect")
-        compare(Bridge.connectSession("mock://logged"), "", "mock://logged connects")
+        compare(Harness.connectNow("mock://logged"), "", "mock://logged connects")
         tryVerify(() => start.visible && start.enabled, 5000, "Start log once connected")
         verify(disconnect.visible)
         waitForRendering(main.contentItem)
@@ -100,7 +100,7 @@ PhoneKit {
         const word = find(main.contentItem, "linkPillText")
         const chevron = find(main.contentItem, "linkPillChevron")
         verify(chevron.visible, "a button, marked")
-        compare(Bridge.connectSession("mock://demo"), "")
+        compare(Harness.connectNow("mock://demo"), "")
         tryCompare(word, "text", "Connected", 5000)
         verify(!chevron.visible, "not where it would squeeze a connected phone's address")
         main.width = 600
@@ -111,7 +111,7 @@ PhoneKit {
         Bridge.disconnectSession()
         tryVerify(() => !Bridge.connected && !Bridge.disconnecting, 5000)
         const row = Bridge.recordingRow(Harness.recordingFixtures + "/findings")
-        compare(Bridge.connectSession(row.uri), "")
+        compare(Harness.connectNow(row.uri), "")
         tryCompare(word, "text", "Replaying", 5000)
         Bridge.disconnectSession()
         tryVerify(() => !Bridge.connected && !Bridge.disconnecting, 5000)
@@ -287,7 +287,7 @@ PhoneKit {
         verify(onGlass(pill, main).height >= 48 - 0.5,
                "a touch's size: " + onGlass(pill, main).height)
 
-        compare(Bridge.connectSession("mock://demo"), "", "connects")
+        compare(Harness.connectNow("mock://demo"), "", "connects")
         tryCompare(state, "text", "Connected", 5000)
         compare(address.text, "· mock://demo")
         waitForRendering(main.contentItem)
@@ -297,7 +297,7 @@ PhoneKit {
         Bridge.disconnectSession()
         tryVerify(() => !Bridge.disconnecting, 5000, "disconnect ends")
         const long = "mock://a-long-name-for-an-adapter-that-cannot-fit-beside-the-buttons"
-        compare(Bridge.connectSession(long), "", "the long one connects")
+        compare(Harness.connectNow(long), "", "the long one connects")
         tryCompare(state, "text", "Connected", 5000)
         waitForRendering(main.contentItem)
         verify(address.truncated, "the address elides")

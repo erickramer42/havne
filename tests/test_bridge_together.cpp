@@ -248,8 +248,7 @@ TEST(BridgeTest, TogetherHoldsWhatASessionOrItsConnectReadsUntilItsEnd)
         const QString b = t.keep(part(QStringLiteral("Beta"), "b", "D200"));
         const QString profile = str(t.bridge.vehicleSet({a, b}, {}), "profile");
         ASSERT_TRUE(
-            t.bridge
-                .connectSession(QStringLiteral("mock://t?profile=") + profile)
+            connectNow(t.bridge, QStringLiteral("mock://t?profile=") + profile)
                 .isEmpty());
         const QVariantMap put = t.bridge.keepSignalText(
             QString::fromUtf8(part(QStringLiteral("Alpha"), "a2", "D101")),
@@ -309,8 +308,7 @@ TEST(BridgeTest, TogetherHoldsWhatASessionOrItsConnectReadsUntilItsEnd)
         t.bridge.setRecordingsRootForTesting(root.path());
         t.bridge.setRecording(true);
         ASSERT_TRUE(
-            t.bridge
-                .connectSession(QStringLiteral("mock://t?profile=") + profile)
+            connectNow(t.bridge, QStringLiteral("mock://t?profile=") + profile)
                 .isEmpty());
         EXPECT_TRUE(disconnectAndWait(t.bridge));
         t.bridge.setRecording(false);

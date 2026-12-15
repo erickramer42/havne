@@ -39,7 +39,7 @@ TEST(BridgeTest, ATeardownRunsOffTheGuiThreadAndARefusedStartLeavesNoSession)
 
         SessionBridge bridge;
         LogTap log(bridge);
-        ASSERT_TRUE(bridge.connectSession(fakeUri()).isEmpty());
+        ASSERT_TRUE(connectNow(bridge, fakeUri()).isEmpty());
         const unsigned long disconnects_before = hooks.disconnect_count();
 
         FakeEnvArm delay("ECUIO_FAKE_DISCONNECT_DELAY_MS", "800");
@@ -53,7 +53,7 @@ TEST(BridgeTest, ATeardownRunsOffTheGuiThreadAndARefusedStartLeavesNoSession)
         EXPECT_EQ(bridge.linkState(), QStringLiteral("disconnected"));
         EXPECT_TRUE(bridge.currentUri().isEmpty());
 
-        EXPECT_FALSE(bridge.connectSession(fakeUri()).isEmpty());
+        EXPECT_FALSE(connectNow(bridge, fakeUri()).isEmpty());
         bridge.connectSessionAsync(fakeUri());
         EXPECT_FALSE(bridge.connecting());
 
@@ -70,14 +70,14 @@ TEST(BridgeTest, ATeardownRunsOffTheGuiThreadAndARefusedStartLeavesNoSession)
             log.at(log.size() - 2).startsWith(QStringLiteral("Delivery: ")));
         EXPECT_TRUE(log.last().startsWith(QStringLiteral("Disconnected: ")));
 
-        ASSERT_TRUE(bridge.connectSession(fakeUri()).isEmpty());
+        ASSERT_TRUE(connectNow(bridge, fakeUri()).isEmpty());
         ASSERT_TRUE(disconnectAndWait(bridge));
     }
     {
         FakeHooks hooks;
 
         auto bridge = std::make_unique<SessionBridge>();
-        ASSERT_TRUE(bridge->connectSession(fakeUri()).isEmpty());
+        ASSERT_TRUE(connectNow(*bridge, fakeUri()).isEmpty());
         const unsigned long disconnects_before = hooks.disconnect_count();
 
         FakeEnvArm delay("ECUIO_FAKE_DISCONNECT_DELAY_MS", "500");
@@ -99,13 +99,13 @@ TEST(BridgeTest, ATeardownRunsOffTheGuiThreadAndARefusedStartLeavesNoSession)
         {
             FakeEnvArm refuse("ECUIO_FAKE_FILTER_STATUS", "7");
             EXPECT_EQ(
-                bridge.connectSession(uri).toStdString(),
+                connectNow(bridge, uri).toStdString(),
                 "the adapter's driver refused: PassThruStartMsgFilter "
                 "returned status 7 (0x7, ERR_FAILED): fake_j2534: "
                 "PassThruStartMsgFilter refused (ECUIO_FAKE_FILTER_STATUS)");
             EXPECT_FALSE(bridge.connected());
         }
-        ASSERT_TRUE(bridge.connectSession(uri).isEmpty());
+        ASSERT_TRUE(connectNow(bridge, uri).isEmpty());
         EXPECT_TRUE(bridge.connected());
         ASSERT_TRUE(disconnectAndWait(bridge));
     }
@@ -116,7 +116,7 @@ TEST(BridgeTest, ConnectLogsTheAdapterWhatTheEcusSupportAndEachModulesSession)
     {
         SessionBridge bridge;
         LogTap log(bridge);
-        ASSERT_TRUE(bridge.connectSession(fakeUri()).isEmpty());
+        ASSERT_TRUE(connectNow(bridge, fakeUri()).isEmpty());
         ASSERT_GE(log.size(), 2);
         EXPECT_TRUE(
             log.at(log.size() - 2).startsWith(QStringLiteral("Connected: ")));
@@ -135,7 +135,7 @@ TEST(BridgeTest, ConnectLogsTheAdapterWhatTheEcusSupportAndEachModulesSession)
         LogTap log(bridge);
         const QString uri = QStringLiteral("j2534://%1")
                                 .arg(QString::fromUtf8(FAKE_J2534_DLL_PATH));
-        ASSERT_TRUE(bridge.connectSession(uri).isEmpty());
+        ASSERT_TRUE(connectNow(bridge, uri).isEmpty());
         const auto ecu_lines = [&log]() {
             return log.filter(QStringLiteral("ECU 0x7E8:"));
         };
@@ -192,7 +192,7 @@ TEST(BridgeTest, ConnectLogsTheAdapterWhatTheEcusSupportAndEachModulesSession)
             QStringLiteral("j2534://%1?profile=uds-generic&did=1E1C,D800-D803,"
                            "7E9:D801&session=03&identify=0&diagnose=0")
                 .arg(QString::fromUtf8(FAKE_J2534_DLL_PATH));
-        ASSERT_TRUE(bridge.connectSession(uri).isEmpty());
+        ASSERT_TRUE(connectNow(bridge, uri).isEmpty());
         const QString entered = QStringLiteral(
             "ECU 0x7E8: reading in the extended session (50 03)");
         const QString refused = QStringLiteral(
@@ -255,7 +255,7 @@ TEST(BridgeTest, ConnectLogsTheAdapterWhatTheEcusSupportAndEachModulesSession)
                 "j2534://%1?profile=uds-generic&did=1E1C,7E9:D800-D801"
                 "&identify=0&diagnose=0")
                 .arg(QString::fromUtf8(FAKE_J2534_DLL_PATH));
-        ASSERT_TRUE(bridge.connectSession(uri).isEmpty());
+        ASSERT_TRUE(connectNow(bridge, uri).isEmpty());
         ASSERT_TRUE(spinUntil(
             [&]() {
                 return !log.filter(QStringLiteral("ECU 0x7E9: ")).isEmpty();
@@ -279,7 +279,7 @@ TEST(BridgeTest, ConnectLogsTheAdapterWhatTheEcusSupportAndEachModulesSession)
                 "7EA:D800-D801,7EB:D800-D801,7EC:D800-D801,"
                 "7ED:D800-D801&identify=0&diagnose=0")
                 .arg(QString::fromUtf8(FAKE_J2534_DLL_PATH));
-        ASSERT_TRUE(bridge.connectSession(uri).isEmpty());
+        ASSERT_TRUE(connectNow(bridge, uri).isEmpty());
         const QStringList session = log.filter(QStringLiteral("Session: "));
         ASSERT_EQ(session.size(), 1) << log.join('\n').toStdString();
         EXPECT_TRUE(session.first().contains(QStringLiteral(
@@ -305,7 +305,7 @@ TEST(BridgeTest, ConnectLogsTheAdapterWhatTheEcusSupportAndEachModulesSession)
         const QString entered = QStringLiteral(
             "ECU 0x7E8: reading in the extended session (50 03)");
         for (int n = 1; n <= 2; ++n) {
-            ASSERT_TRUE(bridge.connectSession(uri).isEmpty());
+            ASSERT_TRUE(connectNow(bridge, uri).isEmpty());
             ASSERT_TRUE(
                 spinUntil([&]() { return log.count(entered) == n; }, 5000))
                 << "connect " << n << "\n"
@@ -326,7 +326,7 @@ TEST(BridgeTest, AConnectsVinReachesQmlOnlyAsASaltedHash)
         << "no session, no key";
     const QString uri = QStringLiteral("j2534://%1")
                             .arg(QString::fromUtf8(FAKE_J2534_DLL_PATH));
-    ASSERT_TRUE(bridge.connectSession(uri).isEmpty());
+    ASSERT_TRUE(connectNow(bridge, uri).isEmpty());
     ASSERT_TRUE(spinUntil([&identified]() { return identified > 0; }, 5000))
         << "vehicleIdentified never came";
     const QString expected = QString::fromLatin1(
@@ -355,9 +355,8 @@ TEST(BridgeTest, TheVinIsTakenWhileTheRestOfTheIdentificationIsOut)
                      [&identified]() { ++identified; });
     LogTap log(bridge);
     ASSERT_TRUE(
-        bridge
-            .connectSession(QStringLiteral("j2534://%1")
-                                .arg(QString::fromUtf8(FAKE_J2534_DLL_PATH)))
+        connectNow(bridge, QStringLiteral("j2534://%1")
+                               .arg(QString::fromUtf8(FAKE_J2534_DLL_PATH)))
             .isEmpty());
     ASSERT_TRUE(spinUntil([&identified]() { return identified > 0; }, 4000))
         << "vehicleIdentified waited for the whole list:\n"
@@ -394,9 +393,8 @@ TEST(BridgeTest, AClearTheEngineRefusesLogsOneLineAndNoRead)
         return log.filter(QStringLiteral("ECU 0x7E8 clear: "));
     };
     ASSERT_TRUE(
-        bridge
-            .connectSession(QStringLiteral("j2534://%1?probe=0&identify=0")
-                                .arg(QString::fromUtf8(FAKE_J2534_DLL_PATH)))
+        connectNow(bridge, QStringLiteral("j2534://%1?probe=0&identify=0")
+                               .arg(QString::fromUtf8(FAKE_J2534_DLL_PATH)))
             .isEmpty());
     ASSERT_TRUE(
         spinUntil([&]() { return diagnostics_lines().size() == 1; }, 5000));
@@ -429,9 +427,8 @@ TEST(BridgeTest, AClearAtTheFakesRunningEngineGoesThrough)
         return log.filter(QStringLiteral("ECU 0x7E8 diagnostics: "));
     };
     ASSERT_TRUE(
-        bridge
-            .connectSession(QStringLiteral("j2534://%1?probe=0&identify=0")
-                                .arg(QString::fromUtf8(FAKE_J2534_DLL_PATH)))
+        connectNow(bridge, QStringLiteral("j2534://%1?probe=0&identify=0")
+                               .arg(QString::fromUtf8(FAKE_J2534_DLL_PATH)))
             .isEmpty());
     ASSERT_TRUE(
         spinUntil([&]() { return diagnostics_lines().size() == 1; }, 5000));
@@ -461,11 +458,10 @@ TEST(BridgeTest, AClearWhileMovingAsksOnceMore)
         int moving_signals = 0;
         QObject::connect(&bridge, &SessionBridge::clearMovingChanged,
                          [&moving_signals]() { ++moving_signals; });
-        ASSERT_TRUE(bridge
-                        .connectSession(
-                            QStringLiteral("j2534://%1?probe=0&identify=0")
-                                .arg(QString::fromUtf8(FAKE_J2534_DLL_PATH)))
-                        .isEmpty());
+        ASSERT_TRUE(
+            connectNow(bridge, QStringLiteral("j2534://%1?probe=0&identify=0")
+                                   .arg(QString::fromUtf8(FAKE_J2534_DLL_PATH)))
+                .isEmpty());
         ASSERT_TRUE(spinUntil(
             [&]() {
                 return !log.filter(QStringLiteral("ECU 0x7E8 diagnostics: "))
@@ -530,11 +526,10 @@ TEST(BridgeTest, AClearAskedAgainEndsOnlyWithItsOwnOutcome)
         const auto clear_lines = [&log]() {
             return log.filter(QStringLiteral("ECU 0x7E8 clear: "));
         };
-        ASSERT_TRUE(bridge
-                        .connectSession(
-                            QStringLiteral("j2534://%1?probe=0&identify=0")
-                                .arg(QString::fromUtf8(FAKE_J2534_DLL_PATH)))
-                        .isEmpty());
+        ASSERT_TRUE(
+            connectNow(bridge, QStringLiteral("j2534://%1?probe=0&identify=0")
+                                   .arg(QString::fromUtf8(FAKE_J2534_DLL_PATH)))
+                .isEmpty());
         ASSERT_EQ(hold.attach(bridge.sessionForTesting()), ECUIO_OK);
         WorkerHold::Release release{hold};
         ASSERT_TRUE(spinUntil(
@@ -582,12 +577,12 @@ TEST(BridgeTest, AClearAskedAgainEndsOnlyWithItsOwnOutcome)
         ScratchDir root;
         RootedBridge bridge(root);
         LogTap log(bridge);
-        ASSERT_TRUE(bridge
-                        .connectSession(
-                            QStringLiteral("j2534://%1?profile=uds-generic&"
-                                           "identify=0&did=7E8:1E1C,7E9:1000")
-                                .arg(QString::fromUtf8(FAKE_J2534_DLL_PATH)))
-                        .isEmpty());
+        ASSERT_TRUE(
+            connectNow(bridge,
+                       QStringLiteral("j2534://%1?profile=uds-generic&"
+                                      "identify=0&did=7E8:1E1C,7E9:1000")
+                           .arg(QString::fromUtf8(FAKE_J2534_DLL_PATH)))
+                .isEmpty());
         ASSERT_TRUE(spinUntil(
             [&]() { return bridge.clearTargets().size() == 2; }, 8000))
             << log.join('\n').toStdString();

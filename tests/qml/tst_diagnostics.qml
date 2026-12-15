@@ -64,7 +64,7 @@ TestCase {
     }
 
     function connectAndRead(page, uri) {
-        compare(Bridge.connectSession(uri), "", uri + " connects")
+        compare(Harness.connectNow(uri), "", uri + " connects")
         tryVerify(() => Bridge.diagnostics.length === 1, 2000, "the report reaches the page")
         return find(page, "ecu_0x7E8")
     }
@@ -418,7 +418,7 @@ TestCase {
     function test_enhanced_clear_asks_first_and_shows_its_answer() {
         const page = createTemporaryObject(pageComponent, testCase.parent)
         const button = () => find(find(page, "ecu_0x7E8"), "enhancedClearCodes")
-        compare(Bridge.connectSession("mock://demo"), "")
+        compare(Harness.connectNow("mock://demo"), "")
         tryVerify(() => Bridge.diagnostics.length === 1, 2000)
         verify(!button().enabled, "off until the module's codes are read")
         find(page, "readAgain").clicked()

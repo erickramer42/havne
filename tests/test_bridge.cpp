@@ -56,10 +56,10 @@ TEST(BridgeTest, ConnectsAreIdempotentNameTheirFailuresAndLeaveNoStraySession)
 
         EXPECT_FALSE(bridge.connected());
 
-        EXPECT_TRUE(bridge.connectSession("mock://test").isEmpty());
+        EXPECT_TRUE(connectNow(bridge, "mock://test").isEmpty());
         EXPECT_TRUE(bridge.connected());
 
-        EXPECT_TRUE(bridge.connectSession("mock://test").isEmpty());
+        EXPECT_TRUE(connectNow(bridge, "mock://test").isEmpty());
         EXPECT_TRUE(bridge.connected());
 
         bridge.disconnectSession();
@@ -70,23 +70,23 @@ TEST(BridgeTest, ConnectsAreIdempotentNameTheirFailuresAndLeaveNoStraySession)
         bridge.disconnectSession();
         EXPECT_FALSE(bridge.connected());
 
-        EXPECT_FALSE(bridge.connectSession("mock://test").isEmpty());
+        EXPECT_FALSE(connectNow(bridge, "mock://test").isEmpty());
         ASSERT_TRUE(spinUntil([&bridge]() { return !bridge.disconnecting(); },
                               5000, 10));
 
-        EXPECT_TRUE(bridge.connectSession("mock://test").isEmpty());
+        EXPECT_TRUE(connectNow(bridge, "mock://test").isEmpty());
         EXPECT_TRUE(bridge.connected());
         bridge.disconnectSession();
     }
     {
         SessionBridge bridge;
         EXPECT_EQ(
-            bridge.connectSession("mock://demo?interval=10"),
+            connectNow(bridge, "mock://demo?interval=10"),
             QStringLiteral(
                 "malformed transport URI: mock:// takes no query "
                 "key 'interval', only profile, did, diagnose and session"));
         EXPECT_EQ(
-            bridge.connectSession("mock://demo?profile=bogus"),
+            connectNow(bridge, "mock://demo?profile=bogus"),
             QStringLiteral("unknown profile: no profile is named 'bogus'"));
         EXPECT_FALSE(bridge.connected());
         EXPECT_EQ(bridge.statusString(ECUIO_ERR_BAD_URI),
@@ -105,7 +105,7 @@ TEST(BridgeTest, ConnectsAreIdempotentNameTheirFailuresAndLeaveNoStraySession)
         QObject::connect(&bridge, &SessionBridge::logMessage,
                          [&log](const QString& line) { log << line; });
 
-        EXPECT_EQ(bridge.connectSession("  elm327://bt:AA?poll=0x0C "),
+        EXPECT_EQ(connectNow(bridge, "  elm327://bt:AA?poll=0x0C "),
                   QStringLiteral("bt:AA: not reachable"));
         EXPECT_FALSE(bridge.connected());
         ASSERT_EQ(asked.size(), 1);
@@ -124,14 +124,14 @@ TEST(BridgeTest, ConnectsAreIdempotentNameTheirFailuresAndLeaveNoStraySession)
             << "refused at once";
         EXPECT_FALSE(bridge.connecting()) << "no connect started";
 
-        EXPECT_EQ(bridge.connectSession("mock://demo"), QString());
+        EXPECT_EQ(connectNow(bridge, "mock://demo"), QString());
         EXPECT_TRUE(bridge.connected()) << "a URI it passes connects";
         EXPECT_EQ(asked.size(), 3);
         bridge.disconnectSession();
     }
     {
         SessionBridge bridge;
-        ASSERT_TRUE(bridge.connectSession("mock://notify").isEmpty());
+        ASSERT_TRUE(connectNow(bridge, "mock://notify").isEmpty());
         ASSERT_TRUE(spinUntil(
             [&bridge]() { return bridge.guiNotifyCount() > 0; }, 5000));
         EXPECT_EQ(bridge.guiNotifyCount(), bridge.frameCount());
@@ -192,7 +192,7 @@ TEST(BridgeTest, ConnectsAreIdempotentNameTheirFailuresAndLeaveNoStraySession)
 TEST(BridgeTest, ClearFramesResets)
 {
     SessionBridge bridge;
-    ASSERT_TRUE(bridge.connectSession("mock://test").isEmpty());
+    ASSERT_TRUE(connectNow(bridge, "mock://test").isEmpty());
     ASSERT_TRUE(spinUntil(
         [&bridge]() { return bridge.frameCount() > 0; }, 5000));
     ASSERT_GT(bridge.frameCount(), 0);
@@ -207,7 +207,7 @@ TEST(BridgeTest, ClearFramesResets)
 TEST(BridgeTest, StreamingContinuesPastTenThousandFrames)
 {
     SessionBridge bridge;
-    ASSERT_TRUE(bridge.connectSession("mock://longrun").isEmpty());
+    ASSERT_TRUE(connectNow(bridge, "mock://longrun").isEmpty());
 
     ASSERT_TRUE(spinUntil(
         [&bridge]() { return bridge.frameCount() > 0; }, 5000));
@@ -305,7 +305,7 @@ TEST(BridgeTest, UriLabelCutsADirectLoadPathToItsFileName)
         int changed = 0;
         QObject::connect(&bridge, &SessionBridge::currentUriChanged,
                          [&changed]() { ++changed; });
-        ASSERT_TRUE(bridge.connectSession("mock://label").isEmpty());
+        ASSERT_TRUE(connectNow(bridge, "mock://label").isEmpty());
         EXPECT_EQ(bridge.uriLabel(), QStringLiteral("mock://label"));
         EXPECT_EQ(changed, 1);
         ASSERT_TRUE(disconnectAndWait(bridge));

@@ -56,7 +56,7 @@ TEST(BridgeTest, HealthReportOfTheMockIsWrittenWhereChosen)
     EXPECT_FALSE(QFile::exists(target));
 
     ASSERT_TRUE(
-        bridge.connectSession(QStringLiteral("mock://Daily driver")).isEmpty());
+        connectNow(bridge, QStringLiteral("mock://Daily driver")).isEmpty());
     ASSERT_TRUE(
         spinUntil([&]() { return !bridge.diagnostics().isEmpty(); }, 2000));
 

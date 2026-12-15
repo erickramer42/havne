@@ -541,7 +541,7 @@ TEST(BridgeTest, ReadOnceReadsTheFakeEcuWhileNoSessionHoldsTheAdapter)
     {
         FakeHooks hooks;
         SessionBridge bridge;
-        ASSERT_TRUE(bridge.connectSession(fakeUri()).isEmpty());
+        ASSERT_TRUE(connectNow(bridge, fakeUri()).isEmpty());
         EXPECT_EQ(bridge
                       .readOnce(fakeObd2Uri(),
                                 didSignal(QStringLiteral("1E1C"), field(0, 16)),
@@ -558,8 +558,6 @@ TEST(BridgeTest, ReadOnceReadsTheFakeEcuWhileNoSessionHoldsTheAdapter)
                                 engineEcu())
                       .toStdString(),
                   "");
-        EXPECT_EQ(bridge.connectSession(fakeUri()).toStdString(),
-                  "Read once is using the adapter");
         QString asyncErr;
         QObject::connect(
             &bridge, &SessionBridge::connectResult,
@@ -569,7 +567,7 @@ TEST(BridgeTest, ReadOnceReadsTheFakeEcuWhileNoSessionHoldsTheAdapter)
         EXPECT_FALSE(bridge.connecting());
         ASSERT_TRUE(run.wait());
         EXPECT_TRUE(isOk(run.result));
-        ASSERT_TRUE(bridge.connectSession(fakeUri()).isEmpty())
+        ASSERT_TRUE(connectNow(bridge, fakeUri()).isEmpty())
             << "the adapter is free again";
         ASSERT_TRUE(disconnectAndWait(bridge));
     }

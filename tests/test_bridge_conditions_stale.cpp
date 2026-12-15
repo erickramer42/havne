@@ -192,9 +192,9 @@ TEST(BridgeTest, TheConditionModelJudgesEachRowOfTheSetItHolds)
                 << "no row before a session";
             const qint64 before = QDateTime::currentMSecsSinceEpoch();
             ASSERT_TRUE(
-                bridge
-                    .connectSession(QStringLiteral("replay://%1?profile=obd2")
-                                        .arg(dir.path()))
+                connectNow(
+                    bridge,
+                    QStringLiteral("replay://%1?profile=obd2").arg(dir.path()))
                     .isEmpty());
             const ConditionModel* model = bridge.conditionModel();
             ASSERT_TRUE(rowReads(bridge, 0, "on"));
@@ -244,9 +244,8 @@ TEST(BridgeTest, TheConditionModelJudgesEachRowOfTheSetItHolds)
                 R"("when":{"signal":["obd2.pid_0a"],"unit":"kPa","above":1}},)"
                 R"({"key":"unit","name":"Engine speed in Hz",)"
                 R"("when":{"signal":["obd2.rpm"],"unit":"Hz","above":1}}]})"))));
-            ASSERT_TRUE(bridge
-                            .connectSession(
-                                QStringLiteral("mock://disclaims?profile=obd2"))
+            ASSERT_TRUE(connectNow(bridge, QStringLiteral(
+                                               "mock://disclaims?profile=obd2"))
                             .isEmpty());
             const ConditionModel* model = bridge.conditionModel();
             ASSERT_TRUE(spinUntil(

@@ -100,7 +100,7 @@ LiveViewKit {
 
     function test_aDragPausesPansAndResumesAtTheEdge() {
         const page = pageInGrownWindow()
-        compare(Bridge.connectSession("replay://" + Harness.replayFixtures
+        compare(Harness.connectNow("replay://" + Harness.replayFixtures
                                       + "/2026-10-25-engine-start?profile=obd2&speed=max"), "",
                 "the replay connects")
         const kept = page.chartWindowS
@@ -312,7 +312,7 @@ LiveViewKit {
         return null
     }
     function connectTwo(page) {
-        compare(Bridge.connectSession("mock://?profile=" + keptProfile(twoModules)), "")
+        compare(Harness.connectNow("mock://?profile=" + keptProfile(twoModules)), "")
         const list = findChild(page, "signalList")
         tryVerify(() => list.count === 5 && list.itemAtIndex(4) !== null, 3000, "every row has a delegate")
         return list
@@ -323,7 +323,7 @@ LiveViewKit {
             + "7EB:1006=16;7EC:1003=14;7ED:1004=15;7ED:1008=18")
         Harness.armFakeKnob("ECUIO_FAKE_FILTER_GATING", "1")
         Harness.armFakeKnob("ECUIO_FAKE_FILTER_MAX", max)
-        compare(Bridge.connectSession("j2534://" + Harness.fakeDllPath + "?profile=" + keptProfile(roomFile)
+        compare(Harness.connectNow("j2534://" + Harness.fakeDllPath + "?profile=" + keptProfile(roomFile)
                                       + "&identify=0&diagnose=0"), "")
     }
     function tick(list, name) {
@@ -364,7 +364,7 @@ LiveViewKit {
             havne_signals: 3, name: "One", source: { name: "t" }, ecus: [{ id: "pcm", rx: "7E8", name: "Engine" }],
             signals: [sig("ev", "Battery voltage", "pcm", "D100"), sig("fuel", "Fuel level", "pcm", "D101")]
         })
-        compare(Bridge.connectSession("mock://?profile=" + keptProfile(one)), "")
+        compare(Harness.connectNow("mock://?profile=" + keptProfile(one)), "")
         tryCompare(Bridge.liveSignalModel.modules, "length", 1)
         bar.options.open()
         tryVerify(() => bar.options.opened)

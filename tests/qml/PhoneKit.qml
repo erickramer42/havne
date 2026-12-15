@@ -52,7 +52,7 @@ TestCase {
         return Array.from(item.parent.children).indexOf(item)
     }
     function openLive(main) {
-        compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
+        compare(Harness.connectNow("mock://demo"), "", "mock://demo connects")
         const live = find(main.contentItem, "livePage")
         main.gotoPage(stackIndex(live))
         return live

@@ -16,7 +16,7 @@ TEST(BridgeTest, TheMocksModuleCodesAreReadClearedAndSavedFirst)
             return log.filter(QStringLiteral("ECU 0x7E8 enhanced codes: "));
         };
         ASSERT_TRUE(
-            bridge.connectSession(QStringLiteral("mock://demo")).isEmpty());
+            connectNow(bridge, QStringLiteral("mock://demo")).isEmpty());
         bridge.readModuleCodes();
         ASSERT_TRUE(spinUntil([&]() { return lines().size() == 1; }, 4000))
             << log.join('\n').toStdString();
@@ -41,7 +41,7 @@ TEST(BridgeTest, TheMocksModuleCodesAreReadClearedAndSavedFirst)
         RootedBridge bridge(root);
         LogTap log(bridge);
         ASSERT_TRUE(
-            bridge.connectSession(QStringLiteral("mock://demo")).isEmpty());
+            connectNow(bridge, QStringLiteral("mock://demo")).isEmpty());
         bridge.readModuleCodes();
         ASSERT_TRUE(spinUntil(
             [&]() {
@@ -67,7 +67,7 @@ TEST(BridgeTest, TheMocksModuleCodesAreReadClearedAndSavedFirst)
             return log.filter(QStringLiteral("ECU 0x7E8 enhanced codes: "));
         };
         ASSERT_TRUE(
-            bridge.connectSession(QStringLiteral("mock://demo")).isEmpty());
+            connectNow(bridge, QStringLiteral("mock://demo")).isEmpty());
         bridge.readModuleCodes();
         ASSERT_TRUE(spinUntil([&]() { return lines().size() == 1; }, 4000));
         ASSERT_FALSE(bridge.clearDiagnostics().isEmpty());
@@ -93,7 +93,7 @@ TEST(BridgeTest, TheMocksModuleCodesAreReadClearedAndSavedFirst)
             return log.filter(QStringLiteral("ECU 0x7E8 enhanced codes: "));
         };
         ASSERT_TRUE(
-            bridge.connectSession(QStringLiteral("mock://demo")).isEmpty());
+            connectNow(bridge, QStringLiteral("mock://demo")).isEmpty());
         EXPECT_FALSE(bridge.readingCodes());
         bridge.readModuleCodes();
         EXPECT_TRUE(bridge.readingCodes());
@@ -116,12 +116,12 @@ TEST(BridgeTest, TheMocksModuleCodesAreReadClearedAndSavedFirst)
             return bridge.diagnostics().at(0).toMap().value("enhanced").toMap();
         };
         ASSERT_TRUE(
-            bridge.connectSession(QStringLiteral("mock://demo")).isEmpty());
+            connectNow(bridge, QStringLiteral("mock://demo")).isEmpty());
         bridge.readModuleCodes();
         ASSERT_TRUE(spinUntil([&]() { return lines().size() == 1; }, 4000));
         ASSERT_TRUE(disconnectAndWait(bridge));
         ASSERT_TRUE(
-            bridge.connectSession(QStringLiteral("mock://demo")).isEmpty());
+            connectNow(bridge, QStringLiteral("mock://demo")).isEmpty());
         ASSERT_TRUE(
             spinUntil([&]() { return !bridge.diagnostics().isEmpty(); }, 2000));
         EXPECT_EQ(enhanced().value("outcome").toString(),
@@ -136,7 +136,7 @@ TEST(BridgeTest, TheMocksModuleCodesAreReadClearedAndSavedFirst)
         SessionBridge bridge;
         LogTap log(bridge);
         ASSERT_TRUE(
-            bridge.connectSession(QStringLiteral("mock://demo")).isEmpty());
+            connectNow(bridge, QStringLiteral("mock://demo")).isEmpty());
         bridge.readCodesOfChannels({0, 5});
         ASSERT_TRUE(spinUntil([&]() { return !bridge.readingCodes(); }, 6000));
         EXPECT_EQ(
@@ -148,9 +148,8 @@ TEST(BridgeTest, TheMocksModuleCodesAreReadClearedAndSavedFirst)
     {
         SessionBridge bridge;
         LogTap log(bridge);
-        ASSERT_TRUE(
-            bridge.connectSession(QStringLiteral("mock://demo?diagnose=0"))
-                .isEmpty());
+        ASSERT_TRUE(connectNow(bridge, QStringLiteral("mock://demo?diagnose=0"))
+                        .isEmpty());
         bridge.readModuleCodes();
         ASSERT_TRUE(spinUntil(
             [&]() {
@@ -185,7 +184,7 @@ TEST(BridgeTest, TheMocksModuleCodesAreReadClearedAndSavedFirst)
                 return log.filter(QString::fromUtf8(row.line)).size();
             };
             ASSERT_TRUE(
-                bridge.connectSession(QStringLiteral("mock://demo")).isEmpty());
+                connectNow(bridge, QStringLiteral("mock://demo")).isEmpty());
             bridge.readModuleCodes();
             const auto enhanced = [&bridge]() {
                 const QVariantList d = bridge.diagnostics();

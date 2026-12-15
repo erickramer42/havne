@@ -2,6 +2,7 @@
 import QtQuick
 import QtTest
 import App
+import AppTest
 
 TestCase {
     id: testCase
@@ -133,7 +134,7 @@ TestCase {
     function test_aTalkingModulesCardOpensTheQuestionAndShowsARefusal() {
         const page = createTemporaryObject(pageMaker, testCase.parent)
         verify(page)
-        compare(Bridge.connectSession("mock://demo"), "")
+        compare(Harness.connectNow("mock://demo"), "")
         tryVerify(() => Bridge.diagnostics.length === 1, 2000)
         const card = find(page, "ecu_0x7E8")
         verify(!find(card, "unlockOpen").visible, "no plugin talks to the mock")
@@ -172,7 +173,7 @@ TestCase {
         verify(page)
         Bridge.consent.unlockAnswered(0, false, "Unlock refused: busy")
         compare(page.unlockText(entry({})), "Unlock refused: busy")
-        compare(Bridge.connectSession("mock://demo"), "")
+        compare(Harness.connectNow("mock://demo"), "")
         compare(page.unlockText(entry({})), "")
     }
 

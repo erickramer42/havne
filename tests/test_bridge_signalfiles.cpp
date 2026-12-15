@@ -100,7 +100,7 @@ QString useFile(SessionBridge& bridge, const QByteArray& bytes)
 TEST(BridgeTest, ABuiltInSetsRowsAreReferencedByTheirIds)
 {
     SessionBridge bridge;
-    ASSERT_TRUE(bridge.connectSession(QStringLiteral("mock://demo")).isEmpty());
+    ASSERT_TRUE(connectNow(bridge, QStringLiteral("mock://demo")).isEmpty());
     const QVariantList rows = modelRows(bridge);
     ASSERT_GT(rows.size(), 0);
     for (const QVariant& r : rows) {
@@ -121,7 +121,7 @@ TEST(BridgeTest, ABuiltInSetsRowsAreReferencedByTheirIds)
         QStringLiteral(
             "replay://%1/2026-10-25-engine-start?profile=obd2&speed=max")
             .arg(QString::fromStdString(ECUIO_REPLAY_FIXTURES));
-    ASSERT_TRUE(bridge.connectSession(obd2).isEmpty());
+    ASSERT_TRUE(connectNow(bridge, obd2).isEmpty());
     const QVariantList obd2Rows = modelRows(bridge);
     EXPECT_TRUE(refsOf(obd2Rows).contains(QStringLiteral("id:7003")));
     for (const QString& ref : refsOf(obd2Rows)) {
@@ -145,7 +145,7 @@ TEST(BridgeTest, ASignalFilesRowsAreReferencedByTheirKeys)
         const QString profile = useFile(bridge, extending);
         ASSERT_FALSE(profile.isEmpty());
         const QString uri = QStringLiteral("mock://demo?profile=") + profile;
-        ASSERT_TRUE(bridge.connectSession(uri).isEmpty());
+        ASSERT_TRUE(connectNow(bridge, uri).isEmpty());
         const QVariantList rows = modelRows(bridge);
         EXPECT_EQ(
             rowNamed(rows, QStringLiteral("A")).value(QStringLiteral("ref")),

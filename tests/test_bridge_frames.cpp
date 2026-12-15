@@ -5,7 +5,7 @@ TEST(BridgeTest, FrameLogOrdersByArrivalAndShowsEachFramesBytes)
 {
     {
         SessionBridge bridge;
-        ASSERT_TRUE(bridge.connectSession("mock://arrival").isEmpty());
+        ASSERT_TRUE(connectNow(bridge, "mock://arrival").isEmpty());
 
         ecuio_frame_t first{};
         first.timestamp_us = 900000;
@@ -49,7 +49,7 @@ TEST(BridgeTest, FrameLogOrdersByArrivalAndShowsEachFramesBytes)
     }
     {
         SessionBridge bridge;
-        ASSERT_TRUE(bridge.connectSession("mock://sort-toggle").isEmpty());
+        ASSERT_TRUE(connectNow(bridge, "mock://sort-toggle").isEmpty());
 
         FrameListModel* proxy = bridge.model();
         ASSERT_TRUE(
@@ -86,7 +86,7 @@ TEST(BridgeTest, FrameLogOrdersByArrivalAndShowsEachFramesBytes)
     }
     {
         SessionBridge bridge;
-        ASSERT_TRUE(bridge.connectSession("mock://short").isEmpty());
+        ASSERT_TRUE(connectNow(bridge, "mock://short").isEmpty());
 
         ecuio_frame_t f{};
         f.timestamp_us = 777777;
@@ -306,7 +306,7 @@ TEST(BridgeTest, FrameLogPausesAndCountsAdapterLossesForEachSession)
         int changes = 0;
         QObject::connect(&bridge, &SessionBridge::overflowFramesChanged,
                          [&changes]() { ++changes; });
-        ASSERT_TRUE(bridge.connectSession("mock://overflow").isEmpty());
+        ASSERT_TRUE(connectNow(bridge, "mock://overflow").isEmpty());
         ecuio_frame_t f{};
         f.arbitration_id = 0x123;
         f.data_length = 1;
@@ -326,7 +326,7 @@ TEST(BridgeTest, FrameLogPausesAndCountsAdapterLossesForEachSession)
         ASSERT_TRUE(disconnectAndWait(bridge));
         EXPECT_EQ(bridge.overflowFrames(), 3)
             << "readable after the disconnect";
-        ASSERT_TRUE(bridge.connectSession("mock://overflow-again").isEmpty());
+        ASSERT_TRUE(connectNow(bridge, "mock://overflow-again").isEmpty());
         EXPECT_EQ(bridge.overflowFrames(), 0);
         bridge.dispatchFrameForTesting(f);
         spinLoop(250);
@@ -336,7 +336,7 @@ TEST(BridgeTest, FrameLogPausesAndCountsAdapterLossesForEachSession)
     }
     {
         SessionBridge bridge;
-        ASSERT_TRUE(bridge.connectSession("mock://pause").isEmpty());
+        ASSERT_TRUE(connectNow(bridge, "mock://pause").isEmpty());
         FrameListModel* proxy = bridge.model();
         ASSERT_TRUE(
             spinUntil([proxy]() { return proxy->rowCount() > 0; }, 5000));
@@ -366,7 +366,7 @@ TEST(BridgeTest, FrameLogPausesAndCountsAdapterLossesForEachSession)
         EXPECT_FALSE(bridge.logPaused());
 
         bridge.setLogPaused(true);
-        ASSERT_TRUE(bridge.connectSession("mock://pause-again").isEmpty());
+        ASSERT_TRUE(connectNow(bridge, "mock://pause-again").isEmpty());
         EXPECT_FALSE(bridge.logPaused());
         bridge.disconnectSession();
     }

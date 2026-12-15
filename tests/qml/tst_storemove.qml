@@ -85,7 +85,7 @@ TestCase {
         verify(all["Shared load"] && all["Engine speed"], "both cells draw a gauge")
         compare(all["Shared load"].note, "no session")
 
-        compare(Bridge.connectSession("replay://" + Harness.replayFixtures
+        compare(Harness.connectNow("replay://" + Harness.replayFixtures
                                       + "/2026-10-25-engine-start?profile=" + shared + "&speed=100"), "")
         tryVerify(() => hub.byRef["key:shared_load"] !== undefined, 3000, "the row is the session's")
         compare(hub.byRef["key:shared_load"].name, "Shared load")

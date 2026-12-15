@@ -28,10 +28,10 @@ TEST(BridgeTest, AConversationPluginImportedAndConnectedStartsNoRuntime)
             writeScratch(from.path(), QStringLiteral("t.json"), text));
         ASSERT_TRUE(isOk(r))
             << r.value(QStringLiteral("words")).toString().toStdString();
-        ASSERT_TRUE(bridge
-                        .connectSession(QStringLiteral(
-                            "mock://gate?profile=plugin.talker.base"))
-                        .isEmpty());
+        ASSERT_TRUE(
+            connectNow(bridge,
+                       QStringLiteral("mock://gate?profile=plugin.talker.base"))
+                .isEmpty());
         EXPECT_TRUE(spinUntil([&bridge]() { return bridge.frameCount() > 0; },
                               5000))
             << "the session delivered";
