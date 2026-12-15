@@ -27,9 +27,7 @@ constexpr uint8_t kHardReset = 0x01;
 
 inline void run_entered(session_run& o)
 {
-    if (o.r.at == run_stage::enter) {
-        o.hg = helper_gate{};
-    }
+    o.hg = helper_gate{};
     entered(o.r);
 }
 

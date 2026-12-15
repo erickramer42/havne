@@ -1,6 +1,9 @@
 
 #include "case_rows.h"
+#include "operation_run_support.h"
 #include "session_operation_support.h"
+
+#include "../core/src/request_operation_steps.h"
 
 #include <ecuio/dump.h>
 
@@ -701,3 +704,17 @@ TEST(SessionOperationTest,
     CASE_ROWS_RUN(state_worker);
 }
 } // namespace
+
+TEST(SessionOperationTest, ARunsSessionEntryVoidsTheHelperDownloadedBeforeIt)
+{
+    const ecuio_operation::plan p = operation_run_test::plan_of(
+        {operation_run_test::read_step(0x1000, 16, 16)}, false);
+    ecuio_operation::session_run o;
+    ecuio_operation::begin(o.r, p);
+    o.hg.loaded = true;
+    o.hg.acked = 16;
+    ecuio_operation::run_entered(o);
+    EXPECT_FALSE(o.hg.loaded);
+    EXPECT_EQ(o.hg.acked, 0u);
+    EXPECT_NE(o.r.at, ecuio_operation::run_stage::enter);
+}
