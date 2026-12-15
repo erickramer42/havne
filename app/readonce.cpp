@@ -296,7 +296,7 @@ bool ReadOnce::answers(const Request& r, uint32_t rx, const uint8_t* data,
 
 QString ReadOnce::nrcName(uint8_t nrc)
 {
-    return bridgetext::nrcWords(cli::nrc_name(nrc));
+    return bridgetext::nrcText(nrc);
 }
 
 QVariantMap ReadOnce::noReply(const Request& r, const QString& words)

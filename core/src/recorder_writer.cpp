@@ -768,9 +768,14 @@ void ecuio_recorder::run()
             flush_all();
             last_flush = now;
         }
-        if (now - last_sync >= kSyncEvery) {
+        if (now +
+                std::chrono::milliseconds(
+                    sync_skew_ms.load(std::memory_order_relaxed)) -
+                last_sync >=
+            kSyncEvery) {
             sync_all();
             last_sync = now;
+            sync_skew_ms.store(0, std::memory_order_relaxed);
         }
         if (stopping) {
             return;

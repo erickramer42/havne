@@ -310,6 +310,13 @@ void ecuio_recorder_test_add_slept(ecuio_recorder_t* recorder, uint64_t us)
     }
 }
 
+void ecuio_recorder_test_skew_sync(ecuio_recorder_t* recorder, int64_t ms)
+{
+    if (recorder != nullptr) {
+        recorder->sync_skew_ms.fetch_add(ms, std::memory_order_relaxed);
+    }
+}
+
 uint64_t ecuio_recorder_test_wakes(const ecuio_recorder_t* recorder)
 {
     return recorder != nullptr ? recorder->wakes.load(std::memory_order_relaxed)

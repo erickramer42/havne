@@ -308,6 +308,7 @@ struct ecuio_recorder {
     std::atomic<uint64_t> syncs{0};
     std::atomic<uint64_t> wakes{0};
     std::atomic<uint64_t> slept_added{0};
+    std::atomic<int64_t> sync_skew_ms{0};
 
     /* The machine's slept count at attach, written before attached; the
      * writer's own after that */

@@ -13,6 +13,7 @@
 #include "ecuio/core.h"
 #include "ecuio/internal.h"
 #include "access_cut.h"
+#include "bounded_text.h"
 #include "session.h"
 #include "elm327_legacy.h"
 #include "elm327_log.h"
@@ -229,7 +230,6 @@ inline int64_t now_us(const transport* t)
 }
 
 void bare_command(const char* cmd, char* out);
-void copy_text(char* dst, size_t cap, const char* src);
 bool logging(const transport* t);
 void log_line(transport* t, const char* sent, const elm327_reader& r);
 void log_prompt(transport* t, const char* sent);
@@ -298,7 +298,7 @@ elm327_io reply_to(transport* t, const char* sent, OnLine& on_line)
         }
         if (t->stop_requested.load() && !t->leaving) {
             t->prompt_owed = true;
-            copy_text(t->owed_cmd, sizeof(t->owed_cmd), sent);
+            ecuio_copy_text(t->owed_cmd, sizeof(t->owed_cmd), sent);
             return elm327_io::stopped;
         }
         uint32_t left = 0;

@@ -480,6 +480,7 @@ void ecuio_recorder_test_fail_writes(ecuio_recorder_t* recorder);
 uint64_t ecuio_recorder_test_syncs(const ecuio_recorder_t* recorder);
 void ecuio_recorder_test_add_slept(ecuio_recorder_t* recorder, uint64_t us);
 uint64_t ecuio_recorder_test_wakes(const ecuio_recorder_t* recorder);
+void ecuio_recorder_test_skew_sync(ecuio_recorder_t* recorder, int64_t ms);
 
 /* Test-only: the recordings' clock for the whole process (each record's
  * host time, an attach's zero, a note's or a mark's time). on nonzero

@@ -6,10 +6,19 @@ TEST(RecorderTest, TheWriterSyncsEveryTwoSeconds)
 {
     Root root;
     Recording rec(root, "mock://sync");
+    const uint64_t from = ecuio_recorder_test_wakes(rec.recorder);
+    ASSERT_TRUE(eventually(
+        [&] { return ecuio_recorder_test_wakes(rec.recorder) >= from + 2; },
+        1500));
     EXPECT_EQ(ecuio_recorder_test_syncs(rec.recorder), 0u);
+    ecuio_recorder_test_skew_sync(rec.recorder, 2000);
     EXPECT_TRUE(eventually(
         [&] { return ecuio_recorder_test_syncs(rec.recorder) >= 1; }, 3500));
-    EXPECT_LE(ecuio_recorder_test_syncs(rec.recorder), 2u);
+    const uint64_t after = ecuio_recorder_test_wakes(rec.recorder);
+    EXPECT_TRUE(eventually(
+        [&] { return ecuio_recorder_test_wakes(rec.recorder) >= after + 2; },
+        1500));
+    EXPECT_EQ(ecuio_recorder_test_syncs(rec.recorder), 1u);
 }
 
 namespace {
