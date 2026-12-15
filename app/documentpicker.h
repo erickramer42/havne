@@ -70,6 +70,8 @@ public:
         return code >= kRequestCodeBase && code <= kRequestCodeBase + 0xFF;
     }
 
+    int requestOfCode(int code) const;
+
     // A pick's answer as Android hands it: the result code, the document's
     // URI as text ("" for none), its display name ("" when unknown) and, for
     // a save, its last_modified in ms since the epoch (-1 when unknown),
@@ -109,7 +111,6 @@ signals:
 private:
     QString mimeTypeOf(const QString& suffix) const;
     QString saveTypeOf(const QString& suffix) const;
-    int requestOfCode(int code) const;
     void start(int request);
     void failLater(int request, const QString& words);
     QString platformTypeOf(const QString& suffix) const;
