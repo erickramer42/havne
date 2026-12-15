@@ -169,8 +169,7 @@ inline uds_reply classify(const ecuio_engine_channel& ch, uint8_t sid,
     if (end == ecuio_talk_end::answered || end == ecuio_talk_end::refused) {
         return uds_reply::answered;
     }
-    if (ch.talk.out && len == 3 && bytes[0] == ECUIO_NEGATIVE_RESPONSE &&
-        bytes[1] == sid && bytes[2] == ECUIO_NRC_RESPONSE_PENDING) {
+    if (ch.talk.out && uds_pending_for(sid, bytes, len)) {
         return uds_reply::pending;
     }
     return uds_reply::unsettled;

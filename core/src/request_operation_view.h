@@ -40,9 +40,12 @@ inline uint32_t end_code(run_end e)
         return ECUIO_OPERATION_END_VOLTAGE_HIGH;
     case run_end::outside_plan:
         return ECUIO_OPERATION_END_OUTSIDE_PLAN;
-    default:
-        return ECUIO_OPERATION_END_FILE;
+    case run_end::none:
+    case run_end::complete:
+    case run_end::file:
+        break;
     }
+    return ECUIO_OPERATION_END_FILE;
 }
 
 /* An end in words for a person; a file's are the sink's own */

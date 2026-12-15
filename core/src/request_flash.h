@@ -41,9 +41,14 @@ inline uint32_t flash_end_code(const session_run& o)
         return ECUIO_OPERATION_END_FILE;
     case flash_end::outside_plan:
         return ECUIO_OPERATION_END_OUTSIDE_PLAN;
-    default:
-        return ECUIO_OPERATION_END_CANCELED;
+    case flash_end::none:
+    case flash_end::written:
+    case flash_end::check_failed:
+    case flash_end::canceled:
+    case flash_end::read_back:
+        break;
     }
+    return ECUIO_OPERATION_END_CANCELED;
 }
 
 inline const char* flash_cause(const flash_run& f)
@@ -59,9 +64,15 @@ inline const char* flash_cause(const flash_run& f)
         return "a request could not be sent";
     case flash_end::outside_plan:
         return "core stopped a request outside the plan's sectors";
-    default:
-        return "it was stopped";
+    case flash_end::none:
+    case flash_end::written:
+    case flash_end::canceled:
+    case flash_end::check_failed:
+    case flash_end::file:
+    case flash_end::read_back:
+        break;
     }
+    return "it was stopped";
 }
 
 inline void flash_words_of(const session_run& o, uint32_t end, char* out,

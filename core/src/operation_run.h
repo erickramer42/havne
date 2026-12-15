@@ -34,6 +34,7 @@
 
 #include "operation_kernel_read.h"
 #include "operation_plan.h"
+#include "uds_ids.h"
 
 #include "ecuio/dump.h"
 #include "ecuio/plugin.h"
@@ -630,13 +631,13 @@ inline bool settled_unjudged(run& r)
 
 inline void refused(run& r, uint8_t nrc)
 {
-    if (nrc == 0x21 && may_ask_again(r)) {
+    if (nrc == ECUIO_NRC_BUSY_REPEAT_REQUEST && may_ask_again(r)) {
         return;
     }
     if (may_go_unread(r)) {
         unread(r);
-    } else if (nrc == 0x33) {
-        stop(r, run_end::session_lost, 0x33);
+    } else if (nrc == ECUIO_NRC_SECURITY_ACCESS_DENIED) {
+        stop(r, run_end::session_lost, nrc);
     } else {
         close(r, run_end::refused, nrc);
     }
@@ -649,8 +650,8 @@ void reply(run& r, const uint8_t* d, size_t n, uint32_t waited_ms, Sink& sink)
         return;
     }
     const uint8_t sid = asked_service(r);
-    const bool negative = n == 3 && d[0] == 0x7F && d[1] == sid;
-    if (negative && d[2] == 0x78) {
+    const bool negative = uds_negative_for(sid, d, n);
+    if (uds_pending_for(sid, d, n)) {
         if (waited_ms < kPendingMostMs && !r.canceled) {
             return;
         }
@@ -681,7 +682,7 @@ inline void busy_refused(run& r)
     if (r.canceled) {
         close(r, run_end::canceled);
     } else {
-        refused(r, 0x21);
+        refused(r, ECUIO_NRC_BUSY_REPEAT_REQUEST);
     }
 }
 
