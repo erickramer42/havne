@@ -1,1 +1,2 @@
 # <ctest test name> <added YYYY-MM-DD> <expiry, at most 7 days after added> <root-cause note or issue>
+Elm327OperationTest.ALateAnswerToAnEarlierReadIsNeverKeptAsTheNext 2026-12-14 2026-12-21 red on main 8f77eb35 in macos-build (2/2): the fake ELM327 dropped a late answer that fell due before a loaded worker asked again, so every ask went unanswered; the case now keeps a late answer for the next window (late_waits_for_window) and pins no timing-bound offset
