@@ -21,6 +21,7 @@
 #include "request_engine.h"
 #include "j2534_clock.h"
 #include "host_clock.h"
+#include "stop_signal.h"
 
 #include <atomic>
 #include <cstdint>
@@ -129,13 +130,12 @@ struct ecuio_j2534_transport {
     /* A message carried BUFFER_OVERFLOW and no frame has said so yet
      * (mark_overflow); worker-only */
     bool overflow_pending = false;
-    std::atomic<bool> stop_requested{false};
+    ecuio_stop_signal stop;
     std::thread worker;
 };
 
 namespace ecuio_j2534 {
 
-/* The worker thread's body (j2534_worker.cpp): runs until stop_requested. */
 void j2534_worker(ecuio_j2534_transport* t);
 
 /* Whether the session asks anything: its table, a scan or a talk */

@@ -31,36 +31,64 @@ Waited wait_n(ecuio_precise_wait& w, std::chrono::microseconds d, int n)
     out.median_us = each[each.size() / 2];
     return out;
 }
+
+int64_t woken_us(ecuio_precise_wait& w)
+{
+    using std::chrono::steady_clock;
+    ecuio_stop_signal stop;
+    std::atomic<bool> entered{false};
+    bool stopped = false;
+    steady_clock::time_point ended;
+    std::thread waiter([&] {
+        entered.store(true);
+        stopped =
+            w.sleep_until(steady_clock::now() + std::chrono::hours(1), stop);
+        ended = steady_clock::now();
+    });
+    while (!entered.load()) {
+        std::this_thread::yield();
+    }
+    const auto blocked = steady_clock::now() + std::chrono::milliseconds(2);
+    while (steady_clock::now() < blocked) {
+        std::this_thread::yield();
+    }
+    const auto asked = steady_clock::now();
+    stop.request();
+    waiter.join();
+    EXPECT_TRUE(stopped);
+    return std::chrono::duration_cast<std::chrono::microseconds>(ended - asked)
+        .count();
+}
 } // namespace
 
 TEST(CoreTest, APreciseWaitUntilEndsAtAStop)
 {
-    {
-        SCOPED_TRACE("a precise wait until ends at a stop");
-        ecuio_precise_wait w;
-        std::atomic<bool> stop{false};
-        const auto from = std::chrono::steady_clock::now();
-        std::thread stopper([&stop] {
-            std::this_thread::sleep_for(std::chrono::milliseconds(20));
-            stop.store(true);
-        });
-        const bool stopped =
-            w.sleep_until(from + std::chrono::seconds(1), stop);
-        const auto took = std::chrono::steady_clock::now() - from;
-        stopper.join();
-        EXPECT_TRUE(stopped);
-        EXPECT_LT(took, std::chrono::milliseconds(500))
-            << "the stop waited the second out";
+    for (const bool ask : {true, false}) {
+        SCOPED_TRACE(ask ? "the high-resolution timer" : "the plain wait");
+        ecuio_precise_wait w(ask);
+        std::vector<int64_t> each;
+        for (int i = 0; i < 9; ++i) {
+            each.push_back(woken_us(w));
+        }
+        std::sort(each.begin(), each.end());
+        EXPECT_LT(each[each.size() / 2], 5000)
+            << "the stop waited for a poll's turn";
 
-        std::atomic<bool> never{false};
+        ecuio_stop_signal stop;
         const auto start = std::chrono::steady_clock::now();
         EXPECT_FALSE(
-            w.sleep_until(start + std::chrono::milliseconds(50), never));
+            w.sleep_until(start + std::chrono::milliseconds(50), stop));
         EXPECT_GE(std::chrono::steady_clock::now() - start,
                   std::chrono::milliseconds(50))
             << "a wait ended early";
+        stop.request();
         EXPECT_TRUE(w.sleep_until(start, stop))
             << "a stop already set ends it at once";
+        stop.reset();
+        EXPECT_FALSE(w.sleep_until(std::chrono::steady_clock::now() +
+                                       std::chrono::milliseconds(1),
+                                   stop))
+            << "a reset stop still ended the wait";
     }
     {
         SCOPED_TRACE("a precise waits fallback never ends early");

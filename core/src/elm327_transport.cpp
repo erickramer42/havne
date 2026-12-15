@@ -97,8 +97,8 @@ namespace {
 ecuio_status_t open_port(transport* t, char* why, uint32_t why_cap)
 {
     if (t->stream) {
-        return elm327_stream_open(t->port_name, &t->stop_requested, &t->port,
-                                  why, why_cap);
+        return elm327_stream_open(t->port_name, &t->stop.flag(), &t->port, why,
+                                  why_cap);
     }
     return t->opener(t->port_name, t->serial_baud, &t->port, why, why_cap);
 }
@@ -135,14 +135,12 @@ bool reconnect(transport* t)
     return run_setup(t, nullptr, 0) == ECUIO_OK;
 }
 
-/* Backoff-aware sleep, abortable within 20 ms of a stop request.
- * Returns true if stop was requested. */
 bool backoff_sleep(transport* t, uint32_t ms)
 {
     ecuio_precise_wait plain(false);
     return plain.sleep_until(std::chrono::steady_clock::now() +
                                  std::chrono::milliseconds(ms),
-                             t->stop_requested);
+                             t->stop);
 }
 
 namespace {
@@ -185,7 +183,7 @@ ecuio_status_t elm327_start(ecuio_session_t* session, void* impl)
         probe_at_start(session, t);
         t->configured = false;
     }
-    t->stop_requested.store(false);
+    t->stop.reset();
     return ecuio_guard([&] {
         t->worker = std::thread(elm327_worker, t);
         return ECUIO_OK;
@@ -199,7 +197,7 @@ void elm327_detach(ecuio_session_t* session, void* impl)
     (void)session;
     auto* t = static_cast<transport*>(impl);
     if (t->worker.joinable()) {
-        t->stop_requested.store(true);
+        t->stop.request();
         t->worker.join();
     }
     elm327_log_write(t->log, "the session closes");

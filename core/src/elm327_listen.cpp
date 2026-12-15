@@ -173,7 +173,7 @@ void run_monitor(transport* t, monitor_lines& lines)
         if (line) {
             last_line = now;
         }
-        if (t->stop_requested.load()) {
+        if (t->stop.requested()) {
             (void)stop_monitor(t, ELM327_MONITOR_DETACH_MS, lines);
             elm327_log_write(t->log, "the monitor stopped: the session "
                                      "closes");

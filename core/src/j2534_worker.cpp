@@ -240,15 +240,12 @@ void send_aside(ecuio_j2534_transport* t, ecuio_request_engine& e)
     }
 }
 
-/* Backoff-aware sleep, abortable within 20 ms of a stop request:
- * a 5 s capped backoff must not turn into a 5 s join at detach.
- * Returns true if stop was requested (caller should exit promptly). */
 bool backoff_sleep(ecuio_j2534_transport* t, uint32_t ms)
 {
     ecuio_precise_wait plain(false);
     return plain.sleep_until(std::chrono::steady_clock::now() +
                                  std::chrono::milliseconds(ms),
-                             t->stop_requested);
+                             t->stop);
 }
 
 /* The engine's clock: microseconds since attach. */
@@ -527,7 +524,7 @@ read_step read_pass(ecuio_j2534_transport* t, worker_state& w)
         if (w.precise.sleep_until(
                 rs.start + std::chrono::microseconds(
                                next_us < slice_us ? next_us : slice_us),
-                t->stop_requested)) {
+                t->stop)) {
             rs.stopped = true;
             return rs;
         }
@@ -633,15 +630,8 @@ bool pass_wait(ecuio_j2534_transport* t, worker_state& w, const read_step& rs)
         }
         w.h.backoff_ms = link_backoff_next(w.h.backoff_ms);
     } else if (!rs.o.got && !rs.timer_only) {
-        /* An empty read waits out its timeout, even from a vendor
-         * that returns at once, so the loop never spins: on time
-         * (precise_wait.h), since that timeout is the way to the
-         * engine's next event. In waits of 20 ms at most with the
-         * stop looked at between them: idle, the timeout is 100 ms,
-         * and a close would otherwise wait it out. */
-        if (w.precise.sleep_until(rs.start +
-                                      std::chrono::milliseconds(rs.timeout_ms),
-                                  t->stop_requested)) {
+        if (w.precise.sleep_until(
+                rs.start + std::chrono::milliseconds(rs.timeout_ms), t->stop)) {
             return true;
         }
     }
@@ -689,7 +679,7 @@ void ecuio_j2534::j2534_worker(ecuio_j2534_transport* t)
 {
     worker_state w(t);
     begin_worker(t, w);
-    while (!t->stop_requested.load()) {
+    while (!t->stop.requested()) {
         pass_start(t, w);
         const read_step rs = read_pass(t, w);
         if (rs.stopped) {

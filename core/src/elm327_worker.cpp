@@ -382,7 +382,7 @@ int64_t expire_waits(transport* t, worker_state& w)
 bool setup_pass(transport* t, worker_state& w)
 {
     const bool ready = reconnect(t);
-    if (t->stop_requested.load()) {
+    if (t->stop.requested()) {
         return false;
     }
     if (!ready) {
@@ -536,8 +536,11 @@ elm327_io idle_pass(transport* t, worker_state& w, int64_t now,
         /* No command is out (ask reads to the prompt), so the adapter is
          * idle until the engine's next event: wait for it on time, then
          * take what came unasked */
-        w.precise.sleep_for(std::chrono::milliseconds(wait));
-        io = t->stop_requested.load() ? elm327_io::stopped : drain(t, 0);
+        io = w.precise.sleep_until(std::chrono::steady_clock::now() +
+                                       std::chrono::milliseconds(wait),
+                                   t->stop)
+                 ? elm327_io::stopped
+                 : drain(t, 0);
     } else {
         io = drain(t, wait);
     }
@@ -708,7 +711,7 @@ void elm327_worker(transport* t)
     follow_modules(t, w);
     ecuio_conversations_start(t->session, &e, now_us(t));
 
-    while (!t->stop_requested.load()) {
+    while (!t->stop.requested()) {
         const int64_t now = expire_waits(t, w);
         if (!t->configured) {
             if (!setup_pass(t, w)) {
