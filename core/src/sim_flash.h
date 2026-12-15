@@ -37,6 +37,8 @@ struct ecuio_sim_flash_faults {
     bool boot = false;    /* starts part-written, sector boot_erased erased */
     bool locked = false;  /* a seed asks answer 7F 27 36 */
     bool bootid = false;  /* the bootloader answers the hardware DID */
+    bool bare = false;
+    bool helper = false;
     uint32_t boot_erased = 0; /* ECUIO_SIM_FLASH_SECTORS: none */
     uint32_t pending_ms = 0;  /* each request answers 78 alone this long */
 };
@@ -178,13 +180,28 @@ inline bool reaches_boot(const span& s)
            ECUIO_SIM_FLASH_BOOT_ADDRESS < s.address + s.size;
 }
 
+inline bool erased_of(const ecuio_sim_flash& f, const uint8_t* req,
+                      uint32_t len, span* s, uint32_t* first, uint32_t* last)
+{
+    if (!f.faults.bare) {
+        return len >= 5 && sectors_of(req + 4, len - 4, s, first, last);
+    }
+    uint8_t named[9] = {0x44};
+    if (len != 12) {
+        *s = span{};
+        return false;
+    }
+    std::memcpy(named + 1, req + 4, 8);
+    return sectors_of(named, sizeof named, s, first, last);
+}
+
 inline uint32_t erase(ecuio_sim_flash& f, ecuio_sim_memory& m,
                       const uint8_t* req, uint32_t len, uint8_t* out)
 {
     span s;
     uint32_t first = 0;
     uint32_t last = 0;
-    if (len < 5 || !sectors_of(req + 4, len - 4, &s, &first, &last)) {
+    if (!erased_of(f, req, len, &s, &first, &last)) {
         f.boot_struck = f.boot_struck || reaches_boot(s);
         return refuse(0x31, ECUIO_SIM_NRC_RANGE, out);
     }
@@ -340,7 +357,8 @@ inline bool ecuio_sim_flash_service(const ecuio_sim_flash& f,
 inline uint32_t ecuio_sim_flash_answer(ecuio_sim_flash& f, ecuio_sim_memory& m,
                                        const ecuio_sim_security& security,
                                        bool programming, const uint8_t* req,
-                                       uint32_t len, uint8_t* out)
+                                       uint32_t len, uint8_t* out,
+                                       bool helper_running = false)
 {
     namespace detail = ecuio_sim_flash_detail;
     if (f.dead) {
@@ -351,6 +369,11 @@ inline uint32_t ecuio_sim_flash_answer(ecuio_sim_flash& f, ecuio_sim_memory& m,
     }
     if (security.unlocked == 0) {
         return detail::refuse(req[0], ECUIO_SIM_NRC_DENIED, out);
+    }
+    const bool erases =
+        req[0] == 0x31 && detail::routine_of(req, len) == ECUIO_SIM_FLASH_ERASE;
+    if (f.faults.helper && !helper_running && (erases || req[0] == 0x34)) {
+        return detail::refuse(req[0], ECUIO_SIM_NRC_SEQUENCE, out);
     }
     switch (req[0]) {
     case 0x31:
@@ -396,10 +419,11 @@ inline bool word(const char* text, size_t n, ecuio_sim_flash_faults* out)
     };
     bool* const words[] = {&out->counter, &out->general, &out->volts,
                            &out->check,   &out->erase,   &out->silent,
-                           &out->boot,    &out->locked,  &out->bootid};
-    const char* const names[] = {"counter", "general", "volts",
-                                 "check",   "erase",   "silent",
-                                 "boot",    "locked",  "bootid"};
+                           &out->boot,    &out->locked,  &out->bootid,
+                           &out->bare,    &out->helper};
+    const char* const names[] = {"counter", "general", "volts", "check",
+                                 "erase",   "silent",  "boot",  "locked",
+                                 "bootid",  "bare",    "helper"};
     for (size_t i = 0; i < sizeof words / sizeof words[0]; ++i) {
         if (is(names[i])) {
             *words[i] = true;
@@ -418,8 +442,6 @@ inline bool word(const char* text, size_t n, ecuio_sim_flash_faults* out)
 
 } // namespace ecuio_sim_flash_detail
 
-/* flash=: "1", or counter, general, volts, check, erase, silent,
- * boot[:<n>], locked, bootid and pending:<ms>, comma-separated */
 inline bool ecuio_sim_parse_flash(const char* text, size_t len, bool* on,
                                   ecuio_sim_flash_faults* out)
 {

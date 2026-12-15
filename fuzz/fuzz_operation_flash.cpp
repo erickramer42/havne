@@ -1,4 +1,6 @@
+#include "memory_gate.h"
 #include "operation_flash.h"
+#include "operation_kernel_read.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -20,6 +22,9 @@ constexpr uint64_t kStepGap = 0x40000;
 constexpr uint64_t kBootBytes = 0x1000;
 constexpr uint16_t kErase = 0xFF00;
 constexpr uint16_t kCheck = 0xFF01;
+constexpr uint64_t kRam = 0xF00000;
+constexpr uint64_t kRamBytes = 0x4000;
+constexpr uint16_t kStart = 0x0301;
 
 void check(bool ok)
 {
@@ -121,8 +126,20 @@ bool plan_from(reader& in, setup& u)
         flat += s.bytes;
         p.steps.push_back(std::move(s));
     }
+    if ((sizes & 0x10) != 0) {
+        p.has_kernel = true;
+        kernel& k = p.helper;
+        k.ram_address = kRam;
+        k.ram_bytes = kRamBytes;
+        k.address = kRam;
+        k.starts = {kStart};
+        k.routine = kStart;
+        k.blob.assign(1 + (sizes >> 5) * 97u, 0x5A);
+        p.memory.ranges.push_back({ECUIO_MEMORY_RAM, kRam, kRamBytes, 0});
+    }
     if (flash_fault(p) != nullptr || map_fault(p.memory) != nullptr ||
-        plan_map_fault(p) != nullptr) {
+        plan_map_fault(p) != nullptr ||
+        (p.has_kernel && kernel_fault(p) != nullptr)) {
         return false;
     }
     if (u.copy) {
@@ -475,6 +492,59 @@ void exchange(reader& in, flash_run& r, model& m, const bytes& q,
     }
 }
 
+bool helper_ran(reader& in, const setup& u)
+{
+    const kernel& k = u.p.helper;
+    helper_run h;
+    helper_gate g;
+    uint8_t q[kWireMost];
+    for (int steps = 0; steps < kStepsMost; ++steps) {
+        const uint32_t len = helper_request(k, h, q);
+        check(wire_ok(g, u.p, q, len));
+        check(!wire_ok(g, u.p, q, len, false, true));
+        bytes answer = {static_cast<uint8_t>(q[0] + 0x40)};
+        if (q[0] == 0x34) {
+            answer.push_back(0x20);
+            answer.push_back(static_cast<uint8_t>(u.block_named >> 8));
+            answer.push_back(static_cast<uint8_t>(u.block_named));
+        } else if (q[0] == 0x36) {
+            answer.push_back(q[1]);
+        } else if (q[0] == 0x31) {
+            answer.insert(answer.end(), q + 1, q + 4);
+        }
+        if (in.byte() == 0xFD) {
+            answer.back() ^= 0x01;
+        }
+        wire_answered(g, answer.data(), answer.size());
+        const helper_took t =
+            helper_take(k, h, u.wire, answer.data(), answer.size());
+        if (t == helper_took::bad) {
+            return false;
+        }
+        if (t == helper_took::started) {
+            check(h.running && h.sent == k.blob.size() && !g.open);
+            return true;
+        }
+    }
+    check(false);
+    return false;
+}
+
+void no_helper_again(const setup& u)
+{
+    if (!u.p.has_kernel) {
+        return;
+    }
+    helper_gate g;
+    bytes open = {0x34, 0x00, 0x44};
+    put(open, kRam, 4);
+    put(open, u.p.helper.blob.size(), 4);
+    const bytes start = {0x31, 0x01, kStart >> 8, kStart & 0xFF};
+    check(wire_ok(g, u.p, open.data(), 11));
+    check(!wire_ok(g, u.p, open.data(), 11, false, true));
+    check(!wire_ok(g, u.p, start.data(), 4, false, true));
+}
+
 } // namespace
 
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
@@ -482,6 +552,9 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
     reader in{data, size};
     setup u;
     if (!plan_from(in, u)) {
+        return 0;
+    }
+    if (u.p.has_kernel && !helper_ran(in, u)) {
         return 0;
     }
     const uint8_t* source = u.copy ? u.source.data() : nullptr;
@@ -528,6 +601,9 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
             m.pause_owed = false;
         } else {
             check(len >= 1 && len <= kFlashWireMost);
+            if (m.at == flash_stage::erase) {
+                no_helper_again(u);
+            }
             exchange(in, r, m, bytes(out, out + len), control);
         }
     }

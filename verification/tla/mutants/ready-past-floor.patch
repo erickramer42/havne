@@ -1,7 +1,9 @@
 expect: JournalCoversPartWrite FlashRecovery
+
 --- a/FlashRecovery.tla
 +++ b/FlashRecovery.tla
-@@ -332,6 +332,6 @@
+@@ -384,7 +384,7 @@
+                    edits,
                     atHandWrong, touched>>
  
 -Held == ~Written /\ (run.floor \/ run.sent \/ run.rec)

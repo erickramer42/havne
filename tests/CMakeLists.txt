@@ -90,7 +90,8 @@ add_executable(test_core test_core.cpp test_core_dispatch.cpp
     test_session_operation_record.cpp test_session_operation_checks.cpp
     test_session_operation_battery.cpp test_session_operation_write.cpp
     test_session_operation_kernel.cpp test_session_operation_session.cpp
-    test_session_operation_flash.cpp test_session_recovery.cpp
+    test_session_operation_flash.cpp test_session_flash_kernel.cpp
+    test_session_recovery.cpp
     test_session_recovery_image.cpp
     test_session_recovery_close.cpp test_session_recovery_unplaced.cpp
     test_session_restore.cpp
@@ -997,7 +998,7 @@ if(TARGET havne-cli)
             set(_cli_write ${CMAKE_CURRENT_SOURCE_DIR}/cli_write.py)
             add_test(NAME CliWriteTest.TheWritesRunThroughTheFakeFlash
                 COMMAND ${Python3_EXECUTABLE} ${_cli_write}
-                        written,restore,corrupt,read_back,read_silent,raw,held,cancel,check,restored,plans,image,clear,reads
+                        written,restore,corrupt,read_back,read_silent,raw,held,cancel,check,restored,plans,image,clear,reads,kernel
                         $<TARGET_FILE:havne-cli>
                         $<TARGET_FILE:cli_write_fixture>
                         $<TARGET_FILE:fake_j2534>)

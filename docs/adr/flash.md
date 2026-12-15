@@ -212,3 +212,27 @@ without retry is the simpler rule; the module is held and recovery takes it from
 **Assumptions:** the map's erase units are the chip's; a module erases no more than the units its request
 touches; a helper's own code is the plugin's (core holds what it sends, not what the helper does once started);
 the hardware id names the layout.
+
+**Note (2026-12-14), a flash through a helper:** some bootloaders erase and write only through a helper the tool
+downloads to RAM and starts first (a commercial tool's capture: `10 82`, `10 02`, `27`, `34`/`36`/`37` to RAM,
+`31 01` start, then an address-and-size erase of each sector, the writes, the check, and a functional `11 81`).
+A flash may now carry a `"kernel"` (`"stays": true`) whose two steps, the download and the start routine, come first
+in its steps, one grammar with a kernel read's; its images follow. The run is ident, quiet, `10 02` and `27`, the
+helper through `wire_ok`'s helper gate, the start, the journal's `writing`, then the flash's gate as before. Once an
+erase went, `wire_ok` withholds any `34`, `36`, `37` and any start routine, so nothing is downloaded or started
+again past the floor. A failure before the erase ends as the existing pre-floor end, the journal never having said
+`writing`, and the leave runs (the application is whole; the helper sits in RAM). A failure after it holds the
+module: no leave, no reset, no keep-alive, no clear, no read. A recovery replays the whole entry: quiet, `10 02`,
+`27`, the helper downloaded and started again (it never survives a restart), then the journal's sectors; it is
+proved on the desk fake only. The new leave `"functional_reset"` (a flash's alone) sends the suppressed `11 81` to
+every module once the check passed, then waits for the module's restart as `"routine"` does. The check's pass bytes
+are a prefix (`"10"` passes a `71 01 <check> 10 02`). Load refusals: a kernel whose two steps don't lead, `"stays"`
+false, a start routine that is the flash's check or one of the map's erase ids, and a helper window outside the
+map's `ram` ranges (which meet no `flash` range). No VIN binds the recovery beyond the journal's own rules.
+`FlashSequence.tla` gives the module a helper flag that every reset, session entry and power loss clears, without
+which an erase or a write is refused, and proves `HelperBeforeFloor` and `PreFloorClean`; `FlashRecovery.tla` puts
+the helper before every run's erase and proves `RecoveryCompletes` (`FlashRecoveryLiveClean.cfg`). Mutants:
+helper-after-floor, start-id-is-erase, recovery-skips-helper, reset-before-check, prefloor-fail-marks-writing.
+Constant change: `ECUIO_OPERATION_FLASH_HELPER` 0x8 (derived, `ecuio_plugin_operation_flash_t.flags`) and
+`ECUIO_OPERATION_LEAVE_FUNCTIONAL_RESET` 4, both new; no struct grows. A flash's `step_count` counts the helper's two
+steps, `image_bytes` the images alone, and `ecuio_plugin_operation_kernel` answers for it.

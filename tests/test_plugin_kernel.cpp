@@ -199,7 +199,7 @@ TEST(PluginOperationTest, AKernelReadsRefusalsSayWhy)
     k.ram = R"({"address": "00080800", "bytes": 16384})";
     k.download_address = "\"00080800\"";
     EXPECT_EQ(why(k), "operation 'kernel-read': its RAM window shares an "
-                      "address with a range it reads");
+                      "address with a range the plan reads or writes");
     k = Kernel();
     k.routine = "\"FF00\"";
     EXPECT_EQ(why(k),

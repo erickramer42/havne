@@ -1,0 +1,13 @@
+expect: HelperBeforeFloor FlashSequence
+
+--- a/FlashSequence.tla
++++ b/FlashSequence.tla
+@@ -172,7 +172,7 @@
+       [] run.ph = "exit" -> {Request("exit")} \cup Late
+       [] OTHER -> {Request("check")} \cup Late
+ 
+-HelperGate == ~run.sentErase
++HelperGate == TRUE
+ 
+ GatePass(q) ==
+     CASE q.svc = "hdl" -> q.field \in HelperRam /\ HelperGate

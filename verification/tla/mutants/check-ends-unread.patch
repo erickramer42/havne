@@ -8,6 +8,6 @@ expect: WrittenIsWhole FlashSequence
        [] q.svc = "check" ->
 -            IF wire.pass THEN [run EXCEPT !.ph = "verify", !.i = 1]
 +            IF wire.pass THEN End("written")
-             ELSE End("fail")
+             ELSE End("checkfail")
        [] q.svc = "read" ->
              IF ~wire.pass THEN End("fail")

@@ -249,6 +249,11 @@ inline bool overlap(const step& a, const step& b)
     return a.address < b.address + b.bytes && b.address < a.address + a.bytes;
 }
 
+inline bool kernel_read(const plan& p)
+{
+    return p.has_kernel && !p.has_flash;
+}
+
 /* The class core derives from the steps, never a manifest's word: a plan
  * of reads and uploads alone is read-class */
 inline uint32_t class_of(const plan& p)
@@ -322,7 +327,8 @@ inline const char* kernel_fault(const plan& p)
     for (const step& s : p.steps) {
         if (s.address < k.ram_address + k.ram_bytes &&
             k.ram_address < s.address + s.bytes) {
-            return "its RAM window shares an address with a range it reads";
+            return "its RAM window shares an address with a range the plan "
+                   "reads or writes";
         }
     }
     bool listed = false;

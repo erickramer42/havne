@@ -1,7 +1,8 @@
 expect: WritesJournaledFile FlashRecovery
+
 --- a/FlashRecovery.tla
 +++ b/FlashRecovery.tla
-@@ -145,7 +145,7 @@
+@@ -178,7 +178,7 @@
       !.pin = IF head THEN None ELSE disk.pin, !.w = 0]
  
  FileIs(x) == file.img = x

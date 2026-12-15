@@ -792,8 +792,8 @@ def main(argv):
 
 def plan_manifests():
     """fuzz_plugin_manifest's packed plans, schema_fixtures.py's: a dump in
-    each session and each leave, a kernel read, and a flash with images and
-    one that only restores"""
+    each session and each leave, a kernel read, and a flash with images, one
+    that only restores and one with a kernel"""
     sys.path.insert(0, os.path.join(ROOT, "tests"))
     import schema_fixtures as f
     dump, kernel, flash = f.PACKED4, f.PACKED5, f.PACKED6
@@ -815,6 +815,7 @@ def plan_manifests():
             f.KR + ["steps", 1, "option"], "A55A0FF0"),
         "packed_flash": flash,
         "packed_flash_restore_only": f.RESTORE_ONLY,
+        "packed_flash_kernel": f.changed(f.PACKED7, f.FL + ["leave"], "functional_reset"),
         "packed_flash_safe_restore_dfi": f.changed(
             f.changed(f.changed(flash, f.FF + ["overwrite_safe"], True), f.FF + ["restore"], True),
             f.FL + ["steps", 0, "dfi"], "11"),

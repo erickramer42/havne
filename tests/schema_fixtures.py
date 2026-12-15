@@ -890,6 +890,12 @@ PACKED6["memory"] = [MAP]
 RESTORE_ONLY = changed(changed(PACKED6, FF + ["restore"], True), ["files", "code.bin"], DELETE)
 RESTORE_ONLY["operations"][0]["steps"] = [
     dict({k: v for k, v in FLASH_STEP.items() if k not in ("file", "sha256")}, bytes=512)]
+PACKED7 = changed(PACKED6, ["files", "kernel.bin"], PACKED5["files"]["kernel.bin"])
+PACKED7["operations"] = [dict(
+    PACKED6["operations"][0],
+    kernel={"ram": {"address": "00F00000", "bytes": 16384}, "start": ["0201"], "stays": True,
+            "functional": [{"request": "10 82"}]},
+    steps=[DOWNLOAD, ROUTINE, FLASH_STEP])]
 FLASHES = [
     ("a flash", PACKED6, [], None, True),
     ("a flash with no flash", PACKED6, FF, DELETE, False),
@@ -957,4 +963,14 @@ FLASHES = [
     ("a restore's image of bytes alone", RESTORE_ONLY, [], None, True),
     ("a restore's image of bytes and a sha256", RESTORE_ONLY, FL + ["steps", 0, "sha256"],
      FLASH_STEP["sha256"], False),
+    ("a flash with a kernel", PACKED7, [], None, True),
+    ("a flash with a kernel left by a functional reset", PACKED7, FL + ["leave"],
+     "functional_reset", True),
+    ("a flash left by a functional reset", PACKED6, FL + ["leave"], "functional_reset", True),
+    ("a kernel read left by a functional reset", PACKED5, KR + ["leave"], "functional_reset",
+     False),
+    ("a flash's kernel that doesn't stay", PACKED7, FL + ["kernel", "stays"], False, False),
+    ("a flash's kernel with no helper", PACKED7, FL + ["steps"], [FLASH_STEP], False),
+    ("a flash's helper after its image", PACKED7, FL + ["steps"],
+     [FLASH_STEP, DOWNLOAD, ROUTINE], False),
 ]

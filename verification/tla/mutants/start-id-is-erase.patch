@@ -1,0 +1,13 @@
+expect: NoProtectedWrite FlashSequence
+
+--- a/FlashSequence.tla
++++ b/FlashSequence.tla
+@@ -37,7 +37,7 @@
+ FlashRanges == {4, 5}
+ RamRanges == {3}
+ HelperRam == {3}
+-StartIds == {"go"}
++StartIds == {"go", "erase"}
+ UnitOf(a) == IF Layout = "wide" /\ a \in {2, 4} THEN {2, 4} ELSE {a}
+ Allowed(a) == UnitOf(a) \subseteq FlashRanges
+ Units == <<4, 5>>

@@ -403,7 +403,7 @@ inline void flash_finish(ecuio_session_t* s, session_run& o,
     closing_told(s, o, e, now_us);
     o.closing_held = held;
     if (written || !held) {
-        if (!own_leave(o, e, now_us)) {
+        if (!own_leave(s, o, e, now_us)) {
             return;
         }
     } else {
@@ -452,6 +452,49 @@ inline void flash_busy(session_run& o, int64_t now_us)
     flash_busy_refused(o.f);
 }
 
+inline void quiet_begin(ecuio_session_t* s, session_run& o,
+                        ecuio_request_engine* e, const run_request& q,
+                        int64_t now_us)
+{
+    aside_kept(s, o, e, q.bytes[0], q.bytes[1]);
+    ecuio_engine_session_taken(e, o.channel);
+    o.quiet_out = true;
+    o.quiet_first_us = now_us;
+    o.quiet_next_us = o.p->helper.quiet_every_ms != 0
+                          ? now_us + int64_t{o.p->helper.quiet_every_ms} * 1000
+                          : 0;
+}
+
+inline bool entry_step(ecuio_session_t* s, session_run& o,
+                       ecuio_request_engine* e, int64_t now_us)
+{
+    if (o.pause_until_us > now_us) {
+        return false;
+    }
+    o.pause_until_us = 0;
+    if (o.resend) {
+        resend(o, e, now_us);
+        return true;
+    }
+    no_sink none;
+    run_request q;
+    const run_action a = next(o.r, q, none);
+    if (a == run_action::send && q.functional) {
+        quiet_begin(s, o, e, q, now_us);
+        return true;
+    }
+    if (a == run_action::send) {
+        o.last_q = q;
+        offer(o, e, q, now_us);
+        return true;
+    }
+    if (a != run_action::enter) {
+        return false;
+    }
+    enter(s, o, e, now_us);
+    return o.r.at != run_stage::enter;
+}
+
 /* One pass of a flash that is the worker's */
 inline void drive_flash(ecuio_session_t* s, session_run& o,
                         ecuio_request_engine* e, int64_t now_us)
@@ -481,11 +524,12 @@ inline void drive_flash(ecuio_session_t* s, session_run& o,
     if (o.checking && o.v.first && r.at != run_stage::done) {
         check_step(s, o, e, now_us);
     }
+    functional_step(s, o, e, now_us);
     const bool reading_codes =
         !o.checking && r.at != run_stage::done && codes_before(s, o, e, now_us);
-    no_sink none;
     while (!reading_codes && !o.checking && r.at != run_stage::done && !o.out &&
-           !t.offered && !t.out && t.result.end == ecuio_talk_end::none) {
+           !o.quiet_out && !t.offered && !t.out &&
+           t.result.end == ecuio_talk_end::none) {
         if (r.before && !o.identity_judged) {
             o.identity_judged = true;
             judge_identity(o);
@@ -497,29 +541,11 @@ inline void drive_flash(ecuio_session_t* s, session_run& o,
             }
             continue;
         }
-        if (o.resend) {
-            if (o.pause_until_us > now_us) {
-                break;
-            }
-            o.pause_until_us = 0;
-            resend(o, e, now_us);
-            continue;
-        }
-        run_request q;
-        const run_action a = next(r, q, none);
-        if (a == run_action::send) {
-            o.last_q = q;
-            offer(o, e, q, now_us);
-            continue;
-        }
-        if (a != run_action::enter) {
-            break;
-        }
-        enter(s, o, e, now_us);
-        if (r.at == run_stage::enter) {
+        if (!entry_step(s, o, e, now_us)) {
             break;
         }
     }
+    log_status(s, o);
     if (r.at == run_stage::flash && o.f.at == flash_stage::done && !o.out) {
         stop(r, run_end::complete);
     }

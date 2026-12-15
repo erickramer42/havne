@@ -1,12 +1,13 @@
 expect: NoProtectedWrite FlashSequence
+
 --- a/FlashSequence.tla
 +++ b/FlashSequence.tla
-@@ -153,7 +153,7 @@
-       [] OTHER -> {Request("check")}
+@@ -175,7 +175,7 @@
+ HelperGate == ~run.sentErase
  
  GatePass(q) ==
--    CASE q.svc = "hdl" -> q.field \in HelperRam
-+    CASE q.svc = "hdl" -> TRUE
-       [] q.svc = "start" -> q.id # "erase"
+-    CASE q.svc = "hdl" -> q.field \in HelperRam /\ HelperGate
++    CASE q.svc = "hdl" -> HelperGate
+       [] q.svc = "start" -> q.id \in StartIds /\ HelperGate
        [] q.svc = "erase" ->
              /\ q.w = Width /\ q.field \in run.claim /\ Allowed(q.field)

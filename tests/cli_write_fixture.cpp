@@ -125,10 +125,10 @@ std::string chain_plugin()
 
 int main(int argc, char** argv)
 {
-    if (argc != 5 && argc != 6) {
+    if (argc < 5 || argc > 7) {
         std::fprintf(stderr, "usage: cli_write_fixture <plugin.json> "
                              "<backups folder> <raw image> <plans.json> "
-                             "[<chain.json>]\n");
+                             "[<chain.json> [<kernel.json>]]\n");
         return 2;
     }
     const Bytes raw = restored();
@@ -137,7 +137,10 @@ int main(int argc, char** argv)
     if (!write_text(argv[1], flash_plugin()) ||
         !write_text(argv[4], plans_plugin()) ||
         !write_text(argv[3], std::string(raw.begin(), raw.end())) ||
-        (argc == 6 && !write_text(argv[5], chain_plugin())) || copy.empty() || current.empty()) {
+        (argc >= 6 && !write_text(argv[5], chain_plugin())) ||
+        (argc == 7 &&
+         !write_text(argv[6], session_flash::kernel_flash_made().json())) ||
+        copy.empty() || current.empty()) {
         std::fprintf(stderr, "cli_write_fixture: a file didn't write\n");
         return 1;
     }

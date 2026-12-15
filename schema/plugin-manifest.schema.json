@@ -439,15 +439,15 @@
         },
         "steps": {
           "title": "Steps",
-          "description": "The plan's steps in order, 1 to 64, each name once, no two sharing an address, 64 MiB of memory in all; a kernel read's first two are its helper's download and routine.",
+          "description": "The plan's steps in order, 1 to 64, each name once, no two sharing an address, 64 MiB of memory in all; a kernel read's first two, and a flash's with a kernel, are its helper's download and routine.",
           "type": "array",
           "minItems": 1,
           "maxItems": 64
         },
         "leave": {
           "title": "Leave",
-          "description": "How a programming plan's run leaves its session: \"default\" (10 01, when left out) or \"reset\" (11 01, after which the closing waits for the module's answer) or \"routine\" (10 01 after the closing routine; when the routine answered, the closing waits for the module's restart: an unanswered 10 01, then an answer). An extended plan takes none: its session stays after the run.",
-          "enum": ["default", "reset", "routine"]
+          "description": "How a programming plan's run leaves its session: \"default\" (10 01, when left out) or \"reset\" (11 01, after which the closing waits for the module's answer) or \"routine\" (10 01 after the closing routine; when the routine answered, the closing waits for the module's restart: an unanswered 10 01, then an answer) or, a flash's alone, \"functional_reset\" (a functional 11 81 once the check passed, then the closing waits for the module's restart as after \"routine\"). A flash leaves by \"reset\" when left out. An extended plan takes none: its session stays after the run.",
+          "enum": ["default", "reset", "routine", "functional_reset"]
         },
         "entry_wait_ms": {
           "title": "Entry wait",
@@ -526,8 +526,7 @@
                 "items": { "$ref": "#/$defs/operationStep" }
               }
             }
-          },
-          "else": { "properties": { "kernel": false } }
+          }
         },
         {
           "if": {
@@ -537,13 +536,32 @@
           "then": {
             "required": ["flash", "memory", "ident"],
             "properties": {
-              "leave": { "const": "reset" },
-              "steps": { "items": { "$ref": "#/$defs/operationImage" } }
+              "leave": { "enum": ["reset", "functional_reset"] },
+              "kernel": { "properties": { "stays": { "const": true } } }
+            },
+            "if": { "required": ["kernel"] },
+            "then": {
+              "properties": {
+                "steps": {
+                  "minItems": 3,
+                  "prefixItems": [
+                    { "$ref": "#/$defs/operationDownload" },
+                    { "$ref": "#/$defs/operationRoutine" }
+                  ],
+                  "items": { "$ref": "#/$defs/operationImage" }
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "steps": { "items": { "$ref": "#/$defs/operationImage" } }
+              }
             }
           },
           "else": {
             "properties": {
               "flash": false,
+              "leave": { "enum": ["default", "reset", "routine"] },
               "ident": { "items": { "properties": { "boot": false } } }
             }
           }
@@ -555,6 +573,7 @@
           },
           "then": {
             "properties": {
+              "kernel": false,
               "memory": false,
               "steps": { "items": { "$ref": "#/$defs/operationStep" } }
             }
@@ -922,7 +941,7 @@
     },
     "operationKernel": {
       "title": "Kernel",
-      "description": "A kernel read's helper: the RAM it goes to, the routines that may start it, whether it serves a second upload, and the functional requests that quiet the bus around the read. Havne refuses a download past the window and a window that shares an address with a range.",
+      "description": "A kernel read's or a flash's helper: the RAM it goes to, the routines that may start it, whether it serves a second upload (a flash's stays), and the functional requests that quiet the bus around the run. Havne refuses a download past the window, a window that shares an address with a range or a flash range of the map, and a start routine that is the flash's erase or check.",
       "type": "object",
       "required": ["ram", "start", "stays"],
       "properties": {

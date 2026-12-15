@@ -236,6 +236,7 @@ struct session_run {
     uint8_t codes_first = 0;
     own_step own = own_step::none;
     bool own_out = false; /* the talk out is the session's */
+    bool own_aside = false;
     bool journal_closed = false;
     bool closing_told = true;
     bool identity_judged = false;

@@ -328,6 +328,26 @@ inline void reconnect(Bench& b, const ecuio_operation::journal_record& j,
     b.start(flash_made(f), ECUIO_ENGINE_PDU_MAX, store);
 }
 
+inline Flash kernel_flash()
+{
+    Flash f = sim_flash();
+    bound(f);
+    f.helper = true;
+    f.k = session_operation::sim_kernel();
+    f.map.extra = R"(, "erase_record": "address_size")";
+    f.op_extra = R"(, "leave": "functional_reset", )"
+                 R"("ident": [{"did": "D220", "role": "hardware"}])";
+    return f;
+}
+
+inline conversation_test::Made kernel_flash_made(const Flash& f = kernel_flash())
+{
+    conversation_test::Made m = flash_made(f);
+    m.files_extra += R"(, "kernel.bin": {"kind": "bin", "base64": ")" +
+                     conversation_test::base64(f.k.blob) + "\"}";
+    return m;
+}
+
 inline uint32_t ident_of(const ecuio_operation_state_t& v)
 {
     return v.checks & (ECUIO_OPERATION_CHECK_IDENT_MATCHED |

@@ -138,6 +138,11 @@ inline bool ecuio_sim_session_functional(ecuio_sim_session& s, bool programs,
                                          int64_t now_us, const uint8_t* req,
                                          uint32_t len)
 {
+    if (programs && len == 2 && req[0] == 0x11 && req[1] == 0x81) {
+        ecuio_sim_session_enter(s, 0x01);
+        s.reboot_until_us = now_us + ECUIO_SIM_REBOOT_US;
+        return true;
+    }
     if (!programs || len != 2 ||
         !((req[0] == 0x10 && req[1] == 0x82) ||
           (req[0] == 0x3E && req[1] == 0x80))) {
@@ -152,6 +157,9 @@ inline bool ecuio_sim_session_functional(ecuio_sim_session& s, bool programs,
         w.heard =
             w.heard != 0 && now_us - w.last_us < w.gap_us ? w.heard + 1 : 1;
         w.last_us = now_us;
+    }
+    if (req[0] == 0x10 && s.programming && s.security.unlocked) {
+        ecuio_sim_session_enter(s, ECUIO_STEP_SESSION_PROGRAMMING);
     }
     if (req[0] == 0x10 && !s.programming && (!w.on || w.heard >= w.burst)) {
         ecuio_sim_session_enter(s, ECUIO_STEP_SESSION_PROGRAMMING);
@@ -293,14 +301,14 @@ inline uint32_t ecuio_sim_session_control(ecuio_sim_session& s,
         return refuse(req[0], 0x13, out);
     }
     if (req[0] == 0x11) {
-        if (req[1] != 0x01) {
+        if ((req[1] & 0x7F) != 0x01) {
             return refuse(0x11, 0x12, out);
         }
         ecuio_sim_session_enter(s, 0x01);
         s.reboot_until_us = now_us + ECUIO_SIM_REBOOT_US;
         out[0] = 0x51;
         out[1] = 0x01;
-        return 2;
+        return req[1] == 0x01 ? 2u : 0u;
     }
     if (req[0] == 0x3E) {
         if (req[1] == 0x80) {
@@ -396,7 +404,8 @@ inline uint32_t ecuio_sim_session_answer(ecuio_sim_session& s,
     if (s.memory.vin != nullptr && ecuio_sim_flash_service(s.flash, req, len)) {
         *handled = true;
         return ecuio_sim_flash_answer(s.flash, s.memory, s.security,
-                                      s.programming, req, len, out);
+                                      s.programming, req, len, out,
+                                      s.kernel.running);
     }
     if (s.memory.vin != nullptr && len > 0 &&
         ecuio_sim_kernel_service(s.kernel, req)) {

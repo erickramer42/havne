@@ -425,7 +425,8 @@ inline bool flash_answer(uint32_t rx, const unsigned char* req, size_t req_len,
         return false;
     }
     *out_len = ecuio_sim_flash_answer(slot->flash, slot->memory, slot->state,
-                                      in_programming(rx), req, n, out);
+                                      in_programming(rx), req, n, out,
+                                      slot->kernel.running);
     flash_kept(t, *slot, req, n, out, *out_len);
     return true;
 }
@@ -573,11 +574,15 @@ inline bool answer_for(uint32_t rx, const unsigned char* req, size_t req_len,
         *out_len = 2;
         return true;
     }
-    if (req_len == 2 && req[0] == 0x11 && req[1] == 0x01 && !module) {
+    if (req_len == 2 && req[0] == 0x11 && (req[1] & 0x7F) == 0x01 &&
+        !module) {
         set_session(rx, 0x01);
         rebooting_rx().store(rx);
         reboot_until_us().store(fake_now_us() + kRebootUs);
         (void)security_answer(rx, req, req_len, true, out);
+        if (req[1] == 0x81) {
+            return false;
+        }
         out[0] = 0x51;
         out[1] = 0x01;
         *out_len = 2;

@@ -315,17 +315,13 @@ TEST(PluginOperationTest, AFlashsShapeIsItsOwn)
     Flash f;
     f.op_extra = R"(, "leave": "default")";
     EXPECT_EQ(why(f), "operation 'flash-code' is a flash, which ends with "
-                      "\"reset\" (11 01)");
+                      "\"reset\" (11 01) or \"functional_reset\" (a "
+                      "functional 11 81)");
 
     f = Flash();
     f.op_extra = R"(, "close": "ignition_off", "closing": [{"request": "04"}])";
     EXPECT_EQ(why(f), "operation 'flash-code' is a flash, whose close isn't "
                       "\"ignition_off\"");
-
-    f = Flash();
-    f.op_extra = R"(, "kernel": {})";
-    EXPECT_EQ(why(f), "operation 'flash-code' is a flash, which takes no "
-                      "\"kernel\"");
 
     f = Flash();
     f.kind = "\"dump\"";
@@ -386,4 +382,90 @@ TEST(PluginOperationTest, AFlashsIdentifiersReadBackWithTheBootloadersMark)
     EXPECT_NE(words.find("an identification's boot is a flash's"),
               std::string::npos)
         << words;
+}
+
+TEST(PluginOperationTest, AFlashsHelperIsItsFirstTwoStepsAndReadsBack)
+{
+    Flash f;
+    f.helper = true;
+    f.op_extra = R"(, "leave": "functional_reset")";
+    const Plugin p = loaded(f);
+    ASSERT_NE(p.get(), nullptr);
+    ecuio_plugin_operation_t o{};
+    o.struct_size = sizeof o;
+    ASSERT_EQ(ecuio_plugin_operation(p.get(), 0, &o), ECUIO_OK);
+    EXPECT_EQ(o.leave, ECUIO_OPERATION_LEAVE_FUNCTIONAL_RESET);
+    EXPECT_EQ(o.step_count, 3u);
+    EXPECT_EQ(o.image_bytes, 512u) << "the images alone";
+    EXPECT_EQ(o.op_class, ECUIO_OPERATION_CLASS_WRITE);
+    ecuio_plugin_operation_flash_t got{};
+    got.struct_size = sizeof got;
+    ASSERT_EQ(ecuio_plugin_operation_flash(p.get(), 0, &got), ECUIO_OK);
+    EXPECT_EQ(got.flags, ECUIO_OPERATION_FLASH_HELPER);
+    ecuio_plugin_operation_kernel_t k{};
+    k.struct_size = sizeof k;
+    ASSERT_EQ(ecuio_plugin_operation_kernel(p.get(), 0, &k), ECUIO_OK);
+    EXPECT_EQ(k.stays, 1u);
+    ecuio_plugin_operation_step_t s{};
+    s.struct_size = sizeof s;
+    const uint32_t kinds[3] = {ECUIO_STEP_DOWNLOAD, ECUIO_STEP_ROUTINE,
+                               ECUIO_STEP_DOWNLOAD};
+    for (uint32_t i = 0; i < 3; ++i) {
+        ASSERT_EQ(ecuio_plugin_operation_step(p.get(), 0, i, &s), ECUIO_OK);
+        EXPECT_EQ(s.kind, kinds[i]) << i;
+    }
+    EXPECT_EQ(s.address, 0x80000u) << "the image follows the helper";
+    const uint8_t* got_bytes = nullptr;
+    uint64_t n = 0;
+    EXPECT_EQ(ecuio_plugin_operation_step_blob(p.get(), 0, 0, &got_bytes, &n),
+              ECUIO_ERR_INVALID_ARGUMENT)
+        << "the helper's bytes are the kernel's blob";
+    ASSERT_EQ(ecuio_plugin_operation_step_blob(p.get(), 0, 2, &got_bytes, &n),
+              ECUIO_OK);
+    EXPECT_EQ(n, 512u);
+    ASSERT_EQ(ecuio_plugin_operation_blob(p.get(), 0, &got_bytes, &n),
+              ECUIO_OK);
+    EXPECT_EQ(n, f.k.blob.size());
+}
+
+TEST(PluginOperationTest, AFlashsHelperIsRefusedInItsWords)
+{
+    Flash f;
+    f.op_extra = R"(, "leave": "reset", "kernel": )" + f.k.kernel();
+    EXPECT_EQ(why(f), "operation 'flash-code' is a flash with a kernel: a "
+                      "download, its routine, then its images");
+
+    f = Flash();
+    f.helper = true;
+    f.k.stays = "false";
+    EXPECT_EQ(why(f), "operation 'flash-code' is a flash, whose helper stays "
+                      "for every sector: its kernel's \"stays\" is true");
+
+    f = Flash();
+    f.helper = true;
+    f.k.start = R"(["0201", "FF01"])";
+    EXPECT_EQ(why(f), "operation 'flash-code': a start routine of its kernel "
+                      "is its check");
+
+    f = Flash();
+    f.helper = true;
+    f.k.start = R"(["0201", "FF00"])";
+    EXPECT_EQ(why(f), "operation 'flash-code': a start routine of its kernel "
+                      "is one of its map's erase routines");
+
+    f = Flash();
+    f.helper = true;
+    f.k.ram = R"({"address": "00090000", "bytes": 512})";
+    f.k.download_address = "\"00090000\"";
+    f.k.blob.resize(512);
+    EXPECT_EQ(why(f), "operation 'flash-code': its kernel's ram isn't inside "
+                      "one of its map's ram ranges")
+        << "a helper's window meeting a flash range";
+
+    f = Flash();
+    f.helper = true;
+    f.kind = "\"dump\"";
+    f.op_extra.clear();
+    EXPECT_EQ(why(f), "operation 'flash-code' is a dump, which takes no "
+                      "\"kernel\"");
 }

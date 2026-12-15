@@ -1,9 +1,10 @@
 expect: NoProtectedWrite FlashSequenceSplitBoot
+
 --- a/FlashSequence.tla
 +++ b/FlashSequence.tla
-@@ -156,7 +156,7 @@
-     CASE q.svc = "hdl" -> q.field \in HelperRam
-       [] q.svc = "start" -> q.id # "erase"
+@@ -178,7 +178,7 @@
+     CASE q.svc = "hdl" -> q.field \in HelperRam /\ HelperGate
+       [] q.svc = "start" -> q.id \in StartIds /\ HelperGate
        [] q.svc = "erase" ->
 -            /\ q.w = Width /\ q.field \in run.claim /\ Allowed(q.field)
 +            /\ q.w = Width /\ q.field \in run.claim /\ q.field \notin BootDecl

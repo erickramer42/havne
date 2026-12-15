@@ -342,7 +342,8 @@ ecuio_status_t ecuio_plugin_operation_flash(const ecuio_plugin_t* plugin,
         (from.overwrite_safe ? ECUIO_OPERATION_FLASH_OVERWRITE_SAFE : 0u) |
         (from.restore ? ECUIO_OPERATION_FLASH_RESTORE : 0u) |
         (ecuio_operation::restore_only(*p) ? ECUIO_OPERATION_FLASH_RESTORE_ONLY
-                                           : 0u);
+                                           : 0u) |
+        (p->has_kernel ? ECUIO_OPERATION_FLASH_HELPER : 0u);
     f.erase_routine = from.erase;
     f.check_routine = from.check;
     f.pass_len = static_cast<uint8_t>(from.pass.size());
@@ -378,15 +379,17 @@ ecuio_status_t ecuio_plugin_operation_step_blob(const ecuio_plugin_t* plugin,
         return ECUIO_ERR_NULL_ARGUMENT;
     }
     const plan* p = plan_at(plugin, operation);
-    if (p == nullptr || !p->has_flash || index >= p->steps.size()) {
+    const uint32_t lead = p != nullptr && p->has_kernel ? 2u : 0u;
+    if (p == nullptr || !p->has_flash || index < lead ||
+        index - lead >= p->steps.size()) {
         return ECUIO_ERR_INVALID_ARGUMENT;
     }
     if (ecuio_operation::restore_only(*p)) {
         ecuio_detail_set("this plan carries no image: it only restores a copy");
         return ECUIO_ERR_INVALID_ARGUMENT;
     }
-    *bytes = p->steps[index].blob.data();
-    *length = p->steps[index].blob.size();
+    *bytes = p->steps[index - lead].blob.data();
+    *length = p->steps[index - lead].blob.size();
     return ECUIO_OK;
 }
 
