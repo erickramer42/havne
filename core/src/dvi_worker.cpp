@@ -346,7 +346,8 @@ void leave_sessions(transport* t)
         if (!ecuio_engine_session_leave(&t->engine, c, &q)) {
             continue;
         }
-        const size_t n = dvi_write_frame(t->tx_ids[c], q.bytes, q.len,
+        const size_t len = std::min<size_t>(q.len, sizeof(q.bytes));
+        const size_t n = dvi_write_frame(t->tx_ids[c], q.bytes, len,
                                          t->out.get(), t->out_cap);
         elm327_log_write(t->log,
                          "the close returns %X to the default session (10 01)",
