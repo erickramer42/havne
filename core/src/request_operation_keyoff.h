@@ -131,6 +131,7 @@ inline bool keyoff_functional(ecuio_session_t* s, session_run& o,
     }
     o.functional_sent_us = e->aside_failed ? 0 : now_us;
     o.closing_aside = false;
+    functional_clear_told(s, o, e, c.bytes[0]);
     o.closing_stopped = o.closing_stopped || e->aside_failed;
     log_closing(s, o, e->aside_failed ? "unsent" : "sent to every module");
     ++o.closing_at;
@@ -258,7 +259,7 @@ inline bool keyoff_due(ecuio_session_t* s, session_run& o,
         return keyoff_asking(s, o, e, now_us);
     }
     if (o.keyoff == keyoff_step::off) {
-        e->chans[o.channel].run_left = true;
+        ecuio_engine_session_keyed_off(e);
     }
     return keyoff_clears(s, o, e, now_us);
 }

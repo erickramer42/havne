@@ -331,6 +331,46 @@ TEST(SessionOperationTest, AKeyOffPollThatNeverWentIsNeitherAnswerNorSilence)
     }
 }
 
+TEST(SessionOperationTest, AKeyOffEndsEveryModulesSessionChanges)
+{
+    Bench b;
+    key_off_after(b, 300 * kMs);
+    const Bytes extended = {0x10, 0x03};
+    b.beside[0].answer = [&extended](const Bytes& q, Answer* a) {
+        if (q != extended) {
+            return false;
+        }
+        a->frames = {Bytes{0x50, 0x03, 0x00, 0x32, 0x01, 0xF4}};
+        return true;
+    };
+    ASSERT_NO_FATAL_FAILURE(b.start(keyoff_made()));
+    ASSERT_TRUE(ecuio_engine_session_enter(b.e.get(), 1));
+    for (int i = 0;
+         i < 200 && b.e->chans[1].session_step != ECUIO_SESSION_STATE_ENTERED;
+         ++i) {
+        b.pass();
+    }
+    ASSERT_EQ(b.e->chans[1].session_step, ECUIO_SESSION_STATE_ENTERED);
+    ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = b.until_ended(20000);
+    ASSERT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
+    const size_t ended = b.beside[0].heard.size();
+    EXPECT_FALSE(ecuio_engine_session_enter(b.e.get(), 1))
+        << "a conversation step enters no module judged off";
+    const int64_t after = b.now + 3000 * kMs;
+    for (int i = 0; i < 20000 && b.now < after; ++i) {
+        b.pass();
+    }
+    const std::vector<Bytes> late(b.beside[0].heard.begin() +
+                                      static_cast<std::ptrdiff_t>(ended),
+                                  b.beside[0].heard.end());
+    EXPECT_EQ(std::count(late.begin(), late.end(), extended), 0)
+        << "no 10 03 to the module beside after the key off";
+    ecuio_request q{};
+    EXPECT_FALSE(ecuio_engine_session_leave(b.e.get(), 1, &q))
+        << "no 10 01 to the module beside at the session's close";
+}
+
 TEST(SessionOperationTest, ACancelAtTheIgnitionOffQuestionKeepsTheCopy)
 {
     Bench b;

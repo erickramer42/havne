@@ -59,6 +59,25 @@ inline void plan_clear_told(session_run& o, uint32_t m, uint8_t sid,
         o.cmods[m].plan_cleared || (reached && sid == 0x14);
 }
 
+inline bool iso15765_functional_listener(uint32_t tx, uint32_t functional)
+{
+    return functional > 0x7FFu ? (tx & 0xFFFF00FFu) == 0x18DA00F1u
+                               : tx >= 0x7E0u && tx <= 0x7E7u;
+}
+
+inline void functional_clear_told(const ecuio_session_t* s, session_run& o,
+                                  const ecuio_request_engine* e, uint8_t sid)
+{
+    if (sid != 0x14 || e->aside_failed) {
+        return;
+    }
+    for (uint32_t m = 0; m < e->chan_count && m < s->module_tx.size(); ++m) {
+        o.cmods[m].plan_cleared =
+            o.cmods[m].plan_cleared ||
+            iso15765_functional_listener(s->module_tx[m], e->aside_tx);
+    }
+}
+
 inline void codes_told(ecuio_session_t* s, session_run& o, uint32_t m,
                        closing_ask a, const ecuio_talk_result& r,
                        int64_t now_us);
@@ -394,6 +413,7 @@ inline bool closing_due(ecuio_session_t* s, session_run& o,
         }
         o.functional_sent_us = e->aside_failed ? 0 : now_us;
         o.closing_aside = false;
+        functional_clear_told(s, o, e, c.bytes[0]);
         o.closing_stopped = o.closing_stopped || e->aside_failed;
         log_closing(s, o,
                     e->aside_failed ? "unsent" : "sent to every module");

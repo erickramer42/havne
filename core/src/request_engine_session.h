@@ -46,7 +46,7 @@ inline bool ecuio_engine_session(ecuio_request_engine* e, uint8_t sub,
  * channel enters or keeps the session. */
 inline bool ecuio_engine_session_enter(ecuio_request_engine* e, uint32_t c)
 {
-    if (c >= e->chan_count || e->chans[c].functional) {
+    if (c >= e->chan_count || e->chans[c].functional || e->chans[c].keyed_off) {
         return false;
     }
     ecuio_engine_channel& ch = e->chans[c];
@@ -84,6 +84,9 @@ inline void ecuio_engine_session_handed(ecuio_request_engine* e, uint32_t c,
     ch.handed = true;
     ch.taken = false;
     ch.run_left = false;
+    for (uint32_t k = 0; k < e->chan_count; ++k) {
+        e->chans[k].keyed_off = false;
+    }
     ecuio_engine_session_step(ch, ECUIO_SESSION_STATE_ENTERED);
     ch.session_fresh = true;
     ch.last_sent_us = now_us;
@@ -119,6 +122,19 @@ inline void ecuio_engine_session_returned(ecuio_request_engine* e, uint32_t c)
                                   : ch.handed_prior);
     ++ch.session_handed;
     ++ch.generation;
+}
+
+inline void ecuio_engine_session_keyed_off(ecuio_request_engine* e)
+{
+    for (uint32_t c = 0; c < e->chan_count; ++c) {
+        ecuio_engine_channel& ch = e->chans[c];
+        ch.run_left = true;
+        ch.keyed_off = true;
+        if (!ch.handed && ch.session_step != ECUIO_SESSION_STATE_NOT_ASKED) {
+            ecuio_engine_session_step(ch, ECUIO_SESSION_STATE_NOT_ASKED);
+            ++ch.generation;
+        }
+    }
 }
 
 /* Whether channel c has a session to enter or keep */
@@ -483,9 +499,10 @@ inline bool ecuio_engine_session_recheck(ecuio_request_engine* e, uint32_t c,
     }
     const bool lost = ch.session_step == ECUIO_SESSION_STATE_ENTERED &&
                       e->requests[out].recheck == ECUIO_RECHECK_ANSWERED;
-    const bool outside = ch.session_step == ECUIO_SESSION_STATE_UNANSWERED ||
-                         (ch.run_left && ch.session_asked != 0 &&
-                          ch.session_step == ECUIO_SESSION_STATE_NOT_ASKED);
+    const bool outside =
+        ch.session_step == ECUIO_SESSION_STATE_UNANSWERED ||
+        (ch.run_left && !ch.keyed_off && ch.session_asked != 0 &&
+         ch.session_step == ECUIO_SESSION_STATE_NOT_ASKED);
     if (!lost && !outside) {
         return false;
     }
@@ -507,7 +524,8 @@ inline bool ecuio_engine_session_leave(ecuio_request_engine* e, uint32_t c,
                                        ecuio_request* out)
 {
     ecuio_engine_channel& ch = e->chans[c];
-    if (ch.part_written || ch.run_left || ecuio_engine_session_sub(ch) == 0 ||
+    if (ch.part_written || ch.run_left || ch.keyed_off ||
+        ecuio_engine_session_sub(ch) == 0 ||
         (ch.session_entries == 0 && !ch.handed) ||
         !ecuio_engine_module_hears(ch) ||
         !ecuio_engine_session_request_allowed(ECUIO_SESSION_CONTROL,

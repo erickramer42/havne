@@ -378,6 +378,7 @@ struct ecuio_engine_channel {
     bool packed = false;        /* a pack was answered with several records */
     bool unpacked = false;      /* packing ended until a rescan */
     bool run_left = false;
+    bool keyed_off = false;
     /* A focus's minimum time between sweeps (ecuio_engine_count_sweep):
      * the rows asked since this sweep started, those of them dropped
      * since, when it started, and the time before which the next one
@@ -481,7 +482,9 @@ inline uint8_t ecuio_engine_session_sub(const ecuio_engine_channel& ch)
  * session is entered: every other step ends it (request_talk.h). */
 inline void ecuio_engine_session_step(ecuio_engine_channel& ch, uint8_t step)
 {
-    ch.session_step = step;
+    ch.session_step = ch.keyed_off && step == ECUIO_SESSION_STATE_ENTERING
+                          ? ECUIO_SESSION_STATE_NOT_ASKED
+                          : step;
     if (step != ECUIO_SESSION_STATE_ENTERED) {
         ch.key.until_us = 0;
     }
