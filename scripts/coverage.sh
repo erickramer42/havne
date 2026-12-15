@@ -123,6 +123,10 @@ if [ "$devices" = 1 ]; then
 fi
 root=$(cygpath -w "$PWD")
 export HAVNE_TEST_SOURCE_DIR="$root"
+# trap: --modules matches real paths, so a junctioned tree reports 0/0
+treedir="$root\\$TREE"
+target=$(powershell.exe -NoProfile -Command "(Get-Item -LiteralPath '$treedir').Target" 2>/dev/null | tr -d '\r' | head -n 1)
+[ -n "$target" ] && treedir=$target
 # tests/CMakeLists.txt puts the fake DLL in tests/<config> under every generator
 fakedll=$TREE/tests/RelWithDebInfo/fake_j2534.dll
 if [ ! -f "$fakedll" ]; then
@@ -139,7 +143,7 @@ export _NO_DEBUG_HEAP=1
 cover() { # cover <name> <seconds, 0 for none> <program> [args...]: into raw-<name>.xml
     local name=$1 limit=$2; shift 2
     run "cover-$name" timeout --kill-after=10 "$limit" "$tool" --quiet --cover_children \
-        --modules "$root\\$TREE" \
+        --modules "$treedir" \
         --sources "$root\\core" --sources "$root\\surrogate" --sources "$root\\app" \
         --export_type "cobertura:$(cygpath -w "$LOGDIR")\\raw-$name.xml" \
         -- "$@"
