@@ -799,17 +799,22 @@ CASE_ROW(close_after, a_recovery_reads_no_identifier_and_keeps_the_journals,
         const char* did;
         const char* value;
         const char* line;
+        bool edited;
         uint32_t end;
     } rows[] = {
         {"D220", "4841564E4553494D2D48572D30303031", "\"role\": \"hardware\"",
-         ECUIO_OPERATION_END_RECOVERED},
+         false, ECUIO_OPERATION_END_RECOVERED},
         {"D221", "4841564E4553494D2D53572D30303031",
          R"({"did": "D221", "role": "software", "hex": )"
          R"("4841564E4553494D2D53572D30303031"})",
-         ECUIO_OPERATION_END_IDENTITY_UNMATCHED},
+         false, ECUIO_OPERATION_END_RECOVERED},
+        {"D221", "4841564E4553494D2D53572D30303031",
+         R"({"did": "D221", "role": "software", "hex": )"
+         R"("4841564E4553494D2D53572D30303031"})",
+         true, ECUIO_OPERATION_END_IDENTITY_UNMATCHED},
     };
     for (const auto& row : rows) {
-        SCOPED_TRACE(row.did);
+        SCOPED_TRACE(std::string(row.did) + (row.edited ? " edited" : ""));
         Bench b;
         Flash f = sim_flash();
         bound(f, row.did, row.value);
@@ -826,11 +831,17 @@ CASE_ROW(close_after, a_recovery_reads_no_identifier_and_keeps_the_journals,
             << "every identifier read is journaled with its role";
         b.node.s.flash.faults.silent = false;
         b.node.s.flash.dead = false;
+        if (row.edited) {
+            std::string journal = journal_file(b);
+            journal[journal.find(row.line) + std::strlen(row.line) - 3] = '2';
+            put_journal(b, journal);
+        }
         const size_t from = b.sent.size();
         ASSERT_EQ(recover(b), ECUIO_OK) << ecuio_last_error_detail();
         const ecuio_operation_state_t v = b.until_ended(20000);
         ASSERT_EQ(v.end, row.end)
-            << "a journaled hardware id places it, a software one never: "
+            << "a journaled hardware id or the map's id places it, by a "
+               "value the plan lists: "
             << v.words;
         for (size_t i = from; i < b.sent.size(); ++i) {
             EXPECT_FALSE(b.sent[i].size() == 3 && b.sent[i][0] == 0x22 &&

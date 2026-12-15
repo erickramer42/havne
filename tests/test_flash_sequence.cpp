@@ -449,7 +449,7 @@ TEST(FlashSequenceTest, TheListedHardwareIsMatchedBeforeTheFirstErase)
     p.idents[1].boot = false;
     p.has_flash = false;
     EXPECT_FALSE(listed(true, nullptr, 0));
-    EXPECT_STREQ(why, "the bootloader is asked none of the plan's ids and the "
-                      "journal holds no hardware or base id it lists: the "
-                      "plan's memory map can't be matched");
+    EXPECT_STREQ(why, "the bootloader is asked no id and the journal holds no "
+                      "hardware, base or map id the plan lists: its memory "
+                      "map can't be matched");
 }
