@@ -27,6 +27,14 @@ add_library(ecuio-core STATIC
     src/import.cpp
     src/json.cpp
     src/obdb_import.cpp
+    src/request_engine_declared.cpp
+    src/request_engine_diag.cpp
+    src/request_engine_ident.cpp
+    src/request_engine_modules.cpp
+    src/request_engine_pack.cpp
+    src/request_engine_scan.cpp
+    src/request_engine_table.cpp
+    src/request_engine_walk.cpp
     src/profile_registry.cpp
     src/queue.cpp
     src/recorder.cpp
