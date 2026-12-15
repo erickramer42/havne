@@ -1,4 +1,5 @@
 #include "operationflow.h"
+#include "bridgetext.h"
 
 #include "urlwrite.h"
 
@@ -33,8 +34,7 @@ QVariantMap rowOf(const ecuio_journal_entry_t& e, const QString& salt)
     const QString vin = textOf(e.vin, sizeof e.vin);
     return {
         {QStringLiteral("name"), textOf(e.name, sizeof e.name)},
-        {QStringLiteral("ecu"),
-         QStringLiteral("0x") + QString::number(e.rx, 16).toUpper()},
+        {QStringLiteral("ecu"), bridgetext::hexId(e.rx)},
         {QStringLiteral("ecuName"), textOf(e.ecu_name, sizeof e.ecu_name)},
         {QStringLiteral("utc"), static_cast<qlonglong>(e.utc)},
         {QStringLiteral("vinKnown"), !vin.isEmpty()},

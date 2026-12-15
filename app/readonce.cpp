@@ -27,9 +27,7 @@ QString hexPairs(const uint8_t* data, uint16_t length)
     QStringList pairs;
     pairs.reserve(length);
     for (uint16_t i = 0; i < length; ++i) {
-        pairs << QStringLiteral("%1")
-                     .arg(static_cast<uint>(data[i]), 2, 16, QLatin1Char('0'))
-                     .toUpper();
+        pairs << bridgetext::hexByte(data[i]);
     }
     return pairs.join(QLatin1Char(' '));
 }
@@ -294,11 +292,6 @@ bool ReadOnce::answers(const Request& r, uint32_t rx, const uint8_t* data,
     return data[0] == 0x41 && data[1] == r.number;
 }
 
-QString ReadOnce::nrcName(uint8_t nrc)
-{
-    return bridgetext::nrcText(nrc);
-}
-
 QVariantMap ReadOnce::noReply(const Request& r, const QString& words)
 {
     return {{QStringLiteral("ok"), false},
@@ -315,7 +308,7 @@ QVariantMap ReadOnce::evaluate(const Request& r, const uint8_t* data,
     QVariantMap out = noReply(r, QString());
     out.insert(QStringLiteral("reply"), hexPairs(data, length));
     if (length >= 3 && data[0] == 0x7F) {
-        const QString name = nrcName(data[2]);
+        const QString name = bridgetext::nrcText(data[2]);
         out.insert(QStringLiteral("nrc"), data[2]);
         out.insert(
             QStringLiteral("words"),
