@@ -248,9 +248,8 @@ bool hardware_listed(const plan& p, bool boot_only, const uint8_t* size,
         return false;
     }
     std::snprintf(why, cap,
-                  "the bootloader answers none of the plan's %s ids and the "
-                  "journal holds no hardware or base id it lists: the plan's "
-                  "%s can't be matched",
+                  "the bootloader answers none of the plan's %s ids, nor does "
+                  "the journal: the plan's %s can't be matched",
                   roles, map);
     return false;
 }

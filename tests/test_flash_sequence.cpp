@@ -6,6 +6,7 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <cstdio>
 #include <string>
 #include <vector>
 
@@ -399,8 +400,8 @@ TEST(FlashSequenceTest, TheListedHardwareIsMatchedBeforeTheFirstErase)
     j.value[1] = 0x09;
     EXPECT_FALSE(listed(true, &j, 1));
     EXPECT_STREQ(why, "the bootloader answers none of the plan's hardware "
-                      "ids and the journal holds no hardware or base id it "
-                      "lists: the plan's boot ranges can't be matched");
+                      "ids, nor does the journal: the plan's boot ranges "
+                      "can't be matched");
     EXPECT_FALSE(listed(true, nullptr, 0));
 
     p.idents[0].role = ECUIO_DUMP_ROLE_SOFTWARE;
@@ -409,8 +410,8 @@ TEST(FlashSequenceTest, TheListedHardwareIsMatchedBeforeTheFirstErase)
     EXPECT_FALSE(listed(true, &j, 1))
         << "a journaled software id is listed, never a pin";
     EXPECT_STREQ(why, "the bootloader answers none of the plan's software "
-                      "ids and the journal holds no hardware or base id it "
-                      "lists: the plan's boot ranges can't be matched");
+                      "ids, nor does the journal: the plan's boot ranges "
+                      "can't be matched");
 
     ecuio_operation::ident base;
     base.did = 0xD222;
@@ -421,15 +422,30 @@ TEST(FlashSequenceTest, TheListedHardwareIsMatchedBeforeTheFirstErase)
     p.idents[0].role = ECUIO_DUMP_ROLE_HARDWARE;
     EXPECT_FALSE(listed(true, nullptr, 0));
     EXPECT_STREQ(why, "the bootloader answers none of the plan's hardware "
-                      "or base ids and the journal holds no hardware or base "
-                      "id it lists: the plan's boot ranges can't be "
-                      "matched");
+                      "or base ids, nor does the journal: the plan's boot "
+                      "ranges can't be matched");
     p.idents[0].boot = false;
     EXPECT_FALSE(listed(true, nullptr, 0));
-    EXPECT_STREQ(why, "the bootloader answers none of the plan's base ids "
-                      "and the journal holds no hardware or base id it "
-                      "lists: the plan's boot ranges can't be matched")
+    EXPECT_STREQ(why, "the bootloader answers none of the plan's base ids"
+                      ", nor does the journal: the plan's boot ranges can't "
+                      "be matched")
         << "an id the bootloader isn't asked is never named";
+    ecuio_operation::ident software;
+    software.did = 0xD221;
+    software.role = ECUIO_DUMP_ROLE_SOFTWARE;
+    software.boot = true;
+    software.values = {{0x01}};
+    p.idents.push_back(software);
+    p.idents[0].boot = true;
+    EXPECT_FALSE(listed(true, nullptr, 0));
+    EXPECT_NE(std::string(why).find("hardware, software or base ids"),
+              std::string::npos);
+    char shown[160] = {};
+    std::snprintf(shown, sizeof shown, "%.136s: nothing was written", why);
+    EXPECT_EQ(std::string(shown), std::string(why) + ": nothing was written")
+        << "the longest three-role refusal fits whole";
+    p.idents.pop_back();
+    p.idents[0].boot = false;
     p.idents[1].boot = false;
     p.has_flash = false;
     EXPECT_FALSE(listed(true, nullptr, 0));
