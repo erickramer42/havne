@@ -42,6 +42,16 @@
 
 namespace ecuio_files {
 
+#ifndef _WIN32
+// trap: strerror_r is GNU (returns the text) or XSI (returns 0 or an error)
+inline const char* errno_text(const char* r, const char*) { return r; }
+inline const char* errno_text(int r, const char* buf)
+{
+    return r == 0 ? buf : nullptr;
+}
+
+#endif
+
 /* The C library's errno, in words */
 inline std::string errno_words(int err)
 {
@@ -56,8 +66,23 @@ inline std::string errno_words(int err)
         return "it exists already";
     case ENOSPC:
         return "the disk is full";
-    default:
-        return "error " + std::to_string(err);
+    case EFBIG:
+        return "the file reached the file system's size limit";
+    case EIO:
+        return "the storage stopped answering";
+    default: {
+        char buf[128] = {};
+#ifdef _WIN32
+        const bool ok = strerror_s(buf, sizeof buf, err) == 0;
+        const char* s = buf;
+#else
+        const auto r = strerror_r(err, buf, sizeof buf);
+        const char* s = errno_text(r, buf);
+        const bool ok = s != nullptr;
+#endif
+        return ok && *s != '\0' ? std::string(s)
+                                : "error " + std::to_string(err);
+    }
     }
 }
 
@@ -80,8 +105,28 @@ inline std::string os_words(DWORD code)
     case ERROR_SHARING_VIOLATION:
         return "another program has it open";
     default:
-        return "Windows error " + std::to_string(code);
+        break;
     }
+    wchar_t* text = nullptr;
+    const DWORD n = FormatMessageW(
+        FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM |
+            FORMAT_MESSAGE_IGNORE_INSERTS,
+        nullptr, code, 0, reinterpret_cast<LPWSTR>(&text), 0, nullptr);
+    std::string out;
+    if (n > 0 && text != nullptr) {
+        char buf[512];
+        if (ecuio_wide_to_utf8(text, buf, sizeof buf)) {
+            out = buf;
+        }
+    }
+    if (text != nullptr) {
+        LocalFree(text);
+    }
+    while (!out.empty() && (out.back() == '\n' || out.back() == '\r' ||
+                            out.back() == ' ' || out.back() == '.')) {
+        out.pop_back();
+    }
+    return out.empty() ? "Windows error " + std::to_string(code) : out;
 }
 #else
 inline std::string os_words(int err)

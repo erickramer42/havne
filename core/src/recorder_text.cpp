@@ -7,6 +7,8 @@
 
 #include "recorder_text.h"
 
+#include "folder_files.h"
+
 #include "ecuio/signals.h"
 
 #include <algorithm>
@@ -173,62 +175,12 @@ std::string reduce_label(const char* label)
     return out;
 }
 
-/* The C library's words for errno */
 std::string errno_text(int err)
 {
-#ifdef _WIN32
-    char buf[128];
-    return strerror_s(buf, sizeof buf, err) == 0 ? std::string(buf)
-                                                 : "the write failed";
-#else
-    const char* s = std::strerror(err);
-    return s != nullptr ? std::string(s) : "the write failed";
-#endif
-}
-
-/* The OS's words for a failed write, never the path */
-std::string write_reason(int err)
-{
-    switch (err) {
-    case ENOSPC:
-        return "the disk is full";
-    case EFBIG:
-        return "the file reached the file system's size limit";
-    case EIO:
-        return "the storage stopped answering";
-    default:
-        return errno_text(err);
-    }
+    return ecuio_files::errno_words(err);
 }
 
 #ifdef _WIN32
-std::string os_reason(DWORD code)
-{
-    wchar_t* text = nullptr;
-    const DWORD n = FormatMessageW(
-        FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM |
-            FORMAT_MESSAGE_IGNORE_INSERTS,
-        nullptr, code, 0, reinterpret_cast<LPWSTR>(&text), 0, nullptr);
-    std::string out;
-    if (n > 0 && text != nullptr) {
-        char buf[512];
-        if (ecuio_wide_to_utf8(text, buf, sizeof buf)) {
-            out = buf;
-        }
-    }
-    if (text != nullptr) {
-        LocalFree(text);
-    }
-    while (!out.empty() && (out.back() == '\n' || out.back() == '\r' ||
-                            out.back() == ' ' || out.back() == '.')) {
-        out.pop_back();
-    }
-    if (out.empty()) {
-        out = "Windows error " + std::to_string(code);
-    }
-    return out;
-}
-
 FILE* open_file(const std::string& path)
 {
     const std::wstring w = ecuio_utf8_wide(path);
@@ -286,7 +238,7 @@ bool make_root(const std::string& root, std::string* why)
         if (!CreateDirectoryW(w.c_str(), nullptr)) {
             const DWORD e = GetLastError();
             if (e != ERROR_ALREADY_EXISTS && e != ERROR_ACCESS_DENIED) {
-                *why = os_reason(e);
+                *why = ecuio_files::os_words(e);
                 return false;
             }
         }
@@ -318,7 +270,7 @@ bool make_leaf(const std::string& path, bool* taken, std::string* why)
     if (e == ERROR_ALREADY_EXISTS) {
         *taken = true;
     } else {
-        *why = os_reason(e);
+        *why = ecuio_files::os_words(e);
     }
 #else
     if (mkdir(path.c_str(), 0777) == 0)

@@ -26,6 +26,27 @@ bool stopped(ecuio_open_progress_t progress, void* user, uint64_t at,
     return false;
 }
 
+const char* time_refusal(uint64_t host_us, uint64_t prev_us)
+{
+    if (host_us < prev_us) {
+        return "host_us is earlier than the row before it";
+    }
+    if (host_us / kSecondUs > UINT32_MAX) {
+        return "host_us is past what a recording spans";
+    }
+    return nullptr;
+}
+
+bool tick(ecuio_open_progress_t progress, void* user, uint64_t at,
+          uint64_t total, uint64_t* next, bool* canceled)
+{
+    if (progress == nullptr || at < *next) {
+        return false;
+    }
+    *next = at + kProgressBytes;
+    return stopped(progress, user, at, total, canceled);
+}
+
 bool header_read(line_reader& lines, std::string& line, const char* file,
                  const char* header)
 {
@@ -102,10 +123,8 @@ bool ecuio_recording::read_signals(ecuio_open_progress_t progress, void* user,
             why = "the row is longer than a recording's rows can be";
         } else if (!rows::parse_signal_row(line.data(), line.size(), r, &why)) {
             /* why is set */
-        } else if (r.host_us < prev_us) {
-            why = "host_us is earlier than the row before it";
-        } else if (r.host_us / kSecondUs > UINT32_MAX) {
-            why = "host_us is past what a recording spans";
+        } else {
+            why = time_refusal(r.host_us, prev_us);
         }
         signal_entry* s = nullptr;
         double v = 0.0;
@@ -171,11 +190,9 @@ bool ecuio_recording::read_signals(ecuio_open_progress_t progress, void* user,
             merge(ns.lowest, ns.highest, v);
             merge(s->lowest, s->highest, v);
         }
-        if (progress != nullptr && lines.offset() >= next_progress) {
-            next_progress = lines.offset() + kProgressBytes;
-            if (stopped(progress, user, lines.offset(), total, canceled)) {
-                return false;
-            }
+        if (tick(progress, user, lines.offset(), total, &next_progress,
+                 canceled)) {
+            return false;
         }
     }
     info.duration_us = (std::max)(info.duration_us, prev_us);
@@ -319,10 +336,8 @@ bool ecuio_recording::read_frames(ecuio_open_progress_t progress, void* user,
         } else if (!ecuio_frames_csv::parse_row(line.c_str(), &r, &scan.row(),
                                                 &why)) {
             /* why is set */
-        } else if (r.host_us < prev_us) {
-            why = "host_us is earlier than the row before it";
-        } else if (r.host_us / kSecondUs > UINT32_MAX) {
-            why = "host_us is past what a recording spans";
+        } else {
+            why = time_refusal(r.host_us, prev_us);
         }
         if (why != nullptr) {
             ecuio_detail_set("frames.csv line %llu: %s",
@@ -380,11 +395,9 @@ bool ecuio_recording::read_frames(ecuio_open_progress_t progress, void* user,
         if (scan.idle()) {
             rescan = lines.offset();
         }
-        if (progress != nullptr && lines.offset() >= next_progress) {
-            next_progress = lines.offset() + kProgressBytes;
-            if (stopped(progress, user, lines.offset(), total, canceled)) {
-                return false;
-            }
+        if (tick(progress, user, lines.offset(), total, &next_progress,
+                 canceled)) {
+            return false;
         }
     }
     info.duration_us = (std::max)(info.duration_us, prev_us);
