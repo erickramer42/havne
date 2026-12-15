@@ -284,20 +284,17 @@ ELM327 mode's link, entered by `DXDP1`: no vendor DLL.
 
 **Decision:**
 - `dvi://<port>[?query]` is its own scheme (`ECUIO_BACKEND_DVI` 7, profile `obd2`), so `elm327://`'s rules (no
-  `DX` command) hold, and `DXDP1` is sent by `dvi://` alone. Port, opener and request keys are `elm327://`'s;
-  `baud` is 500000 or 250000. Constant change: `ECUIO_BACKEND_DVI` 7.
+  `DX` command) hold and `DXDP1` is `dvi://`'s alone. Port, opener and request keys are `elm327://`'s; `baud` is
+  500000 or 250000. Constant change: `ECUIO_BACKEND_DVI` 7.
 - Entry: `25 00 DA` and a CR (a tool left in DVI reboots; an ELM327 reads an unknown line), `ATZ`, `DXDP1`
   answering `OK`; a `?` is `VENDOR_REFUSED`, pointing at `elm327://`. Close: network off, `31 02 06 00`.
-- Setup: HS CAN, the rate, a FLOW filter per channel (the adapter sends Flow Control); a listening session
-  gets PASS filters and listen-only mode, which never transmits. A session of more than 8 channels is a bad
-  address at create, before the port opens (the fake models 8 filter slots; the real count is a bench check).
-  The adapter frames writes.
+- Setup: HS CAN, the rate, a FLOW filter per channel (the adapter sends Flow Control; over 8 channels is a bad
+  address at create); a listening session gets PASS filters and listen-only mode. The adapter frames writes.
 - A request is one write `10 LEN ID4 bytes` (`11` past 255); replies are `08` frames with the PCI, reassembled
   by `isotp.h` as for SocketCAN. One request is out at a time; link health is ELM327's. Left out: frame `06`
   and adapter timestamps, the start probe, hardware reassembly, BLE, the app.
 
 **Bench checks (the owner's go):** `22 01 01`, `24 02 05 01`, `06`'s two uses, Flow Control from the FLOW
-filter, the entry from ELM327 and from DVI, Wi-Fi, BLE, USB, Known Issue #42.
+filter, the filter count, the entry from ELM327 and from DVI, Wi-Fi, BLE, USB, Known Issue #42.
 
-**Why:** One port code, a path on every platform, the least new surface; host reassembly reuses a tested
-receiver and avoids the one layout the reference leaves open.
+**Why:** One port code, a path on every platform, the least new surface; host reassembly reuses a tested receiver.
