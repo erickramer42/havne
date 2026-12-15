@@ -2,6 +2,7 @@
 import QtQuick
 import QtTest
 import App
+import AppTest
 
 TestCase {
     id: testCase
@@ -192,7 +193,7 @@ TestCase {
         verify(saved.ok, saved.words)
         const b = createTemporaryObject(bandC, testCase.parent)
         verify(!b.shown, "no session")
-        compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
+        compare(Harness.connectNow("mock://demo"), "", "mock://demo connects")
         tryVerify(() => b.shown, 10000, "the alert reaches the band")
         compare(find(b, "alertBandName").text, "Engine on")
         verify(b.danger)

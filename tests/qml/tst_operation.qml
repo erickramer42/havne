@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import App
+import AppTest
 
 TestCase {
     id: testCase
@@ -181,7 +182,7 @@ TestCase {
 
     function test_theCardOffersEachPlanAndTheQuestionOpensInPlace() {
         const page = createTemporaryObject(pageMaker, testCase.parent)
-        compare(Bridge.connectSession("mock://demo"), "")
+        compare(Harness.connectNow("mock://demo"), "")
         tryVerify(() => findChild(page, "ecu_0x7E8") !== null, 10000)
         page.plans = [dumpPlan, flashPlan]
         const card = find(page, "ecu_0x7E8")
@@ -202,7 +203,7 @@ TestCase {
 
     function test_eachQuestionAndEachRunEndAsksAgain() {
         const page = createTemporaryObject(pageMaker, testCase.parent)
-        compare(Bridge.connectSession("mock://demo"), "")
+        compare(Harness.connectNow("mock://demo"), "")
         tryVerify(() => findChild(page, "ecu_0x7E8") !== null, 10000)
         page.plans = [dumpPlan, flashPlan]
         const card = find(page, "ecu_0x7E8")
@@ -237,7 +238,7 @@ TestCase {
 
     function test_aHeldModuleShowsItsRecoverAndTheBand() {
         const page = createTemporaryObject(pageMaker, testCase.parent)
-        compare(Bridge.connectSession("mock://demo"), "")
+        compare(Harness.connectNow("mock://demo"), "")
         tryVerify(() => findChild(page, "ecu_0x7E8") !== null, 10000)
         page.plans = [flashPlan]
         page.held = [heldEntry]
@@ -348,7 +349,7 @@ TestCase {
 
     function test_theRecoveryEndsAreWorded() {
         const page = createTemporaryObject(pageMaker, testCase.parent)
-        compare(Bridge.connectSession("mock://demo"), "")
+        compare(Harness.connectNow("mock://demo"), "")
         tryVerify(() => findChild(page, "ecu_0x7E8") !== null, 10000)
         page.plans = [flashPlan]
         page.recoverOpen("0x7E8")
@@ -368,7 +369,7 @@ TestCase {
 
     function test_theBenchPackageIsTheJournalOfTheModuleOrThePickedCandidate() {
         const page = createTemporaryObject(pageMaker, testCase.parent)
-        compare(Bridge.connectSession("mock://demo"), "")
+        compare(Harness.connectNow("mock://demo"), "")
         tryVerify(() => findChild(page, "ecu_0x7E8") !== null, 10000)
         page.plans = [flashPlan]
         page.recoverOpen("0x7E8")
@@ -420,7 +421,7 @@ TestCase {
     function test_eachDisconnectAsksWhileWriting(row) {
         const main = createTemporaryObject(mainComponent, testCase)
         verify(main, "Main loads")
-        compare(Bridge.connectSession("mock://demo"), "")
+        compare(Harness.connectNow("mock://demo"), "")
         tryVerify(() => Bridge.connected, 5000)
         const button = find(main.contentItem, row.button)
         WriteGuard.writing = true
@@ -440,7 +441,7 @@ TestCase {
     function test_aQuitAsksWhileWriting() {
         const main = createTemporaryObject(mainComponent, testCase)
         verify(main, "Main loads")
-        compare(Bridge.connectSession("mock://demo"), "")
+        compare(Harness.connectNow("mock://demo"), "")
         tryVerify(() => Bridge.connected, 5000)
         WriteGuard.writing = true
         main.close()

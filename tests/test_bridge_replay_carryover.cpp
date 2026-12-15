@@ -128,8 +128,9 @@ TEST(BridgeTest, AReplayDecodesUnderTheRecordingsOwnProfileAndSignalFile)
         bridge.setRecording(true);
         bridge.setRecordingsRootForTesting(first.path());
         ASSERT_TRUE(
-            bridge
-                .connectSession(QStringLiteral(
+            connectNow(
+                bridge,
+                QStringLiteral(
                     "mock://recent?profile=uds-generic&did=F190:text,1E1C:u16"))
                 .isEmpty());
         ASSERT_TRUE(
@@ -146,7 +147,7 @@ TEST(BridgeTest, AReplayDecodesUnderTheRecordingsOwnProfileAndSignalFile)
 
         LogTap log(bridge);
         bridge.setRecordingsRootForTesting(second.path());
-        ASSERT_EQ(bridge.connectSession(uri), QString());
+        ASSERT_EQ(connectNow(bridge, uri), QString());
         EXPECT_TRUE(std::any_of(log.cbegin(), log.cend(), [](const QString& l) {
             return l.startsWith(
                        QStringLiteral("Session: replay of a recording")) &&
@@ -221,9 +222,11 @@ TEST(BridgeTest, AReplayDecodesUnderTheRecordingsOwnProfileAndSignalFile)
                   copy);
 
         bridge.setRecording(false);
-        const QString err = bridge.connectSession(
-            QStringLiteral("replay://") + QDir::fromNativeSeparators(folder) +
-            QStringLiteral("?profile=") + own + QStringLiteral("&speed=max"));
+        const QString err =
+            connectNow(bridge, QStringLiteral("replay://") +
+                                   QDir::fromNativeSeparators(folder) +
+                                   QStringLiteral("?profile=") + own +
+                                   QStringLiteral("&speed=max"));
         EXPECT_TRUE(err.isEmpty()) << err.toStdString();
         ASSERT_TRUE(disconnectAndWait(bridge));
     }
@@ -279,7 +282,7 @@ TEST(BridgeTest, VehicleRecordingsReplayToTheirOwnValues)
         bridge.setRecording(true);
         bridge.setRecordReplaysForTesting(true);
         bridge.setValueSampleLimitForTesting(1 << 20);
-        const QString err = bridge.connectSession(uri);
+        const QString err = connectNow(bridge, uri);
         if (!err.isEmpty()) {
             ADD_FAILURE() << "replay refused: " << err.toStdString();
             continue;

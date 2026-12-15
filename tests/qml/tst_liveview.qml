@@ -166,7 +166,7 @@ LiveViewKit {
         tryVerify(() => !Bridge.connected && !Bridge.disconnecting, 5000)
         Bridge.recording = true
         try {
-            compare(Bridge.connectSession("mock://demo"), "")
+            compare(Harness.connectNow("mock://demo"), "")
             tryVerify(() => Bridge.recordingActive, 5000, "the session is recorded")
             verify(page.statusText().indexOf("Start log") < 0, page.statusText())
         } finally {
@@ -175,7 +175,7 @@ LiveViewKit {
             Bridge.recording = false
         }
         const replay = Bridge.recordingRow(Harness.recordingFixtures + "/findings")
-        compare(Bridge.connectSession(replay.uri), "", "a replay connects")
+        compare(Harness.connectNow(replay.uri), "", "a replay connects")
         tryVerify(() => page.statusText().indexOf("Plotting") === 0
                         || page.statusText().indexOf(" of ") > 0, 5000, "its line")
         verify(page.statusText().indexOf("Start log") < 0, page.statusText())
@@ -199,7 +199,7 @@ LiveViewKit {
 
     function test_textRowShowsTextAndItsTickAsksIt() {
         const page = createTemporaryObject(pageComponent, testCase)
-        compare(Bridge.connectSession("mock://demo?profile=uds-generic&did=F190:text,1E1C:u16"),
+        compare(Harness.connectNow("mock://demo?profile=uds-generic&did=F190:text,1E1C:u16"),
                 "", "uds-generic connects")
         const list = findChild(page, "signalList")
         compare(list.count, 2, "one row per DID")
@@ -254,7 +254,7 @@ LiveViewKit {
 
     function test_anUnaskedRowSaysSoAndIsCounted() {
         const page = createTemporaryObject(pageComponent, testCase.Window.window.contentItem)
-        compare(Bridge.connectSession("mock://demo?profile=uds-generic&did=F190:text,1E1C:u16"),
+        compare(Harness.connectNow("mock://demo?profile=uds-generic&did=F190:text,1E1C:u16"),
                 "", "uds-generic connects")
         const list = findChild(page, "signalList")
         tryVerify(() => list.itemAtIndex(1) !== null, 2000, "both rows have delegates")
@@ -298,7 +298,7 @@ LiveViewKit {
         verify(page.visible, "the page shows")
         verify(!note.visible, "no note before the ECU answers")
         const uri = "j2534://" + Harness.fakeDllPath + "?identify=0&diagnose=0"
-        compare(Bridge.connectSession(uri), "", uri + " connects")
+        compare(Harness.connectNow(uri), "", uri + " connects")
         const list = findChild(page, "signalList")
         const all = Bridge.signalModel.rowCount()
         tryVerify(() => note.visible, 5000, "the note shows")
@@ -320,7 +320,7 @@ LiveViewKit {
         const toggle = findChild(page, "hiddenToggle")
         const list = findChild(page, "hiddenList")
         const part = findChild(page, "hiddenSignals")
-        compare(Bridge.connectSession("mock://demo?profile=obd2"), "", "connects")
+        compare(Harness.connectNow("mock://demo?profile=obd2"), "", "connects")
         tryVerify(() => note.visible && Bridge.signalModel.hiddenCount > 1, 5000, "the note shows")
         verify(!list.visible, "closed to start with")
         compare(toggle.text, "Show")
@@ -351,7 +351,7 @@ LiveViewKit {
         const page = createTemporaryObject(pageComponent, testCase.Window.window.contentItem)
         const uri = "j2534://" + Harness.fakeDllPath
                     + "?profile=uds-generic&did=1E1C:u16,F1FE:u16&identify=0&diagnose=0"
-        compare(Bridge.connectSession(uri), "", uri + " connects")
+        compare(Harness.connectNow(uri), "", uri + " connects")
         const list = findChild(page, "signalList")
         tryCompare(list, "count", 2, 5000)
         const valueOf = name => rowValue(list, name)

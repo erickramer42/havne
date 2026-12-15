@@ -426,7 +426,7 @@ TestCase {
         const page = ownForm()
         typeComputed(page, "Mixed", "obd2.coolant + obd2.baro")
         verify(!find(page, "formUseLive").visible, "no session")
-        compare(Bridge.connectSession("mock://demo?profile=obd2"), "", "the demo connects")
+        compare(Harness.connectNow("mock://demo?profile=obd2"), "", "the demo connects")
         tryVerify(() => Bridge.connected, 5000, "connected")
         tryVerify(() => find(page, "formUseLive").visible, 5000, "the button shows")
         const leaves = page.ownFormPart.computedPart.checked.leaves

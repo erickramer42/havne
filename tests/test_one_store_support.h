@@ -22,6 +22,7 @@
 #include <QUrl>
 #include <QVariantMap>
 
+#include "connect_now.h"
 #include "obdbimport.h"
 #include "packed_plugin.h"
 #include "pluginstore.h"

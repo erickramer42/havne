@@ -379,7 +379,7 @@ TEST(BridgeTest, AClearIsSavedFirstSendsNothingUnsavedAndNamesEachOutcome)
             return log.filter(QStringLiteral("ECU 0x7E8 clear: "));
         };
         ASSERT_TRUE(
-            bridge.connectSession(QStringLiteral("mock://demo")).isEmpty());
+            connectNow(bridge, QStringLiteral("mock://demo")).isEmpty());
         ASSERT_TRUE(
             spinUntil([&]() { return diagnostics_lines().size() == 1; }, 2000));
 
@@ -442,7 +442,7 @@ TEST(BridgeTest, AClearIsSavedFirstSendsNothingUnsavedAndNamesEachOutcome)
         EXPECT_TRUE(bridge.clearDiagnostics().isEmpty());
         EXPECT_TRUE(log.isEmpty()) << "no session: nothing to say";
         ASSERT_TRUE(
-            bridge.connectSession(QStringLiteral("mock://demo")).isEmpty());
+            connectNow(bridge, QStringLiteral("mock://demo")).isEmpty());
         ASSERT_TRUE(
             spinUntil([&]() { return !bridge.diagnostics().isEmpty(); }, 2000));
         EXPECT_TRUE(bridge.clearDiagnostics().isEmpty());
@@ -490,7 +490,7 @@ TEST(BridgeTest, DiagnosticsFollowTheSessionJudgeTheInspectionAndDescribeACode)
         EXPECT_TRUE(bridge.diagnostics().isEmpty());
         bridge.readDiagnostics();
         ASSERT_TRUE(
-            bridge.connectSession(QStringLiteral("mock://demo")).isEmpty());
+            connectNow(bridge, QStringLiteral("mock://demo")).isEmpty());
         ASSERT_TRUE(
             spinUntil([&]() { return !bridge.diagnostics().isEmpty(); }, 2000));
         const auto speedUnit = [&bridge]() {
@@ -523,9 +523,8 @@ TEST(BridgeTest, DiagnosticsFollowTheSessionJudgeTheInspectionAndDescribeACode)
 
         ASSERT_TRUE(disconnectAndWait(bridge));
         EXPECT_EQ(bridge.diagnostics().size(), 1) << "the last read, kept";
-        ASSERT_TRUE(
-            bridge.connectSession(QStringLiteral("mock://demo?diagnose=0"))
-                .isEmpty());
+        ASSERT_TRUE(connectNow(bridge, QStringLiteral("mock://demo?diagnose=0"))
+                        .isEmpty());
         EXPECT_TRUE(bridge.diagnostics().isEmpty()) << "emptied at connect";
         ASSERT_TRUE(
             spinUntil([&]() { return !bridge.diagnostics().isEmpty(); }, 2000));

@@ -115,7 +115,7 @@ void replayFixture(LoadRun& run)
         }
     });
     const auto t0 = std::chrono::steady_clock::now();
-    const QString err = bridge.connectSession(uri);
+    const QString err = connectNow(bridge, uri);
     if (!err.isEmpty()) {
         std::fprintf(stderr, "connect %s failed: %s\n", qPrintable(uri), qPrintable(err));
         failRun(settings);

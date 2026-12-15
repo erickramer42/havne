@@ -59,7 +59,7 @@ PerFrame measure(const QString& uri, int frames, int ids)
     std::vector<PerFrame> runs;
     for (int r = 0; r < kRuns; ++r) {
         SessionBridge bridge;
-        const QString err = bridge.connectSession(uri);
+        const QString err = connectNow(bridge, uri);
         if (!err.isEmpty()) {
             std::fprintf(stderr, "connect %s failed: %s\n", qPrintable(uri),
                          qPrintable(err));
@@ -133,7 +133,7 @@ ValuesPath valuesMicros(const QString& uri, int frames, int ids)
 
         SessionBridge bridge;
         bridge.setValueSampleLimitForTesting(frames * kDefsPerId);
-        if (!bridge.connectSession(uri).isEmpty()) {
+        if (!connectNow(bridge, uri).isEmpty()) {
             std::fprintf(stderr, "connect %s failed\n", qPrintable(uri));
             std::exit(1);
         }

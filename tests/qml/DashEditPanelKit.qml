@@ -243,7 +243,7 @@ DashEditKit {
         return [{ tag: "a cell", add: false }, { tag: "Add", add: true }]
     }
     function test_removingThePageShownClosesItsPanel(data) {
-        compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
+        compare(Harness.connectNow("mock://demo"), "", "mock://demo connects")
         const two = docOf([cellOf("A"), cellOf("B")])
         two.pages.push({ name: "More", cells: [cellOf("C"), cellOf("D")] })
         const page = editing(pageOf({}, two))
@@ -303,7 +303,7 @@ DashEditKit {
     }
 
     function test_aPageChangeClosesAnyPanel() {
-        compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
+        compare(Harness.connectNow("mock://demo"), "", "mock://demo connects")
         const two = docOf([cellOf("A", "analog")])
         two.pages.push({ name: "More", cells: [cellOf("B", "analog")] })
         const page = selected(pageOf({}, two))
@@ -475,7 +475,7 @@ DashEditKit {
     }
 
     function test_theDecimalsStepperStartsAtTheRows() {
-        compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
+        compare(Harness.connectNow("mock://demo"), "", "mock://demo connects")
         const maf = cellOf("MAF")
         maf.refs = Array.from(Bridge.gaugeSignals["maf"])
         maf.unit = "g/s"
@@ -494,7 +494,7 @@ DashEditKit {
 
         Bridge.disconnectSession()
         tryVerify(() => !Bridge.disconnecting && !Bridge.connected, 5000, "disconnected")
-        compare(Bridge.connectSession("mock://demo?profile=raw"), "", "raw connects")
+        compare(Harness.connectNow("mock://demo?profile=raw"), "", "raw connects")
         Bridge.disconnectSession()
         tryVerify(() => !Bridge.disconnecting && !Bridge.connected, 5000, "disconnected")
         const offline = pageOf({}, docOf([maf]))
@@ -512,7 +512,7 @@ DashEditKit {
     }
 
     function test_aProfileWithNothingToPickSaysSo() {
-        compare(Bridge.connectSession("mock://demo?profile=raw"), "", "raw connects")
+        compare(Harness.connectNow("mock://demo?profile=raw"), "", "raw connects")
         const page = editing(pageOf({}, docOf([cellOf("A")])))
         page.addFlowPart.startAdd()
         page.addFlowPart.pickKind("ring")
@@ -533,7 +533,7 @@ DashEditKit {
     }
 
     function test_aLayoutBuiltInEditModeSurvivesARestart() {
-        compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
+        compare(Harness.connectNow("mock://demo"), "", "mock://demo connects")
         const first = pageOf({}, null)
         first.startEditing()
         click(first, "dashMore")

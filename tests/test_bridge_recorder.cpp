@@ -21,7 +21,7 @@ TEST(BridgeTest, StartLogIsRefusedWithItsReasonInASession)
     RootedBridge bridge(root);
     LogTap log(bridge);
     const auto refused = [&](const char* uri, const char* why) {
-        ASSERT_TRUE(bridge.connectSession(uri).isEmpty());
+        ASSERT_TRUE(connectNow(bridge, uri).isEmpty());
         EXPECT_FALSE(bridge.startLog());
         EXPECT_TRUE(log.contains(QStringLiteral("Log not started: ") +
                                  QLatin1String(why)))
@@ -35,7 +35,7 @@ TEST(BridgeTest, StartLogIsRefusedWithItsReasonInASession)
     EXPECT_EQ(recordingFolders(root.path()).size(), 1)
         << "Record sessions' alone";
 
-    ASSERT_TRUE(bridge.connectSession("mock://unticked").isEmpty());
+    ASSERT_TRUE(connectNow(bridge, "mock://unticked").isEmpty());
     plotOnly(bridge.signalModel(), {});
     ASSERT_EQ(bridge.signalModel()->subscribedCount(), 0);
     EXPECT_FALSE(bridge.startLog());
@@ -61,7 +61,7 @@ TEST(BridgeTest, RecordSessionsWritesAFolderOnlyWhileOnAndEndsItWithTheSession)
         RootedBridge bridge(root);
         EXPECT_FALSE(bridge.recording());
 
-        ASSERT_TRUE(bridge.connectSession("mock://off").isEmpty());
+        ASSERT_TRUE(connectNow(bridge, "mock://off").isEmpty());
         ASSERT_TRUE(
             spinUntil([&bridge]() { return bridge.frameCount() > 2; }, 5000));
         EXPECT_FALSE(bridge.recordingActive());
@@ -78,7 +78,7 @@ TEST(BridgeTest, RecordSessionsWritesAFolderOnlyWhileOnAndEndsItWithTheSession)
         EXPECT_EQ(bridge.markCount(), 0);
 
         bridge.setRecording(true);
-        ASSERT_TRUE(bridge.connectSession("mock://marks").isEmpty());
+        ASSERT_TRUE(connectNow(bridge, "mock://marks").isEmpty());
         ASSERT_TRUE(
             spinUntil([&bridge]() { return bridge.frameCount() > 2; }, 5000));
         EXPECT_TRUE(bridge.mark());
@@ -108,7 +108,7 @@ TEST(BridgeTest, RecordSessionsWritesAFolderOnlyWhileOnAndEndsItWithTheSession)
         EXPECT_FALSE(events.contains("Marked:"))
             << "markers.csv holds them, not notes";
 
-        ASSERT_TRUE(bridge.connectSession("mock://marks-again").isEmpty());
+        ASSERT_TRUE(connectNow(bridge, "mock://marks-again").isEmpty());
         EXPECT_EQ(bridge.markCount(), 0);
         EXPECT_TRUE(bridge.mark());
         EXPECT_EQ(log.count(QStringLiteral("Marked: Mark 1")), 2);
@@ -119,7 +119,7 @@ TEST(BridgeTest, RecordSessionsWritesAFolderOnlyWhileOnAndEndsItWithTheSession)
         {
             RootedBridge bridge(root);
             bridge.setRecording(true);
-            ASSERT_TRUE(bridge.connectSession("mock://closing").isEmpty());
+            ASSERT_TRUE(connectNow(bridge, "mock://closing").isEmpty());
             ASSERT_TRUE(spinUntil(
                 [&bridge]() { return bridge.frameCount() > 2; }, 5000));
             ASSERT_TRUE(bridge.recordingActive());
@@ -146,7 +146,7 @@ TEST(BridgeTest, RecordSessionsWritesAFolderOnlyWhileOnAndEndsItWithTheSession)
         bridge.setRecording(true);
         LogTap log(bridge);
 
-        ASSERT_TRUE(bridge.connectSession("mock://unrecorded").isEmpty());
+        ASSERT_TRUE(connectNow(bridge, "mock://unrecorded").isEmpty());
         EXPECT_FALSE(bridge.recordingActive());
         EXPECT_TRUE(
             log.filter(QStringLiteral("Recording failed: can't create "))
@@ -163,7 +163,7 @@ TEST(BridgeTest, RecordSessionsWritesAFolderOnlyWhileOnAndEndsItWithTheSession)
         RootedBridge bridge(root);
 
         bridge.setRecording(true);
-        ASSERT_TRUE(bridge.connectSession("mock://env").isEmpty());
+        ASSERT_TRUE(connectNow(bridge, "mock://env").isEmpty());
         EXPECT_EQ(osEnv("ECUIO_SUR_LOG_FRAMES"), QByteArray("1"));
         ASSERT_TRUE(disconnectAndWait(bridge));
         const QStringList folders = recordingFolders(root.path());
@@ -175,16 +175,16 @@ TEST(BridgeTest, RecordSessionsWritesAFolderOnlyWhileOnAndEndsItWithTheSession)
                     "surrogate frame logging  on, set by this recording"));
 
         bridge.setRecording(false);
-        ASSERT_TRUE(bridge.connectSession("mock://env").isEmpty());
+        ASSERT_TRUE(connectNow(bridge, "mock://env").isEmpty());
         EXPECT_TRUE(osEnv("ECUIO_SUR_LOG_FRAMES").isEmpty());
         ASSERT_TRUE(disconnectAndWait(bridge));
 
         qputenv("ECUIO_SUR_LOG_FRAMES", "1");
         bridge.setRecording(true);
-        ASSERT_TRUE(bridge.connectSession("mock://env").isEmpty());
+        ASSERT_TRUE(connectNow(bridge, "mock://env").isEmpty());
         ASSERT_TRUE(disconnectAndWait(bridge));
         bridge.setRecording(false);
-        ASSERT_TRUE(bridge.connectSession("mock://env").isEmpty());
+        ASSERT_TRUE(connectNow(bridge, "mock://env").isEmpty());
         EXPECT_EQ(osEnv("ECUIO_SUR_LOG_FRAMES"), QByteArray("1"));
         ASSERT_TRUE(disconnectAndWait(bridge));
     }
@@ -222,7 +222,7 @@ TEST(BridgeTest, ALogSaysWhyItIsRefusedOrEndsAndTakesItsMinimumTime)
         ASSERT_TRUE(QDir::setCurrent(work.path()));
 
         RootedBridge bridge(root);
-        ASSERT_TRUE(bridge.connectSession("mock://cut").isEmpty());
+        ASSERT_TRUE(connectNow(bridge, "mock://cut").isEmpty());
         const QByteArray own8 = own.path().toUtf8();
         ecuio_record_options_t o{};
         o.root_utf8 = own8.constData();
@@ -268,7 +268,7 @@ TEST(BridgeTest, ALogSaysWhyItIsRefusedOrEndsAndTakesItsMinimumTime)
             ASSERT_TRUE(f.open(QIODevice::WriteOnly));
         }
         bridge.setRecordingsRootForTesting(file);
-        ASSERT_TRUE(bridge.connectSession("mock://failing").isEmpty());
+        ASSERT_TRUE(connectNow(bridge, "mock://failing").isEmpty());
         EXPECT_FALSE(bridge.startLog());
         EXPECT_TRUE(bridge.logNotice().startsWith(
             QStringLiteral("Log not started: can't create ")))
@@ -327,7 +327,7 @@ TEST(BridgeTest, ALogSaysWhyItIsRefusedOrEndsAndTakesItsMinimumTime)
             << "anything but a choice is ignored";
         EXPECT_EQ(changes, 1);
 
-        ASSERT_TRUE(bridge.connectSession("mock://paced").isEmpty());
+        ASSERT_TRUE(connectNow(bridge, "mock://paced").isEmpty());
         ASSERT_TRUE(
             spinUntil([&bridge]() { return bridge.frameCount() > 2; }, 5000));
         SignalListModel* model = bridge.signalModel();
@@ -371,7 +371,7 @@ TEST(BridgeTest, AConnectAtTheTeardownsEndFindsTheRecordingClosed)
     ScratchDir root;
     RootedBridge bridge(root);
     bridge.setRecording(true);
-    ASSERT_TRUE(bridge.connectSession("mock://first").isEmpty());
+    ASSERT_TRUE(connectNow(bridge, "mock://first").isEmpty());
     const QString first = bridge.recordingFolderUrl().toLocalFile();
     ASSERT_FALSE(first.isEmpty());
     bool again = false;
@@ -380,7 +380,7 @@ TEST(BridgeTest, AConnectAtTheTeardownsEndFindsTheRecordingClosed)
         [&bridge, &again]() {
             if (!bridge.disconnecting() && !again) {
                 again = true;
-                EXPECT_TRUE(bridge.connectSession("mock://second").isEmpty());
+                EXPECT_TRUE(connectNow(bridge, "mock://second").isEmpty());
             }
         });
     ASSERT_TRUE(disconnectAndWait(bridge));
@@ -411,7 +411,7 @@ TEST(BridgeTest, ALogRecordsTheRunningSessionUntilStopped)
                          byUser << user;
                      });
 
-    ASSERT_TRUE(bridge.connectSession("mock://logged").isEmpty());
+    ASSERT_TRUE(connectNow(bridge, "mock://logged").isEmpty());
     ASSERT_TRUE(
         spinUntil([&bridge]() { return bridge.frameCount() > 2; }, 5000));
     SignalListModel* model = bridge.signalModel();
@@ -498,10 +498,10 @@ TEST(BridgeTest, ASocketCanRecordingNamesThePickedVehicle)
     RootedBridge bridge(root);
     bridge.setVehicleLabel(QStringLiteral("Bench car"));
     bridge.setRecording(true);
-    ASSERT_TRUE(bridge
-                    .connectSession(
-                        QStringLiteral("socketcan://%1?profile=raw").arg(iface))
-                    .isEmpty());
+    ASSERT_TRUE(
+        connectNow(bridge,
+                   QStringLiteral("socketcan://%1?profile=raw").arg(iface))
+            .isEmpty());
     const QStringList folders = recordingFolders(root.path());
     ASSERT_EQ(folders.size(), 1);
     EXPECT_TRUE(folders.first().endsWith(QStringLiteral(" Bench car")))

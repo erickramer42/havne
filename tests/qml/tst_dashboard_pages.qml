@@ -527,7 +527,7 @@ DashboardKit {
         const all = gauges(page)
         const gone = gaugeOf(findChild(page, "dashCell_0_" + (doc.pages[0].cells.length - 1)))
         Bridge.pickGauges = page.pickRefs
-        compare(Bridge.connectSession("j2534://" + Harness.fakeDllPath + "?profile="
+        compare(Harness.connectNow("j2534://" + Harness.fakeDllPath + "?profile="
                                       + r.profile + "&identify=0&diagnose=0"), "")
         tryCompare(all["Oil temp"], "note", "not sent by this ECU", 5000)
         tryCompare(gone, "note", "refused (7F 22 31)", 5000)

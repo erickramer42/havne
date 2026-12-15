@@ -51,7 +51,7 @@ TestCase {
 
     function connectFrames() {
         const folder = Harness.writeFramesRecording("log-frames", 4000, 50000)
-        compare(Bridge.connectSession("replay://" + folder + "?profile=raw&speed=10"), "")
+        compare(Harness.connectNow("replay://" + folder + "?profile=raw&speed=10"), "")
     }
 
     function framesPage() {
@@ -78,7 +78,7 @@ TestCase {
         compare(log.text, "Ready.")
         compare(log.wrapMode, TextEdit.WordWrap)
         verify(log.font.family !== Theme.monoFamily, "not mono: " + log.font.family)
-        compare(Bridge.connectSession("mock://demo"), "")
+        compare(Harness.connectNow("mock://demo"), "")
         verify(/\d\d:\d\d:\d\d\.\d\d\d  Connected: mock:\/\/demo/.test(log.text),
                "stamped like the surrogate's log: " + log.text)
         verify(log.text.includes("Session: mock transport; profile mock"))
@@ -135,7 +135,7 @@ TestCase {
     function test_aHiddenTableHoldsNoRowsAndShowsTheRingWhenShown() {
         const page = create(logComponent)
         const list = find(page, "frameList")
-        compare(Bridge.connectSession("mock://demo"), "")
+        compare(Harness.connectNow("mock://demo"), "")
         tryVerify(() => Bridge.model.count >= 5, 5000, "frames arrive")
         compare(list.count, 0, "hidden: no rows")
 
@@ -226,7 +226,7 @@ TestCase {
         const tools = find(page, "frameTools")
         const bar = find(page, "selectionBar")
         verify(!bar.visible && tools.visible, "the selection bar waits for a selection")
-        compare(Bridge.connectSession("mock://demo"), "")
+        compare(Harness.connectNow("mock://demo"), "")
         tryVerify(() => list.count >= 4 && list.itemAtIndex(3) !== null, 5000, "rows show")
         Bridge.logPaused = true   // holds the rows still under the taps
 
@@ -264,7 +264,7 @@ TestCase {
 
     function heldFrames(page) {
         find(page, "view_frames").clicked()
-        compare(Bridge.connectSession("mock://demo"), "")
+        compare(Harness.connectNow("mock://demo"), "")
         tryVerify(() => Bridge.model.heldCount >= 17, 10000, "frames arrive")
         Bridge.logPaused = true
     }
@@ -359,7 +359,7 @@ TestCase {
         Harness.armFakeKnob("ECUIO_FAKE_MODULE_DIDS", "7E9:D801=00 12")
         const page = create(logComponent)
         const log = find(page, "activityLog")
-        compare(Bridge.connectSession("j2534://" + Harness.fakeDllPath
+        compare(Harness.connectNow("j2534://" + Harness.fakeDllPath
                                       + "?profile=uds-generic&did=1E1C,7E9:D801"
                                       + "&session=03&identify=0&diagnose=0"), "")
         const lines = ["ECU 0x7E8: reading in the extended session (50 03)",

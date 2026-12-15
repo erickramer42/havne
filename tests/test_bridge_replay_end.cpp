@@ -22,7 +22,7 @@ bool playUnder(SessionBridge& bridge, Played& played, const QString& profile,
     }
     bridge.setRecording(true);
     bridge.setRecordingsRootForTesting(played.recorded.path());
-    if (!bridge.connectSession(QStringLiteral("mock://ends")).isEmpty() ||
+    if (!connectNow(bridge, QStringLiteral("mock://ends")).isEmpty() ||
         !spinUntil([&bridge]() { return bridge.frameCount() > 30; }, 10000) ||
         !disconnectAndWait(bridge)) {
         return false;
@@ -51,7 +51,7 @@ bool playUnder(SessionBridge& bridge, Played& played, const QString& profile,
                         QStringLiteral("/") + folders.first() +
                         QStringLiteral("?profile=") + profile +
                         QStringLiteral("&speed=max");
-    if (!bridge.connectSession(uri).isEmpty()) {
+    if (!connectNow(bridge, uri).isEmpty()) {
         return false;
     }
     played.finished =

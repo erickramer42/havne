@@ -160,7 +160,7 @@ PhoneKit {
         const dash = find(main.contentItem, "dashboardPage")
         main.gotoPage(stackIndex(dash))
         dash.form = "phone"
-        compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
+        compare(Harness.connectNow("mock://demo"), "", "mock://demo connects")
         tryVerify(() => dash.compact && Theme.dense, 3000, "the phone's density")
         verify(waitForPolish(main), "laid out")
         for (const n of ["resetPeaks", "dashEdit"])
@@ -281,7 +281,7 @@ PhoneKit {
         verify(!recording.visible, "nothing recorded yet")
         verify(title.visible)
         Bridge.recording = true
-        compare(Bridge.connectSession("mock://marked"), "", "mock://marked connects")
+        compare(Harness.connectNow("mock://marked"), "", "mock://marked connects")
         verify(Bridge.recordingActive)
         verify(button.visible)
         compare(button.text, "Mark")
@@ -304,7 +304,7 @@ PhoneKit {
     function test_startLogTakesATickedTextRowAlone() {
         const main = loadMain()
         const start = find(main.contentItem, "startLogButton")
-        compare(Bridge.connectSession("mock://demo?profile=uds-generic&did=F190:text"), "")
+        compare(Harness.connectNow("mock://demo?profile=uds-generic&did=F190:text"), "")
         tryVerify(() => start.visible, 5000, "Start log once connected")
         verify(!start.enabled, "nothing ticked: a text row's default is unticked")
         Bridge.signalModel.toggleSubscribed(0)
@@ -327,7 +327,7 @@ PhoneKit {
         verify(Bridge.saveConditions(armedConditions('"above":90000')).ok, "a set that records")
         Bridge.saveConditions('{"havne_conditions":1,"conditions":[{"key":"c","name":"C",'
                               + '"when":{"signal":["id:1001"],"unit":"RPM","above":90000},"mark":true}]}')
-        compare(Bridge.connectSession("mock://armed"), "", "mock://armed connects")
+        compare(Harness.connectNow("mock://armed"), "", "mock://armed connects")
         tryVerify(() => armed.visible, 5000, "Armed once connected")
         verify(!armed.enabled, "no condition records")
         compare(armed.text, "Arm", "off, it says what a press does")

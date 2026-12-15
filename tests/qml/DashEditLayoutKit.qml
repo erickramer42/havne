@@ -645,7 +645,7 @@ DashEditKit {
         return [{ tag: "384", width: 384 }, { tag: "320", width: 320 }]
     }
     function test_theTemperaturesUnavailableNotesFitTheirCells(data) {
-        compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
+        compare(Harness.connectNow("mock://demo"), "", "mock://demo connects")
         const d = DashboardBook.builtIn("phone")
         d.pages = [DashboardBook.presetPage("temperatures", "phone")]
         const page = pageOf({ form: "phone", width: data.width, height: 832 }, d)

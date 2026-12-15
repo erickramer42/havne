@@ -134,11 +134,11 @@ TEST(BridgeTest, ThePickAsksTheProbesAnswererTheRankedRowsTheGaugesAndTheTicks)
                 SessionBridge bridge;
                 LogTap log(bridge);
                 ASSERT_TRUE(
-                    bridge
-                        .connectSession(
-                            QStringLiteral("j2534://%1?profile=%2&diagnose=0")
-                                .arg(QString::fromUtf8(FAKE_J2534_DLL_PATH),
-                                     QString::fromUtf8(kCarSet)))
+                    connectNow(
+                        bridge,
+                        QStringLiteral("j2534://%1?profile=%2&diagnose=0")
+                            .arg(QString::fromUtf8(FAKE_J2534_DLL_PATH),
+                                 QString::fromUtf8(kCarSet)))
                         .isEmpty());
                 const auto of = [&log](const char* ecu) {
                     return log.filter(QStringLiteral("ECU %1 ").arg(ecu));
@@ -170,7 +170,7 @@ TEST(BridgeTest, ThePickAsksTheProbesAnswererTheRankedRowsTheGaugesAndTheTicks)
             LogTap log(bridge);
             bridge.setPickGauges({QVariant(QStringList{
                 QStringLiteral("id:9"), QStringLiteral("id:7006")})});
-            ASSERT_TRUE(bridge.connectSession(fakeObd2PickUri()).isEmpty());
+            ASSERT_TRUE(connectNow(bridge, fakeObd2PickUri()).isEmpty());
             const int session = lineStarting(log, QStringLiteral("Session: "));
             const int asking = lineStarting(log, QStringLiteral("Asking "));
             ASSERT_GE(asking, 0) << log.join('\n').toStdString();
@@ -234,7 +234,7 @@ TEST(BridgeTest, ThePickAsksTheProbesAnswererTheRankedRowsTheGaugesAndTheTicks)
             RootedBridge bridge(root);
             bridge.setRecording(true);
             LogTap log(bridge);
-            ASSERT_TRUE(bridge.connectSession(fakeObd2PickUri()).isEmpty());
+            ASSERT_TRUE(connectNow(bridge, fakeObd2PickUri()).isEmpty());
             spinLoop(500);
             SignalListModel* model = bridge.signalModel();
             model->toggleSubscribed(
@@ -279,7 +279,7 @@ TEST(BridgeTest, ThePickAsksTheProbesAnswererTheRankedRowsTheGaugesAndTheTicks)
                 ScratchDir root;
                 RootedBridge bridge(root);
                 LogTap log(bridge);
-                ASSERT_TRUE(bridge.connectSession(carUri(kCarSet)).isEmpty());
+                ASSERT_TRUE(connectNow(bridge, carUri(kCarSet)).isEmpty());
                 EXPECT_TRUE(log.contains(kNoneToPick))
                     << log.join('\n').toStdString();
                 EXPECT_FALSE(anyAskedEvery(log))
@@ -370,8 +370,7 @@ TEST(BridgeTest, ThePickAsksTheProbesAnswererTheRankedRowsTheGaugesAndTheTicks)
             {
                 SessionBridge bridge;
                 LogTap log(bridge);
-                ASSERT_TRUE(
-                    bridge.connectSession(carUri(kCarRanked)).isEmpty());
+                ASSERT_TRUE(connectNow(bridge, carUri(kCarRanked)).isEmpty());
                 const int at =
                     lineStarting(log, QStringLiteral("Asking no signal: "));
                 ASSERT_GE(at, 0) << log.join('\n').toStdString();

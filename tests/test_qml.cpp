@@ -54,6 +54,7 @@
 #include "adapterrelay.h"
 #include "bluetoothdevices.h"
 #include "bridgesingleton.h"
+#include "connect_now.h"
 #include "sessionbridge.h"
 #include "ecuio/internal.h"
 #include "ecuio/profile.h"
@@ -126,6 +127,11 @@ public:
 #else
         return {};
 #endif
+    }
+
+    Q_INVOKABLE QString connectNow(const QString& uri)
+    {
+        return ::connectNow(*BridgeSingleton::instance, uri);
     }
 
     Q_INVOKABLE void armFakeKnob(const QString& name, const QString& value)

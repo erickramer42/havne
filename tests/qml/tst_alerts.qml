@@ -99,7 +99,7 @@ TestCase {
         verify(!find(rowOf(page, 1), "alertEnabled_1").checked, "its box reads off")
         compare(wordsOf(rowOf(page, 2), "alertState"), "")
 
-        compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
+        compare(Harness.connectNow("mock://demo"), "", "mock://demo connects")
         tryCompare(find(rowOf(page, 0), "alertState"), "text", "ON", 5000)
         compare(wordsOf(rowOf(page, 1), "alertState"), "off")
         tryVerify(() => wordsOf(rowOf(page, 2), "alertState").indexOf("not available: ") === 0, 5000,
@@ -458,7 +458,7 @@ TestCase {
     function test_aSaveAndAnImportUnderASessionAreJudgedAtOnce() {
         save([rpm("high", "High revs", { signal: ["id:1001"], unit: "RPM", above: 100000 })])
         const page = settingsOf()
-        compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
+        compare(Harness.connectNow("mock://demo"), "", "mock://demo connects")
         tryVerify(() => Bridge.connected, 5000)
         rowOf(page, 0).clicked()
         const term = termOf(editorOf(page), 0)
@@ -485,7 +485,7 @@ TestCase {
         save([rpm("high", "High revs", { signal: ["id:1001"], unit: "RPM", above: 6000 })])
         const page = settingsOf()
         Bridge.recording = true
-        compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
+        compare(Harness.connectNow("mock://demo"), "", "mock://demo connects")
         tryVerify(() => Bridge.recordingActive, 5000, "the session is recorded")
         const alerts = find(page, "settingsAlertsPart")
         rowOf(page, 0).clicked()

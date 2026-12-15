@@ -2,6 +2,7 @@
 import QtQuick
 import QtTest
 import App
+import AppTest
 TestCase {
     id: testCase
     name: "Home"
@@ -127,7 +128,7 @@ TestCase {
         const detail = find(card, "homeSessionDetail")
         page.profileNames = { "mock": "Daily driver extras" }
         Bridge.vehicleLabel = "Project car"
-        compare(Bridge.connectSession("mock://demo?profile=mock"), "", "connects")
+        compare(Harness.connectNow("mock://demo?profile=mock"), "", "connects")
         tryVerify(() => card.visible, 5000, "the card")
         verify(detail.text.startsWith("Project car · Daily driver extras · since "), detail.text)
         verify(!detail.text.includes("Profile"), detail.text)
@@ -157,7 +158,7 @@ TestCase {
         const page = createPage(1280, 720)
         const card = find(page, "homeSession")
         verify(!card.visible, "no session: no card")
-        compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
+        compare(Harness.connectNow("mock://demo"), "", "mock://demo connects")
         tryVerify(() => card.visible, 5000, "the card")
         verify(!find(page, "homeConnectList").visible, "the list gives way")
         verify(find(page, "homeLogo").visible, "the logo stays")

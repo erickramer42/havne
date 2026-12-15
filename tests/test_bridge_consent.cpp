@@ -12,6 +12,7 @@
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QThread>
+#include <QTimer>
 #include <QUrl>
 
 #include <atomic>
@@ -156,7 +157,7 @@ TEST(BridgeTest, ConsentStoresAreTheClisAndItsScreenAndUnlockNeedNoCar)
                                  bridge.disconnectSession();
                              }
                          });
-        EXPECT_TRUE(bridge.connectSession(QStringLiteral("mock://")).isEmpty());
+        EXPECT_TRUE(connectNow(bridge, QStringLiteral("mock://")).isEmpty());
         ASSERT_TRUE(once);
         ASSERT_TRUE(
             spinUntil([&]() { return !bridge.disconnecting(); }, 5000, 10));
@@ -188,6 +189,43 @@ TEST(BridgeTest, TheConnectsConsentApplyRunsOnTheWorkerInOrder)
     gate.set_value();
     connect.join();
     EXPECT_TRUE(aheadRan);
+}
+
+TEST(BridgeTest, AConnectWaitingOnAStalledConsentWorkerLeavesTheGuiTurning)
+{
+    struct Gate {
+        std::promise<void> promise;
+        bool opened = false;
+        void open()
+        {
+            if (!opened) {
+                opened = true;
+                promise.set_value();
+            }
+        }
+        ~Gate() { open(); }
+    };
+    SessionBridge bridge;
+    Gate gate;
+    const std::shared_future<void> held = gate.promise.get_future().share();
+    std::atomic<bool> stalled{false};
+    bridge.consent()->runJob(
+        [held, &stalled]() {
+            stalled = true;
+            held.wait();
+            return QVariantMap{};
+        },
+        [](const QVariantMap&) {});
+    ASSERT_TRUE(spinUntil([&]() { return stalled.load(); }, 5000, 1));
+    bridge.connectSessionAsync(QStringLiteral("mock://"));
+    bool turned = false;
+    QTimer::singleShot(0, &bridge, [&turned]() { turned = true; });
+    ASSERT_TRUE(spinUntil([&]() { return turned; }, 5000, 1));
+    EXPECT_TRUE(bridge.connecting());
+    EXPECT_FALSE(bridge.connected());
+    gate.open();
+    ASSERT_TRUE(spinUntil([&]() { return bridge.connected(); }, 5000, 10));
+    EXPECT_TRUE(disconnectAndWait(bridge));
 }
 
 TEST(BridgeTest, TwoThreadsPostingFirstStartOneConsentWorker)

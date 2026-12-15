@@ -80,7 +80,7 @@ TestCase {
     }
 
     function connect(uri) {
-        compare(Bridge.connectSession(uri), "", uri + " connects")
+        compare(Harness.connectNow(uri), "", uri + " connects")
         tryVerify(() => Bridge.connected, 5000, "connected to " + uri)
     }
 

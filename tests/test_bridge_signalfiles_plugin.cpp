@@ -113,9 +113,9 @@ TEST(BridgeTest, PluginImportKeepsALoadableCopyAndRefusesWhatItCantReplace)
             ASSERT_TRUE(isOk(bridge.importPlugin(
                 writeScratch(from.path(), "a.json", bytes))));
             ASSERT_TRUE(
-                bridge
-                    .connectSession(QStringLiteral(
-                        "mock://plugin?profile=plugin.example-sim.base"))
+                connectNow(bridge,
+                           QStringLiteral(
+                               "mock://plugin?profile=plugin.example-sim.base"))
                     .isEmpty());
             SignalListModel* m = bridge.signalModel();
             QStringList names;

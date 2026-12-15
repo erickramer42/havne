@@ -41,8 +41,8 @@ TEST(BridgeTest, TheBridgeShowsAWindowsEnvelopeAndRecordsDecodedUnits)
                   ECUIO_OK);
 
         SessionBridge bridge;
-        ASSERT_TRUE(bridge.connectSession("mock://newest?profile=test-newest")
-                        .isEmpty());
+        ASSERT_TRUE(
+            connectNow(bridge, "mock://newest?profile=test-newest").isEmpty());
         spinLoop(150);
         const int batches = bridge.signalBatchCount();
         uint64_t at = 0;
@@ -118,7 +118,7 @@ TEST(BridgeTest, TheBridgeShowsAWindowsEnvelopeAndRecordsDecodedUnits)
         EXPECT_EQ(bridge.displayValue(QStringLiteral("%"), 42.0), 42.0);
 
         bridge.setRecording(true);
-        ASSERT_TRUE(bridge.connectSession("mock://units").isEmpty());
+        ASSERT_TRUE(connectNow(bridge, "mock://units").isEmpty());
         ASSERT_TRUE(spinUntil(
             [&bridge]() { return bridge.signalBatchCount() > 2; }, 5000));
         SignalListModel* model = bridge.signalModel();

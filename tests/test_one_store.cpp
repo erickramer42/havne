@@ -432,8 +432,9 @@ TEST(BridgeTest, OneStoreAConversionOrVariantChangesOnlyAPluginOfTheUsersOwn)
         EXPECT_EQ(b.bridge.plugins().size(), 3);
 
         ASSERT_TRUE(
-            b.bridge
-                .connectSession(QStringLiteral(
+            connectNow(
+                b.bridge,
+                QStringLiteral(
                     "mock://obdb?profile=plugin.daily-driver-obdb.my2019"))
                 .isEmpty());
         r = keepObdb(b.bridge, 2021, name, v1, true);

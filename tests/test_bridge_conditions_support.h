@@ -123,7 +123,7 @@ struct ToneRun {
             !bridge.saveConditions(QString::fromUtf8(toneConditions()))
                  .value(QStringLiteral("ok"))
                  .toBool() ||
-            !bridge.connectSession(QStringLiteral("mock://demo")).isEmpty() ||
+            !connectNow(bridge, QStringLiteral("mock://demo")).isEmpty() ||
             !rowReads(bridge, 0, "off")) {
             return false;
         }

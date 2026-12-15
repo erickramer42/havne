@@ -76,7 +76,8 @@ struct RoomCase {
             bridge.keepSignalText(QString::fromUtf8(kRoomFile), {}, {}, {});
         const QString profile =
             kept.value(QStringLiteral("profiles")).toStringList().value(0);
-        const QString err = bridge.connectSession(
+        const QString err = connectNow(
+            bridge,
             QStringLiteral("j2534://%1?profile=%2&identify=0&diagnose=0")
                 .arg(QString::fromUtf8(FAKE_J2534_DLL_PATH), profile));
         EXPECT_TRUE(err.isEmpty()) << err.toStdString();

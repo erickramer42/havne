@@ -497,7 +497,7 @@ DashEditKit {
         return Object.keys(fieldsOfKind).map(k => ({ tag: k, kind: k }))
     }
     function test_eachKindsPanelShowsOnlyItsFields(data) {
-        compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
+        compare(Harness.connectNow("mock://demo"), "", "mock://demo connects")
         Bridge.disconnectSession()
         tryVerify(() => !Bridge.disconnecting && !Bridge.connected, 5000, "no session again")
         wait(0)

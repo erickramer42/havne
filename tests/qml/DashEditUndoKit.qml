@@ -302,7 +302,7 @@ DashEditKit {
     }
 
     function test_aCellWithoutItsSignalSaysWhy() {
-        compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
+        compare(Harness.connectNow("mock://demo"), "", "mock://demo connects")
         const battery = Bridge.gaugeSignals["battery"]
         const page = pageOf({ form: "phone", width: 384, height: 832 }, docOf([
             { kind: "seven-segment", w: 2, h: 6, label: "Battery Voltage", refs: [battery[1]],
@@ -328,7 +328,7 @@ DashEditKit {
                 { tag: "cells", kind: "segments" }, { tag: "sparkline", kind: "sparkline" }]
     }
     function test_aTitleElidesBeforeItsRemoveButton(data) {
-        compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
+        compare(Harness.connectNow("mock://demo"), "", "mock://demo connects")
         const cells = ["Engine oil pressure", "Battery Voltage", "Transmission fluid temp"].map(
             l => ({ kind: data.kind, w: 2, h: 6, label: l, refs: Bridge.gaugeSignals["rpm"],
                     unit: "RPM", options: { from: 0, to: 8000 } }))
@@ -579,7 +579,7 @@ DashEditKit {
         const page = bothFormsPage()
         page.startEditing()
         click(page, "dashPhoneSwitch")
-        compare(Bridge.connectSession("mock://demo"), "")
+        compare(Harness.connectNow("mock://demo"), "")
         tryVerify(() => Bridge.connected, 5000)
         wait(100)
         page.drivePart.enterDrive()

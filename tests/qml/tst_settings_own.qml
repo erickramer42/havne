@@ -148,7 +148,7 @@ SettingsKit {
         const gauge = gaugeLabeled(dash, "Fluid temp")
         verify(gauge, "the cell draws a gauge")
 
-        compare(Bridge.connectSession(uri), "")
+        compare(Harness.connectNow(uri), "")
         tryVerify(() => gauge.hasValue, 5000, "the gauge reads the signal")
         compare(hub.byRef["key:trans_temp"].name, "Trans Temp")
         Bridge.disconnectSession()
@@ -160,7 +160,7 @@ SettingsKit {
         compare(find(page, "formProblem").text, "")
         compare(page.pickedVehicle.own, own, "the same variant")
 
-        compare(Bridge.connectSession(uri), "")
+        compare(Harness.connectNow(uri), "")
         tryVerify(() => hub.byRef["key:trans_temp"] !== undefined
                         && hub.byRef["key:trans_temp"].name === "Transmission fluid temperature", 5000,
                   "the renamed signal under its key")

@@ -29,7 +29,7 @@ PhoneKit {
         main.width = 384
         main.height = 800
         main.font.pixelSize = 16
-        compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
+        compare(Harness.connectNow("mock://demo"), "", "mock://demo connects")
         const viewer = ["recordingsOpened", "recordingsViewer", "recordingsCompare",
                         "recordingsComparePull"].includes(data.tag)
         const importing = data.tag.startsWith("recordingsImport")

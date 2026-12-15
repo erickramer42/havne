@@ -148,8 +148,8 @@ TEST(BridgeTest, AFiringSoundsOnceInFiveSecondsAtTheLevelTheSetAttachedGives)
             LogTap log(bridge);
             ASSERT_TRUE(isOk(
                 bridge.saveConditions(QString::fromUtf8(mockConditions()))));
-            ASSERT_TRUE(bridge.connectSession(QStringLiteral("mock://refused"))
-                            .isEmpty());
+            ASSERT_TRUE(
+                connectNow(bridge, QStringLiteral("mock://refused")).isEmpty());
             ASSERT_TRUE(rowReads(bridge, 0, "on"));
             ASSERT_TRUE(isOk(
                 bridge.saveConditions(QString::fromUtf8(otherConditions()))));

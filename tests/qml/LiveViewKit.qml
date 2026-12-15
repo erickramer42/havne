@@ -55,7 +55,7 @@ TestCase {
     }
 
     function connectMock(page) {
-        compare(Bridge.connectSession("mock://demo"), "", "mock://demo connects")
+        compare(Harness.connectNow("mock://demo"), "", "mock://demo connects")
         const list = findChild(page, "signalList")
         verify(list.count > 0, "the mock set decodes signals")
         tryVerify(() => list.itemAtIndex(list.count - 1) !== null, 2000, "every row has a delegate")

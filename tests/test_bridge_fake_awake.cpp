@@ -9,7 +9,7 @@ TEST(BridgeTest, AMockConnectHoldsNothing)
 {
     AwakeSeam seam;
     SessionBridge bridge;
-    ASSERT_TRUE(bridge.connectSession(QStringLiteral("mock://")).isEmpty());
+    ASSERT_TRUE(connectNow(bridge, QStringLiteral("mock://")).isEmpty());
     EXPECT_EQ(AwakeSeam::takes.load(), 0);
     ASSERT_TRUE(disconnectAndWait(bridge));
     EXPECT_EQ(AwakeSeam::releases.load(), 0);
@@ -22,14 +22,14 @@ TEST(BridgeTest, AConnectHoldsTheHostOnlyWhenTicked)
     AwakeSeam seam;
     SessionBridge bridge;
     EXPECT_TRUE(bridge.keepAwake()) << "on by default";
-    ASSERT_TRUE(bridge.connectSession(fakeUri()).isEmpty());
+    ASSERT_TRUE(connectNow(bridge, fakeUri()).isEmpty());
     EXPECT_EQ(AwakeSeam::takes.load(), 1);
     EXPECT_EQ(AwakeSeam::why(), "Havne: reading a vehicle");
     ASSERT_TRUE(disconnectAndWait(bridge));
     EXPECT_EQ(AwakeSeam::releases.load(), 1) << "the close released it";
 
     bridge.setKeepAwake(false);
-    ASSERT_TRUE(bridge.connectSession(fakeUri()).isEmpty());
+    ASSERT_TRUE(connectNow(bridge, fakeUri()).isEmpty());
     EXPECT_EQ(AwakeSeam::takes.load(), 1) << "unticked: nothing taken";
     ASSERT_TRUE(disconnectAndWait(bridge));
 }
@@ -64,7 +64,7 @@ TEST(BridgeTest, ARefusedHoldLogsOneLine)
     AwakeSeam::refuse_with("no hold here");
     SessionBridge bridge;
     LogTap log(bridge);
-    ASSERT_TRUE(bridge.connectSession(fakeUri()).isEmpty()) << "the session runs";
+    ASSERT_TRUE(connectNow(bridge, fakeUri()).isEmpty()) << "the session runs";
     const QString line =
         QStringLiteral("Couldn't keep the computer awake: no hold here");
     EXPECT_EQ(log.count(line), 1) << log.join('\n').toStdString();
@@ -101,7 +101,7 @@ void disconnectsThenUnticks(SessionBridge& bridge, bool async)
         bridge.connectSessionAsync(fakeUri());
         ASSERT_TRUE(spinUntil([&once]() { return once; }, 10000, 10));
     } else {
-        ASSERT_TRUE(bridge.connectSession(fakeUri()).isEmpty());
+        ASSERT_TRUE(connectNow(bridge, fakeUri()).isEmpty());
         ASSERT_TRUE(once);
     }
     ASSERT_TRUE(
