@@ -316,7 +316,7 @@ def held_case(c):
     words = [r.get("words", "") for r in of_type(rows, "warning")
              if r.get("check") == "own_restore_file"]
     if code != 5 or w.get("recovery") != "needed" \
-            or "Recover the module" not in err or "writing" not in c.journal() \
+            or "don't start the engine: recover now" not in err or "writing" not in c.journal() \
             or len(words) != 1 or sha_of(c.raw)[:12] + "... can't be matched" \
             not in words[0]:
         return f"held: exit {code} {w!r} {words!r} {err!r}"

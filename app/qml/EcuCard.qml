@@ -68,6 +68,7 @@ Rectangle {
                 Row {
                     id: planRow
                     required property var modelData
+                    visible: actions.held === null
                     spacing: Theme.spacing
                     ThemedButton {
                         objectName: "opDump_" + planRow.modelData.id

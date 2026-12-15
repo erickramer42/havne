@@ -70,6 +70,8 @@ ranges and out of boot (ADR-0072); `WireInMap` covers the reads. `FlashSequence.
 adds the read-back and a block the module takes wrong while its check passes; TLC proves `WrittenIsWhole`. Constant
 change: `ECUIO_OPERATION_CHECK_READ_BACK` 0x400000, new.
 
+**Note (2026-12-15), a held end's words and the close after a recovery:** a held end (RECOVERY_NEEDED, CHECK_FAILED, a recovery that stops before its erase) says, before its cause: "keep the ignition on, don't disconnect the adapter or battery, don't start the engine: recover now" (HP Tuners' and Cobb's failed-write advice), and so does the module's recovery report. The words are core's, so the app, `havne-cli` and Python say the same, and recovery is the one action offered: core refuses any other run on a held module, the app's card shows only Recover while it is held and its question turns into the recovery's, and the CLI names `havne-cli recover`. Nothing is retried on its own and a held module still gets no traffic. A recovery or a restore that wrote and read back every sector ends with the plan's ignition-off close as a clean flash does (writes.md, the 2026-12-14 notes): the session set the same codes whichever image it wrote. A module's unasked frames during the key-off polls (a `41 05` flood, which the reference tool took for an answer) are no answer to a `10 01`: only a `50 01` or a `7F 10` counts.
+
 ## ADR-0068: A model-checked spec of the flash journal and its recovery
 
 **Status:** Accepted.

@@ -241,12 +241,20 @@ TestCase {
         compare(Harness.connectNow("mock://demo"), "")
         tryVerify(() => findChild(page, "ecu_0x7E8") !== null, 10000)
         page.plans = [flashPlan]
-        page.held = [heldEntry]
         const card = find(page, "ecu_0x7E8")
+        find(card, "opFlash_write").clicked()
+        page.held = [heldEntry]
+        Bridge.operation.ended("recovery_needed", "keep the ignition on: recover now")
+        const open = find(page, "operationPanel")
+        compare(open.kind, "recover", "a held end offers the recovery alone")
+        compare(find(open, "operationNote").text, "Ended recovery_needed: keep the ignition on: recover now")
+        find(open, "operationClose").clicked()
         verify(find(card, "heldState").visible)
+        verify(!find(card, "opFlash_write").visible, "no flash, restore or copy while held")
+        verify(!find(card, "opRestore_write").visible)
         find(card, "opRecover").clicked()
-        compare(find(page, "operationPanel").kind, "recover")
-        compare(find(find(page, "operationPanel"), "operationStart").text, "Recover this module")
+        compare(open.kind, "recover")
+        compare(find(open, "operationStart").text, "Recover this module")
 
         const band = createTemporaryObject(bandMaker, testCase.parent, { held: [heldEntry] })
         verify(band.shown)

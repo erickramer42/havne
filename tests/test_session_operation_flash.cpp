@@ -3,6 +3,7 @@
 
 #include "../core/src/error_detail.h"
 #include "../core/src/operation_journal.h"
+#include "../core/src/recovery_open.h"
 #include "../core/src/sha256.h"
 
 #include <gtest/gtest.h>
@@ -22,6 +23,11 @@
 namespace {
 using namespace session_operation;
 using namespace session_flash;
+
+std::string held(const char* why)
+{
+    return std::string(kEcuioHeldWords) + why;
+}
 
 void journal_at_erase(Bench& b, std::string* out)
 {
@@ -83,9 +89,7 @@ CASE_ROW(flash_erases, a_refused_erase_holds_the_module_and_keeps_its_journal,
     const ecuio_operation_state_t v = b.until_ended(20000);
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_RECOVERY_NEEDED) << v.words;
     EXPECT_EQ(v.nrc, 0x22);
-    EXPECT_STREQ(v.words, "the flash stopped after it began writing (the "
-                          "module refused a request, code 22): recover the "
-                          "module before it runs");
+    EXPECT_EQ(v.words, held(" (the module refused a request, code 22)"));
     EXPECT_EQ(b.count(0x11), 0u) << "a module that may have erased is held";
     EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::unfinished);
     EXPECT_EQ(recovery_of(b).state, ECUIO_RECOVERY_NEEDED);
@@ -172,9 +176,9 @@ CASE_ROW(module_lost, a_module_lost_past_the_floor_needs_the_flash_again, b)
     ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
     const ecuio_operation_state_t v = b.until_ended(20000);
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
-    EXPECT_STREQ(v.words, "the flash stopped after it began writing (the "
-                          "module stopped answering): recover the module "
-                          "before it runs");
+    EXPECT_EQ(v.words, held(" (the module stopped answering)"));
+    EXPECT_EQ(recovery_of(b).words, "a flash of this module didn't finish: " +
+                                        std::string(kEcuioHeldWords));
     EXPECT_EQ(b.count(0x11), 0u) << "no reset of a half-written module";
     EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::unfinished);
     const size_t ended_at = b.sent.size();
@@ -237,8 +241,8 @@ CASE_ROW(flash_erases, a_failed_check_ends_in_its_own_words, b)
     ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
     const ecuio_operation_state_t v = b.until_ended(20000);
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_CHECK_FAILED);
-    EXPECT_STREQ(v.words, "the module's own check of what was written "
-                          "failed: recover the module before it runs");
+    EXPECT_EQ(v.words,
+              held(" (the module's own check of what was written failed)"));
     EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::unfinished);
     EXPECT_EQ(b.count(0x11), 0u) << "ResetAfterCheck: no reset";
     EXPECT_FALSE(b.node.s.flash.boot_struck);

@@ -10,6 +10,10 @@
 struct ecuio_session;
 struct ecuio_recovery_slot;
 
+constexpr char kEcuioHeldWords[] =
+    "keep the ignition on, don't disconnect the adapter or battery, don't "
+    "start the engine: recover now";
+
 void ecuio_recovery_open(ecuio_session* s) noexcept;
 
 // trap: support_mutex held; made may throw bad_alloc

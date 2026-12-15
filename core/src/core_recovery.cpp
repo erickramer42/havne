@@ -17,8 +17,6 @@
 
 namespace {
 
-constexpr char kNeededWords[] =
-    "a flash of this module didn't finish: recover it before it runs";
 constexpr char kNothingErasedWords[] =
     "the flash stopped before anything was erased; the module is likely "
     "intact: recovering it is still offered";
@@ -136,8 +134,9 @@ void ecuio_recovery_fill(ecuio_module_recovery_t& r,
               (nothing ? ECUIO_RECOVERY_NOTHING_ERASED : 0u);
     std::snprintf(r.image, sizeof r.image, "%s",
                   ecuio_operation::journal_image(j.head).c_str());
-    std::memcpy(r.words, nothing ? kNothingErasedWords : kNeededWords,
-                nothing ? sizeof kNothingErasedWords : sizeof kNeededWords);
+    std::snprintf(r.words, sizeof r.words,
+                  nothing ? "%s" : "a flash of this module didn't finish: %s",
+                  nothing ? kNothingErasedWords : kEcuioHeldWords);
 }
 
 ecuio_module_recovery_t* ecuio_recovery_of(ecuio_session* s, uint32_t c,
