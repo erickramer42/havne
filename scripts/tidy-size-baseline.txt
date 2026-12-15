@@ -48,7 +48,6 @@ core/src/condition_file.cpp	read_signal_term	85	-
 core/src/core.cpp	ecuio_session_create	199	57
 core/src/core_dispatch.cpp	ecuio_session_dispatch_callbacks	131	57
 core/src/core_pick.cpp	ecuio_session_set_conditions	155	47
-core/src/core_pick.cpp	ecuio_session_set_focus_with	98	-
 core/src/csv_guess.h	decide_signals	162	104
 core/src/csv_guess.h	decide_time	95	53
 core/src/csv_guess.h	sample	88	-

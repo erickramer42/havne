@@ -191,10 +191,7 @@ void header_top(const ecuio_session_t* session,
 void header_focus_link(ecuio_session_t* session,
                        const ecuio_recorder_t* recorder, attach_build& b)
 {
-    {
-        std::lock_guard<std::mutex> f(session->focus_mutex);
-        b.named_focus = focus_now(session);
-    }
+    b.named_focus = session->focus.named();
     size_t named = 0;
     /* As many lines as the keys take; a reader appends them */
     const std::vector<std::string> parts =

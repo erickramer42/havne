@@ -15,23 +15,6 @@
 #include <memory>
 #include <vector>
 
-namespace ecuio_rec {
-
-/* The session's focus; the caller holds focus_mutex */
-focus_named focus_now(const ecuio_session_t* session)
-{
-    focus_named f;
-    f.ids = session->focus_ids;
-    f.pick = (session->focus_flags & ECUIO_FOCUS_DEFAULT_PICK) != 0;
-    f.no_rows = (session->focus_flags & ECUIO_FOCUS_NO_ROWS) != 0;
-    /* Only a session that asks has one: the others take it and change
-     * nothing */
-    f.min_sweep_ms = session->focus_requests ? session->focus_min_sweep_ms : 0;
-    return f;
-}
-
-} // namespace ecuio_rec
-
 namespace {
 
 /* The focus's activity lines into the pinned recorder's note queue: the
@@ -113,16 +96,7 @@ void ecuio_record_focus(ecuio_session_t* session)
     }
     try {
         focus_named f;
-        bool changed = false;
-        {
-            std::lock_guard<std::mutex> g(session->focus_mutex);
-            f = focus_now(session);
-            changed = !(f == r->named_focus);
-            if (changed) {
-                r->named_focus = f;
-            }
-        }
-        if (changed) {
+        if (session->focus.rename(r->named_focus, f)) {
             push_focus(r, f);
         }
     } catch (...) {
