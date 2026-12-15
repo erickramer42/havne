@@ -28,11 +28,10 @@ Connection**: pick the adapter (or type an address), pick a **Profile** (Default
 diagnostic session first), then **Connect**. The other options go after `?` in the address
 ([addresses.md](addresses.md)). A WiFi adapter isn't listed: **WiFi and other addresses: show** offers the
 two common WiFi addresses, and the computer or phone must be on the adapter's network first.
-An OBDX Pro also reads through its DVI frames: type `dvi://` and the port or WiFi address `elm327://` would
-take ([addresses.md](addresses.md#dvi-an-obdx-pro)); it is proven against a simulated adapter only.
+An OBDX Pro also reads through its DVI frames: type `dvi://` and the address `elm327://` would take
+([addresses.md](addresses.md#dvi-an-obdx-pro)); it is proven against a simulated adapter only.
 
-**Without a car:** Home's and Dash's lists end with a **Demo data** row, and **WiFi and other addresses:
-show** on Connection has a `mock://demo` button: a simulated car that runs every page.
+**Without a car:** Home's and Dash's lists end with a **Demo data** row: a simulated car (`mock://demo`) that runs every page.
 
 ### Bluetooth adapters
 
@@ -47,7 +46,6 @@ show** on Connection has a `mock://demo` button: a simulated car that runs every
 
 On Linux a serial port belongs to the `dialout` group (`uucp` on Arch); without it a connect fails with
 "permission denied". Add yourself once (`sudo usermod -aG dialout "$USER"`), then log out and back in.
-[linux.md](linux.md#adapters) covers ModemManager and SocketCAN.
 
 ## Read live values
 
@@ -60,8 +58,7 @@ On Linux a serial port belongs to the `dialout` group (`uucp` on Arch); without 
 4. Drag the chart to pause it and look back through the last two minutes while the values keep updating; a
    tap reads each trace's value at that moment. **Live** (or Space on a desktop) follows now again.
 
-A value never received shows a dash, never a made-up 0, and one older than 3 s dims. Units follow
-**Settings, Display, Units**.
+A value never received shows a dash, never a made-up 0, and one older than 3 s dims.
 
 ![Live: rpm, speed, MAF and lambda through a 3rd-gear pull onto the limiter](images/live.png)
 
@@ -74,12 +71,11 @@ A value never received shows a dash, never a made-up 0, and one older than 3 s d
    Cells, Number, Digits, Sparkline, Shift lights or Blank), then its signal. Its panel opens.
 3. **Change a gauge:** click it (tap on a phone); out of edit mode, a long press opens the same panel. It
    holds the label, **Change signal**, **Change kind** (signal, range, zones and size stay), the range
-   (**From** and **To**), the zones (**Cold below**, **Warning below**, **Danger below**, **Warning from**,
-   **Danger from**), decimals, **Color** (a named color, **Custom...** or Default), size (**Columns** and
-   **Rows**; on a phone **Columns** and **Height**), **Peak hold**, its place, **Copy** and **Paste after**.
-   A new gauge on a common signal starts with generic zones for a gasoline engine, not a diagnosis: ordinary
-   values to type over or clear. A signal with no range of its own says "Range guessed: set From and To."
-   until you set one. At Night every gauge draws in the Night tint.
+   (**From**, **To**), the zones (**Cold below**, **Warning below**, **Danger below**, **Warning from**,
+   **Danger from**), decimals, **Color**, size (**Columns** and **Rows**, or **Height** on a phone),
+   **Peak hold**, its place, **Copy** and **Paste after**.
+   A new gauge on a common signal starts with generic zones to type over or clear. A signal with no range
+   of its own says "Range guessed: set From and To." until you set one.
 4. **Move a gauge:** hold it and drag it. **Remove:** the **x** in its corner, or **Remove** in its panel.
 5. **Pages:** the tabs above the gauges are the pages. **+** (on a phone, **Add page** in the **Page** row)
    adds a blank page, a preset (Standard, Temperatures, Showcase) or the pages of a layout file. **Page**
@@ -88,16 +84,15 @@ A value never received shows a dash, never a made-up 0, and one older than 3 s d
 6. **Layout files:** **Export layout** writes this form's layout to a `.json` file and **Load layout** reads
    one back; a file names its form (phone or desktop) and is refused on the other, and one that can't be
    read, or came from a newer version, changes nothing. Where a gauge reads a signal file's signal, loading
-   says which files this vehicle lacks; import them under Signals. `havne-cli layout check <file>` reads a
-   file as Load layout would. **Phone layout** (a computer only, in edit mode, where the window is 432 px or
-   more) edits the phone's layout in a 384 px frame.
+   says which files this vehicle lacks; import them under Signals. **Phone layout** (a computer only, in
+   edit mode, in a window 432 px or wider) edits the phone's layout in a 384 px frame.
 7. **Undo** and **Redo** step through the changes since **Edit** (Ctrl+Z and Ctrl+Shift+Z on a desktop). A
    change from a panel outside edit mode offers its own Undo for a few seconds.
 8. Press **Done**.
 
 Each change is saved as it's made, and the desktop and the phone keep a layout each. Out of edit mode, the
 Left and Right arrows (a swipe on a phone) change pages. **Reset peaks** clears the peak marks; **Night**
-dims the page for a dark cabin.
+dims the page.
 
 ## Log a drive
 
@@ -128,11 +123,10 @@ Alerts** lists them.
    OK, not responding, requests failing or adapter lost, or a recording's frames check finding) and
    **Alert** as **Warning** or **Danger**. For a signal give **Above** or **Below**, the **Level** (in your
    units), a **Clears above** or **Clears below** level so it doesn't flicker, and **On after** and **off
-   after** seconds. **Add a term** with **All of these** or **Any of these** combines several.
-2. **Banner** shows the alert as a band under the header on every page, and over the gauges in the drive
-   view: the highest first (a danger above a warning, then the newest), with the value it fired at. A gauge
-   or Live value the alert reads takes its color. **Sound** plays a tone on Android: one beep for a warning,
-   two for a danger.
+   after** seconds. **Add a term** combines several (**All of these** or **Any of these**).
+2. **Banner** shows the alert as a band under the header on every page and over the gauges in the drive
+   view, a danger above a warning, then the newest, with the value it fired at. A gauge or Live value the
+   alert reads takes its color. **Sound** plays a tone on Android: one beep for a warning, two for a danger.
 3. **Record** (with **Before** and **After** seconds) makes the condition start an armed recording, and
    **Mark the recording** adds a marker when it fires.
 4. **Add from a signal's levels** makes alerts from a gauge's danger and warning levels. **Import...** and
@@ -150,9 +144,8 @@ Alerts** lists them.
    **Values** and **Frames** switch between decoded values and raw frames.
 3. **Export...** opens the choices: the format (**CSV**, **pcapng** for Wireshark, or **Folder**, a copy of
    the recording); for CSV, **Wide** (a column for each signal) or **Long** (a row for each value) and how
-   often a row is written (**Every sweep** writes a row once each signal has a new value, except a signal
-   far sparser than the rest, whose newest value goes in the others' rows); which signals; and **Raw, not
-   scrubbed**: left off, the file leaves out the vehicle's VIN and calibration IDs. Then **Save as...**.
+   often a row is written; which signals; and **Raw, not scrubbed**: left off, the file leaves out the
+   vehicle's VIN and calibration IDs. Then **Save as...**.
 4. **Replay** plays a recording back as a session, as if the car were connected. Disconnect first.
 
 ![A recording in the viewer: rpm and speed through the first loop's pulls, coolant and oil warming](images/desktop-recordings.png)
@@ -168,19 +161,16 @@ The Jump row steps between pulls and cruises: the arrows move the view to the pr
 is a band on the chart (**Bands** turns them off). **Stretches...** opens the levels the finder uses; an
 empty field, or 0, takes the default, and **Apply** finds them again. **A pull ends** chooses where: **At
 the throttle's lift** (the default) keeps a pull run onto the limiter whole, its fuel cut included; **At top
-speed** ends it where speed stops rising. `havne-cli view --stretches --pull-end top-speed` and Python's
-`pull_end="top-speed"` read it the same way.
+speed** ends it where speed stops rising ([cli.md, view](reference/cli.md#view)).
 
 A recording that holds conditions draws each time one was on as a bar along the chart's foot;
-**Conditions...** lists them. **Save report...** writes a health report of the recording: its codes,
-readiness and key values. **Import** on the list brings in a candump log or another logger's CSV as a
-recording, with an optional **Label**; a CSV row with no time is left out, and the import says how many.
+**Conditions...** lists them. **Save report...** writes a health report: its codes, readiness and key
+values. **Import** on the list brings in a candump log or another logger's CSV, with an optional **Label**.
 
 **Compare...**, beside **Export**, lines two recordings up: **Align a pull** lines them up on a pull you
 choose in each (full throttle for a second or more while the car accelerates), to lay a pull from before a
 change over the same pull after it, and **Difference** adds a trace of the compared recording less this one
-for each plotted signal both hold in the same unit (a flat line at zero means they agree). `havne-cli view
---align-on pull:2` puts every recording's second pull at 0.
+for each plotted signal both hold in the same unit (a flat line at zero means they agree).
 
 ## Read and clear codes
 
@@ -198,8 +188,7 @@ To clear the codes:
    sent. The page then shows what the ECU reports after the clear.
 
 A clear sets the readiness monitors back to incomplete, so the car can fail an emissions inspection until
-some driving completes them. `havne-cli dids <uri> <DID>...` reads 1 to 6 of a module's DIDs in one
-request and prints each answer, or the refusal by name ([ADR-0071](adr/core.md)).
+some driving completes them.
 
 ![Diagnostics: the inspection verdict, an ECU's codes with their titles, and the readiness monitors](images/desktop-diagnostics.png)
 
@@ -238,9 +227,9 @@ computed) is worked out from other signals, such as boost as manifold pressure l
 3. To try it, type a value for each signal it reads to see the value it gives or why there is none; while
    connected, **Use the session's values** fills them in. Unit and decimals are optional.
 
-A note on Save explains a file-format change ("This file now needs Havne 0.8.0 or newer": an older Havne
-can't read it) or that the vehicle's signals now extend obd2's (the car is asked obd2's PIDs and your DIDs).
-A name that is one of obd2's signals replaces it. Connect `mock://demo` to see a computed signal move without a car.
+A note on Save explains a file-format change (an older Havne can't read the file) or that the vehicle's
+signals now extend obd2's (the car is asked obd2's PIDs and your DIDs). A name that is one of obd2's
+signals replaces it.
 
 ### A plugin that talks to a module: consent and unlock
 
@@ -252,14 +241,13 @@ answer with a key) names its publisher, and Havne asks your consent before that 
   consent to this version (any change asks again); **Decline** (or Escape, or 120 seconds with no answer)
   goes on reading the plugin's signals and sends nothing else. The record holds the plugin's id, version,
   fingerprint, the publisher's name and the date; nothing of the car.
-- **Withdraw it** in Settings, Signals, under Plugins. `havne-cli plugins terms <package>` prints the terms
-  and fingerprint, `plugins consent <package> --give <fingerprint>` gives, and `--list`, `--withdraw <id>`
-  and `--withdraw-file <fingerprint>` do the rest. A `havne-cli stream` or `log` with such a plugin and no
-  consent sends nothing; the app and `havne-cli` share one consent file.
+- **Withdraw it** in Settings, Signals, under Plugins. `havne-cli plugins` prints the terms, gives, lists
+  and withdraws consent ([cli.md, plugins](reference/cli.md#plugins)); with no consent a `stream` or `log`
+  sends nothing, and the app and `havne-cli` share one consent file.
 - **Unlock a module.** Diagnostics shows **Unlock...** on the card of a module the plugin talks to. The
   dialog repeats the engine and lockout warnings, and **Unlock this module** is your word for one attempt:
   the plugin's code works out the key and Havne sends it once. A wrong key counts against the module's own
-  limit. `havne-cli stream --unlock <ecu>:<level>` and Python's `Session.unlock` do the same.
+  limit. `havne-cli stream --unlock <ecu>:<level>` does the same.
 - **Signatures.** Havne doesn't check a plugin's signature; check one with a tool of your own first.
 
 ## Copy, flash and recover a module
@@ -269,23 +257,22 @@ A [plugin](plugins.md) with a module's plans and your consent (above) adds **Cop
 write has run only against the simulated ECU, never on a car.
 
 1. **Copy memory...** saves a copy, listed in **Settings, Backups** (**Verify**, **Export...**, **Import a
-   copy...**); `havne-cli dump <uri> --plugin <pkg> --out <folder> --yes` and `havne-cli dumps verify <file>`.
+   copy...**); `havne-cli dump` and `havne-cli dumps verify`.
 2. **Flash...** writes an image once a copy of the module was taken (or **I hold my own restore of this
    module**); **Restore...** writes a copy back (`havne-cli flash`, `havne-cli restore`).
 3. Every write is held to the module's **memory map** in the plugin ([ADR-0072](adr/flash.md)): a flash
    naming no map is refused at import, a module whose identifier (hardware, software or base) the map
    doesn't list is refused before anything is sent, and a request outside the map never goes out.
 4. A flash that stops part-written leaves only **Recover...** until the module is whole; Home lists it from the start
-   (`havne-cli recover <uri> --plugin <pkg>`, Python's `recover`). Recover now: tick the power checklist, keep the
-   ignition on, the engine off and the adapter and battery connected until it ends. With no VIN read it asks **Is
-   this the car connected now?**, nothing preselected; a silent bootloader gets a retry, then a bench flash package.
+   (`havne-cli recover`). Recover now: tick the power checklist, keep the ignition on, the engine off and
+   the adapter and battery connected until it ends. With no VIN read it asks **Is this the car connected
+   now?**, nothing preselected; a silent bootloader gets a retry, then a bench flash package.
 
 ## The Activity page, Settings and the drive view
 
-**Activity** has the activity log and, in its **Frames** view, the raw frames, filtered by ID, data bytes,
-length, time, direction and flag, and exported as CSV with the car's identity left out. It opens from the
-status in the top bar (on a phone, from the Activity row at the end of Settings) and from a failed connect's
-**Show activity**. **Settings** is a list of pages: Connection, Vehicle, Signals, Recording, Display (with
+**Activity** has the activity log and, in its **Frames** view, the raw frames, filtered and exported as CSV
+with the car's identity left out. It opens from the status in the top bar (on a phone, from the Activity
+row at the end of Settings) and from a failed connect's **Show activity**. **Settings** is a list of pages: Connection, Vehicle, Signals, Recording, Display (with
 the theme) and Advanced, whose **developer mode** adds a frame-rate badge, the Recordings viewer's frame
 test, Export's raw frames and the adapter relay.
 
