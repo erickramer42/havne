@@ -20,6 +20,7 @@
 #include "request_conversation.h"
 #include "request_turns.h"
 #include "socketcan_send.h"
+#include "worker_turn.h"
 
 #include <errno.h>
 #include <linux/can.h>
@@ -392,36 +393,39 @@ struct request_sends {
 };
 
 /* The worker's locals, in the order the loop declared them */
-struct worker_state {
-    ecuio_session_t* s;
-    ecuio_request_engine& e;
+struct worker_state : ecuio_worker_turn {
+    ecuio_socketcan_transport* t;
     isotp_rx& iso;
     socketcan_clock clock;
     link_health h;
     ecuio_unpicked_check unpicked_check;
     uint32_t drops = 0;
     bool overflow_pending = false;
-    uint32_t published[ECUIO_MAX_CHANNELS] = {};
-    uint32_t published_identity[ECUIO_MAX_CHANNELS] = {};
-    uint32_t published_diagnostics[ECUIO_MAX_CHANNELS] = {};
-    uint32_t published_codes[ECUIO_MAX_CHANNELS] = {};
-    uint32_t diag_seen = 0;
-    uint32_t clear_seen = 0;     /* ecuio_take_clear_requests' count */
-    ecuio_focus_seen focus_seen; /* what ecuio_take_focus took */
-    ecuio_modules_seen modules_seen; /* what ecuio_take_modules took */
-    int64_t timing_at = 0;
     request_sends sends;
 
-    explicit worker_state(ecuio_socketcan_transport* t)
-        : s(t->session), e(t->engine), iso(*t->isotp),
-          h(s->last_error, s->error_count, s->record_link.get(), s, t->epoch,
+    explicit worker_state(ecuio_socketcan_transport* tr)
+        : ecuio_worker_turn(tr->session, tr->engine, true, tr->probe), t(tr),
+          iso(*tr->isotp),
+          h(s->last_error, s->error_count, s->record_link.get(), s, tr->epoch,
             &clock.last_out_us, &clock.last_host_us),
-          sends(t, h)
+          sends(tr, h)
     {
     }
-};
 
-enum class socket_step { go, again, stopped };
+    bool stop_requested() const { return t->stop.load(); }
+    int64_t now() const { return now_us(t); }
+    uint32_t chan_count() const { return t->chan_count; }
+    uint32_t rx_id(uint32_t c) const { return t->rx_ids[c]; }
+    const isotp_rx* isotp() const { return &iso; }
+    void follow_modules();
+    void serve_run_lines();
+    void on_recovered() {}
+    void serve_battery() {}
+    bool rest() { return false; }
+    void send_aside();
+    ecuio_pass pass();
+    void leave() { leave_sessions(t); }
+};
 
 /* One frame's values, for the steps that take it */
 struct frame_in {
@@ -456,45 +460,29 @@ void follow_modules(ecuio_socketcan_transport* t, worker_state& w)
     }
 }
 
-void begin_worker(ecuio_socketcan_transport* t, worker_state& w)
-{
-    ecuio_session_t* s = w.s;
-    ecuio_request_engine& e = w.e;
-    if (t->probe) {
-        ecuio_engine_probe(&e);
-    }
-    /* A focus set before start applies from the first request, and the
-     * seam's talk handed over before start is that request */
-    ecuio_take_focus(s, &e, w.focus_seen);
-    (void)ecuio_take_modules(s, &e, w.modules_seen, now_us(t));
-    follow_modules(t, w);
-    ecuio_take_test_talk(s, &e, now_us(t));
-    ecuio_conversations_start(s, &e, now_us(t));
-}
-
-socket_step socket_pass(ecuio_socketcan_transport* t, worker_state& w)
+ecuio_pass socket_pass(ecuio_socketcan_transport* t, worker_state& w)
 {
     link_health& h = w.h;
     if (t->fd < 0) {
         if (wait_for_stop(t, h.backoff_ms ? h.backoff_ms
                                           : LINK_BACKOFF_BASE_MS)) {
-            return socket_step::stopped;
+            return ecuio_pass::stopped;
         }
         t->fd = reopen(t);
         if (t->fd < 0) {
             h.backoff_ms = link_backoff_next(
                 h.backoff_ms ? h.backoff_ms : LINK_BACKOFF_BASE_MS);
-            return socket_step::again;
+            return ecuio_pass::again;
         }
         w.drops = 0;
         (void)isotp_end_all(w.iso);
         w.sends.reopened();
     }
-    return socket_step::go;
+    return ecuio_pass::go;
 }
 
 /* The poll until the next event; *ready_out is its result */
-socket_step wait_pass(ecuio_socketcan_transport* t, worker_state& w,
+ecuio_pass wait_pass(ecuio_socketcan_transport* t, worker_state& w,
                       int64_t now, int* ready_out)
 {
     ecuio_request_engine& e = w.e;
@@ -507,15 +495,15 @@ socket_step wait_pass(ecuio_socketcan_transport* t, worker_state& w,
     *ready_out = ready;
     if (ready < 0) {
         if (errno == EINTR) {
-            return socket_step::again;
+            return ecuio_pass::again;
         }
         link_on_read(h, true, false, false);
         close(t->fd);
         t->fd = -1;
-        return socket_step::again;
+        return ecuio_pass::again;
     }
     if (p[1].revents != 0) {
-        return socket_step::stopped;
+        return ecuio_pass::stopped;
     }
     if (ready == 0) {
         if (!asking && !sends.pending.active) {
@@ -528,7 +516,7 @@ socket_step wait_pass(ecuio_socketcan_transport* t, worker_state& w,
             }
         }
     }
-    return socket_step::go;
+    return ecuio_pass::go;
 }
 
 void error_frame(ecuio_socketcan_transport* t, worker_state& w,
@@ -705,32 +693,22 @@ void serve_run_lines(ecuio_session_t* s)
     l.count = 0;
 }
 
-void serve_session(ecuio_socketcan_transport* t, worker_state& w)
+void worker_state::follow_modules()
 {
-    ecuio_session_t* s = w.s;
-    serve_run_lines(s);
-    ecuio_request_engine& e = w.e;
-    link_health& h = w.h;
-    if (h.recovered) {
-        h.recovered = false;
-        if (t->probe) {
-            ecuio_engine_probe(&e);
-        }
-        ecuio_engine_rescan(&e);
-    }
-    ecuio_take_diag_request(s, &e, w.diag_seen);
-    ecuio_take_clear_requests(s, &e, &w.clear_seen);
-    ecuio_take_codes_requests(s, &e);
-    ecuio_take_test_talk(s, &e, now_us(t));
-    ecuio_take_did_read(s, &e, now_us(t));
-    ecuio_take_focus(s, &e, w.focus_seen);
-    (void)ecuio_take_modules(s, &e, w.modules_seen, now_us(t));
-    follow_modules(t, w);
-    ecuio_step_conversations(s, &e, now_us(t));
+    ::follow_modules(t, *this);
+}
+
+void worker_state::serve_run_lines()
+{
+    ::serve_run_lines(s);
+}
+
+void worker_state::send_aside()
+{
     if (e.aside_due && t->proof.halted) {
         e.aside_due = false;
         e.aside_failed = true;
-    } else if (e.aside_due && !w.sends.send.active && !t->proof.confirming) {
+    } else if (e.aside_due && !sends.send.active && !t->proof.confirming) {
         e.aside_due = false;
         isotp_can f;
         f.id = e.aside_tx;
@@ -741,21 +719,24 @@ void serve_session(ecuio_socketcan_transport* t, worker_state& w)
             e.aside_failed = true;
         }
     }
-    for (uint32_t c = 0; c < t->chan_count; ++c) {
-        ecuio_publish_support(s, e, c, t->rx_ids[c], w.published[c]);
-        ecuio_publish_identity(s, e, c, t->rx_ids[c], w.published_identity[c]);
-        ecuio_publish_diagnostics(s, e, c, t->rx_ids[c],
-                                  w.published_diagnostics[c]);
-        ecuio_publish_module_codes(s, e, c, t->rx_ids[c], w.published_codes[c]);
-    }
-    ecuio_publish_timing(s, e, &w.iso, now_us(t), w.timing_at, false);
 }
 
-void end_worker(ecuio_socketcan_transport* t, worker_state& w)
+ecuio_pass worker_state::pass()
 {
-    ecuio_conversations_end(w.s, &w.e);
-    leave_sessions(t);
-    ecuio_publish_timing(w.s, w.e, &w.iso, now_us(t), w.timing_at, true);
+    const ecuio_pass p = socket_pass(t, *this);
+    if (p != ecuio_pass::go) {
+        return p;
+    }
+    const int64_t at = now_us(t);
+    sends.expire(at);
+    sends.send_next(at);
+    int ready = 0;
+    const ecuio_pass waited = wait_pass(t, *this, at, &ready);
+    if (waited != ecuio_pass::go) {
+        return waited;
+    }
+    read_pass(t, *this, ready);
+    return ecuio_pass::go;
 }
 
 } // namespace
@@ -781,34 +762,7 @@ namespace ecuio_socketcan {
 void request_worker(ecuio_socketcan_transport* t)
 {
     worker_state w(t);
-    begin_worker(t, w);
-    while (!t->stop.load()) {
-        link_judge_waiting(w.h);
-        const socket_step s = socket_pass(t, w);
-        if (s == socket_step::stopped) {
-            break;
-        }
-        if (s == socket_step::again) {
-            continue;
-        }
-
-        const int64_t now = now_us(t);
-        w.sends.expire(now);
-        w.sends.send_next(now);
-
-        int ready = 0;
-        const socket_step p = wait_pass(t, w, now, &ready);
-        if (p == socket_step::stopped) {
-            break;
-        }
-        if (p == socket_step::again) {
-            continue;
-        }
-        read_pass(t, w, ready);
-        serve_session(t, w);
-    }
-    serve_run_lines(w.s);
-    end_worker(t, w);
+    ecuio_worker_run(w);
 }
 
 } // namespace ecuio_socketcan

@@ -15,6 +15,7 @@
 #include "request_conversation.h"
 #include "request_turns.h"
 #include "precise_wait.h"
+#include "worker_turn.h"
 
 #include <algorithm>
 #include <chrono>
@@ -334,37 +335,43 @@ uint32_t held_channels(const transport* t, int64_t now, int64_t* left)
 }
 
 /* What the worker keeps across its passes, made in this order */
-struct worker_state {
+struct worker_state : ecuio_worker_turn {
+    transport* t;
     link_health h;
     ecuio_unpicked_check unpicked_check;
-    uint32_t published[ECUIO_MAX_CHANNELS] = {};
-    uint32_t published_identity[ECUIO_MAX_CHANNELS] = {};
-    uint32_t published_diagnostics[ECUIO_MAX_CHANNELS] = {};
-    uint32_t published_codes[ECUIO_MAX_CHANNELS] = {};
-    uint32_t diag_seen = 0;
-    uint32_t clear_seen = 0;     /* ecuio_take_clear_requests' count */
-    ecuio_focus_seen focus_seen; /* what ecuio_take_focus took */
-    ecuio_modules_seen modules_seen; /* what ecuio_take_modules took */
     ecuio_engine_turns turns;    /* which channel asks next */
     const bool passive;
     /* A requesting worker's waits to the engine's next event end on
      * time (precise_wait.h) */
     ecuio_precise_wait precise;
     uint32_t relisten_ms = 0;
-    int64_t timing_at = 0;
 
-    explicit worker_state(transport* t)
-        : h(t->session->last_error, t->session->error_count,
-            t->session->record_link.get(), t->session, t->epoch),
-          passive(asks_nothing(t)), precise(!passive)
+    explicit worker_state(transport* tr)
+        : ecuio_worker_turn(tr->session, tr->engine, true, tr->probe), t(tr),
+          h(tr->session->last_error, tr->session->error_count,
+            tr->session->record_link.get(), tr->session, tr->epoch),
+          passive(asks_nothing(tr)), precise(!passive)
     {}
+
+    bool stop_requested() const { return t->stop.requested(); }
+    int64_t now() const { return now_us(t); }
+    uint32_t chan_count() const { return t->chan_count; }
+    uint32_t rx_id(uint32_t c) const { return t->rx_ids[c]; }
+    const isotp_rx* isotp() const { return &t->isotp; }
+    void follow_modules();
+    void on_recovered() {}
+    void send_aside() {}
+    void serve_battery();
+    void serve_run_lines();
+    ecuio_pass pass();
+    bool rest();
+    void leave() { leave_sessions(t); }
 };
 
 /* The pass's start: the waits that ran out end; the time, read once */
 int64_t expire_waits(transport* t, worker_state& w)
 {
     ecuio_request_engine& e = t->engine;
-    link_judge_waiting(w.h);
     if (!e.operation_hold) {
         t->read_slowest_us = 0;
     }
@@ -639,40 +646,45 @@ void serve_run_lines(transport* t)
     l.count = 0;
 }
 
-/* What the session asked for since the last pass, and what it's told */
-void serve_session(transport* t, worker_state& w)
+void worker_state::follow_modules()
 {
-    ecuio_request_engine& e = t->engine;
-    serve_battery(t);
-    serve_run_lines(t);
-    if (w.h.recovered) {
-        w.h.recovered = false;
-        if (t->probe) {
-            ecuio_engine_probe(&e);
-        }
-        /* the scan's and identification's unanswered requests */
-        ecuio_engine_rescan(&e);
+    ecuio_elm327::follow_modules(t, *this);
+}
+
+void worker_state::serve_battery()
+{
+    ecuio_elm327::serve_battery(t);
+}
+
+void worker_state::serve_run_lines()
+{
+    ecuio_elm327::serve_run_lines(t);
+}
+
+ecuio_pass worker_state::pass()
+{
+    const int64_t now = expire_waits(t, *this);
+    if (!t->configured) {
+        return setup_pass(t, *this) ? ecuio_pass::go : ecuio_pass::stopped;
     }
-    ecuio_take_diag_request(t->session, &e, w.diag_seen);
-    ecuio_take_clear_requests(t->session, &e, &w.clear_seen);
-    ecuio_take_codes_requests(t->session, &e);
-    ecuio_take_test_talk(t->session, &e, now_us(t));
-    ecuio_take_did_read(t->session, &e, now_us(t));
-    ecuio_take_focus(t->session, &e, w.focus_seen);
-    (void)ecuio_take_modules(t->session, &e, w.modules_seen, now_us(t));
-    follow_modules(t, w);
-    ecuio_step_conversations(t->session, &e, now_us(t));
-    for (uint32_t c = 0; c < t->chan_count; ++c) {
-        ecuio_publish_support(t->session, e, c, t->rx_ids[c], w.published[c]);
-        ecuio_publish_identity(t->session, e, c, t->rx_ids[c],
-                               w.published_identity[c]);
-        ecuio_publish_diagnostics(t->session, e, c, t->rx_ids[c],
-                                  w.published_diagnostics[c]);
-        ecuio_publish_module_codes(t->session, e, c, t->rx_ids[c],
-                                   w.published_codes[c]);
+    const elm327_io io = adapter_pass(t, *this, now);
+    if (io == elm327_io::stopped) {
+        return ecuio_pass::stopped;
     }
-    ecuio_publish_timing(t->session, e, &t->isotp, now_us(t), w.timing_at,
-                         false);
+    judge_io(t, *this, io);
+    return ecuio_pass::go;
+}
+
+bool worker_state::rest()
+{
+    if (h.backoff_ms == 0) {
+        return false;
+    }
+    if (backoff_sleep(t, h.backoff_ms)) {
+        return true;
+    }
+    h.backoff_ms = link_backoff_next(h.backoff_ms);
+    return false;
 }
 
 } // namespace
@@ -700,42 +712,8 @@ void serve_session(transport* t, worker_state& w)
  * reset by a message heard. */
 void elm327_worker(transport* t)
 {
-    ecuio_request_engine& e = t->engine;
     worker_state w(t);
-    if (t->probe) {
-        ecuio_engine_probe(&e);
-    }
-    /* A focus set before start applies from the first request */
-    ecuio_take_focus(t->session, &e, w.focus_seen);
-    (void)ecuio_take_modules(t->session, &e, w.modules_seen, now_us(t));
-    follow_modules(t, w);
-    ecuio_conversations_start(t->session, &e, now_us(t));
-
-    while (!t->stop.requested()) {
-        const int64_t now = expire_waits(t, w);
-        if (!t->configured) {
-            if (!setup_pass(t, w)) {
-                break;
-            }
-        } else {
-            const elm327_io io = adapter_pass(t, w, now);
-            if (io == elm327_io::stopped) {
-                break;
-            }
-            judge_io(t, w, io);
-        }
-        serve_session(t, w);
-        if (w.h.backoff_ms > 0) {
-            if (backoff_sleep(t, w.h.backoff_ms)) {
-                break;
-            }
-            w.h.backoff_ms = link_backoff_next(w.h.backoff_ms);
-        }
-    }
-    ecuio_conversations_end(t->session, &e);
-    leave_sessions(t);
-    ecuio_publish_timing(t->session, e, &t->isotp, now_us(t), w.timing_at,
-                         true);
+    ecuio_worker_run(w);
 }
 
 } // namespace ecuio_elm327

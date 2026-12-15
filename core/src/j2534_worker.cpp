@@ -41,6 +41,7 @@
 #include "isotp.h"
 #include "ecuio/profile.h"
 #include "precise_wait.h"          /* the wait after an empty read */
+#include "worker_turn.h"
 
 #include <algorithm>
 #include <atomic>
@@ -382,42 +383,6 @@ void ask_channels(ecuio_j2534_transport* t, ecuio_request_engine& e,
         });
 }
 
-/* The worker's locals, in the order the loop declared them */
-struct worker_state {
-    ecuio_request_engine& e;
-    const bool requests;
-    /* A requesting worker's waits end on time, not on Windows' 15.6 ms
-     * step (precise_wait.h): the floor between requests is the engine's */
-    ecuio_precise_wait precise;
-    link_health h;
-    ecuio_unpicked_check unpicked_check;
-    uint32_t published[ECUIO_MAX_CHANNELS] = {};
-    uint32_t published_identity[ECUIO_MAX_CHANNELS] = {};
-    uint32_t published_diagnostics[ECUIO_MAX_CHANNELS] = {};
-    uint32_t published_codes[ECUIO_MAX_CHANNELS] = {};
-    uint32_t diag_seen = 0;
-    uint32_t clear_seen = 0;     /* ecuio_take_clear_requests' count */
-    ecuio_focus_seen focus_seen; /* what ecuio_take_focus took */
-    ecuio_modules_seen modules_seen; /* what ecuio_take_modules took */
-    int64_t timing_at = 0;
-    /* how far the last read covered (ecuio_engine_wait_unread): an empty
-     * read that waited out its timeout to its end, any other its start */
-    int64_t read_us = 0;
-    /* made after attach's ecuio_engine_init: its chosen rows are this
-     * table's, and it ends with the worker */
-    j2534_hold hold;
-
-    explicit worker_state(ecuio_j2534_transport* t)
-        : e(t->engine), requests(j2534_asks(t)), precise(requests),
-          h(t->session->last_error, t->session->error_count,
-            t->session->record_link.get(), t->session, t->epoch,
-            &t->clock.last_us, &t->clock.last_host_us)
-    {
-        hold.on = t->hold;
-    }
-};
-
-/* What read_pass leaves for the steps after it */
 struct read_step {
     read_outcome o;
     bool timer_only = false;
@@ -426,22 +391,46 @@ struct read_step {
     bool stopped = false;
 };
 
-void begin_worker(ecuio_j2534_transport* t, worker_state& w)
-{
-    ecuio_request_engine& e = w.e;
-    const bool requests = w.requests;
-    if (requests && t->probe) {
-        ecuio_engine_probe(&e);
+struct worker_state : ecuio_worker_turn {
+    ecuio_j2534_transport* t;
+    /* A requesting worker's waits end on time, not on Windows' 15.6 ms
+     * step (precise_wait.h): the floor between requests is the engine's */
+    ecuio_precise_wait precise;
+    link_health h;
+    ecuio_unpicked_check unpicked_check;
+    /* how far the last read covered (ecuio_engine_wait_unread): an empty
+     * read that waited out its timeout to its end, any other its start */
+    int64_t read_us = 0;
+    /* made after attach's ecuio_engine_init: its chosen rows are this
+     * table's, and it ends with the worker */
+    j2534_hold hold;
+    read_step rs;
+
+    explicit worker_state(ecuio_j2534_transport* tr)
+        : ecuio_worker_turn(tr->session, tr->engine, j2534_asks(tr),
+                            tr->probe),
+          t(tr), precise(requests),
+          h(tr->session->last_error, tr->session->error_count,
+            tr->session->record_link.get(), tr->session, tr->epoch,
+            &tr->clock.last_us, &tr->clock.last_host_us)
+    {
+        hold.on = tr->hold;
     }
-    if (requests) {
-        /* A focus set before start applies from the first request */
-        ecuio_take_focus(t->session, &e, w.focus_seen);
-        (void)ecuio_take_modules(t->session, &e, w.modules_seen,
-                                 engine_now_us(t));
-        (void)j2534_filters_follow(t, false);
-        ecuio_conversations_start(t->session, &e, engine_now_us(t));
-    }
-}
+
+    bool stop_requested() const { return t->stop.requested(); }
+    int64_t now() const { return engine_now_us(t); }
+    uint32_t chan_count() const { return t->chan_count; }
+    uint32_t rx_id(uint32_t c) const { return t->chans[c].rx_id; }
+    const isotp_rx* isotp() const { return nullptr; }
+    void follow_modules() { (void)j2534_filters_follow(t, false); }
+    void on_recovered() { j2534_hold_recovered(hold); }
+    void serve_battery();
+    void serve_run_lines();
+    void send_aside();
+    ecuio_pass pass();
+    bool rest();
+    void leave();
+};
 
 /* A read's matched frame, to the engine, the conversations and the hold */
 void take_reply(ecuio_j2534_transport* t, worker_state& w,
@@ -483,7 +472,6 @@ void read_before_expiry(ecuio_j2534_transport* t, worker_state& w)
 
 void pass_start(ecuio_j2534_transport* t, worker_state& w)
 {
-    link_judge_waiting(w.h);
     if (w.requests) {
         ecuio_key_windows_judge(&w.e, w.h);
         read_before_expiry(t, w);
@@ -544,25 +532,8 @@ read_step read_pass(ecuio_j2534_transport* t, worker_state& w)
     return rs;
 }
 
-void after_read(ecuio_j2534_transport* t, worker_state& w)
-{
-    ecuio_request_engine& e = w.e;
-    const bool requests = w.requests;
-    if (w.h.recovered) {
-        w.h.recovered = false;
-        j2534_hold_recovered(w.hold);
-        if (requests && t->probe) {
-            ecuio_engine_probe(&e);
-        }
-        if (requests) {
-            /* the scan's and identification's unanswered requests */
-            ecuio_engine_rescan(&e);
-        }
-    }
-}
-
 /* A failed read is no reading, never the link's failure */
-void serve_battery(ecuio_j2534_transport* t)
+void worker_state::serve_battery()
 {
     ecuio_battery_slot& b = t->session->battery;
     if (b.want == b.served) {
@@ -579,46 +550,13 @@ void serve_battery(ecuio_j2534_transport* t)
     b.served = b.want;
 }
 
-void serve_run_lines(ecuio_j2534_transport* t)
+void worker_state::serve_run_lines()
 {
     ecuio_run_lines& l = t->session->run_lines;
     for (uint32_t i = 0; i < l.count; ++i) {
         ecuio_j2534_log_line(t->handle, l.text[i]);
     }
     l.count = 0;
-}
-
-void serve_session(ecuio_j2534_transport* t, worker_state& w)
-{
-    ecuio_request_engine& e = w.e;
-    const bool requests = w.requests;
-    serve_battery(t);
-    serve_run_lines(t);
-    if (requests) {
-        ecuio_take_diag_request(t->session, &e, w.diag_seen);
-        ecuio_take_clear_requests(t->session, &e, &w.clear_seen);
-        ecuio_take_codes_requests(t->session, &e);
-        ecuio_take_test_talk(t->session, &e, engine_now_us(t));
-        ecuio_take_did_read(t->session, &e, engine_now_us(t));
-        ecuio_take_focus(t->session, &e, w.focus_seen);
-        (void)ecuio_take_modules(t->session, &e, w.modules_seen,
-                                 engine_now_us(t));
-        (void)j2534_filters_follow(t, false);
-        ecuio_step_conversations(t->session, &e, engine_now_us(t));
-        send_aside(t, e);
-    }
-    for (uint32_t c = 0; requests && c < t->chan_count; ++c) {
-        ecuio_publish_support(t->session, e, c, t->chans[c].rx_id,
-                              w.published[c]);
-        ecuio_publish_identity(t->session, e, c, t->chans[c].rx_id,
-                               w.published_identity[c]);
-        ecuio_publish_diagnostics(t->session, e, c, t->chans[c].rx_id,
-                                  w.published_diagnostics[c]);
-        ecuio_publish_module_codes(t->session, e, c, t->chans[c].rx_id,
-                                   w.published_codes[c]);
-    }
-    ecuio_publish_timing(t->session, e, nullptr, engine_now_us(t),
-                         w.timing_at, false);
 }
 
 /* True when the stop was seen while waiting */
@@ -638,14 +576,26 @@ bool pass_wait(ecuio_j2534_transport* t, worker_state& w, const read_step& rs)
     return false;
 }
 
-void end_worker(ecuio_j2534_transport* t, worker_state& w)
+void worker_state::send_aside()
 {
-    if (w.requests) {
-        ecuio_conversations_end(t->session, &w.e);
-        leave_sessions(t, w.h);
-    }
-    ecuio_publish_timing(t->session, w.e, nullptr, engine_now_us(t),
-                         w.timing_at, true);
+    ::send_aside(t, e);
+}
+
+ecuio_pass worker_state::pass()
+{
+    pass_start(t, *this);
+    rs = read_pass(t, *this);
+    return rs.stopped ? ecuio_pass::stopped : ecuio_pass::go;
+}
+
+bool worker_state::rest()
+{
+    return pass_wait(t, *this, rs);
+}
+
+void worker_state::leave()
+{
+    leave_sessions(t, h);
 }
 
 } // namespace
@@ -678,20 +628,7 @@ void end_worker(ecuio_j2534_transport* t, worker_state& w)
 void ecuio_j2534::j2534_worker(ecuio_j2534_transport* t)
 {
     worker_state w(t);
-    begin_worker(t, w);
-    while (!t->stop.requested()) {
-        pass_start(t, w);
-        const read_step rs = read_pass(t, w);
-        if (rs.stopped) {
-            break;
-        }
-        after_read(t, w);
-        serve_session(t, w);
-        if (pass_wait(t, w, rs)) {
-            break;
-        }
-    }
-    end_worker(t, w);
+    ecuio_worker_run(w);
 }
 
 #endif
