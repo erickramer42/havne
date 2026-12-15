@@ -1,0 +1,2 @@
+### Fixed
+- A recovery refused because the bootloader answers none of the plan's hardware, software or base ids now shows its whole refusal; the longest one was cut short.

@@ -97,7 +97,7 @@ inline void words_of(const session_run& o, uint32_t end, char* out, size_t cap)
                       static_cast<unsigned>(r.fault_got),
                       static_cast<unsigned>(r.fault_want));
     } else if (end == ECUIO_OPERATION_END_IDENTITY_UNMATCHED) {
-        std::snprintf(out, cap, "%.130s: nothing was written",
+        std::snprintf(out, cap, "%.136s: nothing was written",
                       o.identity_words);
     } else if (end == ECUIO_OPERATION_END_ENGINE_RUNNING) {
         std::snprintf(out, cap,
