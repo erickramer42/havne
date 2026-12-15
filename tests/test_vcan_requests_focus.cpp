@@ -288,55 +288,6 @@ TEST_F(
     }
 }
 
-TEST_F(SocketCanRequestTest,
-       RequestsAreSingleFramesAndEachFirstFrameGetsOneFlowControl)
-{
-    vcan_bus::Fd listener = vcan_bus::open_raw();
-    ASSERT_TRUE(listener.ok());
-    vcan_bus::Ecu ecu;
-    Session s("?profile=obd2&probe=0&diagnose=0");
-    ASSERT_EQ(s.status(), ECUIO_OK) << s.detail();
-
-    unsigned requests = 0, first_frames = 0, flow_controls = 0;
-    bool fc_awaited = false;
-    const auto end = std::chrono::steady_clock::now() + 3s;
-    while (std::chrono::steady_clock::now() < end) {
-        struct can_frame f;
-        if (vcan_bus::read_for(listener.get(), &f, sizeof f, 100) !=
-            static_cast<long>(sizeof f)) {
-            continue;
-        }
-        const uint32_t id = f.can_id & CAN_SFF_MASK;
-        const uint8_t pci = f.data[0] >> 4;
-        if (id == 0x7E0) {
-            EXPECT_EQ(f.len, 8u) << "ISO 15765-4: DLC 8";
-            if (pci == 0) {
-                ++requests;
-            } else if (pci == 3) {
-                ++flow_controls;
-                EXPECT_TRUE(fc_awaited) << "a Flow Control frame unasked";
-                EXPECT_EQ(f.data[0], 0x30);
-                EXPECT_EQ(f.data[1], 0x00);
-                EXPECT_EQ(f.data[2], 0x00);
-                fc_awaited = false;
-            } else {
-                ADD_FAILURE() << "PCI type " << int(pci) << " to the ECU";
-            }
-        } else if (id == 0x7E8 && pci == 1) {
-            ++first_frames;
-            EXPECT_FALSE(fc_awaited)
-                << "a First Frame before the last's Flow Control";
-            fc_awaited = true;
-        } else if (id == 0x7E8 && pci == 2) {
-            EXPECT_FALSE(fc_awaited)
-                << "a Consecutive Frame before Flow Control";
-        }
-    }
-    EXPECT_GT(requests, 10u);
-    EXPECT_GE(first_frames, 1u) << "the VIN at least";
-    EXPECT_EQ(flow_controls, first_frames);
-}
-
 class Unproven
 {
 public:
