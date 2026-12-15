@@ -656,11 +656,7 @@ ecuio_status_t ecuio_session_record(ecuio_session_t* session,
         if (link->active.load(std::memory_order_seq_cst) != nullptr) {
             return ECUIO_ERR_INVALID_ARGUMENT;
         }
-        {
-            std::lock_guard<std::mutex> c(session->callback_mutex);
-            conditions = session->conditions_record;
-            generation = session->conditions_generation;
-        }
+        conditions = session->listeners.record(generation);
         if (attach_armed_refused(recorder, conditions)) {
             return ECUIO_ERR_INVALID_ARGUMENT;
         }

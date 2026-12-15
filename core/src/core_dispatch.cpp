@@ -34,8 +34,7 @@ ecuio_status_t ecuio_register_frame_callback(
         return ECUIO_ERR_SESSION_CLOSED;
     }
 
-    std::lock_guard<std::mutex> lock(session->callback_mutex);
-    return add_callback(session->callbacks, callback, user_data);
+    return session->listeners.add(callback, user_data);
 }
 
 ecuio_status_t ecuio_unregister_frame_callback(
@@ -47,8 +46,7 @@ ecuio_status_t ecuio_unregister_frame_callback(
         return ECUIO_ERR_NULL_ARGUMENT;
     }
 
-    std::lock_guard<std::mutex> lock(session->callback_mutex);
-    remove_callback(session->callbacks, callback, user_data);
+    session->listeners.remove(callback, user_data);
     return ECUIO_OK;
 }
 
@@ -64,8 +62,7 @@ ecuio_status_t ecuio_register_values_callback(
         return ECUIO_ERR_SESSION_CLOSED;
     }
 
-    std::lock_guard<std::mutex> lock(session->callback_mutex);
-    return add_callback(session->values_callbacks, callback, user_data);
+    return session->listeners.add(callback, user_data);
 }
 
 ecuio_status_t ecuio_unregister_values_callback(
@@ -77,8 +74,7 @@ ecuio_status_t ecuio_unregister_values_callback(
         return ECUIO_ERR_NULL_ARGUMENT;
     }
 
-    std::lock_guard<std::mutex> lock(session->callback_mutex);
-    remove_callback(session->values_callbacks, callback, user_data);
+    session->listeners.remove(callback, user_data);
     return ECUIO_OK;
 }
 
@@ -101,8 +97,7 @@ ecuio_register_conditions_callback(ecuio_session_t* session,
     if (session->closed.load()) {
         return ECUIO_ERR_SESSION_CLOSED;
     }
-    std::lock_guard<std::mutex> lock(session->callback_mutex);
-    return add_callback(session->conditions_callbacks, callback, user_data);
+    return session->listeners.add(callback, user_data);
 }
 
 ecuio_status_t
@@ -113,26 +108,11 @@ ecuio_unregister_conditions_callback(ecuio_session_t* session,
     if (session == nullptr) {
         return ECUIO_ERR_NULL_ARGUMENT;
     }
-    std::lock_guard<std::mutex> lock(session->callback_mutex);
-    remove_callback(session->conditions_callbacks, callback, user_data);
+    session->listeners.remove(callback, user_data);
     return ECUIO_OK;
 }
 
 namespace {
-
-/* The worker's: a set attached since the last frame or link change, taken
- * under the lock it takes anyway; true when one was */
-bool take_conditions(ecuio_session_t* session)
-{
-    if (!session->conditions_swap) {
-        return false;
-    }
-    session->conditions_retired.swap(session->conditions);
-    session->conditions.swap(session->conditions_pending);
-    session->conditions_swap = false;
-    session->conditions_waiting.store(false);
-    return true;
-}
 
 /* The worker's, last: what a frame or a link change changed among the
  * conditions, into the states for the attach they still belong to, then
@@ -145,23 +125,12 @@ void deliver_condition_events(ecuio_session_t* session,
         return;
     }
     const ecuio_condition_event_t* events = conditions.events.data();
-    {
-        std::lock_guard<std::mutex> lock(session->condition_states_mutex);
-        if (session->condition_states_generation == conditions.generation) {
-            for (uint32_t i = 0; i < changed; ++i) {
-                session->condition_states[events[i].condition] =
-                    conditions.state_of(events[i].condition);
-            }
-        }
-    }
+    session->condition_states.put_changed(conditions, changed);
     /* Their list is taken only by a call that changed something, so a
      * frame with no event pays nothing for it */
     snapshot_of<ecuio_conditions_callback_t> changes;
-    bool changes_taken = false;
-    {
-        std::lock_guard<std::mutex> lock(session->callback_mutex);
-        changes_taken = changes.take(session->conditions_callbacks);
-    }
+    const bool changes_taken =
+        session->listeners.take_condition_callbacks(changes);
     if (changes_taken) {
         for (size_t i = 0; i < changes.size(); ++i) {
             changes[i].first(events, changed, changes[i].second);
@@ -208,15 +177,9 @@ void ecuio_session_dispatch_callbacks(
     snapshot_of<ecuio_values_callback_t> values;
     bool frames_taken = false;
     bool values_taken = false;
-    ecuio_condition_eval* conditions = nullptr;
     bool took = false;
-    {
-        std::lock_guard<std::mutex> lock(session->callback_mutex);
-        frames_taken = frames.take(session->callbacks);
-        values_taken = values.take(session->values_callbacks);
-        took = take_conditions(session);
-        conditions = session->conditions.get();
-    }
+    ecuio_condition_eval* conditions = session->listeners.take_for_frame(
+        frames, frames_taken, values, values_taken, took);
     /* A set taken starts from the link's state: this worker published it */
     if (took && conditions != nullptr) {
         conditions->set_link(session->last_error.load());
@@ -297,15 +260,7 @@ void ecuio_session_dispatch_callbacks(
     if (conditions != nullptr &&
         conditions->first_samples != conditions->first_samples_published) {
         conditions->first_samples_published = conditions->first_samples;
-        std::lock_guard<std::mutex> lock(session->condition_states_mutex);
-        if (session->condition_states_generation == conditions->generation) {
-            std::vector<ecuio_session::condition_read>& reads =
-                session->condition_reads;
-            for (uint32_t i = 0;
-                 i < reads.size() && i < conditions->conditions.size(); ++i) {
-                reads[i].sampled = conditions->sampled_terms(i);
-            }
-        }
+        session->condition_states.put_sampled(*conditions);
     }
     /* Last, what the frame changed among the conditions */
     if (conditions != nullptr) {
@@ -315,10 +270,7 @@ void ecuio_session_dispatch_callbacks(
 
 int ecuio_session_conditions_waiting(const ecuio_session_t* session)
 {
-    return session != nullptr &&
-                   session->conditions_waiting.load(std::memory_order_relaxed)
-               ? 1
-               : 0;
+    return session != nullptr && session->listeners.waiting() ? 1 : 0;
 }
 
 void ecuio_session_dispatch_link(ecuio_session_t* session, int32_t state,
@@ -327,12 +279,7 @@ void ecuio_session_dispatch_link(ecuio_session_t* session, int32_t state,
     if (session == nullptr || session->closed.load()) {
         return;
     }
-    ecuio_condition_eval* conditions = nullptr;
-    {
-        std::lock_guard<std::mutex> lock(session->callback_mutex);
-        (void)take_conditions(session);
-        conditions = session->conditions.get();
-    }
+    ecuio_condition_eval* conditions = session->listeners.take_for_link();
     if (conditions == nullptr || conditions->link_terms.empty()) {
         return;
     }

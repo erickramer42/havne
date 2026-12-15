@@ -192,3 +192,22 @@ passed anyway), a `debian/` directory with debhelper (a second build description
 now (soname policy), one SPDX document per download (more files for the same content) and `syft` (identifies
 software by package metadata that a windeployqt folder and an AppImage do not carry). A second glibc base for
 aarch64 would split toolchains for one architecture; users on older systems upgrade or build from source.
+
+## ADR-0073: A changed-line mutation gate on safety pull requests
+
+**Status:** Accepted.
+
+**Context:** A safety PR's tests can pass while pinning nothing the change does. `mutants.yml` judges a plan
+by hand, hours long, and runs on no PR.
+
+**Decision:** CI's `mutation-gate` job runs on a PR with the `safety` label, or a manual
+run given a base commit; never on `main`.
+`scripts/mut_gate.py` plans the PR's changed lines in `core/src`, each with the cases its file's `Testing:`
+header and the PR's changed test files name (else the suites of the tests that include its header);
+`scripts/mut_lines.py` makes one mutant per line and runs those cases. A mutant no case kills fails the job,
+named `file:line` with its text. A case that times out counts as a kill. Bounded: 40 lines, no new line after
+35 minutes, a 60-minute job; a line past a cap is a warning, not a pass.
+
+**Why:** Mutating only the changed lines and only their cases keeps the gate inside one PR's CI cycle.
+A whole-tree run would take hours, and `agent_tools affected` lives outside the repository. Diff coverage,
+property tests and a TSan PR job are separate gates.

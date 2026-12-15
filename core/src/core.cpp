@@ -293,11 +293,7 @@ ecuio_status_t ecuio_session_close(ecuio_session_t* session)
         ecuio_queue_detach(*session->queues[i]);
     }
 
-    {
-        std::lock_guard<std::mutex> lock(session->callback_mutex);
-        session->callbacks.clear();
-        session->values_callbacks.clear();
-    }
+    session->listeners.clear_frames_and_values();
 
     ECUIO_PROBE1(session_close, session);
     return ECUIO_OK;

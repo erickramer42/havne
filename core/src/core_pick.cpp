@@ -393,30 +393,9 @@ ecuio_status_t ecuio_session_set_conditions(ecuio_session_t* session,
                              "of conditions for its whole length");
             return ECUIO_ERR_IN_USE;
         }
-        std::lock_guard<std::mutex> lock(session->callback_mutex);
-        const uint32_t generation = ++session->conditions_generation;
-        if (next != nullptr) {
-            next->generation = generation;
-        }
-        for (ecuio_condition_state_t& s : states) {
-            s.generation = generation;
-        }
-        {
-            /* The states first: the worker may judge a frame the moment
-             * the lock goes, and writes only its own generation's */
-            std::lock_guard<std::mutex> states_lock(
-                session->condition_states_mutex);
-            session->condition_states.swap(states);
-            session->condition_reads.swap(reads);
-            session->condition_states_generation = generation;
-        }
-        /* The record before goes with the locks, freed outside them */
-        session->conditions_record.swap(record);
-        retired = std::move(session->conditions_retired);
-        untaken = std::move(session->conditions_pending);
-        session->conditions_pending = std::move(next);
-        session->conditions_swap = true;
-        session->conditions_waiting.store(true);
+        session->listeners.hand_over(next, record, states, reads,
+                                     session->condition_states, retired,
+                                     untaken);
     }
     {
         /* A focus keeps the conditions' signals asked (ADR-0063),
@@ -443,14 +422,6 @@ void ecuio_session_test_after_conditions_handover(void (*hook)(void* user),
 #endif
 
 namespace {
-
-/* Available, with a term whose signal has no sample since the attach */
-bool unsampled(const ecuio_condition_state_t& s,
-               const ecuio_session::condition_read& r)
-{
-    return (s.flags & ECUIO_CONDITION_UNAVAILABLE) == 0 && r.count != 0 &&
-           r.sampled != (1u << r.count) - 1u;
-}
 
 /* One byte per def of the session's set: 1 for a def the session reports
  * it doesn't get (unsupported, absent, its request dropped), or computed
@@ -547,7 +518,7 @@ void mark_not_received(const ecuio_session_t* session,
     };
     for (uint32_t i = 0; i < n && i < reads.size(); ++i) {
         const ecuio_session::condition_read& r = reads[i];
-        if (!unsampled(out[i], r)) {
+        if (!ecuio_condition_unsampled(out[i], r)) {
             continue;
         }
         uint32_t missing = 0;
@@ -577,24 +548,7 @@ ecuio_status_t ecuio_session_get_condition_states(
     /* Before start the session has received nothing to judge by */
     bool unjudged = false;
     const bool ran = session->ran.load();
-    {
-        std::lock_guard<std::mutex> lock(session->condition_states_mutex);
-        count = static_cast<uint32_t>(session->condition_states.size());
-        const std::vector<ecuio_session::condition_read>& now =
-            session->condition_reads;
-        for (uint32_t i = 0; i < count && i < capacity; ++i) {
-            out[i] = session->condition_states[i];
-            unjudged = unjudged ||
-                       (ran && i < now.size() && unsampled(out[i], now[i]));
-        }
-        try {
-            if (unjudged) {
-                reads = session->condition_reads;
-            }
-        } catch (const std::bad_alloc&) {
-            unjudged = false; /* the states as the worker left them */
-        }
-    }
+    count = session->condition_states.copy(out, capacity, ran, reads, unjudged);
     *out_count = count;
     if (unjudged) {
         try {

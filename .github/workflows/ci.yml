@@ -95,6 +95,12 @@ on:
           pull request runs only when it touches the Apple files)
         type: boolean
         default: false
+      mutation_base:
+        description: >-
+          Run the safety PR's mutation gate on this ref, its changed lines
+          judged from this commit (empty: no gate)
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -245,6 +251,7 @@ jobs:
           python3 -P scripts/flake_waivers.py selftest
           python3 -P scripts/flake_waivers.py check
           python3 -P scripts/flake_gate.py selftest
+          python3 -P scripts/mut_gate.py selftest
 
       - name: Check the coverage floor's threshold logic
         shell: bash
@@ -2468,6 +2475,50 @@ jobs:
       - name: Check the flash recovery model and its mutants with TLC
         run: bash scripts/tla_check.sh
 
+  # A safety pull request's changed core lines, mutated one at a time
+  # (scripts/mut_gate.py, ADR-0073): the cases that cite each file must
+  # kill each mutant. Bounded by a line cap and a time cap; a line past
+  # either is a warning, a surviving mutant fails the job. A manual run
+  # with mutation_base runs it on its ref, judged from that commit.
+  mutation-gate:
+    needs: scope
+    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && needs.scope.outputs.core != 'no' && !inputs.smoke_only && ((github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'safety')) || inputs.mutation_base != '') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Plan the changed core lines
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || inputs.mutation_base }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          python3 -P scripts/mut_gate.py selftest
+          python3 -P scripts/mut_gate.py plan "$BASE_SHA" "$HEAD_SHA" "$RUNNER_TEMP/plan.json" --cap 40
+
+      - name: Install the tools and bring vcan0 up
+        run: |
+          sudo apt-get update && sudo apt-get install -y ninja-build can-utils systemtap-sdt-dev
+          sudo modprobe vcan
+          sudo modprobe can-isotp
+          sudo ip link add dev vcan0 type vcan
+          sudo ip link set vcan0 mtu 72
+          sudo ip link set up vcan0
+
+      - name: Mutate each planned line and run the cases that cite its file
+        run: |
+          [ "$(cat "$RUNNER_TEMP/plan.json")" != '[]' ] || exit 0
+          python3 scripts/mut_lines.py run --tree . --plan "$RUNNER_TEMP/plan.json"             --out "$RUNNER_TEMP/mut-gate.json" --timeout 120 --jobs 4 --stop-after 2100
+
+      - name: Fail on a surviving mutant
+        if: success() || failure()
+        shell: bash
+        run: python3 -P scripts/mut_gate.py judge "$RUNNER_TEMP/plan.json" "$RUNNER_TEMP/mut-gate.json" | tee -a "$GITHUB_STEP_SUMMARY"
+
   fuzz-prune:
     needs: fuzz
     if: ${{ (success() || failure()) && needs.fuzz.result != 'skipped' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
@@ -2588,7 +2639,7 @@ jobs:
     needs: [scope, cited-tests, workflow-check, core-and-tests, core-sanitizers, fuzz, clang-tidy,
             win-build, win-load, win-cross, build-vs, win-coverage, macos-build,
             linux-build, linux-appimage, linux-packages, android-build, ios-build,
-            macos-app, macos-smoke, ios-simulator-smoke, tla,
+            macos-app, macos-smoke, ios-simulator-smoke, tla, mutation-gate,
             fuzz-prune, win-build-prune, macos-build-prune, linux-build-prune]
     if: ${{ always() }}
     runs-on: ubuntu-latest
