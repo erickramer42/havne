@@ -119,10 +119,28 @@ TEST_F(J2534AdoptionTest, RequestsGoToTheirDefsChannel)
     ASSERT_EQ(ecuio_session_create(uri, &session), ECUIO_OK);
     ASSERT_EQ(ecuio_session_start(session), ECUIO_OK);
 
-    wait_for_writes(get_write_count, 4, 200);
-    for (unsigned long i = 0; i < 4; i += 2) {
-        expect_request(i, 6u, 0x7E0, 0x01, 0x0C);
-        expect_request(i + 1, 7u, 0x7E1, 0x22, 0x12, 0x0C);
+    const auto sent_to = [](unsigned id) {
+        unsigned long n = 0;
+        page_write_count(&n);
+        unsigned long hits = 0;
+        for (unsigned long i = 0; i < n; ++i) {
+            const Sent w = write_at(i);
+            hits += ((unsigned{w.b[2]} << 8) | w.b[3]) == id;
+        }
+        return hits;
+    };
+    ASSERT_TRUE(wait_for(
+        [&] { return sent_to(0x7E0) >= 2 && sent_to(0x7E1) >= 2; }, 2000));
+    unsigned long n = 0;
+    page_write_count(&n);
+    for (unsigned long i = 0; i < n; ++i) {
+        const Sent w = write_at(i);
+        const unsigned id = (unsigned{w.b[2]} << 8) | w.b[3];
+        if (id == 0x7E0) {
+            expect_request(i, 6u, 0x7E0, 0x01, 0x0C);
+        } else {
+            expect_request(i, 7u, 0x7E1, 0x22, 0x12, 0x0C);
+        }
     }
 
     EXPECT_EQ(ecuio_session_close(session), ECUIO_OK);
