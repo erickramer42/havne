@@ -191,6 +191,7 @@ A pull request's `core-and-tests`, `win-build` and `macos-build` (first shard) a
 | `macos-smoke` | macOS arm64 | After `macos-app`: opens the app through Launch Services, checks it still runs after 15 s and 30 s, and fails on `QML FAILED TO LOAD` or a missing process. A synthetic click picks Home's `mock://demo` row and presses Connect (a refused click is a warning). Uploads screenshots, stderr and, on failure, crash reports. |
 | `ios-simulator-smoke` | macOS 15 Intel to iOS Simulator (x86_64) | On a manual run with `ios_smoke` or `smoke_only`, or a pushed commit message containing `[ios-smoke]`; about 20 minutes. Boots the newest iOS 18+ iPhone while the app builds, installs and launches it, and passes if QML loaded and the app runs 45 s later. Uploads screenshots, stderr and crash reports. |
 | `tla` | Ubuntu, Java | `scripts/tla_check.sh`: fetches tla2tools.jar at a pinned version and SHA-256 and model-checks the flash journal and its recovery (`verification/tla`, ADR-0068), then each mutant, which must break the property it names. On a `safety` PR, `main` and deep runs. |
+| `mutation-gate` | Ubuntu | On a `safety` PR, or a manual run with `-f mutation_base=<commit>` (its lines judged from that commit): `scripts/mut_gate.py` plans the PR's changed lines in `core/src` (up to 40), each with the cases its file's `Testing:` header and the PR's changed test files name (else the suites of the tests that include its header), and `mut_lines.py run` mutates each line on the core-only tree, `vcan0` up, stopping new lines after 35 minutes. A surviving mutant fails the job, named `file:line` with the mutated text; a line past either cap is a warning (ADR-0073). |
 | `fuzz-prune`, `win-build-prune`, `macos-build-prune`, `linux-build-prune` | Ubuntu | Each holds `actions: write` for its job's cache and nothing else (a sparse checkout of `scripts/ci_sccache.sh`, `continue-on-error`, 5-minute timeout): after the job, deletes the same ref's older sccache entries (`win-build-prune` also the old `sccache-win-build-2-` ones), and `fuzz-prune` `main`'s older fuzz corpora. Skipped when the job it follows was skipped; `fuzz-prune` runs only on a push to `main`. |
 | `ci-result` | Ubuntu | Gives the run's verdict (`scripts/ci_result.py`, which `land.sh ci` and `merge` run too): passes when every job succeeded or was skipped, or is a canceled macOS or iOS job, whether or not a runner took it. An Apple job that failed still fails it; a job that hit its timeout reports as canceled and cannot be told apart in the job data, so it is excused too. It holds `actions: read` only; `apple-rerun.yml` (a `workflow_run` on the finished CI run) asks GitHub to rerun the failed jobs when every non-passing job is a macOS or iOS job canceled before a runner took it and `run_attempt` is below 3. A required check on `main` names this job, not the run. A GitHub 5xx or connection error reading the jobs is retried five times; a 4xx fails at once. |
 
@@ -231,22 +232,18 @@ the `all_os` host):
 
 ### Mutants
 
-`mutants.yml` runs only on demand and holds no secrets: `gh workflow run
-mutants.yml --ref <branch> -f lines=<branch or commit>:<path> [-f shards=20]
-[-f timeout=120]`. The plan is a JSON list with one entry per line (`file`,
-`line`, the candidate cases `cands`, the other cases that hit it `remaining`),
-read from origin. Each shard (up to 20 Ubuntu runners, `vcan0` up) takes a
-share of the plan's files, so no two shards mutate one file, and runs
-`scripts/mut_lines.py run` on the core-only Release tree of the branch it was
-started on, built with `-D_GLIBCXX_ASSERTIONS` (an out-of-bounds mutant aborts
-instead of depending on memory contents): one mutant per line, the candidates
-first, the remaining cases only when a candidate kills it. With
-`scripts/mut_schema.py` in the workflow's ref, a file's lines are wrapped so
-one build carries all of them, each switched on at run time by
-`ECUIO_MUTANT=<id>` (a line that won't wrap gets a build of its own). A shard
-stops starting lines after 5 h 20 min and uploads its verdicts as
-`mut-shard-<k>`; the `merge` job joins them into `mut-lines-out` (keyed
-`<file>:<line>`) and writes the counts to the run's summary.
+`mutants.yml` runs only on demand and holds no secrets: `gh workflow run mutants.yml --ref <branch> -f
+lines=<branch or commit>:<path> [-f shards=20] [-f timeout=120]`. The plan is a JSON list with one entry per
+line (`file`, `line`, the candidate cases `cands`, the other cases that hit it `remaining`), read from origin;
+a name that is a suite stands for each of its cases.
+Each shard (up to 20 Ubuntu runners, `vcan0` up) takes a share of the plan's files, so no two shards mutate
+one file, and runs `scripts/mut_lines.py run` on the core-only Release tree of the branch it was started on,
+built with `-D_GLIBCXX_ASSERTIONS` (an out-of-bounds mutant aborts instead of depending on memory contents):
+one mutant per line, the candidates first, the remaining cases only when a candidate kills it. With
+`scripts/mut_schema.py` in the workflow's ref, a file's lines are wrapped so one build carries all of them,
+each switched on at run time by `ECUIO_MUTANT=<id>` (a line that won't wrap gets a build of its own). A shard
+stops starting lines after 5 h 20 min and uploads its verdicts as `mut-shard-<k>`; the `merge` job joins them
+into `mut-lines-out` (keyed `<file>:<line>`) and writes the counts to the run's summary.
 
 ### The C ABI check
 

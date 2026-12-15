@@ -1,0 +1,2 @@
+### Added
+- A pull request with the `safety` label runs a mutation gate: each changed line in core gets one mutant, the cases citing its file run, and a mutant none of them kills fails CI with its file, line and text.
