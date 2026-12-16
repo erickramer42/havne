@@ -234,6 +234,12 @@ def unverified(c, why, env_extra, words):
     checks = [r.get("check") for r in of_type(rows, "warning")]
     if code != 5 or w.get("end") != "recovery_needed"             or w.get("recovery") != "needed" or "read_back" in checks             or words not in (w.get("words") or "")             or "writing" not in journal_in(folder):
         return f"{why}: exit {code} {w!r} {checks!r} {err!r}"
+    code, rows, err = chain_restore(c, folder, first, kept)
+    if code != 0 or ended(rows).get("end") != "recovered":
+        return f"{why}, recover: exit {code} {ended(rows)!r} {err!r}"
+    again, err = chain_dump(c, os.path.join(c.d, "again"), kept)
+    if err or image_of(again["path"]) != image_of(first["path"]):
+        return f"{why}: the module after the recovery isn't the copy {err!r}"
     return None
 
 
@@ -389,21 +395,34 @@ def keyoff_case(c):
     give_consent(c.cli, c.kernel_close, c.store())
     own = ["--image", plan_images(c, c.kernel_close, "flash-code")[-1],
            "--own-restore"]
-    code, rows, err, sent = kernel_write(
-        c, "flash", own, "helper,bare", plugin=c.kernel_close,
-        env_extra={"ECUIO_FAKE_KEY_OFF_MS": "300",
-                   "ECUIO_FAKE_RESET_SILENT_MS": "150"})
+    keyoff = {"ECUIO_FAKE_KEY_OFF_MS": "300",
+              "ECUIO_FAKE_RESET_SILENT_MS": "150"}
+    why = keyed_off(*kernel_write(c, "flash", own, "helper,bare",
+                                  plugin=c.kernel_close, env_extra=keyoff),
+                    "written")
+    if why:
+        return why
+    code, rows, err, _ = kernel_write(c, "flash", own, "helper,bare,silent",
+                                      plugin=c.kernel_close)
+    if code != 5 or ended(rows).get("recovery") != "needed":
+        return f"key off, held: exit {code} {ended(rows)!r} {err!r}"
+    return keyed_off(*kernel_write(c, "recover", [], "helper,bare",
+                                   plugin=c.kernel_close, env_extra=keyoff),
+                     "recovered")
+
+
+def keyed_off(code, rows, err, sent, end):
     w = ended(rows)
     reset = first_at(sent, "07 DF 11 81")
     clear = first_at(sent, "07 E0 14 FF FF FF")
     polls = [f for f in sent[reset:clear] if f == "07 E0 10 01"]
     after = [f for f in sent[clear + 1:] if f.startswith("07 E0 10 ")]
-    if (code != 0 or w.get("end") != "written" or clear == len(sent)
+    if (code != 0 or w.get("end") != end or clear == len(sent)
             or reset > clear or len(polls) < 3
             or after
             or "ignition_off" not in [p["phase"] for p in of_type(rows, "phase")]
             or "turn the ignition off now" not in err):
-        return f"key off: exit {code} {w!r} {sent[-6:]!r} {err!r}"
+        return f"key off, {end}: exit {code} {w!r} {sent[-6:]!r} {err!r}"
     return None
 
 
@@ -452,6 +471,35 @@ def check_case(c):
     if code != 5 or w.get("end") != "check_failed" \
             or w.get("recovery") != "needed":
         return f"check: exit {code} {w!r} {err!r}"
+    code, rows, err = c.write("recover", [])
+    if code != 0 or ended(rows).get("end") != "recovered":
+        return f"check, recover: exit {code} {ended(rows)!r} {err!r}"
+    return None
+
+
+def points_case(c):
+    """An erase refused and a 37 left at 78 hold the module; the next
+    flash names the journal and the recovery writes the module whole"""
+    flash = ["--image", c.image, "--own-restore"]
+    kept = kept_memory(c, 7)
+    for at, spec, knob in (("erase", "erase", {}),
+                           ("37", "1", {"ECUIO_FAKE_HELD_SERVICE": "37"})):
+        code, rows, err = c.write("flash", flash, flash=spec,
+                                  env_extra=dict(kept, **knob))
+        w = ended(rows)
+        if code != 5 or w.get("recovery") != "needed" \
+                or "writing" not in c.journal():
+            return f"{at}: exit {code} {w!r} {err!r}"
+        code, rows, err = c.write("flash", flash, env_extra=kept)
+        recoveries = of_type(rows, "recovery")
+        if code != 3 or len(recoveries) != 1 \
+                or recoveries[0].get("state") != "needed" \
+                or of_type(rows, "write") or "havne-cli recover" not in err:
+            return f"{at}, flashed again: exit {code} {rows!r} {err!r}"
+        code, rows, err = c.write("recover", [], env_extra=kept)
+        if code != 0 or ended(rows).get("end") != "recovered" \
+                or "writing" in c.journal():
+            return f"{at}, recover: exit {code} {ended(rows)!r} {err!r}"
     return None
 
 
@@ -554,7 +602,7 @@ CASES = {"written": written_case,
          "restored": restored_case, "cancel": cancel_case,
          "check": check_case, "plans": plans_case, "image": image_case,
          "clear": clear_case, "reads": reads_case, "kernel": kernel_case,
-         "keyoff": keyoff_case}
+         "keyoff": keyoff_case, "points": points_case}
 
 
 def one_mode(case, cli, writer, dll):
