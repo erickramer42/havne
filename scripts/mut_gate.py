@@ -23,6 +23,8 @@ HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
 TESTING = re.compile(r"^\s*(?://+|\*|/\*+)\s*Testing:\s*(.*)$")
 GOES_ON = re.compile(r"^\s*(?://+|\*)\s{2,}(\S.*)$")
 CITED = re.compile(r"(?<![\w.])([A-Z][A-Za-z0-9_]*Test)(?:\.([A-Za-z0-9_]+))?")
+MAP = Path(__file__).resolve().parent / "mut_suite_map.json"
+MAP_CAP = 12
 SUITE = re.compile(r"^\s*(?:TYPED_)?TEST(?:_F|_P)?\s*\(\s*(\w+)\s*,", re.M)
 
 
@@ -69,9 +71,18 @@ def includers(stem, tests):
     return [s for text in tests.values() if pat.search(text) for s in suites(text)]
 
 
-def file_cands(path, show, tests, changed_tests):
+def mapped(path, known=None):
+    try:
+        names = json.loads(MAP.read_text())[path]
+    except (OSError, ValueError, KeyError):
+        return []
+    return [n for n in names if known is None or n in known][:MAP_CAP]
+
+
+def file_cands(path, show, tests, changed_tests, suite_map=None):
     p = PurePosixPath(path)
-    names = []
+    known = {s for text in tests.values() for s in suites(text)}
+    names = list((suite_map or (lambda f: mapped(f, known)))(path))
     for own in dict.fromkeys([path, str(p.with_suffix(".h")), str(p.with_suffix(".cpp"))]):
         names += cited(testing_header(show(own)))
     for t in changed_tests:
@@ -164,6 +175,11 @@ def selftest():
                             lambda p: src.get(p, ""), tests, [], 5)
     assert [p["line"] for p in plan] == [2] and not over
     assert plan[0]["cands"] == ["OtherTest", "ThingTest"]
+    ident = {"core/src/operation_identity.cpp": ["SessionIdentityTest", "FlashTest"]}
+    got = file_cands("core/src/operation_identity.cpp", lambda p: "", {}, [], lambda f: ident.get(f, []))
+    assert got == ["FlashTest", "SessionIdentityTest"]
+    assert mapped("core/src/none.cpp") == []
+    assert file_cands("core/src/none.cpp", lambda p: "", tests, [], lambda f: []) == []
     _, over = build_plan({"core/src/thing.cpp": [2]}, lambda p: src.get(p, ""), tests, [], 0)
     assert len(over) == 1
     plan = [{"file": "f", "line": n, "cands": ["T"], "remaining": []} for n in (1, 2, 3, 4)]

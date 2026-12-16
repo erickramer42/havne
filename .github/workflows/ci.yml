@@ -252,6 +252,8 @@ jobs:
           python3 -P scripts/flake_waivers.py check
           python3 -P scripts/flake_gate.py selftest
           python3 -P scripts/mut_gate.py selftest
+          python3 -P scripts/mut_suite_map.py selftest
+          python3 -P scripts/mut_suite_map.py check scripts/mut_suite_map.json .
           python3 -P scripts/diff_cover.py selftest
 
       - name: Check the coverage floor's threshold logic
