@@ -1,2 +1,2 @@
 ### Fixed
-- A recovery whose bootloader answers none of the plan's ids is placed by its journal's copy of the memory map's binding id whatever that id's role, as a restore is: a module bound by a software-role part number (`F112`) was refused "journal holds no hardware or base id it lists". A journaled value the map doesn't list is still refused.
+- A recovery (`havne-cli recover`, the app's Recover...) whose bootloader answers none of the plan's ids is placed by its journal's copy of the memory map's identifier whatever that identifier's role, as a restore is: a module whose map binds by a software-role part number was refused "journal holds no hardware or base id it lists". A journaled value the map doesn't list is still refused.

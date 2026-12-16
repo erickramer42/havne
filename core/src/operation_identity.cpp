@@ -67,7 +67,7 @@ bool never_binds(uint32_t did)
     return did == 0xF190 || did == 0xF18C;
 }
 
-bool binds(const plan& p, uint32_t did)
+bool map_binds(const plan& p, uint32_t did)
 {
     return did == p.memory.did && !never_binds(did);
 }
@@ -240,7 +240,7 @@ bool hardware_listed(const plan& p, bool boot_only, const uint8_t* size,
         for (const ident& d : p.idents) {
             const journal_ident& j = journaled[k];
             const bool placed =
-                binds(p, d.did) ||
+                map_binds(p, d.did) ||
                 (d.role != ECUIO_DUMP_ROLE_SOFTWARE && j.role == d.role);
             if (placed && !d.values.empty() && j.did == d.did &&
                 listed_value(d, j.value, j.size)) {
@@ -278,12 +278,12 @@ ident_expect expect_of(const plan& p, const module_ids& m, const car_vin& v)
     x.vin_unread = !m.vin.empty() && v.state == vin_state::unread;
     for (size_t i = 0; i < p.idents.size(); ++i) {
         const ident& want = p.idents[i];
-        const bool bound = binds(p, want.did);
-        if (want.role != ECUIO_DUMP_ROLE_HARDWARE && !bound) {
+        const bool binds = map_binds(p, want.did);
+        if (want.role != ECUIO_DUMP_ROLE_HARDWARE && !binds) {
             continue;
         }
         for (const ecuio_dump_ident_t& d : m.idents) {
-            if (d.did == want.did && (bound || d.role == want.role) &&
+            if (d.did == want.did && (binds || d.role == want.role) &&
                 d.length > 0 && d.length <= ECUIO_DUMP_IDENT_MAX) {
                 x.size[i] = static_cast<uint8_t>(d.length);
                 std::memcpy(x.value[i], d.value, d.length);
