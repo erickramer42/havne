@@ -1,10 +1,10 @@
-expect: CanceledCloses FlashSequenceLive
+expect: EveryEndCloses FlashSequenceLive
 
 --- a/FlashSequence.tla
 +++ b/FlashSequence.tla
-@@ -396,7 +396,7 @@
- Closes == run.result = "written" \/
-           (run.result = "canceled" /\ run.burst /\ ~Held)
+@@ -395,7 +395,7 @@
+ 
+ Closes == run.burst /\ ~Held
  
 -Left == [run EXCEPT !.ph = IF Closes THEN "wake" ELSE "ended"]
 +Left == [run EXCEPT !.ph = IF run.result = "written" THEN "wake" ELSE "ended"]

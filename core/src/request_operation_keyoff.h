@@ -227,12 +227,18 @@ inline bool keyoff_routines(ecuio_session_t* s, session_run& o,
     return false;
 }
 
+inline bool ended_past_burst(const session_run& o,
+                             const ecuio_request_engine* e)
+{
+    return o.burst_sent && !module_held(o, e);
+}
+
 inline bool canceled_past_burst(const session_run& o,
                                 const ecuio_request_engine* e)
 {
     const bool canceled = o.r.result == run_end::canceled ||
                           (o.p->has_flash && o.f.result == flash_end::canceled);
-    return canceled && o.burst_sent && !module_held(o, e);
+    return canceled && ended_past_burst(o, e);
 }
 
 inline bool keyoff_due(ecuio_session_t* s, session_run& o,
@@ -241,7 +247,7 @@ inline bool keyoff_due(ecuio_session_t* s, session_run& o,
     if (o.out) {
         return true;
     }
-    const bool finished = canceled_past_burst(o, e) ||
+    const bool finished = ended_past_burst(o, e) ||
                           (o.p->has_flash ? o.f.result == flash_end::written
                                           : o.r.result == run_end::complete);
     if (o.keyoff == keyoff_step::none && (!finished || o.closing_silent)) {

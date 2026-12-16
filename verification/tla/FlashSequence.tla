@@ -40,9 +40,9 @@ CONSTANTS Rogue, MaxRuns, MaxFaults, MaxPending, Layout
 \* the sectors flash_gate_begin allowed (gate_read_back). Layout "split"
 \* leaves a boot fragment out of the map, "wide" gives a sector an erase
 \* unit it shares with an unlisted byte.
-\* The close (request_operation_keyoff.h, ADR-0066): after the leave of a
-\* written flash, or of one canceled past its "10" and short of held
-\* (canceled_past_burst), "p" is the 10 01 poll, closing_back's wake until the
+\* The close (request_operation_keyoff.h, ADR-0066): after the leave of
+\* any run past its "10" and not held (ended_past_burst), "p" is the
+\* 10 01 poll, closing_back's wake until the
 \* module answers, then keyoff_asking until KeyOffPolls in a row go
 \* unanswered after one was heard (any answer resets; a module silent
 \* from the first poll is never judged off: it waits for a cancel); then
@@ -393,8 +393,7 @@ GateAnswered(q) ==
       [] q.svc = "check" -> [gate EXCEPT !.checked = TRUE]
       [] OTHER -> gate
 
-Closes == run.result = "written" \/
-          (run.result = "canceled" /\ run.burst /\ ~Held)
+Closes == run.burst /\ ~Held
 
 Left == [run EXCEPT !.ph = IF Closes THEN "wake" ELSE "ended"]
 
@@ -614,9 +613,8 @@ HeldStaysQuiet == seen.quietOk
 
 CloseNeedsBurst == run.ph \in CloseStages => run.burst
 
-CanceledCloses ==
-    (run.ph = "leave" /\ run.result = "canceled" /\ run.burst /\ ~Held)
-        ~> run.ph \in CloseStages
+EveryEndCloses ==
+    (run.ph = "leave" /\ run.burst /\ ~Held) ~> run.ph \in CloseStages
 
 CloseEnds == (run.ph = "ask" /\ key = "off" /\ cls.heard) ~> run.ph = "ended"
 
