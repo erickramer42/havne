@@ -307,7 +307,7 @@ dvi_io probe_read(transport* t, ecuio_probe* p)
     for (;;) {
         dvi_message m;
         while (t->reader.take(&m)) {
-            uint8_t code;
+            uint8_t code = 0;
             const dvi_answer kind = dvi_answers(m, DVI_WRITE, &code);
             dvi_can_frame f;
             if (kind == dvi_answer::error) {
