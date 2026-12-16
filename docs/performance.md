@@ -162,7 +162,7 @@ On the dev machine, 60 to 180 s per transport, packing on, 92 requests in the ro
 build/tests/Release/bench_pacing.exe [seconds, default 70]
 ```
 
-Replies a second from the engine ECU against the car, 60 s each (the model's J2534 write takes 0.6 ms and its delivery is drawn, P50 0.48 ms and P99 8 ms; the MX+ link takes 2 ms each way, a character 87 us and a command 2 ms):
+Replies a second from the engine ECU against the car, 60 s each (the model's J2534 write takes 0.6 ms, the VX takes no other write for 2.5 ms after one starts, and its delivery is drawn, P50 0.48 ms and P99 8 ms; the MX+ link takes 1 ms each way, a character 87 us and a command 2 ms, a wait for the next request wakes 0.6 ms late, and 2.4% of exchanges, 10% after the link idled 5 ms or more, take 25 ms longer):
 
 | Run | Car | Model | Off by |
 |---|---|---|---|
@@ -176,24 +176,43 @@ Replies a second from the engine ECU against the car, 60 s each (the model's J25
 | D10, VX, one DID, segmented, on 0x7E8 | 80 | 84.6 | +5.8% |
 | D12, VX, Single Frame DIDs on 0x7E8 | 140.5 | 148.3 | +5.5% |
 | D15, D12 at `gap=0` | 160.1 | 157.0 | -1.9% |
-| D3, MX+, obd2 | 40.9 | 40.1 | -1.9% |
-| D8, MX+, `gap=0` | 41.9 | 40.1 | -4.2% |
+| D3, MX+, obd2 | 40.9 | 41.6 | +1.7% |
+| D8, MX+, `gap=0` | 41.9 | 41.7 | -0.5% |
 
 `PacingTest` holds the pinned runs within 10% of the car (D3 within 5%) and D15 at least 4% over D12. Every pinned run asked one module, so each VX run is also checked to be the same run with `?hold=0`; the ELM327 model never reads the hold.
 
 What the model doesn't cover:
 - **The VX at `gap=0` (D4):** the ECU's first frame came later on the car (P50 5.05 against 3.80 ms); the model's reply timing doesn't follow the pace.
 - **How the MX+'s exchange splits:** the car's figures fix the exchange's total time, not its parts.
-- **One reply timing for every module:** each module draws from the engine ECU's timing at idle; the car's second module answered faster.
+- **One reply timing for most modules:** each module draws from the engine ECU's timing at idle but the two light modules of T6's P3 (0x728 at P50 12.5 ms, 0x768 at 19.5 ms, as T6's latencies put them); the car's second module in D11 answered faster.
 - **The worker's timing jitter:** at a fixed floor two modules can lock into one phase (the second loses 1.4% in the model against 19-24% on the car at `gap=27`); at the default floor no phase forms.
 
 The VX in ELM mode: a six-PID pack of three frames, typed with its count digit, prompts at a median 2.7 ms after its write on the current firmware, and `PacingTest` holds the model's within 10%. The older firmware prompts about 100 ms late after a reply of more than one frame ([ADR-0056](adr/app.md)), which the bench's `late_prompt_us_before_fw_1_1_12_447` and the fake ELM327's `multi_frame_prompt_ms_before_fw_1_1_12_447` keep for the cases that pin `?packframes=` against it.
 
-The rate classes on the car (T6, `obd2` whole and packed through the VX in ELM mode): the car asked 46.9 requests a second against the model's 48.1; a slow lap is 14.9 requests on the car and 15.8 in the model; the fast class refreshes at a P50 of 62-65 ms (model 57-66 ms) and the slowest signal at 318 ms. `PacingTest` holds T6's pace in ELM mode within 10% and both laps within 1.5 requests. The J2534 run's pace (48.2 on the car) is the model's at a 20 ms floor, not at J2534's 5 ms; its cause isn't known.
+The rate classes on the car (T6, `obd2` whole and packed through the VX in ELM mode): the car asked 46.9 requests a second against the model's 48.1; a slow lap is 14.9 requests on the car and 15.8 in the model; the fast class refreshes at a P50 of 62-65 ms (model 57-66 ms) and the slowest signal at 318 ms. `PacingTest` holds T6's pace in ELM mode within 10% and both laps within 1.5 requests. The J2534 run's 48.2 did not repeat: the 12-15 visit's P1 through the VX asked 57.9 requests a second against the model's 58.6.
 
-Two modules through the VX (Known Issue #42): with `lost_under_segments` on (a Single Frame reply that ends while another module's segmented reply is on the bus is lost), D11's shape (a segmented DID on 0x7E8, a one-frame DID on 0x7E9, `?hold=0`) answers 81.1 a second on 0x7E8 against the car's 83.7, asks 17.0 on 0x7E9 against 18.0, and answers 0.453 of 0x7E9's against 0.551. `PacingTest` pins the two rates within 10% and the share within 0.15; the model loses more than the car did because its second module's reply timing is the engine ECU's. The model predicts that with `?hold=` on, 0x7E9 loses next to nothing and 0x7E8 keeps about 0.64 of its rate; no car run has measured it.
+T6's rows on the car (the 12-15 visit, values a second over 70 s; `bench_pacing` prints them last, `test_pacing_t6.cpp` holds the starred ones within 10%):
 
-The hold's order, per signal (model only): with modules sharing the bus by signal (each row's age ranks its channel, Single Frames first), four unequal modules through the VX give 137.4 values a second, the worst signal's P50 at 721 ms and none lost; against equal turns, 102.8 values a second, 1,573 ms and 6 lost at the start. `bench_pacing`'s "unequal modules" rows are these figures. Modules that answer nothing, beside modules that answer, cost the others little under the quiet rule: the engine ECU's 8 one-frame rows still update every 164-165 ms through the MX+ model beside 1 to 6 silent modules, and 277 ms beside 14 absent ones. `tests/test_pacing_quiet.cpp` and `tests/test_pacing_stall.cpp` hold the pins (the Dashboard's four-module scenario: every value's P50 106.5 ms, worst 120.0 ms against bounds of 150 and 200 ms).
+| Row | Car | Model | Off by |
+|---|---|---|---|
+| P2, VX, 41 one-frame DIDs | 149.5 | 148.3 | -0.8% |
+| P2, VX, `gap=0` | 160.3 | 156.4 | -2.4% |
+| P3, VX, the two 41-DID modules* | 234.6 | 242.2 | +3.2% |
+| P3, VX, all four modules* | 352.5 | 344.1 | -2.4% |
+| S1, VX, 9 and 3 two-frame DIDs, the hold on* | 87.7 | 84.8 | -3.3% |
+| P2, MX+* | 42.6 | 44.0 | +3.3% |
+| P2, MX+, `gap=0`* | 85.6 | 81.7 | -4.6% |
+| P3, MX+ | 41.2 | 42.7 | +3.7% |
+| K1, MX+, a three-frame DID with no count digit* | 12.6 | 13.2 | +4.9% |
+
+- **The VX serves several modules one write at a time:** P3's two heavy modules answered 117 a second each against 150 alone, and its four modules about 352 a second in all. The model put the pair at 288 to 308 until the VX took no other write for 2.5 ms after one starts; one module never waits on it.
+- **The MX+'s default floor:** 20 ms runs from one request to the next (the wire log's send-to-send P50 21.1 ms). What the model lacked: the wait wakes about 1 ms past the floor, and an exchange takes about 25 ms longer on 10% of requests after an idle link (2.4% back to back; at `gap=0` the exchange's P50 is 9.9 ms).
+- **The MX+'s wait with no count digit** is about 55 ms on this car (K1: P50 78.7 ms a read), not 20 ms.
+- **ATST06 (no default change):** capping the wait at 24 ms gives K1 22.2 reads a second in the model against 13.2 (+68%), but P2 and P3 move under 2%: their only asks with no digit are the six identity DIDs a connect. AT ST is also the first reply's timeout, and P3's slow module (0x768) answered through the VX at about 20 ms P50, 27 ms P99 and 33 ms at most, so ST06 would turn its slow replies into NO DATA. ATST19 with adaptive timing stays; a gain for picks of DIDs that span frames would come from a per-module wait fitted to its learned slowest reply.
+
+Two modules through the VX (Known Issue #42): with `lost_under_segments` on (a Single Frame reply that ends while another module's segmented reply is on the bus is lost), D11's shape (a segmented DID on 0x7E8, a one-frame DID on 0x7E9, `?hold=0`) answers 84.4 a second on 0x7E8 against the car's 83.7, asks 17.5 on 0x7E9 against 18.0, and answers 0.467 of 0x7E9's against 0.551. `PacingTest` pins the two rates within 10% and the share within 0.15; the model loses more than the car did because its second module's reply timing is the engine ECU's. The model predicts that with `?hold=` on, 0x7E9 loses next to nothing and 0x7E8 keeps about 0.66 of its rate; no car run has measured it.
+
+The hold's order, per signal (model only): with modules sharing the bus by signal (each row's age ranks its channel, Single Frames first), four unequal modules through the VX give 146.0 values a second, the worst signal's P50 at 721 ms and none lost; `bench_pacing`'s "unequal modules" rows are these figures. Modules that answer nothing, beside modules that answer, cost the others little under the quiet rule: `tests/test_pacing_quiet.cpp` holds the hold's segmented rows within 10% of their pace beside 1, 4 and 14 absent modules, and `tests/test_pacing_stall.cpp` the Dashboard's four-module scenario through the MX+ (every value's P50 90.1 ms, worst 164 ms, against bounds of 150 and 200 ms).
 
 ### The signal-file loader at 16,384 signals
 
