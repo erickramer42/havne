@@ -31,6 +31,7 @@ struct knobs {
     bool starts_in_dvi = false;
     int refuse_sub = -1;
     bool write_error = false;
+    bool answers_despite_error = false;
     bool ecu_silent = false;
     bool dropped = false;
     bool no_answer_to_settings = false;
@@ -373,6 +374,10 @@ private:
         ++writes;
         if (k.write_error) {
             error(m.cmd, 0x05);
+            if (k.answers_despite_error && net_mode == DVI_MODE_ON &&
+                m.len >= 5 && get_u32(m.body) == 0x7DF) {
+                functional(m);
+            }
             return;
         }
         const uint8_t ack[1] = {0x00};

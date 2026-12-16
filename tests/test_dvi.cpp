@@ -650,6 +650,28 @@ TEST_F(DviSessionTest, AProbeWriteTheAdapterRefusesIsLoggedAndTheSessionOpens)
         << text;
 }
 
+TEST_F(DviSessionTest, AProbeWriteRefusedAfterModulesAnsweredIsNotASilentBus)
+{
+    fake([](fake_dvi::adapter& a) {
+        a.k.write_error = true;
+        a.k.answers_despite_error = true;
+    });
+    const LogDir logs("probe-refused-heard");
+    {
+        Session s;
+        ASSERT_EQ(s.create(uri()), ECUIO_OK) << ecuio_last_error_detail();
+        ecuio_session_info_t info{};
+        ASSERT_EQ(ecuio_session_get_info(s.s, &info), ECUIO_OK);
+        EXPECT_EQ(info.module_count, 1u);
+    }
+    const std::string text = logs.text();
+    EXPECT_NE(text.find("the probe's write was refused (7F, code 05)"),
+              std::string::npos)
+        << text;
+    EXPECT_NE(text.find("answered by 7E8"), std::string::npos) << text;
+    EXPECT_EQ(text.find("no answer"), std::string::npos) << text;
+}
+
 TEST_F(DviSessionTest, ARefusedSetupCommandNamesItself)
 {
     fake([](fake_dvi::adapter& a) { a.k.refuse_sub = DVI_SUB_BAUD; });
