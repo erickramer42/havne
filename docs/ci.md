@@ -3,7 +3,8 @@
 `ci.yml` runs on every pull request to `main`, on every push to `main`, and
 on demand (`gh workflow run ci.yml --ref <branch>`). The PR is the gate: each
 topic branch takes one PR, squash-merged, and a push to its branch cancels the
-run it supersedes (`main`'s runs are never canceled). A PR's `ci-result`, the
+run it supersedes; on `main` only a run still waiting is (GitHub keeps one
+waiting run per group), so that commit gets no run. A PR's `ci-result`, the
 whole run's verdict, is the required check; `ci-fast` judges the fast lane
 alone, about ten minutes in ([ADR-0076](adr/releases.md)). The push a squash makes to `main` runs every job. The
 release job reads that run, and its compiler-cache saves seed the runs on
@@ -20,7 +21,7 @@ it is marked ready. Labels:
   counts), `core-tsan`, `fuzz`, `win-cross`, `macos-build` and `android-build`;
   `safety` alone adds `tla` and `mutation-gate`. `perf` or `safety` add `win-load`.
 - `build-vs`, `win-coverage` and `ios-simulator-smoke` never run on a PR;
-  `macos-app`, `macos-smoke` and `ios-build` only for `own_apple` (below).
+  `macos-app` and `ios-build` only for `own_apple` (below).
 
 A manual run on a topic branch is the light tier too; `-f deep=true` (or
 `macos_repeat`) adds macOS, iOS, Android, the Linux packages, the sanitizers
@@ -52,7 +53,7 @@ their files.** `scripts/verify_scope.py own` publishes `own_cross`,
 J2534 and surrogate paths, the public headers and the cross-arch script; `fuzz`
 for `fuzz/` and the public headers; `linux-appimage` and `linux-packages` for
 `packaging/`; `win-load` for the bridge (`app/bridge*`) and its load test;
-`macos-app`, `macos-smoke` and `ios-build` for `app/ios/`, `app/macos/`,
+`macos-app` and `ios-build` for `app/ios/`, `app/macos/`,
 `packaging/`, any `Info.plist` and their two workflows. A build file, this
 workflow, `verify_scope.py` or a failure of the script turns every group on.
 
@@ -188,8 +189,7 @@ A pull request's `core-and-tests`, `win-build` and `macos-build` (first shard) a
 | `linux-packages` | Ubuntu 22.04, x86_64 and ARM | Builds the core packages twice under `reprotest` and fails on any difference, installs and uses them (`tests/package_check.sh`), builds and validates an SBOM with `pyspdxtools`, and uploads them (kept 14 days) ([packaging.md](packaging.md#linux-the-core-packages)). |
 | `android-build` | Ubuntu to arm64-v8a | Starts when `core-and-tests` ends, whatever its result. Selects NDK r27 and JDK 21, then cross-builds and packages the APK. Build only. |
 | `ios-build` | macOS arm64 to iOS device | On `main`, deep runs and a PR touching its files (`own_apple`). Calls `ios-ipa.yml` (which `release.yml` calls too): an unsigned Xcode-generator build whose Info.plist keys, versions and lack of any signature are checked, uploaded as `havne-ios-arm64-unsigned` ([mobile-build.md](mobile-build.md#havne-on-ios-and-macos)). Build only. |
-| `macos-app` | macOS arm64 | On `main`, deep runs and a PR touching its files (`own_apple`). Calls `macos-app.yml` (which `release.yml` calls too): builds in Release, `macdeployqt`, ad hoc signs and checks the bundle (versions, `Info.plist`, `Signature=adhoc` without a Team ID, arm64 only, no library outside the bundle and the system), uploads `havne-macos-arm64` ([mobile-build.md](mobile-build.md#havne-on-ios-and-macos)). Reads the Qt kit `macos-build` saves. |
-| `macos-smoke` | macOS arm64 | After `macos-app`: opens the app through Launch Services, checks it still runs after 15 s and 30 s, and fails on `QML FAILED TO LOAD` or a missing process. A synthetic click picks Home's `mock://demo` row and presses Connect (a refused click is a warning). Uploads screenshots, stderr and, on failure, crash reports. |
+| `macos-app` | macOS arm64 | On `main`, deep runs and a PR touching its files (`own_apple`). Calls `macos-app.yml` (which `release.yml` calls too): builds in Release, `macdeployqt`, ad hoc signs and checks the bundle (versions, `Info.plist`, `Signature=adhoc` without a Team ID, arm64 only, no library outside the bundle and the system), uploads `havne-macos-arm64` ([mobile-build.md](mobile-build.md#havne-on-ios-and-macos)). Reads the Qt kit `macos-build` saves. Then, on the same runner (`smoke: true`; a second macOS job could wait for a runner GitHub never gives it), the launch smoke: opens the unzipped app through Launch Services, checks it still runs after 15 s and 30 s, and fails on `QML FAILED TO LOAD` or a missing process. A synthetic click picks Home's `mock://demo` row and presses Connect (a refused click is a warning). Uploads screenshots, stderr and, on failure, crash reports as `macos-smoke`. |
 | `ios-simulator-smoke` | macOS 15 Intel to iOS Simulator (x86_64) | On a manual run with `ios_smoke` or `smoke_only`, or a pushed commit message containing `[ios-smoke]`; about 20 minutes. Boots the newest iOS 18+ iPhone while the app builds, installs and launches it, and passes if QML loaded and the app runs 45 s later. Uploads screenshots, stderr and crash reports. |
 | `tla` (1/3, 2/3, 3/3) | Ubuntu, Java | `scripts/tla_check.sh --shard=K/3` (every third check): fetches tla2tools.jar at a pinned version and SHA-256 and model-checks the flash journal and its recovery (`verification/tla`, ADR-0068), then each mutant, which must break the property it names. On a `safety` PR, `main` and deep runs. |
 | `mutation-gate` | Ubuntu | On a `safety` PR, or a manual run with `-f mutation_base=<commit>` (its lines judged from that commit): `scripts/mut_gate.py` plans the PR's changed lines in `core/src` (up to 40), each with the suites `scripts/mut_suite_map.json` maps to its file (up to 12), the cases its file's `Testing:` header and the PR's changed test files name (else the suites of the tests that include its header), and each of four shards runs `mut_lines.py run --shard` over its share of the files on a core-only tree of its own, `vcan0` up, stopping new lines after 20 minutes. `mutation-judge` merges the shards' verdicts: a surviving mutant fails it, named `file:line` with the mutated text; a line past either cap is a warning (ADR-0073). |

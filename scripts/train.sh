@@ -7,7 +7,7 @@ MOST=4
 TRIES=${TRAIN_TRIES:-10}
 EVERY_JOB='scope core-and-tests core-sanitizers fuzz clang-tidy win-build win-load
     win-cross macos-build linux-build linux-appimage linux-packages android-build ios-build
-    macos-app macos-smoke cited-tests workflow-check tla ci-result'
+    macos-app cited-tests workflow-check tla ci-result'
 RUNS='.[] | "\(.headSha) \(.status)/\(.conclusion) \(.event) \(.databaseId) \(.url)"'
 TRAILERS='%H %(trailers:key=Train-PR,valueonly,separator=%x2C) %(trailers:key=Train-Head,valueonly,separator=%x2C)'
 
