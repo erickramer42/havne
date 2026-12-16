@@ -20,12 +20,6 @@ bool asks_for(const ecuio_signal_def_t& def, uint32_t rx_id,
     return def.mux_key == key;
 }
 
-bool left_out_by_bitmap(const ecuio_channel_support_t& s, uint8_t pid)
-{
-    return pid != 0 && (s.ranges & (1u << ((pid - 1u) / 0x20u))) != 0 &&
-           !ecuio_pid_bit_set(s, pid);
-}
-
 uint32_t bitmap_drops(const ecuio_signal_set_t& set,
                       const ecuio_channel_support_t& s)
 {
@@ -35,7 +29,7 @@ uint32_t bitmap_drops(const ecuio_signal_set_t& set,
         const ecuio_signal_def_t& d = set.defs[i];
         const uint8_t pid = static_cast<uint8_t>(d.mux_key & 0xFFu);
         if (d.message_id == s.rx_id && ecuio_service01_keyed(d) &&
-            !seen[pid] && left_out_by_bitmap(s, pid)) {
+            !seen[pid] && ecuio_pid_marked_unsupported(s, pid)) {
             seen[pid] = true;
             ++bitmap;
         }
@@ -122,7 +116,8 @@ ecuio_status_t ecuio_refused_signals(const ecuio_signal_set_t* set,
                                      ecuio_refused_signal_t* out,
                                      uint32_t capacity, uint32_t* count)
 {
-    if (count == nullptr || (out == nullptr && capacity > 0)) {
+    if (count == nullptr || (out == nullptr && capacity > 0) ||
+        (reports == nullptr && report_count > 0)) {
         return ECUIO_ERR_NULL_ARGUMENT;
     }
     *count = 0;
@@ -154,7 +149,8 @@ ecuio_status_t ecuio_refused_unlisted(const ecuio_signal_set_t* set,
                                       ecuio_refused_more_t* out,
                                       uint32_t capacity, uint32_t* count)
 {
-    if (count == nullptr || (out == nullptr && capacity > 0)) {
+    if (count == nullptr || (out == nullptr && capacity > 0) ||
+        (reports == nullptr && report_count > 0)) {
         return ECUIO_ERR_NULL_ARGUMENT;
     }
     *count = 0;

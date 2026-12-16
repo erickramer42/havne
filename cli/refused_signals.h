@@ -5,6 +5,7 @@
 
 #include "ecuio/profile.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <cstring>
 #include <vector>
@@ -20,9 +21,12 @@ refused_signals(const ecuio_signal_set_t* set,
 {
     std::vector<RefusedSignal> out(set != nullptr ? set->count : 0);
     uint32_t n = 0;
-    ecuio_refused_signals(set, reports, count, out.data(),
-                          static_cast<uint32_t>(out.size()), &n);
-    out.resize(n);
+    if (ecuio_refused_signals(set, reports, count, out.data(),
+                              static_cast<uint32_t>(out.size()),
+                              &n) != ECUIO_OK) {
+        n = 0;
+    }
+    out.resize(std::min<size_t>(n, out.size()));
     return out;
 }
 
@@ -32,8 +36,11 @@ refused_unlisted(const ecuio_signal_set_t* set,
 {
     std::vector<RefusedMore> out(count);
     uint32_t n = 0;
-    ecuio_refused_unlisted(set, reports, count, out.data(), count, &n);
-    out.resize(n);
+    if (ecuio_refused_unlisted(set, reports, count, out.data(), count, &n) !=
+        ECUIO_OK) {
+        n = 0;
+    }
+    out.resize(std::min<size_t>(n, out.size()));
     return out;
 }
 

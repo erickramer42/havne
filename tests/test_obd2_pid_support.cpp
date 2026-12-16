@@ -290,24 +290,38 @@ TEST(RefusedSignalsTest, ARefusalNamesTheSignalsOfItsReplyAndCountsThosePastTheL
     for (auto& d : car.dropped_list) {
         d = {{0x22, 0xF1, 0x90}, 3, ECUIO_DROP_NOT_SUPPORTED, 0x31, {}};
     }
-    bool seen[256] = {};
-    uint32_t left_out = 0;
-    for (uint32_t i = 0; i < set->count; ++i) {
-        const ecuio_signal_def_t& d = set->defs[i];
-        const uint8_t pid = static_cast<uint8_t>(d.mux_key & 0xFFu);
-        if (ecuio_service01_keyed(d) && !seen[pid] &&
-            ecuio_pid_marked_unsupported(car, pid)) {
-            seen[pid] = true;
-            ++left_out;
+    const auto left_out = [&] {
+        bool seen[256] = {};
+        uint32_t n = 0;
+        for (uint32_t i = 0; i < set->count; ++i) {
+            const ecuio_signal_def_t& d = set->defs[i];
+            const uint8_t pid = static_cast<uint8_t>(d.mux_key & 0xFFu);
+            if (ecuio_service01_keyed(d) && !seen[pid] &&
+                ecuio_pid_marked_unsupported(car, pid)) {
+                seen[pid] = true;
+                ++n;
+            }
         }
-    }
-    ASSERT_GT(left_out, 0u);
-    car.dropped = ECUIO_SUPPORT_MAX_DROPPED + left_out + 4;
+        return n;
+    };
+    const uint32_t answered = left_out();
+    ASSERT_GT(answered, 0u);
     ecuio_refused_more_t more{};
-    ASSERT_EQ(ecuio_refused_unlisted(set, &car, 1, &more, 1, &count), ECUIO_OK);
-    ASSERT_EQ(count, 1u);
-    EXPECT_EQ(more.rx_id, 0x7E8u);
-    EXPECT_EQ(more.count, 4u) << left_out << " bitmap drops past the list";
+    for (const bool chain_ended : {false, true}) {
+        SCOPED_TRACE(chain_ended ? "the chain ended" : "every range answered");
+        if (chain_ended) {
+            car.flags |= ECUIO_SUPPORT_COMPLETE;
+            car.pid_bitmap[11] = static_cast<uint8_t>(car.pid_bitmap[11] & ~0x01u);
+            ASSERT_GT(left_out(), answered) << "core drops the PIDs past the chain";
+        }
+        car.dropped = ECUIO_SUPPORT_MAX_DROPPED + left_out() + 4;
+        ASSERT_EQ(ecuio_refused_unlisted(set, &car, 1, &more, 1, &count), ECUIO_OK);
+        ASSERT_EQ(count, 1u);
+        EXPECT_EQ(more.rx_id, 0x7E8u);
+        EXPECT_EQ(more.count, 4u);
+    }
+    EXPECT_EQ(ecuio_refused_unlisted(set, nullptr, 1, nullptr, 0, &count),
+              ECUIO_ERR_NULL_ARGUMENT);
     car.dropped_list[ECUIO_SUPPORT_MAX_DROPPED - 1].reason = ECUIO_DROP_BITMAP;
     ASSERT_EQ(ecuio_refused_unlisted(set, &car, 1, nullptr, 0, &count), ECUIO_OK);
     EXPECT_EQ(count, 0u) << "a list ending in a bitmap drop names every refusal";
