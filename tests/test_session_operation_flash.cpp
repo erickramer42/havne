@@ -63,6 +63,10 @@ CASE_ROW(flash_erases, a_flash_erases_writes_checks_and_resets, b)
     EXPECT_STREQ(v.words, "");
     EXPECT_EQ(v.sectors_done, 2u);
     EXPECT_EQ(v.bytes_done, 2u * kSector);
+    EXPECT_EQ(v.checks & (ECUIO_OPERATION_CHECK_ERASED |
+                          ECUIO_OPERATION_CHECK_WROTE),
+              ECUIO_OPERATION_CHECK_ERASED | ECUIO_OPERATION_CHECK_WROTE)
+        << "a poll past the phases still learns each ran";
     EXPECT_EQ(b.region(kCode, 2 * kSector), image_two_sectors());
     EXPECT_EQ(count_routine(b, 0xFF00), 2u);
     EXPECT_EQ(count_routine(b, 0xFF01), 1u);

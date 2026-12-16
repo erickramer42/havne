@@ -1,0 +1,2 @@
+### Fixed
+- A second flash or restore in the same session, after one that ended before its first erase because its programming session failed to open, reads the module's identification again in the extended session instead of ending "the module didn't answer its hardware id".

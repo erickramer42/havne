@@ -235,6 +235,12 @@ inline uint32_t checks_of(const session_run& o)
            (o.verdict == identity::match ? ECUIO_OPERATION_CHECK_IDENT_MATCHED
                                          : 0u) |
            (o.f.verified ? ECUIO_OPERATION_CHECK_READ_BACK : 0u) |
+           (o.p->has_flash && o.f.at != flash_stage::erase
+                ? ECUIO_OPERATION_CHECK_ERASED
+                : 0u) |
+           (o.p->has_flash && o.f.at >= flash_stage::exit
+                ? ECUIO_OPERATION_CHECK_WROTE
+                : 0u) |
            ((o.restore || o.current_expect.on) && o.identity_judged &&
                     o.verdict == identity::unchecked
                 ? ECUIO_OPERATION_CHECK_IDENT_UNCHECKED
