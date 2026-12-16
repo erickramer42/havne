@@ -38,7 +38,6 @@
  * bitmap request goes out after it. */
 constexpr int64_t ECUIO_ENGINE_WAIT_US = 100000;
 constexpr int64_t ECUIO_ENGINE_PENDING_WAIT_US = 5050000;
-constexpr int64_t ECUIO_ENGINE_CLOSE_US = 2 * ECUIO_ENGINE_WAIT_US;
 constexpr int64_t ECUIO_ENGINE_PENDING_MOST_US =
     5 * ECUIO_ENGINE_PENDING_WAIT_US;
 constexpr int64_t ECUIO_ENGINE_GAP_US = 20000;

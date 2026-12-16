@@ -243,18 +243,18 @@ CASE_ROW(several_held,
     int64_t now = 0;
     (void)steps(&e, 0, &now, std::ref(ecu), 4);
     bool leave[ECUIO_MAX_CHANNELS] = {true, false};
-    EXPECT_EQ(ecuio_engine_leave_wait_until(&e, leave, now, INT64_MAX), 0)
+    EXPECT_EQ(ecuio_engine_leave_wait_until(&e, leave, now), 0)
         << "nothing is out";
     const int32_t r = ecuio_engine_due(&e, 0, now);
     ASSERT_NE(r, ECUIO_ENGINE_NONE);
     const uint8_t service = ecuio_engine_request_of(&e, 0, r).bytes[0];
     ecuio_engine_sent(&e, 0, r, true, now);
     const int64_t sent = now;
-    EXPECT_EQ(ecuio_engine_leave_wait_until(&e, leave, sent + 10 * kMs, INT64_MAX),
+    EXPECT_EQ(ecuio_engine_leave_wait_until(&e, leave, sent + 10 * kMs),
               sent + ECUIO_ENGINE_WAIT_US)
         << "its deadline, before the bound";
     leave[0] = false;
-    EXPECT_EQ(ecuio_engine_leave_wait_until(&e, leave, sent, INT64_MAX), 0)
+    EXPECT_EQ(ecuio_engine_leave_wait_until(&e, leave, sent), 0)
         << "a channel that isn't leaving";
     leave[0] = true;
     const uint8_t pending[3] = {ECUIO_NEGATIVE_RESPONSE, service,
@@ -263,20 +263,20 @@ CASE_ROW(several_held,
     ASSERT_GT(e.chans[0].deadline_us, sent + 10 * kMs + ECUIO_ENGINE_WAIT_US)
         << "the 78 extended the request's own wait";
     const int64_t start = sent + 10 * kMs;
-    EXPECT_EQ(ecuio_engine_leave_wait_until(&e, leave, start, INT64_MAX),
+    EXPECT_EQ(ecuio_engine_leave_wait_until(&e, leave, start),
               e.chans[0].deadline_us)
         << "a 78 is waited out, to its own deadline";
-    EXPECT_LE(ecuio_engine_leave_wait_until(&e, leave, start, INT64_MAX),
+    EXPECT_LE(ecuio_engine_leave_wait_until(&e, leave, start),
               start + ECUIO_ENGINE_PENDING_WAIT_US)
         << "never past P2* from the close";
-    EXPECT_EQ(ecuio_engine_leave_wait_until(&e, leave, start,
-                                            start + ECUIO_ENGINE_CLOSE_US),
-              start + ECUIO_ENGINE_CLOSE_US)
-        << "a 78 is held to the close's ceiling, no further";
+    (void)ecuio_engine_on_frame(&e, 0, pending, 3, start + 3000 * kMs, nullptr);
+    EXPECT_EQ(ecuio_engine_leave_wait_until(&e, leave, start),
+              start + ECUIO_ENGINE_PENDING_WAIT_US)
+        << "78 after 78 is capped at P2* from the close's start";
     leave[0] = false;
     EXPECT_TRUE(ecuio_engine_pending_out(&e));
-    EXPECT_EQ(ecuio_engine_leave_wait_until(&e, leave, start, INT64_MAX),
-              e.chans[0].deadline_us)
+    EXPECT_EQ(ecuio_engine_leave_wait_until(&e, leave, start),
+              start + ECUIO_ENGINE_PENDING_WAIT_US)
         << "a channel that isn't leaving is waited for too, once it said 78";
 }
 

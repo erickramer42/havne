@@ -158,11 +158,9 @@ void leave_sessions(ecuio_socketcan_transport* t)
         return;
     }
     const int64_t start = now_us(t);
-    const int64_t close_by = start + ECUIO_ENGINE_CLOSE_US;
     for (;;) {
         const int64_t now = now_us(t);
-        const int64_t until =
-            ecuio_engine_leave_wait_until(&e, leave, start, close_by);
+        const int64_t until = ecuio_engine_leave_wait_until(&e, leave, start);
         if (until <= now) {
             break;
         }
