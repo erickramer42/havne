@@ -251,6 +251,16 @@ Rectangle {
             font.weight: Font.DemiBold
             color: Theme.warning
         }
+        Label {
+            textFormat: Text.PlainText
+            objectName: "operationNoInterrupt"
+            visible: root.running && root.writes
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            text: qsTr("Don't interrupt: this takes a while")
+            font.weight: Font.DemiBold
+            color: Theme.warning
+        }
         Repeater {
             objectName: "operationWarnings"
             model: root.runState.warnings ?? []
@@ -298,7 +308,7 @@ Rectangle {
             }
             ThemedButton {
                 objectName: "operationCancel"
-                visible: root.running
+                visible: root.running && !root.writes
                 text: qsTr("Cancel")
                 onClicked: root.cancelChosen()
             }

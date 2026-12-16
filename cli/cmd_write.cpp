@@ -308,6 +308,7 @@ int run_write_plan(Output& out, ecuio_session_t* session, WriteArgs& a,
     if (refused >= 0) {
         return refused;
     }
+    std::fprintf(stderr, "havne-cli: %s\n", cli::kNoInterruptWords);
     if (cancel_at("run")) {
         g_interrupted.store(true);
     }
