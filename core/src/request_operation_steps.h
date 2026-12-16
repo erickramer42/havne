@@ -323,6 +323,9 @@ inline bool own_leave(ecuio_session_t* s, session_run& o,
     if (o.own == own_step::entered && closing_routine(o, e, now_us)) {
         return false;
     }
+    if (o.own == own_step::tried) {
+        ecuio_engine_session_taken(e, o.channel);
+    }
     if (o.p->leave == ECUIO_OPERATION_LEAVE_FUNCTIONAL_RESET) {
         return functional_reset(s, o, e);
     }

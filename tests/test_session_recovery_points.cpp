@@ -83,6 +83,16 @@ void recovered_whole(Bench& b, uint32_t operation = 0)
     EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::none);
 }
 
+void written_again(Bench& b)
+{
+    b.script = {};
+    b.unsent = {};
+    ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = b.until_ended(20000);
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;
+    EXPECT_EQ(b.region(kCode, 2 * kSector), image_two_sectors());
+}
+
 void held_and_named(Bench& b)
 {
     EXPECT_EQ(recovery_of(b).state, ECUIO_RECOVERY_NEEDED);
@@ -116,6 +126,7 @@ CASE_ROW(points, an_interruption_at_each_step_is_held_and_recovered_whole,
                 EXPECT_EQ(recovery_of(b).state, ECUIO_RECOVERY_NONE);
                 EXPECT_EQ(count_routine(b, 0xFF00), 0u);
                 EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::none);
+                written_again(b);
                 continue;
             }
             held_and_named(b);
