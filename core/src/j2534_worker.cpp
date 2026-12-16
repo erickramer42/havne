@@ -278,7 +278,6 @@ uint32_t read_timeout_ms(int64_t next_us)
 /* The close's waits, each the engine's reply wait (P2 plus the adapter's
  * margin): a request in flight, then 10 01's answer, whatever a 78 says. */
 constexpr int64_t J2534_LEAVE_WAIT_US = ECUIO_ENGINE_WAIT_US;
-constexpr int64_t J2534_CLOSE_US = 2 * J2534_LEAVE_WAIT_US;
 
 /* A read at the close: true when the link failed hard, which ends it. */
 bool close_read(ecuio_j2534_transport* t, int64_t left_us, read_outcome* o)
@@ -325,11 +324,10 @@ void leave_sessions(ecuio_j2534_transport* t, link_health& h)
         leave[c] = ecuio_engine_session_leave(&e, c, &q[c]);
         any = any || leave[c];
     }
-    if (!any) {
+    if (!any && !ecuio_engine_pending_out(&e)) {
         return;
     }
     const int64_t start = engine_now_us(t);
-    const int64_t close_by = start + J2534_CLOSE_US;
     read_outcome o;
     for (;;) {
         const int64_t now = engine_now_us(t);
@@ -349,8 +347,7 @@ void leave_sessions(ecuio_j2534_transport* t, link_health& h)
     for (uint32_t c = 0; c < e.chan_count; ++c) {
         awaiting[c] = leave[c] && send_request(t, q[c], h);
     }
-    int64_t until = engine_now_us(t) + J2534_LEAVE_WAIT_US;
-    until = (until < close_by) ? until : close_by;
+    const int64_t until = engine_now_us(t) + J2534_LEAVE_WAIT_US;
     for (;;) {
         bool waiting = false;
         for (uint32_t c = 0; c < e.chan_count; ++c) {

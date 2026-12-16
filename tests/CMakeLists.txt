@@ -624,7 +624,8 @@ if(TARGET havne-cli)
         if(WIN32)
             foreach(_case EngineRunningIsNotCleared EngineOffIsCleared
                     ARefusalIsNamed MovingIsNotCleared TheWordOnMovingClears
-                    TwoEcusAreOneRequest)
+                    TwoEcusAreOneRequest
+                    AnUnansweredClearTheReadAfterShowsGoneIsCleared)
                 add_test(NAME CliClearRunTest.${_case}
                     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_clear.py
                             ${_case} $<TARGET_FILE:havne-cli> $<TARGET_FILE:fake_j2534>)

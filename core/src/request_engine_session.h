@@ -160,12 +160,10 @@ bool ecuio_engine_session_recheck(ecuio_request_engine* e, uint32_t c,
 bool ecuio_engine_session_leave(ecuio_request_engine* e, uint32_t c,
                                 ecuio_request* out);
 
-/* At a close begun at start_us, how long a request still out on a
- * channel leave[] marks is read for before its 10 01: to the latest such
- * deadline, never past start_us + ECUIO_ENGINE_WAIT_US, so a 78 extends
- * nothing. 0 when none is out. */
 int64_t ecuio_engine_leave_wait_until(const ecuio_request_engine* e,
                                       const bool* leave,
                                       int64_t start_us);
+
+bool ecuio_engine_pending_out(const ecuio_request_engine* e);
 
 #endif

@@ -81,9 +81,29 @@ def fake_case(case, cli, dll):
         run, lines = clear(cli, uri, ["--engine-running", "--moving"],
                            env=dict(knobs, ECUIO_FAKE_SPEED_KMH="30"))
         return expect_run(run, lines, "cleared", 0, 2000, 30)
+    if case == "AnUnansweredClearTheReadAfterShowsGoneIsCleared":
+        return late_14(cli, dll)
     if case == "TwoEcusAreOneRequest":
         return two_ecus(cli, dll, knobs)
     raise SystemExit("no case %s" % case)
+
+def late_14(cli, dll):
+    uri = "j2534://%s?profile=uds-generic&identify=0&did=7E8:F190" % dll
+    base = {k: v for k, v in os.environ.items() if not k.startswith("ECUIO_FAKE_")}
+    run = subprocess.run([cli, "clear", uri, "--yes", "--uds"], capture_output=True,
+                         text=True, timeout=80,
+                         env=dict(base, ECUIO_FAKE_ENGINE_OFF="1",
+                                  ECUIO_FAKE_CLEAR_DELAY_MS="400"))
+    lines = [json.loads(l) for l in run.stdout.splitlines() if l.strip()]
+    got = [l["outcome"] for l in lines if l["type"] == "clear"]
+    end = [l for l in lines if l["type"] == "end"]
+    after = [l for l in lines if l["type"] == "enhanced_codes"][-1]
+    if (got != ["unanswered"] or run.returncode != 0 or after["list"]["codes"] != []
+            or end != [{"type": "end", "reason": "cleared", "cleared": 1,
+                        "not_cleared": 0}]):
+        print("late 14: exit %d %r %r: %s" % (run.returncode, got, end, run.stderr.strip()))
+        return 1
+    return 0
 
 def vcan_up(name):
     try:

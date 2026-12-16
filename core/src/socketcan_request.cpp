@@ -154,7 +154,7 @@ void leave_sessions(ecuio_socketcan_transport* t)
         leave[c] = ecuio_engine_session_leave(&e, c, &q[c]);
         any = any || leave[c];
     }
-    if (!any) {
+    if (!any && !ecuio_engine_pending_out(&e)) {
         return;
     }
     const int64_t start = now_us(t);

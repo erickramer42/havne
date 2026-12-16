@@ -1,6 +1,7 @@
 
 #include <gtest/gtest.h>
 
+#include "../core/src/request_did_read.h"
 #include "../core/src/request_engine.h"
 #include "../core/src/request_setup.h"
 #include "../core/src/uri_query.h"
@@ -261,9 +262,48 @@ CASE_ROW(several_held,
     (void)ecuio_engine_on_frame(&e, 0, pending, 3, sent + 5 * kMs, nullptr);
     ASSERT_GT(e.chans[0].deadline_us, sent + 10 * kMs + ECUIO_ENGINE_WAIT_US)
         << "the 78 extended the request's own wait";
-    EXPECT_EQ(ecuio_engine_leave_wait_until(&e, leave, sent + 10 * kMs),
-              sent + 10 * kMs + ECUIO_ENGINE_WAIT_US)
-        << "the bound, whatever the 78 says";
+    const int64_t start = sent + 10 * kMs;
+    EXPECT_EQ(ecuio_engine_leave_wait_until(&e, leave, start),
+              e.chans[0].deadline_us)
+        << "a 78 is waited out, to its own deadline";
+    EXPECT_LE(ecuio_engine_leave_wait_until(&e, leave, start),
+              start + ECUIO_ENGINE_PENDING_WAIT_US)
+        << "never past P2* from the close";
+    (void)ecuio_engine_on_frame(&e, 0, pending, 3, start + 3000 * kMs, nullptr);
+    EXPECT_EQ(ecuio_engine_leave_wait_until(&e, leave, start),
+              start + ECUIO_ENGINE_PENDING_WAIT_US)
+        << "78 after 78 is capped at P2* from the close's start";
+    leave[0] = false;
+    EXPECT_TRUE(ecuio_engine_pending_out(&e));
+    EXPECT_EQ(ecuio_engine_leave_wait_until(&e, leave, start),
+              start + ECUIO_ENGINE_PENDING_WAIT_US)
+        << "a channel that isn't leaving is waited for too, once it said 78";
+}
+
+CASE_ROW(several_held, a_did_read_waits_while_the_rotation_asks_the_same_did,
+         no_fixture)
+{
+    static ecuio_request_engine e;
+    uds_engine(&e, 2);
+    int64_t now = 0;
+    Ecu ecu;
+    (void)steps(&e, 0, &now, std::ref(ecu), 4);
+    const int32_t r = ecuio_engine_due(&e, 0, now);
+    ASSERT_NE(r, ECUIO_ENGINE_NONE);
+    ecuio_engine_sent(&e, 0, r, true, now);
+    const ecuio_request& row = ecuio_engine_request_of(&e, 0, r);
+    ecuio_did_read_t q{};
+    q.channel = 0;
+    q.length = row.len;
+    std::memcpy(q.request, row.bytes, row.len);
+    EXPECT_TRUE(ecuio_did_read_polled_now(&e, 0, q))
+        << "the same bytes out on the channel";
+    q.request[q.length - 1] ^= 1;
+    EXPECT_FALSE(ecuio_did_read_polled_now(&e, 0, q));
+    q.request[q.length - 1] ^= 1;
+    q.channel = 1;
+    EXPECT_FALSE(ecuio_did_read_polled_now(&e, 1, q))
+        << "another channel's own ask";
 }
 
 bool param(const char* text, request_params* p, const char** wanted)

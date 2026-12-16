@@ -271,6 +271,11 @@ long __stdcall PassThruWriteMsgs(unsigned long ChannelID,
             echo_len = n;
         }
 
+        if (n == 8 && req[4] == 0x14 && has_filter &&
+            memcmp(req, fake_j2534::g_last_filter.flow_control, 4) == 0 &&
+            fake_ecu::diagnostics().clear_nrc == 0) {
+            fake_ecu::diagnostics().module_cleared = true;
+        }
         if (clear_pending) {
             unsigned char pending[7];
             unsigned long pending_len = 0;

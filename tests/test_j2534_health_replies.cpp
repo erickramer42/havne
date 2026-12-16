@@ -155,7 +155,7 @@ TEST_F(J2534HealthTest, TheCloseWaitsForTheRequestInFlight)
         << "10 01 went out before the reply to the request in flight";
 }
 
-TEST_F(J2534HealthTest, APendingAnswerHoldsTheCloseNoLongerThanItsBound)
+TEST_F(J2534HealthTest, APendingAnswerHoldsTheCloseToItsP2Star)
 {
     ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_PENDING", "1"));
     ASSERT_NO_FATAL_FAILURE(knob("ECUIO_FAKE_REPLY_DELAY_MS", "3000"));
@@ -164,7 +164,9 @@ TEST_F(J2534HealthTest, APendingAnswerHoldsTheCloseNoLongerThanItsBound)
         wait_for([&] { return fake_control::writes(page) >= 2; }, 10000, 5))
         << "the read never went out";
     ASSERT_EQ(fake_control::writes(page), 2u);
-    EXPECT_LT(close_ms(), 1500) << "a 78 held the close past its bound";
+    const long long closed_ms = close_ms();
+    EXPECT_GE(closed_ms, 2000) << "a 78 held the close for its answer";
+    EXPECT_LT(closed_ms, 6000) << "a 78 held the close past P2*";
     ASSERT_EQ(fake_control::writes(page), 3u);
     fake_control::Write last{};
     ASSERT_TRUE(fake_control::recorded_write(page, 2, &last));

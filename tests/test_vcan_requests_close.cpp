@@ -482,8 +482,13 @@ TEST_F(SocketCanRequestTest, AnAnswerThatNeverComesHoldsTheCloseToItsBound)
         EXPECT_EQ(r.seen.reply_at, HoldingEcu::Clock::time_point{});
         EXPECT_GE(r.seen.left_at - r.seen.held_at, 90ms)
             << "10 01 went out before the request's wait ended";
-        EXPECT_LT(r.seen.left_at - r.asked, 400ms)
+        const bool pending = how == HoldingEcu::Hold::pending;
+        const auto floor = pending ? 4500ms : 0ms;
+        const auto bound = pending ? 5500ms : 400ms;
+        EXPECT_GE(r.seen.left_at - r.asked, floor)
+            << "the close gave up on a pending answer early";
+        EXPECT_LT(r.seen.left_at - r.asked, bound)
             << "the close waited past its bound";
-        EXPECT_LT(r.closed - r.asked, 1000ms);
+        EXPECT_LT(r.closed - r.asked, bound + 600ms);
     }
 }

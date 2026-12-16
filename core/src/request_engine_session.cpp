@@ -460,11 +460,25 @@ int64_t ecuio_engine_leave_wait_until(const ecuio_request_engine* e,
     int64_t until = 0;
     for (uint32_t c = 0; c < e->chan_count; ++c) {
         const ecuio_engine_channel& ch = e->chans[c];
-        if (leave[c] && ch.outstanding != ECUIO_ENGINE_NONE &&
-            ch.deadline_us > until) {
-            until = ch.deadline_us;
+        if (ch.outstanding == ECUIO_ENGINE_NONE ||
+            !(leave[c] || ch.pending_heard)) {
+            continue;
+        }
+        const int64_t bound =
+            start_us + (ch.pending_heard ? ECUIO_ENGINE_PENDING_WAIT_US
+                                         : ECUIO_ENGINE_WAIT_US);
+        until = (std::max)(until, (std::min)(ch.deadline_us, bound));
+    }
+    return until;
+}
+
+bool ecuio_engine_pending_out(const ecuio_request_engine* e)
+{
+    for (uint32_t c = 0; c < e->chan_count; ++c) {
+        if (e->chans[c].outstanding != ECUIO_ENGINE_NONE &&
+            e->chans[c].pending_heard) {
+            return true;
         }
     }
-    const int64_t bound = start_us + ECUIO_ENGINE_WAIT_US;
-    return (until > bound) ? bound : until;
+    return false;
 }

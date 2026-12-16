@@ -283,6 +283,7 @@ struct ecuio_engine_channel {
     bool in_step = true;        /* no request has timed out since the last
                                  * positive reply: see ecuio_engine_on_frame */
     bool pending_capped = false;
+    bool pending_heard = false;
     bool heard = false; /* a frame came from it since the start or a rescan */
     bool quiet = false; /* judged quiet (ecuio_engine_quiet_expired) */
     bool quiet_settled = false; /* items settled unasked while held */

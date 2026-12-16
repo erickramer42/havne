@@ -192,12 +192,15 @@ and the simulated ECU only.
   losses to silence, S3 or a recovery do not count. A waking module re-enters only when its `10 03` went
   unanswered or its first frame after a quiet spell comes S3 or more after its last.
 - A close sends `10 01` on each channel that entered, after the worker's loop ends with `session->closed` set,
-  waiting for the module within one bound. J2534: at most 200 ms (`J2534_CLOSE_US`); a request out is read for
-  until answered or 100 ms, then `10 01` and its `50 01` or `7F 10` for 100 ms, before the filters stop. ELM327:
+  waiting for the module within one bound. J2534: a request out is read for until answered or 100 ms, then `10 01` and its
+  `50 01` or `7F 10` for 100 ms, before the filters stop. ELM327:
   a cut reply is read to its prompt (a running one stopped with one space), `10 01` is sent, once more if
   answered `STOPPED`, each read ending 1 s after its send, the whole within 2 s (`ELM327_CLOSE_MS`). SocketCAN
   waits as J2534 does (`ecuio_engine_leave_wait_until`), answers Flow Control, writes `10 01` as a Single Frame
   and leaves its answer unread. A hard failure ends a close at once.
+  **Note (2026-12-15):** a request answered `7F xx 78` is waited for on any channel to P2* from the close's start
+  (each `78` extends the wait by P2*, the first 5 s caps it), so its final answer, a multi-frame one's Flow Control included, is read before the channel
+  closes. A `dids` read waits while the rotation's own identical ask is out.
 - Allow-list: `ecuio_engine_session_request_allowed` names the only session requests sent (`10 03`, `10 01`,
   `3E 00`), built only through it; `ecuio_engine_service_allowed` is unchanged (0x10 and 0x3E never enter a
   rotation, def or one-shot list). A `static_assert` pins never `10 02`, `10 04`, `3E 80`, 0x27, 0x2E, 0x2F, 0x31,

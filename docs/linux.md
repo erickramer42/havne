@@ -146,7 +146,7 @@ typed `elm327:///dev/rfcomm0` use, needs the rules above.
 configures one. Settings and `havne-cli devices` list them, each with
 its bit rate, the controller's state, the modes it's in and, from Linux
 6.0, the modes its driver offers, so a connect's refusal is explained
-before you try it.
+before you try it. A close waits out a request still answered `7F xx 78` (each 78 extends the wait by P2*, capped at P2* from the close's start) before it writes `10 01`.
 
 **Listening** (`raw`, the default, or `mock`) sends nothing and needs a
 controller that can't transmit, so bring it up in listen-only mode at
