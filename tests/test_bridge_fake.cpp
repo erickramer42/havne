@@ -343,10 +343,10 @@ TEST(BridgeTest, AConnectsVinReachesQmlOnlyAsASaltedHash)
               QStringList{QStringLiteral(
                   "VIN: model year 2021; manufacturer code ZZZ isn't in "
                   "NHTSA's list; check digit matches")});
-    EXPECT_EQ(BridgeFormats::vinSummary(QStringLiteral("FAKEJ2534VIN00001"),
-                                        2027),
-              QStringLiteral("not a VIN: 49 CFR 565 takes 17 digits and "
-                             "capital letters, never I, O or Q"));
+    EXPECT_EQ(
+        BridgeFormats::vinSummary(QStringLiteral("FAKEJ2534VIN00001"), 2027),
+        QStringLiteral("not a VIN: 49 CFR 565 takes 17 digits and "
+                       "capital letters, never I, O or Q"));
     ASSERT_TRUE(disconnectAndWait(bridge));
     EXPECT_TRUE(bridge.vinKey(QStringLiteral("salt")).isEmpty());
 }
