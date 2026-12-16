@@ -277,6 +277,7 @@ inline void own_settle(session_run& o, ecuio_request_engine* e, int64_t now_us)
         return;
     }
     o.own = own_step::tried;
+    ecuio_engine_session_taken(e, o.channel);
     if (o.r.at == run_stage::enter) {
         not_entered(o.r,
                     end == ecuio_talk_end::refused  ? run_end::refused
