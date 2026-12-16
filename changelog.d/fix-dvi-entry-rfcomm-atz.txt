@@ -1,0 +1,4 @@
+### Fixed
+- `dvi://` waits for the banner of the adapter's reset before `DXDP1`: an adapter still busy from a session before answers `ATZ` with `STOPPED`, and `ATZ` goes once more instead of the connect failing on `DXDP1`.
+- `dvi://` lists every module that answers, as `elm327://` does: the start's emissions probe now runs on it, so a second module (7E9) joins the channels.
+- A bound `/dev/rfcommN` port waits for its Bluetooth connect before `ATZ`'s 5 s start, so a cold first connect no longer fails "didn't answer ATZ within 5 s".

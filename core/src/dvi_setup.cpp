@@ -22,6 +22,8 @@ enum class text_end { prompt, silent, failed, stopped };
 struct text_seen {
     bool ok = false;
     bool question = false;
+    bool stopped = false;
+    bool banner = false;
     char first[DVI_QUOTE + 1] = {};
 };
 
@@ -65,7 +67,7 @@ dvi_io drain_quiet(transport* t, uint32_t ms)
     }
 }
 
-text_end read_text(transport* t, uint32_t ms, text_seen* seen)
+text_end read_text(transport* t, const char* cmd, uint32_t ms, text_seen* seen)
 {
     elm327_reader r;
     const auto by = std::chrono::steady_clock::now() +
@@ -91,11 +93,17 @@ text_end read_text(transport* t, uint32_t ms, text_seen* seen)
                 char shown[DVI_QUOTE + 1];
                 elm327_log_text(r.line, r.len, shown, sizeof shown);
                 elm327_log_write(t->log, "< %s", shown);
-                if (strcmp(r.line, "OK") == 0) {
-                    seen->ok = true;
-                } else if (strcmp(r.line, "?") == 0) {
-                    seen->question = true;
-                } else if (seen->first[0] == '\0') {
+                const bool echo = elm327_starts_with(r.line, r.len, cmd);
+                const bool ok = strcmp(r.line, "OK") == 0;
+                const bool question = strcmp(r.line, "?") == 0;
+                const bool stopped =
+                    elm327_starts_with(r.line, r.len, "STOPPED");
+                seen->ok = seen->ok || ok;
+                seen->question = seen->question || question;
+                seen->stopped = seen->stopped || stopped;
+                seen->banner = seen->banner ||
+                               (!echo && !question && !stopped && r.len > 0);
+                if (!echo && !ok && !question && seen->first[0] == '\0') {
                     ecuio_copy_text(seen->first, sizeof seen->first, shown);
                 }
             }
@@ -127,6 +135,9 @@ ecuio_status_t refuse_entry(transport* t, const char* cmd, text_end e,
         ecuio_detail_set("the adapter on %s answered %s with '?': it speaks no "
                          "DVI (only an OBDX Pro does), use elm327://",
                          t->port_name, cmd);
+    } else if (seen.first[0] == '\0') {
+        ecuio_detail_set("the adapter on %s answered %s with nothing, not %s",
+                         t->port_name, cmd, wanted);
     } else {
         ecuio_detail_set("the adapter on %s answered %s with '%s', not %s",
                          t->port_name, cmd, seen.first, wanted);
@@ -153,27 +164,37 @@ ecuio_status_t enter(transport* t)
     }
     text_seen atz;
     text_end e = text_end::silent;
+    bool sent_again = false;
     for (int attempt = 0; attempt < DVI_ENTRY_TRIES; ++attempt) {
         atz = text_seen{};
         if (!send_text(t, "ATZ \r")) {
             return ECUIO_ERR_LOAD_FAILED;
         }
-        e = read_text(t, DVI_ENTRY_MS, &atz);
+        e = read_text(t, "ATZ", DVI_ENTRY_MS, &atz);
         if (e == text_end::stopped) {
             return ECUIO_ERR_VENDOR_REFUSED;
         }
-        if (e == text_end::failed || (e == text_end::prompt && !atz.question)) {
+        if (e != text_end::prompt || atz.banner ||
+            (!atz.stopped && !atz.question) || (atz.stopped && sent_again)) {
             break;
         }
+        if (atz.stopped) {
+            // trap: STOPPED ends a busy adapter's last task, not the reset: no banner follows
+            sent_again = true;
+            elm327_log_write(t->log, "ATZ was answered STOPPED: sent again");
+            if (drain_quiet(t, DVI_QUIET_MS) == dvi_io::failed) {
+                return ECUIO_ERR_LOAD_FAILED;
+            }
+        }
     }
-    if (e != text_end::prompt || atz.question) {
-        return refuse_entry(t, "ATZ", e, atz, "a prompt");
+    if (e != text_end::prompt || !atz.banner) {
+        return refuse_entry(t, "ATZ", e, atz, "its banner");
     }
     text_seen dx;
     if (!send_text(t, "DXDP1 \r")) {
         return ECUIO_ERR_LOAD_FAILED;
     }
-    e = read_text(t, DVI_ENTRY_MS, &dx);
+    e = read_text(t, "DXDP1", DVI_ENTRY_MS, &dx);
     if (e != text_end::prompt || !dx.ok) {
         return refuse_entry(t, "DXDP1", e, dx, "OK");
     }
@@ -279,6 +300,82 @@ ecuio_status_t set_filters(transport* t)
     return st;
 }
 
+dvi_io probe_read(transport* t, ecuio_probe* p)
+{
+    const auto by = std::chrono::steady_clock::now() +
+                    std::chrono::microseconds(ECUIO_ENGINE_WAIT_US);
+    for (;;) {
+        dvi_message m;
+        while (t->reader.take(&m)) {
+            uint8_t code = 0;
+            const dvi_answer kind = dvi_answers(m, DVI_WRITE, &code);
+            dvi_can_frame f;
+            if (kind == dvi_answer::error) {
+                p->adapter_refused_a_write = true;
+                elm327_log_write(t->log,
+                                 "the probe's write was refused (7F, "
+                                 "code %02X)",
+                                 static_cast<unsigned>(code));
+            } else if (kind == dvi_answer::none && dvi_can_read(m, &f)) {
+                p->heard_any_reply = true;
+                const uint8_t len = f.data[0] & 0x0Fu;
+                if (f.len > 0 && (f.data[0] >> 4) == 0 && len < f.len) {
+                    ecuio_probe_take(*p, f.id, f.data + 1, len);
+                }
+            }
+        }
+        const uint32_t left = ms_left(by);
+        if (left == 0) {
+            return dvi_io::ok;
+        }
+        const dvi_io io = read_into_reader(
+            t, (left < DVI_READ_SLICE_MS) ? left : DVI_READ_SLICE_MS);
+        if (io != dvi_io::ok) {
+            return io;
+        }
+    }
+}
+
+}
+
+ecuio_status_t set_channel_filters(transport* t)
+{
+    return set_filters(t);
+}
+
+ecuio_status_t run_probe(transport* t, ecuio_probe* p)
+{
+    const auto start = std::chrono::steady_clock::now();
+    uint8_t f[40];
+    size_t n = 0;
+    if (!t->ext29) {
+        n = dvi_get(DVI_CAN, DVI_SUB_CLEAR_FILTERS, f, sizeof f);
+        ecuio_status_t st = step(t, "34 01 24 (clear the filters)", n, f);
+        dvi_filter df;
+        df.id = ECUIO_PROBE_FIRST_11;
+        df.mask = 0x7FFu & ~(ECUIO_PROBE_LAST_11 - ECUIO_PROBE_FIRST_11);
+        n = dvi_filter_command(df, f, sizeof f);
+        if (st == ECUIO_OK) {
+            st = step(t, "34 11 00 00 (the probe's filter for 7E8-7EF)", n, f);
+        }
+        if (st != ECUIO_OK) {
+            return st;
+        }
+    }
+    n = dvi_write_frame(t->ext29 ? ECUIO_PROBE_TX_29 : ECUIO_PROBE_TX_11,
+                        ECUIO_PROBE_REQUEST, sizeof ECUIO_PROBE_REQUEST, f,
+                        sizeof f);
+    log_hex(t, ">", f, n);
+    ++p->requests;
+    if (!write_all(t, f, n) || probe_read(t, p) != dvi_io::ok) {
+        ecuio_detail_set("%s: the port failed during the adapter's setup",
+                         t->port_name);
+        return ECUIO_ERR_LOAD_FAILED;
+    }
+    p->took_us = std::chrono::duration_cast<std::chrono::microseconds>(
+                     std::chrono::steady_clock::now() - start)
+                     .count();
+    return ECUIO_OK;
 }
 
 void log_hex(transport* t, const char* arrow, const uint8_t* p, size_t n)

@@ -35,6 +35,8 @@ struct knobs {
     bool dropped = false;
     bool no_answer_to_settings = false;
     bool bad_checksum_once = false;
+    int stopped_atz = 0;
+    uint32_t also_answers = 0;
 };
 
 struct filter {
@@ -77,6 +79,7 @@ public:
         text_.clear();
         host_.clear();
         corrupted_ = false;
+        busy_ = false;
     }
 
     void link_opened() { in_dvi = k.starts_in_dvi; }
@@ -155,6 +158,7 @@ private:
     std::string text_;
     std::vector<uint8_t> host_;
     bool corrupted_ = false;
+    bool busy_ = false;
     uint8_t answer_[4096] = {};
 
     void text_out(const char* s)
@@ -180,9 +184,14 @@ private:
         }
         snprintf(shown, sizeof shown, "%s", readable.c_str());
         sent.emplace_back(line == readable ? readable : std::string("?") + shown);
-        if (line == "ATZ") {
+        if (line == "ATZ" && k.stopped_atz > 0) {
+            --k.stopped_atz;
+            busy_ = true;
+            text_out("ATZ \rSTOPPED\r\r>");
+        } else if (line == "ATZ") {
+            busy_ = false;
             text_out("ATZ \rELM327 v1.5\r\r>");
-        } else if (line == "DXDP1" && !k.no_dvi) {
+        } else if (line == "DXDP1" && !k.no_dvi && !busy_) {
             text_out("DXDP1 \rOK\r\r>");
             in_dvi = true;
             ++entries;
@@ -339,6 +348,20 @@ private:
         }
     }
 
+    void functional(const dvi_message& m)
+    {
+        const uint32_t answerers[2] = {0x7E8, k.also_answers};
+        for (uint32_t rx : answerers) {
+            size_t n = 0;
+            if (rx != 0 && tx_framing && passes(rx) &&
+                fake_ecu::answer_for(rx, m.body + 4, m.len - 4, -1, answer_,
+                                     &n) &&
+                n <= 7) {
+                ecu_reply(rx, answer_, n);
+            }
+        }
+    }
+
     void write(const dvi_message& m)
     {
         ++writes;
@@ -352,6 +375,10 @@ private:
             return;
         }
         const uint32_t tx = get_u32(m.body);
+        if (tx == 0x7DF) {
+            functional(m);
+            return;
+        }
         uint32_t rx = 0;
         for (const filter& f : filters) {
             if (f.used && f.f.kind == DVI_FILTER_FLOW && f.f.flow == tx) {

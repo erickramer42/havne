@@ -12,6 +12,7 @@
 #include "status_guard.h"
 #include "uri_query.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
@@ -289,6 +290,36 @@ ecuio_status_t open_adapter(transport* t, const char* uri)
     return st;
 }
 
+ecuio_status_t probe_modules(ecuio_session_t* session,
+                             const request_params& req, transport* t)
+{
+    if (t->listen_only) {
+        return ECUIO_OK;
+    }
+    ecuio_probe p;
+    ecuio_status_t st =
+        ecuio_start_probe_on().load() ? run_probe(t, &p) : ECUIO_OK;
+    if (st == ECUIO_OK && req.rx_id == 0 && !req.has_poll &&
+        ecuio_probe_join(p, t->rx_ids, t->tx_ids, &t->chan_count) > 0) {
+        t->chan_count = (std::min)(t->chan_count, DVI_FILTERS_MAX);
+        st = build_channels(session, req, t);
+    }
+    if (st == ECUIO_OK && p.requests > 0 && !t->ext29) {
+        st = set_channel_filters(t);
+    }
+    if (st != ECUIO_OK) {
+        return st;
+    }
+    t->range = ecuio_probe_range(p, t->rx_ids, t->chan_count,
+                                 ecuio_engine_rpm_module_of(&t->engine));
+    if (p.requests > 0) {
+        char line[160];
+        ecuio_probe_describe(p, line, sizeof line);
+        elm327_log_write(t->log, "%s", line);
+    }
+    return ECUIO_OK;
+}
+
 ecuio_status_t hand_over(ecuio_session_t* session,
                          std::unique_ptr<transport>& t)
 {
@@ -308,7 +339,7 @@ ecuio_status_t hand_over(ecuio_session_t* session,
         close_port(t.get());
         return st;
     }
-    session->module_range = UINT32_MAX;
+    session->module_range = t->range;
     ecuio_seed_reports(session, t->engine, t->rx_ids, t->chan_count);
     t->epoch = host_clock::now();
     session->judges_link = true;
@@ -345,6 +376,11 @@ ecuio_status_t dvi_attach(ecuio_session_t* session, const char* uri,
     }
     st = open_adapter(t.get(), uri);
     if (st != ECUIO_OK) {
+        return st;
+    }
+    st = probe_modules(session, req, t.get());
+    if (st != ECUIO_OK) {
+        close_port(t.get());
         return st;
     }
     return hand_over(session, t);

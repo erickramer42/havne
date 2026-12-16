@@ -334,7 +334,7 @@ TEST_F(DviSessionTest, TheEntryAndTheSetupGoInOrder)
     Session s;
     ASSERT_EQ(s.create(uri()), ECUIO_OK) << ecuio_last_error_detail();
     const std::vector<std::string> all = sent();
-    ASSERT_GE(all.size(), 12u);
+    ASSERT_GE(all.size(), 17u);
     EXPECT_EQ(all[0].substr(0, 1), "?") << "the reboot, read as an unknown line";
     EXPECT_EQ(all[1], "ATZ");
     EXPECT_EQ(all[2], "DXDP1");
@@ -346,7 +346,13 @@ TEST_F(DviSessionTest, TheEntryAndTheSetupGoInOrder)
     EXPECT_EQ(all[8], "34 02 0B 00") << "received frames left whole";
     EXPECT_EQ(all[9], "31 02 02 01") << "the network on";
     EXPECT_EQ(all[10], "22 01 01") << "the firmware";
-    EXPECT_EQ(all[11], "3A 02 00 FE") << "the supply voltage";
+    EXPECT_EQ(all[11], "34 01 24");
+    EXPECT_EQ(all[12], "34 11 00 00 00 00 01 00 00 07 E8 00 00 07")
+        << "the probe hears 7E8-7EF";
+    EXPECT_EQ(all[13], "10 06 00 00 07 DF 01 00") << "the emissions probe";
+    EXPECT_EQ(all[14], "34 01 24");
+    EXPECT_EQ(all[15].substr(0, 11), "34 11 00 00") << "the channel's again";
+    EXPECT_EQ(all[16], "3A 02 00 FE") << "the supply voltage";
     fake([](fake_dvi::adapter& a) {
         EXPECT_TRUE(a.in_dvi);
         EXPECT_EQ(a.protocol, DVI_PROTOCOL_HSCAN);
@@ -357,7 +363,7 @@ TEST_F(DviSessionTest, TheEntryAndTheSetupGoInOrder)
         EXPECT_EQ(a.filters[0].f.id, 0x7E8u);
         EXPECT_EQ(a.filters[0].f.flow, 0x7E0u)
             << "the flow control goes to the module's request ID";
-        EXPECT_EQ(a.writes, 0u) << "attach asks nothing of the bus";
+        EXPECT_EQ(a.writes, 1u) << "attach asks the bus the probe alone";
     });
     ecuio_session_info_t info{};
     ASSERT_EQ(ecuio_session_get_info(s.s, &info), ECUIO_OK);
@@ -533,6 +539,50 @@ TEST_F(DviSessionTest, AnAdapterLeftInDviIsRebootedIntoTheEntry)
     EXPECT_EQ(sent()[0], "25 00");
 }
 
+TEST_F(DviSessionTest, AResetAnsweredStoppedIsSentOnceMoreBeforeDxdp1)
+{
+    fake([](fake_dvi::adapter& a) { a.k.stopped_atz = 1; });
+    {
+        Session s;
+        ASSERT_EQ(s.create(uri()), ECUIO_OK) << ecuio_last_error_detail();
+        const std::vector<std::string> all = sent();
+        ASSERT_GE(all.size(), 4u);
+        EXPECT_EQ(all[1], "ATZ");
+        EXPECT_EQ(all[2], "ATZ") << "STOPPED is no banner";
+        EXPECT_EQ(all[3], "DXDP1");
+    }
+    fake([](fake_dvi::adapter& a) {
+        a.clear();
+        a.k.stopped_atz = 2;
+    });
+    Session s;
+    EXPECT_EQ(s.create(uri()), ECUIO_ERR_VENDOR_REFUSED);
+    EXPECT_EQ(std::string(ecuio_last_error_detail()),
+              std::string("the adapter on ") + kPort +
+                  " answered ATZ with 'STOPPED', not its banner");
+    EXPECT_EQ(fake([](fake_dvi::adapter& a) { return a.count("ATZ"); }), 2u);
+    EXPECT_EQ(fake([](fake_dvi::adapter& a) { return a.count("DXDP1"); }), 0u);
+}
+
+TEST_F(DviSessionTest, TheProbeJoinsEveryModuleThatAnswers)
+{
+    fake([](fake_dvi::adapter& a) { a.k.also_answers = 0x7E9; });
+    Session s;
+    ASSERT_EQ(s.create(uri()), ECUIO_OK) << ecuio_last_error_detail();
+    ecuio_session_info_t info{};
+    ASSERT_EQ(ecuio_session_get_info(s.s, &info), ECUIO_OK);
+    ASSERT_EQ(info.module_count, 2u);
+    ecuio_channel_decl_t m{};
+    ASSERT_EQ(ecuio_session_get_module(s.s, 1, &m), ECUIO_OK);
+    EXPECT_EQ(m.rx_id, 0x7E9u);
+    EXPECT_EQ(m.tx_id, 0x7E1u);
+    fake([](fake_dvi::adapter& a) {
+        EXPECT_EQ(a.filters[1].f.kind, DVI_FILTER_FLOW);
+        EXPECT_EQ(a.filters[1].f.id, 0x7E9u);
+        EXPECT_EQ(a.filters[1].f.flow, 0x7E1u);
+    });
+}
+
 TEST_F(DviSessionTest, ARefusedSetupCommandNamesItself)
 {
     fake([](fake_dvi::adapter& a) { a.k.refuse_sub = DVI_SUB_BAUD; });
@@ -562,7 +612,7 @@ TEST_F(DviSessionTest, TheCloseTurnsTheNetworkOffAndLeavesDvi)
         s.start();
         ASSERT_TRUE(wait_for(
             [&] {
-                return fake([](fake_dvi::adapter& a) { return a.writes; }) > 0;
+                return fake([](fake_dvi::adapter& a) { return a.writes; }) > 1;
             },
             10000));
     }
