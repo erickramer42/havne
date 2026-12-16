@@ -67,6 +67,21 @@ bool never_binds(uint32_t did)
     return did == 0xF190 || did == 0xF18C;
 }
 
+bool map_binds(const plan& p, uint32_t did)
+{
+    return did == p.memory.did && !never_binds(did);
+}
+
+bool binds_by_map(const plan& p)
+{
+    for (const ident& d : p.idents) {
+        if (!d.values.empty() && map_binds(p, d.did)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 } // namespace
 
 car_vin car_vin_of(const ecuio_session* s)
@@ -234,8 +249,10 @@ bool hardware_listed(const plan& p, bool boot_only, const uint8_t* size,
     for (uint32_t k = 0; k < count; ++k) {
         for (const ident& d : p.idents) {
             const journal_ident& j = journaled[k];
-            if (d.role != ECUIO_DUMP_ROLE_SOFTWARE && !d.values.empty() &&
-                j.did == d.did && j.role == d.role &&
+            const bool placed =
+                map_binds(p, d.did) ||
+                (d.role != ECUIO_DUMP_ROLE_SOFTWARE && j.role == d.role);
+            if (placed && !d.values.empty() && j.did == d.did &&
                 listed_value(d, j.value, j.size)) {
                 return true;
             }
@@ -246,10 +263,17 @@ bool hardware_listed(const plan& p, bool boot_only, const uint8_t* size,
     const char* map = p.has_flash ? "boot ranges" : "memory map";
     if (roles[0] == '\0') {
         std::snprintf(why, cap,
-                      "the bootloader is asked none of the plan's ids and the "
-                      "journal holds no hardware or base id it lists: the "
-                      "plan's %s can't be matched",
+                      "the bootloader is asked no id and the journal holds no "
+                      "hardware, base or map id the plan lists: its %s can't "
+                      "be matched",
                       map);
+        return false;
+    }
+    if (binds_by_map(p)) {
+        std::snprintf(why, cap,
+                      "neither bootloader nor journal answers the plan's %s "
+                      "ids or map id %04X: its %s can't be matched",
+                      roles, static_cast<unsigned>(p.memory.did), map);
         return false;
     }
     std::snprintf(why, cap,
@@ -271,7 +295,7 @@ ident_expect expect_of(const plan& p, const module_ids& m, const car_vin& v)
     x.vin_unread = !m.vin.empty() && v.state == vin_state::unread;
     for (size_t i = 0; i < p.idents.size(); ++i) {
         const ident& want = p.idents[i];
-        const bool binds = want.did == p.memory.did && !never_binds(want.did);
+        const bool binds = map_binds(p, want.did);
         if (want.role != ECUIO_DUMP_ROLE_HARDWARE && !binds) {
             continue;
         }

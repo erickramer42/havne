@@ -438,8 +438,10 @@ TEST(FlashSequenceTest, TheListedHardwareIsMatchedBeforeTheFirstErase)
     p.idents.push_back(software);
     p.idents[0].boot = true;
     EXPECT_FALSE(listed(true, nullptr, 0));
-    EXPECT_NE(std::string(why).find("hardware, software or base ids"),
-              std::string::npos);
+    EXPECT_STREQ(why, "neither bootloader nor journal answers the plan's "
+                      "hardware, software or base ids or map id D221: its "
+                      "boot ranges can't be matched")
+        << "the plan binds by the map's id, so the refusal names it";
     char shown[160] = {};
     std::snprintf(shown, sizeof shown, "%.136s: nothing was written", why);
     EXPECT_EQ(std::string(shown), std::string(why) + ": nothing was written")
@@ -449,7 +451,7 @@ TEST(FlashSequenceTest, TheListedHardwareIsMatchedBeforeTheFirstErase)
     p.idents[1].boot = false;
     p.has_flash = false;
     EXPECT_FALSE(listed(true, nullptr, 0));
-    EXPECT_STREQ(why, "the bootloader is asked none of the plan's ids and the "
-                      "journal holds no hardware or base id it lists: the "
-                      "plan's memory map can't be matched");
+    EXPECT_STREQ(why, "the bootloader is asked no id and the journal holds no "
+                      "hardware, base or map id the plan lists: its memory "
+                      "map can't be matched");
 }

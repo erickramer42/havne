@@ -223,6 +223,12 @@ calibration id changes with every calibration written and is never a binding (a 
 closed); the VIN (`F190`) and a serial (`F18C`) never bind, whatever the map says. The copy's size is then held to the plan's ranges and the confirm asked,
 as before. Constant change: none.
 
+**Note (2026-12-15), a recovery binds by the map's DID too:** a recovery the bootloader answers no plan id for is
+placed by its journal: a hardware or base id journaled under the plan's role, or the map's `"did"` under any role,
+at a value the map lists. A journal whose only binding was a software-role part number (`F112`) was refused
+IDENTITY_UNMATCHED; a journaled value the map doesn't list still is. The VIN and a serial never bind, as for a
+restore. A journal of an unread VIN is still recovered only where the bootloader answers a pinned id.
+
 **Note (2026-12-14), a flash through a helper:** some bootloaders erase and write only through a helper the tool
 downloads to RAM and starts first (a commercial tool's capture: `10 82`, `10 02`, `27`, `34`/`36`/`37` to RAM,
 `31 01` start, then an address-and-size erase of each sector, the writes, the check, and a functional `11 81`).
