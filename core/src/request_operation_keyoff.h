@@ -254,7 +254,9 @@ inline bool keyoff_due(ecuio_session_t* s, session_run& o,
     if (o.keyoff == keyoff_step::none) {
         o.keyoff = keyoff_step::asking;
         o.closing_due_us = now_us;
-        o.cancel.store(false, std::memory_order_relaxed);
+        if (o.r.result == run_end::canceled && o.burst_sent) {
+            o.cancel.store(false, std::memory_order_relaxed);
+        }
         closing_wake_line(
             s, o, "ignition off asked: polled until 3 in a row go unanswered");
     }

@@ -1,4 +1,4 @@
 ### Fixed
 - A dump aborted after its burst now runs the ignition-off close a clean dump does (its clears included) once the module answers `10 01`, instead of leaving codes; a second cancel at the ignition-off question still ends it.
-- A close waits out a request still answered `7F xx 78` (to P2*) before the channel closes, so a module's final answer is no longer left unacknowledged; `dids` no longer asks a DID while the profile's own ask of it is out.
+- The J2534 and SocketCAN closes wait out a request still answered `7F xx 78` (to P2*) before the channel closes, so a module's final answer is no longer left unacknowledged; `dids` no longer asks a DID while the profile's own ask of it is out.
 - `clear --uds` counts a module whose `14` went unanswered as cleared when the read after shows no codes.
