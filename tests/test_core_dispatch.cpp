@@ -84,15 +84,17 @@ namespace {
 struct MockCapture {
     static constexpr size_t kMaxFrames = 20;
     uint8_t payloads[kMaxFrames][ECUIO_MOCK_TELEMETRY_PAYLOAD_LEN]{};
-    size_t count = 0;
+    std::atomic<size_t> count{0};
 };
 
 void capture_payload_cb(const ecuio_frame_t* frame, void* user_data)
 {
     MockCapture* cap = static_cast<MockCapture*>(user_data);
-    if (cap->count < MockCapture::kMaxFrames) {
-        std::memcpy(cap->payloads[cap->count], frame->data, ECUIO_MOCK_TELEMETRY_PAYLOAD_LEN);
-        ++cap->count;
+    const size_t n = cap->count.load();
+    if (n < MockCapture::kMaxFrames) {
+        std::memcpy(cap->payloads[n], frame->data,
+                    ECUIO_MOCK_TELEMETRY_PAYLOAD_LEN);
+        cap->count.store(n + 1);
     }
 }
 } // namespace
@@ -103,13 +105,14 @@ struct BoostCapture {
     double map[kMax]{};
     double baro[kMax]{};
     double boost[kMax]{};
-    size_t count = 0;
+    std::atomic<size_t> count{0};
 };
 
 void capture_boost_cb(const ecuio_value_batch_t* batch, void* user_data)
 {
     auto* cap = static_cast<BoostCapture*>(user_data);
-    if (cap->count >= BoostCapture::kMax) {
+    const size_t n = cap->count.load();
+    if (n >= BoostCapture::kMax) {
         return;
     }
     double map = -1.0, baro = -1.0, boost = 0.0;
@@ -126,10 +129,10 @@ void capture_boost_cb(const ecuio_value_batch_t* batch, void* user_data)
         }
     }
     if (has_boost) {
-        cap->map[cap->count] = map;
-        cap->baro[cap->count] = baro;
-        cap->boost[cap->count] = boost;
-        ++cap->count;
+        cap->map[n] = map;
+        cap->baro[n] = baro;
+        cap->boost[n] = boost;
+        cap->count.store(n + 1);
     }
 }
 
@@ -210,18 +213,20 @@ TEST(CoreTest, MockFramesDecodeAgainstMockSignalSet)
 
         EXPECT_EQ(ecuio_session_start(session), ECUIO_OK);
 
-        wait_for([&cap]() { return cap.count >= MockCapture::kMaxFrames; },
-                 10000);
+        wait_for(
+            [&cap]() { return cap.count.load() >= MockCapture::kMaxFrames; },
+            10000);
 
         EXPECT_EQ(ecuio_session_close(session), ECUIO_OK);
         ecuio_session_destroy(session);
 
-        ASSERT_GE(cap.count, size_t{5}) << "expected several frames from mock";
+        const size_t frames = cap.count.load();
+        ASSERT_GE(frames, size_t{5}) << "expected several frames from mock";
 
         const ecuio_signal_set_t* set = ecuio_mock_signal_set();
         ASSERT_NE(set, nullptr);
 
-        for (size_t f = 0; f < cap.count; ++f) {
+        for (size_t f = 0; f < frames; ++f) {
             for (uint32_t i = 0; i < set->count; ++i) {
                 const ecuio_signal_def_t& def = set->defs[i];
                 if (def.flags & ECUIO_DEF_FLAG_COMPUTED) {
@@ -295,12 +300,14 @@ TEST(CoreTest, MockFramesDecodeAgainstMockSignalSet)
             ecuio_register_values_callback(session, &capture_boost_cb, &cap),
             ECUIO_OK);
         EXPECT_EQ(ecuio_session_start(session), ECUIO_OK);
-        wait_for([&cap]() { return cap.count >= BoostCapture::kMax; }, 10000);
+        wait_for([&cap]() { return cap.count.load() >= BoostCapture::kMax; },
+                 10000);
         EXPECT_EQ(ecuio_session_close(session), ECUIO_OK);
         ecuio_session_destroy(session);
 
-        ASSERT_GE(cap.count, size_t{5}) << "expected boost in several batches";
-        for (size_t i = 0; i < cap.count; ++i) {
+        const size_t batches = cap.count.load();
+        ASSERT_GE(batches, size_t{5}) << "expected boost in several batches";
+        for (size_t i = 0; i < batches; ++i) {
             ASSERT_GE(cap.map[i], 0.0)
                 << "a batch with boost but no MAP, " << i;
             ASSERT_GE(cap.baro[i], 0.0)

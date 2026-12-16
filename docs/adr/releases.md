@@ -223,6 +223,8 @@ need no new library: every fuzz harness aborts on a broken invariant (an ISO-TP 
 twice alike) and runs on these PRs, the hand-written property cases scale by `ECUIO_PROPERTY_SCALE` nightly, and the Python package
 is ctypes over the same core, so RapidCheck and Hypothesis would repeat them.
 
+**Note (2026-12-15):** `core-tsan` is blocking: the test captures are published through an atomic count written after the data, `scripts/tsan-waivers.txt` holds no race, and a race or a failed case fails the job.
+
 ## ADR-0075: A change updates its docs or CI refuses it
 
 **Status:** Accepted.

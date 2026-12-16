@@ -133,7 +133,7 @@ struct StreamCapture {
 inline void capture_cb(const ecuio_frame_t* frame, void* user_data)
 {
     StreamCapture* cap = static_cast<StreamCapture*>(user_data);
-    const int i = cap->count.fetch_add(1);
+    const int i = cap->count.load();
     if (i < 8) {
         const unsigned short n = (frame->data_length < 8)
                                  ? frame->data_length : 8;
@@ -143,6 +143,7 @@ inline void capture_cb(const ecuio_frame_t* frame, void* user_data)
         cap->arbitration_ids[i] = frame->arbitration_id;
         cap->timestamps[i] = frame->timestamp_us;
     }
+    cap->count.store(i + 1);
 }
 
 } // namespace
