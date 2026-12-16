@@ -96,7 +96,8 @@ struct Watch {
 void show_warnings(Output& out, const ecuio_operation_state_t& s, Watch* w)
 {
     for (const cli::DumpWarning& d : cli::kDumpWarnings) {
-        if ((s.checks & d.bit) == 0 || (w->warned & d.bit) != 0) {
+        if ((s.checks & d.bit) == 0 || (w->warned & d.bit) != 0 ||
+            cli::dump_bit_is_phase(d.bit)) {
             continue;
         }
         w->warned |= d.bit;
