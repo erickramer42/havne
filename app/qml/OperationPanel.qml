@@ -8,7 +8,7 @@ Rectangle {
     id: root
     property var plan: ({})
     property string kind: ""
-    readonly property bool noInterrupt: kind === "flash" || kind === "restore"
+    readonly property bool noInterrupt: kind === "flash" || kind === "restore" || kind === "recover"
     readonly property bool writes: kind !== "dump" || (plan && plan.writes === true)
     property var lines: []
     property var copies: []

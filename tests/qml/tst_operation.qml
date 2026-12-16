@@ -190,7 +190,8 @@ TestCase {
         p.plan = flashPlan
         verify(!find(p, "operationCancel").visible, "a restore hides Cancel")
         p.kind = "recover"
-        verify(find(p, "operationCancel").visible, "a recover keeps Cancel")
+        verify(!find(p, "operationCancel").visible, "a recover hides Cancel")
+        verify(find(p, "operationNoInterrupt").visible)
         p.kind = "dump"
         p.plan = Object.assign({}, dumpPlan, { writes: true })
         verify(find(p, "operationCancel").visible, "a kernel-assisted dump keeps Cancel")
