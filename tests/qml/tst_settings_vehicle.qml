@@ -146,7 +146,7 @@ SettingsKit {
         tryVerify(() => page.pickedVehicle.vinKey !== "", 5000, "the VIN is learned")
         verify(page.vehicles.salt.length === 32, "a salt made for it")
         verify(log.includes("Vehicle: Daily driver (recognized from now on)"), log.join("\n"))
-        verify(!JSON.stringify(page.vehicles).includes("FAKEJ2534VIN"), "no VIN in the store")
+        verify(!JSON.stringify(page.vehicles).includes("ZZZFAKE11M0000001"), "no VIN in the store")
 
         Bridge.signalModel.toggleSubscribed(1)   // Coolant Temp: plotted by rank
         const unticked = Bridge.signalModel.unplottedKeys()

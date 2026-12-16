@@ -8,6 +8,8 @@ import tempfile
 sys.dont_write_bytecode = True
 from cli_kit import give_consent, of_type, rows_of, run_modes, run_text as run  # noqa: E402
 
+FAKE_VIN = "ZZZFAKE11M0000001"
+
 
 def sha_of(path):
     with open(path, "rb") as f:
@@ -17,6 +19,7 @@ def sha_of(path):
 class Case:
     def __init__(self, cli, writer, dll, d):
         self.cli, self.dll, self.d = cli, dll, d
+        self.identify = "0"
         self.plugin = os.path.join(d, "flash.json")
         self.backups = os.path.join(d, "backups")
         self.raw = os.path.join(d, "image.bin")
@@ -49,7 +52,7 @@ class Case:
 
     def uri(self):
         return (f"j2534://{self.dll}?profile=plugin.talker.base"
-                "&identify=0&diagnose=0")
+                f"&identify={self.identify}&diagnose=0")
 
     def args(self, command, extra, folder=True, plugin=None):
         args = [command, self.uri(), "--plugin", plugin or self.plugin,
@@ -505,6 +508,28 @@ def points_case(c):
     return None
 
 
+def vin_case(c):
+    """With identification on, a held flash's journal is keyed by the fake's
+    VIN, the next flash names it and the recovery picks it by that VIN"""
+    c.identify = "1"
+    flash = ["--image", c.image, "--own-restore"]
+    key = "000007E8." + hashlib.sha256(FAKE_VIN.encode()).hexdigest()[:16] \
+        + ".havnejournal"
+    code, rows, err = c.write("flash", flash, flash="silent")
+    names = [n for n in os.listdir(c.backups) if n.endswith(".havnejournal")]
+    if code != 5 or ended(rows).get("recovery") != "needed" or names != [key]:
+        return f"vin: exit {code} {names!r} {err!r}"
+    code, rows, err = c.write("flash", flash)
+    recoveries = of_type(rows, "recovery")
+    if code != 3 or len(recoveries) != 1 or of_type(rows, "write"):
+        return f"vin, flashed again: exit {code} {rows!r} {err!r}"
+    code, rows, err = c.write("recover", [])
+    if code != 0 or ended(rows).get("end") != "recovered" \
+            or "writing" in c.journal():
+        return f"vin, recover: exit {code} {ended(rows)!r} {err!r}"
+    return None
+
+
 def plans_case(c):
     code, rows, err = c.write("recover", [], plugin=c.plans)
     errors = of_type(rows, "error")
@@ -604,7 +629,8 @@ CASES = {"written": written_case,
          "restored": restored_case, "cancel": cancel_case,
          "check": check_case, "plans": plans_case, "image": image_case,
          "clear": clear_case, "reads": reads_case, "kernel": kernel_case,
-         "keyoff": keyoff_case, "points": points_case}
+         "keyoff": keyoff_case, "points": points_case,
+         "vin": vin_case}
 
 
 def one_mode(case, cli, writer, dll):
