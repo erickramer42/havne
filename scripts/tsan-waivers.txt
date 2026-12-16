@@ -1,0 +1,1 @@
+# ThreadSanitizer suppressions for core-tsan (ADR-0073). One line per race seen on main, its site first; a line goes when its race is fixed.

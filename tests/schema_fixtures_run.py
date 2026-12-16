@@ -1,3 +1,4 @@
+import concurrent.futures as cf
 import glob
 import json
 import os
@@ -88,6 +89,8 @@ def main():
     scratch = tempfile.mkdtemp(prefix="havne-schema-")
     if len(sys.argv) == 3:
         cli = Cli(sys.argv[2], scratch)
+    pool = cf.ThreadPoolExecutor(max_workers=4)
+    pending = []
     try:
         listed = {os.path.normpath(p) for p in
                   glob.glob(os.path.join(fixtures, "schema", "*.json"))}
@@ -101,10 +104,12 @@ def main():
                 failures.append(f"tests/fixtures/{rel}: the schema refuses it by "
                                 f"{sorted(found) or 'nothing'}, not {keyword}")
             if cli is not None:
-                ok, detail = cli.check(kind, path=path)
-                if ok or words not in detail:
-                    failures.append(f"tests/fixtures/{rel}: havne-cli says "
-                                    f"{'it reads' if ok else repr(detail)}, not {words!r}")
+                def refused_by_cli(ok, detail, rel=rel, words=words):
+                    if ok or words not in detail:
+                        return (f"tests/fixtures/{rel}: havne-cli says "
+                                f"{'it reads' if ok else repr(detail)}, not {words!r}")
+                    return None
+                pending.append((pool.submit(cli.check, kind, path=path), refused_by_cli))
 
         cases = (list(CASES) + FORMAT2 + FORMAT3 + MERGED_SET + CONDITION_CASES +
                  CONVERSATION + PAGES + PUBLISHER + OPERATIONS + KERNELS +
@@ -122,11 +127,18 @@ def main():
             if valid != accepted:
                 failures.append(f"{what}: the schema {'takes' if valid else 'refuses'} it")
             if cli is not None:
-                ok, detail = cli.check(kind, doc)
-                if ok != accepted:
-                    failures.append(f"{what}: havne-cli {'reads' if ok else 'refuses'} it"
-                                    f"{'' if ok else ': ' + detail}")
+                def read_as_schema(ok, detail, what=what, accepted=accepted):
+                    if ok != accepted:
+                        return (f"{what}: havne-cli {'reads' if ok else 'refuses'} it"
+                                f"{'' if ok else ': ' + detail}")
+                    return None
+                pending.append((pool.submit(cli.check, kind, doc), read_as_schema))
+        for future, judge in pending:
+            failure = judge(*future.result())
+            if failure:
+                failures.append(failure)
     finally:
+        pool.shutdown(wait=True, cancel_futures=True)
         for f in glob.glob(os.path.join(scratch, "*.json")):
             os.remove(f)
         os.rmdir(scratch)

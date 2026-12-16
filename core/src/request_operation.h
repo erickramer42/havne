@@ -352,17 +352,21 @@ inline void on_pass(ecuio_session_t* s, ecuio_request_engine* e, int64_t now_us)
         o->stage.load(std::memory_order_acquire) != kStageRunning) {
         return;
     }
+    const uint32_t c = o->channel;
     if (o->p->has_flash) {
         drive_flash(s, *o, e, now_us);
     } else {
         drive(s, *o, e, now_us);
     }
+    // trap: past kStageEnded the caller may arm the next run, so o is not read
+    if (o->stage.load(std::memory_order_relaxed) != kStageRunning) {
+        e->chans[c].run_entry = false;
+        return;
+    }
     if (o->r.at == run_stage::done) {
-        e->chans[o->channel].run_entry = false;
+        e->chans[c].run_entry = false;
     }
-    if (o->stage.load(std::memory_order_relaxed) == kStageRunning) {
-        publish(s, *o);
-    }
+    publish(s, *o);
 }
 
 /* The wait until a run next has a step to take, from now (INT64_MAX for
