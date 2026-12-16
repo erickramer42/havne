@@ -212,6 +212,39 @@ TEST(Elm327PortTest, ALongPortNameIsRefusedNotCut)
 
 namespace {
 
+struct LinkScript {
+    int connecting = 0;
+    elm327_link last = elm327_link::up;
+    int asked = 0;
+};
+
+elm327_link scripted_link(void* ctx)
+{
+    auto* s = static_cast<LinkScript*>(ctx);
+    return s->asked++ < s->connecting ? elm327_link::connecting : s->last;
+}
+
+}
+
+TEST(Elm327PortTest, ALinkStillConnectingIsAwaitedBeforeTheResetsClock)
+{
+    char why[96] = "";
+    LinkScript cold{3, elm327_link::up};
+    EXPECT_TRUE(elm327_await_link(scripted_link, &cold, 5000, why, sizeof why));
+    EXPECT_EQ(cold.asked, 4);
+    LinkScript refused{1, elm327_link::failed};
+    EXPECT_FALSE(
+        elm327_await_link(scripted_link, &refused, 5000, why, sizeof why));
+    EXPECT_STREQ(why, "the Bluetooth link didn't connect: is the adapter on "
+                      "and in range?");
+    LinkScript stuck{1000, elm327_link::up};
+    EXPECT_FALSE(
+        elm327_await_link(scripted_link, &stuck, 120, why, sizeof why));
+    EXPECT_STREQ(why, "the Bluetooth link didn't connect within 1 s");
+}
+
+namespace {
+
 #ifdef MSG_NOSIGNAL
 const int kSendFlags = MSG_NOSIGNAL;
 #else

@@ -38,4 +38,12 @@ ecuio_status_t elm327_port_open_os(const char* name, uint32_t serial_baud,
 
 ecuio_elm327_port_open_t elm327_port_opener();
 
+enum class elm327_link : uint8_t { up, connecting, failed };
+
+constexpr uint32_t ELM327_LINK_CONNECT_MS = 15000;
+constexpr uint32_t ELM327_LINK_STEP_MS = 50;
+
+bool elm327_await_link(elm327_link (*state)(void*), void* ctx,
+                       uint32_t budget_ms, char* why, uint32_t why_cap);
+
 #endif /* ECUIO_ELM327_PORT_H */

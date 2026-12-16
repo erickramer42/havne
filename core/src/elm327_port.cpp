@@ -5,9 +5,11 @@
 #include "elm327_port.h"
 #include "elm327_tcp.h"
 
+#include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <new>
+#include <thread>
 
 namespace {
 
@@ -23,6 +25,35 @@ void set_why(char* why, uint32_t cap, const char* text)
 }
 
 } // namespace
+
+bool elm327_await_link(elm327_link (*state)(void*), void* ctx,
+                       uint32_t budget_ms, char* why, uint32_t why_cap)
+{
+    const auto by =
+        std::chrono::steady_clock::now() + std::chrono::milliseconds(budget_ms);
+    for (;;) {
+        const elm327_link s = state(ctx);
+        if (s == elm327_link::up) {
+            return true;
+        }
+        if (s == elm327_link::failed) {
+            set_why(why, why_cap,
+                    "the Bluetooth link didn't connect: is the adapter on "
+                    "and in range?");
+            return false;
+        }
+        if (std::chrono::steady_clock::now() >= by) {
+            if (why_cap > 0) {
+                snprintf(why, why_cap,
+                         "the Bluetooth link didn't connect within %u s",
+                         static_cast<unsigned>((budget_ms + 999) / 1000));
+            }
+            return false;
+        }
+        std::this_thread::sleep_for(
+            std::chrono::milliseconds(ELM327_LINK_STEP_MS));
+    }
+}
 
 #ifdef _WIN32
 
@@ -212,7 +243,74 @@ ecuio_status_t serial_open(const char* name, uint32_t serial_baud,
 #include <termios.h>
 #include <unistd.h>
 
+#ifdef __linux__
+#include <sys/ioctl.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/sysmacros.h>
+#endif
+
 namespace {
+
+#ifdef __linux__
+
+constexpr unsigned RFCOMM_TTY_MAJOR = 216;
+constexpr int RFCOMM_AF_BLUETOOTH = 31;
+constexpr int RFCOMM_BTPROTO = 3;
+constexpr uint16_t RFCOMM_BT_CONNECTED = 1;
+constexpr uint16_t RFCOMM_BT_CLOSED = 9;
+
+struct rfcomm_dev_info_k {
+    int16_t id = 0;
+    uint32_t flags = 0;
+    uint16_t state = 0;
+    uint8_t src[6] = {};
+    uint8_t dst[6] = {};
+    uint8_t channel = 0;
+};
+
+struct rfcomm_watch {
+    int sock = -1;
+    int16_t id = 0;
+};
+
+elm327_link rfcomm_state(void* ctx)
+{
+    const auto* w = static_cast<const rfcomm_watch*>(ctx);
+    rfcomm_dev_info_k di;
+    di.id = w->id;
+    if (ioctl(w->sock, _IOR('R', 211, int), &di) != 0) {
+        return elm327_link::up;
+    }
+    if (di.state == RFCOMM_BT_CONNECTED) {
+        return elm327_link::up;
+    }
+    return di.state == RFCOMM_BT_CLOSED ? elm327_link::failed
+                                        : elm327_link::connecting;
+}
+
+// trap: open() of a bound /dev/rfcommN starts the RFCOMM connect and returns before it is up
+bool await_rfcomm(int fd, char* why, uint32_t why_cap)
+{
+    struct stat st{};
+    if (fstat(fd, &st) != 0 || !S_ISCHR(st.st_mode) ||
+        major(st.st_rdev) != RFCOMM_TTY_MAJOR) {
+        return true;
+    }
+    rfcomm_watch w;
+    w.sock =
+        socket(RFCOMM_AF_BLUETOOTH, SOCK_RAW | SOCK_CLOEXEC, RFCOMM_BTPROTO);
+    if (w.sock < 0) {
+        return true;
+    }
+    w.id = static_cast<int16_t>(minor(st.st_rdev));
+    const bool up = elm327_await_link(rfcomm_state, &w, ELM327_LINK_CONNECT_MS,
+                                      why, why_cap);
+    close(w.sock);
+    return up;
+}
+
+#endif
 
 struct posix_port {
     int fd = -1;
@@ -397,6 +495,12 @@ ecuio_status_t serial_open(const char* name, uint32_t serial_baud,
         close(fd);
         return ECUIO_ERR_LOAD_FAILED;
     }
+#ifdef __linux__
+    if (!await_rfcomm(fd, why, why_cap)) {
+        close(fd);
+        return ECUIO_ERR_LOAD_FAILED;
+    }
+#endif
     (void)tcflush(fd, TCIOFLUSH);
 
     auto* p = new (std::nothrow) posix_port();
