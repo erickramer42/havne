@@ -19,6 +19,7 @@
 #include "consent_gate.h"
 #include "conversation_bind.h" /* the channels a part talks on */
 #include "folder_files.h"
+#include "frames_csv.h"
 #include "test_hook.h"
 
 #include <cerrno>
@@ -491,10 +492,8 @@ ecuio_status_t open_and_start(const ecuio_record_options_t* options,
                               ecuio_recorder& r, std::string& made)
 {
     const ecuio_status_t opened = ecuio_guard([&] {
-        std::string root = options->root_utf8;
-        while (root.size() > 1 && (root.back() == '/' || root.back() == '\\')) {
-            root.pop_back();
-        }
+        const std::string root =
+            ecuio_frames_csv::folder_of(options->root_utf8);
         std::string why;
         if (!make_root(root, &why)) {
             ecuio_detail_set("can't create the recordings' folder: %s",
