@@ -2,8 +2,8 @@ name: macOS app
 
 # The macOS app for Apple silicon (docs/macos.md) as one zip, built by one
 # workflow for both callers: ci.yml's macos-app (every run, the zip a
-# 14-day artifact that macos-smoke launches) and release.yml's macos-app
-# job (the release's download, named by `file`). Intel Macs are out: the
+# 14-day artifact the job then launches, `smoke`) and release.yml's
+# macos-app job (the release's download, named by `file`). Intel Macs are out: the
 # app and every Qt library in the bundle are arm64 alone.
 #
 # There is no Apple Developer account behind it, so the bundle carries an
@@ -37,6 +37,10 @@ on:
         default: 14
       components:
         description: Also write the SBOM's component list beside the zip (the release)
+        type: boolean
+        default: false
+      smoke:
+        description: Launch the unzipped app on this runner and upload what it showed (ci.yml)
         type: boolean
         default: false
 
@@ -229,3 +233,89 @@ jobs:
             ${{ inputs.file }}.components.json
           if-no-files-found: error
           retention-days: ${{ inputs.retention_days }}
+
+      # The launch smoke (`smoke`), on this runner rather than a second
+      # macOS job, so it never waits for a runner of its own: the copy
+      # unzipped above, as a user unpacks it, opened through Launch
+      # Services (which passes the app only the --env variables, not
+      # this job's Qt paths), checked alive 15 s later, with a screenshot
+      # of the runner's display. The app has no option to connect at
+      # start, so a synthetic click on Home's mock://demo row and Connect
+      # tries a session, which a refused click leaves on Home. A runner
+      # that draws nothing (a blank or missing screenshot) is not a
+      # failure: the screenshots are evidence to read. Qt on Apple
+      # platforms logs to os_log unless forced to stderr; QSG_INFO logs
+      # the scene graph's backend once the window is exposed, so no
+      # QSG_INFO line means it never got that far. HAVNE_SETTINGS_DIR
+      # keeps the run's preferences out of the runner's own.
+      - name: Launch and check Havne stays up
+        id: smoke
+        if: inputs.smoke
+        timeout-minutes: 5
+        run: |
+          mkdir -p smoke "$RUNNER_TEMP/settings"
+          APP="$RUNNER_TEMP/unzipped/Havne.app"
+          cat > smoke/click.js <<'JS'
+          ObjC.import('CoreGraphics');
+          function run(argv) {
+            const p = $.CGPointMake(Number(argv[0]), Number(argv[1]));
+            for (const t of [$.kCGEventMouseMoved, $.kCGEventLeftMouseDown, $.kCGEventLeftMouseUp]) {
+              $.CGEventPost($.kCGHIDEventTap, $.CGEventCreateMouseEvent($(), t, p, $.kCGMouseButtonLeft));
+              delay(0.15);
+            }
+          }
+          JS
+          : > smoke/stdout.log
+          : > smoke/stderr.log
+          sw_vers | tee smoke/host.txt
+          system_profiler SPDisplaysDataType | grep -iE 'chipset|metal|resolution' | tee -a smoke/host.txt || true
+          open -n "$APP" \
+            --env HAVNE_SETTINGS_DIR="$RUNNER_TEMP/settings" \
+            --env QT_FORCE_STDERR_LOGGING=1 --env QSG_INFO=1 \
+            --stdout "$PWD/smoke/stdout.log" --stderr "$PWD/smoke/stderr.log"
+          sleep 15
+          screencapture -x smoke/launch-15s.png || echo "::warning::no screenshot"
+          PID=$(pgrep -x Havne | head -n 1 || true)
+          echo "--- Havne stderr ---"
+          cat smoke/stderr.log || true
+          echo "--- end stderr ---"
+          if grep -q "QML FAILED TO LOAD" smoke/stderr.log; then
+            echo "::error::QML failed to load"
+            exit 1
+          fi
+          if [ -z "$PID" ]; then
+            echo "::error::Havne is not running 15 s after the launch"
+            exit 1
+          fi
+          echo "Havne still running after 15 s, pid $PID"
+          if grep -q "Created QRhi" smoke/stderr.log; then echo "The scene graph initialized"; else echo "::warning::no QRhi line in stderr"; fi
+          # The app can't connect at start: click Home's mock://demo row,
+          # then Connect, which moves up once a row is picked (the
+          # runner's 1024x768 display puts the window at its top-left, as
+          # the 15 s shot shows). Mouse events need the runner's
+          # permission, so a refusal is a warning and the shots below say
+          # what happened
+          osascript -l JavaScript smoke/click.js 600 335 || echo "::warning::the first click failed"
+          sleep 1
+          osascript -l JavaScript smoke/click.js 822 382 || echo "::warning::the second click failed"
+          sleep 10
+          screencapture -x smoke/connected-27s.png || true
+          sleep 5
+          screencapture -x smoke/launch-32s.png || true
+          kill -0 "$PID" || { echo "::error::Havne exited within 30 s of the launch"; exit 1; }
+          pkill -x Havne || true
+
+      - name: Collect crash reports
+        if: failure() && steps.smoke.outcome == 'failure'
+        run: |
+          mkdir -p smoke
+          cp ~/Library/Logs/DiagnosticReports/Havne* smoke/ 2>/dev/null || true
+
+      - name: Upload smoke artifacts
+        if: (success() || failure()) && (steps.smoke.outcome == 'success' || steps.smoke.outcome == 'failure')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos-smoke
+          path: smoke/
+          if-no-files-found: ignore
+          retention-days: 14

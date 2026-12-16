@@ -321,11 +321,11 @@ def land_lands(w):
         "scope|core-and-tests|core-sanitizers (1/2)|core-sanitizers (2/2)|fuzz|"
         "clang-tidy (1/3)|win-build (1/4)|win-load|win-cross|macos-build (1/2)|macos-build (2/2)|"
         "linux-build (1/2)|linux-appimage (x86_64)|linux-packages (x86_64)|android-build|"
-        "ios-build / build|macos-app / build|macos-smoke|cited-tests|workflow-check|tla|ci-result").split("|")))
+        "ios-build / build|macos-app / build|cited-tests|workflow-check|tla|ci-result").split("|")))
     every = ("scope|core-and-tests|core-sanitizers (1/2)|core-sanitizers (2/2)|fuzz|"
              "clang-tidy (1/3)|win-build (1/4)|win-load|win-cross|macos-build (1/2)|macos-build (2/2)|"
              "linux-build (1/2)|linux-appimage (x86_64)|linux-packages (x86_64)|android-build|"
-             "ios-build / build|macos-app / build|macos-smoke|cited-tests|workflow-check|tla|ci-result").split("|")
+             "ios-build / build|macos-app / build|cited-tests|workflow-check|tla|ci-result").split("|")
     jobs = "".join("success %s\n" % j for j in every) + "skipped win-coverage (gtest, gtest)\n"
     docs = open(os.path.join(w.fake, "main_jobs_docs")).read()
     gates = ((jobs, docs, ""),
