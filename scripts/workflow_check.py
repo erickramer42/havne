@@ -12,7 +12,7 @@ except ImportError:
 USAGE = "usage: workflow_check.py [check [<repo root>] | selftest]"
 SHA_USES = re.compile(r"^[^@\s]+@[0-9a-f]{40}$")
 TAG_IN_RUN = re.compile(r"\$\{\{[^}]*(?:github\.ref_name|inputs\.tag|env\.TAG|github\.ref)\b[^}]*\}\}")
-FAST, FULL = "ci-result", "ci-full"
+FAST, FULL = "ci-fast", "ci-result"
 NEEDS_SCOPE_EXEMPT = {"scope", FAST, FULL}
 ONLY = re.compile(r"--only (\S+)")
 
@@ -103,9 +103,9 @@ def check(root):
 def selftest():
     good = "jobs:\n  scope:\n    timeout-minutes: 5\n    steps:\n      - uses: a/b@" + "0" * 40 + " # v1.2.3\n"
     sha = "0" * 40
-    result = ("  ci-result:\n    needs: [scope]\n    timeout-minutes: 5\n"
+    result = ("  ci-fast:\n    needs: [scope]\n    timeout-minutes: 5\n"
               "    steps:\n      - run: ci_result.py 1 --only scope\n")
-    full = "  ci-full:\n    needs: [scope, ci-result]\n    timeout-minutes: 5\n    steps: []\n"
+    full = "  ci-result:\n    needs: [scope, ci-fast]\n    timeout-minutes: 5\n    steps: []\n"
     cases = [
         (good, {}, []),
         (good.replace(sha, "v4"), {}, ["t.yml:5: a/b@v4 is not pinned to a full commit SHA"]),
@@ -119,15 +119,15 @@ def selftest():
         (
             good + "  other:\n    timeout-minutes: 5\n    steps: []\n",
             {"ci": True},
-            ["t.yml: job other does not need scope", "t.yml: no ci-result job", "t.yml: no ci-full job"],
+            ["t.yml: job other does not need scope", "t.yml: no ci-fast job", "t.yml: no ci-result job"],
         ),
         (
             good + result + full + "  other:\n    needs: scope\n    timeout-minutes: 5\n    steps: []\n",
             {"ci": True},
-            ["t.yml: ci-full does not need other"],
+            ["t.yml: ci-result does not need other"],
         ),
         (
-            good + result + full.replace("ci-result]", "ci-result, other]")
+            good + result + full.replace("ci-fast]", "ci-fast, other]")
             + "  other:\n    needs: scope\n    timeout-minutes: 5\n    steps: []\n",
             {"ci": True},
             [],
@@ -135,7 +135,7 @@ def selftest():
         (
             good + result.replace("--only scope", "--only scope,other") + full,
             {"ci": True},
-            ["t.yml: ci-result judges other jobs than it needs (its --only list)"],
+            ["t.yml: ci-fast judges other jobs than it needs (its --only list)"],
         ),
     ]
     for text, kw, want in cases:

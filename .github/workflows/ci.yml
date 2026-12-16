@@ -440,7 +440,7 @@ jobs:
       # ECUIO_SCHEMA_REQUIRED: SchemaFixturesTest fails rather than skips
       # without jsonschema; ECUIO_PYTEST_REQUIRED: PythonTest.* fail
       # rather than skip without pytest. Every case, on a pull request too:
-      # this is the fast lane's test run (ci-result)
+      # this is the fast lane's test run (ci-fast)
       - name: Run tests
         env:
           ECUIO_SCHEMA_REQUIRED: '1'
@@ -2813,11 +2813,11 @@ jobs:
           "sccache-linux-build-3-$SCCACHE_REF-$GITHUB_RUN_ID"
 
 
-  # The fast lane's verdict, the required check: the docs and repository
+  # The fast lane's verdict: the docs and repository
   # checks, Linux's build of core with every core case, the app's Linux
   # build and Qt tests, clang-tidy and the C ABI, about ten minutes. The
-  # other jobs run beside it, not after it, and ci-full judges them all
-  ci-result:
+  # other jobs run beside it, not after it
+  ci-fast:
     needs: [scope, cited-tests, workflow-check, core-and-tests, abi, clang-tidy, linux-build]
     if: ${{ always() }}
     runs-on: ubuntu-latest
@@ -2836,14 +2836,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 -P scripts/ci_result.py "${{ github.run_id }}" --only scope,cited-tests,workflow-check,core-and-tests,abi,clang-tidy,linux-build
 
-  # The whole run's verdict
-  ci-full:
+  # The whole run's verdict, the required check: a PR merges only when
+  # every job it ran passed
+  ci-result:
     needs: [scope, cited-tests, workflow-check, core-and-tests, abi, core-sanitizers, fuzz, clang-tidy,
             win-build, win-load, win-cross, build-vs, win-coverage, macos-build,
             linux-build, linux-appimage, linux-packages, android-build, ios-build,
             macos-app, macos-smoke, ios-simulator-smoke, tla, mutation-gate, mutation-judge,
             core-tsan, diff-coverage, fuzz-prune, win-build-prune, macos-build-prune, linux-build-prune,
-            ci-result]
+            ci-fast]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -2859,4 +2860,4 @@ jobs:
       - name: Judge every job, excusing a canceled macOS or iOS job
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 -P scripts/ci_result.py "${{ github.run_id }}" --skip ci-full
+        run: python3 -P scripts/ci_result.py "${{ github.run_id }}" --skip ci-result
