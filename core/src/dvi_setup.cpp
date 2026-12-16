@@ -280,7 +280,7 @@ ecuio_status_t step(transport* t, const char* what, size_t n,
 
 ecuio_status_t set_filters(transport* t)
 {
-    uint8_t f[40];
+    uint8_t f[DVI_COMMAND_MAX];
     size_t n = dvi_get(DVI_CAN, DVI_SUB_CLEAR_FILTERS, f, sizeof f);
     ecuio_status_t st = step(t, "34 01 24 (clear the filters)", n, f);
     for (uint32_t c = 0; c < t->chan_count && st == ECUIO_OK; ++c) {
@@ -307,7 +307,7 @@ dvi_io probe_read(transport* t, ecuio_probe* p)
     for (;;) {
         dvi_message m;
         while (t->reader.take(&m)) {
-            uint8_t code = 0;
+            uint8_t code;
             const dvi_answer kind = dvi_answers(m, DVI_WRITE, &code);
             dvi_can_frame f;
             if (kind == dvi_answer::error) {
@@ -317,7 +317,6 @@ dvi_io probe_read(transport* t, ecuio_probe* p)
                                  "code %02X)",
                                  static_cast<unsigned>(code));
             } else if (kind == dvi_answer::none && dvi_can_read(m, &f)) {
-                p->heard_any_reply = true;
                 const uint8_t len = f.data[0] & 0x0Fu;
                 if (f.len > 0 && (f.data[0] >> 4) == 0 && len < f.len) {
                     ecuio_probe_take(*p, f.id, f.data + 1, len);
@@ -328,8 +327,8 @@ dvi_io probe_read(transport* t, ecuio_probe* p)
         if (left == 0) {
             return dvi_io::ok;
         }
-        const dvi_io io = read_into_reader(
-            t, (left < DVI_READ_SLICE_MS) ? left : DVI_READ_SLICE_MS);
+        const dvi_io io =
+            read_into_reader(t, (std::min)(left, DVI_READ_SLICE_MS));
         if (io != dvi_io::ok) {
             return io;
         }
@@ -346,7 +345,7 @@ ecuio_status_t set_channel_filters(transport* t)
 ecuio_status_t run_probe(transport* t, ecuio_probe* p)
 {
     const auto start = std::chrono::steady_clock::now();
-    uint8_t f[40];
+    uint8_t f[DVI_COMMAND_MAX];
     size_t n = 0;
     if (!t->ext29) {
         n = dvi_get(DVI_CAN, DVI_SUB_CLEAR_FILTERS, f, sizeof f);
@@ -433,7 +432,7 @@ ecuio_status_t run_setup(transport* t)
         return st;
     }
     t->listen_only = asks_nothing(t);
-    uint8_t f[40];
+    uint8_t f[DVI_COMMAND_MAX];
     size_t n = dvi_set(DVI_NETWORK, DVI_SUB_PROTOCOL, DVI_PROTOCOL_HSCAN, f,
                        sizeof f);
     st = step(t, "31 02 01 02 (the CAN protocol)", n, f);

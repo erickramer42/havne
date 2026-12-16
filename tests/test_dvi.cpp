@@ -10,8 +10,10 @@
 #include <algorithm>
 #include <chrono>
 #include <filesystem>
+#include <fstream>
 #include <functional>
 #include <mutex>
+#include <sstream>
 #include <string>
 #include <thread>
 #include <vector>
@@ -65,28 +67,55 @@ std::string uri(const std::string& query = "")
     return std::string("dvi://") + kPort + query;
 }
 
+fs::path g_log_root;
+
+class LogDir
+{
+public:
+    explicit LogDir(const char* name) : dir_(g_log_root / name)
+    {
+        fs::create_directories(dir_);
+        ecuio_elm327_set_log_dir(dir_.u8string().c_str());
+    }
+    ~LogDir() { ecuio_elm327_set_log_dir(g_log_root.u8string().c_str()); }
+    LogDir(const LogDir&) = delete;
+    LogDir& operator=(const LogDir&) = delete;
+
+    std::string text() const
+    {
+        std::string all;
+        for (const auto& e : fs::directory_iterator(dir_)) {
+            std::ifstream in(e.path(), std::ios::binary);
+            std::stringstream ss;
+            ss << in.rdbuf();
+            all += ss.str();
+        }
+        return all;
+    }
+
+private:
+    fs::path dir_;
+};
+
 class LogRootEnvironment : public ::testing::Environment
 {
 public:
     void SetUp() override
     {
-        root_ = fs::temp_directory_path() /
-                (temp_name("havne-dvi-logs") + "-" +
-                 std::to_string(
-                     std::chrono::steady_clock::now().time_since_epoch()
-                         .count()));
-        fs::create_directories(root_);
-        ecuio_elm327_set_log_dir(root_.u8string().c_str());
+        g_log_root =
+            fs::temp_directory_path() /
+            (temp_name("havne-dvi-logs") + "-" +
+             std::to_string(
+                 std::chrono::steady_clock::now().time_since_epoch().count()));
+        fs::create_directories(g_log_root);
+        ecuio_elm327_set_log_dir(g_log_root.u8string().c_str());
     }
     void TearDown() override
     {
         ecuio_elm327_set_log_dir(nullptr);
         std::error_code ec;
-        fs::remove_all(root_, ec);
+        fs::remove_all(g_log_root, ec);
     }
-
-private:
-    fs::path root_;
 };
 
 [[maybe_unused]] ::testing::Environment* const kLogRoot =
@@ -581,6 +610,44 @@ TEST_F(DviSessionTest, TheProbeJoinsEveryModuleThatAnswers)
         EXPECT_EQ(a.filters[1].f.id, 0x7E9u);
         EXPECT_EQ(a.filters[1].f.flow, 0x7E1u);
     });
+}
+
+TEST_F(DviSessionTest, AnEntryRefusalQuotesTheAnswerNotTheEcho)
+{
+    fake([](fake_dvi::adapter& a) { a.k.dx_says = "BUSY"; });
+    Session s;
+    EXPECT_EQ(s.create(uri()), ECUIO_ERR_VENDOR_REFUSED);
+    EXPECT_EQ(std::string(ecuio_last_error_detail()),
+              std::string("the adapter on ") + kPort +
+                  " answered DXDP1 with 'BUSY', not OK");
+}
+
+TEST_F(DviSessionTest,
+       AResetAnsweredWithAQuestionMarkIsAskedTwiceMoreAndRefused)
+{
+    fake([](fake_dvi::adapter& a) { a.k.atz_question = true; });
+    Session s;
+    EXPECT_EQ(s.create(uri()), ECUIO_ERR_VENDOR_REFUSED);
+    EXPECT_NE(std::string(ecuio_last_error_detail()).find("speaks no DVI"),
+              std::string::npos)
+        << ecuio_last_error_detail();
+    EXPECT_EQ(fake([](fake_dvi::adapter& a) { return a.count("ATZ"); }), 3u);
+}
+
+TEST_F(DviSessionTest, AProbeWriteTheAdapterRefusesIsLoggedAndTheSessionOpens)
+{
+    fake([](fake_dvi::adapter& a) { a.k.write_error = true; });
+    const LogDir logs("probe-refused");
+    {
+        Session s;
+        ASSERT_EQ(s.create(uri()), ECUIO_OK) << ecuio_last_error_detail();
+    }
+    const std::string text = logs.text();
+    EXPECT_NE(text.find("the probe's write was refused (7F, code 05)"),
+              std::string::npos)
+        << text;
+    EXPECT_NE(text.find("no answer, a write refused"), std::string::npos)
+        << text;
 }
 
 TEST_F(DviSessionTest, ARefusedSetupCommandNamesItself)

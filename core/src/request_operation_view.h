@@ -49,32 +49,50 @@ inline uint32_t end_code(run_end e)
 }
 
 /* An end in words for a person; a file's are the sink's own */
-inline const char* end_words(uint32_t end)
+inline const char* end_words(uint32_t end, bool write)
 {
     switch (end) {
     case ECUIO_OPERATION_END_SAVED:
         return "";
     case ECUIO_OPERATION_END_CANCELED:
-        return "the read was stopped: nothing was kept";
+        return write ? "the run was stopped: nothing was written"
+                     : "the read was stopped: nothing was kept";
     case ECUIO_OPERATION_END_REFUSED:
-        return "the module refused a request: nothing was kept";
+        return write ? "the module refused a request: nothing was written"
+                     : "the module refused a request: nothing was kept";
     case ECUIO_OPERATION_END_NO_ANSWER:
-        return "the module stopped answering: nothing was kept";
+        return write ? "the module stopped answering: nothing was written"
+                     : "the module stopped answering: nothing was kept";
     case ECUIO_OPERATION_END_BAD_REPLY:
-        return "the module's answer wasn't what its request asks for: "
-               "nothing was kept";
+        return write ? "the module's answer wasn't what its request asks "
+                       "for: nothing was written"
+                     : "the module's answer wasn't what its request asks "
+                       "for: nothing was kept";
     case ECUIO_OPERATION_END_SESSION_LOST:
-        return "the module left its session: nothing was kept";
+        return write ? "the module left its session: nothing was written"
+                     : "the module left its session: nothing was kept";
     case ECUIO_OPERATION_END_UNLOCK_REFUSED:
-        return "the module's level stayed locked: nothing was read";
+        return write ? "the module's level stayed locked: nothing was written"
+                     : "the module's level stayed locked: nothing was read";
     case ECUIO_OPERATION_END_LINK_LOST:
-        return "a request could not be sent: nothing was kept";
+        return write ? "a request could not be sent: nothing was written"
+                     : "a request could not be sent: nothing was kept";
     case ECUIO_OPERATION_END_OUTSIDE_PLAN:
         return "core stopped a request outside the plan's memory map before "
                "it went out: nothing was kept";
     default:
         return "the copy could not be written";
     }
+}
+
+inline bool writes(const session_run& o)
+{
+    return o.p->has_flash || o.v.write;
+}
+
+inline const char* untouched(const session_run& o)
+{
+    return writes(o) ? "nothing was written" : "nothing was read";
 }
 
 /* An end's words with what the checks read */
@@ -105,22 +123,21 @@ inline void words_of(const session_run& o, uint32_t end, char* out, size_t cap)
     } else if (end == ECUIO_OPERATION_END_ENGINE_RUNNING) {
         std::snprintf(out, cap,
                       "the engine is running (%u rpm): switch it off by the "
-                      "key; nothing was read",
-                      static_cast<unsigned>(o.k.rpm));
+                      "key; %s",
+                      static_cast<unsigned>(o.k.rpm), untouched(o));
     } else if (end == ECUIO_OPERATION_END_MOVING) {
-        std::snprintf(out, cap,
-                      "the vehicle is moving (%u km/h): nothing was read",
-                      static_cast<unsigned>(o.k.kmh));
+        std::snprintf(out, cap, "the vehicle is moving (%u km/h): %s",
+                      static_cast<unsigned>(o.k.kmh), untouched(o));
     } else if (end == ECUIO_OPERATION_END_VOLTAGE_LOW && o.v.write &&
                !o.v.has) {
         std::snprintf(out, cap,
                       "no battery reading at the adapter: a write "
-                      "needs one; nothing was read");
+                      "needs one; nothing was written");
     } else if (end == ECUIO_OPERATION_END_VOLTAGE_LOW && o.v.write) {
         std::snprintf(out, cap,
                       "the battery reads %u.%u V at the adapter, under the "
                       "%u.%u V a write needs: connect a charger; nothing was "
-                      "read",
+                      "written",
                       static_cast<unsigned>(o.v.mv / 1000),
                       static_cast<unsigned>(o.v.mv % 1000 / 100),
                       static_cast<unsigned>(kWriteStartFloorMv / 1000),
@@ -129,11 +146,11 @@ inline void words_of(const session_run& o, uint32_t end, char* out, size_t cap)
         std::snprintf(out, cap,
                       "the battery reads %u.%u V at the adapter: set the "
                       "charger to its power-supply mode (24 V systems aren't "
-                      "supported); nothing was read",
+                      "supported); %s",
                       static_cast<unsigned>(o.v.mv / 1000),
-                      static_cast<unsigned>(o.v.mv % 1000 / 100));
+                      static_cast<unsigned>(o.v.mv % 1000 / 100), untouched(o));
     } else {
-        std::snprintf(out, cap, "%s", end_words(end));
+        std::snprintf(out, cap, "%s", end_words(end, writes(o)));
     }
 }
 

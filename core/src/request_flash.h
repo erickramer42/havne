@@ -88,7 +88,9 @@ inline void flash_words_of(const session_run& o, uint32_t end, char* out,
 {
     const flash_run& f = o.f;
     char why[64];
-    if (f.result == flash_end::none) {
+    if (f.result == flash_end::none && flash_past_floor(o)) {
+        held_words(out, cap, "it was stopped");
+    } else if (f.result == flash_end::none) {
         words_of(o, end, out, cap);
     } else if (end == ECUIO_OPERATION_END_WRITTEN && o.journal.failed()) {
         std::snprintf(out, cap,
