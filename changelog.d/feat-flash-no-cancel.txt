@@ -1,0 +1,2 @@
+### Changed
+- A flash, restore or recover no longer offers Cancel once it starts: the app shows "Don't interrupt: this takes a while" and `havne-cli` prints it at start. The last cancel is the confirm step. A copy keeps its Cancel.

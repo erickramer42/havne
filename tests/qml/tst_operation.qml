@@ -172,12 +172,29 @@ TestCase {
         const p = panel({ running: true, runState: { phase: "writing", percent: 40, sectors: 8, sectorsDone: 3 } })
         verify(!find(p, "operationStart").visible)
         verify(!find(p, "operationParked").visible)
-        verify(find(p, "operationCancel").visible)
+        verify(!find(p, "operationCancel").visible, "a flash hides Cancel")
+        verify(find(p, "operationNoInterrupt").visible)
+        compare(find(p, "operationNoInterrupt").text, "Don't interrupt: this takes a while")
         compare(find(p, "operationProgress").text, "writing · 40 % · sector 3 of 8")
         p.runState = { phase: "reading", warnings: ["the vehicle is moving (12 km/h): a dump belongs on a parked vehicle"] }
         compare(find(p, "operationWarning_0").text, "the vehicle is moving (12 km/h): a dump belongs on a parked vehicle")
         p.note = "the module's software is part-written: a cancel now would leave it so"
         verify(find(p, "operationNote").visible)
+    }
+
+    function test_aDumpRunKeepsItsCancel() {
+        const p = panel({ plan: dumpPlan, kind: "dump", running: true, runState: { phase: "reading" } })
+        verify(find(p, "operationCancel").visible)
+        verify(!find(p, "operationNoInterrupt").visible)
+        p.kind = "restore"
+        p.plan = flashPlan
+        verify(!find(p, "operationCancel").visible, "a restore hides Cancel")
+        p.kind = "recover"
+        verify(!find(p, "operationCancel").visible, "a recover hides Cancel")
+        verify(find(p, "operationNoInterrupt").visible)
+        p.kind = "dump"
+        p.plan = Object.assign({}, dumpPlan, { writes: true })
+        verify(find(p, "operationCancel").visible, "a kernel-assisted dump keeps Cancel")
     }
 
     function test_theCardOffersEachPlanAndTheQuestionOpensInPlace() {

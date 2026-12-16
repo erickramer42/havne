@@ -8,6 +8,7 @@ Rectangle {
     id: root
     property var plan: ({})
     property string kind: ""
+    readonly property bool noInterrupt: kind === "flash" || kind === "restore" || kind === "recover"
     readonly property bool writes: kind !== "dump" || (plan && plan.writes === true)
     property var lines: []
     property var copies: []
@@ -251,6 +252,16 @@ Rectangle {
             font.weight: Font.DemiBold
             color: Theme.warning
         }
+        Label {
+            textFormat: Text.PlainText
+            objectName: "operationNoInterrupt"
+            visible: root.running && root.noInterrupt
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            text: qsTr("Don't interrupt: this takes a while")
+            font.weight: Font.DemiBold
+            color: Theme.warning
+        }
         Repeater {
             objectName: "operationWarnings"
             model: root.runState.warnings ?? []
@@ -298,7 +309,7 @@ Rectangle {
             }
             ThemedButton {
                 objectName: "operationCancel"
-                visible: root.running
+                visible: root.running && !root.noInterrupt
                 text: qsTr("Cancel")
                 onClicked: root.cancelChosen()
             }

@@ -454,6 +454,8 @@ def cancel_case(c):
                 or w.get("recovery") != "none" \
                 or words not in (w.get("words") or ""):
             return f"cancel at {at}: exit {code} {w!r} {err!r}"
+        if (at == "run") == ("don't interrupt: this takes a while" not in err):
+            return f"cancel at {at}: no-interrupt line {err!r}"
     code, rows, err = c.write("flash", flash, env_extra=dict(
         SLOW, HAVNE_CLI_DUMP_CANCEL_AT="writing"))
     w = ended(rows)

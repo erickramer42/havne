@@ -264,7 +264,10 @@ write has run only against the simulated ECU, never on a car.
 3. Every write is held to the module's **memory map** in the plugin ([ADR-0072](adr/flash.md)): a flash
    naming no map is refused at import, a module whose identifier (hardware, software or base) the map
    doesn't list is refused before anything is sent, and a request outside the map never goes out.
-4. A flash that stops part-written leaves only **Recover...** until the module is whole; Home lists it from the start
+4. Once a flash, restore or recover starts, the app hides **Cancel** and says "Don't interrupt: this takes a while",
+   and `havne-cli` prints the same line: the steps before the erase take seconds, so the last cancel is the
+   confirm step, before anything is sent. A copy keeps its **Cancel**.
+5. A flash that stops part-written leaves only **Recover...** until the module is whole; Home lists it from the start
    (`havne-cli recover`). Recover now: tick the power checklist, keep the ignition on, the engine off and
    the adapter and battery connected until it ends. With no VIN read it asks **Is this the car connected
    now?**, nothing preselected; a silent bootloader gets a retry, then a bench flash package.
