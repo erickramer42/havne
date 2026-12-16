@@ -10,6 +10,7 @@
 #include "host_clock.h"
 #include "isotp.h"
 #include "request_engine.h"
+#include "request_probe.h"
 #include "session.h"
 #include "stop_signal.h"
 
@@ -58,6 +59,7 @@ struct ecuio_dvi_transport {
     std::unique_ptr<ecuio_timing_table> timing;
     bool probe = false;
     bool identify = false;
+    uint32_t range = UINT32_MAX;
 
     bool write_open = false;
     uint32_t write_c = 0;
@@ -104,6 +106,8 @@ bool asks_nothing(const transport* t);
 
 void log_hex(transport* t, const char* arrow, const uint8_t* p, size_t n);
 ecuio_status_t run_setup(transport* t);
+ecuio_status_t run_probe(transport* t, ecuio_probe* p);
+ecuio_status_t set_channel_filters(transport* t);
 void describe_session(transport* t, ecuio_session_info_t* info);
 bool read_battery(transport* t, uint32_t* mv);
 void leave_dvi(transport* t);

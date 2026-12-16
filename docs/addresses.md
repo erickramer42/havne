@@ -128,9 +128,10 @@ dvi://<port>[?baud=<rate>][&serial=<rate>][&profile=...][&<request options>]
 
 An OBDX Pro read through its own binary DVI frames rather than ELM327 text, on any port `elm327://` takes
 (serial, TCP or the app's stream) and with its options, `protocol` aside; `baud` is 500000 or 250000, the
-profile `obd2`. The session enters DVI from ELM327 mode with `DXDP1`, which `elm327://` never sends; an
-adapter that answers it `?` is refused, pointing at `elm327://` ([ADR-0074](adr/transports.md)). Proven
-against a fake adapter only.
+profile `obd2`. The session enters DVI from ELM327 mode with `DXDP1` after `ATZ`'s banner, which
+`elm327://` never sends; an adapter that answers it `?` is refused, pointing at `elm327://`
+([ADR-0074](adr/transports.md)). Its channels are the profile's plus every module that answers the start's
+functional `01 00`, as on `elm327://`.
 
 ### socketcan:// (Linux)
 
