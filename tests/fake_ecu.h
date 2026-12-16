@@ -127,7 +127,7 @@ constexpr unsigned long kMaxDidLen = 4092;
 constexpr uint16_t kOverlongDid = 0xF1A2;
 constexpr unsigned long kOverlongDidLen = ECUIO_PT_MSG_DATA_SIZE - 7;
 
-constexpr char kVin[] = "FAKEJ2534VIN00001";
+constexpr char kVin[] = "ZZZFAKE11M0000001";
 constexpr char kCalid[16] = "FAKECAL-01";
 constexpr unsigned char kCvn[4] = {0xDE, 0xAD, 0xBE, 0xEF};
 constexpr char kEcuName[20] = "FAKE-ECM";

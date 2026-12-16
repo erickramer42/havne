@@ -176,7 +176,7 @@ TEST_F(Elm327SessionTest, LegacyIdentityAndCodesJoinTheirLines)
         },
         15000));
     EXPECT_EQ(id.list[0].outcome, ECUIO_IDENTITY_ANSWERED);
-    EXPECT_STREQ(id.list[0].text, "FAKEJ2534VIN00001");
+    EXPECT_STREQ(id.list[0].text, "ZZZFAKE11M0000001");
     ecuio_channel_diagnostics_t d{};
     ASSERT_TRUE(wait_for(
         [&] {

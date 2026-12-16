@@ -96,9 +96,9 @@ TEST_F(J2534AdoptionTest, IdentificationAsksTheListOnceAndReportsIt)
     expect_write(3, 0x09, 0x04);
 
     const char* want_text[] = {
-        "FAKEJ2534VIN00001", "FAKECAL-01", "DE AD BE EF", "FAKE-ECM",
+        "ZZZFAKE11M0000001", "FAKECAL-01", "DE AD BE EF", "FAKE-ECM",
         "FAKE-PART-0001", "FAKE-SW-0001", "FAKE 1.0", "FAKE SUPPLIER",
-        "FAKE-SERIAL-000001", "FAKEJ2534VIN00001", "FAKE-HW-01",
+        "FAKE-SERIAL-000001", "ZZZFAKE11M0000001", "FAKE-HW-01",
         nullptr, nullptr};
     for (uint32_t i = 0; i < ECUIO_IDENT_COUNT; ++i) {
         const ecuio_identity_item_t& it = id.list[i];

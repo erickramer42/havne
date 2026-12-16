@@ -171,7 +171,7 @@ def vehicle(cli, dll):
     if len(vehicles) != 1:
         why.append("%d vehicle lines, not 1" % len(vehicles))
     elif (vehicles[0].get("rx") != "0x7E8" or
-          vehicles[0].get("vin", {}).get("vin") != "FAKEJ2534VIN00001"):
+          vehicles[0].get("vin", {}).get("vin") != "ZZZFAKE11M0000001"):
         why.append("the vehicle line is %s" % json.dumps(vehicles[0]))
     if any(l.get("type") == "identity" for l in lines):
         why.append("an identity line, with the list still out")

@@ -1,4 +1,5 @@
 
+#include "bridgeformats.h"
 #include "test_bridge_fake_support.h"
 #include "worker_hold.h"
 
@@ -161,11 +162,11 @@ TEST(BridgeTest, ConnectLogsTheAdapterWhatTheEcusSupportAndEachModulesSession)
             << identity_lines().join('\n').toStdString();
         EXPECT_EQ(
             identity_lines().first().toStdString(),
-            "ECU 0x7E8 identity: VIN FAKEJ2534VIN00001; CALID FAKECAL-01; "
+            "ECU 0x7E8 identity: VIN ZZZFAKE11M0000001; CALID FAKECAL-01; "
             "CVN DE AD BE EF; ECU name FAKE-ECM; part number FAKE-PART-0001; "
             "software number FAKE-SW-0001; software version FAKE 1.0; "
             "supplier FAKE SUPPLIER; ECU serial FAKE-SERIAL-000001; "
-            "VIN (F190) FAKEJ2534VIN00001; hardware number FAKE-HW-01; "
+            "VIN (F190) ZZZFAKE11M0000001; hardware number FAKE-HW-01; "
             "2 refused: 22 F1 94 (7F 22 31), 22 F1 95 (7F 22 31)");
 
         const auto diagnostics_lines = [&log]() {
@@ -330,7 +331,7 @@ TEST(BridgeTest, AConnectsVinReachesQmlOnlyAsASaltedHash)
     ASSERT_TRUE(spinUntil([&identified]() { return identified > 0; }, 5000))
         << "vehicleIdentified never came";
     const QString expected = QString::fromLatin1(
-        QCryptographicHash::hash(QByteArrayLiteral("saltFAKEJ2534VIN00001"),
+        QCryptographicHash::hash(QByteArrayLiteral("saltZZZFAKE11M0000001"),
                                  QCryptographicHash::Sha256)
             .toHex());
     EXPECT_EQ(bridge.vinKey(QStringLiteral("salt")), expected);
@@ -340,8 +341,12 @@ TEST(BridgeTest, AConnectsVinReachesQmlOnlyAsASaltedHash)
     EXPECT_EQ(identified, 1) << "once a session";
     EXPECT_EQ(log.filter(QRegularExpression(QStringLiteral("^VIN: "))),
               QStringList{QStringLiteral(
-                  "VIN: not a VIN: 49 CFR 565 takes 17 digits and capital "
-                  "letters, never I, O or Q")});
+                  "VIN: model year 2021; manufacturer code ZZZ isn't in "
+                  "NHTSA's list; check digit matches")});
+    EXPECT_EQ(BridgeFormats::vinSummary(QStringLiteral("FAKEJ2534VIN00001"),
+                                        2027),
+              QStringLiteral("not a VIN: 49 CFR 565 takes 17 digits and "
+                             "capital letters, never I, O or Q"));
     ASSERT_TRUE(disconnectAndWait(bridge));
     EXPECT_TRUE(bridge.vinKey(QStringLiteral("salt")).isEmpty());
 }
@@ -364,7 +369,7 @@ TEST(BridgeTest, TheVinIsTakenWhileTheRestOfTheIdentificationIsOut)
     EXPECT_EQ(
         bridge.vinKey(QStringLiteral("salt")),
         QString::fromLatin1(
-            QCryptographicHash::hash(QByteArrayLiteral("saltFAKEJ2534VIN00001"),
+            QCryptographicHash::hash(QByteArrayLiteral("saltZZZFAKE11M0000001"),
                                      QCryptographicHash::Sha256)
                 .toHex()));
     EXPECT_EQ(log.filter(QRegularExpression(QStringLiteral("^VIN: "))).size(),

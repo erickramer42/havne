@@ -31,7 +31,7 @@ def test_the_fake_dll_through_the_surrogate():
         while not s.vin(0) and time.monotonic() < until:
             time.sleep(0.05)
         assert rpm, "the fake's ECU answered 01 0C"
-        assert s.vin(0) == "FAKEJ2534VIN00001"
+        assert s.vin(0) == "ZZZFAKE11M0000001"
 
 def test_the_vin_comes_while_the_rest_of_the_identification_is_out(monkeypatch):
     monkeypatch.setenv("ECUIO_FAKE_HELD_SERVICE", "22")
@@ -40,7 +40,7 @@ def test_the_vin_comes_while_the_rest_of_the_identification_is_out(monkeypatch):
         until = time.monotonic() + 4
         while not s.vin(0) and time.monotonic() < until:
             time.sleep(0.05)
-        assert s.vin(0) == "FAKEJ2534VIN00001"
+        assert s.vin(0) == "ZZZFAKE11M0000001"
         ident = s.identity(0)
         assert ident.flags & havne.c.ECUIO_IDENTITY_VIN
         assert not ident.flags & havne.c.ECUIO_IDENTITY_COMPLETE
