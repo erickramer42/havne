@@ -86,7 +86,7 @@ Download from the [latest release](https://github.com/erickramer42/havne/release
 - **Android 12 or later:** open the APK; each release installs over the last.
 - **Linux (x86_64, glibc 2.35 or later; 64-bit ARM, glibc 2.39 or later):** make the AppImage executable and run it ([docs/linux.md](docs/linux.md)).
 - **macOS (Apple silicon, 14.4 or later) and iPhone (iOS 18 or later):** unnotarized and unsigned builds ([docs/mobile-build.md](docs/mobile-build.md#havne-on-ios-and-macos)).
-- **Python 3.11 or later:** `pip install` the wheel, then `python read_pids.py mock://demo` ([`read_pids.py`](python/examples/read_pids.py)).
+- **Python 3.11 or later:** `pip install` the wheel, then `python python/examples/read_pids.py mock://demo` from a checkout ([`read_pids.py`](python/examples/read_pids.py)).
 
 Then press **Demo data** on Home and **Connect**; with **Record sessions** on, each run opens afterward on the Recordings page.
 
