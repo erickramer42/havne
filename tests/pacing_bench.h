@@ -20,6 +20,7 @@
 #include <memory>
 #include <queue>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace pacing {
@@ -33,6 +34,7 @@ enum class adapter { j2534, socketcan, elm327 };
 struct adapter_model {
     adapter kind = adapter::j2534;
     int64_t write_us = 600;
+    int64_t write_busy_us = 2500;
     int64_t deliver_us = 480;
     int64_t deliver_p99_us = 8000;
     bool hold = true;
@@ -45,15 +47,25 @@ struct adapter_model {
     int64_t wait_us = 20000;
     int64_t st_us = 100000;
     int64_t late_prompt_us_before_fw_1_1_12_447 = 0;
+    int64_t wake_late_us = 0;
+    int64_t slow_us = 0;
+    uint32_t slow_per_mille = 0;
+    uint32_t slow_idle_per_mille = 0;
+    int64_t idle_us = 5000;
 };
 
 inline adapter_model elm327_bluetooth()
 {
     adapter_model m;
     m.kind = adapter::elm327;
-    m.link_us = 2000;
+    m.link_us = 1000;
     m.char_us = 87;
     m.command_us = 2000;
+    m.wait_us = 55000;
+    m.wake_late_us = 600;
+    m.slow_us = 25000;
+    m.slow_per_mille = 24;
+    m.slow_idle_per_mille = 100;
     return m;
 }
 inline adapter_model vx_elm_mode()
@@ -95,6 +107,7 @@ struct bench_config {
     int64_t seconds = 70;
     int64_t settle_s = 0;
     std::vector<uint32_t> channel_order;
+    std::vector<std::pair<uint32_t, sim_timing>> module_timing;
 };
 
 struct bench_result {
@@ -276,6 +289,14 @@ private:
         return m_bus_free;
     }
 
+    int64_t slow_link(int64_t now)
+    {
+        const adapter_model& m = m_cfg.model;
+        const uint32_t share = now - m_prompt_at >= m.idle_us
+                                   ? m.slow_idle_per_mille
+                                   : m.slow_per_mille;
+        return m_host_rng() % 1000 < share ? m.slow_us : 0;
+    }
     void look_j2534(int64_t now);
     void look_socketcan(int64_t now);
     void look_elm327(int64_t now);
@@ -304,6 +325,7 @@ private:
     std::unique_ptr<ecuio_request_engine> m_engine;
     j2534_hold m_hold;
     std::vector<std::mt19937_64> m_rng;
+    std::vector<sim_timing> m_timing;
     std::mt19937_64 m_host_rng;
     std::priority_queue<event, std::vector<event>, std::greater<event>>
         m_events;
@@ -313,6 +335,8 @@ private:
     int64_t m_settled_us = 0;
     int64_t m_look = INT64_MAX;
     int64_t m_bus_free = 0;
+    int64_t m_adapter_free = 0;
+    int64_t m_prompt_at = 0;
     std::vector<uint32_t> m_segments;
     bool m_echo_pending = false;
     uint32_t m_next_chan = 0;
@@ -375,6 +399,12 @@ inline bool bench::open(std::string* why)
     }
     for (uint32_t c = 0; c < m_engine->chan_count; ++c) {
         m_rng.push_back(sim_timing_rng(m_cfg.timing.seed, m_rx[c]));
+        m_timing.push_back(m_cfg.timing);
+        for (const auto& [rx, t] : m_cfg.module_timing) {
+            if (rx == m_rx[c]) {
+                m_timing.back() = t;
+            }
+        }
     }
     m_host_rng = sim_timing_rng(m_cfg.timing.seed, 0);
     m_result.tally = cli::SummaryTally(set, m_cfg.picks);
@@ -446,7 +476,10 @@ inline void bench::look_j2534(int64_t now)
         m_hold, e, now, [this](uint32_t) { ++m_result.timeouts; },
         [this, e, &now](uint32_t c, int32_t r) {
             const int64_t started = now;
-            now += m_cfg.model.write_us;
+            const adapter_model& m = m_cfg.model;
+            now = std::max(now, m_adapter_free) + m.write_us;
+            m_adapter_free =
+                now - m.write_us + std::max(m.write_us, m.write_busy_us);
             send(c, r, now);
             ecuio_engine_sent(e, c, r, true, now, started);
         });
@@ -541,7 +574,8 @@ inline void bench::on_request(const event& ev)
                           m_cfg.supported);
         }
         f.frames = isotp_frames(replies[i].length);
-        const int64_t delay = sim_timing_draw(m_cfg.timing, m_rng[req.chan]);
+        const int64_t delay =
+            sim_timing_draw(m_timing[req.chan], m_rng[req.chan]);
         m_flights.push_back(std::move(f));
         at(end + delay + replies[i].delay_us, reply_frame,
            static_cast<uint32_t>(m_flights.size() - 1));
@@ -656,7 +690,8 @@ inline void bench::look_elm327(int64_t now)
         return;
     }
     const int64_t ms = (next_us + 999) / 1000;
-    look_at(now + std::min<int64_t>(std::max<int64_t>(ms, 1), 10) * 1000);
+    look_at(now + std::min<int64_t>(std::max<int64_t>(ms, 1), 10) * 1000 +
+            m_cfg.model.wake_late_us);
 }
 
 inline void bench::ask_elm327(uint32_t c, int32_t r, int64_t now)
@@ -700,7 +735,7 @@ inline void bench::ask_elm327(uint32_t c, int32_t r, int64_t now)
     m_cmd = k;
     send(c, r,
          now + static_cast<int64_t>(chars) * m.char_us + m.link_us +
-             m.command_us);
+             m.command_us + slow_link(k.at));
 }
 
 inline void bench::line_elm327(uint32_t slot, int64_t end)
@@ -750,6 +785,7 @@ inline void bench::on_prompt(const event& ev)
 {
     const command q = m_cmd;
     m_cmd = command{};
+    m_prompt_at = ev.at;
     if (q.pack) {
         m_result.pack_prompt_us.push_back(ev.at - q.at);
     }

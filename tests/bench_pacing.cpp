@@ -82,43 +82,52 @@ void print(const row& r, int64_t seconds)
                 static_cast<unsigned long long>(res.timeouts));
 }
 
-class four_modules
+struct module_spec {
+    uint32_t rx;
+    uint32_t rows;
+    uint16_t text;
+    uint32_t word_rows = 0;
+    bool byte = false;
+};
+
+class modules
 {
 public:
-    explicit four_modules(bool mixed)
+    modules(const char* name, const std::vector<module_spec>& specs)
+        : m_name(name)
     {
-        const uint32_t rows[4] = {40, 20, 8, 4};
-        const uint16_t text[4] = {0, 10, 16, 0};
-        for (uint32_t m = 0; m < 4; ++m) {
-            const uint32_t rx = 0x7E8 + m;
-            m_channels[m] = ecuio_channel_decl_t{rx, rx - 8, 0, 0, {}};
-            for (uint32_t k = 0; k < rows[m]; ++k) {
-                const bool word = text[m] == 0 || (mixed && m == 1 && k < 10);
-                m_defs.push_back(did_def(rx, k, word ? 0 : text[m], m == 3));
+        for (uint32_t m = 0; m < specs.size(); ++m) {
+            const module_spec& s = specs[m];
+            m_channels.push_back(
+                ecuio_channel_decl_t{s.rx, s.rx - 8, 0, 0, {}});
+            for (uint32_t k = 0; k < s.rows; ++k) {
+                const bool word = s.text == 0 || k < s.word_rows;
+                m_defs.push_back(
+                    did_def(m, s.rx, k, word ? 0 : s.text, s.byte));
             }
         }
         m_set.layout_version = ECUIO_SIGNAL_SET_LAYOUT;
         m_set.count = static_cast<uint32_t>(m_defs.size());
         m_set.defs = m_defs.data();
-        m_set.channel_count = 4;
-        m_set.channels = m_channels;
-        m_ok = ecuio_profile_register(kName, &m_set, nullptr) == ECUIO_OK;
+        m_set.channel_count = static_cast<uint32_t>(m_channels.size());
+        m_set.channels = m_channels.data();
+        m_ok = ecuio_profile_register(m_name, &m_set, nullptr) == ECUIO_OK;
     }
-    ~four_modules() { (void)ecuio_profile_unregister(kName); }
-    four_modules(const four_modules&) = delete;
-    four_modules& operator=(const four_modules&) = delete;
+    ~modules() { (void)ecuio_profile_unregister(m_name); }
+    modules(const modules&) = delete;
+    modules& operator=(const modules&) = delete;
     bool ok() const { return m_ok; }
-    static constexpr const char* kName = "pacing-four";
+    const char* name() const { return m_name; }
 
 private:
-    ecuio_signal_def_t did_def(uint32_t rx, uint32_t k, uint16_t text,
-                               bool byte)
+    ecuio_signal_def_t did_def(uint32_t m, uint32_t rx, uint32_t k,
+                               uint16_t text, bool byte)
     {
         ecuio_signal_def_t d{};
         d.id = static_cast<uint16_t>(m_defs.size() + 1);
         d.message_id = rx;
         d.mux_length = 3;
-        d.mux_key = 0x62D200u | ((rx - 0x7E8) << 6) | k;
+        d.mux_key = 0x62D200u | (m << 6) | k;
         d.kind = ECUIO_VALUE_UINT;
         if (text != 0) {
             d.kind = ECUIO_VALUE_TEXT;
@@ -128,20 +137,30 @@ private:
         d.bit_length = text != 0 ? 0 : byte ? 8 : 16;
         d.byte_length = text;
         d.scale = 1.0;
-        std::snprintf(d.name, sizeof d.name, "M%X D%02u", rx - 0x7E8, k);
+        std::snprintf(d.name, sizeof d.name, "M%X D%02u", m, k);
         return d;
     }
 
+    const char* m_name;
     std::vector<ecuio_signal_def_t> m_defs;
-    ecuio_channel_decl_t m_channels[4] = {};
+    std::vector<ecuio_channel_decl_t> m_channels;
     ecuio_signal_set_t m_set{};
     bool m_ok = false;
 };
 
-pacing::bench_config four_config(int64_t seconds, uint64_t seed)
+std::vector<module_spec> four_specs(bool mixed)
+{
+    return {{0x7E8, 40, 0},
+            {0x7E9, 20, 10, mixed ? 10u : 0u},
+            {0x7EA, 8, 16},
+            {0x7EB, 4, 0, 0, true}};
+}
+
+pacing::bench_config four_config(const char* profile, int64_t seconds,
+                                 uint64_t seed)
 {
     pacing::bench_config cfg;
-    cfg.profile = four_modules::kName;
+    cfg.profile = profile;
     cfg.model = vx_j2534();
     cfg.model.lost_under_segments = true;
     cfg.timing = pacing::car_idle();
@@ -154,8 +173,8 @@ pacing::bench_config four_config(int64_t seconds, uint64_t seed)
 
 void print_four(const char* label, bool mixed, int64_t seconds)
 {
-    const four_modules set(mixed);
-    pacing::bench b(four_config(seconds, 1));
+    const modules set("pacing-four", four_specs(mixed));
+    pacing::bench b(four_config(set.name(), seconds, 1));
     std::string why;
     if (!set.ok() || !b.open(&why)) {
         std::printf("%-32s refused: %s\n", label, why.c_str());
@@ -191,6 +210,78 @@ void print_car(const car_row& c)
     std::printf("%-32s %8.1f %8.1f %+7.1f%% %9.1f\n", c.shape.label, model,
                 c.car, 100.0 * (model - c.car) / c.car,
                 cli::summary_figures(res.tally, {}).worst_p50_us / 1000.0);
+}
+
+pacing::sim_timing replies_at(double p50_ms, double p99_ms)
+{
+    pacing::sim_timing t = pacing::car_idle();
+    t.p50_us = static_cast<int64_t>(p50_ms * 1000);
+    t.p99_us = static_cast<int64_t>(p99_ms * 1000);
+    return t;
+}
+
+struct t6_row {
+    const char* label;
+    std::vector<module_spec> specs;
+    pacing::adapter_model model;
+    int64_t gap_ms;
+    size_t summed;
+    double car;
+};
+
+void print_t6(const t6_row& r, int64_t seconds)
+{
+    const modules set("pacing-t6", r.specs);
+    pacing::bench_config cfg;
+    cfg.profile = set.name();
+    cfg.model = r.model;
+    cfg.params.gap_us = r.gap_ms < 0 ? -1 : r.gap_ms * 1000;
+    cfg.timing = pacing::car_1118();
+    cfg.module_timing = {{0x728, replies_at(12.5, 20.0)},
+                         {0x768, replies_at(19.5, 26.0)}};
+    cfg.seconds = seconds;
+    pacing::bench b(cfg);
+    std::string why;
+    if (!set.ok() || !b.open(&why)) {
+        std::printf("%-32s refused: %s\n", r.label, why.c_str());
+        return;
+    }
+    const pacing::bench_result res = b.run();
+    double model = 0.0;
+    std::string each;
+    for (size_t m = 0; m < res.answered.size(); ++m) {
+        const double v = static_cast<double>(res.answered[m]) / seconds;
+        model += m < r.summed ? v : 0.0;
+        each += (m > 0 ? " " : "") + std::to_string(static_cast<int>(v));
+    }
+    std::printf("%-32s %8.1f %8.1f %+7.1f%% %5llu  %s\n", r.label, model, r.car,
+                100.0 * (model - r.car) / r.car,
+                static_cast<unsigned long long>(res.timeouts), each.c_str());
+}
+
+void print_t6_rows(int64_t seconds)
+{
+    const pacing::adapter_model mx = pacing::elm327_bluetooth();
+    const std::vector<module_spec> p2 = {{0x7E8, 41, 0}};
+    const std::vector<module_spec> p3 = {
+        {0x7E8, 41, 0}, {0x7E9, 41, 0}, {0x728, 2, 0}, {0x768, 2, 0}};
+    const std::vector<module_spec> s1 = {{0x7E8, 9, 7}, {0x7E9, 3, 7}};
+    const std::vector<t6_row> rows = {
+        {"P2-VX", p2, vx_j2534(), -1, 1, 149.5},
+        {"P2-VX, gap=0", p2, vx_j2534(), 0, 1, 160.3},
+        {"P3-VX, the heavy pair", p3, vx_j2534(), -1, 2, 234.6},
+        {"P3-VX, all four", p3, vx_j2534(), -1, 4, 352.5},
+        {"S1-on, 9+3 two-frame DIDs", s1, vx_j2534(), -1, 2, 87.7},
+        {"P2-MX", p2, mx, -1, 1, 42.6},
+        {"P2-MX, gap=0", p2, mx, 0, 1, 85.6},
+        {"P3-MX, all four", p3, mx, -1, 4, 41.2},
+        {"K1, a 3-frame DID, MX+", {{0x7E8, 1, 14}}, mx, -1, 1, 12.6},
+    };
+    std::printf("\n%-32s %8s %8s %8s %5s  %s\n", "T6 on the car (val/s)",
+                "model", "car", "off", "t/out", "each module");
+    for (const t6_row& r : rows) {
+        print_t6(r, seconds);
+    }
 }
 } // namespace
 
@@ -265,5 +356,6 @@ int main(int argc, char** argv)
     for (const car_row& c : cars) {
         print_car(c);
     }
+    print_t6_rows(seconds);
     return 0;
 }

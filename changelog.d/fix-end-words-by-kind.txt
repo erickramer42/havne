@@ -1,2 +1,2 @@
 ### Fixed
-- A flash or restore stopped before its first erase now says "nothing was written", not the read's "nothing was kept". One stopped past it says to recover, as a held end does.
+- A flash or restore that ends before its first erase now says "nothing was written", not the read's "nothing was kept". A write's battery, engine and speed checks say so too.

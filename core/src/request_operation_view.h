@@ -150,7 +150,7 @@ inline void words_of(const session_run& o, uint32_t end, char* out, size_t cap)
                       static_cast<unsigned>(o.v.mv / 1000),
                       static_cast<unsigned>(o.v.mv % 1000 / 100), untouched(o));
     } else {
-        std::snprintf(out, cap, "%s", end_words(end, writes(o)));
+        std::snprintf(out, cap, "%s", end_words(end, o.p->has_flash));
     }
 }
 

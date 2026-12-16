@@ -2287,7 +2287,8 @@ endif()
 
 find_package(Threads REQUIRED)
 add_executable(test_pacing test_pacing.cpp test_pacing_quiet.cpp
-                           test_pacing_session.cpp test_pacing_stall.cpp)
+                           test_pacing_session.cpp test_pacing_stall.cpp
+                           test_pacing_t6.cpp)
 target_include_directories(test_pacing PRIVATE ${CMAKE_SOURCE_DIR}/core/src
     ${CMAKE_SOURCE_DIR}/cli)
 target_link_libraries(test_pacing PRIVATE ecuio-core GTest::gtest_main)

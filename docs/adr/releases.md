@@ -227,6 +227,10 @@ is ctypes over the same core, so RapidCheck and Hypothesis would repeat them.
 
 **Note (2026-12-15):** The suites a line's mutant runs come first from `scripts/mut_suite_map.json`, a map from each core file to the suites that execute it, written by `scripts/mut_suite_map.py gen` from a `--coverage` core build (each suite run alone, ranked by lines of the file it hit), then from the file's `Testing:` header and the PR's changed tests. A suite that reaches a file only through the public API (`SessionIdentityTest` for `operation_identity.cpp`) is picked without a header. At most 12 suites per file, so a line's runtime stays bounded; a file absent from the map keeps the header and include rules. Regenerate the map when suites move.
 
+**Note (2026-12-16):** The caps per runner. `mutation-gate` runs four shards over the plan's files (ADR-0076), each
+stopping new lines after 20 minutes in a 45-minute job; `mutation-judge` merges their verdicts and fails on a
+surviving mutant. The 40-line plan cap is unchanged.
+
 ## ADR-0075: A change updates its docs or CI refuses it
 
 **Status:** Accepted.
@@ -260,3 +264,28 @@ fixtures file, from `schema/`); `DocsRefTest.ThePagesMatchTheCode` fails when a 
 code gives, and `docs_map.json` maps `cli/usage.cpp` and the plugin schemas to them. They are generated files, so
 `docs_size.py` exempts that folder from its caps. The plugin guide, `docs/plugins.md`, runs its shell blocks as
 README.md's and the user guide's do; a repository path in a block is read from where it is.
+
+## ADR-0076: A fast required lane and sharded long jobs
+
+**Status:** Accepted.
+
+**Context:** A plain PR's CI took 13 to 27 minutes and a `safety` PR's 43 to 44, one job setting the pace each
+time: `mutation-gate` (35 minutes of lines after a cold six-minute build, on one runner), then `win-build`,
+`win-cross` and `tla` near 20. One verdict, `ci-result`, waited for all of it, so a broken build or test was
+known no sooner than a slow model check. The Actions cache sat past its 10 GB with the iOS Qt kit (3.5 GiB) in it,
+and the evictions left the compiler caches 0 to 60% warm on PRs.
+
+**Decision:**
+- **Two verdicts.** `ci-fast` judges a fast lane: the repository and docs checks, Linux's core build with every
+  core case, the app's Linux build and Qt tests, `clang-tidy` and the C ABI (`abi`, now a job of its own).
+  `ci-result`, the required check, still judges every job, so a PR merges only on a green full run. The other
+  jobs run beside the fast lane, not after it, so the whole run is never longer for the split.
+- **Shards.** `mutation-gate` runs four shards over the plan's files and `mutation-judge` merges their verdicts;
+  `tla` checks every third model or mutant on each of three runners.
+- **PR jobs `main` covers.** `linux-appimage` and `linux-packages` leave the `safety` and `abi` labels: a PR runs
+  them only when it touches packaging. The iOS kit is installed on each run instead of cached.
+
+**Why:** A red build or case now reads in about ten minutes, and the long jobs end near 20. The fast lane is a
+signal, not the gate: the merge waits for the full run, which the shards bring near 20 minutes, and the name the
+ruleset and `train.sh` require keeps its meaning. Refused: running the full matrix after the fast
+lane (it would add the fast lane's ten minutes to every run) and a merge queue (one PR at a time lands anyway).
