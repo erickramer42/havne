@@ -12,7 +12,9 @@ except ImportError:
 USAGE = "usage: workflow_check.py [check [<repo root>] | selftest]"
 SHA_USES = re.compile(r"^[^@\s]+@[0-9a-f]{40}$")
 TAG_IN_RUN = re.compile(r"\$\{\{[^}]*(?:github\.ref_name|inputs\.tag|env\.TAG|github\.ref)\b[^}]*\}\}")
-NEEDS_SCOPE_EXEMPT = {"scope", "ci-result"}
+FAST, FULL = "ci-result", "ci-full"
+NEEDS_SCOPE_EXEMPT = {"scope", FAST, FULL}
+ONLY = re.compile(r"--only (\S+)")
 
 
 def load(path):
@@ -69,13 +71,21 @@ def check_workflow(path, doc, lines, *, ci=False, release=False):
         for name in jobs:
             if name not in NEEDS_SCOPE_EXEMPT and not reaches(jobs, name, "scope"):
                 out.append(f"{path}: job {name} does not need scope")
-        result = jobs.get("ci-result")
-        if result is None:
-            out.append(f"{path}: no ci-result job")
-        else:
-            missing = sorted(set(jobs) - {"ci-result"} - set(needs_of(result)))
-            if missing:
-                out.append(f"{path}: ci-result does not need {', '.join(missing)}")
+        out += verdict_jobs(path, jobs)
+    return out
+
+
+def verdict_jobs(path, jobs):
+    out = [f"{path}: no {name} job" for name in (FAST, FULL) if name not in jobs]
+    if FULL in jobs:
+        missing = sorted(set(jobs) - {FULL} - set(needs_of(jobs[FULL])))
+        if missing:
+            out.append(f"{path}: {FULL} does not need {', '.join(missing)}")
+    if FAST in jobs:
+        runs = [s.get("run") or "" for s in jobs[FAST].get("steps") or []]
+        only = [set(m.group(1).split(",")) for m in map(ONLY.search, runs) if m]
+        if only != [set(needs_of(jobs[FAST]))]:
+            out.append(f"{path}: {FAST} judges other jobs than it needs (its --only list)")
     return out
 
 
@@ -93,7 +103,9 @@ def check(root):
 def selftest():
     good = "jobs:\n  scope:\n    timeout-minutes: 5\n    steps:\n      - uses: a/b@" + "0" * 40 + " # v1.2.3\n"
     sha = "0" * 40
-    result = "  ci-result:" + chr(10) + "    needs: [scope]" + chr(10) + "    timeout-minutes: 5" + chr(10) + "    steps: []" + chr(10)
+    result = ("  ci-result:\n    needs: [scope]\n    timeout-minutes: 5\n"
+              "    steps:\n      - run: ci_result.py 1 --only scope\n")
+    full = "  ci-full:\n    needs: [scope, ci-result]\n    timeout-minutes: 5\n    steps: []\n"
     cases = [
         (good, {}, []),
         (good.replace(sha, "v4"), {}, ["t.yml:5: a/b@v4 is not pinned to a full commit SHA"]),
@@ -107,12 +119,23 @@ def selftest():
         (
             good + "  other:\n    timeout-minutes: 5\n    steps: []\n",
             {"ci": True},
-            ["t.yml: job other does not need scope", "t.yml: no ci-result job"],
+            ["t.yml: job other does not need scope", "t.yml: no ci-result job", "t.yml: no ci-full job"],
         ),
         (
-            good + result + "  other:\n    needs: scope\n    timeout-minutes: 5\n    steps: []\n",
+            good + result + full + "  other:\n    needs: scope\n    timeout-minutes: 5\n    steps: []\n",
             {"ci": True},
-            ["t.yml: ci-result does not need other"],
+            ["t.yml: ci-full does not need other"],
+        ),
+        (
+            good + result + full.replace("ci-result]", "ci-result, other]")
+            + "  other:\n    needs: scope\n    timeout-minutes: 5\n    steps: []\n",
+            {"ci": True},
+            [],
+        ),
+        (
+            good + result.replace("--only scope", "--only scope,other") + full,
+            {"ci": True},
+            ["t.yml: ci-result judges other jobs than it needs (its --only list)"],
         ),
     ]
     for text, kw, want in cases:

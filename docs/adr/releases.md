@@ -258,3 +258,28 @@ fixtures file, from `schema/`); `DocsRefTest.ThePagesMatchTheCode` fails when a 
 code gives, and `docs_map.json` maps `cli/usage.cpp` and the plugin schemas to them. They are generated files, so
 `docs_size.py` exempts that folder from its caps. The plugin guide, `docs/plugins.md`, runs its shell blocks as
 README.md's and the user guide's do; a repository path in a block is read from where it is.
+
+## ADR-0076: A fast required lane and sharded long jobs
+
+**Status:** Accepted.
+
+**Context:** A plain PR's CI took 13 to 27 minutes and a `safety` PR's 43 to 44, one job setting the pace each
+time: `mutation-gate` (35 minutes of lines after a cold six-minute build, on one runner), then `win-build`,
+`win-cross` and `tla` near 20. One verdict, `ci-result`, waited for all of it, so a broken build or test was
+known no sooner than a slow model check. The Actions cache sat past its 10 GB with the iOS Qt kit (3.5 GiB) in it,
+and the evictions left the compiler caches 0 to 60% warm on PRs.
+
+**Decision:**
+- **Two verdicts.** `ci-result`, the required check, judges a fast lane: the repository and docs checks, Linux's
+  core build with every core case, the app's Linux build and Qt tests, `clang-tidy` and the C ABI (`abi`, now a
+  job of its own). `ci-full` judges every job, as `ci-result` did. The other jobs run beside the fast lane, not
+  after it, so the whole run is never longer for the split.
+- **Shards.** `mutation-gate` runs four shards over the plan's files and `mutation-judge` merges their verdicts;
+  `tla` checks every third model or mutant on each of three runners.
+- **PR jobs `main` covers.** `linux-appimage` and `linux-packages` leave the `safety` and `abi` labels: a PR runs
+  them only when it touches packaging. The iOS kit is installed on each run instead of cached.
+
+**Why:** A red build or case now reads in about ten minutes, and the long jobs end near 20. Gating auto-merge on
+`ci-full` too, or the review's approval on `ci-result` alone, is a ruleset and a reviewer setting, not this
+workflow; the review's approval already waits for every check. Refused: running the full matrix after the fast
+lane (it would add the fast lane's ten minutes to every run) and a merge queue (one PR at a time lands anyway).

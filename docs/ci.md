@@ -3,8 +3,9 @@
 `ci.yml` runs on every pull request to `main`, on every push to `main`, and
 on demand (`gh workflow run ci.yml --ref <branch>`). The PR is the gate: each
 topic branch takes one PR, squash-merged, and a push to its branch cancels the
-run it supersedes (`main`'s runs are never canceled). A PR's `ci-result` is
-the required check. The push a squash makes to `main` runs every job. The
+run it supersedes (`main`'s runs are never canceled). A PR's `ci-result`, the
+fast lane's verdict, is the required check; `ci-full` judges every job of the
+run ([ADR-0076](adr/releases.md)). The push a squash makes to `main` runs every job. The
 release job reads that run, and its compiler-cache saves seed the runs on
 topic branches. A `merge_group` run runs the same jobs, judged against the
 queue's base commit.
@@ -16,9 +17,8 @@ diff touches, on the fewest runners that cover them. A draft runs none until
 it is marked ready. Labels:
 
 - `safety` or `abi` add `core-sanitizers` (and `diff-coverage` on its line
-  counts), `core-tsan`, `fuzz`, `win-cross`, `macos-build`, `android-build`,
-  `linux-appimage` and `linux-packages`; `safety` alone adds `tla` and
-  `mutation-gate`. `perf` or `safety` add `win-load`.
+  counts), `core-tsan`, `fuzz`, `win-cross`, `macos-build` and `android-build`;
+  `safety` alone adds `tla` and `mutation-gate`. `perf` or `safety` add `win-load`.
 - `build-vs`, `win-coverage` and `ios-simulator-smoke` never run on a PR;
   `macos-app`, `macos-smoke` and `ios-build` only for `own_apple` (below).
 
@@ -42,8 +42,7 @@ change is not docs, and neither is an empty diff, a diff git can't give, a
 manual run on `main` or with `all=true`. `verify_scope.py`'s table for
 `verify.sh --changed` is wider; `DocsOnlyTest.SelfTest` holds everything
 `docs_only.py` accepts inside it. For docs alone `scope` also runs the
-docs link lint, and every other
-job but `cited-tests` is skipped by its `if`. A skipped matrix job appears
+docs link lint, and every other job but `cited-tests` is skipped by its `if`. A skipped matrix job appears
 under its unexpanded name, so a rule requiring a shard by name would wait
 forever: require `ci-result` or `scope`.
 
@@ -64,19 +63,17 @@ path is the app's own C++ or QML, a bridge or QML test, or docs,
 runs only when a C or C++ file, a build file or the tidy configuration
 changed) and `build` (`win-build` and `linux-build` skip when every path is a
 fuzz harness or its seeds). The `safety` and `abi` labels run the core jobs
-anyway. `ci-result` counts a skipped job as ok.
+anyway. `ci-result` and `ci-full` count a skipped job as ok.
 
 **Sharding.** Every job waits for `scope` (seconds); beyond that only
 `android-build` waits, for `core-and-tests`, to free a runner slot. The long
 suites are dealt over runners, each with a build of its own: `win-build` runs
 an equal share of ctest's cases (dealt by cost, every case once), `macos-build`
 alternates halves (`-I k,,2`), `linux-build` the same over the Qt tests (`-L
-qt`), `win-coverage` four legs. A PR and a topic branch use fewer shards
-than `main` (`win-build` two against four, `linux-build` one against two); job
+qt`), `win-coverage` four legs, `tla` every third model or mutant, `mutation-gate` four
+shares of the plan's files. A PR and a topic branch use fewer shards than `main` (`win-build` two against four, `linux-build` one against two); job
 names carry the count and cost data is cached per count. Builds and ctest run
-four jobs at once, the runners' core count (`CMAKE_BUILD_PARALLEL_LEVEL`,
-`CTEST_PARALLEL_LEVEL`);
-`win-build` and `linux-build` run ctest eight wide, CPU-bound cases (every
+four jobs at once, the runners' core count (`CMAKE_BUILD_PARALLEL_LEVEL`, `CTEST_PARALLEL_LEVEL`); `win-build` and `linux-build` run ctest eight wide, CPU-bound cases (every
 `QmlTest.*`, the bridge's dense recording cases) carry `PROCESSORS 2`, cases
 sharing a fixed resource are `RUN_SERIAL`, and the `vcan0` cases take
 `RESOURCE_LOCK vcan0`.
@@ -106,7 +103,8 @@ under a key of the workflow's own naming what decides the install's bytes (the
 version, the arch, any module, `--autodesktop`, aqtinstall's version or, for
 the Windows kit, its commit): one copy of each, saved by `main`'s pushes only
 and read by every other ref and by `release.yml`'s tags, so the repository
-stays under the cache's 10 GB. A miss installs from the mirrors. The jobs
+stays under the cache's 10 GB. A miss installs from the mirrors. The iOS kit
+always does: at 3.5 GiB its entry evicted the compiler caches. The jobs
 skip install-qt-action's own cache (its key holds the kernel version and it
 saves on any ref). The other downloads that have failed a run with a 504 come
 from the cache the same way: Gradle's distribution and the Android build's dependencies (keyed on the
@@ -172,8 +170,9 @@ A pull request's `core-and-tests`, `win-build` and `macos-build` (first shard) a
 |---|---|---|
 | `scope` | Ubuntu | Judges docs-alone and the groups above, checks the docs' relative links, then (unless docs alone or smoke only) runs the cheap repository checks as steps: `scripts/source_rules.py check` (layering and portability rules, and a snprintf return added to an offset: use `ecuio_append_text` in `core/src/bounded_text.h`; each finding with a fix line), and on a PR or a topic branch's manual run `scripts/filelength_check.py` (a new source file past 1,000 lines, or a listed one that grew). A failed check fails `scope`, so the rule is named in the run's first minute and no other job starts. |
 | `cited-tests` | Ubuntu | Fails when a committed Markdown file (records excepted) cites a `Suite.Case` that no test defines: gtest cases by source scan, ctest-only names read from the CMake files (`scripts/docs_lint.py lint`). It runs on a docs-only change too, the one change that can cite a missing test. A `` `.Case` `` after a named suite on the same line is read against it. The job also runs `scripts/docs_only.py lint` on every change: each relative link in a docs Markdown file names a file that exists, and a `#anchor` names a heading of that file by GitHub's slug rules (or an `id` or `name` attribute); `DocsOnlyTest.Lint` is the same check in `verify.sh`. `scripts/docs_map.py lint` fails a map entry whose path, doc or heading is gone and an address scheme, `havne-cli` command, public header, page or schema no entry maps; `docs_map.py gaps --baseline` fails a new ADR, scheme, command, ABI function or feat or fix fragment that no user doc names, and a line of `scripts/docs-gaps-baseline.txt` that is no longer a gap (ADR-0075). `DocsRefTest.ThePagesMatchTheCode` fails when a page of `docs/reference/` (the `havne-cli` usage and the plugin manifest's keys, generated from `cli/usage.cpp` and `schema/`) differs from what the code gives; `python3 -P scripts/docs_ref.py write <havne-cli>` rewrites them. |
-| `workflow-check` | Ubuntu | Runs `scripts/workflow_check.py selftest` and `check` (every `uses:` pinned to a full SHA with a version comment, a `timeout-minutes` on every job that runs steps, every `ci.yml` job reaching `scope` through `needs` except `ci-result`, `ci-result` needing every job, and the tag reaching `release.yml`'s scripts only through `env`), `actionlint` v1.7.12 over the workflows, and a step that fails once PyPI lists aqtinstall 3.4.0 or later (the Windows Qt installs then return to PyPI; "Temporary workarounds" below). Skips a docs-only change. |
-| `core-and-tests` | Ubuntu, GCC, no Qt | Builds core and the Qt-free tests; ctest on a push, a manual run and a deep run, and on a PR only what nothing else runs there (`PythonTest.*`, the schema suites, `WheelTest`, `ProbeNotesTest.*`). The tests' Python is a venv with hash-pinned jsonschema and pytest. Then installs libabigail and runs `scripts/abi-check.sh` ([The C ABI check](#the-c-abi-check)) into the run's summary. Builds under sccache. |
+| `workflow-check` | Ubuntu | Runs `scripts/workflow_check.py selftest` and `check` (every `uses:` pinned to a full SHA with a version comment, a `timeout-minutes` on every job that runs steps, every `ci.yml` job reaching `scope` through `needs`, `ci-full` needing every job, `ci-result`'s `--only` list naming the jobs it needs, and the tag reaching `release.yml`'s scripts only through `env`), `actionlint` v1.7.12 over the workflows, and a step that fails once PyPI lists aqtinstall 3.4.0 or later (the Windows Qt installs then return to PyPI; "Temporary workarounds" below). Skips a docs-only change. |
+| `core-and-tests` | Ubuntu, GCC, no Qt | Builds core and the Qt-free tests and runs every case, on a PR too (the fast lane's test run). The tests' Python is a venv with hash-pinned jsonschema and pytest. Builds under sccache. |
+| `abi` | Ubuntu, GCC, no Qt | Installs libabigail and runs `scripts/abi-check.sh` ([The C ABI check](#the-c-abi-check)) into the run's summary, beside `core-and-tests`: the script builds both trees itself. Runs where `core-and-tests` does. |
 | `core-sanitizers` (1/2, 2/2) | Ubuntu, GCC, no Qt | The same tests in Debug under ASan, UBSan and LeakSanitizer, each shard every second case (`-I k,,2`). Brings up `vcan0` and requires the vcan suites (`ECUIO_VCAN_REQUIRED`), so the SocketCAN worker runs sanitized; the first shard also runs the interface-down case under sudo and `CliTransferRunTest.candump`. Blocking. Built with `--coverage`: each shard uploads its line counts (`scripts/diff_cover.py gcov`) for `diff-coverage`. |
 | `core-tsan` | Ubuntu, GCC, no Qt | Core and its Qt-free tests in Debug under ThreadSanitizer, the races in `scripts/tsan-waivers.txt` suppressed (one line per race seen on `main`, removed with its fix). Blocking (ADR-0073): a race outside the list or a failed case fails the job, and the summary names each. On a `safety` or `abi` PR, `main` and deep runs. |
 | `fuzz` | Ubuntu, Clang, no Qt | Builds `fuzz/` (`-DECUIO_BUILD_FUZZERS=ON`, RelWithDebInfo), runs each harness 60 s from `fuzz/seeds.py`'s seeds and its kept corpus, as many at once as the runner has cores, and uploads a crashing input with the logs ([testing.md](testing.md)). |
@@ -192,11 +191,12 @@ A pull request's `core-and-tests`, `win-build` and `macos-build` (first shard) a
 | `macos-app` | macOS arm64 | On `main`, deep runs and a PR touching its files (`own_apple`). Calls `macos-app.yml` (which `release.yml` calls too): builds in Release, `macdeployqt`, ad hoc signs and checks the bundle (versions, `Info.plist`, `Signature=adhoc` without a Team ID, arm64 only, no library outside the bundle and the system), uploads `havne-macos-arm64` ([mobile-build.md](mobile-build.md#havne-on-ios-and-macos)). Reads the Qt kit `macos-build` saves. |
 | `macos-smoke` | macOS arm64 | After `macos-app`: opens the app through Launch Services, checks it still runs after 15 s and 30 s, and fails on `QML FAILED TO LOAD` or a missing process. A synthetic click picks Home's `mock://demo` row and presses Connect (a refused click is a warning). Uploads screenshots, stderr and, on failure, crash reports. |
 | `ios-simulator-smoke` | macOS 15 Intel to iOS Simulator (x86_64) | On a manual run with `ios_smoke` or `smoke_only`, or a pushed commit message containing `[ios-smoke]`; about 20 minutes. Boots the newest iOS 18+ iPhone while the app builds, installs and launches it, and passes if QML loaded and the app runs 45 s later. Uploads screenshots, stderr and crash reports. |
-| `tla` | Ubuntu, Java | `scripts/tla_check.sh`: fetches tla2tools.jar at a pinned version and SHA-256 and model-checks the flash journal and its recovery (`verification/tla`, ADR-0068), then each mutant, which must break the property it names. On a `safety` PR, `main` and deep runs. |
-| `mutation-gate` | Ubuntu | On a `safety` PR, or a manual run with `-f mutation_base=<commit>` (its lines judged from that commit): `scripts/mut_gate.py` plans the PR's changed lines in `core/src` (up to 40), each with the cases its file's `Testing:` header and the PR's changed test files name (else the suites of the tests that include its header), and `mut_lines.py run` mutates each line on the core-only tree, `vcan0` up, stopping new lines after 35 minutes. A surviving mutant fails the job, named `file:line` with the mutated text; a line past either cap is a warning (ADR-0073). |
+| `tla` (1/3, 2/3, 3/3) | Ubuntu, Java | `scripts/tla_check.sh --shard=K/3` (every third check): fetches tla2tools.jar at a pinned version and SHA-256 and model-checks the flash journal and its recovery (`verification/tla`, ADR-0068), then each mutant, which must break the property it names. On a `safety` PR, `main` and deep runs. |
+| `mutation-gate` | Ubuntu | On a `safety` PR, or a manual run with `-f mutation_base=<commit>` (its lines judged from that commit): `scripts/mut_gate.py` plans the PR's changed lines in `core/src` (up to 40), each with the cases its file's `Testing:` header and the PR's changed test files name (else the suites of the tests that include its header), and each of four shards runs `mut_lines.py run --shard` over its share of the files on a core-only tree of its own, `vcan0` up, stopping new lines after 20 minutes. `mutation-judge` merges the shards' verdicts: a surviving mutant fails it, named `file:line` with the mutated text; a line past either cap is a warning (ADR-0073). |
 | `diff-coverage` | Ubuntu | After `core-sanitizers` or `win-coverage`, whichever ran: `scripts/diff_cover.py judge` merges their line counts (gcov's and the cobertura reports) and takes the diff's changed lines in `core/`, `cli/`, `app/` and `surrogate/` that a report measures (a line no report measures is not judged). Fewer than 90% of them run fails a PR (against the merge's first parent) or a manual run (against its merge base with `main`), naming each file's lines that never ran; on `main` it only warns (ADR-0073). |
 | `fuzz-prune`, `win-build-prune`, `macos-build-prune`, `linux-build-prune` | Ubuntu | Each holds `actions: write` for its job's cache and nothing else (a sparse checkout of `scripts/ci_sccache.sh`, `continue-on-error`, 5-minute timeout): after the job, deletes the same ref's older sccache entries (`win-build-prune` also the old `sccache-win-build-2-` ones), and `fuzz-prune` `main`'s older fuzz corpora. Skipped when the job it follows was skipped; `fuzz-prune` runs only on a push to `main`. |
-| `ci-result` | Ubuntu | Gives the run's verdict (`scripts/ci_result.py`, which `land.sh ci` and `merge` run too): passes when every job succeeded or was skipped, or is a canceled macOS or iOS job, whether or not a runner took it. An Apple job that failed still fails it; a job that hit its timeout reports as canceled and cannot be told apart in the job data, so it is excused too. It holds `actions: read` only; `apple-rerun.yml` (a `workflow_run` on the finished CI run) asks GitHub to rerun the failed jobs when every non-passing job is a macOS or iOS job canceled before a runner took it and `run_attempt` is below 3. A required check on `main` names this job, not the run. A GitHub 5xx or connection error reading the jobs is retried five times; a 4xx fails at once. |
+| `ci-result` | Ubuntu | The fast lane's verdict and the required check: passes when `scope`, `cited-tests`, `workflow-check`, `core-and-tests`, `abi`, `clang-tidy` and `linux-build` each succeeded or were skipped (`scripts/ci_result.py --only`), about ten minutes after a push. Every other job runs beside it, not after it. |
+| `ci-full` | Ubuntu | Gives the run's verdict (`scripts/ci_result.py`, which `land.sh ci` and `merge` run too): passes when every job succeeded or was skipped, or is a canceled macOS or iOS job, whether or not a runner took it. An Apple job that failed still fails it; a job that hit its timeout reports as canceled and cannot be told apart in the job data, so it is excused too. Both verdicts hold `actions: read` only; `apple-rerun.yml` (a `workflow_run` on the finished CI run) asks GitHub to rerun the failed jobs when every non-passing job is a macOS or iOS job canceled before a runner took it and `run_attempt` is below 3. A GitHub 5xx or connection error reading the jobs is retried five times; a 4xx fails at once. |
 
 **"Core never links Qt" has two checks.** `core-and-tests` builds core on a
 runner with no Qt. And every configure ends with a check in the root
