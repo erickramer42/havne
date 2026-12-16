@@ -131,15 +131,10 @@ SUBSYSTEM=="tty", ATTRS{idVendor}=="0483", ATTRS{idProduct}=="5740", ENV{ID_MM_D
 The alternative is `sudo systemctl mask --now ModemManager`, which turns off
 modem support for the whole machine.
 
-**A bound `rfcomm` port connects when it opens.** The cold Bluetooth
-connect takes about 4.5 s; the open waits for it (15 s at most) before
-`ATZ`'s 5 s starts, and a connect the adapter refuses fails the open
-with "the Bluetooth link didn't connect".
-
-**Leave about a second between sessions on an `rfcomm` port.** A connect
-made within a few hundred milliseconds of a close can fail with "the
-port failed (reading the reply to ATZ)"; 500 ms or more after a close
-is reliable.
+**A bound `rfcomm` port connects when it opens**, and the open waits for that link (a cold connect takes about
+4.5 s; 15 s at most, else "the Bluetooth link didn't connect") before `ATZ`'s 5 s starts. Leave about a second
+between sessions on one: a connect within a few hundred milliseconds of a close can fail with "the port failed
+(reading the reply to ATZ)"; 500 ms or more after a close is reliable.
 
 The app's Bluetooth path needs BlueZ and no root, bind or ModemManager
 rule; BLE adapters are Android's (a desktop refuses `ble:`). An `rfcomm` port, which `havne-cli` and a
