@@ -1,5 +1,1 @@
 # ThreadSanitizer suppressions for core-tsan (ADR-0073). One line per race seen on main, its site first; a line goes when its race is fixed.
-# tests/test_core_dispatch.cpp: CoreTest.MockFramesDecodeAgainstMockSignalSet reads its captures while the worker's callbacks write them
-race:tests/test_core_dispatch.cpp
-# tests/test_j2534_stream.cpp: J2534StreamTest.DirectLoadUriDeliversInjectedFramesExactly reads cap.payloads while the worker writes them
-race:tests/test_j2534_stream.cpp

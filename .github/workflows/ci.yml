@@ -632,8 +632,8 @@ jobs:
           if-no-files-found: ignore
 
   # Core and its Qt-free tests under ThreadSanitizer, waived races
-  # suppressed (scripts/tsan-waivers.txt). Report-only (ADR-0073): the
-  # summary names each race outside the list and each case that failed.
+  # suppressed (scripts/tsan-waivers.txt). Blocking (ADR-0073): a race
+  # outside the list or a failed case fails the job; the summary names both.
   core-tsan:
     needs: scope
     if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && needs.scope.outputs.core != 'no' && !inputs.smoke_only && ((github.event_name == 'push' || github.event_name == 'merge_group') || inputs.deep || (github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'safety') || contains(github.event.pull_request.labels.*.name, 'abi')))) }}
@@ -657,15 +657,17 @@ jobs:
         env:
           TSAN_OPTIONS: halt_on_error=1 second_deadlock_stack=1 print_suppressions=1 suppressions=${{ github.workspace }}/scripts/tsan-waivers.txt
         run: |
-          ctest --test-dir build --output-on-failure --no-tests=error -j "$(nproc)" > tsan.log 2>&1 || true
+          rc=0
+          ctest --test-dir build --output-on-failure --no-tests=error -j "$(nproc)" > tsan.log 2>&1 || rc=$?
           grep -E -A3 'WARNING: ThreadSanitizer|Previous (read|write)|Suppressions used|^ +[0-9]+ +race:' tsan.log | head -n 200 || true
           tail -n 40 tsan.log
           races=$(grep -o 'SUMMARY: ThreadSanitizer: .*' tsan.log | sed "s|$GITHUB_WORKSPACE/||" | sort | uniq -c || true)
           failed=$(sed -n '/The following tests FAILED:/,/^Errors while running/p' tsan.log | grep -E '^\s+[0-9]+ - ' || true)
-          { echo '### ThreadSanitizer (report-only)'; echo
+          { echo '### ThreadSanitizer'; echo
             echo "Races outside scripts/tsan-waivers.txt:"; echo '```'; echo "${races:-none}"; echo '```'
             echo "Cases that failed:"; echo '```'; echo "${failed:-none}"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-          [ -z "$races" ] || echo "::warning::ThreadSanitizer: a race outside the waiver list (the run's summary names it)"
+          [ -z "$races" ] || echo "::error::ThreadSanitizer: a race outside the waiver list (the run's summary names it)"
+          [ -z "$races" ] && [ "$rc" -eq 0 ]
 
       - name: Upload the ThreadSanitizer log
         if: success() || failure()
