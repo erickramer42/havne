@@ -1,0 +1,2 @@
+### Changed
+- The mutation gate picks the suites for a changed core line from a generated source-to-suite map (`scripts/mut_suite_map.py`), so a suite that reaches a file only through the public API is run against its mutants.
