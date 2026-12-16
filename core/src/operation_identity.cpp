@@ -72,6 +72,16 @@ bool map_binds(const plan& p, uint32_t did)
     return did == p.memory.did && !never_binds(did);
 }
 
+bool binds_by_map(const plan& p)
+{
+    for (const ident& d : p.idents) {
+        if (!d.values.empty() && map_binds(p, d.did)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 } // namespace
 
 car_vin car_vin_of(const ecuio_session* s)
@@ -257,6 +267,13 @@ bool hardware_listed(const plan& p, bool boot_only, const uint8_t* size,
                       "hardware, base or map id the plan lists: its %s can't "
                       "be matched",
                       map);
+        return false;
+    }
+    if (binds_by_map(p)) {
+        std::snprintf(why, cap,
+                      "neither bootloader nor journal answers the plan's %s "
+                      "ids or map id %04X: its %s can't be matched",
+                      roles, static_cast<unsigned>(p.memory.did), map);
         return false;
     }
     std::snprintf(why, cap,
