@@ -29,6 +29,7 @@ constexpr uint32_t DVI_REPLY_MS = 1000;
 constexpr uint32_t DVI_QUIET_MS = 120;
 
 constexpr uint32_t DVI_READ_SLICE_MS = 20;
+constexpr size_t DVI_COMMAND_MAX = 40;
 constexpr uint32_t DVI_IDLE_READ_MS = 100;
 constexpr uint32_t DVI_WAIT_SLICE_MS = 10;
 

@@ -36,6 +36,8 @@ struct knobs {
     bool no_answer_to_settings = false;
     bool bad_checksum_once = false;
     int stopped_atz = 0;
+    bool atz_question = false;
+    std::string dx_says;
     uint32_t also_answers = 0;
 };
 
@@ -188,9 +190,13 @@ private:
             --k.stopped_atz;
             busy_ = true;
             text_out("ATZ \rSTOPPED\r\r>");
+        } else if (line == "ATZ" && k.atz_question) {
+            text_out("ATZ \r?\r\r>");
         } else if (line == "ATZ") {
             busy_ = false;
             text_out("ATZ \rELM327 v1.5\r\r>");
+        } else if (line == "DXDP1" && !k.dx_says.empty()) {
+            text_out(("DXDP1 \r" + k.dx_says + "\r\r>").c_str());
         } else if (line == "DXDP1" && !k.no_dvi && !busy_) {
             text_out("DXDP1 \rOK\r\r>");
             in_dvi = true;
