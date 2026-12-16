@@ -277,6 +277,7 @@ inline void own_settle(session_run& o, ecuio_request_engine* e, int64_t now_us)
         return;
     }
     o.own = own_step::tried;
+    ecuio_engine_session_taken(e, o.channel);
     if (o.r.at == run_stage::enter) {
         not_entered(o.r,
                     end == ecuio_talk_end::refused  ? run_end::refused
@@ -322,9 +323,6 @@ inline bool own_leave(ecuio_session_t* s, session_run& o,
 {
     if (o.own == own_step::entered && closing_routine(o, e, now_us)) {
         return false;
-    }
-    if (o.own == own_step::tried) {
-        ecuio_engine_session_taken(e, o.channel);
     }
     if (o.p->leave == ECUIO_OPERATION_LEAVE_FUNCTIONAL_RESET) {
         return functional_reset(s, o, e);
