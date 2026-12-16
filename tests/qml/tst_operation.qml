@@ -189,6 +189,11 @@ TestCase {
         p.kind = "restore"
         p.plan = flashPlan
         verify(!find(p, "operationCancel").visible, "a restore hides Cancel")
+        p.kind = "recover"
+        verify(find(p, "operationCancel").visible, "a recover keeps Cancel")
+        p.kind = "dump"
+        p.plan = Object.assign({}, dumpPlan, { writes: true })
+        verify(find(p, "operationCancel").visible, "a kernel-assisted dump keeps Cancel")
     }
 
     function test_theCardOffersEachPlanAndTheQuestionOpensInPlace() {
