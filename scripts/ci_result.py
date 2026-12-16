@@ -5,7 +5,8 @@ import subprocess
 import sys
 import time
 
-USAGE = "usage: ci_result.py <run id> [--skip <job name>] | rerun <run id> <attempt> | selftest"
+USAGE = ("usage: ci_result.py <run id> [--skip <job name>] [--only <job>,<job>...]"
+         " | rerun <run id> <attempt> | selftest")
 APPLE_PREFIXES = ("macos-", "ios-")
 RETRY_DELAYS = (8, 16, 32, 64)
 MAX_ATTEMPTS = 3
@@ -57,6 +58,14 @@ def verdict(job):
     if (concl or "").startswith("cancel") and name.startswith(APPLE_PREFIXES):
         return "excused"
     return "bad"
+
+
+def base_name(name):
+    return re.split(r" \(| / ", name, maxsplit=1)[0]
+
+
+def picked(jobs, skip, only):
+    return [j for j in jobs if j["name"] != skip and (only is None or base_name(j["name"]) in only)]
 
 
 def never_ran(job):
@@ -164,6 +173,11 @@ def selftest():
     check("a Linux job canceled before a runner is not rerun",
           not should_rerun([job("linux-build", "canceled", "", ())], 1))
     check("a run with every job passed is not rerun", not should_rerun([job("a", "success")], 1))
+    named = [job(n, "success") for n in ("win-build (1/2)", "ios-build / build", "linux-build", "ci-result")]
+    check("--only takes a matrix leg and a called job by their base name",
+          [j["name"] for j in picked(named, "ci-result", {"win-build", "ios-build"})]
+          == ["win-build (1/2)", "ios-build / build"])
+    check("no --only takes every job but the skipped one", len(picked(named, "ci-result", None)) == 3)
     for name in failures:
         print(f"FAIL: {name}", file=sys.stderr)
     print("ci_result selftest: " + ("failed" if failures else "ok"))
@@ -179,8 +193,9 @@ def main(argv):
         print(USAGE, file=sys.stderr)
         return 2
     skip = argv[argv.index("--skip") + 1] if "--skip" in argv else None
+    only = set(argv[argv.index("--only") + 1].split(",")) if "--only" in argv else None
     try:
-        jobs = [j for j in jobs_of(argv[1]) if j["name"] != skip]
+        jobs = picked(jobs_of(argv[1]), skip, only)
     except (GhError, OSError, ValueError) as e:
         print(f"ci_result: can't read run {argv[1]}'s jobs: {e}", file=sys.stderr)
         return 2

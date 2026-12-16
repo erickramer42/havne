@@ -358,7 +358,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0   # the tags, for the ABI check below
+          fetch-depth: 0   # HEAD^1 for the flake gate
 
       # jsonschema for SchemaFixturesTest (schema/ against the committed
       # fixtures) and pytest for PythonTest.* (the havne package against
@@ -439,18 +439,13 @@ jobs:
 
       # ECUIO_SCHEMA_REQUIRED: SchemaFixturesTest fails rather than skips
       # without jsonschema; ECUIO_PYTEST_REQUIRED: PythonTest.* fail
-      # rather than skip without pytest
+      # rather than skip without pytest. Every case, on a pull request too:
+      # this is the fast lane's test run (ci-fast)
       - name: Run tests
         env:
           ECUIO_SCHEMA_REQUIRED: '1'
           ECUIO_PYTEST_REQUIRED: '1'
-          EVENT: ${{ github.event_name }}
-        run: |
-          only=()
-          if [ "$EVENT" = pull_request ]; then
-            only=(-R '^(PythonTest|SchemaFixturesTest|SchemaKeysTest|WheelTest|ProbeNotesTest)\.')
-          fi
-          scripts/ctest_retry.sh --test-dir build -C Release --output-on-failure --no-tests=error "${only[@]}"
+        run: scripts/ctest_retry.sh --test-dir build -C Release --output-on-failure --no-tests=error
       - name: Repeat the cases the pull request adds or changes, shuffled
         if: ${{ github.event_name == 'pull_request' }}
         shell: bash
@@ -458,15 +453,25 @@ jobs:
           py=$(command -v python3 || command -v python)
           "$py" -I scripts/flake_gate.py check HEAD^1 HEAD build Release || { echo "::error::a case this pull request adds or changes fails under --gtest_repeat --gtest_shuffle (scripts/flake_gate.py): the log names it"; exit 1; }
 
-      # The C ABI against the newest release's (scripts/abi-check.sh,
-      # libabigail): an incompatible change fails, an addition is reported.
-      # Its own steps, run whatever the tests did, so one red doesn't hide
-      # the other; the checkout above has the tags and the base release's tree
+  # The C ABI against the newest release's (scripts/abi-check.sh,
+  # libabigail): an incompatible change fails, an addition is reported.
+  # A job of its own beside core-and-tests: the script builds both trees
+  # itself, so it shares nothing with that job's build
+  abi:
+    needs: scope
+    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && needs.scope.outputs.core != 'no' && !inputs.smoke_only }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0   # the tags: the base release's tree
+
       - name: Install libabigail and Ninja
-        if: ${{ (success() || failure()) && !inputs.smoke_only }}
-        run: sudo apt-get update && sudo apt-get install -y abigail-tools ninja-build
+        run: sudo apt-get update && sudo apt-get install -y abigail-tools ninja-build systemtap-sdt-dev
       - name: Compare the C ABI with the newest release
-        if: ${{ (success() || failure()) && !inputs.smoke_only }}
         shell: bash
         run: |
           # The summary is written whatever the verdict, and the check's
@@ -981,7 +986,7 @@ jobs:
 
       # The kit from the Actions cache, so Qt's mirrors are out of the
       # path. One copy, saved by this job on main's pushes only (the
-      # cache's 10 GB holds the iOS kit too); every other ref, the PR's
+      # cache's 10 GB is shared); every other ref, the PR's
       # and release.yml's tags included, reads the default branch's. The
       # key names everything that decides the install's bytes.
       - name: Set up Qt 6.12.0
@@ -1330,7 +1335,7 @@ jobs:
 
       # The kit from the Actions cache, so Qt's mirrors are out of the
       # path. One copy, saved by win-build on main's pushes only (the
-      # cache's 10 GB holds the iOS kit too); every other ref, the PR's
+      # cache's 10 GB is shared); every other ref, the PR's
       # and release.yml's tags included, reads the default branch's. The
       # key names everything that decides the install's bytes.
       - name: Set up Qt 6.12.0
@@ -1515,8 +1520,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # The kit from the Actions cache under a key of ours, the iOS kit's
-      # rule: install-qt-action's own key holds the runner's kernel, and
+      # The kit from the Actions cache under a key of ours, the Windows
+      # kit's rule: install-qt-action's own key holds the runner's kernel, and
       # its cache saves on any ref that misses, so each kernel update left
       # a copy on the PR and main. One copy, saved by the first shard
       # on main's pushes; every ref restores it. The key names what decides
@@ -1887,7 +1892,7 @@ jobs:
   # GitHub's ARM runner, on 24.04 since Qt's arm64 kit needs glibc 2.38
   linux-appimage:
     needs: scope
-    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && ((github.event_name == 'push' || github.event_name == 'merge_group') || inputs.deep || (github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'safety') || contains(github.event.pull_request.labels.*.name, 'abi') || needs.scope.outputs.own_packages == 'yes'))) }}
+    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && ((github.event_name == 'push' || github.event_name == 'merge_group') || inputs.deep || (github.event_name == 'pull_request' && needs.scope.outputs.own_packages == 'yes')) }}
     name: linux-appimage (${{ matrix.arch }})
     strategy:
       fail-fast: false
@@ -2009,7 +2014,7 @@ jobs:
   # One per architecture, as linux-appimage.
   linux-packages:
     needs: scope
-    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && ((github.event_name == 'push' || github.event_name == 'merge_group') || inputs.deep || (github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'safety') || contains(github.event.pull_request.labels.*.name, 'abi') || needs.scope.outputs.own_packages == 'yes'))) }}
+    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && ((github.event_name == 'push' || github.event_name == 'merge_group') || inputs.deep || (github.event_name == 'pull_request' && needs.scope.outputs.own_packages == 'yes')) }}
     name: linux-packages (${{ matrix.arch }})
     strategy:
       fail-fast: false
@@ -2279,13 +2284,11 @@ jobs:
 
   # The unsigned iOS .ipa, built and checked by ios-ipa.yml (release.yml's
   # ios job calls it too). Main's pushes and deep runs only, never a pull
-  # request unless it touches the iOS files (own_apple); only main's pushes save the iOS kit's cache.
+  # request unless it touches the iOS files (own_apple).
   ios-build:
     needs: scope
     if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && ((github.event_name == 'push' || github.event_name == 'merge_group') || inputs.deep || (github.event_name == 'pull_request' && needs.scope.outputs.own_apple == 'yes')) }}
     uses: ./.github/workflows/ios-ipa.yml
-    with:
-      save_cache: ${{ github.ref == 'refs/heads/main' }}
 
   # The macOS app for Apple silicon, built, ad hoc signed and checked by
   # macos-app.yml (release.yml's macos-app job calls it too); macos-smoke
@@ -2532,10 +2535,17 @@ jobs:
           if-no-files-found: ignore
 
   tla:
+    name: tla (${{ matrix.shard }}/3)
     needs: scope
     if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && !inputs.smoke_only && (github.event_name == 'push' || inputs.deep || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'safety'))) }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
+    # Every third model or mutant each, in file order (FlashSequence's
+    # five minutes is the longest single check)
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -2545,18 +2555,26 @@ jobs:
           sparse-checkout-cone-mode: false
 
       - name: Check the flash recovery model and its mutants with TLC
-        run: bash scripts/tla_check.sh
+        run: bash scripts/tla_check.sh --shard=${{ matrix.shard }}/3
 
   # A safety pull request's changed core lines, mutated one at a time
   # (scripts/mut_gate.py, ADR-0073): the cases that cite each file must
-  # kill each mutant. Bounded by a line cap and a time cap; a line past
-  # either is a warning, a surviving mutant fails the job. A manual run
-  # with mutation_base runs it on its ref, judged from that commit.
+  # kill each mutant. Four shards, each a share of the plan's files
+  # (mut_lines.py's deal by line count, so no two mutate one file) on a
+  # build of its own; mutation-judge merges their verdicts. Bounded by a
+  # line cap and a time cap per shard; a line past either is a warning, a
+  # surviving mutant fails mutation-judge. A manual run with mutation_base
+  # runs it on its ref, judged from that commit.
   mutation-gate:
+    name: mutation-gate (${{ matrix.shard }}/4)
     needs: scope
     if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && needs.scope.outputs.core != 'no' && !inputs.smoke_only && ((github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'safety')) || inputs.mutation_base != '') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -2565,14 +2583,20 @@ jobs:
           persist-credentials: false
 
       - name: Plan the changed core lines
+        id: plan
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || inputs.mutation_base }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          SHARD: ${{ matrix.shard }}
         run: |
           python3 -P scripts/mut_gate.py selftest
           python3 -P scripts/mut_gate.py plan "$BASE_SHA" "$HEAD_SHA" "$RUNNER_TEMP/plan.json" --cap 40
+          lines=$(python3 -P -c 'import json, sys; sys.path.insert(0, "scripts"); import mut_lines; print(len(mut_lines.shard_plan(json.load(open(sys.argv[1])), int(sys.argv[2]) - 1, 4)))' "$RUNNER_TEMP/plan.json" "$SHARD")
+          echo "shard $SHARD of 4: $lines lines"
+          echo "lines=$lines" >> "$GITHUB_OUTPUT"
 
       - name: Install the tools and bring vcan0 up
+        if: steps.plan.outputs.lines != '0'
         run: |
           sudo apt-get update && sudo apt-get install -y ninja-build can-utils systemtap-sdt-dev
           sudo modprobe vcan
@@ -2581,15 +2605,55 @@ jobs:
           sudo ip link set vcan0 mtu 72
           sudo ip link set up vcan0
 
-      - name: Mutate each planned line and run the cases that cite its file
+      - name: Mutate this shard's lines and run the cases that cite their files
+        if: steps.plan.outputs.lines != '0'
+        env:
+          SHARD: ${{ matrix.shard }}
         run: |
-          [ "$(cat "$RUNNER_TEMP/plan.json")" != '[]' ] || exit 0
-          python3 scripts/mut_lines.py run --tree . --plan "$RUNNER_TEMP/plan.json"             --out "$RUNNER_TEMP/mut-gate.json" --timeout 120 --jobs 4 --stop-after 2100
+          python3 scripts/mut_lines.py run --tree . --plan "$RUNNER_TEMP/plan.json" --shard "$((SHARD - 1))/4"             --out "$RUNNER_TEMP/mut-gate-$SHARD.json" --timeout 120 --jobs 4 --stop-after 1200
+
+      - name: Upload this shard's verdicts
+        if: (success() || failure()) && steps.plan.outputs.lines != '0'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mut-gate-${{ matrix.shard }}
+          path: ${{ runner.temp }}/mut-gate-${{ matrix.shard }}.json
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # The shards' verdicts against the whole plan: a surviving mutant fails
+  # it, a line no shard judged is a warning
+  mutation-judge:
+    needs: [scope, mutation-gate]
+    if: ${{ (success() || failure()) && needs.mutation-gate.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: mut-gate-*
+          path: ${{ runner.temp }}/parts
+          merge-multiple: true
 
       - name: Fail on a surviving mutant
-        if: success() || failure()
         shell: bash
-        run: python3 -P scripts/mut_gate.py judge "$RUNNER_TEMP/plan.json" "$RUNNER_TEMP/mut-gate.json" | tee -a "$GITHUB_STEP_SUMMARY"
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || inputs.mutation_base }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          python3 -P scripts/mut_gate.py plan "$BASE_SHA" "$HEAD_SHA" "$RUNNER_TEMP/plan.json" --cap 40
+          shopt -s nullglob
+          parts=("$RUNNER_TEMP"/parts/mut-gate-*.json)
+          if [ "${#parts[@]}" -gt 0 ]; then
+            python3 -P scripts/mut_lines.py merge --plan "$RUNNER_TEMP/plan.json" "$RUNNER_TEMP/mut-gate.json" "${parts[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+          python3 -P scripts/mut_gate.py judge "$RUNNER_TEMP/plan.json" "$RUNNER_TEMP/mut-gate.json" | tee -a "$GITHUB_STEP_SUMMARY"
 
   # The changed product lines that ran (scripts/diff_cover.py, ADR-0073),
   # from the line counts of whichever of core-sanitizers (gcov) and
@@ -2749,12 +2813,38 @@ jobs:
           "sccache-linux-build-3-$SCCACHE_REF-$GITHUB_RUN_ID"
 
 
+  # The fast lane's verdict: the docs and repository
+  # checks, Linux's build of core with every core case, the app's Linux
+  # build and Qt tests, clang-tidy and the C ABI, about ten minutes. The
+  # other jobs run beside it, not after it
+  ci-fast:
+    needs: [scope, cited-tests, workflow-check, core-and-tests, abi, clang-tidy, linux-build]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: scripts/ci_result.py
+          sparse-checkout-cone-mode: false
+
+      - name: Judge the fast lane's jobs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -P scripts/ci_result.py "${{ github.run_id }}" --only scope,cited-tests,workflow-check,core-and-tests,abi,clang-tidy,linux-build
+
+  # The whole run's verdict, the required check: a PR merges only when
+  # every job it ran passed
   ci-result:
-    needs: [scope, cited-tests, workflow-check, core-and-tests, core-sanitizers, fuzz, clang-tidy,
+    needs: [scope, cited-tests, workflow-check, core-and-tests, abi, core-sanitizers, fuzz, clang-tidy,
             win-build, win-load, win-cross, build-vs, win-coverage, macos-build,
             linux-build, linux-appimage, linux-packages, android-build, ios-build,
-            macos-app, macos-smoke, ios-simulator-smoke, tla, mutation-gate,
-            core-tsan, diff-coverage, fuzz-prune, win-build-prune, macos-build-prune, linux-build-prune]
+            macos-app, macos-smoke, ios-simulator-smoke, tla, mutation-gate, mutation-judge,
+            core-tsan, diff-coverage, fuzz-prune, win-build-prune, macos-build-prune, linux-build-prune,
+            ci-fast]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5

@@ -8,13 +8,23 @@ spec=$root/verification/tla
 cache=${HAVNE_TLA_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/havne-tla}
 jar=$cache/tla2tools-$version.jar
 mutants=1
+shard=1
+shards=1
 
 for arg in "$@"; do
     case $arg in
         --no-mutants) mutants=0 ;;
-        *) echo "usage: tla_check.sh [--no-mutants]" >&2; exit 2 ;;
+        --shard=[1-9]/[1-9]) shard=${arg#--shard=}; shards=${shard#*/}; shard=${shard%/*} ;;
+        *) echo "usage: tla_check.sh [--no-mutants] [--shard=K/N]" >&2; exit 2 ;;
     esac
 done
+[ "$shard" -le "$shards" ] || { echo "tla_check: shard $shard of $shards" >&2; exit 2; }
+
+item=0
+mine() {
+    item=$((item + 1))
+    [ $(((item - 1) % shards)) -eq $((shard - 1)) ]
+}
 
 sha_of() {
     if command -v sha256sum > /dev/null; then
@@ -63,6 +73,7 @@ copy_spec() {
 failed=0
 copy_spec "$work/spec"
 for path in "$spec"/*.cfg; do
+    mine || continue
     cfg=$(basename "$path" .cfg)
     tr -d '\r' < "$path" > "$work/spec/$cfg.cfg"
     start=$SECONDS
@@ -81,6 +92,7 @@ done
 
 if [ "$mutants" = 1 ]; then
     for patch in "$spec"/mutants/*.patch; do
+        mine || continue
         name=$(basename "$patch" .patch)
         read -r _ property cfg < <(head -n 1 "$patch" | tr -d '\r')
         dir=$work/mutant-$name
