@@ -239,13 +239,6 @@ false), CSV (enums, computed signals and ECUs do not fit a row), DBC (broadcast,
 JSON library, an extension pointer in reserved room (not portable across pointer sizes), one fixed age bound
 (blanks boost between baro reads or combines a stale MAP), a mixed width refused only at connect.
 
-**Note (2026-12-16):** which signals a refusal leaves without values, the refusals past a report's list and a
-negative code's name are core's, behind flat functions in `profile.h` (`ecuio_refused_signals`,
-`ecuio_refused_unlisted`, `ecuio_drop_refused`, `ecuio_nrc_name`), so the app reaches them as it reaches core and
-parses no reply key. They take a signal set and the reports the caller already read, not a session, so a front end
-judges the same snapshot it shows. Refused: a header-only table in a public header (public headers are C and hold no
-code), and a session getter (a second snapshot of the reports).
-
 ## ADR-0062: Computed signals in format 2: functions, conditionals and chains
 
 **Status:** Accepted. Amends ADR-0051 sections 2 and 5 (format 2, a computed input, a value that cannot be
