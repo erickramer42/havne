@@ -1,21 +1,41 @@
-// File/layer: cli/refused_signals.h | havne-cli and the app, the signals an ECU refuses (ADR-0051)
-// Testing: UNIT: CliRefusedTest (test_cli); BRIDGE: BridgeTest (test_bridge)
-//
-
 #ifndef HAVNE_CLI_REFUSED_SIGNALS_H
 #define HAVNE_CLI_REFUSED_SIGNALS_H
 
 #include "jsonl.h"
 
-#include "ecuio/core.h"
-#include "ecuio/signals.h"
+#include "ecuio/profile.h"
 
-#include <algorithm>
 #include <cstdint>
 #include <cstring>
 #include <vector>
 
 namespace cli {
+
+using RefusedSignal = ecuio_refused_signal_t;
+using RefusedMore = ecuio_refused_more_t;
+
+inline std::vector<RefusedSignal>
+refused_signals(const ecuio_signal_set_t* set,
+                const ecuio_channel_support_t* reports, uint32_t count)
+{
+    std::vector<RefusedSignal> out(set != nullptr ? set->count : 0);
+    uint32_t n = 0;
+    ecuio_refused_signals(set, reports, count, out.data(),
+                          static_cast<uint32_t>(out.size()), &n);
+    out.resize(n);
+    return out;
+}
+
+inline std::vector<RefusedMore>
+refused_unlisted(const ecuio_signal_set_t* set,
+                 const ecuio_channel_support_t* reports, uint32_t count)
+{
+    std::vector<RefusedMore> out(count);
+    uint32_t n = 0;
+    ecuio_refused_unlisted(set, reports, count, out.data(), count, &n);
+    out.resize(n);
+    return out;
+}
 
 // The bytes a refused line takes, room for each signal's entry and each
 // ECU's count past them
@@ -50,7 +70,7 @@ inline void refused_line(Line& l, const std::vector<RefusedSignal>& refused,
         l.key("reply");
         l.hex_bytes(reply, sizeof reply);
         l.key("nrc");
-        const char* name = nrc_name(r.nrc);
+        const char* name = ecuio_nrc_name(r.nrc);
         if (*name == '\0') {
             l.raw("null");
         } else {

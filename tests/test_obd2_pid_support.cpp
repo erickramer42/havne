@@ -251,3 +251,64 @@ TEST(PidSupportTest, AComputedSignalFollowsItsInputs)
     EXPECT_EQ(ids[0], 11);
 }
 
+
+TEST(RefusedSignalsTest, ARefusalNamesTheSignalsOfItsReplyAndCountsThosePastTheList)
+{
+    const ecuio_signal_set_t* set = ecuio_obd2_signal_set();
+    uint16_t rpm = 0;
+    for (uint32_t i = 0; i < set->count; ++i) {
+        if (set->defs[i].mux_key == 0x410Cu && set->defs[i].mux_length == 2) {
+            rpm = set->defs[i].id;
+        }
+    }
+    ASSERT_NE(rpm, 0u);
+    ecuio_channel_support_t car = first_vehicle();
+    car.dropped = 1;
+    car.dropped_list[0] = {{0x01, 0x0C, 0}, 2, ECUIO_DROP_ACCESS, 0x33, {}};
+    uint32_t count = 7;
+    ASSERT_EQ(ecuio_refused_signals(set, &car, 1, nullptr, 0, &count), ECUIO_OK);
+    EXPECT_EQ(count, 1u);
+    ecuio_refused_signal_t r{};
+    ASSERT_EQ(ecuio_refused_signals(set, &car, 1, &r, 1, &count), ECUIO_OK);
+    EXPECT_EQ(r.id, rpm);
+    EXPECT_EQ(r.request[1], 0x0Cu);
+    EXPECT_EQ(r.nrc, 0x33u);
+    EXPECT_STREQ(ecuio_nrc_name(r.nrc), "securityAccessDenied");
+    EXPECT_STREQ(ecuio_nrc_name(0x01), "");
+    EXPECT_EQ(ecuio_refused_signals(set, &car, 1, nullptr, 1, &count),
+              ECUIO_ERR_NULL_ARGUMENT);
+
+    car.dropped_list[0].reason = ECUIO_DROP_BITMAP;
+    ASSERT_EQ(ecuio_refused_signals(set, &car, 1, nullptr, 0, &count), ECUIO_OK);
+    EXPECT_EQ(count, 0u) << "a bitmap drop is unsupported, not refused";
+    car.generation = 0;
+    car.dropped_list[0].reason = ECUIO_DROP_ACCESS;
+    ASSERT_EQ(ecuio_refused_signals(set, &car, 1, nullptr, 0, &count), ECUIO_OK);
+    EXPECT_EQ(count, 0u) << "a report that learned nothing";
+
+    car = first_vehicle();
+    for (auto& d : car.dropped_list) {
+        d = {{0x22, 0xF1, 0x90}, 3, ECUIO_DROP_NOT_SUPPORTED, 0x31, {}};
+    }
+    bool seen[256] = {};
+    uint32_t left_out = 0;
+    for (uint32_t i = 0; i < set->count; ++i) {
+        const ecuio_signal_def_t& d = set->defs[i];
+        const uint8_t pid = static_cast<uint8_t>(d.mux_key & 0xFFu);
+        if (ecuio_service01_keyed(d) && !seen[pid] &&
+            ecuio_pid_marked_unsupported(car, pid)) {
+            seen[pid] = true;
+            ++left_out;
+        }
+    }
+    ASSERT_GT(left_out, 0u);
+    car.dropped = ECUIO_SUPPORT_MAX_DROPPED + left_out + 4;
+    ecuio_refused_more_t more{};
+    ASSERT_EQ(ecuio_refused_unlisted(set, &car, 1, &more, 1, &count), ECUIO_OK);
+    ASSERT_EQ(count, 1u);
+    EXPECT_EQ(more.rx_id, 0x7E8u);
+    EXPECT_EQ(more.count, 4u) << left_out << " bitmap drops past the list";
+    car.dropped_list[ECUIO_SUPPORT_MAX_DROPPED - 1].reason = ECUIO_DROP_BITMAP;
+    ASSERT_EQ(ecuio_refused_unlisted(set, &car, 1, nullptr, 0, &count), ECUIO_OK);
+    EXPECT_EQ(count, 0u) << "a list ending in a bitmap drop names every refusal";
+}

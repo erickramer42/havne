@@ -201,9 +201,6 @@ class SessionBridge : public QObject, public BridgeFormats, public BridgeSeams
     // one), and clearDiagnosticsMoving sends to exactly them
     Q_PROPERTY(QStringList clearMoving READ clearMoving NOTIFY clearMovingChanged)
     Q_PROPERTY(QString clearMovingSpeed READ clearMovingSpeed NOTIFY clearMovingChanged)
-    // The refusals past an ECU's report list, whose signals Live can't name
-    // and so leaves blank (cli/refused_signals.h's refused_unlisted):
-    // "ECU 0x7E8 refused 3 more requests", "" when every refusal is named
     Q_PROPERTY(
         QString refusedUnnamed READ refusedUnnamed NOTIFY refusedUnnamedChanged)
     // The conditions (ADR-0063): the set the app keeps

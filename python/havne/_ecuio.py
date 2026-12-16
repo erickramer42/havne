@@ -1249,6 +1249,12 @@ class ecuio_recording_t(Structure):
 class ecuio_recovery_candidate_t(Structure):
     pass
 
+class ecuio_refused_more_t(Structure):
+    pass
+
+class ecuio_refused_signal_t(Structure):
+    pass
+
 class ecuio_replay_faults_t(Structure):
     pass
 
@@ -2378,6 +2384,18 @@ ecuio_recovery_candidate_t._fields_ = [
     ('fingerprint', (c_uint8 * 32)),
     ('journal', (c_char * 96)),
 ]
+ecuio_refused_more_t._fields_ = [
+    ('rx_id', c_uint32),
+    ('count', c_uint32),
+    ('reserved', (c_uint32 * 2)),
+]
+ecuio_refused_signal_t._fields_ = [
+    ('id', c_uint16),
+    ('request', (c_uint8 * 3)),
+    ('length', c_uint8),
+    ('nrc', c_uint8),
+    ('reserved', c_uint8),
+]
 ecuio_replay_faults_t._fields_ = [
     ('frames', c_uint64),
     ('dropped', c_uint64),
@@ -2710,6 +2728,7 @@ FUNCTIONS = {
     'ecuio_def_range': (c_int, [POINTER(ecuio_signal_def_t), POINTER(c_double), POINTER(c_double)]),  # signals.h
     'ecuio_diag_inspect': (c_int, [POINTER(ecuio_channel_diagnostics_t), c_uint32, c_uint32, POINTER(ecuio_inspection_t)]),  # core.h
     'ecuio_display_convert': (c_int, [c_char_p, c_uint8, c_double, c_uint32, POINTER(ecuio_display_value_t)]),  # signals.h
+    'ecuio_drop_refused': (c_int, [c_uint8]),  # profile.h
     'ecuio_dtc_format': (c_int, [c_uint16, c_char_p, c_uint32]),  # core.h
     'ecuio_dtc_format_uds': (c_int, [c_uint32, c_uint8, c_char_p, c_uint32]),  # core.h
     'ecuio_dtc_parse': (c_int, [c_char_p, POINTER(c_uint16)]),  # core.h
@@ -2759,6 +2778,7 @@ FUNCTIONS = {
     'ecuio_module_code_emissions_lists': (c_uint32, [POINTER(ecuio_channel_diagnostics_t), c_uint32, c_uint8]),  # core.h
     'ecuio_monitor_name': (c_char_p, [c_uint8, c_uint32]),  # core.h
     'ecuio_monitor_short_name': (c_char_p, [c_uint8, c_uint32]),  # core.h
+    'ecuio_nrc_name': (c_char_p, [c_uint8]),  # profile.h
     'ecuio_obd2_signal_set': (POINTER(ecuio_signal_set_t), []),  # signals.h
     'ecuio_obdb_free': (None, [POINTER(c_char)]),  # obdb.h
     'ecuio_obdb_import': (c_int, [c_char_p, c_size_t, POINTER(ecuio_obdb_options_t), ecuio_obdb_note_fn, c_void_p, POINTER(POINTER(c_char)), POINTER(c_size_t)]),  # obdb.h
@@ -2849,6 +2869,8 @@ FUNCTIONS = {
     'ecuio_recording_stretches': (c_int, [POINTER(ecuio_recording_t), POINTER(ecuio_stretch_rules_t), c_uint64, c_uint64, POINTER(ecuio_recording_stretch_t), c_uint32, POINTER(c_uint32)]),  # recording.h
     'ecuio_recording_stretches_with': (c_int, [POINTER(ecuio_recording_t), POINTER(ecuio_stretch_rules_t), c_uint64, c_uint64, ecuio_cancel_t, c_void_p, POINTER(ecuio_recording_stretch_t), c_uint32, POINTER(c_uint32)]),  # recording.h
     'ecuio_recording_text_at': (c_int, [POINTER(ecuio_recording_t), c_uint32, c_uint64, c_char_p, c_uint32, POINTER(c_uint64)]),  # recording.h
+    'ecuio_refused_signals': (c_int, [POINTER(ecuio_signal_set_t), POINTER(ecuio_channel_support_t), c_uint32, POINTER(ecuio_refused_signal_t), c_uint32, POINTER(c_uint32)]),  # profile.h
+    'ecuio_refused_unlisted': (c_int, [POINTER(ecuio_signal_set_t), POINTER(ecuio_channel_support_t), c_uint32, POINTER(ecuio_refused_more_t), c_uint32, POINTER(c_uint32)]),  # profile.h
     'ecuio_register_conditions_callback': (c_int, [POINTER(ecuio_session_t), ecuio_conditions_callback_t, c_void_p]),  # conditions.h
     'ecuio_register_frame_callback': (c_int, [POINTER(ecuio_session_t), ecuio_frame_callback_t, c_void_p]),  # core.h
     'ecuio_register_values_callback': (c_int, [POINTER(ecuio_session_t), ecuio_values_callback_t, c_void_p]),  # profile.h
