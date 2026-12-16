@@ -1,0 +1,2 @@
+### Fixed
+- A flash or restore canceled after its burst and before its first erase now runs the ignition-off close a canceled dump does (the clears included) instead of leaving codes; a cancel from the first erase on still leaves the module held for recovery, and one before the burst still only leaves.

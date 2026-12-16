@@ -1,0 +1,13 @@
+expect: CloseNeedsBurst FlashSequence
+
+--- a/FlashSequence.tla
++++ b/FlashSequence.tla
+@@ -394,7 +394,7 @@
+       [] OTHER -> gate
+ 
+ Closes == run.result = "written" \/
+-          (run.result = "canceled" /\ run.burst /\ ~Held)
++          (run.result = "canceled" /\ ~Held)
+ 
+ Left == [run EXCEPT !.ph = IF Closes THEN "wake" ELSE "ended"]
+ 

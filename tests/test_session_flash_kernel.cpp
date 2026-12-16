@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -345,4 +346,64 @@ TEST(SessionFlashKernelTest, AWholeRecoveryOrRestoreClosesAsACleanFlashDoes)
     const ecuio_operation_state_t v = b.until_ended(20000);
     ASSERT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;
     closed_keyed_off(b, asked, first_of(b, kErase));
+}
+
+TEST(SessionFlashKernelTest, ACancelPastTheBurstClosesUntilTheFirstErase)
+{
+    enum class End { left, closed, held };
+    struct Row {
+        const char* name;
+        std::function<bool(const Bench&)> at;
+        uint32_t end;
+        End how;
+    };
+    const Row rows[] = {
+        {"before the burst",
+         [](const Bench& x) { return !x.s->operation->burst_sent; },
+         ECUIO_OPERATION_END_CANCELED, End::left},
+        {"at the key's send",
+         [](const Bench& x) {
+             const Bytes& q = x.sent.back();
+             return q.size() > 2 && q[0] == 0x27 && q[1] % 2 == 0;
+         },
+         ECUIO_OPERATION_END_CANCELED, End::closed},
+        {"past the first erase",
+         [](const Bench& x) { return x.s->operation->f.erase_sent; },
+         ECUIO_OPERATION_END_RECOVERY_NEEDED, End::held},
+    };
+    for (const Row& row : rows) {
+        SCOPED_TRACE(row.name);
+        Bench b;
+        b.journals = true;
+        armed(b, {});
+        bool asked = false;
+        keys_off(b, &asked);
+        b.start(closing_made());
+        bool canceled = false;
+        b.while_out = [&](Bench& x) {
+            if (!canceled && !x.sent.empty() && row.at(x)) {
+                canceled = true;
+                EXPECT_EQ(ecuio_session_operation_cancel(x.s), ECUIO_OK);
+            }
+        };
+        ASSERT_EQ(start(b, nullptr, ECUIO_OPERATION_MAY_CLEAR), ECUIO_OK)
+            << ecuio_last_error_detail();
+        const ecuio_operation_state_t v = b.until_ended(40000);
+        ASSERT_TRUE(canceled);
+        EXPECT_EQ(v.end, row.end) << v.words;
+        if (row.how == End::closed) {
+            closed_keyed_off(b, asked, 0);
+            EXPECT_EQ(first_of(b, kErase), b.sent.size());
+            continue;
+        }
+        EXPECT_FALSE(asked);
+        EXPECT_EQ(first_of(b, kClearAll), b.sent.size());
+        if (row.how == End::held) {
+            EXPECT_EQ(first_of(b, kWake, first_of(b, kErase)), b.sent.size())
+                << "a held module gets no traffic";
+        } else {
+            EXPECT_EQ(first_of(b, {0x27}), b.sent.size())
+                << "a cancel before the burst only leaves";
+        }
+    }
 }

@@ -227,16 +227,23 @@ inline bool keyoff_routines(ecuio_session_t* s, session_run& o,
     return false;
 }
 
+inline bool canceled_past_burst(const session_run& o,
+                                const ecuio_request_engine* e)
+{
+    const bool canceled = o.r.result == run_end::canceled ||
+                          (o.p->has_flash && o.f.result == flash_end::canceled);
+    return canceled && o.burst_sent && !module_held(o, e);
+}
+
 inline bool keyoff_due(ecuio_session_t* s, session_run& o,
                        ecuio_request_engine* e, int64_t now_us)
 {
     if (o.out) {
         return true;
     }
-    const bool finished =
-        o.p->has_flash ? o.f.result == flash_end::written
-                       : o.r.result == run_end::complete ||
-                             (o.r.result == run_end::canceled && o.burst_sent);
+    const bool finished = canceled_past_burst(o, e) ||
+                          (o.p->has_flash ? o.f.result == flash_end::written
+                                          : o.r.result == run_end::complete);
     if (o.keyoff == keyoff_step::none && (!finished || o.closing_silent)) {
         closing_wake_line(s, o,
                           o.closing_silent ? "never came back: no ignition-off "
@@ -254,7 +261,7 @@ inline bool keyoff_due(ecuio_session_t* s, session_run& o,
     if (o.keyoff == keyoff_step::none) {
         o.keyoff = keyoff_step::asking;
         o.closing_due_us = now_us;
-        if (o.r.result == run_end::canceled && o.burst_sent) {
+        if (canceled_past_burst(o, e)) {
             o.cancel.store(false, std::memory_order_relaxed);
         }
         closing_wake_line(
