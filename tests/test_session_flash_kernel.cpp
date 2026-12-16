@@ -317,7 +317,7 @@ TEST(SessionFlashKernelTest, AWholeRecoveryOrRestoreClosesAsACleanFlashDoes)
 
 TEST(SessionFlashKernelTest, AnEndPastTheBurstClosesUnlessTheModuleIsHeld)
 {
-    enum class End { left, closed, held };
+    enum class End { left, closed, held, kept };
     struct Row {
         const char* name;
         std::function<bool(const Bench&)> at;
@@ -336,11 +336,22 @@ TEST(SessionFlashKernelTest, AnEndPastTheBurstClosesUnlessTheModuleIsHeld)
          false, ECUIO_OPERATION_END_CANCELED, End::left},
         {"canceled at the key's send", key_sent, false, false,
          ECUIO_OPERATION_END_CANCELED, End::closed},
+        {"canceled at the helper's download",
+         [](const Bench& x) {
+             return x.sent.back()[0] == 0x36 && !x.s->operation->f.erase_sent;
+         },
+         false, false, ECUIO_OPERATION_END_CANCELED, End::closed},
         {"refused before the erase", nullptr, false, true,
          ECUIO_OPERATION_END_REFUSED, End::closed},
         {"canceled past the first erase",
          [](const Bench& x) { return x.s->operation->f.erase_sent; }, false,
          false, ECUIO_OPERATION_END_RECOVERY_NEEDED, End::held},
+        {"canceled after the write",
+         [](const Bench& x) {
+             return x.s->operation->f.result ==
+                    ecuio_operation::flash_end::written;
+         },
+         false, false, ECUIO_OPERATION_END_WRITTEN, End::kept},
         {"unanswered past the first erase", nullptr, true, false,
          ECUIO_OPERATION_END_RECOVERY_NEEDED, End::held},
     };
@@ -371,8 +382,13 @@ TEST(SessionFlashKernelTest, AnEndPastTheBurstClosesUnlessTheModuleIsHeld)
             EXPECT_EQ(first_of(b, kErase), b.sent.size());
             continue;
         }
-        EXPECT_FALSE(asked);
         EXPECT_EQ(first_of(b, kClearAll), b.sent.size());
+        if (row.how == End::kept) {
+            EXPECT_TRUE(has_line(b, "run closing  7E8  10 01  canceled at the "
+                                    "ignition-off prompt: nothing cleared"));
+            continue;
+        }
+        EXPECT_FALSE(asked);
         EXPECT_TRUE(has_line(b, "run closing  7E8  10 01  the flash didn't "
                                 "finish: no ignition-off close"));
         if (row.how == End::held) {

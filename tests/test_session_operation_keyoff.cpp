@@ -295,23 +295,26 @@ TEST(SessionOperationTest, AnEndPastTheBurstRunsTheIgnitionOffClose)
 
 TEST(SessionOperationTest, ACancelDuringACompleteRunsCloseIsKept)
 {
-    Bench b;
-    key_off_after(b, -1);
-    ASSERT_NO_FATAL_FAILURE(b.start(keyoff_made()));
-    ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
-    using ecuio_operation::run_end;
-    for (int i = 0; i < 20000 && b.s->operation->r.result != run_end::complete;
-         ++i) {
-        b.pass();
+    for (const bool burst : {false, true}) {
+        SCOPED_TRACE(burst ? "past a burst" : "no burst");
+        Bench b;
+        key_off_after(b, -1);
+        ASSERT_NO_FATAL_FAILURE(b.start(keyoff_made(burst)));
+        ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
+        using ecuio_operation::run_end;
+        for (int i = 0;
+             i < 20000 && b.s->operation->r.result != run_end::complete; ++i) {
+            b.pass();
+        }
+        ASSERT_TRUE(b.s->operation->r.result == run_end::complete);
+        ASSERT_EQ(ecuio_session_operation_cancel(b.s), ECUIO_OK);
+        const ecuio_operation_state_t v = b.until_ended(20000);
+        EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
+        EXPECT_EQ(last_of(b.sent, kClearAll), b.sent.size());
+        EXPECT_TRUE(has_line(closing_lines(b.s),
+                             "run closing  7E8  10 01  canceled at the "
+                             "ignition-off prompt: nothing cleared"));
     }
-    ASSERT_TRUE(b.s->operation->r.result == run_end::complete);
-    ASSERT_EQ(ecuio_session_operation_cancel(b.s), ECUIO_OK);
-    const ecuio_operation_state_t v = b.until_ended(20000);
-    EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
-    EXPECT_EQ(last_of(b.sent, kClearAll), b.sent.size());
-    EXPECT_TRUE(has_line(closing_lines(b.s),
-                         "run closing  7E8  10 01  canceled at the "
-                         "ignition-off prompt: nothing cleared"));
 }
 
 TEST(SessionOperationTest, ACancelAfterAnAbortStillEndsTheIgnitionOffQuestion)
