@@ -168,7 +168,7 @@ CASE_ROW(write_needs, a_writes_start_refusals_say_why, fixture)
         EXPECT_STREQ(b.until_ended().words,
                      "the battery reads 11.3 V at the adapter, under the "
                      "11.5 V a write needs: connect a charger; nothing was "
-                     "read");
+                     "written");
     }
     {
         Bench b;
@@ -178,7 +178,7 @@ CASE_ROW(write_needs, a_writes_start_refusals_say_why, fixture)
         EXPECT_STREQ(b.until_ended().words,
                      "the battery reads 16.4 V at the adapter: set the "
                      "charger to its power-supply mode (24 V systems aren't "
-                     "supported); nothing was read");
+                     "supported); nothing was written");
     }
     Bench b;
     ASSERT_NO_FATAL_FAILURE(b.start());
@@ -188,7 +188,7 @@ CASE_ROW(write_needs, a_writes_start_refusals_say_why, fixture)
     const ecuio_operation_state_t v = b.until_ended();
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_VOLTAGE_LOW);
     EXPECT_STREQ(v.words, "no battery reading at the adapter: a write needs "
-                          "one; nothing was read");
+                          "one; nothing was written");
     for (size_t i = from; i < b.sent.size(); ++i) {
         EXPECT_NE(b.sent[i], (Bytes{0x01, 0x40}))
             << "a write takes no module's reading";
