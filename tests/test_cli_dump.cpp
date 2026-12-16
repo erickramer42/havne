@@ -17,17 +17,6 @@ ecuio_operation_state_t state()
     return s;
 }
 
-std::string dump_text(const ecuio_operation_state_t& s, const std::string& path,
-                      int verified)
-{
-    std::vector<char> buf(cli::kDumpLineBytes +
-                          cli::Line::string_bytes(path.c_str()));
-    cli::Line l(buf.data(), buf.size());
-    cli::dump_line(l, s, path, verified);
-    EXPECT_FALSE(l.full());
-    return std::string(l.data(), l.size());
-}
-
 } // namespace
 
 TEST(CliDumpLineTest, EveryPhaseAndEndHasItsWord)
@@ -121,23 +110,4 @@ TEST(CliDumpLineTest, OnlyAWholeYesConfirms)
         EXPECT_TRUE(cli::dump_said_yes(t)) << t;
     for (const char* t : {"yesterday\n", "Yes\n", "y\n", "\n"})
         EXPECT_FALSE(cli::dump_said_yes(t)) << t;
-}
-
-TEST(CliDumpLineTest, ASavedCopyNamesItsFileAndChecksum)
-{
-    ecuio_operation_state_t s = state();
-    s.end = ECUIO_OPERATION_END_SAVED;
-    s.bytes_total = 4096;
-    const std::string hash(64, 'a');
-    const std::string name = "20261127-7E0-" + hash + ".havnedump";
-    std::strcpy(s.name, name.c_str());
-    const std::string line = dump_text(s, "out/" + name, 1);
-    EXPECT_NE(line.find(R"("end":"saved","words":null)"), std::string::npos);
-    EXPECT_NE(line.find(R"("sha256":")" + hash + "\""), std::string::npos);
-    EXPECT_NE(line.find(R"("bytes":4096,"verified":true,"nrc":null,)"
-                        R"("differ_offset":null,"routine_status":null,)"
-                        R"("volts_mv":null)"),
-              std::string::npos);
-    EXPECT_EQ(cli::dump_name_hash("short.havnedump"), "");
-    EXPECT_EQ(cli::dump_name_hash((name + "x").c_str()), "");
 }

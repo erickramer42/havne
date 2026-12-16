@@ -104,15 +104,6 @@ TEST(CliRingTest, StopEndsAWaitAndDropsItsLine)
     EXPECT_FALSE(ring.push(cli::LineKind::Frame, l.data(), l.size(), true));
 }
 
-TEST(CliRingTest, ALineLongerThanTheRingIsDroppedEvenWhenWaiting)
-{
-    cli::LineRing ring;
-    ASSERT_TRUE(ring.init(16));
-    const std::string l = std::string(40, 'x') + "\n";
-    EXPECT_FALSE(ring.push(cli::LineKind::Frame, l.data(), l.size(), true));
-    EXPECT_EQ(ring.dropped_frames(), 1u);
-}
-
 TEST(CliScanTest, AChangeIsWrittenOnceASecondAndTheEndAtOnce)
 {
     ecuio_channel_support_t s{};

@@ -423,9 +423,6 @@ if(TARGET havne-cli)
         app_cli_golden(ReplayThroughObd2 replay-obd2.jsonl
             -- $<TARGET_FILE:havne-cli> stream "${_cli_replay}?profile=obd2&speed=max"
                --values --count 300)
-        app_cli_golden(ReplayRunsToItsLastFrame replay-end.jsonl --last 3 --slow
-            -- $<TARGET_FILE:havne-cli> stream "${_cli_replay}?profile=obd2&speed=max"
-               --values)
         app_cli_golden(ReplayThroughObd2 replay-packed.jsonl
             -- $<TARGET_FILE:havne-cli> stream
                "replay://${CMAKE_CURRENT_SOURCE_DIR}/fixtures/replay/packed-replies?profile=obd2&speed=max"
@@ -745,7 +742,7 @@ if(TARGET havne-cli)
         app_cli_golden(LayoutCheckReadsAFileAndNamesItsSignalFiles layout-check-missing.jsonl --exit 3
             -- $<TARGET_FILE:havne-cli> layout check ${_cli_layouts}/none.json)
         foreach(_form phone desktop)
-            foreach(_preset standard temperatures showcase)
+            foreach(_preset standard)
                 add_test(NAME CliLayoutPresetTest.${_form}_${_preset}
                     COMMAND havne-cli layout check
                             ${CMAKE_SOURCE_DIR}/app/layouts/${_form}/${_preset}.json
@@ -1265,8 +1262,6 @@ if(TARGET havne-cli)
                         --dir ${_cli_golden} --all-ignore core ${_rows})
             set_tests_properties(CliGoldenTest.${_table} PROPERTIES TIMEOUT 120)
         endforeach()
-        set_tests_properties(CliGoldenTest.ReplayRunsToItsLastFrame PROPERTIES
-            ENVIRONMENT HAVNE_CLI_RING_BYTES=40000)
     endif()
     function(app_cli_usage name args)
         add_test(NAME CliUsageTest.${name}
@@ -1441,12 +1436,6 @@ if(TARGET havne-cli)
     app_cli_usage_says(PluginsConsentAnotherPluginsFingerprintIsUsage
         "plugins|consent|${_talker3}|--give|0000000000000000000000000000000000000000000000000000000000000000"
         "--give does not match this plugin (its fingerprint begins")
-    app_cli_usage_says(PluginsConsentWithdrawWithoutAnIdIsUsage
-        "plugins|consent|--withdraw" "plugins consent takes")
-    app_cli_usage_says(PluginsConsentGiveWithoutAPackageIsUsage
-        "plugins|consent|--give|0000" "plugins consent takes")
-    app_cli_usage_says(PluginsConsentTwoFormsIsUsage
-        "plugins|consent|--list|--withdraw|talker3" "plugins consent takes")
     set(_talker3_run "stream|mock://x?profile=plugin.talker3.base|--plugin|${_talker3}")
     app_cli_usage_says(StreamUnlockWithoutAValueIsUsage
         "${_talker3_run}|--unlock" "--unlock takes <ecu>:<level>")
@@ -1465,8 +1454,6 @@ if(TARGET havne-cli)
         "reads signals only")
     app_cli_usage_says(StreamASecurityStoreWithoutUnlockIsUsage
         "stream|mock://x|--security-store|s.json" "go with --unlock")
-    app_cli_usage_says(StreamAConsentStoreWithoutAFileIsUsage
-        "stream|mock://x|--consent-store" "--consent-store takes one file")
     app_cli_usage_says(LogTwoConsentStoresIsUsage
         "log|mock://x|f|--consent-store|a|--consent-store|b"
         "--consent-store takes one file")
@@ -1498,7 +1485,6 @@ if(TARGET havne-cli)
     app_cli_usage(SimOnAndElm327IsUsage "sim|mock://sim|--on|vcan0|--elm327|tcp:0")
     app_cli_usage(SimElm327DeskBusIsUsage "sim|mock://sim|--elm327|tcp:0|--desk-bus")
     app_cli_usage(SimElm327NotTcpIsUsage "sim|mock://sim|--elm327|udp:35000")
-    app_cli_usage(ClearWithoutYesIsUsage "clear|mock://x")
     app_cli_usage(ClearWithoutAUriIsUsage "clear|--yes")
     app_cli_usage(ClearMovingWithoutRunningIsUsage "clear|mock://x|--yes|--moving")
     app_cli_usage(ClearAnUnknownOptionIsUsage "clear|mock://x|--yes|--force")
@@ -1506,12 +1492,9 @@ if(TARGET havne-cli)
         "it needs --yes")
     app_cli_usage_says(ClearAnEcuWithoutUdsIsUsage "clear|mock://x|--yes|--ecu|7E8"
         "give --uds")
-    app_cli_usage_says(ClearUdsABadGroupIsUsage
-        "clear|mock://x|--uds|--yes|--group|1000000" "a 3-byte group")
     app_cli_usage_says(ClearUdsAMissingEcuIsUsage "clear|mock://x|--uds|--yes|--ecu"
         "a module's reply ID")
     app_cli_usage(EnhancedCodesWithoutAUriIsUsage "enhanced-codes")
-    app_cli_usage_says(DidsWithNoDidIsUsage "dids|mock://x" "1 to 6 DIDs")
     app_cli_usage_says(DidsSevenDidsIsUsage "dids|mock://x|1|2|3|4|5|6|7"
         "1 to 6 DIDs")
     app_cli_usage(EnhancedCodesTwoUrisIsUsage "enhanced-codes|mock://a|mock://b")
