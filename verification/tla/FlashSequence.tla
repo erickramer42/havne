@@ -40,14 +40,15 @@ CONSTANTS Rogue, MaxRuns, MaxFaults, MaxPending, Layout
 \* the sectors flash_gate_begin allowed (gate_read_back). Layout "split"
 \* leaves a boot fragment out of the map, "wide" gives a sector an erase
 \* unit it shares with an unlisted byte.
-\* The close (request_operation_keyoff.h, ADR-0066): after a written
-\* flash's leave, "p" is the 10 01 poll, closing_back's wake until the
+\* The close (request_operation_keyoff.h, ADR-0066): after the leave of
+\* any run past its "10" and not held (ended_past_burst), "p" is the
+\* 10 01 poll, closing_back's wake until the
 \* module answers, then keyoff_asking until KeyOffPolls in a row go
 \* unanswered after one was heard (any answer resets; a module silent
 \* from the first poll is never judged off: it waits for a cancel); then
 \* keyoff_clears' "14". The 11 81 may reach the module unanswered
 \* (suppressed) or be lost; a module it reached is silent until it
-\* restarts. A held or unwritten flash sends nothing after its leave.
+\* restarts. Any other flash sends nothing after its leave.
 
 None == 9
 Addr == 0..5
@@ -74,6 +75,7 @@ NoReq == [svc |-> "none", target |-> 0, field |-> 0, w |-> Width, ctr |-> 0,
 NoWire == [st |-> "none", q |-> NoReq, pos |-> FALSE, pass |-> FALSE]
 IdleRun == [ph |-> "idle", rec |-> FALSE, i |-> 1, ctr |-> 0,
             canceled |-> FALSE, result |-> "none", sentErase |-> FALSE,
+            burst |-> FALSE,
             chk |-> FALSE, claim |-> SectorUnits, hclaim |-> 3, pend |-> 0]
 OpenGate == [erased |-> None, open |-> FALSE, acked |-> 0, checked |-> FALSE,
              loaded |-> FALSE]
@@ -148,7 +150,8 @@ SendSession ==
     /\ ~run.canceled
     /\ wire' = [NoWire EXCEPT !.st = "req",
                    !.q = Request(IF run.ph = "enter" THEN "10" ELSE "27")]
-    /\ UNCHANGED <<fixed, closed, jmatch, mod, run, gate, disk, faults, runs, hist>>
+    /\ run' = [run EXCEPT !.burst = @ \/ run.ph = "enter"]
+    /\ UNCHANGED <<fixed, closed, jmatch, mod, gate, disk, faults, runs, hist>>
 
 HardwareMatched ==
     IF run.rec /\ ~bootIdent THEN jmatch ELSE hw = "listed"
@@ -390,8 +393,9 @@ GateAnswered(q) ==
       [] q.svc = "check" -> [gate EXCEPT !.checked = TRUE]
       [] OTHER -> gate
 
-Left == [run EXCEPT !.ph = IF run.result = "written" THEN "wake"
-                           ELSE "ended"]
+Closes == run.burst /\ ~Held
+
+Left == [run EXCEPT !.ph = IF Closes THEN "wake" ELSE "ended"]
 
 CloseSvc == {"p", "14"}
 
@@ -489,7 +493,7 @@ CloseAsk ==
     /\ run.ph \in {"wake", "ask"}
     /\ wire.st = "none"
     /\ wire' = [NoWire EXCEPT !.st = "req", !.q = Request("p")]
-    /\ seen' = [seen EXCEPT !.quietOk = @ /\ ~Held /\ run.result = "written"]
+    /\ seen' = [seen EXCEPT !.quietOk = @ /\ ~Held /\ Closes]
     /\ UNCHANGED <<Kept, mod, run, key, cls>>
 
 CloseHeard ==
@@ -521,9 +525,8 @@ ClearSend ==
     /\ run.ph = "clear"
     /\ wire.st = "none"
     /\ wire' = [NoWire EXCEPT !.st = "req", !.q = Request("14")]
-    /\ seen' = [seen EXCEPT !.clearOk = @ /\ cls.off /\ ~Held
-                                        /\ run.result = "written",
-                            !.quietOk = @ /\ ~Held /\ run.result = "written"]
+    /\ seen' = [seen EXCEPT !.clearOk = @ /\ cls.off /\ ~Held /\ Closes,
+                            !.quietOk = @ /\ ~Held /\ Closes]
     /\ UNCHANGED <<Kept, mod, run, key, cls>>
 
 ClearDone ==
@@ -607,6 +610,11 @@ KeyOffByRule == cls.off => seen.heard /\ seen.tail >= 3
 ClearAfterKeyOff == seen.clearOk
 
 HeldStaysQuiet == seen.quietOk
+
+CloseNeedsBurst == run.ph \in CloseStages => run.burst
+
+EveryEndCloses ==
+    (run.ph = "leave" /\ run.burst /\ ~Held) ~> run.ph \in CloseStages
 
 CloseEnds == (run.ph = "ask" /\ key = "off" /\ cls.heard) ~> run.ph = "ended"
 

@@ -1,0 +1,2 @@
+### Fixed
+- A dump, flash or restore that ends after its burst (canceled, refused, a fault or a failed check) now runs the ignition-off close a clean run does, its clears included, instead of leaving codes; a module held past its first erase still gets no traffic but its recovery, and an end before the burst still only leaves.

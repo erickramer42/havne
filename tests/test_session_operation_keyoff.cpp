@@ -260,44 +260,61 @@ conversation_test::Made routine_made()
     return session_operation::made(g, p);
 }
 
-TEST(SessionOperationTest, AnAbortPastTheBurstRunsTheIgnitionOffClose)
+TEST(SessionOperationTest, AnEndPastTheBurstRunsTheIgnitionOffClose)
 {
-    Bench b;
-    key_off_after(b, 300 * kMs);
-    ASSERT_NO_FATAL_FAILURE(b.start(keyoff_made(true)));
-    ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
-    ASSERT_NO_FATAL_FAILURE(until_burst_sent(b));
-    ASSERT_EQ(ecuio_session_operation_cancel(b.s), ECUIO_OK);
-    const ecuio_operation_state_t v = b.until_ended(40000);
-    EXPECT_EQ(v.end, ECUIO_OPERATION_END_CANCELED) << v.words;
-    EXPECT_LT(last_of(b.sent, kClearAll), b.sent.size())
-        << "the abort's close clears as a clean dump's does";
-    EXPECT_TRUE(
-        has_line(closing_lines(b.s),
-                 "run closing  7E8  10 01  unanswered: the ignition is off"));
-    EXPECT_FALSE(has_prefix(closing_lines(b.s),
-                            "run closing  7E8  10 01  the read didn't finish"));
+    for (const bool refused : {false, true}) {
+        SCOPED_TRACE(refused ? "refused" : "canceled");
+        Bench b;
+        key_off_after(b, 300 * kMs);
+        ASSERT_NO_FATAL_FAILURE(b.start(keyoff_made(true)));
+        if (refused) {
+            b.script = [&b](const Bytes& q, size_t, Answer* out) {
+                out->frames = {Bytes{0x7F, 0x35, 0x31}};
+                return q[0] == 0x35 && b.s->operation->burst_sent;
+            };
+        }
+        ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
+        ASSERT_NO_FATAL_FAILURE(until_burst_sent(b));
+        if (!refused) {
+            ASSERT_EQ(ecuio_session_operation_cancel(b.s), ECUIO_OK);
+        }
+        const ecuio_operation_state_t v = b.until_ended(40000);
+        EXPECT_EQ(v.end, refused ? ECUIO_OPERATION_END_REFUSED
+                                 : ECUIO_OPERATION_END_CANCELED)
+            << v.words;
+        EXPECT_LT(last_of(b.sent, kClearAll), b.sent.size())
+            << "the end's close clears as a clean dump's does";
+        EXPECT_TRUE(has_line(
+            closing_lines(b.s),
+            "run closing  7E8  10 01  unanswered: the ignition is off"));
+        EXPECT_FALSE(
+            has_prefix(closing_lines(b.s),
+                       "run closing  7E8  10 01  the read didn't finish"));
+    }
 }
 
 TEST(SessionOperationTest, ACancelDuringACompleteRunsCloseIsKept)
 {
-    Bench b;
-    key_off_after(b, -1);
-    ASSERT_NO_FATAL_FAILURE(b.start(keyoff_made()));
-    ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
-    using ecuio_operation::run_end;
-    for (int i = 0; i < 20000 && b.s->operation->r.result != run_end::complete;
-         ++i) {
-        b.pass();
+    for (const bool burst : {false, true}) {
+        SCOPED_TRACE(burst ? "past a burst" : "no burst");
+        Bench b;
+        key_off_after(b, -1);
+        ASSERT_NO_FATAL_FAILURE(b.start(keyoff_made(burst)));
+        ASSERT_EQ(b.begin(kMayClear), ECUIO_OK) << ecuio_last_error_detail();
+        using ecuio_operation::run_end;
+        for (int i = 0;
+             i < 20000 && b.s->operation->r.result != run_end::complete; ++i) {
+            b.pass();
+        }
+        ASSERT_TRUE(b.s->operation->r.result == run_end::complete);
+        ASSERT_EQ(ecuio_session_operation_cancel(b.s), ECUIO_OK);
+        const ecuio_operation_state_t v = b.until_ended(20000);
+        EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
+        EXPECT_EQ(last_of(b.sent, kClearAll), b.sent.size());
+        EXPECT_TRUE(has_line(closing_lines(b.s),
+                             "run closing  7E8  10 01  canceled at the "
+                             "ignition-off prompt: nothing cleared"));
     }
-    ASSERT_TRUE(b.s->operation->r.result == run_end::complete);
-    ASSERT_EQ(ecuio_session_operation_cancel(b.s), ECUIO_OK);
-    const ecuio_operation_state_t v = b.until_ended(20000);
-    EXPECT_EQ(v.end, ECUIO_OPERATION_END_SAVED) << v.words;
-    EXPECT_EQ(last_of(b.sent, kClearAll), b.sent.size());
-    EXPECT_TRUE(has_line(closing_lines(b.s),
-                         "run closing  7E8  10 01  canceled at the "
-                         "ignition-off prompt: nothing cleared"));
 }
 
 TEST(SessionOperationTest, ACancelAfterAnAbortStillEndsTheIgnitionOffQuestion)

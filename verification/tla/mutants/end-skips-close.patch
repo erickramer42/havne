@@ -1,0 +1,13 @@
+expect: EveryEndCloses FlashSequenceLive
+
+--- a/FlashSequence.tla
++++ b/FlashSequence.tla
+@@ -395,7 +395,7 @@
+ 
+ Closes == run.burst /\ ~Held
+ 
+-Left == [run EXCEPT !.ph = IF Closes THEN "wake" ELSE "ended"]
++Left == [run EXCEPT !.ph = IF run.result = "written" THEN "wake" ELSE "ended"]
+ 
+ CloseSvc == {"p", "14"}
+ 

@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -227,39 +228,6 @@ TEST(SessionFlashKernelTest, AWrittenFlashClosesWithTheIgnitionOffAfterItsReset)
         << "no 10 01 at the session's close";
 }
 
-TEST(SessionFlashKernelTest, AFlashThatDidntWriteSendsNoIgnitionOffClose)
-{
-    for (const bool held : {true, false}) {
-        SCOPED_TRACE(held ? "held past the erase" : "refused before it");
-        Bench b;
-        b.journals = true;
-        ecuio_sim_kernel_faults k;
-        k.refuse = !held;
-        armed(b, held ? silent() : ecuio_sim_flash_faults{}, k);
-        bool asked = false;
-        b.each_pass = [&asked](Bench& x) {
-            asked =
-                asked || x.state().phase == ECUIO_OPERATION_PHASE_IGNITION_OFF;
-        };
-        b.start(closing_made());
-        ASSERT_EQ(start(b, nullptr, ECUIO_OPERATION_MAY_CLEAR), ECUIO_OK)
-            << ecuio_last_error_detail();
-        const ecuio_operation_state_t v = b.until_ended(20000);
-        EXPECT_EQ(v.end, held ? ECUIO_OPERATION_END_RECOVERY_NEEDED
-                              : ECUIO_OPERATION_END_REFUSED)
-            << v.words;
-        EXPECT_FALSE(asked);
-        EXPECT_EQ(resets(b), held ? 0u : 1u);
-        EXPECT_EQ(first_of(b, kClearAll), b.sent.size());
-        EXPECT_TRUE(has_line(b, "run closing  7E8  10 01  the flash didn't "
-                                "finish: no ignition-off close"));
-        if (held) {
-            EXPECT_EQ(first_of(b, kWake, first_of(b, kErase)), b.sent.size())
-                << "a held module gets no traffic";
-        }
-    }
-}
-
 static void keys_off(Bench& b, bool* asked)
 {
     ecuio_sim_restart& r = b.node.s.boot.restart;
@@ -345,4 +313,91 @@ TEST(SessionFlashKernelTest, AWholeRecoveryOrRestoreClosesAsACleanFlashDoes)
     const ecuio_operation_state_t v = b.until_ended(20000);
     ASSERT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;
     closed_keyed_off(b, asked, first_of(b, kErase));
+}
+
+TEST(SessionFlashKernelTest, AnEndPastTheBurstClosesUnlessTheModuleIsHeld)
+{
+    enum class End { left, closed, held, kept };
+    struct Row {
+        const char* name;
+        std::function<bool(const Bench&)> at;
+        bool silent;
+        bool refuse;
+        uint32_t end;
+        End how;
+    };
+    const auto key_sent = [](const Bench& x) {
+        const Bytes& q = x.sent.back();
+        return q.size() > 2 && q[0] == 0x27 && q[1] % 2 == 0;
+    };
+    const Row rows[] = {
+        {"canceled before the burst",
+         [](const Bench& x) { return !x.s->operation->burst_sent; }, false,
+         false, ECUIO_OPERATION_END_CANCELED, End::left},
+        {"canceled at the key's send", key_sent, false, false,
+         ECUIO_OPERATION_END_CANCELED, End::closed},
+        {"canceled at the helper's download",
+         [](const Bench& x) {
+             return x.sent.back()[0] == 0x36 && !x.s->operation->f.erase_sent;
+         },
+         false, false, ECUIO_OPERATION_END_CANCELED, End::closed},
+        {"refused before the erase", nullptr, false, true,
+         ECUIO_OPERATION_END_REFUSED, End::closed},
+        {"canceled past the first erase",
+         [](const Bench& x) { return x.s->operation->f.erase_sent; }, false,
+         false, ECUIO_OPERATION_END_RECOVERY_NEEDED, End::held},
+        {"canceled after the write",
+         [](const Bench& x) {
+             return x.s->operation->f.result ==
+                    ecuio_operation::flash_end::written;
+         },
+         false, false, ECUIO_OPERATION_END_WRITTEN, End::kept},
+        {"unanswered past the first erase", nullptr, true, false,
+         ECUIO_OPERATION_END_RECOVERY_NEEDED, End::held},
+    };
+    for (const Row& row : rows) {
+        SCOPED_TRACE(row.name);
+        Bench b;
+        b.journals = true;
+        ecuio_sim_kernel_faults k;
+        k.refuse = row.refuse;
+        armed(b, row.silent ? silent() : ecuio_sim_flash_faults{}, k);
+        bool asked = false;
+        keys_off(b, &asked);
+        b.start(closing_made());
+        bool canceled = false;
+        b.while_out = [&](Bench& x) {
+            if (row.at && !canceled && !x.sent.empty() && row.at(x)) {
+                canceled = true;
+                EXPECT_EQ(ecuio_session_operation_cancel(x.s), ECUIO_OK);
+            }
+        };
+        ASSERT_EQ(start(b, nullptr, ECUIO_OPERATION_MAY_CLEAR), ECUIO_OK)
+            << ecuio_last_error_detail();
+        const ecuio_operation_state_t v = b.until_ended(40000);
+        ASSERT_EQ(canceled, row.at != nullptr);
+        EXPECT_EQ(v.end, row.end) << v.words;
+        if (row.how == End::closed) {
+            closed_keyed_off(b, asked, 0);
+            EXPECT_EQ(first_of(b, kErase), b.sent.size());
+            continue;
+        }
+        EXPECT_EQ(first_of(b, kClearAll), b.sent.size());
+        if (row.how == End::kept) {
+            EXPECT_TRUE(has_line(b, "run closing  7E8  10 01  canceled at the "
+                                    "ignition-off prompt: nothing cleared"));
+            continue;
+        }
+        EXPECT_FALSE(asked);
+        EXPECT_TRUE(has_line(b, "run closing  7E8  10 01  the flash didn't "
+                                "finish: no ignition-off close"));
+        if (row.how == End::held) {
+            EXPECT_EQ(resets(b), 0u);
+            EXPECT_EQ(first_of(b, kWake, first_of(b, kErase)), b.sent.size())
+                << "a held module gets no traffic";
+        } else {
+            EXPECT_EQ(first_of(b, {0x27}), b.sent.size())
+                << "a cancel before the burst only leaves";
+        }
+    }
 }
