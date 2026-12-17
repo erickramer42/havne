@@ -88,13 +88,16 @@ struct Watch {
     bool canceled = false;
     bool past_floor = false;
     bool held_on = false;
+    bool shown_erasing = false;
+    bool shown_writing = false;
     std::chrono::steady_clock::time_point next_progress{};
 };
 
 void show_warnings(Output& out, const ecuio_operation_state_t& s, Watch* w)
 {
     for (const cli::DumpWarning& d : cli::kDumpWarnings) {
-        if ((s.checks & d.bit) == 0 || (w->warned & d.bit) != 0) {
+        if ((s.checks & d.bit) == 0 || (w->warned & d.bit) != 0 ||
+            cli::dump_bit_is_phase(d.bit)) {
             continue;
         }
         w->warned |= d.bit;
@@ -124,8 +127,35 @@ void show_caused(Output& out, const ecuio_session_t* session,
     }
 }
 
+void show_phase(Output& out, const ecuio_operation_state_t& s, Watch* w);
+
+void show_skipped(Output& out, const ecuio_operation_state_t& s, Watch* w)
+{
+    const struct {
+        uint32_t phase;
+        uint32_t bit;
+        bool Watch::*shown;
+    } rows[] = {
+        {ECUIO_OPERATION_PHASE_ERASING, ECUIO_OPERATION_CHECK_ERASED,
+         &Watch::shown_erasing},
+        {ECUIO_OPERATION_PHASE_WRITING, ECUIO_OPERATION_CHECK_WROTE,
+         &Watch::shown_writing}};
+    for (const auto& r : rows) {
+        if (s.phase != r.phase && (s.checks & r.bit) != 0 && !(w->*r.shown)) {
+            ecuio_operation_state_t missed = s;
+            missed.phase = r.phase;
+            show_phase(out, missed, w);
+        }
+    }
+}
+
 void show_phase(Output& out, const ecuio_operation_state_t& s, Watch* w)
 {
+    if (s.phase == ECUIO_OPERATION_PHASE_ERASING) {
+        w->shown_erasing = true;
+    } else if (s.phase == ECUIO_OPERATION_PHASE_WRITING) {
+        w->shown_writing = true;
+    }
     if (s.phase == w->phase && s.step == w->step && s.pass == w->pass) {
         return;
     }
@@ -487,6 +517,7 @@ ecuio_operation_state_t follow(Output& out, ecuio_session_t* session,
         }
         take_interrupt(session, s, &w);
         show_warnings(out, s, &w);
+        show_skipped(out, s, &w);
         show_phase(out, s, &w);
         show_progress(out, s, &w);
         out.flush();
