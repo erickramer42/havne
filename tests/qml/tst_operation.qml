@@ -462,6 +462,24 @@ TestCase {
         compare(spy.count, 1)
     }
 
+    function test_aJournalOfAnotherPluginNamesItsWayOut() {
+        const page = createTemporaryObject(pageMaker, testCase.parent)
+        compare(Harness.connectNow("mock://demo"), "")
+        tryVerify(() => findChild(page, "ecu_0x7E8") !== null, 10000)
+        page.plans = [flashPlan]
+        page.recoverOpen("0x7E8")
+        verify(page.operating !== null)
+        const cause = "the flash was begun by another plugin: recover the module with the plugin that began it"
+        Bridge.operation.started(false, cause)
+        verify(page.operationNote.indexOf(cause) === 0, "core's words stay the cause")
+        verify(page.operationNote.indexOf("Import the plugin that began this journal") > 0, page.operationNote)
+        const plan = "the flash was begun by another plan: recover the module with the plan that began it"
+        Bridge.operation.started(false, plan)
+        verify(page.operationNote.indexOf("Recover from the plan that began this journal") > 0, page.operationNote)
+        Bridge.operation.started(false, "no module answered")
+        compare(page.operationNote, "no module answered")
+    }
+
     function test_theRecoveryEndsAreWorded() {
         const page = createTemporaryObject(pageMaker, testCase.parent)
         compare(Harness.connectNow("mock://demo"), "")
