@@ -10,6 +10,14 @@ Rectangle {
     property var candidates: JSON.parse(JSON.stringify(Bridge.operation.candidates))
     readonly property bool shown: held.length > 0 || candidates.length > 0
     readonly property string firstEcu: held.length > 0 ? held[0].ecu : candidates.length > 0 ? candidates[0].ecu : ""
+    readonly property string words: {
+        const seen = []
+        for (const h of held) {
+            if (h.words && seen.indexOf(h.words) < 0)
+                seen.push(h.words)
+        }
+        return seen.length > 0 ? " " + seen.join(" ") : ""
+    }
     property bool canRecover: true
     signal recoverRequested(string ecu)
 
@@ -31,8 +39,8 @@ Rectangle {
             text: band.held.length === 0
                   ? qsTr("Unfinished flashes were found, but this car's VIN can't be read: pick the right one to recover?")
                   : band.held.length > 1
-                  ? qsTr("Flashes of %1 modules didn't finish: recover them?").arg(band.held.length)
-                  : qsTr("A flash of ECU %1 didn't finish: recover it?").arg(band.held[0]?.ecu ?? "")
+                  ? qsTr("Flashes of %1 modules didn't finish: recover them?").arg(band.held.length) + band.words
+                  : qsTr("A flash of ECU %1 didn't finish: recover it?").arg(band.held[0]?.ecu ?? "") + band.words
             color: Theme.textOnDanger
             font.weight: Font.DemiBold
         }

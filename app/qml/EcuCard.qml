@@ -113,6 +113,7 @@ Rectangle {
             wrapMode: Text.Wrap
             text: actions.held === null ? ""
                   : qsTr("A flash of this module didn't finish: recover it?")
+                    + (actions.held.words ? " " + actions.held.words : "")
             color: Theme.danger
         }
 
