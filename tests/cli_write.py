@@ -430,10 +430,13 @@ def keyoff_words_case(c):
                and r.get("phase") == "ignition_off"), len(rows))
     progress = of_type(rows[at:], "progress")
     w = ended(rows)
-    if (code != 0 or w.get("end") not in ("written", "canceled")
+    said = {"written": "can't be stopped here: turn the ignition off",
+            "canceled": "stopping at the ignition-off question"}
+    if (code != 0 or w.get("end") not in said
             or w.get("recovery") != "none" or at == len(rows) or progress
             or err.count("turn the ignition off now") < 2
             or "the write is whole and journaled" not in err
+            or said[w.get("end")] not in err
             or "past the point of no return" in err):
         return f"key off words: exit {code} {w!r} {progress[:2]!r} {err!r}"
     return None

@@ -217,7 +217,9 @@ void take_interrupt(ecuio_session_t* session, const ecuio_operation_state_t& s,
     if (w->write && s.phase == ECUIO_OPERATION_PHASE_IGNITION_OFF) {
         w->said_whole = true;
         w->canceled = ecuio_session_operation_cancel_clean(session) == ECUIO_OK;
-        std::fprintf(stderr, "havne-cli: %s\n", cli::kIgnitionOffStopWords);
+        std::fprintf(stderr, "havne-cli: %s\n",
+                     w->canceled ? cli::kIgnitionOffStopWords
+                                 : cli::kIgnitionOffHeldWords);
         return;
     }
     w->past_floor = w->past_floor || ecuio_session_operation_cancel_clean(

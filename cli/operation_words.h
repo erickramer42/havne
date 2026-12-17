@@ -90,8 +90,13 @@ constexpr char kNoInterruptWords[] =
     "the car open until it ends";
 
 constexpr char kIgnitionOffStopWords[] =
-    "the write is whole and journaled: closing this window is safe, and the "
-    "codes the write set may stay uncleared";
+    "stopping at the ignition-off question: the write is whole and "
+    "journaled, and the codes the write set stay uncleared";
+
+constexpr char kIgnitionOffHeldWords[] =
+    "the write is whole and journaled, but the ignition-off question can't "
+    "be stopped here: turn the ignition off to clear the codes the write "
+    "set, or close this window to leave them uncleared";
 
 constexpr char kPastFloorWords[] =
     "past the point of no return: the write runs to its end; recover the "
