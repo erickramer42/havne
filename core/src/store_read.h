@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <new>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace ecuio_store_file {
@@ -18,7 +19,6 @@ read_text(const char* bytes, size_t size, size_t max_bytes, unsigned depth,
           void (*read_root)(const ecuio_json::Value&, std::vector<Entry>&),
           std::vector<Entry>* out, std::string* why)
 {
-    out->clear();
     try {
         ecuio_json::Value root;
         ecuio_json::Error error;
@@ -32,17 +32,17 @@ read_text(const char* bytes, size_t size, size_t max_bytes, unsigned depth,
             *why = error.to_string();
             return store_io::refused;
         }
+        std::vector<Entry> list;
         try {
-            read_root(root, *out);
+            read_root(root, list);
         } catch (const ecuio_sf::refused& r) {
-            out->clear();
             *why = "line " + std::to_string(r.line) + ", column " +
                    std::to_string(r.column) + ": " + r.words;
             return store_io::refused;
         }
+        *out = std::move(list);
         return store_io::ok;
     } catch (const std::bad_alloc&) {
-        out->clear();
         return store_io::out_of_memory;
     }
 }
