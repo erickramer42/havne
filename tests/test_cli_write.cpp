@@ -106,6 +106,36 @@ TEST(CliWriteLineTest, ARecoveryLineNamesItsModuleAndFlags)
                  "unknown");
 }
 
+TEST(CliWriteLineTest, ACandidateLineNamesItsJournalStateAndTime)
+{
+    ecuio_recovery_candidate_t k{};
+    k.pins = 3;
+    k.recovery.state = ECUIO_RECOVERY_NEEDED;
+    k.recovery.flags = ECUIO_RECOVERY_OWN_RESTORE;
+    k.recovery.sectors = 8;
+    k.recovery.sectors_written = 5;
+    std::memset(k.journal, 'j', sizeof k.journal);
+    char buf[cli::kWriteLineBytes];
+    cli::Line l(buf, sizeof buf);
+    cli::candidate_line(l, 0x7E0, k);
+    const std::string unknown(l.data(), l.size());
+    EXPECT_EQ(unknown,
+              "{\"type\":\"candidate\",\"ecu\":\"0x7E0\",\"journal\":\"" +
+                  std::string(sizeof k.journal, 'j') +
+                  "\",\"utc\":null,\"state\":\"needed\",\"flags\":"
+                  "[\"own_restore\"],\"pins\":3,\"sectors\":8,"
+                  "\"sectors_written\":5,\"image\":null}");
+    k.utc = 1765000000;
+    std::snprintf(k.recovery.image, sizeof k.recovery.image, "%s",
+                  std::string(64, 'c').c_str());
+    cli::Line known(buf, sizeof buf);
+    cli::candidate_line(known, 0x7E0, k);
+    const std::string text(known.data(), known.size());
+    EXPECT_NE(text.find("\"utc\":1765000000,"), std::string::npos);
+    EXPECT_NE(text.find("\"image\":\"" + std::string(64, 'c') + "\"}"),
+              std::string::npos);
+}
+
 TEST(CliWriteLineTest, OnlyNeededAndUnreadableHoldAModule)
 {
     EXPECT_FALSE(cli::recovery_holds(ECUIO_RECOVERY_NONE));
