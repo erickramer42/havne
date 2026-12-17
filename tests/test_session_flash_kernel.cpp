@@ -171,13 +171,13 @@ static void held_then_recovered(const Flash& f, bool boot_ident)
 TEST(SessionFlashKernelTest,
      AFaultPastTheEraseHoldsAndTheRecoveryReplaysTheHelper)
 {
-    held_then_recovered(kernel_flash(), false);
+    ASSERT_NO_FATAL_FAILURE(held_then_recovered(kernel_flash(), false));
     SCOPED_TRACE("a boot ident: read after the burst, which locks again");
     Flash f = kernel_flash();
     f.op_extra = R"(, "leave": "functional_reset", )"
                  R"("ident": [{"did": "D220", "role": "hardware", )"
                  R"("boot": true}])";
-    held_then_recovered(f, true);
+    ASSERT_NO_FATAL_FAILURE(held_then_recovered(f, true));
 }
 
 static const Bytes kWake = {0x10, 0x01};

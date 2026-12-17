@@ -406,11 +406,13 @@ inline void flash_finish(ecuio_session_t* s, session_run& o,
             o, written ? journal_state::done : journal_state::ready, n, n));
     }
     o.journal_closed = true;
-    if (flash_whole(o)) {
-        o.gate.store(kGateWhole, std::memory_order_release);
-    }
     if (o.journal.flushed() != o.journal.posted() && !o.journal.failed()) {
         return;
+    }
+    uint8_t passed = kGatePassed;
+    if (flash_whole(o)) {
+        o.gate.compare_exchange_strong(passed, kGateWhole,
+                                       std::memory_order_release);
     }
     closing_told(s, o, e, now_us);
     o.closing_held = held;

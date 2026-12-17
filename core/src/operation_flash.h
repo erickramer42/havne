@@ -618,6 +618,7 @@ inline void flash_block_taken(flash_run& r)
     const uint32_t n = flash_block_bytes(r);
     r.sent += n;
     r.written += n;
+    r.wrote = true;
     ++r.counter;
     r.resent = false;
     r.pauses = 0;
@@ -655,7 +656,6 @@ inline void flash_positive(flash_run& r, const uint8_t* d, size_t n)
             return;
         }
         r.open = false;
-        r.wrote = true;
         ++r.done_sectors;
         r.journal_due = true;
         r.at = ++r.sector < r.chosen ? flash_stage::erase : flash_stage::check;

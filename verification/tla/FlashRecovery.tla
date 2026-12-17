@@ -19,7 +19,7 @@ CONSTANTS N, MaxRuns, MaxEdits, MaxPending, JournalCanFail, OverwriteSafe,
 \* RecoveryCompletes says a replayed recovery can end RECOVERED.
 \* run.erased and run.wrote are ECUIO_OPERATION_CHECK_ERASED and _WROTE
 \* (request_operation_view.h checks_of), latched in operation_flash.h
-\* flash_positive at an erase's and an exit's positive answer.
+\* flash_positive at an erase's and a block's positive answer.
 
 Img == {"O", "A", "B"}
 PlanImg == "A"
@@ -318,11 +318,10 @@ Positive ==
          [] run.at = "block" ->
               /\ helper
               /\ mem' = [mem EXCEPT ![s] = run.img]
-              /\ run' = Cancelled([r EXCEPT !.at = "exit"])
+              /\ run' = Cancelled([r EXCEPT !.at = "exit", !.wrote = TRUE])
          [] run.at = "exit" ->
               /\ mem' = mem
               /\ run' = Cancelled([r EXCEPT !.done = @ + 1, !.due = TRUE,
-                        !.wrote = TRUE,
                         !.at = IF run.done + 1 < run.chosen THEN "erase"
                                ELSE "check"])
          [] OTHER ->

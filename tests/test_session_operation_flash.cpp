@@ -145,7 +145,10 @@ TEST(SessionOperationTest, AFlashCancelSaysWhatReachedTheModule)
             << v.words;
         EXPECT_EQ(v.checks & (ECUIO_OPERATION_CHECK_ERASED |
                               ECUIO_OPERATION_CHECK_WROTE),
-                  row.held ? ECUIO_OPERATION_CHECK_ERASED : 0u);
+                  row.held ? ECUIO_OPERATION_CHECK_ERASED |
+                                 ECUIO_OPERATION_CHECK_WROTE
+                           : 0u)
+            << "the module took the block the cancel waited on";
         if (row.held) {
             EXPECT_EQ(std::string(v.words).find(kEcuioHeldWords), 0u)
                 << v.words;

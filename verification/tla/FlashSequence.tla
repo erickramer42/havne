@@ -7,7 +7,8 @@ CONSTANTS Rogue, MaxRuns, MaxFaults, MaxPending, Layout
 \* (flash_journal, flash_recovery_journal) and request_operation.h
 \* take_armed. SendSession and Answer of "burst", "10", "27": the
 \* functional 10 82 (operation_run.h begin and settle's quiet, judged by no
-\* answer: quiet_done), then the run's entry and security access, in
+\* answer: quiet_done, so it is never answered here and its silence
+\* moves the run on), then the run's entry and security access, in
 \* Entry's order for a flash and a recovery alike; the module takes the
 \* burst as a session entry, so it drops its unlock and its helper.
 \* Checks: request_flash.h judge_identity with
@@ -304,7 +305,14 @@ DeliverOther ==
     /\ wire.st = "req"
     /\ wire.q.svc # "erase"
     /\ LET q == wire.q IN
-       CASE q.svc \in {"burst", "10"} ->
+       CASE q.svc = "burst" ->
+              /\ wire' = [wire EXCEPT !.st = "lost"]
+              /\ mod' = IF BootIntact
+                        THEN [RamLost(mod) EXCEPT !.sess = "prog", !.unl = FALSE,
+                                                  !.win = None, !.got = 0,
+                                                  !.helper = FALSE]
+                        ELSE mod
+         [] q.svc = "10" ->
               IF BootIntact
               THEN Reply([RamLost(mod) EXCEPT !.sess = "prog", !.unl = FALSE,
                                               !.win = None, !.got = 0,
@@ -381,7 +389,7 @@ CorruptBlock ==
     /\ UNCHANGED <<fixed, closed, jmatch, run, gate, disk, runs, hist>>
 
 Advance(q) ==
-    CASE q.svc \in {"burst", "10", "27"} -> [run EXCEPT !.ph = EntryNext]
+    CASE q.svc \in {"10", "27"} -> [run EXCEPT !.ph = EntryNext]
       [] q.svc = "hdl" -> [run EXCEPT !.ph = "hstart"]
       [] q.svc = "start" -> [run EXCEPT !.ph = "journal"]
       [] q.svc = "erase" -> [run EXCEPT !.ph = "open"]
@@ -405,7 +413,7 @@ Advance(q) ==
 GateAnswered(q) ==
     CASE q.svc = "erase" -> [gate EXCEPT !.erased = q.field]
       [] q.svc = "hdl" -> [gate EXCEPT !.loaded = TRUE]
-      [] q.svc \in {"burst", "10"} -> [gate EXCEPT !.loaded = FALSE]
+      [] q.svc = "10" -> [gate EXCEPT !.loaded = FALSE]
       [] q.svc = "open" -> [gate EXCEPT !.open = TRUE, !.acked = 0]
       [] q.svc = "block" -> [gate EXCEPT !.acked = @ + 1]
       [] q.svc = "exit" -> [gate EXCEPT !.open = FALSE, !.erased = None]
@@ -424,7 +432,7 @@ Answer ==
     /\ wire' = NoWire
     /\ LET q == wire.q
            r == IF q.svc = "11" THEN Left
-                ELSE IF wire.pos \/ q.svc = "burst" THEN Advance(q)
+                ELSE IF wire.pos THEN Advance(q)
                 ELSE End("fail")
        IN /\ gate' = IF wire.pos THEN GateAnswered(q) ELSE gate
           /\ run' = IF run.canceled /\
