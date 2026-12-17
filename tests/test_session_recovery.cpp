@@ -302,34 +302,55 @@ CASE_ROW(recovery_writes, an_overwrite_safe_plan_skips_the_sectors_written,
 {
     Flash f = sim_flash();
     f.flash_extra = R"(, "overwrite_safe": true)";
-    for (const bool fails : {false, true}) {
+    ecuio_sim_flash_faults check;
+    check.check = true;
+    struct Case {
+        const char* at;
+        ecuio_sim_flash_faults faults;
+        uint32_t end;
+        uint32_t written;
+    };
+    const Case cases[] = {
+        {"whole", {}, ECUIO_OPERATION_END_RECOVERED, 2},
+        {"silent mid-sector", silent(), ECUIO_OPERATION_END_RECOVERY_NEEDED, 1},
+        {"check failed", check, ECUIO_OPERATION_END_CHECK_FAILED, 2},
+    };
+    for (const Case& c : cases) {
         ecuio_operation::journal_record j = silent_record(f);
         j.mark.written = 1;
         j.mark.erased = 2;
         Bench b;
-        ASSERT_NO_FATAL_FAILURE(
-            reconnect(b, j, 1, fails ? silent() : ecuio_sim_flash_faults{}, f));
+        ASSERT_NO_FATAL_FAILURE(reconnect(b, j, 1, c.faults, f));
         ASSERT_EQ(recover(b), ECUIO_OK) << ecuio_last_error_detail();
-        EXPECT_EQ(b.state().sectors, 1u);
+        EXPECT_EQ(b.state().sectors, 1u) << c.at;
         const ecuio_operation_state_t v = b.until_ended(20000);
-        if (!fails) {
-            ASSERT_EQ(v.end, ECUIO_OPERATION_END_RECOVERED) << v.words;
-            EXPECT_EQ(count_routine(b, 0xFF00), 1u) << "the second sector alone";
+        ASSERT_EQ(v.end, c.end) << c.at << ": " << v.words;
+        EXPECT_EQ(count_routine(b, 0xFF00), 1u) << "the second sector alone";
+        const std::string text = journal_file(b);
+        size_t marked = 0;
+        for (size_t at = text.find("\"written\": true");
+             at != std::string::npos;
+             at = text.find("\"written\": true", at + 1)) {
+            ++marked;
+        }
+        EXPECT_EQ(marked, c.written)
+            << c.at << ": the journal's count, the run's sectors on the first";
+        if (c.end == ECUIO_OPERATION_END_RECOVERED) {
             EXPECT_EQ(b.region(kCode, 2 * kSector), image_two_sectors());
             continue;
         }
-        EXPECT_EQ(v.end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
         const ecuio_module_recovery_t r = recovery_of(b);
-        EXPECT_EQ(r.state, ECUIO_RECOVERY_NEEDED);
-        EXPECT_EQ(r.sectors, 2u);
-        EXPECT_EQ(r.sectors_written, 1u) << "the first, written before";
+        EXPECT_EQ(r.state, ECUIO_RECOVERY_NEEDED) << c.at;
+        EXPECT_EQ(r.sectors, 2u) << c.at;
+        EXPECT_EQ(r.sectors_written, c.written) << c.at;
         ecuio_operation::journal_record after;
         std::string why;
         ASSERT_EQ(
             ecuio_operation::journal_load(b.folder.str(), 0x7E8, &after, &why),
-            ecuio_operation::journal_found::unfinished);
-        EXPECT_EQ(after.mark.written, 1u);
-        EXPECT_EQ(after.mark.erased, 2u);
+            ecuio_operation::journal_found::unfinished)
+            << c.at;
+        EXPECT_EQ(after.mark.written, c.written) << c.at;
+        EXPECT_EQ(after.mark.erased, 2u) << c.at;
     }
 }
 
@@ -675,7 +696,7 @@ CASE_ROW(recovery_writes, a_recovery_whose_journal_cant_close_says_so,
     const ecuio_operation_state_t v = b.until_ended(20000);
     ASSERT_EQ(v.end, ECUIO_OPERATION_END_RECOVERED);
     EXPECT_EQ(std::string(v.words).rfind(
-                  "recovered and checked, but the flash journal can't be "
+                  "recovered, not read back, but the flash journal can't be "
                   "written: ",
                   0),
               0u)

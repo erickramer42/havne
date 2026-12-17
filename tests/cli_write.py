@@ -186,6 +186,8 @@ def chain_case(c):
             or w.get("sectors") != 2 or w.get("sectors_done") != 2
             or w.get("recovery") != "none" or "copy_other_version" in checks
             or "ident_matched" not in checks or "read_back" not in checks
+            or "written: every sector written and the module's check passed"
+            not in err
             or "clear-module" not in lines
             or len(closing) != 1
             or "7E8  14 FF FF FF  answered" not in closing[0]):
@@ -375,7 +377,8 @@ def kernel_case(c):
     code, rows, err, sent = kernel_write(c, "flash", own, "helper,bare")
     w = ended(rows)
     if (code != 0 or w.get("end") != "written" or w.get("recovery") != "none"
-            or w.get("sectors_done") != 2 or "07 DF 11 81" not in sent):
+            or w.get("sectors_done") != 2 or "07 DF 11 81" not in sent
+            or "every sector written; the image wasn't read back" not in err):
         return f"kernel, written: exit {code} {w!r} {err!r}"
     code, rows, err, sent = kernel_write(c, "flash", own, "helper,bare,silent")
     w = ended(rows)
