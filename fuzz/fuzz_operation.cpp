@@ -306,12 +306,7 @@ struct model {
             judge_helper(q, write, block_named, out);
             return;
         }
-        if (q.size() == 2 && q[0] == 0x3E && q[1] == 0x00) {
-            check(p->has_kernel && running && !open && !write);
-            *out = {0x7E, 0x00};
-            return;
-        }
-        check(!write);
+        check(q[0] != 0x3E && !write);
         if (q[0] == 0x22) {
             const uint64_t did = q.size() == 3 ? field(q.data() + 1, 2) : 0;
             check(did >= kFirstDid && did < kFirstDid + p->idents.size());
@@ -360,8 +355,6 @@ struct model {
             settled = true;
         } else if (got == nullptr || got->empty()) {
             settled = false;
-        } else if (sid == 0x3E) {
-            settled = true;
         } else if (sid == 0x31) {
             settled =
                 got->size() >= 4 && memcmp(got->data(), right.data(), 4) == 0;
@@ -447,10 +440,6 @@ void exchange(reader& in, run& r, sink& out, model& m, const run_request& q,
     m.settle(right, answered ? &answer : nullptr);
     if (!answered || answer.empty()) {
         silence(r);
-        if (request[0] == 0x3E && m.tries >= kAsksMost) {
-            ready_given_up(r);
-            m.settled = true;
-        }
     } else {
         reply(r, answer.data(), answer.size(), waited, out);
         if (r.asked) {
