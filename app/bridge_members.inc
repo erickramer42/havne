@@ -146,6 +146,7 @@
     void pollLinkHealth();
     // What each channel's ECU said it supports, logged once per update
     void pollChannelSupport();
+    void applyRefusals();
     // The signals core reports its frames come without (ADR-0039):
     // read each tick into m_absentRead (sized at connect), handed to the
     // model when they differ from m_absentIds
