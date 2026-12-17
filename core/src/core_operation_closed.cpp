@@ -39,17 +39,18 @@ uint32_t closed_written_end(const session_run& o)
 void closed_written_words(const session_run& o, char* out, size_t cap)
 {
     const char* what = o.recover ? "recovery" : "flash";
+    const char* checked = ecuio_operation::flash_checked_words(o.f);
     if (o.journal.failed()) {
         std::snprintf(out, cap,
-                      "the %s was written and checked, but %.60s: the "
-                      "journal still says writing",
-                      what, o.journal.words());
+                      "the %s was written%s, but %.60s: the journal still "
+                      "says writing",
+                      what, checked, o.journal.words());
         return;
     }
     std::snprintf(out, cap,
-                  "the %s was written and checked; the session closed before "
-                  "its leave and closing steps ended",
-                  what);
+                  "the %s was written%s; the session closed before its leave "
+                  "and closing steps ended",
+                  what, checked);
 }
 
 } // namespace

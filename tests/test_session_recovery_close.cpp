@@ -145,8 +145,8 @@ CASE_ROW(close_after, a_close_after_a_whole_write_with_a_failed_journal_says_so,
     ASSERT_EQ(ecuio_session_close(b.s), ECUIO_OK);
     const ecuio_operation_state_t v = b.state();
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;
-    EXPECT_EQ(std::string(v.words).rfind("the flash was written and checked, "
-                                         "but the flash journal can't be "
+    EXPECT_EQ(std::string(v.words).rfind("the flash was written, not read "
+                                         "back, but the flash journal can't be "
                                          "written: ",
                                          0),
               0u)
@@ -239,8 +239,8 @@ CASE_ROW(close_after, a_close_after_a_whole_write_keeps_its_end, no_fixture)
         }
         EXPECT_EQ(std::string(v.words),
                   std::string("the ") + (row.recover ? "recovery" : "flash") +
-                      " was written and checked; the session closed before "
-                      "its leave and closing steps ended");
+                      " was written, not read back; the session closed "
+                      "before its leave and closing steps ended");
         EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::none)
             << "the journal says done: nothing to recover";
     }

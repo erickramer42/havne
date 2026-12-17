@@ -274,3 +274,11 @@ window a plan claim held to the map's ram (`HelperInRam`), lets RAM hold the hel
 or power loss, and lets a start on RAM that does not hold it write any address; mutants start-before-download and
 helper-window-by-plan break `NoProtectedWrite`. `FlashRecovery.tla` is unchanged: it abstracts the helper as one
 step before each run's erase. Constant change: none.
+
+**Note (2026-12-17), a helper flash's end words:** a flash through a helper is never read back: its plugin's only read
+is a kernel read, which `verify_step_for` skips, so `ECUIO_OPERATION_CHECK_READ_BACK` never rises, and the reference
+tool reads nothing back either (owner, 2026-12-16). Its check routine answers its pass bytes at once, the same after a
+run that wrote nothing or a cancel, so the pass verifies nothing. A WRITTEN or RECOVERED end without the bit now says
+the sectors were written and the image wasn't read back (`havne-cli`: "every sector written; the image wasn't read
+back"; core's words: "written, not read back"); a flash that was read back keeps "and the module's check passed".
+Words only: no wire, end or constant change.
