@@ -431,14 +431,17 @@ def keyoff_flash(c, at):
 
 def keyoff_words_case(c):
     """Ctrl+C at the ignition-off question says the write is whole and
-    journaled and ends the run written"""
-    code, rows, err, _ = keyoff_flash(c, "ignition_off")
+    journaled and ends the run written, with no clear sent (the frame log is
+    the Windows surrogate's)"""
+    code, rows, err, sent = keyoff_flash(c, "ignition_off")
     w = ended(rows)
     if (code != 0 or w.get("end") != "written"
             or w.get("recovery") != "none"
             or "stopping at the ignition-off question: the write is whole "
                "and journaled" not in err
-            or "past the point of no return" in err):
+            or "past the point of no return" in err
+            or (os.name == "nt"
+                and first_at(sent, "07 E0 14 FF FF FF") != len(sent))):
         return f"key off words: exit {code} {w!r} {err!r}"
     return None
 
@@ -452,7 +455,7 @@ def keyoff_past_case(c):
             or "past the point of no return" not in err
             or "the write is whole and journaled" in err
             or "%," in after
-            or after.count("turn the ignition off now") < 2
+            or after.count("turn the ignition off now") < 3
             or first_at(sent, "07 E0 14 FF FF FF") == len(sent)):
         return f"key off, Ctrl+C while writing: exit {code} {err!r}"
     return None
