@@ -284,7 +284,8 @@ restore  writes a copy in the backups folder back, or with --raw a
 ## recover
 
 ```text
-       havne-cli recover <uri> --plugin <pkg> [<write options>]
+       havne-cli recover <uri> --plugin <pkg> [--journal <name>]
+                      [<write options>]
          write options: [--folder <folder>] [--operation <id>]
                       [--parked] [--battery-support] [--yes]
                       [--clear-caused]
@@ -296,9 +297,14 @@ restore  writes a copy in the backups folder back, or with --raw a
 recover  writes again what a module left part-written needs, as
          its journal in the backups folder names. Each car has its
          own journal, named by its VIN, so a car finds only its
-         own (or one whose car's VIN wasn't read). Exit 4: a write
-         ended with nothing written; 5: the module was left
-         part-written: recover it before the vehicle is driven.
+         own (or one whose car's VIN wasn't read). While the VIN
+         is unread it waits for it; when no module answers it,
+         candidate lines list the module's journals and --journal
+         <name> recovers the one that is this car's (its own image,
+         and only where the bootloader answers a pinned id).
+         Exit 4: a write ended with nothing written; 5: the module
+         was left part-written: recover it before the vehicle is
+         driven.
          flash, restore and recover need a backups folder and
          make it; every other session reads the journals only
          where the settings folder's backups already is, and says

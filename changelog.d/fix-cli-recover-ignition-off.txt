@@ -1,0 +1,6 @@
+### Fixed
+- `havne-cli recover` in a new process no longer says "nothing to recover" when no module answers the car's VIN: it waits for the VIN, then lists the module's candidate journals, and `--journal <name>` recovers the one that is this car's.
+- At a write's ignition-off question `havne-cli` repeats the question instead of a progress line, and Ctrl+C there says the write is whole and journaled and closing is safe.
+
+### Changed
+- A write's start words say to keep the window and the link to the car open until it ends.

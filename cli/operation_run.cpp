@@ -88,6 +88,7 @@ struct Watch {
     bool canceled = false;
     bool past_floor = false;
     bool held_on = false;
+    bool said_whole = false;
     bool shown_erasing = false;
     bool shown_writing = false;
     std::chrono::steady_clock::time_point next_progress{};
@@ -186,6 +187,10 @@ void show_progress(Output& out, const ecuio_operation_state_t& s, Watch* w)
         return;
     }
     w->next_progress = now + std::chrono::seconds(1);
+    if (s.phase == ECUIO_OPERATION_PHASE_IGNITION_OFF) {
+        std::fprintf(stderr, "havne-cli: %s\n", cli::kIgnitionOffWords);
+        return;
+    }
     char buf[cli::kDumpLineBytes];
     cli::Line l(buf, sizeof buf);
     cli::progress_line(l, s);
@@ -206,7 +211,13 @@ void take_interrupt(ecuio_session_t* session, const ecuio_operation_state_t& s,
 {
     w->past_floor =
         w->past_floor || (w->write && cli::write_past_floor(s.phase));
-    if (!g_interrupted.load() || w->canceled) {
+    if (!g_interrupted.load() || w->canceled || w->said_whole) {
+        return;
+    }
+    if (w->write && s.phase == ECUIO_OPERATION_PHASE_IGNITION_OFF) {
+        w->said_whole = true;
+        w->canceled = ecuio_session_operation_cancel_clean(session) == ECUIO_OK;
+        std::fprintf(stderr, "havne-cli: %s\n", cli::kIgnitionOffStopWords);
         return;
     }
     w->past_floor = w->past_floor || ecuio_session_operation_cancel_clean(

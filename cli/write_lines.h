@@ -65,6 +65,32 @@ inline void recovery_line(Line& l, uint32_t rx,
     l.ch('}');
 }
 
+inline void candidate_line(Line& l, uint32_t rx,
+                           const ecuio_recovery_candidate_t& k)
+{
+    l.raw("{\"type\":\"candidate\"");
+    l.key("ecu");
+    reply_id(l, rx);
+    l.key("journal");
+    l.string(k.journal, strnlen(k.journal, sizeof k.journal));
+    l.key("utc");
+    l.u64(k.utc > 0 ? static_cast<uint64_t>(k.utc) : 0u);
+    l.key("pins");
+    l.u64(k.pins);
+    l.key("sectors");
+    l.u64(k.recovery.sectors);
+    l.key("sectors_written");
+    l.u64(k.recovery.sectors_written);
+    l.key("image");
+    const size_t n = strnlen(k.recovery.image, sizeof k.recovery.image);
+    if (n == 0) {
+        l.raw("null");
+    } else {
+        l.string(k.recovery.image, n);
+    }
+    l.ch('}');
+}
+
 inline void confirm_line(Line& l, const std::string& key,
                          const std::string& words)
 {

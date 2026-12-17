@@ -85,7 +85,13 @@ constexpr char kIgnitionOffWords[] =
     "turn the ignition off now: the codes are cleared once the module stops "
     "answering";
 
-constexpr char kNoInterruptWords[] = "don't interrupt: this takes a while";
+constexpr char kNoInterruptWords[] =
+    "don't interrupt: this takes a while; keep this window and the link to "
+    "the car open until it ends";
+
+constexpr char kIgnitionOffStopWords[] =
+    "the write is whole and journaled: closing this window is safe, and the "
+    "codes the write set may stay uncleared";
 
 constexpr char kPastFloorWords[] =
     "past the point of no return: the write runs to its end; recover the "

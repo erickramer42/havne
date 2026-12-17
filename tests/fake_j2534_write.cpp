@@ -93,6 +93,7 @@ long __stdcall PassThruWriteMsgs(unsigned long ChannelID,
             fake_j2534::read_knob("ECUIO_FAKE_PACK_FIRST_ONLY", nb,
                                   sizeof(nb)) &&
             strtol(nb, nullptr, 0) != 0;
+        fake_ecu::vin_withheld() = fake_j2534::knob_on("ECUIO_FAKE_NO_VIN");
     }
     {
         char list[128] = {};
