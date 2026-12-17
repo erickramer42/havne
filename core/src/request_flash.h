@@ -404,6 +404,8 @@ inline void flash_finish(ecuio_session_t* s, session_run& o,
         const uint32_t n = o.journal_base + f.done_sectors;
         o.journal.post(mark_of(
             o, written ? journal_state::done : journal_state::ready, n, n));
+    } else if (!o.journal_closed && flash_journal_goes_back(o)) {
+        o.journal.post_before();
     }
     o.journal_closed = true;
     if (o.journal.flushed() != o.journal.posted() && !o.journal.failed()) {
