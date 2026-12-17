@@ -265,12 +265,17 @@ write has run only against the simulated ECU, never on a car.
    naming no map is refused at import, a module whose identifier (hardware, software or base) the map
    doesn't list is refused before anything is sent, and a request outside the map never goes out.
 4. Once a flash, restore or recover starts, the app hides **Cancel** and says "Don't interrupt: this takes a while",
-   and `havne-cli` prints the same line: the steps before the erase take seconds, so the last cancel is the
-   confirm step, before anything is sent. A copy keeps its **Cancel**.
+   and `havne-cli` prints the same line and asks you to keep its window and the link to the car open until it
+   ends: the steps before the erase take seconds, so the last cancel is the confirm step, before anything is
+   sent. A copy keeps its **Cancel**. At a plan's "turn the ignition off now" question `havne-cli` repeats the
+   question until the module goes quiet; Ctrl+C there says the write is whole and journaled, so closing the
+   window is safe, though the codes the write set may stay uncleared.
 5. A flash that stops part-written leaves only **Recover...** until the module is whole; Home lists it from the start
    (`havne-cli recover`). Recover now: tick the power checklist, keep the ignition on, the engine off and
    the adapter and battery connected until it ends. With no VIN read it asks **Is this the car connected
    now?**, nothing preselected; a silent bootloader gets a retry, then a bench flash package.
+   `havne-cli recover` waits for the VIN; when no module answers it, it lists the module's candidate
+   journals and recovers the one you name with `--journal <name>`.
 
 ## The Activity page, Settings and the drive view
 
