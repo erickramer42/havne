@@ -488,8 +488,8 @@ CASE_ROW(call_reads,
             << r.what;
         std::vector<ecuio_consent::record> read;
         std::string why;
-        EXPECT_EQ(ecuio_consent::store_read(r.text.data(), r.text.size(),
-                                            &read, &why),
+        EXPECT_EQ(ecuio_consent::store_read(r.text.data(), r.text.size(), &read,
+                                            &why),
                   ecuio_consent::store_io::refused)
             << r.what;
         EXPECT_TRUE(read.empty()) << r.what;
