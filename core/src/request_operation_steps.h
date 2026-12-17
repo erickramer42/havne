@@ -907,14 +907,21 @@ inline void finish(ecuio_session_t* s, session_run& o, ecuio_request_engine* e,
 inline bool between_blocks(const session_run& o)
 {
     return !o.out && o.r.at == run_stage::flash &&
-           o.f.at == flash_stage::block && o.f.counter > 1;
+           o.f.at == flash_stage::block &&
+           (o.f.sent > 0 || o.pause_until_us != 0);
+}
+
+inline bool keep_held(const session_run& o, int64_t now_us)
+{
+    const int64_t every_us = int64_t{o.p->helper.keepalive_ms} * 1000;
+    return o.p->has_flash ? !between_blocks(o)
+                          : o.out && now_us - o.keep_at_us < every_us / 4;
 }
 
 /* The quieter written settles the machine and starts the keep-alive,
  * which goes every keepalive_ms until the run's end */
 inline void functional_step(const ecuio_session_t* s, session_run& o,
-                            ecuio_request_engine* e, int64_t now_us,
-                            bool flash = false)
+                            ecuio_request_engine* e, int64_t now_us)
 {
     const kernel& k = o.p->helper;
     const int64_t every_us = int64_t{k.keepalive_ms} * 1000;
@@ -947,8 +954,7 @@ inline void functional_step(const ecuio_session_t* s, session_run& o,
         o.keep_at_us = k.quiet_keepalive != 0 ? now_us + every_us : 0;
     }
     /* a frame sent while a block's reply streams in can be lost */
-    const bool held = flash ? !between_blocks(o)
-                            : o.out && now_us - o.keep_at_us < every_us / 4;
+    const bool held = keep_held(o, now_us);
     if (over) {
         o.keep_at_us = 0;
     } else if (o.keep_at_us != 0 && now_us >= o.keep_at_us && !held &&

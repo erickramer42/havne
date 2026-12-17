@@ -531,7 +531,7 @@ inline void drive_flash(ecuio_session_t* s, session_run& o,
     if (o.checking && o.v.first && r.at != run_stage::done) {
         check_step(s, o, e, now_us);
     }
-    functional_step(s, o, e, now_us, true);
+    functional_step(s, o, e, now_us);
     const bool reading_codes =
         !o.checking && r.at != run_stage::done && codes_before(s, o, e, now_us);
     while (!reading_codes && !o.checking && r.at != run_stage::done && !o.out &&
