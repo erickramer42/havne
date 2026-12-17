@@ -425,3 +425,62 @@ TEST(SessionFlashKernelTest, AnEndPastTheBurstClosesUnlessTheModuleIsHeld)
         }
     }
 }
+
+TEST(SessionFlashKernelTest,
+     ALateAnswerIsWaitedForAndTheKeepAliveGoesBetweenBlocks)
+{
+    Bench b;
+    armed(b, {});
+    b.steps_while_out = true;
+    b.script = [&b](const Bytes& q, size_t, Answer* out) {
+        const bool long_wait =
+            q[0] == 0x37 ||
+            (q.size() >= kErase.size() &&
+             std::equal(kErase.begin(), kErase.end(), q.begin()));
+        if (!b.s->operation || !b.s->operation->f.erase_sent) {
+            return false;
+        }
+        out->frames = {b.node.ask(q)};
+        out->first_us = 150 * engine_talk_test::kMs;
+        out->timed = true;
+        if (long_wait) {
+            const Bytes wait = {0x7F, q[0], 0x78};
+            out->frames.insert(out->frames.begin(), 2, wait);
+            out->pending_us = 1900 * engine_talk_test::kMs;
+        }
+        return true;
+    };
+    b.while_out = [](Bench& x) {
+        EXPECT_GT(ecuio_operation::wait_us(
+                      x.s, x.e.get(), x.now + 3000 * engine_talk_test::kMs),
+                  0)
+            << "no spin while request " << x.sent.size() - 1 << " is out";
+    };
+    b.on_functional = [&b](const Bytes& f) {
+        EXPECT_TRUE(f != (Bytes{0x3E, 0x80}) ||
+                    b.e->chans[0].outstanding == ECUIO_ENGINE_NONE)
+            << "a keep-alive while request " << b.sent.size() - 1 << " is out";
+    };
+    b.start(kernel_flash_made());
+    ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = b.until_ended(40000);
+    ASSERT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;
+    const size_t erased = first_of(b, kErase);
+    size_t kept = 0;
+    int64_t last = 0;
+    for (size_t i = 0; i < b.functional.size(); ++i) {
+        if (b.functional[i].second != Bytes{0x3E, 0x80}) {
+            continue;
+        }
+        const size_t at = b.functional_after[i];
+        EXPECT_TRUE(kept++ == 0 ||
+                    b.functional_at[i] - last >= 1500 * engine_talk_test::kMs)
+            << "no catching up after a long wait, at " << at;
+        last = b.functional_at[i];
+        ASSERT_TRUE(at > erased && at < b.sent.size())
+            << "none before the erase";
+        EXPECT_TRUE(b.sent[at - 1][0] == 0x36 && b.sent[at][0] == 0x36)
+            << "a keep-alive after request " << at - 1;
+    }
+    EXPECT_GT(kept, 0u) << "kept between blocks";
+}

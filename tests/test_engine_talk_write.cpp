@@ -134,3 +134,24 @@ TEST(EngineTalkTest, AClosingModuleHandsBackAnIdentifyingOrScanningOneShot)
             << identifying;
     }
 }
+
+TEST(EngineTalkTest, NoTesterPresentGoesBeforeAnUnansweredWriteIsTaken)
+{
+    static ecuio_request_engine e;
+    writing(&e);
+    ASSERT_TRUE(ecuio_engine_session(&e, 0x03, ECUIO_ENGINE_KEEPALIVE_US));
+    int64_t now = 0;
+    ecuio_engine_session_handed(&e, 0, now);
+    const Bytes first = block(1, 3);
+    ecuio_talk_request q = request(first, 2, ecuio_talk_kind::write, 0);
+    q.wait_us = static_cast<int32_t>(ECUIO_ENGINE_KEEPALIVE_US + kMs);
+    ASSERT_EQ(ecuio_engine_offer_talk(&e, 0, q, now), ecuio_talk_offer::taken);
+    ASSERT_EQ(ecuio_engine_due(&e, 0, now), ECUIO_ENGINE_ONCE);
+    ecuio_engine_sent(&e, 0, ECUIO_ENGINE_ONCE, true, now);
+    now = e.chans[0].deadline_us;
+    (void)ecuio_engine_expire(&e, 0, now);
+    EXPECT_FALSE(ecuio_engine_keepalive_due(&e, 0, now))
+        << "the run judges the silence before anything else is sent";
+    ASSERT_EQ(taken(&e), ecuio_talk_end::unanswered);
+    EXPECT_TRUE(ecuio_engine_keepalive_due(&e, 0, now));
+}
