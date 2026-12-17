@@ -76,6 +76,8 @@ change: `ECUIO_OPERATION_CHECK_READ_BACK` 0x400000, new.
 
 **Note (2026-12-16), the close of a flash that didn't write:** a flash or restore that ends past its `10 82` burst and before its first erase, by a cancel, a refusal or a fault, gets the ignition-off close too (writes.md, the 2026-12-16 note), so its codes are cleared as a written flash's are. A held end still gets none.
 
+**Note (2026-12-16), a flash request's wait and the keep-alive, matched to the reference tool's capture:** every flash request (the erase, `34`, each `36`, `37`, the check) waits for its first answer as a dump's read does: the module's P2* from its `50 02`, else 2.5 s (writes.md, the 2026-12-10 note), and a `78` then waits as before. It waited 100 ms, and the capture's helper answers a `36` 67 to 92 ms after it is sent, so one late answer held the module. The functional `3E 80` goes only between a `76` and the next `36`, never while a flash request is out and never before the first block or after the last: the reference tool sends all of its keep-alives there and none through its 11 s erase or its last `37`. A keep-alive held past a whole period goes once and the next comes a period later, so no catching-up burst follows a long wait. `FlashSequence.tla` is unchanged: a request that times out is already one of its steps.
+
 ## ADR-0068: A model-checked spec of the flash journal and its recovery
 
 **Status:** Accepted.
