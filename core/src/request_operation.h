@@ -401,7 +401,8 @@ inline int64_t wait_us(ecuio_session_t* s, const ecuio_request_engine* e,
     const int64_t kept = o->keep_at_us == 0 ? INT64_MAX
                          : keep_at > now_us ? keep_at - now_us
                                             : 0;
-    const int64_t keep = (std::min)((std::min)(pause, burst), kept);
+    const int64_t keep = (std::min)((std::min)(pause, burst),
+                                    flash_keep_held(*o) ? INT64_MAX : kept);
     if (o->out) {
         return e->chans[o->talk_at].talk.result.end != ecuio_talk_end::none
                    ? 0

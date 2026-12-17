@@ -145,8 +145,8 @@ CASE_ROW(close_after, a_close_after_a_whole_write_with_a_failed_journal_says_so,
     ASSERT_EQ(ecuio_session_close(b.s), ECUIO_OK);
     const ecuio_operation_state_t v = b.state();
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;
-    EXPECT_EQ(std::string(v.words).rfind("the flash was written and checked, "
-                                         "but the flash journal can't be "
+    EXPECT_EQ(std::string(v.words).rfind("the flash was written, not read "
+                                         "back, but the flash journal can't be "
                                          "written: ",
                                          0),
               0u)
@@ -239,52 +239,87 @@ CASE_ROW(close_after, a_close_after_a_whole_write_keeps_its_end, no_fixture)
         }
         EXPECT_EQ(std::string(v.words),
                   std::string("the ") + (row.recover ? "recovery" : "flash") +
-                      " was written and checked; the session closed before "
-                      "its leave and closing steps ended");
+                      " was written, not read back; the session closed "
+                      "before its leave and closing steps ended");
         EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::none)
             << "the journal says done: nothing to recover";
     }
 }
 
 CASE_ROW(close_after,
-         a_recovery_with_another_file_closed_before_its_floor_keeps_the_journal,
+         a_recovery_with_another_file_ended_before_its_floor_keeps_the_journal,
          no_fixture)
 {
-    Bench b;
-    arm(b, silent());
-    ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
-    ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
-    ASSERT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERY_NEEDED);
-    b.node.s.flash.faults.silent = false;
-    b.node.s.flash.dead = false;
-    ecuio_operation::journal_record was;
-    std::string why;
-    ASSERT_EQ(ecuio_operation::journal_load(b.folder.str(), 0x7E8, &was, &why),
-              ecuio_operation::journal_found::unfinished)
-        << why;
-    Bytes other = image_two_sectors();
-    other[0] ^= 0xFF;
-    ASSERT_EQ(
-        restore(b, raw_of(b, other), nullptr,
-                kFlags | ECUIO_OPERATION_RAW_IMAGE | ECUIO_OPERATION_RECOVER),
-        ECUIO_OK)
-        << ecuio_last_error_detail();
-    ASSERT_TRUE(until_out(
-        b, [](const Bytes&) { return false; }, false,
-        [](const Bench& at) {
-            const ecuio_operation::session_run& o = *at.s->operation;
-            return o.journal.posted() != 0 && !o.f.asked;
-        }));
-    ASSERT_EQ(ecuio_session_close(b.s), ECUIO_OK);
-    EXPECT_EQ(b.state().end, ECUIO_OPERATION_END_CANCELED);
-    ecuio_operation::journal_record now;
-    ASSERT_EQ(ecuio_operation::journal_load(b.folder.str(), 0x7E8, &now, &why),
-              ecuio_operation::journal_found::unfinished)
-        << why;
-    EXPECT_EQ(now.head.images, was.head.images)
-        << "the file that failed, as the journal named it before the attempt";
-    EXPECT_TRUE(now.head.restore.empty());
-    EXPECT_EQ(now.head.recoveries, was.head.recoveries + 1);
+    enum class End { close, cancel_flushed, cancel_posted, refused, unwritten };
+    for (const End end : {End::close, End::cancel_flushed, End::cancel_posted,
+                          End::refused, End::unwritten}) {
+        SCOPED_TRACE(static_cast<int>(end));
+        Bench b;
+        arm(b, silent());
+        ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
+        ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+        ASSERT_EQ(b.until_ended(20000).end,
+                  ECUIO_OPERATION_END_RECOVERY_NEEDED);
+        b.node.s.flash.faults.silent = false;
+        b.node.s.flash.dead = false;
+        ecuio_operation::journal_record was;
+        std::string why;
+        ASSERT_EQ(
+            ecuio_operation::journal_load(b.folder.str(), 0x7E8, &was, &why),
+            ecuio_operation::journal_found::unfinished)
+            << why;
+        const ecuio_module_recovery_t told = recovery_of(b);
+        Bytes other = image_two_sectors();
+        other[0] ^= 0xFF;
+        ASSERT_EQ(restore(b, raw_of(b, other), nullptr,
+                          kFlags | ECUIO_OPERATION_RAW_IMAGE |
+                              ECUIO_OPERATION_RECOVER),
+                  ECUIO_OK)
+            << ecuio_last_error_detail();
+        ASSERT_TRUE(until_out(
+            b, [](const Bytes&) { return false; }, false,
+            [&](const Bench& at) {
+                const ecuio_operation::session_run& o = *at.s->operation;
+                return o.journal.posted() != 0 && !o.f.asked &&
+                       ((end != End::cancel_flushed && end != End::unwritten) ||
+                        o.journal.flushed() == o.journal.posted());
+            }));
+        if (end == End::close) {
+            ASSERT_EQ(ecuio_session_close(b.s), ECUIO_OK);
+            EXPECT_EQ(b.state().end, ECUIO_OPERATION_END_CANCELED);
+        } else {
+            if (end == End::refused) {
+                b.e->write_max = 0;
+            } else {
+                ecuio_operation::journal_test_fail_at =
+                    end == End::unwritten ? 1 : 0;
+                ASSERT_EQ(ecuio_session_operation_cancel(b.s), ECUIO_OK);
+            }
+            const ecuio_operation_state_t v = b.until_ended(20000);
+            EXPECT_NE(v.end, ECUIO_OPERATION_END_NONE);
+            EXPECT_NE(v.end, ECUIO_OPERATION_END_RECOVERED) << v.words;
+            const ecuio_module_recovery_t r = recovery_of(b);
+            EXPECT_EQ(r.state, ECUIO_RECOVERY_NEEDED);
+            EXPECT_EQ(std::string(r.image) == told.image, end != End::unwritten)
+                << "the report names the file the disk's journal names";
+            EXPECT_EQ(r.sectors_written, 0u);
+            EXPECT_EQ(std::string(v.words).find(
+                          "recover now (the journal can't be put back to the "
+                          "one before)") != std::string::npos,
+                      end == End::unwritten)
+                << v.words;
+        }
+        ecuio_operation::journal_record now;
+        ASSERT_EQ(
+            ecuio_operation::journal_load(b.folder.str(), 0x7E8, &now, &why),
+            ecuio_operation::journal_found::unfinished)
+            << why;
+        EXPECT_EQ(now.head.images == was.head.images, end != End::unwritten)
+            << "the file that failed, as the journal named it before the "
+               "attempt, on the disk as in the report";
+        EXPECT_EQ(now.head.restore.empty(), end != End::unwritten);
+        EXPECT_EQ(now.head.recoveries, was.head.recoveries + 1);
+    }
 }
 
 CASE_ROW(close_after, a_recovery_with_nothing_left_closed_late_keeps_done,

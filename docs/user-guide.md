@@ -272,7 +272,9 @@ write has run only against the simulated ECU, never on a car.
    question until the module goes quiet; Ctrl+C there says the write is whole and journaled and whether the
    question was stopped. If it wasn't, turning the ignition off clears the codes the write set, and closing
    the window leaves them uncleared.
-5. A flash that stops part-written leaves only **Recover...** until the module is whole; Home lists it from the start
+5. A flash ends saying every sector was written. Where the plugin declares a read of the module's memory, the image
+   was also read back and compared byte for byte; a flash through a helper isn't read back, and its end says so.
+6. A flash that stops part-written leaves only **Recover...** until the module is whole; Home lists it from the start
    (`havne-cli recover`). Recover now: tick the power checklist, keep the ignition on, the engine off and
    the adapter and battery connected until it ends. With no VIN read it asks **Is this the car connected
    now?**, nothing preselected; a silent bootloader gets a retry, then a bench flash package.

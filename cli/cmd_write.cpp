@@ -289,11 +289,12 @@ void say_end(const WriteArgs& a, const ecuio_operation_state_t& s,
                      s.words[0] != '\0' ? s.words : r.words,
                      cli::recover_command(r).c_str());
     } else if (cli::write_ended_whole(a.kind, s.end)) {
-        std::fprintf(stderr,
-                     "havne-cli: %s: every sector written and the "
-                     "module's check passed\n",
+        std::fprintf(stderr, "havne-cli: %s: every sector written%s\n",
                      s.end == ECUIO_OPERATION_END_RECOVERED ? "recovered"
-                                                            : "written");
+                                                            : "written",
+                     (s.checks & ECUIO_OPERATION_CHECK_READ_BACK) != 0
+                         ? " and the module's check passed"
+                         : "; the image wasn't read back");
         if (s.words[0] != '\0') {
             std::fprintf(stderr, "havne-cli: %s\n", s.words);
         }

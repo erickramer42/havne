@@ -88,18 +88,21 @@ inline void flash_words_of(const session_run& o, uint32_t end, char* out,
 {
     const flash_run& f = o.f;
     char why[64];
-    if (f.result == flash_end::none) {
+    if (o.journal.before_failed()) {
+        std::snprintf(out, cap, "%s",
+                      "the journal can't be put back to the one before");
+    } else if (f.result == flash_end::none) {
         words_of(o, end, out, cap);
     } else if (end == ECUIO_OPERATION_END_WRITTEN && o.journal.failed()) {
         std::snprintf(out, cap,
-                      "written and checked, but %.70s: the next flash of this "
-                      "module is refused while it says writing",
-                      o.journal.words());
+                      "written%s, but %.64s: the next flash of this module is "
+                      "refused while it says writing",
+                      flash_checked_words(f), o.journal.words());
     } else if (end == ECUIO_OPERATION_END_RECOVERED && o.journal.failed()) {
         std::snprintf(out, cap,
-                      "recovered and checked, but %.70s: the next connect "
-                      "holds this module while it says writing",
-                      o.journal.words());
+                      "recovered%s, but %.64s: the next connect holds this "
+                      "module while it says writing",
+                      flash_checked_words(f), o.journal.words());
     } else if (end == ECUIO_OPERATION_END_WRITTEN ||
                end == ECUIO_OPERATION_END_RECOVERED) {
         std::snprintf(out, cap, "%s", "");
@@ -165,7 +168,7 @@ inline void flash_report(ecuio_session_t* s, const session_run& o, bool written,
     }
     ecuio_module_recovery_t& r = *slot;
     const uint32_t operation = o.operation;
-    if (flash_journal_goes_back(o)) {
+    if (flash_journal_goes_back(o) && !o.journal.before_failed()) {
         ecuio_recovery_fill(r, o.recover_before);
         r.operation = operation;
         r.attempts = o.attempts;
@@ -244,12 +247,10 @@ inline void flash_offer(session_run& o, ecuio_request_engine* e,
     t.pdu = pdu;
     t.len = len;
     t.echo = 1;
-    t.kind = ecuio_talk_kind::write;
-    if (o.f.at == flash_stage::read_back) {
-        t.kind = ecuio_talk_kind::read;
-        t.pending_us = static_cast<int32_t>(o.pending_us);
-        t.wait_us = static_cast<int32_t>(silence_wait_us(o));
-    }
+    t.kind = o.f.at == flash_stage::read_back ? ecuio_talk_kind::read
+                                              : ecuio_talk_kind::write;
+    t.pending_us = static_cast<int32_t>(o.pending_us);
+    t.wait_us = static_cast<int32_t>(silence_wait_us(o));
     if (ecuio_engine_offer_talk(e, o.channel, t, now_us) ==
         ecuio_talk_offer::taken) {
         o.out = true;
@@ -400,10 +401,13 @@ inline void flash_finish(ecuio_session_t* s, session_run& o,
     const flash_run& f = o.f;
     const bool written = f.result == flash_end::written;
     const bool held = !written && (flash_erase_out(f) || o.recover);
-    if (!o.journal_closed && o.journal.is_open() && !held) {
+    const bool open = !o.journal_closed && o.journal.is_open();
+    if (open && !held) {
         const uint32_t n = o.journal_base + f.done_sectors;
         o.journal.post(mark_of(
             o, written ? journal_state::done : journal_state::ready, n, n));
+    } else if (open && flash_journal_goes_back(o)) {
+        o.journal.post_before();
     }
     o.journal_closed = true;
     if (o.journal.flushed() != o.journal.posted() && !o.journal.failed()) {
