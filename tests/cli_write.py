@@ -418,18 +418,21 @@ def keyoff_case(c):
                      "recovered")
 
 
-def keyoff_words_case(c):
-    """At the ignition-off question the run repeats the question in place of
-    the percent words, and Ctrl+C there says the write is whole and
-    journaled; a Ctrl+C past the floor doesn't carry over to the question"""
+def keyoff_flash(c, at):
     give_consent(c.cli, c.kernel_close, c.store())
     own = ["--image", plan_images(c, c.kernel_close, "flash-code")[-1],
            "--own-restore"]
-    keyoff = {"ECUIO_FAKE_KEY_OFF_MS": "3000",
-              "ECUIO_FAKE_RESET_SILENT_MS": "150"}
-    code, rows, err, _ = kernel_write(
+    return kernel_write(
         c, "flash", own, "helper,bare", plugin=c.kernel_close,
-        env_extra=dict(keyoff, HAVNE_CLI_DUMP_CANCEL_AT="ignition_off"))
+        env_extra={"ECUIO_FAKE_KEY_OFF_MS": "3000",
+                   "ECUIO_FAKE_RESET_SILENT_MS": "150",
+                   "HAVNE_CLI_DUMP_CANCEL_AT": at})
+
+
+def keyoff_words_case(c):
+    """Ctrl+C at the ignition-off question says the write is whole and
+    journaled and ends the run written"""
+    code, rows, err, _ = keyoff_flash(c, "ignition_off")
     w = ended(rows)
     if (code != 0 or w.get("end") != "written"
             or w.get("recovery") != "none"
@@ -437,9 +440,13 @@ def keyoff_words_case(c):
                "and journaled" not in err
             or "past the point of no return" in err):
         return f"key off words: exit {code} {w!r} {err!r}"
-    code, rows, err, sent = kernel_write(
-        c, "flash", own, "helper,bare", plugin=c.kernel_close,
-        env_extra=dict(keyoff, HAVNE_CLI_DUMP_CANCEL_AT="writing"))
+    return None
+
+
+def keyoff_past_case(c):
+    """A Ctrl+C past the floor doesn't carry over to the question, which
+    repeats in place of the percent words until the clear goes out"""
+    code, rows, err, sent = keyoff_flash(c, "writing")
     after = err[err.find("turn the ignition off now"):]
     if (code != 0 or ended(rows).get("end") != "written"
             or "past the point of no return" not in err
@@ -703,7 +710,7 @@ CASES = {"written": written_case,
          "clear": clear_case, "reads": reads_case, "kernel": kernel_case,
          "keyoff": keyoff_case, "points": points_case,
          "vin": vin_case, "keyoff_words": keyoff_words_case,
-         "unread": unread_case}
+         "keyoff_past": keyoff_past_case, "unread": unread_case}
 
 
 def one_mode(case, cli, writer, dll):

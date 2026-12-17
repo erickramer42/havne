@@ -1016,11 +1016,14 @@ if(TARGET havne-cli)
         target_link_libraries(cli_write_fixture PRIVATE ecuio-core
             GTest::gtest)
         app_enable_warnings(cli_write_fixture)
+        set(_write_modes keyoff_words,unread)
         if(WIN32)
-            set(_cli_write ${CMAKE_CURRENT_SOURCE_DIR}/cli_write.py)
+            set(_write_modes written,restore,corrupt,read_back,read_silent,raw,held,cancel,check,restored,plans,image,clear,reads,kernel,keyoff,points,vin,keyoff_past,${_write_modes})
+        endif()
+        if(_app_j2534)
             add_test(NAME CliWriteTest.TheWritesRunThroughTheFakeFlash
-                COMMAND ${Python3_EXECUTABLE} ${_cli_write}
-                        written,restore,corrupt,read_back,read_silent,raw,held,cancel,check,restored,plans,image,clear,reads,kernel,keyoff,points,vin,keyoff_words,unread
+                COMMAND ${Python3_EXECUTABLE}
+                        ${CMAKE_CURRENT_SOURCE_DIR}/cli_write.py ${_write_modes}
                         $<TARGET_FILE:havne-cli>
                         $<TARGET_FILE:cli_write_fixture>
                         $<TARGET_FILE:fake_j2534>)

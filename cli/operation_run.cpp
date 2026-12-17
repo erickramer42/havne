@@ -204,15 +204,23 @@ void show_progress(Output& out, const ecuio_operation_state_t& s, Watch* w)
     }
 }
 
+bool asked(const ecuio_operation_state_t& s, const Watch& w)
+{
+    return w.write && s.phase == ECUIO_OPERATION_PHASE_IGNITION_OFF &&
+           w.phase == ECUIO_OPERATION_PHASE_IGNITION_OFF;
+}
+
 void take_interrupt(ecuio_session_t* session, const ecuio_operation_state_t& s,
                     Watch* w)
 {
     w->past_floor =
-        w->past_floor || (w->write && cli::write_past_floor(s.phase));
+        w->past_floor ||
+        (w->write && (cli::write_past_floor(s.phase) ||
+                      s.phase == ECUIO_OPERATION_PHASE_IGNITION_OFF));
     if (!g_interrupted.load() || w->canceled || w->said_whole) {
         return;
     }
-    if (w->write && s.phase == ECUIO_OPERATION_PHASE_IGNITION_OFF) {
+    if (asked(s, *w)) {
         w->said_whole = true;
         w->canceled = ecuio_session_operation_cancel_clean(session) == ECUIO_OK;
         std::fprintf(stderr, "havne-cli: %s\n",
@@ -526,7 +534,9 @@ ecuio_operation_state_t follow(Output& out, ecuio_session_t* session,
         s = ecuio_operation_state_t{};
         s.struct_size = sizeof s;
         ecuio_session_get_operation(session, &s);
-        if (cancel_at(cli::dump_phase_word(s.phase))) {
+        if (cancel_at(cli::dump_phase_word(s.phase)) &&
+            (s.phase != ECUIO_OPERATION_PHASE_IGNITION_OFF ||
+             w.phase == s.phase)) {
             g_interrupted.store(true);
         }
         take_interrupt(session, s, &w);
