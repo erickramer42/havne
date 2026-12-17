@@ -446,11 +446,9 @@ def ci_build(paths):
 
 OWN_TABLE = [
     ("load", r"tests/bench_bridge|app/bridge"),
-    ("cross", r"surrogate/|core/src/(j2534_|surrogate_log_names\.h)|core/include/ecuio/(j2534|surrogate_protocol)"
-              r"|core/include/|tests/\w*j2534|scripts/verify\.sh$"),
     ("fuzz", r"fuzz/|core/include/"),
-    ("packages", r"packaging/"),
-    ("apple", r"app/(ios|macos)/|packaging/|(?:.*/)?Info\.plist|\.github/workflows/(macos-app|ios-ipa)\.yml"),
+    ("mac", r"app/|cli/|packaging/|third_party/|core/include/"
+            r"|core/src/(elm327_(port|tcp|transport|stream|listen)|serial_ports|host_|win_utf8|store_file|dump_file|folder_files)"),
 ]
 
 
@@ -548,24 +546,24 @@ def selftest():
     ]:
         check(f"ci tidy {paths}", ci_tidy(paths), tidy_want)
         check(f"ci build {paths}", ci_build(paths), build_want)
-    none = dict(load="no", cross="no", fuzz="no", packages="no", apple="no")
+    none = dict(load="no", fuzz="no", mac="no")
     everything = {group: "yes" for group in none}
     for paths, want in [
-        (["app/qml/Main.qml", "docs/ci.md"], none),
-        (["surrogate/main.cpp"], {**none, "cross": "yes"}),
-        (["core/src/j2534_loader.cpp"], {**none, "cross": "yes"}),
+        (["docs/ci.md", "tests/test_core.cpp"], none),
+        (["surrogate/main.cpp"], none),
+        (["core/src/j2534_loader.cpp"], none),
+        (["core/src/sim.cpp"], none),
         (["fuzz/fuzz_vin.cpp"], {**none, "fuzz": "yes"}),
-        (["core/include/ecuio/ecuio.h"], {**none, "cross": "yes", "fuzz": "yes"}),
-        (["packaging/linux/make-appimage.sh"], {**none, "packages": "yes", "apple": "yes"}),
-        (["packaging/windows/installer.nsi"], {**none, "packages": "yes", "apple": "yes"}),
-        (["app/ios/Info.plist.in"], {**none, "apple": "yes"}),
-        (["app/macos/Info.plist.in"], {**none, "apple": "yes"}),
-        (["app/ios/Assets.xcassets/Contents.json"], {**none, "apple": "yes"}),
-        (["app/macos_notes.txt", "app/iosfoo/a.cpp"], none),
-        ([".github/workflows/macos-app.yml"], {**none, "apple": "yes"}),
-        (["app/bridge_files.cpp"], {**none, "load": "yes"}),
+        (["core/include/ecuio/ecuio.h"], {**none, "fuzz": "yes", "mac": "yes"}),
+        (["core/src/elm327_tcp.cpp"], {**none, "mac": "yes"}),
+        (["core/src/host_awake.cpp"], {**none, "mac": "yes"}),
+        (["packaging/linux/make-appimage.sh"], {**none, "mac": "yes"}),
+        (["app/macos/Info.plist.in"], {**none, "mac": "yes"}),
+        (["app/qml/Main.qml"], {**none, "mac": "yes"}),
+        (["cli/main.cpp"], {**none, "mac": "yes"}),
+        (["app/bridge_files.cpp"], {**none, "load": "yes", "mac": "yes"}),
         (["tests/bench_bridge.cpp"], {**none, "load": "yes"}),
-        (["app/qml/Main.qml", "tests/test_bridge_session.cpp"], none),
+        (["tests/test_bridge_session.cpp"], none),
         (["CMakeLists.txt"], everything),
         ([".github/workflows/ci.yml"], everything),
         (["tests/CMakeLists.txt"], none),
