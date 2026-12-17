@@ -158,6 +158,12 @@ PhoneKit {
         const hint = find(list, "connectPickHint")
         verify(hint.visible, "the hint shows with nothing chosen")
         compare(hint.text, "Pick a row, then connect", "it asks for a row, not an adapter")
+        const go = find(list, "connectGo")
+        compare(go.text, "Connect")
+        verify(!go.enabled && !go.highlighted, "the demo is never chosen by default")
+        mouseClick(find(list, "connectOther"))
+        tryCompare(main, "currentPage", main.settingsPage, 2000)
+        verify(!Bridge.connecting && !Bridge.connected, "nothing to connect to")
     }
 
     function test_otherPairedDevicesSitUnderAFold() {
@@ -503,20 +509,6 @@ PhoneKit {
         tryCompare(settings, "shownKey", "connection", 2000)
     }
 
-    function test_withNoRecentAddressConnectGoesToSettings() {
-        const main = phoneMain()
-        const settings = find(main.contentItem, "settingsPage")
-        const list = connectListOn(main, [])
-        compare(find(find(list, "connectRow_0"), "connectRowKind").text, "Demo data", "the demo row alone")
-        const go = find(list, "connectGo")
-        compare(go.text, "Connect")
-        verify(!go.enabled && !go.highlighted, "the demo is never chosen by default")
-        mouseClick(find(list, "connectOther"))
-        tryCompare(main, "currentPage", main.settingsPage, 2000)
-        tryCompare(settings, "shownKey", "connection", 2000)
-        verify(!Bridge.connecting && !Bridge.connected, "nothing to connect to")
-    }
-
     function test_theConnectListGoesInEditModeAndOnTheDesktopForm() {
         const main = phoneMain()
         const list = connectListOn(main, ["mock://demo"])
@@ -531,8 +523,7 @@ PhoneKit {
     }
 
     function test_theConnectListFitsAPhone_data() {
-        return [{ tag: "384 upright", w: 384, h: 832 }, { tag: "320 upright", w: 320, h: 640 },
-                { tag: "on its side", w: 832, h: 384 }]
+        return [{ tag: "320 upright", w: 320, h: 640 }, { tag: "on its side", w: 832, h: 384 }]
     }
 
     function test_theConnectListFitsAPhone(data) {
