@@ -75,8 +75,8 @@ CONSTANTS Rogue, MaxRuns, MaxFaults, MaxPending, Layout, CloseRoutine
 \* (closing_quiet_seen), else until any answer; 30 s on (kClosingWaitUs)
 \* CloseGiveUp ends it: answered throughout with no restart seen
 \* (closing_unseen), the close goes on; else (closing_silent) it ends,
-\* nothing asked or cleared, and closing_return asks the modules beside
-\* nothing (gone). The prompt follows only a run past its burst or written
+\* nothing asked or cleared. Either way closing_return asks the modules
+\* beside nothing (gone). The prompt follows only a run past its burst or written
 \* and not held (Closes: keyoff_due's finished). keyoff_routines sends
 \* nothing for a flash: closing_skip wants own entered, and the leave left
 \* it. Then keyoff_asking until KeyOffPolls in a row go unanswered after
