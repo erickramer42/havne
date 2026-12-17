@@ -490,6 +490,7 @@ ecuio_status_t ecuio_session_operation_restore(
  * and the state says what became of the run. ECUIO_ERR_NULL_ARGUMENT for
  * a NULL session.
  */
+/* trap: from a flash's first erase it does nothing: ECUIO_ERR_IN_USE */
 ecuio_status_t ecuio_session_operation_cancel(ecuio_session_t* session);
 /* As _cancel, refused once a flash's first erase has gone: ECUIO_ERR_IN_USE */
 ecuio_status_t ecuio_session_operation_cancel_clean(ecuio_session_t* session);

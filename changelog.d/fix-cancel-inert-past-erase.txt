@@ -1,0 +1,2 @@
+### Changed
+- `ecuio_session_operation_cancel` follows `ecuio_session_operation_cancel_clean`'s rule: from a flash's or a restore's first erase it does nothing and returns `ECUIO_ERR_IN_USE`, so no cancel through the C ABI leaves a module part-written. Before the first erase it cancels as before.

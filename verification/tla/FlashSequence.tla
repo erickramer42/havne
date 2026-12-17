@@ -12,6 +12,9 @@ CONSTANTS Rogue, MaxRuns, MaxFaults, MaxPending, Layout
 \* then request_flash.h flash_offer through flash_send_ok and
 \* flash_gate_pass; a claim reaching Boot is flash_gate_begin's refusal.
 \* Answer: operation_flash.h flash_reply and flash_gate_answered.
+\* Cancel: core_operation.cpp ecuio_session_operation_cancel_clean, which
+\* the plain _cancel calls: refused, nothing stored, once flash_offer's gate
+\* passed the first erase.
 \* Timeout: flash_silence. Read: the read-back after a passed check
 \* (operation_flash.h flash_read_back_taken, flash_verify.h), the plan
 \* declaring a read of every sector; CorruptBlock is a block the module
@@ -479,6 +482,7 @@ Pending ==
 
 Cancel ==
     /\ Busy
+    /\ ~run.sentErase
     /\ ~run.canceled
     /\ faults < MaxFaults
     /\ faults' = faults + 1
@@ -598,6 +602,8 @@ WireInMap ==
 HelperInRam == \A q \in sent : q.svc = "hdl" => q.field \in RamRanges
 
 HelperBeforeFloor == ~late
+
+CancelBeforeFloor == run.result = "canceled" => ~run.sentErase
 
 PreFloorClean ==
     (run.ph \in {"leave", "ended"} /\ ~run.sentErase /\ ~run.rec)

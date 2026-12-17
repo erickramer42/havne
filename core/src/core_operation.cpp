@@ -876,18 +876,7 @@ ecuio_status_t ecuio_session_operation_restore(
 
 ecuio_status_t ecuio_session_operation_cancel(ecuio_session_t* session)
 {
-    if (session == nullptr) {
-        return ECUIO_ERR_NULL_ARGUMENT;
-    }
-    session_run* o = session->operation_live.load(std::memory_order_acquire);
-    if (o != nullptr) {
-        const uint8_t stage = o->stage.load(std::memory_order_acquire);
-        if (stage == ecuio_operation::kStageArmed ||
-            stage == ecuio_operation::kStageRunning) {
-            o->cancel.store(true, std::memory_order_relaxed);
-        }
-    }
-    return ECUIO_OK;
+    return ecuio_session_operation_cancel_clean(session);
 }
 
 ecuio_status_t ecuio_session_operation_cancel_clean(ecuio_session_t* session)

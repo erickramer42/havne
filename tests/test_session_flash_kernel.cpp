@@ -317,7 +317,7 @@ TEST(SessionFlashKernelTest, AWholeRecoveryOrRestoreClosesAsACleanFlashDoes)
 
 TEST(SessionFlashKernelTest, AnEndPastTheBurstClosesUnlessTheModuleIsHeld)
 {
-    enum class End { left, closed, held, kept };
+    enum class End { left, closed, held, kept, written };
     struct Row {
         const char* name;
         std::function<bool(const Bench&)> at;
@@ -343,15 +343,9 @@ TEST(SessionFlashKernelTest, AnEndPastTheBurstClosesUnlessTheModuleIsHeld)
          false, false, ECUIO_OPERATION_END_CANCELED, End::closed},
         {"refused before the erase", nullptr, false, true,
          ECUIO_OPERATION_END_REFUSED, End::closed},
-        {"canceled past the first erase",
+        {"a cancel past the first erase does nothing",
          [](const Bench& x) { return x.s->operation->f.erase_sent; }, false,
-         false, ECUIO_OPERATION_END_RECOVERY_NEEDED, End::held},
-        {"canceled after the write",
-         [](const Bench& x) {
-             return x.s->operation->f.result ==
-                    ecuio_operation::flash_end::written;
-         },
-         false, false, ECUIO_OPERATION_END_WRITTEN, End::kept},
+         false, ECUIO_OPERATION_END_WRITTEN, End::written},
         {"unanswered past the first erase", nullptr, true, false,
          ECUIO_OPERATION_END_RECOVERY_NEEDED, End::held},
     };
@@ -369,7 +363,9 @@ TEST(SessionFlashKernelTest, AnEndPastTheBurstClosesUnlessTheModuleIsHeld)
         b.while_out = [&](Bench& x) {
             if (row.at && !canceled && !x.sent.empty() && row.at(x)) {
                 canceled = true;
-                EXPECT_EQ(ecuio_session_operation_cancel(x.s), ECUIO_OK);
+                EXPECT_EQ(ecuio_session_operation_cancel(x.s),
+                          row.how == End::written ? ECUIO_ERR_IN_USE
+                                                  : ECUIO_OK);
             }
         };
         ASSERT_EQ(start(b, nullptr, ECUIO_OPERATION_MAY_CLEAR), ECUIO_OK)
@@ -380,6 +376,11 @@ TEST(SessionFlashKernelTest, AnEndPastTheBurstClosesUnlessTheModuleIsHeld)
         if (row.how == End::closed) {
             closed_keyed_off(b, asked, 0);
             EXPECT_EQ(first_of(b, kErase), b.sent.size());
+            continue;
+        }
+        if (row.how == End::written) {
+            closed_keyed_off(b, asked, first_of(b, kErase));
+            EXPECT_EQ(b.region(kCode, 2 * kSector), image_two_sectors());
             continue;
         }
         EXPECT_EQ(first_of(b, kClearAll), b.sent.size());
