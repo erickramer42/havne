@@ -51,13 +51,25 @@ def jobs_of(run_id):
     return [json.loads(line) for line in gh_api(jobs_path(run_id)).splitlines() if line.strip()]
 
 
+def never_ran(job):
+    return not job.get("runner_name") and not job.get("steps")
+
+
+def apple_reason(job):
+    if not job["name"].startswith(APPLE_PREFIXES):
+        return None
+    concl = job.get("conclusion") or ""
+    if concl.startswith("cancel"):
+        return "canceled"
+    if concl == "failure" and never_ran(job):
+        return "no runner"
+    return None
+
+
 def verdict(job):
-    name, concl = job["name"], job.get("conclusion")
-    if concl in ("success", "skipped"):
+    if job.get("conclusion") in ("success", "skipped"):
         return "ok"
-    if (concl or "").startswith("cancel") and name.startswith(APPLE_PREFIXES):
-        return "excused"
-    return "bad"
+    return "excused" if apple_reason(job) else "bad"
 
 
 def base_name(name):
@@ -68,13 +80,8 @@ def picked(jobs, skip, only):
     return [j for j in jobs if j["name"] != skip and (only is None or base_name(j["name"]) in only)]
 
 
-def never_ran(job):
-    return not job.get("runner_name") and not job.get("steps")
-
-
 def rerunnable(job):
-    return ((job.get("conclusion") or "").startswith("cancel")
-            and job["name"].startswith(APPLE_PREFIXES) and never_ran(job))
+    return apple_reason(job) is not None and never_ran(job)
 
 
 def should_rerun(jobs, attempt):
@@ -163,6 +170,10 @@ def selftest():
     check("an Apple job that failed fails", verdict(job("macos-build", "failure")) == "bad")
     check("a Linux job canceled before a runner fails",
           verdict(job("linux-build", "canceled", "", ())) == "bad")
+    check("an Apple job never acquired by a runner is excused",
+          verdict(job("macos-build", "failure", "", ())) == "excused")
+    check("a Linux job never acquired fails", verdict(job("linux-build", "failure", "", ())) == "bad")
+    check("an Apple job that ran and failed fails", verdict(job("ios-build", "failure")) == "bad")
     check("a rerun asks for the failed jobs only", rerun_argv("7") == ["gh", "run", "rerun", "7", "--failed"])
     stuck = job("macos-build", "canceled", "", ())
     check("an Apple job canceled before a runner is rerun", should_rerun([job("a", "success"), stuck], 1))
@@ -172,6 +183,11 @@ def selftest():
           not should_rerun([stuck, job("linux-build", "failure")], 1))
     check("a Linux job canceled before a runner is not rerun",
           not should_rerun([job("linux-build", "canceled", "", ())], 1))
+    check("an Apple job never acquired by a runner is rerun",
+          should_rerun([job("a", "success"), job("ios-build", "failure", "", ())], 1))
+    check("a Linux job never acquired is not rerun",
+          not should_rerun([job("linux-build", "failure", "", ())], 1))
+    check("an Apple job that ran and failed is not rerun", not should_rerun([job("macos-build", "failure")], 1))
     check("a run with every job passed is not rerun", not should_rerun([job("a", "success")], 1))
     named = [job(n, "success") for n in ("win-build (1/2)", "ios-build / build", "linux-build", "ci-result")]
     check("--only takes a matrix leg and a called job by their base name",
@@ -206,7 +222,7 @@ def main(argv):
     for job in jobs:
         v = verdict(job)
         if v == "excused":
-            print(f"excused  {job['name']}: canceled")
+            print(f"excused  {job['name']}: {apple_reason(job)}")
         elif v == "bad":
             bad += 1
             print(f"FAILED   {job['name']}: {job.get('status')} {job.get('conclusion')}")
