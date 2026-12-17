@@ -518,6 +518,7 @@ void OperationFlow::answered(const QVariantMap& ask, uint32_t session,
             words = QString::fromUtf8(ecuio_status_string(rc));
         }
         log(QStringLiteral("Operation %1 not started: %2").arg(m_plan, words));
+        readCandidates();
         emit stateChanged();
         emit started(false, words);
         return;
@@ -543,7 +544,10 @@ QVariantMap OperationFlow::cancel()
         return answer(false, QStringLiteral("No run is under way"));
     }
     if (ecuio_session_operation_cancel_clean(m_session) == ECUIO_ERR_IN_USE) {
-        return answer(false, QString::fromLatin1(cli::kPastFloorWords));
+        QVariantMap refused =
+            answer(false, QString::fromLatin1(cli::kPastFloorWords));
+        refused.insert(QStringLiteral("pastFloor"), true);
+        return refused;
     }
     return answer(true, QStringLiteral("Stopping once the request that is out "
                                        "has ended"));

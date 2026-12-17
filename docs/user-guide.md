@@ -264,11 +264,12 @@ write has run only against the simulated ECU, never on a car.
 3. Every write is held to the module's **memory map** in the plugin ([ADR-0072](adr/flash.md)): a flash
    naming no map is refused at import, a module whose identifier (hardware, software or base) the map
    doesn't list is refused before anything is sent, and a request outside the map never goes out.
-4. Once a flash, restore or recover starts, the app hides **Cancel** and says "Don't interrupt: this takes a while",
-   and `havne-cli` prints the same line and asks you to keep its window and the link to the car open until it
-   ends: the steps before the erase take seconds, so the last cancel is the confirm step, before anything is
-   sent. **Cancel** comes back only at the ignition-off prompt, where the write is whole and closing is safe. A
-   copy keeps its **Cancel**. At a plan's "turn the ignition off now" question `havne-cli` repeats the
+4. A flash, restore or recover offers **Cancel** until its first erase, as `havne-cli` and the Python binding do:
+   the run stops cleanly and nothing is erased or written. The steps before the erase take seconds, so
+   **Cancel** is for a stall there (a slow unlock, the wait for the VIN). Past the first erase the app says
+   "Don't interrupt: this takes a while" and hides **Cancel**, and `havne-cli` asks you to keep its window and
+   the link to the car open until it ends. **Cancel** comes back at the ignition-off prompt, where the write
+   is whole and closing is safe. A copy keeps its **Cancel**. At a plan's "turn the ignition off now" question `havne-cli` repeats the
    question until the module goes quiet; Ctrl+C there says the write is whole and journaled and whether the
    question was stopped. If it wasn't, turning the ignition off clears the codes the write set, and closing
    the window leaves them uncleared.

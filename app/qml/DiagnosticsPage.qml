@@ -227,6 +227,8 @@ Page {
     function operationCancel() {
         const r = Bridge.operation.cancel()
         operationNote = r.words
+        if (r.pastFloor === true)
+            operationPanel.pastFloor = true
     }
     Connections {
         target: Bridge.operation

@@ -194,7 +194,12 @@ TestCase {
         const p = panel({ running: true, runState: { phase: "writing", percent: 40, sectors: 8, sectorsDone: 3 } })
         verify(!find(p, "operationStart").visible)
         verify(!find(p, "operationParked").visible)
-        verify(!find(p, "operationCancel").visible, "a flash hides Cancel")
+        verify(find(p, "operationCancel").visible, "a flash offers Cancel until its first erase")
+        verify(find(p, "operationCancelClean").visible)
+        verify(!find(p, "operationNoInterrupt").visible)
+        p.pastFloor = true
+        verify(!find(p, "operationCancel").visible, "a refused cancel hides it")
+        verify(!find(p, "operationCancelClean").visible)
         verify(find(p, "operationNoInterrupt").visible)
         compare(find(p, "operationNoInterrupt").text, "Don't interrupt: this takes a while")
         compare(find(p, "operationProgress").text, "writing · 40 % · sector 3 of 8")
@@ -210,9 +215,11 @@ TestCase {
         verify(!find(p, "operationNoInterrupt").visible)
         p.kind = "restore"
         p.plan = flashPlan
-        verify(!find(p, "operationCancel").visible, "a restore hides Cancel")
+        verify(find(p, "operationCancel").visible, "a restore offers Cancel before the erase")
         p.kind = "recover"
-        verify(!find(p, "operationCancel").visible, "a recover hides Cancel")
+        verify(find(p, "operationCancel").visible, "a recover offers Cancel before the erase")
+        p.pastFloor = true
+        verify(!find(p, "operationCancel").visible, "a recover past the floor hides Cancel")
         verify(find(p, "operationNoInterrupt").visible)
         verify(!find(p, "operationWriteWhole").visible)
         p.runState = { phase: "ignition_off" }
@@ -227,6 +234,9 @@ TestCase {
         compare(spy.count, 1, "the same cancel call")
         p.runState = { phase: "writing" }
         verify(!find(p, "operationCancel").visible, "Cancel goes again after the prompt phase")
+        p.running = false
+        p.running = true
+        verify(find(p, "operationCancel").visible, "a new run starts before its floor")
         p.runState = {}
         p.kind = "dump"
         p.plan = Object.assign({}, dumpPlan, { writes: true })

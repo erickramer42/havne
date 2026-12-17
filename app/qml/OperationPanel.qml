@@ -15,6 +15,7 @@ Rectangle {
     property var runState: ({})
     property bool running: false
     property bool spent: false
+    property bool pastFloor: false
     property bool fileOffered: true
     property string note: ""
     property string pickedFile: ""
@@ -32,7 +33,7 @@ Rectangle {
     onPlanChanged: freshQuestion()
     onKindChanged: freshQuestion()
     onCandidatesChanged: pick.picked = -1
-    onRunningChanged: if (running) { clearCausedBox.checked = false; ownRestoreBox.checked = false }
+    onRunningChanged: { pastFloor = false; if (running) { clearCausedBox.checked = false; ownRestoreBox.checked = false } }
 
     function freshQuestion() {
         pickedLabel = ""
@@ -277,12 +278,21 @@ Rectangle {
         Label {
             textFormat: Text.PlainText
             objectName: "operationNoInterrupt"
-            visible: root.running && root.noInterrupt && !root.atIgnitionOff
+            visible: root.running && root.noInterrupt && !root.atIgnitionOff && root.pastFloor
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             text: qsTr("Don't interrupt: this takes a while")
             font.weight: Font.DemiBold
             color: Theme.warning
+        }
+        Label {
+            textFormat: Text.PlainText
+            objectName: "operationCancelClean"
+            visible: root.running && root.noInterrupt && !root.atIgnitionOff && !root.pastFloor
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            text: qsTr("Cancel stops this cleanly until the first erase. After that the write runs to its end: don't interrupt it.")
+            color: Theme.text
         }
         Repeater {
             objectName: "operationWarnings"
@@ -331,7 +341,7 @@ Rectangle {
             }
             ThemedButton {
                 objectName: "operationCancel"
-                visible: root.running && (!root.noInterrupt || root.atIgnitionOff)
+                visible: root.running && (!root.noInterrupt || root.atIgnitionOff || !root.pastFloor)
                 text: qsTr("Cancel")
                 onClicked: root.cancelChosen()
             }
