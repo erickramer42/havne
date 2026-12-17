@@ -213,9 +213,10 @@ inline void on_frame(ecuio_session_t* s, const ecuio_request_engine* e,
                      uint32_t c, const uint8_t* bytes, uint32_t len)
 {
     session_run* o = s->operation_live.load(std::memory_order_acquire);
-    if (o == nullptr || c != o->talk_at || len == 0 ||
-        o->stage.load(std::memory_order_acquire) != kStageRunning || !o->out ||
-        o->fed || o->orphan) {
+    // trap: the stage first: outside kStageRunning the caller may be arming o
+    if (o == nullptr ||
+        o->stage.load(std::memory_order_acquire) != kStageRunning ||
+        c != o->talk_at || len == 0 || !o->out || o->fed || o->orphan) {
         return;
     }
     if (o->own_out) {

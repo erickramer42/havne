@@ -27,6 +27,7 @@
 #include "part_written.h"
 #include "recovery_open.h"
 #include "session.h"
+#include "test_hook.h"
 
 #include <algorithm>
 #include <atomic>
@@ -44,6 +45,7 @@ using ecuio_operation::plan;
 using ecuio_operation::session_run;
 
 std::atomic<bool> g_write_class{false};
+ecuio_seam::hook g_before_arm;
 
 int64_t utc_now()
 {
@@ -370,6 +372,7 @@ void arm(ecuio_session_t* s, session_run& o, const plan& p,
          std::unique_ptr<dump_sink> sink, uint32_t channel, uint32_t index,
          bool marked, bool write, uint32_t checks, bool held)
 {
+    g_before_arm.call();
     o.write = write;
     o.start_checks = checks;
     o.held_awake = held;
@@ -803,6 +806,11 @@ extern "C" {
 void ecuio_test_operation_write_class(int on)
 {
     g_write_class.store(on != 0);
+}
+
+void ecuio_test_operation_before_arm(void (*hook)(void* user), void* user)
+{
+    g_before_arm.set(hook, user);
 }
 #endif
 
