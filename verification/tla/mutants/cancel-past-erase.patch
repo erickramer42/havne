@@ -1,0 +1,11 @@
+expect: CancelBeforeFloor FlashSequence
+
+--- a/FlashSequence.tla
++++ b/FlashSequence.tla
+@@ -512,6 +512,5 @@
+ Cancel ==
+     /\ Busy
+-    /\ ~run.sentErase
+     /\ ~run.canceled
+     /\ faults < MaxFaults
+     /\ faults' = faults + 1

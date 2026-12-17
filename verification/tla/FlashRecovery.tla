@@ -370,17 +370,6 @@ Cancel ==
     /\ Working
     /\ ~Clean
     /\ run.at # "done"
-    /\ ~run.canceled
-    /\ run' = IF run.asked THEN [run EXCEPT !.canceled = TRUE]
-              ELSE Stop(run, "canceled")
-    /\ UNCHANGED <<mapped, head, stampKept, mem, disk, file, sess, hold, jw, runs,
-                   edits,
-                   atHandWrong, touched>>
-
-CancelClean ==
-    /\ Working
-    /\ ~Clean
-    /\ run.at # "done"
     /\ run.gate = "open"
     /\ LET r == [run EXCEPT !.gate = "canceled"]
        IN run' = IF run.asked THEN [r EXCEPT !.canceled = TRUE]
@@ -465,7 +454,7 @@ Worker ==
 
 Next ==
     \/ Connect \/ Close \/ StartFlash \/ StartRecovery \/ Worker
-    \/ Cancel \/ CancelClean \/ EditFile \/ SameStampEdit
+    \/ Cancel \/ EditFile \/ SameStampEdit
     \/ RefuseOutside \/ PlanChanged
 
 Spec ==
@@ -498,6 +487,8 @@ JournalCoversPartWrite ==
 WrittenEndsDone ==
     (run.ph = "ended" /\ run.end \in {"WRITTEN", "RECOVERED"})
         => disk.st # "writing" \/ run.jfail
+
+CancelBeforeFloor == run.result = "canceled" => ~run.sent
 
 NoProtectedWrite == prot = "O"
 

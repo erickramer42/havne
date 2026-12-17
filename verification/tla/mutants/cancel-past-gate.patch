@@ -1,0 +1,13 @@
+expect: CancelBeforeFloor FlashRecovery
+
+--- a/FlashRecovery.tla
++++ b/FlashRecovery.tla
+@@ -370,7 +370,7 @@
+     /\ Working
+     /\ ~Clean
+     /\ run.at # "done"
+-    /\ run.gate = "open"
++    /\ run.gate # "canceled"
+     /\ LET r == [run EXCEPT !.gate = "canceled"]
+        IN run' = IF run.asked THEN [r EXCEPT !.canceled = TRUE]
+                  ELSE Stop(r, "canceled")

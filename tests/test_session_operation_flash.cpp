@@ -107,55 +107,27 @@ CASE_ROW(flash_erases, a_refused_erase_holds_the_module_and_keeps_its_journal,
     EXPECT_EQ(start(b), ECUIO_ERR_IN_USE) << "a recovery, not a flash";
 }
 
-TEST(SessionOperationTest, AFlashCancelSaysWhatReachedTheModule)
+TEST(SessionOperationTest, AFlashCanceledAtTheKeySaysNothingWasWritten)
 {
-    struct Row {
-        const char* name;
-        std::function<bool(const Bytes&)> at;
-        uint32_t end;
-        bool held;
-    };
-    const Row rows[] = {
-        {"at the key's send",
-         [](const Bytes& q) {
-             return q.size() > 2 && q[0] == 0x27 && q[1] % 2 == 0;
-         },
-         ECUIO_OPERATION_END_CANCELED, false},
-        {"past the floor", [](const Bytes& q) { return q[0] == 0x36; },
-         ECUIO_OPERATION_END_RECOVERY_NEEDED, true},
-    };
-    for (const Row& row : rows) {
-        SCOPED_TRACE(row.name);
-        Bench b;
-        arm(b);
-        ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
-        bool asked = false;
-        b.while_out = [&](Bench& x) {
-            if (!asked && row.at(x.sent.back())) {
-                asked = true;
-                EXPECT_EQ(ecuio_session_operation_cancel(x.s), ECUIO_OK);
-            }
-        };
-        ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
-        const ecuio_operation_state_t v = b.until_ended(20000);
-        ASSERT_TRUE(asked);
-        EXPECT_EQ(v.end, row.end) << v.words;
-        EXPECT_EQ(std::string(v.words).find("nothing was kept"),
-                  std::string::npos)
-            << v.words;
-        EXPECT_EQ(v.checks & (ECUIO_OPERATION_CHECK_ERASED |
-                              ECUIO_OPERATION_CHECK_WROTE),
-                  row.held ? ECUIO_OPERATION_CHECK_ERASED |
-                                 ECUIO_OPERATION_CHECK_WROTE
-                           : 0u)
-            << "the module took the block the cancel waited on";
-        if (row.held) {
-            EXPECT_EQ(std::string(v.words).find(kEcuioHeldWords), 0u)
-                << v.words;
-        } else {
-            EXPECT_STREQ(v.words, "the run was stopped: nothing was written");
+    Bench b;
+    arm(b);
+    ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
+    bool asked = false;
+    b.while_out = [&](Bench& x) {
+        const Bytes& q = x.sent.back();
+        if (!asked && q.size() > 2 && q[0] == 0x27 && q[1] % 2 == 0) {
+            asked = true;
+            EXPECT_EQ(ecuio_session_operation_cancel(x.s), ECUIO_OK);
         }
-    }
+    };
+    ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = b.until_ended(20000);
+    ASSERT_TRUE(asked);
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_CANCELED) << v.words;
+    EXPECT_STREQ(v.words, "the run was stopped: nothing was written");
+    EXPECT_EQ(v.checks & (ECUIO_OPERATION_CHECK_ERASED |
+                          ECUIO_OPERATION_CHECK_WROTE),
+              0u);
 }
 
 TEST(SessionOperationTest, ACleanCancelActsOnlyBeforeTheFirstErase)
