@@ -71,15 +71,16 @@ struct ScratchDir : QTemporaryDir {
     }
 };
 
-inline bool openSettled(RecordingView& v, const QString& folder)
+inline bool openSettled(RecordingView& v, const QString& folder, int ms = 10000)
 {
     v.open(folder);
-    return waitFor([&] { return settled(v); });
+    return waitFor([&] { return settled(v); }, ms);
 }
 
-inline ::testing::AssertionResult opened(RecordingView& v, const QString& folder)
+inline ::testing::AssertionResult opened(RecordingView& v,
+                                         const QString& folder, int ms = 10000)
 {
-    if (!openSettled(v, folder)) {
+    if (!openSettled(v, folder, ms)) {
         return ::testing::AssertionFailure() << "the open never settled";
     }
     if (v.state() != RecordingView::Open) {

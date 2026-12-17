@@ -427,9 +427,7 @@ TEST(RecordingViewTest, AStatisticsAskDuringAMeansPassIsAnsweredBeforeItEnds)
     const QString folder = denseRecording(dir);
     ASSERT_FALSE(folder.isEmpty());
     RecordingView v;
-    v.open(folder);
-    ASSERT_TRUE(waitFor([&] { return settled(v); }, 120000));
-    ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
+    ASSERT_TRUE(opened(v, folder, 120000));
     const QVariantList ids{0, 1, 2};
     const int columns = 65536;
     QElapsedTimer timer;
