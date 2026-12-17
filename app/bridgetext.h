@@ -10,7 +10,7 @@
 #include <QtGlobal>
 
 #include "ecuio/core.h"
-#include "refused_signals.h"
+#include "ecuio/profile.h"
 
 // What the bridge's source files say in more than one of them: a path for
 // display, a failed call in words, the activity log's numbers. Internal:
@@ -59,7 +59,7 @@ inline QString nrcWords(const char* name)
 
 inline QString nrcText(uint8_t nrc)
 {
-    return nrcWords(cli::nrc_name(nrc));
+    return nrcWords(ecuio_nrc_name(nrc));
 }
 
 inline QString timeoutLine(bool refused)

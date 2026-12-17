@@ -224,12 +224,6 @@ public:
     // (ecuio_session_get_absent_signals): those rows are hidden too, and
     // the rest are judged by their support alone. A new set shows all.
     void applyAbsent(const std::vector<uint16_t>& ids);
-    // The signals their ECU refused with a negative reply, each with the
-    // refusal's words (cli/refused_signals.h, from the channels' support
-    // reports): Live shows the words in place of a value, never a blank.
-    // Each call judges every row afresh; a new set refuses none. A
-    // refused row gives its place in the default plot to the next, as a
-    // hidden one does: it never has a value to draw.
     struct Refusal {
         uint16_t id = 0;
         QString words; // "Refused: request out of range (7F 22 31)"

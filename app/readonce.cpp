@@ -18,7 +18,6 @@
 #include <vector>
 
 #include "ecuio/core.h"
-#include "refused_signals.h" /* cli/: the negative codes' names */
 
 namespace {
 

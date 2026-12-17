@@ -3,7 +3,6 @@
 
 #include "sessionbridge.h"
 #include "bridgetext.h"
-#include "refused_signals.h" /* cli/: the signals an ECU refuses, as havne-cli says them */
 #include "default_pick.h" /* cli/: the default pick, as havne-cli's --pick ranked */
 #include "scan_line.h"       /* cli/: when a module's session earns a line */
 #include "ecuio/signal_sets.h"
@@ -230,25 +229,7 @@ void SessionBridge::pollChannelSupport()
             }
         }
         m_signalModel->applyNoRoom(noRoom);
-        std::vector<SignalListModel::Refusal> refused;
-        for (const cli::RefusedSignal& r :
-             cli::refused_signals(ecuio_session_signal_set(m_session),
-                                  m_supportReports, m_channelCount)) {
-            refused.push_back({r.id, refusalText(r.request[0], r.nrc),
-                               refusalCode(r.request[0], r.nrc)});
-        }
-        m_signalModel->applyRefused(refused);
-        std::vector<std::pair<uint32_t, uint32_t>> more;
-        for (const cli::RefusedMore& m :
-             cli::refused_unlisted(ecuio_session_signal_set(m_session),
-                                   m_supportReports, m_channelCount)) {
-            more.emplace_back(m.rx_id, m.count);
-        }
-        const QString unnamed = refusedUnnamedText(more);
-        if (unnamed != m_refusedUnnamed) {
-            m_refusedUnnamed = unnamed;
-            emit refusedUnnamedChanged();
-        }
+        applyRefusals();
     }
     // Live hides the rows core judges unsupported from the reports
     // (ADR-0039)
@@ -261,6 +242,37 @@ void SessionBridge::pollChannelSupport()
             count, static_cast<uint32_t>(m_unsupportedRead.size()));
         m_signalModel->applyUnsupported(std::vector<uint16_t>(
             m_unsupportedRead.begin(), m_unsupportedRead.begin() + count));
+    }
+}
+
+void SessionBridge::applyRefusals()
+{
+    const ecuio_signal_set_t* set = ecuio_session_signal_set(m_session);
+    std::vector<ecuio_refused_signal_t> read(set != nullptr ? set->count : 0);
+    uint32_t n = 0;
+    ecuio_status_t st = ecuio_refused_signals(
+        set, m_supportReports, m_channelCount, read.data(),
+        static_cast<uint32_t>(read.size()), &n);
+    n = st == ECUIO_OK ? n : 0;
+    std::vector<SignalListModel::Refusal> refused;
+    for (uint32_t i = 0; i < n && i < read.size(); ++i) {
+        const ecuio_refused_signal_t& r = read[i];
+        refused.push_back({r.id, refusalText(r.request[0], r.nrc),
+                           refusalCode(r.request[0], r.nrc)});
+    }
+    m_signalModel->applyRefused(refused);
+    std::vector<ecuio_refused_more_t> past(m_channelCount);
+    st = ecuio_refused_unlisted(set, m_supportReports, m_channelCount,
+                                past.data(), m_channelCount, &n);
+    n = st == ECUIO_OK ? n : 0;
+    std::vector<std::pair<uint32_t, uint32_t>> more;
+    for (uint32_t i = 0; i < n && i < past.size(); ++i) {
+        more.emplace_back(past[i].rx_id, past[i].count);
+    }
+    const QString unnamed = refusedUnnamedText(more);
+    if (unnamed != m_refusedUnnamed) {
+        m_refusedUnnamed = unnamed;
+        emit refusedUnnamedChanged();
     }
 }
 
@@ -519,7 +531,8 @@ bool BridgeFormats::nothingLeftAfterRefusals(
         requests += s.requests;
         dropped += s.dropped;
         refused = refused ||
-                  (s.dropped > 0 && cli::refused_by_reply(s.dropped_list[0]));
+                  (s.dropped > 0 &&
+                   ecuio_drop_refused(s.dropped_list[0].reason) != 0);
     }
     return refused && requests != 0 && dropped >= requests;
 }
