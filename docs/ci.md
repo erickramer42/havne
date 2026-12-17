@@ -14,8 +14,8 @@ queue's base commit.
 ## What runs when
 
 A PR to `main` runs the light tier: the build and test jobs for the paths the
-diff touches, on the fewest runners that cover them. A draft runs none until
-it is marked ready. Labels:
+diff touches, on the fewest runners that cover them. A draft runs only the light
+jobs (`ci-fast` and `ci-result` skip on it); marking it ready runs the rest. Labels:
 
 - `safety` or `abi` add `core-sanitizers` (and `diff-coverage` on its line
   counts), `core-tsan`, `fuzz`, `win-cross`, `macos-build` and `android-build`;
