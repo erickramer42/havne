@@ -303,8 +303,9 @@ CASE_ROW(close_after,
             EXPECT_EQ(std::string(r.image) == told.image, end != End::unwritten)
                 << "the report names the file the disk's journal names";
             EXPECT_EQ(r.sectors_written, 0u);
-            EXPECT_EQ(std::string(v.words).find("journal can't be written") !=
-                          std::string::npos,
+            EXPECT_EQ(std::string(v.words).find(
+                          "recover now (the journal can't be put back to the "
+                          "one before)") != std::string::npos,
                       end == End::unwritten)
                 << v.words;
         }

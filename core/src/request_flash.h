@@ -89,9 +89,8 @@ inline void flash_words_of(const session_run& o, uint32_t end, char* out,
     const flash_run& f = o.f;
     char why[64];
     if (o.journal.before_failed()) {
-        std::snprintf(out, cap,
-                      "%.70s: the journal still names this recovery's file",
-                      o.journal.words());
+        std::snprintf(out, cap, "%s",
+                      "the journal can't be put back to the one before");
     } else if (f.result == flash_end::none) {
         words_of(o, end, out, cap);
     } else if (end == ECUIO_OPERATION_END_WRITTEN && o.journal.failed()) {
