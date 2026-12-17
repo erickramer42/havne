@@ -88,7 +88,10 @@ inline void flash_words_of(const session_run& o, uint32_t end, char* out,
 {
     const flash_run& f = o.f;
     char why[64];
-    if (f.result == flash_end::none) {
+    if (o.journal.before_failed()) {
+        std::snprintf(out, cap, "%s",
+                      "the journal can't be put back to the one before");
+    } else if (f.result == flash_end::none) {
         words_of(o, end, out, cap);
     } else if (end == ECUIO_OPERATION_END_WRITTEN && o.journal.failed()) {
         std::snprintf(out, cap,
@@ -165,7 +168,7 @@ inline void flash_report(ecuio_session_t* s, const session_run& o, bool written,
     }
     ecuio_module_recovery_t& r = *slot;
     const uint32_t operation = o.operation;
-    if (flash_journal_goes_back(o)) {
+    if (flash_journal_goes_back(o) && !o.journal.before_failed()) {
         ecuio_recovery_fill(r, o.recover_before);
         r.operation = operation;
         r.attempts = o.attempts;
@@ -400,10 +403,13 @@ inline void flash_finish(ecuio_session_t* s, session_run& o,
     const flash_run& f = o.f;
     const bool written = f.result == flash_end::written;
     const bool held = !written && (flash_erase_out(f) || o.recover);
-    if (!o.journal_closed && o.journal.is_open() && !held) {
+    const bool open = !o.journal_closed && o.journal.is_open();
+    if (open && !held) {
         const uint32_t n = o.journal_base + f.done_sectors;
         o.journal.post(mark_of(
             o, written ? journal_state::done : journal_state::ready, n, n));
+    } else if (open && flash_journal_goes_back(o)) {
+        o.journal.post_before();
     }
     o.journal_closed = true;
     if (o.journal.flushed() != o.journal.posted() && !o.journal.failed()) {

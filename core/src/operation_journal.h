@@ -144,6 +144,7 @@ public:
         return flushed_.load(std::memory_order_acquire);
     }
     bool failed() const { return failed_.load(std::memory_order_acquire); }
+    bool before_failed() const { return failed() && at_before_; }
     ecuio_status_t refused() const { return refused_; }
     const char* words() const { return words_; }
     void close(bool remove);

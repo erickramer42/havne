@@ -1,0 +1,2 @@
+### Fixed
+- A recovery with another file that ends before its first erase in a live session (a cancel, or a request the adapter didn't take) puts the module's journal back as it was, so the journal on disk names the same image the recovery report does.
