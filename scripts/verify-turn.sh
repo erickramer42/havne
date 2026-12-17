@@ -2,27 +2,33 @@
 usage() {
     cat <<'EOF'
 verify-turn.sh: scripts/verify.sh through one test lock for every worktree on
-the machine, first come first served. Builds run outside the lock, one build
-slot at a time. Run it from the tree to verify; it takes verify.sh's flags.
+the machine, first come first served. Builds run outside the test lock, under
+the machine-wide build lock, one at a time. Run it from the tree to verify; it
+takes verify.sh's flags.
 
   verify-turn.sh [--suite ..|-R ..] [--no-cross] [--no-devices]
-      build half (unlocked), then the test half (locked)
+      build half (build lock), then the test half (test lock)
   verify-turn.sh --changed ..    verify.sh's plan first; each half only when
       the plan has it
-  verify-turn.sh --whole [args]  verify.sh unsplit under the lock (writes the
-      full-run stamp)
+  verify-turn.sh --whole [args]  verify.sh unsplit under the build lock and
+      then the test lock (writes the full-run stamp)
   verify-turn.sh --cross-only    build half, then the cross-arch half locked
-  verify-turn.sh --tests-only .. the lock alone, after stale_check.py (exit 3
-      on a stale test binary; VERIFY_TURN_STALE_OK=1 skips it)
-  verify-turn.sh --build-only    a build slot alone
-  verify-turn.sh --run <cmd..>   one command under the lock (a mutant's run)
+  verify-turn.sh --tests-only .. the test lock alone, after stale_check.py
+      (exit 3 on a stale test binary; VERIFY_TURN_STALE_OK=1 skips it)
+  verify-turn.sh --build-only    the build lock alone
+  verify-turn.sh --run <cmd..>   one command under the test lock (a mutant's
+      run)
 
-State: VERIFY_TURN_DIR (default $TMPDIR/verify-turn) holds the queue, the
-lock, the build slots, noerrdlg.exe and two optional files: verify.priority
-(a branch regex whose trees queue first and own build slot 0) and
-verify.hold (while it exists, trees outside the priority wait).
+State: VERIFY_TURN_DIR (default $TMPDIR/verify-turn) holds verify.lock and
+verify.queue (the test lock), build.lock and build.queue (the build lock,
+shared with LLMOrc's agent_tools turn), noerrdlg.exe and two optional files:
+verify.priority (a branch regex whose trees queue first in both lines) and
+verify.hold (while it exists, trees outside the priority wait for the test
+lock; build.hold does the same for the build lock).
 VERIFY_TURN_PRIORITY=1/0 overrides the branch's rule. VERIFY_TURN_CLASS sets
 the Windows priority class (default Idle, none to leave it).
+A run inside a held build lock (AGENT_TOOLS_BUILD_LOCK names it) takes no
+build lock and refuses the test lock (exit 2).
 The last run's result goes to `scripts/out_dirs.sh state verify-result`,
 which scripts/hooks/pre-push reads.
 EOF
@@ -34,20 +40,19 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=${VERIFY_TURN_DIR:-${TMPDIR:-/tmp}/verify-turn}
 export _CL_="${_CL_:--MP${VERIFY_TURN_CL_JOBS:-4}}"
 LOCK=$ROOT/verify.lock
-QUEUE=$ROOT/verify.queue
-SLOTS=$ROOT/verify.build
-HOLD=$ROOT/verify.hold
+BLOCK=$ROOT/build.lock
 export MSBUILDDISABLENODEREUSE=1
 export HAVNE_VERIFY_JOBS=${HAVNE_VERIFY_JOBS:-6}
-mkdir -p "$QUEUE" "$SLOTS"
+mkdir -p "$ROOT"
 
 windows=0
 command -v cmd.exe > /dev/null 2>&1 && windows=1
+WINPID=$(cat /proc/$$/winpid 2> /dev/null || echo $$)
 
 class=${VERIFY_TURN_CLASS:-Idle}
 if [ "$windows" = 1 ] && [ "$class" != none ]; then
     powershell.exe -NoProfile -Command \
-        "(Get-Process -Id $(cat /proc/$$/winpid)).PriorityClass='$class'" > /dev/null 2>&1 || true
+        "(Get-Process -Id $WINPID).PriorityClass='$class'" > /dev/null 2>&1 || true
 fi
 
 NOERR=()
@@ -63,7 +68,40 @@ if [ "$windows" = 1 ] && [ "${VERIFY_TURN_NOERRDLG:-}" != off ]; then
     fi
 fi
 
-alive() { [ -n "$1" ] && kill -0 "$1" 2> /dev/null; }
+winpid_alive() {
+    [ -n "$1" ] || return 1
+    if [ "$windows" = 1 ]; then
+        tasklist //FI "PID eq $1" //NH //FO CSV 2> /dev/null | grep -q "^\"[^\"]*\",\"$1\","
+    else
+        kill -0 "$1" 2> /dev/null
+    fi
+}
+
+msys_alive() {
+    [ -n "$1" ] || return 1
+    if [ "$windows" = 1 ]; then ps -p "$1" > /dev/null 2>&1; else kill -0 "$1" 2> /dev/null; fi
+}
+
+holder_alive() {
+    local w p
+    w=$(head -1 "$1/winpid" 2> /dev/null)
+    [ -n "$w" ] && { winpid_alive "$w"; return; }
+    p=$(head -1 "$1/pid" 2> /dev/null)
+    [ -n "$p" ] || return 0
+    msys_alive "$p"
+}
+
+ticket_alive() {
+    local w
+    case "$1" in
+        *-w*-*) w=${1#*-w}; winpid_alive "${w%%-*}" ;;
+        *-*) msys_alive "${1##*-}" ;;
+        *) return 0 ;;
+    esac
+}
+
+mpath() { if [ "$windows" = 1 ]; then cygpath -m "$1"; else echo "$1"; fi; }
+same_path() { [ "$(mpath "$1" | tr 'A-Z\\' 'a-z/')" = "$(mpath "$2" | tr 'A-Z\\' 'a-z/')" ]; }
 
 prio=${VERIFY_TURN_PRIORITY:-}
 if [ -z "$prio" ]; then
@@ -74,15 +112,26 @@ if [ -z "$prio" ]; then
 fi
 [ "$prio" = 1 ] && echo "verify-turn: priority ($(git rev-parse --abbrev-ref HEAD 2> /dev/null))" >&2
 
+nested=""
+marker=${AGENT_TOOLS_BUILD_LOCK:-}
+if [ -n "$marker" ]; then
+    n=${marker%%@*}
+    if [ -n "$n" ] && [ "$n" = "$(head -1 "$BLOCK/nonce" 2> /dev/null)" ] \
+        && same_path "${marker#*@}" "$BLOCK" && holder_alive "$BLOCK"; then
+        nested=1
+    fi
+fi
+
 ticket=""
 held=""
-slot=""
+held_build=""
 child=""
 RESULT=$(bash "$HERE/out_dirs.sh" state verify-result)
 STEPS=()
 scoped_run=""
 dry=""
 mode=split
+cmdline="verify-turn $*"
 
 write_result() {
     local rc=$1 dirty=0 st=fail
@@ -106,85 +155,112 @@ cleanup() {
     [ -n "$child" ] && kill "$child" 2> /dev/null
     [ -n "$ticket" ] && rm -f "$ticket"
     [ -n "$held" ] && rm -rf "$LOCK"
-    [ -n "$slot" ] && rm -rf "$slot"
+    [ -n "$held_build" ] && rm -rf "$BLOCK"
 }
 trap cleanup EXIT
 trap 'exit 130' INT TERM
 
 first_ticket() {
     local t
-    for t in $(ls "$QUEUE" 2> /dev/null | sort); do
-        alive "${t##*-}" || { rm -f "$QUEUE/$t"; continue; }
+    for t in $(ls "$1" 2> /dev/null | LC_ALL=C sort); do
+        if [ "$1/$t" != "$ticket" ] && ! ticket_alive "$t"; then
+            rm -f "$1/$t"
+            continue
+        fi
         echo "$t"
         return
     done
 }
 
 try_lock() {
-    local p
-    p=$(cat "$LOCK/pid" 2> /dev/null)
-    if [ -d "$LOCK" ] && [ -n "$p" ] && ! alive "$p"; then rm -rf "$LOCK"; fi
-    mkdir "$LOCK" 2> /dev/null || return 1
-    echo $$ > "$LOCK/pid"
-    echo "$(pwd) ${1:-}" > "$LOCK/tree"
-    held=1
-    rm -f "$ticket"
-    ticket=""
+    local lock=$1
+    if [ -d "$lock" ] && ! holder_alive "$lock"; then rm -rf "$lock"; fi
+    mkdir "$lock" 2> /dev/null || return 1
+    echo "$WINPID" > "$lock/winpid"
+    echo $$ > "$lock/pid"
+    echo "$(pwd)${2:+ $2}" > "$lock/tree"
+    echo "$cmdline" | cut -c1-100 > "$lock/cmd"
+}
+
+holder_text() {
+    local tree cmd since
+    tree=$(head -1 "$1/tree" 2> /dev/null)
+    [ -n "$tree" ] || { echo nobody; return; }
+    cmd=$(head -1 "$1/cmd" 2> /dev/null)
+    since=$(date -r "$1/tree" +%H:%M 2> /dev/null)
+    echo "$tree${cmd:+ $cmd}${since:+ since $since}"
+}
+
+take_queue() {
+    local name=$1 label=${2:-} what="test lock" q lock said="" saidhold="" line
+    q=$ROOT/$name.queue
+    lock=$ROOT/$name.lock
+    [ "$name" = build ] && what="build lock"
+    mkdir -p "$q"
+    if [ "$prio" = 1 ]; then ticket=$q/0$(date +%s%N)-w$WINPID-$$; else ticket=$q/$(date +%s%N)-w$WINPID-$$; fi
+    pwd > "$ticket"
+    while :; do
+        if [ "$prio" != 1 ] && [ -e "$ROOT/$name.hold" ]; then
+            [ -z "$saidhold" ] && { echo "verify-turn: held for a priority run ($(cat "$ROOT/$name.hold" 2> /dev/null))" >&2; saidhold=1; }
+        elif [ "$q/$(first_ticket "$q")" = "$ticket" ] && try_lock "$lock" "$label"; then
+            rm -f "$ticket"
+            ticket=""
+            return
+        else
+            line="waiting for the $what ($(ls "$q" | wc -l | tr -d ' ') in line, held by $(holder_text "$lock"))"
+            [ "$line" != "$said" ] && { echo "verify-turn: $line" >&2; said=$line; }
+        fi
+        sleep 5
+    done
 }
 
 take_lock() {
-    if [ "$prio" = 1 ]; then ticket=$QUEUE/0$(date +%s%N)-$$; else ticket=$QUEUE/$(date +%s%N)-$$; fi
-    : > "$ticket"
-    local said="" saidhold=""
-    while :; do
-        if [ "$prio" != 1 ] && [ -e "$HOLD" ]; then
-            [ -z "$saidhold" ] && { echo "verify-turn: held for a priority run ($(cat "$HOLD" 2> /dev/null))" >&2; saidhold=1; }
-            sleep 5
-            continue
-        fi
-        if [ "$QUEUE/$(first_ticket)" = "$ticket" ] && try_lock "${1:-}"; then return; fi
-        if [ -z "$said" ]; then
-            echo "verify-turn: waiting for the test lock ($(ls "$QUEUE" | wc -l) in line, held by $(cat "$LOCK/tree" 2> /dev/null))" >&2
-            said=1
-        fi
-        sleep 5
-    done
+    if [ -n "$nested" ]; then
+        echo "verify-turn: refused: this run is inside a held build lock (AGENT_TOOLS_BUILD_LOCK); run the test step outside it" >&2
+        exit 2
+    fi
+    take_queue verify "${1:-}"
+    held=1
 }
 drop_lock() { rm -rf "$LOCK"; held=""; }
 
-take_slot() {
-    local said="" ns n s p
-    while :; do
-        ns="1"
-        [ "$prio" = 1 ] && ns="0 1"
-        for n in $ns; do
-            s=$SLOTS/$n
-            p=$(cat "$s/pid" 2> /dev/null)
-            if [ -d "$s" ] && [ -n "$p" ] && ! alive "$p"; then rm -rf "$s"; fi
-            if mkdir "$s" 2> /dev/null; then
-                echo $$ > "$s/pid"
-                pwd > "$s/tree"
-                slot=$s
-                return
-            fi
-        done
-        [ -z "$said" ] && { echo "verify-turn: waiting for a build slot" >&2; said=1; }
-        sleep 5
-    done
+take_build() {
+    [ -n "$nested" ] && return
+    take_queue build
+    od -An -N16 -tx1 /dev/urandom | tr -d ' \n' > "$BLOCK/nonce.tmp"
+    echo >> "$BLOCK/nonce.tmp"
+    mv -f "$BLOCK/nonce.tmp" "$BLOCK/nonce"
+    held_build="$(head -1 "$BLOCK/nonce")@$(mpath "$BLOCK")"
 }
-drop_slot() { rm -rf "$slot"; slot=""; }
+drop_build() {
+    [ -n "$held_build" ] || return 0
+    rm -rf "$BLOCK"
+    held_build=""
+}
+
+mark() {
+    local f=$1 w=$2 p=$3
+    echo "$w" > "$f/winpid.tmp" && mv -f "$f/winpid.tmp" "$f/winpid"
+    echo "$p" > "$f/pid.tmp" && mv -f "$f/pid.tmp" "$f/pid"
+}
 
 held() {
-    "$@" &
+    if [ -n "$held_build" ]; then
+        (export AGENT_TOOLS_BUILD_LOCK=$held_build && exec "$@") &
+    else
+        "$@" &
+    fi
     child=$!
-    [ -n "$slot" ] && echo "$child" > "$slot/pid"
-    [ -n "$held" ] && echo "$child" > "$LOCK/pid"
+    local w
+    w=$(cat "/proc/$child/winpid" 2> /dev/null || echo "$child")
+    [ -n "$held_build" ] && mark "$BLOCK" "$w" "$child"
+    [ -n "$held" ] && mark "$LOCK" "$w" "$child"
     wait "$child"
     local rc=$?
     child=""
     STEPS+=("$(echo "$*" | cut -c1-100) rc=$rc")
-    [ -n "$slot" ] && echo $$ > "$slot/pid"
-    [ -n "$held" ] && echo $$ > "$LOCK/pid"
+    [ -n "$held_build" ] && mark "$BLOCK" "$WINPID" $$
+    [ -n "$held" ] && mark "$LOCK" "$WINPID" $$
     return "$rc"
 }
 
@@ -197,11 +273,11 @@ seed_costs() {
 }
 
 build_half() {
-    take_slot
-    echo "== build half (unlocked) =="
+    take_build
+    echo "== build half (build lock) =="
     held scripts/verify.sh --build-only "$@"
     local rc=$?
-    drop_slot
+    drop_build
     return "$rc"
 }
 
@@ -269,6 +345,7 @@ case "$mode" in
         [ "${args[0]}" = bash ] && args[0]="$BASH_BIN"
         held ${NOERR[@]+"${NOERR[@]}"} "${args[@]}" ;;
     whole)
+        take_build
         take_lock "(whole)"
         seed_costs
         held ${NOERR[@]+"${NOERR[@]}"} "$BASH_BIN" scripts/verify.sh ${args[@]+"${args[@]}"} ;;
@@ -281,7 +358,7 @@ case "$mode" in
         held ${NOERR[@]+"${NOERR[@]}"} "$BASH_BIN" scripts/verify.sh ${args[@]+"${args[@]}"} ;;
     cross) build_half && test_half "cross-arch half" ${args[@]+"${args[@]}"} ;;
     build)
-        take_slot
+        take_build
         held scripts/verify.sh ${args[@]+"${args[@]}"} ;;
     split) run_split ${args[@]+"${args[@]}"} ;;
 esac
