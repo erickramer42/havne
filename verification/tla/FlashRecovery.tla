@@ -261,7 +261,8 @@ StartRecovery ==
     /\ runs' = runs + 1
     /\ touched' = FALSE
     /\ helper' = FALSE
-    /\ UNCHANGED <<prot, wireOut, head, stampKept, mem, file, sess, hold, edits,
+    /\ hold' = FALSE
+    /\ UNCHANGED <<prot, wireOut, head, stampKept, mem, file, sess, edits,
                    atHandWrong>>
 
 JournalPost ==
