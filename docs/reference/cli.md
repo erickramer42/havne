@@ -300,8 +300,9 @@ recover  writes again what a module left part-written needs, as
          own (or one whose car's VIN wasn't read). While the VIN
          is unread it waits for it; when no module answers it,
          candidate lines list the module's journals and --journal
-         <name> recovers the one that is this car's (its own image,
-         and only where the bootloader answers a pinned id).
+         <name> recovers the one that is this car's (by its own
+         image or own restore, and only where the bootloader
+         answers every pinned id alike).
          Exit 4: a write ended with nothing written; 5: the module
          was left part-written: recover it before the vehicle is
          driven.

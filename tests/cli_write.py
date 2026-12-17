@@ -416,29 +416,36 @@ def keyoff_case(c):
 
 
 def keyoff_words_case(c):
-    """At the ignition-off question the run repeats the question, never a
-    progress line, and Ctrl+C there says the write is whole and journaled"""
+    """At the ignition-off question the run repeats the question in place of
+    the percent words, and Ctrl+C there says the write is whole and
+    journaled; a Ctrl+C past the floor doesn't carry over to the question"""
     give_consent(c.cli, c.kernel_close, c.store())
     own = ["--image", plan_images(c, c.kernel_close, "flash-code")[-1],
            "--own-restore"]
+    keyoff = {"ECUIO_FAKE_KEY_OFF_MS": "3000",
+              "ECUIO_FAKE_RESET_SILENT_MS": "150"}
     code, rows, err, _ = kernel_write(
         c, "flash", own, "helper,bare", plugin=c.kernel_close,
-        env_extra={"ECUIO_FAKE_KEY_OFF_MS": "3000",
-                   "ECUIO_FAKE_RESET_SILENT_MS": "150",
-                   "HAVNE_CLI_DUMP_CANCEL_AT": "ignition_off"})
-    at = next((i for i, r in enumerate(rows) if r.get("type") == "phase"
-               and r.get("phase") == "ignition_off"), len(rows))
-    progress = of_type(rows[at:], "progress")
+        env_extra=dict(keyoff, HAVNE_CLI_DUMP_CANCEL_AT="ignition_off"))
+    after = err[err.find("turn the ignition off now"):]
     w = ended(rows)
     said = {"written": "can't be stopped here: turn the ignition off",
             "canceled": "stopping at the ignition-off question"}
     if (code != 0 or w.get("end") not in said
-            or w.get("recovery") != "none" or at == len(rows) or progress
-            or err.count("turn the ignition off now") < 2
+            or w.get("recovery") != "none" or "%," in after
+            or after.count("turn the ignition off now") < 2
             or "the write is whole and journaled" not in err
             or said[w.get("end")] not in err
             or "past the point of no return" in err):
-        return f"key off words: exit {code} {w!r} {progress[:2]!r} {err!r}"
+        return f"key off words: exit {code} {w!r} {err!r}"
+    code, rows, err, sent = kernel_write(
+        c, "flash", own, "helper,bare", plugin=c.kernel_close,
+        env_extra=dict(keyoff, HAVNE_CLI_DUMP_CANCEL_AT="writing"))
+    if (code != 0 or ended(rows).get("end") != "written"
+            or "past the point of no return" not in err
+            or "the write is whole and journaled" in err
+            or first_at(sent, "07 E0 14 FF FF FF") == len(sent)):
+        return f"key off, Ctrl+C while writing: exit {code} {err!r}"
     return None
 
 
@@ -458,10 +465,17 @@ def unread_case(c):
     unread = {"ECUIO_FAKE_NO_VIN": "1"}
     code, rows, err = c.write("recover", [], flash=boot, plugin=c.pinned,
                               env_extra=unread)
-    listed = [k.get("journal") for k in of_type(rows, "candidate")]
-    if code != 3 or listed != names or "nothing to recover" in err \
+    listed = [(k.get("journal"), k.get("state"))
+              for k in of_type(rows, "candidate")]
+    if code != 3 or listed != [(names[0], "needed")] \
+            or "nothing to recover" in err \
             or f"--journal {names[0]}" not in err:
         return f"unread, recover: exit {code} {rows!r} {err!r}"
+    code, rows, err = c.write("recover", ["--journal", "x" + names[0]],
+                              flash=boot, plugin=c.pinned, env_extra=unread)
+    if code != 3 or of_type(rows, "confirm") \
+            or len(of_type(rows, "candidate")) != 1:
+        return f"unread, a wrong name: exit {code} {rows!r} {err!r}"
     code, rows, err = c.write("recover", ["--journal", names[0]], flash=boot,
                               plugin=c.pinned, env_extra=unread)
     if code != 0 or ended(rows).get("end") != "recovered" \

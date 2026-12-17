@@ -187,15 +187,13 @@ void show_progress(Output& out, const ecuio_operation_state_t& s, Watch* w)
         return;
     }
     w->next_progress = now + std::chrono::seconds(1);
-    if (s.phase == ECUIO_OPERATION_PHASE_IGNITION_OFF) {
-        std::fprintf(stderr, "havne-cli: %s\n", cli::kIgnitionOffWords);
-        return;
-    }
     char buf[cli::kDumpLineBytes];
     cli::Line l(buf, sizeof buf);
     cli::progress_line(l, s);
     write_line(out, l);
-    if (s.waiting_ms > 0) {
+    if (s.phase == ECUIO_OPERATION_PHASE_IGNITION_OFF) {
+        std::fprintf(stderr, "havne-cli: %s\n", cli::kIgnitionOffWords);
+    } else if (s.waiting_ms > 0) {
         std::fprintf(stderr, "havne-cli: the module is still working (%u s)\n",
                      (s.waiting_ms + 999u) / 1000u);
     } else if (s.sectors != 0) {
@@ -228,6 +226,9 @@ void take_interrupt(ecuio_session_t* session, const ecuio_operation_state_t& s,
         if (!w->held_on) {
             w->held_on = true;
             std::fprintf(stderr, "havne-cli: %s\n", cli::kPastFloorWords);
+        }
+        if (w->write) {
+            g_interrupted.store(false);
         }
         return;
     }

@@ -27,12 +27,8 @@ inline void reply_id(Line& l, uint32_t rx)
     l.string(id, std::strlen(id));
 }
 
-inline void recovery_line(Line& l, uint32_t rx,
-                          const ecuio_module_recovery_t& r)
+inline void recovery_state(Line& l, const ecuio_module_recovery_t& r)
 {
-    l.raw("{\"type\":\"recovery\"");
-    l.key("ecu");
-    reply_id(l, rx);
     l.key("state");
     const char* w = recovery_state_word(r.state);
     l.string(w, std::strlen(w));
@@ -47,6 +43,15 @@ inline void recovery_line(Line& l, uint32_t rx,
         }
     }
     l.ch(']');
+}
+
+inline void recovery_line(Line& l, uint32_t rx,
+                          const ecuio_module_recovery_t& r)
+{
+    l.raw("{\"type\":\"recovery\"");
+    l.key("ecu");
+    reply_id(l, rx);
+    recovery_state(l, r);
     l.key("attempts");
     l.u64(r.attempts);
     l.key("sectors");
@@ -74,7 +79,12 @@ inline void candidate_line(Line& l, uint32_t rx,
     l.key("journal");
     l.string(k.journal, strnlen(k.journal, sizeof k.journal));
     l.key("utc");
-    l.u64(k.utc > 0 ? static_cast<uint64_t>(k.utc) : 0u);
+    if (k.utc > 0) {
+        l.u64(static_cast<uint64_t>(k.utc));
+    } else {
+        l.raw("null");
+    }
+    recovery_state(l, k.recovery);
     l.key("pins");
     l.u64(k.pins);
     l.key("sectors");
