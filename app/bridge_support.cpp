@@ -248,8 +248,7 @@ void SessionBridge::pollChannelSupport()
 void SessionBridge::applyRefusals()
 {
     const ecuio_signal_set_t* set = ecuio_session_signal_set(m_session);
-    std::vector<ecuio_refused_signal_t> read(set != nullptr ? set->count
-                                                            : 0);
+    std::vector<ecuio_refused_signal_t> read(set != nullptr ? set->count : 0);
     uint32_t n = 0;
     ecuio_status_t st = ecuio_refused_signals(
         set, m_supportReports, m_channelCount, read.data(),
