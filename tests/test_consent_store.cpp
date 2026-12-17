@@ -481,9 +481,18 @@ CASE_ROW(call_reads,
         const std::string words = open_refusal(f, r.text);
         EXPECT_NE(words.find(r.words), std::string::npos)
             << r.what << ": " << words;
-        EXPECT_NE(words.find("removing the file forgets them"),
+        EXPECT_NE(words.find("). It keeps the plugins you consented to; "
+                             "removing the file forgets them, and each asks "
+                             "again"),
                   std::string::npos)
             << r.what;
+        std::vector<ecuio_consent::record> read;
+        std::string why;
+        EXPECT_EQ(ecuio_consent::store_read(r.text.data(), r.text.size(),
+                                            &read, &why),
+                  ecuio_consent::store_io::refused)
+            << r.what;
+        EXPECT_TRUE(read.empty()) << r.what;
     }
 
     std::string list;
