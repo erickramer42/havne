@@ -92,12 +92,12 @@ inline void flash_words_of(const session_run& o, uint32_t end, char* out,
         words_of(o, end, out, cap);
     } else if (end == ECUIO_OPERATION_END_WRITTEN && o.journal.failed()) {
         std::snprintf(out, cap,
-                      "written%s, but %.70s: the next flash of this module is "
+                      "written%s, but %.64s: the next flash of this module is "
                       "refused while it says writing",
                       flash_checked_words(f), o.journal.words());
     } else if (end == ECUIO_OPERATION_END_RECOVERED && o.journal.failed()) {
         std::snprintf(out, cap,
-                      "recovered%s, but %.70s: the next connect holds this "
+                      "recovered%s, but %.64s: the next connect holds this "
                       "module while it says writing",
                       flash_checked_words(f), o.journal.words());
     } else if (end == ECUIO_OPERATION_END_WRITTEN ||

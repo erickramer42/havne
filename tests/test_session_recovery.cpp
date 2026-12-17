@@ -701,6 +701,10 @@ CASE_ROW(recovery_writes, a_recovery_whose_journal_cant_close_says_so,
                   0),
               0u)
         << v.words;
+    EXPECT_NE(std::string(v.words).find(": the next connect holds this module "
+                                        "while it says writing"),
+              std::string::npos)
+        << v.words;
     EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::unfinished);
 }
 

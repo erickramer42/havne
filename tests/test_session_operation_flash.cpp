@@ -634,6 +634,10 @@ CASE_ROW(module_lost, a_written_flash_whose_journal_cant_close_says_so, fixture)
                       0),
                   0u)
             << v.words;
+        EXPECT_NE(std::string(v.words).find(": the next flash of this module "
+                                            "is refused while it says writing"),
+                  std::string::npos)
+            << v.words;
         EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::unfinished);
     }
 }
