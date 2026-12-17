@@ -74,7 +74,8 @@ uint32_t shownChecks(uint32_t checks)
     for (const cli::DumpWarning& d : cli::kDumpWarnings) {
         if (d.bit != ECUIO_OPERATION_CHECK_DFI_CLAIMED &&
             d.bit != ECUIO_OPERATION_CHECK_IDENT_MATCHED &&
-            d.bit != ECUIO_OPERATION_CHECK_READ_BACK) {
+            d.bit != ECUIO_OPERATION_CHECK_READ_BACK &&
+            !cli::dump_bit_is_phase(d.bit)) {
             out |= checks & d.bit;
         }
     }
