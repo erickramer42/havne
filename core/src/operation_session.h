@@ -49,7 +49,6 @@ constexpr uint8_t kStageEnded = 3;   /* the caller's again */
 constexpr uint8_t kGateOpen = 0;
 constexpr uint8_t kGateCanceled = 1;
 constexpr uint8_t kGatePassed = 2; /* the first erase went: no clean cancel */
-constexpr uint8_t kGateWhole = 3;
 
 /* The worker's wait while a run has no request out: for the ring's room,
  * the session's entry, the unlock's end or the seal */
