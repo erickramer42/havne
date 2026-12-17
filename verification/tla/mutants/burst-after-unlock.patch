@@ -2,13 +2,11 @@ expect: RecoveryEnds FlashSequenceLive
 
 --- a/FlashSequence.tla
 +++ b/FlashSequence.tla
-@@ -134,7 +134,8 @@
-     /\ cls = IdleClose
-     /\ seen = [tail |-> 0, heard |-> FALSE, clearOk |-> TRUE, quietOk |-> TRUE]
+@@ -187,6 +187,6 @@
+ Order(rec) ==
+     IF ~rec THEN <<"checks", "burst", "enter", "unlock", "work">>
+-    ELSE IF bootIdent THEN <<"burst", "enter", "unlock", "checks", "work">>
++    ELSE IF bootIdent THEN <<"enter", "unlock", "burst", "checks", "work">>
+     ELSE <<"burst", "checks", "enter", "unlock", "work">>
  
--Entry(rec) == <<"burst", "enter", "unlock", "checks">>
-+Entry(rec) == IF rec THEN <<"enter", "unlock", "burst", "checks">>
-+              ELSE <<"burst", "enter", "unlock", "checks">>
- 
- EntryNext ==
-     LET e == Entry(run.rec)
+ Entry(rec) == SelectSeq(Order(rec), LAMBDA x : x # "burst" \/ kern)

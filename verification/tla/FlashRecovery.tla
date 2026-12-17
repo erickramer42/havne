@@ -4,6 +4,32 @@ EXTENDS Naturals
 CONSTANTS N, MaxRuns, MaxEdits, MaxPending, JournalCanFail, OverwriteSafe,
           RogueJournal, Faulty
 
+\* Action to code (ADR-0068; files in core/src). Connect: a session's
+\* start; hold is the session's part_written, set at a held end
+\* (request_flash.h flash_finish), cleared by a recovery's start
+\* (request_operation.h take_armed), clear in a new session. Close:
+\* core_operation_closed.cpp ecuio_operation_closed. StartFlash:
+\* core_operation_flash.cpp flash_journal (a journal found refuses the
+\* flash), then take_armed and operation_flash.h flash_begin, whose
+\* flash_select takes every sector of the plan: a flash and a restore write
+\* each one whatever the module holds (flash_source_judged takes no copy but
+\* the own restore's raw file; a restore takes no current copy).
+\* StartRecovery: core_operation.cpp through core_operation_flash.cpp
+\* flash_recovery_journal and recovery_choice (Choices), then take_armed and
+\* operation_flash.h flash_begin_from. JournalPost: request_flash.h
+\* flash_step's post. Flush: operation_journal.h journal_writer::loop.
+\* JournalFailStop: request_flash.h flash_journal_holds. Offer:
+\* request_flash.h flash_offer. Answer: operation_flash.h flash_reply and
+\* flash_silence. Cancel: core_operation.cpp
+\* ecuio_session_operation_cancel_clean (the plain _cancel calls it) and
+\* operation_flash.h flash_cancel. Finish and FinishEnd: request_flash.h
+\* flash_finish and flash_end_code. RefuseOutside: request_operation.h
+\* refuse_unsent. EditFile and SameStampEdit: the file at the journaled
+\* path changed outside core. PlanChanged: a plan or map of after that no
+\* longer holds the journal's sector.
+\* Not modeled: the journal's VIN key, the unread VIN's journal and the
+\* person's pick of a candidate (core_operation_flash.cpp recovery_claim,
+\* ECUIO_OPERATION_RECOVER_CANDIDATE): here one car's journal at one path.
 \* The map at recovery (ADR-0072): a journal's sectors are judged again at
 \* the run's start (operation_flash.h flash_begin_from and
 \* flash_gate_begin through memory_map.h sector_in_map; request_operation.h
@@ -94,7 +120,7 @@ Init ==
 Connect ==
     /\ sess = "closed"
     /\ sess' = "open"
-    /\ hold' = (disk.st = "writing")
+    /\ hold' = FALSE
     /\ atHandWrong' = (atHandWrong \/
                        (head /\ disk.st = "writing" /\ disk.kind = "restore"
                         /\ disk.src = "F" /\ AtHand(disk)
@@ -165,11 +191,8 @@ StartFlash ==
         LET j == [st |-> "ready", img |-> s.img, kind |-> s.kind,
                   src |-> s.src, hash |-> s.hash, stamp |-> s.stamp,
                   pin |-> s.pin, w |-> 0, out |-> FALSE]
-            chosen == IF s.src = "copy" /\ Whole(mem, s.img) THEN 0 ELSE N
-        IN /\ ~(s.kind = "restore" /\ Whole(mem, s.img))
-           /\ disk' = j
-           /\ run' = Fresh(FALSE, s.img, 0, chosen,
-                           [j EXCEPT !.st = "writing"])
+        IN /\ disk' = j
+           /\ run' = Fresh(FALSE, s.img, 0, N, [j EXCEPT !.st = "writing"])
     /\ jw' = IdleWriter
     /\ runs' = runs + 1
     /\ touched' = FALSE

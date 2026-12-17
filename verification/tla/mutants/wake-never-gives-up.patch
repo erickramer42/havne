@@ -1,0 +1,19 @@
+expect: CloseEndsWhenSilent FlashSequenceLive
+
+--- a/FlashSequence.tla
++++ b/FlashSequence.tla
+@@ -726,13 +726,12 @@
+     \/ Start \/ StartRecovery \/ Worker
+     \/ PowerLoss \/ Drop \/ Wrong \/ CheckFails \/ Pending \/ Cancel
+     \/ CorruptBlock \/ KeyOff \/ CloseCancel \/ Restarted
+-    \/ ReturnBeside \/ CodesBeside \/ CloseGiveUp
++    \/ ReturnBeside \/ CodesBeside
+ 
+ Spec ==
+     /\ Init
+     /\ [][Next]_vars
+     /\ WF_vars(Worker)
+     /\ WF_vars(StartRecovery)
+-    /\ SF_vars(CloseGiveUp)
+ 
+ NoBootWrite == BootIntact

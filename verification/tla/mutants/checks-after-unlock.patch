@@ -1,0 +1,12 @@
+expect: UnmatchedFirstSendsNothing FlashSequence
+
+--- a/FlashSequence.tla
++++ b/FlashSequence.tla
+@@ -185,6 +185,6 @@
+     /\ seen = [tail |-> 0, heard |-> FALSE, clearOk |-> TRUE, quietOk |-> TRUE]
+ 
+ Order(rec) ==
+-    IF ~rec THEN <<"checks", "burst", "enter", "unlock", "work">>
++    IF ~rec THEN <<"burst", "enter", "unlock", "checks", "work">>
+     ELSE IF bootIdent THEN <<"burst", "enter", "unlock", "checks", "work">>
+     ELSE <<"burst", "checks", "enter", "unlock", "work">>

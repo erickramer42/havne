@@ -150,6 +150,26 @@ checks each `X.cfg` and `XLive.cfg` against `X.tla`.
 **Note (2026-12-13):** ADR-0072 moves `"boot"` and the identifier's `"values"` into the manifest's memory map;
 `scripts/tla_check.sh` checks each `X*.cfg` against the spec whose name it begins with.
 
+**Note (2026-12-17), the models take the steps core takes:** a TLC pass is a statement about core only where each
+action is a step core takes, so both headers map every action to its function and name what they leave out.
+`FlashSequence.tla` closes as core's ignition-off close does: the wake gives up 30 s on (`CloseGiveUp`: nothing is
+asked or cleared when the module never answered; the close goes on when it answered throughout with no restart
+seen), the plan's closing routine goes before the leave alone (a flash's prompt sends none: `closing_skip` wants the
+own session entered) and is held by the wire gate (`WireInMap` covers it), a refused routine skips every later
+closing step, the clears too, and the cancel is read at the prompt alone. A first flash judges its ids before its
+burst, so an unmatched one sends no burst, `10 02`, `27` or `11 81` and runs no close; a recovery whose plan has no
+boot ids is judged right after its burst; only a helper plan bursts, and a plan without one is prompted only when
+written. `FlashRecovery.tla`'s flash and restore write every sector, as `flash_select` does, and a session starts
+with nothing held. TLC proves `CloseEndsWhenSilent` (a close whose module never answers again ends; the give-up is
+strongly fair, as the 30 s always pass) and `UnmatchedFirstSendsNothing`. `FlashSequenceRoutine.cfg` checks the
+routine over one run and its recoveries; `FlashSequence.cfg`'s two runs leave it out (`CloseRoutine`) to stay within
+the CI job's time. Mutants: wake-never-gives-up, checks-after-unlock, reset-without-entry, routine-ungated. Not
+modeled, as each header says: a plan without the ignition-off close, which clears with the key on
+(`ClearAfterKeyOff` speaks for the ignition-off close alone), the leaves other than `functional_reset` (a flash's
+default is `reset`), the journal's VIN key and candidate pick, and in `FlashSequence.tla` the view's phase bits.
+`KeyOffIsReal` rests on fewer than `KeyOffPolls` polls lost with the key on: core judges the key off after any
+`KeyOffPolls` unanswered in a row, whatever lost them.
+
 ## ADR-0072: The module's memory map: an allow-list core holds every write to
 
 **Status:** Accepted.

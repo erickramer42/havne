@@ -1,0 +1,12 @@
+expect: WireInMap FlashSequenceRoutine
+
+--- a/FlashSequence.tla
++++ b/FlashSequence.tla
+@@ -546,6 +546,6 @@
+     /\ UNCHANGED <<fixed, jmatch, mod, gate, disk, runs, eraseOk, blockOk,
+                    sent, late, key, seen>>
+ 
+-RoutineGate(i) == i \notin StartIds /\ i # "erase"
++RoutineGate(i) == TRUE
+ 
+ AfterWake == IF Closes THEN "ask" ELSE "ended"
