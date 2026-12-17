@@ -16,6 +16,9 @@ TestCase {
                                         ecu: "0x7E8", restores: true, restoreOnly: false })
     readonly property var heldEntry: ({ channel: 0, ecu: "0x7E8", state: "needed", restore: false,
                                         image: "", words: "" })
+    readonly property string heldWords: "Keep the ignition on, don't disconnect, don't start the engine."
+    readonly property var heldWithWords: ({ channel: 0, ecu: "0x7E8", state: "needed", restore: false,
+                                            image: "", words: heldWords })
     readonly property var candidateA: ({ channel: 0, index: 0, ecu: "0x7E8", vinKey: "ka", vinKnown: true,
                                          utc: 1700000000, pins: 2, state: "needed", restore: false,
                                          nothingErased: false, sectors: 8, sectorsWritten: 3, image: "", words: "", journal: "ja" })
@@ -139,9 +142,22 @@ TestCase {
         compare(p.sources.map(s => s.key), ["copy", "file"])
         compare(p.sources[0].name, "a.havnedump")
         find(p, "operationParked").checked = true
+        const box = find(p, "operationSource")
+        compare(box.currentIndex, -1, "the box opens with no row")
+        verify(!find(p, "operationStart").enabled, "no pick, no ask")
+        box.currentIndex = 0
+        verify(!find(p, "operationStart").enabled, "a row showing is not a pick")
+        box.activated(0)
+        verify(find(p, "operationStart").enabled)
+        p.pickedFile = "C:/x/own.bin"
+        box.currentIndex = 1
+        verify(!p.sourceReady, "the row showing must be the row picked")
+        box.currentIndex = 0
+        p.pickedFile = ""
         compare(p.ask().image, "a.havnedump")
         compare(p.ask().kind, "restore")
-        find(p, "operationSource").currentIndex = 1
+        box.currentIndex = 1
+        box.activated(1)
         verify(!find(p, "operationStart").enabled, "no file picked yet")
         p.pickedFile = "C:/x/own.bin"
         verify(find(p, "operationStart").enabled)
@@ -165,7 +181,13 @@ TestCase {
         p.plan = flashPlan
         p.copies = [a, b]
         wait(0)
-        compare(box.currentIndex, 0, "a new question starts at the first")
+        compare(box.currentIndex, -1, "a new question starts with no pick")
+        box.currentIndex = 1
+        box.activated(1)
+        p.copies = [a]
+        wait(0)
+        compare(box.currentIndex, -1, "a pick that leaves the model is cleared")
+        verify(!p.sourceReady, "the deleted copy is not asked again")
     }
 
     function test_aRunShowsItsProgressAndCancelInPlaceOfTheStart() {
@@ -192,6 +214,20 @@ TestCase {
         p.kind = "recover"
         verify(!find(p, "operationCancel").visible, "a recover hides Cancel")
         verify(find(p, "operationNoInterrupt").visible)
+        verify(!find(p, "operationWriteWhole").visible)
+        p.runState = { phase: "ignition_off" }
+        verify(find(p, "operationCancel").visible, "the ignition-off prompt offers Cancel")
+        verify(find(p, "operationWriteWhole").visible)
+        compare(find(p, "operationWriteWhole").text, "The write is whole. Canceling now to close is safe.")
+        verify(!find(p, "operationNoInterrupt").visible)
+        spy.target = p
+        spy.signalName = "cancelChosen"
+        spy.clear()
+        find(p, "operationCancel").clicked()
+        compare(spy.count, 1, "the same cancel call")
+        p.runState = { phase: "writing" }
+        verify(!find(p, "operationCancel").visible, "Cancel goes again after the prompt phase")
+        p.runState = {}
         p.kind = "dump"
         p.plan = Object.assign({}, dumpPlan, { writes: true })
         verify(find(p, "operationCancel").visible, "a kernel-assisted dump keeps Cancel")
@@ -267,6 +303,11 @@ TestCase {
         compare(find(open, "operationNote").text, "Ended recovery_needed: keep the ignition on: recover now")
         find(open, "operationClose").clicked()
         verify(find(card, "heldState").visible)
+        compare(find(card, "heldState").text, "A flash of this module didn't finish: recover it?")
+        page.held = [heldWithWords]
+        compare(find(card, "heldState").text,
+                "A flash of this module didn't finish: recover it? " + heldWords)
+        page.held = [heldEntry]
         verify(!find(card, "opFlash_write").visible, "no flash, restore or copy while held")
         verify(!find(card, "opRestore_write").visible)
         find(card, "opRecover").clicked()
@@ -279,6 +320,14 @@ TestCase {
                 "A flash of ECU 0x7E8 didn't finish: recover it?")
         spy.target = band
         spy.signalName = "recoverRequested"
+        band.held = [heldWithWords]
+        compare(find(band, "heldBandText").text,
+                "A flash of ECU 0x7E8 didn't finish: recover it? " + heldWords)
+        band.held = [heldWithWords, Object.assign({}, heldWithWords, { ecu: "0x7E0" }),
+                     Object.assign({}, heldWithWords, { ecu: "0x7E1", words: "Second words." })]
+        compare(find(band, "heldBandText").text,
+                "Flashes of 3 modules didn't finish: recover them? " + heldWords + " Second words.")
+        band.held = [heldEntry]
         find(band, "heldBandRecover").clicked()
         compare(spy.signalArguments[0][0], "0x7E8")
         waitForPolish(band)
