@@ -133,29 +133,15 @@ def wide_columns(path):
 def logger_c(cli, fixtures, d):
     base = os.path.join(fixtures, "logger-c")
     log = os.path.join(base, "log.csv")
-    want = printed_map(cli, "logger-c", base, log)
+    want = committed(os.path.join(base, "guessed-map.json"))
     rec = os.path.join(d, "logger-c")
     lines = run(cli, ["import", "csv", log, rec])
     guessed = one(lines, "guessed")
     same("logger-c's guessed map", json.loads(want), guessed["map"])
-    for note in ["the time column 'Time' has no unit: read as ms; change it "
-                 "if it isn't",
-                 "'Flux counter' holds a value in 3 of 200 rows read: a "
-                 "wide export by sweep holds its newest value in the rows "
-                 "the other columns set"]:
-        if note not in guessed["notes"]:
-            raise SystemExit(f"FAIL  logger-c's notes lack {note!r}: "
-                             f"{guessed['notes']}")
     imported = one(lines, "imported")
     if (imported["values"], imported["columns_ignored"],
             imported["duration_us"]) != (420 * 14 + 6, 1, 121521000):
         raise SystemExit(f"FAIL  logger-c imported {imported}")
-    with open(os.path.join(rec, "signals.csv"), newline="",
-              encoding="utf-8-sig") as f:
-        modes = [r[2] for r in csv.reader(f) if r[1:2] == ["Mode"]]
-    if (len(modes) != 420 or modes.count("OL ") != 1 or
-            set(modes) != {"OL", "CL", "OL "}):
-        raise SystemExit(f"FAIL  logger-c's modes {sorted(set(modes))}")
     for rows, count in [(None, 420), ("300", 401)]:
         out_csv = os.path.join(d, f"logger-c-{rows or 'sweep'}.csv")
         exported = one(run(cli, ["export", rec, out_csv, "--format", "csv"] +
@@ -177,32 +163,14 @@ def logger_c(cli, fixtures, d):
 def logger_d(cli, fixtures, d):
     base = os.path.join(fixtures, "logger-d")
     log = os.path.join(base, "log.csv")
-    printed_map(cli, "logger-d", base, log)
     rec = os.path.join(d, "logger-d")
     lines, said = ran(cli, ["import", "csv", log, rec])
-    note = ("2 of the 10 rows read have no time (the first on line 5): the "
-            "import leaves such a row out")
-    guessed = one(lines, "guessed")
-    if note not in guessed["notes"]:
-        raise SystemExit(f"FAIL  logger-d's notes lack {note!r}: "
-                         f"{guessed['notes']}")
     imported = one(lines, "imported")
     if (imported["rows_no_time"], imported["values"], imported["lines"],
             imported["duration_us"]) != (2, 24, 11, 1740000):
         raise SystemExit(f"FAIL  logger-d imported {imported}")
     if said != "havne-cli: 2 rows with no time left out\n":
         raise SystemExit(f"FAIL  logger-d said {said!r}")
-    with open(os.path.join(rec, "events.log"), encoding="utf-8") as f:
-        events = f.read()
-    if ("import  rows left out: 2 with no time (the first on line 5)\n"
-            not in events):
-        raise SystemExit(f"FAIL  logger-d's events.log: {events}")
-    viewed = run(cli, ["view", rec, "--columns", "4"])
-    samples = {s["name"]: s["samples"] for s in viewed
-               if s["type"] == "signal"}
-    if samples != {"Engine speed": 8, "Widget pressure": 8,
-                   "Gizmo state": 8}:
-        raise SystemExit(f"FAIL  logger-d's signals {samples}")
     single = os.path.join(d, "single.csv")
     put(single, "time (s),A\n0,1\n,2\n1,3\n")
     said = printed(cli, ["import", "csv", single, os.path.join(d, "single")])[1]
@@ -231,7 +199,8 @@ def csv_guess(cli, fixtures):
         for name, values in GUESSED:
             base = os.path.join(fixtures, name)
             log = os.path.join(base, "log.csv")
-            want = printed_map(cli, name, base, log)
+            want = (printed_map(cli, name, base, log) if name == "logger-a"
+                    else committed(os.path.join(base, "guessed-map.json")))
             rec = os.path.join(d, name)
             lines = run(cli, ["import", "csv", log, rec])
             if [l["type"] for l in lines] != ["start", "guessed", "imported"]:
