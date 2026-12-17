@@ -331,11 +331,12 @@ TEST(BridgeTest, EachModuleCodesOutcomeHasItsWords)
             bool clearable;
         } rows[] = {
             {done, ECUIO_DIAG_ANSWERED, true},
-            {done, ECUIO_DIAG_REFUSED, false},
+            {done, ECUIO_DIAG_REFUSED, true},
+            {done, ECUIO_DIAG_UNANSWERED, true},
             {0, ECUIO_DIAG_ANSWERED, false},
             {done | ECUIO_MODULE_CODES_READING, ECUIO_DIAG_ANSWERED, false},
             {done | ECUIO_MODULE_CODES_CLEARING, ECUIO_DIAG_ANSWERED, false},
-            {done | ECUIO_MODULE_CODES_NOT_OPENED, ECUIO_DIAG_ANSWERED, false},
+            {done | ECUIO_MODULE_CODES_NOT_OPENED, ECUIO_DIAG_UNANSWERED, true},
         };
         for (const auto& row : rows) {
             EXPECT_EQ(

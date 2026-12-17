@@ -208,10 +208,6 @@ private:
             codes_line(k);
             asked_[k] = c.generation;
             state_[k] = kRead;
-            if ((c.flags & ECUIO_MODULE_CODES_NOT_OPENED) != 0 ||
-                c.list_outcome != ECUIO_DIAG_ANSWERED) {
-                end(k, "not-read");
-            }
             return true;
         });
         end_all(kAsking, "not-read");

@@ -489,4 +489,6 @@ TEST(SessionFlashKernelTest,
             << "a keep-alive after request " << at - 1;
     }
     EXPECT_GT(kept, 0u) << "kept between blocks";
+    EXPECT_EQ(std::count(b.sent.begin(), b.sent.end(), Bytes{0x3E, 0x00}), 0)
+        << "the functional 3E 80 alone keeps the run's session";
 }

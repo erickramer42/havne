@@ -423,7 +423,6 @@ struct ecuio_engine_channel {
      * through its close; it was waiting for a filter before (else closed) */
     bool visiting = false;
     bool visit_from_no_room = false;
-    /* a run's own session, before its entry is handed: nothing kept */
     bool taken = false;
     bool run_entry = false;
     bool no_reads = false;

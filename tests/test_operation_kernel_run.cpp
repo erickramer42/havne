@@ -88,7 +88,6 @@ struct KernelDrive {
         }
         if (answer.empty()) {
             ecuio_operation::silence(r);
-            ecuio_operation::ready_given_up(r);
             return;
         }
         ecuio_operation::reply(r, answer.data(), answer.size(), waited, sink);

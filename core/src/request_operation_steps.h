@@ -261,6 +261,10 @@ inline void own_settle(session_run& o, ecuio_request_engine* e, int64_t now_us)
     const ecuio_talk_end end = o.own_end.end;
     if (end == ecuio_talk_end::answered) {
         ecuio_engine_session_handed(e, o.channel, now_us);
+        if (o.p->helper.quiet_keepalive != 0 &&
+            o.p->helper.quiet_session != 0) {
+            ecuio_engine_session_kept(e, o.channel);
+        }
         o.own = own_step::entered;
         o.busy_since_us = 0;
         return;
@@ -696,40 +700,6 @@ inline void log_timing(ecuio_session_t* s, session_run& o)
                                         : "S3/2, ISO's P2*",
                       static_cast<unsigned>((std::min)(o.r.confirms, 9999u)));
     }
-}
-
-inline int64_t ready_most_us(const session_run& o)
-{
-    return o.p->entry_wait_ms != 0 ? int64_t{o.p->entry_wait_ms} * 1000
-                                   : kEnterMostUs;
-}
-
-inline void ready_step(ecuio_session_t* s, session_run& o, int64_t now_us)
-{
-    const bool waiting = o.r.at == run_stage::ready;
-    if (waiting && o.ready_from_us == 0) {
-        o.ready_from_us = now_us;
-    }
-    const bool late =
-        waiting && !o.out && now_us - o.ready_from_us >= ready_most_us(o);
-    if (o.ready_from_us == 0 || (waiting && !late)) {
-        return;
-    }
-    if (o.r.at == run_stage::done) {
-        o.ready_from_us = 0;
-        return;
-    }
-    const int64_t ms =
-        (late ? ready_most_us(o) : now_us - o.ready_from_us) / 1000;
-    if (char* line = log_slot(s)) {
-        std::snprintf(line, sizeof s->run_lines.text[0],
-                      late ? "run kernel  no answer to 3E 00 in %lld ms: "
-                             "reading on"
-                           : "run kernel  answered 3E 00 after %lld ms",
-                      static_cast<long long>(ms));
-    }
-    o.ready_from_us = 0;
-    ready_given_up(o.r);
 }
 
 inline void log_sag(ecuio_session_t* s, const session_run& o)

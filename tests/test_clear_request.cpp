@@ -548,8 +548,6 @@ CASE_ROW(modules_own, a_modules_clear_passes_its_gate_or_sends_nothing, fixture)
         {"reading", listed,
          [](Clears& m) { ecuio_engine_read_codes(&m.e, 1, 0, 2); }, 0,
          ECUIO_CLEAR_REPORT_CHANGED, true},
-        {"refused", {0x7F, 0x19, 0x11}, none, 0, ECUIO_CLEAR_NOT_READ, true},
-        {"silent", {}, none, 0, ECUIO_CLEAR_NOT_READ, true},
         {"asked again", listed,
          [](Clears& m) { m.e.chans[1].codes.again = true; }, 0,
          ECUIO_CLEAR_REPORT_CHANGED, true},
@@ -584,6 +582,35 @@ CASE_ROW(modules_own, a_modules_clear_passes_its_gate_or_sends_nothing, fixture)
             EXPECT_EQ(m.codes(1).clear, ECUIO_CLEAR_NONE)
                 << row.name << ": a read it doesn't owe";
         }
+    }
+}
+
+CASE_ROW(modules_own, a_modules_clear_goes_whatever_its_read_answered,
+         fixture)
+{
+    const struct {
+        const char* name;
+        Bytes count, list;
+    } rows[] = {
+        {"listed", Clears::answer(kCount), Clears::answer(kList)},
+        {"list refused", Clears::answer(kCount), {0x7F, 0x19, 0x11}},
+        {"list silent", Clears::answer(kCount), {}},
+        {"count and list silent", {}, {}},
+    };
+    for (const auto& row : rows) {
+        const auto held = std::make_unique<Clears>();
+        Clears& m = *held;
+        m.respond = [&row](uint32_t c, const Bytes& q) {
+            return c == 1 && q == kCount  ? row.count
+                   : c == 1 && q == kList ? row.list
+                                          : Clears::answer(q);
+        };
+        ASSERT_NO_FATAL_FAILURE(m.make(2));
+        m.read_codes({1});
+        EXPECT_TRUE(m.own({1})) << row.name;
+        m.until(m.now + 3000 * kMs);
+        EXPECT_EQ(m.set_of(kAll), Chans{1}) << row.name;
+        EXPECT_EQ(m.codes(1).clear, ECUIO_CLEAR_CLEARED) << row.name;
     }
 }
 

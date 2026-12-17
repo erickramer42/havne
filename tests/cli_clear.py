@@ -85,6 +85,8 @@ def fake_case(case, cli, dll):
         return late_14(cli, dll)
     if case == "TwoEcusAreOneRequest":
         return two_ecus(cli, dll, knobs)
+    if case == "AnUnansweredReadStillSendsThe14":
+        return unread_14(cli, dll)
     raise SystemExit("no case %s" % case)
 
 def late_14(cli, dll):
@@ -102,6 +104,20 @@ def late_14(cli, dll):
             or end != [{"type": "end", "reason": "cleared", "cleared": 1,
                         "not_cleared": 0}]):
         print("late 14: exit %d %r %r: %s" % (run.returncode, got, end, run.stderr.strip()))
+        return 1
+    return 0
+
+def unread_14(cli, dll):
+    uri = "j2534://%s?profile=uds-generic&identify=0&did=7E8:F190" % dll
+    base = {k: v for k, v in os.environ.items() if not k.startswith("ECUIO_FAKE_")}
+    run = subprocess.run([cli, "clear", uri, "--yes", "--uds"], capture_output=True,
+                         text=True, timeout=80,
+                         env=dict(base, ECUIO_FAKE_ENGINE_OFF="1",
+                                  ECUIO_FAKE_MODULE_CODES="silent"))
+    lines = [json.loads(l) for l in run.stdout.splitlines() if l.strip()]
+    got = [(l["rx"], l["outcome"]) for l in lines if l["type"] == "clear"]
+    if got != [("0x7E8", "cleared")]:
+        print("unread 14: exit %d %r: %s" % (run.returncode, got, run.stderr.strip()))
         return 1
     return 0
 

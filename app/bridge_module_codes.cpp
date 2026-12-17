@@ -15,10 +15,14 @@ namespace {
 constexpr qint64 kStepMs = 15000;
 constexpr uint8_t kExtendedOnly = 0x7F;
 
+bool readEnded(const ecuio_module_codes_t& r)
+{
+    return (r.flags & ECUIO_MODULE_CODES_COMPLETE) != 0;
+}
+
 bool listCodes(const ecuio_module_codes_t& r)
 {
-    return (r.flags & ECUIO_MODULE_CODES_COMPLETE) != 0 &&
-           r.list_outcome == ECUIO_DIAG_ANSWERED;
+    return readEnded(r) && r.list_outcome == ECUIO_DIAG_ANSWERED;
 }
 
 QString outcomeKey(const ecuio_module_codes_t& r)
@@ -111,9 +115,8 @@ BridgeFormats::moduleCodesEntry(const ecuio_module_codes_t& r,
     const bool clearing = (r.flags & ECUIO_MODULE_CODES_CLEARING) != 0;
     m[QStringLiteral("clearing")] = clearing;
     m[QStringLiteral("clearable")] =
-        listCodes(r) && !clearing &&
-        (r.flags &
-         (ECUIO_MODULE_CODES_READING | ECUIO_MODULE_CODES_NOT_OPENED)) == 0;
+        readEnded(r) && !clearing &&
+        (r.flags & ECUIO_MODULE_CODES_READING) == 0;
     QString clearNrc;
     m[QStringLiteral("clear")] =
         clearOutcome(r.clear, r.clear_nrc, 0x14, &clearNrc);
@@ -438,7 +441,7 @@ QString SessionBridge::clearModuleCodes(int channel)
     const QString head = QStringLiteral("ECU %1 clear (UDS 14): not sent: ")
                              .arg(hexId(m_codesShown[c].rx_id));
     if (ecuio_session_get_module_codes(m_session, c, &r) != ECUIO_OK ||
-        !listCodes(r) || (r.flags & ECUIO_MODULE_CODES_NOT_OPENED) != 0) {
+        !readEnded(r)) {
         emit logMessage(head + QStringLiteral("its codes were not read"));
         return {};
     }
