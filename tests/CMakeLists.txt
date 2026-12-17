@@ -1343,6 +1343,9 @@ if(TARGET havne-cli)
         "restore|mock://x|c|--plugin|p" "--image <sha256>")
     app_cli_usage_says(WriteRecoverTakesNoRawIsUsage
         "recover|mock://x|--plugin|p|--raw|f" "no --raw")
+    app_cli_usage_says(WriteTheJournalIsRecovers
+        "flash|mock://x|--plugin|p|--image|${_cli_sha}|--journal|j"
+        "--journal is recover's")
     app_cli_usage_says(WriteBatteryTwiceIsUsage
         "flash|mock://x|--battery-support|--battery-support"
         "--battery-support is given once")

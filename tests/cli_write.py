@@ -427,23 +427,22 @@ def keyoff_words_case(c):
     code, rows, err, _ = kernel_write(
         c, "flash", own, "helper,bare", plugin=c.kernel_close,
         env_extra=dict(keyoff, HAVNE_CLI_DUMP_CANCEL_AT="ignition_off"))
-    after = err[err.find("turn the ignition off now"):]
     w = ended(rows)
-    said = {"written": "can't be stopped here: turn the ignition off",
-            "canceled": "stopping at the ignition-off question"}
-    if (code != 0 or w.get("end") not in said
-            or w.get("recovery") != "none" or "%," in after
-            or after.count("turn the ignition off now") < 2
-            or "the write is whole and journaled" not in err
-            or said[w.get("end")] not in err
+    if (code != 0 or w.get("end") != "written"
+            or w.get("recovery") != "none"
+            or "stopping at the ignition-off question: the write is whole "
+               "and journaled" not in err
             or "past the point of no return" in err):
         return f"key off words: exit {code} {w!r} {err!r}"
     code, rows, err, sent = kernel_write(
         c, "flash", own, "helper,bare", plugin=c.kernel_close,
         env_extra=dict(keyoff, HAVNE_CLI_DUMP_CANCEL_AT="writing"))
+    after = err[err.find("turn the ignition off now"):]
     if (code != 0 or ended(rows).get("end") != "written"
             or "past the point of no return" not in err
             or "the write is whole and journaled" in err
+            or "%," in after
+            or after.count("turn the ignition off now") < 2
             or first_at(sent, "07 E0 14 FF FF FF") == len(sent)):
         return f"key off, Ctrl+C while writing: exit {code} {err!r}"
     return None
