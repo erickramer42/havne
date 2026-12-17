@@ -2,10 +2,10 @@ expect: HeldStaysQuiet FlashSequence
 
 --- a/FlashSequence.tla
 +++ b/FlashSequence.tla
-@@ -700,7 +700,6 @@
+@@ -701,7 +701,6 @@
      /\ run.burst
      /\ what \notin run.beside
-     /\ (what = "return" => ~cls.gone)
+     /\ (what = "return" => run.ph # "wake" /\ ~cls.gone)
 -    /\ ~Held
      /\ run' = [run EXCEPT !.beside = @ \cup {what}]
      /\ seen' = [seen EXCEPT !.quietOk = @ /\ ~Held]

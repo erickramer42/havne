@@ -92,7 +92,8 @@ CONSTANTS Rogue, MaxRuns, MaxFaults, MaxPending, Layout, CloseRoutine
 \* (keyoff_asking), which passes once the write is whole (flash_finish
 \* opens the gate again) or the run never passed the gate. ReturnBeside
 \* is the 10 01 a run past its burst sends the modules beside after its
-\* leave (request_operation_closing_modules.h closing_return); the
+\* leave (request_operation_closing_modules.h closing_return), only once
+\* the wake has woken or given up (closing_due, :368-372); the
 \* ignition-off close reads none of their codes after the leave
 \* (request_operation_codes.h codes_after marks them done). A held run
 \* sends nothing after its leave, to its module or to them.
@@ -699,7 +700,7 @@ BesideStep(what) ==
     /\ run.ph \in CloseStages \cup {"ended"}
     /\ run.burst
     /\ what \notin run.beside
-    /\ (what = "return" => ~cls.gone)
+    /\ (what = "return" => run.ph # "wake" /\ ~cls.gone)
     /\ ~Held
     /\ run' = [run EXCEPT !.beside = @ \cup {what}]
     /\ seen' = [seen EXCEPT !.quietOk = @ /\ ~Held]
@@ -782,6 +783,8 @@ CloseNeedsBurst ==
 UnmatchedFirstSendsNothing ==
     (run.result = "unmatched" /\ ~run.rec)
         => ~run.burst /\ run.own = "none" /\ ~run.reset
+
+ReturnAfterWake == run.ph = "wake" => "return" \notin run.beside
 
 EveryEndCloses ==
     (run.ph = "leave" /\ Closes) ~> run.ph \in CloseStages
