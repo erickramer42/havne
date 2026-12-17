@@ -1,0 +1,2 @@
+### Changed
+- A flash or recovery that wasn't read back (any flash through a helper) no longer ends saying the module's check passed: `havne-cli` says "every sector written; the image wasn't read back", and core's words say "written, not read back". A read-back flash keeps its words.

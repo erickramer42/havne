@@ -18,10 +18,12 @@ diff touches, on the fewest runners that cover them. A draft runs only the light
 jobs (`ci-fast` and `ci-result` skip on it); marking it ready runs the rest. Labels:
 
 - `safety` or `abi` add `core-sanitizers` (and `diff-coverage` on its line
-  counts), `core-tsan`, `fuzz`, `win-cross`, `macos-build` and `android-build`;
-  `safety` alone adds `tla` and `mutation-gate`. `perf` or `safety` add `win-load`.
-- `build-vs`, `win-coverage` and `ios-simulator-smoke` never run on a PR;
-  `macos-app` and `ios-build` only for `own_apple` (below).
+  counts), `core-tsan`, `fuzz`, `macos-build` (when `own_mac` is yes) and `android-build`;
+  `safety` alone adds `tla` and `mutation-gate`; `perf` or `safety` add `win-load`.
+- `build-vs`, `win-coverage`, `ios-simulator-smoke`, `win-cross`, `linux-appimage`,
+  `linux-packages`, `macos-app` and `ios-build` never run on a PR: main's push,
+  the merge queue and a manual `deep` run cover them. A label added after the
+  push starts and cancels no run (`labeled` is not a trigger); the next push reads it.
 
 A manual run on a topic branch is the light tier too; `-f deep=true` (or
 `macos_repeat`) adds macOS, iOS, Android, the Linux packages, the sanitizers
@@ -42,25 +44,23 @@ workflow). The path and its mode decide: a symlink, an executable or a type
 change is not docs, and neither is an empty diff, a diff git can't give, a
 manual run on `main` or with `all=true`. `verify_scope.py`'s table for
 `verify.sh --changed` is wider; `DocsOnlyTest.SelfTest` holds everything
-`docs_only.py` accepts inside it. For docs alone `scope` also runs the
-docs link lint, and every other job but `cited-tests` is skipped by its `if`. A skipped matrix job appears
-under its unexpanded name, so a rule requiring a shard by name would wait
-forever: require `ci-result` or `scope`.
+`docs_only.py` accepts inside it. For docs alone `scope` also runs the docs
+link lint, and every other job but `cited-tests` is skipped by its `if`. A skipped
+matrix job appears under its unexpanded name, so a rule requiring a shard by
+name would wait forever: require `ci-result` or `scope`.
 
 **A plain PR skips the slow, rarely breaking jobs unless its diff touches
-their files.** `scripts/verify_scope.py own` publishes `own_cross`,
-`own_fuzz`, `own_packages`, `own_load` and `own_apple`: `win-cross` runs for
-J2534 and surrogate paths, the public headers and the cross-arch script; `fuzz`
-for `fuzz/` and the public headers; `linux-appimage` and `linux-packages` for
-`packaging/`; `win-load` for the bridge (`app/bridge*`) and its load test;
-`macos-app` and `ios-build` for `app/ios/`, `app/macos/`,
-`packaging/`, any `Info.plist` and their two workflows. A build file, this
-workflow, `verify_scope.py` or a failure of the script turns every group on.
+their files.** `scripts/verify_scope.py own` publishes `own_fuzz`, `own_load`
+and `own_mac`: `fuzz` runs for `fuzz/` and the public headers; `win-load` for
+the bridge (`app/bridge*`) and its load test; `macos-build` (on a `safety` or
+`abi` PR) for `app/`, `cli/`, `packaging/`, `third_party/`, the public headers
+and the core's host-facing files. A build file, this workflow,
+`verify_scope.py` or a failure of the script turns every group on.
 
 **A change that can't reach a job's inputs skips it.** `scripts/verify_scope.py
 ci` answers three questions, and every doubt answers yes: `core` (when every
 path is the app's own C++ or QML, a bridge or QML test, or docs,
-`core-and-tests`, `core-sanitizers` and `fuzz` skip), `tidy` (`clang-tidy`
+`core-and-tests`, `core-sanitizers`, `core-tsan`, `fuzz` and `tla` skip), `tidy` (`clang-tidy`
 runs only when a C or C++ file, a build file or the tidy configuration
 changed) and `build` (`win-build` and `linux-build` skip when every path is a
 fuzz harness or its seeds). The `safety` and `abi` labels run the core jobs
@@ -180,16 +180,16 @@ A pull request's `core-and-tests`, `win-build` and `macos-build` (first shard) a
 | `clang-tidy` | Windows, MSVC's headers | Skipped when nothing it reads changed. Hash-pinned clang-tidy wheel, Qt as in `win-build`, `scripts/tidy.sh --qt` over core, the J2534 layer, the surrogate, `havne-cli` and the app in one runner; any warning fails it, and so does a baselined function that grew. It starts from the result cache (`scripts/tidy_cache.py`) of the newest earlier run on its branch, else `main`: the `tidy-cache-1` artifact, kept 5 days. |
 | `win-build` (four shards on `main`, two elsewhere) | Windows, MSVC 2022 | Builds the full app with Ninja and sccache, then runs its share of ctest, dealt by case cost (`scripts/ctest_shard.py` over `scripts/ctest_costs.txt`; every shard computes the same deal from the same file and runs the script's selftest first; regenerate the file from a run's shard logs when the slow cases change). The reproducible compile options are spelled `-Brepro` and `-d1trimfile:` so sccache caches the build. Python tests run in a venv with pytest; `WheelTest.Installed` builds a wheel from the tree's library and installs it in a venv. |
 | `win-load` | Windows, MSVC 2022 | Builds only `bench_bridge` in the same Ninja settings, restoring the compiler cache and never saving it, and runs the load test (`bench_bridge --load`): its table goes to the run's summary and the step fails on a broken invariant, a bound far below the dev machine's figures, or one of two self-comparing ratios ([performance.md](performance.md#load-test-the-replay-fixture-through-the-bridge)). The invariants run in `linux-build` on every PR, so this adds the Windows timing bounds. |
-| `win-cross` | Windows, MSVC 2022 | Two core-only Visual Studio trees, `build-win32` (x86 Python with pytest from `.github/pytest-requirements.txt`) and `build` (x64), then `scripts/verify.sh --cross-only`: the x64 J2534 suites against the x86 surrogate and fake, then `build-win32`'s computed machine, WAMR and sandbox suites, `c_abi_shared`, the x86 DLL's exports and `PythonTest.*`. No compiler cache: the generator ignores a launcher. Logs upload as `win-cross-logs`. |
+| `win-cross` | Windows, MSVC 2022 | Never on a PR. Two core-only Visual Studio trees, `build-win32` (x86 Python with pytest from `.github/pytest-requirements.txt`) and `build` (x64), then `scripts/verify.sh --cross-only`: the x64 J2534 suites against the x86 surrogate and fake, then `build-win32`'s computed machine, WAMR and sandbox suites, `c_abi_shared`, the x86 DLL's exports and `PythonTest.*`. No compiler cache: the generator ignores a launcher. Logs upload as `win-cross-logs`. |
 | `build-vs` | Windows, MSVC 2022 | Builds core, the shared library, the surrogate and the app with the Visual Studio generator `release.yml` builds with (no sccache, Qt never saved). Runs on every `main` run, and elsewhere only in a manual run with `-f vs_build=true`: CI's longest job. |
-| `macos-build` (1/2, 2/2) | macOS arm64, AppleClang | Builds the full app, then its half of ctest. The QML link-state cases skip without the fake. Python tests and the wheel as in `win-build`. |
+| `macos-build` (1/2, 2/2) | macOS arm64, AppleClang | On `main`, the merge queue, deep runs, and a `safety` or `abi` PR whose diff reaches `own_mac`.  Builds the full app, then its half of ctest. The QML link-state cases skip without the fake. Python tests and the wheel as in `win-build`. |
 | `win-coverage` (gtest, ctest-1, ctest-2, ctest-3) | Windows, MSVC 2022 | On `main`, and elsewhere only with `-f coverage=true`: Qt as in `win-build`, OpenCppCoverage (SHA-256 pinned), the fake DLL registered as a Pass-Thru device with three broken entries beside it, its leg of `scripts/coverage.sh --part`, and the report to Codecov, which merges the four uploads ([testing.md](testing.md#coverage)). Codecov then posts two commit statuses (`.github/codecov.yml`): `codecov/project/floor` fails below 90% line coverage and `codecov/project/drop` fails a fall of more than 1 point from the commit before; both are red on a `main` commit that breaks them, and a pull request has none. |
 | `linux-build` (two shards on `main`, one elsewhere) | Ubuntu, GCC | Builds the app, the bridge and QML tests (the `qt` label), `havne-cli` and the shared core, with Ninja and mold, and runs its half of the Qt tests. The second shard, or the only one, brings up `vcan0` and runs the Python package's vcan cases (`vcan` label) with `ECUIO_VCAN_REQUIRED=1` and `ECUIO_PYTEST_REQUIRED=1`; the first runs core's USDT probes under bpftrace (`tests/probe_trace.sh`) and the load test. |
 | `linux-appimage` | Ubuntu 22.04 x86_64, 24.04 ARM | Builds the app in Release and packs it with `packaging/linux/make-appimage.sh` ([packaging.md](packaging.md#linux-the-appimage)), with `GLIBC_MAX` at the runner's glibc, because an AppImage runs only where glibc is at least its build machine's. Uploads `havne-linux-x86_64` or `havne-linux-aarch64` (kept 14 days). |
 | `linux-packages` | Ubuntu 22.04, x86_64 and ARM | Builds the core packages twice under `reprotest` and fails on any difference, installs and uses them (`tests/package_check.sh`), builds and validates an SBOM with `pyspdxtools`, and uploads them (kept 14 days) ([packaging.md](packaging.md#linux-the-core-packages)). |
 | `android-build` | Ubuntu to arm64-v8a | Starts when `core-and-tests` ends, whatever its result. Selects NDK r27 and JDK 21, then cross-builds and packages the APK. Build only. |
-| `ios-build` | macOS arm64 to iOS device | On `main`, deep runs and a PR touching its files (`own_apple`). Calls `ios-ipa.yml` (which `release.yml` calls too): an unsigned Xcode-generator build whose Info.plist keys, versions and lack of any signature are checked, uploaded as `havne-ios-arm64-unsigned` ([mobile-build.md](mobile-build.md#havne-on-ios-and-macos)). Build only. |
-| `macos-app` | macOS arm64 | On `main`, deep runs and a PR touching its files (`own_apple`). Calls `macos-app.yml` (which `release.yml` calls too): builds in Release, `macdeployqt`, ad hoc signs and checks the bundle (versions, `Info.plist`, `Signature=adhoc` without a Team ID, arm64 only, no library outside the bundle and the system), uploads `havne-macos-arm64` ([mobile-build.md](mobile-build.md#havne-on-ios-and-macos)). Reads the Qt kit `macos-build` saves. Then, on the same runner (`smoke: true`; a second macOS job could wait for a runner GitHub never gives it), the launch smoke: opens the unzipped app through Launch Services, checks it still runs after 15 s and 30 s, and fails on `QML FAILED TO LOAD` or a missing process. A synthetic click picks Home's `mock://demo` row and presses Connect (a refused click is a warning). Uploads screenshots, stderr and, on failure, crash reports as `macos-smoke`. |
+| `ios-build` | macOS arm64 to iOS device | On `main`, the merge queue and deep runs. Calls `ios-ipa.yml` (which `release.yml` calls too): an unsigned Xcode-generator build whose Info.plist keys, versions and lack of any signature are checked, uploaded as `havne-ios-arm64-unsigned` ([mobile-build.md](mobile-build.md#havne-on-ios-and-macos)). Build only. |
+| `macos-app` | macOS arm64 | On `main`, the merge queue and deep runs. Calls `macos-app.yml` (which `release.yml` calls too): builds in Release, `macdeployqt`, ad hoc signs and checks the bundle (versions, `Info.plist`, `Signature=adhoc` without a Team ID, arm64 only, no library outside the bundle and the system), uploads `havne-macos-arm64` ([mobile-build.md](mobile-build.md#havne-on-ios-and-macos)). Reads the Qt kit `macos-build` saves. Then, on the same runner (`smoke: true`; a second macOS job could wait for a runner GitHub never gives it), the launch smoke: opens the unzipped app through Launch Services, checks it still runs after 15 s and 30 s, and fails on `QML FAILED TO LOAD` or a missing process. A synthetic click picks Home's `mock://demo` row and presses Connect (a refused click is a warning). Uploads screenshots, stderr and, on failure, crash reports as `macos-smoke`. |
 | `ios-simulator-smoke` | macOS 15 Intel to iOS Simulator (x86_64) | On a manual run with `ios_smoke` or `smoke_only`, or a pushed commit message containing `[ios-smoke]`; about 20 minutes. Boots the newest iOS 18+ iPhone while the app builds, installs and launches it, and passes if QML loaded and the app runs 45 s later. Uploads screenshots, stderr and crash reports. |
 | `tla` (1/3, 2/3, 3/3) | Ubuntu, Java | `scripts/tla_check.sh --shard=K/3` (every third check): fetches tla2tools.jar at a pinned version and SHA-256 and model-checks the flash journal and its recovery (`verification/tla`, ADR-0068), then each mutant, which must break the property it names. On a `safety` PR, `main` and deep runs. |
 | `mutation-gate` | Ubuntu | On a `safety` PR, or a manual run with `-f mutation_base=<commit>` (its lines judged from that commit): `scripts/mut_gate.py` plans the PR's changed lines in `core/src` (up to 40), each with the suites `scripts/mut_suite_map.json` maps to its file (up to 12), the cases its file's `Testing:` header and the PR's changed test files name (else the suites of the tests that include its header), and each of four shards runs `mut_lines.py run --shard` over its share of the files on a core-only tree of its own, `vcan0` up, stopping new lines after 20 minutes. `mutation-judge` merges the shards' verdicts: a surviving mutant fails it, named `file:line` with the mutated text; a line past either cap is a warning (ADR-0073). |

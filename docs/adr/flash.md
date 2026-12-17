@@ -72,6 +72,8 @@ change: `ECUIO_OPERATION_CHECK_READ_BACK` 0x400000, new.
 
 **Note (2026-12-16):** the CLI shows a phase row from the state it polls, so an erase or write that ended between two polls (a fast fake DLL) left no row. Two sticky checks, `ECUIO_OPERATION_CHECK_ERASED` 0x800000 and `ECUIO_OPERATION_CHECK_WROTE` 0x1000000, rise when the run is past each phase and stay; the CLI prints the missed row before the phase it sees. Both are new and not warnings.
 
+**Note (2026-12-16), one cancel rule (owner's decision):** `ecuio_session_operation_cancel` is the same call as `ecuio_session_operation_cancel_clean`. Before a flash's or a restore's first erase it cancels as before; from the first erase until the write is whole and checked it does nothing and returns `ECUIO_ERR_IN_USE`, where it used to stop the flash and leave the module held, RECOVERY_NEEDED; once the write is whole both calls cancel again, so the ignition-off question can be ended. The gate is the run's own: a recovery canceled before its own first erase leaves the module as it found it, held, its journal still `writing`. No front end called it, so the CLI, the app and Python already kept to "cancel only before the erase"; a host calling the C ABI now does too. `FlashRecovery.tla` has one `Cancel` action for both calls, `FlashSequence.tla`'s `Cancel` stops before the first erase, and both check `CancelBeforeFloor` (a canceled run sent no erase). Constant change: none.
+
 **Note (2026-12-15), a held end's words and the close after a recovery:** a held end (RECOVERY_NEEDED, CHECK_FAILED, a recovery that stops before its erase) says, before its cause: "keep the ignition on, don't disconnect the adapter or battery, don't start the engine: recover now" (HP Tuners' and Cobb's failed-write advice), and so does the module's recovery report. The words are core's, so the app, `havne-cli` and Python say the same, and recovery is the one action offered: core refuses any other run on a held module, the app's card shows only Recover while it is held and its question turns into the recovery's, and the CLI names `havne-cli recover`. Nothing is retried on its own and a held module still gets no traffic. A recovery or a restore that wrote and read back every sector ends with the plan's ignition-off close as a clean flash does (writes.md, the 2026-12-14 notes): the session set the same codes whichever image it wrote. A module's unasked frames during the key-off polls (a `41 05` flood, which the reference tool took for an answer) are no answer to a `10 01`: only a `50 01` or a `7F 10` counts.
 
 **Note (2026-12-16), the close of a flash that didn't write:** a flash or restore that ends past its `10 82` burst and before its first erase, by a cancel, a refusal or a fault, gets the ignition-off close too (writes.md, the 2026-12-16 note), so its codes are cleared as a written flash's are. A held end still gets none.
@@ -272,3 +274,11 @@ window a plan claim held to the map's ram (`HelperInRam`), lets RAM hold the hel
 or power loss, and lets a start on RAM that does not hold it write any address; mutants start-before-download and
 helper-window-by-plan break `NoProtectedWrite`. `FlashRecovery.tla` is unchanged: it abstracts the helper as one
 step before each run's erase. Constant change: none.
+
+**Note (2026-12-17), a helper flash's end words:** a flash through a helper is never read back: its plugin's only read
+is a kernel read, which `verify_step_for` skips, so `ECUIO_OPERATION_CHECK_READ_BACK` never rises, and the reference
+tool reads nothing back either (owner, 2026-12-16). Its check routine answers its pass bytes at once, the same after a
+run that wrote nothing or a cancel, so the pass verifies nothing. A WRITTEN or RECOVERED end without the bit now says
+the sectors were written and the image wasn't read back (`havne-cli`: "every sector written; the image wasn't read
+back"; core's words: "written, not read back"); a flash that was read back keeps "and the module's check passed".
+Words only: no wire, end or constant change.

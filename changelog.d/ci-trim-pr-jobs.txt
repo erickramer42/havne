@@ -1,0 +1,2 @@
+### Changed
+- A label added to a PR no longer starts a CI run (and cancels the one in progress); `win-cross`, the AppImage, the Linux packages, the macOS app and the iOS build run on main, the merge queue and manual deep runs only, `tla` skips a change that cannot reach core, and `macos-build` on a labeled PR runs only when the diff reaches the app or platform code.

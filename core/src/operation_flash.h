@@ -695,6 +695,11 @@ inline bool flash_erase_out(const flash_run& r)
     return r.floor || r.erase_sent;
 }
 
+inline const char* flash_checked_words(const flash_run& r)
+{
+    return r.verified ? " and checked" : ", not read back";
+}
+
 inline void flash_refused(flash_run& r, uint8_t nrc)
 {
     r.asked = false;

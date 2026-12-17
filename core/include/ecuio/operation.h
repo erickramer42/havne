@@ -120,7 +120,7 @@ extern "C" {
 #define ECUIO_OPERATION_END_MOVING           13u
 #define ECUIO_OPERATION_END_VOLTAGE_LOW      14u
 #define ECUIO_OPERATION_END_VOLTAGE_HIGH     15u
-/* A flash's: WRITTEN, every sector written and the check passed;
+/* trap: WRITTEN, every sector written, read back only with CHECK_READ_BACK;
  * CHECK_FAILED and RECOVERY_NEEDED, the module's memory may be partly
  * written and it needs the flash again before it runs */
 #define ECUIO_OPERATION_END_WRITTEN         16u
@@ -490,6 +490,7 @@ ecuio_status_t ecuio_session_operation_restore(
  * and the state says what became of the run. ECUIO_ERR_NULL_ARGUMENT for
  * a NULL session.
  */
+/* trap: from a flash's first erase to a whole write: ECUIO_ERR_IN_USE */
 ecuio_status_t ecuio_session_operation_cancel(ecuio_session_t* session);
 /* As _cancel, refused once a flash's first erase has gone: ECUIO_ERR_IN_USE */
 ecuio_status_t ecuio_session_operation_cancel_clean(ecuio_session_t* session);

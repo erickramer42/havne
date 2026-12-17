@@ -95,14 +95,14 @@ inline void flash_words_of(const session_run& o, uint32_t end, char* out,
         words_of(o, end, out, cap);
     } else if (end == ECUIO_OPERATION_END_WRITTEN && o.journal.failed()) {
         std::snprintf(out, cap,
-                      "written and checked, but %.70s: the next flash of this "
-                      "module is refused while it says writing",
-                      o.journal.words());
+                      "written%s, but %.64s: the next flash of this module is "
+                      "refused while it says writing",
+                      flash_checked_words(f), o.journal.words());
     } else if (end == ECUIO_OPERATION_END_RECOVERED && o.journal.failed()) {
         std::snprintf(out, cap,
-                      "recovered and checked, but %.70s: the next connect "
-                      "holds this module while it says writing",
-                      o.journal.words());
+                      "recovered%s, but %.64s: the next connect holds this "
+                      "module while it says writing",
+                      flash_checked_words(f), o.journal.words());
     } else if (end == ECUIO_OPERATION_END_WRITTEN ||
                end == ECUIO_OPERATION_END_RECOVERED) {
         std::snprintf(out, cap, "%s", "");
