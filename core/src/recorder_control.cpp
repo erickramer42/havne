@@ -10,6 +10,7 @@
 // puts are in recorder.cpp, the attach in recorder_attach.cpp.
 
 #include "recorder.h"
+#include "count_words.h"
 #include "recorder_includes.h"
 
 #include <memory>
@@ -30,8 +31,7 @@ void push_focus(ecuio_recorder_t* r, const focus_named& f)
     }
     for (size_t k = 0; k < parts.size(); ++k) {
         if (k == 0) {
-            lines +=
-                std::to_string(named) + (named == 1 ? " signal" : " signals");
+            lines += ecuio_count(named, "signal", "signals");
             if (f.min_sweep_ms != 0) {
                 lines += ", at least " + std::to_string(f.min_sweep_ms) +
                          " ms between sweeps";

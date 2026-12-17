@@ -81,13 +81,6 @@ inline QString hexByte(uint8_t b)
                                     QLatin1Char('0')).toUpper();
 }
 
-// "1 signal", "2 signals": the activity log's count of a file's signals
-inline QString signalCountText(int count)
-{
-    return count == 1 ? QStringLiteral("1 signal")
-                      : QStringLiteral("%1 signals").arg(count);
-}
-
 // Core's words for a refused call, else its status
 inline QString detailOr(ecuio_status_t rc)
 {

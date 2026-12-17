@@ -1,4 +1,5 @@
 #include "sessionbridge.h"
+#include "countwords.h"
 
 #include <QStringList>
 
@@ -32,25 +33,18 @@ QString listText(const QStringList& items)
            QStringLiteral(" and ") + items.last();
 }
 
-QString countOf(int n, const char* one)
-{
-    return QStringLiteral("%1 %2%3")
-        .arg(n)
-        .arg(QLatin1String(one))
-        .arg(n == 1 ? QString() : QStringLiteral("s"));
-}
-
 QString holderText(const Holders& h)
 {
     QStringList parts;
     if (h.ticks > 0) {
-        parts << countOf(h.ticks, "tick");
+        parts << counted(h.ticks, "tick", "ticks");
     }
     for (const auto& g : h.gauges) {
-        parts << countOf(g.second, "gauge") + QStringLiteral(" on ") + g.first;
+        parts << counted(g.second, "gauge", "gauges") + QStringLiteral(" on ") +
+                     g.first;
     }
     if (h.alerts > 0) {
-        parts << countOf(h.alerts, "alert");
+        parts << counted(h.alerts, "alert", "alerts");
     }
     return parts.join(QStringLiteral(", "));
 }
