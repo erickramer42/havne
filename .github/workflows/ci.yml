@@ -643,7 +643,7 @@ jobs:
   # outside the list or a failed case fails the job; the summary names both.
   core-tsan:
     needs: scope
-    if: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs_only != 'true' && needs.scope.outputs.core != 'no' && !inputs.smoke_only && ((github.event_name == 'push' || github.event_name == 'merge_group') || inputs.deep || (github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'safety') || contains(github.event.pull_request.labels.*.name, 'abi')))) }}
+    if: ${{ needs.scope.result == 'success' && (github.event_name != 'pull_request' || !github.event.pull_request.draft) && needs.scope.outputs.docs_only != 'true' && needs.scope.outputs.core != 'no' && !inputs.smoke_only && ((github.event_name == 'push' || github.event_name == 'merge_group') || inputs.deep || (github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'safety') || contains(github.event.pull_request.labels.*.name, 'abi')))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
