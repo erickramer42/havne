@@ -11,6 +11,7 @@
 #include "sha256.h"
 #include "signal_file_build.h"
 #include "store_file.h"
+#include "store_read.h"
 
 #include <cstdint>
 #include <cstring>
@@ -40,6 +41,10 @@ using ecuio_store_file::read_file;
 constexpr char kFormatKey[] = "havne_consent_store";
 /* The root, its list, a record */
 constexpr unsigned kStoreDepth = 3;
+constexpr ecuio_store_file::store_names kStoreNames = {
+    "the consent store",
+    "It keeps the plugins you consented to; removing the file forgets "
+    "them, and each asks again"};
 
 /* The longest record as store_text writes it: a publisher of 127 bytes,
  * each escaped to two */
@@ -268,28 +273,26 @@ bool lock_store(const std::string& path, ecuio_files::file_lock* lock,
     return got == ecuio_files::lock_got::locked;
 }
 
+store_io read_into(std::string& bytes, store* out, std::string* words)
+{
+    const store_io io =
+        store_read(bytes.data(), bytes.size(), &out->records, words);
+    if (io == store_io::ok) {
+        out->base = out->records;
+        out->on_disk = std::move(bytes);
+    }
+    return io;
+}
+
 /* A file's bytes, read, into *out (empty): store_load's judgment */
 store_io load_bytes(std::string bytes, store* out, std::string* why)
 {
-    std::string words;
-    if (bytes.size() > kStoreMaxBytes) {
-        words =
-            "it is longer than " + std::to_string(kStoreMaxBytes) + " bytes";
-    } else {
-        const store_io read =
-            store_read(bytes.data(), bytes.size(), &out->records, &words);
-        if (read == store_io::ok) {
-            out->base = out->records;
-            out->on_disk = std::move(bytes);
-        }
-        if (read != store_io::refused) {
-            return read;
-        }
-    }
-    *why = "the consent store doesn't read (" + words +
-           "). It keeps the plugins you consented to; removing the file "
-           "forgets them, and each asks again";
-    return store_io::refused;
+    return ecuio_store_file::judge_bytes(
+        bytes, kStoreMaxBytes, kStoreNames,
+        [out](std::string& b, std::string* words) {
+            return read_into(b, out, words);
+        },
+        why);
 }
 
 void text_members(const record& r, Value& entry)
@@ -315,33 +318,8 @@ const record* store_find(const store& s, const uint8_t fingerprint[32])
 store_io store_read(const char* bytes, size_t size, std::vector<record>* out,
                     std::string* why)
 {
-    out->clear();
-    try {
-        Value root;
-        ecuio_json::Error error;
-        ecuio_json::Limits limits;
-        limits.max_bytes = kStoreMaxBytes;
-        limits.max_depth = kStoreDepth;
-        if (!ecuio_json::parse(bytes, size, &root, &error, limits)) {
-            if (error.out_of_memory) {
-                return store_io::out_of_memory;
-            }
-            *why = error.to_string();
-            return store_io::refused;
-        }
-        try {
-            read_root(root, *out);
-        } catch (const ecuio_sf::refused& r) {
-            out->clear();
-            *why = "line " + std::to_string(r.line) + ", column " +
-                   std::to_string(r.column) + ": " + r.words;
-            return store_io::refused;
-        }
-        return store_io::ok;
-    } catch (const std::bad_alloc&) {
-        out->clear();
-        return store_io::out_of_memory;
-    }
+    return ecuio_store_file::read_text(bytes, size, kStoreMaxBytes, kStoreDepth,
+                                       read_root, out, why);
 }
 
 std::string store_text(const std::vector<record>& records)
@@ -405,19 +383,13 @@ store_io store_load(const std::string& path, store* out, std::string* why)
     out->on_disk.clear();
     out->base.clear();
     try {
-        std::string bytes;
-        std::string words;
-        const file_read got =
-            read_file(path, kStoreMaxBytes, store_test_open_errno.exchange(0),
-                      &bytes, &words);
-        if (got == file_read::none) {
-            return store_io::ok;
-        }
-        if (got == file_read::failed) {
-            *why = "the consent store " + words;
-            return store_io::refused;
-        }
-        return load_bytes(std::move(bytes), out, why);
+        return ecuio_store_file::load_file(
+            path, kStoreMaxBytes, store_test_open_errno.exchange(0),
+            kStoreNames,
+            [out](std::string& bytes, std::string* words) {
+                return read_into(bytes, out, words);
+            },
+            why);
     } catch (const std::bad_alloc&) {
         out->records.clear();
         out->on_disk.clear();

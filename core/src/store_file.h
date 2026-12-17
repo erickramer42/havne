@@ -21,6 +21,12 @@
 
 namespace ecuio_store_file {
 
+enum class store_io : uint8_t {
+    ok,
+    refused,
+    out_of_memory,
+};
+
 enum class file_read : uint8_t {
     none,   /* no such file */
     read,   /* its bytes are in *bytes */

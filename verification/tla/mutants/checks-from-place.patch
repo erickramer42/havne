@@ -1,0 +1,13 @@
+expect: EndsTellTruth FlashRecovery
+
+--- a/FlashRecovery.tla
++++ b/FlashRecovery.tla
+@@ -65,7 +65,7 @@
+ GoesBack == run.rec /\ ~run.floor /\ ~run.sent /\ ~FlashWhole
+ WrittenEnd == IF run.rec THEN "RECOVERED" ELSE "WRITTEN"
+ Ended(e) == [IdleRun EXCEPT !.ph = "ended", !.img = run.img, !.end = e,
+-             !.jfail = jw.failed, !.erased = run.erased,
++             !.jfail = jw.failed, !.erased = run.at # "erase",
+              !.wrote = run.wrote]
+ 
+ AtHand(j) ==

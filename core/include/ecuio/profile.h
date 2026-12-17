@@ -437,6 +437,50 @@ ecuio_status_t ecuio_session_get_module(
     ecuio_channel_decl_t* out
 );
 
+typedef struct ecuio_refused_signal {
+    uint16_t id;
+    uint8_t request[3];
+    uint8_t length;
+    uint8_t nrc;
+    uint8_t reserved;
+} ecuio_refused_signal_t;
+
+typedef struct ecuio_refused_more {
+    uint32_t rx_id;
+    uint32_t count;
+    uint32_t reserved[2];
+} ecuio_refused_more_t;
+
+#if defined(__cplusplus)
+static_assert(sizeof(ecuio_refused_signal_t) == 8, "ecuio_refused_signal_t size is ABI");
+static_assert(sizeof(ecuio_refused_more_t) == 16, "ecuio_refused_more_t size is ABI");
+#elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+_Static_assert(sizeof(ecuio_refused_signal_t) == 8, "ecuio_refused_signal_t size is ABI");
+_Static_assert(sizeof(ecuio_refused_more_t) == 16, "ecuio_refused_more_t size is ABI");
+#endif
+
+const char* ecuio_nrc_name(uint8_t nrc);
+
+int ecuio_drop_refused(uint8_t reason);
+
+ecuio_status_t ecuio_refused_signals(
+    const ecuio_signal_set_t* set,
+    const ecuio_channel_support_t* reports,
+    uint32_t report_count,
+    ecuio_refused_signal_t* out,
+    uint32_t capacity,
+    uint32_t* count
+);
+
+ecuio_status_t ecuio_refused_unlisted(
+    const ecuio_signal_set_t* set,
+    const ecuio_channel_support_t* reports,
+    uint32_t report_count,
+    ecuio_refused_more_t* out,
+    uint32_t capacity,
+    uint32_t* count
+);
+
 #ifdef __cplusplus
 }
 #endif

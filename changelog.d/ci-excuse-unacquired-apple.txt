@@ -1,0 +1,2 @@
+### Changed
+- The CI verdict excuses a macOS or iOS job that failed because no runner took it, and reruns it like one canceled before a runner.

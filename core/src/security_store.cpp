@@ -10,6 +10,7 @@
 #include "sha256.h"
 #include "signal_file_build.h"
 #include "store_file.h"
+#include "store_read.h"
 #include "tier2_ceiling.h"
 
 #include <algorithm>
@@ -48,6 +49,10 @@ constexpr uint32_t kRxMax = 0x1FFFFFFF;
 constexpr size_t kVehicleDigits = 16;
 /* The arrays and objects a store nests: the root, its list, an entry */
 constexpr unsigned kStoreDepth = 3;
+constexpr ecuio_store_file::store_names kStoreNames = {
+    "the security store",
+    "It keeps the count of failed security-access attempts; removing the "
+    "file forgets them"};
 
 /* The longest entry as store_text writes it, its lines and their indents:
  * kStoreMaxEntries of them and the root's own lines fit the file */
@@ -211,33 +216,8 @@ void read_root(const Value& root, std::vector<store_entry>& list)
 store_io read_entries(const char* bytes, size_t size,
                       std::vector<store_entry>* list, std::string* why)
 {
-    list->clear();
-    try {
-        Value root;
-        ecuio_json::Error error;
-        ecuio_json::Limits limits;
-        limits.max_bytes = kStoreMaxBytes;
-        limits.max_depth = kStoreDepth;
-        if (!ecuio_json::parse(bytes, size, &root, &error, limits)) {
-            if (error.out_of_memory) {
-                return store_io::out_of_memory;
-            }
-            *why = error.to_string();
-            return store_io::refused;
-        }
-        try {
-            read_root(root, *list);
-        } catch (const ecuio_sf::refused& r) {
-            list->clear();
-            *why = "line " + std::to_string(r.line) + ", column " +
-                   std::to_string(r.column) + ": " + r.words;
-            return store_io::refused;
-        }
-        return store_io::ok;
-    } catch (const std::bad_alloc&) {
-        list->clear();
-        return store_io::out_of_memory;
-    }
+    return ecuio_store_file::read_text(bytes, size, kStoreMaxBytes, kStoreDepth,
+                                       read_root, list, why);
 }
 
 std::string text_of_entries(const std::vector<store_entry>& entries)
@@ -634,36 +614,18 @@ store_io store_load(const std::string& path, store* out, std::string* why)
     out->on_disk.clear();
     out->base.clear();
     try {
-        std::string bytes;
-        std::string words;
-        const file_read got =
-            read_file(path, kStoreMaxBytes, store_test_open_errno.exchange(0),
-                      &bytes, &words);
-        if (got == file_read::none) {
-            return store_io::ok;
-        }
-        if (got == file_read::failed) {
-            *why = "the security store " + words;
-            return store_io::refused;
-        }
-        if (bytes.size() > kStoreMaxBytes) {
-            words = "it is longer than " + std::to_string(kStoreMaxBytes) +
-                    " bytes";
-        } else {
-            const store_io read =
-                store_read(bytes.data(), bytes.size(), out, &words);
-            if (read == store_io::ok) {
+        const auto read = [out](std::string& bytes, std::string* words) {
+            const store_io io =
+                store_read(bytes.data(), bytes.size(), out, words);
+            if (io == store_io::ok) {
                 out->base = out->entries;
                 out->on_disk = std::move(bytes);
             }
-            if (read != store_io::refused) {
-                return read;
-            }
-        }
-        *why = "the security store doesn't read (" + words +
-               "). It keeps the count of failed security-access attempts; "
-               "removing the file forgets them";
-        return store_io::refused;
+            return io;
+        };
+        return ecuio_store_file::load_file(path, kStoreMaxBytes,
+                                           store_test_open_errno.exchange(0),
+                                           kStoreNames, read, why);
     } catch (const std::bad_alloc&) {
         out->entries.clear();
         out->on_disk.clear();

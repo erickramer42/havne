@@ -11,6 +11,7 @@ add_library(ecuio-core STATIC
     src/session_listeners.cpp
     src/uri_profile.cpp
     src/frame_decoder.cpp
+    src/refused_signals.cpp
     src/dtc_titles.cpp
     src/export.cpp
     src/export_csv.cpp

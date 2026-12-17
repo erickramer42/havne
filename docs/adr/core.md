@@ -38,6 +38,11 @@ unprefixed names (`MOCK_`, `OBD2_`) collide in consumers' own code. A common wor
 clash with an embedder's automotive code and collides with an existing C utilities library. Moving user files
 could fail halfway or meet a folder in use.
 
+**Note (2026-12-16):** a rule the app and `havne-cli` share that reads a reply's bytes is core's, behind flat
+functions: the refused signals (ADR-0051) are `ecuio_refused_signals`, `ecuio_refused_unlisted`,
+`ecuio_drop_refused` and `ecuio_nrc_name` in `profile.h`, over a set and the reports the caller read (one
+snapshot). Refused: a header-only table (public headers are C and hold no code) and a session getter.
+
 ## ADR-0002: Callback identity by `(callback, user_data)` pair, snapshot dispatch
 
 **Status:** Accepted.

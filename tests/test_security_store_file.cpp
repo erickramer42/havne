@@ -227,7 +227,9 @@ CASE_ROW(store_written, an_unreadable_file_is_refused_never_taken_as_empty, f)
             << text.substr(0, 40);
         EXPECT_TRUE(s.entries.empty());
         EXPECT_EQ(why.rfind("the security store doesn't read (", 0), 0u) << why;
-        EXPECT_NE(why.find("removing the file forgets them"), std::string::npos)
+        EXPECT_NE(why.find("). It keeps the count of failed security-access "
+                           "attempts; removing the file forgets them"),
+                  std::string::npos)
             << why;
         EXPECT_EQ(why.find(f.path.filename().generic_u8string()),
                   std::string::npos)

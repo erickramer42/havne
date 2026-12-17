@@ -3,7 +3,6 @@
 #include "ecuio/signals.h"
 
 #include "bridgetext.h"
-#include "refused_signals.h" /* cli/: the negative codes' names */
 
 namespace consentwords {
 

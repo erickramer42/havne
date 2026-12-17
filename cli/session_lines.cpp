@@ -624,10 +624,6 @@ void poll_absent(Output& out, ecuio_session_t* session,
     write_line(out, l);
 }
 
-// A refused line whenever the signals their ECUs refused change, or the
-// refusals past a report's list (cli/refused_signals.h, ADR-0051
-// 3), from the channels' reports poll_scan read; an emptied list writes
-// []. With --values only, as the signals they name.
 void poll_refused(Output& out, const ecuio_signal_set_t* set,
                   const ecuio_channel_support_t* reports, uint32_t channels,
                   std::vector<cli::RefusedSignal>& last,

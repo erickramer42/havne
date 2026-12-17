@@ -118,7 +118,7 @@ AREA_TABLE = [
      r"|folder_files|dtc_titles)", area(["files", "bridge", "cli"], "all", True)),
     (r"core/src/(signal|computed|condition|plugin|json|base64)", area(["signals", "files", "bridge", "cli"], "all", True)),
     (r"core/src/(wasm_|guest_abi)", area(["sandbox", "signals", "bridge"], "none", True)),
-    (r"core/src/(request_|obd2|uds_|pid_support|sim|mock_|isotp|frame_decoder|frame_reassembly|talk_seam"
+    (r"core/src/(request_|obd2|uds_|pid_support|refused_signals|sim|mock_|isotp|frame_decoder|frame_reassembly|talk_seam"
      r"|security_|tier2|profile_|diagnostics|vin|health|host_clock|queue|pull_queue|precise_wait)",
      ENGINE_WIDE),
     (r"core/include/ecuio/(internal|j2534)\.h$", area(INNER + ["abi"], "all", True)),

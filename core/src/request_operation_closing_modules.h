@@ -294,7 +294,8 @@ inline bool closing_return(ecuio_session_t* s, session_run& o,
     if (o.closing_returned) {
         return false;
     }
-    if (!o.burst_sent || o.closing_silent || o.closing_unseen) {
+    if (!o.burst_sent || o.closing_silent || o.closing_unseen ||
+        module_held(o, e)) {
         o.closing_returned = true;
         return false;
     }
