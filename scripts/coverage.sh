@@ -144,7 +144,7 @@ cover() { # cover <name> <seconds, 0 for none> <program> [args...]: into raw-<na
     local name=$1 limit=$2; shift 2
     run "cover-$name" timeout --kill-after=10 "$limit" "$tool" --quiet --cover_children \
         --modules "$treedir" \
-        --sources "$root\\core" --sources "$root\\surrogate" --sources "$root\\app" \
+        --sources "$root\\core" --sources "$root\\surrogate" --sources "$root\\cli" --sources "$root\\app" \
         --export_type "cobertura:$(cygpath -w "$LOGDIR")\\raw-$name.xml" \
         -- "$@"
 }
