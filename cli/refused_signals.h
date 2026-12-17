@@ -21,12 +21,9 @@ refused_signals(const ecuio_signal_set_t* set,
 {
     std::vector<RefusedSignal> out(set != nullptr ? set->count : 0);
     uint32_t n = 0;
-    if (ecuio_refused_signals(set, reports, count, out.data(),
-                              static_cast<uint32_t>(out.size()),
-                              &n) != ECUIO_OK) {
-        n = 0;
-    }
-    out.resize(std::min<size_t>(n, out.size()));
+    const ecuio_status_t st = ecuio_refused_signals(
+        set, reports, count, out.data(), static_cast<uint32_t>(out.size()), &n);
+    out.resize(st == ECUIO_OK ? std::min<size_t>(n, out.size()) : 0);
     return out;
 }
 
@@ -36,11 +33,9 @@ refused_unlisted(const ecuio_signal_set_t* set,
 {
     std::vector<RefusedMore> out(count);
     uint32_t n = 0;
-    if (ecuio_refused_unlisted(set, reports, count, out.data(), count, &n) !=
-        ECUIO_OK) {
-        n = 0;
-    }
-    out.resize(std::min<size_t>(n, out.size()));
+    const ecuio_status_t st =
+        ecuio_refused_unlisted(set, reports, count, out.data(), count, &n);
+    out.resize(st == ECUIO_OK ? std::min<size_t>(n, out.size()) : 0);
     return out;
 }
 

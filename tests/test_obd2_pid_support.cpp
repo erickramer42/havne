@@ -277,6 +277,8 @@ TEST(RefusedSignalsTest, ARefusalNamesTheSignalsOfItsReplyAndCountsThosePastTheL
     EXPECT_STREQ(ecuio_nrc_name(0x01), "");
     EXPECT_EQ(ecuio_refused_signals(set, &car, 1, nullptr, 1, &count),
               ECUIO_ERR_NULL_ARGUMENT);
+    EXPECT_EQ(ecuio_refused_signals(set, nullptr, 1, nullptr, 0, &count),
+              ECUIO_ERR_NULL_ARGUMENT);
 
     car.dropped_list[0].reason = ECUIO_DROP_BITMAP;
     ASSERT_EQ(ecuio_refused_signals(set, &car, 1, nullptr, 0, &count), ECUIO_OK);
@@ -320,6 +322,9 @@ TEST(RefusedSignalsTest, ARefusalNamesTheSignalsOfItsReplyAndCountsThosePastTheL
         EXPECT_EQ(more.rx_id, 0x7E8u);
         EXPECT_EQ(more.count, 4u);
     }
+    car.dropped -= 4;
+    ASSERT_EQ(ecuio_refused_unlisted(set, &car, 1, nullptr, 0, &count), ECUIO_OK);
+    EXPECT_EQ(count, 0u) << "every drop past the list is a bitmap's";
     EXPECT_EQ(ecuio_refused_unlisted(set, nullptr, 1, nullptr, 0, &count),
               ECUIO_ERR_NULL_ARGUMENT);
     car.dropped_list[ECUIO_SUPPORT_MAX_DROPPED - 1].reason = ECUIO_DROP_BITMAP;

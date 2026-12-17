@@ -62,46 +62,35 @@ const ecuio_dropped_request_t* refusal_of(const ecuio_signal_def_t& def,
 
 const char* ecuio_nrc_name(uint8_t nrc)
 {
-    switch (nrc) {
-    case 0x10:
-        return "generalReject";
-    case 0x11:
-        return "serviceNotSupported";
-    case 0x12:
-        return "subFunctionNotSupported";
-    case 0x13:
-        return "incorrectMessageLengthOrInvalidFormat";
-    case 0x14:
-        return "responseTooLong";
-    case 0x21:
-        return "busyRepeatRequest";
-    case 0x22:
-        return "conditionsNotCorrect";
-    case 0x24:
-        return "requestSequenceError";
-    case 0x25:
-        return "noResponseFromSubnetComponent";
-    case 0x26:
-        return "failurePreventsExecutionOfRequestedAction";
-    case 0x31:
-        return "requestOutOfRange";
-    case 0x33:
-        return "securityAccessDenied";
-    case 0x35:
-        return "invalidKey";
-    case 0x36:
-        return "exceedNumberOfAttempts";
-    case 0x37:
-        return "requiredTimeDelayNotExpired";
-    case 0x78:
-        return "requestCorrectlyReceivedResponsePending";
-    case 0x7E:
-        return "subFunctionNotSupportedInActiveSession";
-    case 0x7F:
-        return "serviceNotSupportedInActiveSession";
-    default:
-        return "";
+    static const struct {
+        uint8_t code;
+        const char* name;
+    } kNames[] = {
+        {0x10, "generalReject"},
+        {0x11, "serviceNotSupported"},
+        {0x12, "subFunctionNotSupported"},
+        {0x13, "incorrectMessageLengthOrInvalidFormat"},
+        {0x14, "responseTooLong"},
+        {0x21, "busyRepeatRequest"},
+        {0x22, "conditionsNotCorrect"},
+        {0x24, "requestSequenceError"},
+        {0x25, "noResponseFromSubnetComponent"},
+        {0x26, "failurePreventsExecutionOfRequestedAction"},
+        {0x31, "requestOutOfRange"},
+        {0x33, "securityAccessDenied"},
+        {0x35, "invalidKey"},
+        {0x36, "exceedNumberOfAttempts"},
+        {0x37, "requiredTimeDelayNotExpired"},
+        {0x78, "requestCorrectlyReceivedResponsePending"},
+        {0x7E, "subFunctionNotSupportedInActiveSession"},
+        {0x7F, "serviceNotSupportedInActiveSession"},
+    };
+    for (const auto& n : kNames) {
+        if (n.code == nrc) {
+            return n.name;
+        }
     }
+    return "";
 }
 
 int ecuio_drop_refused(uint8_t reason)

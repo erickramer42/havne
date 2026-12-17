@@ -233,12 +233,10 @@ void SessionBridge::pollChannelSupport()
         std::vector<ecuio_refused_signal_t> read(set != nullptr ? set->count
                                                                 : 0);
         uint32_t n = 0;
-        if (ecuio_refused_signals(set, m_supportReports, m_channelCount,
-                                  read.data(),
-                                  static_cast<uint32_t>(read.size()),
-                                  &n) != ECUIO_OK) {
-            n = 0;
-        }
+        ecuio_status_t st = ecuio_refused_signals(
+            set, m_supportReports, m_channelCount, read.data(),
+            static_cast<uint32_t>(read.size()), &n);
+        n = st == ECUIO_OK ? n : 0;
         std::vector<SignalListModel::Refusal> refused;
         for (uint32_t i = 0; i < n && i < read.size(); ++i) {
             const ecuio_refused_signal_t& r = read[i];
@@ -247,11 +245,9 @@ void SessionBridge::pollChannelSupport()
         }
         m_signalModel->applyRefused(refused);
         std::vector<ecuio_refused_more_t> past(m_channelCount);
-        if (ecuio_refused_unlisted(set, m_supportReports, m_channelCount,
-                                   past.data(), m_channelCount,
-                                   &n) != ECUIO_OK) {
-            n = 0;
-        }
+        st = ecuio_refused_unlisted(set, m_supportReports, m_channelCount,
+                                    past.data(), m_channelCount, &n);
+        n = st == ECUIO_OK ? n : 0;
         std::vector<std::pair<uint32_t, uint32_t>> more;
         for (uint32_t i = 0; i < n && i < past.size(); ++i) {
             more.emplace_back(past[i].rx_id, past[i].count);
