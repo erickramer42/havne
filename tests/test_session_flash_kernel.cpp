@@ -112,15 +112,14 @@ TEST(SessionFlashKernelTest, AHelperRefusedEndsBeforeTheFloorAndLeaves)
     EXPECT_EQ(resets(b), 1u) << "the application is whole: the leave runs";
 }
 
-TEST(SessionFlashKernelTest,
-     AFaultPastTheEraseHoldsAndTheRecoveryReplaysTheHelper)
+static void held_then_recovered(const Flash& f, bool boot_ident)
 {
     ecuio_operation::journal_record j;
     {
         Bench b;
         b.journals = true;
         armed(b, silent());
-        b.start(kernel_flash_made());
+        b.start(kernel_flash_made(f));
         ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
         const ecuio_operation_state_t v = b.until_ended(20000);
         ASSERT_EQ(v.end, ECUIO_OPERATION_END_RECOVERY_NEEDED) << v.words;
@@ -151,8 +150,9 @@ TEST(SessionFlashKernelTest,
     ecuio_sim_flash_faults boot = kf();
     boot.boot = true;
     boot.boot_erased = 0;
+    boot.bootid = true;
     armed(b, boot);
-    b.start(kernel_flash_made());
+    b.start(kernel_flash_made(f));
     ASSERT_EQ(recovery_of(b).state, ECUIO_RECOVERY_NEEDED);
     ASSERT_EQ(recover(b), ECUIO_OK) << ecuio_last_error_detail();
     const ecuio_operation_state_t v = b.until_ended(20000);
@@ -160,8 +160,24 @@ TEST(SessionFlashKernelTest,
     quiet_first(b);
     EXPECT_LT(first_of(b, kStart), first_of(b, kErase))
         << "the helper never survives a restart: it goes again";
+    if (boot_ident) {
+        EXPECT_LT(first_of(b, {0x27}), first_of(b, {0x22, 0xD2, 0x20}));
+        EXPECT_LT(first_of(b, {0x22, 0xD2, 0x20}), first_of(b, {0x34}));
+    }
     EXPECT_EQ(b.region(kCode, 2 * kSector), image_two_sectors());
     EXPECT_EQ(recovery_of(b).state, ECUIO_RECOVERY_RECOVERED);
+}
+
+TEST(SessionFlashKernelTest,
+     AFaultPastTheEraseHoldsAndTheRecoveryReplaysTheHelper)
+{
+    held_then_recovered(kernel_flash(), false);
+    SCOPED_TRACE("a boot ident: read after the burst, which locks again");
+    Flash f = kernel_flash();
+    f.op_extra = R"(, "leave": "functional_reset", )"
+                 R"("ident": [{"did": "D220", "role": "hardware", )"
+                 R"("boot": true}])";
+    held_then_recovered(f, true);
 }
 
 static const Bytes kWake = {0x10, 0x01};
@@ -325,6 +341,7 @@ TEST(SessionFlashKernelTest, AnEndPastTheBurstClosesUnlessTheModuleIsHeld)
         bool refuse;
         uint32_t end;
         End how;
+        bool clean = false;
     };
     const auto key_sent = [](const Bench& x) {
         const Bytes& q = x.sent.back();
@@ -352,6 +369,11 @@ TEST(SessionFlashKernelTest, AnEndPastTheBurstClosesUnlessTheModuleIsHeld)
                     ecuio_operation::flash_end::written;
          },
          false, false, ECUIO_OPERATION_END_WRITTEN, End::kept},
+        {"a clean cancel at the ignition-off question",
+         [](const Bench& x) {
+             return x.state().phase == ECUIO_OPERATION_PHASE_IGNITION_OFF;
+         },
+         false, false, ECUIO_OPERATION_END_WRITTEN, End::kept, true},
         {"unanswered past the first erase", nullptr, true, false,
          ECUIO_OPERATION_END_RECOVERY_NEEDED, End::held},
     };
@@ -369,7 +391,9 @@ TEST(SessionFlashKernelTest, AnEndPastTheBurstClosesUnlessTheModuleIsHeld)
         b.while_out = [&](Bench& x) {
             if (row.at && !canceled && !x.sent.empty() && row.at(x)) {
                 canceled = true;
-                EXPECT_EQ(ecuio_session_operation_cancel(x.s), ECUIO_OK);
+                EXPECT_EQ(row.clean ? ecuio_session_operation_cancel_clean(x.s)
+                                    : ecuio_session_operation_cancel(x.s),
+                          ECUIO_OK);
             }
         };
         ASSERT_EQ(start(b, nullptr, ECUIO_OPERATION_MAY_CLEAR), ECUIO_OK)

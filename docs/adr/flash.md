@@ -76,6 +76,9 @@ change: `ECUIO_OPERATION_CHECK_READ_BACK` 0x400000, new.
 
 **Note (2026-12-16), the close of a flash that didn't write:** a flash or restore that ends past its `10 82` burst and before its first erase, by a cancel, a refusal or a fault, gets the ignition-off close too (writes.md, the 2026-12-16 note), so its codes are cleared as a written flash's are. A held end still gets none.
 
+**Note (2026-12-16), the sticky checks are latched, a recovery quiets first, a whole write can be canceled:** `ECUIO_OPERATION_CHECK_ERASED` rises when an erase is answered `71` and `ECUIO_OPERATION_CHECK_WROTE` when a sector's `37` is answered `77`; both then stay to the run's end. A first erase refused or unanswered, a cancel before the erase, a journal that can't be written and a recovery with no sector left end with neither. A recovery of a helper flash sends its `10 82` burst first whatever its idents, then `10 02`, `27`, the boot ids and the helper: a module locks again on a repeated session request (ISO 14229-1), and the unlock comes after the burst that would lock it again, so the module still takes the helper's `34`. `ecuio_session_operation_cancel_clean` is refused `IN_USE` from the first erase until the write is whole and checked, and passes again once it is, so a front end can end the ignition-off question after a whole write (writes.md, the 2026-12-13 note: a module silent from the first poll waits for a cancel). `FlashRecovery.tla` keeps the helper as one step and `FlashSequence.tla` already lets a cancel end the close (`CloseCancel`): neither changes. Constant change: none (`ECUIO_OPERATION_CHECK_ERASED` and `_WROTE` keep their values).
+
+
 ## ADR-0068: A model-checked spec of the flash journal and its recovery
 
 **Status:** Accepted.

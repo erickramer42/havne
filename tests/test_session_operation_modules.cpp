@@ -1,6 +1,7 @@
 #include "case_rows.h"
 #include "plugin_kernel_support.h"
 #include "session_operation_support.h"
+#include "session_flash_support.h"
 #include "session_modules_support.h"
 
 #include "../core/src/request_setup.h"
@@ -266,6 +267,45 @@ CASE_ROW(all_modules, a_clear_to_every_module_meets_a_part_written_one_at_start,
                      "module would reach it; reconnect to recover it");
         EXPECT_EQ(count_of(x.beside[0], kClear), 0u);
         EXPECT_EQ(std::count(x.sent.begin(), x.sent.end(), kClear), 0);
+    }
+}
+
+CASE_ROW(all_modules, a_held_flash_asks_the_modules_beside_nothing, b)
+{
+    b.beside.resize(1);
+    ecuio_sim_flash_faults f = session_flash::silent();
+    f.bare = true;
+    f.helper = true;
+    session_flash::arm(b, f);
+    b.node.s.kernel.on = true;
+    session_flash::Flash k = session_flash::kernel_flash();
+    k.op_extra += R"(, "closing": [{"request": "14 FF FF FF"}])";
+    conversation_test::Made m = session_flash::kernel_flash_made(k);
+    m.ecus = made_of(1, false, "").ecus;
+    ASSERT_NO_FATAL_FAILURE(b.start(m));
+    ASSERT_EQ(session_flash::start(b, nullptr, kMayClear), ECUIO_OK)
+        << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = b.until_ended(20000);
+    ASSERT_EQ(v.end, ECUIO_OPERATION_END_RECOVERY_NEEDED) << v.words;
+    const int64_t after = b.now + 3000 * kMs;
+    for (int i = 0; i < 20000 && b.now < after; ++i) {
+        b.pass();
+    }
+    const auto erase =
+        std::find_if(b.sent.begin(), b.sent.end(), [](const Bytes& q) {
+            return q.size() > 4 && q[0] == 0x31 && q[2] == 0xFF && q[3] == 0x00;
+        });
+    ASSERT_NE(erase, b.sent.end());
+    const int64_t held_from =
+        b.sent_at[static_cast<size_t>(erase - b.sent.begin())];
+    const Beside& beside = b.beside[0];
+    ASSERT_NE(count_of(beside, kRead), 0u) << "read before the run";
+    for (size_t i = 0; i < beside.heard.size(); ++i) {
+        const Bytes& q = beside.heard[i];
+        EXPECT_FALSE(beside.heard_at[i] > held_from &&
+                     (q == kWake || q == kRead || q == kClear))
+            << "a held end sends the modules beside nothing: "
+            << heard_of(beside);
     }
 }
 
