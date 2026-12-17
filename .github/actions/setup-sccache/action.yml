@@ -1,5 +1,5 @@
 name: Set up sccache
-description: sccache v0.19.0 from its GitHub release, checked against the release's SHA-256; sets SCCACHE_DIR, SCCACHE_CACHE_SIZE and optionally SCCACHE_WEEK and SCCACHE_REF.
+description: sccache v0.19.0 from its GitHub release, checked against the release's SHA-256; sets SCCACHE_DIR, SCCACHE_CACHE_SIZE, on Windows SCCACHE_VS (the Visual Studio version, whose compiler built the objects), and optionally SCCACHE_WEEK and SCCACHE_REF.
 
 inputs:
   cache-size:
@@ -63,6 +63,11 @@ runs:
         $bin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
         "SCCACHE_DIR=$env:RUNNER_TEMP\sccache-cache" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
         "SCCACHE_CACHE_SIZE=$env:CACHE_SIZE" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+        $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" `
+          -latest -products * -property installationVersion `
+          -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64
+        if (-not $vs) { Write-Error 'vswhere found no Visual Studio with the C++ tools'; exit 1 }
+        "SCCACHE_VS=$vs" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
         if ($env:REF -eq 'true') {
           "SCCACHE_REF=$($env:GITHUB_REF_NAME -replace '[^A-Za-z0-9]', '_')" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
         }

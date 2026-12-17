@@ -1008,14 +1008,18 @@ jobs:
       # the release publishes. Windows' Visual Studio generator ignores a
       # compiler launcher, so this job builds with Ninja in a Developer
       # shell, as clang-tidy does. The cache holds compiled objects (links
-      # aren't cached), capped by SCCACHE_CACHE_SIZE. The first shard saves
-      # it after the build under the run's own key, on every ref, when the
-      # build compiled 20 or more objects, then deletes this branch's older
-      # entries. A run restores its own branch's newest entry, never main's
-      # (a lane's first run would get main's stale one: GitHub lets a branch
-      # read only its own and the default branch's); with none, it takes
-      # the newest seed artifact a main run uploaded. GitHub drops an entry
-      # unread for 7 days.
+      # aren't cached), capped by SCCACHE_CACHE_SIZE. The key names the
+      # Visual Studio version (SCCACHE_VS): runners on two image versions
+      # each keep a warm entry. Each shard saves after the build under the
+      # run's own key when the build compiled 20 or more objects, on every
+      # ref but a pull request's (a PR merge ref's entry of about 1 GB
+      # evicted main's from the shared 10 GB; a shard on the same version
+      # as one that saved first only logs that the key exists), then
+      # win-build-prune keeps the newest entry per version. A pull request
+      # restores main's newest entry for its version; any other ref its own
+      # (GitHub lets a branch read only its own and the default branch's);
+      # with none, the newest seed artifact a main run uploaded. GitHub
+      # drops an entry unread for 7 days.
       - name: Set up sccache
         uses: ./.github/actions/setup-sccache
         with:
@@ -1026,8 +1030,8 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}\sccache-cache
-          key: sccache-win-build-3-${{ env.SCCACHE_REF }}-${{ github.run_id }}
-          restore-keys: sccache-win-build-3-${{ env.SCCACHE_REF }}-
+          key: sccache-win-build-4-${{ env.SCCACHE_REF }}-${{ env.SCCACHE_VS }}-${{ github.run_id }}
+          restore-keys: sccache-win-build-4-${{ github.event_name == 'pull_request' && 'main' || env.SCCACHE_REF }}-${{ env.SCCACHE_VS }}-
 
       # No entry of this branch's: seed the cache from main's newest artifact
       # (the newest of main's runs that uploaded one, or seed_run's). An
@@ -1044,7 +1048,7 @@ jobs:
         run: |
           $tier = 'none (cold build)'
           if ($env:OWN_KEY) {
-            $tier = "own branch ($env:OWN_KEY)"
+            $tier = "cache entry ($env:OWN_KEY)"
           } else {
             try {
               $repo = $env:GITHUB_REPOSITORY
@@ -1106,11 +1110,11 @@ jobs:
 
       - name: Save the compiler cache
         id: save
-        if: matrix.shard == 1 && steps.build.outputs.save == 'true'
+        if: github.event_name != 'pull_request' && steps.build.outputs.save == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}\sccache-cache
-          key: sccache-win-build-3-${{ env.SCCACHE_REF }}-${{ github.run_id }}
+          key: sccache-win-build-4-${{ env.SCCACHE_REF }}-${{ env.SCCACHE_VS }}-${{ github.run_id }}
 
       # The seed: main's runs keep the cache as an artifact for a lane
       # branch's first run (docs/ci.md); seed_upload uploads it on any ref,
@@ -1184,7 +1188,7 @@ jobs:
         uses: ./.github/actions/setup-qt-windows
 
       # sccache as win-build installs it, restoring the same entry or seed;
-      # this job never saves the cache (win-build's first shard does)
+      # this job never saves the cache (win-build does)
       - name: Set up sccache
         uses: ./.github/actions/setup-sccache
         with:
@@ -1195,8 +1199,8 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}\sccache-cache
-          key: sccache-win-build-3-${{ env.SCCACHE_REF }}-${{ github.run_id }}
-          restore-keys: sccache-win-build-3-${{ env.SCCACHE_REF }}-
+          key: sccache-win-build-4-${{ env.SCCACHE_REF }}-${{ env.SCCACHE_VS }}-${{ github.run_id }}
+          restore-keys: sccache-win-build-4-${{ github.event_name == 'pull_request' && 'main' || env.SCCACHE_REF }}-${{ env.SCCACHE_VS }}-
 
       # No entry of this branch's: seed the cache from main's newest artifact
       # (the newest of main's runs that uploaded one, or seed_run's). An
@@ -1213,7 +1217,7 @@ jobs:
         run: |
           $tier = 'none (cold build)'
           if ($env:OWN_KEY) {
-            $tier = "own branch ($env:OWN_KEY)"
+            $tier = "cache entry ($env:OWN_KEY)"
           } else {
             try {
               $repo = $env:GITHUB_REPOSITORY
@@ -2641,21 +2645,25 @@ jobs:
       - name: Name the ref's cache scope
         run: echo "SCCACHE_REF=${GITHUB_REF_NAME//[^A-Za-z0-9]/_}" >> "$GITHUB_ENV"
 
+      # Keeps the newest entry per Visual Studio version (the key less its
+      # run id) and deletes the rest, and every entry of the old key
+      # versions; an entry not listed yet is pruned by the next run
       - name: Delete this branch's older compiler caches
         shell: pwsh
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          NEW_KEY: sccache-win-build-3-${{ env.SCCACHE_REF }}-${{ github.run_id }}
         run: |
-          $all = @()
+          $old = @()
           foreach ($prefix in "sccache-win-build-3-$($env:SCCACHE_REF)-", 'sccache-win-build-2-') {
-            $all += @(gh cache list --ref $env:GITHUB_REF --key $prefix --limit 100 --json id,key,createdAt | ConvertFrom-Json)
+            $old += @(gh cache list --ref $env:GITHUB_REF --key $prefix --limit 100 --json id,key,createdAt | ConvertFrom-Json)
           }
-          $new = $all | Where-Object { $_.key -eq $env:NEW_KEY } | Select-Object -First 1
-          if (-not $new) { Write-Host 'the new entry is not listed yet; the next run prunes'; exit 0 }
-          foreach ($c in @($all | Where-Object { $_.key -ne $env:NEW_KEY -and [datetime]$_.createdAt -lt [datetime]$new.createdAt })) {
+          $cur = @(gh cache list --ref $env:GITHUB_REF --key "sccache-win-build-4-$($env:SCCACHE_REF)-" --limit 100 --json id,key,createdAt | ConvertFrom-Json)
+          foreach ($g in @($cur | Group-Object { $_.key -replace '-\d+$', '' })) {
+            $old += @($g.Group | Sort-Object { [datetime]$_.createdAt } -Descending | Select-Object -Skip 1)
+          }
+          foreach ($c in $old) {
             Write-Host "deleting $($c.key)"
             gh cache delete $c.id
           }
