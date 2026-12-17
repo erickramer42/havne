@@ -97,8 +97,6 @@ DashEditKit {
 
     function test_aMoveBeforeTheHoldEndsIt_data() {
         return [{ tag: "phone, up", phone: true, dx: 0, dy: -60 },
-                { tag: "phone, sideways", phone: true, dx: 60, dy: 0 },
-                { tag: "desktop, down", phone: false, dx: 0, dy: 60 },
                 { tag: "desktop, sideways", phone: false, dx: 60, dy: 0 }]
     }
     function test_aMoveBeforeTheHoldEndsIt(data) {

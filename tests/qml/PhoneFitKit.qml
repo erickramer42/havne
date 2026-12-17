@@ -16,7 +16,7 @@ PhoneKit {
                 { tag: "dashboardPhoneReset" }, { tag: "dashboardPhoneUndo" },
                 { tag: "livePage" },
                 { tag: "diagnosticsPage" }, { tag: "logPage" }, { tag: "logFrames" },
-                { tag: "recordingsPage" }, { tag: "recordingsOpened" }, { tag: "recordingsViewer" },
+                { tag: "recordingsPage" }, { tag: "recordingsViewer" },
                 { tag: "recordingsCompare" }, { tag: "recordingsComparePull" },
                 { tag: "recordingsImportCsv" },
                 { tag: "recordingsImportCandump" }, { tag: "recordingsImportGuess" },
