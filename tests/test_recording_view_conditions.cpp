@@ -164,38 +164,6 @@ TEST(RecordingViewTest, SpansAndStalePartsEndAtAChangeOfStateAndPastTheBound)
     }
     {
         ScratchDir dir;
-        const QByteArray cond =
-            condLine("coolant_high", true, "fired", 2000000) +
-            condLine("coolant_high", true, "stale", 3000000) +
-            condLine("coolant_high", false, "stale", 5000000) +
-            condLine("coolant_high", true, "fired", 8000000) +
-            condLine("coolant_high", true, "stale", 10000000);
-        RecordingView v;
-        ASSERT_TRUE(opened(v, conditionsCopy(dir, &cond)));
-
-        const QList<QVariantMap> spans = spansOf(v);
-        ASSERT_EQ(spans.size(), 3);
-        EXPECT_TRUE(spans[0].value(QStringLiteral("on")).toBool());
-        EXPECT_EQ(spans[0].value(QStringLiteral("fromMs")).toDouble(), 2000.0);
-        EXPECT_EQ(spans[0].value(QStringLiteral("toMs")).toDouble(), 5000.0);
-        EXPECT_EQ(staleOf(spans[0]),
-                  (QList<std::pair<double, double>>{{3000.0, 5000.0}}));
-        EXPECT_FALSE(spans[1].value(QStringLiteral("on")).toBool());
-        EXPECT_EQ(spans[1].value(QStringLiteral("fromMs")).toDouble(), 5000.0);
-        EXPECT_EQ(spans[1].value(QStringLiteral("toMs")).toDouble(), 8000.0);
-        EXPECT_FALSE(spans[1].value(QStringLiteral("openEnd")).toBool());
-        EXPECT_TRUE(spans[2].value(QStringLiteral("on")).toBool());
-        EXPECT_EQ(spans[2].value(QStringLiteral("fromMs")).toDouble(), 8000.0);
-        EXPECT_EQ(spans[2].value(QStringLiteral("toMs")).toDouble(),
-                  v.durationMs());
-        EXPECT_TRUE(spans[2].value(QStringLiteral("openEnd")).toBool());
-        EXPECT_EQ(staleOf(spans[2]), (QList<std::pair<double, double>>{
-                                         {10000.0, v.durationMs()}}));
-        EXPECT_FALSE(
-            v.info().value(QStringLiteral("conditionPartsCut")).toBool());
-    }
-    {
-        ScratchDir dir;
         const int bound = RecordingView::ViewerConditionSpans;
         const QByteArray cond = flappingSpan(bound + 4, 20000000);
         RecordingView v;

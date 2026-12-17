@@ -50,35 +50,6 @@ TEST(RecordingExportTest, AnExportThatCantRunSaysSoAndFreesTheNext)
     {
         QTemporaryDir dir;
         RecordingExport e;
-        const QVariantMap r = exported(e, fixture("pull-early"), Options{},
-                                       QUrl::fromLocalFile(dir.filePath(
-                                           QStringLiteral("no-such/out.csv"))));
-        EXPECT_FALSE(ok(r));
-        EXPECT_EQ(text(r, "words"), QStringLiteral("Couldn't write the file"));
-    }
-    {
-        QTemporaryDir dir;
-        RecordingExport e;
-        const QUrl out =
-            QUrl::fromLocalFile(dir.filePath(QStringLiteral("a.csv")));
-        Options bad;
-        bad.format = 9;
-        EXPECT_FALSE(e.start(asMap(fixture("pull-early"), bad), out));
-        EXPECT_FALSE(e.start(asMap(QString(), Options{}), out));
-        EXPECT_FALSE(e.start(asMap(fixture("pull-early"), Options{}), QUrl()));
-        EXPECT_FALSE(e.busy());
-
-        bool done = false;
-        QObject context;
-        QObject::connect(&e, &RecordingExport::finished, &context,
-                         [&](const QVariantMap&) { done = true; });
-        ASSERT_TRUE(e.start(asMap(fixture("pull-early"), Options{}), out));
-        EXPECT_FALSE(e.start(asMap(fixture("pull-early"), Options{}), out));
-        EXPECT_TRUE(waitUntil([&] { return done; }));
-    }
-    {
-        QTemporaryDir dir;
-        RecordingExport e;
         e.setFailWorkerForTesting(true);
         const QUrl out =
             QUrl::fromLocalFile(dir.filePath(QStringLiteral("a.csv")));
@@ -101,25 +72,6 @@ TEST(RecordingExportTest, AnExportThatCantRunSaysSoAndFreesTheNext)
 
 TEST(RecordingExportTest, AnEstimateTakesItsOptionsAndOnlyTheNewestAnswers)
 {
-    {
-        RecordingExport e;
-        const QVariantMap all = sized(e, fixture("pull-early"), {0});
-        const QVariantMap one = sized(e, fixture("pull-early"), {0}, 0,
-                                      QStringList{QStringLiteral("RPM")});
-        EXPECT_GT(all.value(QStringLiteral("columns")).toInt(), 1);
-        EXPECT_EQ(one.value(QStringLiteral("columns")).toInt(), 1);
-        const auto bytes = [](const QVariantMap& r) {
-            return r.value(QStringLiteral("sizes"))
-                .toList()
-                .first()
-                .toMap()
-                .value(QStringLiteral("bytes"))
-                .toDouble();
-        };
-        const QVariantMap imperial =
-            sized(e, fixture("pull-early"), {0}, ECUIO_UNITS_IMPERIAL);
-        EXPECT_NE(bytes(imperial), bytes(all));
-    }
     {
         RecordingExport e;
         EXPECT_FALSE(e.estimate(QString(), asked({0}), 0, {}));

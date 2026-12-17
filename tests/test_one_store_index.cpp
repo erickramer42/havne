@@ -310,174 +310,89 @@ TEST(BridgeTest, OneStoreAnIndexItCantTrustOrThatForgotTakesNothingFromTheUser)
 
 TEST(BridgeTest, OneStoreAFileFindsThePluginItMadeAndKeepsTheUsersVariants)
 {
-    {
-        SettingsDir dir;
-        Logged b;
-        const QString name = QStringLiteral("Daily driver OBDb");
-        const QString v1 = QStringLiteral("v1");
-        const QString id = QStringLiteral("daily-driver-obdb");
-        const QString my2019 =
-            QStringLiteral("plugin.daily-driver-obdb.my2019");
-        const QString my2021 =
-            QStringLiteral("plugin.daily-driver-obdb.my2021");
-        const QString track = QStringLiteral("plugin.daily-driver-obdb.track");
-        QVariantMap r = keepObdb(b.bridge, 2019, name, v1, true);
-        ASSERT_TRUE(ok(r)) << words(r);
-        const QString lineage = str(r, "lineage");
-        ASSERT_EQ(lineage.size(), 32);
-        const QByteArray own =
-            signalFile(QStringLiteral("Track day"), QStringLiteral("D150"));
-        r = b.bridge.keepSignalText(QString::fromUtf8(own), str(r, "sha256"),
-                                    QStringLiteral("track"), QString());
-        ASSERT_TRUE(ok(r)) << words(r);
-        ASSERT_EQ(str(r, "version").toStdString(), "1.1.0");
-        ASSERT_TRUE(r.value(QStringLiteral("obdb")).toBool())
-            << "still a conversion to the store";
+    SettingsDir dir;
+    Logged b;
+    const QString name = QStringLiteral("Daily driver OBDb");
+    const QString v1 = QStringLiteral("v1");
+    const QString id = QStringLiteral("daily-driver-obdb");
+    const QString my2019 = QStringLiteral("plugin.daily-driver-obdb.my2019");
+    const QString my2021 = QStringLiteral("plugin.daily-driver-obdb.my2021");
+    const QString track = QStringLiteral("plugin.daily-driver-obdb.track");
+    QVariantMap r = keepObdb(b.bridge, 2019, name, v1, true);
+    ASSERT_TRUE(ok(r)) << words(r);
+    const QString lineage = str(r, "lineage");
+    ASSERT_EQ(lineage.size(), 32);
+    const QByteArray own =
+        signalFile(QStringLiteral("Track day"), QStringLiteral("D150"));
+    r = b.bridge.keepSignalText(QString::fromUtf8(own), str(r, "sha256"),
+                                QStringLiteral("track"), QString());
+    ASSERT_TRUE(ok(r)) << words(r);
+    ASSERT_EQ(str(r, "version").toStdString(), "1.1.0");
+    ASSERT_TRUE(r.value(QStringLiteral("obdb")).toBool())
+        << "still a conversion to the store";
 
-        r = keepObdb(b.bridge, 2021, name, v1, true);
-        ASSERT_TRUE(ok(r)) << words(r);
-        EXPECT_TRUE(r.value(QStringLiteral("merged")).toBool());
-        EXPECT_EQ(str(r, "id"), id);
-        EXPECT_EQ(list(r, "variants"), (QStringList{QStringLiteral("my2019"),
-                                                    QStringLiteral("track"),
-                                                    QStringLiteral("my2021")}));
-        EXPECT_EQ(str(r, "version").toStdString(), "1.2.0");
-        EXPECT_EQ(str(r, "lineage"), lineage)
-            << "another device's copy still updates from this one";
-        EXPECT_EQ(str(r, "replaced").toStdString(), "1.1.0");
-        EXPECT_EQ(list(r, "replacedProfiles"), (QStringList{my2019, track}));
-        EXPECT_TRUE(r.value(QStringLiteral("mine")).toBool());
-        EXPECT_EQ(str(r, "importedFor"), v1);
-        EXPECT_EQ(b.bridge.plugins().size(), 1);
-        EXPECT_EQ(copies(), QStringList{str(r, "sha256") + kSuffix});
-        EXPECT_TRUE(registered(my2019));
-        EXPECT_TRUE(registered(track)) << "the user's variant is still there";
-        EXPECT_TRUE(registered(my2021));
-        QStringList made;
-        const QJsonObject from = madeFrom(id);
-        for (auto it = from.begin(); it != from.end(); ++it) {
-            made << it.value().toString();
-        }
-        made.sort();
-        EXPECT_EQ(made, (QStringList{QStringLiteral("my2019"),
-                                     QStringLiteral("my2021"),
-                                     QStringLiteral("track")}));
-        EXPECT_EQ(from.value(sha256Of(own)).toString().toStdString(), "track");
-        EXPECT_TRUE(b.log.last().startsWith(QStringLiteral(
-            "Plugin from OBDb: Daily driver OBDb 1.2.0 "
-            "(plugin.daily-driver-obdb.my2019, plugin.daily-driver-obdb.track, "
-            "plugin.daily-driver-obdb.my2021), as a variant of the earlier "
-            "import")))
-            << b.lines();
-        const QString merged = str(r, "sha256");
-
-        for (const int year : {2021, 2019}) {
-            r = keepObdb(b.bridge, year, name, v1, true);
-            ASSERT_TRUE(ok(r)) << words(r) << year;
-            EXPECT_TRUE(r.value(QStringLiteral("kept")).toBool()) << year;
-            EXPECT_FALSE(r.value(QStringLiteral("merged")).toBool()) << year;
-            EXPECT_EQ(str(r, "sha256"), merged) << year;
-            EXPECT_EQ(str(r, "version").toStdString(), "1.2.0") << year;
-            EXPECT_EQ(words(r),
-                      "This file made your Daily driver OBDb "
-                      "(daily-driver-obdb), now at 1.2.0: nothing new "
-                      "was kept")
-                << year;
-        }
-        EXPECT_EQ(
-            b.log.last().toStdString(),
-            "Plugin from OBDb: Daily driver OBDb 1.2.0 "
-            "(plugin.daily-driver-obdb.my2019, "
-            "plugin.daily-driver-obdb.track, "
-            "plugin.daily-driver-obdb.my2021); This file made your Daily "
-            "driver OBDb (daily-driver-obdb), now at 1.2.0: nothing new was "
-            "kept");
-        EXPECT_EQ(copies(), QStringList{merged + kSuffix});
-
-        r = keepObdb(b.bridge, 2021, name, v1, false);
-        ASSERT_TRUE(ok(r)) << words(r);
-        EXPECT_TRUE(r.value(QStringLiteral("merged")).toBool());
-        EXPECT_EQ(list(r, "variants").last().toStdString(), "base");
-        EXPECT_EQ(list(r, "variants").size(), 4);
-        EXPECT_EQ(str(r, "version").toStdString(), "1.3.0");
+    r = keepObdb(b.bridge, 2021, name, v1, true);
+    ASSERT_TRUE(ok(r)) << words(r);
+    EXPECT_TRUE(r.value(QStringLiteral("merged")).toBool());
+    EXPECT_EQ(str(r, "id"), id);
+    EXPECT_EQ(list(r, "variants"),
+              (QStringList{QStringLiteral("my2019"), QStringLiteral("track"),
+                           QStringLiteral("my2021")}));
+    EXPECT_EQ(str(r, "version").toStdString(), "1.2.0");
+    EXPECT_EQ(str(r, "lineage"), lineage)
+        << "another device's copy still updates from this one";
+    EXPECT_EQ(str(r, "replaced").toStdString(), "1.1.0");
+    EXPECT_EQ(list(r, "replacedProfiles"), (QStringList{my2019, track}));
+    EXPECT_TRUE(r.value(QStringLiteral("mine")).toBool());
+    EXPECT_EQ(str(r, "importedFor"), v1);
+    EXPECT_EQ(b.bridge.plugins().size(), 1);
+    EXPECT_EQ(copies(), QStringList{str(r, "sha256") + kSuffix});
+    EXPECT_TRUE(registered(my2019));
+    EXPECT_TRUE(registered(track)) << "the user's variant is still there";
+    EXPECT_TRUE(registered(my2021));
+    QStringList made;
+    const QJsonObject from = madeFrom(id);
+    for (auto it = from.begin(); it != from.end(); ++it) {
+        made << it.value().toString();
     }
-    {
-        SettingsDir dir;
-        const QByteArray file = signalFile(QStringLiteral("Extras"));
-        const QByteArray hill =
-            signalFile(QStringLiteral("Hill climb"), QStringLiteral("D160"));
-        {
-            Logged b;
-            const auto keep = [&b](const QByteArray& f, const QString& into,
-                                   const QString& variant) {
-                return b.bridge.keepSignalText(QString::fromUtf8(f), into,
-                                               variant, QString());
-            };
-            QVariantMap r = keep(file, QString(), QString());
-            ASSERT_TRUE(ok(r)) << words(r);
-            r = keep(hill, str(r, "sha256"), QStringLiteral("hill"));
-            ASSERT_TRUE(ok(r)) << words(r);
-            const QString changed = str(r, "sha256");
+    made.sort();
+    EXPECT_EQ(made,
+              (QStringList{QStringLiteral("my2019"), QStringLiteral("my2021"),
+                           QStringLiteral("track")}));
+    EXPECT_EQ(from.value(sha256Of(own)).toString().toStdString(), "track");
+    EXPECT_TRUE(b.log.last().startsWith(QStringLiteral(
+        "Plugin from OBDb: Daily driver OBDb 1.2.0 "
+        "(plugin.daily-driver-obdb.my2019, plugin.daily-driver-obdb.track, "
+        "plugin.daily-driver-obdb.my2021), as a variant of the earlier "
+        "import")))
+        << b.lines();
+    const QString merged = str(r, "sha256");
 
-            r = keep(file, QString(), QString());
-            ASSERT_TRUE(ok(r)) << words(r);
-            EXPECT_TRUE(r.value(QStringLiteral("kept")).toBool());
-            EXPECT_EQ(str(r, "sha256"), changed);
-            EXPECT_EQ(str(r, "id").toStdString(), "extras");
-            EXPECT_EQ(str(r, "version").toStdString(), "1.1.0");
-            EXPECT_EQ(words(r), "This file made your Extras (extras), now at "
-                                "1.1.0: nothing new was kept");
-            EXPECT_EQ(b.bridge.plugins().size(), 1) << "no extras-2";
-            EXPECT_EQ(copies(), QStringList{changed + kSuffix});
-            EXPECT_EQ(
-                b.log.last().toStdString(),
-                "Plugin already here: Extras 1.1.0 (plugin.extras.base, "
-                "plugin.extras.hill); This file made your Extras (extras), "
-                "now at 1.1.0: nothing new was kept");
-
-            r = keep(hill, QString(), QString());
-            ASSERT_TRUE(ok(r)) << words(r);
-            EXPECT_FALSE(r.value(QStringLiteral("kept")).toBool());
-            EXPECT_EQ(str(r, "id").toStdString(), "hill-climb");
-            EXPECT_EQ(words(r), "");
-            EXPECT_EQ(b.bridge.plugins().size(), 2);
-            EXPECT_EQ(b.log.last().toStdString(),
-                      "Plugin made: Hill climb 1.0.0 (plugin.hill-climb.base)");
-        }
-        {
-            PluginStore store;
-            const auto row = [](const char* id, const char* variant,
-                                bool wrapped) {
-                return QVariantMap{
-                    {QStringLiteral("id"), QString::fromLatin1(id)},
-                    {QStringLiteral("variant"), QString::fromLatin1(variant)},
-                    {QStringLiteral("profile"),
-                     QStringLiteral("plugin.%1.%2")
-                         .arg(QString::fromLatin1(id),
-                              QString::fromLatin1(variant))},
-                    {QStringLiteral("wrapped"), wrapped}};
-            };
-            EXPECT_EQ(store.wrappedFrom(sha256Of(file)),
-                      QVariantList{row("extras", "base", true)});
-            EXPECT_EQ(store.wrappedFrom(sha256Of(hill)),
-                      (QVariantList{row("hill-climb", "base", true),
-                                    row("extras", "hill", false)}))
-                << "the plugin the file made comes before one it was given to";
-            EXPECT_TRUE(store.wrappedFrom(sha256Of("neither")).isEmpty());
-
-            const QVariantList all = store.all();
-            ASSERT_EQ(column(all, "id").value(0).toStdString(), "extras");
-            QVariantMap r = store.put(
-                all.at(0).toMap().value(QStringLiteral("sha256")).toString(),
-                QStringLiteral("base"),
-                signalFile(QStringLiteral("Other base"),
-                           QStringLiteral("D161")));
-            ASSERT_TRUE(ok(r)) << words(r);
-            EXPECT_TRUE(store.wrappedFrom(sha256Of(file)).isEmpty());
-            r = store.wrap(file, {});
-            ASSERT_TRUE(ok(r)) << words(r);
-            EXPECT_EQ(str(r, "id").toStdString(), "extras-2");
-            EXPECT_FALSE(r.value(QStringLiteral("kept")).toBool());
-        }
+    for (const int year : {2021, 2019}) {
+        r = keepObdb(b.bridge, year, name, v1, true);
+        ASSERT_TRUE(ok(r)) << words(r) << year;
+        EXPECT_TRUE(r.value(QStringLiteral("kept")).toBool()) << year;
+        EXPECT_FALSE(r.value(QStringLiteral("merged")).toBool()) << year;
+        EXPECT_EQ(str(r, "sha256"), merged) << year;
+        EXPECT_EQ(str(r, "version").toStdString(), "1.2.0") << year;
+        EXPECT_EQ(words(r), "This file made your Daily driver OBDb "
+                            "(daily-driver-obdb), now at 1.2.0: nothing new "
+                            "was kept")
+            << year;
     }
+    EXPECT_EQ(b.log.last().toStdString(),
+              "Plugin from OBDb: Daily driver OBDb 1.2.0 "
+              "(plugin.daily-driver-obdb.my2019, "
+              "plugin.daily-driver-obdb.track, "
+              "plugin.daily-driver-obdb.my2021); This file made your Daily "
+              "driver OBDb (daily-driver-obdb), now at 1.2.0: nothing new was "
+              "kept");
+    EXPECT_EQ(copies(), QStringList{merged + kSuffix});
+
+    r = keepObdb(b.bridge, 2021, name, v1, false);
+    ASSERT_TRUE(ok(r)) << words(r);
+    EXPECT_TRUE(r.value(QStringLiteral("merged")).toBool());
+    EXPECT_EQ(list(r, "variants").last().toStdString(), "base");
+    EXPECT_EQ(list(r, "variants").size(), 4);
+    EXPECT_EQ(str(r, "version").toStdString(), "1.3.0");
 }

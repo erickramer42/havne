@@ -22,13 +22,6 @@ QString copiedFixture(const QTemporaryDir& dir, const char* name,
     return folder;
 }
 
-QString pullsWithoutRpm(const QTemporaryDir& dir)
-{
-    return copiedFixture(dir, "pull-twice", [](QByteArray& line) {
-        return !line.contains(",RPM,") && !line.startsWith("signal  RPM,");
-    });
-}
-
 QVariantMap rule(const char* key, const QVariant& value)
 {
     return {{QLatin1String(key), value}};
