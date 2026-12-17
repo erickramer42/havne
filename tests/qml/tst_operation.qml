@@ -191,17 +191,22 @@ TestCase {
     }
 
     function test_aRunShowsItsProgressAndCancelInPlaceOfTheStart() {
-        const p = panel({ running: true, runState: { phase: "writing", percent: 40, sectors: 8, sectorsDone: 3 } })
+        const p = panel({ running: true, runState: { phase: "unlocking", percent: 5 } })
         verify(!find(p, "operationStart").visible)
         verify(!find(p, "operationParked").visible)
         verify(find(p, "operationCancel").visible, "a flash offers Cancel until its first erase")
         verify(find(p, "operationCancelClean").visible)
         verify(!find(p, "operationNoInterrupt").visible)
-        p.pastFloor = true
-        verify(!find(p, "operationCancel").visible, "a refused cancel hides it")
+        p.runState = { phase: "erasing", pastFloor: true }
+        verify(!find(p, "operationCancel").visible, "the first erase hides it")
         verify(!find(p, "operationCancelClean").visible)
         verify(find(p, "operationNoInterrupt").visible)
         compare(find(p, "operationNoInterrupt").text, "Don't interrupt: this takes a while")
+        p.runState = { phase: "unlocking" }
+        verify(find(p, "operationCancel").visible)
+        p.pastFloor = true
+        verify(!find(p, "operationCancel").visible, "a refused cancel hides it")
+        p.runState = { phase: "writing", percent: 40, sectors: 8, sectorsDone: 3, pastFloor: true }
         compare(find(p, "operationProgress").text, "writing · 40 % · sector 3 of 8")
         p.runState = { phase: "reading", warnings: ["the vehicle is moving (12 km/h): a dump belongs on a parked vehicle"] }
         compare(find(p, "operationWarning_0").text, "the vehicle is moving (12 km/h): a dump belongs on a parked vehicle")

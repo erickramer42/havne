@@ -16,6 +16,7 @@ Rectangle {
     property bool running: false
     property bool spent: false
     property bool pastFloor: false
+    readonly property bool beyondFloor: pastFloor || runState.pastFloor === true
     property bool fileOffered: true
     property string note: ""
     property string pickedFile: ""
@@ -278,7 +279,7 @@ Rectangle {
         Label {
             textFormat: Text.PlainText
             objectName: "operationNoInterrupt"
-            visible: root.running && root.noInterrupt && !root.atIgnitionOff && root.pastFloor
+            visible: root.running && root.noInterrupt && !root.atIgnitionOff && root.beyondFloor
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             text: qsTr("Don't interrupt: this takes a while")
@@ -288,7 +289,7 @@ Rectangle {
         Label {
             textFormat: Text.PlainText
             objectName: "operationCancelClean"
-            visible: root.running && root.noInterrupt && !root.atIgnitionOff && !root.pastFloor
+            visible: root.running && root.noInterrupt && !root.atIgnitionOff && !root.beyondFloor
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             text: qsTr("Cancel stops this cleanly until the first erase. After that the write runs to its end: don't interrupt it.")
@@ -341,7 +342,7 @@ Rectangle {
             }
             ThemedButton {
                 objectName: "operationCancel"
-                visible: root.running && (!root.noInterrupt || root.atIgnitionOff || !root.pastFloor)
+                visible: root.running && (!root.noInterrupt || root.atIgnitionOff || !root.beyondFloor)
                 text: qsTr("Cancel")
                 onClicked: root.cancelChosen()
             }
