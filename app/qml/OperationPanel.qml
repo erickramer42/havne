@@ -29,10 +29,19 @@ Rectangle {
     signal fileWanted()
     signal benchExportChosen()
 
-    onPlanChanged: { pickedLabel = ""; clearCausedBox.checked = false; ownRestoreBox.checked = false; pick.picked = -1; checklist.clear() }
-    onKindChanged: { pickedLabel = ""; clearCausedBox.checked = false; ownRestoreBox.checked = false; pick.picked = -1; checklist.clear() }
+    onPlanChanged: freshQuestion()
+    onKindChanged: freshQuestion()
     onCandidatesChanged: pick.picked = -1
     onRunningChanged: if (running) { clearCausedBox.checked = false; ownRestoreBox.checked = false }
+
+    function freshQuestion() {
+        pickedLabel = ""
+        sourceBox.currentIndex = -1
+        clearCausedBox.checked = false
+        ownRestoreBox.checked = false
+        pick.picked = -1
+        checklist.clear()
+    }
 
     readonly property var sources: {
         const out = []
@@ -54,8 +63,9 @@ Rectangle {
     readonly property bool pickReady: !needsPick || pick.picked >= 0
     readonly property var source: sourceBox.currentIndex >= 0 && sourceBox.currentIndex < sources.length
                                   ? sources[sourceBox.currentIndex] : null
-    readonly property bool sourceReady: !needsSource || (source !== null
+    readonly property bool sourceReady: !needsSource || (pickedLabel !== "" && source !== null
                                         && (source.key !== "file" || pickedFile !== ""))
+    readonly property bool atIgnitionOff: running && runState.phase === "ignition_off"
 
     function primaryWords() {
         switch (kind) {
@@ -159,11 +169,14 @@ Rectangle {
                 objectName: "operationSource"
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
+                currentIndex: -1
+                displayText: currentIndex < 0 ? qsTr("Choose one") : currentText
                 model: root.sources.map(s => s.label)
                 onModelChanged: Qt.callLater(() => {
                     const i = root.pickedLabel === "" ? -1 : model.indexOf(root.pickedLabel)
-                    if (i >= 0)
-                        currentIndex = i
+                    if (i < 0)
+                        root.pickedLabel = ""
+                    currentIndex = i
                 })
                 onActivated: {
                     root.pickedLabel = currentText
@@ -245,7 +258,7 @@ Rectangle {
         Label {
             textFormat: Text.PlainText
             objectName: "operationIgnitionOff"
-            visible: root.running && root.runState.phase === "ignition_off"
+            visible: root.atIgnitionOff
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             text: qsTr("Turn the ignition off now. The codes are cleared once the module stops answering.")
@@ -254,8 +267,17 @@ Rectangle {
         }
         Label {
             textFormat: Text.PlainText
+            objectName: "operationWriteWhole"
+            visible: root.atIgnitionOff && root.noInterrupt
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            text: qsTr("The write is whole. Closing now is safe.")
+            color: Theme.text
+        }
+        Label {
+            textFormat: Text.PlainText
             objectName: "operationNoInterrupt"
-            visible: root.running && root.noInterrupt
+            visible: root.running && root.noInterrupt && !root.atIgnitionOff
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             text: qsTr("Don't interrupt: this takes a while")
@@ -309,7 +331,7 @@ Rectangle {
             }
             ThemedButton {
                 objectName: "operationCancel"
-                visible: root.running && !root.noInterrupt
+                visible: root.running && (!root.noInterrupt || root.atIgnitionOff)
                 text: qsTr("Cancel")
                 onClicked: root.cancelChosen()
             }
