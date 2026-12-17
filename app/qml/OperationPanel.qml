@@ -51,14 +51,14 @@ Rectangle {
             if (c.copy && parseInt(c.ecu, 16) === parseInt(plan.ecu ?? "0", 16))
                 out.push({ key: "copy", name: c.name, label: c.name })
         }
-        if (kind === "restore" && fileOffered)
+        if (needsSource && fileOffered)
             out.push({ key: "file", name: "", label: qsTr("A file...") })
         return out
     }
     readonly property var ownRestoreLine: kind === "flash" ? lines.find(l => l.key === "own-restore") ?? null : null
     readonly property var causedLine: kind !== "dump" ? lines.find(l => l.key === "clear-caused") ?? null : null
-    readonly property bool needsSource: kind === "restore"
     readonly property bool recovering: kind === "recover"
+    readonly property bool needsSource: kind === "restore" || (recovering && plan.restoreOnly === true)
     readonly property bool needsPick: recovering && candidates.length > 0
     readonly property bool powerReady: !recovering || checklist.complete
     readonly property string pickedJournal: needsPick && pick.picked >= 0 ? candidates[pick.picked].journal : ""
@@ -101,9 +101,10 @@ Rectangle {
                     clearCaused: root.causedLine !== null && clearCausedBox.checked,
                     ownRestore: root.ownRestoreLine !== null && ownRestoreBox.checked,
                     confirmed: true }
-        if (kind === "restore") {
+        if (needsSource) {
             if (source.key === "file") {
-                a.kind = "restore_file"
+                a.kind = recovering ? "recover" : "restore_file"
+                a.raw = recovering
                 a.image = pickedFile
             } else {
                 a.image = source.name

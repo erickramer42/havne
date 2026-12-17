@@ -165,6 +165,32 @@ TestCase {
         compare(p.ask().image, "C:/x/own.bin")
     }
 
+    function test_aRestoreOnlyPlansRecoveryTakesACopyOrAFileAndNothingIsPreselected() {
+        const copies = [{ name: "a.havnedump", copy: true, ecu: "0x7E8" }]
+        const plain = panel({ kind: "recover", copies: copies })
+        verify(!find(plain, "operationSource").visible, "a plan with an image recovers from its journal")
+        const p = panel({ kind: "recover", fileOffered: true, copies: copies,
+                          plan: Object.assign({}, flashPlan, { restoreOnly: true }) })
+        verify(find(p, "operationSource").visible)
+        compare(p.sources.map(s => s.key), ["copy", "file"])
+        compare(find(p, "operationSource").currentIndex, -1, "no source is preselected")
+        verify(!p.sourceReady)
+        const box = find(p, "operationSource")
+        box.currentIndex = 0
+        verify(!p.sourceReady, "a row showing is not a pick")
+        box.activated(0)
+        verify(p.sourceReady)
+        compare(p.ask().kind, "recover")
+        compare(p.ask().image, "a.havnedump")
+        verify(p.ask().raw !== true)
+        box.currentIndex = 1
+        box.activated(1)
+        p.pickedFile = "C:/x/own.bin"
+        compare(p.ask().kind, "recover")
+        compare(p.ask().image, "C:/x/own.bin")
+        compare(p.ask().raw, true)
+    }
+
     function test_aPickedCopyHoldsWhenTheCopiesRefresh() {
         const a = { name: "a.havnedump", copy: true, ecu: "0x7E8" }
         const b = { name: "b.havnedump", copy: true, ecu: "0x7E8" }
