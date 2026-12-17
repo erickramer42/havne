@@ -2,7 +2,7 @@ expect: RecoveryEnds FlashSequenceLive
 
 --- a/FlashSequence.tla
 +++ b/FlashSequence.tla
-@@ -187,6 +187,6 @@
+@@ -188,6 +188,6 @@
  Order(rec) ==
      IF ~rec THEN <<"checks", "burst", "enter", "unlock", "work">>
 -    ELSE IF bootIdent THEN <<"burst", "enter", "unlock", "checks", "work">>

@@ -2,7 +2,7 @@ expect: WireInMap FlashSequenceRoutine
 
 --- a/FlashSequence.tla
 +++ b/FlashSequence.tla
-@@ -546,6 +546,6 @@
+@@ -547,6 +547,6 @@
      /\ UNCHANGED <<fixed, jmatch, mod, gate, disk, runs, eraseOk, blockOk,
                     sent, late, key, seen>>
  

@@ -2,7 +2,7 @@ expect: UnmatchedFirstSendsNothing FlashSequence
 
 --- a/FlashSequence.tla
 +++ b/FlashSequence.tla
-@@ -530,7 +530,7 @@
+@@ -531,7 +531,7 @@
      /\ IF Held
         THEN /\ run' = [run EXCEPT !.ph = "ended"]
              /\ UNCHANGED <<wire, resetOk, cls, faults>>

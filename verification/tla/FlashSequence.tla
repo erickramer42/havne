@@ -79,8 +79,8 @@ CONSTANTS Rogue, MaxRuns, MaxFaults, MaxPending, Layout, CloseRoutine
 \* nothing (gone). The prompt follows only a run past its burst or written
 \* and not held (Closes: keyoff_due's finished). keyoff_routines sends
 \* nothing for a flash: closing_skip wants own entered, and the leave left
-\* it. Then
-\* heard (any answer resets; a module silent from the first poll is never
+\* it. Then keyoff_asking until KeyOffPolls in a row go unanswered after
+\* one was heard (any answer resets; a module silent from the first poll is never
 \* judged off: it waits for a cancel); then keyoff_clears' "14", none
 \* once stopped.
 \* KeyOffIsReal rests on fewer than KeyOffPolls polls lost with the key on
@@ -91,10 +91,11 @@ CONSTANTS Rogue, MaxRuns, MaxFaults, MaxPending, Layout, CloseRoutine
 \* ecuio_session_operation_cancel_clean, read at the prompt alone
 \* (keyoff_asking), which passes once the write is whole (flash_finish
 \* opens the gate again) or the run never passed the gate. ReturnBeside
-\* and CodesBeside are what a run past its burst sends the modules beside
-\* after its leave (request_operation_closing_modules.h closing_return,
-\* request_operation_codes.h codes_after); a held run sends nothing after
-\* its leave, to its module or to them.
+\* is the 10 01 a run past its burst sends the modules beside after its
+\* leave (request_operation_closing_modules.h closing_return); the
+\* ignition-off close reads none of their codes after the leave
+\* (request_operation_codes.h codes_after marks them done). A held run
+\* sends nothing after its leave, to its module or to them.
 \* Not modeled: a plan without the ignition-off close, which runs its
 \* closing steps, clears too, with the key on (closing_due's loop), so
 \* ClearAfterKeyOff speaks for the ignition-off close alone; the leaves
@@ -706,8 +707,6 @@ BesideStep(what) ==
 
 ReturnBeside == BesideStep("return")
 
-CodesBeside == BesideStep("codes")
-
 Restarted ==
     /\ mod.rst
     /\ key = "on"
@@ -726,7 +725,7 @@ Next ==
     \/ Start \/ StartRecovery \/ Worker
     \/ PowerLoss \/ Drop \/ Wrong \/ CheckFails \/ Pending \/ Cancel
     \/ CorruptBlock \/ KeyOff \/ CloseCancel \/ Restarted
-    \/ ReturnBeside \/ CodesBeside \/ CloseGiveUp
+    \/ ReturnBeside \/ CloseGiveUp
 
 Spec ==
     /\ Init
@@ -785,7 +784,7 @@ UnmatchedFirstSendsNothing ==
         => ~run.burst /\ run.own = "none" /\ ~run.reset
 
 EveryEndCloses ==
-    (run.ph = "leave" /\ run.burst /\ ~Held) ~> run.ph \in CloseStages
+    (run.ph = "leave" /\ Closes) ~> run.ph \in CloseStages
 
 CloseEnds == (run.ph = "ask" /\ key = "off" /\ cls.heard) ~> run.ph = "ended"
 

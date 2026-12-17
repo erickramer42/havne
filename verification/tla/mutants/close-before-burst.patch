@@ -2,7 +2,7 @@ expect: CloseNeedsBurst FlashSequence
 
 --- a/FlashSequence.tla
 +++ b/FlashSequence.tla
-@@ -478,6 +478,6 @@
+@@ -479,6 +479,6 @@
        [] q.svc = "check" -> [gate EXCEPT !.checked = TRUE]
        [] OTHER -> gate
  

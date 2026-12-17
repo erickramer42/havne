@@ -2,7 +2,7 @@ expect: HeldStaysQuiet FlashSequence
 
 --- a/FlashSequence.tla
 +++ b/FlashSequence.tla
-@@ -528,7 +528,7 @@
+@@ -529,7 +529,7 @@
      /\ wire.st = "none"
      /\ ~LeaveRoutine
      /\ IF Held

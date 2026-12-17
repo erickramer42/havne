@@ -2,7 +2,7 @@ expect: ResetAfterCheck FlashSequence
 
 --- a/FlashSequence.tla
 +++ b/FlashSequence.tla
-@@ -527,7 +527,7 @@
+@@ -528,7 +528,7 @@
      /\ run.ph = "leave"
      /\ wire.st = "none"
      /\ ~LeaveRoutine

@@ -2,7 +2,7 @@ expect: EraseAfterChecks FlashSequence
 
 --- a/FlashSequence.tla
 +++ b/FlashSequence.tla
-@@ -194,6 +194,6 @@
+@@ -195,6 +195,6 @@
  Following(ph) ==
      LET e == Entry(run.rec)
          n == e[(CHOOSE i \in 1..(Len(e) - 1) : e[i] = ph) + 1]

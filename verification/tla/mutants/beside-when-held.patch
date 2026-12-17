@@ -2,7 +2,7 @@ expect: HeldStaysQuiet FlashSequence
 
 --- a/FlashSequence.tla
 +++ b/FlashSequence.tla
-@@ -699,7 +699,6 @@
+@@ -700,7 +700,6 @@
      /\ run.burst
      /\ what \notin run.beside
      /\ (what = "return" => ~cls.gone)

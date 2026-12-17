@@ -2,7 +2,7 @@ expect: UnmatchedFirstSendsNothing FlashSequence
 
 --- a/FlashSequence.tla
 +++ b/FlashSequence.tla
-@@ -185,6 +185,6 @@
+@@ -186,6 +186,6 @@
      /\ seen = [tail |-> 0, heard |-> FALSE, clearOk |-> TRUE, quietOk |-> TRUE]
  
  Order(rec) ==
