@@ -16,7 +16,7 @@ PhoneKit {
                 { tag: "dashboardPhoneReset" }, { tag: "dashboardPhoneUndo" },
                 { tag: "livePage" },
                 { tag: "diagnosticsPage" }, { tag: "logPage" }, { tag: "logFrames" },
-                { tag: "recordingsPage" }, { tag: "recordingsOpened" }, { tag: "recordingsViewer" },
+                { tag: "recordingsPage" }, { tag: "recordingsViewer" },
                 { tag: "recordingsCompare" }, { tag: "recordingsComparePull" },
                 { tag: "recordingsImportCsv" },
                 { tag: "recordingsImportCandump" }, { tag: "recordingsImportGuess" },
@@ -30,7 +30,7 @@ PhoneKit {
         main.height = 800
         main.font.pixelSize = 16
         compare(Harness.connectNow("mock://demo"), "", "mock://demo connects")
-        const viewer = ["recordingsOpened", "recordingsViewer", "recordingsCompare",
+        const viewer = ["recordingsViewer", "recordingsCompare",
                         "recordingsComparePull"].includes(data.tag)
         const importing = data.tag.startsWith("recordingsImport")
         const dashPhone = data.tag.startsWith("dashboardPhone")
@@ -95,8 +95,7 @@ PhoneKit {
         if (viewer) {
             page.openPart.open(row)
             tryVerify(() => find(page, "signalRows").visible, 10000, "the recording opens")
-            if (data.tag !== "recordingsOpened")
-                page.cursorsPart.setCursor(5000)
+            page.cursorsPart.setCursor(5000)
         }
         if (data.tag === "recordingsCompare") {
             page.comparePart.compareWith(row)

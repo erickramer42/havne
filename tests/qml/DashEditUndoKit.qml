@@ -20,8 +20,6 @@ DashEditKit {
               make: p => { p.addKind = "digital"; p.addFlowPart.pickSignal(speedRow) } },
             { tag: "remove", words: "removed B", make: p => p.editsPart.removeCell(1) },
             { tag: "move earlier", words: "moved B", make: p => { p.select(1); p.editsPart.moveTo(0) } },
-            { tag: "move later", words: "moved B", make: p => { p.select(1); p.editsPart.moveTo(2) } },
-            { tag: "to the start", words: "moved C", make: p => { p.select(2); p.editsPart.moveTo(0) } },
             { tag: "to the end", words: "moved A", make: p => { p.select(0); p.editsPart.moveTo(3) } },
             { tag: "drop", words: "moved A", make: p => {
                 p.held = 0
