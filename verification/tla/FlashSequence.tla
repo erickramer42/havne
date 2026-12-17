@@ -1,18 +1,23 @@
 ---------------------------- MODULE FlashSequence ----------------------------
-EXTENDS Naturals
+EXTENDS Naturals, Sequences
 
-CONSTANTS Rogue, MaxRuns, MaxFaults, MaxPending, Layout
+CONSTANTS Rogue, MaxRuns, MaxFaults, MaxPending, Layout, CloseRoutine
 
-\* Action to code (ADR-0068). Start, StartRecovery: core_operation.cpp
-\* (flash_journal, flash_recovery_journal) and request_operation.h
-\* take_armed. SendSession and Answer of "burst", "10", "27": the
-\* functional 10 82 (operation_run.h begin and settle's quiet, judged by no
-\* answer: quiet_done, so it is never answered here and its silence
-\* moves the run on), then the run's entry and security access, in
-\* Entry's order for a flash and a recovery alike; the module takes the
-\* burst as a session entry, so it drops its unlock and its helper.
-\* Checks: request_flash.h judge_identity with
-\* operation_identity.cpp hardware_listed. JournalWrite: request_flash.h
+\* Action to code (ADR-0068; files in core/src). Start, StartRecovery:
+\* core_operation.cpp (flash_journal, flash_recovery_journal) and
+\* request_operation.h take_armed. SendSession and Answer of "burst", "10",
+\* "27": the functional 10 82 (operation_run.h begin and settle's quiet,
+\* judged by no answer: quiet_done, so it is never answered here and its
+\* silence moves the run on), then the own entry (request_operation_steps.h
+\* enter_own; own is own_step) and security access, in Entry's order: a
+\* first flash reads its ids in the extended session and judges them
+\* before its burst, so an unmatched one sends no burst, 10 02 or 27; a
+\* recovery bursts first (begin's boot_only) and judges its boot ids after
+\* the unlock, or at once when its plan has none (settle sets before). Only
+\* a plan with a helper (kern) bursts. The module takes the burst as a
+\* session entry, so it drops its unlock and its helper.
+\* Checks: request_flash.h judge_identity (drive_flash, once settle sets
+\* before) with operation_identity.cpp hardware_listed. JournalWrite: request_flash.h
 \* flash_step's journal post. SendFlash: operation_flash.h flash_next,
 \* then request_flash.h flash_offer through flash_send_ok and
 \* flash_gate_pass; a claim reaching Boot is flash_gate_begin's refusal.
@@ -26,7 +31,19 @@ CONSTANTS Rogue, MaxRuns, MaxFaults, MaxPending, Layout
 \* takes wrong while its check still passes. A read names the sector its
 \* answer is judged against (flash_verify.h builds both), so Rogue draws no
 \* read. Finish: request_flash.h flash_finish's journal
-\* mark. Leave: flash_finish's held, then own_leave. Deliver: the module
+\* mark. Leave and Routine at "leave": flash_finish's held, then
+\* request_operation_steps.h own_leave: the plan's closing routine when the
+\* own session was entered and the run not held
+\* (request_operation_closing.h closing_routine), held by offer_talk_to's
+\* memory_gate.h wire_ok (no erase id; a fresh helper gate, so no helper
+\* start); a refused one sets closing_stopped (stopped), and closing_skip
+\* then skips every later closing step, the clears too. Then the 11 81
+\* only when the own 10 02 went out (functional_reset: own entered or
+\* tried; reset); an aside the adapter refused (a fault) wakes needing no
+\* quiet poll; a run that never sent the 10 02 leaves nothing. A run's plan
+\* has a routine or not (rtn); CloseRoutine FALSE leaves every routine out
+\* (FlashSequence.cfg, for its two runs' size), FlashSequenceRoutine.cfg
+\* and FlashSequenceLive.cfg take both kinds of plan. Deliver: the module
 \* (sim_flash.h). Tests: tests/test_flash_sequence.cpp.
 \* A flash's helper (the kernel flash): "hdl" and "start" are its download
 \* and start, operation_run.h settle and take_helper with
@@ -48,21 +65,49 @@ CONSTANTS Rogue, MaxRuns, MaxFaults, MaxPending, Layout
 \* the sectors flash_gate_begin allowed (gate_read_back). Layout "split"
 \* leaves a boot fragment out of the map, "wide" gives a sector an erase
 \* unit it shares with an unlisted byte.
-\* The close (request_operation_keyoff.h, ADR-0066): after the leave of
-\* any run past its burst and not held (ended_past_burst), "p" is the
-\* 10 01 poll, closing_back's wake until the
-\* module answers, then keyoff_asking until KeyOffPolls in a row go
-\* unanswered after one was heard (any answer resets; a module silent
-\* from the first poll is never judged off: it waits for a cancel); then
-\* keyoff_clears' "14". The 11 81 may reach the module unanswered
-\* (suppressed) or be lost; a module it reached is silent until it
-\* restarts. CloseCancel is ecuio_session_operation_cancel_clean at the
-\* question, which passes once the write is whole (flash_finish opens the
-\* gate again) or the run never passed the gate. ReturnBeside
-\* and CodesBeside are what a run past its burst sends the modules beside
-\* after its leave (request_operation_closing_modules.h closing_return,
-\* request_operation_codes.h codes_after); a held run sends nothing after
-\* its leave, to its module or to them.
+\* The close modeled is the ignition-off one (the plan's close_ignition_off:
+\* request_operation_closing_modules.h closing_due, then
+\* request_operation_keyoff.h keyoff_due; ADR-0066). "p" is the 10 01
+\* poll. The wake is request_operation_closing_modules.h closing_back, run
+\* after a leave that sent or tried its 11 81 (closing_restarting) or a
+\* burst with no own entry (Wakes), not held: once the 11 81 went out
+\* (closing_need_quiet) it polls until an answer after an unanswered poll
+\* (closing_quiet_seen), else until any answer; 30 s on (kClosingWaitUs)
+\* CloseGiveUp ends it: answered throughout with no restart seen
+\* (closing_unseen), the close goes on; else (closing_silent) it ends,
+\* nothing asked or cleared. Either way closing_return asks the modules
+\* beside nothing (gone). The prompt follows only a run past its burst or written
+\* and not held (Closes: keyoff_due's finished). keyoff_routines sends
+\* nothing for a flash: closing_skip wants own entered, and the leave left
+\* it. Then keyoff_asking until KeyOffPolls in a row go unanswered after
+\* one was heard (any answer resets; a module silent from the first poll is never
+\* judged off: it waits for a cancel); then keyoff_clears' "14", none
+\* once stopped.
+\* KeyOffIsReal rests on fewer than KeyOffPolls polls lost with the key on
+\* (MaxFaults < KeyOffPolls in every config): the code judges the key off
+\* after any KeyOffPolls unanswered in a row, whatever lost them. The 11 81
+\* may reach the module unanswered (suppressed) or be lost; a module it
+\* reached is silent until it restarts. CloseCancel is
+\* ecuio_session_operation_cancel_clean, read at the prompt alone
+\* (keyoff_asking), which passes once the write is whole (flash_finish
+\* opens the gate again) or the run never passed the gate. ReturnBeside
+\* is the 10 01 a run past its burst sends the modules beside after its
+\* leave (request_operation_closing_modules.h closing_return), only once
+\* the wake has woken or given up (closing_due, :368-372); the
+\* ignition-off close reads none of their codes after the leave
+\* (request_operation_codes.h codes_after marks them done). A held run
+\* sends nothing after its leave, to its module or to them.
+\* Not modeled: a plan without the ignition-off close, which runs its
+\* closing steps, clears too, with the key on (closing_due's loop), so
+\* ClearAfterKeyOff speaks for the ignition-off close alone; the leaves
+\* other than functional_reset ("default", "reset", the flash's default,
+\* and "routine": own_leave's 10 01 or 11 01, whose wake needs a quiet poll
+\* only after an answered 11 01); a helper plan with no quiet session,
+\* which sends no burst (here every helper run sends one); the closing
+\* ceiling (ecuio_tier3_closing_allowed); the first flash's extended
+\* session (the engine's entry, before its ids); the journal's VIN key and the
+\* candidate pick (FlashRecovery.tla says the same); the view's ERASED and
+\* WROTE bits (FlashRecovery.tla latches them).
 
 None == 9
 Addr == 0..5
@@ -82,6 +127,7 @@ Widths == {2, 3}
 Blocks == 2
 KeyOffPolls == 3
 CloseStages == {"wake", "ask", "clear"}
+RoutineIds == IF Rogue THEN {"plain", "go", "erase"} ELSE {"plain"}
 Field(a, w) == a % (2 ^ w)
 
 NoReq == [svc |-> "none", target |-> 0, field |-> 0, w |-> Width, ctr |-> 0,
@@ -89,11 +135,13 @@ NoReq == [svc |-> "none", target |-> 0, field |-> 0, w |-> Width, ctr |-> 0,
 NoWire == [st |-> "none", q |-> NoReq, pos |-> FALSE, pass |-> FALSE]
 IdleRun == [ph |-> "idle", rec |-> FALSE, i |-> 1, ctr |-> 0,
             canceled |-> FALSE, result |-> "none", sentErase |-> FALSE,
-            burst |-> FALSE, beside |-> {},
+            burst |-> FALSE, beside |-> {}, own |-> "none", rtn |-> FALSE,
+            reset |-> FALSE, stopped |-> FALSE,
             chk |-> FALSE, claim |-> SectorUnits, hclaim |-> 3, pend |-> 0]
 OpenGate == [erased |-> None, open |-> FALSE, acked |-> 0, checked |-> FALSE,
              loaded |-> FALSE]
-IdleClose == [heard |-> FALSE, silent |-> 0, off |-> FALSE]
+IdleClose == [heard |-> FALSE, silent |-> 0, off |-> FALSE,
+              woke |-> FALSE, quiet |-> FALSE, need |-> FALSE, gone |-> FALSE]
 
 VARIABLES mod, run, gate, wire, disk, faults, runs,
           eraseOk, blockOk, resetOk, hw, bootIdent, jmatch, sent, kern, late,
@@ -138,19 +186,28 @@ Init ==
     /\ cls = IdleClose
     /\ seen = [tail |-> 0, heard |-> FALSE, clearOk |-> TRUE, quietOk |-> TRUE]
 
-Entry(rec) == <<"burst", "enter", "unlock", "checks">>
+Order(rec) ==
+    IF ~rec THEN <<"checks", "burst", "enter", "unlock", "work">>
+    ELSE IF bootIdent THEN <<"burst", "enter", "unlock", "checks", "work">>
+    ELSE <<"burst", "checks", "enter", "unlock", "work">>
 
-EntryNext ==
+Entry(rec) == SelectSeq(Order(rec), LAMBDA x : x # "burst" \/ kern)
+
+Following(ph) ==
     LET e == Entry(run.rec)
-    IN e[(CHOOSE i \in 1..3 : e[i] = run.ph) + 1]
+        n == e[(CHOOSE i \in 1..(Len(e) - 1) : e[i] = ph) + 1]
+    IN IF n # "work" THEN n ELSE IF kern THEN "helper" ELSE "journal"
+
+EntryNext == Following(run.ph)
 
 Begin(rec) ==
     /\ run.ph \in {"idle", "ended"}
     /\ wire.st = "none"
     /\ rec \/ runs < MaxRuns
-    /\ \E c \in Claims, h \in HClaims :
+    /\ \E c \in Claims, h \in HClaims,
+                                 t \in IF CloseRoutine THEN BOOLEAN ELSE {FALSE} :
            run' = [IdleRun EXCEPT !.ph = Entry(rec)[1], !.rec = rec,
-                                  !.claim = c, !.hclaim = h]
+                                  !.claim = c, !.hclaim = h, !.rtn = t]
     /\ gate' = OpenGate
     /\ runs' = IF rec THEN runs ELSE runs + 1
     /\ key' = "on"
@@ -172,7 +229,8 @@ SendSession ==
                    !.q = Request(CASE run.ph = "burst" -> "burst"
                                    [] run.ph = "enter" -> "10"
                                    [] OTHER -> "27")]
-    /\ run' = [run EXCEPT !.burst = @ \/ run.ph = "burst"]
+    /\ run' = [run EXCEPT !.burst = @ \/ run.ph = "burst",
+                          !.own = IF run.ph = "enter" THEN "tried" ELSE @]
     /\ UNCHANGED <<fixed, closed, jmatch, mod, gate, disk, faults, runs, hist>>
 
 HardwareMatched ==
@@ -182,10 +240,8 @@ Checks ==
     /\ run.ph = "checks"
     /\ ~run.canceled
     /\ IF HardwareMatched
-       THEN \/ run' = [run EXCEPT !.ph = "journal", !.chk = TRUE]
-               /\ faults' = faults /\ ~kern
-            \/ run' = [run EXCEPT !.ph = "helper", !.chk = TRUE]
-               /\ faults' = faults /\ kern
+       THEN \/ run' = [run EXCEPT !.ph = Following("checks"), !.chk = TRUE]
+               /\ faults' = faults
             \/ faults < MaxFaults /\ run' = End("fail")
                /\ faults' = faults + 1
        ELSE run' = End("unmatched") /\ faults' = faults
@@ -286,6 +342,8 @@ RamLost(m) == [m EXCEPT !.mem = [a \in Addr |->
                                     IF a \in RamRanges THEN "old"
                                     ELSE m.mem[a]]]
 HelperRuns == ~kern \/ mod.helper
+Restart(m) == [RamLost(m) EXCEPT !.sess = "def", !.unl = FALSE, !.win = None,
+                                 !.helper = FALSE, !.rst = TRUE]
 
 DeliverErase ==
     /\ wire.st = "req"
@@ -325,11 +383,12 @@ DeliverOther ==
               IF mod.sess = "prog" /\ mod.unl
               THEN Reply([mod EXCEPT !.mem[q.field] = "helper"], TRUE, FALSE)
               ELSE Reply(mod, FALSE, FALSE)
-         [] q.svc = "start" /\ q.id = "erase" ->
+         [] q.svc = "routine" /\ q.id = "plain" -> Reply(mod, TRUE, FALSE)
+         [] q.svc \in {"start", "routine"} /\ q.id = "erase" ->
               \E a \in Addr :
                   Reply([mod EXCEPT !.mem[a] = "erased", !.passed = FALSE],
                         TRUE, FALSE)
-         [] q.svc = "start" /\ q.id # "erase" ->
+         [] q.svc \in {"start", "routine"} /\ q.id \notin {"erase", "plain"} ->
               IF ~(mod.sess = "prog" /\ mod.unl)
               THEN Reply(mod, FALSE, FALSE)
               ELSE IF \A r \in HelperRam : mod.mem[r] = "helper"
@@ -372,11 +431,8 @@ DeliverOther ==
               \/ Reply(mod, TRUE, FALSE)
               \/ wire' = [wire EXCEPT !.st = "lost"] /\ mod' = mod
          [] OTHER ->
-              LET m == [RamLost(mod) EXCEPT !.sess = "def", !.unl = FALSE,
-                                            !.win = None, !.helper = FALSE,
-                                            !.rst = TRUE]
-              IN \/ Reply(m, TRUE, FALSE)
-                 \/ wire' = [wire EXCEPT !.st = "lost"] /\ mod' = m
+              \/ Reply(Restart(mod), TRUE, FALSE)
+              \/ wire' = [wire EXCEPT !.st = "lost"] /\ mod' = Restart(mod)
     /\ UNCHANGED <<fixed, closed, jmatch, run, gate, disk, faults, runs, hist>>
 
 Deliver == DeliverErase \/ DeliverOther
@@ -392,7 +448,8 @@ CorruptBlock ==
     /\ UNCHANGED <<fixed, closed, jmatch, run, gate, disk, runs, hist>>
 
 Advance(q) ==
-    CASE q.svc \in {"10", "27"} -> [run EXCEPT !.ph = EntryNext]
+    CASE q.svc = "10" -> [run EXCEPT !.ph = EntryNext, !.own = "entered"]
+      [] q.svc = "27" -> [run EXCEPT !.ph = EntryNext]
       [] q.svc = "hdl" -> [run EXCEPT !.ph = "hstart"]
       [] q.svc = "start" -> [run EXCEPT !.ph = "journal"]
       [] q.svc = "erase" -> [run EXCEPT !.ph = "open"]
@@ -423,11 +480,13 @@ GateAnswered(q) ==
       [] q.svc = "check" -> [gate EXCEPT !.checked = TRUE]
       [] OTHER -> gate
 
-Closes == run.burst /\ ~Held
+Closes == (run.burst \/ run.result = "written") /\ ~Held
 
-Left == [run EXCEPT !.ph = IF Closes THEN "wake" ELSE "ended"]
+Wakes == run.reset \/ (run.burst /\ run.own = "none")
 
-CloseSvc == {"p", "14"}
+Left == [run EXCEPT !.ph = IF Wakes THEN "wake" ELSE "ended"]
+
+CloseSvc == {"p", "14", "routine"}
 
 Answer ==
     /\ wire.st = "rep"
@@ -464,17 +523,57 @@ Finish ==
     /\ run' = [run EXCEPT !.ph = "leave"]
     /\ UNCHANGED <<mod, gate, wire, faults, runs, hist, fixed, closed>>
 
+LeaveRoutine == run.ph = "leave" /\ ~Held /\ run.own = "entered" /\ run.rtn
+
 Leave ==
     /\ run.ph = "leave"
     /\ wire.st = "none"
-    /\ IF ~Held
-       THEN /\ wire' = [NoWire EXCEPT !.st = "req", !.q = Request("11")]
-            /\ resetOk' = (resetOk /\ (ModuleWhole \/ ModuleUntouched))
-            /\ run' = run
-       ELSE /\ run' = [run EXCEPT !.ph = "ended"]
-            /\ UNCHANGED <<fixed, closed, jmatch, wire, resetOk>>
-    /\ UNCHANGED <<fixed, closed, jmatch, mod, gate, disk, faults, runs, eraseOk, blockOk,
-                   sent, late>>
+    /\ ~LeaveRoutine
+    /\ IF Held
+       THEN /\ run' = [run EXCEPT !.ph = "ended"]
+            /\ UNCHANGED <<wire, resetOk, cls, faults>>
+       ELSE IF run.own = "none"
+       THEN /\ run' = Left
+            /\ UNCHANGED <<wire, resetOk, cls, faults>>
+       ELSE \/ /\ wire' = [NoWire EXCEPT !.st = "req", !.q = Request("11")]
+               /\ resetOk' = (resetOk /\ (ModuleWhole \/ ModuleUntouched))
+               /\ run' = [run EXCEPT !.reset = TRUE]
+               /\ cls' = [cls EXCEPT !.need = TRUE]
+               /\ faults' = faults
+            \/ /\ faults < MaxFaults
+               /\ faults' = faults + 1
+               /\ run' = [run EXCEPT !.reset = TRUE, !.ph = "wake"]
+               /\ cls' = [cls EXCEPT !.need = FALSE]
+               /\ UNCHANGED <<wire, resetOk>>
+    /\ UNCHANGED <<fixed, jmatch, mod, gate, disk, runs, eraseOk, blockOk,
+                   sent, late, key, seen>>
+
+RoutineGate(i) == i \notin StartIds /\ i # "erase"
+
+AfterWake == IF Closes THEN "ask" ELSE "ended"
+
+Routine ==
+    /\ LeaveRoutine
+    /\ wire.st = "none"
+    /\ \E i \in RoutineIds :
+           IF RoutineGate(i)
+           THEN /\ wire' = [NoWire EXCEPT !.st = "req",
+                               !.q = [NoReq EXCEPT !.svc = "routine", !.id = i]]
+                /\ sent' = sent \cup {[svc |-> "routine", field |-> 0, id |-> i]}
+                /\ late' = (late \/ (run.sentErase /\ i \in StartIds))
+                /\ seen' = [seen EXCEPT !.quietOk = @ /\ ~Held]
+                /\ run' = run
+           ELSE /\ run' = [run EXCEPT !.rtn = FALSE, !.stopped = TRUE]
+                /\ UNCHANGED <<wire, sent, late, seen>>
+    /\ UNCHANGED <<fixed, jmatch, mod, gate, disk, faults, runs, eraseOk, blockOk,
+                   resetOk, key, cls>>
+
+RoutineDone ==
+    /\ wire.st \in {"rep", "lost"}
+    /\ wire.q.svc = "routine"
+    /\ wire' = NoWire
+    /\ run' = [run EXCEPT !.rtn = FALSE]
+    /\ UNCHANGED <<fixed, jmatch, gate, disk, faults, runs, hist, mod, closed>>
 
 Fault(w2, m2) ==
     /\ faults < MaxFaults
@@ -526,18 +625,21 @@ CloseAsk ==
     /\ run.ph \in {"wake", "ask"}
     /\ wire.st = "none"
     /\ wire' = [NoWire EXCEPT !.st = "req", !.q = Request("p")]
-    /\ seen' = [seen EXCEPT !.quietOk = @ /\ ~Held /\ Closes]
+    /\ seen' = [seen EXCEPT !.quietOk = @ /\ ~Held /\ (run.ph = "wake" \/ Closes)]
     /\ UNCHANGED <<Kept, mod, run, key, cls>>
 
 CloseHeard ==
     /\ wire.st = "rep"
     /\ wire.q.svc = "p"
     /\ wire' = NoWire
-    /\ run' = [run EXCEPT !.ph = "ask"]
     /\ IF run.ph = "ask"
        THEN /\ cls' = [cls EXCEPT !.heard = TRUE, !.silent = 0]
             /\ seen' = [seen EXCEPT !.heard = TRUE, !.tail = 0]
-       ELSE UNCHANGED <<cls, seen>>
+            /\ run' = run
+       ELSE /\ cls' = [cls EXCEPT !.woke = TRUE]
+            /\ run' = IF cls.quiet \/ ~cls.need
+                      THEN [run EXCEPT !.ph = AfterWake] ELSE run
+            /\ seen' = seen
     /\ UNCHANGED <<Kept, mod, key>>
 
 CloseUnheard ==
@@ -551,16 +653,29 @@ CloseUnheard ==
             /\ cls' = [cls EXCEPT !.silent = n, !.off = n >= KeyOffPolls]
             /\ run' = IF n >= KeyOffPolls THEN [run EXCEPT !.ph = "clear"]
                       ELSE run
-       ELSE UNCHANGED <<cls, run>>
+       ELSE /\ cls' = [cls EXCEPT !.quiet = @ \/ run.ph = "wake"]
+            /\ run' = run
     /\ UNCHANGED <<Kept, mod, key>>
+
+CloseGiveUp ==
+    /\ run.ph = "wake"
+    /\ wire.st = "none"
+    /\ run' = [run EXCEPT !.ph = IF cls.woke /\ ~cls.quiet THEN AfterWake
+                                 ELSE "ended"]
+    /\ cls' = [cls EXCEPT !.gone = TRUE]
+    /\ UNCHANGED <<Kept, mod, wire, key, seen>>
 
 ClearSend ==
     /\ run.ph = "clear"
     /\ wire.st = "none"
-    /\ wire' = [NoWire EXCEPT !.st = "req", !.q = Request("14")]
-    /\ seen' = [seen EXCEPT !.clearOk = @ /\ cls.off /\ ~Held /\ Closes,
-                            !.quietOk = @ /\ ~Held /\ Closes]
-    /\ UNCHANGED <<Kept, mod, run, key, cls>>
+    /\ IF run.stopped
+       THEN /\ run' = [run EXCEPT !.ph = "ended"]
+            /\ UNCHANGED <<wire, seen>>
+       ELSE /\ wire' = [NoWire EXCEPT !.st = "req", !.q = Request("14")]
+            /\ seen' = [seen EXCEPT !.clearOk = @ /\ cls.off /\ ~Held /\ Closes,
+                                    !.quietOk = @ /\ ~Held /\ Closes]
+            /\ run' = run
+    /\ UNCHANGED <<Kept, mod, key, cls>>
 
 ClearDone ==
     /\ wire.st \in {"rep", "lost"}
@@ -576,7 +691,7 @@ KeyOff ==
     /\ UNCHANGED <<Kept, mod, run, wire, cls, seen>>
 
 CloseCancel ==
-    /\ run.ph \in {"wake", "ask"}
+    /\ run.ph = "ask"
     /\ wire.st = "none"
     /\ run' = [run EXCEPT !.ph = "ended"]
     /\ UNCHANGED <<Kept, mod, wire, key, cls, seen>>
@@ -585,6 +700,7 @@ BesideStep(what) ==
     /\ run.ph \in CloseStages \cup {"ended"}
     /\ run.burst
     /\ what \notin run.beside
+    /\ (what = "return" => run.ph # "wake" /\ ~cls.gone)
     /\ ~Held
     /\ run' = [run EXCEPT !.beside = @ \cup {what}]
     /\ seen' = [seen EXCEPT !.quietOk = @ /\ ~Held]
@@ -592,15 +708,15 @@ BesideStep(what) ==
 
 ReturnBeside == BesideStep("return")
 
-CodesBeside == BesideStep("codes")
-
 Restarted ==
     /\ mod.rst
     /\ key = "on"
     /\ mod' = [mod EXCEPT !.rst = FALSE]
     /\ UNCHANGED <<Kept, run, wire, key, cls, seen>>
 
-Closing == CloseAsk \/ CloseHeard \/ CloseUnheard \/ ClearSend \/ ClearDone
+Closing ==
+    CloseAsk \/ CloseHeard \/ CloseUnheard \/ ClearSend \/ ClearDone
+    \/ Routine \/ RoutineDone
 
 Worker ==
     SendSession \/ Checks \/ JournalWrite \/ SendFlash \/ Deliver \/ Answer
@@ -610,13 +726,14 @@ Next ==
     \/ Start \/ StartRecovery \/ Worker
     \/ PowerLoss \/ Drop \/ Wrong \/ CheckFails \/ Pending \/ Cancel
     \/ CorruptBlock \/ KeyOff \/ CloseCancel \/ Restarted
-    \/ ReturnBeside \/ CodesBeside
+    \/ ReturnBeside \/ CloseGiveUp
 
 Spec ==
     /\ Init
     /\ [][Next]_vars
     /\ WF_vars(Worker)
     /\ WF_vars(StartRecovery)
+    /\ SF_vars(CloseGiveUp)
 
 NoBootWrite == BootIntact
 
@@ -660,12 +777,23 @@ ClearAfterKeyOff == seen.clearOk
 
 HeldStaysQuiet == seen.quietOk
 
-CloseNeedsBurst == run.ph \in CloseStages => run.burst
+CloseNeedsBurst ==
+    run.ph \in {"ask", "clear"} => run.burst \/ run.result = "written"
+
+UnmatchedFirstSendsNothing ==
+    (run.result = "unmatched" /\ ~run.rec)
+        => ~run.burst /\ run.own = "none" /\ ~run.reset
+
+ReturnAfterWake == run.ph = "wake" => "return" \notin run.beside
 
 EveryEndCloses ==
-    (run.ph = "leave" /\ run.burst /\ ~Held) ~> run.ph \in CloseStages
+    (run.ph = "leave" /\ Closes) ~> run.ph \in CloseStages
 
 CloseEnds == (run.ph = "ask" /\ key = "off" /\ cls.heard) ~> run.ph = "ended"
+
+CloseEndsWhenSilent ==
+    (run.ph = "wake" /\ key = "off" /\ ~cls.woke /\ wire.st # "rep")
+        ~> run.ph = "ended"
 
 RecoveryEnds == ~(ModuleWhole \/ ModuleUntouched) ~> ModuleWhole
 =============================================================================

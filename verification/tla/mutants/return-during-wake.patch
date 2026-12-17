@@ -1,0 +1,13 @@
+expect: ReturnAfterWake FlashSequence
+
+--- a/FlashSequence.tla
++++ b/FlashSequence.tla
+@@ -700,7 +700,7 @@
+     /\ run.ph \in CloseStages \cup {"ended"}
+     /\ run.burst
+     /\ what \notin run.beside
+-    /\ (what = "return" => run.ph # "wake" /\ ~cls.gone)
++    /\ (what = "return" => ~cls.gone)
+     /\ ~Held
+     /\ run' = [run EXCEPT !.beside = @ \cup {what}]
+     /\ seen' = [seen EXCEPT !.quietOk = @ /\ ~Held]

@@ -2,12 +2,11 @@ expect: EraseAfterChecks FlashSequence
 
 --- a/FlashSequence.tla
 +++ b/FlashSequence.tla
-@@ -122,7 +122,7 @@
-     /\ run.ph = "checks"
-     /\ ~run.canceled
-     /\ IF HardwareMatched
--       THEN \/ run' = [run EXCEPT !.ph = "journal", !.chk = TRUE]
-+       THEN \/ run' = [run EXCEPT !.ph = "erase", !.chk = TRUE]
-                /\ faults' = faults /\ ~kern
-             \/ run' = [run EXCEPT !.ph = "helper", !.chk = TRUE]
-                /\ faults' = faults /\ kern
+@@ -195,6 +195,6 @@
+ Following(ph) ==
+     LET e == Entry(run.rec)
+         n == e[(CHOOSE i \in 1..(Len(e) - 1) : e[i] = ph) + 1]
+-    IN IF n # "work" THEN n ELSE IF kern THEN "helper" ELSE "journal"
++    IN IF n # "work" THEN n ELSE IF kern THEN "helper" ELSE "erase"
+ 
+ EntryNext == Following(run.ph)

@@ -1,0 +1,13 @@
+expect: UnmatchedFirstSendsNothing FlashSequence
+
+--- a/FlashSequence.tla
++++ b/FlashSequence.tla
+@@ -531,7 +531,7 @@
+     /\ IF Held
+        THEN /\ run' = [run EXCEPT !.ph = "ended"]
+             /\ UNCHANGED <<wire, resetOk, cls, faults>>
+-       ELSE IF run.own = "none"
++       ELSE IF FALSE
+        THEN /\ run' = Left
+             /\ UNCHANGED <<wire, resetOk, cls, faults>>
+        ELSE \/ /\ wire' = [NoWire EXCEPT !.st = "req", !.q = Request("11")]

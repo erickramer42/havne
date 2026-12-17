@@ -150,6 +150,19 @@ checks each `X.cfg` and `XLive.cfg` against `X.tla`.
 **Note (2026-12-13):** ADR-0072 moves `"boot"` and the identifier's `"values"` into the manifest's memory map;
 `scripts/tla_check.sh` checks each `X*.cfg` against the spec whose name it begins with.
 
+**Note (2026-12-17), the models take the steps core takes:** a TLC pass speaks for core only where each action is a
+step core takes, so both headers map every action to its function and name what they leave out. `FlashSequence.tla`
+closes as the ignition-off close does: the wake gives up 30 s on (`CloseGiveUp`; nothing is asked or cleared when the
+module never answered), the plan's closing routine goes before the leave alone (`closing_skip` wants the own session
+entered) under the wire gate, a refused routine skips every later step, and the cancel is read at the prompt alone. A
+first flash judges its ids before its burst, so an unmatched one sends no burst, `10 02`, `27` or `11 81`; a recovery
+with no boot ids is judged right after its burst; only a helper plan bursts. `FlashRecovery.tla` writes every sector,
+as `flash_select` does. TLC proves `CloseEndsWhenSilent` (the give-up is strongly fair: the 30 s always pass) and
+`UnmatchedFirstSendsNothing`; `FlashSequenceRoutine.cfg` checks the routine over one run, as two runs exceed the CI
+job's time. Not modeled: a plan without the ignition-off close, leaves other than `functional_reset`, the journal's
+VIN key and candidate pick, and in `FlashSequence.tla` the view's phase bits. `KeyOffIsReal` rests on fewer than
+`KeyOffPolls` polls lost with the key on, as core judges the key off after that many unanswered in a row.
+
 ## ADR-0072: The module's memory map: an allow-list core holds every write to
 
 **Status:** Accepted.

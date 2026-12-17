@@ -2,12 +2,12 @@ expect: ResetAfterCheck FlashSequence
 
 --- a/FlashSequence.tla
 +++ b/FlashSequence.tla
-@@ -340,7 +340,7 @@
- Leave ==
+@@ -528,7 +528,7 @@
      /\ run.ph = "leave"
      /\ wire.st = "none"
--    /\ IF ~Held
-+    /\ IF TRUE
-        THEN /\ wire' = [NoWire EXCEPT !.st = "req", !.q = Request("11")]
-             /\ resetOk' = (resetOk /\ (ModuleWhole \/ ModuleUntouched))
-             /\ run' = run
+     /\ ~LeaveRoutine
+-    /\ IF Held
++    /\ IF FALSE
+        THEN /\ run' = [run EXCEPT !.ph = "ended"]
+             /\ UNCHANGED <<wire, resetOk, cls, faults>>
+        ELSE IF run.own = "none"

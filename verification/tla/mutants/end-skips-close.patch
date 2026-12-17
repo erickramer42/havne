@@ -2,12 +2,10 @@ expect: EveryEndCloses FlashSequenceLive
 
 --- a/FlashSequence.tla
 +++ b/FlashSequence.tla
-@@ -395,7 +395,7 @@
+@@ -484,5 +484,5 @@
+ Wakes == run.reset \/ (run.burst /\ run.own = "none")
  
- Closes == run.burst /\ ~Held
- 
--Left == [run EXCEPT !.ph = IF Closes THEN "wake" ELSE "ended"]
+-Left == [run EXCEPT !.ph = IF Wakes THEN "wake" ELSE "ended"]
 +Left == [run EXCEPT !.ph = IF run.result = "written" THEN "wake" ELSE "ended"]
  
- CloseSvc == {"p", "14"}
- 
+ CloseSvc == {"p", "14", "routine"}

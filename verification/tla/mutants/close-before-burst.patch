@@ -2,12 +2,11 @@ expect: CloseNeedsBurst FlashSequence
 
 --- a/FlashSequence.tla
 +++ b/FlashSequence.tla
-@@ -393,7 +393,7 @@
+@@ -479,6 +479,6 @@
        [] q.svc = "check" -> [gate EXCEPT !.checked = TRUE]
        [] OTHER -> gate
  
--Closes == run.burst /\ ~Held
+-Closes == (run.burst \/ run.result = "written") /\ ~Held
 +Closes == ~Held
  
- Left == [run EXCEPT !.ph = IF Closes THEN "wake" ELSE "ended"]
- 
+ Wakes == run.reset \/ (run.burst /\ run.own = "none")
