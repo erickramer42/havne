@@ -403,14 +403,13 @@ inline void flash_finish(ecuio_session_t* s, session_run& o,
     const flash_run& f = o.f;
     const bool written = f.result == flash_end::written;
     const bool held = !written && (flash_erase_out(f) || o.recover);
-    if (!o.journal_closed && o.journal.is_open()) {
-        if (!held) {
-            const uint32_t n = o.journal_base + f.done_sectors;
-            o.journal.post(mark_of(
-                o, written ? journal_state::done : journal_state::ready, n, n));
-        } else if (flash_journal_goes_back(o)) {
-            o.journal.post_before();
-        }
+    const bool open = !o.journal_closed && o.journal.is_open();
+    if (open && !held) {
+        const uint32_t n = o.journal_base + f.done_sectors;
+        o.journal.post(mark_of(
+            o, written ? journal_state::done : journal_state::ready, n, n));
+    } else if (open && flash_journal_goes_back(o)) {
+        o.journal.post_before();
     }
     o.journal_closed = true;
     if (o.journal.flushed() != o.journal.posted() && !o.journal.failed()) {
