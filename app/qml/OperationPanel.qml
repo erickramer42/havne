@@ -63,7 +63,7 @@ Rectangle {
     readonly property bool pickReady: !needsPick || pick.picked >= 0
     readonly property var source: sourceBox.currentIndex >= 0 && sourceBox.currentIndex < sources.length
                                   ? sources[sourceBox.currentIndex] : null
-    readonly property bool sourceReady: !needsSource || (pickedLabel !== "" && source !== null
+    readonly property bool sourceReady: !needsSource || (pickedLabel !== "" && source !== null && source.label === pickedLabel
                                         && (source.key !== "file" || pickedFile !== ""))
     readonly property bool atIgnitionOff: running && runState.phase === "ignition_off"
 
@@ -271,7 +271,7 @@ Rectangle {
             visible: root.atIgnitionOff && root.noInterrupt
             Layout.fillWidth: true
             wrapMode: Text.Wrap
-            text: qsTr("The write is whole. Closing now is safe.")
+            text: qsTr("The write is whole. Canceling now to close is safe.")
             color: Theme.text
         }
         Label {

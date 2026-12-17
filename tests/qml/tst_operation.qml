@@ -149,6 +149,11 @@ TestCase {
         verify(!find(p, "operationStart").enabled, "a row showing is not a pick")
         box.activated(0)
         verify(find(p, "operationStart").enabled)
+        p.pickedFile = "C:/x/own.bin"
+        box.currentIndex = 1
+        verify(!p.sourceReady, "the row showing must be the row picked")
+        box.currentIndex = 0
+        p.pickedFile = ""
         compare(p.ask().image, "a.havnedump")
         compare(p.ask().kind, "restore")
         box.currentIndex = 1
@@ -213,7 +218,7 @@ TestCase {
         p.runState = { phase: "ignition_off" }
         verify(find(p, "operationCancel").visible, "the ignition-off prompt offers Cancel")
         verify(find(p, "operationWriteWhole").visible)
-        compare(find(p, "operationWriteWhole").text, "The write is whole. Closing now is safe.")
+        compare(find(p, "operationWriteWhole").text, "The write is whole. Canceling now to close is safe.")
         verify(!find(p, "operationNoInterrupt").visible)
         spy.target = p
         spy.signalName = "cancelChosen"
@@ -318,6 +323,10 @@ TestCase {
         band.held = [heldWithWords]
         compare(find(band, "heldBandText").text,
                 "A flash of ECU 0x7E8 didn't finish: recover it? " + heldWords)
+        band.held = [heldWithWords, Object.assign({}, heldWithWords, { ecu: "0x7E0" }),
+                     Object.assign({}, heldWithWords, { ecu: "0x7E1", words: "Second words." })]
+        compare(find(band, "heldBandText").text,
+                "Flashes of 3 modules didn't finish: recover them? " + heldWords + " Second words.")
         band.held = [heldEntry]
         find(band, "heldBandRecover").clicked()
         compare(spy.signalArguments[0][0], "0x7E8")

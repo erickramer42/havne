@@ -10,7 +10,14 @@ Rectangle {
     property var candidates: JSON.parse(JSON.stringify(Bridge.operation.candidates))
     readonly property bool shown: held.length > 0 || candidates.length > 0
     readonly property string firstEcu: held.length > 0 ? held[0].ecu : candidates.length > 0 ? candidates[0].ecu : ""
-    readonly property string words: held.length > 0 && held[0].words ? " " + held[0].words : ""
+    readonly property string words: {
+        const seen = []
+        for (const h of held) {
+            if (h.words && seen.indexOf(h.words) < 0)
+                seen.push(h.words)
+        }
+        return seen.length > 0 ? " " + seen.join(" ") : ""
+    }
     property bool canRecover: true
     signal recoverRequested(string ecu)
 
