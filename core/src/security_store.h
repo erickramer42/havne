@@ -73,6 +73,8 @@
 #ifndef ECUIO_SECURITY_STORE_H
 #define ECUIO_SECURITY_STORE_H
 
+#include "store_file.h"
+
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
@@ -113,11 +115,7 @@ struct store {
                                       left them: a merge's base */
 };
 
-enum class store_io : uint8_t {
-    ok,
-    refused,       /* *why says what, in words that name no path */
-    out_of_memory, /* *why untouched */
-};
+using store_io = ecuio_store_file::store_io;
 
 /* The store's salt: random bytes kept in a file beside the store */
 constexpr size_t kStoreSaltBytes = 16;
