@@ -54,8 +54,8 @@ CONSTANTS Rogue, MaxRuns, MaxFaults, MaxPending, Layout
 \* keyoff_clears' "14". The 11 81 may reach the module unanswered
 \* (suppressed) or be lost; a module it reached is silent until it
 \* restarts. CloseCancel is ecuio_session_operation_cancel_clean at the
-\* question, which passes once the write is whole (the gate's kGateWhole,
-\* stored by flash_finish) or the run never passed the gate. ReturnBeside
+\* question, which passes once the write is whole (flash_finish opens the
+\* gate again) or the run never passed the gate. ReturnBeside
 \* and CodesBeside are what a run past its burst sends the modules beside
 \* after its leave (request_operation_closing_modules.h closing_return,
 \* request_operation_codes.h codes_after); a held run sends nothing after

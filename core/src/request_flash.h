@@ -411,7 +411,7 @@ inline void flash_finish(ecuio_session_t* s, session_run& o,
     }
     uint8_t passed = kGatePassed;
     if (flash_whole(o)) {
-        o.gate.compare_exchange_strong(passed, kGateWhole,
+        o.gate.compare_exchange_strong(passed, kGateOpen,
                                        std::memory_order_release);
     }
     closing_told(s, o, e, now_us);
