@@ -17,6 +17,9 @@ CONSTANTS N, MaxRuns, MaxEdits, MaxPending, JournalCanFail, OverwriteSafe,
 \* start (the leave before restarted it) and refuses an erase or a write
 \* without it. Faulty FALSE gives a recovery no fault of its own, so
 \* RecoveryCompletes says a replayed recovery can end RECOVERED.
+\* run.erased and run.wrote are ECUIO_OPERATION_CHECK_ERASED and _WROTE
+\* (request_operation_view.h checks_of), latched in operation_flash.h
+\* flash_positive at an erase's and a block's positive answer.
 
 Img == {"O", "A", "B"}
 PlanImg == "A"
@@ -33,7 +36,8 @@ IdleRun == [ph |-> "idle", rec |-> FALSE, img |-> None, base |-> 0,
             gate |-> "open", out |-> FALSE,
             due |-> FALSE, waits |-> 0, result |-> None, end |-> None,
             next |-> NoJournal, posted |-> FALSE, hand |-> FALSE,
-            jhash |-> None, jfail |-> FALSE]
+            jhash |-> None, jfail |-> FALSE, erased |-> FALSE,
+            wrote |-> FALSE]
 
 IdleWriter == [pend |-> NoJournal, busy |-> FALSE, failed |-> FALSE,
                before |-> NoJournal, hasBefore |-> FALSE]
@@ -61,7 +65,8 @@ FlashWhole == Written /\ run.ph = "finish"
 GoesBack == run.rec /\ ~run.floor /\ ~run.sent /\ ~FlashWhole
 WrittenEnd == IF run.rec THEN "RECOVERED" ELSE "WRITTEN"
 Ended(e) == [IdleRun EXCEPT !.ph = "ended", !.img = run.img, !.end = e,
-             !.jfail = jw.failed]
+             !.jfail = jw.failed, !.erased = run.erased,
+             !.wrote = run.wrote]
 
 AtHand(j) ==
     IF j.kind = "plan" THEN j.img = PlanImg
@@ -305,7 +310,7 @@ Positive ==
          [] run.at = "erase" ->
               /\ helper
               /\ mem' = [mem EXCEPT ![s] = "E"]
-              /\ run' = Cancelled([r EXCEPT !.at = "open"])
+              /\ run' = Cancelled([r EXCEPT !.at = "open", !.erased = TRUE])
          [] run.at = "open" ->
               /\ helper
               /\ mem' = mem
@@ -313,7 +318,7 @@ Positive ==
          [] run.at = "block" ->
               /\ helper
               /\ mem' = [mem EXCEPT ![s] = run.img]
-              /\ run' = Cancelled([r EXCEPT !.at = "exit"])
+              /\ run' = Cancelled([r EXCEPT !.at = "exit", !.wrote = TRUE])
          [] run.at = "exit" ->
               /\ mem' = mem
               /\ run' = Cancelled([r EXCEPT !.done = @ + 1, !.due = TRUE,
@@ -469,7 +474,7 @@ WritesJournaledFile ==
 EndsTellTruth ==
     run.ph = "ended" =>
         /\ run.end \in {"WRITTEN", "RECOVERED"} => Whole(mem, run.img)
-        /\ run.end = "NOTHING" => ~touched
+        /\ run.end = "NOTHING" => ~touched /\ ~run.erased /\ ~run.wrote
 
 SendsJournaledImages ==
     (run.ph = "run" /\ run.asked /\ run.at \in {"erase", "open", "block"})

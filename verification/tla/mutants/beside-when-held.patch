@@ -1,0 +1,12 @@
+expect: HeldStaysQuiet FlashSequence
+
+--- a/FlashSequence.tla
++++ b/FlashSequence.tla
+@@ -573,7 +573,6 @@
+     /\ run.ph \in CloseStages \cup {"ended"}
+     /\ run.burst
+     /\ what \notin run.beside
+-    /\ ~Held
+     /\ run' = [run EXCEPT !.beside = @ \cup {what}]
+     /\ seen' = [seen EXCEPT !.quietOk = @ /\ ~Held]
+     /\ UNCHANGED <<Kept, mod, wire, key, cls>>

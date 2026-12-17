@@ -2,7 +2,7 @@ expect: CancelBeforeFloor FlashRecovery
 
 --- a/FlashRecovery.tla
 +++ b/FlashRecovery.tla
-@@ -365,7 +365,7 @@
+@@ -370,7 +370,7 @@
      /\ Working
      /\ ~Clean
      /\ run.at # "done"

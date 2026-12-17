@@ -343,6 +343,8 @@ struct flash_run {
     flash_gate gate;
     flash_verify v;
     bool verified = false;
+    bool erased = false;
+    bool wrote = false;
 };
 
 /* Where a sector lies among the plan's images, laid end to end */
@@ -616,6 +618,7 @@ inline void flash_block_taken(flash_run& r)
     const uint32_t n = flash_block_bytes(r);
     r.sent += n;
     r.written += n;
+    r.wrote = true;
     ++r.counter;
     r.resent = false;
     r.pauses = 0;
@@ -632,6 +635,7 @@ inline void flash_positive(flash_run& r, const uint8_t* d, size_t n)
             flash_stop(r, flash_end::bad_reply);
             return;
         }
+        r.erased = true;
         r.at = flash_stage::open;
         return;
     case flash_stage::open:

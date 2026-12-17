@@ -2,7 +2,7 @@ expect: CancelBeforeFloor FlashSequence
 
 --- a/FlashSequence.tla
 +++ b/FlashSequence.tla
-@@ -483,6 +483,5 @@
+@@ -512,6 +512,5 @@
  Cancel ==
      /\ Busy
 -    /\ ~run.sentErase

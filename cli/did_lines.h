@@ -2,9 +2,9 @@
 #define HAVNE_CLI_DID_LINES_H
 
 #include "jsonl.h"
-#include "refused_signals.h"
 
 #include "ecuio/core.h"
+#include "ecuio/profile.h"
 
 #include <cstdint>
 
@@ -100,7 +100,7 @@ inline void did_line(Line& l, uint32_t rx, const ecuio_did_read_t& q,
         l.key("nrc");
         l.hex_id(a.nrc);
         l.key("nrc_name");
-        l.string(nrc_name(static_cast<uint8_t>(a.nrc)), SIZE_MAX);
+        l.string(ecuio_nrc_name(static_cast<uint8_t>(a.nrc)), SIZE_MAX);
     }
     if (a.state == ECUIO_DID_READ_ANSWERED) {
         did_records(l, a);

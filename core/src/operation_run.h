@@ -165,11 +165,8 @@ inline void begin(run& r, const plan& p, uint32_t wire_max = 0,
     r.p = &p;
     r.wire_max = wire_max;
     r.boot_only = boot_only;
-    const bool boot_ident =
-        std::any_of(p.idents.begin(), p.idents.end(),
-                    [](const ident& d) { return d.boot; });
     if (p.has_kernel && p.helper.quiet_session != 0 &&
-        (!binds_first(p) || (boot_only && !boot_ident))) {
+        (!binds_first(p) || boot_only)) {
         r.quieted = true;
         r.at = run_stage::quiet;
     }

@@ -47,9 +47,13 @@ CASE_ROW(flash_erases, a_flash_erases_writes_checks_and_resets, b)
     arm(b);
     ASSERT_NO_FATAL_FAILURE(b.start(flash_made()));
     std::vector<ecuio_operation::journal_found> at_erase;
+    std::vector<uint32_t> ran;
+    constexpr uint32_t kRan =
+        ECUIO_OPERATION_CHECK_ERASED | ECUIO_OPERATION_CHECK_WROTE;
     b.script = [&](const Bytes& q, size_t, Answer*) {
         if (q.size() > 4 && q[0] == 0x31 && q[2] == 0xFF && q[3] == 0x00) {
             at_erase.push_back(journal_of(b));
+            ran.push_back(b.state().checks & kRan);
         }
         return false;
     };
@@ -63,10 +67,9 @@ CASE_ROW(flash_erases, a_flash_erases_writes_checks_and_resets, b)
     EXPECT_STREQ(v.words, "");
     EXPECT_EQ(v.sectors_done, 2u);
     EXPECT_EQ(v.bytes_done, 2u * kSector);
-    EXPECT_EQ(v.checks & (ECUIO_OPERATION_CHECK_ERASED |
-                          ECUIO_OPERATION_CHECK_WROTE),
-              ECUIO_OPERATION_CHECK_ERASED | ECUIO_OPERATION_CHECK_WROTE)
+    EXPECT_EQ(v.checks & kRan, kRan)
         << "a poll past the phases still learns each ran";
+    EXPECT_EQ(ran, (std::vector<uint32_t>{0u, kRan})) << "sticky";
     EXPECT_EQ(b.region(kCode, 2 * kSector), image_two_sectors());
     EXPECT_EQ(count_routine(b, 0xFF00), 2u);
     EXPECT_EQ(count_routine(b, 0xFF01), 1u);
@@ -93,6 +96,10 @@ CASE_ROW(flash_erases, a_refused_erase_holds_the_module_and_keeps_its_journal,
     const ecuio_operation_state_t v = b.until_ended(20000);
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_RECOVERY_NEEDED) << v.words;
     EXPECT_EQ(v.nrc, 0x22);
+    EXPECT_EQ(v.checks &
+                  (ECUIO_OPERATION_CHECK_ERASED | ECUIO_OPERATION_CHECK_WROTE),
+              0u)
+        << "nothing was answered erased or written";
     EXPECT_EQ(v.words, held(" (the module refused a request, code 22)"));
     EXPECT_EQ(b.count(0x11), 0u) << "a module that may have erased is held";
     EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::unfinished);
@@ -118,6 +125,9 @@ TEST(SessionOperationTest, AFlashCanceledAtTheKeySaysNothingWasWritten)
     ASSERT_TRUE(asked);
     EXPECT_EQ(v.end, ECUIO_OPERATION_END_CANCELED) << v.words;
     EXPECT_STREQ(v.words, "the run was stopped: nothing was written");
+    EXPECT_EQ(v.checks & (ECUIO_OPERATION_CHECK_ERASED |
+                          ECUIO_OPERATION_CHECK_WROTE),
+              0u);
 }
 
 TEST(SessionOperationTest, ACleanCancelActsOnlyBeforeTheFirstErase)

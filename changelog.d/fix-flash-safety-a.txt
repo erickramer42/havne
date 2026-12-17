@@ -1,0 +1,5 @@
+### Fixed
+- A recovery of a flash with a helper sends its burst before the programming session and the unlock, so a module that locks again on a repeated session request still takes the helper.
+- The ignition-off question after a whole, checked write can be ended by a front end's cancel; between the first erase and a whole write the cancel is still refused.
+- The erased and wrote checks rise only when the module answered an erase or took a block and stay to the run's end, so a run that wrote nothing no longer shows a writing row.
+- A held flash sends the modules beside nothing: no session return and no codes read or cleared.

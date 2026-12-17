@@ -613,7 +613,7 @@ inline bool codes_after(ecuio_session_t* s, session_run& o,
             left = true;
             continue;
         }
-        if (m != o.channel && o.codes_own_silent) {
+        if (m != o.channel && (o.codes_own_silent || module_held(o, e))) {
             d.at = codes_next::done;
             continue;
         }
