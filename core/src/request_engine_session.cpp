@@ -246,8 +246,10 @@ bool ecuio_engine_keepalive_due(ecuio_request_engine* e, uint32_t c,
                                 int64_t now_us)
 {
     const ecuio_engine_channel& ch = e->chans[c];
+    const bool write_unsettled = ch.talk.kind == ecuio_talk_kind::write &&
+                                 ch.talk.result.end != ecuio_talk_end::none;
     return ecuio_engine_session_sub(ch) != 0 && !ch.taken &&
-           !e->closing_quiet &&
+           !e->closing_quiet && !write_unsettled &&
            ch.session_step == ECUIO_SESSION_STATE_ENTERED &&
            now_us - ch.last_sent_us >= e->keepalive_us &&
            ecuio_engine_session_fill(e, c, ECUIO_TESTER_PRESENT, 0x00);
