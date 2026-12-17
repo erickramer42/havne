@@ -960,9 +960,9 @@ inline void functional_step(const ecuio_session_t* s, session_run& o,
     } else if (o.keep_at_us != 0 && now_us >= o.keep_at_us && !held &&
                !e->aside_due) {
         aside_kept(s, o, e, 0x3E, k.quiet_keepalive);
-        o.keep_at_us = now_us - o.keep_at_us >= every_us
+        o.keep_at_us = o.p->has_flash && now_us - o.keep_at_us >= every_us
                            ? now_us + every_us
-                           : o.keep_at_us + every_us;
+                           : (std::max)(o.keep_at_us + every_us, now_us + 1);
     }
 }
 
