@@ -387,9 +387,9 @@ namespace {
 void answer_heard(const ecuio_frame_t* f, void* user_data)
 {
     auto* step = static_cast<std::atomic<uint32_t>*>(user_data);
-    if (f->data_length > 0 && f->data[0] == 0x7E &&
-        step->load(std::memory_order_relaxed) == 1) {
-        step->store(2, std::memory_order_relaxed);
+    uint32_t armed = 1;
+    if (f->data_length > 0 && f->data[0] == 0x7E) {
+        step->compare_exchange_strong(armed, 2, std::memory_order_relaxed);
     }
 }
 
@@ -398,9 +398,12 @@ void arm_with_an_answer(void* user)
     auto* step = static_cast<std::atomic<uint32_t>*>(user);
     step->store(1, std::memory_order_relaxed);
     const auto deadline =
-        std::chrono::steady_clock::now() + std::chrono::seconds(10);
-    while (step->load(std::memory_order_relaxed) != 2 &&
-           std::chrono::steady_clock::now() < deadline) {
+        std::chrono::steady_clock::now() + std::chrono::seconds(4);
+    uint32_t armed = 1;
+    while (step->load(std::memory_order_relaxed) == 1) {
+        if (std::chrono::steady_clock::now() >= deadline) {
+            step->compare_exchange_strong(armed, 3, std::memory_order_relaxed);
+        }
         std::this_thread::yield();
     }
 }
@@ -417,7 +420,8 @@ TEST_F(Elm327OperationTest, AnAnswerTakenWhileARunIsArmingReadsNothingOfIt)
     const ecuio_status_t st = begin(s.get());
     ecuio_test_operation_before_arm(nullptr, nullptr);
     ASSERT_EQ(st, ECUIO_OK) << ecuio_last_error_detail();
-    EXPECT_EQ(step.load(), 2u) << "an answer taken as the run was armed";
+    ASSERT_EQ(step.load(), 2u) << "no tester present answer within 4 s of "
+                                  "arming (one is due each 2 s)";
     EXPECT_EQ(session_operation::ended(s.get()).end, ECUIO_OPERATION_END_SAVED);
 }
 
