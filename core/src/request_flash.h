@@ -406,6 +406,9 @@ inline void flash_finish(ecuio_session_t* s, session_run& o,
             o, written ? journal_state::done : journal_state::ready, n, n));
     }
     o.journal_closed = true;
+    if (flash_whole(o)) {
+        o.gate.store(kGateWhole, std::memory_order_release);
+    }
     if (o.journal.flushed() != o.journal.posted() && !o.journal.failed()) {
         return;
     }

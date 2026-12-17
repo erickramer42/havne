@@ -346,6 +346,12 @@ TEST(SessionFlashKernelTest, AnEndPastTheBurstClosesUnlessTheModuleIsHeld)
         {"a cancel past the first erase does nothing",
          [](const Bench& x) { return x.s->operation->f.erase_sent; }, false,
          false, ECUIO_OPERATION_END_WRITTEN, End::written},
+        {"canceled after the write",
+         [](const Bench& x) {
+             return x.s->operation->f.result ==
+                    ecuio_operation::flash_end::written;
+         },
+         false, false, ECUIO_OPERATION_END_WRITTEN, End::kept},
         {"unanswered past the first erase", nullptr, true, false,
          ECUIO_OPERATION_END_RECOVERY_NEEDED, End::held},
     };
