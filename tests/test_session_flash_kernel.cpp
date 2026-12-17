@@ -410,7 +410,9 @@ TEST(SessionFlashKernelTest,
     b.steps_while_out = true;
     b.script = [&b](const Bytes& q, size_t, Answer* out) {
         const bool long_wait =
-            q[0] == 0x37 || std::equal(kErase.begin(), kErase.end(), q.begin());
+            q[0] == 0x37 ||
+            (q.size() >= kErase.size() &&
+             std::equal(kErase.begin(), kErase.end(), q.begin()));
         if (!b.s->operation || !b.s->operation->f.erase_sent) {
             return false;
         }
