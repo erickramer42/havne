@@ -85,13 +85,81 @@ bool restoring(cli::WriteKind k)
     return k == cli::WriteKind::restore || k == cli::WriteKind::restore_raw;
 }
 
-int judge_hold(Output& out, const ecuio_session_t* session, const WriteArgs& a,
-               uint32_t channel, bool* recovering)
+bool candidate_at(const ecuio_session_t* session, uint32_t channel,
+                  uint32_t index, ecuio_recovery_candidate_t* k)
 {
-    const ecuio_module_recovery_t r = recovery_of(session, channel);
+    *k = ecuio_recovery_candidate_t{};
+    k->struct_size = sizeof *k;
+    return ecuio_session_get_recovery_candidate(session, channel, index, k) ==
+           ECUIO_OK;
+}
+
+std::string journal_of(const ecuio_recovery_candidate_t& k)
+{
+    return std::string(k.journal, strnlen(k.journal, sizeof k.journal));
+}
+
+bool candidate_named(const ecuio_session_t* session, uint32_t channel,
+                     const char* name, uint32_t* index)
+{
+    ecuio_recovery_candidate_t k;
+    for (uint32_t i = 0; candidate_at(session, channel, i, &k); ++i) {
+        if (journal_of(k) == name) {
+            *index = i;
+            return true;
+        }
+    }
+    return false;
+}
+
+void show_candidates(Output& out, const ecuio_session_t* session,
+                     uint32_t channel)
+{
+    ecuio_channel_decl_t d{};
+    ecuio_recovery_candidate_t k;
+    if (ecuio_session_get_module(session, channel, &d) != ECUIO_OK ||
+        !candidate_at(session, channel, 0, &k)) {
+        return;
+    }
+    for (uint32_t i = 0; candidate_at(session, channel, i, &k); ++i) {
+        char buf[cli::kWriteLineBytes];
+        cli::Line l(buf, sizeof buf);
+        cli::candidate_line(l, d.rx_id, k);
+        write_line(out, l);
+        std::fprintf(stderr,
+                     "havne-cli: 0x%03X: candidate journal, %u of %u sectors "
+                     "written; if it is this car's: havne-cli recover <uri> "
+                     "--plugin <pkg> --journal %s\n",
+                     d.rx_id, k.recovery.sectors_written, k.recovery.sectors,
+                     journal_of(k).c_str());
+    }
+}
+
+struct Begun {
+    uint32_t channel = 0;
+    bool recovering = false;
+    uint32_t pick = UINT32_MAX;
+};
+
+int judge_hold(Output& out, const ecuio_session_t* session, const WriteArgs& a,
+               Begun* b)
+{
+    const ecuio_module_recovery_t r = recovery_of(session, b->channel);
     const bool held = cli::recovery_holds(r.state);
-    *recovering = held && restoring(a.kind);
-    if (a.kind == cli::WriteKind::recover && !held) {
+    b->recovering = held && restoring(a.kind);
+    if (a.journal != nullptr) {
+        if (candidate_named(session, b->channel, a.journal, &b->pick)) {
+            return -1;
+        }
+        write_error(out, ECUIO_ERR_INVALID_ARGUMENT,
+                    "--journal names no candidate of this module: a "
+                    "candidate is listed only while the car's VIN is unread");
+        show_candidates(out, session, b->channel);
+        return kExitConnect;
+    }
+    ecuio_recovery_candidate_t k;
+    if (a.kind == cli::WriteKind::recover && !held &&
+        !candidate_at(session, b->channel, 0, &k)) {
         write_error(out, ECUIO_ERR_INVALID_ARGUMENT,
                     "no journal in the backups folder says this module was "
                     "left part-written: there is nothing to recover");
@@ -120,12 +188,16 @@ bool confirm_write(Output& out, const ecuio_session_t* session, WriteArgs& a,
 }
 
 ecuio_status_t start_once(ecuio_session_t* session, const WriteArgs& a,
-                          bool recovering)
+                          bool recovering, uint32_t pick)
 {
     ecuio_operation_request_t r{};
     r.struct_size = sizeof r;
     r.operation = a.index;
     r.flags = run_flags(a) | (recovering ? ECUIO_OPERATION_RECOVER : 0u);
+    if (pick != UINT32_MAX) {
+        r.flags |= ECUIO_OPERATION_RECOVER_CANDIDATE;
+        r.candidate = pick;
+    }
     const char* folder = a.backups.c_str();
     switch (a.kind) {
     case cli::WriteKind::flash:
@@ -170,7 +242,7 @@ bool files_unchanged(Output& out, const WriteArgs& a)
 }
 
 int start_write(Output& out, ecuio_session_t* session, const WriteArgs& a,
-                bool recovering)
+                const Begun& b)
 {
     const auto until =
         std::chrono::steady_clock::now() +
@@ -180,7 +252,7 @@ int start_write(Output& out, ecuio_session_t* session, const WriteArgs& a,
         if (!files_unchanged(out, a)) {
             return kExitConnect;
         }
-        st = start_once(session, a, recovering);
+        st = start_once(session, a, b.recovering, b.pick);
         if (st != ECUIO_ERR_TOO_SOON || g_interrupted.load() ||
             std::chrono::steady_clock::now() >= until) {
             break;
@@ -201,6 +273,9 @@ int start_write(Output& out, ecuio_session_t* session, const WriteArgs& a,
     write_error(out, st, why.c_str());
     std::fprintf(stderr, "havne-cli: the %s wasn't started: %s\n",
                  cli::write_kind_word(a.kind), why.c_str());
+    if (a.kind == cli::WriteKind::recover && b.pick == UINT32_MAX) {
+        show_candidates(out, session, b.channel);
+    }
     return cli::dump_start_is_usage(st) ? kExitUsage : kExitConnect;
 }
 
@@ -254,10 +329,10 @@ int finish_write(Output& out, const ecuio_session_t* session,
 }
 
 int begin_write(Output& out, ecuio_session_t* session, const WriteArgs& a,
-                uint32_t channels, uint32_t* channel, bool* recovering)
+                uint32_t channels, Begun* b)
 {
     if (!arm_store(out, session, a) ||
-        !plan_channel(out, session, a.index, channels, channel) ||
+        !plan_channel(out, session, a.index, channels, &b->channel) ||
         !arm_journal(out, session, a)) {
         return kExitConnect;
     }
@@ -267,19 +342,18 @@ int begin_write(Output& out, ecuio_session_t* session, const WriteArgs& a,
         return kExitConnect;
     }
     show_recoveries(out, session, channels);
-    return judge_hold(out, session, a, *channel, recovering);
+    return judge_hold(out, session, a, b);
 }
 
 int run_write_plan(Output& out, ecuio_session_t* session, WriteArgs& a,
                    uint32_t channels)
 {
-    uint32_t channel = 0;
-    bool recovering = false;
-    const int begun =
-        begin_write(out, session, a, channels, &channel, &recovering);
+    Begun b;
+    const int begun = begin_write(out, session, a, channels, &b);
     if (begun >= 0) {
         return begun;
     }
+    const uint32_t channel = b.channel;
     const bool talking = await_talking(out, session, channel);
     if (cancel_at("start")) {
         g_interrupted.store(true);
@@ -289,13 +363,13 @@ int run_write_plan(Output& out, ecuio_session_t* session, WriteArgs& a,
         return kExitConnect;
     }
     if (!g_interrupted.load() &&
-        !confirm_write(out, session, a, channel, recovering)) {
+        !confirm_write(out, session, a, channel, b.recovering)) {
         say_held(session, channel);
         return kExitUsage;
     }
     const int refused = g_interrupted.load()
                             ? kNotStarted
-                            : start_write(out, session, a, recovering);
+                            : start_write(out, session, a, b);
     if (refused >= 0) {
         say_held(session, channel);
     }

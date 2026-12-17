@@ -132,6 +132,15 @@ std::string chain_plugin()
     return m.json();
 }
 
+std::string pinned_plugin()
+{
+    flash_test::Flash f = session_flash::restoring_flash();
+    bound_by_hardware(f);
+    f.op_extra = R"(, "leave": "reset", "ident": [)"
+                 R"({"did": "D220", "role": "hardware", "boot": true}])";
+    return session_flash::flash_made(f).json();
+}
+
 std::string kernel_close_plugin()
 {
     flash_test::Flash f = session_flash::kernel_flash();
@@ -144,11 +153,11 @@ std::string kernel_close_plugin()
 
 int main(int argc, char** argv)
 {
-    if (argc < 5 || argc > 8) {
+    if (argc < 5 || argc > 9) {
         std::fprintf(stderr, "usage: cli_write_fixture <plugin.json> "
                              "<backups folder> <raw image> <plans.json> "
                              "[<chain.json> [<kernel.json> "
-                             "[<kernel-close.json>]]]\n");
+                             "[<kernel-close.json> [<pinned.json>]]]]\n");
         return 2;
     }
     const Bytes raw = restored();
@@ -160,7 +169,8 @@ int main(int argc, char** argv)
         (argc >= 6 && !write_plugin(argv[5], chain_plugin())) ||
         (argc >= 7 &&
          !write_plugin(argv[6], session_flash::kernel_flash_made().json())) ||
-        (argc == 8 && !write_plugin(argv[7], kernel_close_plugin())) ||
+        (argc >= 8 && !write_plugin(argv[7], kernel_close_plugin())) ||
+        (argc == 9 && !write_plugin(argv[8], pinned_plugin())) ||
         copy.empty() || current.empty()) {
         std::fprintf(stderr, "cli_write_fixture: a file didn't write\n");
         return 1;

@@ -191,6 +191,12 @@ inline bool withheld(unsigned pid)
            ((withheld_pids()[pid / 32].load() >> (pid % 32)) & 1u) != 0;
 }
 
+inline std::atomic<bool>& vin_withheld()
+{
+    static std::atomic<bool> on{false};
+    return on;
+}
+
 inline std::atomic<bool>& pack_first_only()
 {
     static std::atomic<bool> on{false};
@@ -323,7 +329,7 @@ inline const char* did_text(uint16_t did)
     case 0xF18C:
         return "FAKE-SERIAL-000001";
     case 0xF190:
-        return kVin;
+        return vin_withheld().load() ? nullptr : kVin;
     case 0xF191:
         return "FAKE-HW-01";
     default:
@@ -579,6 +585,9 @@ inline bool answer(const unsigned char* req, size_t req_len,
         size_t n = 0;
         switch (req[1]) {
         case 0x02:
+            if (vin_withheld().load()) {
+                return refuse(0x12);
+            }
             data = reinterpret_cast<const unsigned char*>(kVin);
             n = sizeof(kVin) - 1;
             break;

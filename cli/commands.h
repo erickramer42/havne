@@ -121,6 +121,7 @@ struct WriteArgs : OperationArgs {
     std::vector<const char*> images;
     const char* copy = nullptr;
     const char* raw = nullptr;
+    const char* journal = nullptr;
     bool own = false;
     const char* own_file = nullptr;
     std::string own_sha;

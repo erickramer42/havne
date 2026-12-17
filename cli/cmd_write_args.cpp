@@ -36,6 +36,8 @@ constexpr WriteOption kWriteOptions[] = {
     {"--operation", "--operation takes one plan's id", &WriteArgs::operation},
     {"--folder", "--folder takes one folder", &WriteArgs::folder},
     {"--raw", "--raw takes one file", &WriteArgs::raw},
+    {"--journal", "--journal takes one candidate journal's name",
+     &WriteArgs::journal},
     {"--security-store", "--security-store takes one file",
      &WriteArgs::security_store},
     {"--vehicle", "--vehicle takes one label", &WriteArgs::vehicle},
@@ -193,6 +195,10 @@ int check_write_args(WriteArgs* a)
     if (a->own && a->kind != cli::WriteKind::flash) {
         return dump_usage("--own-restore is flash's: your word that you "
                           "hold a restore of your own, optional");
+    }
+    if (a->journal != nullptr && a->kind != cli::WriteKind::recover) {
+        return dump_usage("--journal is recover's: the candidate journal "
+                          "picked while no module answers the car's VIN");
     }
     if (a->kind == cli::WriteKind::recover && a->raw != nullptr) {
         return dump_usage("recover writes what the module's journal names: "

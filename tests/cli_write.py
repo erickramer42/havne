@@ -27,10 +27,11 @@ class Case:
         self.chain = os.path.join(d, "chain.json")
         self.kernel = os.path.join(d, "kernel.json")
         self.kernel_close = os.path.join(d, "kernel-close.json")
+        self.pinned = os.path.join(d, "pinned.json")
         os.makedirs(self.backups)
         done = subprocess.run([writer, self.plugin, self.backups, self.raw,
                                self.plans, self.chain, self.kernel,
-                               self.kernel_close],
+                               self.kernel_close, self.pinned],
                               capture_output=True,
                               text=True)
         if done.returncode != 0:
@@ -417,6 +418,84 @@ def keyoff_case(c):
                      "recovered")
 
 
+def keyoff_flash(c, at):
+    give_consent(c.cli, c.kernel_close, c.store())
+    own = ["--image", plan_images(c, c.kernel_close, "flash-code")[-1],
+           "--own-restore"]
+    return kernel_write(
+        c, "flash", own, "helper,bare", plugin=c.kernel_close,
+        env_extra={"ECUIO_FAKE_KEY_OFF_MS": "3000",
+                   "ECUIO_FAKE_RESET_SILENT_MS": "150",
+                   "HAVNE_CLI_DUMP_CANCEL_AT": at})
+
+
+def keyoff_words_case(c):
+    """Ctrl+C at the ignition-off question says the write is whole and
+    journaled and ends the run written, with no clear sent (the frame log is
+    the Windows surrogate's)"""
+    code, rows, err, sent = keyoff_flash(c, "ignition_off")
+    w = ended(rows)
+    if (code != 0 or w.get("end") != "written"
+            or w.get("recovery") != "none"
+            or "stopping at the ignition-off question: the write is whole "
+               "and journaled" not in err
+            or "past the point of no return" in err
+            or (os.name == "nt"
+                and first_at(sent, "07 E0 14 FF FF FF") != len(sent))):
+        return f"key off words: exit {code} {w!r} {err!r}"
+    return None
+
+
+def keyoff_past_case(c):
+    """A Ctrl+C past the floor doesn't carry over to the question, which
+    repeats in place of the percent words until the clear goes out"""
+    code, rows, err, sent = keyoff_flash(c, "writing")
+    after = err[err.find("turn the ignition off now"):]
+    if (code != 0 or ended(rows).get("end") != "written"
+            or "past the point of no return" not in err
+            or "the write is whole and journaled" in err
+            or "%," in after
+            or after.count("turn the ignition off now") < 3
+            or first_at(sent, "07 E0 14 FF FF FF") == len(sent)):
+        return f"key off, Ctrl+C while writing: exit {code} {err!r}"
+    return None
+
+
+def unread_case(c):
+    """A held flash's journal is keyed by the VIN; a recovery in a new
+    process that reads no VIN lists it as a candidate, and --journal picks
+    it"""
+    give_consent(c.cli, c.pinned, c.store())
+    c.identify = "1"
+    flash = ["--image", plan_images(c, c.pinned, "flash-code")[-1],
+             "--own-restore"]
+    code, rows, err = c.write("flash", flash, flash="silent", plugin=c.pinned)
+    names = [n for n in os.listdir(c.backups) if n.endswith(".havnejournal")]
+    if code != 5 or len(names) != 1 or names[0].count(".") != 2:
+        return f"unread, held: exit {code} {names!r} {err!r}"
+    boot = "1,boot,bootid"
+    unread = {"ECUIO_FAKE_NO_VIN": "1"}
+    code, rows, err = c.write("recover", [], flash=boot, plugin=c.pinned,
+                              env_extra=unread)
+    listed = [(k.get("journal"), k.get("state"))
+              for k in of_type(rows, "candidate")]
+    if code != 3 or listed != [(names[0], "needed")] \
+            or "nothing to recover" in err \
+            or f"--journal {names[0]}" not in err:
+        return f"unread, recover: exit {code} {rows!r} {err!r}"
+    code, rows, err = c.write("recover", ["--journal", "x" + names[0]],
+                              flash=boot, plugin=c.pinned, env_extra=unread)
+    if code != 3 or of_type(rows, "confirm") \
+            or len(of_type(rows, "candidate")) != 1:
+        return f"unread, a wrong name: exit {code} {rows!r} {err!r}"
+    code, rows, err = c.write("recover", ["--journal", names[0]], flash=boot,
+                              plugin=c.pinned, env_extra=unread)
+    if code != 0 or ended(rows).get("end") != "recovered" \
+            or "writing" in c.journal():
+        return f"unread, picked: exit {code} {ended(rows)!r} {err!r}"
+    return None
+
+
 def keyed_off(code, rows, err, sent, end):
     w = ended(rows)
     reset = first_at(sent, "07 DF 11 81")
@@ -633,7 +712,8 @@ CASES = {"written": written_case,
          "check": check_case, "plans": plans_case, "image": image_case,
          "clear": clear_case, "reads": reads_case, "kernel": kernel_case,
          "keyoff": keyoff_case, "points": points_case,
-         "vin": vin_case}
+         "vin": vin_case, "keyoff_words": keyoff_words_case,
+         "keyoff_past": keyoff_past_case, "unread": unread_case}
 
 
 def one_mode(case, cli, writer, dll):
