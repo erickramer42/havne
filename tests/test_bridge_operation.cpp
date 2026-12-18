@@ -123,6 +123,35 @@ struct Running {
                    : QStringLiteral("no end: ") + k.log.join(QLatin1Char('\n'));
     }
 
+    bool swapTo(const std::string& package)
+    {
+        if (!disconnectAndWait(bridge)) {
+            return false;
+        }
+        const QString path =
+            k.folder.filePath(QStringLiteral("talker.havne-plugin.json"));
+        QFile f(path);
+        if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate) ||
+            f.write(package.data(), static_cast<qint64>(package.size())) !=
+                static_cast<qint64>(package.size())) {
+            return false;
+        }
+        f.close();
+        const QVariantMap entry =
+            bridge.importPlugin(QUrl::fromLocalFile(path));
+        if (!entry.value(QStringLiteral("ok")).toBool()) {
+            ADD_FAILURE() << entry.value(QStringLiteral("words"))
+                                 .toString()
+                                 .toStdString();
+            return false;
+        }
+        bridge.connectSessionAsync(k.uri());
+        if (waitsForConsent(bridge)) {
+            bridge.consent()->answer(true);
+        }
+        return connects(bridge) && talks(bridge, 10000);
+    }
+
     ~Running() { EXPECT_TRUE(disconnectAndWait(bridge)); }
 };
 
@@ -164,6 +193,58 @@ QStringList copyNames(OperationFlow* op)
         names << c.toMap().value(QStringLiteral("name")).toString();
     }
     return names;
+}
+
+struct Restore {
+    Running r;
+    QVariantMap ask;
+
+    bool upWithACopy()
+    {
+        if (!r.up(restoreOnlyPackage())) {
+            return false;
+        }
+        FakeEnvArm engine("ECUIO_FAKE_ENGINE_OFF", "1");
+        FakeEnvArm flash("ECUIO_FAKE_FLASH", "1");
+        if (r.endOf(r.ask(QStringLiteral("dump"), 0)).toStdString() !=
+            "saved") {
+            ADD_FAILURE() << "no copy was saved";
+            return false;
+        }
+        r.op()->refreshCopies();
+        if (!spinUntil([&]() { return !copyNames(r.op()).isEmpty(); }, 10000,
+                       20)) {
+            ADD_FAILURE() << "the copy isn't listed";
+            return false;
+        }
+        ask = r.ask(QStringLiteral("restore"), 1);
+        ask.insert(QStringLiteral("image"), copyNames(r.op()).first());
+        return true;
+    }
+
+    QStringList warningsOf(const QString& end)
+    {
+        QStringList seen;
+        QObject scope;
+        QObject::connect(r.op(), &OperationFlow::stateChanged, &scope, [&]() {
+            const QStringList now = r.op()
+                                        ->state()
+                                        .value(QStringLiteral("warnings"))
+                                        .toStringList();
+            for (const QString& w : now) {
+                if (!seen.contains(w)) {
+                    seen << w;
+                }
+            }
+        });
+        EXPECT_EQ(r.endOf(ask).toStdString(), end.toStdString());
+        return seen;
+    }
+};
+
+bool anyContains(const QStringList& words, const QString& part)
+{
+    return !words.filter(part).isEmpty();
 }
 
 } // namespace
@@ -288,6 +369,56 @@ TEST(BridgeTest, ARestoreOnlyPlanRecoversOnlyFromTheCopyThePersonPicks)
     picked.insert(QStringLiteral("image"), copy);
     EXPECT_EQ(r.endOf(picked).toStdString(), "recovered");
     EXPECT_TRUE(r.op()->held().isEmpty());
+}
+
+TEST(BridgeTest, ARestoreOfTheModulesOwnCopyIsWrittenWithNoVersionWarning)
+{
+    Restore t;
+    ASSERT_TRUE(t.upWithACopy());
+    FakeEnvArm engine("ECUIO_FAKE_ENGINE_OFF", "1");
+    FakeEnvArm flash("ECUIO_FAKE_FLASH", "1");
+    const QStringList warned = t.warningsOf(QStringLiteral("written"));
+    EXPECT_FALSE(anyContains(warned, QStringLiteral("another version")))
+        << warned.join('|').toStdString();
+    EXPECT_TRUE(t.r.op()->held().isEmpty());
+}
+
+TEST(BridgeTest, ARestoreOfACopyFromAnotherPluginVersionWarns)
+{
+    Restore t;
+    ASSERT_TRUE(t.upWithACopy());
+    FakeEnvArm engine("ECUIO_FAKE_ENGINE_OFF", "1");
+    FakeEnvArm flash("ECUIO_FAKE_FLASH", "1");
+    std::string changed = restoreOnlyPackage();
+    const std::string was = "\"version\": \"1.2.0\"";
+    ASSERT_NE(changed.find(was), std::string::npos);
+    changed.replace(changed.find(was), was.size(), "\"version\": \"1.3.0\"");
+    ASSERT_TRUE(t.r.swapTo(changed));
+    const QStringList warned = t.warningsOf(QStringLiteral("written"));
+    EXPECT_TRUE(anyContains(
+        warned, QStringLiteral("the copy was made by another version")))
+        << warned.join('|').toStdString();
+}
+
+TEST(BridgeTest, ARestoreCanceledBeforeItsFirstEraseEndsCleanAndHoldsNothing)
+{
+    Restore t;
+    ASSERT_TRUE(t.upWithACopy());
+    FakeEnvArm engine("ECUIO_FAKE_ENGINE_OFF", "1");
+    FakeEnvArm flash("ECUIO_FAKE_FLASH", "1");
+    FakeEnvArm slow("ECUIO_FAKE_REPLY_DELAY_MS", "100");
+    QObject scope;
+    QVariantMap answered;
+    QObject::connect(t.r.op(), &OperationFlow::started, &scope,
+                     [&](bool ok, const QString&) {
+                         if (ok) {
+                             answered = t.r.op()->cancel();
+                         }
+                     });
+    EXPECT_EQ(t.r.endOf(t.ask).toStdString(), "canceled");
+    EXPECT_TRUE(answered.value("ok").toBool());
+    EXPECT_FALSE(answered.value("pastFloor").toBool());
+    EXPECT_TRUE(t.r.op()->held().isEmpty()) << "nothing was erased";
 }
 
 TEST(BridgeTest, AHeldWriteIsRecoveredAndAskedBeforeADisconnect)
