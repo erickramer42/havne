@@ -1,0 +1,10 @@
+### Fixed
+- The app: a vehicle's set now runs its picked plugin's conversation, consent and plans, so Unlock, Copy memory, Flash, Restore and Recover show on Diagnostics after a connect from Home or a Recent row; with two talking plugins the vehicle's card asks which, and Diagnostics says so until it's chosen.
+- The app: Recover under another plugin says to pick that plugin for the vehicle, and no longer tells a session that already runs it to connect with it.
+- The app: a flash, restore or recovery ends saying every sector was written and whether the module's check passed or the image wasn't read back, in `havne-cli`'s words.
+
+### Changed
+- The app: Recover asks for the key on and the engine off; a battery charger is a warning, no longer a tick it needs.
+- The app: a saved copy is named at its end, with Export... and Show in Backups, and the module cards read their codes again.
+- The app: the unfinished-flash band is one sentence and hides once a recovery's write is whole.
+- The app: importing a plugin with no vehicle makes "Vehicle 1" and picks it.

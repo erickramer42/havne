@@ -561,6 +561,10 @@ ApplicationWindow {
                         objectName: "diagnosticsPage"
                         vehicles: settingsView.vehicles
                         onConnectRequested: root.openConnect()
+                        onBackupsRequested: {
+                            settingsView.open("advanced")
+                            root.gotoPage(root.settingsPage)
+                        }
                     }
                     LogPage {
                         id: logView

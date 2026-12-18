@@ -340,7 +340,7 @@ void SessionBridge::finishConnect(const QString& uri, QString err,
             QString sha;
             m_operation->begin(
                 session, m_pluginStore.pluginOfProfile(profileOfUri(uri), &sha),
-                m_channelCount);
+                m_channelCount, unchosenTalkers(profileOfUri(uri)));
         }
     } else {
         m_heldSet = nullptr;

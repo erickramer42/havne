@@ -12,6 +12,7 @@ Page {
     background: Rectangle { color: Theme.bg }
 
     signal connectRequested()
+    signal backupsRequested()
 
     readonly property var ecus: Bridge.diagnostics
     property var vehicles: VehicleBook.empty()
@@ -183,9 +184,11 @@ Page {
     }
     property bool canceledAtIgnition: false
     property bool operationDone: false
+    property string savedCopy: ""
     function endWords(end) {
         switch (end) {
-        case "saved": return qsTr("The copy was saved")
+        case "saved": return savedCopy !== "" ? qsTr("The copy was saved as %1 in Backups").arg(savedCopy)
+                                              : qsTr("The copy was saved")
         case "canceled": return qsTr("Canceled")
         case "refused": return qsTr("Refused")
         case "no_answer": return qsTr("The module didn't answer")
@@ -220,7 +223,9 @@ Page {
         }
         if (end === "no_answer" && recovering)
             return qsTr("The module's bootloader didn't answer.")
-        const head = endWords(end)
+        const whole = Bridge.operation.state.whole ?? ""
+        const head = whole !== "" && !canceledAtIgnition ? whole.charAt(0).toUpperCase() + whole.slice(1)
+                                                         : endWords(end)
         if (words === "")
             return head
         const tail = words.charAt(0).toUpperCase() + words.slice(1)
@@ -234,6 +239,7 @@ Page {
                       lines: JSON.parse(JSON.stringify(Bridge.operation.confirmFor(plan.index, kind))) }
         operationNote = ""
         operationDone = false
+        savedCopy = ""
         canceledAtIgnition = false
         operationAsksAgain()
         if (kind !== "dump")
@@ -266,9 +272,11 @@ Page {
         if (!others.every(p => namedPlugins.some(e => e.installed && e.fingerprint === p)))
             return qsTr("This flash was begun by %1, which isn't installed. Import it (Settings, Signals), connect with it, then Recover again.").arg(names)
         const running = sessionPlugin.name ?? ""
+        if (running === names)
+            return qsTr("This flash was begun by another version of %1 than this session runs. Import that version (Settings, Signals), connect again, then Recover again.").arg(names)
         return running !== ""
-               ? qsTr("This flash was begun by %1, and this session runs %2. Disconnect, connect with %1, then Recover again.").arg(names).arg(running)
-               : qsTr("This flash was begun by %1. Disconnect, connect with %1, then Recover again.").arg(names)
+               ? qsTr("This flash was begun by %1, and this session runs %2. Pick %1 for this vehicle (Settings, Signals), connect again, then Recover again.").arg(names).arg(running)
+               : qsTr("This flash was begun by %1. Pick %1 for this vehicle (Settings, Signals), connect again, then Recover again.").arg(names)
     }
     function recoverRefusal(plan) {
         const other = pluginRefusal(journalPrints(plan.ecu))
@@ -338,7 +346,10 @@ Page {
             if (root.operating !== null && root.operating.kind === "recover")
                 root.recoverNoAnswers = end === "no_answer" ? root.recoverNoAnswers + 1
                                         : end === "recovered" ? 0 : root.recoverNoAnswers
+            root.savedCopy = end === "saved" ? (Bridge.operation.state.name ?? "") : ""
             root.operationNote = root.endNote(end, words)
+            if (end === "saved")
+                Bridge.readDiagnostics()
             root.operationDone = root.operating !== null && (root.operating.kind !== "recover" || end === "recovered")
                                  && root.heldOf(root.operating.plan) === null
             root.operationAsksAgain()
@@ -624,6 +635,18 @@ Page {
             color: root.reportFailed ? Theme.danger : Theme.textDim
         }
 
+        Label {
+            textFormat: Text.PlainText
+            objectName: "talkerChoice"
+            readonly property var names: root.sessionPlugin.choose ?? []
+            visible: Bridge.connected && names.length > 0
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            text: qsTr("Unlock, Copy memory and Flash wait for a choice: %1 all talk to modules. Choose one on the vehicle's card (Settings, Signals), then connect again.")
+                      .arg(names.join(qsTr(", ")))
+            color: Theme.warning
+        }
+
         Flickable {
             id: flick
             objectName: "diagnosticsFlick"
@@ -796,6 +819,23 @@ Page {
                     onCancelChosen: root.operationCancel()
                     onCloseChosen: root.operating = null
                     onFileWanted: imageDialog.open()
+                    savedCopy: root.savedCopy
+                    onCopyExportChosen: {
+                        copyExportDialog.selectedFile = copyExportDialog.currentFolder.toString().replace(/\/$/, "")
+                                                        + "/" + root.savedCopy + ".havnedump"
+                        copyExportDialog.open()
+                    }
+                    onBackupsChosen: root.backupsRequested()
+                }
+
+                DocumentSaveDialog {
+                    id: copyExportDialog
+                    objectName: "copyExportDialog"
+                    title: qsTr("Export a copy")
+                    nameFilters: [qsTr("Havne copies (*.havnedump)")]
+                    defaultSuffix: "havnedump"
+                    onAccepted: Bridge.operation.exportCopy(root.savedCopy, selectedFile)
+                    onFailed: words => root.operationNote = words
                 }
 
                 FolderDialog {

@@ -8,7 +8,8 @@ Rectangle {
     id: band
     property var held: JSON.parse(JSON.stringify(Bridge.operation.held))
     property var candidates: JSON.parse(JSON.stringify(Bridge.operation.candidates))
-    readonly property bool shown: held.length > 0 || candidates.length > 0
+    readonly property bool closing: Bridge.operation.running && Bridge.operation.state.phase === "ignition_off"
+    readonly property bool shown: (held.length > 0 || candidates.length > 0) && !closing
     readonly property string firstEcu: held.length > 0 ? held[0].ecu : candidates.length > 0 ? candidates[0].ecu : ""
     readonly property string words: {
         const seen = []
@@ -16,11 +17,12 @@ Rectangle {
         for (const h of held) {
             let w = h.words ?? ""
             if (w.startsWith(lead))
-                w = w.charAt(lead.length).toUpperCase() + w.slice(lead.length + 1)
+                w = w.slice(lead.length)
             if (w !== "" && seen.indexOf(w) < 0)
                 seen.push(w)
         }
-        return seen.length > 0 ? " " + seen.join(" ") : ""
+        const all = seen.join(" ")
+        return all.charAt(0).toLowerCase() + all.slice(1)
     }
     property bool canRecover: true
     signal recoverRequested(string ecu)
@@ -43,8 +45,10 @@ Rectangle {
             text: band.held.length === 0
                   ? qsTr("Unfinished flashes were found, but this car's VIN can't be read: pick the right one to recover?")
                   : band.held.length > 1
-                  ? qsTr("Flashes of %1 modules didn't finish: recover them?").arg(band.held.length) + band.words
-                  : qsTr("A flash of ECU %1 didn't finish: recover it?").arg(band.held[0]?.ecu ?? "") + band.words
+                  ? (band.words === "" ? qsTr("Flashes of %1 modules didn't finish: recover them.").arg(band.held.length)
+                                       : qsTr("Flashes of %1 modules didn't finish: %2").arg(band.held.length).arg(band.words))
+                  : band.words === "" ? qsTr("A flash of ECU %1 didn't finish: recover it.").arg(band.held[0]?.ecu ?? "")
+                  : qsTr("A flash of ECU %1 didn't finish: %2").arg(band.held[0]?.ecu ?? "").arg(band.words)
             color: Theme.textOnDanger
             font.weight: Font.DemiBold
         }

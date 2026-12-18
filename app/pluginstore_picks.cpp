@@ -205,6 +205,46 @@ void PluginStore::setBusy(const ecuio_signal_file_t* merged)
     }
 }
 
+QVariantList PluginStore::talkersOf(const Parts& parts) const
+{
+    QVariantList out;
+    QStringList seen;
+    for (const QString& sha : parts.hashes) {
+        const auto it = m_held.find(sha);
+        ecuio_plugin_info_t info{};
+        info.struct_size = sizeof info;
+        if (seen.contains(sha) || it == m_held.end() ||
+            ecuio_plugin_info(it->second.plugin, &info) != ECUIO_OK ||
+            (info.tiers & ECUIO_PLUGIN_TIER_CONVERSATION) == 0) {
+            continue;
+        }
+        seen << sha;
+        out << QVariantMap{{QStringLiteral("sha256"), sha},
+                           {QStringLiteral("id"), it->second.id},
+                           {QStringLiteral("name"), it->second.name}};
+    }
+    return out;
+}
+
+ecuio_status_t PluginStore::registerMerged(const ecuio_signal_file_t* made,
+                                           const QString& talker)
+{
+    const char* name = ecuio_signal_file_profile(made);
+    const QString profile = QString::fromUtf8(name);
+    m_mergedTalkerByProfile.erase(profile);
+    const auto it = talker.isEmpty() ? m_held.end() : m_held.find(talker);
+    if (it == m_held.end()) {
+        return ecuio_profile_register(name, ecuio_signal_file_set(made),
+                                      nullptr);
+    }
+    const ecuio_status_t rc =
+        ecuio_plugin_register_merged(it->second.plugin, made, name);
+    if (rc == ECUIO_OK) {
+        m_mergedTalkerByProfile[profile] = talker;
+    }
+    return rc;
+}
+
 QStringList PluginStore::unpick(const QStringList& picks,
                                 const QString& profile)
 {

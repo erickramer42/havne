@@ -7,6 +7,7 @@
 
 #include "plugin_conversation_support.h"
 #include "bridge_support.h"
+#include "operationflow.h"
 #include "wasm_sandbox.h"
 
 TEST(BridgeTest, AConversationPluginImportedAndConnectedStartsNoRuntime)
@@ -41,4 +42,51 @@ TEST(BridgeTest, AConversationPluginImportedAndConnectedStartsNoRuntime)
     EXPECT_EQ(ecuio_wasm::runtime_allocations(), allocations)
         << "a module was instantiated";
     EXPECT_EQ(ecuio_wasm::runtime_bytes_in_use(), bytes);
+}
+
+TEST(BridgeTest, AVehicleSetRunsItsTalkingPluginAndAsksWhichOfTwo)
+{
+    SettingsDirScope dir;
+    QTemporaryDir from;
+    SessionBridge bridge;
+    auto* operation = bridge.property("operation").value<OperationFlow*>();
+    const QByteArray one =
+        QByteArray::fromStdString(conversation_test::Made{}.json());
+    QByteArray two = one;
+    two.replace(R"("id": "talker", "name": "Talker")",
+                R"("id": "other", "name": "Other")");
+    ASSERT_TRUE(isOk(bridge.importPlugin(
+        writeScratch(from.path(), QStringLiteral("one.json"), one))));
+    const QStringList picks{QStringLiteral("obd2"),
+                            QStringLiteral("plugin.talker.base")};
+    const QVariantMap set = bridge.vehicleSet(picks, {});
+    EXPECT_EQ(set.value(QStringLiteral("talker")).toString(),
+              QStringLiteral("talker"));
+    const QString uri = QStringLiteral("mock://gate?profile=") +
+                        set.value(QStringLiteral("profile")).toString();
+    ASSERT_TRUE(connectNow(bridge, uri).isEmpty());
+    EXPECT_EQ(operation->plugin().value(QStringLiteral("name")).toString(),
+              QStringLiteral("Talker"))
+        << "the merged set runs the plugin's code";
+    EXPECT_TRUE(disconnectAndWait(bridge));
+
+    ASSERT_TRUE(isOk(bridge.importPlugin(
+        writeScratch(from.path(), QStringLiteral("two.json"), two))));
+    const QStringList both = picks + QStringList{"plugin.other.base"};
+    const QVariantMap unchosen = bridge.vehicleSet(both, {});
+    EXPECT_EQ(unchosen.value(QStringLiteral("talkers")).toList().size(), 2);
+    EXPECT_TRUE(unchosen.value(QStringLiteral("talker")).toString().isEmpty());
+    ASSERT_TRUE(connectNow(bridge,
+                           QStringLiteral("mock://gate?profile=") +
+                               unchosen.value(QStringLiteral("profile"))
+                                   .toString())
+                    .isEmpty());
+    EXPECT_EQ(operation->plugin().value(QStringLiteral("choose")).toStringList(),
+              (QStringList{QStringLiteral("Talker"), QStringLiteral("Other")}));
+    EXPECT_TRUE(disconnectAndWait(bridge));
+    EXPECT_EQ(bridge.vehicleSet(both, {}, {}, QStringLiteral("other"))
+                  .value(QStringLiteral("talker"))
+                  .toString(),
+              QStringLiteral("other"));
+    EXPECT_EQ(removeEveryPlugin(bridge), 2);
 }

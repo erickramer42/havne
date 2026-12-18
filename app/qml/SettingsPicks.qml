@@ -76,7 +76,7 @@ Item {
     function vehicleSetNow() {
         const v = host.pickedVehicle
         return v === null ? null
-             : JSON.parse(JSON.stringify(Bridge.vehicleSet(picksNow(), v.own, v.label)))
+             : JSON.parse(JSON.stringify(Bridge.vehicleSet(picksNow(), v.own, v.label, v.talker ?? "")))
     }
     property string signalProblem: ""
     property string signalNote: ""

@@ -1148,6 +1148,18 @@
    "objectName": "operationCancel"
   },
   {
+   "name": "Export…",
+   "type": "ThemedButton",
+   "file": "OperationPanel.qml",
+   "objectName": "operationCopyExport"
+  },
+  {
+   "name": "Show in Backups",
+   "type": "ThemedButton",
+   "file": "OperationPanel.qml",
+   "objectName": "operationCopyShow"
+  },
+  {
    "name": "Close",
    "type": "ThemedButton",
    "file": "OperationPanel.qml",
@@ -1566,20 +1578,6 @@
    "objectName": "maximizeChart"
   },
   {
-   "name": "A battery charger of 10 to 12 A is connected and on",
-   "type": "ThemedCheckBox",
-   "file": "RecoveryChecklist.qml",
-   "objectName": "recoverCharger",
-   "id": "charger"
-  },
-  {
-   "name": "Accessories are off: lights, radio, climate control, seat heaters",
-   "type": "ThemedCheckBox",
-   "file": "RecoveryChecklist.qml",
-   "objectName": "recoverAccessories",
-   "id": "accessories"
-  },
-  {
    "name": "The key is ON and the engine is off",
    "type": "ThemedCheckBox",
    "file": "RecoveryChecklist.qml",
@@ -1587,11 +1585,11 @@
    "id": "keyOn"
   },
   {
-   "name": "The adapter's cable is seated firmly at the car and at this device",
+   "name": "A battery charger of 10 to 12 A is connected and on",
    "type": "ThemedCheckBox",
    "file": "RecoveryChecklist.qml",
-   "objectName": "recoverCable",
-   "id": "cable"
+   "objectName": "recoverCharger",
+   "id": "charger"
   },
   {
    "name": "Journal to recover",
@@ -2424,6 +2422,13 @@
    "type": "ThemedButton",
    "file": "SettingsTogether.qml",
    "objectName": "togetherObd2Pick"
+  },
+  {
+   "name": "Plugin that runs unlock, copy and flash",
+   "type": "PlainComboBox",
+   "file": "SettingsTogether.qml",
+   "objectName": "togetherTalkerBox",
+   "id": "talkerBox"
   },
   {
    "name": "Together fold",
