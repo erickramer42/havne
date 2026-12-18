@@ -881,9 +881,16 @@ inline bool between_blocks(const session_run& o)
            (o.f.sent > 0 || o.pause_until_us != 0);
 }
 
-inline bool flash_keep_held(const session_run& o)
+inline bool flash_keep_held(const session_run& o,
+                            const ecuio_request_engine* e, int64_t every_us,
+                            int64_t now_us)
 {
-    return o.p->has_flash && !between_blocks(o);
+    const ecuio_engine_channel& ch = e->chans[o.channel];
+    const bool idle =
+        !o.out && ch.outstanding == ECUIO_ENGINE_NONE &&
+        !ecuio_key_window_open(ch.key, now_us) &&
+        now_us - (std::max)(ch.last_sent_us, ch.heard_us) >= every_us;
+    return o.p->has_flash && !between_blocks(o) && !idle;
 }
 
 /* The quieter written settles the machine and starts the keep-alive,
@@ -926,7 +933,7 @@ inline void functional_step(const ecuio_session_t* s, session_run& o,
     if (over) {
         o.keep_at_us = 0;
     } else if (o.keep_at_us != 0 && now_us >= o.keep_at_us && !held &&
-               !flash_keep_held(o) && !e->aside_due) {
+               !flash_keep_held(o, e, every_us, now_us) && !e->aside_due) {
         aside_kept(s, o, e, 0x3E, k.quiet_keepalive);
         o.keep_at_us = (std::max)(o.keep_at_us + every_us, now_us + 1);
         if (o.p->has_flash) {

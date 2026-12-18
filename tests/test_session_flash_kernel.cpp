@@ -492,3 +492,28 @@ TEST(SessionFlashKernelTest,
     EXPECT_EQ(std::count(b.sent.begin(), b.sent.end(), Bytes{0x3E, 0x00}), 0)
         << "the functional 3E 80 alone keeps the run's session";
 }
+
+TEST(SessionFlashKernelTest, APauseBeforeTheFirstBlockIsKeptByTheFunctionalKeepAlive)
+{
+    Bench b;
+    armed(b, {});
+    Flash f = kernel_flash();
+    f.op_extra += R"(, "step_pause_ms": 6000)";
+    b.start(kernel_flash_made(f));
+    ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = b.until_ended(40000);
+    ASSERT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;
+    const size_t key = first_of(b, {0x27, 0x02});
+    const size_t erased = first_of(b, kErase, key);
+    ASSERT_LT(erased, b.sent.size());
+    size_t kept = 0;
+    for (size_t i = 0; i < b.functional.size(); ++i) {
+        kept += b.functional[i].second == Bytes{0x3E, 0x80} &&
+                        b.functional_after[i] > key &&
+                        b.functional_after[i] <= erased
+                    ? 1u
+                    : 0u;
+    }
+    EXPECT_GE(kept, 2u) << "the 6 s pause is kept, as S3 is 5 s";
+    EXPECT_EQ(std::count(b.sent.begin(), b.sent.end(), Bytes{0x3E, 0x00}), 0);
+}
