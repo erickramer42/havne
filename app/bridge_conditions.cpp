@@ -2,6 +2,7 @@
 // Testing: BRIDGE: BridgeTest (test_bridge)
 
 #include "sessionbridge.h"
+#include "countwords.h"
 #include "bridgetext.h"
 #include "healthreport.h"
 #include "urlwrite.h"
@@ -21,13 +22,6 @@ using namespace bridgetext;
 // ---- Conditions (ADR-0063) ----
 
 namespace {
-
-// "1 condition", "2 conditions"
-QString conditionCountText(uint32_t count)
-{
-    return count == 1 ? QStringLiteral("1 condition")
-                      : QStringLiteral("%1 conditions").arg(count);
-}
 
 } // namespace
 
@@ -172,8 +166,8 @@ void SessionBridge::attachSessionConditions(ecuio_session_t* session,
             m_conditionsFromRecording = true;
             m_conditionsLines
                 << QStringLiteral("Alerts: judging the recording's own %1")
-                       .arg(conditionCountText(
-                           ecuio_condition_set_count(own.get())));
+                       .arg(counted(ecuio_condition_set_count(own.get()),
+                                    "condition", "conditions"));
             emit conditionsChanged();
             return;
         }
@@ -195,8 +189,8 @@ void SessionBridge::attachSessionConditions(ecuio_session_t* session,
     }
     if (attachConditions(session, saved, &why)) {
         m_conditionsLines << QStringLiteral("Alerts: judging %1")
-                                 .arg(conditionCountText(
-                                     ecuio_condition_set_count(saved)));
+                                 .arg(counted(ecuio_condition_set_count(saved),
+                                              "condition", "conditions"));
     } else {
         m_conditionsLines << QStringLiteral("Alerts not judged: %1").arg(why);
         showSavedConditions();
@@ -259,7 +253,7 @@ void SessionBridge::applySavedConditions()
     const uint32_t count = ecuio_condition_set_count(set);
     if (attachConditions(m_session, set, &why)) {
         emit logMessage(QStringLiteral("Alerts: judging %1")
-                            .arg(conditionCountText(count)));
+                            .arg(counted(count, "condition", "conditions")));
     } else {
         emit logMessage(QStringLiteral("Alerts not judged: %1").arg(why));
     }
@@ -304,8 +298,10 @@ QVariantMap SessionBridge::saveConditions(const QString& text)
     const QString wait = conditionsWait();
     const QString saved =
         QStringLiteral("Alerts saved: %1")
-            .arg(conditionCountText(static_cast<uint32_t>(
-                result.value(QStringLiteral("conditions")).toInt())));
+            .arg(
+                counted(static_cast<uint32_t>(
+                            result.value(QStringLiteral("conditions")).toInt()),
+                        "condition", "conditions"));
     emit logMessage(wait.isEmpty()
                         ? saved
                         : QStringLiteral("%1; the change %2").arg(saved, wait));

@@ -1,4 +1,5 @@
 #include "sessionbridge.h"
+#include "countwords.h"
 
 #include <QSet>
 
@@ -10,14 +11,6 @@
 namespace {
 
 const char* const kObd2 = PluginStore::Obd2Pick;
-
-QString countText(int n, const char* one)
-{
-    return QStringLiteral("%1 %2%3")
-        .arg(n)
-        .arg(QLatin1String(one))
-        .arg(n == 1 ? QString() : QStringLiteral("s"));
-}
 
 // Every key present, so QML reads one shape
 QVariantMap answerOf(bool ok, const QString& reads, const QString& words)
@@ -317,18 +310,15 @@ SessionBridge::mergeTogether(const PluginStore::Parts& parts,
     const QVariantMap totals = answer->value(QStringLiteral("totals")).toMap();
     emit logMessage(
         QStringLiteral("Read together: %1, %2, %3, %4 (%5)")
-            .arg(
-                countText(totals.value(QStringLiteral("plugins")).toInt(),
-                          "plugin"),
-                countText(totals.value(QStringLiteral("modules")).toInt(),
-                          "module"),
-                bridgetext::signalCountText(
-                    totals.value(QStringLiteral("signals")).toInt()),
-                countText(
-                    static_cast<int>(
-                        answer->value(QStringLiteral("notes")).toList().size()),
-                    "note"),
-                answer->value(QStringLiteral("profile")).toString()));
+            .arg(counted(totals.value(QStringLiteral("plugins")).toInt(),
+                         "plugin", "plugins"),
+                 counted(totals.value(QStringLiteral("modules")).toInt(),
+                         "module", "modules"),
+                 counted(totals.value(QStringLiteral("signals")).toInt(),
+                         "signal", "signals"),
+                 counted(answer->value(QStringLiteral("notes")).toList().size(),
+                         "note", "notes"),
+                 answer->value(QStringLiteral("profile")).toString()));
     return made;
 }
 
