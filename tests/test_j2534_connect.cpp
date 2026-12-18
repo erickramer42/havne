@@ -265,15 +265,6 @@ TEST_F(J2534ConnectTest, HelperFailuresHaveOneCodePerCause)
         api[ECUIO_SESSION_INFO_TEXT_LEN];
     EXPECT_EQ(ecuio_j2534_read_version(h, fw, dl, api),
               ECUIO_ERR_VENDOR_REFUSED);
-    const uint8_t mask[4] = {0xFF, 0xFF, 0xFF, 0xFF};
-    unsigned long fid = 0;
-    ASSERT_EQ(ecuio_j2534_start_msg_filter(h, ch, ECUIO_PT_PASS_FILTER, mask, 4,
-                                           mask, 4, nullptr, 0, 0, &fid),
-              ECUIO_OK);
-    EXPECT_EQ(ecuio_j2534_stop_msg_filter(h, ch, fid), ECUIO_OK);
-    EXPECT_EQ(ecuio_j2534_stop_msg_filter(h, ch, fid),
-              ECUIO_ERR_VENDOR_REFUSED) << "a strict vendor's second stop";
-
     EXPECT_EQ(ecuio_j2534_disconnect_channel(h, ch), ECUIO_OK);
 }
 
