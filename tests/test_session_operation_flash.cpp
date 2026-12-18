@@ -13,6 +13,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <ctime>
 #include <functional>
 #include <fstream>
@@ -104,6 +105,15 @@ CASE_ROW(flash_erases, a_refused_erase_holds_the_module_and_keeps_its_journal,
     EXPECT_EQ(b.count(0x11), 0u) << "a module that may have erased is held";
     EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::unfinished);
     EXPECT_EQ(recovery_of(b).state, ECUIO_RECOVERY_NEEDED);
+    const std::string path =
+        ecuio_operation::journal_path(b.folder.str(), 0x7E8);
+    const std::string text = journal_file(b);
+    ASSERT_EQ(std::remove(path.c_str()), 0);
+    EXPECT_EQ(start(b), ECUIO_ERR_IN_USE) << "held, and no journal to recover";
+    EXPECT_STREQ(ecuio_last_error_detail(),
+                 "the module's software was left part-written: recover it "
+                 "first");
+    std::ofstream(path, std::ios::binary) << text;
     b.node.s.flash.faults.erase = false;
     ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
     EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED)

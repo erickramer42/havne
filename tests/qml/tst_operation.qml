@@ -427,6 +427,12 @@ TestCase {
         page.held = [Object.assign({}, heldEntry, { state: "unreadable" })]
         verify(!find(card, "opFlash_write").visible, "a journal that doesn't read refuses a flash")
         page.held = [heldEntry]
+        find(card, "opFlash_write").clicked()
+        compare(open.kind, "flash")
+        verify(find(open, "recoveryChecklist").visible, "a flash over the held module asks the recovery's power")
+        verify(!find(open, "operationParked").visible)
+        verify(!find(open, "operationStart").enabled)
+        find(open, "operationClose").clicked()
         find(card, "opRecover").clicked()
         compare(open.kind, "recover")
         compare(find(open, "operationStart").text, "Recover this module")

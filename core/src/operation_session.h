@@ -135,6 +135,8 @@ struct session_run {
     uint32_t recovery_flags = 0; /* the journal's, for the report */
     uint32_t candidate = UINT32_MAX;
     uint32_t candidate_channel = 0;
+    uint32_t before_operation = UINT32_MAX;
+    bool reflash_other = false;
     bool recover_matched = false;
     bool unplaced = false;
     bool marked = false;    /* an attempt's mark was saved: its word is owed */

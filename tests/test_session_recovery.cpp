@@ -228,14 +228,21 @@ CASE_ROW(car_vin, a_journal_of_an_unread_vin_is_any_cars, no_fixture)
 {
     const ecuio_operation::journal_record unnamed = silent_record();
     EXPECT_EQ(unnamed.head.vin, "");
-    Bench b;
-    ASSERT_NO_FATAL_FAILURE(reconnect(b, unnamed, 0));
-    ASSERT_NO_FATAL_FAILURE(identified(b, kCarA));
-    EXPECT_EQ(recovery_of(b).state, ECUIO_RECOVERY_NEEDED)
-        << "a journal named as before VINs is read as one of an unread VIN";
-    const CarLink car(b);
-    ASSERT_EQ(recover(b), ECUIO_OK) << ecuio_last_error_detail();
-    EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED);
+    for (const bool by_flash : {false, true}) {
+        Bench b;
+        ASSERT_NO_FATAL_FAILURE(reconnect(b, unnamed, 0));
+        ASSERT_NO_FATAL_FAILURE(identified(b, kCarA));
+        EXPECT_EQ(recovery_of(b).state, ECUIO_RECOVERY_NEEDED)
+            << "a journal named as before VINs is read as one of an unread "
+               "VIN";
+        const CarLink car(b);
+        ASSERT_EQ(by_flash ? start(b) : recover(b), ECUIO_OK)
+            << ecuio_last_error_detail();
+        EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_RECOVERED)
+            << "a flash takes the unread VIN's journal as recovery does";
+        EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::none);
+        EXPECT_EQ(journal_file(b, kCarA), "") << "no journal of its own";
+    }
 }
 
 CASE_ROW(recovery_writes, a_recovery_writes_every_journal_sector_again,

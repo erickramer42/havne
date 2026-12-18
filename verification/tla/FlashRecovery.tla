@@ -34,6 +34,8 @@ CONSTANTS N, MaxRuns, MaxEdits, MaxPending, JournalCanFail, OverwriteSafe,
 \* Not modeled: the journal's VIN key, the unread VIN's journal and the
 \* person's pick of a candidate (core_operation_flash.cpp recovery_claim,
 \* ECUIO_OPERATION_RECOVER_CANDIDATE): here one car's journal at one path.
+\* Nor a reflash's plan of other sectors: recovery_pins refuses one that
+\* doesn't hold every journaled sector, and every plan here writes Sectors.
 \* The map at recovery (ADR-0072): a journal's sectors are judged again at
 \* the run's start (operation_flash.h flash_begin_from and
 \* flash_gate_begin through memory_map.h sector_in_map; request_operation.h

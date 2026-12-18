@@ -372,6 +372,25 @@ TEST(SessionRecoveryTest, AFlashOverAnUnfinishedJournalIsItsRecoveryWithThePlan)
         EXPECT_EQ(r.flags & kSources, ECUIO_RECOVERY_OWN_RESTORE);
         EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::none);
     }
+    {
+        ecuio_sim_flash_faults locked;
+        locked.locked = true;
+        Bench b;
+        ASSERT_NO_FATAL_FAILURE(reconnect(b, j, 1, locked));
+        ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+        EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_UNLOCK_REFUSED);
+        ecuio_operation::journal_record back;
+        std::string why;
+        ASSERT_EQ(
+            ecuio_operation::journal_load(b.folder.str(), 0x7E8, &back, &why),
+            ecuio_operation::journal_found::unfinished)
+            << why;
+        EXPECT_EQ(back.head.operation, "flash-older")
+            << "stopped before its erase: the journal is put back";
+        EXPECT_EQ(back.head.images, j.head.images);
+        EXPECT_EQ(recovery_of(b).operation, UINT32_MAX)
+            << "the report names the journal's plan, which this plugin lacks";
+    }
     j.head.sectors.push_back({kCode + 8 * kSector, kSector});
     Bench b;
     ASSERT_NO_FATAL_FAILURE(reconnect(b, j, 1));

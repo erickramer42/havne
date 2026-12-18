@@ -578,9 +578,12 @@ def points_case(c):
         again = "flash" if at == "erase" else "recover"
         code, rows, err = c.write(again, flash if at == "erase" else [],
                                   env_extra=kept)
+        lines = [r.get("line") for r in of_type(rows, "confirm")]
         if code != 0 or ended(rows).get("end") != "recovered" \
-                or "writing" in c.journal():
-            return f"{at}, {again}: exit {code} {ended(rows)!r} {err!r}"
+                or "writing" in c.journal() \
+                or ("recovery" in lines) != (again == "recover"):
+            return f"{at}, {again}: exit {code} {ended(rows)!r} {lines!r} " \
+                f"{err!r}"
     return None
 
 

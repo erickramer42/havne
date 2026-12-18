@@ -455,3 +455,46 @@ TEST(FlashSequenceTest, TheListedHardwareIsMatchedBeforeTheFirstErase)
                       "hardware, base or map id the plan lists: its memory "
                       "map can't be matched");
 }
+
+TEST(FlashSequenceTest, AFlashOfAnotherPlanOverAJournalHoldsEveryBoundId)
+{
+    plan p = sequence_plan();
+    ecuio_operation::ident hw;
+    hw.did = 0xD220;
+    hw.values = {{0xA5, 0x01}};
+    p.idents.push_back(hw);
+    ecuio_operation::ident sw;
+    sw.did = 0xD2FE;
+    sw.role = ECUIO_DUMP_ROLE_SOFTWARE;
+    sw.values = {{0x01}};
+    p.idents.push_back(sw);
+    uint8_t size[ECUIO_PLUGIN_MAX_IDENTS] = {};
+    uint8_t value[ECUIO_PLUGIN_MAX_IDENTS][ECUIO_DUMP_IDENT_MAX] = {};
+    char why[200] = {};
+    ecuio_operation::journal_ident j;
+    j.did = 0xD220;
+    j.role = ECUIO_DUMP_ROLE_HARDWARE;
+    j.size = 2;
+    j.value[0] = 0xA5;
+    j.value[1] = 0x01;
+    const auto bound = [&](const ecuio_operation::journal_ident* js,
+                           uint32_t n) {
+        why[0] = '\0';
+        return ecuio_operation::hardware_bound(p, size, value, js, n, why,
+                                               sizeof why);
+    };
+    EXPECT_TRUE(bound(&j, 1)) << "journaled and listed; " << why;
+    EXPECT_FALSE(bound(nullptr, 0)) << "read neither now nor before";
+    EXPECT_STREQ(why, "the module's hardware id D220, read now or before the "
+                      "unfinished flash, is none the plan lists: flash with "
+                      "the plan that began it, or recover the module");
+    j.value[1] = 0x09;
+    EXPECT_FALSE(bound(&j, 1)) << "journaled, not listed";
+    size[0] = 2;
+    value[0][0] = 0xA5;
+    value[0][1] = 0x01;
+    EXPECT_TRUE(bound(nullptr, 0)) << "read now and listed; " << why;
+    value[0][1] = 0x09;
+    j.value[1] = 0x01;
+    EXPECT_FALSE(bound(&j, 1)) << "a live answer off the list stands";
+}
