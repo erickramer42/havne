@@ -49,7 +49,7 @@ public:
     }
 
     void begin(ecuio_session_t* session, const ecuio_plugin_t* plugin,
-               uint32_t channels);
+               uint32_t channels, const QStringList& choose = {});
     void poll();
     void end();
 
@@ -120,6 +120,7 @@ private:
     std::function<void(const QString&)> m_log;
     QVariantList m_plans;
     QVariantMap m_pluginRow;
+    QStringList m_choose;
     QVariantMap m_state;
     QVariantList m_held;
     QVariantList m_candidates;

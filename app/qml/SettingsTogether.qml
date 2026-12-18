@@ -16,6 +16,7 @@ ColumnLayout {
     readonly property var extender: host.picksPart.pickRows.find(
         r => !r.missing && !r.builtIn && r.extends === "obd2") || null
     readonly property bool oneRow: width >= 520
+    readonly property var talkers: together !== null && together.talkers !== undefined ? together.talkers : []
     property var openKinds: []
     visible: together !== null
     Layout.fillWidth: true
@@ -179,6 +180,43 @@ ColumnLayout {
         color: Theme.textDim
         wrapMode: Text.Wrap
         Layout.fillWidth: true
+    }
+
+    GridLayout {
+        objectName: "togetherTalker"
+        visible: root.talkers.length > 1
+        Layout.fillWidth: true
+        columns: root.oneRow ? 2 : 1
+        columnSpacing: Theme.spacing
+        Label {
+            textFormat: Text.PlainText
+            objectName: "togetherTalkerWords"
+            text: root.together !== null && root.together.talker === ""
+                  ? qsTr("%1 plugins talk to modules: choose the one whose unlock, copy and flash this vehicle runs")
+                        .arg(root.talkers.length)
+                  : qsTr("Unlock, copy and flash run with")
+            color: root.together !== null && root.together.talker === "" ? Theme.warning : Theme.textDim
+            wrapMode: Text.Wrap
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+        }
+        PlainComboBox {
+            id: talkerBox
+            objectName: "togetherTalkerBox"
+            function chosen() {
+                return root.together !== null ? root.talkers.findIndex(t => t.id === root.together.talker) : -1
+            }
+            enabled: root.canChange
+            model: root.talkers.map(t => t.name)
+            currentIndex: chosen()
+            displayText: currentIndex < 0 ? qsTr("Choose one") : currentText
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            onActivated: index => {
+                root.host.saveVehicles(VehicleBook.chooseTalker(root.host.vehicles, root.talkers[index].id))
+                talkerBox.currentIndex = Qt.binding(() => talkerBox.chosen())
+            }
+        }
     }
 
     Repeater {

@@ -250,6 +250,19 @@ inline bool write_ended_whole(WriteKind k, uint32_t end)
            (restore && end == ECUIO_OPERATION_END_RECOVERED);
 }
 
+inline std::string write_whole_words(uint32_t end, uint32_t checks)
+{
+    if (end != ECUIO_OPERATION_END_WRITTEN &&
+        end != ECUIO_OPERATION_END_RECOVERED) {
+        return {};
+    }
+    return std::string(end == ECUIO_OPERATION_END_RECOVERED ? "recovered"
+                                                            : "written") +
+           ((checks & ECUIO_OPERATION_CHECK_READ_BACK) != 0
+                ? ": every sector written and the module's check passed"
+                : ": every sector written; the image wasn't read back");
+}
+
 } // namespace cli
 
 #endif // HAVNE_CLI_OPERATION_WORDS_H

@@ -494,7 +494,12 @@ const ecuio_plugin_t* PluginStore::pluginOfProfile(const QString& profile,
 {
     (void)all();
     int at = 0;
-    const auto it = heldWithProfile(profile, &at);
+    auto it = heldWithProfile(profile, &at);
+    if (it == m_held.end()) {
+        const auto bound = m_mergedTalkerByProfile.find(profile);
+        it = bound == m_mergedTalkerByProfile.end() ? m_held.end()
+                                           : m_held.find(bound->second);
+    }
     if (it == m_held.end()) {
         return nullptr;
     }

@@ -230,6 +230,9 @@ public:
     Parts partFiles(const QStringList& picks, const QString& own);
     // The merge copies its parts, so core's in-use check never sees them
     void setBusy(const ecuio_signal_file_t* merged);
+    QVariantList talkersOf(const Parts& parts) const;
+    ecuio_status_t registerMerged(const ecuio_signal_file_t* made,
+                                  const QString& talker);
     static QStringList unpick(const QStringList& picks, const QString& profile);
 
     // A vehicle's picks the store has, as a layout file names what it
@@ -361,4 +364,5 @@ private:
     QVariantMap forgetImports(const QString* vehicle);
     std::function<void(const QString&)> m_log;
     QStringList m_busy;
+    std::map<QString, QString> m_mergedTalkerByProfile;
 };

@@ -15,7 +15,13 @@ Item {
         return parts.length === 0 ? "" : qsTr(" (%1)").arg(parts.join("; "))
     }
 
+    function vehicleForImport() {
+        if (host.pickedVehicle === null && host.vehicles.list.length === 0 && !host.bookLater)
+            host.saveVehicles(VehicleBook.add(host.vehicles, VehicleBook.defaultNewLabel(host.vehicles)))
+    }
+
     function pickKept(profile, note) {
+        vehicleForImport()
         if (host.pickedVehicle === null || !host.ownPart.idle || host.picksPart.picks.indexOf(profile) >= 0) {
             host.picksPart.signalNote = note
             return
@@ -69,9 +75,12 @@ Item {
                    : qsTr("%1 %2 added").arg(r.name, r.version)
         if (r.profiles.length === 1 && !r.kept)
             pickKept(r.profiles[0], note)
-        else
+        else {
+            if (!r.kept)
+                vehicleForImport()
             host.picksPart.signalNote = r.kept || r.updated !== "" || r.replaced !== "" || host.pickedVehicle === null
                        ? note : qsTr("%1: pick a variant below").arg(note)
+        }
     }
 
     function importVariantId(typed) {

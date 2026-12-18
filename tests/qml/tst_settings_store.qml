@@ -9,7 +9,7 @@ SettingsKit {
     id: testCase
     name: "SettingsStore"
 
-    function test_aPluginNoVehiclePicksSaysItIsNotInUse() {
+    function test_aPluginImportedWithNoVehicleMakesVehicle1AndPicksIt() {
         const page = createPage()
         page.open("signals")
         verify(find(page, "signalsNone").visible)
@@ -17,25 +17,12 @@ SettingsKit {
         verify(find(page, "signalImport").visible, "Import needs no vehicle")
         verify(!find(page, "settingsOwnSignalsPart").visible, "no own signals with no vehicle")
         verify(importFile(page, "extras.json", "Extras"))
-        compare(find(page, "signalNote").text, "Extras 1.0.0 added")
+        compare(find(page, "signalNote").text, "Extras 1.0.0 added: picked for Vehicle 1")
         verify(!find(page, "signalsNone").visible)
-        compare(signalsRow(page).summary, "1 plugin")
-        let row = rowOf(page, "plugin.extras.base")
-        verify(!find(row, "rowPick").enabled, "no vehicle to pick it for")
-        verify(find(row, "rowUnused").visible)
-        compare(find(row, "rowUnused").text, "Not in use: add or pick a vehicle, then pick it here.")
-        verify(!find(row, "rowCaption").visible, "no car, no groups")
-
-        press(page, "vehicleNew")
-        compare(signalsRow(page).summary, "1 plugin, none picked")
-        row = rowOf(page, "plugin.extras.base")
-        verify(find(row, "rowUnused").visible, "still no vehicle's")
-        compare(find(row, "rowUnused").text, "Not in use: press it to pick it for Vehicle 1.")
-        verify(!find(row, "rowCaption").visible, "imported for no vehicle, and not picked")
-        verify(find(page, "settingsOwnSignalsPart").visible, "own signals with a vehicle")
-        pressRow(page, "plugin.extras.base")
+        compare(page.pickedVehicle.label, "Vehicle 1")
         compare(page.picksPart.picks, ["obd2", "plugin.extras.base"])
-        row = rowOf(page, "plugin.extras.base")
+        verify(find(page, "settingsOwnSignalsPart").visible, "own signals with a vehicle")
+        const row = rowOf(page, "plugin.extras.base")
         compare(find(row, "rowCaption").text, "For this car:", "a pick is this car's")
         verify(find(row, "rowPick").checked)
         verify(find(row, "rowPickMark").visible, "a mark, not the fill alone")
