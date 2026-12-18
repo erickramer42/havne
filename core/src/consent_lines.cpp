@@ -278,7 +278,7 @@ constexpr confirm_row kConfirm[] = {
     {ECUIO_CONSENT_LINE_CLEAR_CAUSED, kWrites, ECUIO_CONFIRM_CLEAR_CAUSED},
     {ECUIO_CONSENT_LINE_NO_WAY_BACK, kDump | kWrites,
      ECUIO_CONFIRM_NO_WAY_BACK},
-    {ECUIO_CONSENT_LINE_MONITORS, kWrites, 0, kBehind},
+    {ECUIO_CONSENT_LINE_MONITORS, kWrites},
     {ECUIO_CONSENT_LINE_EMISSIONS, kWrites, 0, kBehind},
     {ECUIO_CONSENT_LINE_STABILITY, kWrites, 0, kBehind},
     {ECUIO_CONSENT_LINE_RESTRAINTS, kWrites, 0, kBehind},

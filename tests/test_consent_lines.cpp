@@ -278,13 +278,13 @@ CASE_ROW(words_move, each_confirmation_shows_its_lines_in_order, no_fixture)
     const uint32_t limits = ECUIO_CONSENT_LINE_RESTORE_LIMITS;
     const std::vector<uint32_t> write_run = {lc, ECUIO_CONSENT_LINE_POWER,
                                              ECUIO_CONSENT_LINE_NO_UNDO};
+    const uint32_t monitors = ECUIO_CONSENT_LINE_MONITORS;
     const std::vector<uint32_t> write_behind = {
         risks,
         es,
         lo,
         ECUIO_CONSENT_LINE_BRICKED,
         limits,
-        ECUIO_CONSENT_LINE_MONITORS,
         ECUIO_CONSENT_LINE_EMISSIONS,
         ECUIO_CONSENT_LINE_STABILITY,
         ECUIO_CONSENT_LINE_RESTRAINTS,
@@ -310,15 +310,15 @@ CASE_ROW(words_move, each_confirmation_shows_its_lines_in_order, no_fixture)
                        ECUIO_CONSENT_LINE_CLEAR_CAUSED},
                       dump_behind}));
     EXPECT_EQ(confirmed(ECUIO_CONFIRM_FLASH),
-              joined({write_run, {held}, write_behind, {road, own}}));
+              joined({write_run, {held, monitors}, write_behind, {road, own}}));
     EXPECT_EQ(confirmed(ECUIO_CONFIRM_RESTORE_COPY),
-              joined({write_run, write_behind, {data, own}}))
+              joined({write_run, {monitors}, write_behind, {data, own}}))
         << "no road-use for the module's own copy";
     EXPECT_EQ(confirmed(ECUIO_CONFIRM_RESTORE_FILE),
-              joined({write_run, write_behind, {road, data, own}}));
+              joined({write_run, {monitors}, write_behind, {road, data, own}}));
     EXPECT_EQ(confirmed(ECUIO_CONFIRM_RECOVERY),
               joined({write_run,
-                      {ECUIO_CONSENT_LINE_RECOVERY},
+                      {ECUIO_CONSENT_LINE_RECOVERY, monitors},
                       write_behind,
                       {road, data, own}}));
     EXPECT_EQ(confirmed(ECUIO_CONFIRM_DUMP | ECUIO_CONFIRM_CLEAR |
@@ -331,7 +331,7 @@ CASE_ROW(words_move, each_confirmation_shows_its_lines_in_order, no_fixture)
     EXPECT_EQ(confirmed(ECUIO_CONFIRM_FLASH | ECUIO_CONFIRM_CLEAR |
                         ECUIO_CONFIRM_CLEAR_EVERY),
               joined({write_run,
-                      {held, ECUIO_CONSENT_LINE_CLEAR_EVERY},
+                      {held, ECUIO_CONSENT_LINE_CLEAR_EVERY, monitors},
                       write_behind,
                       {road, own}}))
         << "every module's clear names the wider";
@@ -340,13 +340,13 @@ CASE_ROW(words_move, each_confirmation_shows_its_lines_in_order, no_fixture)
                         ECUIO_CONFIRM_CLEAR_MODULES),
               joined({write_run,
                       {held, ECUIO_CONSENT_LINE_CLEAR_EVERY,
-                       ECUIO_CONSENT_LINE_CLEAR_MODULES},
+                       ECUIO_CONSENT_LINE_CLEAR_MODULES, monitors},
                       write_behind,
                       {road, own}}))
         << "each module's clear covers the module's own";
     EXPECT_EQ(confirmed(ECUIO_CONFIRM_FLASH | ECUIO_CONFIRM_CLEAR_MODULES),
               joined({write_run,
-                      {held, ECUIO_CONSENT_LINE_CLEAR_MODULES},
+                      {held, ECUIO_CONSENT_LINE_CLEAR_MODULES, monitors},
                       write_behind,
                       {road, own}}));
     ecuio_consent_line_t none{};
@@ -383,9 +383,9 @@ CASE_ROW(words_move, a_repeat_flash_shows_its_action_lines_alone, no_fixture)
     const std::vector<uint32_t> repeat = {
         ECUIO_CONSENT_LINE_LOCKOUT_COUNT,  ECUIO_CONSENT_LINE_POWER,
         ECUIO_CONSENT_LINE_NO_UNDO,        ECUIO_CONSENT_LINE_OWN_RESTORE,
-        ECUIO_CONSENT_LINE_WHAT_RISKS,     ECUIO_CONSENT_LINE_ENGINE_STATE,
-        ECUIO_CONSENT_LINE_LOCKOUT,        ECUIO_CONSENT_LINE_BRICKED,
-        ECUIO_CONSENT_LINE_RESTORE_LIMITS, ECUIO_CONSENT_LINE_MONITORS,
+        ECUIO_CONSENT_LINE_MONITORS,       ECUIO_CONSENT_LINE_WHAT_RISKS,
+        ECUIO_CONSENT_LINE_ENGINE_STATE,   ECUIO_CONSENT_LINE_LOCKOUT,
+        ECUIO_CONSENT_LINE_BRICKED,        ECUIO_CONSENT_LINE_RESTORE_LIMITS,
         ECUIO_CONSENT_LINE_OWN_RISK};
     EXPECT_EQ(confirmed(ECUIO_CONFIRM_FLASH | ECUIO_CONFIRM_REPEAT), repeat);
 

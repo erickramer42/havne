@@ -431,8 +431,8 @@ void write_confirm(Output& out, const std::vector<cli::ConfirmLine>& lines)
     }
     if (!behind.empty()) {
         std::fprintf(stderr,
-                     "havne-cli: %s Each is in full in its confirm line on "
-                     "standard output: %s.\n",
+                     "havne-cli: %s Their confirm lines on standard output: "
+                     "%s.\n",
                      risks.c_str(), behind.c_str());
     }
 }
