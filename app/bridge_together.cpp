@@ -293,8 +293,7 @@ QVariantMap SessionBridge::vehicleSet(const QStringList& picks,
     const QVariantList talkers = m_pluginStore.talkersOf(parts);
     const QString talks = talkerOf(talkers, talker);
     const QString key =
-        keyOf(parts, own, label) + QStringLiteral("
-talker ") + talks;
+        keyOf(parts, own, label) + QStringLiteral("\ntalker ") + talks;
     if (!m_together.key.isEmpty() && key == m_together.key) {
         return m_together.answer;
     }

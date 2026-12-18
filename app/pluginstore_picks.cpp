@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <vector>
 
+#include "ecuio/profile.h"
 #include "ecuio/vin.h"
 #include "pluginstore_parts.h"
 
