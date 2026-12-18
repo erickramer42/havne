@@ -1095,6 +1095,12 @@
    "id": "btn"
   },
   {
+   "name": "Cancel",
+   "type": "ThemedButton",
+   "file": "OperationPanel.qml",
+   "objectName": "operationIgnitionCancel"
+  },
+  {
    "name": "Operation source",
    "type": "PlainComboBox",
    "file": "OperationPanel.qml",

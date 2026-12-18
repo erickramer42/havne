@@ -105,17 +105,6 @@ Rectangle {
                 onClicked: card.host.recoverOpen(card.ecu.ecu)
             }
         }
-        Label {
-            textFormat: Text.PlainText
-            objectName: "heldState"
-            visible: actions.held !== null
-            Layout.fillWidth: true
-            wrapMode: Text.Wrap
-            text: actions.held === null ? ""
-                  : qsTr("A flash of this module didn't finish: recover it?")
-                    + (actions.held.words ? " " + actions.held.words : "")
-            color: Theme.danger
-        }
 
         Label {
             textFormat: Text.PlainText
