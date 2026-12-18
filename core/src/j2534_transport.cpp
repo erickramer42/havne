@@ -645,8 +645,8 @@ ecuio_status_t j2534_attach(ecuio_session_t* session, const char* uri,
                        tx_ids);
     if (st == ECUIO_OK) {
         describe_session(t.get(), params.baud, connect_flags, &session->info);
-        session->battery.source = true;
-        st = ecuio_session_set_modules(session, rx_ids, tx_ids, t->chan_count);
+        st = ecuio_hand_modules(session, t->engine, rx_ids, tx_ids,
+                                t->chan_count);
     }
     if (st != ECUIO_OK) {
         delete wrap;
@@ -654,9 +654,7 @@ ecuio_status_t j2534_attach(ecuio_session_t* session, const char* uri,
         ecuio_j2534_close(handle);
         return st;
     }
-    ecuio_seed_reports(session, t->engine, rx_ids, t->chan_count);
     t->epoch = host_clock::now();   /* as mock: end of attach */
-    session->judges_link = true;
 
     wrap->impl = t.release();
     session->transport = wrap;   /* session.h member: direct install */

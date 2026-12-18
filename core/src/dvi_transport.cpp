@@ -157,24 +157,11 @@ ecuio_status_t parse_query(const ecuio_uri_query* query, transport* t,
 ecuio_status_t read_uri(const char* uri, const ecuio_uri_query* query,
                         transport* t, request_params* req)
 {
-    const char* name = uri + strlen("dvi://");
-    const char* q = strchr(name, '?');
-    const size_t name_len =
-        (q != nullptr) ? static_cast<size_t>(q - name) : strlen(name);
-    if (name_len == 0) {
-        ecuio_detail_set("dvi:// needs a port: %s, or %s",
-                         elm327_port_name_example(), elm327_tcp_example());
-        return ECUIO_ERR_BAD_URI;
+    const ecuio_status_t port =
+        elm327_read_port(uri, "dvi://", t->port_name, &t->tcp, &t->stream);
+    if (port != ECUIO_OK) {
+        return port;
     }
-    t->tcp = elm327_tcp_address(name, name_len, nullptr, nullptr);
-    t->stream = !t->tcp && elm327_stream_name(name, name_len);
-    if (!t->tcp && !t->stream && !elm327_port_name_ok(name, name_len)) {
-        ecuio_detail_set("the port must be %s, or %s",
-                         elm327_port_name_example(), elm327_tcp_example());
-        return ECUIO_ERR_BAD_URI;
-    }
-    memcpy(t->port_name, name, name_len);
-    t->port_name[name_len] = '\0';
     const ecuio_status_t st = parse_query(query, t, req);
     if (st != ECUIO_OK) {
         return st;
@@ -331,18 +318,15 @@ ecuio_status_t hand_over(ecuio_session_t* session,
     wrap->ops = &kDviOps;
     t->session = session;
     describe_session(t.get(), &session->info);
-    session->battery.source = true;
-    const ecuio_status_t st =
-        ecuio_session_set_modules(session, t->rx_ids, t->tx_ids, t->chan_count);
+    session->module_range = t->range;
+    const ecuio_status_t st = ecuio_hand_modules(session, t->engine, t->rx_ids,
+                                                 t->tx_ids, t->chan_count);
     if (st != ECUIO_OK) {
         delete wrap;
         close_port(t.get());
         return st;
     }
-    session->module_range = t->range;
-    ecuio_seed_reports(session, t->engine, t->rx_ids, t->chan_count);
     t->epoch = host_clock::now();
-    session->judges_link = true;
     wrap->impl = t.release();
     session->transport = wrap;
     return ECUIO_OK;

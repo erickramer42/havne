@@ -3,7 +3,9 @@
 // Testing: HARNESS: Elm327PortTest, Elm327TcpTest (test_elm327); BENCH
 
 #include "elm327_port.h"
+#include "elm327_stream.h"
 #include "elm327_tcp.h"
+#include "error_detail.h"
 
 #include <chrono>
 #include <cstdio>
@@ -53,6 +55,31 @@ bool elm327_await_link(elm327_link (*state)(void*), void* ctx,
         std::this_thread::sleep_for(
             std::chrono::milliseconds(ELM327_LINK_STEP_MS));
     }
+}
+
+ecuio_status_t elm327_read_port(const char* uri, const char* scheme,
+                                char (&port_name)[ELM327_PORT_NAME_MAX + 1],
+                                bool* tcp, bool* stream)
+{
+    const char* name = uri + strlen(scheme);
+    const char* q = strchr(name, '?');
+    const size_t name_len =
+        (q != nullptr) ? static_cast<size_t>(q - name) : strlen(name);
+    if (name_len == 0) {
+        ecuio_detail_set("%s needs a port: %s, or %s", scheme,
+                         elm327_port_name_example(), elm327_tcp_example());
+        return ECUIO_ERR_BAD_URI;
+    }
+    *tcp = elm327_tcp_address(name, name_len, nullptr, nullptr);
+    *stream = !*tcp && elm327_stream_name(name, name_len);
+    if (!*tcp && !*stream && !elm327_port_name_ok(name, name_len)) {
+        ecuio_detail_set("the port must be %s, or %s",
+                         elm327_port_name_example(), elm327_tcp_example());
+        return ECUIO_ERR_BAD_URI;
+    }
+    memcpy(port_name, name, name_len);
+    port_name[name_len] = '\0';
+    return ECUIO_OK;
 }
 
 #ifdef _WIN32
