@@ -133,5 +133,4 @@ void WindowTheme::apply()
                       m_theme->property("text").value<QColor>());
     }
 #endif
-    emit applied();
 }

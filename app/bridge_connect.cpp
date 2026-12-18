@@ -186,7 +186,6 @@ void SessionBridge::applyConnectedState(ecuio_session_t* session, const QString&
     m_coalesceTimer->setTimerType(Qt::PreciseTimer);
     m_coalesceTimer->start(100);
     emit connectedChanged(true);
-    emit framesReset();
 
     emit logMessage(QStringLiteral("Connected: %1").arg(uri));
     m_channelCount = 0;

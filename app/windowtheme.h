@@ -42,11 +42,6 @@ public:
 public slots:
     void apply();
 
-signals:
-    // Emitted at the end of every apply(), whether or not the platform has
-    // a step for it
-    void applied();
-
 private:
     QObject* m_theme;
     QWindow* m_window;
