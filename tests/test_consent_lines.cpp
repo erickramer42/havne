@@ -274,18 +274,21 @@ CASE_ROW(words_move, each_confirmation_shows_its_lines_in_order, no_fixture)
     const uint32_t lo = ECUIO_CONSENT_LINE_LOCKOUT;
     const uint32_t lc = ECUIO_CONSENT_LINE_LOCKOUT_COUNT;
     const uint32_t own = ECUIO_CONSENT_LINE_OWN_RISK;
-    const std::vector<uint32_t> write_actions = {
+    const uint32_t risks = ECUIO_CONSENT_LINE_WHAT_RISKS;
+    const uint32_t limits = ECUIO_CONSENT_LINE_RESTORE_LIMITS;
+    const std::vector<uint32_t> write_run = {lc, ECUIO_CONSENT_LINE_POWER,
+                                             ECUIO_CONSENT_LINE_NO_UNDO};
+    const std::vector<uint32_t> write_behind = {
+        risks,
         es,
         lo,
-        lc,
-        ECUIO_CONSENT_LINE_POWER,
         ECUIO_CONSENT_LINE_BRICKED,
-        ECUIO_CONSENT_LINE_NO_UNDO,
-        ECUIO_CONSENT_LINE_DRY_RUN_LIMITS,
-        ECUIO_CONSENT_LINE_RESTORE_LIMITS};
-    const std::vector<uint32_t> exposures = {
-        ECUIO_CONSENT_LINE_EMISSIONS, ECUIO_CONSENT_LINE_STABILITY,
-        ECUIO_CONSENT_LINE_RESTRAINTS, ECUIO_CONSENT_LINE_WARRANTY};
+        limits,
+        ECUIO_CONSENT_LINE_MONITORS,
+        ECUIO_CONSENT_LINE_EMISSIONS,
+        ECUIO_CONSENT_LINE_STABILITY,
+        ECUIO_CONSENT_LINE_RESTRAINTS,
+        ECUIO_CONSENT_LINE_WARRANTY};
     const auto joined = [](std::vector<std::vector<uint32_t>> parts) {
         std::vector<uint32_t> out;
         for (const auto& p : parts) {
@@ -293,64 +296,58 @@ CASE_ROW(words_move, each_confirmation_shows_its_lines_in_order, no_fixture)
         }
         return out;
     };
-    const uint32_t monitors = ECUIO_CONSENT_LINE_MONITORS;
     const uint32_t held = ECUIO_CONSENT_LINE_OWN_RESTORE;
     const uint32_t road = ECUIO_CONSENT_LINE_ROAD_USE;
     const uint32_t data = ECUIO_CONSENT_LINE_COPY_DATA;
+    const std::vector<uint32_t> dump_behind = {
+        risks, es, lo, limits, ECUIO_CONSENT_LINE_WARRANTY_READ, data,
+        ECUIO_CONSENT_LINE_OWN_RISK_READ};
 
     EXPECT_EQ(confirmed(ECUIO_CONFIRM_UNLOCK),
               (std::vector<uint32_t>{es, lo, lc, own}));
-    EXPECT_EQ(
-        confirmed(ECUIO_CONFIRM_DUMP),
-        (std::vector<uint32_t>{es, lo, lc, ECUIO_CONSENT_LINE_POWER_READ,
-                               ECUIO_CONSENT_LINE_RESTORE_LIMITS,
-                               ECUIO_CONSENT_LINE_CLEAR_CAUSED,
-                               ECUIO_CONSENT_LINE_EMISSIONS_READ,
-                               ECUIO_CONSENT_LINE_WARRANTY_READ, data, own}));
-    EXPECT_EQ(
-        confirmed(ECUIO_CONFIRM_FLASH),
-        joined({write_actions, {held, monitors}, exposures, {road, own}}));
+    EXPECT_EQ(confirmed(ECUIO_CONFIRM_DUMP),
+              joined({{lc, ECUIO_CONSENT_LINE_POWER_READ,
+                       ECUIO_CONSENT_LINE_CLEAR_CAUSED},
+                      dump_behind}));
+    EXPECT_EQ(confirmed(ECUIO_CONFIRM_FLASH),
+              joined({write_run, {held}, write_behind, {road, own}}));
     EXPECT_EQ(confirmed(ECUIO_CONFIRM_RESTORE_COPY),
-              joined({write_actions, {monitors}, exposures, {data, own}}))
+              joined({write_run, write_behind, {data, own}}))
         << "no road-use for the module's own copy";
-    EXPECT_EQ(
-        confirmed(ECUIO_CONFIRM_RESTORE_FILE),
-        joined({write_actions, {monitors}, exposures, {road, data, own}}));
+    EXPECT_EQ(confirmed(ECUIO_CONFIRM_RESTORE_FILE),
+              joined({write_run, write_behind, {road, data, own}}));
     EXPECT_EQ(confirmed(ECUIO_CONFIRM_RECOVERY),
-              joined({write_actions,
-                      {ECUIO_CONSENT_LINE_RECOVERY, monitors},
-                      exposures,
+              joined({write_run,
+                      {ECUIO_CONSENT_LINE_RECOVERY},
+                      write_behind,
                       {road, data, own}}));
-    EXPECT_EQ(
-        confirmed(ECUIO_CONFIRM_DUMP | ECUIO_CONFIRM_CLEAR |
-                  ECUIO_CONFIRM_ROUTINE),
-        (std::vector<uint32_t>{es, lo, lc, ECUIO_CONSENT_LINE_POWER_READ,
-                               ECUIO_CONSENT_LINE_RESTORE_LIMITS,
-                               ECUIO_CONSENT_LINE_CLOSING_ROUTINE,
-                               ECUIO_CONSENT_LINE_CLEAR_MODULE,
-                               ECUIO_CONSENT_LINE_CLEAR_CAUSED,
-                               ECUIO_CONSENT_LINE_EMISSIONS_READ,
-                               ECUIO_CONSENT_LINE_WARRANTY_READ, data, own}));
+    EXPECT_EQ(confirmed(ECUIO_CONFIRM_DUMP | ECUIO_CONFIRM_CLEAR |
+                        ECUIO_CONFIRM_ROUTINE),
+              joined({{lc, ECUIO_CONSENT_LINE_POWER_READ,
+                       ECUIO_CONSENT_LINE_CLOSING_ROUTINE,
+                       ECUIO_CONSENT_LINE_CLEAR_MODULE,
+                       ECUIO_CONSENT_LINE_CLEAR_CAUSED},
+                      dump_behind}));
     EXPECT_EQ(confirmed(ECUIO_CONFIRM_FLASH | ECUIO_CONFIRM_CLEAR |
                         ECUIO_CONFIRM_CLEAR_EVERY),
-              joined({write_actions,
-                      {held, ECUIO_CONSENT_LINE_CLEAR_EVERY, monitors},
-                      exposures,
+              joined({write_run,
+                      {held, ECUIO_CONSENT_LINE_CLEAR_EVERY},
+                      write_behind,
                       {road, own}}))
         << "every module's clear names the wider";
     EXPECT_EQ(confirmed(ECUIO_CONFIRM_FLASH | ECUIO_CONFIRM_CLEAR |
                         ECUIO_CONFIRM_CLEAR_EVERY |
                         ECUIO_CONFIRM_CLEAR_MODULES),
-              joined({write_actions,
+              joined({write_run,
                       {held, ECUIO_CONSENT_LINE_CLEAR_EVERY,
-                       ECUIO_CONSENT_LINE_CLEAR_MODULES, monitors},
-                      exposures,
+                       ECUIO_CONSENT_LINE_CLEAR_MODULES},
+                      write_behind,
                       {road, own}}))
         << "each module's clear covers the module's own";
     EXPECT_EQ(confirmed(ECUIO_CONFIRM_FLASH | ECUIO_CONFIRM_CLEAR_MODULES),
-              joined({write_actions,
-                      {held, ECUIO_CONSENT_LINE_CLEAR_MODULES, monitors},
-                      exposures,
+              joined({write_run,
+                      {held, ECUIO_CONSENT_LINE_CLEAR_MODULES},
+                      write_behind,
                       {road, own}}));
     ecuio_consent_line_t none{};
     none.struct_size = sizeof none;
@@ -363,12 +360,20 @@ CASE_ROW(words_move, each_confirmation_shows_its_lines_in_order, no_fixture)
         << "an unlock clears nothing";
 
     for (const uint32_t c : kConfirms) {
+        bool past = false;
         for (const ecuio_consent_line_t& l : lines_of(c, ecuio_confirm_line)) {
             EXPECT_NE(l.id, ECUIO_CONSENT_LINE_COPYRIGHT)
                 << "copyright is consent's and an export's, never a write's";
+            EXPECT_NE(l.id, ECUIO_CONSENT_LINE_DRY_RUN_LIMITS)
+                << "no write needs a run on the simulated ECU";
+            EXPECT_NE(l.id, ECUIO_CONSENT_LINE_EMISSIONS_READ)
+                << "a dump clears: reading isn't all it does";
             EXPECT_TRUE((l.flags & ECUIO_CONSENT_LINE_ACTION) != 0 ||
                         l.heading[0] != '\0')
                 << l.key << " shows in full or by its heading";
+            EXPECT_EQ((l.flags & ECUIO_CONSENT_LINE_BEHIND) != 0, past)
+                << l.key << ": the lines past what-risks wait behind it";
+            past = past || l.id == risks;
         }
     }
 }
@@ -376,25 +381,26 @@ CASE_ROW(words_move, each_confirmation_shows_its_lines_in_order, no_fixture)
 CASE_ROW(words_move, a_repeat_flash_shows_its_action_lines_alone, no_fixture)
 {
     const std::vector<uint32_t> repeat = {
-        ECUIO_CONSENT_LINE_ENGINE_STATE,   ECUIO_CONSENT_LINE_LOCKOUT,
         ECUIO_CONSENT_LINE_LOCKOUT_COUNT,  ECUIO_CONSENT_LINE_POWER,
-        ECUIO_CONSENT_LINE_BRICKED,        ECUIO_CONSENT_LINE_NO_UNDO,
-        ECUIO_CONSENT_LINE_DRY_RUN_LIMITS, ECUIO_CONSENT_LINE_RESTORE_LIMITS,
-        ECUIO_CONSENT_LINE_OWN_RESTORE,    ECUIO_CONSENT_LINE_MONITORS,
+        ECUIO_CONSENT_LINE_NO_UNDO,        ECUIO_CONSENT_LINE_OWN_RESTORE,
+        ECUIO_CONSENT_LINE_WHAT_RISKS,     ECUIO_CONSENT_LINE_ENGINE_STATE,
+        ECUIO_CONSENT_LINE_LOCKOUT,        ECUIO_CONSENT_LINE_BRICKED,
+        ECUIO_CONSENT_LINE_RESTORE_LIMITS, ECUIO_CONSENT_LINE_MONITORS,
         ECUIO_CONSENT_LINE_OWN_RISK};
     EXPECT_EQ(confirmed(ECUIO_CONFIRM_FLASH | ECUIO_CONFIRM_REPEAT), repeat);
 
     std::map<uint32_t, uint32_t> flags;
     for (const ecuio_consent_line_t& l : every_line()) {
-        flags[l.id] = l.flags;
+        flags[l.id] = l.flags & ~ECUIO_CONSENT_LINE_BEHIND;
     }
     for (const uint32_t id :
          {ECUIO_CONSENT_LINE_POWER_READ, ECUIO_CONSENT_LINE_RECOVERY,
-          ECUIO_CONSENT_LINE_MONITORS}) {
+          ECUIO_CONSENT_LINE_MONITORS, ECUIO_CONSENT_LINE_OWN_RISK_READ}) {
         EXPECT_EQ(flags.at(id), ECUIO_CONSENT_LINE_ACTION) << id;
     }
     EXPECT_EQ(flags.at(ECUIO_CONSENT_LINE_ROAD_USE), 0u)
         << "a heading at a confirmation, never in full";
+    EXPECT_EQ(flags.at(ECUIO_CONSENT_LINE_WHAT_RISKS), 0u);
 
     ecuio_consent_line_t l;
     std::memset(&l, 0xA5, sizeof l);
@@ -423,7 +429,10 @@ CASE_ROW(words_move, every_line_id_has_its_text_on_a_screen, no_fixture)
     for (uint32_t id = ECUIO_CONSENT_LINE_HAVNE_1;
          id <= ECUIO_CONSENT_LINE_CLOSING_ROUTINE; ++id) {
         EXPECT_EQ(shown.count(id),
-                  id == ECUIO_CONSENT_LINE_WRITE_ON_ASK ? 0u : 1u)
+                  id == ECUIO_CONSENT_LINE_WRITE_ON_ASK ||
+                          id == ECUIO_CONSENT_LINE_DRY_RUN_LIMITS
+                      ? 0u
+                      : 1u)
             << id;
     }
 }

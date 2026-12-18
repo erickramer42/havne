@@ -1,0 +1,5 @@
+### Changed
+- A flash, restore, recovery or dump question shows the run's own lines first (power, the point of no return, the unlock count, the own restore, the recovery, the clears the run makes); the lines already agreed at consent and the run's terms wait behind one "What this risks" line, one tap away in the app and one line on the CLI's standard error, each still in full in its `confirm` line on standard output.
+- No confirmation shows the simulated-ECU line any more; a dump's own-risk line says "this read" and no longer points at terms below, and its "reading changes nothing" line is gone, since a dump clears codes.
+- `havne-cli restore --raw` and `flash --own-restore` refuse a file that changed before printing the confirmation lines.
+- Python's `ConsentLine` has a `behind` field.

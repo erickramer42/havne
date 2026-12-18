@@ -27,10 +27,11 @@ TestCase {
                                          nothingErased: true, sectors: 8, sectorsWritten: 0, image: "", words: "", journal: "jb" })
     readonly property var book: ({ salt: "s", list: [{ id: "a", label: "Bench car", vinKey: "ka" }] })
     readonly property var lines: [
-        { key: "power-read", words: "Keep the battery charged.", action: false },
-        { key: "road-use", words: "Don't drive it until it ends.", action: true },
+        { key: "power-read", words: "Keep the battery charged.", action: true },
         { key: "own-restore", words: "An own restore is optional.", action: true },
-        { key: "clear-caused", words: "It may fail an inspection.", action: true }
+        { key: "clear-caused", words: "It may fail an inspection.", action: true },
+        { key: "what-risks", heading: "What this risks", words: "What you agreed to.", action: false },
+        { key: "road-use", words: "Don't drive it until it ends.", action: false, behind: true }
     ]
 
     Component {
@@ -84,8 +85,14 @@ TestCase {
 
     function test_theLinesShowInFullAndTheStartWaitsForParked() {
         const p = panel({})
+        compare(find(p, "operationLine_power-read").color, Theme.warning)
+        const risks = find(p, "operationRisks")
+        compare(risks.text, "What this risks")
+        verify(!find(p, "operationLine_road-use").visible, "a consented line waits behind one tap")
+        verify(!findChild(p, "operationLine_what-risks"), "the heading is the button's own")
+        risks.clicked()
         compare(find(p, "operationLine_road-use").text, "Don't drive it until it ends.")
-        compare(find(p, "operationLine_road-use").color, Theme.warning)
+        verify(find(p, "operationLine_road-use").visible)
         const start = find(p, "operationStart")
         compare(start.text, "Flash this module")
         verify(!start.enabled, "not before parked is ticked")

@@ -110,6 +110,9 @@ def written_case(c):
             or "own-restore" not in lines \
             or "own_restore" not in checks or "own_restore_file" in checks:
         return f"written: the warnings {lines!r} {checks!r}"
+    if "What this risks" not in err or "Airbags may be left off" in err \
+            or "restraints" not in err:
+        return f"written: the consented lines aren't behind one line {err!r}"
     journals = os.listdir(os.path.join(settings, "backups"))
     if [n for n in journals if n.endswith(".havnejournal")] == []:
         return f"written: no journal in the settings' backups {journals!r}"
@@ -316,7 +319,8 @@ def raw_case(c):
         code, rows, err = changed_file(c, command, extra)
         errors = of_type(rows, "error")
         if code != 3 or len(errors) != 1 or words not in \
-                errors[0].get("detail", "") or of_type(rows, "write"):
+                errors[0].get("detail", "") or of_type(rows, "write") \
+                or of_type(rows, "confirm"):
             return f"{command}, changed: exit {code} {rows!r} {err!r}"
     return None
 

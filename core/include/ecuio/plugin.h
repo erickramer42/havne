@@ -313,6 +313,7 @@ ecuio_status_t ecuio_consent_store_withdraw(ecuio_consent_store_t* store,
 #define ECUIO_CONSENT_SET_READ                  0x2u
 #define ECUIO_CONSENT_SET_WRITE                 0x4u
 #define ECUIO_CONSENT_LINE_ACTION               0x1u /* in full at writes too */
+#define ECUIO_CONSENT_LINE_BEHIND               0x2u
 #define ECUIO_CONSENT_LINE_HAVNE_1              1u
 #define ECUIO_CONSENT_LINE_HAVNE_2              2u
 #define ECUIO_CONSENT_LINE_HAVNE_3              3u
@@ -358,6 +359,8 @@ ecuio_status_t ecuio_consent_store_withdraw(ecuio_consent_store_t* store,
 #define ECUIO_CONSENT_LINE_CLEAR_CAUSED         43u
 #define ECUIO_CONSENT_LINE_NO_WAY_BACK          44u
 #define ECUIO_CONSENT_LINE_OWN_RESTORE          45u
+#define ECUIO_CONSENT_LINE_WHAT_RISKS           46u
+#define ECUIO_CONSENT_LINE_OWN_RISK_READ        47u
 
 /* The one public struct holding pointers: each is to static text in core
  * (never freed, never sent over the surrogate's pipe), so its size

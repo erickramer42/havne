@@ -139,10 +139,12 @@ def test_a_plugins_consent_shows_its_plans_classes(tmp_path):
 
 def test_each_confirmation_has_cores_lines():
     flash = havne.confirm_lines("flash", 2, 1)
-    assert flash[0].key == "engine-state" and flash[-1].key == "own-risk"
+    assert flash[0].key == "lockout-count" and flash[-1].key == "own-risk"
+    risks = [x.key for x in flash].index("what-risks")
+    assert all(x.behind == (i > risks) for i, x in enumerate(flash))
     assert all(x.action or x.heading for x in flash)
     repeat = havne.confirm_lines("flash", 2, 1, repeat=True)
-    assert [x.key for x in repeat] == [x.key for x in flash if x.action]
+    assert [x.key for x in repeat] == [x.key for x in flash if x.action or x.key == "what-risks"]
     assert "recovery" in [x.key for x in havne.confirm_lines("recovery", 2, 1)]
     assert "road-use" not in [x.key for x in havne.confirm_lines("restore-copy", 2, 1)]
     with pytest.raises(ValueError):
