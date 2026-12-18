@@ -520,10 +520,10 @@ TEST(SessionFlashKernelTest, APauseBeforeTheFirstBlockIsKeptByTheFunctionalKeepA
 
 TEST(SessionFlashKernelTest, AJournalFlushAfterTheLastExitIsKeptByTheFunctionalKeepAlive)
 {
+    Bench b;
     struct Release {
         ~Release() { ecuio_operation::journal_test_hold = false; }
     } release;
-    Bench b;
     armed(b, {});
     int64_t held_from = -1;
     int64_t released = -1;
