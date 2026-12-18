@@ -128,6 +128,33 @@ CASE_ROW(kernel_read, a_started_kernel_is_read_with_no_tester_present, fixture)
         << "the run's functional 3E 80 alone keeps its session";
 }
 
+CASE_ROW(kernel_read, a_block_out_wakes_the_worker_a_quarter_period_late,
+         fixture)
+{
+    Bench b;
+    b.node.s.kernel.on = true;
+    size_t checked = 0;
+    b.while_out = [&checked](Bench& x) {
+        const ecuio_operation::session_run* o = x.s->operation.get();
+        if (o == nullptr) {
+            return;
+        }
+        const int64_t want = o->keep_at_us + 2000 * kMs / 4 - x.now;
+        if (!o->out || o->keep_at_us == 0 || want <= 0 ||
+            o->pause_until_us != 0 || o->quiet_next_us != 0 ||
+            x.e->chans[o->talk_at].talk.result.end !=
+                ecuio_talk_end::none) {
+            return;
+        }
+        ++checked;
+        EXPECT_EQ(ecuio_operation::wait_us(x.s, x.e.get(), x.now), want);
+    };
+    ASSERT_NO_FATAL_FAILURE(b.start(kernel_made(sim_kernel())));
+    ASSERT_EQ(start_kernel(b), ECUIO_OK) << ecuio_last_error_detail();
+    EXPECT_EQ(b.until_ended(20000).end, ECUIO_OPERATION_END_SAVED);
+    EXPECT_GT(checked, 0u);
+}
+
 TEST(SessionOperationTest, AKernelReadKeepsToItsLinkItsQuietAndItsStarts)
 {
     CASE_ROWS_RUN(kernel_read);
