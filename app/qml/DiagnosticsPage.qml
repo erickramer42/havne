@@ -642,8 +642,8 @@ Page {
             visible: Bridge.connected && names.length > 0
             Layout.fillWidth: true
             wrapMode: Text.Wrap
-            text: qsTr("Unlock, Copy memory and Flash wait for a choice: %1 all talk to modules. Choose one on the vehicle's card (Settings, Signals), then connect again.")
-                      .arg(names.join(qsTr(", ")))
+            text: qsTr("Unlock, Copy memory and Flash wait for a choice: %1 talk to modules. Choose one on the vehicle's card (Settings, Signals), then connect again.")
+                      .arg(names.length === 2 ? qsTr("%1 and %2").arg(names[0]).arg(names[1]) : names.join(qsTr(", ")))
             color: Theme.warning
         }
 
