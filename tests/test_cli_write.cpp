@@ -150,8 +150,11 @@ TEST(CliWriteLineTest, OnlyNeededAndUnreadableHoldAModule)
                                        ECUIO_OPERATION_END_RECOVERED));
     EXPECT_TRUE(cli::write_ended_whole(cli::WriteKind::restore,
                                        ECUIO_OPERATION_END_RECOVERED));
+    EXPECT_TRUE(cli::write_ended_whole(cli::WriteKind::flash,
+                                       ECUIO_OPERATION_END_RECOVERED))
+        << "a flash over an unfinished journal ends as its recovery";
     EXPECT_FALSE(cli::write_ended_whole(cli::WriteKind::flash,
-                                        ECUIO_OPERATION_END_RECOVERED));
+                                        ECUIO_OPERATION_END_RECOVERY_NEEDED));
 }
 
 TEST(CliWriteLineTest, ACtrlCIsHeldOnlyPastAWritesFloor)
