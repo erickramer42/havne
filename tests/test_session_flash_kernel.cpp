@@ -534,7 +534,26 @@ TEST(SessionFlashKernelTest, AJournalFlushAfterTheLastExitIsKeptByTheFunctionalK
         }
         return false;
     };
+    size_t edges = 0;
     b.each_pass = [&](Bench& x) {
+        const ecuio_operation::session_run* o = x.s->operation.get();
+        if (o != nullptr && !o->out && o->p->has_flash &&
+            !ecuio_operation::between_blocks(*o) &&
+            o->f.result == ecuio_operation::flash_end::none) {
+            const ecuio_engine_channel& ch = x.e->chans[o->channel];
+            const int64_t every = int64_t{o->p->helper.keepalive_ms} * 1000;
+            const int64_t due =
+                (std::max)(ch.last_sent_us, ch.heard_us) + every;
+            if (ch.outstanding == ECUIO_ENGINE_NONE &&
+                !ecuio_key_window_open(ch.key, due - 1)) {
+                ++edges;
+                EXPECT_TRUE(ecuio_operation::flash_keep_held(*o, x.e.get(),
+                                                             every, due - 1));
+                EXPECT_FALSE(
+                    ecuio_operation::flash_keep_held(*o, x.e.get(), every, due))
+                    << "idle, so kept, at the period's exact end";
+            }
+        }
         if (held_from >= 0 && released < 0 &&
             x.now - held_from >= 6000 * engine_talk_test::kMs) {
             released = x.now;
@@ -555,5 +574,6 @@ TEST(SessionFlashKernelTest, AJournalFlushAfterTheLastExitIsKeptByTheFunctionalK
                     : 0u;
     }
     EXPECT_GE(kept, 2u) << "the 6 s flush is kept, as S3 is 5 s";
+    EXPECT_GT(edges, 0u);
     EXPECT_EQ(std::count(b.sent.begin(), b.sent.end(), Bytes{0x3E, 0x00}), 0);
 }
