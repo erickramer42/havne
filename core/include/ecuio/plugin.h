@@ -308,7 +308,7 @@ ecuio_status_t ecuio_consent_store_withdraw(ecuio_consent_store_t* store,
                                             const char* id,
                                             const uint8_t* fingerprint);
 
-#define ECUIO_CONSENT_TEXT_VERSION              2u
+#define ECUIO_CONSENT_TEXT_VERSION              3u
 #define ECUIO_CONSENT_SET_CONVERSATION          0x1u
 #define ECUIO_CONSENT_SET_READ                  0x2u
 #define ECUIO_CONSENT_SET_WRITE                 0x4u

@@ -184,7 +184,7 @@ def run_case(cli, package):
         give_consent(cli, package, store)
         with open(store, encoding="utf-8") as f:
             renewed = json.load(f)["entries"]
-        if [e.get("text_version") for e in renewed] != [2]:
+        if [e.get("text_version") for e in renewed] != [3]:
             print(f"FAIL  a give again: {renewed!r}")
             return 1
         other = changed_terms(package, d)
@@ -425,7 +425,7 @@ def declared_case(cli):
         with open(store, "w", encoding="utf-8", newline="\n") as f:
             f.write('{"havne_consent_store":1,"entries":[{"file":"Declaring.json",'
                     f'"fingerprint":"{print_}","given_utc":1700000000,'
-                    '"text_version":2,"set":1}]}')
+                    '"text_version":3,"set":1}]}')
         asked = []
         for named in (os.path.join(d, "none.json"), store):
             sim = Emulator(cli)

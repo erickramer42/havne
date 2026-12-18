@@ -228,6 +228,11 @@ TestCase {
         verify(!find(p, "operationCancelClean").visible)
         verify(find(p, "operationNoInterrupt").visible)
         compare(find(p, "operationNoInterrupt").text, "Don't interrupt: this takes a while")
+        p.runState = { phase: "leaving", percent: 100 }
+        verify(!find(p, "operationCancel").visible, "once the erase was sent, leaving offers no Cancel")
+        verify(!find(p, "operationCancelClean").visible, "nor the line that promises a clean stop")
+        p.running = false
+        p.running = true
         p.runState = { phase: "unlocking" }
         verify(find(p, "operationCancel").visible)
         p.pastFloor = true
@@ -252,7 +257,7 @@ TestCase {
         const prompt = find(p, "operationIgnitionPrompt")
         verify(prompt.visible)
         const warn = find(p, "operationWarning_0")
-        tryVerify(() => prompt.y + prompt.height <= warn.y, 2000, "the prompt sits above the warnings")
+        tryVerify(() => prompt.y + prompt.height <= warn.mapToItem(p, 0, 0).y, 2000, "the prompt sits above the warnings")
     }
 
     function test_aWarningAboutParkingShowsOnlyWhereTheBoxExists() {
@@ -274,9 +279,30 @@ TestCase {
         const page = createTemporaryObject(pageMaker, testCase.parent)
         compare(page.endNote("saved", ""), "The copy was saved")
         compare(page.endNote("written", ""), "The write finished")
+        compare(page.endNote("no_answer", "a read failed: no reply"), "The module didn't answer. A read failed: no reply")
         page.canceledAtIgnition = true
         compare(page.endNote("written", ""),
                 "The write finished. The ignition-off step was canceled, so the codes were not cleared")
+    }
+
+    function test_theCopyVersionWarningReadsAsASentenceAndGoesWhenTheRunEnds() {
+        const p = panel({ running: true, runState: { phase: "reading", warnings: ["the copy was made by another version of the plugin: check that its plan still fits"] } })
+        compare(find(p, "operationWarning_0").text, "The copy was made by another version of the plugin: check that its plan still fits")
+        p.running = false
+        verify(findChild(p, "operationWarning_0") === null, "a warning clears with its run")
+    }
+
+    function test_theWarningsScrollBelowTheRunsProgressAndCancel() {
+        const w = []
+        for (let i = 0; i < 12; ++i)
+            w.push("warning number " + i + " that is long enough to wrap onto more than one line of the panel")
+        const p = panel({ running: true, runState: { phase: "unlocking", percent: 5, warnings: w } })
+        const box = find(p, "operationWarningsBox")
+        waitForPolish(p)
+        verify(box.height <= 4 * Theme.touchTarget + 1, "the wall is capped")
+        tryVerify(() => box.contentHeight > box.height, 2000, "and scrolls")
+        verify(find(p, "operationCancel").mapToItem(p, 0, 0).y < box.mapToItem(p, 0, 0).y, "Cancel sits above the warnings")
+        verify(find(p, "operationProgress").y < box.y)
     }
 
     function test_aFinishedRunHidesItsQuestion() {
@@ -391,7 +417,7 @@ TestCase {
         Bridge.operation.ended("recovery_needed", "keep the ignition on: recover now")
         const open = find(page, "operationPanel")
         compare(open.kind, "recover", "a held end offers the recovery alone")
-        compare(find(open, "operationNote").text, "Recovery is needed: Keep the ignition on: recover now")
+        compare(find(open, "operationNote").text, "Recovery is needed. Keep the ignition on: recover now")
         find(open, "operationClose").clicked()
         verify(find(card, "opRecover").visible)
         verify(findChild(card, "heldState") === null, "the band says it once")
@@ -411,6 +437,11 @@ TestCase {
         band.held = [heldWithWords]
         compare(find(band, "heldBandText").text,
                 "A flash of ECU 0x7E8 didn't finish: recover it? " + heldWords)
+        band.held = [heldWithWords, Object.assign({}, heldWithWords, { ecu: "0x7E0" }),
+                     Object.assign({}, heldWithWords, { ecu: "0x7E1", words: "Second words." })]
+        band.held = [Object.assign({}, heldWithWords, { words: "a flash of this module didn't finish: keep the ignition on." })]
+        compare(find(band, "heldBandText").text,
+                "A flash of ECU 0x7E8 didn't finish: recover it? Keep the ignition on.")
         band.held = [heldWithWords, Object.assign({}, heldWithWords, { ecu: "0x7E0" }),
                      Object.assign({}, heldWithWords, { ecu: "0x7E1", words: "Second words." })]
         compare(find(band, "heldBandText").text,

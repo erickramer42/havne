@@ -604,7 +604,7 @@ CASE_ROW(words_move, the_words_move_only_with_their_text_version, no_fixture)
     for (const ecuio_consent_line_t& l : consent_lines()) {
         shown[l.id] = l;
     }
-    EXPECT_EQ(ECUIO_CONSENT_TEXT_VERSION, 2u);
+    EXPECT_EQ(ECUIO_CONSENT_TEXT_VERSION, 3u);
     EXPECT_EQ(
         hashed(consent_lines(), {}),
         "d3885d1d698ba8248e45492b328fc9e5761d473b345c86e0e523462032ccbdbe")
@@ -612,7 +612,7 @@ CASE_ROW(words_move, the_words_move_only_with_their_text_version, no_fixture)
            "ECUIO_CONSENT_TEXT_VERSION together";
     EXPECT_EQ(
         hashed(confirm_lines(), shown),
-        "138add8302f9fb5fbcf47e2930a640ef21b7dbd3d6ccaa191740bd0781f3c490")
+        "87038025d6d360567c18be27dc81bc9b660133bd68b4dc987eeb51b1d07236ee")
         << "a confirmation's own words";
 }
 } // namespace

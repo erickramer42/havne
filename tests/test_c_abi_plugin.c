@@ -288,7 +288,7 @@ int c_abi_plugin(void)
             ecuio_plugin_consent_set(plugin, &consent_set) == ECUIO_OK &&
             consent_set == ECUIO_CONSENT_SET_CONVERSATION &&
             ecuio_plugin_consent_set(plugin, NULL) == ECUIO_ERR_NULL_ARGUMENT &&
-            ECUIO_CONSENT_TEXT_VERSION == 2u;
+            ECUIO_CONSENT_TEXT_VERSION == 3u;
         if (ecuio_plugin_free(plugin) != ECUIO_OK || !ok) {
             return 1;
         }

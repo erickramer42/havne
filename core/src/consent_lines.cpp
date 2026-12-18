@@ -99,8 +99,8 @@ constexpr line_row kLines[] = {
      "lockout, and some modules lock for a long time, or for good, after a "
      "few wrong keys. Havne never retries an unlock by itself."},
     {ECUIO_CONSENT_LINE_LOCKOUT_COUNT, 0, kAction, "lockout-count", "",
-     "This run will make [K] unlock attempts, one for each session it reads "
-     "or writes in. This module has [N] failed attempts on record."},
+     "This run will make [K] unlock [Ks], one for each session it reads "
+     "or writes in. This module has [N] failed [Ns] on record."},
     {ECUIO_CONSENT_LINE_POWER_READ, 0, kAction, "power-read", "",
      "Keep the vehicle's power steady while Havne reads. A read draws "
      "little, but a power loss mid-read can leave a module in a session it "
@@ -313,6 +313,8 @@ struct fill_values {
     const char* version;
     char attempts[11];
     char failed[11];
+    const char* attempts_noun;
+    const char* failed_noun;
 };
 
 void decimal(uint32_t v, char (&out)[11])
@@ -333,10 +335,8 @@ template <class Emit>
 void each_piece(const char* text, const fill_values& v, Emit emit)
 {
     const std::pair<const char*, const char*> fields[] = {
-        {"{name}", v.name},
-        {"{version}", v.version},
-        {"[K]", v.attempts},
-        {"[N]", v.failed}};
+        {"{name}", v.name}, {"{version}", v.version},  {"[K]", v.attempts},
+        {"[N]", v.failed},  {"[Ks]", v.attempts_noun}, {"[Ns]", v.failed_noun}};
     while (*text != '\0') {
         bool filled = false;
         for (const auto& [field, value] : fields) {
@@ -527,8 +527,12 @@ ecuio_status_t ecuio_consent_fill(const char* text, const char* name,
     if (text == nullptr || length == nullptr || (buf == nullptr && cap > 0)) {
         return ECUIO_ERR_NULL_ARGUMENT;
     }
-    fill_values v{
-        name != nullptr ? name : "", version != nullptr ? version : "", {}, {}};
+    fill_values v{name != nullptr ? name : "",
+                  version != nullptr ? version : "",
+                  {},
+                  {},
+                  attempts == 1 ? "attempt" : "attempts",
+                  failed == 1 ? "attempt" : "attempts"};
     decimal(attempts, v.attempts);
     decimal(failed, v.failed);
     size_t n = 0;

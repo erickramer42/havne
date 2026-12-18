@@ -12,9 +12,13 @@ Rectangle {
     readonly property string firstEcu: held.length > 0 ? held[0].ecu : candidates.length > 0 ? candidates[0].ecu : ""
     readonly property string words: {
         const seen = []
+        const lead = "a flash of this module didn't finish: "
         for (const h of held) {
-            if (h.words && seen.indexOf(h.words) < 0)
-                seen.push(h.words)
+            let w = h.words ?? ""
+            if (w.startsWith(lead))
+                w = w.charAt(lead.length).toUpperCase() + w.slice(lead.length + 1)
+            if (w !== "" && seen.indexOf(w) < 0)
+                seen.push(w)
         }
         return seen.length > 0 ? " " + seen.join(" ") : ""
     }
