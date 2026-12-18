@@ -887,7 +887,8 @@ inline bool flash_keep_held(const session_run& o,
 {
     const ecuio_engine_channel& ch = e->chans[o.channel];
     const bool idle =
-        !o.out && ch.outstanding == ECUIO_ENGINE_NONE &&
+        !o.out && o.f.result == flash_end::none &&
+        ch.outstanding == ECUIO_ENGINE_NONE &&
         !ecuio_key_window_open(ch.key, now_us) &&
         now_us - (std::max)(ch.last_sent_us, ch.heard_us) >= every_us;
     return o.p->has_flash && !between_blocks(o) && !idle;
