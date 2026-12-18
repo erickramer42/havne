@@ -474,7 +474,7 @@ ecuio_status_t judge_level(const plan& p,
  * file, the journal; nothing sent and no sink */
 ecuio_status_t start_flash(ecuio_session_t* s, session_run& o, const plan& p,
                            const ecuio_bound_channel& b, const char* folder,
-                           const char* copy, uint32_t flags)
+                           const char* copy, uint32_t flags, bool held)
 {
     ecuio_status_t st = ecuio_operation::flash_fits(p, b.write_bound.load());
     if (st != ECUIO_OK) {
@@ -498,7 +498,8 @@ ecuio_status_t start_flash(ecuio_session_t* s, session_run& o, const plan& p,
     }
     uint32_t sectors = 0;
     uint64_t bytes = 0;
-    st = ecuio_operation::flash_journal(s, o, p, folder, own, &sectors, &bytes);
+    st = ecuio_operation::flash_journal(s, o, p, folder, own, held, &sectors,
+                                        &bytes);
     o.f = ecuio_operation::flash_run{};
     o.f.chosen = sectors;
     o.f.written = bytes;
@@ -530,7 +531,7 @@ ecuio_status_t start_recovery(ecuio_session_t* s, session_run& o, const plan& p,
  * journal */
 ecuio_status_t open_files(ecuio_session_t* s, session_run& o, const plan& p,
                           const ecuio_bound_channel& b, const char* folder,
-                          const char* copy, uint32_t flags,
+                          const char* copy, uint32_t flags, bool held,
                           std::unique_ptr<dump_sink>* sink)
 {
     o.journal.close(false);
@@ -540,7 +541,7 @@ ecuio_status_t open_files(ecuio_session_t* s, session_run& o, const plan& p,
         return start_recovery(s, o, p, b, folder);
     }
     if (p.has_flash) {
-        return start_flash(s, o, p, b, folder, copy, flags);
+        return start_flash(s, o, p, b, folder, copy, flags, held);
     }
     *sink = std::make_unique<dump_sink>();
     std::string why;
@@ -569,9 +570,6 @@ std::string folder_key(const std::string& folder)
     return k;
 }
 
-/* Only a recovery starts on a held module, and only as a flash's; a
- * session that names its journal folder flashes in it alone, or its hold
- * would miss the journal */
 ecuio_status_t judge_hold(const ecuio_session_t* s, const plan& p,
                           uint32_t channel, bool recover, const char* copy,
                           const char* folder, bool restore)
@@ -590,7 +588,8 @@ ecuio_status_t judge_hold(const ecuio_session_t* s, const plan& p,
         return refuse(ECUIO_ERR_INVALID_ARGUMENT,
                       "a recovery is a flash's, with no copy");
     }
-    if (!recover && ecuio_module_part_written(s, channel)) {
+    if (!recover && (!p.has_flash || restore) &&
+        ecuio_module_part_written(s, channel)) {
         return ecuio_refuse_part_written(s, channel);
     }
     return ECUIO_OK;
@@ -621,7 +620,8 @@ ecuio_status_t open_run(ecuio_session_t* s, session_run& o, const plan& p,
 {
     ecuio_status_t st = ECUIO_OK;
     try {
-        st = open_files(s, o, p, b, folder, copy, flags, sink);
+        st = open_files(s, o, p, b, folder, copy, flags,
+                        ecuio_module_part_written(s, channel), sink);
         if (st == ECUIO_OK && p.has_flash && channel < ECUIO_MAX_CHANNELS) {
             const std::lock_guard<std::mutex> lock(s->support_mutex);
             (void)ecuio_recovery_made(s, channel, o.journal_key);
@@ -770,7 +770,7 @@ ecuio_status_t start(ecuio_session_t* s, const ecuio_operation_request_t& q,
         return st;
     }
     checks |= o->src.checks;
-    if (recover && channel < ECUIO_MAX_CHANNELS) {
+    if (o->recover && channel < ECUIO_MAX_CHANNELS) {
         const std::lock_guard<std::mutex> lock(s->support_mutex);
         if (ecuio_module_recovery_t* r =
                 ecuio_recovery_of(s, channel, o->journal_key)) {

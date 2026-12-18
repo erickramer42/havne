@@ -422,8 +422,11 @@ TestCase {
         verify(find(card, "opRecover").visible)
         verify(findChild(card, "heldState") === null, "the band says it once")
         page.held = [heldEntry]
-        verify(!find(card, "opFlash_write").visible, "no flash, restore or copy while held")
-        verify(!find(card, "opRestore_write").visible)
+        verify(find(card, "opFlash_write").visible, "a flash over the journal runs as its recovery")
+        verify(!find(card, "opRestore_write").visible, "no restore or copy while held")
+        page.held = [Object.assign({}, heldEntry, { state: "unreadable" })]
+        verify(!find(card, "opFlash_write").visible, "a journal that doesn't read refuses a flash")
+        page.held = [heldEntry]
         find(card, "opRecover").clicked()
         compare(open.kind, "recover")
         compare(find(open, "operationStart").text, "Recover this module")

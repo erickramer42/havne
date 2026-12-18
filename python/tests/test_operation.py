@@ -115,7 +115,8 @@ def test_the_own_file_warning_waits_for_core_to_accept_the_start(kit, tmp_path):
                     battery_support=True, may_unlock=True)
 
 
-def test_a_stopped_flash_leaves_a_notice_and_is_recovered(kit):
+@pytest.mark.parametrize("again", ["recover", "flash"])
+def test_a_stopped_flash_leaves_a_notice_and_is_recovered(kit, again):
     with fake(kit, "silent") as s:
         stopped = s.flash(FLASH, kit["folder"], own_restore=True, **WORDS).wait(60)
         assert stopped.end == "recovery_needed", stopped.words
@@ -124,10 +125,11 @@ def test_a_stopped_flash_leaves_a_notice_and_is_recovered(kit):
                      lambda: s.recoveries()[0].state != "none" and s.recoveries()[0])
         assert (held.state, held.image) == ("needed", ""), held
         assert held.flags & havne.c.ECUIO_RECOVERY_OWN_RESTORE
-        with pytest.raises(havne.Error) as flashed:
-            s.flash(FLASH, kit["folder"], own_restore=True, **WORDS)
-        assert flashed.value.name == "IN_USE", flashed.value.detail
-        recovered = s.recover(FLASH, kit["folder"], **WORDS).wait(60)
+        if again == "flash":
+            run = s.flash(FLASH, kit["folder"], own_restore=True, **WORDS)
+        else:
+            run = s.recover(FLASH, kit["folder"], **WORDS)
+        recovered = run.wait(60)
         assert recovered.end == "recovered", recovered.words
         assert s.recoveries()[0].state == "recovered"
 

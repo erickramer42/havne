@@ -202,7 +202,8 @@ class _Run:
     def flash(self, plan, folder, *, own_restore=None, parked=False,
               battery_support=False, may_unlock=False, may_clear=False,
               clear_caused=False):
-        """Starts a flash plan, every sector written. A restore of your own
+        """Starts a flash plan, every sector written; over the module's
+        unfinished flash it runs as that flash's recovery. A restore of your own
         (a copy you made, or a file of your own) is optional: own_restore=True
         journals that you hold one (none records no restore word), or a
         path names its raw file (the plan's images end to end): on a car link a UserWarning

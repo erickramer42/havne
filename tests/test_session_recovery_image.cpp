@@ -15,6 +15,7 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <vector>
 
 namespace {
 using namespace session_operation;
@@ -332,4 +333,54 @@ TEST(SessionRecoveryTest, ARawJournalsFileGoneOrUnnamedIsRefusedBeforeASend)
     EXPECT_NE(restore(b, "", nullptr, kFlags | kRaw), ECUIO_OK);
     EXPECT_STREQ(ecuio_last_error_detail(), "the image can't be read: there's no such file");
     EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::unfinished);
+}
+
+TEST(SessionRecoveryTest, AFlashOverAnUnfinishedJournalIsItsRecoveryWithThePlan)
+{
+    ecuio_operation::journal_record j = record_after(silent());
+    j.head.operation = "flash-older";
+    j.head.fingerprint = std::string(64, 'a');
+    j.head.images = {std::string(64, 'c')};
+    {
+        Bench b;
+        ecuio_operation::journal_record named;
+        b.script = [&](const Bytes& q, size_t, Answer*) {
+            std::string why;
+            if (q.size() > 4 && q[0] == 0x31 && q[2] == 0xFF && q[3] == 0x00 &&
+                named.head.operation.empty()) {
+                (void)ecuio_operation::journal_load(b.folder.str(), 0x7E8,
+                                                    &named, &why);
+            }
+            return false;
+        };
+        ASSERT_NO_FATAL_FAILURE(reconnect(b, j, 1));
+        ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+        const ecuio_operation_state_t v = b.until_ended(20000);
+        ASSERT_EQ(v.end, ECUIO_OPERATION_END_RECOVERED) << v.words;
+        EXPECT_EQ(b.region(kCode, 2 * kSector), image_two_sectors());
+        EXPECT_EQ(named.mark.state, ecuio_operation::journal_state::writing);
+        EXPECT_EQ(named.head.operation, "flash-code")
+            << "the journal names the plan before its first erase";
+        EXPECT_EQ(named.head.fingerprint,
+                  ecuio_sha256::hex(b.s->conversation->fingerprint));
+        EXPECT_EQ(named.head.images,
+                  std::vector<std::string>{sha_of(image_two_sectors())});
+        EXPECT_TRUE(named.head.own_restore);
+        EXPECT_EQ(named.head.recoveries, j.head.recoveries + 1);
+        const ecuio_module_recovery_t r = recovery_of(b);
+        EXPECT_EQ(r.state, ECUIO_RECOVERY_RECOVERED);
+        EXPECT_EQ(r.flags & kSources, ECUIO_RECOVERY_OWN_RESTORE);
+        EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::none);
+    }
+    j.head.sectors.push_back({kCode + 8 * kSector, kSector});
+    Bench b;
+    ASSERT_NO_FATAL_FAILURE(reconnect(b, j, 1));
+    const std::string before = journal_file(b);
+    EXPECT_EQ(start(b), ECUIO_ERR_INVALID_ARGUMENT);
+    EXPECT_STREQ(ecuio_last_error_detail(),
+                 "the plan doesn't write every sector the unfinished flash's "
+                 "journal names: flash a plan that writes them, or recover "
+                 "the module");
+    EXPECT_EQ(journal_file(b), before);
+    EXPECT_EQ(count_routine(b, 0xFF00), 0u);
 }

@@ -72,11 +72,6 @@ CASE_ROW(close_after, an_unfinished_journal_is_a_notice_from_the_start, b)
     EXPECT_STREQ(r.words, "a flash of this module didn't finish: keep the "
                           "ignition on, don't disconnect the adapter or "
                           "battery, don't start the engine: recover now");
-    EXPECT_EQ(start(b), ECUIO_ERR_IN_USE)
-        << "its journal is never written over";
-    EXPECT_STREQ(ecuio_last_error_detail(),
-                 "the flash journal 000007E8.havnejournal says a flash of this "
-                 "module didn't finish: the module may be mid-flash");
 }
 
 CASE_ROW(close_after, a_journal_with_no_erase_marked_says_likely_intact, b)
@@ -90,7 +85,6 @@ CASE_ROW(close_after, a_journal_with_no_erase_marked_says_likely_intact, b)
     EXPECT_STREQ(r.words, "the flash stopped before anything was erased; the "
                           "module is likely intact: recovering it is still "
                           "offered");
-    EXPECT_EQ(start(b), ECUIO_ERR_IN_USE) << "no flash over its journal";
 }
 
 CASE_ROW(close_after, an_erase_marked_sent_gets_no_intact_words, fixture)
@@ -415,7 +409,6 @@ CASE_ROW(recovery_writes, a_recovery_is_a_flashs_with_no_copy_and_a_journal,
     EXPECT_EQ(recover(b, "copy.havnedump"), ECUIO_ERR_INVALID_ARGUMENT);
     EXPECT_STREQ(ecuio_last_error_detail(),
                  "a recovery is a flash's, with no copy");
-    EXPECT_EQ(start(b), ECUIO_ERR_IN_USE) << "no flash but a recovery";
 }
 
 CASE_ROW(recovery_writes,
@@ -489,8 +482,9 @@ CASE_ROW(recovery_writes,
     EXPECT_EQ(r.state, ECUIO_RECOVERY_NEEDED);
     EXPECT_EQ(r.attempts, 1u);
     EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::unfinished);
-    EXPECT_EQ(start(b), ECUIO_ERR_IN_USE) << "still held";
-    EXPECT_EQ(recover(b), ECUIO_ERR_TOO_SOON) << "the lockout's delay runs";
+    EXPECT_EQ(start(b), ECUIO_ERR_TOO_SOON)
+        << "a flash over it is its recovery: the lockout's delay runs";
+    EXPECT_EQ(recover(b), ECUIO_ERR_TOO_SOON);
     EXPECT_EQ(recovery_of(b).attempts, 1u) << "a refused start counts none";
     EXPECT_NE(journal_file(b).find("\"recoveries\": 1,"), std::string::npos)
         << journal_file(b);
@@ -524,7 +518,6 @@ CASE_ROW(recovery_writes,
     EXPECT_EQ(std::string(v.words).find(kEcuioHeldWords), 0u) << v.words;
     EXPECT_EQ(recovery_of(b).state, ECUIO_RECOVERY_NEEDED);
     EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::unfinished);
-    EXPECT_EQ(start(b), ECUIO_ERR_IN_USE);
 }
 
 CASE_ROW(recovery_writes, a_recovery_lost_or_closed_keeps_the_journal,
@@ -548,7 +541,6 @@ CASE_ROW(recovery_writes, a_recovery_lost_or_closed_keeps_the_journal,
                       ECUIO_OPERATION_END_RECOVERY_NEEDED);
             EXPECT_EQ(recovery_of(b).state, ECUIO_RECOVERY_NEEDED);
             EXPECT_EQ(recovery_of(b).attempts, 1u) << "a lost one needs another";
-            EXPECT_EQ(start(b), ECUIO_ERR_IN_USE);
         }
         EXPECT_EQ(journal_of(b), ecuio_operation::journal_found::unfinished);
     }

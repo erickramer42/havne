@@ -276,11 +276,12 @@ write has run only against the simulated ECU, never on a car.
    the window leaves them uncleared.
 5. A flash ends saying every sector was written and whether the module's check passed or the image wasn't read back.
    Where the plugin declares a read of the module's memory, the image was read back and compared byte for byte.
-6. A flash that stops part-written leaves only **Recover...** until the module is whole; Home lists it from the start
-   (`havne-cli recover`). Recover now: tick that the key is on and the engine off (a charger is advised, not required),
-   keep the adapter and battery connected until it ends. With no VIN read it asks **Is this the car connected now?**, nothing preselected; a silent bootloader gets a retry, then a bench flash package. Only the plugin that began the flash
-   recovers it: under another, **Recover...** names that plugin and offers no start. `havne-cli recover` waits for the
-   VIN; when no module answers it, it lists the module's candidate journals and recovers the one you name (`--journal`).
+6. A flash that stops part-written leaves **Recover...** and **Flash...** (your image, written as the recovery) until
+   the module is whole; Home lists it (`havne-cli recover`). Recover now: key on, engine off (a charger is advised,
+   not required), adapter and battery connected until it ends. With no VIN read it asks **Is this the car connected
+   now?**, nothing preselected; a silent bootloader gets a retry, then a bench flash package. Only the plugin that
+   began the flash recovers it. `havne-cli recover` waits for the VIN, else lists the candidate journals and recovers
+   the one you name (`--journal`).
 
 ## The Activity page, Settings and the drive view
 

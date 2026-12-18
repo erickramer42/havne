@@ -244,10 +244,8 @@ inline const char* write_kind_word(WriteKind k)
 
 inline bool write_ended_whole(WriteKind k, uint32_t end)
 {
-    const bool restore = k == WriteKind::restore || k == WriteKind::restore_raw;
-    return end == (k == WriteKind::recover ? ECUIO_OPERATION_END_RECOVERED
-                                           : ECUIO_OPERATION_END_WRITTEN) ||
-           (restore && end == ECUIO_OPERATION_END_RECOVERED);
+    return end == ECUIO_OPERATION_END_RECOVERED ||
+           (k != WriteKind::recover && end == ECUIO_OPERATION_END_WRITTEN);
 }
 
 inline std::string write_whole_words(uint32_t end, uint32_t checks)
