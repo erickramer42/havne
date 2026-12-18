@@ -144,9 +144,10 @@ Transport selection by URI, connect failures, replay, fault injection, SocketCAN
 
 ## [writes](writes.md)
 
-The conversation tier and the write gates.
+The conversation tier, the write gates and the plugin format that declares a module family.
 
 - The conversation tier and the write gates (0066)
+- Plugin format 4 and the plugins folder (0077)
 
 ## [flash](flash.md)
 
