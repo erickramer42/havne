@@ -218,18 +218,21 @@ TEST_F(J2534ConnectTest, InfoDescribesTheAdapter)
     for (uint32_t r : info.reserved) {
         EXPECT_EQ(r, 0u);
     }
-    restart();
+}
+
+TEST_F(J2534ConnectTest, InfoCarriesTheUrisBaudAndChannel)
+{
     ASSERT_EQ(ecuio_session_create(
                   uri("?profile=raw&baud=250000&filter=0x18DAF110"
                       "&txid=0x18DA10F1").c_str(), &session),
               ECUIO_OK);
-    const ecuio_session_info_t raw = info_of_session();
-    EXPECT_EQ(raw.baud, 250000u);
-    EXPECT_EQ(raw.connect_flags, 0x100u);
-    ASSERT_EQ(raw.channel_count, 1u);
-    EXPECT_EQ(raw.rx_ids[0], 0x18DAF110u);
-    EXPECT_EQ(raw.tx_ids[0], 0x18DA10F1u);
-    EXPECT_STREQ(raw.profile, "raw");
+    const ecuio_session_info_t info = info_of_session();
+    EXPECT_EQ(info.baud, 250000u);
+    EXPECT_EQ(info.connect_flags, 0x100u);
+    ASSERT_EQ(info.channel_count, 1u);
+    EXPECT_EQ(info.rx_ids[0], 0x18DAF110u);
+    EXPECT_EQ(info.tx_ids[0], 0x18DA10F1u);
+    EXPECT_STREQ(info.profile, "raw");
 }
 
 TEST_F(J2534ConnectTest, HelperFailuresHaveOneCodePerCause)
