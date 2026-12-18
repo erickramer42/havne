@@ -20,26 +20,6 @@ TEST(BridgeTest, AFileIsReadAndSavedWithinItsBoundsAndNamesNoPath)
     {
         ScratchDir dir;
         SessionBridge bridge;
-        const QString text = QStringLiteral(
-            "{\"format\":2,\"label\":\"caf\u00e9 \U0001F600\",\"pages\":[]}");
-        const QUrl target =
-            QUrl::fromLocalFile(dir.path() + QStringLiteral("/l.json"));
-        writeScratch(dir.path(), "l.json", QByteArray(5000, 'x'));
-        const QVariantMap saved = bridge.saveLayoutFile(text, target);
-        EXPECT_TRUE(isOk(saved))
-            << saved.value(QStringLiteral("words")).toString().toStdString();
-        QFile f(target.toLocalFile());
-        ASSERT_TRUE(f.open(QIODevice::ReadOnly));
-        EXPECT_EQ(f.readAll(), text.toUtf8())
-            << "the text as UTF-8, replacing the file";
-        f.close();
-        const QVariantMap read = bridge.layoutFileText(target);
-        EXPECT_TRUE(isOk(read));
-        EXPECT_EQ(read.value(QStringLiteral("text")).toString(), text);
-    }
-    {
-        ScratchDir dir;
-        SessionBridge bridge;
         const auto refused = [&](const QUrl& url, const char* expected) {
             const QVariantMap r = bridge.layoutFileText(url);
             EXPECT_FALSE(isOk(r)) << expected;

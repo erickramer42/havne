@@ -168,20 +168,6 @@ inline void plotOnly(SignalListModel* model, const std::vector<uint16_t>& ids)
     model->setPlotChoices(plotted, unplotted);
 }
 
-inline QStringList namesOf(SignalListModel* model, const std::vector<uint16_t>& ids)
-{
-    QStringList names;
-    for (int r = 0; r < model->rowCount(); ++r) {
-        const QModelIndex i = model->index(r);
-        const auto id = static_cast<uint16_t>(
-            model->data(i, SignalListModel::IdRole).toUInt());
-        if (std::find(ids.begin(), ids.end(), id) != ids.end()) {
-            names << model->data(i, SignalListModel::NameRole).toString();
-        }
-    }
-    return names;
-}
-
 inline QStringList keysOf(SessionBridge& bridge, SignalListModel* model,
                           const std::vector<uint16_t>& ids)
 {

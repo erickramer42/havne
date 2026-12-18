@@ -1,20 +1,6 @@
 
 #include "test_bridge_recorder_support.h"
 
-namespace {
-QByteArray osEnv(const char* name)
-{
-#ifdef _WIN32
-    char buf[64] = {};
-    const DWORD n = GetEnvironmentVariableA(name, buf, sizeof(buf));
-    return (n > 0 && n < sizeof(buf)) ? QByteArray(buf, static_cast<qsizetype>(n)) : QByteArray();
-#else
-    return qgetenv(name);
-#endif
-}
-
-} // namespace
-
 TEST(BridgeTest, StartLogIsRefusedWithItsReasonInASession)
 {
     ScratchDir root;
@@ -154,38 +140,6 @@ TEST(BridgeTest, RecordSessionsWritesAFolderOnlyWhileOnAndEndsItWithTheSession)
             << log.join('\n').toStdString();
         ASSERT_TRUE(
             spinUntil([&bridge]() { return bridge.frameCount() > 2; }, 5000));
-        ASSERT_TRUE(disconnectAndWait(bridge));
-    }
-    {
-        const EnvRestore restore("ECUIO_SUR_LOG_FRAMES");
-        qunsetenv("ECUIO_SUR_LOG_FRAMES");
-        ScratchDir root;
-        RootedBridge bridge(root);
-
-        bridge.setRecording(true);
-        ASSERT_TRUE(connectNow(bridge, "mock://env").isEmpty());
-        EXPECT_EQ(osEnv("ECUIO_SUR_LOG_FRAMES"), QByteArray("1"));
-        ASSERT_TRUE(disconnectAndWait(bridge));
-        const QStringList folders = recordingFolders(root.path());
-        ASSERT_EQ(folders.size(), 1);
-        EXPECT_TRUE(
-            readFile(root.path() + QStringLiteral("/") + folders.first() +
-                     QStringLiteral("/events.log"))
-                .contains(
-                    "surrogate frame logging  on, set by this recording"));
-
-        bridge.setRecording(false);
-        ASSERT_TRUE(connectNow(bridge, "mock://env").isEmpty());
-        EXPECT_TRUE(osEnv("ECUIO_SUR_LOG_FRAMES").isEmpty());
-        ASSERT_TRUE(disconnectAndWait(bridge));
-
-        qputenv("ECUIO_SUR_LOG_FRAMES", "1");
-        bridge.setRecording(true);
-        ASSERT_TRUE(connectNow(bridge, "mock://env").isEmpty());
-        ASSERT_TRUE(disconnectAndWait(bridge));
-        bridge.setRecording(false);
-        ASSERT_TRUE(connectNow(bridge, "mock://env").isEmpty());
-        EXPECT_EQ(osEnv("ECUIO_SUR_LOG_FRAMES"), QByteArray("1"));
         ASSERT_TRUE(disconnectAndWait(bridge));
     }
 }

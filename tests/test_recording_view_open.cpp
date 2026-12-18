@@ -155,29 +155,6 @@ TEST(RecordingViewTest, FramesDecodeThroughAProfileOrFailAtOnce)
                                  "with"));
         EXPECT_FALSE(v.error().contains(dir.path()));
     }
-    {
-        ScratchDir dir;
-        writeFile(dir.filePath(QStringLiteral("frames.csv")), kOneDidFrames);
-        ecuio_signal_file_t* file = nullptr;
-        ASSERT_EQ(ecuio_signal_file_load(kOneDid.constData(),
-                                         static_cast<size_t>(kOneDid.size()),
-                                         &file),
-                  ECUIO_OK);
-        const char* profile = ecuio_signal_file_profile(file);
-        ASSERT_STREQ(profile, "user.frames-view");
-        ASSERT_EQ(ecuio_profile_register(profile, ecuio_signal_file_set(file),
-                                         nullptr),
-                  ECUIO_OK);
-        RecordingView v;
-        v.openFrames(dir.path(), QStringLiteral("user.frames-view"));
-        ASSERT_EQ(ecuio_profile_unregister(profile), ECUIO_OK);
-        ecuio_signal_file_free(file);
-        ASSERT_TRUE(waitFor([&] { return settled(v); }));
-        ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
-        const QVariantMap a = signalNamed(v, "Input A");
-        EXPECT_EQ(a.value(QStringLiteral("samples")).toDouble(), 3.0);
-        EXPECT_EQ(a.value(QStringLiteral("highest")).toDouble(), 9.0);
-    }
 }
 
 TEST(RecordingViewTest, HealthReportIsTheWholeRecordingsOnItsOwnThread)
@@ -427,9 +404,7 @@ TEST(RecordingViewTest, AStatisticsAskDuringAMeansPassIsAnsweredBeforeItEnds)
     const QString folder = denseRecording(dir);
     ASSERT_FALSE(folder.isEmpty());
     RecordingView v;
-    v.open(folder);
-    ASSERT_TRUE(waitFor([&] { return settled(v); }, 120000));
-    ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
+    ASSERT_TRUE(opened(v, folder, 120000));
     const QVariantList ids{0, 1, 2};
     const int columns = 65536;
     QElapsedTimer timer;

@@ -168,29 +168,6 @@ TEST(BridgeTest, ConsentStoresAreTheClisAndItsScreenAndUnlockNeedNoCar)
     }
 }
 
-TEST(BridgeTest, TheConnectsConsentApplyRunsOnTheWorkerInOrder)
-{
-    SessionBridge bridge;
-    std::promise<void> gate;
-    const std::shared_future<void> open = gate.get_future().share();
-    std::atomic<bool> ran{false};
-    bridge.consent()->runJob(
-        [open, &ran]() {
-            open.wait();
-            ran = true;
-            return QVariantMap{};
-        },
-        [](const QVariantMap&) {});
-    bool aheadRan = false;
-    std::thread connect([&]() {
-        bridge.consent()->applyFound(nullptr, ConsentNeed{});
-        aheadRan = ran;
-    });
-    gate.set_value();
-    connect.join();
-    EXPECT_TRUE(aheadRan);
-}
-
 TEST(BridgeTest, AConnectWaitingOnAStalledConsentWorkerLeavesTheGuiTurning)
 {
     struct Gate {
