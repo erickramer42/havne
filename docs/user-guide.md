@@ -267,7 +267,7 @@ write has run only against the simulated ECU, never on a car.
 4. A flash, restore or recover offers **Cancel** until its first erase, as `havne-cli` and the Python binding do:
    the run stops cleanly and nothing is erased or written. The steps before the erase take seconds, so
    **Cancel** is for a stall there (a slow unlock, the wait for the VIN). Past the first erase the app says
-   "Don't interrupt: this takes a while" and hides **Cancel**, and `havne-cli` asks you to keep its window and
+   "Don't interrupt: this takes a while" and hides **Cancel** through the close that follows, and `havne-cli` asks you to keep its window and
    the link to the car open until it ends. **Cancel** comes back at the ignition-off prompt, where the write
    is whole and closing is safe. A copy keeps its **Cancel**. At a plan's "turn the ignition off now" question `havne-cli` repeats the
    question until the module goes quiet; Ctrl+C there says the write is whole and journaled and whether the
