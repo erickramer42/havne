@@ -193,6 +193,12 @@ inline bool codes_set_again(const session_run& o, uint32_t rx)
     return false;
 }
 
+inline bool codes_write_whole(const session_run& o)
+{
+    return o.p == nullptr || !o.p->has_flash ||
+           o.f.result == flash_end::written;
+}
+
 inline void codes_judge(const ecuio_session_t* s, session_run& o, uint32_t m)
 {
     module_codes& d = o.cmods[m];
@@ -220,7 +226,8 @@ inline void codes_judge(const ecuio_session_t* s, session_run& o, uint32_t m)
     if (judged && o.got_found > kCodesKept) {
         (void)codes_add(s, o, m, 0, ECUIO_OPERATION_CODE_NOT_JUDGED);
     }
-    const bool clear = o.clear_caused && !d.plan_cleared && judged &&
+    const bool clear = o.clear_caused && codes_write_whole(o) &&
+                       !d.plan_cleared && judged &&
                        o.got_found <= kCodesKept &&
                        (!o.codes_again || (any && !codes_set_again(o, rx)));
     for (uint32_t i = 0; clear && any && i < kept; ++i) {
@@ -725,6 +732,12 @@ inline void codes_summary(const session_run& o, char* out, size_t cap)
         ecuio_append_text(out, cap, at, "%s%u more not kept",
                           o.codes_n == 0 ? "codes the run caused: " : "; ",
                           static_cast<unsigned>(o.codes_over));
+    }
+    if (o.clear_caused && !codes_write_whole(o) && !o.p->close_ignition_off) {
+        ecuio_append_text(out, cap, at,
+                          "%sthe write didn't end whole: its clear of the "
+                          "modules' codes wasn't sent",
+                          at == 0 ? "" : "; ");
     }
 }
 

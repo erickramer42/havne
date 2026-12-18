@@ -264,20 +264,14 @@ write has run only against the simulated ECU, never on a car.
 3. Every write is held to the module's **memory map** in the plugin ([ADR-0072](adr/flash.md)): a flash
    naming no map is refused at import, a module whose identifier (hardware, software or base) the map
    doesn't list is refused before anything is sent, and a request outside the map never goes out.
-4. A flash, restore or recover offers **Cancel** until its first erase, as `havne-cli` and the Python binding do:
-   the run stops cleanly and nothing is erased or written. The steps before the erase take seconds, so
-   **Cancel** is for a stall there (a slow unlock, the wait for the VIN). Past the first erase the app says
-   "Don't interrupt: this takes a while" and hides **Cancel** through the close that follows, and `havne-cli` asks you to keep its window and
-   the link to the car open until it ends. **Cancel** comes back at the ignition-off prompt, where the write
-   is whole and closing is safe. A copy keeps its **Cancel**. At a plan's "turn the ignition off now" question `havne-cli` repeats the
-   question until the module goes quiet; Ctrl+C there says the write is whole and journaled and whether the
-   question was stopped. If it wasn't, turning the ignition off sends the plan's clear of trouble codes, and
-   closing the window leaves the codes as they are.
-5. A flash, restore or recover ends by clearing trouble codes as a copy does, under the write's own question
-   (its lines say so): each module whose codes were read before and after loses every stored code and freeze
-   frame, and its readiness monitors start over; a plan with an ignition-off close sends its own clear instead.
-   `havne-cli`'s `--keep-codes` and Python's `clear_caused=False` send no such clear, and the end names any code
-   the run set; a plan whose own close clears refuses `--keep-codes`.
+4. A flash, restore or recover offers **Cancel** until its first erase: nothing is erased or written; the steps before it
+   take seconds (a slow unlock, the wait for the VIN). Past it the app says "Don't interrupt: this takes a while" and hides
+   **Cancel** until the ignition-off prompt, where the write is whole and closing is safe; `havne-cli` asks you to keep its
+   window and the link open until it ends. A copy keeps its **Cancel**. At "turn the ignition off now" `havne-cli` repeats
+   the question until the module goes quiet; Ctrl+C there says the write is whole and journaled and whether the question was
+   stopped. If it wasn't, turning the ignition off sends the plan's clear of trouble codes.
+5. A write that ends whole clears trouble codes as a copy does, under its own question (an ignition-off close sends the
+   plan's own clear instead); any other end, `--keep-codes` or Python's `clear_caused=False` sends none.
 6. A flash ends saying every sector was written. Where the plugin declares a read of the module's memory, the image
    was also read back and compared byte for byte; a flash through a helper isn't read back, and its end says so.
 7. A flash that stops part-written leaves only **Recover...** until the module is whole; Home lists it from the start

@@ -1316,7 +1316,7 @@ if(TARGET havne-cli)
         "name one with --operation")
     app_cli_usage_says(DumpAnUnknownPlanIsUsage
         "dump|mock://x?profile=plugin.copier.base|--plugin|${CMAKE_CURRENT_SOURCE_DIR}/fixtures/plugins/operation.json|--out|d|--operation|none"
-        "the plugin declares no plan 'none'")
+        "the plugin declares no dump plan 'none'")
     app_cli_usage_says(DumpsVerifyWithoutAFileIsUsage "dumps|verify"
         "dumps takes verify <file>")
     set(_cli_sha 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef)

@@ -413,4 +413,49 @@ TEST(SessionOperationTest, EveryJudgedModuleIsClearedUnderConsent)
         EXPECT_EQ(o->codes_n, row.recorded);
     }
 }
+
+TEST(SessionOperationTest, AWriteClearsOnlyOnceItIsWhole)
+{
+    using namespace ecuio_operation;
+    const auto s = std::make_unique<ecuio_session_t>();
+    s->module_rx = {0x608};
+    const char* const kept =
+        "the write didn't end whole: its clear of the modules' codes wasn't "
+        "sent";
+    const struct {
+        bool write;
+        flash_end result;
+        bool clear;
+    } rows[] = {
+        {false, flash_end::none, true},
+        {true, flash_end::written, true},
+        {true, flash_end::canceled, false},
+        {true, flash_end::refused, false},
+    };
+    for (const auto& row : rows) {
+        SCOPED_TRACE(&row - rows);
+        plan p;
+        p.has_flash = row.write;
+        const auto o = std::make_unique<session_run>();
+        o->p = &p;
+        o->f.result = row.result;
+        o->clear_caused = true;
+        o->got_found = 2;
+        o->got_codes[0] = 0xC12100u;
+        o->got_codes[1] = 0xC12101u;
+        o->got_status[0] = o->got_status[1] = 9;
+        module_codes& d = o->cmods[0];
+        d.before_read = true;
+        d.before_n = 2;
+        d.before[0] = o->got_codes[0];
+        d.before[1] = o->got_codes[1];
+        codes_judge(s.get(), *o, 0);
+        EXPECT_EQ(d.at, row.clear ? codes_next::clear : codes_next::done);
+        char words[256];
+        codes_summary(*o, words, sizeof words);
+        EXPECT_EQ(std::string(words).find(kept) != std::string::npos,
+                  !row.clear)
+            << words;
+    }
+}
 } // namespace

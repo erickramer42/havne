@@ -354,15 +354,20 @@ def held_case(c):
     return None
 
 
-def kernel_write(c, command, extra, flash, plugin=None, env_extra=None):
+def wired_write(c, command, extra, flash="1", plugin=None, env_extra=None):
     logs = tempfile.mkdtemp(prefix="wire-", dir=c.d)
     code, rows, err = c.write(
-        command, extra, flash=flash, plugin=plugin or c.kernel,
-        env_extra={"ECUIO_FAKE_KERNEL": "1", "ECUIO_SUR_LOG_FRAMES": "1",
-                   "TMP": logs, "TEMP": logs, **(env_extra or {})})
+        command, extra, flash=flash, plugin=plugin,
+        env_extra={"ECUIO_SUR_LOG_FRAMES": "1", "TMP": logs, "TEMP": logs,
+                   **(env_extra or {})})
     sent = [x.split(": ", 2)[2].split()[2:] for x in
             surrogate_log(logs).splitlines() if "OP_WRITE frame:" in x]
     return code, rows, err, [" ".join(f) for f in sent]
+
+
+def kernel_write(c, command, extra, flash, plugin=None, env_extra=None):
+    return wired_write(c, command, extra, flash, plugin or c.kernel,
+                       {"ECUIO_FAKE_KERNEL": "1", **(env_extra or {})})
 
 
 def first_at(sent, head):
@@ -620,6 +625,7 @@ def plans_case(c):
         return f"plans: exit {code} {rows!r} {err!r}"
     dump = c.args("dump", ["--operation", "flash-code", "--out", c.d],
                   folder=False, plugin=c.chain)
+    dump.remove("--battery-support")
     code, out, err = run(c.cli, dump, c.env())
     if code != 2 or out.strip() or "plan 'flash-code' is a flash" not in err:
         return f"plans: a dump of a flash plan: exit {code} {out!r} {err!r}"
@@ -631,14 +637,14 @@ def codes_case(c):
     --keep-codes drops the line and sends no clear, and is refused before
     connecting for a plan whose own close clears"""
     for extra, kept in (([], False), (["--keep-codes"], True)):
-        code, rows, err = c.write("flash", ["--image", c.image,
-                                            "--own-restore"] + extra)
+        code, rows, err, sent = wired_write(
+            c, "flash", ["--image", c.image, "--own-restore"] + extra)
         lines = [r.get("line") for r in of_type(rows, "confirm")]
-        cleared = [r for r in of_type(rows, "caused")
-                   if r.get("module_cleared")]
+        cleared = first_at(sent, "07 E0 14 FF FF FF") != len(sent)
         if code != 0 or ended(rows).get("end") != "written" \
-                or ("clear-caused" in lines) == kept or bool(cleared) == kept:
-            return f"codes {extra!r}: exit {code} {lines!r} {cleared!r} {err!r}"
+                or ("clear-caused" in lines) == kept or cleared == kept:
+            return f"codes {extra!r}: exit {code} {lines!r} {sent[-6:]!r} " \
+                f"{err!r}"
     give_consent(c.cli, c.kernel_close, c.store())
     code, rows, err = c.write("flash", ["--image", plan_images(
         c, c.kernel_close, "flash-code")[-1], "--keep-codes"],
