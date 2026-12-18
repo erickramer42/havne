@@ -102,7 +102,7 @@ Release engineering: signed Android builds, background sessions, symbols, SBOM a
 
 ## [requests](requests.md)
 
-The request engine, protocol profiles, session info and declared sessions.
+The request engine, protocol profiles, session info, declared sessions and KWP2000 on the K-line.
 
 - Protocol profiles (0013)
 - Request engine (0015)
@@ -110,6 +110,7 @@ The request engine, protocol profiles, session info and declared sessions.
 - `uds-generic` (0020)
 - Reads in the extended session (0060)
 - A module's session declared by its signals (0067)
+- KWP2000 on the K-line, a plan's second protocol (0078)
 
 ## [signals](signals.md)
 

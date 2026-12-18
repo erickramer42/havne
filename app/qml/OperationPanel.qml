@@ -15,6 +15,7 @@ Rectangle {
     property var runState: ({})
     property bool running: false
     property bool spent: false
+    property bool done: false
     property bool pastFloor: false
     readonly property bool beyondFloor: pastFloor || runState.pastFloor === true
     property bool fileOffered: true
@@ -45,11 +46,19 @@ Rectangle {
         checklist.clear()
     }
 
+    function copyWords(c) {
+        if (!(c.utc > 0))
+            return c.name
+        const when = new Date(c.utc * 1000).toISOString().replace("T", " ").slice(0, 19) + " UTC"
+        const name = plan.title !== undefined && plan.title !== "" ? plan.title : (plan.id ?? "")
+        return name !== "" ? qsTr("%1 · %2").arg(when).arg(name) : when
+    }
+
     readonly property var sources: {
         const out = []
         for (const c of copies) {
             if (c.copy && parseInt(c.ecu, 16) === parseInt(plan.ecu ?? "0", 16))
-                out.push({ key: "copy", name: c.name, label: c.name })
+                out.push({ key: "copy", name: c.name, label: copyWords(c) })
         }
         if (needsSource && fileOffered)
             out.push({ key: "file", name: "", label: qsTr("A file...") })
@@ -67,6 +76,7 @@ Rectangle {
                                   ? sources[sourceBox.currentIndex] : null
     readonly property bool sourceReady: !needsSource || (pickedLabel !== "" && source !== null && source.label === pickedLabel
                                         && (source.key !== "file" || pickedFile !== ""))
+    readonly property bool asking: !running && !done
     readonly property bool atIgnitionOff: running && runState.phase === "ignition_off"
 
     function primaryWords() {
@@ -112,12 +122,30 @@ Rectangle {
         }
         return a
     }
+    function capitalized(t) { return t.length > 0 ? t.charAt(0).toUpperCase() + t.slice(1) : t }
+    function phaseWords(phase) {
+        switch (phase) {
+        case "checking": return qsTr("Checking")
+        case "preconditions": return qsTr("Checking the vehicle")
+        case "unlocking": return qsTr("Unlocking the module")
+        case "reading": return qsTr("Reading")
+        case "comparing": return qsTr("Comparing")
+        case "saving": return qsTr("Saving the copy")
+        case "erasing": return qsTr("Erasing")
+        case "writing": return qsTr("Writing")
+        case "verifying": return qsTr("Checking what was written")
+        case "leaving": return qsTr("Closing the session")
+        case "ignition_off": return qsTr("Waiting for the ignition to go off")
+        case "done": return qsTr("Done")
+        default: return phase
+        }
+    }
     function progressText() {
         const s = runState
         if (s.phase === undefined || s.phase === "")
             return ""
         const sectors = s.sectors > 0 ? qsTr(" · sector %1 of %2").arg(s.sectorsDone).arg(s.sectors) : ""
-        return qsTr("%1 · %2 %").arg(s.phase).arg(s.percent ?? 0) + sectors
+        return qsTr("%1 · %2 %").arg(phaseWords(s.phase)).arg(s.percent ?? 0) + sectors
     }
 
     implicitHeight: body.implicitHeight + 2 * Theme.pageMargin
@@ -141,8 +169,38 @@ Rectangle {
             font.weight: Font.DemiBold
             color: Theme.text
         }
+        ColumnLayout {
+            objectName: "operationIgnitionPrompt"
+            visible: root.atIgnitionOff
+            Layout.fillWidth: true
+            spacing: 6
+            Label {
+                textFormat: Text.PlainText
+                objectName: "operationIgnitionOff"
+                visible: root.atIgnitionOff
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: qsTr("Turn the ignition off now. The codes are cleared once the module stops answering.")
+                font.weight: Font.DemiBold
+                color: Theme.warning
+            }
+            Label {
+                textFormat: Text.PlainText
+                objectName: "operationWriteWhole"
+                visible: root.atIgnitionOff && root.noInterrupt
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: qsTr("The write is whole. Canceling now to close is safe.")
+                color: Theme.text
+            }
+            ThemedButton {
+                objectName: "operationIgnitionCancel"
+                text: qsTr("Cancel")
+                onClicked: root.cancelChosen()
+            }
+        }
         Repeater {
-            model: root.lines.filter(l => (l.key !== "clear-caused" || root.kind === "dump") && l.key !== "own-restore")
+            model: !root.asking ? [] : root.lines.filter(l => (l.key !== "clear-caused" || root.kind === "dump") && l.key !== "own-restore")
             Label {
                 id: line
                 required property var modelData
@@ -156,7 +214,7 @@ Rectangle {
             }
         }
         ColumnLayout {
-            visible: root.needsSource && !root.running
+            visible: root.needsSource && root.asking
             Layout.fillWidth: true
             spacing: 4
             Label {
@@ -201,7 +259,7 @@ Rectangle {
         RecoveryPick {
             id: pick
             objectName: "recoveryPick"
-            visible: root.needsPick && !root.running
+            visible: root.needsPick && root.asking
             Layout.fillWidth: true
             candidates: root.candidates
             vehicles: root.vehicles
@@ -209,27 +267,27 @@ Rectangle {
         RecoveryChecklist {
             id: checklist
             objectName: "recoveryChecklist"
-            visible: root.recovering && !root.running
+            visible: root.recovering && root.asking
             Layout.fillWidth: true
         }
         ThemedCheckBox {
             id: parkedBox
             objectName: "operationParked"
-            visible: !root.running && root.writes && !root.recovering
+            visible: root.asking && root.writes && !root.recovering
             Layout.fillWidth: true
             text: qsTr("The vehicle is parked, its engine off and the ignition on")
         }
         ThemedCheckBox {
             id: batteryBox
             objectName: "operationBattery"
-            visible: !root.running && root.kind !== "dump" && !root.recovering
+            visible: root.asking && root.kind !== "dump" && !root.recovering
             Layout.fillWidth: true
             text: qsTr("A battery support unit holds the voltage")
         }
         ThemedCheckBox {
             id: ownRestoreBox
             objectName: "operationOwnRestore"
-            visible: !root.running && root.ownRestoreLine !== null
+            visible: root.asking && root.ownRestoreLine !== null
             Layout.fillWidth: true
             text: qsTr("I hold my own restore of this module")
         }
@@ -245,7 +303,7 @@ Rectangle {
         ThemedCheckBox {
             id: clearCausedBox
             objectName: "operationClearCaused"
-            visible: !root.running && root.causedLine !== null
+            visible: root.asking && root.causedLine !== null
             Layout.fillWidth: true
             text: root.causedLine?.words ?? ""
         }
@@ -256,25 +314,6 @@ Rectangle {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             text: root.running ? root.progressText() : ""
-            color: Theme.text
-        }
-        Label {
-            textFormat: Text.PlainText
-            objectName: "operationIgnitionOff"
-            visible: root.atIgnitionOff
-            Layout.fillWidth: true
-            wrapMode: Text.Wrap
-            text: qsTr("Turn the ignition off now. The codes are cleared once the module stops answering.")
-            font.weight: Font.DemiBold
-            color: Theme.warning
-        }
-        Label {
-            textFormat: Text.PlainText
-            objectName: "operationWriteWhole"
-            visible: root.atIgnitionOff && root.noInterrupt
-            Layout.fillWidth: true
-            wrapMode: Text.Wrap
-            text: qsTr("The write is whole. Canceling now to close is safe.")
             color: Theme.text
         }
         Label {
@@ -298,7 +337,7 @@ Rectangle {
         }
         Repeater {
             objectName: "operationWarnings"
-            model: root.runState.warnings ?? []
+            model: (root.runState.warnings ?? []).filter(w => root.writes || !w.startsWith("the vehicle was not said to be parked"))
             Label {
                 required property string modelData
                 required property int index
@@ -307,7 +346,7 @@ Rectangle {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 wrapMode: Text.Wrap
-                text: modelData
+                text: root.capitalized(modelData)
                 color: Theme.warning
             }
         }
@@ -318,7 +357,7 @@ Rectangle {
             Layout.fillWidth: true
             Layout.minimumWidth: 0
             wrapMode: Text.Wrap
-            text: root.note
+            text: root.capitalized(root.note)
             color: Theme.warning
         }
         RecoveryRetry {
@@ -334,7 +373,7 @@ Rectangle {
             spacing: Theme.spacing
             ThemedButton {
                 objectName: "operationStart"
-                visible: !root.running
+                visible: root.asking
                 highlighted: true
                 text: root.primaryWords()
                 enabled: (root.recovering ? root.powerReady : (parkedBox.checked || !root.writes))
@@ -343,7 +382,7 @@ Rectangle {
             }
             ThemedButton {
                 objectName: "operationCancel"
-                visible: root.running && (!root.noInterrupt || root.atIgnitionOff || !root.beyondFloor)
+                visible: root.running && !root.atIgnitionOff && (!root.noInterrupt || !root.beyondFloor)
                 text: qsTr("Cancel")
                 onClicked: root.cancelChosen()
             }
