@@ -1,0 +1,4 @@
+### Changed
+- The ignition-off prompt of a flash, restore or recovery sits at the top of its panel with Cancel beside it, and the progress and the end note use plain words instead of the phase and end names; a write that ends after a cancel at ignition-off says the codes were not cleared.
+- A module's unfinished flash is said once, in the band; core's refusals and warnings start with a capital; a dump no longer shows the warning about a vehicle not said to be parked, which it can't be asked about; a copy to write back is named by its date and plan; a finished run's panel keeps only its note and Close.
+- A replaced plugin's Settings shows its current consent record only.

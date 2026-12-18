@@ -181,6 +181,37 @@ Page {
         else
             benchDialog.open()
     }
+    property bool canceledAtIgnition: false
+    property bool operationDone: false
+    function endWords(end) {
+        switch (end) {
+        case "saved": return qsTr("The copy was saved")
+        case "canceled": return qsTr("Canceled")
+        case "refused": return qsTr("Refused")
+        case "no_answer": return qsTr("The module didn't answer")
+        case "differ": return qsTr("What was read back differs")
+        case "identity_changed": return qsTr("The module's identity changed")
+        case "unlock_refused": return qsTr("The module refused the unlock")
+        case "session_lost": return qsTr("The session was lost")
+        case "link_lost": return qsTr("The link was lost")
+        case "file": return qsTr("The file couldn't be used")
+        case "bad_reply": return qsTr("The module sent a reply Havne couldn't use")
+        case "engine_running": return qsTr("The engine is running")
+        case "moving": return qsTr("The vehicle is moving")
+        case "voltage_low": return qsTr("The voltage is too low")
+        case "voltage_high": return qsTr("The voltage is too high")
+        case "written": return canceledAtIgnition
+                               ? qsTr("The write finished. The ignition-off step was canceled, so the codes were not cleared")
+                               : qsTr("The write finished")
+        case "check_failed": return qsTr("A check failed")
+        case "recovery_needed": return qsTr("Recovery is needed")
+        case "recovered": return qsTr("Recovered")
+        case "identity_unmatched": return qsTr("The module doesn't match")
+        case "outside_plan": return qsTr("The run left its plan")
+        case "done": return qsTr("Done")
+        default: return end
+        }
+    }
     function endNote(end, words) {
         const recovering = operating !== null && operating.kind === "recover"
         if (end === "identity_unmatched" && recovering) {
@@ -189,7 +220,8 @@ Page {
         }
         if (end === "no_answer" && recovering)
             return qsTr("The module's bootloader didn't answer.")
-        return words !== "" ? qsTr("Ended %1: %2").arg(end).arg(words) : qsTr("Ended %1").arg(end)
+        const head = endWords(end)
+        return words !== "" ? qsTr("%1: %2").arg(head).arg(words.charAt(0).toUpperCase() + words.slice(1)) : head
     }
     function plansOf(e) { return plans.filter(p => sameEcu(p.ecu, e.ecu)) }
     function heldOf(e) { return held.find(h => sameEcu(h.ecu, e.ecu)) ?? null }
@@ -198,6 +230,8 @@ Page {
         operating = { plan: plan, kind: kind,
                       lines: JSON.parse(JSON.stringify(Bridge.operation.confirmFor(plan.index, kind))) }
         operationNote = ""
+        operationDone = false
+        canceledAtIgnition = false
         operationAsksAgain()
         if (kind !== "dump")
             Bridge.operation.refreshCopies()
@@ -233,6 +267,7 @@ Page {
             operationPanel.spent = false
     }
     function operationCancel() {
+        canceledAtIgnition = root.operationState.phase === "ignition_off"
         const r = Bridge.operation.cancel()
         operationNote = r.words
         if (r.pastFloor === true)
@@ -241,6 +276,8 @@ Page {
     Connections {
         target: Bridge.operation
         function onStarted(ok, words) {
+            if (ok)
+                root.operationDone = false
             if (!ok) {
                 root.operationNote = root.refusalNote(words)
                 operationPanel.spent = false
@@ -255,6 +292,8 @@ Page {
                 root.recoverNoAnswers = end === "no_answer" ? root.recoverNoAnswers + 1
                                         : end === "recovered" ? 0 : root.recoverNoAnswers
             root.operationNote = root.endNote(end, words)
+            root.operationDone = root.operating !== null && (root.operating.kind !== "recover" || end === "recovered")
+                                 && root.heldOf(root.operating.plan) === null
             root.operationAsksAgain()
             if (root.operating !== null && root.operating.kind !== "recover"
                     && root.heldOf(root.operating.plan) !== null)
@@ -700,6 +739,7 @@ Page {
                     onBenchExportChosen: root.benchExportOpen()
                     runState: root.operationState
                     running: Bridge.operation.running
+                    done: root.operationDone
                     fileOffered: !Theme.mobile
                     note: root.operationNote
                     pickedFile: root.pickedImage

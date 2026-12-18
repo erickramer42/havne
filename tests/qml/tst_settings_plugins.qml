@@ -9,6 +9,17 @@ SettingsKit {
     id: testCase
     name: "SettingsPlugins"
 
+    function test_aReplacedPluginShowsItsCurrentConsentOnly() {
+        const page = createPage()
+        const part = find(page, "settingsConsents")
+        const old = { id: "acme", fingerprint: "aa", file: false }
+        const now = { id: "acme", fingerprint: "bb", file: false }
+        const gone = { id: "gone", fingerprint: "cc", file: false }
+        const own = { id: "acme", fingerprint: "dd", file: true }
+        compare(part.currentRecords([old, now, gone, own], [{ id: "acme", fingerprint: "bb" }]), [now, gone, own])
+        compare(part.currentRecords([old], []), [old], "a plugin no longer installed keeps its record to withdraw")
+    }
+
     function test_removeThisVariantAsksFirst() {
         const page = createPage()
         press(page, "vehicleNew")

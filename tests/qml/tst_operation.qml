@@ -233,11 +233,60 @@ TestCase {
         p.pastFloor = true
         verify(!find(p, "operationCancel").visible, "a refused cancel hides it")
         p.runState = { phase: "writing", percent: 40, sectors: 8, sectorsDone: 3, pastFloor: true }
-        compare(find(p, "operationProgress").text, "writing · 40 % · sector 3 of 8")
+        compare(find(p, "operationProgress").text, "Writing · 40 % · sector 3 of 8")
         p.runState = { phase: "reading", warnings: ["the vehicle is moving (12 km/h): a dump belongs on a parked vehicle"] }
-        compare(find(p, "operationWarning_0").text, "the vehicle is moving (12 km/h): a dump belongs on a parked vehicle")
+        compare(find(p, "operationWarning_0").text, "The vehicle is moving (12 km/h): a dump belongs on a parked vehicle")
         p.note = "the module's software is part-written: a cancel now would leave it so"
         verify(find(p, "operationNote").visible)
+    }
+
+    function test_theProgressSaysEachPhaseInPlainWords() {
+        const p = panel({ running: true, kind: "flash", plan: flashPlan })
+        const words = { ignition_off: "Waiting for the ignition to go off", leaving: "Closing the session",
+                        unlocking: "Unlocking the module", verifying: "Checking what was written" }
+        for (const k in words) {
+            p.runState = { phase: k, percent: 100 }
+            compare(find(p, "operationProgress").text, words[k] + " · 100 %")
+        }
+        p.runState = { phase: "ignition_off", warnings: ["a warning"] }
+        const prompt = find(p, "operationIgnitionPrompt")
+        verify(prompt.visible)
+        const warn = find(p, "operationWarning_0")
+        tryVerify(() => prompt.y + prompt.height <= warn.y, 2000, "the prompt sits above the warnings")
+    }
+
+    function test_aWarningAboutParkingShowsOnlyWhereTheBoxExists() {
+        const w = ["the vehicle was not said to be parked: park it, ignition on, engine off by the key", "the battery is low"]
+        const d = panel({ kind: "dump", plan: dumpPlan, running: true, runState: { phase: "reading", warnings: w } })
+        compare(find(d, "operationWarning_0").text, "The battery is low")
+        verify(findChild(d, "operationWarning_1") === null)
+        const f = panel({ kind: "flash", plan: flashPlan, running: true, runState: { phase: "reading", warnings: w } })
+        compare(find(f, "operationWarning_0").text.indexOf("The vehicle was not said"), 0)
+    }
+
+    function test_aCopyIsNamedByItsDateAndPlan() {
+        const a = { name: "20231114-7e0-abcdef.havnedump", copy: true, ecu: "0x7E8", utc: 1700000000 }
+        const p = panel({ kind: "restore", plan: flashPlan, copies: [a] })
+        compare(find(p, "operationSource").model[0], "2023-11-14 22:13:20 UTC · Write the calibration")
+    }
+
+    function test_theEndNoteSaysWhatHappenedInPlainWords() {
+        const page = createTemporaryObject(pageMaker, testCase.parent)
+        compare(page.endNote("saved", ""), "The copy was saved")
+        compare(page.endNote("written", ""), "The write finished")
+        page.canceledAtIgnition = true
+        compare(page.endNote("written", ""),
+                "The write finished. The ignition-off step was canceled, so the codes were not cleared")
+    }
+
+    function test_aFinishedRunHidesItsQuestion() {
+        const p = panel({ kind: "flash", plan: flashPlan })
+        verify(find(p, "operationStart").visible)
+        p.done = true
+        verify(!find(p, "operationStart").visible)
+        verify(!find(p, "operationParked").visible)
+        verify(findChild(p, "operationLine_road-use") === null)
+        verify(find(p, "operationClose").visible)
     }
 
     function test_aDumpRunKeepsItsCancel() {
@@ -254,14 +303,15 @@ TestCase {
         verify(find(p, "operationNoInterrupt").visible)
         verify(!find(p, "operationWriteWhole").visible)
         p.runState = { phase: "ignition_off" }
-        verify(find(p, "operationCancel").visible, "the ignition-off prompt offers Cancel")
+        verify(find(p, "operationIgnitionCancel").visible, "the ignition-off prompt offers Cancel beside it")
+        verify(!find(p, "operationCancel").visible, "one Cancel at a time")
         verify(find(p, "operationWriteWhole").visible)
         compare(find(p, "operationWriteWhole").text, "The write is whole. Canceling now to close is safe.")
         verify(!find(p, "operationNoInterrupt").visible)
         spy.target = p
         spy.signalName = "cancelChosen"
         spy.clear()
-        find(p, "operationCancel").clicked()
+        find(p, "operationIgnitionCancel").clicked()
         compare(spy.count, 1, "the same cancel call")
         p.runState = { phase: "writing" }
         verify(!find(p, "operationCancel").visible, "Cancel goes again after the prompt phase")
@@ -324,7 +374,7 @@ TestCase {
         verify(start.enabled)
         Bridge.operation.ended("done", "")
         verify(open.visible, "the end's words stay in place")
-        compare(find(open, "operationNote").text, "Ended done")
+        compare(find(open, "operationNote").text, "Done")
         verify(!parked.checked, "a run's end asks parked again")
         verify(!battery.checked)
         compare(open.pickedFile, "")
@@ -341,13 +391,10 @@ TestCase {
         Bridge.operation.ended("recovery_needed", "keep the ignition on: recover now")
         const open = find(page, "operationPanel")
         compare(open.kind, "recover", "a held end offers the recovery alone")
-        compare(find(open, "operationNote").text, "Ended recovery_needed: keep the ignition on: recover now")
+        compare(find(open, "operationNote").text, "Recovery is needed: Keep the ignition on: recover now")
         find(open, "operationClose").clicked()
-        verify(find(card, "heldState").visible)
-        compare(find(card, "heldState").text, "A flash of this module didn't finish: recover it?")
-        page.held = [heldWithWords]
-        compare(find(card, "heldState").text,
-                "A flash of this module didn't finish: recover it? " + heldWords)
+        verify(find(card, "opRecover").visible)
+        verify(findChild(card, "heldState") === null, "the band says it once")
         page.held = [heldEntry]
         verify(!find(card, "opFlash_write").visible, "no flash, restore or copy while held")
         verify(!find(card, "opRestore_write").visible)

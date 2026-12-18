@@ -10,10 +10,16 @@ ColumnLayout {
     objectName: "settingsConsents"
     required property SettingsPage host
 
-    readonly property var records: JSON.parse(JSON.stringify(Bridge.consent.records))
+    readonly property var allRecords: JSON.parse(JSON.stringify(Bridge.consent.records))
+    readonly property var installed: JSON.parse(JSON.stringify(host.picksPart.pluginList))
+    readonly property var records: currentRecords(allRecords, installed)
     readonly property var talking: host.picksPart.pluginList.filter(p => p.ok && p.conversation === true)
     property string note: ""
 
+    function currentRecords(all, plugins) {
+        return all.filter(r => r.file === true || !plugins.some(p => p.id === r.id)
+                               || plugins.some(p => p.id === r.id && p.fingerprint === r.fingerprint))
+    }
     function allowedRecord(plugin) {
         return root.records.find(r => r.fingerprint === plugin.fingerprint) ?? null
     }
