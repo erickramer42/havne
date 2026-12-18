@@ -299,7 +299,6 @@ void SessionBridge::clearFrames()
     m_frameLog->clear();
     m_currentFrameCount = 0;
     notifyFrameCounts();
-    emit framesReset();
 }
 
 void SessionBridge::onFrame(const ecuio_frame_t* frame, void* user_data)

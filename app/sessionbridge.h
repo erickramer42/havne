@@ -758,7 +758,6 @@ public slots:
 signals:
     void connectedChanged(bool);
     void frameCountChanged();
-    void framesReset();
     void droppedFramesChanged(int);
     void overflowFramesChanged();
     void notifyCountChanged(int newCount);
