@@ -13,7 +13,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <string>
 #include <thread>
+#include <vector>
 #include "test_paths.h"
 
 namespace {
@@ -72,129 +74,90 @@ uint32_t get_u32(const unsigned char* buf)
 
 } // namespace
 
-TEST(J2534RoutingTest, X64WriteIoctlFilterRoundTrips)
+TEST(J2534RoutingTest, EachArchitecturesFakeRoundTripsThroughTheSurrogate)
 {
     LenientFake lenient;
-    ecuio_j2534_device_t dev;
-    make_device(&dev, FAKE_J2534_DLL_PATH);
-
-    ecuio_j2534_handle_t* h = nullptr;
-    ASSERT_EQ(ecuio_j2534_open(&dev, &h), ECUIO_OK);
-    EXPECT_EQ(ecuio_j2534_backend(h), ECUIO_BACKEND_J2534_SURROGATE);
-
-    unsigned long channel = 0;
-    ASSERT_EQ(ecuio_j2534_connect_channel(h, 500000, 0, &channel), ECUIO_OK);
-
-    const unsigned char req[3] = {0x01, 0x0C, 0x00};
-    const unsigned char expect[3] = {0x41, 0x0C, 0x00};
-    uint32_t num_written = 0;
-    ASSERT_EQ(ecuio_j2534_write_frame(h, channel, req, 3, 0, 1000,
-                                      &num_written),
-              ECUIO_OK);
-    EXPECT_EQ(num_written, 1u);
-
-    ecuio_pt_rx_t frame = {};
-    ASSERT_TRUE(read_until(h, channel, &frame, 5000));
-    EXPECT_EQ(frame.data_size, 3);
-    EXPECT_EQ(memcmp(frame.data, expect, 3), 0);
-
-    constexpr uint32_t kParam = 0x11;
-    constexpr uint32_t kValue = 0xCAFE;
-    unsigned char in[8];
-    put_pair(in, kParam, kValue);
-    ASSERT_EQ(ecuio_j2534_ioctl(h, channel, ECUIO_PT_IOCTL_SET_CONFIG,
-                                  in, 8, nullptr, 0, nullptr),
-              ECUIO_OK);
-    unsigned char out[64];
-    uint32_t out_len = 0;
-    put_pair(in, kParam, 0);
-    ASSERT_EQ(ecuio_j2534_ioctl(h, channel, ECUIO_PT_IOCTL_GET_CONFIG,
-                                in, 8, out, sizeof(out), &out_len),
-              ECUIO_OK);
-    ASSERT_EQ(out_len, 8u);
-    EXPECT_EQ(get_u32(out), kParam);
-    EXPECT_EQ(get_u32(out + 4), kValue);
-
-    EXPECT_EQ(ecuio_j2534_ioctl(h, channel, 0x05,
-                                nullptr, 0, nullptr, 0, nullptr),
-              ECUIO_ERR_NOT_IMPLEMENTED);
-
-    const unsigned char mask[4]   = {0x00, 0x00, 0x07, 0xFF};
-    const unsigned char pattern[4] = {0x00, 0x00, 0x07, 0xE8};
-    unsigned long filter_id = 0;
-    ASSERT_EQ(ecuio_j2534_start_msg_filter(
-                  h, channel, ECUIO_PT_PASS_FILTER,
-                  mask, 4, pattern, 4, nullptr, 0, 0, &filter_id),
-              ECUIO_OK);
-    EXPECT_GE(filter_id, 1ul);
-    EXPECT_EQ(ecuio_j2534_stop_msg_filter(h, channel, filter_id), ECUIO_OK);
-    EXPECT_EQ(ecuio_j2534_stop_msg_filter(h, channel, filter_id),
-              ECUIO_ERR_VENDOR_REFUSED);
-
-    EXPECT_EQ(ecuio_j2534_disconnect_channel(h, channel), ECUIO_OK);
-    EXPECT_EQ(ecuio_j2534_close(h), ECUIO_OK);
-}
-
-TEST(J2534RoutingTest, X86FakeSelectsSurrogateBackendAndRoundTrips)
-{
-    const char* dll = std::getenv("ECUIO_FAKE_DLL");
-    if (dll == nullptr || dll[0] == '\0') {
-        GTEST_SKIP() << "cross-arch routing: ECUIO_FAKE_DLL unset "
-                        "(set to the Win32-tree fake; also set "
-                        "ECUIO_SURROGATE_EXE)";
+    const char* cross = std::getenv("ECUIO_FAKE_DLL");
+    std::vector<std::string> dlls{FAKE_J2534_DLL_PATH};
+    if (cross != nullptr && cross[0] != '\0') {
+        dlls.emplace_back(cross);
     }
+    for (const std::string& dll : dlls) {
+        SCOPED_TRACE(dll);
+        ecuio_j2534_device_t dev;
+        make_device(&dev, dll.c_str());
 
-    LenientFake lenient;
-    ecuio_j2534_device_t dev;
-    make_device(&dev, dll);
+        ecuio_j2534_handle_t* h = nullptr;
+        ASSERT_EQ(ecuio_j2534_open(&dev, &h), ECUIO_OK);
+        EXPECT_EQ(ecuio_j2534_backend(h), ECUIO_BACKEND_J2534_SURROGATE);
 
-    ecuio_j2534_handle_t* h = nullptr;
-    ASSERT_EQ(ecuio_j2534_open(&dev, &h), ECUIO_OK);
-    EXPECT_EQ(ecuio_j2534_backend(h), ECUIO_BACKEND_J2534_SURROGATE);
+        unsigned long channel = 0;
+        ASSERT_EQ(ecuio_j2534_connect_channel(h, 500000, 0, &channel),
+                  ECUIO_OK);
 
-    unsigned long channel = 0;
-    ASSERT_EQ(ecuio_j2534_connect_channel(h, 500000, 0, &channel), ECUIO_OK);
+        ASSERT_EQ(ecuio_j2534_inject_test_frame(h, kPayload, 8, 7000, 0),
+                  ECUIO_OK);
+        ecuio_pt_rx_t frame = {};
+        ASSERT_TRUE(read_until(h, channel, &frame, 10000));
+        EXPECT_EQ(frame.data_size, 8);
+        EXPECT_EQ(memcmp(frame.data, kPayload, 8), 0);
+        EXPECT_EQ(frame.timestamp, 7000u);
 
-    ASSERT_EQ(ecuio_j2534_inject_test_frame(h, kPayload, 8, 7000, 0),
-              ECUIO_OK);
+        const unsigned char req[3] = {0x01, 0x0C, 0x00};
+        const unsigned char expect[3] = {0x41, 0x0C, 0x00};
+        uint32_t num_written = 0;
+        ASSERT_EQ(ecuio_j2534_write_frame(h, channel, req, 3, 0, 1000,
+                                          &num_written),
+                  ECUIO_OK);
+        EXPECT_EQ(num_written, 1u);
+        ASSERT_TRUE(read_until(h, channel, &frame, 10000));
+        EXPECT_EQ(frame.data_size, 3);
+        EXPECT_EQ(memcmp(frame.data, expect, 3), 0);
 
-    ecuio_pt_rx_t frame = {};
-    ASSERT_TRUE(read_until(h, channel, &frame, 10000));
-    EXPECT_EQ(frame.data_size, 8);
-    EXPECT_EQ(memcmp(frame.data, kPayload, 8), 0);
-    EXPECT_EQ(frame.timestamp, 7000u);
+        constexpr uint32_t kParam = 0x11;
+        constexpr uint32_t kValue = 0xCAFE;
+        unsigned char in[8];
+        put_pair(in, kParam, kValue);
+        ASSERT_EQ(ecuio_j2534_ioctl(h, channel, ECUIO_PT_IOCTL_SET_CONFIG, in,
+                                    8, nullptr, 0, nullptr),
+                  ECUIO_OK);
+        unsigned char out[64];
+        uint32_t out_len = 0;
+        put_pair(in, kParam, 0);
+        ASSERT_EQ(ecuio_j2534_ioctl(h, channel, ECUIO_PT_IOCTL_GET_CONFIG, in,
+                                    8, out, sizeof(out), &out_len),
+                  ECUIO_OK);
+        ASSERT_EQ(out_len, 8u);
+        EXPECT_EQ(get_u32(out), kParam);
+        EXPECT_EQ(get_u32(out + 4), kValue);
+        EXPECT_EQ(ecuio_j2534_ioctl(h, channel, 0x05, nullptr, 0, nullptr, 0,
+                                    nullptr),
+                  ECUIO_ERR_NOT_IMPLEMENTED);
 
-    const unsigned char req[3] = {0x01, 0x0D, 0x00};
-    const unsigned char expect[3] = {0x41, 0x0D, 0x00};
-    uint32_t num_written = 0;
-    ASSERT_EQ(ecuio_j2534_write_frame(h, channel, req, 3, 0, 1000,
-                                      &num_written),
-              ECUIO_OK);
-    EXPECT_EQ(num_written, 1u);
-    ASSERT_TRUE(read_until(h, channel, &frame, 10000));
-    EXPECT_EQ(frame.data_size, 3);
-    EXPECT_EQ(memcmp(frame.data, expect, 3), 0);
+        const unsigned char mask[4] = {0x00, 0x00, 0x07, 0xFF};
+        const unsigned char pattern[4] = {0x00, 0x00, 0x07, 0xE8};
+        unsigned long filter_id = 0;
+        ASSERT_EQ(ecuio_j2534_start_msg_filter(h, channel, ECUIO_PT_PASS_FILTER,
+                                               mask, 4, pattern, 4, nullptr, 0,
+                                               0, &filter_id),
+                  ECUIO_OK);
+        EXPECT_GE(filter_id, 1ul);
+        EXPECT_EQ(ecuio_j2534_stop_msg_filter(h, channel, filter_id), ECUIO_OK);
+        EXPECT_EQ(ecuio_j2534_stop_msg_filter(h, channel, filter_id),
+                  ECUIO_ERR_VENDOR_REFUSED);
 
-    const unsigned char mask[4]   = {0x00, 0x00, 0x07, 0xFF};
-    const unsigned char pattern[4] = {0x00, 0x00, 0x07, 0xE8};
-    unsigned long filter_id = 0;
-    ASSERT_EQ(ecuio_j2534_start_msg_filter(
-                  h, channel, ECUIO_PT_PASS_FILTER,
-                  mask, 4, pattern, 4, nullptr, 0, 0, &filter_id),
-              ECUIO_OK);
-    EXPECT_GE(filter_id, 1ul);
-    EXPECT_EQ(ecuio_j2534_stop_msg_filter(h, channel, filter_id), ECUIO_OK);
+        EXPECT_EQ(ecuio_j2534_disconnect_channel(h, channel), ECUIO_OK);
+        EXPECT_EQ(ecuio_j2534_close(h), ECUIO_OK);
 
-    EXPECT_EQ(ecuio_j2534_disconnect_channel(h, channel), ECUIO_OK);
-    EXPECT_EQ(ecuio_j2534_close(h), ECUIO_OK);
-
-    char uri[600];
-    snprintf(uri, sizeof(uri), "j2534://%s?baud=500000&profile=raw", dll);
-    ecuio_session_t* session = nullptr;
-    ASSERT_EQ(ecuio_session_create(uri, &session), ECUIO_OK);
-    EXPECT_EQ(ecuio_session_start(session), ECUIO_OK);
-    EXPECT_EQ(ecuio_session_close(session), ECUIO_OK);
-    ecuio_session_destroy(session);
+        ecuio_session_t* session = nullptr;
+        ASSERT_EQ(ecuio_session_create(
+                      ("j2534://" + dll + "?baud=500000&profile=raw").c_str(),
+                      &session),
+                  ECUIO_OK);
+        EXPECT_EQ(ecuio_session_start(session), ECUIO_OK);
+        EXPECT_EQ(ecuio_session_close(session), ECUIO_OK);
+        ecuio_session_destroy(session);
+    }
 }
 
 #endif

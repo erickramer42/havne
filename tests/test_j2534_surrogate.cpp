@@ -48,13 +48,9 @@ TEST(J2534SurrogateTest, OpenConnectFilterAndWriteRoundTrip)
     EnvArm lenient_read("ECUIO_FAKE_LENIENT_READ", "1");
     EnvArm lenient_write("ECUIO_FAKE_LENIENT_WRITE", "1");
     {
-        fake_control::Page* page = fake_control::create_for_this_process();
+        PageScope scope;
+        fake_control::Page* page = scope.page;
         ASSERT_NE(page, nullptr);
-        fake_control::reset(page);
-        struct PageReset {
-            fake_control::Page* p;
-            ~PageReset() { fake_control::reset(p); }
-        } page_reset{page};
         ASSERT_TRUE(fake_control::set(page, "ECUIO_FAKE_ZERO_IDS", "1"));
         ASSERT_TRUE(fake_control::set(page, "ECUIO_FAKE_LENIENT_READ", "1"));
 
@@ -147,13 +143,9 @@ TEST(J2534SurrogateTest, OpenConnectFilterAndWriteRoundTrip)
         EXPECT_EQ(ecuio_j2534_sur_close(h), ECUIO_OK);
     }
     {
-        fake_control::Page* page = fake_control::create_for_this_process();
+        PageScope scope;
+        fake_control::Page* page = scope.page;
         ASSERT_NE(page, nullptr);
-        fake_control::reset(page);
-        struct PageReset {
-            fake_control::Page* p;
-            ~PageReset() { fake_control::reset(p); }
-        } page_reset{page};
         ecuio_j2534_sur_handle_t* h = nullptr;
         ASSERT_EQ(ecuio_j2534_sur_open(fake_dll_path(), fake_dll_arch(), &h),
                   ECUIO_OK);
@@ -294,13 +286,9 @@ TEST(J2534SurrogateTest, MalformedRequestsAreRefusedAtBothEnds)
                   ECUIO_OK);
     }
     {
-        fake_control::Page* page = fake_control::create_for_this_process();
+        PageScope scope;
+        fake_control::Page* page = scope.page;
         ASSERT_NE(page, nullptr);
-        fake_control::reset(page);
-        struct PageReset {
-            fake_control::Page* p;
-            ~PageReset() { fake_control::reset(p); }
-        } page_reset{page};
         ecuio_j2534_sur_handle_t* h = nullptr;
         ASSERT_EQ(ecuio_j2534_sur_open(fake_dll_path(), fake_dll_arch(), &h),
                   ECUIO_OK);
@@ -363,6 +351,11 @@ TEST(J2534SurrogateTest, IoctlCopiesAtMostItsCapacity)
 {
     ecuio_j2534_sur_handle_t* h = nullptr;
     ASSERT_EQ(ecuio_j2534_sur_open(fake_dll_path(), fake_dll_arch(), &h), ECUIO_OK);
+    EXPECT_EQ(ecuio_j2534_sur_get_transact_ms(h), 3000u);
+    ecuio_j2534_sur_set_transact_ms(h, 200);
+    EXPECT_EQ(ecuio_j2534_sur_get_transact_ms(h), 200u);
+    ecuio_j2534_sur_set_transact_ms(h, 0);
+    EXPECT_EQ(ecuio_j2534_sur_get_transact_ms(h), 3000u);
     unsigned long channel = 0;
     ASSERT_EQ(ecuio_j2534_sur_connect_channel(h, 0, 0, &channel), ECUIO_OK);
 

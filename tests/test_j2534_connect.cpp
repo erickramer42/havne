@@ -218,21 +218,18 @@ TEST_F(J2534ConnectTest, InfoDescribesTheAdapter)
     for (uint32_t r : info.reserved) {
         EXPECT_EQ(r, 0u);
     }
-}
-
-TEST_F(J2534ConnectTest, InfoCarriesTheUrisBaudAndChannel)
-{
+    restart();
     ASSERT_EQ(ecuio_session_create(
                   uri("?profile=raw&baud=250000&filter=0x18DAF110"
                       "&txid=0x18DA10F1").c_str(), &session),
               ECUIO_OK);
-    const ecuio_session_info_t info = info_of_session();
-    EXPECT_EQ(info.baud, 250000u);
-    EXPECT_EQ(info.connect_flags, 0x100u);
-    ASSERT_EQ(info.channel_count, 1u);
-    EXPECT_EQ(info.rx_ids[0], 0x18DAF110u);
-    EXPECT_EQ(info.tx_ids[0], 0x18DA10F1u);
-    EXPECT_STREQ(info.profile, "raw");
+    const ecuio_session_info_t raw = info_of_session();
+    EXPECT_EQ(raw.baud, 250000u);
+    EXPECT_EQ(raw.connect_flags, 0x100u);
+    ASSERT_EQ(raw.channel_count, 1u);
+    EXPECT_EQ(raw.rx_ids[0], 0x18DAF110u);
+    EXPECT_EQ(raw.tx_ids[0], 0x18DA10F1u);
+    EXPECT_STREQ(raw.profile, "raw");
 }
 
 TEST_F(J2534ConnectTest, HelperFailuresHaveOneCodePerCause)
@@ -265,15 +262,6 @@ TEST_F(J2534ConnectTest, HelperFailuresHaveOneCodePerCause)
         api[ECUIO_SESSION_INFO_TEXT_LEN];
     EXPECT_EQ(ecuio_j2534_read_version(h, fw, dl, api),
               ECUIO_ERR_VENDOR_REFUSED);
-    const uint8_t mask[4] = {0xFF, 0xFF, 0xFF, 0xFF};
-    unsigned long fid = 0;
-    ASSERT_EQ(ecuio_j2534_start_msg_filter(h, ch, ECUIO_PT_PASS_FILTER, mask, 4,
-                                           mask, 4, nullptr, 0, 0, &fid),
-              ECUIO_OK);
-    EXPECT_EQ(ecuio_j2534_stop_msg_filter(h, ch, fid), ECUIO_OK);
-    EXPECT_EQ(ecuio_j2534_stop_msg_filter(h, ch, fid),
-              ECUIO_ERR_VENDOR_REFUSED) << "a strict vendor's second stop";
-
     EXPECT_EQ(ecuio_j2534_disconnect_channel(h, ch), ECUIO_OK);
 }
 

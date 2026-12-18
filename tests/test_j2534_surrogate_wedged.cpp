@@ -6,19 +6,6 @@
 
 #if ECUIO_HAVE_J2534
 
-TEST(J2534SurrogateTest, TheTransactionDeadlineIsThreeSeconds)
-{
-    ecuio_j2534_sur_handle_t* h = nullptr;
-    ASSERT_EQ(ecuio_j2534_sur_open(fake_dll_path(), fake_dll_arch(), &h),
-              ECUIO_OK);
-    EXPECT_EQ(ecuio_j2534_sur_get_transact_ms(h), 3000u);
-    ecuio_j2534_sur_set_transact_ms(h, 200);
-    EXPECT_EQ(ecuio_j2534_sur_get_transact_ms(h), 200u);
-    ecuio_j2534_sur_set_transact_ms(h, 0);
-    EXPECT_EQ(ecuio_j2534_sur_get_transact_ms(h), 3000u);
-    EXPECT_EQ(ecuio_j2534_sur_close(h), ECUIO_OK);
-}
-
 TEST(J2534SurrogateTest, UnresponsiveChildFailsFastAfterTwoMissedDeadlines)
 {
     using clock = std::chrono::steady_clock;
@@ -64,13 +51,9 @@ TEST(J2534SurrogateTest, UnresponsiveChildFailsFastAfterTwoMissedDeadlines)
 TEST(J2534SurrogateTest, ACloseNamesHowTheChildEnded)
 {
     {
-        fake_control::Page* page = fake_control::create_for_this_process();
+        PageScope scope;
+        fake_control::Page* page = scope.page;
         ASSERT_NE(page, nullptr);
-        fake_control::reset(page);
-        struct PageReset {
-            fake_control::Page* p;
-            ~PageReset() { fake_control::reset(p); }
-        } page_reset{page};
 
         ecuio_j2534_sur_handle_t* h = nullptr;
         ASSERT_EQ(ecuio_j2534_sur_open(fake_dll_path(), fake_dll_arch(), &h),
@@ -88,8 +71,20 @@ TEST(J2534SurrogateTest, ACloseNamesHowTheChildEnded)
         EXPECT_EQ(WaitForSingleObject(child, 5000), WAIT_OBJECT_0);
         CloseHandle(child);
 
+        unsigned long channel = 0;
+        EXPECT_EQ(ecuio_j2534_sur_connect_channel(h, 0, 0, &channel),
+                  ECUIO_ERR_SURROGATE_FAILED);
+        EXPECT_EQ(ecuio_j2534_sur_connect_channel(h, 0, 0, &channel),
+                  ECUIO_ERR_SURROGATE_FAILED);
         EXPECT_EQ(ecuio_j2534_sur_close(h), ECUIO_ERR_SURROGATE_FAILED);
         const std::string log = read_session_log(path);
+        size_t writes = 0;
+        for (size_t at = log.find("transact: ov_write failed");
+             at != std::string::npos;
+             at = log.find("transact: ov_write failed", at + 1)) {
+            ++writes;
+        }
+        EXPECT_EQ(writes, 1u) << log;
         EXPECT_NE(log.find("close: the child had already exited "
                            "(code " ECUIO_TEST_KILLED_CODE ")"),
                   std::string::npos)
@@ -112,52 +107,6 @@ TEST(J2534SurrogateTest, ACloseNamesHowTheChildEnded)
             std::string::npos)
             << log;
     }
-}
-
-TEST(J2534SurrogateTest, AFailedRequestWriteEndsTheHandle)
-{
-    fake_control::Page* page = fake_control::create_for_this_process();
-    ASSERT_NE(page, nullptr);
-    fake_control::reset(page);
-    struct PageReset {
-        fake_control::Page* p;
-        ~PageReset() { fake_control::reset(p); }
-    } page_reset{page};
-
-    ecuio_j2534_sur_handle_t* h = nullptr;
-    ASSERT_EQ(ecuio_j2534_sur_open(fake_dll_path(), fake_dll_arch(), &h),
-              ECUIO_OK);
-    const std::string path = ecuio_j2534_sur_log_path(h);
-    const DWORD pid = fake_control::opener_pid(page);
-    ASSERT_NE(pid, 0u);
-    ASSERT_NE(pid, GetCurrentProcessId());
-    HANDLE child = OpenProcess(PROCESS_TERMINATE | SYNCHRONIZE, FALSE, pid);
-    ASSERT_NE(child, nullptr);
-    ASSERT_TRUE(TerminateProcess(child, 9));
-    EXPECT_EQ(WaitForSingleObject(child, 5000), WAIT_OBJECT_0);
-    CloseHandle(child);
-
-    unsigned long channel = 0;
-    EXPECT_EQ(ecuio_j2534_sur_connect_channel(h, 0, 0, &channel),
-              ECUIO_ERR_SURROGATE_FAILED);
-    EXPECT_EQ(ecuio_j2534_sur_connect_channel(h, 0, 0, &channel),
-              ECUIO_ERR_SURROGATE_FAILED);
-    EXPECT_EQ(ecuio_j2534_sur_close(h), ECUIO_ERR_SURROGATE_FAILED);
-
-    const std::string log = read_session_log(path);
-    size_t writes = 0;
-    for (size_t at = log.find("transact: ov_write failed");
-         at != std::string::npos;
-         at = log.find("transact: ov_write failed", at + 1)) {
-        ++writes;
-    }
-    EXPECT_EQ(writes, 1u) << log;
-    EXPECT_NE(
-        log.find(
-            "close: the child had already exited (code " ECUIO_TEST_KILLED_CODE
-            ")"),
-        std::string::npos)
-        << log;
 }
 
 TEST(J2534SurrogateTest, RequestIdMismatchMakesTheChildUnresponsive)
@@ -387,6 +336,10 @@ TEST(J2534SurrogateTest, AHostIgnoringSigchldClosesItsChildCleanly)
     const ecuio_status_t closed = ecuio_j2534_sur_close(h);
     const bool gone = wait_until(
         [pid] { return kill(static_cast<pid_t>(pid), 0) != 0; }, 5000);
+    ecuio_j2534_sur_handle_t* missing = nullptr;
+    const ecuio_status_t refused = ecuio_j2534_sur_open(
+        "/ecuio-definitely-missing/libj2534.so", fake_dll_arch(), &missing);
+    const std::string detail = ecuio_last_error_detail();
     sigaction(SIGCHLD, &old, nullptr);
     fake_control::reset(page);
     ASSERT_EQ(opened, ECUIO_OK);
@@ -394,21 +347,8 @@ TEST(J2534SurrogateTest, AHostIgnoringSigchldClosesItsChildCleanly)
     EXPECT_EQ(closed, ECUIO_OK);
     ASSERT_NE(pid, 0u);
     EXPECT_TRUE(gone) << "the child outlived its close";
-}
-
-TEST(J2534SurrogateTest, AHostIgnoringSigchldStillHearsALibraryThatWontLoad)
-{
-    struct sigaction ignore{};
-    struct sigaction old{};
-    ignore.sa_handler = SIG_IGN;
-    ASSERT_EQ(sigaction(SIGCHLD, &ignore, &old), 0);
-    ecuio_j2534_sur_handle_t* h = nullptr;
-    const ecuio_status_t opened = ecuio_j2534_sur_open(
-        "/ecuio-definitely-missing/libj2534.so", fake_dll_arch(), &h);
-    const std::string detail = ecuio_last_error_detail();
-    sigaction(SIGCHLD, &old, nullptr);
-    EXPECT_EQ(opened, ECUIO_ERR_LOAD_FAILED) << detail;
-    EXPECT_EQ(h, nullptr);
+    EXPECT_EQ(refused, ECUIO_ERR_LOAD_FAILED) << detail;
+    EXPECT_EQ(missing, nullptr);
 }
 
 TEST(J2534SurrogateTest, TheKeeperReapsTheChildOnlyUnderTheHandlesLock)
