@@ -26,6 +26,8 @@ Rectangle {
     property var vehicles: ({})
     property int noAnswers: 0
     property bool benchOffered: true
+    property string refusal: ""
+    property string pickRefusal: ""
     signal startChosen(var ask)
     signal cancelChosen()
     signal closeChosen()
@@ -71,12 +73,13 @@ Rectangle {
     readonly property bool needsPick: recovering && candidates.length > 0
     readonly property bool powerReady: !recovering || checklist.complete
     readonly property string pickedJournal: needsPick && pick.picked >= 0 ? candidates[pick.picked].journal : ""
+    readonly property string pickedPrint: needsPick && pick.picked >= 0 ? candidates[pick.picked].fingerprint ?? "" : ""
     readonly property bool pickReady: !needsPick || pick.picked >= 0
     readonly property var source: sourceBox.currentIndex >= 0 && sourceBox.currentIndex < sources.length
                                   ? sources[sourceBox.currentIndex] : null
     readonly property bool sourceReady: !needsSource || (pickedLabel !== "" && source !== null && source.label === pickedLabel
                                         && (source.key !== "file" || pickedFile !== ""))
-    readonly property bool asking: !running && !done
+    readonly property bool asking: !running && !done && refusal === ""
     readonly property bool atIgnitionOff: running && runState.phase === "ignition_off"
 
     function primaryWords() {
@@ -89,6 +92,8 @@ Rectangle {
     }
     function titleWords() {
         const name = plan.title !== undefined && plan.title !== "" ? plan.title : (plan.id ?? "")
+        if (recovering && (refusal !== "" || name === ""))
+            return qsTr("Recover ECU %1").arg(plan.ecu ?? "")
         switch (kind) {
         case "dump": return qsTr("Copy the memory of ECU %1: %2").arg(plan.ecu ?? "").arg(name)
         case "flash": return qsTr("Flash ECU %1: %2").arg(plan.ecu ?? "").arg(name)
@@ -360,9 +365,20 @@ Rectangle {
             text: root.capitalized(root.note)
             color: Theme.warning
         }
+        Label {
+            textFormat: Text.PlainText
+            objectName: "operationRefusal"
+            visible: text !== ""
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            wrapMode: Text.Wrap
+            text: root.running || root.done ? "" : root.refusal !== "" ? root.refusal : root.pickRefusal
+            font.weight: Font.DemiBold
+            color: Theme.danger
+        }
         RecoveryRetry {
             objectName: "recoveryRetry"
-            visible: root.recovering && root.noAnswers > 0 && !root.running
+            visible: root.recovering && root.noAnswers > 0 && !root.running && root.refusal === ""
             Layout.fillWidth: true
             noAnswers: root.noAnswers
             exportable: root.benchOffered
@@ -373,7 +389,7 @@ Rectangle {
             spacing: Theme.spacing
             ThemedButton {
                 objectName: "operationStart"
-                visible: root.asking
+                visible: root.asking && root.pickRefusal === ""
                 highlighted: true
                 text: root.primaryWords()
                 enabled: (root.recovering ? root.powerReady : (parkedBox.checked || !root.writes))

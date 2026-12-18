@@ -21,6 +21,7 @@ class OperationFlow : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(QVariantList plans READ plans NOTIFY plansChanged)
+    Q_PROPERTY(QVariantMap plugin READ plugin NOTIFY plansChanged)
     Q_PROPERTY(QVariantMap state READ state NOTIFY stateChanged)
     Q_PROPERTY(bool running READ running NOTIFY stateChanged)
     Q_PROPERTY(bool writing READ writing NOTIFY stateChanged)
@@ -53,6 +54,7 @@ public:
     void end();
 
     QVariantList plans() const { return m_plans; }
+    QVariantMap plugin() const { return m_pluginRow; }
     QVariantMap state() const { return m_state; }
     bool running() const { return m_running || m_starting; }
     bool writing() const;
@@ -117,6 +119,7 @@ private:
     Post m_post;
     std::function<void(const QString&)> m_log;
     QVariantList m_plans;
+    QVariantMap m_pluginRow;
     QVariantMap m_state;
     QVariantList m_held;
     QVariantList m_candidates;

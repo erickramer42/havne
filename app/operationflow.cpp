@@ -34,6 +34,32 @@ bool planAt(const ecuio_plugin_t* p, uint32_t i, ecuio_plugin_operation_t* o)
     return p != nullptr && ecuio_plugin_operation(p, i, o) == ECUIO_OK;
 }
 
+QString hexOf(const uint8_t* bytes, size_t n)
+{
+    return QString::fromLatin1(
+        QByteArray(reinterpret_cast<const char*>(bytes), static_cast<int>(n))
+            .toHex());
+}
+
+QVariantMap pluginRow(const ecuio_plugin_t* p)
+{
+    ecuio_plugin_info_t info{};
+    info.struct_size = sizeof info;
+    ecuio_plugin_fingerprint_t print{};
+    print.struct_size = sizeof print;
+    if (p == nullptr || ecuio_plugin_info(p, &info) != ECUIO_OK ||
+        ecuio_plugin_fingerprint(p, &print) != ECUIO_OK) {
+        return {};
+    }
+    return {
+        {QStringLiteral("fingerprint"),
+         hexOf(print.fingerprint, sizeof print.fingerprint)},
+        {QStringLiteral("name"),
+         QString::fromUtf8(info.name, static_cast<int>(strnlen(
+                                          info.name, sizeof info.name)))},
+    };
+}
+
 uint32_t confirmOf(const ecuio_plugin_t* p, uint32_t i)
 {
     uint32_t c = 0;
@@ -159,6 +185,8 @@ QVariantMap candidateRow(const ecuio_recovery_candidate_t& k, uint32_t channel,
         {QStringLiteral("journal"),
          QString::fromUtf8(k.journal, static_cast<int>(strnlen(
                                           k.journal, sizeof k.journal)))},
+        {QStringLiteral("fingerprint"),
+         hexOf(k.fingerprint, sizeof k.fingerprint)},
         {QStringLiteral("image"),
          QString::fromUtf8(r.image,
                            static_cast<int>(strnlen(r.image, sizeof r.image)))},
@@ -261,6 +289,7 @@ void OperationFlow::end()
     m_last = ecuio_operation_state_t{};
     m_warned = 0;
     m_plans.clear();
+    m_pluginRow.clear();
     m_state.clear();
     m_held.clear();
     m_candidates.clear();
@@ -273,6 +302,7 @@ void OperationFlow::end()
 void OperationFlow::readPlans()
 {
     m_plans.clear();
+    m_pluginRow = pluginRow(m_plugin);
     uint32_t count = 0;
     ecuio_plugin_info_t info{};
     info.struct_size = sizeof info;
@@ -330,6 +360,8 @@ void OperationFlow::readHeld()
             {QStringLiteral("state"), recoveryWord(r.state)},
             {QStringLiteral("restore"),
              (r.flags & ECUIO_RECOVERY_RESTORE) != 0},
+            {QStringLiteral("operation"),
+             r.operation == UINT32_MAX ? -1 : static_cast<int>(r.operation)},
             {QStringLiteral("image"),
              QString::fromUtf8(
                  r.image, static_cast<int>(strnlen(r.image, sizeof r.image)))},
