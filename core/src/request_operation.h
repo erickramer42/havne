@@ -98,7 +98,6 @@ inline void drive(ecuio_session_t* s, session_run& o, ecuio_request_engine* e,
     session_kept(o, e);
     const bool reading_codes =
         !o.checking && r.at != run_stage::done && codes_before(s, o, e, now_us);
-    ready_step(s, o, now_us);
     const bool paused = o.pause_until_us != 0 && now_us < o.pause_until_us;
     if (!paused) {
         o.pause_until_us = 0;
@@ -197,8 +196,7 @@ inline void on_run_frame(session_run& o, const ecuio_engine_channel& ch,
         o.busy_since_us = 0;
         o.slowest_us = (std::max)(o.slowest_us, ch.heard_us - ch.sent_us);
         wire_answered(o.hg, *o.p, bytes, len);
-        if (k == uds_reply::left && !may_go_unread(o.r) &&
-            o.r.at != run_stage::ready) {
+        if (k == uds_reply::left && !may_go_unread(o.r)) {
             stop(o.r, run_end::session_lost, bytes[2]);
         } else {
             feed(o, bytes, len, 0);
@@ -317,7 +315,6 @@ inline void take_armed(ecuio_session_t* s, ecuio_request_engine* e,
     o->keep_at_us = 0;
     o->pending_us = 0;
     o->slowest_us = 0;
-    o->ready_from_us = 0;
     o->timing_logged = false;
     o->delay_waited = false;
     o->unlock_paused = false;
@@ -395,14 +392,15 @@ inline int64_t wait_us(ecuio_session_t* s, const ecuio_request_engine* e,
                           : o->quiet_next_us > now_us
                               ? o->quiet_next_us - now_us
                               : 0;
-    const int64_t keep_at =
-        o->keep_at_us +
-        (o->out ? int64_t{o->p->helper.keepalive_ms} * 1000 / 4 : 0);
+    const int64_t every_us = int64_t{o->p->helper.keepalive_ms} * 1000;
+    const int64_t keep_at = o->keep_at_us + (o->out ? every_us / 4 : 0);
     const int64_t kept = o->keep_at_us == 0 ? INT64_MAX
                          : keep_at > now_us ? keep_at - now_us
                                             : 0;
     const int64_t keep = (std::min)((std::min)(pause, burst),
-                                    flash_keep_held(*o) ? INT64_MAX : kept);
+                                    flash_keep_held(*o, e, every_us, now_us)
+                                        ? INT64_MAX
+                                        : kept);
     if (o->out) {
         return e->chans[o->talk_at].talk.result.end != ecuio_talk_end::none
                    ? 0

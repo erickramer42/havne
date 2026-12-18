@@ -169,12 +169,12 @@ engine, and a confirmation saying what clearing resets.
 - Python's `Session.clear` and `clear_module_codes` clear at the generation of the report the script read and
   kept (`report=`, `reports=`); without one they raise `ValueError` before anything is asked.
 
-**Why:** Havne is no longer read-only; the README banner, DISCLAIMER.md and CONTRIBUTING follow the code. A
-car in limp mode may need a clear while moving, out of traffic, and J1979 allows it either way, hence the
-explicit word. Refused: the user's word alone for the engine; a functional clear on `0x7DF` (reaches modules
-that never answered the read, erasing codes unsaved); saving the report only into a recording (it may be
-off); a confirmation flag in core; 04 as a one-shot list item (keeping it out of the shared path is the
-property worth keeping).
+**Why:** Havne is no longer read-only; the README banner, DISCLAIMER.md and CONTRIBUTING follow the code. A car in limp mode may need a clear while moving, out of
+traffic, and J1979 allows it either way, hence the explicit word. Refused: the user's word alone for the engine; a functional clear on `0x7DF` (reaches modules that never
+answered the read, erasing codes unsaved); saving the report only into a recording (it may be off); a confirmation flag in core; 04 as a one-shot list item (keeping it
+out of the shared path is the property worth keeping).
+
+**Note (2026-12-17), a module's own clear goes whatever its read answered:** the `14` no longer waits on an answered `19 02` (owner, 2026-12-17: clear always sends `14`, as the reference tool clears each module with a physical `14 FF FF FF` whatever the one before answered, and reads none first). The report is still read to its end at the generation given and saved first; a module whose `19 01` or `19 02` went unanswered or refused, or which had no room to open (its clear's visit opens it or ends `ECUIO_CLEAR_NOT_OPENED`), gets its `14`. `ECUIO_CLEAR_NOT_READ` is no longer set; `havne-cli clear --uds` and the app's Clear send it alike. This supersedes the Why's "reaches modules that never answered the read" for a module's own physical `14`; the functional clear stays refused, as it reaches modules no channel names and whose report nobody saved.
 
 ## ADR-0043: VIN decode on the device
 

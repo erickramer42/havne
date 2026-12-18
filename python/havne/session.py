@@ -758,7 +758,7 @@ class Session(_Talk, _Run, _Focus):
         read (module_codes()'s, kept; a list beside a list), refused when
         missing or not this session's read of that channel; confirm=True is
         the caller's word, as havne-cli clear --uds --yes; each saved report
-        must be read to its end, its 19 02 answered, and still the channel's;
+        must be read to its end, whatever it answered, and still the channel's;
         the engine and vehicle speed are judged once for them all (the engine's from
         the module on 7E8 or 18DAF110 when no signal asks PID 0C, as
         clear()'s are), with engine_running and moving as clear()'s. Returns at once with

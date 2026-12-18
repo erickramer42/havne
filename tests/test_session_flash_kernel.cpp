@@ -489,4 +489,91 @@ TEST(SessionFlashKernelTest,
             << "a keep-alive after request " << at - 1;
     }
     EXPECT_GT(kept, 0u) << "kept between blocks";
+    EXPECT_EQ(std::count(b.sent.begin(), b.sent.end(), Bytes{0x3E, 0x00}), 0)
+        << "the functional 3E 80 alone keeps the run's session";
+}
+
+TEST(SessionFlashKernelTest, APauseBeforeTheFirstBlockIsKeptByTheFunctionalKeepAlive)
+{
+    Bench b;
+    armed(b, {});
+    Flash f = kernel_flash();
+    f.op_extra += R"(, "step_pause_ms": 6000)";
+    b.start(kernel_flash_made(f));
+    ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = b.until_ended(40000);
+    ASSERT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;
+    const size_t key = first_of(b, {0x27, 0x02});
+    const size_t erased = first_of(b, kErase, key);
+    ASSERT_LT(erased, b.sent.size());
+    size_t kept = 0;
+    for (size_t i = 0; i < b.functional.size(); ++i) {
+        kept += b.functional[i].second == Bytes{0x3E, 0x80} &&
+                        b.functional_after[i] > key &&
+                        b.functional_after[i] <= erased
+                    ? 1u
+                    : 0u;
+    }
+    EXPECT_GE(kept, 2u) << "the 6 s pause is kept, as S3 is 5 s";
+    EXPECT_EQ(std::count(b.sent.begin(), b.sent.end(), Bytes{0x3E, 0x00}), 0);
+}
+
+TEST(SessionFlashKernelTest, AJournalFlushAfterTheLastExitIsKeptByTheFunctionalKeepAlive)
+{
+    Bench b;
+    struct Release {
+        ~Release() { ecuio_operation::journal_test_hold = false; }
+    } release;
+    armed(b, {});
+    int64_t held_from = -1;
+    int64_t released = -1;
+    b.script = [&](const Bytes& q, size_t, Answer*) {
+        if (q[0] == 0x37 && b.s->operation->f.erase_sent && held_from < 0) {
+            held_from = b.now;
+            ecuio_operation::journal_test_hold = true;
+        }
+        return false;
+    };
+    size_t edges = 0;
+    b.each_pass = [&](Bench& x) {
+        const ecuio_operation::session_run* o = x.s->operation.get();
+        if (o != nullptr && !o->out && o->p->has_flash &&
+            !ecuio_operation::between_blocks(*o) &&
+            o->f.result == ecuio_operation::flash_end::none) {
+            const ecuio_engine_channel& ch = x.e->chans[o->channel];
+            const int64_t every = int64_t{o->p->helper.keepalive_ms} * 1000;
+            const int64_t due =
+                (std::max)(ch.last_sent_us, ch.heard_us) + every;
+            if (ch.outstanding == ECUIO_ENGINE_NONE &&
+                !ecuio_key_window_open(ch.key, due - 1)) {
+                ++edges;
+                EXPECT_TRUE(ecuio_operation::flash_keep_held(*o, x.e.get(),
+                                                             every, due - 1));
+                EXPECT_FALSE(
+                    ecuio_operation::flash_keep_held(*o, x.e.get(), every, due))
+                    << "idle, so kept, at the period's exact end";
+            }
+        }
+        if (held_from >= 0 && released < 0 &&
+            x.now - held_from >= 6000 * engine_talk_test::kMs) {
+            released = x.now;
+            ecuio_operation::journal_test_hold = false;
+        }
+    };
+    b.start(kernel_flash_made());
+    ASSERT_EQ(start(b), ECUIO_OK) << ecuio_last_error_detail();
+    const ecuio_operation_state_t v = b.until_ended(40000);
+    ASSERT_GE(released, 0) << "the last exit was held";
+    EXPECT_EQ(v.end, ECUIO_OPERATION_END_WRITTEN) << v.words;
+    size_t kept = 0;
+    for (size_t i = 0; i < b.functional.size(); ++i) {
+        kept += b.functional[i].second == Bytes{0x3E, 0x80} &&
+                        b.functional_at[i] > held_from &&
+                        b.functional_at[i] <= released
+                    ? 1u
+                    : 0u;
+    }
+    EXPECT_GE(kept, 2u) << "the 6 s flush is kept, as S3 is 5 s";
+    EXPECT_GT(edges, 0u);
+    EXPECT_EQ(std::count(b.sent.begin(), b.sent.end(), Bytes{0x3E, 0x00}), 0);
 }

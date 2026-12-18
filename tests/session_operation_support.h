@@ -381,6 +381,7 @@ struct Bench {
 
     void pass()
     {
+        journal_idle();
         if (each_pass) {
             each_pass(*this);
         }
@@ -465,6 +466,18 @@ struct Bench {
              o->stage.load() == ecuio_operation::kStageRunning &&
              o->sink->state() == ecuio_operation::sink_state::writing &&
              !o->sink->idle();
+             ++i) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+    }
+
+    void journal_idle() const
+    {
+        const ecuio_operation::session_run* o = s->operation.get();
+        for (int i = 0; waits_for_writer && i < 5000 && o != nullptr &&
+                        !ecuio_operation::journal_test_hold.load() &&
+                        o->journal.flushed() != o->journal.posted() &&
+                        !o->journal.failed();
              ++i) {
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }

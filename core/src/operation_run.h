@@ -101,7 +101,6 @@ enum class run_stage : uint8_t {
     leave,   /* a kernel read's session left, the last stage before complete */
     closing, /* the one 37 after a cancel or a fault in an upload */
     flash,   /* operation_flash.h's, the session entered and unlocked */
-    ready,
     done,
 };
 
@@ -342,9 +341,6 @@ inline void write_request(run& r, run_request& out)
             std::memcpy(at, r.wire, n);
             at += n;
         }
-    } else if (r.at == run_stage::ready) {
-        *at++ = 0x3E;
-        *at++ = 0x00;
     } else if (r.at == run_stage::ident_before) {
         *at++ = 0x22;
         at = put_be(at, r.p->idents[r.ident].did, 2);
@@ -418,8 +414,6 @@ inline uint8_t asked_service(const run& r)
         return 0x36;
     case run_stage::quiet:
         return 0x10;
-    case run_stage::ready:
-        return 0x3E;
     case run_stage::helper:
         return helper_service(r.h);
     default:
@@ -441,10 +435,8 @@ inline void take_helper(run& r, const uint8_t* d, size_t n)
     r.asks = 0;
     if (closing) {
         r.open = false;
-    } else if (t == helper_took::started && r.p->has_flash) {
-        settle(r);
     } else if (t == helper_took::started) {
-        r.at = run_stage::ready;
+        settle(r);
     }
 }
 
@@ -584,13 +576,6 @@ void take_positive(run& r, const uint8_t* d, size_t n, Sink& sink)
     }
 }
 
-inline void ready_given_up(run& r)
-{
-    if (r.at == run_stage::ready && !r.asked) {
-        settle(r);
-    }
-}
-
 /* Whether the request that is out opens a transfer: a 35, or the
  * helper's 34 */
 inline bool opens(const run& r)
@@ -619,7 +604,7 @@ inline bool settled_unjudged(run& r)
         stop(r, r.closing_as, r.nrc);
         return true;
     }
-    if (r.at == run_stage::quiet || r.at == run_stage::ready) {
+    if (r.at == run_stage::quiet) {
         quiet_done(r);
         return true;
     }
@@ -696,12 +681,6 @@ inline void silence(run& r)
     }
     if (r.at == run_stage::quiet) {
         quiet_done(r);
-        return;
-    }
-    if (r.at == run_stage::ready) {
-        if (r.canceled) {
-            stop(r, run_end::canceled);
-        }
         return;
     }
     /* An unanswered 35 may have opened an upload all the same */

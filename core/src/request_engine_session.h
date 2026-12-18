@@ -39,6 +39,8 @@ void ecuio_engine_session_handed(ecuio_request_engine* e, uint32_t c,
 
 void ecuio_engine_session_taken(ecuio_request_engine* e, uint32_t c);
 
+void ecuio_engine_session_kept(ecuio_request_engine* e, uint32_t c);
+
 void ecuio_engine_session_returned(ecuio_request_engine* e, uint32_t c);
 
 void ecuio_engine_session_keyed_off(ecuio_request_engine* e);

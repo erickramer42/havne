@@ -766,6 +766,8 @@ void journal_writer::loop()
             before = pending_before_;
             target = posted_.load(std::memory_order_relaxed);
         }
+        while (journal_test_hold.load(std::memory_order_acquire)) {
+        }
         at_before_ = before;
         std::string why;
         if (!write(m, &why)) {

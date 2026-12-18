@@ -119,6 +119,7 @@ inline std::atomic<void (*)()> journal_test_claimed{nullptr};
 
 /* TEST-ONLY: the step of the next write that fails, once (store_file's) */
 inline std::atomic<int> journal_test_fail_at{0};
+inline std::atomic<bool> journal_test_hold{false};
 
 /* The journal's file, written by a thread of its own: the worker posts a
  * mark and waits for flushed() to reach posted() before its next request */

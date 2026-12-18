@@ -163,7 +163,6 @@ struct session_run {
     int64_t word_wait_us = 0;
     int64_t pending_us = 0;
     int64_t slowest_us = 0;
-    int64_t ready_from_us = 0;
     int64_t entry_first_us = 0;
     int64_t busy_since_us = 0;
     run_request last_q;
