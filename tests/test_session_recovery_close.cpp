@@ -246,6 +246,23 @@ CASE_ROW(close_after, a_close_after_a_whole_write_keeps_its_end, no_fixture)
     }
 }
 
+struct JournalHeld {
+    JournalHeld() { ecuio_operation::journal_test_hold = true; }
+    ~JournalHeld() { ecuio_operation::journal_test_hold = false; }
+    JournalHeld(const JournalHeld&) = delete;
+    JournalHeld& operator=(const JournalHeld&) = delete;
+};
+
+bool until_marked(Bench& b)
+{
+    return until_out(
+        b, [](const Bytes&) { return false; }, false,
+        [](const Bench& at) {
+            const ecuio_operation::session_run& o = *at.s->operation;
+            return o.journal.posted() != 0 && !o.f.asked;
+        });
+}
+
 CASE_ROW(close_after,
          a_recovery_with_another_file_ended_before_its_floor_keeps_the_journal,
          no_fixture)
@@ -271,20 +288,22 @@ CASE_ROW(close_after,
         const ecuio_module_recovery_t told = recovery_of(b);
         Bytes other = image_two_sectors();
         other[0] ^= 0xFF;
+        const JournalHeld held;
         ASSERT_EQ(restore(b, raw_of(b, other), nullptr,
                           kFlags | ECUIO_OPERATION_RAW_IMAGE |
                               ECUIO_OPERATION_RECOVER),
                   ECUIO_OK)
             << ecuio_last_error_detail();
-        ASSERT_TRUE(until_out(
-            b, [](const Bytes&) { return false; }, false,
-            [&](const Bench& at) {
-                const ecuio_operation::session_run& o = *at.s->operation;
-                return o.journal.posted() != 0 && !o.f.asked &&
-                       ((end != End::cancel_flushed && end != End::unwritten) ||
-                        o.journal.flushed() == o.journal.posted());
-            }));
+        ASSERT_TRUE(until_marked(b));
+        const ecuio_operation::session_run& o = *b.s->operation;
+        ASSERT_NE(o.journal.flushed(), o.journal.posted());
+        if (end == End::cancel_flushed || end == End::unwritten) {
+            ecuio_operation::journal_test_hold = false;
+            b.journal_idle();
+            ASSERT_EQ(o.journal.flushed(), o.journal.posted());
+        }
         if (end == End::close) {
+            ecuio_operation::journal_test_hold = false;
             ASSERT_EQ(ecuio_session_close(b.s), ECUIO_OK);
             EXPECT_EQ(b.state().end, ECUIO_OPERATION_END_CANCELED);
         } else {
@@ -295,6 +314,7 @@ CASE_ROW(close_after,
                     end == End::unwritten ? 1 : 0;
                 ASSERT_EQ(ecuio_session_operation_cancel(b.s), ECUIO_OK);
             }
+            ecuio_operation::journal_test_hold = false;
             const ecuio_operation_state_t v = b.until_ended(20000);
             EXPECT_NE(v.end, ECUIO_OPERATION_END_NONE);
             EXPECT_NE(v.end, ECUIO_OPERATION_END_RECOVERED) << v.words;
