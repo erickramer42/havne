@@ -164,6 +164,9 @@ def test_every_line_reaches_a_screen_filled():
     count = [x.text for x in havne.confirm_lines("unlock", 12, 345) if x.key == "lockout-count"]
     assert count == ["This run will make 12 unlock attempts, one for each session it reads "
                      "or writes in. This module has 345 failed attempts on record."]
+    one = [x.text for x in havne.confirm_lines("unlock", 1, 1) if x.key == "lockout-count"]
+    assert one == ["This run will make 1 unlock attempt, one for each session it reads "
+                   "or writes in. This module has 1 failed attempt on record."]
     shown = havne.consent_lines(["conversation", "read", "write"], "Talker", "1.2.3")
     assert shown[0].text.startswith("Talker 1.2.3 asks")
     for kind in ("unlock", "dump", "flash", "restore-copy", "restore-file", "recovery"):
@@ -239,7 +242,7 @@ def test_a_declared_session_is_asked_only_with_its_files_record(tmp_path, emulat
     path = tmp_path / "held.json"
     path.write_text('{"havne_consent_store":1,"entries":[{"file":"Declaring.json",'
                     f'"fingerprint":"{print_}","given_utc":1700000000,'
-                    '"text_version":2,"set":1}]}')
+                    '"text_version":3,"set":1}]}')
     with havne.ConsentStore(path) as store:
         with havne.Session(uri, signals=havne.SignalFile(DECLARING)) as s:
             s.apply_consent(store)

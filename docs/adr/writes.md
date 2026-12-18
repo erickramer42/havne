@@ -105,7 +105,7 @@ the simulated ECU, whose seeds, keys, bootloader and flash are fictional, before
   SocketCAN session learns at attach through `ecuio_session_wants_consent`. Consent is not a confirmation: the
   first `27` and each write's confirmation are asked at the point of action and a write's binds the fingerprint.
   Journal, request log and recording header carry `consent  <fingerprint>,<UTC second>`. The app's dialog starts
-  the session as data only on Decline, Escape, back or 120 s of no answer (`consentflow.h` `LimitMs`).
+  the session as data only on Decline, Escape, back or 120 s of no answer (`consentflow.h` `LimitMs`). **Note (2026-12-17):** the unlock-count line says "1 unlock attempt" and "1 failed attempt" in the singular (owner, 2026-12-17), which changes the consent text, so `ECUIO_CONSENT_TEXT_VERSION` is 3 and a consent given on 2 asks again.
 - **Gate 3, the legal record.** Every confirmation names its exposure in its own words at the point of action,
   from one table in core (`ecuio_consent_line`, `ecuio_confirm_line`) so every front end shows one text. The
   emissions line names no law. DISCLAIMER.md and each write's basic warnings (a write can leave the vehicle

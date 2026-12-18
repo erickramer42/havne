@@ -37,6 +37,7 @@ Rectangle {
     onPlanChanged: freshQuestion()
     onKindChanged: freshQuestion()
     onCandidatesChanged: pick.picked = -1
+    onRunStateChanged: { if (running && runState.pastFloor === true) pastFloor = true }
     onRunningChanged: { pastFloor = false; if (running) { clearCausedBox.checked = false; ownRestoreBox.checked = false } }
 
     function freshQuestion() {
@@ -340,21 +341,6 @@ Rectangle {
             text: qsTr("Cancel stops this cleanly until the first erase. After that the write runs to its end: don't interrupt it.")
             color: Theme.text
         }
-        Repeater {
-            objectName: "operationWarnings"
-            model: (root.runState.warnings ?? []).filter(w => root.writes || !w.startsWith("the vehicle was not said to be parked"))
-            Label {
-                required property string modelData
-                required property int index
-                objectName: "operationWarning_" + index
-                textFormat: Text.PlainText
-                Layout.fillWidth: true
-                Layout.minimumWidth: 0
-                wrapMode: Text.Wrap
-                text: root.capitalized(modelData)
-                color: Theme.warning
-            }
-        }
         Label {
             textFormat: Text.PlainText
             objectName: "operationNote"
@@ -407,6 +393,38 @@ Rectangle {
                 visible: !root.running
                 text: qsTr("Close")
                 onClicked: root.closeChosen()
+            }
+        }
+        Flickable {
+            objectName: "operationWarningsBox"
+            visible: warningList.count > 0
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            Layout.preferredHeight: Math.min(warningColumn.implicitHeight, 4 * Theme.touchTarget)
+            contentHeight: warningColumn.implicitHeight
+            contentWidth: width
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: ScrollBar {}
+            Column {
+                id: warningColumn
+                width: parent.width
+                spacing: 4
+                Repeater {
+                    id: warningList
+                    objectName: "operationWarnings"
+                    model: !root.running ? [] : (root.runState.warnings ?? []).filter(w => root.writes || !w.startsWith("the vehicle was not said to be parked"))
+                    Label {
+                        required property string modelData
+                        required property int index
+                        objectName: "operationWarning_" + index
+                        textFormat: Text.PlainText
+                        width: warningColumn.width
+                        wrapMode: Text.Wrap
+                        text: root.capitalized(modelData)
+                        color: Theme.warning
+                    }
+                }
             }
         }
     }

@@ -221,7 +221,10 @@ Page {
         if (end === "no_answer" && recovering)
             return qsTr("The module's bootloader didn't answer.")
         const head = endWords(end)
-        return words !== "" ? qsTr("%1: %2").arg(head).arg(words.charAt(0).toUpperCase() + words.slice(1)) : head
+        if (words === "")
+            return head
+        const tail = words.charAt(0).toUpperCase() + words.slice(1)
+        return head.endsWith(".") ? qsTr("%1 %2").arg(head).arg(tail) : qsTr("%1. %2").arg(head).arg(tail)
     }
     function plansOf(e) { return plans.filter(p => sameEcu(p.ecu, e.ecu)) }
     function heldOf(e) { return held.find(h => sameEcu(h.ecu, e.ecu)) ?? null }

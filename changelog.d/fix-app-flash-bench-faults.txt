@@ -1,0 +1,6 @@
+### Fixed
+- A flash's Cancel and the line that says it stops cleanly are gone once the first erase was sent, through the close; the progress, Cancel and result stay above the warnings, which scroll in a box of their own and clear when the run ends.
+- A held flash's words in the band no longer repeat core's "a flash of this module didn't finish"; an end's words follow its head after a full stop, not a second colon.
+
+### Changed
+- The consent's unlock-count line says "1 unlock attempt" and "1 failed attempt" in the singular. This moves the consent text version to 3, so a consent given before asks once more.
