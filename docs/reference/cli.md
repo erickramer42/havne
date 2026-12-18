@@ -207,11 +207,12 @@ dids     reads 1 to 6 DIDs (hex, two bytes each) in one UDS 0x22
 ```
 
 ```text
-dump     copies a module's memory by a plugin's plan (--operation
-         names it among several): read once, each block checked,
+dump     copies a module's memory by a plugin's dump plan
+         (--operation names it among several; a flash plan is
+         refused before connecting): read once, each block checked,
          sealed as a .havnedump in --out and read back. Once the
          module talks, the run shows its confirmation lines (a
-         clear of trouble codes the plan ends with among them) and
+         clear of trouble codes the run ends with among them) and
          a terminal asks once; a script's word is --yes (the
          lines). A plain dump warns of a vehicle not said parked
          or moving, and of low voltage, and reads on; a
@@ -288,7 +289,7 @@ restore  writes a copy in the backups folder back, or with --raw a
                       [<write options>]
          write options: [--folder <folder>] [--operation <id>]
                       [--parked] [--battery-support] [--yes]
-                      [--clear-caused]
+                      [--keep-codes]
                       [--consent <fingerprint>] [--consent-store <path>]
                       [--security-store <path>] [--vehicle <label>]
 ```
@@ -306,6 +307,13 @@ recover  writes again what a module left part-written needs, as
          Exit 4: a write ended with nothing written; 5: the module
          was left part-written: recover it before the vehicle is
          driven.
+         Each ends by clearing trouble codes as a dump does,
+         under the write's own confirmation: each module whose
+         codes were read before and after loses every stored
+         code and freeze frame, and its emissions monitors start
+         over (a plan with an ignition-off close sends its own
+         clear instead). --keep-codes sends no such clear and is
+         refused for a plan whose own close clears.
          flash, restore and recover need a backups folder and
          make it; every other session reads the journals only
          where the settings folder's backups already is, and says

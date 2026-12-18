@@ -1129,13 +1129,6 @@
    "id": "ownRestoreBox"
   },
   {
-   "name": "Operation clear caused",
-   "type": "ThemedCheckBox",
-   "file": "OperationPanel.qml",
-   "objectName": "operationClearCaused",
-   "id": "clearCausedBox"
-  },
-  {
    "name": "Operation start",
    "type": "ThemedButton",
    "file": "OperationPanel.qml",

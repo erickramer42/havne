@@ -139,8 +139,7 @@ def kept_memory(c, seed):
 
 
 def chain_dump(c, folder, kept):
-    dump = c.args("dump", ["--operation", "dump-code", "--out", folder],
-                  folder=False, plugin=c.chain)
+    dump = c.args("dump", ["--out", folder], folder=False, plugin=c.chain)
     dump.remove("--battery-support")
     code, out, err = run(c.cli, dump, c.env(env_extra=kept))
     dumps = of_type(rows_of(out), "dump")
@@ -619,6 +618,33 @@ def plans_case(c):
     if code != 3 or len(errors) != 1 or "nothing to recover" not in \
             errors[0].get("detail", ""):
         return f"plans: exit {code} {rows!r} {err!r}"
+    dump = c.args("dump", ["--operation", "flash-code", "--out", c.d],
+                  folder=False, plugin=c.chain)
+    code, out, err = run(c.cli, dump, c.env())
+    if code != 2 or out.strip() or "plan 'flash-code' is a flash" not in err:
+        return f"plans: a dump of a flash plan: exit {code} {out!r} {err!r}"
+    return None
+
+
+def codes_case(c):
+    """A write clears every module it read under its one confirm line;
+    --keep-codes drops the line and sends no clear, and is refused before
+    connecting for a plan whose own close clears"""
+    for extra, kept in (([], False), (["--keep-codes"], True)):
+        code, rows, err = c.write("flash", ["--image", c.image,
+                                            "--own-restore"] + extra)
+        lines = [r.get("line") for r in of_type(rows, "confirm")]
+        cleared = [r for r in of_type(rows, "caused")
+                   if r.get("module_cleared")]
+        if code != 0 or ended(rows).get("end") != "written" \
+                or ("clear-caused" in lines) == kept or bool(cleared) == kept:
+            return f"codes {extra!r}: exit {code} {lines!r} {cleared!r} {err!r}"
+    give_consent(c.cli, c.kernel_close, c.store())
+    code, rows, err = c.write("flash", ["--image", plan_images(
+        c, c.kernel_close, "flash-code")[-1], "--keep-codes"],
+        plugin=c.kernel_close)
+    if code != 2 or rows or "--keep-codes can't keep them" not in err:
+        return f"codes, a plan that clears: exit {code} {rows!r} {err!r}"
     return None
 
 
@@ -714,7 +740,8 @@ CASES = {"written": written_case,
          "clear": clear_case, "reads": reads_case, "kernel": kernel_case,
          "keyoff": keyoff_case, "points": points_case,
          "vin": vin_case, "keyoff_words": keyoff_words_case,
-         "keyoff_past": keyoff_past_case, "unread": unread_case}
+         "keyoff_past": keyoff_past_case, "unread": unread_case,
+         "codes": codes_case}
 
 
 def one_mode(case, cli, writer, dll):

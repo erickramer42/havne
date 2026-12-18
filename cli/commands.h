@@ -123,6 +123,7 @@ struct WriteArgs : OperationArgs {
     const char* raw = nullptr;
     const char* journal = nullptr;
     bool own = false;
+    bool keep_codes = false;
     const char* own_file = nullptr;
     std::string own_sha;
     std::string copy_name;

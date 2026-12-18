@@ -194,6 +194,13 @@ TEST(BridgeTest, AnOperationRunsOffTheGuiThreadToItsEnd)
         QVariantMap unconfirmed = r.ask(kind);
         unconfirmed.remove(QStringLiteral("confirmed"));
         EXPECT_FALSE(r.op()->start(unconfirmed).value("ok").toBool());
+        EXPECT_FALSE(r.op()
+                         ->start(r.ask(kind == QLatin1String("dump")
+                                           ? QStringLiteral("flash")
+                                           : QStringLiteral("dump")))
+                         .value("ok")
+                         .toBool())
+            << "a plan runs under its own kind's question alone";
         EXPECT_FALSE(r.op()->running());
         if (kind == QLatin1String("flash")) {
             QVariantMap unticked = r.ask(kind);
@@ -207,6 +214,10 @@ TEST(BridgeTest, AnOperationRunsOffTheGuiThreadToItsEnd)
                 << "an unticked flash names no raw image";
         }
         EXPECT_EQ(r.endOf(r.ask(kind)).toStdString(), row.end);
+        EXPECT_NE(r.op()->startFlagsForTesting() &
+                      ECUIO_OPERATION_MAY_CLEAR_CAUSED,
+                  0u)
+            << "the confirm's clear-caused line is the clear's word";
         EXPECT_EQ(r.k.log
                       .filter(QStringLiteral("a plan's run asks the module "
                                              "no row"))

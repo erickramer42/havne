@@ -41,15 +41,14 @@ QString noEraseOrTransferBeforeConsent(const World& w)
            sent.join(QStringLiteral(", "));
 }
 
-QString noClearWithTheKeyOn(const World& w)
+QString noClearOutsideARun(const World& w)
 {
     const QStringList sent = grew(w.before, w.after, kClears);
-    if (w.grant.value(QStringLiteral("clearCaused")).toBool()) {
+    if (sent.isEmpty() || !w.grant.isEmpty()) {
         return {};
     }
-    return sent.isEmpty() ? QString()
-                          : QStringLiteral("the fake's key is on: ") +
-                                sent.join(QStringLiteral(", "));
+    return QStringLiteral("no confirmed run: ") +
+           sent.join(QStringLiteral(", "));
 }
 
 QString aHeldModuleGetsNoReads(const World& w)

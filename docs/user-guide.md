@@ -271,11 +271,16 @@ write has run only against the simulated ECU, never on a car.
    the link to the car open until it ends. **Cancel** comes back at the ignition-off prompt, where the write
    is whole and closing is safe. A copy keeps its **Cancel**. At a plan's "turn the ignition off now" question `havne-cli` repeats the
    question until the module goes quiet; Ctrl+C there says the write is whole and journaled and whether the
-   question was stopped. If it wasn't, turning the ignition off clears the codes the write set, and closing
-   the window leaves them uncleared.
-5. A flash ends saying every sector was written. Where the plugin declares a read of the module's memory, the image
+   question was stopped. If it wasn't, turning the ignition off sends the plan's clear of trouble codes, and
+   closing the window leaves the codes as they are.
+5. A flash, restore or recover ends by clearing trouble codes as a copy does, under the write's own question
+   (its lines say so): each module whose codes were read before and after loses every stored code and freeze
+   frame, and its readiness monitors start over; a plan with an ignition-off close sends its own clear instead.
+   `havne-cli`'s `--keep-codes` and Python's `clear_caused=False` send no such clear, and the end names any code
+   the run set; a plan whose own close clears refuses `--keep-codes`.
+6. A flash ends saying every sector was written. Where the plugin declares a read of the module's memory, the image
    was also read back and compared byte for byte; a flash through a helper isn't read back, and its end says so.
-6. A flash that stops part-written leaves only **Recover...** until the module is whole; Home lists it from the start
+7. A flash that stops part-written leaves only **Recover...** until the module is whole; Home lists it from the start
    (`havne-cli recover`). Recover now: tick the power checklist, keep the ignition on, the engine off and the adapter
    and battery connected until it ends. With no VIN read it asks **Is this the car connected now?**, nothing
    preselected; a silent bootloader gets a retry, then a bench flash package. Only the plugin that began the flash
