@@ -527,6 +527,73 @@ TestCase {
         compare(page.operationNote, "no module answered")
     }
 
+    readonly property string printA: "ab".repeat(32)
+    readonly property string printB: "cd".repeat(32)
+    function recoverUnderB(journalPrints, candidates) {
+        const page = createTemporaryObject(pageMaker, testCase.parent)
+        compare(Harness.connectNow("mock://demo"), "")
+        tryVerify(() => findChild(page, "ecu_0x7E8") !== null, 10000)
+        page.plans = [flashPlan, Object.assign({}, flashPlan, { index: 2, id: "write2", title: "Write the second" })]
+        page.sessionPlugin = { fingerprint: printB, name: "Plugin B" }
+        page.journals = journalPrints.map((p, i) => ({ name: "j" + i, ecu: "0x7E8", vinKey: "", vinKnown: false, fingerprint: p }))
+        page.candidates = candidates ?? []
+        page.recoverOpen("0x7E8")
+        verify(page.operating !== null, "Recover opens in place")
+        page.namedPlugins = [{ fingerprint: printA, name: "Talker", installed: true }]
+        return page
+    }
+
+    function test_aRecoveryUnderAnotherPluginRefusesAtOnceNamingTheJournalsPlugin() {
+        const page = recoverUnderB([printA])
+        const open = find(page, "operationPanel")
+        compare(find(open, "operationTitle").text, "Recover ECU 0x7E8", "never as the session plugin's plan")
+        compare(find(open, "operationRefusal").text,
+                "This flash was begun by Talker, and this session runs Plugin B. Disconnect, connect with Talker, then Recover again.")
+        verify(!find(open, "operationStart").visible, "no Start under another plugin")
+        verify(!find(open, "recoveryChecklist").visible, "nothing asked for a run that can't start")
+        verify(find(open, "operationClose").visible)
+        page.operationStart({ index: 1, kind: "recover", parked: true, battery: true, confirmed: true, candidate: -1 })
+        compare(page.operationNote, "", "the start never reaches the bridge")
+        page.namedPlugins = [{ fingerprint: printA, name: "Talker", installed: false }]
+        compare(find(open, "operationRefusal").text,
+                "This flash was begun by Talker, which isn't installed. Import it (Settings, Signals), connect with it, then Recover again.")
+        page.namedPlugins = []
+        verify(find(open, "operationRefusal").text.indexOf("a plugin with fingerprint ABAB ABAB ABAB ABAB,") > 0,
+               find(open, "operationRefusal").text)
+        page.journals = page.journals.concat([{ name: "jb", ecu: "0x7E8", vinKey: "", vinKnown: false, fingerprint: printB }])
+        compare(find(open, "operationRefusal").text, "", "a journal of this plugin may be the one: core judges it")
+        verify(find(open, "operationStart").visible)
+    }
+
+    function test_aRecoveryOpensAsTheJournalsOwnPlan() {
+        const page = recoverUnderB([printB])
+        compare(page.operating.plan.index, 1, "no plan named: the module's first flash plan")
+        page.operating = null
+        page.held = [Object.assign({}, heldEntry, { operation: 2 })]
+        page.recoverOpen("0x7E8")
+        compare(page.operating.plan.index, 2, "the plan the journal names")
+        compare(find(find(page, "operationPanel"), "operationRefusal").text, "")
+    }
+
+    function test_aPickedJournalOfAnotherPluginOffersNoStart() {
+        const page = recoverUnderB([], [Object.assign({}, candidateA, { fingerprint: printA }),
+                                        Object.assign({}, candidateB, { fingerprint: printB })])
+        const open = find(page, "operationPanel")
+        tickPower(open, powerBoxes)
+        compare(find(open, "operationRefusal").text, "")
+        find(open, "recoverCandidate_0").clicked()
+        verify(find(open, "operationRefusal").text.indexOf("This flash was begun by Talker") === 0,
+               find(open, "operationRefusal").text)
+        verify(!find(open, "operationStart").visible, "no Start for the other plugin's journal")
+        find(open, "recoverCandidate_1").clicked()
+        compare(find(open, "operationRefusal").text, "")
+        verify(find(open, "operationStart").visible && find(open, "operationStart").enabled)
+        page.candidates = [Object.assign({}, candidateA, { fingerprint: printA })]
+        verify(find(open, "operationRefusal").text.indexOf("This flash was begun by Talker") === 0,
+               "every journal another plugin's: refused before any pick")
+        verify(!find(open, "recoveryPick").visible)
+    }
+
     function test_theRecoveryEndsAreWorded() {
         const page = createTemporaryObject(pageMaker, testCase.parent)
         compare(Harness.connectNow("mock://demo"), "")

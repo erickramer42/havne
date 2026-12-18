@@ -426,13 +426,22 @@ TEST(BridgeTest,
     FakeEnvArm silent("ECUIO_FAKE_FLASH", "silent");
     EXPECT_EQ(r.endOf(r.ask(QStringLiteral("flash"))).toStdString(),
               "recovery_needed");
+    ASSERT_EQ(r.op()->held().size(), 1);
+    EXPECT_EQ(r.op()->held().first().toMap().value("operation").toInt(), 0)
+        << "the held row names the journal's plan";
+    const QString print =
+        r.op()->plugin().value(QStringLiteral("fingerprint")).toString();
+    EXPECT_FALSE(
+        r.op()->plugin().value(QStringLiteral("name")).toString().isEmpty());
     ASSERT_TRUE(disconnectAndWait(r.bridge));
+    EXPECT_TRUE(r.op()->plugin().isEmpty()) << "no session, no plugin";
     r.op()->refreshJournals();
     ASSERT_TRUE(
         spinUntil([&]() { return !r.op()->journals().isEmpty(); }, 10000, 20));
     const QVariantMap row = r.op()->journals().first().toMap();
     EXPECT_FALSE(row.value(QStringLiteral("name")).toString().isEmpty());
-    EXPECT_EQ(row.value(QStringLiteral("fingerprint")).toString().size(), 64);
+    EXPECT_EQ(row.value(QStringLiteral("fingerprint")).toString(), print)
+        << "the journal names the session's plugin as the app reads it";
     EXPECT_GT(row.value(QStringLiteral("sectors")).toInt(), 0);
     EXPECT_GT(row.value(QStringLiteral("utc")).toLongLong(), 0);
 

@@ -237,11 +237,53 @@ Page {
             Bridge.operation.refreshCopies()
         flick.contentY = 0
     }
+    property var sessionPlugin: JSON.parse(JSON.stringify(Bridge.operation.plugin))
+    property var namedPlugins: []
+    function journalPrints(ecu) {
+        const picks = candidatesOf(ecu)
+        if (picks.length > 0)
+            return picks.map(c => c.fingerprint ?? "")
+        const mine = Bridge.vinKey(vehicles.salt ?? "")
+        return journals.filter(j => sameEcu(j.ecu, ecu) && (mine === "" || !j.vinKnown || j.vinKey === mine))
+                       .map(j => j.fingerprint ?? "")
+    }
+    function pluginLabel(print) {
+        const p = namedPlugins.find(e => e.fingerprint === print && e.name !== "")
+        if (p !== undefined)
+            return p.name
+        const short = print.slice(0, 16).toUpperCase().replace(/(.{4})(?=.)/g, "$1 ")
+        return qsTr("a plugin with fingerprint %1").arg(short)
+    }
+    function pluginRefusal(prints) {
+        const mine = sessionPlugin.fingerprint ?? ""
+        if (prints.length === 0 || prints.some(p => p === "" || p === mine))
+            return ""
+        const others = prints.filter((p, i) => prints.indexOf(p) === i)
+        const names = others.map(p => pluginLabel(p)).join(qsTr(" or "))
+        if (!others.every(p => namedPlugins.some(e => e.installed && e.fingerprint === p)))
+            return qsTr("This flash was begun by %1, which isn't installed. Import it (Settings, Signals), connect with it, then Recover again.").arg(names)
+        const running = sessionPlugin.name ?? ""
+        return running !== ""
+               ? qsTr("This flash was begun by %1, and this session runs %2. Disconnect, connect with %1, then Recover again.").arg(names).arg(running)
+               : qsTr("This flash was begun by %1. Disconnect, connect with %1, then Recover again.").arg(names)
+    }
+    function recoverRefusal(plan) {
+        const other = pluginRefusal(journalPrints(plan.ecu))
+        if (other !== "" || plan.index >= 0)
+            return other
+        return qsTr("No flash plan recovers ECU %1: its plugin's consent is needed").arg(plan.ecu)
+    }
     function recoverOpen(ecu) {
         if (!canOperate)
             return
-        const plan = plans.find(p => sameEcu(p.ecu, ecu) && p.kind === "flash")
-        if (plan === undefined) {
+        namedPlugins = JSON.parse(JSON.stringify(Bridge.plugins())).filter(p => p.ok !== false)
+                       .map(p => ({ fingerprint: p.fingerprint ?? "", name: p.name ?? "", installed: true }))
+                       .concat(JSON.parse(JSON.stringify(Bridge.consent.records))
+                               .map(r => ({ fingerprint: r.fingerprint, name: r.name ?? "", installed: false })))
+        const held = heldOf({ ecu: ecu })
+        const flashes = plans.filter(p => sameEcu(p.ecu, ecu) && p.kind === "flash")
+        const plan = flashes.find(p => held !== null && p.index === held.operation) ?? flashes[0]
+        if (plan === undefined && pluginRefusal(journalPrints(ecu)) === "") {
             reportFailed = true
             reportNote = qsTr("No flash plan recovers ECU %1: its plugin's consent is needed").arg(ecu)
             return
@@ -250,7 +292,7 @@ Page {
         if (recoverEcu !== ecu)
             recoverNoAnswers = 0
         recoverEcu = ecu
-        operationOpen(plan, "recover")
+        operationOpen(plan ?? { index: -1, ecu: ecu, kind: "flash" }, "recover")
     }
     function refusalNote(words) {
         const recovering = operating !== null && operating.kind === "recover"
@@ -261,6 +303,8 @@ Page {
         return words
     }
     function operationStart(ask) {
+        if (operationPanel.refusal !== "" || operationPanel.pickRefusal !== "")
+            return
         const r = Bridge.operation.start(ask)
         operationNote = r.ok ? "" : refusalNote(r.words)
         if (!r.ok)
@@ -733,6 +777,8 @@ Page {
                     lines: root.operating !== null ? root.operating.lines : []
                     copies: root.copies
                     candidates: root.operating !== null ? root.candidatesOf(root.operating.plan.ecu) : []
+                    refusal: root.operating !== null && root.operating.kind === "recover" ? root.recoverRefusal(root.operating.plan) : ""
+                    pickRefusal: operationPanel.pickedPrint !== "" ? root.pluginRefusal([operationPanel.pickedPrint]) : ""
                     vehicles: root.vehicles
                     noAnswers: root.recoverNoAnswers
                     benchOffered: root.benchName() !== ""
