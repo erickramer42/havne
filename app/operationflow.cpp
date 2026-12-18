@@ -173,7 +173,10 @@ uint32_t requestFlags(const QVariantMap& ask, uint32_t flags)
     const QString kind = ask.value(QStringLiteral("kind")).toString();
     if (kind == QLatin1String("recover")) {
         return flags | ECUIO_OPERATION_RECOVER |
-               (picksCandidate(ask) ? ECUIO_OPERATION_RECOVER_CANDIDATE : 0u);
+               (picksCandidate(ask) ? ECUIO_OPERATION_RECOVER_CANDIDATE : 0u) |
+               (ask.value(QStringLiteral("raw")).toBool()
+                    ? ECUIO_OPERATION_RAW_IMAGE
+                    : 0u);
     }
     if (kind == QLatin1String("flash") &&
         ask.value(QStringLiteral("ownRestore")).toBool()) {
@@ -205,8 +208,11 @@ ecuio_status_t startOn(ecuio_session_t* s, const QVariantMap& ask,
         return ecuio_session_operation_start(s, &r, folder.constData());
     }
     if (kind == QLatin1String("recover")) {
-        return ecuio_session_operation_start_from(s, &r, folder.constData(),
-                                                  nullptr);
+        return image.isEmpty()
+                   ? ecuio_session_operation_start_from(
+                         s, &r, folder.constData(), nullptr)
+                   : ecuio_session_operation_restore(
+                         s, &r, folder.constData(), image.constData(), nullptr);
     }
     if (kind == QLatin1String("flash")) {
         return ecuio_session_operation_start_from(
@@ -518,6 +524,7 @@ void OperationFlow::answered(const QVariantMap& ask, uint32_t session,
             words = QString::fromUtf8(ecuio_status_string(rc));
         }
         log(QStringLiteral("Operation %1 not started: %2").arg(m_plan, words));
+        readCandidates();
         emit stateChanged();
         emit started(false, words);
         return;
@@ -543,7 +550,10 @@ QVariantMap OperationFlow::cancel()
         return answer(false, QStringLiteral("No run is under way"));
     }
     if (ecuio_session_operation_cancel_clean(m_session) == ECUIO_ERR_IN_USE) {
-        return answer(false, QString::fromLatin1(cli::kPastFloorWords));
+        QVariantMap refused =
+            answer(false, QString::fromLatin1(cli::kPastFloorWords));
+        refused.insert(QStringLiteral("pastFloor"), true);
+        return refused;
     }
     return answer(true, QStringLiteral("Stopping once the request that is out "
                                        "has ended"));

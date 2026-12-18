@@ -1,0 +1,5 @@
+### Fixed
+- The app's flash, restore and recover offer Cancel until the first erase, as `havne-cli` and the Python binding do: the run stops cleanly with nothing erased. A cancel core refuses past the first erase shows why and hides the button until the ignition-off prompt.
+- A recover whose start is refused lists the module's candidate journals at once, so the person can pick the car's journal without reopening the question.
+- A recover of a restore-only plan (one with no image of its own) asks which copy or file to write back, with nothing preselected, instead of refusing with "this plan carries no image".
+- A recover refused because another plugin or plan began the journal says how to go on: import that plugin (or use that plan), then Recover again; the refusal's own words stay as the cause.

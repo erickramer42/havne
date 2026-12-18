@@ -426,7 +426,8 @@ def keyoff_flash(c, at):
         c, "flash", own, "helper,bare", plugin=c.kernel_close,
         env_extra={"ECUIO_FAKE_KEY_OFF_MS": "3000",
                    "ECUIO_FAKE_RESET_SILENT_MS": "150",
-                   "HAVNE_CLI_DUMP_CANCEL_AT": at})
+                   "HAVNE_CLI_DUMP_CANCEL_AT": at,
+                   **(SLOW if at == "writing" else {})})
 
 
 def keyoff_words_case(c):

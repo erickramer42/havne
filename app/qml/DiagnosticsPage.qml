@@ -218,21 +218,31 @@ Page {
         recoverEcu = ecu
         operationOpen(plan, "recover")
     }
+    function refusalNote(words) {
+        const recovering = operating !== null && operating.kind === "recover"
+        if (recovering && words.indexOf("begun by another plugin") >= 0)
+            return qsTr("%1. Import the plugin that began this journal (Settings, Signals), then Recover again.").arg(words)
+        if (recovering && words.indexOf("begun by another plan") >= 0)
+            return qsTr("%1. Recover from the plan that began this journal.").arg(words)
+        return words
+    }
     function operationStart(ask) {
         const r = Bridge.operation.start(ask)
-        operationNote = r.ok ? "" : r.words
+        operationNote = r.ok ? "" : refusalNote(r.words)
         if (!r.ok)
             operationPanel.spent = false
     }
     function operationCancel() {
         const r = Bridge.operation.cancel()
         operationNote = r.words
+        if (r.pastFloor === true)
+            operationPanel.pastFloor = true
     }
     Connections {
         target: Bridge.operation
         function onStarted(ok, words) {
             if (!ok) {
-                root.operationNote = words
+                root.operationNote = root.refusalNote(words)
                 operationPanel.spent = false
             }
         }
