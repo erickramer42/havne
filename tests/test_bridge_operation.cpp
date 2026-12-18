@@ -25,6 +25,7 @@
 namespace {
 
 using bridge_property::flashPackage;
+using bridge_property::restoreOnlyPackage;
 
 using Stamps = QHash<QString, QDateTime>;
 
@@ -227,6 +228,68 @@ TEST(BridgeTest, AnOperationRunsOffTheGuiThreadToItsEnd)
     }
 }
 
+TEST(BridgeTest, AFlashCanceledBeforeItsFirstEraseEndsCleanAndHoldsNothing)
+{
+    Running r;
+    ASSERT_TRUE(r.up(flashPackage()));
+    FakeEnvArm engine("ECUIO_FAKE_ENGINE_OFF", "1");
+    FakeEnvArm flash("ECUIO_FAKE_FLASH", "1");
+    FakeEnvArm slow("ECUIO_FAKE_REPLY_DELAY_MS", "100");
+    QObject scope;
+    QVariantMap answered;
+    QObject::connect(r.op(), &OperationFlow::started, &scope,
+                     [&](bool ok, const QString&) {
+                         if (ok) {
+                             answered = r.op()->cancel();
+                         }
+                     });
+    EXPECT_EQ(r.endOf(r.ask(QStringLiteral("flash"))).toStdString(),
+              "canceled");
+    EXPECT_TRUE(answered.value("ok").toBool());
+    EXPECT_FALSE(answered.value("pastFloor").toBool());
+    EXPECT_TRUE(r.op()->held().isEmpty()) << "nothing was erased";
+}
+
+TEST(BridgeTest, ARestoreOnlyPlanRecoversOnlyFromTheCopyThePersonPicks)
+{
+    Running r;
+    ASSERT_TRUE(r.up(restoreOnlyPackage()));
+    FakeEnvArm engine("ECUIO_FAKE_ENGINE_OFF", "1");
+    ASSERT_EQ(r.op()->plans().size(), 2);
+    const QVariantMap plan = r.op()->plans().at(1).toMap();
+    ASSERT_TRUE(plan.value("restoreOnly").toBool());
+    {
+        FakeEnvArm ok("ECUIO_FAKE_FLASH", "1");
+        EXPECT_EQ(r.endOf(r.ask(QStringLiteral("dump"), 0)).toStdString(),
+                  "saved");
+    }
+    r.op()->refreshCopies();
+    ASSERT_TRUE(
+        spinUntil([&]() { return !copyNames(r.op()).isEmpty(); }, 10000, 20));
+    const QString copy = copyNames(r.op()).first();
+    QVariantMap restore = r.ask(QStringLiteral("restore"), 1);
+    restore.insert(QStringLiteral("image"), copy);
+    ASSERT_TRUE(disconnectAndWait(r.bridge));
+    auto silent = std::make_unique<FakeEnvArm>("ECUIO_FAKE_FLASH", "silent");
+    r.bridge.connectSessionAsync(r.k.uri());
+    ASSERT_TRUE(connects(r.bridge) && talks(r.bridge, 10000));
+    EXPECT_EQ(r.endOf(restore).toStdString(), "recovery_needed");
+    silent.reset();
+    FakeEnvArm flash("ECUIO_FAKE_FLASH", "1");
+    ASSERT_TRUE(disconnectAndWait(r.bridge));
+    r.bridge.connectSessionAsync(r.k.uri());
+    ASSERT_TRUE(connects(r.bridge) && talks(r.bridge, 10000));
+    ASSERT_EQ(r.op()->held().size(), 1);
+    const QString none = r.endOf(r.ask(QStringLiteral("recover"), 1));
+    EXPECT_TRUE(none.contains(QStringLiteral("carries no image")))
+        << none.toStdString();
+    EXPECT_EQ(r.op()->held().size(), 1) << "a refused start changes nothing";
+    QVariantMap picked = r.ask(QStringLiteral("recover"), 1);
+    picked.insert(QStringLiteral("image"), copy);
+    EXPECT_EQ(r.endOf(picked).toStdString(), "recovered");
+    EXPECT_TRUE(r.op()->held().isEmpty());
+}
+
 TEST(BridgeTest, AHeldWriteIsRecoveredAndAskedBeforeADisconnect)
 {
     Running r;
@@ -281,6 +344,7 @@ TEST(BridgeTest, AHeldWriteIsRecoveredAndAskedBeforeADisconnect)
             EXPECT_TRUE(r.op()->writing());
             const QVariantMap c = r.op()->cancel();
             EXPECT_FALSE(c.value("ok").toBool());
+            EXPECT_TRUE(c.value("pastFloor").toBool());
             EXPECT_TRUE(c.value("words").toString().startsWith(
                 QStringLiteral("past the point of no return")));
         }

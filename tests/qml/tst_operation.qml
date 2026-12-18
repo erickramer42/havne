@@ -165,6 +165,32 @@ TestCase {
         compare(p.ask().image, "C:/x/own.bin")
     }
 
+    function test_aRestoreOnlyPlansRecoveryTakesACopyOrAFileAndNothingIsPreselected() {
+        const copies = [{ name: "a.havnedump", copy: true, ecu: "0x7E8" }]
+        const plain = panel({ kind: "recover", copies: copies })
+        verify(!find(plain, "operationSource").visible, "a plan with an image recovers from its journal")
+        const p = panel({ kind: "recover", fileOffered: true, copies: copies,
+                          plan: Object.assign({}, flashPlan, { restoreOnly: true }) })
+        verify(find(p, "operationSource").visible)
+        compare(p.sources.map(s => s.key), ["copy", "file"])
+        compare(find(p, "operationSource").currentIndex, -1, "no source is preselected")
+        verify(!p.sourceReady)
+        const box = find(p, "operationSource")
+        box.currentIndex = 0
+        verify(!p.sourceReady, "a row showing is not a pick")
+        box.activated(0)
+        verify(p.sourceReady)
+        compare(p.ask().kind, "recover")
+        compare(p.ask().image, "a.havnedump")
+        verify(p.ask().raw !== true)
+        box.currentIndex = 1
+        box.activated(1)
+        p.pickedFile = "C:/x/own.bin"
+        compare(p.ask().kind, "recover")
+        compare(p.ask().image, "C:/x/own.bin")
+        compare(p.ask().raw, true)
+    }
+
     function test_aPickedCopyHoldsWhenTheCopiesRefresh() {
         const a = { name: "a.havnedump", copy: true, ecu: "0x7E8" }
         const b = { name: "b.havnedump", copy: true, ecu: "0x7E8" }
@@ -191,12 +217,22 @@ TestCase {
     }
 
     function test_aRunShowsItsProgressAndCancelInPlaceOfTheStart() {
-        const p = panel({ running: true, runState: { phase: "writing", percent: 40, sectors: 8, sectorsDone: 3 } })
+        const p = panel({ running: true, runState: { phase: "unlocking", percent: 5 } })
         verify(!find(p, "operationStart").visible)
         verify(!find(p, "operationParked").visible)
-        verify(!find(p, "operationCancel").visible, "a flash hides Cancel")
+        verify(find(p, "operationCancel").visible, "a flash offers Cancel until its first erase")
+        verify(find(p, "operationCancelClean").visible)
+        verify(!find(p, "operationNoInterrupt").visible)
+        p.runState = { phase: "erasing", pastFloor: true }
+        verify(!find(p, "operationCancel").visible, "the first erase hides it")
+        verify(!find(p, "operationCancelClean").visible)
         verify(find(p, "operationNoInterrupt").visible)
         compare(find(p, "operationNoInterrupt").text, "Don't interrupt: this takes a while")
+        p.runState = { phase: "unlocking" }
+        verify(find(p, "operationCancel").visible)
+        p.pastFloor = true
+        verify(!find(p, "operationCancel").visible, "a refused cancel hides it")
+        p.runState = { phase: "writing", percent: 40, sectors: 8, sectorsDone: 3, pastFloor: true }
         compare(find(p, "operationProgress").text, "writing · 40 % · sector 3 of 8")
         p.runState = { phase: "reading", warnings: ["the vehicle is moving (12 km/h): a dump belongs on a parked vehicle"] }
         compare(find(p, "operationWarning_0").text, "the vehicle is moving (12 km/h): a dump belongs on a parked vehicle")
@@ -210,9 +246,11 @@ TestCase {
         verify(!find(p, "operationNoInterrupt").visible)
         p.kind = "restore"
         p.plan = flashPlan
-        verify(!find(p, "operationCancel").visible, "a restore hides Cancel")
+        verify(find(p, "operationCancel").visible, "a restore offers Cancel before the erase")
         p.kind = "recover"
-        verify(!find(p, "operationCancel").visible, "a recover hides Cancel")
+        verify(find(p, "operationCancel").visible, "a recover offers Cancel before the erase")
+        p.pastFloor = true
+        verify(!find(p, "operationCancel").visible, "a recover past the floor hides Cancel")
         verify(find(p, "operationNoInterrupt").visible)
         verify(!find(p, "operationWriteWhole").visible)
         p.runState = { phase: "ignition_off" }
@@ -227,6 +265,9 @@ TestCase {
         compare(spy.count, 1, "the same cancel call")
         p.runState = { phase: "writing" }
         verify(!find(p, "operationCancel").visible, "Cancel goes again after the prompt phase")
+        p.running = false
+        p.running = true
+        verify(find(p, "operationCancel").visible, "a new run starts before its floor")
         p.runState = {}
         p.kind = "dump"
         p.plan = Object.assign({}, dumpPlan, { writes: true })
@@ -419,6 +460,24 @@ TestCase {
         spy.signalName = "benchExportChosen"
         find(p, "recoverBenchExport").clicked()
         compare(spy.count, 1)
+    }
+
+    function test_aJournalOfAnotherPluginNamesItsWayOut() {
+        const page = createTemporaryObject(pageMaker, testCase.parent)
+        compare(Harness.connectNow("mock://demo"), "")
+        tryVerify(() => findChild(page, "ecu_0x7E8") !== null, 10000)
+        page.plans = [flashPlan]
+        page.recoverOpen("0x7E8")
+        verify(page.operating !== null)
+        const cause = "the flash was begun by another plugin: recover the module with the plugin that began it"
+        Bridge.operation.started(false, cause)
+        verify(page.operationNote.indexOf(cause) === 0, "core's words stay the cause")
+        verify(page.operationNote.indexOf("Import the plugin that began this journal") > 0, page.operationNote)
+        const plan = "the flash was begun by another plan: recover the module with the plan that began it"
+        Bridge.operation.started(false, plan)
+        verify(page.operationNote.indexOf("Recover from the plan that began this journal") > 0, page.operationNote)
+        Bridge.operation.started(false, "no module answered")
+        compare(page.operationNote, "no module answered")
     }
 
     function test_theRecoveryEndsAreWorded() {

@@ -26,6 +26,26 @@ inline std::string flashPackage()
     return session_flash::flash_made(f).json();
 }
 
+inline std::string restoreOnlyPackage()
+{
+    flash_test::Flash f = session_flash::restoring_flash(false);
+    session_flash::bound(f);
+    f.op_extra = R"(, "leave": "reset", )"
+                 R"("ident": [{"did": "D220", "role": "hardware"}])";
+    conversation_test::Made m = session_operation::made();
+    m.operations =
+        R"([{"id": "dump-code", "kind": "dump", "title": "The code", )"
+        R"("ecu": "pcm", "level": "01", "leave": "reset", )"
+        R"("ident": [{"did": "D220", "role": "hardware"}], )"
+        R"("steps": [{"step": "upload", "name": "code", )"
+        R"("session": "programming", "address": "00080000", )"
+        R"("bytes": 8192, "address_bytes": 4, "size_bytes": 4, )"
+        R"("dfi": "00"}]}, )" +
+        f.json().substr(1);
+    m.memory = f.map.json();
+    return m.json();
+}
+
 inline std::string dumpPackage()
 {
     return session_operation::made().json();
