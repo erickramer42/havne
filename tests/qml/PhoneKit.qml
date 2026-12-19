@@ -1,5 +1,4 @@
 
-import QtCore
 import QtQuick
 import QtTest
 import App
@@ -11,19 +10,6 @@ TestCase {
     property alias mainComponent: mainComponent
 
     Component { id: mainComponent; Main {} }
-    Component {
-        id: uiStoreComponent
-        Settings {
-            category: "ui"
-            property int minSweepMs: -1
-        }
-    }
-    function storedUi(key) {
-        const reader = uiStoreComponent.createObject(null)
-        const value = reader[key]
-        reader.destroy()
-        return value
-    }
 
     function init() {
         failOnWarning(/^qrc:\/qt\/qml\/App\//)

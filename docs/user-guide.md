@@ -195,10 +195,9 @@ request and prints each answer, or the refusal by name ([ADR-0071](adr/core.md))
 
 ## Add a vehicle and pick its signals
 
-Signals beyond the built-in profiles come as **plugins**: a package made for a model, a signal file you
-wrote, or a set converted from [OBDb](https://github.com/OBDb). A plugin has one or more **variants** (a
-model year, a trim), and a vehicle **picks** the variants it reads. Vehicles and picks change only with no
-session connected.
+Signals beyond the built-in profiles come as **plugins**: a package made for a model, a signal file you wrote, or
+a set converted from [OBDb](https://github.com/OBDb). A plugin has one or more **variants** (a model year, a
+trim), and a vehicle **picks** the variants it reads. Vehicles and picks change only with no session connected.
 
 1. Open **Settings, Vehicle**. Type a label (left empty, it's "Vehicle 1") and press **New**; the new
    vehicle is picked. **Duplicate** copies it with its picks, and **More** has Rename and Forget.
@@ -268,19 +267,20 @@ write has run only against the simulated ECU, never on a car.
 4. A flash, restore or recover offers **Cancel** until its first erase: nothing is erased or written; the steps before it
    take seconds (a slow unlock, the wait for the VIN). Past it the app says "Don't interrupt: this takes a while" and hides
    **Cancel** until the ignition-off prompt, where the write is whole and closing is safe; `havne-cli` asks you to keep its
-   window and the link open until it ends. A copy keeps its **Cancel**. At "turn the ignition off now" `havne-cli` repeats
+   window and the link open until it ends. In Python a Ctrl+C or timeout in `wait()` warns and raises at the run's end,
+   after its ignition-off question; leaving `with Session` waits for the write and skips the question. A copy keeps its **Cancel**. At "turn the ignition off now" `havne-cli` repeats
    the question until the module goes quiet; Ctrl+C there says the write is whole and journaled and whether the question was
    stopped. If it wasn't, turning the ignition off sends the plan's clear of trouble codes.
 5. A write that ends whole clears trouble codes as a copy does, under its own question (an ignition-off close sends the
    plan's own clear instead); any other end, `--keep-codes` or Python's `clear_caused=False` sends none.
 6. A flash ends saying every sector was written and whether the module's check passed or the image wasn't read back.
    Where the plugin declares a read of the module's memory, the image was read back and compared byte for byte.
-7. A flash that stops part-written leaves **Recover...** and **Flash...** (your image, as the recovery) until the module
-   is whole; Home lists it. Recover now: tick that the key is on and the engine off (a charger is advised, not
-   required), keep the adapter and battery connected to the end. With no VIN read it asks **Is this the car connected
-   now?**, nothing preselected; a silent bootloader gets a retry, then a bench flash package. Only the plugin that began
-   the flash recovers it: under another, **Recover...** names that plugin and offers no start. `havne-cli recover` waits
-   for the VIN; when no module answers it, it lists the candidate journals and recovers the one you name (`--journal`).
+7. A flash that stops part-written leaves **Recover...** and **Flash...** (your image, as the recovery) until the module is
+   whole; Home lists it. Recover now: tick that the key is on and the engine off (a charger is advised, not required); keep
+   the adapter and battery connected to the end. With no VIN read it asks **Is this the car connected now?**, nothing
+   preselected; a silent bootloader gets a retry, then a bench flash package. Only the plugin that began the flash recovers
+   it: under another, **Recover...** names it and offers no start. `havne-cli recover` waits for the VIN; with no module
+   answering it lists candidate journals and recovers the one you name (`--journal`).
 
 ## The Activity page, Settings and the drive view
 

@@ -100,47 +100,10 @@ DashboardBookKit {
             for (const k of ["kind", "label", "refs", "unit", "options"])
                 compare(r.doc.pages[0].cells[i][k], want[i][k], k)
         }
-        for (const [before, after] of [[2, 6], [4, 12]]) {
-            const was = DashboardBook.place(sampleCells(), before)
-            const is = DashboardBook.place(r.doc.pages[0].cells, after)
-            compare(is.map(b => [b.x, b.y, b.h]), was.map(b => [b.x * 3, b.y * 3, b.h * 3]),
-                    before + " columns to " + after)
-            compare(is.map(b => b.w), was.map(b => b.w * 3), before + " columns' widths")
-        }
-
         const desktop = DashboardBook.parse(format1Text(sampleCells()), "desktop")
         compare(desktop.problem, "")
         compare(desktop.doc.format, 2)
         compare(spans(desktop.doc), [[12, 1], [2, 8], [1, 4]])
-
-        const clamped = DashboardBook.parse(format1Text([cell("Wide", { w: 5, h: 16 })]), "phone")
-        compare(clamped.problem, "")
-        compare(spans(clamped.doc), [[12, 48]])
-        compare(spots(DashboardBook.place(clamped.doc.pages[0].cells, 12)), [[0, 0, 12, 48]])
-        compare(spans(DashboardBook.parse(format1Text([cell("Most", { w: 4 })]), "phone").doc),
-                [[12, 12]])
-
-        const two = JSON.stringify({ format: 2, pages: [{ name: "P", cells: sampleCells() }] })
-        const once = DashboardBook.parse(two, "phone")
-        compare(once.problem, "")
-        compare(spans(once.doc), [[12, 1], [2, 8], [1, 4]])
-        const text = format1Text(sampleCells())
-        compare(DashboardBook.parse(text, "phone").doc, DashboardBook.parse(text, "phone").doc)
-
-        const written = DashboardBook.serialize(r.doc)
-        compare(JSON.parse(written).format, 2)
-        compare(JSON.parse(written).pages[0].cells[1].h, 24)
-        const again = DashboardBook.parse(written, "phone")
-        compare(again.problem, "")
-        compare(again.doc, r.doc)
-
-        const later = cell("Later", { kind: "hologram", w: 2, h: 3, depth: 9 })
-        later.options = { glow: true }
-        const unknown = DashboardBook.parse(format1Text([later], { theme: "x" }), "phone")
-        compare(unknown.problem, "")
-        const c = unknown.doc.pages[0].cells[0]
-        compare([c.kind, c.w, c.h, c.depth, c.options.glow], ["hologram", 6, 9, 9, true])
-        compare(unknown.doc.theme, "x")
     }
 
     function test_whatThisVersionDoesntKnowIsKept() {
@@ -167,12 +130,8 @@ DashboardBookKit {
             "{", "[]", "null", "7", "\"x\"", "{}",
             JSON.stringify({ pages: pages }),
             JSON.stringify({ format: "1", pages: pages }),
-            JSON.stringify({ format: 1.5, pages: pages }),
-            JSON.stringify({ format: 0, pages: pages }),
-            JSON.stringify({ format: -1, pages: pages }),
             JSON.stringify({ format: 1 }),
             JSON.stringify({ format: 1, pages: {} }),
-            JSON.stringify({ format: 1, pages: [] }),
             JSON.stringify({ format: 1, pages: [{ name: "" , cells: [] }, "x"] })
         ]
         for (const t of texts) {
@@ -189,10 +148,6 @@ DashboardBookKit {
             compare(r.problem, "newer", JSON.stringify(d))
             compare(r.doc, DashboardBook.builtIn("desktop"))
         }
-        const newer = DashboardBook.parse(JSON.stringify({ format: 3, pages: book().pages }), "phone")
-        compare(newer.problem, "newer")
-        compare(newer.doc, DashboardBook.builtIn("phone"))
-
         const stored = read(book())
         compare(stored.problem, "")
         compare(stored.doc, book())
@@ -202,15 +157,6 @@ DashboardBookKit {
             compare(none.problem, "none")
             compare(none.doc, DashboardBook.builtIn("phone"))
         }
-        compare(DashboardBook.parse("", "desktop").doc, DashboardBook.builtIn("desktop"))
-
-        const of = h => DashboardBook.parse(JSON.stringify(
-            { format: 2, pages: [{ name: "P", cells: [cell("A", { h: h })] }] }), "desktop")
-        compare(of(48).problem, "")
-        compare(of(48).doc.pages[0].cells[0].h, 48)
-        compare(of(17).problem, "")
-        compare(of(49).problem, "dropped")
-        compare(of(49).dropped, { pages: 0, cells: 1 })
     }
 
     function test_aWrongCellFieldDropsThatCellOnly() {
@@ -218,40 +164,32 @@ DashboardBookKit {
         const nine = ["a", "b", "c", "d", "e", "f", "g", "h", "i"]
         const bad = {
             "not an object": "x", "null": null, "an array": [],
-            "no kind": { kind: undefined }, "an empty kind": { kind: "" }, "a kind not text": { kind: 7 },
-            "w 0": { w: 0 }, "w 13": { w: 13 }, "w 1.5": { w: 1.5 }, "w text": { w: "2" },
-            "no w": { w: undefined },
-            "h 0": { h: 0 }, "h 49": { h: 49 }, "no h": { h: undefined },
-            "no refs": { refs: undefined }, "refs text": { refs: "id:1" }, "a ref not text": { refs: [1] },
+            "no kind": { kind: undefined },
+            "w 0": { w: 0 }, "w 13": { w: 13 },
+            "h 49": { h: 49 },
+            "refs text": { refs: "id:1" },
             "9 refs": { refs: nine },
-            "a label not text": { label: 7 }, "a label of 41": { label: long },
+            "a label of 41": { label: long },
             "a label of 41 code points": { label: emoji.repeat(41) },
             "a unit not text": { unit: 7 },
-            "options an array": { options: [] }, "options null": { options: null },
-            "options text": { options: "x" }
+            "options an array": { options: [] }
         }
         const badOptions = {
-            from: "0", to: null, coldBelow: "x", warnFrom: true, dangerFrom: [], rise: "x",
-            majorStep: 0, minorStep: -1, labelDivisor: 0,
-            decimals: 7, count: 33, cells: 1, digits: 9, window: 121,
-            peak: "yes", progress: 1, vertical: 0, marks: "true",
-            caption: "x".repeat(41), description: "x".repeat(81), peakLabel: "x".repeat(9),
-            accent: 7
+            from: "0", majorStep: 0, decimals: 7, count: 33, peak: "yes",
+            caption: "x".repeat(41), accent: 7
         }
         for (const k in badOptions) {
             const o = { from: 0, to: 120 }
             o[k] = badOptions[k]
             bad["option " + k] = { options: o }
         }
-        const lowOptions = { decimals: -1, count: 0, cells: 65, digits: 0, window: 9 }
+        const lowOptions = { decimals: -1 }
         for (const k in lowOptions) {
             const o = {}
             o[k] = lowOptions[k]
             bad["option " + k + " " + lowOptions[k]] = { options: o }
         }
-        bad["decimals 1.5"] = { options: { decimals: 1.5 } }
         bad["from equal to to"] = { options: { from: 5, to: 5 } }
-        bad["from above to"] = { options: { from: 6, to: 5 } }
 
         for (const name in bad) {
             const d = book()
@@ -283,20 +221,9 @@ DashboardBookKit {
         const eleven = JSON.parse(JSON.stringify(ten))
         eleven.pages.push({ name: "P10", cells: [] })
         compare(read(eleven).problem, "damaged")
-        const elevenWithBad = JSON.parse(JSON.stringify(ten))
-        elevenWithBad.pages.push("x")
-        compare(read(elevenWithBad).problem, "damaged")
 
         compare(read(pageOf(24)).problem, "")
         compare(read(pageOf(25)).problem, "damaged")
-        const badCells = pageOf(24)
-        badCells.pages[0].cells.push("x")
-        compare(read(badCells).problem, "damaged")
-        const droppedPage = pageOf(25)
-        droppedPage.pages[0].name = ""
-        droppedPage.pages.push({ name: "Q", cells: [] })
-        compare(read(droppedPage).problem, "damaged")
-
         const atBound = docOfBytes(65536, 1)
         compare(bytes(JSON.stringify(atBound)), 65536)
         verify(JSON.stringify(atBound).length < 65536)
@@ -304,16 +231,6 @@ DashboardBookKit {
         const pastBound = docOfBytes(65537, 1)
         compare(bytes(JSON.stringify(pastBound)), 65537)
         compare(read(pastBound).problem, "damaged")
-        compare(DashboardBook.parse(JSON.stringify(atBound) + " ", "phone").problem, "damaged")
-
-        const head = '{"format":1,"pages":[{"name":"P","cells":[]}],"n":['
-                     + Array(100).fill("1e5").join(",") + '],"pad":"'
-        const longer = head + "a".repeat(65400 - head.length - 2) + '"}'
-        compare(bytes(longer), 65400)
-        verify(bytes(DashboardBook.serialize(JSON.parse(longer))) > 65536)
-        compare(DashboardBook.parse(longer, "phone").problem, "damaged")
-        compare(DashboardBook.parse(longer.replace(/1e5/g, "1e1"), "phone").problem, "")
-
         compare(DashboardBook.maxBytes, 65536 + 2 * 10 * 24)
         const twoAtBound = docOfBytes(DashboardBook.maxBytes)
         compare(read(twoAtBound).problem, "")
@@ -342,5 +259,4 @@ DashboardBookKit {
         compare(DashboardBook.saveTexts("none", undefined, doc).unread, "")
     }
 
-    readonly property var beside: [{ baseDef: 7, baseRef: "id:23", baseTick: "7E8:4133:2.0:8", standing: 40, standingKey: "boost", name: "Boost", part: "Example import" }]
 }

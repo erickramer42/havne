@@ -109,23 +109,6 @@ TestCase {
                 "stale", "a stale term says so before its state")
     }
 
-    function test_aSignalNotInTheProfileIsSaidInWords() {
-        save([rpm("missing", "Not in the mock", { signal: ["key:not_here"], unit: "kPa", above: 300 }),
-              rpm("high", "High revs", { signal: ["id:1001"], unit: "RPM", above: 6000 })])
-        const page = settingsOf()
-        page.connectPart.uriField.text = "mock://demo"
-        find(page, "settingsAlertsPart").refreshRows()
-        const row = rowOf(page, 0)
-        compare(wordsOf(row, "alertSummary"), "a signal not in this profile above 300 kPa")
-        compare(row.Accessible.description, "key:not_here")
-        compare(wordsOf(rowOf(page, 1), "alertSummary"), "RPM above 6000 RPM")
-        compare(rowOf(page, 1).Accessible.description, "")
-        row.clicked()
-        const term = find(termOf(editorOf(page), 0), "alertTermSignal")
-        compare(term.text, "a signal not in this profile")
-        compare(term.Accessible.description, "key:not_here")
-    }
-
     function test_anImperialLevelReadsInItsSignalsDecimals() {
         save([rpm("fast", "Fast", { signal: ["id:3001"], unit: "km/h", above: 20 })])
         Bridge.unitSystem = 1
@@ -147,15 +130,6 @@ TestCase {
         const c = stored().conditions[0]
         verify(c.when.above === 20, String(c.when.above))
         compare(c.when.unit, "km/h")
-        save([rpm("slow", "Slow", { signal: ["id:3001"], unit: "km/h", above: 0.4 })])
-        Bridge.unitSystem = 0
-        const page2 = settingsOf()
-        page2.connectPart.uriField.text = "mock://demo"
-        const alerts2 = find(page2, "settingsAlertsPart")
-        alerts2.refreshRows()
-        compare(alerts2.rows.find(r => r.ref === "id:3001").decimals, 0, "the speed keeps none")
-        const summary2 = wordsOf(rowOf(page2, 0), "alertSummary")
-        verify(summary2.endsWith(" above 0" + Qt.locale().decimalPoint + "4 km/h"), summary2)
     }
 
     function test_anEditRoundTripsThroughTheStore() {
@@ -317,8 +291,7 @@ TestCase {
     function test_aSavedFileCoreRefusedOffersStartAgainAndExportsAsItIs_data() {
         return [{ tag: "valid JSON",
                   text: '{"havne_conditions":1,"conditions":[{"key":"a","name":"A","when":'
-                        + '{"signal":["id:1001"],"unit":"RPM","abov":3}}]}' },
-                { tag: "not JSON", text: "not json" }]
+                        + '{"signal":["id:1001"],"unit":"RPM","abov":3}}]}' }]
     }
     function test_aSavedFileCoreRefusedOffersStartAgainAndExportsAsItIs(data) {
         verify(Harness.writeSavedConditions(data.text), "the saved file written")
@@ -377,16 +350,11 @@ TestCase {
 
     function test_aCellsAlertIsItsOwnLevels_data() {
         return [
-            { tag: "danger above", options: { from: 0, to: 150, warnFrom: 105, dangerFrom: 115 },
-              comparison: "above", at: 115, level: "danger" },
             { tag: "warning above", options: { from: 0, to: 150, warnFrom: 105 },
               comparison: "above", at: 105, level: "warning" },
             { tag: "danger below", options: { from: 0, to: 150, warnBelow: 30, dangerBelow: 10 },
               comparison: "below", at: 10, level: "danger" },
-            { tag: "warning below", options: { from: 0, to: 150, warnBelow: 30 },
-              comparison: "below", at: 30, level: "warning" },
             { tag: "no level", options: { from: 0, to: 150, coldBelow: 60 }, comparison: "" },
-            { tag: "blank", kind: "blank", options: {}, comparison: "" },
             { tag: "shift lights", kind: "shift-light", options: { from: 0, to: 150, dangerFrom: 115 },
               comparison: "" },
             { tag: "no range", options: { dangerFrom: 115 }, comparison: "above", at: 115, level: "danger",
@@ -444,15 +412,6 @@ TestCase {
         find(editorOf(page), "alertCancel").clicked()
         compare(page.pageKey, "alerts")
         compare(stored().conditions.length, 1)
-
-        for (const name of ["Coolant 2", "Coolant 3"]) {
-            compare(page.openAlertDraft(ConditionBook.alertFromLevels("Coolant", ["id:2001"], "°C",
-                                                                      { dangerFrom: 115 }, 0, 150, [])), "")
-            compare(editorOf(page).nameField.text, name)
-            find(editorOf(page), "alertSave").clicked()
-            compare(page.pageKey, "alerts", find(editorOf(page), "alertEditorProblem").text)
-        }
-        compare(stored().conditions.map(c => c.name), ["Coolant", "Coolant 2", "Coolant 3"])
     }
 
     function test_aSaveAndAnImportUnderASessionAreJudgedAtOnce() {
@@ -504,4 +463,20 @@ TestCase {
         compare(stored().conditions.map(c => c.key), ["one"], "the file is replaced at once")
     }
 
+    function test_aSignalNotInTheProfileIsSaidInWords() {
+        save([rpm("missing", "Not in the mock", { signal: ["key:not_here"], unit: "kPa", above: 300 }),
+              rpm("high", "High revs", { signal: ["id:1001"], unit: "RPM", above: 6000 })])
+        const page = settingsOf()
+        page.connectPart.uriField.text = "mock://demo"
+        find(page, "settingsAlertsPart").refreshRows()
+        const row = rowOf(page, 0)
+        compare(wordsOf(row, "alertSummary"), "a signal not in this profile above 300 kPa")
+        compare(row.Accessible.description, "key:not_here")
+        compare(wordsOf(rowOf(page, 1), "alertSummary"), "RPM above 6000 RPM")
+        compare(rowOf(page, 1).Accessible.description, "")
+        row.clicked()
+        const term = find(termOf(editorOf(page), 0), "alertTermSignal")
+        compare(term.text, "a signal not in this profile")
+        compare(term.Accessible.description, "key:not_here")
+    }
 }

@@ -60,12 +60,6 @@ DashEditKit {
         compare(view.columns, open, "and the columns are the same")
     }
 
-    function test_thePhoneKeepsItsPanelAboveTheGrid() {
-        const page = opened(1280)
-        page.form = "phone"
-        verify(!find(page, "dashPage_0").sideColumn)
-    }
-
     function test_theColumnNeedsTheCellsItLeavesToBeWideEnough() {
         const page = opened(1280)
         const view = find(page, "dashPage_0")

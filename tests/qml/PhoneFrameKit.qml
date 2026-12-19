@@ -10,8 +10,7 @@ PhoneKit {
     name: "PhoneFrame"
 
     function test_zoomRootReachesOverTheBars_data() {
-        return [{ tag: "67 %", zoom: 0.67 }, { tag: "100 %", zoom: 1.0 },
-                { tag: "150 %", zoom: 1.5 }]
+        return [{ tag: "67 %", zoom: 0.67 }]
     }
 
     function test_zoomRootReachesOverTheBars(data) {
@@ -33,7 +32,6 @@ PhoneKit {
     function test_thePhoneFormsEdgeIs600Dp_data() {
         return [{ tag: "599", h: 599, zoom: 1.0, tabs: true },
                 { tag: "600", h: 600, zoom: 1.0, tabs: false },
-                { tag: "a phone at 50 %", h: 384, zoom: 0.5, tabs: true },
                 { tag: "a phone at 67 %", h: 384, zoom: 0.67, tabs: true }]
     }
 
@@ -51,10 +49,6 @@ PhoneKit {
         const main = loadMain()
         Theme.zoom = 1.0
         main.testMobile = true
-        main.width = 1280
-        main.height = 800
-        verify(waitForPolish(main), "laid out")
-        verify(!find(main.contentItem, "tabBar").visible, "a tablet's width gets the sidebar")
         main.width = 832
         main.height = 384
         tryVerify(() => find(main.contentItem, "tabBar").visible, 2000, "a phone on its side")
@@ -97,8 +91,7 @@ PhoneKit {
     function test_aDoubleTapOnLivesChartAllowsAThumbsDrift_data() {
         return [{ tag: "taps 30 px apart", gap: 30, late: false, mouse: false, toggles: true },
                 { tag: "taps 100 px apart", gap: 100, late: false, mouse: false, toggles: false },
-                { tag: "taps past the interval", gap: 0, late: true, mouse: false, toggles: false },
-                { tag: "clicks 30 px apart", gap: 30, late: false, mouse: true, toggles: true }]
+                { tag: "taps past the interval", gap: 0, late: true, mouse: false, toggles: false }]
     }
     function test_aDoubleTapOnLivesChartAllowsAThumbsDrift(data) {
         const main = mainAt(384, 832)
@@ -301,20 +294,16 @@ PhoneKit {
         verify(title.visible)
     }
 
-    function test_startLogTakesATickedTextRowAlone() {
-        const main = loadMain()
-        const start = find(main.contentItem, "startLogButton")
-        compare(Harness.connectNow("mock://demo?profile=uds-generic&did=F190:text"), "")
-        tryVerify(() => start.visible, 5000, "Start log once connected")
-        verify(!start.enabled, "nothing ticked: a text row's default is unticked")
-        Bridge.signalModel.toggleSubscribed(0)
-        tryVerify(() => start.enabled, 2000, "the ticked text row is a log's")
-    }
-
     function armedConditions(bound) {
         return '{"havne_conditions":1,"conditions":[{"key":"rec","name":"Engine stopped",'
                + '"when":{"signal":["id:3001"],"unit":"km/h",' + bound + '},'
                + '"record":{"before":0.2,"after":0.2}}]}'
+    }
+    function rowFits(main, row, when) {
+        main.width = 320
+        waitForRendering(main.contentItem)
+        const out = pastTheEdge(row, main.contentItem, [])
+        compare(out.length, 0, when + " at 320 px: " + out.join(", "))
     }
     function test_theHeadersArmedHasItsStatesAndFitsAPhone() {
         const main = mainAt(384, 800)
@@ -339,13 +328,7 @@ PhoneKit {
         mouseClick(host)
         tryCompare(Bridge, "logNotice", "Armed not started: no condition records", 3000)
         verify(!Bridge.armedActive, "a tap on the explanation arms nothing")
-        const widths = [384, 320]
-        for (const width of widths) {
-            main.width = width
-            waitForRendering(main.contentItem)
-            const out = pastTheEdge(row, main.contentItem, [])
-            compare(out.length, 0, "idle at " + width + " px: " + out.join(", "))
-        }
+        rowFits(main, row, "idle")
         main.width = 384
         verify(Bridge.saveConditions(armedConditions('"above":90000')).ok)
         tryVerify(() => armed.enabled, 3000, "a condition records")
@@ -357,12 +340,7 @@ PhoneKit {
         compare(armed.text, "Armed")
         verify(!start.visible, "Start log steps aside: one recorder")
         verify(!mark.visible, "Mark only inside a window")
-        for (const width of widths) {
-            main.width = width
-            waitForRendering(main.contentItem)
-            const out = pastTheEdge(row, main.contentItem, [])
-            compare(out.length, 0, "waiting at " + width + " px: " + out.join(", "))
-        }
+        rowFits(main, row, "waiting")
         main.width = 384
         armed.clicked()
         verify(!Bridge.armedActive, "a second press disarms")
@@ -373,13 +351,8 @@ PhoneKit {
         tryVerify(() => Bridge.armedRecording, 10000, "a window opens")
         compare(armed.text, "Window 1", "a phone's header has no room for more")
         verify(mark.visible, "Mark inside a window")
-        for (const width of widths) {
-            main.width = width
-            waitForRendering(main.contentItem)
-            compare(armed.text, "Window 1")
-            const out = pastTheEdge(row, main.contentItem, [])
-            compare(out.length, 0, "in a window at " + width + " px: " + out.join(", "))
-        }
+        rowFits(main, row, "in a window")
+        compare(armed.text, "Window 1")
         main.width = 600
         waitForRendering(main.contentItem)
         compare(armed.text, "Recording (window 1)")

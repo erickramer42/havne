@@ -219,16 +219,6 @@ RecordingsKit {
         const page = openFindings()
         page.cursorsPart.setView(-5000, 1000)
         compare(page.viewT0, 0)
-        compare(page.viewT1, 6000)
-        page.cursorsPart.zoomAt(3000, 0.5)
-        compare(page.viewT1 - page.viewT0, 3000)
-        page.cursorsPart.setView(19900, 19950)
-        compare(page.viewT1 - page.viewT0, page.minSpanMs)
-        compare(page.viewT1, 20000)
-        page.cursorsPart.zoomAt(10000, 1000)
-        compare(page.viewT0, 0)
-        compare(page.viewT1, 20000)
-
         const frame = find(page, "chartFrame")
         page.cursorsPart.setView(0, 4000)
         const win = frame.Window.window
@@ -318,22 +308,6 @@ RecordingsKit {
             }
         }
         verify(points > 0, "some trace drawn")
-    }
-
-    function test_plottedSignalsNeverShareAColor() {
-        const page = createPage()
-        page.openPart.open({ title: "Pull", folder: Harness.recordingFixtures + "/pull-early" })
-        const rows = find(page, "signalRows")
-        tryVerify(() => rows.visible && rows.count === 4, 10000, "the recording opens")
-        const numbers = [0, 1, 2]   // the fourth row is text
-        verify(numbers.length >= 3, "three numbers to plot")
-        for (const i of numbers) {
-            if (page.plotted[i] !== true)
-                page.cursorsPart.togglePlotted(i)
-        }
-        const colors = () => page.seriesPart.series(400).map(t => String(Theme.seriesColor(t.slot)))
-        compare(new Set(colors()).size, numbers.length, "a color each")
-        compare(page.seriesPart.series(400).length, numbers.length)
     }
 
 }

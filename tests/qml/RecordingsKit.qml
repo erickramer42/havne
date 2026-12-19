@@ -20,19 +20,16 @@ TestCase {
         setHintSeen(false)
     }
 
-    function setHintSeen(seen) {
+    function setStored(key, value) {
         const store = Qt.createQmlObject("import QtCore; Settings { category: \"recordings\" }", testCase)
-        store.setValue("spanHintSeen", seen)
+        store.setValue(key, value)
         store.sync()
         store.destroy()
     }
 
-    function setStoredRules(text) {
-        const store = Qt.createQmlObject("import QtCore; Settings { category: \"recordings\" }", testCase)
-        store.setValue("stretchRules", text)
-        store.sync()
-        store.destroy()
-    }
+    function setHintSeen(seen) { setStored("spanHintSeen", seen) }
+
+    function setStoredRules(text) { setStored("stretchRules", text) }
 
     function cleanup() {
         DocumentPicker.setPickerForTesting(false)
@@ -51,8 +48,6 @@ TestCase {
     }
 
     function grouped(n) { return Number(n).toLocaleString(Qt.locale(), 'f', 0) }
-
-    function decimal(n, places) { return Number(n).toLocaleString(Qt.locale(), 'f', places) }
 
     function find(item, name) {
         const found = findChild(item, name)
@@ -161,16 +156,35 @@ TestCase {
         tryVerify(() => Object.keys(page.spanStats).length > 0, 5000, "the statistics arrive")
     }
 
-    function setStoredViews(text) {
+    function sizesIn(panel) {
+        tryVerify(() => panel.sizes.length >= 3, 10000, "the sizes come back")
+    }
+
+    function restoreExportChoices(panel) {
+        panel.rowChoice = "sweep"
+        panel.customText = ""
+    }
+
+    function storedViews() {
         const store = Qt.createQmlObject("import QtCore; Settings { category: \"recordings\" }", testCase)
-        store.setValue("views", text)
         store.sync()
+        const text = String(store.value("views", "{}"))
         store.destroy()
+        return text
+    }
+
+    function setStoredViews(text) { setStored("views", text) }
+
+    function valuesRecording(name, frames, spacingUs, header, rows, profile) {
+        const folder = Harness.writeFramesRecording(name, frames, spacingUs)
+        verify(folder !== "", "the folder is made")
+        verify(Harness.writeScratchFile(name + "/events.log", header).toString() !== "")
+        verify(Harness.writeScratchFile(name + "/signals.csv", rows.join("\n") + "\n").toString() !== "")
+        return { title: name, uri: "replay://x?profile=" + profile, source: "", folder: folder,
+                 profile: profile }
     }
 
     function swingRecording(name, shiftMs, plus, unit) {
-        const folder = Harness.writeFramesRecording(name, 1, 10000)
-        verify(folder !== "", "the folder is made")
         const header = "ecuio session recording, format 2 (ADR-0049)\n"
                        + "started  2026-11-03 09:00:00.000 (local time)\n"
                        + "profile  test\n"
@@ -184,10 +198,7 @@ TestCase {
             rows.push(((t + shiftMs) * 1000) + ",RPM," + v + "," + unit)
             t += k % 3 === 0 ? 333 : 250
         }
-        verify(Harness.writeScratchFile(name + "/events.log", header).toString() !== "")
-        verify(Harness.writeScratchFile(name + "/signals.csv", rows.join("\n") + "\n").toString() !== "")
-        return { title: name, uri: "replay://x?profile=test", source: "", folder: folder,
-                 profile: "test" }
+        return valuesRecording(name, 1, 10000, header, rows, "test")
     }
 
     function swingCompared(name) {

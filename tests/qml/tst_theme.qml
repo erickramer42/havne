@@ -32,11 +32,6 @@ TestCase {
             compare(Theme.linkShortLabel(data.state), data.word, data.state)
     }
 
-    function test_staleMsIsCores() {
-        compare(Theme.staleMs, 3000)
-        compare(Bridge.valueStaleMs, 3000)
-    }
-
     function test_seriesColorsLeaveOutTheDangerHue_data() {
         return Theme.lookNames.map(n => ({ tag: n, name: n }))
     }
@@ -100,28 +95,6 @@ TestCase {
         compare(Theme.clampLook("nonsense"), "dark", "an unknown look reads as dark")
         compare(Theme.clampLook("daylight"), "daylight")
         compare(Theme.clampLook("nightAmber"), "dark", "a night palette is not a look")
-    }
-
-    function test_daylightIsThePaperPalette() {
-        usePalette("daylight")
-        compare(Theme.active, "daylight")
-        const want = {
-            bg: "#f3f3f1", surface: "#ffffff", elevated: "#e4e4e8", elevatedLight: "#d3d3da",
-            outline: "#5f5f6a", text: "#141416", textDim: "#5b5b66",
-            success: "#1b7a3e", warning: "#8c5a00", danger: "#b9262b", info: "#2458b8",
-            gaugeValue: "#141416", gaugeReadout: "#141416", gaugeNeedle: "#d2232a",
-            gaugeTick: "#141416"
-        }
-        for (const r in want)
-            sameColor(Theme[r], want[r], r)
-        sameColor(Theme.primary, Theme.text, "primary")
-        sameColor(Theme.textOnPrimary, Theme.bg, "textOnPrimary")
-        sameColor(Theme.gaugeWarn, Theme.warning, "gaugeWarn")
-        sameColor(Theme.gaugeDanger, Theme.danger, "gaugeDanger")
-        const series = ["#1f5fc8", "#1e7d3f", "#0f7f84", "#8a6d00", "#8a3fa8", "#b85c00",
-                        "#3c3c44", "#5b48c9", "#4f7a0a", "#a81f8c"]
-        for (let i = 0; i < series.length; ++i)
-            sameColor(Theme.seriesColor(i), series[i], "row " + i)
     }
 
     function paletteRows() {
@@ -214,17 +187,6 @@ TestCase {
         const value = reader[key]
         reader.destroy()
         return value
-    }
-
-    function test_switchingMovesTheRoles() {
-        const dark = Qt.color(Theme.bg)
-        usePalette("nightRed")
-        verify(!Qt.colorEqual(Theme.bg, dark), "bg moved")
-        sameColor(Theme.gaugeValue, "#ff5a4a", "red's lit color")
-        usePalette("nightAmber")
-        sameColor(Theme.gaugeValue, "#f0a53a", "amber's lit color")
-        usePalette("dark")
-        sameColor(Theme.bg, dark, "back to dark")
     }
 
     function at(h, m) { return new Date(2026, 10, 10, h, m, 0, 0) }

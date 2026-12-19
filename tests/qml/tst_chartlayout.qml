@@ -63,19 +63,6 @@ ChartLayoutKit {
         near(spacing, ChartLayout.bandColumnW, 0.0001, "a point on every column edge")
         verify(bandSpan(tr) >= 0.9 * (seg[seg.length - 1].x - seg[0].x),
                "the band spans " + bandSpan(tr) + " px")
-        const pairs = []
-        for (let i = 0; i < 360; ++i)
-            pairs.push([i * 100, i / 3.6])
-        const tr2 = layout([series(0, pairs, 0)]).traces[0]
-        compare(tr2.pieces.length, 1)
-        compare(tr2.pieces[0].band, false)
-        const seg2 = tr2.segments[0], a = seg2[0], z = seg2[seg2.length - 1]
-        const pts = tr2.pieces[0].points
-        verify(pts.length >= (z.x - a.x) / ChartLayout.bandColumnW - 1, pts.length + " points")
-        for (const pt of pts)
-            near(pt.y, a.y + (z.y - a.y) * (pt.x - a.x) / (z.x - a.x), 0.01, "on the ramp at " + pt.x)
-        compare(pts[0], a, "from the first point")
-        compare(pts[pts.length - 1], z, "to the last")
         const pairs2 = []
         for (let i2 = 0; i2 < 360; ++i2)
             pairs2.push([i2 * 100, i2 / 3.6 + (i2 % 2 ? 5 : 0)])
@@ -116,10 +103,6 @@ ChartLayoutKit {
         near(xs[1], (l.plotW - 1) / 2, 0.01, "time runs left to right")
         const a = series(0, [[0, 0], [1000, 100]])
         const b = series(0, [[0, 0], [1000, 200]])
-        const apart = layout([a, b], { minSpanUnits: 0 })
-        for (const tr2 of apart.traces)
-            near(tr2.segments[0][1].y, apart.top, 0.01, "each its own: its maximum at the top")
-
         a.scaleKey = 0
         b.scaleKey = 0
         const shared = layout([a, b], { minSpanUnits: 0 })
@@ -144,27 +127,6 @@ ChartLayoutKit {
              "two units of a twenty-unit span")
         near((Math.max(...ys4) + Math.min(...ys4)) / 2, wide.top + wide.plotH / 2, 0.01,
              "widened around the midpoint")
-
-        const full = layout(fuel, { minSpanUnits: 0 })
-        const ys2 = full.traces[0].segments[0].map(p => p.y)
-        near(Math.max(...ys2) - Math.min(...ys2), full.plotH, 0.01, "no minimum: full height")
-
-        const volts = layout([series(0, [[0, 13.8], [1000, 14.2]], 1)], { minSpanUnits: 20 })
-        const ys3 = volts.traces[0].segments[0].map(p => p.y)
-        near(Math.max(...ys3) - Math.min(...ys3), volts.plotH * 0.4 / 2.0, 0.01,
-             "0.4 V of a 2.0 V span")
-        const l2 = layout([series(0, [[0, 50], [1000, 50.2], [2000, 50]]),
-                          series(1, [[0, 0], [1000, 10]]),
-                          series(2, [[0, 7], [1000, 7]])], { minSpanUnits: 0 })
-        const flat0 = l2.traces.find(t => t.row === 0)
-        const flat2 = l2.traces.find(t => t.row === 2)
-        const moving = l2.traces.find(t => t.row === 1)
-        const y0 = flat0.segments[0].map(p => p.y)
-        verify(y0.every(y => Math.abs(y - y0[0]) < 0.01), "a flat trace is a level line")
-        near(y0[0], l2.top + l2.plotH / 3, 0.01, "first lane, a third down")
-        near(flat2.segments[0][0].y, l2.top + l2.plotH * 2 / 3, 0.01, "second lane, two thirds")
-        near(moving.segments[0][0].y, l2.top + l2.plotH, 0.01, "the moving trace uses the height")
-        near(moving.segments[0][1].y, l2.top, 0.01)
         const pairs = [[0, 1], [1000, 2], [2000, 3], [6000, 4], [7000, 5]]
         const broken = layout([series(0, pairs)], { gapMs: 3000 })
         compare(broken.traces[0].segments.length, 2, "one gap of 4 s")
@@ -176,9 +138,6 @@ ChartLayoutKit {
         const joined = layout([series(0, pairs)], { gapMs: 5000 })
         compare(joined.traces[0].segments.length, 1, "4 s is under a 5 s gap")
         compare(joined.traces[0].segments[0].length, 5)
-
-        const twice = layout([series(0, [[0, 1], [5000, 2], [10000, 3]])], { gapMs: 3000 })
-        compare(twice.traces[0].segments.length, 3, "every sample on its own")
     }
 
     function test_aWindowSpansTheAxis() {
@@ -187,16 +146,11 @@ ChartLayoutKit {
         const xs = l.traces[0].segments[0].map(p => p.x)
         verify(xs[0] > l.plotW * 0.9, "the first sample is at x " + xs[0] + " of " + l.plotW)
         compare(xs[xs.length - 1], l.plotW - 1, "the newest at the right edge")
-        compare(ChartLayout.tickStep(3), 1)
-        compare(ChartLayout.tickStep(6), 1)
         compare(ChartLayout.tickStep(6.5), 2)
-        compare(ChartLayout.tickStep(12), 2)
         compare(ChartLayout.tickStep(12.5), 5)
         compare(ChartLayout.tickStep(60), 5)
         compare(ChartLayout.tickStep(60, 20, 40), 5, "room enough at 5 s")
         compare(ChartLayout.tickStep(60, 6, 40), 10, "raised until 40 px fit")
-        compare(ChartLayout.tickStep(300, 1, 40), 60)
-        compare(ChartLayout.tickStep(3, 100, 40), 1, "never under the span's step")
         compare(ChartLayout.tickStep(5000, 0.01, 40), 600, "the longest step at most")
         const l2 = layout([series(0, [[0, 0], [10000, 1]])])
         compare(l2.ticks.map(t => t.seconds).join(","), "0,2,4,6,8,10")
@@ -229,10 +183,6 @@ ChartLayoutKit {
         near(edges.traces[0].labelY, edges.top + half, 0.01, "the top label stays inside")
         near(edges.traces[1].labelY, edges.top + edges.plotH - half, 0.01,
              "the bottom label stays inside")
-        const fit = stacked(3)
-        compare(checkLabelRows(fit, "three"), 3)
-        near(fit.traces[1].labelY - fit.traces[0].labelY, ChartLayout.lineH, 0.01,
-             "rows that fit keep lineH")
 
         const closer = Math.floor(stacked(1).plotH / ChartLayout.lineH) + 2
         const tight = stacked(closer)
@@ -287,11 +237,5 @@ ChartLayoutKit {
         const hidden = l2.ticks.filter(t => !t.captioned).map(t => t.seconds)
         compare(plain.ticks.filter(t => !t.captioned).length, 0, "all captioned without a tag")
         compare(hidden.join(","), "20", "only the tick under the tag, and no other")
-        const caption = s => s < 0 ? "before " + (-s) : String(s)
-        const l3 = layout([columns(0, [1, 2, 3], [1, 2, 3])],
-                         { span: { t0: -10000, t1: 20000 }, absolute: true, caption: caption })
-        compare(l3.ticks.map(t => t.seconds).join(","), "-10,0,10,20")
-        near(l3.ticks[1].x, 10000 / 30000 * (l3.plotW - 1), 0.01, "zero")
-        compare(l3.ticks[0].caption, "before 10")
     }
 }

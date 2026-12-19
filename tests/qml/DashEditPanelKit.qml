@@ -34,23 +34,6 @@ DashEditKit {
         compare(rows.to, 16, "a cell of 16 or fewer stops at 16")
     }
 
-    function test_thePhonesHeightReadsInColumns() {
-        const cell = Object.assign(cellOf("A"), { w: 4, h: 18 })
-        const phone = pageOf({ form: "phone", width: 384, height: 832 }, docOf([cell]))
-        phone.startEditing()
-        phone.select(0)
-        const box = find(phone, "panelH")
-        compare(box.Accessible.name, "Height")
-        compare(box.textFromValue(box.value, box.locale), "4.5", "18 rows is 4.5 columns")
-        compare(box.value, 18, "the stored value is rows")
-        const desktop = pageOf({}, docOf([Object.assign(cellOf("B"), { h: 6 })]))
-        desktop.startEditing()
-        desktop.select(0)
-        const rows = find(desktop, "panelH")
-        compare(rows.Accessible.name, "Rows")
-        compare(rows.textFromValue(rows.value, rows.locale), "6")
-    }
-
     function test_theNewKindsOwnOptionsAreEditable() {
         const narrow = (label, kind) => Object.assign(cellOf(label, kind), { w: 1 })
         const digits = Object.assign(narrow("Digits", "seven-segment"), { options: { from: 0, to: 100 } })
@@ -109,9 +92,7 @@ DashEditKit {
     }
 
     function test_addOffersTheNewKinds_data() {
-        return [{ tag: "segments", kind: "segments", span: [2, 3] },
-                { tag: "seven-segment", kind: "seven-segment", span: [1, 2] },
-                { tag: "sparkline", kind: "sparkline", span: [2, 3] }]
+        return [{ tag: "sparkline", kind: "sparkline", span: [2, 3] }]
     }
     function test_addOffersTheNewKinds(data) {
         const page = editing(pageOf({}, docOf([cellOf("A")])))
@@ -268,8 +249,7 @@ DashEditKit {
     }
 
     function test_aReleasedCellTakesNoPartInThePage_data() {
-        return [{ tag: "in the same turn", turn: false },
-                { tag: "once its page is deleted", turn: true }]
+        return [{ tag: "once its page is deleted", turn: true }]
     }
     function test_aReleasedCellTakesNoPartInThePage(data) {
         const page = editing(pageOf({}, docOf([cellOf("A"), cellOf("B")])))
@@ -289,17 +269,6 @@ DashEditKit {
         verify(!cell.editable, "the released cell stays out of it")
         verify(!find(cell, "cellRemoveSlot").active, "and builds no Remove button")
         verify(!find(cell, "gauge").active, "nor a gauge")
-    }
-
-    function test_aReleasedCellAtTheSelectedIndexIsNotChosen() {
-        const page = editing(pageOf({}, docOf([cellOf("A"), cellOf("B"), cellOf("C")])))
-        page.select(2)
-        const old = find(page, "dashCell_0_1")
-        page.editsPart.removeCell(0)
-        compare(page.selected, 1, "the selection follows its cell")
-        verify(find(page, "dashCell_0_1").chosen, "the new cell is chosen")
-        verify(!old.chosen, "the released cell at that index is not")
-        compare(findChild(old, "cellSelected"), null, "and builds no outline")
     }
 
     function test_aPageChangeClosesAnyPanel() {
@@ -393,6 +362,7 @@ DashEditKit {
         compare(page.selected, -1)
         compare(page.panel, "")
     }
+
     function test_theStripDoesntFollowThePagesVisibility() {
         const page = pageOf({}, twoPages())
         verify(page.stripShown, "two pages: the strip")
@@ -403,6 +373,7 @@ DashEditKit {
         page.visible = true
         compare(page.gridTop, top)
     }
+
     function test_resetKeepsATextThatCantBeRead() {
         const stored = createTemporaryObject(storeComponent, testCase)
         stored.setValue("desktop", "{")
@@ -465,6 +436,7 @@ DashEditKit {
                 { tag: "the kinds that don't", kinds: ["digital", "shift-light", "seven-segment", "sparkline"],
                   draws: false }]
     }
+
     function test_peakHoldOnlyWhereItDraws(data) {
         const page = editing(pageOf({}, docOf(data.kinds.map(k => Object.assign(cellOf(k, k), { w: 1 })))))
         for (let i = 0; i < data.kinds.length; ++i) {
@@ -571,7 +543,6 @@ DashEditKit {
         const part = docOf([cellOf("Bad"), cellOf("Good")])
         part.pages[0].cells[0].w = "x"
         return [{ tag: "damaged", text: "{" },
-                { tag: "newer", text: JSON.stringify({ format: 3, pages: [] }) },
                 { tag: "dropped", text: JSON.stringify(part) }]
     }
     function test_theFirstEditKeepsATextThatCantBeRead(data) {

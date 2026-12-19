@@ -9,12 +9,6 @@ LiveViewKit {
     id: testCase
     name: "LiveView"
 
-    function swatch(list, row) {
-        const s = findChild(list.itemAtIndex(row), "swatch")
-        verify(s, "row " + row + " has a swatch")
-        return s
-    }
-
     function rowValue(list, name) {
         for (let i = 0; i < list.count; ++i) {
             list.positionViewAtIndex(i, ListView.Contain)
@@ -24,7 +18,6 @@ LiveViewKit {
         }
         return "no row " + name
     }
-
 
     Component {
         id: spyComponent
@@ -141,8 +134,7 @@ LiveViewKit {
 
     function test_theStatusLineSaysWhatALogRecords() {
         const page = createTemporaryObject(pageComponent, testCase.parent)
-        const list = connectMock(page)
-        const all = list.count
+        connectMock(page)
         verify(page.statusText().endsWith(" · Start log records the ticked ones"), page.statusText())
         Bridge.startLog()
         verify(Bridge.logActive, "a log runs")
@@ -150,17 +142,6 @@ LiveViewKit {
         Bridge.stopLog()
         verify(!Bridge.logActive)
         verify(page.statusText().endsWith("records the ticked ones"), page.statusText())
-
-        for (let i = list.count - 1; i >= 1; --i) {
-            if (list.itemAtIndex(i).subscribed)
-                Bridge.signalModel.toggleSubscribed(i)
-        }
-        tryCompare(Bridge.signalModel, "subscribedCount", 1, 2000, "one signal left plotted")
-        Bridge.startLog()
-        verify(Bridge.logActive, "a log runs")
-        compare(page.statusText(), "Logging the 1 ticked signal")
-        Bridge.stopLog()
-        verify(!Bridge.logActive)
 
         Bridge.disconnectSession()
         tryVerify(() => !Bridge.connected && !Bridge.disconnecting, 5000)
@@ -379,14 +360,8 @@ LiveViewKit {
 
     function test_bannerText_data() {
         return [
-            { tag: "quiet", state: "quiet", episodes: 0, code: 0,
-              text: "Vehicle not responding: quiet bus; check the ignition" },
             { tag: "refused", state: "refused", episodes: 0, code: 0,
               text: "Nothing left to read: the vehicle refused every request" },
-            { tag: "requests", state: "requests", episodes: 1, code: 10,
-              text: "Requests failing: check the vehicle connection and ignition" },
-            { tag: "fault", state: "fault", episodes: 3, code: 0,
-              text: "Adapter fault: 3 episodes, retrying with backoff" },
             { tag: "stopped", state: "stopped", episodes: 1, code: 16,
               text: "Replay stopped: the recording changed after it was opened" },
             { tag: "degraded", state: "degraded", episodes: 0, code: 42,

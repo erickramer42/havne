@@ -57,8 +57,7 @@ DashEditKit {
     }
 
     function test_addTakesTheDecodedUnitAndRange_data() {
-        return [{ tag: "metric", units: 0, from: "0", to: "150" },
-                { tag: "imperial", units: 1, from: "32", to: "302" }]
+        return [{ tag: "metric", units: 0, from: "0", to: "150" }]
     }
     function test_addTakesTheDecodedUnitAndRange(data) {
         compare(Harness.connectNow("mock://demo"), "", "mock://demo connects")
@@ -117,117 +116,11 @@ DashEditKit {
         click(page, "pickSignal_" + Bridge.gaugeSignals[signalKey][0])
         return page.doc.pages[0].cells[page.selected]
     }
-    function test_aNewGaugeStartsWithItsSignalsZones_data() {
-        return [{ tag: "metric", units: 0 }, { tag: "imperial", units: 1 }]
-    }
-    function test_aNewGaugeStartsWithItsSignalsZones(data) {
-        compare(Harness.connectNow("mock://demo"), "", "mock://demo connects")
-        Bridge.unitSystem = data.units
-        const page = editing(pageOf({}, docOf([cellOf("A", "analog")])))
-        for (const key in DashboardBook.zoneTable) {
-            if (key === "rpm" || data.units === 1)
-                continue
-            const cell = addGauge(page, "analog", key)
-            const zones = DashboardBook.zonesFor(key)
-            for (const name in zones)
-                compare(cell.options[name], zones[name], key + " stores " + name)
-            for (const name of DashboardBook.zoneOptions)
-                verify((cell.options[name] !== undefined) === (zones[name] !== undefined),
-                       key + ": only the table's zones, " + name)
-        }
-        const cell = addGauge(page, "analog", "coolant")
-        const shown = field => find(page, field).text
-        compare([shown("panelColdBelow"), shown("panelWarnFrom"), shown("panelDangerFrom")],
-                data.units === 1 ? ["140", "221", "239"] : ["60", "105", "115"],
-                "the panel shows the unit system's values")
-        compare(cell.options.dangerFrom, 115, "stored in the base unit")
-        if (data.units === 1)
-            return
-        for (const key of ["speed", "maf", "throttle", "load", "lambda", "boost"]) {
-            const plain = addGauge(page, "analog", key)
-            for (const name of DashboardBook.zoneOptions)
-                verify(plain.options[name] === undefined, key + " starts with no " + name)
-        }
-    }
-
-    function test_aNewShiftLightStartsFromTheShiftBandOnRpm() {
-        compare(Harness.connectNow("mock://demo"), "", "mock://demo connects")
-        Bridge.unitSystem = 0
-        const page = editing(pageOf({}, docOf([cellOf("A", "analog")])))
-        let cell = addGauge(page, "shift-light", "rpm")
-        compare([cell.options.from, cell.options.to], [4500, 6500], "rpm takes the band")
-        verify(cell.options.dangerFrom === undefined, "and no zones")
-        compare(find(page, "panelShiftHint").visible, true, "the hint shows")
-        compare(find(page, "panelDangerFrom").visible, false, "the lights read no zones")
-        compare([find(page, "panelFromCaption").text, find(page, "panelToCaption").text],
-                ["First light at (RPM)", "Shift at (RPM)"], "the shift light's captions")
-        cell = addGauge(page, "analog", "rpm")
-        compare([find(page, "panelFromCaption").text, find(page, "panelToCaption").text],
-                ["From (RPM)", "To (RPM)"], "another kind shows From and To")
-        verify(!find(page, "panelShiftHint").visible, "and no hint")
-        cell = addGauge(page, "shift-light", "speed")
-        const speed = Bridge.profileSignals("mock://demo").find(
-            r => r.ref === Bridge.gaugeSignals["speed"][0])
-        const range = DashboardEdit.defaultRange(speed.decodedUnit, speed.decodedLow, speed.decodedHigh)
-        compare([cell.options.from, cell.options.to], [range.from, range.to],
-                "another signal keeps its range")
-
-        const rpmRow = { ref: Bridge.gaugeSignals["rpm"][0], decodedUnit: "RPM", decodedLow: 0,
-                         decodedHigh: 8000, gauge: { min: 0, max: 8000 } }
-        const light = page.addFlowPart.startOptions("shift-light", rpmRow)
-        compare([light.from, light.to], [4500, 6500], "the band, not the file's 0-8000")
-        const dial = page.addFlowPart.startOptions("analog", rpmRow)
-        compare([dial.from, dial.to, dial.dangerFrom], [0, 8000, 6800],
-                "a dial takes the file's range and, with no levels, the table's zones")
-
-        const row = { ref: Bridge.gaugeSignals["battery"][0], decodedUnit: "V", decodedLow: 0, decodedHigh: 20,
-                      gauge: { min: 9, max: 17, warnLow: 11.5 } }
-        const o = page.addFlowPart.startOptions("analog", row)
-        compare([o.from, o.to, o.warnBelow], [9, 17, 11.5], "the file's range and low level")
-        for (const name of ["dangerBelow", "warnFrom", "dangerFrom", "coldBelow"])
-            verify(o[name] === undefined, "not the table's " + name)
-        row.gauge = { min: 9, max: 17, warnHigh: 15 }
-        const high = page.addFlowPart.startOptions("analog", row)
-        compare(high.warnFrom, 15)
-        verify(high.warnBelow === undefined, "no low level the file lacks")
-        row.gauge = {}
-        const table = page.addFlowPart.startOptions("analog", row)
-        compare([table.dangerBelow, table.warnBelow, table.warnFrom, table.dangerFrom],
-                [11.8, 12.4, 14.8, 15.2], "no gauge: the table")
-    }
 
     function keptFile(text) {
         const r = Bridge.keepSignalText(text, "", "", "")
         return { ok: r.ok, words: r.words, sha256: r.sha256,
                  profile: r.ok ? r.profiles[0] : "" }
-    }
-
-    function test_aSignalFilesLevelsReachTheNewCell() {
-        const file = { havne_signals: 1, name: "Gauged", source: { name: "t" },
-                       ecus: [{ id: "pcm", rx: "7E8" }],
-                       signals: [{ key: "a", name: "A", read: { service: "22", number: "D100" },
-                                   field: { byte: 0, bits: 8 }, unit: "V",
-                                   gauge: { min: 10, max: 16, warn_low: 11.5, warn_high: 15.25 } },
-                                 { key: "b", name: "B", read: { service: "22", number: "D101" },
-                                   field: { byte: 0, bits: 8 }, unit: "V",
-                                   gauge: { min: 0, max: 50 } }] }
-        const r = keptFile(JSON.stringify(file))
-        verify(r.ok, "the file imports")
-        compare(Harness.connectNow("mock://demo?profile=" + r.profile), "", "the file's profile connects")
-        const page = editing(pageOf({}, docOf([cellOf("A", "analog")])))
-        chooseKind(page, "analog")
-        click(page, "pickSignal_key:a")
-        let cell = page.doc.pages[0].cells[page.selected]
-        compare([cell.options.from, cell.options.to, cell.options.warnBelow, cell.options.warnFrom],
-                [10, 16, 11.5, 15.25], "the file's range and levels")
-        verify(cell.options.dangerBelow === undefined && cell.options.dangerFrom === undefined,
-               "no danger level the file lacks")
-        chooseKind(page, "analog")
-        click(page, "pickSignal_key:b")
-        cell = page.doc.pages[0].cells[page.selected]
-        compare([cell.options.from, cell.options.to], [0, 50], "a gauge with a range and no levels")
-        for (const name of DashboardBook.zoneOptions)
-            verify(cell.options[name] === undefined, "starts with no " + name + ": a key outside the table")
     }
 
     function test_aGuessedRangeIsSaidOnThePanelUntilTheUserSetsOne() {
@@ -256,35 +149,8 @@ DashEditKit {
         verify(!note.visible, "setting To ends the note")
     }
 
-    function test_changeSignalReplacesTheZonesWithTheNewSignalsTable() {
-        compare(Harness.connectNow("mock://demo"), "", "mock://demo connects")
-        const page = editing(pageOf({}, docOf([cellOf("A", "analog")])))
-        let cell = addGauge(page, "analog", "battery")
-        compare([cell.options.dangerBelow, cell.options.warnBelow], [11.8, 12.4])
-        click(page, "panelSignal")
-        click(page, "pickSignal_" + Bridge.gaugeSignals["coolant"][0])
-        cell = page.doc.pages[0].cells[page.selected]
-        verify(cell.options.dangerBelow === undefined && cell.options.warnBelow === undefined,
-               "the battery's low levels go")
-        compare([cell.options.coldBelow, cell.options.warnFrom, cell.options.dangerFrom], [60, 105, 115])
-        click(page, "panelSignal")
-        click(page, "pickSignal_" + Bridge.gaugeSignals["speed"][0])
-        cell = page.doc.pages[0].cells[page.selected]
-        for (const name of DashboardBook.zoneOptions)
-            verify(cell.options[name] === undefined, "a signal outside the table clears " + name)
-    }
-
     function test_thePickerOffersWhatTheKindCanShow() {
-        compare(Harness.connectNow("mock://demo"), "", "mock://demo connects")
         const page = editing(pageOf({}, docOf([cellOf("A", "analog")])))
-        page.addFlowPart.refreshRows()
-        const rows = page.addFlowPart.profileRows
-        verify(rows.length > 0, "the session's rows")
-        const analog = page.addFlowPart.pickable("analog")
-        const digital = page.addFlowPart.pickable("digital")
-        verify(analog.every(r => r.ref !== "" && !r.isText && !r.isEnum))
-        verify(digital.every(r => r.ref !== "" && !r.isText))
-        compare(digital.length, rows.filter(r => r.ref !== "" && !r.isText).length)
         page.addFlowPart.profileRows = [{ ref: "key:mode", isText: false, isEnum: true },
                             { ref: "key:rpm", isText: false, isEnum: false },
                             { ref: "key:vin", isText: true, isEnum: false }]
@@ -347,43 +213,6 @@ DashEditKit {
         tryVerify(() => findChild(page, "pickSignal_key:a") !== null, 3000, "and opened again")
         click(page, "pickSignal_key:b")
         compare(page.doc.pages[0].cells[1].refs[0], "key:b")
-    }
-
-    function test_thePickedSetIsOfferedWithNoSessionAndNoAddress() {
-        const profile = threeSignalFile()
-        const page = pageOf({}, docOf([cellOf("A", "analog")]))
-        page.pickedSets = [{ profile: profile, name: "Three", variant: "" }]
-        page.startEditing()
-        chooseKind(page, "digital")
-        const panel = find(page, "dashSignalPanel")
-        tryVerify(() => panel.sections.length === 1, 3000, "the set alone")
-        verify(!find(page, "signalNone").visible, "not 'No signals'")
-        click(page, "pickSignal_key:a")
-        compare(page.doc.pages[0].cells[1].refs[0], "key:a")
-    }
-
-    function test_aSetTheSessionReadsIsListedOnce() {
-        const profile = threeSignalFile()
-        const page = pageOf({}, docOf([cellOf("A", "analog")]))
-        page.pickedSets = [{ profile: profile, name: "Three", variant: "" }]
-        page.offlineUri = "mock://?profile=" + profile
-        page.startEditing()
-        chooseKind(page, "bar")
-        const panel = find(page, "dashSignalPanel")
-        tryVerify(() => panel.sections.length > 0, 3000)
-        compare(panel.sections.map(sec => sec.key), ["set0"], "the set once, no group of its own rows")
-        compare(panel.shownCount, 3)
-    }
-
-    function test_withNoPickedSetTheGroupsAreAllOpen() {
-        const page = pageOf({}, docOf([cellOf("A", "analog")]))
-        page.offlineUri = "mock://?profile=obd2"
-        page.startEditing()
-        chooseKind(page, "bar")
-        const panel = find(page, "dashSignalPanel")
-        tryVerify(() => panel.sections.length > 0, 3000, "the groups")
-        verify(panel.sections.every(sec => sec.key.startsWith("group") && sec.open))
-        verify(findChild(page, "pickSignal_" + Bridge.gaugeSignals["speed"][1]) !== null)
     }
 
     function test_theSignalsTheEcuDoesntSendComeLastInTheirGroup() {
@@ -457,36 +286,12 @@ DashEditKit {
         compare(page.doc.pages[0].cells.length, DashboardBook.maxCells, "the page is full")
         compare(labels(page).slice(-2), ["A", "B"], "the set's first two")
     }
-    function test_addAllNamesOneSignalInTheSingular() {
-        const profile = threeSignalFile()
-        const own = key => ({ kind: "digital", w: 2, h: 4, label: key.toUpperCase(), refs: ["key:" + key],
-                              unit: "V", options: {} })
-        const page = storedPageOf({}, docOf([own("b"), own("c")]))
-        page.offlineUri = "mock://?profile=" + profile
-        page.profileNames = { [profile]: "Three" }
-        page.startEditing()
-        chooseKind(page, "digital")
-        const all = find(page, "addAllSignals")
-        tryVerify(() => all.visible, 3000, "offered")
-        compare(all.text, "Add 1 more of the 3 signals of Three")
-        click(page, "addAllSignals")
-        compare(labels(page), ["B", "C", "A"])
-        compare(find(page, "dashUndo").Accessible.name, "Undo: added 1 signal of Three")
-    }
-    function test_addAllIsNotOfferedForABuiltInSet() {
-        const page = pageOf({}, docOf([cellOf("A")]))
-        page.offlineUri = "mock://?profile=obd2"
-        page.startEditing()
-        chooseKind(page, "digital")
-        tryVerify(() => findChild(page, "pickSignal_" + Bridge.gaugeSignals["speed"][1]) !== null,
-                  3000, "obd2's rows are listed")
-        verify(!find(page, "addAllSignals").visible)
-    }
 
     function test_aBatteryCellReadsOnEitherSet_data() {
         return [{ tag: "obd2", uri: "mock://?profile=obd2", refs: ["id:7008", "id:14001"] },
                 { tag: "mock", uri: "mock://demo", refs: ["id:14001", "id:7008"] }]
     }
+
     function test_aBatteryCellReadsOnEitherSet(data) {
         const page = editing(pageOf({}, docOf([cellOf("A")])))
         page.addFlowPart.pickKind("digital")

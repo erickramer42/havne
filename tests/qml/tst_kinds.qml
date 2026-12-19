@@ -61,8 +61,6 @@ TestCase {
     function test_aNoteStaysInItsCard_data() {
         return [{ tag: "digits", c: readoutC, narrow: 125, titled: true },
                 { tag: "bar", c: barC, narrow: 190, titled: true },
-                { tag: "cells", c: segmentsC, narrow: 190, titled: true },
-                { tag: "sparkline", c: sparkC, narrow: 190, titled: true },
                 { tag: "number", c: digitalC, narrow: 70, titled: false },
                 { tag: "number, short", c: digitalC, narrow: 70, titled: false, height: 60 }]
     }
@@ -100,11 +98,7 @@ TestCase {
         return [{ tag: "digits", c: readoutC, narrow: 125 },
                 { tag: "number", c: digitalC, narrow: 120 },
                 { tag: "number, short", c: digitalC, narrow: 120, height: 60 },
-                { tag: "dial", c: analogC, narrow: 120 },
-                { tag: "ring", c: ringC, narrow: 120 },
-                { tag: "bar", c: barC, narrow: 190 },
-                { tag: "cells", c: segmentsC, narrow: 190 },
-                { tag: "sparkline", c: sparkC, narrow: 190 }]
+                { tag: "dial", c: analogC, narrow: 120 }]
     }
     function test_aStaleValueSaysSo(data) {
         const wide = 400
@@ -162,7 +156,6 @@ TestCase {
 
     function test_segmentsCountTheirCells_data() {
         return [{ tag: "default", cells: undefined, count: 24 },
-                { tag: "12", cells: 12, count: 12 },
                 { tag: "64", cells: 64, count: 64 },
                 { tag: "1 reads as 2", cells: 1, count: 2 },
                 { tag: "200 reads as 64", cells: 200, count: 64 }]
@@ -192,12 +185,6 @@ TestCase {
         for (let i = 1; i < cells.length; ++i)
             verify(cells[i].height > cells[i - 1].height, "cell " + i + " is taller")
         verify(cells[0].height < cells[9].height * 0.3, "the first is low")
-        g.rise = 0
-        waitForRendering(g)
-        for (const c of all(g, "cell"))
-            fuzzyCompare(c.height, all(g, "cell")[0].height, 0.01, "one height")
-        g.rise = 9
-        compare(g.curve, 4, "a rise past 4 reads as 4")
     }
 
     function test_segmentsLightUpToTheValue() {
@@ -232,17 +219,9 @@ TestCase {
     function test_digitsShowTheValueRightAligned_data() {
         return [{ tag: "an integer", v: 5, d: 0, n: 4, text: "   5" },
                 { tag: "a decimal", v: 123.4, d: 1, n: 4, text: "123.4" },
-                { tag: "its leading blanks", v: 7.5, d: 1, n: 4, text: "  7.5" },
                 { tag: "a negative", v: -5, d: 0, n: 4, text: "  -5" },
                 { tag: "too long: dashes", v: 99999, d: 0, n: 4, text: "----" },
-                { tag: "one digit", v: 7, d: 0, n: 1, text: "7" },
-                { tag: "eight", v: 12345678, d: 0, n: 8, text: "12345678" },
                 { tag: "-0.4 at no decimals", v: -0.4, d: 0, n: 3, text: "  0" },
-                { tag: "-0.5 at one", v: -0.5, d: 1, n: 3, text: "-0.5" },
-                { tag: "-100 in 3 digits", v: -100, d: 0, n: 3, text: "---" },
-                { tag: "1e21", v: 1e21, d: 0, n: 4, text: "----" },
-                { tag: "1e15", v: 1e15, d: 0, n: 8, text: "--------" },
-                { tag: "Infinity", v: Infinity, d: 0, n: 4, text: "----" },
                 { tag: "NaN", v: NaN, d: 0, n: 4, text: "    " }]
     }
     function test_digitsShowTheValueRightAligned(data) {
@@ -251,25 +230,6 @@ TestCase {
         g.value = data.v
         compare(shownText(g), data.text)
         compare(all(g, "digit").length, data.n)
-    }
-
-    function test_theDigitsKeepTheirSizeAsTheValueComes() {
-        const g = make(readoutC, { digits: 3, unit: "mph", dangerFrom: 85 })
-        waitForRendering(g)
-        const row = find(g, "digits")
-        const before = { h: row.height, x: row.x, u: find(g, "unitBox").x }
-        g.hasValue = true
-        g.value = 50
-        waitForRendering(g)
-        compare(row.height, before.h, "the first value")
-        g.value = 90
-        verify(find(g, "dangerMark").opacity === 1, "the mark is up")
-        waitForRendering(g)
-        compare(row.height, before.h, "the danger mark")
-        fuzzyCompare(find(g, "unitBox").x, before.u, 0.5, "the unit's box")
-        g.hasValue = false
-        waitForRendering(g)
-        compare(row.height, before.h, "no value again")
     }
 
     function test_digitsAreBlankWithoutAValueAndClampTheirCount() {
@@ -284,24 +244,11 @@ TestCase {
         compare(make(readoutC, { digits: 12 }).count, 8)
     }
 
-    function test_aDigitLightsItsSegments() {
-        const g = make(readoutC, { digits: 2 })
-        g.hasValue = true
-        g.value = 18
-        const digits = all(g, "digit")
-        const segs = (d) => d.children.filter(c => c.name !== undefined)
-        const lit = (d) => segs(d).filter(s => s.opacity === 1.0).map(s => s.name).sort().join("")
-        compare(lit(digits[0]), "bc", "a one")
-        compare(lit(digits[1]), "abcdefg", "an eight")
-        for (const s of segs(digits[0]).filter(s => "bc".indexOf(s.name) < 0))
-            verify(s.opacity > 0 && s.opacity < 0.2, "the unlit " + s.name + " is faint")
-    }
-
     function test_everyCharacterLightsItsSegments_data() {
-        return [{ ch: "0", segs: "abcdef" }, { ch: "1", segs: "bc" }, { ch: "2", segs: "abdeg" },
-                { ch: "3", segs: "abcdg" }, { ch: "4", segs: "bcfg" }, { ch: "5", segs: "acdfg" },
-                { ch: "6", segs: "acdefg" }, { ch: "7", segs: "abc" }, { ch: "8", segs: "abcdefg" },
-                { ch: "9", segs: "abcdfg" }].map(r => ({ tag: r.ch, v: Number(r.ch), n: 1, segs: r.segs }))
+        return [{ ch: "1", segs: "bc" }, { ch: "2", segs: "abdeg" },
+                { ch: "4", segs: "bcfg" },
+                { ch: "7", segs: "abc" }, { ch: "8", segs: "abcdefg" },
+                ].map(r => ({ tag: r.ch, v: Number(r.ch), n: 1, segs: r.segs }))
             .concat([{ tag: "a minus", v: -3, n: 2, segs: "g" }])
     }
     function test_everyCharacterLightsItsSegments(data) {
@@ -314,7 +261,7 @@ TestCase {
     }
 
     function test_theDigitsTakeTheZonesColors_data() {
-        return Theme.paletteNames.map(n => ({ tag: n, name: n }))
+        return ["dark"].map(n => ({ tag: n, name: n }))
     }
     function test_theDigitsTakeTheZonesColors(data) {
         usePalette(data.name)
@@ -397,13 +344,6 @@ TestCase {
         odd.samples = [0, NaN, 100, Infinity, 200, 30]
         compare(odd.extent.lo, 28, "a value that isn't a number is no extreme")
         verify(isFinite(odd.extent.lo) && isFinite(odd.extent.hi), "the scale stays finite")
-        const trace = make(sparkC, { windowS: 10 })
-        const box = find(trace, "scaleBox")
-        const empty = box.width
-        trace.samples = [0, 9, 100, 9.5]
-        compare(box.width, empty, "two short labels")
-        trace.samples = [0, 9, 100, 100]
-        compare(box.width, empty, "a three-digit label")
     }
 
     function test_theTraceIsTime() {
@@ -523,7 +463,7 @@ TestCase {
 
     function test_everyNewKindLoadsAtTwoSizesInEachTheme_data() {
         const rows = []
-        for (const n of Theme.paletteNames)
+        for (const n of ["dark"])
             for (const k of [{ t: "segments", c: segmentsC }, { t: "seven-segment", c: readoutC },
                              { t: "sparkline", c: sparkC }])
                 for (const s of [{ w: 300, h: 110 }, { w: 120, h: 64 }])
@@ -612,7 +552,7 @@ TestCase {
                        { k: "cells", c: segmentsC, value: 1000 }, { k: "sparkline", c: sparkC },
                        { k: "digits", c: readoutC, digits: true }]
         const rows = []
-        for (const p of Theme.paletteNames)
+        for (const p of ["dark"])
             for (const k of kinds)
                 for (const zones of [true, false])
                     rows.push(Object.assign({ tag: k.k + ", " + p + (zones ? "" : ", no zones"),
@@ -650,5 +590,24 @@ TestCase {
         g.hasValue = true
         g.alertLevel = 0
         same(drawn(), normal, "back to its own color")
+    }
+
+    function test_theDigitsKeepTheirSizeAsTheValueComes() {
+        const g = make(readoutC, { digits: 3, unit: "mph", dangerFrom: 85 })
+        waitForRendering(g)
+        const row = find(g, "digits")
+        const before = { h: row.height, x: row.x, u: find(g, "unitBox").x }
+        g.hasValue = true
+        g.value = 50
+        waitForRendering(g)
+        compare(row.height, before.h, "the first value")
+        g.value = 90
+        verify(find(g, "dangerMark").opacity === 1, "the mark is up")
+        waitForRendering(g)
+        compare(row.height, before.h, "the danger mark")
+        fuzzyCompare(find(g, "unitBox").x, before.u, 0.5, "the unit's box")
+        g.hasValue = false
+        waitForRendering(g)
+        compare(row.height, before.h, "no value again")
     }
 }

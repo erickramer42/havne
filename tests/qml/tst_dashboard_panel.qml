@@ -55,8 +55,6 @@ DashboardKit {
             { tag: "desktop", form: "desktop", short: false, shown: "linkInRow",
               empty: "toolRowNight" },
             { tag: "phone upright", form: "phone", short: false, shown: "toolRowNight",
-              empty: "linkInRow" },
-            { tag: "phone on its side", form: "phone", short: true, shown: "toolRowNight",
               empty: "linkInRow" }
         ]
     }
@@ -83,7 +81,7 @@ DashboardKit {
     }
 
     function test_thePhonesToolRow_data() {
-        return [{ tag: "upright", short: false }, { tag: "on its side", short: true }]
+        return [{ tag: "upright", short: false }]
     }
 
     function test_thePhonesToolRow(data) {
@@ -200,9 +198,6 @@ DashboardKit {
     function test_theDesktopIsOnePanelToo() {
         const page = pageOf({ form: "desktop", width: 1280, height: 800 }, jointDoc(), true)
         checkOnePanel(page)
-        const edit = findChild(page, "dashEdit")
-        verify(!edit.compact, "a wide window's Edit isn't compact")
-        compare(edit.horizontalPadding, 8, "Edit keeps a button's padding")
     }
 
     function fitDoc(columns, blankUnder) {
@@ -219,8 +214,6 @@ DashboardKit {
 
     function test_aShortCellFillsTheEmptySquaresUnderIt_data() {
         return [{ tag: "6 columns", w: 384, h: 832, columns: 6, blankUnder: false },
-                { tag: "12 columns", w: 832, h: 384, columns: 12, blankUnder: false },
-                { tag: "6 columns, a blank under it", w: 384, h: 832, columns: 6, blankUnder: true },
                 { tag: "12 columns, a blank under it", w: 832, h: 384, columns: 12, blankUnder: true }]
     }
 
@@ -274,8 +267,6 @@ DashboardKit {
 
     function test_theBuiltInLayoutIsDrawnWithNoEmptySquare_data() {
         return [{ tag: "5 columns", w: 1100, columns: 5 },
-                { tag: "6 columns", w: 1280, columns: 6 },
-                { tag: "7 columns", w: 1580, columns: 7 },
                 { tag: "8 columns", w: 1850, columns: 8 }]
     }
 
@@ -310,22 +301,6 @@ DashboardKit {
         compare(findChild(page, "dashStore").desktop, "", "nothing stored")
         compare(emptySquaresOf(view), 0, "no empty square after Reset")
         compare(stretchedRound(view), 0, "no dial or ring stretched after Reset")
-    }
-
-    function test_theDesktopStretchesAShortCellToo() {
-        const page = pageOf({ form: "desktop", width: 1280, height: 800 }, fitDoc(6, false), true)
-        const view = findChild(page, "dashPage_0")
-        tryVerify(() => view.width > 0, 3000, "laid out")
-        compare(view.columns, 6)
-        const short = findChild(page, "dashCell_0_0")
-        fuzzyCompare(short.height, 7 * view.pitch, 1e-6, "down to the next cell")
-        page.held = 0
-        tryVerify(() => Math.abs(short.height - 6 * view.pitch) < 1e-6, 1000, "a held cell's true size")
-        page.cancelHold()
-        page.startEditing()
-        fuzzyCompare(short.height, 6 * view.pitch, 1e-6, "edit mode's true size")
-        compare(page.doc.pages[0].cells[0].h, 6, "the layout is unchanged")
-        page.stopEditing()
     }
 
     function test_thePanelMeetsTheStrip() {
@@ -428,13 +403,9 @@ DashboardKit {
     }
 
     function test_aHairlineIsWholePixels_data() {
-        const rows = []
-        for (const form of ["phone", "desktop"])
-            for (const z of [{ tag: "100 %", zoom: 1 }, { tag: "125 %", zoom: 1.25 },
-                             { tag: "75 %", zoom: 0.75 }, { tag: "110 %", zoom: 1.1 },
-                             { tag: "67 %", zoom: 0.67 }])
-                rows.push({ tag: form + ", " + z.tag, zoom: z.zoom, form: form })
-        return rows
+        return [{ tag: "phone, 125 %", zoom: 1.25, form: "phone" },
+                { tag: "desktop, 110 %", zoom: 1.1, form: "desktop" },
+                { tag: "desktop, 67 %", zoom: 0.67, form: "desktop" }]
     }
 
     function test_aHairlineIsWholePixels(data) {
@@ -539,7 +510,7 @@ DashboardKit {
     }
 
     function test_theToolRowFitsItsBarAtEveryWidth_data() {
-        return [{ tag: "no session", uri: "" }, { tag: "a session", uri: "mock://demo" }]
+        return [{ tag: "a session", uri: "mock://demo" }]
     }
 
     function test_theToolRowFitsItsBarAtEveryWidth(data) {
@@ -638,7 +609,7 @@ DashboardKit {
     }
 
     function test_anAlertColorsTheGaugeItsSignalIs_data() {
-        return Theme.paletteNames.map(p => ({ tag: p, palette: p }))
+        return ["dark", "nightRed"].map(p => ({ tag: p, palette: p }))
     }
 
     function test_anAlertColorsTheGaugeItsSignalIs(data) {

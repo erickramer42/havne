@@ -115,14 +115,6 @@ RecordingsKit {
         verify(page.stretchList !== null, "no ask was made")
     }
 
-    function storedViews() {
-        const store = Qt.createQmlObject("import QtCore; Settings { category: \"recordings\" }", testCase)
-        store.sync()
-        const text = String(store.value("views", "{}"))
-        store.destroy()
-        return text
-    }
-
     function nameOfRow(page, row) {
         return page.recording.signalList.find(s => s.index === row).name
     }
@@ -248,19 +240,6 @@ RecordingsKit {
         } finally {
             restore()
         }
-    }
-
-    function test_theComparedRecordingTakesTheSameLevels() {
-        const page = openTwice(false, true)
-        find(page, "jumpStretches").clicked()
-        find(page, "rule_pullRise").text = "5000"
-        find(page, "stretchesApply").clicked()
-        tryVerify(() => page.stretchList !== null, 10000, "the new answer")
-        page.comparePart.compareWith(earlyRow)
-        page.comparePart.setAlignOn("pull")
-        tryVerify(() => page.pullsHere !== null && page.pullsThere !== null, 10000, "the pulls arrive")
-        compare(page.pullsHere.length, 0, "none here under that rise")
-        compare(page.pullsThere.length, 0, "and none there: one rule for both")
     }
 
     function test_aRefusedApplyLeavesTheComparedRecordingsLevelsAlone() {

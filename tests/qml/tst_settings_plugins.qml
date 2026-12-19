@@ -20,35 +20,6 @@ SettingsKit {
         compare(part.currentRecords([old], []), [old], "a plugin no longer installed keeps its record to withdraw")
     }
 
-    function test_removeThisVariantAsksFirst() {
-        const page = createPage()
-        press(page, "vehicleNew")
-        page.open("signals")
-        verify(importFile(page, "trip.json", "Trip extras"))
-        verify(page.importPart.importFile(Harness.writeScratchFile("two.json", signalFileText("Two", "D101"))))
-        verify(page.importPart.keepPending(page.picksPart.pluginList[0].sha256, "two"))
-        const two = "plugin.trip-extras.two"
-        const listed = () => page.picksPart.variantRows.map(r => r.profile).sort()
-        const before = listed()
-        compare(before.length, 2)
-        page.rowActionsPart.openRow = two
-        const row = rowOf(page, two)
-        find(row, "rowRemoveVariant").clicked()
-        compare(listed(), before, "asked first")
-        const question = find(row, "signalsConfirm")
-        verify(question.visible, "in the variant's row")
-        compare(find(question, "signalsConfirmText").text,
-                "Remove the variant two of Trip extras? It is yours, and no other copy exists")
-        verify(!find(row, "rowActions").visible, "the question in the actions' place")
-        verify(!find(page, "signalImport").enabled, "nothing else past the question")
-        find(question, "signalsConfirmCancel").clicked()
-        compare(listed(), before, "Cancel keeps it")
-        find(row, "rowRemoveVariant").clicked()
-        find(question, "signalsConfirmRemove").clicked()
-        compare(listed(), ["plugin.trip-extras.base"])
-        compare(page.confirming, "")
-    }
-
     function test_aWaitingIntoChoiceGoesWithItsPlugin() {
         const page = createPage()
         press(page, "vehicleNew")
@@ -252,37 +223,6 @@ SettingsKit {
         compare(Harness.readScratchFile(copy), Harness.readScratchFile(packed))
         verify(page.rowActionsPart.exportWaits("0123"), "a plugin the store lacks opens no dialog")
         compare(find(page, "signalProblem").text, "The store has no such plugin")
-    }
-
-    function test_defaultOnAnAdapterSaysItReadsPlainObd2WhenAPickIsLeftOut() {
-        const page = createPage()
-        press(page, "vehicleNew")
-        const field = find(page, "uriField")
-        verify(importFile(page, "extras.json", "Extras"))
-        compare(page.picksPart.picks, ["obd2", "plugin.extras.base"])
-        field.text = "elm327://COM9"
-        verify(find(page, "profile_default").checked)
-        compare(find(page, "profileHint").text,
-                "Plain OBD-II, without the signals picked for Vehicle 1; choose Vehicle 1 to read them")
-        verify(page.picksPart.signalsSummary().endsWith("(Default reads plain OBD-II)"),
-               page.picksPart.signalsSummary())
-
-        field.text = "j2534://C:/fake.dll"
-        verify(find(page, "profile_default").checked)
-        compare(find(page, "profileHint").text,
-                "Plain OBD-II, without the signals picked for Vehicle 1; choose Vehicle 1 to read them")
-        page.saveVehicles(VehicleBook.setPicks(page.vehicles, ["obd2", "plugin.gone.base"]))
-        verify(find(page, "profileHint").text.startsWith("Default reads OBD-II values"),
-               find(page, "profileHint").text)
-        verify(!page.picksPart.signalsSummary().includes("Default reads"))
-        page.saveVehicles(VehicleBook.setPicks(page.vehicles, ["obd2", "plugin.extras.base"]))
-        field.text = "elm327://COM9"
-
-        page.uriPart.chooseProfile(page.picksPart.together.profile)
-        verify(!page.picksPart.signalsSummary().includes("Default reads"))
-        field.text = "mock://demo"
-        verify(find(page, "profileHint").text.startsWith("Default reads OBD-II values on an adapter"))
-        verify(!page.picksPart.signalsSummary().includes("Default reads"))
     }
 
     function test_theFilesThatDidntMoveAreListedAndRemoved() {

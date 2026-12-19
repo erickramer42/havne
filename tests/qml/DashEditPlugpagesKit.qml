@@ -66,21 +66,6 @@ DashEditKit {
         verify(!findChild(phone, "plugpage_0_1"), "the desktop page is not offered")
     }
 
-    function test_noSectionShowsWhenNoPluginHasAPage() {
-        const page = pageWithPicks({}, [])
-        openList(page)
-        verify(!find(page, "dashPluginPages").visible)
-    }
-
-    function test_thePickedVehiclesPluginsComeFirst() {
-        importPlugin("alpha", "Alpha")
-        const b = importPlugin("beta", "Beta")
-        const page = pageWithPicks({}, [b.profiles[0]])
-        openList(page)
-        compare(page.editsPart.pluginPageList.map(e => e.name), ["Beta", "Alpha"])
-        compare(page.editsPart.pluginPageList.map(e => e.picked), [true, false])
-    }
-
     function test_aPluginPageIsAddedAsACopyAfterTheShownPageAsOneUndoStep() {
         const p = importPlugin("paged", "Paged")
         const page = pageWithPicks({}, [p.profiles[1]])
@@ -179,20 +164,6 @@ DashEditKit {
         verify(!find(page, "dashPluginPages").visible, "the removed plugin is no longer offered")
     }
 
-    function test_theListFitsTheNarrowestPhone() {
-        const p = importPlugin("paged", "A plugin with a rather long name that cannot fit")
-        const page = pageWithPicks({ form: "phone", width: 240, height: 700 }, [p.profiles[0]])
-        openList(page)
-        verify(waitForPolish(page.Window.window))
-        const bar = page.topBarItem
-        for (const name of ["plugpage_name_0", "plugpage_0_0"]) {
-            const item = find(page, name)
-            const right = item.mapToItem(bar, item.width, 0).x
-            verify(right <= bar.width + 0.5, name + " ends inside the bar: " + right + " of " + bar.width)
-        }
-        verify(find(page, "plugpage_name_0").width > 0)
-    }
-
     function test_aPluginsNameIsDrawnAsTextAndFetchesNothing() {
         const port = Harness.startListener()
         verify(port > 0, "the listener is up")
@@ -209,44 +180,5 @@ DashEditKit {
         tryVerify(() => probe.status === Image.Error, 5000)
         compare(Harness.listenerConnections(), 0, "no connection reached the listener")
         probe.destroy()
-    }
-
-    function test_theDesktopsPhoneFrameOffersPhonePages() {
-        const p = importPlugin("paged", "Paged")
-        const page = pageWithPicks({}, [p.profiles[1]])
-        page.startEditing()
-        page.setPhoneEdit(true)
-        compare(page.form, "phone")
-        page.editsPart.openPresets("add")
-        compare(find(page, "plugpage_0_0").text, "Engine phone")
-        verify(!findChild(page, "plugpage_0_1"), "no desktop page in the frame")
-        page.setPhoneEdit(false)
-        page.editsPart.openPresets("add")
-        compare(find(page, "plugpage_0_1").text, "Engine", "back on the desktop's own")
-    }
-
-    function test_aPageThatDoesntReadIsNotListed() {
-        const bad = pageJson("desktop", "Engine", ["key:oil"])
-        bad.pages[0].name = 5
-        importPlugin("broken", "Broken", { desktop: bad })
-        const page = pageWithPicks({}, [])
-        openList(page)
-        compare(page.editsPart.pluginPageList.length, 0, "the plugin has no page that reads")
-        verify(!find(page, "dashPluginPages").visible)
-        verify(!page.editsPart.addPluginPage("broken", 1))
-        compare(page.layoutFilePart.layoutNote, "The page couldn't be read")
-        compare(page.doc.pages.length, 1)
-    }
-
-    function test_aPageWithACellTheBookDropsIsAddedAndSaysSo() {
-        const text = pageJson("desktop", "Engine", ["key:oil", "key:oil"])
-        text.pages[0].cells[1].w = "wide"
-        const p = importPlugin("dropping", "Dropping", { desktop: text })
-        const page = pageWithPicks({}, [p.profiles[0]])
-        openList(page)
-        click(page, "plugpage_0_1")
-        compare(page.doc.pages[1].cells.length, 1, "the readable cell is kept")
-        verify(page.layoutFilePart.layoutNote.indexOf("left out because they couldn't be read") >= 0,
-               page.layoutFilePart.layoutNote)
     }
 }

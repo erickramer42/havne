@@ -68,14 +68,6 @@ struct sent_request {
     isotp_can f;
 };
 
-/* What a frame read is to a requesting session */
-struct read_frame {
-    socketcan_raw in;
-    bool own = false; /* MSG_CONFIRM: this socket's own, back */
-    uint64_t timestamp_us = 0;
-    bool overflow = false;
-};
-
 /* A read at the close, up to left_us: an ECU's frame on a channel's reply
  * ID goes through ISO-TP (a First Frame answered with Flow Control) and a
  * whole message to the engine alone, since the session has closed. False

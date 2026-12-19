@@ -30,7 +30,7 @@ from . import _ecuio as e
 from ._core import check, lib, text, utf8, with_profile
 from ._conversation import _Talk
 from ._focus import TEXT_KINDS, _Focus
-from ._operation import _Run
+from ._operation import _Run, hold_to_end
 from .conditions import _WHYS, ConditionEvent, ConditionState
 from .errors import Error
 from .export import _whole, checked
@@ -903,19 +903,28 @@ class Session(_Talk, _Run, _Focus):
 
     def close(self):
         """Closes the session (its worker stops), then its streams and the
-        recorders it opened; destroys it. A second call does nothing."""
+        recorders it opened; destroys it. A second call does nothing. A run
+        is asked to stop first; past a flash's first erase the close waits
+        for the whole write (a WriteHeldWarning says so) and the run ends
+        without its ignition-off question: the person is leaving, and the
+        codes the write set stay. A Ctrl+C meanwhile is raised after the
+        close."""
         if self._s is None:
             return
+        held = hold_to_end(self._s, "the session's close")
         self._s = None
         self._finalizer()
         for st in list(self._streams):
             st.close()   # each says it ended, before any read
+        if held is not None:
+            raise held
 
 
 def _close_session(s, queues, recorders):
-    """Session.close()'s order, from close() or the finalizer: the
-    session closed (its worker joined), its queues, the session
-    destroyed, then its recorders"""
+    """Session.close()'s order, from close() or the finalizer: a flash
+    past its first erase held to its end, the session closed (its worker
+    joined), its queues, the session destroyed, then its recorders"""
+    hold_to_end(s, "the session's close")
     lib.ecuio_session_close(s)
     for q in queues:
         q.close()

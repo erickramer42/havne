@@ -1,7 +1,10 @@
 import contextlib
+import ctypes
 import json
 import os
+import signal
 import subprocess
+import threading
 import warnings
 
 import pytest
@@ -25,28 +28,32 @@ def kit(tmp_path, monkeypatch):
     folder = tmp_path / "backups"
     folder.mkdir()
     plugin, raw = tmp_path / "flash.json", tmp_path / "image.bin"
+    close = tmp_path / "close.json"
     done = subprocess.run([WRITER, str(plugin), str(folder), str(raw),
-                           str(tmp_path / "plans.json")],
+                           str(tmp_path / "plans.json"), str(tmp_path / "chain.json"),
+                           str(tmp_path / "kernel.json"), str(close)],
                           capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
     names = json.loads(done.stdout)
-    p = havne.Plugin(str(plugin))
+    p, closing = havne.Plugin(str(plugin)), havne.Plugin(str(close))
     with havne.ConsentStore(tmp_path / "consent.json") as store:
         store.give(p, p.terms)
+        store.give(closing, closing.terms)
     monkeypatch.setenv("ECUIO_FAKE_ENGINE_OFF", "1")
-    return {"plugin": p, "folder": folder, "raw": raw, "copy": names["copy"],
+    return {"plugin": p, "closing": closing, "folder": folder, "raw": raw,
+            "copy": names["copy"],
             "current": names["current"], "store": tmp_path / "consent.json",
             "env": monkeypatch}
 
 
 @contextlib.contextmanager
-def fake(kit, flash="1", **knobs):
+def fake(kit, flash="1", plugin="plugin", **knobs):
     kit["env"].setenv("ECUIO_FAKE_FLASH", flash)
     for knob, value in knobs.items():
         kit["env"].setenv(knob, value)
     uri = f"j2534://{FAKE.replace(os.sep, '/')}?identify=0&diagnose=0"
     with havne.ConsentStore(kit["store"]) as store, \
-            havne.Session(uri, plugin=kit["plugin"]) as s:
+            havne.Session(uri, plugin=kit[plugin]) as s:
         s.apply_consent(store)
         s.journal_folder(kit["folder"])
         s.start()
@@ -165,6 +172,149 @@ def test_a_cancel_never_cuts_a_write(kit, what, phase, refusal, end, sectors):
         done = run.wait(60)
         assert (done.end, done.sectors_done) == (end, sectors), done.words
         assert [r.state for r in s.recoveries()] == ["none"]
+
+
+def press_ctrl_c(monkeypatch, phase=None, fresh=None):
+    """A Ctrl+C raised from wait()'s state read at phase, a real one while
+    the stop or close is held, and with fresh a real one at that phase"""
+    from havne import _operation
+
+    state, floor, short = (_operation.Operation.state, _operation._past_floor,
+                           _operation._short_of_question)
+    pressed, held, seen = [], [], []
+
+    def first(op):
+        s = state(op)
+        seen.append(s.phase)
+        if s.phase == phase and not pressed:
+            pressed.append(s)
+            raise KeyboardInterrupt
+        if s.phase == fresh and len(pressed) == 1:
+            pressed.append(s)
+            signal.raise_signal(signal.SIGINT)
+        return s
+
+    def hold(check):
+        def again(handle):
+            still = check(handle)
+            held.extend([still] if still else [])
+            if still and len(held) == 2:
+                signal.raise_signal(signal.SIGINT)
+            return still
+        return again
+
+    monkeypatch.setattr(_operation.Operation, "state", first)
+    monkeypatch.setattr(_operation, "_short_of_question", hold(short))
+    if phase is None:
+        monkeypatch.setattr(_operation, "_past_floor", hold(floor))
+    return seen
+
+
+HELD = "waits for the run's end: past the point of no return"
+QUESTION = {"flash": "helper,bare", "plugin": "closing", "ECUIO_FAKE_KERNEL": "1",
+            "ECUIO_FAKE_RESET_SILENT_MS": "150", **SLOW}
+
+
+@contextlib.contextmanager
+def asking(kit, key_off_ms=None):
+    """A session on the plan whose close asks for the ignition off; the
+    fake's key goes off key_off_ms after the first ask, never with None"""
+    if key_off_ms is None:
+        kit["env"].delenv("ECUIO_FAKE_KEY_OFF_MS", raising=False)
+    with fake(kit, **QUESTION, **({} if key_off_ms is None
+                                  else {"ECUIO_FAKE_KEY_OFF_MS": key_off_ms})) as s:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", UserWarning)
+            run = s.flash(FLASH, kit["folder"], own_restore=True, may_clear=True, **WORDS)
+        yield s, run
+
+
+def test_a_held_stop_keeps_a_ctrl_c_and_a_warning_raised_as_an_error(monkeypatch):
+    from havne import _ecuio as e, _operation
+
+    answers = [e.ECUIO_ERR_IN_USE] * 4 + [e.ECUIO_OK]
+
+    class Core:
+        def ecuio_session_operation_cancel_clean(self, handle):
+            if len(answers) == 3:
+                signal.raise_signal(signal.SIGINT)
+            return answers.pop(0) if answers else e.ECUIO_OK
+
+        def ecuio_session_get_operation(self, handle, state):
+            state._obj.end = e.ECUIO_OPERATION_END_WRITTEN
+            return e.ECUIO_OK
+
+    monkeypatch.setattr(_operation, "lib", Core())
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        held = _operation.hold_to_end(None, "the stop", poll_s=0)
+    assert isinstance(held, KeyboardInterrupt) and answers == []
+    assert signal.getsignal(signal.SIGINT) is signal.default_int_handler
+
+
+@pytest.mark.parametrize("phase, end, sectors", [("unlocking", "canceled", 0),
+                                                 ("writing", "written", 2)],
+                         ids=["before the floor", "past the floor"])
+def test_ctrl_c_in_wait_stops_a_flash_only_before_its_first_erase(kit, monkeypatch, phase,
+                                                                   end, sectors):
+    with asking(kit, "3000") as (s, run):
+        seen = press_ctrl_c(monkeypatch, phase)
+        with warnings.catch_warnings(record=True) as said, pytest.raises(KeyboardInterrupt):
+            run.wait(60)
+        assert [HELD in str(w.message) for w in said] == ([True] if sectors else [])
+        done = run.state() if sectors else run.wait(60)
+        assert (done.end, done.sectors_done) == (end, sectors), done.words
+        assert ("ignition_off" in seen) == bool(sectors), seen
+        assert [r.state for r in s.recoveries()] == ["none"]
+
+
+def test_a_fresh_ctrl_c_at_the_ignition_off_question_stops_it(kit, monkeypatch):
+    with asking(kit) as (s, run):
+        press_ctrl_c(monkeypatch, "writing", fresh="ignition_off")
+        with pytest.warns(havne.WriteHeldWarning), pytest.raises(KeyboardInterrupt):
+            run.wait(60)
+        done = run.state()
+        assert (done.end, done.sectors_done) == ("written", 2), done.words
+
+
+def test_a_timeout_past_the_first_erase_raises_at_the_runs_end(kit):
+    with fake(kit, **SLOW) as s:
+        run = s.flash(FLASH, kit["folder"], own_restore=True, **WORDS)
+        until("the flash is writing", lambda: run.state().phase == "writing")
+        with pytest.warns(havne.WriteHeldWarning, match=HELD), \
+                pytest.raises(TimeoutError, match=r"waited for its end \(written, 2 of 2"):
+            run.wait(0)
+
+
+def written_journal(kit):
+    from havne import _ecuio as e
+    from havne._core import lib
+
+    journal = e.ecuio_journal_entry_t()
+    journal.struct_size = ctypes.sizeof(journal)
+    assert lib.ecuio_journal_get(str(kit["folder"]).encode(), 0,
+                                 ctypes.byref(journal)) == e.ECUIO_OK
+    return (journal.state, journal.sectors_written) == (havne.c.ECUIO_JOURNAL_DONE, 2)
+
+
+def test_leaving_the_session_past_the_first_erase_waits_for_the_write(kit, monkeypatch):
+    with pytest.warns(havne.WriteHeldWarning, match="the session's close " + HELD), \
+            pytest.raises(KeyboardInterrupt):
+        with fake(kit, **SLOW) as s:
+            run = s.flash(FLASH, kit["folder"], own_restore=True, **WORDS)
+            until("the flash is writing", lambda: run.state().phase == "writing")
+            press_ctrl_c(monkeypatch)
+    assert written_journal(kit)
+
+
+def test_a_close_past_the_first_erase_skips_the_ignition_off_question(kit):
+    with asking(kit) as (s, run):
+        until("the flash is writing", lambda: run.state().phase == "writing")
+        closing = threading.Thread(target=s.close, daemon=True)
+        closing.start()
+        closing.join(60)
+        assert not closing.is_alive(), "the close waited on the ignition-off question"
+    assert written_journal(kit)
 
 
 def test_a_dump_saves_a_copy_its_clear_confirmed_and_cancel_asks_the_run_to_stop(tmp_path):
