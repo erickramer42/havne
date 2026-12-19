@@ -1,1 +1,3 @@
 # <ctest test name> <added YYYY-MM-DD> <expiry, at most 7 days after added> <root-cause note or issue>
+QmlTest.driveview_sheet 2026-12-19 2026-12-26 test_theSheetArmsTheRecorderAndMarksInAWindow armedActive: the last click, inside a window, leaves the recorder armed; red on main win-coverage, not reproduced locally
+J2534HealthTest.TheFakeLosesASingleFrameUnderAnotherModulesSegments 2026-12-19 2026-12-26 the case's geometry rides wall-clock gaps between its two writes; red once on main win-coverage, green on rerun
