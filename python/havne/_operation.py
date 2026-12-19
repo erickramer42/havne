@@ -78,12 +78,22 @@ class WriteHeldWarning(UserWarning):
     had ended"""
 
 
-def _running(handle):
+def _run_state(handle):
     s = e.ecuio_operation_state_t()
     s.struct_size = ctypes.sizeof(s)
     check(lib.ecuio_session_get_operation(handle, ctypes.byref(s)),
           "ecuio_session_get_operation")
-    return s.end == e.ECUIO_OPERATION_END_NONE
+    return s
+
+
+def _running(handle):
+    return _run_state(handle).end == e.ECUIO_OPERATION_END_NONE
+
+
+def _short_of_question(handle):
+    s = _run_state(handle)
+    return (s.end == e.ECUIO_OPERATION_END_NONE and
+            s.phase != e.ECUIO_OPERATION_PHASE_IGNITION_OFF)
 
 
 def _say_held(before, stacklevel):
@@ -111,19 +121,23 @@ def _ctrl_c_to(pressed):
     return True
 
 
-def hold_to_end(handle, before, poll_s=0.05, stacklevel=2):
-    """Holds a flash past its first erase (core refusing its stop) until
-    the run has ended, said in a WriteHeldWarning. Once the write is
-    whole the stop is taken: the run ends without its ignition-off
-    question. A Ctrl+C, or the warning raised as an error, is kept
-    meanwhile and returned for the caller to raise; None when nothing
-    was"""
-    if not _past_floor(handle):
+def hold_to_end(handle, before, poll_s=0.05, stacklevel=2, to_question=False):
+    """Holds a flash past its first erase (core refusing its stop), said
+    in a WriteHeldWarning. A close (to_question False) asks again each
+    poll, so once the write is whole the stop is taken and the run ends
+    without its ignition-off question: the person is leaving, and the
+    codes the write set stay. A stop in wait() (to_question True, core
+    already refused it) asks nothing more and holds only until the run
+    is at its ignition-off question or has ended. A Ctrl+C, or the
+    warning raised as an error, is kept meanwhile, never a stop, and
+    returned for the caller to raise; None when nothing was"""
+    if not to_question and not _past_floor(handle):
         return None
     pressed, held, said = [], None, False
     swapped = _ctrl_c_to(pressed)
     try:
-        while _past_floor(handle) or _running(handle):
+        while (_short_of_question(handle) if to_question
+               else _past_floor(handle) or _running(handle)):
             try:
                 if not said:
                     said = True
@@ -190,33 +204,42 @@ class Operation:
                                      bool(c.flags & e.ECUIO_OPERATION_CODE_SET_AGAIN)))
         return out
 
+    def _until_end(self, timeout_s, poll_s):
+        end = None if timeout_s is None else time.monotonic() + timeout_s
+        while True:
+            s = self.state()
+            if s.end != "none":
+                return s
+            if end is not None and time.monotonic() > end:
+                raise TimeoutError(f"the run is still {s.phase} after {timeout_s} s")
+            time.sleep(poll_s)
+
     def wait(self, timeout_s=None, poll_s=0.05):
         """The state once the run has ended. A Ctrl+C, or timeout_s passing,
-        asks the run to stop and raises KeyboardInterrupt or TimeoutError;
-        past a flash's first erase the write isn't stopped: a
-        WriteHeldWarning says so, and the raise comes at the run's end"""
-        end = None if timeout_s is None else time.monotonic() + timeout_s
+        asks the run to stop and raises KeyboardInterrupt or TimeoutError.
+        Past a flash's first erase the run isn't stopped: a
+        WriteHeldWarning says so, the run goes on through its ignition-off
+        question and close (a fresh Ctrl+C at the question stops it, as
+        in havne-cli), and the raise comes at the run's end"""
         try:
-            while True:
-                s = self.state()
-                if s.end != "none":
-                    return s
-                if end is not None and time.monotonic() > end:
-                    raise TimeoutError(f"the run is still {s.phase} after {timeout_s} s")
-                time.sleep(poll_s)
+            return self._until_end(timeout_s, poll_s)
         except (KeyboardInterrupt, TimeoutError) as why:
             handle = self._session._handle()
             if not _past_floor(handle):
                 if isinstance(why, TimeoutError):
                     raise TimeoutError(f"{why}: the run is asked to stop") from None
                 raise
-            again = hold_to_end(handle, "the stop", poll_s)
-            if again is not None or isinstance(why, KeyboardInterrupt):
-                raise again or why
-            s = self.state()
-            raise TimeoutError(f"the run was past its first erase at {timeout_s} s, so the "
-                               f"stop waited for its end ({s.end}, {s.sectors_done} of "
-                               f"{s.sectors} sectors)") from why
+            kept = hold_to_end(handle, "the stop", poll_s, to_question=True) or why
+        try:
+            s = self._until_end(None, poll_s)
+        except KeyboardInterrupt as fresh:
+            lib.ecuio_session_operation_cancel_clean(self._session._handle())
+            s, kept = self._until_end(None, poll_s), fresh
+        if not isinstance(kept, TimeoutError):
+            raise kept
+        raise TimeoutError(f"the run was past its first erase at {timeout_s} s, so the "
+                           f"stop waited for its end ({s.end}, {s.sectors_done} of "
+                           f"{s.sectors} sectors)") from kept
 
     def cancel(self):
         """Asks the run to stop; past a flash's first erase an Error (IN_USE),

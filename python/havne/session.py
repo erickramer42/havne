@@ -905,8 +905,10 @@ class Session(_Talk, _Run, _Focus):
         """Closes the session (its worker stops), then its streams and the
         recorders it opened; destroys it. A second call does nothing. A run
         is asked to stop first; past a flash's first erase the close waits
-        for the whole write (a WriteHeldWarning says so), and a Ctrl+C
-        meanwhile is raised after the close."""
+        for the whole write (a WriteHeldWarning says so) and the run ends
+        without its ignition-off question: the person is leaving, and the
+        codes the write set stay. A Ctrl+C meanwhile is raised after the
+        close."""
         if self._s is None:
             return
         held = hold_to_end(self._s, "the session's close")
