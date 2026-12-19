@@ -161,15 +161,12 @@ int check_images(const WriteArgs& a)
         }
         seen.push_back(h);
     }
-    if (a.kind == cli::WriteKind::flash && a.images.empty()) {
-        return dump_usage("flash needs the images it writes, by their "
-                          "SHA-256: --image <sha256> for each (plugins "
-                          "check lists them)");
+    if (a.kind == cli::WriteKind::restore_raw && a.images.size() != 1) {
+        return dump_usage("restore --raw needs the file's SHA-256, once: "
+                          "--image <sha256>");
     }
-    if (a.kind != cli::WriteKind::flash && a.kind != cli::WriteKind::recover &&
-        a.images.size() != 1) {
-        return dump_usage("restore needs the image's SHA-256, once: --image "
-                          "<sha256>");
+    if (a.kind == cli::WriteKind::restore && a.images.size() > 1) {
+        return dump_usage("--image names the copy's SHA-256, once");
     }
     return -1;
 }
@@ -328,8 +325,31 @@ std::vector<std::string> plan_images(uint32_t index)
     return out;
 }
 
-int bind_flash(const WriteArgs& a)
+int imply_image(WriteArgs* a)
 {
+    const std::vector<std::string> want = plan_images(a->index);
+    if (want.size() != 1) {
+        return dump_usage("the plan writes several images: name each with "
+                          "--image <sha256> (plugins check lists them)");
+    }
+    a->implied_image = want[0];
+    a->images.push_back(a->implied_image.c_str());
+    std::fprintf(stderr,
+                 "havne-cli: flashing the plan's one image, SHA-256 "
+                 "%s\n",
+                 want[0].c_str());
+    return -1;
+}
+
+int bind_flash(WriteArgs* ap)
+{
+    if (ap->images.empty()) {
+        const int rc = imply_image(ap);
+        if (rc >= 0) {
+            return rc;
+        }
+    }
+    const WriteArgs& a = *ap;
     std::vector<std::string> given;
     given.reserve(a.images.size());
     for (const char* i : a.images) {
@@ -384,6 +404,9 @@ int bind_file(WriteArgs* a)
             return rc;
         }
     }
+    if (a->kind == cli::WriteKind::restore && a->images.empty()) {
+        return -1;
+    }
     const std::string path = a->kind == cli::WriteKind::restore
                                  ? (std::filesystem::u8path(a->backups) /
                                     std::filesystem::u8path(a->copy))
@@ -420,7 +443,7 @@ int bind_image(WriteArgs* a)
 {
     switch (a->kind) {
     case cli::WriteKind::flash: {
-        const int rc = bind_flash(*a);
+        const int rc = bind_flash(a);
         return rc >= 0 ? rc : bind_own(a);
     }
     case cli::WriteKind::recover:

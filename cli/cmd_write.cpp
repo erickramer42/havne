@@ -160,9 +160,9 @@ int judge_hold(Output& out, const ecuio_session_t* session, const WriteArgs& a,
     ecuio_recovery_candidate_t k;
     if (a.kind == cli::WriteKind::recover && !held &&
         !candidate_at(session, b->channel, 0, &k)) {
-        write_error(out, ECUIO_ERR_INVALID_ARGUMENT,
-                    "no journal in the backups folder says this module was "
-                    "left part-written: there is nothing to recover");
+        write_refusal(out, ECUIO_ERR_INVALID_ARGUMENT,
+                      "no journal in the backups folder says this module was "
+                      "left part-written: there is nothing to recover");
         return kExitConnect;
     }
     return -1;
