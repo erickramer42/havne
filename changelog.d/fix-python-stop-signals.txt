@@ -1,0 +1,3 @@
+### Fixed
+- Python: `SIGTERM`, or Ctrl+Break on Windows, during a flash past its first erase no longer ends the process mid-write: it gets the hold a Ctrl+C gets (`havne.WriteHeldWarning`, the write runs to its end), then exits with code 128 plus the signal's number. Before the first erase the signal ends the process as before.
+- Python: a Ctrl+C or terminate signal sent while a collected or unclosed session's close holds a flash is no longer dropped: it is raised after the close, as `Session.close()` does; at the interpreter's exit the exit goes on.

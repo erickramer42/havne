@@ -1,9 +1,11 @@
 import contextlib
 import ctypes
+import gc
 import json
 import os
 import signal
 import subprocess
+import sys
 import threading
 import warnings
 
@@ -40,25 +42,30 @@ def kit(tmp_path, monkeypatch):
         store.give(p, p.terms)
         store.give(closing, closing.terms)
     monkeypatch.setenv("ECUIO_FAKE_ENGINE_OFF", "1")
-    return {"plugin": p, "closing": closing, "folder": folder, "raw": raw,
+    return {"plugin": p, "closing": closing, "folder": folder, "raw": raw, "file": plugin,
             "copy": names["copy"],
             "current": names["current"], "store": tmp_path / "consent.json",
             "env": monkeypatch}
 
 
-@contextlib.contextmanager
-def fake(kit, flash="1", plugin="plugin", **knobs):
+def started(kit, flash="1", plugin="plugin", **knobs):
     kit["env"].setenv("ECUIO_FAKE_FLASH", flash)
     for knob, value in knobs.items():
         kit["env"].setenv(knob, value)
     uri = f"j2534://{FAKE.replace(os.sep, '/')}?identify=0&diagnose=0"
-    with havne.ConsentStore(kit["store"]) as store, \
-            havne.Session(uri, plugin=kit[plugin]) as s:
+    s = havne.Session(uri, plugin=kit[plugin])
+    with havne.ConsentStore(kit["store"]) as store:
         s.apply_consent(store)
-        s.journal_folder(kit["folder"])
-        s.start()
-        until("the module's conversation talks",
-              lambda: s.conversation("pcm").state == "talking")
+    s.journal_folder(kit["folder"])
+    s.start()
+    until("the module's conversation talks",
+          lambda: s.conversation("pcm").state == "talking")
+    return s
+
+
+@contextlib.contextmanager
+def fake(kit, flash="1", plugin="plugin", **knobs):
+    with started(kit, flash, plugin, **knobs) as s:
         yield s
 
 
@@ -229,15 +236,21 @@ def asking(kit, key_off_ms=None):
         yield s, run
 
 
-def test_a_held_stop_keeps_a_ctrl_c_and_a_warning_raised_as_an_error(monkeypatch):
+STOPS = [s for s in ("SIGINT", "SIGTERM", "SIGBREAK") if hasattr(signal, s)]
+
+
+@pytest.mark.parametrize("stop", STOPS)
+def test_a_held_stop_keeps_a_ctrl_c_and_a_warning_raised_as_an_error(monkeypatch, stop):
     from havne import _ecuio as e, _operation
 
     answers = [e.ECUIO_ERR_IN_USE] * 4 + [e.ECUIO_OK]
+    sent = getattr(signal, stop)
+    before = signal.getsignal(sent)
 
     class Core:
         def ecuio_session_operation_cancel_clean(self, handle):
             if len(answers) == 3:
-                signal.raise_signal(signal.SIGINT)
+                signal.raise_signal(sent)
             return answers.pop(0) if answers else e.ECUIO_OK
 
         def ecuio_session_get_operation(self, handle, state):
@@ -248,8 +261,12 @@ def test_a_held_stop_keeps_a_ctrl_c_and_a_warning_raised_as_an_error(monkeypatch
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         held = _operation.hold_to_end(None, "the stop", poll_s=0)
-    assert isinstance(held, KeyboardInterrupt) and answers == []
-    assert signal.getsignal(signal.SIGINT) is signal.default_int_handler
+    assert answers == []
+    if sent == signal.SIGINT:
+        assert isinstance(held, KeyboardInterrupt)
+    else:
+        assert isinstance(held, SystemExit) and held.code == 128 + sent
+    assert signal.getsignal(sent) == before
 
 
 @pytest.mark.parametrize("phase, end, sectors", [("unlocking", "canceled", 0),
@@ -314,6 +331,59 @@ def test_leaving_the_session_past_the_first_erase_waits_for_the_write(kit, monke
             until("the flash is writing", lambda: run.state().phase == "writing")
             press_ctrl_c(monkeypatch)
     assert written_journal(kit)
+
+
+def test_a_ctrl_c_held_by_a_collected_sessions_close_is_raised_after_it(kit, monkeypatch):
+    s = started(kit, **SLOW)
+    run = s.flash(FLASH, kit["folder"], own_restore=True, **WORDS)
+    until("the flash is writing", lambda: run.state().phase == "writing")
+    press_ctrl_c(monkeypatch)
+    with pytest.warns(havne.WriteHeldWarning, match="the session's close " + HELD),             pytest.raises(KeyboardInterrupt):
+        del s, run
+        gc.collect()
+        until("the held Ctrl+C is raised", lambda: False)
+    assert written_journal(kit)
+
+
+TERMINATE = """
+import signal, sys, threading, time, havne
+plugin, store, folder, uri, phase, stop = sys.argv[1:]
+s = havne.Session(uri, plugin=havne.Plugin(plugin))
+with havne.ConsentStore(store) as c:
+    s.apply_consent(c)
+s.journal_folder(folder)
+s.start()
+while s.conversation("pcm").state != "talking":
+    time.sleep(0.05)
+run = s.flash("flash-code", folder, own_restore=True, parked=True, battery_support=True,
+              may_unlock=True)
+def send():
+    while run.state().phase != phase:
+        time.sleep(0.01)
+    signal.raise_signal(getattr(signal, stop))
+threading.Thread(target=send, daemon=True).start()
+run.wait(60)
+print("not ended")
+"""
+
+
+@pytest.mark.parametrize("stop", [s for s in STOPS if s != "SIGINT"])
+@pytest.mark.parametrize("phase", ["unlocking", "writing"])
+def test_a_terminate_signal_is_held_like_ctrl_c_only_past_the_first_erase(kit, stop, phase):
+    package = os.path.dirname(os.path.dirname(havne.__file__))
+    for knob, value in {"ECUIO_FAKE_FLASH": "1", "PYTHONPATH": package, **SLOW}.items():
+        kit["env"].setenv(knob, value)
+    uri = f"j2534://{FAKE.replace(os.sep, '/')}?identify=0&diagnose=0"
+    done = subprocess.run([sys.executable, "-c", TERMINATE, str(kit["file"]),
+                           str(kit["store"]), str(kit["folder"]), uri, phase, stop],
+                          capture_output=True, text=True, timeout=120)
+    assert "not ended" not in done.stdout, done.stderr
+    if phase == "writing":
+        assert done.returncode == 128 + getattr(signal, stop), done.stderr
+        assert "WriteHeldWarning" in done.stderr and written_journal(kit), done.stderr
+    else:
+        assert done.returncode not in (0, 1, 128 + getattr(signal, stop)), done.stderr
+        assert "WriteHeldWarning" not in done.stderr
 
 
 def test_a_close_past_the_first_erase_skips_the_ignition_off_question(kit):
