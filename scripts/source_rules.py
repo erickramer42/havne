@@ -20,18 +20,29 @@ GENERATED_PUBLIC = {"version.h"}
 SURROGATE_WIRE = {"j2534_ptypes.h", "surrogate_protocol.h"}
 SURROGATE_ECUIO = SURROGATE_WIRE | {"j2534.h", "sur_fingerprint.h"}
 SURROGATE_CORE = {"core/src/access_cut.h"}
-TRANSPORT = re.compile(r"core/src/(?:elm327_|socketcan_|j2534_|mock_transport|replay_transport)")
-DECODERS = {"frame_decoder.h", "def_index.h", "computed.h", "signal_expr.h"}
+TRANSPORTS = "core/src/transports/"
+DECODERS = "core/src/signal/"
+INCLUDE_ROOTS = ("core/src", "cli")
+FOLDERS = {
+    "core/src/transports": ("elm327_", "j2534_", "socketcan_", "mock_", "replay_", "dvi_"),
+    "core/src/request": ("request_",),
+    "core/src/sim": ("sim_", "sim."),
+    "core/src/signal": ("signal_", "signals.", "frame_decoder.", "def_index.", "computed."),
+    "core/src/recording": ("recording_", "recorder"),
+    "core/src/operation": ("operation_",),
+    "core/src/plugin": ("plugin_", "plugin."),
+    "cli/operation": ("operation_", "write_", "cmd_write", "cmd_dump"),
+}
 
 WRITERS = {
     "core/src/folder_files.h": "the partial-and-rename helpers and the lock file",
-    "core/src/recorder_text.cpp": "a recording's files, written as it records into its own new folder",
-    "core/src/elm327_log.cpp": "the wire log, appended as the session runs",
-    "core/src/j2534_surrogate_log.cpp": "the surrogate's session log, appended as the session runs",
-    "core/src/j2534_surrogate_posix.cpp": "the Linux surrogate's session log, appended as the session runs",
-    "core/src/elm327_port.cpp": "a serial port, not a file",
+    "core/src/recording/recorder_text.cpp": "a recording's files, written as it records into its own new folder",
+    "core/src/transports/elm327_log.cpp": "the wire log, appended as the session runs",
+    "core/src/transports/j2534_surrogate_log.cpp": "the surrogate's session log, appended as the session runs",
+    "core/src/transports/j2534_surrogate_posix.cpp": "the Linux surrogate's session log, appended as the session runs",
+    "core/src/transports/elm327_port.cpp": "a serial port, not a file",
 }
-LOCALE_FREE = {"core/src/recording_rows.h": "parse_number's C-locale fallback"}
+LOCALE_FREE = {"core/src/recording/recording_rows.h": "parse_number's C-locale fallback"}
 
 PATH_A_APIS = (
     "CreateFile", "CreateFile2", "LoadLibrary", "LoadLibraryEx", "GetModuleFileName",
@@ -54,8 +65,12 @@ FIX = {
                    "function to a header in ECUIO_PUBLIC_HEADERS (core/CMakeLists.txt) that hands "
                    "the app final display values, and keep the parsing in core/src",
     "transport-decode": "a transport encodes requests and hands raw frames to the session "
-                        "(session.h), which decodes them: move the decoding into frame_decoder.cpp "
-                        "and keep the transport to bytes",
+                        "(session.h), which decodes them: nothing in core/src/transports/ includes a header "
+                        "from core/src/signal/; move the decoding into signal/frame_decoder.cpp and keep "
+                        "the transport to bytes",
+    "folder": "a core/src or cli file whose name starts with a prefix in FOLDERS here lives in that "
+              "folder, where the folder rules (transport-decode) find it: move it there, or name it "
+              "for the folder it is in",
     "surrogate-include": "the surrogate includes only " + ", ".join(sorted(SURROGATE_ECUIO))
                          + " and " + ", ".join(sorted(SURROGATE_CORE))
                          + ": a header both trees read for the pipe joins SURROGATE_WIRE here and "
@@ -177,11 +192,22 @@ class Tree:
 
 
 def resolve(tree, rel, target):
-    """target's path from the root when rel's folder holds it, else None"""
-    full = os.path.normpath(os.path.join(os.path.dirname(tree.path(rel)), target))
-    if not os.path.isfile(full):
-        return None
-    return os.path.relpath(full, tree.root).replace(os.sep, "/")
+    """target's path from the root when rel's folder or its include root (core/src, cli) holds it, else None"""
+    bases = [os.path.dirname(rel)] + [r for r in INCLUDE_ROOTS if rel.startswith(r + "/")]
+    for base in bases:
+        full = os.path.normpath(os.path.join(tree.path(base), target))
+        if os.path.isfile(full):
+            return os.path.relpath(full, tree.root).replace(os.sep, "/")
+    return None
+
+
+def misplaced(rel):
+    """The folder rel's name belongs in when it lies elsewhere, else None"""
+    folder, name = rel.rsplit("/", 1)
+    for home, prefixes in FOLDERS.items():
+        if rel.startswith(home.rsplit("/", 1)[0] + "/") and name.startswith(prefixes) and folder != home:
+            return home
+    return None
 
 
 def includes(code):
@@ -201,7 +227,7 @@ def judge_include(tree, rel, quoted, target):
         if QT_INCLUDE.match(target) or (local or target).split("/")[0] == "app" \
                 or "/app/" in "/" + target:
             return "core-include"
-        if TRANSPORT.match(rel) and (local or target).rsplit("/", 1)[-1] in DECODERS:
+        if rel.startswith(TRANSPORTS) and local and local.startswith(DECODERS):
             return "transport-decode"
     elif top == "app":
         if ecuio is not None and local is None:
@@ -260,6 +286,9 @@ def check_file(tree, rel, found):
     code = blank(text, keep_strings=True)
     bare = blank(text, keep_strings=False)
     top = rel.split("/", 1)[0]
+    home = misplaced(rel)
+    if home:
+        found.append((rel, 1, "folder", f"belongs in {home}/"))
 
     for at, quoted, target in includes(code):
         rule = judge_include(tree, rel, quoted, target)
@@ -607,8 +636,12 @@ SELFTEST_FILES = {
     "core/include/ecuio/surrogate_protocol.h": "",
     "core/src/access_cut.h": "",
     "core/src/sha256.h": "",
-    "core/src/recording_rows.h": "double d = std::strtod(t, nullptr);\n",
+    "core/src/recording/recording_rows.h": "double d = std::strtod(t, nullptr);\n",
     "core/src/folder_files.h": 'int fd = open(p, O_WRONLY | O_CREAT);\n',
+    "core/src/session.h": "",
+    "core/src/signal/frame_decoder.h": "",
+    "core/src/signal/signal_expr.h": "",
+    "core/src/transports/elm327_clean.h": "",
     "cli/own.h": "",
 }
 
@@ -633,8 +666,11 @@ SELFTEST_CLEAN = {
                           '#include "../core/src/access_cut.h"\n#include <windows.h>\n',
     "app/clean.cpp": '#include <QString>\n#include "ecuio/core.h"\n#include <ecuio/version.h>\n#include "own.h"\n'
                      'QT_BEGIN_NAMESPACE\nint x = QT_VERSION_CHECK(6, 12, 0);\n',
-    "core/src/elm327_clean.cpp": '#include "session.h"\n#include "isotp.h"\n',
-    "core/src/frame_decoder.cpp": '#include "frame_decoder.h"\n#include "def_index.h"\n',
+    "core/src/transports/elm327_clean.cpp": '#include "session.h"\n#include "isotp.h"\n#include "elm327_clean.h"\n',
+    "core/src/signal/frame_decoder.cpp": '#include "frame_decoder.h"\n#include "def_index.h"\n',
+    "core/src/request/request_clean.cpp": ('#include "sha256.h"\n#include "signal/signal_expr.h"\n'
+                                           '#include "transports/elm327_clean.h"\n'),
+    "cli/view/clean.cpp": '#include "own.h"\n#include "../own.h"\n',
     "cli/append_clean.cpp": (
         'void h(char* out, size_t cap) {\n    size_t at = 0;\n    ecuio_append_text(out, cap, at, "%d", 1);\n'
         '    const int w = std::snprintf(out, cap, "x");\n    if (w < 0) return;\n    at += put(out, cap);\n'
@@ -668,8 +704,12 @@ SELFTEST_BROKEN = {
                   ["bare-name", "bare-name", "a-api"]),
     "app/c.cpp": ('#include "ecuio/internal.h"\n#include "../core/src/sha256.h"\n#include <core/src/sha256.h>\n'
                   '#include "../surrogate/x.h"\n#include <ecuio/j2534_ptypes.h>\n', ["app-include"] * 5),
-    "core/src/replay_transport.cpp": ('#include "frame_decoder.h"\n#include "session.h"\n#include "signal_expr.h"\n',
-                                      ["transport-decode"] * 2),
+    "core/src/transports/replay_transport.cpp": ('#include "signal/frame_decoder.h"\n#include "session.h"\n'
+                                                 '#include "../signal/signal_expr.h"\n', ["transport-decode"] * 2),
+    "core/src/elm327_stray.cpp": ("", ["folder"]),
+    "core/src/sim/request_operation_stray.h": ("", ["folder"]),
+    "cli/write_stray.h": ("", ["folder"]),
+    "cli/view/b.cpp": ('#include "../../core/src/sha256.h"\n#include "../core/src/sha256.h"\n', ["cli-include"] * 2),
     "core/src/chain.h": ('void f(char* out, size_t cap) {\n    int n = std::snprintf(out, cap, "a");\n'
                          '    n += std::snprintf(out + n, cap - n, "b");\n}\n', ["append-text"]),
     "core/src/split.cpp": ('void g(char* t, size_t cap, int at) {\n    at +=\n        snprintf(t + at, cap - at, "%d", 1);\n'
