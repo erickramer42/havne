@@ -191,9 +191,10 @@ class Tree:
                         yield os.path.relpath(os.path.join(base, name), self.root).replace(os.sep, "/")
 
 
-def resolve(tree, rel, target):
-    """target's path from the root when rel's folder or its include root (core/src, cli) holds it, else None"""
-    bases = [os.path.dirname(rel)] + [r for r in INCLUDE_ROOTS if rel.startswith(r + "/")]
+def resolve(tree, rel, target, quoted=True):
+    """target's path from the root when rel's folder (quoted only) or its include root (core/src, cli) holds it,
+    else None"""
+    bases = [os.path.dirname(rel)] * quoted + [r for r in INCLUDE_ROOTS if rel.startswith(r + "/")]
     for base in bases:
         full = os.path.normpath(os.path.join(tree.path(base), target))
         if os.path.isfile(full):
@@ -227,7 +228,8 @@ def judge_include(tree, rel, quoted, target):
         if QT_INCLUDE.match(target) or (local or target).split("/")[0] == "app" \
                 or "/app/" in "/" + target:
             return "core-include"
-        if rel.startswith(TRANSPORTS) and local and local.startswith(DECODERS):
+        found = local if quoted else resolve(tree, rel, target, quoted=False)
+        if rel.startswith(TRANSPORTS) and found and found.startswith(DECODERS):
             return "transport-decode"
     elif top == "app":
         if ecuio is not None and local is None:
@@ -705,7 +707,8 @@ SELFTEST_BROKEN = {
     "app/c.cpp": ('#include "ecuio/internal.h"\n#include "../core/src/sha256.h"\n#include <core/src/sha256.h>\n'
                   '#include "../surrogate/x.h"\n#include <ecuio/j2534_ptypes.h>\n', ["app-include"] * 5),
     "core/src/transports/replay_transport.cpp": ('#include "signal/frame_decoder.h"\n#include "session.h"\n'
-                                                 '#include "../signal/signal_expr.h"\n', ["transport-decode"] * 2),
+                                                 '#include "../signal/signal_expr.h"\n'
+                                                 '#include <signal/signal_expr.h>\n', ["transport-decode"] * 3),
     "core/src/elm327_stray.cpp": ("", ["folder"]),
     "core/src/sim/request_operation_stray.h": ("", ["folder"]),
     "cli/write_stray.h": ("", ["folder"]),
