@@ -175,6 +175,14 @@ DriveViewKit {
         verify(mark.visible, "Mark inside the window")
         verify(!find(s.dash, "driveStartLog").visible, "Start log steps aside")
         compare(find(s.dash, "driveStatusRun").text, "Recording (window 1)")
+        verify(waitForPolish(s.main), "laid out")
+        for (const c of find(s.dash, "driveSessionRow").children) {
+            if (!c.visible || c.objectName === "")
+                continue
+            const at = c.mapToItem(s.main.contentItem, 0, 0)
+            verify(at.x >= -0.5 && at.x + c.width <= s.main.contentItem.width + 0.5,
+                   c.objectName + " inside the window: " + at.x + " + " + c.width)
+        }
         mouseClick(armed)
         tryCompare(Bridge, "armedActive", false, 3000)
         verify(!mark.visible, "Mark goes with the recorder")
