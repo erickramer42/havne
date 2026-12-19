@@ -167,3 +167,35 @@ TEST(EngineHoldTest, APartWrittenModuleIsNeverWokenToAsk)
     EXPECT_EQ(ecuio_engine_turn_next_us(&closing, c), INT64_MAX)
         << "its closing visit's talk";
 }
+
+TEST(EngineHoldTest, AFreeSlotGoesToUntimedChannelsFromWhereItLeftOff)
+{
+    ecuio_request_engine e;
+    ASSERT_TRUE(ecuio_engine_init(&e, 3));
+    for (uint32_t k = 0; k < 3; ++k) {
+        const uint8_t did[3] = {0x22, 0x1E, static_cast<uint8_t>(k)};
+        ASSERT_EQ(ecuio_engine_add(&e, k, did, 3),
+                  ecuio_engine_add_result::added);
+    }
+    const int64_t now = 10 * kMs;
+    e.chans[0].next_send_us = 0;
+    for (uint32_t k = 1; k < 3; ++k) {
+        e.chans[k].talk.out = true;
+        e.chans[k].key.until_us = now + 100 * kMs;
+    }
+    uint32_t c = UINT32_MAX;
+
+    const int32_t first = ecuio_engine_next_slot(&e, now, 0, &c);
+    ASSERT_GE(first, 0);
+    EXPECT_EQ(c, 0u) << "the channel its time names goes first";
+    ecuio_engine_sent(&e, c, first, true, now);
+
+    EXPECT_EQ(ecuio_engine_next_slot(&e, now, 0, &c), ECUIO_ENGINE_ONCE);
+    EXPECT_EQ(c, 1u) << "then the next channel after it, its time not due";
+
+    EXPECT_EQ(ecuio_engine_next_slot(&e, now, 0, &c), ECUIO_ENGINE_ONCE);
+    EXPECT_EQ(c, 2u) << "the next search starts after the one it gave";
+
+    EXPECT_EQ(ecuio_engine_next_slot(&e, now, 1u << 2, &c), ECUIO_ENGINE_ONCE);
+    EXPECT_EQ(c, 1u) << "a channel in skip is passed by";
+}

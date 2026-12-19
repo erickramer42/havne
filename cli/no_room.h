@@ -10,6 +10,8 @@
 #include <string>
 #include <vector>
 
+#include "count_text.h"
+
 namespace cli {
 
 // app/signalmodules.cpp's nameOf: the two front ends name a module alike
@@ -66,8 +68,8 @@ inline std::string no_room_text(const std::vector<std::string>& names)
     if (names.empty()) {
         return {};
     }
-    std::string text = "logging " + std::to_string(names.size()) +
-                       (names.size() == 1 ? " signal" : " signals") +
+    std::string text = "logging " +
+                       count_of(names.size(), "signal", "signals") +
                        " the adapter has no room for: ";
     for (size_t i = 0; i < names.size(); ++i) {
         text += (i != 0 ? ", " : "") + names[i];

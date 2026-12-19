@@ -1,0 +1,2 @@
+### Fixed
+- The user guide's step on a flash that stops part-written says again that the key is ticked on and the engine off, that Recover names another plugin and offers no start, and that `havne-cli recover` lists candidate journals when no module answers.
