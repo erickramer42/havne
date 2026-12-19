@@ -277,9 +277,14 @@ def test_a_fresh_ctrl_c_at_the_ignition_off_question_stops_it(kit, monkeypatch):
         assert (done.end, done.sectors_done) == ("written", 2), done.words
 
 
-def test_a_timeout_past_the_first_erase_raises_at_the_runs_end(kit):
+def test_a_timeout_leaves_the_run_going_and_past_the_first_erase_raises_at_its_end(kit):
     with fake(kit, **SLOW) as s:
         run = s.flash(FLASH, kit["folder"], own_restore=True, **WORDS)
+        until("the flash is unlocking", lambda: run.state().phase == "unlocking")
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            with pytest.raises(TimeoutError, match="still unlocking"):
+                run.wait(0)
         until("the flash is writing", lambda: run.state().phase == "writing")
         with pytest.warns(havne.WriteHeldWarning, match=HELD), \
                 pytest.raises(TimeoutError, match=r"waited for its end \(written, 2 of 2"):

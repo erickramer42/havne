@@ -90,6 +90,10 @@ def _running(handle):
     return _run_state(handle).end == e.ECUIO_OPERATION_END_NONE
 
 
+_WRITE_PHASES = (e.ECUIO_OPERATION_PHASE_ERASING, e.ECUIO_OPERATION_PHASE_WRITING,
+                 e.ECUIO_OPERATION_PHASE_VERIFYING)
+
+
 def _short_of_question(handle):
     s = _run_state(handle)
     return (s.end == e.ECUIO_OPERATION_END_NONE and
@@ -131,11 +135,11 @@ def hold_to_end(handle, before, poll_s=0.05, stacklevel=2, to_question=False):
     is at its ignition-off question or has ended. A Ctrl+C, or the
     warning raised as an error, is kept meanwhile, never a stop, and
     returned for the caller to raise; None when nothing was"""
-    if not to_question and not _past_floor(handle):
-        return None
     pressed, held, said = [], None, False
     swapped = _ctrl_c_to(pressed)
     try:
+        if not to_question and not _past_floor(handle):
+            return pressed[0] if pressed else None
         while (_short_of_question(handle) if to_question
                else _past_floor(handle) or _running(handle)):
             try:
@@ -215,19 +219,20 @@ class Operation:
             time.sleep(poll_s)
 
     def wait(self, timeout_s=None, poll_s=0.05):
-        """The state once the run has ended. A Ctrl+C, or timeout_s passing,
-        asks the run to stop and raises KeyboardInterrupt or TimeoutError.
-        Past a flash's first erase the run isn't stopped: a
-        WriteHeldWarning says so, the run goes on through its ignition-off
-        question and close (a fresh Ctrl+C at the question stops it, as
-        in havne-cli), and the raise comes at the run's end"""
+        """The state once the run has ended. A Ctrl+C asks the run to stop
+        and raises KeyboardInterrupt; timeout_s passing raises TimeoutError
+        and leaves the run going. Past a flash's first erase neither stops
+        it: a WriteHeldWarning says so, the run goes on through its
+        ignition-off question and close (a fresh Ctrl+C at the question
+        stops it, as in havne-cli), and the raise comes at the run's end"""
         try:
             return self._until_end(timeout_s, poll_s)
         except (KeyboardInterrupt, TimeoutError) as why:
             handle = self._session._handle()
-            if not _past_floor(handle):
-                if isinstance(why, TimeoutError):
-                    raise TimeoutError(f"{why}: the run is asked to stop") from None
+            if isinstance(why, TimeoutError):
+                if _run_state(handle).phase not in _WRITE_PHASES:
+                    raise
+            elif not _past_floor(handle):
                 raise
             kept = hold_to_end(handle, "the stop", poll_s, to_question=True) or why
         try:
