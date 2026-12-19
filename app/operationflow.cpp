@@ -473,6 +473,13 @@ QVariantMap OperationFlow::start(const QVariantMap& ask)
         return answer(false,
                       QStringLiteral("The plugin declares no such plan"));
     }
+    if ((o.kind == ECUIO_OPERATION_KIND_FLASH) != (c != cli::Confirm::dump)) {
+        return answer(false, c == cli::Confirm::dump
+                                 ? QStringLiteral("The plan is a flash, not "
+                                                  "a copy")
+                                 : QStringLiteral("The plan is a copy, not "
+                                                  "a write"));
+    }
     if (!ask.value(QStringLiteral("confirmed")).toBool()) {
         return answer(
             false,
@@ -504,9 +511,7 @@ void OperationFlow::launch(const QVariantMap& ask, uint32_t session)
              ? ECUIO_OPERATION_BATTERY_SUPPORT
              : 0u) |
         (clears ? ECUIO_OPERATION_MAY_CLEAR : 0u) |
-        (ask.value(QStringLiteral("clearCaused")).toBool()
-             ? ECUIO_OPERATION_MAY_CLEAR_CAUSED
-             : 0u);
+        ECUIO_OPERATION_MAY_CLEAR_CAUSED;
     ecuio_session_t* s = m_session;
     const QByteArray folder = OperationFlow::folder().toUtf8();
     const std::shared_ptr<std::atomic<uint32_t>> live = m_live;

@@ -41,13 +41,12 @@ Rectangle {
     onKindChanged: freshQuestion()
     onCandidatesChanged: pick.picked = -1
     onRunStateChanged: { if (running && runState.pastFloor === true) pastFloor = true }
-    onRunningChanged: { pastFloor = false; if (running) { clearCausedBox.checked = false; ownRestoreBox.checked = false } }
+    onRunningChanged: { pastFloor = false; if (running) ownRestoreBox.checked = false }
 
     function freshQuestion() {
         pickedLabel = ""
         risksOpen = false
         sourceBox.currentIndex = -1
-        clearCausedBox.checked = false
         ownRestoreBox.checked = false
         pick.picked = -1
         checklist.clear()
@@ -72,7 +71,6 @@ Rectangle {
         return out
     }
     readonly property var ownRestoreLine: kind === "flash" ? lines.find(l => l.key === "own-restore") ?? null : null
-    readonly property var causedLine: kind !== "dump" ? lines.find(l => l.key === "clear-caused") ?? null : null
     readonly property var risksLine: lines.find(l => l.key === "what-risks") ?? null
     property bool risksOpen: false
     readonly property bool recovering: kind === "recover"
@@ -120,7 +118,6 @@ Rectangle {
                     parked: recovering ? checklist.keyOnChecked : parkedBox.checked,
                     battery: recovering ? checklist.chargerChecked : batteryBox.checked,
                     candidate: needsPick && pick.picked >= 0 ? root.candidates[pick.picked].index : -1,
-                    clearCaused: root.causedLine !== null && clearCausedBox.checked,
                     ownRestore: root.ownRestoreLine !== null && ownRestoreBox.checked,
                     confirmed: true }
         if (needsSource) {
@@ -212,8 +209,7 @@ Rectangle {
             }
         }
         Repeater {
-            model: !root.asking ? [] : root.lines.filter(l => !l.behind && l.key !== "what-risks"
-                                                         && (l.key !== "clear-caused" || root.kind === "dump") && l.key !== "own-restore")
+            model: !root.asking ? [] : root.lines.filter(l => !l.behind && l.key !== "what-risks" && l.key !== "own-restore")
             Label {
                 id: line
                 required property var modelData
@@ -349,13 +345,6 @@ Rectangle {
             wrapMode: Text.Wrap
             text: root.ownRestoreLine?.words ?? ""
             color: Theme.text
-        }
-        ThemedCheckBox {
-            id: clearCausedBox
-            objectName: "operationClearCaused"
-            visible: root.asking && root.causedLine !== null
-            Layout.fillWidth: true
-            text: root.causedLine?.words ?? ""
         }
         Label {
             textFormat: Text.PlainText

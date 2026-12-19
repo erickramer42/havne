@@ -114,20 +114,13 @@ TestCase {
         find(p, "operationOwnRestore").checked = true
         start.clicked()
         verify(spy.signalArguments[1][0].ownRestore)
-        verify(!ask.clearCaused, "no clear of what the run sets unless ticked")
-        compare(find(p, "operationClearCaused").text, "It may fail an inspection.")
-        verify(!findChild(p, "operationLine_clear-caused"), "core's line is the tick's own")
-        find(p, "operationClearCaused").checked = true
-        start.clicked()
-        verify(spy.signalArguments[2][0].clearCaused)
+        compare(find(p, "operationLine_clear-caused").text, "It may fail an inspection.")
+        verify(!findChild(p, "operationClearCaused"), "the write's confirm is the clear's word: no tick")
         p.running = true
         p.running = false
-        verify(!find(p, "operationClearCaused").checked, "a run takes the consent once")
         verify(!find(p, "operationOwnRestore").checked, "a run takes the own-restore word once")
-        find(p, "operationClearCaused").checked = true
         find(p, "operationOwnRestore").checked = true
         p.plan = dumpPlan
-        verify(!find(p, "operationClearCaused").checked, "another question starts unticked")
         verify(!find(p, "operationOwnRestore").checked, "another plan starts unticked")
     }
 
@@ -135,8 +128,6 @@ TestCase {
         const kernel = panel({ kind: "dump", plan: Object.assign({}, dumpPlan, { writes: true }) })
         verify(find(kernel, "operationParked").visible && !find(kernel, "operationStart").enabled)
         const p = panel({ kind: "dump" })
-        compare(find(p, "operationLine_clear-caused").text, "It may fail an inspection.")
-        verify(!find(p, "operationClearCaused").visible, "a dump's own word clears what it caused")
         find(p, "operationStart").clicked()
         verify(!find(p, "operationStart").enabled, "no second run from one click")
     }
