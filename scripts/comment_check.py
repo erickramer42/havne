@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import argparse
+import contextlib
 import io
 import os
 import re
@@ -130,21 +131,31 @@ def refused(path, text, wanted=None):
             if (wanted is None or no in wanted) and not DIRECTIVE.match(t)]
 
 
-def added_lines(base, head):
+def changed_lines(base, head):
+    """{path: added line numbers}, {path: (its path at base, removed line numbers)}"""
     args = ["diff", "--unified=0", "--find-renames", "--diff-filter=AMR"]
     args += ["--cached", base] if head is None else [base, head]
     diff = git(*args).decode("utf-8", "replace")
-    files, cur = {}, None
+    files, gone, old, cur = {}, {}, None, None
     for row in diff.split("\n"):
-        if row.startswith("+++ "):
+        if row.startswith("--- "):
+            old = row[6:] if row.startswith("--- a/") else None
+        elif row.startswith("+++ "):
             cur = row[6:] if row.startswith("+++ b/") else None
             if cur:
                 files[cur] = set()
+                gone[cur] = (old, set())
         elif row.startswith("@@") and cur:
-            m = re.search(r"\+(\d+)(?:,(\d+))?", row)
+            m = re.search(r"-(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))?", row)
             start, cnt = int(m.group(1)), int(m.group(2) or 1)
+            gone[cur][1].update(range(start, start + cnt))
+            start, cnt = int(m.group(3)), int(m.group(4) or 1)
             files[cur].update(range(start, start + cnt))
-    return files
+    return files, gone
+
+
+def added_lines(base, head):
+    return changed_lines(base, head)[0]
 
 
 def content(path, head):
@@ -152,12 +163,32 @@ def content(path, head):
     return git("show", ref).decode("utf-8", "replace")
 
 
+PATH = re.compile(r"[\w.-]*(?:/[\w.-]+)+")
+
+
+def by_name(text):
+    """text with each path cut to its last part, so a comment that only follows a moved file reads the same"""
+    return PATH.sub(lambda m: m.group(0).rsplit("/", 1)[-1], text)
+
+
+def kept(base, old, lines):
+    """the removed comment lines' texts, by name: an added line that repeats one keeps a comment"""
+    if old is None or not lines or kind(old) is None:
+        return []
+    return [by_name(t) for _, t in refused(old, content(old, base), lines)]
+
+
 def cmd_check(base, head):
     bad = 0
-    for path, wanted in sorted(added_lines(base, head).items()):
+    added, gone = changed_lines(base, head)
+    for path, wanted in sorted(added.items()):
         if kind(path) is None or not wanted:
             continue
+        before = kept(base, *gone[path])
         for no, t in refused(path, content(path, head), wanted):
+            if by_name(t) in before:
+                before.remove(by_name(t))
+                continue
             print(f"{path}:{no}: comment: {t[:70]}")
             bad += 1
     if bad:
@@ -241,6 +272,23 @@ def selftest():
             got = sorted((p, sorted(w)) for p, w in added_lines("HEAD", None).items())
             if got != [("sub/a.cpp", [5])]:
                 print("selftest moved:", got)
+                bad += 1
+            plain = "".join(f"int v{i};\n" for i in range(12))
+            with open(d + "/sub/a.cpp", "w") as f:
+                f.write("int a; // old\n// new\n// see sub/a.cpp\n" + plain)
+            run("add", "-A")
+            run("commit", "-qm", "c")
+            os.makedirs(d + "/sub2")
+            run("mv", "sub/a.cpp", "sub2/a.cpp")
+            with open(d + "/sub2/a.cpp", "w") as f:
+                f.write("int a = 1; // old\n// newer\n// see sub2/a.cpp\n" + plain)
+            run("add", "-A")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                cmd_check("HEAD", None)
+            got = [r.split(": comment")[0] for r in out.getvalue().splitlines() if ": comment:" in r]
+            if got != ["sub2/a.cpp:2"]:
+                print("selftest kept:", got)
                 bad += 1
         finally:
             os.chdir(cwd)
