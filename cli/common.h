@@ -162,9 +162,6 @@ void write_error(Output& out, ecuio_status_t status,
 
 void write_refusal(Output& out, ecuio_status_t status, const char* detail);
 
-#ifdef _WIN32
-std::wstring wide(const char* utf8);
-#endif
 
 bool read_whole(const char* path, size_t max, const char* what,
                 std::string* bytes, std::string* why);

@@ -290,15 +290,6 @@ void write_refusal(Output& out, ecuio_status_t status, const char* detail)
     std::fprintf(stderr, "havne-cli: %s\n", detail);
 }
 
-#ifdef _WIN32
-// A UTF-8 path (the arguments arrive as UTF-16 and are converted, core's
-// paths are UTF-8) as Windows' own form, for the CLI's own file calls;
-// empty when it isn't UTF-8, which then names no file
-std::wstring wide(const char* utf8)
-{
-    return cli::utf8_to_wide(utf8);
-}
-#endif
 
 // A file's bytes, read whole up to one byte past max, so the reader they
 // go to refuses a larger file in its own words. false with why, in words
@@ -310,7 +301,7 @@ bool read_whole(const char* path, size_t max, const char* what,
     bytes->clear();
     FILE* f = nullptr;
 #ifdef _WIN32
-    int e = _wfopen_s(&f, wide(path).c_str(), L"rb");
+    int e = _wfopen_s(&f, cli::utf8_to_wide(path).c_str(), L"rb");
 #else
     f = std::fopen(path, "rb");
     int e = errno;
@@ -372,7 +363,8 @@ bool write_whole(const char* path, const std::string& bytes, std::string* why,
     failed = std::fclose(f) != 0 || failed;
     if (!failed) {
 #ifdef _WIN32
-        failed = MoveFileExW(wide(partial.c_str()).c_str(), wide(path).c_str(),
+        failed = MoveFileExW(cli::utf8_to_wide(partial.c_str()).c_str(),
+                             cli::utf8_to_wide(path).c_str(),
                              MOVEFILE_REPLACE_EXISTING |
                                  MOVEFILE_WRITE_THROUGH) == 0;
         if (failed) {
@@ -404,7 +396,7 @@ bool write_whole(const char* path, const std::string& bytes, std::string* why,
 bool is_folder(const char* path)
 {
 #ifdef _WIN32
-    const DWORD a = GetFileAttributesW(wide(path).c_str());
+    const DWORD a = GetFileAttributesW(cli::utf8_to_wide(path).c_str());
     return a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_DIRECTORY) != 0;
 #else
     struct stat st{};
@@ -416,7 +408,7 @@ bool is_folder(const char* path)
 bool is_file(const char* path)
 {
 #ifdef _WIN32
-    const DWORD a = GetFileAttributesW(wide(path).c_str());
+    const DWORD a = GetFileAttributesW(cli::utf8_to_wide(path).c_str());
     return a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_DIRECTORY) == 0;
 #else
     struct stat st{};

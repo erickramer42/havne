@@ -461,7 +461,7 @@ ecuio_status_t open_files(const ecuio_record_options_t* options,
             r.events == nullptr) {
             const int e = errno;
             ecuio_detail_set("can't create the recording's files: %s",
-                             e != 0 ? errno_text(e).c_str()
+                             e != 0 ? ecuio_files::errno_words(e).c_str()
                                     : "the folder refused them");
             return ECUIO_ERR_RECORDING_FAILED;
         }

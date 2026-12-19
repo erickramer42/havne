@@ -26,13 +26,6 @@
 
 namespace {
 
-// A picked file opens through openPicked: a local one by its path,
-// Android's content:// URI by the content resolver
-QString openable(const QUrl& url)
-{
-    return pathOfUrl(url);
-}
-
 QVariantMap refused(const QString& words)
 {
     return {{QStringLiteral("ok"), false}, {QStringLiteral("words"), words}};
@@ -54,7 +47,7 @@ bool copyTo(const QUrl& url, const QString& path, bool* readable,
             const std::atomic<bool>* stop = nullptr)
 {
     QFile in;
-    *readable = openPicked(in, openable(url), QIODevice::ReadOnly);
+    *readable = openPicked(in, pathOfUrl(url), QIODevice::ReadOnly);
     QFile out(path);
     if (!*readable || !out.open(QIODevice::WriteOnly)) {
         return false;
@@ -115,7 +108,7 @@ QVariantMap run(const Job& job)
                 QStringLiteral("choose the logger's column map first"));
         }
         QFile f;
-        if (!openPicked(f, openable(job.map), QIODevice::ReadOnly)) {
+        if (!openPicked(f, pathOfUrl(job.map), QIODevice::ReadOnly)) {
             return refused(QStringLiteral("the column map can't be read"));
         }
         map = f.read(RecordingImport::MapMaxBytes + 1);
@@ -245,7 +238,7 @@ constexpr qint64 kGuessCopyBytes = 1280 * 1024;
 bool copyHeadTo(const QUrl& url, const QString& path, bool* readable)
 {
     QFile in;
-    *readable = openPicked(in, openable(url), QIODevice::ReadOnly);
+    *readable = openPicked(in, pathOfUrl(url), QIODevice::ReadOnly);
     QFile out(path);
     if (!*readable || !out.open(QIODevice::WriteOnly)) {
         return false;
@@ -628,7 +621,7 @@ int RecordingImport::guessKind(const QUrl& file) const
     static const QRegularExpression candump(QStringLiteral(
         "^\\([0-9]+(\\.[0-9]+)?\\)\\s+\\S+\\s+[0-9A-Fa-f]{1,8}#"));
     QFile f;
-    if (openPicked(f, openable(file), QIODevice::ReadOnly)) {
+    if (openPicked(f, pathOfUrl(file), QIODevice::ReadOnly)) {
         // The first line that isn't blank, within the file's first 64 KiB
         const QByteArray head = f.read(64 * 1024);
         for (const QByteArray& line : head.split('\n')) {

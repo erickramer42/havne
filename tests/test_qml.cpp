@@ -314,7 +314,7 @@ public:
 
     Q_INVOKABLE bool namesAnotherHost(const QUrl& url) const
     {
-        return RefusingUrlInterceptor::names_another_host(url);
+        return url_names_another_host(url);
     }
 
     Q_INVOKABLE QUrl writeScratchFile(const QString& name, const QString& text)
