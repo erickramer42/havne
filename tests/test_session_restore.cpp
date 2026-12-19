@@ -350,6 +350,10 @@ CASE_ROW(restore_writes,
     EXPECT_EQ(recovery_of(b).flags, ECUIO_RECOVERY_RESTORE)
         << "only a session's start checks the file";
     EXPECT_EQ(restore(b, copy), ECUIO_ERR_IN_USE);
+    EXPECT_STREQ(ecuio_last_error_detail(),
+                 "the module's software was left part-written: recover it "
+                 "first")
+        << "a restore over the hold needs ECUIO_OPERATION_RECOVER";
 
     b.node.s.flash.faults.silent = false;
     b.node.s.flash.dead = false;

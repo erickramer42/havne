@@ -109,7 +109,7 @@ the simulated ECU, whose seeds, keys, bootloader and flash are fictional, before
 - **Gate 3, the legal record.** Every confirmation names its exposure in its own words at the point of action,
   from one table in core (`ecuio_consent_line`, `ecuio_confirm_line`) so every front end shows one text. The
   emissions line names no law. DISCLAIMER.md and each write's basic warnings (a write can leave the vehicle
-  inoperable; you answer for what you write) meet the gate; plugin legal notices are its publisher's.
+  inoperable; you answer for what you write) meet the gate; plugin legal notices are its publisher's. **Note (2026-12-18):** an unlock's outcome is worded in core too (`ecuio_unlock_line`): the app's card and log and `havne-cli`'s `conversation` line show the same sentence.
 - **Section 2.5, session ownership.** Core owns the session, the `3E` keep-alive and the `10 01` close on every
   module, since a guest has no clock; `begin` names the session it needs. Each bound module's `begin` runs before
   the worker's loop, so a gated DID never goes out ahead of `10 03`. A bound channel takes no built-in session

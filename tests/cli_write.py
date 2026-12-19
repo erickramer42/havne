@@ -333,20 +333,17 @@ def held_case(c):
         return f"held: exit {code} {w!r} {words!r} {err!r}"
     code, rows, err = c.write("flash", own)
     recoveries = of_type(rows, "recovery")
-    if code != 3 or len(recoveries) != 1 \
+    w = ended(rows)
+    if code != 0 or len(recoveries) != 1 \
             or recoveries[0].get("state") != "needed" \
-            or recoveries[0].get("ecu") != "0x7E8" or of_type(rows, "write") \
+            or recoveries[0].get("ecu") != "0x7E8" \
             or "own_restore" not in recoveries[0].get("flags", []) \
             or recoveries[0].get("image") != sha_of(c.raw) \
-            or "havne-cli recover" not in err:
+            or w.get("kind") != "flash" or w.get("end") != "recovered" \
+            or w.get("recovery") == "needed" or of_type(rows, "error") \
+            or err.count("goes on as that unfinished flash's recovery") != 1 \
+            or "writing" in c.journal():
         return f"held, flashed again: exit {code} {rows!r} {err!r}"
-    code, rows, err = c.write("recover", [])
-    w = ended(rows)
-    lines = [r.get("line") for r in of_type(rows, "confirm")]
-    if code != 0 or w.get("kind") != "recover" or w.get("end") != \
-            "recovered" or w.get("recovery") == "needed" \
-            or len(of_type(rows, "recovery")) != 1 or "recovery" not in lines:
-        return f"recover: exit {code} {w!r} {err!r}"
     code, rows, err = c.write("recover", [])
     if code != 3 or "nothing to recover" not in \
             of_type(rows, "error")[0].get("detail", ""):
@@ -571,7 +568,7 @@ def check_case(c):
 
 def points_case(c):
     """An erase refused and a 37 left at 78 hold the module; the next
-    flash names the journal and the recovery writes the module whole"""
+    flash recovers it whole, or the recovery does"""
     flash = ["--image", c.image, "--own-restore"]
     kept = kept_memory(c, 7)
     for at, spec, knob in (("erase", "erase", {}),
@@ -582,22 +579,21 @@ def points_case(c):
         if code != 5 or w.get("recovery") != "needed" \
                 or "writing" not in c.journal():
             return f"{at}: exit {code} {w!r} {err!r}"
-        code, rows, err = c.write("flash", flash, env_extra=kept)
-        recoveries = of_type(rows, "recovery")
-        if code != 3 or len(recoveries) != 1 \
-                or recoveries[0].get("state") != "needed" \
-                or of_type(rows, "write") or "havne-cli recover" not in err:
-            return f"{at}, flashed again: exit {code} {rows!r} {err!r}"
-        code, rows, err = c.write("recover", [], env_extra=kept)
+        again = "flash" if at == "erase" else "recover"
+        code, rows, err = c.write(again, flash if at == "erase" else [],
+                                  env_extra=kept)
+        lines = [r.get("line") for r in of_type(rows, "confirm")]
         if code != 0 or ended(rows).get("end") != "recovered" \
-                or "writing" in c.journal():
-            return f"{at}, recover: exit {code} {ended(rows)!r} {err!r}"
+                or "writing" in c.journal() \
+                or ("recovery" in lines) != (again == "recover"):
+            return f"{at}, {again}: exit {code} {ended(rows)!r} {lines!r} " \
+                f"{err!r}"
     return None
 
 
 def vin_case(c):
     """With identification on, a held flash's journal is keyed by the fake's
-    VIN, the next flash names it and the recovery picks it by that VIN"""
+    VIN and the next flash recovers it by that VIN"""
     c.identify = "1"
     flash = ["--image", c.image, "--own-restore"]
     key = "000007E8." + hashlib.sha256(FAKE_VIN.encode()).hexdigest()[:16] \
@@ -607,13 +603,10 @@ def vin_case(c):
     if code != 5 or ended(rows).get("recovery") != "needed" or names != [key]:
         return f"vin: exit {code} {names!r} {err!r}"
     code, rows, err = c.write("flash", flash)
-    recoveries = of_type(rows, "recovery")
-    if code != 3 or len(recoveries) != 1 or of_type(rows, "write"):
-        return f"vin, flashed again: exit {code} {rows!r} {err!r}"
-    code, rows, err = c.write("recover", [])
-    if code != 0 or ended(rows).get("end") != "recovered" \
+    if code != 0 or len(of_type(rows, "recovery")) != 1 \
+            or ended(rows).get("end") != "recovered" \
             or "writing" in c.journal():
-        return f"vin, recover: exit {code} {ended(rows)!r} {err!r}"
+        return f"vin, flashed again: exit {code} {rows!r} {err!r}"
     return None
 
 
