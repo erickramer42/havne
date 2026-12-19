@@ -20,8 +20,9 @@ def elm_uri(port):
 
 
 def dump_args(uri, package, d, extra=(), out="out", yes=True):
-    return (["dump", uri, "--plugin", package, "--out", os.path.join(d, out),
-             "--consent-store", os.path.join(d, "consent.json"),
+    return (["dump", uri, "--plugin", package] +
+            (["--out", os.path.join(d, out)] if out else []) +
+            ["--consent-store", os.path.join(d, "consent.json"),
              "--security-store", os.path.join(d, "security.json"),
              "--vehicle", "bench"] + (["--yes"] if yes else []) +
             list(extra))
@@ -135,7 +136,24 @@ def saved_case(cli, plain, d):
             dumps[0]["name"] or dumps[0]["bytes"] != 2048:
         return f"saved: the folder holds {kept(d)!r} for {dumps[0]!r}"
     return read_back(cli, dumps[0]["path"]) or \
-        verify_case(cli, dumps[0]["path"], d)
+        verify_case(cli, dumps[0]["path"], d) or \
+        default_out_case(cli, plain, d, settings)
+
+
+def default_out_case(cli, plain, d, settings):
+    code, rows, err = sim_run(cli, plain, d, "mock://sim?values=parked",
+                              env={"HAVNE_SETTINGS_DIR": settings}, out=None)
+    dumps = of_type(rows, "dump")
+    kept_line = [x for x in err.splitlines() if "the copy is kept" in x]
+    back = [x for x in err.splitlines() if "to put it back" in x]
+    folder = os.path.join(settings, "backups")
+    if code != 0 or len(dumps) != 1 or len(kept_line) != 1 \
+            or len(back) != 1 or os.listdir(folder) != [dumps[0]["name"]] \
+            or chr(92) in kept_line[0] \
+            or not back[0].endswith(dumps[0]["name"]) \
+            or "--folder" in back[0]:
+        return f"default out: exit {code} {dumps!r} {err!r}"
+    return None
 
 
 def refusals_case(cli, plain, kernel, d):

@@ -259,24 +259,24 @@ A [plugin](plugins.md) picked for the vehicle with a module's plans and your con
 write has run only against the simulated ECU, never on a car.
 
 1. **Copy memory...** saves a copy, names it, offers **Export...** and **Show in Backups** and reads the codes again;
-   **Settings, Backups** lists it (**Verify**, **Import a copy...**); `havne-cli dump` and `havne-cli dumps verify`.
+   **Settings, Backups** lists it (**Verify**, **Import a copy...**); `havne-cli dump` (its copy goes to the backups folder unless `--out` names another, and it prints the `restore` command that puts it back) and `havne-cli dumps verify`.
 2. **Flash...** writes an image (a copy taken first is advised; **I hold my own restore of this module** is optional);
-   **Restore...** writes a copy back (`havne-cli flash`, `havne-cli restore`).
+   **Restore...** writes a copy back (`havne-cli flash`, `havne-cli restore`; `--image` is needed only for a plan with several images, and for `restore --raw`; a command followed by `--help` prints its own usage).
 3. Every write is held to the module's **memory map** in the plugin ([ADR-0072](adr/flash.md)): a flash
    naming no map is refused at import, a module whose identifier (hardware, software or base) the map
    doesn't list is refused before anything is sent, and a request outside the map never goes out.
-4. A flash, restore or recover offers **Cancel** until its first erase, as `havne-cli` and the Python binding do:
-   the run stops cleanly and nothing is erased or written. The steps before the erase take seconds, so
-   **Cancel** is for a stall there (a slow unlock, the wait for the VIN). Past the first erase the app says
-   "Don't interrupt: this takes a while" and hides **Cancel** through the close that follows, and `havne-cli` asks you to keep its window and
-   the link to the car open until it ends. In Python a Ctrl+C or timeout in `wait()` then warns and raises at the run's end, after
-   its ignition-off question; leaving `with Session` waits for the write and skips the question. **Cancel** comes back at the ignition-off prompt, where the write
-   is whole and closing is safe. A copy keeps its **Cancel**. At a plan's "turn the ignition off now" question `havne-cli` repeats the
-   question until the module goes quiet; Ctrl+C there says the write is whole and journaled and whether the
-   question was stopped. If it wasn't, turning the ignition off clears the codes the write set, and closing the window leaves them uncleared.
-5. A flash ends saying every sector was written and whether the module's check passed or the image wasn't read back.
+4. A flash, restore or recover offers **Cancel** until its first erase: nothing is erased or written; the steps before it
+   take seconds (a slow unlock, the wait for the VIN). Past it the app says "Don't interrupt: this takes a while" and hides
+   **Cancel** until the ignition-off prompt, where the write is whole and closing is safe; `havne-cli` asks you to keep its
+   window and the link open until it ends. In Python a Ctrl+C or timeout in `wait()` warns and raises at the run's end,
+   after its ignition-off question; leaving `with Session` waits for the write and skips the question. A copy keeps its **Cancel**. At "turn the ignition off now" `havne-cli` repeats
+   the question until the module goes quiet; Ctrl+C there says the write is whole and journaled and whether the question was
+   stopped. If it wasn't, turning the ignition off sends the plan's clear of trouble codes.
+5. A write that ends whole clears trouble codes as a copy does, under its own question (an ignition-off close sends the
+   plan's own clear instead); any other end, `--keep-codes` or Python's `clear_caused=False` sends none.
+6. A flash ends saying every sector was written and whether the module's check passed or the image wasn't read back.
    Where the plugin declares a read of the module's memory, the image was read back and compared byte for byte.
-6. A flash that stops part-written leaves only **Recover...** until the module is whole; Home lists it from the start
+7. A flash that stops part-written leaves only **Recover...** until the module is whole; Home lists it from the start
    (`havne-cli recover`). Recover now: tick that the key is on and the engine off (a charger is advised, not required),
    keep the adapter and battery connected until it ends. With no VIN read it asks **Is this the car connected now?**, nothing preselected; a silent bootloader gets a retry, then a bench flash package. Only the plugin that began the flash
    recovers it: under another, **Recover...** names that plugin and offers no start. `havne-cli recover` waits for the

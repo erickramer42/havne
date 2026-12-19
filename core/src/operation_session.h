@@ -232,6 +232,7 @@ struct session_run {
     codes_stage codes = codes_stage::off;
     uint8_t codes_n = 0;
     bool codes_unkept = false;
+    bool codes_withheld = false;
     uint8_t codes_first = 0;
     own_step own = own_step::none;
     bool own_out = false; /* the talk out is the session's */

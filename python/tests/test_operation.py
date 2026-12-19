@@ -63,19 +63,24 @@ def fake(kit, flash="1", plugin="plugin", **knobs):
 
 
 RUNS = [
-    ("flash", lambda s, k: s.flash(FLASH, k["folder"], own_restore=True, **WORDS), 0),
+    ("flash", lambda s, k: s.flash(FLASH, k["folder"], own_restore=True, **WORDS), 0, True),
     ("restore", lambda s, k: s.restore(FLASH, k["folder"], k["copy"], **WORDS),
-     havne.c.ECUIO_OPERATION_CHECK_COPY_OTHER_VERSION),
+     havne.c.ECUIO_OPERATION_CHECK_COPY_OTHER_VERSION, True),
+    ("codes kept", lambda s, k: s.flash(FLASH, k["folder"], own_restore=True,
+                                        clear_caused=False, **WORDS), 0, False),
 ]
 
 
-@pytest.mark.parametrize("what, start, checks", RUNS, ids=[r[0] for r in RUNS])
-def test_a_run_writes_every_sector(kit, what, start, checks):
+@pytest.mark.parametrize("what, start, checks, cleared", RUNS, ids=[r[0] for r in RUNS])
+def test_a_run_writes_every_sector(kit, what, start, checks, cleared):
     with fake(kit) as s:
-        run = start(s, kit).wait(60)
+        op = start(s, kit)
+        run = op.wait(60)
         assert (run.end, run.sectors, run.sectors_done) == ("written", 2, 2), run.words
         assert run.checks & havne.c.ECUIO_OPERATION_CHECK_COPY_OTHER_VERSION == checks
         assert [r.state for r in s.recoveries()] == ["none"]
+        held = s.wait_module_codes(s.read_module_codes(0)).held
+        assert (held == 0) == cleared, (held, op.codes())
 
 
 CONFIRMATIONS = [
@@ -95,6 +100,8 @@ def test_each_confirmation_is_a_keyword_and_its_absence_is_cores_refusal(kit):
             s.restore(FLASH, kit["folder"], kit["raw"], raw=True, **WORDS)
         assert raw.value.name == "NOT_IMPLEMENTED", raw.value.detail
         assert "raw image" in raw.value.detail
+        with pytest.raises(ValueError, match="plan 'flash-code' is a flash: use flash"):
+            s.dump(FLASH, kit["folder"], **WORDS)
         assert s.recoveries()[0].state == "none"
 
 
