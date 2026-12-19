@@ -28,11 +28,14 @@ Rectangle {
     property bool benchOffered: true
     property string refusal: ""
     property string pickRefusal: ""
+    property string savedCopy: ""
     signal startChosen(var ask)
     signal cancelChosen()
     signal closeChosen()
     signal fileWanted()
     signal benchExportChosen()
+    signal copyExportChosen()
+    signal backupsChosen()
 
     onPlanChanged: freshQuestion()
     onKindChanged: freshQuestion()
@@ -377,6 +380,19 @@ Rectangle {
                 visible: root.running && !root.atIgnitionOff && (!root.noInterrupt || !root.beyondFloor)
                 text: qsTr("Cancel")
                 onClicked: root.cancelChosen()
+            }
+            ThemedButton {
+                objectName: "operationCopyExport"
+                visible: !root.running && root.savedCopy !== ""
+                text: qsTr("Export…")
+                onClicked: root.copyExportChosen()
+            }
+            ThemedButton {
+                objectName: "operationCopyShow"
+                visible: !root.running && root.savedCopy !== ""
+                flat: true
+                text: qsTr("Show in Backups")
+                onClicked: root.backupsChosen()
             }
             ThemedButton {
                 objectName: "operationClose"

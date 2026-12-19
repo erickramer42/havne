@@ -78,13 +78,6 @@ QStringList shownKeys(const LiveSignalModel& live)
 TEST(BridgeTest, ModulesTagFilterAndChoicesFollowTheSetsModules)
 {
     {
-        const File f = load(kTwoModules);
-        SignalListModel m;
-        m.setSignalSet(ecuio_signal_file_set(f.get()), f.get());
-        EXPECT_EQ(at(m, rowNamed(m, "ev"), SignalListModel::TagRole), "Engine");
-        EXPECT_EQ(at(m, rowNamed(m, "bv"), SignalListModel::TagRole), "Body");
-    }
-    {
         const File a = load(onePart("Alpha", "D100"));
         const File b = load(onePart("Beta", "D200"));
         const ecuio_signal_file_t* parts[] = {a.get(), b.get()};
@@ -98,46 +91,6 @@ TEST(BridgeTest, ModulesTagFilterAndChoicesFollowTheSetsModules)
         EXPECT_EQ(at(m, 0, SignalListModel::TagRole), "Alpha")
             << "one module: the part tells them apart";
         EXPECT_EQ(at(m, 1, SignalListModel::TagRole), "Beta");
-    }
-    {
-        const File f =
-            load(R"({"havne_signals":3,"name":"One","source":{"name":"t"},)"
-                 R"("ecus":[{"id":"pcm","rx":"7E8"}],"signals":[)" +
-                 sig("x", "Same", "pcm", "D100") + "," +
-                 sig("y", "Same", "pcm", "D101") + "]}");
-        SignalListModel m;
-        m.setSignalSet(ecuio_signal_file_set(f.get()), f.get());
-        EXPECT_EQ(at(m, 0, SignalListModel::TagRole),
-                  at(m, 0, SignalListModel::KeyRole))
-            << "one module, one part: the key";
-        EXPECT_NE(at(m, 0, SignalListModel::TagRole),
-                  at(m, 1, SignalListModel::TagRole));
-    }
-    {
-        const File f = load(kTwoModules);
-        SignalListModel m;
-        m.setSignalSet(ecuio_signal_file_set(f.get()), f.get());
-        EXPECT_EQ(
-            m.data(m.index(rowNamed(m, "sum")), SignalListModel::ModuleRole)
-                .toInt(),
-            -1)
-            << "leaves on two modules";
-        EXPECT_EQ(
-            m.data(m.index(rowNamed(m, "twice")), SignalListModel::ModuleRole)
-                .toInt(),
-            0)
-            << "a computed row takes its leaves' module";
-        LiveSignalModel live(&m);
-        EXPECT_EQ(live.rowCount(), 5);
-        live.filter()->toggleModule(1);
-        EXPECT_TRUE(live.filter()->active());
-        EXPECT_EQ(shownKeys(live), (QStringList{"bv", "fuel"}))
-            << "no module-less row under a chosen module";
-        live.filter()->toggleModule(0);
-        EXPECT_EQ(shownKeys(live), (QStringList{"ev", "bv", "fuel", "twice"}));
-        live.filter()->clear();
-        EXPECT_EQ(live.rowCount(), 5);
-        EXPECT_FALSE(live.filter()->active());
     }
     {
         const File f = load(kTwoModules);

@@ -186,7 +186,6 @@ void SessionBridge::applyConnectedState(ecuio_session_t* session, const QString&
     m_coalesceTimer->setTimerType(Qt::PreciseTimer);
     m_coalesceTimer->start(100);
     emit connectedChanged(true);
-    emit framesReset();
 
     emit logMessage(QStringLiteral("Connected: %1").arg(uri));
     m_channelCount = 0;
@@ -341,7 +340,7 @@ void SessionBridge::finishConnect(const QString& uri, QString err,
             QString sha;
             m_operation->begin(
                 session, m_pluginStore.pluginOfProfile(profileOfUri(uri), &sha),
-                m_channelCount);
+                m_channelCount, unchosenTalkers(profileOfUri(uri)));
         }
     } else {
         m_heldSet = nullptr;

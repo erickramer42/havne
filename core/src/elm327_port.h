@@ -28,6 +28,10 @@ bool elm327_port_name_ok(const char* name, size_t n);
 /* What a valid name looks like here, for a refusal's detail. */
 const char* elm327_port_name_example();
 
+ecuio_status_t elm327_read_port(const char* uri, const char* scheme,
+                                char (&port_name)[ELM327_PORT_NAME_MAX + 1],
+                                bool* tcp, bool* stream);
+
 /* The OS's opener, ecuio_elm327_port_open_t's contract: 8 data bits, no
  * parity, one stop bit, no flow control, at serial_baud. A Bluetooth
  * port takes the setting and ignores it. A TCP address

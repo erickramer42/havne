@@ -184,8 +184,11 @@
     QVariantMap previewObdbBytes(const QByteArray& bytes,
                                  const QString& refusal, int modelYear,
                                  const QString& name);
+    QStringList unchosenTalkers(const QString& profile) const;
     ecuio_signal_file_t* mergeTogether(const PluginStore::Parts& parts,
-                                       const QString& own, QVariantMap* answer);
+                                       const QString& own,
+                                       const QString& talker,
+                                       QVariantMap* answer);
     const ecuio_signal_file_t*
     togetherFileOf(const ecuio_signal_set_t* set) const;
     void releaseTogether(bool all);

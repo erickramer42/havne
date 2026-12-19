@@ -6,16 +6,13 @@ pragma ComponentBehavior: Bound
 
 ColumnLayout {
     id: root
-    readonly property bool complete: charger.checked && accessories.checked
-                                     && keyOn.checked && cable.checked
+    readonly property bool complete: keyOn.checked
     readonly property alias chargerChecked: charger.checked
     readonly property alias keyOnChecked: keyOn.checked
 
     function clear() {
         charger.checked = false
-        accessories.checked = false
         keyOn.checked = false
-        cable.checked = false
     }
 
     spacing: 6
@@ -26,21 +23,9 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.minimumWidth: 0
         wrapMode: Text.Wrap
-        text: qsTr("Before recovering, check each of these:")
+        text: qsTr("Before recovering:")
         font.weight: Font.DemiBold
         color: Theme.text
-    }
-    ThemedCheckBox {
-        id: charger
-        objectName: "recoverCharger"
-        Layout.fillWidth: true
-        text: qsTr("A battery charger of 10 to 12 A is connected and on")
-    }
-    ThemedCheckBox {
-        id: accessories
-        objectName: "recoverAccessories"
-        Layout.fillWidth: true
-        text: qsTr("Accessories are off: lights, radio, climate control, seat heaters")
     }
     ThemedCheckBox {
         id: keyOn
@@ -49,10 +34,29 @@ ColumnLayout {
         text: qsTr("The key is ON and the engine is off")
     }
     ThemedCheckBox {
-        id: cable
-        objectName: "recoverCable"
+        id: charger
+        objectName: "recoverCharger"
         Layout.fillWidth: true
-        text: qsTr("The adapter's cable is seated firmly at the car and at this device")
+        text: qsTr("A battery charger of 10 to 12 A is connected and on")
+    }
+    Label {
+        textFormat: Text.PlainText
+        objectName: "recoverChargerWarning"
+        visible: !charger.checked
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        wrapMode: Text.Wrap
+        text: qsTr("Without a charger the voltage can sag during the write; the recovery still runs.")
+        color: Theme.warning
+    }
+    Label {
+        textFormat: Text.PlainText
+        objectName: "recoverAccessories"
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        wrapMode: Text.Wrap
+        text: qsTr("Turn the accessories off (lights, radio, climate control, seat heaters) and seat the adapter's cable firmly at the car and at this device.")
+        color: Theme.text
     }
     Label {
         textFormat: Text.PlainText

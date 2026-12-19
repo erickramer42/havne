@@ -447,7 +447,8 @@ public:
     Q_INVOKABLE QString vehicleSetText(const QString& profile) const;
     Q_INVOKABLE QVariantMap vehicleSet(const QStringList& picks,
                                        const QString& own,
-                                       const QString& label = QString());
+                                       const QString& label = QString(),
+                                       const QString& talker = QString());
     // A page's text from the loaded plugin with the id, by its entry's
     // pages index (PluginStore::pageText): "" for no such plugin or page
     Q_INVOKABLE QString pluginPageText(const QString& id, int index);
@@ -758,7 +759,6 @@ public slots:
 signals:
     void connectedChanged(bool);
     void frameCountChanged();
-    void framesReset();
     void droppedFramesChanged(int);
     void overflowFramesChanged();
     void notifyCountChanged(int newCount);

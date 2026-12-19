@@ -2,6 +2,7 @@
 // Testing: BRIDGE: BridgeTest (test_bridge)
 
 #include "sessionbridge.h"
+#include "countwords.h"
 #include "ecuio/recording.h"
 #include "bridgetext.h"
 #include "carryover.h"
@@ -237,7 +238,7 @@ QString noRoomLine(const QStringList& names)
                ? QString()
                : QStringLiteral("Logging %1 the adapter has no room for: %2: "
                                 "their columns stay empty")
-                     .arg(signalCountText(static_cast<int>(names.size())),
+                     .arg(counted(names.size(), "signal", "signals"),
                           names.join(QStringLiteral(", ")));
 }
 
@@ -317,8 +318,7 @@ bool SessionBridge::startLog()
                              : QString();
     emit logMessage(QStringLiteral("Log started: %1 (%2%3)")
                         .arg(recordingFolder(),
-                             signalCountText(static_cast<int>(ids.size())),
-                             pace));
+                             counted(ids.size(), "signal", "signals"), pace));
     return true;
 }
 

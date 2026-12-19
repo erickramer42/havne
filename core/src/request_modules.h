@@ -257,4 +257,21 @@ inline void ecuio_seed_reports(ecuio_session_t* session,
     }
 }
 
+inline ecuio_status_t ecuio_hand_modules(ecuio_session_t* session,
+                                         ecuio_request_engine& e,
+                                         const uint32_t* rx_ids,
+                                         const uint32_t* tx_ids,
+                                         uint32_t chan_count)
+{
+    session->battery.source = true;
+    const ecuio_status_t st =
+        ecuio_session_set_modules(session, rx_ids, tx_ids, chan_count);
+    if (st != ECUIO_OK) {
+        return st;
+    }
+    ecuio_seed_reports(session, e, rx_ids, chan_count);
+    session->judges_link = true;
+    return ECUIO_OK;
+}
+
 #endif /* ECUIO_REQUEST_MODULES_H */

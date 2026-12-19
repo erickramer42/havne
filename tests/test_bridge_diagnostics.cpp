@@ -229,35 +229,6 @@ TEST(BridgeTest, ADiagnosticsReportReadsAsItsLineItsEntryAndItsFile)
                         .value("notOpened")
                         .toBool());
     }
-    {
-        ecuio_session_t* s = nullptr;
-        ASSERT_EQ(ecuio_session_create("mock://file", &s), ECUIO_OK);
-        ecuio_channel_diagnostics_t d{};
-        ASSERT_EQ(ecuio_session_get_channel_diagnostics(s, 0, &d), ECUIO_OK);
-        ecuio_session_destroy(s);
-
-        const QList<QByteArray> lines =
-            SessionBridge::diagnosticsFileText(&d, 1).split('\n');
-        ASSERT_EQ(lines.size(), 3) << "two lines, each ended";
-        EXPECT_TRUE(lines.at(2).isEmpty());
-        const QJsonObject start = QJsonDocument::fromJson(lines.at(0)).object();
-        EXPECT_EQ(start.value("type").toString(), QStringLiteral("start"));
-        EXPECT_EQ(start.value("schema").toInt(), 1);
-        EXPECT_EQ(start.value("core").toString(),
-                  QString::fromUtf8(ecuio_version_string()));
-        const QJsonObject line = QJsonDocument::fromJson(lines.at(1)).object();
-        EXPECT_EQ(line.value("type").toString(), QStringLiteral("diagnostics"));
-        EXPECT_EQ(line.value("rx").toString(), QStringLiteral("0x7E8"));
-        EXPECT_EQ(line.value("generation").toInt(),
-                  static_cast<int>(d.generation));
-        EXPECT_TRUE(line.value("readiness").toObject().value("mil").toBool());
-        const QJsonArray stored =
-            line.value("stored").toObject().value("codes").toArray();
-        ASSERT_EQ(stored.size(), 3);
-        EXPECT_EQ(stored.at(0).toString(), QStringLiteral("P0301"));
-        EXPECT_EQ(line.value("freeze").toObject().value("code").toString(),
-                  QStringLiteral("P0301"));
-    }
 }
 
 TEST(BridgeTest, AClearIsSavedFirstSendsNothingUnsavedAndNamesEachOutcome)

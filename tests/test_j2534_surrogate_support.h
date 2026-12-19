@@ -154,6 +154,20 @@ struct EnvArm {
     EnvArm& operator=(const EnvArm&) = delete;
 };
 
+struct PageScope {
+    fake_control::Page* page = fake_control::create_for_this_process();
+    PageScope()
+    {
+        if (page != nullptr) fake_control::reset(page);
+    }
+    ~PageScope()
+    {
+        if (page != nullptr) fake_control::reset(page);
+    }
+    PageScope(const PageScope&) = delete;
+    PageScope& operator=(const PageScope&) = delete;
+};
+
 } // namespace
 
 #endif

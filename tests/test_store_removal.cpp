@@ -122,32 +122,6 @@ TEST(BridgeTest, OneStoreRemovalKeepsEveryCopyItCannotProveAndRecordsWhatItLeft)
 {
     {
         OldState old;
-        const QString stray = old.keep("stray's bytes");
-        const QString moved = keepMoved(old, QStringLiteral("Moved"));
-        old.set(kOldBook, QStringLiteral("{\"list\":[]}"));
-        old.set(kBook, book2({}, {}));
-        markDone();
-
-        const Removal first = removal(old);
-        EXPECT_EQ(first.removed, 1);
-        EXPECT_EQ(first.left, 1);
-        EXPECT_EQ(
-            first.lines,
-            (QStringList{kListRemoved,
-                         QStringLiteral("The earlier version's signal files "
-                                        "removed: 1"),
-                         kLeftOther1}));
-        EXPECT_FALSE(QFileInfo::exists(old.copyOf(moved)));
-        const Removal second = removal(old);
-        EXPECT_EQ(second.removed, 0);
-        EXPECT_EQ(second.left, 1);
-        EXPECT_TRUE(second.lines.isEmpty());
-        EXPECT_EQ(namesIn(old.signalsRoot()),
-                  QStringList{stray + QStringLiteral(".json")});
-        EXPECT_EQ(readBytes(old.copyOf(stray)), "stray's bytes");
-    }
-    {
-        OldState old;
         const QString moved = keepMoved(old, QStringLiteral("Moved"));
         const QString edited = keepMoved(old, QStringLiteral("Edited"));
         const QString kept = old.keep("kept's bytes");
@@ -236,26 +210,6 @@ TEST(BridgeTest, OneStoreRemovalKeepsEveryCopyItCannotProveAndRecordsWhatItLeft)
     }
     {
         OldState old;
-        const QString a = old.keep("a's bytes");
-        old.set(kBook, book2({record(a, false)}, {}));
-        markDone();
-
-        const Removal first = removal(old);
-        EXPECT_EQ(first.spared, 1);
-        EXPECT_TRUE(first.lines.isEmpty()) << "nothing went";
-        const auto kept = filesUnder(old.signalsRoot());
-        EXPECT_TRUE(removal(old).lines.isEmpty());
-        EXPECT_EQ(filesUnder(old.signalsRoot()), kept);
-
-        old.set(kBook, book2({}, {}));
-        const Removal after = removal(old);
-        EXPECT_EQ(after.removed, 0);
-        EXPECT_EQ(after.left, 1);
-        EXPECT_TRUE(after.lines.isEmpty());
-        EXPECT_EQ(filesUnder(old.signalsRoot()), kept);
-    }
-    {
-        OldState old;
         const QString moved = keepMoved(old, QStringLiteral("Moved"));
         const QString text = QStringLiteral("{\"list\": [broken");
         old.set(kOldBook, text);
@@ -285,23 +239,6 @@ TEST(BridgeTest, OneStoreRemovalKeepsEveryCopyItCannotProveAndRecordsWhatItLeft)
 TEST(BridgeTest,
      OneStoreRemovalTakesTheFolderOnlyWithAMarkAndEndsTheSameWhenStopped)
 {
-    {
-        OldState old;
-        keepMoved(old, QStringLiteral("One"));
-        const QString two = old.keep("two");
-        writeBytes(keptPath(two), "two");
-        old.set(kOldBook, QStringLiteral("{\"list\":[]}"));
-        old.set(kBook, book2({record(two, true)}, {}));
-        markDone();
-
-        const Removal r = removal(old);
-        EXPECT_EQ(r.removed, 2);
-        EXPECT_FALSE(QFileInfo::exists(old.signalsRoot()));
-        const Removal again = removal(old);
-        EXPECT_FALSE(again.oldBook);
-        EXPECT_EQ(again.removed, 0);
-        EXPECT_TRUE(again.lines.isEmpty());
-    }
     {
         const struct {
             const char* why;

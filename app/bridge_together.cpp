@@ -1,4 +1,5 @@
 #include "sessionbridge.h"
+#include "countwords.h"
 
 #include <QSet>
 
@@ -10,14 +11,6 @@
 namespace {
 
 const char* const kObd2 = PluginStore::Obd2Pick;
-
-QString countText(int n, const char* one)
-{
-    return QStringLiteral("%1 %2%3")
-        .arg(n)
-        .arg(QLatin1String(one))
-        .arg(n == 1 ? QString() : QStringLiteral("s"));
-}
 
 // Every key present, so QML reads one shape
 QVariantMap answerOf(bool ok, const QString& reads, const QString& words)
@@ -248,6 +241,29 @@ QString keyOf(const PluginStore::Parts& parts, const QString& own,
     return key.join(QLatin1Char('\n'));
 }
 
+QString talkerOf(const QVariantList& talkers, const QString& chosen)
+{
+    for (const QVariant& t : talkers) {
+        const QVariantMap m = t.toMap();
+        if (talkers.size() == 1 ||
+            (!chosen.isEmpty() && m.value(QStringLiteral("id")) == chosen)) {
+            return m.value(QStringLiteral("sha256")).toString();
+        }
+    }
+    return {};
+}
+
+QString idOf(const QVariantList& talkers, const QString& sha)
+{
+    for (const QVariant& t : talkers) {
+        const QVariantMap m = t.toMap();
+        if (!sha.isEmpty() && m.value(QStringLiteral("sha256")) == sha) {
+            return m.value(QStringLiteral("id")).toString();
+        }
+    }
+    return {};
+}
+
 // A later merge may hold the name now (last wins): leave it registered
 void dropMerged(ecuio_signal_file_t* file)
 {
@@ -263,10 +279,14 @@ void dropMerged(ecuio_signal_file_t* file)
 } // namespace
 
 QVariantMap SessionBridge::vehicleSet(const QStringList& picks,
-                                      const QString& own, const QString& label)
+                                      const QString& own, const QString& label,
+                                      const QString& talker)
 {
     const PluginStore::Parts parts = m_pluginStore.partFiles(picks, own);
-    const QString key = keyOf(parts, own, label);
+    const QVariantList talkers = m_pluginStore.talkersOf(parts);
+    const QString talks = talkerOf(talkers, talker);
+    const QString key =
+        keyOf(parts, own, label) + QStringLiteral("\ntalker ") + talks;
     if (!m_together.key.isEmpty() && key == m_together.key) {
         return m_together.answer;
     }
@@ -279,7 +299,11 @@ QVariantMap SessionBridge::vehicleSet(const QStringList& picks,
         answer.insert(QStringLiteral("profile"), QLatin1String(kObd2));
         answer.insert(QStringLiteral("base"), QLatin1String(kObd2));
     } else {
-        made = mergeTogether(parts, own, &answer);
+        made = mergeTogether(parts, own, talks, &answer);
+    }
+    if (made != nullptr) {
+        answer.insert(QStringLiteral("talkers"), talkers);
+        answer.insert(QStringLiteral("talker"), idOf(talkers, talks));
     }
     if (m_together.file != nullptr) {
         m_togetherRetired.push_back(m_together.file);
@@ -291,7 +315,8 @@ QVariantMap SessionBridge::vehicleSet(const QStringList& picks,
 
 ecuio_signal_file_t*
 SessionBridge::mergeTogether(const PluginStore::Parts& parts,
-                             const QString& own, QVariantMap* answer)
+                             const QString& own, const QString& talker,
+                             QVariantMap* answer)
 {
     ecuio_merge_options_t options{};
     options.struct_size = sizeof options;
@@ -303,8 +328,7 @@ SessionBridge::mergeTogether(const PluginStore::Parts& parts,
         parts.files.data(), static_cast<uint32_t>(parts.files.size()), &options,
         &made);
     if (rc == ECUIO_OK) {
-        rc = ecuio_profile_register(ecuio_signal_file_profile(made),
-                                    ecuio_signal_file_set(made), nullptr);
+        rc = m_pluginStore.registerMerged(made, talker);
     }
     if (rc != ECUIO_OK) {
         const QString words = bridgetext::detailOr(rc);
@@ -317,19 +341,30 @@ SessionBridge::mergeTogether(const PluginStore::Parts& parts,
     const QVariantMap totals = answer->value(QStringLiteral("totals")).toMap();
     emit logMessage(
         QStringLiteral("Read together: %1, %2, %3, %4 (%5)")
-            .arg(
-                countText(totals.value(QStringLiteral("plugins")).toInt(),
-                          "plugin"),
-                countText(totals.value(QStringLiteral("modules")).toInt(),
-                          "module"),
-                bridgetext::signalCountText(
-                    totals.value(QStringLiteral("signals")).toInt()),
-                countText(
-                    static_cast<int>(
-                        answer->value(QStringLiteral("notes")).toList().size()),
-                    "note"),
-                answer->value(QStringLiteral("profile")).toString()));
+            .arg(counted(totals.value(QStringLiteral("plugins")).toInt(),
+                         "plugin", "plugins"),
+                 counted(totals.value(QStringLiteral("modules")).toInt(),
+                         "module", "modules"),
+                 counted(totals.value(QStringLiteral("signals")).toInt(),
+                         "signal", "signals"),
+                 counted(answer->value(QStringLiteral("notes")).toList().size(),
+                         "note", "notes"),
+                 answer->value(QStringLiteral("profile")).toString()));
     return made;
+}
+
+QStringList SessionBridge::unchosenTalkers(const QString& profile) const
+{
+    const QVariantMap& a = m_together.answer;
+    QStringList names;
+    if (a.value(QStringLiteral("profile")).toString() != profile ||
+        !a.value(QStringLiteral("talker")).toString().isEmpty()) {
+        return names;
+    }
+    for (const QVariant& t : a.value(QStringLiteral("talkers")).toList()) {
+        names << t.toMap().value(QStringLiteral("name")).toString();
+    }
+    return names.size() > 1 ? names : QStringList{};
 }
 
 void SessionBridge::endTeardown()

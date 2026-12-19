@@ -22,13 +22,6 @@ QString copiedFixture(const QTemporaryDir& dir, const char* name,
     return folder;
 }
 
-QString pullsWithoutRpm(const QTemporaryDir& dir)
-{
-    return copiedFixture(dir, "pull-twice", [](QByteArray& line) {
-        return !line.contains(",RPM,") && !line.startsWith("signal  RPM,");
-    });
-}
-
 QVariantMap rule(const char* key, const QVariant& value)
 {
     return {{QLatin1String(key), value}};
@@ -96,9 +89,7 @@ TEST(RecordingViewTest, ACloseStopsAStretchesPassUnderWay)
     const QString folder = denseRecording(dir, 120, 100);
     ASSERT_FALSE(folder.isEmpty());
     RecordingView v;
-    v.open(folder);
-    ASSERT_TRUE(waitFor([&] { return settled(v); }, 60000));
-    ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
+    ASSERT_TRUE(opened(v, folder, 60000));
     ASSERT_GE(askedStretches(v, true, false, {}, 120000).size(), 20);
     const int whole = v.stretchesAsksForTesting();
     ASSERT_GT(whole, 100);
@@ -121,9 +112,7 @@ TEST(RecordingViewTest, AStopInAPassesSecondCallEndsIt)
     const QString folder = denseRecording(dir, 60, 100);
     ASSERT_FALSE(folder.isEmpty());
     RecordingView v;
-    v.open(folder);
-    ASSERT_TRUE(waitFor([&] { return settled(v); }, 60000));
-    ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
+    ASSERT_TRUE(opened(v, folder, 60000));
     ASSERT_EQ(askedStretches(v, true, false, {}, 120000).size(), 100)
         << "past the first call's 64";
     const int both = v.stretchesAsksForTesting();

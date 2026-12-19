@@ -10,7 +10,7 @@ QtObject {
     readonly property string obd2Picked: "obd2-picked"
     readonly property var entryKeys: ["id", "label", "vinKey", "uri", "plotted", "unplotted",
                                       "picks", "own", "vinMatches", "baseline", "unmigrated",
-                                      "migrated", "besideNote"]
+                                      "migrated", "besideNote", "talker"]
     readonly property string besideObd2: "beside-obd2"
     readonly property string besideSaid: "beside-obd2-said"
 
@@ -146,6 +146,8 @@ QtObject {
             e.migrated = v.migrated.slice()
         if (isString(v.besideNote) && v.besideNote !== "")
             e.besideNote = v.besideNote
+        if (isString(v.talker) && v.talker !== "")
+            e.talker = v.talker
         return e
     }
 
@@ -291,6 +293,10 @@ QtObject {
         if (v !== null)
             apply(v)
         return d
+    }
+
+    function chooseTalker(doc, id) {
+        return change(doc, v => v.talker = String(id))
     }
 
     function rename(doc, label) {

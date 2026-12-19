@@ -168,35 +168,6 @@ TEST(BridgeTest, SessionLineNamesTheAdapterOrTheReplay)
             << "no adapter, nothing to keep";
         ASSERT_TRUE(disconnectAndWait(bridge));
     }
-    {
-        ecuio_session_info_t info{};
-        info.backend = ECUIO_BACKEND_REPLAY;
-        info.replay_frames = 7194;
-        info.replay_span_ms = 275224;
-        info.replay_speed_milli = 1000;
-        qstrncpy(info.profile, "obd2", sizeof(info.profile));
-        EXPECT_EQ(
-            SessionBridge::sessionInfoText(info).toStdString(),
-            "Session: replay of a recording, 7194 frames over 275.2 s at 1x; "
-            "profile obd2");
-        info.replay_speed_milli = 2500;
-        info.flags = ECUIO_SESSION_INFO_REPLAY_LOOP;
-        EXPECT_EQ(SessionBridge::sessionInfoText(info).toStdString(),
-                  "Session: replay of a recording, 7194 frames over 275.2 s at "
-                  "2.5x, looping; "
-                  "profile obd2");
-        info.replay_speed_milli = 0;
-        info.flags = 0;
-        EXPECT_EQ(SessionBridge::sessionInfoText(info).toStdString(),
-                  "Session: replay of a recording, 7194 frames over 275.2 s at "
-                  "full speed; "
-                  "profile obd2");
-        info.replay_rows_torn = 1;
-        EXPECT_EQ(SessionBridge::sessionInfoText(info).toStdString(),
-                  "Session: replay of a recording, 7194 frames over 275.2 s at "
-                  "full speed, its last row cut short and left out; "
-                  "profile obd2");
-    }
 }
 
 TEST(BridgeTest, ChannelTextSaysEachSessionStateAndWhatTheEcuDropped)

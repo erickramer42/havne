@@ -140,6 +140,8 @@ QVariantMap stateMap(const ecuio_operation_state_t& s, uint32_t warned)
         {QStringLiteral("words"),
          QString::fromUtf8(s.words,
                            static_cast<int>(strnlen(s.words, sizeof s.words)))},
+        {QStringLiteral("whole"),
+         QString::fromStdString(cli::write_whole_words(s.end, s.checks))},
     };
 }
 
@@ -265,8 +267,10 @@ QString OperationFlow::folder()
 }
 
 void OperationFlow::begin(ecuio_session_t* session,
-                          const ecuio_plugin_t* plugin, uint32_t channels)
+                          const ecuio_plugin_t* plugin, uint32_t channels,
+                          const QStringList& choose)
 {
+    m_choose = choose;
     m_live->store(++m_sessions);
     m_session = session;
     m_plugin = plugin;
@@ -303,6 +307,9 @@ void OperationFlow::readPlans()
 {
     m_plans.clear();
     m_pluginRow = pluginRow(m_plugin);
+    if (m_plugin == nullptr && !m_choose.isEmpty()) {
+        m_pluginRow.insert(QStringLiteral("choose"), m_choose);
+    }
     uint32_t count = 0;
     ecuio_plugin_info_t info{};
     info.struct_size = sizeof info;

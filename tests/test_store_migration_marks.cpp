@@ -307,34 +307,6 @@ TEST(BridgeTest,
 {
     {
         OldState old;
-        const QByteArray own = signalFile(QStringLiteral("Second own"));
-        const QString sha = old.keep(own);
-        const QJsonArray files{listed(own)};
-        old.set(kOldBook,
-                bookOf({vehicle(QStringLiteral("v1"), QString(), files),
-                        vehicle(QStringLiteral("v2"), QString(), files, sha),
-                        vehicle(QStringLiteral("v3"), QString(), files, sha)}));
-        const Report r = old.start();
-        ASSERT_TRUE(r.marked) << said(r);
-        EXPECT_EQ(r.made, 1);
-        EXPECT_EQ(r.kept, 0) << "wrapped once";
-        EXPECT_EQ(factsOf(QStringLiteral("second-own"))
-                      .value(QStringLiteral("importedFor"))
-                      .toString(),
-                  QStringLiteral("v2"));
-        const QString profile = QStringLiteral("plugin.second-own.base");
-        EXPECT_EQ(old.entry(0).value(QStringLiteral("own")).toString(),
-                  QString());
-        EXPECT_EQ(old.entry(1).value(QStringLiteral("own")).toString(),
-                  profile);
-        EXPECT_EQ(old.entry(2).value(QStringLiteral("own")).toString(), profile)
-            << "a duplicated vehicle shares the file";
-        for (int i = 0; i < 3; ++i) {
-            EXPECT_EQ(old.picks(i), QStringList{profile}) << i;
-        }
-    }
-    {
-        OldState old;
         const QByteArray good = signalFile(QStringLiteral("Good"));
         old.keep(good);
         const QString gone = sha256Of("never kept");

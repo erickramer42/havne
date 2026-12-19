@@ -11,6 +11,7 @@
 // row inlines them.
 
 #include "bounded_text.h"
+#include "count_words.h"
 #include "ecuio/recording.h"
 #include "access_cut.h"
 #include "folder_files.h"
@@ -191,8 +192,8 @@ void ecuio_recorder::event_line(uint64_t host_us, const char* kind,
 void ecuio_recorder::drop_line(uint64_t host_us, uint64_t dropped)
 {
     event_line(host_us, "drop",
-               "the recording dropped " + std::to_string(dropped) +
-                   (dropped == 1 ? " frame" : " frames") +
+               "the recording dropped " +
+                   ecuio_count(dropped, "frame", "frames") +
                    ": the disk fell behind");
 }
 

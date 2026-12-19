@@ -8,6 +8,7 @@
 // notes' sentences in signal_file_merge_notes.cpp.
 
 #include "ecuio/profile.h"
+#include "count_words.h"
 #include "ecuio/signal_sets.h"
 #include "ecuio/signals.h"
 #include "error_detail.h"
@@ -45,11 +46,6 @@ std::string hex(uint32_t id)
     char text[16];
     std::snprintf(text, sizeof text, "%X", static_cast<unsigned>(id));
     return text;
-}
-
-std::string parts_words(size_t n)
-{
-    return std::to_string(n) + (n == 1 ? " part" : " parts");
 }
 
 /* A source's texts as a "source" block: its name always, the rest given */
@@ -227,7 +223,8 @@ void merger::check_bounds() const
 {
     const std::vector<size_t> list = alive();
     if (list.empty() && !base_modules_) {
-        throw refusal{"no signal of the " + parts_words(parts_.size()) +
+        throw refusal{"no signal of the " +
+                      ecuio_count(parts_.size(), "part", "parts") +
                       " is left to read"};
     }
     size_t second = 0;
@@ -406,13 +403,14 @@ std::string merger::write() const
     add(doc, "havne_signals", whole_value(ECUIO_SIGNAL_FILE_FORMAT));
     const size_t n = parts_.size();
     add(doc, "name",
-        text_value(n == 0   ? std::string("obd2's modules alone")
-                   : n == 1 ? parts_words(n) + " read alone"
-                            : parts_words(n) + " read together"));
+        text_value(n == 0 ? std::string("obd2's modules alone")
+                   : n == 1
+                       ? ecuio_count(n, "part", "parts") + " read alone"
+                       : ecuio_count(n, "part", "parts") + " read together"));
     Value source = empty_of(Type::object);
     add(source, "name",
         text_value(n == 0 ? std::string("A merge of no part")
-                          : "A merge of " + parts_words(n)));
+                          : "A merge of " + ecuio_count(n, "part", "parts")));
     add(doc, "source", std::move(source));
     if (base_) {
         add(doc, "extends", text_value("obd2"));

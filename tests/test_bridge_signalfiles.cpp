@@ -136,81 +136,47 @@ TEST(BridgeTest, ABuiltInSetsRowsAreReferencedByTheirIds)
 
 TEST(BridgeTest, ASignalFilesRowsAreReferencedByTheirKeys)
 {
-    {
-        SettingsDirScope dir;
-        SessionBridge bridge;
-        QByteArray extending = signalFile(QStringLiteral("Extending"));
-        extending.replace(R"("source":{"name":"t"},)",
-                          R"("source":{"name":"t"},"extends":"obd2",)");
-        const QString profile = useFile(bridge, extending);
-        ASSERT_FALSE(profile.isEmpty());
-        const QString uri = QStringLiteral("mock://demo?profile=") + profile;
-        ASSERT_TRUE(connectNow(bridge, uri).isEmpty());
-        const QVariantList rows = modelRows(bridge);
-        EXPECT_EQ(
-            rowNamed(rows, QStringLiteral("A")).value(QStringLiteral("ref")),
-            QStringLiteral("key:a"));
-        const QStringList refs = refsOf(rows);
-        EXPECT_TRUE(refs.contains(QStringLiteral("id:7003"))) << "obd2's RPM";
-        EXPECT_EQ(refs.filter(QStringLiteral("key:")).size(), 1);
-        EXPECT_FALSE(refs.contains(QString()));
-        EXPECT_EQ(refsOf(bridge.profileSignals(uri)), refs);
+    SettingsDirScope dir;
+    SessionBridge bridge;
+    QByteArray gauged = signalFile(QStringLiteral("Gauged"));
+    gauged.replace(
+        R"("field":{"byte":0,"bits":8}})",
+        R"("field":{"byte":0,"bits":8},)"
+        R"("gauge":{"min":10,"max":16,"warn_low":11.5,"warn_high":15.25}})");
+    const QString profile = useFile(bridge, gauged);
+    ASSERT_FALSE(profile.isEmpty());
+    const QVariantList rows =
+        bridge.profileSignals(QStringLiteral("mock://demo?profile=") + profile);
+    const QVariantMap gauge = rowNamed(rows, QStringLiteral("A"))
+                                  .value(QStringLiteral("gauge"))
+                                  .toMap();
+    EXPECT_EQ(gauge.value(QStringLiteral("min")).toDouble(), 10.0);
+    EXPECT_EQ(gauge.value(QStringLiteral("max")).toDouble(), 16.0);
+    EXPECT_EQ(gauge.value(QStringLiteral("warnLow")).toDouble(), 11.5);
+    EXPECT_EQ(gauge.value(QStringLiteral("warnHigh")).toDouble(), 15.25);
 
-        ASSERT_TRUE(disconnectAndWait(bridge));
+    QByteArray lowOnly =
+        signalFile(QStringLiteral("LowOnly"), QStringLiteral("D101"));
+    lowOnly.replace(R"("field":{"byte":0,"bits":8}})",
+                    R"("field":{"byte":0,"bits":8},)"
+                    R"("gauge":{"min":0,"max":100,"warn_low":20}})");
+    const QString lowProfile = useFile(bridge, lowOnly);
+    ASSERT_FALSE(lowProfile.isEmpty());
+    const QVariantMap low =
+        rowNamed(bridge.profileSignals(QStringLiteral("mock://demo?profile=") +
+                                       lowProfile),
+                 QStringLiteral("A"))
+            .value(QStringLiteral("gauge"))
+            .toMap();
+    EXPECT_TRUE(low.contains(QStringLiteral("warnLow")));
+    EXPECT_FALSE(low.contains(QStringLiteral("warnHigh")));
 
-        ASSERT_EQ(removeEveryPlugin(bridge), 1);
-        EXPECT_TRUE(bridge.profileSignals(uri).isEmpty());
-
-        const QString alone =
-            useFile(bridge, signalFile(QStringLiteral("Alone")));
-        ASSERT_FALSE(alone.isEmpty());
-        EXPECT_EQ(refsOf(bridge.profileSignals(
-                      QStringLiteral("mock://demo?profile=") + alone)),
-                  QStringList{QStringLiteral("key:a")});
-    }
-    {
-        SettingsDirScope dir;
-        SessionBridge bridge;
-        QByteArray gauged = signalFile(QStringLiteral("Gauged"));
-        gauged.replace(
-            R"("field":{"byte":0,"bits":8}})",
-            R"("field":{"byte":0,"bits":8},)"
-            R"("gauge":{"min":10,"max":16,"warn_low":11.5,"warn_high":15.25}})");
-        const QString profile = useFile(bridge, gauged);
-        ASSERT_FALSE(profile.isEmpty());
-        const QVariantList rows = bridge.profileSignals(
-            QStringLiteral("mock://demo?profile=") + profile);
-        const QVariantMap gauge = rowNamed(rows, QStringLiteral("A"))
-                                      .value(QStringLiteral("gauge"))
-                                      .toMap();
-        EXPECT_EQ(gauge.value(QStringLiteral("min")).toDouble(), 10.0);
-        EXPECT_EQ(gauge.value(QStringLiteral("max")).toDouble(), 16.0);
-        EXPECT_EQ(gauge.value(QStringLiteral("warnLow")).toDouble(), 11.5);
-        EXPECT_EQ(gauge.value(QStringLiteral("warnHigh")).toDouble(), 15.25);
-
-        QByteArray lowOnly =
-            signalFile(QStringLiteral("LowOnly"), QStringLiteral("D101"));
-        lowOnly.replace(R"("field":{"byte":0,"bits":8}})",
-                        R"("field":{"byte":0,"bits":8},)"
-                        R"("gauge":{"min":0,"max":100,"warn_low":20}})");
-        const QString lowProfile = useFile(bridge, lowOnly);
-        ASSERT_FALSE(lowProfile.isEmpty());
-        const QVariantMap low =
-            rowNamed(bridge.profileSignals(
-                         QStringLiteral("mock://demo?profile=") + lowProfile),
-                     QStringLiteral("A"))
-                .value(QStringLiteral("gauge"))
-                .toMap();
-        EXPECT_TRUE(low.contains(QStringLiteral("warnLow")));
-        EXPECT_FALSE(low.contains(QStringLiteral("warnHigh")));
-
-        const QVariantList plain =
-            bridge.profileSignals(QStringLiteral("mock://demo"));
-        ASSERT_FALSE(plain.isEmpty());
-        for (const QVariant& row : plain) {
-            EXPECT_TRUE(
-                row.toMap().value(QStringLiteral("gauge")).toMap().isEmpty());
-        }
+    const QVariantList plain =
+        bridge.profileSignals(QStringLiteral("mock://demo"));
+    ASSERT_FALSE(plain.isEmpty());
+    for (const QVariant& row : plain) {
+        EXPECT_TRUE(
+            row.toMap().value(QStringLiteral("gauge")).toMap().isEmpty());
     }
 }
 

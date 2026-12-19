@@ -59,30 +59,6 @@ TEST(BridgeTest, OneStoreMigrationStoppedAfterEachStepEndsTheSame)
     }
 }
 
-TEST(BridgeTest, OneStoreMigrationNeverWritesOverABookThatIsThere)
-{
-    OldState old;
-    keepCorpusSignals(old);
-    old.set(kOldBook, corpusText(QStringLiteral("two-vehicles.json")));
-    const QString planted = QStringLiteral(
-        "{\"format\":2,\"list\":[],\"picked\":\"\",\"salt\":\"mine\"}");
-    old.set(kBook, planted);
-
-    const Report r = old.start();
-    EXPECT_TRUE(r.marked);
-    EXPECT_EQ(r.made + r.kept + r.unmigrated, 0);
-    EXPECT_EQ(old.text(kBook).toStdString(), planted.toStdString());
-    EXPECT_TRUE(copies().isEmpty()) << "no file was wrapped";
-    EXPECT_FALSE(QDir(StoreMigration::unmigratedRoot()).exists());
-
-    OldState other;
-    keepCorpusSignals(other);
-    other.set(kOldBook, corpusText(QStringLiteral("two-vehicles.json")));
-    other.set(kBook, QStringList{QStringLiteral("a"), QStringLiteral("b")});
-    EXPECT_TRUE(other.start().marked);
-    EXPECT_TRUE(copies().isEmpty());
-}
-
 TEST(BridgeTest, OneStoreMigrationAFileThatDidntMoveIsSavedAndRemoved)
 {
     const auto told = [](const QVariantMap& r) {

@@ -205,12 +205,13 @@ session connected.
 2. Open **Settings, Signals** and press **Import...**. A plugin package (`<id>.havne-plugin.json`) goes in
    as it is; a signal file ([signal-files.md](signal-files.md)) asks where it goes (**As a new plugin**, or
    **Into** one of your own as another variant); an OBDb set, downloaded first, shows a report of what
-   converted. **OBDb model year** is the year to convert for; **Keep** makes it a plugin of your own.
+   converted. **OBDb model year** is the year to convert for; **Keep** makes it a plugin of your own. With no vehicle, an import makes "Vehicle 1" and picks it.
 3. Every plugin is listed with a row for each variant; the ones for this car come first. Press a row to pick
    it for the picked vehicle, and again to undo.
 4. Each pick is a profile on **Settings, Connection**, and Home's and the Dashboard's connect lists read it
    without a visit to Settings. On an adapter, the first pick that also reads the OBD-II signals stands
-   where Default does ("obd2 + Daily driver extras").
+   where Default does ("obd2 + Daily driver extras"). The vehicle's set runs its picked plugin that talks to modules
+   (below), so its unlock, copy and flash show on Diagnostics; with two such plugins, the vehicle's card asks which.
 
 **More** on a row has **Save as a signal file...**, **Export plugin...**, **Copy to my plugin** (to change
 someone else's variant), **Replace...**, **Mine** and **Remove**. **Look up a VIN** on the Vehicle page
@@ -253,14 +254,14 @@ answer with a key) names its publisher, and Havne asks your consent before that 
 
 ## Copy, flash and recover a module
 
-A [plugin](plugins.md) with a module's plans and your consent (above) adds **Copy memory...**,
+A [plugin](plugins.md) picked for the vehicle with a module's plans and your consent (above) adds **Copy memory...**,
 **Flash...**, **Restore...** and **Recover...** to its Diagnostics card. Park, engine off, ignition on; a
 write has run only against the simulated ECU, never on a car.
 
-1. **Copy memory...** saves a copy, listed in **Settings, Backups** (**Verify**, **Export...**, **Import a
-   copy...**); `havne-cli dump` and `havne-cli dumps verify`.
-2. **Flash...** writes an image once a copy of the module was taken (or **I hold my own restore of this
-   module**); **Restore...** writes a copy back (`havne-cli flash`, `havne-cli restore`).
+1. **Copy memory...** saves a copy, names it, offers **Export...** and **Show in Backups** and reads the codes again;
+   **Settings, Backups** lists it (**Verify**, **Import a copy...**); `havne-cli dump` and `havne-cli dumps verify`.
+2. **Flash...** writes an image (a copy taken first is advised; **I hold my own restore of this module** is optional);
+   **Restore...** writes a copy back (`havne-cli flash`, `havne-cli restore`).
 3. Every write is held to the module's **memory map** in the plugin ([ADR-0072](adr/flash.md)): a flash
    naming no map is refused at import, a module whose identifier (hardware, software or base) the map
    doesn't list is refused before anything is sent, and a request outside the map never goes out.
@@ -272,12 +273,11 @@ write has run only against the simulated ECU, never on a car.
    stopped. If it wasn't, turning the ignition off sends the plan's clear of trouble codes.
 5. A write that ends whole clears trouble codes as a copy does, under its own question (an ignition-off close sends the
    plan's own clear instead); any other end, `--keep-codes` or Python's `clear_caused=False` sends none.
-6. A flash ends saying every sector was written. Where the plugin declares a read of the module's memory, the image
-   was also read back and compared byte for byte; a flash through a helper isn't read back, and its end says so.
+6. A flash ends saying every sector was written and whether the module's check passed or the image wasn't read back.
+   Where the plugin declares a read of the module's memory, the image was read back and compared byte for byte.
 7. A flash that stops part-written leaves only **Recover...** until the module is whole; Home lists it from the start
-   (`havne-cli recover`). Recover now: tick the power checklist, keep the ignition on, the engine off and the adapter
-   and battery connected until it ends. With no VIN read it asks **Is this the car connected now?**, nothing
-   preselected; a silent bootloader gets a retry, then a bench flash package. Only the plugin that began the flash
+   (`havne-cli recover`). Recover now: tick that the key is on and the engine off (a charger is advised, not required),
+   keep the adapter and battery connected until it ends. With no VIN read it asks **Is this the car connected now?**, nothing preselected; a silent bootloader gets a retry, then a bench flash package. Only the plugin that began the flash
    recovers it: under another, **Recover...** names that plugin and offers no start. `havne-cli recover` waits for the
    VIN; when no module answers it, it lists the module's candidate journals and recovers the one you name (`--journal`).
 

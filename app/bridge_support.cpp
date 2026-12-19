@@ -2,6 +2,7 @@
 // Testing: BRIDGE: BridgeTest (test_bridge)
 
 #include "sessionbridge.h"
+#include "countwords.h"
 #include "bridgetext.h"
 #include "default_pick.h" /* cli/: the default pick, as havne-cli's --pick ranked */
 #include "scan_line.h"       /* cli/: when a module's session earns a line */
@@ -400,7 +401,7 @@ QString pickText(const ecuio_signal_set_t* set,
         minSweepMs > 0
             ? QStringLiteral(" (at least %1 ms between sweeps)").arg(minSweepMs)
             : QString();
-    const QString count = signalCountText(static_cast<int>(ids.size()));
+    const QString count = counted(ids.size(), "signal", "signals");
     return polled ? QStringLiteral("Picked %1%2; ?poll= asks only the polled "
                                    "ones among them: %3")
                         .arg(count, pace, list)

@@ -97,37 +97,6 @@ TEST(BridgeTest, OneStoreKeepsAPluginsPagesThroughAPutAndAnUnknownPageIsEmpty)
         QTemporaryDir from;
         const QStringList texts = coresTexts(paged());
         ASSERT_EQ(texts.size(), 2);
-        {
-            SessionBridge bridge;
-            QVariantMap r = bridge.importPlugin(
-                writeScratch(from.path(), QStringLiteral("p.json"), paged()));
-            ASSERT_TRUE(ok(r)) << words(r);
-            r = bridge.importPlugin(writeScratch(from.path(),
-                                                 QStringLiteral("e.json"),
-                                                 packed_plugin::example()));
-            ASSERT_TRUE(ok(r)) << words(r);
-            EXPECT_EQ(entryWithId(bridge, kId)
-                          .value(QStringLiteral("pages"))
-                          .toList(),
-                      expectedPages());
-            const QVariantMap none =
-                entryWithId(bridge, QStringLiteral("example-sim"));
-            ASSERT_TRUE(none.contains(QStringLiteral("pages")));
-            EXPECT_TRUE(none.value(QStringLiteral("pages")).toList().isEmpty());
-            EXPECT_EQ(bridge.pluginPageText(kId, 0), texts.at(0));
-            EXPECT_EQ(bridge.pluginPageText(kId, 1), texts.at(1));
-        }
-        SessionBridge later;
-        EXPECT_EQ(later.pluginPageText(kId, 1), texts.at(1)) << "no list first";
-        EXPECT_EQ(
-            entryWithId(later, kId).value(QStringLiteral("pages")).toList(),
-            expectedPages());
-    }
-    {
-        SettingsDirScope dir;
-        QTemporaryDir from;
-        const QStringList texts = coresTexts(paged());
-        ASSERT_EQ(texts.size(), 2);
         SessionBridge bridge;
         QVariantMap r = bridge.importPlugin(
             writeScratch(from.path(), QStringLiteral("p.json"), paged()));

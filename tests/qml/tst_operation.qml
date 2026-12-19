@@ -422,21 +422,21 @@ TestCase {
         const band = createTemporaryObject(bandMaker, testCase.parent, { held: [heldEntry] })
         verify(band.shown)
         compare(find(band, "heldBandText").text,
-                "A flash of ECU 0x7E8 didn't finish: recover it?")
+                "A flash of ECU 0x7E8 didn't finish: recover it.")
         spy.target = band
         spy.signalName = "recoverRequested"
         band.held = [heldWithWords]
         compare(find(band, "heldBandText").text,
-                "A flash of ECU 0x7E8 didn't finish: recover it? " + heldWords)
+                "A flash of ECU 0x7E8 didn't finish: keep the ignition on, don't disconnect, don't start the engine.")
         band.held = [heldWithWords, Object.assign({}, heldWithWords, { ecu: "0x7E0" }),
                      Object.assign({}, heldWithWords, { ecu: "0x7E1", words: "Second words." })]
         band.held = [Object.assign({}, heldWithWords, { words: "a flash of this module didn't finish: keep the ignition on." })]
         compare(find(band, "heldBandText").text,
-                "A flash of ECU 0x7E8 didn't finish: recover it? Keep the ignition on.")
+                "A flash of ECU 0x7E8 didn't finish: keep the ignition on.")
         band.held = [heldWithWords, Object.assign({}, heldWithWords, { ecu: "0x7E0" }),
                      Object.assign({}, heldWithWords, { ecu: "0x7E1", words: "Second words." })]
         compare(find(band, "heldBandText").text,
-                "Flashes of 3 modules didn't finish: recover them? " + heldWords + " Second words.")
+                "Flashes of 3 modules didn't finish: keep the ignition on, don't disconnect, don't start the engine. Second words.")
         band.held = [heldEntry]
         find(band, "heldBandRecover").clicked()
         compare(spy.signalArguments[0][0], "0x7E8")
@@ -453,9 +453,9 @@ TestCase {
         for (const n of names)
             find(p, n).checked = true
     }
-    readonly property var powerBoxes: ["recoverCharger", "recoverAccessories", "recoverKeyOn", "recoverCable"]
+    readonly property var powerBoxes: ["recoverKeyOn"]
 
-    function test_aRecoveryAsksThePowerChecklistBeforeItStarts() {
+    function test_aRecoveryAsksKeyOnAndWarnsWithoutACharger() {
         const p = recoverPanel({})
         const start = find(p, "operationStart")
         verify(!find(p, "operationParked").visible, "the checklist replaces the single tick")
@@ -463,23 +463,20 @@ TestCase {
         compare(find(p, "recoverKeyOn").text, "The key is ON and the engine is off")
         verify(find(p, "recoverDontUnplug").text.indexOf("don't pull a fuse") >= 0)
         verify(find(p, "recoverDontUnplug").text.indexOf("Don't unplug") >= 0)
-        for (let i = 0; i < powerBoxes.length - 1; ++i) {
-            find(p, powerBoxes[i]).checked = true
-            verify(!start.enabled, "not before all four are ticked")
-        }
-        find(p, powerBoxes[3]).checked = true
-        verify(start.enabled)
+        verify(!start.enabled, "not before the key is on")
+        verify(find(p, "recoverChargerWarning").visible)
+        find(p, "recoverKeyOn").checked = true
+        verify(start.enabled, "the charger is a warning, not a tick the start needs")
         spy.target = p
         spy.signalName = "startChosen"
         start.clicked()
         compare(spy.count, 1)
         const ask = spy.signalArguments[0][0]
         compare(ask.kind, "recover")
-        verify(ask.parked && ask.battery && ask.confirmed)
+        verify(ask.parked && !ask.battery && ask.confirmed)
         compare(ask.candidate, -1, "a car with a VIN names no candidate")
         p.clearAnswers()
-        for (const n of powerBoxes)
-            verify(!find(p, n).checked, "every run asks again")
+        verify(!find(p, "recoverKeyOn").checked, "every run asks again")
     }
 
     function test_aRecoveryWithNoVinMakesThePersonPickTheJournal() {
@@ -570,7 +567,7 @@ TestCase {
         const open = find(page, "operationPanel")
         compare(find(open, "operationTitle").text, "Recover ECU 0x7E8", "never as the session plugin's plan")
         compare(find(open, "operationRefusal").text,
-                "This flash was begun by Talker, and this session runs Plugin B. Disconnect, connect with Talker, then Recover again.")
+                "This flash was begun by Talker, and this session runs Plugin B. Pick Talker for this vehicle (Settings, Signals), connect again, then Recover again.")
         verify(!find(open, "operationStart").visible, "no Start under another plugin")
         verify(!find(open, "recoveryChecklist").visible, "nothing asked for a run that can't start")
         verify(find(open, "operationClose").visible)

@@ -34,9 +34,7 @@ TEST(RecordingViewTest, ANewerMeansAskReplacesAPassThatGaveWay)
     ASSERT_FALSE(folder.isEmpty());
     {
         RecordingView v;
-        v.open(folder);
-        ASSERT_TRUE(waitFor([&] { return settled(v); }, 120000));
-        ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
+        ASSERT_TRUE(opened(v, folder, 120000));
         const QVariantList ids{0};
         const std::vector<QList<double>> alone =
             askedMeans(v, ids, 1.0e6, 2.0e6, 50);
@@ -66,9 +64,7 @@ TEST(RecordingViewTest, ANewerMeansAskReplacesAPassThatGaveWay)
     }
     {
         RecordingView v;
-        v.open(folder);
-        ASSERT_TRUE(waitFor([&] { return settled(v); }, 120000));
-        ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
+        ASSERT_TRUE(opened(v, folder, 120000));
         const QVariantList ids{0};
         const std::vector<QList<double>> alone =
             askedMeans(v, ids, 1.0e6, 2.0e6, 50);
@@ -98,9 +94,7 @@ TEST(RecordingViewTest, ANewerMeansAskReplacesAPassThatGaveWay)
     }
     {
         RecordingView v;
-        v.open(folder);
-        ASSERT_TRUE(waitFor([&] { return settled(v); }, 120000));
-        ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
+        ASSERT_TRUE(opened(v, folder, 120000));
         const QVariantList ids{0, 1, 2};
         int answers = 0;
         QObject::connect(&v, &RecordingView::statsReady,
@@ -136,9 +130,7 @@ TEST(RecordingViewTest, ANewerStretchesAskStalesTheOlderPassOrLeavesItAlone)
     ASSERT_FALSE(folder.isEmpty());
     {
         RecordingView v;
-        v.open(folder);
-        ASSERT_TRUE(waitFor([&] { return settled(v); }, 120000));
-        ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
+        ASSERT_TRUE(opened(v, folder, 120000));
         QList<int> requests;
         QList<int> counts;
         QObject::connect(&v, &RecordingView::stretchesReady,
@@ -160,9 +152,7 @@ TEST(RecordingViewTest, ANewerStretchesAskStalesTheOlderPassOrLeavesItAlone)
     }
     {
         RecordingView v;
-        v.open(folder);
-        ASSERT_TRUE(waitFor([&] { return settled(v); }, 120000));
-        ASSERT_EQ(v.state(), RecordingView::Open) << v.error().toStdString();
+        ASSERT_TRUE(opened(v, folder, 120000));
         QList<int> requests;
         QList<int> counts;
         QObject::connect(&v, &RecordingView::stretchesReady,
