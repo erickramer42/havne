@@ -249,9 +249,7 @@ answer with a key) names its publisher, and Havne asks your consent before that 
 - **Unlock a module.** Diagnostics shows **Unlock...** on the card of a module the plugin talks to. The
   dialog repeats the engine and lockout warnings, and **Unlock this module** is your word for one attempt:
   the plugin's code works out the key and Havne sends it once. A wrong key counts against the module's own
-  limit. The card then says where the attempt stands ("Unlocked, level 0x01", "The module refused the key for
-  level 0x01: invalid key (0x35). Try again in 10 s"), the log says how each attempt ended, and
-  `havne-cli stream --unlock <ecu>:<level>` does the same in the same words.
+  limit. The card and the log then say how it went ("Unlocked, level 0x01"); `havne-cli stream --unlock` too.
 - **Signatures.** Havne doesn't check a plugin's signature; check one with a tool of your own first.
 
 ## Copy, flash and recover a module

@@ -71,8 +71,7 @@ stream   opens the session <uri> names (mock://, replay://, elm327://,
          talks, never again in the run. An unlock line says how
          core took it, and a conversation line follows each change
          of a module's report (state, level, outcome, failed
-         attempts, delay left, and its words: the app's card's
-         sentence). The attempts are counted in the
+         attempts, delay left). The attempts are counted in the
          app's security.json, or the --security-store named, by
          the module's serial, else the car's VIN, else --vehicle.
          --pick ranked asks only the profile's ranked signals (the
